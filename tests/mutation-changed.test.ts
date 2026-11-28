@@ -27,11 +27,11 @@ describe("changed-line mutation selection", () => {
 		]);
 	});
 
-	test("CI runs mutation only on PRs, remains advisory and uploads reports even on survivors", () => {
+	test("CI runs mutation only on PRs, blocks on failure and uploads reports even on survivors", () => {
 		const workflow = parseWorkflow(".github/workflows/ci.yml");
 		const job = workflow.jobs.find((job) => job.name === "mutation-changed");
 		expect(job?.condition).toBe("${{ github.event_name == 'pull_request' }}");
-		expect(job?.continueOnError).toBe("true");
+		expect(job?.continueOnError).toBeUndefined();
 		expect(job?.needs ?? []).toEqual([]);
 		const steps = workflow.steps.filter(
 			(step) => step.job === "mutation-changed",
@@ -271,5 +271,6 @@ describe("changed-line mutation selection", () => {
 		expect(config.reporters).toContain("json");
 		expect(config.cleanTempDir).toBe("always");
 		expect(config.thresholds.break).toBeNull();
+		expect(config.timeoutMS).toBe(10000);
 	});
 });
