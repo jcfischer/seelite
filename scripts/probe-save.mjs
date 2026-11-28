@@ -361,15 +361,12 @@ try {
 		store.debounceMs > writeMs + serializeMs,
 		`window ${store.debounceMs} ms against ${serializeMs.toFixed(1)} ms of serialize + ${writeMs.toFixed(1)} ms of transaction (worst write ${Math.max(...store.writes).toFixed(1)}, unasserted)`,
 	);
-	// **The transaction here is mostly not about bytes, and this is the arm
-	// that says so** rather than a sentence quoting two runs. Interleaved, so
-	// drift cannot be read as the difference.
 	const sizeFactor = store.bytes / store.smallBytes;
-	const timeFactor = writeMs / smallWriteMs;
+	const byteCostMs = writeMs - smallWriteMs;
 	check(
-		"the transaction is mostly not about bytes",
-		timeFactor < Math.sqrt(sizeFactor),
-		`a factor of ${sizeFactor.toFixed(0)} in size costs a factor of ${timeFactor.toFixed(1)} in time — ${(store.smallBytes / 1024).toFixed(1)} KiB at ${smallWriteMs.toFixed(1)} ms against ${(store.bytes / 1024).toFixed(0)} KiB at ${writeMs.toFixed(1)} ms`,
+		"the bytes T4 adds cost under a tenth of the debounce window",
+		byteCostMs < store.debounceMs / 10,
+		`${byteCostMs.toFixed(1)} ms for a factor of ${sizeFactor.toFixed(0)} in size against a ${store.debounceMs} ms window — ${(store.smallBytes / 1024).toFixed(1)} KiB at ${smallWriteMs.toFixed(1)} ms, ${(store.bytes / 1024).toFixed(0)} KiB at ${writeMs.toFixed(1)} ms`,
 	);
 	// A browser transaction can be much faster than the player-facing debounce,
 	// especially on local hardware. The upper bound is therefore a product
