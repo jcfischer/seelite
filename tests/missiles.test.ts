@@ -12,7 +12,11 @@ import {
 } from "../src/missiles";
 import { applyDamage, fullCondition } from "../src/ship-condition";
 import { v3 } from "../src/vec3";
-import { MissileCombat, missileVisible } from "../src/missile-combat";
+import {
+	ENEMY_MISSILE_INTERVAL_S,
+	MissileCombat,
+	missileVisible,
+} from "../src/missile-combat";
 
 test("solid blocks acquisition; changing target or breaking cone drops lock at the press", () => {
 	const combat = new MissileCombat();
@@ -59,6 +63,24 @@ test("AI uses the shared lock and empties its seeded rack, one round per launch"
 	combat.reset();
 	expect(combat.enemy).toBeNull();
 	expect(combat.lock).toBeNull();
+});
+
+test("AI launches its first missile one interval after sighting, then one interval apart", () => {
+	const seed = Array.from({ length: 64 }, (_, i) => i).find(
+		(i) => missileAmmo(seededRaiderLoadout(i)) > 1,
+	)!;
+	const combat = new MissileCombat(),
+		pilot = { id: "player", pos: v3(0, 0, -5), vel: v3(), radiusKm: 0.03 };
+	const launches: number[] = [];
+	for (let now = 0; now <= 40; now++) {
+		combat.launchEnemy(seed, v3(), v3(0, 0, -1), pilot, [], now, 1);
+		if (combat.missiles.length) launches.push(now);
+		combat.missiles = [];
+	}
+	expect(launches.length).toBeGreaterThan(1);
+	expect(launches[0]).toBe(ENEMY_MISSILE_INTERVAL_S);
+	for (let i = 1; i < launches.length; i++)
+		expect(launches[i] - launches[i - 1]).toBe(ENEMY_MISSILE_INTERVAL_S);
 });
 
 const target = { id: "target", pos: v3(0, 0, -5), vel: v3(), radiusKm: 0.03 };
