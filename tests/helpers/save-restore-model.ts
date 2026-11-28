@@ -513,12 +513,13 @@ class Run {
 						`the ${op.kind} flush failed and no lastDocked fault is held for the badge`,
 					);
 			} else if (op.kind === "commit") {
-				if (op.value === "committed") this.observed.committed += 1;
-				if (op.value === "committed")
+				if (op.value === "committed") {
+					this.observed.committed += 1;
 					this.toldCommitted = Math.max(
 						this.toldCommitted,
 						this.state.commander.txSeq ?? 0,
 					);
+				}
 			} else this.settleDeath(op);
 		}
 	}
@@ -657,14 +658,14 @@ type Event = {
 	readonly apply: (run: Run) => void;
 };
 
-const flying = (run: Run) => !run.dying;
+const alive = (run: Run) => !run.dying;
 
 /** Every event the checker interleaves, named as the trace prints them. */
 export const EVENTS: readonly Event[] = [
 	{
 		name: "dock",
 		enabled: (run) =>
-			flying(run) &&
+			alive(run) &&
 			run.phase === "flying" &&
 			run.count.docks < run.bounds.docks,
 		apply: (run) => {
@@ -681,7 +682,7 @@ export const EVENTS: readonly Event[] = [
 	{
 		name: "buy",
 		enabled: (run) =>
-			flying(run) &&
+			alive(run) &&
 			run.phase === "docked" &&
 			!run.commitPending &&
 			run.count.buys < run.bounds.buys,
@@ -700,7 +701,7 @@ export const EVENTS: readonly Event[] = [
 	{
 		name: "commit",
 		enabled: (run) =>
-			flying(run) &&
+			alive(run) &&
 			run.phase === "docked" &&
 			!run.commitPending &&
 			run.count.commits < run.bounds.commits &&
@@ -716,7 +717,7 @@ export const EVENTS: readonly Event[] = [
 	{
 		name: "undock",
 		enabled: (run) =>
-			flying(run) && run.phase === "docked" && !run.commitPending,
+			alive(run) && run.phase === "docked" && !run.commitPending,
 		apply: (run) => {
 			run.phase = "launching";
 			run.launch = summarize(run.state);
@@ -727,7 +728,7 @@ export const EVENTS: readonly Event[] = [
 	},
 	{
 		name: "cross",
-		enabled: (run) => flying(run) && run.phase === "launching",
+		enabled: (run) => alive(run) && run.phase === "launching",
 		apply: (run) => {
 			run.phase = "flying";
 			run.state = {
