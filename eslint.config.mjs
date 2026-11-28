@@ -1,5 +1,5 @@
 import { defineConfig } from "eslint/config";
-import { seeliteLint } from "./scripts/eslint/seelite.mjs";
+import { probeLint, seeliteLint } from "./scripts/eslint/seelite.mjs";
 
 export default defineConfig(
 	{ ignores: ["node_modules/", "dist/", "public/", "spikes/", "demos/"] },
@@ -12,4 +12,5 @@ export default defineConfig(
 		],
 		...seeliteLint,
 	},
+	probeLint,
 );
