@@ -276,7 +276,6 @@ test.each([
 	"unknown-status",
 	"missing-finished-step",
 	"missing-map",
-	"excess-cap",
 	"receipt-with-live-data",
 ])("strict arc parser rejects %s", (fault) => {
 	const raw = JSON.parse(JSON.stringify(opened()));
@@ -284,8 +283,6 @@ test.each([
 	if (fault === "missing-finished-step")
 		raw.arcsById.origin.finishedStepOfferIds = ["absent"];
 	if (fault === "missing-map") delete raw.arcsById;
-	if (fault === "excess-cap")
-		for (const id of ["a", "b", "c"]) raw.arcsById[id] = raw.arcsById.origin;
 	if (fault === "receipt-with-live-data")
 		raw.arcsById.origin = {
 			...raw.arcsById.origin,
@@ -294,6 +291,20 @@ test.each([
 			stepCount: 1,
 		};
 	expect(() => parseRequests(raw, 20)).toThrow(/arc/i);
+});
+
+test("strict arc parser rejects excess-cap with otherwise valid opening jobs", () => {
+	let state = emptyRequests();
+	for (const id of ["a", "b", "c", "d"]) state = finish(state, id);
+	for (const id of ["a", "b", "c"]) state = opened(state, id);
+	expect(parseRequests(state, 20)).toEqual(state);
+	const overCap = {
+		...state,
+		arcsById: { ...state.arcsById, d: structuredClone(state.arcsById.a) },
+	};
+	expect(() => parseRequests(overCap, 20)).toThrow(
+		"save: invalid arc journal: more than 3 unresolved arcs",
+	);
 });
 
 test("unknown arc status and nonexistent lead station refuse the envelope without changing stored bytes", async () => {
