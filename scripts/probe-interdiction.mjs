@@ -328,7 +328,10 @@ console.log(
 	`fixture: interceptor with ${INTERCEPTOR_FIXTURE.map(([k, m, s, g]) => `${k}=${m}/${s}${g}`).join(", ")}`,
 );
 
-const matchProbe = async (fixture, stripped = false) => {
+const matchProbe = async (
+	fixture,
+	{ stripped = false, syntheticWeakHull = false } = {},
+) => {
 	const matchPage = await browser.newPage({
 		viewport: { width: 900, height: 620 },
 	});
@@ -337,12 +340,20 @@ const matchProbe = async (fixture, stripped = false) => {
 	await bootedGame(matchPage);
 	await matchPage.evaluate(installHelpers);
 	const result = await matchPage.evaluate(
-		async ({ fixture, stripped }) => {
+		async ({ fixture, stripped, syntheticWeakHull }) => {
 			const match = await import("/src/raider-strength-match.ts");
 			const loadouts = await import("/src/loadout.ts");
 			const credit = await import("/src/kill-credit.ts");
 			const lasers = await import("/src/laser-modules.ts");
 			const groups = await import("/src/fire-group.ts");
+			if (syntheticWeakHull) {
+				const { HULL_SPECS } = await import("/src/hull.ts");
+				HULL_SPECS.interceptor = {
+					...HULL_SPECS.interceptor,
+					integrity: 40,
+					shieldPool: 40,
+				};
+			}
 			const g = window.__seelite;
 			const I = window.__int;
 			if (fixture) {
@@ -407,9 +418,6 @@ const matchProbe = async (fixture, stripped = false) => {
 				verdict: expected.verdict,
 				contestVerdict: inContest.fitVerdict,
 				laterVerdict: later?.fitVerdict,
-				fit: Object.entries(expected.loadout).map(
-					([k, m]) => `${k}=${m.module}/${m.size}${m.grade}`,
-				),
 				rates,
 				expectedRates,
 				dpsFitted: credit.fittedDps({
@@ -424,7 +432,7 @@ const matchProbe = async (fixture, stripped = false) => {
 				starter: match.isStarterPilot(pilot),
 			};
 		},
-		{ fixture, stripped },
+		{ fixture, stripped, syntheticWeakHull },
 	);
 	await matchPage.close();
 	return result;
@@ -432,7 +440,7 @@ const matchProbe = async (fixture, stripped = false) => {
 
 const courierMatch = await matchProbe(null);
 console.log(
-	`courier raider fit: ${courierMatch.fit.join(", ")} (${courierMatch.verdict.survivalS.toFixed(1)} s)`,
+	`courier raider fit: ${courierMatch.expectedIdentity} (${courierMatch.verdict.survivalS.toFixed(1)} s)`,
 );
 check(
 	"an involuntary interdiction fields the selected fit, stable from contest into the duel",
@@ -460,7 +468,7 @@ check(
 
 const interceptorMatch = await matchProbe(INTERCEPTOR_FIXTURE);
 console.log(
-	`interceptor raider fit: ${interceptorMatch.fit.join(", ")} (${interceptorMatch.verdict.survivalS.toFixed(1)} s)`,
+	`interceptor raider fit: ${interceptorMatch.expectedIdentity} (${interceptorMatch.verdict.survivalS.toFixed(1)} s)`,
 );
 check(
 	"a fitted interceptor draws a stable fit under its own ceiling and 20 s floor",
@@ -473,10 +481,28 @@ check(
 	JSON.stringify(interceptorMatch),
 );
 
+console.log(
+	"negative control: synthetic interceptor hull with 40 integrity and 40 shield pool",
+);
+const retainedFloor = await matchProbe([], { syntheticWeakHull: true });
+check(
+	"a synthetic weak hull fields the retained floor and records its failed verdict into the duel",
+	retainedFloor.verdict.kind === "floor-retained" &&
+		retainedFloor.verdict.ok === false &&
+		retainedFloor.verdict.reason === "short" &&
+		retainedFloor.verdict.survivalS > 0 &&
+		retainedFloor.verdict.survivalS < 20 &&
+		retainedFloor.contestVerdict?.kind === "floor-retained" &&
+		retainedFloor.laterVerdict?.kind === "floor-retained" &&
+		retainedFloor.atDuel === retainedFloor.expectedIdentity,
+	JSON.stringify(retainedFloor),
+);
+
 for (const [name, result] of [
 	["stock courier", courierMatch],
 	["fitted interceptor", interceptorMatch],
-	["stripped courier", await matchProbe(null, true)],
+	["stripped courier", await matchProbe(null, { stripped: true })],
+	["synthetic weak hull", retainedFloor],
 ]) {
 	check(
 		`the ${name}'s encounter records the selected verdict throughout the duel`,

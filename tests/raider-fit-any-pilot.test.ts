@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { HULL_IDS } from "../src/hull";
+import { HULL_IDS, HULL_SPECS } from "../src/hull";
 import { type FittedShip, strength } from "../src/kill-credit";
 import { type Loadout, makeModule, stockLoadout } from "../src/loadout";
 import { npcLoadout } from "../src/npc-loadout";
@@ -122,6 +122,40 @@ describe("exhausted candidate chain policy", () => {
 		h2: makeModule("military-laser", 1, "A"),
 	};
 	const unarmed: Loadout = { plant };
+
+	test("production selection retains the floor for a synthetic weak interceptor hull", () => {
+		const original = HULL_SPECS.interceptor;
+		Object.defineProperty(HULL_SPECS, "interceptor", {
+			value: { ...original, integrity: 40, shieldPool: 40 },
+		});
+		try {
+			const pilot: FittedShip = {
+				hull: "interceptor",
+				loadout: stockLoadout("interceptor"),
+			};
+			for (let seed = 0; seed < 1000; seed++) {
+				const chain = lighteningChain(npcLoadout(RAIDER_HULL_ID, seed));
+				const pick = selectRaiderFit(seed, pilot);
+				const report = `synthetic weak interceptor [${describeFit(pilot.loadout)}] seed ${seed} raider [${describeFit(pick.loadout)}] survival=${pick.verdict.survivalS}s`;
+				expect(
+					chain.every((fit) => !judgeFit(fit, pilot).ok),
+					report,
+				).toBe(true);
+				expect(pick.loadout, report).toEqual(chain.at(-1)!);
+				expect(pick.step, report).toBe(chain.length - 1);
+				expect(pick.verdict, report).toEqual({
+					...judgeFit(pick.loadout, pilot),
+					ok: false,
+					kind: "floor-retained",
+				});
+				expect(pick.verdict.reason, report).toBe("short");
+				expect(pick.verdict.survivalS, report).toBeGreaterThan(0);
+				expect(pick.verdict.survivalS, report).toBeLessThan(SURVIVAL_MIN_S);
+			}
+		} finally {
+			Object.defineProperty(HULL_SPECS, "interceptor", { value: original });
+		}
+	});
 
 	test("retains the final candidate and its failed verdict when none passes", () => {
 		const pick = selectRaiderFitFromChain([tooStrong, unarmed], courier);
