@@ -48,7 +48,7 @@ test("migration writes distinct live and launch records atomically before return
 	const raw = await catalog.prepareForBoot("pilot");
 	const live = parseSave(raw),
 		checkpoint = parseSave(await backend.read("pilot", "lastDocked"));
-	expect((raw as any).saveSchemaVersion).toBe(22);
+	expect((raw as any).saveSchemaVersion).toBe(23);
 	expect(live.commander.state.accounting!.cash).toBe(
 		signedMoney.fromNumber(0.1),
 	);
