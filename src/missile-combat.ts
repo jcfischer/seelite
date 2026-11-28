@@ -12,6 +12,8 @@ import {
 } from "./missiles";
 import { type Vec3, sub, dot, length, scale, clamp } from "./vec3";
 
+/** Seconds from a raider's first sight of the pilot to its first missile, and between its launches. */
+export const ENEMY_MISSILE_INTERVAL_S = 8;
 export interface MissileSolid {
 	id: string;
 	pos: Vec3;
@@ -107,7 +109,7 @@ export class MissileCombat {
 		);
 		return out.energy;
 	}
-	/** AI trigger discipline: one missile in flight at a time, eight seconds
+	/** AI trigger discipline: one missile in flight at a time, ENEMY_MISSILE_INTERVAL_S
 	 * between launches, and the same uninterrupted cone/visibility lock. */
 	launchEnemy(
 		seed: number,
@@ -124,7 +126,7 @@ export class MissileCombat {
 				seed,
 				loadout: loadout ?? seededRaiderLoadout(seed),
 				lock: null,
-				launchAt: now + 8,
+				launchAt: now + ENEMY_MISSILE_INTERVAL_S,
 			};
 		const e = this.enemy!;
 		e.lock = acquireMissileLock(
@@ -140,7 +142,7 @@ export class MissileCombat {
 		if (!out) return;
 		e.loadout = out.loadout;
 		e.lock = null;
-		e.launchAt = now + 8;
+		e.launchAt = now + ENEMY_MISSILE_INTERVAL_S;
 		this.missiles.push(out.missile);
 	}
 	say(text: string, now: number) {

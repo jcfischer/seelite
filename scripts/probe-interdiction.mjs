@@ -328,7 +328,7 @@ console.log(
 	`fixture: interceptor with ${INTERCEPTOR_FIXTURE.map(([k, m, s, g]) => `${k}=${m}/${s}${g}`).join(", ")}`,
 );
 
-const matchProbe = async (pilot) => {
+const matchProbe = async (fixture) => {
 	const matchPage = await browser.newPage({
 		viewport: { width: 900, height: 620 },
 	});
@@ -410,7 +410,7 @@ const matchProbe = async (pilot) => {
 			rackFree: !match.hasRack(expected.loadout),
 			starter: match.isStarterPilot(pilot),
 		};
-	}, pilot);
+	}, fixture);
 	await matchPage.close();
 	return result;
 };
@@ -469,8 +469,6 @@ const scope = await scopePage.evaluate(async () => {
 	const npc = await import("/src/npc-loadout.ts");
 	const g = window.__seelite;
 	const record = g.world.system.record;
-	const slot = g.slotOperational ? null : null;
-	void slot;
 	const defender = enc.defenderEncounter(
 		g.slotOperational,
 		record.index,

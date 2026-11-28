@@ -68,11 +68,10 @@ describe("selection", () => {
 
 describe("pilot snapshot", () => {
 	test("a snapshot does not alias the live fit", () => {
-		const live = { ...courier, loadout: { ...courier.loadout } };
+		const live = snapshotFit(courier);
 		const snap = snapshotFit(live);
 		(live.loadout.h1 as FittedModule).grade = "A";
 		expect(snap.loadout.h1.grade).toBe("E");
-		(live.loadout.h1 as FittedModule).grade = "E";
 	});
 });
 

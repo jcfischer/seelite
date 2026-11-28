@@ -11,6 +11,7 @@ import {
 	stockLoadout,
 } from "./loadout";
 import { type FittedShip, strength } from "./kill-credit";
+import { ENEMY_MISSILE_INTERVAL_S } from "./missile-combat";
 import { MISSILE, missileAmmo } from "./missiles";
 import { npcLoadout } from "./npc-loadout";
 import {
@@ -25,8 +26,8 @@ export const SURVIVAL_MIN_S = 20;
 export const STARTER_SURVIVAL_MAX_S = 45;
 export const SURVIVAL_STEP_S = 1 / 60;
 export const SURVIVAL_HORIZON_S = 600;
-export const FIRST_MISSILE_LAUNCH_S = 8;
-export const MISSILE_RELAUNCH_S = 8;
+export const FIRST_MISSILE_LAUNCH_S = ENEMY_MISSILE_INTERVAL_S;
+export const MISSILE_RELAUNCH_S = ENEMY_MISSILE_INTERVAL_S;
 export const EARLIEST_MISSILE_FLIGHT_S = MERGE_BREAK_KM / MISSILE.speedKms;
 
 const LASERS = new Set(["pulse-laser", "beam-laser", "military-laser"]);
