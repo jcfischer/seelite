@@ -2582,7 +2582,6 @@ function buildShipyardGantry(color: number, berthSeed: number): BuiltPart {
 	group.add(
 		buildBayLights(
 			fixtures,
-			r,
 			(i, flood) => {
 				const side = i % 2 === 0 ? -1 : 1;
 				// Inboard is +Y for the port boom and −Y for the starboard one,
@@ -2849,7 +2848,6 @@ function buildShipyardHangar(color: number, berthSeed: number): BuiltPart {
 	group.add(
 		buildBayLights(
 			fixtures,
-			r,
 			(i, flood) => {
 				// Upper lip for the first pair, lower lip for the second; inboard
 				// is −Y on the upper lip and +Y on the lower one.
@@ -3075,7 +3073,6 @@ function buildShipyardSlipway(color: number, berthSeed: number): BuiltPart {
 	group.add(
 		buildBayLights(
 			fixtures,
-			r,
 			(i, flood) => {
 				// Between the struts, not on them (node #746): at the struts' own
 				// angles each strut ran over its flood, and from the aperture axis
@@ -3148,7 +3145,6 @@ function buildShipyardSlipway(color: number, berthSeed: number): BuiltPart {
  */
 function buildBayLights(
 	fixtures: StationFixture[],
-	_r: number,
 	/** The flood itself and not only its position (#300): a flood is a wide thin
 	 *  bar, so a face whose normal is not the one it was drawn for needs it
 	 *  turned as well as moved. The Gantry's booms are the first caller to want

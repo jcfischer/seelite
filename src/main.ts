@@ -22579,9 +22579,7 @@ class Game {
 		void this.submitRefinery();
 	}
 
-	private selectedRefineryGood(
-		_context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
-	): string {
+	private selectedRefineryGood(): string {
 		const aboard = Object.entries(this.commander.cargo)
 			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
 			.map(([good]) => good);
@@ -22593,7 +22591,7 @@ class Game {
 	private reviewRefineryQuote(): void {
 		const context = this.dockedStationContext();
 		if (!context || context.station.type !== "refinery") return;
-		const good = this.selectedRefineryGood(context);
+		const good = this.selectedRefineryGood();
 		if (!good) {
 			this.refineryQuote = null;
 			this.refineryNotice = "No ore is aboard.";
@@ -22623,7 +22621,7 @@ class Game {
 		const context = this.dockedStationContext();
 		if (!context || context.station.type !== "refinery") return;
 		if (
-			quote.good !== this.selectedRefineryGood(context) ||
+			quote.good !== this.selectedRefineryGood() ||
 			quote.tonnes !== this.refineryTonnes
 		) {
 			this.refineryQuote = null;
