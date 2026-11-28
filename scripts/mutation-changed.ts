@@ -275,7 +275,7 @@ export function strykerConfig(
 		htmlReporter: { fileName: `${reportStem}.html` },
 		concurrency,
 		thresholds: { high: 100, low: 100, break: null },
-		timeoutMS: 60000,
+		timeoutMS: 10000,
 		timeoutFactor: 1.5,
 		ignorePatterns: [
 			"reports",

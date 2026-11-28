@@ -89,7 +89,6 @@ jobs:
   mutation-changed:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 30
     env:
       MUTATION_CONCURRENCY: "2"

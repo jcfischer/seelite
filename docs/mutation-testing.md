@@ -65,11 +65,17 @@ Stryker run; exit 2 means setup failed. Zero mutants is reported explicitly and
 is not evidence of strong assertions. No score threshold suppresses a survivor.
 
 The `mutation-changed` CI job runs only on pull requests, checks out the actual
-PR head with full history, uses Node 22, and has `continue-on-error: true`.
-The build/deploy jobs do not depend on it. Reports upload even when mutation
+PR head with full history and uses Node 22. **It is blocking** (principal's
+ruling, 2026-11-28): a survivor, a failed run, or a cancellation turns the PR's
+CI red, and no PR merges on a red `mutation-changed`. Ranger's merge gate
+already treated it that way. The build/deploy jobs do not depend on it. Reports upload even when mutation
 testing fails. A 30-minute job limit bounds cost; cancellation or timeout is an
-incomplete measurement, not a clean mutation result. Making this job blocking
-requires the principal's later decision.
+incomplete measurement, not a clean mutation result, so it blocks too. Stryker stops a mutant
+after 1.5 times the dry run plus 10 s and counts it as detected. A mutant that
+disables a search guard, such as `BRANCH_LIMIT` in `src/arcs.ts`, runs until
+that limit, so a larger allowance spends the job's budget on those mutants:
+with 60 s, PR #1349's 26 timeouts used about 14 of a 22-minute local run, and
+CI cancelled the job at its 30-minute limit.
 
 The real CLI control in `scripts/mutation-control.test.ts` creates an
 isolated Git fixture. A deliberately weak assertion lets changed predicate
