@@ -145,6 +145,7 @@ export function accountingSaveCases(): { name: string; save: SaveEnvelope }[] {
 	}
 	const legacy = serializeSave(typical) as any;
 	delete legacy.commander.state.accounting;
+	delete legacy.commander.requests.arcsById;
 	legacy.saveSchemaVersion = 19;
 	legacy.world.worldSchemaVersion = 4;
 	const { integrity: _worldIntegrity, ...worldBody } = legacy.world;
