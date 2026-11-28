@@ -1240,10 +1240,7 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		return name as string;
 	};
 	for (const arc of Object.values(commander.requests.arcsById)) {
-		if (
-			(arc.status === "open" || arc.status === "dormant") &&
-			arc.current.kind === "lead"
-		)
+		if (arc.status === "open" && arc.current.kind === "lead")
 			stationNameOf(arc.current.requester, "arc lead station");
 	}
 	for (const offer of offers) {

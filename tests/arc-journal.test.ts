@@ -1,17 +1,19 @@
 import { expect, test } from "bun:test";
-import { arcAction, type ArcCurrent } from "../src/arc-journal";
+import {
+	type ArcCurrent,
+	arcAction,
+	MAX_OPEN_ARCS,
+	parseArcJournal,
+	syncArcRequests,
+} from "../src/arc-journal";
 import { carrierKey } from "../src/carrier-key";
-import { generateGalaxy } from "../src/galaxy";
-import { fnv1a } from "../src/rng";
 import {
 	emptyRequests,
 	parseRequests,
-	requestAction,
 	requestsAfterLostHold,
 	type RequestsState,
 } from "../src/requests";
 import {
-	newCommanderRecord,
 	parseSave,
 	serializeSave,
 	SAVE_SCHEMA_VERSION,
@@ -21,70 +23,20 @@ import {
 	memorySaveBackend,
 	memorySlotLocks,
 } from "../src/save-store";
-import { newWorld } from "../src/world-state";
-import { firstOffer } from "./helpers/job-board";
+import {
+	act,
+	envelope,
+	finish,
+	lead,
+	opened,
+	sealed,
+} from "./helpers/arc-journal";
 
-const { offer } = firstOffer(generateGalaxy(42, 0).systems, "courier");
-const ctx = (docked = offer.requester) => ({
-	now: 20,
-	docked,
-	cargo: {},
-	holdRoomT: 100,
-	standing: "clean" as const,
-	equipment: [],
-});
-const lead: ArcCurrent = {
-	kind: "lead",
-	requester: offer.requester,
-	source: "Station report",
-	observedAt: 20,
-};
-const act = (state: RequestsState, action: string, id: string) => {
-	const terms = state.byId[id]?.terms ?? { ...offer, id };
-	const result = requestAction(
-		state,
-		[terms],
-		action,
-		id,
-		ctx(
-			action === "deliver" || action === "report"
-				? terms.reportAt
-				: terms.requester,
-		),
-	);
-	expect(result.ok).toBe(true);
-	return result.state;
-};
-const finish = (state: RequestsState, id: string) => {
-	state = act(state, "accept", id);
-	state = act(state, "deliver", id);
-	return act(state, "report", id);
-};
-const opened = (state = finish(emptyRequests(), "origin"), id = "origin") => {
-	const result = arcAction(state, {
-		kind: "open",
-		id,
-		question: "Why is the route short of supplies?",
-		answerPayoutCr: 250,
-		current: lead,
-	});
-	expect(result.ok).toBe(true);
-	return result.state;
-};
-const envelope = (requests: RequestsState) => {
-	const world = newWorld(42);
-	world.gameTime = 20;
-	return { world, commander: { ...newCommanderRecord("courier"), requests } };
-};
 const roundTrip = (state: RequestsState) => {
 	const back = parseSave(serializeSave(envelope(state))).commander.requests;
 	expect(back).toEqual(state);
 	return back;
 };
-const sealed = (body: Record<string, unknown>) => ({
-	...body,
-	integrity: fnv1a(JSON.stringify(body)),
-});
 const v22 = () => {
 	const raw = JSON.parse(
 		JSON.stringify(serializeSave(envelope(finish(emptyRequests(), "origin")))),
@@ -376,4 +328,660 @@ test("a legacy journal carrying arcsById is refused rather than overwritten", ()
 	raw.commander.requests.arcsById = {};
 	const { integrity: _, ...body } = raw;
 	expect(() => parseSave(sealed(body))).toThrow(/legacy.*arcsById/);
+});
+
+const ARC = "save: invalid arc journal: ";
+const journal = () => {
+	let state = finish(emptyRequests(), "origin");
+	state = finish(state, "done");
+	state = finish(state, "done2");
+	state = act(state, "accept", "acc");
+	state = act(state, "accept", "cxl");
+	state = act(state, "cancel", "cxl");
+	return state;
+};
+const liveArc = (patch: Record<string, unknown> = {}) => ({
+	status: "open",
+	question: "Why?",
+	answerPayoutCr: 250,
+	finishedStepOfferIds: [],
+	current: structuredClone(lead),
+	...patch,
+});
+const receipt = (patch: Record<string, unknown> = {}) => ({
+	status: "answered",
+	question: "Why?",
+	answer: "Because.",
+	stepCount: 2,
+	...patch,
+});
+const parse = (arcs: unknown, byId = journal().byId) =>
+	parseArcJournal(arcs, byId, 20);
+const refusal = (arcs: unknown) => {
+	try {
+		parse(arcs);
+	} catch (error) {
+		return (error as Error).message;
+	}
+	return "accepted";
+};
+
+test("the journal fixture holds completed, accepted and cancelled requests", () => {
+	const { byId } = journal();
+	expect(byId.origin.status).toBe("completed");
+	expect(byId.done.status).toBe("completed");
+	expect(byId.acc.status).toBe("accepted");
+	expect(byId.cxl.status).toBe("cancelled");
+});
+
+test("a valid journal parses to equal arcs, with zero bonus, zero steps and a clock-time lead", () => {
+	const arcs = {
+		origin: liveArc({
+			answerPayoutCr: 0,
+			finishedStepOfferIds: ["done", "done2"],
+			current: { ...lead, observedAt: 0 },
+		}),
+		r: receipt({ stepCount: 0 }),
+		d: {
+			status: "dropped",
+			question: "Gone?",
+			answer: "dropped",
+			stepCount: 1,
+		},
+	};
+	expect(parse(arcs)).toEqual(arcs as never);
+	expect(parse({})).toEqual({});
+});
+
+test("a parsed station keeps its galaxy index and canonical carrier key", () => {
+	const requester = {
+		galaxyIndex: 7,
+		carrierKey: carrierKey(255, "station-trade"),
+	};
+	const parsed = parse({
+		origin: liveArc({ current: { ...lead, requester } }),
+	});
+	expect(parsed.origin).toMatchObject({ current: { requester } });
+});
+
+test.each([
+	["a string map", "journal", "expected an arc record or map"],
+	["a number map", 5, "expected an arc record or map"],
+	["an array map", [], "expected an arc record or map"],
+	["a null map", null, "expected an arc record or map"],
+	["a string arc", { origin: "arc" }, "expected an arc record or map"],
+	["an array arc", { origin: [] }, "expected an arc record or map"],
+	["an empty id", { "": receipt() }, "arc needs an id and question"],
+	["a whitespace id", { " ": receipt() }, "arc needs an id and question"],
+	[
+		"an empty question",
+		{ r: receipt({ question: "" }) },
+		"arc needs an id and question",
+	],
+	[
+		"a blank question",
+		{ r: receipt({ question: "  " }) },
+		"arc needs an id and question",
+	],
+	[
+		"a numeric question",
+		{ r: receipt({ question: 5 }) },
+		"arc needs an id and question",
+	],
+	[
+		"a missing question",
+		{ r: { status: "answered", answer: "a", stepCount: 1 } },
+		"arc needs an id and question",
+	],
+	[
+		"a receipt with an extra field",
+		{ r: { ...receipt(), extra: 1 } },
+		"unexpected or missing arc fields",
+	],
+	[
+		"a receipt with a renamed field",
+		{ r: { status: "answered", question: "Why?", answer: "a", steps: 1 } },
+		"unexpected or missing arc fields",
+	],
+	[
+		"a receipt with a blank answer",
+		{ r: receipt({ answer: " " }) },
+		"receipt needs an answer and a whole step count",
+	],
+	[
+		"a receipt with a numeric answer",
+		{ r: receipt({ answer: 5 }) },
+		"receipt needs an answer and a whole step count",
+	],
+	[
+		"a receipt with a string step count",
+		{ r: receipt({ stepCount: "2" }) },
+		"receipt needs an answer and a whole step count",
+	],
+	[
+		"a receipt with a fractional step count",
+		{ r: receipt({ stepCount: 1.5 }) },
+		"receipt needs an answer and a whole step count",
+	],
+	[
+		"a receipt with a negative step count",
+		{ r: receipt({ stepCount: -1 }) },
+		"receipt needs an answer and a whole step count",
+	],
+	[
+		"a receipt with an unsafe step count",
+		{ r: receipt({ stepCount: 2 ** 53 }) },
+		"receipt needs an answer and a whole step count",
+	],
+	[
+		"a dropped receipt with an answer",
+		{ r: receipt({ status: "dropped" }) },
+		"dropped receipt must say dropped",
+	],
+	[
+		"an unknown status",
+		{ origin: liveArc({ status: "mystery" }) },
+		"unknown arc status mystery",
+	],
+	[
+		"a live arc with an extra field",
+		{ origin: { ...liveArc(), extra: 1 } },
+		"unexpected or missing arc fields",
+	],
+	[
+		"a live arc with no request",
+		{ nowhere: liveArc() },
+		"arc id must name its reported opening job",
+	],
+	[
+		"a live arc on an unreported job",
+		{ acc: liveArc() },
+		"arc id must name its reported opening job",
+	],
+	[
+		"a negative bonus",
+		{ origin: liveArc({ answerPayoutCr: -1 }) },
+		"answer bonus must be finite and nonnegative",
+	],
+	[
+		"an infinite bonus",
+		{ origin: liveArc({ answerPayoutCr: Infinity }) },
+		"answer bonus must be finite and nonnegative",
+	],
+	[
+		"a string bonus",
+		{ origin: liveArc({ answerPayoutCr: "5" }) },
+		"answer bonus must be finite and nonnegative",
+	],
+	[
+		"a string step list",
+		{ origin: liveArc({ finishedStepOfferIds: "done" }) },
+		"finished step ids must be a list",
+	],
+	[
+		"an object step list",
+		{ origin: liveArc({ finishedStepOfferIds: {} }) },
+		"finished step ids must be a list",
+	],
+	[
+		"a blank finished step",
+		{ origin: liveArc({ finishedStepOfferIds: [""] }) },
+		"finished step must name a distinct completed request in byId",
+	],
+	[
+		"an absent finished step",
+		{ origin: liveArc({ finishedStepOfferIds: ["absent"] }) },
+		"finished step must name a distinct completed request in byId",
+	],
+	[
+		"an unreported finished step",
+		{ origin: liveArc({ finishedStepOfferIds: ["acc"] }) },
+		"finished step must name a distinct completed request in byId",
+	],
+	[
+		"a repeated finished step",
+		{ origin: liveArc({ finishedStepOfferIds: ["done", "done"] }) },
+		"finished step must name a distinct completed request in byId",
+	],
+	[
+		"a string pointer",
+		{ origin: liveArc({ current: "lead" }) },
+		"expected an arc record or map",
+	],
+	[
+		"an unknown pointer kind",
+		{ origin: liveArc({ current: { ...lead, kind: "beacon" } }) },
+		"unknown current arc pointer kind",
+	],
+	[
+		"a step pointer with an extra field",
+		{
+			origin: liveArc({ current: { kind: "step", offerId: "acc", extra: 1 } }),
+		},
+		"unexpected or missing arc fields",
+	],
+	[
+		"a blank step pointer",
+		{ origin: liveArc({ current: { kind: "step", offerId: " " } }) },
+		"current step is not in byId",
+	],
+	[
+		"an absent step pointer",
+		{ origin: liveArc({ current: { kind: "step", offerId: "absent" } }) },
+		"current step is not in byId",
+	],
+	[
+		"a finished step pointer",
+		{
+			origin: liveArc({
+				finishedStepOfferIds: ["done"],
+				current: { kind: "step", offerId: "done" },
+			}),
+		},
+		"current step is already finished",
+	],
+	[
+		"an open arc on a cancelled step",
+		{ origin: liveArc({ current: { kind: "step", offerId: "cxl" } }) },
+		"arc status disagrees with its current step",
+	],
+	[
+		"a dormant arc on an accepted step",
+		{
+			origin: liveArc({
+				status: "dormant",
+				current: { kind: "step", offerId: "acc" },
+			}),
+		},
+		"arc status disagrees with its current step",
+	],
+	[
+		"a dormant arc on a lead",
+		{ origin: liveArc({ status: "dormant" }) },
+		"dormant arc needs a cancelled step",
+	],
+	[
+		"a lead with an extra field",
+		{ origin: liveArc({ current: { ...lead, extra: 1 } }) },
+		"unexpected or missing arc fields",
+	],
+	[
+		"a lead with a blank source",
+		{ origin: liveArc({ current: { ...lead, source: " " } }) },
+		"lead needs a source and an observation time within the game clock",
+	],
+	[
+		"a lead with a string time",
+		{ origin: liveArc({ current: { ...lead, observedAt: "1" } }) },
+		"lead needs a source and an observation time within the game clock",
+	],
+	[
+		"a lead with a NaN time",
+		{ origin: liveArc({ current: { ...lead, observedAt: Number.NaN } }) },
+		"lead needs a source and an observation time within the game clock",
+	],
+	[
+		"a lead with a negative time",
+		{ origin: liveArc({ current: { ...lead, observedAt: -1 } }) },
+		"lead needs a source and an observation time within the game clock",
+	],
+	[
+		"a lead from the future",
+		{ origin: liveArc({ current: { ...lead, observedAt: 21 } }) },
+		"lead needs a source and an observation time within the game clock",
+	],
+])("the arc parser refuses %s by reason", (_, arcs, reason) => {
+	expect(refusal(arcs)).toBe(ARC + reason);
+});
+
+const MALFORMED = "malformed lead station reference";
+test.each([
+	["a string station", "0:station-trade", "expected an arc record or map"],
+	[
+		"a station with an extra field",
+		{ galaxyIndex: 0, carrierKey: "3:station-trade", extra: 1 },
+		"unexpected or missing arc fields",
+	],
+	[
+		"a string galaxy",
+		{ galaxyIndex: "0", carrierKey: "3:station-trade" },
+		MALFORMED,
+	],
+	[
+		"a fractional galaxy",
+		{ galaxyIndex: 1.5, carrierKey: "3:station-trade" },
+		MALFORMED,
+	],
+	[
+		"a negative galaxy",
+		{ galaxyIndex: -1, carrierKey: "3:station-trade" },
+		MALFORMED,
+	],
+	[
+		"galaxy eight",
+		{ galaxyIndex: 8, carrierKey: "3:station-trade" },
+		MALFORMED,
+	],
+	["a numeric key", { galaxyIndex: 0, carrierKey: 3 }, MALFORMED],
+	[
+		"a listed key",
+		{ galaxyIndex: 0, carrierKey: ["3:station-trade"] },
+		MALFORMED,
+	],
+	[
+		"a key with no system",
+		{ galaxyIndex: 0, carrierKey: "station-trade" },
+		MALFORMED,
+	],
+	[
+		"system 256",
+		{ galaxyIndex: 0, carrierKey: "256:station-trade" },
+		MALFORMED,
+	],
+	[
+		"a zero-padded system",
+		{ galaxyIndex: 0, carrierKey: "03:station-trade" },
+		MALFORMED,
+	],
+	["a planet carrier", { galaxyIndex: 0, carrierKey: "3:planet-1" }, MALFORMED],
+])("the arc parser refuses a lead naming %s", (_, requester, reason) => {
+	expect(
+		refusal({ origin: liveArc({ current: { ...lead, requester } }) }),
+	).toBe(ARC + reason);
+});
+
+test("syncing a journal that needs no change returns the same state", () => {
+	let state = act(opened(), "accept", "step");
+	state = arcAction(state, {
+		kind: "advance",
+		id: "origin",
+		current: { kind: "step", offerId: "step" },
+	}).state;
+	expect(syncArcRequests(state)).toBe(state);
+	const lone = opened();
+	expect(syncArcRequests(lone)).toBe(lone);
+});
+
+test("syncing changes only the arcs whose bound step changed and keeps every other arc", () => {
+	let state = finish(emptyRequests(), "a");
+	state = finish(state, "b");
+	state = act(state, "accept", "cxl");
+	state = act(state, "cancel", "cxl");
+	state = act(state, "accept", "acc");
+	const crafted: RequestsState = {
+		...state,
+		arcsById: {
+			a: liveArc({ current: { kind: "step", offerId: "cxl" } }) as never,
+			b: liveArc({ current: { kind: "step", offerId: "acc" } }) as never,
+			c: liveArc({ current: { kind: "step", offerId: "absent" } }) as never,
+			d: liveArc() as never,
+			e: receipt() as never,
+		},
+	};
+	const synced = syncArcRequests(crafted);
+	expect(synced).not.toBe(crafted);
+	expect(synced.arcsById).toEqual({
+		...crafted.arcsById,
+		a: { ...crafted.arcsById.a, status: "dormant" } as never,
+	});
+	expect(Object.keys(synced.arcsById)).toEqual(["a", "b", "c", "d", "e"]);
+	expect(crafted.arcsById.a.status).toBe("open");
+});
+
+test("a lead arc ignores a request whose id is the word undefined", () => {
+	let state = act(emptyRequests(), "accept", "undefined");
+	state = act(state, "cancel", "undefined");
+	const crafted: RequestsState = {
+		...state,
+		arcsById: { x: liveArc() as never },
+	};
+	expect(syncArcRequests(crafted)).toBe(crafted);
+});
+
+test("each successful arc action names itself", () => {
+	let state = finish(emptyRequests(), "origin");
+	const open = arcAction(state, {
+		kind: "open",
+		id: "origin",
+		question: "Why?",
+		answerPayoutCr: 40,
+		current: lead,
+	});
+	expect([open.ok, open.message, open.rewardCr]).toEqual([
+		true,
+		"Arc open.",
+		0,
+	]);
+	state = act(open.state, "accept", "step");
+	const advance = arcAction(state, {
+		kind: "advance",
+		id: "origin",
+		current: { kind: "step", offerId: "step" },
+	});
+	expect([advance.ok, advance.message, advance.rewardCr]).toEqual([
+		true,
+		"Arc advance.",
+		0,
+	]);
+	expect(advance.state.arcsById.origin).toEqual({
+		status: "open",
+		question: "Why?",
+		answerPayoutCr: 40,
+		finishedStepOfferIds: [],
+		current: { kind: "step", offerId: "step" },
+	});
+	state = finish(advance.state, "step2");
+	const answered = arcAction(finish(state, "x"), {
+		kind: "drop",
+		id: "origin",
+	});
+	expect([answered.ok, answered.message, answered.rewardCr]).toEqual([
+		true,
+		"Arc dropped.",
+		0,
+	]);
+	expect(answered.state.arcsById.origin).toEqual({
+		status: "dropped",
+		question: "Why?",
+		answer: "dropped",
+		stepCount: 0,
+	});
+	const answer = arcAction(opened(), {
+		kind: "answer",
+		id: "origin",
+		answer: " Found it. ",
+	});
+	expect([answer.ok, answer.message, answer.rewardCr]).toEqual([
+		true,
+		"Arc answer.",
+		250,
+	]);
+	expect(answer.state.arcsById.origin).toMatchObject({
+		answer: " Found it. ",
+		stepCount: 0,
+	});
+});
+
+test("arc refusals give their reason and pay nothing", () => {
+	const state = opened();
+	const cases: [Parameters<typeof arcAction>[1], string][] = [
+		[
+			{
+				kind: "open",
+				id: "origin",
+				question: "Again?",
+				answerPayoutCr: 1,
+				current: lead,
+			},
+			"This arc is already in your journal.",
+		],
+		[
+			{ kind: "advance", id: "missing", current: lead },
+			"Select an unresolved arc first.",
+		],
+		[
+			{ kind: "answer", id: "origin", answer: "" },
+			"An open arc needs an answer.",
+		],
+		[
+			{ kind: "answer", id: "origin", answer: "   " },
+			"An open arc needs an answer.",
+		],
+		[
+			{
+				kind: "advance",
+				id: "origin",
+				current: { kind: "step", offerId: "absent" },
+			},
+			`${ARC}current step is not in byId`,
+		],
+		[
+			{ kind: "advance", id: "origin", current: { ...lead, source: "" } },
+			`${ARC}lead needs a source and an observation time within the game clock`,
+		],
+	];
+	for (const [action, message] of cases) {
+		const result = arcAction(state, action);
+		expect(result).toEqual({ state, ok: false, message, rewardCr: 0 });
+		expect(result.state).toBe(state);
+	}
+	const blank = arcAction(finish(emptyRequests(), "o"), {
+		kind: "open",
+		id: "o",
+		question: " ",
+		answerPayoutCr: 1,
+		current: lead,
+	});
+	expect(blank.message).toBe(`${ARC}arc needs an id and question`);
+});
+
+test("a receipt cannot be continued and an unreported step blocks the arc", () => {
+	let state = arcAction(opened(), { kind: "drop", id: "origin" }).state;
+	for (const action of [
+		{ kind: "advance", id: "origin", current: lead },
+		{ kind: "drop", id: "origin" },
+	] as const)
+		expect(arcAction(state, action).message).toBe(
+			"Select an unresolved arc first.",
+		);
+	state = act(opened(), "accept", "step");
+	state = arcAction(state, {
+		kind: "advance",
+		id: "origin",
+		current: { kind: "step", offerId: "step" },
+	}).state;
+	for (const action of [
+		{ kind: "advance", id: "origin", current: lead },
+		{ kind: "answer", id: "origin", answer: "Early" },
+	] as const)
+		expect(arcAction(state, action).message).toBe(
+			"Report the current step before continuing this arc.",
+		);
+});
+
+test("a fourth open arc is refused by the cap and a dropped slot admits it", () => {
+	let state = emptyRequests();
+	for (const id of ["a", "b", "c", "d"]) state = finish(state, id);
+	for (const id of ["a", "b"]) state = opened(state, id);
+	const third = arcAction(state, {
+		kind: "open",
+		id: "c",
+		question: "Third?",
+		answerPayoutCr: 1,
+		current: lead,
+	});
+	expect(third.ok).toBe(true);
+	const fourth = arcAction(third.state, {
+		kind: "open",
+		id: "d",
+		question: "Fourth?",
+		answerPayoutCr: 1,
+		current: lead,
+	});
+	expect(fourth.message).toBe(
+		`Your journal already has ${MAX_OPEN_ARCS} unresolved arcs. Answer or drop one first.`,
+	);
+	expect(MAX_OPEN_ARCS).toBe(3);
+	const answered = arcAction(third.state, {
+		kind: "answer",
+		id: "a",
+		answer: "Done",
+	}).state;
+	expect(
+		arcAction(answered, {
+			kind: "open",
+			id: "d",
+			question: "Fourth?",
+			answerPayoutCr: 1,
+			current: lead,
+		}).ok,
+	).toBe(true);
+});
+
+test("a dormant arc can be dropped but not answered or advanced, and reaccepting reopens it", () => {
+	let state = act(opened(), "accept", "step");
+	state = arcAction(state, {
+		kind: "advance",
+		id: "origin",
+		current: { kind: "step", offerId: "step" },
+	}).state;
+	state = act(state, "cancel", "step");
+	expect(state.arcsById.origin.status).toBe("dormant");
+	expect(
+		arcAction(state, { kind: "answer", id: "origin", answer: "No" }).message,
+	).toBe("Report the current step before continuing this arc.");
+	const dropped = arcAction(state, { kind: "drop", id: "origin" });
+	expect(dropped.ok).toBe(true);
+	expect(dropped.state.arcsById.origin).toEqual({
+		status: "dropped",
+		question: "Why is the route short of supplies?",
+		answer: "dropped",
+		stepCount: 0,
+	});
+	const crafted: RequestsState = {
+		...state,
+		arcsById: { origin: { ...liveArc(), status: "dormant" } as never },
+	};
+	expect(
+		arcAction(crafted, { kind: "answer", id: "origin", answer: "No" }),
+	).toEqual({
+		state: crafted,
+		ok: false,
+		message: "An open arc needs an answer.",
+		rewardCr: 0,
+	});
+});
+
+test("dropping an arc counts its finished steps, including a reported current step", () => {
+	let state = act(opened(), "accept", "s1");
+	state = arcAction(state, {
+		kind: "advance",
+		id: "origin",
+		current: { kind: "step", offerId: "s1" },
+	}).state;
+	state = act(state, "deliver", "s1");
+	state = act(state, "report", "s1");
+	const dropped = arcAction(state, { kind: "drop", id: "origin" });
+	expect(dropped.state.arcsById.origin).toMatchObject({
+		status: "dropped",
+		stepCount: 1,
+	});
+});
+
+test("dropping an arc whose step vanished from the journal still leaves a receipt", () => {
+	const state = opened();
+	const crafted: RequestsState = {
+		...state,
+		arcsById: {
+			origin: liveArc({ current: { kind: "step", offerId: "gone" } }) as never,
+		},
+	};
+	const dropped = arcAction(crafted, { kind: "drop", id: "origin" });
+	expect(dropped.ok).toBe(true);
+	expect(dropped.state.arcsById.origin).toEqual({
+		status: "dropped",
+		question: "Why?",
+		answer: "dropped",
+		stepCount: 0,
+	});
 });

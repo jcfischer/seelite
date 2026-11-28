@@ -138,9 +138,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 	try {
 		parseArcJournal(candidate.arcsById, candidate.byId, Infinity);
 	} catch (error) {
-		return refuse(
-			error instanceof Error ? error.message : "Invalid arc transition.",
-		);
+		return refuse((error as Error).message);
 	}
 	return {
 		state: candidate,
@@ -158,6 +156,10 @@ const object = (raw: unknown): Record<string, unknown> => {
 		return bad("expected an arc record or map");
 	return raw as Record<string, unknown>;
 };
+const count = (raw: unknown): raw is number =>
+	Number.isSafeInteger(raw) && (raw as number) >= 0;
+const amount = (raw: unknown): raw is number =>
+	Number.isFinite(raw) && (raw as number) >= 0;
 const text = (raw: unknown): raw is string =>
 	typeof raw === "string" && raw.trim().length > 0;
 const keys = (raw: Record<string, unknown>, expected: readonly string[]) => {
@@ -171,9 +173,7 @@ const station = (raw: unknown): RequestStation => {
 	const ref = object(raw);
 	keys(ref, ["galaxyIndex", "carrierKey"]);
 	if (
-		typeof ref.galaxyIndex !== "number" ||
-		!Number.isInteger(ref.galaxyIndex) ||
-		ref.galaxyIndex < 0 ||
+		!count(ref.galaxyIndex) ||
 		ref.galaxyIndex >= 8 ||
 		typeof ref.carrierKey !== "string" ||
 		!isCarrierKey(ref.carrierKey)
@@ -183,8 +183,6 @@ const station = (raw: unknown): RequestStation => {
 	const index = Number(ref.carrierKey.slice(0, separator));
 	const localId = ref.carrierKey.slice(separator + 1);
 	if (
-		!Number.isInteger(index) ||
-		index < 0 ||
 		index >= 256 ||
 		!localId.startsWith("station-") ||
 		carrierKey(index, localId) !== ref.carrierKey
@@ -211,9 +209,7 @@ const currentOf = (
 	keys(current, ["kind", "requester", "source", "observedAt"]);
 	if (
 		!text(current.source) ||
-		typeof current.observedAt !== "number" ||
-		!Number.isFinite(current.observedAt) ||
-		current.observedAt < 0 ||
+		!amount(current.observedAt) ||
 		current.observedAt > now
 	)
 		return bad(
@@ -239,12 +235,7 @@ export function parseArcJournal(
 		if (!text(id) || !text(arc.question)) bad("arc needs an id and question");
 		if (arc.status === "answered" || arc.status === "dropped") {
 			keys(arc, ["status", "question", "answer", "stepCount"]);
-			if (
-				!text(arc.answer) ||
-				typeof arc.stepCount !== "number" ||
-				!Number.isSafeInteger(arc.stepCount) ||
-				arc.stepCount < 0
-			)
+			if (!text(arc.answer) || !count(arc.stepCount))
 				bad("receipt needs an answer and a whole step count");
 			if (arc.status === "dropped" && arc.answer !== "dropped")
 				bad("dropped receipt must say dropped");
@@ -283,11 +274,7 @@ export function parseArcJournal(
 			bad(`more than ${MAX_OPEN_ARCS} unresolved arcs`);
 		if (!Object.hasOwn(byId, id) || byId[id].status !== "completed")
 			bad("arc id must name its reported opening job");
-		if (
-			typeof arc.answerPayoutCr !== "number" ||
-			!Number.isFinite(arc.answerPayoutCr) ||
-			arc.answerPayoutCr < 0
-		)
+		if (!amount(arc.answerPayoutCr))
 			bad("answer bonus must be finite and nonnegative");
 		if (!Array.isArray(arc.finishedStepOfferIds))
 			bad("finished step ids must be a list");

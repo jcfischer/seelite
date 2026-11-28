@@ -10,6 +10,16 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { arcAction } from "../src/arc-journal";
+import { emptyRequests, type RequestsState } from "../src/requests";
+import {
+	act,
+	envelope as arcEnvelope,
+	finish,
+	opened,
+	sealed,
+} from "./helpers/arc-journal";
+import { pairLegacyWorldFixture } from "./legacy-world-fixture";
 import { carrierKey, localCarrierIdOfKey } from "../src/carrier-key";
 import { fnv1a } from "../src/rng";
 import { recordTrade } from "../src/deficits";
@@ -560,5 +570,123 @@ describe("raider cash in the save (node #1338)", () => {
 					`raiderCash: ${key.replace(/\W/g, ".")} is not a paid instance`,
 				),
 			);
+	});
+});
+
+describe("the arc journal in the save (node #1342)", () => {
+	const wire = (requests: RequestsState) =>
+		JSON.parse(JSON.stringify(serializeSave(arcEnvelope(requests))));
+	const reseal = (raw: { integrity?: unknown }) => {
+		const { integrity: _, ...body } = raw;
+		pairLegacyWorldFixture(body);
+		return sealed(body);
+	};
+	const legacy = (version: number, requests: unknown) => {
+		const raw = wire(finish(emptyRequests(), "origin"));
+		raw.saveSchemaVersion = version;
+		raw.commander.requests = requests;
+		return { ...raw };
+	};
+
+	test("a legacy save whose journal is not an object is refused by name", () => {
+		const raw = legacy(22, []);
+		const { integrity: _, ...body } = raw;
+		expect(() => parseSave(sealed(body))).toThrow(
+			"save: Requests journal is not an object",
+		);
+	});
+
+	test("a legacy journal carrying arcsById is refused by name", () => {
+		const raw = wire(finish(emptyRequests(), "origin"));
+		raw.saveSchemaVersion = 22;
+		const { integrity: _, ...body } = raw;
+		expect(() => parseSave(sealed(body))).toThrow(
+			"save: legacy Requests journal cannot contain arcsById",
+		);
+		delete body.commander.requests.arcsById;
+		expect(parseSave(sealed(body)).commander.requests.arcsById).toEqual({});
+	});
+
+	test("arcs are written in id order whatever order they were added in", () => {
+		const receipt = (question: string) => ({
+			status: "answered" as const,
+			question,
+			answer: "Found.",
+			stepCount: 0,
+		});
+		const requests = {
+			...emptyRequests(),
+			arcsById: { b: receipt("B?"), a: receipt("A?") },
+		};
+		const written = serializeSave(arcEnvelope(requests)) as unknown as {
+			commander: { requests: { arcsById: Record<string, unknown> } };
+		};
+		expect(Object.keys(written.commander.requests.arcsById)).toEqual([
+			"a",
+			"b",
+		]);
+	});
+
+	test("a schema 4 journal with a reported job lifts its cargo into an operand", () => {
+		const requests = finish(emptyRequests(), "origin");
+		const raw = wire(requests);
+		raw.saveSchemaVersion = 4;
+		raw.commander.state.ownedEquipment = [];
+		delete raw.commander.state.loadout;
+		delete raw.commander.sweepReadings;
+		delete raw.commander.firstDay;
+		delete raw.commander.ladders;
+		delete raw.commander.flight?.rates;
+		delete raw.commander.txSeq;
+		const terms = raw.commander.requests.byId.origin.terms;
+		terms.goodName = terms.operand.goodName;
+		terms.tonnes = terms.operand.tonnes;
+		terms.entrusted = terms.operand.entrusted;
+		delete terms.operand;
+		const loaded = parseSave(reseal(raw)).commander.requests;
+		expect(loaded.byId.origin.terms.operand).toEqual(
+			requests.byId.origin.terms.operand,
+		);
+		expect(loaded.arcsById).toEqual({});
+	});
+
+	test("open, stepping, answered and dropped arcs round trip through the save", () => {
+		let requests = finish(opened(), "other");
+		requests = opened(requests, "other");
+		requests = act(requests, "accept", "step");
+		requests = arcAction(requests, {
+			kind: "advance",
+			id: "origin",
+			current: { kind: "step", offerId: "step" },
+		}).state;
+		requests = finish(requests, "third");
+		requests = opened(requests, "third");
+		requests = arcAction(requests, {
+			kind: "answer",
+			id: "third",
+			answer: "Found.",
+		}).state;
+		requests = finish(requests, "fourth");
+		requests = opened(requests, "fourth");
+		requests = arcAction(requests, { kind: "drop", id: "fourth" }).state;
+		expect(Object.values(requests.arcsById).map((arc) => arc.status)).toEqual([
+			"open",
+			"open",
+			"answered",
+			"dropped",
+		]);
+		const back = parseSave(serializeSave(arcEnvelope(requests)));
+		expect(back.commander.requests).toEqual(requests);
+	});
+
+	test("an open arc whose lead names a station the galaxy lacks is refused", () => {
+		const raw = wire(opened());
+		raw.commander.requests.arcsById.origin.current.requester = {
+			galaxyIndex: 0,
+			carrierKey: "3:station-missing",
+		};
+		expect(() => parseSave(reseal(raw))).toThrow(
+			"save: Requests arc lead station 3:station-missing does not exist in galaxy 0",
+		);
 	});
 });
