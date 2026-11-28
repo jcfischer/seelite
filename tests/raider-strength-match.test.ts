@@ -177,7 +177,7 @@ describe("rack rejection", () => {
 		);
 	});
 
-	test("missile cadence: one every 8 s while ammunition lasts", () => {
+	test("missile cadence: one per relaunch interval while ammunition lasts", () => {
 		const target = {
 			hull: "freighter" as const,
 			loadout: stockLoadout("freighter"),
@@ -193,7 +193,7 @@ describe("rack rejection", () => {
 		expect(MISSILE.damage).toBeGreaterThan(0);
 		expect(survivalSeconds(none, target)).toBe(Number.POSITIVE_INFINITY);
 		expect(survivalSeconds(two, target)).toBeCloseTo(
-			FIRST_MISSILE_LAUNCH_S + 8 + EARLIEST_MISSILE_FLIGHT_S,
+			FIRST_MISSILE_LAUNCH_S + MISSILE_RELAUNCH_S + EARLIEST_MISSILE_FLIGHT_S,
 			1,
 		);
 	});
