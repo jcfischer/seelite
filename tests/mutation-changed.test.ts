@@ -271,5 +271,6 @@ describe("changed-line mutation selection", () => {
 		expect(config.reporters).toContain("json");
 		expect(config.cleanTempDir).toBe("always");
 		expect(config.thresholds.break).toBeNull();
+		expect(config.timeoutMS).toBe(10000);
 	});
 });
