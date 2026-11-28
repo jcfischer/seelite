@@ -16,17 +16,21 @@ function tsFiles(dir: string): string[] {
 /**
  * Each `.ts` module under `dir`, mapped to the modules under `dir` it imports.
  * Edges come from Bun's own import scan, so a type-only import is not an edge;
- * static imports, re-exports and dynamic `import()` all are, and a query
+ * static imports, re-exports and, unless `dynamic` is false, dynamic `import()` are, and a query
  * suffix such as `?worker` is dropped. The result over-approximates what runs
  * at evaluation time, which is the safe direction for a cycle search.
  */
-export function importGraph(dir: string): Map<string, string[]> {
+export function importGraph(
+	dir: string,
+	{ dynamic = true }: { dynamic?: boolean } = {},
+): Map<string, string[]> {
 	const files = tsFiles(dir);
 	const known = new Set(files);
 	const graph = new Map<string, string[]>();
 	for (const file of files) {
 		const deps = transpiler
 			.scanImports(readFileSync(file, "utf8"))
+			.filter((i) => dynamic || i.kind !== "dynamic-import")
 			.map((i) => i.path.split("?")[0])
 			.filter((p) => p.startsWith("."))
 			.map((p) => {
@@ -49,12 +53,16 @@ export function importGraph(dir: string): Map<string, string[]> {
  * enters at one member, which importing that member first reproduces.
  */
 export function cycleMembers(graph: Map<string, string[]>): string[] {
+	return cycleComponents(graph).flat().sort();
+}
+
+function cycleComponents(graph: Map<string, string[]>): string[][] {
 	let next = 0;
 	const index = new Map<string, number>();
 	const low = new Map<string, number>();
 	const stack: string[] = [];
 	const onStack = new Set<string>();
-	const members: string[] = [];
+	const components: string[][] = [];
 	const visit = (v: string): void => {
 		index.set(v, next);
 		low.set(v, next);
@@ -78,11 +86,58 @@ export function cycleMembers(graph: Map<string, string[]>): string[] {
 			component.push(w);
 		} while (w !== v);
 		if (component.length > 1 || graph.get(v)!.includes(v)) {
-			members.push(...component);
+			components.push(component.sort());
 		}
 	};
 	for (const v of graph.keys()) if (!index.has(v)) visit(v);
-	return members.sort();
+	return components;
+}
+
+function shortestLoop(
+	graph: Map<string, string[]>,
+	start: string,
+	within: Set<string>,
+): string[] {
+	const parent = new Map<string, string>();
+	const queue = [start];
+	for (let v = queue.shift(); v !== undefined; v = queue.shift()) {
+		for (const w of graph.get(v) ?? []) {
+			if (w === start) {
+				const path = [v];
+				while (path[0] !== start) path.unshift(parent.get(path[0])!);
+				return [...path, start];
+			}
+			if (within.has(w) && !parent.has(w)) {
+				parent.set(w, v);
+				queue.push(w);
+			}
+		}
+	}
+	return [start, start];
+}
+
+/**
+ * Every static import cycle among the `.ts` modules under `dir`, one shortest
+ * loop per strongly connected component with paths relative to `root`, and
+ * the fix; empty when there is none. Type-only imports and dynamic `import()`
+ * are not edges: neither runs the imported module before the importer's body.
+ * A module on a static cycle can read a binding before it is initialised
+ * (node #1114, f86cff5c).
+ */
+export function staticCycleReport(dir: string, root: string): string {
+	const graph = importGraph(dir, { dynamic: false });
+	const loops = cycleComponents(graph).map((members) =>
+		shortestLoop(graph, members[0], new Set(members))
+			.map((m) => relative(root, m))
+			.join(" -> "),
+	);
+	if (loops.length === 0) return "";
+	return [
+		`${loops.length} static import cycle(s):`,
+		...loops.map((loop) => `  ${loop}`),
+		"A module on a cycle can read an import before it is initialised (a TDZ ReferenceError, node #1114).",
+		"Fix: move the shared value into a leaf module that imports nothing, as src/relay-signal-range.ts does, and import it from there; if only types cross the edge, make it `import type`.",
+	].join("\n");
 }
 
 const TDZ = /Cannot access '[^']+' before initialization/;

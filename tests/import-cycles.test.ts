@@ -6,6 +6,7 @@ import {
 	cycleMembers,
 	firstImportTdz,
 	importGraph,
+	staticCycleReport,
 } from "./helpers/import-cycles";
 
 const ROOT = join(import.meta.dir, "..");
@@ -64,4 +65,51 @@ describe("first import alone (node #1114)", () => {
 		const members = cycleMembers(importGraph(SRC));
 		expect(await firstImportTdz(members, ROOT)).toEqual([]);
 	}, 120_000);
+});
+
+describe("no static import cycle among src modules", () => {
+	const fixture = (files: Record<string, string>): string => {
+		const dir = mkdtempSync(join(tmpdir(), "seelite-static-cycle-"));
+		for (const [name, body] of Object.entries(files)) {
+			writeFileSync(join(dir, name), body);
+		}
+		return dir;
+	};
+
+	test("a value import back into the cycle is reported with its path and the fix", () => {
+		const dir = fixture({
+			"a.ts": 'import { C } from "./c";\nexport const A = C;\n',
+			"b.ts": 'export { A } from "./a";\nexport const B = 2;\n',
+			"c.ts": 'import { B } from "./b";\nexport const C = B;\n',
+		});
+		try {
+			const report = staticCycleReport(dir, dir);
+			expect(report).toContain("a.ts -> c.ts -> b.ts -> a.ts");
+			expect(report).toContain(
+				"move the shared value into a leaf module that imports nothing, as src/relay-signal-range.ts does",
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("a type-only or dynamic import back into the loop closes no static cycle", () => {
+		const dir = fixture({
+			"a.ts": 'import { B } from "./b";\nexport const A = B;\n',
+			"b.ts":
+				'import type { A } from "./a";\nexport const B = 1;\nexport type T = A;\n',
+			"c.ts": 'import { D } from "./d";\nexport const C = D;\n',
+			"d.ts": 'export const D = 1;\nexport const load = () => import("./c");\n',
+		});
+		try {
+			expect(staticCycleReport(dir, dir)).toBe("");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("src has none", () => {
+		const report = staticCycleReport(SRC, ROOT);
+		if (report !== "") throw new Error(report);
+	});
 });
