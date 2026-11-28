@@ -73,11 +73,7 @@ import { mutePaint } from "./surface";
 import { EMISSIVE_CEILING } from "./light-rig";
 import { appendRing, cutRing, ringTriangles } from "./face-cut";
 import { type ApertureCut, type Ring, boxProjectUVs, hullLoft } from "./loft";
-import {
-	applyRockSurface,
-	buildAsteroid,
-	displayRand,
-} from "./station-surface";
+import { buildAsteroid } from "./station-surface";
 import {
 	STATION_GEOMETRY,
 	STATION_TYPES,
@@ -136,7 +132,6 @@ import {
 	type StationFixtureKind,
 	currentStationFinish,
 	fixtureIntensity,
-	flickerIntensity,
 	platingTexels,
 	seamTexels,
 	stationFinishId,
@@ -3153,7 +3148,7 @@ function buildShipyardSlipway(color: number, berthSeed: number): BuiltPart {
  */
 function buildBayLights(
 	fixtures: StationFixture[],
-	r: number,
+	_r: number,
 	/** The flood itself and not only its position (#300): a flood is a wide thin
 	 *  bar, so a face whose normal is not the one it was drawn for needs it
 	 *  turned as well as moved. The Gantry's booms are the first caller to want
@@ -4058,7 +4053,7 @@ function buildOutpostDerrick(color: number, berthSeed: number): BuiltPart {
 					count: 12,
 					sizeKm: r * 0.13,
 					reliefKm: r * 0.1,
-					place: (i, count, position, normal) => {
+					place: (i, _count, position, normal) => {
 						// **On a tank's own outward flank**, derived from where
 						// the cluster actually is. A run round the axis at
 						// 0.42·r — the tanks' *centre* circle — at z = −1.0·r

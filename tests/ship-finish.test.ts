@@ -39,7 +39,6 @@ import {
 	SHIP_MAP_SIZE,
 	SHIP_PANEL_KM,
 	SHIP_PLATING,
-	hullFinishId,
 	plateUVs,
 	setHullFinish,
 } from "../src/ship-surface";

@@ -81,10 +81,6 @@ describe("refinery flight assets (#819)", () => {
 						),
 					});
 			});
-			const hits = (b: ReturnType<typeof box>) =>
-				tris
-					.filter(({ tri }) => triangleHitsBox(tri, b.centre, b.half))
-					.map(({ mesh }) => mesh);
 			/** The authored pad's parts (principal, 2026-10-13), which stand in
 			 *  the deck the sim declares, as the procedural pad's did. */
 			const isPad = (mesh: string) =>

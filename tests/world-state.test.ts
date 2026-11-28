@@ -39,7 +39,6 @@ import {
 	compactWorld,
 	effectiveCarrier,
 	enumerateCarriers,
-	type GalaxyEnvelope,
 	type GeneratedCarrier,
 	type KnowledgeRow,
 	materializeDue,

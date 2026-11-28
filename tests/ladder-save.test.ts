@@ -1,10 +1,5 @@
 import { pairLegacyWorldFixture } from "./legacy-world-fixture";
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment, equipmentNames } from "../src/loadout";
 /**
  * #564: save schema 6 → 7, the ladders' record on the commander (#183 D9).
  *

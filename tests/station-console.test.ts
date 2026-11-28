@@ -1,9 +1,4 @@
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment } from "../src/loadout";
 import { TOP_RUNGS } from "../src/ladder";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";

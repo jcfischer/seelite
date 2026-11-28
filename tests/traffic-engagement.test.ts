@@ -633,9 +633,6 @@ describe("H3d: the trigger is a hit that reaches hull points", () => {
 });
 
 describe("H3b: where a diverted carrier is while it repairs", () => {
-	const carrierAt = (world: ReturnType<typeof newWorld>, t: number) =>
-		effectiveCarrier(world.galaxies[0], DIVERT_ACTOR.key, t);
-
 	test("a divert is parked at home; a replacement under construction is absent", () => {
 		expect(trafficPresence({ condition: "operational" })).toBe("flying");
 		// The one state that is not absent: the world remembers it is sitting in

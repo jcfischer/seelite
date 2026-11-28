@@ -7,7 +7,6 @@ import {
 	recordStep,
 	systemsOf,
 } from "../src/arcs";
-import { systemIndexOfKey } from "../src/carrier-key";
 import { recordTrade } from "../src/deficits";
 import { generateGalaxy } from "../src/galaxy";
 import { HULL_SPECS, PLAYER_BASELINE_HULL } from "../src/hull";

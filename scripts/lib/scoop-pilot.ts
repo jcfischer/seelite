@@ -61,11 +61,6 @@ const COURIER = flightPerformance("courier");
 const FACE_FIRST_DEG = 8;
 
 const unit = normalizeOr;
-const rotate = (v: Vec3, axis: Vec3, angle: number) =>
-	add(
-		add(scale(v, Math.cos(angle)), scale(cross(axis, v), Math.sin(angle))),
-		scale(axis, dot(axis, v) * (1 - Math.cos(angle))),
-	);
 
 /** A small deterministic generator for the scenario, apart from the game's. */
 function scenarioRandom(seed: number) {

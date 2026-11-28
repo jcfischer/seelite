@@ -25,15 +25,12 @@ import { describe, expect, test } from "bun:test";
 import { PLANET_APPROACH_RADIUS } from "../src/planet-approach-boundary";
 import { STATION_ORBIT_R_OVER_R } from "../src/system";
 import {
-	ALL_GALAXIES,
 	forEachHostedStation,
 	forEachPlacedStation,
-	forEachSystem,
 	notOutpostRow,
 	outpostSystems,
 	shellViolation,
 	stationRows,
-	worldSeeds,
 } from "./helpers/station-rows";
 import baseline from "./fixtures/station-orbits.json";
 

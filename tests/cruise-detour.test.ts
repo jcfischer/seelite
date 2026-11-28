@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { cruiseRouteBlocker, planCruiseDetour } from "../src/cruise-detour";
 import { type Mass } from "../src/cruise";
-import { type Vec3, v3 } from "../src/vec3";
+import { v3 } from "../src/vec3";
 
 const blocker: Mass = { id: "planet", pos: v3(), radiusKm: 100 };
 const target = v3(1000, 0, 0);

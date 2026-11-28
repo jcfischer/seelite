@@ -1,9 +1,4 @@
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { equipmentNames, stockLoadout } from "../src/loadout";
 import { expect, test, spyOn } from "bun:test";
 import { pairLegacyWorldFixture } from "./legacy-world-fixture";
 import { derelictPose, tetherOffset } from "../src/derelict";
@@ -319,7 +314,7 @@ test("the hold event writes the row and reloads remainder with the same hold", (
 	);
 });
 
-import { TOP_RUNGS, bankTrade, ladderAfterMarket } from "../src/ladder";
+import { TOP_RUNGS, ladderAfterMarket } from "../src/ladder";
 import { transactAtStation, scoopCargo } from "../src/station-commerce";
 import { marketStationOf, EQUIPMENT } from "../src/market";
 import { commanderAfterDeath } from "../src/holdings";

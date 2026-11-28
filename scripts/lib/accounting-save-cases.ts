@@ -10,12 +10,7 @@ import {
 	encodeShare,
 	type CommodityAccount,
 } from "../../src/commodity-pools";
-import {
-	mass,
-	money,
-	signedMoney,
-	massFromNative,
-} from "../../src/exact-amount";
+import { mass, money, signedMoney } from "../../src/exact-amount";
 import {
 	newCommanderRecord,
 	type SaveEnvelope,
@@ -26,7 +21,6 @@ import {
 	newWorld,
 	withDeathWreck,
 	enumerateCarriers,
-	type WorldState,
 } from "../../src/world-state";
 import { deathWreckRow } from "../../src/death-wreck";
 import { sweepSources } from "../../src/system-sweep";
@@ -81,7 +75,7 @@ export function accountingSaveCases(): { name: string; save: SaveEnvelope }[] {
 		};
 	}
 	saturated.commander.sweepReadings = saturated.world.galaxies.flatMap(
-		(g, index) =>
+		(_g, index) =>
 			Array.from({ length: 256 }, (_, i) =>
 				sweepSources(saturated.world, index, i),
 			).flat(),

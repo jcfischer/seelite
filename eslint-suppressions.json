@@ -2432,7 +2432,7 @@
       "count": 27
     },
     "seelite/no-comments": {
-      "count": 4189
+      "count": 4188
     },
     "seelite/no-stacked-docs": {
       "count": 20
@@ -3563,7 +3563,7 @@
   },
   "src/station-proxy.ts": {
     "seelite/no-comments": {
-      "count": 95
+      "count": 75
     }
   },
   "src/station-roster.ts": {
@@ -4461,7 +4461,7 @@
       "count": 1
     },
     "seelite/no-comments": {
-      "count": 76
+      "count": 75
     }
   },
   "tests/greedy-trader-observer.test.ts": {

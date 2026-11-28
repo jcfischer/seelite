@@ -45,7 +45,6 @@ import {
 	planeCrossing,
 	repel,
 	requestClearance,
-	slewToward,
 	slotBasis,
 	tickDocking,
 } from "../src/docking";
@@ -57,7 +56,7 @@ import {
 	isAlive,
 } from "../src/ship-condition";
 import { HULL_SPECS } from "../src/hull";
-import { STATION_GEOMETRY, slotPhaseRad } from "../src/station";
+import { STATION_GEOMETRY } from "../src/station";
 import { stationInterior } from "../src/station-interior";
 import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
 import { PLAYER_BASELINE_HULL } from "../src/hull";

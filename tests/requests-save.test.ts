@@ -6,7 +6,6 @@ import type { JobOffer } from "../src/jobs";
 import { firstOffer } from "./helpers/job-board";
 import { requestAction } from "../src/requests";
 import { generateGalaxy } from "../src/galaxy";
-import { generateContents } from "../src/system";
 import {
 	newCommanderRecord,
 	parseSave,

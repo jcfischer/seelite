@@ -16,7 +16,7 @@ import {
 	fromGlassPorts,
 } from "../src/gun-feedback";
 import { ndcToPx } from "../src/hud";
-import { HULL_IDS, HULL_SPECS, seatSeesHull, type HullId } from "../src/hull";
+import { HULL_IDS, HULL_SPECS, seatSeesHull } from "../src/hull";
 import { glassTracerIndices } from "../src/laser-modules";
 import { PLAYER_LASER_RANGE_KM } from "../src/laser";
 import { stockLoadout } from "../src/loadout";

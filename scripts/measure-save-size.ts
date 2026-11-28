@@ -31,24 +31,18 @@ import { buildSaveSizeWorld, type Tier } from "./lib/save-size-world";
  * ```
  */
 
-import { carrierKey } from "../src/carrier-key";
-import { enumerateCarriers, GALAXY_COUNT } from "../src/world-state";
+import { GALAXY_COUNT } from "../src/world-state";
 import { generateGalaxy } from "../src/galaxy";
 import { fieldRocks, systemFields } from "../src/asteroid-field";
 import { depositKey } from "../src/deposit-state";
 import { generateContents } from "../src/system";
-import { advanceTo, capabilityAvailability } from "../src/world-state";
-import { COMMODITIES } from "../src/market";
 import {
-	type GalaxyEnvelope,
-	newWorld,
 	parseWorld,
 	serializeWorld,
 	type WorldState,
 } from "../src/world-state";
 
 const SEED = 1;
-const GOODS = COMMODITIES.map((c) => c.name);
 
 const TIERS: Tier[] = [
 	{

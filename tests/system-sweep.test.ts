@@ -1,10 +1,5 @@
 import { pairLegacyWorldFixture } from "./legacy-world-fixture";
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment } from "../src/loadout";
 import { describe, expect, test } from "bun:test";
 import { LONG_RANGE_SCANNER } from "../src/market";
 import { fnv1a } from "../src/rng";

@@ -21,7 +21,6 @@ import { type JumpReach, projectJumps } from "./galaxy-route";
 import { carrierKey } from "./carrier-key";
 import { rosterOf } from "./station-roster";
 import {
-	FACILITY_CHIPS,
 	type FacilityAnnotation,
 	type FacilityChip,
 	type LastKnownState,

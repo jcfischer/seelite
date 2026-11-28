@@ -48,7 +48,6 @@
  * by flying, so it is a parameter rather than a decision made here.
  */
 
-import { HULL_SPECS, PLAYER_BASELINE_HULL } from "./hull";
 import {
 	PLANET_APPROACH_RADIUS,
 	planetApproachEntryTime,

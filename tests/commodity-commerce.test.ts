@@ -13,7 +13,6 @@ import {
 	displayAmount,
 	emptyAccount,
 	acquire,
-	remove,
 } from "../src/commodity-pools";
 import { money, signedMoney, mass } from "../src/exact-amount";
 import {

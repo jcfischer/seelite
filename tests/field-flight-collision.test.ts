@@ -13,7 +13,7 @@ import { rockArchetype } from "../src/field-lod";
 import { decodeRockHeightfields } from "../src/rock-heightfields";
 import { buildRockPieces } from "../src/rock-pieces";
 import { rockPiecesThread } from "../src/rock-pieces-thread";
-import { add, length, scale, type Vec3, v3 } from "../src/vec3";
+import { add, scale, type Vec3, v3 } from "../src/vec3";
 import {
 	attitude,
 	biggest,

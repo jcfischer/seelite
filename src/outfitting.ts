@@ -5,7 +5,6 @@ import {
 	moduleFits,
 	moduleRow,
 	makeModule,
-	equipmentNames,
 	fittedCapacity,
 	fittingSaleValue,
 	LEGACY_MODULES,

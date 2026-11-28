@@ -13,9 +13,7 @@ import {
 } from "./deposit-state";
 import {
 	beginSurveyHold,
-	ORE_FAMILY_NAME,
 	type OreFamily,
-	type OreGrade,
 	type RockContents,
 	rockContents,
 	SURVEY,
@@ -286,10 +284,8 @@ import {
 	disposeWreckContainer,
 } from "./derelict-mesh";
 import { materializeDerelict } from "./world-state";
-import { EQUIPMENT } from "./market";
 import { money } from "./exact-amount";
 import {
-	REFINERY_JOB_LIMIT,
 	productUnits,
 	refineryCollectable,
 	refineryFinished,
@@ -455,8 +451,6 @@ import {
 	QUIET_NOTIFY,
 } from "./console-sound";
 import {
-	COURSE_CUE_LABEL,
-	FLIGHT_FLOOR_LABELS,
 	SCANNER_RANGE_KM,
 	type CourseCue,
 	chargeReadsEmpty,
@@ -537,7 +531,6 @@ import type { PostcardPanelHandle } from "./postcard-panel";
 import {
 	JUMP_CHARGE_S,
 	type JumpCharge,
-	type JumpRefusal,
 	beginCharge,
 	cancelCharge,
 	charging,
@@ -653,11 +646,7 @@ import {
 	surfacePathFor,
 } from "./relief-bands";
 
-import {
-	SPIN_RPM_RANGE,
-	STATION_BERTHS_OPEN,
-	STATION_GEOMETRY,
-} from "./station";
+import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
 import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
 import {
 	type ApertureFrame,
@@ -704,7 +693,6 @@ import {
 } from "./ship-condition";
 import { type DuelPilot, type PlayerShot, raiderInSights } from "./duel";
 import { PLAYER_LASER_RANGE_KM } from "./laser";
-import type { Grade } from "./module-catalog";
 import {
 	type Engagement,
 	engage,
@@ -758,7 +746,6 @@ import {
 	type ScanConsoleReadout,
 	type ScanHold,
 	type ScanSubject,
-	SCAN_RANGE_KM,
 	beginScanHold,
 	carrierReading,
 	scanCompleted,
@@ -784,11 +771,8 @@ import {
 // question is the victim's, and `legal.ts` is the law's.
 import { type EarshotStation, hailText } from "./distress";
 import {
-	DUEL_ROW_LABELS,
 	duelConsoleReadout,
 	duelBandCells,
-	HULL_TEMP_LABEL,
-	SCOOP_LABEL,
 	onTargetMark,
 	raiderCueTone,
 	targetConditionLine,
@@ -1102,7 +1086,6 @@ import {
 	compareStationTurns,
 	materializeTrafficContact,
 	parkedTrafficProjection,
-	stationTrafficRoster,
 	TRAFFIC_DEMATERIALIZE_KM,
 	TRAFFIC_MATERIALIZE_KM,
 	TRAFFIC_STATION_EXCLUSION_KM,
@@ -1149,7 +1132,6 @@ import {
 	CABIN_FAR_KM,
 	CABIN_NEAR_KM,
 	type CabinLightState,
-	cabinLight,
 	cabinLightInto,
 	newCabinLightState,
 } from "./cabin-pass";
@@ -1370,12 +1352,7 @@ import {
 	heldSaveFault,
 } from "./save-badge";
 import { ESCAPE_POD, commodity, marketStationOf, marketEpoch } from "./market";
-import {
-	type HoldBids,
-	type HoldSummary,
-	holdSummary,
-	pilotGoods,
-} from "./hold";
+import { type HoldBids, holdSummary, pilotGoods } from "./hold";
 
 import { exposeMarketLaw } from "./market-probe-hook";
 import {
@@ -1543,15 +1520,12 @@ const HEAD_AXIS = new THREE.Vector3(0, 1, 0);
 const {
 	APPROACH_FAR_UNITS,
 	APPROACH_NEAR_UNITS,
-	APPROACH_SCALE,
-	AU_KM,
 	range,
 	BACKDROP_RADIUS,
 	C_KMS,
 	MAX_DT,
 	FAR_FAR_UNITS,
 	FAR_NEAR_UNITS,
-	FAR_SCALE,
 	NEAR_FAR_KM,
 	NEAR_NEAR_KM,
 	isMassive,
@@ -2051,8 +2025,7 @@ const NO_BEAM_STROKES: readonly BeamStroke[] = [];
  * this number.
  */
 const FLOOR_STRIP_HEIGHT_PX = 26;
-/** The course row's band and the duel row's, counted up from the strip as 1. */
-const COURSE_BAND = 2;
+/** The duel row's band, counted up from the strip as 1. */
 const DUEL_BAND = 3;
 /**
  * How many bands the floor stacks: §5.1's strip, §8.3's course row above it,
@@ -2639,14 +2612,13 @@ class Game {
 	 */
 	private readonly bakeQueue: string[] = [];
 	/**
-	 * The body allowed to hold the large cube pair, and how big it looked.
+	 * The body allowed to hold the large cube pair.
 	 *
 	 * Reset every frame before the body loop, so it is last frame's answer while
 	 * the loop runs — which is what lets the sizing decision be made in the same
 	 * pass that computes the apparent radii. See the comment at its use.
 	 */
 	private widestBodyId: string | undefined;
-	private widestRadiusPx = 0;
 	/**
 	 * The focal length #207's bands are measured in, CSS pixels.
 	 *
@@ -2702,14 +2674,6 @@ class Game {
 	 * that have nothing to do with combat (#61).
 	 */
 	readonly combatRig: CombatPrototypeRig | null;
-	/** The floor strip's fitted scale for the width it was solved at. One memo
-	 *  and not a map: the fit is a property of the viewport, and a resize drag
-	 *  through a thousand widths should not leave a thousand entries behind. */
-	private floorFit: {
-		width: number;
-		scale: number;
-		overflowPx: number;
-	} | null = null;
 
 	/** rAF handle, so the loop can be frozen and driven by hand. */
 	private animationFrame = 0;
@@ -8614,7 +8578,6 @@ class Game {
 	/** Hand every projected carrier the beam lands on to flight at the pose it
 	 *  is drawn in; the same frame's step then lands the shot. */
 	private engageStruckTraffic(pilot: DuelPilot) {
-		const record = this.world.system.record;
 		for (const [key, contact] of this.trafficContacts) {
 			if (this.trafficEngagements.has(key)) continue;
 			const actor = this.trafficActorByKey(key);
@@ -9003,7 +8966,6 @@ class Game {
 	 * world says it will be afterwards.
 	 */
 	private divertTrafficCarrier(actor: TrafficActor, engagement: Engagement) {
-		const record = this.world.system.record;
 		const now = this.world.gameTime;
 		const carrier = this.carrierCondition(actor.key);
 		if (carrier.condition !== "operational") return;
@@ -9157,7 +9119,6 @@ class Game {
 	 * derives them, so a probe restates none of it.
 	 */
 	trafficReadout() {
-		const record = this.world.system.record;
 		const now = this.world.gameTime;
 		return {
 			contacts: [...this.trafficContacts].map(([key, contact]) => {
@@ -17142,7 +17103,6 @@ class Game {
 	/** #43: the relay as a probe reads it. */
 	relayReadout() {
 		const plan = this.currentRelayPlan();
-		const record = this.world.system.record;
 		return {
 			active: plan !== null,
 			plan,
@@ -18013,7 +17973,6 @@ class Game {
 		this.bakeFacePx.clear();
 		this.bakeQueue.length = 0;
 		this.widestBodyId = undefined;
-		this.widestRadiusPx = 0;
 		this.starBody = undefined;
 
 		// #201's per-station walk runs again inside `buildBodies`, so the record
@@ -19723,7 +19682,6 @@ class Game {
 		}
 		// **After the loop, not inside it** — see the declaration above.
 		this.widestBodyId = widestId;
-		this.widestRadiusPx = widestPx;
 
 		// The star also aims the light, in both scenes. Its direction is the same
 		// at either scale, which is the property that let one light stand for two.
@@ -20891,7 +20849,6 @@ class Game {
 				this.commander.hull !== next.holdings.commander.hull);
 		if (refit) {
 			this.armedFireGroup.reset();
-			this.floorFit = null;
 		}
 		this.commander = next.holdings.commander;
 		this.requests = next.holdings.requests;
@@ -22623,7 +22580,7 @@ class Game {
 	}
 
 	private selectedRefineryGood(
-		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
+		_context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
 	): string {
 		const aboard = Object.entries(this.commander.cargo)
 			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)

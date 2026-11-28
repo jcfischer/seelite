@@ -21,7 +21,7 @@ import {
 	fullCondition,
 	stepCondition,
 } from "../src/ship-condition";
-import { type Vec3, scale, v3 } from "../src/vec3";
+import { scale, v3 } from "../src/vec3";
 
 const DT = 1 / 60;
 const FORWARD = v3(0, 0, -1);

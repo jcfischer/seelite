@@ -18,7 +18,6 @@ import type { Vec3 } from "./vec3";
 import {
 	ORE_FAMILIES,
 	ORE_GRADES,
-	ORE_FAMILY_NAME,
 	type OreFamily,
 	type OreGrade,
 } from "./ore-goods";

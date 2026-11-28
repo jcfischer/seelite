@@ -27,7 +27,6 @@ import {
 	stationMapSize,
 	surfaceTexels,
 } from "../src/station-visuals";
-import { PLATE_TEXTURE_SIZE } from "../src/surface";
 import { FORMS_IN_PLAY, formLabel } from "./helpers/forms-in-play";
 import { HANDOFF_HYSTERESIS, HANDOFF_KM } from "../src/units";
 import { instanceBoxes } from "./helpers/instance-boxes";

@@ -1,11 +1,5 @@
 import { npcLoadout } from "../src/npc-loadout";
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-	makeModule,
-} from "../src/loadout";
+import { migrateEquipment, makeModule } from "../src/loadout";
 /**
  * #626: the law that applies a pilot's act to their **Holdings**, at the
  * module's interface.
