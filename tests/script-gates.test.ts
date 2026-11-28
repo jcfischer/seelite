@@ -375,7 +375,7 @@ test("publishing is decided once, from the ref", () => {
 	expect(gate?.run).toContain("publish=true");
 });
 
-test("only the advisory mutation job asks the event alone", () => {
+test("only the PR-only mutation job asks the event alone", () => {
 	// How a hand-run on a feature branch used to be able to publish: the publish
 	// steps were gated on `github.event_name != 'pull_request'`, and every event
 	// that is not a pull request satisfies that — `workflow_dispatch` from any
