@@ -1,10 +1,15 @@
 import tsParser from "@typescript-eslint/parser";
 import { noComments } from "./no-comments.mjs";
 import { noStackedDocs } from "./no-stacked-docs.mjs";
+import { probeReadsPageConstants } from "./probe-reads-page-constants.mjs";
 
 /** @type {import("eslint").ESLint.Plugin} */
 export const seelite = {
-	rules: { "no-comments": noComments, "no-stacked-docs": noStackedDocs },
+	rules: {
+		"no-comments": noComments,
+		"no-stacked-docs": noStackedDocs,
+		"probe-reads-page-constants": probeReadsPageConstants,
+	},
 };
 
 /**
@@ -22,4 +27,14 @@ export const seeliteLint = {
 		"max-params": ["error", 5],
 		"no-nested-ternary": "error",
 	},
+};
+
+/**
+ * The rules that bind only the browser probes, which read the page they test.
+ * @type {import("eslint").Linter.Config}
+ */
+export const probeLint = {
+	files: ["scripts/probe-*.mjs"],
+	plugins: { seelite },
+	rules: { "seelite/probe-reads-page-constants": "error" },
 };
