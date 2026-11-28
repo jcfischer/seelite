@@ -627,14 +627,16 @@ class Run {
 			this.reads.map((r) => [r.kind, rowSummary(r.captured)]),
 			[...this.timers.values()].map((t) => t.ms).sort(),
 			this.dying,
-			this.ops.filter((op) => !op.checked).map((op) => [
-				op.kind,
-				op.issuedSummary,
-				(s.edits ?? 0) - op.issuedEdits,
-				op.refusalExpected,
-				op.settled,
-				String(op.value ?? op.error ?? ""),
-			]),
+			this.ops
+				.filter((op) => !op.checked)
+				.map((op) => [
+					op.kind,
+					op.issuedSummary,
+					(s.edits ?? 0) - op.issuedEdits,
+					op.refusalExpected,
+					op.settled,
+					String(op.value ?? op.error ?? ""),
+				]),
 			[
 				s.dirty,
 				s.failures,
