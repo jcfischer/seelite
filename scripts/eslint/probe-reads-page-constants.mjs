@@ -4,7 +4,7 @@ import tsParser from "@typescript-eslint/parser";
 const UNITS_URL = new URL("../../src/units.ts", import.meta.url);
 const COMPARISONS = new Set(["===", "!==", "==", "!=", "<", "<=", ">", ">="]);
 const TRIVIAL_COUNTS = new Set([100, 1000]);
-const ROWS = /rows$/i;
+const ROWS = /^rows$|[a-z0-9_]Rows$/;
 const MARKET = /market|cargo|commodit|goods/i;
 const SEED_TEXT = /\bseed[ =](\d+)/i;
 

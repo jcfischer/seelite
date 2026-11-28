@@ -36,6 +36,7 @@ describe("seelite/probe-reads-page-constants", () => {
 			"const a = rows.length === 0 && flyRows === 1 && run.rows.length >= 2;",
 			"const b = rows.length === CARGO_ROWS && items.length === 17;",
 			"const c = rows.length > 100 && rows[3] === 7;",
+			"const d = arrows.length === 4 && throws === 3 && borrows.length === 5;",
 		].join("\n");
 		expect(restated(code)).toEqual([]);
 	});
