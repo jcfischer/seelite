@@ -81,7 +81,7 @@ import {
 	INDEXED_ABOVE,
 	queryBoxGrid,
 } from "./sphere-grid";
-import { HUB, modularPlacements } from "./station-modular";
+import { modularPlacements } from "./station-modular";
 import {
 	type AssemblyBlock,
 	assemblyInstances,
@@ -203,19 +203,6 @@ function sphere(c: Point, radiusKm: number): ProxySphere {
 	return { kind: "sphere", cx: c.x, cy: c.y, cz: c.z, radiusKm };
 }
 
-function capsule(a: Point, b: Point, radiusKm: number): ProxyCapsule {
-	return {
-		kind: "capsule",
-		ax: a.x,
-		ay: a.y,
-		az: a.z,
-		bx: b.x,
-		by: b.y,
-		bz: b.z,
-		radiusKm,
-	};
-}
-
 /**
  * `box` minus `hole`, as at most six boxes that cover the rest and hold no
  * point of the hole. Slices off what lies beyond the hole in x, then in y,
@@ -258,27 +245,6 @@ function cutAround(
 	let pieces = [...boxes];
 	for (const hole of holes) pieces = pieces.flatMap((b) => cutBox(b, hole));
 	return pieces.map(boxOf);
-}
-
-/**
- * A horizontal ring of `count` capsules: a polygon of radius `radiusKm` about
- * the axis at height `z`, each edge a capsule of `tubeKm`. What a rock or a
- * deck round an open axis needs and a box cannot give: the ring's inner edge
- * stands at `radiusKm × cos(π / count) − tubeKm` from the axis.
- */
-function ring(
-	radiusKm: number,
-	z: number,
-	tubeKm: number,
-	count = 16,
-): ProxyCapsule[] {
-	const corner = (i: number): Point => {
-		const t = (i / count) * 2 * Math.PI;
-		return { x: radiusKm * Math.cos(t), y: radiusKm * Math.sin(t), z };
-	};
-	return Array.from({ length: count }, (_, i) =>
-		capsule(corner(i), corner(i + 1), tubeKm),
-	);
 }
 
 /**
@@ -451,80 +417,6 @@ function tradeCoriolisProxy(): StationProxy {
 }
 
 // ---------------------------------------------------------------------------
-// Trade B — Ring
-// ---------------------------------------------------------------------------
-
-function tradeRingProxy(): StationProxy {
-	const r = STATION_GEOMETRY.trade.coreRadiusKm;
-	const major = r * 0.92;
-	const spinning: ProxyPrimitive[] = [
-		...ring(major, 0, r * 0.17, 24),
-		...ring(major * 0.56, 0, r * 0.016, 24),
-		...cutAround(
-			[
-				axial(
-					r * 0.34,
-					r * 0.34,
-					-r * 0.42,
-					STATION_GEOMETRY.trade.aperturePlaneKm + 0.016,
-				),
-			],
-			bayHoles("trade"),
-		),
-	];
-	// The two face masts carry dishes 90 m above the rim's crown.
-	for (const side of [-1, 1])
-		spinning.push(
-			capsule(
-				{ x: side * major, y: 0, z: r * 0.13 },
-				{ x: side * major, y: 0, z: r * 0.13 + 0.092 },
-				0.015,
-			),
-		);
-	for (let i = 0; i < 4; i++) {
-		const theta = (i * Math.PI) / 2;
-		for (const side of [-1, 1]) {
-			const point = (radial: number, tangent: number): Point => ({
-				x: Math.cos(theta) * radial - Math.sin(theta) * tangent,
-				y: Math.sin(theta) * radial + Math.cos(theta) * tangent,
-				z: 0,
-			});
-			spinning.push(
-				capsule(
-					point(r * 0.14, side * r * 0.04),
-					point(major - r * 0.13 * 0.94, side * r * 0.15),
-					r * 0.026,
-				),
-			);
-		}
-	}
-	return proxyOf(spinning);
-}
-
-// ---------------------------------------------------------------------------
-// Trade C — Drum
-// ---------------------------------------------------------------------------
-
-function tradeDrumProxy(): StationProxy {
-	const r = STATION_GEOMETRY.trade.coreRadiusKm;
-	const body = r * 0.46;
-	// Twelve-sided barrel, bands, and its flank machinery. Slices narrow at
-	// the aft cap so their corners stay within the form's 660 m reach.
-	const solid = [
-		axial(body * 0.55, body * 0.55, -r * 1.02, -r * 0.86),
-		axial(0.29, 0.29, -r * 0.86, -r * 0.5),
-		axial(body * 1.18, body * 1.18, -r * 0.5, r * 0.6),
-		axial(
-			body * 0.8,
-			body * 0.8,
-			r * 0.6,
-			STATION_GEOMETRY.trade.aperturePlaneKm + 0.016,
-		),
-	];
-	return proxyOf(cutAround(solid, bayHoles("trade")));
-}
-
-// ---------------------------------------------------------------------------
 // Trade D — Assembly: the hub spins; the solved cell structure does not.
 // ---------------------------------------------------------------------------
 
@@ -618,76 +510,6 @@ export function assemblyProxyBoxes(block: AssemblyBlock): ProxyBox[] {
 		assemblyBoxes.set(block, boxes);
 	}
 	return boxes;
-}
-
-// ---------------------------------------------------------------------------
-// Trade E — Wheel: both rims, eight spokes, hub, fins and aft mast all spin.
-// ---------------------------------------------------------------------------
-
-function tradeWheelProxy(): StationProxy {
-	const plane = STATION_GEOMETRY.trade.aperturePlaneKm;
-	// The 0.85–0.95 km box-section rims, at z ±0.16 with 0.08 km width.
-	// Oriented boxes keep the section rectangular: a round capsule large
-	// enough for its corners would put collision beyond the rim's flat faces.
-	const spinning: ProxyPrimitive[] = [];
-	for (const z of [-0.16, 0.16]) {
-		const count = 56;
-		const halfAngle = Math.PI / count;
-		const inner = 0.85 * Math.cos(halfAngle);
-		const outer = 0.95;
-		for (let i = 0; i < count; i++) {
-			const theta = ((i + 0.5) / count) * 2 * Math.PI;
-			const c = Math.cos(theta);
-			const s = Math.sin(theta);
-			spinning.push({
-				kind: "box",
-				cx: (c * (inner + outer)) / 2,
-				cy: (s * (inner + outer)) / 2,
-				cz: z,
-				hx: (outer - inner) / 2,
-				hy: outer * Math.sin(halfAngle),
-				hz: 0.04,
-				axes: [v3(c, s, 0), v3(-s, c, 0), v3(0, 0, 1)],
-			});
-		}
-		for (let i = 0; i < 4; i++) {
-			const theta = (i * Math.PI) / 2;
-			const at = (r: number): Point => ({
-				x: Math.cos(theta) * r,
-				y: Math.sin(theta) * r,
-				z,
-			});
-			// The root seats in the hub without letting a capsule's rounded
-			// end cross the bay's rectangular sides.
-			spinning.push(capsule(at(0.18), at(0.859), 0.033));
-		}
-	}
-	// Hub and collars; four diagonal radiator fins between the collars.
-	// Every box is cut around the unchanged bay and outward mouth prism.
-	const solid: Bounds[] = [axial(0.2, 0.2, -0.24, plane + 0.016)];
-	for (const side of [-1, 1])
-		spinning.push(
-			capsule(
-				{ x: side * 0.9, y: 0, z: 0.198 },
-				{ x: side * 0.9, y: 0, z: 0.292 },
-				0.012,
-			),
-		);
-	for (const sx of [-1, 1])
-		for (const sy of [-1, 1])
-			solid.push({
-				x0: sx < 0 ? -0.29 : 0.12,
-				x1: sx < 0 ? -0.12 : 0.29,
-				y0: sy < 0 ? -0.29 : 0.12,
-				y1: sy < 0 ? -0.12 : 0.29,
-				z0: -0.09,
-				z1: 0.09,
-			});
-	spinning.push(
-		...cutAround(solid, bayHoles("trade")),
-		capsule({ x: 0, y: 0, z: -0.24 }, { x: 0, y: 0, z: -0.51 }, 0.05),
-	);
-	return proxyOf(spinning);
 }
 
 // ---------------------------------------------------------------------------

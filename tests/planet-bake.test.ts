@@ -24,7 +24,6 @@ import {
 	BAKE_MAX_PX_PER_TEXEL,
 	bakeFacePxFor,
 	focalPx,
-	pxPerCubeTexel,
 } from "../src/relief-bands";
 import {
 	BAKEABLE_CLASSES,

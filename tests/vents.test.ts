@@ -19,7 +19,6 @@ import {
 	ASSIST_CAP_KMS,
 	type Angular,
 	type FlightControl,
-	type FlightPerformance,
 	NO_ATTITUDE,
 	type Ship,
 	flightPerformance,

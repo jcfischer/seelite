@@ -36,7 +36,6 @@ import {
 	type StationFinishId,
 	platingTexels,
 	setStationFinish,
-	stationFinishId,
 	stationMapSize,
 } from "../src/station-visuals";
 import { PLATE_TEXTURE_SIZE, plateTexels } from "../src/surface";

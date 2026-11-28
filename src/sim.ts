@@ -84,7 +84,6 @@ import {
 	type Reach,
 	type ShipMotion,
 	type Solid,
-	type SolidMotion,
 	IDENTITY_AXES,
 	bodySphere,
 	mayMeet,

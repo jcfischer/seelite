@@ -1,5 +1,4 @@
 import {
-	migrateEquipment,
 	equipmentNames,
 	stockLoadout,
 	legacyModule,
@@ -1139,7 +1138,6 @@ describe("§5.6 the bid cut, charged by the till", () => {
 		// holds the two sides of the pair against each other rather than trusting the
 		// comment that says they agree: the row's printed SELL column, read back as a
 		// number, is what one unit actually cost the station.
-		const good = commodity("Food");
 		const station = marketStationOf(
 			{ type: "trade", localCarrierId: "label-and-till", blackMarket: true },
 			0x51a7_10,

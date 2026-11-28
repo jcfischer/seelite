@@ -16,7 +16,6 @@ import {
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
-	readdirSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
@@ -27,12 +26,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { freePort } from "../scripts/lib/free-port.mjs";
-import {
-	callsWithArgument,
-	codeOf,
-	repoPath,
-	scriptFiles,
-} from "./lib/source-scan";
+import { callsWithArgument, codeOf, scriptFiles } from "./lib/source-scan";
 import {
 	assertServingThisTree,
 	bootedGame,

@@ -1,10 +1,5 @@
 import { withAccount, migrateAccount } from "../src/commodity-pools";
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment, equipmentNames } from "../src/loadout";
 /**
  * #583 — the shipyard's hull sale, built from #556's ten rulings.
  *
@@ -28,7 +23,6 @@ import {
 	type LadderRecord,
 	type Rungs,
 	emptyLadderRecord,
-	ladderAfterHullSale,
 	ladderFromAccount,
 	ladderAfterMarket,
 } from "../src/ladder";

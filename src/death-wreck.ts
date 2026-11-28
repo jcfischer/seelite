@@ -13,7 +13,7 @@ import { carrierKey } from "./carrier-key";
 import { type DeathCause, leftByEject, ejectSurvivors } from "./death-cost";
 import { DOMAIN } from "./domains";
 import { fnv1a, seededRand } from "./rng";
-import { EQUIPMENT, ESCAPE_POD, commodity } from "./market";
+import { ESCAPE_POD, commodity } from "./market";
 import type { CommanderState } from "./station-commerce";
 import type { CommanderRecord } from "./save-envelope";
 import { systemAt } from "./galaxy";

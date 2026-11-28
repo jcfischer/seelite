@@ -24,12 +24,11 @@ import {
 	duelRowWidest,
 	showDuelRow,
 } from "../src/duel-hud";
-import { HULL_IDS, HULL_SPECS, type HullId, stockPlant } from "../src/hull";
+import { HULL_IDS, HULL_SPECS, stockPlant } from "../src/hull";
 import { walkDownToKill } from "./helpers/pulse-walk";
 import {
 	HEAT_LOCK,
 	type ShipCondition,
-	applyDamage,
 	fullCondition,
 	isAlive,
 } from "../src/ship-condition";

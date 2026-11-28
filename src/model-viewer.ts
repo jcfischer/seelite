@@ -16,7 +16,7 @@
  */
 import * as THREE from "three";
 
-import { HULL_IDS, HULL_SPECS, type HullId } from "./hull";
+import { HULL_IDS, type HullId } from "./hull";
 import { LIGHT_RIG, equirectEnvironment } from "./light-rig";
 import { RAMA_REACH_KM, RAMA_VARIANTS, buildRamaMesh } from "./rama-mesh";
 import {
@@ -267,10 +267,6 @@ function installStyle() {
 	style.id = STYLE_ID;
 	style.textContent = STYLE;
 	document.head.append(style);
-}
-
-function displayName(id: HullId) {
-	return `${id === "courier" ? "Courier Mk I" : id[0].toUpperCase() + id.slice(1)} · ${HULL_SPECS[id].role}`;
 }
 
 function variantMarkup(family: ModelFamily, role: string) {

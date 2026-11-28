@@ -35,7 +35,6 @@ for (const width of [900, 390]) {
 		};
 		g.setFlownHull("patrol");
 		g.armedFireGroup.reset();
-		g.floorFit = null;
 		g.render(0);
 	});
 	const first = await page.evaluate(

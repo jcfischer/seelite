@@ -57,7 +57,6 @@ import {
 import {
 	PROXY_VERTEX_TOLERANCE_KM,
 	type ProxyPrimitive,
-	type StationProxy,
 	proxyContains,
 	proxyDistanceKm,
 	proxyListDistanceKm,
@@ -71,9 +70,8 @@ import {
 	formLabel,
 } from "./helpers/forms-in-play";
 import { INDEXED_ABOVE } from "../src/sphere-grid";
-import { HUB, modularPlacements } from "../src/station-modular";
+import { modularPlacements } from "../src/station-modular";
 import { assemblyInstances } from "../src/assembly-plan";
-import { assemblyProxyBoxes } from "../src/station-proxy";
 import { ASSEMBLY_SEEDS, isSeededForm } from "./helpers/solved-forms";
 import {
 	BERTH_SIDES,

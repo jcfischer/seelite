@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
 	ARC_MAX_STEPS,
-	ARC_MIN_STEPS,
 	type Arc,
 	type ArcWorld,
 	HEALING_HOME,

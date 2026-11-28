@@ -52,7 +52,6 @@ import {
 	QUANTITY_CAP,
 	type QuoteFn,
 	shelfQuantity,
-	stockResponse,
 } from "./market";
 import type { DockPhase } from "./dock-session";
 import {

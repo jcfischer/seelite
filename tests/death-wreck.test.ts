@@ -1,10 +1,5 @@
 import { STOCK_SCOOP } from "../src/raider-wreck";
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment, equipmentNames, stockLoadout } from "../src/loadout";
 import { expect, test } from "bun:test";
 import { pairLegacyWorldFixture } from "./legacy-world-fixture";
 import {

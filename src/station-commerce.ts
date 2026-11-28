@@ -64,14 +64,12 @@ import {
 	type Commodity,
 	type MarketStation,
 	type QuoteFn,
-	type UniversalItem,
 	EQUIPMENT,
 	commodity,
 	listsCommodity,
 	marketQuote,
 	marketRow,
 	shelfQuantity,
-	stockResponse,
 	commodityStockResponse,
 } from "./market";
 import { type GateRefusal, type Rungs, gateRefusal } from "./ladder";
@@ -416,18 +414,6 @@ const heldTonnes = (cargo: Readonly<Record<string, number>>): number =>
 		const good = commodity(name);
 		return sum + (good.unit === "t" ? amount : 0);
 	}, 0);
-
-const withCargo = (
-	commander: CommanderState,
-	good: Commodity,
-	delta: number,
-): CommanderState => {
-	const amount = (commander.cargo[good.name] ?? 0) + delta;
-	const cargo = { ...commander.cargo };
-	if (amount === 0) delete cargo[good.name];
-	else cargo[good.name] = amount;
-	return { ...commander, cargo };
-};
 
 /**
  * Take what fits of a scooped canister into the hold (#324 part d), or refuse

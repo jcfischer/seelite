@@ -1,9 +1,4 @@
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment } from "../src/loadout";
 import { expect, test } from "bun:test";
 import { derelictNextLossAt, derelictSlots } from "../src/derelict-slots";
 import { derelictPose } from "../src/derelict";

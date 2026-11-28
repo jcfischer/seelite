@@ -24,7 +24,6 @@ import { generateContents } from "../src/system";
 import { oreGood } from "../src/ore-goods";
 import {
 	REFINERY_JOB_LIMIT,
-	emptyRefineryQueue,
 	exclusiveCapabilityKey,
 	refineryFeePerTonne,
 	refineryQuote,
@@ -76,7 +75,6 @@ import { readDeficit } from "../src/deficits";
 
 const SEED = 47;
 const GOOD = "Silicate ore STD";
-const OTHER = "Metallic ore STD";
 const KEY = carrierKey(3, "refinery/a");
 
 const ore = oreGood(GOOD)!;
