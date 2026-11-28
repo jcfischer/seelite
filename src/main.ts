@@ -15948,13 +15948,18 @@ class Game {
 	}
 
 	private encounterFit(encounter: Encounter): Loadout {
-		return (encounter.loadout ??=
-			encounter.origin === "leg"
-				? selectRaiderFit(this.npcFitSeedFor(encounter.slot.key), {
-						hull: this.flownHull,
-						loadout: this.commander.loadout,
-					}).loadout
-				: this.npcFitFor(RAIDER_HULL_ID, encounter.slot.key));
+		if (encounter.loadout) return encounter.loadout;
+		if (encounter.origin === "defender")
+			return (encounter.loadout = this.npcFitFor(
+				RAIDER_HULL_ID,
+				encounter.slot.key,
+			));
+		const selection = selectRaiderFit(this.npcFitSeedFor(encounter.slot.key), {
+			hull: this.flownHull,
+			loadout: this.commander.loadout,
+		});
+		encounter.fitVerdict = selection.verdict;
+		return (encounter.loadout = selection.loadout);
 	}
 
 	/** Only identified live combat contacts can acquire a missile lock. */

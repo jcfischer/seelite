@@ -328,7 +328,7 @@ console.log(
 	`fixture: interceptor with ${INTERCEPTOR_FIXTURE.map(([k, m, s, g]) => `${k}=${m}/${s}${g}`).join(", ")}`,
 );
 
-const matchProbe = async (fixture) => {
+const matchProbe = async (fixture, stripped = false) => {
 	const matchPage = await browser.newPage({
 		viewport: { width: 900, height: 620 },
 	});
@@ -336,81 +336,96 @@ const matchProbe = async (fixture) => {
 	await matchPage.goto(gameUrl(origin, { seed: 42 }));
 	await bootedGame(matchPage);
 	await matchPage.evaluate(installHelpers);
-	const result = await matchPage.evaluate(async (fixture) => {
-		const match = await import("/src/raider-strength-match.ts");
-		const loadouts = await import("/src/loadout.ts");
-		const credit = await import("/src/kill-credit.ts");
-		const lasers = await import("/src/laser-modules.ts");
-		const groups = await import("/src/fire-group.ts");
-		const g = window.__seelite;
-		const I = window.__int;
-		if (fixture) {
-			g.flownHull = "interceptor";
-			g.commander = {
-				...g.commander,
-				hull: "interceptor",
-				loadout: {
-					...loadouts.stockLoadout("interceptor"),
-					...Object.fromEntries(
-						fixture.map(([key, module, size, grade]) => [
-							key,
-							loadouts.makeModule(module, size, grade),
-						]),
-					),
-				},
-			};
-		}
-		const pilot = { hull: g.flownHull, loadout: g.commander.loadout };
-		I.cruise();
-		g.forceRaider("behind", 1, 30);
-		I.steps(1.2);
-		const inContest = g.encounter;
-		const identity = (loadout) =>
-			JSON.stringify(
-				Object.entries(loadout).map(([k, m]) => [k, m.module, m.size, m.grade]),
+	const result = await matchPage.evaluate(
+		async ({ fixture, stripped }) => {
+			const match = await import("/src/raider-strength-match.ts");
+			const loadouts = await import("/src/loadout.ts");
+			const credit = await import("/src/kill-credit.ts");
+			const lasers = await import("/src/laser-modules.ts");
+			const groups = await import("/src/fire-group.ts");
+			const g = window.__seelite;
+			const I = window.__int;
+			if (fixture) {
+				g.flownHull = "interceptor";
+				g.commander = {
+					...g.commander,
+					hull: "interceptor",
+					loadout: {
+						...loadouts.stockLoadout("interceptor"),
+						...Object.fromEntries(
+							fixture.map(([key, module, size, grade]) => [
+								key,
+								loadouts.makeModule(module, size, grade),
+							]),
+						),
+					},
+				};
+			}
+			if (stripped)
+				g.commander = {
+					...g.commander,
+					loadout: { plant: loadouts.makeModule("power-plant", 1) },
+				};
+			const pilot = { hull: g.flownHull, loadout: g.commander.loadout };
+			I.cruise();
+			g.forceRaider("behind", 1, 30);
+			I.steps(1.2);
+			const inContest = g.encounter;
+			const identity = (loadout) =>
+				JSON.stringify(
+					Object.entries(loadout).map(([k, m]) => [
+						k,
+						m.module,
+						m.size,
+						m.grade,
+					]),
+				);
+			const atContest = identity(inContest.loadout);
+			const expected = match.selectRaiderFit(
+				g.npcFitSeedFor(inContest.slot.key),
+				pilot,
 			);
-		const atContest = identity(inContest.loadout);
-		const expected = match.selectRaiderFit(
-			g.npcFitSeedFor(inContest.slot.key),
-			pilot,
-		);
-		I.steps(2.8);
-		const duel = g.encounter;
-		const atDuel = duel?.phase === "duel" ? identity(duel.loadout) : null;
-		g.cycleFireGroup?.();
-		g.condition = { ...g.condition, hull: g.condition.hull - 1 };
-		I.steps(10);
-		const later = g.encounter;
-		const rates = later?.raider?.combat?.laserRates ?? null;
-		const expectedRates = lasers.groupLaserRates(
-			expected.loadout,
-			groups
-				.fireGroups(expected.loadout, "raider")
-				.find((x) => x.kind === "lasers"),
-		);
-		return {
-			atContest,
-			atDuel,
-			atLater: later?.phase === "duel" ? identity(later.loadout) : null,
-			expectedIdentity: identity(expected.loadout),
-			verdict: expected.verdict,
-			fit: Object.entries(expected.loadout).map(
-				([k, m]) => `${k}=${m.module}/${m.size}${m.grade}`,
-			),
-			rates,
-			expectedRates,
-			dpsFitted: credit.fittedDps({
-				hull: "raider",
-				loadout: expected.loadout,
-			}),
-			ratesDps: rates?.damagePerS ?? null,
-			struck:
-				g.condition.hull < g.condition.hullMax ||
-				g.condition.fore < g.condition.shieldMax,
-			rackFree: !match.hasRack(expected.loadout),
-			starter: match.isStarterPilot(pilot),
-		};
-	}, fixture);
+			I.steps(2.8);
+			const duel = g.encounter;
+			const atDuel = duel?.phase === "duel" ? identity(duel.loadout) : null;
+			g.cycleFireGroup?.();
+			g.condition = { ...g.condition, hull: g.condition.hull - 1 };
+			I.steps(10);
+			const later = g.encounter;
+			const rates = later?.raider?.combat?.laserRates ?? null;
+			const expectedRates = lasers.groupLaserRates(
+				expected.loadout,
+				groups
+					.fireGroups(expected.loadout, "raider")
+					.find((x) => x.kind === "lasers"),
+			);
+			return {
+				atContest,
+				atDuel,
+				atLater: later?.phase === "duel" ? identity(later.loadout) : null,
+				expectedIdentity: identity(expected.loadout),
+				verdict: expected.verdict,
+				contestVerdict: inContest.fitVerdict,
+				laterVerdict: later?.fitVerdict,
+				fit: Object.entries(expected.loadout).map(
+					([k, m]) => `${k}=${m.module}/${m.size}${m.grade}`,
+				),
+				rates,
+				expectedRates,
+				dpsFitted: credit.fittedDps({
+					hull: "raider",
+					loadout: expected.loadout,
+				}),
+				ratesDps: rates?.damagePerS ?? null,
+				struck:
+					g.condition.hull < g.condition.hullMax ||
+					g.condition.fore < g.condition.shieldMax,
+				rackFree: !match.hasRack(expected.loadout),
+				starter: match.isStarterPilot(pilot),
+			};
+		},
+		{ fixture, stripped },
+	);
 	await matchPage.close();
 	return result;
 };
@@ -457,6 +472,21 @@ check(
 		interceptorMatch.atLater === interceptorMatch.expectedIdentity,
 	JSON.stringify(interceptorMatch),
 );
+
+for (const [name, result] of [
+	["stock courier", courierMatch],
+	["fitted interceptor", interceptorMatch],
+	["stripped courier", await matchProbe(null, true)],
+]) {
+	check(
+		`the ${name}'s encounter records the selected verdict throughout the duel`,
+		JSON.stringify(result.contestVerdict) === JSON.stringify(result.verdict) &&
+			JSON.stringify(result.laterVerdict) === JSON.stringify(result.verdict) &&
+			result.atContest === result.expectedIdentity &&
+			result.atLater === result.expectedIdentity,
+		JSON.stringify(result),
+	);
+}
 
 const scopePage = await browser.newPage({
 	viewport: { width: 900, height: 620 },

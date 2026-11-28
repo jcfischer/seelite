@@ -55,6 +55,7 @@ import {
 	raiderSlots,
 } from "./raider-slots";
 import { defenderDraw } from "./relay-defender";
+import type { RaiderFitSelection } from "./raider-strength-match";
 import { mix } from "./rng";
 import type { ShieldSide } from "./ship-condition";
 import { applyDamage, fullCondition, isAlive } from "./ship-condition";
@@ -93,6 +94,7 @@ export type EncounterOrigin = "leg" | "defender";
 
 export interface Encounter {
 	loadout?: Loadout;
+	fitVerdict?: RaiderFitSelection["verdict"];
 	origin: EncounterOrigin;
 	slot: RaiderSlot;
 	/** The slot's display name. */
