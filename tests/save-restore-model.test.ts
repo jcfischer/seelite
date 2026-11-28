@@ -16,5 +16,28 @@ describe("the save, checkpoint and death-restore path, every interleaving within
 			const report = result.violations.map(describeViolation).join("\n\n");
 			expect(report).toBe("");
 			expect(result.states).toBeGreaterThan(1000);
+			const { observed } = result;
+			const reached = {
+				launchRestores: observed.launchRestores > 0,
+				firstLifeRestores: observed.firstLifeRestores > 0,
+				committed: bounds.commits === 0 || observed.committed > 0,
+				uncertain:
+					bounds.commits === 0 ||
+					bounds.readFailures === 0 ||
+					observed.uncertain > 0,
+				refused:
+					bounds.commits < 2 ||
+					bounds.readFailures === 0 ||
+					observed.refused > 0,
+				reloads: bounds.reloads === 0 || observed.reloads > 0,
+			};
+			expect(reached).toEqual({
+				launchRestores: true,
+				firstLifeRestores: true,
+				committed: true,
+				uncertain: true,
+				refused: true,
+				reloads: true,
+			});
 		}, 600_000);
 });

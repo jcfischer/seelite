@@ -11,7 +11,7 @@ description: Model-check Seelite's save, checkpoint and death-restore path. Use 
 
 | Invariant | Promise | Harm when broken |
 | --- | --- | --- |
-| `death-restores-launch` | A death restores the commander as it launched (credits, `txSeq`, `dockedAt`), unless a dock or undock flush failed and the badge said so. | A pilot loses what they bought at the dock, or wakes in flight. |
+| `death-restores-launch` | A death restores the commander as it launched (credits, `txSeq`, `dockedAt`). Two exceptions: a dock or undock flush failed, and the model checks the store then holds a `lastDocked` fault for the badge; or the death's own read or write failed, which leaves the ship destroyed and the Commander overlay naming the error. | A pilot loses what they bought at the dock, or wakes in flight. |
 | `committed-once` | Every record that lands carries the fees of exactly the transactions its `txSeq` names, never fewer than live has adopted; adoption steps `txSeq` by one; a reload never boots below a transaction reported committed. | A refinery fee is refunded by a death or reload while the custody survives, or charged twice. |
 | `uncertain-blocks-commits` | While a commit is uncertain, `commit` refuses and no write carries that transaction's `txSeq` or later. | A blind retry writes twice what already landed, or the refusal never lifts. |
 | `never-docked-checkpoint` | A death before the first dock wakes a commander docked somewhere (`firstCheckpoint`), not an error. | A first-life death opens a fault overlay instead of the start station. |
@@ -22,6 +22,8 @@ description: Model-check Seelite's save, checkpoint and death-restore path. Use 
 bun test tests/save-restore-model.test.ts                      # unit profiles, about 13 s
 SAVE_MODEL_DEEP=1 bun test tests/save-restore-model.test.ts    # wider bounds, a few minutes; run on any change to commit or flush
 ```
+
+Each profile also asserts that its paths reached the cases the invariants guard (a launch restore, a first-life restore, a committed transaction, an uncertain commit, a refused commit, a reload, as its bounds allow), from `ModelResult.observed`. A zero there means a private field or an API the checker reads has moved and a check went quiet; it fails rather than passing.
 
 The profiles and their bounds are `UNIT_PROFILES` and `DEEP_PROFILES` in `tests/helpers/save-restore-model.ts`. Each bound caps one event per path: docks, buys, commits, reloads, write failures, read failures and lost acknowledgements.
 
@@ -80,7 +82,7 @@ cp tests/save-restore-model.test.ts /tmp/replay/tests/
 git worktree remove --force /tmp/replay
 ```
 
-Known reds: `9c620e19~1` (before PR #708: a never-docked death throws; a dock purchase is lost at launch), `e65eed2e` (PR #708 before its launch-snapshot fix: `lastDocked` written in flight), `d42b3a94` (PR #1024 before Sage round 1: a read-back adopts a commit twice), `2bd8b429` (PR #1024 before round 2: a late failed read reinstates an answered commit as uncertain).
+Known reds: `9c620e19~1` (before PR #708: a never-docked death throws; a failed undock flush holds no `lastDocked` fault; a dock purchase is lost at launch), `e65eed2e` (PR #708 before its launch-snapshot fix: `lastDocked` written in flight), `d42b3a94` (PR #1024 before Sage round 1: a read-back adopts a commit twice), `2bd8b429` (PR #1024 before round 2: a late failed read reinstates an answered commit as uncertain).
 
 ## What it does not cover
 
@@ -88,6 +90,7 @@ Known reds: `9c620e19~1` (before PR #708: a never-docked death throws; a dock pu
 - Permadeath, the `eject` cause, `quit`, `jump` and `new-game` flushes, the debounce retry cap (one write failure per path), the death-wake notice.
 - A death while docked (the arrival rails and the berth): `tests/save-store.test.ts` "dock, death without an undock" covers it by example.
 - The world and the commander beyond credits, `txSeq` and `dockedAt`; loadout, hold and world contents stay with the example tests.
+- The uncertain-commit check reads the private `uncertainCommit.candidateTxSeq` through a cast; when `hasUncertainCommit` is true and that field cannot be read, the check reports it instead of passing.
 - States are merged on a fingerprint of the game, the disk, the pending operations and the store's fields; a difference hidden inside a closure the fingerprint cannot see could merge two states.
 - A pass covers the bounds of the profile that ran, not every length of play.
 

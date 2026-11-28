@@ -123,8 +123,20 @@ export interface Violation {
 	readonly trace: readonly string[];
 }
 
+/** How often the explored paths reached each case an invariant guards; a zero means the check never ran there. */
+export interface Observed {
+	launchRestores: number;
+	firstLifeRestores: number;
+	committed: number;
+	uncertain: number;
+	refusalsTried: number;
+	refused: number;
+	reloads: number;
+}
+
 /** What a run of the checker saw. */
 export interface ModelResult {
+	readonly observed: Observed;
 	readonly states: number;
 	readonly transitions: number;
 	readonly maxDepth: number;
@@ -150,7 +162,9 @@ type PendingRead = {
 
 type Op = {
 	kind: "dock" | "undock" | "commit" | "death";
-	issued: string;
+	issuedSummary: Summary;
+	issuedEdits: number;
+	refusalExpected: boolean;
 	settled: boolean;
 	checked: boolean;
 	value?: unknown;
@@ -259,6 +273,15 @@ class Run {
 	launchKnown = true;
 	toldCommitted = 0;
 	restored: Summary | null = null;
+	readonly observed: Observed = {
+		launchRestores: 0,
+		firstLifeRestores: 0,
+		committed: 0,
+		uncertain: 0,
+		refusalsTried: 0,
+		refused: 0,
+		reloads: 0,
+	};
 
 	constructor(bounds: ModelBounds) {
 		this.bounds = bounds;
@@ -352,19 +375,21 @@ class Run {
 	}
 
 	onIssue(rows: Map<SaveRecordKind, unknown>) {
-		const uncertain = this.internals.uncertainCommit;
-		if (!uncertain) return;
+		if (this.store.hasUncertainCommit !== true) return;
+		const candidate = this.internals.uncertainCommit?.candidateTxSeq;
+		if (candidate === undefined) {
+			this.violate(
+				"uncertain-blocks-commits",
+				"the store reports an uncertain commit but the model cannot read its candidate txSeq",
+			);
+			return;
+		}
 		for (const [kind, raw] of rows) {
 			const row = rowSummary(raw);
-			if (row && row.txSeq >= uncertain.candidateTxSeq)
+			if (row && row.txSeq >= candidate)
 				this.violate(
 					"uncertain-blocks-commits",
-					kind +
-						" write issued with txSeq " +
-						row.txSeq +
-						" while tx " +
-						uncertain.candidateTxSeq +
-						" is uncertain",
+					`${kind} write issued with txSeq ${row.txSeq} while tx ${candidate} is uncertain`,
 				);
 		}
 	}
@@ -406,10 +431,9 @@ class Run {
 	track(kind: Op["kind"], promise: Promise<unknown>): Op {
 		const op: Op = {
 			kind,
-			issued:
-				JSON.stringify(summarize(this.state)) +
-				":" +
-				(this.internals.edits ?? 0),
+			issuedSummary: summarize(this.state),
+			issuedEdits: this.internals.edits ?? 0,
+			refusalExpected: false,
 			settled: false,
 			checked: false,
 		};
@@ -481,8 +505,15 @@ class Run {
 			if (!op.settled || op.checked) continue;
 			op.checked = true;
 			if (op.kind === "dock" || op.kind === "undock") {
-				if (op.error !== undefined) this.launchKnown = false;
+				if (op.error === undefined) continue;
+				if (this.store.faultKinds.has("lastDocked")) this.launchKnown = false;
+				else
+					this.violate(
+						"death-restores-launch",
+						`the ${op.kind} flush failed and no lastDocked fault is held for the badge`,
+					);
 			} else if (op.kind === "commit") {
+				if (op.value === "committed") this.observed.committed += 1;
 				if (op.value === "committed")
 					this.toldCommitted = Math.max(
 						this.toldCommitted,
@@ -508,6 +539,7 @@ class Run {
 		const restored = summarize(op.value as SaveEnvelope);
 		this.restored = restored;
 		if (!this.everDocked) {
+			this.observed.firstLifeRestores += 1;
 			if (restored.dockedAt === null)
 				this.violate(
 					"never-docked-checkpoint",
@@ -516,6 +548,7 @@ class Run {
 			return;
 		}
 		const want = this.launch;
+		if (this.launchKnown && want) this.observed.launchRestores += 1;
 		if (
 			this.launchKnown &&
 			want &&
@@ -532,6 +565,7 @@ class Run {
 
 	reload() {
 		this.count.reloads += 1;
+		this.observed.reloads += 1;
 		this.timers.clear();
 		this.ops.length = 0;
 		const live = this.rows.get("live");
@@ -592,10 +626,12 @@ class Run {
 			]),
 			this.reads.map((r) => [r.kind, rowSummary(r.captured)]),
 			[...this.timers.values()].map((t) => t.ms).sort(),
-			this.ops.map((op) => [
+			this.dying,
+			this.ops.filter((op) => !op.checked).map((op) => [
 				op.kind,
-				op.issued.split(":")[0],
-				(s.edits ?? 0) - Number(op.issued.split(":")[1]),
+				op.issuedSummary,
+				(s.edits ?? 0) - op.issuedEdits,
+				op.refusalExpected,
 				op.settled,
 				String(op.value ?? op.error ?? ""),
 			]),
@@ -669,9 +705,10 @@ export const EVENTS: readonly Event[] = [
 			typeof run.store.commit === "function",
 		apply: (run) => {
 			run.count.commits += 1;
-			const refusing = (run.internals.uncertainCommit ?? null) !== null;
+			const refusing = run.store.hasUncertainCommit === true;
 			const op = run.track("commit", run.store.commit(run.commitOp()));
-			if (refusing) op.issued += ":refused-expected";
+			op.refusalExpected = refusing;
+			if (refusing) run.observed.refusalsTried += 1;
 		},
 	},
 	{
@@ -779,10 +816,17 @@ export const EVENTS: readonly Event[] = [
 ];
 
 const checkRefusals = (run: Run) => {
-	for (const op of run.ops)
+	for (const op of run.ops) {
+		if (
+			op.refusalExpected &&
+			op.settled &&
+			op.error !== undefined &&
+			!op.checked
+		)
+			run.observed.refused += 1;
 		if (
 			op.kind === "commit" &&
-			op.issued.endsWith(":refused-expected") &&
+			op.refusalExpected &&
 			op.settled &&
 			op.error === undefined &&
 			!op.checked
@@ -793,11 +837,13 @@ const checkRefusals = (run: Run) => {
 					String(op.value) +
 					" instead of being refused",
 			);
+	}
 };
 
 const step = async (run: Run, event: Event) => {
 	event.apply(run);
 	await drain();
+	if (run.store.hasUncertainCommit === true) run.observed.uncertain += 1;
 	checkRefusals(run);
 	run.settle();
 };
@@ -830,6 +876,7 @@ export async function checkSaveRestoreModel(
 		{ path: [], enabled: enabledIn(root) },
 	];
 	seen.add(root.fingerprint());
+	const observed: Observed = { ...root.observed };
 	let transitions = 0;
 	let depth = 0;
 	while (frontier.length > 0) {
@@ -839,6 +886,8 @@ export async function checkSaveRestoreModel(
 				const path = [...trace, name];
 				const run = await replay(bounds, path);
 				transitions += 1;
+				for (const key of Object.keys(observed) as (keyof Observed)[])
+					observed[key] += run.observed[key];
 				if (run.found.length > 0) {
 					for (const f of run.found)
 						if (!violations.has(f.invariant))
@@ -855,6 +904,7 @@ export async function checkSaveRestoreModel(
 		frontier = next;
 	}
 	return {
+		observed,
 		states: seen.size,
 		transitions,
 		maxDepth: depth,
