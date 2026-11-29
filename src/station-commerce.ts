@@ -274,6 +274,13 @@ export interface StationCommerceInput {
 	 * hull that can never leave, and no default can know the galaxy.
 	 */
 	hullReach: (hull: HullId) => HullReach;
+	/**
+	 * True while a durable commit is unsettled or uncertain (a refinery
+	 * submission or collection): the till refuses every action, because the
+	 * commit's adoption replaces the commander it was taken from, and a trade
+	 * made in between would be undone (https://github.com/jcfischer/seelite/issues/1370).
+	 */
+	commitPending?: boolean;
 	action: StationAction;
 }
 
@@ -298,6 +305,7 @@ export type ConsoleInput = Omit<StationCommerceInput, "action">;
  * nobody will ever read, and no type says so.
  */
 export type CommerceRefusal =
+	| "commit-pending"
 	| "market-damaged"
 	| "equipment-damaged"
 	| "exclusive-damaged"
@@ -519,6 +527,7 @@ export function transactAtStation(
 	input: StationCommerceInput,
 	quote: QuoteFn = marketQuote,
 ): StationCommerceResult {
+	if (input.commitPending) return rejected(input, "commit-pending");
 	let result: StationCommerceResult;
 	try {
 		result = stationTransaction(input, quote);

@@ -7,11 +7,12 @@ description: Model-check Seelite's save, checkpoint and death-restore path. Use 
 
 `tests/save-restore-model.test.ts` is an explicit-state, breadth-first model checker. It drives the **real** `SaveStore` over a fake IndexedDB whose every write and read stays pending until an event settles it, and it tries every order of the events below within fixed bounds. No TLA+ toolchain: it is TypeScript under bun, so it runs in the unit tier and in CI's shards. The search itself is `exploreBreadthFirst` (`tests/helpers/model-check.ts`), shared with `verify-docking`.
 
-## The four promises
+## The five promises
 
 | Invariant | Promise | Harm when broken |
 | --- | --- | --- |
 | `death-restores-launch` | A death restores the commander as it launched (credits, `txSeq`, `dockedAt`). Two exceptions: a dock or undock flush failed, and the model checks the store then holds a `lastDocked` fault for the badge; or the death's own read or write failed, which leaves the ship destroyed and the Commander overlay naming the error. | A pilot loses what they bought at the dock, or wakes in flight. |
+| `purchase-kept` | A commit's adoption keeps every purchase made since its candidate was taken: the till refuses (`commit-pending`) while `refinerySaving` or `SaveStore.commitUnsettled` is true. | A market purchase made while a refinery commit settles is refunded and its cargo removed when the commit lands (#1370). |
 | `committed-once` | Every record that lands carries the fees of exactly the transactions its `txSeq` names, never fewer than live has adopted; adoption steps `txSeq` by one; a reload never boots below a transaction reported committed. | A refinery fee is refunded by a death or reload while the custody survives, or charged twice. |
 | `uncertain-blocks-commits` | While a commit is uncertain, `commit` refuses and no write carries that transaction's `txSeq` or later. | A blind retry writes twice what already landed, or the refusal never lifts. |
 | `never-docked-checkpoint` | A death before the first dock wakes a commander docked somewhere (`firstCheckpoint`), not an error. | A first-life death opens a fault overlay instead of the start station. |
@@ -23,7 +24,7 @@ bun test tests/save-restore-model.test.ts                      # unit profiles, 
 SAVE_MODEL_DEEP=1 bun test tests/save-restore-model.test.ts    # wider bounds, a few minutes; run on any change to commit or flush
 ```
 
-Each profile also asserts that its paths reached the cases the invariants guard (a launch restore, a first-life restore, a committed transaction, an uncertain commit, a refused commit, a reload, as its bounds allow), from `ModelResult.observed`. A zero there means a private field or an API the checker reads has moved and a check went quiet; it fails rather than passing.
+Each profile also asserts that its paths reached the cases the invariants guard (a launch restore, a first-life restore, a committed transaction, an uncertain commit, a refused commit, a reload, a purchase held during a commit, as its bounds allow), from `ModelResult.observed`. A zero there means a private field or an API the checker reads has moved and a check went quiet; it fails rather than passing.
 
 The profiles and their bounds are `UNIT_PROFILES` and `DEEP_PROFILES` in `tests/helpers/save-restore-model.ts`. Each bound caps one event per path: docks, buys, commits, reloads, write failures, read failures and lost acknowledgements.
 
@@ -32,7 +33,7 @@ The profiles and their bounds are `UNIT_PROFILES` and `DEEP_PROFILES` in `tests/
 | Event | What the model does | Mirrors |
 | --- | --- | --- |
 | `dock` | sets `dockedAt` and banks the station into `ladders.visited`, `markDirty`, `flush("dock")` unawaited | `Game` dock path, `saveFlush` (`src/main.ts`) |
-| `buy` | debits credits (`changeCash` when it exists), `markDirty` | a market purchase |
+| `buy` | asks the real `transactAtStation` with `commitPending` as the Game passes it; when it accepts, debits credits (`changeCash` when it exists), `markDirty` | a market purchase, `transactStation` over `consoleInput` |
 | `commit` | `store.commit` with a fee op, `checkpoint` from `dockedAt`, adopting the committed commander state and `txSeq` | `collectRefinery` / refinery submission |
 | `undock` | `markDirty`, `flush("undock")` with `dockedAt` still set | `launch()`; blocked while a commit is unsettled, as `refinerySaving` blocks it |
 | `cross` | clears `dockedAt`, `markDirty` | the outward crossing after launch |
@@ -82,7 +83,7 @@ cp tests/save-restore-model.test.ts /tmp/replay/tests/
 git worktree remove --force /tmp/replay
 ```
 
-Known reds: `9c620e19~1` (before PR #708: a never-docked death throws; a failed undock flush holds no `lastDocked` fault; a dock purchase is lost at launch), `e65eed2e` (PR #708 before its launch-snapshot fix: `lastDocked` written in flight), `d42b3a94` (PR #1024 before Sage round 1: a read-back adopts a commit twice), `2bd8b429` (PR #1024 before round 2: a late failed read reinstates an answered commit as uncertain).
+Known reds: `ae3bc131` (before #1370: a purchase after a refinery commit's candidate is undone by its adoption), `9c620e19~1` (before PR #708: a never-docked death throws; a failed undock flush holds no `lastDocked` fault; a dock purchase is lost at launch), `e65eed2e` (PR #708 before its launch-snapshot fix: `lastDocked` written in flight), `d42b3a94` (PR #1024 before Sage round 1: a read-back adopts a commit twice), `2bd8b429` (PR #1024 before round 2: a late failed read reinstates an answered commit as uncertain).
 
 ## What it does not cover
 
@@ -98,8 +99,9 @@ Known reds: `9c620e19~1` (before PR #708: a never-docked death throws; a failed 
 
 | Check | Covers |
 | --- | --- |
-| all four invariants | `src/save-store.ts`: `SaveStore.markDirty`, `flush`, `run`, `commit`, `adoptCommitted`, `checkpointBlob`, `liveCarries`, `obsoleteAnswer`, `readBackCommit`, `settled`, `revertToLastDocked`, `checkpointFor`, `CHECKPOINT_FLUSHES`, `FLUSHES_WHEN_CLEAN` |
+| all five invariants | `src/save-store.ts`: `SaveStore.markDirty`, `flush`, `run`, `commit`, `commitUnsettled`, `adoptCommitted`, `checkpointBlob`, `liveCarries`, `obsoleteAnswer`, `readBackCommit`, `settled`, `revertToLastDocked`, `checkpointFor`, `CHECKPOINT_FLUSHES`, `FLUSHES_WHEN_CLEAN` |
 | `never-docked-checkpoint`, `death-restores-launch` | `src/death-checkpoint.ts`: `firstCheckpoint`, `hasDocked`; `src/holdings.ts`: `holdingsAfterDeath`, `commanderAfterDeath` |
-| event guards | `src/main.ts`: `saveFlush`, `launch` (`refinerySaving`), `collectRefinery` and refinery submission's `store.commit`, `game.onDeath` |
+| `purchase-kept` | `src/station-commerce.ts`: `transactAtStation`'s `commit-pending` refusal |
+| event guards | `src/main.ts`: `saveFlush`, `launch` (`refinerySaving`), `consoleInput` (`commitPending`), `collectRefinery` and refinery submission's `store.commit`, `game.onDeath` |
 
-**Sync commit: fc565411.** The model was last confirmed to describe the covered code at that commit. When `git log fc565411..HEAD -- src/save-store.ts src/death-checkpoint.ts src/holdings.ts` lists commits, or `src/main.ts` changes the guards above, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
+**Sync commit: ae3bc131**, with #1370's change on top. The model was last confirmed to describe the covered code at that commit. When `git log fc565411..HEAD -- src/save-store.ts src/death-checkpoint.ts src/holdings.ts` lists commits, or `src/main.ts` changes the guards above, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.

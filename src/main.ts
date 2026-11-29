@@ -22016,6 +22016,8 @@ class Game {
 			entrustedT: entrustedTonnesAboard(this.requests),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
+			commitPending:
+				this.refinerySaving || this.saveStore?.commitUnsettled === true,
 			services: stationServices(
 				advanceTo(this.commerceWorld, this.world.gameTime),
 				context.galaxyIndex,
