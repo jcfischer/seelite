@@ -2623,7 +2623,10 @@ class Game {
 	 * opening. It never flies or arms anything, so a release the window never
 	 * saw leaves a stale entry that costs at most one dead eject press.
 	 */
-	private readonly keysPhysicallyDown = new HeldKeys();
+	private readonly keysPhysicallyDown: Pick<
+		HeldKeys,
+		"down" | "route" | "press"
+	> = new HeldKeys();
 	/** Primary mouse fire is held state, matching the keyboard laser control. */
 	private mouseFiring = false;
 	/**

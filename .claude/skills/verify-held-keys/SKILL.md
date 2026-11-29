@@ -13,7 +13,7 @@ Two physical keys: `KeyD` (`d`, `∂` under Option) and `Backspace` (the eject).
 
 | Invariant | Promise | Harm when broken |
 | --- | --- | --- |
-| `release-clears` | A keyup that reaches the game takes out the key it names and the key its code was pressed as, whatever modifier it carries. | The ship keeps yawing after D is let go under Option (#390, #1332); a keyup under Meta is swallowed (#377 ruling 1). |
+| `release-clears` | A keyup that reaches the game takes out the key it names and the key its code was pressed as, whatever Option, Meta or Ctrl it carries. | The ship keeps yawing after D is let go under Option (#390, #1332); a keyup under Meta is swallowed (#377 ruling 1). |
 | `focus-loss-clears` | After a blur, a hidden tab or a screen opening, no key reads held until a fresh keydown (an OS repeat counts as one). | The ship flies on behind a tab switch or a settings screen (#1332, #710). |
 | `fresh-press-held` | A keydown that reaches the held set reads held. | Controls go dead. |
 | `physical-cleared-only-by-keyup` | `keysPhysicallyDown` changes only on a keydown or a capture-phase keyup; a blur and a screen do not clear it. | A refused eject held through a screen comes back unspent and ejects (#710, sage round 4). |

@@ -21,7 +21,8 @@ type Variant = "plain" | "option" | "meta";
 const UP_VARIANTS: readonly Variant[] = ["plain", "option", "meta"];
 const DOWN_VARIANTS: readonly Variant[] = ["plain", "option"];
 
-class ModelDocument extends EventTarget implements VisibilitySource {
+/** A document whose visibility a test turns, firing `visibilitychange`. */
+export class ModelDocument extends EventTarget implements VisibilitySource {
 	visibilityState: DocumentVisibilityState = "visible";
 	turn(to: DocumentVisibilityState) {
 		this.visibilityState = to;

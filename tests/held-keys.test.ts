@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_BINDINGS, isHeld } from "../src/commands";
 import { clearOnFocusLoss, HeldKeys } from "../src/held-keys";
 import type { KeyEventFacts } from "../src/key-dispatch";
+import { ModelDocument } from "./helpers/held-keys-model";
 
 const facts = (
 	key: string,
@@ -123,6 +124,21 @@ describe("a release clears whatever else the event carries (#377 ruling 1, #349)
 	});
 });
 
+describe("only a release lets go", () => {
+	for (const [name, more] of [
+		["a chord on the held key's code", { altKey: true }],
+		["a swallowed press under Meta", { metaKey: true }],
+		["a press typed into a field", { editable: true }],
+	] as const)
+		test(name, () => {
+			const held = new HeldKeys();
+			fly(held).press("d", "KeyD");
+			held.route(facts(more.altKey ? "∂" : "d", "KeyD", true, more));
+			expect([...held.down]).toEqual(["d"]);
+			expect(held.pressedAs.get("KeyD")).toBe("d");
+		});
+});
+
 describe("clearAll", () => {
 	test("lets go of every key and every code", () => {
 		const held = new HeldKeys();
@@ -146,19 +162,11 @@ describe("clearAll", () => {
 	});
 });
 
-class FakeDocument extends EventTarget {
-	visibilityState: DocumentVisibilityState = "visible";
-	turn(to: DocumentVisibilityState) {
-		this.visibilityState = to;
-		this.dispatchEvent(new Event("visibilitychange"));
-	}
-}
-
 describe("clearOnFocusLoss: a window that cannot hear the release lets go first", () => {
 	const wired = () => {
 		const held = new HeldKeys();
 		const win = new EventTarget();
-		const doc = new FakeDocument();
+		const doc = new ModelDocument();
 		clearOnFocusLoss(held, win, doc);
 		fly(held).press("d", "KeyD");
 		return { held, win, doc };
