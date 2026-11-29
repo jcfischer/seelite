@@ -102,7 +102,7 @@ const liveArcs = (state: RequestsState): [string, LiveArc][] =>
 
 /**
  * What a report does to the arcs. Reporting an arc's current step advances it
- * to the next lead, or pays the pinned answer reward once with the final step; reporting
+ * to the next lead, or pays the pinned answer bonus once with the final step; reporting
  * any other job may open an arc, as a lead that commits nothing.
  */
 export function arcAfterReport(

@@ -252,19 +252,16 @@ try {
 			"accepting the step moves the arc from lead to step",
 			taken.current.kind === "step" && taken.current.offerId === step.id,
 		);
-		if (step.operand.kind === "target")
+		const cargo = step.operand.kind !== "target";
+		if (!cargo)
 			await page.evaluate(
 				(key) => window.__arcsProbe.kill(key),
 				step.operand.carrierKey,
 			);
-		else {
-			await goTo(step.reportAt.carrierKey);
-			await dockAt(step.reportAt.carrierKey);
-			await openRequests(step.id);
-			await press("deliver", step.id);
-		}
+		else await goTo(step.reportAt.carrierKey);
 		await dockAt(step.reportAt.carrierKey);
 		await openRequests(step.id);
+		if (cargo) await press("deliver", step.id);
 		const cash = await credits();
 		await press("report", step.id);
 		const paid = (await credits()) - cash;
