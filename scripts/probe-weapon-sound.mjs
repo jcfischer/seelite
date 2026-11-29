@@ -67,7 +67,7 @@ const duel = async (weaponsound) => {
 		// The gun cool and the trigger held, for every row that fires.
 		window.__fireGun = () => {
 			g.condition = { ...g.condition, heat: 0, heatLocked: false };
-			g.keys.press(" ", "");
+			g.holdKey(" ");
 		};
 		const play = g.audio.play.bind(g.audio);
 		g.audio.play = (cue) => {

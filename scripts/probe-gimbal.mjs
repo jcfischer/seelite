@@ -94,7 +94,7 @@ const holdOff = (deg) =>
 		g.encounter = { ...g.encounter, raider: { ...start, condition: full } };
 		const before = pool(g.encounter.raider.condition);
 		let widest = 0;
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		for (let i = 0; i < 90 && g.encounter?.raider; i++) {
 			const bore = g.nose();
 			const up = g.shipUp();

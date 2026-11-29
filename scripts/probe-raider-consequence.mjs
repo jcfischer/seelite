@@ -121,7 +121,7 @@ const kill = await page.evaluate(async () => {
 	const cargoBefore = { ...g.commander.cargo };
 	// #564: the kill's combat credit, read across the kill the game flew.
 	const pendingBefore = g.ladderPending.combat;
-	g.keys.press(" ", "");
+	g.holdKey(" ");
 	// Aim, then step: the step fires along the aim it starts with. Aiming after
 	// the step shoots where a fleeing raider was, and the capture lost one so.
 	for (let i = 0; i < 600 && g.encounter; i++) {

@@ -336,7 +336,7 @@ try {
 		const g = window.__seelite;
 		const dt = g.units.MAX_DT;
 		const before = g.surveyState().row?.surface ?? 0;
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		for (let s = 0; s < 90 && g.miningLog.released < 1; s += dt) {
 			g.step(dt);
 			if (Math.round(s / 2) !== Math.round((s - dt) / 2))
@@ -591,7 +591,7 @@ try {
 		for (let t = 0; t < D.ANCHOR.seatS + 5; t += dt) g.step(dt);
 		const before = g.minedT;
 		const debit = g.rockDepositRow(seatNow().ref)?.deep ?? 0;
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		for (let t = 0; t < 6; t += dt) g.step(dt);
 		g.releaseKey(" ");
 		const ref = seatNow().ref;

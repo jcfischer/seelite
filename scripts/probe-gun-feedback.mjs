@@ -2,7 +2,7 @@
  * The pulse laser, fired the way a player fires it (#324).
  *
  * **Why this probe exists.** `probe-interdiction.mjs` fires with
- * `g.keys.press(" ", "")` and reads the ship's heat, and that stayed green while the
+ * `g.holdKey(" ")` and reads the ship's heat, and that stayed green while the
  * principal's first flight found Space and the mouse dead. They were not dead:
  * a real key press moved heat from 0 to 1.3 in 0.8 s. The screen showed nothing,
  * and no sound played. So every check here drives a **real** input — the

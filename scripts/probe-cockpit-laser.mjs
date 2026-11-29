@@ -113,7 +113,7 @@ await stopLoop(page);
 // freezing the scene and toggling its tracer for the pixel comparison.
 const fired = await page.evaluate(() => {
 	const g = window.__seelite;
-	g.keys.press(" ", "");
+	g.holdKey(" ");
 	g.step(g.units.MAX_DT);
 	g.releaseKey(" ");
 	return g.gunFeedback.tracerLeftS > 0;

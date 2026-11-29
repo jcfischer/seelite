@@ -204,7 +204,7 @@ try {
 		armScanner();
 		g.stepScan(verb.SCAN_CHARGE_S);
 		const lockOnly = { charge: g.scanHold.chargeS, wrote: !!rowOf()?.scan };
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 
 		// 2b. **Why is the scan not holding?** The flight test's whole finding: a
 		//    pilot shown `UNKNOWN` cannot tell too-far from off-sight from broken,
@@ -237,7 +237,7 @@ try {
 		cue.far = cell();
 		g.releaseKey(" ");
 		cue.farReleased = cell();
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		g.cycleFireGroup();
 		cue.farLaser = cell();
 		armScanner();
@@ -248,7 +248,7 @@ try {
 		cue.looked = cell();
 		g.releaseKey(" ");
 		cue.lookedReleased = cell();
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		g.cycleFireGroup();
 		cue.lookedLaser = cell();
 		armScanner();
@@ -267,7 +267,7 @@ try {
 			wrote: !!rowOf()?.scan,
 			cell: releasedCell,
 		};
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		g.stepScan(verb.SCAN_CHARGE_S * 0.2);
 		const restarted = g.scanHold.chargeS;
 		g.cycleFireGroup();

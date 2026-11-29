@@ -254,7 +254,7 @@ try {
 			await window.__standOff(1);
 			const before = g.surveyState().row?.surface ?? 0;
 			const dt = g.units.MAX_DT;
-			g.keys.press(" ", "");
+			g.holdKey(" ");
 			let rock = null;
 			for (let s = 0; s < 40 && g.miningLog.released < 2; s += dt) {
 				g.step(dt);
@@ -327,7 +327,7 @@ try {
 			const R = window.__rockRadiusKm;
 			const V = g.nearScene.position.constructor;
 			const tried = [];
-			g.keys.press(" ", "");
+			g.holdKey(" ");
 			for (let k = 0; k < 24; k++) {
 				const th = (k / 24) * Math.PI * 2;
 				const off = 0.97 * R;
@@ -363,7 +363,7 @@ try {
 			const dt = g.units.MAX_DT;
 			await window.__standOff(1);
 			g.view = "chase";
-			g.keys.press(" ", "");
+			g.holdKey(" ");
 			for (let i = 0; i < 3; i++) g.step(dt);
 			for (let i = 0; i < 2; i++)
 				await new Promise((r) => requestAnimationFrame(r));

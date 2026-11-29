@@ -187,7 +187,7 @@ const fired = await page.evaluate(() => {
 	// anything; heat only rises on a step the gun fired. Read before the
 	// raider-present guard, so this row tests the trigger and not the fight.
 	let fired = false;
-	g.keys.press(" ", "");
+	g.holdKey(" ");
 	I.steps(20, () => {
 		if (g.condition.heat > 0) fired = true;
 		const r = g.encounter?.raider;
@@ -244,7 +244,7 @@ const broke = await page.evaluate(() => {
 	// the tracking and it never recaptures, so one frame of yaw input stands for
 	// that touch. Held for the whole turn, the key yawed against the placed turn
 	// and the two cancelled.
-	g.keys.press("d", "");
+	g.holdKey("d");
 	g.step(I.dt);
 	g.releaseKey("d");
 	I.steps(4, () => {

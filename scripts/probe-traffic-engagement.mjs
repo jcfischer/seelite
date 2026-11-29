@@ -275,7 +275,7 @@ try {
 				g.world.ship.vel = { ...contact.velocity };
 				window.__engagementProbe.aimAt(contact.pos, offNoseRad);
 				if (firing) {
-					g.keys.press(" ", "");
+					g.holdKey(" ");
 					window.__engagementProbe.framesFired++;
 				} else g.releaseKey(" ");
 				frame();

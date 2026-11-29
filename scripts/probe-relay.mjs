@@ -200,7 +200,7 @@ await page.evaluate(async () => {
 			const r0 = g.relayReadout();
 			g.targetId = r0.view.key;
 			const hullBefore = r0.hull;
-			g.keys.press(" ", "");
+			g.holdKey(" ");
 			let steps = 0;
 			for (; steps < maxSteps; steps++) {
 				const r = g.relayReadout();
@@ -838,7 +838,7 @@ const pulse = await page.evaluate(() => {
 	const p = g.world.ship.pos;
 	const t = r.view.pos;
 	g.setAttitude({ x: t.x - p.x, y: t.y - p.y, z: t.z - p.z }, g.shipUp());
-	g.keys.press(" ", "");
+	g.holdKey(" ");
 	window.__relayProbe.frame();
 	g.releaseKey(" ");
 	return window.__relayProbe.readout();
@@ -1097,7 +1097,7 @@ const tenderKill = await page.evaluate(async () => {
 	frame();
 	g.targetId = t0.key;
 	const hullBefore = g.relayReadout().tender.hull;
-	g.keys.press(" ", "");
+	g.holdKey(" ");
 	const samples = [];
 	let steps = 0;
 	for (; steps < 2000; steps++) {
@@ -1225,7 +1225,7 @@ const secondVisit = await page.evaluate(async (killedAt) => {
 	probe.frame();
 	const t0 = probe.placeBesideTender(1.2);
 	g.targetId = t0.key;
-	g.keys.press(" ", "");
+	g.holdKey(" ");
 	for (let i = 0; i < 30; i++) {
 		const t = g.relayReadout().tender;
 		const p = g.world.ship.pos;

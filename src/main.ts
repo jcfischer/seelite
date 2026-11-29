@@ -2442,6 +2442,9 @@ class Game {
 	releaseHeldKeys() {
 		this.keys.clearAll();
 	}
+	holdKey(key: string) {
+		this.keys.press(key, "");
+	}
 	releaseKey(key: string) {
 		this.keys.route({
 			key,

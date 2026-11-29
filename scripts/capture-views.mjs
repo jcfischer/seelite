@@ -760,7 +760,7 @@ const PLACERS = {
 							condition: { ...raider.condition, fore: 0, aft: 0, hull: 0.01 },
 						},
 					};
-					g.keys.press(" ", "");
+					g.holdKey(" ");
 					// **Aim, then step.** The step fires along the aim it starts with,
 					// at the raider where the step starts. Aiming after the step shot
 					// at where a fleeing raider had been, and it got away.

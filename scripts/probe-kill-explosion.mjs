@@ -108,7 +108,7 @@ const kill = await page.evaluate(async () => {
 		},
 	};
 	const before = g.killExplosions.live().length;
-	g.keys.press(" ", "");
+	g.holdKey(" ");
 	for (let i = 0; i < 600 && g.encounter; i++) {
 		const r = g.encounter?.raider;
 		if (r) {

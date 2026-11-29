@@ -67,7 +67,7 @@ try {
 		g.orientation.set(0, 0, 0, 1);
 		g.headLook = "forward";
 		g.condition = fullCondition("miner");
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		g.step(0.05);
 		g.render(0);
 		const sameRgb = (a, b) => a.every((v, i) => v === b[i]);
@@ -160,7 +160,7 @@ try {
 	const chase = await page.evaluate(() => {
 		const g = window.__seelite;
 		g.view = "chase";
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		g.step(0.05);
 		g.render(0);
 		g.releaseKey(" ");

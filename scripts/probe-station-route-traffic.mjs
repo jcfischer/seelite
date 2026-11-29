@@ -811,7 +811,7 @@ try {
 			};
 			g.throttle = 0;
 			g.keys.clearAll();
-			g.keys.press("shift", "");
+			g.holdKey("shift");
 			g.step(1);
 			g.releaseKey("shift");
 			return g.throttle;

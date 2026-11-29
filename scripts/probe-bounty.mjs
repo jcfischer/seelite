@@ -166,7 +166,7 @@ await page.evaluate(async () => {
 		shoot(maxSteps) {
 			const r0 = g.relayReadout();
 			g.targetId = r0.view.key;
-			g.keys.press(" ", "");
+			g.holdKey(" ");
 			let steps = 0;
 			for (; steps < maxSteps; steps++) {
 				const r = g.relayReadout();

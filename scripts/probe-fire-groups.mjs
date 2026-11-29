@@ -156,7 +156,7 @@ for (const width of [900, 390]) {
 		};
 		g.armedFireGroup.reset();
 		g.condition = fullCondition("patrol");
-		g.keys.press(" ", "");
+		g.holdKey(" ");
 		g.step(0.05);
 		g.releaseKey(" ");
 		g.render(0);

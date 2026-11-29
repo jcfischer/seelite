@@ -396,7 +396,7 @@ try {
 					contact.pos,
 					{ ...contact.velocity },
 				);
-				g.keys.press(" ", "");
+				g.holdKey(" ");
 				window.__witnessProbe.framesFired++;
 				frame();
 				g.releaseKey(" ");

@@ -46,7 +46,7 @@ try {
 				g.view = view;
 				g.setHeadLook("forward");
 				g.condition = fullCondition(g.flownHull);
-				g.keys.press(" ", "");
+				g.holdKey(" ");
 				g.step(g.units.MAX_DT);
 				g.render(0);
 				g.releaseKey(" ");
