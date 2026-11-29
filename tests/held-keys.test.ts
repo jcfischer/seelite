@@ -1,90 +1,190 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_BINDINGS, isHeld } from "../src/commands";
-import { pressHeldKey, releaseHeldKey } from "../src/held-keys";
-import { keyDispatch } from "../src/key-dispatch";
+import { clearOnFocusLoss, HeldKeys } from "../src/held-keys";
+import type { KeyEventFacts } from "../src/key-dispatch";
 
-const route = (key: string, code: string, down: boolean, altKey = false) =>
-	keyDispatch({
-		key,
-		code,
-		down,
-		repeat: false,
-		altKey,
-		ctrlKey: false,
-		metaKey: false,
-		editable: false,
-	});
+const facts = (
+	key: string,
+	code: string,
+	down: boolean,
+	more: Partial<KeyEventFacts> = {},
+): KeyEventFacts => ({
+	key,
+	code,
+	down,
+	repeat: false,
+	altKey: false,
+	ctrlKey: false,
+	metaKey: false,
+	editable: false,
+	...more,
+});
 
-const fly = (held: Set<string>, codes: Map<string, string>) => ({
+const fly = (held: HeldKeys) => ({
 	press(key: string, code: string) {
-		const r = route(key, code, true);
-		if (r.kind === "key") pressHeldKey(held, codes, r.key, code);
+		const r = held.route(facts(key, code, true));
+		if (r.kind === "key") held.press(r.key, code);
 	},
-	release(key: string, code: string, altKey = false) {
-		const r = route(key, code, false, altKey);
-		if (r.kind === "release") releaseHeldKey(held, codes, r.key, code);
+	release(key: string, code: string, more: Partial<KeyEventFacts> = {}) {
+		return held.route(facts(key, code, false, more));
 	},
 });
 
 describe("a yaw key let go is no longer held (#390)", () => {
 	test("D released under Option on macOS stops the starboard yaw", () => {
-		const held = new Set<string>();
-		const keys = fly(held, new Map());
+		const held = new HeldKeys();
+		const keys = fly(held);
 		keys.press("d", "KeyD");
-		expect(isHeld(DEFAULT_BINDINGS, "fly.yawStarboard", held, "cockpit")).toBe(
-			true,
-		);
-		keys.release("∂", "KeyD", true);
-		expect(isHeld(DEFAULT_BINDINGS, "fly.yawStarboard", held, "cockpit")).toBe(
-			false,
-		);
-		expect(held.size).toBe(0);
+		expect(
+			isHeld(DEFAULT_BINDINGS, "fly.yawStarboard", held.down, "cockpit"),
+		).toBe(true);
+		keys.release("∂", "KeyD", { altKey: true });
+		expect(
+			isHeld(DEFAULT_BINDINGS, "fly.yawStarboard", held.down, "cockpit"),
+		).toBe(false);
+		expect(held.down.size).toBe(0);
 	});
 
 	test("A then reverses the turn instead of cancelling a stuck D", () => {
-		const held = new Set<string>();
-		const keys = fly(held, new Map());
+		const held = new HeldKeys();
+		const keys = fly(held);
 		keys.press("d", "KeyD");
-		keys.release("∂", "KeyD", true);
+		keys.release("∂", "KeyD", { altKey: true });
 		keys.press("a", "KeyA");
-		expect(isHeld(DEFAULT_BINDINGS, "fly.yawPort", held, "cockpit")).toBe(true);
-		expect(isHeld(DEFAULT_BINDINGS, "fly.yawStarboard", held, "cockpit")).toBe(
-			false,
+		expect(isHeld(DEFAULT_BINDINGS, "fly.yawPort", held.down, "cockpit")).toBe(
+			true,
 		);
+		expect(
+			isHeld(DEFAULT_BINDINGS, "fly.yawStarboard", held.down, "cockpit"),
+		).toBe(false);
 	});
 
 	test("an ordinary release still clears the key it names", () => {
-		const held = new Set<string>();
-		const keys = fly(held, new Map());
+		const held = new HeldKeys();
+		const keys = fly(held);
 		keys.press("a", "KeyA");
 		keys.press("d", "KeyD");
 		keys.release("a", "KeyA");
-		expect([...held]).toEqual(["d"]);
+		expect([...held.down]).toEqual(["d"]);
 	});
 
 	test("a release clears the key it names even when its code pressed another", () => {
-		const held = new Set<string>();
-		const keys = fly(held, new Map());
+		const held = new HeldKeys();
+		const keys = fly(held);
 		keys.press("d", "KeyD");
 		keys.press("a", "KeyA");
 		keys.release("d", "KeyA");
-		expect(held.has("d")).toBe(false);
+		expect(held.down.has("d")).toBe(false);
 	});
 
 	test("keys pressed without a code do not release each other", () => {
-		const held = new Set<string>();
-		const keys = fly(held, new Map());
+		const held = new HeldKeys();
+		const keys = fly(held);
 		keys.press("a", "");
 		keys.press("d", "");
 		keys.release("a", "");
-		expect([...held]).toEqual(["d"]);
+		expect([...held.down]).toEqual(["d"]);
 	});
 
 	test("a released key leaves no code behind", () => {
-		const codes = new Map<string, string>();
-		const keys = fly(new Set<string>(), codes);
+		const held = new HeldKeys();
+		const keys = fly(held);
 		keys.press("d", "KeyD");
-		keys.release("∂", "KeyD", true);
-		expect(codes.size).toBe(0);
+		keys.release("∂", "KeyD", { altKey: true });
+		expect(held.pressedAs.size).toBe(0);
+	});
+});
+
+describe("a release clears whatever else the event carries (#377 ruling 1, #349)", () => {
+	for (const [name, more] of [
+		["Meta", { metaKey: true }],
+		["Ctrl", { ctrlKey: true }],
+		["a text field", { editable: true }],
+		["a repeat flag", { repeat: true }],
+	] as const)
+		test(`under ${name}`, () => {
+			const held = new HeldKeys();
+			const keys = fly(held);
+			keys.press("w", "KeyW");
+			expect(keys.release("w", "KeyW", more)).toEqual({
+				kind: "release",
+				key: "w",
+			});
+			expect(held.down.size).toBe(0);
+		});
+
+	test("route hands back the law's answer for a press and holds nothing itself", () => {
+		const held = new HeldKeys();
+		expect(held.route(facts("w", "KeyW", true))).toMatchObject({
+			kind: "key",
+			key: "w",
+		});
+		expect(held.down.size).toBe(0);
+	});
+});
+
+describe("clearAll", () => {
+	test("lets go of every key and every code", () => {
+		const held = new HeldKeys();
+		const keys = fly(held);
+		keys.press("d", "KeyD");
+		keys.press("w", "KeyW");
+		held.clearAll();
+		expect(held.down.size).toBe(0);
+		expect(held.pressedAs.size).toBe(0);
+	});
+
+	test("a fresh press after it is held, and its release clears it", () => {
+		const held = new HeldKeys();
+		const keys = fly(held);
+		keys.press("d", "KeyD");
+		held.clearAll();
+		keys.press("d", "KeyD");
+		expect([...held.down]).toEqual(["d"]);
+		keys.release("∂", "KeyD", { altKey: true });
+		expect(held.down.size).toBe(0);
+	});
+});
+
+class FakeDocument extends EventTarget {
+	visibilityState: DocumentVisibilityState = "visible";
+	turn(to: DocumentVisibilityState) {
+		this.visibilityState = to;
+		this.dispatchEvent(new Event("visibilitychange"));
+	}
+}
+
+describe("clearOnFocusLoss: a window that cannot hear the release lets go first", () => {
+	const wired = () => {
+		const held = new HeldKeys();
+		const win = new EventTarget();
+		const doc = new FakeDocument();
+		clearOnFocusLoss(held, win, doc);
+		fly(held).press("d", "KeyD");
+		return { held, win, doc };
+	};
+
+	test("a blur", () => {
+		const { held, win } = wired();
+		win.dispatchEvent(new Event("blur"));
+		expect(held.down.size).toBe(0);
+	});
+
+	test("a hidden tab", () => {
+		const { held, doc } = wired();
+		doc.turn("hidden");
+		expect(held.down.size).toBe(0);
+	});
+
+	test("a tab shown again keeps what is held", () => {
+		const { held, doc } = wired();
+		doc.turn("visible");
+		expect([...held.down]).toEqual(["d"]);
+	});
+
+	test("a focus keeps what is held", () => {
+		const { held, win } = wired();
+		win.dispatchEvent(new Event("focus"));
+		expect([...held.down]).toEqual(["d"]);
 	});
 });

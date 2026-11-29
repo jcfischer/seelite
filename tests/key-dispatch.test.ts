@@ -323,12 +323,10 @@ describe("main.ts acts on the route", () => {
 		expect(chord).toContain("e.preventDefault();");
 	});
 
-	test("a release deletes the key, and a swallow reaches nothing", () => {
-		expect(branch("release")).toContain(
-			"releaseHeldKey(this.keys, this.keyCodes, route.key, e.code);",
-		);
+	test("the held set routes the event, so a release is applied before any branch, and a swallow reaches nothing", () => {
+		expect(main).toContain("const route = this.keys.route({");
 		const swallow = branch("swallow") ?? "";
-		expect(swallow).not.toContain("this.keys.add");
+		expect(swallow).not.toContain("this.keys.press");
 		expect(swallow).not.toContain("this.command(");
 	});
 });

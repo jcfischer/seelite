@@ -15,8 +15,7 @@ import {
 	idleEjectHold,
 	stepEjectHold,
 } from "../src/eject";
-import { releaseHeldKey } from "../src/held-keys";
-import { keyDispatch } from "../src/key-dispatch";
+import { HeldKeys } from "../src/held-keys";
 import {
 	NO_ATTITUDE,
 	bodyAccelerationBound,
@@ -790,23 +789,23 @@ test("a foreign hauler does not point at a same-id station in this system", () =
 });
 
 function ejectReleaseSubject(hold: EjectHold, down = ["backspace"]) {
-	const keys = new Set(down);
+	const held = new HeldKeys();
+	for (const key of down) held.press(key, key);
+	const keys = { add: (key: string) => held.press(key, key) };
 	const pad = { held: false }; // glossary-ignore: pad
 	const subject = Object.assign(
 		Object.create(
 			methods(["releasePhysicalKey"], {
-				keyDispatch,
-				releaseHeldKey,
 				EJECT_IDLE,
 			}),
 		),
 		{
-			keysPhysicallyDown: keys,
-			physicalKeyCodes: new Map<string, string>(),
+			keysPhysicallyDown: held,
 			ejectHold: hold,
 			// The release handler asks the aggregate physical control. These are
 			// two keyboard sources and the controller; this is not a binding test.
-			ejectDown: () => keys.has("backspace") || keys.has("x") || pad.held, // glossary-ignore: pad
+			ejectDown: () =>
+				held.down.has("backspace") || held.down.has("x") || pad.held, // glossary-ignore: pad
 		},
 	);
 	const release = (key: string) =>
