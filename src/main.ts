@@ -1131,7 +1131,12 @@ import {
 } from "./cabin-pass";
 import { applyHullQuality, hullFinishId } from "./ship-surface";
 import type { StationInterior } from "./station-interior";
-import { type ArcPlay, type ArcStepOffer, arcsOnDock } from "./arc-play";
+import {
+	type ArcPlay,
+	type ArcStepOffer,
+	arcsOnDock,
+	leadsAt,
+} from "./arc-play";
 import type { ArcWorld } from "./arcs";
 import { type Station, generateContents, type SystemContents } from "./system";
 import {
@@ -20566,6 +20571,17 @@ class Game {
 				? { galaxyIndex: context.galaxyIndex, carrierKey: context.stationKey }
 				: null,
 			equipment: equipmentNames(this.commander.loadout),
+			stationName: (ref) => {
+				if (ref.galaxyIndex !== this.world.galaxy.index) return null;
+				const record =
+					this.world.galaxy.systems[systemIndexOfKey(ref.carrierKey)];
+				const local = localCarrierIdOfKey(ref.carrierKey);
+				return (
+					generateContents(record).stations.find(
+						(st) => st.localCarrierId === local,
+					)?.name ?? null
+				);
+			},
 		};
 	}
 
@@ -20702,12 +20718,13 @@ class Game {
 		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
 		holdT: number,
 	): ArcStepOffer[] {
-		const leads = Object.entries(this.requests.arcsById).flatMap(([id, arc]) =>
-			arc.status === "open" &&
-			arc.current.kind === "lead" &&
-			arc.current.requester.carrierKey === context.stationKey
-				? [`${id}@${arc.current.observedAt}`]
-				: [],
+		const leads = leadsAt(
+			this.requests,
+			this.world.galaxy.index,
+			context.stationKey,
+		).map(
+			([id, arc]) =>
+				`${id}@${(arc.current as { observedAt: number }).observedAt}`,
 		);
 		if (leads.length === 0) return [];
 		const key = `${context.stationKey}|${leads.join(",")}`;

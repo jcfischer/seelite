@@ -34,7 +34,7 @@ export interface ArcStepOffer {
 export interface ArcPlayResult {
 	state: RequestsState;
 	message: string | null;
-	bonusCr: number;
+	answerCr: number;
 }
 
 type LiveArc = Extract<JournalArc, { current: unknown }>;
@@ -112,7 +112,7 @@ export function arcAfterReport(
 	site: ArcSite,
 	now: number,
 ): ArcPlayResult {
-	const none: ArcPlayResult = { state, message: null, bonusCr: 0 };
+	const none: ArcPlayResult = { state, message: null, answerCr: 0 };
 	const step = liveArcs(state).find(
 		([, a]) => a.current.kind === "step" && a.current.offerId === reportedId,
 	);
@@ -131,7 +131,7 @@ export function arcAfterReport(
 				? {
 						state: done.state,
 						message: `${next.text} The answer pays ${done.payoutCr} Cr.`,
-						bonusCr: done.payoutCr,
+						answerCr: done.payoutCr,
 					}
 				: none;
 		}
@@ -141,7 +141,7 @@ export function arcAfterReport(
 				? {
 						state: dropped.state,
 						message: `The trail went cold: ${next.reason}. The arc is closed.`,
-						bonusCr: 0,
+						answerCr: 0,
 					}
 				: none;
 		}
@@ -154,7 +154,7 @@ export function arcAfterReport(
 			? {
 					state: advanced.state,
 					message: leadSentence(next.offer, site),
-					bonusCr: 0,
+					answerCr: 0,
 				}
 			: none;
 	}
@@ -179,7 +179,7 @@ export function arcAfterReport(
 		? {
 				state: result.state,
 				message: `${opened.arc.question} ${leadSentence(first.offer, site)} Reading it commits you to nothing.`,
-				bonusCr: 0,
+				answerCr: 0,
 			}
 		: none;
 }
@@ -196,6 +196,19 @@ export interface ArcDockResult {
  * replaced by a new lead with its own source and age, or closes the arc when
  * no route is left.
  */
+export const leadsAt = (
+	state: RequestsState,
+	galaxyIndex: number,
+	here: CarrierKey,
+): [string, LiveArc][] =>
+	liveArcs(state).filter(
+		([, arc]) =>
+			arc.status === "open" &&
+			arc.current.kind === "lead" &&
+			arc.current.requester.carrierKey === here &&
+			arc.current.requester.galaxyIndex === galaxyIndex,
+	);
+
 export function arcsOnDock(
 	state: RequestsState,
 	world: ArcWorld,
@@ -206,15 +219,7 @@ export function arcsOnDock(
 	const offers: ArcStepOffer[] = [];
 	const messages: string[] = [];
 	let current = state;
-	for (const [arcId, journal] of liveArcs(state)) {
-		const lead = journal.current;
-		if (
-			journal.status !== "open" ||
-			lead.kind !== "lead" ||
-			lead.requester.carrierKey !== here ||
-			lead.requester.galaxyIndex !== world.galaxyIndex
-		)
-			continue;
+	for (const [arcId, journal] of leadsAt(state, world.galaxyIndex, here)) {
 		const arc = arcOf(current, arcId, journal);
 		if (!arc) continue;
 		const next = nextStep(arc, world);

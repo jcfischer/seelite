@@ -821,7 +821,7 @@ export function requestAction(
 			arcs?.state ?? reported,
 			`${paid}${arcs?.message ? ` ${arcs.message}` : ""}`,
 			{
-				rewardCr: terms.rewardCr + (arcs?.bonusCr ?? 0),
+				rewardCr: terms.rewardCr + (arcs?.answerCr ?? 0),
 				// §4's mark lands exactly here, with the settlement, so a repeated
 				// Report — refused above as terminal — cannot write it twice.
 				mark: jobMark(terms),

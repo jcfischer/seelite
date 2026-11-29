@@ -130,6 +130,7 @@ export interface RequestsView {
 	 * lists **locked**, names the module on its row and draws no Accept.
 	 */
 	equipment: readonly string[];
+	stationName?: (ref: JobStationRef) => string | null;
 	/**
 	 * Which half of the journal the list shows (node #690): **Current** for
 	 * work still going, **Past** for outcomes. Transient UI state on `Game`,
@@ -368,9 +369,13 @@ export function requestCue(view?: RequestsView): string {
 const arcLine = (
 	arc: Extract<JournalArc, { current: unknown }>,
 	now: number,
+	stationName?: (ref: JobStationRef) => string | null,
 ): string => {
-	if (arc.current.kind === "lead")
-		return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at ${arc.current.requesterName ?? "the station it names"}.`;
+	if (arc.current.kind === "lead") {
+		const name =
+			arc.current.requesterName ?? stationName?.(arc.current.requester);
+		return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at ${name ?? "the station it names"}.`;
+	}
 	if (arc.status === "dormant")
 		return "Paused: its current step is cancelled. Accept the step again to wake it.";
 	return "Its current step is in progress.";
@@ -456,7 +461,7 @@ export function requestsBody(view?: RequestsView, flight = false): string {
 			: Object.entries(state.arcsById)
 					.flatMap(([id, arc]) => {
 						if (arc.status !== "open" && arc.status !== "dormant") return [];
-						const where = arcLine(arc, view.now);
+						const where = arcLine(arc, view.now, view.stationName);
 						return [
 							`<p class="lc-request-arc" data-live-arc="${esc(id)}"><strong>${esc(arc.question)}</strong> ${esc(where)} ${button("drop-arc", id, "Drop arc")}</p>`,
 						];

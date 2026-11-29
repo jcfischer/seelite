@@ -3,6 +3,8 @@ import { arcsOnDock } from "../src/arc-play";
 import type { ArcWorld } from "../src/arcs";
 import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
 import { recordTrade } from "../src/deficits";
+import { marketStationOf } from "../src/market";
+import { newCommander, transactAtStation } from "../src/station-commerce";
 import { generateGalaxy } from "../src/galaxy";
 import { HULL_SPECS, PLAYER_BASELINE_HULL } from "../src/hull";
 import {
@@ -212,20 +214,31 @@ describe("arcs in play", () => {
 	test("a plain market sale never advances an arc", () => {
 		const { b, offer, first } = found();
 		const before = JSON.stringify(first.state.arcsById);
-		const sold = recordTrade({}, b.key, {
-			goodName: "Food",
-			units: -12,
+		const stocked = {
+			...newCommander(PLAYER_BASELINE_HULL),
+			cargo: { Food: 12 },
+		};
+		const sold = transactAtStation({
+			commander: stocked,
+			deficits: {},
+			station: marketStationOf(b.station, 1),
+			stationKey: b.key,
+			economy: 3,
 			gameTimeMin: 1,
-			holdT: 20,
+			displayTL: 8,
+			entrustedT: 0,
+			rungs: { combat: 0, trade: 0, exploration: 0 },
+			hullReach: () => ({ ok: true, systems: 1 }),
+			action: { type: "sell-commodity", commodity: "Food", quantity: 12 },
 		});
-		expect(sold).not.toEqual({});
+		expect(sold.accepted).toBe(true);
 		const elsewhere = Object.keys(first.state.byId)
 			.map((id) => first.state.byId[id].terms.reportAt.carrierKey)
 			.find((k) => k !== b.key);
 		const site = b.siteOf(elsewhere ?? b.key);
 		const after = arcsOnDock(
 			first.state,
-			{ ...b.world(first.state), deficits: sold },
+			{ ...b.world(first.state), deficits: sold.deficits },
 			site,
 			++clock,
 		);
