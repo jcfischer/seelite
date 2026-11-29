@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import {
-	type ArcCurrent,
 	arcAction,
 	MAX_OPEN_ARCS,
 	parseArcJournal,
