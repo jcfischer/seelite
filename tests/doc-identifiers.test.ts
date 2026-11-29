@@ -119,6 +119,16 @@ describe("missOf", () => {
 		);
 	});
 
+	test("the last line of a file ending in a newline is its last line", () => {
+		const lines = readFileSync(join(ROOT, "src/units.ts"), "utf8")
+			.replace(/\n$/, "")
+			.split("\n").length;
+		expect(missOf(`src/units.ts:${lines}`, REPO)).toBeUndefined();
+		expect(missOf(`src/units.ts:${lines + 1}`, REPO)).toBe(
+			`line ${lines + 1} is past the file's ${lines} lines`,
+		);
+	});
+
 	test("a path resolves only to a file that exists and has the cited line", () => {
 		expect(missOf("src/units.ts", REPO)).toBeUndefined();
 		expect(missOf("src/units.ts:1", REPO)).toBeUndefined();

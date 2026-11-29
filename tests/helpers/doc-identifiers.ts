@@ -131,7 +131,9 @@ export function missOf(span: string, index: SourceIndex): string | undefined {
 		const last = Number(path[3] ?? path[2] ?? 0);
 		if (last === 0) return undefined;
 		if (statSync(file).isDirectory()) return "a line number on a directory";
-		const length = readFileSync(file, "utf8").split("\n").length;
+		const lines = readFileSync(file, "utf8").split("\n");
+		if (lines.at(-1) === "") lines.pop();
+		const length = lines.length;
 		return last > length
 			? `line ${last} is past the file's ${length} lines`
 			: undefined;
