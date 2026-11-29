@@ -99,7 +99,11 @@ export interface Arc {
 	taken: readonly ArcStep[];
 }
 
-export type OpenResult = { ok: true; arc: Arc } | { ok: false; reason: string };
+export type ArcProgress = Omit<Arc, "foreseen">;
+
+export type OpenResult =
+	| { ok: true; arc: Arc; first: JobOffer }
+	| { ok: false; reason: string };
 
 export type NextResult =
 	| {
@@ -439,6 +443,7 @@ export function openArc(
 		const total = plan.reduce((sum, c) => sum + c.offer.rewardCr, 0);
 		return {
 			ok: true,
+			first: plan[0].offer,
 			arc: {
 				kind,
 				question: questionText(kind, world, record, station),
@@ -477,10 +482,10 @@ export const questionKindOf = (question: string): QuestionKind =>
 export const answerFamilyOf = (kind: QuestionKind): JobFamily =>
 	ANSWER_FAMILY[kind];
 
-const answerScopeOf = (arc: Arc): AnswerScope =>
+const answerScopeOf = (arc: ArcProgress): AnswerScope =>
 	scopeFor(arc.kind, arc.requester.carrierKey);
 
-const resolved = (arc: Arc): boolean => {
+const resolved = (arc: ArcProgress): boolean => {
 	const scope = answerScopeOf(arc);
 	return arc.taken.some((s) => matchesAnswer(s, arc.answerFamily, scope));
 };
@@ -492,7 +497,10 @@ const resolved = (arc: Arc): boolean => {
  * step that drifted out of binding is never returned: a planned step is only
  * kept while it is still part of a valid route.
  */
-export function nextStep(arc: Arc, world: ArcWorld): NextResult {
+export function nextStep(
+	arc: ArcProgress & Partial<Pick<Arc, "foreseen">>,
+	world: ArcWorld,
+): NextResult {
 	if (resolved(arc))
 		return {
 			kind: "answer",
@@ -506,7 +514,8 @@ export function nextStep(arc: Arc, world: ArcWorld): NextResult {
 	const start = last
 		? reportSystem(last)
 		: systemIndexOfKey(arc.requester.carrierKey);
-	const plan = route(planner, arc.taken, start, arc.foreseen[arc.taken.length]);
+	const expected = arc.foreseen?.[arc.taken.length];
+	const plan = route(planner, arc.taken, start, expected);
 	if (!plan)
 		return { kind: "none", reason: "no route reaches the answer from here" };
 	const first = plan[0];
@@ -514,7 +523,7 @@ export function nextStep(arc: Arc, world: ArcWorld): NextResult {
 		kind: "step",
 		offer: first.offer,
 		flownLy: first.flownLy,
-		rerouted: first.offer.id !== arc.foreseen[arc.taken.length],
+		rerouted: first.offer.id !== expected,
 	};
 }
 

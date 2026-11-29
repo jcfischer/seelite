@@ -23,6 +23,8 @@ import {
 	type RequestsView,
 } from "../src/requests-view";
 import { nextAction } from "../src/requests";
+import { emptyRequests } from "../src/requests";
+import type { JournalArc } from "../src/arc-journal";
 import type { CarrierKey } from "../src/carrier-key";
 import type { HoldSummary } from "../src/hold";
 import {
@@ -34,6 +36,121 @@ import {
 
 const SYSTEMS = generateGalaxy(0x5ee11e, 0).systems;
 const COURIER = firstOffer(SYSTEMS, "courier").offer;
+
+test("arc rows show the lead's source, age and named destination and offer Drop arc", () => {
+	const arc: JournalArc = {
+		status: "open",
+		question: "Why <here>?",
+		answerPayoutCr: 250,
+		finishedStepOfferIds: [],
+		current: {
+			kind: "lead",
+			requester: COURIER.requester,
+			requesterName: "Port <North>",
+			source: "Control <East>",
+			observedAt: 20,
+		},
+	};
+	const view: RequestsView = {
+		state: { ...emptyRequests(), arcsById: { 'arc"id': arc } },
+		offers: [],
+		selectedId: null,
+		message: "",
+		revision: 1,
+		now: 25.9,
+		docked: COURIER.requester,
+		hold: null,
+		equipment: [],
+		tab: "current",
+	};
+	const html = requestsBody(view);
+	expect(html).toContain("jobs posted here and jobs you have taken");
+	expect(requestsBody(view, true)).toContain("your jobs and the ones you kept");
+	expect(
+		requestsBody({
+			...view,
+			state: { ...view.state, arcsById: { a: arc, b: arc } },
+		}),
+	).toContain('</p><p class="lc-request-arc" data-live-arc="b">');
+	expect(html).toContain('data-live-arc="arc&quot;id"');
+	expect(html).toContain("Why &lt;here&gt;?");
+	expect(html).toContain(
+		"Lead from Control &lt;East&gt;, 5s old. Dock at Port &lt;North&gt;.",
+	);
+	expect(html).toContain('data-live-request-action="drop-arc"');
+	expect(html).toContain("Drop arc");
+	expect(html).not.toContain("Its current step is in progress.");
+	const body = (row: JournalArc, extra: Partial<RequestsView> = {}) =>
+		requestsBody({
+			...view,
+			state: { ...emptyRequests(), arcsById: { x: row } },
+			...extra,
+		});
+	if (arc.current.kind !== "lead") throw new Error();
+	const { requesterName: _, ...unnamed } = arc.current;
+	expect(body({ ...arc, current: unnamed })).toContain(
+		"Dock at the station it names.",
+	);
+	expect(
+		body(
+			{ ...arc, current: unnamed },
+			{
+				stationName: (station) => {
+					expect(station).toEqual(COURIER.requester);
+					return "Resolved <Port>";
+				},
+			},
+		),
+	).toContain("Dock at Resolved &lt;Port&gt;.");
+	expect(
+		body(arc, {
+			stationName: () => {
+				throw new Error("saved name takes precedence");
+			},
+		}),
+	).toContain("Port &lt;North&gt;");
+	expect(body(arc, { now: 19 })).toContain(", 0s old.");
+	expect(
+		body({ ...arc, current: { kind: "step", offerId: "step" } }),
+	).toContain("Its current step is in progress.");
+	expect(
+		body({
+			...arc,
+			status: "dormant",
+			current: { kind: "step", offerId: "step" },
+		}),
+	).toContain(
+		"Paused: its current step is cancelled. Accept the step again to wake it.",
+	);
+	for (const receipt of [
+		{
+			status: "answered",
+			question: "Hidden answer",
+			answer: "Yes",
+			stepCount: 3,
+		},
+		{
+			status: "dropped",
+			question: "Hidden drop",
+			answer: "dropped",
+			stepCount: 0,
+		},
+	] satisfies JournalArc[]) {
+		expect(body(receipt)).not.toContain('class="lc-request-arc"');
+		expect(body(receipt)).not.toContain(receipt.question);
+		expect(body(receipt)).toBe(
+			requestsBody({ ...view, state: emptyRequests() }),
+		);
+	}
+	expect(body(arc, { tab: "past" })).not.toContain('class="lc-request-arc"');
+	expect(body(arc, { tab: "past" })).toContain(
+		'</section></div><div class="lc-request-details"',
+	);
+	expect(body(arc, { tab: "past" })).toBe(
+		requestsBody({ ...view, state: emptyRequests(), tab: "past" }),
+	);
+	expect(html).toContain('<div class="lc-request-list">');
+});
 
 /**
  * A **real** procurement offer, bound the way `tests/jobs.test.ts` binds one.

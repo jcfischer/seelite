@@ -1,6 +1,6 @@
-import { arcAction, type JournalArc, MAX_OPEN_ARCS } from "./arc-journal";
+import { arcAction, type JournalArc } from "./arc-journal";
 import {
-	type Arc,
+	type ArcProgress,
 	type ArcStep,
 	type ArcWorld,
 	answerFamilyOf,
@@ -54,7 +54,11 @@ const stepOfTerms = (terms: JobOffer): ArcStep => ({
 	distanceLy: terms.distanceLy,
 });
 
-function arcOf(state: RequestsState, id: string, journal: LiveArc): Arc | null {
+function arcOf(
+	state: RequestsState,
+	id: string,
+	journal: LiveArc,
+): ArcProgress | null {
 	const opening = state.byId[id];
 	if (!opening) return null;
 	const ids = [...journal.finishedStepOfferIds];
@@ -74,7 +78,6 @@ function arcOf(state: RequestsState, id: string, journal: LiveArc): Arc | null {
 		requesterName: opening.terms.reportName,
 		answerFamily: answerFamilyOf(kind),
 		answerPayoutCr: journal.answerPayoutCr,
-		foreseen: [],
 		taken: ids.map((offerId) => stepOfTerms(state.byId[offerId].terms)),
 	};
 }
@@ -113,9 +116,13 @@ export function arcAfterReport(
 	now: number,
 ): ArcPlayResult {
 	const none: ArcPlayResult = { state, message: null, answerCr: 0 };
-	const step = liveArcs(state).find(
-		([, a]) => a.current.kind === "step" && a.current.offerId === reportedId,
-	);
+	const step = liveArcs(state).find(([, a]) => {
+		switch (a.current.kind) {
+			case "step":
+				return a.current.offerId === reportedId;
+		}
+		return false;
+	});
 	if (step) {
 		const [arcId, journal] = step;
 		const arc = arcOf(state, arcId, journal);
@@ -158,27 +165,20 @@ export function arcAfterReport(
 				}
 			: none;
 	}
-	if (
-		liveArcs(state).length >= MAX_OPEN_ARCS ||
-		Object.hasOwn(state.arcsById, reportedId)
-	)
-		return none;
 	const opened = openArc(world, site.record, site.station);
 	if (!opened.ok) return none;
-	const first = nextStep(opened.arc, world);
-	if (first.kind !== "step") return none;
 	const result = arcAction(state, {
 		kind: "open",
 		id: reportedId,
 		question: opened.arc.question,
 		answerPayoutCr: opened.arc.answerPayoutCr,
 		questionKind: opened.arc.kind,
-		current: leadOf(first.offer, site, now),
+		current: leadOf(opened.first, site, now),
 	});
 	return result.ok
 		? {
 				state: result.state,
-				message: `${opened.arc.question} ${leadSentence(first.offer, site)} Reading it commits you to nothing.`,
+				message: `${opened.arc.question} ${leadSentence(opened.first, site)} Reading it commits you to nothing.`,
 				answerCr: 0,
 			}
 		: none;

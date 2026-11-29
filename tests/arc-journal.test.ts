@@ -36,9 +36,84 @@ import {
 
 const roundTrip = (state: RequestsState) => {
 	const back = parseSave(serializeSave(envelope(state))).commander.requests;
-	expect(back).toEqual(state);
+	expect(back).toStrictEqual(state);
 	return back;
 };
+
+test("a legacy arc keeps absent optional fields absent when parsed", () => {
+	const state = opened();
+	const parsed = parseArcJournal(state.arcsById, state.byId, 20);
+	expect(parsed).toStrictEqual(state.arcsById);
+});
+
+test("an unknown arc action cannot fall through to dropping the arc", () => {
+	const state = opened();
+	const before = structuredClone(state);
+	const action = { kind: "unknown", id: "origin" } as unknown as Parameters<
+		typeof arcAction
+	>[1];
+	expect(() => arcAction(state, action)).toThrow(
+		"Unknown arc action: [object Object]",
+	);
+	expect(state).toStrictEqual(before);
+});
+
+test.each(["raiders-on-route", "unexplained-shortage"] as const)(
+	"the journal preserves the %s question kind and named destination",
+	(questionKind) => {
+		const state = finish(emptyRequests(), "origin");
+		const current = { ...lead, requesterName: "Port <North>" };
+		const result = arcAction(state, {
+			kind: "open",
+			id: "origin",
+			question: "Why?",
+			answerPayoutCr: 250,
+			questionKind,
+			current,
+		});
+		expect(result.ok).toBe(true);
+		expect(result.state.arcsById.origin).toEqual({
+			status: "open",
+			kind: questionKind,
+			question: "Why?",
+			answerPayoutCr: 250,
+			finishedStepOfferIds: [],
+			current,
+		});
+		roundTrip(result.state);
+	},
+);
+
+test.each(["", " ", 4, null])(
+	"the journal refuses invalid lead destination %j",
+	(requesterName) => {
+		expect(() =>
+			parseArcJournal(
+				{
+					origin: {
+						...opened().arcsById.origin,
+						current: { ...lead, requesterName },
+					},
+				},
+				opened().byId,
+				20,
+			),
+		).toThrow("save: invalid arc journal: lead destination name must be text");
+	},
+);
+
+test.each(["", "unknown", 4, null])(
+	"the journal refuses invalid question kind %j",
+	(kind) => {
+		expect(() =>
+			parseArcJournal(
+				{ origin: { ...opened().arcsById.origin, kind } },
+				opened().byId,
+				20,
+			),
+		).toThrow("save: invalid arc journal: unknown arc question kind");
+	},
+);
 const v22 = () => {
 	const raw = JSON.parse(
 		JSON.stringify(serializeSave(envelope(finish(emptyRequests(), "origin")))),

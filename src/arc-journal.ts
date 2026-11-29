@@ -130,13 +130,16 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 				stepCount: finished.length,
 			};
 			payoutCr = old.answerPayoutCr;
-		} else {
+		} else if (action.kind === "drop") {
 			arc = {
 				status: "dropped",
 				question: old.question,
 				answer: "dropped",
 				stepCount: finished.length,
 			};
+		} else {
+			const exhaustive: never = action;
+			throw new Error(`Unknown arc action: ${exhaustive}`);
 		}
 	}
 	const candidate = syncArcRequests({
@@ -173,7 +176,7 @@ const text = (raw: unknown): raw is string =>
 const keys = (
 	raw: Record<string, unknown>,
 	expected: readonly string[],
-	optional: readonly string[] = [],
+	optional: readonly string[] = expected,
 ) => {
 	if (
 		Object.keys(raw).some(
