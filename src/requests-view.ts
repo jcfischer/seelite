@@ -11,6 +11,7 @@ import { escapeHtml as esc } from "./escape-html";
 import { aboardForOffer, type HoldSummary } from "./hold";
 import {
 	deliverableOf,
+	type JobStationRef,
 	missingRequirements,
 	offerRequirements,
 	SALVAGE_OFFER_WINDOW_S,
