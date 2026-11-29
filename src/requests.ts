@@ -19,6 +19,11 @@
  *
  * No Three.js: a journal is arithmetic and text.
  */
+import {
+	type JournalArc,
+	parseArcJournal,
+	syncArcRequests,
+} from "./arc-journal";
 import { type CarrierKey, isCarrierKey } from "./carrier-key";
 import type { JobFamily, JobMark, JobOffer, JobOperand, JobPost } from "./jobs";
 import {
@@ -130,6 +135,7 @@ export interface EntrustedLot {
 }
 
 export interface RequestsState {
+	arcsById: Record<string, JournalArc>;
 	byId: Record<string, AcceptedRequest>;
 	leadsById: Record<string, RequestOffer>;
 	entrustedByLotId: Record<string, EntrustedLot>;
@@ -137,6 +143,7 @@ export interface RequestsState {
 }
 
 export const emptyRequests = (): RequestsState => ({
+	arcsById: {},
 	byId: {},
 	leadsById: {},
 	entrustedByLotId: {},
@@ -239,13 +246,13 @@ export function requestsAfterLostHold(state: RequestsState): {
 	}
 	const tracked = state.trackedRequestId;
 	return {
-		state: {
+		state: syncArcRequests({
 			...state,
 			byId,
 			entrustedByLotId: {},
 			trackedRequestId:
 				tracked !== null && failed.includes(tracked) ? null : tracked,
-		},
+		}),
 		failed: failed.sort(),
 	};
 }
@@ -491,7 +498,7 @@ export function requestAction(
 		message: string,
 		extra: Partial<RequestResult> = {},
 	): RequestResult => ({
-		state: next,
+		state: syncArcRequests(next),
 		ok: true,
 		message,
 		rewardCr: 0,
@@ -1199,6 +1206,7 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 			!isAcceptedRequest(out.byId[s.trackedRequestId]))
 	)
 		bad();
+	out.arcsById = parseArcJournal(s.arcsById, out.byId, now);
 	out.trackedRequestId = s.trackedRequestId;
 	return out;
 }

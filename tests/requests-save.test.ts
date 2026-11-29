@@ -194,7 +194,7 @@ test("verified schema 2 migrates a copy to empty journal; corrupt and unsupporte
 	// version 2 body out of a current one; if the two ever met, it would be
 	// asserting the migration path against no migration at all. It went red on
 	// #453's bump, which is the tripwire working.
-	expect(SAVE_SCHEMA_VERSION).toBe(22);
+	expect(SAVE_SCHEMA_VERSION).toBe(23);
 	const { integrity, ...body } = current;
 	body.saveSchemaVersion = 2;
 	body.commander.state.ownedEquipment = [];
@@ -284,6 +284,7 @@ test("every Commander write is the current schema and carries its journal", () =
 	// made the wire shape depend on whether the player had accepted anything,
 	// and that dependency is what needed two schema versions.
 	expect(raw.commander.requests).toEqual({
+		arcsById: {},
 		byId: {},
 		leadsById: {},
 		entrustedByLotId: {},

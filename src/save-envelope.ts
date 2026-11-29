@@ -204,10 +204,12 @@ import {
  * record loads with every refinery empty and keeps its world's original hashes
  * until `parseWorld` validates and lifts them.
  *
+ * **23 adds commander arc records; world versions stay unchanged.**
+ *
  * Schema21 admits whole-tonne raw ore; older envelopes retain their original
  * catalogue.
  */
-export const SAVE_SCHEMA_VERSION = 22;
+export const SAVE_SCHEMA_VERSION = 23;
 /**
  * Versions this parser still reads but no longer writes.
  *
@@ -249,7 +251,7 @@ export const SAVE_SCHEMA_VERSION = 22;
  * the cargo-scoop grant.
  */
 export const LEGACY_SAVE_SCHEMA_VERSIONS = [
-	2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+	2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
 ] as const;
 
 /**
@@ -405,6 +407,14 @@ export interface SavedFlight {
 	/** Pitch, yaw and roll rates, radians per second, in the hull's own axes
 	 *  (`sim.ts`'s `Angular`). Since version 8 (#619). */
 	rates: readonly [number, number, number];
+}
+
+function migrateArcRequests(raw: unknown, version: number): unknown {
+	if (version >= 23) return raw;
+	const journal = asObject(raw, "Requests journal");
+	if (Object.hasOwn(journal, "arcsById"))
+		fail("legacy Requests journal cannot contain arcsById");
+	return { ...journal, arcsById: {} };
 }
 
 /** The player half of a save. */
@@ -592,13 +602,18 @@ const canonicalCommander = (record: CommanderRecord) => {
 					a.localeCompare(b),
 				),
 			),
+			arcsById: Object.fromEntries(
+				Object.entries(record.requests.arcsById).sort(([a], [b]) =>
+					a.localeCompare(b),
+				),
+			),
 			trackedRequestId: record.requests.trackedRequestId,
 		},
 		state: {
 			credits: displayAmount(accounting.cash),
 			...(record.state.firstOreNoticeSeen ? { firstOreNoticeSeen: true } : {}),
 			...(record.state.raiderCash &&
-			(record.state.raiderCash.pendingCr > 0 ||
+			(record.state.raiderCash.pendingCr !== 0 ||
 				Object.keys(record.state.raiderCash.awarded).length > 0)
 				? {
 						raiderCash: {
@@ -1004,7 +1019,10 @@ const parseCommander = (
 						// validator that also read retired shapes would have to be
 						// re-read every time a version is added.
 						parseRequests(
-							version === 4 ? migrateV4Requests(o.requests) : o.requests,
+							migrateArcRequests(
+								version === 4 ? migrateV4Requests(o.requests) : o.requests,
+								version,
+							),
 							now,
 						),
 		state: {
@@ -1221,6 +1239,10 @@ export function parseSave(raw: unknown): SaveEnvelope {
 			fail(`Requests ${what} ${key} does not exist in galaxy ${galaxyIndex}`);
 		return name as string;
 	};
+	for (const arc of Object.values(commander.requests.arcsById)) {
+		if (arc.status === "open" && arc.current.kind === "lead")
+			stationNameOf(arc.current.requester, "arc lead station");
+	}
 	for (const offer of offers) {
 		// Labels are presentation, not identity. Refresh the requester's name
 		// through the valid CarrierKey, so a naming-policy change cannot

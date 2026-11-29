@@ -71,6 +71,7 @@ try {
 			const { integrity: _worldIntegrity, ...worldBody } = body.world;
 			body.world.integrity = fnv1a(JSON.stringify(worldBody));
 			delete body.commander.state.accounting;
+			delete body.commander.requests.arcsById;
 			return { ...body, integrity: fnv1a(JSON.stringify(body)) };
 		};
 		const backend = indexedDbSaveBackend();
@@ -375,6 +376,7 @@ try {
 			const { integrity, ...body } = raw;
 			body.saveSchemaVersion = 19;
 			delete body.commander.state.accounting;
+			delete body.commander.requests.arcsById;
 			body.commander.state.cargo = { Food: -1 };
 			body.world.worldSchemaVersion = 4;
 			const { integrity: _worldIntegrity, ...worldBody } = body.world;

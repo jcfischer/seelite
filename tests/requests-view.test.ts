@@ -317,6 +317,7 @@ describe("the rendered control carries what the builder decided", () => {
 			state: {
 				byId: { [offer.id]: request },
 				leadsById: {},
+				arcsById: {},
 				entrustedByLotId: {},
 				trackedRequestId: null,
 			},
