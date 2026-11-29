@@ -13967,6 +13967,8 @@ class Game {
 			// Node #491: a raider outpost's berths admit nobody until it has a
 			// market to dock into, and it says so as its own reason.
 			closed: this.berthClosed(chosen.id),
+			sessionHere:
+				this.dock.stationId === chosen.id && this.dock.phase !== "flying",
 		});
 		this.dockingStates.set(chosen.id, next);
 		// A request starts an approach, so the last one's notice is done (#597).
@@ -22016,6 +22018,8 @@ class Game {
 			entrustedT: entrustedTonnesAboard(this.requests),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
+			commitPending:
+				this.refinerySaving || this.saveStore?.commitUnsettled === true,
 			services: stationServices(
 				advanceTo(this.commerceWorld, this.world.gameTime),
 				context.galaxyIndex,

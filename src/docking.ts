@@ -805,6 +805,8 @@ export interface ClearanceRequest {
 	 * back by the barge rule like anyone else.
 	 */
 	closed?: boolean;
+	// https://github.com/jcfischer/seelite/issues/1371
+	sessionHere: boolean;
 }
 
 /**
@@ -862,7 +864,7 @@ export function requestClearance(
 	// the ship waited on itself until an unrelated berth freed. After the
 	// hostility and scan branches, because a station that has since turned on
 	// the pilot still refuses them.
-	if (grantLive(state, req.gameTime)) return state;
+	if (req.sessionHere || grantLive(state, req.gameTime)) return state;
 	// **The grant *is* the reservation** (§13.2). A protocol that granted first
 	// and assigned a berth on arrival could grant to a ship nothing fits, which
 	// is the one case §13.2 answers with a denial rather than a queue.

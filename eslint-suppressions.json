@@ -1190,9 +1190,6 @@
   "scripts/probe-ladders.mjs": {
     "seelite/no-comments": {
       "count": 17
-    },
-    "seelite/probe-reads-page-constants": {
-      "count": 1
     }
   },
   "scripts/probe-lane-wait.mjs": {
@@ -1216,11 +1213,6 @@
     }
   },
   "scripts/probe-mining-drill.mjs": {
-    "seelite/probe-reads-page-constants": {
-      "count": 1
-    }
-  },
-  "scripts/probe-mining-goods.mjs": {
     "seelite/probe-reads-page-constants": {
       "count": 1
     }
