@@ -236,6 +236,7 @@ function initialState(
 			interior,
 			hull: envelope,
 			occupied: new Set<string>(),
+			sessionHere: false,
 		}),
 		hostile,
 	};

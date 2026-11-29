@@ -272,6 +272,7 @@ describe("what it is not yet: the explicit absences", () => {
 			),
 			hull: HULL_SPECS.courier.env,
 			occupied: new Set<string>(),
+			sessionHere: false,
 		};
 		// The berth would grant a courier: the catalogue fits it, so the refusal
 		// below is the closure's and not the fit's.
