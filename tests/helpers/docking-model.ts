@@ -102,7 +102,7 @@ export interface DockingModelResult {
 const LANE_REFUSAL: LaunchHold["refusal"] = "carrier-in-lane";
 
 class Run {
-	readonly count = {
+	readonly count: Record<keyof DockingModelBounds, number> = {
 		requests: 0,
 		waits: 0,
 		grantWaits: 0,
