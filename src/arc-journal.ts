@@ -65,8 +65,8 @@ const resynced = (state: RequestsState, arc: JournalArc): JournalArc | null => {
 
 export function syncArcRequests(state: RequestsState): RequestsState {
 	let arcsById: RequestsState["arcsById"] | null = null;
-	for (const [id, arc] of Object.entries(state.arcsById)) {
-		const next = resynced(state, arc);
+	for (const id of Object.keys(state.arcsById)) {
+		const next = resynced(state, state.arcsById[id]);
 		if (!next) continue;
 		arcsById ??= { ...state.arcsById };
 		arcsById[id] = next;
