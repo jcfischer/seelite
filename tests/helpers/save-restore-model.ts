@@ -17,6 +17,7 @@ import {
 import { LOCAL_CARRIER_ID } from "../../src/station";
 import { STARTING_CREDITS } from "../../src/station-commerce";
 import { newWorld, visit } from "../../src/world-state";
+import { exploreBreadthFirst } from "./model-check";
 
 type CommanderState = CommanderRecord["state"];
 type CashModule = {
@@ -865,54 +866,27 @@ const replay = async (bounds: ModelBounds, trace: readonly string[]) => {
 
 /**
  * Breadth-first over every interleaving of EVENTS within the bounds, driving the real
- * SaveStore. Each state is rebuilt by replaying its path, because a store's promises
- * cannot be cloned; states are merged on what the store, the disk and the game hold.
- * The first violation of each invariant is kept with its shortest trace.
+ * SaveStore through `exploreBreadthFirst`. Each state is rebuilt by replaying its path,
+ * because a store's promises cannot be cloned; states are merged on what the store, the
+ * disk and the game hold.
  */
 export async function checkSaveRestoreModel(
 	bounds: ModelBounds,
 ): Promise<ModelResult> {
-	const seen = new Set<string>();
-	const violations = new Map<InvariantName, Violation>();
-	const root = await replay(bounds, []);
-	let frontier: { path: string[]; enabled: string[] }[] = [
-		{ path: [], enabled: enabledIn(root) },
-	];
-	seen.add(root.fingerprint());
-	const observed: Observed = { ...root.observed };
-	let transitions = 0;
-	let depth = 0;
-	while (frontier.length > 0) {
-		const next: { path: string[]; enabled: string[] }[] = [];
-		for (const { path: trace, enabled } of frontier) {
-			for (const name of enabled) {
-				const path = [...trace, name];
-				const run = await replay(bounds, path);
-				transitions += 1;
+	let observed: Observed | null = null;
+	const result = await exploreBreadthFirst({
+		replay: (path) => replay(bounds, path),
+		enabled: enabledIn,
+		fingerprint: (run) => run.fingerprint(),
+		found: (run) => run.found,
+		visit: (run) => {
+			if (!observed) observed = { ...run.observed };
+			else
 				for (const key of Object.keys(observed) as (keyof Observed)[])
 					observed[key] += run.observed[key];
-				if (run.found.length > 0) {
-					for (const f of run.found)
-						if (!violations.has(f.invariant))
-							violations.set(f.invariant, { ...f, trace: path });
-					continue;
-				}
-				const key = run.fingerprint();
-				if (seen.has(key)) continue;
-				seen.add(key);
-				next.push({ path, enabled: enabledIn(run) });
-			}
-		}
-		if (next.length > 0) depth += 1;
-		frontier = next;
-	}
-	return {
-		observed,
-		states: seen.size,
-		transitions,
-		maxDepth: depth,
-		violations: [...violations.values()],
-	};
+		},
+	});
+	return { ...result, observed: observed as unknown as Observed };
 }
 
 /** A violation as the sentence and numbered steps a reader needs, in the code's words. */
