@@ -11,7 +11,7 @@ export async function placeDerelict(page) {
 		g.resetFlightToStart();
 		g.clockHeld = true;
 		g.photoMode = false;
-		g.keys.clear();
+		g.keys.clearAll();
 		const system = g.world.system;
 		const { key, at } = nextDerelictViewWreck(system);
 		g.world.gameTime = at;

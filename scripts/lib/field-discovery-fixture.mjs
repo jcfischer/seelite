@@ -6,7 +6,7 @@ export async function placeFieldDiscovery(page, mode = "unknown") {
 		const M = await import("/src/market.ts");
 		const g = window.__seelite;
 		g.clockHeld = true;
-		g.keys.clear();
+		g.keys.clearAll();
 		g.resetDock();
 		g.dockingComputer.disengage();
 		g.regime = "normal";

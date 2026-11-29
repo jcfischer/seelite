@@ -810,10 +810,10 @@ try {
 				law: null,
 			};
 			g.throttle = 0;
-			g.keys.clear();
-			g.keys.add("shift");
+			g.keys.clearAll();
+			g.holdKey("shift");
 			g.step(1);
-			g.keys.delete("shift");
+			g.releaseKey("shift");
 			return g.throttle;
 		};
 		const stationThrottle = {

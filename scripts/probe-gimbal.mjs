@@ -94,7 +94,7 @@ const holdOff = (deg) =>
 		g.encounter = { ...g.encounter, raider: { ...start, condition: full } };
 		const before = pool(g.encounter.raider.condition);
 		let widest = 0;
-		g.keys.add(" ");
+		g.holdKey(" ");
 		for (let i = 0; i < 90 && g.encounter?.raider; i++) {
 			const bore = g.nose();
 			const up = g.shipUp();
@@ -132,7 +132,7 @@ const holdOff = (deg) =>
 			g.render(dt);
 			if (g.gunAim) widest = Math.max(widest, angle(g.gunAim, g.weaponAim()));
 		}
-		g.keys.delete(" ");
+		g.releaseKey(" ");
 		const after = g.encounter?.raider
 			? pool(g.encounter.raider.condition)
 			: null;

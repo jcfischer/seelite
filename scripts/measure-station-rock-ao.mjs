@@ -181,7 +181,7 @@ async function fly({ kind, quality, aa, dt, route, burstFrames }) {
 	const g = window.__seelite;
 	if (!(dt > 0 && dt <= g.units.MAX_DT)) throw new Error("invalid flight dt");
 	g.clockHeld = true;
-	g.keys.clear();
+	g.keys.clearAll();
 	g.settings.set("quality", quality);
 	g.settings.set("ao", "on");
 	g.settings.set("antialias", aa);

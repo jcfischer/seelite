@@ -1,30 +1,73 @@
+import { type KeyEventFacts, type KeyRoute, keyDispatch } from "./key-dispatch";
+
 /**
- * https://github.com/jcfischer/seelite/issues/390
- * A press enters the held set under the name `keyDispatch` gave it, and its
- * physical key remembers that name.
+ * The keys a window believes are down (`down`, by the name `keyDispatch`
+ * gave each press; `pressedAs` maps a physical code to that name), and the
+ * only three ways that belief changes: `route`, which applies a release,
+ * `press`, and `clearAll` on a blur, a hidden tab or a screen opening.
+ *
+ * A release is not a method a caller may skip. `route` asks `keyDispatch`
+ * and applies a release before it hands the route back, so no screen, surface
+ * or modal check written after it can return early past a keyup
+ * (https://github.com/jcfischer/seelite/pull/349). The release takes out the
+ * key it names and the key its physical code was pressed as: on macOS D let go
+ * under Option reports `∂` (https://github.com/jcfischer/seelite/issues/390).
  */
-export function pressHeldKey(
-	held: Set<string>,
-	codes: Map<string, string>,
-	key: string,
-	code: string,
-): void {
-	held.add(key);
-	if (code) codes.set(code, key);
+export class HeldKeys {
+	readonly #down = new Set<string>();
+	readonly #pressedAs = new Map<string, string>();
+
+	get down(): ReadonlySet<string> {
+		return this.#down;
+	}
+
+	get pressedAs(): ReadonlyMap<string, string> {
+		return this.#pressedAs;
+	}
+
+	route(facts: KeyEventFacts): KeyRoute {
+		const route = keyDispatch(facts);
+		if (route.kind === "release") {
+			this.#down.delete(route.key);
+			this.#down.delete(this.#pressedAs.get(facts.code) ?? route.key);
+			this.#pressedAs.delete(facts.code);
+		}
+		return route;
+	}
+
+	press(key: string, code: string): void {
+		this.#down.add(key);
+		if (code) this.#pressedAs.set(code, key);
+	}
+
+	clearAll(): void {
+		this.#down.clear();
+		this.#pressedAs.clear();
+	}
+}
+
+/** What `clearOnFocusLoss` listens on: the window, and the document. */
+export interface FocusSource {
+	addEventListener(type: string, listener: () => void): void;
+}
+
+/** The document's visibility, as `clearOnFocusLoss` reads it. */
+export interface VisibilitySource extends FocusSource {
+	readonly visibilityState: DocumentVisibilityState;
 }
 
 /**
- * https://github.com/jcfischer/seelite/issues/390
- * A release takes out the key it names and the name its physical key was
- * pressed as: on macOS D let go under Option reports `∂`, and `d` stayed held.
+ * A window that loses focus, or a tab that is hidden, never hears the keyups
+ * that follow, so the keys it holds are let go of then
+ * (https://github.com/jcfischer/seelite/pull/1332).
  */
-export function releaseHeldKey(
-	held: Set<string>,
-	codes: Map<string, string>,
-	key: string,
-	code: string,
+export function clearOnFocusLoss(
+	held: HeldKeys,
+	win: FocusSource,
+	doc: VisibilitySource,
 ): void {
-	held.delete(key);
-	held.delete(codes.get(code) ?? key);
-	codes.delete(code);
+	win.addEventListener("blur", () => held.clearAll());
+	doc.addEventListener("visibilitychange", () => {
+		if (doc.visibilityState === "hidden") held.clearAll();
+	});
 }

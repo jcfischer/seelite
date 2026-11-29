@@ -1185,10 +1185,9 @@ import {
 	shippedOf,
 	type Trigger,
 	VENT_COMMANDS,
-	VIEW_MODES,
 } from "./commands";
 import { LAYOUT_LABELS, layoutChoiceNote } from "./layout-choice";
-import { pressHeldKey, releaseHeldKey } from "./held-keys";
+import { clearOnFocusLoss, HeldKeys } from "./held-keys";
 import { keyDispatch } from "./key-dispatch";
 
 setRockShapeSource(getRockHeightfields);
@@ -2441,13 +2440,27 @@ class Game {
 	 * stops.
 	 */
 	releaseHeldKeys() {
-		this.keys.clear();
-		this.keyCodes.clear();
+		this.keys.clearAll();
+	}
+	holdKey(key: string) {
+		this.keys.press(key, "");
+	}
+	releaseKey(key: string) {
+		this.keys.route({
+			key,
+			code: "",
+			down: false,
+			repeat: false,
+			altKey: false,
+			ctrlKey: false,
+			metaKey: false,
+			editable: false,
+		});
 	}
 	/** How many keys the game currently believes are down — what `probe-boot`
 	 *  asserts on, since "the ship kept flying" is otherwise only a comment. */
 	get heldKeyCount() {
-		return this.keys.size;
+		return this.keys.down.size;
 	}
 
 	/**
@@ -2613,9 +2626,7 @@ class Game {
 	private starGroup!: THREE.Group;
 	private systemStars!: THREE.Points;
 	private starMaterial!: THREE.ShaderMaterial;
-	private readonly keys = new Set<string>();
-	private readonly keyCodes = new Map<string, string>();
-	private readonly physicalKeyCodes = new Map<string, string>();
+	private readonly keys = new HeldKeys();
 	/**
 	 * The keys physically down, which `keys` is not once a screen has emptied
 	 * it (`releaseHeldKeys`): added beside `keys` on a press and deleted on
@@ -2627,7 +2638,10 @@ class Game {
 	 * opening. It never flies or arms anything, so a release the window never
 	 * saw leaves a stale entry that costs at most one dead eject press.
 	 */
-	private readonly keysPhysicallyDown = new Set<string>();
+	private readonly keysPhysicallyDown: Pick<
+		HeldKeys,
+		"down" | "route" | "press"
+	> = new HeldKeys();
 	/** Primary mouse fire is held state, matching the keyboard laser control. */
 	private mouseFiring = false;
 	/**
@@ -5189,6 +5203,7 @@ class Game {
 		// A listener on the window sees the event whatever a listener beside it
 		// does, short of `stopImmediatePropagation`, which nothing here calls.
 		window.addEventListener("keyup", (e) => this.releasePhysicalKey(e), true);
+		clearOnFocusLoss(this.keys, window, document);
 		// Audio cannot open before a gesture, so it opens on the first one.
 		this.renderer.domElement.addEventListener("pointerdown", (e) => {
 			// A press made where the mouse is suspended is not a pull of the trigger,
@@ -5209,7 +5224,6 @@ class Game {
 		window.addEventListener("blur", () => {
 			this.mouseFiring = false;
 			this.loseEjectFocus();
-			this.releaseHeldKeys();
 		});
 		window.addEventListener("focus", () => this.regainEjectFocus());
 		// **A key unlocks the sound as well as a click**, because #283's pad
@@ -12208,7 +12222,7 @@ class Game {
 		// the Ctrl and Meta rules, Alt chords on the physical key, and which
 		// defaults the browser keeps — and it is asked first, so the Requests
 		// surface below acts on its answer rather than on a copy of it.
-		const route = keyDispatch({
+		const route = this.keys.route({
 			key: e.key,
 			code: e.code,
 			down,
@@ -12223,11 +12237,10 @@ class Game {
 		// `case "…":` in this file as a key binding, and the route kinds are not
 		// keys.
 		if (route.kind === "release") {
-			// Releases must clear flight state even when a panel now owns the key.
-			// `keysPhysicallyDown` is not cleared here: a screen may stop the
-			// keyup before it bubbles this far, so it is let go of in the
-			// capture phase (`releasePhysicalKey`).
-			releaseHeldKey(this.keys, this.keyCodes, route.key, e.code);
+			// `this.keys.route` has already let go of the key, before any panel
+			// below could claim it. `keysPhysicallyDown` is not cleared here: a
+			// screen may stop the keyup before it bubbles this far, so it is let
+			// go of in the capture phase (`releasePhysicalKey`).
 			return;
 		}
 		// **The rebind modal takes every key that is left, and takes it here**
@@ -12349,13 +12362,8 @@ class Game {
 				this.command(id);
 			return;
 		}
-		pressHeldKey(this.keys, this.keyCodes, route.key, e.code);
-		pressHeldKey(
-			this.keysPhysicallyDown,
-			this.physicalKeyCodes,
-			route.key,
-			e.code,
-		);
+		this.keys.press(route.key, e.code);
+		this.keysPhysicallyDown.press(route.key, e.code);
 		// One-shot commands fire on the press, not on the held state: engaging
 		// cruise and stepping a dial are events, and reading them out of `keys`
 		// each frame would repeat them sixty times a second.
@@ -13156,7 +13164,7 @@ class Game {
 	 * it as a predicate and `Array.some` takes it directly.
 	 */
 	private readonly held = (id: CommandId): boolean =>
-		isHeld(this.bindings, id, this.keys, this.view);
+		isHeld(this.bindings, id, this.keys.down, this.view);
 
 	/** The nearest body of a kind, by centre distance — what picks the boot-time
 	 *  target, so the panel names something reachable on frame one. */
@@ -14728,7 +14736,7 @@ class Game {
 	 *  `keysPhysicallyDown` is let go of. The key is `keyDispatch`'s release
 	 *  key, the same one `onKey` added, so the two cannot disagree on case. */
 	private releasePhysicalKey(e: KeyboardEvent) {
-		const route = keyDispatch({
+		const route = this.keysPhysicallyDown.route({
 			key: e.key,
 			code: e.code,
 			down: false,
@@ -14739,12 +14747,6 @@ class Game {
 			editable: false,
 		});
 		if (route.kind === "release") {
-			releaseHeldKey(
-				this.keysPhysicallyDown,
-				this.physicalKeyCodes,
-				route.key,
-				e.code,
-			);
 			// A release and a new press can both arrive before the next frame.
 			// Cancel now, or that frame sees only the new press and inherits the
 			// old fill or spent latch. Another physical eject source still down
@@ -14757,8 +14759,12 @@ class Game {
 	 *  reading that keeps a spent hold spent (`stepEjectControl`). */
 	private ejectDown(): boolean {
 		return (
-			isHeld(this.bindings, "fly.eject", this.keysPhysicallyDown, this.view) ||
-			padEjectDown(this.padFrame)
+			isHeld(
+				this.bindings,
+				"fly.eject",
+				this.keysPhysicallyDown.down,
+				this.view,
+			) || padEjectDown(this.padFrame)
 		);
 	}
 
@@ -14777,10 +14783,10 @@ class Game {
 
 	/**
 	 * The window lost focus with the eject's key down (sage round 5). It never
-	 * sees that release, so the key would stay in `keys` and a hold begun
-	 * before the switch would go on filling — and complete — with nothing
-	 * down. The key leaves the game's held set and the fill goes with it; a
-	 * fresh press after focus returns is a fresh hold, seen whole. It stays in
+	 * sees that release, so a hold begun before the switch would go on
+	 * filling — and complete — with nothing down. `clearOnFocusLoss` empties
+	 * `keys` on the same blur and the fill goes here; a fresh press after
+	 * focus returns is a fresh hold, seen whole. The key stays in
 	 * `keysPhysicallyDown`, which only a keyup clears: that keeps a spent hold
 	 * spent, at the cost of one dead press (`keysPhysicallyDown`'s note).
 	 *
@@ -14789,17 +14795,9 @@ class Game {
 	 * `stepEject` arms nothing until `regainEjectFocus`. Idle, so a spent hold
 	 * stays spent while the button is down; a hold still down when focus
 	 * returns starts from zero and is seen whole on the glass.
-	 *
-	 * **The eject's keys only.** Every held key is lost on a blur the same way;
-	 * what the others should do about it is not this node's question.
 	 */
 	private loseEjectFocus() {
 		this.windowFocused = false;
-		for (const key of [...this.keys]) {
-			const one = new Set([key]);
-			if (VIEW_MODES.some((v) => isHeld(this.bindings, "fly.eject", one, v)))
-				this.keys.delete(key);
-		}
 		this.idleEject();
 	}
 
@@ -15345,7 +15343,7 @@ class Game {
 		// `faceTheStar`, so this does. The coverage test now reads in-place
 		// mutation as its own class for exactly this reason.
 		this.faceTheStar();
-		this.keys.clear();
+		this.keys.clearAll();
 		this.navEtaCache.clear();
 		this.navOrder = [];
 
@@ -15623,7 +15621,7 @@ class Game {
 			!this.combatRig &&
 			!this.openingActive &&
 			flightLive(this.dock.phase) &&
-			(this.keys.has(" ") ||
+			(this.keys.down.has(" ") ||
 				mouseFireHeld(
 					this.mouseFiring,
 					this.padContext(),

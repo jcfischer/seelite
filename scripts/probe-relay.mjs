@@ -200,7 +200,7 @@ await page.evaluate(async () => {
 			const r0 = g.relayReadout();
 			g.targetId = r0.view.key;
 			const hullBefore = r0.hull;
-			g.keys.add(" ");
+			g.holdKey(" ");
 			let steps = 0;
 			for (; steps < maxSteps; steps++) {
 				const r = g.relayReadout();
@@ -210,7 +210,7 @@ await page.evaluate(async () => {
 				g.setAttitude({ x: t.x - p.x, y: t.y - p.y, z: t.z - p.z }, g.shipUp());
 				frame();
 			}
-			g.keys.delete(" ");
+			g.releaseKey(" ");
 			return { hullBefore, steps, killedAt: g.world.gameTime };
 		},
 		/** A jump to the nearest other system and back, through the shipped
@@ -838,9 +838,9 @@ const pulse = await page.evaluate(() => {
 	const p = g.world.ship.pos;
 	const t = r.view.pos;
 	g.setAttitude({ x: t.x - p.x, y: t.y - p.y, z: t.z - p.z }, g.shipUp());
-	g.keys.add(" ");
+	g.holdKey(" ");
 	window.__relayProbe.frame();
-	g.keys.delete(" ");
+	g.releaseKey(" ");
 	return window.__relayProbe.readout();
 });
 check(
@@ -1097,7 +1097,7 @@ const tenderKill = await page.evaluate(async () => {
 	frame();
 	g.targetId = t0.key;
 	const hullBefore = g.relayReadout().tender.hull;
-	g.keys.add(" ");
+	g.holdKey(" ");
 	const samples = [];
 	let steps = 0;
 	for (; steps < 2000; steps++) {
@@ -1122,7 +1122,7 @@ const tenderKill = await page.evaluate(async () => {
 		);
 		frame();
 	}
-	g.keys.delete(" ");
+	g.releaseKey(" ");
 	const env = g.saveEnvelope().world.galaxies[g.world.system.record.galaxy];
 	// The kill's own time, off the saved episode: the loop has stepped once
 	// more by the time it notices the tender is gone.
@@ -1225,7 +1225,7 @@ const secondVisit = await page.evaluate(async (killedAt) => {
 	probe.frame();
 	const t0 = probe.placeBesideTender(1.2);
 	g.targetId = t0.key;
-	g.keys.add(" ");
+	g.holdKey(" ");
 	for (let i = 0; i < 30; i++) {
 		const t = g.relayReadout().tender;
 		const p = g.world.ship.pos;
@@ -1235,7 +1235,7 @@ const secondVisit = await page.evaluate(async (killedAt) => {
 		);
 		probe.frame();
 	}
-	g.keys.delete(" ");
+	g.releaseKey(" ");
 	const pools = (t) => (t ? { fore: t.fore, aft: t.aft, hull: t.hull } : null);
 	const worn = pools(g.relayReadout().tender);
 	g.world.gameTime = arrival + relay.RELAY_REPAIR_S + 5;

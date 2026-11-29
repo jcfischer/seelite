@@ -131,7 +131,7 @@ const SETUP = async ({ kind, aa, worldSeed, systemIndex }) => {
 	g.settings.set("quality", "high");
 	g.settings.set("antialias", aa);
 	g.setOcclusion();
-	g.keys.clear();
+	g.keys.clearAll();
 	if (g.fitPrototypeMiningLaser) g.fitPrototypeMiningLaser(true);
 	const draw = g.fields.find((d) => d.plan.profile === kind);
 	if (!draw) throw new Error(`system has no ${kind} field`);
