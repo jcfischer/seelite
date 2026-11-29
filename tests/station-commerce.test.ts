@@ -100,6 +100,18 @@ const input = (
 	...overrides,
 });
 
+test("a pending commit refuses every trade and changes nothing (#1370)", () => {
+	const open = transactAtStation(input());
+	expect(open.accepted).toBe(true);
+	const held = transactAtStation(input({ commitPending: true }));
+	expect(held).toEqual({
+		accepted: false,
+		reason: "commit-pending",
+		commander: input().commander,
+		deficits: {},
+	});
+});
+
 test("a hull change sells the skips' ore rather than stranding it", () => {
 	const commander = { ...newCommander("miner"), credits: 1e9 };
 	commander.cargo = { "Metallic ore STD": 3000 };

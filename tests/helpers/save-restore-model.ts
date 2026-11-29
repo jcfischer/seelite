@@ -14,8 +14,14 @@ import {
 	SaveStore,
 	type Scheduler,
 } from "../../src/save-store";
+import { TOP_RUNGS } from "../../src/ladder";
+import { marketStationOf } from "../../src/market";
 import { LOCAL_CARRIER_ID } from "../../src/station";
-import { STARTING_CREDITS } from "../../src/station-commerce";
+import {
+	STARTING_CREDITS,
+	type StationCommerceInput,
+	transactAtStation,
+} from "../../src/station-commerce";
 import { newWorld, visit } from "../../src/world-state";
 import { exploreBreadthFirst } from "./model-check";
 
@@ -36,6 +42,25 @@ const COMMIT_TIMEOUT_MS = 10_000;
 const START_CREDITS = STARTING_CREDITS;
 const BUY_PRICE = 2;
 const COMMIT_FEE = 20;
+const TILL: Omit<StationCommerceInput, "commander" | "commitPending"> = {
+	deficits: {},
+	station: marketStationOf(
+		{
+			type: "trade",
+			localCarrierId: LOCAL_CARRIER_ID.trade,
+			blackMarket: false,
+		},
+		SEED,
+	),
+	stationKey: KEY,
+	economy: 3,
+	gameTimeMin: 0,
+	displayTL: 8,
+	entrustedT: 0,
+	rungs: TOP_RUNGS,
+	hullReach: () => ({ ok: true, systems: 1 }) as const,
+	action: { type: "buy-commodity", commodity: "Food" },
+};
 
 /** How far the checker explores: each counter caps how often its event may happen on one path. */
 export interface ModelBounds {
@@ -48,7 +73,7 @@ export interface ModelBounds {
 	readonly lostAcks: number;
 }
 
-/** The unit tier's three profiles, each a few seconds: a purchase carried to the launch, two commits racing timeouts and failures, a commit across a reload. */
+/** The unit tier's four profiles, each a few seconds: a purchase carried to the launch, two commits racing timeouts and failures, a commit across a reload, a purchase tried while a commit is unsettled or uncertain. */
 export const UNIT_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	launch: {
 		docks: 1,
@@ -74,6 +99,15 @@ export const UNIT_PROFILES: Readonly<Record<string, ModelBounds>> = {
 		commits: 1,
 		reloads: 1,
 		writeFailures: 0,
+		readFailures: 1,
+		lostAcks: 1,
+	},
+	"buy-during-commit": {
+		docks: 1,
+		buys: 1,
+		commits: 1,
+		reloads: 0,
+		writeFailures: 1,
 		readFailures: 1,
 		lostAcks: 1,
 	},
@@ -110,10 +144,11 @@ export const DEEP_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	},
 };
 
-/** The four promises the save path makes; a violation names one of them. */
+/** The five promises the save path makes; a violation names one of them. */
 export type InvariantName =
 	| "death-restores-launch"
 	| "committed-once"
+	| "purchase-kept"
 	| "uncertain-blocks-commits"
 	| "never-docked-checkpoint";
 
@@ -133,6 +168,7 @@ export interface Observed {
 	refusalsTried: number;
 	refused: number;
 	reloads: number;
+	buysHeld: number;
 }
 
 /** What a run of the checker saw. */
@@ -183,6 +219,7 @@ type StoreInternals = {
 	uncertainCommit?: { candidateTxSeq: number } | null;
 	faultsHeld?: Map<SaveRecordKind, unknown>;
 	hasUncertainCommit?: boolean;
+	unsettledCommitWrites?: number;
 };
 
 const summarize = (record: SaveEnvelope): Summary => ({
@@ -282,6 +319,7 @@ class Run {
 		refusalsTried: 0,
 		refused: 0,
 		reloads: 0,
+		buysHeld: 0,
 	};
 
 	constructor(bounds: ModelBounds) {
@@ -466,6 +504,16 @@ class Run {
 			adopt: (committed) => {
 				const docked = this.phase === "docked";
 				const before = this.state.commander.txSeq ?? 0;
+				const kept = this.state.commander.state.credits - COMMIT_FEE;
+				if (committed.commander.state.credits !== kept)
+					this.violate(
+						"purchase-kept",
+						"the adoption set credits to " +
+							committed.commander.state.credits +
+							", but live less the fee is " +
+							kept +
+							": a purchase made after the commit's candidate was undone",
+					);
 				if (committed.commander.txSeq !== before + 1)
 					this.violate(
 						"committed-once",
@@ -646,6 +694,7 @@ class Run {
 				s.inFlight != null,
 				s.cancel != null,
 				s.outstandingCheckpoints,
+				s.unsettledCommitWrites,
 				s.uncertainCommit?.candidateTxSeq ?? null,
 				[...(s.faultsHeld?.keys() ?? [])].sort(),
 			],
@@ -683,12 +732,18 @@ export const EVENTS: readonly Event[] = [
 	{
 		name: "buy",
 		enabled: (run) =>
-			alive(run) &&
-			run.phase === "docked" &&
-			!run.commitPending &&
-			run.count.buys < run.bounds.buys,
+			alive(run) && run.phase === "docked" && run.count.buys < run.bounds.buys,
 		apply: (run) => {
 			run.count.buys += 1;
+			const sale = transactAtStation({
+				...TILL,
+				commander: run.state.commander.state,
+				commitPending: run.commitPending || run.store.commitUnsettled === true,
+			});
+			if (!sale.accepted) {
+				run.observed.buysHeld += 1;
+				return;
+			}
 			run.state = {
 				...run.state,
 				commander: {
