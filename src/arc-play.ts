@@ -102,7 +102,7 @@ const liveArcs = (state: RequestsState): [string, LiveArc][] =>
 
 /**
  * What a report does to the arcs. Reporting an arc's current step advances it
- * to the next lead, or pays the answer bonus once with the final step; reporting
+ * to the next lead, or pays the pinned answer reward once with the final step; reporting
  * any other job may open an arc, as a lead that commits nothing.
  */
 export function arcAfterReport(
@@ -200,13 +200,13 @@ export const leadsAt = (
 	state: RequestsState,
 	galaxyIndex: number,
 	here: CarrierKey,
-): [string, LiveArc][] =>
+): [string, LiveArc & { current: { kind: "lead" } }][] =>
 	liveArcs(state).filter(
-		([, arc]) =>
-			arc.status === "open" &&
-			arc.current.kind === "lead" &&
-			arc.current.requester.carrierKey === here &&
-			arc.current.requester.galaxyIndex === galaxyIndex,
+		(e): e is [string, LiveArc & { current: { kind: "lead" } }] =>
+			e[1].status === "open" &&
+			e[1].current.kind === "lead" &&
+			e[1].current.requester.carrierKey === here &&
+			e[1].current.requester.galaxyIndex === galaxyIndex,
 	);
 
 export function arcsOnDock(
