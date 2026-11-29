@@ -18,19 +18,9 @@ describe("docking clearance, the docking computer and the launch hold, every int
 				.join("\n\n");
 			expect(report).toBe("");
 			expect(result.states).toBeGreaterThan(1000);
-			const { observed } = result;
-			expect({
-				requestsOnLiveGrant: observed.requestsOnLiveGrant > 0,
-				requestsOnFullStation: observed.requestsOnFullStation > 0,
-				engagesAfterRefusal: observed.engagesAfterRefusal > 0,
-				heldRetries: observed.heldRetries > 0,
-				holdsCancelled: observed.holdsCancelled > 0,
-			}).toEqual({
-				requestsOnLiveGrant: true,
-				requestsOnFullStation: true,
-				engagesAfterRefusal: true,
-				heldRetries: true,
-				holdsCancelled: true,
-			});
+			const unreached = Object.entries(result.observed)
+				.filter(([, count]) => count === 0)
+				.map(([name]) => name);
+			expect(unreached).toEqual([]);
 		}, 600_000);
 });
