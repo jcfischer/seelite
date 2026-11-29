@@ -1,0 +1,52 @@
+{
+	"docs/specs/carrier-identity.md": ["STATION_NAME"],
+	"docs/specs/collision.md": [
+		"ASSEMBLY_SEEDS",
+		"INTERIM_DAMAGE_SCALE",
+		"V_GATE",
+		"V_SCRAPE"
+	],
+	"docs/specs/combat-model.md": ["FLED_KM"],
+	"docs/specs/docking.md": [
+		"DAMAGE_SCALE",
+		"MIN_DIFFERENCE",
+		"UNDOCK_CLEAR_KM",
+		"V_GATE"
+	],
+	"docs/specs/economy-trade.md": [
+		"ALL_FLUCT",
+		"BELL_WRAP",
+		"CEILING_REFERENCE",
+		"DEFICIT_HALF_LIFE",
+		"FLUCT_PAIRS",
+		"MARKET_PERIOD",
+		"MIRRORED_SHIPPED",
+		"NARCOTICS_BELL",
+		"NO_WEDGE",
+		"STATION_FLAGS"
+	],
+	"docs/specs/galaxy-generation.md": ["FORMATION_MASS"],
+	"docs/specs/hud-and-scanner.md": [
+		"FLOOR_COURSE_HEIGHT_PX",
+		"FLOOR_MIN_SCALE"
+	],
+	"docs/specs/in-system-route-traffic.md": ["CHARGE_CAPACITY_AU"],
+	"docs/specs/inter-system-traffic.md": ["DWELL_S"],
+	"docs/specs/ordinary-requests.md": ["src/requests-prototype.ts"],
+	"docs/specs/oversized-visits-briefs.md": [
+		"scripts/measure-external-berths.ts",
+		"scripts/probe-external-berth.mjs",
+		"src/external-berth.ts",
+		"src/shuttle-visual.ts"
+	],
+	"docs/specs/station-damage.md": ["STATION_NAME"],
+	"docs/specs/station-types.md": [
+		"SELECTED_FORM",
+		"STATION_FLAGS",
+		"WORLD_SEED"
+	],
+	"docs/specs/station-visuals.md": [
+		"SELECTED_FORM.shipyard",
+		"STATION_SILHOUETTE_KM.trade"
+	]
+}
