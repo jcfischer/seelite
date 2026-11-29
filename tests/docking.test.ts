@@ -591,6 +591,25 @@ describe("§9.1.9 the clearance state machine", () => {
 		expect(grantLive(again, 30)).toBe(true);
 	});
 
+	test("asking from inside the dock session after the grant lapses keeps the berth the ship is in (#1371)", () => {
+		const granted = requestClearance(newDockingState(), REQ);
+		const own = granted.berthId;
+		expect(own).not.toBeNull();
+		const parked = tickDocking(granted, GRANT_WINDOW_S, {
+			...TRAFFIC,
+			sessionHere: true,
+		});
+		expect(parked.clearance).toEqual({ kind: "none" });
+		expect(parked.berthId).toBe(own);
+		const again = requestClearance(parked, {
+			...REQ,
+			gameTime: GRANT_WINDOW_S + 1,
+			occupied: new Set([own as string]),
+			sessionHere: true,
+		});
+		expect(again).toEqual(parked);
+	});
+
 	test("a live grant does not outrank a refusal (#520)", () => {
 		// The early return sits after the hostility, law and scan branches: a
 		// station that has turned on the pilot since the grant still refuses them.

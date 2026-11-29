@@ -11,7 +11,7 @@ const profiles =
 
 describe("docking clearance, the docking computer and the launch hold, every interleaving within bounds", () => {
 	for (const [name, bounds] of Object.entries(profiles))
-		test(`${name}: no event order demotes a live grant, shows a refusal on an engaged computer, or loses a held launch's place`, async () => {
+		test(`${name}: no event order demotes a live grant, shows a refusal on an engaged computer, loses a held launch's place, or moves a docked ship's berth`, async () => {
 			const result = await checkDockingModel(bounds);
 			const report = result.violations
 				.map(describeDockingViolation)
