@@ -613,7 +613,7 @@ const canonicalCommander = (record: CommanderRecord) => {
 			credits: displayAmount(accounting.cash),
 			...(record.state.firstOreNoticeSeen ? { firstOreNoticeSeen: true } : {}),
 			...(record.state.raiderCash &&
-			(record.state.raiderCash.pendingCr > 0 ||
+			(record.state.raiderCash.pendingCr !== 0 ||
 				Object.keys(record.state.raiderCash.awarded).length > 0)
 				? {
 						raiderCash: {

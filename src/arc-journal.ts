@@ -44,7 +44,7 @@ export interface ArcResult {
 	state: RequestsState;
 	ok: boolean;
 	message: string;
-	rewardCr: number;
+	payoutCr: number;
 }
 
 const isLive = (
@@ -55,20 +55,23 @@ const isLive = (
 const dormantStep = (request: AcceptedRequest): boolean =>
 	request.status === "cancelled" || request.status === "failed";
 
+const resynced = (state: RequestsState, arc: JournalArc): JournalArc | null => {
+	if (!isLive(arc) || arc.current.kind !== "step") return null;
+	const request = state.byId[arc.current.offerId];
+	if (!request) return null;
+	const status = dormantStep(request) ? "dormant" : "open";
+	return status === arc.status ? null : { ...arc, status };
+};
+
 export function syncArcRequests(state: RequestsState): RequestsState {
-	let changed = false;
-	const entries = Object.entries(state.arcsById).map(
-		([id, arc]): [string, JournalArc] => {
-			if (!isLive(arc) || arc.current.kind !== "step") return [id, arc];
-			const request = state.byId[arc.current.offerId];
-			if (!request) return [id, arc];
-			const status = dormantStep(request) ? "dormant" : "open";
-			if (status === arc.status) return [id, arc];
-			changed = true;
-			return [id, { ...arc, status }];
-		},
-	);
-	return changed ? { ...state, arcsById: Object.fromEntries(entries) } : state;
+	let arcsById: RequestsState["arcsById"] | null = null;
+	for (const [id, arc] of Object.entries(state.arcsById)) {
+		const next = resynced(state, arc);
+		if (!next) continue;
+		arcsById ??= { ...state.arcsById };
+		arcsById[id] = next;
+	}
+	return arcsById ? { ...state, arcsById } : state;
 }
 
 export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
@@ -76,13 +79,13 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 		state,
 		ok: false,
 		message,
-		rewardCr: 0,
+		payoutCr: 0,
 	});
 	const old = Object.hasOwn(state.arcsById, action.id)
 		? state.arcsById[action.id]
 		: undefined;
 	let arc: JournalArc;
-	let rewardCr = 0;
+	let payoutCr = 0;
 	if (action.kind === "open") {
 		if (old) return refuse("This arc is already in your journal.");
 		if (Object.values(state.arcsById).filter(isLive).length >= MAX_OPEN_ARCS)
@@ -121,7 +124,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 				answer: action.answer,
 				stepCount: finished.length,
 			};
-			rewardCr = old.answerPayoutCr;
+			payoutCr = old.answerPayoutCr;
 		} else {
 			arc = {
 				status: "dropped",
@@ -144,7 +147,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 		state: candidate,
 		ok: true,
 		message: `Arc ${action.kind === "drop" ? "dropped" : action.kind}.`,
-		rewardCr,
+		payoutCr,
 	};
 }
 
@@ -279,20 +282,21 @@ export function parseArcJournal(
 		if (!Array.isArray(arc.finishedStepOfferIds))
 			bad("finished step ids must be a list");
 		const finished: string[] = [];
+		const seen = new Set<string>();
 		for (const offerId of arc.finishedStepOfferIds) {
 			if (
 				!text(offerId) ||
 				!Object.hasOwn(byId, offerId) ||
 				byId[offerId].status !== "completed" ||
-				finished.includes(offerId)
+				seen.has(offerId)
 			)
 				bad("finished step must name a distinct completed request in byId");
+			seen.add(offerId);
 			finished.push(offerId);
 		}
 		const current = currentOf(arc.current, byId, now);
 		if (current.kind === "step") {
-			if (finished.includes(current.offerId))
-				bad("current step is already finished");
+			if (seen.has(current.offerId)) bad("current step is already finished");
 			if ((arc.status === "dormant") !== dormantStep(byId[current.offerId]))
 				bad("arc status disagrees with its current step");
 		} else if (arc.status === "dormant")

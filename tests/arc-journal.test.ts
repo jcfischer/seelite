@@ -4,6 +4,8 @@ import {
 	MAX_OPEN_ARCS,
 	parseArcJournal,
 	syncArcRequests,
+	type ArcCurrent,
+	type JournalArc,
 } from "../src/arc-journal";
 import { carrierKey } from "../src/carrier-key";
 import {
@@ -121,7 +123,7 @@ test("arc lead, bound step, cancellation, reacceptance and answer all round trip
 		answer: "The route is supplied again.",
 	});
 	expect(answer.ok).toBe(true);
-	expect(answer.rewardCr).toBe(250);
+	expect(answer.payoutCr).toBe(250);
 	state = roundTrip(answer.state);
 	expect(state.arcsById.origin).toEqual({
 		status: "answered",
@@ -135,7 +137,7 @@ test("arc lead, bound step, cancellation, reacceptance and answer all round trip
 		answer: "Again",
 	});
 	expect(repeat.ok).toBe(false);
-	expect(repeat.rewardCr).toBe(0);
+	expect(repeat.payoutCr).toBe(0);
 	expect(repeat.state).toBe(state);
 });
 
@@ -339,19 +341,27 @@ const journal = () => {
 	state = act(state, "cancel", "cxl");
 	return state;
 };
-const liveArc = (patch: Record<string, unknown> = {}) => ({
+type LiveArc = Extract<JournalArc, { current: ArcCurrent }>;
+type ReceiptArc = Extract<JournalArc, { status: "answered" | "dropped" }>;
+const liveBase = (): LiveArc => ({
 	status: "open",
 	question: "Why?",
 	answerPayoutCr: 250,
 	finishedStepOfferIds: [],
 	current: structuredClone(lead),
-	...patch,
 });
-const receipt = (patch: Record<string, unknown> = {}) => ({
+const receiptBase = (): ReceiptArc => ({
 	status: "answered",
 	question: "Why?",
 	answer: "Because.",
 	stepCount: 2,
+});
+const liveArc = (patch: Record<string, unknown> = {}): LiveArc => ({
+	...liveBase(),
+	...patch,
+});
+const receipt = (patch: Record<string, unknown> = {}): ReceiptArc => ({
+	...receiptBase(),
 	...patch,
 });
 const parse = (arcs: unknown, byId = journal().byId) =>
@@ -374,7 +384,7 @@ test("the journal fixture holds completed, accepted and cancelled requests", () 
 });
 
 test("a valid journal parses to equal arcs, with zero bonus, zero steps and a clock-time lead", () => {
-	const arcs = {
+	const arcs: Record<string, JournalArc> = {
 		origin: liveArc({
 			answerPayoutCr: 0,
 			finishedStepOfferIds: ["done", "done2"],
@@ -388,7 +398,7 @@ test("a valid journal parses to equal arcs, with zero bonus, zero steps and a cl
 			stepCount: 1,
 		},
 	};
-	expect(parse(arcs)).toEqual(arcs as never);
+	expect(parse(arcs)).toEqual(arcs);
 	expect(parse({})).toEqual({});
 });
 
@@ -710,18 +720,21 @@ test("syncing changes only the arcs whose bound step changed and keeps every oth
 	const crafted: RequestsState = {
 		...state,
 		arcsById: {
-			a: liveArc({ current: { kind: "step", offerId: "cxl" } }) as never,
-			b: liveArc({ current: { kind: "step", offerId: "acc" } }) as never,
-			c: liveArc({ current: { kind: "step", offerId: "absent" } }) as never,
-			d: liveArc() as never,
-			e: receipt() as never,
+			a: liveArc({ current: { kind: "step", offerId: "cxl" } }),
+			b: liveArc({ current: { kind: "step", offerId: "acc" } }),
+			c: liveArc({ current: { kind: "step", offerId: "absent" } }),
+			d: liveArc(),
+			e: receipt(),
 		},
 	};
 	const synced = syncArcRequests(crafted);
 	expect(synced).not.toBe(crafted);
 	expect(synced.arcsById).toEqual({
 		...crafted.arcsById,
-		a: { ...crafted.arcsById.a, status: "dormant" } as never,
+		a: {
+			...liveArc({ current: { kind: "step", offerId: "cxl" } }),
+			status: "dormant",
+		},
 	});
 	expect(Object.keys(synced.arcsById)).toEqual(["a", "b", "c", "d", "e"]);
 	expect(crafted.arcsById.a.status).toBe("open");
@@ -732,7 +745,7 @@ test("a lead arc ignores a request whose id is the word undefined", () => {
 	state = act(state, "cancel", "undefined");
 	const crafted: RequestsState = {
 		...state,
-		arcsById: { x: liveArc() as never },
+		arcsById: { x: liveArc() },
 	};
 	expect(syncArcRequests(crafted)).toBe(crafted);
 });
@@ -746,7 +759,7 @@ test("each successful arc action names itself", () => {
 		answerPayoutCr: 40,
 		current: lead,
 	});
-	expect([open.ok, open.message, open.rewardCr]).toEqual([
+	expect([open.ok, open.message, open.payoutCr]).toEqual([
 		true,
 		"Arc open.",
 		0,
@@ -757,7 +770,7 @@ test("each successful arc action names itself", () => {
 		id: "origin",
 		current: { kind: "step", offerId: "step" },
 	});
-	expect([advance.ok, advance.message, advance.rewardCr]).toEqual([
+	expect([advance.ok, advance.message, advance.payoutCr]).toEqual([
 		true,
 		"Arc advance.",
 		0,
@@ -774,7 +787,7 @@ test("each successful arc action names itself", () => {
 		kind: "drop",
 		id: "origin",
 	});
-	expect([answered.ok, answered.message, answered.rewardCr]).toEqual([
+	expect([answered.ok, answered.message, answered.payoutCr]).toEqual([
 		true,
 		"Arc dropped.",
 		0,
@@ -790,7 +803,7 @@ test("each successful arc action names itself", () => {
 		id: "origin",
 		answer: " Found it. ",
 	});
-	expect([answer.ok, answer.message, answer.rewardCr]).toEqual([
+	expect([answer.ok, answer.message, answer.payoutCr]).toEqual([
 		true,
 		"Arc answer.",
 		250,
@@ -841,7 +854,7 @@ test("arc refusals give their reason and pay nothing", () => {
 	];
 	for (const [action, message] of cases) {
 		const result = arcAction(state, action);
-		expect(result).toEqual({ state, ok: false, message, rewardCr: 0 });
+		expect(result).toEqual({ state, ok: false, message, payoutCr: 0 });
 		expect(result.state).toBe(state);
 	}
 	const blank = arcAction(finish(emptyRequests(), "o"), {
@@ -939,7 +952,7 @@ test("a dormant arc can be dropped but not answered or advanced, and reaccepting
 	});
 	const crafted: RequestsState = {
 		...state,
-		arcsById: { origin: { ...liveArc(), status: "dormant" } as never },
+		arcsById: { origin: { ...liveArc(), status: "dormant" } },
 	};
 	expect(
 		arcAction(crafted, { kind: "answer", id: "origin", answer: "No" }),
@@ -947,7 +960,7 @@ test("a dormant arc can be dropped but not answered or advanced, and reaccepting
 		state: crafted,
 		ok: false,
 		message: "An open arc needs an answer.",
-		rewardCr: 0,
+		payoutCr: 0,
 	});
 });
 
@@ -972,7 +985,7 @@ test("dropping an arc whose step vanished from the journal still leaves a receip
 	const crafted: RequestsState = {
 		...state,
 		arcsById: {
-			origin: liveArc({ current: { kind: "step", offerId: "gone" } }) as never,
+			origin: liveArc({ current: { kind: "step", offerId: "gone" } }),
 		},
 	};
 	const dropped = arcAction(crafted, { kind: "drop", id: "origin" });

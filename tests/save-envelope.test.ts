@@ -554,6 +554,9 @@ describe("raider cash in the save (node #1338)", () => {
 			expect(() =>
 				load({ pendingCr, awarded: { "0/3:raider-00": 0 } }),
 			).toThrow(/raiderCash: pendingCr is not a whole number/);
+		expect(() => load({ pendingCr: -1, awarded: {} })).toThrow(
+			/raiderCash: pendingCr is not a whole number/,
+		);
 		expect(() => loadRaw({ pendingCr: 1, awarded: [] })).toThrow(
 			/commander\.state\.raiderCash\.awarded is not an object/,
 		);
