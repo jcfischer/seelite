@@ -719,6 +719,21 @@ function installStyle() {
 	document.head.append(style);
 }
 
+/** What the cockpit's markup is built from; a change rebuilds it, anything else is patched in place. */
+export function cockpitStructureKey(state: LiveCockpitState): string {
+	return `${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${state.requests?.tab ?? ""}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}`;
+}
+
+/** The hold line above the station console's rows. */
+export function holdLine(hold: HoldSummary): string {
+	// `Number(...)` at the boundary, the way `escapeHtml` is on the sibling
+	// below: these are sums over `commander.cargo` and the request journal,
+	// which is deserialised state, and a non-numeric value out of a tampered
+	// save would otherwise concatenate straight into the markup.
+	const n = (value: number) => String(Number(value));
+	return `<p class="lc-station-hold" data-live-station-hold>HOLD ${n(hold.usedT)} / ${n(hold.capacityT)} t · ${n(hold.freeT)} t free${entrustedClause(hold.entrustedT, " · ")}</p>`;
+}
+
 export class LiveCockpit {
 	private readonly root: HTMLElement;
 	private lastKey = "";
@@ -1519,7 +1534,7 @@ export class LiveCockpit {
 		// list would become unusable exactly while it was being used.
 		// **The Requests tab is in it** (node #690): docking or launching resets
 		// the tab to Current without a press, so no revision moves with it.
-		const key = `${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${state.requests?.tab ?? ""}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}`;
+		const key = cockpitStructureKey(state);
 		this.setVisible(state.visible);
 		this.root.dataset.liveHeadLook = state.headLook;
 		this.root.dataset.liveDocked = String(state.dockPhase === "docked");
@@ -1905,14 +1920,6 @@ export class LiveCockpit {
 	 * aboard, for `entrustedClause`'s reason one module along: a line about a
 	 * consignment that does not exist is the same confusion in reverse.
 	 */
-	private holdLine(hold: HoldSummary) {
-		// `Number(...)` at the boundary, the way `escapeHtml` is on the sibling
-		// below: these are sums over `commander.cargo` and the request journal,
-		// which is deserialised state, and a non-numeric value out of a tampered
-		// save would otherwise concatenate straight into the markup.
-		const n = (value: number) => String(Number(value));
-		return `<p class="lc-station-hold" data-live-station-hold>HOLD ${n(hold.usedT)} / ${n(hold.capacityT)} t · ${n(hold.freeT)} t free${entrustedClause(hold.entrustedT, " · ")}</p>`;
-	}
 
 	/**
 	 * What the till said when it said no, or an empty live region (#443).
@@ -1980,7 +1987,7 @@ export class LiveCockpit {
 					capacityLy: stationConsole.fuelCapacityLy,
 				},
 			);
-		return `<section class="lc-station-console" data-live-station-console data-live-station-tab-active="${stationConsole.tab}"><header><h2>STATION</h2><small>${escapeHtml(stationConsole.label)}</small></header><nav class="lc-tabs" aria-label="station console tabs">${tabs}</nav>${this.stationControl(state.firstDay?.stationLine ?? null)}${this.holdLine(stationConsole.hold)}${stationConsole.serviceNotice ? `<p class="lc-station-message" data-live-service-status role="status">${escapeHtml(stationConsole.serviceNotice)}</p>` : ""}${this.stationMessage(stationConsole.message)}${body}${this.launchHoldBlock(state)}<p class="lc-station-commander" data-live-commander>${this.commanderLine(stationConsole)}</p></section>`;
+		return `<section class="lc-station-console" data-live-station-console data-live-station-tab-active="${stationConsole.tab}"><header><h2>STATION</h2><small>${escapeHtml(stationConsole.label)}</small></header><nav class="lc-tabs" aria-label="station console tabs">${tabs}</nav>${this.stationControl(state.firstDay?.stationLine ?? null)}${holdLine(stationConsole.hold)}${stationConsole.serviceNotice ? `<p class="lc-station-message" data-live-service-status role="status">${escapeHtml(stationConsole.serviceNotice)}</p>` : ""}${this.stationMessage(stationConsole.message)}${body}${this.launchHoldBlock(state)}<p class="lc-station-commander" data-live-commander>${this.commanderLine(stationConsole)}</p></section>`;
 	}
 
 	/**
