@@ -129,10 +129,24 @@ test("selecting a target does not rebuild the console, and a Requests tab change
 		targetId: "a",
 		launchHold: null,
 		requests: { revision: 1, tab: "Current" },
+		firstDay: {
+			current: "launch",
+			text: "",
+			stationLine: null,
+			consoleLine: "Select a station",
+			controls: { keyboard: "", controller: "" },
+			eject: null,
+		},
 		ladders: undefined,
 	} as unknown as LiveCockpitState;
 	const key = cockpitStructureKey(state);
 	expect(cockpitStructureKey({ ...state, targetId: "b" })).toBe(key);
+	expect(
+		cockpitStructureKey({
+			...state,
+			firstDay: { ...state.firstDay, consoleLine: "Request docking" },
+		} as unknown as LiveCockpitState),
+	).toBe(key);
 	expect(
 		cockpitStructureKey({
 			...state,
