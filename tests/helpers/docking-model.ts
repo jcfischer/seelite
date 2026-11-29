@@ -474,20 +474,13 @@ const replay = (bounds: DockingModelBounds, trace: readonly string[]) => {
 export async function checkDockingModel(
 	bounds: DockingModelBounds,
 ): Promise<DockingModelResult> {
-	let observed: DockingObserved | null = null;
-	const result = await exploreBreadthFirst({
+	return exploreBreadthFirst({
 		replay: (path) => replay(bounds, path),
 		enabled: enabledIn,
 		fingerprint: (run) => run.fingerprint(),
 		found: (run) => run.found,
-		visit: (run) => {
-			if (!observed) observed = { ...run.observed };
-			else
-				for (const key of Object.keys(observed) as (keyof DockingObserved)[])
-					observed[key] += run.observed[key];
-		},
+		observed: (run) => run.observed,
 	});
-	return { ...result, observed: observed as unknown as DockingObserved };
 }
 
 /** A violation as its sentence and numbered steps. */

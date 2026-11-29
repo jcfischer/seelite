@@ -37,11 +37,9 @@ export function pressLaunch(
 ): LaunchPress {
 	const pending = requests.get(stationId);
 	const readyAt = pending?.movement === "launch" ? pending.readyAt : gameTime;
+	requests.set(stationId, { readyAt, movement: "launch" });
 	const refusal = refuse(readyAt);
-	if (refusal) {
-		requests.set(stationId, { readyAt, movement: "launch" });
-		return { kind: "held", hold: { stationId, refusal } };
-	}
+	if (refusal) return { kind: "held", hold: { stationId, refusal } };
 	requests.delete(stationId);
 	return { kind: "clear", readyAt };
 }

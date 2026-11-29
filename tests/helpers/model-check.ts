@@ -3,19 +3,25 @@
  * a path leads to from the start; `enabled` names the events enabled there, in
  * a fixed order; states with one `fingerprint` are merged; `found` lists the
  * invariants a state broke, and a broken state is not explored further;
- * `visit` is called on the root and on every state a transition reaches.
+ * `observed` is read off the root and every state a transition reaches, and
+ * summed per key: how often the paths reached the cases the invariants guard.
  */
-export interface ModelSpec<Run, Found extends { readonly invariant: string }> {
+export interface ModelSpec<
+	Run,
+	Found extends { readonly invariant: string },
+	Observed extends { [K in keyof Observed]: number },
+> {
 	replay(path: readonly string[]): Run | Promise<Run>;
 	enabled(run: Run): readonly string[];
 	fingerprint(run: Run): string;
 	found(run: Run): readonly Found[];
-	visit?(run: Run): void;
+	observed(run: Run): Observed;
 }
 
 /** What one exploration saw: each broken invariant once, with its shortest
- *  trace. */
-export interface Exploration<Found> {
+ *  trace, and the summed `observed` counts. */
+export interface Exploration<Found, Observed> {
+	readonly observed: Observed;
 	readonly states: number;
 	readonly transitions: number;
 	readonly maxDepth: number;
@@ -34,11 +40,14 @@ export interface Exploration<Found> {
 export async function exploreBreadthFirst<
 	Run,
 	Found extends { readonly invariant: string },
->(spec: ModelSpec<Run, Found>): Promise<Exploration<Found>> {
+	Observed extends { [K in keyof Observed]: number },
+>(
+	spec: ModelSpec<Run, Found, Observed>,
+): Promise<Exploration<Found, Observed>> {
 	const seen = new Set<string>();
 	const violations = new Map<string, Found & { trace: readonly string[] }>();
 	const root = await spec.replay([]);
-	spec.visit?.(root);
+	const observed = { ...spec.observed(root) };
 	let frontier: { path: string[]; enabled: readonly string[] }[] = [
 		{ path: [], enabled: spec.enabled(root) },
 	];
@@ -52,7 +61,10 @@ export async function exploreBreadthFirst<
 				const path = [...trace, name];
 				const run = await spec.replay(path);
 				transitions += 1;
-				spec.visit?.(run);
+				const counts = spec.observed(run);
+				for (const key of Object.keys(observed) as (keyof Observed)[])
+					observed[key] = (observed[key] +
+						counts[key]) as Observed[keyof Observed];
 				const found = spec.found(run);
 				if (found.length > 0) {
 					for (const f of found)
@@ -70,6 +82,7 @@ export async function exploreBreadthFirst<
 		frontier = next;
 	}
 	return {
+		observed,
 		states: seen.size,
 		transitions,
 		maxDepth: depth,

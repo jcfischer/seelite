@@ -873,20 +873,13 @@ const replay = async (bounds: ModelBounds, trace: readonly string[]) => {
 export async function checkSaveRestoreModel(
 	bounds: ModelBounds,
 ): Promise<ModelResult> {
-	let observed: Observed | null = null;
-	const result = await exploreBreadthFirst({
+	return exploreBreadthFirst({
 		replay: (path) => replay(bounds, path),
 		enabled: enabledIn,
 		fingerprint: (run) => run.fingerprint(),
 		found: (run) => run.found,
-		visit: (run) => {
-			if (!observed) observed = { ...run.observed };
-			else
-				for (const key of Object.keys(observed) as (keyof Observed)[])
-					observed[key] += run.observed[key];
-		},
+		observed: (run) => run.observed,
 	});
-	return { ...result, observed: observed as unknown as Observed };
 }
 
 /** A violation as the sentence and numbered steps a reader needs, in the code's words. */
