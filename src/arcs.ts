@@ -471,6 +471,12 @@ const scopeFor = (
 	system: systemIndexOfKey(requesterKey),
 });
 
+export const questionKindOf = (question: string): QuestionKind =>
+	question.startsWith("Why is ") ? "unexplained-shortage" : "raiders-on-route";
+
+export const answerFamilyOf = (kind: QuestionKind): JobFamily =>
+	ANSWER_FAMILY[kind];
+
 const answerScopeOf = (arc: Arc): AnswerScope =>
 	scopeFor(arc.kind, arc.requester.carrierKey);
 

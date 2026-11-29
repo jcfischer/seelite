@@ -1131,7 +1131,9 @@ import {
 } from "./cabin-pass";
 import { applyHullQuality, hullFinishId } from "./ship-surface";
 import type { StationInterior } from "./station-interior";
-import { type Station, generateContents } from "./system";
+import { type ArcPlay, type ArcStepOffer, arcsOnDock } from "./arc-play";
+import type { ArcWorld } from "./arcs";
+import { type Station, generateContents, type SystemContents } from "./system";
 import {
 	LiveCockpit,
 	type LeftTab,
@@ -2749,6 +2751,12 @@ class Game {
 	private requestRevision = 0;
 	private requestOffersCacheKey: string | null = null;
 	private requestOffersCache: JobOffer[] = [];
+	private arcOffersKey: string | null = null;
+	private arcOffersCache: ArcStepOffer[] = [];
+	private arcMergedFrom: JobOffer[] | null = null;
+	private arcMergedWith: ArcStepOffer[] | null = null;
+	private arcMerged: JobOffer[] = [];
+	private readonly arcContents = new Map<number, SystemContents>();
 	/** The delivery candidates for one docked station, kept apart from the
 	 *  board's own cache: a market trade moves the deficit a procurement binder
 	 *  reads, and re-binding for that must not regenerate the contents of every
@@ -14442,7 +14450,7 @@ class Game {
 			// first dock. **Before the flush below**, which writes `lastDocked`
 			// — the record a death restores. Banked after it, the credit would
 			// ride only on the next write.
-			this.bankLadders(this.stationKey(stationOf(this.world.system, id)));
+			this.bankLadders(this.stationKey(stationOf(this.world.system, id)), id);
 			// D4's unconditional dock flush, and the one that lays down #89's
 			// `lastDocked` checkpoint — the record a non-permadeath death
 			// restores.
@@ -20523,9 +20531,25 @@ class Game {
 				this.requestOffersCacheKey = key;
 			}
 		}
+		const arcOffers = context
+			? this.arcStepOffers(context, hold.capacityT)
+			: [];
+		let offers: JobOffer[] = context ? this.requestOffersCache : [];
+		if (arcOffers.length > 0) {
+			if (this.arcMergedFrom !== offers || this.arcMergedWith !== arcOffers) {
+				const ids = new Set(arcOffers.map((a) => a.offer.id));
+				this.arcMerged = [
+					...offers.filter((o) => !ids.has(o.id)),
+					...arcOffers.map((a) => a.offer),
+				];
+				this.arcMergedFrom = offers;
+				this.arcMergedWith = arcOffers;
+			}
+			offers = this.arcMerged;
+		}
 		return {
 			state: this.requests,
-			offers: context ? this.requestOffersCache : [],
+			offers,
 			selectedId: this.requestSelectedId,
 			tab: this.requestTab,
 			message: this.requestMessage,
@@ -20615,6 +20639,8 @@ class Game {
 		// an empty one clears the last; every other event leaves the board's
 		// last sentence standing, as it always did.
 		if (cause === "settlement") this.requestMessage = signals?.message ?? "";
+		else if (cause === "dock" && signals?.message)
+			this.requestMessage = signals.message;
 		if (signals?.hullChanged) this.receiveHull(signals.hullChanged);
 		// A refit at a dock moves the bank the ship launches with (#925). A hull
 		// delivered now already took a whole condition. One waiting for the
@@ -20639,6 +20665,63 @@ class Game {
 		}
 		if (effects.save) this.saveDirty();
 		if (effects.redraw) this.updateCockpit();
+	}
+
+	private arcPlay(station: Station, holdT: number): ArcPlay {
+		const record = this.world.system.record;
+		const galaxyIndex = record.galaxy;
+		const envelope = this.commerceWorld.galaxies[galaxyIndex];
+		const contentsOf = (r: SystemRecord): SystemContents => {
+			let c = this.arcContents.get(r.seed);
+			if (!c) {
+				c = generateContents(r);
+				this.arcContents.set(r.seed, c);
+			}
+			return c;
+		};
+		const world: ArcWorld = {
+			galaxyIndex,
+			systems: this.world.galaxy.systems,
+			contentsOf,
+			deficits: envelope.deficits,
+			gameTimeMin: this.world.gameTime / 60,
+			maxJump: this.jumpRangeLy,
+			holdT,
+			bountyTargetOf: (r) =>
+				bountyTargetOf(r, contentsOf(r), envelope, this.world.gameTime),
+			settledAt: (key) =>
+				settledAt(this.requests, {
+					galaxyIndex,
+					carrierKey: key,
+				}),
+		};
+		return { world, site: { record, station } };
+	}
+
+	private arcStepOffers(
+		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
+		holdT: number,
+	): ArcStepOffer[] {
+		const leads = Object.entries(this.requests.arcsById).flatMap(([id, arc]) =>
+			arc.status === "open" &&
+			arc.current.kind === "lead" &&
+			arc.current.requester.carrierKey === context.stationKey
+				? [`${id}@${arc.current.observedAt}`]
+				: [],
+		);
+		if (leads.length === 0) return [];
+		const key = `${context.stationKey}|${leads.join(",")}`;
+		if (key !== this.arcOffersKey) {
+			const play = this.arcPlay(context.station, holdT);
+			this.arcOffersCache = arcsOnDock(
+				this.requests,
+				play.world,
+				play.site,
+				this.world.gameTime,
+			).offers;
+			this.arcOffersKey = key;
+		}
+		return this.arcOffersCache;
 	}
 
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
@@ -20683,6 +20766,16 @@ class Game {
 			action,
 			id,
 			offer: view.offers.find((o) => o.id === id) ?? null,
+			arc:
+				context && action === "report"
+					? this.arcPlay(context.station, view.hold?.capacityT ?? 0)
+					: undefined,
+			arcStepFor:
+				context && action === "accept"
+					? this.arcStepOffers(context, view.hold?.capacityT ?? 0).find(
+							(a) => a.offer.id === id,
+						)?.arcId
+					: undefined,
 			salvagePosting: context
 				? { system: this.world.system.record, station: context.station }
 				: undefined,
@@ -20958,10 +21051,14 @@ class Game {
 	 * Banks the pending credit and the station's first-dock kind (#183 D7), and
 	 * records the capstone if this dock reached it (D8).
 	 */
-	private bankLadders(station: CarrierKey): void {
+	private bankLadders(station: CarrierKey, id: string): void {
 		this.adoptHoldings(
 			applyHoldEvent(this.holdings(), this.commerceWorld, {
 				kind: "dock",
+				arc: this.arcPlay(
+					stationOf(this.world.system, id),
+					holdSummary(this.commander, this.requests).capacityT,
+				),
 				galaxyIndex: this.world.system.record.galaxy,
 				station,
 				at: this.world.gameTime,
