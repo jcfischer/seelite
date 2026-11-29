@@ -65,7 +65,7 @@ import {
 	generateGalaxy,
 } from "../src/galaxy";
 import { GALACTIC_NORMAL } from "../src/galaxy-frame";
-import { type Vec3, dot, lengthSq, normalizeOr, sub } from "../src/vec3";
+import { lengthSq, normalizeOr, sub } from "../src/vec3";
 
 /** Worlds to sweep. Eight galaxies × 256 systems × this, so 40 seeds is ~82k
  *  observers — the scale #100 quoted, chosen to be comparable rather than

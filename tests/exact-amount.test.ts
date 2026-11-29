@@ -311,7 +311,12 @@ describe("checked settlement", () => {
 });
 
 // Typecheck-only contracts; no cross-domain arithmetic may compile.
-function typeContracts(m: Money, s: SignedMoney, g: Mass, p: PriceQuote) {
+export function typeContracts(
+	m: Money,
+	s: SignedMoney,
+	g: Mass,
+	p: PriceQuote,
+) {
 	// @ts-expect-error mass is not money
 	money.add(m, g);
 	// @ts-expect-error signed cash is not a nonnegative cost

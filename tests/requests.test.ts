@@ -8,11 +8,9 @@
  * courier's cargo is the requester's the whole way.
  */
 import { describe, expect, test } from "bun:test";
-import { carrierKey } from "../src/carrier-key";
 import { generateGalaxy } from "../src/galaxy";
 import type { JobOffer } from "../src/jobs";
 import { firstOffer, firstProcurementOffer } from "./helpers/job-board";
-import { recordTrade } from "../src/deficits";
 import {
 	LOST_WITH_SHIP_REASON,
 	type RequestsState,
@@ -25,7 +23,6 @@ import {
 	settledAt,
 	settlementMessage,
 } from "../src/requests";
-import { generateContents } from "../src/system";
 
 const SYSTEMS = generateGalaxy(0x5ee11e, 0).systems;
 
@@ -53,6 +50,43 @@ const context = (
 
 const accept = (state: RequestsState = emptyRequests()) =>
 	requestAction(state, offers, "accept", courier.id, context());
+
+test("reporting one job preserves tracking on another accepted job", () => {
+	const another = { ...courier, id: "another-job" };
+	const second = requestAction(
+		accept().state,
+		[another],
+		"accept",
+		another.id,
+		context(),
+	);
+	expect(second.ok).toBe(true);
+	const tracked = requestAction(
+		second.state,
+		[],
+		"track",
+		another.id,
+		context(),
+	);
+	expect(tracked.ok).toBe(true);
+	const delivered = requestAction(
+		tracked.state,
+		[],
+		"deliver",
+		courier.id,
+		context({ docked: at(courier.reportAt) }),
+	);
+	expect(delivered.ok).toBe(true);
+	const reported = requestAction(
+		delivered.state,
+		[],
+		"report",
+		courier.id,
+		context({ docked: at(courier.reportAt) }),
+	);
+	expect(reported.ok).toBe(true);
+	expect(reported.state.trackedRequestId).toBe(another.id);
+});
 
 describe("§3 — accept, fly, deliver, report, once", () => {
 	test("acceptance happens at the requester and nowhere else", () => {

@@ -45,7 +45,6 @@ import {
 	planeCrossing,
 	repel,
 	requestClearance,
-	slewToward,
 	slotBasis,
 	tickDocking,
 } from "../src/docking";
@@ -57,7 +56,7 @@ import {
 	isAlive,
 } from "../src/ship-condition";
 import { HULL_SPECS } from "../src/hull";
-import { STATION_GEOMETRY, slotPhaseRad } from "../src/station";
+import { STATION_GEOMETRY } from "../src/station";
 import { stationInterior } from "../src/station-interior";
 import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
 import { PLAYER_BASELINE_HULL } from "../src/hull";
@@ -590,6 +589,25 @@ describe("§9.1.9 the clearance state machine", () => {
 		expect(again.clearance).toEqual(granted.clearance);
 		expect(again.berthId).toBe(own);
 		expect(grantLive(again, 30)).toBe(true);
+	});
+
+	test("asking from inside the dock session after the grant lapses keeps the berth the ship is in (#1371)", () => {
+		const granted = requestClearance(newDockingState(), REQ);
+		const own = granted.berthId;
+		expect(own).not.toBeNull();
+		const parked = tickDocking(granted, GRANT_WINDOW_S, {
+			...TRAFFIC,
+			sessionHere: true,
+		});
+		expect(parked.clearance).toEqual({ kind: "none" });
+		expect(parked.berthId).toBe(own);
+		const again = requestClearance(parked, {
+			...REQ,
+			gameTime: GRANT_WINDOW_S + 1,
+			occupied: new Set([own as string]),
+			sessionHere: true,
+		});
+		expect(again).toEqual(parked);
 	});
 
 	test("a live grant does not outrank a refusal (#520)", () => {

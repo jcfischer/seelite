@@ -552,6 +552,7 @@ export class SaveStore {
 	/** Checkpoint snapshots taken whose write has not finished. While one is
 	 *  outstanding the footprints behind it have to be retained. */
 	private outstandingCheckpoints = 0;
+	private unsettledCommitWrites = 0;
 
 	constructor(options: SaveStoreOptions) {
 		this.backend = options.backend;
@@ -733,6 +734,15 @@ export class SaveStore {
 			kinds,
 			blob,
 			checkpointBlob ? { lastDocked: checkpointBlob } : undefined,
+		);
+		this.unsettledCommitWrites += 1;
+		work.then(
+			() => {
+				this.unsettledCommitWrites -= 1;
+			},
+			() => {
+				this.unsettledCommitWrites -= 1;
+			},
 		);
 		// **Adoption runs inside the in-flight chain, before `inFlight`
 		// clears.** A debounced write waiting on that chain resumes only after
@@ -999,6 +1009,17 @@ export class SaveStore {
 	 *  this when the first consumer arrives. */
 	get hasUncertainCommit(): boolean {
 		return this.uncertainCommit !== null;
+	}
+
+	/**
+	 * Whether a commit can still adopt into live state: its write has not
+	 * settled, or its outcome is uncertain. A late landing adopts even after
+	 * the commit answered `failed` or `uncertain`, and the adoption replaces
+	 * the commander the candidate was taken from, so a trade made meanwhile
+	 * would be undone (https://github.com/jcfischer/seelite/issues/1370).
+	 */
+	get commitUnsettled(): boolean {
+		return this.unsettledCommitWrites > 0 || this.uncertainCommit !== null;
 	}
 
 	/**

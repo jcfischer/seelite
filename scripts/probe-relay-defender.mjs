@@ -128,7 +128,7 @@ async function boot() {
 				let maxGapKm = 0;
 				let maxRelKms = 0;
 				let fightFrames = 0;
-				g.keys.add(" ");
+				g.holdKey(" ");
 				let steps = 0;
 				for (; steps < maxSteps && alive(); steps++) {
 					const hull = hullOf();
@@ -177,7 +177,7 @@ async function boot() {
 						}
 					}
 				}
-				g.keys.delete(" ");
+				g.releaseKey(" ");
 				return {
 					key,
 					hullBefore,
@@ -206,7 +206,7 @@ async function boot() {
 				const name = e0.name;
 				const canistersBefore = g.canisters.length;
 				g.targetId = key;
-				g.keys.add(" ");
+				g.holdKey(" ");
 				let steps = 0;
 				for (; steps < maxSteps && g.encounter?.phase === "duel"; steps++) {
 					const r = g.encounter.raider;
@@ -216,7 +216,7 @@ async function boot() {
 					}
 					frame();
 				}
-				g.keys.delete(" ");
+				g.releaseKey(" ");
 				g.throttle = 0;
 				return {
 					steps,

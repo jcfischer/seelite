@@ -275,11 +275,11 @@ try {
 				g.world.ship.vel = { ...contact.velocity };
 				window.__engagementProbe.aimAt(contact.pos, offNoseRad);
 				if (firing) {
-					g.keys.add(" ");
+					g.holdKey(" ");
 					window.__engagementProbe.framesFired++;
-				} else g.keys.delete(" ");
+				} else g.releaseKey(" ");
 				frame();
-				g.keys.delete(" ");
+				g.releaseKey(" ");
 				return true;
 			},
 			/** Nose on `pos`, or `offNoseRad` beside it in the horizontal. */

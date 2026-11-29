@@ -499,11 +499,12 @@ describe("the save", () => {
 		expect(parseWorld(serializeWorld(world))).toEqual(world);
 	});
 
-	test("the schema is 22, and 8 is still read", () => {
+	test("the schema is 23, and 8 is still read", () => {
 		// A literal, so the next bump has to come through here.
-		expect(SAVE_SCHEMA_VERSION).toBe(22);
+		expect(SAVE_SCHEMA_VERSION).toBe(23);
 		expect([...LEGACY_SAVE_SCHEMA_VERSIONS]).toEqual([
 			2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+			22,
 		]);
 	});
 

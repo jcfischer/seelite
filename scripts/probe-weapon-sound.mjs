@@ -67,7 +67,7 @@ const duel = async (weaponsound) => {
 		// The gun cool and the trigger held, for every row that fires.
 		window.__fireGun = () => {
 			g.condition = { ...g.condition, heat: 0, heatLocked: false };
-			g.keys.add(" ");
+			g.holdKey(" ");
 		};
 		const play = g.audio.play.bind(g.audio);
 		g.audio.play = (cue) => {
@@ -179,7 +179,7 @@ const throughShield = (side) => {
 	};
 	const firing = await live(400, () => window.__fireGun());
 	const paused = await live(300, null, true);
-	const released = await live(300, () => window.__seelite.keys.delete(" "));
+	const released = await live(300, () => window.__seelite.releaseKey(" "));
 	check(
 		"on beam, a held trigger holds the beam loop and plays no shot cue",
 		firing.written.beam === 1 && !kinds(firing).includes("laser"),
@@ -221,7 +221,7 @@ const throughShield = (side) => {
 	await page.evaluate(() => {
 		const g = window.__seelite;
 		g.clockHeld = true;
-		g.keys.delete(" ");
+		g.releaseKey(" ");
 		g.targetId = g.raiderContact.id;
 		g.step(g.units.MAX_DT);
 	});

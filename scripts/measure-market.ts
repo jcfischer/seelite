@@ -49,8 +49,6 @@ import {
 	bestResidualBetween,
 	bestRunValueCr,
 	floorRate,
-	forEachLegalPair,
-	residualMarginCr,
 	richestClosablePair,
 	runsToExhaustion,
 	surveyResiduals,

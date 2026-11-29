@@ -242,7 +242,9 @@ export function boundKeys(source: string): Set<string> {
 
 	for (const m of source.matchAll(/case\s+("[^"]+"|[A-Z][A-Z0-9_]*)\s*:/g))
 		add(m[1]);
-	for (const m of source.matchAll(/keys\.has\(("[^"]+"|[A-Za-z_$][\w$]*)\)/g))
+	for (const m of source.matchAll(
+		/keys(?:\.down)?\.has\(("[^"]+"|[A-Za-z_$][\w$]*)\)/g,
+	))
 		add(m[1]);
 	for (const m of source.matchAll(/key === ("[^"]+"|[A-Z][A-Z0-9_]*)/g))
 		add(m[1]);

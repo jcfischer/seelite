@@ -220,7 +220,7 @@ try {
 			true;
 		g.assist = true;
 		g.throttle = 0;
-		g.keys.clear();
+		g.keys.clearAll();
 		for (let i = 0; i < row.containers.length; i++) {
 			const w = g.derelictsAt().find((w) => w.key === row.key);
 			if (!w) break;

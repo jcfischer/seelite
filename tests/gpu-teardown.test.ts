@@ -97,14 +97,6 @@ function withCanvasStub<T>(body: () => T): T {
 	}
 }
 
-/** Watch three.js's own `dispose` event on a set of resources. */
-function watch(resources: Iterable<Disposable>) {
-	const fired = new Set<Disposable>();
-	for (const resource of resources)
-		resource.addEventListener("dispose", () => fired.add(resource));
-	return fired;
-}
-
 const GALAXY = generateGalaxy(20260902, 0);
 
 /** One body visual per class the generator actually produces, built from the

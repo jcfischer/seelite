@@ -1187,6 +1187,11 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-arcs.mjs",
+			"Reports a job, takes the arc lead it offers, docks at the named requester, completes the arc and reads its answer bonus off the credits once.",
+			["arcs", "arc lead", "Requests", "answer bonus", "journal"],
+		),
+		entry(
 			"probe-requests.mjs",
 			"Exercises Requests-tab accept, track, cancel, report, and cockpit cue flows through real inputs.",
 			["requests", "Requests UI", "tracking", "cockpit cue", "panel focus"],

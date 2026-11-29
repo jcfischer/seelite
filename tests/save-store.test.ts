@@ -1,9 +1,4 @@
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment, equipmentNames } from "../src/loadout";
 
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";

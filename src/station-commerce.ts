@@ -64,14 +64,12 @@ import {
 	type Commodity,
 	type MarketStation,
 	type QuoteFn,
-	type UniversalItem,
 	EQUIPMENT,
 	commodity,
 	listsCommodity,
 	marketQuote,
 	marketRow,
 	shelfQuantity,
-	stockResponse,
 	commodityStockResponse,
 } from "./market";
 import { type GateRefusal, type Rungs, gateRefusal } from "./ladder";
@@ -276,6 +274,13 @@ export interface StationCommerceInput {
 	 * hull that can never leave, and no default can know the galaxy.
 	 */
 	hullReach: (hull: HullId) => HullReach;
+	/**
+	 * True while a durable commit is unsettled or uncertain (a refinery
+	 * submission or collection): the till refuses every action, because the
+	 * commit's adoption replaces the commander it was taken from, and a trade
+	 * made in between would be undone (https://github.com/jcfischer/seelite/issues/1370).
+	 */
+	commitPending?: boolean;
 	action: StationAction;
 }
 
@@ -300,6 +305,7 @@ export type ConsoleInput = Omit<StationCommerceInput, "action">;
  * nobody will ever read, and no type says so.
  */
 export type CommerceRefusal =
+	| "commit-pending"
 	| "market-damaged"
 	| "equipment-damaged"
 	| "exclusive-damaged"
@@ -417,18 +423,6 @@ const heldTonnes = (cargo: Readonly<Record<string, number>>): number =>
 		return sum + (good.unit === "t" ? amount : 0);
 	}, 0);
 
-const withCargo = (
-	commander: CommanderState,
-	good: Commodity,
-	delta: number,
-): CommanderState => {
-	const amount = (commander.cargo[good.name] ?? 0) + delta;
-	const cargo = { ...commander.cargo };
-	if (amount === 0) delete cargo[good.name];
-	else cargo[good.name] = amount;
-	return { ...commander, cargo };
-};
-
 /**
  * Take what fits of a scooped canister into the hold (#324 part d), or refuse
  * it when the hold has no room. Tonne goods only. A raider's canister is a
@@ -533,6 +527,7 @@ export function transactAtStation(
 	input: StationCommerceInput,
 	quote: QuoteFn = marketQuote,
 ): StationCommerceResult {
+	if (input.commitPending) return rejected(input, "commit-pending");
 	let result: StationCommerceResult;
 	try {
 		result = stationTransaction(input, quote);

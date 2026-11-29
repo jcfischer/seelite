@@ -94,10 +94,8 @@
  */
 import {
 	type Layout,
-	type Collision,
 	type CommandId,
 	COMMANDS,
-	collisions,
 	DEFAULT_BINDINGS,
 	LAYOUT_NAMES,
 	type LayoutName,

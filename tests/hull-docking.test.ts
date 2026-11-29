@@ -400,8 +400,7 @@ describe("the tolerances hold for the whole roster, with margin", () => {
 			// the hull can track, and every hull has one inside the search range: a
 			// sweep that could not fail would be a ritual.
 			for (const hull of DOCKABLE_HULL_IDS) {
-				const { rpm, type, firstFailure, unbrokenBelow, recovered } =
-					ceilingOf(hull);
+				const { rpm, firstFailure, unbrokenBelow, recovered } = ceilingOf(hull);
 				// A hull that never failed inside the search range would report the top
 				// of the range as its ceiling, which is a broken harness rather than a
 				// limit — so the failure has to be *observed*, not inferred from where

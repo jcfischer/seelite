@@ -13,12 +13,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { carrierKey } from "../src/carrier-key";
-import {
-	accountOf,
-	displayAmount,
-	emptyAccount,
-	withAccount,
-} from "../src/commodity-pools";
+import { accountOf, displayAmount, emptyAccount } from "../src/commodity-pools";
 import { RECOVERY_T_PER_H, SURVEY_LIFETIME_H } from "../src/deposit-state";
 import { money } from "../src/exact-amount";
 import { systemAt } from "../src/galaxy";

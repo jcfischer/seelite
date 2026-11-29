@@ -1,9 +1,4 @@
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment, equipmentNames, stockLoadout } from "../src/loadout";
 /**
  * What a death costs the pilot (#660, built by node #704): commander in,
  * commander out, for each cause — the pod's eject (D2) and a death without

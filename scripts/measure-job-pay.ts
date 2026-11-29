@@ -43,7 +43,7 @@ import {
 	stockResponse,
 } from "../src/market";
 import { carrierKey } from "../src/carrier-key";
-import { type Station, generateContents } from "../src/system";
+import { type Station } from "../src/system";
 
 /** Only for the record type the helpers below take. */
 const SYSTEMS_SHAPE = generateGalaxy(1, 0).systems;

@@ -872,7 +872,7 @@ describe("stepWorld: a ship met before a world impact owns the tick (§4.2, node
 	});
 
 	test("the player meeting a ship first bills the ship and not the star its bounce turned it from", () => {
-		const { flown, you, fleet, clearance, world, dir, vel } = playerFall(true);
+		const { flown, fleet, clearance, world, dir, vel } = playerFall(true);
 		expect(clearance("miner", fleet[0].motion.start.origin)).toBeGreaterThan(
 			0.05,
 		);

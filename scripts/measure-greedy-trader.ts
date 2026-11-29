@@ -315,7 +315,7 @@ const quoteSplitting =
 		eachSide: number,
 		{ quantize = true }: { quantize?: boolean } = {},
 	): QuoteFn =>
-	(mid, tl) => {
+	(mid, _tl) => {
 		// The same step `quoteWithCut` applies — or its absence, on both sides of a
 		// comparison, never one arm with it and the other without. The survey counts
 		// cycles that only the tenth-credit quote closes, so a wedge comparison that

@@ -1020,6 +1020,9 @@
   "scripts/probe-cruise-detour.mjs": {
     "seelite/no-comments": {
       "count": 8
+    },
+    "seelite/probe-reads-page-constants": {
+      "count": 2
     }
   },
   "scripts/probe-cruise-light.mjs": {
@@ -1209,6 +1212,11 @@
       "count": 26
     }
   },
+  "scripts/probe-mining-drill.mjs": {
+    "seelite/probe-reads-page-constants": {
+      "count": 1
+    }
+  },
   "scripts/probe-missiles.mjs": {
     "seelite/no-comments": {
       "count": 2
@@ -1329,6 +1337,9 @@
     },
     "seelite/no-stacked-docs": {
       "count": 4
+    },
+    "seelite/probe-reads-page-constants": {
+      "count": 2
     }
   },
   "scripts/probe-planets.mjs": {
@@ -1350,6 +1361,9 @@
   "scripts/probe-postcard.mjs": {
     "seelite/no-comments": {
       "count": 46
+    },
+    "seelite/probe-reads-page-constants": {
+      "count": 1
     }
   },
   "scripts/probe-production-boot.mjs": {
@@ -1390,6 +1404,9 @@
   "scripts/probe-relay-defender.mjs": {
     "seelite/no-comments": {
       "count": 46
+    },
+    "seelite/probe-reads-page-constants": {
+      "count": 1
     }
   },
   "scripts/probe-relay.mjs": {
@@ -1404,7 +1421,7 @@
   },
   "scripts/probe-save.mjs": {
     "seelite/no-comments": {
-      "count": 281
+      "count": 278
     }
   },
   "scripts/probe-shipyard.mjs": {
@@ -1430,16 +1447,25 @@
   "scripts/probe-station-interior-kit.mjs": {
     "seelite/no-comments": {
       "count": 12
+    },
+    "seelite/probe-reads-page-constants": {
+      "count": 1
     }
   },
   "scripts/probe-station-mouth.mjs": {
     "seelite/no-comments": {
       "count": 19
+    },
+    "seelite/probe-reads-page-constants": {
+      "count": 1
     }
   },
   "scripts/probe-station-route-traffic.mjs": {
     "seelite/no-comments": {
       "count": 31
+    },
+    "seelite/probe-reads-page-constants": {
+      "count": 2
     }
   },
   "scripts/probe-station-visuals.mjs": {
@@ -2390,12 +2416,6 @@
   "src/live-cockpit.ts": {
     "no-nested-ternary": {
       "count": 5
-    },
-    "seelite/no-comments": {
-      "count": 315
-    },
-    "seelite/no-stacked-docs": {
-      "count": 2
     }
   },
   "src/loadout.ts": {
@@ -2432,7 +2452,7 @@
       "count": 27
     },
     "seelite/no-comments": {
-      "count": 4189
+      "count": 4124
     },
     "seelite/no-stacked-docs": {
       "count": 20
@@ -3298,7 +3318,7 @@
       "count": 2
     },
     "seelite/no-comments": {
-      "count": 96
+      "count": 88
     }
   },
   "src/rng.ts": {
@@ -3563,7 +3583,7 @@
   },
   "src/station-proxy.ts": {
     "seelite/no-comments": {
-      "count": 95
+      "count": 75
     }
   },
   "src/station-roster.ts": {
@@ -4461,7 +4481,7 @@
       "count": 1
     },
     "seelite/no-comments": {
-      "count": 76
+      "count": 75
     }
   },
   "tests/greedy-trader-observer.test.ts": {

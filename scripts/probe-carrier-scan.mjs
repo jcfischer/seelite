@@ -204,7 +204,7 @@ try {
 		armScanner();
 		g.stepScan(verb.SCAN_CHARGE_S);
 		const lockOnly = { charge: g.scanHold.chargeS, wrote: !!rowOf()?.scan };
-		g.keys.add(" ");
+		g.holdKey(" ");
 
 		// 2b. **Why is the scan not holding?** The flight test's whole finding: a
 		//    pilot shown `UNKNOWN` cannot tell too-far from off-sight from broken,
@@ -235,9 +235,9 @@ try {
 		g.setAttitude({ x: 0, y: 0, z: -1 }, g.shipUp());
 		g.updateTrafficPresentation(g.world.ship.pos);
 		cue.far = cell();
-		g.keys.delete(" ");
+		g.releaseKey(" ");
 		cue.farReleased = cell();
-		g.keys.add(" ");
+		g.holdKey(" ");
 		g.cycleFireGroup();
 		cue.farLaser = cell();
 		armScanner();
@@ -246,9 +246,9 @@ try {
 		g.headLook = "left";
 		g.updateTrafficPresentation(g.world.ship.pos);
 		cue.looked = cell();
-		g.keys.delete(" ");
+		g.releaseKey(" ");
 		cue.lookedReleased = cell();
-		g.keys.add(" ");
+		g.holdKey(" ");
 		g.cycleFireGroup();
 		cue.lookedLaser = cell();
 		armScanner();
@@ -259,7 +259,7 @@ try {
 		// 3. A charge part-way through, read as the glass shows it.
 		g.stepScan(verb.SCAN_CHARGE_S * 0.62);
 		const charging = paintNow();
-		g.keys.delete(" ");
+		g.releaseKey(" ");
 		const releasedCell = cell(); // same clock, same charge: memo must invalidate
 		g.stepScan(verb.SCAN_CHARGE_S);
 		const released = {
@@ -267,7 +267,7 @@ try {
 			wrote: !!rowOf()?.scan,
 			cell: releasedCell,
 		};
-		g.keys.add(" ");
+		g.holdKey(" ");
 		g.stepScan(verb.SCAN_CHARGE_S * 0.2);
 		const restarted = g.scanHold.chargeS;
 		g.cycleFireGroup();

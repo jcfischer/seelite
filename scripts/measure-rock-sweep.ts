@@ -70,7 +70,7 @@ function spikeConfig(c: (typeof cases)[number]) {
 }
 for (const R of [0.025, 0.04, 0.1, 0.4])
 	for (const name of scenarios)
-		rocks.forEach((rp, k) => {
+		rocks.forEach((_rp, k) => {
 			let s: ReturnType<typeof step>;
 			if (name === "approach" || name === "assistOff") {
 				const d = dirFor(k),

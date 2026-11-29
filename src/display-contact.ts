@@ -1,5 +1,4 @@
 import type { CarrierStanding } from "./carrier-standing";
-import { SCAN_MODULE } from "./market";
 import type { Body } from "./sim";
 import type { TrafficPresence } from "./traffic-engagement";
 import { range } from "./units";

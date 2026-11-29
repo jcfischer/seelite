@@ -15,8 +15,7 @@ import {
 	idleEjectHold,
 	stepEjectHold,
 } from "../src/eject";
-import { releaseHeldKey } from "../src/held-keys";
-import { keyDispatch } from "../src/key-dispatch";
+import { HeldKeys } from "../src/held-keys";
 import {
 	NO_ATTITUDE,
 	bodyAccelerationBound,
@@ -549,12 +548,12 @@ test("a scan that has not started does not announce a scan in progress", () => {
 	// font, and a canvas that says a scan is running when the nose is simply not
 	// on the target teaches a pilot to distrust the cell.
 	const readout = method("computeScanFacts");
-	expect(readout).toContain("this.scanHold.chargeS > 0");
+	expect(readout).toContain("this.leg.scanHold.chargeS > 0");
 	// And a completed charge must not sit on the glass at 100 either: the cell
 	// gives the standing back, which is what keeps the age moving.
 	// The fitted scanner's charge, not the stock one (#977).
-	expect(readout).toContain("this.scanHold.chargeS < scanChargeS");
-	expect(readout).toContain("scanProgress(this.scanHold, scanChargeS)");
+	expect(readout).toContain("this.leg.scanHold.chargeS < scanChargeS");
+	expect(readout).toContain("scanProgress(this.leg.scanHold, scanChargeS)");
 });
 
 test("the charge is broken by leaving flight, not paused by it", () => {
@@ -568,7 +567,7 @@ test("the charge is broken by leaving flight, not paused by it", () => {
 	// The docked branch of `step` is the other way off the tail, and it is the
 	// same failure the pointer delta in that branch was fixed for.
 	const step = method("step");
-	expect(step).toContain("this.scanHold = beginScanHold()");
+	expect(step).toContain("this.leg.scanHold = beginScanHold()");
 });
 
 test("one place names a carrier, and one place derives what the loop needs", () => {
@@ -586,7 +585,7 @@ test("one place names a carrier, and one place derives what the loop needs", () 
 	// The glass and the console share one frame's derivation, because the
 	// manifest is an RNG draw and they ask for the same one every frame.
 	expect(method("scanConsoleRow")).toContain("scan: ScanFacts");
-	expect(method("scanReadout")).toContain("this.scanFacts");
+	expect(method("scanReadout")).toContain("this.leg.scanFacts");
 });
 
 test("the scan cone is measured on the sightline the pilot aims with", () => {
@@ -609,7 +608,9 @@ test("the scan cone is measured on the sightline the pilot aims with", () => {
 	expect(step).toContain(
 		"scanInRange(length(sub(target.pos, this.world.ship.pos)), scanRangeKm)",
 	);
-	expect(step).toContain("scanCompleted(before, this.scanHold, scanChargeS)");
+	expect(step).toContain(
+		"scanCompleted(before, this.leg.scanHold, scanChargeS)",
+	);
 });
 
 // ---------------------------------------------------------------------------
@@ -788,23 +789,23 @@ test("a foreign hauler does not point at a same-id station in this system", () =
 });
 
 function ejectReleaseSubject(hold: EjectHold, down = ["backspace"]) {
-	const keys = new Set(down);
+	const held = new HeldKeys();
+	for (const key of down) held.press(key, key);
+	const keys = { add: (key: string) => held.press(key, key) };
 	const pad = { held: false }; // glossary-ignore: pad
 	const subject = Object.assign(
 		Object.create(
 			methods(["releasePhysicalKey"], {
-				keyDispatch,
-				releaseHeldKey,
 				EJECT_IDLE,
 			}),
 		),
 		{
-			keysPhysicallyDown: keys,
-			physicalKeyCodes: new Map<string, string>(),
+			keysPhysicallyDown: held,
 			ejectHold: hold,
 			// The release handler asks the aggregate physical control. These are
 			// two keyboard sources and the controller; this is not a binding test.
-			ejectDown: () => keys.has("backspace") || keys.has("x") || pad.held, // glossary-ignore: pad
+			ejectDown: () =>
+				held.down.has("backspace") || held.down.has("x") || pad.held, // glossary-ignore: pad
 		},
 	);
 	const release = (key: string) =>

@@ -1,9 +1,4 @@
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment } from "../src/loadout";
 /**
  * Node 443: the one hold projection the trade screen, the delivery's words and
  * the Hold page all read.

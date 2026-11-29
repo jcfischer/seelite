@@ -36,7 +36,9 @@
  *
  * What it does catch is the drift that actually happens: cruise gains a field,
  * the reset is not updated, and nothing says so. That goes red here, on the
- * tier that runs on every push.
+ * tier that runs on every push. A field of `FlightLeg` (`src/flight-leg.ts`)
+ * is out of its reach and needs none: `clearFlightSession` replaces the leg
+ * whole, and `tests/flight-leg.test.ts` proves the replacement is fresh.
  */
 import { expect, test } from "bun:test";
 import { codeOf, methodBodyOf } from "./lib/source-scan";
@@ -111,12 +113,8 @@ const NOT_RESET: Record<string, string> = {
 		"a monotonic count of frames drawn since boot, read by the probes' own " +
 		"boot wait — rewinding it would make `bootedGame` wait again for a page " +
 		"that never left, and nothing in the sim reads it",
-	widestRadiusPx:
-		"#208's cube-size policy, and it is cleared at the top of the body loop " +
-		"on every frame — a reset would be writing a zero the next frame writes " +
-		"anyway, and there is no frame on which it is read before it is written",
 	widestBodyId:
-		"the other half of that policy: which body may hold the large cube pair, " +
+		"#208's cube-size policy: which body may hold the large cube pair, " +
 		"which is last frame's answer by construction. A leg that started with a " +
 		"stale id gives one body the large pair for one frame and then the right " +
 		"one; a jump clears it, because there the id names a body that no longer " +
@@ -294,6 +292,12 @@ test("every exemption names a field the leg path actually writes", () => {
 	// mechanism counts — `audio` is mutated in place, `frames` is incremented.
 	for (const field of Object.keys(NOT_RESET))
 		expect(mutated().has(field) || assigned().has(field)).toBe(true);
+});
+
+test("a jump and a reset replace the flight leg whole", () => {
+	const body = methodBody(main, "clearFlightSession");
+	expect(body).toContain("this.leg = newFlightLeg();");
+	expect(body).not.toMatch(/this\.leg\.[A-Za-z_$][\w$]*\s*=[^=]/);
 });
 
 test("resetFlightToStart hands the world half to sim.ts", () => {

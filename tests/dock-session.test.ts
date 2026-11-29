@@ -38,7 +38,6 @@ import {
 	stationPose,
 } from "../src/sim";
 import { STATION_GEOMETRY } from "../src/station";
-import type { Berth } from "../src/station-interior";
 import { velocityOnOrbit } from "../src/system";
 import { add, dot, length, scale, sub } from "../src/vec3";
 

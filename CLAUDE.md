@@ -171,7 +171,10 @@ Three bind every change, so they stay here:
   nothing reads a position back out of an `Object3D`.
 - **Probes read constants off the page** (`window.__seelite.units`) instead of
   restating them. A probe with its own copy of a constant goes falsely red when
-  the module changes it.
+  the module changes it. `seelite/probe-reads-page-constants`
+  (`scripts/eslint/probe-reads-page-constants.mjs`) catches three shapes of it
+  (a rows count, a `src/units.ts` value, a seed in text); any other copy is
+  still the author's to avoid.
 
 ## Stack
 

@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-	type DesignationScan,
-	type DisplayContact,
-	targetDesignation,
-} from "../src/display-contact";
+import { type DisplayContact, targetDesignation } from "../src/display-contact";
 import type { Body } from "../src/sim";
 import { v3 } from "../src/vec3";
 

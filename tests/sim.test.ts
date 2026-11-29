@@ -33,7 +33,6 @@ import {
 	stepAngular as stepVentAngular,
 	stepFlight as stepVentFlight,
 	flightPerformance,
-	frameMean,
 	steadyFrame,
 } from "../src/sim";
 import { VICINITY_KM, V_GATE_KMS } from "../src/docking";

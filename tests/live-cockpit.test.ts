@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { LAUNCH_HOLD_NOTICE, launchHoldText } from "../src/live-cockpit";
+import type { HoldSummary } from "../src/hold";
+import type { ConsoleMarketRow } from "../src/station-console";
+import {
+	cockpitStructureKey,
+	holdLine,
+	marketRows,
+	LAUNCH_HOLD_NOTICE,
+	type LiveCockpitState,
+	launchHoldText,
+} from "../src/live-cockpit";
 
 test("every held-launch notice reads as a hold (#314)", () => {
 	// The record's type already demands a notice per refusal; what it cannot
@@ -108,4 +117,64 @@ test("the console's held-launch words are the glass's reasons, as they read befo
 		"carrier-in-lane": "LAUNCH HELD — A SHIP IS IN THE LANE",
 		"carrier-queued-ahead": "LAUNCH HELD — A SHIP IS QUEUED AHEAD",
 	});
+});
+
+test("selecting a target does not rebuild the console, and a Requests tab change does (#690)", () => {
+	const state = {
+		visible: true,
+		dockPhase: "docked",
+		headLook: "port",
+		leftTab: "Navigation",
+		rightTab: "Flight",
+		targetId: "a",
+		launchHold: null,
+		requests: { revision: 1, tab: "Current" },
+		firstDay: {
+			current: "launch",
+			text: "",
+			stationLine: null,
+			consoleLine: "Select a station",
+			controls: { keyboard: "", controller: "" },
+			eject: null,
+		},
+		ladders: undefined,
+	} as unknown as LiveCockpitState;
+	const key = cockpitStructureKey(state);
+	expect(cockpitStructureKey({ ...state, targetId: "b" })).toBe(key);
+	expect(
+		cockpitStructureKey({
+			...state,
+			firstDay: { ...state.firstDay, consoleLine: "Request docking" },
+		} as unknown as LiveCockpitState),
+	).toBe(key);
+	expect(
+		cockpitStructureKey({
+			...state,
+			requests: { revision: 1, tab: "Accepted" },
+		} as unknown as LiveCockpitState),
+	).not.toBe(key);
+});
+
+test("a hold figure out of a tampered save prints as a number, never as markup", () => {
+	const tampered = "<img src=x onerror=alert(1)>" as unknown as number;
+	const line = holdLine({
+		usedT: tampered,
+		capacityT: tampered,
+		freeT: tampered,
+		entrustedT: tampered,
+	} as unknown as HoldSummary);
+	expect(line).not.toContain("<img");
+	expect(line).toContain("HOLD NaN / NaN t");
+});
+
+test("the Market row's HELD cell is escaped, never markup", () => {
+	const markup = marketRows([
+		{
+			commodity: { name: "Food", unit: "<img src=x onerror=alert(1)>" },
+			listed: false,
+			held: 2,
+		} as unknown as ConsoleMarketRow,
+	]);
+	expect(markup).not.toContain("<img");
+	expect(markup).toContain("&lt;img");
 });

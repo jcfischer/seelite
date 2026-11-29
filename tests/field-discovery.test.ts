@@ -289,6 +289,7 @@ test("save20 round trips discoveries; authentic save18 begins unknown and refuse
 		commander: newCommanderRecord("courier"),
 	}) as any;
 	raw.saveSchemaVersion = 18;
+	delete raw.commander.requests.arcsById;
 	raw.world.worldSchemaVersion = 4;
 	delete raw.commander.state.accounting;
 	reseal(raw);

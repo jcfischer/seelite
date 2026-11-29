@@ -205,7 +205,7 @@ export interface BootPlan {
  * still discards it.
  */
 export async function planBoot(input: BootInput): Promise<BootPlan> {
-	const { catalog, backend, boot, noSave, querySeed, pinnedSystem } = input;
+	const { catalog, boot, noSave, querySeed, pinnedSystem } = input;
 	const direct = boot === "direct";
 	// A pinned system is a fixture, and a fixture is not a player's afternoon:
 	// see `writesNothing` for why the pin cannot lean on the seed set-aside.

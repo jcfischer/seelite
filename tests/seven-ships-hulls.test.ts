@@ -32,10 +32,7 @@ import {
 	sevenShipFrameName,
 	sevenShipLevelNames,
 } from "../src/seven-ships-hulls";
-import {
-	SEVEN_SHIP_FILES,
-	installShippedSevenShip,
-} from "../scripts/lib/shipped-seven-ships";
+import { SEVEN_SHIP_FILES } from "../scripts/lib/shipped-seven-ships";
 import { useShippedSevenShips } from "./setup/seven-ships-hull";
 import { withProceduralHulls } from "./helpers/procedural-hulls";
 

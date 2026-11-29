@@ -1,6 +1,5 @@
 /** Missile and E.C.M. rules for both sides of a fight (node #874).
  * Flight state is transient; ammunition lives only on the saved fitted rack. */
-import { HULL_SPECS } from "./hull";
 import { type Loadout, moduleRow } from "./loadout";
 import { gradeOutputScale } from "./module-catalog";
 import { npcLoadout } from "./npc-loadout";

@@ -1,3 +1,4 @@
+import { type ArcPlay, arcsOnDock } from "./arc-play";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
 import {
@@ -281,6 +282,8 @@ export type HoldEvent =
 			galaxyIndex: number;
 			/** The world clock, seconds. */
 			at: number;
+			arc?: ArcPlay;
+			arcStepFor?: string;
 	  }
 	/** An accepted till transaction, hull sale included. `Game` prices it
 	 *  through `consoleInput`, the one builder the Shipyard rows share (#583). */
@@ -335,7 +338,13 @@ export type HoldEvent =
 	  }
 	/** A dock: the pending credit banks and the station's first dock is a
 	 *  kind (#183 D7), and the capstone is checked (D8). */
-	| { kind: "dock"; galaxyIndex: number; station: CarrierKey; at: number };
+	| {
+			kind: "dock";
+			galaxyIndex: number;
+			station: CarrierKey;
+			at: number;
+			arc?: ArcPlay;
+	  };
 
 /** What `Game` has to act on beyond adopting the state. A closed set. */
 export interface HoldSignals {
@@ -451,6 +460,8 @@ function settle(
 			holdCapacityT: hold.capacityT,
 			standing: event.standing,
 			equipment: equipmentNames(holdings.commander.loadout),
+			arc: event.arc,
+			arcStepFor: event.arcStepFor,
 		},
 	);
 	const signals = { ...QUIET, message: result.message };
@@ -698,9 +709,13 @@ function dock(
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "dock" }>,
 ): Applied {
+	const arcs = event.arc
+		? arcsOnDock(holdings.requests, event.arc.world, event.arc.site, event.at)
+		: null;
 	return {
 		holdings: {
 			...holdings,
+			requests: arcs?.state ?? holdings.requests,
 			ladders: bankOnDock(holdings.ladders, holdings.ladderPending, {
 				galaxyIndex: event.galaxyIndex,
 				station: event.station,
@@ -710,7 +725,7 @@ function dock(
 			commander: bankRaiderCash(holdings.commander),
 		},
 		world,
-		signals: QUIET,
+		signals: arcs?.message ? { ...QUIET, message: arcs.message } : QUIET,
 	};
 }
 

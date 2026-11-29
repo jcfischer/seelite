@@ -65,7 +65,8 @@ const VK = {
 	F1: 112,
 };
 
-const held = (key) => page.evaluate((k) => window.__seelite.keys.has(k), key);
+const held = (key) =>
+	page.evaluate((k) => window.__seelite.keys.down.has(k), key);
 const state = () =>
 	page.evaluate(() => ({
 		head: window.__seelite.headLook,
@@ -238,7 +239,7 @@ const sim = () =>
 	page.evaluate(() => ({
 		target: window.__seelite.targetId,
 		head: window.__seelite.headLook,
-		keys: [...window.__seelite.keys],
+		keys: [...window.__seelite.keys.down],
 	}));
 const beforeTyping = await sim();
 await page.keyboard.type("cargo 13");

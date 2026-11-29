@@ -67,7 +67,7 @@ try {
 		g.orientation.set(0, 0, 0, 1);
 		g.headLook = "forward";
 		g.condition = fullCondition("miner");
-		g.keys.add(" ");
+		g.holdKey(" ");
 		g.step(0.05);
 		g.render(0);
 		const sameRgb = (a, b) => a.every((v, i) => v === b[i]);
@@ -114,7 +114,7 @@ try {
 			nose: g.nose(),
 			overlay: g.chaseMiningRender,
 		};
-		g.keys.delete(" ");
+		g.releaseKey(" ");
 		return out;
 	});
 	check(
@@ -160,10 +160,10 @@ try {
 	const chase = await page.evaluate(() => {
 		const g = window.__seelite;
 		g.view = "chase";
-		g.keys.add(" ");
+		g.holdKey(" ");
 		g.step(0.05);
 		g.render(0);
-		g.keys.delete(" ");
+		g.releaseKey(" ");
 		return {
 			segments: g.chaseMiningRender,
 			pulse: g.beamRender?.length ?? 0,

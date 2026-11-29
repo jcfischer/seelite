@@ -1,10 +1,5 @@
 import { pairLegacyWorldFixture } from "./legacy-world-fixture";
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment } from "../src/loadout";
 import { describe, expect, test } from "bun:test";
 import { LONG_RANGE_SCANNER } from "../src/market";
 import { fnv1a } from "../src/rng";
@@ -77,7 +72,7 @@ const WRECK_AT = (() => {
 
 describe("node #482 system sweep", () => {
 	test("the new provenance has its own envelope revision", () => {
-		expect(SAVE_SCHEMA_VERSION).toBe(22);
+		expect(SAVE_SCHEMA_VERSION).toBe(23);
 		const world = newWorld(56);
 		const raw = serializeSave({
 			world,

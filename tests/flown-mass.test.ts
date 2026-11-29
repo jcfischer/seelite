@@ -1,6 +1,5 @@
 import {
 	migrateEquipment,
-	equipmentNames,
 	stockLoadout,
 	moduleRow,
 	fittedMassT,
@@ -25,7 +24,6 @@ import {
 
 import { describe, expect, test } from "bun:test";
 import { HULL_IDS, HULL_SPECS, PLAYER_BASELINE_HULL } from "../src/hull";
-import { EQUIPMENT } from "../src/market";
 import { flightPerformance, speedDemand, stepHull } from "../src/sim";
 import {
 	type CommanderState,

@@ -1,9 +1,4 @@
-import {
-	migrateEquipment,
-	equipmentNames,
-	stockLoadout,
-	moduleRow,
-} from "../src/loadout";
+import { migrateEquipment } from "../src/loadout";
 /**
  * #564: the ladder gate on the Equipment tab and at the till (#183 D6, #562
  * D6-D7).

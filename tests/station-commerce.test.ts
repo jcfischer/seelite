@@ -1,5 +1,4 @@
 import {
-	migrateEquipment,
 	equipmentNames,
 	stockLoadout,
 	legacyModule,
@@ -99,6 +98,18 @@ const input = (
 	hullReach: () => ({ ok: true, systems: 1 }) as const,
 	action: { type: "buy-commodity", commodity: "Food" } as const,
 	...overrides,
+});
+
+test("a pending commit refuses every trade and changes nothing (#1370)", () => {
+	const open = transactAtStation(input());
+	expect(open.accepted).toBe(true);
+	const held = transactAtStation(input({ commitPending: true }));
+	expect(held).toEqual({
+		accepted: false,
+		reason: "commit-pending",
+		commander: input().commander,
+		deficits: {},
+	});
 });
 
 test("a hull change sells the skips' ore rather than stranding it", () => {
@@ -1139,7 +1150,6 @@ describe("§5.6 the bid cut, charged by the till", () => {
 		// holds the two sides of the pair against each other rather than trusting the
 		// comment that says they agree: the row's printed SELL column, read back as a
 		// number, is what one unit actually cost the station.
-		const good = commodity("Food");
 		const station = marketStationOf(
 			{ type: "trade", localCarrierId: "label-and-till", blackMarket: true },
 			0x51a7_10,

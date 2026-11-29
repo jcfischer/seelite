@@ -74,11 +74,14 @@ try {
 	const library = page.locator(".lc-fitting-library");
 	const browseState = () =>
 		page.evaluate(() =>
-			JSON.stringify([
-				window.__seelite.commander,
-				document.querySelector(".lc-outfit-panes")?.innerHTML,
-				document.querySelector("[data-live-outfit-preview]")?.textContent,
-			]),
+			JSON.stringify(
+				[
+					window.__seelite.commander,
+					document.querySelector(".lc-outfit-panes")?.innerHTML,
+					document.querySelector("[data-live-outfit-preview]")?.textContent,
+				],
+				(_key, value) => (typeof value === "bigint" ? `${value}n` : value),
+			),
 		);
 	const beforeBrowsing = await browseState();
 	await library.locator("summary").click();

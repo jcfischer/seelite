@@ -108,7 +108,7 @@ const kill = await page.evaluate(async () => {
 		},
 	};
 	const before = g.killExplosions.live().length;
-	g.keys.add(" ");
+	g.holdKey(" ");
 	for (let i = 0; i < 600 && g.encounter; i++) {
 		const r = g.encounter?.raider;
 		if (r) {
@@ -118,7 +118,7 @@ const kill = await page.evaluate(async () => {
 		}
 		frame();
 	}
-	g.keys.delete(" ");
+	g.releaseKey(" ");
 	const live = g.killExplosions.live();
 	const group = g.killExplosions.object;
 	const points = group.children[0] ?? null;
