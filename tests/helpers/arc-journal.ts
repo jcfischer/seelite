@@ -73,6 +73,17 @@ export const opened = (
 	return result.state;
 };
 
+/** Accept the offer `offerId` and bind the arc `id` onto it. */
+export const bindStep = (state: RequestsState, id: string, offerId: string) => {
+	const result = arcAction(act(state, "accept", offerId), {
+		kind: "advance",
+		id,
+		current: { kind: "step", offerId },
+	});
+	expect(result.ok).toBe(true);
+	return result.state;
+};
+
 /** A world-42 save at game time 20 carrying `requests`. */
 export const envelope = (requests: RequestsState) => {
 	const world = newWorld(42);

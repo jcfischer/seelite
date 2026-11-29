@@ -26,6 +26,7 @@ import {
 } from "../src/save-store";
 import {
 	act,
+	bindStep,
 	envelope,
 	finish,
 	lead,
@@ -84,13 +85,7 @@ test("boot migration retains both v22 records on failed commit, then writes v23 
 });
 
 test("arc lead, bound step, cancellation, reacceptance and answer all round trip", () => {
-	let state = roundTrip(opened());
-	state = act(state, "accept", "step-1");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "step-1" },
-	}).state;
+	let state = bindStep(roundTrip(opened()), "origin", "step-1");
 	state = roundTrip(state);
 	state = roundTrip(act(state, "cancel", "step-1"));
 	expect(state.arcsById.origin.status).toBe("dormant");
@@ -109,12 +104,7 @@ test("arc lead, bound step, cancellation, reacceptance and answer all round trip
 		finishedStepOfferIds: ["step-1"],
 		answerPayoutCr: 250,
 	});
-	state = act(state, "accept", "step-2");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "step-2" },
-	}).state;
+	state = bindStep(state, "origin", "step-2");
 	state = act(state, "deliver", "step-2");
 	state = act(state, "report", "step-2");
 	const answer = arcAction(state, {
@@ -157,12 +147,7 @@ test("three unresolved arcs refuse a fourth atomically; drop leaves only a recei
 	expect(refused.message).toMatch(/3.*arcs/i);
 	expect(refused.state).toBe(state);
 	expect(JSON.stringify(state)).toBe(before);
-	state = act(state, "accept", "step");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "a",
-		current: { kind: "step", offerId: "step" },
-	}).state;
+	state = bindStep(state, "a", "step");
 	state = roundTrip(act(state, "cancel", "step"));
 	expect(
 		arcAction(state, {
@@ -282,13 +267,7 @@ test("unknown arc status and nonexistent lead station refuse the envelope withou
 });
 
 test("losing the current step's cargo makes the arc dormant and can be saved", () => {
-	let state = opened();
-	state = act(state, "accept", "step");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "step" },
-	}).state;
+	let state = bindStep(opened(), "origin", "step");
 	state = roundTrip(requestsAfterLostHold(state).state);
 	expect(state.arcsById.origin.status).toBe("dormant");
 	state = roundTrip(act(state, "accept", "step"));
@@ -306,12 +285,7 @@ test("refused arc transitions leave their input untouched", () => {
 	});
 	expect(duplicate.ok).toBe(false);
 	expect(duplicate.state).toBe(state);
-	state = act(state, "accept", "step");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "step" },
-	}).state;
+	state = bindStep(state, "origin", "step");
 	const before = JSON.stringify(state);
 	for (const action of [
 		{ kind: "advance", id: "origin", current: lead },
@@ -700,12 +674,7 @@ test.each([
 });
 
 test("syncing a journal that needs no change returns the same state", () => {
-	let state = act(opened(), "accept", "step");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "step" },
-	}).state;
+	const state = bindStep(opened(), "origin", "step");
 	expect(syncArcRequests(state)).toBe(state);
 	const lone = opened();
 	expect(syncArcRequests(lone)).toBe(lone);
@@ -876,12 +845,7 @@ test("a receipt cannot be continued and an unreported step blocks the arc", () =
 		expect(arcAction(state, action).message).toBe(
 			"Select an unresolved arc first.",
 		);
-	state = act(opened(), "accept", "step");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "step" },
-	}).state;
+	state = bindStep(opened(), "origin", "step");
 	for (const action of [
 		{ kind: "advance", id: "origin", current: lead },
 		{ kind: "answer", id: "origin", answer: "Early" },
@@ -931,12 +895,7 @@ test("a fourth open arc is refused by the cap and a dropped slot admits it", () 
 });
 
 test("a dormant arc can be dropped but not answered or advanced, and reaccepting reopens it", () => {
-	let state = act(opened(), "accept", "step");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "step" },
-	}).state;
+	let state = bindStep(opened(), "origin", "step");
 	state = act(state, "cancel", "step");
 	expect(state.arcsById.origin.status).toBe("dormant");
 	expect(
@@ -965,12 +924,7 @@ test("a dormant arc can be dropped but not answered or advanced, and reaccepting
 });
 
 test("dropping an arc counts its finished steps, including a reported current step", () => {
-	let state = act(opened(), "accept", "s1");
-	state = arcAction(state, {
-		kind: "advance",
-		id: "origin",
-		current: { kind: "step", offerId: "s1" },
-	}).state;
+	let state = bindStep(opened(), "origin", "s1");
 	state = act(state, "deliver", "s1");
 	state = act(state, "report", "s1");
 	const dropped = arcAction(state, { kind: "drop", id: "origin" });

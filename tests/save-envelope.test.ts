@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { arcAction } from "../src/arc-journal";
 import { emptyRequests, type RequestsState } from "../src/requests";
 import {
-	act,
+	bindStep,
 	envelope as arcEnvelope,
 	finish,
 	opened,
@@ -656,12 +656,7 @@ describe("the arc journal in the save (node #1342)", () => {
 	test("open, stepping, answered and dropped arcs round trip through the save", () => {
 		let requests = finish(opened(), "other");
 		requests = opened(requests, "other");
-		requests = act(requests, "accept", "step");
-		requests = arcAction(requests, {
-			kind: "advance",
-			id: "origin",
-			current: { kind: "step", offerId: "step" },
-		}).state;
+		requests = bindStep(requests, "origin", "step");
 		requests = finish(requests, "third");
 		requests = opened(requests, "third");
 		requests = arcAction(requests, {
