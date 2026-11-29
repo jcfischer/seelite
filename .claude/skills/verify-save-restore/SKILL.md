@@ -5,7 +5,7 @@ description: Model-check Seelite's save, checkpoint and death-restore path. Use 
 
 # Verify the save and death-restore path
 
-`tests/save-restore-model.test.ts` is an explicit-state, breadth-first model checker. It drives the **real** `SaveStore` over a fake IndexedDB whose every write and read stays pending until an event settles it, and it tries every order of the events below within fixed bounds. No TLA+ toolchain: it is TypeScript under bun, so it runs in the unit tier and in CI's shards.
+`tests/save-restore-model.test.ts` is an explicit-state, breadth-first model checker. It drives the **real** `SaveStore` over a fake IndexedDB whose every write and read stays pending until an event settles it, and it tries every order of the events below within fixed bounds. No TLA+ toolchain: it is TypeScript under bun, so it runs in the unit tier and in CI's shards. The search itself is `exploreBreadthFirst` (`tests/helpers/model-check.ts`), shared with `verify-docking`.
 
 ## The four promises
 

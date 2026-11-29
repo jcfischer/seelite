@@ -1085,6 +1085,13 @@ import {
 	playerLaneWait,
 } from "./station-traffic";
 import {
+	cancelHeldLaunch,
+	heldLaunchStep,
+	type LaunchHold,
+	type PlayerLaneRequest,
+	pressLaunch,
+} from "./launch-hold";
+import {
 	projectParkedTrafficActor,
 	projectSystemTrafficAuthority,
 	type TrafficCruiseCache,
@@ -3357,12 +3364,8 @@ class Game {
 	readonly trafficPlayerTimeline: TrafficArbitrationEvent[] = [];
 	/** Completed and active Carrier lane commitments retained for canonical replay. */
 	private readonly trafficCarrierTimeline: TrafficArbitrationEvent[] = [];
-	private readonly playerLaneRequests = new Map<
-		string,
-		{ readyAt: number; movement: "arrival" | "launch" }
-	>();
-	/** A launch Traffic refused, waiting for the lane (#314). */
-	private launchHold: { stationId: string; refusal: LaneRefusal } | null = null;
+	private readonly playerLaneRequests = new Map<string, PlayerLaneRequest>();
+	private launchHold: LaunchHold | null = null;
 	/**
 	 * The parked review fleet, gated on `?fleet`.
 	 *
@@ -14560,27 +14563,18 @@ class Game {
 		if (this.refinerySaving) return false;
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
 		const stationId = this.dock.stationId;
-		const pending = this.playerLaneRequests.get(stationId);
-		const readyAt =
-			pending?.movement === "launch" ? pending.readyAt : this.world.gameTime;
-		this.playerLaneRequests.set(stationId, {
-			readyAt,
-			movement: "launch",
-		});
-		const refusal = this.trafficLaneRefusal(stationId, readyAt, "launch");
-		if (refusal) {
-			// **Held, not dropped (#314).** A refused press used to delete the
-			// request, so nothing on screen said why and every retry went to the
-			// back of the queue. The request keeps its first `readyAt`, which is its
-			// place in `playerWinsLane`'s order, and `stepHeldLaunch` retries it.
-			// The reason the old code deleted it still stands — a request nobody
-			// will act on makes every later Traffic tick lose — so a hold ends on
-			// cancel and on any step the ship is not docked at that station.
-			this.launchHold = { stationId, refusal };
+		const press = pressLaunch(
+			this.playerLaneRequests,
+			stationId,
+			this.world.gameTime,
+			(readyAt) => this.trafficLaneRefusal(stationId, readyAt, "launch"),
+		);
+		if (press.kind === "held") {
+			this.launchHold = press.hold;
 			return false;
 		}
 		this.launchHold = null;
-		this.playerLaneRequests.delete(stationId);
+		const { readyAt } = press;
 		this.dock = requestLaunch(
 			this.dock,
 			this.apertureFrameOf(this.dock.stationId),
@@ -14624,8 +14618,7 @@ class Game {
 		const hold = this.launchHold;
 		if (!hold) return;
 		this.launchHold = null;
-		if (this.playerLaneRequests.get(hold.stationId)?.movement === "launch")
-			this.playerLaneRequests.delete(hold.stationId);
+		cancelHeldLaunch(this.playerLaneRequests, hold);
 	}
 
 	/**
@@ -14638,8 +14631,7 @@ class Game {
 	private stepHeldLaunch() {
 		const hold = this.launchHold;
 		if (!hold) return;
-		if (this.dock.phase !== "docked" || this.dock.stationId !== hold.stationId)
-			this.cancelLaunch();
+		if (heldLaunchStep(hold, this.dock) === "cancel") this.cancelLaunch();
 		else this.launch();
 	}
 
