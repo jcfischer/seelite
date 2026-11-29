@@ -734,6 +734,19 @@ export function holdLine(hold: HoldSummary): string {
 	return `<p class="lc-station-hold" data-live-station-hold>HOLD ${n(hold.usedT)} / ${n(hold.capacityT)} t · ${n(hold.freeT)} t free${entrustedClause(hold.entrustedT, " · ")}</p>`;
 }
 
+function outfittingButtonOwnsKey(event: KeyboardEvent): boolean {
+	return (
+		(event.key === "Enter" || event.key === " ") &&
+		event.target instanceof HTMLButtonElement &&
+		event.target.closest("[data-live-outfitting]") !== null
+	);
+}
+
+// Inline display, because the hidden attribute loses to the display .lc-readout sets: https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/hidden
+function showReadout(readout: HTMLElement, shown: boolean): void {
+	readout.style.display = shown ? "" : "none";
+}
+
 export class LiveCockpit {
 	private readonly root: HTMLElement;
 	private lastKey = "";
@@ -810,12 +823,7 @@ export class LiveCockpit {
 		// Native button activation belongs to outfitting, not to the ship's
 		// Enter-to-launch binding. Leave keyup bubbling so held keys release.
 		this.root.addEventListener("keydown", (event) => {
-			if (
-				(event.key === "Enter" || event.key === " ") &&
-				event.target instanceof HTMLButtonElement &&
-				event.target.closest("[data-live-outfitting]")
-			)
-				event.stopPropagation();
+			if (outfittingButtonOwnsKey(event)) event.stopPropagation();
 		});
 		// Delegation keeps clicks live after a structural render is replaced.
 		this.root.addEventListener("click", (event) => {
@@ -1712,7 +1720,7 @@ export class LiveCockpit {
 		// `.lc-readout` sets a display of its own, and an attribute loses to a
 		// class rule — the #311 badge showed on every page that way.
 		if (elements.duel) {
-			elements.duel.style.display = state.duel ? "" : "none";
+			showReadout(elements.duel, !!state.duel);
 			const duel = state.duel;
 			if (duel) {
 				if (elements.duelFore) elements.duelFore.textContent = duel.fore;
@@ -1725,7 +1733,7 @@ export class LiveCockpit {
 		// #364's reading. Same inline-`display` rule as the duel block above:
 		// `.lc-readout` sets its own display, so the `hidden` attribute would lose.
 		if (elements.scanReadout) {
-			elements.scanReadout.style.display = state.scan ? "" : "none";
+			showReadout(elements.scanReadout, !!state.scan);
 			const scan = state.scan;
 			if (scan) {
 				if (elements.scanName) elements.scanName.textContent = scan.name;
