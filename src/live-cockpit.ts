@@ -606,6 +606,37 @@ function showReadout(readout: HTMLElement, shown: boolean): void {
 	readout.style.display = shown ? "" : "none";
 }
 
+/** The station console's Market tab body. */
+export function marketRows(rows: readonly ConsoleMarketRow[]): string {
+	const row = (entry: ConsoleMarketRow) => {
+		const display = marketDisplayValues(entry);
+		const name = escapeHtml(display.name);
+		const held = escapeHtml(display.held ?? "");
+		if (!entry.listed)
+			return `<div class="lc-station-row" data-live-market-row="${name}" data-live-listed="false"><span>${name}</span><span class="lc-station-cell">—</span><span class="lc-station-cell">—</span><span class="lc-station-cell">—</span><span class="lc-station-cell" data-live-held>${held}</span></div>`;
+		const buy = display.buy;
+		const sell = display.sell;
+		const stock = escapeHtml(display.shelf ?? "");
+		const shelfMark =
+			display.shelfMark === null
+				? ""
+				: `<b class="lc-station-max" data-live-shelf-max title="${escapeHtml(SHELF_MAX_TITLE)}"> ${display.shelfMark}</b>`;
+		const priceDelta =
+			display.priceDelta === null
+				? ""
+				: `<small class="lc-station-delta">${display.priceDelta}</small>`;
+		const stockDelta =
+			display.quantityDelta === null
+				? ""
+				: `<small class="lc-station-delta">${display.quantityDelta}</small>`;
+		const actions = entry.commodity.sellOnly
+			? `<button class="lc-station-action" type="button" data-live-station-action="sell-commodity" data-live-station-name="${name}">SELL</button>`
+			: `<button class="lc-station-action" type="button" data-live-station-action="buy-commodity" data-live-station-name="${name}">BUY</button><button class="lc-station-action" type="button" data-live-station-action="sell-commodity" data-live-station-name="${name}">SELL</button>`;
+		return `<div class="lc-station-row" data-live-market-row="${name}" data-live-listed="true"><span>${name}</span><span class="lc-station-cell" data-live-buy>${buy}${priceDelta}</span><span class="lc-station-cell lc-station-bid" data-live-sell>${sell}</span><span class="lc-station-cell" data-live-shelf>${stock}${shelfMark}${stockDelta}</span><span class="lc-station-cell" data-live-held>${held}</span><span>${actions}</span></div>`;
+	};
+	return `<div class="lc-station-market" data-live-station-market><div class="lc-station-row lc-station-head"><span>GOOD</span><span class="lc-station-cell">BUY</span><span class="lc-station-cell">SELL</span><span class="lc-station-cell">SHELF</span><span class="lc-station-cell">HELD</span><span>ACTION</span></div>${rows.map(row).join("")}</div>`;
+}
+
 export class LiveCockpit {
 	private readonly root: HTMLElement;
 	private lastKey = "";
@@ -1408,7 +1439,7 @@ export class LiveCockpit {
 		let body: string;
 		if (stationConsole.tab === "Requests") body = requestsBody(state.requests);
 		else if (stationConsole.tab === "Market")
-			body = this.market(stationConsole.market);
+			body = marketRows(stationConsole.market);
 		else if (stationConsole.tab === "Refinery" && stationConsole.refinery)
 			body = this.refinery(stationConsole.refinery);
 		else if (stationConsole.tab === "Shipyard" && stationConsole.shipyard)
@@ -1488,36 +1519,6 @@ export class LiveCockpit {
 			? `<div class="lc-refinery-notice" data-live-refinery-notice role="status">${escapeHtml(view.notice)}</div>`
 			: "";
 		return `<div class="lc-refinery" data-live-refinery><nav class="lc-tabs" aria-label="refinery views"><button class="lc-tab" type="button" data-live-refinery-action="view-submit" aria-selected="${view.view === "submit"}">Submit</button><button class="lc-tab" type="button" data-live-refinery-action="view-jobs" aria-selected="${view.view === "jobs"}">Jobs & collection</button></nav><p class="lc-refinery-status" data-live-refinery-status>${status} · QUEUE ${view.queueCount}/8</p>${notice}${body}</div>`;
-	}
-
-	private market(rows: readonly ConsoleMarketRow[]) {
-		const row = (entry: ConsoleMarketRow) => {
-			const display = marketDisplayValues(entry);
-			const name = escapeHtml(display.name);
-			const held = escapeHtml(display.held ?? "");
-			if (!entry.listed)
-				return `<div class="lc-station-row" data-live-market-row="${name}" data-live-listed="false"><span>${name}</span><span class="lc-station-cell">—</span><span class="lc-station-cell">—</span><span class="lc-station-cell">—</span><span class="lc-station-cell" data-live-held>${held}</span></div>`;
-			const buy = display.buy;
-			const sell = display.sell;
-			const stock = escapeHtml(display.shelf ?? "");
-			const shelfMark =
-				display.shelfMark === null
-					? ""
-					: `<b class="lc-station-max" data-live-shelf-max title="${escapeHtml(SHELF_MAX_TITLE)}"> ${display.shelfMark}</b>`;
-			const priceDelta =
-				display.priceDelta === null
-					? ""
-					: `<small class="lc-station-delta">${display.priceDelta}</small>`;
-			const stockDelta =
-				display.quantityDelta === null
-					? ""
-					: `<small class="lc-station-delta">${display.quantityDelta}</small>`;
-			const actions = entry.commodity.sellOnly
-				? `<button class="lc-station-action" type="button" data-live-station-action="sell-commodity" data-live-station-name="${name}">SELL</button>`
-				: `<button class="lc-station-action" type="button" data-live-station-action="buy-commodity" data-live-station-name="${name}">BUY</button><button class="lc-station-action" type="button" data-live-station-action="sell-commodity" data-live-station-name="${name}">SELL</button>`;
-			return `<div class="lc-station-row" data-live-market-row="${name}" data-live-listed="true"><span>${name}</span><span class="lc-station-cell" data-live-buy>${buy}${priceDelta}</span><span class="lc-station-cell lc-station-bid" data-live-sell>${sell}</span><span class="lc-station-cell" data-live-shelf>${stock}${shelfMark}${stockDelta}</span><span class="lc-station-cell" data-live-held>${held}</span><span>${actions}</span></div>`;
-		};
-		return `<div class="lc-station-market" data-live-station-market><div class="lc-station-row lc-station-head"><span>GOOD</span><span class="lc-station-cell">BUY</span><span class="lc-station-cell">SELL</span><span class="lc-station-cell">SHELF</span><span class="lc-station-cell">HELD</span><span>ACTION</span></div>${rows.map(row).join("")}</div>`;
 	}
 
 	private shipyard(

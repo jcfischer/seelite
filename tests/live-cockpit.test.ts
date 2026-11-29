@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { HoldSummary } from "../src/hold";
+import type { ConsoleMarketRow } from "../src/station-console";
 import {
 	cockpitStructureKey,
 	holdLine,
+	marketRows,
 	LAUNCH_HOLD_NOTICE,
 	type LiveCockpitState,
 	launchHoldText,
@@ -145,8 +147,20 @@ test("a hold figure out of a tampered save prints as a number, never as markup",
 		usedT: tampered,
 		capacityT: tampered,
 		freeT: tampered,
-		entrustedT: 0,
+		entrustedT: tampered,
 	} as unknown as HoldSummary);
 	expect(line).not.toContain("<img");
 	expect(line).toContain("HOLD NaN / NaN t");
+});
+
+test("the Market row's HELD cell is escaped, never markup", () => {
+	const markup = marketRows([
+		{
+			commodity: { name: "Food", unit: "<img src=x onerror=alert(1)>" },
+			listed: false,
+			held: 2,
+		} as unknown as ConsoleMarketRow,
+	]);
+	expect(markup).not.toContain("<img");
+	expect(markup).toContain("&lt;img");
 });
