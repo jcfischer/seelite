@@ -21,22 +21,12 @@ const SCREAMING = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
 const DOTTED = /^([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)\.([A-Za-z_][A-Za-z0-9_]*)$/;
 const FILE_EXTENSION = /^(md|ts|mjs|js|json|html|css|glb|png|txt)$/;
 
-function markdownFiles(dir: string): string[] {
+function filesUnder(dir: string, keep: (path: string) => boolean): string[] {
 	return readdirSync(dir)
 		.flatMap((name) => {
 			const path = join(dir, name);
-			if (statSync(path).isDirectory()) return markdownFiles(path);
-			return path.endsWith(".md") ? [path] : [];
-		})
-		.sort();
-}
-
-function sourceFiles(dir: string): string[] {
-	return readdirSync(dir)
-		.flatMap((name) => {
-			const path = join(dir, name);
-			if (statSync(path).isDirectory()) return sourceFiles(path);
-			return /\.(ts|mjs|js)$/.test(path) ? [path] : [];
+			if (statSync(path).isDirectory()) return filesUnder(path, keep);
+			return keep(path) ? [path] : [];
 		})
 		.sort();
 }
@@ -81,43 +71,54 @@ export function inlineSpans(markdown: string): DocSpan[] {
 	return spans;
 }
 
-/** What the source tree defines, read once: each file's text, and every
- *  name a declaration or an object key introduces. */
+/** What `src/` defines, read once: the files that declare each name (by a
+ *  declaration keyword or an export list), the names bound by `import * as`,
+ *  and the keys, fields and accessors each file's text introduces. */
 export interface SourceIndex {
 	readonly root: string;
-	readonly declared: ReadonlySet<string>;
+	readonly declaredIn: ReadonlyMap<string, readonly string[]>;
 	readonly namespaces: ReadonlySet<string>;
-	readonly text: string;
+	readonly membersOf: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+const DECLARATION =
+	/\b(?:const|let|var|enum|class|function\*?|type|interface|namespace)\s+([A-Za-z_$][\w$]*)/g;
+const MEMBER =
+	/(?:^|[\s{,])([A-Za-z_$][\w$]*)\s*[:(,}]|\bget\s+([A-Za-z_$][\w$]*)|\b([A-Za-z_$][\w$]*)\s*=/gm;
+
+/** Reads every `.ts`, `.mjs` and `.js` file under `root/src` into a {@link SourceIndex}. */
 export function sourceIndex(root: string): SourceIndex {
-	const text = sourceFiles(join(root, "src"))
-		.map((f) => readFileSync(f, "utf8"))
-		.join("\n");
-	const declared = new Set<string>();
+	const declaredIn = new Map<string, string[]>();
 	const namespaces = new Set<string>();
-	for (const m of text.matchAll(
-		/\b(?:const|let|var|enum|class|function\*?|type|interface|namespace)\s+([A-Za-z_$][\w$]*)/g,
-	))
-		declared.add(m[1]);
-	for (const m of text.matchAll(/\bimport\s+\*\s+as\s+([A-Za-z_$][\w$]*)/g))
-		namespaces.add(m[1]);
-	for (const m of text.matchAll(/\bexport\s*\{([^}]*)\}/g))
-		for (const part of m[1].split(","))
-			declared.add(
-				part
-					.trim()
-					.split(/\s+as\s+/)
-					.pop() ?? "",
-			);
-	return { root, declared, namespaces, text };
-}
-
-function hasMember(text: string, member: string): boolean {
-	return new RegExp(
-		`(?:^|[\\s{,])${member}\\s*[:(,}]|\\bget\\s+${member}\\b|\\b${member}\\s*=`,
-		"m",
-	).test(text);
+	const membersOf = new Map<string, Set<string>>();
+	const declare = (name: string, file: string) => {
+		const files = declaredIn.get(name) ?? [];
+		if (!files.includes(file)) files.push(file);
+		declaredIn.set(name, files);
+	};
+	for (const path of filesUnder(join(root, "src"), (p) =>
+		/\.(ts|mjs|js)$/.test(p),
+	)) {
+		const file = relative(root, path);
+		const text = readFileSync(path, "utf8");
+		for (const m of text.matchAll(DECLARATION)) declare(m[1], file);
+		for (const m of text.matchAll(/\bexport\s*\{([^}]*)\}/g))
+			for (const part of m[1].split(","))
+				declare(
+					part
+						.trim()
+						.split(/\s+as\s+/)
+						.pop() ?? "",
+					file,
+				);
+		for (const m of text.matchAll(/\bimport\s+\*\s+as\s+([A-Za-z_$][\w$]*)/g))
+			namespaces.add(m[1]);
+		membersOf.set(
+			file,
+			new Set([...text.matchAll(MEMBER)].map((m) => m[1] ?? m[2] ?? m[3])),
+		);
+	}
+	return { root, declaredIn, namespaces, membersOf };
 }
 
 /** Why `span` names nothing in the tree, or undefined when it resolves or is
@@ -136,27 +137,29 @@ export function missOf(span: string, index: SourceIndex): string | undefined {
 			: undefined;
 	}
 	if (SCREAMING.test(span))
-		return index.declared.has(span) ? undefined : "defined nowhere in src/";
+		return index.declaredIn.has(span) ? undefined : "defined nowhere in src/";
 	const dotted = DOTTED.exec(span);
 	if (
 		dotted &&
 		!FILE_EXTENSION.test(dotted[2]) &&
 		!index.namespaces.has(dotted[1])
 	) {
-		if (!index.declared.has(dotted[1]))
-			return `${dotted[1]} is defined nowhere in src/`;
-		return hasMember(index.text, dotted[2])
+		const files = index.declaredIn.get(dotted[1]);
+		if (!files) return `${dotted[1]} is defined nowhere in src/`;
+		return files.some((f) => index.membersOf.get(f)?.has(dotted[2]))
 			? undefined
-			: `${dotted[1]} has no member ${dotted[2]} anywhere in src/`;
+			: `${dotted[1]} has no member ${dotted[2]} in ${files.join(", ")}`;
 	}
 	return undefined;
 }
 
 /** Every unresolved code reference in `docs/specs/**\/*.md` and `CONTEXT.md`. */
-export function docMisses(root: string): DocMiss[] {
-	const index = sourceIndex(root);
+export function docMisses(
+	root: string,
+	index: SourceIndex = sourceIndex(root),
+): DocMiss[] {
 	const docs = [
-		...markdownFiles(join(root, "docs", "specs")),
+		...filesUnder(join(root, "docs", "specs"), (p) => p.endsWith(".md")),
 		join(root, "CONTEXT.md"),
 	];
 	return docs.flatMap((path) => {

@@ -18,6 +18,7 @@ import {
 
 const ROOT = join(import.meta.dir, "..");
 const BASELINE_FILE = "tests/doc-identifiers-baseline.json";
+const REPO = sourceIndex(ROOT);
 
 function baseline(): Map<string, Set<string>> {
 	const raw = JSON.parse(
@@ -30,7 +31,7 @@ const sentence = (m: DocMiss) =>
 	`${m.doc}:${m.line} cites \`${m.identifier}\`, which ${m.why}: fix the doc to name what the code calls it, or rename the code back`;
 
 describe("a code reference in a spec names something in the tree", () => {
-	const misses = docMisses(ROOT);
+	const misses = docMisses(ROOT, REPO);
 
 	test("docs/specs and CONTEXT.md cite no missing path, line or constant beyond the baseline", () => {
 		const known = baseline();
@@ -38,7 +39,7 @@ describe("a code reference in a spec names something in the tree", () => {
 		expect(fresh.map(sentence)).toEqual([]);
 	});
 
-	test("the baseline only shrinks: an entry that now resolves is removed", () => {
+	test("a baselined entry that now resolves is deleted from the baseline", () => {
 		const stale = [...baseline()].flatMap(([doc, ids]) =>
 			[...ids]
 				.filter(
@@ -86,6 +87,10 @@ describe("missOf", () => {
 			"export const ring = new THREE.Mesh();",
 		].join("\n"),
 	);
+	writeFileSync(
+		join(root, "src", "rift.ts"),
+		"export const ARRIVAL_RIFT = { radius: 1 };\n",
+	);
 	const index = sourceIndex(root);
 	rmSync(root, { recursive: true, force: true });
 
@@ -99,22 +104,28 @@ describe("missOf", () => {
 
 	test("a member, constant or object the source lacks is a miss", () => {
 		expect(missOf("WITCHSPACE.RING_HULL_RATIO", index)).toBe(
-			"WITCHSPACE has no member RING_HULL_RATIO anywhere in src/",
+			"WITCHSPACE has no member RING_HULL_RATIO in src/witchspace.ts",
 		);
 		expect(missOf("RING_HULL_RATIO", index)).toBe("defined nowhere in src/");
-		expect(missOf("ARRIVAL_RIFT.radiusReaches", index)).toBe(
-			"ARRIVAL_RIFT is defined nowhere in src/",
+		expect(missOf("CROSSING.openS", index)).toBe(
+			"CROSSING is defined nowhere in src/",
+		);
+	});
+
+	test("a member counts only on the file that declares its object", () => {
+		expect(missOf("ARRIVAL_RIFT.radius", index)).toBeUndefined();
+		expect(missOf("WITCHSPACE.radius", index)).toBe(
+			"WITCHSPACE has no member radius in src/witchspace.ts",
 		);
 	});
 
 	test("a path resolves only to a file that exists and has the cited line", () => {
-		const repo = sourceIndex(ROOT);
-		expect(missOf("src/units.ts", repo)).toBeUndefined();
-		expect(missOf("src/units.ts:1", repo)).toBeUndefined();
-		expect(missOf("src/no-such-module.ts", repo)).toBe("no such file");
-		expect(missOf("scripts/probe-all.mjs:999999", repo)).toMatch(
+		expect(missOf("src/units.ts", REPO)).toBeUndefined();
+		expect(missOf("src/units.ts:1", REPO)).toBeUndefined();
+		expect(missOf("src/no-such-module.ts", REPO)).toBe("no such file");
+		expect(missOf("scripts/probe-all.mjs:999999", REPO)).toMatch(
 			/^line 999999 is past the file's \d+ lines$/,
 		);
-		expect(missOf("src/units.ts:1-999999", repo)).toMatch(/^line 999999/);
+		expect(missOf("src/units.ts:1-999999", REPO)).toMatch(/^line 999999/);
 	});
 });
