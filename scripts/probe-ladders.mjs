@@ -84,7 +84,10 @@ try {
 	const rows = await page
 		.locator('[data-live-panel="right"] [data-live-ladder]')
 		.count();
-	check("it lists three ladders", rows === 3, `${rows}`);
+	const ladders = await page.evaluate(
+		async () => (await import("/src/ladder.ts")).LADDERS.length,
+	);
+	check("it lists every ladder", rows === ladders, `${rows}/${ladders}`);
 	const combatInFlight = await ladderRow("combat");
 	check(
 		"this flight's pending kill credit, set directly, shows as unbanked (the kill paths are probe-raider-consequence's)",

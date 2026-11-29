@@ -267,10 +267,14 @@ try {
 		.evaluateAll((rows) =>
 			rows.map((r) => r.getAttribute("data-live-market-row")),
 		);
+	const cargoGoods = await page.evaluate(
+		async () => (await import("/src/market.ts")).CARGO_COMMODITIES.length,
+	);
 	check(
 		"the reloaded docked market lists every good, ore included",
-		marketRows.length === 32 && marketRows.some((name) => name.includes("ore")),
-		JSON.stringify(marketRows),
+		marketRows.length === cargoGoods &&
+			marketRows.some((name) => name.includes("ore")),
+		`${marketRows.length}/${cargoGoods} ${JSON.stringify(marketRows)}`,
 	);
 	const reloadToMarket = async ({ holdClock }) => {
 		await page.goto(gameUrl(origin, { seed: 0x5ee11e, raider: "off" }));
