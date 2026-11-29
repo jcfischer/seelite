@@ -102,7 +102,7 @@ try {
 	await page.keyboard.up("ArrowUp");
 	check(
 		"Requests key release clears a flight key held before opening",
-		await page.evaluate(() => !window.__seelite.keys.has("arrowup")),
+		await page.evaluate(() => !window.__seelite.keys.down.has("arrowup")),
 	);
 
 	const rows = page.locator(

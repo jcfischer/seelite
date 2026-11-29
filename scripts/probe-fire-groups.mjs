@@ -156,9 +156,9 @@ for (const width of [900, 390]) {
 		};
 		g.armedFireGroup.reset();
 		g.condition = fullCondition("patrol");
-		g.keys.add(" ");
+		g.keys.press(" ", "");
 		g.step(0.05);
-		g.keys.delete(" ");
+		g.keys.route({ key: " ", code: "", down: false });
 		g.render(0);
 		const rows = [g.commander.loadout.h1, g.commander.loadout.h2].map(
 			moduleRow,

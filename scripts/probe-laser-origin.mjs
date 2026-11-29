@@ -46,10 +46,10 @@ try {
 				g.view = view;
 				g.setHeadLook("forward");
 				g.condition = fullCondition(g.flownHull);
-				g.keys.add(" ");
+				g.keys.press(" ", "");
 				g.step(g.units.MAX_DT);
 				g.render(0);
-				g.keys.delete(" ");
+				g.keys.route({ key: " ", code: "", down: false });
 
 				return g.armedFireGroup.current(g.fireGroups);
 			}

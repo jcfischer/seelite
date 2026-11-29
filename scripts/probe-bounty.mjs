@@ -166,7 +166,7 @@ await page.evaluate(async () => {
 		shoot(maxSteps) {
 			const r0 = g.relayReadout();
 			g.targetId = r0.view.key;
-			g.keys.add(" ");
+			g.keys.press(" ", "");
 			let steps = 0;
 			for (; steps < maxSteps; steps++) {
 				const r = g.relayReadout();
@@ -176,7 +176,7 @@ await page.evaluate(async () => {
 				g.setAttitude({ x: t.x - p.x, y: t.y - p.y, z: t.z - p.z }, g.shipUp());
 				frame();
 			}
-			g.keys.delete(" ");
+			g.keys.route({ key: " ", code: "", down: false });
 			return {
 				steps,
 				condition: g.relayReadout().view.condition,

@@ -254,13 +254,13 @@ try {
 			await window.__standOff(1);
 			const before = g.surveyState().row?.surface ?? 0;
 			const dt = g.units.MAX_DT;
-			g.keys.add(" ");
+			g.keys.press(" ", "");
 			let rock = null;
 			for (let s = 0; s < 40 && g.miningLog.released < 2; s += dt) {
 				g.step(dt);
 				rock ??= g.miningLog.cutRockId;
 			}
-			g.keys.delete(" ");
+			g.keys.route({ key: " ", code: "", down: false });
 			for (let i = 0; i < 2; i++)
 				await new Promise((r) => requestAnimationFrame(r));
 			return {
@@ -327,7 +327,7 @@ try {
 			const R = window.__rockRadiusKm;
 			const V = g.nearScene.position.constructor;
 			const tried = [];
-			g.keys.add(" ");
+			g.keys.press(" ", "");
 			for (let k = 0; k < 24; k++) {
 				const th = (k / 24) * Math.PI * 2;
 				const off = 0.97 * R;
@@ -346,11 +346,11 @@ try {
 					for (let i = 0; i < 2; i++)
 						await new Promise((r) => requestAnimationFrame(r));
 					const out = { k, R, impact: g.impactRender, beam: g.miningBeam };
-					g.keys.delete(" ");
+					g.keys.route({ key: " ", code: "", down: false });
 					return out;
 				}
 			}
-			g.keys.delete(" ");
+			g.keys.route({ key: " ", code: "", down: false });
 			return { R, tried };
 		});
 		check(
@@ -363,7 +363,7 @@ try {
 			const dt = g.units.MAX_DT;
 			await window.__standOff(1);
 			g.view = "chase";
-			g.keys.add(" ");
+			g.keys.press(" ", "");
 			for (let i = 0; i < 3; i++) g.step(dt);
 			for (let i = 0; i < 2; i++)
 				await new Promise((r) => requestAnimationFrame(r));
@@ -376,7 +376,7 @@ try {
 		await page.screenshot({ path: "probe-shots/mining-survey/chase.png" });
 		await page.evaluate(() => {
 			const g = window.__seelite;
-			g.keys.delete(" ");
+			g.keys.route({ key: " ", code: "", down: false });
 			g.view = "cockpit";
 		});
 		check(

@@ -396,10 +396,10 @@ try {
 					contact.pos,
 					{ ...contact.velocity },
 				);
-				g.keys.add(" ");
+				g.keys.press(" ", "");
 				window.__witnessProbe.framesFired++;
 				frame();
-				g.keys.delete(" ");
+				g.keys.route({ key: " ", code: "", down: false });
 				return true;
 			},
 			/** What the game says about its own aim. Read on three frames out of

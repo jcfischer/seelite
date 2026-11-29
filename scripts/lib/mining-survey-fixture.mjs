@@ -12,7 +12,7 @@ export async function placeMiningSurvey(page, mode = "navigation") {
 		const time = Math.max(g.world.gameTime, D.SURVEY_LIFETIME_H * 3600 + 100);
 		Sim.advanceWorldClock(g.world, time - g.world.gameTime);
 		g.commerceWorld = W.advanceTo(g.commerceWorld, time);
-		g.keys.clear();
+		g.keys.clearAll();
 		g.view = "cockpit";
 		g.setHeadLook("forward");
 		g.fitPrototypeMiningLaser(true);

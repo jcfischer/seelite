@@ -187,7 +187,7 @@ const fired = await page.evaluate(() => {
 	// anything; heat only rises on a step the gun fired. Read before the
 	// raider-present guard, so this row tests the trigger and not the fight.
 	let fired = false;
-	g.keys.add(" ");
+	g.keys.press(" ", "");
 	I.steps(20, () => {
 		if (g.condition.heat > 0) fired = true;
 		const r = g.encounter?.raider;
@@ -199,7 +199,7 @@ const fired = await page.evaluate(() => {
 		};
 		g.setAttitude(to, g.shipUp());
 	});
-	g.keys.delete(" ");
+	g.keys.route({ key: " ", code: "", down: false });
 	return {
 		start,
 		end: g.encounter?.raider ? I.pool(g.encounter.raider.condition) : null,
@@ -244,9 +244,9 @@ const broke = await page.evaluate(() => {
 	// the tracking and it never recaptures, so one frame of yaw input stands for
 	// that touch. Held for the whole turn, the key yawed against the placed turn
 	// and the two cancelled.
-	g.keys.add("d");
+	g.keys.press("d", "");
 	g.step(I.dt);
-	g.keys.delete("d");
+	g.keys.route({ key: "d", code: "", down: false });
 	I.steps(4, () => {
 		// A yaw about the ship's own up axis. Rotating about the world's y axis
 		// instead turns an inclined nose by only `rate × √(1 − n.y²)` — which is

@@ -113,9 +113,9 @@ await stopLoop(page);
 // freezing the scene and toggling its tracer for the pixel comparison.
 const fired = await page.evaluate(() => {
 	const g = window.__seelite;
-	g.keys.add(" ");
+	g.keys.press(" ", "");
 	g.step(g.units.MAX_DT);
-	g.keys.delete(" ");
+	g.keys.route({ key: " ", code: "", down: false });
 	return g.gunFeedback.tracerLeftS > 0;
 });
 check("the player fires a fitted gun before measuring its tracer", fired);

@@ -212,14 +212,14 @@ const run = await page.evaluate(() => {
 				},
 			},
 		};
-		g.keys.add(" ");
+		g.keys.press(" ", "");
 		for (let i = 0; i < 600 && g.encounter; i++) {
 			const r = g.encounter?.raider;
 			if (r)
 				g.setAttitude(sub(r.flight.ship.pos, g.world.ship.pos), g.shipUp());
 			frame();
 		}
-		g.keys.delete(" ");
+		g.keys.route({ key: " ", code: "", down: false });
 		if (!g.canisters.length) return { error: "no canisters" };
 		const first = g.canisters[0];
 		const killedAt = g.world.gameTime;

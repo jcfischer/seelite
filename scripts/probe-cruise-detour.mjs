@@ -87,9 +87,9 @@ const result = await page.evaluate(() => {
 	// Reproduce the detour's turn hold. Throttle-down must take over at zero,
 	// not be overwritten to full before the player input is applied.
 	g.throttle = 0;
-	g.keys.add("control");
+	g.keys.press("control", "");
 	g.step(dt);
-	g.keys.delete("control");
+	g.keys.route({ key: "control", code: "", down: false });
 	const cancelled = g.detour === null;
 	const throttleDownDidNotLaunch = g.throttle < 0.1;
 	g.resetFlightToStart();
