@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { forwardFlightLeg, newFlightLeg } from "../../src/flight-leg";
 import { repoPath } from "./source-scan";
 
 export const mainSource = ts.createSourceFile(
@@ -80,16 +81,42 @@ export function renderStatementSlice(
 		.join("\n");
 }
 
-/** `Game`'s named methods and getters, on a prototype with no constructor. */
+const ownLeg = (subject: object, leg: unknown) =>
+	Object.defineProperty(subject, "leg", {
+		value: leg,
+		writable: true,
+		configurable: true,
+		enumerable: true,
+	});
+
+/**
+ * `Game`'s named methods and getters, on a prototype with no constructor.
+ * The prototype carries `Game`'s leg forwarding, and an instance's first
+ * touch of `leg` gives it a fresh one, so a fake built with `Object.assign`
+ * sets leg fields by their old names as the browser handle does.
+ */
 export function gameMethods(
 	names: string[],
 	bindings: Record<string, unknown> = {},
 ): any {
-	return bind(
+	const prototype = bind(
 		transpile(`class Subject { ${names.map(gameMethodSource).join("\n")} }`),
 		"Subject.prototype",
-		bindings,
+		{ newFlightLeg, ...bindings },
 	);
+	Object.defineProperty(prototype, "leg", {
+		configurable: true,
+		get(this: object) {
+			const leg = newFlightLeg();
+			ownLeg(this, leg);
+			return leg;
+		},
+		set(this: object, leg: unknown) {
+			ownLeg(this, leg);
+		},
+	});
+	forwardFlightLeg(prototype);
+	return prototype;
 }
 
 /** One of `main.ts`'s top-level function declarations. */
