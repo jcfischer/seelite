@@ -49,7 +49,7 @@ try {
 				g.keys.press(" ", "");
 				g.step(g.units.MAX_DT);
 				g.render(0);
-				g.keys.route({ key: " ", code: "", down: false });
+				g.releaseKey(" ");
 
 				return g.armedFireGroup.current(g.fireGroups);
 			}

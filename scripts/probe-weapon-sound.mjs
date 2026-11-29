@@ -179,9 +179,7 @@ const throughShield = (side) => {
 	};
 	const firing = await live(400, () => window.__fireGun());
 	const paused = await live(300, null, true);
-	const released = await live(300, () =>
-		window.__seelite.keys.route({ key: " ", code: "", down: false }),
-	);
+	const released = await live(300, () => window.__seelite.releaseKey(" "));
 	check(
 		"on beam, a held trigger holds the beam loop and plays no shot cue",
 		firing.written.beam === 1 && !kinds(firing).includes("laser"),
@@ -223,7 +221,7 @@ const throughShield = (side) => {
 	await page.evaluate(() => {
 		const g = window.__seelite;
 		g.clockHeld = true;
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		g.targetId = g.raiderContact.id;
 		g.step(g.units.MAX_DT);
 	});

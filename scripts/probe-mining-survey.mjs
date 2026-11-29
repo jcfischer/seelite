@@ -260,7 +260,7 @@ try {
 				g.step(dt);
 				rock ??= g.miningLog.cutRockId;
 			}
-			g.keys.route({ key: " ", code: "", down: false });
+			g.releaseKey(" ");
 			for (let i = 0; i < 2; i++)
 				await new Promise((r) => requestAnimationFrame(r));
 			return {
@@ -346,11 +346,11 @@ try {
 					for (let i = 0; i < 2; i++)
 						await new Promise((r) => requestAnimationFrame(r));
 					const out = { k, R, impact: g.impactRender, beam: g.miningBeam };
-					g.keys.route({ key: " ", code: "", down: false });
+					g.releaseKey(" ");
 					return out;
 				}
 			}
-			g.keys.route({ key: " ", code: "", down: false });
+			g.releaseKey(" ");
 			return { R, tried };
 		});
 		check(
@@ -376,7 +376,7 @@ try {
 		await page.screenshot({ path: "probe-shots/mining-survey/chase.png" });
 		await page.evaluate(() => {
 			const g = window.__seelite;
-			g.keys.route({ key: " ", code: "", down: false });
+			g.releaseKey(" ");
 			g.view = "cockpit";
 		});
 		check(

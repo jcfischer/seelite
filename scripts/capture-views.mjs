@@ -777,7 +777,7 @@ const PLACERS = {
 						g.step(dt);
 						g.render(dt);
 					}
-					g.keys.route({ key: " ", code: "", down: false });
+					g.releaseKey(" ");
 					if (g.encounter || !g.lastExit.endsWith("destroyed"))
 						throw new Error(
 							`duel placer: the raider did not die for the aftermath (${g.lastExit}, head ${g.headLook})`,

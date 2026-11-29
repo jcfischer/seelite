@@ -80,21 +80,35 @@ interface Run {
 	readonly seen: { -readonly [K in keyof HeldKeysObserved]: number };
 }
 
+/** A plain key event's facts, with `more` laid over them. */
+export const keyFacts = (
+	key: string,
+	code: string,
+	down: boolean,
+	more: Partial<KeyEventFacts> = {},
+): KeyEventFacts => ({
+	key,
+	code,
+	down,
+	repeat: false,
+	altKey: false,
+	ctrlKey: false,
+	metaKey: false,
+	editable: false,
+	...more,
+});
+
 const facts = (
 	k: PhysicalKey,
 	down: boolean,
 	variant: Variant,
 	repeat = false,
-): KeyEventFacts => ({
-	key: variant === "option" ? k.optionKey : k.key,
-	code: k.code,
-	down,
-	repeat,
-	altKey: variant === "option",
-	ctrlKey: false,
-	metaKey: variant === "meta",
-	editable: false,
-});
+): KeyEventFacts =>
+	keyFacts(variant === "option" ? k.optionKey : k.key, k.code, down, {
+		repeat,
+		altKey: variant === "option",
+		metaKey: variant === "meta",
+	});
 
 function clearFlight(run: Run, game: () => void) {
 	if (run.keys.down.size > 0) run.seen.clearWithKeyHeld += 1;

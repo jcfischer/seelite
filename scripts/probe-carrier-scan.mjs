@@ -235,7 +235,7 @@ try {
 		g.setAttitude({ x: 0, y: 0, z: -1 }, g.shipUp());
 		g.updateTrafficPresentation(g.world.ship.pos);
 		cue.far = cell();
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		cue.farReleased = cell();
 		g.keys.press(" ", "");
 		g.cycleFireGroup();
@@ -246,7 +246,7 @@ try {
 		g.headLook = "left";
 		g.updateTrafficPresentation(g.world.ship.pos);
 		cue.looked = cell();
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		cue.lookedReleased = cell();
 		g.keys.press(" ", "");
 		g.cycleFireGroup();
@@ -259,7 +259,7 @@ try {
 		// 3. A charge part-way through, read as the glass shows it.
 		g.stepScan(verb.SCAN_CHARGE_S * 0.62);
 		const charging = paintNow();
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		const releasedCell = cell(); // same clock, same charge: memo must invalidate
 		g.stepScan(verb.SCAN_CHARGE_S);
 		const released = {

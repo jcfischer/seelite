@@ -277,9 +277,9 @@ try {
 				if (firing) {
 					g.keys.press(" ", "");
 					window.__engagementProbe.framesFired++;
-				} else g.keys.route({ key: " ", code: "", down: false });
+				} else g.releaseKey(" ");
 				frame();
-				g.keys.route({ key: " ", code: "", down: false });
+				g.releaseKey(" ");
 				return true;
 			},
 			/** Nose on `pos`, or `offNoseRad` beside it in the horizontal. */

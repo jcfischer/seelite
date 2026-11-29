@@ -115,7 +115,7 @@ const fired = await page.evaluate(() => {
 	const g = window.__seelite;
 	g.keys.press(" ", "");
 	g.step(g.units.MAX_DT);
-	g.keys.route({ key: " ", code: "", down: false });
+	g.releaseKey(" ");
 	return g.gunFeedback.tracerLeftS > 0;
 });
 check("the player fires a fitted gun before measuring its tracer", fired);

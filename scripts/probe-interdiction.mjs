@@ -199,7 +199,7 @@ const fired = await page.evaluate(() => {
 		};
 		g.setAttitude(to, g.shipUp());
 	});
-	g.keys.route({ key: " ", code: "", down: false });
+	g.releaseKey(" ");
 	return {
 		start,
 		end: g.encounter?.raider ? I.pool(g.encounter.raider.condition) : null,
@@ -246,7 +246,7 @@ const broke = await page.evaluate(() => {
 	// and the two cancelled.
 	g.keys.press("d", "");
 	g.step(I.dt);
-	g.keys.route({ key: "d", code: "", down: false });
+	g.releaseKey("d");
 	I.steps(4, () => {
 		// A yaw about the ship's own up axis. Rotating about the world's y axis
 		// instead turns an inclined nose by only `rate × √(1 − n.y²)` — which is

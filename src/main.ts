@@ -2442,6 +2442,18 @@ class Game {
 	releaseHeldKeys() {
 		this.keys.clearAll();
 	}
+	releaseKey(key: string) {
+		this.keys.route({
+			key,
+			code: "",
+			down: false,
+			repeat: false,
+			altKey: false,
+			ctrlKey: false,
+			metaKey: false,
+			editable: false,
+		});
+	}
 	/** How many keys the game currently believes are down — what `probe-boot`
 	 *  asserts on, since "the ship kept flying" is otherwise only a comment. */
 	get heldKeyCount() {

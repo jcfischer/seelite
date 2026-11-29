@@ -813,7 +813,7 @@ try {
 			g.keys.clearAll();
 			g.keys.press("shift", "");
 			g.step(1);
-			g.keys.route({ key: "shift", code: "", down: false });
+			g.releaseKey("shift");
 			return g.throttle;
 		};
 		const stationThrottle = {

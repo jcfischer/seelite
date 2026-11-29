@@ -132,7 +132,7 @@ const holdOff = (deg) =>
 			g.render(dt);
 			if (g.gunAim) widest = Math.max(widest, angle(g.gunAim, g.weaponAim()));
 		}
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		const after = g.encounter?.raider
 			? pool(g.encounter.raider.condition)
 			: null;

@@ -89,7 +89,7 @@ const result = await page.evaluate(() => {
 	g.throttle = 0;
 	g.keys.press("control", "");
 	g.step(dt);
-	g.keys.route({ key: "control", code: "", down: false });
+	g.releaseKey("control");
 	const cancelled = g.detour === null;
 	const throttleDownDidNotLaunch = g.throttle < 0.1;
 	g.resetFlightToStart();

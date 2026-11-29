@@ -399,7 +399,7 @@ try {
 				g.keys.press(" ", "");
 				window.__witnessProbe.framesFired++;
 				frame();
-				g.keys.route({ key: " ", code: "", down: false });
+				g.releaseKey(" ");
 				return true;
 			},
 			/** What the game says about its own aim. Read on three frames out of

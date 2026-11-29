@@ -342,7 +342,7 @@ try {
 			if (Math.round(s / 2) !== Math.round((s - dt) / 2))
 				await window.__standOff(1);
 		}
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		for (let i = 0; i < 2; i++)
 			await new Promise((r) => requestAnimationFrame(r));
 		return {
@@ -593,7 +593,7 @@ try {
 		const debit = g.rockDepositRow(seatNow().ref)?.deep ?? 0;
 		g.keys.press(" ", "");
 		for (let t = 0; t < 6; t += dt) g.step(dt);
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		const ref = seatNow().ref;
 		const out = {
 			id,

@@ -176,7 +176,7 @@ await page.evaluate(async () => {
 				g.setAttitude({ x: t.x - p.x, y: t.y - p.y, z: t.z - p.z }, g.shipUp());
 				frame();
 			}
-			g.keys.route({ key: " ", code: "", down: false });
+			g.releaseKey(" ");
 			return {
 				steps,
 				condition: g.relayReadout().view.condition,

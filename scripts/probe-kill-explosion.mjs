@@ -118,7 +118,7 @@ const kill = await page.evaluate(async () => {
 		}
 		frame();
 	}
-	g.keys.route({ key: " ", code: "", down: false });
+	g.releaseKey(" ");
 	const live = g.killExplosions.live();
 	const group = g.killExplosions.object;
 	const points = group.children[0] ?? null;

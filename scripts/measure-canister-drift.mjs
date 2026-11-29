@@ -219,7 +219,7 @@ const run = await page.evaluate(() => {
 				g.setAttitude(sub(r.flight.ship.pos, g.world.ship.pos), g.shipUp());
 			frame();
 		}
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		if (!g.canisters.length) return { error: "no canisters" };
 		const first = g.canisters[0];
 		const killedAt = g.world.gameTime;

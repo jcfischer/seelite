@@ -177,7 +177,7 @@ async function boot() {
 						}
 					}
 				}
-				g.keys.route({ key: " ", code: "", down: false });
+				g.releaseKey(" ");
 				return {
 					key,
 					hullBefore,
@@ -216,7 +216,7 @@ async function boot() {
 					}
 					frame();
 				}
-				g.keys.route({ key: " ", code: "", down: false });
+				g.releaseKey(" ");
 				g.throttle = 0;
 				return {
 					steps,

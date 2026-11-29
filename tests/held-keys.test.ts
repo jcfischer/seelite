@@ -2,24 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_BINDINGS, isHeld } from "../src/commands";
 import { clearOnFocusLoss, HeldKeys } from "../src/held-keys";
 import type { KeyEventFacts } from "../src/key-dispatch";
-import { ModelDocument } from "./helpers/held-keys-model";
-
-const facts = (
-	key: string,
-	code: string,
-	down: boolean,
-	more: Partial<KeyEventFacts> = {},
-): KeyEventFacts => ({
-	key,
-	code,
-	down,
-	repeat: false,
-	altKey: false,
-	ctrlKey: false,
-	metaKey: false,
-	editable: false,
-	...more,
-});
+import { keyFacts as facts, ModelDocument } from "./helpers/held-keys-model";
 
 const fly = (held: HeldKeys) => ({
 	press(key: string, code: string) {

@@ -210,7 +210,7 @@ await page.evaluate(async () => {
 				g.setAttitude({ x: t.x - p.x, y: t.y - p.y, z: t.z - p.z }, g.shipUp());
 				frame();
 			}
-			g.keys.route({ key: " ", code: "", down: false });
+			g.releaseKey(" ");
 			return { hullBefore, steps, killedAt: g.world.gameTime };
 		},
 		/** A jump to the nearest other system and back, through the shipped
@@ -840,7 +840,7 @@ const pulse = await page.evaluate(() => {
 	g.setAttitude({ x: t.x - p.x, y: t.y - p.y, z: t.z - p.z }, g.shipUp());
 	g.keys.press(" ", "");
 	window.__relayProbe.frame();
-	g.keys.route({ key: " ", code: "", down: false });
+	g.releaseKey(" ");
 	return window.__relayProbe.readout();
 });
 check(
@@ -1122,7 +1122,7 @@ const tenderKill = await page.evaluate(async () => {
 		);
 		frame();
 	}
-	g.keys.route({ key: " ", code: "", down: false });
+	g.releaseKey(" ");
 	const env = g.saveEnvelope().world.galaxies[g.world.system.record.galaxy];
 	// The kill's own time, off the saved episode: the loop has stepped once
 	// more by the time it notices the tender is gone.
@@ -1235,7 +1235,7 @@ const secondVisit = await page.evaluate(async (killedAt) => {
 		);
 		probe.frame();
 	}
-	g.keys.route({ key: " ", code: "", down: false });
+	g.releaseKey(" ");
 	const pools = (t) => (t ? { fore: t.fore, aft: t.aft, hull: t.hull } : null);
 	const worn = pools(g.relayReadout().tender);
 	g.world.gameTime = arrival + relay.RELAY_REPAIR_S + 5;

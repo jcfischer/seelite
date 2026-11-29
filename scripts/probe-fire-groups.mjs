@@ -158,7 +158,7 @@ for (const width of [900, 390]) {
 		g.condition = fullCondition("patrol");
 		g.keys.press(" ", "");
 		g.step(0.05);
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		g.render(0);
 		const rows = [g.commander.loadout.h1, g.commander.loadout.h2].map(
 			moduleRow,

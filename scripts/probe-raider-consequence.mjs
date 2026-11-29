@@ -133,7 +133,7 @@ const kill = await page.evaluate(async () => {
 		}
 		frame();
 	}
-	g.keys.route({ key: " ", code: "", down: false });
+	g.releaseKey(" ");
 	return {
 		key,
 		name,

@@ -114,7 +114,7 @@ try {
 			nose: g.nose(),
 			overlay: g.chaseMiningRender,
 		};
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		return out;
 	});
 	check(
@@ -163,7 +163,7 @@ try {
 		g.keys.press(" ", "");
 		g.step(0.05);
 		g.render(0);
-		g.keys.route({ key: " ", code: "", down: false });
+		g.releaseKey(" ");
 		return {
 			segments: g.chaseMiningRender,
 			pulse: g.beamRender?.length ?? 0,
