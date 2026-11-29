@@ -630,6 +630,13 @@ const OWNERS = Object.freeze({
 		"src/relay-mesh.ts",
 		"src/relay-cue.ts",
 	],
+	"probe-arcs.mjs": [
+		"scripts/probe-arcs.mjs",
+		"src/arc-play.ts",
+		"src/arc-journal.ts",
+		"src/arcs.ts",
+		"src/requests.ts",
+	],
 	"probe-requests.mjs": [
 		"scripts/probe-requests.mjs",
 		"src/requests.ts",

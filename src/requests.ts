@@ -19,7 +19,9 @@
  *
  * No Three.js: a journal is arithmetic and text.
  */
+import { type ArcPlay, arcAfterReport } from "./arc-play";
 import {
+	arcAction,
 	type JournalArc,
 	parseArcJournal,
 	syncArcRequests,
@@ -409,6 +411,8 @@ export interface RequestContext {
 	/** The commander's fitted equipment, read against `offerRequirements`
 	 *  at acceptance (request contract §2). */
 	equipment: readonly string[];
+	arc?: ArcPlay;
+	arcStepFor?: string;
 }
 
 /** The name a non-cargo job's target was posted under. The union has two
@@ -512,6 +516,13 @@ export function requestAction(
 	if (!offer || !Number.isFinite(ctx.now) || ctx.now < offer.observedAt)
 		return refuse("This offer is no longer available.");
 
+	if (action === "drop-arc") {
+		const dropped = arcAction(state, { kind: "drop", id });
+		return dropped.ok
+			? done(dropped.state, "Arc dropped. Nothing is paid for it.")
+			: refuse(dropped.message);
+	}
+
 	if (action === "retain")
 		return done(
 			{
@@ -608,10 +619,29 @@ export function requestAction(
 				issuedOrdinal: ordinal,
 			};
 		}
-		return done(
-			{ ...state, byId: { ...state.byId, [id]: request }, entrustedByLotId },
-			acceptedMessage(offer, request),
-		);
+		let accepted: RequestsState = {
+			...state,
+			byId: { ...state.byId, [id]: request },
+			entrustedByLotId,
+		};
+		if (ctx.arcStepFor !== undefined) {
+			const arc = state.arcsById[ctx.arcStepFor];
+			if (
+				!arc ||
+				arc.status !== "open" ||
+				arc.current.kind !== "lead" ||
+				arc.current.requester.carrierKey !== offer.requester.carrierKey
+			)
+				return refuse("This step is no longer on offer.");
+			const advanced = arcAction(accepted, {
+				kind: "advance",
+				id: ctx.arcStepFor,
+				current: { kind: "step", offerId: id },
+			});
+			if (!advanced.ok) return refuse(advanced.message);
+			accepted = advanced.state;
+		}
+		return done(accepted, acceptedMessage(offer, request));
 	}
 
 	if (action === "return-entrusted") {
@@ -756,32 +786,42 @@ export function requestAction(
 		request.status = "completed";
 		request.settledAt = ctx.now;
 		const cargo = cargoOf(terms);
+		const reported: RequestsState = {
+			...state,
+			byId: { ...state.byId, [id]: request },
+			trackedRequestId:
+				state.trackedRequestId === id ? null : state.trackedRequestId,
+		};
+		const arcs = ctx.arc
+			? arcAfterReport(
+					reported,
+					id,
+					{
+						...ctx.arc.world,
+						settledAt: (key) =>
+							settledAt(reported, {
+								galaxyIndex: terms.requester.galaxyIndex,
+								carrierKey: key,
+							}),
+					},
+					ctx.arc.site,
+					ctx.now,
+				)
+			: null;
+		const paid = cargo
+			? settlementMessage({
+					tonnes: cargo.tonnes,
+					goodName: cargo.goodName,
+					entrusted: cargo.entrusted,
+					rewardCr: terms.rewardCr,
+					remainingT: ctx.cargo[cargo.goodName] ?? 0,
+				})
+			: `Paid ${terms.rewardCr} Cr for destroying the ${targetNameOf(terms)}.`;
 		return done(
+			arcs?.state ?? reported,
+			`${paid}${arcs?.message ? ` ${arcs.message}` : ""}`,
 			{
-				...state,
-				byId: { ...state.byId, [id]: request },
-				trackedRequestId:
-					state.trackedRequestId === id ? null : state.trackedRequestId,
-			},
-			// **What the settlement moved** (#446). The report paid `N Cr` and
-			// the manifest never appeared, so a delivery and a sale looked
-			// identical from the cockpit. The remainder is read off `ctx.cargo`,
-			// which is the pilot's own hold at the moment of the report — the
-			// delivery's delta has already been applied by then.
-			cargo
-				? settlementMessage({
-						// Named rather than spread from the operand. A spread would
-						// carry `kind` in too, and the leak this whole change pins
-						// at the save boundary is the same mistake one call deeper.
-						tonnes: cargo.tonnes,
-						goodName: cargo.goodName,
-						entrusted: cargo.entrusted,
-						rewardCr: terms.rewardCr,
-						remainingT: ctx.cargo[cargo.goodName] ?? 0,
-					})
-				: `Paid ${terms.rewardCr} Cr for destroying the ${targetNameOf(terms)}.`,
-			{
-				rewardCr: terms.rewardCr,
+				rewardCr: terms.rewardCr + (arcs?.answerCr ?? 0),
 				// §4's mark lands exactly here, with the settlement, so a repeated
 				// Report — refused above as terminal — cannot write it twice.
 				mark: jobMark(terms),

@@ -1,4 +1,8 @@
 import { npcLoadout } from "../src/npc-loadout";
+import {
+	opened as openedArc,
+	offer as arcOpening,
+} from "./helpers/arc-journal";
 import { migrateEquipment, makeModule } from "../src/loadout";
 /**
  * #626: the law that applies a pilot's act to their **Holdings**, at the
@@ -826,6 +830,51 @@ describe("a jump arrival", () => {
 });
 
 describe("a dock", () => {
+	test("a closed trail reaches the dock's signals with every quiet signal retained", () => {
+		const requests = openedArc();
+		const record = generateGalaxy(42, 0).systems.find(
+			(r) => r.index === Number(arcOpening.requester.carrierKey.split(":")[0]),
+		);
+		if (!record) throw new Error();
+		const site = {
+			record,
+			station: generateContents(record).stations.find(
+				(s) =>
+					carrierKey(record.index, s.localCarrierId) ===
+					arcOpening.requester.carrierKey,
+			)!,
+		};
+		const world = newWorld(42);
+		const start = holdings({}, { requests });
+		const event = {
+			kind: "dock" as const,
+			galaxyIndex: 0,
+			station: arcOpening.requester.carrierKey,
+			at: 20,
+		};
+		const quiet = applyHoldEvent(start, world, event);
+		const out = applyHoldEvent(start, world, {
+			...event,
+			arc: {
+				site,
+				world: {
+					galaxyIndex: 0,
+					systems: generateGalaxy(42, 0).systems,
+					contentsOf: generateContents,
+					deficits: {},
+					gameTimeMin: 0,
+					maxJump: 0,
+					holdT: 0,
+					bountyTargetOf: () => null,
+				},
+			},
+		});
+		expect(out.signals).toEqual({
+			...quiet.signals,
+			message: 'The trail for "Why is the route short of supplies?" went cold.',
+		});
+		expect(out.holdings.requests.arcsById.origin.status).toBe("dropped");
+	});
 	const YARD = carrierKey(3, "station-00");
 	const dock = (at = AT): HoldEvent => ({
 		kind: "dock",

@@ -51,6 +51,43 @@ const context = (
 const accept = (state: RequestsState = emptyRequests()) =>
 	requestAction(state, offers, "accept", courier.id, context());
 
+test("reporting one job preserves tracking on another accepted job", () => {
+	const another = { ...courier, id: "another-job" };
+	const second = requestAction(
+		accept().state,
+		[another],
+		"accept",
+		another.id,
+		context(),
+	);
+	expect(second.ok).toBe(true);
+	const tracked = requestAction(
+		second.state,
+		[],
+		"track",
+		another.id,
+		context(),
+	);
+	expect(tracked.ok).toBe(true);
+	const delivered = requestAction(
+		tracked.state,
+		[],
+		"deliver",
+		courier.id,
+		context({ docked: at(courier.reportAt) }),
+	);
+	expect(delivered.ok).toBe(true);
+	const reported = requestAction(
+		delivered.state,
+		[],
+		"report",
+		courier.id,
+		context({ docked: at(courier.reportAt) }),
+	);
+	expect(reported.ok).toBe(true);
+	expect(reported.state.trackedRequestId).toBe(another.id);
+});
+
 describe("§3 — accept, fly, deliver, report, once", () => {
 	test("acceptance happens at the requester and nowhere else", () => {
 		const elsewhere = requestAction(

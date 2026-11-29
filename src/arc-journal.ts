@@ -1,4 +1,4 @@
-import type { Arc } from "./arcs";
+import type { Arc, QuestionKind } from "./arcs";
 import { carrierKey, isCarrierKey } from "./carrier-key";
 import type {
 	AcceptedRequest,
@@ -12,6 +12,7 @@ export type ArcCurrent =
 	| {
 			kind: "lead";
 			requester: RequestStation;
+			requesterName?: string;
 			source: string;
 			observedAt: number;
 	  }
@@ -20,6 +21,7 @@ export type ArcCurrent =
 export type JournalArc =
 	| (Pick<Arc, "question" | "answerPayoutCr"> & {
 			status: "open" | "dormant";
+			kind?: QuestionKind;
 			finishedStepOfferIds: string[];
 			current: ArcCurrent;
 	  })
@@ -32,10 +34,12 @@ export type JournalArc =
 	  };
 
 export type ArcAction =
-	| ({ kind: "open"; id: string; current: ArcCurrent } & Pick<
-			Arc,
-			"question" | "answerPayoutCr"
-	  >)
+	| ({
+			kind: "open";
+			id: string;
+			current: ArcCurrent;
+			questionKind?: QuestionKind;
+	  } & Pick<Arc, "question" | "answerPayoutCr">)
 	| { kind: "advance"; id: string; current: ArcCurrent }
 	| { kind: "answer"; id: string; answer: string }
 	| { kind: "drop"; id: string };
@@ -96,6 +100,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 			status: "open",
 			question: action.question,
 			answerPayoutCr: action.answerPayoutCr,
+			...(action.questionKind ? { kind: action.questionKind } : {}),
 			finishedStepOfferIds: [],
 			current: structuredClone(action.current),
 		};
@@ -125,13 +130,16 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 				stepCount: finished.length,
 			};
 			payoutCr = old.answerPayoutCr;
-		} else {
+		} else if (action.kind === "drop") {
 			arc = {
 				status: "dropped",
 				question: old.question,
 				answer: "dropped",
 				stepCount: finished.length,
 			};
+		} else {
+			const exhaustive: never = action;
+			throw new Error(`Unknown arc action: ${exhaustive}`);
 		}
 	}
 	const candidate = syncArcRequests({
@@ -165,9 +173,15 @@ const amount = (raw: unknown): raw is number =>
 	Number.isFinite(raw) && (raw as number) >= 0;
 const text = (raw: unknown): raw is string =>
 	typeof raw === "string" && raw.trim().length > 0;
-const keys = (raw: Record<string, unknown>, expected: readonly string[]) => {
+const keys = (
+	raw: Record<string, unknown>,
+	expected: readonly string[],
+	optional: readonly string[] = expected,
+) => {
 	if (
-		Object.keys(raw).length !== expected.length ||
+		Object.keys(raw).some(
+			(key) => !expected.includes(key) && !optional.includes(key),
+		) ||
 		expected.some((key) => !Object.hasOwn(raw, key))
 	)
 		bad("unexpected or missing arc fields");
@@ -209,7 +223,13 @@ const currentOf = (
 		return { kind: "step", offerId: current.offerId };
 	}
 	if (current.kind !== "lead") return bad("unknown current arc pointer kind");
-	keys(current, ["kind", "requester", "source", "observedAt"]);
+	keys(
+		current,
+		["kind", "requester", "source", "observedAt"],
+		["requesterName"],
+	);
+	if (current.requesterName !== undefined && !text(current.requesterName))
+		return bad("lead destination name must be text");
 	if (
 		!text(current.source) ||
 		!amount(current.observedAt) ||
@@ -221,6 +241,9 @@ const currentOf = (
 	return {
 		kind: "lead",
 		requester: station(current.requester),
+		...(current.requesterName === undefined
+			? {}
+			: { requesterName: current.requesterName }),
 		source: current.source,
 		observedAt: current.observedAt,
 	};
@@ -266,13 +289,23 @@ export function parseArcJournal(
 		}
 		if (arc.status !== "open" && arc.status !== "dormant")
 			bad(`unknown arc status ${String(arc.status)}`);
-		keys(arc, [
-			"status",
-			"question",
-			"answerPayoutCr",
-			"finishedStepOfferIds",
-			"current",
-		]);
+		keys(
+			arc,
+			[
+				"status",
+				"question",
+				"answerPayoutCr",
+				"finishedStepOfferIds",
+				"current",
+			],
+			["kind"],
+		);
+		if (
+			arc.kind !== undefined &&
+			arc.kind !== "raiders-on-route" &&
+			arc.kind !== "unexplained-shortage"
+		)
+			bad("unknown arc question kind");
 		if (++unresolved > MAX_OPEN_ARCS)
 			bad(`more than ${MAX_OPEN_ARCS} unresolved arcs`);
 		if (!Object.hasOwn(byId, id) || byId[id].status !== "completed")
@@ -307,6 +340,7 @@ export function parseArcJournal(
 				status: arc.status,
 				question: arc.question,
 				answerPayoutCr: arc.answerPayoutCr,
+				...(arc.kind === undefined ? {} : { kind: arc.kind }),
 				finishedStepOfferIds: finished,
 				current,
 			},

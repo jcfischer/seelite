@@ -6,10 +6,12 @@
  * and the distance — and the simulate-a-stage controls are gone, because the
  * stage is satisfied by flying there.
  */
+import type { JournalArc } from "./arc-journal";
 import { escapeHtml as esc } from "./escape-html";
 import { aboardForOffer, type HoldSummary } from "./hold";
 import {
 	deliverableOf,
+	type JobStationRef,
 	missingRequirements,
 	offerRequirements,
 	SALVAGE_OFFER_WINDOW_S,
@@ -129,6 +131,7 @@ export interface RequestsView {
 	 * lists **locked**, names the module on its row and draws no Accept.
 	 */
 	equipment: readonly string[];
+	stationName?: (ref: JobStationRef) => string | null;
 	/**
 	 * Which half of the journal the list shows (node #690): **Current** for
 	 * work still going, **Past** for outcomes. Transient UI state on `Game`,
@@ -364,6 +367,21 @@ export function requestCue(view?: RequestsView): string {
 		? `<aside class="lc-request-cue" data-live-request-cue><small>TRACKED REQUEST</small><strong>${esc(r.terms.title)}</strong>${esc(nextAction(r))}</aside>`
 		: "";
 }
+const arcLine = (
+	arc: Extract<JournalArc, { current: unknown }>,
+	now: number,
+	stationName?: (ref: JobStationRef) => string | null,
+): string => {
+	if (arc.current.kind === "lead") {
+		const name =
+			arc.current.requesterName ?? stationName?.(arc.current.requester);
+		return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at ${name ?? "the station it names"}.`;
+	}
+	if (arc.status === "dormant")
+		return "Paused: its current step is cancelled. Accept the step again to wake it.";
+	return "Its current step is in progress.";
+};
+
 export function requestsBody(view?: RequestsView, flight = false): string {
 	if (!view)
 		return `<div class="lc-requests"><p>No request board loaded.</p></div>`;
@@ -438,6 +456,18 @@ export function requestsBody(view?: RequestsView, flight = false): string {
 						? "No jobs in progress. Take one on a station's Requests tab."
 						: "No jobs in progress. Take one from the jobs posted here.",
 				)}${flight ? "" : section("posted", "Posted here", sections.posted, "No jobs posted here.")}${sections.kept.length > 0 ? section("kept", "Kept for later", sections.kept, "") : ""}`;
+	const arcs =
+		tab === "past"
+			? ""
+			: Object.entries(state.arcsById)
+					.flatMap(([id, arc]) => {
+						if (arc.status !== "open" && arc.status !== "dormant") return [];
+						const where = arcLine(arc, view.now, view.stationName);
+						return [
+							`<p class="lc-request-arc" data-live-arc="${esc(id)}"><strong>${esc(arc.question)}</strong> ${esc(where)} ${button("drop-arc", id, "Drop arc")}</p>`,
+						];
+					})
+					.join("");
 	let details =
 		tab === "past"
 			? `<div class="lc-request-details" data-live-request-details><h3>Past jobs</h3><p>Select a job to read how it ended.</p><p>A cancelled or failed job can be accepted again at the station that posted it.</p></div>`
@@ -549,5 +579,5 @@ export function requestsBody(view?: RequestsView, flight = false): string {
 			);
 		details = `<div class="lc-request-details" data-live-request-details><h3>${esc(o.title)}</h3><p>${r ? esc(nextAction(r)) : "Read the terms before you accept."}</p><dl>${fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k === "Intelligence" ? `${esc(o.region)}. ${esc(o.source)} · <span data-live-request-age="${o.observedAt}">${Math.max(0, Math.floor(view.now - o.observedAt))}s old</span>` : esc(v)}</dd>`).join("")}</dl><div class="lc-request-actions">${actions}</div>${r?.status === "ready-to-report" && !atReport ? `<p>Dock at ${esc(o.reportName)} to report. You can only be paid there.</p>` : ""}</div>`;
 	}
-	return `<div class="lc-requests" data-live-requests><p class="lc-request-intro">${count} accepted · ${flight ? "your jobs and the ones you kept" : "jobs posted here and jobs you have taken"}</p><p class="lc-request-message" role="status">${esc(view.message)}</p>${tabs}<div class="lc-request-layout" role="tabpanel" id="${panelId}" aria-labelledby="${tabId(tab)}" data-live-request-tab-panel="${tab}"><div class="lc-request-list">${list}</div>${details}</div></div>`; // glossary-ignore: Intro
+	return `<div class="lc-requests" data-live-requests><p class="lc-request-intro">${count} accepted · ${flight ? "your jobs and the ones you kept" : "jobs posted here and jobs you have taken"}</p><p class="lc-request-message" role="status">${esc(view.message)}</p>${tabs}<div class="lc-request-layout" role="tabpanel" id="${panelId}" aria-labelledby="${tabId(tab)}" data-live-request-tab-panel="${tab}"><div class="lc-request-list">${list}${arcs}</div>${details}</div></div>`; // glossary-ignore: Intro
 }
