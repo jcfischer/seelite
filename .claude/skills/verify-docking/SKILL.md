@@ -9,14 +9,13 @@ description: Model-check Seelite's docking clearance protocol, docking computer 
 
 State: dock phase (flying, arriving, docked, launching) × grant (none, queued, live, and the berth it holds) × computer (off, engaged, refused) × held launch, plus the other ships' berths, whether Traffic holds the lane, and the clock.
 
-## The four promises
+## The three promises
 
 | Invariant | Promise | Harm when broken |
 | --- | --- | --- |
 | `live-grant-kept` | No event turns a live grant into `queued` or moves it to another berth. | A pilot cleared to dock waits on their own reservation (#520). |
 | `engaged-shows-no-refusal` | An engaged computer never reports a refusal beside `computerEngaged: true`. | The glass and the probes read a refusal for an approach that is flying (#596). |
 | `refused-launch-keeps-first-ready-at` | From the first press until the launch goes or is cancelled, Traffic is asked with the first press's `readyAt`, and a held launch keeps a launch request at its station. | Every retry goes to the back of the lane queue (#314). |
-| `hold-ends-with-the-dock` | No launch stays held once the ship is not docked. | A request nobody acts on makes every later Traffic turn lose. |
 
 ## Run it
 
@@ -86,6 +85,7 @@ Known reds:
 
 ## What it does not cover
 
+- A hold ending with the dock. No event here leaves the docked phase except a launch, which clears the hold, so `heldLaunchStep`'s cancel branch is never taken; `tests/launch-hold.test.ts` holds it by example.
 - Geometry: whether a crossing passes §3's checks, the corridor phases and the bounce. A dock is taken whenever a grant is live.
 - Hostility, the law, contraband scans and closed berths: the model asks with all of them false.
 - The arrival lane turn (`stepArrivalTurns`, `ownsArrivalTurn`) and its requests; only the launch request is modelled.
@@ -98,6 +98,6 @@ Known reds:
 | --- | --- |
 | `live-grant-kept` | `src/docking.ts`: `requestClearance`, `tickDocking`, `grantLive`, `releaseBerth`; `Game.requestDockingClearance`, `occupiedAt` |
 | `engaged-shows-no-refusal` | `src/docking-computer.ts`: `DockingComputer.engage`, `disengage`, `snapshot` |
-| `refused-launch-keeps-first-ready-at`, `hold-ends-with-the-dock` | `src/launch-hold.ts`: `pressLaunch`, `cancelHeldLaunch`, `heldLaunchStep`; `Game.launch`, `cancelLaunch`, `stepHeldLaunch` |
+| `refused-launch-keeps-first-ready-at` | `src/launch-hold.ts`: `pressLaunch`, `cancelHeldLaunch`, `heldLaunchStep`; `Game.launch`, `cancelLaunch`, `stepHeldLaunch` |
 
 **Sync commit: e5076be2.** The model was last confirmed to describe the covered code at that commit. When `git log e5076be2..HEAD -- src/docking.ts src/docking-computer.ts src/launch-hold.ts` lists commits that touch the functions above, or `src/main.ts` changes the Game methods named here, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.

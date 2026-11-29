@@ -71,8 +71,7 @@ export const DEEP_PROFILES: Readonly<Record<string, DockingModelBounds>> = {
 export type DockingInvariant =
 	| "live-grant-kept"
 	| "engaged-shows-no-refusal"
-	| "refused-launch-keeps-first-ready-at"
-	| "hold-ends-with-the-dock";
+	| "refused-launch-keeps-first-ready-at";
 
 /** One broken promise and the shortest event sequence that breaks it. */
 export interface DockingViolation {
@@ -250,11 +249,6 @@ class Run {
 				this.violate(
 					"refused-launch-keeps-first-ready-at",
 					"a held launch has no launch request at its station",
-				);
-			if (this.phase !== "docked")
-				this.violate(
-					"hold-ends-with-the-dock",
-					`a launch is still held after the ship left the docked phase for ${this.phase}`,
 				);
 		}
 	}
