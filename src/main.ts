@@ -1,3 +1,9 @@
+import {
+	type FlightLeg,
+	forwardFlightLeg,
+	newFlightLeg,
+	type ScanFacts,
+} from "./flight-leg";
 import { GRADE_NAME, oreCargoName, oreGood, oreTonnes } from "./ore-goods";
 import { withAccount, accountOf, displayAmount } from "./commodity-pools";
 import { oreCapacityLabel } from "./mining-capacity";
@@ -368,7 +374,7 @@ import type {
 } from "./frame-attribution";
 import { AudioFX } from "./audio";
 import { armAudioUnlock } from "./audio-unlock";
-import { BUSES, type WeaponMix, type Cue, type NotifyTone } from "./audio-cue";
+import { BUSES, type Cue, type NotifyTone } from "./audio-cue";
 import { Music } from "./music";
 import {
 	initialMusicState,
@@ -424,13 +430,7 @@ import {
 	speakerVoice,
 } from "./neural-voice";
 import { deleteVoiceData } from "./voice-store";
-import {
-	type WeaponSoundState,
-	QUIET_WEAPONS,
-	SILENT_WEAPONS,
-	weaponSound,
-	weaponSoundArms,
-} from "./weapon-sound";
+import { SILENT_WEAPONS, weaponSound, weaponSoundArms } from "./weapon-sound";
 import { witchspaceSoundArms } from "./witchspace-sound";
 import { punchArm } from "./punch-sound";
 import { CombatPrototypeRig } from "./combat-rig";
@@ -485,11 +485,7 @@ import {
 	exitVelocity,
 	legSeconds,
 } from "./cruise";
-import {
-	beginCruiseGuidance,
-	stepCruiseGuidance,
-	type CruiseGuidanceState,
-} from "./cruise-guidance";
+import { beginCruiseGuidance, stepCruiseGuidance } from "./cruise-guidance";
 import {
 	GALAXY_RADIUS_LY,
 	GOVERNMENT_NAMES,
@@ -744,7 +740,6 @@ import {
 import {
 	type CarrierReading,
 	type ScanConsoleReadout,
-	type ScanHold,
 	type ScanSubject,
 	beginScanHold,
 	carrierReading,
@@ -780,8 +775,6 @@ import {
 	showDuelRow,
 } from "./duel-hud";
 import {
-	type GunFeedback,
-	QUIET_GUN,
 	SHOT_SOUND_GAP_S,
 	STRUCK_FLASH_S,
 	GLASS_NOTICE_ROW,
@@ -852,7 +845,6 @@ import {
 	CANISTER_SCOOP_CHARGE_E,
 	CARGO_CONTACT_COLOUR,
 	CARGO_CONTACT_CSS,
-	type Canister,
 	driftCanister,
 	dropCanisters,
 	dropManifestCanisters,
@@ -864,13 +856,11 @@ import {
 	NO_DOCKING_COMPUTER_TEXT,
 	SCOOP_NOTICE_S,
 	SCOOP_REFUSAL_TEXT,
-	type ScoopNotice,
 	nextScoopNotice,
 	scoopExit,
 } from "./cargo-notice";
 import {
 	CHARGE_NOTICE_S,
-	type ChargeNotice,
 	chargeExit,
 	chargeLogText,
 	nextChargeNotice,
@@ -889,7 +879,6 @@ import {
 } from "./eject";
 import {
 	type Encounter,
-	type EncounterContact,
 	type EncounterEnd,
 	RAIDER_CONTACT_RADIUS_KM,
 	defenderEncounter,
@@ -1004,7 +993,6 @@ import {
 	weaponRay,
 } from "./chase-view";
 import {
-	type ChaseOrbit,
 	ORBIT_ASTERN,
 	clampElevation,
 	clampZoom,
@@ -1073,7 +1061,6 @@ import {
 	mountOpeningOverlay,
 } from "./opening-overlay";
 import {
-	type DesignationScan,
 	type ScanStandoff,
 	type DisplayContact,
 	isDisplayContact,
@@ -1885,10 +1872,6 @@ const IN_C = {
  *  the work. */
 const ETA_INTERVAL_S = 0.25;
 
-/** What the ship is doing: #5's two regimes are one state here (the flight
- *  model is still the scaffold's stand-in) and cruise is the other. */
-type Regime = "normal" | "cruise";
-
 /**
  * The `cruise.ts` ray arithmetic a probe may call through `window.__seelite`.
  *
@@ -2287,31 +2270,6 @@ function forwardOf(q: THREE.Quaternion): Vec3 {
 	return v3(f.x, f.y, f.z);
 }
 
-/**
- * The scan facts one frame shares between the Target instrument and the Flight
- * console: the cell's own inputs, the actor behind the selection, and the
- * reading the pilot's knowledge row holds. A frame's value, not a fact about the
- * world — everything in it is re-derived from the row beside the live world, and
- * the memo below is only what stops that derivation running twice for one ship.
- */
-interface ScanFacts {
-	designation: DesignationScan;
-	actor: TrafficActor | undefined;
-	reading: CarrierReading | null;
-}
-
-/** A memoised answer, with everything it was true about. */
-interface ScanFrame {
-	active: boolean;
-	target: Body | null;
-	gameTime: number;
-	chargeS: number;
-	fitted: boolean;
-	standoff: ScanStandoff | null;
-	stamp: number;
-	facts: ScanFacts;
-}
-
 /** A flown fleet ship's pose at one end of a step (node #664). */
 interface FleetPose {
 	pos: Vec3;
@@ -2375,6 +2333,7 @@ async function requireModels(
 }
 
 class Game {
+	leg: FlightLeg = newFlightLeg();
 	/** Rock collision data, inlined in the bundle and decoded on first read, so it is available before the authored rock model installs. */
 	readonly rockAssets = ROCK_ASSETS;
 
@@ -2494,7 +2453,7 @@ class Game {
 	 * probe can read a number out of.
 	 */
 	get throttleFraction() {
-		return this.throttle;
+		return this.leg.throttle;
 	}
 
 	/** The bloom pass, for the perf panel to switch. */
@@ -2738,13 +2697,8 @@ class Game {
 	 * click. See `padAudioNotice`.
 	 */
 	private padAudioNoticeSaid = false;
-	private throttle = 0;
 	private frameBody: Body | null = null;
 	private frameField: FieldPlan | null = null;
-	/** A surface stop can happen farther than `NEAR_FAR_KM` from a giant's
-	 * centre. Hold that one blocker's frame while the ship remains in its
-	 * near-surface band; ordinary nearest-centre selection is unchanged. */
-	private proximityFrameBodyId: string | null = null;
 	/** View-local head direction. It does not change the ship's orientation. */
 	headLook: HeadLook = "forward";
 	private rightTab: RightTab = "Flight";
@@ -3100,18 +3054,6 @@ class Game {
 	private readonly headRotation = new THREE.Quaternion();
 	private readonly viewRotation = new THREE.Quaternion();
 	private readonly liveCockpit: LiveCockpit;
-
-	/**
-	 * The cruise regime's whole state, public because a probe has to be able to
-	 * drive it and read it.
-	 *
-	 * Held on the renderer rather than in `cruise.ts` deliberately: that module
-	 * is a pure law with no memory, which is what lets a headless test replay a
-	 * leg at three frame rates and demand the same answer. The *session* — which
-	 * regime, how much charge, what is selected, how long the last leg took — is
-	 * the game's, and it is the half that a save file will eventually carry.
-	 */
-	regime: Regime = "normal";
 	/** A copy, not the module's object: the dials mutate this, and the spec's
 	 *  own figures stay reachable as `DEFAULT_CRUISE` for the reset key. */
 	cruiseParams: CruiseParams = { ...DEFAULT_CRUISE };
@@ -3119,8 +3061,6 @@ class Game {
 	 *  and a guided new game spends none of it on the docked start (#408); a
 	 *  free one starts in flight with it full. */
 	chargeAu = HULL_SPECS[this.commander.hull].chargeAu;
-	/** Seconds left of §4's spool-up before cruise actually engages. */
-	spoolLeftS = 0;
 	/**
 	 * §8's hyperspace wind-up, or the idle state (#187).
 	 *
@@ -3175,30 +3115,21 @@ class Game {
 	/** #5 made cockpit the default and chase a toggle. The hull is hidden in
 	 *  cockpit, which is what makes the HUD markers load-bearing. */
 	view: "cockpit" | "chase" = "cockpit";
-	/** The chase camera's orbit about the ship (node #691), one pose that
-	 *  `chase-orbit.ts` owns: assigned whole, so a reset, a capture and its
-	 *  restore cannot keep one half and lose the other. Held across a view
-	 *  toggle, because a look you set up is a look you meant. */
-	chaseOrbit: ChaseOrbit = ORBIT_ASTERN;
 	/** The orbit's yaw about the ship's own up axis; zero is directly astern.
 	 *  The probes read and write the two halves by name. */
 	get chaseYaw() {
-		return this.chaseOrbit.yawRad;
+		return this.leg.chaseOrbit.yawRad;
 	}
 	set chaseYaw(yawRad: number) {
-		this.chaseOrbit = { ...this.chaseOrbit, yawRad };
+		this.leg.chaseOrbit = { ...this.leg.chaseOrbit, yawRad };
 	}
 	/** The orbit's height above the ship's horizontal plane, ±π/2 at the poles. */
 	get chaseElevation() {
-		return this.chaseOrbit.elevationRad;
+		return this.leg.chaseOrbit.elevationRad;
 	}
 	set chaseElevation(elevationRad: number) {
-		this.chaseOrbit = { ...this.chaseOrbit, elevationRad };
+		this.leg.chaseOrbit = { ...this.leg.chaseOrbit, elevationRad };
 	}
-	/** How fast the ship is turning, radians per second — rotation has momentum,
-	 *  and `sim.ts`'s Hull step owns the dynamics. Saved state since #619:
-	 *  a save taken tumbling resumes tumbling (`flight-model.md` §3.9). */
-	rates: Angular = { pitch: 0, yaw: 0, roll: 0 };
 	/** Every vent the last step fired: the sim's firing table, which the
 	 *  plumes draw (`flight-model.md` §3.8.1, #621). Empty on every path that
 	 *  flies no vent — docked, a placed attitude. A cruise turn fires the
@@ -3216,20 +3147,12 @@ class Game {
 	 *  computer wanted last frame, whose spin it asks for on top, so it is
 	 *  reset on every frame the computer does not fly (`AttitudeFollower`). */
 	private readonly computerFollower = new AttitudeFollower();
-	/** The target `F` is turning the nose onto, or `null` when no such turn
-	 *  is flying (`stepFaceTurn`). */
-	private faceTurnId: string | null = null;
 	/** Pointer movement accumulated since the last step, in pixels. Consumed
 	 *  each frame — a delta applied twice is a ship that turns at the frame
 	 *  rate rather than at the hand's speed. */
 	private mouseDx = 0;
 	private mouseDy = 0;
 	private readonly flickMeter = new FlickMeter();
-	/** The selectable bodies, in display order. Invalidated by changing system,
-	 *  which is why this is a field rather than a `readonly` built in the
-	 *  constructor — `performJump` clears it (#187). */
-	private selectableCache: Body[] | null = null;
-	private selectableDiscoveries: readonly string[] | null = null;
 	/** Producers register stable objects; only selection and scanner merge them. */
 	private readonly contacts: DisplayContact[] = [];
 	private registerContact(contact: DisplayContact) {
@@ -3239,18 +3162,7 @@ class Game {
 		const at = this.contacts.indexOf(contact);
 		if (at >= 0) this.contacts.splice(at, 1);
 	}
-	/** The raider encounter on this leg, from its draw to its end (#324). */
-	encounter: Encounter | null = null;
 	readonly missileCombat = new MissileCombat();
-	missileRender: {
-		text: string;
-		incoming: boolean;
-		x: number;
-		y: number;
-		width: number;
-	} | null = null;
-	/** Where the encounter's raider is this frame, for the renderer. */
-	private encounterView: EncounterContact | null = null;
 	/**
 	 * The raider's hull and scanner contact, built once and reused by every
 	 * encounter. Render only moves them, so a new encounter never allocates and
@@ -3279,15 +3191,6 @@ class Game {
 		standing: null,
 		scannerClass: "hostile",
 	};
-	/** The scan charge, in progress. Session state like the jump charge: a scan
-	 *  half-held is not a fact about the world, and saving it would let a pilot
-	 *  bank a charge by reloading (#364, §4). */
-	private scanHold: ScanHold = beginScanHold();
-
-	/** One frame's memoised scan answer. Session state like the hold beside it,
-	 *  and for the same reason: it pictures this frame, and saving it would hand a
-	 *  loaded game a reading its pilot never earned. */
-	private scanFacts: ScanFrame | null = null;
 	/** #43: the pirate relay's plan for the system the ship is in, cached by
 	 *  system index. Pure in the system, so never saved. */
 	private relayPlanCache: RelayPlan | null = null;
@@ -3460,9 +3363,6 @@ class Game {
 	>();
 	/** A launch Traffic refused, waiting for the lane (#314). */
 	private launchHold: { stationId: string; refusal: LaneRefusal } | null = null;
-	/** The system a fired wind-up is waiting to move the world to, taken at the
-	 *  end of the frame it fired on. See `takePendingJump` (#187). */
-	private pendingJump: number | null = null;
 	/**
 	 * The parked review fleet, gated on `?fleet`.
 	 *
@@ -3487,32 +3387,6 @@ class Game {
 	/** The overlay the markers are drawn on: a 2D canvas over the WebGL one. */
 	private overlay!: HTMLCanvasElement;
 	private overlayCtx!: CanvasRenderingContext2D;
-
-	/** Speed the cruise integrator reported last frame, km/s. */
-	cruiseSpeedKms = 0;
-	/** And the same speed in the target's frame — the one that decides whether
-	 *  the approach arrives or sails past. */
-	closingKms = 0;
-	/** `gameTime` at which the current leg's spool-up finished, and how long the
-	 *  last completed leg took. The number this node exists to judge: 68 s on a
-	 *  typical leg is either a journey or dead time, and nothing but the clock
-	 *  can say which. */
-	legStartedAtS: number | null = null;
-	lastLegS: number | null = null;
-	/** Why cruise ended last time — shown on the HUD, so an overshoot is legible
-	 *  as an overshoot rather than as the regime having dropped out for no
-	 *  visible reason. */
-	lastExit = "";
-	/** Internal route state only: targetId remains the selected station. */
-	private detour: CruiseGuidanceState | null = null;
-	/**
-	 * The station a plain cruise leg is tracking (principal, 2026-09-25): F then
-	 * J lost a moving station, while a detour's last leg already steered at its
-	 * live position. So a leg engaged with a station selected and no detour
-	 * steers at it the same way, through `stepCruiseGuidance`'s direct mode,
-	 * until the drop. Control input, a new target or the drop ends it.
-	 */
-	private cruiseTrackId: string | null = null;
 	/** Reused while steering an active detour; cruise must not make per-frame Three allocations. */
 	private readonly detourDirection = new THREE.Vector3();
 	private readonly detourCurrentNose = new THREE.Vector3();
@@ -3564,13 +3438,6 @@ class Game {
 	/** Chase's beams as drawn this frame, one per muzzle in canvas pixels, or
 	 *  `null` with no tracer or in the cockpit (#607 D3). */
 	beamRender: TracerSegment[] | null = null;
-	/**
-	 * Whether the raider fired on the player this frame (#324). The hostile cue
-	 * turns red while it does, by the principal's ruling.
-	 */
-	raiderFiring = false;
-	/** Seconds of canopy flash left after the raider's fire landed (#324). */
-	struckFor = 0;
 	/** The raider's fire as the last frame drew it: the beam's two ends on the
 	 *  overlay, or `null` without a beam, and the rim's strength — so a probe
 	 *  knows where to sample the paint. */
@@ -3581,13 +3448,6 @@ class Game {
 		} | null;
 		rim: number;
 	} = { beam: null, rim: 0 };
-	/** The pulse laser's tracer and shot-sound pacing (`gun-feedback.ts`). */
-	gunFeedback: GunFeedback = QUIET_GUN;
-	/** Ports of the last actual volley, held for the tracer's short decay. */
-	private firedMuzzleIndices: readonly number[] = [];
-	/** A destroyed raider's cargo canisters in flight (#324 part d). Session
-	 *  state: they expire in five minutes and are not saved. */
-	canisters: Canister[] = [];
 	private derelictMeshes = new Map<
 		string,
 		{
@@ -3611,38 +3471,6 @@ class Game {
 	 *  beside the canisters rather than searched for in the contact list, which
 	 *  only selection and the scanner read. */
 	private readonly cargoContacts = new Map<string, DisplayContact>();
-	/** The scoop's acknowledgement: its words, what is left of its time on the
-	 *  glass, and which outcome it is (#324). A scoop wrote `lastExit` and
-	 *  nothing else, and every `lastExit` goes to `#hud`, which the page clips
-	 *  to one pixel — so the sixth playtest saw a canister vanish and nothing
-	 *  say why. One object rather than three fields, so a jump clears it in one
-	 *  assignment and the field does not share a name with the function that
-	 *  builds its text (sage #355). */
-	scoop: ScoopNotice = {
-		text: "",
-		left: 0,
-		accepted: true,
-		canisterId: null,
-	};
-	/** What the notice drew this frame, for a probe to read rather than
-	 *  restate: the text, its alpha and its outcome, or null when nothing
-	 *  is up. */
-	scoopRender: { text: string; alpha: number; accepted: boolean } | null = null;
-	/**
-	 * The sustained-fire rung's acknowledgement, in the same shape and for
-	 * the same reason (#457 on #447's ruling).
-	 *
-	 * **A peer of the scoop's notice rather than a second subject inside it.**
-	 * `nextScoopNotice` is keyed on a canister and its re-arm rules are the
-	 * cargo's — a refusal of the canister a standing take is about, a full hold
-	 * retried every frame. Feeding a charge through that state would let each
-	 * push the other off the glass, which is the defect that module exists to
-	 * refuse; `charge-notice.ts` owns this one's own window instead.
-	 */
-	charged: ChargeNotice = { text: "", left: 0 };
-	/** What the charge notice drew this frame, for a probe to read beside the
-	 *  pixels rather than instead of them (#69, #447). */
-	chargedRender: { text: string; alpha: number } | null = null;
 	/** The eject control's progress through the hold it is in (node #703). */
 	ejectHold: EjectHold = EJECT_IDLE;
 	/**
@@ -3653,16 +3481,6 @@ class Game {
 	 * treats the window as focused until a `blur` says otherwise.
 	 */
 	windowFocused = true;
-	/** The eject's last refusal on the glass, what is left of its time, and
-	 *  the dock phase it was said in. */
-	ejectRefused: { text: string; left: number; phase: DockPhase | null } = {
-		text: "",
-		left: 0,
-		phase: null,
-	};
-	/** What the eject's row drew this frame — the arming line or a refusal —
-	 *  for a probe to read rather than restate. */
-	ejectRender: { text: string; alpha: number; refused: boolean } | null = null;
 	/**
 	 * How many ejects the control has fired, and the last one (node #703): the
 	 * game clock it fired at, and the page's `performance.now()`, which is the
@@ -3683,12 +3501,6 @@ class Game {
 	/** How many times the warning's voice line has been asked for, for a
 	 *  probe to count crossings by (`stepEjectWarning`). */
 	ejectWarningsSaid = 0;
-	/** What the warning drew this frame, for a probe to read beside the
-	 *  pixels (`drawEjectNotice`). */
-	ejectWarningRender: { text: string } | null = null;
-	/** The gimballed beam's direction, or `null` before the first step, when it
-	 *  is the boresight (`gimbal.ts`). */
-	gunAim: Vec3 | null = null;
 	/** The tracer's geometry and pacing, for a probe to read rather than
 	 *  restate. The ports are the flown hull's, one per gun (#607). */
 	get gunTracer() {
@@ -4371,14 +4183,6 @@ class Game {
 	 * measuring the repel rather than the verdict.
 	 */
 	lastEntry: EntryOutcome | null = null;
-	/**
-	 * What the last crossing or the computer's last let-go says, on the prompt
-	 * line (#597). `lastEntry` and the computer's refusal were recorded for a
-	 * probe and drawn nowhere. Cleared by the next approach event and by
-	 * leaving the approach it is about — `stepDockingNotice` defines that, and
-	 * `docking-notice.ts` says why not by a key.
-	 */
-	dockingNotice: DockingNotice | null = null;
 
 	/**
 	 * The pose the renderer is mirroring for one station, at the current clock.
@@ -4674,15 +4478,15 @@ class Game {
 				// cannot be flown.
 				if (f.regime === "cruise") {
 					this.world.ship.vel = v3();
-					this.regime = "normal";
-					this.throttle = 0;
+					this.leg.regime = "normal";
+					this.leg.throttle = 0;
 				} else {
-					this.regime = f.regime;
-					this.throttle = f.throttle;
+					this.leg.regime = f.regime;
+					this.leg.throttle = f.throttle;
 					// A save taken tumbling resumes tumbling (`flight-model.md`
 					// §3.9): angular momentum is state, as velocity is. A cruise
 					// leg is nose-locked and resumes at rest, rates and all.
-					this.rates = {
+					this.leg.rates = {
 						pitch: f.rates[0],
 						yaw: f.rates[1],
 						roll: f.rates[2],
@@ -5472,7 +5276,7 @@ class Game {
 				const pixels =
 					e.deltaY *
 					(e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
-				this.chaseOrbit = zoomOrbit(this.chaseOrbit, pixels);
+				this.leg.chaseOrbit = zoomOrbit(this.leg.chaseOrbit, pixels);
 			},
 			{ passive: false },
 		);
@@ -5516,14 +5320,14 @@ class Game {
 
 	cycleFireGroup() {
 		this.armedFireGroup.cycle(this.fireGroups);
-		this.scanHold = beginScanHold();
+		this.leg.scanHold = beginScanHold();
 		this.updateCockpit();
 	}
 
 	private scanTrigger() {
 		return {
 			armed: this.armedFireGroup.current(this.fireGroups)?.kind === "scanner",
-			held: this.regime !== "cruise" && this.triggerHeld(),
+			held: this.leg.regime !== "cruise" && this.triggerHeld(),
 		};
 	}
 
@@ -5549,7 +5353,7 @@ class Game {
 	 * the nose on a target now.
 	 */
 	faceTarget() {
-		this.faceTurnId = null;
+		this.leg.faceTurnId = null;
 		const want = this.targetDirection();
 		if (want) this.face(want);
 	}
@@ -5576,7 +5380,7 @@ class Game {
 	 */
 	beginFaceTurn() {
 		if (!this.targetId || this.dockingComputer.engaged) return;
-		this.faceTurnId = this.targetId;
+		this.leg.faceTurnId = this.targetId;
 	}
 
 	/**
@@ -5587,29 +5391,32 @@ class Game {
 	 * set on the engage, and `F` then `J` turns the ship through the spool.
 	 */
 	private stepFaceTurn(dt: number, pilotTurns: boolean): Angular | null {
-		if (!this.faceTurnId) return null;
+		if (!this.leg.faceTurnId) return null;
 		const want = this.targetDirection();
 		const stick =
 			want && !this.faceTurnCancelled(pilotTurns)
 				? noseTurnStick(
 						{ nose: this.nose(), up: this.shipUp() },
 						want,
-						this.rates,
+						this.leg.rates,
 						this.flownPerformance,
 						dt,
 					)
 				: null;
-		if (!stick) this.faceTurnId = null;
+		if (!stick) this.leg.faceTurnId = null;
 		return stick;
 	}
 
 	/** Whether something other than the turn has taken the nose this frame. */
 	private faceTurnCancelled(pilotTurns: boolean): boolean {
 		if (pilotTurns) return true; // the pilot has the stick
-		if (this.targetId !== this.faceTurnId) return true; // a new target
+		if (this.targetId !== this.leg.faceTurnId) return true; // a new target
 		if (this.dockedAt) return true;
 		// A cruise guidance places the nose every frame, but only in cruise.
-		return this.regime === "cruise" && !!(this.detour || this.cruiseTrackId);
+		return (
+			this.leg.regime === "cruise" &&
+			!!(this.leg.detour || this.leg.cruiseTrackId)
+		);
 	}
 
 	/**
@@ -7691,7 +7498,7 @@ class Game {
 		this.trafficProjectionAtS = Number.NaN;
 		this.trafficPreviousRoutes.clear();
 		this.trafficPreviousProjectionAtS = Number.NaN;
-		this.selectableCache = null;
+		this.leg.selectableCache = null;
 		this.markerLabels.reset();
 	}
 
@@ -8331,7 +8138,7 @@ class Game {
 				if (previous) {
 					this.unregisterContact(previous);
 					this.trafficContacts.delete(actor.key);
-					this.selectableCache = null;
+					this.leg.selectableCache = null;
 				}
 				this.trafficMeshes.get(actor.key)?.removeFromParent();
 				continue;
@@ -8352,7 +8159,7 @@ class Game {
 				if (!shown) continue;
 				this.trafficContacts.set(actor.key, shown);
 				this.registerContact(shown);
-				this.selectableCache = null;
+				this.leg.selectableCache = null;
 			}
 			// The contact's standing is **what the pilot has recorded**, re-derived
 			// from the knowledge row's own clock, not the rotation running now: a
@@ -8691,7 +8498,7 @@ class Game {
 		if (!contact) return;
 		this.unregisterContact(contact);
 		this.trafficContacts.delete(key);
-		this.selectableCache = null;
+		this.leg.selectableCache = null;
 	}
 
 	private trafficRouteByKey(key: CarrierKey) {
@@ -8840,7 +8647,7 @@ class Game {
 		this.adoptWorld(charge.world);
 		const { heat } = charge;
 		const event = { callsign: actor.callsign };
-		this.lastExit = chargeExit(event, heat > 0);
+		this.leg.lastExit = chargeExit(event, heat > 0);
 		// **And the pilot is told, which is the whole of #457.** Only a charge
 		// that cost something: a lawful five seconds (F7) leaves no mark on the
 		// world and is not a thing the pilot was booked for, so saying so on the
@@ -8849,9 +8656,9 @@ class Game {
 			// Sounded with the notice, not with the charge: a second charge
 			// inside the first's reading time keeps the first on the glass
 			// (`nextChargeNotice`), and a tone with nothing new to read is noise.
-			const notice = nextChargeNotice(this.charged, event);
-			if (notice !== this.charged) this.consoleNotify("bad");
-			this.charged = notice;
+			const notice = nextChargeNotice(this.leg.charged, event);
+			if (notice !== this.leg.charged) this.consoleNotify("bad");
+			this.leg.charged = notice;
 			this.charges.push({
 				at: now,
 				key: actor.key,
@@ -8982,7 +8789,7 @@ class Game {
 		);
 		this.adoptWorld(charge.world);
 		const { heat } = charge;
-		this.lastExit =
+		this.leg.lastExit =
 			heat > 0
 				? `${actor.callsign} disabled — running home, and that is an offence`
 				: `${actor.callsign} disabled — running home`;
@@ -9020,7 +8827,7 @@ class Game {
 		);
 		this.adoptWorld(charge.world);
 		const { heat } = charge;
-		this.lastExit =
+		this.leg.lastExit =
 			heat > 0
 				? `${actor.callsign} destroyed — an offence`
 				: `${actor.callsign} destroyed`;
@@ -9052,7 +8859,7 @@ class Game {
 		))
 			this.applyCarrierTransition(actor.key, event, actor.hullId);
 		this.scrapTrafficCarrier(actor, engagement, manifest);
-		this.lastExit = `${actor.callsign} destroyed in a collision`;
+		this.leg.lastExit = `${actor.callsign} destroyed in a collision`;
 	}
 
 	/**
@@ -9065,8 +8872,8 @@ class Game {
 		engagement: Engagement,
 		manifest: ReturnType<Game["trafficManifest"]>,
 	) {
-		this.canisters = [
-			...this.canisters,
+		this.leg.canisters = [
+			...this.leg.canisters,
 			...dropManifestCanisters({
 				systemSeed: this.trafficHomeRecord(actor).seed,
 				key: actor.key,
@@ -9240,7 +9047,7 @@ class Game {
 		return {
 			fitted: relayScannerFitted(equipmentNames(this.commander.loadout)),
 			flying: this.dock.phase === "flying",
-			cruise: this.regime === "cruise" || this.spoolLeftS > 0,
+			cruise: this.leg.regime === "cruise" || this.leg.spoolLeftS > 0,
 		};
 	}
 
@@ -9364,15 +9171,16 @@ class Game {
 			scanConeHeld(aim, normalizeOr(sub(target.pos, this.world.ship.pos), aim))
 				? { key: actor.key }
 				: null;
-		const before = this.scanHold;
-		this.scanHold = stepScanHold(
+		const before = this.leg.scanHold;
+		this.leg.scanHold = stepScanHold(
 			before,
 			held,
 			dt,
 			this.scanTrigger(),
 			scanChargeS,
 		);
-		if (!actor || !scanCompleted(before, this.scanHold, scanChargeS)) return;
+		if (!actor || !scanCompleted(before, this.leg.scanHold, scanChargeS))
+			return;
 		const { instanceOrdinal } = this.carrierCondition(actor.key);
 		this.commerceWorld = observeScan(
 			this.commerceWorld,
@@ -9880,7 +9688,7 @@ class Game {
 		if (
 			!cutter ||
 			!this.drillArmed() ||
-			this.regime === "cruise" ||
+			this.leg.regime === "cruise" ||
 			this.drill.held
 		)
 			return null;
@@ -9912,9 +9720,9 @@ class Game {
 	private syncFineThrottle(): boolean {
 		const fine = this.fineFrame() !== null;
 		if (fine !== this.fineWas) {
-			this.throttle = fine
-				? rescaleThrottle(this.throttle, ASSIST_CAP_KMS, FINE.surgeCapKms)
-				: rescaleThrottle(this.throttle, FINE.surgeCapKms, ASSIST_CAP_KMS);
+			this.leg.throttle = fine
+				? rescaleThrottle(this.leg.throttle, ASSIST_CAP_KMS, FINE.surgeCapKms)
+				: rescaleThrottle(this.leg.throttle, FINE.surgeCapKms, ASSIST_CAP_KMS);
 			this.fineWas = fine;
 		}
 		return fine;
@@ -9991,8 +9799,8 @@ class Game {
 			rockDirectionNow(ref, mix(held.from.nose, held.to.nose), t),
 			rockDirectionNow(ref, mix(held.from.up, held.to.up), t),
 		);
-		this.rates = { pitch: 0, yaw: 0, roll: 0 };
-		this.throttle = 0;
+		this.leg.rates = { pitch: 0, yaw: 0, roll: 0 };
+		this.leg.throttle = 0;
 	}
 
 	private drillSeating(): number | null {
@@ -10816,12 +10624,12 @@ class Game {
 		const standoff = this.scanStandoffNow(target);
 		const trigger = this.scanTrigger();
 		const active = trigger.armed && trigger.held;
-		const memo = this.scanFacts;
+		const memo = this.leg.scanFacts;
 		if (
 			memo !== null &&
 			memo.target === target &&
 			memo.gameTime === this.world.gameTime &&
-			memo.chargeS === this.scanHold.chargeS &&
+			memo.chargeS === this.leg.scanHold.chargeS &&
 			memo.fitted === fitted &&
 			memo.active === active &&
 			memo.standoff === standoff &&
@@ -10829,11 +10637,11 @@ class Game {
 		)
 			return memo.facts;
 		const facts = this.computeScanFacts(target, standoff, active);
-		this.scanFacts = {
+		this.leg.scanFacts = {
 			active,
 			target,
 			gameTime: this.world.gameTime,
-			chargeS: this.scanHold.chargeS,
+			chargeS: this.leg.scanHold.chargeS,
 			fitted,
 			standoff,
 			stamp,
@@ -10907,9 +10715,9 @@ class Game {
 			active &&
 			!refusal &&
 			scannable &&
-			this.scanHold.chargeS > 0 &&
-			this.scanHold.chargeS < scanChargeS
-				? scanProgress(this.scanHold, scanChargeS)
+			this.leg.scanHold.chargeS > 0 &&
+			this.leg.scanHold.chargeS < scanChargeS
+				? scanProgress(this.leg.scanHold, scanChargeS)
 				: undefined;
 		return {
 			designation: {
@@ -11885,7 +11693,7 @@ class Game {
 		// printing it when §5's strip took it, and a key holding a value no
 		// painted pixel depends on repaints two canvas textures on the frame the
 		// drive regenerates a hundredth of an AU — about once a second, forever.
-		const key = `${speed}|${velocity.context}|${targetText}|${designation}|${targetSecondary}|${this.throttle}|${this.assist}`;
+		const key = `${speed}|${velocity.context}|${targetText}|${designation}|${targetSecondary}|${this.leg.throttle}|${this.assist}`;
 		if (key === this.cockpit.instrumentKey) return;
 		this.cockpit.instrumentKey = key;
 
@@ -11921,11 +11729,11 @@ class Game {
 		// The low end is nearest/lower on the sloped deck. Keep it anchored there
 		// and extend toward the windscreen as throttle rises; the old fill started
 		// at the top and slid down, the inverse of a physical throttle cue.
-		this.cockpit.throttleFill.scale.z = Math.max(0.08, this.throttle);
-		this.cockpit.throttleFill.position.z = (1 - this.throttle) * 0.006;
+		this.cockpit.throttleFill.scale.z = Math.max(0.08, this.leg.throttle);
+		this.cockpit.throttleFill.position.z = (1 - this.leg.throttle) * 0.006;
 		this.cockpit.throttleFillMaterial.emissiveIntensity =
 			COCKPIT_EMISSIVE_INTENSITIES.throttleIdle +
-			this.throttle *
+			this.leg.throttle *
 				(COCKPIT_EMISSIVE_INTENSITIES.throttleFull -
 					COCKPIT_EMISSIVE_INTENSITIES.throttleIdle);
 	}
@@ -12618,7 +12426,7 @@ class Game {
 				return;
 			case "view.orbitCentre":
 				// The whole pose, not its yaw: astern is level as well (node #691).
-				this.chaseOrbit = ORBIT_ASTERN;
+				this.leg.chaseOrbit = ORBIT_ASTERN;
 				return;
 			case "view.headStarboard":
 				this.setHeadLook("right");
@@ -12703,8 +12511,8 @@ class Game {
 				this.fireEcm();
 				return;
 			case "fly.cruise":
-				if (this.regime === "cruise") this.dropOut("dropped by the player");
-				else if (this.spoolLeftS > 0) this.cancelSpoolUp();
+				if (this.leg.regime === "cruise") this.dropOut("dropped by the player");
+				else if (this.leg.spoolLeftS > 0) this.cancelSpoolUp();
 				else this.engageCruise();
 				return;
 			case "fly.jump":
@@ -13192,7 +13000,7 @@ class Game {
 		// get there*. At rest with the throttle shut the honest question is not
 		// "how long at zero" but "how long if I flew there", so the figure falls
 		// back to the regime's best speed.
-		if (this.regime !== "cruise" && this.spoolLeftS === 0) {
+		if (this.leg.regime !== "cruise" && this.leg.spoolLeftS === 0) {
 			// **Progress along the line of sight, not absolute speed.** Flying
 			// across a target at 20 km/s with the assist off is not approaching it,
 			// and an absolute figure reported that leg ten times faster than the
@@ -13235,7 +13043,7 @@ class Game {
 			},
 			this.masses(),
 			this.cruiseParams,
-			this.regime === "cruise" ? this.throttle : 1,
+			this.leg.regime === "cruise" ? this.leg.throttle : 1,
 		);
 	}
 
@@ -13402,11 +13210,11 @@ class Game {
 			this.world.gameTime,
 			known,
 		);
-		if (this.selectableDiscoveries !== known) {
-			this.selectableCache = null;
-			this.selectableDiscoveries = known;
+		if (this.leg.selectableDiscoveries !== known) {
+			this.leg.selectableCache = null;
+			this.leg.selectableDiscoveries = known;
 		}
-		if (!this.selectableCache) {
+		if (!this.leg.selectableCache) {
 			const order = {
 				station: 0,
 				planet: 1,
@@ -13422,15 +13230,15 @@ class Game {
 				field: 8,
 				rock: 9,
 			} as const;
-			this.selectableCache = this.world.system.bodies
+			this.leg.selectableCache = this.world.system.bodies
 				.filter((b) => b.kind !== "moon")
 				.sort(
 					(a, b) => order[a.kind] - order[b.kind] || a.id.localeCompare(b.id),
 				);
-			this.selectableCache.push(...this.contacts);
-			this.selectableCache.push(...fields);
+			this.leg.selectableCache.push(...this.contacts);
+			this.leg.selectableCache.push(...fields);
 		}
-		return this.selectableCache;
+		return this.leg.selectableCache;
 	}
 
 	/**
@@ -13466,7 +13274,7 @@ class Game {
 	 * distance and stays in the thousands of km/s right up to the hull.
 	 */
 	setThrottle(value: number) {
-		this.throttle = Math.min(1, Math.max(0, value));
+		this.leg.throttle = Math.min(1, Math.max(0, value));
 	}
 
 	targetBody(): Body | null {
@@ -13535,15 +13343,15 @@ class Game {
 		// jump key that sometimes does nothing is indistinguishable from one that
 		// is not bound, and the MODE cell can only show a window that opened.
 		if (charging(this.jumpCharge) || this.jumpNotice) return this.jumpNotice;
-		if (this.spoolLeftS > 0) return "";
-		if (this.detour?.targetId === this.targetId)
-			return `DETOUR AROUND ${this.bodyFor(this.detour.bodyId)?.name ?? this.detour.bodyId}`;
-		if (this.regime === "cruise") return "";
+		if (this.leg.spoolLeftS > 0) return "";
+		if (this.leg.detour?.targetId === this.targetId)
+			return `DETOUR AROUND ${this.bodyFor(this.leg.detour.bodyId)?.name ?? this.leg.detour.bodyId}`;
+		if (this.leg.regime === "cruise") return "";
 		// A failed entry or a computer let-go (#597): normal flight only, and
 		// below the jump's window, the spool-up and a detour, because each of
 		// those is a pilot already doing something else. Above them it hid the
 		// detour line for as long as a far notice stood (sage round 1).
-		if (this.dockingNotice) return this.dockingNotice.text;
+		if (this.leg.dockingNotice) return this.leg.dockingNotice.text;
 		// **The same predicate the strip's tone reads.** As `chargeAu <= 0` this
 		// and the strip disagreed on the frame after a starve-out: regeneration
 		// lifts the raw value off zero immediately, so the prompt returned to
@@ -13699,7 +13507,7 @@ class Game {
 		const fine = this.fineFrame();
 		if (fine) return fine;
 		const view = this.relayView;
-		if (view && this.proximityFrameBodyId === null) {
+		if (view && this.leg.proximityFrameBodyId === null) {
 			const { pos } = this.relayNow(view);
 			if (
 				relayFrameHolds(
@@ -13774,8 +13582,8 @@ class Game {
 
 	/** The nearby body's inertial frame makes station-keeping legible at idle. */
 	private updateLocalFrameBody() {
-		if (this.proximityFrameBodyId) {
-			const held = this.world.system.byId.get(this.proximityFrameBodyId);
+		if (this.leg.proximityFrameBodyId) {
+			const held = this.world.system.byId.get(this.leg.proximityFrameBodyId);
 			if (held) {
 				const surfaceKm =
 					length(sub(held.pos, this.world.ship.pos)) - held.radiusKm;
@@ -13784,7 +13592,7 @@ class Game {
 					return;
 				}
 			}
-			this.proximityFrameBodyId = null;
+			this.leg.proximityFrameBodyId = null;
 		}
 		const body = this.nearestBody();
 		this.setLocalFrame(
@@ -13823,10 +13631,10 @@ class Game {
 	 * orbital drift, not an implication that an idle throttle is still burning.
 	 */
 	private velocityReadout() {
-		if (this.regime === "cruise")
+		if (this.leg.regime === "cruise")
 			return {
 				title: "CRUISE VELOCITY",
-				speed: `${(this.cruiseSpeedKms / C_KMS).toFixed(2)} c`,
+				speed: `${(this.leg.cruiseSpeedKms / C_KMS).toFixed(2)} c`,
 				context: "NOSE-LOCKED CRUISE",
 			};
 		// The frame the assist holds, so the readout and the idle throttle
@@ -13905,7 +13713,7 @@ class Game {
 		return glassTracerIndices(
 			this.flownHull,
 			this.commander.loadout,
-			this.firedMuzzleIndices,
+			this.leg.firedMuzzleIndices,
 		);
 	}
 
@@ -13960,7 +13768,9 @@ class Game {
 		// a stored beam read after that could point outside the new cone. The
 		// duel-hud probe turned the ship a quarter turn between step and render
 		// and still saw ON TARGET.
-		return this.gunAim ? clampToCone(this.gunAim, bore, GIMBAL_CONE_RAD) : bore;
+		return this.leg.gunAim
+			? clampToCone(this.leg.gunAim, bore, GIMBAL_CONE_RAD)
+			: bore;
 	}
 
 	/** One step of the gimbal toward the selected target, before the shot. */
@@ -13983,7 +13793,7 @@ class Game {
 		const targetDir = target
 			? directionTo(this.weaponOrigin(), target.pos)
 			: null;
-		this.gunAim = stepGimbal(this.gunAim ?? bore, bore, targetDir, dt);
+		this.leg.gunAim = stepGimbal(this.leg.gunAim ?? bore, bore, targetDir, dt);
 	}
 
 	/** The ship's up-vector in sim space — what `docking.md` §3's roll match is
@@ -14149,7 +13959,7 @@ class Game {
 		});
 		this.dockingStates.set(chosen.id, next);
 		// A request starts an approach, so the last one's notice is done (#597).
-		this.dockingNotice = null;
+		this.leg.dockingNotice = null;
 		// Station control answers (#546): on a change of answer only, because
 		// the docking computer asks again and again.
 		const answer = clearanceTone(prev.clearance, next.clearance);
@@ -14288,7 +14098,7 @@ class Game {
 			 *  that is holding the wrong one is closing at that body's orbital
 			 *  speed while the throttle says zero, which is §1's whole warning. */
 			frameBodyId: this.frameBody?.id ?? null,
-			throttle: this.throttle,
+			throttle: this.leg.throttle,
 			offAxisKm: offAxisKm(frame, pose.rel),
 			axialKm: dot(pose.rel, frame.axis),
 			planeKm: frame.planeKm,
@@ -14352,7 +14162,7 @@ class Game {
 			poolMax: headOnPool(full),
 			conditionFull: full,
 			lastEntry: this.lastEntry,
-			notice: this.dockingNotice,
+			notice: this.leg.dockingNotice,
 		};
 	}
 
@@ -14360,7 +14170,7 @@ class Game {
 	 *  check — `dockingComputerStep` refuses the same conditions a pilot fails. */
 	toggleDockingComputer() {
 		if (!this.hasDockingComputer) {
-			this.scoop = {
+			this.leg.scoop = {
 				text: NO_DOCKING_COMPUTER_TEXT,
 				left: SCOOP_NOTICE_S,
 				accepted: false,
@@ -14377,10 +14187,10 @@ class Game {
 
 	/** Leaving the director's range of the station a notice is about ends it. */
 	private stepDockingNoticeRange() {
-		const notice = this.dockingNotice;
+		const notice = this.leg.dockingNotice;
 		if (!notice) return;
 		const body = this.world.system.byId.get(notice.stationId);
-		this.dockingNotice = stepDockingNotice(
+		this.leg.dockingNotice = stepDockingNotice(
 			notice,
 			body
 				? length(sub(body.pos, this.world.ship.pos))
@@ -14392,7 +14202,7 @@ class Game {
 	 *  (#597) — the same pairing `DockingComputer.engage` keeps for its refusal. */
 	private engageDockingComputer() {
 		this.dockingComputer.engage();
-		this.dockingNotice = null;
+		this.leg.dockingNotice = null;
 	}
 
 	/**
@@ -14546,7 +14356,7 @@ class Game {
 			this.playerLaneRequests.delete(id);
 		this.dockingStates.set(id, outcome.state);
 		this.lastEntry = outcome;
-		this.dockingNotice = entryNotice(outcome, {
+		this.leg.dockingNotice = entryNotice(outcome, {
 			stationId: id,
 			rangeKm: length(crossing.rel),
 		});
@@ -14560,7 +14370,7 @@ class Game {
 		// nobody set and the assist accelerated a docked ship along its nose,
 		// through the station it had just docked at.
 		this.dockingComputer.disengage();
-		this.throttle = 0;
+		this.leg.throttle = 0;
 
 		if (outcome.docked) {
 			const station = this.world.system.contents.stations.find(
@@ -14599,9 +14409,9 @@ class Game {
 			this.cancelJumpCharge("docked");
 			this.missileCombat.reset();
 			// A dock ends any encounter: a station is not a place a raider follows.
-			this.encounter = null;
-			this.encounterView = null;
-			this.raiderFiring = false;
+			this.leg.encounter = null;
+			this.leg.encounterView = null;
+			this.leg.raiderFiring = false;
 			this.dock = enterArrival(
 				id,
 				frame,
@@ -14718,8 +14528,8 @@ class Game {
 		// the attitude is being placed directly, and a momentum term still
 		// turning underneath it would fight the placement every frame — and
 		// would still be turning on the frame a launch hands control back.
-		this.rates = { pitch: 0, yaw: 0, roll: 0 };
-		this.throttle = 0;
+		this.leg.rates = { pitch: 0, yaw: 0, roll: 0 };
+		this.leg.throttle = 0;
 		// **A launch lets go moving (#408, the principal's playtest).** The law
 		// eases to rest at its release, and with the throttle at zero the assist
 		// held the ship there; it is handed over flying out along the axis at
@@ -14732,7 +14542,7 @@ class Game {
 				this.world.ship.vel,
 				scale(axis, LAUNCH_EXIT_KMS),
 			);
-			this.throttle = LAUNCH_EXIT_KMS / ASSIST_CAP_KMS;
+			this.leg.throttle = LAUNCH_EXIT_KMS / ASSIST_CAP_KMS;
 		}
 	}
 
@@ -14879,8 +14689,8 @@ class Game {
 		// that phase rather than outliving it: a docked refusal pressed just
 		// before a launch would otherwise stand on the launch's rails as
 		// `CANNOT EJECT  DOCKED`, the wrong sentence for where the ship is.
-		const said = this.ejectRefused;
-		this.ejectRefused =
+		const said = this.leg.ejectRefused;
+		this.leg.ejectRefused =
 			said.phase === this.dock.phase
 				? { ...said, left: Math.max(0, said.left - dt) }
 				: { text: "", left: 0, phase: null };
@@ -14905,7 +14715,7 @@ class Game {
 		this.ejectHold = step.hold;
 		if (step.event?.kind === "eject") this.eject();
 		else if (step.event?.kind === "refused") {
-			this.ejectRefused = {
+			this.leg.ejectRefused = {
 				text: EJECT_REFUSED_TEXT[step.event.refusal],
 				left: EJECT_REFUSED_S,
 				phase: this.dock.phase,
@@ -15018,10 +14828,10 @@ class Game {
 		const raider = this.duelRaider();
 		const hostileDamagePerS = Math.max(
 			0,
-			raider && this.encounter
+			raider && this.leg.encounter
 				? fittedDps({
 						hull: RAIDER_HULL_ID,
-						loadout: this.encounterFit(this.encounter),
+						loadout: this.encounterFit(this.leg.encounter),
 					})
 				: 0,
 			...[...this.trafficEngagements.values()]
@@ -15066,7 +14876,7 @@ class Game {
 		this.lastEject = { gameTime: this.world.gameTime, atMs: performance.now() };
 		this.dead = true;
 		this.clockHeld = true;
-		this.lastExit = "escape pod launched";
+		this.leg.lastExit = "escape pod launched";
 		void this.onDeath?.("eject");
 	}
 
@@ -15197,14 +15007,14 @@ class Game {
 			// put it would hand back a ship still closing at a speed nobody chose,
 			// so the throttle goes to zero, and the prompt line says why (#597).
 			this.cancelComputerApproach({ refused: flight.refused });
-			this.throttle = 0;
-			this.dockingNotice = computerNotice(flight.refused, {
+			this.leg.throttle = 0;
+			this.leg.dockingNotice = computerNotice(flight.refused, {
 				stationId: nearestId,
 				rangeKm: length(approach.pose.rel),
 			});
 			return null;
 		}
-		this.throttle = flight.throttle;
+		this.leg.throttle = flight.throttle;
 		return { stick: flight.stick, turnAssist: true };
 	}
 
@@ -15216,7 +15026,7 @@ class Game {
 	 */
 	private applyHullTurn(step: HullStep) {
 		this.setAttitude(step.nose, step.up);
-		this.rates = step.rates;
+		this.leg.rates = step.rates;
 	}
 
 	/**
@@ -15229,7 +15039,7 @@ class Game {
 	private turnInCruise(dt: number, hands: HullHands): HullStep {
 		const step = stepHull(
 			this.world.ship,
-			{ nose: this.nose(), up: this.shipUp(), rates: this.rates },
+			{ nose: this.nose(), up: this.shipUp(), rates: this.leg.rates },
 			{ ...hands, translation: null },
 			dt,
 			this.flownPerformance,
@@ -15386,7 +15196,7 @@ class Game {
 		this.navEtaCache.clear();
 		this.navEtaAt = Number.NEGATIVE_INFINITY;
 		this.navOrder = [];
-		this.selectableCache = null;
+		this.leg.selectableCache = null;
 		// #43: the relay is the system's; its plan and its hull go with the system.
 		this.relayPlanSystem = -1;
 		this.relayPlanCache = null;
@@ -15419,58 +15229,19 @@ class Game {
 	 */
 	private clearFlightSession() {
 		this.missileCombat.reset();
-		this.missileRender = null;
-		this.regime = "normal";
-		this.spoolLeftS = 0;
-		this.throttle = 0;
-		this.cruiseSpeedKms = 0;
-		this.closingKms = 0;
-		this.legStartedAtS = null;
-		this.lastLegS = null;
-		// A raider belongs to the leg it was drawn on: a jump or a reset leaves it
-		// behind. Render drops its contact and hull on the next frame.
-		this.encounter = null;
-		this.encounterView = null;
-		// A charge belongs to the leg it was held on, exactly as a raider does.
-		// Without this, five seconds spent on a carrier in one system would arrive
-		// part-way banked in the next, where a stranger's scan finishes under the
-		// pilot's nose — the rule cruise and docking already keep, which `stepScan`
-		// cannot reach because it runs on the flight tail. `tests/leg-reset-coverage`
-		// asked for both fields the moment they were assigned on the flight path.
-		this.scanHold = beginScanHold();
+		this.leg = newFlightLeg();
 		this.abortSystemSweep();
-		this.scanFacts = null;
-		this.raiderFiring = false;
-		this.gunFeedback = QUIET_GUN;
-		this.firedMuzzleIndices = [];
-		// A new session's first reading of the ship and of a target is not a
-		// fall, and no loop carries over (#545).
-		this.weaponSoundState = QUIET_WEAPONS;
-		this.weaponMix = SILENT_WEAPONS;
-		this.canisters = [];
 		for (const drawn of this.derelictMeshes.values())
 			this.disposeDrawnDerelict(drawn);
 		this.derelictMeshes.clear();
 		for (const [key, contact] of this.wreckContacts)
 			this.dropWreckContact(key, contact);
-		this.selectableCache = null;
-		this.selectableDiscoveries = null;
 		// And their contacts, now, rather than on the next step: `performJump`
 		// refreshes the scanner before any step runs, so the arrival frame would
 		// otherwise carry the old system's canister blips — and a reset while
 		// docked returns through `stepDockPhase` before the sync, leaving them
 		// selectable until launch (sage #353).
 		this.syncCargoContacts();
-		// And the scoop's acknowledgement: a notice about cargo taken on the last
-		// leg has nothing to say after a jump or a reset, and `leg-reset-coverage`
-		// is the row that insists on it.
-		this.scoop = { text: "", left: 0, accepted: true, canisterId: null };
-		this.scoopRender = null;
-		// And the charge's, for the same reason (#457): a sentence about a
-		// carrier in the system the pilot has left says nothing here. The
-		// Communications log keeps its line, which is what a record is for.
-		this.charged = { text: "", left: 0 };
-		this.chargedRender = null;
 		// And the eject's row and hold (node #703): a refusal about the leg
 		// that was left says nothing here, and a hold starts again from nothing
 		// rather than finishing on time banked before it. The event list is a
@@ -15480,28 +15251,10 @@ class Game {
 		// again on arrival with no release made. Idle, the turned head's
 		// answer, and only a release clears `spent`.
 		this.ejectHold = idleEjectHold(this.ejectHold, this.ejectDown());
-		this.ejectRefused = { text: "", left: 0, phase: null };
-		this.ejectRender = null;
-		this.ejectWarningRender = null;
-		this.gunAim = null;
-		this.struckFor = 0;
-		this.lastExit = "";
-		this.detour = null;
-		this.cruiseTrackId = null;
-		this.faceTurnId = null;
 		this.setLocalFrame(null);
-		this.proximityFrameBodyId = null;
 		this.dockingComputer.disengage();
-		this.dockingNotice = null;
-		// An armed jump does not survive arriving somewhere. `takePendingJump`
-		// clears it before it calls `performJump`, so this is the reset's case
-		// and any later one — the coverage scan asked for it the moment the
-		// field existed, which is the scan doing its job.
-		this.pendingJump = null;
-		this.rates = { pitch: 0, yaw: 0, roll: 0 };
 		this.computerFollower.reset();
 		this.dropPointer();
-		this.chaseOrbit = ORBIT_ASTERN;
 	}
 
 	resetFlightToStart() {
@@ -15609,7 +15362,7 @@ class Game {
 		this.etaCache = null;
 		this.etaAt = Number.NEGATIVE_INFINITY;
 		this.navEtaAt = Number.NEGATIVE_INFINITY;
-		this.selectableCache = null;
+		this.leg.selectableCache = null;
 	}
 
 	// ---- §8's jump (#187) ---------------------------------------------------
@@ -15786,7 +15539,7 @@ class Game {
 			this.jumpNotice = "cannot jump from a station";
 			return false;
 		}
-		if (this.regime === "cruise" || this.spoolLeftS > 0) {
+		if (this.leg.regime === "cruise" || this.leg.spoolLeftS > 0) {
 			this.jumpNotice = "drop out of cruise first";
 			return false;
 		}
@@ -15836,7 +15589,7 @@ class Game {
 		if (isAlive(this.condition) || this.dead) return;
 		this.dead = true;
 		this.clockHeld = true;
-		this.lastExit = "ship destroyed";
+		this.leg.lastExit = "ship destroyed";
 		// Not ejected, so the ship is lost, pod fitted or not (#660 D4).
 		void this.onDeath?.("destroyed");
 	}
@@ -15858,10 +15611,10 @@ class Game {
 	 * `cancelJumpCharge` is one.
 	 */
 	cancelSpoolUp(reason?: string) {
-		if (this.spoolLeftS <= 0) return;
-		this.spoolLeftS = 0;
-		this.detour = null;
-		this.lastExit = reason
+		if (this.leg.spoolLeftS <= 0) return;
+		this.leg.spoolLeftS = 0;
+		this.leg.detour = null;
+		this.leg.lastExit = reason
 			? `spool-up cancelled — ${reason}`
 			: "spool-up cancelled";
 	}
@@ -15921,7 +15674,7 @@ class Game {
 	/** Only identified live combat contacts can acquire a missile lock. */
 	private missileTarget(id: string | null): MissileTarget | null {
 		if (!id) return null;
-		const e = this.encounter;
+		const e = this.leg.encounter;
 		if (e?.phase === "duel" && e.slot.key === id && e.raider)
 			return {
 				id,
@@ -15949,7 +15702,7 @@ class Game {
 			!this.openingActive &&
 			!this.combatRig &&
 			flightLive(this.dock.phase) &&
-			this.regime !== "cruise"
+			this.leg.regime !== "cruise"
 		);
 	}
 	private fireMissile() {
@@ -16010,7 +15763,7 @@ class Game {
 			solids,
 			dt,
 		);
-		const e = this.encounter;
+		const e = this.leg.encounter;
 		if (e?.phase === "duel" && e.raider) {
 			control.launchEnemy(
 				this.npcFitSeedFor(e.slot.key),
@@ -16071,10 +15824,10 @@ class Game {
 				sideStruck(this.nose(), sub(missile.pos, target.pos)),
 				"missile hit",
 			);
-			this.struckFor = STRUCK_FLASH_S;
+			this.leg.struckFor = STRUCK_FLASH_S;
 			return;
 		}
-		const e = this.encounter;
+		const e = this.leg.encounter;
 		if (e?.slot.key === target.id && e.raider) {
 			const landed = landRaiderImpacts(
 				e,
@@ -16090,14 +15843,14 @@ class Game {
 						},
 					],
 				},
-				this.encounterView,
+				this.leg.encounterView,
 			);
 			if (!landed) return;
 			if (landed.wreck)
 				this.endEncounter(e, landed.encounter, landed.wreck, undefined);
 			else {
-				this.encounter = landed.encounter;
-				this.encounterView = landed.contact;
+				this.leg.encounter = landed.encounter;
+				this.leg.encounterView = landed.contact;
 			}
 			return;
 		}
@@ -16157,7 +15910,7 @@ class Game {
 		shot: PlayerShot,
 		solids: readonly AvoidSphere[],
 	) {
-		const current = this.encounter;
+		const current = this.leg.encounter;
 		if (!current) return;
 		this.encounterFit(current);
 		const encounter = current;
@@ -16165,7 +15918,7 @@ class Game {
 		const step = stepEncounter(encounter, {
 			gameTime: this.world.gameTime,
 			dt,
-			inCruise: this.regime === "cruise",
+			inCruise: this.leg.regime === "cruise",
 			pilot: {
 				ship: this.world.ship,
 				nose: this.nose(),
@@ -16182,10 +15935,10 @@ class Game {
 			},
 			shot,
 		});
-		this.encounter = step.encounter;
-		this.encounterView = step.contact;
-		this.raiderFiring = step.raiderHit !== null;
-		if (step.raiderHit) this.struckFor = STRUCK_FLASH_S;
+		this.leg.encounter = step.encounter;
+		this.leg.encounterView = step.contact;
+		this.leg.raiderFiring = step.raiderHit !== null;
+		if (step.raiderHit) this.leg.struckFor = STRUCK_FLASH_S;
 		if (step.drop) this.dropOut(`interdicted by ${name}`);
 		if (step.raiderHit)
 			this.takeDamage(
@@ -16221,8 +15974,8 @@ class Game {
 				raiderDestruction(record.index, now, cause),
 				RAIDER_HULL_ID,
 			);
-			this.canisters = [
-				...this.canisters,
+			this.leg.canisters = [
+				...this.leg.canisters,
 				...dropCanisters({
 					systemSeed: record.seed,
 					government: record.government,
@@ -16261,12 +16014,12 @@ class Game {
 		}
 		const notice = ended.end ? ENCOUNTER_END_NOTICE[ended.end] : null;
 		// A pilot the same tick killed keeps "ship destroyed" as the line.
-		if (notice && !this.dead) this.lastExit = notice(name);
-		this.encounter = null;
-		this.encounterView = null;
+		if (notice && !this.dead) this.leg.lastExit = notice(name);
+		this.leg.encounter = null;
+		this.leg.encounterView = null;
 		// A raider that fired on its last step would otherwise leave the cue
 		// red until the next encounter's first step.
-		this.raiderFiring = false;
+		this.leg.raiderFiring = false;
 	}
 
 	/**
@@ -16297,7 +16050,7 @@ class Game {
 		});
 		if (outcome.signals.identifiedWreck) {
 			this.adoptHoldings(outcome);
-			this.lastExit = "derelict identified";
+			this.leg.lastExit = "derelict identified";
 		}
 	}
 	private wreckReadings() {
@@ -16321,7 +16074,7 @@ class Game {
 			else {
 				this.wreckContacts.set(w.key, fresh);
 				this.registerContact(fresh);
-				this.selectableCache = null;
+				this.leg.selectableCache = null;
 			}
 		}
 		for (const [key, contact] of this.wreckContacts) {
@@ -16332,7 +16085,7 @@ class Game {
 	private dropWreckContact(key: CarrierKey, contact: DisplayContact) {
 		this.unregisterContact(contact);
 		this.wreckContacts.delete(key);
-		this.selectableCache = null;
+		this.leg.selectableCache = null;
 		if (this.targetId === key) this.targetId = null;
 	}
 	private wreckCue(): WreckCue | null {
@@ -16377,7 +16130,7 @@ class Game {
 		};
 	}
 	private stepDerelictScoops() {
-		if (this.regime === "cruise" || this.dock.phase !== "flying") return;
+		if (this.leg.regime === "cruise" || this.dock.phase !== "flying") return;
 		const gear = this.flownCapacity();
 		for (const { key, row, pose } of this.derelictsAt())
 			for (let i = 0; i < row.containers.length; i++) {
@@ -16407,9 +16160,9 @@ class Game {
 					canisterId: key + ":" + row.instanceOrdinal + ":" + i,
 					accepted: tried.tonnes > 0,
 				};
-				const next = nextScoopNotice(this.scoop, event);
-				this.scoop = next.notice;
-				this.lastExit = tried.refusal ?? scoopExit(event);
+				const next = nextScoopNotice(this.leg.scoop, event);
+				this.leg.scoop = next.notice;
+				this.leg.lastExit = tried.refusal ?? scoopExit(event);
 				if (next.cue) this.play(next.cue);
 			}
 	}
@@ -16484,10 +16237,10 @@ class Game {
 			}
 	}
 	private stepCargoCanisters(dt: number) {
-		if (this.canisters.length === 0) return;
+		if (this.leg.canisters.length === 0) return;
 		// `stepCanisters` owns the order (scoop, then drift); this owns the hold.
 		const step = stepCanisters({
-			canisters: this.canisters,
+			canisters: this.leg.canisters,
 			ship: this.world.ship,
 			dt,
 			now: this.world.gameTime,
@@ -16524,7 +16277,7 @@ class Game {
 			gear: this.flownCapacity(),
 			bankE: () => this.condition.energy,
 		});
-		this.canisters = step.kept;
+		this.leg.canisters = step.kept;
 		// A refused notice stands while the ship is beside the canister, and a
 		// later notice replaces it as usual.
 		for (const { canister, accepted, tonnes, refusal } of step.scoops) {
@@ -16542,9 +16295,9 @@ class Game {
 			// expiring and flying past also look like, so the event needs to say
 			// which of the three it was. `nextScoopNotice` owns when a notice
 			// stands, re-arms or sounds.
-			const next = nextScoopNotice(this.scoop, event);
-			if (next.notice !== this.scoop) this.lastExit = scoopExit(event);
-			this.scoop = next.notice;
+			const next = nextScoopNotice(this.leg.scoop, event);
+			if (next.notice !== this.leg.scoop) this.leg.lastExit = scoopExit(event);
+			this.leg.scoop = next.notice;
 			if (next.cue) this.play(next.cue);
 		}
 	}
@@ -16562,7 +16315,7 @@ class Game {
 	 * empty list is exactly when the last contact has to go.
 	 */
 	private syncCargoContacts() {
-		for (const canister of this.canisters) {
+		for (const canister of this.leg.canisters) {
 			const known = this.cargoContacts.get(canister.id);
 			if (known) {
 				// `driftCanister` returns a new canister each step, so these are
@@ -16584,15 +16337,15 @@ class Game {
 			};
 			this.cargoContacts.set(canister.id, contact);
 			this.registerContact(contact);
-			this.selectableCache = null;
+			this.leg.selectableCache = null;
 		}
-		if (this.cargoContacts.size === this.canisters.length) return;
-		const live = new Set(this.canisters.map((canister) => canister.id));
+		if (this.cargoContacts.size === this.leg.canisters.length) return;
+		const live = new Set(this.leg.canisters.map((canister) => canister.id));
 		for (const [id, contact] of this.cargoContacts) {
 			if (live.has(id)) continue;
 			this.unregisterContact(contact);
 			this.cargoContacts.delete(id);
-			this.selectableCache = null;
+			this.leg.selectableCache = null;
 			// A lock on a canister that no longer exists would resolve through
 			// `bodyFor` to nothing and leave the panel naming a gap.
 			if (this.targetId === id) this.targetId = null;
@@ -16604,14 +16357,14 @@ class Game {
 		// #530 D6: no raider interdicts the opening's scripted cruise. The next
 		// leg after it rolls as a player meets it.
 		if (this.combatRig || RAIDERS_OFF || this.openingActive) return;
-		if (this.encounter && this.encounter.phase !== "over") return;
+		if (this.leg.encounter && this.leg.encounter.phase !== "over") return;
 		const record = this.world.system.record;
 		const now = this.world.gameTime;
 		const leg = Math.floor(now);
 		// #43: the relay's dial on this leg — `law` unless the leg's target is the
 		// station the relay watches.
 		const detection = this.relayDetectionNow();
-		this.encounter =
+		this.leg.encounter =
 			scheduleEncounter(
 				this.slotOperational,
 				record.index,
@@ -16639,7 +16392,7 @@ class Game {
 	 */
 	forceRaider(bearing: EncounterBearing = "behind", inS = 1, rangeKm = 30) {
 		const record = this.world.system.record;
-		this.encounter = forceEncounter(
+		this.leg.encounter = forceEncounter(
 			this.slotOperational,
 			record.index,
 			record.government,
@@ -16651,13 +16404,13 @@ class Game {
 
 	/** Place the raider's hull and contact, or take them away. */
 	private updateEncounterPresentation(cameraPos: Vec3) {
-		const view = this.encounterView;
+		const view = this.leg.encounterView;
 		const contact = this.raiderContact;
 		if (!view) {
 			if (this.raiderListed) {
 				this.unregisterContact(contact);
 				this.raiderListed = false;
-				this.selectableCache = null;
+				this.leg.selectableCache = null;
 				// A target that is no longer in the world would throw in
 				// `velocityOf` on the next cruise frame.
 				if (this.targetId === contact.id) this.targetId = null;
@@ -16676,7 +16429,7 @@ class Game {
 		if (!this.raiderListed) {
 			this.registerContact(contact);
 			this.raiderListed = true;
-			this.selectableCache = null;
+			this.leg.selectableCache = null;
 		}
 		if (!this.raiderMesh.parent) this.nearScene.add(this.raiderMesh);
 		this.raiderMesh.position.set(
@@ -16764,7 +16517,7 @@ class Game {
 			);
 			this.saveDirty();
 			identified = true;
-			this.lastExit = "pirate relay identified";
+			this.leg.lastExit = "pirate relay identified";
 		}
 		const carrier = this.carrierCondition(key);
 		if (carrier.instanceOrdinal !== this.relayHullInstance) {
@@ -16787,7 +16540,7 @@ class Game {
 					null,
 				);
 				this.detonate({ key, pos, vel, reachKm: RELAY_HIT_RADIUS_KM });
-				this.lastExit = "pirate relay destroyed";
+				this.leg.lastExit = "pirate relay destroyed";
 			}
 		}
 		this.relayView = {
@@ -16886,7 +16639,7 @@ class Game {
 					vel,
 					reachKm: HULL_REACH_KM[RELAY_TENDER_HULL_ID],
 				});
-				this.lastExit = "relay tender destroyed";
+				this.leg.lastExit = "relay tender destroyed";
 				this.tenderView = null;
 			}
 		}
@@ -16905,7 +16658,7 @@ class Game {
 		const answer = answerHit(
 			this.defenderWatches,
 			{ target, instance },
-			this.encounter !== null && this.encounter.phase !== "over",
+			this.leg.encounter !== null && this.leg.encounter.phase !== "over",
 			(ordinal) =>
 				defenderEncounter(this.slotOperational, record.index, record, {
 					target,
@@ -16915,7 +16668,7 @@ class Game {
 				}),
 		);
 		this.defenderWatches = answer.watches;
-		if (answer.encounter) this.encounter = answer.encounter;
+		if (answer.encounter) this.leg.encounter = answer.encounter;
 	}
 
 	/** The tender where the clock stands now, for `relayNow`'s reason: it rides
@@ -16943,7 +16696,7 @@ class Game {
 			if (this.tenderListed) {
 				this.unregisterContact(contact);
 				this.tenderListed = false;
-				this.selectableCache = null;
+				this.leg.selectableCache = null;
 				if (this.targetId === contact.id) this.targetId = null;
 			}
 			this.tenderMesh.removeFromParent();
@@ -16960,7 +16713,7 @@ class Game {
 		if (!this.tenderListed) {
 			this.registerContact(contact);
 			this.tenderListed = true;
-			this.selectableCache = null;
+			this.leg.selectableCache = null;
 		}
 		const root = this.tenderMesh;
 		if (!root.parent) this.nearScene.add(root);
@@ -17028,7 +16781,7 @@ class Game {
 			if (!this.relayListed) return;
 			this.unregisterContact(contact);
 			this.relayListed = false;
-			this.selectableCache = null;
+			this.leg.selectableCache = null;
 			if (this.targetId === contact.id) this.targetId = null;
 		};
 		if (!v) {
@@ -17056,7 +16809,7 @@ class Game {
 		if (v.identified && !this.relayListed) {
 			this.registerContact(contact);
 			this.relayListed = true;
-			this.selectableCache = null;
+			this.leg.selectableCache = null;
 		}
 		const root = this.relayMesh.root;
 		if (!root.parent) this.nearScene.add(root);
@@ -17158,9 +16911,9 @@ class Game {
 		// A charge that has fired is already idle, so a `charging` guard alone
 		// would let damage on the terminal frame report a cancellation and the
 		// jump happen anyway.
-		if (!charging(this.jumpCharge) && this.pendingJump === null) return;
+		if (!charging(this.jumpCharge) && this.leg.pendingJump === null) return;
 		this.jumpCharge = cancelCharge();
-		this.pendingJump = null;
+		this.leg.pendingJump = null;
 		// Retracts what was on screen and stops both cues (D3): a sweep that
 		// played on after a cancel would announce a jump that did not happen.
 		this.setWitchspace(abortWitchspace(this.witchspace));
@@ -17217,18 +16970,18 @@ class Game {
 			{
 				docked: !flightLive(this.dock.phase),
 				regime:
-					this.regime === "cruise"
+					this.leg.regime === "cruise"
 						? "cruise"
-						: this.spoolLeftS > 0
+						: this.leg.spoolLeftS > 0
 							? "spool"
 							: "normal",
-				spool: 1 - this.spoolLeftS / SPOOL_S,
-				lever: this.throttle,
+				spool: 1 - this.leg.spoolLeftS / SPOOL_S,
+				lever: this.leg.throttle,
 				drive: this.driveShare,
 				rcs: Math.max(this.rotationShare, this.lateralShare),
 				hullShare: this.condition.hull / this.condition.hullMax,
 				cruiseSpeed: cruiseSpeedShare(
-					this.cruiseSpeedKms,
+					this.leg.cruiseSpeedKms,
 					this.cruiseParams.vMinKms,
 					C_KMS,
 					this.cruiseParams.vMaxKms,
@@ -17283,7 +17036,7 @@ class Game {
 		const station = dock.stationId
 			? stationOf(this.world.system, dock.stationId)
 			: null;
-		const phase = this.encounter?.phase ?? "over";
+		const phase = this.leg.encounter?.phase ?? "over";
 		let engaged = false;
 		// Hostile to the pilot, not merely armed: a patrol running from another
 		// ship's ram is no danger to them (node #664).
@@ -17296,10 +17049,10 @@ class Game {
 				scene,
 				ready: this.music.ready,
 				held: this.simulationHeld || this.openingActive,
-				cruise: this.regime === "cruise",
+				cruise: this.leg.regime === "cruise",
 				encounter: phase === "over" ? "none" : phase,
 				sinceStruckS: c.sinceStruckS,
-				raiderFiring: this.raiderFiring,
+				raiderFiring: this.leg.raiderFiring,
 				engaged,
 				standing: this.legalStanding(),
 				shieldShare: Math.min(c.fore, c.aft) / c.shieldMax,
@@ -17487,7 +17240,7 @@ class Game {
 		const target = this.selectedTargetCondition();
 		const c = this.condition;
 		const step = weaponSound(
-			this.weaponSoundState,
+			this.leg.weaponSoundState,
 			{
 				fired: gun.fired,
 				shotSound: gun.sound,
@@ -17515,13 +17268,10 @@ class Game {
 			WEAPON_SOUND.arms,
 			dt,
 		);
-		this.weaponSoundState = step.state;
-		this.weaponMix = step.mix;
+		this.leg.weaponSoundState = step.state;
+		this.leg.weaponMix = step.mix;
 		for (const cue of step.cues) this.play(cue);
 	}
-	private weaponSoundState: WeaponSoundState = QUIET_WEAPONS;
-	/** The weapon loops' levels from the last step (#545). */
-	private weaponMix: WeaponMix = SILENT_WEAPONS;
 
 	/** Put an arrival rift behind the player ship, replacing any left over. */
 	private beginArrival() {
@@ -17554,7 +17304,7 @@ class Game {
 		// A charge in flight is ended first: left running, its hum and sweep play
 		// on under the arrival and its next step writes an entry over the exit
 		// (sage round 2 on #533).
-		if (charging(this.jumpCharge) || this.pendingJump !== null)
+		if (charging(this.jumpCharge) || this.leg.pendingJump !== null)
 			this.cancelJumpCharge("arrival");
 		this.beginArrival();
 		this.setWitchspace(arriveWitchspace());
@@ -17795,7 +17545,7 @@ class Game {
 		);
 		if (step.fired === null) return;
 		// **Armed, not taken.** See `pendingJump`.
-		this.pendingJump = step.fired;
+		this.leg.pendingJump = step.fired;
 	}
 
 	/**
@@ -17818,9 +17568,9 @@ class Game {
 	 * the jump, which is what §8 says happens.
 	 */
 	private takePendingJump() {
-		const index = this.pendingJump;
+		const index = this.leg.pendingJump;
 		if (index === null) return;
-		this.pendingJump = null;
+		this.leg.pendingJump = null;
 		const to = this.world.galaxy.systems.find((s) => s.index === index);
 		// A destination that is not in this galaxy's records is a bug in whoever
 		// began the charge, not a move to absorb quietly.
@@ -18021,22 +17771,22 @@ class Game {
 	 * player would see a flicker rather than a refusal.
 	 */
 	engageCruise() {
-		if (this.regime === "cruise" || this.spoolLeftS > 0) return;
+		if (this.leg.regime === "cruise" || this.leg.spoolLeftS > 0) return;
 		// One commitment at a time (#187). §8's window is a gamble the player has
 		// taken; letting cruise start inside it would let them take it back.
 		if (charging(this.jumpCharge)) {
-			this.lastExit = "jump charging";
+			this.leg.lastExit = "jump charging";
 			return;
 		}
 		if (this.chargeAu <= 0) {
-			this.lastExit = "no drive charge";
+			this.leg.lastExit = "no drive charge";
 			return;
 		}
-		this.detour = null;
+		this.leg.detour = null;
 		// **Cruise breaks the charge, it does not pause it.** A scan is attention
 		// paid to a ship in front of the canopy; five seconds of it cannot include
 		// a jump leg, and the nose is nowhere during one.
-		this.scanHold = beginScanHold();
+		this.leg.scanHold = beginScanHold();
 		this.abortSystemSweep();
 		const target = this.targetBody();
 		const targetParentId = this.targetParentId();
@@ -18049,17 +17799,17 @@ class Game {
 			});
 			if (begun.error) {
 				const id = begun.error.blockerId;
-				this.lastExit = `detour unavailable: ${this.bodyFor(id)?.name ?? id}`;
+				this.leg.lastExit = `detour unavailable: ${this.bodyFor(id)?.name ?? id}`;
 				return;
 			}
-			this.detour = begun.guidance;
+			this.leg.detour = begun.guidance;
 		}
 		// A station with no detour is tracked directly; a detour tracks it on its
 		// last leg already.
-		this.cruiseTrackId =
-			target && targetParentId && !this.detour ? target.id : null;
-		this.spoolLeftS = SPOOL_S;
-		this.lastExit = "";
+		this.leg.cruiseTrackId =
+			target && targetParentId && !this.leg.detour ? target.id : null;
+		this.leg.spoolLeftS = SPOOL_S;
+		this.leg.lastExit = "";
 	}
 
 	/**
@@ -18080,8 +17830,8 @@ class Game {
 		matchBodyId: string | null = null,
 		stopInBodyFrame = false,
 	) {
-		if (this.regime !== "cruise") {
-			this.spoolLeftS = 0;
+		if (this.leg.regime !== "cruise") {
+			this.leg.spoolLeftS = 0;
 			return;
 		}
 		// In the target's frame (`cruise.ts`'s `exitVelocity`): a station on a
@@ -18091,24 +17841,24 @@ class Game {
 		const frameVelocity = matchBodyId ? this.velocityOf(matchBodyId) : v3();
 		this.world.ship.vel = stopInBodyFrame
 			? frameVelocity
-			: exitVelocity(this.nose(), this.cruiseSpeedKms, frameVelocity);
-		this.proximityFrameBodyId = stopInBodyFrame ? matchBodyId : null;
-		if (this.proximityFrameBodyId)
+			: exitVelocity(this.nose(), this.leg.cruiseSpeedKms, frameVelocity);
+		this.leg.proximityFrameBodyId = stopInBodyFrame ? matchBodyId : null;
+		if (this.leg.proximityFrameBodyId)
 			this.setLocalFrame(
-				this.world.system.byId.get(this.proximityFrameBodyId) ?? null,
+				this.world.system.byId.get(this.leg.proximityFrameBodyId) ?? null,
 			);
-		this.regime = "normal";
+		this.leg.regime = "normal";
 		// The other end of the leg — see the note beside the engage.
 		markShipPlaced(this.world);
 		this.saveDirty();
-		this.detour = null;
-		this.cruiseSpeedKms = 0;
-		this.cruiseTrackId = null;
-		this.throttle = 0;
-		this.lastExit = reason;
-		if (this.legStartedAtS !== null) {
-			this.lastLegS = this.world.gameTime - this.legStartedAtS;
-			this.legStartedAtS = null;
+		this.leg.detour = null;
+		this.leg.cruiseSpeedKms = 0;
+		this.leg.cruiseTrackId = null;
+		this.leg.throttle = 0;
+		this.leg.lastExit = reason;
+		if (this.leg.legStartedAtS !== null) {
+			this.leg.lastLegS = this.world.gameTime - this.leg.legStartedAtS;
+			this.leg.legStartedAtS = null;
 		}
 	}
 
@@ -18185,7 +17935,10 @@ class Game {
 		this.drill.powered = drilling && powered.fired;
 		const gun = drilling ? { ...powered, fired: false, damage: 0 } : powered;
 		if (gun.fired)
-			this.firedMuzzleIndices = groupMuzzleIndices(this.flownHull, armedGroup);
+			this.leg.firedMuzzleIndices = groupMuzzleIndices(
+				this.flownHull,
+				armedGroup,
+			);
 		this.gunFiredNow = gun.fired;
 		// The star heats the hull wherever the ship is, docked included (#931):
 		// a station is far outside any band, so there it only cools. It reads
@@ -18197,7 +17950,7 @@ class Game {
 		// The regime is the frame's start, as the distance is.
 		const scoop = stepFuelScoop({
 			rOverR: starR,
-			cruising: this.regime === "cruise",
+			cruising: this.leg.regime === "cruise",
 			hull: this.commander.hull,
 			loadout: this.commander.loadout,
 			fuelLy: this.commander.fuelLy,
@@ -18213,8 +17966,8 @@ class Game {
 		const shot: PlayerShot = { fired: gun.fired, damage: gun.damage };
 		// What the player sees and hears of the shot. Without these a held
 		// trigger drew nothing and played nothing, and read as a dead key.
-		const feedback = stepGunFeedback(this.gunFeedback, gun.fired, dt);
-		this.gunFeedback = feedback.feedback;
+		const feedback = stepGunFeedback(this.leg.gunFeedback, gun.fired, dt);
+		this.leg.gunFeedback = feedback.feedback;
 		this.stepWeaponSound(dt, { fired: gun.fired, sound: feedback.sound });
 		this.updateLocalFrameBody();
 		// H6's lazy clear of the witness list, on the one clock that matters. This
@@ -18257,7 +18010,7 @@ class Game {
 			// so this branch is a way off it. A charge banked before docking would
 			// otherwise wait out the whole visit and complete on the first frame
 			// back in the seat, with no attention paid in between.
-			this.scanHold = beginScanHold();
+			this.leg.scanHold = beginScanHold();
 			this.abortSystemSweep();
 			this.stepDockPhase(dt);
 			return;
@@ -18267,8 +18020,8 @@ class Game {
 		// ship and world masses, including the frame on which spool-up completes.
 		let contactTargetAtFrameStart: Mass | null = null;
 		if (
-			this.regime === "cruise" ||
-			(this.spoolLeftS > 0 && this.spoolLeftS <= dt)
+			this.leg.regime === "cruise" ||
+			(this.leg.spoolLeftS > 0 && this.leg.spoolLeftS <= dt)
 		) {
 			const target = this.targetBody();
 			if (target && isDisplayContact(target)) {
@@ -18284,9 +18037,9 @@ class Game {
 		// The raider reads the player where the frame starts, as the ship and the
 		// world masses are read, and may drop the player out of cruise before the
 		// regime branch below chooses how to fly this frame.
-		this.struckFor = Math.max(0, this.struckFor - dt);
-		this.scoop.left = Math.max(0, this.scoop.left - dt);
-		this.charged.left = Math.max(0, this.charged.left - dt);
+		this.leg.struckFor = Math.max(0, this.leg.struckFor - dt);
+		this.leg.scoop.left = Math.max(0, this.leg.scoop.left - dt);
+		this.leg.charged.left = Math.max(0, this.leg.charged.left - dt);
 		this.stepGunGimbal(dt);
 		// The flown ships' poses before their own steps move them: the start of
 		// each one's motion across this step (`collision.md` §4.1, node #664).
@@ -18303,7 +18056,7 @@ class Game {
 		this.syncCargoContacts();
 		// #48 deliberately couples no combat entity to the world yet: this is a
 		// flyable balance rig over the shared flight loop, not production control.
-		this.combatRig?.step(dt, this.held, this.regime === "cruise", {
+		this.combatRig?.step(dt, this.held, this.leg.regime === "cruise", {
 			ship: this.world.ship,
 			nose: this.nose(),
 			mouseFiring: this.mouseFiring,
@@ -18378,11 +18131,11 @@ class Game {
 			this.cancelComputerApproach();
 		}
 		if (
-			(this.detour || this.cruiseTrackId) &&
+			(this.leg.detour || this.leg.cruiseTrackId) &&
 			this.hasControlInput(yaw, pitch, roll)
 		) {
-			this.detour = null;
-			this.cruiseTrackId = null;
+			this.leg.detour = null;
+			this.leg.cruiseTrackId = null;
 			// A throttle key is the player's chosen value for this same frame.
 			// Do not briefly promote throttle-down to full cruise before its normal
 			// input handling below can apply it.
@@ -18398,7 +18151,7 @@ class Game {
 				!this.held("fly.throttleDown") &&
 				padAxes.throttleTrim === 0
 			)
-				this.throttle = 1;
+				this.leg.throttle = 1;
 		}
 
 		// One range scan and one orbital evaluation per station for the whole
@@ -18415,16 +18168,16 @@ class Game {
 		const computer = this.stepDockingComputer(dt, approaches);
 		if (computer) {
 			// The computer has the stick; `F`'s turn does not resume after it.
-			this.faceTurnId = null;
+			this.leg.faceTurnId = null;
 			this.dropPointer();
-			if (FLIGHT_SOUND.arms === "legacy") this.audio.ambient(this.throttle);
+			if (FLIGHT_SOUND.arms === "legacy") this.audio.ambient(this.leg.throttle);
 			// The computer flies the lever, as it did before the strafe keys:
 			// a key held while it flies has already cancelled it above.
 			this.advanceNormalFlight(
 				dt,
 				approaches,
 				computer,
-				speedDemand(this.throttle),
+				speedDemand(this.leg.throttle),
 			);
 			return;
 		}
@@ -18523,11 +18276,11 @@ class Game {
 		// retro vents while held (`pilotDemand`), and the lever keeps the speed
 		// the assist will hold when it is switched back on.
 		const lever =
-			!handsHeld && leverMoves(this.assist, this.regime === "cruise");
+			!handsHeld && leverMoves(this.assist, this.leg.regime === "cruise");
 		if (lever && this.held("fly.throttleUp"))
-			this.throttle = Math.min(1, this.throttle + dt * throttleRate);
+			this.leg.throttle = Math.min(1, this.leg.throttle + dt * throttleRate);
 		if (lever && this.held("fly.throttleDown"))
-			this.throttle = Math.max(0, this.throttle - dt * throttleRate);
+			this.leg.throttle = Math.max(0, this.leg.throttle - dt * throttleRate);
 		// The triggers **trim** the throttle rather than setting it (#283's F2).
 		// A pull is a speed, not a position: let go and the throttle stays where
 		// it was, which is what a throttle is — and it keeps `throttleRate`,
@@ -18535,20 +18288,23 @@ class Game {
 		// keeps every existing writer of `this.throttle` from being fought on
 		// the next frame. `pad-bindings.ts` argues the rejected arm.
 		if (lever && padAxes.throttleTrim !== 0)
-			this.throttle = Math.min(
+			this.leg.throttle = Math.min(
 				1,
-				Math.max(0, this.throttle + padAxes.throttleTrim * dt * throttleRate),
+				Math.max(
+					0,
+					this.leg.throttle + padAxes.throttleTrim * dt * throttleRate,
+				),
 			);
-		if (FLIGHT_SOUND.arms === "legacy") this.audio.ambient(this.throttle);
+		if (FLIGHT_SOUND.arms === "legacy") this.audio.ambient(this.leg.throttle);
 
 		// The spool-up runs in whichever regime the ship is in, and hands over at
 		// zero. Cruise begins at full throttle, because a wind-up that ends with
 		// the ship still stationary is a wind-up the player has to follow with a
 		// second input for no reason.
-		if (this.spoolLeftS > 0) {
-			this.spoolLeftS = Math.max(0, this.spoolLeftS - dt);
-			if (this.spoolLeftS === 0) {
-				this.regime = "cruise";
+		if (this.leg.spoolLeftS > 0) {
+			this.leg.spoolLeftS = Math.max(0, this.leg.spoolLeftS - dt);
+			if (this.leg.spoolLeftS === 0) {
+				this.leg.regime = "cruise";
 				// **A leg's two ends are transitions, and its middle is not.** Position
 				// and attitude are saved state (`CommanderRecord.flight`) and vary every
 				// frame, so they ride on whatever else writes — but a within-system
@@ -18556,15 +18312,15 @@ class Game {
 				// at quit, which is the leg-loss D4 rejected. The engage and the exit
 				// are the two moments worth a write.
 				this.saveDirty();
-				this.proximityFrameBodyId = null;
-				this.throttle = 1;
-				this.legStartedAtS = this.world.gameTime;
+				this.leg.proximityFrameBodyId = null;
+				this.leg.throttle = 1;
+				this.leg.legStartedAtS = this.world.gameTime;
 				// The leg's draw: whether a raider comes, and when.
 				this.scheduleLegEncounter();
 			}
 		}
 
-		if (this.regime === "cruise") {
+		if (this.leg.regime === "cruise") {
 			// The player's leg is cruise's, but the raider and the engaged
 			// carriers fly on in normal flight and meet what they fly into
 			// (`collision.md` §3, §6; node #664): the same passes `stepWorld`
@@ -18590,7 +18346,7 @@ class Game {
 		const asked = pilotDemand(
 			pilotHands(pilotHeld, {
 				assist: this.assist,
-				throttle: this.throttle,
+				throttle: this.leg.throttle,
 				padTrim: handsHeld ? 0 : padAxes.throttleTrim,
 				padHeave: handsHeld ? 0 : padAxes.heave,
 			}),
@@ -18635,7 +18391,7 @@ class Game {
 		// turn's push is in this step's velocity, inside the step.
 		const flown = stepWorld(
 			this.world,
-			{ nose: this.nose(), up: this.shipUp(), rates: this.rates },
+			{ nose: this.nose(), up: this.shipUp(), rates: this.leg.rates },
 			{ ...hands, translation: this.translation(dt, demand) },
 			dt,
 			this.flownPerformance,
@@ -18744,8 +18500,8 @@ class Game {
 	private flownFleetPoses(): Map<string, FleetPose> {
 		const poses = new Map<string, FleetPose>();
 		const flight = this.duelRaider()?.flight;
-		if (flight && this.encounter)
-			poses.set(this.encounter.slot.key, poseOfFlight(flight));
+		if (flight && this.leg.encounter)
+			poses.set(this.leg.encounter.slot.key, poseOfFlight(flight));
 		for (const [key, engagement] of this.trafficEngagements)
 			poses.set(key, poseOfFlight(engagement.flight));
 		return poses;
@@ -18753,7 +18509,9 @@ class Game {
 
 	/** The raider flown in a duel now, or `null`. */
 	private duelRaider() {
-		return this.encounter?.phase === "duel" ? this.encounter.raider : null;
+		return this.leg.encounter?.phase === "duel"
+			? this.leg.encounter.raider
+			: null;
 	}
 
 	/**
@@ -18772,7 +18530,7 @@ class Game {
 		// No encounter in any phase and no engagement: nothing will read it. Any
 		// phase, not the duel alone, because a raider enters the duel inside the
 		// step that flies its first frame.
-		if (!this.encounter && this.trafficEngagements.size === 0) return [];
+		if (!this.leg.encounter && this.trafficEngagements.size === 0) return [];
 		const near: Vec3[] = [this.world.ship.pos];
 		const raider = this.duelRaider();
 		if (raider) near.push(raider.flight.ship.pos);
@@ -18823,9 +18581,9 @@ class Game {
 			});
 		};
 		const raider = this.duelRaider();
-		if (raider && this.encounter)
+		if (raider && this.leg.encounter)
 			flown(
-				this.encounter.slot.key,
+				this.leg.encounter.slot.key,
 				RAIDER_HULL_ID,
 				poseOfFlight(raider.flight),
 			);
@@ -18930,7 +18688,7 @@ class Game {
 
 	/** What a meeting names a ship by, for the reason a damage carries. */
 	private fleetName(id: string): string {
-		if (this.encounter?.slot.key === id) return this.encounter.name;
+		if (this.leg.encounter?.slot.key === id) return this.leg.encounter.name;
 		const actor = this.trafficActorByKey(id as CarrierKey);
 		return actor?.callsign ?? "a ship";
 	}
@@ -18954,13 +18712,17 @@ class Game {
 	private landFleet(steps: readonly FleetStep[], fleet: readonly FleetShip[]) {
 		steps.forEach((step, index) => {
 			const ship = fleet[index];
-			const encounter = this.encounter;
+			const encounter = this.leg.encounter;
 			if (encounter?.slot.key === step.id) {
 				// A raider a collision finishes is destroyed in this tick, through
 				// the end a kill by fire takes (§3) — named for what it met. The
 				// player's own ram pays as the gun does; a raider that flew into
 				// a station alone pays nobody.
-				const landed = landRaiderImpacts(encounter, step, this.encounterView);
+				const landed = landRaiderImpacts(
+					encounter,
+					step,
+					this.leg.encounterView,
+				);
 				if (!landed) return;
 				if (landed.wreck)
 					this.endEncounter(
@@ -18970,10 +18732,10 @@ class Game {
 						impactCauseOf(step.impacts, PLAYER_SHIP_ID),
 					);
 				else {
-					this.encounter = landed.encounter;
+					this.leg.encounter = landed.encounter;
 					// `stepRaider` drew the view before the step moved the raider;
 					// the hull and the scanner show where the step left it.
-					this.encounterView = landed.contact;
+					this.leg.encounterView = landed.contact;
 				}
 				return;
 			}
@@ -19018,7 +18780,7 @@ class Game {
 			))
 				this.applyCarrierTransition(key, event, actor.hullId);
 			if (outcome === "divert" && !this.dead)
-				this.lastExit = `${actor.callsign} disabled in a collision — running home`;
+				this.leg.lastExit = `${actor.callsign} disabled in a collision — running home`;
 		});
 	}
 
@@ -19160,7 +18922,7 @@ class Game {
 		const step = advanceCruise({
 			pos: this.world.ship.pos,
 			nose,
-			throttle: this.throttle,
+			throttle: this.leg.throttle,
 			dt,
 			masses: this.masses(),
 			target: targetMotion,
@@ -19174,8 +18936,8 @@ class Game {
 		advanceWorldClock(this.world, dt);
 		this.world.ship.pos = step.pos;
 		this.stepFieldDiscovery(previous);
-		this.cruiseSpeedKms = step.speedKms;
-		this.closingKms = step.closingKms;
+		this.leg.cruiseSpeedKms = step.speedKms;
+		this.leg.closingKms = step.closingKms;
 		this.world.ship.vel = scale(nose, step.speedKms);
 		this.chargeAu = chargeAfterTravel(this.chargeAu, step.travelledKm);
 		if (step.dropped) {
@@ -19205,10 +18967,10 @@ class Game {
 	 * and the leg flies on as a nose-locked one.
 	 */
 	private stepCruiseTrack(dt: number): boolean {
-		if (!this.cruiseTrackId) return true;
+		if (!this.leg.cruiseTrackId) return true;
 		const target = this.targetBody();
-		if (!target || this.cruiseTrackId !== this.targetId) {
-			this.cruiseTrackId = null;
+		if (!target || this.leg.cruiseTrackId !== this.targetId) {
+			this.leg.cruiseTrackId = null;
 			return true;
 		}
 		const guided = stepCruiseGuidance({
@@ -19219,10 +18981,10 @@ class Game {
 			masses: this.masses(),
 			targetParentId: this.targetParentId(),
 			dt,
-			speedKms: this.cruiseSpeedKms,
+			speedKms: this.leg.cruiseSpeedKms,
 			steerDirect: true,
 		});
-		this.throttle = guided.throttle;
+		this.leg.throttle = guided.throttle;
 		const desired = this.detourDirection.set(
 			guided.nose.x,
 			guided.nose.y,
@@ -19238,27 +19000,27 @@ class Game {
 
 	/** Turn toward the current internal waypoint; physical motion remains cruise. */
 	private stepDetour(dt: number): boolean {
-		if (!this.detour) return this.stepCruiseTrack(dt);
-		if (this.detour.targetId !== this.targetId) {
-			this.detour = null;
-			this.throttle = 1;
+		if (!this.leg.detour) return this.stepCruiseTrack(dt);
+		if (this.leg.detour.targetId !== this.targetId) {
+			this.leg.detour = null;
+			this.leg.throttle = 1;
 			return true;
 		}
 		const target = this.targetBody();
 		if (!target) {
-			this.detour = null;
-			this.throttle = 1;
+			this.leg.detour = null;
+			this.leg.throttle = 1;
 			return true;
 		}
 		const guided = stepCruiseGuidance({
-			guidance: this.detour,
+			guidance: this.leg.detour,
 			pos: this.world.ship.pos,
 			nose: this.nose(),
 			target,
 			masses: this.masses(),
 			targetParentId: this.targetParentId(),
 			dt,
-			speedKms: this.cruiseSpeedKms,
+			speedKms: this.leg.cruiseSpeedKms,
 			steerDirect: false,
 		});
 		if (guided.error) {
@@ -19266,8 +19028,8 @@ class Game {
 			this.dropOut(`detour unavailable: ${this.bodyFor(id)?.name ?? id}`);
 			return false;
 		}
-		this.detour = guided.guidance;
-		this.throttle = guided.throttle;
+		this.leg.detour = guided.guidance;
+		this.leg.throttle = guided.throttle;
 		const desired = this.detourDirection.set(
 			guided.nose.x,
 			guided.nose.y,
@@ -19300,7 +19062,7 @@ class Game {
 		// rotation (`chase-orbit.ts`). `cameraRotation` applies the same
 		// rotation, so the rig turns as one piece and the hull stays where it
 		// was in frame from every pose.
-		const local = orbitOffsetKm(this.chaseOrbit);
+		const local = orbitOffsetKm(this.leg.chaseOrbit);
 		const offset = this.chaseOffset
 			.set(local.x, local.y, local.z)
 			.applyQuaternion(this.orientation);
@@ -19387,8 +19149,8 @@ class Game {
 		const p = this.cruiseParams;
 		const span = Math.log(p.vMaxKms / p.vMinKms);
 		const intensity =
-			this.regime === "cruise" && this.cruiseSpeedKms > p.vMinKms
-				? Math.log(this.cruiseSpeedKms / p.vMinKms) / span
+			this.leg.regime === "cruise" && this.leg.cruiseSpeedKms > p.vMinKms
+				? Math.log(this.leg.cruiseSpeedKms / p.vMinKms) / span
 				: 0;
 		const shownIntensity = this.cruiseLightHeldAt ?? intensity;
 		this.warp.update(shownIntensity, this.orientation, dt);
@@ -19783,7 +19545,7 @@ class Game {
 		// flight. Projected Traffic is a schedule, not a Hull step, so it has no
 		// table and draws none; nor does the raider while the interdiction's
 		// lock turns it, which fires no vent.
-		const view = this.encounterView;
+		const view = this.leg.encounterView;
 		if (view)
 			this.npcPlumes.draw(
 				this.raiderMesh,
@@ -20207,7 +19969,9 @@ class Game {
 		this.stepMusicDirector(this.simulationHeld ? 0 : dt, dt);
 		// The combat loops too: a held clock stops the step that would let a
 		// beam or a sizzle go, so the frame loop lets go of them here (#545).
-		this.audio.weapons(this.simulationHeld ? SILENT_WEAPONS : this.weaponMix);
+		this.audio.weapons(
+			this.simulationHeld ? SILENT_WEAPONS : this.leg.weaponMix,
+		);
 		if (this.simulationHeld || !this.drillCutter()) this.audio.drill(0, 0);
 		if (this.frameAttribution)
 			this.frameAttribution.recordCpu(
@@ -20272,7 +20036,7 @@ class Game {
 
 	private cameraRotation() {
 		if (this.view === "chase") {
-			const q = orbitRotation(this.chaseOrbit);
+			const q = orbitRotation(this.leg.chaseOrbit);
 			this.headRotation.set(q.x, q.y, q.z, q.w);
 		} else {
 			const yaw =
@@ -20295,7 +20059,7 @@ class Game {
 	private orbitChase() {
 		const { dx, dy } = this.takePointer();
 		if (this.openingActive || !contextFliesShip(this.padContext())) return;
-		this.chaseOrbit = orbitByPointer(this.chaseOrbit, dx, dy);
+		this.leg.chaseOrbit = orbitByPointer(this.leg.chaseOrbit, dx, dy);
 	}
 
 	/** The held `1`/`3` swing, one frame of it. Each caller keeps its own gate:
@@ -20303,8 +20067,8 @@ class Game {
 	private stepKeyOrbit(dt: number) {
 		const orbit = this.chaseOrbitInput();
 		if (orbit !== 0)
-			this.chaseOrbit = {
-				...this.chaseOrbit,
+			this.leg.chaseOrbit = {
+				...this.leg.chaseOrbit,
 				yawRad: wrapAngle(this.chaseYaw + orbit * CHASE_ORBIT_RATE * dt),
 			};
 	}
@@ -20367,7 +20131,7 @@ class Game {
 	private composePostcard(pose: PostcardPose) {
 		if (pose.mode === "exterior") {
 			this.view = "chase";
-			this.chaseOrbit = {
+			this.leg.chaseOrbit = {
 				yawRad: pose.yawRad ?? 0,
 				elevationRad: clampElevation(pose.elevationRad ?? 0),
 				...(pose.zoomScale !== undefined
@@ -20408,8 +20172,8 @@ class Game {
 			head: this.view === "cockpit" ? this.headLook : "forward",
 			yawRad: this.view === "chase" ? this.chaseYaw : 0,
 			elevationRad: this.view === "chase" ? this.chaseElevation : 0,
-			...(this.view === "chase" && this.chaseOrbit.zoomScale !== undefined
-				? { zoomScale: this.chaseOrbit.zoomScale }
+			...(this.view === "chase" && this.leg.chaseOrbit.zoomScale !== undefined
+				? { zoomScale: this.leg.chaseOrbit.zoomScale }
 				: {}),
 		};
 	}
@@ -20465,7 +20229,7 @@ class Game {
 		const kept = {
 			view: this.view,
 			headLook: this.headLook,
-			chaseOrbit: this.chaseOrbit,
+			chaseOrbit: this.leg.chaseOrbit,
 			cabinHidden: this.cabinHidden,
 		};
 		const out = document.createElement("canvas");
@@ -20497,7 +20261,7 @@ class Game {
 		} finally {
 			this.view = kept.view;
 			this.headLook = kept.headLook;
-			this.chaseOrbit = kept.chaseOrbit;
+			this.leg.chaseOrbit = kept.chaseOrbit;
 			this.cabinHidden = kept.cabinHidden;
 			this.onResize();
 			// Three renders at the card's size, and any bake faces, are one long
@@ -20585,8 +20349,8 @@ class Game {
 			// would pay, and `null` in flight rather than a stale one.
 			holdBids: this.holdBids(dockContext),
 			ladders: this.commanderPage(),
-			mode: this.regime === "cruise" ? "CRUISE" : "NORMAL FLIGHT",
-			throttle: `${(this.throttle * 100).toFixed(0)}%`,
+			mode: this.leg.regime === "cruise" ? "CRUISE" : "NORMAL FLIGHT",
+			throttle: `${(this.leg.throttle * 100).toFixed(0)}%`,
 			speed: velocity.speed,
 			// The floor strip's own words, so the console and the floor cannot
 			// describe the same two facts differently.
@@ -20874,7 +20638,7 @@ class Game {
 		if (signals?.readied) this.consoleNotify("good");
 		if (signals?.raiderCash) {
 			const text = `+${signals.raiderCash.earnedCr} Cr raider kill pay — ${signals.raiderCash.pendingCr} Cr pending until you dock`;
-			this.scoop = {
+			this.leg.scoop = {
 				text,
 				left: SCOOP_NOTICE_S,
 				accepted: true,
@@ -21275,9 +21039,9 @@ class Game {
 					this.orientation.z,
 					this.orientation.w,
 				],
-				regime: this.regime,
-				throttle: this.throttle,
-				rates: [this.rates.pitch, this.rates.yaw, this.rates.roll],
+				regime: this.leg.regime,
+				throttle: this.leg.throttle,
+				rates: [this.leg.rates.pitch, this.leg.rates.yaw, this.leg.rates.roll],
 			},
 		};
 	}
@@ -21498,7 +21262,7 @@ class Game {
 					releaseBerth({ ...held, clearance: { kind: "none" } }),
 				);
 			this.cancelComputerApproach();
-			this.throttle = 0;
+			this.leg.throttle = 0;
 			return onFail();
 		};
 		this.world.ship.pos = v3(
@@ -21774,10 +21538,10 @@ class Game {
 	 *  as key comparisons by `tests/controls-catalogue.test.ts`. */
 	private readonly openingOrders: Readonly<Record<PilotAction, () => void>> = {
 		"throttle-burn": () => {
-			this.throttle = OPENING.burnThrottle;
+			this.leg.throttle = OPENING.burnThrottle;
 		},
 		"throttle-zero": () => {
-			this.throttle = 0;
+			this.leg.throttle = 0;
 		},
 		"engage-cruise": () => this.engageCruise(),
 		"request-clearance": () => {
@@ -21802,12 +21566,12 @@ class Game {
 				? length(sub(body.pos, this.world.ship.pos))
 				: Number.POSITIVE_INFINITY;
 			return {
-				regime: this.regime,
-				spooling: this.spoolLeftS > 0,
+				regime: this.leg.regime,
+				spooling: this.leg.spoolLeftS > 0,
 				dockPhase: this.dock.phase,
 				computerEngaged: this.dockingComputer.engaged,
 				grantLive: id ? (this.dockingSnapshot(id)?.grantLive ?? false) : false,
-				cruiseEtaS: this.regime === "cruise" ? this.timeToTarget() : null,
+				cruiseEtaS: this.leg.regime === "cruise" ? this.timeToTarget() : null,
 				stationKm,
 				inVicinity: stationKm <= VICINITY_KM,
 				runIn: this.dockingComputer.phase === "run-in",
@@ -21853,8 +21617,8 @@ class Game {
 			pos: [p.x, p.y, p.z],
 			vel: [v.x, v.y, v.z],
 			orientation: this.orientation.toArray(),
-			throttle: this.throttle,
-			regime: this.regime,
+			throttle: this.leg.throttle,
+			regime: this.leg.regime,
 		};
 		if (this.openingPriorView !== null) {
 			this.view = this.openingPriorView;
@@ -21877,10 +21641,10 @@ class Game {
 	 * normal flight rather than one still under a script.
 	 */
 	private openingFallback(): void {
-		if (this.regime === "cruise") this.dropOut("opening fell back");
+		if (this.leg.regime === "cruise") this.dropOut("opening fell back");
 		this.cancelSpoolUp();
-		this.detour = null;
-		this.cruiseTrackId = null;
+		this.leg.detour = null;
+		this.leg.cruiseTrackId = null;
 		const id = this.openingStationId;
 		if (id) {
 			const held = this.dockingStateOf(id);
@@ -21891,7 +21655,7 @@ class Game {
 				);
 		}
 		this.cancelComputerApproach();
-		this.throttle = 0;
+		this.leg.throttle = 0;
 		console.warn("opening: the flight did not dock; placing at the station");
 		if (!this.startDockedAtHome())
 			console.warn(
@@ -22058,7 +21822,7 @@ class Game {
 	): void {
 		const step =
 			this.firstDay === "guided" &&
-			this.regime === "normal" &&
+			this.leg.regime === "normal" &&
 			this.dockPhase === "flying"
 				? firstDayStep(this.firstDayFacts())
 				: null;
@@ -22138,8 +21902,8 @@ class Game {
 				targetLoadout:
 					hull && armedNpc(hull)
 						? (this.trafficEngagements.get(key)?.loadout ??
-							(this.encounter?.slot.key === key
-								? this.encounterFit(this.encounter)
+							(this.leg.encounter?.slot.key === key
+								? this.encounterFit(this.leg.encounter)
 								: undefined) ??
 							this.npcFitFor(hull, key))
 						: undefined,
@@ -22864,7 +22628,7 @@ class Game {
 		// report that — the readout would simply lag by an arbitrary number of
 		// frames.
 		const speed = length(ship.vel).toFixed(3);
-		const throttle = (this.throttle * 100).toFixed(0);
+		const throttle = (this.leg.throttle * 100).toFixed(0);
 		const station = nearest
 			? `${nearest.id} ${range(nearest.km)}`
 			: "no station in system";
@@ -22878,22 +22642,22 @@ class Game {
 		const eta = this.etaCache;
 		const p = this.cruiseParams;
 		const state =
-			this.spoolLeftS > 0
-				? `SPOOLING ${this.spoolLeftS.toFixed(1)}s`
-				: this.regime === "cruise"
+			this.leg.spoolLeftS > 0
+				? `SPOOLING ${this.leg.spoolLeftS.toFixed(1)}s`
+				: this.leg.regime === "cruise"
 					? "CRUISE"
 					: "normal flight";
 		const speedText =
-			this.regime === "cruise"
-				? `${(this.cruiseSpeedKms / C_KMS).toFixed(2)} c`
+			this.leg.regime === "cruise"
+				? `${(this.leg.cruiseSpeedKms / C_KMS).toFixed(2)} c`
 				: `${speed} km/s`;
 		// Closing speed, not absolute — the panel's job is to answer "will I
 		// arrive", and against a station carried around its star at ~30 km/s the
 		// absolute figure cannot. This readout is a finding of the prototype
 		// rather than something §5.1 asked for.
 		const closing =
-			this.regime === "cruise" && target
-				? `closing ${this.closingKms < 10 ? this.closingKms.toFixed(2) : this.closingKms.toFixed(0)} km/s`
+			this.leg.regime === "cruise" && target
+				? `closing ${this.leg.closingKms < 10 ? this.leg.closingKms.toFixed(2) : this.leg.closingKms.toFixed(0)} km/s`
 				: "";
 		const r = system.record;
 		// Built **first**, and the change-key derived from them. The key used to be
@@ -22931,8 +22695,10 @@ class Game {
 				// player has not discovered is a prototype that measures the wrong
 				// thing — the first session was flown entirely in normal flight.
 				this.cruisePrompt(targetKm),
-				this.lastLegS === null ? "" : `last leg ${this.lastLegS.toFixed(1)}s`,
-				this.lastExit,
+				this.leg.lastLegS === null
+					? ""
+					: `last leg ${this.leg.lastLegS.toFixed(1)}s`,
+				this.leg.lastExit,
 			]
 				.filter(Boolean)
 				.join("   "),
@@ -22989,10 +22755,10 @@ class Game {
 	 */
 	floorCells(): FloorCell[] {
 		return flightFloorCells({
-			regime: this.regime,
-			spoolLeftS: this.spoolLeftS,
+			regime: this.leg.regime,
+			spoolLeftS: this.leg.spoolLeftS,
 			jumpChargeLeftS: this.jumpCharge.leftS,
-			throttle: this.throttle,
+			throttle: this.leg.throttle,
 			assist: this.assist,
 			chargeAu: this.chargeAu,
 			chargeCapacityAu: this.chargeCapacityAu,
@@ -23166,7 +22932,7 @@ class Game {
 	 */
 	private selectedTargetStruckS(): number | null {
 		if (this.raiderSelected())
-			return this.encounter?.raider?.condition.sinceStruckS ?? null;
+			return this.leg.encounter?.raider?.condition.sinceStruckS ?? null;
 		if (this.relayShootable()) return null;
 		if (this.tenderSelected()) return this.tenderCondition.sinceStruckS;
 		if (this.trafficSelected())
@@ -23178,7 +22944,8 @@ class Game {
 	}
 
 	private selectedTargetCondition(): ConditionPrint | null {
-		if (this.raiderSelected()) return this.encounter?.raider?.condition ?? null;
+		if (this.raiderSelected())
+			return this.leg.encounter?.raider?.condition ?? null;
 		// #351: the relay carries hull points and no shields, so its line reads
 		// both pools at zero, in the stripped tone. A wreck is no target to shoot
 		// and gets no line (Q12). The tender is a ship with a ship's shields (Q13).
@@ -23260,7 +23027,7 @@ class Game {
 	/** Whether the duel row shows: a raider contesting, dueling or selected. */
 	private duelRowShown(): boolean {
 		return showDuelRow({
-			encounterPhase: this.encounter?.phase ?? null,
+			encounterPhase: this.leg.encounter?.phase ?? null,
 			targetIsRaider: this.raiderSelected(),
 		});
 	}
@@ -23537,11 +23304,14 @@ class Game {
 	 */
 	private drawCockpitBeams(camPos: Vec3) {
 		this.cockpitRaiderBeam = null;
-		const raider = this.raiderFiring && this.raiderListed;
+		const raider = this.leg.raiderFiring && this.raiderListed;
 		const rig = this.combatRig?.tracerStrokes(this.view) ?? NO_BEAM_STROKES;
 		const mining = this.miningBeam;
 		const any =
-			this.gunFeedback.tracerLeftS > 0 || raider || rig.length > 0 || !!mining;
+			this.leg.gunFeedback.tracerLeftS > 0 ||
+			raider ||
+			rig.length > 0 ||
+			!!mining;
 		if (!(this.view === "cockpit" && any && this.flightGlassShown())) {
 			// Nothing to draw: one call to disable the pass if it drew last
 			// frame, and no allocation on the frames between shots.
@@ -23561,7 +23331,7 @@ class Game {
 				this.world.gameTime,
 			))
 				strokes.push(stroke);
-		if (this.gunFeedback.tracerLeftS > 0)
+		if (this.leg.gunFeedback.tracerLeftS > 0)
 			for (const { from, to } of this.playerBeamFrame())
 				strokes.push(...tracerStrokes([from], to));
 		if (raider) {
@@ -23607,7 +23377,7 @@ class Game {
 			target ? length(sub(target.pos, this.world.ship.pos)) : null,
 		);
 		const notice =
-			this.dockingNotice?.text === prompt ? this.dockingNotice : null;
+			this.leg.dockingNotice?.text === prompt ? this.leg.dockingNotice : null;
 		this.cockpit.text.write("prompt", [
 			{
 				text: prompt,
@@ -23618,17 +23388,17 @@ class Game {
 		const arming = ejectArming(this.ejectHold);
 		for (const [value, lifeS, fill] of [
 			[
-				this.scoop,
+				this.leg.scoop,
 				SCOOP_NOTICE_S,
-				this.scoop.accepted ? CARGO_CONTACT_CSS : FLOOR_TONE_FILL.refused,
+				this.leg.scoop.accepted ? CARGO_CONTACT_CSS : FLOOR_TONE_FILL.refused,
 			],
-			[this.charged, CHARGE_NOTICE_S, FLOOR_TONE_FILL.action],
-			[this.ejectRefused, EJECT_REFUSED_S, FLOOR_TONE_FILL.refused],
+			[this.leg.charged, CHARGE_NOTICE_S, FLOOR_TONE_FILL.action],
+			[this.leg.ejectRefused, EJECT_REFUSED_S, FLOOR_TONE_FILL.refused],
 		] as const) {
 			if (
 				value.left > 0 &&
 				value.text &&
-				!(value === this.ejectRefused && arming !== null)
+				!(value === this.leg.ejectRefused && arming !== null)
 			)
 				notices.push({
 					text: value.text,
@@ -23644,7 +23414,7 @@ class Game {
 			});
 		else if (
 			this.ejectWarningDue &&
-			!(this.ejectRefused.left > 0 && this.ejectRefused.text)
+			!(this.leg.ejectRefused.left > 0 && this.leg.ejectRefused.text)
 		)
 			notices.push({
 				text: ejectWarningText(ejectPrompt(this.bindings)),
@@ -23717,7 +23487,7 @@ class Game {
 		glassBottom: number,
 	) {
 		const arming = ejectArming(this.ejectHold);
-		const refused = this.ejectRefused;
+		const refused = this.leg.ejectRefused;
 		const line =
 			arming !== null
 				? { text: ejectArmingText(arming), alpha: 1, refused: false }
@@ -23743,7 +23513,7 @@ class Game {
 				fill: FLOOR_TONE_FILL.action,
 				row: GLASS_NOTICE_ROW.eject,
 			});
-			this.ejectWarningRender = { text };
+			this.leg.ejectWarningRender = { text };
 			return;
 		}
 		this.drawReadoutNotice(ctx, w, h, glassBottom, {
@@ -23752,7 +23522,7 @@ class Game {
 			fill: line.refused ? FLOOR_TONE_FILL.refused : FLOOR_TONE_FILL.action,
 			row: GLASS_NOTICE_ROW.eject,
 		});
-		this.ejectRender = line;
+		this.leg.ejectRender = line;
 	}
 
 	/**
@@ -23802,8 +23572,8 @@ class Game {
 		this.boresightRender = null;
 		this.beamRender = null;
 		this.hostileFireRender = { beam: null, rim: 0 };
-		this.ejectRender = null;
-		this.ejectWarningRender = null;
+		this.leg.ejectRender = null;
+		this.leg.ejectWarningRender = null;
 		if (this.view === "cockpit") this.presentCockpitReadouts(ctx, w, h);
 		if (!this.flightGlassShown()) {
 			this.cockpitPrompt.reset();
@@ -23914,7 +23684,7 @@ class Game {
 			goods: string[];
 			km: number;
 		}[] = [];
-		for (const canister of this.canisters) {
+		for (const canister of this.leg.canisters) {
 			// The selected canister is drawn by the marker loop below, with the
 			// ring and the label every selected target gets. Drawing it here too
 			// would put a diamond inside that ring.
@@ -23973,7 +23743,7 @@ class Game {
 					from: { x: cockpitBeam.from.x * w, y: cockpitBeam.from.y * h },
 					to: { x: cockpitBeam.to.x * w, y: cockpitBeam.to.y * h },
 				};
-		} else if (this.raiderFiring && this.raiderListed) {
+		} else if (this.leg.raiderFiring && this.raiderListed) {
 			const toRaider = directionTo(camPos, this.raiderContact.pos);
 			const raiderAt = toRaider && place(toRaider);
 			if (raiderAt?.on) {
@@ -23991,7 +23761,7 @@ class Game {
 			}
 		}
 		if (this.view === "cockpit") {
-			const rim = this.struckFor / STRUCK_FLASH_S;
+			const rim = this.leg.struckFor / STRUCK_FLASH_S;
 			drawStruckRim(ctx, w, h, glassBottom, rim);
 			this.hostileFireRender.rim = Math.max(0, rim);
 		}
@@ -24027,18 +23797,18 @@ class Game {
 		// §4's grammar: green confirms, red refuses. A full hold drawn in the
 		// cargo green read as a successful scoop (sage #355).
 		const scoopAlpha = paintNotice(
-			this.scoop,
+			this.leg.scoop,
 			SCOOP_NOTICE_S,
-			this.scoop.accepted ? CARGO_CONTACT_CSS : FLOOR_TONE_FILL.refused,
+			this.leg.scoop.accepted ? CARGO_CONTACT_CSS : FLOOR_TONE_FILL.refused,
 			GLASS_NOTICE_ROW.scoop,
 		);
-		this.scoopRender =
+		this.leg.scoopRender =
 			scoopAlpha === null
 				? null
 				: {
-						text: this.scoop.text,
+						text: this.leg.scoop.text,
 						alpha: scoopAlpha,
-						accepted: this.scoop.accepted,
+						accepted: this.leg.scoop.accepted,
 					};
 		// The sustained-fire rung's, on the row above it (#457). In every view
 		// for the scoop's reason: the act is the pilot's own, and a pilot who
@@ -24055,15 +23825,15 @@ class Game {
 		// pilot can do. It is a look decision, so it is the frame and the
 		// principal that settle it rather than this comment.
 		const chargedAlpha = paintNotice(
-			this.charged,
+			this.leg.charged,
 			CHARGE_NOTICE_S,
 			FLOOR_TONE_FILL.action,
 			GLASS_NOTICE_ROW.charge,
 		);
-		this.chargedRender =
+		this.leg.chargedRender =
 			chargedAlpha === null
 				? null
-				: { text: this.charged.text, alpha: chargedAlpha };
+				: { text: this.leg.charged.text, alpha: chargedAlpha };
 		// The eject control's row (node #703), in every view for the scoop's
 		// reason: it answers the pilot's own key.
 		this.drawEjectNotice(ctx, w, h, glassBottom);
@@ -24087,7 +23857,7 @@ class Game {
 		const chaseMining = this.view === "chase" && this.miningBeam;
 		this.chaseMiningRender = 0;
 		if (chaseMining) this.drawChaseMiningBeam(ctx, w, h, chaseMining);
-		if (this.gunFeedback.tracerLeftS > 0 && this.view === "chase") {
+		if (this.leg.gunFeedback.tracerLeftS > 0 && this.view === "chase") {
 			// From the hull's muzzles, its range along the beam, as the camera
 			// sees it (#607 D3). Not the cockpit's ports on a glass chase does
 			// not have.
@@ -24186,7 +23956,7 @@ class Game {
 			// notice, and since node #1290 for every prompt.
 			// One predicate for the plate and the tone, so the two cannot disagree.
 			const notice =
-				this.dockingNotice?.text === prompt ? this.dockingNotice : null;
+				this.leg.dockingNotice?.text === prompt ? this.leg.dockingNotice : null;
 			if (this.view !== "cockpit") {
 				const left = x - promptWidth / 2 - PROMPT_PLATE_PAD_PX;
 				const top = y - m.actualBoundingBoxAscent - PROMPT_PLATE_PAD_PX / 2;
@@ -24256,7 +24026,7 @@ class Game {
 		// `stepEncounter` flies `stepDuel` in the duel phase alone, so a mark in
 		// the contest would promise a shot that does nothing.
 		const raiderSelected = selectedBody !== null && this.raiderSelected();
-		const raiderTone = raiderCueTone(this.raiderFiring);
+		const raiderTone = raiderCueTone(this.leg.raiderFiring);
 		const selectedColour = raiderSelected
 			? FLOOR_TONE_FILL[raiderTone]
 			: "rgba(255, 214, 120, 0.95)";
@@ -24268,7 +24038,7 @@ class Game {
 		const onTarget =
 			(raiderSelected &&
 				onTargetMark(
-					this.encounter?.phase ?? null,
+					this.leg.encounter?.phase ?? null,
 					raiderInSights(origin, this.beamAim(), selectedBody.pos),
 				)) ||
 			(relaySelected &&
@@ -24495,7 +24265,7 @@ class Game {
 		h: number,
 		shown: boolean,
 	) {
-		this.missileRender = null;
+		this.leg.missileRender = null;
 		if (!shown || !flightLive(this.dock.phase)) return;
 		const control = this.missileCombat,
 			now = this.world.gameTime;
@@ -24537,7 +24307,7 @@ class Game {
 				"missiles",
 				lines.map((text) => ({ text, fill: incoming ? "#ff8068" : "#b8e9ef" })),
 			);
-			this.missileRender = null;
+			this.leg.missileRender = null;
 			return;
 		}
 		ctx.save();
@@ -24554,7 +24324,7 @@ class Game {
 		ctx.fillStyle = incoming ? "#ff8068" : "#b8e9ef";
 		for (const [i, line] of lines.entries()) ctx.fillText(line, 0, i * 19);
 		ctx.restore();
-		this.missileRender = {
+		this.leg.missileRender = {
 			text: lines.join("\n"),
 			incoming,
 			x: x - (width * fit) / 2,
@@ -24733,6 +24503,8 @@ class Game {
 		return starCorePx(this.renderer.domElement.height);
 	}
 }
+
+forwardFlightLeg(Game.prototype);
 
 /**
  * Draw E9's name onto a station's shields (**E10**).

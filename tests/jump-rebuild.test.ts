@@ -146,7 +146,7 @@ describe("the jump itself", () => {
 		// vulnerable through it and on damage cancelling the charge, and on the
 		// one frame that decides the jump neither could happen.
 		const stepCharge = methodBody("stepJumpCharge");
-		expect(stepCharge).toContain("this.pendingJump = step.fired");
+		expect(stepCharge).toContain("this.leg.pendingJump = step.fired");
 		// The two things that made the frame unflown are gone from it.
 		expect(stepCharge).not.toContain("advanceWorldClock");
 		expect(stepCharge).not.toContain("performJump");
@@ -247,7 +247,7 @@ describe("the jump itself", () => {
 		const take = methodBody("takeDamage");
 		expect(take).toContain("this.cancelJumpCharge(reason)");
 		expect(take).toContain("this.cancelSpoolUp(reason)");
-		expect(methodBody("cancelSpoolUp")).toContain("this.spoolLeftS = 0");
+		expect(methodBody("cancelSpoolUp")).toContain("this.leg.spoolLeftS = 0");
 		expect(main.match(/this\.condition = applyDamage\(/g) ?? []).toHaveLength(
 			1,
 		);
@@ -259,7 +259,7 @@ describe("the jump itself", () => {
 		// would let damage on the terminal frame report a cancellation and the
 		// jump happen anyway.
 		const cancel = methodBody("cancelJumpCharge");
-		expect(cancel).toContain("this.pendingJump === null");
-		expect(cancel).toContain("this.pendingJump = null");
+		expect(cancel).toContain("this.leg.pendingJump === null");
+		expect(cancel).toContain("this.leg.pendingJump = null");
 	});
 });

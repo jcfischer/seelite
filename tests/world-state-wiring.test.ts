@@ -285,7 +285,7 @@ describe("the Game's world writes", () => {
 		// `Game` builds a renderer.
 		const arm = MAIN.split('if (f.regime === "cruise")')[1] ?? "";
 		expect(arm.slice(0, 300)).toContain("this.world.ship.vel = v3();");
-		expect(arm.slice(0, 300)).toContain('this.regime = "normal";');
+		expect(arm.slice(0, 300)).toContain('this.leg.regime = "normal";');
 	});
 
 	test("a failed write reaches the player through the store's held faults (#89 D9, §11.5)", () => {
