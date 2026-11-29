@@ -1,5 +1,3 @@
-/** The crisp DOM instruments that sit over Game's one WebGL renderer. */
-
 import { range } from "./units";
 import { wreckCueMarkup, WRECK_CUE_STYLE, type WreckCue } from "./scanner-view";
 import {
@@ -75,16 +73,7 @@ import {
 export type RightTab =
 	| "Flight"
 	| "Drive"
-	/**
-	 * #445's page: what is aboard. `Hold` is the word `CONTEXT.md` uses — not
-	 * Inventory, not Cargo, and **not Manifest**, which that glossary gives to
-	 * what an ordinary carrier carries on one voyage.
-	 */
 	| "Hold"
-	/**
-	 * #564's page: the three ladders (#183 D9). What the pilot *is*, beside
-	 * what is aboard; the Commander overlay is saves and slots, not this.
-	 */
 	| "Commander"
 	| "Controls"
 	| "Tuning";
@@ -123,14 +112,9 @@ export function launchHoldText(hold: LiveCockpitState["launchHold"]): string {
 	return withLaneWait(LAUNCH_HOLD_NOTICE[hold.refusal], hold.waitS);
 }
 
-// #370 D1: `Controls` ahead of `Tuning`, which keeps the last slot as the one tab
-// on this console that is not fiction.
 const RIGHT_TABS: readonly RightTab[] = [
 	"Flight",
 	"Drive",
-	// #445 sits with the other readouts, ahead of the two tabs that are not
-	// about the ship in front of you. #370 D1's rule is unchanged: `Tuning`
-	// stays last.
 	"Hold",
 	"Commander",
 	"Controls",
@@ -151,8 +135,6 @@ export type LeftTab =
 	| "Galaxy Map"
 	| "Communications"
 	| "Requests"
-	// #408 D3 and D5: on-demand guidance, on every commander's console. Last,
-	// because it is the one tab a pilot stops needing.
 	| "First day";
 const LEFT_TABS: readonly LeftTab[] = [
 	"Navigation",
@@ -188,34 +170,16 @@ export function sweepBody(sweep: SweepPanel | undefined): string {
 /** What the First day tab shows (#408), all of it derived by `first-day.ts`. */
 export interface FirstDayPanel {
 	current: FirstDayStepId;
-	/** What to do now, in the keys as bound. */
 	text: string;
-	/**
-	 * Station control's line on the docked station console: a guided pilot's
-	 * push (D5), `null` for a free pilot and once the day is over. The docked
-	 * console fills the forward view and the glass prompt is not drawn there, so
-	 * this is where a docked step is said.
-	 */
 	stationLine: string | null;
-	/**
-	 * Station control's line on the port console, where a guided pilot selects
-	 * a station with the head turned and the glass is not drawn (playtest,
-	 * 2026-09-25). `null` docked, for a free pilot, and after the day.
-	 */
 	consoleLine: string | null;
-	/** The flight controls as bound, keyboard and controller (#408). */
 	controls: { keyboard: string; controller: string };
-	/** The escape pod's row, while one is fitted (#660 D9): how to eject, in
-	 *  the key as bound, and what it costs — for a permadeath commander, the
-	 *  save (`firstDayEjectLine`). */
 	eject: string | null;
 }
 
 export interface LiveCockpitState {
 	wreck?: WreckCue | null;
 	requests?: RequestsView;
-	/** #408: the First day tab's content, and station control's line on the
-	 *  docked console. */
 	firstDay?: FirstDayPanel;
 	visible: boolean;
 	dockPhase: DockPhase;
@@ -224,10 +188,8 @@ export interface LiveCockpitState {
 	sweep?: SweepPanel;
 	rightTab: RightTab;
 	contacts: ScannerContact[];
-	/** The Navigation console's filtered target list, nearest first. */
 	navRows: NavRow[];
 	navFilter: NavFilter;
-	/** The system the ship is in, for the Navigation rail. */
 	systemName: string;
 	targetId: string | null;
 	targetName: string | null;
@@ -236,60 +198,27 @@ export interface LiveCockpitState {
 	mode: string;
 	throttle: string;
 	speed: string;
-	/** §5 gives the Flight console assist as well as speed, throttle and
-	 *  regime; it rendered the label with an empty value. */
 	assist: string;
-	/** §5 gives the Drive console the cruise charge. Same story. */
 	charge: string;
-	/** The player's standing, CLEAN, WANTED or FUGITIVE (#8, civilian-combat
-	 *  H7), stepping back as heat decays. */
 	legalStatus: string;
-	/**
-	 * The Signals rail's `HAILS` value: the callsign transmitting now, or NONE
-	 * (#396). **This label has been authored in this file since the console was
-	 * and has never carried a value** — which is the fact #396's ruling was
-	 * written against, and the reason the row is wired rather than added.
-	 */
 	hails: string;
-	/** #324's duel detail for the Flight console — fore, aft, hull, energy bank and
-	 *  heat — or `null` in peace. */
 	duel: DuelConsoleReadout | null;
-	/** #364: what the scan channel has recorded about the selected carrier, or
-	 *  `null` when the target is not a carrier a scan can answer for. §6 puts the
-	 *  manifest here rather than on the designation line. */
 	scan: ScanConsoleReadout | null;
-	/** #324 part d: the Communications console's raider lifecycle lines,
-	 *  newest first, each with its game-clock time. */
 	raiderLog: readonly string[];
-	/** #43: the pirate relay's signal cue, or null with nothing to show. */
 	relay?: RelayCue | null;
 	tuning: string;
-	/** §8's one forward-wall screen, supplied only for the docked station. */
 	stationConsole: {
 		label: string;
 		tab: StationConsoleTab;
 		market: readonly ConsoleMarketRow[];
 		equipment: ConsoleEquipmentScreen;
 		outfitting?: OutfittingScreen;
-		/**
-		 * The Shipyard tab (#556 D1, D8): the flown hull and one `hullOffer`
-		 * per purchasable hull, or `null` at every station that is not a
-		 * shipyard — where the tab is absent rather than empty.
-		 */
 		shipyard: {
 			flown: HullId;
 			offers: readonly HullOffer[];
 		} | null;
 		credits: number;
-		/**
-		 * What is aboard, whose it is, and how much room is left (#443).
-		 *
-		 * The one projection the hold line, the commander footer and the till's
-		 * `cargo-full` sentence all read — `commanderHold`'s figures, not a
-		 * second count.
-		 */
 		hold: HoldSummary;
-		/** The till's last refusal, in the console's words, or `null`. */
 		message: string | null;
 		serviceNotice?: string | null;
 		cargo: readonly string[];
@@ -302,40 +231,17 @@ export interface LiveCockpitState {
 			locked: { ladder: string; rung: number; name: string } | null;
 			owned: boolean;
 		}[];
-		/** The hyperspace tank, light years, and its capacity (#187) — the Fuel
-		 *  row prints the tank where a unit item prints nothing. The capacity is
-		 *  the fitted one, hull plus tanks (#926), never the jump range. */
 		fuelLy: number;
 		fuelCapacityLy: number;
 		refinery?: RefineryConsole | null;
-		/** Changes only when an accepted action replaces the displayed state. */
 		revision: number;
 	} | null;
-	/**
-	 * What is aboard, for the right console's **Hold** page (#445).
-	 *
-	 * Top level rather than under `stationConsole`, because the right console
-	 * is the flight console: a pilot deciding whether to detour for a scoop
-	 * needs this away from a station, which is the point of putting the page
-	 * there rather than on the station's tab.
-	 */
 	hold: HoldSummary;
-	/**
-	 * The docked station's bid per good, or `null` in flight (#445).
-	 *
-	 * The value column is a **docked** fact. Away from a station it reads as a
-	 * dash rather than as a figure from wherever the ship last was, which is
-	 * the stale-number failure `stockResponse`'s screen already guards against.
-	 */
 	holdBids: HoldBids;
-	/** The three ladders, for the right console's **Commander** page (#564). */
 	ladders: LadderView;
-	/** A held launch (#314), and Traffic's estimate of how long (#521):
-	 *  `waitS` is `null` when Traffic cannot say, never a guess. */
 	launchHold: { refusal: LaneRefusal; waitS: number | null } | null;
 }
 
-/** Both left tabs' readout block, one copy so the two cannot drift apart. */
 const LEFT_READOUT = `<div class="lc-readout"><span><b>SCANNER RANGE</b><em>10,000 km</em></span><span><b>CONTACTS</b><em data-live-contact-count></em></span><span><b>STANDING</b><em data-live-legal-status></em></span></div>`;
 
 /** One queued job's row on the Refinery tab. */
@@ -385,8 +291,6 @@ export interface LiveCockpitCallbacks {
 	onRequestAction?: (action: string, id: string) => void;
 	onRightTab: (tab: RightTab) => void;
 	onLeftTab: (tab: LeftTab) => void;
-	/** `source` is the control that changed it: a chip is a press, a
-	 *  character typed into the query is not (#546). */
 	onNavFilter: (filter: NavFilter, source: "chip" | "query") => void;
 	onSelectTarget: (id: string) => void;
 	onStationTab: (tab: StationConsoleTab) => void;
@@ -399,48 +303,13 @@ export interface LiveCockpitCallbacks {
 	onStationAction: (action: StationAction["type"], name: string) => void;
 	onOutfittingSelect?: (kind: "slot" | "candidate", name: string) => void;
 	onLaunch: () => void;
-	/** Give up a held launch (#314). */
 	onCancelLaunch: () => void;
-	/**
-	 * A `Controls` row was selected: open the rebind modal on it (#381 S4).
-	 *
-	 * A callback rather than this module opening one, for the reason every
-	 * other door here is a callback: the modal needs the layout in force and
-	 * the commit path, and neither is this surface's.
-	 */
 	onRebindRow: (command: string) => void;
-	/**
-	 * A door on the `Controls` tab was selected — today only `settings`.
-	 *
-	 * #369 D12's bootstrap: `z` is remappable, so the tab carries a route to
-	 * the settings panel that no binding table holds.
-	 */
 	onControlsAction: (action: ControlsAction) => void;
-	/**
-	 * The Galaxy Map tab's chart host has appeared or gone away.
-	 *
-	 * A callback rather than this module importing the chart: `galaxy-map.ts`
-	 * pulls in Three.js and `live-cockpit.ts` is the DOM tier. The owner mounts
-	 * into the element handed up here and disposes when it is handed `null`.
-	 */
 	onChartHost: (host: HTMLElement | null) => void;
-	/**
-	 * The pointer landed on another of this surface's own rows (#546). Once
-	 * per row entered, not per pixel moved.
-	 */
 	onHover?: () => void;
 }
 
-/**
- * The handles `update` caches per structural render.
- *
- * **Every field is nullable, and that is the point.** Each left tab draws a
- * different body, so several of these simply do not exist on a given render.
- * The first version had every tab emit hidden placeholder elements to keep the
- * lookups non-null, which shaped the panel's markup around this interface
- * rather than around what each tab shows, and made a fourth entry here a
- * required edit in three unrelated branches that had to agree by inspection.
- */
 interface CockpitElements {
 	requestAges: HTMLElement[];
 	director: HTMLElement | null;
@@ -451,34 +320,28 @@ interface CockpitElements {
 	hails: HTMLElement | null;
 	assistReadout: HTMLElement | null;
 	chargeReadout: HTMLElement | null;
-	/** #324's duel detail block and its five readings. */
 	duel: HTMLElement | null;
 	duelFore: HTMLElement | null;
 	duelAft: HTMLElement | null;
 	duelHull: HTMLElement | null;
 	duelBank: HTMLElement | null;
 	duelHeat: HTMLElement | null;
-	/** #364's reading block and its five readings. */
 	scanReadout: HTMLElement | null;
 	scanName: HTMLElement | null;
 	scanRegistry: HTMLElement | null;
 	scanStanding: HTMLElement | null;
 	scanManifest: HTMLElement | null;
 	scanAge: HTMLElement | null;
-	/** #324 part d: the Communications console's raider log list. */
 	raiderLog: HTMLElement | null;
-	/** #43: the relay signal cue, patched per frame. */
 	relayCue: HTMLElement | null;
 	navList: HTMLElement | null;
 	navQuery: HTMLInputElement | null;
 	arrow: HTMLElement | null;
-	/** One per docked console: a hold is shown wherever the player looks. */
 	launchNotices: HTMLElement[];
 }
 
 const STYLE_ID = "seelite-live-cockpit-style";
 
-/** Seconds as the panel prints them. `null` reads `—`, never `0s`. */
 function navEta(seconds: number | null) {
 	if (seconds === null) return "—";
 	if (seconds < 90) return `${seconds.toFixed(0)}s`;
@@ -726,10 +589,6 @@ export function cockpitStructureKey(state: LiveCockpitState): string {
 
 /** The hold line above the station console's rows. */
 export function holdLine(hold: HoldSummary): string {
-	// `Number(...)` at the boundary, the way `escapeHtml` is on the sibling
-	// below: these are sums over `commander.cargo` and the request journal,
-	// which is deserialised state, and a non-numeric value out of a tampered
-	// save would otherwise concatenate straight into the markup.
 	const n = (value: number) => String(Number(value));
 	return `<p class="lc-station-hold" data-live-station-hold>HOLD ${n(hold.usedT)} / ${n(hold.capacityT)} t · ${n(hold.freeT)} t free${entrustedClause(hold.entrustedT, " · ")}</p>`;
 }
@@ -742,7 +601,7 @@ function outfittingButtonOwnsKey(event: KeyboardEvent): boolean {
 	);
 }
 
-// Inline display, because the hidden attribute loses to the display .lc-readout sets: https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/hidden
+// Inline display, because the hidden attribute loses to the display .lc-readout sets: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/hidden
 function showReadout(readout: HTMLElement, shown: boolean): void {
 	readout.style.display = shown ? "" : "none";
 }
@@ -755,8 +614,6 @@ export class LiveCockpit {
 	private lastLogKey: string | null = null;
 	private lastRelayKey = "";
 	private lastWreckKey = "";
-	/** #408: the port console's station control line last written; `undefined`
-	 *  after a rebuild, so the rebuilt element is always filled. */
 	private lastConsoleLine: string | null | undefined = undefined;
 	private readonly navRowsById = new Map<
 		string,
@@ -771,45 +628,10 @@ export class LiveCockpit {
 		}
 	>();
 	private elements: CockpitElements | null = null;
-	/** The element handed to `onChartHost`, so it is handed back exactly once. */
 	private chartHost: HTMLElement | null = null;
-	/**
-	 * The Controls tab's folded groups (#370 D9): one set beside the tab, not
-	 * the DOM, so a structural rebuild draws the tree as the player left it.
-	 */
 	private controlsCollapsed: ReadonlySet<TaskGroup> = new Set();
-	/**
-	 * The layout the Controls tab prints, and what the store could not do
-	 * (#381 S3).
-	 *
-	 * Beside the fold rather than in `LiveCockpitState`, because it changes
-	 * twice a session — at boot and on a rebind — while the state struct is
-	 * rebuilt every frame by every caller that draws a cockpit. The shipped
-	 * catalogue is the value until `Game` hands over the one it is flying, so
-	 * a probe or a workbench that never calls the setter prints the defaults
-	 * rather than nothing.
-	 */
 	private controls: ControlsCatalogue = CONTROLS;
 
-	/**
-	 * What the Controls tab prints from now on. `Game` owns the layout, so
-	 * `Game` is what says when it changed.
-	 *
-	 * **The assignment is not enough, and that was the first version.** The
-	 * body is drawn from `lastKey` and the catalogue is not in that key, so a
-	 * rebind while the tab is open changed the field and nothing on the
-	 * screen — until some unrelated tab change happened to rebuild it (sage
-	 * round 1). Invalidating the key is the mechanism this class already has
-	 * for "the structure moved", and the cost the comment beside it warns
-	 * about — a rebuild losing a filter field's caret — is not this caller's:
-	 * a layout changes twice a session, not on a keystroke.
-	 *
-	 * **No identity guard**, and the one that was here could never fire:
-	 * `publishControls` builds a fresh catalogue on every call, so
-	 * `catalogue === this.controls` was false every time and the early return
-	 * was unreachable (sage round 2). A guard that never guards reads as a
-	 * cost this method does not pay.
-	 */
 	setControls(catalogue: ControlsCatalogue) {
 		this.controls = catalogue;
 		this.lastKey = "";
@@ -820,28 +642,13 @@ export class LiveCockpit {
 		this.root = document.createElement("section");
 		this.root.id = "live-cockpit";
 		this.root.setAttribute("data-live-cockpit", "true");
-		// Native button activation belongs to outfitting, not to the ship's
-		// Enter-to-launch binding. Leave keyup bubbling so held keys release.
 		this.root.addEventListener("keydown", (event) => {
 			if (outfittingButtonOwnsKey(event)) event.stopPropagation();
 		});
-		// Delegation keeps clicks live after a structural render is replaced.
 		this.root.addEventListener("click", (event) => {
 			const element = event.target as HTMLElement;
-			// Accept replaces itself with Track at the same location. The second
-			// click of a double-click must not activate that newly drawn action.
 			if (event.detail > 1 && element.closest("[data-live-request-action]"))
 				return;
-			// **The id is read before the dispatch and applied after it**, and
-			// both halves are the point. An accepted transaction rebuilds the
-			// market synchronously, so the clicked element is *detached* by the
-			// time the dispatch returns and an `indexOf` against the fresh list
-			// silently finds nothing — round 1 put the whole sync after the
-			// dispatch and left the ring on the previous row, so clicking BUY on
-			// one commodity and then pressing Cross bought a different one. And
-			// the cursor cannot simply be set first either: a click that changes
-			// the tab replaces the rows, and an id that is gone must leave the
-			// cursor alone, which is what `setFocus` does. Sage found it, round 2.
 			this.syncFocusToPointer(
 				element.closest<HTMLElement>(LiveCockpit.FOCUSABLE),
 				() => this.handleClick(element),
@@ -885,18 +692,6 @@ export class LiveCockpit {
 		document.body.append(this.root);
 	}
 
-	/**
-	 * One click, dispatched to the first branch whose target it is inside.
-	 *
-	 * **Order is load-bearing and the branches return.** The rail's `GALAXY MAP`
-	 * carries `data-live-left-tab` and sits inside the Navigation body, so the
-	 * tab branch must be tried before the row branch. The failure mode this
-	 * shape has is silent: the root itself once carried `data-live-left-tab` as
-	 * a state attribute, which made `closest` match it for *every* click in the
-	 * cockpit and swallowed row selection and the filter chips without an error
-	 * anywhere. A method rather than a closure in the constructor, so the order
-	 * is one readable unit the next target has to be placed into deliberately.
-	 */
 	private handleClick(element: HTMLElement) {
 		const outfit = element.closest<HTMLElement>(
 			"[data-outfit-slot], [data-outfit-candidate]",
@@ -985,22 +780,13 @@ export class LiveCockpit {
 			this.foldControlsGroup(group.dataset.liveControlsGroup as TaskGroup);
 			return;
 		}
-		// **A door before a row**, because the door is drawn inside the same
-		// tree and `closest` would otherwise never reach it.
 		const door = element.closest<HTMLElement>("[data-live-controls-action]");
 		if (door) {
-			// The cast is the DOM boundary: `dataset` is `string | undefined`
-			// whatever the markup writes, and the union is what every consumer
-			// downstream then gets.
 			this.callbacks.onControlsAction(
 				door.dataset.liveControlsAction as ControlsAction,
 			);
 			return;
 		}
-		// A reference row opens the rebind modal on its command since #381 S4.
-		// It did nothing when selected while the registry could not store a
-		// player layout; it is still in the walk for the reason it always was,
-		// so the ring can scroll a long group into view.
 		const control = element.closest<HTMLElement>("[data-live-controls-row]");
 		if (control) {
 			this.callbacks.onRebindRow(control.dataset.liveControlsRow as string);
@@ -1032,31 +818,6 @@ export class LiveCockpit {
 		if (row) this.callbacks.onSelectTarget(row.dataset.liveNavTarget as string);
 	}
 
-	// -------------------------------------------------------------------------
-	// The pad's cursor (#283)
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Everything on a console a pad can act on, in the order it is drawn.
-	 *
-	 * **Not the nav filter's text field.** `[data-live-nav-query]` is free text
-	 * and a pad cannot type; the kind chips are what narrow the list for it, and
-	 * an on-screen keyboard was refused (#283's F7) because #70 already refused
-	 * a second UI grammar.
-	 */
-	/**
-	 * What the cursor walks — **content, not chrome**.
-	 *
-	 * The tabs are deliberately absent, and that is the principal's finding on
-	 * the first flown leg: walking every focusable element in draw order meant
-	 * reaching a list by passing through the tab row first, which reads as the
-	 * cursor going somewhere nobody asked for. Tabs have their own control — the
-	 * two shoulders — so they need no place in the walk, and `stepTab` finds
-	 * them by class rather than through this list.
-	 *
-	 * `[data-live-launch]` stays: it is an action on the right console, not a
-	 * way of getting to one.
-	 */
 	private static readonly OWN_FOCUSABLE = [
 		"[data-live-sweep-action]",
 		"[data-live-request-action]",
@@ -1067,42 +828,12 @@ export class LiveCockpit {
 		"[data-live-launch-cancel]",
 		"[data-live-nav-kind]",
 		"[data-live-nav-target]:not(:disabled)",
-		// **The rail's GALAXY MAP button, which is not a tab.** It carries
-		// `data-live-left-tab` and no `lc-tab` class, so dropping that attribute
-		// wholesale took it out of the walk *and* out of `stepTab`'s reach — a
-		// control that left the pad entirely, which neither the PR body nor the
-		// "never lands on a tab" check could see. Sage found it. The `:not`
-		// keeps the tab row out while leaving the button in.
 		"[data-live-left-tab]:not(.lc-tab)",
-		// The Controls tab (#372). A header folds on `A` through the click path;
-		// a row is walked so the ring can bring the bottom of a long group into
-		// view, and selecting one does nothing. Left and right are not a fold:
-		// on a console they fall through to head-look (`padIntents`), which is
-		// how the pad moves between consoles, and taking them here would
-		// reverse #283 — the principal's ruling on this node.
 		"[data-live-controls-group]",
 		"[data-live-controls-row]",
-		// The settings door (#369 D12). It is on the walk as well as clickable,
-		// because a pad player who has moved `system.settings` onto a button
-		// they forgot has to be able to reach it without a mouse — the mouse is
-		// the *modal's* bootstrap, and this is the tab's.
 		"[data-live-controls-action]",
 	].join(",");
 
-	/**
-	 * The chart's controls, which are drawn **inside** the left panel but are
-	 * not this class's to act on.
-	 *
-	 * The Galaxy Map tab hosts `galaxy-map.ts`, which brings its own DOM and its
-	 * own `Handle`. Those elements join the cursor's list so the ring can walk
-	 * them in the order they are drawn — but `activateFocus` refuses them and
-	 * hands them back, because acting on one means calling the chart's handle
-	 * and this class holds no reference to a chart. Teaching it their vocabulary
-	 * is exactly the coupling that handle exists to avoid.
-	 *
-	 * `[data-map-finder-query]` is again absent, and again because a pad cannot
-	 * type.
-	 */
 	private static readonly FOREIGN_FOCUSABLE = [
 		"[data-map-haze]",
 		"[data-map-course]",
@@ -1118,30 +849,10 @@ export class LiveCockpit {
 		`${LiveCockpit.OWN_FOCUSABLE},${LiveCockpit.FOREIGN_FOCUSABLE}`;
 
 	private focusCursor: FocusCursor = NO_FOCUS;
-	/** The row the pointer is over, so a hover ticks once per row (#546). */
 	private hovered: Element | null = null;
 
-	/**
-	 * Reveal the ring on the next render, once.
-	 *
-	 * A transaction rebuilds the market rows and the rebuild resets the box's
-	 * `scrollTop` to zero, so a row the pad had scrolled to and bought came back
-	 * below the fold while Cross went on buying it. Scrolling on *every* render
-	 * is not the fix — that would drag a player who is scrolling with the mouse
-	 * back to the ring sixty times a second — so it is a one-shot, set where the
-	 * pad acts and consumed where the ring is drawn. Sage found it, round 2.
-	 */
 	private revealOnNextRing = false;
 
-	/**
-	 * Which surface the cursor is on: the console the head is turned to, or the
-	 * station console on the forward wall while docked.
-	 *
-	 * Read off the **rendered DOM** rather than off the state that produced it.
-	 * A list derived from state can name a row the renderer skipped, and the
-	 * ring would then sit on nothing; this cannot disagree with what the player
-	 * is looking at.
-	 */
 	private focusScope(): HTMLElement | null {
 		return (
 			this.root.querySelector<HTMLElement>(
@@ -1157,17 +868,6 @@ export class LiveCockpit {
 			: [];
 	}
 
-	/**
-	 * A stable name for a focusable element, built from the attributes the click
-	 * path already reads.
-	 *
-	 * Stable across a redraw is the whole requirement: `panel-focus` follows a
-	 * row by identity so a re-sorting Navigation list cannot slide the cursor
-	 * onto a different body. A name is not always unique on its own — the
-	 * Navigation rail carries a second `GALAXY MAP` button with the same
-	 * `data-live-left-tab` as the tab — so a repeat gets an occurrence suffix,
-	 * which is stable because the two are always drawn in the same order.
-	 */
 	private focusIds(elements: readonly HTMLElement[]): string[] {
 		const seen = new Map<string, number>();
 		return elements.map((el) => {
@@ -1178,13 +878,6 @@ export class LiveCockpit {
 		});
 	}
 
-	/**
-	 * One element's name, before the occurrence suffix.
-	 *
-	 * A flat walk rather than the nested ternary this started as: eight branches
-	 * indented eight deep read as one expression a reader has to unpick, and the
-	 * ninth would have been worse. Sage asked, round 2.
-	 */
 	private static focusIdOf(el: HTMLElement): string {
 		if (el.dataset.liveRequestAction)
 			return `request:${el.dataset.liveRequestAction}:${el.dataset.liveRequestId}`;
@@ -1208,68 +901,18 @@ export class LiveCockpit {
 		return LiveCockpit.foreignFocusId(el);
 	}
 
-	/** Whether the pad has anything to walk here at all. */
 	hasFocusScope(): boolean {
 		return this.focusScope() !== null;
 	}
 
-	/**
-	 * Draw the ring, and only there.
-	 *
-	 * Called after every render because a structural rebuild replaces the
-	 * elements the attribute was on — the cursor survives it, the attribute does
-	 * not. Clearing by query rather than by remembering the last element, for
-	 * the same reason.
-	 */
-	/** The element the ring was last written on, so clearing it is not a query. */
 	private ringed: HTMLElement | null = null;
 
-	/**
-	 * Say which surface the pad is on, and how to work it.
-	 *
-	 * Both were the principal's findings on the first flown leg: nothing on
-	 * screen said which panel the d-pad was walking — least of all docked with
-	 * the head forward, where the station console is the surface and no head
-	 * turn announced it — and nothing said what the buttons did. The settings
-	 * screen has had a hint line since long before the pad; the consoles had
-	 * none.
-	 *
-	 * The hint is drawn **only while a pad is present**, because a line telling
-	 * a keyboard player about Cross is noise on every frame they ever see.
-	 */
 	private markPadScope(
 		holds: boolean,
 		scope: HTMLElement | null,
 		elements: readonly HTMLElement[],
 	) {
-		// **Remembered, not queried — the rule the ring already follows.** The
-		// first version swept the cockpit twice with `querySelectorAll`, for two
-		// attributes this class is the only writer of, on every rendered frame
-		// whether or not a pad was attached: it put back exactly the per-frame
-		// scanning that was removed a round earlier, and doubled it. Sage found
-		// that, and found that the sweep *skipped the live scope* — so a pad
-		// disconnect took the hint away and left the border still claiming the
-		// d-pad was walking that panel.
-		// **The query is inside, and only a pad pays for it.** It was an argument
-		// computed at both call sites on every rendered frame and then thrown
-		// away here for every keyboard player — a full failed subtree scan under
-		// a comment claiming the opposite, and a second one beside the scan
-		// `focusedElement` already does. Sage found that too; the eager argument
-		// was the same mistake as the sweep it replaced.
-		// **The marker answers "does this panel hold the pad", and only the game
-		// knows that.** Two earlier gates got it wrong in opposite directions:
-		// on the walk being non-empty, which hid the marker on the very surfaces
-		// this branch had emptied; and then on the scope alone, which claimed the
-		// pad for a drawn panel while the instrument or the settings screen
-		// actually held it. `holds` is the game's answer.
-		//
-		// What an empty walk changes is the *hint*, not the marker: WALK is the
-		// one segment that becomes a lie there, and the others stay true.
 		const wanted = holds ? scope : null;
-		// **The text is part of the identity, not just the element.** Keyed on
-		// the scope alone, a hint went stale whenever the *same* panel changed
-		// what it had — narrow the Navigation filter to nothing and the line went
-		// on promising a walk. Sage found it.
 		const text = wanted
 			? padHintFor(this.controls.bindings, {
 					station: wanted.matches("[data-live-station-console]"),
@@ -1291,25 +934,9 @@ export class LiveCockpit {
 		this.padHint = hint;
 	}
 
-	/** The panel wearing the scope marker, and the hint line inside it. */
 	private padScope: HTMLElement | null = null;
 	private padHint: HTMLElement | null = null;
 
-	/**
-	 * Whether **this console** currently holds the pad.
-	 *
-	 * Not "is a pad attached", which is what it was and which made the marker
-	 * answer the wrong question. `readPadContext` returns `instrument` and
-	 * `modal` *before* it ever asks whether a console is drawn, so a panel can
-	 * be on screen while something else owns the pad entirely — hand the frame
-	 * instrument the pad and turn to port, and the port console wore the border
-	 * and the hint while up/down walked the instrument and the ship flew on.
-	 * Sage found it and called it a blocker, with that repro and a second one
-	 * through the settings scrim.
-	 *
-	 * The game owns the context, so the game answers the question; this class
-	 * is told, and does not guess from what it can see.
-	 */
 	private padHolds = false;
 
 	setPadHolds(holds: boolean) {
@@ -1322,19 +949,8 @@ export class LiveCockpit {
 	private applyFocusRing(scroll = false) {
 		const reveal = scroll || this.revealOnNextRing;
 		this.revealOnNextRing = false;
-		// **Remembered, not queried.** This runs on every rendered frame, pad or
-		// no pad, and a `querySelectorAll` over the cockpit for an attribute this
-		// class is the only writer of is a scan for something it already knows.
-		// Sage asked three rounds running; this is the half of it that needs no
-		// measurement to justify — the remaining `focusElements` scan is still
-		// declined, because no instrument here says it costs anything.
 		if (this.ringed) delete this.ringed.dataset.liveFocus;
 		this.ringed = null;
-		// **One scan for the frame**, handed to both. `focusElements` is a
-		// `focusScope` query plus a six-selector `querySelectorAll`, and running
-		// it here *and* inside `markPadScope` took a pad player's frame from two
-		// DOM queries to five — under a comment claiming only a pad paid for it,
-		// which was true and beside the point. Sage found it, round 3.
 		const elements = this.focusElements();
 		const scope = this.focusScope();
 		this.markPadScope(this.padHolds, scope, elements);
@@ -1342,24 +958,9 @@ export class LiveCockpit {
 		if (!element) return;
 		element.dataset.liveFocus = "true";
 		this.ringed = element;
-		// **A ring below the fold is worse than no ring.** The Navigation list,
-		// the market rows and the finder's results are all `overflow: auto`, so a
-		// cursor walked past the visible rows is drawn on a row nobody can see —
-		// and Cross still buys it. `block: "nearest"` because the row is usually
-		// already in view and scrolling it to the middle every press would make
-		// the list jump under a player who is only stepping down it.
-		//
-		// Only on a *move*: a structural redraw re-applies the ring every frame,
-		// and scrolling there would fight a player who had scrolled with the
-		// mouse. Sage found the whole of this, round 1.
 		if (reveal) element.scrollIntoView({ block: "nearest", inline: "nearest" });
 	}
 
-	/**
-	 * Walk the cursor. `-1` is up the list and `1` is down it. Whether it
-	 * landed on another row, which is what the tick reads (#546): a list of one
-	 * wraps onto itself.
-	 */
 	stepFocus(delta: number): boolean {
 		const ids = this.focusIds(this.focusElements()).map((id) => ({ id }));
 		const from = this.focusCursor.id;
@@ -1368,43 +969,19 @@ export class LiveCockpit {
 		return this.focusCursor.id !== from;
 	}
 
-	/**
-	 * Do what the focused row does — **through the click path, not through a
-	 * synthetic click**.
-	 *
-	 * `handleClick` takes an element and walks `closest` from it, so handing it
-	 * the focused element runs exactly the branch a mouse would run. Dispatching
-	 * a `MouseEvent` instead would be testing the DOM's hit-testing, which is
-	 * not the thing that has to work.
-	 */
 	activateFocus(): boolean {
 		const element = this.focusedElement();
 		if (!element) return false;
 		if (!element.closest(LiveCockpit.OWN_FOCUSABLE)) return false;
 		this.handleClick(element);
-		// The dispatch may rebuild this surface — a purchase does — and the
-		// rebuild lands on a later frame, so the reveal is armed rather than done.
 		this.revealOnNextRing = true;
 		return true;
 	}
 
-	/**
-	 * The element under the ring.
-	 *
-	 * Exposed for the one caller that owns a surface this class does not: when
-	 * `activateFocus` returns `false` the focused row belongs to the chart, and
-	 * the game routes it to the chart's own handle.
-	 */
 	focusedElement(scanned?: readonly HTMLElement[]): HTMLElement | null {
 		const elements = scanned ?? this.focusElements();
 		if (elements.length === 0) return null;
 		const items = this.focusIds(elements).map((id) => ({ id }));
-		// **Write the resolved position back.** The cursor's contract is "the id
-		// it means and the index it was last drawn at", and until #283's round 3
-		// only `moveFocus` ever wrote that index — so a row focused at the top of
-		// the Navigation list and later re-sorted down it still remembered the
-		// top, and the moment it left scanner range the fallback dropped the
-		// cursor there. Resolving here is where "last drawn at" becomes true.
 		this.focusCursor = refreshFocus(items, this.focusCursor);
 		const item = focusedItem(items, this.focusCursor);
 		if (!item) return null;
@@ -1412,14 +989,6 @@ export class LiveCockpit {
 		return at === -1 ? null : (elements[at] ?? null);
 	}
 
-	/**
-	 * A stable name for one of the chart's controls.
-	 *
-	 * The finder's rows are keyed by **system index**, which is what the panel's
-	 * own click handler reads — so the cursor follows a system when the result
-	 * list re-sorts under a changed filter, rather than sliding onto whatever
-	 * took that row.
-	 */
 	private static foreignFocusId(el: HTMLElement): string {
 		const d = el.dataset;
 		if (d.mapHaze !== undefined) return "map-haze";
@@ -1434,14 +1003,6 @@ export class LiveCockpit {
 		return `finder-row:${d.mapFinderRow}`;
 	}
 
-	/**
-	 * Change the tab of whichever console the cursor is on.
-	 *
-	 * Found by reading `aria-selected` off the drawn tabs rather than by knowing
-	 * which of three tab lists this surface has. The panel already says which
-	 * one is current, in the attribute a screen reader uses; a second copy of
-	 * that knowledge here is a third list to keep in step.
-	 */
 	stepTab(delta: number) {
 		const scope = this.focusScope();
 		if (!scope || delta === 0) return;
@@ -1456,14 +1017,6 @@ export class LiveCockpit {
 		if (tab) this.handleClick(tab);
 	}
 
-	/**
-	 * Fold or open one of the Controls tab's groups (#370 D9).
-	 *
-	 * Redraws the tree and nothing else: the fold is not in the structural key,
-	 * so the panel's tabs, header and readouts are left standing. Then the
-	 * cursor goes to the header that folded — `focusAfterFold` says why — and
-	 * the ring is put back on the rebuilt element.
-	 */
 	private foldControlsGroup(group: TaskGroup) {
 		this.controlsCollapsed = toggleGroup(this.controlsCollapsed, group);
 		const tree = this.root.querySelector<HTMLElement>(
@@ -1480,7 +1033,6 @@ export class LiveCockpit {
 		return !!this.focusScope()?.querySelector("[data-live-requests]");
 	}
 
-	/** Native Tab focus and the pad cursor both activate through the click path. */
 	activateKeyboardFocus(target: EventTarget | null): void {
 		if (
 			target instanceof HTMLButtonElement &&
@@ -1490,14 +1042,6 @@ export class LiveCockpit {
 		else this.activateFocus();
 	}
 
-	/**
-	 * Put the cursor where the pointer just acted.
-	 *
-	 * So the ring the pad walks is the row the mouse last used, and neither
-	 * device has to be told the other exists — seekolous's rule, which this
-	 * repo inherited with the module: whichever acted last is in charge, and no
-	 * flag records which.
-	 */
 	private syncFocusToPointer(
 		element: HTMLElement | null,
 		dispatch: () => void,
@@ -1507,9 +1051,6 @@ export class LiveCockpit {
 		const id = at === -1 ? null : (this.focusIds(before)[at] ?? null);
 		dispatch();
 		if (id === null) return;
-		// Against the list as it is *now*. The id is stable across a rebuild, so
-		// this lands on the replacement row; if the click replaced the surface
-		// entirely the id is absent and `setFocus` keeps the cursor where it was.
 		this.focusCursor = setFocus(
 			this.focusIds(this.focusElements()).map((each) => ({ id: each })),
 			this.focusCursor,
@@ -1517,7 +1058,6 @@ export class LiveCockpit {
 		);
 	}
 
-	/** The filter last rendered — the base every chip toggle is applied to. */
 	private filter: NavFilter = { kinds: [], query: "" };
 
 	private toggleKind(kind: string) {
@@ -1536,21 +1076,10 @@ export class LiveCockpit {
 	update(state: LiveCockpitState) {
 		const view = cockpitView(state.headLook);
 		this.filter = state.navFilter;
-		// **`targetId` is deliberately not in the structural key.** Selecting a
-		// system from the Navigation list changes it, and a rebuild on that
-		// keystroke would blow away the filter field's focus and caret — the
-		// list would become unusable exactly while it was being used.
-		// **The Requests tab is in it** (node #690): docking or launching resets
-		// the tab to Current without a press, so no revision moves with it.
 		const key = cockpitStructureKey(state);
 		this.setVisible(state.visible);
 		this.root.dataset.liveHeadLook = state.headLook;
 		this.root.dataset.liveDocked = String(state.dockPhase === "docked");
-		// `liveLeftView`, **not** `liveLeftTab`. The root is an ancestor of every
-		// tab button, so a state attribute sharing the buttons' name makes
-		// `closest("[data-live-left-tab]")` match the root for *every* click in
-		// the cockpit — which silently swallowed row selection and the filter
-		// chips, because that branch returns after handling what it matched.
 		this.root.dataset.liveLeftView = state.leftTab;
 		this.root.dataset.liveTargetDirector = String(view.targetDirectorVisible);
 		if (key !== this.lastKey) {
@@ -1558,8 +1087,6 @@ export class LiveCockpit {
 			this.lastValueKey = "";
 			this.lastNavKey = "";
 			this.lastLogKey = null;
-			// The rebuilt aside is empty; without this the cue stays empty until
-			// its key moves (sage #350).
 			this.lastRelayKey = "";
 			this.lastWreckKey = "";
 			this.lastConsoleLine = undefined;
@@ -1624,24 +1151,9 @@ export class LiveCockpit {
 		if (elements.navQuery && elements.navQuery.value !== state.navFilter.query)
 			elements.navQuery.value = state.navFilter.query;
 		this.renderNav(state, elements);
-		// After the nav rows, because `renderNav` rebuilds them and a rebuild
-		// takes the attribute with it. The cursor is not in the markup, so it
-		// survives; the ring has to be put back.
 		this.applyFocusRing();
 		const duelKey = state.duel ? Object.values(state.duel).join(",") : "";
-		// **`legalStatus` and `hails` are in this key because both rows are bound
-		// below the gate, and a row bound inside a key it is not in only refreshes
-		// when something else moves.** Neither was in it when #396 put a value on
-		// the HAILS row, and the browser row caught it: the carrier had hailed, the
-		// store held the line, and the rail still read `NONE`. In flight that is
-		// invisible — speed and charge are never still long enough to see the lag —
-		// and the probe's frozen loop is the first caller that ever stood still. A
-		// row whose value can move while the pilot holds the stick still is a row
-		// this key has to name.
 		const valueKey = `${state.speed}|${state.mode}|${state.throttle}|${state.assist}|${state.charge}|${duelKey}|${state.target}|${state.rightTab}|${state.tuning}|${state.contacts.length}|${launchHoldText(state.launchHold)}|${state.legalStatus}|${state.hails}`;
-		// #324 part d: the raider lifecycle, a line each, on its own key so a
-		// speed change does not rebuild the list (sage #330). Escaped, although
-		// every line is built from a slot name and a fixed phrase.
 		const logKey = state.raiderLog.join("/");
 		if (elements.raiderLog && logKey !== this.lastLogKey) {
 			this.lastLogKey = logKey;
@@ -1649,8 +1161,6 @@ export class LiveCockpit {
 				? state.raiderLog.map((line) => `<li>${escapeHtml(line)}</li>`).join("")
 				: "<li>No signals</li>";
 		}
-		// #43: the relay's signal, on its own key, because its bearing moves
-		// every frame and must not rebuild anything else.
 		if (elements.relayCue) {
 			const relayKey = relayCueKey(state.relay);
 			if (relayKey !== this.lastRelayKey) {
@@ -1670,9 +1180,6 @@ export class LiveCockpit {
 			wreckAside.hidden = !state.wreck;
 			wreckAside.innerHTML = wreckMarkup;
 		}
-		// #408: station control on the port console, written in place. It changes
-		// when a station is selected, and a rebuild on selection would take the
-		// filter field's focus — the reason `targetId` is not in the key above.
 		const consoleLine = state.firstDay?.consoleLine ?? null;
 		if (consoleLine !== this.lastConsoleLine) {
 			this.lastConsoleLine = consoleLine;
@@ -1687,8 +1194,6 @@ export class LiveCockpit {
 		}
 		if (valueKey === this.lastValueKey) return;
 		this.lastValueKey = valueKey;
-		// The reason can change while the hold stands — a carrier clears the lane
-		// and an older one is queued behind it — so it is a value, not structure.
 		for (const notice of elements.launchNotices)
 			notice.textContent = launchHoldText(state.launchHold);
 		if (elements.leftPanelCopy)
@@ -1702,23 +1207,11 @@ export class LiveCockpit {
 			elements.contactCount.textContent = String(state.contacts.length);
 		if (elements.legalStatus)
 			elements.legalStatus.textContent = state.legalStatus;
-		// **The rail's HAILS row, carrying a value for the first time (#396).**
-		// The markup has had the word since this file was written, and a pilot who
-		// is being told to cease fire by the ship they are shooting at has until
-		// now had no row on the glass that could have carried it.
 		if (elements.hails) elements.hails.textContent = state.hails;
-		// **These two rendered as labels with nothing beside them.** §5 gives the
-		// Flight console assist and the Drive console the cruise charge, and the
-		// markup has carried both rows since the console was built — with an
-		// empty `<em>`, which reads as an instrument that is broken rather than
-		// one that was never wired.
 		if (elements.assistReadout)
 			elements.assistReadout.textContent = state.assist;
 		if (elements.chargeReadout)
 			elements.chargeReadout.textContent = state.charge;
-		// #324's duel detail. **Inline `display`, not the `hidden` attribute**:
-		// `.lc-readout` sets a display of its own, and an attribute loses to a
-		// class rule — the #311 badge showed on every page that way.
 		if (elements.duel) {
 			showReadout(elements.duel, !!state.duel);
 			const duel = state.duel;
@@ -1730,8 +1223,6 @@ export class LiveCockpit {
 				if (elements.duelHeat) elements.duelHeat.textContent = duel.heat;
 			}
 		}
-		// #364's reading. Same inline-`display` rule as the duel block above:
-		// `.lc-readout` sets its own display, so the `hidden` attribute would lose.
 		if (elements.scanReadout) {
 			showReadout(elements.scanReadout, !!state.scan);
 			const scan = state.scan;
@@ -1756,28 +1247,9 @@ export class LiveCockpit {
 		}
 	}
 
-	/**
-	 * Repaint the target list, and only when what it shows has changed.
-	 *
-	 * Keyed on the printed strings rather than the row objects, because ranges
-	 * move every frame and the panel prints them rounded: a key on the raw
-	 * kilometres would rebuild the list sixty times a second to draw the same
-	 * characters, and every rebuild is a lost hover.
-	 */
 	private renderNav(state: LiveCockpitState, elements: CockpitElements) {
-		// The tabs that draw no list have no element to draw into, and nothing
-		// below is worth computing for one.
 		const navList = elements.navList;
 		if (!navList) return;
-		// **The key is derived from the cells, not computed alongside them.**
-		// Formatting twice — once to build the key, once to draw — is two passes
-		// whose shapes have to stay identical, or the cache stops describing
-		// what is on screen. One pass, and the array is the cost of knowing.
-		//
-		// The formatters run every frame the tab is open because what they
-		// print is what decides: the range moves continuously and the panel
-		// prints it rounded, so there is no cheaper discriminator that is not
-		// just a guess about when the rounded value changed.
 		const cells = state.navRows.map((row) => ({
 			row,
 			range: range(row.distanceKm),
@@ -1869,7 +1341,6 @@ export class LiveCockpit {
 		}
 	}
 
-	/** Tell the owner its chart host is going away, before the DOM drops it. */
 	private releaseChartHost() {
 		if (!this.chartHost) return;
 		this.chartHost = null;
@@ -1893,14 +1364,6 @@ export class LiveCockpit {
 			(tab) =>
 				`<button class="lc-tab" type="button" data-live-right-tab="${tab}" aria-selected="${state.rightTab === tab}">${tab}</button>`,
 		).join("");
-		// A held launch replaces the control with its reason and a way out (#314):
-		// pressing LAUNCH again would only re-ask for a turn it already holds.
-		// **On every docked console, not only Flight.** The hold fires by itself
-		// when the lane clears, so a player who pressed Enter from the station
-		// console, or went back to trading, must still see it (sage round 1).
-		// **`launchHoldNotice`, not `hold`.** CONTEXT.md keeps the four senses
-		// of that word apart, and since #445 the same method also reads
-		// `state.hold`, which is the cargo hold and not a held launch.
 		const launchHoldNotice = this.launchHoldBlock(state);
 		const launch =
 			state.dockPhase !== "docked"
@@ -1912,45 +1375,16 @@ export class LiveCockpit {
 		return `<main class="lc-director" data-live-director><i class="lc-target-arrow" data-live-target-arrow aria-label="turn toward selected target">➤</i><strong>${targetName}</strong></main>${this.stationConsole(state)}${requestCue(state.requests)}<aside class="lc-relay-cue" data-live-relay-cue hidden></aside><aside class="lc-wreck-cue" data-live-wreck-cue hidden></aside><aside class="lc-panel" data-live-panel="left" data-active="${view.activePanel === "left"}"><header><h2>${state.leftTab.toUpperCase()}</h2><small>LOCAL · 24</small></header><nav class="lc-tabs" aria-label="left console tabs">${leftTabs}</nav><p class="lc-station-control lc-console-control" data-live-console-control hidden><b>STATION CONTROL</b> <span></span></p>${this.leftBody(state)}${launchHoldNotice}</aside><aside class="lc-panel" data-live-panel="right" data-active="${view.activePanel === "right"}"><header><h2>${state.rightTab.toUpperCase()}</h2><small>CMDR · SEELITE</small></header><nav class="lc-tabs" aria-label="right console tabs">${rightTabs}</nav>${this.rightBody(state)}${launch}</aside>`;
 	}
 
-	/** A held launch's reason and its way out, for every docked console (#314). */
 	private launchHoldBlock(state: LiveCockpitState) {
 		return state.dockPhase === "docked" && state.launchHold
 			? '<div class="lc-launch-hold" data-live-launch-hold><p data-live-launch-notice></p><button class="lc-launch" type="button" data-live-launch-cancel>CANCEL LAUNCH</button></div>'
 			: "";
 	}
 
-	/**
-	 * The hold, above the rows the till refuses against (#443).
-	 *
-	 * Used, capacity, free and the entrusted share — the four figures whose
-	 * absence made an eleven-tonne sale into a 20 t hull read as a broken till.
-	 * The entrusted clause is dropped rather than zeroed when no job's cargo is
-	 * aboard, for `entrustedClause`'s reason one module along: a line about a
-	 * consignment that does not exist is the same confusion in reverse.
-	 */
-
-	/**
-	 * What the till said when it said no, or an empty live region (#443).
-	 *
-	 * The element is always rendered, empty or not, and carries `role="status"`
-	 * — **and that is as far as the claim goes.** The console's markup is
-	 * rebuilt wholesale whenever its memo key moves and the message is part of
-	 * that key, so the node carrying a new refusal is a *new* node. Assistive
-	 * technology does not reliably announce a region that arrives with its text
-	 * already in it, and nothing here measures whether it does; what
-	 * `probe-requests` checks is that the refusal is **visible**. Announcing it
-	 * properly wants a persistent region outside the rebuilt subtree, which is
-	 * a cockpit-wide change rather than this node's.
-	 */
 	private stationMessage(message: string | null) {
 		return `<p class="lc-station-message" data-live-station-message role="status">${message === null ? "" : escapeHtml(message)}</p>`;
 	}
 
-	/**
-	 * Station control speaking to a guided pilot (#408 D3). Amber, the colour
-	 * `hud-and-scanner.md` §4 gives an actionable prompt, and absent rather than
-	 * empty when there is nothing to say, because it is not a live region.
-	 */
 	private stationControl(line: string | null) {
 		return line === null
 			? ""
@@ -1964,7 +1398,6 @@ export class LiveCockpit {
 			["Market", "Equipment", "Shipyard", "Requests", "Refinery"] as const
 		)
 			.filter((tab) => tab !== "Requests" || !!state.requests)
-			// #556 D8: at shipyards only, and absent rather than empty elsewhere.
 			.filter((tab) => tab !== "Shipyard" || !!stationConsole.shipyard)
 			.filter((tab) => tab !== "Refinery" || !!stationConsole.refinery)
 			.map(
@@ -1998,21 +1431,6 @@ export class LiveCockpit {
 		return `<section class="lc-station-console" data-live-station-console data-live-station-tab-active="${stationConsole.tab}"><header><h2>STATION</h2><small>${escapeHtml(stationConsole.label)}</small></header><nav class="lc-tabs" aria-label="station console tabs">${tabs}</nav>${this.stationControl(state.firstDay?.stationLine ?? null)}${holdLine(stationConsole.hold)}${stationConsole.serviceNotice ? `<p class="lc-station-message" data-live-service-status role="status">${escapeHtml(stationConsole.serviceNotice)}</p>` : ""}${this.stationMessage(stationConsole.message)}${body}${this.launchHoldBlock(state)}<p class="lc-station-commander" data-live-commander>${this.commanderLine(stationConsole)}</p></section>`;
 	}
 
-	/**
-	 * The console's bottom line: credits, and the pilot's goods by name.
-	 *
-	 * **The Market tab keeps only the credits (#473 D11)**, because its HELD
-	 * column says the same thing per row and a second list beside it is two
-	 * copies of one fact. Every other tab keeps the whole line — on the
-	 * Shipyard it is the only place the cargo shows.
-	 *
-	 * **Nothing entrusted is dropped with it.** `cargo` is the pilot's own
-	 * lines only (`main.ts` filters the projection by owner) and never carried
-	 * a job's lot on any tab; a consignment's tonnes are in `holdLine`'s
-	 * `t entrusted` clause, which this console draws above the rows on every
-	 * tab, Market included. `probe-market-shelf` reads both on Market with a
-	 * consignment aboard.
-	 */
 	private commanderLine(stationConsole: {
 		tab: StationConsoleTab;
 		credits: number;
@@ -2076,25 +1494,12 @@ export class LiveCockpit {
 		const row = (entry: ConsoleMarketRow) => {
 			const display = marketDisplayValues(entry);
 			const name = escapeHtml(display.name);
-			// HELD (#473 D10): blank when none is aboard, so the rows that carry
-			// cargo stand out. Escaped like the shelf: it is deserialised state.
 			const held = escapeHtml(display.held ?? "");
 			if (!entry.listed)
 				return `<div class="lc-station-row" data-live-market-row="${name}" data-live-listed="false"><span>${name}</span><span class="lc-station-cell">—</span><span class="lc-station-cell">—</span><span class="lc-station-cell">—</span><span class="lc-station-cell" data-live-held>${held}</span></div>`;
-			// **Two prices, both through `priceLabel`** (§5.6, #191 D3). The BUY
-			// column is the market's own figure and the SELL column is that less the
-			// station's cut, so the spread is something the commander reads rather
-			// than discovers in the ledger. #193's rule covers both: a base price is a
-			// multiple of `PRICE_STEP_CR` and a responded one is a multiple of
-			// nothing, so either one rounded to whole credits is a number the till
-			// will not honour.
 			const buy = display.buy;
 			const sell = display.sell;
 			const stock = escapeHtml(display.shelf ?? "");
-			// **The space is inside the mark, not after the count.** Probes compare
-			// the shelf cell's first text node to `${quantity} ${unit}` exactly,
-			// and a trailing space there would fail every capped row. Not a
-			// `<span>`, either: the row-arity test counts those as cells.
 			const shelfMark =
 				display.shelfMark === null
 					? ""
@@ -2115,13 +1520,6 @@ export class LiveCockpit {
 		return `<div class="lc-station-market" data-live-station-market><div class="lc-station-row lc-station-head"><span>GOOD</span><span class="lc-station-cell">BUY</span><span class="lc-station-cell">SELL</span><span class="lc-station-cell">SHELF</span><span class="lc-station-cell">HELD</span><span>ACTION</span></div>${rows.map(row).join("")}</div>`;
 	}
 
-	/**
-	 * The Shipyard tab (#556): one row per purchasable hull, each carrying the
-	 * one reason `hullOffer` gave it — first match wins, permanent before
-	 * fixable (D9) — or, open, the net price and how many systems the hull
-	 * reaches from here (#185 D3). The figures are the offer's, so a press
-	 * gets exactly what the row says.
-	 */
 	private shipyard(
 		yard: { flown: HullId; offers: readonly HullOffer[] },
 		credits: number,
@@ -2207,13 +1605,6 @@ export class LiveCockpit {
 		const available = screen.available
 			.map((entry) => {
 				const name = escapeHtml(entry.name);
-				// **The Fuel row's action, which read "FUEL SYSTEM PENDING" until
-				// there was a hyperspace to spend it on** (#187). It is priced by
-				// the light year rather than by the unit, so the button fills the
-				// tank and the middle cell — empty on every other row — prints
-				// what is in it.
-				// One precedence rule for both cells: a gate blocks only new
-				// purchases, so owned wins over locked (#183 D9).
 				const row =
 					entry.per === "ly"
 						? ({ kind: "fill" } as const)
@@ -2233,11 +1624,6 @@ export class LiveCockpit {
 						action = '<span class="lc-station-owned">OWNED</span>';
 						break;
 					case "locked":
-						// #183 D6: the #489 locked-row pattern — listed, named and with
-						// no BUY, because a vanished row says nothing about what to
-						// climb. The rung goes in the middle cell, which a unit item
-						// leaves empty: in the action cell it was wider than BUY, and
-						// each row is its own grid, so the price column moved.
 						action = `<span class="lc-station-locked" data-live-equipment-locked="${row.locked.ladder}:${row.locked.rung}">LOCKED</span>`;
 						held = `<span class="lc-station-locked">${row.locked.ladder.toUpperCase()} ${row.locked.rung} · ${escapeHtml(row.locked.name.toUpperCase())}</span>`;
 						break;
@@ -2256,25 +1642,12 @@ export class LiveCockpit {
 		return `<div class="lc-station-equipment" data-live-station-equipment>${salvaged ? "<h3 class=lc-station-section>RECOVERED · IN HOLD</h3>" + salvaged : ""}<h3 class="lc-station-section">AVAILABLE</h3>${available}<h3 class="lc-station-section">UNAVAILABLE HERE</h3>${unavailable}</div>`;
 	}
 
-	/**
-	 * The right console's body. `Controls` replaces it wholesale (#370 D6), on
-	 * the Galaxy Map's `[data-live-chart-body]` precedent: the rail-and-copy grid
-	 * would put the tree in a 48-character column.
-	 */
 	private rightBody(state: LiveCockpitState) {
 		if (state.rightTab === "Controls")
 			return controlsBody(this.controls, this.controlsCollapsed);
-		// #445, on the Galaxy Map and `Controls` precedent: a page with its own
-		// grid replaces the rail-and-copy body wholesale rather than being
-		// squeezed into a 48-character column.
-		// #564, on the Hold page's precedent: its own grid, one column.
 		if (state.rightTab === "Commander")
 			return `<div class="lc-panel-body lc-ladders-body">${commanderBody(state.ladders)}</div>`;
 		if (state.rightTab === "Hold")
-			// `lc-hold-body` collapses the rail-and-copy grid to one column, on
-			// `[data-live-chart-body]`'s precedent: the default two-column body
-			// put the hold's table in the 135 px rail column, which the first sheet
-			// showed as a table squeezed into the left third of the panel.
 			return `<div class="lc-panel-body lc-hold-body">${holdBody(state.hold, state.holdBids)}</div>`;
 		return `<div class="lc-panel-body"><div class="lc-rail"><b>SHIP</b><span>POWER</span><span>MODULES</span><span>STATUS</span></div><div class="lc-panel-copy"><h3>${state.rightTab.toUpperCase()} / CONTROL</h3><p ${state.rightTab === "Tuning" ? "data-live-tuning" : ""}></p><div class="lc-readout"><span><b>ASSIST</b><em data-live-assist></em></span><span><b>CHARGE</b><em data-live-charge></em></span></div><div class="lc-readout" data-live-duel style="display: none"><span><b>FORE</b><em data-live-duel-fore></em></span><span><b>AFT</b><em data-live-duel-aft></em></span><span><b>HULL</b><em data-live-duel-hull></em></span><span><b>ENERGY BANK</b><em data-live-duel-bank></em></span><span><b>HEAT</b><em data-live-duel-heat></em></span></div><div class="lc-readout" data-live-scan style="display: none"><span><b>NAME</b><em data-live-scan-name></em></span><span><b>REGISTRY</b><em data-live-scan-registry></em></span><span><b>STANDING</b><em data-live-scan-standing></em></span><span><b>HELD</b><em data-live-scan-manifest></em></span><span><b>READ</b><em data-live-scan-age></em></span></div></div></div>`;
 	}
@@ -2283,26 +1656,9 @@ export class LiveCockpit {
 		if (state.leftTab === "Sweep") return sweepBody(state.sweep);
 		if (state.leftTab === "First day") return firstDayBody(state.firstDay);
 		if (state.leftTab === "Requests") return requestsBody(state.requests, true);
-		// The chart is the *reading* surface and the list is the *finding* one
-		// (`galaxy-map.md` §5.1), so the map tab gives the chart the full body
-		// rather than squeezing it beside a rail it does not need.
 		if (state.leftTab === "Galaxy Map")
 			return `<div class="lc-panel-body" data-live-chart-body><div class="lc-chart-host" data-live-chart-host></div></div>`;
 		if (state.leftTab === "Communications")
-			// **The rail's third label is the canonical Standing** (`CONTEXT.md`
-			// §Language). It carried the Avoid alias until #457: #366 deferred the
-			// rename to "console copy's own node" rather than make a UI change
-			// from a legal-change PR, and #447's ruling is that node — the
-			// principal chose to pay the alias debt in the same template line the
-			// charge's voice is owed on. The old spelling is quoted in
-			// `civilian-combat.md` H1's audit and deliberately nowhere here.
-			//
-			// **The `data-live-legal-status` selector is deliberately unchanged.**
-			// It is the probe-facing name of the readout field and not a word the
-			// pilot reads; renaming it is a breaking change to every probe that
-			// reads the readout, for no gain in what the console says. The same
-			// scope split `CONTEXT.md` §Language draws for **Commander**, where
-			// the storage layer's words stay as they are.
 			return `<div class="lc-panel-body"><div class="lc-rail"><b>SIGNALS</b><span>CLEARANCE</span><span>HAILS<em data-live-hails></em></span><span>STANDING</span></div><div class="lc-panel-copy"><h3>SELECTED TARGET</h3><p data-live-left-copy></p><h3>LOG</h3><ul class="lc-nav-list" data-live-raider-log></ul>${LEFT_READOUT}</div></div>`;
 		const chips = NAV_FILTER_KINDS.map(
 			(kind) =>
@@ -2312,10 +1668,6 @@ export class LiveCockpit {
 	}
 }
 
-/**
- * The First day tab (#408 D3, D5): the day's steps, the one the pilot is on,
- * and what to do now. Every commander has it; it pushes nothing.
- */
 function firstDayBody(panel: FirstDayPanel | undefined): string {
 	if (!panel) return `<div class="lc-panel-body"></div>`;
 	const at = FIRST_DAY_STEPS.findIndex((step) => step.id === panel.current);
@@ -2326,11 +1678,6 @@ function firstDayBody(panel: FirstDayPanel | undefined): string {
 	return `<div class="lc-panel-body" data-live-first-day><div class="lc-rail"><b>FIRST DAY</b><span>A SHORT JOB</span><span>ON YOUR OWN TIME</span></div><div class="lc-panel-copy"><h3>NOW</h3><p data-live-first-day-now>${escapeHtml(panel.text)}</p><h3>THE DAY</h3><ol class="lc-first-day-steps">${rows}</ol><h3>FLYING</h3><p data-live-first-day-controls>${escapeHtml(panel.controls.keyboard)}<br>CONTROLLER · ${escapeHtml(panel.controls.controller)}</p>${panel.eject === null ? "" : `<h3>ESCAPE POD</h3><p data-live-first-day-eject>${escapeHtml(panel.eject)}</p>`}</div></div>`;
 }
 
-/**
- * A refused hull row's one reason, in the row's words (#556 D9). The till's
- * sentence for the same refusal is `refusalSentence`'s; this is the short
- * form a row has room for, and it names the figure a pilot can act on.
- */
 function hullRefusalNote(offer: HullOffer, credits: number): string {
 	switch (offer.reason) {
 		case "exclusive-damaged":
