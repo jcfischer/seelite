@@ -100,4 +100,22 @@ Known reds:
 | `engaged-shows-no-refusal` | `src/docking-computer.ts`: `DockingComputer.engage`, `disengage`, `snapshot` |
 | `refused-launch-keeps-first-ready-at`, `hold-ends-with-the-dock` | `src/launch-hold.ts`: `pressLaunch`, `cancelHeldLaunch`, `heldLaunchStep`; `Game.launch`, `cancelLaunch`, `stepHeldLaunch` |
 
-**Sync commit: SYNC.** The model was last confirmed to describe the covered code at that commit. When `git log SYNC..HEAD -- src/docking.ts src/docking-computer.ts src/launch-hold.ts` lists commits that touch the functions above, or `src/main.ts` changes the Game methods named here, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
+**Sync commit: ○
+    │╲
+    │ ○
+    ○ ░
+    ░    gitleaks
+
+[90m3:42AM[0m [32mINF[0m [1m0 commits scanned.[0m
+[90m3:42AM[0m [32mINF[0m [1mscanned ~29750 bytes (29.75 KB) in 15.2ms[0m
+[90m3:42AM[0m [32mINF[0m [1mno leaks found[0m
+51f604ee.** The model was last confirmed to describe the covered code at that commit. When `git log ○
+    │╲
+    │ ○
+    ○ ░
+    ░    gitleaks
+
+[90m3:42AM[0m [32mINF[0m [1m0 commits scanned.[0m
+[90m3:42AM[0m [32mINF[0m [1mscanned ~29750 bytes (29.75 KB) in 15.2ms[0m
+[90m3:42AM[0m [32mINF[0m [1mno leaks found[0m
+51f604ee..HEAD -- src/docking.ts src/docking-computer.ts src/launch-hold.ts` lists commits that touch the functions above, or `src/main.ts` changes the Game methods named here, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
