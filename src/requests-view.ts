@@ -370,7 +370,7 @@ const arcLine = (
 	now: number,
 ): string => {
 	if (arc.current.kind === "lead")
-		return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at the station it names.`;
+		return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at ${arc.current.requesterName ?? "the station it names"}.`;
 	if (arc.status === "dormant")
 		return "Paused: its current step is cancelled. Accept the step again to wake it.";
 	return "Its current step is in progress.";

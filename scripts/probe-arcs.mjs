@@ -1,4 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	guardedOrigin,
 	launchChromium,
@@ -11,7 +13,8 @@ import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://127.0.0.1:5343";
-const out = process.env.ARCS_EVIDENCE ?? "/tmp/seelite-1343-evidence";
+const out =
+	process.env.ARCS_EVIDENCE ?? mkdtempSync(join(tmpdir(), "seelite-1343-"));
 const SEED = Number(process.env.ARCS_SEED ?? 12);
 mkdirSync(out, { recursive: true });
 await guardedOrigin(origin);

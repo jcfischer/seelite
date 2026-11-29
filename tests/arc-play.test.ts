@@ -174,6 +174,25 @@ const found = () => {
 	throw new Error("no seed opened an arc");
 };
 
+const foundDocked = () => {
+	for (const seed of SEEDS) {
+		const o = opened(seed);
+		if (!o) continue;
+		const arc = o.first.state.arcsById[o.offer.id];
+		if (arc.status !== "open" || arc.current.kind !== "lead") continue;
+		const at = arc.current.requester.carrierKey;
+		const docked = arcsOnDock(
+			o.first.state,
+			o.b.world(o.first.state),
+			o.b.siteOf(at),
+			++clock,
+		);
+		const step = docked.offers[0];
+		if (step) return { ...o, at, docked, step };
+	}
+	throw new Error("no seed bound a step on docking");
+};
+
 describe("arcs in play", () => {
 	test("a report offers a lead beside the payment and commits nothing", () => {
 		const { offer, first } = found();
@@ -191,11 +210,28 @@ describe("arcs in play", () => {
 	});
 
 	test("a plain market sale never advances an arc", () => {
-		const { first } = found();
+		const { b, offer, first } = found();
 		const before = JSON.stringify(first.state.arcsById);
-		const arcs = Object.values(first.state.arcsById);
-		expect(arcs.length).toBe(1);
-		expect(JSON.stringify(first.state.arcsById)).toBe(before);
+		const sold = recordTrade({}, b.key, {
+			goodName: "Food",
+			units: -12,
+			gameTimeMin: 1,
+			holdT: 20,
+		});
+		expect(sold).not.toEqual({});
+		const elsewhere = Object.keys(first.state.byId)
+			.map((id) => first.state.byId[id].terms.reportAt.carrierKey)
+			.find((k) => k !== b.key);
+		const site = b.siteOf(elsewhere ?? b.key);
+		const after = arcsOnDock(
+			first.state,
+			{ ...b.world(first.state), deficits: sold },
+			site,
+			++clock,
+		);
+		const arc = first.state.arcsById[offer.id];
+		if (arc.status !== "open" || arc.current.kind !== "lead") throw new Error();
+		expect(JSON.stringify(after.state.arcsById)).toBe(before);
 	});
 
 	test("docking binds the step, and accepting it takes the arc past its lead", () => {
@@ -235,18 +271,7 @@ describe("arcs in play", () => {
 	});
 
 	test("cancelling the step makes the arc dormant; accepting again wakes it; drop pays nothing", () => {
-		const { b, offer, first } = found();
-		const arc = first.state.arcsById[offer.id];
-		if (arc.status !== "open" || arc.current.kind !== "lead") throw new Error();
-		const at = arc.current.requester.carrierKey;
-		const docked = arcsOnDock(
-			first.state,
-			b.world(first.state),
-			b.siteOf(at),
-			++clock,
-		);
-		const step = docked.offers[0];
-		if (!step) return;
+		const { b, offer, at, docked, step } = foundDocked();
 		let r = act(b, docked.state)([step.offer], "accept", step.offer.id, at, {
 			arcStepFor: step.arcId,
 		});
@@ -343,7 +368,8 @@ describe("arcs in play", () => {
 				arc.current.requester.carrierKey === o.b.key
 			);
 		});
-		if (!onTheSpot) return;
+		if (!onTheSpot)
+			throw new Error("no seed leads back to the reporting station");
 		const docked = arcsOnDock(
 			onTheSpot.first.state,
 			onTheSpot.b.world(onTheSpot.first.state),

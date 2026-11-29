@@ -63,7 +63,7 @@ function arcOf(state: RequestsState, id: string, journal: LiveArc): Arc | null {
 		state.byId[journal.current.offerId]?.status === "completed"
 	)
 		ids.push(journal.current.offerId);
-	const kind = questionKindOf(journal.question);
+	const kind = journal.kind ?? questionKindOf(journal.question);
 	return {
 		kind,
 		question: journal.question,
@@ -85,6 +85,7 @@ const leadOf = (offer: JobOffer, site: ArcSite, now: number) => ({
 		galaxyIndex: offer.requester.galaxyIndex,
 		carrierKey: offer.requester.carrierKey,
 	},
+	requesterName: offer.requesterName,
 	source: site.station.name,
 	observedAt: now,
 });
@@ -171,6 +172,7 @@ export function arcAfterReport(
 		id: reportedId,
 		question: opened.arc.question,
 		answerPayoutCr: opened.arc.answerPayoutCr,
+		questionKind: opened.arc.kind,
 		current: leadOf(first.offer, site, now),
 	});
 	return result.ok
