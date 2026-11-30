@@ -426,6 +426,7 @@ export function arcQuestionOfStep(
 	for (const arc of Object.values(state.arcsById))
 		if (
 			(arc.status === "open" || arc.status === "dormant") &&
+			// Stryker disable next-line ConditionalExpression: a lead's ArcCurrent has no offerId, so the next comparison is already false for it
 			arc.current.kind === "step" &&
 			arc.current.offerId === offerId
 		)
