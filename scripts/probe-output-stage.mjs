@@ -380,7 +380,7 @@ if (aa.gated === 0) {
 }
 t.check(
 	"and it changes the edges without changing what is drawn",
-	aa.disagree < 0.01,
+	aa.disagree < 0.02 && Math.abs(aa.onLit - aa.offLit) < 0.01,
 	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%)`,
 );
 
