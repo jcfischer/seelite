@@ -11,7 +11,7 @@ const profiles =
 
 describe("the save, checkpoint and death-restore path, every interleaving within bounds", () => {
 	for (const [name, bounds] of Object.entries(profiles))
-		test(`${name}: no event order breaks a death restore, a committed transaction, the uncertain refusal or the first checkpoint`, async () => {
+		test(`${name}: no event order breaks a death restore, a committed transaction, a purchase, the uncertain refusal or the first checkpoint`, async () => {
 			const result = await checkSaveRestoreModel(bounds);
 			const report = result.violations.map(describeViolation).join("\n\n");
 			expect(report).toBe("");
@@ -30,6 +30,8 @@ describe("the save, checkpoint and death-restore path, every interleaving within
 					bounds.readFailures === 0 ||
 					observed.refused > 0,
 				reloads: bounds.reloads === 0 || observed.reloads > 0,
+				buysHeld:
+					bounds.buys === 0 || bounds.commits === 0 || observed.buysHeld > 0,
 			};
 			expect(reached).toEqual({
 				launchRestores: true,
@@ -38,6 +40,7 @@ describe("the save, checkpoint and death-restore path, every interleaving within
 				uncertain: true,
 				refused: true,
 				reloads: true,
+				buysHeld: true,
 			});
 		}, 600_000);
 });

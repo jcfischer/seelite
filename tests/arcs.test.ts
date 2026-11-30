@@ -9,6 +9,8 @@ import {
 	openArc,
 	recordStep,
 	refuseStep,
+	questionKindOf,
+	answerFamilyOf,
 	systemsOf,
 } from "../src/arcs";
 import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
@@ -21,6 +23,20 @@ import { generateContents } from "../src/system";
 import { newWorld } from "../src/world-state";
 
 const SEED = 0x5ee11e;
+
+test("legacy questions recover their kind and each kind names its answer family", () => {
+	expect(questionKindOf("Why is Port short of Food?")).toBe(
+		"unexplained-shortage",
+	);
+	expect(questionKindOf("Who is disrupting this route?")).toBe(
+		"raiders-on-route",
+	);
+	expect(questionKindOf("A pilot asks Why is this happening?")).toBe(
+		"raiders-on-route",
+	);
+	expect(answerFamilyOf("unexplained-shortage")).toBe("procurement");
+	expect(answerFamilyOf("raiders-on-route")).toBe("bounty");
+});
 const GALAXY = generateGalaxy(SEED, 0);
 const ENV = newWorld(SEED).galaxies[0];
 const MAX_JUMP = HULL_SPECS[PLAYER_BASELINE_HULL].tankLy;
@@ -73,6 +89,17 @@ const play = (arc: Arc, world: ArcWorld) => {
 };
 
 describe("openArc", () => {
+	test("opening returns its bound first offer and journal progress needs no saved plan", () => {
+		const s = shortageAt(0);
+		const world = worldWith(s.deficits);
+		const result = openArc(world, s.record, s.station);
+		if (!result.ok) throw new Error(result.reason);
+		const next = nextStep(result.arc, world);
+		if (next.kind !== "step") throw new Error();
+		expect(result.first).toEqual(next.offer);
+		const { foreseen: _, ...progress } = result.arc;
+		expect(nextStep(progress, world)).toEqual({ ...next, rerouted: true });
+	});
 	test("opens with a question, its requester and a 10 Cr answer bonus", () => {
 		const { arc, key } = opened();
 		expect(arc.question.length).toBeGreaterThan(0);

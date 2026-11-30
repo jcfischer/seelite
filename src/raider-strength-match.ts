@@ -170,8 +170,8 @@ const gradeOf = (loadout: Loadout): FittedModule["grade"] => {
  * laser but the last hardpoint's, then the floor itself, a small pulse laser
  * of the grade the fit carried.
  */
-export function lighteningChain(original: Loadout): Loadout[] {
-	const chain: Loadout[] = [original];
+export function lighteningChain(original: Loadout): [Loadout, ...Loadout[]] {
+	const chain: [Loadout, ...Loadout[]] = [original];
 	let fit = original;
 	if (hasRack(fit)) {
 		fit = without(fit, (_, m) => m.module === "missile-rack");
@@ -198,24 +198,48 @@ export interface RaiderFitSelection {
 	loadout: Loadout;
 	kept: boolean;
 	step: number;
-	verdict: FitVerdict;
+	verdict: FitVerdict &
+		({ kind: "matched"; ok: true } | { kind: "floor-retained"; ok: false });
 }
 
 /**
- * The raider's fit for one interdiction: the seeded original when eligible,
- * else the first eligible link of its lightening chain, else the floor.
+ * First eligible candidate, or the final candidate with its failed verdict
+ * retained. The caller supplies a chain ending at its floor.
+ */
+export function selectRaiderFitFromChain(
+	chain: readonly [Loadout, ...Loadout[]],
+	pilot: FittedShip,
+): RaiderFitSelection {
+	const [first, ...rest] = chain;
+	let loadout = first;
+	let step = 0;
+	let verdict = judgeFit(loadout, pilot);
+	for (const next of rest) {
+		if (verdict.ok) break;
+		loadout = next;
+		step += 1;
+		verdict = judgeFit(loadout, pilot);
+	}
+	return {
+		loadout,
+		kept: step === 0,
+		step,
+		verdict: verdict.ok
+			? { ...verdict, kind: "matched", ok: true }
+			: { ...verdict, kind: "floor-retained", ok: false },
+	};
+}
+
+/**
+ * The raider's fit for one interdiction: first eligible link, or the existing
+ * one-small-pulse floor recorded as `floor-retained` when no link passes.
  */
 export function selectRaiderFit(
 	seed: number,
 	pilot: FittedShip,
 ): RaiderFitSelection {
-	const snapshot = snapshotFit(pilot);
-	const chain = lighteningChain(npcLoadout(RAIDER_HULL_ID, seed));
-	let last: RaiderFitSelection | undefined;
-	for (const [step, loadout] of chain.entries()) {
-		const verdict = judgeFit(loadout, snapshot);
-		last = { loadout, kept: step === 0, step, verdict };
-		if (verdict.ok) return last;
-	}
-	return last!;
+	return selectRaiderFitFromChain(
+		lighteningChain(npcLoadout(RAIDER_HULL_ID, seed)),
+		snapshotFit(pilot),
+	);
 }

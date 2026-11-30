@@ -97,6 +97,7 @@ const POSTED = job("posted");
 const KEPT_THEN_TAKEN = job("kept-then-taken");
 
 const MIXED: RequestsState = {
+	arcsById: {},
 	byId: {
 		[ONGOING_A.id]: row(ONGOING_A, "accepted"),
 		[ONGOING_B.id]: row(ONGOING_B, "accepted"),
@@ -407,6 +408,7 @@ describe("C3: a tab is a way of looking, and looking changes nothing", () => {
 
 	test("the journal has no field for the tab, so a save cannot carry one", () => {
 		expect(Object.keys(emptyRequests()).sort()).toEqual([
+			"arcsById",
 			"byId",
 			"entrustedByLotId",
 			"leadsById",

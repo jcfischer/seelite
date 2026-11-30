@@ -71,7 +71,8 @@ export const DEEP_PROFILES: Readonly<Record<string, DockingModelBounds>> = {
 export type DockingInvariant =
 	| "live-grant-kept"
 	| "engaged-shows-no-refusal"
-	| "refused-launch-keeps-first-ready-at";
+	| "refused-launch-keeps-first-ready-at"
+	| "docked-berth-kept";
 
 /** One broken promise and the shortest event sequence that breaks it. */
 export interface DockingViolation {
@@ -88,6 +89,7 @@ export interface DockingObserved {
 	engagesAfterRefusal: number;
 	heldRetries: number;
 	holdsCancelled: number;
+	requestsInDockAfterLapse: number;
 }
 
 /** What a run of the checker saw. */
@@ -117,6 +119,7 @@ class Run {
 		engagesAfterRefusal: 0,
 		heldRetries: 0,
 		holdsCancelled: 0,
+		requestsInDockAfterLapse: 0,
 	};
 	t = 0;
 	phase: Phase = "flying";
@@ -145,6 +148,8 @@ class Run {
 		if (grantLive(this.state, this.t)) this.observed.requestsOnLiveGrant += 1;
 		if (this.occupied().size === BERTHS.length)
 			this.observed.requestsOnFullStation += 1;
+		if (this.phase !== "flying" && !grantLive(this.state, this.t))
+			this.observed.requestsInDockAfterLapse += 1;
 		this.state = requestClearance(this.state, {
 			gameTime: this.t,
 			rangeKm: RANGE_KM,
@@ -154,6 +159,7 @@ class Run {
 			scanFails: false,
 			refusedByLaw: false,
 			closed: false,
+			sessionHere: this.phase !== "flying",
 		});
 	}
 
@@ -237,6 +243,11 @@ class Run {
 					`a live grant moved from berth ${before.state.berthId} to ${this.state.berthId}`,
 				);
 		}
+		if (this.phase !== "flying" && this.state.berthId !== this.dockBerth)
+			this.violate(
+				"docked-berth-kept",
+				`a ship ${this.phase} in berth ${this.dockBerth} holds a reservation for ${this.state.berthId}`,
+			);
 		const { computerEngaged, computerRefusal } = this.computer.snapshot();
 		if (computerEngaged && computerRefusal !== null)
 			this.violate(

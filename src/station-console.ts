@@ -664,6 +664,8 @@ const REFUSAL_SENTENCES: Record<
 	CommerceRefusal,
 	(hold: RefusalHold) => string
 > = {
+	"commit-pending": () =>
+		"A refinery transaction is still saving; the station trades again once it settles.",
 	"module-slot": () => "That module does not fit the selected slot.",
 	"missiles-full": () => "The missile rack is full.",
 	"core-required": () =>

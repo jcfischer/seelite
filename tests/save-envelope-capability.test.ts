@@ -19,6 +19,8 @@ function hash<T extends Record<string, unknown>>(
 ): T & { integrity: number } {
 	const { integrity, ...body } = raw;
 	const legacy = body as Record<string, any>;
+	if (legacy.saveSchemaVersion < 23 && legacy.commander?.requests)
+		delete legacy.commander.requests.arcsById;
 	if (legacy.saveSchemaVersion < 20 && legacy.commander?.state)
 		delete legacy.commander.state.accounting;
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) } as T & {
@@ -43,7 +45,7 @@ test("legacy nested and outer hashes are checked before the explicit timing migr
 	});
 	const original = JSON.stringify(raw);
 	const loaded = parseSave(raw);
-	expect(SAVE_SCHEMA_VERSION).toBe(22);
+	expect(SAVE_SCHEMA_VERSION).toBe(23);
 	expect(loaded.world.worldSchemaVersion).toBe(5);
 	expect(loaded.world.worldGeneratorVersion).toBe(11);
 	expect(

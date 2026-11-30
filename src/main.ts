@@ -1,15 +1,20 @@
 import {
-	type FlightLeg,
-	forwardFlightLeg,
-	newFlightLeg,
-	type ScanFacts,
-} from "./flight-leg";
-import { GRADE_NAME, oreCargoName, oreGood, oreTonnes } from "./ore-goods";
-import { withAccount, accountOf, displayAmount } from "./commodity-pools";
-import { oreCapacityLabel } from "./mining-capacity";
-import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
-import type { FieldDiscoveryMotion } from "./field-discovery";
-import { discoverNearbyFields } from "./world-state";
+	type FieldPlan,
+	fieldCentreVelocity,
+	fieldRocks,
+	rockPose,
+	systemFields,
+} from "./asteroid-field";
+import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
+import {
+	type BridgeSeat,
+	type CabinId,
+	cabinForHull,
+	cockpitEyeKm,
+} from "./cockpit-eye";
+import { cockpitHullBlocker } from "./cockpit-hull-rays";
+import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
+import { accountOf, displayAmount, withAccount } from "./commodity-pools";
 import {
 	type DepositKey,
 	type DepositRow,
@@ -17,6 +22,150 @@ import {
 	depositKey,
 	SURVEY_LIFETIME_H,
 } from "./deposit-state";
+import {
+	DRILL_CAMERA,
+	drillCameraActive,
+	drillCameraOverlay,
+	drillCameraPose,
+} from "./drill-camera";
+import { DrillCameraFeed } from "./drill-camera-pass";
+import { poseLongwallDrill } from "./drill-pose";
+import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
+import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
+import type { FieldDiscoveryMotion } from "./field-discovery";
+import { FieldDraw } from "./field-draw";
+import { pxPerRadianFor, rockArchetype } from "./field-lod";
+import { ArmedFireGroup, fireGroups } from "./fire-group";
+import {
+	type FlightLeg,
+	forwardFlightLeg,
+	newFlightLeg,
+	type ScanFacts,
+} from "./flight-leg";
+import { fitExterior } from "./hardpoint-exterior";
+import { registerFittingPreview } from "./hardpoint-preview";
+import {
+	INTERIOR_SLICE_MS,
+	nextInteriorFrame,
+	runInteriorSlices,
+} from "./interior-install";
+import type { InteriorLods } from "./interior-lod";
+import { fittedDps } from "./kill-credit";
+import {
+	glassTracerIndices,
+	groupLaserRates,
+	groupMuzzleIndices,
+	hardpointKeys,
+	miningBeamRays,
+} from "./laser-modules";
+import {
+	equipmentNames,
+	fitted,
+	fittedCapacity,
+	fittingSaleValue,
+	freeSlot,
+	type Loadout,
+	makeModule,
+	moduleRow,
+	parseModule,
+	repeatableEquipment,
+	stepFuelScoop,
+	stockLoadout,
+} from "./loadout";
+import {
+	fineFigures,
+	MINER_FACE_SCREENS,
+	MINER_FACE_TITLES,
+	type MinerFaceScreen,
+	type MinerFaceState,
+	minerFaceRows,
+} from "./miner-faces";
+import { impactRadiusPx, mountBeamStrokes } from "./mining-beam";
+import { oreCapacityLabel } from "./mining-capacity";
+import { MissileCombat, missileVisible } from "./missile-combat";
+import {
+	fittedEcm,
+	MISSILE,
+	type Missile,
+	type MissileTarget,
+	missileAmmo,
+	stepMissile,
+} from "./missiles";
+import {
+	ALL_MODELS,
+	isAuthoredHullModel,
+	type ModelId,
+	modelLoaders,
+	ON_DEMAND_MODELS,
+	OUTPOST_MODELS,
+	REFINERY_MODELS,
+	SHIPYARD_MODELS,
+} from "./model-catalog";
+import { ModelQueue } from "./model-queue";
+import { generateNebulae, nebulaView } from "./nebula";
+import {
+	type NebulaBakeJob,
+	nebulaOptions,
+	startNebulaBake,
+} from "./nebula-bake";
+import {
+	armedNpc,
+	npcFitSeed,
+	npcFittingDrop,
+	npcLoadout,
+} from "./npc-loadout";
+import { GRADE_NAME, oreCargoName, oreGood, oreTonnes } from "./ore-goods";
+import { outfittingScreen } from "./outfitting";
+import { selectRaiderFit } from "./raider-strength-match";
+import { dropFittingCanister } from "./raider-wreck";
+import { getRockHeightfields, ROCK_ASSETS } from "./rock-assets";
+import {
+	ANCHOR,
+	anchorAllowed,
+	beginDrillCut,
+	DRILL,
+	DRILL_RATES,
+	type DrillContact,
+	type DrillStop,
+	debitDeep,
+	drillContact,
+	drillFaceKm,
+	FINE,
+	FINE_STICK,
+	fineDemand,
+	fineReadout,
+	longwallFrame,
+	rescaleThrottle,
+	seatBlend,
+	seatPose,
+	shipFrameM,
+	shipPointKm,
+	stepDrillCut,
+	stepDrillSurface,
+	stepFeed,
+	stepSpin,
+	strutReach,
+} from "./rock-drill";
+import {
+	type Anchor,
+	beamHit,
+	beginCut,
+	type Cut,
+	debitSurface,
+	FRAGMENT_REFUSAL_NOTICE,
+	type Fragment,
+	firstHitExtraction,
+	fragmentAt,
+	oreShare,
+	prototypeMiningLaserSlot,
+	pullFragment,
+	type RockShape,
+	releaseFragment,
+	stepCut,
+	stepFragments,
+} from "./rock-extraction";
+import { radiusAt } from "./rock-heightfields";
+import { rockPiecesThread } from "./rock-pieces-thread";
 import {
 	beginSurveyHold,
 	type OreFamily,
@@ -30,27 +179,8 @@ import {
 	surveyReading,
 } from "./rock-survey";
 import {
-	beamHit,
-	beginCut,
-	firstHitExtraction,
-	prototypeMiningLaserSlot,
-	type Cut,
-	debitSurface,
-	type Anchor,
-	type Fragment,
-	FRAGMENT_REFUSAL_NOTICE,
-	fragmentAt,
-	oreShare,
-	pullFragment,
-	releaseFragment,
-	type RockShape,
-	stepCut,
-	stepFragments,
-} from "./rock-extraction";
-import { impactRadiusPx, mountBeamStrokes } from "./mining-beam";
-import {
-	type FieldRocks,
 	edgeAngleOff,
+	type FieldRocks,
 	frontRock,
 	isRockTargetId,
 	nearRocks,
@@ -62,149 +192,19 @@ import {
 	rockDirectionNow,
 	rockLocalVector,
 } from "./rock-target";
-import {
-	type FieldPlan,
-	fieldCentreVelocity,
-	fieldRocks,
-	systemFields,
-} from "./asteroid-field";
-import { rockPose } from "./asteroid-field";
-import { FieldDraw } from "./field-draw";
-import { pxPerRadianFor, rockArchetype } from "./field-lod";
-import { radiusAt } from "./rock-heightfields";
-import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
-import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
-import { ROCK_ASSETS, getRockHeightfields } from "./rock-assets";
-import { rockPiecesThread } from "./rock-pieces-thread";
-import { generateNebulae, nebulaView } from "./nebula";
-import {
-	startNebulaBake,
-	nebulaOptions,
-	type NebulaBakeJob,
-} from "./nebula-bake";
-import {
-	beginDrillCut,
-	DRILL,
-	DRILL_RATES,
-	debitDeep,
-	type DrillContact,
-	type DrillStop,
-	drillContact,
-	drillFaceKm,
-	FINE,
-	fineDemand,
-	fineReadout,
-	ANCHOR,
-	anchorAllowed,
-	FINE_STICK,
-	seatBlend,
-	seatPose,
-	longwallFrame,
-	rescaleThrottle,
-	shipFrameM,
-	shipPointKm,
-	stepDrillCut,
-	stepDrillSurface,
-	stepFeed,
-	stepSpin,
-	strutReach,
-} from "./rock-drill";
-import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
-import { cockpitHullBlocker } from "./cockpit-hull-rays";
-import {
-	type BridgeSeat,
-	type CabinId,
-	cabinForHull,
-	cockpitEyeKm,
-} from "./cockpit-eye";
-import {
-	MINER_FACE_SCREENS,
-	MINER_FACE_TITLES,
-	type MinerFaceScreen,
-	type MinerFaceState,
-	fineFigures,
-	minerFaceRows,
-} from "./miner-faces";
-import { poseLongwallDrill } from "./drill-pose";
-import {
-	DRILL_CAMERA,
-	drillCameraActive,
-	drillCameraOverlay,
-	drillCameraPose,
-} from "./drill-camera";
-import { DrillCameraFeed } from "./drill-camera-pass";
 import { cockpitDrillView, cockpitHullSource } from "./ship-mesh";
-import { ArmedFireGroup, fireGroups } from "./fire-group";
-import { MissileCombat, missileVisible } from "./missile-combat";
-import {
-	MISSILE,
-	fittedEcm,
-	missileAmmo,
-	stepMissile,
-	type MissileTarget,
-	type Missile,
-} from "./missiles";
-import {
-	glassTracerIndices,
-	hardpointKeys,
-	miningBeamRays,
-	groupLaserRates,
-	groupMuzzleIndices,
-} from "./laser-modules";
-import {
-	npcLoadout,
-	npcFitSeed,
-	npcFittingDrop,
-	armedNpc,
-} from "./npc-loadout";
-import { dropFittingCanister } from "./raider-wreck";
-import { selectRaiderFit } from "./raider-strength-match";
-import { fittedDps } from "./kill-credit";
-import {
-	type Loadout,
-	fitted,
-	fittedCapacity,
-	equipmentNames,
-	fittingSaleValue,
-	freeSlot,
-	repeatableEquipment,
-	parseModule,
-	stepFuelScoop,
-	stockLoadout,
-	makeModule,
-	moduleRow,
-} from "./loadout";
-import { fitExterior } from "./hardpoint-exterior";
-import { registerFittingPreview } from "./hardpoint-preview";
-import { outfittingScreen } from "./outfitting";
+import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
 import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
 } from "./station-commerce";
 import { refreshStationInteriorKitAsync } from "./station-interior-mesh";
-import { ModelQueue } from "./model-queue";
-import {
-	ALL_MODELS,
-	ON_DEMAND_MODELS,
-	modelLoaders,
-	type ModelId,
-	isAuthoredHullModel,
-	SHIPYARD_MODELS,
-	REFINERY_MODELS,
-	OUTPOST_MODELS,
-} from "./model-catalog";
 import {
 	bootModelIds,
 	systemModelIds,
 	trafficRosterHulls,
 } from "./system-models";
-import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
-import {
-	INTERIOR_SLICE_MS,
-	nextInteriorFrame,
-	runInteriorSlices,
-} from "./interior-install";
-import type { InteriorLods } from "./interior-lod";
+import { discoverNearbyFields } from "./world-state";
 /**
  * The renderer: three layers, one camera orientation, camera always at the
  * origin.
@@ -273,85 +273,10 @@ import type { InteriorLods } from "./interior-lod";
  */
 
 import * as THREE from "three";
-import { salvageTargetsOf, salvageBoardKey } from "./salvage-jobs";
-import {
-	derelictReadings,
-	derelictRegion,
-	wreckContact,
-	identifyRangeKm,
-	liveDerelicts,
-} from "./long-range-scanner";
-import type { WreckCue } from "./scanner-view";
-import { tetherPose, tetherOffset } from "./derelict";
-import {
-	buildDerelictMesh,
-	disposeDerelict,
-	buildWreckContainer,
-	disposeWreckContainer,
-} from "./derelict-mesh";
-import { materializeDerelict } from "./world-state";
-import { money } from "./exact-amount";
-import {
-	productUnits,
-	refineryCollectable,
-	refineryFinished,
-	type RefineryQueue,
-	type RefineryQuote,
-} from "./refinery";
-import {
-	collectRefineryEnvelope,
-	refineryQuoteAt,
-	submitRefineryEnvelope,
-} from "./refinery-pricing";
-import { gateRefusal } from "./ladder";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-
-import {
-	faintField,
-	STAR_PIXEL_SCALE,
-	STAR_POINT_GLSL,
-	starCorePx,
-	systemField,
-	type StarField,
-} from "./backdrop";
-import {
-	SeeliteOutputPass,
-	VIGNETTE_MAX,
-	composerTarget,
-	grantedSamples,
-	setComposerSamples,
-} from "./output-stage";
-import {
-	EXPOSURE,
-	LIGHT_RIG,
-	equirectEnvironment,
-	gasParamsFrom,
-	hemisphereIntensityFor,
-	type SkyBakeParams,
-} from "./light-rig";
-import {
-	CLOSED_GATES,
-	enclosureRad,
-	OCCLUSION,
-	type FieldGateInput,
-	type OcclusionGates,
-	SHADOW_MAP_TEXELS,
-	type ShadowSubject,
-	shadowBox,
-	shadowFit,
-	rockShadowOnly,
-	stepOcclusionGates,
-} from "./occlusion";
-import {
-	hideNonOccluders,
-	markOcclusion,
-	restoreVisibility,
-	subjectOf,
-} from "./occlusion-mesh";
-import { COCKPIT_FOV_DEG, SettingsStore, VOLUME_KEY } from "./settings";
 /**
  * Static, unlike `frame-attribution` below.
  *
@@ -367,15 +292,509 @@ import {
 	nearestRung,
 	RENDER_SCALE_LADDER,
 } from "./adaptive-resolution";
+import {
+	type ArcPlay,
+	type ArcStepOffer,
+	arcsOnDock,
+	leadsAt,
+} from "./arc-play";
+import type { ArcWorld } from "./arcs";
+import {
+	berthCentre,
+	LAUNCH_CLEAR_HULL_LENGTHS,
+	LAUNCH_EXIT_KMS,
+	recomposeDirection,
+} from "./arrival";
+import { ArrivalRift } from "./arrival-rift";
+import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
+import { AudioFX } from "./audio";
+import { BUSES, type Cue, type NotifyTone } from "./audio-cue";
+import { armAudioUnlock } from "./audio-unlock";
+import {
+	faintField,
+	STAR_PIXEL_SCALE,
+	STAR_POINT_GLSL,
+	type StarField,
+	starCorePx,
+	systemField,
+} from "./backdrop";
+import { loadLayout, saveLayout } from "./binding-store";
+import {
+	type BootMark,
+	bootPieceOwed,
+	leaveBootMark,
+	takeBootMark,
+} from "./boot-piece";
+import {
+	CABIN_FAR_KM,
+	CABIN_NEAR_KM,
+	type CabinLightState,
+	cabinLightInto,
+	newCabinLightState,
+} from "./cabin-pass";
+import type { CaptureModalHandle } from "./capture-modal";
+import {
+	NO_DOCKING_COMPUTER_TEXT,
+	NO_SCOOP_DOCK_NOTICE,
+	nextScoopNotice,
+	SCOOP_NOTICE_S,
+	SCOOP_REFUSAL_TEXT,
+	scoopExit,
+} from "./cargo-notice";
+import { carrierManifest } from "./carrier-manifest";
+import { carrierName } from "./carrier-name";
+import {
+	beginScanHold,
+	type CarrierReading,
+	carrierReading,
+	type ScanConsoleReadout,
+	type ScanSubject,
+	scanCompleted,
+	scanConeHeld,
+	scanFitted,
+	scanInRange,
+	scanProgress,
+	scanRefusal,
+	scanStandoff,
+	stepScanHold,
+} from "./carrier-scan";
+import {
+	type CarrierStanding,
+	carrierInstanceSeed,
+	carrierStanding,
+} from "./carrier-standing";
+import {
+	CHARGE_NOTICE_S,
+	chargeExit,
+	chargeLogText,
+	nextChargeNotice,
+} from "./charge-notice";
+import {
+	clampElevation,
+	clampZoom,
+	ORBIT_ASTERN,
+	orbitByPointer,
+	orbitOffsetKm,
+	orbitRotation,
+	pointerOwner,
+	zoomOrbit,
+} from "./chase-orbit";
+import {
+	beamSegments,
+	muzzlesWorld,
+	projectSegment,
+	shipCuesShown,
+	weaponRay,
+} from "./chase-view";
+import {
+	type CourseCue,
+	chargeReadsEmpty,
+	courseCue,
+	courseCueWidest,
+	type FloorCell,
+	type FloorTone,
+	flightFloorCells,
+	flightFloorWidest,
+	type HeadLook,
+	jumpRefusalText,
+	type NavBody,
+	type NavFilter,
+	type NavRow,
+	projectNavTargets,
+	projectScannerContacts,
+	SCANNER_RANGE_KM,
+	type ScannerContact,
+	targetArrowBearingDeg,
+} from "./cockpit";
+import {
+	buildAuthoredCabin,
+	buildPerimeterLamps,
+	COCKPIT_MODEL_KM_PER_M,
+	cabinConsoleLamps,
+	carriedConsoleLamp,
+	cockpitModelReady,
+	containedFace,
+	MINER_SEAT_OFFSET_M,
+	releaseAuthoredCabin,
+	SCANNER_FACE_KM,
+	type ScreenFrame,
+	screenMount,
+} from "./cockpit-model";
+import {
+	applyCockpitQuality,
+	COCKPIT_EMISSIVE_INTENSITIES,
+	cockpitForm,
+	cockpitMaterial,
+	registerKeyLight,
+} from "./cockpit-surface";
+import {
+	hullBox,
+	impactDamage,
+	type Primitive,
+	RESTITUTION,
+	reachKm,
+	SEPARATION_KM,
+	shipPose,
+	shipPrimitives,
+	V_SCRAPE_KMS,
+} from "./collision";
+import { CombatPrototypeRig } from "./combat-rig";
+import {
+	type CommandId,
+	capturedTrigger,
+	codeKey,
+	commandById,
+	isHeld,
+	LAYOUT_NAMES,
+	type Layout,
+	type LayoutName,
+	type PadAnalog,
+	rebind,
+	resolveKey,
+	resolvePad,
+	shippedOf,
+	type Trigger,
+	VENT_COMMANDS,
+} from "./commands";
+import {
+	COMMS_LINES,
+	type CommsLineId,
+	clearanceLine,
+	ejectWarningLine,
+	numbersPhrase,
+	voiceArms,
+} from "./comms";
+import {
+	numbersSpace,
+	prewarmComms,
+	prewarmFirst,
+	prewarmNeural,
+	renderLine,
+	renderNumbersAhead,
+	sayLine,
+	sayNumbers,
+	stationVoices,
+	useNeuralVoice,
+} from "./comms-voice";
+import {
+	clearanceTone,
+	consoleSoundArms,
+	focusCue,
+	type NotifyGate,
+	notifyCue,
+	pressCue,
+	QUIET_NOTIFY,
+} from "./console-sound";
+import {
+	type ControlsCatalogue,
+	controlsCatalogue,
+} from "./controls-catalogue";
+import {
+	COMMANDER_ACTION,
+	controlsKeyMove,
+	restoreOnTabPick,
+	SETTINGS_ACTION,
+} from "./controls-reference";
+import {
+	advanceCruise,
+	CHARGE_REGEN_AU_PER_S,
+	type CruiseParams,
+	chargeAfterRegen,
+	chargeAfterTravel,
+	closestApproachKm,
+	DEFAULT_CRUISE,
+	exitVelocity,
+	HOST_CLEARANCE_KM,
+	legSeconds,
+	type Mass,
+	SURFACE_MARGIN,
+} from "./cruise";
+import { beginCruiseGuidance, stepCruiseGuidance } from "./cruise-guidance";
+import {
+	type DeathCause,
+	type DeathWake,
+	ejectWarningDue,
+	ejectWarningText,
+	stepEjectWarning,
+	wakeText,
+} from "./death-cost";
+import { tetherOffset, tetherPose } from "./derelict";
+import {
+	buildDerelictMesh,
+	buildWreckContainer,
+	disposeDerelict,
+	disposeWreckContainer,
+} from "./derelict-mesh";
+import {
+	type DisplayContact,
+	isDisplayContact,
+	relativeLabel,
+	type ScanStandoff,
+	targetAgeLabel,
+	targetDesignation,
+	trafficDivertCue,
+} from "./display-contact";
+// #396: who heard it, and what the victim said. Its own module because the
+// question is the victim's, and `legal.ts` is the law's.
+import { type EarshotStation, hailText } from "./distress";
+import {
+	berthOf,
+	canSkipTraversal,
+	collisionExempt,
+	type DockPhase,
+	type DockSession,
+	enterArrival,
+	flightLive,
+	interiorOfStation,
+	newDockSession,
+	requestLaunch,
+	skipTraversal,
+	stepDockedWorld,
+} from "./dock-session";
+import {
+	type ApertureFrame,
+	AXIS_TOLERANCE_DEG,
+	attemptEntry,
+	type Clearance,
+	DOCKING_COMPUTER,
+	type DockingState,
+	type EntryOutcome,
+	type EntryPose,
+	frameAtPhase,
+	grantLive,
+	newDockingState,
+	offAxisKm,
+	orthonormalise,
+	ROLL_TOLERANCE_DEG,
+	releaseBerth,
+	requestClearance,
+	slotBasis,
+	TRAVERSAL_SECONDS_DEEP,
+	TRAVERSAL_SECONDS_NEAR,
+	tickDocking,
+	V_GATE_KMS,
+	VICINITY_KM,
+} from "./docking";
+import {
+	type DisengageHow,
+	DockingComputer,
+	flyComputer,
+} from "./docking-computer";
+import {
+	DIRECTOR_RANGE_KM,
+	type DirectorLaneWait,
+	type DirectorState,
+	directorEngaged,
+	dockingDirector,
+	LANE_WAIT_REASON,
+	withLaneWait,
+} from "./docking-director";
+import {
+	computerNotice,
+	type DockingNotice,
+	entryNotice,
+	stepDockingNotice,
+} from "./docking-notice";
+import { TUNNEL_RINGS } from "./docking-tunnel";
+import {
+	buildTunnelLines,
+	type TunnelLineStyle,
+	writeTunnelLines,
+} from "./docking-tunnel-mesh";
+import { DOMAIN } from "./domains";
+import { type DuelPilot, type PlayerShot, raiderInSights } from "./duel";
+import {
+	duelBandCells,
+	duelConsoleReadout,
+	onTargetMark,
+	raiderCueTone,
+	showDuelRow,
+	targetConditionLine,
+	targetConditionWidest,
+} from "./duel-hud";
+import { isEditable } from "./editable-target";
+import {
+	EJECT_DOCKED_SENTENCE,
+	EJECT_IDLE,
+	EJECT_REFUSED_S,
+	EJECT_REFUSED_TEXT,
+	type EjectHold,
+	ejectArming,
+	ejectArmingText,
+	ejectRefusal,
+	idleEjectHold,
+	stepEjectControl,
+} from "./eject";
+import {
+	defenderEncounter,
+	type Encounter,
+	type EncounterEnd,
+	forceEncounter,
+	landRaiderImpacts,
+	RAIDER_CONTACT_RADIUS_KM,
+	scheduleEncounter,
+	stepEncounter,
+} from "./encounter";
+import { money } from "./exact-amount";
+import {
+	cruiseSpeedShare,
+	type FlightSoundState,
+	flightSound,
+	flightSoundArms,
+	QUIET_FLIGHT,
+} from "./flight-sound";
+import { bootHull, deliverHull } from "./flown-hull";
 import type {
 	FrameAttribution,
 	FrameAttributionMode,
 	FrameAttributionSnapshot,
 } from "./frame-attribution";
-import { AudioFX } from "./audio";
-import { armAudioUnlock } from "./audio-unlock";
-import { BUSES, type Cue, type NotifyTone } from "./audio-cue";
+import {
+	GALAXY_RADIUS_LY,
+	GOVERNMENT_NAMES,
+	generateGalaxy,
+	type SystemRecord,
+	startSystem,
+	stream,
+} from "./galaxy";
+// The plane a system's bodies orbit near, and the plane the horizon line is
+// rolled against, in one declaration (#430). Authored in `galaxy-frame.ts` because
+// that module's whole subject is the relation between this plane and the
+// cluster's; the roll below is its consumer, and the one in `hud.ts` reads the
+// vector handed to it.
+import { SYSTEM_PLANE_NORMAL, systemCoreBearing } from "./galaxy-frame";
+import { type Course, courseProgress, setCourse } from "./galaxy-route";
+// The pad, normalised. What any of it *means* is `pollPad` and the panel
+// routing below, and nowhere else — that module was copied in from seekolous
+// and must not learn what a station is.
+import { GamepadSource, type PadButtonName, type PadFrame } from "./gamepad";
+import {
+	angleBetween,
+	clampToCone,
+	GIMBAL_CONE_RAD,
+	stepGimbal,
+} from "./gimbal";
+import {
+	drawEnemyBeam,
+	drawGlassNotice,
+	drawStruckRim,
+	drawTracerSegments,
+	fromGlassPorts,
+	GLASS_NOTICE_ROW,
+	SHOT_SOUND_GAP_S,
+	STRUCK_FLASH_S,
+	stepGunFeedback,
+	TRACER_AIM,
+	TRACER_HOLD_S,
+	type TracerSegment,
+} from "./gun-feedback";
+import { clearOnFocusLoss, HeldKeys } from "./held-keys";
+import {
+	angleOffNose,
+	directionTo,
+	duration,
+	edgeOf,
+	horizonRoll,
+	type MarkerLabelBounds,
+	MarkerLabelDeclutter,
+	ndcToPx,
+	prograde,
+	projectDirection,
+} from "./hud";
+import {
+	HULL_IDS,
+	HULL_SPECS,
+	type HullCutter,
+	type HullEnvelope,
+	type HullId,
+	purchasableHullNamed,
+	seatSeesHull,
+} from "./hull";
+import { type HullReach, hullReachFrom } from "./hull-reach";
+import {
+	beginCharge,
+	cancelCharge,
+	charging,
+	idleCharge,
+	JUMP_CHARGE_S,
+	type JumpCharge,
+	planJump,
+	stepCharge,
+} from "./hyperspace";
+import {
+	buildHaulerPlans,
+	type HaulerPlan,
+	inboundCandidates,
+	routeVoyages,
+	trafficIdentityRecord,
+} from "./inter-system-traffic";
+import { keyDispatch } from "./key-dispatch";
+import {
+	boundNames,
+	cruisePrompt,
+	dialKeys,
+	ejectPrompt,
+	flightControls,
+	jumpPrompt,
+	type OwnKey,
+	onKeyboard,
+	spoken,
+	targetPrompt,
+} from "./key-names";
+import type { KillExplosion } from "./kill-explosion";
+import {
+	buildKillExplosions,
+	type KillExplosions,
+} from "./kill-explosion-mesh";
+import { gateRefusal } from "./ladder";
+import { PLAYER_LASER_RANGE_KM } from "./laser";
+import {
+	cancelHeldLaunch,
+	heldLaunchStep,
+	type LaunchHold,
+	type PlayerLaneRequest,
+	pressLaunch,
+} from "./launch-hold";
+import { LAYOUT_LABELS, layoutChoiceNote } from "./layout-choice";
+import {
+	collisionNotices,
+	type LayoutNotice,
+	retiredBySave,
+} from "./layout-notice";
+import {
+	assaultCharged,
+	chargeOffence,
+	dockingRefusedByLaw,
+	heatAt,
+	legalStandingAt,
+	type Offence,
+	type OffenceFacts,
+	settleIncident,
+} from "./legal";
+import {
+	EXPOSURE,
+	equirectEnvironment,
+	gasParamsFrom,
+	hemisphereIntensityFor,
+	LIGHT_RIG,
+	type SkyBakeParams,
+} from "./light-rig";
+import {
+	type LeftTab,
+	LiveCockpit,
+	type LiveCockpitState,
+	type RightTab,
+	type SweepPanel,
+} from "./live-cockpit";
+import {
+	derelictReadings,
+	derelictRegion,
+	identifyRangeKm,
+	liveDerelicts,
+	wreckContact,
+} from "./long-range-scanner";
 import { Music } from "./music";
+import { danubeVariants } from "./music-danube-variants";
 import {
 	initialMusicState,
 	type MusicScene,
@@ -389,131 +808,71 @@ import {
 	waltzDuckDb,
 } from "./music-director";
 import { type MusicFirst, withFirst } from "./music-firsts";
-import {
-	type BootMark,
-	bootPieceOwed,
-	leaveBootMark,
-	takeBootMark,
-} from "./boot-piece";
-import {
-	COMMS_LINES,
-	type CommsLineId,
-	clearanceLine,
-	ejectWarningLine,
-	numbersPhrase,
-	voiceArms,
-} from "./comms";
-import {
-	type DeathCause,
-	type DeathWake,
-	ejectWarningDue,
-	ejectWarningText,
-	stepEjectWarning,
-	wakeText,
-} from "./death-cost";
-import {
-	prewarmComms,
-	prewarmFirst,
-	prewarmNeural,
-	stationVoices,
-	renderLine,
-	renderNumbersAhead,
-	sayLine,
-	numbersSpace,
-	sayNumbers,
-	useNeuralVoice,
-} from "./comms-voice";
+import type { Song } from "./music-score";
 import {
 	NEURAL_ROLE,
 	NeuralVoice,
 	neuralWanted,
 	speakerVoice,
 } from "./neural-voice";
-import { deleteVoiceData } from "./voice-store";
-import { SILENT_WEAPONS, weaponSound, weaponSoundArms } from "./weapon-sound";
-import { witchspaceSoundArms } from "./witchspace-sound";
-import { punchArm } from "./punch-sound";
-import { CombatPrototypeRig } from "./combat-rig";
+import { NpcPlumes } from "./npc-plumes";
 import {
-	type FlightSoundState,
-	QUIET_FLIGHT,
-	cruiseSpeedShare,
-	flightSound,
-	flightSoundArms,
-} from "./flight-sound";
+	CLOSED_GATES,
+	enclosureRad,
+	type FieldGateInput,
+	OCCLUSION,
+	type OcclusionGates,
+	rockShadowOnly,
+	SHADOW_MAP_TEXELS,
+	type ShadowSubject,
+	shadowBox,
+	shadowFit,
+	stepOcclusionGates,
+} from "./occlusion";
 import {
-	clearanceTone,
-	consoleSoundArms,
-	focusCue,
-	type NotifyGate,
-	notifyCue,
-	pressCue,
-	QUIET_NOTIFY,
-} from "./console-sound";
+	hideNonOccluders,
+	markOcclusion,
+	restoreVisibility,
+	subjectOf,
+} from "./occlusion-mesh";
 import {
-	SCANNER_RANGE_KM,
-	type CourseCue,
-	chargeReadsEmpty,
-	courseCue,
-	courseCueWidest,
-	jumpRefusalText,
-	flightFloorWidest,
-	type FloorCell,
-	type FloorTone,
-	type HeadLook,
-	type NavFilter,
-	type NavBody,
-	type NavRow,
-	type ScannerContact,
-	flightFloorCells,
-	projectNavTargets,
-	projectScannerContacts,
-	targetArrowBearingDeg,
-} from "./cockpit";
-import { sceneRenderEligible } from "./render-eligibility";
+	OPENING,
+	OPENING_SHOTS,
+	type OpeningKind,
+	type OpeningOutcome,
+	OpeningRun,
+	type OpeningShot,
+	type OpeningSim,
+	openingAtBoot,
+	openingCaption,
+	openingOwedOnLoad,
+	openingStepS,
+	type PilotAction,
+} from "./opening";
 import {
-	CHARGE_REGEN_AU_PER_S,
-	type Mass,
-	type CruiseParams,
-	DEFAULT_CRUISE,
-	HOST_CLEARANCE_KM,
-	SURFACE_MARGIN,
-	advanceCruise,
-	closestApproachKm,
-	chargeAfterRegen,
-	chargeAfterTravel,
-	exitVelocity,
-	legSeconds,
-} from "./cruise";
-import { beginCruiseGuidance, stepCruiseGuidance } from "./cruise-guidance";
+	anchorShot,
+	eased,
+	type ShotAnchor,
+	type ShotCamera,
+	type ShotScene,
+	shotCamera,
+} from "./opening-camera";
 import {
-	GALAXY_RADIUS_LY,
-	GOVERNMENT_NAMES,
-	type SystemRecord,
-	startSystem,
-	stream,
-} from "./galaxy";
-import { WALTZ_VERSIONS, stationWaltz, waltzSong } from "./station-waltz";
-import { danubeVariants } from "./music-danube-variants";
-import type { Song } from "./music-score";
-// The plane a system's bodies orbit near, and the plane the horizon line is
-// rolled against, in one declaration (#430). Authored in `galaxy-frame.ts` because
-// that module's whole subject is the relation between this plane and the
-// cluster's; the roll below is its consumer, and the one in `hud.ts` reads the
-// vector handed to it.
-import { SYSTEM_PLANE_NORMAL, systemCoreBearing } from "./galaxy-frame";
-import { type Course, courseProgress, setCourse } from "./galaxy-route";
-import { type HullReach, hullReachFrom } from "./hull-reach";
-import { bootHull, deliverHull } from "./flown-hull";
-// The pad, normalised. What any of it *means* is `pollPad` and the panel
-// routing below, and nowhere else — that module was copied in from seekolous
-// and must not learn what a station is.
-import { GamepadSource, type PadButtonName, type PadFrame } from "./gamepad";
+	mountOpeningOverlay,
+	type OpeningOverlayHandle,
+} from "./opening-overlay";
 import {
-	type PadContext,
-	type PadIntents,
+	composerTarget,
+	grantedSamples,
+	SeeliteOutputPass,
+	setComposerSamples,
+	VIGNETTE_MAX,
+} from "./output-stage";
+import {
 	contextFliesShip,
 	mouseFireHeld,
+	type PadContext,
+	type PadIntents,
 	padEjectDown,
 	padEjectHeld,
 	padFireHeld,
@@ -522,83 +881,6 @@ import {
 	pointerLockMove,
 } from "./pad-bindings";
 import type { PerfPanelHandle } from "./perf-panel";
-import type { SettingsPanelHandle } from "./settings-panel";
-import type { PostcardPanelHandle } from "./postcard-panel";
-import {
-	JUMP_CHARGE_S,
-	type JumpCharge,
-	beginCharge,
-	cancelCharge,
-	charging,
-	idleCharge,
-	planJump,
-	stepCharge,
-} from "./hyperspace";
-import {
-	type MarkerLabelBounds,
-	MarkerLabelDeclutter,
-	angleOffNose,
-	directionTo,
-	duration,
-	edgeOf,
-	horizonRoll,
-	ndcToPx,
-	prograde,
-	projectDirection,
-} from "./hud";
-import {
-	ASSIST_CAP_KMS,
-	type Angular,
-	type FlightPerformance,
-	flightPerformance,
-	type Body,
-	type FrameMotion,
-	type System,
-	type World,
-	advanceWorldClock,
-	bodyAccelerationBound,
-	bodyVelocity,
-	stationHostIdOf,
-	jumpWorldTo,
-	makeSystem,
-	makeWorld,
-	makeWorldAtSystem,
-	markShipPlaced,
-	restoreWorld,
-	canResetWorldToStart,
-	resetWorldToStart,
-	stationApertureFrame,
-	stationOf,
-	stationPose,
-	type AvoidSphere,
-	avoidanceSolids,
-	type FleetShip,
-	type FleetStep,
-	type HullControl,
-	type HullHands,
-	type HullStep,
-	type LinearDemand,
-	PLAYER_SHIP_ID,
-	projectedMayMeet,
-	type PlaneWatch,
-	type VentLevels,
-	type WorldPlane,
-	crossedPlane,
-	speedDemand,
-	stepFleet,
-	stepHull,
-	stepWorld,
-	thrustShares,
-	worldStarts,
-} from "./sim";
-import {
-	type Flick,
-	FlickMeter,
-	couplePxS,
-	pointerImpulse,
-	requestLock,
-} from "./pointer";
-import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
 import {
 	heldVents,
 	leverMoves,
@@ -607,221 +889,90 @@ import {
 	STRAFE_COMMANDS,
 } from "./pilot-demand";
 import {
-	type SaturationCue,
-	cueAlpha,
-	quietCue,
-	stepSaturationCue,
-	withAlpha,
-} from "./vent-cue";
-import { type VentPlumes, buildVentPlumes } from "./vent-plumes";
-import {
-	type KillExplosions,
-	buildKillExplosions,
-} from "./kill-explosion-mesh";
-import type { KillExplosion } from "./kill-explosion";
-import { NpcPlumes } from "./npc-plumes";
-import type { SurfaceClass } from "./planet-appearance";
-import {
-	type BodyVisual,
-	buildBodyVisual,
-	surfaceSphere,
-} from "./planet-surface";
-import { PlanetHalfResolution, useHalfResolution } from "./planet-half-res";
-import {
-	type ReliefPath,
-	RELIEF_PATHS,
-	reliefPathsFor,
-} from "./planet-shaders";
-import {
-	BAKE_FACE_SIZES,
-	PLANET_RELIEF_PATHS,
-	type SurfacePath,
-	bakeFacePxFor,
-	focalPx,
-	projectedRadiusPx,
-	surfacePathFor,
-} from "./relief-bands";
-
-import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
-import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
-import {
-	type ApertureFrame,
-	type Clearance,
-	type DockingState,
-	type EntryOutcome,
-	type EntryPose,
-	TRAVERSAL_SECONDS_DEEP,
-	TRAVERSAL_SECONDS_NEAR,
-	AXIS_TOLERANCE_DEG,
-	DOCKING_COMPUTER,
-	frameAtPhase,
-	ROLL_TOLERANCE_DEG,
-	VICINITY_KM,
-	V_GATE_KMS,
-	attemptEntry,
-	grantLive,
-	newDockingState,
-	orthonormalise,
-	releaseBerth,
-	requestClearance,
-	slotBasis,
-	tickDocking,
-	offAxisKm,
-} from "./docking";
-import {
-	DockingComputer,
-	type DisengageHow,
-	flyComputer,
-} from "./docking-computer";
-import {
-	type ConditionPrint,
-	type ShieldSide,
-	type ShipCondition,
-	HEAT_LOCK,
-	applyDamage,
-	fullCondition,
-	headOnPool,
-	isAlive,
-	refitCondition,
-	sideStruck,
-	stepCondition,
-	stepHullTemperature,
-} from "./ship-condition";
-import { type DuelPilot, type PlayerShot, raiderInSights } from "./duel";
-import { PLAYER_LASER_RANGE_KM } from "./laser";
-import {
-	type Engagement,
-	engage,
-	fliesItsRoute,
-	impactCauseOf,
-	impactOutcome,
-	flownVoyageOrdinal,
-	flyingTrafficActors,
-	parkedHomeTrafficActors,
-	provoke,
-	stepEngagement,
-	strikeClock,
-	trafficDiversion,
-	trafficInSights,
-	trafficImpactTransitions,
-	trafficKillTransitions,
-	trafficPresence,
-} from "./traffic-engagement";
-import {
-	type TrafficSweptEnd,
-	presentedTrafficAttitude,
-	presentedTrafficPos,
-	presentedTrafficStep,
-} from "./traffic-presentation";
-import { carrierName } from "./carrier-name";
-import {
-	type CarrierStanding,
-	carrierInstanceSeed,
-	carrierStanding,
-} from "./carrier-standing";
-import { DOMAIN } from "./domains";
-import { carrierManifest } from "./carrier-manifest";
-import {
-	type SweepReading,
-	type SweepCharge,
-	sweepRemainingS,
-	beginSweep,
-	stepSweep,
-	sweepRefusal,
-	sweepSources,
-	replaceSystemReadings,
-} from "./system-sweep";
-import {
-	sweepPanel,
-	sweepCompletion,
-	SWEEP_INTERRUPTED,
-	SWEEP_IDLE,
-} from "./system-sweep-view";
-import {
-	type CarrierReading,
-	type ScanConsoleReadout,
-	type ScanSubject,
-	beginScanHold,
-	carrierReading,
-	scanCompleted,
-	scanConeHeld,
-	scanFitted,
-	scanInRange,
-	scanProgress,
-	scanStandoff,
-	scanRefusal,
-	stepScanHold,
-} from "./carrier-scan";
-import {
-	type Offence,
-	type OffenceFacts,
-	chargeOffence,
-	dockingRefusedByLaw,
-	heatAt,
-	legalStandingAt,
-	settleIncident,
-	assaultCharged,
-} from "./legal";
-// #396: who heard it, and what the victim said. Its own module because the
-// question is the victim's, and `legal.ts` is the law's.
-import { type EarshotStation, hailText } from "./distress";
-import {
-	duelConsoleReadout,
-	duelBandCells,
-	onTargetMark,
-	raiderCueTone,
-	targetConditionLine,
-	targetConditionWidest,
-	showDuelRow,
-} from "./duel-hud";
-import {
-	SHOT_SOUND_GAP_S,
-	STRUCK_FLASH_S,
-	GLASS_NOTICE_ROW,
-	drawGlassNotice,
-	drawEnemyBeam,
-	drawStruckRim,
-	TRACER_AIM,
-	TRACER_HOLD_S,
-	drawTracerSegments,
-	fromGlassPorts,
-	stepGunFeedback,
-	type TracerSegment,
-} from "./gun-feedback";
-import {
-	GIMBAL_CONE_RAD,
-	angleBetween,
-	clampToCone,
-	stepGimbal,
-} from "./gimbal";
-import {
-	formatRaiderLogLine,
-	newestFirst,
-	raiderLog,
-	type RaiderLogLine,
-} from "./raider-log";
-import {
+	bountyTargetOf,
 	RELAY_HIT_RADIUS_KM,
 	RELAY_IDENTIFY_RANGE_KM,
 	RELAY_INTEGRITY,
 	RELAY_NAME,
 	type RelaySignal,
-	bountyTargetOf,
+	relayActive,
 	relayDestruction,
 	relayDetection,
 	relayFrameHolds,
+	relayIdentified,
 	relayInSights,
 	relayLog,
-	relayActive,
 	relayPosition,
-	relayIdentified,
 	relayScannerFitted,
 	relaySignal,
 	relayVelocity,
 } from "./pirate-relay";
+import type { SurfaceClass } from "./planet-appearance";
+import { PlanetHalfResolution, useHalfResolution } from "./planet-half-res";
 import {
-	RELAY_TENDER_HULL_ID,
+	RELIEF_PATHS,
+	type ReliefPath,
+	reliefPathsFor,
+} from "./planet-shaders";
+import {
+	type BodyVisual,
+	buildBodyVisual,
+	surfaceSphere,
+} from "./planet-surface";
+import {
+	couplePxS,
+	type Flick,
+	FlickMeter,
+	pointerImpulse,
+	requestLock,
+} from "./pointer";
+import type { PostcardPanelHandle } from "./postcard-panel";
+import { punchArm } from "./punch-sound";
+import {
+	formatRaiderLogLine,
+	newestFirst,
+	type RaiderLogLine,
+	raiderLog,
+} from "./raider-log";
+import {
+	type EncounterBearing,
+	RAIDER_HULL_ID,
+	type RouteDetection,
+} from "./raider-slots";
+import {
+	CANISTER_RADIUS_KM,
+	CANISTER_SCOOP_CHARGE_E,
+	CARGO_CONTACT_COLOUR,
+	CARGO_CONTACT_CSS,
+	driftCanister,
+	dropCanisters,
+	dropManifestCanisters,
+	raiderDestruction,
+	scoopAttempt,
+	stepCanisters,
+} from "./raider-wreck";
+import {
+	productUnits,
+	type RefineryQueue,
+	type RefineryQuote,
+	refineryCollectable,
+	refineryFinished,
+} from "./refinery";
+import {
+	collectRefineryEnvelope,
+	refineryQuoteAt,
+	submitRefineryEnvelope,
+} from "./refinery-pricing";
+import type { RelayCue } from "./relay-cue";
+import {
+	answerHit,
+	type DefenderWatches,
+	tenderVisitInstance,
+} from "./relay-defender";
+import { buildRelayMesh } from "./relay-mesh";
+import {
 	RELAY_LOCAL_CARRIER_ID,
+	RELAY_TENDER_HULL_ID,
 	type RelayPlan,
 	relayPlan,
 	relaySlot,
@@ -837,187 +988,188 @@ import {
 	tenderOffset,
 	tenderPresentSince,
 } from "./relay-tender";
-import { buildRelayMesh } from "./relay-mesh";
-import type { RelayCue } from "./relay-cue";
 import {
-	scoopAttempt,
-	CANISTER_RADIUS_KM,
-	CANISTER_SCOOP_CHARGE_E,
-	CARGO_CONTACT_COLOUR,
-	CARGO_CONTACT_CSS,
-	driftCanister,
-	dropCanisters,
-	dropManifestCanisters,
-	raiderDestruction,
-	stepCanisters,
-} from "./raider-wreck";
+	BAKE_FACE_SIZES,
+	bakeFacePxFor,
+	focalPx,
+	PLANET_RELIEF_PATHS,
+	projectedRadiusPx,
+	type SurfacePath,
+	surfacePathFor,
+} from "./relief-bands";
+import { sceneRenderEligible } from "./render-eligibility";
+import { salvageBoardKey, salvageTargetsOf } from "./salvage-jobs";
+import type { WreckCue } from "./scanner-view";
+import { COCKPIT_FOV_DEG, SettingsStore, VOLUME_KEY } from "./settings";
+import type { SettingsPanelHandle } from "./settings-panel";
 import {
-	NO_SCOOP_DOCK_NOTICE,
-	NO_DOCKING_COMPUTER_TEXT,
-	SCOOP_NOTICE_S,
-	SCOOP_REFUSAL_TEXT,
-	nextScoopNotice,
-	scoopExit,
-} from "./cargo-notice";
+	applyDamage,
+	type ConditionPrint,
+	fullCondition,
+	HEAT_LOCK,
+	headOnPool,
+	isAlive,
+	refitCondition,
+	type ShieldSide,
+	type ShipCondition,
+	sideStruck,
+	stepCondition,
+	stepHullTemperature,
+} from "./ship-condition";
 import {
-	CHARGE_NOTICE_S,
-	chargeExit,
-	chargeLogText,
-	nextChargeNotice,
-} from "./charge-notice";
+	AFTER_BOOT_HULL_IDS,
+	advanceAuthoredHabitat,
+	buildShipMesh,
+	type FleetSlot,
+	fleetLayout,
+	HULL_REACH_KM,
+	HULL_VARIANTS,
+	measureMuzzles,
+	rebuildAuthoredStandIn,
+	shipMuzzlesKm,
+	updateShipVisuals,
+} from "./ship-mesh";
+import { applyHullQuality, hullFinishId } from "./ship-surface";
 import {
-	EJECT_DOCKED_SENTENCE,
-	EJECT_IDLE,
-	EJECT_REFUSED_S,
-	EJECT_REFUSED_TEXT,
-	type EjectHold,
-	ejectArming,
-	ejectArmingText,
-	ejectRefusal,
-	idleEjectHold,
-	stepEjectControl,
-} from "./eject";
+	type Angular,
+	ASSIST_CAP_KMS,
+	type AvoidSphere,
+	advanceWorldClock,
+	avoidanceSolids,
+	type Body,
+	bodyAccelerationBound,
+	bodyVelocity,
+	canResetWorldToStart,
+	crossedPlane,
+	type FleetShip,
+	type FleetStep,
+	type FlightPerformance,
+	type FrameMotion,
+	flightPerformance,
+	type HullControl,
+	type HullHands,
+	type HullStep,
+	jumpWorldTo,
+	type LinearDemand,
+	makeSystem,
+	makeWorld,
+	makeWorldAtSystem,
+	markShipPlaced,
+	PLAYER_SHIP_ID,
+	type PlaneWatch,
+	projectedMayMeet,
+	resetWorldToStart,
+	restoreWorld,
+	type System,
+	speedDemand,
+	stationApertureFrame,
+	stationHostIdOf,
+	stationOf,
+	stationPose,
+	stepFleet,
+	stepHull,
+	stepWorld,
+	thrustShares,
+	type VentLevels,
+	type World,
+	type WorldPlane,
+	worldStarts,
+} from "./sim";
+import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
+import type { StationInterior } from "./station-interior";
 import {
-	type Encounter,
-	type EncounterEnd,
-	RAIDER_CONTACT_RADIUS_KM,
-	defenderEncounter,
-	forceEncounter,
-	scheduleEncounter,
-	landRaiderImpacts,
-	stepEncounter,
-} from "./encounter";
-import {
-	type DefenderWatches,
-	answerHit,
-	tenderVisitInstance,
-} from "./relay-defender";
-import {
-	type EncounterBearing,
-	RAIDER_HULL_ID,
-	type RouteDetection,
-} from "./raider-slots";
-import {
-	LAUNCH_CLEAR_HULL_LENGTHS,
-	LAUNCH_EXIT_KMS,
-	berthCentre,
-	recomposeDirection,
-} from "./arrival";
-import {
-	type DockPhase,
-	type DockSession,
-	berthOf,
-	canSkipTraversal,
-	collisionExempt,
-	enterArrival,
-	interiorOfStation,
-	flightLive,
-	newDockSession,
-	requestLaunch,
-	skipTraversal,
-	stepDockedWorld,
-} from "./dock-session";
-import {
-	type Primitive,
-	RESTITUTION,
-	SEPARATION_KM,
-	V_SCRAPE_KMS,
-	shipPrimitives,
-	hullBox,
-	impactDamage,
-	reachKm,
-	shipPose,
-} from "./collision";
-import {
-	DIRECTOR_RANGE_KM,
-	type DirectorLaneWait,
-	type DirectorState,
-	dockingDirector,
-	directorEngaged,
-	LANE_WAIT_REASON,
-	withLaneWait,
-} from "./docking-director";
-import {
-	type DockingNotice,
-	computerNotice,
-	entryNotice,
-	stepDockingNotice,
-} from "./docking-notice";
-import { TUNNEL_RINGS } from "./docking-tunnel";
-import {
-	type TunnelLineStyle,
-	buildTunnelLines,
-	writeTunnelLines,
-} from "./docking-tunnel-mesh";
-import {
-	type StationMesh,
 	buildStationMesh,
+	type StationMesh,
 	setStationDetail,
 	stationVisualSnapshot,
 	updateStationVisuals,
 	warmStationMaps,
 } from "./station-mesh";
 import {
+	projectParkedTrafficActor,
+	projectSystemTrafficAuthority,
+	type SystemTrafficProjection,
+	type TrafficArbitrationEvent,
+	type TrafficBerthCache,
+	type TrafficCruiseCache,
+	type TrafficLanePointArrivalCache,
+	trafficCollides,
+} from "./station-route";
+import {
+	compareStationTurns,
+	type LaneRefusal,
+	type LaneRequest,
+	materializeTrafficContact,
+	parkedTrafficProjection,
+	playerLaneRefusal,
+	playerLaneWait,
+	TRAFFIC_DEMATERIALIZE_KM,
+	TRAFFIC_MATERIALIZE_KM,
+	TRAFFIC_STATION_EXCLUSION_KM,
+	type TrafficActor,
+	type TrafficProjection,
+	trafficScheduleAt,
+} from "./station-traffic";
+import {
 	AUTHORED_FIXTURE_NAMES,
 	isAuthoredStation,
 	SPEC_FIXTURE_NAMES,
 	stationFinishId,
 } from "./station-visuals";
+import { stationWaltz, WALTZ_VERSIONS, waltzSong } from "./station-waltz";
+import { generateContents, type Station, type SystemContents } from "./system";
 import {
-	HULL_IDS,
-	HULL_SPECS,
-	purchasableHullNamed,
-	seatSeesHull,
-	type HullEnvelope,
-	type HullCutter,
-	type HullId,
-} from "./hull";
+	beginSweep,
+	replaceSystemReadings,
+	type SweepCharge,
+	type SweepReading,
+	stepSweep,
+	sweepRefusal,
+	sweepRemainingS,
+	sweepSources,
+} from "./system-sweep";
 import {
-	type FleetSlot,
-	HULL_REACH_KM,
-	HULL_VARIANTS,
-	AFTER_BOOT_HULL_IDS,
-	buildShipMesh,
-	rebuildAuthoredStandIn,
-	fleetLayout,
-	advanceAuthoredHabitat,
-	measureMuzzles,
-	shipMuzzlesKm,
-	updateShipVisuals,
-} from "./ship-mesh";
+	SWEEP_IDLE,
+	SWEEP_INTERRUPTED,
+	sweepCompletion,
+	sweepPanel,
+} from "./system-sweep-view";
+import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
 import {
-	beamSegments,
-	muzzlesWorld,
-	projectSegment,
-	shipCuesShown,
-	weaponRay,
-} from "./chase-view";
+	type Engagement,
+	engage,
+	fliesItsRoute,
+	flownVoyageOrdinal,
+	flyingTrafficActors,
+	impactCauseOf,
+	impactOutcome,
+	parkedHomeTrafficActors,
+	provoke,
+	stepEngagement,
+	strikeClock,
+	trafficDiversion,
+	trafficImpactTransitions,
+	trafficInSights,
+	trafficKillTransitions,
+	trafficPresence,
+} from "./traffic-engagement";
 import {
-	ORBIT_ASTERN,
-	clampElevation,
-	clampZoom,
-	orbitByPointer,
-	orbitOffsetKm,
-	orbitRotation,
-	pointerOwner,
-	zoomOrbit,
-} from "./chase-orbit";
-import { ArrivalRift } from "./arrival-rift";
+	presentedTrafficAttitude,
+	presentedTrafficPos,
+	presentedTrafficStep,
+	type TrafficSweptEnd,
+} from "./traffic-presentation";
 import {
-	CROSSING as CROSSING_TIMELINE,
-	npcRiftLook,
-	npcRiftVisible,
-} from "./witchspace-crossing";
+	cueAlpha,
+	quietCue,
+	type SaturationCue,
+	stepSaturationCue,
+	withAlpha,
+} from "./vent-cue";
+import { buildVentPlumes, type VentPlumes } from "./vent-plumes";
+import { deleteVoiceData } from "./voice-store";
+import { SILENT_WEAPONS, weaponSound, weaponSoundArms } from "./weapon-sound";
 import {
-	buildHaulerPlans,
-	inboundCandidates,
-	routeVoyages,
-	trafficIdentityRecord,
-	type HaulerPlan,
-} from "./inter-system-traffic";
-import {
-	WITCHSPACE,
-	type WitchspaceState,
 	abortWitchspace,
 	arriveWitchspace,
 	beginWitchspace,
@@ -1025,6 +1177,8 @@ import {
 	idleWitchspace,
 	jumpedWitchspace,
 	stepWitchspace,
+	WITCHSPACE,
+	type WitchspaceState,
 	witchspaceAtPhase,
 	witchspaceControlHeld,
 	witchspaceCues,
@@ -1033,162 +1187,14 @@ import {
 	witchspacePhase,
 	witchspaceSkyZoom,
 } from "./witchspace";
+import {
+	CROSSING as CROSSING_TIMELINE,
+	npcRiftLook,
+	npcRiftVisible,
+} from "./witchspace-crossing";
 import { WitchspacePass } from "./witchspace-pass";
-import {
-	type OpeningKind,
-	type OpeningOutcome,
-	OPENING,
-	OPENING_SHOTS,
-	OpeningRun,
-	type OpeningShot,
-	type OpeningSim,
-	type PilotAction,
-	openingAtBoot,
-	openingCaption,
-	openingOwedOnLoad,
-	openingStepS,
-} from "./opening";
-import {
-	type ShotAnchor,
-	type ShotCamera,
-	type ShotScene,
-	anchorShot,
-	eased,
-	shotCamera,
-} from "./opening-camera";
-import {
-	type OpeningOverlayHandle,
-	mountOpeningOverlay,
-} from "./opening-overlay";
-import {
-	type ScanStandoff,
-	type DisplayContact,
-	isDisplayContact,
-	relativeLabel,
-	targetAgeLabel,
-	targetDesignation,
-	trafficDivertCue,
-} from "./display-contact";
-import {
-	compareStationTurns,
-	materializeTrafficContact,
-	parkedTrafficProjection,
-	TRAFFIC_DEMATERIALIZE_KM,
-	TRAFFIC_MATERIALIZE_KM,
-	TRAFFIC_STATION_EXCLUSION_KM,
-	trafficScheduleAt,
-	type TrafficActor,
-	type TrafficProjection,
-	type LaneRefusal,
-	type LaneRequest,
-	playerLaneRefusal,
-	playerLaneWait,
-} from "./station-traffic";
-import {
-	cancelHeldLaunch,
-	heldLaunchStep,
-	type LaunchHold,
-	type PlayerLaneRequest,
-	pressLaunch,
-} from "./launch-hold";
-import {
-	projectParkedTrafficActor,
-	projectSystemTrafficAuthority,
-	type TrafficCruiseCache,
-	type TrafficLanePointArrivalCache,
-	type SystemTrafficProjection,
-	type TrafficBerthCache,
-	type TrafficArbitrationEvent,
-	trafficCollides,
-} from "./station-route";
-import {
-	COCKPIT_EMISSIVE_INTENSITIES,
-	applyCockpitQuality,
-	cockpitForm,
-	cockpitMaterial,
-	registerKeyLight,
-} from "./cockpit-surface";
-import {
-	buildAuthoredCabin,
-	buildPerimeterLamps,
-	cockpitModelReady,
-	cabinConsoleLamps,
-	carriedConsoleLamp,
-	containedFace,
-	COCKPIT_MODEL_KM_PER_M,
-	MINER_SEAT_OFFSET_M,
-	releaseAuthoredCabin,
-	SCANNER_FACE_KM,
-	type ScreenFrame,
-	screenMount,
-} from "./cockpit-model";
-import {
-	CABIN_FAR_KM,
-	CABIN_NEAR_KM,
-	type CabinLightState,
-	cabinLightInto,
-	newCabinLightState,
-} from "./cabin-pass";
-import { applyHullQuality, hullFinishId } from "./ship-surface";
-import type { StationInterior } from "./station-interior";
-import { type Station, generateContents } from "./system";
-import {
-	LiveCockpit,
-	type LeftTab,
-	type LiveCockpitState,
-	type RightTab,
-	type SweepPanel,
-} from "./live-cockpit";
-import { loadLayout, saveLayout } from "./binding-store";
-import {
-	collisionNotices,
-	type LayoutNotice,
-	retiredBySave,
-} from "./layout-notice";
-import {
-	type ControlsCatalogue,
-	controlsCatalogue,
-} from "./controls-catalogue";
-import {
-	COMMANDER_ACTION,
-	controlsKeyMove,
-	restoreOnTabPick,
-	SETTINGS_ACTION,
-} from "./controls-reference";
-import {
-	boundNames,
-	cruisePrompt,
-	dialKeys,
-	ejectPrompt,
-	jumpPrompt,
-	onKeyboard,
-	type OwnKey,
-	spoken,
-	flightControls,
-	targetPrompt,
-} from "./key-names";
-import type { CaptureModalHandle } from "./capture-modal";
-import { isEditable } from "./editable-target";
-import {
-	capturedTrigger,
-	codeKey,
-	type CommandId,
-	type PadAnalog,
-	commandById,
-	type Layout,
-	LAYOUT_NAMES,
-	type LayoutName,
-	isHeld,
-	rebind,
-	resolveKey,
-	resolvePad,
-	shippedOf,
-	type Trigger,
-	VENT_COMMANDS,
-} from "./commands";
-import { LAYOUT_LABELS, layoutChoiceNote } from "./layout-choice";
-import { clearOnFocusLoss, HeldKeys } from "./held-keys";
-import { keyDispatch } from "./key-dispatch";
+import { witchspaceSoundArms } from "./witchspace-sound";
+import { materializeDerelict } from "./world-state";
 
 setRockShapeSource(getRockHeightfields);
 Promise.resolve()
@@ -1219,28 +1225,119 @@ const MODIFIER_KEYS: ReadonlySet<string> = new Set([
 	"AltGraph",
 	"CapsLock",
 ]);
+
+import {
+	type BeamStroke,
+	type FramePoint,
+	raiderBeamStroke,
+	tracerStrokes,
+} from "./beam-glass";
+import { BeamLayer } from "./beam-layer";
+import { type BootMode, bootMode } from "./boot-mode";
+import { querySystem } from "./boot-system";
+import {
+	type CarrierKey,
+	carrierKey,
+	compareCarrierKeys,
+	localCarrierIdOfKey,
+	systemIndexOfKey,
+} from "./carrier-key";
+import {
+	attachCommander,
+	CommanderSwitch,
+	firstDayAtBoot,
+	flushFault,
+	GameGate,
+	messageOf,
+	overlayBeforeModels,
+	pendingFor,
+	permadeathAtAttach,
+	planBoot,
+	queuedContinueRefusal,
+	randomSeed,
+	withLockFault,
+	withRestoreFault,
+	writeFault,
+} from "./commander-flow";
+import {
+	COMMANDER_KEY,
+	type CommanderOverlayHandle,
+	mountCommanderOverlay,
+} from "./commander-overlay";
+import { compileWhenReady } from "./compile-when-ready";
 import { readDeficit } from "./deficits";
+import {
+	type FirstDayChoice,
+	type FirstDayFacts,
+	type FirstDayKeys,
+	type FirstDayStepId,
+	type FirstDayTarget,
+	firstDayConsoleLine,
+	firstDayEjectLine,
+	firstDayLogsStep,
+	firstDayPrompt,
+	firstDayStep,
+	firstDayText,
+} from "./first-day";
+import type { GalaxyChart } from "./galaxy-map";
+import { disposeSubtree } from "./gpu-teardown";
+import { type HoldBids, holdSummary, pilotGoods } from "./hold";
 import {
 	type AdoptCause,
 	type Adopted,
-	type HoldOutcome,
-	type HoldSignals,
-	type Holdings,
 	adoptEffects,
 	applyHoldEvent,
+	type Holdings,
+	type HoldOutcome,
+	type HoldSignals,
 } from "./holdings";
-import { type LadderView, ladderInputKey, ladderView } from "./ladder-view";
 import {
-	type LadderRecord,
-	type PendingCredit,
-	type Rungs,
+	bindJobs,
+	deliveryCandidates,
+	type JobOffer,
+	LOCAL_RUN_ROW_ID,
+	NO_EXCLUDED_STATION,
+} from "./jobs";
+import { NO_KNOWLEDGE } from "./knowledge-labels";
+import {
 	emptyLadderRecord,
 	emptyPending,
+	type LadderRecord,
 	ladderAfterPlay,
+	type PendingCredit,
+	type Rungs,
 	reconcileBasis,
 	rungsOf,
 	seededLadderRecord,
 } from "./ladder";
+import { type LadderView, ladderInputKey, ladderView } from "./ladder-view";
+import {
+	CRUISE_LIGHT,
+	cruiseBeta,
+	easeBeta,
+	LIGHT_SHIFT_GLSL,
+} from "./light-shift";
+import type {
+	FirstDayPanel,
+	RefineryConsole,
+	RefineryJobRow,
+} from "./live-cockpit";
+import { commodity, ESCAPE_POD, marketEpoch, marketStationOf } from "./market";
+import { exposeMarketLaw } from "./market-probe-hook";
+import {
+	loadingPanel,
+	loadRelay,
+	loadRequiredModels,
+	nextPaint,
+} from "./model-load-view";
+import {
+	decodePostcard,
+	isPostcardFragment,
+	type PostcardMode,
+	type PostcardPose,
+	type PostcardRecipe,
+	type PostcardScene,
+} from "./postcard";
 import {
 	emptyRequests,
 	entrustedTonnesAboard,
@@ -1248,28 +1345,28 @@ import {
 	settledAt,
 } from "./requests";
 import {
-	NO_EXCLUDED_STATION,
-	type JobOffer,
-	LOCAL_RUN_ROW_ID,
-	bindJobs,
-	deliveryCandidates,
-} from "./jobs";
-import {
 	isRequestsTab,
-	requestsTabOf,
 	type RequestsTab,
 	type RequestsView,
+	requestsTabOf,
 } from "./requests-view";
 import {
+	hasHeldSaveFault,
+	heldSaveFault,
+	mountSaveBadge,
+	type SaveBadgeHandle,
+} from "./save-badge";
+import {
 	type CommanderRecord,
-	type SaveEnvelope,
 	newCommanderRecord,
+	type SaveEnvelope,
 	serializeSave,
 } from "./save-envelope";
 import {
 	CommanderCatalog,
 	DEFAULT_SLOT,
 	type FlushReason,
+	indexedDbSaveBackend,
 	SAVE_BLOCKED_MESSAGE,
 	SAVE_CLOSED_MESSAGE,
 	SAVE_DB_NAME,
@@ -1279,154 +1376,63 @@ import {
 	SAVE_RETRY_LIMIT,
 	SAVE_STORE_NAME,
 	SaveStore,
-	indexedDbSaveBackend,
 	webSlotLocks,
 } from "./save-store";
-import { type BootMode, bootMode } from "./boot-mode";
-import { querySystem } from "./boot-system";
 import {
-	type PostcardMode,
-	type PostcardPose,
-	type PostcardRecipe,
-	type PostcardScene,
-	decodePostcard,
-	isPostcardFragment,
-} from "./postcard";
-import {
-	attachCommander,
-	CommanderSwitch,
-	firstDayAtBoot,
-	flushFault,
-	GameGate,
-	overlayBeforeModels,
-	queuedContinueRefusal,
-	messageOf,
-	pendingFor,
-	permadeathAtAttach,
-	planBoot,
-	randomSeed,
-	withLockFault,
-	withRestoreFault,
-	writeFault,
-} from "./commander-flow";
-import {
-	type FirstDayChoice,
-	type FirstDayFacts,
-	type FirstDayKeys,
-	type FirstDayStepId,
-	type FirstDayTarget,
-	firstDayConsoleLine,
-	firstDayLogsStep,
-	firstDayPrompt,
-	firstDayStep,
-	firstDayEjectLine,
-	firstDayText,
-} from "./first-day";
-import type {
-	FirstDayPanel,
-	RefineryConsole,
-	RefineryJobRow,
-} from "./live-cockpit";
-import {
-	COMMANDER_KEY,
-	type CommanderOverlayHandle,
-	mountCommanderOverlay,
-} from "./commander-overlay";
-import {
-	loadingPanel,
-	loadRelay,
-	loadRequiredModels,
-	nextPaint,
-} from "./model-load-view";
-import {
-	mountSaveBadge,
-	type SaveBadgeHandle,
-	hasHeldSaveFault,
-	heldSaveFault,
-} from "./save-badge";
-import { ESCAPE_POD, commodity, marketStationOf, marketEpoch } from "./market";
-import { type HoldBids, holdSummary, pilotGoods } from "./hold";
-
-import { exposeMarketLaw } from "./market-probe-hook";
-import {
-	type CarrierKey,
-	carrierKey,
-	compareCarrierKeys,
-	localCarrierIdOfKey,
-	systemIndexOfKey,
-} from "./carrier-key";
-import { NO_KNOWLEDGE } from "./knowledge-labels";
-import { disposeSubtree } from "./gpu-teardown";
-import {
-	type BeamStroke,
-	type FramePoint,
-	raiderBeamStroke,
-	tracerStrokes,
-} from "./beam-glass";
-import { BeamLayer } from "./beam-layer";
-import {
+	type ConsoleInput,
 	commanderHold,
 	commanderOreBay,
 	flownMassT,
 	newCommander,
+	recoveredModule,
+	type StationAction,
 	shipyardScreen,
 	transactAtStation,
-	type StationAction,
-	type ConsoleInput,
-	recoveredModule,
 } from "./station-commerce";
 import {
-	newWorld as newPersistentWorld,
-	observeDocking,
-	observeScan,
-	setDepositRow,
-	advanceTo,
-	stationServices,
-	effectiveCarrier,
-	type EffectiveCarrier,
-	haulerAvailability,
-	observe,
-	observeSystemRelay,
-	readKnowledge,
-	type OperationalCondition,
-	type Provenance,
-	type TransitionEvent,
-	visit,
-	withRefineryQueue,
-	type WorldState,
-} from "./world-state";
-import {
-	type StationConsoleTab,
 	marketDisplayChanged,
-	stationServiceStatus,
 	refusalSentence,
+	type StationConsoleTab,
 	stationEquipmentScreen,
 	stationMarketScreen,
+	stationServiceStatus,
 } from "./station-console";
-import type { GalaxyChart } from "./galaxy-map";
-import { type WarpField, warpField } from "./warp";
+// One path to `./units`, deliberately. Keeping a namespace import beside a named
+// one would let this file reach `FAR_SCALE` and `units.FAR_SCALE` as separate
+// spellings of the same constant — the two-public-paths pattern this branch
+// removed from `sim.ts` and pinned with a source-scan test.
+import * as units from "./units";
 import {
-	CRUISE_LIGHT,
-	LIGHT_SHIFT_GLSL,
-	cruiseBeta,
-	easeBeta,
-} from "./light-shift";
-import {
-	type Vec3,
 	add,
 	dot,
 	length,
 	normalizeOr,
 	scale,
 	sub,
+	type Vec3,
 	v3,
 } from "./vec3";
-// One path to `./units`, deliberately. Keeping a namespace import beside a named
-// one would let this file reach `FAR_SCALE` and `units.FAR_SCALE` as separate
-// spellings of the same constant — the two-public-paths pattern this branch
-// removed from `sim.ts` and pinned with a source-scan test.
-import * as units from "./units";
-import { compileWhenReady } from "./compile-when-ready";
+import { type WarpField, warpField } from "./warp";
+import {
+	advanceTo,
+	type EffectiveCarrier,
+	effectiveCarrier,
+	haulerAvailability,
+	newWorld as newPersistentWorld,
+	type OperationalCondition,
+	observe,
+	observeDocking,
+	observeScan,
+	observeSystemRelay,
+	type Provenance,
+	readKnowledge,
+	setDepositRow,
+	stationServices,
+	type TransitionEvent,
+	visit,
+	type WorldState,
+	withRefineryQueue,
+} from "./world-state";
 
 /** #408 D1: where a guided start asks for clearance — outside the docking
  *  computer's standoff on the aperture axis, the placement `__parkInBerth`
@@ -1968,8 +1974,8 @@ interface ProbeRayMath {
 
 import {
 	CockpitReadouts,
-	paintCockpitInstrument,
 	cockpitCanvasFace,
+	paintCockpitInstrument,
 	routeCockpitSources,
 } from "./cockpit-text";
 
@@ -2749,6 +2755,12 @@ class Game {
 	private requestRevision = 0;
 	private requestOffersCacheKey: string | null = null;
 	private requestOffersCache: JobOffer[] = [];
+	private arcOffersKey: string | null = null;
+	private arcOffersCache: ArcStepOffer[] = [];
+	private arcMergedFrom: JobOffer[] | null = null;
+	private arcMergedWith: ArcStepOffer[] | null = null;
+	private arcMerged: JobOffer[] = [];
+	private readonly arcContents = new Map<number, SystemContents>();
 	/** The delivery candidates for one docked station, kept apart from the
 	 *  board's own cache: a market trade moves the deficit a procurement binder
 	 *  reads, and re-binding for that must not regenerate the contents of every
@@ -13967,6 +13979,8 @@ class Game {
 			// Node #491: a raider outpost's berths admit nobody until it has a
 			// market to dock into, and it says so as its own reason.
 			closed: this.berthClosed(chosen.id),
+			sessionHere:
+				this.dock.stationId === chosen.id && this.dock.phase !== "flying",
 		});
 		this.dockingStates.set(chosen.id, next);
 		// A request starts an approach, so the last one's notice is done (#597).
@@ -14440,7 +14454,7 @@ class Game {
 			// first dock. **Before the flush below**, which writes `lastDocked`
 			// — the record a death restores. Banked after it, the credit would
 			// ride only on the next write.
-			this.bankLadders(this.stationKey(stationOf(this.world.system, id)));
+			this.bankLadders(this.stationKey(stationOf(this.world.system, id)), id);
 			// D4's unconditional dock flush, and the one that lays down #89's
 			// `lastDocked` checkpoint — the record a non-permadeath death
 			// restores.
@@ -15652,13 +15666,18 @@ class Game {
 	}
 
 	private encounterFit(encounter: Encounter): Loadout {
-		return (encounter.loadout ??=
-			encounter.origin === "leg"
-				? selectRaiderFit(this.npcFitSeedFor(encounter.slot.key), {
-						hull: this.flownHull,
-						loadout: this.commander.loadout,
-					}).loadout
-				: this.npcFitFor(RAIDER_HULL_ID, encounter.slot.key));
+		if (encounter.loadout) return encounter.loadout;
+		if (encounter.origin === "defender")
+			return (encounter.loadout = this.npcFitFor(
+				RAIDER_HULL_ID,
+				encounter.slot.key,
+			));
+		const selection = selectRaiderFit(this.npcFitSeedFor(encounter.slot.key), {
+			hull: this.flownHull,
+			loadout: this.commander.loadout,
+		});
+		encounter.fitVerdict = selection.verdict;
+		return (encounter.loadout = selection.loadout);
 	}
 
 	/** Only identified live combat contacts can acquire a missile lock. */
@@ -20521,9 +20540,25 @@ class Game {
 				this.requestOffersCacheKey = key;
 			}
 		}
+		const arcOffers = context
+			? this.arcStepOffers(context, hold.capacityT)
+			: [];
+		let offers: JobOffer[] = context ? this.requestOffersCache : [];
+		if (arcOffers.length > 0) {
+			if (this.arcMergedFrom !== offers || this.arcMergedWith !== arcOffers) {
+				const ids = new Set(arcOffers.map((a) => a.offer.id));
+				this.arcMerged = [
+					...offers.filter((o) => !ids.has(o.id)),
+					...arcOffers.map((a) => a.offer),
+				];
+				this.arcMergedFrom = offers;
+				this.arcMergedWith = arcOffers;
+			}
+			offers = this.arcMerged;
+		}
 		return {
 			state: this.requests,
-			offers: context ? this.requestOffersCache : [],
+			offers,
 			selectedId: this.requestSelectedId,
 			tab: this.requestTab,
 			message: this.requestMessage,
@@ -20540,6 +20575,20 @@ class Game {
 				? { galaxyIndex: context.galaxyIndex, carrierKey: context.stationKey }
 				: null,
 			equipment: equipmentNames(this.commander.loadout),
+			stationName: (ref) => {
+				const away = ref.galaxyIndex !== this.world.galaxy.index;
+				const galaxy = away
+					? generateGalaxy(this.world.seed, ref.galaxyIndex)
+					: this.world.galaxy;
+				const record = galaxy.systems[systemIndexOfKey(ref.carrierKey)];
+				if (!record) return null;
+				const local = localCarrierIdOfKey(ref.carrierKey);
+				const name = generateContents(record).stations.find(
+					(st) => st.localCarrierId === local,
+				)?.name;
+				if (!name) return null;
+				return away ? `${name} in galaxy ${ref.galaxyIndex}` : name;
+			},
 		};
 	}
 
@@ -20613,6 +20662,8 @@ class Game {
 		// an empty one clears the last; every other event leaves the board's
 		// last sentence standing, as it always did.
 		if (cause === "settlement") this.requestMessage = signals?.message ?? "";
+		else if (cause === "dock" && signals?.message)
+			this.requestMessage = signals.message;
 		if (signals?.hullChanged) this.receiveHull(signals.hullChanged);
 		// A refit at a dock moves the bank the ship launches with (#925). A hull
 		// delivered now already took a whole condition. One waiting for the
@@ -20637,6 +20688,61 @@ class Game {
 		}
 		if (effects.save) this.saveDirty();
 		if (effects.redraw) this.updateCockpit();
+	}
+
+	private arcPlay(station: Station, holdT: number): ArcPlay {
+		const record = this.world.system.record;
+		const galaxyIndex = record.galaxy;
+		const envelope = this.commerceWorld.galaxies[galaxyIndex];
+		const contentsOf = (r: SystemRecord): SystemContents => {
+			let c = this.arcContents.get(r.seed);
+			if (!c) {
+				c = generateContents(r);
+				this.arcContents.set(r.seed, c);
+			}
+			return c;
+		};
+		const world: ArcWorld = {
+			galaxyIndex,
+			systems: this.world.galaxy.systems,
+			contentsOf,
+			deficits: envelope.deficits,
+			gameTimeMin: this.world.gameTime / 60,
+			maxJump: this.jumpRangeLy,
+			holdT,
+			bountyTargetOf: (r) =>
+				bountyTargetOf(r, contentsOf(r), envelope, this.world.gameTime),
+			settledAt: (key) =>
+				settledAt(this.requests, {
+					galaxyIndex,
+					carrierKey: key,
+				}),
+		};
+		return { world, site: { record, station } };
+	}
+
+	private arcStepOffers(
+		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
+		holdT: number,
+	): ArcStepOffer[] {
+		const leads = leadsAt(
+			this.requests,
+			this.world.galaxy.index,
+			context.stationKey,
+		).map(([id, arc]) => `${id}@${arc.current.observedAt}`);
+		if (leads.length === 0) return [];
+		const key = `${context.stationKey}|${leads.join(",")}`;
+		if (key !== this.arcOffersKey) {
+			const play = this.arcPlay(context.station, holdT);
+			this.arcOffersCache = arcsOnDock(
+				this.requests,
+				play.world,
+				play.site,
+				this.world.gameTime,
+			).offers;
+			this.arcOffersKey = key;
+		}
+		return this.arcOffersCache;
 	}
 
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
@@ -20681,6 +20787,16 @@ class Game {
 			action,
 			id,
 			offer: view.offers.find((o) => o.id === id) ?? null,
+			arc:
+				context && action === "report"
+					? this.arcPlay(context.station, view.hold?.capacityT ?? 0)
+					: undefined,
+			arcStepFor:
+				context && action === "accept"
+					? this.arcStepOffers(context, view.hold?.capacityT ?? 0).find(
+							(a) => a.offer.id === id,
+						)?.arcId
+					: undefined,
 			salvagePosting: context
 				? { system: this.world.system.record, station: context.station }
 				: undefined,
@@ -20956,10 +21072,14 @@ class Game {
 	 * Banks the pending credit and the station's first-dock kind (#183 D7), and
 	 * records the capstone if this dock reached it (D8).
 	 */
-	private bankLadders(station: CarrierKey): void {
+	private bankLadders(station: CarrierKey, id: string): void {
 		this.adoptHoldings(
 			applyHoldEvent(this.holdings(), this.commerceWorld, {
 				kind: "dock",
+				arc: this.arcPlay(
+					stationOf(this.world.system, id),
+					holdSummary(this.commander, this.requests).capacityT,
+				),
 				galaxyIndex: this.world.system.record.galaxy,
 				station,
 				at: this.world.gameTime,
@@ -22016,6 +22136,8 @@ class Game {
 			entrustedT: entrustedTonnesAboard(this.requests),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
+			commitPending:
+				this.refinerySaving || this.saveStore?.commitUnsettled === true,
 			services: stationServices(
 				advanceTo(this.commerceWorld, this.world.gameTime),
 				context.galaxyIndex,
