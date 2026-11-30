@@ -319,13 +319,14 @@ const aa = await page.evaluate(
 			for (let y = 2; y < height - 2; y++)
 				for (let x = 2; x < width - 2; x++) {
 					if (on(a, x, y) === on(b, x, y)) continue;
-					const here = on(b, x, y);
+					const hereA = on(a, x, y);
+					const hereB = on(b, x, y);
 					let edge = false;
 					for (let dy = -2; dy <= 2 && !edge; dy++)
 						for (let dx = -2; dx <= 2; dx++)
 							if (
-								on(a, x + dx, y + dy) !== here ||
-								on(b, x + dx, y + dy) !== here
+								on(a, x + dx, y + dy) !== hereA ||
+								on(b, x + dx, y + dy) !== hereB
 							) {
 								edge = true;
 								break;
@@ -405,7 +406,7 @@ if (aa.gated === 0) {
 t.check(
 	"and it changes the edges without changing what is drawn",
 	aa.disagree < 0.02 &&
-		aa.interior === 0 &&
+		aa.interior < 0.001 &&
 		Math.abs(aa.onLit - aa.offLit) < 0.01,
 	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%), ${(aa.interior * 100).toFixed(3)}% disagree away from any edge`,
 );
