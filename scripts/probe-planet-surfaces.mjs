@@ -1417,6 +1417,7 @@ const sweepViews = async (body) => {
 					const g = window.__seelite;
 					const liveTime = g.world.gameTime;
 					try {
+						g.world.gameTime = time;
 						window.__viewBody(id, radii, lon);
 						const signature = window.__bodySignature(id, grid);
 						return {
@@ -1569,7 +1570,10 @@ const descriptorsAt = (weight) =>
  * does move along its orbit between the passes, but `__viewBody` re-derives the
  * camera from its current position and its current body-star axis, so the
  * motion is largely normalised out and what is left is the rasteriser plus
- * whatever the clock changed in a cloud deck.
+ * the remaining placement variation. The surface clock is held at
+ * `signatureTime` during each capture, so weather evolution between the two
+ * passes cannot be mistaken for render-repeat noise. The live clock is restored
+ * before the next animation frame.
  *
  * That makes it a *floor*, in the honest direction: it is the smallest
  * difference this instrument can call a difference, so a gap that clears it by
