@@ -68,14 +68,18 @@ test("arc rows show the lead's source, age and named destination and offer Drop 
 	const html = requestsBody(view);
 	expect(html).toContain("jobs posted here and jobs you have taken");
 	expect(requestsBody(view, true)).toContain("your jobs and the ones you kept");
-	expect(
-		requestsBody({
-			...view,
-			state: { ...view.state, arcsById: { a: arc, b: arc } },
-		}),
-	).toContain(
-		'</p><p class="lc-request-arc" data-live-arc="b" data-live-arc-status="open">',
-	);
+	const two = requestsBody({
+		...view,
+		state: { ...view.state, arcsById: { a: arc, b: arc } },
+	});
+	const rows = [...two.matchAll(/<p\b[^>]*>/g)]
+		.map((m) => m[0])
+		.filter((tag) => tag.includes("data-live-arc="));
+	expect(rows).toHaveLength(2);
+	expect(rows[0]).toContain('data-live-arc="a"');
+	expect(rows[1]).toContain('data-live-arc="b"');
+	expect(rows[1]).toContain('data-live-arc-status="open"');
+	expect(two.indexOf(rows[0])).toBeLessThan(two.indexOf(rows[1]));
 	expect(html).toContain('data-live-arc="arc&quot;id"');
 	expect(html).toContain("Why &lt;here&gt;?");
 	expect(html).toContain(

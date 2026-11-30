@@ -205,11 +205,12 @@ try {
 		.first()
 		.innerText();
 	const nowS = await page.evaluate(() => window.__seelite.requestsView().now);
-	const shown = threadText.match(
-		new RegExp(
-			`Lead from ${lead.current.source.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}, (\\d+)s old`,
-		),
-	);
+	const sourcePrefix = `Lead from ${lead.current.source}, `;
+	const sourceAt = threadText.indexOf(sourcePrefix);
+	const shown =
+		sourceAt < 0
+			? null
+			: threadText.slice(sourceAt + sourcePrefix.length).match(/^(\d+)s old/);
 	check(
 		"the Requests tab shows one thread: the question and the lead's source and age",
 		threadText.includes(lead.question) &&
