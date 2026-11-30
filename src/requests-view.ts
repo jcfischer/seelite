@@ -356,31 +356,92 @@ export const REQUESTS_STYLE = `
 .lc-request-cue { position: absolute; top: 13%; left: 3%; width: 285px; padding: 10px 12px; border-left: 2px solid #e5aa52; color: #ffe1a9; background: rgba(20,11,4,.83); font-size: 11px; }
 .lc-request-cue small { display: block; color: #cb8c51; margin-bottom: 5px; }
 .lc-request-cue strong { display: block; margin-bottom: 7px; }
+.lc-request-cue em { display: block; margin-top: 7px; color: #cb8c51; font-style: normal; }
+.lc-request-arc { margin: 0; }
+.lc-request-arc[data-live-arc-status="dormant"] { opacity: .55; filter: grayscale(.6); }
+.lc-request-trail { display: block; margin: 5px 0; color: #cb8c51; }
 #live-cockpit:not([data-live-head-look="forward"]) .lc-request-cue { display: none; }
 @media(max-width:750px) { .lc-request-layout { grid-template-columns: 1fr; gap: 18px; } .lc-request-details { border: 0; padding: 0; } }
 `;
-export function requestCue(view?: RequestsView): string {
-	const r = view?.state.trackedRequestId
-		? view.state.byId[view.state.trackedRequestId]
-		: null;
-	return r && !view?.docked
-		? `<aside class="lc-request-cue" data-live-request-cue><small>TRACKED REQUEST</small><strong>${esc(r.terms.title)}</strong>${esc(nextAction(r))}</aside>`
-		: "";
+export const TRAIL_STEPS = 3;
+
+type LiveArc = Extract<JournalArc, { current: unknown }>;
+
+export interface ArcThread {
+	id: string;
+	question: string;
+	status: "open" | "dormant";
+	trail: string[];
+	earlier: number;
+	now: string;
+	reaccept: string | null;
 }
-const arcLine = (
-	arc: Extract<JournalArc, { current: unknown }>,
+
+const stepTitle = (state: RequestsState, offerId: string): string =>
+	state.byId[offerId]?.terms.title ?? offerId;
+
+const leadLine = (
+	arc: LiveArc,
 	now: number,
 	stationName?: (ref: JobStationRef) => string | null,
-): string => {
-	if (arc.current.kind === "lead") {
-		const name =
-			arc.current.requesterName ?? stationName?.(arc.current.requester);
-		return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at ${name ?? "the station it names"}.`;
-	}
-	if (arc.status === "dormant")
-		return "Paused: its current step is cancelled. Accept the step again to wake it.";
-	return "Its current step is in progress.";
+): string | null => {
+	if (arc.current.kind !== "lead") return null;
+	const name =
+		arc.current.requesterName ?? stationName?.(arc.current.requester);
+	return `Lead from ${name ?? "the station it names"}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. ${arc.current.source}.`;
 };
+
+export function arcThreads(
+	view: Pick<RequestsView, "state" | "now" | "stationName">,
+): ArcThread[] {
+	const out: ArcThread[] = [];
+	for (const [id, arc] of Object.entries(view.state.arcsById)) {
+		if (arc.status !== "open" && arc.status !== "dormant") continue;
+		const finished = arc.finishedStepOfferIds;
+		const lead = leadLine(arc, view.now, view.stationName);
+		const step = arc.current.kind === "step" ? arc.current.offerId : null;
+		out.push({
+			id,
+			question: arc.question,
+			status: arc.status,
+			trail: finished
+				.slice(-TRAIL_STEPS)
+				.map((offerId) => stepTitle(view.state, offerId)),
+			earlier: Math.max(0, finished.length - TRAIL_STEPS),
+			now:
+				lead ??
+				(arc.status === "dormant"
+					? "Paused: its current step is cancelled. Accept the step again to wake it."
+					: "Its current step is in progress."),
+			reaccept: arc.status === "dormant" ? step : null,
+		});
+	}
+	return out;
+}
+
+export function arcQuestionOfStep(
+	state: RequestsState,
+	offerId: string,
+): string | null {
+	for (const arc of Object.values(state.arcsById))
+		if (
+			(arc.status === "open" || arc.status === "dormant") &&
+			arc.current.kind === "step" &&
+			arc.current.offerId === offerId
+		)
+			return arc.question;
+	return null;
+}
+
+export function requestCue(view?: RequestsView): string {
+	if (!view || view.docked) return "";
+	const r = view.state.trackedRequestId
+		? view.state.byId[view.state.trackedRequestId]
+		: null;
+	if (!r) return "";
+	const question = arcQuestionOfStep(view.state, r.offerId);
+	return `<aside class="lc-request-cue" data-live-request-cue><small>TRACKED REQUEST</small><strong>${esc(r.terms.title)}</strong>${esc(nextAction(r))}${question ? `<em data-live-request-cue-arc>${esc(question)}</em>` : ""}</aside>`;
+}
 
 export function requestsBody(view?: RequestsView, flight = false): string {
 	if (!view)
@@ -459,13 +520,16 @@ export function requestsBody(view?: RequestsView, flight = false): string {
 	const arcs =
 		tab === "past"
 			? ""
-			: Object.entries(state.arcsById)
-					.flatMap(([id, arc]) => {
-						if (arc.status !== "open" && arc.status !== "dormant") return [];
-						const where = arcLine(arc, view.now, view.stationName);
-						return [
-							`<p class="lc-request-arc" data-live-arc="${esc(id)}"><strong>${esc(arc.question)}</strong> ${esc(where)} ${button("drop-arc", id, "Drop arc")}</p>`,
-						];
+			: arcThreads(view)
+					.map((t) => {
+						const trail =
+							t.trail.length > 0
+								? `<span class="lc-request-trail" data-live-arc-trail>Done: ${t.earlier > 0 ? `${t.earlier} earlier, ` : ""}${t.trail.map((title) => `<span data-live-arc-done>${esc(title)}</span>`).join(" → ")}.</span> `
+								: "";
+						const reaccept = t.reaccept
+							? ` ${button("accept", t.reaccept, "Reaccept")}`
+							: "";
+						return `<p class="lc-request-arc" data-live-arc="${esc(t.id)}" data-live-arc-status="${t.status}"><strong>${esc(t.question)}</strong> ${trail}<span data-live-arc-now>${esc(t.now)}</span>${reaccept} ${button("drop-arc", t.id, "Drop arc")}</p>`;
 					})
 					.join("");
 	let details =

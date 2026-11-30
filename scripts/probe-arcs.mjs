@@ -194,6 +194,22 @@ try {
 		lead.current.source.length > 0 && lead.current.observedAt > 0,
 		`${lead.current.source} @ ${lead.current.observedAt}`,
 	);
+	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page
+		.locator(
+			'[data-live-station-console] [data-live-request-action="tab"][data-live-request-id="current"]',
+		)
+		.click();
+	const threadText = await page
+		.locator(`[data-live-station-console] [data-live-arc]`)
+		.first()
+		.innerText();
+	check(
+		"the Requests tab shows one thread: the question and the lead's source and age",
+		threadText.includes(lead.question) &&
+			/Lead from .+, \d+s old/.test(threadText),
+		threadText,
+	);
 	await page.screenshot({ path: `${out}/01-lead.png` });
 	const bonus = lead.answerPayoutCr;
 
@@ -251,6 +267,19 @@ try {
 		check(
 			"accepting the step moves the arc from lead to step",
 			taken.current.kind === "step" && taken.current.offerId === step.id,
+		);
+		const cue = await page.evaluate(async (id) => {
+			const g = window.__seelite;
+			g.actOnRequest("track", id);
+			const { requestCue } = await import("/src/requests-view.ts");
+			return requestCue({ ...g.requestsView(), docked: null });
+		}, step.id);
+		check(
+			"the tracked step's cue shows the arc's question as a second line",
+			cue.includes("data-live-request-cue-arc") &&
+				cue.includes(
+					lead.question.replace(/&/g, "&amp;").replace(/</g, "&lt;"),
+				),
 		);
 		const cargo = step.operand.kind !== "target";
 		if (!cargo)

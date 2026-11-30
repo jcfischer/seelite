@@ -18,7 +18,9 @@ import { bindSalvage } from "../src/jobs";
 import { derelictSlots } from "../src/derelict-slots";
 import {
 	aboardFor,
+	arcThreads,
 	deliverAction,
+	requestCue,
 	requestsBody,
 	type RequestsView,
 } from "../src/requests-view";
@@ -71,11 +73,13 @@ test("arc rows show the lead's source, age and named destination and offer Drop 
 			...view,
 			state: { ...view.state, arcsById: { a: arc, b: arc } },
 		}),
-	).toContain('</p><p class="lc-request-arc" data-live-arc="b">');
+	).toContain(
+		'</p><p class="lc-request-arc" data-live-arc="b" data-live-arc-status="open">',
+	);
 	expect(html).toContain('data-live-arc="arc&quot;id"');
 	expect(html).toContain("Why &lt;here&gt;?");
 	expect(html).toContain(
-		"Lead from Control &lt;East&gt;, 5s old. Dock at Port &lt;North&gt;.",
+		"Lead from Port &lt;North&gt;, 5s old. Control &lt;East&gt;.",
 	);
 	expect(html).toContain('data-live-request-action="drop-arc"');
 	expect(html).toContain("Drop arc");
@@ -89,7 +93,7 @@ test("arc rows show the lead's source, age and named destination and offer Drop 
 	if (arc.current.kind !== "lead") throw new Error();
 	const { requesterName: _, ...unnamed } = arc.current;
 	expect(body({ ...arc, current: unnamed })).toContain(
-		"Dock at the station it names.",
+		"Lead from the station it names, 5s old.",
 	);
 	expect(
 		body(
@@ -101,7 +105,7 @@ test("arc rows show the lead's source, age and named destination and offer Drop 
 				},
 			},
 		),
-	).toContain("Dock at Resolved &lt;Port&gt;.");
+	).toContain("Lead from Resolved &lt;Port&gt;, 5s old.");
 	expect(
 		body(arc, {
 			stationName: () => {
@@ -515,4 +519,98 @@ describe("the in-flight cue carries the same distinction", () => {
 		expect(cue).toMatch(/^Buy /);
 		expect(cue).not.toMatch(/aboard|in your hold/);
 	});
+});
+
+test("an arc thread lists the last three finished steps in order and the open lead", () => {
+	const step = (id: string) => ({ ...COURIER, id, title: `Step ${id}` });
+	const byId = Object.fromEntries(
+		["s1", "s2", "s3", "s4"].map((id) => [
+			id,
+			{ offerId: id, terms: step(id), status: "completed" },
+		]),
+	) as unknown as RequestsView["state"]["byId"];
+	const arc: JournalArc = {
+		status: "open",
+		question: "Who cut the line?",
+		answerPayoutCr: 100,
+		finishedStepOfferIds: ["s1", "s2", "s3", "s4"],
+		current: {
+			kind: "lead",
+			requester: COURIER.requester,
+			requesterName: "Port North",
+			source: "Control East",
+			observedAt: 10,
+		},
+	};
+	const [thread] = arcThreads({
+		state: { ...emptyRequests(), byId, arcsById: { a: arc } },
+		now: 14,
+	});
+	expect(thread.trail).toEqual(["Step s2", "Step s3", "Step s4"]);
+	expect(thread.earlier).toBe(1);
+	expect(thread.now).toContain("Lead from Port North, 4s old");
+	expect(thread.reaccept).toBeNull();
+});
+
+test("a dormant arc is greyed and offers Reaccept and Drop arc", () => {
+	const arc: JournalArc = {
+		status: "dormant",
+		question: "Why?",
+		answerPayoutCr: 100,
+		finishedStepOfferIds: [],
+		current: { kind: "step", offerId: "step" },
+	};
+	const html = requestsBody({
+		state: { ...emptyRequests(), arcsById: { a: arc } },
+		offers: [],
+		selectedId: null,
+		message: "",
+		revision: 1,
+		now: 0,
+		docked: null,
+		hold: null,
+		equipment: [],
+		tab: "current",
+	});
+	expect(html).toContain('data-live-arc-status="dormant"');
+	expect(html).toContain(
+		'data-live-request-action="accept" data-live-request-id="step"',
+	);
+	expect(html).toContain('data-live-request-action="drop-arc"');
+});
+
+test("the cue shows the arc's question under the next action, and nothing for an arc-less step", () => {
+	const r = {
+		offerId: COURIER.id,
+		terms: COURIER,
+		status: "accepted",
+	} as unknown as RequestsView["state"]["byId"][string];
+	const arc: JournalArc = {
+		status: "open",
+		question: "Why <so>?",
+		answerPayoutCr: 100,
+		finishedStepOfferIds: [],
+		current: { kind: "step", offerId: COURIER.id },
+	};
+	const view = (arcsById: RequestsView["state"]["arcsById"]): RequestsView => ({
+		state: {
+			...emptyRequests(),
+			byId: { [COURIER.id]: r },
+			trackedRequestId: COURIER.id,
+			arcsById,
+		},
+		offers: [],
+		selectedId: null,
+		message: "",
+		revision: 1,
+		now: 0,
+		docked: null,
+		hold: null,
+		equipment: [],
+		tab: "current",
+	});
+	expect(requestCue(view({ a: arc }))).toContain(
+		"<em data-live-request-cue-arc>Why &lt;so&gt;?</em>",
+	);
+	expect(requestCue(view({}))).not.toContain("<em");
 });
