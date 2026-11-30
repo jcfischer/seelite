@@ -328,7 +328,8 @@ const aa = await page.evaluate(
 					for (let dy = -1; dy <= 1; dy++)
 						for (let dx = -1; dx <= 1; dx++)
 							if ((dx || dy) && on(litIn, x + dx, y + dy)) body++;
-					let edge = body < 3;
+					if (body < 3) continue;
+					let edge = false;
 					let otherLit = 0;
 					let litInBoundary = false;
 					for (let dy = -edgeRadius; dy <= edgeRadius; dy++)
@@ -337,9 +338,7 @@ const aa = await page.evaluate(
 							if (!on(litIn, x + dx, y + dy)) litInBoundary = true;
 						}
 					const thin = (ax, ay) =>
-						(on(other, x - ax, y - ay) && on(other, x + ax, y + ay)) ||
-						(on(other, x - ax, y - ay) && on(other, x + 2 * ax, y + 2 * ay)) ||
-						(on(other, x - 2 * ax, y - 2 * ay) && on(other, x + ax, y + ay));
+						on(other, x - ax, y - ay) && on(other, x + ax, y + ay);
 					const cross = (ax, ay) =>
 						on(other, x - ax, y - ay) && on(other, x + ax, y + ay);
 					const area = (2 * edgeRadius + 1) ** 2;
@@ -355,13 +354,23 @@ const aa = await page.evaluate(
 						edge = true;
 					if (!edge) stray.add(y * width + x);
 				}
+			const minRegion = 8;
+			const seen = new Set();
 			let n = 0;
-			for (const k of stray) {
-				let touching = 0;
-				for (let dy = -1; dy <= 1; dy++)
-					for (let dx = -1; dx <= 1; dx++)
-						if ((dx || dy) && stray.has(k + dy * width + dx)) touching++;
-				if (touching >= 2) n++;
+			for (const start of stray) {
+				if (seen.has(start)) continue;
+				const region = [start];
+				seen.add(start);
+				for (let r = 0; r < region.length; r++)
+					for (let dy = -1; dy <= 1; dy++)
+						for (let dx = -1; dx <= 1; dx++) {
+							const k = region[r] + dy * width + dx;
+							if (stray.has(k) && !seen.has(k)) {
+								seen.add(k);
+								region.push(k);
+							}
+						}
+				if (region.length >= minRegion) n += region.length;
 			}
 			return n / (width * height);
 		};
