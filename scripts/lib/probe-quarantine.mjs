@@ -20,10 +20,6 @@
  */
 export const QUARANTINED = new Map([
 	[
-		"probe-outfitting.mjs",
-		"#1374 browseState cannot JSON.stringify the commander's BigInt amounts; red on main since 4ecf8d28",
-	],
-	[
 		"probe-death.mjs",
 		"#1170 warning-paint acceptance pending: post-death boot timeout on main and repaired head",
 	],
