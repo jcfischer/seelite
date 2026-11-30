@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HULL_SPECS } from "../src/hull";
+import type { FittedShip } from "../src/kill-credit";
 import {
 	type FittedModule,
 	type Loadout,
@@ -17,6 +18,7 @@ import {
 	judgeFit,
 	lighteningChain,
 	selectRaiderFit,
+	selectRaiderFitFromChain,
 	snapshotFit,
 	stockCourierShip,
 	strengthCeiling,
@@ -299,5 +301,100 @@ describe("the floor fit", () => {
 				);
 			}
 		}
+	});
+});
+
+describe("exhausted candidate chain policy", () => {
+	const courier = stockCourierShip();
+	const tooStrong: Loadout = {
+		plant,
+		h1: makeModule("military-laser", 2, "A"),
+		h2: makeModule("military-laser", 1, "A"),
+	};
+	const unarmed: Loadout = { plant };
+
+	test("production selection retains the floor for a synthetic weak interceptor hull", () => {
+		const original = HULL_SPECS.interceptor;
+		Object.defineProperty(HULL_SPECS, "interceptor", {
+			value: { ...original, integrity: 40, shieldPool: 40 },
+		});
+		try {
+			const pilot: FittedShip = {
+				hull: "interceptor",
+				loadout: stockLoadout("interceptor"),
+			};
+			for (let seed = 0; seed < 1000; seed++) {
+				const chain = lighteningChain(npcLoadout(RAIDER_HULL_ID, seed));
+				const pick = selectRaiderFit(seed, pilot);
+				const report = `synthetic weak interceptor [${describeFit(pilot.loadout)}] seed ${seed} raider [${describeFit(pick.loadout)}] survival=${pick.verdict.survivalS}s`;
+				expect(
+					chain.every((fit) => !judgeFit(fit, pilot).ok),
+					report,
+				).toBe(true);
+				expect(pick.loadout, report).toEqual(chain.at(-1)!);
+				expect(pick.step, report).toBe(chain.length - 1);
+				expect(pick.verdict, report).toEqual({
+					...judgeFit(pick.loadout, pilot),
+					ok: false,
+					kind: "floor-retained",
+				});
+				expect(pick.verdict.reason, report).toBe("short");
+				expect(pick.verdict.survivalS, report).toBeGreaterThan(0);
+				expect(pick.verdict.survivalS, report).toBeLessThan(SURVIVAL_MIN_S);
+			}
+		} finally {
+			Object.defineProperty(HULL_SPECS, "interceptor", { value: original });
+		}
+	});
+
+	test("retains the final candidate and its failed verdict when none passes", () => {
+		const pick = selectRaiderFitFromChain([tooStrong, unarmed], courier);
+		expect(pick.loadout).toBe(unarmed);
+		expect(pick.step).toBe(1);
+		expect(pick.kept).toBe(false);
+		expect(pick.verdict).toEqual({
+			...judgeFit(unarmed, courier),
+			ok: false,
+			kind: "floor-retained",
+		});
+		expect(pick.verdict.ok).toBe(false);
+		expect(pick.verdict.reason).toBe("long");
+		expect(pick.verdict.survivalS).toBe(Number.POSITIVE_INFINITY);
+	});
+
+	test("a one-candidate chain also records retention rather than success", () => {
+		const pick = selectRaiderFitFromChain([tooStrong], courier);
+		expect(pick.loadout).toBe(tooStrong);
+		expect(pick.kept).toBe(true);
+		expect(pick.step).toBe(0);
+		expect(pick.verdict.kind).toBe("floor-retained");
+		expect(pick.verdict.reason).toBe("strength");
+	});
+
+	test("retention preserves a finite survival time below the minimum", () => {
+		const pilot = interceptor;
+		const racked: Loadout = {
+			plant,
+			h1: makeModule("pulse-laser", 2, "D"),
+			h2: makeModule("missile-rack", 1),
+		};
+		const pick = selectRaiderFitFromChain([racked], pilot);
+		expect(pick.verdict.kind).toBe("floor-retained");
+		expect(pick.verdict.reason).toBe("short");
+		expect(pick.verdict.survivalS).toBe(survivalSeconds(racked, pilot));
+		expect(pick.verdict.survivalS).toBeGreaterThan(0);
+		expect(pick.verdict.survivalS).toBeLessThan(SURVIVAL_MIN_S);
+	});
+
+	test("stops at the first passing candidate and records a match", () => {
+		const floor = lighteningChain(tooStrong).at(-1)!;
+		const pick = selectRaiderFitFromChain([tooStrong, floor, unarmed], courier);
+		expect(pick.loadout).toBe(floor);
+		expect(pick.step).toBe(1);
+		expect(pick.verdict).toEqual({
+			...judgeFit(floor, courier),
+			ok: true,
+			kind: "matched",
+		});
 	});
 });
