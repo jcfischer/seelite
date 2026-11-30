@@ -24,7 +24,7 @@ import {
 	requestsBody,
 	type RequestsView,
 } from "../src/requests-view";
-import { nextAction } from "../src/requests";
+import { nextAction, type AcceptedRequest } from "../src/requests";
 import { emptyRequests } from "../src/requests";
 import type { JournalArc } from "../src/arc-journal";
 import type { CarrierKey } from "../src/carrier-key";
@@ -402,13 +402,13 @@ describe("what is aboard comes off the hold projection, not a second scan", () =
 });
 
 /** One accepted request, so a field added to `AcceptedRequest` is one edit. */
-const acceptedRequest = (offer: typeof COURIER) => ({
+const acceptedRequest = (offer: typeof COURIER): AcceptedRequest => ({
 	offerId: offer.id,
 	terms: offer,
 	acceptedAt: 0,
 	lastAcceptedAt: 0,
 	acceptanceOrdinal: 1,
-	status: "accepted" as const,
+	status: "accepted",
 	stageId: offer.stages[0],
 	evidence: [],
 	settledAt: null,
@@ -525,98 +525,198 @@ describe("the in-flight cue carries the same distinction", () => {
 	});
 });
 
-test("an arc thread lists the last three finished steps in order and the open lead", () => {
-	const step = (id: string) => ({ ...COURIER, id, title: `Step ${id}` });
-	const byId = Object.fromEntries(
-		["s1", "s2", "s3", "s4"].map((id) => [
+const arcView = (
+	state: Partial<RequestsView["state"]>,
+	extra: Partial<RequestsView> = {},
+): RequestsView => ({
+	state: { ...emptyRequests(), ...state },
+	offers: [],
+	selectedId: null,
+	message: "",
+	revision: 1,
+	now: 14,
+	docked: null,
+	hold: null,
+	equipment: [],
+	tab: "current",
+	...extra,
+});
+
+const arcRow = (html: string): string => {
+	const at = html.indexOf('<p class="lc-request-arc"');
+	return html.slice(at, html.indexOf("</p>", at) + 4);
+};
+
+const finishedSteps = (ids: string[]): RequestsView["state"]["byId"] =>
+	Object.fromEntries(
+		ids.map((id) => [
 			id,
-			{ offerId: id, terms: step(id), status: "completed" },
+			{
+				...acceptedRequest({ ...COURIER, id, title: `Step ${id}` }),
+				status: "completed" as const,
+			},
 		]),
-	) as unknown as RequestsView["state"]["byId"];
-	const arc: JournalArc = {
-		status: "open",
-		question: "Who cut the line?",
-		answerPayoutCr: 100,
-		finishedStepOfferIds: ["s1", "s2", "s3", "s4"],
-		current: {
-			kind: "lead",
-			requester: COURIER.requester,
-			requesterName: "Port North",
-			source: "Control East",
-			observedAt: 10,
-		},
-	};
-	const [thread] = arcThreads({
-		state: { ...emptyRequests(), byId, arcsById: { a: arc } },
-		now: 14,
-	});
-	expect(thread.trail).toEqual(["Step s2", "Step s3", "Step s4"]);
-	expect(thread.earlier).toBe(1);
-	expect(thread.now).toContain(
-		"Lead from Control East, 4s old. Dock at Port North.",
 	);
-	expect(thread.reaccept).toBeNull();
+
+type LiveJournalArc = Extract<JournalArc, { current: unknown }>;
+
+const openArc = (
+	finishedStepOfferIds: string[],
+	current: LiveJournalArc["current"] = {
+		kind: "lead",
+		requester: COURIER.requester,
+		requesterName: "Port North",
+		source: "Control East",
+		observedAt: 10,
+	},
+): LiveJournalArc => ({
+	status: "open",
+	question: "Who cut the line?",
+	answerPayoutCr: 100,
+	finishedStepOfferIds,
+	current,
 });
 
-test("a dormant arc is greyed and offers Reaccept and Drop arc", () => {
-	const arc: JournalArc = {
-		status: "dormant",
-		question: "Why?",
-		answerPayoutCr: 100,
-		finishedStepOfferIds: [],
-		current: { kind: "step", offerId: "step" },
-	};
-	const html = requestsBody({
-		state: { ...emptyRequests(), arcsById: { a: arc } },
-		offers: [],
-		selectedId: null,
-		message: "",
-		revision: 1,
-		now: 0,
-		docked: null,
-		hold: null,
-		equipment: [],
-		tab: "current",
+describe("an arc is one thread in the Requests tab", () => {
+	test("the thread lists the last three finished steps in order, the count before them, and the open lead", () => {
+		const ids = ["s1", "s2", "s3", "s4"];
+		const view = arcView({
+			byId: finishedSteps(ids),
+			arcsById: { a: openArc(ids) },
+		});
+		const [thread] = arcThreads(view);
+		expect(thread.trail).toEqual(["Step s2", "Step s3", "Step s4"]);
+		expect(thread.earlier).toBe(1);
+		expect(thread.now).toBe(
+			"Lead from Control East, 4s old. Dock at Port North.",
+		);
+		expect(thread.reaccept).toBeNull();
+		expect(arcRow(requestsBody(view))).toContain(
+			'<span class="lc-request-trail" data-live-arc-trail>Done: 1 earlier, <span data-live-arc-done>Step s2</span> → <span data-live-arc-done>Step s3</span> → <span data-live-arc-done>Step s4</span>.</span> <span data-live-arc-now>Lead from Control East, 4s old. Dock at Port North.</span>',
+		);
 	});
-	expect(html).toContain('data-live-arc-status="dormant"');
-	expect(html).toContain(
-		'data-live-request-action="accept" data-live-request-id="step"',
-	);
-	expect(html).toContain('data-live-request-action="drop-arc"');
+
+	test("a short trail names no earlier steps, and an arc with none finished shows no trail", () => {
+		const two = arcView({
+			byId: finishedSteps(["s1", "s2"]),
+			arcsById: { a: openArc(["s1", "s2"]) },
+		});
+		expect(arcRow(requestsBody(two))).toContain(
+			"Done: <span data-live-arc-done>Step s1</span> → <span data-live-arc-done>Step s2</span>.</span> ",
+		);
+		expect(requestsBody(two)).not.toContain("earlier");
+		const fresh = arcRow(
+			requestsBody(arcView({ arcsById: { a: openArc([]) } })),
+		);
+		expect(fresh).not.toContain("data-live-arc-trail");
+		expect(fresh).toContain(
+			"<strong>Who cut the line?</strong> <span data-live-arc-now>",
+		);
+	});
+
+	test("a finished step the board no longer holds is named by its offer id", () => {
+		const [thread] = arcThreads(
+			arcView({ arcsById: { a: openArc(["gone"]) } }),
+		);
+		expect(thread.trail).toEqual(["gone"]);
+	});
+
+	test("an open arc whose step is in progress offers no Reaccept", () => {
+		const view = arcView({
+			arcsById: { a: openArc([], { kind: "step", offerId: "step" }) },
+		});
+		expect(arcThreads(view)[0].reaccept).toBeNull();
+		const row = arcRow(requestsBody(view));
+		expect(row).toContain(
+			"<span data-live-arc-now>Its current step is in progress.</span> <button",
+		);
+		expect(row).not.toContain('data-live-request-action="accept"');
+	});
+
+	test("a dormant arc is greyed and offers Reaccept and Drop arc", () => {
+		const view = arcView({
+			arcsById: {
+				a: {
+					...openArc([], { kind: "step", offerId: "step" }),
+					status: "dormant",
+				},
+			},
+		});
+		expect(arcThreads(view)[0].reaccept).toBe("step");
+		const row = arcRow(requestsBody(view));
+		expect(row).toContain('data-live-arc-status="dormant"');
+		expect(row).toMatch(
+			/data-live-request-action="accept" data-live-request-id="step"[^>]*>Reaccept</,
+		);
+		expect(row).toContain('data-live-request-action="drop-arc"');
+	});
+
+	test("a dormant arc waiting on a lead has nothing to reaccept", () => {
+		const [thread] = arcThreads(
+			arcView({ arcsById: { a: { ...openArc([]), status: "dormant" } } }),
+		);
+		expect(thread.reaccept).toBeNull();
+	});
 });
 
-test("the cue shows the arc's question under the next action, and nothing for an arc-less step", () => {
-	const r = {
-		offerId: COURIER.id,
-		terms: COURIER,
-		status: "accepted",
-	} as unknown as RequestsView["state"]["byId"][string];
-	const arc: JournalArc = {
-		status: "open",
+describe("the tracked step's cue carries its arc's question", () => {
+	const tracked = acceptedRequest(COURIER);
+	const cueView = (
+		arcsById: RequestsView["state"]["arcsById"],
+		extra: Partial<RequestsView> = {},
+	) =>
+		arcView(
+			{
+				byId: { [COURIER.id]: tracked },
+				trackedRequestId: COURIER.id,
+				arcsById,
+			},
+			extra,
+		);
+	const step = (
+		status: "open" | "dormant",
+		offerId = COURIER.id,
+	): LiveJournalArc => ({
+		...openArc([], { kind: "step", offerId }),
 		question: "Why <so>?",
-		answerPayoutCr: 100,
-		finishedStepOfferIds: [],
-		current: { kind: "step", offerId: COURIER.id },
-	};
-	const view = (arcsById: RequestsView["state"]["arcsById"]): RequestsView => ({
-		state: {
-			...emptyRequests(),
-			byId: { [COURIER.id]: r },
-			trackedRequestId: COURIER.id,
-			arcsById,
-		},
-		offers: [],
-		selectedId: null,
-		message: "",
-		revision: 1,
-		now: 0,
-		docked: null,
-		hold: null,
-		equipment: [],
-		tab: "current",
+		status,
 	});
-	expect(requestCue(view({ a: arc }))).toContain(
-		"<em data-live-request-cue-arc>Why &lt;so&gt;?</em>",
-	);
-	expect(requestCue(view({}))).not.toContain("<em");
+	const plain = `<aside class="lc-request-cue" data-live-request-cue><small>TRACKED REQUEST</small><strong>${COURIER.title}</strong>${nextAction(tracked)}</aside>`;
+
+	test("the question sits under the next action for an open or a dormant arc", () => {
+		for (const status of ["open", "dormant"] as const)
+			expect(requestCue(cueView({ a: step(status) }))).toContain(
+				`${nextAction(tracked)}<em data-live-request-cue-arc>Why &lt;so&gt;?</em></aside>`,
+			);
+	});
+
+	test("a step no arc is waiting on shows one line as today", () => {
+		const answered: JournalArc = {
+			status: "answered",
+			question: "Done?",
+			answer: "yes",
+			stepCount: 2,
+		};
+		expect(requestCue(cueView({}))).toBe(plain);
+		expect(requestCue(cueView({ x: answered }))).toBe(plain);
+		expect(requestCue(cueView({ x: answered, a: step("open", "other") }))).toBe(
+			plain,
+		);
+		expect(requestCue(cueView({ x: answered, a: openArc([]) }))).toBe(plain);
+	});
+
+	test("there is no cue docked, untracked or without a board", () => {
+		expect(requestCue(undefined)).toBe("");
+		expect(
+			requestCue(cueView({ a: step("open") }, { docked: COURIER.requester })),
+		).toBe("");
+		expect(
+			requestCue(
+				arcView({
+					byId: { [COURIER.id]: tracked },
+					arcsById: { a: step("open") },
+				}),
+			),
+		).toBe("");
+	});
 });
