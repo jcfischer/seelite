@@ -194,6 +194,30 @@ try {
 		lead.current.source.length > 0 && lead.current.observedAt > 0,
 		`${lead.current.source} @ ${lead.current.observedAt}`,
 	);
+	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page
+		.locator(
+			'[data-live-station-console] [data-live-request-action="tab"][data-live-request-id="current"]',
+		)
+		.click();
+	const threads = page.locator(`[data-live-station-console] [data-live-arc]`);
+	const threadCount = await threads.count();
+	const threadText = await threads.first().innerText();
+	const nowS = await page.evaluate(() => window.__seelite.requestsView().now);
+	const sourcePrefix = `Lead from ${lead.current.source}, `;
+	const sourceAt = threadText.indexOf(sourcePrefix);
+	const shown =
+		sourceAt < 0
+			? null
+			: threadText.slice(sourceAt + sourcePrefix.length).match(/^(\d+)s old/);
+	check(
+		"the Requests tab shows one thread: the question and the lead's source and age",
+		threadCount === 1 &&
+			threadText.includes(lead.question) &&
+			shown !== null &&
+			Math.abs(Number(shown[1]) - (nowS - lead.current.observedAt)) <= 3,
+		`${threadCount} thread(s): ${threadText}`,
+	);
 	await page.screenshot({ path: `${out}/01-lead.png` });
 	const bonus = lead.answerPayoutCr;
 
@@ -251,6 +275,22 @@ try {
 		check(
 			"accepting the step moves the arc from lead to step",
 			taken.current.kind === "step" && taken.current.offerId === step.id,
+		);
+		const cue = await page.evaluate((id) => {
+			const g = window.__seelite;
+			g.actOnRequest("track", id);
+			if (g.dockPhase !== "flying") {
+				g.launch();
+				g.skipDockTraversal();
+				for (let i = 0; i < 120; i++) g.step(1 / 60);
+			}
+			g.updateCockpit();
+			return document.querySelector("[data-live-request-cue-arc]")?.textContent;
+		}, step.id);
+		check(
+			"the tracked step's cue shows the arc's question as a second line",
+			cue === lead.question,
+			String(cue),
 		);
 		const cargo = step.operand.kind !== "target";
 		if (!cargo)
