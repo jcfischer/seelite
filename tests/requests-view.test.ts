@@ -22,6 +22,7 @@ import {
 	deliverAction,
 	requestCue,
 	requestsBody,
+	type LiveArc,
 	type RequestsView,
 } from "../src/requests-view";
 import { nextAction, type AcceptedRequest } from "../src/requests";
@@ -558,18 +559,16 @@ const finishedSteps = (ids: string[]): RequestsView["state"]["byId"] =>
 		]),
 	);
 
-type LiveJournalArc = Extract<JournalArc, { current: unknown }>;
-
 const openArc = (
 	finishedStepOfferIds: string[],
-	current: LiveJournalArc["current"] = {
+	current: LiveArc["current"] = {
 		kind: "lead",
 		requester: COURIER.requester,
 		requesterName: "Port North",
 		source: "Control East",
 		observedAt: 10,
 	},
-): LiveJournalArc => ({
+): LiveArc => ({
 	status: "open",
 	question: "Who cut the line?",
 	answerPayoutCr: 100,
@@ -673,10 +672,7 @@ describe("the tracked step's cue carries its arc's question", () => {
 			},
 			extra,
 		);
-	const step = (
-		status: "open" | "dormant",
-		offerId = COURIER.id,
-	): LiveJournalArc => ({
+	const step = (status: "open" | "dormant", offerId = COURIER.id): LiveArc => ({
 		...openArc([], { kind: "step", offerId }),
 		question: "Why <so>?",
 		status,

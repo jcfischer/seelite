@@ -200,10 +200,9 @@ try {
 			'[data-live-station-console] [data-live-request-action="tab"][data-live-request-id="current"]',
 		)
 		.click();
-	const threadText = await page
-		.locator(`[data-live-station-console] [data-live-arc]`)
-		.first()
-		.innerText();
+	const threads = page.locator(`[data-live-station-console] [data-live-arc]`);
+	const threadCount = await threads.count();
+	const threadText = await threads.first().innerText();
 	const nowS = await page.evaluate(() => window.__seelite.requestsView().now);
 	const sourcePrefix = `Lead from ${lead.current.source}, `;
 	const sourceAt = threadText.indexOf(sourcePrefix);
@@ -213,10 +212,11 @@ try {
 			: threadText.slice(sourceAt + sourcePrefix.length).match(/^(\d+)s old/);
 	check(
 		"the Requests tab shows one thread: the question and the lead's source and age",
-		threadText.includes(lead.question) &&
+		threadCount === 1 &&
+			threadText.includes(lead.question) &&
 			shown !== null &&
 			Math.abs(Number(shown[1]) - (nowS - lead.current.observedAt)) <= 3,
-		threadText,
+		`${threadCount} thread(s): ${threadText}`,
 	);
 	await page.screenshot({ path: `${out}/01-lead.png` });
 	const bonus = lead.answerPayoutCr;

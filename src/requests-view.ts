@@ -365,7 +365,11 @@ export const REQUESTS_STYLE = `
 `;
 export const TRAIL_STEPS = 3;
 
-type LiveArc = Extract<JournalArc, { current: unknown }>;
+/** An arc still being walked: open, or dormant until its step is reaccepted. */
+export type LiveArc = Extract<JournalArc, { current: unknown }>;
+
+const isLiveArc = (arc: JournalArc): arc is LiveArc =>
+	arc.status === "open" || arc.status === "dormant";
 
 export interface ArcThread {
 	id: string;
@@ -396,7 +400,7 @@ export function arcThreads(
 ): ArcThread[] {
 	const out: ArcThread[] = [];
 	for (const [id, arc] of Object.entries(view.state.arcsById)) {
-		if (arc.status !== "open" && arc.status !== "dormant") continue;
+		if (!isLiveArc(arc)) continue;
 		const finished = arc.finishedStepOfferIds;
 		const lead = leadLine(arc, view.now, view.stationName);
 		const step = arc.current.kind === "step" ? arc.current.offerId : null;
@@ -425,7 +429,7 @@ export function arcQuestionOfStep(
 ): string | null {
 	for (const arc of Object.values(state.arcsById))
 		if (
-			(arc.status === "open" || arc.status === "dormant") &&
+			isLiveArc(arc) &&
 			// Stryker disable next-line ConditionalExpression: a lead's ArcCurrent has no offerId, so the next comparison is already false for it
 			arc.current.kind === "step" &&
 			arc.current.offerId === offerId
