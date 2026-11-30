@@ -316,19 +316,22 @@ const aa = await page.evaluate(
 			const { width, height } = a;
 			const on = (img, x, y) => luma(img.data, (y * width + x) * 4) > 8;
 			const edgeRadius = 2;
+			const clearlyLit = 16;
 			let n = 0;
 			for (let y = edgeRadius; y < height - edgeRadius; y++)
 				for (let x = edgeRadius; x < width - edgeRadius; x++) {
 					if (on(a, x, y) === on(b, x, y)) continue;
-					const hereA = on(a, x, y);
-					const hereB = on(b, x, y);
-					let edge = false;
+					const litIn = on(a, x, y) ? a : b;
+					const other = litIn === a ? b : a;
+					if (luma(litIn.data, (y * width + x) * 4) <= clearlyLit) continue;
+					let body = 0;
+					for (let dy = -1; dy <= 1; dy++)
+						for (let dx = -1; dx <= 1; dx++)
+							if ((dx || dy) && on(litIn, x + dx, y + dy)) body++;
+					let edge = body < 3;
 					for (let dy = -edgeRadius; dy <= edgeRadius && !edge; dy++)
 						for (let dx = -edgeRadius; dx <= edgeRadius; dx++)
-							if (
-								on(a, x + dx, y + dy) !== hereA ||
-								on(b, x + dx, y + dy) !== hereB
-							) {
+							if (on(other, x + dx, y + dy)) {
 								edge = true;
 								break;
 							}
@@ -407,7 +410,7 @@ if (aa.gated === 0) {
 t.check(
 	"and it changes the edges without changing what is drawn",
 	aa.disagree < 0.02 &&
-		aa.interior < 0.0001 &&
+		aa.interior === 0 &&
 		Math.abs(aa.onLit - aa.offLit) < 0.01,
 	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%), ${(aa.interior * 100).toFixed(3)}% disagree away from any edge`,
 );
