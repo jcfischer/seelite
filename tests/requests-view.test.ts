@@ -79,7 +79,7 @@ test("arc rows show the lead's source, age and named destination and offer Drop 
 	expect(html).toContain('data-live-arc="arc&quot;id"');
 	expect(html).toContain("Why &lt;here&gt;?");
 	expect(html).toContain(
-		"Lead from Port &lt;North&gt;, 5s old. Control &lt;East&gt;.",
+		"Lead from Control &lt;East&gt;, 5s old. Dock at Port &lt;North&gt;.",
 	);
 	expect(html).toContain('data-live-request-action="drop-arc"');
 	expect(html).toContain("Drop arc");
@@ -93,7 +93,7 @@ test("arc rows show the lead's source, age and named destination and offer Drop 
 	if (arc.current.kind !== "lead") throw new Error();
 	const { requesterName: _, ...unnamed } = arc.current;
 	expect(body({ ...arc, current: unnamed })).toContain(
-		"Lead from the station it names, 5s old.",
+		"Lead from Control &lt;East&gt;, 5s old. Dock at the station it names.",
 	);
 	expect(
 		body(
@@ -105,7 +105,7 @@ test("arc rows show the lead's source, age and named destination and offer Drop 
 				},
 			},
 		),
-	).toContain("Lead from Resolved &lt;Port&gt;, 5s old.");
+	).toContain("Dock at Resolved &lt;Port&gt;.");
 	expect(
 		body(arc, {
 			stationName: () => {
@@ -548,7 +548,9 @@ test("an arc thread lists the last three finished steps in order and the open le
 	});
 	expect(thread.trail).toEqual(["Step s2", "Step s3", "Step s4"]);
 	expect(thread.earlier).toBe(1);
-	expect(thread.now).toContain("Lead from Port North, 4s old");
+	expect(thread.now).toContain(
+		"Lead from Control East, 4s old. Dock at Port North.",
+	);
 	expect(thread.reaccept).toBeNull();
 });
 

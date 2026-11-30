@@ -204,10 +204,17 @@ try {
 		.locator(`[data-live-station-console] [data-live-arc]`)
 		.first()
 		.innerText();
+	const nowS = await page.evaluate(() => window.__seelite.requestsView().now);
+	const shown = threadText.match(
+		new RegExp(
+			`Lead from ${lead.current.source.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}, (\\d+)s old`,
+		),
+	);
 	check(
 		"the Requests tab shows one thread: the question and the lead's source and age",
 		threadText.includes(lead.question) &&
-			/Lead from .+, \d+s old/.test(threadText),
+			shown !== null &&
+			Math.abs(Number(shown[1]) - (nowS - lead.current.observedAt)) <= 3,
 		threadText,
 	);
 	await page.screenshot({ path: `${out}/01-lead.png` });
@@ -268,18 +275,21 @@ try {
 			"accepting the step moves the arc from lead to step",
 			taken.current.kind === "step" && taken.current.offerId === step.id,
 		);
-		const cue = await page.evaluate(async (id) => {
+		const cue = await page.evaluate((id) => {
 			const g = window.__seelite;
 			g.actOnRequest("track", id);
-			const { requestCue } = await import("/src/requests-view.ts");
-			return requestCue({ ...g.requestsView(), docked: null });
+			if (g.dockPhase !== "flying") {
+				g.launch();
+				g.skipDockTraversal();
+				for (let i = 0; i < 120; i++) g.step(1 / 60);
+			}
+			g.updateCockpit();
+			return document.querySelector("[data-live-request-cue-arc]")?.textContent;
 		}, step.id);
 		check(
 			"the tracked step's cue shows the arc's question as a second line",
-			cue.includes("data-live-request-cue-arc") &&
-				cue.includes(
-					lead.question.replace(/&/g, "&amp;").replace(/</g, "&lt;"),
-				),
+			cue === lead.question,
+			String(cue),
 		);
 		const cargo = step.operand.kind !== "target";
 		if (!cargo)

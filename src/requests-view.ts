@@ -388,7 +388,7 @@ const leadLine = (
 	if (arc.current.kind !== "lead") return null;
 	const name =
 		arc.current.requesterName ?? stationName?.(arc.current.requester);
-	return `Lead from ${name ?? "the station it names"}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. ${arc.current.source}.`;
+	return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at ${name ?? "the station it names"}.`;
 };
 
 export function arcThreads(
