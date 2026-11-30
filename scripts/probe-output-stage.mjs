@@ -337,42 +337,22 @@ const aa = await page.evaluate(
 							if (on(other, x + dx, y + dy)) otherLit++;
 							if (!on(litIn, x + dx, y + dy)) litInBoundary = true;
 						}
-					const thin = (ax, ay) =>
-						on(other, x - ax, y - ay) && on(other, x + ax, y + ay);
-					const cross = (ax, ay) =>
+					const opposedLit = (ax, ay) =>
 						on(other, x - ax, y - ay) && on(other, x + ax, y + ay);
 					const area = (2 * edgeRadius + 1) ** 2;
 					if (
 						otherLit > 0 &&
 						(litInBoundary ||
 							otherLit * 2 <= area ||
-							thin(1, 0) ||
-							thin(0, 1) ||
-							cross(1, 1) ||
-							cross(1, -1))
+							opposedLit(1, 0) ||
+							opposedLit(0, 1) ||
+							opposedLit(1, 1) ||
+							opposedLit(1, -1))
 					)
 						edge = true;
 					if (!edge) stray.add(y * width + x);
 				}
-			const minRegion = 8;
-			const seen = new Set();
-			let n = 0;
-			for (const start of stray) {
-				if (seen.has(start)) continue;
-				const region = [start];
-				seen.add(start);
-				for (let r = 0; r < region.length; r++)
-					for (let dy = -1; dy <= 1; dy++)
-						for (let dx = -1; dx <= 1; dx++) {
-							const k = region[r] + dy * width + dx;
-							if (stray.has(k) && !seen.has(k)) {
-								seen.add(k);
-								region.push(k);
-							}
-						}
-				if (region.length >= minRegion) n += region.length;
-			}
-			return n / (width * height);
+			return stray.size / (width * height);
 		};
 
 		const lit = (img) => {
@@ -445,7 +425,7 @@ if (aa.gated === 0) {
 t.check(
 	"and it changes the edges without changing what is drawn",
 	aa.disagree < 0.02 &&
-		aa.interior === 0 &&
+		aa.interior < 0.00005 &&
 		Math.abs(aa.onLit - aa.offLit) < 0.01,
 	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%), ${(aa.interior * 100).toFixed(3)}% disagree away from any edge`,
 );
