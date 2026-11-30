@@ -1402,20 +1402,33 @@ check(
  * every other body: it is drawn, and it is drawn by the `star` class.
  */
 const lit = spheres.filter((b) => b.kind !== "star");
+const signatureTime = await page.evaluate(
+	() => window.__seelite.world.gameTime,
+);
 /** One body, measured once at each viewing longitude. The initial pass and the
  *  repeat pass are the same sweep, so the floor is measured by the instrument
  *  it is a floor for. */
 const sweepViews = async (body) => {
 	const views = [];
 	for (const longitude of LONGITUDES) {
-		await page.evaluate(
-			([id, radii, lon]) => window.__viewBody(id, radii, lon),
-			[body.id, READ_RADII, longitude],
-		);
 		views.push(
 			await page.evaluate(
-				([id, grid]) => window.__bodySignature(id, grid),
-				[body.id, GRID],
+				([id, radii, lon, grid, time]) => {
+					const g = window.__seelite;
+					const liveTime = g.world.gameTime;
+					try {
+						g.world.gameTime = time;
+						window.__viewBody(id, radii, lon);
+						const signature = window.__bodySignature(id, grid);
+						return {
+							...signature,
+							time: g.bodyVisuals.get(id).uniforms.time.value,
+						};
+					} finally {
+						g.world.gameTime = liveTime;
+					}
+				},
+				[body.id, READ_RADII, longitude, GRID, signatureTime],
 			),
 		);
 	}
@@ -1557,7 +1570,10 @@ const descriptorsAt = (weight) =>
  * does move along its orbit between the passes, but `__viewBody` re-derives the
  * camera from its current position and its current body-star axis, so the
  * motion is largely normalised out and what is left is the rasteriser plus
- * whatever the clock changed in a cloud deck.
+ * the remaining placement variation. The surface clock is held at
+ * `signatureTime` during each capture, so weather evolution between the two
+ * passes cannot be mistaken for render-repeat noise. The live clock is restored
+ * before the next animation frame.
  *
  * That makes it a *floor*, in the honest direction: it is the smallest
  * difference this instrument can call a difference, so a gap that clears it by
@@ -1576,7 +1592,27 @@ const noiseBodies = usable;
 // The second reading is taken once and kept, so the floor can be re-derived at
 // any weight from the same pixels. Re-measuring per weight would fold the
 // browser's own variation into the sweep and confound the two.
-for (const body of noiseBodies) body.repeat = await repeatOf(body);
+const REPEAT_CLOCK_GAP = 30;
+await page.evaluate((dt) => {
+	window.__seelite.world.gameTime += dt;
+}, REPEAT_CLOCK_GAP);
+try {
+	for (const body of noiseBodies) body.repeat = await repeatOf(body);
+} finally {
+	await page.evaluate((dt) => {
+		window.__seelite.world.gameTime -= dt;
+	}, REPEAT_CLOCK_GAP);
+}
+check(
+	"signature sweeps render at one clock despite time passing between repeats",
+	noiseBodies.length > 0 &&
+		noiseBodies.every((body) =>
+			[...body.views, ...body.repeat].every(
+				(view) => view.time === signatureTime,
+			),
+		),
+	`all initial and repeat views at ${signatureTime.toFixed(3)}s, with a ${REPEAT_CLOCK_GAP}s repeat gap`,
+);
 
 /**
  * The floor, **at the weight being asked about**.
