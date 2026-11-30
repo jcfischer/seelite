@@ -317,7 +317,7 @@ const aa = await page.evaluate(
 			const on = (img, x, y) => luma(img.data, (y * width + x) * 4) > 8;
 			const edgeRadius = 2;
 			const clearlyLit = 16;
-			let n = 0;
+			const stray = new Set();
 			for (let y = edgeRadius; y < height - edgeRadius; y++)
 				for (let x = edgeRadius; x < width - edgeRadius; x++) {
 					if (on(a, x, y) === on(b, x, y)) continue;
@@ -329,14 +329,40 @@ const aa = await page.evaluate(
 						for (let dx = -1; dx <= 1; dx++)
 							if ((dx || dy) && on(litIn, x + dx, y + dy)) body++;
 					let edge = body < 3;
-					for (let dy = -edgeRadius; dy <= edgeRadius && !edge; dy++)
-						for (let dx = -edgeRadius; dx <= edgeRadius; dx++)
-							if (on(other, x + dx, y + dy)) {
-								edge = true;
-								break;
-							}
-					if (!edge) n++;
+					let otherLit = 0;
+					let litInBoundary = false;
+					for (let dy = -edgeRadius; dy <= edgeRadius; dy++)
+						for (let dx = -edgeRadius; dx <= edgeRadius; dx++) {
+							if (on(other, x + dx, y + dy)) otherLit++;
+							if (!on(litIn, x + dx, y + dy)) litInBoundary = true;
+						}
+					const thin = (ax, ay) =>
+						(on(other, x - ax, y - ay) && on(other, x + ax, y + ay)) ||
+						(on(other, x - ax, y - ay) && on(other, x + 2 * ax, y + 2 * ay)) ||
+						(on(other, x - 2 * ax, y - 2 * ay) && on(other, x + ax, y + ay));
+					const cross = (ax, ay) =>
+						on(other, x - ax, y - ay) && on(other, x + ax, y + ay);
+					const area = (2 * edgeRadius + 1) ** 2;
+					if (
+						otherLit > 0 &&
+						(litInBoundary ||
+							otherLit * 2 <= area ||
+							thin(1, 0) ||
+							thin(0, 1) ||
+							cross(1, 1) ||
+							cross(1, -1))
+					)
+						edge = true;
+					if (!edge) stray.add(y * width + x);
 				}
+			let n = 0;
+			for (const k of stray) {
+				let touching = 0;
+				for (let dy = -1; dy <= 1; dy++)
+					for (let dx = -1; dx <= 1; dx++)
+						if ((dx || dy) && stray.has(k + dy * width + dx)) touching++;
+				if (touching >= 2) n++;
+			}
 			return n / (width * height);
 		};
 
