@@ -312,6 +312,49 @@ const aa = await page.evaluate(
 		 *  every pass, which is a way to lose the far layer that only bites with
 		 *  antialiasing on: the setting that is off by default and that no other
 		 *  probe exercises. */
+		const interiorDisagreement = (a, b) => {
+			const { width, height } = a;
+			const on = (img, x, y) => luma(img.data, (y * width + x) * 4) > 8;
+			const edgeRadius = 2;
+			const clearlyLit = 16;
+			const stray = new Set();
+			for (let y = edgeRadius; y < height - edgeRadius; y++)
+				for (let x = edgeRadius; x < width - edgeRadius; x++) {
+					if (on(a, x, y) === on(b, x, y)) continue;
+					const litIn = on(a, x, y) ? a : b;
+					const other = litIn === a ? b : a;
+					if (luma(litIn.data, (y * width + x) * 4) <= clearlyLit) continue;
+					let body = 0;
+					for (let dy = -1; dy <= 1; dy++)
+						for (let dx = -1; dx <= 1; dx++)
+							if ((dx || dy) && on(litIn, x + dx, y + dy)) body++;
+					if (body < 3) continue;
+					let edge = false;
+					let otherLit = 0;
+					let litInBoundary = false;
+					for (let dy = -edgeRadius; dy <= edgeRadius; dy++)
+						for (let dx = -edgeRadius; dx <= edgeRadius; dx++) {
+							if (on(other, x + dx, y + dy)) otherLit++;
+							if (!on(litIn, x + dx, y + dy)) litInBoundary = true;
+						}
+					const opposedLit = (ax, ay) =>
+						on(other, x - ax, y - ay) && on(other, x + ax, y + ay);
+					const area = (2 * edgeRadius + 1) ** 2;
+					if (
+						otherLit > 0 &&
+						(litInBoundary ||
+							otherLit * 2 <= area ||
+							opposedLit(1, 0) ||
+							opposedLit(0, 1) ||
+							opposedLit(1, 1) ||
+							opposedLit(1, -1))
+					)
+						edge = true;
+					if (!edge) stray.add(y * width + x);
+				}
+			return stray.size / (width * height);
+		};
+
 		const lit = (img) => {
 			let n = 0;
 			for (let i = 0; i < img.data.length; i += 4)
@@ -353,10 +396,11 @@ const aa = await page.evaluate(
 		const off = intermediates(plain);
 		const offLit = lit(plain);
 		const disagree = disagreement(first, plain);
+		const interior = interiorDisagreement(first, plain);
 		const pixels = first.width * first.height;
 		// Back to the player's row, not to the count this arm used.
 		g.setComposerSamples();
-		return { on, off, onLit, offLit, disagree, gated, pixels };
+		return { on, off, onLit, offLit, disagree, interior, gated, pixels };
 	},
 	[EDGE_STEP, EDGE_MARGIN, STRONGEST],
 );
@@ -380,8 +424,10 @@ if (aa.gated === 0) {
 }
 t.check(
 	"and it changes the edges without changing what is drawn",
-	aa.disagree < 0.01,
-	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%)`,
+	aa.disagree < 0.02 &&
+		aa.interior < 0.00005 &&
+		Math.abs(aa.onLit - aa.offLit) < 0.01,
+	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%), ${(aa.interior * 100).toFixed(3)}% disagree away from any edge`,
 );
 
 // ── the vignette: the same lit frame, the dial moved and nothing else ───────
