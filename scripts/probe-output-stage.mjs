@@ -261,13 +261,10 @@ t.check(
 	`default antialias is ${gate.was}`,
 );
 
-// ── antialiasing: the same frame, samples moved and nothing else ─────────────
+// ── antialiasing: the same frame, samples moved, on a far-layer body ────────
 await page.evaluate(
-	([id, radii]) =>
-		window.__viewAlongAxis(id, window.__radiusOf(id) * radii, {
-			comoving: true,
-		}),
-	[STATION, STATION_RADII],
+	([id, radii, deg]) => window.__sunOffset(id, radii, deg),
+	[PLANET, PLANET_RADII, PLANET_SUN_DEG],
 );
 await page.evaluate(() => {
 	window.__seelite.view = "cockpit";
@@ -311,7 +308,17 @@ const aa = await page.evaluate(
 		 *  resolve off invalidates the multisampled framebuffer's depth after
 		 *  every pass, which is a way to lose the far layer that only bites with
 		 *  antialiasing on: the setting that is off by default and that no other
-		 *  probe exercises. */
+		 *  probe exercises.
+		 *
+		 *  **The frame is aimed at a body in the far layer, and the bound is a
+		 *  percent of the frame because a lost layer is a whole object.** Framed
+		 *  on the station (node #1390's predecessor) every far body is off screen
+		 *  and the whole far pass can vanish without moving this number by 0.01%;
+		 *  at `PLANET_RADII` the disk is beyond `HANDOFF_KM`, fills 2.7% of the
+		 *  frame and is drawn by that pass. A sub-percent change is below this
+		 *  bound on purpose: the failure is a layer, not a feature, and chasing
+		 *  smaller shapes was #919's interior heuristic, which the depth resolve
+		 *  and antialiasing do not produce. */
 		const lit = (img) => {
 			let n = 0;
 			for (let i = 0; i < img.data.length; i += 4)
@@ -379,17 +386,28 @@ if (aa.gated === 0) {
 	);
 }
 t.check(
-	"and it changes the edges without changing what is drawn",
+	"and it changes the edges without losing the far layer",
 	aa.disagree < 0.02 && Math.abs(aa.onLit - aa.offLit) < 0.01,
 	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%)`,
 );
 
+await page.evaluate(
+	([id, radii]) =>
+		window.__viewAlongAxis(id, window.__radiusOf(id) * radii, {
+			comoving: true,
+		}),
+	[STATION, STATION_RADII],
+);
+await page.evaluate(() => {
+	window.__seelite.view = "cockpit";
+});
+
 // ── the vignette: the same lit frame, the dial moved and nothing else ───────
-// **Before the planet framing, and that is the whole of why it is here.** The
-// check is that a corner gets darker, and 15% of black is black: framed on a
-// planet the corners are empty sky, and the check would pass on a vignette that
-// was never applied. The station framing is in cockpit view, so the corners are
-// the lit cabin.
+// **The station, and that is the whole of why it is placed here.** The check
+// is that a corner gets darker, and 15% of black is black: framed on a planet
+// the corners can be empty sky, and the check would pass on a vignette that was
+// never applied. The station framing is in cockpit view, so the corners are the
+// lit cabin; the antialias block above leaves the planet, so this re-places.
 const vignette = await page.evaluate(() => {
 	const g = window.__seelite;
 	const { frame, luma } = window.__outputStage;
