@@ -261,13 +261,10 @@ t.check(
 	`default antialias is ${gate.was}`,
 );
 
-// ── antialiasing: the same frame, samples moved and nothing else ─────────────
+// ── antialiasing: the same frame, samples moved, on a far-layer body ────────
 await page.evaluate(
-	([id, radii]) =>
-		window.__viewAlongAxis(id, window.__radiusOf(id) * radii, {
-			comoving: true,
-		}),
-	[STATION, STATION_RADII],
+	([id, radii, deg]) => window.__sunOffset(id, radii, deg),
+	[PLANET, PLANET_RADII, PLANET_SUN_DEG],
 );
 await page.evaluate(() => {
 	window.__seelite.view = "cockpit";
@@ -311,50 +308,17 @@ const aa = await page.evaluate(
 		 *  resolve off invalidates the multisampled framebuffer's depth after
 		 *  every pass, which is a way to lose the far layer that only bites with
 		 *  antialiasing on: the setting that is off by default and that no other
-		 *  probe exercises. */
-		const interiorDisagreement = (a, b) => {
-			const { width, height } = a;
-			const on = (img, x, y) => luma(img.data, (y * width + x) * 4) > 8;
-			const edgeRadius = 2;
-			const clearlyLit = 16;
-			const stray = new Set();
-			for (let y = edgeRadius; y < height - edgeRadius; y++)
-				for (let x = edgeRadius; x < width - edgeRadius; x++) {
-					if (on(a, x, y) === on(b, x, y)) continue;
-					const litIn = on(a, x, y) ? a : b;
-					const other = litIn === a ? b : a;
-					if (luma(litIn.data, (y * width + x) * 4) <= clearlyLit) continue;
-					let body = 0;
-					for (let dy = -1; dy <= 1; dy++)
-						for (let dx = -1; dx <= 1; dx++)
-							if ((dx || dy) && on(litIn, x + dx, y + dy)) body++;
-					if (body < 3) continue;
-					let edge = false;
-					let otherLit = 0;
-					let litInBoundary = false;
-					for (let dy = -edgeRadius; dy <= edgeRadius; dy++)
-						for (let dx = -edgeRadius; dx <= edgeRadius; dx++) {
-							if (on(other, x + dx, y + dy)) otherLit++;
-							if (!on(litIn, x + dx, y + dy)) litInBoundary = true;
-						}
-					const opposedLit = (ax, ay) =>
-						on(other, x - ax, y - ay) && on(other, x + ax, y + ay);
-					const area = (2 * edgeRadius + 1) ** 2;
-					if (
-						otherLit > 0 &&
-						(litInBoundary ||
-							otherLit * 2 <= area ||
-							opposedLit(1, 0) ||
-							opposedLit(0, 1) ||
-							opposedLit(1, 1) ||
-							opposedLit(1, -1))
-					)
-						edge = true;
-					if (!edge) stray.add(y * width + x);
-				}
-			return stray.size / (width * height);
-		};
-
+		 *  probe exercises.
+		 *
+		 *  **The frame is aimed at a body in the far layer, and the bound is a
+		 *  percent of the frame because a lost layer is a whole object.** Framed
+		 *  on the station (node #1390's predecessor) every far body is off screen
+		 *  and the whole far pass can vanish without moving this number by 0.01%;
+		 *  at `PLANET_RADII` the disk is beyond `HANDOFF_KM`, fills 2.7% of the
+		 *  frame and is drawn by that pass. A sub-percent change is below this
+		 *  bound on purpose: the failure is a layer, not a feature, and chasing
+		 *  smaller shapes was #919's interior heuristic, which the depth resolve
+		 *  and antialiasing do not produce. */
 		const lit = (img) => {
 			let n = 0;
 			for (let i = 0; i < img.data.length; i += 4)
@@ -396,11 +360,10 @@ const aa = await page.evaluate(
 		const off = intermediates(plain);
 		const offLit = lit(plain);
 		const disagree = disagreement(first, plain);
-		const interior = interiorDisagreement(first, plain);
 		const pixels = first.width * first.height;
 		// Back to the player's row, not to the count this arm used.
 		g.setComposerSamples();
-		return { on, off, onLit, offLit, disagree, interior, gated, pixels };
+		return { on, off, onLit, offLit, disagree, gated, pixels };
 	},
 	[EDGE_STEP, EDGE_MARGIN, STRONGEST],
 );
@@ -423,19 +386,28 @@ if (aa.gated === 0) {
 	);
 }
 t.check(
-	"and it changes the edges without changing what is drawn",
-	aa.disagree < 0.02 &&
-		aa.interior < 0.00005 &&
-		Math.abs(aa.onLit - aa.offLit) < 0.01,
-	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%), ${(aa.interior * 100).toFixed(3)}% disagree away from any edge`,
+	"and it changes the edges without losing the far layer",
+	aa.disagree < 0.02 && Math.abs(aa.onLit - aa.offLit) < 0.01,
+	`${(aa.disagree * 100).toFixed(2)}% of pixels disagree about being lit between ${aa.gated} samples and 0 (${(aa.onLit * 100).toFixed(2)}% lit against ${(aa.offLit * 100).toFixed(2)}%)`,
 );
 
+await page.evaluate(
+	([id, radii]) =>
+		window.__viewAlongAxis(id, window.__radiusOf(id) * radii, {
+			comoving: true,
+		}),
+	[STATION, STATION_RADII],
+);
+await page.evaluate(() => {
+	window.__seelite.view = "cockpit";
+});
+
 // ── the vignette: the same lit frame, the dial moved and nothing else ───────
-// **Before the planet framing, and that is the whole of why it is here.** The
-// check is that a corner gets darker, and 15% of black is black: framed on a
-// planet the corners are empty sky, and the check would pass on a vignette that
-// was never applied. The station framing is in cockpit view, so the corners are
-// the lit cabin.
+// **The station, and that is the whole of why it is placed here.** The check
+// is that a corner gets darker, and 15% of black is black: framed on a planet
+// the corners can be empty sky, and the check would pass on a vignette that was
+// never applied. The station framing is in cockpit view, so the corners are the
+// lit cabin; the antialias block above leaves the planet, so this re-places.
 const vignette = await page.evaluate(() => {
 	const g = window.__seelite;
 	const { frame, luma } = window.__outputStage;
