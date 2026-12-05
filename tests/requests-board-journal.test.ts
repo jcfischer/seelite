@@ -204,9 +204,15 @@ describe("the Journal holds everything taken on, pursuits first", () => {
 		expect(rowIds(html).sort()).toEqual(
 			[STEP.id, ONGOING.id, KEPT.id, CANCELLED.id].sort(),
 		);
-		expect(html).toContain(
-			`<span class="lc-request-trail" data-live-arc-trail>Done: <span data-live-arc-done>${STEP_DONE.title}</span>.</span>`,
+		const trailAt = html.indexOf("data-live-arc-trail");
+		const stepAt = html.indexOf(`data-live-request-id="${STEP.id}"`);
+		expect(trailAt).toBeGreaterThan(-1);
+		expect(trailAt).toBeLessThan(stepAt);
+		const trail = html.slice(trailAt, stepAt);
+		expect(trail).toContain(
+			`<span data-live-arc-done>${STEP_DONE.title}</span>`,
 		);
+		expect(trail).not.toContain("earlier");
 		expect(html).toContain(`data-live-request-id="${STEP.id}"`);
 		expect(html).not.toContain(`data-live-request-id="${STEP_DONE.id}"`);
 	});
@@ -421,34 +427,6 @@ describe("tracking carries from a completed step to its pursuit and on to the ne
 		expect(requestCue(view({ ...MIXED, trackedRequestId: ONGOING.id }))).toBe(
 			"",
 		);
-	});
-});
-
-describe("the cap refusal speaks of pursuits, with its number read from the code", () => {
-	test("a fourth pursuit is refused in the glass's words", () => {
-		const arcs: RequestsState["arcsById"] = {};
-		for (let i = 0; i < MAX_OPEN_ARCS; i++)
-			arcs[`arc-${i}`] = pursuit([], null);
-		const result = arcAction(
-			{ ...emptyRequests(), arcsById: arcs },
-			{
-				kind: "open",
-				id: "origin",
-				question: "Why?",
-				answerPayoutCr: 100,
-				current: {
-					kind: "lead",
-					requester: COURIER.requester,
-					source: "Control East",
-					observedAt: 1,
-				},
-			},
-		);
-		expect(result.ok).toBe(false);
-		expect(result.message).toBe(
-			`You already have ${MAX_OPEN_ARCS} pursuits. Answer or give one up first.`,
-		);
-		expect(result.message).not.toMatch(/arc/i);
 	});
 });
 

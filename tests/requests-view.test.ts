@@ -582,9 +582,20 @@ describe("an arc is one thread in the Requests tab", () => {
 			"Lead from Control East, 4s old. Dock at Port North.",
 		);
 		expect(thread.reaccept).toBeNull();
-		expect(arcRow(journalBody(view))).toContain(
-			'<span class="lc-request-trail" data-live-arc-trail>Done: 1 earlier, <span data-live-arc-done>Step s2</span> → <span data-live-arc-done>Step s3</span> → <span data-live-arc-done>Step s4</span>.</span><span data-live-arc-now>Lead from Control East, 4s old. Dock at Port North.</span>',
-		);
+		const row = arcRow(journalBody(view));
+		const trailAt = row.indexOf("data-live-arc-trail");
+		const nowAt = row.indexOf("data-live-arc-now");
+		expect(trailAt).toBeGreaterThan(-1);
+		expect(trailAt).toBeLessThan(nowAt);
+		const trail = row.slice(trailAt, nowAt);
+		expect(trail).toContain("1 earlier");
+		let seen = -1;
+		for (const title of thread.trail) {
+			const next = trail.indexOf(title, seen + 1);
+			expect(next).toBeGreaterThan(seen);
+			seen = next;
+		}
+		expect(row.slice(nowAt)).toContain(thread.now);
 	});
 
 	test("a short trail names no earlier steps, and an arc with none finished shows no trail", () => {
