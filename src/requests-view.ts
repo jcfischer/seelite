@@ -679,7 +679,7 @@ const detailsPane = (
 };
 
 const shell = (intro: string, list: string, details: string): string =>
-	`<div class="lc-requests" data-live-requests><p class="lc-request-intro">${intro}</p><div class="lc-request-layout"><div class="lc-request-list">${list}</div>${details}</div></div>`; // glossary-ignore: Intro
+	`<p class="lc-request-intro">${intro}</p><div class="lc-request-layout"><div class="lc-request-list">${list}</div>${details}</div>`; // glossary-ignore: Intro
 
 /**
  * The station console's Board (node #1392): what this station posts.

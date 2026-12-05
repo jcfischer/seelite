@@ -263,10 +263,15 @@ describe("the Journal holds everything taken on, pursuits first", () => {
 			const row = html.indexOf(STEP_ROW, start);
 			return start > -1 && row > start && (end < 0 || row < end) ? row : -1;
 		};
+		const openedDetails = (html: string) => {
+			const start = html.indexOf("data-live-request-details");
+			return start < 0 ? "" : html.slice(start);
+		};
 		const past = owedWithRowOpened({}, STEP.id);
 		expect(past).toContain("The job is under Past.");
 		expect(stepRowWithin(past, "past")).toBeGreaterThan(-1);
-		expect(past).toContain(RETURN);
+		expect(openedDetails(past)).toContain(`<h3>${STEP.title}</h3>`);
+		expect(openedDetails(past)).toContain(RETURN);
 		const dormant = owedWithRowOpened(
 			{
 				origin: {
@@ -279,7 +284,8 @@ describe("the Journal holds everything taken on, pursuits first", () => {
 		expect(dormant).toContain("The job is in its pursuit above.");
 		expect(stepRowWithin(dormant, "pursuits")).toBeGreaterThan(-1);
 		expect(stepRowWithin(dormant, "past")).toBe(-1);
-		expect(dormant).toContain(RETURN);
+		expect(openedDetails(dormant)).toContain(`<h3>${STEP.title}</h3>`);
+		expect(openedDetails(dormant)).toContain(RETURN);
 	});
 
 	test("an answered pursuit shows its question, its answer and its step count; a given-up one says so", () => {
