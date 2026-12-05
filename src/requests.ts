@@ -20,6 +20,7 @@
  * No Three.js: a journal is arithmetic and text.
  */
 import { type ArcPlay, arcAfterReport } from "./arc-play";
+import { isAcceptedRequest, isRunning } from "./request-status";
 import {
 	arcAction,
 	type JournalArc,
@@ -166,22 +167,14 @@ export const entrustedTonnesAboard = (state: RequestsState): number =>
 		0,
 	);
 
-export const isAcceptedRequest = (r: AcceptedRequest): boolean =>
-	isRunning(r.status);
-
 /**
- * Whether a job is still **going** somewhere (#445).
- *
- * An allow-list on the union rather than a deny-list of the terminal states: a
- * status added later would otherwise default to "running", and a screen would
- * tell a pilot to carry goods to a station for a job that has ended.
- *
- * Here rather than in the screen that needed it first: classifying a journal
- * state is this module's concern, and a second surface asking the same
- * question would either duplicate the list or import a view.
+ * Both readings live in `request-status.ts`, a leaf: classifying a journal
+ * state is this module's concern, and the arc record has to ask the same
+ * question when it clears an orphaned tracking cursor (node #1392). A second
+ * copy of the allow-list would be a second authority on what is running, and
+ * importing this module from `arc-journal.ts` would close an import cycle.
  */
-export const isRunning = (status: RequestStatus): boolean =>
-	status === "accepted" || status === "ready-to-report";
+export { isAcceptedRequest, isRunning };
 
 /**
  * Whether a job that has ended can be taken again at the station that posted

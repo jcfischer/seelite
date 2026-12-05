@@ -1,5 +1,6 @@
 import type { Arc, QuestionKind } from "./arcs";
 import { carrierKey, isCarrierKey } from "./carrier-key";
+import { isAcceptedRequest } from "./request-status";
 import type {
 	AcceptedRequest,
 	RequestsState,
@@ -75,25 +76,49 @@ const resynced = (state: RequestsState, arc: JournalArc): JournalArc | null => {
 };
 
 /**
- * Whether a live pursuit names this offer: its opening job, its current step or
+ * The live pursuit that names this offer: its opening job, its current step or
  * one it has finished (node #1392).
  *
- * The one reading of "this job a pursuit may carry tracking through", so the
- * save's validation and the cue cannot disagree about a journal.
+ * The one reading of "the pursuit a job belongs to", so the save's validation,
+ * the tracking cursor and the Journal's cue cannot disagree about a journal.
  */
-export function liveArcNames(
+export function liveArcNaming(
 	arcsById: RequestsState["arcsById"],
 	offerId: string,
-): boolean {
+): Extract<JournalArc, { current: ArcCurrent }> | null {
 	for (const [id, arc] of Object.entries(arcsById)) {
 		if (!isLive(arc)) continue;
-		if (id === offerId) return true;
+		if (id === offerId) return arc;
 		if (arc.current.kind === "step" && arc.current.offerId === offerId)
-			return true;
-		if (arc.finishedStepOfferIds.includes(offerId)) return true;
+			return arc;
+		if (arc.finishedStepOfferIds.includes(offerId)) return arc;
 	}
-	return false;
+	return null;
 }
+
+/**
+ * Whether a live pursuit names this offer; see `liveArcNaming`.
+ *
+ * Read with the tracking cursor, it is also why a pursuit that answers or is
+ * given up must settle one (node #1392 review): the cursor then names a
+ * completed step that no live pursuit carries, which `parseRequests` refuses.
+ */
+export const liveArcNames = (
+	arcsById: RequestsState["arcsById"],
+	offerId: string,
+): boolean => liveArcNaming(arcsById, offerId) !== null;
+
+const withTrackingKept = (state: RequestsState): RequestsState => {
+	const id = state.trackedRequestId;
+	if (id === null) return state;
+	const request = state.byId[id];
+	if (
+		(request && isAcceptedRequest(request)) ||
+		liveArcNames(state.arcsById, id)
+	)
+		return state;
+	return { ...state, trackedRequestId: null };
+};
 
 export function syncArcRequests(state: RequestsState): RequestsState {
 	let arcsById: RequestsState["arcsById"] | null = null;
@@ -182,7 +207,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 		return refuse((error as Error).message);
 	}
 	return {
-		state: candidate,
+		state: withTrackingKept(candidate),
 		ok: true,
 		message: ARC_MESSAGES[action.kind],
 		payoutCr,

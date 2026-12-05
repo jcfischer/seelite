@@ -540,9 +540,14 @@ describe("the board (#489's locked row)", () => {
 	});
 
 	test("an accepted bounty draws no Deliver, and its next action names the target", () => {
-		const html = boardBody(view([LONG_RANGE_SCANNER], accepted()));
-		expect(html).not.toContain('data-live-request-action="deliver"');
-		const request = accepted().byId[OFFER.id];
+		const acceptedBounty = accepted();
+		expect(boardBody(view([LONG_RANGE_SCANNER], acceptedBounty))).not.toContain(
+			'data-live-request-action="deliver"',
+		);
+		const journal = journalBody(view([LONG_RANGE_SCANNER], acceptedBounty));
+		expect(journal).toContain(`data-live-request-id="${OFFER.id}"`);
+		expect(journal).not.toContain('data-live-request-action="deliver"');
+		const request = acceptedBounty.byId[OFFER.id];
 		// The whole sentence: the region is a label, and spliced into prose it
 		// read "in The approach to" on the first capture the principal saw.
 		expect(nextAction(request)).toBe(

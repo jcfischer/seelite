@@ -6,7 +6,7 @@
  * and the distance — and the simulate-a-stage controls are gone, because the
  * stage is satisfied by flying there.
  */
-import { type JournalArc, MAX_OPEN_ARCS } from "./arc-journal";
+import { type JournalArc, liveArcNaming, MAX_OPEN_ARCS } from "./arc-journal";
 import { escapeHtml as esc } from "./escape-html";
 import { aboardForOffer, type HoldSummary } from "./hold";
 import {
@@ -457,28 +457,26 @@ export function arcQuestionOfStep(
 	return null;
 }
 
-/**
- * The live pursuit an offer belongs to, by its opening job, its current step or
- * a step it has finished.
- *
- * Read in that order: the id a pilot tracked is a request id, and a request can
- * only be one pursuit's at a time.
- */
-const pursuitOf = (state: RequestsState, id: string): LiveArc | null => {
-	for (const [arcId, arc] of Object.entries(state.arcsById)) {
-		if (!isLiveArc(arc)) continue;
-		if (arcId === id) return arc;
-		// Stryker disable next-line ConditionalExpression: a lead's ArcCurrent has no offerId
-		if (arc.current.kind === "step" && arc.current.offerId === id) return arc;
-		if (arc.finishedStepOfferIds.includes(id)) return arc;
-	}
-	return null;
-};
+const pursuitOf = (state: RequestsState, id: string): LiveArc | null =>
+	liveArcNaming(state.arcsById, id);
 
 /** What the cockpit cue is tracking: one job, or the pursuit it carried to. */
 export type Tracked =
 	| { kind: "job"; request: AcceptedRequest; question: string | null }
 	| { kind: "pursuit"; question: string; line: string };
+
+const trackedJob = (state: RequestsState): AcceptedRequest | null => {
+	const id = state.trackedRequestId;
+	if (!id) return null;
+	const request = state.byId[id];
+	if (request && isAcceptedRequest(request)) return request;
+	const arc = pursuitOf(state, id);
+	if (arc?.current.kind === "step") {
+		const step = state.byId[arc.current.offerId];
+		if (step && isAcceptedRequest(step)) return step;
+	}
+	return null;
+};
 
 /**
  * The one thing tracking names (#469 D8).
@@ -488,27 +486,27 @@ export type Tracked =
  * and while the pursuit's current stage is a lead the cue shows the lead line.
  * When the pilot accepts the next step, that step's request is running and the
  * cue tracks it again — the same derivation, one stage further on.
+ *
+ * `trackedJob` is the resolved reading: the cursor names the step it was set
+ * on, and a row marker or a Track/Stop control that compared the raw cursor
+ * would offer "Track" on the row already guiding the cue (node #1392 review).
+ * `liveArcNaming` is the pursuit lookup shared with the save's validator, so
+ * the two cannot disagree about which job a pursuit carries.
  */
 export function trackedSubject(
 	view: Pick<RequestsView, "state" | "now" | "stationName">,
 ): Tracked | null {
 	const { state } = view;
-	const id = state.trackedRequestId;
-	if (!id) return null;
-	const request = state.byId[id];
-	if (request && isAcceptedRequest(request))
+	const job = trackedJob(state);
+	if (job)
 		return {
 			kind: "job",
-			request,
-			question: arcQuestionOfStep(state, id),
+			request: job,
+			question: arcQuestionOfStep(state, job.offerId),
 		};
-	const arc = pursuitOf(state, id);
+	const id = state.trackedRequestId;
+	const arc = id ? pursuitOf(state, id) : null;
 	if (!arc) return null;
-	if (arc.current.kind === "step") {
-		const step = state.byId[arc.current.offerId];
-		if (step && isAcceptedRequest(step))
-			return { kind: "job", request: step, question: arc.question };
-	}
 	return {
 		kind: "pursuit",
 		question: arc.question,
@@ -527,12 +525,18 @@ export function requestCue(view?: RequestsView): string {
 	return `<aside class="lc-request-cue" data-live-request-cue>${label}<strong>${esc(request.terms.title)}</strong>${esc(nextAction(request))}${question ? `<em data-live-request-cue-arc>${esc(question)}</em>` : ""}</aside>`;
 }
 
-/** One selectable row: the same control for a job, an offer and a step. */
+/**
+ * One selectable row: the same control for a job, an offer and a step.
+ *
+ * `pursuit` is the question this offer would continue, for the Board's one
+ * line; the Journal's rows pass nothing, because a step drawn inside its
+ * pursuit is already there (node #1392).
+ */
 const requestRow = (
-	view: Pick<RequestsView, "state" | "offers" | "equipment" | "arcOffers">,
+	view: Pick<RequestsView, "state" | "offers" | "equipment">,
 	offer: RequestOffer,
 	selectedId: string | null,
-	inPursuit = false,
+	pursuit: string | null = null,
 ): string => {
 	const { state } = view;
 	const r = state.byId[offer.id];
@@ -546,10 +550,8 @@ const requestRow = (
 			: state.leadsById[offer.id]
 				? "kept, not accepted"
 				: "not accepted";
-	const pursuit = inPursuit
-		? null
-		: (view.arcOffers?.[offer.id] ?? arcQuestionOfStep(state, offer.id));
-	return `<button type="button" class="lc-request-row" data-live-request-action="details" data-live-request-id="${esc(offer.id)}" aria-selected="${selectedId === offer.id}"${missing.length > 0 ? " data-live-request-locked" : ""}><strong>${esc(offer.title)}</strong><small>${esc(label)}${state.trackedRequestId === offer.id ? " · TRACKED" : ""}</small><small>${offer.rewardCr} Cr · ${esc(operandLine(offer))} · ${settleVerb(offer).toLowerCase()} at ${esc(offer.reportName)}</small>${pursuit ? `<small data-live-request-pursuit>Pursuit: ${esc(pursuit)}</small>` : ""}</button>`;
+	const tracked = trackedJob(state)?.offerId === offer.id;
+	return `<button type="button" class="lc-request-row" data-live-request-action="details" data-live-request-id="${esc(offer.id)}" aria-selected="${selectedId === offer.id}"${missing.length > 0 ? " data-live-request-locked" : ""}><strong>${esc(offer.title)}</strong><small>${esc(label)}${tracked ? " · TRACKED" : ""}</small><small>${offer.rewardCr} Cr · ${esc(operandLine(offer))} · ${settleVerb(offer).toLowerCase()} at ${esc(offer.reportName)}</small>${pursuit ? `<small data-live-request-pursuit>Pursuit: ${esc(pursuit)}</small>` : ""}</button>`;
 };
 
 /** The figues of the details pane and its controls, shared by both surfaces. */
@@ -630,10 +632,11 @@ const detailsPane = (
 		view.docked?.galaxyIndex === o.reportAt.galaxyIndex &&
 		view.docked?.carrierKey === o.reportAt.carrierKey;
 	if (r && isAcceptedRequest(r)) {
+		const tracked = trackedJob(state)?.offerId === o.id;
 		actions += button(
-			state.trackedRequestId === o.id ? "untrack" : "track",
+			tracked ? "untrack" : "track",
 			o.id,
-			state.trackedRequestId === o.id ? "Stop tracking" : "Track",
+			tracked ? "Stop tracking" : "Track",
 		);
 		if (r.status === "accepted" && atReport && cargo) {
 			// **The control says whose goods it moves** (#446). One label
@@ -676,13 +679,24 @@ const shell = (intro: string, list: string, details: string): string =>
  * the pilot's open pursuits says so on its row, so a pilot reading the board
  * can tell which posted job carries a question further.
  */
+const pursuitLabels = (
+	view: Pick<RequestsView, "state" | "arcOffers">,
+): Map<string, string> => {
+	const labels = new Map(Object.entries(view.arcOffers ?? {}));
+	for (const arc of Object.values(view.state.arcsById))
+		if (isLiveArc(arc) && arc.current.kind === "step")
+			labels.set(arc.current.offerId, arc.question);
+	return labels;
+};
+
 export function boardBody(view?: RequestsView): string {
 	if (!view)
 		return `<div class="lc-requests"><p>No request board loaded.</p></div>`;
 	const offers = boardOffers(view);
 	const selected = offers.find((o) => o.id === view.selectedId) ?? null;
+	const labels = pursuitLabels(view);
 	const rows = offers
-		.map((o) => requestRow(view, o, selected?.id ?? null))
+		.map((o) => requestRow(view, o, selected?.id ?? null, labels.get(o.id)))
 		.join("");
 	const section = `<section class="lc-request-section" data-live-request-section="posted"><h4>Posted here</h4>${rows || `<p class="lc-request-empty" data-live-request-empty="posted">No jobs posted here.</p>`}</section>`;
 	const message = `<p class="lc-request-message" role="status">${esc(view.message)}</p>`;
@@ -713,7 +727,7 @@ const pursuitBlock = (
 		? `<span data-live-arc-now>${esc(thread.now)}</span>`
 		: "";
 	const controls = `${thread.reaccept ? button("accept", thread.reaccept, "Reaccept") : ""}${button("drop-arc", thread.id, "Give up pursuit")}`;
-	return `<p class="lc-request-arc" data-live-arc="${esc(thread.id)}" data-live-arc-status="${thread.status}"><strong>${esc(thread.question)}</strong> ${trailLine(thread)}${stage}${step ? requestRow(view, step, selectedId, true) : ""}<span class="lc-request-actions">${controls}</span></p>`;
+	return `<p class="lc-request-arc" data-live-arc="${esc(thread.id)}" data-live-arc-status="${thread.status}"><strong>${esc(thread.question)}</strong> ${trailLine(thread)}${stage}${step ? requestRow(view, step, selectedId) : ""}<span class="lc-request-actions">${controls}</span></p>`;
 };
 
 const answeredLine = (answer: string): string =>
@@ -779,7 +793,7 @@ export function journalBody(view?: RequestsView): string {
 	const list = empty
 		? `<p class="lc-request-empty" data-live-request-empty="journal">Nothing taken on. Jobs are posted on a station's board; a pursuit begins at a job's report.</p>`
 		: `${pursuits}<section class="lc-request-section" data-live-request-section="ongoing"><h4>In progress</h4>${owed}${inProgressRows}</section>${keptSection}<section class="lc-request-section" data-live-request-section="past"><h4>Past</h4>${past || `<p class="lc-request-empty" data-live-request-empty="past">No finished work yet. A job you report or cancel moves here, with how it ended.</p>`}</section>`;
-	const count = sections.inProgress.length;
+	const count = Object.values(view.state.byId).filter(isAcceptedRequest).length;
 	const details = detailsPane(
 		view,
 		selected,

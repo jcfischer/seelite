@@ -546,9 +546,13 @@ _Avoid_: Active request (when conflating tracking with acceptance)
 An accepted request whose objective has been satisfied but whose result has not yet been reported to the requester. `docs/specs/missions-and-requests.md` §3–5 owns report eligibility and settlement.
 _Avoid_: Completed request (before reporting)
 
-**Current** / **Past** (Requests tabs):
-The two halves of the Requests list. Current is the work still going — accepted and ready-to-report requests — beside the offers and kept leads; Past is the outcomes, completed, cancelled and failed. A view over the journal's status, never a status of its own. `docs/specs/missions-and-requests.md` §6 owns the partition (node #690).
-_Avoid_: Active / Archive, History (as if a tab were stored on the request)
+**Board**:
+The station console's tab that lists the offers posted at the station the pilot is docked at, and nothing the pilot has taken on: an accepted or completed job has left it, a cancelled or failed one is a standing offer, and no **Pursuit** appears. An offer that is a step of one of the pilot's open pursuits carries one line, `Pursuit: <question>`, so a pilot reading the board can tell which posted job carries a question further. `docs/specs/missions-and-requests.md` §6 owns the split and its rows (node #1392).
+_Avoid_: Requests tab (the tab is Board), offer list
+
+**Journal**:
+The cockpit's left-console tab where the pilot reads everything they have taken on, docked and in flight: the **Pursuits** first, then the jobs, then Past. A view over the journal's status, never a status of its own, and Past is one of its sections rather than a tab of its own. `docs/specs/missions-and-requests.md` §6 owns the order and its words (node #1392).
+_Avoid_: Requests tab (the tab is Journal), Archive, History (as if a tab were stored on the request)
 
 **Search region**:
 The bounded area a lead gives the pilot to search before identifying a hidden target. `docs/specs/missions-and-requests.md` owns region cues and identification boundaries (D5 and §6).

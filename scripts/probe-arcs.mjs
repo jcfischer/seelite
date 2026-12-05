@@ -184,15 +184,20 @@ try {
 		}
 		return null;
 	});
-	const journalEmpty = await page
-		.locator('[data-live-empty="journal"], [data-live-request-empty="journal"]')
-		.count();
 	await page.evaluate(() => {
 		window.__seelite.setHeadLook("left");
 		window.__seelite.updateCockpit();
 	});
 	await page.locator('[data-live-left-tab="Journal"]').click();
 	await page.screenshot({ path: `${out}/00-journal-empty.png` });
+	check(
+		"an untouched Journal says where work comes from",
+		await page
+			.locator(
+				'[data-live-empty="journal"], [data-live-request-empty="journal"]',
+			)
+			.isVisible(),
+	);
 	await page.evaluate(() => {
 		window.__seelite.setHeadLook("forward");
 		window.__seelite.updateCockpit();
@@ -280,6 +285,7 @@ try {
 
 	let finalPaid = null;
 	let lastStepId = null;
+	let carriedOnce = false;
 	for (let guard = 0; guard < 8; guard++) {
 		const arc = await arcOf(opening.id);
 		if (arc.status !== "open" || arc.current.kind !== "lead") break;
@@ -400,6 +406,18 @@ try {
 				.count()) === 1,
 		);
 		await journalRow(step.id).click();
+		const stopTracking = page.locator(
+			`${LEFT} [data-live-request-action="untrack"][data-live-request-id="${step.id}"]`,
+		);
+		if (carriedOnce)
+			check(
+				"the step the cue carried to offers Stop tracking, not Track",
+				(await stopTracking.count()) === 1,
+			);
+		if ((await stopTracking.count()) > 0) {
+			await stopTracking.click();
+			await journalRow(step.id).click();
+		}
 		await pressJournal("track", step.id);
 		const cue = await page.evaluate(() => ({
 			label: document.querySelector("[data-live-request-cue] small")
@@ -495,6 +513,7 @@ try {
 				carried.lead.startsWith("Lead from "),
 			`${carried.label} · ${carried.lead}`,
 		);
+		carriedOnce = true;
 	}
 	check(
 		"the final report pays the step and the pinned answer bonus together",

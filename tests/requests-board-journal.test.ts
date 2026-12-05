@@ -4,6 +4,7 @@ import type { CargoOffer } from "../src/jobs";
 import {
 	type AcceptedRequest,
 	emptyRequests,
+	parseRequests,
 	type RequestStatus,
 	type RequestsState,
 	requestAction,
@@ -22,7 +23,7 @@ import {
 import { firstOffer } from "./helpers/job-board";
 
 const SYSTEMS = generateGalaxy(0x5ee11e, 0).systems;
-const { offers: BOARD, offer: COURIER } = firstOffer(SYSTEMS, "courier");
+const { offer: COURIER } = firstOffer(SYSTEMS, "courier");
 
 const job = (suffix: string): CargoOffer => ({
 	...COURIER,
@@ -286,6 +287,28 @@ describe("tracking carries from a completed step to its pursuit and on to the ne
 		expect(cue).toContain("Who cut the line?");
 	});
 
+	test("the step the cue carried to offers Stop tracking, not Track, and reads TRACKED", () => {
+		const state: RequestsState = {
+			...MIXED,
+			arcsById: {
+				origin: pursuit([STEP_DONE.id], { kind: "step", offerId: STEP.id }),
+			},
+			trackedRequestId: STEP_DONE.id,
+		};
+		const html = journalBody(view(state, { selectedId: STEP.id }));
+		expect(html).toContain(
+			`data-live-request-action="untrack" data-live-request-id="${STEP.id}"`,
+		);
+		expect(html).toContain("Stop tracking");
+		expect(html).not.toContain(
+			`data-live-request-action="track" data-live-request-id="${STEP.id}"`,
+		);
+		const rowStart = html.indexOf(`data-live-request-id="${STEP.id}"`);
+		expect(html.slice(rowStart, html.indexOf("</button>", rowStart))).toContain(
+			"· TRACKED",
+		);
+	});
+
 	test("a plain job's cue says TRACKING too, and a completed one with no pursuit clears it", () => {
 		const plain = view(
 			{ ...MIXED, trackedRequestId: ONGOING.id },
@@ -349,7 +372,7 @@ describe("tracking carries through the real report, and the save reads it back",
 	const act = (state: RequestsState, action: string, offer: CargoOffer) =>
 		requestAction(
 			state,
-			BOARD,
+			[offer],
 			action,
 			offer.id,
 			ctx(
@@ -358,13 +381,31 @@ describe("tracking carries through the real report, and the save reads it back",
 					: offer.requester,
 			),
 		);
+	const fly = (offer: CargoOffer): RequestsState => {
+		let state = act(emptyRequests(), "accept", offer).state;
+		state = act(state, "deliver", offer).state;
+		const reported = act(state, "report", offer);
+		if (!reported.ok) throw new Error(reported.message);
+		return reported.state;
+	};
+	const SAVE_NOW = COURIER.observedAt + 3600;
+	const OPENING = job("opening");
+
+	const carriedPursuit = (): RequestsState => {
+		const opening = fly(OPENING);
+		const state = {
+			...opening,
+			arcsById: {
+				[OPENING.id]: pursuit([], { kind: "step", offerId: COURIER.id }),
+			},
+		};
+		return act(state, "accept", COURIER).state;
+	};
 
 	test("a tracked step's report keeps the cursor on the pursuit that owns it", () => {
-		let state = act(emptyRequests(), "accept", COURIER).state;
-		state = { ...state, trackedRequestId: COURIER.id };
-		state = {
-			...state,
-			arcsById: { origin: pursuit([], { kind: "step", offerId: COURIER.id }) },
+		const state = {
+			...carriedPursuit(),
+			trackedRequestId: COURIER.id,
 		};
 		const delivered = act(state, "deliver", COURIER);
 		expect(delivered.ok).toBe(true);
@@ -375,6 +416,31 @@ describe("tracking carries through the real report, and the save reads it back",
 		expect(trackedSubject(view(reported.state, { docked: null }))?.kind).toBe(
 			"pursuit",
 		);
+		expect(parseRequests(structuredClone(reported.state), SAVE_NOW)).toEqual(
+			reported.state,
+		);
+	});
+
+	test("a pursuit that answers or is given up clears the cursor it carried, and the save reads back", () => {
+		const carried = {
+			...carriedPursuit(),
+			trackedRequestId: COURIER.id,
+		};
+		const reported = act(carried, "deliver", COURIER);
+		const done = act(reported.state, "report", COURIER).state;
+		expect(done.trackedRequestId).toBe(COURIER.id);
+		for (const action of [
+			{ kind: "answer", id: OPENING.id, answer: "The relay cut it." },
+			{ kind: "drop", id: OPENING.id },
+		] as const) {
+			const settled = arcAction(done, action);
+			expect(settled.ok).toBe(true);
+			expect(settled.state.trackedRequestId).toBeNull();
+			expect(
+				parseRequests(structuredClone(settled.state), SAVE_NOW)
+					.trackedRequestId,
+			).toBeNull();
+		}
 	});
 
 	test("a report no pursuit owns clears the cursor as it always did", () => {
