@@ -701,6 +701,15 @@ try {
 			offer.reportName,
 		),
 	);
+	const journal = () =>
+		page.evaluate(() =>
+			JSON.stringify(window.__seelite.commanderRecord().requests),
+		);
+	const cueText = () => page.locator("[data-live-request-cue]").textContent();
+	const beforeJournalOpened = {
+		journal: await journal(),
+		cue: await cueText(),
+	};
 	// The left console reviews commitments in flight, and cannot settle one.
 	await openJournal();
 	check(
@@ -713,12 +722,6 @@ try {
 				.count()) === 0,
 	);
 	await page.screenshot({ path: `${out}/02b-flight-requests.png` });
-	const journal = () =>
-		page.evaluate(() =>
-			JSON.stringify(window.__seelite.commanderRecord().requests),
-		);
-	const cueText = () => page.locator("[data-live-request-cue]").textContent();
-	const flightBefore = { journal: await journal(), cue: await cueText() };
 	check(
 		"the flight Journal lists the job under way in its own section",
 		(await page
@@ -728,10 +731,10 @@ try {
 			.count()) === 1,
 	);
 	check(
-		"reading the Journal changed no request, no tracking and not the cue",
-		(await journal()) === flightBefore.journal &&
-			(await cueText()) === flightBefore.cue &&
-			flightBefore.cue.length > 0,
+		"opening the Journal changed no request, no tracking and not the cue",
+		(await journal()) === beforeJournalOpened.journal &&
+			(await cueText()) === beforeJournalOpened.cue &&
+			beforeJournalOpened.cue.length > 0,
 	);
 	await page.keyboard.press("Alt+ArrowUp");
 	await page.screenshot({ path: `${out}/02-tracked-flight.png` });

@@ -226,34 +226,60 @@ describe("the Journal holds everything taken on, pursuits first", () => {
 		expect(html).not.toContain("999 Cr");
 	});
 
-	test("cargo still owed names the section that holds its Return control", () => {
-		const owed = (arcsById: RequestsState["arcsById"]) =>
+	test("cargo still owed names the section whose opened row holds its Return control", () => {
+		const owedWithRowOpened = (
+			arcsById: RequestsState["arcsById"],
+			selectedId: string,
+		) =>
 			journalBody(
-				view({
-					...MIXED,
-					byId: { ...MIXED.byId, [STEP.id]: row(STEP, "cancelled") },
-					arcsById,
-					entrustedByLotId: {
-						lot: {
-							lotId: "lot",
-							offerId: STEP.id,
-							returnTo: STEP.requester,
-							goodName: "Food",
-							aboardT: 8,
-							issuedOrdinal: 1,
+				view(
+					{
+						...MIXED,
+						byId: { ...MIXED.byId, [STEP.id]: row(STEP, "cancelled") },
+						arcsById,
+						entrustedByLotId: {
+							lot: {
+								lotId: "lot",
+								offerId: STEP.id,
+								returnTo: STEP.requester,
+								goodName: "Food",
+								aboardT: 8,
+								issuedOrdinal: 1,
+							},
 						},
 					},
-				}),
+					{ selectedId },
+				),
 			);
-		expect(owed({})).toContain("The job is under Past.");
-		expect(
-			owed({
+		const RETURN = `data-live-request-action="return-entrusted" data-live-request-id="${STEP.id}"`;
+		const STEP_ROW = `data-live-request-action="details" data-live-request-id="${STEP.id}"`;
+		const stepRowWithin = (html: string, section: string) => {
+			const marker = `data-live-request-section="${section}"`;
+			const start = html.indexOf(marker);
+			const end = html.indexOf(
+				`data-live-request-section="`,
+				start + marker.length,
+			);
+			const row = html.indexOf(STEP_ROW, start);
+			return start > -1 && row > start && (end < 0 || row < end) ? row : -1;
+		};
+		const past = owedWithRowOpened({}, STEP.id);
+		expect(past).toContain("The job is under Past.");
+		expect(stepRowWithin(past, "past")).toBeGreaterThan(-1);
+		expect(past).toContain(RETURN);
+		const dormant = owedWithRowOpened(
+			{
 				origin: {
 					...pursuit([], { kind: "step", offerId: STEP.id }),
 					status: "dormant" as const,
 				},
-			}),
-		).toContain("The job is in its pursuit above.");
+			},
+			STEP.id,
+		);
+		expect(dormant).toContain("The job is in its pursuit above.");
+		expect(stepRowWithin(dormant, "pursuits")).toBeGreaterThan(-1);
+		expect(stepRowWithin(dormant, "past")).toBe(-1);
+		expect(dormant).toContain(RETURN);
 	});
 
 	test("an answered pursuit shows its question, its answer and its step count; a given-up one says so", () => {
