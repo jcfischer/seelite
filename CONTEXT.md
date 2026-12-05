@@ -539,7 +539,7 @@ A job the pilot has explicitly committed to undertaking for a requester. `docs/s
 _Avoid_: Active mission (when implying a single accepted job)
 
 **Tracked request**:
-The accepted request the pilot has chosen to guide the cockpit next-action cue. One thing is tracked at a time, and a report carries the choice to the **Pursuit** the step belongs to until the pilot takes the next step. `docs/specs/missions-and-requests.md` owns manual tracking and its interface (D2 and §6).
+The thing the pilot has chosen to guide the cockpit next-action cue: an accepted request while one is running, and between steps the **Pursuit** the finished step belongs to. One thing is tracked at a time. A report carries the choice to the pursuit, whose question and, while its stage is a lead, its lead line the cue then shows; accepting the next step makes that step the subject. `docs/specs/missions-and-requests.md` owns manual tracking and its interface (D2 and §6).
 _Avoid_: Active request (when conflating tracking with acceptance)
 
 **Ready to report**:

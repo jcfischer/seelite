@@ -210,7 +210,7 @@ check(
 );
 
 const console_ = page.locator("[data-live-station-console]");
-const openRequests = async () => {
+const openBoard = async () => {
 	await page.locator('[data-live-station-tab="Board"]').click();
 };
 const LEFT = '[data-live-panel="left"]';
@@ -253,7 +253,7 @@ await page.evaluate(async (id) => {
 	window.__bountyProbe.setHeat(0);
 	await window.__bountyProbe.dock(id);
 }, boot.station);
-await openRequests();
+await openBoard();
 const offer = await page.evaluate(() => window.__bountyProbe.bounty());
 const probe = await page.evaluate(() => ({
 	LRS: window.__bountyProbe.LRS,

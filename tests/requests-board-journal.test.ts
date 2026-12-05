@@ -1,15 +1,30 @@
 import { describe, expect, test } from "bun:test";
+import { arcsOnDock } from "../src/arc-play";
+import { arcAction, MAX_OPEN_ARCS } from "../src/arc-journal";
+import type { ArcWorld } from "../src/arcs";
+import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
 import { generateGalaxy } from "../src/galaxy";
-import type { CargoOffer } from "../src/jobs";
+import { HULL_SPECS, PLAYER_BASELINE_HULL } from "../src/hull";
+import {
+	BOUNTY_EQUIPMENT,
+	type CargoOffer,
+	type JobOffer,
+	type JobStationRef,
+} from "../src/jobs";
+import { bountyTargetOf } from "../src/pirate-relay";
 import {
 	type AcceptedRequest,
 	emptyRequests,
 	parseRequests,
+	recordKill,
+	type RequestContext,
 	type RequestStatus,
 	type RequestsState,
 	requestAction,
+	settledAt,
 } from "../src/requests";
-import { arcAction, MAX_OPEN_ARCS } from "../src/arc-journal";
+import { generateContents } from "../src/system";
+import { newWorld } from "../src/world-state";
 import {
 	boardBody,
 	boardOffers,
@@ -44,7 +59,7 @@ const row = (offer: CargoOffer, status: RequestStatus): AcceptedRequest => ({
 	outcomeReason: status === "failed" ? "The requester withdrew the job." : null,
 });
 
-const at = (ref: CargoOffer["requester"]) => ({
+const at = (ref: JobStationRef) => ({
 	galaxyIndex: ref.galaxyIndex,
 	carrierKey: ref.carrierKey,
 });
@@ -194,6 +209,51 @@ describe("the Journal holds everything taken on, pursuits first", () => {
 		);
 		expect(html).toContain(`data-live-request-id="${STEP.id}"`);
 		expect(html).not.toContain(`data-live-request-id="${STEP_DONE.id}"`);
+	});
+
+	test("a pursuit's step row and its details pane read the accepted terms, not the posted offer", () => {
+		const accepted = { ...STEP, rewardCr: 111 };
+		const posted = { ...STEP, rewardCr: 999 };
+		const state: RequestsState = {
+			...MIXED,
+			byId: { ...MIXED.byId, [STEP.id]: row(accepted, "accepted") },
+		};
+		const html = journalBody(
+			view(state, { offers: [posted], selectedId: STEP.id }),
+		);
+		expect(rowIds(html)).toContain(STEP.id);
+		expect(html).toContain("111 Cr");
+		expect(html).not.toContain("999 Cr");
+	});
+
+	test("cargo still owed names the section that holds its Return control", () => {
+		const owed = (arcsById: RequestsState["arcsById"]) =>
+			journalBody(
+				view({
+					...MIXED,
+					byId: { ...MIXED.byId, [STEP.id]: row(STEP, "cancelled") },
+					arcsById,
+					entrustedByLotId: {
+						lot: {
+							lotId: "lot",
+							offerId: STEP.id,
+							returnTo: STEP.requester,
+							goodName: "Food",
+							aboardT: 8,
+							issuedOrdinal: 1,
+						},
+					},
+				}),
+			);
+		expect(owed({})).toContain("The job is under Past.");
+		expect(
+			owed({
+				origin: {
+					...pursuit([], { kind: "step", offerId: STEP.id }),
+					status: "dormant" as const,
+				},
+			}),
+		).toContain("The job is in its pursuit above.");
 	});
 
 	test("an answered pursuit shows its question, its answer and its step count; a given-up one says so", () => {
@@ -361,79 +421,140 @@ describe("the cap refusal speaks of pursuits, with its number read from the code
 });
 
 describe("tracking carries through the real report, and the save reads it back", () => {
-	const ctx = (docked: CargoOffer["requester"]) => ({
-		now: COURIER.observedAt + 60,
+	const ENV = newWorld(0x5ee11e).galaxies[0];
+	const JUMP = HULL_SPECS[PLAYER_BASELINE_HULL].tankLy;
+	const HOLD = HULL_SPECS[PLAYER_BASELINE_HULL].holdT;
+	const arcWorld = (state: RequestsState): ArcWorld => ({
+		galaxyIndex: 0,
+		systems: SYSTEMS,
+		contentsOf: generateContents,
+		deficits: {},
+		gameTimeMin: 0,
+		maxJump: JUMP,
+		holdT: HOLD,
+		bountyTargetOf: (record) =>
+			bountyTargetOf(record, generateContents(record), ENV, 0),
+		settledAt: (key) => settledAt(state, { galaxyIndex: 0, carrierKey: key }),
+	});
+	const siteOf = (ref: JobStationRef) => {
+		const index = systemIndexOfKey(ref.carrierKey);
+		const record = SYSTEMS.find((s) => s.index === index)!;
+		const station = generateContents(record).stations.find(
+			(s) => carrierKey(record.index, s.localCarrierId) === ref.carrierKey,
+		)!;
+		return { record, station };
+	};
+	let clock = COURIER.observedAt;
+	const ctx = (
+		state: RequestsState,
+		docked: JobStationRef,
+	): RequestContext => ({
+		now: ++clock,
 		docked: at(docked),
 		cargo: {} as Readonly<Record<string, number>>,
-		holdRoomT: 20,
+		holdRoomT: 40,
+		holdCapacityT: 40,
 		standing: "clean" as const,
-		equipment: [] as readonly string[],
+		equipment: [...BOUNTY_EQUIPMENT],
+		arc: { world: arcWorld(state), site: siteOf(docked) },
 	});
-	const act = (state: RequestsState, action: string, offer: CargoOffer) =>
-		requestAction(
-			state,
-			[offer],
-			action,
-			offer.id,
-			ctx(
-				action === "deliver" || action === "report"
-					? offer.reportAt
-					: offer.requester,
-			),
-		);
-	const fly = (offer: CargoOffer): RequestsState => {
-		let state = act(emptyRequests(), "accept", offer).state;
-		state = act(state, "deliver", offer).state;
-		const reported = act(state, "report", offer);
-		if (!reported.ok) throw new Error(reported.message);
-		return reported.state;
-	};
+	const act = (
+		state: RequestsState,
+		action: string,
+		offer: JobOffer,
+		docked: JobStationRef,
+		extra: Partial<RequestContext> = {},
+	) =>
+		requestAction(state, [offer], action, offer.id, {
+			...ctx(state, docked),
+			...extra,
+		});
 	const SAVE_NOW = COURIER.observedAt + 3600;
-	const OPENING = job("opening");
+	const flying = (state: RequestsState) =>
+		view(state, { docked: null, now: SAVE_NOW });
 
-	const carriedPursuit = (): RequestsState => {
-		const opening = fly(OPENING);
-		const state = {
-			...opening,
-			arcsById: {
-				[OPENING.id]: pursuit([], { kind: "step", offerId: COURIER.id }),
-			},
-		};
-		return act(state, "accept", COURIER).state;
+	const reportedStepToLead = () => {
+		let state = act(
+			emptyRequests(),
+			"accept",
+			COURIER,
+			COURIER.requester,
+		).state;
+		state = act(state, "deliver", COURIER, COURIER.reportAt).state;
+		const opening = act(state, "report", COURIER, COURIER.reportAt);
+		expect(opening.ok).toBe(true);
+		state = opening.state;
+		const lead = state.arcsById[COURIER.id];
+		if (lead.status !== "open" || lead.current.kind !== "lead")
+			throw new Error("the opening report did not name a lead");
+		const docked = arcsOnDock(
+			state,
+			arcWorld(state),
+			siteOf(lead.current.requester),
+			++clock,
+		);
+		const step = docked.offers[0]?.offer;
+		if (!step) throw new Error("the lead bound no step on docking");
+		state = docked.state;
+		const taken = act(state, "accept", step, step.requester, {
+			arcStepFor: COURIER.id,
+		});
+		expect(taken.ok).toBe(true);
+		state = taken.state;
+		if (step.operand.kind === "target") {
+			state = recordKill(
+				state,
+				{ galaxyIndex: 0, carrierKey: step.operand.carrierKey },
+				++clock,
+			);
+		} else {
+			const good = step.operand.kind === "cargo" ? step.operand.goodName : "";
+			const delivered = act(state, "deliver", step, step.reportAt, {
+				cargo: { [good]: 40 },
+			});
+			expect(delivered.ok).toBe(true);
+			state = delivered.state;
+		}
+		const tracked = act(state, "track", step, step.reportAt);
+		expect(tracked.ok).toBe(true);
+		state = tracked.state;
+		const reported = act(state, "report", step, step.reportAt);
+		expect(reported.ok).toBe(true);
+		const arc = reported.state.arcsById[COURIER.id];
+		if (arc.status !== "open" || arc.current.kind !== "lead")
+			throw new Error("the reported step did not move the pursuit to a lead");
+		return { state: reported.state, step, arc };
 	};
 
-	test("a tracked step's report keeps the cursor on the pursuit that owns it", () => {
-		const state = {
-			...carriedPursuit(),
-			trackedRequestId: COURIER.id,
-		};
-		const delivered = act(state, "deliver", COURIER);
-		expect(delivered.ok).toBe(true);
-		const reported = act(delivered.state, "report", COURIER);
-		expect(reported.ok).toBe(true);
-		expect(reported.state.byId[COURIER.id].status).toBe("completed");
-		expect(reported.state.trackedRequestId).toBe(COURIER.id);
-		expect(trackedSubject(view(reported.state, { docked: null }))?.kind).toBe(
-			"pursuit",
-		);
-		expect(parseRequests(structuredClone(reported.state), SAVE_NOW)).toEqual(
-			reported.state,
-		);
+	test("a tracked step's report carries tracking to the pursuit's next lead, and the save reads the lead back", () => {
+		const { state, step, arc } = reportedStepToLead();
+		if (arc.current.kind !== "lead") throw new Error();
+		expect(state.byId[step.id].status).toBe("completed");
+		expect(state.trackedRequestId).toBe(step.id);
+		const tracking = trackedSubject(flying(state));
+		expect(tracking?.kind).toBe("pursuit");
+		if (tracking?.kind !== "pursuit") throw new Error();
+		expect(tracking.question).toBe(arc.question);
+		expect(tracking.line).toContain(`Lead from ${arc.current.source}`);
+		expect(tracking.line).toContain(`Dock at ${arc.current.requesterName}.`);
+		const cue = requestCue(flying(state));
+		expect(cue).toContain("<small>TRACKING</small>");
+		expect(cue).toContain(`<strong>${arc.question}</strong>`);
+		expect(cue).toContain("data-live-request-cue-lead");
+		const reloaded = parseRequests(structuredClone(state), SAVE_NOW);
+		expect(reloaded).toEqual(state);
+		expect(trackedSubject(flying(reloaded))).toEqual(tracking);
+		expect(requestCue(flying(reloaded))).toBe(cue);
 	});
 
 	test("a pursuit that answers or is given up clears the cursor it carried, and the save reads back", () => {
-		const carried = {
-			...carriedPursuit(),
-			trackedRequestId: COURIER.id,
-		};
-		const reported = act(carried, "deliver", COURIER);
-		const done = act(reported.state, "report", COURIER).state;
-		expect(done.trackedRequestId).toBe(COURIER.id);
+		const { state } = reportedStepToLead();
+		expect(state.trackedRequestId).not.toBeNull();
 		for (const action of [
-			{ kind: "answer", id: OPENING.id, answer: "The relay cut it." },
-			{ kind: "drop", id: OPENING.id },
+			{ kind: "answer", id: COURIER.id, answer: "The relay cut it." },
+			{ kind: "drop", id: COURIER.id },
 		] as const) {
-			const settled = arcAction(done, action);
+			const settled = arcAction(state, action);
 			expect(settled.ok).toBe(true);
 			expect(settled.state.trackedRequestId).toBeNull();
 			expect(
@@ -444,10 +565,19 @@ describe("tracking carries through the real report, and the save reads it back",
 	});
 
 	test("a report no pursuit owns clears the cursor as it always did", () => {
-		let state = act(emptyRequests(), "accept", COURIER).state;
-		state = { ...state, trackedRequestId: COURIER.id };
-		const delivered = act(state, "deliver", COURIER);
-		const reported = act(delivered.state, "report", COURIER);
+		let state = act(
+			emptyRequests(),
+			"accept",
+			COURIER,
+			COURIER.requester,
+		).state;
+		state = act(state, "track", COURIER, COURIER.requester).state;
+		state = act(state, "deliver", COURIER, COURIER.reportAt).state;
+		const reported = act(state, "report", COURIER, COURIER.reportAt, {
+			arc: undefined,
+		});
+		expect(reported.ok).toBe(true);
+		expect(reported.state.arcsById).toEqual({});
 		expect(reported.state.trackedRequestId).toBeNull();
 	});
 });

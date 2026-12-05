@@ -1413,9 +1413,9 @@ check(
 	JSON.stringify({ epochTurn, epochBaselineDrawn, epochRedrawn }),
 );
 
-// A market refresh must not rebuild the Requests tab while the pilot is
+// A market refresh must not rebuild the Board tab while the pilot is
 // using its keyboard controls. The trade above leaves a decaying Food mark;
-// take another half-life with the Requests tab focused and watch the same DOM
+// take another half-life with the Board tab focused and watch the same DOM
 // node survive while the cached market moves underneath it.
 const requestFocusAcrossDecay = await page.evaluate(async () => {
 	const g = window.__seelite;

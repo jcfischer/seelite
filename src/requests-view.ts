@@ -478,6 +478,9 @@ const trackedJob = (state: RequestsState): AcceptedRequest | null => {
 	return null;
 };
 
+const trackedOfferId = (state: RequestsState): string | null =>
+	trackedJob(state)?.offerId ?? null;
+
 /**
  * The one thing tracking names (#469 D8).
  *
@@ -492,6 +495,11 @@ const trackedJob = (state: RequestsState): AcceptedRequest | null => {
  * would offer "Track" on the row already guiding the cue (node #1392 review).
  * `liveArcNaming` is the pursuit lookup shared with the save's validator, so
  * the two cannot disagree about which job a pursuit carries.
+ *
+ * A surface resolves `trackedOfferId` once and hands it to its rows and its
+ * details pane: `trackedJob` walks the pursuit record to find the job a
+ * carried cursor names, so a row that asked per row paid R × A entry pairs for
+ * one answer (node #1392 review).
  */
 export function trackedSubject(
 	view: Pick<RequestsView, "state" | "now" | "stationName">,
@@ -536,6 +544,7 @@ const requestRow = (
 	view: Pick<RequestsView, "state" | "offers" | "equipment">,
 	offer: RequestOffer,
 	selectedId: string | null,
+	trackedId: string | null,
 	pursuit: string | null = null,
 ): string => {
 	const { state } = view;
@@ -550,7 +559,7 @@ const requestRow = (
 			: state.leadsById[offer.id]
 				? "kept, not accepted"
 				: "not accepted";
-	const tracked = trackedJob(state)?.offerId === offer.id;
+	const tracked = trackedId === offer.id;
 	return `<button type="button" class="lc-request-row" data-live-request-action="details" data-live-request-id="${esc(offer.id)}" aria-selected="${selectedId === offer.id}"${missing.length > 0 ? " data-live-request-locked" : ""}><strong>${esc(offer.title)}</strong><small>${esc(label)}${tracked ? " · TRACKED" : ""}</small><small>${offer.rewardCr} Cr · ${esc(operandLine(offer))} · ${settleVerb(offer).toLowerCase()} at ${esc(offer.reportName)}</small>${pursuit ? `<small data-live-request-pursuit>Pursuit: ${esc(pursuit)}</small>` : ""}</button>`;
 };
 
@@ -560,6 +569,7 @@ const detailsPane = (
 	selected: RequestOffer | null,
 	surface: string,
 	empty: string,
+	trackedId: string | null,
 ): string => {
 	const { state } = view;
 	if (!selected)
@@ -632,7 +642,7 @@ const detailsPane = (
 		view.docked?.galaxyIndex === o.reportAt.galaxyIndex &&
 		view.docked?.carrierKey === o.reportAt.carrierKey;
 	if (r && isAcceptedRequest(r)) {
-		const tracked = trackedJob(state)?.offerId === o.id;
+		const tracked = trackedId === o.id;
 		actions += button(
 			tracked ? "untrack" : "track",
 			o.id,
@@ -695,8 +705,11 @@ export function boardBody(view?: RequestsView): string {
 	const offers = boardOffers(view);
 	const selected = offers.find((o) => o.id === view.selectedId) ?? null;
 	const labels = pursuitLabels(view);
+	const trackedId = trackedOfferId(view.state);
 	const rows = offers
-		.map((o) => requestRow(view, o, selected?.id ?? null, labels.get(o.id)))
+		.map((o) =>
+			requestRow(view, o, selected?.id ?? null, trackedId, labels.get(o.id)),
+		)
 		.join("");
 	const section = `<section class="lc-request-section" data-live-request-section="posted"><h4>Posted here</h4>${rows || `<p class="lc-request-empty" data-live-request-empty="posted">No jobs posted here.</p>`}</section>`;
 	const message = `<p class="lc-request-message" role="status">${esc(view.message)}</p>`;
@@ -705,6 +718,7 @@ export function boardBody(view?: RequestsView): string {
 		selected,
 		"console",
 		"<h3>Job</h3><p>Select a job to read its terms. Reading it or keeping it for later does not commit you.</p>",
+		trackedId,
 	);
 	return `<div class="lc-requests" data-live-requests data-live-board>${message}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
 }
@@ -714,20 +728,26 @@ const trailLine = (thread: ArcThread): string =>
 		? `<span class="lc-request-trail" data-live-arc-trail>Done: ${thread.earlier > 0 ? `${thread.earlier} earlier, ` : ""}${thread.trail.map((title) => `<span data-live-arc-done>${esc(title)}</span>`).join(" → ")}.</span>`
 		: "";
 
+const journalStep = (
+	view: Pick<RequestsView, "state" | "offers">,
+	offerId: string,
+): RequestOffer | null =>
+	view.state.byId[offerId]?.terms ??
+	view.offers.find((o) => o.id === offerId) ??
+	null;
+
 const pursuitBlock = (
 	view: RequestsView,
 	thread: ArcThread,
 	selectedId: string | null,
+	trackedId: string | null,
+	step: RequestOffer | null,
 ): string => {
-	const step = thread.step
-		? (view.offers.find((o) => o.id === thread.step) ??
-			view.state.byId[thread.step]?.terms)
-		: null;
 	const stage = thread.now
 		? `<span data-live-arc-now>${esc(thread.now)}</span>`
 		: "";
 	const controls = `${thread.reaccept ? button("accept", thread.reaccept, "Reaccept") : ""}${button("drop-arc", thread.id, "Give up pursuit")}`;
-	return `<p class="lc-request-arc" data-live-arc="${esc(thread.id)}" data-live-arc-status="${thread.status}"><strong>${esc(thread.question)}</strong> ${trailLine(thread)}${stage}${step ? requestRow(view, step, selectedId) : ""}<span class="lc-request-actions">${controls}</span></p>`;
+	return `<p class="lc-request-arc" data-live-arc="${esc(thread.id)}" data-live-arc-status="${thread.status}"><strong>${esc(thread.question)}</strong> ${trailLine(thread)}${stage}${step ? requestRow(view, step, selectedId, trackedId) : ""}<span class="lc-request-actions">${controls}</span></p>`;
 };
 
 const answeredLine = (answer: string): string =>
@@ -750,18 +770,22 @@ export function journalBody(view?: RequestsView): string {
 		return `<div class="lc-requests"><p>No request journal loaded.</p></div>`;
 	const sections = journalSections(view);
 	const selectedId = view.selectedId;
-	const visible = new Set<string>([
-		...sections.inProgress.map((o) => o.id),
-		...sections.kept.map((o) => o.id),
-		...sections.pastJobs.map((o) => o.id),
-		...sections.pursuits.flatMap((t) => (t.step ? [t.step] : [])),
-	]);
-	const selected = selectedId
-		? ([...Object.values(view.state.byId).map((r) => r.terms)]
-				.concat(Object.values(view.state.leadsById))
-				.concat(view.offers)
-				.find((o) => o.id === selectedId && visible.has(o.id)) ?? null)
-		: null;
+	const trackedId = trackedOfferId(view.state);
+	const steps = new Map<string, RequestOffer>();
+	for (const thread of sections.pursuits) {
+		if (!thread.step) continue;
+		const step = journalStep(view, thread.step);
+		if (step) steps.set(thread.step, step);
+	}
+	const drawn = new Map<string, RequestOffer>(
+		[
+			...sections.inProgress,
+			...sections.kept,
+			...sections.pastJobs,
+			...steps.values(),
+		].map((o) => [o.id, o]),
+	);
+	const selected = selectedId ? (drawn.get(selectedId) ?? null) : null;
 	const empty =
 		sections.pursuits.length === 0 &&
 		sections.inProgress.length === 0 &&
@@ -769,22 +793,27 @@ export function journalBody(view?: RequestsView): string {
 		sections.pastPursuits.length === 0 &&
 		sections.pastJobs.length === 0;
 	const rowSection = (key: string, heading: string, items: RequestOffer[]) =>
-		`<section class="lc-request-section" data-live-request-section="${key}"><h4>${esc(heading)}</h4>${items.map((o) => requestRow(view, o, selectedId)).join("")}</section>`;
-	const pursuits = `<section class="lc-request-section" data-live-request-section="pursuits"><h4>Pursuits <span class="lc-request-pursuit-count" data-live-pursuits>${sections.pursuits.length}/${MAX_OPEN_ARCS}</span></h4>${sections.pursuits.length > 0 ? sections.pursuits.map((t) => pursuitBlock(view, t, selectedId)).join("") : `<p class="lc-request-empty" data-live-request-empty="pursuits">No pursuits. A pursuit begins at a job's report.</p>`}</section>`;
-	// What a cancelled job still has aboard: the job is history, the goods are
-	// not (`missions-and-requests.md` §4).
+		`<section class="lc-request-section" data-live-request-section="${key}"><h4>${esc(heading)}</h4>${items.map((o) => requestRow(view, o, selectedId, trackedId)).join("")}</section>`;
+	const pursuits = `<section class="lc-request-section" data-live-request-section="pursuits"><h4>Pursuits <span class="lc-request-pursuit-count" data-live-pursuits>${sections.pursuits.length}/${MAX_OPEN_ARCS}</span></h4>${sections.pursuits.length > 0 ? sections.pursuits.map((t) => pursuitBlock(view, t, selectedId, trackedId, t.step ? (steps.get(t.step) ?? null) : null)).join("") : `<p class="lc-request-empty" data-live-request-empty="pursuits">No pursuits. A pursuit begins at a job's report.</p>`}</section>`;
+	// What a cancelled job still has aboard, and where the Journal draws it: a
+	// live pursuit binds it, so the notice names that pursuit rather than Past.
+	const bound = pursuitBoundOfferIds(view.state);
 	const owed = outstandingReturns(view.state)
 		.map(
 			({ offer, goodName, aboardT }) =>
-				`<p class="lc-request-owed" data-live-request-owed="${esc(offer.id)}">You still carry ${aboardT} t of ${esc(goodName)} for a cancelled job. Return it at ${esc(offer.requesterName)}. The job is under Past.</p>`,
+				`<p class="lc-request-owed" data-live-request-owed="${esc(offer.id)}">You still carry ${aboardT} t of ${esc(goodName)} for a cancelled job. Return it at ${esc(offer.requesterName)}. The job is ${bound.has(offer.id) ? "in its pursuit above" : "under Past"}.</p>`,
 		)
 		.join("");
 	const past =
 		sections.pastPursuits.map(pastPursuit).join("") +
-		sections.pastJobs.map((o) => requestRow(view, o, selectedId)).join("");
+		sections.pastJobs
+			.map((o) => requestRow(view, o, selectedId, trackedId))
+			.join("");
 	const inProgressRows =
 		sections.inProgress.length > 0
-			? sections.inProgress.map((o) => requestRow(view, o, selectedId)).join("")
+			? sections.inProgress
+					.map((o) => requestRow(view, o, selectedId, trackedId))
+					.join("")
 			: `<p class="lc-request-empty" data-live-request-empty="ongoing">No jobs in progress. Jobs are posted on a station's board.</p>`;
 	const keptSection =
 		sections.kept.length > 0
@@ -799,6 +828,7 @@ export function journalBody(view?: RequestsView): string {
 		selected,
 		"journal",
 		"<h3>Journal</h3><p>Select a row to read its terms. Reading it or keeping it for later does not commit you.</p><p>You can take several jobs at once. Track one to see its next step while you fly.</p>",
+		trackedId,
 	);
 	return `<div class="lc-requests" data-live-requests data-live-journal><p class="lc-request-message" role="status">${esc(view.message)}</p>${shell(`${count} accepted · your pursuits and the jobs you have taken on`, list, details)}</div>`;
 }
