@@ -23,6 +23,7 @@ import { type ArcPlay, arcAfterReport } from "./arc-play";
 import {
 	arcAction,
 	type JournalArc,
+	liveArcNames,
 	parseArcJournal,
 	syncArcRequests,
 } from "./arc-journal";
@@ -519,7 +520,7 @@ export function requestAction(
 	if (action === "drop-arc") {
 		const dropped = arcAction(state, { kind: "drop", id });
 		return dropped.ok
-			? done(dropped.state, "Arc dropped. Nothing is paid for it.")
+			? done(dropped.state, "Pursuit given up. Nothing is paid for it.")
 			: refuse(dropped.message);
 	}
 
@@ -789,8 +790,6 @@ export function requestAction(
 		const reported: RequestsState = {
 			...state,
 			byId: { ...state.byId, [id]: request },
-			trackedRequestId:
-				state.trackedRequestId === id ? null : state.trackedRequestId,
 		};
 		const arcs = ctx.arc
 			? arcAfterReport(
@@ -808,6 +807,7 @@ export function requestAction(
 					ctx.now,
 				)
 			: null;
+		const settled: RequestsState = arcs?.state ?? reported;
 		const paid = cargo
 			? settlementMessage({
 					tonnes: cargo.tonnes,
@@ -818,7 +818,7 @@ export function requestAction(
 				})
 			: `Paid ${terms.rewardCr} Cr for destroying the ${targetNameOf(terms)}.`;
 		return done(
-			arcs?.state ?? reported,
+			carriedTracking(settled, id),
 			`${paid}${arcs?.message ? ` ${arcs.message}` : ""}`,
 			{
 				rewardCr: terms.rewardCr + (arcs?.answerCr ?? 0),
@@ -830,6 +830,15 @@ export function requestAction(
 	}
 
 	return refuse("Unknown request action.");
+}
+
+function carriedTracking(
+	state: RequestsState,
+	reportedId: string,
+): RequestsState {
+	if (state.trackedRequestId !== reportedId) return state;
+	if (liveArcNames(state.arcsById, reportedId)) return state;
+	return { ...state, trackedRequestId: null };
 }
 
 /**
@@ -1239,14 +1248,17 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 		};
 	}
 
+	out.arcsById = parseArcJournal(s.arcsById, out.byId, now);
 	if (
 		s.trackedRequestId !== null &&
 		(typeof s.trackedRequestId !== "string" ||
 			!out.byId[s.trackedRequestId] ||
-			!isAcceptedRequest(out.byId[s.trackedRequestId]))
+			!(
+				isAcceptedRequest(out.byId[s.trackedRequestId]) ||
+				liveArcNames(out.arcsById, s.trackedRequestId)
+			))
 	)
 		bad();
-	out.arcsById = parseArcJournal(s.arcsById, out.byId, now);
 	out.trackedRequestId = s.trackedRequestId;
 	return out;
 }

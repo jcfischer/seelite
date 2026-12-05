@@ -283,7 +283,7 @@ try {
 	// nothing entrusted. The list never carried a job's lot; the hold line
 	// above the rows carries its tonnes, on Market as on every tab.
 	// ---------------------------------------------------------------------
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 	const offerId = await page.evaluate(
 		() =>
 			window.__seelite.requestsView().offers.find((o) => o.operand?.entrusted)

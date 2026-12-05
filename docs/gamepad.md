@@ -178,17 +178,17 @@ agrees with the mouse: push right, the nose goes right.
 A console's own grammar, rendered like the table above. `B` backs out to the
 forward view, out of a modal, or out of the instrument; the shoulders do
 nothing in the instrument, which has no tabs (#379). The keyboard column is the
-Requests tab's, which walks on the same five keys.
+Board or Journal's, which walks on the same five keys.
 
 <!-- generated: console — tests/gamepad-doc.test.ts renders it from DEFAULT_BINDINGS; do not edit by hand -->
 
 | on the pad | does | keyboard and mouse |
 | --- | --- | --- |
-| d-pad ↑ | Walk a console's cursor up | `↑ (Requests)` |
-| d-pad ↓ | Walk a console's cursor down | `↓ (Requests)` |
-| L1 | Previous console tab | `← (Requests)` |
-| R1 | Next console tab | `→ (Requests)` |
-| A | Select the row under the cursor | `Enter (Requests)` |
+| d-pad ↑ | Walk a console's cursor up | `↑ (Board or Journal)` |
+| d-pad ↓ | Walk a console's cursor down | `↓ (Board or Journal)` |
+| L1 | Previous console tab | `← (Board or Journal)` |
+| R1 | Next console tab | `→ (Board or Journal)` |
+| A | Select the row under the cursor | `Enter (Board or Journal)` |
 | B | Close a console, or turn the head forward | — |
 
 <!-- end generated: console -->

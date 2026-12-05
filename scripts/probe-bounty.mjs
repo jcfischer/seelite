@@ -211,8 +211,26 @@ check(
 
 const console_ = page.locator("[data-live-station-console]");
 const openRequests = async () => {
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 };
+const LEFT = '[data-live-panel="left"]';
+const openJournal = async () => {
+	await page.evaluate(() => {
+		window.__seelite.setHeadLook("left");
+		window.__seelite.updateCockpit();
+	});
+	await page.locator('[data-live-left-tab="Journal"]').click();
+};
+const journalRow = (id) =>
+	page.locator(
+		`${LEFT} [data-live-request-action="details"][data-live-request-id="${id}"]`,
+	);
+const journalAction = (action, id) =>
+	page.locator(
+		`${LEFT} [data-live-request-action="${action}"][data-live-request-id="${id}"]`,
+	);
+const journalMessage = () =>
+	page.locator(`${LEFT} .lc-request-message`).first().textContent();
 const openRow = async (id) => {
 	await console_
 		.locator(
@@ -354,9 +372,9 @@ check(
 // Report at the posting station pays once.
 // ---------------------------------------------------------------------------
 await page.evaluate((id) => window.__bountyProbe.dock(id), boot.station);
-await openRequests();
+await openJournal();
+await journalRow(offer.id).click();
 const creditsBefore = await page.evaluate(() => window.__bountyProbe.credits());
-await openRow(offer.id);
 await capture("07-ready-to-report");
 const cueDocked = await page.evaluate(() =>
 	window.__bountyProbe.relayCueShown(),
@@ -366,9 +384,9 @@ check(
 	cueDocked === false,
 	`shown: ${cueDocked}`,
 );
-await actionButton("report", offer.id).click();
+await journalAction("report", offer.id).click();
 const creditsAfter = await page.evaluate(() => window.__bountyProbe.credits());
-const paid = (await message()) ?? "";
+const paid = (await journalMessage()) ?? "";
 await capture("08-reported-paid");
 check(
 	"Report at the posting station pays and names the kill",
@@ -386,7 +404,7 @@ const again = await page.evaluate((id) => {
 		paid: g.commander.credits - before,
 		message: g.requestMessage,
 		drawn: document.querySelectorAll(
-			`[data-live-station-console] [data-live-request-action="report"][data-live-request-id="${id}"]`,
+			`[data-live-panel="left"] [data-live-request-action="report"][data-live-request-id="${id}"]`,
 		).length,
 	};
 }, offer.id);

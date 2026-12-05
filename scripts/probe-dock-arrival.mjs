@@ -1420,10 +1420,10 @@ check(
 const requestFocusAcrossDecay = await page.evaluate(async () => {
 	const g = window.__seelite;
 	const { DEFICIT_HALF_LIFE_MIN } = await import("/src/market.ts");
-	document.querySelector('[data-live-station-tab="Requests"]')?.click();
+	document.querySelector('[data-live-station-tab="Board"]')?.click();
 	await new Promise((resolve) => requestAnimationFrame(resolve));
 	await new Promise((resolve) => requestAnimationFrame(resolve));
-	const tab = document.querySelector('[data-live-station-tab="Requests"]');
+	const tab = document.querySelector('[data-live-station-tab="Board"]');
 	tab?.focus();
 	const before = g
 		.stationConsoleState()
@@ -1443,7 +1443,7 @@ const requestFocusAcrossDecay = await page.evaluate(async () => {
 	};
 });
 check(
-	"clock-driven market changes keep keyboard focus on the Requests tab",
+	"clock-driven market changes keep keyboard focus on the Board tab",
 	requestFocusAcrossDecay.marketMoved &&
 		requestFocusAcrossDecay.focusKept &&
 		requestFocusAcrossDecay.revisionHeld,

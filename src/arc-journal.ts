@@ -44,6 +44,13 @@ export type ArcAction =
 	| { kind: "answer"; id: string; answer: string }
 	| { kind: "drop"; id: string };
 
+const ARC_MESSAGES: Readonly<Record<ArcAction["kind"], string>> = {
+	open: "Pursuit opened.",
+	advance: "Pursuit advanced.",
+	answer: "Pursuit answered.",
+	drop: "Pursuit given up.",
+};
+
 export interface ArcResult {
 	state: RequestsState;
 	ok: boolean;
@@ -66,6 +73,27 @@ const resynced = (state: RequestsState, arc: JournalArc): JournalArc | null => {
 	const status = dormantStep(request) ? "dormant" : "open";
 	return status === arc.status ? null : { ...arc, status };
 };
+
+/**
+ * Whether a live pursuit names this offer: its opening job, its current step or
+ * one it has finished (node #1392).
+ *
+ * The one reading of "this job a pursuit may carry tracking through", so the
+ * save's validation and the cue cannot disagree about a journal.
+ */
+export function liveArcNames(
+	arcsById: RequestsState["arcsById"],
+	offerId: string,
+): boolean {
+	for (const [id, arc] of Object.entries(arcsById)) {
+		if (!isLive(arc)) continue;
+		if (id === offerId) return true;
+		if (arc.current.kind === "step" && arc.current.offerId === offerId)
+			return true;
+		if (arc.finishedStepOfferIds.includes(offerId)) return true;
+	}
+	return false;
+}
 
 export function syncArcRequests(state: RequestsState): RequestsState {
 	let arcsById: RequestsState["arcsById"] | null = null;
@@ -91,10 +119,10 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 	let arc: JournalArc;
 	let payoutCr = 0;
 	if (action.kind === "open") {
-		if (old) return refuse("This arc is already in your journal.");
+		if (old) return refuse("You are already walking this pursuit.");
 		if (Object.values(state.arcsById).filter(isLive).length >= MAX_OPEN_ARCS)
 			return refuse(
-				`Your journal already has ${MAX_OPEN_ARCS} unresolved arcs. Answer or drop one first.`,
+				`You already have ${MAX_OPEN_ARCS} pursuits. Answer or give one up first.`,
 			);
 		arc = {
 			status: "open",
@@ -105,13 +133,15 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 			current: structuredClone(action.current),
 		};
 	} else {
-		if (!old || !isLive(old)) return refuse("Select an unresolved arc first.");
+		if (!old || !isLive(old)) return refuse("Select an open pursuit first.");
 		const finished = [...old.finishedStepOfferIds];
 		if (old.current.kind === "step") {
 			const request = state.byId[old.current.offerId];
 			if (request?.status === "completed") finished.push(old.current.offerId);
 			else if (action.kind !== "drop")
-				return refuse("Report the current step before continuing this arc.");
+				return refuse(
+					"Report the current step before continuing this pursuit.",
+				);
 		}
 		if (action.kind === "advance") {
 			arc = {
@@ -122,7 +152,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 			};
 		} else if (action.kind === "answer") {
 			if (old.status !== "open" || !action.answer.trim())
-				return refuse("An open arc needs an answer.");
+				return refuse("An open pursuit needs an answer.");
 			arc = {
 				status: "answered",
 				question: old.question,
@@ -154,7 +184,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 	return {
 		state: candidate,
 		ok: true,
-		message: `Arc ${action.kind === "drop" ? "dropped" : action.kind}.`,
+		message: ARC_MESSAGES[action.kind],
 		payoutCr,
 	};
 }

@@ -128,7 +128,7 @@ try {
 		`${station} · ${dockPhase}`,
 	);
 
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 	const offerRow = page
 		.locator('[data-live-station-console] [data-live-request-action="details"]')
 		.first();
@@ -235,9 +235,9 @@ try {
 	// **The bid column does not belong to the Market tab.** Everything above
 	// was read with that tab open, which is the one state where the priced
 	// rows are certainly on screen; a column that went blank behind the
-	// Requests tab would have passed every check so far.
+	// Board tab would have passed every check so far.
 	await page.evaluate(() => window.__seelite.setHeadLook("forward"));
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 	await openHold();
 	const pilotValueElsewhere = await page
 		.locator(

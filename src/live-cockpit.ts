@@ -1,10 +1,11 @@
 import { range } from "./units";
 import { wreckCueMarkup, WRECK_CUE_STYLE, type WreckCue } from "./scanner-view";
 import {
+	boardBody,
 	REQUESTS_STYLE,
 	requestCue,
-	requestsBody,
 	type RequestsView,
+	journalBody,
 } from "./requests-view";
 import {
 	RELAY_CUE_STYLE,
@@ -134,14 +135,14 @@ export type LeftTab =
 	| "Sweep"
 	| "Galaxy Map"
 	| "Communications"
-	| "Requests"
+	| "Journal"
 	| "First day";
 const LEFT_TABS: readonly LeftTab[] = [
 	"Navigation",
 	"Sweep",
 	"Galaxy Map",
 	"Communications",
-	"Requests",
+	"Journal",
 	"First day",
 ];
 
@@ -584,7 +585,7 @@ function installStyle() {
 
 /** What the cockpit's markup is built from; a change rebuilds it, anything else is patched in place. */
 export function cockpitStructureKey(state: LiveCockpitState): string {
-	return `${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${state.requests?.tab ?? ""}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}`;
+	return `${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}`;
 }
 
 /** The hold line above the station console's rows. */
@@ -770,7 +771,7 @@ export class LiveCockpit {
 				value === "Market" ||
 				value === "Equipment" ||
 				value === "Shipyard" ||
-				value === "Requests" ||
+				value === "Board" ||
 				value === "Refinery"
 			)
 				this.callbacks.onStationTab(value);
@@ -1383,7 +1384,7 @@ export class LiveCockpit {
 		const targetName = escapeHtml(state.targetName ?? "NO TARGET SELECTED");
 		const leftTabs = LEFT_TABS.filter(
 			(tab) =>
-				(tab !== "Requests" || !!state.requests) &&
+				(tab !== "Journal" || !!state.requests) &&
 				(tab !== "Sweep" || !!state.sweep?.fitted),
 		)
 			.map(
@@ -1426,9 +1427,9 @@ export class LiveCockpit {
 		const stationConsole = state.stationConsole;
 		if (!stationConsole || state.dockPhase !== "docked") return "";
 		const tabs = (
-			["Market", "Equipment", "Shipyard", "Requests", "Refinery"] as const
+			["Market", "Equipment", "Shipyard", "Board", "Refinery"] as const
 		)
-			.filter((tab) => tab !== "Requests" || !!state.requests)
+			.filter((tab) => tab !== "Board" || !!state.requests)
 			.filter((tab) => tab !== "Shipyard" || !!stationConsole.shipyard)
 			.filter((tab) => tab !== "Refinery" || !!stationConsole.refinery)
 			.map(
@@ -1437,7 +1438,7 @@ export class LiveCockpit {
 			)
 			.join("");
 		let body: string;
-		if (stationConsole.tab === "Requests") body = requestsBody(state.requests);
+		if (stationConsole.tab === "Board") body = boardBody(state.requests);
 		else if (stationConsole.tab === "Market")
 			body = marketRows(stationConsole.market);
 		else if (stationConsole.tab === "Refinery" && stationConsole.refinery)
@@ -1656,7 +1657,7 @@ export class LiveCockpit {
 	private leftBody(state: LiveCockpitState) {
 		if (state.leftTab === "Sweep") return sweepBody(state.sweep);
 		if (state.leftTab === "First day") return firstDayBody(state.firstDay);
-		if (state.leftTab === "Requests") return requestsBody(state.requests, true);
+		if (state.leftTab === "Journal") return journalBody(state.requests);
 		if (state.leftTab === "Galaxy Map")
 			return `<div class="lc-panel-body" data-live-chart-body><div class="lc-chart-host" data-live-chart-host></div></div>`;
 		if (state.leftTab === "Communications")

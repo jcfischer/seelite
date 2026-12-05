@@ -491,6 +491,10 @@ _Avoid_: Accepted request (before explicit acceptance)
 Sourced intelligence about an object or search region. `docs/specs/missions-and-requests.md` owns observation, confirmation and refresh rules (§1 and §5). Retaining one is the `retain` action, and that is the word in the code and the save; the screen says **Keep for later** and labels the row **kept**. The principal read `Retain lead` and asked what it meant (#459) — one reader, so this is a ruling rather than a finding about players.
 _Avoid_: Mission, confirmed target (for unconfirmed intelligence)
 
+**Pursuit**:
+A chain of jobs the pilot has taken on as one question, opened at a job's report and closed by an answer or by giving it up. It is the glass's word for what the code, the specs and the save still call an **arc** — `arcsById`, `arc-journal.ts`, `MAX_OPEN_ARCS` — and that split is deliberate: the record keeps the structural name, the pilot reads a pursuit. The Journal draws one as a thread apart from the one-off jobs, and the Board names the pursuit an offer would continue. `docs/specs/missions-and-requests.md` §6 owns the Board and Journal split, `src/arc-journal.ts` the record.
+_Avoid_: Arc, quest (on the glass; both stay in code and specs)
+
 **Sweep reading**:
 A dated system-scale observation from the pilot's own Long-Range Scanner: generated source identity, a general region and observation time. `docs/specs/system-sweep.md` owns its charge, refresh and age rules; `SweepReading` in `system-sweep.ts` is persisted in `CommanderRecord.sweepReadings`. A completed sweep replaces this system's readings, including absences; between sweeps they age unchanged. Separate from a retained **Lead** in Requests: it has no confirmation action, identified carrier reference or condition snapshot. Neither grants discovery or targeting; the per-galaxy knowledge row remains authoritative.
 Scope note: a sweep reading's region is never a **Display contact** or a target; it is never selectable.
@@ -535,7 +539,7 @@ A job the pilot has explicitly committed to undertaking for a requester. `docs/s
 _Avoid_: Active mission (when implying a single accepted job)
 
 **Tracked request**:
-The accepted request the pilot has chosen to guide the cockpit next-action cue. `docs/specs/missions-and-requests.md` owns manual tracking and its interface (D2 and §6).
+The accepted request the pilot has chosen to guide the cockpit next-action cue. One thing is tracked at a time, and a report carries the choice to the **Pursuit** the step belongs to until the pilot takes the next step. `docs/specs/missions-and-requests.md` owns manual tracking and its interface (D2 and §6).
 _Avoid_: Active request (when conflating tracking with acceptance)
 
 **Ready to report**:

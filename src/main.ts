@@ -1344,12 +1344,7 @@ import {
 	isRunning,
 	settledAt,
 } from "./requests";
-import {
-	isRequestsTab,
-	type RequestsTab,
-	type RequestsView,
-	requestsTabOf,
-} from "./requests-view";
+import type { RequestsView } from "./requests-view";
 import {
 	hasHeldSaveFault,
 	heldSaveFault,
@@ -2743,14 +2738,6 @@ class Game {
 	private sweepCharge: SweepCharge | null = null;
 	private sweepStatus = SWEEP_IDLE;
 	private requestSelectedId: string | null = null;
-	/**
-	 * Current or Past (node #690). Transient, never saved: Requests opens on
-	 * Current — a press that opens the tab, a new surface (docking somewhere,
-	 * launching) and a fresh boot all start there.
-	 */
-	private requestTab: RequestsTab = "current";
-	/** The surface the tab was last drawn on, so a new one resets it. */
-	private requestTabSurface: string | null = null;
 	private requestMessage = "";
 	private requestRevision = 0;
 	private requestOffersCacheKey: string | null = null;
@@ -4947,8 +4934,6 @@ class Game {
 				this.updateCockpit();
 			},
 			onLeftTab: (tab) => {
-				if (tab === "Requests" && this.leftTab !== "Requests")
-					this.requestTab = "current";
 				this.leftTab = tab;
 				this.consolePress(true);
 				this.updateCockpit();
@@ -4974,8 +4959,6 @@ class Game {
 				this.selectNavigationTarget(id);
 			},
 			onStationTab: (tab) => {
-				if (tab === "Requests" && this.stationConsoleTab !== "Requests")
-					this.requestTab = "current";
 				if (tab === "Refinery" && this.stationConsoleTab !== "Refinery")
 					this.refineryView = "submit";
 				this.stationConsoleTab = tab;
@@ -20302,16 +20285,6 @@ class Game {
 		// One board per update: the console draws it and the first day asks it
 		// whether a Local run is posted (#408). Station control's log is written
 		// here, once, before the panel reads it.
-		// **A new surface opens on Current** (node #690). Here rather than in
-		// `requestsView`, which probes and `actOnRequest` also call: reading the
-		// board must not move it.
-		const requestSurface = dockContext
-			? `station:${dockContext.galaxyIndex}:${dockContext.stationKey}`
-			: "flight";
-		if (requestSurface !== this.requestTabSurface) {
-			this.requestTabSurface = requestSurface;
-			this.requestTab = "current";
-		}
 		const requests = this.requestsView(dockContext, hold);
 		const firstDayFacts = this.firstDayFacts(requests.offers);
 		this.noteFirstDayStep(firstDayFacts);
@@ -20543,6 +20516,14 @@ class Game {
 		const arcOffers = context
 			? this.arcStepOffers(context, hold.capacityT)
 			: [];
+		// Which pursuit each bound step belongs to (node #1392): the Board names
+		// it on the row, and the arc record still holds the lead it was bound
+		// from.
+		const arcOfferQuestions: Record<string, string> = {};
+		for (const bound of arcOffers) {
+			const question = this.requests.arcsById[bound.arcId]?.question;
+			if (question) arcOfferQuestions[bound.offer.id] = question;
+		}
 		let offers: JobOffer[] = context ? this.requestOffersCache : [];
 		if (arcOffers.length > 0) {
 			if (this.arcMergedFrom !== offers || this.arcMergedWith !== arcOffers) {
@@ -20559,8 +20540,8 @@ class Game {
 		return {
 			state: this.requests,
 			offers,
+			arcOffers: arcOfferQuestions,
 			selectedId: this.requestSelectedId,
-			tab: this.requestTab,
 			message: this.requestMessage,
 			revision: this.requestRevision,
 			now: this.world.gameTime,
@@ -20749,17 +20730,6 @@ class Game {
 	private actOnRequest(action: string, id: string): boolean {
 		const context = this.dockedStationContext();
 		const view = this.requestsView(context);
-		if (action === "tab") {
-			// The board's own state, like `details`: switching halves of the
-			// list changes no request, tracking, cargo or credit, so it is not a
-			// hold event and saves nothing (node #690).
-			if (!isRequestsTab(id)) return false;
-			this.requestTab = id;
-			this.requestMessage = "";
-			this.requestRevision += 1;
-			this.updateCockpit();
-			return true;
-		}
 		if (action === "details") {
 			// The board's own state (#626 D5), not a hold event: it repaints
 			// itself.
@@ -20805,20 +20775,6 @@ class Game {
 			galaxyIndex: this.world.system.record.galaxy,
 			at: this.world.gameTime,
 		});
-		// **The list follows the job the pilot just moved** (node #690). Cancel
-		// and Report send it to Past, where a consignment to return and Accept
-		// again are; Accept again brings it back to Current, where Track is. Set
-		// before the adopt, because the adopt repaints: one frame drawn on the
-		// old tab is a pane for a row that is no longer listed. A press that
-		// changed nothing moves nothing.
-		if (outcome.holdings !== before) {
-			const tab = requestsTabOf(
-				{ state: outcome.holdings.requests, offers: view.offers },
-				id,
-				!view.docked,
-			);
-			if (tab) this.requestTab = tab;
-		}
 		this.adoptHoldings(outcome);
 		return outcome.holdings !== before;
 	}

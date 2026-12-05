@@ -185,8 +185,8 @@ await page.evaluate(() => {
 	g.updateCockpit();
 });
 
-// Accept the Local run through the console, as a pilot would.
-await page.locator('[data-live-station-tab="Requests"]').click();
+// Accept the Local run through the console's Board, as a pilot would.
+await page.locator('[data-live-station-tab="Board"]').click();
 const local = await page.evaluate(
 	() =>
 		window.__seelite
@@ -433,11 +433,19 @@ check(
 );
 await shot(page, "07-at-delivery");
 
-// Deliver and report through the console.
-await page.locator('[data-live-station-tab="Requests"]').click();
+await page.evaluate(() => {
+	window.__seelite.setHeadLook("left");
+	window.__seelite.updateCockpit();
+});
+await page.locator('[data-live-left-tab="Journal"]').click();
+await page
+	.locator(
+		`[data-live-panel="left"] [data-live-request-action="details"][data-live-request-id="${local.id}"]`,
+	)
+	.click();
 for (const action of ["deliver", "report"]) {
 	const button = page.locator(
-		`[data-live-station-console] [data-live-request-action="${action}"]`,
+		`[data-live-panel="left"] [data-live-request-action="${action}"]`,
 	);
 	if ((await button.count()) > 0) await button.first().click();
 	await settle(page);
