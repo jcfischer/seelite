@@ -75,7 +75,7 @@ export type StationConsoleTab =
 	| "Market"
 	| "Equipment"
 	| "Shipyard"
-	| "Requests"
+	| "Board"
 	| "Refinery";
 
 /**

@@ -615,7 +615,7 @@ describe("arcs in play", () => {
 		const arc = docked.state.arcsById[offer.id];
 		if (arc.status !== "open" || arc.current.kind !== "lead") throw new Error();
 		expect(docked.message).toBe(
-			`${step.offer.title} is on this station's Requests tab for "${arc.question}".`,
+			`${step.offer.title} is on this station's Board for "${arc.question}".`,
 		);
 		const rows: (JournalArc | undefined)[] = [
 			undefined,
@@ -664,14 +664,14 @@ describe("arcs in play", () => {
 		const dropped = act(b, first.state)([], "drop-arc", offer.id, b.key);
 		expect(dropped).toMatchObject({
 			ok: true,
-			message: "Arc dropped. Nothing is paid for it.",
+			message: "Pursuit given up. Nothing is paid for it.",
 			rewardCr: 0,
 		});
 		const again = act(b, dropped.state)([], "drop-arc", offer.id, b.key);
 		expect(again).toMatchObject({
 			ok: false,
 			state: dropped.state,
-			message: "Select an unresolved arc first.",
+			message: "Select an open pursuit first.",
 			rewardCr: 0,
 		});
 	});
@@ -833,7 +833,7 @@ describe("arcs in play", () => {
 			},
 			answerCr: 0,
 			message:
-				"The trail went cold: no route reaches the answer from here. The arc is closed.",
+				"The trail went cold: no route reaches the answer from here. The pursuit is given up.",
 		});
 		const invalid = {
 			...state,
@@ -955,7 +955,7 @@ describe("arcs in play", () => {
 		const step = docked.offers[0];
 		expect(step.arcId).toBe(offer.id);
 		expect(docked.message).toBe(
-			`${step.offer.title} is on this station's Requests tab for "${arc.question}".`,
+			`${step.offer.title} is on this station's Board for "${arc.question}".`,
 		);
 		const taken = act(b, docked.state)(
 			[step.offer],

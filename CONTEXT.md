@@ -491,6 +491,10 @@ _Avoid_: Accepted request (before explicit acceptance)
 Sourced intelligence about an object or search region. `docs/specs/missions-and-requests.md` owns observation, confirmation and refresh rules (§1 and §5). Retaining one is the `retain` action, and that is the word in the code and the save; the screen says **Keep for later** and labels the row **kept**. The principal read `Retain lead` and asked what it meant (#459) — one reader, so this is a ruling rather than a finding about players.
 _Avoid_: Mission, confirmed target (for unconfirmed intelligence)
 
+**Pursuit**:
+A chain of jobs the pilot has taken on as one question, opened at a job's report and closed by an answer or by giving it up. It is the glass's word for what the code, the specs and the save still call an **arc** — `arcsById`, `arc-journal.ts`, `MAX_OPEN_ARCS` — and that split is deliberate: the record keeps the structural name, the pilot reads a pursuit. The Journal draws one as a thread apart from the one-off jobs, and the Board names the pursuit an offer would continue. `docs/specs/missions-and-requests.md` §6 owns the Board and Journal split, `src/arc-journal.ts` the record.
+_Avoid_: Arc, quest (on the glass; both stay in code and specs)
+
 **Sweep reading**:
 A dated system-scale observation from the pilot's own Long-Range Scanner: generated source identity, a general region and observation time. `docs/specs/system-sweep.md` owns its charge, refresh and age rules; `SweepReading` in `system-sweep.ts` is persisted in `CommanderRecord.sweepReadings`. A completed sweep replaces this system's readings, including absences; between sweeps they age unchanged. Separate from a retained **Lead** in Requests: it has no confirmation action, identified carrier reference or condition snapshot. Neither grants discovery or targeting; the per-galaxy knowledge row remains authoritative.
 Scope note: a sweep reading's region is never a **Display contact** or a target; it is never selectable.
@@ -535,16 +539,20 @@ A job the pilot has explicitly committed to undertaking for a requester. `docs/s
 _Avoid_: Active mission (when implying a single accepted job)
 
 **Tracked request**:
-The accepted request the pilot has chosen to guide the cockpit next-action cue. `docs/specs/missions-and-requests.md` owns manual tracking and its interface (D2 and §6).
+The thing the pilot has chosen to guide the cockpit next-action cue: an accepted request while one is running, and between steps the **Pursuit** the finished step belongs to. One thing is tracked at a time. A report carries the choice to the pursuit, whose question and, while its stage is a lead, its lead line the cue then shows; accepting the next step makes that step the subject. `docs/specs/missions-and-requests.md` owns manual tracking and its interface (D2 and §6).
 _Avoid_: Active request (when conflating tracking with acceptance)
 
 **Ready to report**:
 An accepted request whose objective has been satisfied but whose result has not yet been reported to the requester. `docs/specs/missions-and-requests.md` §3–5 owns report eligibility and settlement.
 _Avoid_: Completed request (before reporting)
 
-**Current** / **Past** (Requests tabs):
-The two halves of the Requests list. Current is the work still going — accepted and ready-to-report requests — beside the offers and kept leads; Past is the outcomes, completed, cancelled and failed. A view over the journal's status, never a status of its own. `docs/specs/missions-and-requests.md` §6 owns the partition (node #690).
-_Avoid_: Active / Archive, History (as if a tab were stored on the request)
+**Board**:
+The station console's tab that lists the offers posted at the station the pilot is docked at, and nothing the pilot has taken on: an accepted or completed job has left it, a cancelled or failed one is a standing offer, and no **Pursuit** appears. An offer that is a step of one of the pilot's open pursuits carries one line, `Pursuit: <question>`, so a pilot reading the board can tell which posted job carries a question further. `docs/specs/missions-and-requests.md` §6 owns the split and its rows (node #1392).
+_Avoid_: Requests tab (the tab is Board), offer list
+
+**Journal**:
+The cockpit's left-console tab where the pilot reads everything they have taken on, docked and in flight: the **Pursuits** first, then the jobs, then Past. A view over the journal's status, never a status of its own, and Past is one of its sections rather than a tab of its own. `docs/specs/missions-and-requests.md` §6 owns the order and its words (node #1392).
+_Avoid_: Requests tab (the tab is Journal), Archive, History (as if a tab were stored on the request)
 
 **Search region**:
 The bounded area a lead gives the pilot to search before identifying a hidden target. `docs/specs/missions-and-requests.md` owns region cues and identification boundaries (D5 and §6).

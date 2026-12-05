@@ -90,18 +90,40 @@ try {
 			g.updateCockpit();
 		});
 
+	// **The surface is two screens** (node #1392). The station console's Board
+	// posts offers; the left console's Journal holds what the pilot took on and
+	// is reached by looking left, docked or in flight.
+	const LEFT = '[data-live-panel="left"]';
+	const STATION = "[data-live-station-console]";
+	const look = (target, where) =>
+		target.evaluate((w) => {
+			window.__seelite.setHeadLook(w);
+			window.__seelite.updateCockpit();
+		}, where);
+	const openJournal = async (target = page) => {
+		await look(target, "left");
+		await target.locator('[data-live-left-tab="Journal"]').click();
+		return LEFT;
+	};
+	const journalRow = (rowId, target = page) =>
+		target.locator(
+			`${LEFT} [data-live-request-action="details"][data-live-request-id="${rowId}"]`,
+		);
+	const journalClick = (action, target = page) =>
+		target.locator(`${LEFT} [data-live-request-action="${action}"]`).click();
+
 	await marketInService(page);
 	const station = await dockAt(page);
 	check(
-		"a normal docked Game has Requests beside Market and Equipment",
-		await page.locator('[data-live-station-tab="Requests"]').isVisible(),
+		"a normal docked Game has a Board beside Market and Equipment",
+		await page.locator('[data-live-station-tab="Board"]').isVisible(),
 	);
 	await page.screenshot({ path: `${out}/00-before-market.png` });
 	await page.keyboard.down("ArrowUp");
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 	await page.keyboard.up("ArrowUp");
 	check(
-		"Requests key release clears a flight key held before opening",
+		"Board key release clears a flight key held before opening",
 		await page.evaluate(() => !window.__seelite.keys.down.has("arrowup")),
 	);
 
@@ -287,11 +309,22 @@ try {
 					window.__seelite.commanderRecord().requests.trackedRequestId === null,
 			)),
 	);
-	await click("cancel");
-	await click("return-entrusted");
-	await page
-		.locator('[data-live-station-console] [data-live-request-action="accept"]')
-		.dblclick();
+	// **The accepted job left the Board** (node #1392): it is the Journal's now.
+	check(
+		"the accepted job is no longer on the Board",
+		(await page
+			.locator(
+				`${STATION} [data-live-request-action="details"][data-live-request-id="${id}"]`,
+			)
+			.count()) === 0,
+	);
+	await openJournal();
+	const detailsTitle = (scope = LEFT) =>
+		page.locator(`${scope} [data-live-request-details] h3`).innerText();
+	await journalRow(id).click();
+	await journalClick("cancel");
+	await journalClick("return-entrusted");
+	await page.locator(`${LEFT} [data-live-request-action="accept"]`).dblclick();
 	check(
 		"double-click acceptance cannot also select the new Track action",
 		await page.evaluate(
@@ -318,40 +351,22 @@ try {
 	check(
 		"no Deliver action at the requester — delivery is at the other end",
 		(await page
-			.locator(
-				'[data-live-station-console] [data-live-request-action="deliver"]',
-			)
+			.locator(`${LEFT} [data-live-request-action="deliver"]`)
 			.count()) === 0,
 	);
 
-	await click("cancel");
-	// -----------------------------------------------------------------------
-	// Node #690 — Current and Past. Cancel moves the job into history, and the
-	// list goes with it: the pane a pilot reads next is the one with Return on
-	// it, not an empty Current. Read off the glass, not off `requestTab`.
-	// -----------------------------------------------------------------------
-	const tabShown = (scope) =>
-		page
-			.locator(
-				`${scope} [data-live-request-action="tab"][aria-selected="true"]`,
-			)
-			.getAttribute("data-live-request-id");
-	const detailsTitle = (scope) =>
-		page.locator(`${scope} [data-live-request-details] h3`).innerText();
-	const STATION = "[data-live-station-console]";
+	await journalClick("cancel");
 	check(
-		"Cancel moves the job to Past, and its details and Return go with it",
-		(await tabShown(STATION)) === "past" &&
-			(await detailsTitle(STATION)) === offer.title &&
+		"Cancel moves the job to the Journal's Past, and its details and Return go with it",
+		(await page
+			.locator(
+				`${LEFT} [data-live-request-section="past"] [data-live-request-id="${id}"]`,
+			)
+			.count()) === 1 &&
+			(await detailsTitle()) === offer.title &&
 			(await page
-				.locator(`${STATION} [data-live-request-action="return-entrusted"]`)
-				.isVisible()) &&
-			(await page
-				.locator(
-					`${STATION} [data-live-request-section="past"] [data-live-request-id="${id}"]`,
-				)
-				.count()) === 1,
-		await tabShown(STATION),
+				.locator(`${LEFT} [data-live-request-action="return-entrusted"]`)
+				.isVisible()),
 	);
 	await page.screenshot({ path: `${out}/01b-cancelled-past.png` });
 	check(
@@ -363,7 +378,7 @@ try {
 				).length === 1,
 		),
 	);
-	await click("return-entrusted");
+	await journalClick("return-entrusted");
 	check(
 		"returning the consignment at the requester clears the hold",
 		await page.evaluate(
@@ -378,9 +393,7 @@ try {
 			window.__seelite.commanderRecord().requests.byId[i].acceptanceOrdinal,
 		id,
 	);
-	await page
-		.locator('[data-live-station-console] [data-live-request-action="accept"]')
-		.focus();
+	await page.locator(`${LEFT} [data-live-request-action="accept"]`).focus();
 	await page.keyboard.press("Space");
 	check(
 		"native Space reaccepts a focused request without changing tracking",
@@ -397,26 +410,26 @@ try {
 			[id, ordinalBefore],
 		),
 	);
-
 	check(
-		"Accept again brings the job back to Current, where Track is",
-		(await tabShown(STATION)) === "current" &&
-			(await detailsTitle(STATION)) === offer.title &&
+		"Accept again brings the job back to In progress, where Track is",
+		(await page
+			.locator(
+				`${LEFT} [data-live-request-section="ongoing"] [data-live-request-id="${id}"]`,
+			)
+			.count()) === 1 &&
+			(await detailsTitle()) === offer.title &&
 			(await page
-				.locator(`${STATION} [data-live-request-action="track"]`)
-				.isVisible()) &&
-			(await page
-				.locator(
-					`${STATION} [data-live-request-section="ongoing"] [data-live-request-id="${id}"]`,
-				)
-				.count()) === 1,
+				.locator(`${LEFT} [data-live-request-action="track"]`)
+				.isVisible()),
 	);
 	const target = await page.evaluate(() => window.__seelite.targetId);
-	await click("track");
+	await journalClick("track");
 	check(
 		"tracking changes no flight target",
 		await page.evaluate((t) => window.__seelite.targetId === t, target),
 	);
+	// Back to the forward wall for the market: the console is the forward view's.
+	await look(page, "forward");
 
 	// -----------------------------------------------------------------------
 	// #443 — the hold, and what the till says when it says no.
@@ -440,7 +453,7 @@ try {
 	// the before-reading of the before/after pair the refusal check completes,
 	// so the sentence that appears there is attributable to the click. Seeding
 	// `stationConsoleMessage` at construction leaves it green either side of
-	// the Market click, because the Requests tab was already opened further up
+	// the Market click, because the Board tab was already opened further up
 	// and a tab change retires a refusal — there is no build this row can go
 	// red on. Read before the Market click anyway: that is the tightest the
 	// control gets.
@@ -596,7 +609,7 @@ try {
 		line.includes(`${entrustedT} t entrusted`) && !/ 0 t free/.test(line),
 		line,
 	);
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 
 	// The board is a function of the world, not of how often the pilot docks.
 	//
@@ -630,7 +643,7 @@ try {
 		for (let i = 0; i < 60; i++) g.step(1 / 60);
 	});
 	await dockAt(page, station);
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 	check(
 		"undocking and docking again rerolls nothing",
 		JSON.stringify(await termsOfBoard()) === JSON.stringify(before),
@@ -652,8 +665,7 @@ try {
 			.getAttribute("aria-selected")) === "true",
 	);
 	await tap(B.l1);
-	// The controller opens details through the same dispatch, and opening is
-	// not accepting.
+	await openJournal();
 	const acceptedBeforePad = await count();
 	for (let i = 0; i < 30; i++) {
 		const data = await page.evaluate(
@@ -665,14 +677,13 @@ try {
 	}
 	await tap(B.a);
 	check(
-		"controller activation opens details without a second acceptance",
+		"controller activation opens a Journal row's details without a second acceptance",
 		(await count()) === acceptedBeforePad &&
 			(await page.evaluate(
 				(i) => window.__seelite.requestSelectedId === i,
 				id,
 			)),
 	);
-	await offerRow.click();
 
 	// Fly it. The delivery station may be in this system or one jump away; the
 	// binder decides, so the probe reads the offer rather than assuming.
@@ -690,63 +701,40 @@ try {
 			offer.reportName,
 		),
 	);
-	// The left console reviews commitments in flight, and cannot settle one.
-	await page.keyboard.press("Alt+ArrowLeft");
-	await page.locator('[data-live-left-tab="Requests"]').click();
-	check(
-		"the flight panel lists the commitment and offers no Report",
-		(await page
-			.locator('[data-live-panel="left"] [data-live-request-action="details"]')
-			.count()) >= 1 &&
-			(await page
-				.locator('[data-live-panel="left"] [data-live-request-action="report"]')
-				.count()) === 0,
-	);
-	await page.screenshot({ path: `${out}/02b-flight-requests.png` });
-	const LEFT = '[data-live-panel="left"]';
 	const journal = () =>
 		page.evaluate(() =>
 			JSON.stringify(window.__seelite.commanderRecord().requests),
 		);
 	const cueText = () => page.locator("[data-live-request-cue]").textContent();
-	const flightBefore = { journal: await journal(), cue: await cueText() };
+	const beforeJournalOpened = {
+		journal: await journal(),
+		cue: await cueText(),
+	};
+	// The left console reviews commitments in flight, and cannot settle one.
+	await openJournal();
 	check(
-		"the flight console opens Requests on Current, with the job under way",
-		(await tabShown(LEFT)) === "current" &&
+		"the Journal lists the commitment and offers no Report",
+		(await page
+			.locator(`${LEFT} [data-live-request-action="details"]`)
+			.count()) >= 1 &&
 			(await page
-				.locator(
-					`${LEFT} [data-live-request-section="ongoing"] [data-live-request-id="${id}"]`,
-				)
-				.count()) === 1,
+				.locator(`${LEFT} [data-live-request-action="report"]`)
+				.count()) === 0,
 	);
-	await page
-		.locator(
-			`${LEFT} [data-live-request-action="tab"][data-live-request-id="past"]`,
-		)
-		.click();
+	await page.screenshot({ path: `${out}/02b-flight-requests.png` });
 	check(
-		"an empty Past says so in flight, and the mouse switched to it",
-		(await tabShown(LEFT)) === "past" &&
-			(await page
-				.locator(`${LEFT} [data-live-request-empty="past"]`)
-				.isVisible()),
-	);
-	await page.screenshot({ path: `${out}/02c-flight-past-empty.png` });
-	await page
-		.locator(
-			`${LEFT} [data-live-request-action="tab"][data-live-request-id="current"]`,
-		)
-		.focus();
-	await page.keyboard.press("Enter");
-	check(
-		"native Enter on a focused tab switches back to Current",
-		(await tabShown(LEFT)) === "current",
+		"the flight Journal lists the job under way in its own section",
+		(await page
+			.locator(
+				`${LEFT} [data-live-request-section="ongoing"] [data-live-request-id="${id}"]`,
+			)
+			.count()) === 1,
 	);
 	check(
-		"browsing the tabs changed no request, no tracking and not the cue",
-		(await journal()) === flightBefore.journal &&
-			(await cueText()) === flightBefore.cue &&
-			flightBefore.cue.length > 0,
+		"opening the Journal changed no request, no tracking and not the cue",
+		(await journal()) === beforeJournalOpened.journal &&
+			(await cueText()) === beforeJournalOpened.cue &&
+			beforeJournalOpened.cue.length > 0,
 	);
 	await page.keyboard.press("Alt+ArrowUp");
 	await page.screenshot({ path: `${out}/02-tracked-flight.png` });
@@ -778,12 +766,10 @@ try {
 
 	const destination = offer.reportAt.carrierKey.split(":").slice(1).join(":");
 	await dockAt(page, destination);
-	await page.locator('[data-live-station-tab="Requests"]').click();
-	await page
-		.locator(
-			`[data-live-station-console] [data-live-request-action="details"][data-live-request-id="${id}"]`,
-		)
-		.click();
+	// The delivery station does not post this job: it is the pilot's, and the
+	// Journal is where a taken job is read (node #1392).
+	await openJournal();
+	await journalRow(id).click();
 	const creditsBefore = await page.evaluate(
 		() => window.__seelite.commanderRecord().state.credits,
 	);
@@ -791,6 +777,7 @@ try {
 	// pilot reads, so it reads the rendered market cell; a state read would
 	// pass with the screen showing anything at all.
 	const priceOnGlass = async () => {
+		await look(page, "forward");
 		await page.locator('[data-live-station-tab="Market"]').click();
 		const text = await page
 			.locator(
@@ -802,15 +789,11 @@ try {
 			throw new Error(
 				`no buy price on the glass for ${offer.operand.goodName}`,
 			);
-		await page.locator('[data-live-station-tab="Requests"]').click();
+		await openJournal();
+		await journalRow(id).click();
 		return value;
 	};
 	const priceBefore = await priceOnGlass();
-	await page
-		.locator(
-			`[data-live-station-console] [data-live-request-action="details"][data-live-request-id="${id}"]`,
-		)
-		.click();
 	// -----------------------------------------------------------------------
 	// #446 — the control says whose goods it moves.
 	//
@@ -831,7 +814,7 @@ try {
 	// the entrusted wording reaches the glass.
 	// -----------------------------------------------------------------------
 	const deliverButton = page.locator(
-		'[data-live-station-console] [data-live-request-action="deliver"]',
+		`${LEFT} [data-live-request-action="deliver"]`,
 	);
 	const deliverLabel = await deliverButton.innerText();
 	check(
@@ -845,9 +828,7 @@ try {
 	// button is not focusable and browsers suppress its title, so a hint nested
 	// in one is least reachable exactly when it is most needed.
 	const deliverHint = await page
-		.locator(
-			`[data-live-station-console] [data-live-request-hint][data-live-request-id="${id}"]`,
-		)
+		.locator(`${LEFT} [data-live-request-hint][data-live-request-id="${id}"]`)
 		.innerText();
 	check(
 		"and the control itself says the goods are aboard and not the pilot's",
@@ -856,9 +837,9 @@ try {
 	);
 	await page.screenshot({ path: `${out}/02b-hand-over.png` });
 
-	await click("deliver");
+	await journalClick("deliver");
 	const handOver = await page
-		.locator("[data-live-station-console] .lc-request-message")
+		.locator(`${LEFT} .lc-request-message`)
 		.innerText();
 	check(
 		"the hand-over says the goods were the requester's, not a sale",
@@ -877,12 +858,10 @@ try {
 			id,
 		),
 	);
-	await click("report");
+	await journalClick("report");
 	// **What the settlement moved.** The report paid and the manifest never
 	// appeared, so a delivery and a sale looked identical from the cockpit.
-	const settled = await page
-		.locator("[data-live-station-console] .lc-request-message")
-		.innerText();
+	const settled = await page.locator(`${LEFT} .lc-request-message`).innerText();
 	check(
 		"the settlement names the tonnes and the pay, and claims nothing about a hold the pilot never had",
 		settled ===
@@ -895,15 +874,15 @@ try {
 		settled,
 	);
 	check(
-		"Report moves the job to Past, and its details go with it",
-		(await tabShown(STATION)) === "past" &&
-			(await detailsTitle(STATION)) === offer.title &&
+		"Report moves the job to the Journal's Past, and its details go with it",
+		(await page
+			.locator(
+				`${LEFT} [data-live-request-section="past"] [data-live-request-id="${id}"]`,
+			)
+			.count()) === 1 &&
 			(await page
-				.locator(
-					`${STATION} [data-live-request-section="past"] [data-live-request-id="${id}"]`,
-				)
-				.count()) === 1,
-		await tabShown(STATION),
+				.locator(`${LEFT} [data-live-request-action="report"]`)
+				.count()) === 0,
 	);
 	await page.screenshot({ path: `${out}/03b-settled.png` });
 	check(
@@ -918,7 +897,7 @@ try {
 		"a settled job offers no repeat Report or Accept",
 		(await page
 			.locator(
-				'[data-live-station-console] [data-live-request-action="report"], [data-live-station-console] [data-live-request-action="accept"]',
+				`${LEFT} [data-live-request-action="report"], ${LEFT} [data-live-request-action="accept"]`,
 			)
 			.count()) === 0,
 	);
@@ -947,7 +926,7 @@ try {
 	const home = offer.requester.carrierKey.split(":").slice(1).join(":");
 	await jumpToSystemOf(offer.requester.carrierKey);
 	await dockAt(page, home);
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await page.locator('[data-live-station-tab="Board"]').click();
 	const nextEpisode = await page.evaluate(
 		(o) =>
 			window.__seelite
@@ -1009,27 +988,22 @@ try {
 		),
 	);
 	// -----------------------------------------------------------------------
-	// Node #690 — after a reload, and with a long history.
+	// A long history on the Journal (#690's screen, node #1392's home).
 	//
-	// The restored game opens Requests on Current with the settled job under
-	// Past. The history is then **injected**, after the save checks above so
-	// no envelope carries it: thirty outcomes and three jobs under way is a
-	// screen, not a run of jobs, and flying thirty jobs would be measuring the
-	// flight rather than the list. Nothing is saved after this point.
+	// The history is **injected**, after the save checks above so no envelope
+	// carries it: thirty outcomes and three jobs under way is a screen, not a
+	// run of jobs, and flying thirty jobs would be measuring the flight rather
+	// than the list. Nothing is saved after this point.
 	// -----------------------------------------------------------------------
 	await dockAt(page, home);
-	await page.locator('[data-live-station-tab="Requests"]').click();
+	await openJournal();
 	check(
-		"a reloaded game opens Requests on Current, and the settled job is under Past",
-		(await tabShown(STATION)) === "current" &&
-			(await page
-				.locator(`${STATION} [data-live-request-id="${id}"]`)
-				.count()) === 0 &&
-			(await page
-				.locator(
-					`${STATION} [data-live-request-action="tab"][data-live-request-id="past"] .lc-request-tab-count`,
-				)
-				.innerText()) === "1",
+		"a reloaded game's Journal lists the settled job under Past",
+		(await page
+			.locator(
+				`${LEFT} [data-live-request-section="past"] [data-live-request-id="${id}"]`,
+			)
+			.count()) === 1,
 	);
 	const PAST_N = 30;
 	const NOW_N = 3;
@@ -1073,59 +1047,26 @@ try {
 			.count();
 	const historyBefore = await journal();
 	check(
-		"with a long history, Current lists only the jobs under way",
-		(await sectionRows(STATION, "ongoing")) === NOW_N &&
-			(await page
-				.locator(`${STATION} [data-live-request-section="past"]`)
-				.count()) === 0,
-		`${await sectionRows(STATION, "ongoing")} under way`,
+		"with a long history, the Journal's In progress lists only the jobs under way",
+		(await sectionRows(LEFT, "ongoing")) === NOW_N &&
+			(await sectionRows(LEFT, "past")) === PAST_N + 1,
+		`${await sectionRows(LEFT, "ongoing")} under way · ${await sectionRows(LEFT, "past")} outcomes`,
 	);
-	await page.screenshot({ path: `${out}/04-long-history-current.png` });
-	await page
-		.locator(
-			`${STATION} [data-live-request-action="tab"][data-live-request-id="past"]`,
-		)
-		.click();
-	check(
-		"the mouse opens Past, and it lists every outcome and nothing else",
-		(await tabShown(STATION)) === "past" &&
-			(await sectionRows(STATION, "past")) === PAST_N + 1 &&
-			(await page
-				.locator(`${STATION} [data-live-request-section="ongoing"]`)
-				.count()) === 0,
-		`${await sectionRows(STATION, "past")} outcomes`,
-	);
+	await page.screenshot({ path: `${out}/04-long-history-journal.png` });
 	const cancelledId = `${id}~past-1`;
-	await page
-		.locator(
-			`${STATION} [data-live-request-action="details"][data-live-request-id="${cancelledId}"]`,
-		)
-		.click();
+	await journalRow(cancelledId).click();
 	check(
 		"a cancelled job's details are readable under Past, with Accept again",
-		(await detailsTitle(STATION)).endsWith("(past-1)") &&
+		(await detailsTitle(LEFT)).endsWith("(past-1)") &&
 			(await page
 				.locator(
-					`${STATION} [data-live-request-action="accept"][data-live-request-id="${cancelledId}"]`,
+					`${LEFT} [data-live-request-action="accept"][data-live-request-id="${cancelledId}"]`,
 				)
 				.isVisible()),
 	);
 	await page.screenshot({ path: `${out}/05-long-history-past.png` });
-	await page
-		.locator(
-			`${STATION} [data-live-request-action="tab"][data-live-request-id="current"]`,
-		)
-		.focus();
-	await page.keyboard.press("Enter");
-	check(
-		"the keyboard switches to Current, and the hidden row leaves no actionable pane",
-		(await tabShown(STATION)) === "current" &&
-			(await detailsTitle(STATION)) === "Jobs" &&
-			(await page
-				.locator(`${STATION} [data-live-request-id="${cancelledId}"]`)
-				.count()) === 0,
-	);
-	// The gamepad walks to the Past tab and presses A: the tabs are on the walk.
+	// The row is on the focus walk like every other request action, so the
+	// gamepad reaches it and A opens its details.
 	const walkTo = async (wantAction, wantId) => {
 		for (let i = 0; i < 80; i++) {
 			const data = await page.evaluate(
@@ -1140,42 +1081,37 @@ try {
 		}
 		return false;
 	};
-	check("the gamepad cursor reaches the Past tab", await walkTo("tab", "past"));
+	await page.evaluate((i) => {
+		window.__seelite.requestSelectedId = null;
+		window.__seelite.requestRevision += 1;
+		window.__seelite.updateCockpit();
+	}, id);
+	check(
+		"the gamepad cursor reaches a Journal row",
+		await walkTo("details", cancelledId),
+	);
 	await tap(B.a);
 	check(
-		"controller A on the Past tab switches to Past, and the selection comes back",
-		(await tabShown(STATION)) === "past" &&
-			(await detailsTitle(STATION)).endsWith("(past-1)"),
+		"controller A opens that row's details, and the selection survives",
+		(await detailsTitle(LEFT)).endsWith("(past-1)"),
 	);
 	check(
-		"switching tabs docked changed no request and no tracking",
+		"reading the Journal docked changed no request and no tracking",
 		(await journal()) === historyBefore,
 	);
 
-	// In flight, the same partition on the left console, reached by the gamepad.
+	// In flight, the same Journal on the left console.
 	await launchToForwardFlight(page);
 	const cueLong = await cueText();
-	await page.keyboard.press("Alt+ArrowLeft");
-	await page.locator('[data-live-left-tab="Requests"]').click();
+	await openJournal();
 	check(
-		"launching opens the flight console's Requests on Current, with every job under way",
-		(await tabShown(LEFT)) === "current" &&
-			(await sectionRows(LEFT, "ongoing")) === NOW_N,
-	);
-	await page.screenshot({ path: `${out}/06-flight-long-current.png` });
-	check(
-		"the gamepad cursor reaches the flight Past tab",
-		await walkTo("tab", "past"),
-	);
-	await tap(B.a);
-	check(
-		"controller A switches the flight console to Past, with every outcome",
-		(await tabShown(LEFT)) === "past" &&
+		"the flight Journal lists every job under way and every outcome",
+		(await sectionRows(LEFT, "ongoing")) === NOW_N &&
 			(await sectionRows(LEFT, "past")) === PAST_N + 1,
 	);
-	await page.screenshot({ path: `${out}/07-flight-long-past.png` });
+	await page.screenshot({ path: `${out}/06-flight-long-journal.png` });
 	check(
-		"browsing Past in flight leaves the tracked job and its cue alone",
+		"reading the Journal in flight leaves the tracked job and its cue alone",
 		(await cueText()) === cueLong &&
 			cueLong.includes("(now-1)") &&
 			(await page.evaluate(
@@ -1185,27 +1121,7 @@ try {
 				id,
 			)),
 	);
-	// **A new surface opens on Current with no tab pressed.** Every entry
-	// above went through a tab click, which resets on its own; these two reach
-	// Requests only by docking and by launching, with the tab already open.
-	await dockAt(page, home);
-	check(
-		"docking opens the station's Requests on Current, though flight was on Past",
-		(await tabShown(STATION)) === "current",
-		await tabShown(STATION),
-	);
-	await page
-		.locator(
-			`${STATION} [data-live-request-action="tab"][data-live-request-id="past"]`,
-		)
-		.click();
-	await launchToForwardFlight(page);
-	await page.keyboard.press("Alt+ArrowLeft");
-	check(
-		"launching opens the flight console's Requests on Current, though the station was on Past",
-		(await tabShown(LEFT)) === "current",
-		await tabShown(LEFT),
-	);
+	await page.screenshot({ path: `${out}/07-flight-long-past.png` });
 	check("no shader failed to compile or link", t.failures === 0);
 
 	// Node #734: a non-cargo operand on the real board. Seed one persisted
@@ -1251,7 +1167,7 @@ try {
 		return { key, stationId: station.id };
 	});
 	await dockAt(salvagePage, salvageFixture.stationId);
-	await salvagePage.locator('[data-live-station-tab="Requests"]').click();
+	await salvagePage.locator('[data-live-station-tab="Board"]').click();
 	const salvageOffer = await salvagePage.evaluate(() =>
 		window.__seelite.requestsView().offers.find((o) => o.family === "salvage"),
 	);
@@ -1316,14 +1232,11 @@ try {
 		g.stepDerelictScoops();
 	}, salvageFixture.key);
 	await dockAt(salvagePage, salvageFixture.stationId);
-	await salvagePage.locator('[data-live-station-tab="Requests"]').click();
-	await salvagePage
-		.locator(
-			`[data-live-station-console] [data-live-request-action="details"][data-live-request-id="${salvageOffer.id}"]`,
-		)
-		.click();
+	// Accepted, the salvage job is the Journal's (node #1392).
+	await openJournal(salvagePage);
+	await journalRow(salvageOffer.id, salvagePage).click();
 	const salvageDeliver = salvagePage.locator(
-		'[data-live-station-console] [data-live-request-action="deliver"]',
+		`${LEFT} [data-live-request-action="deliver"]`,
 	);
 	check(
 		"the recovered fitting enables a hand-over labelled for requester cargo",
@@ -1344,24 +1257,28 @@ try {
 				return (
 					r.status === "completed" &&
 					g.commander.credits === credits + r.terms.rewardCr &&
-					Object.values(g.requests.entrustedByLotId).length === 0 &&
-					g.requestTab === "past"
+					Object.values(g.requests.entrustedByLotId).length === 0
 				);
 			},
 			{ id: salvageOffer.id, credits: salvageCredits },
 		),
 	);
 	check(
-		"completed Salvage draws no second Deliver or Report",
+		"the settled Salvage row is under Past, with no second Deliver or Report",
 		(await salvagePage
 			.locator(
-				'[data-live-station-console] [data-live-request-action="deliver"], [data-live-station-console] [data-live-request-action="report"]',
+				`${LEFT} [data-live-request-section="past"] [data-live-request-id="${salvageOffer.id}"]`,
 			)
-			.count()) === 0,
+			.count()) === 1 &&
+			(await salvagePage
+				.locator(
+					`${LEFT} [data-live-request-action="deliver"], ${LEFT} [data-live-request-action="report"]`,
+				)
+				.count()) === 0,
 	);
 	await salvagePage.screenshot({ path: `${out}/09-salvage-delivered.png` });
 	check(
-		"Requests reads preserve the journal; the game clock fails an unscooped Salvage job",
+		"Journal reads preserve the journal; the game clock fails an unscooped Salvage job",
 		await salvagePage.evaluate(async (id) => {
 			const g = window.__seelite;
 			const { DERELICT_SALVAGER_S } = await import("/src/derelict-slots.ts");

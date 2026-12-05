@@ -590,7 +590,7 @@ describe("nextStep's plan", () => {
 		};
 		expect(nextStep(spent, world)).toEqual({
 			kind: "none",
-			reason: "the arc spent its steps unanswered",
+			reason: "the pursuit spent its steps unanswered",
 		});
 	});
 

@@ -1098,7 +1098,7 @@
   },
   "scripts/probe-first-day.mjs": {
     "seelite/no-comments": {
-      "count": 50
+      "count": 49
     }
   },
   "scripts/probe-flight-sound.mjs": {
@@ -1320,7 +1320,7 @@
   },
   "scripts/probe-pad-panels.mjs": {
     "seelite/no-comments": {
-      "count": 219
+      "count": 218
     }
   },
   "scripts/probe-planet-footprint.mjs": {
@@ -1416,7 +1416,7 @@
   },
   "scripts/probe-requests.mjs": {
     "seelite/no-comments": {
-      "count": 164
+      "count": 162
     }
   },
   "scripts/probe-save.mjs": {
@@ -2452,7 +2452,7 @@
       "count": 27
     },
     "seelite/no-comments": {
-      "count": 4124
+      "count": 4113
     },
     "seelite/no-stacked-docs": {
       "count": 20
@@ -3310,7 +3310,7 @@
       "count": 3
     },
     "seelite/no-comments": {
-      "count": 57
+      "count": 53
     }
   },
   "src/requests.ts": {
@@ -5369,11 +5369,6 @@
   "tests/requests-save.test.ts": {
     "seelite/no-comments": {
       "count": 71
-    }
-  },
-  "tests/requests-tabs.test.ts": {
-    "seelite/no-comments": {
-      "count": 17
     }
   },
   "tests/requests-view.test.ts": {

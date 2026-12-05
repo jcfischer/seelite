@@ -1,3 +1,4 @@
+// default-layout probe (#381 D11) — it presses Enter and ArrowDown as shipped: https://github.com/jcfischer/seelite/issues/381
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,18 +89,40 @@ try {
 			(i) => window.__seelite.commanderRecord().requests.byId[i] ?? null,
 			id,
 		);
-	const openRequests = async (id) => {
-		await page.locator('[data-live-station-tab="Requests"]').click();
+	const LEFT = '[data-live-panel="left"]';
+	const STATION = "[data-live-station-console]";
+	const look = (where) =>
+		page.evaluate((w) => {
+			window.__seelite.setHeadLook(w);
+			window.__seelite.updateCockpit();
+		}, where);
+	const openBoard = async (id) => {
+		await look("forward");
+		await page.locator('[data-live-station-tab="Board"]').click();
 		await page
 			.locator(
-				`[data-live-station-console] [data-live-request-action="details"][data-live-request-id="${id}"]`,
+				`${STATION} [data-live-request-action="details"][data-live-request-id="${id}"]`,
 			)
 			.click();
 	};
-	const press = (action, id) =>
+	const openJournal = async () => {
+		await look("left");
+		await page.locator('[data-live-left-tab="Journal"]').click();
+	};
+	const journalRow = (id) =>
+		page.locator(
+			`${LEFT} [data-live-request-action="details"][data-live-request-id="${id}"]`,
+		);
+	const pressBoard = (action, id) =>
 		page
 			.locator(
-				`[data-live-station-console] [data-live-request-action="${action}"][data-live-request-id="${id}"]`,
+				`${STATION} [data-live-request-action="${action}"][data-live-request-id="${id}"]`,
+			)
+			.click();
+	const pressJournal = (action, id) =>
+		page
+			.locator(
+				`${LEFT} [data-live-request-action="${action}"][data-live-request-id="${id}"]`,
 			)
 			.click();
 	const message = () =>
@@ -161,24 +184,43 @@ try {
 		}
 		return null;
 	});
+	await page.evaluate(() => {
+		window.__seelite.setHeadLook("left");
+		window.__seelite.updateCockpit();
+	});
+	await page.locator('[data-live-left-tab="Journal"]').click();
+	await page.screenshot({ path: `${out}/00-journal-empty.png` });
+	check(
+		"an untouched Journal says where work comes from",
+		await page
+			.locator(
+				'[data-live-empty="journal"], [data-live-request-empty="journal"]',
+			)
+			.isVisible(),
+	);
+	await page.evaluate(() => {
+		window.__seelite.setHeadLook("forward");
+		window.__seelite.updateCockpit();
+	});
 	check(
 		"the start board has a job whose report station can ask a question",
 		opening !== null,
 		opening ? `${opening.id} → ${opening.reportAt.carrierKey}` : "none",
 	);
 
-	await openRequests(opening.id);
-	await press("accept", opening.id);
+	await openBoard(opening.id);
+	await pressBoard("accept", opening.id);
 	check(
 		"the opening job is accepted",
 		(await requestOf(opening.id))?.status === "accepted",
 	);
 	await goTo(opening.reportAt.carrierKey);
 	await dockAt(opening.reportAt.carrierKey);
-	await openRequests(opening.id);
-	await press("deliver", opening.id);
+	await openJournal();
+	await journalRow(opening.id).click();
+	await pressJournal("deliver", opening.id);
 	const beforeReport = await credits();
-	await press("report", opening.id);
+	await pressJournal("report", opening.id);
 	const afterReport = await credits();
 	const lead = await arcOf(opening.id);
 	check(
@@ -194,13 +236,19 @@ try {
 		lead.current.source.length > 0 && lead.current.observedAt > 0,
 		`${lead.current.source} @ ${lead.current.observedAt}`,
 	);
-	await page.locator('[data-live-station-tab="Requests"]').click();
-	await page
-		.locator(
-			'[data-live-station-console] [data-live-request-action="tab"][data-live-request-id="current"]',
-		)
-		.click();
-	const threads = page.locator(`[data-live-station-console] [data-live-arc]`);
+	check(
+		"the Board is gone from this station's list of taken work, and the Journal holds it",
+		(await page
+			.locator(`${STATION} [data-live-request-id="${opening.id}"]`)
+			.count()) === 0 &&
+			(await page
+				.locator(
+					`${LEFT} [data-live-request-section="past"] [data-live-request-id="${opening.id}"]`,
+				)
+				.count()) === 1,
+	);
+
+	const threads = page.locator(`${LEFT} [data-live-arc]`);
 	const threadCount = await threads.count();
 	const threadText = await threads.first().innerText();
 	const nowS = await page.evaluate(() => window.__seelite.requestsView().now);
@@ -210,19 +258,34 @@ try {
 		sourceAt < 0
 			? null
 			: threadText.slice(sourceAt + sourcePrefix.length).match(/^(\d+)s old/);
+	const pursuitsHeading = await page
+		.locator(`${LEFT} [data-live-pursuits]`)
+		.innerText();
 	check(
-		"the Requests tab shows one thread: the question and the lead's source and age",
+		"the Journal docked shows one pursuit: the heading, the question and the lead's source and age",
 		threadCount === 1 &&
 			threadText.includes(lead.question) &&
+			/^\d+\/\d+$/.test(pursuitsHeading) &&
 			shown !== null &&
 			Math.abs(Number(shown[1]) - (nowS - lead.current.observedAt)) <= 3,
-		`${threadCount} thread(s): ${threadText}`,
+		`${pursuitsHeading} · ${threadCount} thread(s): ${threadText}`,
+	);
+	check(
+		"the pursuit offers to be given up, and names no arc",
+		(await page
+			.locator(`${LEFT} [data-live-request-action="drop-arc"]`)
+			.count()) === 1 &&
+			(await page
+				.locator(`${LEFT} [data-live-request-action="drop-arc"]`)
+				.innerText()) === "Give up pursuit" &&
+			!(await threads.first().innerText()).includes("arc"),
 	);
 	await page.screenshot({ path: `${out}/01-lead.png` });
 	const bonus = lead.answerPayoutCr;
 
 	let finalPaid = null;
 	let lastStepId = null;
+	let carriedOnce = false;
 	for (let guard = 0; guard < 8; guard++) {
 		const arc = await arcOf(opening.id);
 		if (arc.status !== "open" || arc.current.kind !== "lead") break;
@@ -258,40 +321,148 @@ try {
 				)),
 			step ? `${step.family} ${step.id}` : "none",
 		);
-		await openRequests(step.id);
+		await page.evaluate(() => window.__seelite.updateCockpit());
+		const pursuitLine = await page
+			.locator(
+				`${STATION} [data-live-request-id="${step.id}"] [data-live-request-pursuit]`,
+			)
+			.innerText();
 		check(
-			"the bound step is a row on this station's Requests tab",
+			"the Board's step row carries one line naming the pursuit",
+			pursuitLine === `Pursuit: ${lead.question}`,
+			pursuitLine,
+		);
+		await page.screenshot({ path: `${out}/01b-board-pursuit-step.png` });
+		await openBoard(step.id);
+		check(
+			"the bound step is a row on this station's Board",
 			(await page
 				.locator(
-					`[data-live-station-console] [data-live-request-action="details"][data-live-request-id="${step.id}"]`,
+					`${STATION} [data-live-request-action="details"][data-live-request-id="${step.id}"]`,
 				)
 				.count()) === 1,
 		);
 		if (step.family === "bounty")
 			await page.evaluate(() => window.__arcsProbe.fitScanner());
-		await openRequests(step.id);
-		await press("accept", step.id);
+		await openBoard(step.id);
+		await pressBoard("accept", step.id);
 		const taken = await arcOf(opening.id);
 		check(
 			"accepting the step moves the arc from lead to step",
 			taken.current.kind === "step" && taken.current.offerId === step.id,
 		);
-		const cue = await page.evaluate((id) => {
+		await openJournal();
+		await journalRow(step.id).click();
+		await pressJournal("cancel", step.id);
+		const dormantArc = await arcOf(opening.id);
+		check(
+			"cancelling the step puts the pursuit to sleep, drawn grey with Reaccept",
+			dormantArc.status === "dormant" &&
+				(await page
+					.locator(`${LEFT} [data-live-arc-status="dormant"]`)
+					.count()) === 1 &&
+				(await page
+					.locator(
+						`${LEFT} [data-live-arc] [data-live-request-action="accept"][data-live-request-id="${step.id}"]`,
+					)
+					.isVisible()),
+		);
+		await page.screenshot({ path: `${out}/01c-dormant-pursuit.png` });
+		const giveBack = page.locator(
+			`${LEFT} [data-live-request-action="return-entrusted"][data-live-request-id="${step.id}"]`,
+		);
+		if ((await giveBack.count()) > 0) {
+			await giveBack.click();
+			await journalRow(step.id).click();
+		}
+		await page
+			.locator(
+				`${LEFT} [data-live-arc] [data-live-request-action="accept"][data-live-request-id="${step.id}"]`,
+			)
+			.click();
+		const woke = await arcOf(opening.id);
+		check(
+			"Reaccept wakes the pursuit and binds the same step again",
+			woke.status === "open",
+			`${woke.status} · ${await message()}`,
+		);
+
+		await page.evaluate(() => {
 			const g = window.__seelite;
-			g.actOnRequest("track", id);
 			if (g.dockPhase !== "flying") {
 				g.launch();
 				g.skipDockTraversal();
 				for (let i = 0; i < 120; i++) g.step(1 / 60);
 			}
 			g.updateCockpit();
-			return document.querySelector("[data-live-request-cue-arc]")?.textContent;
-		}, step.id);
+		});
+		await openJournal();
 		check(
-			"the tracked step's cue shows the arc's question as a second line",
-			cue === lead.question,
-			String(cue),
+			"the flying Journal draws the step under its pursuit",
+			(await page
+				.locator(
+					`${LEFT} [data-live-arc="${opening.id}"] [data-live-request-id="${step.id}"]`,
+				)
+				.count()) === 1,
 		);
+		await journalRow(step.id).click();
+		const stopTracking = page.locator(
+			`${LEFT} [data-live-request-action="untrack"][data-live-request-id="${step.id}"]`,
+		);
+		if (carriedOnce)
+			check(
+				"the step the cue carried to offers Stop tracking, not Track",
+				(await stopTracking.count()) === 1,
+			);
+		if ((await stopTracking.count()) > 0) {
+			await stopTracking.click();
+			await journalRow(step.id).click();
+		}
+		await pressJournal("track", step.id);
+		const cue = await page.evaluate(() => ({
+			label: document.querySelector("[data-live-request-cue] small")
+				?.textContent,
+			question: document.querySelector("[data-live-request-cue-arc]")
+				?.textContent,
+		}));
+		check(
+			"a mouse click on the step row opens its details, and Track puts the question on the cue",
+			cue.label === "TRACKING" && cue.question === lead.question,
+			`${cue.label} · ${cue.question}`,
+		);
+		await pressJournal("untrack", step.id);
+		await journalRow(step.id).focus();
+		await page.keyboard.press("Enter");
+		check(
+			"native Enter opens the step row's details",
+			await page.evaluate(
+				(i) => window.__seelite.requestSelectedId === i,
+				step.id,
+			),
+		);
+		for (let i = 0; i < 30; i++) {
+			const action = await page.evaluate(
+				() =>
+					window.__seelite.liveCockpit.focusedElement()?.dataset
+						.liveRequestAction,
+			);
+			if (action === "track") break;
+			await page.keyboard.press("ArrowDown");
+		}
+		await page.keyboard.press("Enter");
+		const keyboardCue = await page.evaluate(() => ({
+			label: document.querySelector("[data-live-request-cue] small")
+				?.textContent,
+			question: document.querySelector("[data-live-request-cue-arc]")
+				?.textContent,
+		}));
+		check(
+			"the keyboard tracks the step, and the cue keeps the pursuit's question",
+			keyboardCue.label === "TRACKING" &&
+				keyboardCue.question === lead.question,
+			`${keyboardCue.label} · ${keyboardCue.question}`,
+		);
+		await page.screenshot({ path: `${out}/02-step-tracked.png` });
 		const cargo = step.operand.kind !== "target";
 		if (!cargo)
 			await page.evaluate(
@@ -300,10 +471,11 @@ try {
 			);
 		else await goTo(step.reportAt.carrierKey);
 		await dockAt(step.reportAt.carrierKey);
-		await openRequests(step.id);
-		if (cargo) await press("deliver", step.id);
+		await openJournal();
+		await journalRow(step.id).click();
+		if (cargo) await pressJournal("deliver", step.id);
 		const cash = await credits();
-		await press("report", step.id);
+		await pressJournal("report", step.id);
 		const paid = (await credits()) - cash;
 		lastStepId = step.id;
 		const now = await arcOf(opening.id);
@@ -316,6 +488,32 @@ try {
 			paid === step.rewardCr && now.current.kind === "lead",
 			`${paid} Cr`,
 		);
+		await page.evaluate(() => {
+			const g = window.__seelite;
+			if (g.dockPhase !== "flying") {
+				g.launch();
+				g.skipDockTraversal();
+				for (let i = 0; i < 120; i++) g.step(1 / 60);
+			}
+			g.setHeadLook("forward");
+			g.updateCockpit();
+		});
+		const carried = await page.evaluate(() => ({
+			pursuit: !!document.querySelector("[data-live-request-cue-pursuit]"),
+			lead: document.querySelector("[data-live-request-cue-lead]")?.textContent,
+			label: document.querySelector("[data-live-request-cue] small")
+				?.textContent,
+		}));
+		await page.screenshot({ path: `${out}/02b-cue-tracks-lead.png` });
+		check(
+			"the cue carried to the pursuit and shows its lead line",
+			carried.pursuit &&
+				carried.label === "TRACKING" &&
+				typeof carried.lead === "string" &&
+				carried.lead.startsWith("Lead from "),
+			`${carried.label} · ${carried.lead}`,
+		);
+		carriedOnce = true;
 	}
 	check(
 		"the final report pays the step and the pinned answer bonus together",
@@ -326,6 +524,19 @@ try {
 	);
 	const receipt = await arcOf(opening.id);
 	check("the arc is a receipt", receipt.status === "answered");
+	await openJournal();
+	const pastText = await page
+		.locator(`${LEFT} [data-live-request-section="past"]`)
+		.innerText();
+	check(
+		"the answered pursuit reads in Past with its question, answer and step count",
+		pastText.includes(receipt.question) &&
+			pastText.includes(receipt.answer) &&
+			!pastText.includes("Answered: Answered:") &&
+			/\d+ steps?/.test(pastText) &&
+			!(await page.locator(`${LEFT} [data-live-arc]`).count()),
+		pastText,
+	);
 	const cashAfter = await credits();
 	const again = await page.evaluate(
 		(id) => window.__seelite.actOnRequest("report", id),
@@ -335,7 +546,110 @@ try {
 		"reporting again pays nothing",
 		!again && (await credits()) === cashAfter,
 	);
-	await page.screenshot({ path: `${out}/02-answered.png` });
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		const first = Object.keys(g.requests.arcsById)[0];
+		g.requests = {
+			...g.requests,
+			arcsById: {
+				...g.requests.arcsById,
+				[`${first}~given-up`]: {
+					status: "dropped",
+					question: "Who is selling the relay's cipher?",
+					answer: "dropped",
+					stepCount: 2,
+				},
+			},
+		};
+		g.requestRevision += 1;
+		g.updateCockpit();
+	});
+	await page.screenshot({ path: `${out}/03b-past-answered-and-given-up.png` });
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		const rows = Object.values(g.requests.byId);
+		const base = rows[0].terms;
+		const at = (status) => ({
+			...rows[0],
+			status,
+			settledAt: status === "completed" ? rows[0].settledAt : null,
+			outcomeReason: null,
+			evidence: [],
+		});
+		const step = (suffix, status, title) => {
+			const id = `${base.id}~${suffix}`;
+			return [
+				id,
+				{ ...at(status), offerId: id, terms: { ...base, id, title } },
+			];
+		};
+		const [openId, openRow] = step("open-step", "accepted", "Urgent delivery");
+		const [dormantId, dormantRow] = step(
+			"dormant-step",
+			"cancelled",
+			"Pirate relay bounty",
+		);
+		const lead = {
+			kind: "lead",
+			requester: base.requester,
+			requesterName: base.requesterName,
+			source: "Control East",
+			observedAt: g.world.gameTime - 40,
+		};
+		g.requests = {
+			...g.requests,
+			byId: {
+				...g.requests.byId,
+				[openId]: openRow,
+				[dormantId]: dormantRow,
+			},
+			arcsById: {
+				[`${base.id}~open`]: {
+					status: "open",
+					question: "Who is sending raiders down the cruise lanes?",
+					answerPayoutCr: 250,
+					finishedStepOfferIds: [],
+					current: { kind: "step", offerId: openId },
+				},
+				[`${base.id}~dormant`]: {
+					status: "dormant",
+					question: "Where did the relay's tender go?",
+					answerPayoutCr: 250,
+					finishedStepOfferIds: [],
+					current: { kind: "step", offerId: dormantId },
+				},
+				[`${base.id}~lead`]: {
+					status: "open",
+					question: "Why is this system short of Food?",
+					answerPayoutCr: 250,
+					finishedStepOfferIds: [],
+					current: lead,
+				},
+			},
+			trackedRequestId: openId,
+		};
+		g.requestRevision += 1;
+		g.updateCockpit();
+	});
+	await page.evaluate(() => {
+		window.__seelite.setHeadLook("left");
+		window.__seelite.updateCockpit();
+	});
+	await page.screenshot({
+		path: `${out}/04-journal-docked-three-pursuits.png`,
+	});
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		g.launch();
+		g.skipDockTraversal();
+		for (let i = 0; i < 120; i++) g.step(1 / 60);
+		g.setHeadLook("left");
+		g.updateCockpit();
+	});
+	await page.locator('[data-live-left-tab="Journal"]').click();
+	await page.screenshot({
+		path: `${out}/05-journal-flight-three-pursuits.png`,
+	});
 } finally {
 	await browser.close();
 }

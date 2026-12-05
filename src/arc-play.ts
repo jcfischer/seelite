@@ -95,7 +95,7 @@ const leadOf = (offer: JobOffer, site: ArcSite, now: number) => ({
 
 const leadSentence = (offer: JobOffer, site: ArcSite): string =>
 	offer.requester.carrierKey === siteKey(site)
-		? `${offer.title} is offered here, on this station's Requests tab.`
+		? `${offer.title} is offered here, on this station's Board.`
 		: `Lead from ${site.station.name}: ${offer.requesterName} may have the next step. Dock there to see it.`;
 
 const liveArcs = (state: RequestsState): [string, LiveArc][] =>
@@ -147,7 +147,7 @@ export function arcAfterReport(
 			return dropped.ok
 				? {
 						state: dropped.state,
-						message: `The trail went cold: ${next.reason}. The arc is closed.`,
+						message: `The trail went cold: ${next.reason}. The pursuit is given up.`,
 						answerCr: 0,
 					}
 				: none;
@@ -226,7 +226,7 @@ export function arcsOnDock(
 		if (next.kind === "step" && next.offer.requester.carrierKey === here) {
 			offers.push({ arcId, offer: next.offer });
 			messages.push(
-				`${next.offer.title} is on this station's Requests tab for "${journal.question}".`,
+				`${next.offer.title} is on this station's Board for "${journal.question}".`,
 			);
 			continue;
 		}

@@ -508,7 +508,7 @@ export function nextStep(
 			text: `Answered: ${arc.question}`,
 		};
 	if (arc.taken.length >= ARC_MAX_STEPS)
-		return { kind: "none", reason: "the arc spent its steps unanswered" };
+		return { kind: "none", reason: "the pursuit spent its steps unanswered" };
 	const planner = new Planner(world, arc.answerFamily, answerScopeOf(arc));
 	const last = arc.taken[arc.taken.length - 1];
 	const start = last

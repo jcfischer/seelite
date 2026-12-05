@@ -134,8 +134,8 @@ export function firstDayText(facts: FirstDayFacts, keys: FirstDayKeys): string {
 			return `Select a station on the Navigation console (${keys.navigation}), ${flyTail(keys)}, ${dockTail(facts, keys)}`;
 		case "take-work":
 			return facts.localRunOnBoard
-				? "Open the Requests tab on the station console and accept the Local run. It is a short delivery inside this system."
-				: "Open the Requests tab on the station console and accept a job you can fly.";
+				? "Open the Board tab on the station console and accept the Local run. It is a short delivery inside this system."
+				: "Open the Board tab on the station console and accept a job you can fly.";
 		case "launch":
 			return `You have the job. Press ${keys.starboard} to turn to the right console, and select LAUNCH on its Flight tab.`;
 		case "fly":
@@ -144,9 +144,9 @@ export function firstDayText(facts: FirstDayFacts, keys: FirstDayKeys): string {
 				? `Fly to ${whereTo(job)}: select it on the Navigation console (${keys.navigation}), ${flyTail(keys)}, ${dockTail(facts, keys)}`
 				: `Fly to ${whereTo(job)}: set a course on the Galaxy Map and jump, then find the station and dock.`;
 		case "report":
-			return "You are at the delivery station. Open the Requests tab and report the job to get paid.";
+			return "You are at the delivery station. Open the Journal tab and report the job to get paid.";
 		case "trade":
-			return "Your first job is paid. The Market tab buys and sells, and the Requests tab has more work. The rest is up to you.";
+			return "Your first job is paid. The Market tab buys and sells, and the Board tab has more work. The rest is up to you.";
 	}
 }
 
