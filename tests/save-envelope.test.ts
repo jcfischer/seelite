@@ -736,3 +736,37 @@ describe("the arc journal in the save (node #1342)", () => {
 		);
 	});
 });
+
+describe("legacy request journals", () => {
+	const legacy = (version: 2 | 3, requests?: unknown) => {
+		const raw = serializeSave({ world: world(), commander: commander() });
+		return resealed(raw, (body) => {
+			body.saveSchemaVersion = version;
+			body.commander.state.ownedEquipment = [];
+			delete body.commander.state.loadout;
+			delete body.commander.sweepReadings;
+			delete body.commander.firstDay;
+			delete body.commander.ladders;
+			delete body.commander.flight.rates;
+			delete body.commander.txSeq;
+			if (requests === undefined) delete body.commander.requests;
+			else body.commander.requests = requests;
+		});
+	};
+
+	test("schema 2 reads as an empty journal", () => {
+		expect(parseSave(legacy(2, {})).commander.requests).toEqual(
+			emptyRequests(),
+		);
+	});
+
+	test("schema 3 migrates an empty journal and refuses a populated one", () => {
+		expect(
+			parseSave(legacy(3, { byId: {}, leadsById: {}, trackedRequestId: null }))
+				.commander.requests,
+		).toEqual(emptyRequests());
+		expect(() =>
+			parseSave(legacy(3, { byId: { x: { offerId: "x" } }, leadsById: {} })),
+		).toThrow(/retired fixture trial/);
+	});
+});
