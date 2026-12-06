@@ -290,6 +290,18 @@ async function buyForOrder(key, offer) {
 	};
 }
 
+async function fulfil(key, offer) {
+	if (offer.operand.kind === "target") {
+		await page.evaluate(
+			(target) => window.__dest.killCarrier(target),
+			offer.operand.carrierKey,
+		);
+		measure.hook(key, "__dest.killCarrier: the job's target was destroyed");
+	}
+	if (offer.operand.entrusted === false) await buyForOrder(key, offer);
+	else await fly(key, offer.reportAt);
+}
+
 async function flyAnyOffer(key, offer) {
 	const before = (await readLedger(page)).credits;
 	const taken = await acceptFromBoard(page, offer.id);
@@ -302,8 +314,7 @@ async function flyAnyOffer(key, offer) {
 			before,
 			message: taken.message ?? null,
 		};
-	if (offer.operand?.entrusted === false) await buyForOrder(key, offer);
-	else await fly(key, offer.reportAt);
+	await fulfil(key, offer);
 	const settled = await handOverAndReport(page, offer.id);
 	const after = (await readLedger(page)).credits;
 	return {
@@ -558,7 +569,7 @@ async function clauseBounty() {
 }
 
 async function findRelaySystem(page, boot) {
-	const systems = await nearbySystems(page, 4);
+	const systems = await nearbySystems(page, 16);
 	const ordered = [
 		...(systems.find((s) => s.systemIndex === boot.system)
 			? [systems.find((s) => s.systemIndex === boot.system)]
@@ -587,7 +598,7 @@ async function findRelaySystem(page, boot) {
 	return {
 		relay: false,
 		systemIndex: boot.system,
-		systemName: "none in reach",
+		systemName: `none of ${ordered.length} system(s) in reach`,
 		stationId: null,
 	};
 }
@@ -603,7 +614,7 @@ async function drawnRow(slot, wanted, onEpoch) {
 			.sort((a, b) => a.priceCr - b.priceCr)[0];
 		if (row || epoch === 6) return { row: row ?? null, rows: stock.rows };
 		await advanceClock(page, 1800);
-		onEpoch();
+		onEpoch("for a fresh stock");
 	}
 }
 
@@ -636,8 +647,13 @@ async function fundAndBuy({
 				reason: `no unlocked row is drawn; the slot's stock is ${JSON.stringify(rows)}`,
 			};
 		const { credits } = await readLedger(page);
-		if (credits >= row.priceCr)
-			return { ...(await buyDrawn(slot, row.id)), row, worked };
+		if (credits >= row.priceCr) {
+			const bought = await buyDrawn(slot, row.id);
+			if (!bought.refused || attempt === 3) return { ...bought, row, worked };
+			await advanceClock(page, 1800);
+			onEpoch(`past a refused purchase (${bought.reason})`);
+			continue;
+		}
 		const short = {
 			fitted: false,
 			row,
@@ -663,11 +679,8 @@ const clauseBuy = (key, purchase) =>
 	fundAndBuy({
 		...purchase,
 		travel: (at) => fly(key, at),
-		onEpoch: () =>
-			measure.hook(
-				key,
-				"the clock advanced one market epoch for a fresh stock",
-			),
+		onEpoch: (why) =>
+			measure.hook(key, `the clock advanced one market epoch ${why}`),
 		onWork: () =>
 			measure.hook(
 				key,
@@ -693,7 +706,16 @@ async function buyDrawn(slot, candidateId) {
 	await settle(page);
 	const buy = page.locator('[data-live-station-action="buy-module"]');
 	if ((await buy.count()) === 0)
-		return { fitted: false, reason: "the preview draws no BUY control" };
+		return {
+			fitted: false,
+			refused: true,
+			reason: `the preview of ${candidateId} draws no BUY control: ${await page.evaluate(
+				() =>
+					document.querySelector(
+						"[data-live-outfit-preview] .lc-station-locked",
+					)?.textContent ?? "no refusal sentence",
+			)}`,
+		};
 	await buy.first().click();
 	await settle(page);
 	return page.evaluate((slot) => {
@@ -1325,6 +1347,24 @@ async function clauseLadder(key, ladder) {
 	measure.met(key);
 }
 
+async function giveUpPursuits(key) {
+	const live = await page.evaluate(() =>
+		Object.entries(window.__seelite.commanderRecord().requests?.arcsById ?? {})
+			.filter(([, arc]) => arc.status === "open" || arc.status === "dormant")
+			.map(([id]) => id),
+	);
+	if (live.length === 0) return;
+	if (!(await openJournal(page))) throw new Error("no Journal tab");
+	for (const id of live) {
+		await journalAction(page, "drop-arc", id).first().click();
+		await settle(page);
+	}
+	measure.hook(
+		key,
+		`${live.length} pursuit(s) earlier jobs had opened were given up on the Journal`,
+	);
+}
+
 async function clauseArc() {
 	const key = "arc";
 	measure.start(key);
@@ -1335,11 +1375,16 @@ async function clauseArc() {
 			key,
 			`the hold was sold down at the Market (${JSON.stringify(freed.before)} → ${JSON.stringify(freed.after)})`,
 		);
+	await giveUpPursuits(key);
 	const systems = await nearbySystems(page, 6);
 	let opening = { offer: null, reason: null };
+	let arc = null;
+	let completed = false;
 	const searched = [];
+	const tried = [];
+	const settledOn = () => arc?.status === "open" || tried.length === 4;
 	for (const system of systems) {
-		if (opening.offer !== null) break;
+		if (settledOn()) break;
 		const jump = await jumpTo(page, system.systemIndex);
 		measure.hook(key, "performJump");
 		if (!jump.reached) continue;
@@ -1349,36 +1394,43 @@ async function clauseArc() {
 				.map((station) => ({ id: station.id, name: station.name })),
 		);
 		for (const station of live) {
+			if (settledOn()) break;
+			await jumpTo(page, system.systemIndex);
 			await dock(key, station.id);
 			await openBoard(page);
 			opening = await page.evaluate(() => window.__dest.arcOpening());
 			searched.push(`${station.name}, ${system.name}`);
-			if (opening.offer !== null) break;
+			if (opening.offer === null) continue;
+			const { id, family } = opening.offer;
+			const first = await flyAnyOffer(key, opening.offer);
+			completed ||= first.status === "completed";
+			arc = await page.evaluate((id) => window.__dest.arcState(id), id);
+			tried.push(
+				`the ${family} job ${id}, reported at ${opening.reportAt}: status ${first.status}, paid ${first.paid} Cr, ${arc ? `pursuit ${arc.status}` : "no pursuit"}`,
+			);
 		}
 	}
 	step(
 		key,
 		"a Board job's report station asks the arc's opening question",
-		opening.offer !== null,
-		opening.offer
-			? `${opening.offer.id} (${opening.offer.family}) reports at ${opening.reportAt}`
+		tried.length > 0,
+		tried.length > 0
+			? tried.join("; ")
 			: `no Board at ${searched.length} station(s) (${searched.join("; ")}) had an offer whose report station opens an arc: ${opening.reason ?? "no offers"}`,
 	);
-	const offer = opening.offer;
-	const first = await flyAnyOffer(key, offer);
 	step(
 		key,
 		"reporting the opening job pays and offers the lead",
-		first.status === "completed",
-		`status ${first.status}, paid ${first.paid} Cr`,
+		completed,
+		tried.join("; "),
 	);
-	let arc = await page.evaluate((id) => window.__dest.arcState(id), offer.id);
 	step(
 		key,
 		"the report opens a pursuit at the question",
-		arc !== null && arc.status === "open" && typeof arc.question === "string",
-		arc ? `question "${arc.question}"` : "no arc on the journal",
+		arc?.status === "open" && typeof arc.question === "string",
+		arc?.question ? `question "${arc.question}"` : tried.join("; "),
 	);
+	const offer = opening.offer;
 	const families = new Set([offer.family]);
 	const arcSystems = new Set([Number(opening.reportAt.split(":")[0])]);
 	let lastStep = null;
@@ -1415,16 +1467,7 @@ async function clauseArc() {
 		);
 		families.add(bound.offer.family);
 		arcSystems.add(Number(bound.offer.reportAt.split(":")[0]));
-		if (bound.offer.operand.kind === "target") {
-			await page.evaluate(
-				(target) => window.__dest.killCarrier(target),
-				bound.offer.operand.carrierKey,
-			);
-			measure.hook(key, "__dest.killCarrier: the step's target was destroyed");
-		}
-		if (bound.offer.operand.entrusted === false)
-			await buyForOrder(key, bound.offer);
-		else await fly(key, bound.offer.reportAt);
+		await fulfil(key, bound.offer);
 		await handOverAndReport(page, bound.offer.id);
 		lastStep = bound.offer.id;
 		arc = await page.evaluate((id) => window.__dest.arcState(id), offer.id);
@@ -1496,8 +1539,7 @@ async function prepare() {
 			if (flown.jump.jumped) hooks.add("performJump");
 			hooks.add(flown.dock.hook);
 		},
-		onEpoch: () =>
-			hooks.add("the clock advanced one market epoch for a fresh stock"),
+		onEpoch: (why) => hooks.add(`the clock advanced one market epoch ${why}`),
 		onWork: (work) => {
 			if (work.rounds.length > 0)
 				hooks.add(

@@ -777,8 +777,12 @@ export async function installDestinationHooks() {
 		async arcOpening() {
 			const { openArc } = await import("/src/arcs.ts");
 			const { generateContents } = await import("/src/system.ts");
-			const play = g.arcPlay(g.world.system.contents.stations[0], 40);
+			const play = g.arcPlay(
+				g.world.system.contents.stations[0],
+				g.requestsView().hold?.capacityT ?? 0,
+			);
 			for (const offer of g.requestsView().offers) {
+				if (offer.operand.kind === "item") continue;
 				const index = Number(offer.reportAt.carrierKey.split(":")[0]);
 				const record = g.world.galaxy.systems.find((s) => s.index === index);
 				const station = generateContents(record).stations.find(
@@ -799,7 +803,10 @@ export async function installDestinationHooks() {
 			return arc ? { ...arc, current: { ...arc.current } } : null;
 		},
 		arcStep() {
-			const found = g.arcStepOffers(g.dockedStationContext(), 40)[0];
+			const found = g.arcStepOffers(
+				g.dockedStationContext(),
+				g.requestsView().hold?.capacityT ?? 0,
+			)[0];
 			return found
 				? {
 						offer: {
