@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import {
 	arcAction,
+	liveArcNaming,
+	liveArcNames,
 	MAX_OPEN_ARCS,
 	parseArcJournal,
 	syncArcRequests,
@@ -39,6 +41,72 @@ const roundTrip = (state: RequestsState) => {
 	expect(back).toStrictEqual(state);
 	return back;
 };
+
+test("only a live pursuit names its opening job, current step and finished steps", () => {
+	const open: JournalArc = {
+		status: "open",
+		question: "Why?",
+		answerPayoutCr: 250,
+		finishedStepOfferIds: ["finished"],
+		current: { kind: "step", offerId: "step" },
+	};
+	const dormant: JournalArc = { ...open, status: "dormant" };
+	for (const arc of [open, dormant]) {
+		const arcs = {
+			receipt: {
+				status: "answered",
+				question: "Past?",
+				answer: "Yes",
+				stepCount: 1,
+			},
+			origin: arc,
+		} satisfies RequestsState["arcsById"];
+		for (const id of ["origin", "step", "finished"]) {
+			expect(liveArcNaming(arcs, id)).toBe(arc);
+			expect(liveArcNames(arcs, id)).toBe(true);
+		}
+		for (const id of ["receipt", "absent", "undefined"]) {
+			expect(liveArcNaming(arcs, id)).toBeNull();
+			expect(liveArcNames(arcs, id)).toBe(false);
+		}
+	}
+	const leadArc: JournalArc = { ...open, current: lead };
+	expect(liveArcNaming({ origin: leadArc }, "origin")).toBe(leadArc);
+	expect(liveArcNaming({ origin: leadArc }, "finished")).toBe(leadArc);
+	expect(liveArcNaming({ origin: leadArc }, "step")).toBeNull();
+	expect(liveArcNaming({ origin: leadArc }, "undefined")).toBeNull();
+	for (const status of ["answered", "dropped"] as const) {
+		const receipt: JournalArc = {
+			status,
+			question: "Past?",
+			answer: "dropped",
+			stepCount: 1,
+		};
+		expect(liveArcNaming({ origin: receipt }, "origin")).toBeNull();
+	}
+});
+
+test("settling a pursuit keeps an independent tracked job and clears only a carried cursor", () => {
+	let state = opened();
+	state = finish(state, "done");
+	state = act(state, "accept", "running");
+	for (const id of [null, "running", "done", "missing", "origin"]) {
+		const tracked = { ...state, trackedRequestId: id };
+		const result = arcAction(tracked, { kind: "drop", id: "origin" });
+		expect(result.ok).toBe(true);
+		expect(result.state.trackedRequestId).toBe(id === "running" ? id : null);
+		expect(result.state.byId).toBe(state.byId);
+		expect(result.state.arcsById.origin.status).toBe("dropped");
+	}
+	const tracked = { ...state, trackedRequestId: "origin" };
+	const advanced = arcAction(tracked, {
+		kind: "advance",
+		id: "origin",
+		current: lead,
+	});
+	expect(advanced.ok).toBe(true);
+	expect(advanced.state.trackedRequestId).toBe("origin");
+});
 
 test("a legacy arc keeps absent optional fields absent when parsed", () => {
 	const state = opened();

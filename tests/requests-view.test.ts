@@ -20,6 +20,7 @@ import {
 	aboardFor,
 	arcThreads,
 	deliverAction,
+	equipmentReadout,
 	journalBody,
 	requestCue,
 	type LiveArc,
@@ -39,6 +40,25 @@ import {
 
 const SYSTEMS = generateGalaxy(0x5ee11e, 0).systems;
 const COURIER = firstOffer(SYSTEMS, "courier").offer;
+
+test("equipment labels name every requirement and distinguish fitted from missing modules", () => {
+	expect(equipmentReadout([], [])).toEqual({ locked: null, details: "None" });
+	const required = ["Long-Range Scanner", "Identity Scanner"];
+	expect(equipmentReadout(required, required)).toEqual({
+		locked: "locked: needs Long-Range Scanner, Identity Scanner",
+		details:
+			"Long-Range Scanner, not fitted. Shipyards sell it.; Identity Scanner, not fitted. Shipyards sell it.",
+	});
+	expect(equipmentReadout(required, [required[1]])).toEqual({
+		locked: "locked: needs Identity Scanner",
+		details:
+			"Long-Range Scanner, fitted; Identity Scanner, not fitted. Shipyards sell it.",
+	});
+	expect(equipmentReadout(required, [])).toEqual({
+		locked: null,
+		details: "Long-Range Scanner, fitted; Identity Scanner, fitted",
+	});
+});
 
 const arcViewIn = (
 	arcsById: RequestsView["state"]["arcsById"],

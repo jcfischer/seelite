@@ -89,8 +89,10 @@ export function liveArcNaming(
 	for (const [id, arc] of Object.entries(arcsById)) {
 		if (!isLive(arc)) continue;
 		if (id === offerId) return arc;
-		if (arc.current.kind === "step" && arc.current.offerId === offerId)
-			return arc;
+		switch (arc.current.kind) {
+			case "step":
+				if (arc.current.offerId === offerId) return arc;
+		}
 		if (arc.finishedStepOfferIds.includes(offerId)) return arc;
 	}
 	return null;
@@ -110,14 +112,11 @@ export const liveArcNames = (
 
 const withTrackingKept = (state: RequestsState): RequestsState => {
 	const id = state.trackedRequestId;
-	if (id === null) return state;
-	const request = state.byId[id];
-	if (
-		(request && isAcceptedRequest(request)) ||
-		liveArcNames(state.arcsById, id)
-	)
-		return state;
-	return { ...state, trackedRequestId: null };
+	const kept =
+		id &&
+		((state.byId[id] && isAcceptedRequest(state.byId[id])) ||
+			liveArcNames(state.arcsById, id));
+	return { ...state, trackedRequestId: kept ? id : null };
 };
 
 export function syncArcRequests(state: RequestsState): RequestsState {

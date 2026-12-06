@@ -428,7 +428,10 @@ describe("the wake: what the death took", () => {
 		expect(text).toContain("escape pod");
 		expect(text).toContain(`the hold (${6 + courier.operand.tonnes} t)`);
 		expect(text).toContain(`${LAUNCH_HULL} and its fittings are kept`);
-		expect(text).toContain("1 job failed");
+		expect(text).toContain("1 job failed with it: see the Journal.");
+		expect(wakeText({ ...wake, failedJobs: 2 })).toContain(
+			"2 jobs failed with it: see the Journal.",
+		);
 	});
 
 	test("a death without one took the ship, its fittings and the hold", () => {

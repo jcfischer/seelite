@@ -217,15 +217,12 @@ export function journalSections(
 	const { state } = view;
 	const bound = pursuitBoundOfferIds(state);
 	const out: JournalSections = {
-		pursuits: [],
+		pursuits: arcThreads(view).sort((a, b) => statusOrder(a) - statusOrder(b)),
 		inProgress: [],
 		kept: [],
 		pastPursuits: [],
 		pastJobs: [],
 	};
-	out.pursuits = arcThreads(view).sort(
-		(a, b) => statusOrder(a) - statusOrder(b),
-	);
 	for (const r of Object.values(state.byId)) {
 		if (bound.has(r.offerId)) continue;
 		(isAcceptedRequest(r) ? out.inProgress : out.pastJobs).push(r.terms);
@@ -267,6 +264,26 @@ export const missingEquipment = (
 	view: Pick<RequestsView, "equipment">,
 	offer: RequestOffer,
 ): readonly string[] => missingRequirements(offer, view.equipment);
+
+/** Row and details labels for the required and missing equipment. */
+export function equipmentReadout(
+	required: readonly string[],
+	missing: readonly string[],
+): { locked: string | null; details: string } {
+	return {
+		locked: missing.length > 0 ? `locked: needs ${missing.join(", ")}` : null,
+		details:
+			required.length === 0
+				? "None"
+				: required
+						.map((item) =>
+							missing.includes(item)
+								? `${item}, not fitted. Shipyards sell it.`
+								: `${item}, fitted`,
+						)
+						.join("; "),
+	};
+}
 
 /** The one line a board row says about what the job is about. */
 const operandLine = (o: RequestOffer): string => {
@@ -552,13 +569,11 @@ const requestRow = (
 	// **Locked on the row, not only in the details** (#489): a pilot
 	// scanning the list learns the requirement without opening it.
 	const missing = r ? [] : missingEquipment(view, offer);
+	const equipment = equipmentReadout(offerRequirements(offer), missing);
 	const label = r
 		? statusLabel(r.status)
-		: missing.length > 0
-			? `locked: needs ${missing.join(", ")}`
-			: state.leadsById[offer.id]
-				? "kept, not accepted"
-				: "not accepted";
+		: (equipment.locked ??
+			(state.leadsById[offer.id] ? "kept, not accepted" : "not accepted"));
 	const tracked = trackedId === offer.id;
 	return `<button type="button" class="lc-request-row" data-live-request-action="details" data-live-request-id="${esc(offer.id)}" aria-selected="${selectedId === offer.id}"${missing.length > 0 ? " data-live-request-locked" : ""}><strong>${esc(offer.title)}</strong><small>${esc(label)}${tracked ? " · TRACKED" : ""}</small><small>${offer.rewardCr} Cr · ${esc(operandLine(offer))} · ${settleVerb(offer).toLowerCase()} at ${esc(offer.reportName)}</small>${pursuit ? `<small data-live-request-pursuit>Pursuit: ${esc(pursuit)}</small>` : ""}</button>`;
 };
@@ -567,7 +582,6 @@ const requestRow = (
 const detailsPane = (
 	view: RequestsView,
 	selected: RequestOffer | null,
-	surface: string,
 	empty: string,
 	trackedId: string | null,
 ): string => {
@@ -578,11 +592,11 @@ const detailsPane = (
 	const r = state.byId[o.id];
 	const atRequester =
 		view.docked?.galaxyIndex === o.requester.galaxyIndex &&
-		view.docked?.carrierKey === o.requester.carrierKey;
+		view.docked.carrierKey === o.requester.carrierKey;
 	const cargo = deliverableOf(o);
 	const required = offerRequirements(o);
 	const missing = missingEquipment(view, o);
-	const fields: [string, string][] = [
+	const fields: [string, string | { html: string }][] = [
 		["Requester", `${o.requesterName} · posted here`],
 		[
 			`${settleVerb(o)} at`,
@@ -592,7 +606,9 @@ const detailsPane = (
 		["Action", o.action],
 		[
 			"Intelligence",
-			`${o.region}. ${o.source} · ${Math.max(0, Math.floor(view.now - o.observedAt))}s old`,
+			{
+				html: `${esc(o.region)}. ${esc(o.source)} · <span data-live-request-age="${o.observedAt}">${Math.max(0, Math.floor(view.now - o.observedAt))}s old</span>`,
+			},
 		],
 		["Danger", o.danger],
 		[
@@ -603,18 +619,7 @@ const detailsPane = (
 					? `${cargo.tonnes} t of ${cargo.goodName}. The requester owns it, so you cannot sell it.`
 					: `${cargo.tonnes} t of ${cargo.goodName}. You buy it yourself and carry any loss.`,
 		],
-		[
-			"Equipment",
-			required.length === 0
-				? "None"
-				: required
-						.map((item) =>
-							missing.includes(item)
-								? `${item}, not fitted. Shipyards sell it.`
-								: `${item}, fitted`,
-						)
-						.join("; "),
-		],
+		["Equipment", equipmentReadout(required, missing).details],
 		[
 			"Payment",
 			`${o.rewardCr} Cr${o.family === "salvage" && (!r || acceptableAgain(r.status)) ? ", estimate; payment pinned at acceptance" : ""}, paid once when you ${settleVerb(o).toLowerCase()} at ${o.reportName}`,
@@ -640,7 +645,7 @@ const detailsPane = (
 		actions += button("accept", o.id, r ? "Accept again" : "Accept");
 	const atReport =
 		view.docked?.galaxyIndex === o.reportAt.galaxyIndex &&
-		view.docked?.carrierKey === o.reportAt.carrierKey;
+		view.docked.carrierKey === o.reportAt.carrierKey;
 	if (r && isAcceptedRequest(r)) {
 		const tracked = trackedId === o.id;
 		actions += button(
@@ -657,7 +662,7 @@ const detailsPane = (
 			actions += button("deliver", o.id, deliver.label, {
 				hint: deliver.hint,
 				enabled: deliver.enabled,
-				surface,
+				surface: "journal",
 			});
 		}
 		if (r.status === "ready-to-report" && atReport)
@@ -675,7 +680,7 @@ const detailsPane = (
 			o.id,
 			`Return ${cargo.tonnes} t of ${esc(cargo.goodName)}`,
 		);
-	return `<div class="lc-request-details" data-live-request-details><h3>${esc(o.title)}</h3><p>${r ? esc(nextAction(r)) : "Read the terms before you accept."}</p><dl>${fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k === "Intelligence" ? `${esc(o.region)}. ${esc(o.source)} · <span data-live-request-age="${o.observedAt}">${Math.max(0, Math.floor(view.now - o.observedAt))}s old</span>` : esc(v)}</dd>`).join("")}</dl><div class="lc-request-actions">${actions}</div>${r?.status === "ready-to-report" && !atReport ? `<p>Dock at ${esc(o.reportName)} to report. You can only be paid there.</p>` : ""}</div>`;
+	return `<div class="lc-request-details" data-live-request-details><h3>${esc(o.title)}</h3><p>${r ? esc(nextAction(r)) : "Read the terms before you accept."}</p><dl>${fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${typeof v === "string" ? esc(v) : v.html}</dd>`).join("")}</dl><div class="lc-request-actions">${actions}</div>${r?.status === "ready-to-report" && !atReport ? `<p>Dock at ${esc(o.reportName)} to report. You can only be paid there.</p>` : ""}</div>`;
 };
 
 const shell = (intro: string, list: string, details: string): string =>
@@ -693,9 +698,13 @@ const pursuitLabels = (
 	view: Pick<RequestsView, "state" | "arcOffers">,
 ): Map<string, string> => {
 	const labels = new Map(Object.entries(view.arcOffers ?? {}));
-	for (const arc of Object.values(view.state.arcsById))
-		if (isLiveArc(arc) && arc.current.kind === "step")
-			labels.set(arc.current.offerId, arc.question);
+	for (const arc of Object.values(view.state.arcsById)) {
+		if (!isLiveArc(arc)) continue;
+		switch (arc.current.kind) {
+			case "step":
+				labels.set(arc.current.offerId, arc.question);
+		}
+	}
 	return labels;
 };
 
@@ -716,7 +725,6 @@ export function boardBody(view?: RequestsView): string {
 	const details = detailsPane(
 		view,
 		selected,
-		"console",
 		"<h3>Job</h3><p>Select a job to read its terms. Reading it or keeping it for later does not commit you.</p>",
 		trackedId,
 	);
@@ -826,7 +834,6 @@ export function journalBody(view?: RequestsView): string {
 	const details = detailsPane(
 		view,
 		selected,
-		"journal",
 		"<h3>Journal</h3><p>Select a row to read its terms. Reading it or keeping it for later does not commit you.</p><p>You can take several jobs at once. Track one to see its next step while you fly.</p>",
 		trackedId,
 	);

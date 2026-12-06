@@ -3307,7 +3307,7 @@
   },
   "src/requests-view.ts": {
     "no-nested-ternary": {
-      "count": 3
+      "count": 1
     },
     "seelite/no-comments": {
       "count": 53

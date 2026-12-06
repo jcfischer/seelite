@@ -102,6 +102,19 @@ describe("#408 — the first day's step", () => {
 });
 
 describe("#408 — what the pilot is told", () => {
+	test("the renamed surfaces guide taking, reporting and finding more work", () => {
+		expect(firstDayText(facts({ docked: true, dockedAt: HOME }), KEYS)).toBe(
+			"Open the Board tab on the station console and accept a job you can fly.",
+		);
+		expect(
+			firstDayText(facts({ docked: true, dockedAt: THERE, running }), KEYS),
+		).toBe(
+			"You are at the delivery station. Open the Journal tab and report the job to get paid.",
+		);
+		expect(firstDayText(facts({ settledAny: true }), KEYS)).toBe(
+			"Your first job is paid. The Market tab buys and sells, and the Board tab has more work. The rest is up to you.",
+		);
+	});
 	test("launch sends the pilot to the right console's button, not to a key", () => {
 		// Playtest, 2026-09-25: Enter on the docked console acts on the focused
 		// Requests control — it tracked the job instead of launching.

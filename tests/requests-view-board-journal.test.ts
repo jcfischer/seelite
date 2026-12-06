@@ -30,12 +30,20 @@ import {
 	boardOffers,
 	journalBody,
 	journalSections,
+	outstandingReturns,
 	pursuitBoundOfferIds,
 	requestCue,
 	trackedSubject,
 	type RequestsView,
 } from "../src/requests-view";
-import { firstOffer } from "./helpers/job-board";
+import {
+	firstOffer,
+	firstProcurementOffer,
+	boardContext,
+	stationKeyOf,
+} from "./helpers/job-board";
+import { bindBounty, bindSalvage } from "../src/jobs";
+import { derelictSlots } from "../src/derelict-slots";
 
 const SYSTEMS = generateGalaxy(0x5ee11e, 0).systems;
 const { offer: COURIER } = firstOffer(SYSTEMS, "courier");
@@ -46,7 +54,7 @@ const job = (suffix: string): CargoOffer => ({
 	title: `${COURIER.title} ${suffix}`,
 });
 
-const row = (offer: CargoOffer, status: RequestStatus): AcceptedRequest => ({
+const row = (offer: JobOffer, status: RequestStatus): AcceptedRequest => ({
 	offerId: offer.id,
 	terms: offer,
 	acceptedAt: 0,
@@ -128,7 +136,288 @@ const rowIds = (html: string) =>
 		),
 	].map((m) => m[1]);
 
+describe("Board and Journal rendered contracts", () => {
+	const procurement = firstProcurementOffer(SYSTEMS).offer;
+	const bounty = (() => {
+		const env = newWorld(0x5ee11e).galaxies[0];
+		for (const record of SYSTEMS) {
+			const contents = generateContents(record);
+			const target = bountyTargetOf(record, contents, env, 0);
+			if (!target) continue;
+			for (const station of contents.stations) {
+				const offer = bindBounty(
+					boardContext(SYSTEMS, record, station, { bountyTarget: target }),
+				);
+				if (offer) return offer;
+			}
+		}
+		throw new Error("No operational bounty target");
+	})();
+	const posting = firstOffer(SYSTEMS, "courier");
+	const salvage = bindSalvage({
+		...boardContext(SYSTEMS, posting.record, posting.station),
+		salvageTargets: [
+			{
+				slotKey: derelictSlots(
+					posting.record.index,
+					posting.record.government,
+				)[0].key,
+				instanceOrdinal: 1,
+				lostAt: 0,
+				homeStationKey: stationKeyOf(posting.record, posting.station),
+				region: "the outer region",
+				containers: [
+					{ kind: "fitting", id: "Docking Computer", tonnes: 1, left: 1 },
+				],
+			},
+		],
+	})[0];
+	const capture = (html: string) => expect(html).toMatchSnapshot();
+	const actionPane = (html: string) =>
+		html.slice(html.indexOf('<div class="lc-request-actions">'));
+
+	test("unloaded surfaces and an empty Board", () => {
+		capture(boardBody());
+		capture(journalBody());
+		capture(boardBody(view(emptyRequests())));
+	});
+
+	test("multiple rows keep their selection, grouping and separators", () => {
+		capture(
+			boardBody(
+				view(emptyRequests(), { offers: [POSTED, KEPT], selectedId: KEPT.id }),
+			),
+		);
+		capture(
+			boardBody(
+				view(emptyRequests(), { offers: [POSTED, KEPT], selectedId: "absent" }),
+			),
+		);
+		const state: RequestsState = {
+			...MIXED,
+			leadsById: { [POSTED.id]: POSTED, [KEPT.id]: KEPT },
+			arcsById: {
+				...MIXED.arcsById,
+				lead: { ...pursuit([], null), question: "Where next?" },
+				answered: {
+					status: "answered",
+					question: "Past?",
+					answer: "Yes",
+					stepCount: 2,
+				},
+				dropped: {
+					status: "dropped",
+					question: "Given up?",
+					answer: "dropped",
+					stepCount: 1,
+				},
+			},
+		};
+		capture(journalBody(view(state)));
+	});
+
+	test("expired Salvage cannot be reaccepted and an unrelated posted offer cannot revive it", () => {
+		const state: RequestsState = {
+			...emptyRequests(),
+			byId: { [salvage.id]: row(salvage, "cancelled") },
+		};
+		for (const offers of [[], [POSTED], [POSTED, salvage]]) {
+			capture(
+				journalBody(
+					view(state, {
+						offers,
+						selectedId: salvage.id,
+						docked: at(salvage.requester),
+					}),
+				),
+			);
+		}
+	});
+
+	for (const offer of [COURIER, procurement, bounty, salvage]) {
+		test(`${offer.family} posted terms, equipment and controls`, () => {
+			for (const equipment of [[], [...BOUNTY_EQUIPMENT]]) {
+				const state = emptyRequests();
+				const posted = view(state, {
+					offers: [offer],
+					selectedId: offer.id,
+					docked: at(offer.requester),
+					equipment,
+					now: offer.observedAt + 12.8,
+					message: "Terms <read> & kept",
+				});
+				capture(boardBody(posted));
+				capture(
+					boardBody({ ...posted, docked: null, now: offer.observedAt - 1 }),
+				);
+			}
+		});
+		for (const status of [
+			"accepted",
+			"ready-to-report",
+			"completed",
+			"cancelled",
+			"failed",
+		] as const) {
+			test(`${offer.family} ${status} keeps controls at the correct station`, () => {
+				const state: RequestsState = {
+					...emptyRequests(),
+					byId: { [offer.id]: row(offer, status) },
+					trackedRequestId: status === "accepted" ? offer.id : null,
+				};
+				const locations = [
+					at(offer.requester),
+					at(offer.reportAt),
+					null,
+					{
+						...at(offer.reportAt),
+						galaxyIndex: offer.reportAt.galaxyIndex + 1,
+					},
+					{
+						...at(offer.requester),
+						carrierKey: carrierKey(255, "station-trade"),
+					},
+				];
+				for (const docked of locations) {
+					const selected = view(state, {
+						selectedId: offer.id,
+						docked,
+						offers: [offer],
+						now: offer.observedAt + 12.8,
+					});
+					const html = journalBody(selected);
+					capture(docked === locations[0] ? html : actionPane(html));
+				}
+			});
+		}
+	}
+
+	test("kept offers remain selectable and a taken or bound lead is not duplicated", () => {
+		const state: RequestsState = {
+			...MIXED,
+			leadsById: {
+				[KEPT.id]: KEPT,
+				[STEP.id]: STEP,
+				[STEP_DONE.id]: STEP_DONE,
+				[ONGOING.id]: ONGOING,
+			},
+		};
+		expect(ids(journalSections(view(state)).kept)).toEqual([KEPT.id]);
+		capture(journalBody(view(state, { selectedId: KEPT.id })));
+		capture(
+			journalBody(
+				view(
+					{ ...emptyRequests(), leadsById: { [KEPT.id]: KEPT } },
+					{ selectedId: KEPT.id },
+				),
+			),
+		);
+	});
+
+	test("pursuit outcomes, trail, step selection and fallback controls", () => {
+		const dormant = {
+			...pursuit([], { kind: "step", offerId: STEP.id }),
+			status: "dormant" as const,
+		};
+		capture(
+			journalBody(
+				view(
+					{ ...MIXED, arcsById: { origin: dormant } },
+					{ selectedId: STEP.id },
+				),
+			),
+		);
+		capture(
+			journalBody(view({ ...MIXED, arcsById: { origin: pursuit([], null) } })),
+		);
+		for (const status of ["answered", "dropped"] as const) {
+			for (const stepCount of [1, 2]) {
+				const arc =
+					status === "answered"
+						? {
+								status,
+								question: "Who <cut> it?",
+								answer: "Answered: The relay.",
+								stepCount,
+							}
+						: {
+								status,
+								question: "Who <cut> it?",
+								answer: "dropped" as const,
+								stepCount,
+							};
+				capture(
+					journalBody(view({ ...emptyRequests(), arcsById: { origin: arc } })),
+				);
+			}
+		}
+		const absent = { ...emptyRequests(), arcsById: { origin: dormant } };
+		capture(journalBody(view(absent)));
+		capture(
+			journalBody(
+				view(absent, { offers: [POSTED, STEP], selectedId: STEP.id }),
+			),
+		);
+	});
+
+	test("a cancelled consignment has Return only with its own entrusted lot at its requester", () => {
+		for (const status of ["accepted", "cancelled", "failed"] as const) {
+			for (const aboardT of [0, 2]) {
+				const state: RequestsState = {
+					...emptyRequests(),
+					byId: { [COURIER.id]: row(COURIER, status) },
+					entrustedByLotId: {
+						own: {
+							lotId: "own",
+							offerId: COURIER.id,
+							returnTo: COURIER.requester,
+							goodName: COURIER.operand.goodName,
+							aboardT,
+							issuedOrdinal: 1,
+						},
+					},
+				};
+				for (const docked of [
+					at(COURIER.requester),
+					at(COURIER.reportAt),
+					null,
+				]) {
+					capture(journalBody(view(state, { docked, selectedId: COURIER.id })));
+				}
+			}
+		}
+	});
+});
+
 describe("the Board posts this station's offers and nothing else", () => {
+	test("a paused pursuit's posted step carries its question, while lead pursuits label no offer", () => {
+		const state: RequestsState = {
+			...MIXED,
+			byId: { [STEP.id]: row(STEP, "cancelled") },
+			arcsById: {
+				origin: {
+					...pursuit([], { kind: "step", offerId: STEP.id }),
+					status: "dormant",
+				},
+				lead: pursuit([], null),
+				answered: {
+					status: "answered",
+					question: "Past?",
+					answer: "Yes",
+					stepCount: 1,
+				},
+				dropped: {
+					status: "dropped",
+					question: "Given up?",
+					answer: "dropped",
+					stepCount: 0,
+				},
+			},
+		};
+		const html = boardBody(view(state, { offers: [STEP] }));
+		expect(rowIds(html)).toEqual([STEP.id]);
+		expect(html).toContain("Pursuit: Who cut the line?");
+	});
 	test("it lists the bound offers, with no accepted job and no pursuit", () => {
 		const html = boardBody(
 			view(MIXED, { offers: [POSTED, STEP, ONGOING, CANCELLED] }),
@@ -178,6 +467,70 @@ describe("the Board posts this station's offers and nothing else", () => {
 });
 
 describe("the Journal holds everything taken on, pursuits first", () => {
+	test("a bound kept step is not also a kept job, even before its terms enter byId", () => {
+		const state: RequestsState = {
+			...emptyRequests(),
+			arcsById: { origin: pursuit([], { kind: "step", offerId: STEP.id }) },
+			leadsById: { [STEP.id]: STEP },
+		};
+		expect(journalSections(view(state)).kept).toEqual([]);
+		expect(
+			pursuitBoundOfferIds({ arcsById: { origin: pursuit([], null) } }),
+		).toEqual(new Set());
+	});
+
+	test("an orphaned entrusted lot offers no return for a nonexistent job", () => {
+		const state: RequestsState = {
+			...emptyRequests(),
+			entrustedByLotId: {
+				orphan: {
+					lotId: "orphan",
+					offerId: "missing",
+					returnTo: COURIER.requester,
+					goodName: COURIER.operand.goodName,
+					aboardT: 1,
+					issuedOrdinal: 1,
+				},
+			},
+		};
+		expect(outstandingReturns(state)).toEqual([]);
+	});
+
+	test("a cancelled job cannot return another job's entrusted lot", () => {
+		const state: RequestsState = {
+			...emptyRequests(),
+			byId: {
+				[STEP.id]: row(STEP, "cancelled"),
+				[ONGOING.id]: row(ONGOING, "accepted"),
+			},
+			entrustedByLotId: {
+				other: {
+					lotId: "other",
+					offerId: ONGOING.id,
+					returnTo: ONGOING.requester,
+					goodName: ONGOING.operand.goodName,
+					aboardT: 2,
+					issuedOrdinal: 1,
+				},
+			},
+		};
+		expect(journalBody(view(state, { selectedId: STEP.id }))).not.toContain(
+			'data-live-request-action="return-entrusted"',
+		);
+	});
+
+	test("a lead cannot make a hidden finished step selectable through the word null", () => {
+		const finished = { ...STEP, id: "null" };
+		const state: RequestsState = {
+			...emptyRequests(),
+			byId: { null: row(finished, "completed") },
+			arcsById: { origin: pursuit(["null"], null) },
+		};
+		const html = journalBody(view(state, { selectedId: "null" }));
+		expect(rowIds(html)).toEqual([]);
+		expect(html).toContain("<h3>Journal</h3>");
+		expect(html).not.toContain(`<h3>${finished.title}</h3>`);
+	});
 	test("the sections come in the ruled order, and the pursuit heading counts against the cap from the code", () => {
 		const html = journalBody(view(MIXED, { offers: [POSTED] }));
 		const at = (needle: string) => html.indexOf(needle);
@@ -354,6 +707,31 @@ describe("the Journal holds everything taken on, pursuits first", () => {
 });
 
 describe("tracking carries from a completed step to its pursuit and on to the next step", () => {
+	test("a null tracking cursor cannot resolve a job whose id is the word null", () => {
+		const offer = { ...STEP, id: "null" };
+		const state = {
+			...emptyRequests(),
+			byId: { null: row(offer, "accepted") },
+		};
+		expect(trackedSubject(view(state, { docked: null }))).toBeNull();
+		expect(requestCue(view(state, { docked: null }))).toBe("");
+	});
+
+	test("a carried cursor waits on a step that is not currently accepted", () => {
+		for (const status of ["cancelled", "completed"] as const) {
+			const state: RequestsState = {
+				...MIXED,
+				byId: { ...MIXED.byId, [STEP.id]: row(STEP, status) },
+				trackedRequestId: STEP_DONE.id,
+			};
+			const tracked = trackedSubject(view(state, { docked: null }));
+			expect(tracked?.kind).toBe("pursuit");
+			if (tracked?.kind !== "pursuit") throw new Error("Missing pursuit");
+			expect(tracked.line).toBe(
+				"Paused: its current step is cancelled. Accept the step again to wake it.",
+			);
+		}
+	});
 	const carried = (tracked: string, arcsById: RequestsState["arcsById"]) =>
 		view({ ...MIXED, arcsById, trackedRequestId: tracked }, { docked: null });
 
