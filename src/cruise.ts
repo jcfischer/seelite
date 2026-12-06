@@ -1,53 +1,3 @@
-/**
- * The cruise regime: `docs/specs/in-system-travel.md` as arithmetic.
- *
- * ## Why it is its own module
- *
- * Two reasons, and neither is tidiness.
- *
- * **It must be checkable without a browser.** Every number in the spec is
- * derived rather than felt — §10 says so in as many words — so this node exists
- * to change them and see what happens. A speed law living in the renderer can
- * only be checked by opening one, and a curve nobody can assert is a curve that
- * drifts. `tests/cruise.test.ts` is the spec's §9 read back.
- *
- * **It must not import Three.js**, for the same reason `sim.ts` must not: the
- * authoritative world is float64 kilometres outside the scene graph. Cruise
- * covers 600,000 km in a tick, which is where float32 stops being a rounding
- * question and starts being the difference between arriving and missing the
- * system.
- *
- * ## What is a parameter and what is a rule
- *
- * The split is the point of a prototype node. `CruiseParams` is everything the
- * spec derived and expects to be wrong — `vMaxKms`, `exponent`, `dRefKm`,
- * `dropRadiusKm`, `dropSpeedKms` — and it is passed in rather than read from a
- * constant, so the renderer can offer them as live dials and the tests can
- * sweep them. Everything else here is a *rule*: nose-locked velocity, the
- * nearest-mass key, sub-stepping, the exit clamp. Those came out of the
- * argument in #10 and are not tuning questions.
- *
- * ## Where the assist cap comes from
- *
- * `ASSIST_CAP_KMS` is imported from `sim.ts` and **not re-exported**. The cap is
- * a property of assisted flight (#5), not of cruise — cruise only has to land
- * inside it (§1) — and a second public spelling of one constant is how two
- * modules end up disagreeing about what the number is. It lived here for one
- * round while the flight model was still the scaffold's stand-in, which had the
- * third regime deciding what the first two were allowed to do.
- *
- * ## The one place the spec is ambiguous, and what this does about it
- *
- * §2.3's table has the drop-out firing at 50 km while the ship is still doing
- * 140 km/s; §3 says cruise ends when the ship is inside the drop radius **and**
- * below a speed threshold. Those are different games: the first arrives for
- * you, the second asks you to have cut the throttle. Both are implemented, with
- * `dropSpeedKms` as the dial between them — set it above the arrival speed and
- * §2.3's behaviour is what you get, tighten it and §3's is. Which one is
- * *satisfying* is exactly the sort of question this node is supposed to answer
- * by flying, so it is a parameter rather than a decision made here.
- */
-
 import {
 	PLANET_APPROACH_RADIUS,
 	planetApproachEntryTime,
@@ -65,47 +15,13 @@ import { type Vec3, add, dot, length, lengthSq, scale, sub } from "./vec3";
  * two sessions rather than by pressing a key twice.
  */
 export interface CruiseParams {
-	/** §2: the deep-space cap, km/s. 6.0e6 is 20 c. */
 	vMaxKms: number;
-	/** §2.2: the dial between a decelerating crawl and a fractional-second
-	 *  arrival. 1 is linear, 0.5 is square-root. */
 	exponent: number;
-	/** §2: the distance at which the cap is reached, km. */
 	dRefKm: number;
-	/** §2: the safety floor, km/s. The drop-out fires well above it. */
 	vMinKms: number;
-	/** §3: how close to the target cruise ends, km. Bounded from below by
-	 *  normal flight — 1,000 km is an eight-minute crawl at 2 km/s. */
 	dropRadiusKm: number;
-	/** §3: and how slow. See the module docstring — this is the dial between
-	 *  §2.3's arrive-for-you and §3's cut-the-throttle. */
 	dropSpeedKms: number;
-	/**
-	 * How close counts as *arriving*, km — where the approach clamp takes over
-	 * and where a closest-approach pass is enough to end cruise.
-	 *
-	 * **Not in #10.** It comes from flying: a 50 km sphere seen from 60,000 km
-	 * subtends 0.05°, and a nose-locked ship doing hundreds of km/s cannot be
-	 * hand-aimed at it — the principal's third session ended with him using a
-	 * planet as a brake, and his fourth with "the drop out doesn't happen
-	 * automatically, I guess I never hit within 50 km".
-	 *
-	 * Widening `dropRadiusKm` to 10,000 km instead would have collided with §3's
-	 * own argument, which bounds that radius *from below* by normal flight: at
-	 * the 2 km/s assist cap, being dropped 10,000 km out is an eighty-minute
-	 * crawl — far worse than the problem it solves. So the vicinity is where the
-	 * regime starts *flying you in*, and the drop still happens at 50 km.
-	 */
 	vicinityKm: number;
-	/**
-	 * Inside the vicinity, the seconds-to-target the approach clamp holds you to.
-	 *
-	 * The clamp is the whole fix: speed is capped at `distance / this`, so the
-	 * ship decelerates continuously into the capture instead of arriving at
-	 * hundreds of km/s and needing to hit a 50 km sphere by hand. Steering stays
-	 * the player's — this is a speed governor, not an autopilot, and #9's docking
-	 * is still the skill gate the trade loop is built around.
-	 */
 	approachLeadS: number;
 }
 
@@ -137,17 +53,8 @@ export const DEFAULT_CRUISE: CruiseParams = {
 	dRefKm: 0.5 * AU_KM,
 	vMinKms: 100,
 	dropRadiusKm: 50,
-	// Above the 140 km/s §2.3's table arrives at, so the default is the table's
-	// behaviour: the drop fires on proximity. Lower it to demand a throttle.
 	dropSpeedKms: 200,
-	// The principal's own figure, and it happens to be `HANDOFF_KM` — the
-	// distance at which a body stops being a light in the distance and starts
-	// being drawn at 1:1. That is the same moment it stops being a target
-	// and starts being a place.
 	vicinityKm: 1e4,
-	// Three seconds, which costs `3 · ln(10⁴/50)` ≈ 16 s of deceleration on every
-	// arrival. That is the price of the clamp and it is not small beside a 68 s
-	// leg — hence the dial.
 	approachLeadS: 3,
 };
 
@@ -260,13 +167,10 @@ export const HOST_CLEARANCE_KM = 5;
  *  deliberately not moons, stations or belts (§2.1). */
 export interface Mass {
 	id: string;
-	/** Only planets use #216's 1.2-radius approach boundary. */
 	kind?: string;
 	pos: Vec3;
 	radiusKm: number;
-	/** Frame-start inertial velocity, km/s. Omitted means stationary. */
 	vel?: Vec3;
-	/** Conservative magnitude of orbital acceleration, km/s². */
 	accelerationBoundKms2?: number;
 }
 
@@ -280,7 +184,6 @@ export const liveGuardRadiusKm = (
 		: mass.id === targetParentId
 			? mass.radiusKm + HOST_CLEARANCE_KM
 			: mass.radiusKm * SURFACE_MARGIN;
-
 /**
  * The nearest of them, and how far it is — surface-agnostic, centre to centre.
  *
@@ -292,11 +195,6 @@ export function nearestMass(
 	pos: Vec3,
 	masses: readonly Mass[],
 ): { id: string; km: number } | null {
-	// Squared distances from inline components, one square root at the end. This
-	// is the innermost operation of both hot paths — up to `MAX_SUBSTEPS` calls a
-	// frame from `advanceCruise` and one per sample from the HUD's ETA integrator
-	// — and the obvious `length(sub(pos, m.pos))` allocates a vector per mass per
-	// call, which at ~9 masses is several hundred short-lived objects a frame.
 	let bestId: string | null = null;
 	let bestSq = Number.POSITIVE_INFINITY;
 	for (const m of masses) {
@@ -312,7 +210,6 @@ export function nearestMass(
 	return bestId === null ? null : { id: bestId, km: Math.sqrt(bestSq) };
 }
 
-/** `nearestMass` at an elapsed frame time, without allocating moved bodies. */
 function nearestMovingMass(
 	pos: Vec3,
 	masses: readonly Mass[],
@@ -370,14 +267,6 @@ export function exitVelocity(
 	speedKms: number,
 	targetVel: Vec3 = { x: 0, y: 0, z: 0 },
 ): Vec3 {
-	// The clamp is on the velocity **relative to the target**, and that is
-	// this node's largest finding rather than a detail. A station on a 1 AU
-	// orbit is carried around the star at ~30 km/s — fifteen times the assist
-	// cap. Clamping the ship's *absolute* velocity to 2 km/s at the drop-out
-	// hands the player a target receding at 28 km/s, which normal flight
-	// can never close: the arrival works and docking is then impossible, which
-	// is the worst shape a bug can have. Measured in `probe-cruise.mjs`, which
-	// could not complete an approach until this changed.
 	const relative = sub(scale(nose, speedKms), targetVel);
 	const speed = length(relative);
 	if (speed <= ASSIST_CAP_KMS) return add(targetVel, relative);
@@ -442,11 +331,9 @@ export function sphereEntry(
 	radiusKm: number,
 ): number | null {
 	const toCentre = sub(centre, from);
-	// Distance along the step at which the ship is closest to the centre.
 	const closestAt = dot(toCentre, nose);
 	const startKm = length(toCentre);
 	if (startKm <= radiusKm) return 0;
-	// The sphere is behind the ship, or past the end of this step.
 	if (closestAt < 0) return null;
 	const missSq = startKm * startKm - closestAt * closestAt;
 	const halfChordSq = radiusKm * radiusKm - missSq;
@@ -481,7 +368,6 @@ export function speedFor(
 	carriedKms = 0,
 	throttle = 1,
 ): number {
-	// §2.1's law, keyed to the nearer of the two — see `advanceCruise`.
 	const keyedKm = Math.min(massKm, targetKm);
 	let v = cruiseSpeed(keyedKm, p) * Math.min(1, Math.max(0, throttle));
 	if (targetKm <= p.vicinityKm) {
@@ -524,15 +410,11 @@ export function legSeconds(
 	if (throttle <= 0) return Number.POSITIVE_INFINITY;
 	const dir = scale(toTarget, 1 / remaining);
 	const carried = target.vel ? length(target.vel) : 0;
-
-	// Geometric from the current range down to the drop radius.
 	const ratio = (p.dropRadiusKm / remaining) ** (1 / samples);
 	let seconds = 0;
 	let outer = remaining;
 	for (let i = 0; i < samples; i++) {
 		const inner = outer * ratio;
-		// The midpoint of the segment, in distance and in position — the two agree
-		// because the leg is a straight line.
 		const midKm = (outer + inner) / 2;
 		const mid = add(from, scale(dir, remaining - midKm));
 		const near = nearestMass(mid, masses);
@@ -551,15 +433,10 @@ export function legSeconds(
 
 export interface CruiseInput {
 	pos: Vec3;
-	/** Unit vector. §1 nose-locks velocity, so this *is* the direction of
-	 *  travel — there is no separate velocity to disagree with it. */
 	nose: Vec3;
-	/** 0…1. §1: magnitude only. */
 	throttle: number;
 	dt: number;
 	masses: readonly Mass[];
-	/** What the drop-out is measured against. `null` is free cruise with nothing
-	 *  selected, which §6 explicitly allows — you can point anywhere and go. */
 	target: {
 		pos: Vec3;
 		radiusKm: number;
@@ -567,26 +444,8 @@ export interface CruiseInput {
 		accelerationBoundKms2?: number;
 	} | null;
 	params: CruiseParams;
-	/** Remaining drive charge, AU. Omitted means "not metered", which is what
-	 *  the tests of the speed law want; the renderer always passes it. */
 	chargeAu?: number;
-	/**
-	 * The id of the mass the selected target orbits — #30's rule.
-	 *
-	 * A star-centric target has none, and neither does a target that *is* a
-	 * mass: cruising to a planet must still be stopped by that planet, which is
-	 * what leaves the ship above its surface rather than inside it. Both pass
-	 * `null`.
-	 *
-	 * **Required, not optional.** This field decides whether the arrival geometry
-	 * is #30's or #14's, and an omitted one is silently the latter: the guard
-	 * reads `m.id === input.targetParentId`, which no `undefined` matches. A call
-	 * site that has not thought about it should fail to compile rather than fly a
-	 * rule nobody chose.
-	 */
 	targetParentId: string | null;
-	/** Optional measurement hook. Production leaves it absent; corpus tooling
-	 * receives the exact powered and passive segments the pure step resolved. */
 	onSegment?: (segment: {
 		from: Vec3;
 		velocity: Vec3;
@@ -598,28 +457,13 @@ export interface CruiseInput {
 
 export interface CruiseStep {
 	pos: Vec3;
-	/** Kilometres covered this frame — what §7 meters the charge against. */
 	travelledKm: number;
-	/** Whether cruise ended this frame — for any of the reasons below. */
 	dropped: boolean;
-	/** *Why* it ended, when it did. `arrival` is §3's drop-out; `proximity` is a
-	 *  body's surface, which cruise refuses to cross. */
 	exit: CruiseExit;
-	/** Which body's surface ended it, for a `proximity` exit. The caller needs
-	 *  it because dropping against the *selected target* is an arrival at that
-	 *  body in every sense that matters — a planet is a target too — and it
-	 *  should leave the ship in the body's frame rather than the star's. */
 	exitBodyId?: string;
-	/** Speed at the end of the frame, km/s. The HUD's headline number. */
 	speedKms: number;
-	/** The same speed in the target's frame — what the drop-out is judged
-	 *  at, and the honest figure for "am I going to arrive or sail past". */
 	closingKms: number;
-	/** How many sub-steps the frame took. Read by a probe to show §8.1's rule
-	 *  doing work rather than being asserted in prose. */
 	substeps: number;
-	/** The drive charge ran out mid-frame, so the ship is coasting on nothing
-	 *  and cruise is over. */
 	starved: boolean;
 }
 
@@ -644,27 +488,12 @@ export function closestApproachKm(
 	return length(sub(centre, add(from, scale(nose, along))));
 }
 
-/**
- * Does a forward ray from `from` along `nose` get deeper than `radiusKm` from
- * `centre`?
- *
- * Named for the question, not the shape, because `sphereEntry` sits beside it
- * and answers a different one: that returns 0 for a ray which merely *starts*
- * on or inside the sphere — every heading from a drop point on a surface — so a
- * ship left beside a planet would read as flying into it whichever way it
- * turned.
- *
- * The squared form of `closestApproachKm`, which is the same geometry with the
- * sqrt — this one is on the flight loop.
- */
 function rayGoesDeeper(
 	from: Vec3,
 	nose: Vec3,
 	centre: Vec3,
 	radiusKm: number,
 ): boolean {
-	// Squared rather than `closestApproachKm`'s sqrt: this is on the flight loop,
-	// on the branch where the ship is already inside a guard volume.
 	const toCentre = sub(centre, from);
 	const ahead = dot(toCentre, nose);
 	if (ahead <= 0) return false;
@@ -733,7 +562,6 @@ export function relativeClosestApproachKm(
 	return length(add(relativePos, scale(relativeVelocity, at)));
 }
 
-/** Float64 subtraction allowance at the coordinate scale of one sweep. */
 function numericalSweepAllowanceKm(
 	from: Vec3,
 	centre: Vec3,
@@ -782,16 +610,6 @@ function motionAllowanceKm(
 	);
 }
 
-/**
- * How long into this step a body stops the ship, or `null` if it does not —
- * #14's surface rule and #30's two amendments, in one place.
- *
- * Extracted from `advanceCruise`'s sub-step loop because it had become a
- * ternary, a branch and two sphere tests nested four scopes deep inside the
- * flight loop, while being one cohesive question: *does this body end the step,
- * and where*. It takes the host id rather than a boolean so that both halves of
- * #30's rule — which body is exempt, and what the exemption is — live here.
- */
 function guardStopTime(
 	from: Vec3,
 	velocity: Vec3,
@@ -802,9 +620,6 @@ function guardStopTime(
 	targetParentId: string | null | undefined,
 	surfaceOnly = false,
 ): number | null {
-	// #30: the host guards at an absolute standoff, everything else at the
-	// proportional shell. See `SURFACE_MARGIN` and `HOST_CLEARANCE_KM` above for
-	// why, and `in-system-travel.md` §12.1 for what it cost and bought.
 	const guardKm = surfaceOnly
 		? m.radiusKm
 		: liveGuardRadiusKm(m, targetParentId);
@@ -858,9 +673,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 	let closingKms = 0;
 	let charge = input.chargeAu;
 	let starved = charge !== undefined && charge <= 0;
-
-	// One shape for every exit, so a new field on `CruiseStep` is added once
-	// rather than in the four places this function returns from.
 	const halt = (over: Partial<CruiseStep> = {}): CruiseStep => ({
 		pos,
 		travelledKm,
@@ -882,8 +694,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 		const elapsed = input.dt - remaining;
 		let earliest: { time: number; body: Mass } | null = null;
 		for (const mass of input.masses) {
-			// Co-moving with the active blocker is the constraint already being
-			// honoured. Re-testing it would report the boundary at time zero.
 			if (mass.id === activeBodyId) continue;
 			const time = guardStopTime(
 				pos,
@@ -893,9 +703,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 				input.dt,
 				mass,
 				input.targetParentId,
-				// Guard shells can overlap even when the bodies do not. Once a body
-				// has already stopped this carry chain, preserve its true surface
-				// while allowing a later blocker to determine the safe final frame.
 				settled.has(mass.id),
 			);
 			if (time === null || (earliest && time > earliest.time)) continue;
@@ -914,12 +721,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 			const carry = blocker.vel ?? { x: 0, y: 0, z: 0 };
 			const next = earliestGuardStop(carry, blocker.id, settled);
 			const duration = next?.time ?? remaining;
-			// Two bodies can present incompatible simultaneous constraints in a
-			// synthetic input where their physical surfaces close onto the same
-			// point. No carry velocity can remain outside both. Once a zero-time
-			// event returns to a blocker already seen by this chain, hold the last
-			// mutually nonpenetrating point and terminate instead of alternating
-			// blocker identities forever. Generated orbital bodies do not overlap.
 			if (next && duration <= 1e-12 && settled.has(next.body.id)) {
 				remaining = 0;
 				break;
@@ -959,7 +760,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 			remaining = 0;
 		}
 	};
-
 	while (remaining > 0 && !dropped && (substeps < MAX_SUBSTEPS || starved)) {
 		const elapsed = input.dt - remaining;
 		const mass = nearestMovingMass(pos, input.masses, elapsed);
@@ -970,21 +770,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 		const targetKm = input.target
 			? length(sub(pos, targetPos!))
 			: Number.POSITIVE_INFINITY;
-
-		// **The law is keyed to the nearer of the mass and the target.**
-		//
-		// §2.1 rejected a target-*only* law, and rightly: it flies through
-		// worlds between ticks. Taking the minimum of the two keeps that argument
-		// intact — the speed is still bounded by the mass distance, so nothing
-		// tunnels — while giving the approach the deceleration it obviously needed.
-		//
-		// Found by flying it. Without this, a station's speed is set by its planet
-		// tens of thousands of km away, so the ship arrives at the drop radius
-		// still doing thousands of km/s and sails past; the principal's report was
-		// "overshooting station like crazy", and the way he eventually docked was
-		// to fly *through the planet* repeatedly to use its gravity well as a
-		// brake. With it, the ship is doing §2.3's own 140 km/s at 50 km out and
-		// the drop-out fires the way that table always said it would.
 		const keyedKm = Math.min(massKm, targetKm);
 		const powered = input.throttle > 0 && !starved;
 		speedKms = powered
@@ -997,44 +782,26 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 				)
 			: 0;
 		const velocity = scale(input.nose, speedKms);
-
-		// Speed in the target's own frame — see `closingSpeed`. Against an
-		// absolute threshold a station's 30 km/s orbital motion decides the
-		// drop-out on its own.
 		const closing = input.target
 			? length(sub(velocity, input.target.vel ?? { x: 0, y: 0, z: 0 }))
 			: speedKms;
 		closingKms = closing;
-
-		// The sub-step is sized off whichever distance the law is reading, which is
-		// what keeps `v` accurate along the curve. It is **not** what finds the
-		// drop-out: closing on a 50 km radius at 20 c would need more sub-steps
-		// every frame than the last, and the run stalls against `MAX_SUBSTEPS` a
-		// few thousand km short. Both the drop-out and the surfaces below are
-		// **swept** instead (§8.1's own word), which is exact at any step size.
 		const cap =
 			speedKms > 0 && Number.isFinite(keyedKm)
 				? (SUBSTEP_FRACTION * keyedKm) / speedKms
 				: remaining;
 		let dt = Math.min(remaining, Math.max(cap, 1e-9));
-		// The adaptive budget is an accuracy bound, not permission to discard
-		// time. Its final powered step sweeps the whole remainder. If charge caps
-		// that step first, `starved` admits one passive iteration above the budget,
-		// which sweeps the still-moving bodies with a stationary ship.
 		if (substeps === MAX_SUBSTEPS - 1) dt = remaining;
 		if (charge !== undefined && speedKms > 0) {
 			const chargeKm = (charge * AU_KM) / CHARGE_PER_AU;
 			dt = Math.min(dt, chargeKm / speedKms);
 		}
-
 		type Event = {
 			time: number;
 			exit: Exclude<CruiseExit, null>;
 			body?: Mass;
 		};
 		let event: Event | null = null;
-
-		// Sweep the moving target at the same physical sub-step time as the ship.
 		if (input.target && closing <= p.dropSpeedKms) {
 			const targetVelocity = input.target.vel ?? { x: 0, y: 0, z: 0 };
 			const allowance = motionAllowanceKm(
@@ -1044,8 +811,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 				targetPos!,
 				input.dt,
 			);
-			// Arrival is an inclusion promise, so uncertainty contracts its sphere;
-			// a surface guard is an exclusion promise and expands below.
 			const arrivalRadius = Math.max(0, p.dropRadiusKm - allowance);
 			const arrivalTime =
 				targetKm <= arrivalRadius
@@ -1060,25 +825,13 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 						);
 			if (arrivalTime !== null) event = { time: arrivalTime, exit: "arrival" };
 		}
-
-		// And against every body's surface. A planet has to *stop* you — the law
-		// alone does not, because it slows the ship asymptotically and there is no
-		// collision, so a ship aimed at a world crawls into it and out the far
-		// side. Flying through a planet turned out to be the most effective brake
-		// in the game, which is a mechanic nobody designed.
-		//
-		// Swept, and taken **before** the drop-out if it happens first, so the
-		// nearer event is the one that fires.
 		const blocker = earliestGuardStop(velocity, undefined, undefined, dt);
-		// A surface wins an exact tie with arrival: touching the station sphere
-		// cannot license crossing its host on the same physical instant.
 		if (blocker && (event === null || blocker.time <= event.time))
 			event = {
 				time: blocker.time,
 				exit: "proximity",
 				body: blocker.body,
 			};
-
 		const used = event?.time ?? dt;
 		const poweredKm = speedKms * used;
 		input.onSegment?.({
@@ -1092,12 +845,10 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 		travelledKm += poweredKm;
 		remaining = Math.max(0, remaining - used);
 		substeps++;
-
 		if (charge !== undefined && poweredKm > 0) {
 			charge = chargeAfterTravel(charge, poweredKm);
 			if (charge <= 0) starved = true;
 		}
-
 		if (event?.exit === "proximity") {
 			finishProximity(event.body!);
 			break;
@@ -1107,18 +858,6 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 			finishArrival(carry);
 			break;
 		}
-
-		// Closest approach: the range stopped falling, so this is as near as this
-		// pass gets, and ending cruise here turns an overshoot into an arrival
-		// rather than another lap.
-		//
-		// Gated on **`closing <= dropSpeedKms`**, which is narrower than "inside
-		// the vicinity" and worth being exact about: the clamp holds closing speed
-		// to roughly `distance / approachLeadS`, so at the defaults the gate is
-		// satisfied inside ~600 km, a sixteenth of `vicinityKm`. A pass that misses
-		// by more than that is not a near-miss the regime should end on — it is a
-		// course that did not go there, and the ship carries on. Outside the
-		// vicinity a receding range means nothing at all.
 		if (
 			!dropped &&
 			poweredKm > 0 &&
@@ -1133,6 +872,5 @@ export function advanceCruise(input: CruiseInput): CruiseStep {
 			}
 		}
 	}
-
 	return halt({ starved: starved && !dropped });
 }
