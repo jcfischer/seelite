@@ -413,7 +413,6 @@ export function mountFinderPanel({
 				fontSize: "9px",
 				letterSpacing: ".05em",
 			});
-
 			annotationLines.push({ line, annotation });
 			pick.append(line);
 		}
@@ -484,7 +483,6 @@ export function mountFinderPanel({
 			paintedIndex = null;
 			listKey = "";
 			projectionKey = "";
-
 			projectionKnowledge = null;
 			drawn = { inBudget: 0, beyondRange: 0 };
 			return;

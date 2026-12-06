@@ -2254,6 +2254,8 @@ const panelContracts = await page.evaluate(async () => {
 	const row = () => root.querySelector('[data-map-finder-row="2"]');
 	const annotation = () =>
 		row()?.querySelector("[data-map-finder-facility-row]");
+	const toggleShipyard = () =>
+		root.querySelector('[data-map-finder-facility="SHIPYARD"]').click();
 	const settle = () =>
 		new Promise((resolve) =>
 			requestAnimationFrame(() => requestAnimationFrame(resolve)),
@@ -2301,7 +2303,7 @@ const panelContracts = await page.evaluate(async () => {
 				selectedCalls[0] === systems[2].index &&
 				centredCalls.length === 1,
 		);
-		root.querySelector('[data-map-finder-facility="SHIPYARD"]').click();
+		toggleShipyard();
 		record(
 			"an unobserved public role is shown as unknown",
 			annotation()?.textContent?.includes("STATUS UNKNOWN") === true,
@@ -2347,7 +2349,7 @@ const panelContracts = await page.evaluate(async () => {
 		panel.setQuery("");
 		panel.setBudget(1);
 		const beforeClose = panel.state.inBudget;
-		root.querySelector('[data-map-finder-facility="SHIPYARD"]').click();
+		toggleShipyard();
 		record(
 			"closing clears both groups and drawn rows",
 			!panel.state.expanded &&
@@ -2361,7 +2363,7 @@ const panelContracts = await page.evaluate(async () => {
 			"a closed panel skips projection inputs",
 			projectionInputReads === readsWhileClosed,
 		);
-		root.querySelector('[data-map-finder-facility="SHIPYARD"]').click();
+		toggleShipyard();
 		record(
 			"reopening reprojects and restores annotations",
 			panel.state.inBudget !== beforeClose &&
