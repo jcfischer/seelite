@@ -2193,5 +2193,198 @@ check(
 	`${afterLeaving.rows} rows`,
 );
 
+const panelContracts = await page.evaluate(async () => {
+	const { mountFinderPanel } = await import("/src/galaxy-finder-panel.ts");
+	const { finderSessionFilter, rememberFinderBudget } = await import(
+		"/src/galaxy-finder.ts"
+	);
+	const { JUMP_RANGE_LY } = await import("/src/galaxy.ts");
+	const { generateContents } = await import("/src/system.ts");
+	const { carrierKey } = await import("/src/carrier-key.ts");
+	const { worldMinute } = await import("/src/knowledge-labels.ts");
+	const savedFilter = finderSessionFilter();
+	const template = window.__seelite.world.galaxy.systems.find((system) =>
+		generateContents(system).stations.some(
+			(station) => station.type === "shipyard",
+		),
+	);
+	if (!template) throw new Error("panel fixture needs a generated shipyard");
+	const systems = [0, 1, 2].map((index) => ({
+		...template,
+		index,
+		name: index === 2 ? "PANEL TARGET" : `PANEL ORIGIN ${index}`,
+		pos: { x: (index * JUMP_RANGE_LY) / 4, y: 0, z: 0 },
+	}));
+	let here = systems[0];
+	let selected = null;
+	let knowledge = {};
+	let now = 0;
+	let projectionInputReads = 0;
+	let layoutChanges = 0;
+	const selectedCalls = [];
+	const centredCalls = [];
+	const root = document.createElement("div");
+	Object.assign(root.style, {
+		position: "fixed",
+		inset: "0 auto auto 0",
+		width: "1000px",
+		height: "500px",
+	});
+	document.body.append(root);
+	const panel = mountFinderPanel({
+		root,
+		systems,
+		tankLy: JUMP_RANGE_LY,
+		knowledge: () => {
+			projectionInputReads++;
+			return knowledge;
+		},
+		now: () => now,
+		currentSystem: () => {
+			projectionInputReads++;
+			return here;
+		},
+		selectedIndex: () => selected,
+		onSelect: (index) => selectedCalls.push(index),
+		onCentre: (index) => centredCalls.push(index),
+		onLayoutChange: () => layoutChanges++,
+	});
+	const checks = [];
+	const record = (name, pass) => checks.push({ name, pass });
+	const row = () => root.querySelector('[data-map-finder-row="2"]');
+	const annotation = () =>
+		row()?.querySelector("[data-map-finder-facility-row]");
+	const toggleShipyard = () =>
+		root.querySelector('[data-map-finder-facility="SHIPYARD"]').click();
+	const settle = () =>
+		new Promise((resolve) =>
+			requestAnimationFrame(() => requestAnimationFrame(resolve)),
+		);
+	try {
+		panel.setBudget(1);
+		panel.setQuery("PANEL TARGET");
+		const original = row();
+		const projected = panel.state.inBudget;
+		const layoutsBefore = layoutChanges;
+		selected = systems[2].index;
+		panel.render();
+		record(
+			"selection repaints the same row without reprojecting or relayout",
+			original !== null &&
+				row() === original &&
+				panel.state.inBudget === projected &&
+				row().getAttribute("aria-current") === "true" &&
+				layoutChanges === layoutsBefore,
+		);
+		const oldReach = row()?.querySelector("em")?.textContent;
+		here = systems[1];
+		panel.render();
+		record(
+			"a changed origin updates printed route length with identical row membership and jumps",
+			panel.state.inBudget.length === 1 &&
+				panel.state.inBudget[0].index === systems[2].index &&
+				panel.state.inBudget[0].jumps === projected[0].jumps &&
+				row()?.querySelector("em")?.textContent !== oldReach,
+		);
+		selected = null;
+		panel.render();
+		root.querySelector('[data-map-finder-centre="2"]').click();
+		record(
+			"centring an unselected row never selects it",
+			centredCalls.length === 1 &&
+				centredCalls[0] === systems[2].index &&
+				selectedCalls.length === 0 &&
+				row()?.getAttribute("aria-current") === "false",
+		);
+		row().click();
+		record(
+			"a row click calls selection without centring",
+			selectedCalls.length === 1 &&
+				selectedCalls[0] === systems[2].index &&
+				centredCalls.length === 1,
+		);
+		toggleShipyard();
+		record(
+			"an unobserved public role is shown as unknown",
+			annotation()?.textContent?.includes("STATUS UNKNOWN") === true,
+		);
+		const station = generateContents(systems[2]).stations.find(
+			(candidate) => candidate.type === "shipyard",
+		);
+		knowledge = {
+			[carrierKey(systems[2].index, station.localCarrierId)]: {
+				observedInstanceOrdinal: 0,
+				observedCondition: "disabled",
+				observedAt: 0,
+				source: "system-relay",
+			},
+		};
+		panel.render();
+		record(
+			"replacing knowledge updates an open panel without remounting",
+			annotation()?.textContent?.includes("DISABLED · SEEN JUST NOW") ===
+				true && row()?.disabled === false,
+		);
+		const observedRow = row();
+		observedRow.focus();
+		const oldAge = annotation()?.textContent;
+		now = 1;
+		while (worldMinute(now) === worldMinute(0)) now++;
+		panel.render();
+		record(
+			"minute ages update while the focused row stays in the document",
+			annotation()?.textContent !== oldAge &&
+				row() === observedRow &&
+				document.activeElement === observedRow,
+		);
+		panel.setQuery("");
+		const query = root.querySelector("[data-map-finder-query]");
+		query.value = "PANEL TARGET";
+		query.dispatchEvent(new Event("search"));
+		record(
+			"the search event applies the field value",
+			panel.state.filter.query === query.value &&
+				panel.state.inBudget.length === 1,
+		);
+		panel.setQuery("");
+		panel.setBudget(1);
+		const beforeClose = panel.state.inBudget;
+		toggleShipyard();
+		record(
+			"closing clears both groups and drawn rows",
+			!panel.state.expanded &&
+				panel.state.inBudget.length === 0 &&
+				panel.state.beyondRange.length === 0 &&
+				root.querySelectorAll("[data-map-finder-row]").length === 0,
+		);
+		const readsWhileClosed = projectionInputReads;
+		panel.render();
+		record(
+			"a closed panel skips projection inputs",
+			projectionInputReads === readsWhileClosed,
+		);
+		toggleShipyard();
+		record(
+			"reopening reprojects and restores annotations",
+			panel.state.inBudget !== beforeClose &&
+				panel.state.inBudget.length > 0 &&
+				annotation()?.textContent?.includes("DISABLED") === true,
+		);
+		root.style.width = "400px";
+		await settle();
+		record(
+			"cover layout is opaque",
+			panel.element.getAttribute("data-map-finder-layout") === "cover" &&
+				getComputedStyle(panel.element).backgroundColor === "rgb(6, 12, 20)",
+		);
+	} finally {
+		panel.dispose();
+		root.remove();
+		rememberFinderBudget(savedFilter);
+	}
+	return checks;
+});
+for (const { name, pass } of panelContracts) check(name, pass, String(pass));
+
 await browser.close();
 exit();

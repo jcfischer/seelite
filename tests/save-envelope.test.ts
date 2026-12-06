@@ -46,7 +46,7 @@ import {
 function legacySaveFixture(raw: unknown): any {
 	const o = structuredClone(raw) as any;
 	delete o.commander.state.accounting;
-	delete o.commander.requests.arcsById;
+	delete o.commander.requests?.arcsById;
 	o.world.worldSchemaVersion = 3;
 	for (const env of o.world.galaxies) delete env.capabilityTime;
 	const { integrity: old, ...worldBody } = o.world;
@@ -170,6 +170,17 @@ describe("#89 D5 — the save envelope", () => {
 			/integrity/i,
 		);
 		expect(() => parseSave(a)).not.toThrow();
+	});
+
+	test("the outer checksum fails before either malformed half is parsed", () => {
+		const raw = serializeSave({ world: world(), commander: commander() });
+		for (const patch of [
+			{ commander: { state: { hull: "battlecruiser" } } },
+			{ world: { worldSchemaVersion: 5 } },
+		])
+			expect(() => parseSave({ ...raw, ...patch })).toThrow(
+				/^save: integrity check failed/,
+			);
 	});
 
 	test("obligation 4: a version mismatch refuses, and the record is untouched", () => {
@@ -355,6 +366,8 @@ describe("#89 D5 — the save envelope", () => {
 		expect(() => parseSave(bad({ galaxyIndex: 1.5 }))).toThrow(/galaxy index/);
 		expect(() => parseSave(bad({ systemIndex: -1 }))).toThrow(/system index/);
 		expect(() => parseSave(bad({ systemIndex: 2.5 }))).toThrow(/system index/);
+		expect(() => parseSave(bad({ systemIndex: 256 }))).toThrow(/system index/);
+		expect(() => parseSave(bad({ systemIndex: 999 }))).toThrow(/system index/);
 	});
 
 	test("permadeath round-trips, and a new commander defaults to off", () => {
@@ -391,6 +404,41 @@ const resealed = (
 	}
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
 };
+
+test("an omitted dockedAt is truncated rather than an undocked commander", () => {
+	const raw = serializeSave({ world: world(), commander: commander() });
+	const truncated = resealed(raw, (body) => {
+		delete body.commander.dockedAt;
+	});
+	expect(() => parseSave(truncated)).toThrow(/carrier key/);
+	const undocked = resealed(raw, (body) => {
+		body.commander.dockedAt = null;
+	});
+	expect(parseSave(undocked).commander.dockedAt).toBeNull();
+});
+
+test("commander producer and cargo key order cannot change serialized bytes", () => {
+	const save = { world: world(), commander: commander() };
+	const { flight, ...record } = save.commander;
+	const { hull, ...state } = save.commander.state;
+	const a = serializeSave({
+		...save,
+		commander: {
+			...save.commander,
+			state: { ...save.commander.state, cargo: { Food: 11, Textiles: 3 } },
+		},
+	});
+	const b = serializeSave({
+		...save,
+		commander: {
+			flight,
+			...record,
+			state: { hull, ...state, cargo: { Textiles: 3, Food: 11 } },
+		},
+	});
+	expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+	expect(parseSave(a).commander.state.cargo).toEqual({ Food: 11, Textiles: 3 });
+});
 
 // Node #943 (#936 D4): the transaction sequence number on the commander record.
 describe("#936 D4 — txSeq in the save envelope", () => {
@@ -686,5 +734,37 @@ describe("the arc journal in the save (node #1342)", () => {
 		expect(() => parseSave(reseal(raw))).toThrow(
 			"save: Requests arc lead station 3:station-missing does not exist in galaxy 0",
 		);
+	});
+});
+
+describe("legacy request journals", () => {
+	const legacy = (version: 2 | 3, requests?: unknown) => {
+		const raw = serializeSave({ world: world(), commander: commander() });
+		return resealed(raw, (body) => {
+			body.saveSchemaVersion = version;
+			body.commander.state.ownedEquipment = [];
+			delete body.commander.state.loadout;
+			delete body.commander.sweepReadings;
+			delete body.commander.firstDay;
+			delete body.commander.ladders;
+			delete body.commander.flight.rates;
+			delete body.commander.txSeq;
+			if (requests === undefined) delete body.commander.requests;
+			else body.commander.requests = requests;
+		});
+	};
+
+	test("schema 2 reads as an empty journal", () => {
+		expect(parseSave(legacy(2)).commander.requests).toEqual(emptyRequests());
+	});
+
+	test("schema 3 migrates an empty journal and refuses a populated one", () => {
+		expect(
+			parseSave(legacy(3, { byId: {}, leadsById: {}, trackedRequestId: null }))
+				.commander.requests,
+		).toEqual(emptyRequests());
+		expect(() =>
+			parseSave(legacy(3, { byId: { x: { offerId: "x" } }, leadsById: {} })),
+		).toThrow(/retired fixture trial/);
 	});
 });
