@@ -1,5 +1,6 @@
 import type { Arc, QuestionKind } from "./arcs";
 import { carrierKey, isCarrierKey } from "./carrier-key";
+import { isAcceptedRequest } from "./request-status";
 import type {
 	AcceptedRequest,
 	RequestsState,
@@ -44,6 +45,13 @@ export type ArcAction =
 	| { kind: "answer"; id: string; answer: string }
 	| { kind: "drop"; id: string };
 
+const ARC_MESSAGES: Readonly<Record<ArcAction["kind"], string>> = {
+	open: "Pursuit opened.",
+	advance: "Pursuit advanced.",
+	answer: "Pursuit answered.",
+	drop: "Pursuit given up.",
+};
+
 export interface ArcResult {
 	state: RequestsState;
 	ok: boolean;
@@ -65,6 +73,50 @@ const resynced = (state: RequestsState, arc: JournalArc): JournalArc | null => {
 	if (!request) return null;
 	const status = dormantStep(request) ? "dormant" : "open";
 	return status === arc.status ? null : { ...arc, status };
+};
+
+/**
+ * The live pursuit that names this offer: its opening job, its current step or
+ * one it has finished (node #1392).
+ *
+ * The one reading of "the pursuit a job belongs to", so the save's validation,
+ * the tracking cursor and the Journal's cue cannot disagree about a journal.
+ */
+export function liveArcNaming(
+	arcsById: RequestsState["arcsById"],
+	offerId: string,
+): Extract<JournalArc, { current: ArcCurrent }> | null {
+	for (const [id, arc] of Object.entries(arcsById)) {
+		if (!isLive(arc)) continue;
+		if (id === offerId) return arc;
+		switch (arc.current.kind) {
+			case "step":
+				if (arc.current.offerId === offerId) return arc;
+		}
+		if (arc.finishedStepOfferIds.includes(offerId)) return arc;
+	}
+	return null;
+}
+
+/**
+ * Whether a live pursuit names this offer; see `liveArcNaming`.
+ *
+ * Read with the tracking cursor, it is also why a pursuit that answers or is
+ * given up must settle one (node #1392 review): the cursor then names a
+ * completed step that no live pursuit carries, which `parseRequests` refuses.
+ */
+export const liveArcNames = (
+	arcsById: RequestsState["arcsById"],
+	offerId: string,
+): boolean => liveArcNaming(arcsById, offerId) !== null;
+
+const withTrackingKept = (state: RequestsState): RequestsState => {
+	const id = state.trackedRequestId;
+	const kept =
+		id &&
+		((state.byId[id] && isAcceptedRequest(state.byId[id])) ||
+			liveArcNames(state.arcsById, id));
+	return { ...state, trackedRequestId: kept ? id : null };
 };
 
 export function syncArcRequests(state: RequestsState): RequestsState {
@@ -91,10 +143,10 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 	let arc: JournalArc;
 	let payoutCr = 0;
 	if (action.kind === "open") {
-		if (old) return refuse("This arc is already in your journal.");
+		if (old) return refuse("You are already walking this pursuit.");
 		if (Object.values(state.arcsById).filter(isLive).length >= MAX_OPEN_ARCS)
 			return refuse(
-				`Your journal already has ${MAX_OPEN_ARCS} unresolved arcs. Answer or drop one first.`,
+				`You already have ${MAX_OPEN_ARCS} pursuits. Answer or give one up first.`,
 			);
 		arc = {
 			status: "open",
@@ -105,13 +157,15 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 			current: structuredClone(action.current),
 		};
 	} else {
-		if (!old || !isLive(old)) return refuse("Select an unresolved arc first.");
+		if (!old || !isLive(old)) return refuse("Select an open pursuit first.");
 		const finished = [...old.finishedStepOfferIds];
 		if (old.current.kind === "step") {
 			const request = state.byId[old.current.offerId];
 			if (request?.status === "completed") finished.push(old.current.offerId);
 			else if (action.kind !== "drop")
-				return refuse("Report the current step before continuing this arc.");
+				return refuse(
+					"Report the current step before continuing this pursuit.",
+				);
 		}
 		if (action.kind === "advance") {
 			arc = {
@@ -122,7 +176,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 			};
 		} else if (action.kind === "answer") {
 			if (old.status !== "open" || !action.answer.trim())
-				return refuse("An open arc needs an answer.");
+				return refuse("An open pursuit needs an answer.");
 			arc = {
 				status: "answered",
 				question: old.question,
@@ -152,9 +206,9 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 		return refuse((error as Error).message);
 	}
 	return {
-		state: candidate,
+		state: withTrackingKept(candidate),
 		ok: true,
-		message: `Arc ${action.kind === "drop" ? "dropped" : action.kind}.`,
+		message: ARC_MESSAGES[action.kind],
 		payoutCr,
 	};
 }

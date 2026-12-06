@@ -32,7 +32,11 @@ import {
 	relayDestruction,
 } from "../src/pirate-relay";
 import { relayPlan, relaySlot } from "../src/relay-slot";
-import { type RequestsView, requestsBody } from "../src/requests-view";
+import {
+	boardBody,
+	journalBody,
+	type RequestsView,
+} from "../src/requests-view";
 import {
 	SAVE_SCHEMA_VERSION,
 	newCommanderRecord,
@@ -510,11 +514,10 @@ describe("the board (#489's locked row)", () => {
 		docked: OFFER.requester,
 		hold: null,
 		equipment,
-		tab: "current",
 	});
 
 	test("unfitted, the row lists locked, names the module, and draws no Accept", () => {
-		const html = requestsBody(view([]));
+		const html = boardBody(view([]));
 		expect(html).toContain(`locked: needs ${LONG_RANGE_SCANNER}`);
 		expect(html).toContain("data-live-request-locked");
 		expect(html).toContain(`${LONG_RANGE_SCANNER}, not fitted`);
@@ -524,22 +527,27 @@ describe("the board (#489's locked row)", () => {
 	});
 
 	test("fitted, the same row unlocks and Accept is drawn", () => {
-		const html = requestsBody(view([LONG_RANGE_SCANNER]));
+		const html = boardBody(view([LONG_RANGE_SCANNER]));
 		expect(html).not.toContain("data-live-request-locked");
 		expect(html).toContain(`${LONG_RANGE_SCANNER}, fitted`);
 		expect(html).toContain('data-live-request-action="accept"');
 	});
 
 	test("the row says what the job is about, and the details say no cargo", () => {
-		const html = requestsBody(view([LONG_RANGE_SCANNER]));
+		const html = boardBody(view([LONG_RANGE_SCANNER]));
 		expect(html).toContain(`bounty: ${RELAY_NAME}`);
 		expect(html).toContain("<dt>Cargo</dt><dd>None</dd>");
 	});
 
 	test("an accepted bounty draws no Deliver, and its next action names the target", () => {
-		const html = requestsBody(view([LONG_RANGE_SCANNER], accepted()));
-		expect(html).not.toContain('data-live-request-action="deliver"');
-		const request = accepted().byId[OFFER.id];
+		const acceptedBounty = accepted();
+		expect(boardBody(view([LONG_RANGE_SCANNER], acceptedBounty))).not.toContain(
+			'data-live-request-action="deliver"',
+		);
+		const journal = journalBody(view([LONG_RANGE_SCANNER], acceptedBounty));
+		expect(journal).toContain(`data-live-request-id="${OFFER.id}"`);
+		expect(journal).not.toContain('data-live-request-action="deliver"');
+		const request = acceptedBounty.byId[OFFER.id];
 		// The whole sentence: the region is a label, and spliced into prose it
 		// read "in The approach to" on the first capture the principal saw.
 		expect(nextAction(request)).toBe(
@@ -547,8 +555,11 @@ describe("the board (#489's locked row)", () => {
 		);
 	});
 
-	test("a ready bounty draws Report at the posting station", () => {
-		const html = requestsBody(
+	test("a ready bounty draws Report in the Journal at the posting station", () => {
+		expect(
+			boardBody(view([LONG_RANGE_SCANNER], recordKill(accepted(), REF, 100))),
+		).not.toContain('data-live-request-action="report"');
+		const html = journalBody(
 			view([LONG_RANGE_SCANNER], recordKill(accepted(), REF, 100)),
 		);
 		expect(html).toContain('data-live-request-action="report"');

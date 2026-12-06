@@ -49,7 +49,7 @@ import {
 	scoopDerelict,
 	advanceTo,
 } from "../src/world-state";
-import { requestsBody } from "../src/requests-view";
+import { boardBody } from "../src/requests-view";
 import { boardContext } from "./helpers/job-board";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 
@@ -625,7 +625,7 @@ describe("entrusted recovery Operational condition", () => {
 	});
 	test("Requests shows named tonnes and unlocked recovery instructions", () => {
 		const o = offer();
-		const html = requestsBody({
+		const html = boardBody({
 			state: emptyRequests(),
 			offers: [o],
 			selectedId: o.id,
@@ -635,7 +635,6 @@ describe("entrusted recovery Operational condition", () => {
 			docked: o.requester,
 			hold: null,
 			equipment: [],
-			tab: "current",
 		});
 		expect(html).toContain("1 t of Docking Computer");
 		expect(html).toContain('data-live-request-action="accept"');

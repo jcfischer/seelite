@@ -57,7 +57,7 @@ export const padButton = (button: string): string =>
  * (#499): only its context note prints one.
  */
 const SURFACE_WORDS: Readonly<Record<Surface, string>> = {
-	requests: "Requests",
+	requests: "Board or Journal",
 	"station-console": "a station console",
 };
 

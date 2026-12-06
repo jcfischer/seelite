@@ -355,7 +355,7 @@ export function wakeText(wake: DeathWake): string {
 		wake.holdT > 0 ? `the hold (${Math.round(wake.holdT)} t)` : "an empty hold";
 	const jobs =
 		wake.failedJobs > 0
-			? ` ${plural(wake.failedJobs, "job", "jobs")} failed with it: see Requests.`
+			? ` ${plural(wake.failedJobs, "job", "jobs")} failed with it: see the Journal.`
 			: "";
 	if (wake.cause === "eject") {
 		const kept = wake.kept?.length;

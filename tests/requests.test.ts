@@ -51,6 +51,25 @@ const context = (
 const accept = (state: RequestsState = emptyRequests()) =>
 	requestAction(state, offers, "accept", courier.id, context());
 
+test("a completed job without a live pursuit cannot remain tracked in a save", () => {
+	const taken = accept().state;
+	const docked = context({ docked: at(courier.reportAt) });
+	const delivered = requestAction(taken, offers, "deliver", courier.id, docked);
+	expect(delivered.ok).toBe(true);
+	const completed = requestAction(
+		delivered.state,
+		offers,
+		"report",
+		courier.id,
+		docked,
+	);
+	expect(completed.ok).toBe(true);
+	expect(parseRequests(completed.state, 60)).toEqual(completed.state);
+	expect(() =>
+		parseRequests({ ...completed.state, trackedRequestId: courier.id }, 60),
+	).toThrow("save: invalid Requests journal (identity, terms, time or stage)");
+});
+
 test("reporting one job preserves tracking on another accepted job", () => {
 	const another = { ...courier, id: "another-job" };
 	const second = requestAction(

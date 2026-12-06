@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import {
 	arcAction,
+	liveArcNaming,
+	liveArcNames,
 	MAX_OPEN_ARCS,
 	parseArcJournal,
 	syncArcRequests,
@@ -39,6 +41,72 @@ const roundTrip = (state: RequestsState) => {
 	expect(back).toStrictEqual(state);
 	return back;
 };
+
+test("only a live pursuit names its opening job, current step and finished steps", () => {
+	const open: JournalArc = {
+		status: "open",
+		question: "Why?",
+		answerPayoutCr: 250,
+		finishedStepOfferIds: ["finished"],
+		current: { kind: "step", offerId: "step" },
+	};
+	const dormant: JournalArc = { ...open, status: "dormant" };
+	for (const arc of [open, dormant]) {
+		const arcs = {
+			receipt: {
+				status: "answered",
+				question: "Past?",
+				answer: "Yes",
+				stepCount: 1,
+			},
+			origin: arc,
+		} satisfies RequestsState["arcsById"];
+		for (const id of ["origin", "step", "finished"]) {
+			expect(liveArcNaming(arcs, id)).toBe(arc);
+			expect(liveArcNames(arcs, id)).toBe(true);
+		}
+		for (const id of ["receipt", "absent", "undefined"]) {
+			expect(liveArcNaming(arcs, id)).toBeNull();
+			expect(liveArcNames(arcs, id)).toBe(false);
+		}
+	}
+	const leadArc: JournalArc = { ...open, current: lead };
+	expect(liveArcNaming({ origin: leadArc }, "origin")).toBe(leadArc);
+	expect(liveArcNaming({ origin: leadArc }, "finished")).toBe(leadArc);
+	expect(liveArcNaming({ origin: leadArc }, "step")).toBeNull();
+	expect(liveArcNaming({ origin: leadArc }, "undefined")).toBeNull();
+	for (const status of ["answered", "dropped"] as const) {
+		const receipt: JournalArc = {
+			status,
+			question: "Past?",
+			answer: "dropped",
+			stepCount: 1,
+		};
+		expect(liveArcNaming({ origin: receipt }, "origin")).toBeNull();
+	}
+});
+
+test("settling a pursuit keeps an independent tracked job and clears only a carried cursor", () => {
+	let state = opened();
+	state = finish(state, "done");
+	state = act(state, "accept", "running");
+	for (const id of [null, "running", "done", "missing", "origin"]) {
+		const tracked = { ...state, trackedRequestId: id };
+		const result = arcAction(tracked, { kind: "drop", id: "origin" });
+		expect(result.ok).toBe(true);
+		expect(result.state.trackedRequestId).toBe(id === "running" ? id : null);
+		expect(result.state.byId).toBe(state.byId);
+		expect(result.state.arcsById.origin.status).toBe("dropped");
+	}
+	const tracked = { ...state, trackedRequestId: "origin" };
+	const advanced = arcAction(tracked, {
+		kind: "advance",
+		id: "origin",
+		current: lead,
+	});
+	expect(advanced.ok).toBe(true);
+	expect(advanced.state.trackedRequestId).toBe("origin");
+});
 
 test("a legacy arc keeps absent optional fields absent when parsed", () => {
 	const state = opened();
@@ -219,7 +287,7 @@ test("three unresolved arcs refuse a fourth atomically; drop leaves only a recei
 		current: lead,
 	});
 	expect(refused.ok).toBe(false);
-	expect(refused.message).toMatch(/3.*arcs/i);
+	expect(refused.message).toMatch(/3.*pursuits/i);
 	expect(refused.state).toBe(state);
 	expect(JSON.stringify(state)).toBe(before);
 	state = bindStep(state, "a", "step");
@@ -805,7 +873,7 @@ test("each successful arc action names itself", () => {
 	});
 	expect([open.ok, open.message, open.payoutCr]).toEqual([
 		true,
-		"Arc open.",
+		"Pursuit opened.",
 		0,
 	]);
 	state = act(open.state, "accept", "step");
@@ -816,7 +884,7 @@ test("each successful arc action names itself", () => {
 	});
 	expect([advance.ok, advance.message, advance.payoutCr]).toEqual([
 		true,
-		"Arc advance.",
+		"Pursuit advanced.",
 		0,
 	]);
 	expect(advance.state.arcsById.origin).toEqual({
@@ -833,7 +901,7 @@ test("each successful arc action names itself", () => {
 	});
 	expect([answered.ok, answered.message, answered.payoutCr]).toEqual([
 		true,
-		"Arc dropped.",
+		"Pursuit given up.",
 		0,
 	]);
 	expect(answered.state.arcsById.origin).toEqual({
@@ -849,7 +917,7 @@ test("each successful arc action names itself", () => {
 	});
 	expect([answer.ok, answer.message, answer.payoutCr]).toEqual([
 		true,
-		"Arc answer.",
+		"Pursuit answered.",
 		250,
 	]);
 	expect(answer.state.arcsById.origin).toMatchObject({
@@ -869,19 +937,19 @@ test("arc refusals give their reason and pay nothing", () => {
 				answerPayoutCr: 1,
 				current: lead,
 			},
-			"This arc is already in your journal.",
+			"You are already walking this pursuit.",
 		],
 		[
 			{ kind: "advance", id: "missing", current: lead },
-			"Select an unresolved arc first.",
+			"Select an open pursuit first.",
 		],
 		[
 			{ kind: "answer", id: "origin", answer: "" },
-			"An open arc needs an answer.",
+			"An open pursuit needs an answer.",
 		],
 		[
 			{ kind: "answer", id: "origin", answer: "   " },
-			"An open arc needs an answer.",
+			"An open pursuit needs an answer.",
 		],
 		[
 			{
@@ -918,7 +986,7 @@ test("a receipt cannot be continued and an unreported step blocks the arc", () =
 		{ kind: "drop", id: "origin" },
 	] as const)
 		expect(arcAction(state, action).message).toBe(
-			"Select an unresolved arc first.",
+			"Select an open pursuit first.",
 		);
 	state = bindStep(opened(), "origin", "step");
 	for (const action of [
@@ -926,7 +994,7 @@ test("a receipt cannot be continued and an unreported step blocks the arc", () =
 		{ kind: "answer", id: "origin", answer: "Early" },
 	] as const)
 		expect(arcAction(state, action).message).toBe(
-			"Report the current step before continuing this arc.",
+			"Report the current step before continuing this pursuit.",
 		);
 });
 
@@ -950,7 +1018,7 @@ test("a fourth open arc is refused by the cap and a dropped slot admits it", () 
 		current: lead,
 	});
 	expect(fourth.message).toBe(
-		`Your journal already has ${MAX_OPEN_ARCS} unresolved arcs. Answer or drop one first.`,
+		`You already have ${MAX_OPEN_ARCS} pursuits. Answer or give one up first.`,
 	);
 	expect(MAX_OPEN_ARCS).toBe(3);
 	const answered = arcAction(third.state, {
@@ -975,7 +1043,7 @@ test("a dormant arc can be dropped but not answered or advanced, and reaccepting
 	expect(state.arcsById.origin.status).toBe("dormant");
 	expect(
 		arcAction(state, { kind: "answer", id: "origin", answer: "No" }).message,
-	).toBe("Report the current step before continuing this arc.");
+	).toBe("Report the current step before continuing this pursuit.");
 	const dropped = arcAction(state, { kind: "drop", id: "origin" });
 	expect(dropped.ok).toBe(true);
 	expect(dropped.state.arcsById.origin).toEqual({
@@ -993,7 +1061,7 @@ test("a dormant arc can be dropped but not answered or advanced, and reaccepting
 	).toEqual({
 		state: crafted,
 		ok: false,
-		message: "An open arc needs an answer.",
+		message: "An open pursuit needs an answer.",
 		payoutCr: 0,
 	});
 });

@@ -119,7 +119,7 @@ test("the console's held-launch words are the glass's reasons, as they read befo
 	});
 });
 
-test("selecting a target does not rebuild the console, and a Requests tab change does (#690)", () => {
+test("selecting a target does not rebuild the console, and a requests redraw does (node #1392)", () => {
 	const state = {
 		visible: true,
 		dockPhase: "docked",
@@ -128,7 +128,7 @@ test("selecting a target does not rebuild the console, and a Requests tab change
 		rightTab: "Flight",
 		targetId: "a",
 		launchHold: null,
-		requests: { revision: 1, tab: "Current" },
+		requests: { revision: 1 },
 		firstDay: {
 			current: "launch",
 			text: "",
@@ -150,7 +150,7 @@ test("selecting a target does not rebuild the console, and a Requests tab change
 	expect(
 		cockpitStructureKey({
 			...state,
-			requests: { revision: 1, tab: "Accepted" },
+			requests: { revision: 2 },
 		} as unknown as LiveCockpitState),
 	).not.toBe(key);
 });

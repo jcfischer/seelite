@@ -1413,17 +1413,17 @@ check(
 	JSON.stringify({ epochTurn, epochBaselineDrawn, epochRedrawn }),
 );
 
-// A market refresh must not rebuild the Requests tab while the pilot is
+// A market refresh must not rebuild the Board tab while the pilot is
 // using its keyboard controls. The trade above leaves a decaying Food mark;
-// take another half-life with the Requests tab focused and watch the same DOM
+// take another half-life with the Board tab focused and watch the same DOM
 // node survive while the cached market moves underneath it.
 const requestFocusAcrossDecay = await page.evaluate(async () => {
 	const g = window.__seelite;
 	const { DEFICIT_HALF_LIFE_MIN } = await import("/src/market.ts");
-	document.querySelector('[data-live-station-tab="Requests"]')?.click();
+	document.querySelector('[data-live-station-tab="Board"]')?.click();
 	await new Promise((resolve) => requestAnimationFrame(resolve));
 	await new Promise((resolve) => requestAnimationFrame(resolve));
-	const tab = document.querySelector('[data-live-station-tab="Requests"]');
+	const tab = document.querySelector('[data-live-station-tab="Board"]');
 	tab?.focus();
 	const before = g
 		.stationConsoleState()
@@ -1443,7 +1443,7 @@ const requestFocusAcrossDecay = await page.evaluate(async () => {
 	};
 });
 check(
-	"clock-driven market changes keep keyboard focus on the Requests tab",
+	"clock-driven market changes keep keyboard focus on the Board tab",
 	requestFocusAcrossDecay.marketMoved &&
 		requestFocusAcrossDecay.focusKept &&
 		requestFocusAcrossDecay.revisionHeld,
