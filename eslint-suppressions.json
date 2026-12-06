@@ -1914,9 +1914,6 @@
     },
     "no-nested-ternary": {
       "count": 1
-    },
-    "seelite/no-comments": {
-      "count": 127
     }
   },
   "src/death-checkpoint.ts": {
