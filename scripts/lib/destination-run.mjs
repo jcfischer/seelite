@@ -1,7 +1,7 @@
 // A default-layout probe (#381 D11): the New game form is walked with Enter and ArrowDown by name — https://github.com/jcfischer/seelite/issues/381
 import { createServer } from "vite";
-import { publicUrl } from "./game-url.mjs";
 import { freePort } from "./free-port.mjs";
+import { publicUrl } from "./game-url.mjs";
 
 export class BootFailure extends Error {}
 
@@ -158,22 +158,64 @@ export const readLedger = (page) =>
 		};
 	});
 
+/**
+ * How the run enters a berth, and the two hooks that stand in for the flying.
+ *
+ * A ship with no docking computer cannot be docked by one, so the run starts on
+ * the hand-flown approach and switches to the computer only after the Equipment
+ * tab has sold it one (#408). The hook line each row prints is the mode that was
+ * actually used, which is why the mode lives here rather than at each call site.
+ */
+export const DOCK_HOOKS = {
+	hand: "__dest.handDock: the ship was held on the berth's axis and crossed the plane without the docking computer",
+	computer: "the docking computer docked the ship",
+};
+
+let dockMode = "hand";
+
+/** Which approach every later `dockAt` flies. The prep step sets this once. */
+export const useDockMode = (mode) => {
+	dockMode = mode;
+};
+
+export const dockHook = (mode = dockMode) =>
+	mode === "computer" ? DOCK_HOOKS.computer : DOCK_HOOKS.hand;
+
 export async function dockAt(page, stationId) {
-	const docked = await page.evaluate(async (id) => {
-		const g = window.__seelite;
-		const berths = g.berthIdsOfStation(id);
-		if (!berths.length) return { missing: true, phase: g.dockPhase };
-		const held = g.dockingSnapshot(id)?.berthId ?? null;
-		await window.__parkInBerth(id, held ?? berths[0]);
-		g.setHeadLook("forward");
-		g.updateCockpit();
-		return { phase: g.dockPhase, stationId: g.dockedAt };
-	}, stationId);
+	const hand = dockMode === "hand";
+	const docked = await page.evaluate(
+		async ({ id, hand }) => {
+			const g = window.__seelite;
+			const berths = g.berthIdsOfStation(id);
+			if (!berths.length) return { missing: true, phase: g.dockPhase };
+			if (hand) {
+				const flown = await window.__dest.handDock(id);
+				return { ...flown, hand: true };
+			}
+			const held = g.dockingSnapshot(id)?.berthId ?? null;
+			await window.__parkInBerth(id, held ?? berths[0]);
+			g.setHeadLook("forward");
+			g.updateCockpit();
+			return {
+				phase: g.dockPhase,
+				stationId: g.dockedAt,
+				computer: g.hasDockingComputer,
+			};
+		},
+		{ id: stationId, hand },
+	);
 	if (docked.missing === true)
 		throw new Error(`station ${stationId} has no berth in this system`);
 	if (docked.phase !== "docked")
-		throw new Error(`docking at ${stationId} ended ${docked.phase}`);
-	return docked;
+		throw new Error(
+			`docking at ${stationId} ended ${docked.phase}: ${JSON.stringify({
+				clearance: docked.clearance ?? null,
+				rangeKm: docked.rangeKm ?? null,
+				computerEngaged: docked.computerEngaged ?? null,
+				entry: docked.entry ?? null,
+			}).slice(0, 400)}`,
+		);
+	return { ...docked, hook: dockHook() };
 }
 
 export const jumpTo = (page, systemIndex) =>
@@ -182,16 +224,26 @@ export const jumpTo = (page, systemIndex) =>
 		const apart = (a, b) =>
 			Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y, a.pos.z - b.pos.z);
 		const leave = () => {
-			for (let i = 0; i < 3600 && g.dockPhase !== "flying"; i++) {
+			const startedAt = g.world.gameTime;
+			for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
 				if (g.dockPhase === "docked") g.launch();
 				g.skipDockTraversal();
 				g.step(1 / 60);
 			}
-			return g.dockPhase === "flying";
+			if (g.dockPhase === "flying") return null;
+			return {
+				phase: g.dockPhase,
+				waitedS: Math.round(g.world.gameTime - startedAt),
+				hold: g.launchHold ? { ...g.launchHold } : null,
+				refinerySaving: g.refinerySaving ?? null,
+				clockHeld: g.clockHeld,
+				dead: g.dead,
+			};
 		};
 		const jumpOne = (system) => {
-			if (!leave())
-				return { failed: `could not leave the dock (${g.dockPhase})` };
+			const stuck = leave();
+			if (stuck)
+				return { failed: `could not leave the dock: ${JSON.stringify(stuck)}` };
 			const tank = g.jumpRangeLy ?? 7;
 			g.commander = { ...g.commander, fuelLy: tank };
 			g.performJump(system);
@@ -258,17 +310,39 @@ export const splitCarrierKey = (key) => {
 	const at = key.indexOf(":");
 	return {
 		systemIndex: Number(key.slice(0, at)),
-		stationId: key.slice(at + 1),
+		localCarrierId: key.slice(at + 1),
 	};
 };
 
+/**
+ * The station's lookup `id` for a persistence key's carrier slot.
+ *
+ * `carrierKey` names the slot (`localCarrierId`), which is what a save row is
+ * filed under and what an offer's `reportAt` carries; docking, berths and the
+ * system's body index are all keyed on the station's own `id`. They are equal in
+ * v1 and are still two things (`system.ts`'s `Station` note), so a station whose
+ * ids diverge must not become unreachable here. Resolved after the jump, in the
+ * system the key names.
+ */
+export const stationIdFor = async (page, carrierKey) => {
+	const { localCarrierId } = splitCarrierKey(carrierKey);
+	const id = await page.evaluate((local) => {
+		const stations = window.__seelite.world.system.contents.stations;
+		return (
+			stations.find((station) => station.localCarrierId === local)?.id ?? null
+		);
+	}, localCarrierId);
+	return id ?? localCarrierId;
+};
+
 export async function flyToStation(page, carrierKey) {
-	const { systemIndex, stationId } = splitCarrierKey(carrierKey);
+	const { systemIndex } = splitCarrierKey(carrierKey);
 	const jump = await jumpTo(page, systemIndex);
 	if (!jump.reached)
 		throw new Error(
 			`the jump to ${systemIndex} did not arrive: ${jump.notice ?? "no notice"}`,
 		);
+	const stationId = await stationIdFor(page, carrierKey);
 	const dock = await dockAt(page, stationId);
 	if (dock.phase !== "docked")
 		throw new Error(`docking at ${stationId} ended ${dock.phase}`);
@@ -445,6 +519,254 @@ export async function workForCredits(page, target, { rounds = 12 } = {}) {
 	};
 }
 
+/** Fly cargo work until a ladder stands on `rung`, then hand the ledger back. */
+export async function workForRung(page, ladder, rung, { rounds = 40 } = {}) {
+	const log = [];
+	await ensureDocked(page);
+	let ledger = await readLedger(page);
+	for (let round = 0; round < rounds && ledger.rungs[ladder] < rung; round++) {
+		const offers = (await readOffers(page)).filter(
+			(offer) =>
+				(offer.family === "courier" || offer.family === "procurement") &&
+				offer.operand?.entrusted !== false,
+		);
+		const next = offers[0];
+		if (!next) {
+			await advanceClock(page, 1800);
+			log.push({ round, note: "no cargo offer on the board" });
+			continue;
+		}
+		if (!(await openBoard(page)))
+			throw new Error("the station console has no Board tab to accept from");
+		log.push({ round, id: next.id, ...(await flyOffer(page, next)) });
+		ledger = await readLedger(page);
+	}
+	return {
+		reached: ledger.rungs[ladder] >= rung,
+		ledger,
+		rounds: log,
+	};
+}
+
+/**
+ * The first station in reach whose stock carries one of `kinds` in one of
+ * `slots`, read in one page evaluation.
+ *
+ * The stock is a pure function of the station, the system's technology and the
+ * market epoch (`module-stock.ts`), so a search docks nowhere: it generates each
+ * system once and reads the rows. `fits` is the game's own fitting rule, asked
+ * rather than restated, so a row the search offers is one the Equipment tab can
+ * actually take.
+ */
+export const findStock = (page, { kinds, slots, systems = 12 }) =>
+	page.evaluate(
+		async ({ kinds, slots, systems }) => {
+			const g = window.__seelite;
+			const { generateContents } = await import("/src/system.ts");
+			const { moduleStock, moduleLocked } = await import(
+				"/src/module-stock.ts"
+			);
+			const { makeModule } = await import("/src/loadout.ts");
+			const { HULL_SPECS } = await import("/src/hull.ts");
+			const { fits } = await import("/src/module-catalog.ts");
+			const here = g.world.system.record;
+			const hull = HULL_SPECS[g.commander.hull];
+			const wanted = hull.slots.filter((slot) => slots.includes(slot.key));
+			const rungs = g.rungs();
+			const ordered = g.world.galaxy.systems
+				.filter((system) => system.galaxy === here.galaxy)
+				.map((system) => ({
+					record: system,
+					dist: Math.hypot(
+						system.pos.x - here.pos.x,
+						system.pos.y - here.pos.y,
+						system.pos.z - here.pos.z,
+					),
+				}))
+				.sort((a, b) => a.dist - b.dist)
+				.slice(0, systems);
+			const searched = [];
+			for (const { record, dist } of ordered) {
+				const contents = generateContents(record);
+				for (const station of contents.stations) {
+					const rows = moduleStock({
+						station,
+						displayTL: record.displayTL,
+						economy: record.economy ?? 0,
+						gameTimeMin: g.world.gameTime / 60,
+					})
+						.filter((row) => kinds.includes(row.kind))
+						.map((row) => {
+							const module = makeModule(row.kind, row.size, row.grade);
+							const place = wanted.filter((slot) => fits(row, slot));
+							return {
+								row,
+								slot: place[0]?.key ?? null,
+								fits: place.length > 0,
+								locked: moduleLocked(module, rungs),
+							};
+						});
+					if (rows.length === 0) continue;
+					searched.push(
+						`${station.id}, ${record.name}: ${rows
+							.map(
+								(entry) =>
+									`${entry.row.kind}/${entry.row.size}/${entry.row.grade} ${entry.row.priceCr} Cr${entry.fits ? "" : " (no slot fits)"}${entry.locked ? ` (locked at ${entry.locked.ladder.toUpperCase()} ${entry.locked.rung})` : ""}`,
+							)
+							.join(", ")}`,
+					);
+					const fitting = rows
+						.filter((entry) => entry.fits)
+						.sort((a, b) => a.row.priceCr - b.row.priceCr);
+					const chosen =
+						fitting.find((entry) => entry.locked === null) ??
+						fitting[0] ??
+						null;
+					if (chosen === null) continue;
+					return {
+						found: {
+							systemIndex: record.index,
+							systemName: record.name,
+							distLy: dist,
+							stationId: station.id,
+							stationName: station.name,
+							slot: chosen.slot,
+							candidateId: `stock:${chosen.row.kind}/${chosen.row.size}/${chosen.row.grade}`,
+							priceCr: chosen.row.priceCr,
+							kind: chosen.row.kind,
+							grade: chosen.row.grade,
+							locked: chosen.locked,
+						},
+						readings: rows,
+					};
+				}
+			}
+			return { found: null, searched };
+		},
+		{ kinds, slots, systems },
+	);
+
+/** Ask every station in reach which of them lists `goodName`, nearest first. */
+export const sellersOf = (page, goodName, { systems = 8, limit = 4 } = {}) =>
+	page.evaluate(
+		async ({ goodName, systems, limit }) => {
+			const g = window.__seelite;
+			const { generateContents } = await import("/src/system.ts");
+			const { stationCommodities, marketStationOf } = await import(
+				"/src/market.ts"
+			);
+			const here = g.world.system.record;
+			const ordered = g.world.galaxy.systems
+				.filter((system) => system.galaxy === here.galaxy)
+				.map((system) => ({
+					record: system,
+					dist: Math.hypot(
+						system.pos.x - here.pos.x,
+						system.pos.y - here.pos.y,
+						system.pos.z - here.pos.z,
+					),
+				}))
+				.sort((a, b) => a.dist - b.dist)
+				.slice(0, systems);
+			const out = [];
+			for (const { record, dist } of ordered) {
+				const contents =
+					record.index === here.index
+						? g.world.system.contents
+						: generateContents(record);
+				for (const station of contents.stations) {
+					const listed = stationCommodities(
+						marketStationOf(station, record.seed),
+					);
+					if (!listed.some((commodity) => commodity.name === goodName))
+						continue;
+					out.push({
+						systemIndex: record.index,
+						systemName: record.name,
+						localCarrierId: station.localCarrierId,
+						stationId: station.id,
+						stationName: station.name,
+						distLy: dist,
+					});
+					if (out.length >= limit) return out;
+				}
+			}
+			return out;
+		},
+		{ goodName, systems, limit },
+	);
+
+export const openMarket = async (page) => {
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		g.setHeadLook("forward");
+		g.stationConsoleTab = "Market";
+		g.stationConsoleRevision++;
+		g.updateCockpit();
+	});
+	const tab = page.locator('[data-live-station-tab="Market"]');
+	if ((await tab.count()) > 0) await tab.click();
+	await settle(page);
+};
+
+/**
+ * Sell the hold down at the docked station's Market, one press of each row's
+ * SELL control at a time.
+ *
+ * A berth that does not list a good cannot buy it, so what is left is returned
+ * rather than forced: the caller reads `after` and knows the ship's free hold.
+ */
+export async function sellHold(page) {
+	const cargo = () =>
+		page.evaluate(() => ({ ...window.__seelite.commander.cargo }));
+	const before = await cargo();
+	await openMarket(page);
+	for (const [good, tonnes] of Object.entries(before)) {
+		for (let press = 0; press < tonnes; press++) {
+			const sell = page.locator(
+				`[data-live-market-row="${good}"] [data-live-station-action="sell-commodity"]`,
+			);
+			if ((await sell.count()) === 0) break;
+			await sell.first().click();
+			await settle(page);
+			if (((await cargo())[good] ?? 0) >= tonnes - press) break;
+		}
+	}
+	return { before, after: await cargo() };
+}
+
+/**
+ * Buy `tonnes` of one good at the docked station, one press of the row's own
+ * BUY control at a time, and report what the hold carries afterwards.
+ */
+export async function buyGood(page, goodName, tonnes) {
+	const hold = () =>
+		page.evaluate(
+			(good) => window.__seelite.commander.cargo[good] ?? 0,
+			goodName,
+		);
+	const before = await hold();
+	const row = page.locator(`[data-live-market-row="${goodName}"]`);
+	const listed =
+		(await row.count()) > 0 &&
+		(await row.getAttribute("data-live-listed")) === "true";
+	if (!listed) return { before, after: before, bought: 0, listed };
+	const buy = page.locator(
+		`[data-live-market-row="${goodName}"] [data-live-station-action="buy-commodity"]`,
+	);
+	let bought = 0;
+	for (let press = 0; press < tonnes; press++) {
+		if ((await buy.count()) === 0) break;
+		await buy.first().click();
+		await settle(page);
+		const now = await hold();
+		if (now <= before + bought) break;
+		bought += 1;
+		void now;
+	}
+	return { before, after: await hold(), bought, listed };
+}
+
 export const advanceClock = (page, seconds) =>
 	page.evaluate(async (seconds) => {
 		const g = window.__seelite;
@@ -567,13 +889,15 @@ const INDENT = "    ";
 
 export function formatResults(
 	results,
-	{ seed, system, station, query, ms, hooks },
+	{ seed, system, station, query, ms, hooks, preparation = [] },
 ) {
 	const lines = [];
 	const stamp = `${(ms / 1000).toFixed(1)}s`;
 	lines.push(
 		`seelite destination · guided new game launched from the site's Play link (${query || "no query"}) · seed ${seed} · docked at ${station}, ${system} · ${stamp}`,
 	);
+	for (const line of preparation)
+		lines.push(`${INDENT}before the clauses: ${line}`);
 	lines.push("");
 	const width = Math.max(...[...results.values()].map((r) => r.title.length));
 	for (const row of results.values()) {

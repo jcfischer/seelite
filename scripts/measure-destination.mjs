@@ -4,26 +4,35 @@ import {
 	acceptFromBoard,
 	advanceClock,
 	boardRow,
+	buyGood,
 	ClauseSkipped,
-	ensureDocked,
 	createMeasure,
 	dockAt,
-	formatResults,
+	dockHook,
+	ensureDocked,
+	findStock,
 	flyOffer,
 	flyToStation,
+	formatResults,
 	handOverAndReport,
 	journalAction,
 	journalRow,
 	jumpTo,
+	offerStatus,
 	openBoard,
 	openJournal,
-	offerStatus,
+	openMarket,
 	readLedger,
 	readOffers,
+	StepFailure,
+	sellersOf,
+	sellHold,
 	settle,
 	startMeasureServer,
-	StepFailure,
+	stationIdFor,
+	useDockMode,
 	workForCredits,
+	workForRung,
 } from "./lib/destination-run.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import {
@@ -61,6 +70,19 @@ const install = async () => {
 
 const step = (key, name, ok, reading) => measure.step(key, name, ok, reading);
 
+const dock = async (key, stationId) => {
+	const docked = await dockAt(page, stationId);
+	measure.hook(key, docked.hook);
+	return docked;
+};
+
+const fly = async (key, carrierKey) => {
+	const flown = await flyToStation(page, carrierKey);
+	if (flown.jump.jumped) measure.hook(key, "performJump");
+	measure.hook(key, flown.dock.hook);
+	return flown;
+};
+
 const familiesOf = (offers) =>
 	[...new Set(offers.map((o) => o.family))].join(", ");
 
@@ -96,9 +118,7 @@ async function clauseCourier() {
 		},
 		[...avoided],
 	);
-	await flyToStation(page, `${boot.system}:${home}`);
-	measure.hook(key, "performJump");
-	measure.hook(key, "the docking computer docked the ship");
+	await fly(key, `${boot.system}:${home}`);
 	await openBoard(page);
 	const offers = await readOffers(page);
 	const offer = offers.find(
@@ -114,7 +134,7 @@ async function clauseCourier() {
 	const result = await flyOffer(page, offer);
 	measure.hook(key, "performJump");
 	measure.hook(key, "launch, with the traversal skipped");
-	measure.hook(key, "the docking computer docked the ship");
+	measure.hook(key, dockHook());
 	step(
 		key,
 		"reporting the Courier's cargo pays its reward",
@@ -145,8 +165,7 @@ async function clauseProcurement() {
 				.map((station) => ({ id: station.id, name: station.name })),
 		);
 		for (const station of live) {
-			await dockAt(page, station.id);
-			measure.hook(key, "the docking computer docked the ship");
+			await dock(key, station.id);
 			await openBoard(page);
 			const offers = await readOffers(page);
 			seen.push({
@@ -187,14 +206,103 @@ async function clauseProcurement() {
 			`none of ${seen.length} Boards posted one (${seen.map((s) => `${s.at}: ${s.families}`).join("; ")}); the largest listed deficit at ${seen.at(-1)?.at ?? "the last station"} is ${deficit ? `${deficit.good} ${deficit.deficit} t` : "none"} (the binder wants 4 t)`,
 		);
 	}
-	const result = await flyOffer(page, found);
+	const taken = await acceptFromBoard(page, found.id);
+	const accepted = await offerStatus(page, found.id);
 	step(
 		key,
-		"the Procurement cargo is bought, carried and reported",
-		result.status === "completed",
-		`status ${result.status}, paid ${result.paid} Cr`,
+		"the Procurement order is accepted",
+		accepted?.status === "accepted",
+		`status ${accepted?.status ?? "missing"}; ${taken.accepted ? (taken.message ?? "accepted") : "no Accept control drawn"}`,
+	);
+	const bought = await buyForOrder(key, found);
+	step(
+		key,
+		`the order's ${found.operand.tonnes} t of ${found.operand.goodName} is bought and carried`,
+		bought.held >= found.operand.tonnes,
+		`the hold carries ${bought.held} t of ${found.operand.goodName} against ${found.operand.tonnes} t wanted; ${bought.stops.map((stop) => `${stop.at}: ${stop.bought} t (shelf ${stop.listed ? "listed" : "not listed"})`).join("; ")}`,
+	);
+	const before = (await readLedger(page)).credits;
+	await fly(key, found.reportAt);
+	const settled = await handOverAndReport(page, found.id);
+	const after = (await readLedger(page)).credits;
+	step(
+		key,
+		"reporting the Procurement cargo pays its reward",
+		settled?.status === "completed" &&
+			Math.abs(after - before - found.rewardCr) < 0.02,
+		`status ${settled?.status ?? "missing"}, ${before} → ${after} Cr against ${found.rewardCr} Cr`,
 	);
 	measure.met(key);
+}
+
+async function buyForOrder(key, offer) {
+	const good = offer.operand.goodName;
+	const want = offer.operand.tonnes;
+	const held = () =>
+		page.evaluate(
+			(name) =>
+				Math.round((window.__seelite.commander.cargo[name] ?? 0) * 1000) / 1000,
+			good,
+		);
+	const stops = [];
+	const here = await page.evaluate(() => {
+		const g = window.__seelite;
+		const id = g.dock.stationId;
+		return {
+			system: g.world.system.record.index,
+			station: id,
+			local:
+				g.world.system.contents.stations.find((s) => s.id === id)
+					?.localCarrierId ?? id,
+		};
+	});
+	await openMarket(page);
+	stops.push({
+		at: "the posting station",
+		...(await buyGood(page, good, want)),
+	});
+	if ((await held()) < want) {
+		for (const seller of (await sellersOf(page, good, { limit: 4 })).filter(
+			(entry) =>
+				entry.systemIndex !== here.system || entry.stationId !== here.station,
+		)) {
+			await fly(key, `${seller.systemIndex}:${seller.localCarrierId}`);
+			await openMarket(page);
+			stops.push({
+				at: `${seller.stationName}, ${seller.systemName}`,
+				...(await buyGood(page, good, want - (await held()))),
+			});
+			if ((await held()) >= want) break;
+		}
+	}
+	if (offer.reportAt !== `${here.system}:${here.local}`)
+		await fly(key, offer.reportAt);
+	return { held: await held(), want, stops };
+}
+
+async function flyAnyOffer(key, offer) {
+	const before = (await readLedger(page)).credits;
+	const taken = await acceptFromBoard(page, offer.id);
+	const status = await offerStatus(page, offer.id);
+	if (status?.status !== "accepted")
+		return {
+			accepted: false,
+			status: status?.status ?? "missing",
+			paid: 0,
+			before,
+			message: taken.message ?? null,
+		};
+	if (offer.operand?.entrusted === false) await buyForOrder(key, offer);
+	else await fly(key, offer.reportAt);
+	const settled = await handOverAndReport(page, offer.id);
+	const after = (await readLedger(page)).credits;
+	return {
+		accepted: true,
+		status: settled?.status ?? "missing",
+		paid: Math.round((after - before) * 100) / 100,
+		before,
+		rewardCr: offer.rewardCr,
+	};
 }
 
 async function nearbySystems(target, limit) {
@@ -264,8 +372,7 @@ async function clauseSalvage() {
 		home.target !== null && home.stationId !== null,
 		`the loss ${plan.nearest.slotKey} is ${home.target ? "live" : "not live after the wait"}; home station ${home.stationId ?? "none"} (${home.stationName ?? "?"})`,
 	);
-	await dockAt(page, home.stationId);
-	measure.hook(key, "the docking computer docked the ship");
+	await dock(key, home.stationId);
 	await openBoard(page);
 	const offers = await readOffers(page);
 	const offer = offers.find((o) => o.family === "salvage");
@@ -275,31 +382,18 @@ async function clauseSalvage() {
 		offer !== undefined,
 		`${familiesOf(offers)} posted at ${plan.nearest.systemName}'s losing station`,
 	);
-	const accepted = await page.evaluate(async (id) => {
-		const g = window.__seelite;
-		const row = document.querySelector(
-			`[data-live-station-console] [data-live-request-action="details"][data-live-request-id="${id}"]`,
-		);
-		if (!row) return { clicked: false };
-		row.click();
-		await new Promise((r) => setTimeout(r, 50));
-		const accept = document.querySelector(
-			'[data-live-station-console] [data-live-request-action="accept"]',
-		);
-		if (!accept) return { clicked: false };
-		accept.click();
-		await new Promise((r) => setTimeout(r, 50));
-		return { clicked: true, status: g.requests.byId[id]?.status ?? null };
-	}, offer.id);
+	await openBoard(page);
+	const accepted = await acceptFromBoard(page, offer.id);
+	const taken = await offerStatus(page, offer.id);
 	step(
 		key,
 		"the Salvage job is accepted at its posting station",
-		accepted.status === "accepted",
-		`status ${accepted.status ?? "missing"} after ${accepted.clicked ? "the Accept control" : "no Accept control"}`,
+		taken?.status === "accepted",
+		`status ${taken?.status ?? "missing"} after ${accepted.accepted ? "the Accept control" : `no Accept control (${accepted.message ?? "no message"})`}`,
 	);
 	await page.evaluate(() => {
 		const g = window.__seelite;
-		for (let i = 0; i < 900 && g.dockPhase !== "flying"; i++) {
+		for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
 			if (g.dockPhase === "docked") g.launch();
 			g.skipDockTraversal();
 			g.step(1 / 60);
@@ -328,8 +422,7 @@ async function clauseSalvage() {
 		custody.length > 0,
 		`hold ${JSON.stringify(scoop.hold)} · carried ${JSON.stringify(scoop.recovered ?? [])} · custody ${JSON.stringify(custody)} · exits ${JSON.stringify((scoop.log ?? []).map((entry) => entry.exit))} against the job's ${named.id}`,
 	);
-	await dockAt(page, home.stationId);
-	measure.hook(key, "the docking computer docked the ship");
+	await dock(key, home.stationId);
 	await openJournal(page);
 	await journalRow(page, offer.id).click();
 	await settle(page);
@@ -386,19 +479,28 @@ async function clauseSalvage() {
 async function clauseBounty() {
 	const key = "bounty";
 	measure.start(key);
-	let found = await findScanner(page);
-	if (found === null) {
+	let looked = await findStock(page, {
+		kinds: ["long-range-scanner"],
+		slots: ["flex", "i1", "i2", "i3", "i4"],
+		systems: 10,
+	});
+	if (looked.found === null) {
 		await advanceClock(page, 1800);
 		measure.hook(key, "the clock advanced one market epoch for a fresh stock");
-		found = await findScanner(page);
+		looked = await findStock(page, {
+			kinds: ["long-range-scanner"],
+			slots: ["flex", "i1", "i2", "i3", "i4"],
+			systems: 10,
+		});
 	}
+	const found = looked.found;
 	step(
 		key,
 		"a station sells the Long-Range Scanner",
 		found !== null,
 		found
-			? `${found.stationName} (${found.systemName}) lists ${found.candidateId} for ${found.priceCr} Cr`
-			: "no Equipment stock row for the Long-Range Scanner at the stations searched",
+			? `${found.stationName} (${found.systemName}) lists ${found.candidateId} for ${found.priceCr} Cr in ${found.slot}`
+			: `no sellable row in ${looked.searched.length} station stock(s) searched: ${looked.searched.slice(0, 4).join("; ") || "none lists one"}`,
 	);
 	const ledger = await readLedger(page);
 	if (ledger.credits < found.priceCr) {
@@ -414,10 +516,7 @@ async function clauseBounty() {
 			`${ledger.credits} Cr at the read, ${work.credits} Cr after ${work.rounds.length} job run(s)`,
 		);
 	}
-	await jumpTo(page, found.systemIndex);
-	measure.hook(key, "performJump");
-	await dockAt(page, found.stationId);
-	measure.hook(key, "the docking computer docked the ship");
+	await fly(key, `${found.systemIndex}:${found.stationId}`);
 	const bought = await buyCandidate(page, found.slot, found.candidateId);
 	measure.hook(key, "the Equipment tab's BUY control");
 	step(
@@ -433,9 +532,7 @@ async function clauseBounty() {
 		hunt.relay === true,
 		`${hunt.systemName} (${hunt.systemIndex}): relay ${hunt.relay ? "active" : "not active"}`,
 	);
-	await flyToStation(page, `${hunt.systemIndex}:${hunt.stationId}`);
-	measure.hook(key, "performJump");
-	measure.hook(key, "the docking computer docked the ship");
+	await fly(key, `${hunt.systemIndex}:${hunt.stationId}`);
 	await openBoard(page);
 	const offers = await readOffers(page);
 	const offer = offers.find((o) => o.family === "bounty");
@@ -445,27 +542,13 @@ async function clauseBounty() {
 		offer !== undefined,
 		`${familiesOf(offers)} on the Board at ${hunt.systemName}`,
 	);
-	await page.evaluate((id) => {
-		const row = document.querySelector(
-			`[data-live-station-console] [data-live-request-action="details"][data-live-request-id="${id}"]`,
-		);
-		row?.click();
-	}, offer.id);
-	await settle(page);
-	await page
-		.locator('[data-live-station-console] [data-live-request-action="accept"]')
-		.first()
-		.click();
-	await settle(page);
-	const taken = await page.evaluate(
-		(id) => window.__seelite.requests.byId[id]?.status ?? null,
-		offer.id,
-	);
+	const accepted = await acceptFromBoard(page, offer.id);
+	const taken = await offerStatus(page, offer.id);
 	step(
 		key,
 		"the Bounty is accepted",
-		taken === "accepted",
-		`status ${taken ?? "missing"}`,
+		taken?.status === "accepted",
+		`status ${taken?.status ?? "missing"}; ${accepted.accepted ? (accepted.message ?? "accepted") : `no Accept control drawn (${accepted.message ?? "no message"})`}`,
 	);
 	const beside = await page.evaluate(() => window.__dest.relayBeside(1));
 	measure.hook(key, "__dest.relayBeside: the ship was placed beside the relay");
@@ -477,18 +560,14 @@ async function clauseBounty() {
 		beside.condition === "operational" && shot.condition === "destroyed",
 		`${beside.condition} → ${shot.condition} after ${shot.steps} frames`,
 	);
-	const ready = await page.evaluate(
-		(id) => window.__seelite.requests.byId[id]?.status ?? null,
-		offer.id,
-	);
+	const ready = await offerStatus(page, offer.id);
 	step(
 		key,
 		"the kill readies the Bounty to report",
-		ready === "ready-to-report",
-		`status ${ready ?? "missing"}`,
+		ready?.status === "ready-to-report",
+		`status ${ready?.status ?? "missing"}`,
 	);
-	await dockAt(page, await stationIdOf(page, offer.reportAt));
-	measure.hook(key, "the docking computer docked the ship");
+	await dock(key, await stationIdFor(page, offer.reportAt));
 	const before = (await readLedger(page)).credits;
 	const settled = await handOverAndReport(page, offer.id);
 	const after = (await readLedger(page)).credits;
@@ -501,9 +580,6 @@ async function clauseBounty() {
 	);
 	measure.met(key);
 }
-
-const stationIdOf = async (page, carrierKey) =>
-	carrierKey.slice(carrierKey.indexOf(":") + 1);
 
 async function findRelaySystem(page, boot) {
 	const systems = await nearbySystems(page, 4);
@@ -538,52 +614,6 @@ async function findRelaySystem(page, boot) {
 		systemName: "none in reach",
 		stationId: null,
 	};
-}
-
-async function findScanner(page) {
-	const systems = await nearbySystems(page, 10);
-	for (const system of systems)
-		for (const station of system.stations) {
-			const rows = await page.evaluate(
-				async ({ stationId, systemIndex }) => {
-					const g = window.__seelite;
-					const { generateContents } = await import("/src/system.ts");
-					const { moduleStock } = await import("/src/module-stock.ts");
-					const record = g.world.galaxy.systems.find(
-						(s) => s.index === systemIndex,
-					);
-					const station = generateContents(record).stations.find(
-						(s) => s.id === stationId,
-					);
-					if (!station) return [];
-					return moduleStock({
-						station,
-						displayTL: record.displayTL,
-						economy: record.economy ?? 0,
-						gameTimeMin: g.world.gameTime / 60,
-					})
-						.filter((row) => row.kind === "long-range-scanner")
-						.map((row) => ({
-							id: `stock:${row.kind}/${row.size}/${row.grade}`,
-							priceCr: row.priceCr,
-							size: row.size,
-						}));
-				},
-				{ stationId: station.stationId, systemIndex: system.systemIndex },
-			);
-			if (rows.length === 0) continue;
-			const row = rows[0];
-			return {
-				systemIndex: system.systemIndex,
-				systemName: system.name,
-				stationId: station.stationId,
-				stationName: station.name,
-				slot: "flex",
-				candidateId: row.id,
-				priceCr: row.priceCr,
-			};
-		}
-	return null;
 }
 
 async function buyCandidate(page, slot, candidateId) {
@@ -635,7 +665,7 @@ async function clauseOffence() {
 	measure.hook(key, "performJump");
 	await page.evaluate(() => {
 		const g = window.__seelite;
-		for (let i = 0; i < 900 && g.dockPhase !== "flying"; i++) {
+		for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
 			if (g.dockPhase === "docked") g.launch();
 			g.skipDockTraversal();
 			g.step(1 / 60);
@@ -648,22 +678,22 @@ async function clauseOffence() {
 		key,
 		"the frame loop stopped so the search steps the clock itself",
 	);
-	const airborne = await page.evaluate(() => {
-		const g = window.__seelite;
-		return {
-			phase: g.dockPhase,
-			system: g.world.system.record.index,
-			actors: g.trafficActors.length,
-			contacts: g.trafficContacts.size,
-		};
-	});
-	step(
-		key,
-		"the ship is in flight where the traffic is",
-		airborne.phase === "flying" && airborne.actors > 0,
-		`phase ${airborne.phase} in ${airborne.system}: ${airborne.actors} carrier(s) on the rosters, ${airborne.contacts} in the sky`,
-	);
 	try {
+		const airborne = await page.evaluate(() => {
+			const g = window.__seelite;
+			return {
+				phase: g.dockPhase,
+				system: g.world.system.record.index,
+				actors: g.trafficActors.length,
+				contacts: g.trafficContacts.size,
+			};
+		});
+		step(
+			key,
+			"the ship is in flight where the traffic is",
+			airborne.phase === "flying" && airborne.actors > 0,
+			`phase ${airborne.phase} in ${airborne.system}: ${airborne.actors} carrier(s) on the rosters, ${airborne.contacts} in the sky`,
+		);
 		let warm = await page.evaluate(() => window.__dest.warmTraffic(300));
 		const tried = [`${warm.warm}/${warm.candidates} warmed in ${boot.system}`];
 		if (!warm.ready) {
@@ -674,7 +704,7 @@ async function clauseOffence() {
 				measure.hook(key, "performJump");
 				await page.evaluate(() => {
 					const g = window.__seelite;
-					for (let i = 0; i < 900 && g.dockPhase !== "flying"; i++) {
+					for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
 						if (g.dockPhase === "docked") g.launch();
 						g.skipDockTraversal();
 						g.step(1 / 60);
@@ -699,10 +729,10 @@ async function clauseOffence() {
 		if (search.found !== null) avoided.add(search.found.stationId);
 		step(
 			key,
-			"a Clean carrier is found inside a berth's reach",
+			"a Clean carrier is found where a lawful berth can hear it",
 			search.found !== null,
 			search.found
-				? `${search.found.key} is ${search.found.km.toFixed(0)} km from ${search.found.stationId}`
+				? `${search.found.key} is ${search.found.km.toFixed(0)} km from ${search.found.stationId}; in earshot of ${(search.found.heard ?? []).join(", ") || "no berth"}`
 				: `no candidate in 1800 s of system clock: ${JSON.stringify(search.tally)}; traffic: ${JSON.stringify(search.progress)}`,
 		);
 		const lawBefore = await page.evaluate(() => window.__dest.lawReadout());
@@ -732,11 +762,18 @@ async function clauseOffence() {
 				: `no notice; log lines: ${JSON.stringify((voice.lines ?? []).slice(-3))}`,
 		);
 		const witnesses = law.stations.filter((station) => station.witnessed);
+		const heard = search.found?.heard ?? [];
 		step(
 			key,
-			"the berths that heard it answer the offence",
-			witnesses.length > 0 && law.standing !== "clean",
-			`${witnesses.length} of ${law.stations.length} berth(s) filed (${witnesses.map((s) => s.id).join(", ")}); standing ${law.standing}, heat ${law.heat}`,
+			"every berth in earshot answers the offence, and no berth outside it does",
+			heard.length > 0 &&
+				heard.every((keyName) =>
+					witnesses.some((station) =>
+						keyName.endsWith(`:${station.localCarrierId}`),
+					),
+				) &&
+				law.standing !== "clean",
+			`in earshot: ${heard.join(", ") || "none"}; filed: ${witnesses.map((s) => s.id).join(", ") || "none"} of ${law.stations.length} berth(s); standing ${law.standing}, heat ${law.heat}`,
 		);
 	} finally {
 		await page.evaluate(() => {
@@ -751,18 +788,26 @@ async function clauseDeath() {
 	const key = "death";
 	measure.start(key);
 	await ensureDocked(page);
-	measure.hook(key, "the docking computer docked the ship");
+	measure.hook(key, dockHook());
+	const freed = await sellHold(page);
+	if (Object.keys(freed.before).length > 0)
+		measure.hook(
+			key,
+			`the hold was sold down at the Market (${JSON.stringify(freed.before)} → ${JSON.stringify(freed.after)})`,
+		);
+	const room = await page.evaluate(() => window.__dest.hold());
 	const offers = (await openBoard(page)) ? await readOffers(page) : [];
 	const cargoOffer = offers.find(
 		(offer) =>
 			(offer.family === "courier" || offer.family === "procurement") &&
-			offer.operand?.entrusted !== false,
+			offer.operand?.entrusted !== false &&
+			offer.operand.tonnes <= room.free,
 	);
 	step(
 		key,
-		"a cargo job is taken so the death has something to cost",
+		"a cargo job that fits the hold is taken so the death has something to cost",
 		cargoOffer !== undefined,
-		`${offers.length} offer(s) on the docked Board: ${familiesOf(offers)}`,
+		`${offers.length} offer(s) on the docked Board: ${familiesOf(offers)}; ${room.free} t free of ${room.capacity} t (hold ${JSON.stringify(room.cargo)})`,
 	);
 	const taken = await acceptFromBoard(page, cargoOffer.id);
 	const before = await page.evaluate((id) => {
@@ -788,7 +833,7 @@ async function clauseDeath() {
 		.catch(() => false);
 	await page.evaluate(() => {
 		const g = window.__seelite;
-		for (let i = 0; i < 900 && g.dockPhase !== "flying"; i++) {
+		for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
 			if (g.dockPhase === "docked") g.launch();
 			g.skipDockTraversal();
 			g.step(1 / 60);
@@ -804,19 +849,25 @@ async function clauseDeath() {
 		`phase ${airborne}`,
 	);
 	await page.evaluate(() => window.__dest.killShip());
-	let seen = false;
-	try {
-		await reloaded;
-		seen = true;
-	} catch {
-		seen = false;
+	const seen = await reloaded;
+	if (!seen) {
+		const stuck = await page.evaluate(() => {
+			const g = window.__seelite;
+			return {
+				dead: g.dead,
+				hull: Math.round(g.condition.hull * 10) / 10,
+				phase: g.dockPhase,
+				clockHeld: g.clockHeld,
+				overlay: g.commanderOverlay?.isOpen?.() ?? null,
+				fault: g.saveFault ?? null,
+				notice: g.deathNotice ?? null,
+			};
+		});
+		throw new StepFailure(
+			"the hull reaching zero reloads the page",
+			`no load event in 30 s: ${JSON.stringify(stuck)}`,
+		);
 	}
-	step(
-		key,
-		"the hull reaching zero reloads the page",
-		seen,
-		`reload seen: ${seen}`,
-	);
 	await page.waitForFunction(() => window.__seelite !== undefined, null, {
 		timeout: 60000,
 	});
@@ -871,16 +922,22 @@ async function clauseDeath() {
 async function clauseModule() {
 	const key = "module";
 	measure.start(key);
-	const stations = await page.evaluate(() =>
-		window.__seelite.world.system.contents.stations
+	const here = await page.evaluate(() => ({
+		system: window.__seelite.world.system.record.index,
+		systemName: window.__seelite.world.system.record.name,
+		stations: window.__seelite.world.system.contents.stations
 			.filter((station) => station.type !== "outpost")
-			.map((station) => ({ id: station.id, name: station.name })),
-	);
+			.map((station) => ({
+				id: station.id,
+				name: station.name,
+				localCarrierId: station.localCarrierId,
+			})),
+	}));
+	const stations = here.stations;
 	let found = null;
 	for (const station of stations) {
 		if (avoided.has(station.id)) continue;
-		await dockAt(page, station.id);
-		measure.hook(key, "the docking computer docked the ship");
+		await dock(key, station.id);
 		const stock = await page.evaluate(() => window.__dest.equipment("flex"));
 		const rows = stock.rows.filter(
 			(candidate) =>
@@ -890,8 +947,9 @@ async function clauseModule() {
 		);
 		if (rows.length === 0) continue;
 		found = {
-			systemIndex: boot.system,
+			systemIndex: here.system,
 			stationId: station.id,
+			localCarrierId: station.localCarrierId,
 			name: station.name,
 			candidateId: rows[0].id,
 			priceCr: rows[0].priceCr,
@@ -904,7 +962,7 @@ async function clauseModule() {
 		found !== null,
 		found
 			? `${found.name} lists ${found.candidateId} for ${found.priceCr} Cr`
-			: `${stations.length} station(s) in ${boot.systemName}: none lists an unlocked fuel tank`,
+			: `${stations.length} station(s) in ${here.systemName}: none lists an unlocked fuel tank`,
 	);
 	const ledger = await readLedger(page);
 	if (ledger.credits < found.priceCr) {
@@ -920,9 +978,13 @@ async function clauseModule() {
 			`${ledger.credits} Cr at the read, ${work.credits} Cr after ${work.rounds.length} job run(s)`,
 		);
 	}
-	await flyToStation(page, `${found.systemIndex}:${found.stationId}`);
-	measure.hook(key, "performJump");
-	measure.hook(key, "the docking computer docked the ship");
+	const dockedAt = await page.evaluate(() =>
+		window.__seelite.dockPhase === "docked"
+			? window.__seelite.dock.stationId
+			: null,
+	);
+	if (dockedAt !== found.stationId)
+		await fly(key, `${found.systemIndex}:${found.localCarrierId}`);
 	const gaugeBefore = await page.evaluate(
 		() => window.__seelite.fuelCapacityLy,
 	);
@@ -941,51 +1003,268 @@ async function clauseModule() {
 async function clauseMining() {
 	const key = "mining";
 	measure.start(key);
-	const station =
-		boot.stations.find((s) => s.type === "refinery" && !avoided.has(s.id)) ??
-		boot.stations.find((s) => !avoided.has(s.id)) ??
-		boot.stations[0];
-	await dockAt(page, station.id);
-	measure.hook(key, "the docking computer docked the ship");
-	const stock = await page.evaluate(() => window.__dest.equipment("h1"));
-	const rows = stock.rows.filter(
-		(candidate) => candidate.kind === "mining-laser",
+	const reach = await page.evaluate(() => window.__dest.fieldSystems(10));
+	const mineable = reach.filter(
+		(entry) => entry.charted && entry.refineryId !== null,
 	);
-	const row =
-		rows.sort((a, b) => (a.locked?.rung ?? -1) - (b.locked?.rung ?? -1))[0] ??
-		null;
 	step(
 		key,
-		"a Mining Laser is listed for sale at the refinery",
-		row !== null,
-		`${stock.rows.length} row(s) in the h1 stock at ${station.name}: ${stock.rows.map((r) => r.kind).join(", ") || "none"}`,
+		"a system in reach has a charted field and a refinery",
+		mineable.length > 0,
+		`${mineable.length} of the nearest ${reach.length} system(s) carry both: ${reach.map((entry) => `${entry.systemName} (field ${entry.charted}, refinery ${entry.refineryName ?? "none"})`).join("; ")}`,
 	);
-	const standing = await page.evaluate(() => window.__seelite.rungs());
+	const gate = await page.evaluate(async () => {
+		const { gateOf, RUNG_NAMES } = await import("/src/ladder.ts");
+		const gate = gateOf("Mining Laser");
+		return gate ? { ...gate, name: RUNG_NAMES[gate.ladder][gate.rung] } : null;
+	});
+	let ledger = await readLedger(page);
+	if (ledger.rungs[gate.ladder] < gate.rung) {
+		const work = await workForRung(page, gate.ladder, gate.rung);
+		measure.hook(
+			key,
+			`the pilot flew ${work.rounds.length} cargo run(s) to reach the rung the Mining Laser is gated on`,
+		);
+		step(
+			key,
+			`the pilot works the ${gate.ladder} ladder to rung ${gate.rung} (${gate.name})`,
+			work.reached,
+			`rung ${ledger.rungs[gate.ladder]} at ${Math.round(ledger.banked[gate.ladder])} Cr banked → rung ${work.ledger.rungs[gate.ladder]} at ${Math.round(work.ledger.banked[gate.ladder])} Cr after ${work.rounds.length} job run(s), ${work.ledger.credits} Cr in the wallet`,
+		);
+		ledger = work.ledger;
+	}
+	let looked = await findStock(page, {
+		kinds: ["mining-laser"],
+		slots: ["h1"],
+		systems: 16,
+	});
+	for (let epoch = 0; epoch < 3 && looked.found === null; epoch++) {
+		await advanceClock(page, 1800);
+		measure.hook(key, "the clock advanced one market epoch for a fresh stock");
+		looked = await findStock(page, {
+			kinds: ["mining-laser"],
+			slots: ["h1"],
+			systems: 16,
+		});
+	}
+	const laser = looked.found;
 	step(
 		key,
-		"the Mining Laser can be fitted",
-		row.locked === null,
-		row.locked
-			? `locked at ${row.locked.ladder.toUpperCase()} ${row.locked.rung} (${row.locked.name}); the pilot stands on ${standing[row.locked.ladder]}, and the cheapest of ${rows.length} listed grade(s) is ${row.grade}`
-			: `unlocked at ${row.grade}`,
+		"a station in reach sells a Mining Laser the courier's hardpoint takes",
+		laser !== null,
+		laser
+			? `${laser.stationName} (${laser.systemName}) lists ${laser.candidateId} in ${laser.slot} for ${laser.priceCr} Cr`
+			: `no sellable row in ${looked.searched.length} station stock(s): ${looked.searched.slice(0, 4).join("; ") || "none lists one"}`,
 	);
-	throw new StepFailure(
-		"mine ore, refine it and sell it",
-		"the Mining Laser is buyable; this run carries no mining rig, so the clause was not flown",
+	step(
+		key,
+		`the Mining Laser is not locked at ${gate.ladder} rung ${gate.rung} (${gate.name})`,
+		laser.locked === null,
+		laser.locked
+			? `locked at ${laser.locked.ladder.toUpperCase()} ${laser.locked.rung} (${laser.locked.name}); the pilot stands on ${ledger.rungs[laser.locked.ladder]}`
+			: `unlocked at grade ${laser.grade}`,
 	);
+	ledger = await readLedger(page);
+	if (ledger.credits < laser.priceCr) {
+		const work = await workForCredits(page, laser.priceCr);
+		measure.hook(
+			key,
+			"the pilot flew ordinary cargo work to pay for the Mining Laser",
+		);
+		step(
+			key,
+			`the pilot can afford the Mining Laser (${laser.priceCr} Cr)`,
+			work.reached,
+			`${ledger.credits} Cr at the read, ${work.credits} Cr after ${work.rounds.length} job run(s)`,
+		);
+	}
+	await fly(key, `${laser.systemIndex}:${laser.stationId}`);
+	const bought = await buyCandidate(page, laser.slot, laser.candidateId);
+	measure.hook(key, "the Equipment tab's BUY control");
+	step(
+		key,
+		"the Mining Laser is bought and fitted",
+		bought.fitted === true,
+		`${laser.slot} holds ${bought.module ?? "nothing"}${bought.reason ? ` (${bought.reason})` : ""}; ${bought.credits ?? "?"} Cr left`,
+	);
+	const mined = await page.evaluate(() => window.__dest.mineOre(5));
+	measure.hook(
+		key,
+		"__dest.mineOre: the ship was stood off the rock's face and placed at each fragment",
+	);
+	step(
+		key,
+		"the laser surveys a rock and cuts ore out of it",
+		mined.launched === true && mined.surveyed === true && mined.released >= 1,
+		`${mined.fields} field(s) in ${mined.systemName ?? "the system"}, profile ${mined.profile ?? "none"}; rock ${mined.rockId ?? "none"} (${mined.radiusKm ?? 0} km, surface ${mined.surfaceT ?? 0} t, deep ${mined.deepT ?? 0} t) surveyed ${mined.surveyed}, released ${mined.released ?? 0} t, taken ${mined.taken ?? 0}`,
+	);
+	const ore = mined.oreName;
+	step(
+		key,
+		"the cut ore is scooped into the hold",
+		ore !== null && (mined.hold?.[ore] ?? 0) > 0,
+		`hold ${JSON.stringify(mined.hold ?? {})}`,
+	);
+	const refinery = await page.evaluate(() => {
+		const station = window.__seelite.world.system.contents.stations.find(
+			(candidate) => candidate.type === "refinery",
+		);
+		return station
+			? {
+					id: station.id,
+					name: station.name,
+					local: station.localCarrierId,
+				}
+			: null;
+	});
+	step(
+		key,
+		"the system the pilot mined in has a refinery to work the ore",
+		refinery !== null,
+		refinery
+			? `${refinery.name} in ${laser.systemName}`
+			: `no refinery in ${laser.systemName}`,
+	);
+	await dock(key, refinery.id);
+	const online = await page.evaluate(() => window.__dest.refineryReady());
+	if (online.waitedS > 0)
+		measure.hook(
+			key,
+			`the clock advanced ${(online.waitedS / 3600).toFixed(1)} h to the end of the refinery outage`,
+		);
+	step(
+		key,
+		"the refinery is online",
+		online.operational === true,
+		`${online.stationName}: operational ${online.operational}`,
+	);
+	const tonnes = Math.min(5, Math.floor(mined.hold[ore] ?? 0));
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		g.setHeadLook("forward");
+		g.stationConsoleTab = "Refinery";
+		g.stationConsoleRevision++;
+		g.updateCockpit();
+	});
+	const refineryTab = page.locator('[data-live-station-tab="Refinery"]');
+	if ((await refineryTab.count()) > 0) await refineryTab.click();
+	await settle(page);
+	await page.locator("[data-live-refinery-tonnes]").fill(String(tonnes));
+	await page.locator('[data-live-refinery-action="quote"]').click();
+	await settle(page);
+	const fee = await page
+		.locator("[data-live-refinery-fee]")
+		.innerText()
+		.catch(() => null);
+	await page.locator('[data-live-refinery-action="submit"]').click();
+	await page.waitForFunction(() => window.__seelite.refinerySaving === false, {
+		timeout: 30000,
+	});
+	const queued = await page.evaluate(() => {
+		const g = window.__seelite;
+		g.stationConsoleRevision++;
+		g.updateCockpit();
+		const view = g.stationConsoleState()?.refinery ?? null;
+		const galaxy = g.world.system.record.galaxy;
+		const key = g.stationKey(
+			g.world.system.contents.stations.find((s) => s.id === g.dock.stationId),
+		);
+		const job =
+			g.commerceWorld.galaxies[galaxy]?.refineries?.[key]?.jobs?.[0] ?? null;
+		return {
+			jobs: view?.jobs?.length ?? null,
+			work: job?.work ?? null,
+			hold: { ...g.commander.cargo },
+			notice: g.refineryNotice ?? null,
+		};
+	});
+	step(
+		key,
+		"the refinery takes the ore into a paid queue job",
+		queued.jobs >= 1 && (queued.hold[ore] ?? 0) < (mined.hold[ore] ?? 0),
+		`${tonnes} t of ${ore} for a ${fee ?? "?"} fee left the hold (${JSON.stringify(queued.hold)}); queue ${queued.jobs} job(s), ${Math.round(queued.work ?? 0)} s of work ahead`,
+	);
+	await advanceClock(page, Math.ceil((queued.work ?? 0) + 600));
+	measure.hook(
+		key,
+		`the clock advanced ${(((queued.work ?? 0) + 600) / 60).toFixed(0)} min for the refinery to finish`,
+	);
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		g.refineryView = "jobs";
+		g.stationConsoleRevision++;
+		g.updateCockpit();
+	});
+	const collectTab = page.locator('[data-live-refinery-action="view-jobs"]');
+	if ((await collectTab.count()) > 0) await collectTab.click();
+	await settle(page);
+	const collect = page.locator("[data-live-refinery-collect]").first();
+	const product = (await collect.count())
+		? await collect.getAttribute("data-live-refinery-collect")
+		: null;
+	const offerable =
+		product !== null && (await collect.isEnabled().catch(() => false));
+	const jobRows = await page.evaluate(() =>
+		[...document.querySelectorAll("[data-live-refinery-job]")].map(
+			(row) => row.textContent ?? "",
+		),
+	);
+	step(
+		key,
+		"the finished job offers a whole unit of its output for collection",
+		offerable,
+		product
+			? `${product} is ${offerable ? "collectable" : "not collectable yet"}; jobs: ${JSON.stringify(jobRows)}`
+			: `no COLLECT control drawn on the Jobs view; jobs: ${JSON.stringify(jobRows)}`,
+	);
+	await collect.click();
+	await page.waitForFunction(() => window.__seelite.refinerySaving === false, {
+		timeout: 30000,
+	});
+	const collected = await page.evaluate(
+		(name) => ({ ...window.__seelite.commander.cargo }),
+		product,
+	);
+	step(
+		key,
+		"the refined product is collected into the hold",
+		(collected[product] ?? 0) > 0,
+		`hold ${JSON.stringify(collected)}`,
+	);
+	const saleBefore = (await readLedger(page)).credits;
+	await openMarket(page);
+	const sell = page.locator(
+		`[data-live-market-row="${product}"] [data-live-station-action="sell-commodity"]`,
+	);
+	if ((await sell.count()) > 0) {
+		await sell.first().click();
+		await settle(page);
+	}
+	const saleAfter = (await readLedger(page)).credits;
+	step(
+		key,
+		`the refined ${product} sells at the Market`,
+		saleAfter > saleBefore,
+		`${saleBefore} → ${saleAfter} Cr at ${refinery.name}'s market`,
+	);
+	measure.met(key);
 }
 
 async function clauseLadder(key, ladder) {
 	measure.start(key);
 	const ledger = await readLedger(page);
+	const first = await page.evaluate(async (name) => {
+		const { threshold, RUNG_NAMES } = await import("/src/ladder.ts");
+		return { need: threshold(name, 1), name: RUNG_NAMES[name][1] };
+	}, ladder);
 	const rung = ledger.rungs[ladder];
 	const banked = ledger.banked[ladder] ?? 0;
 	const pending = ledger.pending[ladder] ?? 0;
-	const reading = `rung ${rung}, banked ${banked}${pending ? ` + ${pending} unbanked` : ""}`;
+	const reading = `rung ${rung}, banked ${Math.round(banked * 10) / 10}${pending ? ` + ${Math.round(pending * 10) / 10} unbanked` : ""}; rung 1 (${first.name}) costs ${Math.round(first.need * 10) / 10}`;
 	if (rung < 1)
 		throw new StepFailure(
 			`bank one rung on the ${ladder} ladder`,
-			`${reading}; the run never reached rung 1`,
+			`${reading}; the run never reached it`,
 		);
 	measure.note(key, `${reading} — one rung up`);
 	measure.met(key);
@@ -994,6 +1273,13 @@ async function clauseLadder(key, ladder) {
 async function clauseArc() {
 	const key = "arc";
 	measure.start(key);
+	await ensureDocked(page);
+	const freed = await sellHold(page);
+	if (Object.keys(freed.before).length > 0)
+		measure.hook(
+			key,
+			`the hold was sold down at the Market (${JSON.stringify(freed.before)} → ${JSON.stringify(freed.after)})`,
+		);
 	const systems = await nearbySystems(page, 6);
 	let opening = { offer: null, reason: null };
 	const searched = [];
@@ -1008,8 +1294,7 @@ async function clauseArc() {
 				.map((station) => ({ id: station.id, name: station.name })),
 		);
 		for (const station of live) {
-			await dockAt(page, station.id);
-			measure.hook(key, "the docking computer docked the ship");
+			await dock(key, station.id);
 			await openBoard(page);
 			opening = await page.evaluate(() => window.__dest.arcOpening());
 			searched.push(`${station.name}, ${system.name}`);
@@ -1025,9 +1310,7 @@ async function clauseArc() {
 			: `no Board at ${searched.length} station(s) (${searched.join("; ")}) had an offer whose report station opens an arc: ${opening.reason ?? "no offers"}`,
 	);
 	const offer = opening.offer;
-	const first = await flyOffer(page, offer);
-	measure.hook(key, "performJump");
-	measure.hook(key, "the docking computer docked the ship");
+	const first = await flyAnyOffer(key, offer);
 	step(
 		key,
 		"reporting the opening job pays and offers the lead",
@@ -1047,9 +1330,7 @@ async function clauseArc() {
 	for (let guard = 0; guard < 8 && arc?.status === "open"; guard++) {
 		if (arc.current.kind !== "lead") break;
 		const at = arc.current.requester.carrierKey;
-		await flyToStation(page, at);
-		measure.hook(key, "performJump");
-		measure.hook(key, "the docking computer docked the ship");
+		await fly(key, at);
 		const bound = await page.evaluate(() => window.__dest.arcStep());
 		step(
 			key,
@@ -1086,9 +1367,9 @@ async function clauseArc() {
 			);
 			measure.hook(key, "__dest.killCarrier: the step's target was destroyed");
 		}
-		await flyToStation(page, bound.offer.reportAt);
-		measure.hook(key, "performJump");
-		measure.hook(key, "the docking computer docked the ship");
+		if (bound.offer.operand.entrusted === false)
+			await buyForOrder(key, bound.offer);
+		else await fly(key, bound.offer.reportAt);
 		await handOverAndReport(page, bound.offer.id);
 		lastStep = bound.offer.id;
 		arc = await page.evaluate((id) => window.__dest.arcState(id), offer.id);
@@ -1125,6 +1406,61 @@ const plan = [
 	["death", clauseDeath],
 ];
 
+async function prepare() {
+	const log = [];
+	const hooks = new Set();
+	const say = (line) => log.push(line);
+	let looked = await findStock(page, {
+		kinds: ["docking-computer"],
+		slots: ["u1", "u2", "u3"],
+		systems: 12,
+	});
+	if (looked.found === null) {
+		await advanceClock(page, 1800);
+		hooks.add("the clock advanced one market epoch for a fresh stock");
+		looked = await findStock(page, {
+			kinds: ["docking-computer"],
+			slots: ["u1", "u2", "u3"],
+			systems: 12,
+		});
+	}
+	const found = looked.found;
+	if (found === null) {
+		say(
+			`no docking computer a courier's utility slots take is on sale at ${looked.searched.length} station stock(s) in reach; every berth this run enters is hand-flown (${[...hooks].join(", ") || "no other stand-in"})`,
+		);
+		return { lines: log, bought: false };
+	}
+	const ledger = await readLedger(page);
+	if (ledger.credits < found.priceCr) {
+		const work = await workForCredits(page, found.priceCr, { rounds: 24 });
+		if (work.rounds.length > 0)
+			hooks.add(
+				`${work.rounds.length} cargo run(s) flown to pay for it, every berth hand-flown`,
+			);
+		if (!work.reached) {
+			say(
+				`worked ${work.rounds.length} cargo run(s) to ${work.credits} Cr, short of the ${found.priceCr} Cr ${found.candidateId} at ${found.stationName} (${found.systemName}); every berth stays hand-flown (${[...hooks].join(", ") || "no other stand-in"})`,
+			);
+			return { lines: log, bought: false };
+		}
+	}
+	const flown = await flyToStation(
+		page,
+		`${found.systemIndex}:${found.stationId}`,
+	);
+	if (flown.jump.jumped) hooks.add("performJump");
+	hooks.add(flown.dock.hook);
+	const bought = await buyCandidate(page, found.slot, found.candidateId);
+	hooks.add("the Equipment tab's BUY control");
+	const fitted = await page.evaluate(() => window.__seelite.hasDockingComputer);
+	if (fitted) useDockMode("computer");
+	say(
+		`docking computer ${fitted ? "bought" : "not fitted"}: ${found.candidateId} in ${found.slot} at ${found.stationName} (${found.systemName}) for ${found.priceCr} Cr, ${bought.credits ?? "?"} Cr left; berths before it were hand-flown, berths after it ${fitted ? "by computer" : "hand-flown too"} (${[...hooks].join(", ")})`,
+	);
+	return { lines: log, bought: fitted };
+}
+
 const waitOutHeat = async (key) => {
 	const heat = await page.evaluate(() => {
 		const g = window.__seelite;
@@ -1148,11 +1484,19 @@ const waitOutHeat = async (key) => {
 	return after;
 };
 
+let preparation = {
+	lines: ["the run did not reach its preparation"],
+	bought: false,
+};
 try {
-	let first = true;
+	preparation = await prepare().catch((error) => ({
+		lines: [
+			`the docking computer preparation threw: ${String(error).slice(0, 200)}`,
+		],
+		bought: false,
+	}));
 	for (const [key, run] of plan) {
 		if (!which(key)) continue;
-		first = false;
 		if (key === "courier" && measure.results.get("offence").status === "met")
 			await waitOutHeat("courier");
 		await run().catch((error) => fail(key, error));
@@ -1165,6 +1509,7 @@ try {
 		query: boot.query,
 		ms: Date.now() - started,
 		hooks: measure.hooks,
+		preparation: preparation.lines,
 	});
 	console.log(text);
 	await browser.close();

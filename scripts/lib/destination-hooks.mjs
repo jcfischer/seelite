@@ -182,83 +182,299 @@ export async function installDestinationHooks() {
 					),
 			};
 		},
-		async dock(stationId) {
-			const g2 = window.__seelite;
-			const { migrateEquipment, equipmentNames } = await import(
-				"/src/loadout.ts"
+		async hold() {
+			const { fittedCapacity } = await import("/src/loadout.ts");
+			const cargo = { ...g.commander.cargo };
+			const capacity = fittedCapacity(
+				g.commander.hull,
+				g.commander.loadout,
+			).holdT;
+			const used = Object.values(cargo).reduce(
+				(sum, tonnes) => sum + tonnes,
+				0,
 			);
-			if (!g2.world.system.contents.stations.some((st) => st.id === stationId))
-				return {
-					phase: g2.dockPhase,
-					stationId: g2.dockedAt,
-					missing: true,
-					system: g2.world.system.record.index,
-				};
-			const fitComputer = () => {
-				if (g2.hasDockingComputer) return;
-				g2.commander = {
-					...g2.commander,
-					loadout: {
-						...migrateEquipment(g2.commander.hull, [
-							...equipmentNames(g2.commander.loadout ?? {}),
-							g2.dockingComputerName,
-						]).loadout,
-						...Object.fromEntries(
-							Object.entries(g2.commander.loadout ?? {}).filter(
-								([, m]) => m.module === "cargo-scoop",
-							),
-						),
-					},
-				};
+			return {
+				capacity,
+				used,
+				free: Math.round((capacity - used) * 1000) / 1000,
+				cargo,
 			};
-			const place = async () => {
-				const snap = g2.dockingSnapshot(stationId);
-				await window.__viewAlongAxis(stationId, snap.planeKm + 4.5, {
-					comoving: true,
+		},
+		async fieldSystems(limit) {
+			const { systemFields } = await import("/src/asteroid-field.ts");
+			const { generateContents } = await import("/src/system.ts");
+			const here = g.world.system.record;
+			const out = [];
+			for (const record of g.world.galaxy.systems
+				.filter((system) => system.galaxy === here.galaxy)
+				.map((system) => ({
+					record: system,
+					dist: len(sub(system.pos, here.pos)),
+				}))
+				.sort((a, b) => a.dist - b.dist)
+				.slice(0, limit)) {
+				const contents = generateContents(record.record);
+				const fields = systemFields(record.record, contents);
+				out.push({
+					systemIndex: record.record.index,
+					systemName: record.record.name,
+					distLy: record.dist,
+					charted: fields.some((plan) => plan.profile === "charted"),
+					refinery:
+						contents.stations.find((s) => s.type === "refinery") ?? null,
 				});
+			}
+			return out.map(({ refinery, ...rest }) => ({
+				...rest,
+				refineryId: refinery?.id ?? null,
+				refineryName: refinery?.name ?? null,
+				refineryLocalId: refinery?.localCarrierId ?? null,
+			}));
+		},
+		async mineOre(want = 2) {
+			const A = await import("/src/asteroid-field.ts");
+			const S = await import("/src/rock-survey.ts");
+			const T = await import("/src/rock-target.ts");
+			for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
+				if (g.dockPhase === "docked") g.launch();
+				g.skipDockTraversal();
+				g.step(dt);
+			}
+			if (g.dockPhase !== "flying")
+				return { launched: false, phase: g.dockPhase };
+			const heldClock = g.clockHeld;
+			g.clockHeld = true;
+			try {
+				const draw =
+					g.fields.find((field) => field.plan.profile === "charted") ??
+					g.fields[0] ??
+					null;
+				if (!draw)
+					return {
+						launched: true,
+						fields: g.fields.length,
+						rock: null,
+					};
+				const contentsOf = (candidate) =>
+					S.rockContents(
+						g.world.system.record.seed,
+						draw.plan.slot,
+						draw.plan.profile,
+						candidate,
+					);
+				const plenty = new Set(["silicate", "metallic"]);
+				const rock = draw.rocks
+					.filter((candidate) => contentsOf(candidate).surfaceT > 0)
+					.sort((a, b) => {
+						const rich = (entry) =>
+							plenty.has(contentsOf(entry).family) ? 1 : 0;
+						return rich(b) - rich(a) || b.radiusKm - a.radiusKm;
+					})[0];
+				if (!rock)
+					return {
+						launched: true,
+						fields: g.fields.length,
+						rocks: draw.rocks.length,
+						rock: null,
+					};
+				const id = T.rockTargetId(draw.plan, rock.slot);
+				const away = { x: 0.6, y: 0.48, z: 0.64 };
+				const standOff = async (km) => {
+					const pose = A.rockPose(draw.plan, rock, g.world.gameTime);
+					await window.__placeShipAt(
+						{
+							x: pose.pos.x + away.x * (rock.radiusKm + km),
+							y: pose.pos.y + away.y * (rock.radiusKm + km),
+							z: pose.pos.z + away.z * (rock.radiusKm + km),
+						},
+						pose.vel,
+					);
+					const V = g.nearScene.position.constructor;
+					g.orientation.setFromUnitVectors(
+						new V(0, 0, -1),
+						new V(-away.x, -away.y, -away.z),
+					);
+					g.targetId = id;
+					await new Promise((resolve) => requestAnimationFrame(resolve));
+					await new Promise((resolve) => requestAnimationFrame(resolve));
+				};
+				g.view = "cockpit";
+				g.setHeadLook("forward");
+				await standOff(2);
+				const dwellS = g.surveyState()?.figures?.dwellS ?? 0;
+				for (let s = 0; s < dwellS + 1; s += dt) g.step(dt);
+				const surveyed = g.surveyState()?.row ?? null;
+				g.holdKey(" ");
+				for (let s = 0; s < 600 && g.miningLog.released < want; s += dt) {
+					g.step(dt);
+					if (Math.round(s / 2) !== Math.round((s - dt) / 2)) await standOff(1);
+				}
+				g.releaseKey(" ");
+				const released = g.miningLog.released;
+				const carried = () =>
+					Object.entries(g.commander.cargo).reduce(
+						(sum, [, tonnes]) => sum + tonnes,
+						0,
+					);
+				for (let attempt = 0; attempt < 200 && carried() < want; attempt++) {
+					const fragment = g.fragmentPlaces().find((place) => place.ore);
+					if (!fragment) {
+						for (let i = 0; i < 3; i++) g.step(dt);
+						continue;
+					}
+					await window.__placeShipAt(fragment.pos, fragment.vel);
+					for (let i = 0; i < 3; i++) g.step(dt);
+				}
+				const oreName =
+					Object.entries(g.commander.cargo).find(
+						([, tonnes]) => tonnes > 0,
+					)?.[0] ?? null;
+				return {
+					launched: true,
+					systemName: g.world.system.record.name,
+					fields: g.fields.length,
+					profile: draw.plan.profile,
+					rocks: draw.rocks.length,
+					rockId: id,
+					radiusKm: rock.radiusKm,
+					deepT: contentsOf(rock).deepT,
+					surfaceT: contentsOf(rock).surfaceT,
+					surveyed: surveyed !== null,
+					released,
+					taken: g.miningLog.taken,
+					oreName,
+					hold: { ...g.commander.cargo },
+				};
+			} finally {
+				g.clockHeld = heldClock;
+			}
+		},
+		async refineryReady() {
+			const W = await import("/src/world-state.ts");
+			const C = await import("/src/capability-slots.ts");
+			const Sim = await import("/src/sim.ts");
+			const station = g.world.system.contents.stations.find(
+				(candidate) => candidate.type === "refinery",
+			);
+			if (!station) return { station: false };
+			const galaxy = g.world.system.record.galaxy;
+			const key = C.capabilitySlots(g.world.system.record.index, station).find(
+				(slot) => slot.service === "exclusive",
+			).key;
+			const from = g.world.gameTime;
+			let at = from;
+			if (
+				!W.capabilityAvailability(g.commerceWorld, galaxy, key, at).operational
+			) {
+				at = W.capabilityAvailability(
+					g.commerceWorld,
+					galaxy,
+					key,
+					at,
+				).naturalEnd;
+				Sim.advanceWorldClock(g.world, at - from);
+				g.adoptWorld(W.advanceTo(g.commerceWorld, at));
+			}
+			g.stationConsoleRevision++;
+			g.updateCockpit();
+			return {
+				station: true,
+				stationName: station.name,
+				waitedS: Math.round(at - from),
+				operational: W.capabilityAvailability(
+					g.commerceWorld,
+					galaxy,
+					key,
+					g.world.gameTime,
+				).operational,
 			};
-			for (let i = 0; i < 900 && g2.dockPhase !== "flying"; i++) {
+		},
+		async handDock(stationId, standoffKm = 6) {
+			const g2 = window.__seelite;
+			const body = g2.world.system.byId.get(stationId);
+			if (!body) return { missing: true, phase: g2.dockPhase };
+			for (let i = 0; i < 60 * 1800 && g2.dockPhase !== "flying"; i++) {
 				if (g2.dockPhase === "docked") g2.launch();
 				g2.skipDockTraversal();
-				g2.step(1 / 60);
+				g2.step(dt);
 			}
 			if (g2.dockPhase !== "flying")
-				return { phase: g2.dockPhase, stationId: g2.dockedAt, stuck: true };
-			await place();
+				return { phase: g2.dockPhase, stuck: true };
+			const seen = g2.dockingSnapshot(stationId);
+			if (!seen) return { missing: true, phase: g2.dockPhase };
+			const at = (rel) => ({
+				x: body.pos.x + rel.x,
+				y: body.pos.y + rel.y,
+				z: body.pos.z + rel.z,
+			});
+			g2.world.ship.pos = at(
+				add(
+					scale(seen.axis, seen.planeKm + standoffKm),
+					scale(seen.reference, 0),
+				),
+			);
+			g2.world.ship.vel = { ...g2.stationVelocity(stationId) };
+			g2.regime = "normal";
+			g2.setThrottle(0);
+			g2.rates = { pitch: 0, yaw: 0, roll: 0 };
 			g2.targetId = stationId;
-			let refusal = null;
-			for (let attempt = 0; attempt < 60; attempt++) {
-				if (g2.dockPhase === "docked") break;
-				const requested = g2.requestDockingClearance();
-				refusal = requested.state?.clearance ?? null;
-				if (refusal?.kind === "granted") break;
-				for (let i = 0; i < 60; i++) g2.step(1 / 60);
-				if (attempt % 10 === 9) await place();
-			}
-			if (refusal?.kind === "granted") {
-				fitComputer();
-				if (!g2.dockingComputer.engaged) g2.toggleDockingComputer();
-				for (let i = 0; i < 60 * 240; i++) {
-					g2.step(1 / 60);
-					const now = g2.dockingSnapshot(stationId);
-					if (now.dockPhase === "docked") break;
-					if (now.dockPhase === "flying" && !now.computerEngaged) {
-						if (!now.grantLive) g2.requestDockingClearance();
-						fitComputer();
-						if (!g2.dockingComputer.engaged) g2.toggleDockingComputer();
-					}
+			const { COMPUTER_RUN_IN_MAX_KMS } = await import("/src/docking.ts");
+			const stationVel = g2.stationVelocity(stationId);
+			let cleared = null;
+			for (let attempt = 0; attempt < 4; attempt++) {
+				g2.world.ship.pos = at(
+					scale(seen.axis, seen.planeKm + standoffKm / (attempt + 1)),
+				);
+				g2.world.ship.vel = { ...stationVel };
+				g2.regime = "normal";
+				g2.setThrottle(0);
+				g2.rates = { pitch: 0, yaw: 0, roll: 0 };
+				g2.targetId = stationId;
+				g2.lastEntry = null;
+				g2.resetDock();
+				cleared = g2.requestDockingClearance();
+				g2.dockingComputer.disengage();
+				if (cleared.state?.clearance?.kind !== "granted") {
+					g2.step(dt);
+					continue;
 				}
+				for (let i = 0; i < 400 / dt; i++) {
+					const snap = g2.dockingSnapshot(stationId);
+					if (!snap) break;
+					g2.world.ship.pos = at(scale(snap.axis, snap.axialKm));
+					g2.setAttitude(scale(snap.axis, -1), snap.basis.up);
+					g2.setThrottle(COMPUTER_RUN_IN_MAX_KMS / g2.assistCapKms);
+					g2.step(dt);
+					if (g2.lastEntry || g2.dockPhase === "docked") break;
+				}
+				if (g2.lastEntry?.docked === true || g2.dockPhase === "docked") break;
+				for (let i = 0; i < 30; i++) g2.step(dt);
+			}
+			for (let i = 0; i < 60 * 240 && g2.dockPhase !== "docked"; i++) {
+				g2.skipDockTraversal();
+				g2.step(dt);
 			}
 			g2.setHeadLook("forward");
 			g2.updateCockpit();
+			const after = g2.dockingSnapshot(stationId);
 			return {
 				phase: g2.dockPhase,
 				stationId: g2.dockedAt,
-				refusal: refusal?.kind === "granted" ? null : refusal,
+				clearance: cleared.state?.clearance?.kind ?? null,
+				rangeKm: after?.rangeKm ?? null,
+				computerEngaged: g2.dockingComputer.engaged,
+				entry: g2.lastEntry
+					? {
+							docked: g2.lastEntry.docked,
+							repelled: g2.lastEntry.repelled ?? null,
+							barged: g2.lastEntry.barged ?? false,
+							checks: g2.lastEntry.evaluation?.checks ?? null,
+						}
+					: null,
 			};
 		},
 		relayBeside(km) {
-			for (let i = 0; i < 3600 && g.dockPhase !== "flying"; i++) {
+			for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
 				if (g.dockPhase === "docked") g.launch();
 				g.skipDockTraversal();
 				g.step(1 / 60);
@@ -345,7 +561,14 @@ export async function installDestinationHooks() {
 				untetherable: 0,
 				noStation: 0,
 				distance: 0,
+				noHearer: 0,
 			};
+			const berths = () =>
+				g.world.system.contents.stations.map((station) => ({
+					key: `${g.world.system.record.index}:${station.localCarrierId}`,
+					pos: g.world.system.byId.get(station.id)?.pos ?? station.pos,
+					type: station.type,
+				}));
 			const scan = () => {
 				for (const route of g.trafficRoutes) {
 					if (!g.trafficContacts.has(route.key)) continue;
@@ -384,11 +607,22 @@ export async function installDestinationHooks() {
 						continue;
 					}
 					const km = len(sub(body.pos, route.pos));
-					if (km < body.radiusKm * 4 || km > g.units.NEAR_FAR_KM * 0.5) {
+					if (km < body.radiusKm * 4) {
 						tally.distance++;
 						continue;
 					}
-					return { key: route.key, stationId: body.id, km, standing: now };
+					const heard = distress.stationsInEarshot(berths(), route.pos);
+					if (heard.length === 0) {
+						tally.noHearer++;
+						continue;
+					}
+					return {
+						key: route.key,
+						stationId: body.id,
+						km,
+						standing: now,
+						heard,
+					};
 				}
 				return null;
 			};
@@ -514,6 +748,9 @@ export async function installDestinationHooks() {
 				standing: g.legalStanding(),
 				stations: readout.stations.map((st) => ({
 					id: st.id,
+					localCarrierId:
+						g.world.system.contents.stations.find((s) => s.id === st.id)
+							?.localCarrierId ?? st.id,
 					type: st.type,
 					witnessed: st.witnessed,
 					pos: st.pos,
