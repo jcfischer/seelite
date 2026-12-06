@@ -499,11 +499,11 @@ export async function workForCredits(page, target, { rounds = 12 } = {}) {
 		const ledger = await readLedger(page);
 		if (ledger.credits >= target)
 			return { reached: true, credits: ledger.credits, rounds: log };
-		const offers = (await readOffers(page)).filter(
-			(offer) => offer.family === "courier" || offer.family === "procurement",
+		const next = (await readOffers(page)).find(
+			(offer) =>
+				(offer.family === "courier" || offer.family === "procurement") &&
+				offer.operand?.entrusted !== false,
 		);
-		const usable = offers.find((offer) => offer.operand?.entrusted !== false);
-		const next = usable ?? offers[0];
 		if (!next) {
 			await advanceClock(page, 1800);
 			log.push({ round, paid: 0, note: "no cargo offer on the board" });
