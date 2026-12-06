@@ -377,7 +377,7 @@ function migrateArcRequests(raw: unknown, version: number): unknown {
  * ### `requests`
  *
  * The live request journal (#411); stored atomically with credits, so a
- *  reward and the commitment it settled cannot come back from different
+ *  payout and the commitment it settled cannot come back from different
  *  snapshots.
  *
  * ### `state`

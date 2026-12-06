@@ -46,7 +46,7 @@ import {
 function legacySaveFixture(raw: unknown): any {
 	const o = structuredClone(raw) as any;
 	delete o.commander.state.accounting;
-	delete o.commander.requests.arcsById;
+	delete o.commander.requests?.arcsById;
 	o.world.worldSchemaVersion = 3;
 	for (const env of o.world.galaxies) delete env.capabilityTime;
 	const { integrity: old, ...worldBody } = o.world;
@@ -738,12 +738,6 @@ describe("the arc journal in the save (node #1342)", () => {
 });
 
 describe("legacy request journals", () => {
-	const withoutRequests = (raw: any) => {
-		const { integrity: _, ...body } = raw;
-		delete body.commander.requests;
-		return { ...body, integrity: fnv1a(JSON.stringify(body)) };
-	};
-
 	const legacy = (version: 2 | 3, requests?: unknown) => {
 		const raw = serializeSave({ world: world(), commander: commander() });
 		return resealed(raw, (body) => {
@@ -761,9 +755,7 @@ describe("legacy request journals", () => {
 	};
 
 	test("schema 2 reads as an empty journal", () => {
-		expect(
-			parseSave(withoutRequests(legacy(2, {}))).commander.requests,
-		).toEqual(emptyRequests());
+		expect(parseSave(legacy(2)).commander.requests).toEqual(emptyRequests());
 	});
 
 	test("schema 3 migrates an empty journal and refuses a populated one", () => {

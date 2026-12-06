@@ -99,5 +99,5 @@ the implementation commit. This internal change is not a major change under
 `src/changelog.ts` and adds no public changelog entry.
 
 Deleted comments carried references to nodes #46, #89, #183, #411, #443, #453,
-#554, #926 and #936. Their constraints are mapped above; schema-history and
+#554, #926 and #936. Their constraints are mapped above; schema-version notes and
 exported API references remain in the source.
