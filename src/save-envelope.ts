@@ -20,36 +20,6 @@ import {
 	migrateEquipment,
 	type Loadout,
 } from "./loadout";
-/**
- * #89's D5: a save is `{ world, commander }` in one envelope under one hash.
- *
- * `WorldState` keeps the world-only scope `persistent-world-state.md` §1
- * ratified for it. Everything the *player* is — credits, cargo, equipment,
- * tank, hull, where they are, what they are docked at, the drive charge, and
- * the permadeath flag — sits beside it rather than inside it, because folding
- * it in would widen a ratified model for a structural reason and cost a
- * `WORLD_SCHEMA_VERSION` bump that says nothing about the domain.
- *
- * **The hash spans both halves.** §9.9 forbids one snapshot's clock beside
- * another's state; the same graft across the commander boundary — this world,
- * that commander's credits — is forbidden by the same mechanism rather than by
- * a second rule. A hash per half would permit exactly it.
- *
- * ## What the commander record carries that #89 did not list
- *
- * #89 named four fields with no typed home: the galaxy index, the system
- * index, the docked-at carrier key and the drive charge. Writing the loader
- * turns up a fifth category it could not have seen, because #89 decided a
- * cadence rather than a load path: **a `live` record is written mid-flight,
- * and a ship in flight has a position, a velocity, an attitude and a regime.**
- * Restoring at a fixed place instead would silently teleport a player who saved
- * on a cruise leg. So `flight` is carried, and it is the same category as the
- * four: renderer session state with nowhere typed to live.
- *
- * The attitude is four bare numbers rather than a quaternion type. This module
- * is in the sim tier and imports no Three.js — `src/main.ts` is the one place
- * that knows a `THREE.Quaternion`, and it converts at the boundary.
- */
 
 import { type CarrierKey, isCarrierKey } from "./carrier-key";
 import { type FirstDayChoice, isFirstDayChoice } from "./first-day-choice";
@@ -161,19 +131,20 @@ import {
  * **11 adds the commander's own-sensor sweep ledger (node #482).** Older
  * records migrate empty; older readers must refuse rather than discard
  * learned rows.
- */
-/** 12 adds one commander death wreck. 13 replaces the flat equipment list
- * with a validated slot loadout and preserves typed fittings in the hold/wreck. */
-/** v14 adds module purchase cost; absent typed costs are conservatively list
- * price, while untyped legacy salvage remains zero-cost. No value is removed. */
-/**
+ *
+ * 12 adds one commander death wreck. 13 replaces the flat equipment list
+ * with a validated slot loadout and preserves typed fittings in the hold/wreck.
+ *
+ * v14 adds module purchase cost; absent typed costs are conservatively list
+ * price, while untyped legacy salvage remains zero-cost. No value is removed.
+ *
  * **15 gives a sweep pressure row its strength, and the cruise lanes as its
  * region where no outpost stands (node #769).** The strength is recorded at
  * observation, like the region, so a stale row keeps the strength it was read
  * at. An 11–14 pressure row keeps its region as observed and loads with a
  * `null` strength; one carrying either new field was assembled
- * (`parseSweepReadings`, `SWEEP_STRENGTH_SCHEMA`). */
-/**
+ * (`parseSweepReadings`, `SWEEP_STRENGTH_SCHEMA`).
+ *
  * **16 adds `commander.txSeq` (#936 D4, built by node #943)** — the one
  * transaction sequence number a durable gameplay commit moves by exactly one.
  * A v15 and older record loads with `txSeq: 0` and may not carry the key
@@ -183,8 +154,7 @@ import {
  * a sequence number that cannot be compared is worse than a refused save.
  * No history of operations is stored: the record grows by a few bytes and the
  * bound is fixed (#936 D4).
- */
-/**
+ *
  * **18 adds world capability timing.** Version 17 and earlier keep their original
  * outer and nested hashes until validation, then migrate the world to schema 4.
  *
@@ -196,8 +166,7 @@ import {
  * whose pilot sold the scoop is not granted another. A record older than 17
  * may not carry `scoopNotice`, and a 17 record carries it only as `true`
  * (`LEGACY_SCHEMA_FORBIDS`).
- */
-/**
+ *
  * **22 admits the world's refinery queues (node #1195).** The queue lives in
  * the world rather than the commander, so the commander's shape does not move;
  * the envelope version is what says a record may carry a world schema 5. A 21
@@ -295,14 +264,6 @@ export const LEGACY_SCHEMA_FORBIDS: Readonly<
 	16: ["scoopNotice"],
 };
 
-/**
- * A version 3 record's journal, migrated or refused.
- *
- * Empty is the shipped case and migrates to an empty journal. Anything in it
- * was written by the retired DEV fixture trial, whose offers cannot be read as
- * #411's shape — so it is refused with its own sentence rather than being
- * silently dropped, which `missions-and-requests.md` §7 forbids.
- */
 const migrateV3Requests = (raw: unknown): RequestsState => {
 	const journal = raw as { byId?: unknown; leadsById?: unknown } | null;
 	const populated = (x: unknown) =>
@@ -314,33 +275,6 @@ const migrateV3Requests = (raw: unknown): RequestsState => {
 	return emptyRequests();
 };
 
-/**
- * A version 4 journal's offers, lifted onto #440's operand.
- *
- * **The refusal is here rather than in `LEGACY_SCHEMA_FORBIDS`, and that is a
- * correction to #453's own text.** That table is read against the *commander*
- * object (`parseCommander` below), and `operand` lives three levels down on an
- * offer — an entry of `{ 4: ["operand"] }` would never fire, and a green row
- * beside it would be a check that cannot fail. The rule the table states for
- * `2` is the right rule; this is the only place that can apply it to a field
- * inside the journal.
- *
- * **The three flat keys are deleted, not merely superseded.** `offerOf` copies
- * a validated offer by spread, so a `goodName` left beside the operand rides
- * through the load and out into the next write — a version 5 record carrying
- * version 4's fields, which no version identifies.
- *
- * **It reshapes, and it refuses exactly one thing** — an offer that already
- * carries `operand`, the paragraph above's rule. Everything else about the
- * shape is `parseRequests`'s, so a reader looking for where a v4 record is
- * rejected finds one case here and the rest there. An earlier version of this
- * paragraph said it "does not validate" three lines below a `fail`, which is
- * the claim a caller would have read as *this cannot throw*.
- *
- * Total over **well-formed** v4 offers: every v4 family is `courier` or
- * `procurement` and both move cargo, so no genuine v4 record loses its
- * operand here.
- */
 const migrateV4Requests = (raw: unknown): WireValue => {
 	if (raw === null || typeof raw !== "object") return raw as WireValue;
 	const journal = raw as Record<string, unknown>;
@@ -360,10 +294,7 @@ const migrateV4Requests = (raw: unknown): WireValue => {
 	): WireValue => {
 		if (container === null || typeof container !== "object")
 			return container as WireValue;
-		// **A null prototype, because the keys are a save's.** `JSON.parse`
-		// makes `__proto__` an own key, and assigning it on an ordinary object
-		// reaches `Object.prototype`'s setter instead of storing a row — the
-		// offer would vanish here rather than be refused by `parseRequests`.
+
 		const out: Record<string, unknown> = Object.create(null);
 		for (const [id, row] of Object.entries(
 			container as Record<string, unknown>,
@@ -385,27 +316,46 @@ const migrateV4Requests = (raw: unknown): WireValue => {
  *  than imported from the renderer: the save's vocabulary is the save's. */
 export type SavedRegime = "normal" | "cruise";
 
-/** Where the ship is and what it is doing, at the instant of the write. */
+/**
+ * Where the ship is and what it is doing, at the instant of the write.
+ *
+ * ### `pos`
+ *
+ * Sim-space kilometres, float64 — `sim.ts`'s `Ship.pos`.
+ *
+ * ### `vel`
+ *
+ * Kilometres per second.
+ *
+ * ### `orientation`
+ *
+ * Attitude as `[x, y, z, w]`. Not a `THREE.Quaternion`: see `SaveEnvelope`.
+ *
+ * ### `throttle`
+ *
+ * The commanded throttle, 0…1.
+ *
+ * **Load-bearing in cruise and not merely cosmetic.** The engage sets it to
+ * 1 beside the regime, and `stepCruise` reads it every frame: a restore that
+ * set `regime` alone flew the leg at zero and wrote the ship's velocity to a
+ * stop on the first frame, which reads as a save that lost the leg rather
+ * than as a missing field.
+ *
+ * ### `rates`
+ *
+ * Pitch, yaw and roll rates, radians per second, in the hull's own axes
+ *  (`sim.ts`'s `Angular`). Since version 8 (#619).
+ */
 export interface SavedFlight {
-	/** Sim-space kilometres, float64 — `sim.ts`'s `Ship.pos`. */
 	pos: readonly [number, number, number];
-	/** Kilometres per second. */
+
 	vel: readonly [number, number, number];
-	/** Attitude as `[x, y, z, w]`. Not a `THREE.Quaternion`: see the header. */
+
 	orientation: readonly [number, number, number, number];
 	regime: SavedRegime;
-	/**
-	 * The commanded throttle, 0…1.
-	 *
-	 * **Load-bearing in cruise and not merely cosmetic.** The engage sets it to
-	 * 1 beside the regime, and `stepCruise` reads it every frame: a restore that
-	 * set `regime` alone flew the leg at zero and wrote the ship's velocity to a
-	 * stop on the first frame, which reads as a save that lost the leg rather
-	 * than as a missing field.
-	 */
+
 	throttle: number;
-	/** Pitch, yaw and roll rates, radians per second, in the hull's own axes
-	 *  (`sim.ts`'s `Angular`). Since version 8 (#619). */
+
 	rates: readonly [number, number, number];
 }
 
@@ -417,55 +367,119 @@ function migrateArcRequests(raw: unknown, version: number): unknown {
 	return { ...journal, arcsById: {} };
 }
 
-/** The player half of a save. */
+/**
+ * The player half of a save.
+ *
+ * ### `sweepReadings`
+ *
+ * Dated own-sensor regions, never discovery or request commitments.
+ *
+ * ### `requests`
+ *
+ * The live request journal (#411); stored atomically with credits, so a
+ *  payout and the commitment it settled cannot come back from different
+ *  snapshots.
+ *
+ * ### `state`
+ *
+ * Credits, cargo, equipment, tank and hull — `station-commerce.ts`'s own
+ *  struct, unchanged, because commerce is what writes it.
+ *
+ * ### `dockedAt`
+ *
+ * The station the ship is parked in, or `null` in flight. A carrier key,
+ *  never a `Station.id`: an id is system-local and names one station in
+ *  every system in the galaxy.
+ *
+ * ### `chargeAu`
+ *
+ * The cruise reserve, AU (#10's second consumable).
+ *
+ * ### `permadeath`
+ *
+ * #89's D7 flag, written at creation and never edited afterwards.
+ *
+ * **Stated and not enforced.** A permadeath commander can be exported,
+ * copied to another slot, or kept alive by closing the tab inside the
+ * debounce window. Anyone determined can edit an exported JSON anyway, so
+ * enforcement would buy the appearance of rigour rather than rigour.
+ *
+ * ### `firstDay`
+ *
+ * #408 D4: New game's choice, written at creation and never edited.
+ *
+ * ### `txSeq`
+ *
+ * The transaction sequence number (#936 D4, node #943). A non-negative
+ * safe integer; a successful `SaveStore.commit` moves it by exactly one.
+ * An action records it when it is quoted or shown, and a commit whose
+ * recorded value is not the current one is refused as stale — which is
+ * also what refuses a second submission or collection. Legacy versions
+ * load at 0.
+ *
+ * ### `ladders`
+ *
+ * The three ladders' banked record (#183 D9). Beside `state` in the one
+ *  record, so a death's revert to `lastDocked` moves the credits and the
+ *  rungs together.
+ */
 export interface CommanderRecord {
-	/** Dated own-sensor regions, never discovery or request commitments. */
 	sweepReadings: SweepReading[];
-	/** The live request journal (#411); stored atomically with credits, so a
-	 *  reward and the commitment it settled cannot come back from different
-	 *  snapshots. */
+
 	requests: RequestsState;
-	/** Credits, cargo, equipment, tank and hull — `station-commerce.ts`'s own
-	 *  struct, unchanged, because commerce is what writes it. */
+
 	state: CommanderState;
 	galaxyIndex: number;
 	systemIndex: number;
-	/** The station the ship is parked in, or `null` in flight. A carrier key,
-	 *  never a `Station.id`: an id is system-local and names one station in
-	 *  every system in the galaxy. */
+
 	dockedAt: CarrierKey | null;
-	/** The cruise reserve, AU (#10's second consumable). */
+
 	chargeAu: number;
-	/**
-	 * #89's D7 flag, written at creation and never edited afterwards.
-	 *
-	 * **Stated and not enforced.** A permadeath commander can be exported,
-	 * copied to another slot, or kept alive by closing the tab inside the
-	 * debounce window. Anyone determined can edit an exported JSON anyway, so
-	 * enforcement would buy the appearance of rigour rather than rigour.
-	 */
+
 	permadeath: boolean;
-	/** #408 D4: New game's choice, written at creation and never edited. */
+
 	firstDay: FirstDayChoice;
-	/**
-	 * The transaction sequence number (#936 D4, node #943). A non-negative
-	 * safe integer; a successful `SaveStore.commit` moves it by exactly one.
-	 * An action records it when it is quoted or shown, and a commit whose
-	 * recorded value is not the current one is refused as stale — which is
-	 * also what refuses a second submission or collection. Legacy versions
-	 * load at 0.
-	 */
+
 	txSeq: number;
 	scoopNotice: boolean;
 	musicFirsts: readonly MusicFirst[];
-	/** The three ladders' banked record (#183 D9). Beside `state` in the one
-	 *  record, so a death's revert to `lastDocked` moves the credits and the
-	 *  rungs together. */
+
 	ladders: LadderRecord;
 	flight: SavedFlight;
 }
 
-/** The pair, as the store holds it. */
+/**
+ * The pair, as the store holds it.
+ *
+ * #89's D5: a save is `{ world, commander }` in one envelope under one hash.
+ *
+ * `WorldState` keeps the world-only scope `persistent-world-state.md` §1
+ * ratified for it. Everything the *player* is — credits, cargo, equipment,
+ * tank, hull, where they are, what they are docked at, the drive charge, and
+ * the permadeath flag — sits beside it rather than inside it, because folding
+ * it in would widen a ratified model for a structural reason and cost a
+ * `WORLD_SCHEMA_VERSION` bump that says nothing about the domain.
+ *
+ * **The hash spans both halves.** §9.9 forbids one snapshot's clock beside
+ * another's state; the same graft across the commander boundary — this world,
+ * that commander's credits — is forbidden by the same mechanism rather than by
+ * a second rule. A hash per half would permit exactly it.
+ *
+ * ## What the commander record carries that #89 did not list
+ *
+ * #89 named four fields with no typed home: the galaxy index, the system
+ * index, the docked-at carrier key and the drive charge. Writing the loader
+ * turns up a fifth category it could not have seen, because #89 decided a
+ * cadence rather than a load path: **a `live` record is written mid-flight,
+ * and a ship in flight has a position, a velocity, an attitude and a regime.**
+ * Restoring at a fixed place instead would silently teleport a player who saved
+ * on a cruise leg. So `flight` is carried, and it is the same category as the
+ * four: renderer session state with nowhere typed to live.
+ *
+ * The attitude is four bare numbers rather than a quaternion type. This module
+ * is in the sim tier and imports no Three.js — `src/main.ts` is the one place
+ * that knows a `THREE.Quaternion`, and it converts at the boundary.
+ */
 export interface SaveEnvelope {
 	world: WorldState;
 	commander: CommanderRecord;
@@ -475,15 +489,6 @@ const fail = (message: string): never => {
 	throw new Error(`save: ${message}`);
 };
 
-/**
- * A JSON value on the wire before it is validated (#46).
- *
- * The integrity hash has proved the bytes are self-consistent, not that they
- * are the shape the reader wants. The v4 migration passes through everything
- * it does not reshape and `parseRequests` is the validator, so a migrator
- * names this and nothing stronger — `unknown` said the same thing less
- * honestly about values a JSON store cannot hold at all.
- */
 type WireValue =
 	| string
 	| number
@@ -541,9 +546,7 @@ export const newCommanderRecord = (
 	txSeq: 0,
 	scoopNotice: false,
 	musicFirsts: [],
-	// A new game is paid for nothing it starts with: its own system is seeded
-	// (#183 D9's migration rule, applied to the start). The start station is
-	// not: its first dock, a guided start's included, earns one kind.
+
 	ladders: seededLadderRecord(
 		options.galaxyIndex ?? 0,
 		options.systemIndex ?? 0,
@@ -559,14 +562,6 @@ export const newCommanderRecord = (
 	},
 });
 
-// ---------------------------------------------------------------------------
-// Canonical form
-// ---------------------------------------------------------------------------
-
-/** Key order is the hash's input, so it is written out rather than spread:
- *  a spread carries whatever order the producer happened to build, and two
- *  equal saves would then hash differently. This is `world-state.ts`'s
- *  `canonicalEnvelope` rule applied across the boundary. */
 const canonicalCommander = (record: CommanderRecord) => {
 	const accounting =
 		record.state.accounting ??
@@ -594,9 +589,7 @@ const canonicalCommander = (record: CommanderRecord) => {
 					a.localeCompare(b),
 				),
 			),
-			// The entrusted lots are the cargo obligation, and §4 forbids
-			// settling one by losing it: a serializer that dropped them would
-			// hand the pilot the requester's goods across a reload.
+
 			entrustedByLotId: Object.fromEntries(
 				Object.entries(record.requests.entrustedByLotId).sort(([a], [b]) =>
 					a.localeCompare(b),
@@ -673,7 +666,6 @@ const canonicalCommander = (record: CommanderRecord) => {
 	};
 };
 
-/** A pre-9 world carrying a derelict domain was assembled, not saved. */
 const refuseDerelicts = (world: unknown, version: number): void => {
 	const galaxies = (world as { galaxies?: unknown } | null)?.galaxies;
 	if (!Array.isArray(galaxies)) return;
@@ -701,10 +693,6 @@ export const serializeSave = (save: SaveEnvelope): SaveRecordBody => {
 	};
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
 };
-
-// ---------------------------------------------------------------------------
-// Parsing
-// ---------------------------------------------------------------------------
 
 const asObject = (raw: unknown, what: string): Record<string, unknown> => {
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw))
@@ -749,9 +737,7 @@ const parseFlight = (raw: unknown, version: number): SavedFlight => {
 	const throttle = num(o, "throttle", "commander.flight");
 	if (throttle < 0 || throttle > 1)
 		fail(`commander.flight: ${throttle} is not a throttle`);
-	// Present from 8 and required there — an absent field is a truncated
-	// record — and refused below it, where a record carrying it was assembled
-	// rather than saved (`LEGACY_SCHEMA_FORBIDS`'s rule, one level down).
+
 	if (version < 8 && o.rates !== undefined)
 		fail(`commander.flight: rates is not a version ${version} field`);
 	const [rp, ry, rr] =
@@ -770,18 +756,13 @@ const parseCommander = (
 	raw: unknown,
 	now: number,
 	version: number,
-	/** The loaded world's §7 visited flags per galaxy — what a pre-7 record's
-	 *  ladders are seeded from, so a veteran is not paid for old places. */
+
 	visitedSystems: Readonly<Record<number, readonly number[]>>,
 ): CommanderRecord => {
 	const o = asObject(raw, "commander");
-	// `Partial` is what makes the `undefined` arm real to the compiler: typed as
-	// a total record it reads as dead code, and the next cleanup to trust the
-	// type would refuse every current-version record.
+
 	for (const key of LEGACY_SCHEMA_FORBIDS[version] ?? [])
 		if (o[key] !== undefined)
-			// The key is interpolated rather than named in prose: a second entry
-			// in the table would otherwise print a sentence about the first.
 			fail(`saveSchemaVersion ${version} cannot contain "${key}"`);
 	const state = asObject(o.state, "commander.state");
 	if (
@@ -800,12 +781,7 @@ const parseCommander = (
 		fail(`commander.state: ${String(hull)} is not a hull in the roster`);
 	const cargoRaw = asObject(state.cargo, "commander.state.cargo");
 	const cargo: Record<string, number> = {};
-	// **The name is checked here, not where it is read.** The quantity was
-	// validated and the key was not, so an unrecognised good survived the load
-	// and threw the first time something asked what unit it was in — which
-	// since #443 is the hold projection, on every console update while docked.
-	// A save boundary that admits a name nothing can price is the same class as
-	// a hull that is not in the roster, two checks above.
+
 	const goodNames = new Set(CARGO_COMMODITIES.map((good) => good.name));
 	for (const name of Object.keys(cargoRaw).sort()) {
 		const amount = cargoRaw[name];
@@ -885,9 +861,7 @@ const parseCommander = (
 		carried.push(...migrated.recoveredFittings);
 	}
 	const dockedAt = o.dockedAt;
-	// `undefined` is refused alongside a malformed key rather than read as
-	// "in flight": an absent field is a truncated record, and #89's obligation
-	// 5 says a truncation must not read as an absent row.
+
 	if (
 		dockedAt !== null &&
 		!(typeof dockedAt === "string" && isCarrierKey(dockedAt))
@@ -895,25 +869,14 @@ const parseCommander = (
 		fail(`commander: ${String(dockedAt)} is not a carrier key`);
 	if (typeof o.permadeath !== "boolean")
 		fail("commander: permadeath is not a boolean");
-	// A legacy record has no choice and loads as free — the forbids table above
-	// has already refused one that carries the key. A current record without it
-	// is truncated, and #89's obligation 5 says that must not read as free.
-	// **Keyed on the version that added it, not on "current".** When 7 made 6
-	// legacy, a `version !== SAVE_SCHEMA_VERSION` test here would have loaded
-	// every guided v6 commander as free.
+
 	const hasFirstDay = version >= 6;
 	if (hasFirstDay && !isFirstDayChoice(o.firstDay))
 		fail(`commander: firstDay ${String(o.firstDay)} is not guided or free`);
 	const firstDay: FirstDayChoice = hasFirstDay
 		? (o.firstDay as FirstDayChoice)
 		: "free";
-	// #936 D4. Below 16 the forbids table has already refused the key, so an
-	// older record loads at 0. At 16 an absent key is a truncation (refused,
-	// not read as 0 — #89's obligation 5), and a value that is not a
-	// non-negative safe integer is refused rather than trusted: the staleness
-	// gate that refuses a repeat submission compares this number, and one
-	// that cannot be compared — fractional, or past `Number.MAX_SAFE_INTEGER`
-	// where successive increments collide — is worse than a refused save.
+
 	if (version >= 16) {
 		if (!Number.isSafeInteger(o.txSeq))
 			fail(`commander: txSeq ${String(o.txSeq)} is not a whole safe integer`);
@@ -929,18 +892,7 @@ const parseCommander = (
 		loadout = granted.loadout;
 		scoopNotice = granted.owed;
 	}
-	// **Bounded, not merely finite — and bounded on both indices.** For a round
-	// the system index was checked only for being a non-negative integer while
-	// the comment claimed it covered "a system the galaxy does not have", so
-	// `systemIndex: 999` parsed cleanly and `restoreWorld` threw on it later.
-	// `isSystemIndex` is `world-state.ts`'s own range, exported rather than
-	// restated here: §7's visited domain and this field are the same 0..255.
-	//
-	// The harm is bounded rather than fatal — `main.ts` catches a restore that
-	// throws and starts fresh with a named fault — and that does not make the
-	// check optional. A record refused at the parser is one the player can still
-	// export under D9; one refused inside the constructor has already lost the
-	// reason it was refused.
+
 	const galaxyIndex = num(o, "galaxyIndex", "commander");
 	if (
 		!Number.isInteger(galaxyIndex) ||
@@ -951,9 +903,7 @@ const parseCommander = (
 	const systemIndex = num(o, "systemIndex", "commander");
 	if (!isSystemIndex(systemIndex))
 		fail(`commander: ${systemIndex} is not a system index`);
-	// #183 D9: an older record migrates at zero, seeded with where it has been. A
-	// current one without the key is truncated, and #89's obligation 5 says a
-	// truncation must not read as zero.
+
 	if (version >= 7 && o.ladders === undefined)
 		fail("commander: ladders is missing");
 	const ladders =
@@ -965,10 +915,7 @@ const parseCommander = (
 					(dockedAt as CarrierKey | null) ?? null,
 					visitedSystems,
 				);
-	// **A basis names a good aboard, and no more of it than is aboard.** The
-	// cargo check above is the model: a line for a good nothing can price, or
-	// for tonnes the hold does not carry, is a margin the pilot could be paid
-	// for goods that are not there.
+
 	for (const [good, line] of Object.entries(ladders.basis)) {
 		if (!goodNames.has(good))
 			fail(`commander.ladders.basis: ${good} is not a commodity`);
@@ -1007,24 +954,20 @@ const parseCommander = (
 	if (refundCr !== 0)
 		accounting = walletChange(accounting, signedMoney.fromNumber(refundCr));
 
+	let requests: RequestsState;
+	if (version === 2) {
+		requests = emptyRequests();
+	} else if (version === 3) {
+		requests = migrateV3Requests(o.requests);
+	} else {
+		let journal = o.requests;
+		if (version === 4) journal = migrateV4Requests(journal);
+		requests = parseRequests(migrateArcRequests(journal, version), now);
+	}
+
 	return {
-		sweepReadings: [], // Cross-galaxy provenance validation follows world parsing.
-		requests:
-			version === 2
-				? emptyRequests()
-				: version === 3
-					? migrateV3Requests(o.requests)
-					: // The lift runs **before** the validator rather than inside
-						// it: `parseRequests` knows one shape, the current one, and a
-						// validator that also read retired shapes would have to be
-						// re-read every time a version is added.
-						parseRequests(
-							migrateArcRequests(
-								version === 4 ? migrateV4Requests(o.requests) : o.requests,
-								version,
-							),
-							now,
-						),
+		sweepReadings: [],
+		requests,
 		state: {
 			credits: displayAmount(accounting.cash),
 			accounting,
@@ -1035,13 +978,7 @@ const parseCommander = (
 			cargo,
 			loadout,
 			...(carried.length ? { recoveredFittings: carried } : {}),
-			// **Clamped to the hull's tank, not refused** (#554). Every save
-			// before it filled to the courier's 7 LY whatever the hull, so a
-			// short-tank commander's record carries more fuel than the hull
-			// holds; that is a figure a rule moved under, not a corrupt record.
-			// A new record, so D8's untouched-on-disk rule is kept. The
-			// capacity is the fitted one, so a fitted tank's fuel survives a
-			// reload (#926).
+
 			fuelLy: Math.min(
 				num(state, "fuelLy", "commander.state"),
 				commanderFuelCapacityLy({ hull: hull as HullId, loadout }),
@@ -1051,8 +988,7 @@ const parseCommander = (
 		galaxyIndex,
 		systemIndex,
 		dockedAt: (dockedAt as CarrierKey | null) ?? null,
-		// Likewise the drive charge: every hull regenerated to the courier's
-		// 12 AU before #554, which a 10 AU hull does not hold.
+
 		chargeAu: Math.min(
 			num(o, "chargeAu", "commander"),
 			HULL_SPECS[hull as HullId].chargeAu,
@@ -1102,8 +1038,6 @@ export function parseSave(raw: unknown): SaveEnvelope {
 			!(LEGACY_SAVE_SCHEMA_VERSIONS as readonly number[]).includes(version))
 	)
 		fail(
-			// The reason alone: the player's sentence — left as it is, Export
-			// takes a copy — is `loadFault`'s, which the overlay puts first.
 			`saveSchemaVersion ${String(version)} is unsupported; expected ${[
 				SAVE_SCHEMA_VERSION,
 				...LEGACY_SAVE_SCHEMA_VERSIONS,
@@ -1119,18 +1053,14 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		world: o.world,
 		commander: o.commander,
 	};
-	// Hashed before either half is parsed, so a graft is reported as a graft
-	// rather than as whichever field the splice happened to break first.
+
 	if (integrity !== fnv1a(JSON.stringify(body)))
 		fail(
 			"integrity check failed — this save does not match its own checksum. " +
 				"It was edited, corrupted, or assembled from two saves; the hash " +
 				"cannot say which.",
 		);
-	// **Below 9 a world holds no derelict row.** The world parser reads an
-	// absent domain as empty whatever the version, because that is what keeps an
-	// old world's bytes equal to its hash; this is where the version that may
-	// carry one is enforced, as `flight.rates` is one level down.
+
 	if ((version as number) < 9) refuseDerelicts(o.world, version as number);
 	const worldVersion = asObject(o.world, "world").worldSchemaVersion;
 	let expectedWorldVersion = 5;
@@ -1186,9 +1116,7 @@ export function parseSave(raw: unknown): SaveEnvelope {
 					if (Object.hasOwn(container, "fitting"))
 						fail("legacy world contains typed fitting");
 	}
-	// Schema 2 at 7f1cfd3 is the supported pre-journal envelope. Verify its
-	// original hash above, then migrate a copy; the store retains its original
-	// until the normal complete-envelope transaction succeeds.
+
 	const commander = parseCommander(
 		o.commander,
 		world.gameTime,
@@ -1209,7 +1137,7 @@ export function parseSave(raw: unknown): SaveEnvelope {
 	];
 	const stationsBySystem = new Map<string, Map<string, string>>();
 	const galaxies = new Map<number, ReturnType<typeof generateGalaxy>>();
-	/** The generated station a reference names, or a refusal. */
+
 	const stationNameOf = (
 		ref: { galaxyIndex: number; carrierKey: CarrierKey },
 		what: string,
@@ -1244,17 +1172,8 @@ export function parseSave(raw: unknown): SaveEnvelope {
 			stationNameOf(arc.current.requester, "arc lead station");
 	}
 	for (const offer of offers) {
-		// Labels are presentation, not identity. Refresh the requester's name
-		// through the valid CarrierKey, so a naming-policy change cannot
-		// invalidate a save. **The rest of the offer is not refreshed**: its
-		// operands were bound from world state at offer time and pinned at
-		// acceptance (`missions-and-requests.md` §1), so re-deriving them here
-		// would rewrite the terms the pilot agreed to.
 		offer.requesterName = stationNameOf(offer.requester, "requester");
-		// **The report station is checked too, and for a sharper reason than
-		// the requester's**: `report` writes the world mark to `reportAt`, so a
-		// journal naming a station the generator never made would open a
-		// deficit row against a carrier key that does not exist.
+
 		offer.reportName = stationNameOf(offer.reportAt, "report station");
 	}
 	return { world, commander };

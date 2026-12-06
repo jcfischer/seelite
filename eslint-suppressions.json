@@ -3364,17 +3364,6 @@
       "count": 15
     }
   },
-  "src/save-envelope.ts": {
-    "no-nested-ternary": {
-      "count": 1
-    },
-    "seelite/no-comments": {
-      "count": 122
-    },
-    "seelite/no-stacked-docs": {
-      "count": 6
-    }
-  },
   "src/save-store.ts": {
     "seelite/no-comments": {
       "count": 270

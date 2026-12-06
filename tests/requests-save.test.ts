@@ -251,7 +251,10 @@ test("requester labels refresh by CarrierKey without rejecting or changing the s
 	const renamed = {
 		...structuredClone(LIVE.courier),
 		requesterName: "Made up",
+		reportName: "Also made up",
 	};
+	if (renamed.operand.kind !== "cargo") throw new Error("expected cargo offer");
+	renamed.operand.tonnes += 1;
 	commander.requests = requestAction(
 		commander.requests,
 		[renamed],
@@ -264,10 +267,37 @@ test("requester labels refresh by CarrierKey without rejecting or changing the s
 	const loaded = parseSave(raw);
 	const restored = loaded.commander.requests.byId[renamed.id].terms;
 	// The name comes back from the generator; the pinned terms do not move.
-	expect(restored.requesterName).toBe(LIVE.courier.requesterName);
-	expect(restored.requester).toEqual(LIVE.courier.requester);
-	expect(restored.rewardCr).toBe(LIVE.courier.rewardCr);
+	expect(restored).toEqual({
+		...renamed,
+		requesterName: LIVE.courier.requesterName,
+		reportName: LIVE.courier.reportName,
+	});
 	expect(JSON.stringify(raw)).toBe(before);
+});
+
+test("a valid requester cannot hide a nonexistent generated report station", () => {
+	const world = newWorld(42);
+	world.gameTime = 20;
+	const commander = newCommanderRecord("courier");
+	const invented = {
+		...structuredClone(LIVE.courier),
+		reportAt: {
+			galaxyIndex: 0,
+			carrierKey: carrierKey(0, "station-invented"),
+		},
+	};
+	const accepted = requestAction(
+		commander.requests,
+		[invented],
+		"accept",
+		invented.id,
+		requestCtx(invented.requester),
+	);
+	expect(accepted.ok).toBe(true);
+	commander.requests = accepted.state;
+	expect(() => parseSave(serializeSave({ world, commander }))).toThrow(
+		/Requests report station .* does not exist/,
+	);
 });
 
 test("every Commander write is the current schema and carries its journal", () => {
