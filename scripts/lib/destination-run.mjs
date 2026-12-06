@@ -284,7 +284,7 @@ export const jumpTo = (page, systemIndex) =>
 			if (jumped.failed)
 				return {
 					reached: false,
-					jumped: false,
+					jumped: hops.length > 0,
 					index: g.world.system.record.index,
 					notice: jumped.failed,
 				};
@@ -466,11 +466,12 @@ export async function flyOffer(page, offer) {
 			paid: 0,
 			before,
 		};
-	await flyToStation(page, offer.reportAt);
+	const flown = await flyToStation(page, offer.reportAt);
 	const settled = await handOverAndReport(page, offer.id);
 	const after = (await readLedger(page)).credits;
 	return {
 		accepted: true,
+		flown,
 		status: settled?.status ?? "missing",
 		paid: Math.round((after - before) * 100) / 100,
 		before,
@@ -480,17 +481,47 @@ export async function flyOffer(page, offer) {
 
 export async function ensureDocked(page) {
 	const phase = await page.evaluate(() => window.__seelite.dockPhase);
-	if (phase === "docked") return true;
+	if (phase === "docked") return null;
 	const stationId = await page.evaluate(() => {
 		const g = window.__seelite;
 		const stations = g.world.system.contents.stations;
 		const trade = stations.find((s) => s.type === "trade");
 		return (trade ?? stations[0])?.id ?? null;
 	});
-	if (!stationId) return false;
-	await dockAt(page, stationId);
-	return true;
+	if (!stationId) return null;
+	return dockAt(page, stationId);
 }
+
+async function cargoRound(page, round) {
+	const next = (await readOffers(page)).find(
+		(offer) =>
+			(offer.family === "courier" || offer.family === "procurement") &&
+			offer.operand?.entrusted !== false,
+	);
+	if (!next) {
+		await advanceClock(page, 1800);
+		return { round, paid: 0, note: "no cargo offer on the board" };
+	}
+	if (!(await openBoard(page)))
+		throw new Error("the station console has no Board tab to accept from");
+	return { round, id: next.id, ...(await flyOffer(page, next)) };
+}
+
+export const flownRuns = (rounds) =>
+	rounds.filter((round) => round.accepted).length;
+
+export const workHooks = (rounds, why) => {
+	const flown = flownRuns(rounds);
+	const idle = rounds.filter((round) => round.note).length;
+	return [
+		...(flown > 0 ? [`the pilot flew ${flown} cargo run(s) ${why}`] : []),
+		...(idle > 0
+			? [
+					`the clock advanced ${idle} market epoch(s) with no cargo offer on the board`,
+				]
+			: []),
+	];
+};
 
 export async function workForCredits(page, target, { rounds = 12 } = {}) {
 	const log = [];
@@ -499,21 +530,7 @@ export async function workForCredits(page, target, { rounds = 12 } = {}) {
 		const ledger = await readLedger(page);
 		if (ledger.credits >= target)
 			return { reached: true, credits: ledger.credits, rounds: log };
-		const next = (await readOffers(page)).find(
-			(offer) =>
-				(offer.family === "courier" || offer.family === "procurement") &&
-				offer.operand?.entrusted !== false,
-		);
-		if (!next) {
-			await advanceClock(page, 1800);
-			log.push({ round, paid: 0, note: "no cargo offer on the board" });
-			continue;
-		}
-		const cockpit = await openBoard(page);
-		if (!cockpit)
-			throw new Error("the station console has no Board tab to accept from");
-		const result = await flyOffer(page, next);
-		log.push({ round, id: next.id, ...result });
+		log.push(await cargoRound(page, round));
 	}
 	const ledger = await readLedger(page);
 	return {
@@ -529,20 +546,7 @@ export async function workForRung(page, ladder, rung, { rounds = 40 } = {}) {
 	await ensureDocked(page);
 	let ledger = await readLedger(page);
 	for (let round = 0; round < rounds && ledger.rungs[ladder] < rung; round++) {
-		const offers = (await readOffers(page)).filter(
-			(offer) =>
-				(offer.family === "courier" || offer.family === "procurement") &&
-				offer.operand?.entrusted !== false,
-		);
-		const next = offers[0];
-		if (!next) {
-			await advanceClock(page, 1800);
-			log.push({ round, note: "no cargo offer on the board" });
-			continue;
-		}
-		if (!(await openBoard(page)))
-			throw new Error("the station console has no Board tab to accept from");
-		log.push({ round, id: next.id, ...(await flyOffer(page, next)) });
+		log.push(await cargoRound(page, round));
 		ledger = await readLedger(page);
 	}
 	return {

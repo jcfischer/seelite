@@ -8,9 +8,9 @@ import {
 	ClauseSkipped,
 	createMeasure,
 	dockAt,
-	dockHook,
 	ensureDocked,
 	findStock,
+	flownRuns,
 	flyOffer,
 	flyToStation,
 	formatResults,
@@ -34,6 +34,7 @@ import {
 	useDockMode,
 	workForCredits,
 	workForRung,
+	workHooks,
 } from "./lib/destination-run.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import {
@@ -82,6 +83,12 @@ const fly = async (key, carrierKey) => {
 	if (flown.jump.jumped) measure.hook(key, "performJump");
 	measure.hook(key, flown.dock.hook);
 	return flown;
+};
+
+const hop = async (key, systemIndex) => {
+	const jump = await jumpTo(page, systemIndex);
+	if (jump.jumped) measure.hook(key, "performJump");
+	return jump;
 };
 
 const familiesOf = (offers) =>
@@ -133,9 +140,11 @@ async function clauseCourier() {
 	);
 	await openBoard(page);
 	const result = await flyOffer(page, offer);
-	measure.hook(key, "performJump");
-	measure.hook(key, "launch, with the traversal skipped");
-	measure.hook(key, dockHook());
+	if (result.flown) {
+		if (result.flown.jump.jumped) measure.hook(key, "performJump");
+		measure.hook(key, "launch, with the traversal skipped");
+		measure.hook(key, result.flown.dock.hook);
+	}
 	step(
 		key,
 		"reporting the Courier's cargo pays its reward",
@@ -157,8 +166,7 @@ async function clauseProcurement() {
 	let found = null;
 	for (const system of systems) {
 		if (found !== null) break;
-		const jump = await jumpTo(page, system.systemIndex);
-		measure.hook(key, "performJump");
+		const jump = await hop(key, system.systemIndex);
 		if (!jump.reached) continue;
 		const live = await page.evaluate(() =>
 			window.__seelite.world.system.contents.stations
@@ -381,8 +389,7 @@ async function clauseSalvage() {
 		key,
 		`the clock advanced ${(wait / 3600).toFixed(1)} h to the loss`,
 	);
-	await jumpTo(page, plan.nearest.systemIndex);
-	measure.hook(key, "performJump");
+	await hop(key, plan.nearest.systemIndex);
 	const home = await page.evaluate(
 		(slotKey) => window.__dest.salvageHome(slotKey),
 		plan.nearest.slotKey,
@@ -466,11 +473,12 @@ async function clauseSalvage() {
 		settled?.status === "completed",
 		`status ${settled?.status ?? "missing"}`,
 	);
-	const { after: left } = await sellHold(page);
-	measure.hook(
-		key,
-		`the wreck's other goods were sold at the Market (hold ${JSON.stringify(left)})`,
-	);
+	const others = await sellHold(page);
+	if (Object.keys(others.before).length > 0)
+		measure.hook(
+			key,
+			`the wreck's other goods were sold at the Market (${JSON.stringify(others.before)} → ${JSON.stringify(others.after)})`,
+		);
 	measure.met(key);
 }
 
@@ -505,14 +513,13 @@ async function clauseBounty() {
 		slot: found.slot,
 		wanted: (row) => row.kind === "long-range-scanner",
 	});
-	measure.hook(key, "the Equipment tab's BUY control");
 	step(
 		key,
 		"the Long-Range Scanner is bought and fitted",
 		bought.fitted === true,
 		`slot ${found.slot} holds ${bought.module ?? "nothing"}${bought.reason ? ` (${bought.reason})` : ""}; ${bought.credits ?? "?"} Cr left`,
 	);
-	const hunt = await findRelaySystem(page, boot);
+	const hunt = await findRelaySystem(key, boot);
 	step(
 		key,
 		"a system in reach has an active relay to hunt",
@@ -568,7 +575,7 @@ async function clauseBounty() {
 	measure.met(key);
 }
 
-async function findRelaySystem(page, boot) {
+async function findRelaySystem(key, boot) {
 	const systems = await nearbySystems(page, 16);
 	const ordered = [
 		...(systems.find((s) => s.systemIndex === boot.system)
@@ -577,13 +584,13 @@ async function findRelaySystem(page, boot) {
 		...systems.filter((s) => s.systemIndex !== boot.system),
 	];
 	for (const system of ordered) {
-		await jumpTo(page, system.systemIndex);
+		await hop(key, system.systemIndex);
 		const stationId =
 			system.stations.find((s) => s.type === "trade")?.stationId ??
 			system.stations[0]?.stationId ??
 			null;
 		if (stationId === null) continue;
-		await dockAt(page, stationId);
+		await dock(key, stationId);
 		const relay = await page.evaluate(
 			() => window.__seelite.relayReadout().active,
 		);
@@ -625,6 +632,7 @@ async function fundAndBuy({
 	travel,
 	onEpoch,
 	onWork,
+	onBuy,
 	rounds,
 }) {
 	let worked = 0;
@@ -649,6 +657,7 @@ async function fundAndBuy({
 		const { credits } = await readLedger(page);
 		if (credits >= row.priceCr) {
 			const bought = await buyDrawn(slot, row.id);
+			if (bought.clicked) onBuy();
 			if (!bought.refused || attempt === 3) return { ...bought, row, worked };
 			await advanceClock(page, 1800);
 			onEpoch(`past a refused purchase (${bought.reason})`);
@@ -663,7 +672,7 @@ async function fundAndBuy({
 		};
 		if (attempt === 3) return short;
 		const work = await workForCredits(page, row.priceCr, { rounds });
-		worked += work.rounds.length;
+		worked += flownRuns(work.rounds);
 		onWork(work);
 		if (!work.reached)
 			return {
@@ -681,11 +690,11 @@ const clauseBuy = (key, purchase) =>
 		travel: (at) => fly(key, at),
 		onEpoch: (why) =>
 			measure.hook(key, `the clock advanced one market epoch ${why}`),
-		onWork: () =>
-			measure.hook(
-				key,
-				"the pilot flew ordinary cargo work to pay for the module",
-			),
+		onWork: (work) => {
+			for (const line of workHooks(work.rounds, "to pay for the module"))
+				measure.hook(key, line);
+		},
+		onBuy: () => measure.hook(key, "the Equipment tab's BUY control"),
 	});
 
 async function buyDrawn(slot, candidateId) {
@@ -722,6 +731,7 @@ async function buyDrawn(slot, candidateId) {
 		const g = window.__seelite;
 		const fitted = g.commander.loadout?.[slot] ?? null;
 		return {
+			clicked: true,
 			fitted: fitted !== null,
 			slot,
 			module: fitted?.module ?? null,
@@ -733,8 +743,7 @@ async function buyDrawn(slot, candidateId) {
 async function clauseOffence() {
 	const key = "offence";
 	measure.start(key);
-	await jumpTo(page, boot.system);
-	measure.hook(key, "performJump");
+	await hop(key, boot.system);
 	await page.evaluate(() => {
 		const g = window.__seelite;
 		for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
@@ -772,8 +781,7 @@ async function clauseOffence() {
 			for (const system of (await nearbySystems(page, 3)).filter(
 				(entry) => entry.systemIndex !== boot.system,
 			)) {
-				await jumpTo(page, system.systemIndex);
-				measure.hook(key, "performJump");
+				await hop(key, system.systemIndex);
 				await page.evaluate(() => {
 					const g = window.__seelite;
 					for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
@@ -863,8 +871,8 @@ async function clauseOffence() {
 async function clauseDeath() {
 	const key = "death";
 	measure.start(key);
-	await ensureDocked(page);
-	measure.hook(key, dockHook());
+	const docked = await ensureDocked(page);
+	if (docked) measure.hook(key, docked.hook);
 	const freed = await sellHold(page);
 	if (Object.keys(freed.before).length > 0)
 		measure.hook(
@@ -1048,7 +1056,6 @@ async function clauseModule() {
 		slot: "flex",
 		wanted: (row) => row.kind === "fuel-tank" && row.grade === "E",
 	});
-	measure.hook(key, "the Equipment tab's BUY control");
 	const gaugeAfter = await page.evaluate(() => window.__seelite.fuelCapacityLy);
 	step(
 		key,
@@ -1080,15 +1087,16 @@ async function clauseMining() {
 	let ledger = await readLedger(page);
 	if (ledger.rungs[gate.ladder] < gate.rung) {
 		const work = await workForRung(page, gate.ladder, gate.rung);
-		measure.hook(
-			key,
-			`the pilot flew ${work.rounds.length} cargo run(s) to reach the rung the Mining Laser is gated on`,
-		);
+		for (const line of workHooks(
+			work.rounds,
+			"to reach the rung the Mining Laser is gated on",
+		))
+			measure.hook(key, line);
 		step(
 			key,
 			`the pilot works the ${gate.ladder} ladder to rung ${gate.rung} (${gate.name})`,
 			work.reached,
-			`rung ${ledger.rungs[gate.ladder]} at ${Math.round(ledger.banked[gate.ladder])} Cr banked → rung ${work.ledger.rungs[gate.ladder]} at ${Math.round(work.ledger.banked[gate.ladder])} Cr after ${work.rounds.length} job run(s), ${work.ledger.credits} Cr in the wallet`,
+			`rung ${ledger.rungs[gate.ladder]} at ${Math.round(ledger.banked[gate.ladder])} Cr banked → rung ${work.ledger.rungs[gate.ladder]} at ${Math.round(work.ledger.banked[gate.ladder])} Cr after ${flownRuns(work.rounds)} job run(s), ${work.ledger.credits} Cr in the wallet`,
 		);
 		ledger = work.ledger;
 	}
@@ -1128,7 +1136,6 @@ async function clauseMining() {
 		slot: laser.slot,
 		wanted: (row) => row.kind === "mining-laser",
 	});
-	measure.hook(key, "the Equipment tab's BUY control");
 	step(
 		key,
 		"the Mining Laser is bought and fitted",
@@ -1136,8 +1143,7 @@ async function clauseMining() {
 		`${laser.slot} holds ${bought.module ?? "nothing"}${bought.reason ? ` (${bought.reason})` : ""} at ${laser.stationName}; ${bought.credits ?? "?"} Cr left`,
 	);
 	const mine = mineable[0];
-	const jump = await jumpTo(page, mine.systemIndex);
-	measure.hook(key, "performJump");
+	const jump = await hop(key, mine.systemIndex);
 	step(
 		key,
 		`the pilot flies to ${mine.systemName}, a system with a charted field and a refinery`,
@@ -1368,7 +1374,8 @@ async function giveUpPursuits(key) {
 async function clauseArc() {
 	const key = "arc";
 	measure.start(key);
-	await ensureDocked(page);
+	const docked = await ensureDocked(page);
+	if (docked) measure.hook(key, docked.hook);
 	const freed = await sellHold(page);
 	if (Object.keys(freed.before).length > 0)
 		measure.hook(
@@ -1385,8 +1392,7 @@ async function clauseArc() {
 	const settledOn = () => arc?.status === "open" || tried.length === 4;
 	for (const system of systems) {
 		if (settledOn()) break;
-		const jump = await jumpTo(page, system.systemIndex);
-		measure.hook(key, "performJump");
+		const jump = await hop(key, system.systemIndex);
 		if (!jump.reached) continue;
 		const live = await page.evaluate(() =>
 			window.__seelite.world.system.contents.stations
@@ -1395,7 +1401,7 @@ async function clauseArc() {
 		);
 		for (const station of live) {
 			if (settledOn()) break;
-			await jumpTo(page, system.systemIndex);
+			await hop(key, system.systemIndex);
 			await dock(key, station.id);
 			await openBoard(page);
 			opening = await page.evaluate(() => window.__dest.arcOpening());
@@ -1541,13 +1547,14 @@ async function prepare() {
 		},
 		onEpoch: (why) => hooks.add(`the clock advanced one market epoch ${why}`),
 		onWork: (work) => {
-			if (work.rounds.length > 0)
-				hooks.add(
-					`${work.rounds.length} cargo run(s) flown to pay for it, every berth hand-flown`,
-				);
+			for (const line of workHooks(
+				work.rounds,
+				"to pay for it, every berth hand-flown",
+			))
+				hooks.add(line);
 		},
+		onBuy: () => hooks.add("the Equipment tab's BUY control"),
 	});
-	hooks.add("the Equipment tab's BUY control");
 	const fitted = await page.evaluate(() => window.__seelite.hasDockingComputer);
 	if (fitted) useDockMode("computer");
 	say(
