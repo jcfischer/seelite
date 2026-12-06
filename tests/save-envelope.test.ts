@@ -738,6 +738,12 @@ describe("the arc journal in the save (node #1342)", () => {
 });
 
 describe("legacy request journals", () => {
+	const withoutRequests = (raw: any) => {
+		const { integrity: _, ...body } = raw;
+		delete body.commander.requests;
+		return { ...body, integrity: fnv1a(JSON.stringify(body)) };
+	};
+
 	const legacy = (version: 2 | 3, requests?: unknown) => {
 		const raw = serializeSave({ world: world(), commander: commander() });
 		return resealed(raw, (body) => {
@@ -755,9 +761,9 @@ describe("legacy request journals", () => {
 	};
 
 	test("schema 2 reads as an empty journal", () => {
-		expect(parseSave(legacy(2, {})).commander.requests).toEqual(
-			emptyRequests(),
-		);
+		expect(
+			parseSave(withoutRequests(legacy(2, {}))).commander.requests,
+		).toEqual(emptyRequests());
 	});
 
 	test("schema 3 migrates an empty journal and refuses a populated one", () => {
