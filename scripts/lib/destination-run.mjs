@@ -363,17 +363,25 @@ export const readOffers = (page) =>
 		})),
 	);
 
+const chooseTab = async (page, selector) => {
+	const clicked = await page.evaluate((sel) => {
+		const tab = document.querySelector(sel);
+		if (!tab) return false;
+		tab.click();
+		return true;
+	}, selector);
+	if (!clicked) return false;
+	await settle(page);
+	return true;
+};
+
 export const openBoard = async (page) => {
 	await page.evaluate(() => {
 		const g = window.__seelite;
 		g.setHeadLook("forward");
 		g.updateCockpit();
 	});
-	const tab = page.locator('[data-live-station-tab="Board"]');
-	if ((await tab.count()) === 0) return false;
-	await tab.click();
-	await settle(page);
-	return true;
+	return chooseTab(page, '[data-live-station-tab="Board"]');
 };
 
 export const openJournal = async (page) => {
@@ -382,11 +390,7 @@ export const openJournal = async (page) => {
 		g.setHeadLook("left");
 		g.updateCockpit();
 	});
-	const tab = page.locator('[data-live-left-tab="Journal"]');
-	if ((await tab.count()) === 0) return false;
-	await tab.click();
-	await settle(page);
-	return true;
+	return chooseTab(page, '[data-live-left-tab="Journal"]');
 };
 
 export const boardRow = (page, id) =>
@@ -569,6 +573,7 @@ export const findStock = (page, { kinds, slots, systems = 12 }) =>
 			const { makeModule } = await import("/src/loadout.ts");
 			const { HULL_SPECS } = await import("/src/hull.ts");
 			const { fits } = await import("/src/module-catalog.ts");
+			const { hasMarket, marketStationOf } = await import("/src/market.ts");
 			const here = g.world.system.record;
 			const hull = HULL_SPECS[g.commander.hull];
 			const wanted = hull.slots.filter((slot) => slots.includes(slot.key));
@@ -586,11 +591,28 @@ export const findStock = (page, { kinds, slots, systems = 12 }) =>
 				.sort((a, b) => a.dist - b.dist)
 				.slice(0, systems);
 			const searched = [];
+			const foundAt = (chosen, record, station, dist) => ({
+				found: {
+					systemIndex: record.index,
+					systemName: record.name,
+					distLy: dist,
+					stationId: station.id,
+					stationName: station.name,
+					slot: chosen.slot,
+					candidateId: `stock:${chosen.row.kind}/${chosen.row.size}/${chosen.row.grade}`,
+					priceCr: chosen.row.priceCr,
+					kind: chosen.row.kind,
+					grade: chosen.row.grade,
+					locked: chosen.locked,
+				},
+			});
+			let lockedOnly = null;
 			for (const { record, dist } of ordered) {
 				const contents = generateContents(record);
 				for (const station of contents.stations) {
+					if (!hasMarket(station)) continue;
 					const rows = moduleStock({
-						station,
+						station: marketStationOf(station, record.seed),
 						displayTL: record.displayTL,
 						economy: record.economy ?? 0,
 						gameTimeMin: g.world.gameTime / 60,
@@ -618,29 +640,26 @@ export const findStock = (page, { kinds, slots, systems = 12 }) =>
 					const fitting = rows
 						.filter((entry) => entry.fits)
 						.sort((a, b) => a.row.priceCr - b.row.priceCr);
-					const chosen =
-						fitting.find((entry) => entry.locked === null) ??
-						fitting[0] ??
-						null;
-					if (chosen === null) continue;
-					return {
-						found: {
-							systemIndex: record.index,
-							systemName: record.name,
-							distLy: dist,
-							stationId: station.id,
-							stationName: station.name,
-							slot: chosen.slot,
-							candidateId: `stock:${chosen.row.kind}/${chosen.row.size}/${chosen.row.grade}`,
-							priceCr: chosen.row.priceCr,
-							kind: chosen.row.kind,
-							grade: chosen.row.grade,
-							locked: chosen.locked,
-						},
-						readings: rows,
-					};
+					const unlocked = fitting.find((entry) => entry.locked === null);
+					if (unlocked !== undefined)
+						return {
+							...foundAt(unlocked, record, station, dist),
+							readings: rows,
+						};
+					if (fitting.length > 0 && lockedOnly === null)
+						lockedOnly = { chosen: fitting[0], record, station, dist, rows };
 				}
 			}
+			if (lockedOnly !== null)
+				return {
+					...foundAt(
+						lockedOnly.chosen,
+						lockedOnly.record,
+						lockedOnly.station,
+						lockedOnly.dist,
+					),
+					readings: lockedOnly.rows,
+				};
 			return { found: null, searched };
 		},
 		{ kinds, slots, systems },
@@ -704,9 +723,7 @@ export const openMarket = async (page) => {
 		g.stationConsoleRevision++;
 		g.updateCockpit();
 	});
-	const tab = page.locator('[data-live-station-tab="Market"]');
-	if ((await tab.count()) > 0) await tab.click();
-	await settle(page);
+	await chooseTab(page, '[data-live-station-tab="Market"]');
 };
 
 /**

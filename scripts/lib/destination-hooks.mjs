@@ -141,6 +141,12 @@ export async function installDestinationHooks() {
 			const g2 = window.__seelite;
 			const wreck = g2.derelictsAt().find((w) => w.key === slotKey);
 			if (!wreck) return { found: false };
+			const wanted = LEGACY_MODULES[containerId] ?? containerId;
+			const got = () =>
+				(g2.commander.cargo[containerId] ?? 0) > 0 ||
+				(g2.commander.recoveredFittings ?? []).some(
+					(item) => (item.module ?? item.id) === wanted,
+				);
 			const log = [];
 			for (let tether = 0; tether < 5; tether++) {
 				const pose = tetherPose(wreck.pose, tether);
@@ -154,16 +160,11 @@ export async function installDestinationHooks() {
 					energy: Math.round(g2.condition.energy),
 					exit: g2.lastExit ?? null,
 				});
-				if (
-					(g2.commander.cargo[containerId] ?? 0) > 0 ||
-					(g2.commander.recoveredFittings ?? []).length > 0
-				)
-					break;
+				if (got()) break;
 			}
 			const carried = (g2.commander.recoveredFittings ?? [])
 				.map((item) => item.module ?? item.id)
 				.filter(Boolean);
-			const wanted = LEGACY_MODULES[containerId] ?? containerId;
 			const after = g2.derelictsAt().find((w) => w.key === slotKey);
 			return {
 				found: true,
@@ -450,10 +451,11 @@ export async function installDestinationHooks() {
 				if (g2.lastEntry?.docked === true || g2.dockPhase === "docked") break;
 				for (let i = 0; i < 30; i++) g2.step(dt);
 			}
-			for (let i = 0; i < 60 * 240 && g2.dockPhase !== "docked"; i++) {
-				g2.skipDockTraversal();
-				g2.step(dt);
-			}
+			if (cleared?.state?.clearance?.kind === "granted")
+				for (let i = 0; i < 60 * 240 && g2.dockPhase !== "docked"; i++) {
+					g2.skipDockTraversal();
+					g2.step(dt);
+				}
 			g2.setHeadLook("forward");
 			g2.updateCockpit();
 			const after = g2.dockingSnapshot(stationId);

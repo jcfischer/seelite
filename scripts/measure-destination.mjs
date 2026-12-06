@@ -28,6 +28,7 @@ import {
 	sellersOf,
 	sellHold,
 	settle,
+	splitCarrierKey,
 	startMeasureServer,
 	stationIdFor,
 	useDockMode,
@@ -218,8 +219,9 @@ async function clauseProcurement() {
 	step(
 		key,
 		`the order's ${found.operand.tonnes} t of ${found.operand.goodName} is bought and carried`,
-		bought.held >= found.operand.tonnes,
-		`the hold carries ${bought.held} t of ${found.operand.goodName} against ${found.operand.tonnes} t wanted; ${bought.stops.map((stop) => `${stop.at}: ${stop.bought} t (shelf ${stop.listed ? "listed" : "not listed"})`).join("; ")}`,
+		bought.held >= found.operand.tonnes &&
+			bought.purchased >= found.operand.tonnes,
+		`the hold carries ${bought.held} t of ${found.operand.goodName} against ${found.operand.tonnes} t wanted; ${bought.purchased} t bought across ${bought.stops.length} stop(s); ${bought.stops.map((stop) => `${stop.at}: ${stop.bought} t (shelf ${stop.listed ? "listed" : "not listed"})`).join("; ")}`,
 	);
 	const before = (await readLedger(page)).credits;
 	await fly(key, found.reportAt);
@@ -245,17 +247,19 @@ async function buyForOrder(key, offer) {
 			good,
 		);
 	const stops = [];
-	const here = await page.evaluate(() => {
-		const g = window.__seelite;
-		const id = g.dock.stationId;
-		return {
-			system: g.world.system.record.index,
-			station: id,
-			local:
-				g.world.system.contents.stations.find((s) => s.id === id)
-					?.localCarrierId ?? id,
-		};
-	});
+	const berth = () =>
+		page.evaluate(() => {
+			const g = window.__seelite;
+			const id = g.dock.stationId;
+			return {
+				system: g.world.system.record.index,
+				station: id,
+				local:
+					g.world.system.contents.stations.find((s) => s.id === id)
+						?.localCarrierId ?? id,
+			};
+		});
+	const here = await berth();
 	await openMarket(page);
 	stops.push({
 		at: "the posting station",
@@ -275,9 +279,15 @@ async function buyForOrder(key, offer) {
 			if ((await held()) >= want) break;
 		}
 	}
-	if (offer.reportAt !== `${here.system}:${here.local}`)
+	const ending = await berth();
+	if (offer.reportAt !== `${ending.system}:${ending.local}`)
 		await fly(key, offer.reportAt);
-	return { held: await held(), want, stops };
+	return {
+		held: await held(),
+		purchased: stops.reduce((sum, stop) => sum + (stop.bought ?? 0), 0),
+		want,
+		stops,
+	};
 }
 
 async function flyAnyOffer(key, offer) {
@@ -445,30 +455,7 @@ async function clauseSalvage() {
 		settled?.status === "completed",
 		`status ${settled?.status ?? "missing"}`,
 	);
-	await page.evaluate(() => {
-		const g = window.__seelite;
-		g.setHeadLook("forward");
-		g.stationConsoleTab = "Market";
-		g.stationConsoleRevision++;
-		g.updateCockpit();
-	});
-	await settle(page);
-	const cargo = await page.evaluate(() => ({
-		...window.__seelite.commander.cargo,
-	}));
-	for (const good of Object.keys(cargo)) {
-		for (let click = 0; click < cargo[good]; click++) {
-			const sell = page.locator(
-				`[data-live-market-row="${good}"] [data-live-station-action="sell-commodity"]`,
-			);
-			if ((await sell.count()) === 0) break;
-			await sell.first().click();
-			await settle(page);
-		}
-	}
-	const left = await page.evaluate(() => ({
-		...window.__seelite.commander.cargo,
-	}));
+	const { after: left } = await sellHold(page);
 	measure.hook(
 		key,
 		`the wreck's other goods were sold at the Market (hold ${JSON.stringify(left)})`,
@@ -636,9 +623,31 @@ async function buyCandidate(page, slot, candidateId) {
 	const slotControl = page.locator(`[data-outfit-slot="${slot}"]`);
 	if ((await slotControl.count()) > 0) await slotControl.click();
 	await settle(page);
-	const candidate = page.locator(`[data-outfit-candidate="${candidateId}"]`);
-	if ((await candidate.count()) === 0)
-		return { fitted: false, reason: `${candidateId} is not drawn` };
+	let candidate = page.locator(`[data-outfit-candidate="${candidateId}"]`);
+	if ((await candidate.count()) === 0) {
+		const kind = candidateId.startsWith("stock:")
+			? candidateId.slice("stock:".length).split("/")[0]
+			: null;
+		const current = await page.evaluate(
+			(slot) => window.__dest.equipment(slot),
+			slot,
+		);
+		await settle(page);
+		const replacement = current.rows
+			.filter((row) => row.kind === kind && row.locked === null)
+			.sort((a, b) => a.priceCr - b.priceCr)[0];
+		if (!replacement)
+			return {
+				fitted: false,
+				reason: `${candidateId} is not drawn; the slot's stock is ${JSON.stringify(current.rows)}`,
+			};
+		candidate = page.locator(`[data-outfit-candidate="${replacement.id}"]`);
+		if ((await candidate.count()) === 0)
+			return {
+				fitted: false,
+				reason: `${candidateId} is not drawn and ${replacement.id} is not drawn either`,
+			};
+	}
 	await candidate.first().click();
 	await settle(page);
 	const buy = page.locator('[data-live-station-action="buy-module"]');
@@ -763,17 +772,21 @@ async function clauseOffence() {
 		);
 		const witnesses = law.stations.filter((station) => station.witnessed);
 		const heard = search.found?.heard ?? [];
+		const filed = new Set(witnesses.map((station) => station.localCarrierId));
+		const earshot = new Set(
+			heard.map((keyName) => splitCarrierKey(keyName).localCarrierId),
+		);
+		const outside = witnesses.filter(
+			(station) => !earshot.has(station.localCarrierId),
+		);
 		step(
 			key,
 			"every berth in earshot answers the offence, and no berth outside it does",
 			heard.length > 0 &&
-				heard.every((keyName) =>
-					witnesses.some((station) =>
-						keyName.endsWith(`:${station.localCarrierId}`),
-					),
-				) &&
+				[...earshot].every((local) => filed.has(local)) &&
+				outside.length === 0 &&
 				law.standing !== "clean",
-			`in earshot: ${heard.join(", ") || "none"}; filed: ${witnesses.map((s) => s.id).join(", ") || "none"} of ${law.stations.length} berth(s); standing ${law.standing}, heat ${law.heat}`,
+			`in earshot: ${heard.join(", ") || "none"}; filed: ${witnesses.map((s) => s.id).join(", ") || "none"} of ${law.stations.length} berth(s); outside earshot that filed: ${outside.map((s) => s.id).join(", ") || "none"}; standing ${law.standing}, heat ${law.heat}`,
 		);
 	} finally {
 		await page.evaluate(() => {
@@ -1033,19 +1046,43 @@ async function clauseMining() {
 		);
 		ledger = work.ledger;
 	}
-	let looked = await findStock(page, {
-		kinds: ["mining-laser"],
-		slots: ["h1"],
-		systems: 16,
-	});
-	for (let epoch = 0; epoch < 3 && looked.found === null; epoch++) {
-		await advanceClock(page, 1800);
-		measure.hook(key, "the clock advanced one market epoch for a fresh stock");
-		looked = await findStock(page, {
+	const search = async () => {
+		let looked = await findStock(page, {
 			kinds: ["mining-laser"],
 			slots: ["h1"],
 			systems: 16,
 		});
+		for (let epoch = 0; epoch < 6 && looked.found === null; epoch++) {
+			await advanceClock(page, 1800);
+			measure.hook(
+				key,
+				"the clock advanced one market epoch for a fresh stock",
+			);
+			looked = await findStock(page, {
+				kinds: ["mining-laser"],
+				slots: ["h1"],
+				systems: 16,
+			});
+		}
+		return looked;
+	};
+	let looked = await search();
+	for (let attempt = 0; attempt < 3 && looked.found !== null; attempt++) {
+		ledger = await readLedger(page);
+		if (ledger.credits >= looked.found.priceCr) break;
+		const priceCr = looked.found.priceCr;
+		const work = await workForCredits(page, priceCr);
+		measure.hook(
+			key,
+			"the pilot flew ordinary cargo work to pay for the Mining Laser",
+		);
+		step(
+			key,
+			`the pilot can afford the Mining Laser (${priceCr} Cr)`,
+			work.reached,
+			`${ledger.credits} Cr at the read, ${work.credits} Cr after ${work.rounds.length} job run(s)`,
+		);
+		looked = await search();
 	}
 	const laser = looked.found;
 	step(
@@ -1064,28 +1101,49 @@ async function clauseMining() {
 			? `locked at ${laser.locked.ladder.toUpperCase()} ${laser.locked.rung} (${laser.locked.name}); the pilot stands on ${ledger.rungs[laser.locked.ladder]}`
 			: `unlocked at grade ${laser.grade}`,
 	);
-	ledger = await readLedger(page);
-	if (ledger.credits < laser.priceCr) {
-		const work = await workForCredits(page, laser.priceCr);
-		measure.hook(
-			key,
-			"the pilot flew ordinary cargo work to pay for the Mining Laser",
-		);
-		step(
-			key,
-			`the pilot can afford the Mining Laser (${laser.priceCr} Cr)`,
-			work.reached,
-			`${ledger.credits} Cr at the read, ${work.credits} Cr after ${work.rounds.length} job run(s)`,
-		);
-	}
 	await fly(key, `${laser.systemIndex}:${laser.stationId}`);
-	const bought = await buyCandidate(page, laser.slot, laser.candidateId);
+	let stock = await page.evaluate(
+		(slot) => window.__dest.equipment(slot),
+		laser.slot,
+	);
+	const unlocked = () =>
+		stock.rows
+			.filter((row) => row.kind === "mining-laser" && row.locked === null)
+			.sort((a, b) => a.priceCr - b.priceCr)[0];
+	let chosen = unlocked();
+	for (let epoch = 0; epoch < 6 && chosen === undefined; epoch++) {
+		await advanceClock(page, 1800);
+		measure.hook(key, "the clock advanced one market epoch for a fresh stock");
+		stock = await page.evaluate(
+			(slot) => window.__dest.equipment(slot),
+			laser.slot,
+		);
+		chosen = unlocked();
+	}
+	step(
+		key,
+		"the seller lists an unlocked Mining Laser when the pilot docks",
+		chosen !== undefined,
+		chosen
+			? `${chosen.id} for ${chosen.priceCr} Cr in ${laser.slot}`
+			: `no unlocked mining laser in ${stock.rows.length} row(s) at ${laser.stationName}: ${JSON.stringify(stock.rows)}`,
+	);
+	const bought = await buyCandidate(page, laser.slot, chosen.id);
 	measure.hook(key, "the Equipment tab's BUY control");
 	step(
 		key,
 		"the Mining Laser is bought and fitted",
 		bought.fitted === true,
 		`${laser.slot} holds ${bought.module ?? "nothing"}${bought.reason ? ` (${bought.reason})` : ""}; ${bought.credits ?? "?"} Cr left`,
+	);
+	const mine = mineable[0];
+	const jump = await jumpTo(page, mine.systemIndex);
+	measure.hook(key, "performJump");
+	step(
+		key,
+		`the pilot flies to ${mine.systemName}, a system with a charted field and a refinery`,
+		jump.reached && jump.index === mine.systemIndex,
+		`jump to ${mine.systemIndex} ended in ${jump.index}${jump.notice ? `: ${jump.notice}` : ""}`,
 	);
 	const mined = await page.evaluate(() => window.__dest.mineOre(5));
 	measure.hook(
@@ -1122,8 +1180,8 @@ async function clauseMining() {
 		"the system the pilot mined in has a refinery to work the ore",
 		refinery !== null,
 		refinery
-			? `${refinery.name} in ${laser.systemName}`
-			: `no refinery in ${laser.systemName}`,
+			? `${refinery.name} in ${mined.systemName ?? mine.systemName}`
+			: `no refinery in ${mined.systemName ?? mine.systemName}`,
 	);
 	await dock(key, refinery.id);
 	const online = await page.evaluate(() => window.__dest.refineryReady());
@@ -1157,32 +1215,52 @@ async function clauseMining() {
 		.innerText()
 		.catch(() => null);
 	await page.locator('[data-live-refinery-action="submit"]').click();
-	await page.waitForFunction(() => window.__seelite.refinerySaving === false, {
-		timeout: 30000,
-	});
+	await page
+		.waitForFunction(
+			() => {
+				const g = window.__seelite;
+				const context = g.dockedStationContext();
+				const queue = context
+					? g.commerceWorld.galaxies[context.galaxyIndex]?.refineries?.[
+							context.stationKey
+						]
+					: null;
+				return (queue?.jobs.length ?? 0) >= 1 && g.refinerySaving === false;
+			},
+			null,
+			{ timeout: 30000 },
+		)
+		.catch(() => {});
 	const queued = await page.evaluate(() => {
 		const g = window.__seelite;
 		g.stationConsoleRevision++;
 		g.updateCockpit();
 		const view = g.stationConsoleState()?.refinery ?? null;
-		const galaxy = g.world.system.record.galaxy;
-		const key = g.stationKey(
-			g.world.system.contents.stations.find((s) => s.id === g.dock.stationId),
-		);
-		const job =
-			g.commerceWorld.galaxies[galaxy]?.refineries?.[key]?.jobs?.[0] ?? null;
+		const context = g.dockedStationContext();
+		const queue = context
+			? g.commerceWorld.galaxies[context.galaxyIndex]?.refineries?.[
+					context.stationKey
+				]
+			: null;
+		const job = queue?.jobs?.[0] ?? null;
 		return {
 			jobs: view?.jobs?.length ?? null,
 			work: job?.work ?? null,
 			hold: { ...g.commander.cargo },
 			notice: g.refineryNotice ?? null,
+			stationKey: context?.stationKey ?? null,
+			queues: context
+				? Object.keys(
+						g.commerceWorld.galaxies[context.galaxyIndex]?.refineries ?? {},
+					)
+				: [],
 		};
 	});
 	step(
 		key,
 		"the refinery takes the ore into a paid queue job",
 		queued.jobs >= 1 && (queued.hold[ore] ?? 0) < (mined.hold[ore] ?? 0),
-		`${tonnes} t of ${ore} for a ${fee ?? "?"} fee left the hold (${JSON.stringify(queued.hold)}); queue ${queued.jobs} job(s), ${Math.round(queued.work ?? 0)} s of work ahead`,
+		`${tonnes} t of ${ore} for a ${fee ?? "?"} fee left the hold (${JSON.stringify(queued.hold)}); queue ${queued.jobs} job(s), ${Math.round(queued.work ?? 0)} s of work ahead at ${queued.stationKey ?? "no station"}; notice ${JSON.stringify(queued.notice)}; queues ${JSON.stringify(queued.queues)}`,
 	);
 	await advanceClock(page, Math.ceil((queued.work ?? 0) + 600));
 	measure.hook(
@@ -1396,9 +1474,9 @@ const plan = [
 	["courier", clauseCourier],
 	["procurement", clauseProcurement],
 	["module", clauseModule],
+	["bounty", clauseBounty],
 	["mining", clauseMining],
 	["salvage", clauseSalvage],
-	["bounty", clauseBounty],
 	["arc", clauseArc],
 	["combat-rung", () => clauseLadder("combat-rung", "combat")],
 	["trade-rung", () => clauseLadder("trade-rung", "trade")],
