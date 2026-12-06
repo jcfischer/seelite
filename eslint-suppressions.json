@@ -2145,17 +2145,6 @@
       "count": 2
     }
   },
-  "src/galaxy-finder-panel.ts": {
-    "no-nested-ternary": {
-      "count": 1
-    },
-    "seelite/no-comments": {
-      "count": 116
-    },
-    "seelite/no-stacked-docs": {
-      "count": 1
-    }
-  },
   "src/galaxy-finder.ts": {
     "no-nested-ternary": {
       "count": 1
