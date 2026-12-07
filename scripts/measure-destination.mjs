@@ -232,7 +232,6 @@ async function clauseProcurement() {
 		`the hold carries ${bought.held} t of ${found.operand.goodName} against ${found.operand.tonnes} t wanted; ${bought.purchased} t bought across ${bought.stops.length} stop(s); ${bought.stops.map((stop) => `${stop.at}: ${stop.bought} t (shelf ${stop.listed ? "listed" : "not listed"})`).join("; ")}`,
 	);
 	const before = (await readLedger(page)).credits;
-	await fly(key, found.reportAt);
 	const settled = await handOverAndReport(page, found.id);
 	const after = (await readLedger(page)).credits;
 	step(
@@ -389,7 +388,13 @@ async function clauseSalvage() {
 		key,
 		`the clock advanced ${(wait / 3600).toFixed(1)} h to the loss`,
 	);
-	await hop(key, plan.nearest.systemIndex);
+	const jump = await hop(key, plan.nearest.systemIndex);
+	step(
+		key,
+		`the pilot reaches ${plan.nearest.systemName}, where the wreck is lost`,
+		jump.reached,
+		`jump to ${plan.nearest.systemIndex} ended in ${jump.index}${jump.notice ? `: ${jump.notice}` : ""}`,
+	);
 	const home = await page.evaluate(
 		(slotKey) => window.__dest.salvageHome(slotKey),
 		plan.nearest.slotKey,
@@ -584,7 +589,7 @@ async function findRelaySystem(key, boot) {
 		...systems.filter((s) => s.systemIndex !== boot.system),
 	];
 	for (const system of ordered) {
-		await hop(key, system.systemIndex);
+		if (!(await hop(key, system.systemIndex)).reached) continue;
 		const stationId =
 			system.stations.find((s) => s.type === "trade")?.stationId ??
 			system.stations[0]?.stationId ??
@@ -743,7 +748,13 @@ async function buyDrawn(slot, candidateId) {
 async function clauseOffence() {
 	const key = "offence";
 	measure.start(key);
-	await hop(key, boot.system);
+	const home = await hop(key, boot.system);
+	step(
+		key,
+		"the pilot is back in the boot system",
+		home.reached,
+		`jump to ${boot.system} ended in ${home.index}${home.notice ? `: ${home.notice}` : ""}`,
+	);
 	await page.evaluate(() => {
 		const g = window.__seelite;
 		for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
@@ -781,7 +792,10 @@ async function clauseOffence() {
 			for (const system of (await nearbySystems(page, 3)).filter(
 				(entry) => entry.systemIndex !== boot.system,
 			)) {
-				await hop(key, system.systemIndex);
+				if (!(await hop(key, system.systemIndex)).reached) {
+					tried.push(`the jump to ${system.systemIndex} did not arrive`);
+					continue;
+				}
 				await page.evaluate(() => {
 					const g = window.__seelite;
 					for (let i = 0; i < 60 * 1800 && g.dockPhase !== "flying"; i++) {
@@ -1401,7 +1415,7 @@ async function clauseArc() {
 		);
 		for (const station of live) {
 			if (settledOn()) break;
-			await hop(key, system.systemIndex);
+			if (!(await hop(key, system.systemIndex)).reached) break;
 			await dock(key, station.id);
 			await openBoard(page);
 			opening = await page.evaluate(() => window.__dest.arcOpening());
