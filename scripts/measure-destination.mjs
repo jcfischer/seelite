@@ -5,6 +5,7 @@ import {
 	advanceClock,
 	boardRow,
 	buyGood,
+	checkPlan,
 	ClauseSkipped,
 	createMeasure,
 	dockAt,
@@ -51,6 +52,23 @@ const ONLY = new Set(
 		.map((s) => s.trim())
 		.filter(Boolean),
 );
+
+const plan = [
+	["offence", clauseOffence],
+	["courier", clauseCourier],
+	["procurement", clauseProcurement],
+	["module", clauseModule],
+	["bounty", clauseBounty],
+	["mining", clauseMining],
+	["salvage", clauseSalvage],
+	["arc", clauseArc],
+	["combat-rung", () => clauseLadder("combat-rung", "combat")],
+	["trade-rung", () => clauseLadder("trade-rung", "trade")],
+	["exploration-rung", () => clauseLadder("exploration-rung", "exploration")],
+	["death", clauseDeath],
+];
+
+checkPlan(plan);
 
 const started = Date.now();
 const avoided = new Set();
@@ -1508,21 +1526,6 @@ async function clauseArc() {
 	);
 	measure.met(key);
 }
-
-const plan = [
-	["offence", clauseOffence],
-	["courier", clauseCourier],
-	["procurement", clauseProcurement],
-	["module", clauseModule],
-	["bounty", clauseBounty],
-	["mining", clauseMining],
-	["salvage", clauseSalvage],
-	["arc", clauseArc],
-	["combat-rung", () => clauseLadder("combat-rung", "combat")],
-	["trade-rung", () => clauseLadder("trade-rung", "trade")],
-	["exploration-rung", () => clauseLadder("exploration-rung", "exploration")],
-	["death", clauseDeath],
-];
 
 async function prepare() {
 	const log = [];

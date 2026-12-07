@@ -838,6 +838,24 @@ export const clauseRows = [
 	},
 ];
 
+export function checkPlan(plan) {
+	const planned = plan.map(([key]) => key);
+	const reported = clauseRows.map((row) => row.key);
+	const faults = [
+		...reported
+			.filter((key) => !planned.includes(key))
+			.map((key) => `${key} has no runner`),
+		...planned
+			.filter((key, at) => planned.indexOf(key) !== at)
+			.map((key) => `${key} has more than one runner`),
+		...planned
+			.filter((key) => !reported.includes(key))
+			.map((key) => `${key} has no report row`),
+	];
+	if (faults.length > 0)
+		throw new Error(`the clause plan is wrong: ${faults.join(", ")}`);
+}
+
 export function createMeasure() {
 	const results = new Map();
 	for (const row of clauseRows)
