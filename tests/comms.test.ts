@@ -22,6 +22,7 @@ import {
 	prewarmNeural,
 	renderNumbersAhead,
 	sayLine,
+	sayLines,
 	sayNumbers,
 	stationVoices,
 	takeNumbers,
@@ -31,6 +32,7 @@ import type { AudioFX } from "../src/audio";
 import {
 	type NeuralVoice,
 	type NeuralVoiceId,
+	NEURAL_ROLE,
 	SPEAKER_VOICES,
 } from "../src/neural-voice";
 import { RADIO, RADIO_NEURAL, radio } from "../src/radio";
@@ -197,7 +199,12 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		r?.();
 		await new Promise((r) => setTimeout(r, 0));
 	};
-	const lines = Object.keys(COMMS_LINES).length;
+	const all = Object.keys(COMMS_LINES) as CommsLineId[];
+	const lines = all.filter((id) => COMMS_LINES[id].voice !== "machine").length;
+	const machine = all.filter(
+		(id) => COMMS_LINES[id].voice === "machine" && !id.startsWith("rating_"),
+	).length;
+	const total = SPEAKER_VOICES.length * lines + machine;
 	afterEach(() => {
 		useNeuralVoice(null);
 		prewarmFirst(() => []);
@@ -208,7 +215,7 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		useNeuralVoice(fake);
 		prewarmFirst(() => ["bm_fable", "af_sarah"]);
 		const done = prewarmNeural();
-		for (let i = 0; i < SPEAKER_VOICES.length * lines; i++) await step();
+		for (let i = 0; i < total; i++) await step();
 		await done;
 		const voices = prepared.map((k) => k.split("|")[0]);
 		expect(voices.slice(0, lines).every((v) => v === "bm_fable")).toBe(true);
@@ -216,8 +223,12 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 			true,
 		);
 		// And then every other voice, each pair once.
-		expect(new Set(prepared).size).toBe(SPEAKER_VOICES.length * lines);
-		expect(prepared).toHaveLength(SPEAKER_VOICES.length * lines);
+		expect(new Set(prepared).size).toBe(total);
+		expect(prepared).toHaveLength(total);
+		const machineVoiced = prepared.filter((k) =>
+			k.startsWith(`${NEURAL_ROLE.machine}|`),
+		);
+		expect(machineVoiced).toHaveLength(machine);
 	});
 
 	test("the voices prepared first are the ones the stations speak in", async () => {
@@ -260,9 +271,26 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		system = ["am_puck"];
 		await step();
 		expect(prepared[3].split("|")[0]).toBe("am_puck");
-		for (let i = 0; i < SPEAKER_VOICES.length * lines; i++) await step();
+		for (let i = 0; i < total; i++) await step();
 		await done;
-		expect(new Set(prepared).size).toBe(SPEAKER_VOICES.length * lines);
+		expect(new Set(prepared).size).toBe(total);
+	});
+});
+
+describe("several lines in one bank", () => {
+	test("are joined, so the speech bus drops none of them", async () => {
+		useNeuralVoice(null);
+		const spoken: Float32Array[] = [];
+		const fx = {
+			speak: (x: Float32Array) => spoken.push(x),
+		} as unknown as AudioFX;
+		const ids: CommsLineId[] = ["rating_combat_8", "noHigherRating"];
+		await sayLines(fx, ids);
+		await sayLines(fx, []);
+		expect(spoken).toHaveLength(1);
+		expect(spoken[0].length).toBeGreaterThan(
+			ids.reduce((n, id) => n + renderLine(id).length, 0),
+		);
 	});
 });
 

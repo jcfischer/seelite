@@ -649,6 +649,12 @@ const OWNERS = Object.freeze({
 		"src/save-store.ts",
 		"src/save-envelope.ts",
 	],
+	"probe-rung-up.mjs": [
+		"scripts/probe-rung-up.mjs",
+		"src/rung-up.ts",
+		"src/ladder.ts",
+		"src/ladder-view.ts",
+	],
 	"probe-shipyard.mjs": [
 		"scripts/probe-shipyard.mjs",
 		"src/station-console.ts",

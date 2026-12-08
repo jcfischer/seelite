@@ -26,6 +26,7 @@ import {
 	rungOf,
 	threshold,
 } from "./ladder";
+import { type RungMarks, pendingRungs } from "./rung-up";
 
 export const LADDER_STYLE = `
 .lc-ladders { display: grid; align-content: start; gap: 12px; width: 100%; max-width: 780px; }
@@ -56,6 +57,8 @@ export interface LadderRow {
 	 *  because a sale and a settlement happen docked. */
 	pending: number;
 	next: { rung: number; name: string; at: number } | null;
+	pendingRung: string | null;
+	isNew: boolean;
 	/** Banked credit per hour of play, or `null` under `RATE_MIN_PLAYED_H`. */
 	perHour: number | null;
 }
@@ -64,11 +67,13 @@ export interface LadderView {
 	rows: readonly LadderRow[];
 	playedH: number;
 	capstone: boolean;
+	unseen: boolean;
 }
 
 export function ladderView(
 	record: LadderRecord,
 	pending: PendingCredit,
+	marks: RungMarks = {},
 ): LadderView {
 	const playedH = record.playedS / 3600;
 	const pendingOf: Record<Ladder, number> = {
@@ -76,6 +81,7 @@ export function ladderView(
 		trade: 0,
 		exploration: pending.systems.length + (pending.kinds?.length ?? 0),
 	};
+	const reach = pendingRungs(record, pending);
 	return {
 		rows: LADDERS.map((ladder) => {
 			const banked = record.banked[ladder];
@@ -94,11 +100,17 @@ export function ladderView(
 								name: RUNG_NAMES[ladder][rung + 1],
 								at: threshold(ladder, rung + 1),
 							},
+				pendingRung:
+					reach[ladder] === undefined
+						? null
+						: RUNG_NAMES[ladder][reach[ladder]],
+				isNew: marks[ladder] !== undefined,
 				perHour: playedH >= RATE_MIN_PLAYED_H ? banked / playedH : null,
 			};
 		}),
 		playedH,
 		capstone: record.capstoneAt !== null,
+		unseen: Object.values(marks).includes("unseen"),
 	};
 }
 
@@ -131,7 +143,7 @@ const UNIT: Record<Ladder, string> = {
  * `playedS`.
  */
 export const ladderViewKey = (view: LadderView): string =>
-	`${view.rows.map((r) => `${r.rung}:${FIGURE[r.ladder](r.banked)}:${r.pending.toFixed(1)}`).join(",")}|${view.playedH.toFixed(1)}|${view.capstone}`;
+	`${view.rows.map((r) => `${r.rung}:${FIGURE[r.ladder](r.banked)}:${r.pending.toFixed(1)}:${r.pendingRung}:${r.isNew}`).join(",")}|${view.playedH.toFixed(1)}|${view.capstone}`;
 
 /**
  * The inputs `ladderView` reads, as a string: a caller memoises the view on
@@ -159,7 +171,13 @@ export function commanderBody(view: LadderView): string {
 				row.perHour === null
 					? ""
 					: `<small>${figure(row.perHour)} PER HOUR</small>`;
-			return `<div class="lc-ladder-row" data-live-ladder="${row.ladder}" data-live-ladder-rung="${row.rung}"><span><b>${row.ladder.toUpperCase()}</b><small>${UNIT[row.ladder]}</small></span><span><strong>RUNG ${row.rung} · ${esc(row.name.toUpperCase())}</strong>${next}</span><span class="lc-ladder-figure"><strong>${figure(row.banked)}</strong>${pending}${rate}</span></div>`;
+			const mark = row.isNew
+				? '<em class="lc-rung-new" data-live-ladder-new>new</em>'
+				: "";
+			const climb = row.pendingRung
+				? `<small class="lc-ladder-pending" data-live-ladder-pending-rung>${esc(row.name)} → ${esc(row.pendingRung)} (dock to bank)</small>`
+				: "";
+			return `<div class="lc-ladder-row" data-live-ladder="${row.ladder}" data-live-ladder-rung="${row.rung}"><span><b>${row.ladder.toUpperCase()}</b><small>${UNIT[row.ladder]}</small></span><span><strong>RUNG ${row.rung} · ${esc(row.name.toUpperCase())}${mark}</strong>${climb}${next}</span><span class="lc-ladder-figure"><strong>${figure(row.banked)}</strong>${pending}${rate}</span></div>`;
 		})
 		.join("");
 	const capstone = view.capstone

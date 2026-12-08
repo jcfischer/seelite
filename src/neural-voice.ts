@@ -123,7 +123,8 @@ export const NEURAL_ROLE = {
 } as const satisfies Record<string, NeuralVoiceId>;
 
 /** The voices a station or a pilot may speak with: every one the game
- *  ships but the machine's, which stays the numbers station's alone. */
+ *  ships but the machine's, which the numbers station and the ship's computer
+ *  keep. */
 export const SPEAKER_VOICES: readonly NeuralVoiceId[] = NEURAL_VOICES.filter(
 	(v) => v !== NEURAL_ROLE.machine,
 );

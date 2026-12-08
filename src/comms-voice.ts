@@ -173,6 +173,38 @@ export async function sayLine(fx: AudioFX, id: CommsLineId, speaker?: Speaker) {
 	if (voice && !n) void voice.line(line.text, who, 1, true).catch(() => null);
 }
 
+const LINE_GAP_S = 0.25;
+
+/** Several comms lines, one after another, as one buffer: the speech bus
+ *  keeps a single waiting line, so lines asked for one by one would drop all
+ *  but the first and last. */
+export async function sayLines(fx: AudioFX, ids: readonly CommsLineId[]) {
+	if (ids.length === 0) return;
+	const parts: Float32Array[] = [];
+	const collect = {
+		speak: (samples: Float32Array) => parts.push(samples),
+	} as unknown as AudioFX;
+	for (const id of ids) await sayLine(collect, id);
+	const gap = Math.round(LINE_GAP_S * SPEECH_RATE);
+	const out = new Float32Array(
+		parts.reduce((n, p) => n + p.length, gap * (parts.length - 1)),
+	);
+	let at = 0;
+	for (const part of parts) {
+		out.set(part, at);
+		at += part.length + gap;
+	}
+	fx.speak(out, SPEECH_RATE);
+}
+
+/** Generate machine lines ahead of the moment that says them. */
+export async function prepareMachineLines(ids: readonly CommsLineId[]) {
+	for (const id of ids)
+		await readyVoice()
+			?.prepare(COMMS_LINES[id].text, NEURAL_ROLE.machine)
+			.catch(() => {});
+}
+
 /** The voices a system's stations answer in: what `sayLine` draws for an
  *  approach line from each, so the preparation and the speaking share one
  *  derivation of who a station is (sage round 1 on #616). They agree while
@@ -202,26 +234,30 @@ export function prewarmFirst(voices: () => readonly NeuralVoiceId[]) {
  * voice, so the voices of the system the ship is in go first.
  */
 export async function prewarmNeural() {
-	const ids = Object.keys(COMMS_LINES) as CommsLineId[];
+	const all = Object.keys(COMMS_LINES) as CommsLineId[];
+	const ids = all.filter((id) => COMMS_LINES[id].voice !== "machine");
+	const machine = all.filter(
+		(id) => COMMS_LINES[id].voice === "machine" && !id.startsWith("rating_"),
+	);
 	const done = new Set<string>();
 	for (;;) {
 		const voice = readyVoice();
 		if (!voice) return;
-		const order = [
-			...firstVoices().filter((v) => SPEAKER_VOICES.includes(v)),
-			...SPEAKER_VOICES,
-		];
+		const firsts = firstVoices().filter((v) => SPEAKER_VOICES.includes(v));
 		let next: { who: NeuralVoiceId; id: CommsLineId } | null = null;
-		for (const who of order) {
-			const id = ids.find((i) => !done.has(`${who}|${i}`));
-			if (id) {
-				next = { who, id };
-				break;
-			}
-		}
-		if (!next) return;
-		done.add(`${next.who}|${next.id}`);
-		await voice.prepare(COMMS_LINES[next.id].text, next.who).catch(() => {});
+		const pick = (who: NeuralVoiceId, lines: readonly CommsLineId[]) => {
+			const id = lines.find((i) => !done.has(`${who}|${i}`));
+			if (id) next ??= { who, id };
+		};
+		for (const who of firsts) pick(who, ids);
+		pick(NEURAL_ROLE.machine, machine);
+		for (const who of SPEAKER_VOICES) pick(who, ids);
+		const chosen = next as { who: NeuralVoiceId; id: CommsLineId } | null;
+		if (!chosen) return;
+		done.add(`${chosen.who}|${chosen.id}`);
+		await voice
+			.prepare(COMMS_LINES[chosen.id].text, chosen.who)
+			.catch(() => {});
 	}
 }
 

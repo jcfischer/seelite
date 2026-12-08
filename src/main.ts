@@ -458,6 +458,8 @@ import {
 } from "./commands";
 import {
 	COMMS_LINES,
+	ratingLineId,
+	rungSpokenLines,
 	type CommsLineId,
 	clearanceLine,
 	ejectWarningLine,
@@ -469,6 +471,8 @@ import {
 	prewarmComms,
 	prewarmFirst,
 	prewarmNeural,
+	prepareMachineLines,
+	sayLines,
 	renderLine,
 	renderNumbersAhead,
 	sayLine,
@@ -1303,6 +1307,8 @@ import {
 	emptyLadderRecord,
 	emptyPending,
 	type LadderRecord,
+	LADDERS,
+	TOP_RUNG,
 	ladderAfterPlay,
 	type PendingCredit,
 	type Rungs,
@@ -1311,6 +1317,16 @@ import {
 	seededLadderRecord,
 } from "./ladder";
 import { type LadderView, ladderInputKey, ladderView } from "./ladder-view";
+import {
+	type HintedRungs,
+	markSteps,
+	pendingHints,
+	pendingHintText,
+	type RungMarks,
+	type RungNotice,
+	rungNotice,
+	viewMarks,
+} from "./rung-up";
 import {
 	CRUISE_LIGHT,
 	cruiseBeta,
@@ -5047,6 +5063,7 @@ class Game {
 				this.consolePress(this.transactStation(action));
 			},
 			onOutfittingSelect: (kind, name) => this.selectOutfitting(kind, name),
+			onConsolePress: () => void this.dismissRungNotice(),
 			// A refused press holds the launch, and the hold is on the console, so
 			// both outcomes repaint (#314).
 			onLaunch: () => {
@@ -5099,7 +5116,10 @@ class Game {
 			),
 		);
 		this.neural.onChange = (s) => {
-			if (s.kind === "ready" && VOICE_ARMS.comms) void prewarmNeural();
+			if (s.kind === "ready" && VOICE_ARMS.comms) {
+				void prepareMachineLines(this.nextRatingLines());
+				void prewarmNeural();
+			}
 		};
 		if (neuralWanted(applied.voice, VOICE_ARMS.engine))
 			void this.neural.start();
@@ -12291,6 +12311,7 @@ class Game {
 			});
 			return;
 		}
+		if (e.key === "Escape" && this.dismissRungNotice()) this.updateCockpit();
 		if (route.kind === "swallow") {
 			if (route.prevent) e.preventDefault();
 			return;
@@ -14565,6 +14586,7 @@ class Game {
 	 * that reads past a glossary is a word that ends up meaning both.
 	 */
 	launch(): boolean {
+		this.dismissRungNotice();
 		if (this.refinerySaving) return false;
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
 		const stationId = this.dock.stationId;
@@ -20331,6 +20353,7 @@ class Game {
 			// would pay, and `null` in flight rather than a stale one.
 			holdBids: this.holdBids(dockContext),
 			ladders: this.commanderPage(),
+			rungNotice: this.rungNotice,
 			mode: this.leg.regime === "cruise" ? "CRUISE" : "NORMAL FLIGHT",
 			throttle: `${(this.leg.throttle * 100).toFixed(0)}%`,
 			speed: velocity.speed,
@@ -20374,6 +20397,7 @@ class Game {
 							// from the glass — so the sentence the pilot was shown at
 							// the frame it landed is still here after it has faded.
 							...this.charges,
+							...this.rungHintLog,
 							// #408: station control's lines to a guided pilot.
 							...this.firstDayLog,
 							// Node #704: what the last death took.
@@ -20622,6 +20646,7 @@ class Game {
 		next: Adopted,
 		signals: HoldSignals | null,
 	): void {
+		const laddersWere = this.ladders;
 		const effects = adoptEffects(
 			cause,
 			{ holdings: this.holdings(), world: this.commerceWorld },
@@ -20639,6 +20664,7 @@ class Game {
 		this.ladders = next.holdings.ladders;
 		this.ladderPending = next.holdings.ladderPending;
 		this.commerceWorld = next.world;
+		this.markRungs(laddersWere);
 		// A Requests press always prints its sentence, accepted or refused, and
 		// an empty one clears the last; every other event leaves the board's
 		// last sentence standing, as it always did.
@@ -21003,6 +21029,54 @@ class Game {
 		return this.stationConsoleCache;
 	}
 
+	private rungNotice: RungNotice | null = null;
+	private rungMarks: RungMarks = {};
+	private rungHinted: HintedRungs = {};
+	private readonly rungHintLog: RaiderLogLine[] = [];
+
+	private markRungs(was: LadderRecord): void {
+		const notice = rungNotice(was, this.ladders);
+		if (notice) {
+			this.rungNotice = notice;
+			this.rungMarks = markSteps(this.rungMarks, notice.steps);
+			if (VOICE_ARMS.comms)
+				void sayLines(this.audio, rungSpokenLines(notice)).then(() =>
+					prepareMachineLines(this.nextRatingLines()),
+				);
+		}
+		const { hints, hinted } = pendingHints(
+			this.rungHinted,
+			this.ladders,
+			this.ladderPending,
+		);
+		this.rungHinted = hinted;
+		if (hints.length === 0) return;
+		for (const { ladder, rung } of hints)
+			this.rungHintLog.push({
+				at: this.world.gameTime,
+				key: "" as CarrierKey,
+				text: pendingHintText(ladder, rung),
+			});
+		this.sayComms("ratingPending");
+		if (VOICE_ARMS.comms)
+			void prepareMachineLines(
+				hints.map(({ ladder, rung }) => ratingLineId(ladder, rung)),
+			);
+	}
+
+	private nextRatingLines() {
+		const rungs = this.rungs();
+		return LADDERS.filter((l) => rungs[l] < TOP_RUNG).map((l) =>
+			ratingLineId(l, rungs[l] + 1),
+		);
+	}
+
+	private dismissRungNotice(): boolean {
+		if (!this.rungNotice || this.dock.phase !== "docked") return false;
+		this.rungNotice = null;
+		return true;
+	}
+
 	private commanderPageKey = "";
 	private commanderPageView: LadderView | null = null;
 
@@ -21011,10 +21085,20 @@ class Game {
 	 * the cockpit state is built every frame, and the page is one tab of six.
 	 */
 	private commanderPage(): LadderView {
-		const key = ladderInputKey(this.ladders, this.ladderPending);
+		this.rungMarks = viewMarks(
+			this.rungMarks,
+			this.view === "cockpit" &&
+				this.headLook === "right" &&
+				this.rightTab === "Commander",
+		);
+		const key = `${ladderInputKey(this.ladders, this.ladderPending)}|${JSON.stringify(this.rungMarks)}`;
 		if (key !== this.commanderPageKey || !this.commanderPageView) {
 			this.commanderPageKey = key;
-			this.commanderPageView = ladderView(this.ladders, this.ladderPending);
+			this.commanderPageView = ladderView(
+				this.ladders,
+				this.ladderPending,
+				this.rungMarks,
+			);
 		}
 		return this.commanderPageView;
 	}
