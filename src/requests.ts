@@ -1,24 +1,3 @@
-/**
- * The live request runtime: what a pilot accepts, flies, delivers and reports
- * (`missions-and-requests.md` §3–§4, `ordinary-requests.md` §4, node #411).
- *
- * It was `requests-prototype.ts`, a fixture-backed experiment whose offers
- * were two authored strings and whose stages were named `fixture-*`. #437
- * promoted its **persistence** — one schema, one Commander catalog — and left
- * the content flagged; this node replaces the content with `jobs.ts`'s bound
- * offers and retires the flag, so the name no longer says prototype.
- *
- * **Terms are pinned, and load validation may not re-derive them.** The
- * validator this replaced rebuilt every saved offer from `fixtureOffers` and
- * compared it field by field, which works only while an offer is a pure
- * function of its identity. A bound offer's operands come from world state
- * that moves — a deficit decays, a market epoch turns — so re-deriving at load
- * would either refuse a legitimate save or silently rewrite what the pilot
- * accepted. §1 pins the terms at acceptance; this validates their **shape**
- * and their internal consistency instead.
- *
- * No Three.js: a journal is arithmetic and text.
- */
 import { type ArcPlay, arcAfterReport } from "./arc-play";
 import { isAcceptedRequest, isRunning } from "./request-status";
 import {
@@ -81,14 +60,12 @@ export const stagesFor = (offer: RequestOffer): readonly string[] =>
 export interface RequestEvidence {
 	stageId: string;
 	occurredAt: number;
-	/**
-	 * What established the stage: `delivery` for a cargo family, `kill` for a
-	 * Bounty (#508). The retired fixtures wrote `ui-fixture` and no longer
-	 * load. Which source a family's stage takes is `EVIDENCE_SOURCE`'s.
-	 */
 	source: EvidenceSource;
 }
 
+/** What established a stage: `delivery` for a cargo family, `kill` for a
+ *  Bounty (#508). The retired fixtures wrote `ui-fixture` and no longer load;
+ *  which source a family takes is `EVIDENCE_SOURCE`'s. */
 export type EvidenceSource = "delivery" | "kill";
 
 /**
@@ -123,21 +100,23 @@ export interface AcceptedRequest {
  *
  * It occupies the hold beside ordinary cargo and is excluded from sale; it is
  * never merged into `CommanderState.cargo`, which is why every capacity
- * consumer takes an explicit `entrustedT`.
+ * consumer takes an explicit `entrustedT`. `returnTo` is where the goods go
+ * back to if the job is cancelled, and `itemKind` is present only for an
+ * entrusted recovered fitting, because an older good lot needs no lift.
  */
 export interface EntrustedLot {
 	lotId: string;
 	offerId: string;
-	/** Where the goods go back to if the job is cancelled. */
 	returnTo: RequestStation;
 	goodName: string;
-	/** Present only for an entrusted recovered fitting; old good lots need no lift. */
 	itemKind?: "fitting";
 	aboardT: number;
-	/** The acceptance ordinal this issuance belongs to (§4). */
 	issuedOrdinal: number;
 }
 
+/** The live request runtime: what a pilot accepts, flies, delivers and reports
+ *  (`missions-and-requests.md` §3–§4, `ordinary-requests.md` §4, node #411). A
+ *  journal is arithmetic and text, with no renderer in it. */
 export interface RequestsState {
 	arcsById: Record<string, JournalArc>;
 	byId: Record<string, AcceptedRequest>;
@@ -195,6 +174,13 @@ export const acceptableAgain = (status: RequestStatus): boolean =>
 export const LOST_WITH_SHIP_REASON =
 	"Lost with your ship. You owe nothing, and you can take this job again where it was posted.";
 
+const lostHoldReason = (family: JobFamily, lost: boolean): string => {
+	if (family !== "salvage") return LOST_WITH_SHIP_REASON;
+	if (lost)
+		return "Lost with your ship before delivery. Cancelled free; you owe nothing.";
+	return "Recovery interrupted by your emergency return. Cancelled free; you owe nothing.";
+};
+
 /**
  * The journal after the hold is lost (#660 D2, D3, D6): every entrusted lot
  * goes with it, and a job still running whose goods those were **fails**,
@@ -231,12 +217,7 @@ export function requestsAfterLostHold(state: RequestsState): {
 		byId[id] = {
 			...request,
 			status: "failed",
-			outcomeReason:
-				request.terms.family === "salvage"
-					? lostIds.has(id)
-						? "Lost with your ship before delivery. Cancelled free; you owe nothing."
-						: "Recovery interrupted by your emergency return. Cancelled free; you owe nothing."
-					: LOST_WITH_SHIP_REASON,
+			outcomeReason: lostHoldReason(request.terms.family, lostIds.has(id)),
 		};
 		failed.push(id);
 	}
@@ -297,19 +278,11 @@ export function settlementMessage(settled: {
 	goodName: string;
 	entrusted: boolean;
 	rewardCr: number;
-	/** The pilot's **own** tonnage of that good at the moment of the report. */
 	remainingT: number;
 }): string {
 	const moved = settled.entrusted
 		? `Paid ${settled.rewardCr} Cr. You handed over ${settled.tonnes} t of ${settled.goodName}.`
 		: `Paid ${settled.rewardCr} Cr for ${settled.tonnes} t of ${settled.goodName} from your hold.`;
-	// **The remainder is the pilot's own, and it is dropped rather than
-	// zeroed.** `0 t Food still aboard` is a line about cargo that is not
-	// there; `no Food left aboard` is worse after a hand-over, because it
-	// reads as the pilot's Food having gone — the ownership confusion this
-	// node exists to remove. So a pilot who was carrying none of the good is
-	// told about the job and nothing else. #443 dropped a zeroed entrusted
-	// clause for the first half of this reason.
 	const left =
 		settled.remainingT > 0
 			? ` You still have ${settled.remainingT} t of ${settled.goodName} of your own.`
@@ -372,15 +345,9 @@ export function nextAction(r: AcceptedRequest): string {
 		);
 	const { operand } = r.terms;
 	if (operand.kind === "target")
-		// The region is a label ("The approach to X, Y"), so it stands as its own
-		// clause; spliced into the sentence it read "in The approach to" (#508).
 		return `Destroy the ${operand.targetName}. Search area: ${r.terms.region}. Collect at ${r.terms.reportName}.`;
 	if (operand.kind === "salvage")
 		return `Recover ${operand.item.tonnes} t of ${operand.item.id}. Search area: ${r.terms.region}. Hand over at ${r.terms.reportName}.`;
-	// **Carried, or sourced — and the first says the goods are already
-	// aboard** (#446). "Carry 8 t Food to ARLAON" and "Source 8 t Food" read
-	// as the same errand at a glance, and a pilot who read the first as the
-	// second bought eight tonnes they were already carrying.
 	return operand.entrusted
 		? `Take the ${operand.tonnes} t of ${operand.goodName} in your hold to ${r.terms.reportName} in ${r.terms.reportSystemName}.`
 		: `Buy ${operand.tonnes} t of ${operand.goodName} and bring it to ${r.terms.reportName}.`;
@@ -389,35 +356,21 @@ export function nextAction(r: AcceptedRequest): string {
 export interface RequestContext {
 	now: number;
 	docked: RequestStation | null;
-	/** The ordinary cargo aboard, which is what a procurement job delivers. */
 	cargo: Readonly<Record<string, number>>;
-	/** Tonnes the hold still has free, entrusted cargo already deducted. */
 	holdRoomT: number;
-	/** Whole flown hold, distinct from free room; required for Salvage acceptance. */
 	holdCapacityT?: number;
-	/**
-	 * The pilot's standing now (`legal.ts`). A Bounty refuses anything but
-	 * Clean at accept and at report (#495 D2). Required, for `holdT`'s reason:
-	 * a caller that forgot it would pay a Wanted pilot, and the two are
-	 * indistinguishable in a diff.
-	 */
 	standing: Standing;
-	/** The commander's fitted equipment, read against `offerRequirements`
-	 *  at acceptance (request contract §2). */
 	equipment: readonly string[];
 	arc?: ArcPlay;
 	arcStepFor?: string;
 }
 
-/** The name a non-cargo job's target was posted under. The union has two
- *  members, so a job with no cargo has a target; the throw is for a third. */
 const targetNameOf = (terms: RequestOffer): string => {
 	if (terms.operand.kind !== "target")
 		throw new Error(`${terms.id}: no cargo and no target`);
 	return terms.operand.targetName;
 };
 
-/** #495 D2's refusal, one sentence for both of the actions that owe it. */
 const BOUNTY_NEEDS_CLEAN =
 	"Security pays Clean pilots only. Come back when your standing is Clean.";
 
@@ -426,9 +379,7 @@ export interface RequestResult {
 	ok: boolean;
 	message: string;
 	rewardCr: number;
-	/** §4's world mark, for the caller to apply with the flown hull's hold. */
 	mark: JobMark | null;
-	/** Ordinary cargo the action consumes, as a signed delta per good. */
 	cargoDelta: Readonly<Record<string, number>>;
 }
 
@@ -489,8 +440,6 @@ export function requestAction(
 		mark: null,
 		cargoDelta: {},
 	});
-	/** The success sibling of `refuse`, so a field added to `RequestResult`
-	 *  is one edit rather than eight identical literals. */
 	const done = (
 		next: RequestsState,
 		message: string,
@@ -528,8 +477,6 @@ export function requestAction(
 
 	if (action === "accept") {
 		if (offer.operand.kind === "salvage") {
-			// A kept lead and a failed/cancelled job are history, not an offer.
-			// Reacceptance must find this same loss on the live home board.
 			const live = offers.find((o) => o.id === id);
 			if (
 				!live ||
@@ -550,7 +497,6 @@ export function requestAction(
 			return refuse("Dock at the station that posted this job to accept it.");
 		if (existing && !acceptableAgain(existing.status))
 			return refuse("You have already taken or finished this job.");
-		// Request contract §2's eligibility, read before anything is issued.
 		const missing = missingRequirements(offer, ctx.equipment);
 		if (missing.length > 0)
 			return refuse(
@@ -559,12 +505,6 @@ export function requestAction(
 		if (offer.family === "bounty" && ctx.standing !== "clean")
 			return refuse(BOUNTY_NEEDS_CLEAN);
 		const cargo = cargoOf(offer);
-		// **A consignment still aboard is returned, not duplicated.** `deliver`
-		// removes only the lot of the current acceptance ordinal, so issuing a
-		// second one would strand the first in the hold with no action that
-		// reaches it — and a lot surviving against a completed request is a
-		// journal `parseRequests` refuses, which makes the pilot's own save
-		// unloadable.
 		if (
 			existing &&
 			Object.values(state.entrustedByLotId).some((lot) => lot.offerId === id)
@@ -572,19 +512,11 @@ export function requestAction(
 			return refuse(
 				"Return the goods from last time before you take this job again.",
 			);
-		// §4: a hull/equipment state that would leave insufficient capacity is
-		// refused atomically rather than silently discarding goods.
 		if (cargo?.entrusted && ctx.holdRoomT < cargo.tonnes)
 			return refuse(
 				`This job needs ${cargo.tonnes} t of free hold. You have ${Math.max(0, Math.floor(ctx.holdRoomT))} t free.`,
 			);
 		const ordinal = (existing?.acceptanceOrdinal ?? 0) + 1;
-		// **§3's reaccept keeps valid non-cargo evidence.** A cargo stage is
-		// re-evaluated for the new issuance, so it starts empty; a Bounty's kill
-		// was recorded while the job was accepted and stays earned — "cancelling
-		// a ready-to-report relay request does not require inventing a
-		// replacement relay to resume it". Nothing recorded while cancelled
-		// exists to keep, because `recordKill` listens only to accepted rows.
 		const evidence: RequestEvidence[] =
 			existing && offer.operand.kind === "target" ? [...existing.evidence] : [];
 		const stages = stagesFor(offer);
@@ -643,9 +575,6 @@ export function requestAction(
 			(l) => l.offerId === id,
 		);
 		if (!lot) return refuse("You are not carrying any goods for this job.");
-		// **Only once the job is off.** §3 lists the return against a cancelled
-		// or failed commitment; handing the goods back while the job is still
-		// running would leave a live obligation with nothing aboard to meet it.
 		if (existing && isAcceptedRequest(existing))
 			return refuse("Cancel the job first, then return the goods.");
 		if (!sameStation(ctx.docked, lot.returnTo))
@@ -699,10 +628,6 @@ export function requestAction(
 			return refuse("This job is already done. Report to get paid.");
 		if (!sameStation(ctx.docked, terms.reportAt))
 			return refuse(`Dock at ${terms.reportName} to deliver.`);
-		// Unwrapped once per branch. The operand is one level deeper than the
-		// three fields it replaced, and spelling the path at every use put
-		// every sentence in this branch over the line width for no reader's
-		// benefit.
 		const { goodName, tonnes, entrusted } = cargo;
 		const entrustedByLotId = { ...state.entrustedByLotId };
 		let cargoDelta: Record<string, number> = {};
@@ -759,8 +684,6 @@ export function requestAction(
 		}
 		return done(
 			{ ...state, byId: { ...state.byId, [id]: request }, entrustedByLotId },
-			// The two families move different cargo and the message said the
-			// same thing for both (#446).
 			entrusted
 				? `${tonnes} t of ${goodName} handed over. Report to get paid.`
 				: `${tonnes} t of ${goodName} delivered from your hold. Report to get paid.`,
@@ -773,8 +696,6 @@ export function requestAction(
 			return refuse("Finish the job before you report.");
 		if (!sameStation(ctx.docked, terms.reportAt))
 			return refuse(`Dock at ${terms.reportName} to report.`);
-		// #495 D2: the fork. A pilot who turned Wanted after the kill waits for
-		// the heat to decay; the earned evidence waits with them.
 		if (terms.family === "bounty" && ctx.standing !== "clean")
 			return refuse(BOUNTY_NEEDS_CLEAN);
 		request.status = "completed";
@@ -815,8 +736,6 @@ export function requestAction(
 			`${paid}${arcs?.message ? ` ${arcs.message}` : ""}`,
 			{
 				rewardCr: terms.rewardCr + (arcs?.answerCr ?? 0),
-				// §4's mark lands exactly here, with the settlement, so a repeated
-				// Report — refused above as terminal — cannot write it twice.
 				mark: jobMark(terms),
 			},
 		);
@@ -872,8 +791,6 @@ export function recordKill(
 			request.status !== "accepted" ||
 			operand.kind !== "target" ||
 			operand.carrierKey !== target.carrierKey ||
-			// A Bounty's target is in its requester's own system (#495 D4), so
-			// the requester's galaxy is the target's.
 			request.terms.requester.galaxyIndex !== target.galaxyIndex ||
 			occurredAt < request.lastAcceptedAt
 		)
@@ -926,39 +843,14 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 	const time = (x: unknown): boolean =>
 		typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= now;
 	const text = (x: unknown): boolean => typeof x === "string" && x.length > 0;
-	/** A family this build knows, read off the pairing table rather than
-	 *  listed again — `jobs.ts`'s `FAMILY_OPERAND_KIND` is total over
-	 *  `JobFamily`, so adding one there is what admits it here. */
 	const knownFamily = (x: unknown): x is JobFamily =>
 		typeof x === "string" && Object.hasOwn(FAMILY_OPERAND_KIND, x);
-	/**
-	 * §4's operand, checked by its own tag and against the family that owns it.
-	 *
-	 * **Two different guards, and it is worth saying which covers what.** The
-	 * `switch`'s `never` default covers the **kind**: the day Bounty's target
-	 * carrier or Salvage's wreck is written, this stops compiling rather than
-	 * admitting a record it cannot read. `FAMILY_OPERAND_KIND` covers the
-	 * **family**, and covers it at the same strength — it is a
-	 * `Record<JobFamily, …>`, so a family added to that union stops the table
-	 * compiling until it declares its operand.
-	 *
-	 * What neither covers is a new family whose operand is *also* cargo: that
-	 * is a value in the table, not a type, and it is admitted the moment it is
-	 * written there. An earlier version of this comment read as though the
-	 * exhaustiveness reached that case too.
-	 *
-	 * The pairing is checked **against** the kind rather than beside it: a v5
-	 * record pairing a cargo operand with a family that does not carry one is
-	 * a record no binder wrote.
-	 */
 	const operandOk = (
 		family: unknown,
 		raw: unknown,
 		requester: RequestStation,
 	): boolean => {
 		if (!raw || typeof raw !== "object") return false;
-		// Read as an open record: the tag is not trusted until it is checked,
-		// so no member of the union describes this object yet.
 		const operand = raw as Record<string, unknown>;
 		if (!knownFamily(family)) return false;
 		const kind = operand.kind as JobOperand["kind"];
@@ -973,8 +865,6 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 				);
 			case "target": {
 				const key = operand.carrierKey;
-				// #495 D4: a Bounty binder reads only its own system, so a target
-				// in another one is a record no binder wrote.
 				const system = (k: string) => k.slice(0, k.indexOf(":"));
 				return (
 					typeof key === "string" &&
@@ -1034,22 +924,12 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 		};
 	};
 
-	/**
-	 * **Shape, not re-derivation.** See the module header: an offer bound from
-	 * live world state cannot be rebuilt at load, so what is checked is that
-	 * every field is present and well formed, that the identity matches its key
-	 * and that the numbers are finite and non-negative.
-	 */
 	const offerOf = (rawOffer: unknown, id: string): RequestOffer => {
 		const o = obj(rawOffer);
 		const requester = ref(o.requester);
 		const reportAt = ref(o.reportAt);
 		if (
 			o.id !== id ||
-			// The second copy of the family list, retired: `operandOk` reads
-			// the same table and this read it again, so a family added to one
-			// and not the other would have been accepted by exactly one of
-			// them. One owner, and it is `jobs.ts`.
 			!knownFamily(o.family) ||
 			!text(o.rowId) ||
 			!Array.isArray(o.stages) ||
@@ -1085,10 +965,6 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 				o.stages[0] !== "deliver")
 		)
 			bad();
-		// **Copied by spread, not re-enumerated.** The check above lists every
-		// field once; a return literal listing them a second time is a field
-		// that can be validated and then silently dropped on load, which is
-		// exactly how `entrustedByLotId` went missing from the serializer.
 		return {
 			...(o as JobOffer),
 			id,
@@ -1098,12 +974,6 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 		};
 	};
 
-	// **The retired fixture trial, named before anything else is validated.**
-	// #437's promotion let a flagged DEV session write `ui-fixture` stages into
-	// an ordinary Commander; #411 replaced that content, so such a record
-	// cannot load. The scan is here rather than inside the evidence loop
-	// because `offerOf` runs first and would refuse the same save with the
-	// generic message — a refusal by the wrong name is what this avoids.
 	for (const row of Object.values(byId)) {
 		const evidence = (row as { evidence?: unknown })?.evidence;
 		if (
@@ -1145,8 +1015,6 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 			const e = obj(r.evidence[i]);
 			if (
 				e.stageId !== stages[i] ||
-				// The source the family's stage takes, and only that one: a
-				// courier settled by a kill is a record no action writes.
 				e.source !== EVIDENCE_SOURCE[terms.family] ||
 				!time(e.occurredAt) ||
 				e.occurredAt < previous
@@ -1161,7 +1029,6 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 			(["ready-to-report", "completed"].includes(r.status) && !ready)
 		)
 			bad();
-		// §7: `settledAt` is non-null exactly when the status is completed.
 		if (
 			(r.status === "completed") !== (r.settledAt !== null) ||
 			(r.settledAt !== null &&
@@ -1207,7 +1074,6 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 			!Number.isInteger(l.issuedOrdinal) ||
 			l.issuedOrdinal < 1 ||
 			l.issuedOrdinal > request.acceptanceOrdinal ||
-			// A settled job owes nothing: its goods were delivered or returned.
 			request.status === "completed"
 		)
 			bad();
@@ -1223,8 +1089,6 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 		)
 			bad();
 		const returnTo = ref(l.returnTo);
-		// The lot goes back to its requester, so the reference has to be that
-		// one rather than any valid-looking key.
 		if (
 			returnTo.galaxyIndex !== request.terms.requester.galaxyIndex ||
 			returnTo.carrierKey !== request.terms.requester.carrierKey
