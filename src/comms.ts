@@ -19,6 +19,7 @@ import { clearanceTone } from "./console-sound";
 import type { Clearance } from "./docking";
 import { LADDERS, type Ladder, RUNG_NAMES, TOP_RUNG } from "./ladder";
 import { mix, seededRand } from "./rng";
+import { ALL_AT_TOP } from "./rung-up";
 
 /** Who is speaking: a voice of `speech.ts`'s `VOICES`. */
 export type CommsVoice = "approach" | "pilot" | "pirate" | "machine";
@@ -35,7 +36,7 @@ const FIXED_LINES = {
 	},
 	noHigherRating: { text: "There is no higher rating.", voice: "machine" },
 	allRatingsHighest: {
-		text: "All three ratings at their highest.",
+		text: `${ALL_AT_TOP}.`,
 		voice: "machine",
 	},
 	granted: {

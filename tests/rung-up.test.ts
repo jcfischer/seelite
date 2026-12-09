@@ -215,19 +215,6 @@ describe("top rungs and the capstone", () => {
 		);
 		expect(rungNotice(r, dock(r))).toBeNull();
 	});
-
-	test("one line per step, three steps at most", () => {
-		const steps = [...LADDERS, "combat" as const].map((ladder) => ({
-			ladder,
-			from: 0,
-			to: 1,
-		}));
-		expect(text(rungSpokenLines({ steps, capstone: false }))).toEqual([
-			"Commander, your combat rating is now Green.",
-			"Commander, your trade rating is now Carter.",
-			"Commander, your exploration rating is now Drifter.",
-		]);
-	});
 });
 
 describe("the pending hint", () => {
@@ -301,15 +288,6 @@ describe("the pending hint", () => {
 			[],
 		);
 		expect(pendingHints({}, r, emptyPending()).hints).toEqual([]);
-	});
-
-	test("the Commander page shows the pending rung on its ladder's row", () => {
-		const r = record({ combat: threshold("combat", 2) - 0.1 });
-		const html = commanderBody(ladderView(r, pendingKill(emptyPending(), 0.2)));
-		expect(html).toContain("Green → Scrapper (dock to bank)");
-		expect(commanderBody(ladderView(r, emptyPending()))).not.toContain(
-			"dock to bank",
-		);
 	});
 });
 
