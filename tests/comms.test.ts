@@ -301,9 +301,10 @@ describe("several lines in one bank", () => {
 		await sayLines(fx, ids);
 		await sayLines(fx, []);
 		expect(spoken).toHaveLength(1);
-		expect(spoken[0].length).toBeGreaterThan(
-			ids.reduce((n, id) => n + renderLine(id).length, 0),
-		);
+		const [first, second] = ids.map(renderLine);
+		expect(spoken[0].length).toBeGreaterThan(first.length + second.length);
+		expect(spoken[0].subarray(0, first.length)).toEqual(first);
+		expect(spoken[0].subarray(-second.length)).toEqual(second);
 	});
 });
 

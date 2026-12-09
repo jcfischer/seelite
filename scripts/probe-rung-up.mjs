@@ -52,23 +52,36 @@ try {
 		}, head);
 	const count = (selector) => page.locator(selector).count();
 	const heard = async (lines) => {
-		const print = await page.evaluate(async (ids) => {
+		await page.evaluate(async (ids) => {
 			const V = await import("/src/comms-voice.ts");
-			let expected = null;
-			await V.sayLines(
-				{
-					speak: (samples) => {
-						expected = window.__print(samples);
-					},
-				},
-				ids,
-			);
-			return expected;
+			window.__segments = [];
+			for (const id of ids)
+				await V.sayLine(
+					{ speak: (samples) => window.__segments.push(samples.slice()) },
+					id,
+				);
 		}, lines);
 		return page
-			.waitForFunction((p) => window.__spoken.includes(p), print, {
-				timeout: 10000,
-			})
+			.waitForFunction(
+				() => {
+					const endOf = (buffer, segment, from) => {
+						for (let at = from; at + segment.length <= buffer.length; at++)
+							if (segment.every((x, i) => buffer[at + i] === x))
+								return at + segment.length;
+						return Number.POSITIVE_INFINITY;
+					};
+					return window.__spoken.some((buffer) =>
+						Number.isFinite(
+							window.__segments.reduce(
+								(from, segment) => endOf(buffer, segment, from),
+								0,
+							),
+						),
+					);
+				},
+				null,
+				{ timeout: 10000 },
+			)
 			.then(
 				() => true,
 				() => false,
@@ -83,11 +96,9 @@ try {
 		const R = await import("/src/rung-up.ts");
 		const g = window.__seelite;
 		window.__spoken = [];
-		window.__print = (samples) =>
-			`${samples.length}:${samples.reduce((a, x) => a + Math.abs(x), 0)}`;
 		const speak = g.audio.speak.bind(g.audio);
 		g.audio.speak = (samples, ...rest) => {
-			window.__spoken.push(window.__print(samples));
+			window.__spoken.push(samples.slice());
 			return speak(samples, ...rest);
 		};
 		g.ladders = {
