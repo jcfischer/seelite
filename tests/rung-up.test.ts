@@ -195,6 +195,19 @@ describe("the pending hint", () => {
 		expect(next.hints).toEqual([{ ladder: "combat", rung: 2 }]);
 	});
 
+	test("again for a rung whose pending credit was lost and re-earned", () => {
+		const r = record({ combat: threshold("combat", 1) - 0.1 });
+		const kill = pendingKill(emptyPending(), 0.2);
+		const lost = pendingHints(
+			pendingHints({}, r, kill).hinted,
+			r,
+			emptyPending(),
+		);
+		expect(pendingHints(lost.hinted, r, kill).hints).toEqual([
+			{ ladder: "combat", rung: 1 },
+		]);
+	});
+
 	test("nothing pending short of the threshold", () => {
 		const r = record({});
 		expect(pendingHints({}, r, pendingKill(emptyPending(), 0.1)).hints).toEqual(

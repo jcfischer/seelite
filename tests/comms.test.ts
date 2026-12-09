@@ -282,8 +282,10 @@ describe("several lines in one bank", () => {
 		useNeuralVoice(null);
 		const spoken: Float32Array[] = [];
 		const fx = {
-			speak: (x: Float32Array) => spoken.push(x),
-		} as unknown as AudioFX;
+			speak: (x: Float32Array) => {
+				spoken.push(x);
+			},
+		};
 		const ids: CommsLineId[] = ["rating_combat_8", "noHigherRating"];
 		await sayLines(fx, ids);
 		await sayLines(fx, []);

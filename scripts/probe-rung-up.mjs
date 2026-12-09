@@ -1,4 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	bootedGame,
 	guardedOrigin,
@@ -10,7 +12,8 @@ import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://127.0.0.1:5343";
-const out = process.env.RUNG_EVIDENCE ?? "/tmp/seelite-1394-evidence";
+const out =
+	process.env.RUNG_EVIDENCE ?? mkdtempSync(join(tmpdir(), "seelite-rung-up-"));
 mkdirSync(out, { recursive: true });
 await guardedOrigin(origin);
 const browser = await launchChromium({ headless: process.env.HEADED !== "1" });
@@ -48,6 +51,30 @@ try {
 			window.__seelite.updateCockpit();
 		}, head);
 	const count = (selector) => page.locator(selector).count();
+	const heard = async (say) => {
+		const print = await page.evaluate(async ({ line, notice }) => {
+			const C = await import("/src/comms.ts");
+			const V = await import("/src/comms-voice.ts");
+			let expected = null;
+			await V.sayLines(
+				{
+					speak: (samples) => {
+						expected = window.__print(samples);
+					},
+				},
+				line ? [line] : C.rungSpokenLines(notice),
+			);
+			return expected;
+		}, say);
+		return page
+			.waitForFunction((p) => window.__spoken.includes(p), print, {
+				timeout: 10000,
+			})
+			.then(
+				() => true,
+				() => false,
+			);
+	};
 	const notice = page.locator("[data-live-rung-notice]");
 	const noticeText = async () =>
 		(await notice.count()) ? await notice.innerText() : "";
@@ -57,9 +84,11 @@ try {
 		const R = await import("/src/rung-up.ts");
 		const g = window.__seelite;
 		window.__spoken = [];
+		window.__print = (samples) =>
+			`${samples.length}:${samples.reduce((a, x) => a + Math.abs(x), 0)}`;
 		const speak = g.audio.speak.bind(g.audio);
 		g.audio.speak = (samples, ...rest) => {
-			window.__spoken.push(samples.length);
+			window.__spoken.push(window.__print(samples));
 			return speak(samples, ...rest);
 		};
 		g.ladders = {
@@ -99,10 +128,10 @@ try {
 		log.split(start.hint).length === 2,
 		log.replaceAll("\n", " | "),
 	);
-	await page.waitForFunction(() => window.__spoken.length > 0);
 	check(
 		"and the ship's computer says it once",
-		(await page.evaluate(() => window.__spoken.length)) === 1,
+		(await heard({ line: "ratingPending" })) &&
+			(await page.evaluate(() => window.__spoken.length)) === 1,
 	);
 	await page.screenshot({ path: `${out}/00-pending-hint-rail.png` });
 
@@ -150,6 +179,18 @@ try {
 		(await count("[data-live-rung-step]")) === 2 &&
 			[...docked.combat, ...docked.exploration].every((n) => both.includes(n)),
 		both.replaceAll("\n", " | "),
+	);
+	check(
+		"the ship's computer announces both steps",
+		await heard({
+			notice: {
+				steps: [
+					{ ladder: "combat", to: 1 },
+					{ ladder: "exploration", to: 1 },
+				],
+				capstone: false,
+			},
+		}),
 	);
 	check(
 		"the Commander tab is marked new before it is opened",
@@ -244,6 +285,12 @@ try {
 		"a sale at the console raises the trade step and its unlock list",
 		sold.includes(first.name) && first.unlocks.every((n) => sold.includes(n)),
 		sold.replaceAll("\n", " | "),
+	);
+	check(
+		"and the ship's computer announces the trade step",
+		await heard({
+			notice: { steps: [{ ladder: "trade", to: 1 }], capstone: false },
+		}),
 	);
 	await page.screenshot({ path: `${out}/04-notice-one-step.png` });
 	await click('[data-live-station-tab="Equipment"]');

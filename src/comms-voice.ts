@@ -26,6 +26,10 @@ import { textToTokens } from "./speech-lexicon";
 
 export { SPEECH_RATE };
 
+interface SpeechSink {
+	speak(samples: Float32Array, sampleRate: number): unknown;
+}
+
 const rendered = new Map<CommsLineId, Float32Array>();
 
 /** A comms line through the radio, squelch and roger beep included. */
@@ -164,7 +168,11 @@ const readyVoice = () =>
  * generation, which runs about three times slower than speech on WASM (sage
  * round 1 on #606). A miss is generated, urgent, for the next time.
  */
-export async function sayLine(fx: AudioFX, id: CommsLineId, speaker?: Speaker) {
+export async function sayLine(
+	fx: SpeechSink,
+	id: CommsLineId,
+	speaker?: Speaker,
+) {
 	const line = COMMS_LINES[id];
 	const voice = readyVoice();
 	const who = speakerVoice(line.voice, speaker);
@@ -178,12 +186,14 @@ const LINE_GAP_S = 0.25;
 /** Several comms lines, one after another, as one buffer: the speech bus
  *  keeps a single waiting line, so lines asked for one by one would drop all
  *  but the first and last. */
-export async function sayLines(fx: AudioFX, ids: readonly CommsLineId[]) {
+export async function sayLines(fx: SpeechSink, ids: readonly CommsLineId[]) {
 	if (ids.length === 0) return;
 	const parts: Float32Array[] = [];
-	const collect = {
-		speak: (samples: Float32Array) => parts.push(samples),
-	} as unknown as AudioFX;
+	const collect: SpeechSink = {
+		speak: (samples) => {
+			parts.push(samples);
+		},
+	};
 	for (const id of ids) await sayLine(collect, id);
 	const gap = Math.round(LINE_GAP_S * SPEECH_RATE);
 	const out = new Float32Array(

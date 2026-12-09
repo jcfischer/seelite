@@ -110,29 +110,34 @@ export const RUNG_NOTICE_STYLE = `
 .lc-rung-new { margin-left: 6px; color: #7fe0a0; font-size: 10px; letter-spacing: .08em; font-style: normal; }
 `;
 
+/** Each ladder's credit earned since the last dock. Trade banks at once. */
+export const pendingCredit = (
+	pending: PendingCredit,
+): Record<Ladder, number> => ({
+	combat: pending.combat,
+	trade: 0,
+	exploration: pending.systems.length + (pending.kinds?.length ?? 0),
+});
+
 /** The rung banked plus pending credit would reach, where that is higher. */
 export const pendingRungs = (
 	record: LadderRecord,
 	pending: PendingCredit,
 ): Partial<Record<Ladder, number>> => {
 	const rungs = rungsOf(record);
-	const reach: Partial<Record<Ladder, number>> = {
-		combat: rungOf("combat", record.banked.combat + pending.combat),
-		exploration: rungOf(
-			"exploration",
-			record.banked.exploration +
-				pending.systems.length +
-				(pending.kinds?.length ?? 0),
-		),
-	};
-	for (const ladder of LADDERS)
-		if ((reach[ladder] ?? 0) <= rungs[ladder]) delete reach[ladder];
-	return reach;
+	const credit = pendingCredit(pending);
+	return Object.fromEntries(
+		LADDERS.filter((l) => credit[l] > 0).flatMap((ladder) => {
+			const rung = rungOf(ladder, record.banked[ladder] + credit[ladder]);
+			return rung > rungs[ladder] ? [[ladder, rung]] : [];
+		}),
+	);
 };
 
 export type HintedRungs = Readonly<Partial<Record<Ladder, number>>>;
 
-/** The pending rungs not yet hinted, and what has now been hinted. */
+/** The pending rungs not yet hinted, and what now counts as hinted. A rung
+ *  that is no longer pending is forgotten, so earning it again hints again. */
 export const pendingHints = (
 	hinted: HintedRungs,
 	record: LadderRecord,
@@ -145,15 +150,7 @@ export const pendingHints = (
 			? [{ ladder, rung }]
 			: [];
 	});
-	return {
-		hints,
-		hinted: hints.length
-			? {
-					...hinted,
-					...Object.fromEntries(hints.map((h) => [h.ladder, h.rung])),
-				}
-			: hinted,
-	};
+	return { hints, hinted: reach };
 };
 
 export const pendingHintText = (ladder: Ladder, rung: number): string =>

@@ -935,6 +935,7 @@ import { punchArm } from "./punch-sound";
 import {
 	formatRaiderLogLine,
 	newestFirst,
+	type LogEntry,
 	type RaiderLogLine,
 	raiderLog,
 } from "./raider-log";
@@ -20375,7 +20376,7 @@ class Game {
 			// Derived only while that console's tab is open (sage #330).
 			raiderLog:
 				this.leftTab === "Communications"
-					? newestFirst([
+					? newestFirst<LogEntry>([
 							...raiderLog(
 								this.commerceWorld.galaxies[this.world.system.record.galaxy],
 								this.world.system.record.index,
@@ -21032,7 +21033,7 @@ class Game {
 	private rungNotice: RungNotice | null = null;
 	private rungMarks: RungMarks = {};
 	private rungHinted: HintedRungs = {};
-	private readonly rungHintLog: RaiderLogLine[] = [];
+	private readonly rungHintLog: LogEntry[] = [];
 
 	private markRungs(was: LadderRecord): void {
 		const notice = rungNotice(was, this.ladders);
@@ -21054,7 +21055,6 @@ class Game {
 		for (const { ladder, rung } of hints)
 			this.rungHintLog.push({
 				at: this.world.gameTime,
-				key: "" as CarrierKey,
 				text: pendingHintText(ladder, rung),
 			});
 		this.sayComms("ratingPending");

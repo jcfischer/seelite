@@ -26,7 +26,7 @@ import {
 	rungOf,
 	threshold,
 } from "./ladder";
-import { type RungMarks, pendingRungs } from "./rung-up";
+import { type RungMarks, pendingCredit, pendingRungs } from "./rung-up";
 
 export const LADDER_STYLE = `
 .lc-ladders { display: grid; align-content: start; gap: 12px; width: 100%; max-width: 780px; }
@@ -76,11 +76,7 @@ export function ladderView(
 	marks: RungMarks = {},
 ): LadderView {
 	const playedH = record.playedS / 3600;
-	const pendingOf: Record<Ladder, number> = {
-		combat: pending.combat,
-		trade: 0,
-		exploration: pending.systems.length + (pending.kinds?.length ?? 0),
-	};
+	const pendingOf = pendingCredit(pending);
 	const reach = pendingRungs(record, pending);
 	return {
 		rows: LADDERS.map((ladder) => {
