@@ -184,21 +184,12 @@ export async function installDestinationHooks() {
 			};
 		},
 		async hold() {
-			const { fittedCapacity } = await import("/src/loadout.ts");
-			const cargo = { ...g.commander.cargo };
-			const capacity = fittedCapacity(
-				g.commander.hull,
-				g.commander.loadout,
-			).holdT;
-			const used = Object.values(cargo).reduce(
-				(sum, tonnes) => sum + tonnes,
-				0,
-			);
+			const view = g.requestsView().hold;
 			return {
-				capacity,
-				used,
-				free: Math.round((capacity - used) * 1000) / 1000,
-				cargo,
+				capacity: view.capacityT,
+				used: view.usedT,
+				free: view.freeT,
+				cargo: { ...g.commander.cargo },
 			};
 		},
 		async fieldSystems(limit) {
