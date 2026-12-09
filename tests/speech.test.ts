@@ -40,8 +40,10 @@ const held = (ph: string) => {
 
 describe("the synthesiser", () => {
 	test("every word in the lexicon parses", () => {
-		for (const [word, ph] of Object.entries(LEXICON))
+		for (const [word, ph] of Object.entries(LEXICON)) {
 			expect(() => parsePhonemes(ph), word).not.toThrow();
+			expect(parsePhonemes(ph).length, word).toBeGreaterThan(0);
+		}
 	});
 
 	test("text reads digits one by one and reports what it cannot say", () => {

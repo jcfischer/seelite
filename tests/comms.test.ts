@@ -9,11 +9,14 @@ import type { Clearance } from "../src/docking";
 import {
 	COMMS_LINES,
 	clearanceLine,
+	type CommsLine,
 	type CommsLineId,
 	ejectWarningLine,
 	numbersPhrase,
+	rungSpokenLines,
 	voiceArms,
 } from "../src/comms";
+import { LADDERS, RUNG_NAMES, TOP_RUNG } from "../src/ladder";
 import {
 	aheadReady,
 	renderLine,
@@ -51,6 +54,53 @@ const denied = (
 ): Clearance => ({ kind: "denied", reason });
 
 describe("the lines", () => {
+	test("a bank announces each step in order, with no higher rating only at the top", () => {
+		for (const ladder of LADDERS)
+			for (let to = 1; to <= TOP_RUNG; to++) {
+				const lines = rungSpokenLines({
+					steps: [{ ladder, to }],
+					capstone: false,
+				}).map((id) => COMMS_LINES[id]);
+				const expected: CommsLine[] = [
+					{
+						text: `Commander, your ${ladder} rating is now ${RUNG_NAMES[ladder][to]}.`,
+						voice: "machine",
+					},
+				];
+				if (to === TOP_RUNG)
+					expected.push({
+						text: "There is no higher rating.",
+						voice: "machine",
+					});
+				expect(lines).toEqual(expected);
+			}
+	});
+
+	test("a bank says at most three steps, then the capstone only when newly earned", () => {
+		const steps = [...LADDERS, "combat" as const].map((ladder) => ({
+			ladder,
+			to: TOP_RUNG,
+		}));
+		const expected = LADDERS.flatMap((ladder): CommsLineId[] => [
+			`rating_${ladder}_${TOP_RUNG}`,
+			"noHigherRating",
+		]);
+		expect(rungSpokenLines({ steps, capstone: false })).toEqual(expected);
+		expect(rungSpokenLines({ steps, capstone: true })).toEqual([
+			...expected,
+			"allRatingsHighest",
+		]);
+		expect(rungSpokenLines({ steps: [], capstone: false })).toEqual([]);
+		expect(COMMS_LINES.ratingPending).toEqual({
+			text: "Rating pending. Dock to bank it.",
+			voice: "machine",
+		});
+		expect(COMMS_LINES.allRatingsHighest).toEqual({
+			text: "All three ratings at their highest.",
+			voice: "machine",
+		});
+	});
+
 	test("every line is said from the lexicon, with no word skipped", () => {
 		for (const [id, line] of Object.entries(COMMS_LINES))
 			expect(textToTokens(line.text).unknown, id).toEqual([]);

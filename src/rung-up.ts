@@ -48,7 +48,6 @@ export const rungNotice = (
 	before: LadderRecord,
 	after: LadderRecord,
 ): RungNotice | null => {
-	if (before === after) return null;
 	const steps = rungSteps(before, after);
 	const capstone = before.capstoneAt === null && after.capstoneAt !== null;
 	return steps.length > 0 || capstone ? { steps, capstone } : null;
@@ -145,10 +144,8 @@ export const pendingHints = (
 ): { hints: { ladder: Ladder; rung: number }[]; hinted: HintedRungs } => {
 	const reach = pendingRungs(record, pending);
 	const hints = LADDERS.flatMap((ladder) => {
-		const rung = reach[ladder];
-		return rung !== undefined && rung > (hinted[ladder] ?? 0)
-			? [{ ladder, rung }]
-			: [];
+		const rung = reach[ladder] ?? 0;
+		return rung > (hinted[ladder] ?? 0) ? [{ ladder, rung }] : [];
 	});
 	return { hints, hinted: reach };
 };

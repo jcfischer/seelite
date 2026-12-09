@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { displayAmount } from "../src/commodity-pools";
+import { money } from "../src/exact-amount";
 import { COMMS_LINES, rungSpokenLines } from "../src/comms";
 import {
 	LADDERS,
@@ -18,9 +20,12 @@ import {
 	ALL_AT_TOP,
 	NOTHING_NEW,
 	TOP_OF_LADDER,
+	RUNG_NOTICE_STYLE,
 	markSteps,
+	pendingCredit,
 	pendingHintText,
 	pendingHints,
+	pendingRungs,
 	rungNotice,
 	rungNoticeBody,
 	rungSteps,
@@ -59,6 +64,9 @@ describe("steps from the rungs before and after a bank", () => {
 			"combat",
 			"exploration",
 		]);
+		const html = rungNoticeBody(rungNotice(before, after)!);
+		expect(html.match(/data-live-rung-notice/g)).toHaveLength(1);
+		expect(html).toContain('</div><div data-live-rung-step="exploration">');
 	});
 
 	test("trade, at the console", () => {
@@ -75,6 +83,16 @@ describe("steps from the rungs before and after a bank", () => {
 		expect(rungNotice(before, before)).toBeNull();
 	});
 
+	test("a step earns a notice even without a capstone", () => {
+		const before = record({ combat: threshold("combat", 1) - 0.1 });
+		expect(
+			rungNotice(before, dock(before, pendingKill(emptyPending(), 0.2))),
+		).toEqual({
+			steps: [{ ladder: "combat", from: 0, to: 1 }],
+			capstone: false,
+		});
+	});
+
 	test("a step lost to a death and earned again is a step again", () => {
 		const atDock = record({ combat: threshold("combat", 1) - 0.1 });
 		const climbed = dock(atDock, pendingKill(emptyPending(), 0.2));
@@ -84,6 +102,13 @@ describe("steps from the rungs before and after a bank", () => {
 });
 
 describe("the unlock list, read from the gate table", () => {
+	test("the notice and new mark have console styles", () => {
+		expect(RUNG_NOTICE_STYLE).toMatch(
+			/\.lc-rung-notice\s*\{[^}]*\bflex:\s*none;/,
+		);
+		expect(RUNG_NOTICE_STYLE).toMatch(/\.lc-rung-new\s*\{[^}]*\bcolor:/);
+	});
+
 	test("hulls and equipment the step opened", () => {
 		expect(unlockedBy({ ladder: "combat", from: 0, to: 1 })).toEqual([
 			"Extra Pulse Laser",
@@ -123,6 +148,20 @@ describe("the unlock list, read from the gate table", () => {
 		expect(html).toContain(RUNG_NAMES.combat[1]);
 		expect(html).not.toContain(TOP_OF_LADDER);
 		expect(html).not.toContain("<button");
+		expect(html).toBe(
+			'<aside class="lc-rung-notice" data-live-rung-notice role="status"><div data-live-rung-step="combat"><p><b>Combat rating</b> Unblooded → <strong>Green</strong></p><p data-live-rung-unlocks>Now on sale: Extra Pulse Laser, Missile</p></div></aside>',
+		);
+	});
+
+	test("the nothing-new notice still names the ladder and both ratings", () => {
+		expect(
+			rungNoticeBody({
+				steps: [{ ladder: "exploration", from: 1, to: 2 }],
+				capstone: false,
+			}),
+		).toBe(
+			'<aside class="lc-rung-notice" data-live-rung-notice role="status"><div data-live-rung-step="exploration"><p><b>Exploration rating</b> Drifter → <strong>Wayfarer</strong></p><p data-live-rung-unlocks>Nothing new to buy yet</p></div></aside>',
+		);
 	});
 });
 
@@ -141,11 +180,29 @@ describe("top rungs and the capstone", () => {
 		const html = rungNoticeBody(notice!);
 		expect(html).toContain(TOP_OF_LADDER);
 		expect(html).toContain(ALL_AT_TOP);
+		expect(html).toContain(
+			"<p data-live-rung-top>The highest rating on this ladder</p>",
+		);
+		expect(html).toEndWith(
+			"<p data-live-rung-capstone>All three ratings at their highest</p></aside>",
+		);
 		expect(text(rungSpokenLines(notice!))).toEqual([
 			`Commander, your combat rating is now ${RUNG_NAMES.combat[TOP_RUNG]}.`,
 			"There is no higher rating.",
 			"All three ratings at their highest.",
 		]);
+	});
+
+	test("the first capstone dock earns a notice even if trade already banked the last step", () => {
+		const before = record({
+			combat: top("combat"),
+			trade: top("trade"),
+			exploration: top("exploration"),
+		});
+		expect(rungNotice(before, dock(before))).toEqual({
+			steps: [],
+			capstone: true,
+		});
 	});
 
 	test("a dock after the capstone says nothing", () => {
@@ -174,6 +231,36 @@ describe("top rungs and the capstone", () => {
 });
 
 describe("the pending hint", () => {
+	test("rounded trade credit never becomes pending when exact credit is below a rung", () => {
+		const at = threshold("trade", 1);
+		const tradeExact = money.subtract(
+			money.fromNumber(at),
+			money.fromTicks(1n),
+		);
+		const r = { ...record({ trade: displayAmount(tradeExact) }), tradeExact };
+		expect(r.banked.trade).toBe(at);
+		expect(pendingRungs(r, emptyPending())).toEqual({});
+		expect(pendingHints({}, r, emptyPending()).hints).toEqual([]);
+	});
+
+	test("exploration counts both first systems and kinds, including legacy flights without kinds", () => {
+		const systems = [{ galaxyIndex: 0, systemIndex: 4 }];
+		expect(pendingCredit({ combat: 0.25, systems })).toEqual({
+			combat: 0.25,
+			trade: 0,
+			exploration: 1,
+		});
+		const pending = { combat: 0, systems, kinds: ["wreck"] as const };
+		expect(pendingCredit(pending)).toEqual({
+			combat: 0,
+			trade: 0,
+			exploration: 2,
+		});
+		const r = record({ exploration: threshold("exploration", 1) - 2 });
+		expect(pendingRungs(r, { combat: 0, systems })).toEqual({});
+		expect(pendingRungs(r, pending)).toEqual({ exploration: 1 });
+	});
+
 	test("once per rung crossed", () => {
 		const r = record({ combat: threshold("combat", 1) - 0.1 });
 		const first = pendingHints({}, r, pendingKill(emptyPending(), 0.2));
@@ -238,6 +325,17 @@ describe("the new mark", () => {
 		expect(view(open).unseen).toBe(false);
 		expect(commanderBody(view(open))).toContain("data-live-ladder-new");
 		expect(viewMarks(open, false)).toEqual({});
+	});
+
+	test("leaving clears seen marks while preserving steps still unseen", () => {
+		expect(viewMarks({ combat: "seen", trade: "unseen" }, false)).toEqual({
+			trade: "unseen",
+		});
+		const mixed = { combat: "seen", exploration: "unseen" } as const;
+		expect(viewMarks(mixed, true)).toEqual({
+			combat: "seen",
+			exploration: "seen",
+		});
 	});
 });
 
