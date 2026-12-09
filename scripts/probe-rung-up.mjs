@@ -51,9 +51,8 @@ try {
 			window.__seelite.updateCockpit();
 		}, head);
 	const count = (selector) => page.locator(selector).count();
-	const heard = async (say) => {
-		const print = await page.evaluate(async ({ line, notice }) => {
-			const C = await import("/src/comms.ts");
+	const heard = async (lines) => {
+		const print = await page.evaluate(async (ids) => {
 			const V = await import("/src/comms-voice.ts");
 			let expected = null;
 			await V.sayLines(
@@ -62,10 +61,10 @@ try {
 						expected = window.__print(samples);
 					},
 				},
-				line ? [line] : C.rungSpokenLines(notice),
+				ids,
 			);
 			return expected;
-		}, say);
+		}, lines);
 		return page
 			.waitForFunction((p) => window.__spoken.includes(p), print, {
 				timeout: 10000,
@@ -122,6 +121,7 @@ try {
 
 	await look("left");
 	await click('[data-live-left-tab="Communications"]');
+	await page.locator("[data-live-raider-log] li").first().waitFor();
 	const log = await page.locator("[data-live-raider-log]").innerText();
 	check(
 		"the comms rail prints the pending hint, once for one rung",
@@ -130,7 +130,7 @@ try {
 	);
 	check(
 		"and the ship's computer says it once",
-		(await heard({ line: "ratingPending" })) &&
+		(await heard(["ratingPending"])) &&
 			(await page.evaluate(() => window.__spoken.length)) === 1,
 	);
 	await page.screenshot({ path: `${out}/00-pending-hint-rail.png` });
@@ -182,15 +182,7 @@ try {
 	);
 	check(
 		"the ship's computer announces both steps",
-		await heard({
-			notice: {
-				steps: [
-					{ ladder: "combat", to: 1 },
-					{ ladder: "exploration", to: 1 },
-				],
-				capstone: false,
-			},
-		}),
+		await heard(["rating_combat_1", "rating_exploration_1"]),
 	);
 	check(
 		"the Commander tab is marked new before it is opened",
@@ -288,9 +280,7 @@ try {
 	);
 	check(
 		"and the ship's computer announces the trade step",
-		await heard({
-			notice: { steps: [{ ladder: "trade", to: 1 }], capstone: false },
-		}),
+		await heard(["rating_trade_1"]),
 	);
 	await page.screenshot({ path: `${out}/04-notice-one-step.png` });
 	await click('[data-live-station-tab="Equipment"]');

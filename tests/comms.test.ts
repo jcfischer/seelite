@@ -228,7 +228,18 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		const machineVoiced = prepared.filter((k) =>
 			k.startsWith(`${NEURAL_ROLE.machine}|`),
 		);
-		expect(machineVoiced).toHaveLength(machine);
+		const expected: CommsLineId[] = [
+			"ratingPending",
+			"noHigherRating",
+			"allRatingsHighest",
+			"ejectWarningBackspace",
+			"ejectWarning",
+		];
+		expect(machineVoiced.sort()).toEqual(
+			expected
+				.map((id) => `${NEURAL_ROLE.machine}|${COMMS_LINES[id].text}`)
+				.sort(),
+		);
 	});
 
 	test("the voices prepared first are the ones the stations speak in", async () => {
