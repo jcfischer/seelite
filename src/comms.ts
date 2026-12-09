@@ -17,7 +17,9 @@
  */
 import { clearanceTone } from "./console-sound";
 import type { Clearance } from "./docking";
+import { LADDERS, type Ladder, RUNG_NAMES, TOP_RUNG } from "./ladder";
 import { mix, seededRand } from "./rng";
+import { ALL_AT_TOP } from "./rung-up";
 
 /** Who is speaking: a voice of `speech.ts`'s `VOICES`. */
 export type CommsVoice = "approach" | "pilot" | "pirate" | "machine";
@@ -27,7 +29,16 @@ export interface CommsLine {
 	readonly voice: CommsVoice;
 }
 
-export const COMMS_LINES = {
+const FIXED_LINES = {
+	ratingPending: {
+		text: "Rating pending. Dock to bank it.",
+		voice: "machine",
+	},
+	noHigherRating: { text: "There is no higher rating.", voice: "machine" },
+	allRatingsHighest: {
+		text: `${ALL_AT_TOP}.`,
+		voice: "machine",
+	},
 	granted: {
 		text: "Clearance granted. Proceed to your berth.",
 		voice: "approach",
@@ -67,7 +78,48 @@ export const COMMS_LINES = {
 	},
 } as const satisfies Record<string, CommsLine>;
 
-export type CommsLineId = keyof typeof COMMS_LINES;
+/** The line that names one ladder's new rung. */
+export type RatingLineId = `rating_${Ladder}_${number}`;
+
+export const ratingLineId = (ladder: Ladder, rung: number): RatingLineId =>
+	`rating_${ladder}_${rung}`;
+
+const ratingLines = Object.fromEntries(
+	LADDERS.flatMap((ladder) =>
+		Array.from({ length: TOP_RUNG }, (_, i) => [
+			ratingLineId(ladder, i + 1),
+			{
+				text: `Commander, your ${ladder} rating is now ${RUNG_NAMES[ladder][i + 1]}.`,
+				voice: "machine",
+			},
+		]),
+	),
+) as Record<RatingLineId, CommsLine>;
+
+export type CommsLineId = keyof typeof FIXED_LINES | RatingLineId;
+
+export const COMMS_LINES: Readonly<Record<CommsLineId, CommsLine>> = {
+	...FIXED_LINES,
+	...ratingLines,
+};
+
+/** The most rung steps one bank says aloud. */
+export const SPOKEN_STEPS = 3;
+
+/** The ship's computer's lines for one bank, in the order it says them. */
+export function rungSpokenLines(notice: {
+	steps: readonly { ladder: Ladder; to: number }[];
+	capstone: boolean;
+}): CommsLineId[] {
+	const lines = notice.steps
+		.slice(0, SPOKEN_STEPS)
+		.flatMap(({ ladder, to }): CommsLineId[] =>
+			to >= TOP_RUNG
+				? [ratingLineId(ladder, to), "noHigherRating"]
+				: [ratingLineId(ladder, to)],
+		);
+	return notice.capstone ? [...lines, "allRatingsHighest"] : lines;
+}
 
 /** Approach control's answer, on a change of answer only — read from
  *  `clearanceTone` (#546), so the voice and the console tone cannot disagree

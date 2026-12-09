@@ -45,6 +45,9 @@ export interface RaiderLogLine {
 	text: string;
 }
 
+/** A Communications log entry that belongs to no carrier. */
+export type LogEntry = Pick<RaiderLogLine, "at" | "text">;
+
 /**
  * One carrier's destroyed → under repair → back in service lines at
  * `gameTime`, oldest first, or none if it was never destroyed. One derivation
@@ -86,7 +89,7 @@ export function lifecycleLines(
 }
 
 /** Newest first; a tie keeps the order the lines were given in. */
-export const newestFirst = (lines: RaiderLogLine[]): RaiderLogLine[] =>
+export const newestFirst = <T extends LogEntry>(lines: T[]): T[] =>
 	lines
 		.map((line, i) => ({ line, i }))
 		.sort((a, b) => b.line.at - a.line.at || a.i - b.i)
@@ -109,7 +112,7 @@ export function raiderLog(
 
 /** A log line as the console prints it: the game clock as `mm:ss`, then the
  *  text. Minutes are not wrapped at the hour. */
-export function formatRaiderLogLine(line: RaiderLogLine): string {
+export function formatRaiderLogLine(line: LogEntry): string {
 	const m = Math.floor(line.at / 60);
 	const s = Math.floor(line.at % 60);
 	return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}  ${line.text}`;
