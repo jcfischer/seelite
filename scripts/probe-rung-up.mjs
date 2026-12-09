@@ -52,15 +52,18 @@ try {
 		}, head);
 	const count = (selector) => page.locator(selector).count();
 	const heard = async (lines) => {
-		await page.evaluate(async (ids) => {
+		const rendered = await page.evaluate(async (ids) => {
 			const V = await import("/src/comms-voice.ts");
 			window.__segments = [];
-			for (const id of ids)
-				await V.sayLine(
-					{ speak: (samples) => window.__segments.push(samples.slice()) },
-					id,
-				);
+			for (const id of ids) {
+				const said = [];
+				await V.sayLine({ speak: (samples) => said.push(samples.slice()) }, id);
+				if (said.length !== 1 || said[0].length === 0) return false;
+				window.__segments.push(said[0]);
+			}
+			return true;
 		}, lines);
+		if (!rendered) return false;
 		return page
 			.waitForFunction(
 				() => {

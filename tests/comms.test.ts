@@ -201,10 +201,14 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 	};
 	const all = Object.keys(COMMS_LINES) as CommsLineId[];
 	const lines = all.filter((id) => COMMS_LINES[id].voice !== "machine").length;
-	const machine = all.filter(
-		(id) => COMMS_LINES[id].voice === "machine" && !id.startsWith("rating_"),
-	).length;
-	const total = SPEAKER_VOICES.length * lines + machine;
+	const machine: CommsLineId[] = [
+		"ratingPending",
+		"noHigherRating",
+		"allRatingsHighest",
+		"ejectWarningBackspace",
+		"ejectWarning",
+	];
+	const total = SPEAKER_VOICES.length * lines + machine.length;
 	afterEach(() => {
 		useNeuralVoice(null);
 		prewarmFirst(() => []);
@@ -228,15 +232,8 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		const machineVoiced = prepared.filter((k) =>
 			k.startsWith(`${NEURAL_ROLE.machine}|`),
 		);
-		const expected: CommsLineId[] = [
-			"ratingPending",
-			"noHigherRating",
-			"allRatingsHighest",
-			"ejectWarningBackspace",
-			"ejectWarning",
-		];
 		expect(machineVoiced.sort()).toEqual(
-			expected
+			machine
 				.map((id) => `${NEURAL_ROLE.machine}|${COMMS_LINES[id].text}`)
 				.sort(),
 		);
