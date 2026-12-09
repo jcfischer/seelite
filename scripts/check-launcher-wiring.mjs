@@ -119,6 +119,10 @@ const EXEMPT = new Map([
 		"node #1234's instrument for the ruled Navigation frame budget: it prints the whole-frame interval, the late-frame share and the main-thread split for the flag on, the flag off and the head-forward control, plus the row-press latency, and gates on nothing itself — the budget is a ruling the receipt checks. It refuses a page that will not hold still while another arm is measured, a pair of pages that are not the same field, an arm whose readings are missing or not costs, a late count that is not a count or exceeds its pass's interval count, a control that dropped its own frames, and a software rasteriser, each by throwing out of the run",
 	],
 	[
+		"measure-destination.mjs",
+		"Node #1393's measurement of the map's destination: it prints one row per clause and exits 0 whatever the rows say, apart from a boot it could not make. A page error is reported in the clause row it struck rather than gated, so there is nothing for a tally to decide.",
+	],
+	[
 		"measure-docked-coriolis-cold.mjs",
 		"A manual instrument: prints one run as JSON for a harness to compare, and has nothing to pass or fail.",
 	],
