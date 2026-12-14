@@ -9,11 +9,14 @@ import type { Clearance } from "../src/docking";
 import {
 	COMMS_LINES,
 	clearanceLine,
+	type CommsLine,
 	type CommsLineId,
 	ejectWarningLine,
 	numbersPhrase,
+	rungSpokenLines,
 	voiceArms,
 } from "../src/comms";
+import { LADDERS, RUNG_NAMES, TOP_RUNG } from "../src/ladder";
 import {
 	aheadReady,
 	renderLine,
@@ -22,6 +25,7 @@ import {
 	prewarmNeural,
 	renderNumbersAhead,
 	sayLine,
+	sayLines,
 	sayNumbers,
 	stationVoices,
 	takeNumbers,
@@ -31,6 +35,7 @@ import type { AudioFX } from "../src/audio";
 import {
 	type NeuralVoice,
 	type NeuralVoiceId,
+	NEURAL_ROLE,
 	SPEAKER_VOICES,
 } from "../src/neural-voice";
 import { RADIO, RADIO_NEURAL, radio } from "../src/radio";
@@ -49,6 +54,53 @@ const denied = (
 ): Clearance => ({ kind: "denied", reason });
 
 describe("the lines", () => {
+	test("a bank announces each step in order, with no higher rating only at the top", () => {
+		for (const ladder of LADDERS)
+			for (let to = 1; to <= TOP_RUNG; to++) {
+				const lines = rungSpokenLines({
+					steps: [{ ladder, to }],
+					capstone: false,
+				}).map((id) => COMMS_LINES[id]);
+				const expected: CommsLine[] = [
+					{
+						text: `Commander, your ${ladder} rating is now ${RUNG_NAMES[ladder][to]}.`,
+						voice: "machine",
+					},
+				];
+				if (to === TOP_RUNG)
+					expected.push({
+						text: "There is no higher rating.",
+						voice: "machine",
+					});
+				expect(lines).toEqual(expected);
+			}
+	});
+
+	test("a bank says at most three steps, then the capstone only when newly earned", () => {
+		const steps = [...LADDERS, "combat" as const].map((ladder) => ({
+			ladder,
+			to: TOP_RUNG,
+		}));
+		const expected = LADDERS.flatMap((ladder): CommsLineId[] => [
+			`rating_${ladder}_${TOP_RUNG}`,
+			"noHigherRating",
+		]);
+		expect(rungSpokenLines({ steps, capstone: false })).toEqual(expected);
+		expect(rungSpokenLines({ steps, capstone: true })).toEqual([
+			...expected,
+			"allRatingsHighest",
+		]);
+		expect(rungSpokenLines({ steps: [], capstone: false })).toEqual([]);
+		expect(COMMS_LINES.ratingPending).toEqual({
+			text: "Rating pending. Dock to bank it.",
+			voice: "machine",
+		});
+		expect(COMMS_LINES.allRatingsHighest).toEqual({
+			text: "All three ratings at their highest.",
+			voice: "machine",
+		});
+	});
+
 	test("every line is said from the lexicon, with no word skipped", () => {
 		for (const [id, line] of Object.entries(COMMS_LINES))
 			expect(textToTokens(line.text).unknown, id).toEqual([]);
@@ -197,7 +249,16 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		r?.();
 		await new Promise((r) => setTimeout(r, 0));
 	};
-	const lines = Object.keys(COMMS_LINES).length;
+	const all = Object.keys(COMMS_LINES) as CommsLineId[];
+	const lines = all.filter((id) => COMMS_LINES[id].voice !== "machine").length;
+	const machine: CommsLineId[] = [
+		"ratingPending",
+		"noHigherRating",
+		"allRatingsHighest",
+		"ejectWarningBackspace",
+		"ejectWarning",
+	];
+	const total = SPEAKER_VOICES.length * lines + machine.length;
 	afterEach(() => {
 		useNeuralVoice(null);
 		prewarmFirst(() => []);
@@ -208,7 +269,7 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		useNeuralVoice(fake);
 		prewarmFirst(() => ["bm_fable", "af_sarah"]);
 		const done = prewarmNeural();
-		for (let i = 0; i < SPEAKER_VOICES.length * lines; i++) await step();
+		for (let i = 0; i < total; i++) await step();
 		await done;
 		const voices = prepared.map((k) => k.split("|")[0]);
 		expect(voices.slice(0, lines).every((v) => v === "bm_fable")).toBe(true);
@@ -216,8 +277,16 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 			true,
 		);
 		// And then every other voice, each pair once.
-		expect(new Set(prepared).size).toBe(SPEAKER_VOICES.length * lines);
-		expect(prepared).toHaveLength(SPEAKER_VOICES.length * lines);
+		expect(new Set(prepared).size).toBe(total);
+		expect(prepared).toHaveLength(total);
+		const machineVoiced = prepared.filter((k) =>
+			k.startsWith(`${NEURAL_ROLE.machine}|`),
+		);
+		expect(machineVoiced.sort()).toEqual(
+			machine
+				.map((id) => `${NEURAL_ROLE.machine}|${COMMS_LINES[id].text}`)
+				.sort(),
+		);
 	});
 
 	test("the voices prepared first are the ones the stations speak in", async () => {
@@ -260,9 +329,29 @@ describe("the background preparation (O1, 2026-10-02)", () => {
 		system = ["am_puck"];
 		await step();
 		expect(prepared[3].split("|")[0]).toBe("am_puck");
-		for (let i = 0; i < SPEAKER_VOICES.length * lines; i++) await step();
+		for (let i = 0; i < total; i++) await step();
 		await done;
-		expect(new Set(prepared).size).toBe(SPEAKER_VOICES.length * lines);
+		expect(new Set(prepared).size).toBe(total);
+	});
+});
+
+describe("several lines in one bank", () => {
+	test("are joined, so the speech bus drops none of them", async () => {
+		useNeuralVoice(null);
+		const spoken: Float32Array[] = [];
+		const fx = {
+			speak: (x: Float32Array) => {
+				spoken.push(x);
+			},
+		};
+		const ids: CommsLineId[] = ["rating_combat_8", "noHigherRating"];
+		await sayLines(fx, ids);
+		await sayLines(fx, []);
+		expect(spoken).toHaveLength(1);
+		const [first, second] = ids.map(renderLine);
+		expect(spoken[0].length).toBeGreaterThan(first.length + second.length);
+		expect(spoken[0].subarray(0, first.length)).toEqual(first);
+		expect(spoken[0].subarray(-second.length)).toEqual(second);
 	});
 });
 

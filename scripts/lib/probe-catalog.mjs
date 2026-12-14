@@ -800,6 +800,19 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-rung-up.mjs",
+			"Steps a rung on a real dock and on a console sale: the pending hint in flight, the docked notice and its unlock list, its dismissal, and the Commander tab's new mark.",
+			[
+				"rung up",
+				"rating pending",
+				"docked notice",
+				"unlock list",
+				"capstone",
+				"Commander page",
+				"banking on dock",
+			],
+		),
+		entry(
 			"probe-flown-mass.mjs",
 			"Boots a live game, fills the hold, and checks the flown mass and the handling the frame loop flies follow the cargo by the mass ratio, then empties the hold and checks the empty handling returns exactly.",
 			[

@@ -17,7 +17,9 @@ import {
 	RATE_MIN_PLAYED_H,
 	commanderBody,
 	ladderView,
+	ladderViewKey,
 } from "../src/ladder-view";
+import { markSteps, viewMarks } from "../src/rung-up";
 
 const record = (over: Partial<LadderRecord> = {}): LadderRecord => ({
 	...emptyLadderRecord(),
@@ -25,6 +27,64 @@ const record = (over: Partial<LadderRecord> = {}): LadderRecord => ({
 });
 
 describe("the view", () => {
+	test("only ladders crossing a pending threshold name a pending rung", () => {
+		const r = record({
+			banked: {
+				combat: threshold("combat", 2) - 0.1,
+				trade: 0,
+				exploration: 0,
+			},
+		});
+		const view = ladderView(r, { combat: 0.2, systems: [] });
+		expect(view.rows.map((row) => row.pendingRung)).toEqual([
+			RUNG_NAMES.combat[2],
+			null,
+			null,
+		]);
+		expect(
+			ladderView(r, emptyPending()).rows.map((row) => row.pendingRung),
+		).toEqual([null, null, null]);
+	});
+
+	test("a new mark is readable during the first visit and gone on the next", () => {
+		const r = record();
+		const marks = markSteps({}, [{ ladder: "trade", from: 0, to: 1 }]);
+		const unopened = ladderView(r, emptyPending(), marks);
+		expect(unopened.unseen).toBe(true);
+		expect(unopened.rows.map((row) => row.isNew)).toEqual([false, true, false]);
+		const openedMarks = viewMarks(marks, true);
+		const opened = ladderView(r, emptyPending(), openedMarks);
+		expect(opened.unseen).toBe(false);
+		expect(opened.rows.map((row) => row.isNew)).toEqual([false, true, false]);
+		expect(commanderBody(opened)).toContain(
+			'<em class="lc-rung-new" data-live-ladder-new>new</em>',
+		);
+		const seen = ladderView(r, emptyPending(), viewMarks(openedMarks, false));
+		expect(seen.rows.every((row) => !row.isNew)).toBe(true);
+		expect(commanderBody(seen)).not.toContain('class="lc-rung-new"');
+	});
+
+	test("the redraw key distinguishes every row's pending rung and new mark", () => {
+		const view = ladderView(record(), emptyPending());
+		expect(ladderViewKey(view)).toBe(
+			"0:0.0:0.0:null:false,0:0 Cr:0.0:null:false,0:0:0.0:null:false|0.0|false",
+		);
+		for (const ladder of ["combat", "trade", "exploration"] as const) {
+			const changed = (fields: { pendingRung?: string; isNew?: boolean }) => ({
+				...view,
+				rows: view.rows.map((row) =>
+					row.ladder === ladder ? { ...row, ...fields } : row,
+				),
+			});
+			expect(
+				ladderViewKey(changed({ pendingRung: RUNG_NAMES[ladder][1] })),
+			).not.toBe(ladderViewKey(view));
+			expect(ladderViewKey(changed({ isNew: true }))).not.toBe(
+				ladderViewKey(view),
+			);
+		}
+	});
+
 	test("a new pilot stands on rung 0 of all three, with the next rung named", () => {
 		const view = ladderView(record(), emptyPending());
 		expect(view.rows.map((r) => r.ladder)).toEqual([
@@ -92,6 +152,24 @@ describe("the view", () => {
 });
 
 describe("the body", () => {
+	test("names the banked and pending rung on the same ladder's row", () => {
+		const r = record({
+			banked: {
+				combat: threshold("combat", 2) - 0.1,
+				trade: 0,
+				exploration: 0,
+			},
+		});
+		const html = commanderBody(ladderView(r, { combat: 0.2, systems: [] }));
+		expect(html).toContain(
+			'<small class="lc-ladder-pending" data-live-ladder-pending-rung>Green → Scrapper (dock to bank)</small>',
+		);
+		expect(html.match(/data-live-ladder-pending-rung/g)).toHaveLength(1);
+		expect(commanderBody(ladderView(r, emptyPending()))).not.toContain(
+			"(dock to bank)",
+		);
+	});
+
 	test("names every ladder, its rung and the next rung", () => {
 		const html = commanderBody(ladderView(record(), emptyPending()));
 		for (const ladder of ["COMBAT", "TRADE", "EXPLORATION"])
@@ -99,6 +177,9 @@ describe("the body", () => {
 		expect(html).toContain(RUNG_NAMES.trade[0].toUpperCase());
 		expect(html).toContain(RUNG_NAMES.trade[1].toUpperCase());
 		expect(html).toContain('data-live-ladder="trade"');
+		expect(html).toContain(
+			"<strong>RUNG 0 · UNBLOODED</strong><small>NEXT GREEN AT 1.2</small>",
+		);
 	});
 
 	test("prints the next threshold rounded up, so the figure it names is enough", () => {

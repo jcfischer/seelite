@@ -49,6 +49,7 @@ import {
 	commanderBody,
 	ladderViewKey,
 } from "./ladder-view";
+import { RUNG_NOTICE_STYLE, type RungNotice, rungNoticeBody } from "./rung-up";
 import type {
 	ConsoleEquipmentScreen,
 	ConsoleMarketRow,
@@ -240,6 +241,7 @@ export interface LiveCockpitState {
 	hold: HoldSummary;
 	holdBids: HoldBids;
 	ladders: LadderView;
+	rungNotice?: RungNotice | null;
 	launchHold: { refusal: LaneRefusal; waitS: number | null } | null;
 }
 
@@ -302,6 +304,7 @@ export interface LiveCockpitCallbacks {
 	onRefineryGood?: (good: string) => void;
 	onRefineryTonnes?: (tonnes: number) => void;
 	onStationAction: (action: StationAction["type"], name: string) => void;
+	onConsolePress?: () => void;
 	onOutfittingSelect?: (kind: "slot" | "candidate", name: string) => void;
 	onLaunch: () => void;
 	onCancelLaunch: () => void;
@@ -351,7 +354,7 @@ function navEta(seconds: number | null) {
 	return `${(seconds / 86_400).toFixed(0)}d`;
 }
 
-const STYLE = `${REQUESTS_STYLE}${HOLD_STYLE}${LADDER_STYLE}${RELAY_CUE_STYLE}${WRECK_CUE_STYLE}
+const STYLE = `${REQUESTS_STYLE}${HOLD_STYLE}${LADDER_STYLE}${RUNG_NOTICE_STYLE}${RELAY_CUE_STYLE}${WRECK_CUE_STYLE}
 #live-cockpit { position: fixed; inset: 0; z-index: 4; pointer-events: none; color: #c8e7f7; font: 12px/1.35 Menlo, monospace; text-shadow: 0 0 8px rgba(0, 0, 0, .92); }
 #live-cockpit[data-live-active="false"] { display: none; }
 #live-cockpit * { box-sizing: border-box; }
@@ -585,7 +588,7 @@ function installStyle() {
 
 /** What the cockpit's markup is built from; a change rebuilds it, anything else is patched in place. */
 export function cockpitStructureKey(state: LiveCockpitState): string {
-	return `${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}`;
+	return `${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}|${state.ladders?.unseen}|${state.rungNotice ? JSON.stringify(state.rungNotice) : ""}`;
 }
 
 /** The hold line above the station console's rows. */
@@ -701,6 +704,7 @@ export class LiveCockpit {
 		});
 		this.root.addEventListener("change", (event) => {
 			const field = event.target as HTMLElement;
+			this.callbacks.onConsolePress?.();
 			if (field.matches("[data-live-refinery-good]"))
 				this.callbacks.onRefineryGood?.((field as HTMLSelectElement).value);
 		});
@@ -725,6 +729,7 @@ export class LiveCockpit {
 	}
 
 	private handleClick(element: HTMLElement) {
+		if (element.closest("button")) this.callbacks.onConsolePress?.();
 		const outfit = element.closest<HTMLElement>(
 			"[data-outfit-slot], [data-outfit-candidate]",
 		);
@@ -1394,7 +1399,7 @@ export class LiveCockpit {
 			.join("");
 		const rightTabs = RIGHT_TABS.map(
 			(tab) =>
-				`<button class="lc-tab" type="button" data-live-right-tab="${tab}" aria-selected="${state.rightTab === tab}">${tab}</button>`,
+				`<button class="lc-tab" type="button" data-live-right-tab="${tab}" aria-selected="${state.rightTab === tab}">${tab}${tab === "Commander" && state.ladders?.unseen ? '<em class="lc-rung-new" data-live-tab-new>new</em>' : ""}</button>`,
 		).join("");
 		const launchHoldNotice = this.launchHoldBlock(state);
 		const launch =
@@ -1460,7 +1465,7 @@ export class LiveCockpit {
 					capacityLy: stationConsole.fuelCapacityLy,
 				},
 			);
-		return `<section class="lc-station-console" data-live-station-console data-live-station-tab-active="${stationConsole.tab}"><header><h2>STATION</h2><small>${escapeHtml(stationConsole.label)}</small></header><nav class="lc-tabs" aria-label="station console tabs">${tabs}</nav>${this.stationControl(state.firstDay?.stationLine ?? null)}${holdLine(stationConsole.hold)}${stationConsole.serviceNotice ? `<p class="lc-station-message" data-live-service-status role="status">${escapeHtml(stationConsole.serviceNotice)}</p>` : ""}${this.stationMessage(stationConsole.message)}${body}${this.launchHoldBlock(state)}<p class="lc-station-commander" data-live-commander>${this.commanderLine(stationConsole)}</p></section>`;
+		return `<section class="lc-station-console" data-live-station-console data-live-station-tab-active="${stationConsole.tab}"><header><h2>STATION</h2><small>${escapeHtml(stationConsole.label)}</small></header><nav class="lc-tabs" aria-label="station console tabs">${tabs}</nav>${state.rungNotice ? rungNoticeBody(state.rungNotice) : ""}${this.stationControl(state.firstDay?.stationLine ?? null)}${holdLine(stationConsole.hold)}${stationConsole.serviceNotice ? `<p class="lc-station-message" data-live-service-status role="status">${escapeHtml(stationConsole.serviceNotice)}</p>` : ""}${this.stationMessage(stationConsole.message)}${body}${this.launchHoldBlock(state)}<p class="lc-station-commander" data-live-commander>${this.commanderLine(stationConsole)}</p></section>`;
 	}
 
 	private commanderLine(stationConsole: {
