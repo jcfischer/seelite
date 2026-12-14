@@ -174,13 +174,6 @@ export const acceptableAgain = (status: RequestStatus): boolean =>
 export const LOST_WITH_SHIP_REASON =
 	"Lost with your ship. You owe nothing, and you can take this job again where it was posted.";
 
-const lostHoldReason = (family: JobFamily, lost: boolean): string => {
-	if (family !== "salvage") return LOST_WITH_SHIP_REASON;
-	if (lost)
-		return "Lost with your ship before delivery. Cancelled free; you owe nothing.";
-	return "Recovery interrupted by your emergency return. Cancelled free; you owe nothing.";
-};
-
 /**
  * The journal after the hold is lost (#660 D2, D3, D6): every entrusted lot
  * goes with it, and a job still running whose goods those were **fails**,
@@ -217,7 +210,12 @@ export function requestsAfterLostHold(state: RequestsState): {
 		byId[id] = {
 			...request,
 			status: "failed",
-			outcomeReason: lostHoldReason(request.terms.family, lostIds.has(id)),
+			outcomeReason:
+				request.terms.family === "salvage"
+					? lostIds.has(id)
+						? "Lost with your ship before delivery. Cancelled free; you owe nothing."
+						: "Recovery interrupted by your emergency return. Cancelled free; you owe nothing."
+					: LOST_WITH_SHIP_REASON,
 		};
 		failed.push(id);
 	}

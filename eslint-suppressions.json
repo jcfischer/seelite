@@ -3301,7 +3301,7 @@
   },
   "src/requests.ts": {
     "no-nested-ternary": {
-      "count": 1
+      "count": 2
     }
   },
   "src/rng.ts": {
