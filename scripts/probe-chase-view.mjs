@@ -503,7 +503,9 @@ async function probeChaseControls({ browser, check, watch, origin }) {
 		await fleetPage.goto(gameUrl(origin, { seed: 42, fleet: true }), {
 			waitUntil: "load",
 		});
-		await fleetPage.waitForFunction(() => window.__seelite?.frames > 2);
+		await fleetPage.waitForFunction(() => window.__seelite?.frames > 2, null, {
+			timeout: bootBudgetMs(fleetPage),
+		});
 		const gated = await fleetPage.evaluate(() => {
 			const game = window.__seelite;
 			const fleet = game.nearScene.getObjectByName("fleet-review");
