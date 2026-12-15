@@ -881,7 +881,7 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 					systemIndexOfKey(key as CarrierKey) ===
 						systemIndexOfKey(requester.carrierKey) &&
 					Number.isInteger(operand.instanceOrdinal) &&
-					(operand.instanceOrdinal as number) > 0 &&
+					(operand.instanceOrdinal as number) >= 0 &&
 					Number.isInteger(operand.containerIndex) &&
 					(operand.containerIndex as number) >= 0 &&
 					(operand.containerIndex as number) < DERELICT_MAX_CONTAINERS &&
@@ -936,7 +936,7 @@ export function parseRequests(raw: unknown, now: number): RequestsState {
 			!Number.isInteger(o.revision) ||
 			o.revision < 1 ||
 			!Number.isInteger(o.episode) ||
-			o.episode < 1 ||
+			o.episode < (o.family === "salvage" ? 0 : 1) ||
 			!text(o.requesterName) ||
 			!text(o.reportName) ||
 			!text(o.reportSystemName) ||
