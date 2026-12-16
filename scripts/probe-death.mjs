@@ -1052,26 +1052,35 @@ check(
 await bare.close();
 
 function observeRecoverySurface(failure) {
-	const record = () => {
-		window.__recoverySurface ??= {
-			covered: !!document.querySelector("[data-death-frame]"),
-		};
-	};
-	if (failure === "import") {
-		window.addEventListener("error", record);
-		window.addEventListener("unhandledrejection", record);
-		return;
-	}
-	const shown = () =>
-		failure === "overlay"
+	let failed = false;
+	const shown = () => {
+		if (failure === "import") return failed;
+		return failure === "overlay"
 			? !!document.querySelector("[data-commander-overlay]")
 			: [...document.querySelectorAll("button")].some(
 					(button) =>
 						button.textContent === "Retry" && button.checkVisibility(),
 				);
-	new MutationObserver(() => {
-		if (shown()) record();
-	}).observe(document, { childList: true, subtree: true, attributes: true });
+	};
+	const record = () => {
+		if (!shown()) return;
+		window.__recoverySurface ??= { covered: false };
+		window.__recoverySurface.covered ||=
+			!!document.querySelector("[data-death-frame]");
+	};
+	if (failure === "import") {
+		const fail = () => {
+			failed = true;
+			record();
+		};
+		window.addEventListener("error", fail);
+		window.addEventListener("unhandledrejection", fail);
+	}
+	new MutationObserver(record).observe(document, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+	});
 }
 
 for (const failure of ["import", "models", "overlay"]) {
