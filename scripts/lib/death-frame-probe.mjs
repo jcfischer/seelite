@@ -12,49 +12,62 @@ export const readDeathFrame = () => {
 	};
 };
 
+export function installDeathFrameObserver() {
+	window.__deathFrameHistory = { insertions: 0, removed: null };
+	new MutationObserver((records) => {
+		for (const record of records)
+			for (const node of record.addedNodes) {
+				if (
+					node instanceof HTMLElement &&
+					node.hasAttribute("data-death-frame")
+				)
+					window.__deathFrameHistory.insertions++;
+			}
+		for (const record of records)
+			for (const node of record.removedNodes) {
+				if (
+					node instanceof HTMLElement &&
+					node.hasAttribute("data-death-frame")
+				) {
+					window.__deathFrameHistory.removed = {
+						elapsed: Date.now() - Number(node.dataset.startedAt),
+						consoleDrawn: !!document.querySelector(
+							"[data-live-station-console]",
+						),
+					};
+				}
+			}
+	}).observe(document, { childList: true, subtree: true });
+}
+
+async function captureFrame(page, name) {
+	const dir = process.env.DEATH_FRAME_CAPTURE_DIR ?? "/tmp/seelite-death-frame";
+	await mkdir(dir, { recursive: true });
+	const path = `${dir}/${name}.png`;
+	return { shot: PNG.sync.read(await page.screenshot({ path })), path };
+}
+
+function countPixels(shot, predicate) {
+	let count = 0;
+	for (let i = 0; i < shot.data.length; i += 4)
+		if (predicate(shot.data[i], shot.data[i + 1], shot.data[i + 2])) count++;
+	return count;
+}
+
 export async function inspectDeathReload(page, check, label) {
 	let before = null;
 	await page.exposeFunction("reportDeathFrame", (snapshot) => {
 		before = snapshot;
 	});
+	await page.evaluate(
+		`window.__readDeathFrame = (${readDeathFrame.toString()})`,
+	);
 	await page.evaluate(() => {
 		window.addEventListener("beforeunload", () => {
-			const frame = document.querySelector("[data-death-frame]");
-			window.reportDeathFrame({
-				lines: frame ? [...frame.children].map((line) => line.textContent) : [],
-				onTop: !!document
-					.elementFromPoint(innerWidth / 2, innerHeight / 2)
-					?.closest("[data-death-frame]"),
-			});
+			window.reportDeathFrame(window.__readDeathFrame());
 		});
 	});
-	await page.addInitScript(() => {
-		window.__deathFrameInsertions = 0;
-		new MutationObserver((records) => {
-			for (const record of records)
-				for (const node of record.addedNodes) {
-					if (
-						node instanceof HTMLElement &&
-						node.hasAttribute("data-death-frame")
-					)
-						window.__deathFrameInsertions++;
-				}
-			for (const record of records)
-				for (const node of record.removedNodes) {
-					if (
-						node instanceof HTMLElement &&
-						node.hasAttribute("data-death-frame")
-					) {
-						window.__deathFrameRemoved = {
-							elapsed: Date.now() - Number(node.dataset.startedAt),
-							consoleDrawn: !!document.querySelector(
-								"[data-live-station-console]",
-							),
-						};
-					}
-				}
-		}).observe(document, { childList: true, subtree: true });
-	});
+	await page.addInitScript(installDeathFrameObserver);
 	let release;
 	const held = new Promise((resolve) => {
 		release = resolve;
@@ -90,27 +103,15 @@ export async function inspectDeathReload(page, check, label) {
 					JSON.stringify(next.lines) === JSON.stringify(lines),
 				JSON.stringify(next),
 			);
-			const dir =
-				process.env.DEATH_FRAME_CAPTURE_DIR ?? "/tmp/seelite-death-frame";
-			await mkdir(dir, { recursive: true });
-			const path = `${dir}/${label}.png`;
-			const shot = PNG.sync.read(await page.screenshot({ path }));
-			let black = 0;
-			let text = 0;
-			for (let i = 0; i < shot.data.length; i += 4) {
-				if (
-					shot.data[i] === 0 &&
-					shot.data[i + 1] === 0 &&
-					shot.data[i + 2] === 0
-				)
-					black++;
-				if (
-					shot.data[i] > 100 &&
-					shot.data[i + 1] > 100 &&
-					shot.data[i + 2] > 100
-				)
-					text++;
-			}
+			const { shot, path } = await captureFrame(page, label);
+			const black = countPixels(
+				shot,
+				(r, g, b) => r === 0 && g === 0 && b === 0,
+			);
+			const text = countPixels(
+				shot,
+				(r, g, b) => r > 100 && g > 100 && b > 100,
+			);
 			check(
 				`${label}: the capture paints text on black`,
 				black / (shot.width * shot.height) > 0.98 && text > 100,
@@ -133,7 +134,7 @@ export async function inspectDockHandoff(page, check, label) {
 			.elementFromPoint(innerWidth / 2, innerHeight / 2)
 			?.closest("[data-live-station-console]"),
 		overlay: window.__seelite.commanderOverlay.isOpen(),
-		removed: window.__deathFrameRemoved,
+		removed: window.__deathFrameHistory.removed,
 	}));
 	const minimum = await page.evaluate(
 		async () => (await import("/src/death-frame.ts")).DEATH_FRAME_MIN_MS,
@@ -148,13 +149,8 @@ export async function inspectDockHandoff(page, check, label) {
 		after.removed?.consoleDrawn && after.removed.elapsed >= minimum,
 		JSON.stringify(after.removed),
 	);
-	const dir = process.env.DEATH_FRAME_CAPTURE_DIR ?? "/tmp/seelite-death-frame";
-	const shot = PNG.sync.read(
-		await page.screenshot({ path: `${dir}/${label}-dock.png` }),
-	);
-	let painted = 0;
-	for (let i = 0; i < shot.data.length; i += 4)
-		if (shot.data[i] + shot.data[i + 1] + shot.data[i + 2] > 0) painted++;
+	const { shot } = await captureFrame(page, `${label}-dock`);
+	const painted = countPixels(shot, (r, g, b) => r + g + b > 0);
 	check(
 		`${label}: the dock paints beyond the dark frame's text`,
 		painted / (shot.width * shot.height) > 0.02,

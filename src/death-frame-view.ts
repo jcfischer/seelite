@@ -25,6 +25,10 @@ class DeathFrameView {
 				const held = this.keys.has(event.code);
 				this.keys.add(event.code);
 				if (!this.visible) return;
+				if (event.metaKey || event.ctrlKey || event.code === "F5") {
+					event.stopImmediatePropagation();
+					return;
+				}
 				this.consume(event);
 				if (!held && !event.repeat) this.press();
 			},

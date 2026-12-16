@@ -45,6 +45,7 @@ import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
 import { warningIsPainted } from "./lib/death-warning-paint.mjs";
 import {
+	installDeathFrameObserver,
 	inspectDeathReload,
 	inspectDockHandoff,
 	inspectMinimumTime,
@@ -321,7 +322,9 @@ if (dockArmed.store && dockArmed.station) {
 		check(
 			"a manual reload after wake shows no death frame",
 			!(await dockPage.$("[data-death-frame]")) &&
-				(await dockPage.evaluate(() => window.__deathFrameInsertions === 0)),
+				(await dockPage.evaluate(
+					() => window.__deathFrameHistory.insertions === 0,
+				)),
 		);
 	}
 }
@@ -987,6 +990,38 @@ check(
 			JSON.stringify(["Your ship was destroyed."]),
 	JSON.stringify(ended),
 );
+const shortcuts = await bare.evaluate(() => {
+	let leaked = 0;
+	const listener = () => leaked++;
+	window.addEventListener("keydown", listener);
+	const allowed = [
+		{ code: "KeyR", key: "r", metaKey: true },
+		{ code: "KeyR", key: "r", ctrlKey: true },
+		{ code: "F5", key: "F5" },
+	].map((options) => {
+		const event = new KeyboardEvent("keydown", {
+			...options,
+			cancelable: true,
+		});
+		window.dispatchEvent(event);
+		window.dispatchEvent(new KeyboardEvent("keyup", options));
+		return !event.defaultPrevented;
+	});
+	window.removeEventListener("keydown", listener);
+	return {
+		allowed,
+		leaked,
+		overlay: window.__seelite.commanderOverlay.isOpen(),
+	};
+});
+check(
+	"browser reload shortcuts keep their default without reaching the game or dismissing the frame",
+	shortcuts.allowed.every(Boolean) &&
+		shortcuts.leaked === 0 &&
+		!shortcuts.overlay &&
+		(await bare.evaluate(readDeathFrame)).onTop,
+	JSON.stringify(shortcuts),
+);
 await bare.keyboard.press("Space");
 check(
 	"a new key opens Commander and removes the no-save death frame",
@@ -1008,24 +1043,8 @@ for (const failure of ["import", "models", "overlay"]) {
 		)
 			check(`${failure}: unexpected page error`, false, error.message);
 	});
+	await failedBoot.addInitScript(installDeathFrameObserver);
 	await failedBoot.addInitScript(({ key }) => {
-		window.__bootFrame = { added: false, removed: false };
-		new MutationObserver((records) => {
-			for (const record of records) {
-				for (const node of record.addedNodes)
-					if (
-						node instanceof HTMLElement &&
-						node.hasAttribute("data-death-frame")
-					)
-						window.__bootFrame.added = true;
-				for (const node of record.removedNodes)
-					if (
-						node instanceof HTMLElement &&
-						node.hasAttribute("data-death-frame")
-					)
-						window.__bootFrame.removed = true;
-			}
-		}).observe(document, { childList: true, subtree: true });
 		sessionStorage.setItem(
 			key,
 			JSON.stringify({
@@ -1064,7 +1083,9 @@ for (const failure of ["import", "models", "overlay"]) {
 		`${failure}: a failed boot or Commander overlay is never covered by carried text`,
 		!(await failedBoot.$("[data-death-frame]")) &&
 			(await failedBoot.evaluate(
-				() => window.__bootFrame.added && window.__bootFrame.removed,
+				() =>
+					window.__deathFrameHistory.insertions > 0 &&
+					window.__deathFrameHistory.removed !== null,
 			)),
 	);
 	if (failure === "models")
@@ -1091,13 +1112,7 @@ for (const mode of ["missing", "refused"]) {
 	};
 	await noSession.evaluate(denySession, mode);
 	await noSession.addInitScript(denySession, mode);
-	await noSession.addInitScript(() => {
-		window.__carriedFrameSeen = false;
-		new MutationObserver(() => {
-			if (document.querySelector("[data-death-frame]"))
-				window.__carriedFrameSeen = true;
-		}).observe(document, { childList: true, subtree: true });
-	});
+	await noSession.addInitScript(installDeathFrameObserver);
 	const seen = await killAndReload(noSession);
 	if (seen) await bootedGame(noSession, undefined, { sky: false });
 	check(
@@ -1107,17 +1122,78 @@ for (const mode of ["missing", "refused"]) {
 				() =>
 					!window.__seelite.dead &&
 					window.__seelite.dockPhase === "docked" &&
-					!window.__carriedFrameSeen,
+					window.__deathFrameHistory.insertions === 0,
 			)),
 	);
 	await noSession.close();
 }
 
-for (const [label, flags, press] of [
-	["permadeath", { permadeath: true }, "click"],
-	["no-save-click", { "no-save": true }, "left-click"],
-	["pinned-system", { system: 0 }, "pad"],
-	["restore-error", {}, "key"],
+async function checkNextOverlayClick(page, check, press) {
+	const clicked = await page.evaluate(() => {
+		let clicks = 0;
+		const target = document.createElement("button");
+		target.textContent = "Click control";
+		target.style.cssText = "position:fixed;left:0;top:0;z-index:20000";
+		target.addEventListener("click", () => clicks++);
+		document.body.append(target);
+		window.__endingClickCount = () => clicks;
+		return { x: target.offsetWidth / 2, y: target.offsetHeight / 2 };
+	});
+	await page.mouse.click(clicked.x, clicked.y);
+	check(
+		`after a ${press} dismissal the next overlay click works`,
+		await page.evaluate(() => window.__endingClickCount() === 1),
+	);
+}
+
+for (const { label, flags, press, expectedLines, fault, dismiss } of [
+	{
+		label: "permadeath",
+		flags: { permadeath: true },
+		press: "right-click",
+		expectedLines: ["Your ship was destroyed.", "No one answers your beacon."],
+		fault: null,
+		dismiss: async (page) => {
+			await page.mouse.click(450, 310, { button: "right" });
+			await checkNextOverlayClick(page, check, "right-click");
+		},
+	},
+	{
+		label: "no-save-click",
+		flags: { "no-save": true },
+		press: "left-click",
+		expectedLines: ["Your ship was destroyed."],
+		fault: null,
+		dismiss: async (page) => {
+			await page.mouse.click(450, 310);
+			await checkNextOverlayClick(page, check, "left-click");
+		},
+	},
+	{
+		label: "pinned-system",
+		flags: { system: 0 },
+		press: "pad",
+		expectedLines: ["Your ship was destroyed."],
+		fault: null,
+		dismiss: async (page) => {
+			await page.evaluate(
+				(button) => window.__pad.hold(button),
+				STANDARD_INDEX.a,
+			);
+			await page.evaluate(() => window.__frames(3));
+		},
+	},
+	{
+		label: "restore-error",
+		flags: {},
+		press: "key",
+		expectedLines: [
+			"Your ship was destroyed.",
+			"Storage is full. Your commander could not be restored.",
+		],
+		fault: "Storage is full. Your commander could not be restored.",
+		dismiss: (page) => page.keyboard.press("q"),
+	},
 ]) {
 	const ending = await browser.newPage({
 		viewport: { width: 900, height: 620 },
@@ -1137,12 +1213,12 @@ for (const [label, flags, press] of [
 		const g = window.__seelite;
 		if (fault)
 			g.saveStore.revertToLastDocked = async () => {
-				throw Error("Storage is full. Your commander could not be restored.");
+				throw Error(fault);
 			};
 		g.takeDamage(1e6, "fore", "probe");
 		await new Promise((done) => setTimeout(done, 100));
 		return { permadeath: g.permadeath, dead: g.dead, fault: g.saveFaultText() };
-	}, label === "restore-error");
+	}, fault);
 	await ending.evaluate(() => {
 		window.dispatchEvent(new Event("blur"));
 		window.dispatchEvent(new Event("focus"));
@@ -1150,15 +1226,12 @@ for (const [label, flags, press] of [
 	await ending.keyboard.down("q");
 	await ending.evaluate(() => window.__frames(3));
 	const frame = await ending.evaluate(readDeathFrame);
-	const expected = ["Your ship was destroyed."];
-	if (label === "permadeath") expected.push("No one answers your beacon.");
-	if (label === "restore-error")
-		expected.push("Storage is full. Your commander could not be restored.");
+
 	check(
 		`${label}: held input does not dismiss the cause`,
 		dying.dead &&
 			frame.onTop &&
-			JSON.stringify(frame.lines) === JSON.stringify(expected) &&
+			JSON.stringify(frame.lines) === JSON.stringify(expectedLines) &&
 			!(await ending.evaluate(() =>
 				window.__seelite.commanderOverlay.isOpen(),
 			)),
@@ -1177,17 +1250,7 @@ for (const [label, flags, press] of [
 		`${label}: an unrelated error does not dismiss a no-rescue frame`,
 		(await ending.evaluate(readDeathFrame)).onTop,
 	);
-	if (press === "click" || press === "left-click")
-		await ending.mouse.click(450, 310, {
-			button: press === "click" ? "right" : "left",
-		});
-	else if (press === "pad") {
-		await ending.evaluate(
-			(button) => window.__pad.hold(button),
-			STANDARD_INDEX.a,
-		);
-		await ending.evaluate(() => window.__frames(3));
-	} else await ending.keyboard.press("q");
+	await dismiss(ending);
 	const opened = await ending.evaluate(() => ({
 		open: window.__seelite.commanderOverlay.isOpen(),
 		frame: !!document.querySelector("[data-death-frame]"),
@@ -1198,27 +1261,11 @@ for (const [label, flags, press] of [
 		opened.open && !opened.frame,
 		JSON.stringify(opened),
 	);
-	if (press === "click" || press === "left-click") {
-		const clicked = await ending.evaluate(async () => {
-			let clicks = 0;
-			const target = document.createElement("button");
-			target.textContent = "Click control";
-			target.style.cssText = "position:fixed;left:0;top:0;z-index:20000";
-			target.addEventListener("click", () => clicks++);
-			document.body.append(target);
-			window.__endingClickCount = () => clicks;
-			return { x: target.offsetWidth / 2, y: target.offsetHeight / 2 };
-		});
-		await ending.mouse.click(clicked.x, clicked.y);
-		check(
-			`after a ${press} dismissal the next overlay click works`,
-			await ending.evaluate(() => window.__endingClickCount() === 1),
-		);
-	}
-	if (label === "restore-error")
+
+	if (fault)
 		check(
 			"the Commander overlay keeps the restore fault",
-			opened.text?.includes(dying.fault),
+			dying.fault === fault && opened.text?.includes(fault),
 			JSON.stringify(opened),
 		);
 	await ending.close();

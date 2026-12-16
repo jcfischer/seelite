@@ -22172,20 +22172,25 @@ class Game {
 		});
 	}
 
+	private deathFault(): string | null {
+		return this.dead ? this.saveFault : null;
+	}
+
 	/**
 	 * The save fault the badge stands for, in the overlay's words, or `null`
 	 * while none is held (`heldSaveFault`). The one reader for the frame loop's
 	 * badge and for the overlay the badge opens, so the two cannot disagree.
 	 */
 	saveFaultText(): string | null {
-		if (this.dead && this.saveFault !== null) return this.saveFault;
+		const fault = this.deathFault();
+		if (fault !== null) return fault;
 		return heldSaveFault(this.saveStore, this.saveFault);
 	}
 
 	/** Whether the badge shows: `saveFaultText() !== null` without building the
 	 *  words, because the frame loop asks it every frame. */
 	saveFaultShown(): boolean {
-		if (this.dead && this.saveFault !== null) return true;
+		if (this.deathFault() !== null) return true;
 		return hasHeldSaveFault(this.saveStore, this.saveFault);
 	}
 
