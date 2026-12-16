@@ -512,6 +512,19 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 		expect(await h.catalog.takeWake()).toBeNull();
 	});
 
+	test("the fatal source survives the pointer-store round trip", async () => {
+		const h = harness();
+		await dockAndBuy(h, { settle: true });
+		await h.store.flush("undock");
+		await h.store.revertToLastDocked(h.commander, "destroyed", undefined, {
+			kind: "gunfire",
+			name: "Red Kite",
+		});
+		const wake = await h.catalog.takeWake();
+		expect(wake?.destruction).toEqual({ kind: "gunfire", name: "Red Kite" });
+		expect(await h.catalog.takeWake()).toBeNull();
+	});
+
 	test("a launch checkpoint queued behind a slow write is the launch, not what followed it", async () => {
 		const h = harness();
 		await dockAndBuy(h, { settle: false });

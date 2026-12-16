@@ -68,6 +68,7 @@ import { firstCheckpoint, hasDocked } from "./death-checkpoint";
 import {
 	type DeathCause,
 	type DeathWake,
+	type DestructionCause,
 	deathWake,
 	ejectSurvivors,
 	parseDeathWake,
@@ -1212,6 +1213,7 @@ export class SaveStore {
 		},
 		cause: DeathCause,
 		frameId?: string,
+		destruction?: DestructionCause,
 	): Promise<SaveEnvelope | null> {
 		if (commander.permadeath) return null;
 		const wasDirty = this.dirty;
@@ -1237,7 +1239,13 @@ export class SaveStore {
 				firstLife,
 				// What the pod brought back is read off the dying hold, as the
 				// restore did (#977).
-				cause === "eject" ? ejectSurvivors(dying.commander.state) : undefined,
+				{
+					survivors:
+						cause === "eject"
+							? ejectSurvivors(dying.commander.state)
+							: undefined,
+					destruction,
+				},
 			);
 		} catch (error) {
 			// Not retired, and the save the death interrupted is still owed: quieting

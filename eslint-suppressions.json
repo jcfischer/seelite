@@ -2465,9 +2465,6 @@
     }
   },
   "src/missile-combat.ts": {
-    "max-params": {
-      "count": 1
-    },
     "seelite/no-comments": {
       "count": 2
     }

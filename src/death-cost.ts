@@ -35,6 +35,19 @@ import { MAX_DT } from "./units";
  */
 export type DeathCause = "eject" | "destroyed";
 
+/** The source of the hit or heat that spent the hull, named as hit notices name it. */
+export type DestructionCause =
+	| {
+			kind:
+				| "gunfire"
+				| "ship-collision"
+				| "body-collision"
+				| "docking"
+				| "heat";
+			name: string;
+	  }
+	| { kind: "missile"; name?: string };
+
 // ---------------------------------------------------------------------------
 // What an eject keeps (#977)
 // ---------------------------------------------------------------------------
@@ -236,6 +249,7 @@ export const ejectWarningText = (prompt: string): string =>
 export interface DeathWake {
 	saveSlot: string;
 	cause: DeathCause;
+	destruction?: DestructionCause;
 	/** The hull flown at the launch: kept by an eject, lost otherwise. */
 	hull: HullId;
 	/** Tonnes aboard at the launch, the pilot's own and entrusted. */
@@ -264,9 +278,9 @@ export function deathWake(
 	lost: CommanderRecord,
 	cause: DeathCause,
 	firstLife: boolean,
-	survivors?: EjectSurvivors,
+	detail: { survivors?: EjectSurvivors; destruction?: DestructionCause } = {},
 ): DeathWake {
-	const kept = survivors ? keptLines(survivors) : [];
+	const kept = detail.survivors ? keptLines(detail.survivors) : [];
 	const entrustedT = entrustedTonnesAboard(lost.requests);
 	// The notice already counts the hull. Its stock plant and primary pulse
 	// are part of that baseline, while upgraded modules and extra slots count.
@@ -276,6 +290,9 @@ export function deathWake(
 	return {
 		saveSlot,
 		cause,
+		...(cause === "destroyed" && detail.destruction
+			? { destruction: detail.destruction }
+			: {}),
 		hull: lost.state.hull,
 		holdT: commanderHold(lost.state, entrustedT).usedT,
 		fittingsLost: cause === "eject" ? 1 : fittingsLost,
@@ -301,6 +318,26 @@ const listed = (items: readonly string[]): string =>
 
 const count = (v: unknown): v is number =>
 	typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+const parseDestructionCause = (raw: unknown): DestructionCause | undefined => {
+	if (typeof raw !== "object" || raw === null) return undefined;
+	const o = raw as Record<string, unknown>;
+	const name =
+		typeof o.name === "string" && o.name.trim().length > 0 ? o.name : undefined;
+	if (o.kind === "missile")
+		return name ? { kind: "missile", name } : { kind: "missile" };
+	if (!name) return undefined;
+	switch (o.kind) {
+		case "gunfire":
+		case "ship-collision":
+		case "body-collision":
+		case "docking":
+		case "heat":
+			return { kind: o.kind, name };
+		default:
+			return undefined;
+	}
+};
 
 /**
  * A stored wake, or `null` for anything this build cannot read. Never a
@@ -329,9 +366,12 @@ export function parseDeathWake(raw: unknown): DeathWake | null {
 			))
 	)
 		return null;
+	const destruction =
+		o.cause === "destroyed" ? parseDestructionCause(o.destruction) : undefined;
 	return {
 		saveSlot: o.saveSlot,
 		cause: o.cause,
+		...(destruction ? { destruction } : {}),
 		hull: o.hull as HullId,
 		holdT: o.holdT,
 		fittingsLost: o.fittingsLost,
@@ -343,6 +383,26 @@ export function parseDeathWake(raw: unknown): DeathWake | null {
 
 const plural = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;
+
+/** The opening sentence shared by the wake's presentations. */
+export function destructionText(cause: DestructionCause): string {
+	switch (cause.kind) {
+		case "gunfire":
+			return `Shot down by ${cause.name}.`;
+		case "missile":
+			return cause.name
+				? `Killed by a missile from ${cause.name}.`
+				: "Killed by a missile.";
+		case "ship-collision":
+			return `Collided with ${cause.name}.`;
+		case "body-collision":
+			return `Flew into ${cause.name}.`;
+		case "docking":
+			return `Struck ${cause.name} on approach.`;
+		case "heat":
+			return `Burned up near ${cause.name}.`;
+	}
+}
 
 /**
  * The notice the pilot wakes to: how the life ended, what went, and what is
@@ -368,7 +428,10 @@ export function wakeText(wake: DeathWake): string {
 			? `, ${plural(wake.fittingsLost, "fitting", "fittings")}`
 			: "";
 	const lost = `Lost: your ${wake.hull}${fittings} and ${hold}.${jobs}`;
+	const opening = wake.destruction
+		? `${destructionText(wake.destruction)} `
+		: "";
 	if (wake.firstLife)
-		return `Your ship was destroyed before you ever docked. You wake as a new commander at the start system's trade station. ${lost}`;
-	return `Your ship was destroyed. You are back where you launched, in a stock courier with a full tank and your credits. ${lost}`;
+		return `${opening}Your ship was destroyed before you ever docked. You wake as a new commander at the start system's trade station. ${lost}`;
+	return `${opening}Your ship was destroyed. You are back where you launched, in a stock courier with a full tank and your credits. ${lost}`;
 }

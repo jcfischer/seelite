@@ -413,6 +413,64 @@ describe("#660 D12 — the warning threshold, derived from the hostile weapon ta
 describe("the wake: what the death took", () => {
 	const launch = launched();
 
+	test.each([
+		[{ kind: "gunfire", name: "Red Kite" }, "Shot down by Red Kite."],
+		[
+			{ kind: "missile", name: "Red Kite" },
+			"Killed by a missile from Red Kite.",
+		],
+		[{ kind: "missile" }, "Killed by a missile."],
+		[
+			{ kind: "ship-collision", name: "Quiet Dawn" },
+			"Collided with Quiet Dawn.",
+		],
+		[{ kind: "body-collision", name: "Soora II" }, "Flew into Soora II."],
+		[{ kind: "body-collision", name: "Port Soora" }, "Flew into Port Soora."],
+		[{ kind: "docking", name: "Port Soora" }, "Struck Port Soora on approach."],
+		[{ kind: "heat", name: "Soora" }, "Burned up near Soora."],
+	] as const)("the wake opens with %j", (destruction, opening) => {
+		for (const firstLife of [false, true]) {
+			const wake = deathWake("jameson", launch, "destroyed", firstLife, {
+				destruction,
+			});
+			const parsed = parseDeathWake(structuredClone(wake));
+			expect(parsed?.destruction).toEqual(destruction);
+			expect(wakeText(parsed!)).toStartWith(opening);
+			expect(wakeText(parsed!)).toContain("Lost:");
+			expect(wakeText(parsed!)).toContain("1 job failed");
+		}
+	});
+
+	test("missing or unreadable destruction leaves the rest of the wake intact", () => {
+		const wake = deathWake("jameson", launch, "destroyed", false);
+		for (const destruction of [
+			undefined,
+			null,
+			"heat",
+			{ kind: "future", name: "X" },
+			{ kind: "gunfire" },
+			{ kind: "heat", name: 3 },
+			{ kind: "heat", name: "" },
+		]) {
+			const parsed = parseDeathWake({ ...wake, destruction });
+			expect(parsed).toEqual(wake);
+			expect(wakeText(parsed!)).toContain("stock courier");
+		}
+	});
+
+	test("an eject never records or names a destruction source", () => {
+		const wake = deathWake("jameson", launch, "eject", false, {
+			destruction: { kind: "gunfire", name: "Red Kite" },
+		});
+		expect(wake.destruction).toBeUndefined();
+		const parsed = parseDeathWake({
+			...wake,
+			destruction: { kind: "gunfire", name: "Red Kite" },
+		});
+		expect(parsed?.destruction).toBeUndefined();
+		expect(wakeText(parsed!)).not.toContain("Red Kite");
+	});
+
 	test("an eject took the hold and the pod; the ship is named as kept", () => {
 		const wake = deathWake("jameson", launch, "eject", false);
 		expect(wake).toEqual({
