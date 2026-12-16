@@ -8,7 +8,7 @@ import { emptyRequests, parseRequests, requestAction } from "../src/requests";
 import { generateContents } from "../src/system";
 import { makeSystem } from "../src/sim";
 import { materializeDerelict, newWorld } from "../src/world-state";
-import { boardContext } from "./helpers/job-board";
+import { boardContext, firstOffer } from "./helpers/job-board";
 
 const SEED = 0x5ee11e;
 const systems = generateGalaxy(SEED, 0).systems;
