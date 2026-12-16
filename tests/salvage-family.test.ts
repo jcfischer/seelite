@@ -6,6 +6,7 @@ import { DERELICT_SALVAGER_S, derelictSlots } from "../src/derelict-slots";
 import {
 	SALVAGE_OFFER_WINDOW_S,
 	SALVAGE_PAY_FACTOR,
+	bindBounty,
 	bindSalvage,
 	cargoOf,
 	jobMark,
@@ -50,7 +51,11 @@ import {
 	advanceTo,
 } from "../src/world-state";
 import { boardBody } from "../src/requests-view";
-import { boardContext } from "./helpers/job-board";
+import {
+	boardContext,
+	firstOffer,
+	firstProcurementOffer,
+} from "./helpers/job-board";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 
 const SEED = 0x5ee11e;
@@ -64,9 +69,8 @@ const key = derelictSlots(record.index, record.government)[0].key;
 const lostAt = 100;
 const at = 160;
 const world = materializeDerelict(newWorld(SEED), 0, key, at);
-// A persisted loss fixture; assertions never depend on the randomly drawn manifest.
 world.galaxies[0].derelicts[key] = {
-	instanceOrdinal: 1,
+	instanceOrdinal: 0,
 	lostAt,
 	containers: [
 		{ kind: "good", id: "Food", tonnes: 4, left: 4 },
@@ -114,7 +118,7 @@ const scoop = (h = holdings(), w = world, index = 2) =>
 		bankE: 100,
 		galaxyIndex: 0,
 		key,
-		instanceOrdinal: 1,
+		instanceOrdinal: 0,
 		containerIndex: index,
 		at,
 		container: { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } },
@@ -135,7 +139,7 @@ describe("home station Salvage offers", () => {
 		expect(o.operand).toMatchObject({
 			kind: "salvage",
 			slotKey: key,
-			instanceOrdinal: 1,
+			instanceOrdinal: 0,
 			containerIndex: 2,
 			item: {
 				kind: "fitting",
@@ -368,7 +372,7 @@ describe("entrusted recovery Operational condition", () => {
 			bankE: 100,
 			galaxyIndex: 0,
 			key,
-			instanceOrdinal: 1,
+			instanceOrdinal: 0,
 			containerIndex: 1,
 			at: at + 1900,
 			container: { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } },
@@ -577,6 +581,90 @@ describe("entrusted recovery Operational condition", () => {
 		const bad = structuredClone(took.holdings.requests);
 		(bad.byId[offer().id].terms.operand as any).item.priceCr = -1;
 		expect(() => parseRequests(bad, at)).toThrow("invalid Requests");
+	});
+	test("first-wreck journals and commanders round-trip accepted, scooped, ready and reported", () => {
+		const o = offer();
+		expect(o.episode).toBe(0);
+		const accepted = holdings();
+		const took = scoop(accepted);
+		const delivered = requestAction(
+			took.holdings.requests,
+			[],
+			"deliver",
+			o.id,
+			ctx(o),
+		);
+		expect(delivered.ok).toBe(true);
+		expect(delivered.state.byId[o.id].status).toBe("completed");
+		const ready = structuredClone(delivered.state);
+		ready.byId[o.id].status = "ready-to-report";
+		ready.byId[o.id].settledAt = null;
+		for (const requests of [
+			accepted.requests,
+			took.holdings.requests,
+			ready,
+			delivered.state,
+		]) {
+			expect(parseRequests(requests, at)).toEqual(requests);
+			const commander = {
+				...newCommanderRecord("courier"),
+				state: took.holdings.commander,
+				requests,
+			};
+			const restored = parseSave(
+				serializeSave({ world: advanceTo(took.world, at), commander }),
+			).commander;
+			expect(restored.requests).toEqual(requests);
+			expect(restored).toMatchObject(commander);
+		}
+	});
+	test("Salvage rejects negative or fractional instances and invalid episodes", () => {
+		for (const instanceOrdinal of [-1, 1.5]) {
+			const requests = accept();
+			const operand = requests.byId[offer().id].terms.operand;
+			if (operand.kind !== "salvage") throw Error("not Salvage");
+			operand.instanceOrdinal = instanceOrdinal;
+			expect(() => parseRequests(requests, at)).toThrow(
+				"invalid Requests journal",
+			);
+		}
+		for (const episode of [-1, 1.5, Number.NaN, Infinity, "0", null]) {
+			const requests = accept();
+			Object.assign(requests.byId[offer().id].terms, { episode });
+			expect(() => parseRequests(requests, at)).toThrow(
+				"invalid Requests journal",
+			);
+		}
+	});
+	test("Courier, Procurement and Bounty still require positive episodes", () => {
+		const bounty = bindBounty({
+			...context(),
+			bountyTarget: {
+				carrierKey: carrierKey(record.index, "pirate-relay"),
+				name: "Pirate relay",
+				watchedStationName: station.name,
+			},
+		});
+		expect(bounty).not.toBeNull();
+		for (const o of [
+			firstOffer(systems, "courier").offer,
+			firstProcurementOffer(systems).offer,
+			bounty!,
+		]) {
+			const requests = requestAction(
+				emptyRequests(),
+				[o],
+				"retain",
+				o.id,
+				ctx(o, { now: 7200 }),
+			).state;
+			expect(requests.leadsById[o.id]).toEqual(o);
+			expect(parseRequests(requests, 7200)).toEqual(requests);
+			requests.leadsById[o.id] = { ...o, episode: 0 };
+			expect(() => parseRequests(requests, 7200)).toThrow(
+				"invalid Requests journal",
+			);
+		}
 	});
 	test("saved Salvage rewards survive payout retuning and pay their pinned amount once", () => {
 		const took = scoop();

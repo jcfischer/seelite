@@ -5370,7 +5370,7 @@
   },
   "tests/salvage-family.test.ts": {
     "seelite/no-comments": {
-      "count": 6
+      "count": 5
     }
   },
   "tests/save-badge.test.ts": {
