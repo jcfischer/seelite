@@ -294,7 +294,8 @@ describe("the Game's world writes", () => {
 		// mechanism worked. It is the log line now; the badge reads the store.
 		expect(MAIN).toContain("onWriteFailed:");
 		const reader = MAIN.split("saveFaultText(): string | null {")[1] ?? "";
-		expect(reader.slice(0, 120)).toContain(
+		const readerBody = reader.slice(0, reader.indexOf("\n\t}\n"));
+		expect(readerBody).toContain(
 			"return heldSaveFault(this.saveStore, this.saveFault);",
 		);
 		// **Not one message field written by every failure.** After a failed dock
@@ -321,7 +322,8 @@ describe("the Game's world writes", () => {
 			"this.saveBadge?.update(\n\t\t\tthis.saveFaultShown() && !this.commanderOverlay?.isOpen(),\n\t\t);",
 		);
 		const shown = MAIN.split("saveFaultShown(): boolean {")[1] ?? "";
-		expect(shown.slice(0, 120)).toContain(
+		const shownBody = shown.slice(0, shown.indexOf("\n\t}\n"));
+		expect(shownBody).toContain(
 			"return hasHeldSaveFault(this.saveStore, this.saveFault);",
 		);
 		// Through the gate since #833: the overlay can mount before the `Game`,

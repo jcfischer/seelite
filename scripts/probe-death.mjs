@@ -29,10 +29,6 @@
  *    threshold with a pod fitted, names the key, and is said once per
  *    crossing.
  *
- * Permadeath is not flown here. Its whole difference is that the store returns
- * nothing, which the headless row proves, and the in-game branch it takes is
- * arm 2's.
- *
  * The kill is started from a timer inside the page so this script's `evaluate`
  * returns before the reload destroys the page it ran in.
  */
@@ -49,6 +45,13 @@ import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
 import { warningIsPainted } from "./lib/death-warning-paint.mjs";
 import {
+	inspectDeathReload,
+	inspectDockHandoff,
+	inspectMinimumTime,
+	readDeathFrame,
+} from "./lib/death-frame-probe.mjs";
+import { installFakePad, STANDARD_INDEX } from "./lib/fake-pad.mjs";
+import {
 	installFlightFixtureHooks,
 	rememberFlightFixture,
 } from "./lib/probe-flight-fixture.mjs";
@@ -57,7 +60,7 @@ const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 const origin = await guardedOrigin(ORIGIN);
 const browser = await launchChromium();
-const { check, watch, exit } = tally();
+const { check, watch, watchShaders, exit } = tally();
 
 const DOCK_CREDITS = 4242;
 const LEG_CREDITS = 9999;
@@ -70,6 +73,10 @@ const page = await browser.newPage({ viewport: { width: 900, height: 620 } });
 watch(page);
 await page.goto(gameUrl(origin, { seed: 42 }));
 await bootedGame(page);
+const deathLaw = await page.evaluate(async () => {
+	const module = await import("/src/death-frame.ts");
+	return { key: module.DEATH_FRAME_KEY };
+});
 
 const armed = await page.evaluate(
 	async ({ dock, leg }) => {
@@ -230,6 +237,7 @@ check(
 );
 
 if (dockArmed.store && dockArmed.station) {
+	const inspectReload = await inspectDeathReload(dockPage, check, "heat-death");
 	const dockReloaded = dockPage.waitForEvent("load", { timeout: 20000 });
 	const heatStar = await dockPage.evaluate(() => {
 		const g = window.__seelite;
@@ -245,6 +253,10 @@ if (dockArmed.store && dockArmed.station) {
 		setTimeout(() => g.step(g.units.MAX_DT), 0);
 		return star.name;
 	});
+	await inspectReload([
+		`Burned up near ${heatStar}.`,
+		"Your beacon is transmitting.",
+	]);
 	let dockReloadSeen = false;
 	try {
 		await dockReloaded;
@@ -256,6 +268,7 @@ if (dockArmed.store && dockArmed.station) {
 
 	if (dockReloadSeen) {
 		await bootedGame(dockPage);
+		await inspectDockHandoff(dockPage, check, "heat-death");
 		const dockAfter = await dockPage.evaluate(async () => {
 			const g = window.__seelite;
 			return {
@@ -298,6 +311,17 @@ if (dockArmed.store && dockArmed.station) {
 			"and the restored ship is alive",
 			!dockAfter.dead && dockAfter.whole,
 			JSON.stringify(dockAfter),
+		);
+		await inspectMinimumTime(dockPage, check, [
+			`Burned up near ${heatStar}.`,
+			"Your beacon is transmitting.",
+		]);
+		await dockPage.reload();
+		await bootedGame(dockPage);
+		check(
+			"a manual reload after wake shows no death frame",
+			!(await dockPage.$("[data-death-frame]")) &&
+				(await dockPage.evaluate(() => window.__deathFrameInsertions === 0)),
 		);
 	}
 }
@@ -604,6 +628,7 @@ await launchPage.close();
 const ejectPage = await openArm("pod-eject");
 const launchedForEject = await dockBuyLaunch(ejectPage, "arm 5");
 if (launchedForEject) {
+	const inspectReload = await inspectDeathReload(ejectPage, check, "eject");
 	const law = await ejectPage.evaluate(async () => {
 		const eject = await import("/src/eject.ts");
 		const g = window.__seelite;
@@ -613,6 +638,7 @@ if (launchedForEject) {
 	});
 	const reloaded = ejectPage.waitForEvent("load", { timeout: 20000 });
 	await ejectPage.keyboard.down("Backspace");
+	await inspectReload(["You ejected.", "Your beacon is transmitting."]);
 	let seen = false;
 	try {
 		await reloaded;
@@ -627,6 +653,7 @@ if (launchedForEject) {
 	);
 	if (seen) {
 		await bootedGame(ejectPage);
+		await inspectDockHandoff(ejectPage, check, "eject");
 		const woke = await wokeTo(ejectPage);
 		check(
 			"an eject wakes docked at the launch station with the launch credits",
@@ -953,11 +980,249 @@ check(
 	JSON.stringify(ended),
 );
 check(
-	"and the Commander overlay opens",
-	ended.overlayBefore === false && ended.overlayOpen === true,
+	"and the death frame waits before opening Commander",
+	ended.overlayBefore === false &&
+		ended.overlayOpen === false &&
+		JSON.stringify((await bare.evaluate(readDeathFrame)).lines) ===
+			JSON.stringify(["Your ship was destroyed."]),
 	JSON.stringify(ended),
 );
+await bare.keyboard.press("Space");
+check(
+	"a new key opens Commander and removes the no-save death frame",
+	await bare.evaluate(
+		() =>
+			window.__seelite.commanderOverlay.isOpen() &&
+			!document.querySelector("[data-death-frame]"),
+	),
+);
 await bare.close();
+
+for (const failure of ["import", "models", "overlay"]) {
+	const failedBoot = await browser.newPage();
+	watchShaders(failedBoot, `failed-${failure}`);
+	failedBoot.on("pageerror", (error) => {
+		if (
+			failure !== "import" ||
+			!error.message.includes("Intentional failed boot")
+		)
+			check(`${failure}: unexpected page error`, false, error.message);
+	});
+	await failedBoot.addInitScript(({ key }) => {
+		window.__bootFrame = { added: false, removed: false };
+		new MutationObserver((records) => {
+			for (const record of records) {
+				for (const node of record.addedNodes)
+					if (
+						node instanceof HTMLElement &&
+						node.hasAttribute("data-death-frame")
+					)
+						window.__bootFrame.added = true;
+				for (const node of record.removedNodes)
+					if (
+						node instanceof HTMLElement &&
+						node.hasAttribute("data-death-frame")
+					)
+						window.__bootFrame.removed = true;
+			}
+		}).observe(document, { childList: true, subtree: true });
+		sessionStorage.setItem(
+			key,
+			JSON.stringify({
+				lines: ["Flew into Sol.", "Your beacon is transmitting."],
+				startedAt: Date.now(),
+			}),
+		);
+	}, deathLaw);
+	if (failure === "import")
+		await failedBoot.route("**/src/main.ts*", (route) =>
+			route.fulfill({
+				contentType: "text/javascript",
+				body: 'throw Error("Intentional failed boot");',
+			}),
+		);
+	if (failure === "models")
+		await failedBoot.route("**/*.glb*", (route) => route.abort());
+	await failedBoot.goto(
+		gameUrl(
+			origin,
+			{ seed: 42 },
+			{ boot: failure === "overlay" ? null : "direct" },
+		),
+	);
+	if (failure === "models")
+		await failedBoot.waitForSelector("button", { timeout: 20000 });
+	if (failure === "overlay")
+		await failedBoot.waitForSelector("[data-commander-overlay]", {
+			timeout: 20000,
+		});
+	await failedBoot.waitForSelector("[data-death-frame]", {
+		state: "detached",
+		timeout: 20000,
+	});
+	check(
+		`${failure}: a failed boot or Commander overlay is never covered by carried text`,
+		!(await failedBoot.$("[data-death-frame]")) &&
+			(await failedBoot.evaluate(
+				() => window.__bootFrame.added && window.__bootFrame.removed,
+			)),
+	);
+	if (failure === "models")
+		check(
+			"the failed model boot exposes Retry",
+			await failedBoot.getByRole("button", { name: "Retry" }).isVisible(),
+		);
+	await failedBoot.close();
+}
+
+for (const mode of ["missing", "refused"]) {
+	const noSession = await browser.newPage();
+	watch(noSession, `session-${mode}`);
+	await noSession.goto(gameUrl(origin, { seed: 42 }));
+	await bootedGame(noSession, undefined, { sky: false });
+	const denySession = (mode) => {
+		Object.defineProperty(window, "sessionStorage", {
+			configurable: true,
+			get: () => {
+				if (mode === "refused") throw Error("session storage refused");
+				return null;
+			},
+		});
+	};
+	await noSession.evaluate(denySession, mode);
+	await noSession.addInitScript(denySession, mode);
+	await noSession.addInitScript(() => {
+		window.__carriedFrameSeen = false;
+		new MutationObserver(() => {
+			if (document.querySelector("[data-death-frame]"))
+				window.__carriedFrameSeen = true;
+		}).observe(document, { childList: true, subtree: true });
+	});
+	const seen = await killAndReload(noSession);
+	if (seen) await bootedGame(noSession, undefined, { sky: false });
+	check(
+		`session storage ${mode}: death still restores and reloads without a carried frame`,
+		seen &&
+			(await noSession.evaluate(
+				() =>
+					!window.__seelite.dead &&
+					window.__seelite.dockPhase === "docked" &&
+					!window.__carriedFrameSeen,
+			)),
+	);
+	await noSession.close();
+}
+
+for (const [label, flags, press] of [
+	["permadeath", { permadeath: true }, "click"],
+	["no-save-click", { "no-save": true }, "left-click"],
+	["pinned-system", { system: 0 }, "pad"],
+	["restore-error", {}, "key"],
+]) {
+	const ending = await browser.newPage({
+		viewport: { width: 900, height: 620 },
+	});
+	watch(ending, label);
+	await ending.addInitScript(installFakePad);
+	await ending.goto(gameUrl(origin, { seed: 42, ...flags }));
+	await bootedGame(ending, undefined, { sky: false });
+	await ending.keyboard.down("q");
+	await ending.mouse.down();
+	await ending.evaluate(
+		(button) => window.__pad.hold(button),
+		STANDARD_INDEX.home,
+	);
+	await ending.evaluate(() => window.__frames(3));
+	const dying = await ending.evaluate(async (fault) => {
+		const g = window.__seelite;
+		if (fault)
+			g.saveStore.revertToLastDocked = async () => {
+				throw Error("Storage is full. Your commander could not be restored.");
+			};
+		g.takeDamage(1e6, "fore", "probe");
+		await new Promise((done) => setTimeout(done, 100));
+		return { permadeath: g.permadeath, dead: g.dead, fault: g.saveFaultText() };
+	}, label === "restore-error");
+	await ending.evaluate(() => {
+		window.dispatchEvent(new Event("blur"));
+		window.dispatchEvent(new Event("focus"));
+	});
+	await ending.keyboard.down("q");
+	await ending.evaluate(() => window.__frames(3));
+	const frame = await ending.evaluate(readDeathFrame);
+	const expected = ["Your ship was destroyed."];
+	if (label === "permadeath") expected.push("No one answers your beacon.");
+	if (label === "restore-error")
+		expected.push("Storage is full. Your commander could not be restored.");
+	check(
+		`${label}: held input does not dismiss the cause`,
+		dying.dead &&
+			frame.onTop &&
+			JSON.stringify(frame.lines) === JSON.stringify(expected) &&
+			!(await ending.evaluate(() =>
+				window.__seelite.commanderOverlay.isOpen(),
+			)),
+		JSON.stringify({ dying, frame }),
+	);
+	await ending.keyboard.up("q");
+	await ending.mouse.up();
+	await ending.evaluate(() => window.__pad.rest());
+	await ending.evaluate(() => window.__frames(3));
+	check(
+		`${label}: releasing old input leaves the frame up`,
+		(await ending.evaluate(readDeathFrame)).onTop,
+	);
+	await ending.evaluate(() => window.dispatchEvent(new Event("error")));
+	check(
+		`${label}: an unrelated error does not dismiss a no-rescue frame`,
+		(await ending.evaluate(readDeathFrame)).onTop,
+	);
+	if (press === "click" || press === "left-click")
+		await ending.mouse.click(450, 310, {
+			button: press === "click" ? "right" : "left",
+		});
+	else if (press === "pad") {
+		await ending.evaluate(
+			(button) => window.__pad.hold(button),
+			STANDARD_INDEX.a,
+		);
+		await ending.evaluate(() => window.__frames(3));
+	} else await ending.keyboard.press("q");
+	const opened = await ending.evaluate(() => ({
+		open: window.__seelite.commanderOverlay.isOpen(),
+		frame: !!document.querySelector("[data-death-frame]"),
+		text: document.querySelector("[data-commander-overlay]")?.textContent,
+	}));
+	check(
+		`${label}: a fresh ${press} opens Commander`,
+		opened.open && !opened.frame,
+		JSON.stringify(opened),
+	);
+	if (press === "click" || press === "left-click") {
+		const clicked = await ending.evaluate(async () => {
+			let clicks = 0;
+			const target = document.createElement("button");
+			target.textContent = "Click control";
+			target.style.cssText = "position:fixed;left:0;top:0;z-index:20000";
+			target.addEventListener("click", () => clicks++);
+			document.body.append(target);
+			window.__endingClickCount = () => clicks;
+			return { x: target.offsetWidth / 2, y: target.offsetHeight / 2 };
+		});
+		await ending.mouse.click(clicked.x, clicked.y);
+		check(
+			`after a ${press} dismissal the next overlay click works`,
+			await ending.evaluate(() => window.__endingClickCount() === 1),
+		);
+	}
+	if (label === "restore-error")
+		check(
+			"the Commander overlay keeps the restore fault",
+			opened.text?.includes(dying.fault),
+			JSON.stringify(opened),
+		);
+	await ending.close();
+}
 
 await browser.close();
 exit();

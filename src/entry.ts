@@ -1,6 +1,7 @@
 import { isPageRoute } from "./page-routes";
 import { decodePostcard, isPostcardFragment } from "./postcard";
 import { countVisit } from "./visit-count";
+import { deathFrameView, showCarriedDeathFrame } from "./death-frame-view";
 
 const query = new URLSearchParams(window.location.search);
 
@@ -20,8 +21,14 @@ if (isPostcardFragment(window.location.hash)) {
 // A bare root is the public threshold. Existing probes and game links carry a
 // boot mode; `seed` preserves the overlay probe's deliberate `boot: null` arm.
 else if (query.has("boot") || query.has("seed")) {
+	showCarriedDeathFrame();
 	countVisit("launch");
-	await import("./main");
+	try {
+		await import("./main");
+	} catch (error) {
+		deathFrameView.clear();
+		throw error;
+	}
 }
 // A lab, a viewer or the galaxy map: `main.ts` serves it, and it is not a
 // launch of the game.
