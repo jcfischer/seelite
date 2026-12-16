@@ -413,6 +413,72 @@ describe("#660 D12 — the warning threshold, derived from the hostile weapon ta
 describe("the wake: what the death took", () => {
 	const launch = launched();
 
+	test("the rescue report orders cause, rescue, loss, replacement and wreck", () => {
+		const wake = deathWake("jameson", launch, "destroyed", false, {
+			destruction: { kind: "gunfire", name: "Red Kite" },
+			rescue: { station: "Port Soora", credits: 40, lostCredits: 125.5 },
+			wreckNear: "Soora II",
+		});
+		const text = wakeText(parseDeathWake(structuredClone(wake))!);
+		const parts = [
+			"Shot down by Red Kite.",
+			"Port Soora's tug answered your beacon.",
+			`Lost: your ${LAUNCH_HULL}, 3 fittings and the hold`,
+			"1 job failed",
+			"issued a stock courier with a full tank and your 40 Cr held at launch.",
+			"125.5 Cr earned since launch was lost.",
+			"Your wreck lies near Soora II; some cargo may be recoverable.",
+		];
+		let previous = -1;
+		for (const part of parts) {
+			expect(text).toContain(part);
+			expect(text.indexOf(part)).toBeGreaterThan(previous);
+			previous = text.indexOf(part);
+		}
+	});
+
+	test("an insured eject names pod survivors and the remaining loss", () => {
+		const wake = deathWake("jameson", launch, "eject", false, {
+			survivors: {
+				cargo: { Food: 2 },
+				carried: [{ id: "Pulse Laser", tonnes: 1 }],
+			},
+			rescue: { station: "Port Soora", credits: 40, lostCredits: 0 },
+		});
+		const text = wakeText(wake);
+		expect(text).toContain("insurer replaced your freighter with its fittings");
+		expect(text).toContain("The pod brought back 2 t Food and Pulse Laser.");
+		expect(text).toContain("Lost: the rest of the hold and the pod.");
+		expect(text).not.toContain("earned since launch");
+		expect(text).not.toContain("wreck");
+	});
+
+	test("unreadable rescue additions leave a legacy report readable", () => {
+		const legacy = deathWake("jameson", launch, "destroyed", false);
+		for (const rescue of [
+			null,
+			"Port",
+			{},
+			{ station: "Port", credits: NaN, lostCredits: 1 },
+			{ station: "Port", credits: 40, lostCredits: -1 },
+		]) {
+			const parsed = parseDeathWake({ ...legacy, rescue, wreckNear: 9 });
+			expect(parsed).toEqual(legacy);
+			expect(wakeText(parsed!)).not.toContain("beacon");
+			expect(wakeText(parsed!)).not.toContain("wreck");
+		}
+	});
+
+	test("a signed launch balance remains readable with its lost earnings", () => {
+		const wake = deathWake("jameson", launch, "destroyed", false, {
+			rescue: { station: "Port Soora", credits: -40, lostCredits: 50 },
+		});
+		const parsed = parseDeathWake(structuredClone(wake));
+		expect(parsed).toEqual(wake);
+		expect(wakeText(parsed!)).toContain("your -40 Cr held at launch");
+		expect(wakeText(parsed!)).toContain("50 Cr earned since launch was lost.");
+	});
+
 	test.each([
 		[{ kind: "gunfire", name: "Red Kite" }, "Shot down by Red Kite."],
 		[
@@ -487,7 +553,9 @@ describe("the wake: what the death took", () => {
 		const text = wakeText(wake);
 		expect(text).toContain("escape pod");
 		expect(text).toContain(`the hold (${6 + courier.operand.tonnes} t)`);
-		expect(text).toContain(`${LAUNCH_HULL} and its fittings are kept`);
+		expect(text).toContain(
+			`insurer replaced your ${LAUNCH_HULL} with its fittings`,
+		);
 		expect(text).toContain("1 job failed with it: see the Journal.");
 		expect(wakeText({ ...wake, failedJobs: 2 })).toContain(
 			"2 jobs failed with it: see the Journal.",
@@ -533,7 +601,7 @@ describe("the wake: what the death took", () => {
 		expect(wake.holdT).toBe(3);
 		const text = wakeText(wake);
 		expect(text).not.toContain("where you launched");
-		expect(text).toContain("new commander");
+		expect(text).not.toContain("new commander");
 		expect(text).toContain("the hold (3 t)");
 	});
 

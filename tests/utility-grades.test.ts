@@ -263,7 +263,7 @@ describe("O4 the pilot is told what the pod keeps", () => {
 		expect(wake.kept).toEqual(["5 t Computers", "6 kg Gold", "Military Laser"]);
 		expect(parseDeathWake(JSON.parse(JSON.stringify(wake)))).toEqual(wake);
 		expect(wakeText(wake)).toContain(
-			"with 5 t Computers, 6 kg Gold and Military Laser. Lost: the rest of the hold and the pod.",
+			"The pod brought back 5 t Computers, 6 kg Gold and Military Laser. Lost: the rest of the hold and the pod.",
 		);
 		const bare = deathWake("s", record, "eject", false, {
 			survivors: { cargo: {}, carried: [] },
