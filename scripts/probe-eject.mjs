@@ -34,6 +34,10 @@ import {
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import {
+	inspectDeathReload,
+	inspectDockHandoff,
+} from "./lib/death-frame-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -49,6 +53,9 @@ await installViewFraming(page);
 await page.addInitScript(installFakePad);
 await page.goto(gameUrl(origin, { seed: 42 }), { waitUntil: "load" });
 await bootedGame(page);
+await page.evaluate(() => {
+	window.__ejectDeath = window.__seelite.onDeath;
+});
 
 // The figures and the words off the page, never restated here.
 const law = await page.evaluate(async () => {
@@ -722,6 +729,20 @@ check(
 	padSpent.phase === "flying" && padSpent.ejects === padBlurred.ejects + 1,
 	JSON.stringify(padSpent),
 );
+
+await fitPod(true);
+await page.evaluate(() => {
+	window.__seelite.onDeath = window.__ejectDeath;
+});
+const inspectReload = await inspectDeathReload(page, check, "held-eject");
+await page.waitForFunction(() => !window.__seelite.ejectHold.spent);
+const finalReload = page.waitForEvent("load", { timeout: 20000 });
+await page.keyboard.down("Backspace");
+await inspectReload(["You ejected.", "Your beacon is transmitting."]);
+await finalReload;
+await page.keyboard.up("Backspace");
+await bootedGame(page);
+await inspectDockHandoff(page, check, "held-eject");
 
 await page.close();
 const rescueContext = await browser.newContext({
