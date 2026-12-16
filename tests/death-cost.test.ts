@@ -451,9 +451,11 @@ describe("the wake: what the death took", () => {
 			{ kind: "gunfire" },
 			{ kind: "heat", name: 3 },
 			{ kind: "heat", name: "" },
+			{ kind: "heat", name: "   " },
 		]) {
 			const parsed = parseDeathWake({ ...wake, destruction });
 			expect(parsed).toEqual(wake);
+			expect(wakeText(parsed!)).toStartWith("Your ship was destroyed.");
 			expect(wakeText(parsed!)).toContain("stock courier");
 		}
 	});
