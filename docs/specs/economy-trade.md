@@ -1799,7 +1799,7 @@ save, in place of the ship it keeps for everyone else.
 
 The pilot wakes to one station rescue report, only on the docked console's
 message line and the Communications log (node #1411). It gives the cause first,
-then names the station whose tug answered the beacon. A lost ship's report
+then names the station whose tug answered the beacon. A lost ship's report <!-- glossary-ignore: beacon -->
 lists the hull, fittings, hold and failed jobs before saying the station issued
 a stock courier with a full tank and the credits held at launch. An eject's
 report says the insurer replaced the hull with its fittings, names what the pod

@@ -1051,6 +1051,29 @@ check(
 );
 await bare.close();
 
+function observeRecoverySurface(failure) {
+	const record = () => {
+		window.__recoverySurface ??= {
+			covered: !!document.querySelector("[data-death-frame]"),
+		};
+	};
+	if (failure === "import") {
+		window.addEventListener("error", record);
+		window.addEventListener("unhandledrejection", record);
+		return;
+	}
+	const shown = () =>
+		failure === "overlay"
+			? !!document.querySelector("[data-commander-overlay]")
+			: [...document.querySelectorAll("button")].some(
+					(button) =>
+						button.textContent === "Retry" && button.checkVisibility(),
+				);
+	new MutationObserver(() => {
+		if (shown()) record();
+	}).observe(document, { childList: true, subtree: true, attributes: true });
+}
+
 for (const failure of ["import", "models", "overlay"]) {
 	const failedBoot = await browser.newPage();
 	watchShaders(failedBoot, `failed-${failure}`);
@@ -1071,6 +1094,7 @@ for (const failure of ["import", "models", "overlay"]) {
 			}),
 		);
 	}, deathLaw);
+	await failedBoot.addInitScript(observeRecoverySurface, failure);
 	if (failure === "import")
 		await failedBoot.route("**/src/main.ts*", (route) =>
 			route.fulfill({
@@ -1087,24 +1111,19 @@ for (const failure of ["import", "models", "overlay"]) {
 			{ boot: failure === "overlay" ? null : "direct" },
 		),
 	);
-	if (failure === "models")
-		await failedBoot.waitForSelector("button", { timeout: 20000 });
-	if (failure === "overlay")
-		await failedBoot.waitForSelector("[data-commander-overlay]", {
-			timeout: 20000,
-		});
-	await failedBoot.waitForSelector("[data-death-frame]", {
-		state: "detached",
-		timeout: 20000,
-	});
+	await failedBoot.waitForFunction(
+		() => window.__recoverySurface !== undefined,
+		null,
+		{ timeout: 20000 },
+	);
+	const recovery = await failedBoot.evaluate(() => ({
+		...window.__recoverySurface,
+		insertions: window.__deathFrameHistory.insertions,
+	}));
 	check(
 		`${failure}: a failed boot or Commander overlay is never covered by carried text`,
-		!(await failedBoot.$("[data-death-frame]")) &&
-			(await failedBoot.evaluate(
-				() =>
-					window.__deathFrameHistory.insertions > 0 &&
-					window.__deathFrameHistory.removed !== null,
-			)),
+		recovery.insertions > 0 && !recovery.covered,
+		JSON.stringify(recovery),
 	);
 	if (failure === "models")
 		check(

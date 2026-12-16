@@ -309,8 +309,8 @@ gun's aim lets go, there is no on-target mark, and the Target panel reads
 the rest; `docs/prototypes/relay-codex.md` records the prototype's decisions
 and #351's receipt the production ones.
 Not to be confused with the **System relay**, which is an information channel.
-The rescue beacon a pilot broadcasts after a death is a distress signal.
-_Avoid_: Pirate base, sensor buoy
+The rescue beacon a pilot broadcasts after a death is a distress signal. <!-- glossary-ignore: beacon -->
+_Avoid_: Pirate base, sensor buoy <!-- glossary-ignore: Pirate base, sensor buoy -->
 
 **Relay tender**:
 The pirate relay's repair ship (#351): a tug, carrier slot `relay-00/tender`,

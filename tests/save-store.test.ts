@@ -504,49 +504,48 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 		expect(await h.catalog.takeWake()).toBeNull();
 	});
 
-	test.each(["destroyed", "eject"] as const)(
-		"%s rescue carries restored credits, lost earnings and only a written wreck",
-		async (cause) => {
-			for (const [credits, lostCredits] of [
-				[9999, 9959],
-				[40, 0],
-				[20, 0],
-			]) {
-				for (const cargo of [{ Food: 4, Textiles: 4 }, {}] as Record<
-					string,
-					number
-				>[]) {
-					const h = harness();
-					await dockAndBuy(h, { settle: true });
-					h.edit((c) => ({ ...c, systemIndex: 3, dockedAt: KEY }));
-					await h.store.flush("undock");
-					h.edit((c) => ({
-						...c,
-						state: { ...c.state, credits, cargo, loadout: {} },
-					}));
-					const restored = await h.store.revertToLastDocked(h.commander, cause);
-					const wake = await h.catalog.takeWake();
-					const station = generateContents(systemAt(SEED, 0, 3)).stations.find(
-						(s) => s.localCarrierId === LOCAL_CARRIER_ID.trade,
-					)!;
-					expect(wake?.rescue).toEqual({
-						station: station.name,
-						credits: 40,
-						lostCredits,
-					});
-					const wreck = restored?.world.galaxies[0].deathWreck;
-					expect(Boolean(wreck)).toBe(Object.keys(cargo).length > 0);
-					expect(Boolean(wake?.wreckNear)).toBe(Boolean(wreck));
-					expect(wake?.wreckNear).toBe(
-						wreck
-							? generateContents(systemAt(SEED, 0, 3)).star.name
-							: undefined,
-					);
-					expect(wakeText(wake!).includes("earned since launch")).toBe(
-						credits > 40,
-					);
-				}
-			}
+	const held: Record<string, number> = { Food: 4, Textiles: 4 };
+	const empty: Record<string, number> = {};
+	test.each(
+		(["destroyed", "eject"] as const).flatMap((cause) =>
+			[
+				{ credits: 9999, lostCredits: 9959 },
+				{ credits: 40, lostCredits: 0 },
+				{ credits: 20, lostCredits: 0 },
+			].flatMap((balance) =>
+				[held, empty].map((cargo) => ({ cause, ...balance, cargo })),
+			),
+		),
+	)(
+		"$cause rescue with $credits Cr, $lostCredits lost and hold $cargo",
+		async ({ cause, credits, lostCredits, cargo }) => {
+			const h = harness();
+			await dockAndBuy(h, { settle: true });
+			h.edit((c) => ({ ...c, systemIndex: 3, dockedAt: KEY }));
+			await h.store.flush("undock");
+			h.edit((c) => ({
+				...c,
+				state: { ...c.state, credits, cargo, loadout: {} },
+			}));
+			const restored = await h.store.revertToLastDocked(h.commander, cause);
+			const wake = await h.catalog.takeWake();
+			const station = generateContents(systemAt(SEED, 0, 3)).stations.find(
+				(s) => s.localCarrierId === LOCAL_CARRIER_ID.trade,
+			)!;
+			expect(wake?.rescue).toEqual({
+				station: station.name,
+				credits: 40,
+				lostCredits,
+			});
+			const wreck = restored?.world.galaxies[0].deathWreck;
+			expect(Boolean(wreck)).toBe(Object.keys(cargo).length > 0);
+			expect(Boolean(wake?.wreckNear)).toBe(Boolean(wreck));
+			expect(wake?.wreckNear).toBe(
+				wreck ? generateContents(systemAt(SEED, 0, 3)).star.name : undefined,
+			);
+			expect(wakeText(wake!).includes("earned since launch")).toBe(
+				credits > 40,
+			);
 		},
 	);
 
