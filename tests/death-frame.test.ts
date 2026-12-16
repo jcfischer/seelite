@@ -40,10 +40,23 @@ describe("the death frame (node #1412)", () => {
 			lines: ["Flew into Sol.", "No one answers your beacon."],
 			action: "wait",
 		});
-		expect(deathFrame("destroyed", "unsaved", "Flew into Sol.")).toEqual({
+		expect(deathFrame("destroyed", "unsaved", "Flew into Sol.")).toStrictEqual({
 			lines: ["Flew into Sol."],
 			action: "wait",
 		});
+	});
+
+	test("a destruction with no recorded cause still says what happened", () => {
+		expect(deathFrame("destroyed", "unsaved").lines).toStrictEqual([
+			"Your ship was destroyed.",
+		]);
+	});
+
+	test("a carry holding only the cause is shown", () => {
+		const store = memory();
+		const carried = { lines: ["You ejected."], startedAt: 1 };
+		leaveDeathFrame(store, carried);
+		expect(takeDeathFrame(store)).toStrictEqual(carried);
 	});
 
 	test("restore failure states the error without rescue fiction", () => {
@@ -107,6 +120,12 @@ describe("the death frame (node #1412)", () => {
 			'{"lines":[1],"startedAt":1}',
 			'{"lines":[],"startedAt":1}',
 			'{"lines":["x"],"startedAt":"1"}',
+			'{"lines":["x"],"startedAt":1e999}',
+			'{"lines":["x"]}',
+			'{"lines":"x","startedAt":1}',
+			'{"lines":["x",1],"startedAt":1}',
+			'{"lines":["x","y","z"],"startedAt":1}',
+			"",
 		]) {
 			const store = memory();
 			store.setItem(DEATH_FRAME_KEY, invalid);

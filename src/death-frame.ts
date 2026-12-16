@@ -1,6 +1,7 @@
 import type { MarkStore } from "./boot-piece";
 
 /** Session text consumed by the entry before importing the game. */
+// Stryker disable next-line StringLiteral: the key only has to match itself across one reload, so any other name reads back the same
 export const DEATH_FRAME_KEY = "seelite.death-frame";
 /** Minimum reading time, including the page that died. */
 export const DEATH_FRAME_MIN_MS = 2000;
@@ -49,6 +50,7 @@ export function leaveDeathFrame(
 	frame: CarriedDeathFrame,
 ): void {
 	try {
+		// Stryker disable next-line OptionalChaining: a null store throws into the catch below, which ends the call the same way
 		store?.setItem(DEATH_FRAME_KEY, JSON.stringify(frame));
 	} catch {}
 }
@@ -58,26 +60,20 @@ export function takeDeathFrame(
 	store: MarkStore | null,
 ): CarriedDeathFrame | null {
 	try {
+		// Stryker disable next-line OptionalChaining: a null store throws into the catch, which answers null as the chain does
 		const text = store?.getItem(DEATH_FRAME_KEY);
+		// Stryker disable next-line OptionalChaining: reached only with a store, since a null one threw on the line above
 		store?.removeItem(DEATH_FRAME_KEY);
-		if (!text) return null;
-		const frame: unknown = JSON.parse(text);
-		if (frame === null || typeof frame !== "object") return null;
+		const { lines, startedAt } = JSON.parse(String(text));
 		if (
-			!("lines" in frame) ||
-			!Array.isArray(frame.lines) ||
-			frame.lines.length < 1 ||
-			frame.lines.length > 2 ||
-			!frame.lines.every((line) => typeof line === "string")
+			!Array.isArray(lines) ||
+			lines.length < 1 ||
+			lines.length > 2 ||
+			!lines.every((line) => typeof line === "string") ||
+			!Number.isFinite(startedAt)
 		)
 			return null;
-		if (
-			!("startedAt" in frame) ||
-			typeof frame.startedAt !== "number" ||
-			!Number.isFinite(frame.startedAt)
-		)
-			return null;
-		return { lines: frame.lines, startedAt: frame.startedAt };
+		return { lines, startedAt };
 	} catch {
 		return null;
 	}
