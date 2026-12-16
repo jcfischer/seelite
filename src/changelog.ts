@@ -28,6 +28,11 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+	{
+		date: "2026-12-16",
+		text: "After a ship is lost, the cause stays on a dark frame until the pilot wakes at a dock or opens Commander when no rescue comes.",
+		node: 1412,
+	},
 	// https://github.com/jcfischer/seelite/issues/771 — sentence approved by the principal, 2026-11-27.
 	{
 		date: "2026-11-27",

@@ -518,6 +518,7 @@ import {
 	type DeathCause,
 	type DestructionCause,
 	type DeathWake,
+	destructionText,
 	ejectWarningDue,
 	ejectWarningText,
 	stepEjectWarning,
@@ -1342,6 +1343,12 @@ import type {
 } from "./live-cockpit";
 import { commodity, ESCAPE_POD, marketEpoch, marketStationOf } from "./market";
 import { exposeMarketLaw } from "./market-probe-hook";
+import {
+	deathFrame,
+	leaveDeathFrame,
+	type DeathFrameOutcome,
+} from "./death-frame";
+import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
 import {
 	loadingPanel,
 	loadRelay,
@@ -12151,6 +12158,10 @@ class Game {
 	private pollPad() {
 		const frame = this.pad.poll();
 		this.padFrame = frame;
+		if (deathFrameView.padPress(frame.pressed.size > 0)) {
+			this.padAnalogPrevious = frame;
+			return;
+		}
 		// Read once, here, even with no pad attached: `step` and
 		// `hasControlInput` read the cached value, and a stale one would answer
 		// for a panel that has since closed.
@@ -20027,6 +20038,7 @@ class Game {
 		if (this.sceneRenderEligible()) this.render(dt);
 		this.updateCockpit();
 		if (this.legacyHud) this.updateHud();
+		deathFrameView.afterDockDraw(this.commanderOverlay?.isOpen() ?? false);
 		this.openingOverlay?.update(this.openingActive ? this.openingLine() : null);
 		// Here and not in `updateCockpit`, which returns early in chase: §5.3's
 		// badge shows in every view.
@@ -22160,18 +22172,25 @@ class Game {
 		});
 	}
 
+	private deathFault(): string | null {
+		return this.dead ? this.saveFault : null;
+	}
+
 	/**
 	 * The save fault the badge stands for, in the overlay's words, or `null`
 	 * while none is held (`heldSaveFault`). The one reader for the frame loop's
 	 * badge and for the overlay the badge opens, so the two cannot disagree.
 	 */
 	saveFaultText(): string | null {
+		const fault = this.deathFault();
+		if (fault !== null) return fault;
 		return heldSaveFault(this.saveStore, this.saveFault);
 	}
 
 	/** Whether the badge shows: `saveFaultText() !== null` without building the
 	 *  words, because the frame loop asks it every frame. */
 	saveFaultShown(): boolean {
+		if (this.deathFault() !== null) return true;
 		return hasHeldSaveFault(this.saveStore, this.saveFault);
 	}
 
@@ -24995,7 +25014,11 @@ if (postcard) {
 	// **One relay for the download (#833)**: it starts on the full-screen panel,
 	// and moves into the overlay once the plan says it opens.
 	//
-	const loading = loadRelay(loadingPanel("game"));
+	const loadingPanelView = loadingPanel("game");
+	const loading = loadRelay((state) => {
+		if (state.kind === "failed") deathFrameView.clear();
+		loadingPanelView(state);
+	});
 	const boot = bootMode(query);
 	// **A pinned system writes nothing, and the plan is what says so** (§11.6,
 	// #432). Where the permission is computed and why it is the boot's rather than
@@ -25086,6 +25109,7 @@ if (postcard) {
 		window.location.reload();
 	};
 	const mountOverlay = (): CommanderOverlayHandle => {
+		if (openAtBoot) deathFrameView.clear();
 		// #604: whether to download the natural voice, asked on the Commander
 		// screen at boot while the row says Ask — and under `?voices=ask` on a
 		// direct boot as well, which is how a probe reaches the question.
@@ -25316,25 +25340,25 @@ if (postcard) {
 		if (result.fault !== null) console.warn(`save: ${result.fault}`);
 		return result.attached ? null : result.fault;
 	};
-	// **A death (#324, the principal's ruling O5; #654).** With a store attached
-	// and a commander who is not permadeath, `live` becomes the world at the
-	// death beside the commander as it last launched (#660 D1) — or, for a
-	// pilot who never docked, a new commander at the start system's trade
-	// station (D10) — the one-shot continue names the Commander, and the page
-	// reloads into the dock.
-	// What it costs is the cause's (#660, node #704): an eject keeps the
-	// launch ship and loses the hold and the pod, any other death the ship.
-	// Otherwise — permadeath, a boot that writes nothing (`?no-save`,
-	// `?system=`), or a restore that failed — the ship stays destroyed and the
-	// Commander overlay opens.
 	game.onDeath = async (cause, destruction) => {
 		const store = game.saveStore;
 		const slot = attachedSlot;
+		const startedAt = Date.now();
+		const destructionLine = destruction
+			? destructionText(destruction)
+			: undefined;
+		deathFrameView.show({
+			lines: deathFrame(cause, "unsaved", destructionLine).lines,
+			startedAt,
+		});
+		game.releaseHeldKeys();
+		let outcome: DeathFrameOutcome = "unsaved";
 		try {
+			const commander = game.commanderRecord();
 			const restored =
 				store && slot
 					? await store.revertToLastDocked(
-							game.commanderRecord(),
+							commander,
 							cause,
 							game.deathFrameId(),
 							destruction,
@@ -25342,14 +25366,25 @@ if (postcard) {
 					: null;
 			if (restored && slot) {
 				await catalog.chooseCommander(slot);
-				reloadWith("skip");
-				return;
+				outcome = "restored";
+			} else if (!plan.writesNothing && commander.permadeath) {
+				outcome = "permadeath";
 			}
 		} catch (error) {
 			console.error("save: the last dock could not be restored", error);
 			game.saveFault = messageOf(error);
+			outcome = { fault: game.saveFault };
 		}
-		game.commanderOverlay?.open();
+		const presentation = deathFrame(cause, outcome, destructionLine);
+		const carried = { lines: presentation.lines, startedAt: Date.now() };
+		deathFrameView.show(carried);
+		if (presentation.action === "reload") {
+			leaveDeathFrame(deathFrameSessionStore(), carried);
+			await nextPaint();
+			reloadWith("skip");
+			return;
+		}
+		deathFrameView.waitForPress(() => game.commanderOverlay?.open());
 	};
 	// #408 D1 and D4: a guided new game is docked at its home station before the
 	// clock runs — since #535 by the opening's flight, watched or skipped. **After the attach**, so that dock's flush writes the new
@@ -25452,6 +25487,10 @@ if (postcard) {
 	game.commanderOverlay = overlay ?? mountOverlay();
 	if (overlay && restoreFaulted) overlay.replan(overlayBoot());
 	if (askVoice && !openAtBoot) game.commanderOverlay.open();
+	deathFrameView.finishBoot(
+		game.dockPhase === "docked",
+		game.commanderOverlay.isOpen(),
+	);
 	game.saveBadge = mountSaveBadge(
 		() => game.commanderOverlay?.open(),
 		commanderKey.names,
