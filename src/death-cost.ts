@@ -19,7 +19,7 @@ import { HULL_IDS, type HullId } from "./hull";
 import { requestsAfterLostHold, entrustedTonnesAboard } from "./requests";
 import type { CommanderRecord } from "./save-envelope";
 import { HULL_KILL_TOLERANCE, PULSE_LASER } from "./ship-condition";
-import { commodity } from "./market";
+import { commodity, quantizeToDisplayStepCr } from "./market";
 import {
 	commanderHold,
 	type CommanderState,
@@ -266,23 +266,18 @@ export interface DeathWake {
 	/** What the pod brought back of the hold, as printed ("10 t Food", a
 	 *  carried module's name); absent when it kept nothing (#977). */
 	kept?: readonly string[];
-	/** A pilot who had never docked, woken as a new commander at the start
-	 *  system's trade station (#660 D10): there was no launch to go back to,
-	 *  so what was lost is read off the dying commander instead. */
-	firstLife: boolean;
 }
 
 /**
  * The wake for a death, read off the commander whose loss it reports: the
  * launch record a death restores from — what it takes is what that record
- * held — or, for a pilot who never docked (`firstLife`), the dying commander,
+ * held — or, for a pilot who never docked, the dying commander,
  * since the checkpoint that pilot wakes to is a new one and held nothing.
  */
 export function deathWake(
 	saveSlot: string,
 	lost: CommanderRecord,
 	cause: DeathCause,
-	firstLife: boolean,
 	detail: {
 		survivors?: EjectSurvivors;
 		destruction?: DestructionCause;
@@ -307,7 +302,6 @@ export function deathWake(
 		holdT: commanderHold(lost.state, entrustedT).usedT,
 		fittingsLost: cause === "eject" ? 1 : fittingsLost,
 		failedJobs: requestsAfterLostHold(lost.requests).failed.length,
-		firstLife,
 		...(kept.length ? { kept } : {}),
 	};
 }
@@ -376,7 +370,6 @@ export function parseDeathWake(raw: unknown): DeathWake | null {
 		o.holdT < 0 ||
 		!count(o.fittingsLost) ||
 		!count(o.failedJobs) ||
-		typeof o.firstLife !== "boolean" ||
 		(o.kept !== undefined &&
 			!(
 				Array.isArray(o.kept) &&
@@ -400,7 +393,6 @@ export function parseDeathWake(raw: unknown): DeathWake | null {
 		holdT: o.holdT,
 		fittingsLost: o.fittingsLost,
 		failedJobs: o.failedJobs,
-		firstLife: o.firstLife,
 		...(o.kept !== undefined ? { kept: o.kept as string[] } : {}),
 	};
 }
@@ -446,7 +438,7 @@ export function wakeText(wake: DeathWake): string {
 		: "";
 	const earnings =
 		wake.rescue && wake.rescue.lostCredits > 0
-			? ` ${wake.rescue.lostCredits} Cr earned since launch was lost.`
+			? ` ${quantizeToDisplayStepCr(wake.rescue.lostCredits)} Cr earned since launch was lost.`
 			: "";
 	const wreck = wake.wreckNear
 		? ` Your wreck lies near ${wake.wreckNear}; some cargo may be recoverable.`
@@ -468,7 +460,7 @@ export function wakeText(wake: DeathWake): string {
 		? destructionText(wake.destruction)
 		: "Your ship was destroyed.";
 	const credits = wake.rescue
-		? `your ${wake.rescue.credits} Cr held at launch`
+		? `your ${quantizeToDisplayStepCr(wake.rescue.credits)} Cr held at launch`
 		: "the credits held at launch";
 	return `${opening}${rescue} ${lost} The station has issued a stock courier with a full tank and ${credits}.${earnings}${wreck}`;
 }

@@ -413,8 +413,25 @@ describe("#660 D12 — the warning threshold, derived from the hostile weapon ta
 describe("the wake: what the death took", () => {
 	const launch = launched();
 
+	test.each(["destroyed", "eject"] as const)(
+		"%s report rounds credit figures to the console's precision",
+		(cause) => {
+			const wake = deathWake("jameson", launch, cause, {
+				rescue: {
+					station: "Port Soora",
+					credits: 40.1 + 0.2,
+					lostCredits: 100.3 - 40.1,
+				},
+			});
+			const text = wakeText(parseDeathWake(structuredClone(wake))!);
+			expect(text).toContain("60.2 Cr earned since launch was lost.");
+			if (cause === "destroyed")
+				expect(text).toContain("your 40.3 Cr held at launch.");
+		},
+	);
+
 	test("the rescue report orders cause, rescue, loss, replacement and wreck", () => {
-		const wake = deathWake("jameson", launch, "destroyed", false, {
+		const wake = deathWake("jameson", launch, "destroyed", {
 			destruction: { kind: "gunfire", name: "Red Kite" },
 			rescue: { station: "Port Soora", credits: 40, lostCredits: 125.5 },
 			wreckNear: "Soora II",
@@ -438,7 +455,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("an insured eject names pod survivors and the remaining loss", () => {
-		const wake = deathWake("jameson", launch, "eject", false, {
+		const wake = deathWake("jameson", launch, "eject", {
 			survivors: {
 				cargo: { Food: 2 },
 				carried: [{ id: "Pulse Laser", tonnes: 1 }],
@@ -454,7 +471,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("unreadable rescue additions leave a legacy report readable", () => {
-		const legacy = deathWake("jameson", launch, "destroyed", false);
+		const legacy = deathWake("jameson", launch, "destroyed");
 		for (const rescue of [
 			null,
 			"Port",
@@ -470,7 +487,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("a signed launch balance remains readable with its lost earnings", () => {
-		const wake = deathWake("jameson", launch, "destroyed", false, {
+		const wake = deathWake("jameson", launch, "destroyed", {
 			rescue: { station: "Port Soora", credits: -40, lostCredits: 50 },
 		});
 		const parsed = parseDeathWake(structuredClone(wake));
@@ -495,20 +512,16 @@ describe("the wake: what the death took", () => {
 		[{ kind: "docking", name: "Port Soora" }, "Struck Port Soora on approach."],
 		[{ kind: "heat", name: "Soora" }, "Burned up near Soora."],
 	] as const)("the wake opens with %j", (destruction, opening) => {
-		for (const firstLife of [false, true]) {
-			const wake = deathWake("jameson", launch, "destroyed", firstLife, {
-				destruction,
-			});
-			const parsed = parseDeathWake(structuredClone(wake));
-			expect(parsed?.destruction).toEqual(destruction);
-			expect(wakeText(parsed!)).toStartWith(opening);
-			expect(wakeText(parsed!)).toContain("Lost:");
-			expect(wakeText(parsed!)).toContain("1 job failed");
-		}
+		const wake = deathWake("jameson", launch, "destroyed", { destruction });
+		const parsed = parseDeathWake(structuredClone(wake));
+		expect(parsed?.destruction).toEqual(destruction);
+		expect(wakeText(parsed!)).toStartWith(opening);
+		expect(wakeText(parsed!)).toContain("Lost:");
+		expect(wakeText(parsed!)).toContain("1 job failed");
 	});
 
 	test("missing or unreadable destruction leaves the rest of the wake intact", () => {
-		const wake = deathWake("jameson", launch, "destroyed", false);
+		const wake = deathWake("jameson", launch, "destroyed");
 		for (const destruction of [
 			undefined,
 			null,
@@ -527,7 +540,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("an eject never records or names a destruction source", () => {
-		const wake = deathWake("jameson", launch, "eject", false, {
+		const wake = deathWake("jameson", launch, "eject", {
 			destruction: { kind: "gunfire", name: "Red Kite" },
 		});
 		expect(wake.destruction).toBeUndefined();
@@ -540,7 +553,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("an eject took the hold and the pod; the ship is named as kept", () => {
-		const wake = deathWake("jameson", launch, "eject", false);
+		const wake = deathWake("jameson", launch, "eject");
 		expect(wake).toEqual({
 			saveSlot: "jameson",
 			cause: "eject",
@@ -548,7 +561,6 @@ describe("the wake: what the death took", () => {
 			holdT: 6 + courier.operand.tonnes,
 			fittingsLost: 1,
 			failedJobs: 1,
-			firstLife: false,
 		});
 		const text = wakeText(wake);
 		expect(text).toContain("escape pod");
@@ -563,7 +575,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("a death without one took the ship, its fittings and the hold", () => {
-		const wake = deathWake("jameson", launch, "destroyed", false);
+		const wake = deathWake("jameson", launch, "destroyed");
 		expect(wake.fittingsLost).toBe(FITTED.length);
 		const text = wakeText(wake);
 		expect(text).toContain("stock courier");
@@ -572,7 +584,7 @@ describe("the wake: what the death took", () => {
 
 	test("a bare courier with nothing aboard is told so, with no jobs line", () => {
 		const bare = newCommanderRecord(PLAYER_BASELINE_HULL);
-		expect(deathWake("x", bare, "destroyed", false).fittingsLost).toBe(0);
+		expect(deathWake("x", bare, "destroyed").fittingsLost).toBe(0);
 		const upgraded = {
 			...bare,
 			state: {
@@ -583,8 +595,8 @@ describe("the wake: what the death took", () => {
 				},
 			},
 		};
-		expect(deathWake("x", upgraded, "destroyed", false).fittingsLost).toBe(1);
-		const text = wakeText(deathWake("x", bare, "destroyed", false));
+		expect(deathWake("x", upgraded, "destroyed").fittingsLost).toBe(1);
+		const text = wakeText(deathWake("x", bare, "destroyed"));
 		expect(text).toContain("an empty hold");
 		expect(text).not.toContain("Requests");
 	});
@@ -597,7 +609,7 @@ describe("the wake: what the death took", () => {
 				cargo: { Food: 3 },
 			},
 		};
-		const wake = deathWake("x", dying, "destroyed", true);
+		const wake = deathWake("x", dying, "destroyed");
 		expect(wake.holdT).toBe(3);
 		const text = wakeText(wake);
 		expect(text).not.toContain("where you launched");
@@ -606,14 +618,15 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("the stored wake round-trips, and anything else reads as none", () => {
-		const wake = deathWake("jameson", launch, "eject", false);
+		const wake = deathWake("jameson", launch, "eject");
 		expect(parseDeathWake(structuredClone(wake))).toEqual(wake);
 		expect(parseDeathWake(null)).toBeNull();
 		expect(parseDeathWake("eject")).toBeNull();
 		expect(parseDeathWake({ ...wake, cause: "drowned" })).toBeNull();
 		expect(parseDeathWake({ ...wake, hull: "zeppelin" })).toBeNull();
 		expect(parseDeathWake({ ...wake, failedJobs: -1 })).toBeNull();
-		expect(parseDeathWake({ ...wake, firstLife: "no" })).toBeNull();
+		for (const firstLife of [false, true, "no"])
+			expect(parseDeathWake({ ...wake, firstLife })).toEqual(wake);
 	});
 });
 

@@ -501,7 +501,6 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 		expect(wake?.saveSlot).toBe("default");
 		expect(wake?.cause).toBe("eject");
 		expect(wake?.fittingsLost).toBe(1);
-		expect(wake?.firstLife).toBe(false);
 		expect(await h.catalog.takeWake()).toBeNull();
 	});
 
@@ -550,6 +549,26 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 			}
 		},
 	);
+
+	test("a fittings-only wreck is named in the rescue report", async () => {
+		const h = harness();
+		await dockAndBuy(h, { settle: true });
+		h.edit((c) => ({ ...c, systemIndex: 3, dockedAt: KEY }));
+		await h.store.flush("undock");
+		h.leg(3, 2);
+		h.edit((c) => ({ ...c, state: { ...c.state, cargo: {} } }));
+		const restored = await h.store.revertToLastDocked(h.commander, "destroyed");
+		const wake = await h.catalog.takeWake();
+		const wreck = restored?.world.galaxies[0].deathWreck;
+		expect(wreck?.containers.length).toBeGreaterThan(0);
+		expect(wreck?.containers.every((c) => c.kind === "fitting")).toBe(true);
+		expect(wake?.wreckNear).toBe(
+			generateContents(systemAt(SEED, 0, 3)).star.name,
+		);
+		expect(wakeText(wake!)).toContain(
+			`Your wreck lies near ${wake?.wreckNear}; some cargo may be recoverable.`,
+		);
+	});
 
 	test("a refused revert leaves no wake", async () => {
 		const h = harness();
@@ -687,7 +706,6 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 			live,
 		);
 		const wake = await h.catalog.takeWake();
-		expect(wake?.firstLife).toBe(true);
 		expect(wake?.hull).toBe("freighter");
 		expect(wake?.holdT).toBe(4);
 		expect(wake?.rescue?.station).toBe(trade!.name);

@@ -478,6 +478,41 @@ const parsePending = (
 	};
 };
 
+function rescueDetail(
+	dock: CommanderRecord,
+	dying: SaveEnvelope,
+	restored: SaveEnvelope,
+): Pick<DeathWake, "rescue" | "wreckNear"> {
+	const systemFor = (galaxyIndex: number, systemIndex: number) =>
+		makeSystem(
+			systemAt(dying.world.seed, galaxyIndex, systemIndex),
+			dying.world.gameTime,
+		);
+	const home = systemFor(dock.galaxyIndex, dock.systemIndex);
+	const station = home.contents.stations.find(
+		(s) => `${dock.systemIndex}:${s.localCarrierId}` === dock.dockedAt,
+	);
+	const wreck = restored.world.galaxies[dying.commander.galaxyIndex].deathWreck;
+	const wreckNear = wreck
+		? systemFor(
+				dying.commander.galaxyIndex,
+				dying.commander.systemIndex,
+			).byId.get(wreck.bodyId)?.name
+		: undefined;
+	if (!station) return { wreckNear };
+	return {
+		rescue: {
+			station: station.name,
+			credits: restored.commander.state.credits,
+			lostCredits: Math.max(
+				0,
+				dying.commander.state.credits - restored.commander.state.credits,
+			),
+		},
+		wreckNear,
+	};
+}
+
 export class SaveStore {
 	private readonly backend: SaveBackend;
 	private readonly locks: SlotLocks;
@@ -1231,27 +1266,6 @@ export class SaveStore {
 			const dock = this.checkpointFor(docked, dying);
 			raw = serializeSave(holdingsAfterDeath(dock, dying, cause, frameId));
 			restored = parseSave(raw);
-			const home = makeSystem(
-				systemAt(dying.world.seed, dock.galaxyIndex, dock.systemIndex),
-				dying.world.gameTime,
-			);
-			const station = home.contents.stations.find(
-				(s) => `${dock.systemIndex}:${s.localCarrierId}` === dock.dockedAt,
-			);
-			const wreck =
-				restored.world.galaxies[dying.commander.galaxyIndex].deathWreck;
-			let wreckNear: string | undefined;
-			if (wreck) {
-				const system = makeSystem(
-					systemAt(
-						dying.world.seed,
-						dying.commander.galaxyIndex,
-						dying.commander.systemIndex,
-					),
-					dying.world.gameTime,
-				);
-				wreckNear = system.byId.get(wreck.bodyId)?.name;
-			}
 			// `checkpointFor` derived a first checkpoint exactly when there was
 			// no record to read, and then the loss is the dying commander's.
 			const firstLife = docked === null || docked === undefined;
@@ -1259,24 +1273,10 @@ export class SaveStore {
 				this.slot, // glossary-ignore: slot
 				firstLife ? dying.commander : dock,
 				cause,
-				firstLife,
 				// What the pod brought back is read off the dying hold, as the
 				// restore did (#977).
 				{
-					...(station
-						? {
-								rescue: {
-									station: station.name,
-									credits: restored.commander.state.credits,
-									lostCredits: Math.max(
-										0,
-										dying.commander.state.credits -
-											restored.commander.state.credits,
-									),
-								},
-							}
-						: {}),
-					wreckNear,
+					...rescueDetail(dock, dying, restored),
 					survivors:
 						cause === "eject"
 							? ejectSurvivors(dying.commander.state)

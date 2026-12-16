@@ -758,8 +758,8 @@ if (flown.store && flown.trade) {
 		);
 		check(
 			"and the console names the rescue station without calling the pilot new",
-			woke.wake?.firstLife === true &&
-				woke.wake?.holdT === 2 &&
+			woke.wake?.holdT === 2 &&
+				Boolean(woke.wake?.rescue) &&
 				woke.message?.includes(
 					`${woke.wake.rescue.station}'s tug answered your beacon.`,
 				) === true &&

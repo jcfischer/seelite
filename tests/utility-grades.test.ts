@@ -254,7 +254,7 @@ describe("O4 the pilot is told what the pod keeps", () => {
 
 	test("the wake names what came back, and survives its own parser", () => {
 		const record = newCommanderRecord(HULL);
-		const wake = deathWake("s", record, "eject", false, {
+		const wake = deathWake("s", record, "eject", {
 			survivors: {
 				cargo: { Computers: 5, Gold: 6 },
 				carried: [{ id: "Military Laser", tonnes: 1 }],
@@ -265,7 +265,7 @@ describe("O4 the pilot is told what the pod keeps", () => {
 		expect(wakeText(wake)).toContain(
 			"The pod brought back 5 t Computers, 6 kg Gold and Military Laser. Lost: the rest of the hold and the pod.",
 		);
-		const bare = deathWake("s", record, "eject", false, {
+		const bare = deathWake("s", record, "eject", {
 			survivors: { cargo: {}, carried: [] },
 		});
 		expect(bare.kept).toBeUndefined();
