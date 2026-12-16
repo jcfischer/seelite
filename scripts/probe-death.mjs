@@ -303,60 +303,59 @@ if (dockArmed.store && dockArmed.station) {
 }
 await dockPage.close();
 
-/** Kills the ship from a timer, so `evaluate` returns before the reload, and
- *  reports whether the reload came. */
-const killAndReload = async (p) => {
-	const reloaded = p.waitForEvent("load", { timeout: 20000 });
-	await p.evaluate(async () => {
-		setTimeout(() => window.__seelite.takeDamage(1e6, "fore", "probe"), 0);
-	});
-	try {
-		await reloaded;
-		return true;
-	} catch {
-		return false;
-	}
+const reloadAfter = async (p, trigger) => {
+	const reloaded = p.waitForEvent("load", { timeout: 20000 }).catch(() => null);
+	const result = await trigger();
+	return (await reloaded) ? result : null;
 };
 
-const gunfireAndReload = async (p) => {
-	const reloaded = p.waitForEvent("load", { timeout: 20000 });
-	const name = await p.evaluate(() => {
-		const g = window.__seelite;
-		g.resetFlightToStart();
-		const ship = g.world.ship.pos;
-		const far = g.world.system.bodies
-			.filter((b) => b.kind !== "star")
-			.sort(
-				(a, b) =>
-					Math.hypot(b.pos.x - ship.x, b.pos.y - ship.y, b.pos.z - ship.z) -
-					Math.hypot(a.pos.x - ship.x, a.pos.y - ship.y, a.pos.z - ship.z),
-			)[0];
-		g.targetId = far.id;
-		g.faceTarget();
-		g.engageCruise();
-		for (let i = 0; i < 100 && g.regime !== "cruise"; i++)
-			g.step(g.units.MAX_DT);
-		g.forceRaider("behind", 0, 5);
-		for (let i = 0; i < 100 && g.encounter?.phase !== "duel"; i++)
-			g.step(g.units.MAX_DT);
-		const name = g.encounter?.name;
-		g.condition = { ...g.condition, fore: 0, aft: 0, hull: 2, sinceStruckS: 0 };
-		g.takeDamage(1, "fore", "earlier hit", {
-			kind: "gunfire",
-			name: "Earlier attacker",
+const killAndReload = (p) =>
+	reloadAfter(p, async () => {
+		await p.evaluate(() => {
+			setTimeout(() => window.__seelite.takeDamage(1e6, "fore", "probe"), 0);
 		});
-		setTimeout(() => {
-			for (let i = 0; i < 1200 && !g.dead; i++) g.step(g.units.MAX_DT);
-		}, 0);
-		return name;
+		return true;
 	});
-	try {
-		await reloaded;
-		return name;
-	} catch {
-		return null;
-	}
-};
+
+const gunfireAndReload = (p) =>
+	reloadAfter(p, () =>
+		p.evaluate(() => {
+			const g = window.__seelite;
+			g.resetFlightToStart();
+			const ship = g.world.ship.pos;
+			const far = g.world.system.bodies
+				.filter((b) => b.kind !== "star")
+				.sort(
+					(a, b) =>
+						Math.hypot(b.pos.x - ship.x, b.pos.y - ship.y, b.pos.z - ship.z) -
+						Math.hypot(a.pos.x - ship.x, a.pos.y - ship.y, a.pos.z - ship.z),
+				)[0];
+			g.targetId = far.id;
+			g.faceTarget();
+			g.engageCruise();
+			for (let i = 0; i < 100 && g.regime !== "cruise"; i++)
+				g.step(g.units.MAX_DT);
+			g.forceRaider("behind", 0, 5);
+			for (let i = 0; i < 100 && g.encounter?.phase !== "duel"; i++)
+				g.step(g.units.MAX_DT);
+			const name = g.encounter?.name;
+			g.condition = {
+				...g.condition,
+				fore: 0,
+				aft: 0,
+				hull: 2,
+				sinceStruckS: 0,
+			};
+			g.takeDamage(1, "fore", "earlier hit", {
+				kind: "gunfire",
+				name: "Earlier attacker",
+			});
+			setTimeout(() => {
+				for (let i = 0; i < 1200 && !g.dead; i++) g.step(g.units.MAX_DT);
+			}, 0);
+			return name;
+		}),
+	);
 
 /** A fresh page on seed 42, booted: how arms 3 and 4 open. Arms 1 and 2
  *  predate it and open theirs inline. */

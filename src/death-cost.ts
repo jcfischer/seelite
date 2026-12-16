@@ -35,15 +35,18 @@ import { MAX_DT } from "./units";
  */
 export type DeathCause = "eject" | "destroyed";
 
+const NAMED_KINDS = [
+	"gunfire",
+	"ship-collision",
+	"body-collision",
+	"docking",
+	"heat",
+] as const;
+
 /** The source of the hit or heat that spent the hull, named as hit notices name it. */
 export type DestructionCause =
 	| {
-			kind:
-				| "gunfire"
-				| "ship-collision"
-				| "body-collision"
-				| "docking"
-				| "heat";
+			kind: (typeof NAMED_KINDS)[number];
 			name: string;
 	  }
 	| { kind: "missile"; name?: string };
@@ -327,16 +330,8 @@ const parseDestructionCause = (raw: unknown): DestructionCause | undefined => {
 	if (o.kind === "missile")
 		return name ? { kind: "missile", name } : { kind: "missile" };
 	if (!name) return undefined;
-	switch (o.kind) {
-		case "gunfire":
-		case "ship-collision":
-		case "body-collision":
-		case "docking":
-		case "heat":
-			return { kind: o.kind, name };
-		default:
-			return undefined;
-	}
+	const kind = NAMED_KINDS.find((kind) => kind === o.kind);
+	return kind ? { kind, name } : undefined;
 };
 
 /**

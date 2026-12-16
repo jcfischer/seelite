@@ -86,7 +86,7 @@ export class MissileCombat {
 			this.say("MISSILE · NEED AMMO AND LOCK", now);
 			return null;
 		}
-		this.missiles.push({ ...out.missile, shooter: { id: "player" } });
+		this.missiles.push(out.missile);
 		this.lock = null;
 		this.say("MISSILE AWAY", now);
 		return out.loadout;
@@ -112,7 +112,7 @@ export class MissileCombat {
 	/** AI trigger discipline: one missile in flight at a time, ENEMY_MISSILE_INTERVAL_S
 	 * between launches, and the same uninterrupted cone/visibility lock. */
 	launchEnemy(
-		shooter: { seed: number; id: string; name: string; loadout?: Loadout },
+		shooter: { seed: number; name: string; loadout?: Loadout },
 		origin: Vec3,
 		nose: Vec3,
 		target: MissileTarget,
@@ -144,7 +144,7 @@ export class MissileCombat {
 		e.launchAt = now + ENEMY_MISSILE_INTERVAL_S;
 		this.missiles.push({
 			...out.missile,
-			shooter: { id: shooter.id, name: shooter.name },
+			shooterName: shooter.name,
 		});
 	}
 	say(text: string, now: number) {

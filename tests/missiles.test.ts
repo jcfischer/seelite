@@ -51,13 +51,11 @@ test("AI uses the shared lock and empties its seeded rack, one round per launch"
 		pilot = { id: "player", pos: v3(0, 0, -5), vel: v3(), radiusKm: 0.03 };
 	const initial = missileAmmo(seededRaiderLoadout(seed));
 	for (let now = 0; now <= 80; now++) {
-		combat.launchEnemy(
-			{ seed, id: "raider", name: "Red Kite" },
-			v3(),
-			v3(0, 0, -1),
-			pilot,
-			{ solids: [], now, dt: 1 },
-		);
+		combat.launchEnemy({ seed, name: "Red Kite" }, v3(), v3(0, 0, -1), pilot, {
+			solids: [],
+			now,
+			dt: 1,
+		});
 		if (now < 8) expect(combat.missiles).toHaveLength(0);
 		if (combat.missiles.length) {
 			expect(combat.missiles).toHaveLength(1);
@@ -79,13 +77,11 @@ test("AI launches its first missile one interval after sighting, then one interv
 		pilot = { id: "player", pos: v3(0, 0, -5), vel: v3(), radiusKm: 0.03 };
 	const launches: number[] = [];
 	for (let now = 0; now <= 40; now++) {
-		combat.launchEnemy(
-			{ seed, id: "raider", name: "Red Kite" },
-			v3(),
-			v3(0, 0, -1),
-			pilot,
-			{ solids: [], now, dt: 1 },
-		);
+		combat.launchEnemy({ seed, name: "Red Kite" }, v3(), v3(0, 0, -1), pilot, {
+			solids: [],
+			now,
+			dt: 1,
+		});
 		if (combat.missiles.length) launches.push(now);
 		combat.missiles = [];
 	}
@@ -106,7 +102,6 @@ test("an enemy missile keeps its shooter's name through flight and another encou
 	const combat = new MissileCombat();
 	const shooter = {
 		seed: 1,
-		id: "raider-1",
 		name: "Red Kite",
 		loadout: rack(),
 	};
@@ -117,7 +112,7 @@ test("an enemy missile keeps its shooter's name through flight and another encou
 			dt: 1,
 		});
 	const missile = combat.missiles[0];
-	expect(missile?.shooter).toEqual({ id: "raider-1", name: "Red Kite" });
+	expect(missile?.shooterName).toBe("Red Kite");
 	combat.launchEnemy(
 		{ ...shooter, seed: 2, name: "Other" },
 		v3(),
@@ -125,10 +120,9 @@ test("an enemy missile keeps its shooter's name through flight and another encou
 		target,
 		{ solids: [], now: 9, dt: 0.1 },
 	);
-	expect(stepMissile(missile!, target, v3(), 0.01).missile?.shooter).toEqual({
-		id: "raider-1",
-		name: "Red Kite",
-	});
+	expect(stepMissile(missile!, target, v3(), 0.01).missile?.shooterName).toBe(
+		"Red Kite",
+	);
 });
 
 test("lock is uninterrupted, target-specific, and breaks with visibility or cone", () => {

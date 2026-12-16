@@ -14485,14 +14485,14 @@ class Game {
 		// the station's centre, so the station lies along its negation. A nose-first
 		// entry meets it on the fore shield. Through `takeDamage`, so the clip
 		// cancels a jump charge (#187) and a cruise spool-up alike.
+		const body = this.world.system.byId.get(id);
 		this.takeDamage(
 			outcome.damage,
 			sideStruck(crossing.nose, scale(crossing.rel, -1)),
 			// Not "hull damage": a clip at the gate stays inside the fore shield.
 			"struck the station",
-			{ kind: "docking", name: this.world.system.byId.get(id)!.name },
+			{ kind: "docking", name: body?.name ?? "the station" },
 		);
-		const body = this.world.system.byId.get(id);
 		if (body && outcome.repelled) {
 			this.world.ship.pos = add(body.pos, outcome.repelled.rel);
 			this.world.ship.vel = add(stationVel, outcome.repelled.vRel);
@@ -15793,7 +15793,6 @@ class Game {
 			control.launchEnemy(
 				{
 					seed: this.npcFitSeedFor(e.slot.key),
-					id: e.slot.key,
 					name: e.name,
 					loadout: this.encounterFit(e),
 				},
@@ -15852,7 +15851,7 @@ class Game {
 				"missile hit",
 				{
 					kind: "missile",
-					...(missile.shooter?.name ? { name: missile.shooter.name } : {}),
+					...(missile.shooterName ? { name: missile.shooterName } : {}),
 				},
 			);
 			this.leg.struckFor = STRUCK_FLASH_S;
