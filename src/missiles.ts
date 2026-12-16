@@ -46,6 +46,7 @@ export interface MissileTarget {
 }
 export interface Missile {
 	targetId: string;
+	shooterName?: string;
 	pos: Vec3;
 	nose: Vec3;
 	leftS: number;

@@ -716,6 +716,11 @@ What a death took — the cause, the hull, the tonnes aboard, the fittings lost
 and the jobs failed — left in the pointer store by the death and taken by the
 next boot, which says it once on the docked console's message line and the
 Communications log (`DeathWake`, node #704). A notice, never a record.
+Its optional `DestructionCause` names the fatal source using the hit notices'
+names: gunfire, a missile's shooter, a ship or body collision, a failed dock,
+or a star's heat. The sentence is built when shown; an eject has no destruction
+cause, and an older or unreadable cause leaves the rest of the wake intact
+(`src/death-cost.ts`, node #1410). It lives outside the save envelope.
 
 **Commander**:
 What the player sees of one **save slot**: a named save, with its galaxy seed and

@@ -231,8 +231,19 @@ check(
 
 if (dockArmed.store && dockArmed.station) {
 	const dockReloaded = dockPage.waitForEvent("load", { timeout: 20000 });
-	await dockPage.evaluate(async () => {
-		setTimeout(() => window.__seelite.takeDamage(1e6, "fore", "probe"), 0);
+	const heatStar = await dockPage.evaluate(() => {
+		const g = window.__seelite;
+		const star = g.world.system.bodies.find((b) => b.kind === "star");
+		g.world.ship.pos = {
+			x: star.pos.x + star.radiusKm * 1.2,
+			y: star.pos.y,
+			z: star.pos.z,
+		};
+		g.world.ship.vel = { x: 0, y: 0, z: 0 };
+		g.condition = { ...g.condition, hull: 0.6, hullTemp: 3 };
+		g.clockHeld = false;
+		setTimeout(() => g.step(g.units.MAX_DT), 0);
+		return star.name;
 	});
 	let dockReloadSeen = false;
 	try {
@@ -252,6 +263,9 @@ if (dockArmed.store && dockArmed.station) {
 				dockPhase: g.dock.phase,
 				dockedAt: g.dockedAt,
 				dead: g.dead,
+				destruction: g.wakeShown?.destruction,
+				message: document.querySelector("[data-live-station-message]")
+					?.textContent,
 				whole:
 					g.condition.hull === g.condition.hullMax &&
 					g.condition.fore > 0 &&
@@ -274,6 +288,13 @@ if (dockArmed.store && dockArmed.station) {
 			JSON.stringify({ credits: dockAfter.credits, want: DOCK_CREDITS }),
 		);
 		check(
+			"heat death names the star first on the docked wake notice after reload",
+			dockAfter.destruction?.kind === "heat" &&
+				dockAfter.destruction.name === heatStar &&
+				dockAfter.message?.startsWith(`Burned up near ${heatStar}.`),
+			JSON.stringify(dockAfter),
+		);
+		check(
 			"and the restored ship is alive",
 			!dockAfter.dead && dockAfter.whole,
 			JSON.stringify(dockAfter),
@@ -282,20 +303,59 @@ if (dockArmed.store && dockArmed.station) {
 }
 await dockPage.close();
 
-/** Kills the ship from a timer, so `evaluate` returns before the reload, and
- *  reports whether the reload came. */
-const killAndReload = async (p) => {
-	const reloaded = p.waitForEvent("load", { timeout: 20000 });
-	await p.evaluate(async () => {
-		setTimeout(() => window.__seelite.takeDamage(1e6, "fore", "probe"), 0);
-	});
-	try {
-		await reloaded;
-		return true;
-	} catch {
-		return false;
-	}
+const reloadAfter = async (p, trigger) => {
+	const reloaded = p.waitForEvent("load", { timeout: 20000 }).catch(() => null);
+	const result = await trigger();
+	return (await reloaded) ? result : null;
 };
+
+const killAndReload = (p) =>
+	reloadAfter(p, async () => {
+		await p.evaluate(() => {
+			setTimeout(() => window.__seelite.takeDamage(1e6, "fore", "probe"), 0);
+		});
+		return true;
+	});
+
+const gunfireAndReload = (p) =>
+	reloadAfter(p, () =>
+		p.evaluate(() => {
+			const g = window.__seelite;
+			g.resetFlightToStart();
+			const ship = g.world.ship.pos;
+			const far = g.world.system.bodies
+				.filter((b) => b.kind !== "star")
+				.sort(
+					(a, b) =>
+						Math.hypot(b.pos.x - ship.x, b.pos.y - ship.y, b.pos.z - ship.z) -
+						Math.hypot(a.pos.x - ship.x, a.pos.y - ship.y, a.pos.z - ship.z),
+				)[0];
+			g.targetId = far.id;
+			g.faceTarget();
+			g.engageCruise();
+			for (let i = 0; i < 100 && g.regime !== "cruise"; i++)
+				g.step(g.units.MAX_DT);
+			g.forceRaider("behind", 0, 5);
+			for (let i = 0; i < 100 && g.encounter?.phase !== "duel"; i++)
+				g.step(g.units.MAX_DT);
+			const name = g.encounter?.name;
+			g.condition = {
+				...g.condition,
+				fore: 0,
+				aft: 0,
+				hull: 2,
+				sinceStruckS: 0,
+			};
+			g.takeDamage(1, "fore", "earlier hit", {
+				kind: "gunfire",
+				name: "Earlier attacker",
+			});
+			setTimeout(() => {
+				for (let i = 0; i < 1200 && !g.dead; i++) g.step(g.units.MAX_DT);
+			}, 0);
+			return name;
+		}),
+	);
 
 /** A fresh page on seed 42, booted: how arms 3 and 4 open. Arms 1 and 2
  *  predate it and open theirs inline. */
@@ -495,11 +555,23 @@ const wokeTo = (p) =>
 const launchPage = await openArm("launch-death");
 const launchedForDeath = await dockBuyLaunch(launchPage, "arm 3");
 if (launchedForDeath) {
-	const seen = await killAndReload(launchPage);
+	const seen = await gunfireAndReload(launchPage);
 	check("a death after the launch reloads the page", seen);
 	if (seen) {
 		await bootedGame(launchPage);
 		const woke = await wokeTo(launchPage);
+		check(
+			"the fatal gunfire replaces the earlier attacker and opens the wake notice after reload",
+			woke.wake?.destruction?.kind === "gunfire" &&
+				woke.wake.destruction.name === seen &&
+				woke.message?.startsWith(`Shot down by ${seen}.`) &&
+				!woke.message.includes("Earlier attacker"),
+			JSON.stringify({
+				wake: woke.wake,
+				message: woke.message,
+				attacker: seen,
+			}),
+		);
 		check(
 			"a death without ejecting wakes docked at the launch station with the launch credits",
 			woke.phase === "docked" &&
@@ -520,7 +592,7 @@ if (launchedForDeath) {
 		check(
 			"and the console says the ship was lost",
 			woke.wake?.cause === "destroyed" &&
-				woke.message?.startsWith("Your ship was destroyed") === true,
+				woke.message?.includes("Your ship was destroyed.") === true,
 			JSON.stringify({ wake: woke.wake, message: woke.message }),
 		);
 	}
@@ -574,6 +646,7 @@ if (launchedForEject) {
 		check(
 			"and the console says the pod brought them back and what it cost",
 			woke.wake?.cause === "eject" &&
+				woke.wake?.destruction === undefined &&
 				woke.wake?.holdT === 2 &&
 				woke.message?.startsWith("Your escape pod brought you back") === true,
 			JSON.stringify({ wake: woke.wake, message: woke.message }),

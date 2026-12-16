@@ -255,8 +255,10 @@ describe("O4 the pilot is told what the pod keeps", () => {
 	test("the wake names what came back, and survives its own parser", () => {
 		const record = newCommanderRecord(HULL);
 		const wake = deathWake("s", record, "eject", false, {
-			cargo: { Computers: 5, Gold: 6 },
-			carried: [{ id: "Military Laser", tonnes: 1 }],
+			survivors: {
+				cargo: { Computers: 5, Gold: 6 },
+				carried: [{ id: "Military Laser", tonnes: 1 }],
+			},
 		});
 		expect(wake.kept).toEqual(["5 t Computers", "6 kg Gold", "Military Laser"]);
 		expect(parseDeathWake(JSON.parse(JSON.stringify(wake)))).toEqual(wake);
@@ -264,8 +266,7 @@ describe("O4 the pilot is told what the pod keeps", () => {
 			"with 5 t Computers, 6 kg Gold and Military Laser. Lost: the rest of the hold and the pod.",
 		);
 		const bare = deathWake("s", record, "eject", false, {
-			cargo: {},
-			carried: [],
+			survivors: { cargo: {}, carried: [] },
 		});
 		expect(bare.kept).toBeUndefined();
 		expect(wakeText(bare)).toContain("Lost: an empty hold and the pod.");

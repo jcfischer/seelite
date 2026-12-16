@@ -112,15 +112,14 @@ export class MissileCombat {
 	/** AI trigger discipline: one missile in flight at a time, ENEMY_MISSILE_INTERVAL_S
 	 * between launches, and the same uninterrupted cone/visibility lock. */
 	launchEnemy(
-		seed: number,
+		shooter: { seed: number; name: string; loadout?: Loadout },
 		origin: Vec3,
 		nose: Vec3,
 		target: MissileTarget,
-		solids: readonly MissileSolid[],
-		now: number,
-		dt: number,
-		loadout?: Loadout,
+		step: { solids: readonly MissileSolid[]; now: number; dt: number },
 	) {
+		const { seed, loadout } = shooter;
+		const { solids, now, dt } = step;
 		if (this.enemy?.seed !== seed)
 			this.enemy = {
 				seed,
@@ -143,7 +142,10 @@ export class MissileCombat {
 		e.loadout = out.loadout;
 		e.lock = null;
 		e.launchAt = now + ENEMY_MISSILE_INTERVAL_S;
-		this.missiles.push(out.missile);
+		this.missiles.push({
+			...out.missile,
+			shooterName: shooter.name,
+		});
 	}
 	say(text: string, now: number) {
 		this.notice = text;

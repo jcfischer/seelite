@@ -516,6 +516,7 @@ import {
 import { beginCruiseGuidance, stepCruiseGuidance } from "./cruise-guidance";
 import {
 	type DeathCause,
+	type DestructionCause,
 	type DeathWake,
 	ejectWarningDue,
 	ejectWarningText,
@@ -3033,7 +3034,9 @@ class Game {
 	 * it restores the launch at that cost, or opens the Commander overlay when
 	 * there is nothing to restore.
 	 */
-	onDeath: ((cause: DeathCause) => Promise<void>) | null = null;
+	onDeath:
+		| ((cause: DeathCause, destruction?: DestructionCause) => Promise<void>)
+		| null = null;
 	/** Set when the hull reaches zero. The clock holds from then on. */
 	dead = false;
 	/** The Commander overlay, once the boot has mounted it (§11). */
@@ -8483,6 +8486,7 @@ class Game {
 					step.returnFire.amount,
 					step.returnFire.side,
 					`fired on by ${actor.callsign}`,
+					{ kind: "gunfire", name: actor.callsign },
 				);
 			// **The hail first, and before anything is written.** The victim
 			// transmits on the frame the first hit lands, and it does so whether
@@ -14481,13 +14485,14 @@ class Game {
 		// the station's centre, so the station lies along its negation. A nose-first
 		// entry meets it on the fore shield. Through `takeDamage`, so the clip
 		// cancels a jump charge (#187) and a cruise spool-up alike.
+		const body = this.world.system.byId.get(id);
 		this.takeDamage(
 			outcome.damage,
 			sideStruck(crossing.nose, scale(crossing.rel, -1)),
 			// Not "hull damage": a clip at the gate stays inside the fore shield.
 			"struck the station",
+			{ kind: "docking", name: body?.name ?? "the station" },
 		);
-		const body = this.world.system.byId.get(id);
 		if (body && outcome.repelled) {
 			this.world.ship.pos = add(body.pos, outcome.repelled.rel);
 			this.world.ship.vel = add(stationVel, outcome.repelled.vRel);
@@ -15580,10 +15585,15 @@ class Game {
 	 * player's own key could cancel. The failed dock calls this today; weapon fire
 	 * will.
 	 */
-	takeDamage(amount: number, side: ShieldSide, reason: string) {
+	takeDamage(
+		amount: number,
+		side: ShieldSide,
+		reason: string,
+		destruction: DestructionCause,
+	) {
 		if (!(amount > 0)) return;
 		this.condition = applyDamage(this.condition, amount, side);
-		this.noticeDestroyed();
+		this.noticeDestroyed(destruction);
 		this.cancelJumpCharge(reason);
 		this.cancelSpoolUp(reason);
 	}
@@ -15595,13 +15605,13 @@ class Game {
 	 * pilot climbing out of a band on a spool would otherwise lose the spool
 	 * to the heat that the climb is escaping.
 	 */
-	private noticeDestroyed() {
+	private noticeDestroyed(destruction: DestructionCause) {
 		if (isAlive(this.condition) || this.dead) return;
 		this.dead = true;
 		this.clockHeld = true;
 		this.leg.lastExit = "ship destroyed";
 		// Not ejected, so the ship is lost, pod fitted or not (#660 D4).
-		void this.onDeath?.("destroyed");
+		void this.onDeath?.("destroyed", destruction);
 	}
 
 	/**
@@ -15781,7 +15791,11 @@ class Game {
 		const e = this.leg.encounter;
 		if (e?.phase === "duel" && e.raider) {
 			control.launchEnemy(
-				this.npcFitSeedFor(e.slot.key),
+				{
+					seed: this.npcFitSeedFor(e.slot.key),
+					name: e.name,
+					loadout: this.encounterFit(e),
+				},
 				e.raider.flight.ship.pos,
 				e.raider.flight.nose,
 				{
@@ -15789,10 +15803,7 @@ class Game {
 					...this.world.ship,
 					radiusKm: HULL_SPECS[this.flownHull].env.lengthKm / 2,
 				},
-				solids,
-				now,
-				dt,
-				this.encounterFit(e),
+				{ solids, now, dt },
 			);
 			if (control.enemy) {
 				e.loadout = control.enemy.loadout;
@@ -15838,6 +15849,10 @@ class Game {
 				MISSILE.damage,
 				sideStruck(this.nose(), sub(missile.pos, target.pos)),
 				"missile hit",
+				{
+					kind: "missile",
+					...(missile.shooterName ? { name: missile.shooterName } : {}),
+				},
 			);
 			this.leg.struckFor = STRUCK_FLASH_S;
 			return;
@@ -15960,6 +15975,7 @@ class Game {
 				step.raiderHit.amount,
 				step.raiderHit.side,
 				`fired on by ${name}`,
+				{ kind: "gunfire", name },
 			);
 		if (step.encounter.phase === "over")
 			this.endEncounter(encounter, step.encounter, step.wreck, undefined);
@@ -17977,7 +17993,13 @@ class Game {
 			this.condition = { ...this.condition, energy: scoop.energy };
 			this.fuelLy = scoop.fuelLy;
 		}
-		this.noticeDestroyed();
+		if (!isAlive(this.condition)) {
+			const star = this.world.system.bodies.find((b) => b.kind === "star");
+			this.noticeDestroyed({
+				kind: "heat",
+				name: star?.name ?? this.world.system.record.name,
+			});
+		}
 		const shot: PlayerShot = { fired: gun.fired, damage: gun.damage };
 		// What the player sees and hears of the shot. Without these a held
 		// trigger drew nothing and played nothing, and read as a dead key.
@@ -18425,6 +18447,14 @@ class Game {
 		// §3: every surface met lands through the one damage path, so a hull at
 		// zero dies the way a kill by fire does.
 		for (const impact of flown.impacts) {
+			const body = this.world.system.byId.get(impact.bodyId);
+			const wreck = body
+				? undefined
+				: this.wreckReadings().find((w) => w.key === impact.bodyId);
+			const contact = wreck
+				? wreckContact({ ...wreck, identified: true })
+				: null;
+			const name = body?.name ?? contact?.name ?? "a ship";
 			this.collisionImpacts++;
 			this.lastCollisionImpact = {
 				bodyId: impact.bodyId,
@@ -18432,11 +18462,10 @@ class Game {
 				damage: impact.damage,
 				resting: impact.resting,
 			};
-			this.takeDamage(
-				impact.damage,
-				impact.side,
-				`struck ${this.world.system.byId.get(impact.bodyId)?.name ?? "a body"}`,
-			);
+			this.takeDamage(impact.damage, impact.side, `struck ${name}`, {
+				kind: body ? "body-collision" : "ship-collision",
+				name,
+			});
 		}
 		if (flown.ghosts.length > 0) {
 			this.collisionGhostSteps++;
@@ -18455,6 +18484,7 @@ class Game {
 				impact.damage,
 				impact.side,
 				`struck ${this.fleetName(impact.with)}`,
+				{ kind: "ship-collision", name: this.fleetName(impact.with) },
 			);
 		}
 		this.landFleet(flown.fleet, fleet);
@@ -25297,7 +25327,7 @@ if (postcard) {
 	// Otherwise — permadeath, a boot that writes nothing (`?no-save`,
 	// `?system=`), or a restore that failed — the ship stays destroyed and the
 	// Commander overlay opens.
-	game.onDeath = async (cause) => {
+	game.onDeath = async (cause, destruction) => {
 		const store = game.saveStore;
 		const slot = attachedSlot;
 		try {
@@ -25307,6 +25337,7 @@ if (postcard) {
 							game.commanderRecord(),
 							cause,
 							game.deathFrameId(),
+							destruction,
 						)
 					: null;
 			if (restored && slot) {

@@ -51,7 +51,11 @@ test("AI uses the shared lock and empties its seeded rack, one round per launch"
 		pilot = { id: "player", pos: v3(0, 0, -5), vel: v3(), radiusKm: 0.03 };
 	const initial = missileAmmo(seededRaiderLoadout(seed));
 	for (let now = 0; now <= 80; now++) {
-		combat.launchEnemy(seed, v3(), v3(0, 0, -1), pilot, [], now, 1);
+		combat.launchEnemy({ seed, name: "Red Kite" }, v3(), v3(0, 0, -1), pilot, {
+			solids: [],
+			now,
+			dt: 1,
+		});
 		if (now < 8) expect(combat.missiles).toHaveLength(0);
 		if (combat.missiles.length) {
 			expect(combat.missiles).toHaveLength(1);
@@ -73,7 +77,11 @@ test("AI launches its first missile one interval after sighting, then one interv
 		pilot = { id: "player", pos: v3(0, 0, -5), vel: v3(), radiusKm: 0.03 };
 	const launches: number[] = [];
 	for (let now = 0; now <= 40; now++) {
-		combat.launchEnemy(seed, v3(), v3(0, 0, -1), pilot, [], now, 1);
+		combat.launchEnemy({ seed, name: "Red Kite" }, v3(), v3(0, 0, -1), pilot, {
+			solids: [],
+			now,
+			dt: 1,
+		});
 		if (combat.missiles.length) launches.push(now);
 		combat.missiles = [];
 	}
@@ -89,6 +97,33 @@ const rack = () => ({
 	h1: makeModule("missile-rack", 1),
 });
 const locked = () => acquireMissileLock(null, target.id, true, MISSILE.lockS);
+
+test("an enemy missile keeps its shooter's name through flight and another encounter", () => {
+	const combat = new MissileCombat();
+	const shooter = {
+		seed: 1,
+		name: "Red Kite",
+		loadout: rack(),
+	};
+	for (let now = 0; now <= ENEMY_MISSILE_INTERVAL_S; now++)
+		combat.launchEnemy(shooter, v3(), v3(0, 0, -1), target, {
+			solids: [],
+			now,
+			dt: 1,
+		});
+	const missile = combat.missiles[0];
+	expect(missile?.shooterName).toBe("Red Kite");
+	combat.launchEnemy(
+		{ ...shooter, seed: 2, name: "Other" },
+		v3(),
+		v3(0, 0, -1),
+		target,
+		{ solids: [], now: 9, dt: 0.1 },
+	);
+	expect(stepMissile(missile!, target, v3(), 0.01).missile?.shooterName).toBe(
+		"Red Kite",
+	);
+});
 
 test("lock is uninterrupted, target-specific, and breaks with visibility or cone", () => {
 	let lock = acquireMissileLock(null, "a", true, MISSILE.lockS / 2);

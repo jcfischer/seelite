@@ -1045,7 +1045,7 @@
   },
   "scripts/probe-death.mjs": {
     "seelite/no-comments": {
-      "count": 71
+      "count": 70
     }
   },
   "scripts/probe-derelict.mjs": {
@@ -2465,9 +2465,6 @@
     }
   },
   "src/missile-combat.ts": {
-    "max-params": {
-      "count": 1
-    },
     "seelite/no-comments": {
       "count": 2
     }
