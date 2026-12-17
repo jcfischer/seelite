@@ -499,6 +499,13 @@ export class AudioFX {
 		);
 	}
 
+	silence(): void {
+		this.setLevel("master", 0);
+		if (!this.master || !this.ctx) return;
+		this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+		this.master.gain.setValueAtTime(0, this.ctx.currentTime);
+	}
+
 	/**
 	 * Duck a cue bus by `db` under something the game is playing over it —
 	 * the ship bus under the docking computer's waltz (#603, #547 D5); 0 lets

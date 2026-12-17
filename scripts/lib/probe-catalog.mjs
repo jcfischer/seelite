@@ -19,6 +19,17 @@ const entry = (file, contract, evidence) =>
 export const PROBE_CATALOG = Object.freeze(
 	[
 		entry(
+			"probe-death-sequence.mjs",
+			"Kills the pilot by gunfire and a station collision; samples power loss, outside hull and explosion, fade and dark, held and fresh inputs, save settlement, dock reload cost and scene/audio cleanup.",
+			[
+				"death sequence",
+				"save restore",
+				"collision camera",
+				"skip edges",
+				"explosion",
+			],
+		),
+		entry(
 			"probe-laser-origin.mjs",
 			"Fires every laser group on the off-centre Longwall bridge and a centred interceptor cockpit in both views; compares each drawn beam endpoint with the physical mount projected by Three.js, including cockpit GPU vertices.",
 			["laser origin", "mount muzzle", "fire groups", "cockpit beams", "chase"],

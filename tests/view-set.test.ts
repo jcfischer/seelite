@@ -77,6 +77,14 @@ const fullRun = (
 });
 
 describe("the view set itself", () => {
+	test("the lost ship's outside explosion has its own canonical view", () => {
+		expect(
+			VIEWS.find((view) => view.name === "lost-ship-explosion"),
+		).toMatchObject({
+			covers: [1413],
+			shot: { kind: "lost-ship", view: "chase" },
+		});
+	});
 	test("Assembly rows frame two generated Assembly plans", () => {
 		const seeds = new Set<number>();
 		for (const view of VIEWS.filter((v) => v.covers.includes(1073))) {
@@ -255,7 +263,7 @@ describe("the view set itself", () => {
 	});
 
 	test("declares its views with unique kebab-case names", () => {
-		expect(VIEWS.length).toBe(123);
+		expect(VIEWS.length).toBe(124);
 		const names = VIEWS.map((v) => v.name);
 		expect(new Set(names).size).toBe(names.length);
 		for (const name of names) expect(name).toMatch(/^[a-z]+(-[a-z]+)*$/);
@@ -845,7 +853,7 @@ describe("the contact sheet", () => {
 			views.some((row) => row.name === v.name),
 		);
 		const html = contactSheet([run], views);
-		expect(html).toContain("Selected canonical views (3 of 123)");
+		expect(html).toContain("Selected canonical views (3 of 124)");
 		expect(html).toContain(
 			"Selection: hull-chase, hull-chase-miner, hull-chase-bollard",
 		);
@@ -882,7 +890,7 @@ describe("the contact sheet", () => {
 		// The fixture spaces its frames 0.4 s apart, so the span is fixed by how
 		// many views the set declares — which is the count row's business, not this
 		// one's, and this literal moves with it.
-		expect(html).toContain("· clock 0.6–49.4s");
+		expect(html).toContain("· clock 0.6–49.8s");
 		expect(html).not.toContain("pinned");
 	});
 
