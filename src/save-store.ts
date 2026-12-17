@@ -65,6 +65,8 @@
 
 import { type FirstDayChoice, isFirstDayChoice } from "./first-day-choice";
 import { firstCheckpoint, hasDocked } from "./death-checkpoint";
+import { systemAt } from "./galaxy";
+import { makeSystem } from "./sim";
 import {
 	type DeathCause,
 	type DeathWake,
@@ -475,6 +477,41 @@ const parsePending = (
 		firstDay: (o.firstDay as FirstDayChoice | undefined) ?? "free",
 	};
 };
+
+function rescueDetail(
+	dock: CommanderRecord,
+	dying: SaveEnvelope,
+	restored: SaveEnvelope,
+): Pick<DeathWake, "rescue" | "wreckNear"> {
+	const systemFor = (galaxyIndex: number, systemIndex: number) =>
+		makeSystem(
+			systemAt(dying.world.seed, galaxyIndex, systemIndex),
+			dying.world.gameTime,
+		);
+	const home = systemFor(dock.galaxyIndex, dock.systemIndex);
+	const station = home.contents.stations.find(
+		(s) => `${dock.systemIndex}:${s.localCarrierId}` === dock.dockedAt,
+	);
+	const wreck = restored.world.galaxies[dying.commander.galaxyIndex].deathWreck;
+	const wreckNear = wreck
+		? systemFor(
+				dying.commander.galaxyIndex,
+				dying.commander.systemIndex,
+			).byId.get(wreck.bodyId)?.name
+		: undefined;
+	if (!station) return { wreckNear };
+	return {
+		rescue: {
+			station: station.name,
+			credits: restored.commander.state.credits,
+			lostCredits: Math.max(
+				0,
+				dying.commander.state.credits - restored.commander.state.credits,
+			),
+		},
+		wreckNear,
+	};
+}
 
 export class SaveStore {
 	private readonly backend: SaveBackend;
@@ -1236,10 +1273,10 @@ export class SaveStore {
 				this.slot, // glossary-ignore: slot
 				firstLife ? dying.commander : dock,
 				cause,
-				firstLife,
 				// What the pod brought back is read off the dying hold, as the
 				// restore did (#977).
 				{
+					...rescueDetail(dock, dying, restored),
 					survivors:
 						cause === "eject"
 							? ejectSurvivors(dying.commander.state)

@@ -735,6 +735,7 @@ await page.evaluate(() => {
 	window.__seelite.onDeath = window.__ejectDeath;
 });
 const inspectReload = await inspectDeathReload(page, check, "held-eject");
+await page.waitForFunction(() => !window.__seelite.ejectHold.spent);
 const finalReload = page.waitForEvent("load", { timeout: 20000 });
 await page.keyboard.down("Backspace");
 await inspectReload(["You ejected.", "Your beacon is transmitting."]);
@@ -743,5 +744,98 @@ await page.keyboard.up("Backspace");
 await bootedGame(page);
 await inspectDockHandoff(page, check, "held-eject");
 
+await page.close();
+const rescueContext = await browser.newContext({
+	viewport: { width: 1280, height: 760 },
+});
+const rescuePage = await rescueContext.newPage();
+watch(rescuePage, "eject-rescue");
+await rescuePage.goto(gameUrl(origin, { seed: 42 }));
+await bootedGame(rescuePage);
+await rescuePage.evaluate(async () => {
+	const g = window.__seelite;
+	const { migrateEquipment } = await import("/src/loadout.ts");
+	const { setCommanderFixture } = await import(
+		"/scripts/lib/commander-fixture.ts"
+	);
+	if (!g.startDockedAtHome()) throw new Error("rescue fixture could not dock");
+	await g.saveStore.settled();
+	const loadout = migrateEquipment(g.commander.hull, ["Escape Pod"]).loadout;
+	for (const module of Object.values(loadout)) {
+		if (module.module === "escape-pod") module.grade = "A";
+	}
+	setCommanderFixture(g, { credits: 100, cargo: { Food: 4 }, loadout });
+});
+await rescuePage.waitForFunction(
+	() => {
+		const g = window.__seelite;
+		return g.dockPhase !== "docked" || g.launch();
+	},
+	null,
+	{ timeout: 20000, polling: 250 },
+);
+await rescuePage.waitForFunction(
+	() => window.__seelite.dockPhase === "flying",
+	null,
+	{ timeout: 30000 },
+);
+await rescuePage.evaluate(async () => {
+	const g = window.__seelite;
+	await g.saveStore.settled();
+	g.setHeadLook("forward");
+	g.view = "cockpit";
+});
+const rescueReload = rescuePage.waitForEvent("load", { timeout: 20000 });
+await rescuePage.keyboard.down("Backspace");
+await rescueReload;
+await rescuePage.keyboard.up("Backspace");
+await bootedGame(rescuePage);
+const report = await rescuePage.evaluate(() => {
+	const g = window.__seelite;
+	g.setHeadLook("forward");
+	g.updateCockpit();
+	const message = document.querySelector("[data-live-station-message]");
+	const text = message?.textContent;
+	const box = message?.getBoundingClientRect();
+	g.leftTab = "Communications";
+	g.updateCockpit();
+	return {
+		phase: g.dockPhase,
+		text,
+		fits:
+			box &&
+			box.width > 0 &&
+			box.height > 0 &&
+			box.top >= 0 &&
+			box.bottom <= innerHeight &&
+			box.left >= 0 &&
+			box.right <= innerWidth,
+		logged: Boolean(
+			text &&
+				document
+					.querySelector("[data-live-raider-log]")
+					?.textContent.includes(text),
+		),
+		credits: g.commander.credits,
+		food: g.commander.cargo.Food,
+	};
+});
+check(
+	"a real eject reload shows the insured rescue, pod cargo and losses on the console and log",
+	report.phase === "docked" &&
+		report.text?.startsWith("You ejected in your escape pod.") &&
+		report.text.includes("tug answered your beacon.") &&
+		report.text.includes("insurer replaced your courier with its fittings") &&
+		report.text.includes("The pod brought back 2 t Food.") &&
+		report.text.includes("Lost: the rest of the hold and the pod.") &&
+		!report.text.includes("earned since launch") &&
+		report.logged &&
+		report.fits &&
+		report.credits === 100 &&
+		report.food === 2,
+	JSON.stringify(report),
+);
+await rescuePage.screenshot({ path: "/tmp/node-1411-eject-rescue.png" });
+await rescueContext.close();
 await browser.close();
 exit();

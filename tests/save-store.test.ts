@@ -33,6 +33,8 @@ import { heldSaveFault } from "../src/save-badge";
 import { LOCAL_CARRIER_ID } from "../src/station";
 import { newWorld, visit, withoutDeathWreck } from "../src/world-state";
 import { deathWreckRow } from "../src/death-wreck";
+import { wakeText } from "../src/death-cost";
+import { systemAt } from "../src/galaxy";
 
 const SEED = 0x5ee11e;
 const KEY = carrierKey(3, LOCAL_CARRIER_ID.trade);
@@ -499,8 +501,72 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 		expect(wake?.saveSlot).toBe("default");
 		expect(wake?.cause).toBe("eject");
 		expect(wake?.fittingsLost).toBe(1);
-		expect(wake?.firstLife).toBe(false);
 		expect(await h.catalog.takeWake()).toBeNull();
+	});
+
+	const held: Record<string, number> = { Food: 4, Textiles: 4 };
+	const empty: Record<string, number> = {};
+	test.each(
+		(["destroyed", "eject"] as const).flatMap((cause) =>
+			[
+				{ credits: 9999, lostCredits: 9959 },
+				{ credits: 40, lostCredits: 0 },
+				{ credits: 20, lostCredits: 0 },
+			].flatMap((balance) =>
+				[held, empty].map((cargo) => ({ cause, ...balance, cargo })),
+			),
+		),
+	)(
+		"$cause rescue with $credits Cr, $lostCredits lost and hold $cargo",
+		async ({ cause, credits, lostCredits, cargo }) => {
+			const h = harness();
+			await dockAndBuy(h, { settle: true });
+			h.edit((c) => ({ ...c, systemIndex: 3, dockedAt: KEY }));
+			await h.store.flush("undock");
+			h.edit((c) => ({
+				...c,
+				state: { ...c.state, credits, cargo, loadout: {} },
+			}));
+			const restored = await h.store.revertToLastDocked(h.commander, cause);
+			const wake = await h.catalog.takeWake();
+			const station = generateContents(systemAt(SEED, 0, 3)).stations.find(
+				(s) => s.localCarrierId === LOCAL_CARRIER_ID.trade,
+			)!;
+			expect(wake?.rescue).toEqual({
+				station: station.name,
+				credits: 40,
+				lostCredits,
+			});
+			const wreck = restored?.world.galaxies[0].deathWreck;
+			expect(Boolean(wreck)).toBe(Object.keys(cargo).length > 0);
+			expect(Boolean(wake?.wreckNear)).toBe(Boolean(wreck));
+			expect(wake?.wreckNear).toBe(
+				wreck ? generateContents(systemAt(SEED, 0, 3)).star.name : undefined,
+			);
+			expect(wakeText(wake!).includes("earned since launch")).toBe(
+				credits > 40,
+			);
+		},
+	);
+
+	test("a fittings-only wreck is named in the rescue report", async () => {
+		const h = harness();
+		await dockAndBuy(h, { settle: true });
+		h.edit((c) => ({ ...c, systemIndex: 3, dockedAt: KEY }));
+		await h.store.flush("undock");
+		h.leg(3, 2);
+		h.edit((c) => ({ ...c, state: { ...c.state, cargo: {} } }));
+		const restored = await h.store.revertToLastDocked(h.commander, "destroyed");
+		const wake = await h.catalog.takeWake();
+		const wreck = restored?.world.galaxies[0].deathWreck;
+		expect(wreck?.containers.length).toBeGreaterThan(0);
+		expect(wreck?.containers.every((c) => c.kind === "fitting")).toBe(true);
+		expect(wake?.wreckNear).toBe(
+			generateContents(systemAt(SEED, 0, 3)).star.name,
+		);
+		expect(wakeText(wake!)).toContain(
+			`Your wreck lies near ${wake?.wreckNear}; some cargo may be recoverable.`,
+		);
 	});
 
 	test("a refused revert leaves no wake", async () => {
@@ -639,9 +705,13 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 			live,
 		);
 		const wake = await h.catalog.takeWake();
-		expect(wake?.firstLife).toBe(true);
 		expect(wake?.hull).toBe("freighter");
 		expect(wake?.holdT).toBe(4);
+		expect(wake?.rescue?.station).toBe(trade!.name);
+		expect(wakeText(wake!)).toContain(
+			`${trade!.name}'s tug answered your beacon.`,
+		);
+		expect(wakeText(wake!)).not.toContain("new commander");
 	});
 
 	test("an absent lastDocked whose write failed is refused, not derived", async () => {

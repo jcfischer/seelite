@@ -563,6 +563,10 @@ const wokeTo = (p) =>
 		const hull = await import("/src/hull.ts");
 		g.updateCockpit();
 		const message = document.querySelector("[data-live-station-message]");
+		const text = message?.textContent ?? null;
+		g.leftTab = "Communications";
+		g.updateCockpit();
+		const log = document.querySelector("[data-live-raider-log]")?.textContent;
 		return {
 			phase: g.dockPhase,
 			dockedAt: g.dockedAt,
@@ -573,7 +577,8 @@ const wokeTo = (p) =>
 			equipment: [...equipmentNames(g.commander.loadout ?? {})].sort(),
 			cargo: Object.keys(g.commander.cargo).length,
 			wake: g.wakeShown,
-			message: message?.textContent ?? null,
+			message: text,
+			logged: Boolean(text && log?.includes(text)),
 			dead: g.dead,
 		};
 	});
@@ -619,7 +624,13 @@ if (launchedForDeath) {
 		check(
 			"and the console says the ship was lost",
 			woke.wake?.cause === "destroyed" &&
-				woke.message?.includes("Your ship was destroyed.") === true,
+				woke.message?.includes("tug answered your beacon.") &&
+				woke.message.includes("Lost: your courier") &&
+				woke.message.includes("issued a stock courier with a full tank") &&
+				woke.message.includes(
+					`${LEG_CREDITS - launchedForDeath.credits} Cr earned since launch was lost.`,
+				) &&
+				woke.logged,
 			JSON.stringify({ wake: woke.wake, message: woke.message }),
 		);
 	}
@@ -678,7 +689,11 @@ if (launchedForEject) {
 			woke.wake?.cause === "eject" &&
 				woke.wake?.destruction === undefined &&
 				woke.wake?.holdT === 2 &&
-				woke.message?.startsWith("Your escape pod brought you back") === true,
+				woke.message?.startsWith("You ejected in your escape pod.") === true &&
+				woke.message.includes(
+					"insurer replaced your courier with its fittings",
+				) &&
+				woke.logged,
 			JSON.stringify({ wake: woke.wake, message: woke.message }),
 		);
 	}
@@ -772,10 +787,13 @@ if (flown.store && flown.trade) {
 			JSON.stringify(woke),
 		);
 		check(
-			"and the console says a new commander woke, not that they launched",
-			woke.wake?.firstLife === true &&
-				woke.wake?.holdT === 2 &&
-				woke.message?.includes("new commander") === true &&
+			"and the console names the rescue station without calling the pilot new",
+			woke.wake?.holdT === 2 &&
+				Boolean(woke.wake?.rescue) &&
+				woke.message?.includes(
+					`${woke.wake.rescue.station}'s tug answered your beacon.`,
+				) === true &&
+				!woke.message.includes("new commander") &&
 				!woke.message?.includes("where you launched"),
 			JSON.stringify({ wake: woke.wake, message: woke.message }),
 		);
@@ -1033,6 +1051,38 @@ check(
 );
 await bare.close();
 
+function observeRecoverySurface(failure) {
+	let failed = false;
+	const shown = () => {
+		if (failure === "import") return failed;
+		return failure === "overlay"
+			? !!document.querySelector("[data-commander-overlay]")
+			: [...document.querySelectorAll("button")].some(
+					(button) =>
+						button.textContent === "Retry" && button.checkVisibility(),
+				);
+	};
+	const record = () => {
+		if (!shown()) return;
+		window.__recoverySurface ??= { covered: false };
+		window.__recoverySurface.covered ||=
+			!!document.querySelector("[data-death-frame]");
+	};
+	if (failure === "import") {
+		const fail = () => {
+			failed = true;
+			record();
+		};
+		window.addEventListener("error", fail);
+		window.addEventListener("unhandledrejection", fail);
+	}
+	new MutationObserver(record).observe(document, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+	});
+}
+
 for (const failure of ["import", "models", "overlay"]) {
 	const failedBoot = await browser.newPage();
 	watchShaders(failedBoot, `failed-${failure}`);
@@ -1053,6 +1103,7 @@ for (const failure of ["import", "models", "overlay"]) {
 			}),
 		);
 	}, deathLaw);
+	await failedBoot.addInitScript(observeRecoverySurface, failure);
 	if (failure === "import")
 		await failedBoot.route("**/src/main.ts*", (route) =>
 			route.fulfill({
@@ -1069,24 +1120,19 @@ for (const failure of ["import", "models", "overlay"]) {
 			{ boot: failure === "overlay" ? null : "direct" },
 		),
 	);
-	if (failure === "models")
-		await failedBoot.waitForSelector("button", { timeout: 20000 });
-	if (failure === "overlay")
-		await failedBoot.waitForSelector("[data-commander-overlay]", {
-			timeout: 20000,
-		});
-	await failedBoot.waitForSelector("[data-death-frame]", {
-		state: "detached",
-		timeout: 20000,
-	});
+	await failedBoot.waitForFunction(
+		() => window.__recoverySurface !== undefined,
+		null,
+		{ timeout: 20000 },
+	);
+	const recovery = await failedBoot.evaluate(() => ({
+		...window.__recoverySurface,
+		insertions: window.__deathFrameHistory.insertions,
+	}));
 	check(
 		`${failure}: a failed boot or Commander overlay is never covered by carried text`,
-		!(await failedBoot.$("[data-death-frame]")) &&
-			(await failedBoot.evaluate(
-				() =>
-					window.__deathFrameHistory.insertions > 0 &&
-					window.__deathFrameHistory.removed !== null,
-			)),
+		recovery.insertions > 0 && !recovery.covered,
+		JSON.stringify(recovery),
 	);
 	if (failure === "models")
 		check(

@@ -1797,10 +1797,21 @@ warning is never shown or said to a permadeath commander (`ejectWarningDue`),
 and the First day tab's pod row names the key with what it costs them, the
 save, in place of the ship it keeps for everyone else.
 
-The pilot wakes to a notice of what the death took — the hold and the pod, or
-the ship, its fittings and the hold, and how many jobs failed with it — on the
-docked console's message line and the Communications log (#704). The First day
-tab teaches the eject key from the first pod purchase (D9).
+The pilot wakes to one station rescue report, only on the docked console's
+message line and the Communications log (node #1411). It gives the cause first,
+then names the station whose tug answered the beacon. A lost ship's report <!-- glossary-ignore: beacon -->
+lists the hull, fittings, hold and failed jobs before saying the station issued
+a stock courier with a full tank and the credits held at launch. An eject's
+report says the insurer replaced the hull with its fittings, names what the pod
+brought back, and records the remaining hold and the pod as lost. A positive
+difference between the dying balance and the restored balance is stated as
+credits earned since launch that were lost; otherwise that sentence is absent.
+Only a written death wreck adds its frame body's name and the possibility of
+recovering cargo. A never-docked pilot's rescuer is the start system's trade
+station; the report does not call the pilot a new commander. These facts are
+optional wake metadata: older or unreadable additions omit their sentences
+without preventing boot. The First day tab teaches the eject key from the
+first pod purchase (D9).
 
 An eject is a death with a pod here, and both will leave a **wreck** at that
 point holding a seeded share of what was lost — cargo and fittings after a death

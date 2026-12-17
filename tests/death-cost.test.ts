@@ -413,6 +413,134 @@ describe("#660 D12 — the warning threshold, derived from the hostile weapon ta
 describe("the wake: what the death took", () => {
 	const launch = launched();
 
+	test.each(["destroyed", "eject"] as const)(
+		"%s report rounds credit figures to the console's precision",
+		(cause) => {
+			const wake = deathWake("jameson", launch, cause, {
+				rescue: {
+					station: "Port Soora",
+					credits: 40.1 + 0.2,
+					lostCredits: 100.3 - 40.1,
+				},
+			});
+			const text = wakeText(parseDeathWake(structuredClone(wake))!);
+			expect(text).toContain("60.2 Cr earned since launch was lost.");
+			if (cause === "destroyed")
+				expect(text).toContain("your 40.3 Cr held at launch.");
+		},
+	);
+
+	test("the rescue report orders cause, rescue, loss, replacement and wreck", () => {
+		const wake = deathWake("jameson", launch, "destroyed", {
+			destruction: { kind: "gunfire", name: "Red Kite" },
+			rescue: { station: "Port Soora", credits: 40, lostCredits: 125.5 },
+			wreckNear: "Soora II",
+		});
+		const text = wakeText(parseDeathWake(structuredClone(wake))!);
+		const parts = [
+			"Shot down by Red Kite.",
+			"Port Soora's tug answered your beacon.",
+			`Lost: your ${LAUNCH_HULL}, 3 fittings and the hold`,
+			"1 job failed",
+			"issued a stock courier with a full tank and your 40 Cr held at launch.",
+			"125.5 Cr earned since launch was lost.",
+			"Your wreck lies near Soora II; some cargo may be recoverable.",
+		];
+		let previous = -1;
+		for (const part of parts) {
+			expect(text).toContain(part);
+			expect(text.indexOf(part)).toBeGreaterThan(previous);
+			previous = text.indexOf(part);
+		}
+	});
+
+	test("an insured eject names pod survivors and the remaining loss", () => {
+		const wake = deathWake("jameson", launch, "eject", {
+			survivors: {
+				cargo: { Food: 2 },
+				carried: [{ id: "Pulse Laser", tonnes: 1 }],
+			},
+			rescue: { station: "Port Soora", credits: 40, lostCredits: 0 },
+		});
+		const text = wakeText(wake);
+		expect(text).toContain("insurer replaced your freighter with its fittings");
+		expect(text).toContain("The pod brought back 2 t Food and Pulse Laser.");
+		expect(text).toContain("Lost: the rest of the hold and the pod.");
+		expect(text).not.toContain("earned since launch");
+		expect(text).not.toContain("wreck");
+	});
+
+	test("unreadable rescue additions leave a legacy report readable", () => {
+		const legacy = deathWake("jameson", launch, "destroyed");
+		for (const rescue of [
+			undefined,
+			null,
+			"Port",
+			{},
+			{ station: 9, credits: 40, lostCredits: 1 },
+			{ station: "", credits: 40, lostCredits: 1 },
+			{ station: "   ", credits: 40, lostCredits: 1 },
+			{ station: "Port", credits: "40", lostCredits: 1 },
+			{ station: "Port", credits: NaN, lostCredits: 1 },
+			{ station: "Port", credits: Infinity, lostCredits: 1 },
+			{ station: "Port", credits: 40, lostCredits: -1 },
+			{ station: "Port", credits: 40, lostCredits: "1" },
+			{ station: "Port", credits: 40, lostCredits: null },
+			{ station: "Port", credits: 40, lostCredits: NaN },
+			{ station: "Port", credits: 40, lostCredits: Infinity },
+		]) {
+			const parsed = parseDeathWake({ ...legacy, rescue, wreckNear: 9 });
+			expect(parsed).toEqual(legacy);
+			expect(wakeText(parsed!)).not.toContain("beacon");
+			expect(wakeText(parsed!)).not.toContain("wreck");
+		}
+	});
+
+	test("zero lost earnings survive storage without adding a loss sentence", () => {
+		const wake = deathWake("jameson", launch, "destroyed", {
+			rescue: { station: "Port Soora", credits: 40, lostCredits: 0 },
+		});
+		expect(parseDeathWake(structuredClone(wake))).toEqual(wake);
+		expect(wakeText(parseDeathWake(wake)!)).not.toContain(
+			"earned since launch",
+		);
+	});
+
+	test.each([undefined, null, 9, "", "   "])(
+		"an unreadable wreck location %j leaves the legacy report intact",
+		(wreckNear) => {
+			const wake = deathWake("jameson", launch, "destroyed");
+			expect(parseDeathWake({ ...wake, wreckNear })).toEqual(wake);
+		},
+	);
+
+	test.each([
+		[
+			"destroyed",
+			"Your ship was destroyed. Lost: your courier and an empty hold. The station has issued a stock courier with a full tank and the credits held at launch.",
+		],
+		[
+			"eject",
+			"You ejected in your escape pod. Your insurer replaced your courier with its fittings. The pod brought back no cargo or carried modules. Lost: an empty hold and the pod.",
+		],
+	] as const)(
+		"a legacy %s report contains only the known facts",
+		(cause, text) => {
+			const wake = deathWake("jameson", newCommanderRecord("courier"), cause);
+			expect(wakeText(parseDeathWake(structuredClone(wake))!)).toBe(text);
+		},
+	);
+
+	test("a signed launch balance remains readable with its lost earnings", () => {
+		const wake = deathWake("jameson", launch, "destroyed", {
+			rescue: { station: "Port Soora", credits: -40, lostCredits: 50 },
+		});
+		const parsed = parseDeathWake(structuredClone(wake));
+		expect(parsed).toEqual(wake);
+		expect(wakeText(parsed!)).toContain("your -40 Cr held at launch");
+		expect(wakeText(parsed!)).toContain("50 Cr earned since launch was lost.");
+	});
+
 	test.each([
 		[{ kind: "gunfire", name: "Red Kite" }, "Shot down by Red Kite."],
 		[
@@ -429,20 +557,16 @@ describe("the wake: what the death took", () => {
 		[{ kind: "docking", name: "Port Soora" }, "Struck Port Soora on approach."],
 		[{ kind: "heat", name: "Soora" }, "Burned up near Soora."],
 	] as const)("the wake opens with %j", (destruction, opening) => {
-		for (const firstLife of [false, true]) {
-			const wake = deathWake("jameson", launch, "destroyed", firstLife, {
-				destruction,
-			});
-			const parsed = parseDeathWake(structuredClone(wake));
-			expect(parsed?.destruction).toEqual(destruction);
-			expect(wakeText(parsed!)).toStartWith(opening);
-			expect(wakeText(parsed!)).toContain("Lost:");
-			expect(wakeText(parsed!)).toContain("1 job failed");
-		}
+		const wake = deathWake("jameson", launch, "destroyed", { destruction });
+		const parsed = parseDeathWake(structuredClone(wake));
+		expect(parsed?.destruction).toEqual(destruction);
+		expect(wakeText(parsed!)).toStartWith(opening);
+		expect(wakeText(parsed!)).toContain("Lost:");
+		expect(wakeText(parsed!)).toContain("1 job failed");
 	});
 
 	test("missing or unreadable destruction leaves the rest of the wake intact", () => {
-		const wake = deathWake("jameson", launch, "destroyed", false);
+		const wake = deathWake("jameson", launch, "destroyed");
 		for (const destruction of [
 			undefined,
 			null,
@@ -461,7 +585,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("an eject never records or names a destruction source", () => {
-		const wake = deathWake("jameson", launch, "eject", false, {
+		const wake = deathWake("jameson", launch, "eject", {
 			destruction: { kind: "gunfire", name: "Red Kite" },
 		});
 		expect(wake.destruction).toBeUndefined();
@@ -474,7 +598,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("an eject took the hold and the pod; the ship is named as kept", () => {
-		const wake = deathWake("jameson", launch, "eject", false);
+		const wake = deathWake("jameson", launch, "eject");
 		expect(wake).toEqual({
 			saveSlot: "jameson",
 			cause: "eject",
@@ -482,12 +606,13 @@ describe("the wake: what the death took", () => {
 			holdT: 6 + courier.operand.tonnes,
 			fittingsLost: 1,
 			failedJobs: 1,
-			firstLife: false,
 		});
 		const text = wakeText(wake);
 		expect(text).toContain("escape pod");
 		expect(text).toContain(`the hold (${6 + courier.operand.tonnes} t)`);
-		expect(text).toContain(`${LAUNCH_HULL} and its fittings are kept`);
+		expect(text).toContain(
+			`insurer replaced your ${LAUNCH_HULL} with its fittings`,
+		);
 		expect(text).toContain("1 job failed with it: see the Journal.");
 		expect(wakeText({ ...wake, failedJobs: 2 })).toContain(
 			"2 jobs failed with it: see the Journal.",
@@ -495,7 +620,7 @@ describe("the wake: what the death took", () => {
 	});
 
 	test("a death without one took the ship, its fittings and the hold", () => {
-		const wake = deathWake("jameson", launch, "destroyed", false);
+		const wake = deathWake("jameson", launch, "destroyed");
 		expect(wake.fittingsLost).toBe(FITTED.length);
 		const text = wakeText(wake);
 		expect(text).toContain("stock courier");
@@ -504,7 +629,7 @@ describe("the wake: what the death took", () => {
 
 	test("a bare courier with nothing aboard is told so, with no jobs line", () => {
 		const bare = newCommanderRecord(PLAYER_BASELINE_HULL);
-		expect(deathWake("x", bare, "destroyed", false).fittingsLost).toBe(0);
+		expect(deathWake("x", bare, "destroyed").fittingsLost).toBe(0);
 		const upgraded = {
 			...bare,
 			state: {
@@ -515,8 +640,8 @@ describe("the wake: what the death took", () => {
 				},
 			},
 		};
-		expect(deathWake("x", upgraded, "destroyed", false).fittingsLost).toBe(1);
-		const text = wakeText(deathWake("x", bare, "destroyed", false));
+		expect(deathWake("x", upgraded, "destroyed").fittingsLost).toBe(1);
+		const text = wakeText(deathWake("x", bare, "destroyed"));
 		expect(text).toContain("an empty hold");
 		expect(text).not.toContain("Requests");
 	});
@@ -529,23 +654,24 @@ describe("the wake: what the death took", () => {
 				cargo: { Food: 3 },
 			},
 		};
-		const wake = deathWake("x", dying, "destroyed", true);
+		const wake = deathWake("x", dying, "destroyed");
 		expect(wake.holdT).toBe(3);
 		const text = wakeText(wake);
 		expect(text).not.toContain("where you launched");
-		expect(text).toContain("new commander");
+		expect(text).not.toContain("new commander");
 		expect(text).toContain("the hold (3 t)");
 	});
 
 	test("the stored wake round-trips, and anything else reads as none", () => {
-		const wake = deathWake("jameson", launch, "eject", false);
+		const wake = deathWake("jameson", launch, "eject");
 		expect(parseDeathWake(structuredClone(wake))).toEqual(wake);
 		expect(parseDeathWake(null)).toBeNull();
 		expect(parseDeathWake("eject")).toBeNull();
 		expect(parseDeathWake({ ...wake, cause: "drowned" })).toBeNull();
 		expect(parseDeathWake({ ...wake, hull: "zeppelin" })).toBeNull();
 		expect(parseDeathWake({ ...wake, failedJobs: -1 })).toBeNull();
-		expect(parseDeathWake({ ...wake, firstLife: "no" })).toBeNull();
+		for (const firstLife of [false, true, "no"])
+			expect(parseDeathWake({ ...wake, firstLife })).toEqual(wake);
 	});
 });
 
