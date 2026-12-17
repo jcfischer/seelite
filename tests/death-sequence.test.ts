@@ -5,7 +5,7 @@ import {
 	DEATH_TIMING,
 } from "../src/death-sequence";
 import { explosionCloudKm } from "../src/kill-explosion";
-import { length, sub } from "../src/vec3";
+import { type Vec3, length, sub } from "../src/vec3";
 
 const scene = {
 	pos: { x: 0, y: 0, z: 0 },
@@ -13,7 +13,6 @@ const scene = {
 	right: { x: 1, y: 0, z: 0 },
 	up: { x: 0, y: 1, z: 0 },
 	back: { x: 0, y: 0, z: 1 },
-	solids: [],
 };
 
 describe("lost ship sequence", () => {
@@ -88,10 +87,13 @@ describe("lost ship sequence", () => {
 			radiusKm,
 		});
 		const solids = [sphere(0, 0, 0.432, 0.2)];
-		const camera = deathCamera({ ...scene, solids });
+		const clearOf =
+			(spheres: readonly { pos: Vec3; radiusKm: number }[]) => (eye: Vec3) =>
+				spheres.every((s) => length(sub(eye, s.pos)) > s.radiusKm + 0.01);
+		const camera = deathCamera(scene, clearOf(solids));
 		expect(camera!.pos.x).toBeGreaterThan(0);
-		expect(deathCamera({ ...scene, solids })).toEqual(camera);
-		expect(deathCamera({ ...scene, solids: [sphere(0, 0, 0, 9)] })).toBeNull();
+		expect(deathCamera(scene, clearOf(solids))).toEqual(camera);
+		expect(deathCamera(scene, clearOf([sphere(0, 0, 0, 9)]))).toBeNull();
 	});
 	test("the live solid clearance query can refuse any candidate, including all of them", () => {
 		expect(deathCamera(scene, (eye) => eye.x > 0)?.pos.x).toBeGreaterThan(0);

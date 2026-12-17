@@ -9,11 +9,6 @@ export const DEATH_TIMING = Object.freeze({
 	hullS: 0.15,
 });
 
-/** A frozen solid's conservative envelope. */
-export interface DeathSolid {
-	pos: Vec3;
-	radiusKm: number;
-}
 /** Geometry captured before the death restore changes anything. */
 export interface DeathScene {
 	pos: Vec3;
@@ -22,7 +17,6 @@ export interface DeathScene {
 	up: Vec3;
 	back: Vec3;
 	struckPos?: Vec3;
-	solids?: readonly DeathSolid[];
 }
 /** A fixed eye looking at the lost hull. */
 export interface DeathCamera {
@@ -53,17 +47,10 @@ export function deathCamera(
 	for (const direction of candidates) {
 		if (away && dot(direction, away) < 0) continue;
 		const pos = add(scene.pos, scale(direction, distance));
-		if (
-			(scene.solids ?? []).some(
-				(s) => length(sub(pos, s.pos)) <= s.radiusKm + 0.01,
-			)
-		)
-			continue;
 		if (clear && !clear(pos)) continue;
 		const forward = scale(direction, -1);
 		let up = scene.up;
-		if (Math.abs(forward.x * up.x + forward.y * up.y + forward.z * up.z) > 0.95)
-			up = scene.back;
+		if (Math.abs(dot(forward, up)) > 0.95) up = scene.back;
 		return { pos, forward, up };
 	}
 	return null;

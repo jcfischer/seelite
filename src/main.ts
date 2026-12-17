@@ -1352,7 +1352,7 @@ import {
 	type DeathFrameOutcome,
 } from "./death-frame";
 import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
-import { DeathSequence, deathCamera } from "./death-sequence";
+import { type DeathCamera, DeathSequence, deathCamera } from "./death-sequence";
 import {
 	loadingPanel,
 	loadRelay,
@@ -3059,7 +3059,7 @@ class Game {
 	private deathExploded = false;
 	private deathLastTime = 0;
 
-	beginDeathSequence(destruction?: DestructionCause): Promise<void> {
+	private deathCameraFor(destruction?: DestructionCause): DeathCamera | null {
 		const pos = { ...this.world.ship.pos };
 		const at = this.world.gameTime;
 		const reach = HULL_REACH_KM[this.flownHull];
@@ -3101,19 +3101,20 @@ class Game {
 					fleet.find((ship) => ship.id === this.lastCollisionImpact?.bodyId)
 						?.motion.end.origin)
 				: undefined;
-		this.deathSequence = new DeathSequence(
-			deathCamera(
-				{
-					pos,
-					reachKm: reach,
-					right: cross(this.nose(), this.shipUp()),
-					up: this.shipUp(),
-					back: scale(this.nose(), -1),
-					struckPos: struck,
-				},
-				clear,
-			),
+		return deathCamera(
+			{
+				pos,
+				reachKm: reach,
+				right: cross(this.nose(), this.shipUp()),
+				up: this.shipUp(),
+				back: scale(this.nose(), -1),
+				struckPos: struck,
+			},
+			clear,
 		);
+	}
+
+	private blackOutCabin(): void {
 		this.updatePhotoNotice();
 		this.view = "cockpit";
 		this.setHeadLook("forward");
@@ -3127,6 +3128,11 @@ class Game {
 		this.cockpit.mesh.traverse((object) => {
 			if (object instanceof THREE.PointLight) object.intensity = 0;
 		});
+	}
+
+	beginDeathSequence(destruction?: DestructionCause): Promise<void> {
+		this.deathSequence = new DeathSequence(this.deathCameraFor(destruction));
+		this.blackOutCabin();
 		this.nearScene.add(this.deathExplosions.object);
 		const veil = document.createElement("div");
 		veil.dataset.deathSequence = "power-loss";

@@ -112,6 +112,9 @@ async function open(flags = {}) {
 					at: performance.now(),
 					elapsed: run.elapsedS,
 					outside: run.outsideS,
+					hull: g.shipMesh.visible,
+					exploding: run.exploding,
+					camera: run.camera,
 				});
 		};
 	});
@@ -210,10 +213,12 @@ check(
 	"a press during the blackout cannot skip",
 	(await watched.evaluate(read)).beat === "power-loss",
 );
-await watched.waitForFunction(
-	() => window.__seelite.deathSequence?.beat === "outside",
+await watched.waitForFunction(() =>
+	window.__deathBeats.some((entry) => entry.beat === "outside"),
 );
-const hull = await watched.evaluate(read);
+const hull = await watched.evaluate(() =>
+	window.__deathBeats.find((entry) => entry.beat === "outside"),
+);
 check(
 	"outside view starts with the lost hull drawn",
 	hull.hull && !hull.exploding && hull.camera !== null,
@@ -387,63 +392,83 @@ check(
 );
 await saved.close();
 
-for (const mode of ["key", "pad", "failed", "permadeath", "enclosed"]) {
-	const p = await open(
-		mode === "permadeath"
-			? { permadeath: true }
-			: { "no-save": mode !== "failed" },
-	);
-	if (mode === "key")
-		await p.evaluate(() => {
-			window.__seelite.view = "chase";
-		});
-	if (mode === "failed")
-		await p.evaluate(() => {
-			window.__seelite.saveStore.revertToLastDocked = async () => {
-				throw Error("Intentional restore failure");
-			};
-		});
-	if (mode === "enclosed") {
-		await p.evaluate(() => {
-			const g = window.__seelite;
-			const star = g.world.system.bodies.find((body) => body.kind === "star");
-			g.world.ship.pos = { ...star.pos };
-			g.takeDamage(1e6, "fore", "heat", { kind: "heat", name: star.name });
-		});
-	} else await kill(p, "gunfire");
-	if (mode === "key")
-		check(
-			"a death from chase first shows the failed cockpit panels",
-			await p.evaluate(
-				() =>
-					window.__seelite.view === "cockpit" &&
-					window.__seelite.deathSequence.beat === "power-loss",
-			),
-		);
+for (const {
+	label,
+	flags,
+	setup,
+	kill: destroy = (p) => kill(p, "gunfire"),
+	beat = "outside",
+	press = (p) => p.keyboard.press("x"),
+	expect = () => true,
+} of [
+	{
+		label: "key",
+		flags: { "no-save": true },
+		setup: (p) =>
+			p.evaluate(() => {
+				window.__seelite.view = "chase";
+			}),
+		kill: async (p) => {
+			await kill(p, "gunfire");
+			check(
+				"a death from chase first shows the failed cockpit panels",
+				await p.evaluate(
+					() =>
+						window.__seelite.view === "cockpit" &&
+						window.__seelite.deathSequence.beat === "power-loss",
+				),
+			);
+		},
+	},
+	{
+		label: "pad",
+		flags: { "no-save": true },
+		press: (p) =>
+			p.evaluate((button) => window.__pad.hold(button), STANDARD_INDEX.home),
+	},
+	{
+		label: "failed",
+		flags: { "no-save": false },
+		setup: (p) =>
+			p.evaluate(() => {
+				window.__seelite.saveStore.revertToLastDocked = async () => {
+					throw Error("Intentional restore failure");
+				};
+			}),
+		expect: (end) => end.lines.includes("Intentional restore failure"),
+	},
+	{
+		label: "permadeath",
+		flags: { permadeath: true },
+		expect: (end) => end.lines.includes("No one answers your beacon."),
+	},
+	{
+		label: "enclosed",
+		flags: { "no-save": true },
+		kill: (p) =>
+			p.evaluate(() => {
+				const g = window.__seelite;
+				const star = g.world.system.bodies.find((body) => body.kind === "star");
+				g.world.ship.pos = { ...star.pos };
+				g.takeDamage(1e6, "fore", "heat", { kind: "heat", name: star.name });
+			}),
+		beat: "fade",
+		expect: (end) => end.camera === null,
+	},
+]) {
+	const p = await open(flags);
+	await setup?.(p);
+	await destroy(p);
 	await p.waitForFunction(
-		(mode) =>
-			window.__seelite.deathSequence?.beat ===
-			(mode === "enclosed" ? "fade" : "outside"),
-		mode,
+		(beat) => window.__seelite.deathSequence?.beat === beat,
+		beat,
 	);
-	if (mode === "pad")
-		await p.evaluate(
-			(button) => window.__pad.hold(button),
-			STANDARD_INDEX.home,
-		);
-	else await p.keyboard.press("x");
+	await press(p);
 	await p.waitForSelector("[data-death-frame]");
 	const end = await p.evaluate(read);
 	check(
-		`${mode}: the same sequence skips to its clean silent ending`,
-		end.dark &&
-			end.silent &&
-			!end.attached &&
-			(mode !== "enclosed" || end.camera === null) &&
-			(mode !== "failed" ||
-				end.lines.includes("Intentional restore failure")) &&
-			(mode !== "permadeath" ||
-				end.lines.includes("No one answers your beacon.")),
+		`${label}: the same sequence skips to its clean silent ending`,
+		end.dark && end.silent && !end.attached && expect(end),
 		JSON.stringify(end),
 	);
 	await p.close();
