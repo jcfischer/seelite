@@ -473,11 +473,21 @@ describe("the wake: what the death took", () => {
 	test("unreadable rescue additions leave a legacy report readable", () => {
 		const legacy = deathWake("jameson", launch, "destroyed");
 		for (const rescue of [
+			undefined,
 			null,
 			"Port",
 			{},
+			{ station: 9, credits: 40, lostCredits: 1 },
+			{ station: "", credits: 40, lostCredits: 1 },
+			{ station: "   ", credits: 40, lostCredits: 1 },
+			{ station: "Port", credits: "40", lostCredits: 1 },
 			{ station: "Port", credits: NaN, lostCredits: 1 },
+			{ station: "Port", credits: Infinity, lostCredits: 1 },
 			{ station: "Port", credits: 40, lostCredits: -1 },
+			{ station: "Port", credits: 40, lostCredits: "1" },
+			{ station: "Port", credits: 40, lostCredits: null },
+			{ station: "Port", credits: 40, lostCredits: NaN },
+			{ station: "Port", credits: 40, lostCredits: Infinity },
 		]) {
 			const parsed = parseDeathWake({ ...legacy, rescue, wreckNear: 9 });
 			expect(parsed).toEqual(legacy);
@@ -485,6 +495,41 @@ describe("the wake: what the death took", () => {
 			expect(wakeText(parsed!)).not.toContain("wreck");
 		}
 	});
+
+	test("zero lost earnings survive storage without adding a loss sentence", () => {
+		const wake = deathWake("jameson", launch, "destroyed", {
+			rescue: { station: "Port Soora", credits: 40, lostCredits: 0 },
+		});
+		expect(parseDeathWake(structuredClone(wake))).toEqual(wake);
+		expect(wakeText(parseDeathWake(wake)!)).not.toContain(
+			"earned since launch",
+		);
+	});
+
+	test.each([undefined, null, 9, "", "   "])(
+		"an unreadable wreck location %j leaves the legacy report intact",
+		(wreckNear) => {
+			const wake = deathWake("jameson", launch, "destroyed");
+			expect(parseDeathWake({ ...wake, wreckNear })).toEqual(wake);
+		},
+	);
+
+	test.each([
+		[
+			"destroyed",
+			"Your ship was destroyed. Lost: your courier and an empty hold. The station has issued a stock courier with a full tank and the credits held at launch.",
+		],
+		[
+			"eject",
+			"You ejected in your escape pod. Your insurer replaced your courier with its fittings. The pod brought back no cargo or carried modules. Lost: an empty hold and the pod.",
+		],
+	] as const)(
+		"a legacy %s report contains only the known facts",
+		(cause, text) => {
+			const wake = deathWake("jameson", newCommanderRecord("courier"), cause);
+			expect(wakeText(parseDeathWake(structuredClone(wake))!)).toBe(text);
+		},
+	);
 
 	test("a signed launch balance remains readable with its lost earnings", () => {
 		const wake = deathWake("jameson", launch, "destroyed", {

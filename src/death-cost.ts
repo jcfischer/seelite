@@ -323,8 +323,9 @@ const listed = (items: readonly string[]): string =>
 const count = (v: unknown): v is number =>
 	typeof v === "number" && Number.isInteger(v) && v >= 0;
 
-const nonnegative = (v: unknown): v is number =>
-	typeof v === "number" && Number.isFinite(v) && v >= 0;
+const finite = (v: unknown): v is number => Number.isFinite(v);
+
+const nonnegative = (v: unknown): v is number => finite(v) && v >= 0;
 
 const parseRescue = (raw: unknown): DeathWake["rescue"] => {
 	if (typeof raw !== "object" || raw === null) return undefined;
@@ -332,8 +333,7 @@ const parseRescue = (raw: unknown): DeathWake["rescue"] => {
 	if (
 		typeof o.station !== "string" ||
 		!o.station.trim() ||
-		typeof o.credits !== "number" ||
-		!Number.isFinite(o.credits) ||
+		!finite(o.credits) ||
 		!nonnegative(o.lostCredits)
 	)
 		return undefined;
@@ -444,11 +444,11 @@ export function wakeText(wake: DeathWake): string {
 		? ` Your wreck lies near ${wake.wreckNear}; some cargo may be recoverable.`
 		: "";
 	if (wake.cause === "eject") {
-		const kept = wake.kept?.length;
-		const brought = kept
-			? ` The pod brought back ${listed(wake.kept ?? [])}.`
+		const kept = wake.kept ?? [];
+		const brought = kept.length
+			? ` The pod brought back ${listed(kept)}.`
 			: " The pod brought back no cargo or carried modules.";
-		const lost = kept ? "the rest of the hold" : hold;
+		const lost = kept.length ? "the rest of the hold" : hold;
 		return `You ejected in your escape pod.${rescue} Your insurer replaced your ${wake.hull} with its fittings.${brought} Lost: ${lost} and the pod.${jobs}${earnings}${wreck}`;
 	}
 	const fittings =
