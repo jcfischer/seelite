@@ -50,6 +50,7 @@ export function deathCamera(
 		if (clear && !clear(pos)) continue;
 		const forward = scale(direction, -1);
 		let up = scene.up;
+		// Stryker disable next-line EqualityOperator: a view exactly 0.95 along up is a float tie no scene produces, and either up vector gives a valid frame
 		if (Math.abs(dot(forward, up)) > 0.95) up = scene.back;
 		return { pos, forward, up };
 	}
@@ -64,12 +65,7 @@ export class DeathSequence {
 	private fadeS = 0;
 	constructor(readonly camera: DeathCamera | null) {}
 	get exploding(): boolean {
-		return (
-			this.camera !== null &&
-			this.beat !== "power-loss" &&
-			this.beat !== "dark" &&
-			this.outsideS >= DEATH_TIMING.hullS
-		);
+		return this.beat !== "dark" && this.outsideS >= DEATH_TIMING.hullS;
 	}
 	get hullVisible(): boolean {
 		return this.beat === "outside" && !this.exploding;
