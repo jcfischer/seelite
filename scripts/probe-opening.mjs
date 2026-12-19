@@ -9,6 +9,7 @@ import {
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { openingFixture } from "./lib/opening-probe.mjs";
+import { installDeathFrameObserver } from "./lib/death-frame-probe.mjs";
 const browser = await launchChromium();
 const { check, watch, exit } = tally();
 try {
@@ -111,12 +112,16 @@ try {
 			};
 		});
 		// The same save, booted again: a loaded commander, not a new game.
+		await quit.page.addInitScript(installDeathFrameObserver);
 		await quit.page.goto(gameUrl(origin, { seed: SEED, raider: "off" }));
 		// Read the opening outcome immediately; sky completion advances live flight.
 		await bootedGame(quit.page, bootBudgetMs(quit.page), { sky: false });
 		const resumed = await quit.page.evaluate(() => {
 			const g = window.__seelite;
 			return {
+				dead: g.dead,
+				deathFrame: !!document.querySelector("[data-death-frame]"),
+				deathFrames: window.__deathFrameHistory.insertions,
 				outcome: g.openingReading().lastOutcome,
 				dockPhase: g.dockPhase,
 				stationId: g.dock.stationId,
@@ -135,6 +140,9 @@ try {
 			saved.dockedAt === null &&
 				!saved.lastDocked &&
 				heldShot === shot &&
+				resumed.dead === false &&
+				!resumed.deathFrame &&
+				resumed.deathFrames === 0 &&
 				resumed.outcome === expected &&
 				resumed.dockPhase === "docked" &&
 				resumed.stationId === trade.id &&
