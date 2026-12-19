@@ -29,6 +29,55 @@ const resumedState = (page) =>
 		};
 	});
 
+const survived = (s) =>
+	s.dead === false && !s.deathFrame && s.deathFrames === 0;
+
+async function reloadResumed(page, resumeUrl) {
+	await page.goto(resumeUrl);
+	await bootedGame(page, bootBudgetMs(page), { sky: false });
+	return resumedState(page);
+}
+
+async function ordinaryInFlightSave(page, resumeUrl) {
+	const ordinarySaved = await page.evaluate(async () => {
+		const g = window.__seelite;
+		g.launch();
+		for (let i = 0; i < 10000 && g.dockPhase !== "flying"; i++) {
+			g.skipDockTraversal();
+			g.step(g.units.MAX_DT);
+		}
+		const id = g.world.system.contents.stations.find(
+			(s) => s.type === "trade",
+		).id;
+		g.setThrottle(0);
+		g.saveFlush("quit");
+		await g.saveStore.settled();
+		const live = await g.save.backend.read("default", "live");
+		return {
+			dead: g.dead,
+			dockPhase: g.dockPhase,
+			dockedAt: live?.commander.dockedAt,
+			lastDocked: (await g.save.backend.read("default", "lastDocked")) !== null,
+			stationKm: g.dockingSnapshot(id).rangeKm,
+			vicinityKm: g.dockingVicinityKm,
+		};
+	});
+	const ordinaryLoaded = await reloadResumed(page, resumeUrl);
+	check(
+		"an ordinary guided in-flight save near a station reloads without opening placement",
+		ordinarySaved.dockedAt === null &&
+			ordinarySaved.dead === false &&
+			ordinarySaved.dockPhase === "flying" &&
+			ordinarySaved.lastDocked &&
+			ordinarySaved.stationKm < ordinarySaved.vicinityKm &&
+			survived(ordinaryLoaded) &&
+			ordinaryLoaded.dockPhase === "flying" &&
+			ordinaryLoaded.kind === null &&
+			ordinaryLoaded.outcome === null,
+		JSON.stringify({ ordinarySaved, ordinaryLoaded }),
+	);
+}
+
 const browser = await launchChromium();
 const { check, watch, exit } = tally();
 try {
@@ -48,6 +97,7 @@ try {
 		skippedEnd,
 		skippedRecord,
 	} = await openingFixture({ browser, check, watch });
+	const resumeUrl = gameUrl(origin, { seed: SEED, raider: "off" });
 	// ---------------------------------------------------------------------------
 	// Guided, skipped by the key halfway through
 	// ---------------------------------------------------------------------------
@@ -133,10 +183,8 @@ try {
 		});
 		// The same save, booted again: a loaded commander, not a new game.
 		await quit.page.addInitScript(installDeathFrameObserver);
-		await quit.page.goto(gameUrl(origin, { seed: SEED, raider: "off" }));
-		await bootedGame(quit.page, bootBudgetMs(quit.page), { sky: false });
+		const resumed = await reloadResumed(quit.page, resumeUrl);
 		const record = await lastDocked(quit.page);
-		const resumed = await resumedState(quit.page);
 		const expected = shot === "cruise" ? "docked" : "fallback";
 		check(
 			shot === "cruise"
@@ -146,59 +194,14 @@ try {
 				!saved.lastDocked &&
 				heldShot === shot &&
 				saved.regime === (shot === "cruise" ? "cruise" : "normal") &&
-				resumed.dead === false &&
-				!resumed.deathFrame &&
-				resumed.deathFrames === 0 &&
+				survived(resumed) &&
 				resumed.outcome === expected &&
 				resumed.dockPhase === "docked" &&
 				resumed.stationId === trade.id &&
 				record?.dockedAt === trade.key,
 			JSON.stringify({ heldShot, saved, resumed, record }),
 		);
-		if (shot === "dock") {
-			const ordinarySaved = await quit.page.evaluate(async () => {
-				const g = window.__seelite;
-				g.launch();
-				for (let i = 0; i < 10000 && g.dockPhase !== "flying"; i++) {
-					g.skipDockTraversal();
-					g.step(g.units.MAX_DT);
-				}
-				const id = g.world.system.contents.stations.find(
-					(s) => s.type === "trade",
-				).id;
-				g.setThrottle(0);
-				g.saveFlush("quit");
-				await g.saveStore.settled();
-				const live = await g.save.backend.read("default", "live");
-				return {
-					dead: g.dead,
-					dockPhase: g.dockPhase,
-					dockedAt: live?.commander.dockedAt,
-					lastDocked:
-						(await g.save.backend.read("default", "lastDocked")) !== null,
-					stationKm: g.dockingSnapshot(id).rangeKm,
-					vicinityKm: g.dockingVicinityKm,
-				};
-			});
-			await quit.page.goto(gameUrl(origin, { seed: SEED, raider: "off" }));
-			await bootedGame(quit.page, bootBudgetMs(quit.page), { sky: false });
-			const ordinaryLoaded = await resumedState(quit.page);
-			check(
-				"an ordinary guided in-flight save near a station reloads without opening placement",
-				ordinarySaved.dockedAt === null &&
-					ordinarySaved.dead === false &&
-					ordinarySaved.dockPhase === "flying" &&
-					ordinarySaved.lastDocked &&
-					ordinarySaved.stationKm < ordinarySaved.vicinityKm &&
-					ordinaryLoaded.dead === false &&
-					!ordinaryLoaded.deathFrame &&
-					ordinaryLoaded.deathFrames === 0 &&
-					ordinaryLoaded.dockPhase === "flying" &&
-					ordinaryLoaded.kind === null &&
-					ordinaryLoaded.outcome === null,
-				JSON.stringify({ ordinarySaved, ordinaryLoaded }),
-			);
-		}
+		if (shot === "dock") await ordinaryInFlightSave(quit.page, resumeUrl);
 		await quit.context.close();
 	}
 
