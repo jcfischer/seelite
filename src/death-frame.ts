@@ -12,10 +12,11 @@ export type DeathFrameOutcome =
 	| "permadeath"
 	| "unsaved"
 	| { fault: string };
-/** Text carried across one reload and the time it first appeared. */
+/** Text carried across one reload; an unseen carry starts reading on its first show. */
 export interface CarriedDeathFrame {
 	lines: string[];
 	startedAt: number;
+	unseen?: true;
 }
 
 /** Present the cause beside what actually happened to the save. */
@@ -64,7 +65,7 @@ export function takeDeathFrame(
 		const text = store?.getItem(DEATH_FRAME_KEY);
 		// Stryker disable next-line OptionalChaining: reached only with a store, since a null one threw on the line above
 		store?.removeItem(DEATH_FRAME_KEY);
-		const { lines, startedAt } = JSON.parse(String(text));
+		const { lines, startedAt, unseen } = JSON.parse(String(text));
 		if (
 			!Array.isArray(lines) ||
 			lines.length < 1 ||
@@ -73,6 +74,7 @@ export function takeDeathFrame(
 			!Number.isFinite(startedAt)
 		)
 			return null;
+		if (unseen === true) return { lines, startedAt, unseen: true };
 		return { lines, startedAt };
 	} catch {
 		return null;

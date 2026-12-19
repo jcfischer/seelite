@@ -32,6 +32,20 @@ import {
 withFakeWindow(beforeEach, afterEach);
 
 describe("the buses", () => {
+	test("death silence immediately zeros the master and refuses later cues", () => {
+		const { audio: fx, master, ctx } = unlocked();
+		fx.play({ kind: "explosion" });
+		fx.silence();
+		expect(master.gain.events.slice(-2)).toEqual([
+			["cancel", 0, ctx.currentTime],
+			["set", 0, ctx.currentTime],
+		]);
+		const sources = ctx.sources.length;
+		fx.play({ kind: "explosion" });
+		expect(ctx.sources.length).toBe(sources);
+		expect(fx.audible("music")).toBe(false);
+		expect(fx.audible("combat")).toBe(false);
+	});
 	test("each cue bus sums into master, and master reaches the speakers only through the limiter", () => {
 		const { ctx, master, limiter, buses } = unlocked();
 		expect(ctx.compressors).toHaveLength(1);

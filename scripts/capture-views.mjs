@@ -397,6 +397,24 @@ async function assertChartHover(page, where, shot, aimed) {
 
 /** One placer per shot kind. Each returns the subject it framed, for the log. */
 const PLACERS = {
+	"lost-ship": async (page) => {
+		worldWritten = true;
+		await page.evaluate(async () => {
+			const g = window.__seelite;
+			const { DEATH_TIMING } = await import("/src/death-sequence.ts");
+			g.resetDock();
+			g.resetFlightToStart();
+			g.onDeath = null;
+			g.takeDamage(1e6, "fore", "view", { kind: "gunfire", name: "a raider" });
+			void g.beginDeathSequence();
+			g.deathWriteSettled = true;
+			g.stepDeathSequence(DEATH_TIMING.powerLossS);
+			g.stepDeathSequence(DEATH_TIMING.hullS + 0.4);
+			g.stepDeathSequence = () => {};
+			g.render();
+		});
+		return "lost courier · explosion at 0.4 s";
+	},
 	"asteroid-field": async (page, shot) => {
 		worldWritten = true;
 		const result = await placeAsteroidField(
@@ -1654,6 +1672,7 @@ try {
 					"miner-bridge",
 					"field-discovery",
 					"asteroid-field",
+					"lost-ship",
 				].includes(view.shot.kind)
 			)
 				worldWritten = true;

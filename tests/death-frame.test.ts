@@ -84,6 +84,16 @@ describe("the death frame (node #1412)", () => {
 		expect(deathFrameRemainingMs(1000, 4500)).toBe(0);
 		expect(deathFrameRemainingMs(2000, 1000)).toBe(DEATH_FRAME_MIN_MS);
 	});
+	test("a carry prepared during the outside shot preserves that its reading has not started", () => {
+		const store = memory();
+		const frame = {
+			lines: ["Your beacon is transmitting."],
+			startedAt: 1,
+			unseen: true as const,
+		};
+		leaveDeathFrame(store, frame);
+		expect(takeDeathFrame(store)).toEqual(frame);
+	});
 
 	test("missing or refusing session storage cannot prevent restoring or reloading", () => {
 		const carried = {

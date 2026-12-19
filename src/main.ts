@@ -429,6 +429,8 @@ import {
 } from "./cockpit-surface";
 import {
 	hullBox,
+	pairSeparation,
+	solidReach,
 	impactDamage,
 	type Primitive,
 	RESTITUTION,
@@ -747,7 +749,7 @@ import {
 	spoken,
 	targetPrompt,
 } from "./key-names";
-import type { KillExplosion } from "./kill-explosion";
+import { type KillExplosion, explosionCloudKm } from "./kill-explosion";
 import {
 	buildKillExplosions,
 	type KillExplosions,
@@ -1081,6 +1083,7 @@ import {
 	type World,
 	type WorldPlane,
 	worldStarts,
+	worldSolids,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
 import type { StationInterior } from "./station-interior";
@@ -1349,6 +1352,7 @@ import {
 	type DeathFrameOutcome,
 } from "./death-frame";
 import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
+import { type DeathCamera, DeathSequence, deathCamera } from "./death-sequence";
 import {
 	loadingPanel,
 	loadRelay,
@@ -1424,6 +1428,7 @@ import {
 import * as units from "./units";
 import {
 	add,
+	cross,
 	dot,
 	length,
 	normalizeOr,
@@ -3046,6 +3051,150 @@ class Game {
 		| null = null;
 	/** Set when the hull reaches zero. The clock holds from then on. */
 	dead = false;
+	deathSequence: DeathSequence | null = null;
+	deathWriteSettled = false;
+	private deathFinish: (() => void) | null = null;
+	private deathVeil: HTMLDivElement | null = null;
+	private readonly deathExplosions = buildKillExplosions();
+	private deathExploded = false;
+	private deathLastTime = 0;
+
+	private deathCameraFor(destruction?: DestructionCause): DeathCamera | null {
+		const pos = { ...this.world.ship.pos };
+		const at = this.world.gameTime;
+		const reach = HULL_REACH_KM[this.flownHull];
+		const clock = { fromTime: at, toTime: at };
+		const fleet = this.fleetOf(0).map((ship) => ({
+			id: ship.id,
+			motion: ship.motion,
+		}));
+		const solids = worldSolids(
+			this.world.system,
+			{ start: pos, end: pos, reachKm: 2 * explosionCloudKm(reach) + 0.02 },
+			worldStarts(this.world.system, at, [...this.derelictSolids(0), ...fleet]),
+			clock,
+			{ rocks: true },
+		).motions;
+		const point = hullBox(
+			{ beamKm: 0.002, heightKm: 0.002, lengthKm: 0.002 },
+			{ rightKm: 0, upKm: 0, foreKm: 0 },
+		);
+		const clear = (eye: Vec3) =>
+			solids.every((solid) => {
+				if ("pieces" in solid)
+					return length(sub(eye, solid.end.origin)) > solidReach(solid) + 0.01;
+				return solid.primitives.every(
+					(primitive) =>
+						!pairSeparation(
+							point,
+							shipPose(eye, v3(0, 0, -1), v3(0, 1, 0)),
+							primitive,
+							solid.end,
+						).overlap,
+				);
+			});
+		const struck =
+			(destruction?.kind === "body-collision" ||
+				destruction?.kind === "ship-collision") &&
+			this.lastCollisionImpact
+				? (this.world.system.byId.get(this.lastCollisionImpact.bodyId)?.pos ??
+					fleet.find((ship) => ship.id === this.lastCollisionImpact?.bodyId)
+						?.motion.end.origin)
+				: undefined;
+		return deathCamera(
+			{
+				pos,
+				reachKm: reach,
+				right: cross(this.nose(), this.shipUp()),
+				up: this.shipUp(),
+				back: scale(this.nose(), -1),
+				struckPos: struck,
+			},
+			clear,
+		);
+	}
+
+	private blackOutCabin(): void {
+		this.updatePhotoNotice();
+		this.view = "cockpit";
+		this.setHeadLook("forward");
+		this.releaseHeldKeys();
+		this.liveCockpit.setVisible(false);
+		for (const face of this.cockpit.text.faces.values())
+			face.mount.visible = false;
+		for (const child of this.cockpitSeat?.children ?? []) {
+			if (child.name !== "cockpit-model") child.visible = false;
+		}
+		this.cockpit.mesh.traverse((object) => {
+			if (object instanceof THREE.PointLight) object.intensity = 0;
+		});
+	}
+
+	beginDeathSequence(destruction?: DestructionCause): Promise<void> {
+		this.deathSequence = new DeathSequence(this.deathCameraFor(destruction));
+		this.blackOutCabin();
+		this.nearScene.add(this.deathExplosions.object);
+		const veil = document.createElement("div");
+		veil.dataset.deathSequence = "power-loss";
+		veil.style.cssText =
+			"position:fixed;inset:0;z-index:9999;pointer-events:none;background:white;opacity:1";
+		document.body.append(veil);
+		this.deathVeil = veil;
+		deathFrameView.sequenceInput(() => this.tickDeathSequence(true));
+		this.reconcilePointerLock();
+		this.deathLastTime = performance.now();
+		return new Promise((resolve) => {
+			this.deathFinish = resolve;
+		});
+	}
+
+	private tickDeathSequence(press = false): void {
+		if (!this.deathFinish) return;
+		const now = performance.now();
+		const dt = Math.max(0, (now - this.deathLastTime) / 1000);
+		this.deathLastTime = now;
+		this.stepDeathSequence(dt);
+		if (press) this.stepDeathSequence(0, true);
+	}
+
+	private stepDeathSequence(dt: number, press = false): void {
+		const run = this.deathSequence;
+		if (!run || !this.deathFinish) return;
+		run.frame(dt, this.deathWriteSettled, press);
+		if (run.beat === "outside") this.view = "chase";
+		if (run.exploding && !this.deathExploded) {
+			this.deathExploded = true;
+			this.deathExplosions.start({
+				key: "lost-player",
+				at: 0,
+				pos: { ...this.world.ship.pos },
+				vel: v3(0, 0, 0),
+				reachKm: HULL_REACH_KM[this.flownHull],
+			});
+			this.play({ kind: "explosion" });
+		}
+		if (this.deathVeil) {
+			this.deathVeil.dataset.deathSequence = run.beat;
+			this.deathVeil.style.background =
+				run.beat === "power-loss" ? "white" : "black";
+			this.deathVeil.style.opacity = String(
+				run.beat === "power-loss" ? run.flash : run.fade,
+			);
+		}
+		if (run.beat !== "dark") return;
+		this.audio.silence();
+		this.music.send({ type: "stop", at: "now", fadeS: 0 });
+		this.deathExplosions.clear();
+		this.deathExplosions.object.removeFromParent();
+		this.killExplosions.clear();
+		this.shipMesh.visible = false;
+		this.deathVeil?.remove();
+		this.deathVeil = null;
+		deathFrameView.sequenceInput(null);
+		const finish = this.deathFinish;
+		this.deathFinish = null;
+		finish();
+	}
 	/** The Commander overlay, once the boot has mounted it (§11). */
 	commanderOverlay: CommanderOverlayHandle | null = null;
 	/** The save-fault badge (`hud-and-scanner.md` §5.3), once mounted. */
@@ -6179,7 +6328,8 @@ class Game {
 	/** Whether this frame draws the cabin: the one rule the cabin pass, its
 	 *  shadow caster and the AO target all read (#651). */
 	private get drawsCabin() {
-		return this.view === "cockpit" && !this.cabinHidden;
+		const visible = this.view === "cockpit" && !this.cabinHidden;
+		return visible && this.deathSequence?.beat !== "dark";
 	}
 	/** The one sun that may cast this frame (#201, #651). */
 	private get shadowSun(): THREE.DirectionalLight | null {
@@ -11944,7 +12094,9 @@ class Game {
 		// #535: the opening's SKIP is a control on the screen, and the mouse is
 		// always available (the principal's premise, #370): the pointer is free
 		// while it runs. The same door, not a second one.
-		const openingHolds = this.openingActive && this.canvasHoldsLock();
+		const openingHolds =
+			(this.openingActive || this.deathSequence !== null) &&
+			this.canvasHoldsLock();
 		if (
 			openingHolds ||
 			pointerLockMove(
@@ -15602,7 +15754,7 @@ class Game {
 		reason: string,
 		destruction: DestructionCause,
 	) {
-		if (!(amount > 0)) return;
+		if (!(amount > 0) || this.dead) return;
 		this.condition = applyDamage(this.condition, amount, side);
 		this.noticeDestroyed(destruction);
 		this.cancelJumpCharge(reason);
@@ -15622,7 +15774,9 @@ class Game {
 		this.clockHeld = true;
 		this.leg.lastExit = "ship destroyed";
 		// Not ejected, so the ship is lost, pod fitted or not (#660 D4).
-		void this.onDeath?.("destroyed", destruction);
+		queueMicrotask(() => {
+			void this.onDeath?.("destroyed", destruction);
+		});
 	}
 
 	/**
@@ -17925,7 +18079,7 @@ class Game {
 	 * exactly what the game runs rather than its own copy of the order.
 	 */
 	step(dt: number) {
-		if (this.photoMode) return;
+		if (this.photoMode || this.dead) return;
 		// What the drive and thrusters do this step, set where they fly (#544).
 		// Zero on every path that flies no vent: docked, and a placed attitude.
 		// A cruise turn flies the attitude vents (`turnInCruise`, #647).
@@ -19184,7 +19338,27 @@ class Game {
 		this.applyViewFov();
 		// #535: the opening films the ship from outside, from a camera its shot
 		// places; everything else about the frame is the chase view's.
-		const shotCam = this.openingCamera();
+		const death = this.deathSequence;
+		const outside =
+			death &&
+			(death.beat === "outside" || death.beat === "fade") &&
+			death.camera;
+		let shotCam = death ? outside || null : this.openingCamera();
+		if (outside && death) {
+			const up = new THREE.Vector3(
+				outside.up.x,
+				outside.up.y,
+				outside.up.z,
+			).applyAxisAngle(
+				new THREE.Vector3(
+					outside.forward.x,
+					outside.forward.y,
+					outside.forward.z,
+				),
+				death.outsideS * 0.025,
+			);
+			shotCam = { ...outside, up: v3(up.x, up.y, up.z) };
+		}
 		const camPos = shotCam?.pos ?? this.cameraPos();
 		this.updateTrafficPresentation(camPos);
 		this.updateTrafficRifts(
@@ -19196,6 +19370,8 @@ class Game {
 		this.updateDerelictPresentation(camPos);
 		this.updateTenderPresentation(camPos);
 		this.killExplosions.update(this.world.gameTime, camPos);
+		if (death?.exploding)
+			this.deathExplosions.update(death.explosionAgeS, camPos);
 		this.updateFields(camPos);
 		this.presentDirector(camPos);
 
@@ -19567,8 +19743,11 @@ class Game {
 		// The hull is the camera in cockpit view, and drawing a cube around the
 		// near plane fills the screen with its inside faces.
 		// #535's prologue is empty space: the ship has not arrived yet.
-		const hullShown = this.view === "chase" && this.opening?.shot !== "forming";
+		const hullShown = death
+			? death.hullVisible
+			: this.view === "chase" && this.opening?.shot !== "forming";
 		const drillView =
+			!death &&
 			this.view === "cockpit" &&
 			seatSeesHull(this.view, HULL_SPECS[this.flownHull]) &&
 			this.opening?.shot !== "forming";
@@ -19592,7 +19771,7 @@ class Game {
 		const plumes = this.ventPlumes.object;
 		plumes.position.copy(this.shipMesh.position);
 		plumes.quaternion.copy(this.shipMesh.quaternion);
-		plumes.visible = hullShown;
+		plumes.visible = hullShown && !death;
 		// Hidden, it draws nothing, so it is not written either.
 		if (plumes.visible)
 			this.ventPlumes.update(this.ventFiring, this.world.gameTime);
@@ -19994,6 +20173,7 @@ class Game {
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
 			: 0;
 		this.lastTime = now;
+		this.tickDeathSequence();
 		// After `dt` and before the step: the chart's camera is not flight, and
 		// it must keep turning while §12 has flight suspended.
 		this.stepChartOrbit(dt);
@@ -20039,7 +20219,9 @@ class Game {
 		this.updateCockpit();
 		if (this.legacyHud) this.updateHud();
 		deathFrameView.afterDockDraw(this.commanderOverlay?.isOpen() ?? false);
-		this.openingOverlay?.update(this.openingActive ? this.openingLine() : null);
+		this.openingOverlay?.update(
+			!this.deathSequence && this.openingActive ? this.openingLine() : null,
+		);
 		// Here and not in `updateCockpit`, which returns early in chase: §5.3's
 		// badge shows in every view.
 		// Not while the Commander overlay is open: it states the fault itself, and
@@ -20147,6 +20329,11 @@ class Game {
 	}
 
 	private updatePhotoNotice() {
+		if (this.deathSequence) {
+			this.photoNotice?.remove();
+			this.photoNotice = null;
+			return;
+		}
 		if (!this.photoNotice) {
 			this.photoNotice = document.createElement("div");
 			this.photoNotice.dataset.photoControls = "";
@@ -20330,6 +20517,10 @@ class Game {
 	}
 
 	private updateCockpit() {
+		if (this.deathSequence) {
+			this.liveCockpit.setVisible(false);
+			return;
+		}
 		this.updateEtaEstimate();
 		if (this.view !== "cockpit") {
 			this.liveCockpit.setVisible(false);
@@ -23491,6 +23682,7 @@ class Game {
 	 * cockpit contract calls for.
 	 */
 	private flightGlassShown(): boolean {
+		if (this.deathSequence) return false;
 		if (this.openingActive) return false;
 		if (this.view !== "cockpit") return true;
 		return this.dock.phase === "flying" && this.headLook === "forward";
@@ -23764,6 +23956,7 @@ class Game {
 		const w = this.overlay.width;
 		const h = this.overlay.height;
 		ctx.clearRect(0, 0, w, h);
+		if (this.deathSequence) return;
 		// Written again below only if a raider is selected and drawn this frame.
 		this.cueRender = null;
 		this.selectedRender = null;
@@ -25347,10 +25540,16 @@ if (postcard) {
 		const destructionLine = destruction
 			? destructionText(destruction)
 			: undefined;
-		deathFrameView.show({
+		const preliminary = {
 			lines: deathFrame(cause, "unsaved", destructionLine).lines,
 			startedAt,
-		});
+		};
+		let sequence = Promise.resolve();
+		if (cause === "destroyed") {
+			sequence = game
+				.beginDeathSequence(destruction)
+				.then(() => deathFrameView.show(preliminary));
+		} else deathFrameView.show(preliminary);
 		game.releaseHeldKeys();
 		let outcome: DeathFrameOutcome = "unsaved";
 		try {
@@ -25377,6 +25576,11 @@ if (postcard) {
 		}
 		const presentation = deathFrame(cause, outcome, destructionLine);
 		const carried = { lines: presentation.lines, startedAt: Date.now() };
+		if (presentation.action === "reload")
+			leaveDeathFrame(deathFrameSessionStore(), { ...carried, unseen: true });
+		game.deathWriteSettled = true;
+		await sequence;
+		carried.startedAt = Date.now();
 		deathFrameView.show(carried);
 		if (presentation.action === "reload") {
 			leaveDeathFrame(deathFrameSessionStore(), carried);

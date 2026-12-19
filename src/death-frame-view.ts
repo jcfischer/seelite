@@ -15,6 +15,7 @@ class DeathFrameView {
 	private readonly buttons = new Set<number>();
 	private listening = false;
 	private swallowClick = false;
+	private sequencePress: (() => void) | null = null;
 
 	start(): void {
 		if (this.listening) return;
@@ -24,7 +25,7 @@ class DeathFrameView {
 			(event) => {
 				const held = this.keys.has(event.code);
 				this.keys.add(event.code);
-				if (!this.visible) return;
+				if (!this.blocking) return;
 				if (event.metaKey || event.ctrlKey || event.code === "F5") {
 					event.stopImmediatePropagation();
 					return;
@@ -38,7 +39,7 @@ class DeathFrameView {
 			"keyup",
 			(event) => {
 				this.keys.delete(event.code);
-				if (this.visible) this.consume(event);
+				if (this.blocking) this.consume(event);
 			},
 			true,
 		);
@@ -47,7 +48,7 @@ class DeathFrameView {
 			(event) => {
 				const held = this.buttons.has(event.button);
 				this.buttons.add(event.button);
-				if (!this.visible) {
+				if (!this.blocking) {
 					this.swallowClick = false;
 					return;
 				}
@@ -61,7 +62,7 @@ class DeathFrameView {
 			"pointerup",
 			(event) => {
 				this.buttons.clear();
-				if (this.visible || this.swallowClick) this.consume(event);
+				if (this.blocking || this.swallowClick) this.consume(event);
 				window.setTimeout(() => {
 					this.swallowClick = false;
 				}, 0);
@@ -78,7 +79,7 @@ class DeathFrameView {
 			window.addEventListener(
 				type,
 				(event) => {
-					if (this.visible || this.swallowClick) this.consume(event);
+					if (this.blocking || this.swallowClick) this.consume(event);
 					if (type === "click") this.swallowClick = false;
 				},
 				{ capture: true, passive: false },
@@ -101,7 +102,17 @@ class DeathFrameView {
 		return this.frame !== null;
 	}
 
+	private get blocking(): boolean {
+		return this.visible || this.sequencePress !== null;
+	}
+
+	sequenceInput(press: (() => void) | null): void {
+		this.sequencePress = press;
+	}
+
 	show(carried: CarriedDeathFrame, boot = false): void {
+		if (carried.unseen)
+			carried = { lines: carried.lines, startedAt: Date.now() };
 		this.clear();
 		this.bootPending = boot;
 		this.carried = carried;
@@ -125,7 +136,7 @@ class DeathFrameView {
 	}
 
 	padPress(pressed: boolean): boolean {
-		if (!this.visible) return false;
+		if (!this.blocking) return false;
 		if (pressed) this.press();
 		return true;
 	}
@@ -164,6 +175,10 @@ class DeathFrameView {
 	}
 
 	private press(): void {
+		if (this.sequencePress) {
+			this.sequencePress();
+			return;
+		}
 		const open = this.onPress;
 		if (!open) return;
 		this.clear();

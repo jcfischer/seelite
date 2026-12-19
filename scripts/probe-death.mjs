@@ -1000,6 +1000,7 @@ check(
 		ended.lastExit === "ship destroyed",
 	JSON.stringify(ended),
 );
+await bare.waitForSelector("[data-death-frame]");
 check(
 	"and the death frame waits before opening Commander",
 	ended.overlayBefore === false &&
@@ -1265,6 +1266,7 @@ for (const { label, flags, press, expectedLines, fault, dismiss } of [
 		await new Promise((done) => setTimeout(done, 100));
 		return { permadeath: g.permadeath, dead: g.dead, fault: g.saveFaultText() };
 	}, fault);
+	await ending.waitForSelector("[data-death-frame]");
 	await ending.evaluate(() => {
 		window.dispatchEvent(new Event("blur"));
 		window.dispatchEvent(new Event("focus"));
