@@ -847,6 +847,7 @@ import {
 	OPENING,
 	OPENING_SHOTS,
 	type OpeningKind,
+	type PilotFacts,
 	type OpeningOutcome,
 	OpeningRun,
 	type OpeningShot,
@@ -21701,7 +21702,11 @@ class Game {
 	 * pilot's hands are off the ship and only the skip key answers
 	 * (`openingActive`).
 	 */
-	beginOpening(kind: OpeningKind, watched: boolean): void {
+	beginOpening(
+		kind: OpeningKind,
+		watched: boolean,
+		restoredRegime?: PilotFacts["regime"],
+	): void {
 		const tradeId = this.world.system.contents.stations.find(
 			(s) => s.type === "trade",
 		)?.id;
@@ -21714,7 +21719,12 @@ class Game {
 		this.openingStationId = tradeId ?? null;
 		// A new game boots facing the trade station; the cruise tracks it.
 		this.targetId = tradeId ?? this.targetId;
-		this.opening = new OpeningRun(kind);
+		this.opening = new OpeningRun(
+			kind,
+			restoredRegime
+				? { ...this.openingSim.facts(), regime: restoredRegime }
+				: undefined,
+		);
 		this.openingAnchor = null;
 		if (watched) {
 			// Filmed from outside: the chase view's frame — the hull drawn, no
@@ -25631,7 +25641,7 @@ if (postcard) {
 				// Unreadable is not absent: leave the commander where it is.
 			}
 			if (openingOwedOnLoad({ ...commander, hasLastDocked }))
-				game.beginOpening("guided", false);
+				game.beginOpening("guided", false, plan.loaded.commander.flight.regime);
 			return;
 		}
 		const firstDay = firstDayAtBoot(plan, slot, query.has("guided"));

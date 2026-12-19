@@ -9,6 +9,75 @@ import {
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { openingFixture } from "./lib/opening-probe.mjs";
+import { installDeathFrameObserver } from "./lib/death-frame-probe.mjs";
+
+const resumedState = (page) =>
+	page.evaluate(async () => {
+		const g = window.__seelite;
+		for (let i = 0; i < 20; i++) g.step(g.units.MAX_DT);
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		const opening = g.openingReading();
+		return {
+			dead: g.dead,
+			deathFrame: !!document.querySelector("[data-death-frame]"),
+			deathFrames: window.__deathFrameHistory.insertions,
+			kind: opening.kind,
+			outcome: opening.lastOutcome,
+			dockPhase: g.dockPhase,
+			stationId: g.dock.stationId,
+			firstDay: g.firstDay,
+		};
+	});
+
+const survived = (s) =>
+	s.dead === false && !s.deathFrame && s.deathFrames === 0;
+
+async function reloadResumed(page, resumeUrl) {
+	await page.goto(resumeUrl);
+	await bootedGame(page, bootBudgetMs(page), { sky: false });
+	return resumedState(page);
+}
+
+async function ordinaryInFlightSave(page, resumeUrl) {
+	const ordinarySaved = await page.evaluate(async () => {
+		const g = window.__seelite;
+		g.launch();
+		for (let i = 0; i < 10000 && g.dockPhase !== "flying"; i++) {
+			g.skipDockTraversal();
+			g.step(g.units.MAX_DT);
+		}
+		const id = g.world.system.contents.stations.find(
+			(s) => s.type === "trade",
+		).id;
+		g.setThrottle(0);
+		g.saveFlush("quit");
+		await g.saveStore.settled();
+		const live = await g.save.backend.read("default", "live");
+		return {
+			dead: g.dead,
+			dockPhase: g.dockPhase,
+			dockedAt: live?.commander.dockedAt,
+			lastDocked: (await g.save.backend.read("default", "lastDocked")) !== null,
+			stationKm: g.dockingSnapshot(id).rangeKm,
+			vicinityKm: g.dockingVicinityKm,
+		};
+	});
+	const ordinaryLoaded = await reloadResumed(page, resumeUrl);
+	check(
+		"an ordinary guided in-flight save near a station reloads without opening placement",
+		ordinarySaved.dockedAt === null &&
+			ordinarySaved.dead === false &&
+			ordinarySaved.dockPhase === "flying" &&
+			ordinarySaved.lastDocked &&
+			ordinarySaved.stationKm < ordinarySaved.vicinityKm &&
+			survived(ordinaryLoaded) &&
+			ordinaryLoaded.dockPhase === "flying" &&
+			ordinaryLoaded.kind === null &&
+			ordinaryLoaded.outcome === null,
+		JSON.stringify({ ordinarySaved, ordinaryLoaded }),
+	);
+}
+
 const browser = await launchChromium();
 const { check, watch, exit } = tally();
 try {
@@ -28,6 +97,7 @@ try {
 		skippedEnd,
 		skippedRecord,
 	} = await openingFixture({ browser, check, watch });
+	const resumeUrl = gameUrl(origin, { seed: SEED, raider: "off" });
 	// ---------------------------------------------------------------------------
 	// Guided, skipped by the key halfway through
 	// ---------------------------------------------------------------------------
@@ -101,7 +171,8 @@ try {
 		const heldShot = await holdToShot(quit.page, shot, 1, { release: false });
 		const saved = await quit.page.evaluate(async () => {
 			const g = window.__seelite;
-			await g.saveFlush("quit");
+			g.saveFlush("quit");
+			await g.saveStore.settled();
 			const b = g.save.backend;
 			const live = await b.read("default", "live");
 			return {
@@ -111,22 +182,9 @@ try {
 			};
 		});
 		// The same save, booted again: a loaded commander, not a new game.
-		await quit.page.goto(gameUrl(origin, { seed: SEED, raider: "off" }));
-		// Read the opening outcome immediately; sky completion advances live flight.
-		await bootedGame(quit.page, bootBudgetMs(quit.page), { sky: false });
-		const resumed = await quit.page.evaluate(() => {
-			const g = window.__seelite;
-			return {
-				outcome: g.openingReading().lastOutcome,
-				dockPhase: g.dockPhase,
-				stationId: g.dock.stationId,
-				firstDay: g.firstDay,
-			};
-		});
+		await quit.page.addInitScript(installDeathFrameObserver);
+		const resumed = await reloadResumed(quit.page, resumeUrl);
 		const record = await lastDocked(quit.page);
-		// Which way it docks is named, not either-or (sage round 1 on #536): from
-		// mid-cruise the rest is flown; on the run-in, a cruise that close is
-		// refused and #530 D6's fallback places the ship.
 		const expected = shot === "cruise" ? "docked" : "fallback";
 		check(
 			shot === "cruise"
@@ -135,12 +193,15 @@ try {
 			saved.dockedAt === null &&
 				!saved.lastDocked &&
 				heldShot === shot &&
+				saved.regime === (shot === "cruise" ? "cruise" : "normal") &&
+				survived(resumed) &&
 				resumed.outcome === expected &&
 				resumed.dockPhase === "docked" &&
 				resumed.stationId === trade.id &&
 				record?.dockedAt === trade.key,
 			JSON.stringify({ heldShot, saved, resumed, record }),
 		);
+		if (shot === "dock") await ordinaryInFlightSave(quit.page, resumeUrl);
 		await quit.context.close();
 	}
 
