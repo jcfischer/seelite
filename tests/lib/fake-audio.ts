@@ -18,6 +18,9 @@ export class FakeParam {
 	setTargetAtTime(v: number, t: number) {
 		this.events.push(["target", v, t]);
 	}
+	cancelScheduledValues(t: number) {
+		this.events.push(["cancel", 0, t]);
+	}
 	/** The value the last scheduled event aims at, or `value` with none. */
 	get target(): number {
 		const last = this.events.at(-1);

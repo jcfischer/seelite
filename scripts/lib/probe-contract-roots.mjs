@@ -4,6 +4,13 @@
  * An unmapped source or new probe expands to the full suite.
  */
 const OWNERS = Object.freeze({
+	"probe-death-sequence.mjs": [
+		"scripts/probe-death-sequence.mjs",
+		"src/death-sequence.ts",
+		"src/death-frame-view.ts",
+		"src/kill-explosion.ts",
+		"src/kill-explosion-mesh.ts",
+	],
 	"probe-laser-origin.mjs": [
 		"scripts/probe-laser-origin.mjs",
 		"src/ship-mesh.ts",

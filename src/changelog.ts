@@ -29,6 +29,11 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
+		date: "2026-12-17",
+		text: "When your ship is lost, its panels go dark before you see the hull explode from outside; a fresh press skips to the dark frame.",
+		node: 1413,
+	},
+	{
 		date: "2026-12-16",
 		text: "After a ship is lost, the cause stays on a dark frame until the pilot wakes at a dock or opens Commander when no rescue comes.",
 		node: 1412,

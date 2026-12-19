@@ -130,6 +130,7 @@ export const FIXTURE = Object.freeze({
  */
 /** @type {Readonly<Record<number, string>>} */
 export const LEVERS = Object.freeze({
+	1413: "the pilot's lost hull exploding from outside before the dark frame",
 	1090: "the explosion a kill in combat ends in",
 	1198: "the Longwall's two-seat bridge, its mining faces, and each seat's eye",
 	1152: "the Drum scale detail and trade plate seam backing",
@@ -300,6 +301,7 @@ export const LEVERS = Object.freeze({
  *   where the sim left it and fires what its own Hull step fired.
  */
 export const SHOT_KINDS = Object.freeze([
+	"lost-ship",
 	"derelict",
 	"npc-jump",
 	"station-axis",
@@ -1310,6 +1312,12 @@ export const VIEWS = Object.freeze([
 		},
 	},
 	{
+		name: "lost-ship-explosion",
+		covers: [1413],
+		what: "The pilot's own courier exploding from outside, with the world held and the cabin dark.",
+		shot: { kind: "lost-ship", view: "chase" },
+	},
+	{
 		name: "raider-log",
 		covers: [324],
 		what: "Ten minutes after a kill, head turned to the Communications console: the raider log's destroyed and under-repair lines (#324 part d).",
@@ -2197,6 +2205,7 @@ export const OPENING_SHOT_NAMES = Object.freeze([
 ]);
 
 const SHOT_REQUIREMENTS = {
+	"lost-ship": (s) => s.view === "chase",
 	derelict: (s) => s.framing === undefined,
 	"npc-jump": (s) =>
 		(s.event === "arrival" || s.event === "departure") &&
