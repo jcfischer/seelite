@@ -642,6 +642,46 @@ describe("a shot starts on a step", () => {
 });
 
 describe("an opening a quit interrupted (the principal's ruling, 2026-09-26)", () => {
+	test("a restored run-in falls back before any order or flight step", () => {
+		const sim = new FakeSim();
+		const run = new OpeningRun("guided", sim.facts());
+		run.skip(sim);
+		expect(run.outcome).toBe("fallback");
+		expect(sim.steps).toBe(0);
+		expect(sim.log).toEqual([]);
+	});
+
+	test("a restored flight outside the vicinity still flies to the dock", () => {
+		const sim = new FakeSim();
+		const run = new OpeningRun("guided", {
+			...sim.facts(),
+			inVicinity: false,
+		});
+		run.skip(sim);
+		expect(run.outcome).toBe("docked");
+		expect(sim.dockPhase).toBe("docked");
+		expect(sim.steps).toBeGreaterThan(0);
+	});
+
+	test("a saved cruise inside the vicinity still flies after restoring to normal flight", () => {
+		const sim = new FakeSim();
+		const run = new OpeningRun("guided", {
+			...sim.facts(),
+			regime: "cruise",
+		});
+		run.skip(sim);
+		expect(run.outcome).toBe("docked");
+		expect(sim.dockPhase).toBe("docked");
+		expect(sim.steps).toBeGreaterThan(0);
+	});
+
+	test("a free opening does not place a restored nearby ship", () => {
+		const sim = new FakeSim();
+		const run = new OpeningRun("free", sim.facts());
+		run.skip(sim);
+		expect(run.outcome).toBe("flying");
+	});
+
 	test("a guided commander loaded in flight with no lastDocked flies the rest, skipped", () => {
 		expect(
 			openingOwedOnLoad({
