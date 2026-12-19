@@ -356,9 +356,20 @@ export class OpeningRun {
 	private budgetS = 0;
 	private stepsRun = 0;
 
-	constructor(kind: OpeningKind) {
+	constructor(
+		kind: OpeningKind,
+		restored?: Pick<PilotFacts, "regime" | "inVicinity">,
+	) {
 		this.kind = kind;
 		this.pilot = startPilot(kind);
+		if (
+			kind === "guided" &&
+			restored?.regime === "normal" &&
+			restored.inVicinity
+		) {
+			this.pilot.leg = "fallback";
+			this.shot = null;
+		}
 	}
 
 	get done(): boolean {
@@ -538,12 +549,11 @@ export function openingCaption(
  * ruling on #535, 2026-09-26). A quit during a guided opening saves the ship
  * mid-flight — mid-cruise, or on the run-in — before the dock has written
  * `lastDocked`, and a loaded commander sees no opening. So one that is guided,
- * not docked and has never docked flies the opening again, skipped, on load
- * — the whole script, from wherever the ship was saved, not a resume from the
- * leg it stopped in (sage round 3 on #536). From mid-cruise that flies on to a
- * dock (an engage while cruising is a no-op and the spool leg sees cruise);
- * from the run-in a cruise that close is refused and #530 D6's fallback places
- * the ship.
+ * not docked and has never docked completes the opening, skipped, on load.
+ * A saved cruise restores at rest and flies the whole script from that place,
+ * not from the leg it stopped in (sage round 3 on #536). A saved normal-flight
+ * run-in uses #530 D6's fallback before any flight step can replay the arrival
+ * and burn beside the station.
  *
  * The one other way to be guided, in flight and never docked is that fallback
  * failing too (`startDockedAtHome`'s own `giveUp`), and then every load tries

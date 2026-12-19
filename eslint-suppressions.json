@@ -1297,7 +1297,7 @@
   },
   "scripts/probe-opening.mjs": {
     "seelite/no-comments": {
-      "count": 36
+      "count": 32
     }
   },
   "scripts/probe-outfitting.mjs": {
