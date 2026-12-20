@@ -1,0 +1,201 @@
+import type { CarrierKey } from "./carrier-key";
+import { carrierManifest, type ManifestLine } from "./carrier-manifest";
+import { type SystemRecord } from "./galaxy";
+import { fittedCapacity } from "./loadout";
+import { npcFitSeed, npcLoadout } from "./npc-loadout";
+import {
+	projectSystemTrafficAuthority,
+	type SystemTrafficAuthorityInput,
+	type SystemTrafficProjection,
+} from "./station-route";
+import {
+	nextTrafficDepartureAtS,
+	TRAFFIC_MIN_DOCKED_S,
+	type TrafficActor,
+	trafficScheduleAt,
+} from "./station-traffic";
+import { generateContents } from "./system";
+import { flownVoyageOrdinal } from "./traffic-engagement";
+
+export interface FreighterLeg {
+	system: number;
+	systemName: string;
+	systemSeed: number;
+	from: string;
+	to: string;
+	destinationType: string;
+	key: CarrierKey;
+	instance: number;
+	voyage: number;
+	direction: "outbound" | "return";
+	scheduledDepartureAtS: number;
+	departureAtS: number;
+	arrivalAtS: number;
+	completedAtS: number;
+	homeBerthId?: string;
+	manifest: readonly ManifestLine[];
+}
+
+export function freighterManifest(
+	record: SystemRecord,
+	actor: TrafficActor,
+	instance: number,
+	voyage: number,
+) {
+	return carrierManifest(record.seed, actor.key, instance, voyage, {
+		holdT: fittedCapacity(
+			actor.hullId,
+			npcLoadout(actor.hullId, npcFitSeed(record.seed, actor.key, instance)),
+		).holdT,
+		government: record.government,
+	});
+}
+
+function toLeg(
+	route: SystemTrafficProjection,
+	ctx: {
+		record: SystemRecord;
+		actor: TrafficActor;
+		instance: number;
+		voyage: number;
+		departureAtS: number;
+		outboundDestination: string | undefined;
+		stations: ReturnType<typeof generateContents>["stations"];
+	},
+): FreighterLeg | undefined {
+	const {
+		record,
+		actor,
+		instance,
+		voyage,
+		departureAtS,
+		outboundDestination,
+		stations,
+	} = ctx;
+	const flownVoyage = flownVoyageOrdinal(route, voyage);
+	if (
+		route.visitAwayOrdinal === undefined ||
+		flownVoyage !== voyage ||
+		route.key !== actor.key
+	)
+		throw new Error(`missing production manifest/route join: ${actor.key}`);
+	if (route.phase !== "docked-away" && route.phase !== "parked-home") return;
+	if (
+		route.completedAtS === undefined ||
+		route.arrivalStartedAtS === undefined ||
+		route.departureStartedAtS === undefined ||
+		!route.terminalStationId
+	)
+		return;
+	const direction = route.phase === "docked-away" ? "outbound" : "return";
+	const to = route.terminalStationId;
+	const station = stations.find((s) => s.id === to);
+	if (!station) throw new Error(`missing production station join: ${to}`);
+	const from =
+		direction === "outbound" ? actor.homeStationId : outboundDestination;
+	if (!from) throw new Error(`missing production outbound join: ${actor.key}`);
+	return {
+		system: record.index,
+		systemName: record.name,
+		systemSeed: record.seed,
+		from,
+		to,
+		destinationType: station.type,
+		key: actor.key,
+		instance,
+		voyage: flownVoyage,
+		direction,
+		scheduledDepartureAtS: departureAtS,
+		departureAtS: route.departureStartedAtS,
+		arrivalAtS: route.arrivalStartedAtS,
+		completedAtS: route.completedAtS,
+		homeBerthId: route.visitHomeBerthId,
+		manifest: freighterManifest(record, actor, instance, flownVoyage),
+	};
+}
+
+export function flyFreighter(
+	record: SystemRecord,
+	actor: TrafficActor,
+	roundTrips: number,
+	options: { instance?: number; searchStartAtS?: number } = {},
+) {
+	const stations = generateContents(record).stations;
+	const legs: FreighterLeg[] = [];
+	const instance = options.instance ?? 0;
+	const start = options.searchStartAtS ?? 0;
+	const cycle = Math.max(
+		0,
+		Math.floor((start - actor.schedule.departureAtS) / actor.schedule.cycleS),
+	);
+	let readyAtS = actor.schedule.departureAtS + cycle * actor.schedule.cycleS;
+	let skippedIntervals = 0;
+	let abstractTrips = 0;
+	let previousVoyage: number | undefined;
+	let homeBerthId: string | undefined;
+	for (let trip = 0; trip < roundTrips; trip++) {
+		const departureAtS = nextTrafficDepartureAtS(actor.schedule, readyAtS);
+		const schedule = trafficScheduleAt(actor, departureAtS + 1e-7);
+		const voyage = schedule.awayOrdinal;
+		if (previousVoyage !== undefined)
+			skippedIntervals += voyage - previousVoyage - 1;
+		previousVoyage = voyage;
+		const activeVisit: NonNullable<SystemTrafficAuthorityInput["activeVisit"]> =
+			{
+				departureAtS,
+				launchReadyAtS: departureAtS,
+				awayOrdinal: voyage,
+				homeBerthId,
+			};
+		const cruiseCache = new Map();
+		const project = (gameTime: number) =>
+			projectSystemTrafficAuthority({
+				record,
+				actor,
+				gameTime,
+				activeVisit,
+				cruiseCache,
+			});
+		let route = project(departureAtS + actor.schedule.awayS - 1e-7);
+		let outboundDestination = route.destinationStationId ?? undefined;
+		const context = { record, actor, instance, voyage, departureAtS, stations };
+		const seen = new Set<string>();
+
+		const initial = toLeg(route, { ...context, outboundDestination });
+		if (initial) {
+			legs.push(initial);
+			seen.add(initial.direction);
+			if (initial.direction === "outbound") outboundDestination = initial.to;
+		}
+		const limit = departureAtS + 86400;
+		const sampleS = TRAFFIC_MIN_DOCKED_S / 2;
+		for (
+			let t = departureAtS + actor.schedule.awayS;
+			t <= limit;
+			t += sampleS
+		) {
+			route = project(t);
+
+			const leg = toLeg(route, { ...context, outboundDestination });
+			if (leg && !seen.has(leg.direction)) {
+				legs.push(leg);
+				seen.add(leg.direction);
+				if (leg.direction === "outbound") outboundDestination = leg.to;
+			}
+			if (route.phase === "parked-home" && route.completedAtS !== undefined)
+				break;
+			if (t + sampleS > limit)
+				throw new Error(
+					`unfinished physical visit after one day: ${actor.key} voyage ${voyage} phase ${route.phase}`,
+				);
+		}
+		if (seen.size === 0) abstractTrips++;
+		else if (seen.size !== 2)
+			throw new Error(
+				`incomplete round trip leg collection: ${actor.key} voyage ${voyage}`,
+			);
+		readyAtS = route.completedAtS! + TRAFFIC_MIN_DOCKED_S;
+		homeBerthId = route.berthId ?? undefined;
+	}
+	return { legs, skippedIntervals, abstractTrips };
+}
