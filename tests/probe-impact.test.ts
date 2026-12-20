@@ -267,6 +267,52 @@ describe("production contract ownership", () => {
 		expect(slice).toEqual(impact(["src/market.ts"]).probes!);
 		expect(slice).toContain("probe-market-shelf.mjs");
 	});
+	test("the death presentation, moved out of Game, selects the death probes and smoke, not the suite (node #1475)", () => {
+		const selected = impact(["src/death-presentation.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-death-sequence.mjs",
+			"probe-death.mjs",
+			"probe-death-wreck.mjs",
+			"probe-eject.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
+	});
+	test("the refinery desk, moved out of Game, selects exactly the refinery contracts and smoke (node #1478)", () => {
+		const selected = impact(["src/refinery-desk.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-refinery-jobs.mjs",
+			"probe-refinery-quote.mjs",
+			"probe-refinery-collection.mjs",
+			"probe-mining-release.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
+	});
+	test("the eject control, moved out of Game, selects exactly the eject contracts and smoke (node #1482)", () => {
+		const selected = impact(["src/eject-control.ts"]).probes!;
+		for (const probe of [...SMOKE_PROBES, "probe-eject.mjs", "probe-death.mjs"])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 2);
+	});
+	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
+		const selected = impact(["src/requests.ts"]).probes!;
+		expect(selected).toContain("probe-requests.mjs");
+		for (const probe of SMOKE_PROBES) expect(selected).toContain(probe);
+		expect(selected).not.toContain("probe-laser-origin.mjs");
+		expect(selected.length).toBeLessThan(inventory.length / 2);
+	});
+	test("a change to a shared boot root itself selects every game probe (node #1473)", () => {
+		const live = inventory.filter((probe) =>
+			contractRoots(probe, []).includes("src/save-store.ts"),
+		);
+		expect(live.length).toBeGreaterThan(inventory.length / 2);
+		const selected = impact(["src/save-store.ts"]).probes!;
+		for (const probe of live) expect(selected).toContain(probe);
+		expect(selected).not.toContain("probe-music.mjs");
+	});
 	test("new ownerless sources and catalog drift expand coverage", () => {
 		expect(impact(["src/unknown.ts"]).probes).toBeUndefined();
 		expect(

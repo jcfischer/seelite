@@ -22,7 +22,7 @@ No source file is edited or restored by the runner. Stryker instruments its
 temporary sandbox and removes it even on failure.
 
 `MUTATION_CONCURRENCY` sets a positive integer worker count (default `1`). CI
-uses `2`; each worker runs tests in its own Stryker sandbox. The real CLI
+uses `4`, one per runner vCPU; each worker runs tests in its own Stryker sandbox. The real CLI
 control exercises both surviving and killed mutants with two workers. Tests
 that reach resources outside their sandbox may still need a serial local run.
 
@@ -44,7 +44,9 @@ do not import the source are not selected. `tests/mutation-changed.test.ts`
 exercises the boundary and selection.
 
 The command runner uses `coverageAnalysis: "off"`: each mutant runs that file's
-selected tests once, with no per-test coverage claim. A survivor can reveal a
+selected tests once, with no per-test coverage claim. `bun test --bail` stops a
+mutant's run at its first failing test; that mutant is killed either way, and a
+survivor still runs every selected test. A survivor can reveal a
 gap in the selected tests even if an unselected test would kill it. Inspect it
 before calling it a defect. A verified equivalent may be annotated:
 
@@ -69,9 +71,25 @@ PR head with full history and uses Node 22. **It is blocking** (principal's
 ruling, 2026-11-28): a survivor, a failed run, or a cancellation turns the PR's
 CI red, and no PR merges on a red `mutation-changed`. Ranger's merge gate
 already treated it that way. The build/deploy jobs do not depend on it. Reports upload even when mutation
-testing fails. A 30-minute job limit bounds cost; cancellation or timeout is an
-incomplete measurement, not a clean mutation result, so it blocks too. Stryker stops a mutant
-after 1.5 times the dry run plus 10 s and counts it as detected. A mutant that
+testing fails. A 45-minute job limit bounds cost; cancellation or timeout is an
+incomplete measurement, not a clean mutation result, so it blocks too.
+
+Node #1480 bounds the job by that limit. `MUTATION_SHARD` (`index/total`)
+deals the mutable files across four matrix jobs, heaviest changed-line count
+first to the least-loaded shard, so up to four changed files each get a runner
+of their own, and each job uploads
+`mutation-changed-<shard>`. `MUTATION_BUDGET_MINUTES` (40 in CI) stops the run
+before the job limit: Stryker is killed with its process group, and the file it
+was in and every file not started fail by name ("not covered, the mutation
+budget ran out"). A run that did not cover every owned file never passes, and
+the job ends `failure`, not `cancelled`, so it is a red a worker can act on. Stryker stops a mutant
+after 1.5 times the dry run plus 10 s and counts it as detected. Its dry run runs
+alone while mutants run `MUTATION_CONCURRENCY` at once, so the script first
+times the selected tests alone and then with that many copies at once, and
+multiplies the 1.5 by the slowdown (never below 1). Without it, two survivors of
+PR #1477 that run 1.10x and 1.21x the dry run alone timed out on a runner at four
+workers and counted as detected (node #1480: run 50646574777 before the scaling,
+50648834985 after it, figures on PR #1481). A mutant that
 disables a search guard, such as `BRANCH_LIMIT` in `src/arcs.ts`, runs until
 that limit, so a larger allowance spends the job's budget on those mutants:
 with 60 s, PR #1349's 26 timeouts used about 14 of a 22-minute local run, and

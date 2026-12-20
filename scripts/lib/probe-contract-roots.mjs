@@ -6,6 +6,7 @@
 const OWNERS = Object.freeze({
 	"probe-death-sequence.mjs": [
 		"scripts/probe-death-sequence.mjs",
+		"src/death-presentation.ts",
 		"src/death-sequence.ts",
 		"src/death-frame-view.ts",
 		"src/kill-explosion.ts",
@@ -51,6 +52,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-jobs.mjs": [
 		"scripts/probe-refinery-jobs.mjs",
+		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
 		"src/refinery-pricing.ts",
@@ -62,11 +64,13 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-quote.mjs": [
 		"scripts/probe-refinery-quote.mjs",
+		"src/refinery-desk.ts",
 		"src/live-cockpit.ts",
 		"src/station-console.ts",
 	],
 	"probe-refinery-collection.mjs": [
 		"scripts/probe-refinery-collection.mjs",
+		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
 		"src/refinery-pricing.ts",
@@ -121,6 +125,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-release.mjs": [
 		"scripts/probe-mining-release.mjs",
+		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/loadout.ts",
 		"src/rock-survey.ts",
@@ -309,11 +314,14 @@ const OWNERS = Object.freeze({
 	"probe-death-wreck.mjs": [
 		"scripts/probe-death-wreck.mjs",
 		"src/death-wreck.ts",
+		"src/death-presentation.ts",
 	],
 	"probe-death.mjs": [
 		"scripts/probe-death.mjs",
+		"src/eject-control.ts",
 		"src/death-checkpoint.ts",
 		"src/death-cost.ts",
+		"src/death-presentation.ts",
 	],
 	"probe-derelict.mjs": ["scripts/probe-derelict.mjs", "src/derelict.ts"],
 	"probe-derived-names.mjs": [
@@ -351,7 +359,12 @@ const OWNERS = Object.freeze({
 		"src/fire-group.ts",
 	],
 	"probe-duel-hud.mjs": ["scripts/probe-duel-hud.mjs", "src/duel-hud.ts"],
-	"probe-eject.mjs": ["scripts/probe-eject.mjs", "src/eject.ts"],
+	"probe-eject.mjs": [
+		"scripts/probe-eject.mjs",
+		"src/eject-control.ts",
+		"src/eject.ts",
+		"src/death-presentation.ts",
+	],
 	"probe-scoop-migration.mjs": [
 		"scripts/probe-scoop-migration.mjs",
 		"src/cargo-notice.ts",
@@ -803,7 +816,8 @@ export const MAIN_METHOD_CALLERS = Object.freeze({
 // is deliberately excluded from the import closure. Standalone pages/offline
 // synthesis retain their own roots.
 const STANDALONE_PROBES = new Set(["probe-music.mjs", "probe-public-site.mjs"]);
-const LIVE_ROOTS = [
+/** The shared boot set: a change to one of these files reaches every game probe; what they import does not (node #1473). */
+export const LIVE_ROOTS = Object.freeze([
 	"src/boot-system.ts",
 	"src/boot-mode.ts",
 	"src/save-store.ts",
@@ -817,7 +831,7 @@ const LIVE_ROOTS = [
 	"src/planet-surface.ts",
 	"src/interior-install.ts",
 	"src/opening.ts",
-];
+]);
 /** New contracts inherit shared game dependencies until explicitly reviewed standalone. */
 export function contractRoots(file, roots) {
 	return Object.freeze([
@@ -826,11 +840,17 @@ export function contractRoots(file, roots) {
 	]);
 }
 
-export const PROBE_ROOTS = Object.freeze(
-	Object.fromEntries(
-		Object.entries(OWNERS).map(([file, roots]) => [
-			file,
-			contractRoots(file, roots),
-		]),
-	),
-);
+const mapOwners = (rootsFor) =>
+	Object.freeze(
+		Object.fromEntries(
+			Object.entries(OWNERS).map(([file, roots]) => [
+				file,
+				rootsFor(file, roots),
+			]),
+		),
+	);
+
+/** Each probe's own reviewed roots, without the shared boot set: the import closure that selects it (node #1473). */
+export const OWN_ROOTS = mapOwners((_file, roots) => Object.freeze([...roots]));
+
+export const PROBE_ROOTS = mapOwners(contractRoots);

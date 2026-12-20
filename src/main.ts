@@ -14,7 +14,7 @@ import {
 } from "./cockpit-eye";
 import { cockpitHullBlocker } from "./cockpit-hull-rays";
 import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
-import { accountOf, displayAmount, withAccount } from "./commodity-pools";
+import { accountOf, withAccount } from "./commodity-pools";
 import {
 	type DepositKey,
 	type DepositRow,
@@ -114,7 +114,7 @@ import {
 	npcFittingDrop,
 	npcLoadout,
 } from "./npc-loadout";
-import { GRADE_NAME, oreCargoName, oreGood, oreTonnes } from "./ore-goods";
+import { GRADE_NAME, oreCargoName, oreTonnes } from "./ore-goods";
 import { outfittingScreen } from "./outfitting";
 import { selectRaiderFit } from "./raider-strength-match";
 import { dropFittingCanister } from "./raider-wreck";
@@ -429,8 +429,6 @@ import {
 } from "./cockpit-surface";
 import {
 	hullBox,
-	pairSeparation,
-	solidReach,
 	impactDamage,
 	type Primitive,
 	RESTITUTION,
@@ -521,9 +519,7 @@ import {
 	type DestructionCause,
 	type DeathWake,
 	destructionText,
-	ejectWarningDue,
 	ejectWarningText,
-	stepEjectWarning,
 	wakeText,
 } from "./death-cost";
 import { tetherOffset, tetherPose } from "./derelict";
@@ -625,14 +621,12 @@ import {
 	EJECT_DOCKED_SENTENCE,
 	EJECT_IDLE,
 	EJECT_REFUSED_S,
-	EJECT_REFUSED_TEXT,
 	type EjectHold,
 	ejectArming,
 	ejectArmingText,
-	ejectRefusal,
 	idleEjectHold,
-	stepEjectControl,
 } from "./eject";
+import { EjectControl } from "./eject-control";
 import {
 	defenderEncounter,
 	type Encounter,
@@ -643,7 +637,6 @@ import {
 	scheduleEncounter,
 	stepEncounter,
 } from "./encounter";
-import { money } from "./exact-amount";
 import {
 	cruiseSpeedShare,
 	type FlightSoundState,
@@ -749,7 +742,7 @@ import {
 	spoken,
 	targetPrompt,
 } from "./key-names";
-import { type KillExplosion, explosionCloudKm } from "./kill-explosion";
+import type { KillExplosion } from "./kill-explosion";
 import {
 	buildKillExplosions,
 	type KillExplosions,
@@ -961,18 +954,7 @@ import {
 	scoopAttempt,
 	stepCanisters,
 } from "./raider-wreck";
-import {
-	productUnits,
-	type RefineryQueue,
-	type RefineryQuote,
-	refineryCollectable,
-	refineryFinished,
-} from "./refinery";
-import {
-	collectRefineryEnvelope,
-	refineryQuoteAt,
-	submitRefineryEnvelope,
-} from "./refinery-pricing";
+import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import {
 	answerHit,
@@ -1085,7 +1067,6 @@ import {
 	type World,
 	type WorldPlane,
 	worldStarts,
-	worldSolids,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
 import type { StationInterior } from "./station-interior";
@@ -1341,12 +1322,8 @@ import {
 	easeBeta,
 	LIGHT_SHIFT_GLSL,
 } from "./light-shift";
-import type {
-	FirstDayPanel,
-	RefineryConsole,
-	RefineryJobRow,
-} from "./live-cockpit";
-import { commodity, ESCAPE_POD, marketEpoch, marketStationOf } from "./market";
+import type { FirstDayPanel } from "./live-cockpit";
+import { ESCAPE_POD, marketEpoch, marketStationOf } from "./market";
 import { exposeMarketLaw } from "./market-probe-hook";
 import {
 	deathFrame,
@@ -1354,12 +1331,8 @@ import {
 	type DeathFrameOutcome,
 } from "./death-frame";
 import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
-import {
-	type DeathCamera,
-	DeathSequence,
-	deathCamera,
-	ejectCamera,
-} from "./death-sequence";
+import { DeathPresentation, lostShipCamera } from "./death-presentation";
+import type { DeathSequence } from "./death-sequence";
 import {
 	loadingPanel,
 	loadRelay,
@@ -1435,7 +1408,6 @@ import {
 import * as units from "./units";
 import {
 	add,
-	cross,
 	dot,
 	length,
 	normalizeOr,
@@ -1463,7 +1435,6 @@ import {
 	type TransitionEvent,
 	visit,
 	type WorldState,
-	withRefineryQueue,
 } from "./world-state";
 
 /** #408 D1: where a guided start asks for clearance — outside the docking
@@ -3058,82 +3029,36 @@ class Game {
 		| null = null;
 	/** Set when the hull reaches zero. The clock holds from then on. */
 	dead = false;
-	deathSequence: DeathSequence | null = null;
-	deathWriteSettled = false;
-	private deathFinish: (() => void) | null = null;
-	private deathVeil: HTMLDivElement | null = null;
-	private readonly deathExplosions = buildKillExplosions();
-	private deathExploded = false;
-	private deathLastTime = 0;
-
-	private deathCameraFor(
-		destruction?: DestructionCause,
-		cause: DeathCause = "destroyed",
-	): DeathCamera | null {
-		const pos = { ...this.world.ship.pos };
-		const at = this.world.gameTime;
-		const reach = HULL_REACH_KM[this.flownHull];
-		const clock = { fromTime: at, toTime: at };
-		const fleet = this.fleetOf(0).map((ship) => ({
-			id: ship.id,
-			motion: ship.motion,
-		}));
-		const solids = worldSolids(
-			this.world.system,
-			{ start: pos, end: pos, reachKm: 2 * explosionCloudKm(reach) + 0.02 },
-			worldStarts(this.world.system, at, [...this.derelictSolids(0), ...fleet]),
-			clock,
-			{ rocks: true },
-		).motions;
-		const clear = (eye: Vec3, start: Vec3 = eye) => {
-			const delta = sub(eye, start);
-			const direction = normalizeOr(delta, v3(0, 0, -1));
-			const reference =
-				Math.abs(direction.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0);
-			const right = normalizeOr(cross(direction, reference), v3(1, 0, 0));
-			const up = cross(right, direction);
-			const path = hullBox(
-				{ beamKm: 0.004, heightKm: 0.004, lengthKm: length(delta) + 0.004 },
-				{ rightKm: 0, upKm: 0, foreKm: 0 },
-			);
-			const pose = shipPose(add(start, scale(delta, 0.5)), direction, up);
-			return solids.every((solid) => {
-				const primitives: readonly Primitive[] =
-					"pieces" in solid
-						? [
-								{
-									kind: "sphere",
-									centre: v3(0, 0, 0),
-									radiusKm: solidReach(solid) + 0.01,
-								},
-							]
-						: solid.primitives;
-				return primitives.every(
-					(primitive) =>
-						!pairSeparation(path, pose, primitive, solid.end).overlap,
-				);
-			});
-		};
-		const struck =
-			(destruction?.kind === "body-collision" ||
-				destruction?.kind === "ship-collision") &&
-			this.lastCollisionImpact
-				? (this.world.system.byId.get(this.lastCollisionImpact.bodyId)?.pos ??
-					fleet.find((ship) => ship.id === this.lastCollisionImpact?.bodyId)
-						?.motion.end.origin)
-				: undefined;
-		const cameraFor = cause === "eject" ? ejectCamera : deathCamera;
-		return cameraFor(
-			{
-				pos,
-				reachKm: reach,
-				right: cross(this.nose(), this.shipUp()),
-				up: this.shipUp(),
-				back: scale(this.nose(), -1),
-				struckPos: struck,
-			},
-			clear,
-		);
+	private readonly death = new DeathPresentation({
+		attach: (object) => this.nearScene.add(object),
+		blackOutCabin: () => this.blackOutCabin(),
+		play: (cue) => this.play(cue),
+		reconcilePointerLock: () => this.reconcilePointerLock(),
+		showOutside: () => {
+			this.view = "chase";
+		},
+		ship: () => ({
+			pos: this.world.ship.pos,
+			reachKm: HULL_REACH_KM[this.flownHull],
+		}),
+		goDark: () => {
+			this.audio.silence();
+			this.music.send({ type: "stop", at: "now", fadeS: 0 });
+			this.killExplosions.clear();
+			this.shipMesh.visible = false;
+		},
+	});
+	get deathSequence(): DeathSequence | null {
+		return this.death.sequence;
+	}
+	get deathWriteSettled(): boolean {
+		return this.death.writeSettled;
+	}
+	set deathWriteSettled(settled: boolean) {
+		this.death.writeSettled = settled;
+	}
+	private get deathExplosions() {
+		return this.death.explosions;
 	}
 
 	private blackOutCabin(): void {
@@ -3156,74 +3081,26 @@ class Game {
 		destruction?: DestructionCause,
 		cause: DeathCause = "destroyed",
 	): Promise<void> {
-		this.deathSequence = new DeathSequence(
-			this.deathCameraFor(destruction, cause),
+		const fleet = this.fleetOf(0).map((ship) => ({
+			id: ship.id,
+			motion: ship.motion,
+		}));
+		const camera = lostShipCamera(
+			{
+				system: this.world.system,
+				gameTime: this.world.gameTime,
+				pos: { ...this.world.ship.pos },
+				reachKm: HULL_REACH_KM[this.flownHull],
+				nose: this.nose(),
+				up: this.shipUp(),
+				wrecks: this.derelictSolids(0),
+				fleet,
+				impactBodyId: this.lastCollisionImpact?.bodyId,
+			},
+			destruction,
 			cause,
 		);
-		if (cause === "eject") this.play({ kind: "cruiseDrop" });
-		this.blackOutCabin();
-		this.nearScene.add(this.deathExplosions.object);
-		const veil = document.createElement("div");
-		veil.dataset.deathSequence = "power-loss";
-		veil.style.cssText =
-			"position:fixed;inset:0;z-index:9999;pointer-events:none;background:white;opacity:1";
-		veil.style.opacity = String(this.deathSequence.flash);
-		document.body.append(veil);
-		this.deathVeil = veil;
-		deathFrameView.sequenceInput(() => this.tickDeathSequence(true));
-		this.reconcilePointerLock();
-		this.deathLastTime = performance.now();
-		return new Promise((resolve) => {
-			this.deathFinish = resolve;
-		});
-	}
-
-	private tickDeathSequence(press = false): void {
-		if (!this.deathFinish) return;
-		const now = performance.now();
-		const dt = Math.max(0, (now - this.deathLastTime) / 1000);
-		this.deathLastTime = now;
-		this.stepDeathSequence(dt);
-		if (press) this.stepDeathSequence(0, true);
-	}
-
-	private stepDeathSequence(dt: number, press = false): void {
-		const run = this.deathSequence;
-		if (!run || !this.deathFinish) return;
-		run.frame(dt, this.deathWriteSettled, press);
-		if (run.beat === "outside") this.view = "chase";
-		if (run.exploding && !this.deathExploded) {
-			this.deathExploded = true;
-			this.deathExplosions.start({
-				key: "lost-player",
-				at: 0,
-				pos: { ...this.world.ship.pos },
-				vel: v3(0, 0, 0),
-				reachKm: HULL_REACH_KM[this.flownHull],
-			});
-			this.play({ kind: "explosion" });
-		}
-		if (this.deathVeil) {
-			this.deathVeil.dataset.deathSequence = run.beat;
-			this.deathVeil.style.background =
-				run.beat === "power-loss" ? "white" : "black";
-			this.deathVeil.style.opacity = String(
-				run.beat === "power-loss" ? run.flash : run.fade,
-			);
-		}
-		if (run.beat !== "dark") return;
-		this.audio.silence();
-		this.music.send({ type: "stop", at: "now", fadeS: 0 });
-		this.deathExplosions.clear();
-		this.deathExplosions.object.removeFromParent();
-		this.killExplosions.clear();
-		this.shipMesh.visible = false;
-		this.deathVeil?.remove();
-		this.deathVeil = null;
-		deathFrameView.sequenceInput(null);
-		const finish = this.deathFinish;
-		this.deathFinish = null;
-		finish();
+		return this.death.begin(camera, cause);
 	}
 	/** The Commander overlay, once the boot has mounted it (§11). */
 	commanderOverlay: CommanderOverlayHandle | null = null;
@@ -3241,12 +3118,37 @@ class Game {
 	private stationConsoleRevision = 0;
 	private stationServicesKey = "";
 	private txSeq = 0;
-	private refineryView: "submit" | "jobs" = "submit";
-	private refineryGood = "";
-	private refineryTonnes = 1;
-	private refineryQuote: RefineryQuote | null = null;
-	private refinerySaving = false;
-	private refineryNotice: string | null = null;
+	private readonly refinery = new RefineryDesk({
+		dock: () => this.dockedStationContext(),
+		world: () => this.commerceWorld,
+		gameTime: () => this.world.gameTime,
+		cargo: () => this.commander.cargo,
+		commanderRecord: () => this.commanderRecord(),
+		saveStore: () => this.saveStore,
+		txSeq: () => this.txSeq,
+		setTxSeq: (txSeq) => {
+			this.txSeq = txSeq;
+		},
+		adopt: (world, commander) =>
+			this.adopt(
+				"refinery",
+				{ holdings: { ...this.holdings(), commander }, world },
+				null,
+			),
+		refresh: () => this.updateCockpit(),
+	});
+	get refineryView(): RefineryDesk["view"] {
+		return this.refinery.view;
+	}
+	set refineryView(view: RefineryDesk["view"]) {
+		this.refinery.view = view;
+	}
+	get refinerySaving(): boolean {
+		return this.refinery.saving;
+	}
+	get refineryNotice(): string | null {
+		return this.refinery.notice;
+	}
 	/**
 	 * What the till last said when it said no (#443).
 	 *
@@ -3693,36 +3595,58 @@ class Game {
 	 *  beside the canisters rather than searched for in the contact list, which
 	 *  only selection and the scanner read. */
 	private readonly cargoContacts = new Map<string, DisplayContact>();
-	/** The eject control's progress through the hold it is in (node #703). */
-	ejectHold: EjectHold = EJECT_IDLE;
-	/**
-	 * Whether the window has focus, as its `blur` and `focus` events say (sage
-	 * round 9). The eject arms only while it does, from either device: a pad // glossary-ignore: pad
-	 * is polled whether the window has focus or not, so a `home` held through
-	 * a switch to another window went on filling and fired there. The game
-	 * treats the window as focused until a `blur` says otherwise.
-	 */
-	windowFocused = true;
-	/**
-	 * How many ejects the control has fired, and the last one (node #703): the
-	 * game clock it fired at, and the page's `performance.now()`, which is the
-	 * clock a probe can read a keydown against.
-	 *
-	 * What an eject does — the pod, the empty hold, the wake at the launch
-	 * station — is #660 D2's, built by node #704 behind `eject()`, which also
-	 * counts it here. A count and the last one rather than a list,
-	 * because a list kept for a whole session grows with every hold (sage round
-	 * 1), and no reader wants more than these two.
-	 */
-	ejectCount = 0;
-	lastEject: { gameTime: number; atMs: number } | null = null;
-	/** #660 D12: whether the eject warning stands this frame, and whether its
-	 *  voice line has been said since it last lapsed (`stepEjectWarning`). */
-	ejectWarningDue = false;
-	private ejectWarningSpoken = false;
-	/** How many times the warning's voice line has been asked for, for a
-	 *  probe to count crossings by (`stepEjectWarning`). */
-	ejectWarningsSaid = 0;
+	private readonly ejectControl = new EjectControl({
+		refused: () => this.leg.ejectRefused,
+		setRefused: (row) => {
+			this.leg.ejectRefused = row;
+		},
+		phase: () => this.dock.phase,
+		openingActive: () => this.openingActive,
+		headTurned: () => this.view === "cockpit" && this.headLook !== "forward",
+		held: () =>
+			this.held("fly.eject") || padEjectHeld(this.padFrame, this.padContext()),
+		down: () => this.ejectDown(),
+		podFitted: () => fitted(this.commander.loadout, ESCAPE_POD),
+		permadeath: () => this.permadeath,
+		alive: () => !this.dead && isAlive(this.condition),
+		hull: () => this.condition.hull,
+		hostileDamagePerS: () => this.hostileDamagePerS(),
+		refuseDocked: () => {
+			this.stationConsoleMessage = EJECT_DOCKED_SENTENCE;
+			this.updateCockpit();
+		},
+		warn: () => {
+			this.consoleNotify("bad");
+			this.sayComms(ejectWarningLine(spoken(this.bindings, "fly.eject")));
+		},
+		dead: () => this.dead,
+		gameTime: () => this.world.gameTime,
+		now: () => performance.now(),
+		launchPod: () => {
+			this.dead = true;
+			this.clockHeld = true;
+			this.leg.lastExit = "escape pod launched";
+			void this.onDeath?.("eject");
+		},
+	});
+	get ejectHold(): EjectHold {
+		return this.ejectControl.hold;
+	}
+	set ejectHold(hold: EjectHold) {
+		this.ejectControl.hold = hold;
+	}
+	get ejectCount(): number {
+		return this.ejectControl.count;
+	}
+	get lastEject(): EjectControl["last"] {
+		return this.ejectControl.last;
+	}
+	get ejectWarningDue(): boolean {
+		return this.ejectControl.warningDue;
+	}
+	get ejectWarningsSaid(): number {
+		return this.ejectControl.warningsSaid;
+	}
 	/** The tracer's geometry and pacing, for a probe to read rather than
 	 *  restate. The ports are the flown hull's, one per gun (#607). */
 	get gunTracer() {
@@ -5177,18 +5101,10 @@ class Game {
 			},
 			onRequestAction: (action, id) =>
 				this.consolePress(this.actOnRequest(action, id)),
-			onRefineryAction: (action) => this.refineryAction(action),
-			onRefineryCollect: (product) => void this.collectRefinery(product),
-			onRefineryGood: (good) => {
-				this.refineryGood = good;
-				this.refineryQuote = null;
-				this.refineryNotice = null;
-				this.updateCockpit();
-			},
-			onRefineryTonnes: (tonnes) => {
-				if (Number.isSafeInteger(tonnes) && tonnes >= 1)
-					this.refineryTonnes = tonnes;
-			},
+			onRefineryAction: (action) => this.refinery.action(action),
+			onRefineryCollect: (product) => void this.refinery.collect(product),
+			onRefineryGood: (good) => this.refinery.chooseGood(good),
+			onRefineryTonnes: (tonnes) => this.refinery.setTonnes(tonnes),
 			onStationAction: (type, name) => {
 				this.outfittingCandidate = "";
 				if (type === "buy-module") {
@@ -5428,9 +5344,9 @@ class Game {
 		// down survives the tab switch.
 		window.addEventListener("blur", () => {
 			this.mouseFiring = false;
-			this.loseEjectFocus();
+			this.ejectControl.loseFocus();
 		});
-		window.addEventListener("focus", () => this.regainEjectFocus());
+		window.addEventListener("focus", () => this.ejectControl.regainFocus());
 		// **A key unlocks the sound as well as a click**, because #283's pad
 		// notice tells the player so: "press any key or click once to enable
 		// sound". Only the pointer path existed, so a player who did what the
@@ -14861,95 +14777,6 @@ class Game {
 		else this.launch();
 	}
 
-	/**
-	 * One frame of the eject control (node #703, on #660 D4 and D5).
-	 *
-	 * The keyboard's held key or the pad's `home`, through `eject.ts`'s hold: // glossary-ignore: pad
-	 * a refusal on the first frame the control is down, an eject on the frame
-	 * the hold completes. **Every phase**, because two of the refusals are
-	 * docked and on the rails, where `step` returns before its flight tail.
-	 *
-	 * **Not during the opening**: #530 D2 rules that nothing a pilot presses
-	 * there makes a watched run differ from a skipped one, so the control is
-	 * idle and says nothing — the same answer `command` gives every other key. // glossary-ignore: Command
-	 *
-	 * **Nor with the head turned to a side console** (sage round 2). The hold's
-	 * fill on the glass *is* the confirm, and a turned head has no glass: the
-	 * console replaces it (`flightGlassShown`) and stacks above the overlay,
-	 * so a hold there would arm and complete unseen. That is why the eject is
-	 * not one of #283's flight keys that stay live under a turned head — it
-	 * does not fly the ship, and its confirm needs a surface to be shown on.
-	 * Docked the same holds: the refusal is said on the forward console, which
-	 * a turned head is not reading. Idle rather than refused: turning the head
-	 * mid-hold resets the fill, so a hold that turns back forward starts over
-	 * and is seen whole. **The turn does not clear `spent`**, though — only a
-	 * release does (`stepEjectControl`). A hold refused on the launch's rails,
-	 * kept down through a head turn while the launch completes, would
-	 * otherwise arm fresh on turning forward and eject a pilot who was told no;
-	 * and a release made at the console must clear it, or a fresh press made
-	 * there would be dead on turning forward.
-	 *
-	 * **A modal is not a release either** (sage round 4). The Settings screen
-	 * empties `keys` as it opens and the pad's `home` reads not live under a // glossary-ignore: pad
-	 * modal, so both read as let go while the control is still down. The
-	 * release is read off what is physically down — `padEjectDown` and
-	 * `keysPhysicallyDown` — or a refused hold kept down through the screen
-	 * would come back unspent when it closed and eject.
-	 *
-	 * **Two idles happen outside this method** (sage round 5), because this
-	 * method does not run for them: a held clock skips `step`, so the frame
-	 * loop calls `idleEject`, and a lost window focus is `loseEjectFocus`. The
-	 * focus then holds the control idle here until it returns (sage round 9),
-	 * which is what reaches the pad: its `home` is still read as held. // glossary-ignore: pad
-	 */
-	private stepEject(dt: number) {
-		// **A refusal is about the phase it was said in**, so it ends with
-		// that phase rather than outliving it: a docked refusal pressed just
-		// before a launch would otherwise stand on the launch's rails as
-		// `CANNOT EJECT  DOCKED`, the wrong sentence for where the ship is.
-		const said = this.leg.ejectRefused;
-		this.leg.ejectRefused =
-			said.phase === this.dock.phase
-				? { ...said, left: Math.max(0, said.left - dt) }
-				: { text: "", left: 0, phase: null };
-		this.stepEjectWarning();
-		if (this.openingActive) {
-			// Idle, not reset: only a release clears `spent`, here as anywhere.
-			this.ejectHold = idleEjectHold(this.ejectHold, this.ejectDown());
-			return;
-		}
-		const headTurned = this.view === "cockpit" && this.headLook !== "forward";
-		const live =
-			this.windowFocused &&
-			!headTurned &&
-			(this.held("fly.eject") ||
-				padEjectHeld(this.padFrame, this.padContext()));
-		const down = this.ejectDown();
-		const refusal = ejectRefusal({
-			phase: this.dock.phase,
-			podFitted: fitted(this.commander.loadout, ESCAPE_POD),
-		});
-		const step = stepEjectControl(this.ejectHold, { live, down }, dt, refusal);
-		this.ejectHold = step.hold;
-		if (step.event?.kind === "eject") this.eject();
-		else if (step.event?.kind === "refused") {
-			this.leg.ejectRefused = {
-				text: EJECT_REFUSED_TEXT[step.event.refusal],
-				left: EJECT_REFUSED_S,
-				phase: this.dock.phase,
-			};
-			// Docked, the station console fills the canopy and is the glass
-			// a docked cockpit has (`flightGlassShown`), so the refusal is
-			// said on its message line, where the till already says no. No
-			// revision bump: the console's memo key and the cockpit's both read
-			// the message itself, and a bump is an adoption's (`adopt`).
-			if (step.event.refusal === "docked") {
-				this.stationConsoleMessage = EJECT_DOCKED_SENTENCE;
-				this.updateCockpit();
-			}
-		}
-	}
-
 	/** A key went up, whatever screen owns it now: the one place
 	 *  `keysPhysicallyDown` is let go of. The key is `keyDispatch`'s release
 	 *  key, the same one `onKey` added, so the two cannot disagree on case. */
@@ -14986,55 +14813,17 @@ class Game {
 		);
 	}
 
-	/**
-	 * One frame of the eject while the sim does not step: the clock held, by
-	 * the Postcard screen or any other hold (sage round 5). `stepEject` runs
-	 * inside `step`, which the frame loop skips then, so without this a hold
-	 * part-filled when the clock stopped kept its fill and finished on the
-	 * clock's release after less than a whole hold — which the glass, frozen
-	 * with the clock, never showed being made. Idle, the turned head's answer:
-	 * the fill starts over, and a spent hold stays spent while it is down.
-	 */
-	private idleEject() {
-		this.ejectHold = idleEjectHold(this.ejectHold, this.ejectDown());
+	eject(): void {
+		this.ejectControl.eject();
 	}
 
-	/**
-	 * The window lost focus with the eject's key down (sage round 5). It never
-	 * sees that release, so a hold begun before the switch would go on
-	 * filling — and complete — with nothing down. `clearOnFocusLoss` empties
-	 * `keys` on the same blur and the fill goes here; a fresh press after
-	 * focus returns is a fresh hold, seen whole. The key stays in
-	 * `keysPhysicallyDown`, which only a keyup clears: that keeps a spent hold
-	 * spent, at the cost of one dead press (`keysPhysicallyDown`'s note).
-	 *
-	 * **The pad is idled by the focus, not by its frame** (sage round 9). The // glossary-ignore: pad
-	 * browser goes on reporting a held `home` to an unfocused window, so
-	 * `stepEject` arms nothing until `regainEjectFocus`. Idle, so a spent hold
-	 * stays spent while the button is down; a hold still down when focus
-	 * returns starts from zero and is seen whole on the glass.
-	 */
-	private loseEjectFocus() {
-		this.windowFocused = false;
-		this.idleEject();
+	stepEject(dt: number): void {
+		this.ejectControl.step(dt);
 	}
 
-	/** The window has focus again: the eject may arm (`loseEjectFocus`). */
-	private regainEjectFocus() {
-		this.windowFocused = true;
-	}
-
-	/**
-	 * #660 D12's warning, one frame (node #704): with a pod fitted and the
-	 * hull below `EJECT_WARNING_HULL`, the glass says to eject and names the
-	 * key (`drawEjectNotice`), and the ship's voice says it once per crossing
-	 * (`stepEjectWarning`). Not during the opening, where nobody is flying;
-	 * `ejectWarningDue` already says not docked, not on the rails, not dead,
-	 * and never for a permadeath commander, whose save an eject ends (§9).
-	 */
-	private stepEjectWarning() {
+	private hostileDamagePerS(): number {
 		const raider = this.duelRaider();
-		const hostileDamagePerS = Math.max(
+		return Math.max(
 			0,
 			raider && this.leg.encounter
 				? fittedDps({
@@ -15046,46 +14835,6 @@ class Game {
 				.filter((e) => e.intent === "attacker" && e.loadout)
 				.map((e) => fittedDps({ hull: e.hullId, loadout: e.loadout! })),
 		);
-		const due =
-			!this.openingActive &&
-			ejectWarningDue({
-				podFitted: fitted(this.commander.loadout, ESCAPE_POD),
-				permadeath: this.permadeath,
-				flying: this.dock.phase === "flying",
-				alive: !this.dead && isAlive(this.condition),
-				hull: this.condition.hull,
-				hostileDamagePerS,
-			});
-		const step = stepEjectWarning(this.ejectWarningSpoken, due);
-		this.ejectWarningSpoken = step.spoken;
-		this.ejectWarningDue = due;
-		if (step.speak) {
-			this.ejectWarningsSaid += 1;
-			this.consoleNotify("bad");
-			this.sayComms(ejectWarningLine(spoken(this.bindings, "fly.eject")));
-		}
-	}
-
-	/**
-	 * The eject, once the hold completes and nothing refuses it: the escape
-	 * pod goes (#660 D2, node #704).
-	 *
-	 * **A death with a pod, and one death.** The ship is left as a hull at
-	 * zero is — `dead`, the clock held — and `onDeath` is told the cause, so
-	 * the store restores the launch with the hold and the pod taken
-	 * (`commanderAfterDeath`) and the page wakes at the launch station. A hit
-	 * landing in the same frame finds the ship already dead and is no second
-	 * death. Under a boot that writes nothing there is no launch to wake at,
-	 * and the Commander overlay opens, as for any death there.
-	 */
-	private eject() {
-		if (this.dead) return;
-		this.ejectCount += 1;
-		this.lastEject = { gameTime: this.world.gameTime, atMs: performance.now() };
-		this.dead = true;
-		this.clockHeld = true;
-		this.leg.lastExit = "escape pod launched";
-		void this.onDeath?.("eject");
 	}
 
 	/** The arrival turn the player holds at a station: the turn
@@ -20209,7 +19958,7 @@ class Game {
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
 			: 0;
 		this.lastTime = now;
-		this.tickDeathSequence();
+		this.death.tick();
 		// After `dt` and before the step: the chart's camera is not flight, and
 		// it must keep turning while §12 has flight suspended.
 		this.stepChartOrbit(dt);
@@ -20233,7 +19982,7 @@ class Game {
 			// #562 D2's play log: seconds with the clock running. A new record
 			// and no save (#631): `ladderAfterPlay` says why.
 			this.ladders = ladderAfterPlay(this.ladders, dt);
-		} else this.idleEject();
+		} else this.ejectControl.idle();
 		// Every frame, paused ones too: a paused burn does not keep its drive
 		// (the principal's ruling on #544), which needs the sound to hear the
 		// pause rather than keep the last level it was given.
@@ -21227,7 +20976,7 @@ class Game {
 		// The rows read the rungs and the flown hull too: a dock banks rungs,
 		// and a purchase changes the hull, and both must reprice the Shipyard.
 		const rungs = this.rungs();
-		const key = `${marketEpoch(market.phaseMin, context.gameTimeMin)}|${this.dock.stationId}|${this.commander.hull}|${Object.values(rungs).join("/")}|${this.stationConsoleTab}|${this.stationConsoleRevision}|${this.stationConsoleMessage ?? ""}|${hold.usedT}/${hold.capacityT}|${holdKey}|${this.refineryView}|${this.refineryGood}|${this.refineryTonnes}|${this.refineryQuote?.signature ?? ""}|${this.refinerySaving ? "saving" : ""}|${this.refineryNotice ?? ""}`;
+		const key = `${marketEpoch(market.phaseMin, context.gameTimeMin)}|${this.dock.stationId}|${this.commander.hull}|${Object.values(rungs).join("/")}|${this.stationConsoleTab}|${this.stationConsoleRevision}|${this.stationConsoleMessage ?? ""}|${hold.usedT}/${hold.capacityT}|${holdKey}|${this.refinery.key}`;
 		if (this.stationConsoleCacheKey === key) return this.stationConsoleCache;
 		this.stationConsoleCacheKey = key;
 		this.stationConsoleCacheStationId = this.dock.stationId;
@@ -21265,7 +21014,7 @@ class Game {
 					: null,
 			credits: this.commander.credits,
 			hold,
-			refinery: this.refineryConsole(context, services),
+			refinery: this.refinery.console(context, services),
 			message: this.stationConsoleMessage,
 			serviceNotice: serviceStatus.notice,
 			// The pilot's own goods, off the same projection rather than off
@@ -22573,340 +22322,6 @@ class Game {
 			economy: this.world.system.record.economy,
 			gameTimeMin: this.world.gameTime / 60,
 		};
-	}
-
-	private refineryConsole(
-		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
-		services: ReturnType<typeof stationServices> | undefined,
-	): RefineryConsole | null {
-		if (context.station.type !== "refinery") return null;
-		const world = advanceTo(this.commerceWorld, this.world.gameTime);
-		const queue =
-			world.galaxies[context.galaxyIndex].refineries[context.stationKey];
-		const ore = Object.entries(this.commander.cargo)
-			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
-			.map(([good, tonnes]) => ({ good, tonnes }));
-		const selected = ore.some((line) => line.good === this.refineryGood)
-			? this.refineryGood
-			: (ore[0]?.good ?? "");
-		const held =
-			this.refineryQuote?.station === context.stationKey
-				? this.refineryQuote
-				: null;
-		let stale =
-			held !== null &&
-			(held.good !== selected || held.tonnes !== this.refineryTonnes);
-		if (held && !stale) {
-			const fresh = refineryQuoteAt(
-				{ world, commander: this.commanderRecord() },
-				context.galaxyIndex,
-				context.stationKey,
-				held.good,
-				held.tonnes,
-			);
-			stale = !fresh.ok
-				? fresh.reason !== "processing-offline"
-				: fresh.quote.signature !== held.signature;
-		}
-		const online = services?.exclusive !== false;
-		const jobs: RefineryJobRow[] = (queue?.jobs ?? []).map((job) => {
-			let status = "Paused";
-			if (refineryFinished(job)) status = "Ready";
-			else if (online) status = "Processing";
-			return {
-				id: job.id,
-				good: job.good,
-				tonnes: job.tonnes,
-				product: job.product,
-				output: this.refineryProductAmount(job.outputGrams, job.product),
-				status,
-				workLeft: job.work,
-				percent: Math.round((1 - job.work / job.totalWork) * 100),
-			};
-		});
-		return {
-			view: this.refineryView,
-			online,
-			saving: this.refinerySaving,
-			notice: this.refineryNotice,
-			ore,
-			selected,
-			tonnes: this.refineryTonnes,
-			quote: held
-				? {
-						good: held.good,
-						tonnes: held.tonnes,
-						product: held.product,
-						output: this.refineryProductAmount(held.outputGrams, held.product),
-						fee: `${displayAmount(money.parse(held.fee)).toLocaleString("en", { maximumFractionDigits: 3 })} Cr`,
-						position: held.position,
-						workS: held.workAhead,
-						stale,
-					}
-				: null,
-			jobs,
-			queueCount: queue?.jobs.length ?? 0,
-			collectable: this.refineryCollectables(queue),
-			pooled: Object.entries(queue?.pool ?? {}).map(([product, balance]) => ({
-				product,
-				text: this.refineryProductAmount(balance.grams, product),
-			})),
-		};
-	}
-
-	private refineryCollectables(
-		queue: RefineryQueue | undefined,
-	): RefineryConsole["collectable"] {
-		const products = [
-			...new Set(
-				(queue?.jobs ?? [])
-					.filter((job) => refineryFinished(job))
-					.map((job) => job.product),
-			),
-			...Object.keys(queue?.pool ?? {}),
-		];
-		return [...new Set(products)].map((product) => {
-			const units = refineryCollectable(queue, product);
-			const finished = (queue?.jobs ?? []).some(
-				(job) => job.product === product && refineryFinished(job),
-			);
-			return {
-				product,
-				units,
-				finished,
-				text: `${units.toLocaleString("en")} ${commodity(product).unit} ${product}`,
-			};
-		});
-	}
-
-	private async collectRefinery(product: string): Promise<void> {
-		if (this.refinerySaving) return;
-		const context = this.dockedStationContext();
-		if (!context || context.station.type !== "refinery") return;
-		const store = this.saveStore;
-		if (!store) {
-			this.refineryNotice =
-				"Saving is unavailable here; nothing was committed.";
-			this.updateCockpit();
-			return;
-		}
-		const galaxyIndex = context.galaxyIndex;
-		const stationKey = context.stationKey;
-		const txSeq = this.txSeq;
-		const checkpoint = this.commanderRecord().dockedAt !== null;
-		this.refinerySaving = true;
-		this.refineryNotice = "Saving… the collection commits as one transaction.";
-		this.updateCockpit();
-		let units = 0;
-		try {
-			const outcome = await store.commit({
-				txSeq,
-				checkpoint,
-				apply: (envelope) => {
-					const collected = collectRefineryEnvelope(
-						envelope,
-						galaxyIndex,
-						stationKey,
-						product,
-					);
-					if (!collected.ok) throw new Error(collected.sentence);
-					units = collected.units;
-					return collected.envelope;
-				},
-				adopt: (committed) => {
-					const queue =
-						committed.world.galaxies[galaxyIndex].refineries[stationKey];
-					const world = queue
-						? withRefineryQueue(
-								advanceTo(this.commerceWorld, this.world.gameTime),
-								galaxyIndex,
-								stationKey,
-								queue,
-							)
-						: this.commerceWorld;
-					this.txSeq = committed.commander.txSeq;
-					this.adopt(
-						"refinery",
-						{
-							holdings: {
-								...this.holdings(),
-								commander: committed.commander.state,
-							},
-							world,
-						},
-						null,
-					);
-				},
-			});
-			if (outcome === "committed")
-				this.refineryNotice = `Collection saved. ${units} ${commodity(product).unit} ${product} aboard.`;
-			else if (outcome === "stale")
-				this.refineryNotice =
-					"That transaction already succeeded or changed. Review the jobs again.";
-			else if (outcome === "uncertain")
-				this.refineryNotice =
-					"The save is uncertain; reload before retrying. Nothing further is written.";
-			else
-				this.refineryNotice =
-					"Save failed. Nothing committed. Retry when ready.";
-		} catch (error) {
-			this.refineryNotice = `${
-				error instanceof Error ? error.message : String(error)
-			} Nothing committed.`;
-		} finally {
-			this.refinerySaving = false;
-			this.updateCockpit();
-		}
-	}
-
-	private refineryProductAmount(grams: number, product: string): string {
-		const units = productUnits(grams, product);
-		return `${units.toLocaleString("en", { maximumFractionDigits: 3 })} ${commodity(product).unit} ${product}`;
-	}
-
-	private refineryAction(
-		action: "view-submit" | "view-jobs" | "quote" | "submit",
-	): void {
-		if (this.refinerySaving) return;
-		if (action === "view-submit" || action === "view-jobs") {
-			this.refineryView = action === "view-jobs" ? "jobs" : "submit";
-			this.updateCockpit();
-			return;
-		}
-		if (action === "quote") {
-			this.reviewRefineryQuote();
-			return;
-		}
-		void this.submitRefinery();
-	}
-
-	private selectedRefineryGood(): string {
-		const aboard = Object.entries(this.commander.cargo)
-			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
-			.map(([good]) => good);
-		return aboard.includes(this.refineryGood)
-			? this.refineryGood
-			: (aboard[0] ?? "");
-	}
-
-	private reviewRefineryQuote(): void {
-		const context = this.dockedStationContext();
-		if (!context || context.station.type !== "refinery") return;
-		const good = this.selectedRefineryGood();
-		if (!good) {
-			this.refineryQuote = null;
-			this.refineryNotice = "No ore is aboard.";
-		} else {
-			const world = advanceTo(this.commerceWorld, this.world.gameTime);
-			const result = refineryQuoteAt(
-				{ world, commander: this.commanderRecord() },
-				context.galaxyIndex,
-				context.stationKey,
-				good,
-				this.refineryTonnes,
-			);
-			if (result.ok) {
-				this.refineryQuote = result.quote;
-				this.refineryNotice = "Quote ready. Submission is final once saved.";
-			} else {
-				this.refineryQuote = null;
-				this.refineryNotice = result.sentence;
-			}
-		}
-		this.updateCockpit();
-	}
-
-	private async submitRefinery(): Promise<void> {
-		const quote = this.refineryQuote;
-		if (!quote || this.refinerySaving) return;
-		const context = this.dockedStationContext();
-		if (!context || context.station.type !== "refinery") return;
-		if (
-			quote.good !== this.selectedRefineryGood() ||
-			quote.tonnes !== this.refineryTonnes
-		) {
-			this.refineryQuote = null;
-			this.refineryNotice =
-				"The quote changed. Review the updated quote before confirming.";
-			this.updateCockpit();
-			return;
-		}
-		const store = this.saveStore;
-		if (!store) {
-			this.refineryNotice =
-				"Saving is unavailable here; nothing was committed.";
-			this.updateCockpit();
-			return;
-		}
-		const galaxyIndex = context.galaxyIndex;
-		const stationKey = context.stationKey;
-		const txSeq = this.txSeq;
-		const checkpoint = this.commanderRecord().dockedAt !== null;
-		this.refinerySaving = true;
-		this.refineryNotice = "Saving… ore, credits and the job commit together.";
-		this.updateCockpit();
-		try {
-			const outcome = await store.commit({
-				txSeq,
-				checkpoint,
-				apply: (envelope) => {
-					const submitted = submitRefineryEnvelope(
-						envelope,
-						galaxyIndex,
-						quote,
-						envelope.world.gameTime,
-					);
-					if (!submitted.ok) throw new Error(submitted.sentence);
-					return submitted.envelope;
-				},
-				adopt: (committed) => {
-					const queue =
-						committed.world.galaxies[galaxyIndex].refineries[stationKey];
-					const world = queue
-						? withRefineryQueue(
-								advanceTo(this.commerceWorld, this.world.gameTime),
-								galaxyIndex,
-								stationKey,
-								queue,
-							)
-						: this.commerceWorld;
-					this.txSeq = committed.commander.txSeq;
-					this.adopt(
-						"refinery",
-						{
-							holdings: {
-								...this.holdings(),
-								commander: committed.commander.state,
-							},
-							world,
-						},
-						null,
-					);
-				},
-			});
-			if (outcome === "committed") {
-				this.refineryQuote = null;
-				this.refineryView = "jobs";
-				this.refineryNotice = "Submission saved. Your job is in the queue.";
-			} else if (outcome === "stale") {
-				this.refineryQuote = null;
-				this.refineryNotice =
-					"That transaction already succeeded or the quote changed. Review it again.";
-			} else if (outcome === "uncertain") {
-				this.refineryNotice =
-					"The save is uncertain; reload before retrying. Nothing further is written.";
-			} else {
-				this.refineryNotice =
-					"Save failed. Nothing committed. Retry when ready.";
-			}
-		} catch (error) {
-			this.refineryNotice = `${
-				error instanceof Error ? error.message : String(error)
-			} Nothing committed.`;
-		} finally {
-			this.refinerySaving = false;
-			this.updateCockpit();
-		}
 	}
 
 	private navigationTargets(): NavBody[] {
