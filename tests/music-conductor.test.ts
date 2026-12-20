@@ -218,6 +218,17 @@ describe("the music conductor", () => {
 		expect(kinds("ahead").length).toBeGreaterThan(1);
 	});
 
+	test("renders the phrase again for another system at the same index", () => {
+		const { conductor, state, kinds } = fixture();
+		conductor.step(1, 1);
+		state.facts = { ...state.facts, systemSeed: 7 };
+		conductor.step(1, 1);
+		expect(kinds("ahead")).toEqual([
+			["ahead", "6 5 6 0. 4 2 9 6. 5 0 8 8."],
+			["ahead", "6 2 5 5. 1 4 8 3. 2 3 9 2."],
+		]);
+	});
+
 	test("renders no numbers phrase where the bed is not the flight bed", () => {
 		const { conductor, kinds } = fixture({ facts: { dockPhase: "docked" } });
 		for (let i = 0; i < 5; i++) conductor.step(1, 1);
@@ -303,6 +314,7 @@ describe("the docking waltz", () => {
 			waltzOverride: "hybrid",
 		});
 		conductor.step(0.1, 0.1);
+		expect(state.nearestAsked).toBe(1);
 		expect(state.waltzAsked).toEqual([]);
 		expect(conductor.state.waltz).toBe("playing");
 	});

@@ -79,7 +79,7 @@ export class MusicConductor {
 	private versions: Readonly<Record<string, Song>> | null = null;
 	private versionsAsked = false;
 	private picked: { key: string; waltz: StationWaltz } | null = null;
-	private numbersAhead = { seed: Number.NaN, n: -1 };
+	private numbersAhead: { seed: number; n: number } | null = null;
 
 	constructor(
 		private readonly host: ConductorHost,
@@ -161,7 +161,8 @@ export class MusicConductor {
 		const seed = facts.systemSeed;
 		if (numbersOn(this.options.arms, seed) && step.state.bed === "flight") {
 			const n = step.state.voiceN;
-			if (seed !== this.numbersAhead.seed || n !== this.numbersAhead.n) {
+			const ahead = this.numbersAhead;
+			if (!ahead || seed !== ahead.seed || n !== ahead.n) {
 				this.numbersAhead = { seed, n };
 				this.host.renderNumbersAhead(numbersPhrase(seed, n));
 			}
