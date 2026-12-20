@@ -168,7 +168,11 @@ test("CLI modes each emit one JSON document and respect an empty corpus", () => 
 		]);
 		expect(result.exitCode).toBe(0);
 		const report = JSON.parse(result.stdout.toString());
-		if (flags.length) expect(report.kind).toBe("shipment-binding");
-		else expect(report).toMatchObject({ kind: "first-round-trip", systems: 0 });
+		if (flags.length) {
+			expect(report.kind).toBe("shipment-binding");
+			expect(typeof report.failedPredicate).toBe("string");
+			expect(report.failedPredicate.length).toBeGreaterThan(0);
+		} else
+			expect(report).toMatchObject({ kind: "first-round-trip", systems: 0 });
 	}
 });
