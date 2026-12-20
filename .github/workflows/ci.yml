@@ -89,7 +89,7 @@ jobs:
   mutation-changed:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # Node #1480. Each mutant reruns its whole test file, so a diff's cost is
     # mutants times that file's run time; one runner took 22 min for 144 mutants
     # against a 26 s file. The changed files are dealt across four shards, each
@@ -126,7 +126,7 @@ jobs:
       - run: npm run test:mutation:control
       - run: npm run test:mutation:changed
         env:
-          MUTATION_BUDGET_MINUTES: "25"
+          MUTATION_BUDGET_MINUTES: "40"
           MUTATION_SHARD: "${{ matrix.shard }}/${{ matrix.total }}"
       - name: Upload changed-line mutation reports
         if: always()

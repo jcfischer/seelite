@@ -71,14 +71,14 @@ PR head with full history and uses Node 22. **It is blocking** (principal's
 ruling, 2026-11-28): a survivor, a failed run, or a cancellation turns the PR's
 CI red, and no PR merges on a red `mutation-changed`. Ranger's merge gate
 already treated it that way. The build/deploy jobs do not depend on it. Reports upload even when mutation
-testing fails. A 30-minute job limit bounds cost; cancellation or timeout is an
+testing fails. A 45-minute job limit bounds cost; cancellation or timeout is an
 incomplete measurement, not a clean mutation result, so it blocks too.
 
 Node #1480 bounds the job by that limit. `MUTATION_SHARD` (`index/total`)
 deals the mutable files across four matrix jobs, heaviest changed-line count
 first to the least-loaded shard, so up to four changed files each get a runner
 of their own, and each job uploads
-`mutation-changed-<shard>`. `MUTATION_BUDGET_MINUTES` (25 in CI) stops the run
+`mutation-changed-<shard>`. `MUTATION_BUDGET_MINUTES` (40 in CI) stops the run
 before the job limit: Stryker is killed with its process group, and the file it
 was in and every file not started fail by name ("not covered, the mutation
 budget ran out"). A run that did not cover every owned file never passes, and
