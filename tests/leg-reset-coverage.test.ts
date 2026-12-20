@@ -124,12 +124,6 @@ const NOT_RESET: Record<string, string> = {
 		"by a jump, and since #932 filled by the fuel scoop in `step`. Scooped " +
 		"fuel is the pilot's as bought fuel is, so a reset leaves the tank alone " +
 		"as it leaves the credits",
-	ejectControl:
-		"node #1482 moved the eject control out of Game; the reset treats it as " +
-		"it treated those fields before. `clearFlightSession` idles its hold " +
-		"through the `ejectHold` accessor, and its eject count and last eject " +
-		"are records the eject probe reads across legs. The warning is weighed " +
-		"again on every frame",
 	fleetStarts:
 		"node #664's scratch: the flown ships' poses at the top of a frame, " +
 		"written before the raider and the engaged carriers step and read by " +

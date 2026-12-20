@@ -14817,6 +14817,10 @@ class Game {
 		this.ejectControl.eject();
 	}
 
+	stepEject(dt: number): void {
+		this.ejectControl.step(dt);
+	}
+
 	private hostileDamagePerS(): number {
 		const raider = this.duelRaider();
 		return Math.max(
@@ -17889,7 +17893,7 @@ class Game {
 		// Before the phase branch as well, and for the opposite reason: docked
 		// and on the rails are where the eject is *refused* (#660 D5), and a
 		// refusal the branch below returned past would be a key doing nothing.
-		this.ejectControl.step(dt);
+		this.stepEject(dt);
 		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
