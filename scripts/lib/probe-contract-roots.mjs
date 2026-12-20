@@ -827,21 +827,17 @@ export function contractRoots(file, roots) {
 	]);
 }
 
-/** Each probe's own reviewed roots, without the shared boot set: the import closure that selects it (node #1473). */
-export const OWN_ROOTS = Object.freeze(
-	Object.fromEntries(
-		Object.entries(OWNERS).map(([file, roots]) => [
-			file,
-			Object.freeze([...roots]),
-		]),
-	),
-);
+const mapOwners = (rootsFor) =>
+	Object.freeze(
+		Object.fromEntries(
+			Object.entries(OWNERS).map(([file, roots]) => [
+				file,
+				rootsFor(file, roots),
+			]),
+		),
+	);
 
-export const PROBE_ROOTS = Object.freeze(
-	Object.fromEntries(
-		Object.entries(OWNERS).map(([file, roots]) => [
-			file,
-			contractRoots(file, roots),
-		]),
-	),
-);
+/** Each probe's own reviewed roots, without the shared boot set: the import closure that selects it (node #1473). */
+export const OWN_ROOTS = mapOwners((_file, roots) => Object.freeze([...roots]));
+
+export const PROBE_ROOTS = mapOwners(contractRoots);

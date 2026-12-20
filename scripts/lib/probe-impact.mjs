@@ -397,6 +397,11 @@ export function isStudyFile(file, impact) {
 	});
 }
 
+const probesNamingLiveRoots = (changed) =>
+	Object.keys(PROBE_ROOTS).filter((p) =>
+		changed.some((f) => PROBE_ROOTS[p].includes(f)),
+	);
+
 /** Deterministic selection from both revisions. Unknown ownership expands all. */
 export function selectImpact(changedFiles, impact, inventory) {
 	if (
@@ -483,16 +488,10 @@ export function selectImpact(changedFiles, impact, inventory) {
 		b,
 		OWN_ROOTS,
 	);
-	const affected =
-		ownAffected &&
-		(liveChanged.length
-			? [
-					...ownAffected,
-					...Object.keys(PROBE_ROOTS).filter((p) =>
-						liveChanged.some((f) => PROBE_ROOTS[p].includes(f)),
-					),
-				]
-			: ownAffected);
+	const affected = ownAffected && [
+		...ownAffected,
+		...probesNamingLiveRoots(liveChanged),
+	];
 	if (!affected)
 		return {
 			reason:
