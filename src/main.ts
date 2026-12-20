@@ -1037,6 +1037,7 @@ import {
 	measureMuzzles,
 	rebuildAuthoredStandIn,
 	shipMuzzlesKm,
+	isShipLight,
 	updateShipVisuals,
 } from "./ship-mesh";
 import { applyHullQuality, hullFinishId } from "./ship-surface";
@@ -1353,7 +1354,12 @@ import {
 	type DeathFrameOutcome,
 } from "./death-frame";
 import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
-import { type DeathCamera, DeathSequence, deathCamera } from "./death-sequence";
+import {
+	type DeathCamera,
+	DeathSequence,
+	deathCamera,
+	ejectCamera,
+} from "./death-sequence";
 import {
 	loadingPanel,
 	loadRelay,
@@ -3060,7 +3066,10 @@ class Game {
 	private deathExploded = false;
 	private deathLastTime = 0;
 
-	private deathCameraFor(destruction?: DestructionCause): DeathCamera | null {
+	private deathCameraFor(
+		destruction?: DestructionCause,
+		cause: DeathCause = "destroyed",
+	): DeathCamera | null {
 		const pos = { ...this.world.ship.pos };
 		const at = this.world.gameTime;
 		const reach = HULL_REACH_KM[this.flownHull];
@@ -3076,24 +3085,35 @@ class Game {
 			clock,
 			{ rocks: true },
 		).motions;
-		const point = hullBox(
-			{ beamKm: 0.002, heightKm: 0.002, lengthKm: 0.002 },
-			{ rightKm: 0, upKm: 0, foreKm: 0 },
-		);
-		const clear = (eye: Vec3) =>
-			solids.every((solid) => {
-				if ("pieces" in solid)
-					return length(sub(eye, solid.end.origin)) > solidReach(solid) + 0.01;
-				return solid.primitives.every(
+		const clear = (eye: Vec3, start: Vec3 = eye) => {
+			const delta = sub(eye, start);
+			const direction = normalizeOr(delta, v3(0, 0, -1));
+			const reference =
+				Math.abs(direction.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0);
+			const right = normalizeOr(cross(direction, reference), v3(1, 0, 0));
+			const up = cross(right, direction);
+			const path = hullBox(
+				{ beamKm: 0.004, heightKm: 0.004, lengthKm: length(delta) + 0.004 },
+				{ rightKm: 0, upKm: 0, foreKm: 0 },
+			);
+			const pose = shipPose(add(start, scale(delta, 0.5)), direction, up);
+			return solids.every((solid) => {
+				const primitives: readonly Primitive[] =
+					"pieces" in solid
+						? [
+								{
+									kind: "sphere",
+									centre: v3(0, 0, 0),
+									radiusKm: solidReach(solid) + 0.01,
+								},
+							]
+						: solid.primitives;
+				return primitives.every(
 					(primitive) =>
-						!pairSeparation(
-							point,
-							shipPose(eye, v3(0, 0, -1), v3(0, 1, 0)),
-							primitive,
-							solid.end,
-						).overlap,
+						!pairSeparation(path, pose, primitive, solid.end).overlap,
 				);
 			});
+		};
 		const struck =
 			(destruction?.kind === "body-collision" ||
 				destruction?.kind === "ship-collision") &&
@@ -3102,7 +3122,8 @@ class Game {
 					fleet.find((ship) => ship.id === this.lastCollisionImpact?.bodyId)
 						?.motion.end.origin)
 				: undefined;
-		return deathCamera(
+		const cameraFor = cause === "eject" ? ejectCamera : deathCamera;
+		return cameraFor(
 			{
 				pos,
 				reachKm: reach,
@@ -3131,14 +3152,22 @@ class Game {
 		});
 	}
 
-	beginDeathSequence(destruction?: DestructionCause): Promise<void> {
-		this.deathSequence = new DeathSequence(this.deathCameraFor(destruction));
+	beginDeathSequence(
+		destruction?: DestructionCause,
+		cause: DeathCause = "destroyed",
+	): Promise<void> {
+		this.deathSequence = new DeathSequence(
+			this.deathCameraFor(destruction, cause),
+			cause,
+		);
+		if (cause === "eject") this.play({ kind: "cruiseDrop" });
 		this.blackOutCabin();
 		this.nearScene.add(this.deathExplosions.object);
 		const veil = document.createElement("div");
 		veil.dataset.deathSequence = "power-loss";
 		veil.style.cssText =
 			"position:fixed;inset:0;z-index:9999;pointer-events:none;background:white;opacity:1";
+		veil.style.opacity = String(this.deathSequence.flash);
 		document.body.append(veil);
 		this.deathVeil = veil;
 		deathFrameView.sequenceInput(() => this.tickDeathSequence(true));
@@ -18116,6 +18145,7 @@ class Game {
 		// and on the rails are where the eject is *refused* (#660 D5), and a
 		// refusal the branch below returned past would be a key doing nothing.
 		this.stepEject(dt);
+		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
 		// (`triggerHeld`), and what the gun delivered is this frame's shot.
@@ -19733,6 +19763,11 @@ class Game {
 				parked.mesh.position.length(),
 				shipQuality,
 			);
+		if (death?.cause === "eject") {
+			this.shipMesh.traverse((object) => {
+				if (isShipLight(object)) object.visible = false;
+			});
+		}
 		const shipClock = this.world.gameTime;
 		advanceAuthoredHabitat(this.shipMesh, shipClock);
 		if (this.raiderMesh.parent)
@@ -25554,12 +25589,9 @@ if (postcard) {
 			lines: deathFrame(cause, "unsaved", destructionLine).lines,
 			startedAt,
 		};
-		let sequence = Promise.resolve();
-		if (cause === "destroyed") {
-			sequence = game
-				.beginDeathSequence(destruction)
-				.then(() => deathFrameView.show(preliminary));
-		} else deathFrameView.show(preliminary);
+		const sequence = game
+			.beginDeathSequence(destruction, cause)
+			.then(() => deathFrameView.show(preliminary));
 		game.releaseHeldKeys();
 		let outcome: DeathFrameOutcome = "unsaved";
 		try {

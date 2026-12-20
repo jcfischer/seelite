@@ -423,6 +423,10 @@ const EXHAUST_SUFFIX = "-exhaust";
 export const isDriveBell = (object: THREE.Object3D): boolean =>
 	object.name.endsWith(EXHAUST_SUFFIX);
 
+/** Navigation lights and engine glows that go dark when a ship loses power. */
+export const isShipLight = (object: THREE.Object3D): boolean =>
+	object.name === "nav-lights" || isDriveBell(object);
+
 function exhaustGradientMap() {
 	if (exhaustGradient) return exhaustGradient;
 	const width = 4;

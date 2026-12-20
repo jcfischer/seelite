@@ -130,6 +130,7 @@ export const FIXTURE = Object.freeze({
  */
 /** @type {Readonly<Record<number, string>>} */
 export const LEVERS = Object.freeze({
+	1414: "the whole unlit ship receding from an ejected pilot",
 	1413: "the pilot's lost hull exploding from outside before the dark frame",
 	1090: "the explosion a kill in combat ends in",
 	1198: "the Longwall's two-seat bridge, its mining faces, and each seat's eye",
@@ -302,6 +303,7 @@ export const LEVERS = Object.freeze({
  */
 export const SHOT_KINDS = Object.freeze([
 	"lost-ship",
+	"eject-ship",
 	"derelict",
 	"npc-jump",
 	"station-axis",
@@ -1312,6 +1314,12 @@ export const VIEWS = Object.freeze([
 		},
 	},
 	{
+		name: "eject-receding-ship",
+		covers: [1414],
+		what: "The whole unlit courier receding below the pilot in the escape pod.",
+		shot: { kind: "eject-ship", view: "chase" },
+	},
+	{
 		name: "lost-ship-explosion",
 		covers: [1413],
 		what: "The pilot's own courier exploding from outside, with the world held and the cabin dark.",
@@ -2205,6 +2213,7 @@ export const OPENING_SHOT_NAMES = Object.freeze([
 ]);
 
 const SHOT_REQUIREMENTS = {
+	"eject-ship": (s) => s.view === "chase",
 	"lost-ship": (s) => s.view === "chase",
 	derelict: (s) => s.framing === undefined,
 	"npc-jump": (s) =>
