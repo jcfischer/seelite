@@ -43,13 +43,29 @@ export interface EjectHost {
 export class EjectControl {
 	hold: EjectHold = EJECT_IDLE;
 	windowFocused = true;
-	count = 0;
-	last: { gameTime: number; atMs: number } | null = null;
-	warningDue = false;
-	warningsSaid = 0;
+	private ejects = 0;
+	private lastEject: { gameTime: number; atMs: number } | null = null;
+	private due = false;
+	private said = 0;
 	private warningSpoken = false;
 
 	constructor(private readonly host: EjectHost) {}
+
+	get count(): number {
+		return this.ejects;
+	}
+
+	get last(): { gameTime: number; atMs: number } | null {
+		return this.lastEject;
+	}
+
+	get warningDue(): boolean {
+		return this.due;
+	}
+
+	get warningsSaid(): number {
+		return this.said;
+	}
 
 	step(dt: number): void {
 		const said = this.host.refused();
@@ -98,8 +114,8 @@ export class EjectControl {
 
 	eject(): void {
 		if (this.host.dead()) return;
-		this.count += 1;
-		this.last = { gameTime: this.host.gameTime(), atMs: this.host.now() };
+		this.ejects += 1;
+		this.lastEject = { gameTime: this.host.gameTime(), atMs: this.host.now() };
 		this.host.launchPod();
 	}
 
@@ -116,9 +132,9 @@ export class EjectControl {
 			});
 		const step = stepEjectWarning(this.warningSpoken, due);
 		this.warningSpoken = step.spoken;
-		this.warningDue = due;
+		this.due = due;
 		if (step.speak) {
-			this.warningsSaid += 1;
+			this.said += 1;
 			this.host.warn();
 		}
 	}
