@@ -270,14 +270,23 @@ export function mutationShard(
 	return { index, total };
 }
 
-/** The files a shard owns, dealt round-robin in diff order so every file lands in exactly one shard. */
-export function shardFiles<T>(
-	files: T[],
+/** The files a shard owns: heaviest first, each to the least-loaded shard (lowest index on a tie), returned in diff order, so every shard computes the same split and every file lands in exactly one. */
+export function shardFiles(
+	files: string[],
 	shard: { index: number; total: number } | undefined,
-): T[] {
-	return shard
-		? files.filter((_, k) => k % shard.total === shard.index - 1)
-		: files;
+	weight: (file: string) => number,
+): string[] {
+	if (!shard) return files;
+	const loads = new Array<number>(shard.total).fill(0);
+	const owner = new Map<string, number>();
+	for (const file of [...files].sort(
+		(a, b) => weight(b) - weight(a) || a.localeCompare(b),
+	)) {
+		const lightest = loads.indexOf(Math.min(...loads));
+		loads[lightest] += weight(file);
+		owner.set(file, lightest);
+	}
+	return files.filter((file) => owner.get(file) === shard.index - 1);
 }
 
 /** MUTATION_BUDGET_MINUTES in milliseconds; unset means the run has no budget of its own. */
@@ -296,7 +305,7 @@ export function runWithin(
 	command: string,
 	args: string[],
 	deadline: number,
-): { status: number | null; timedOut: boolean } {
+): { status: number | null; timedOut: boolean; error?: string } {
 	const options: SpawnSyncOptions & { detached: boolean } = {
 		stdio: "inherit",
 		detached: true,
@@ -311,7 +320,17 @@ export function runWithin(
 		try {
 			process.kill(-run.pid, "SIGKILL");
 		} catch {}
-	return { status: run.status, timedOut };
+	return {
+		status: run.status,
+		timedOut,
+		...(run.error && !timedOut
+			? {
+					error: [(run.error as NodeJS.ErrnoException).code, run.error.message]
+						.filter(Boolean)
+						.join(": "),
+				}
+			: {}),
+	};
 }
 
 /** Mutates files in order inside the budget; a file cut short or never started fails by name, so partial coverage cannot pass. */
@@ -437,7 +456,7 @@ function mutateFile(
 	if (run.timedOut) return { failures, timedOut: true };
 	if (run.status !== 0 || !existsSync(`${reportStem}.json`)) {
 		failures.push(
-			`${file}: Stryker failed (exit ${run.status}, see dry-run output)`,
+			`${file}: Stryker failed (exit ${run.status}, ${run.error ?? "see dry-run output"})`,
 		);
 		return { failures };
 	}
@@ -526,7 +545,9 @@ async function main(): Promise<number> {
 			console.log(`Skip ${file}: ${reason}`);
 		} else mutable.set(file, ranges);
 	}
-	const owned = shardFiles([...mutable.keys()], shard);
+	const owned = shardFiles([...mutable.keys()], shard, (file) =>
+		(mutable.get(file) ?? []).reduce((n, r) => n + r.end - r.start + 1, 0),
+	);
 	const elsewhere = [...mutable.keys()].filter((f) => !owned.includes(f));
 	if (shard)
 		console.log(

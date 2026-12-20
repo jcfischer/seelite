@@ -74,9 +74,10 @@ already treated it that way. The build/deploy jobs do not depend on it. Reports 
 testing fails. A 30-minute job limit bounds cost; cancellation or timeout is an
 incomplete measurement, not a clean mutation result, so it blocks too.
 
-Node #1480 keeps a large diff inside that limit. `MUTATION_SHARD` (`index/total`)
-deals the mutable files round-robin across four matrix jobs, so each changed
-file gets a runner of its own up to four files, and each job uploads
+Node #1480 bounds the job by that limit. `MUTATION_SHARD` (`index/total`)
+deals the mutable files across four matrix jobs, heaviest changed-line count
+first to the least-loaded shard, so up to four changed files each get a runner
+of their own, and each job uploads
 `mutation-changed-<shard>`. `MUTATION_BUDGET_MINUTES` (25 in CI) stops the run
 before the job limit: Stryker is killed with its process group, and the file it
 was in and every file not started fail by name ("not covered, the mutation
