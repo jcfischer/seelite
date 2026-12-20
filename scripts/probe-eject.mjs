@@ -763,6 +763,7 @@ await page.evaluate(() => {
 				exploded: g.deathExploded,
 				lights,
 				camera: run.camera?.pos,
+				clip: g.shipMesh.position.clone().project(g.nearCamera),
 				panels: [...g.cockpit.text.faces.values()].every(
 					(f) => !f.mount.visible,
 				),
@@ -807,6 +808,17 @@ check(
 		outside: outside.length,
 		fading: fading.length,
 	}),
+);
+check(
+	"the outside hull stays in the camera frame",
+	outside.every(
+		(s) =>
+			Math.abs(s.clip.x) < 0.05 &&
+			Math.abs(s.clip.y) < 0.05 &&
+			s.clip.z > -1 &&
+			s.clip.z < 1,
+	),
+	JSON.stringify(outside.at(-1)?.clip),
 );
 const firstEye = outside[0]?.camera;
 const lastEye = outside.at(-1)?.camera;
@@ -875,7 +887,34 @@ await rescuePage.evaluate(async () => {
 	g.view = "cockpit";
 });
 const rescueReload = rescuePage.waitForEvent("load", { timeout: 20000 });
+await rescuePage.evaluate(() => {
+	const g = window.__seelite;
+	const revert = g.saveStore.revertToLastDocked.bind(g.saveStore);
+	g.saveStore.revertToLastDocked = (...args) =>
+		new Promise((resolve) => {
+			window.__releaseEjectWrite = () => resolve(revert(...args));
+		});
+});
 await rescuePage.keyboard.down("Backspace");
+await rescuePage.waitForFunction(
+	() => window.__seelite.deathSequence?.elapsedS > 1,
+);
+check(
+	"a slow eject write holds the dark panels",
+	await rescuePage.evaluate(
+		() => window.__seelite.deathSequence.beat === "power-loss",
+	),
+);
+await rescuePage.keyboard.press("x");
+check(
+	"a fresh press skips while an eject write is pending",
+	await rescuePage.evaluate(
+		() =>
+			window.__seelite.deathSequence.beat === "dark" &&
+			!window.__seelite.deathWriteSettled,
+	),
+);
+await rescuePage.evaluate(() => window.__releaseEjectWrite());
 await rescueReload;
 await rescuePage.keyboard.up("Backspace");
 await bootedGame(rescuePage);
@@ -926,5 +965,89 @@ check(
 );
 await rescuePage.screenshot({ path: "/tmp/node-1411-eject-rescue.png" });
 await rescueContext.close();
+for (const mode of ["quit", "failed", "permadeath", "enclosed"]) {
+	const context = await browser.newContext();
+	const p = await context.newPage();
+	watch(p, mode);
+	await p.goto(
+		gameUrl(origin, {
+			seed: 42,
+			permadeath: mode === "permadeath",
+			"no-save": mode === "enclosed",
+		}),
+	);
+	await bootedGame(p);
+	await p.evaluate(async (mode) => {
+		const g = window.__seelite;
+		const { migrateEquipment } = await import("/src/loadout.ts");
+		const { setCommanderFixture } = await import(
+			"/scripts/lib/commander-fixture.ts"
+		);
+		setCommanderFixture(g, {
+			loadout: migrateEquipment(g.commander.hull, ["Escape Pod"]).loadout,
+		});
+		if (mode === "failed")
+			g.saveStore.revertToLastDocked = async () => {
+				throw Error("Intentional eject restore failure");
+			};
+		if (mode === "enclosed") {
+			const star = g.world.system.bodies.find((b) => b.kind === "star");
+			g.world.ship.pos = { ...star.pos };
+		}
+		g.eject();
+	}, mode);
+	await p.waitForFunction(
+		() => window.__seelite.deathSequence?.elapsedS >= 0.7,
+	);
+	const camera = await p.evaluate(() => window.__seelite.deathSequence.camera);
+	if (mode === "quit") {
+		await p.waitForFunction(
+			() => window.__seelite.deathSequence?.beat === "outside",
+		);
+		await p.close();
+		const resumed = await context.newPage();
+		watch(resumed, "quit-resumed");
+		await resumed.goto(gameUrl(origin, { seed: 42 }));
+		await bootedGame(resumed);
+		check(
+			"closing the tab outside keeps the committed eject and wakes at the dock",
+			await resumed.evaluate(
+				() =>
+					window.__seelite.dockPhase === "docked" &&
+					window.__seelite.wakeShown?.cause === "eject",
+			),
+		);
+		await context.close();
+		continue;
+	}
+	if (mode === "enclosed")
+		check(
+			"an enclosed pod fades the panels without an outside shot",
+			camera === null,
+		);
+	await p.keyboard.press("x");
+	await p.waitForSelector("[data-death-frame]");
+	const text = await p.locator("[data-death-frame]").textContent();
+	check(
+		mode + ": eject reaches its dark frame without an explosion",
+		text.includes("You ejected.") &&
+			(await p.evaluate(() => !window.__seelite.deathExploded)),
+	);
+	if (mode === "failed")
+		check(
+			"a failed eject write names the fault",
+			text.includes("Intentional eject restore failure"),
+		);
+	if (mode === "permadeath") {
+		check(
+			"a permadeath eject gets no beacon answer",
+			text.includes("No one answers your beacon."),
+		);
+		await p.keyboard.press("x");
+		await p.waitForFunction(() => window.__seelite.commanderOverlay.isOpen());
+		check("permadeath eject opens Commander after the dark frame", true);
+	}
+	await context.close();
+}
 await browser.close();
 exit();

@@ -3162,6 +3162,7 @@ class Game {
 		veil.dataset.deathSequence = "power-loss";
 		veil.style.cssText =
 			"position:fixed;inset:0;z-index:9999;pointer-events:none;background:white;opacity:1";
+		veil.style.opacity = String(this.deathSequence.flash);
 		document.body.append(veil);
 		this.deathVeil = veil;
 		deathFrameView.sequenceInput(() => this.tickDeathSequence(true));
