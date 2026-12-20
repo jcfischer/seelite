@@ -859,7 +859,7 @@ describe("the contact sheet", () => {
 			views.some((row) => row.name === v.name),
 		);
 		const html = contactSheet([run], views);
-		expect(html).toContain("Selected canonical views (3 of 125)");
+		expect(html).toContain(`Selected canonical views (3 of ${VIEWS.length})`);
 		expect(html).toContain(
 			"Selection: hull-chase, hull-chase-miner, hull-chase-bollard",
 		);
@@ -893,10 +893,8 @@ describe("the contact sheet", () => {
 	 */
 	test("prints the clock span the frames were taken across, not a pinned time", () => {
 		const html = contactSheet([fullRun("before")]);
-		// The fixture spaces its frames 0.4 s apart, so the span is fixed by how
-		// many views the set declares — which is the count row's business, not this
-		// one's, and this literal moves with it.
-		expect(html).toContain("· clock 0.6–50.2s");
+		const last = (0.6 + (VIEWS.length - 1) * 0.4).toFixed(1);
+		expect(html).toContain(`· clock 0.6–${last}s`);
 		expect(html).not.toContain("pinned");
 	});
 

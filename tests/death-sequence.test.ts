@@ -213,14 +213,14 @@ describe("eject sequence", () => {
 		expect(run.hullVisible).toBe(false);
 		run.frame(0.7, true, false);
 		expect(length(sub(run.camera!.pos, scene.pos))).toBeCloseTo(start);
-		run.frame(DEATH_TIMING.ejectOutsideS / 2, true, false);
+		run.frame(1.25, true, false);
 		expect(run.beat).toBe("outside");
 		expect(run.hullVisible).toBe(true);
 		expect(run.exploding).toBe(false);
 		expect(length(sub(run.camera!.pos, scene.pos))).toBeCloseTo(
 			(start + end) / 2,
 		);
-		run.frame(DEATH_TIMING.ejectOutsideS / 2 - 0.001, true, false);
+		run.frame(1.249, true, false);
 		expect(run.beat).toBe("outside");
 		run.frame(0.001, true, false);
 		expect(length(sub(run.camera!.pos, scene.pos))).toBeCloseTo(end);
