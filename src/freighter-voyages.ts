@@ -196,8 +196,9 @@ export function flyFreighter(
 				);
 		}
 		if (seen.size === 0) abstractTrips++;
-		// Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral,CallExpression: sampling every half dock dwell sees both docked phases before parked-home, so one direction alone does not occur
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: sampling every half dock dwell sees both docked phases before parked-home, so one direction alone does not occur
 		if (seen.size === 1)
+			// Stryker disable next-line CallExpression: the throw that no flown visit reaches
 			throw new Error(
 				// Stryker disable next-line StringLiteral: the message of a throw that no flown visit reaches
 				`incomplete round trip leg collection: ${actor.key} voyage ${voyage}`,
