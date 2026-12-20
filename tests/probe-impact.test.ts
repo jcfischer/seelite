@@ -277,9 +277,7 @@ describe("production contract ownership", () => {
 			"probe-eject.mjs",
 		])
 			expect(selected).toContain(probe);
-		expect(selected).not.toContain("probe-music.mjs");
-		expect(selected).not.toContain("probe-laser-origin.mjs");
-		expect(selected.length).toBeLessThan(inventory.length / 4);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
 	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;

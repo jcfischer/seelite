@@ -44,6 +44,38 @@ export interface LostShip {
 	impactBodyId?: string;
 }
 
+function pathClear(
+	solids: readonly Solid[],
+	eye: Vec3,
+	start: Vec3 = eye,
+): boolean {
+	const delta = sub(eye, start);
+	const direction = normalizeOr(delta, v3(0, 0, -1));
+	const reference = Math.abs(direction.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0);
+	const right = normalizeOr(cross(direction, reference), v3(1, 0, 0));
+	const up = cross(right, direction);
+	const path = hullBox(
+		{ beamKm: 0.004, heightKm: 0.004, lengthKm: length(delta) + 0.004 },
+		{ rightKm: 0, upKm: 0, foreKm: 0 },
+	);
+	const pose = shipPose(add(start, scale(delta, 0.5)), direction, up);
+	return solids.every((solid) => {
+		const primitives: readonly Primitive[] =
+			"pieces" in solid
+				? [
+						{
+							kind: "sphere",
+							centre: v3(0, 0, 0),
+							radiusKm: solidReach(solid) + 0.01,
+						},
+					]
+				: solid.primitives;
+		return primitives.every(
+			(primitive) => !pairSeparation(path, pose, primitive, solid.end).overlap,
+		);
+	});
+}
+
 /** The outside eye on a lost ship: a spot, and for a pod the path to it, clear of every solid. */
 export function lostShipCamera(
 	ship: LostShip,
@@ -61,34 +93,6 @@ export function lostShipCamera(
 		clock,
 		{ rocks: true },
 	).motions;
-	const clear = (eye: Vec3, start: Vec3 = eye) => {
-		const delta = sub(eye, start);
-		const direction = normalizeOr(delta, v3(0, 0, -1));
-		const reference = Math.abs(direction.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0);
-		const right = normalizeOr(cross(direction, reference), v3(1, 0, 0));
-		const up = cross(right, direction);
-		const path = hullBox(
-			{ beamKm: 0.004, heightKm: 0.004, lengthKm: length(delta) + 0.004 },
-			{ rightKm: 0, upKm: 0, foreKm: 0 },
-		);
-		const pose = shipPose(add(start, scale(delta, 0.5)), direction, up);
-		return solids.every((solid) => {
-			const primitives: readonly Primitive[] =
-				"pieces" in solid
-					? [
-							{
-								kind: "sphere",
-								centre: v3(0, 0, 0),
-								radiusKm: solidReach(solid) + 0.01,
-							},
-						]
-					: solid.primitives;
-			return primitives.every(
-				(primitive) =>
-					!pairSeparation(path, pose, primitive, solid.end).overlap,
-			);
-		});
-	};
 	const impact = ship.impactBodyId;
 	const struck =
 		(destruction?.kind === "body-collision" ||
@@ -107,7 +111,7 @@ export function lostShipCamera(
 			back: scale(ship.nose, -1),
 			struckPos: struck,
 		},
-		clear,
+		(eye: Vec3, start: Vec3 = eye) => pathClear(solids, eye, start),
 	);
 }
 
