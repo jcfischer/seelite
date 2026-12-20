@@ -6,11 +6,15 @@ import { length, sub } from "../src/vec3";
 
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { flyFreighter } from "../src/freighter-voyages";
 import {
+	clearOfBodies,
+	lossPoint,
 	missingShipmentCargo,
 	replayMissingShipment,
 	selectMissingShipment,
 } from "../src/missing-shipment";
+import { CANONICAL_ROUTE_DT_S } from "../src/station-route";
 import { generateContents } from "../src/system";
 
 const galaxy = generateGalaxy(47, 0);
@@ -157,4 +161,151 @@ test("roster enumeration order does not choose the shipment", () => {
 		voyage: result.voyage,
 	});
 	expect(duringApproach.lossAtS).toBeGreaterThan(result.lossAtS + 1);
+});
+
+const approach = () => {
+	const actor = roster.find(
+		(p) => p.actor.key === "2:station-trade/traffic-00",
+	)!.actor;
+	const leg = flyFreighter(record, actor, 1).legs[0];
+	const loss = lossPoint(record, actor, leg, 0)!;
+	return { actor, leg, loss, boundary: loss.lossAtS - CANONICAL_ROUTE_DT_S };
+};
+
+test("a loss point is the first tick of local approach after a flown cruise", () => {
+	const { actor, leg, loss } = approach();
+	expect(loss.lossAtS).toBeGreaterThan(leg.departureAtS);
+	expect(loss.lossAtS).toBeLessThan(leg.arrivalAtS);
+	expect(replayMissingShipment(record, actor, leg, loss.lossAtS).phase).toBe(
+		"local-approach",
+	);
+	expect(
+		replayMissingShipment(record, actor, leg, loss.lossAtS - 0.5).phase,
+	).toBe("cruise");
+});
+
+test("a loss point needs the cruise before it and the approach after it", () => {
+	const { actor, leg, boundary } = approach();
+	const span = 5 * CANONICAL_ROUTE_DT_S;
+	expect(
+		lossPoint(record, actor, { ...leg, departureAtS: boundary + span }, 0),
+	).toBeNull();
+	expect(
+		lossPoint(record, actor, { ...leg, arrivalAtS: boundary - span }, 0),
+	).toBeNull();
+	expect(lossPoint(record, actor, leg, leg.arrivalAtS + 10)).toBeNull();
+	expect(lossPoint(record, actor, { ...leg, to: "nowhere" }, 0)).toBeNull();
+});
+
+test("a loss point is later than a search that starts inside the approach", () => {
+	const { actor, leg, boundary } = approach();
+	const start = boundary + 5;
+	const loss = lossPoint(record, actor, leg, start)!;
+	expect(loss.lossAtS).toBe(start + CANONICAL_ROUTE_DT_S);
+});
+
+test("a position is clear only outside every body's keep-out", () => {
+	const at = (x: number) => ({ x, y: 0, z: 0 });
+	const origin = at(0);
+	const bodies = [
+		{ kind: "station", radiusKm: 1, pos: origin },
+		{ kind: "planet", radiusKm: 100, pos: at(1000) },
+	];
+	expect(clearOfBodies(at(7), bodies)).toBe(true);
+	expect(clearOfBodies(at(6), bodies)).toBe(false);
+	expect(clearOfBodies(at(5.5), bodies)).toBe(false);
+	expect(clearOfBodies(at(1), bodies)).toBe(false);
+	expect(clearOfBodies(at(0.5), bodies)).toBe(false);
+	expect(clearOfBodies(at(1000 - 99.5), bodies)).toBe(false);
+	expect(clearOfBodies(at(1000 - 100.5), bodies)).toBe(true);
+	expect(clearOfBodies(at(1000 - 103), bodies)).toBe(true);
+	expect(clearOfBodies(at(500), [])).toBe(true);
+});
+
+const refineryHome = galaxy.systems[0];
+const refineryActor = buildHaulerPlans(galaxy, 0, get).find(
+	(p) => p.actor.key === "0:station-refinery/traffic-02",
+)!.actor;
+const single = (over: object, extra: object = {}) =>
+	selectMissingShipment({
+		...input,
+		record: refineryHome,
+		roster: [{ actor: { ...refineryActor, ...over } as never, instance: 0 }],
+		...extra,
+	});
+
+test("a roster actor that is not a local freighter of this system is skipped", () => {
+	expect(single({})).not.toBeNull();
+	expect(single({ vocation: "inter-system" })).toBeNull();
+	expect(single({ hullId: "courier" })).toBeNull();
+	expect(single({ key: "3:station-refinery/traffic-02" })).toBeNull();
+	for (const cycleS of [0, -5, NaN, Infinity])
+		expect(
+			single({ schedule: { ...refineryActor.schedule, cycleS } }),
+		).toBeNull();
+	expect(
+		single({ schedule: { ...refineryActor.schedule, departureAtS: NaN } }),
+	).toBeNull();
+});
+
+test("an instance or galaxy that is not a whole non-negative number binds nothing", () => {
+	const run = (instance: number) =>
+		selectMissingShipment({
+			...input,
+			record: refineryHome,
+			roster: [{ actor: refineryActor, instance }],
+		});
+	expect(run(0)).not.toBeNull();
+	expect(run(-1)).toBeNull();
+	expect(run(0.5)).toBeNull();
+	for (const bad of [-1, 0.5, NaN])
+		expect(single({}, { galaxy: bad })).toBeNull();
+	expect(single({}, { searchStartAtS: -1 })).toBeNull();
+	expect(single({}, { searchStartAtS: Infinity })).toBeNull();
+	expect(single({}, { record: undefined })).toBeNull();
+	expect(single({}, { roster: undefined })).toBeNull();
+});
+
+test("Machinery wins over an earlier lawful cargo", () => {
+	const home = galaxy.systems[19];
+	const plans = buildHaulerPlans(galaxy, 19, get).filter(
+		(p) => p.vocation === "local",
+	);
+	const pick = (keys: string[]) =>
+		selectMissingShipment({
+			galaxy: 0,
+			record: home,
+			roster: plans
+				.filter((p) => keys.includes(p.actor.key))
+				.map((p) => ({ actor: p.actor, instance: 0 })),
+			searchStartAtS: 0,
+		})!;
+	expect(pick(["19:station-trade/traffic-00"]).good).toBe("Radioactives");
+	const both = pick([
+		"19:station-trade/traffic-00",
+		"19:station-refinery/traffic-02",
+	]);
+	expect(both).toMatchObject({
+		good: "Machinery",
+		key: "19:station-refinery/traffic-02",
+	});
+});
+
+test("the earliest arrival wins whatever the key order", () => {
+	const base = roster.find(
+		(p) => p.actor.key === "2:station-trade/traffic-00",
+	)!.actor;
+	const clone = (key: string) => ({
+		actor: { ...base, key: key as typeof base.key },
+		instance: 0,
+	});
+	const late = clone("2:station-trade/traffic-01");
+	const early = clone("2:station-trade/traffic-10");
+	for (const order of [
+		[late, early],
+		[early, late],
+	]) {
+		const result = selectMissingShipment({ ...input, roster: order })!;
+		expect(result.key).toBe(early.actor.key);
+	}
 });

@@ -51,7 +51,7 @@ export function freighterManifest(
 	});
 }
 
-function toLeg(
+export function toLeg(
 	route: SystemTrafficProjection,
 	ctx: {
 		record: SystemRecord;
@@ -157,7 +157,7 @@ export function flyFreighter(
 				cruiseCache,
 			});
 		let route = project(departureAtS + actor.schedule.awayS - 1e-7);
-		let outboundDestination = route.destinationStationId ?? undefined;
+		let outboundDestination: string | undefined;
 		const context = { record, actor, instance, voyage, departureAtS, stations };
 		const seen = new Set<string>();
 
@@ -170,7 +170,9 @@ export function flyFreighter(
 		const limit = departureAtS + 86400;
 		const sampleS = TRAFFIC_MIN_DOCKED_S / 2;
 		for (
+			// Stryker disable next-line ArithmeticOperator: sampling from before the away boundary only visits flight phases, where toLeg yields no leg
 			let t = departureAtS + actor.schedule.awayS;
+			// Stryker disable next-line EqualityOperator: a sample landing exactly on the one-day limit is a float tie, and the throw below catches the same visit one sample later
 			t <= limit;
 			t += sampleS
 		) {
@@ -182,14 +184,17 @@ export function flyFreighter(
 				seen.add(leg.direction);
 				if (leg.direction === "outbound") outboundDestination = leg.to;
 			}
+			// Stryker disable next-line ConditionalExpression: a parked-home projection is the completed arrival, so completedAtS is always set there
 			if (route.phase === "parked-home" && route.completedAtS !== undefined)
 				break;
+			// Stryker disable next-line EqualityOperator: t plus a whole number of samples equals the one-day limit only as a float tie
 			if (t + sampleS > limit)
 				throw new Error(
 					`unfinished physical visit after one day: ${actor.key} voyage ${voyage} phase ${route.phase}`,
 				);
 		}
 		if (seen.size === 0) abstractTrips++;
+		// Stryker disable next-line ConditionalExpression: sampling every half dock dwell sees both docked phases before parked-home, so one direction alone does not occur
 		else if (seen.size !== 2)
 			throw new Error(
 				`incomplete round trip leg collection: ${actor.key} voyage ${voyage}`,

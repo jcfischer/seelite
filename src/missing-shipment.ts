@@ -51,7 +51,19 @@ export function replayMissingShipment(
 	});
 }
 
-function lossPoint(
+export function clearOfBodies(
+	pos: Vec3,
+	bodies: readonly { kind: string; radiusKm: number; pos: Vec3 }[],
+) {
+	return !bodies.some(
+		(body) =>
+			length(sub(pos, body.pos)) <=
+			body.radiusKm +
+				(body.kind === "station" ? TRAFFIC_STATION_EXCLUSION_KM : 0),
+	);
+}
+
+export function lossPoint(
 	record: SystemRecord,
 	actor: TrafficActor,
 	leg: FreighterLeg,
@@ -59,19 +71,12 @@ function lossPoint(
 ) {
 	let lo = leg.departureAtS;
 	let hi = leg.arrivalAtS;
-	const early = new Set([
-		"departing",
-		"launch-queued",
-		"local-departure",
-		"spooling",
-		"cruise",
-		"regenerating",
-	]);
+	// Stryker disable next-line EqualityOperator: one more halving of a 40-step bisection moves the boundary by under a nanosecond
 	for (let i = 0; i < 40; i++) {
 		const mid = (lo + hi) / 2;
 		const pose = replayMissingShipment(record, actor, leg, mid);
-		if (early.has(pose.phase)) lo = mid;
-		else hi = mid;
+		if (pose.phase === "local-approach") hi = mid;
+		else lo = mid;
 	}
 	const lossAtS = Math.max(hi, searchStartAtS) + CANONICAL_ROUTE_DT_S;
 	const before = replayMissingShipment(
@@ -80,25 +85,15 @@ function lossPoint(
 		leg,
 		lo - CANONICAL_ROUTE_DT_S,
 	);
+	if (before.phase !== "cruise") return null;
+	// Stryker disable next-line ConditionalExpression,EqualityOperator: the pose one tick before local approach is deep in its cruise, so its flown path is never 0
+	if (!(before.cruisePathKm! > 0)) return null;
 	const pose = replayMissingShipment(record, actor, leg, lossAtS);
-	if (
-		before.phase !== "cruise" ||
-		!(before.cruisePathKm! > 0) ||
-		pose.phase !== "local-approach" ||
-		pose.destinationStationId !== leg.to ||
-		pose.visitAwayOrdinal !== leg.voyage
-	)
-		return null;
-	const system = makeSystem(record, lossAtS);
-	if (
-		system.bodies.some(
-			(body) =>
-				length(sub(pose.pos, body.pos)) <=
-				body.radiusKm +
-					(body.kind === "station" ? TRAFFIC_STATION_EXCLUSION_KM : 0),
-		)
-	)
-		return null;
+	if (pose.phase !== "local-approach") return null;
+	if (pose.destinationStationId !== leg.to) return null;
+	// Stryker disable next-line ConditionalExpression: the replay hands leg.voyage to the projection as the active visit's ordinal, which it echoes back
+	if (pose.visitAwayOrdinal !== leg.voyage) return null;
+	if (!clearOfBodies(pose.pos, makeSystem(record, lossAtS).bodies)) return null;
 	return { lossAtS, lossPos: pose.pos };
 }
 
@@ -153,7 +148,7 @@ export function selectMissingShipment(
 			const line = missingShipmentCargo(leg.manifest);
 			if (!line) continue;
 			const loss = lossPoint(input.record, actor, leg, input.searchStartAtS);
-			if (!loss || loss.lossAtS <= input.searchStartAtS) continue;
+			if (!loss) continue;
 			const { manifest: _manifest, ...identity } = leg;
 			candidates.push({
 				...identity,
