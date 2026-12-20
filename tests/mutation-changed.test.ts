@@ -19,6 +19,13 @@ import {
 } from "../scripts/mutation-changed";
 import { commandOf, parseWorkflow } from "./lib/workflow-scan";
 
+const mutationJob = () => {
+	const lines = readFileSync(".github/workflows/ci.yml", "utf8").split("\n");
+	const start = lines.indexOf("  mutation-changed:");
+	const end = lines.findIndex((line, i) => i > start && /^  \S/.test(line));
+	return lines.slice(start, end).filter((l) => !/^\s*#/.test(l));
+};
+
 describe("changed-line mutation selection", () => {
 	test("field-collision selects its fast same-stem file instead of the flight timing rows", () => {
 		const paths = [
@@ -324,6 +331,13 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 			status: 3,
 			timedOut: false,
 		});
+		const missing = runWithin(
+			"no-such-command-1480",
+			[],
+			Number.POSITIVE_INFINITY,
+		);
+		expect(missing.timedOut).toBe(false);
+		expect(missing.error).toContain("ENOENT");
 	});
 
 	test("files the budget cannot reach fail by name; partial coverage never passes", () => {
@@ -360,10 +374,7 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 	});
 
 	test("CI gives the script a budget that ends before the job limit", () => {
-		const lines = readFileSync(".github/workflows/ci.yml", "utf8").split("\n");
-		const start = lines.indexOf("  mutation-changed:");
-		const end = lines.findIndex((line, i) => i > start && /^  \S/.test(line));
-		const job = lines.slice(start, end).filter((l) => !/^\s*#/.test(l));
+		const job = mutationJob();
 		const value = (key: string) =>
 			Number(
 				job
@@ -381,22 +392,25 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		for (const value of ["", "0/4", "5/4", "1/0", "1.5/4", "a/b", "2"])
 			expect(() => mutationShard(value)).toThrow("MUTATION_SHARD");
 		const files = ["a", "b", "c", "d", "e"];
+		const even = () => 1;
 		const shards = [1, 2, 3, 4].map((index) =>
-			shardFiles(files, { index, total: 4 }),
+			shardFiles(files, { index, total: 4 }, even),
 		);
 		expect(shards).toEqual([["a", "e"], ["b"], ["c"], ["d"]]);
-		expect(shardFiles(files, undefined)).toEqual(files);
+		expect(shardFiles(files, undefined, even)).toEqual(files);
+		const lines: Record<string, number> = { a: 10, b: 1, c: 1, d: 1, e: 9 };
+		const weighted = [1, 2].map((index) =>
+			shardFiles(files, { index, total: 2 }, (f) => lines[f]),
+		);
+		expect(weighted).toEqual([
+			["a", "c"],
+			["b", "d", "e"],
+		]);
+		expect(weighted.flat().sort()).toEqual(files);
 	});
 
 	test("CI shards the job so a large diff's files mutate on separate runners", () => {
-		const text = readFileSync(".github/workflows/ci.yml", "utf8");
-		const lines = text.split("\n");
-		const start = lines.indexOf("  mutation-changed:");
-		const end = lines.findIndex((line, i) => i > start && /^  \S/.test(line));
-		const job = lines
-			.slice(start, end)
-			.filter((l) => !/^\s*#/.test(l))
-			.join("\n");
+		const job = mutationJob().join("\n");
 		expect(job).toMatch(/fail-fast: false/);
 		expect(job).toMatch(/shard: \[1, 2, 3, 4\]/);
 		expect(job).toMatch(/total: \[4\]/);

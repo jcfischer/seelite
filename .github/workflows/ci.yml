@@ -97,7 +97,8 @@ jobs:
     # at MUTATION_BUDGET_MINUTES, failing and naming the files it did not cover,
     # so the job reports `failure` rather than `cancelled`. The gap to
     # `timeout-minutes` covers checkout, `npm ci`, the control row and the
-    # report upload.
+    # report upload: 55 to 75 s before the changed-line step and 2 s after it
+    # on PR #1481's run 50640775266.
     strategy:
       fail-fast: false
       matrix:
