@@ -309,3 +309,18 @@ test("the earliest arrival wins whatever the key order", () => {
 		expect(result.key).toBe(early.actor.key);
 	}
 });
+
+test("a loss pose inside a station's keep-out volume is no loss point", () => {
+	const home = galaxy.systems[35];
+	const carrier = buildHaulerPlans(galaxy, 35, get).find(
+		(p) => p.actor.key === "35:station-trade/traffic-01",
+	)!.actor;
+	const leg = flyFreighter(home, carrier, 1).legs[0];
+	expect(lossPoint(home, carrier, leg, 0)).not.toBeNull();
+	expect(lossPoint(home, carrier, leg, leg.arrivalAtS - 5)).not.toBeNull();
+	const late = leg.arrivalAtS - 0.9;
+	expect(replayMissingShipment(home, carrier, leg, late + 0.1).phase).toBe(
+		"local-approach",
+	);
+	expect(lossPoint(home, carrier, leg, late)).toBeNull();
+});

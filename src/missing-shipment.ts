@@ -85,8 +85,7 @@ export function lossPoint(
 		leg,
 		lo - CANONICAL_ROUTE_DT_S,
 	);
-	if (before.phase !== "cruise") return null;
-	// Stryker disable next-line ConditionalExpression,EqualityOperator: the pose one tick before local approach is deep in its cruise, so its flown path is never 0
+	// Stryker disable next-line EqualityOperator: the pose one tick before local approach is deep in its cruise, so its flown path is never 0
 	if (!(before.cruisePathKm! > 0)) return null;
 	const pose = replayMissingShipment(record, actor, leg, lossAtS);
 	if (pose.phase !== "local-approach") return null;

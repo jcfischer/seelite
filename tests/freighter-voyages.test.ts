@@ -180,3 +180,95 @@ test("each leg carries the instance it was flown by", () => {
 	expect(legs).toHaveLength(6);
 	expect(legs.every((l) => l.instance === 2)).toBe(true);
 });
+
+const fingerprint = (
+	system: number,
+	key: string,
+	trips: number,
+	searchStartAtS: number,
+) => {
+	const result = flyFreighter(
+		galaxy.systems[system],
+		actorOf(system, key),
+		trips,
+		{ searchStartAtS },
+	);
+	return {
+		skippedIntervals: result.skippedIntervals,
+		abstractTrips: result.abstractTrips,
+		legs: result.legs.map((l) => [
+			l.voyage,
+			l.direction[0],
+			l.homeBerthId,
+			Math.round(l.scheduledDepartureAtS),
+		]),
+	};
+};
+
+test("each trip departs from the berth the previous trip returned to", () => {
+	expect(fingerprint(0, "0:station-refinery/traffic-00", 3, 0)).toEqual({
+		skippedIntervals: 0,
+		abstractTrips: 0,
+		legs: [
+			[0, "o", "deck-near", 94],
+			[0, "r", "deck-near", 94],
+			[1, "o", "port-near", 994],
+			[1, "r", "port-near", 994],
+			[2, "o", "deck-near", 1894],
+			[2, "r", "deck-near", 1894],
+		],
+	});
+});
+
+test("the search start picks the first cycle at or after it", () => {
+	expect(fingerprint(0, "0:station-refinery/traffic-02", 3, 3e5)).toEqual({
+		skippedIntervals: 0,
+		abstractTrips: 0,
+		legs: [
+			[332, "o", "port-near", 299128],
+			[332, "r", "port-near", 299128],
+			[333, "o", "port-near", 300028],
+			[333, "r", "port-near", 300028],
+			[334, "o", "port-near", 300928],
+			[334, "r", "port-near", 300928],
+		],
+	});
+});
+
+test("a trip waits out its dock time before the next departure", () => {
+	expect(fingerprint(40, "40:station-trade/traffic-06", 8, 0)).toEqual({
+		skippedIntervals: 1,
+		abstractTrips: 1,
+		legs: [
+			[0, "o", "starboard-deep", 824],
+			[0, "r", "starboard-deep", 824],
+			[1, "o", "overhead-near", 1724],
+			[1, "r", "overhead-near", 1724],
+			[2, "o", "port-deep", 2624],
+			[2, "r", "port-deep", 2624],
+			[3, "o", "port-deep", 3524],
+			[3, "r", "port-deep", 3524],
+			[4, "o", "port-deep", 4424],
+			[4, "r", "port-deep", 4424],
+			[5, "o", "overhead-near", 5324],
+			[5, "r", "overhead-near", 5324],
+			[8, "o", "port-deep", 8024],
+			[8, "r", "port-deep", 8024],
+		],
+	});
+});
+
+test("a manifest is the hull's hold split into lines by instance and voyage", () => {
+	expect(freighterManifest(record, actor, 1, 0)).toEqual([
+		{ good: "Narcotics", tonnes: 7 },
+		{ good: "Alloys", tonnes: 15 },
+		{ good: "Minerals", tonnes: 7 },
+		{ good: "Machinery", tonnes: 22 },
+	]);
+	expect(freighterManifest(record, actor, 0, 0)).toEqual([
+		{ good: "Luxuries", tonnes: 12 },
+		{ good: "Machinery", tonnes: 12 },
+		{ good: "Radioactives", tonnes: 4 },
+		{ good: "Slaves", tonnes: 4 },
+	]);
+});

@@ -165,6 +165,7 @@ export function flyFreighter(
 		if (initial) {
 			legs.push(initial);
 			seen.add(initial.direction);
+			// Stryker disable next-line ConditionalExpression: the sample one tick before the away interval ends is outbound, and a return leg would be the last of its round trip
 			if (initial.direction === "outbound") outboundDestination = initial.to;
 		}
 		const limit = departureAtS + 86400;
@@ -182,6 +183,7 @@ export function flyFreighter(
 			if (leg && !seen.has(leg.direction)) {
 				legs.push(leg);
 				seen.add(leg.direction);
+				// Stryker disable next-line ConditionalExpression: a return leg is the last of its round trip, so overwriting the outbound destination after it changes nothing
 				if (leg.direction === "outbound") outboundDestination = leg.to;
 			}
 			// Stryker disable next-line ConditionalExpression: a parked-home projection is the completed arrival, so completedAtS is always set there
@@ -194,8 +196,8 @@ export function flyFreighter(
 				);
 		}
 		if (seen.size === 0) abstractTrips++;
-		// Stryker disable next-line ConditionalExpression: sampling every half dock dwell sees both docked phases before parked-home, so one direction alone does not occur
-		else if (seen.size !== 2)
+		// Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: sampling every half dock dwell sees both docked phases before parked-home, so one direction alone does not occur
+		if (seen.size === 1)
 			throw new Error(
 				`incomplete round trip leg collection: ${actor.key} voyage ${voyage}`,
 			);
