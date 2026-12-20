@@ -131,13 +131,14 @@ export function flyFreighter(
 	let readyAtS = actor.schedule.departureAtS + cycle * actor.schedule.cycleS;
 	let skippedIntervals = 0;
 	let abstractTrips = 0;
-	let previousVoyage = -1;
+	let previousVoyage: number | undefined;
 	let homeBerthId: string | undefined;
 	for (let trip = 0; trip < roundTrips; trip++) {
 		const departureAtS = nextTrafficDepartureAtS(actor.schedule, readyAtS);
 		const schedule = trafficScheduleAt(actor, departureAtS + 1e-7);
 		const voyage = schedule.awayOrdinal;
-		skippedIntervals += voyage - previousVoyage - 1;
+		if (previousVoyage !== undefined)
+			skippedIntervals += voyage - previousVoyage - 1;
 		previousVoyage = voyage;
 		const activeVisit: NonNullable<SystemTrafficAuthorityInput["activeVisit"]> =
 			{

@@ -88,63 +88,30 @@ export function measureMissingFreighter(galaxy: Galaxy, roundTrips = 1) {
 	};
 }
 
-if (import.meta.main) {
-	const seed = Number(process.env.FREIGHTER_SEED ?? 47);
-	if (!Number.isInteger(seed)) throw new Error("invalid world seed");
-	const galaxy = generateGalaxy(seed, 0);
-	const corpus = process.argv.includes("--empty")
-		? { ...galaxy, systems: [] }
-		: galaxy;
-	const first = measureMissingFreighter(corpus);
-	console.log(
-		JSON.stringify({
-			kind: "first-round-trip",
-			worldSeed: seed,
-			galaxy: 0,
-			instancePolicy: "pristine generated world, instance 0; fixture only",
-			...first,
-		}),
-	);
-	if (first.machineryArrivals === 0 && corpus.systems.length > 0)
-		console.log(
-			JSON.stringify({
-				kind: "eight-round-trips",
-				worldSeed: seed,
-				galaxy: 0,
-				...measureMissingFreighter(corpus, 8),
-			}),
-		);
-}
-
 export function measureShipmentBinding(galaxy: Galaxy) {
 	const get = (index: number) => generateContents(galaxy.systems[index]);
-	const attempts = [];
+	let match:
+		| {
+				input: NonNullable<Parameters<typeof selectMissingShipment>[0]>;
+				candidate: NonNullable<ReturnType<typeof selectMissingShipment>>;
+		  }
+		| undefined;
+	let noMatch: number | undefined;
 	for (const record of galaxy.systems) {
 		const roster = buildHaulerPlans(galaxy, record.index, get)
 			.filter((p) => p.vocation === "local")
 			.map((p) => ({ actor: p.actor, instance: 0 }));
 		const input = { galaxy: galaxy.index, record, roster, searchStartAtS: 0 };
-		attempts.push({ input, candidate: selectMissingShipment(input) });
+		const candidate = selectMissingShipment(input);
+		if (!match && candidate) match = { input, candidate };
 		if (
-			attempts.some((a) => a.candidate) &&
-			attempts.some(
-				(a) =>
-					!a.candidate &&
-					!generateContents(a.input.record).stations.some(
-						(s) => s.type === "refinery",
-					),
-			)
+			noMatch === undefined &&
+			!candidate &&
+			!get(record.index).stations.some((s) => s.type === "refinery")
 		)
-			break;
+			noMatch = record.index;
+		if (match && noMatch !== undefined) break;
 	}
-	const match = attempts.find((a) => a.candidate);
-	const noMatch = attempts.find(
-		(a) =>
-			!a.candidate &&
-			!generateContents(a.input.record).stations.some(
-				(s) => s.type === "refinery",
-			),
-	);
 	if (!match?.candidate)
 		return {
 			kind: "shipment-binding",
@@ -167,15 +134,15 @@ export function measureShipmentBinding(galaxy: Galaxy) {
 		JSON.stringify(replay.pos) === JSON.stringify(candidate.lossPos) &&
 		replay.visitAwayOrdinal === candidate.voyage &&
 		replay.phase === "local-approach";
-	if (!stableIdentity || !matchingPose || !noMatch)
+	if (!stableIdentity || !matchingPose || noMatch === undefined)
 		throw new Error("shipment binding replay or no-match contract failed");
 	return {
 		kind: "shipment-binding",
 		candidate,
 		stableIdentity,
 		matchingPose,
-		noMatchSystem: noMatch.input.record.index,
-		noMatchCandidate: noMatch.candidate,
+		noMatchSystem: noMatch,
+		noMatchCandidate: null,
 		noMatchPredicate:
 			"destination-refinery: generated system has no refinery station",
 	};
@@ -183,12 +150,26 @@ export function measureShipmentBinding(galaxy: Galaxy) {
 
 if (import.meta.main) {
 	const seed = Number(process.env.FREIGHTER_SEED ?? 47);
+	if (!Number.isInteger(seed)) throw new Error("invalid world seed");
 	const galaxy = generateGalaxy(seed, 0);
-	console.log(
-		JSON.stringify(
-			measureShipmentBinding(
-				process.argv.includes("--empty") ? { ...galaxy, systems: [] } : galaxy,
-			),
-		),
-	);
+	const corpus = process.argv.includes("--empty")
+		? { ...galaxy, systems: [] }
+		: galaxy;
+	let report;
+	if (process.argv.includes("--binding")) {
+		report = measureShipmentBinding(corpus);
+	} else {
+		const first = measureMissingFreighter(corpus);
+		report = {
+			kind: "first-round-trip",
+			worldSeed: seed,
+			galaxy: 0,
+			instancePolicy: "pristine generated world, instance 0; fixture only",
+			...first,
+			...(first.machineryArrivals === 0 && corpus.systems.length > 0
+				? { eightRoundTrips: measureMissingFreighter(corpus, 8) }
+				: {}),
+		};
+	}
+	console.log(JSON.stringify(report));
 }
