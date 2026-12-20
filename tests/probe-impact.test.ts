@@ -267,6 +267,18 @@ describe("production contract ownership", () => {
 		expect(slice).toEqual(impact(["src/market.ts"]).probes!);
 		expect(slice).toContain("probe-market-shelf.mjs");
 	});
+	test("the death presentation, moved out of Game, selects the death probes and smoke, not the suite (node #1475)", () => {
+		const selected = impact(["src/death-presentation.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-death-sequence.mjs",
+			"probe-death.mjs",
+			"probe-death-wreck.mjs",
+			"probe-eject.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
+	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;
 		expect(selected).toContain("probe-requests.mjs");
