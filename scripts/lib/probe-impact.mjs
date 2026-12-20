@@ -2,6 +2,8 @@ import ts from "typescript";
 import { posix } from "node:path";
 import {
 	PROBE_ROOTS,
+	OWN_ROOTS,
+	LIVE_ROOTS,
 	MAIN_METHOD_ROOTS,
 	MAIN_METHOD_CALLERS,
 	SMOKE_PROBES,
@@ -474,7 +476,23 @@ export function selectImpact(changedFiles, impact, inventory) {
 	const owned = paths.filter(
 		(p) => !instruments.includes(p) && !unreached.includes(p),
 	);
-	const affected = affectedProbes(owned, a, b, PROBE_ROOTS);
+	const liveChanged = owned.filter((p) => LIVE_ROOTS.includes(p));
+	const ownAffected = affectedProbes(
+		owned.filter((p) => !liveChanged.includes(p)),
+		a,
+		b,
+		OWN_ROOTS,
+	);
+	const affected =
+		ownAffected &&
+		(liveChanged.length
+			? [
+					...ownAffected,
+					...Object.keys(PROBE_ROOTS).filter((p) =>
+						liveChanged.some((f) => PROBE_ROOTS[p].includes(f)),
+					),
+				]
+			: ownAffected);
 	if (!affected)
 		return {
 			reason:

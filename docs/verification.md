@@ -30,6 +30,15 @@ owners; URL references without an owner still expand to all.
 `src/courier-cockpit-viewer.ts` name their spike assets by URL, so those stay
 runtime. `isStudyFile` in `scripts/lib/probe-impact.mjs` owns the rule.
 
+The shared boot set (`LIVE_ROOTS` in `scripts/lib/probe-contract-roots.mjs`:
+`save-store.ts`, `sim.ts`, `ship-mesh.ts` and the rest) is a root of every game
+probe, but only as itself (principal, 2026-12-20, node #1473). A change to one of
+those files selects every game probe. A file they import selects only the probes
+whose own roots reach it, plus smoke, which covers boot. Following their imports
+had reached 178 of 432 `src/` files, so a change to any of them selected 134 of
+136 probes: #1409, #1402 and #1354 select 38, 31 and 38 under the rule. No file
+lost its last owner. `OWN_ROOTS` and `selectImpact` own the rule.
+
 A source file the head adds that no other file in the head reaches, by import
 or by an `import.meta.glob` prefix, cannot change what a page or probe loads,
 so it selects smoke and does not count as ownerless. Node #1341 added
