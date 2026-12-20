@@ -52,6 +52,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-jobs.mjs": [
 		"scripts/probe-refinery-jobs.mjs",
+		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
 		"src/refinery-pricing.ts",
@@ -63,11 +64,13 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-quote.mjs": [
 		"scripts/probe-refinery-quote.mjs",
+		"src/refinery-desk.ts",
 		"src/live-cockpit.ts",
 		"src/station-console.ts",
 	],
 	"probe-refinery-collection.mjs": [
 		"scripts/probe-refinery-collection.mjs",
+		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
 		"src/refinery-pricing.ts",
@@ -122,6 +125,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-release.mjs": [
 		"scripts/probe-mining-release.mjs",
+		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/loadout.ts",
 		"src/rock-survey.ts",

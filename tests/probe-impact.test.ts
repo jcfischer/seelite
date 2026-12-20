@@ -279,6 +279,18 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
 	});
+	test("the refinery desk, moved out of Game, selects exactly the refinery contracts and smoke (node #1478)", () => {
+		const selected = impact(["src/refinery-desk.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-refinery-jobs.mjs",
+			"probe-refinery-quote.mjs",
+			"probe-refinery-collection.mjs",
+			"probe-mining-release.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
+	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;
 		expect(selected).toContain("probe-requests.mjs");
