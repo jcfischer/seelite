@@ -261,6 +261,19 @@ describe("the refinery desk's console", () => {
 		expect(view?.pooled).toEqual([{ product: "Alloys", text: "2.5 t Alloys" }]);
 	});
 
+	test("an unfinished job offers nothing to collect", () => {
+		const unfinished = ORE_GOODS.find(
+			(ore) => ore.product !== "Minerals" && ore.product !== "Alloys",
+		)!.name;
+		const world = withRefineryQueue(newWorld(SEED), GALAXY, KEY, {
+			accountedThrough: 0,
+			nextJobId: 2,
+			jobs: [job(1, 2, 2, unfinished)],
+		});
+		const { desk } = fixture({ world });
+		expect(desk.console(REFINERY, undefined)?.collectable).toEqual([]);
+	});
+
 	test("an exclusive service that is down pauses the unfinished jobs", () => {
 		const world = withRefineryQueue(newWorld(SEED), GALAXY, KEY, QUEUE);
 		const { desk } = fixture({ world });
@@ -439,8 +452,10 @@ describe("the refinery desk's presses", () => {
 	test("a press away from a refinery does nothing", async () => {
 		for (const dock of [null, TRADE]) {
 			const { desk, store } = fixture({ dock });
-			desk.reviewQuote();
-			desk.quote = fixture().desk.quote;
+			const quoted = fixture();
+			quoted.desk.reviewQuote();
+			desk.quote = quoted.desk.quote;
+			expect(desk.quote).not.toBeNull();
 			await desk.submit();
 			await desk.collect("Minerals");
 			expect(desk.notice).toBeNull();
