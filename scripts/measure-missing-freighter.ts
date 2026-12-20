@@ -179,17 +179,13 @@ export function flyFreighter(
 				homeBerthId,
 			};
 		const cruiseCache = new Map();
-		const project = (
-			gameTime: number,
-			visit = activeVisit,
-			cache = cruiseCache,
-		) =>
+		const project = (gameTime: number) =>
 			projectSystemTrafficAuthority({
 				record,
 				actor,
 				gameTime,
-				activeVisit: visit,
-				cruiseCache: cache,
+				activeVisit,
+				cruiseCache,
 			});
 		let route = project(departureAtS + actor.schedule.awayS - 1e-7);
 		let outboundDestination = route.destinationStationId ?? undefined;
@@ -203,35 +199,14 @@ export function flyFreighter(
 			if (initial.direction === "outbound") outboundDestination = initial.to;
 		}
 		const limit = departureAtS + 86400;
-		for (let t = departureAtS + actor.schedule.awayS; t <= limit; t += 300) {
+		const sampleS = TRAFFIC_MIN_DOCKED_S / 2;
+		for (
+			let t = departureAtS + actor.schedule.awayS;
+			t <= limit;
+			t += sampleS
+		) {
 			route = project(t);
-			// https://github.com/jcfischer/seelite/issues/1421 — retain each physical leg, including a short dwell between samples.
-			if (
-				route.visitOutboundArrivalAtS !== undefined &&
-				!seen.has("outbound")
-			) {
-				const visit = {
-					...activeVisit,
-					outboundDepartureAtS: route.visitOutboundDepartureAtS,
-					outboundArrivalAtS: route.visitOutboundArrivalAtS,
-				};
-				const cache = new Map();
-				const arrival = project(
-					route.visitOutboundArrivalAtS! + 1e-6,
-					visit,
-					cache,
-				);
-				const terminal =
-					arrival.laneEndsAtS === undefined
-						? arrival
-						: project(arrival.laneEndsAtS + 1e-6, visit, cache);
-				const outbound = toLeg(terminal, { ...context, outboundDestination });
-				if (outbound && !seen.has(outbound.direction)) {
-					legs.push(outbound);
-					seen.add(outbound.direction);
-					outboundDestination = outbound.to;
-				}
-			}
+
 			const leg = toLeg(route, { ...context, outboundDestination });
 			if (leg && !seen.has(leg.direction)) {
 				legs.push(leg);
@@ -240,7 +215,7 @@ export function flyFreighter(
 			}
 			if (route.phase === "parked-home" && route.completedAtS !== undefined)
 				break;
-			if (t + 300 > limit)
+			if (t + sampleS > limit)
 				throw new Error(
 					`unfinished physical visit after one day: ${actor.key} voyage ${voyage} phase ${route.phase}`,
 				);
