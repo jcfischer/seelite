@@ -123,25 +123,21 @@ export class MusicConductor {
 		}
 		const facts = this.host.facts();
 		const scene = musicScene(facts);
+		const {
+			dockPhase,
+			dead,
+			openingActive,
+			jumping,
+			computerEngaged,
+			...reading
+		} = facts;
 		const step = stepMusic(
 			this.state,
 			{
+				...reading,
 				scene,
-				ready: facts.ready,
-				held: facts.held,
-				cruise: facts.cruise,
-				encounter: facts.encounter,
-				sinceStruckS: facts.sinceStruckS,
-				raiderFiring: facts.raiderFiring,
-				engaged: facts.engaged,
-				standing: facts.standing,
-				shieldShare: facts.shieldShare,
-				hullShare: facts.hullShare,
-				systemSeed: facts.systemSeed,
-				stationRole: facts.stationRole,
 				waltz: scene === "dockingComputer" ? this.dockingWaltz() : null,
 				wallDtS,
-				gameTimeS: facts.gameTimeS,
 				heard: this.host.audible(),
 				firsts: this.firsts,
 				cue: this.cued,
