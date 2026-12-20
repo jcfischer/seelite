@@ -498,12 +498,14 @@ const OWNERS = Object.freeze({
 	],
 	"probe-station-waltz.mjs": [
 		"scripts/probe-station-waltz.mjs",
+		"src/music-conductor.ts",
 		"src/station-waltz.ts",
 		"src/music-danube-variants.ts",
 		"src/music-danube-load.ts",
 	],
 	"probe-waltz-preload.mjs": [
 		"scripts/probe-waltz-preload.mjs",
+		"src/music-conductor.ts",
 		"src/music.ts",
 		"src/music-samples.ts",
 		"src/music-director.ts",
@@ -511,6 +513,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-music-game.mjs": [
 		"scripts/probe-music-game.mjs",
+		"src/music-conductor.ts",
 		"src/music.ts",
 		"src/music-director.ts",
 		"src/audio.ts",
@@ -755,6 +758,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-voices.mjs": [
 		"scripts/probe-voices.mjs",
+		"src/music-conductor.ts",
 		"src/speech.ts",
 		"src/comms-voice.ts",
 		"src/radio.ts",
