@@ -341,9 +341,9 @@ export function mutateWithin<
 	budgetMs: number | undefined,
 	now: () => number,
 	mutateOne: (file: string, remainingMs: number) => R,
-): { failures: string[] }[] {
+): (R | { failures: string[] })[] {
 	const deadline = now() + (budgetMs ?? Number.POSITIVE_INFINITY);
-	const results: { failures: string[] }[] = [];
+	const results: (R | { failures: string[] })[] = [];
 	for (const file of files) {
 		const remainingMs = deadline - now();
 		if (remainingMs <= 0) {
@@ -557,17 +557,16 @@ async function main(): Promise<number> {
 		owned,
 		budgetMs,
 		() => performance.now(),
-		(file, remainingMs) => {
-			const result = mutateFile(file, mutable.get(file) ?? [], index, {
+		(file, remainingMs) =>
+			mutateFile(file, mutable.get(file) ?? [], index, {
 				outDir,
 				concurrency,
 				remainingMs,
-			});
-			if (result.record) checked.push(result.record);
-			return result;
-		},
-	))
+			}),
+	)) {
 		failures.push(...result.failures);
+		if ("record" in result && result.record) checked.push(result.record);
+	}
 	const summary = {
 		base: baseSha,
 		head: headSha,
