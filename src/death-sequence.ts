@@ -15,13 +15,11 @@ const CAUSE_PROFILE = Object.freeze({
 		outsideS: DEATH_TIMING.outsideS,
 		explodes: true,
 		flash: 1,
-		hullThroughFade: false,
 	}),
 	eject: Object.freeze({
 		outsideS: DEATH_TIMING.ejectOutsideS,
 		explodes: false,
 		flash: 0,
-		hullThroughFade: true,
 	}),
 });
 
@@ -80,20 +78,18 @@ export function ejectCamera(
 	clear?: (pos: Vec3, start: Vec3) => boolean,
 ): DeathCamera | null {
 	const distance = 2 * explosionCloudKm(scene.reachKm);
-	for (const direction of [
-		scene.up,
-		scene.right,
-		scale(scene.right, -1),
-		scale(scene.up, -1),
-		scene.back,
-		scale(scene.back, -1),
-	]) {
+	for (const [direction, up] of [
+		[scene.up, scene.back],
+		[scene.right, scene.up],
+		[scale(scene.right, -1), scene.up],
+		[scale(scene.up, -1), scene.back],
+		[scene.back, scene.up],
+		[scale(scene.back, -1), scene.up],
+	] as const) {
 		const startPos = add(scene.pos, scale(direction, scene.reachKm * 1.2));
 		const pos = add(scene.pos, scale(direction, distance));
 		if (clear && !clear(pos, scene.pos)) continue;
-		const forward = scale(direction, -1);
-		const up = Math.abs(dot(forward, scene.up)) > 0.95 ? scene.back : scene.up;
-		return { pos, startPos, forward, up };
+		return { pos, startPos, forward: scale(direction, -1), up };
 	}
 	return null;
 }
@@ -135,8 +131,8 @@ export class DeathSequence {
 	}
 	get hullVisible(): boolean {
 		return (
-			(this.beat === "outside" ||
-				(this.profile.hullThroughFade && this.beat === "fade")) &&
+			this.endCamera !== null &&
+			(this.beat === "outside" || this.beat === "fade") &&
 			!this.exploding
 		);
 	}

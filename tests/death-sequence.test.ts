@@ -207,20 +207,29 @@ describe("lost ship camera: where it stands and how it looks", () => {
 describe("eject sequence", () => {
 	test("whole dark hull recedes for 2.5 seconds without a flash or explosion", () => {
 		const run = new DeathSequence(ejectCamera(scene), "eject");
+		const start = scene.reachKm * 1.2;
+		const end = 2 * explosionCloudKm(scene.reachKm);
 		expect(run.flash).toBe(0);
+		expect(run.hullVisible).toBe(false);
 		run.frame(0.7, true, false);
-		const start = length(sub(run.camera!.pos, scene.pos));
-		expect(start).toBeCloseTo(scene.reachKm * 1.2);
-		for (let i = 0; i < 5; i++) {
-			expect(run.hullVisible).toBe(true);
-			expect(run.exploding).toBe(false);
-			run.frame(0.5, true, false);
-		}
-		expect(length(sub(run.camera!.pos, scene.pos))).toBeGreaterThan(start);
+		expect(length(sub(run.camera!.pos, scene.pos))).toBeCloseTo(start);
+		run.frame(DEATH_TIMING.ejectOutsideS / 2, true, false);
+		expect(run.beat).toBe("outside");
+		expect(run.hullVisible).toBe(true);
+		expect(run.exploding).toBe(false);
+		expect(length(sub(run.camera!.pos, scene.pos))).toBeCloseTo(
+			(start + end) / 2,
+		);
+		run.frame(DEATH_TIMING.ejectOutsideS / 2 - 0.001, true, false);
+		expect(run.beat).toBe("outside");
+		run.frame(0.001, true, false);
+		expect(length(sub(run.camera!.pos, scene.pos))).toBeCloseTo(end);
 		expect(run.beat).toBe("fade");
 		expect(run.hullVisible).toBe(true);
+		expect(run.exploding).toBe(false);
 		run.frame(0.5, true, false);
 		expect(run.beat).toBe("dark");
+		expect(run.hullVisible).toBe(false);
 		expect(run.exploding).toBe(false);
 	});
 	test("path prefers up and refuses an obstacle between clear endpoints", () => {
@@ -233,16 +242,64 @@ describe("eject sequence", () => {
 		expect(camera!.pos.x).toBeGreaterThan(0);
 		expect(ejectCamera(scene, () => false)).toBeNull();
 	});
+	test("blocked paths fall back through all six ship axes, looking back at the hull", () => {
+		const placed = { ...scene, pos: { x: 10, y: -4, z: 7 } };
+		const distance = 2 * explosionCloudKm(placed.reachKm);
+		const order: [Vec3, Vec3][] = [
+			[placed.up, placed.back],
+			[placed.right, placed.up],
+			[{ x: -1, y: 0, z: 0 }, placed.up],
+			[{ x: 0, y: -1, z: 0 }, placed.back],
+			[placed.back, placed.up],
+			[{ x: 0, y: 0, z: -1 }, placed.up],
+		];
+		const blocked: Vec3[] = [];
+		const clear = (eye: Vec3, start: Vec3) => {
+			expect(start).toEqual(placed.pos);
+			return blocked.every(
+				(dir) =>
+					(eye.x - start.x) * dir.x +
+						(eye.y - start.y) * dir.y +
+						(eye.z - start.z) * dir.z <=
+					0,
+			);
+		};
+		for (const [direction, expectedUp] of order) {
+			const camera = ejectCamera(placed, clear)!;
+			expect(camera).not.toBeNull();
+			expect(camera.startPos!.x).toBeCloseTo(
+				placed.pos.x + direction.x * placed.reachKm * 1.2,
+			);
+			expect(camera.startPos!.y).toBeCloseTo(
+				placed.pos.y + direction.y * placed.reachKm * 1.2,
+			);
+			expect(camera.startPos!.z).toBeCloseTo(
+				placed.pos.z + direction.z * placed.reachKm * 1.2,
+			);
+			expect(camera.pos.x).toBeCloseTo(placed.pos.x + direction.x * distance);
+			expect(camera.pos.y).toBeCloseTo(placed.pos.y + direction.y * distance);
+			expect(camera.pos.z).toBeCloseTo(placed.pos.z + direction.z * distance);
+			expect(camera.forward.x).toBeCloseTo(-direction.x);
+			expect(camera.forward.y).toBeCloseTo(-direction.y);
+			expect(camera.forward.z).toBeCloseTo(-direction.z);
+			expect(camera.up).toEqual(expectedUp);
+			blocked.push(direction);
+		}
+		expect(ejectCamera(placed, clear)).toBeNull();
+	});
 	for (const camera of [null, ejectCamera(scene)]) {
 		test(`write wait and fresh-press skipping share the lost-ship rules (${!!camera})`, () => {
 			const run = new DeathSequence(camera, "eject");
 			run.frame(0.2, false, true);
 			run.frame(5, false, false);
 			expect(run.beat).toBe("power-loss");
+			expect(run.hullVisible).toBe(false);
 			run.frame(0, true, false);
 			expect(run.beat).toBe(camera ? "outside" : "fade");
+			expect(run.hullVisible).toBe(camera !== null);
 			run.frame(0, true, true);
 			expect(run.beat).toBe("dark");
+			expect(run.hullVisible).toBe(false);
 		});
 	}
 });

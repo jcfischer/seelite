@@ -71,3 +71,32 @@ The watched receding-ship capture was refreshed at
 The required final full host test run for this review pass passed once:
 8,965 tests across 538 files, 153 snapshots, zero failures
 (`/tmp/node-1414-review-full-test.log`).
+
+## CI pass: changed-line mutation coverage
+
+`npm run test:mutation:changed` at `c7f1173c` reported 13 surviving mutants in
+`src/death-sequence.ts` (`src/changelog.ts` killed 3/3). Two of those survivors
+exposed an enclosed-eject defect: when `ejectCamera` returned `null` because
+every axis was blocked, `DeathSequence` skipped `"outside"` and entered `"fade"`,
+where `hullThroughFade: true` still reported `hullVisible === true` while the
+camera remained in the cockpit. `CAUSE_PROFILE` drops `hullThroughFade` and
+`DeathSequence.hullVisible` now requires `endCamera !== null`, keeping the
+receding hull visible through an outside fade and hidden whenever no outside
+shot exists.
+
+`ejectCamera` also pairs each candidate axis directly with its frame `up`
+vector instead of branching on a `0.95` dot threshold over fixed ship axes.
+`tests/death-sequence.test.ts` now checks `hullVisible` across `power-loss`,
+`outside`, open and enclosed `fade`, and `dark`, asserts the pod camera's
+halfway interpolation and final distance, and walks all six ship-axis fallbacks
+with their `startPos`, `pos`, `forward` and `up` vectors.
+
+- Pre-commit Stryker check on `src/death-sequence.ts` killed 64/64 mutants with
+  zero survivors and no new Stryker suppressions.
+- Hardware `probe-death-sequence` passed 21/21 checks in 252.2 s, and hardware
+  `probe-eject` passed 48/48 checks in 275.5 s (`/tmp/node-1414-ci-eject.log`),
+  both on the Apple M5 Pro renderer.
+- Typecheck, Biome format, Biome script lint, ESLint comment lint, launcher
+  wiring, production build and dist-size gates passed.
+- Final full host `npm test` run passed once before commit: 8,966 tests across
+  538 files, 153 snapshots, zero failures.
