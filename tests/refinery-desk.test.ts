@@ -451,7 +451,11 @@ describe("the refinery desk's presses", () => {
 
 	test("a press away from a refinery does nothing", async () => {
 		for (const dock of [null, TRADE]) {
-			const { desk, store } = fixture({ dock });
+			const { desk, store, state } = fixture({ dock });
+			desk.reviewQuote();
+			expect(desk.quote).toBeNull();
+			expect(desk.notice).toBeNull();
+			expect(state.refreshes).toBe(0);
 			const quoted = fixture();
 			quoted.desk.reviewQuote();
 			desk.quote = quoted.desk.quote;
