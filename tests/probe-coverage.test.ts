@@ -103,6 +103,9 @@ test("an uncovered member stays out, and a nested callback alone marks its metho
 	expect(membersRun(code, [[startOf(code, "constructor("), 0]]).run).toEqual([
 		"constructor",
 	]);
+	expect(membersRun(code, [[startOf(code, "ready = false"), 0]]).run).toEqual([
+		"(fields)",
+	]);
 });
 
 test("records merge per probe, an unfetched source is a problem, and two main.ts versions refuse", async () => {

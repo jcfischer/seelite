@@ -276,10 +276,20 @@ export function gameMembers(text) {
 	for (const member of game.members) {
 		const name = memberKey(member, ast);
 		if (name)
-			members.push({ name, start: member.getStart(ast), end: member.end });
+			members.push({
+				name,
+				start: member.getStart(ast),
+				end: member.end,
+				field:
+					ts.isPropertyDeclaration(member) &&
+					!isFunctionValued(member.initializer),
+			});
 	}
 	return { members, start: game.getStart(ast), end: game.end };
 }
+
+const isFunctionValued = (node) =>
+	!!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
 
 /** The key a Game member is known by in the coverage map, or null for a member with no runtime body. */
 export function memberKey(member, ast) {
@@ -350,7 +360,7 @@ const analysed = (code) => {
 	return analyses.get(code);
 };
 
-/** The Game member keys whose bodies ran, from one module's covered function ranges; `(class)` names code in Game outside any member. */
+/** The Game member keys whose bodies ran, from one module's covered function ranges. V8 reports field initializers as one synthetic function starting at the first field, so a plain field reads as `(fields)`; `(class)` is code in Game outside any member. */
 export function membersRun(code, functions) {
 	const { mapper, game } = analysed(code);
 	const run = new Set();
@@ -358,7 +368,7 @@ export function membersRun(code, functions) {
 		const at = mapper.toOriginal(start);
 		if (at === null || at < game.start || at >= game.end) continue;
 		const member = game.members.find((m) => m.start <= at && at < m.end);
-		run.add(member ? member.name : "(class)");
+		run.add(!member ? "(class)" : member.field ? "(fields)" : member.name);
 	}
 	return { original: mapper.original, run: [...run].sort() };
 }
