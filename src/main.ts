@@ -18140,6 +18140,7 @@ class Game {
 		// and on the rails are where the eject is *refused* (#660 D5), and a
 		// refusal the branch below returned past would be a key doing nothing.
 		this.stepEject(dt);
+		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
 		// (`triggerHeld`), and what the gun delivered is this frame's shot.

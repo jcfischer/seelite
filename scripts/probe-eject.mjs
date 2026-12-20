@@ -62,8 +62,10 @@ const law = await page.evaluate(async () => {
 	const eject = await import("/src/eject.ts");
 	const market = await import("/src/market.ts");
 	const units = await import("/src/units.ts");
+	const { DEATH_TIMING } = await import("/src/death-sequence.ts");
 	return {
 		holdMs: eject.EJECT_HOLD_S * 1000,
+		timing: DEATH_TIMING,
 		maxDtMs: units.MAX_DT * 1000,
 		pod: market.ESCAPE_POD,
 		refused: eject.EJECT_REFUSED_TEXT,
@@ -997,7 +999,8 @@ for (const mode of ["quit", "failed", "permadeath", "enclosed"]) {
 		g.eject();
 	}, mode);
 	await p.waitForFunction(
-		() => window.__seelite.deathSequence?.elapsedS >= 0.7,
+		(powerLossS) => window.__seelite.deathSequence?.elapsedS >= powerLossS,
+		law.timing.powerLossS,
 	);
 	const camera = await p.evaluate(() => window.__seelite.deathSequence.camera);
 	if (mode === "quit") {

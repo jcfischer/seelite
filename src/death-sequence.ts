@@ -19,7 +19,7 @@ export interface DeathScene {
 	back: Vec3;
 	struckPos?: Vec3;
 }
-/** A fixed eye looking at the lost hull. */
+/** An outside eye; a pod also names where its path starts. */
 export interface DeathCamera {
 	pos: Vec3;
 	startPos?: Vec3;
@@ -75,7 +75,7 @@ export function ejectCamera(
 	]) {
 		const startPos = add(scene.pos, scale(direction, scene.reachKm * 1.2));
 		const pos = add(scene.pos, scale(direction, distance));
-		if (clear && !clear(pos, startPos)) continue;
+		if (clear && !clear(pos, scene.pos)) continue;
 		const forward = scale(direction, -1);
 		const up = Math.abs(dot(forward, scene.up)) > 0.95 ? scene.back : scene.up;
 		return { pos, startPos, forward, up };
