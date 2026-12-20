@@ -134,6 +134,7 @@ export class RefineryDesk {
 						tonnes: held.tonnes,
 						product: held.product,
 						output: productAmount(held.outputGrams, held.product),
+						// Stryker disable next-line ObjectLiteral: "en" formatting already stops at three fraction digits, so the options object only states the default
 						fee: `${displayAmount(money.parse(held.fee)).toLocaleString("en", { maximumFractionDigits: 3 })} Cr`,
 						position: held.position,
 						workS: held.workAhead,
@@ -334,23 +335,23 @@ function oreAboard(
 
 function productAmount(grams: number, product: string): string {
 	const units = productUnits(grams, product);
+	// Stryker disable next-line ObjectLiteral: "en" formatting already stops at three fraction digits, so the options object only states the default
 	return `${units.toLocaleString("en", { maximumFractionDigits: 3 })} ${commodity(product).unit} ${product}`;
 }
 
 function collectables(
 	queue: RefineryQueue | undefined,
 ): RefineryConsole["collectable"] {
+	if (!queue) return [];
 	const products = [
-		...new Set(
-			(queue?.jobs ?? [])
-				.filter((job) => refineryFinished(job))
-				.map((job) => job.product),
-		),
-		...Object.keys(queue?.pool ?? {}),
+		...queue.jobs
+			.filter((job) => refineryFinished(job))
+			.map((job) => job.product),
+		...Object.keys(queue.pool ?? {}),
 	];
 	return [...new Set(products)].map((product) => {
 		const units = refineryCollectable(queue, product);
-		const finished = (queue?.jobs ?? []).some(
+		const finished = queue.jobs.some(
 			(job) => job.product === product && refineryFinished(job),
 		);
 		return {
