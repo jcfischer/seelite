@@ -318,6 +318,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-death.mjs": [
 		"scripts/probe-death.mjs",
+		"src/eject-control.ts",
 		"src/death-checkpoint.ts",
 		"src/death-cost.ts",
 		"src/death-presentation.ts",
@@ -360,6 +361,7 @@ const OWNERS = Object.freeze({
 	"probe-duel-hud.mjs": ["scripts/probe-duel-hud.mjs", "src/duel-hud.ts"],
 	"probe-eject.mjs": [
 		"scripts/probe-eject.mjs",
+		"src/eject-control.ts",
 		"src/eject.ts",
 		"src/death-presentation.ts",
 	],

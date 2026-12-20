@@ -519,9 +519,7 @@ import {
 	type DestructionCause,
 	type DeathWake,
 	destructionText,
-	ejectWarningDue,
 	ejectWarningText,
-	stepEjectWarning,
 	wakeText,
 } from "./death-cost";
 import { tetherOffset, tetherPose } from "./derelict";
@@ -623,14 +621,12 @@ import {
 	EJECT_DOCKED_SENTENCE,
 	EJECT_IDLE,
 	EJECT_REFUSED_S,
-	EJECT_REFUSED_TEXT,
 	type EjectHold,
 	ejectArming,
 	ejectArmingText,
-	ejectRefusal,
 	idleEjectHold,
-	stepEjectControl,
 } from "./eject";
+import { EjectControl } from "./eject-control";
 import {
 	defenderEncounter,
 	type Encounter,
@@ -3599,36 +3595,58 @@ class Game {
 	 *  beside the canisters rather than searched for in the contact list, which
 	 *  only selection and the scanner read. */
 	private readonly cargoContacts = new Map<string, DisplayContact>();
-	/** The eject control's progress through the hold it is in (node #703). */
-	ejectHold: EjectHold = EJECT_IDLE;
-	/**
-	 * Whether the window has focus, as its `blur` and `focus` events say (sage
-	 * round 9). The eject arms only while it does, from either device: a pad // glossary-ignore: pad
-	 * is polled whether the window has focus or not, so a `home` held through
-	 * a switch to another window went on filling and fired there. The game
-	 * treats the window as focused until a `blur` says otherwise.
-	 */
-	windowFocused = true;
-	/**
-	 * How many ejects the control has fired, and the last one (node #703): the
-	 * game clock it fired at, and the page's `performance.now()`, which is the
-	 * clock a probe can read a keydown against.
-	 *
-	 * What an eject does — the pod, the empty hold, the wake at the launch
-	 * station — is #660 D2's, built by node #704 behind `eject()`, which also
-	 * counts it here. A count and the last one rather than a list,
-	 * because a list kept for a whole session grows with every hold (sage round
-	 * 1), and no reader wants more than these two.
-	 */
-	ejectCount = 0;
-	lastEject: { gameTime: number; atMs: number } | null = null;
-	/** #660 D12: whether the eject warning stands this frame, and whether its
-	 *  voice line has been said since it last lapsed (`stepEjectWarning`). */
-	ejectWarningDue = false;
-	private ejectWarningSpoken = false;
-	/** How many times the warning's voice line has been asked for, for a
-	 *  probe to count crossings by (`stepEjectWarning`). */
-	ejectWarningsSaid = 0;
+	private readonly ejectControl = new EjectControl({
+		refused: () => this.leg.ejectRefused,
+		setRefused: (row) => {
+			this.leg.ejectRefused = row;
+		},
+		phase: () => this.dock.phase,
+		openingActive: () => this.openingActive,
+		headTurned: () => this.view === "cockpit" && this.headLook !== "forward",
+		held: () =>
+			this.held("fly.eject") || padEjectHeld(this.padFrame, this.padContext()),
+		down: () => this.ejectDown(),
+		podFitted: () => fitted(this.commander.loadout, ESCAPE_POD),
+		permadeath: () => this.permadeath,
+		alive: () => !this.dead && isAlive(this.condition),
+		hull: () => this.condition.hull,
+		hostileDamagePerS: () => this.hostileDamagePerS(),
+		refuseDocked: () => {
+			this.stationConsoleMessage = EJECT_DOCKED_SENTENCE;
+			this.updateCockpit();
+		},
+		warn: () => {
+			this.consoleNotify("bad");
+			this.sayComms(ejectWarningLine(spoken(this.bindings, "fly.eject")));
+		},
+		dead: () => this.dead,
+		gameTime: () => this.world.gameTime,
+		now: () => performance.now(),
+		launchPod: () => {
+			this.dead = true;
+			this.clockHeld = true;
+			this.leg.lastExit = "escape pod launched";
+			void this.onDeath?.("eject");
+		},
+	});
+	get ejectHold(): EjectHold {
+		return this.ejectControl.hold;
+	}
+	set ejectHold(hold: EjectHold) {
+		this.ejectControl.hold = hold;
+	}
+	get ejectCount(): number {
+		return this.ejectControl.count;
+	}
+	get lastEject(): EjectControl["last"] {
+		return this.ejectControl.last;
+	}
+	get ejectWarningDue(): boolean {
+		return this.ejectControl.warningDue;
+	}
+	get ejectWarningsSaid(): number {
+		return this.ejectControl.warningsSaid;
+	}
 	/** The tracer's geometry and pacing, for a probe to read rather than
 	 *  restate. The ports are the flown hull's, one per gun (#607). */
 	get gunTracer() {
@@ -5326,9 +5344,9 @@ class Game {
 		// down survives the tab switch.
 		window.addEventListener("blur", () => {
 			this.mouseFiring = false;
-			this.loseEjectFocus();
+			this.ejectControl.loseFocus();
 		});
-		window.addEventListener("focus", () => this.regainEjectFocus());
+		window.addEventListener("focus", () => this.ejectControl.regainFocus());
 		// **A key unlocks the sound as well as a click**, because #283's pad
 		// notice tells the player so: "press any key or click once to enable
 		// sound". Only the pointer path existed, so a player who did what the
@@ -14759,95 +14777,6 @@ class Game {
 		else this.launch();
 	}
 
-	/**
-	 * One frame of the eject control (node #703, on #660 D4 and D5).
-	 *
-	 * The keyboard's held key or the pad's `home`, through `eject.ts`'s hold: // glossary-ignore: pad
-	 * a refusal on the first frame the control is down, an eject on the frame
-	 * the hold completes. **Every phase**, because two of the refusals are
-	 * docked and on the rails, where `step` returns before its flight tail.
-	 *
-	 * **Not during the opening**: #530 D2 rules that nothing a pilot presses
-	 * there makes a watched run differ from a skipped one, so the control is
-	 * idle and says nothing — the same answer `command` gives every other key. // glossary-ignore: Command
-	 *
-	 * **Nor with the head turned to a side console** (sage round 2). The hold's
-	 * fill on the glass *is* the confirm, and a turned head has no glass: the
-	 * console replaces it (`flightGlassShown`) and stacks above the overlay,
-	 * so a hold there would arm and complete unseen. That is why the eject is
-	 * not one of #283's flight keys that stay live under a turned head — it
-	 * does not fly the ship, and its confirm needs a surface to be shown on.
-	 * Docked the same holds: the refusal is said on the forward console, which
-	 * a turned head is not reading. Idle rather than refused: turning the head
-	 * mid-hold resets the fill, so a hold that turns back forward starts over
-	 * and is seen whole. **The turn does not clear `spent`**, though — only a
-	 * release does (`stepEjectControl`). A hold refused on the launch's rails,
-	 * kept down through a head turn while the launch completes, would
-	 * otherwise arm fresh on turning forward and eject a pilot who was told no;
-	 * and a release made at the console must clear it, or a fresh press made
-	 * there would be dead on turning forward.
-	 *
-	 * **A modal is not a release either** (sage round 4). The Settings screen
-	 * empties `keys` as it opens and the pad's `home` reads not live under a // glossary-ignore: pad
-	 * modal, so both read as let go while the control is still down. The
-	 * release is read off what is physically down — `padEjectDown` and
-	 * `keysPhysicallyDown` — or a refused hold kept down through the screen
-	 * would come back unspent when it closed and eject.
-	 *
-	 * **Two idles happen outside this method** (sage round 5), because this
-	 * method does not run for them: a held clock skips `step`, so the frame
-	 * loop calls `idleEject`, and a lost window focus is `loseEjectFocus`. The
-	 * focus then holds the control idle here until it returns (sage round 9),
-	 * which is what reaches the pad: its `home` is still read as held. // glossary-ignore: pad
-	 */
-	private stepEject(dt: number) {
-		// **A refusal is about the phase it was said in**, so it ends with
-		// that phase rather than outliving it: a docked refusal pressed just
-		// before a launch would otherwise stand on the launch's rails as
-		// `CANNOT EJECT  DOCKED`, the wrong sentence for where the ship is.
-		const said = this.leg.ejectRefused;
-		this.leg.ejectRefused =
-			said.phase === this.dock.phase
-				? { ...said, left: Math.max(0, said.left - dt) }
-				: { text: "", left: 0, phase: null };
-		this.stepEjectWarning();
-		if (this.openingActive) {
-			// Idle, not reset: only a release clears `spent`, here as anywhere.
-			this.ejectHold = idleEjectHold(this.ejectHold, this.ejectDown());
-			return;
-		}
-		const headTurned = this.view === "cockpit" && this.headLook !== "forward";
-		const live =
-			this.windowFocused &&
-			!headTurned &&
-			(this.held("fly.eject") ||
-				padEjectHeld(this.padFrame, this.padContext()));
-		const down = this.ejectDown();
-		const refusal = ejectRefusal({
-			phase: this.dock.phase,
-			podFitted: fitted(this.commander.loadout, ESCAPE_POD),
-		});
-		const step = stepEjectControl(this.ejectHold, { live, down }, dt, refusal);
-		this.ejectHold = step.hold;
-		if (step.event?.kind === "eject") this.eject();
-		else if (step.event?.kind === "refused") {
-			this.leg.ejectRefused = {
-				text: EJECT_REFUSED_TEXT[step.event.refusal],
-				left: EJECT_REFUSED_S,
-				phase: this.dock.phase,
-			};
-			// Docked, the station console fills the canopy and is the glass
-			// a docked cockpit has (`flightGlassShown`), so the refusal is
-			// said on its message line, where the till already says no. No
-			// revision bump: the console's memo key and the cockpit's both read
-			// the message itself, and a bump is an adoption's (`adopt`).
-			if (step.event.refusal === "docked") {
-				this.stationConsoleMessage = EJECT_DOCKED_SENTENCE;
-				this.updateCockpit();
-			}
-		}
-	}
-
 	/** A key went up, whatever screen owns it now: the one place
 	 *  `keysPhysicallyDown` is let go of. The key is `keyDispatch`'s release
 	 *  key, the same one `onKey` added, so the two cannot disagree on case. */
@@ -14884,55 +14813,13 @@ class Game {
 		);
 	}
 
-	/**
-	 * One frame of the eject while the sim does not step: the clock held, by
-	 * the Postcard screen or any other hold (sage round 5). `stepEject` runs
-	 * inside `step`, which the frame loop skips then, so without this a hold
-	 * part-filled when the clock stopped kept its fill and finished on the
-	 * clock's release after less than a whole hold — which the glass, frozen
-	 * with the clock, never showed being made. Idle, the turned head's answer:
-	 * the fill starts over, and a spent hold stays spent while it is down.
-	 */
-	private idleEject() {
-		this.ejectHold = idleEjectHold(this.ejectHold, this.ejectDown());
+	eject(): void {
+		this.ejectControl.eject();
 	}
 
-	/**
-	 * The window lost focus with the eject's key down (sage round 5). It never
-	 * sees that release, so a hold begun before the switch would go on
-	 * filling — and complete — with nothing down. `clearOnFocusLoss` empties
-	 * `keys` on the same blur and the fill goes here; a fresh press after
-	 * focus returns is a fresh hold, seen whole. The key stays in
-	 * `keysPhysicallyDown`, which only a keyup clears: that keeps a spent hold
-	 * spent, at the cost of one dead press (`keysPhysicallyDown`'s note).
-	 *
-	 * **The pad is idled by the focus, not by its frame** (sage round 9). The // glossary-ignore: pad
-	 * browser goes on reporting a held `home` to an unfocused window, so
-	 * `stepEject` arms nothing until `regainEjectFocus`. Idle, so a spent hold
-	 * stays spent while the button is down; a hold still down when focus
-	 * returns starts from zero and is seen whole on the glass.
-	 */
-	private loseEjectFocus() {
-		this.windowFocused = false;
-		this.idleEject();
-	}
-
-	/** The window has focus again: the eject may arm (`loseEjectFocus`). */
-	private regainEjectFocus() {
-		this.windowFocused = true;
-	}
-
-	/**
-	 * #660 D12's warning, one frame (node #704): with a pod fitted and the
-	 * hull below `EJECT_WARNING_HULL`, the glass says to eject and names the
-	 * key (`drawEjectNotice`), and the ship's voice says it once per crossing
-	 * (`stepEjectWarning`). Not during the opening, where nobody is flying;
-	 * `ejectWarningDue` already says not docked, not on the rails, not dead,
-	 * and never for a permadeath commander, whose save an eject ends (§9).
-	 */
-	private stepEjectWarning() {
+	private hostileDamagePerS(): number {
 		const raider = this.duelRaider();
-		const hostileDamagePerS = Math.max(
+		return Math.max(
 			0,
 			raider && this.leg.encounter
 				? fittedDps({
@@ -14944,46 +14831,6 @@ class Game {
 				.filter((e) => e.intent === "attacker" && e.loadout)
 				.map((e) => fittedDps({ hull: e.hullId, loadout: e.loadout! })),
 		);
-		const due =
-			!this.openingActive &&
-			ejectWarningDue({
-				podFitted: fitted(this.commander.loadout, ESCAPE_POD),
-				permadeath: this.permadeath,
-				flying: this.dock.phase === "flying",
-				alive: !this.dead && isAlive(this.condition),
-				hull: this.condition.hull,
-				hostileDamagePerS,
-			});
-		const step = stepEjectWarning(this.ejectWarningSpoken, due);
-		this.ejectWarningSpoken = step.spoken;
-		this.ejectWarningDue = due;
-		if (step.speak) {
-			this.ejectWarningsSaid += 1;
-			this.consoleNotify("bad");
-			this.sayComms(ejectWarningLine(spoken(this.bindings, "fly.eject")));
-		}
-	}
-
-	/**
-	 * The eject, once the hold completes and nothing refuses it: the escape
-	 * pod goes (#660 D2, node #704).
-	 *
-	 * **A death with a pod, and one death.** The ship is left as a hull at
-	 * zero is — `dead`, the clock held — and `onDeath` is told the cause, so
-	 * the store restores the launch with the hold and the pod taken
-	 * (`commanderAfterDeath`) and the page wakes at the launch station. A hit
-	 * landing in the same frame finds the ship already dead and is no second
-	 * death. Under a boot that writes nothing there is no launch to wake at,
-	 * and the Commander overlay opens, as for any death there.
-	 */
-	private eject() {
-		if (this.dead) return;
-		this.ejectCount += 1;
-		this.lastEject = { gameTime: this.world.gameTime, atMs: performance.now() };
-		this.dead = true;
-		this.clockHeld = true;
-		this.leg.lastExit = "escape pod launched";
-		void this.onDeath?.("eject");
 	}
 
 	/** The arrival turn the player holds at a station: the turn
@@ -18042,7 +17889,7 @@ class Game {
 		// Before the phase branch as well, and for the opposite reason: docked
 		// and on the rails are where the eject is *refused* (#660 D5), and a
 		// refusal the branch below returned past would be a key doing nothing.
-		this.stepEject(dt);
+		this.ejectControl.step(dt);
 		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
@@ -20131,7 +19978,7 @@ class Game {
 			// #562 D2's play log: seconds with the clock running. A new record
 			// and no save (#631): `ladderAfterPlay` says why.
 			this.ladders = ladderAfterPlay(this.ladders, dt);
-		} else this.idleEject();
+		} else this.ejectControl.idle();
 		// Every frame, paused ones too: a paused burn does not keep its drive
 		// (the principal's ruling on #544), which needs the sound to hear the
 		// pause rather than keep the last level it was given.
