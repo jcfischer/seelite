@@ -803,7 +803,8 @@ export const MAIN_METHOD_CALLERS = Object.freeze({
 // is deliberately excluded from the import closure. Standalone pages/offline
 // synthesis retain their own roots.
 const STANDALONE_PROBES = new Set(["probe-music.mjs", "probe-public-site.mjs"]);
-const LIVE_ROOTS = [
+/** The shared boot set: a change to one of these files reaches every game probe; what they import does not (node #1473). */
+export const LIVE_ROOTS = Object.freeze([
 	"src/boot-system.ts",
 	"src/boot-mode.ts",
 	"src/save-store.ts",
@@ -817,7 +818,7 @@ const LIVE_ROOTS = [
 	"src/planet-surface.ts",
 	"src/interior-install.ts",
 	"src/opening.ts",
-];
+]);
 /** New contracts inherit shared game dependencies until explicitly reviewed standalone. */
 export function contractRoots(file, roots) {
 	return Object.freeze([
@@ -826,11 +827,17 @@ export function contractRoots(file, roots) {
 	]);
 }
 
-export const PROBE_ROOTS = Object.freeze(
-	Object.fromEntries(
-		Object.entries(OWNERS).map(([file, roots]) => [
-			file,
-			contractRoots(file, roots),
-		]),
-	),
-);
+const mapOwners = (rootsFor) =>
+	Object.freeze(
+		Object.fromEntries(
+			Object.entries(OWNERS).map(([file, roots]) => [
+				file,
+				rootsFor(file, roots),
+			]),
+		),
+	);
+
+/** Each probe's own reviewed roots, without the shared boot set: the import closure that selects it (node #1473). */
+export const OWN_ROOTS = mapOwners((_file, roots) => Object.freeze([...roots]));
+
+export const PROBE_ROOTS = mapOwners(contractRoots);

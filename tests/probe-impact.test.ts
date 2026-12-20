@@ -267,6 +267,22 @@ describe("production contract ownership", () => {
 		expect(slice).toEqual(impact(["src/market.ts"]).probes!);
 		expect(slice).toContain("probe-market-shelf.mjs");
 	});
+	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
+		const selected = impact(["src/requests.ts"]).probes!;
+		expect(selected).toContain("probe-requests.mjs");
+		for (const probe of SMOKE_PROBES) expect(selected).toContain(probe);
+		expect(selected).not.toContain("probe-laser-origin.mjs");
+		expect(selected.length).toBeLessThan(inventory.length / 2);
+	});
+	test("a change to a shared boot root itself selects every game probe (node #1473)", () => {
+		const live = inventory.filter((probe) =>
+			contractRoots(probe, []).includes("src/save-store.ts"),
+		);
+		expect(live.length).toBeGreaterThan(inventory.length / 2);
+		const selected = impact(["src/save-store.ts"]).probes!;
+		for (const probe of live) expect(selected).toContain(probe);
+		expect(selected).not.toContain("probe-music.mjs");
+	});
 	test("new ownerless sources and catalog drift expand coverage", () => {
 		expect(impact(["src/unknown.ts"]).probes).toBeUndefined();
 		expect(
