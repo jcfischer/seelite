@@ -92,6 +92,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-miner-cockpit.mjs": [
 		"scripts/probe-miner-cockpit.mjs",
+		"src/drill-camera-screen.ts",
 		"src/cockpit-eye.ts",
 		"src/cockpit-model.ts",
 		"src/cockpit-occlusion-table.ts",
@@ -102,6 +103,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-drill.mjs": [
 		"scripts/probe-mining-drill.mjs",
+		"src/drill-camera-screen.ts",
 		"src/rock-drill.ts",
 		"src/drill-pose.ts",
 		"src/longwall-drill-rig.ts",
@@ -125,6 +127,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-release.mjs": [
 		"scripts/probe-mining-release.mjs",
+		"src/drill-camera-screen.ts",
 		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/loadout.ts",

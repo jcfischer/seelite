@@ -309,6 +309,17 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
 	});
+	test("the drill-camera screen, moved out of Game, selects exactly the Longwall drill contracts and smoke (node #1488)", () => {
+		const selected = impact(["src/drill-camera-screen.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-miner-cockpit.mjs",
+			"probe-mining-drill.mjs",
+			"probe-mining-release.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 3);
+	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;
 		expect(selected).toContain("probe-requests.mjs");
