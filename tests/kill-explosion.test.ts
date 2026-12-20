@@ -25,11 +25,13 @@ const kill = (over: Partial<KillExplosion> = {}): KillExplosion => ({
 
 test("every kill path in Game plays the explosion cue only with the explosion drawn", () => {
 	const main = codeOf("src/main.ts");
-	expect(main.match(/kind: "explosion"/g)?.length).toBe(2);
-	const death = methodBodyOf(main, "stepDeathSequence", "src/main.ts");
+	expect(main.match(/kind: "explosion"/g)?.length).toBe(1);
+	const presentation = codeOf("src/death-presentation.ts");
+	expect(presentation.match(/kind: "explosion"/g)?.length).toBe(1);
+	const death = methodBodyOf(presentation, "step", "src/death-presentation.ts");
 	expect(death).toContain('kind: "explosion"');
-	expect(death).toContain("this.deathExplosions.start(");
-	expect(death).toContain("run.exploding && !this.deathExploded");
+	expect(death).toContain("this.explosions.start(");
+	expect(death).toContain("run.exploding && !this.exploded");
 	const detonate = methodBodyOf(main, "detonate", "src/main.ts");
 	expect(detonate).toContain('kind: "explosion"');
 	expect(detonate).toContain("this.killExplosions.start(");

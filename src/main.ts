@@ -429,8 +429,6 @@ import {
 } from "./cockpit-surface";
 import {
 	hullBox,
-	pairSeparation,
-	solidReach,
 	impactDamage,
 	type Primitive,
 	RESTITUTION,
@@ -749,7 +747,7 @@ import {
 	spoken,
 	targetPrompt,
 } from "./key-names";
-import { type KillExplosion, explosionCloudKm } from "./kill-explosion";
+import type { KillExplosion } from "./kill-explosion";
 import {
 	buildKillExplosions,
 	type KillExplosions,
@@ -1085,7 +1083,6 @@ import {
 	type World,
 	type WorldPlane,
 	worldStarts,
-	worldSolids,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
 import type { StationInterior } from "./station-interior";
@@ -1354,12 +1351,8 @@ import {
 	type DeathFrameOutcome,
 } from "./death-frame";
 import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
-import {
-	type DeathCamera,
-	DeathSequence,
-	deathCamera,
-	ejectCamera,
-} from "./death-sequence";
+import { DeathPresentation, lostShipCamera } from "./death-presentation";
+import type { DeathSequence } from "./death-sequence";
 import {
 	loadingPanel,
 	loadRelay,
@@ -1435,7 +1428,6 @@ import {
 import * as units from "./units";
 import {
 	add,
-	cross,
 	dot,
 	length,
 	normalizeOr,
@@ -3058,82 +3050,36 @@ class Game {
 		| null = null;
 	/** Set when the hull reaches zero. The clock holds from then on. */
 	dead = false;
-	deathSequence: DeathSequence | null = null;
-	deathWriteSettled = false;
-	private deathFinish: (() => void) | null = null;
-	private deathVeil: HTMLDivElement | null = null;
-	private readonly deathExplosions = buildKillExplosions();
-	private deathExploded = false;
-	private deathLastTime = 0;
-
-	private deathCameraFor(
-		destruction?: DestructionCause,
-		cause: DeathCause = "destroyed",
-	): DeathCamera | null {
-		const pos = { ...this.world.ship.pos };
-		const at = this.world.gameTime;
-		const reach = HULL_REACH_KM[this.flownHull];
-		const clock = { fromTime: at, toTime: at };
-		const fleet = this.fleetOf(0).map((ship) => ({
-			id: ship.id,
-			motion: ship.motion,
-		}));
-		const solids = worldSolids(
-			this.world.system,
-			{ start: pos, end: pos, reachKm: 2 * explosionCloudKm(reach) + 0.02 },
-			worldStarts(this.world.system, at, [...this.derelictSolids(0), ...fleet]),
-			clock,
-			{ rocks: true },
-		).motions;
-		const clear = (eye: Vec3, start: Vec3 = eye) => {
-			const delta = sub(eye, start);
-			const direction = normalizeOr(delta, v3(0, 0, -1));
-			const reference =
-				Math.abs(direction.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0);
-			const right = normalizeOr(cross(direction, reference), v3(1, 0, 0));
-			const up = cross(right, direction);
-			const path = hullBox(
-				{ beamKm: 0.004, heightKm: 0.004, lengthKm: length(delta) + 0.004 },
-				{ rightKm: 0, upKm: 0, foreKm: 0 },
-			);
-			const pose = shipPose(add(start, scale(delta, 0.5)), direction, up);
-			return solids.every((solid) => {
-				const primitives: readonly Primitive[] =
-					"pieces" in solid
-						? [
-								{
-									kind: "sphere",
-									centre: v3(0, 0, 0),
-									radiusKm: solidReach(solid) + 0.01,
-								},
-							]
-						: solid.primitives;
-				return primitives.every(
-					(primitive) =>
-						!pairSeparation(path, pose, primitive, solid.end).overlap,
-				);
-			});
-		};
-		const struck =
-			(destruction?.kind === "body-collision" ||
-				destruction?.kind === "ship-collision") &&
-			this.lastCollisionImpact
-				? (this.world.system.byId.get(this.lastCollisionImpact.bodyId)?.pos ??
-					fleet.find((ship) => ship.id === this.lastCollisionImpact?.bodyId)
-						?.motion.end.origin)
-				: undefined;
-		const cameraFor = cause === "eject" ? ejectCamera : deathCamera;
-		return cameraFor(
-			{
-				pos,
-				reachKm: reach,
-				right: cross(this.nose(), this.shipUp()),
-				up: this.shipUp(),
-				back: scale(this.nose(), -1),
-				struckPos: struck,
-			},
-			clear,
-		);
+	private readonly death = new DeathPresentation({
+		attach: (object) => this.nearScene.add(object),
+		blackOutCabin: () => this.blackOutCabin(),
+		play: (cue) => this.play(cue),
+		reconcilePointerLock: () => this.reconcilePointerLock(),
+		showOutside: () => {
+			this.view = "chase";
+		},
+		ship: () => ({
+			pos: this.world.ship.pos,
+			reachKm: HULL_REACH_KM[this.flownHull],
+		}),
+		goDark: () => {
+			this.audio.silence();
+			this.music.send({ type: "stop", at: "now", fadeS: 0 });
+			this.killExplosions.clear();
+			this.shipMesh.visible = false;
+		},
+	});
+	get deathSequence(): DeathSequence | null {
+		return this.death.sequence;
+	}
+	get deathWriteSettled(): boolean {
+		return this.death.writeSettled;
+	}
+	set deathWriteSettled(settled: boolean) {
+		this.death.writeSettled = settled;
+	}
+	private get deathExplosions() {
+		return this.death.explosions;
 	}
 
 	private blackOutCabin(): void {
@@ -3156,74 +3102,26 @@ class Game {
 		destruction?: DestructionCause,
 		cause: DeathCause = "destroyed",
 	): Promise<void> {
-		this.deathSequence = new DeathSequence(
-			this.deathCameraFor(destruction, cause),
+		const fleet = this.fleetOf(0).map((ship) => ({
+			id: ship.id,
+			motion: ship.motion,
+		}));
+		const camera = lostShipCamera(
+			{
+				system: this.world.system,
+				gameTime: this.world.gameTime,
+				pos: { ...this.world.ship.pos },
+				reachKm: HULL_REACH_KM[this.flownHull],
+				nose: this.nose(),
+				up: this.shipUp(),
+				derelicts: this.derelictSolids(0),
+				fleet,
+				impactBodyId: this.lastCollisionImpact?.bodyId,
+			},
+			destruction,
 			cause,
 		);
-		if (cause === "eject") this.play({ kind: "cruiseDrop" });
-		this.blackOutCabin();
-		this.nearScene.add(this.deathExplosions.object);
-		const veil = document.createElement("div");
-		veil.dataset.deathSequence = "power-loss";
-		veil.style.cssText =
-			"position:fixed;inset:0;z-index:9999;pointer-events:none;background:white;opacity:1";
-		veil.style.opacity = String(this.deathSequence.flash);
-		document.body.append(veil);
-		this.deathVeil = veil;
-		deathFrameView.sequenceInput(() => this.tickDeathSequence(true));
-		this.reconcilePointerLock();
-		this.deathLastTime = performance.now();
-		return new Promise((resolve) => {
-			this.deathFinish = resolve;
-		});
-	}
-
-	private tickDeathSequence(press = false): void {
-		if (!this.deathFinish) return;
-		const now = performance.now();
-		const dt = Math.max(0, (now - this.deathLastTime) / 1000);
-		this.deathLastTime = now;
-		this.stepDeathSequence(dt);
-		if (press) this.stepDeathSequence(0, true);
-	}
-
-	private stepDeathSequence(dt: number, press = false): void {
-		const run = this.deathSequence;
-		if (!run || !this.deathFinish) return;
-		run.frame(dt, this.deathWriteSettled, press);
-		if (run.beat === "outside") this.view = "chase";
-		if (run.exploding && !this.deathExploded) {
-			this.deathExploded = true;
-			this.deathExplosions.start({
-				key: "lost-player",
-				at: 0,
-				pos: { ...this.world.ship.pos },
-				vel: v3(0, 0, 0),
-				reachKm: HULL_REACH_KM[this.flownHull],
-			});
-			this.play({ kind: "explosion" });
-		}
-		if (this.deathVeil) {
-			this.deathVeil.dataset.deathSequence = run.beat;
-			this.deathVeil.style.background =
-				run.beat === "power-loss" ? "white" : "black";
-			this.deathVeil.style.opacity = String(
-				run.beat === "power-loss" ? run.flash : run.fade,
-			);
-		}
-		if (run.beat !== "dark") return;
-		this.audio.silence();
-		this.music.send({ type: "stop", at: "now", fadeS: 0 });
-		this.deathExplosions.clear();
-		this.deathExplosions.object.removeFromParent();
-		this.killExplosions.clear();
-		this.shipMesh.visible = false;
-		this.deathVeil?.remove();
-		this.deathVeil = null;
-		deathFrameView.sequenceInput(null);
-		const finish = this.deathFinish;
-		this.deathFinish = null;
-		finish();
+		return this.death.begin(camera, cause);
 	}
 	/** The Commander overlay, once the boot has mounted it (§11). */
 	commanderOverlay: CommanderOverlayHandle | null = null;
@@ -20209,7 +20107,7 @@ class Game {
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
 			: 0;
 		this.lastTime = now;
-		this.tickDeathSequence();
+		this.death.tick();
 		// After `dt` and before the step: the chart's camera is not flight, and
 		// it must keep turning while §12 has flight suspended.
 		this.stepChartOrbit(dt);

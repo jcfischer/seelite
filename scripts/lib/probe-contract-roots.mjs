@@ -6,6 +6,7 @@
 const OWNERS = Object.freeze({
 	"probe-death-sequence.mjs": [
 		"scripts/probe-death-sequence.mjs",
+		"src/death-presentation.ts",
 		"src/death-sequence.ts",
 		"src/death-frame-view.ts",
 		"src/kill-explosion.ts",
@@ -309,11 +310,13 @@ const OWNERS = Object.freeze({
 	"probe-death-wreck.mjs": [
 		"scripts/probe-death-wreck.mjs",
 		"src/death-wreck.ts",
+		"src/death-presentation.ts",
 	],
 	"probe-death.mjs": [
 		"scripts/probe-death.mjs",
 		"src/death-checkpoint.ts",
 		"src/death-cost.ts",
+		"src/death-presentation.ts",
 	],
 	"probe-derelict.mjs": ["scripts/probe-derelict.mjs", "src/derelict.ts"],
 	"probe-derived-names.mjs": [
@@ -351,7 +354,11 @@ const OWNERS = Object.freeze({
 		"src/fire-group.ts",
 	],
 	"probe-duel-hud.mjs": ["scripts/probe-duel-hud.mjs", "src/duel-hud.ts"],
-	"probe-eject.mjs": ["scripts/probe-eject.mjs", "src/eject.ts"],
+	"probe-eject.mjs": [
+		"scripts/probe-eject.mjs",
+		"src/eject.ts",
+		"src/death-presentation.ts",
+	],
 	"probe-scoop-migration.mjs": [
 		"scripts/probe-scoop-migration.mjs",
 		"src/cargo-notice.ts",
