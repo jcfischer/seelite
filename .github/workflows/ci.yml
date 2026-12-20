@@ -90,8 +90,13 @@ jobs:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The script stops itself at MUTATION_BUDGET_MINUTES and fails, naming the
+    # files it did not cover, so the job reports `failure` rather than being
+    # `cancelled` by `timeout-minutes` (node #1480). The gap covers checkout,
+    # `npm ci`, the control row and the report upload.
     env:
       MUTATION_CONCURRENCY: "2"
+      MUTATION_BUDGET_MINUTES: "25"
     permissions:
       contents: read
     steps:

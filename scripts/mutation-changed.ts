@@ -6,7 +6,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, join, posix, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncOptions, spawnSync } from "node:child_process";
 import ts from "typescript";
 
 export interface LineRange {
@@ -255,7 +255,72 @@ export function mutationConcurrency(value: string | undefined): number {
 	return count;
 }
 
-/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant. */
+/** MUTATION_BUDGET_MINUTES in milliseconds; unset means the run has no budget of its own. */
+export function mutationBudget(value: string | undefined): number | undefined {
+	if (value === undefined) return undefined;
+	const minutes = Number(value);
+	if (!Number.isSafeInteger(minutes) || minutes < 1)
+		throw new Error(
+			"MUTATION_BUDGET_MINUTES must be a positive whole number of minutes",
+		);
+	return minutes * 60_000;
+}
+
+/** Runs a command in its own process group and kills the whole group once the deadline (epoch ms) passes. */
+export function runWithin(
+	command: string,
+	args: string[],
+	deadline: number,
+): { status: number | null; timedOut: boolean } {
+	const options: SpawnSyncOptions & { detached: boolean } = {
+		stdio: "inherit",
+		detached: true,
+		timeout: Number.isFinite(deadline)
+			? Math.max(1, deadline - Date.now())
+			: undefined,
+	};
+	const run = spawnSync(command, args, options);
+	const timedOut =
+		(run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+	if (timedOut && run.pid)
+		try {
+			process.kill(-run.pid, "SIGKILL");
+		} catch {}
+	return { status: run.status, timedOut };
+}
+
+/** Mutates files in order inside the budget; a file cut short or never started fails by name, so partial coverage cannot pass. */
+export function mutateWithin<
+	R extends { failures: string[]; timedOut?: boolean },
+>(
+	files: string[],
+	budgetMs: number | undefined,
+	now: () => number,
+	mutateOne: (file: string, remainingMs: number) => R,
+): { failures: string[] }[] {
+	const deadline = now() + (budgetMs ?? Number.POSITIVE_INFINITY);
+	const results: { failures: string[] }[] = [];
+	for (const file of files) {
+		const remainingMs = deadline - now();
+		if (remainingMs <= 0) {
+			results.push({
+				failures: [
+					`${file}: not covered, the mutation budget ran out before this file`,
+				],
+			});
+			continue;
+		}
+		const result = mutateOne(file, remainingMs);
+		if (result.timedOut)
+			result.failures.push(
+				`${file}: not covered, the mutation budget ran out during this file`,
+			);
+		results.push(result);
+	}
+	return results;
+}
+
+/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, stopping at the first failure. */
 export function strykerConfig(
 	file: string,
 	ranges: LineRange[],
@@ -266,7 +331,7 @@ export function strykerConfig(
 	return {
 		testRunner: "command",
 		commandRunner: {
-			command: `bun test --timeout=60000 ${tests.map(shellQuote).join(" ")}`,
+			command: `bun test --bail --timeout=60000 ${tests.map(shellQuote).join(" ")}`,
 		},
 		coverageAnalysis: "off",
 		mutate: ranges.map(({ start, end }) => `${file}:${start}-${end}`),
@@ -313,9 +378,12 @@ function mutateFile(
 	file: string,
 	ranges: LineRange[],
 	index: ModuleIndex,
-	outDir: string,
-	concurrency: number,
-): { record?: MutationRecord; failures: string[] } {
+	{
+		outDir,
+		concurrency,
+		remainingMs,
+	}: { outDir: string; concurrency: number; remainingMs: number },
+): { record?: MutationRecord; failures: string[]; timedOut?: boolean } {
 	const failures: string[] = [];
 	const tests = testsFor(file, index);
 	const reportStem = join(outDir, file.replace(/[^a-zA-Z0-9_-]/g, "_"));
@@ -332,18 +400,19 @@ function mutateFile(
 	console.log(
 		`Mutate ${file}:${ranges.map((r) => `${r.start}-${r.end}`).join(",")} against ${tests.join(", ")}`,
 	);
-	const run = spawnSync(
+	const run = runWithin(
 		"node",
 		[
 			resolve("node_modules/@stryker-mutator/core/bin/stryker.js"),
 			"run",
 			configPath,
 		],
-		{ stdio: "inherit" },
+		Date.now() + remainingMs,
 	);
+	if (run.timedOut) return { failures, timedOut: true };
 	if (run.status !== 0 || !existsSync(`${reportStem}.json`)) {
 		failures.push(
-			`${file}: Stryker failed (exit ${run.status}, ${run.error ?? "see dry-run output"})`,
+			`${file}: Stryker failed (exit ${run.status}, see dry-run output)`,
 		);
 		return { failures };
 	}
@@ -390,6 +459,7 @@ async function main(): Promise<number> {
 	}
 	const headSha = git(["rev-parse", "--verify", `${head}^{commit}`]).trim();
 	const concurrency = mutationConcurrency(process.env.MUTATION_CONCURRENCY);
+	const budgetMs = mutationBudget(process.env.MUTATION_BUDGET_MINUTES);
 	if (
 		git(["rev-parse", "HEAD"]).trim() !== headSha ||
 		git(["status", "--porcelain", "--untracked-files=normal"]).trim()
@@ -422,17 +492,29 @@ async function main(): Promise<number> {
 	const checked: MutationRecord[] = [];
 	const skipped = [];
 	const failures: string[] = [];
+	const mutable = new Map<string, LineRange[]>();
 	for (const [file, ranges] of changedRanges(diff)) {
 		const reason = mutableReason(file, index);
 		if (reason) {
 			skipped.push({ file, reason });
 			console.log(`Skip ${file}: ${reason}`);
-			continue;
-		}
-		const result = mutateFile(file, ranges, index, outDir, concurrency);
-		failures.push(...result.failures);
-		if (result.record) checked.push(result.record);
+		} else mutable.set(file, ranges);
 	}
+	for (const result of mutateWithin(
+		[...mutable.keys()],
+		budgetMs,
+		() => performance.now(),
+		(file, remainingMs) => {
+			const result = mutateFile(file, mutable.get(file) ?? [], index, {
+				outDir,
+				concurrency,
+				remainingMs,
+			});
+			if (result.record) checked.push(result.record);
+			return result;
+		},
+	))
+		failures.push(...result.failures);
 	const summary = {
 		base: baseSha,
 		head: headSha,

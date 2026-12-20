@@ -1,10 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import {
 	changedRanges,
 	moduleIndex,
 	mutableReason,
+	mutateWithin,
+	mutationBudget,
 	mutationConcurrency,
+	runWithin,
 	strykerConfig,
 	survivors,
 	testsFor,
@@ -263,7 +269,7 @@ describe("changed-line mutation selection", () => {
 		expect(config.mutate).toEqual(["src/a.ts:4-6"]);
 		expect(config.testRunner).toBe("command");
 		expect(config.commandRunner.command).toBe(
-			"bun test --timeout=60000 'tests/a.test.ts'",
+			"bun test --bail --timeout=60000 'tests/a.test.ts'",
 		);
 		expect(config.coverageAnalysis).toBe("off");
 		expect(config.concurrency).toBe(1);
@@ -272,5 +278,99 @@ describe("changed-line mutation selection", () => {
 		expect(config.cleanTempDir).toBe("always");
 		expect(config.thresholds.break).toBeNull();
 		expect(config.timeoutMS).toBe(10000);
+	});
+	test("a mutant's run stops at the first failing test and still fails", () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-bail-"));
+		const marker = join(dir, "second-ran");
+		writeFileSync(
+			join(dir, "a.test.ts"),
+			`import { test, expect } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("first", () => expect(1).toBe(2));
+test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
+		);
+		const { command } = strykerConfig(
+			"src/a.ts",
+			[{ start: 1, end: 1 }],
+			["a.test.ts"],
+			"r",
+		).commandRunner;
+		const run = spawnSync("sh", ["-c", command], { cwd: dir });
+		expect(run.status).not.toBe(0);
+		expect(() => readFileSync(marker)).toThrow();
+	});
+
+	test("the budget is optional, in whole minutes, and positive", () => {
+		expect(mutationBudget(undefined)).toBeUndefined();
+		expect(mutationBudget("25")).toBe(25 * 60_000);
+		for (const value of ["", "0", "-1", "1.5", "NaN", "Infinity", "soon"])
+			expect(() => mutationBudget(value)).toThrow("MUTATION_BUDGET_MINUTES");
+	});
+
+	test("a run past its deadline is stopped and reported as timed out", () => {
+		const started = performance.now();
+		const run = runWithin(
+			"node",
+			["-e", "setTimeout(() => {}, 20000)"],
+			Date.now() + 300,
+		);
+		expect(run.timedOut).toBe(true);
+		expect(performance.now() - started).toBeLessThan(5000);
+		expect(
+			runWithin("node", ["-e", "process.exit(3)"], Date.now() + 10_000),
+		).toEqual({
+			status: 3,
+			timedOut: false,
+		});
+	});
+
+	test("files the budget cannot reach fail by name; partial coverage never passes", () => {
+		let now = 0;
+		const seen: { file: string; remainingMs: number }[] = [];
+		const results = mutateWithin(
+			["src/a.ts", "src/b.ts", "src/c.ts"],
+			100,
+			() => now,
+			(file, remainingMs) => {
+				seen.push({ file, remainingMs });
+				now += 60;
+				return file === "src/b.ts"
+					? { failures: [], timedOut: true }
+					: { failures: [] };
+			},
+		);
+		expect(seen).toEqual([
+			{ file: "src/a.ts", remainingMs: 100 },
+			{ file: "src/b.ts", remainingMs: 40 },
+		]);
+		expect(results.flatMap((r) => r.failures)).toEqual([
+			"src/b.ts: not covered, the mutation budget ran out during this file",
+			"src/c.ts: not covered, the mutation budget ran out before this file",
+		]);
+		expect(
+			mutateWithin(
+				["src/a.ts"],
+				undefined,
+				() => now,
+				() => ({ failures: [] }),
+			).flatMap((r) => r.failures),
+		).toEqual([]);
+	});
+
+	test("CI gives the script a budget that ends before the job limit", () => {
+		const lines = readFileSync(".github/workflows/ci.yml", "utf8").split("\n");
+		const start = lines.indexOf("  mutation-changed:");
+		const end = lines.findIndex((line, i) => i > start && /^  \S/.test(line));
+		const job = lines.slice(start, end).filter((l) => !/^\s*#/.test(l));
+		const value = (key: string) =>
+			Number(
+				job
+					.map((l) => l.match(new RegExp(`^\\s+${key}:\\s*"?(\\d+)"?`))?.[1])
+					.find(Boolean),
+			);
+		const limit = value("timeout-minutes");
+		const budget = value("MUTATION_BUDGET_MINUTES");
+		expect(budget).toBeGreaterThan(0);
+		expect(limit - budget).toBeGreaterThanOrEqual(4);
 	});
 });
