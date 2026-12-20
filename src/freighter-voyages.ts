@@ -199,6 +199,7 @@ export function flyFreighter(
 		// Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: sampling every half dock dwell sees both docked phases before parked-home, so one direction alone does not occur
 		if (seen.size === 1)
 			throw new Error(
+				// Stryker disable next-line StringLiteral: the message of a throw that no flown visit reaches
 				`incomplete round trip leg collection: ${actor.key} voyage ${voyage}`,
 			);
 		readyAtS = route.completedAtS! + TRAFFIC_MIN_DOCKED_S;
