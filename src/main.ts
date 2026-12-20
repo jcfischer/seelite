@@ -3085,13 +3085,17 @@ class Game {
 			{ rocks: true },
 		).motions;
 		const clear = (eye: Vec3, start: Vec3 = eye) => {
-			const path: Primitive = {
-				kind: "capsule",
-				a: v3(0, 0, 0),
-				b: sub(eye, start),
-				radiusKm: 0.002,
-			};
-			const pose = shipPose(start, v3(0, 0, -1), v3(0, 1, 0));
+			const delta = sub(eye, start);
+			const direction = normalizeOr(delta, v3(0, 0, -1));
+			const reference =
+				Math.abs(direction.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0);
+			const right = normalizeOr(cross(direction, reference), v3(1, 0, 0));
+			const up = cross(right, direction);
+			const path = hullBox(
+				{ beamKm: 0.004, heightKm: 0.004, lengthKm: length(delta) + 0.004 },
+				{ rightKm: 0, upKm: 0, foreKm: 0 },
+			);
+			const pose = shipPose(add(start, scale(delta, 0.5)), direction, up);
 			return solids.every((solid) => {
 				const primitives: readonly Primitive[] =
 					"pieces" in solid
