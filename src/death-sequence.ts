@@ -5,8 +5,22 @@ import { type Vec3, add, sub, scale, length, normalizeOr, dot } from "./vec3";
 export const DEATH_TIMING = Object.freeze({
 	powerLossS: 0.7,
 	outsideS: 3,
+	ejectOutsideS: 2.5,
 	fadeS: 0.5,
 	hullS: 0.15,
+});
+
+const CAUSE_PROFILE = Object.freeze({
+	destroyed: Object.freeze({
+		outsideS: DEATH_TIMING.outsideS,
+		explodes: true,
+		flash: 1,
+	}),
+	eject: Object.freeze({
+		outsideS: DEATH_TIMING.ejectOutsideS,
+		explodes: false,
+		flash: 0,
+	}),
 });
 
 /** Geometry captured before the death restore changes anything. */
@@ -18,9 +32,10 @@ export interface DeathScene {
 	back: Vec3;
 	struckPos?: Vec3;
 }
-/** A fixed eye looking at the lost hull. */
+/** An outside eye; a pod also names where its path starts. */
 export interface DeathCamera {
 	pos: Vec3;
+	startPos?: Vec3;
 	forward: Vec3;
 	up: Vec3;
 }
@@ -57,18 +72,69 @@ export function deathCamera(
 	return null;
 }
 
+/** The pod tries up first; every point along its path must clear the solids. */
+export function ejectCamera(
+	scene: DeathScene,
+	clear?: (pos: Vec3, start: Vec3) => boolean,
+): DeathCamera | null {
+	const distance = 2 * explosionCloudKm(scene.reachKm);
+	for (const [direction, up] of [
+		[scene.up, scene.back],
+		[scene.right, scene.up],
+		[scale(scene.right, -1), scene.up],
+		[scale(scene.up, -1), scene.back],
+		[scene.back, scene.up],
+		[scale(scene.back, -1), scene.up],
+	] as const) {
+		const startPos = add(scene.pos, scale(direction, scene.reachKm * 1.2));
+		const pos = add(scene.pos, scale(direction, distance));
+		if (clear && !clear(pos, scene.pos)) continue;
+		return { pos, startPos, forward: scale(direction, -1), up };
+	}
+	return null;
+}
+
 /** The lost ship's presentation clock. Input is fresh press edges only. */
 export class DeathSequence {
 	beat: "power-loss" | "outside" | "fade" | "dark" = "power-loss";
 	elapsedS = 0;
 	outsideS = 0;
 	private fadeS = 0;
-	constructor(readonly camera: DeathCamera | null) {}
+	constructor(
+		private readonly endCamera: DeathCamera | null,
+		readonly cause: keyof typeof CAUSE_PROFILE = "destroyed",
+	) {}
+	private get profile() {
+		return CAUSE_PROFILE[this.cause];
+	}
+	get camera(): DeathCamera | null {
+		const camera = this.endCamera;
+		if (!camera?.startPos) return camera;
+		const fraction = Math.min(1, this.outsideS / this.outsideDurationS);
+		return {
+			...camera,
+			pos: add(
+				camera.startPos,
+				scale(sub(camera.pos, camera.startPos), fraction),
+			),
+		};
+	}
+	get outsideDurationS(): number {
+		return this.profile.outsideS;
+	}
 	get exploding(): boolean {
-		return this.beat !== "dark" && this.outsideS >= DEATH_TIMING.hullS;
+		return (
+			this.profile.explodes &&
+			this.beat !== "dark" &&
+			this.outsideS >= DEATH_TIMING.hullS
+		);
 	}
 	get hullVisible(): boolean {
-		return this.beat === "outside" && !this.exploding;
+		return (
+			this.endCamera !== null &&
+			(this.beat === "outside" || this.beat === "fade") &&
+			!this.exploding
+		);
 	}
 	get explosionAgeS(): number {
 		return Math.max(0, this.outsideS + this.fadeS - DEATH_TIMING.hullS);
@@ -77,7 +143,7 @@ export class DeathSequence {
 		return this.beat === "dark" ? 1 : this.fadeS / DEATH_TIMING.fadeS;
 	}
 	get flash(): number {
-		return Math.max(0, 1 - this.elapsedS / 0.12);
+		return this.profile.flash * Math.max(0, 1 - this.elapsedS / 0.12);
 	}
 	frame(dt: number, writeSettled: boolean, press: boolean): void {
 		if (this.beat === "dark") return;
@@ -93,8 +159,8 @@ export class DeathSequence {
 			return;
 		}
 		if (this.beat === "outside") {
-			this.outsideS = Math.min(DEATH_TIMING.outsideS, this.outsideS + step);
-			if (this.outsideS >= DEATH_TIMING.outsideS) this.beat = "fade";
+			this.outsideS = Math.min(this.outsideDurationS, this.outsideS + step);
+			if (this.outsideS >= this.outsideDurationS) this.beat = "fade";
 			return;
 		}
 		this.fadeS = Math.min(DEATH_TIMING.fadeS, this.fadeS + step);
