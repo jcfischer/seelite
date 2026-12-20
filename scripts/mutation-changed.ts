@@ -305,9 +305,10 @@ export function runWithin(
 	command: string,
 	args: string[],
 	deadline: number,
+	stdio: "inherit" | "ignore" = "inherit",
 ): { status: number | null; timedOut: boolean; error?: string } {
 	const options: SpawnSyncOptions & { detached: boolean } = {
-		stdio: "inherit",
+		stdio,
 		detached: true,
 		timeout: Number.isFinite(deadline)
 			? Math.max(1, Math.ceil(deadline - Date.now()))
@@ -384,12 +385,7 @@ export function measureContention(
 ): { soloMs: number; contendedMs: number } {
 	const timed = (script: string) => {
 		const started = performance.now();
-		spawnSync("sh", ["-c", script], {
-			stdio: "ignore",
-			timeout: Number.isFinite(deadline)
-				? Math.max(1, Math.ceil(deadline - Date.now()))
-				: undefined,
-		});
+		runWithin("sh", ["-c", script], deadline, "ignore");
 		return performance.now() - started;
 	};
 	const soloMs = timed(command);

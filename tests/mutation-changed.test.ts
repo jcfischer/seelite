@@ -439,4 +439,19 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		const serial = measureContention("sleep 0.3", 1, Number.POSITIVE_INFINITY);
 		expect(serial.contendedMs).toBe(serial.soloMs);
 	});
+	test("a contention probe cut off by the deadline leaves none of its copies running", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-contention-"));
+		const marker = join(dir, "copy-finished");
+		const started = performance.now();
+		const soloRan = join(dir, "solo-ran");
+		measureContention(
+			`[ -e '${soloRan}' ] || { touch '${soloRan}'; exit 0; }; sleep 2 && touch '${marker}'`,
+			3,
+			Date.now() + 800,
+		);
+		expect(readFileSync(soloRan)).toBeDefined();
+		expect(performance.now() - started).toBeLessThan(1500);
+		await Bun.sleep(2500);
+		expect(() => readFileSync(marker)).toThrow();
+	});
 });

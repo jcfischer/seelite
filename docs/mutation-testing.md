@@ -88,7 +88,8 @@ alone while mutants run `MUTATION_CONCURRENCY` at once, so the script first
 times the selected tests alone and then with that many copies at once, and
 multiplies the 1.5 by the slowdown (never below 1). Without it, two survivors of
 PR #1477 that run 1.10x and 1.21x the dry run alone timed out on a runner at four
-workers and counted as detected (node #1480). A mutant that
+workers and counted as detected (node #1480: run 50646574777 before the scaling,
+50648834985 after it, figures on PR #1481). A mutant that
 disables a search guard, such as `BRANCH_LIMIT` in `src/arcs.ts`, runs until
 that limit, so a larger allowance spends the job's budget on those mutants:
 with 60 s, PR #1349's 26 timeouts used about 14 of a 22-minute local run, and
