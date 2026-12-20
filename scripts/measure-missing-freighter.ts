@@ -1,6 +1,6 @@
-import { carrierManifest, type ManifestLine } from "../src/carrier-manifest";
 import type { CarrierKey } from "../src/carrier-key";
-import { generateGalaxy, type Galaxy, type SystemRecord } from "../src/galaxy";
+import { carrierManifest, type ManifestLine } from "../src/carrier-manifest";
+import { type Galaxy, generateGalaxy, type SystemRecord } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { fittedCapacity } from "../src/loadout";
 import { COMMODITIES } from "../src/market";
@@ -8,12 +8,13 @@ import { npcFitSeed, npcLoadout } from "../src/npc-loadout";
 import {
 	projectSystemTrafficAuthority,
 	type SystemTrafficAuthorityInput,
+	type SystemTrafficProjection,
 } from "../src/station-route";
 import {
 	nextTrafficDepartureAtS,
 	TRAFFIC_MIN_DOCKED_S,
-	trafficScheduleAt,
 	type TrafficActor,
+	trafficScheduleAt,
 } from "../src/station-traffic";
 import { generateContents } from "../src/system";
 import { flownVoyageOrdinal } from "../src/traffic-engagement";
@@ -74,6 +75,83 @@ export function summarizeLegs(legs: readonly FreighterLeg[]) {
 	};
 }
 
+export function freighterManifest(
+	record: SystemRecord,
+	actor: TrafficActor,
+	instance: number,
+	voyage: number,
+) {
+	return carrierManifest(record.seed, actor.key, instance, voyage, {
+		holdT: fittedCapacity(
+			actor.hullId,
+			npcLoadout(actor.hullId, npcFitSeed(record.seed, actor.key, instance)),
+		).holdT,
+		government: record.government,
+	});
+}
+
+function toLeg(
+	route: SystemTrafficProjection,
+	ctx: {
+		record: SystemRecord;
+		actor: TrafficActor;
+		instance: number;
+		voyage: number;
+		departureAtS: number;
+		outboundDestination: string | undefined;
+		stations: ReturnType<typeof generateContents>["stations"];
+	},
+): FreighterLeg | undefined {
+	const {
+		record,
+		actor,
+		instance,
+		voyage,
+		departureAtS,
+		outboundDestination,
+		stations,
+	} = ctx;
+	const flownVoyage = flownVoyageOrdinal(route, voyage);
+	if (
+		route.visitAwayOrdinal === undefined ||
+		flownVoyage !== voyage ||
+		route.key !== actor.key
+	)
+		throw new Error(`missing production manifest/route join: ${actor.key}`);
+	if (route.phase !== "docked-away" && route.phase !== "parked-home") return;
+	if (
+		route.completedAtS === undefined ||
+		route.arrivalStartedAtS === undefined ||
+		route.departureStartedAtS === undefined ||
+		!route.terminalStationId
+	)
+		return;
+	const direction = route.phase === "docked-away" ? "outbound" : "return";
+	const to = route.terminalStationId;
+	const station = stations.find((s) => s.id === to);
+	if (!station) throw new Error(`missing production station join: ${to}`);
+	const from =
+		direction === "outbound" ? actor.homeStationId : outboundDestination;
+	if (!from) throw new Error(`missing production outbound join: ${actor.key}`);
+	return {
+		system: record.index,
+		systemName: record.name,
+		systemSeed: record.seed,
+		from,
+		to,
+		destinationType: station.type,
+		key: actor.key,
+		instance,
+		voyage: flownVoyage,
+		direction,
+		scheduledDepartureAtS: departureAtS,
+		departureAtS: route.departureStartedAtS,
+		arrivalAtS: route.arrivalStartedAtS,
+		completedAtS: route.completedAtS,
+		manifest: freighterManifest(record, actor, instance, flownVoyage),
+	};
+}
+
 export function flyFreighter(
 	record: SystemRecord,
 	actor: TrafficActor,
@@ -101,78 +179,29 @@ export function flyFreighter(
 				homeBerthId,
 			};
 		const cruiseCache = new Map();
-		const project = (gameTime: number) =>
+		const project = (
+			gameTime: number,
+			visit = activeVisit,
+			cache = cruiseCache,
+		) =>
 			projectSystemTrafficAuthority({
 				record,
 				actor,
 				gameTime,
-				activeVisit,
-				cruiseCache,
+				activeVisit: visit,
+				cruiseCache: cache,
 			});
 		let route = project(departureAtS + actor.schedule.awayS - 1e-7);
-		let outboundDestination = route.destinationStationId;
+		let outboundDestination = route.destinationStationId ?? undefined;
+		const context = { record, actor, instance, voyage, departureAtS, stations };
 		const seen = new Set<string>();
-		const collect = () => {
-			const flownVoyage = flownVoyageOrdinal(route, schedule.awayOrdinal);
-			if (
-				route.visitAwayOrdinal === undefined ||
-				flownVoyage !== voyage ||
-				route.key !== actor.key
-			)
-				throw new Error(`missing production manifest/route join: ${actor.key}`);
-			if (route.phase !== "docked-away" && route.phase !== "parked-home")
-				return;
-			if (
-				route.completedAtS === undefined ||
-				route.arrivalStartedAtS === undefined ||
-				route.departureStartedAtS === undefined ||
-				!route.terminalStationId
-			)
-				return;
-			const direction = route.phase === "docked-away" ? "outbound" : "return";
-			if (seen.has(direction)) return;
-			seen.add(direction);
-			const to = route.terminalStationId;
-			const station = stations.find((s) => s.id === to);
-			if (!station) throw new Error(`missing production station join: ${to}`);
-			if (direction === "outbound") outboundDestination = to;
-			if (!outboundDestination)
-				throw new Error(`missing production outbound join: ${actor.key}`);
-			legs.push({
-				system: record.index,
-				systemName: record.name,
-				systemSeed: record.seed,
-				from:
-					direction === "outbound" ? actor.homeStationId : outboundDestination,
-				to,
-				destinationType: station.type,
-				key: actor.key,
-				instance,
-				voyage: flownVoyage,
-				direction,
-				scheduledDepartureAtS: departureAtS,
-				departureAtS: route.departureStartedAtS,
-				arrivalAtS: route.arrivalStartedAtS,
-				completedAtS: route.completedAtS,
-				manifest: carrierManifest(
-					record.seed,
-					actor.key,
-					instance,
-					flownVoyage,
-					{
-						holdT: fittedCapacity(
-							actor.hullId,
-							npcLoadout(
-								actor.hullId,
-								npcFitSeed(record.seed, actor.key, instance),
-							),
-						).holdT,
-						government: record.government,
-					},
-				),
-			});
-		};
-		collect();
+
+		const initial = toLeg(route, { ...context, outboundDestination });
+		if (initial) {
+			legs.push(initial);
+			seen.add(initial.direction);
+			if (initial.direction === "outbound") outboundDestination = initial.to;
+		}
 		const limit = departureAtS + 86400;
 		for (let t = departureAtS + actor.schedule.awayS; t <= limit; t += 300) {
 			route = project(t);
@@ -181,25 +210,34 @@ export function flyFreighter(
 				route.visitOutboundArrivalAtS !== undefined &&
 				!seen.has("outbound")
 			) {
-				const current = route;
-				const replay = (gameTime: number) =>
-					projectSystemTrafficAuthority({
-						record,
-						actor,
-						gameTime,
-						activeVisit: {
-							...activeVisit,
-							outboundDepartureAtS: current.visitOutboundDepartureAtS,
-							outboundArrivalAtS: current.visitOutboundArrivalAtS,
-						},
-					});
-				route = replay(current.visitOutboundArrivalAtS! + 1e-6);
-				if (route.laneEndsAtS !== undefined)
-					route = replay(route.laneEndsAtS + 1e-6);
-				collect();
-				route = current;
+				const visit = {
+					...activeVisit,
+					outboundDepartureAtS: route.visitOutboundDepartureAtS,
+					outboundArrivalAtS: route.visitOutboundArrivalAtS,
+				};
+				const cache = new Map();
+				const arrival = project(
+					route.visitOutboundArrivalAtS! + 1e-6,
+					visit,
+					cache,
+				);
+				const terminal =
+					arrival.laneEndsAtS === undefined
+						? arrival
+						: project(arrival.laneEndsAtS + 1e-6, visit, cache);
+				const outbound = toLeg(terminal, { ...context, outboundDestination });
+				if (outbound && !seen.has(outbound.direction)) {
+					legs.push(outbound);
+					seen.add(outbound.direction);
+					outboundDestination = outbound.to;
+				}
 			}
-			collect();
+			const leg = toLeg(route, { ...context, outboundDestination });
+			if (leg && !seen.has(leg.direction)) {
+				legs.push(leg);
+				seen.add(leg.direction);
+				if (leg.direction === "outbound") outboundDestination = leg.to;
+			}
 			if (route.phase === "parked-home" && route.completedAtS !== undefined)
 				break;
 			if (t + 300 > limit)

@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { generateGalaxy } from "../src/galaxy";
 import {
+	freighterManifest,
 	measureMissingFreighter,
 	summarizeLegs,
 } from "../scripts/measure-missing-freighter";
+import { generateGalaxy } from "../src/galaxy";
 
 test("empty corpus reports zero without a voyage", () => {
 	const galaxy = generateGalaxy(47, 0);
@@ -17,9 +18,6 @@ test("empty corpus reports zero without a voyage", () => {
 import { flyFreighter } from "../scripts/measure-missing-freighter";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { generateContents } from "../src/system";
-import { carrierManifest } from "../src/carrier-manifest";
-import { fittedCapacity } from "../src/loadout";
-import { npcFitSeed, npcLoadout } from "../src/npc-loadout";
 
 const galaxy = generateGalaxy(47, 0);
 const get = (index: number) => generateContents(galaxy.systems[index]);
@@ -52,18 +50,7 @@ test("replays a real Machinery arrival deterministically with production visit a
 	const leg = first.legs[0];
 	expect(leg.departureAtS).toBeCloseTo(142.2672187210992, 6);
 	expect(leg.arrivalAtS).toBeCloseTo(327.14721797242476, 6);
-	expect(leg.manifest).toEqual(
-		carrierManifest(record.seed, plan.actor.key, 0, 0, {
-			holdT: fittedCapacity(
-				plan.actor.hullId,
-				npcLoadout(
-					plan.actor.hullId,
-					npcFitSeed(record.seed, plan.actor.key, 0),
-				),
-			).holdT,
-			government: record.government,
-		}),
-	);
+	expect(leg.manifest).toEqual(freighterManifest(record, plan.actor, 0, 0));
 });
 
 test("excludes a wrong destination, unrelated cargo and an unflown interval", () => {
@@ -87,7 +74,7 @@ test("excludes a wrong destination, unrelated cargo and an unflown interval", ()
 	}
 });
 
-test("counts a refinery arrival on the return leg and traverses later round trips", () => {
+test("counts return-leg refinery arrivals with the production per-voyage manifest", () => {
 	const home = galaxy.systems[0];
 	const actor = buildHaulerPlans(galaxy, home.index, get).find(
 		(p) => p.actor.key === "0:station-refinery/traffic-02",
@@ -100,6 +87,15 @@ test("counts a refinery arrival on the return leg and traverses later round trip
 			.filter((leg) => leg.destinationType === "refinery")
 			.every((leg) => leg.direction === "return"),
 	).toBe(true);
+	for (let trip = 0; trip < 8; trip++) {
+		const outbound = result.legs[trip * 2];
+		const inbound = result.legs[trip * 2 + 1];
+		expect(inbound.voyage).toBe(outbound.voyage);
+		expect(inbound.manifest).toEqual(outbound.manifest);
+		expect(inbound.manifest).toEqual(
+			freighterManifest(home, actor, inbound.instance, inbound.voyage),
+		);
+	}
 	expect(new Set(result.legs.map((leg) => leg.voyage)).size).toBe(8);
 });
 
