@@ -17,13 +17,17 @@ import {
 	submitRefineryEnvelope,
 } from "./refinery-pricing";
 import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
-import type { SaveStore } from "./save-store";
+import type { SaveCommitOp, SaveCommitOutcome, SaveStore } from "./save-store";
 import {
 	advanceTo,
 	type stationServices,
 	type WorldState,
 	withRefineryQueue,
 } from "./world-state";
+
+const UNCERTAIN =
+	"The save is uncertain; reload before retrying. Nothing further is written.";
+const FAILED = "Save failed. Nothing committed. Retry when ready.";
 
 /** The docked station, as far as the refinery desk reads it. */
 export interface RefineryDock {
@@ -83,12 +87,8 @@ export class RefineryDesk {
 		const world = advanceTo(this.host.world(), this.host.gameTime());
 		const queue =
 			world.galaxies[context.galaxyIndex].refineries[context.stationKey];
-		const ore = Object.entries(this.host.cargo())
-			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
-			.map(([good, tonnes]) => ({ good, tonnes }));
-		const selected = ore.some((line) => line.good === this.good)
-			? this.good
-			: (ore[0]?.good ?? "");
+		const ore = oreAboard(this.host.cargo());
+		const selected = this.selectedGood();
 		const held = this.quote?.station === context.stationKey ? this.quote : null;
 		let stale =
 			held !== null && (held.good !== selected || held.tonnes !== this.tonnes);
@@ -168,61 +168,35 @@ export class RefineryDesk {
 		if (this.saving) return;
 		const context = this.host.dock();
 		if (!context || context.station.type !== "refinery") return;
-		const store = this.host.saveStore();
-		if (!store) {
-			this.notice = "Saving is unavailable here; nothing was committed.";
-			this.host.refresh();
-			return;
-		}
-		const galaxyIndex = context.galaxyIndex;
-		const stationKey = context.stationKey;
-		const txSeq = this.host.txSeq();
-		const checkpoint = this.host.commanderRecord().dockedAt !== null;
-		this.saving = true;
-		this.notice = "Saving… the collection commits as one transaction.";
-		this.host.refresh();
 		let units = 0;
-		try {
-			const outcome = await store.commit({
-				txSeq,
-				checkpoint,
-				apply: (envelope) => {
-					const collected = collectRefineryEnvelope(
-						envelope,
-						galaxyIndex,
-						stationKey,
-						product,
-					);
-					if (!collected.ok) throw new Error(collected.sentence);
-					units = collected.units;
-					return collected.envelope;
-				},
-				adopt: (committed) =>
-					this.adoptCommitted(committed, galaxyIndex, stationKey),
-			});
-			if (outcome === "committed")
-				this.notice = `Collection saved. ${units} ${commodity(product).unit} ${product} aboard.`;
-			else if (outcome === "stale")
-				this.notice =
-					"That transaction already succeeded or changed. Review the jobs again.";
-			else if (outcome === "uncertain")
-				this.notice =
-					"The save is uncertain; reload before retrying. Nothing further is written.";
-			else this.notice = "Save failed. Nothing committed. Retry when ready.";
-		} catch (error) {
-			this.notice = `${
-				error instanceof Error ? error.message : String(error)
-			} Nothing committed.`;
-		} finally {
-			this.saving = false;
-			this.host.refresh();
-		}
+		await this.commitWith(
+			context,
+			"Saving… the collection commits as one transaction.",
+			(envelope) => {
+				const collected = collectRefineryEnvelope(
+					envelope,
+					context.galaxyIndex,
+					context.stationKey,
+					product,
+				);
+				if (!collected.ok) throw new Error(collected.sentence);
+				units = collected.units;
+				return collected.envelope;
+			},
+			(outcome) => {
+				if (outcome === "committed")
+					this.notice = `Collection saved. ${units} ${commodity(product).unit} ${product} aboard.`;
+				else if (outcome === "stale")
+					this.notice =
+						"That transaction already succeeded or changed. Review the jobs again.";
+				else if (outcome === "uncertain") this.notice = UNCERTAIN;
+				else this.notice = FAILED;
+			},
+		);
 	}
 
 	selectedGood(): string {
-		const aboard = Object.entries(this.host.cargo())
-			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
-			.map(([good]) => good);
+		const aboard = oreAboard(this.host.cargo()).map((line) => line.good);
 		return aboard.includes(this.good) ? this.good : (aboard[0] ?? "");
 	}
 
@@ -265,50 +239,62 @@ export class RefineryDesk {
 			this.host.refresh();
 			return;
 		}
+		await this.commitWith(
+			context,
+			"Saving… ore, credits and the job commit together.",
+			(envelope) => {
+				const submitted = submitRefineryEnvelope(
+					envelope,
+					context.galaxyIndex,
+					quote,
+					envelope.world.gameTime,
+				);
+				if (!submitted.ok) throw new Error(submitted.sentence);
+				return submitted.envelope;
+			},
+			(outcome) => {
+				if (outcome === "committed") {
+					this.quote = null;
+					this.view = "jobs";
+					this.notice = "Submission saved. Your job is in the queue.";
+				} else if (outcome === "stale") {
+					this.quote = null;
+					this.notice =
+						"That transaction already succeeded or the quote changed. Review it again.";
+				} else if (outcome === "uncertain") this.notice = UNCERTAIN;
+				else this.notice = FAILED;
+			},
+		);
+	}
+
+	private async commitWith(
+		context: RefineryDock,
+		savingNotice: string,
+		apply: SaveCommitOp["apply"],
+		settle: (outcome: SaveCommitOutcome) => void,
+	): Promise<void> {
 		const store = this.host.saveStore();
 		if (!store) {
 			this.notice = "Saving is unavailable here; nothing was committed.";
 			this.host.refresh();
 			return;
 		}
-		const galaxyIndex = context.galaxyIndex;
-		const stationKey = context.stationKey;
+		const { galaxyIndex, stationKey } = context;
 		const txSeq = this.host.txSeq();
 		const checkpoint = this.host.commanderRecord().dockedAt !== null;
 		this.saving = true;
-		this.notice = "Saving… ore, credits and the job commit together.";
+		this.notice = savingNotice;
 		this.host.refresh();
 		try {
-			const outcome = await store.commit({
-				txSeq,
-				checkpoint,
-				apply: (envelope) => {
-					const submitted = submitRefineryEnvelope(
-						envelope,
-						galaxyIndex,
-						quote,
-						envelope.world.gameTime,
-					);
-					if (!submitted.ok) throw new Error(submitted.sentence);
-					return submitted.envelope;
-				},
-				adopt: (committed) =>
-					this.adoptCommitted(committed, galaxyIndex, stationKey),
-			});
-			if (outcome === "committed") {
-				this.quote = null;
-				this.view = "jobs";
-				this.notice = "Submission saved. Your job is in the queue.";
-			} else if (outcome === "stale") {
-				this.quote = null;
-				this.notice =
-					"That transaction already succeeded or the quote changed. Review it again.";
-			} else if (outcome === "uncertain") {
-				this.notice =
-					"The save is uncertain; reload before retrying. Nothing further is written.";
-			} else {
-				this.notice = "Save failed. Nothing committed. Retry when ready.";
-			}
+			settle(
+				await store.commit({
+					txSeq,
+					checkpoint,
+					apply,
+					adopt: (committed) =>
+						this.adoptCommitted(committed, galaxyIndex, stationKey),
+				}),
+			);
 		} catch (error) {
 			this.notice = `${
 				error instanceof Error ? error.message : String(error)
@@ -336,6 +322,14 @@ export class RefineryDesk {
 		this.host.setTxSeq(committed.commander.txSeq);
 		this.host.adopt(world, committed.commander.state);
 	}
+}
+
+function oreAboard(
+	cargo: Readonly<Record<string, number>>,
+): { good: string; tonnes: number }[] {
+	return Object.entries(cargo)
+		.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
+		.map(([good, tonnes]) => ({ good, tonnes }));
 }
 
 function productAmount(grams: number, product: string): string {
