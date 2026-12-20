@@ -5,6 +5,7 @@ import { type Vec3, add, sub, scale, length, normalizeOr, dot } from "./vec3";
 export const DEATH_TIMING = Object.freeze({
 	powerLossS: 0.7,
 	outsideS: 3,
+	ejectOutsideS: 2.5,
 	fadeS: 0.5,
 	hullS: 0.15,
 });
@@ -21,6 +22,7 @@ export interface DeathScene {
 /** A fixed eye looking at the lost hull. */
 export interface DeathCamera {
 	pos: Vec3;
+	startPos?: Vec3;
 	forward: Vec3;
 	up: Vec3;
 }
@@ -57,18 +59,70 @@ export function deathCamera(
 	return null;
 }
 
+/** The pod tries up first; every point along its path must clear the solids. */
+export function ejectCamera(
+	scene: DeathScene,
+	clear?: (pos: Vec3, start: Vec3) => boolean,
+): DeathCamera | null {
+	const distance = 2 * explosionCloudKm(scene.reachKm);
+	for (const direction of [
+		scene.up,
+		scene.right,
+		scale(scene.right, -1),
+		scale(scene.up, -1),
+		scene.back,
+		scale(scene.back, -1),
+	]) {
+		const startPos = add(scene.pos, scale(direction, scene.reachKm * 1.2));
+		const pos = add(scene.pos, scale(direction, distance));
+		if (clear && !clear(pos, startPos)) continue;
+		const forward = scale(direction, -1);
+		const up = Math.abs(dot(forward, scene.up)) > 0.95 ? scene.back : scene.up;
+		return { pos, startPos, forward, up };
+	}
+	return null;
+}
+
 /** The lost ship's presentation clock. Input is fresh press edges only. */
 export class DeathSequence {
 	beat: "power-loss" | "outside" | "fade" | "dark" = "power-loss";
 	elapsedS = 0;
 	outsideS = 0;
 	private fadeS = 0;
-	constructor(readonly camera: DeathCamera | null) {}
+	constructor(
+		private readonly endCamera: DeathCamera | null,
+		readonly cause: "destroyed" | "eject" = "destroyed",
+	) {}
+	get camera(): DeathCamera | null {
+		const camera = this.endCamera;
+		if (!camera?.startPos) return camera;
+		const fraction = Math.min(1, this.outsideS / DEATH_TIMING.ejectOutsideS);
+		return {
+			...camera,
+			pos: add(
+				camera.startPos,
+				scale(sub(camera.pos, camera.startPos), fraction),
+			),
+		};
+	}
+	get outsideDurationS(): number {
+		return this.cause === "eject"
+			? DEATH_TIMING.ejectOutsideS
+			: DEATH_TIMING.outsideS;
+	}
 	get exploding(): boolean {
-		return this.beat !== "dark" && this.outsideS >= DEATH_TIMING.hullS;
+		return (
+			this.cause === "destroyed" &&
+			this.beat !== "dark" &&
+			this.outsideS >= DEATH_TIMING.hullS
+		);
 	}
 	get hullVisible(): boolean {
-		return this.beat === "outside" && !this.exploding;
+		return (
+			(this.beat === "outside" ||
+				(this.cause === "eject" && this.beat === "fade")) &&
+			!this.exploding
+		);
 	}
 	get explosionAgeS(): number {
 		return Math.max(0, this.outsideS + this.fadeS - DEATH_TIMING.hullS);
@@ -77,7 +131,7 @@ export class DeathSequence {
 		return this.beat === "dark" ? 1 : this.fadeS / DEATH_TIMING.fadeS;
 	}
 	get flash(): number {
-		return Math.max(0, 1 - this.elapsedS / 0.12);
+		return this.cause === "eject" ? 0 : Math.max(0, 1 - this.elapsedS / 0.12);
 	}
 	frame(dt: number, writeSettled: boolean, press: boolean): void {
 		if (this.beat === "dark") return;
@@ -93,8 +147,8 @@ export class DeathSequence {
 			return;
 		}
 		if (this.beat === "outside") {
-			this.outsideS = Math.min(DEATH_TIMING.outsideS, this.outsideS + step);
-			if (this.outsideS >= DEATH_TIMING.outsideS) this.beat = "fade";
+			this.outsideS = Math.min(this.outsideDurationS, this.outsideS + step);
+			if (this.outsideS >= this.outsideDurationS) this.beat = "fade";
 			return;
 		}
 		this.fadeS = Math.min(DEATH_TIMING.fadeS, this.fadeS + step);

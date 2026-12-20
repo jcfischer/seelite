@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	DeathSequence,
 	deathCamera,
+	ejectCamera,
 	DEATH_TIMING,
 } from "../src/death-sequence";
 import { explosionCloudKm } from "../src/kill-explosion";
@@ -201,4 +202,47 @@ describe("lost ship camera: where it stands and how it looks", () => {
 		expect(camera).not.toBeNull();
 		expect(camera!.pos.z).toBeCloseTo(-distance);
 	});
+});
+
+describe("eject sequence", () => {
+	test("whole dark hull recedes for 2.5 seconds without a flash or explosion", () => {
+		const run = new DeathSequence(ejectCamera(scene), "eject");
+		expect(run.flash).toBe(0);
+		run.frame(0.7, true, false);
+		const start = length(sub(run.camera!.pos, scene.pos));
+		expect(start).toBeCloseTo(scene.reachKm * 1.2);
+		for (let i = 0; i < 5; i++) {
+			expect(run.hullVisible).toBe(true);
+			expect(run.exploding).toBe(false);
+			run.frame(0.5, true, false);
+		}
+		expect(length(sub(run.camera!.pos, scene.pos))).toBeGreaterThan(start);
+		expect(run.beat).toBe("fade");
+		expect(run.hullVisible).toBe(true);
+		run.frame(0.5, true, false);
+		expect(run.beat).toBe("dark");
+		expect(run.exploding).toBe(false);
+	});
+	test("path prefers up and refuses an obstacle between clear endpoints", () => {
+		expect(ejectCamera(scene)!.pos.y).toBeGreaterThan(0);
+		const camera = ejectCamera(
+			scene,
+			(eye, start) => !(start.y < 0.2 && eye.y > 0.2),
+		);
+		expect(camera!.pos.y).toBe(0);
+		expect(camera!.pos.x).toBeGreaterThan(0);
+		expect(ejectCamera(scene, () => false)).toBeNull();
+	});
+	for (const camera of [null, ejectCamera(scene)]) {
+		test(`write wait and fresh-press skipping share the lost-ship rules (${!!camera})`, () => {
+			const run = new DeathSequence(camera, "eject");
+			run.frame(0.2, false, true);
+			run.frame(5, false, false);
+			expect(run.beat).toBe("power-loss");
+			run.frame(0, true, false);
+			expect(run.beat).toBe(camera ? "outside" : "fade");
+			run.frame(0, true, true);
+			expect(run.beat).toBe("dark");
+		});
+	}
 });

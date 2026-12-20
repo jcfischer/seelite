@@ -736,8 +736,97 @@ await page.evaluate(() => {
 });
 const inspectReload = await inspectDeathReload(page, check, "held-eject");
 await page.waitForFunction(() => !window.__seelite.ejectHold.spent);
+await page.evaluate(() => {
+	const g = window.__seelite;
+	window.__ejectSequenceSamples = [];
+	window.__ejectExplosionCues = 0;
+	const play = g.play.bind(g);
+	g.play = (cue) => {
+		if (cue.kind === "explosion") window.__ejectExplosionCues++;
+		return play(cue);
+	};
+	const sample = () => {
+		const run = g.deathSequence;
+		if (run) {
+			const lights = [];
+			g.shipMesh.traverse((o) => {
+				if (o.name === "nav-lights" || o.name.endsWith("-exhaust"))
+					lights.push(o.visible);
+			});
+			window.__ejectSequenceSamples.push({
+				beat: run.beat,
+				elapsed: run.elapsedS,
+				outside: run.outsideS,
+				fade: run.fade,
+				hull: g.shipMesh.visible,
+				exploding: run.exploding,
+				exploded: g.deathExploded,
+				lights,
+				camera: run.camera?.pos,
+				panels: [...g.cockpit.text.faces.values()].every(
+					(f) => !f.mount.visible,
+				),
+			});
+		}
+		if (run?.beat !== "dark") requestAnimationFrame(sample);
+	};
+	requestAnimationFrame(sample);
+	g.condition.hull = g.condition.hullMax;
+	g.fuelLy = 0;
+});
 const finalReload = page.waitForEvent("load", { timeout: 20000 });
 await page.keyboard.down("Backspace");
+await page.waitForFunction(
+	() => window.__seelite.deathSequence?.outsideS > 0.8,
+);
+await page.screenshot({ path: "/tmp/node-1414-eject-receding.png" });
+await page.waitForFunction(
+	() => window.__seelite.deathSequence?.beat === "dark",
+);
+const sequence = await page.evaluate(() => ({
+	samples: window.__ejectSequenceSamples,
+	cues: window.__ejectExplosionCues,
+}));
+const power = sequence.samples.filter((s) => s.beat === "power-loss");
+const outside = sequence.samples.filter(
+	(s) => s.beat === "outside" && s.outside > 0.1,
+);
+const fading = sequence.samples.filter((s) => s.beat === "fade");
+check(
+	"eject samples unlit panels, whole receding hull, fade and dark",
+	power.length > 0 &&
+		power.every((s) => s.panels) &&
+		outside.length > 2 &&
+		outside.every(
+			(s) => s.hull && s.lights.length > 0 && s.lights.every((v) => !v),
+		) &&
+		fading.some((s) => s.fade > 0) &&
+		sequence.samples.some((s) => s.beat === "dark"),
+	JSON.stringify({
+		power: power.length,
+		outside: outside.length,
+		fading: fading.length,
+	}),
+);
+const firstEye = outside[0]?.camera;
+const lastEye = outside.at(-1)?.camera;
+check(
+	"the pod camera travels away from the hull",
+	firstEye &&
+		lastEye &&
+		Math.hypot(
+			lastEye.x - firstEye.x,
+			lastEye.y - firstEye.y,
+			lastEye.z - firstEye.z,
+		) > 0,
+	JSON.stringify({ firstEye, lastEye }),
+);
+check(
+	"no frame starts an explosion and no explosion cue plays",
+	sequence.cues === 0 &&
+		sequence.samples.every((s) => !s.exploding && !s.exploded),
+	JSON.stringify({ cues: sequence.cues }),
+);
 await inspectReload(["You ejected.", "Your beacon is transmitting."]);
 await finalReload;
 await page.keyboard.up("Backspace");
