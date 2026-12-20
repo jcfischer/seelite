@@ -61,6 +61,7 @@ import { TREE_ENDPOINT } from "./lib/tree-declaration.mjs";
 import { assertBrowserRenderer } from "./lib/players-renderer.mjs";
 import { directRunNotice, isSuiteChild } from "./lib/probe-contention.mjs";
 import { watchLaunchedBrowsers } from "./lib/orphan-browsers.mjs";
+import { withCoverage } from "./lib/probe-coverage.mjs";
 
 /** The opt-in local probe mode that requires a non-software renderer. */
 export const PROBE_RENDERER_ENV = "SEELITE_PROBE_RENDERER";
@@ -548,7 +549,7 @@ export async function launchChromium(options = {}) {
 	// and prints a reconstruction, which is the same class of mistake as a probe
 	// restating a constant instead of reading it off the page.
 	browser[LAUNCH_OPTIONS] = launchOptions;
-	if (mode !== HARDWARE_RENDERER) return browser;
+	if (mode !== HARDWARE_RENDERER) return withCoverage(browser);
 
 	try {
 		const context = await browser.newContext();
@@ -559,7 +560,7 @@ export async function launchChromium(options = {}) {
 		);
 		console.log(`[probe] hardware renderer: ${renderer}`);
 		await context.close();
-		return browser;
+		return withCoverage(browser);
 	} catch (error) {
 		await browser.close();
 		throw error;
