@@ -463,7 +463,6 @@ import {
 	type CommsLineId,
 	clearanceLine,
 	ejectWarningLine,
-	numbersPhrase,
 	voiceArms,
 } from "./comms";
 import {
@@ -796,20 +795,9 @@ import {
 } from "./long-range-scanner";
 import { Music } from "./music";
 import { danubeVariants } from "./music-danube-variants";
-import {
-	initialMusicState,
-	type MusicScene,
-	type MusicState,
-	musicArms,
-	numbersOn,
-	numbersRoom,
-	type SetPieceCue,
-	type StationWaltz,
-	stepMusic,
-	waltzDuckDb,
-} from "./music-director";
-import { type MusicFirst, withFirst } from "./music-firsts";
-import type { Song } from "./music-score";
+import { MusicConductor, type MusicFacts } from "./music-conductor";
+import { type MusicState, musicArms } from "./music-director";
+import type { MusicFirst } from "./music-firsts";
 import {
 	NEURAL_ROLE,
 	NeuralVoice,
@@ -1109,7 +1097,7 @@ import {
 	SPEC_FIXTURE_NAMES,
 	stationFinishId,
 } from "./station-visuals";
-import { stationWaltz, WALTZ_VERSIONS, waltzSong } from "./station-waltz";
+import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
 import {
 	beginSweep,
@@ -7456,7 +7444,7 @@ class Game {
 	 * next launch and the ship stays the old hull in the old berth until then.
 	 */
 	private receiveHull(hull: HullId): void {
-		this.markMusicFirst("hull-bought");
+		this.conductor.markFirst("hull-bought");
 		const stationId = this.dock.stationId;
 		const berthId = this.dock.berthId;
 		if (this.dock.phase !== "docked" || !stationId || !berthId) {
@@ -9331,7 +9319,7 @@ class Game {
 		);
 		this.saveDirty();
 		if (HULL_SPECS[actor.hullId].role === "capital")
-			this.setPieceCue = "capitalShip";
+			this.conductor.cue("capitalShip");
 	}
 
 	private surveyHold: SurveyHold = beginSurveyHold();
@@ -14644,7 +14632,7 @@ class Game {
 				this.musicFirsts.includes("hull-bought") &&
 				!this.musicFirsts.includes("dvorak-largo")
 			)
-				this.setPieceCue = "newHull";
+				this.conductor.cue("newHull");
 			// **This is where `dockedAt` becomes null**, so this is where the
 			// record stops describing a parked ship. Left to the debounce, a tab
 			// closed in the first moments of a launch reloaded as still parked —
@@ -16978,107 +16966,6 @@ class Game {
 	/** The flight sound's memory: last regime and the hull's heat (#544). */
 	private flightSoundState: FlightSoundState = QUIET_FLIGHT;
 
-	private musicScene(): MusicScene {
-		const docked =
-			this.dock.phase === "docked" || this.dock.phase === "arriving";
-		if (this.dead) return "dead";
-		if (this.openingActive) return docked ? "docked" : "flight";
-		if (this.witchspace.kind !== "idle" || charging(this.jumpCharge))
-			return "witchspace";
-		if (this.dockingComputer.engaged) return "dockingComputer";
-		return docked ? "docked" : "flight";
-	}
-
-	/**
-	 * The adaptive music each frame (#548): `music-director.ts` reads the
-	 * pilot's situation and sends the synth what to play. On a held clock too,
-	 * where it holds; and under the opening, which holds it as well.
-	 */
-	private stepMusicDirector(dt: number, wallDtS: number) {
-		if (!this.waltzVersionsAsked) {
-			this.waltzVersionsAsked = true;
-			danubeVariants()
-				.then((versions) => {
-					this.waltzVersions = versions;
-				})
-				.catch((error: unknown) => {
-					this.waltzVersionsAsked = false;
-					console.warn("docking waltz versions failed to load", error);
-				});
-		}
-		const dock = this.dock;
-		const scene = this.musicScene();
-		const station = dock.stationId
-			? stationOf(this.world.system, dock.stationId)
-			: null;
-		const phase = this.leg.encounter?.phase ?? "over";
-		let engaged = false;
-		// Hostile to the pilot, not merely armed: a patrol running from another
-		// ship's ram is no danger to them (node #664).
-		for (const e of this.trafficEngagements.values())
-			if (e.intent === "attacker") engaged = true;
-		const c = this.condition;
-		const step = stepMusic(
-			this.musicState,
-			{
-				scene,
-				ready: this.music.ready,
-				held: this.simulationHeld || this.openingActive,
-				cruise: this.leg.regime === "cruise",
-				encounter: phase === "over" ? "none" : phase,
-				sinceStruckS: c.sinceStruckS,
-				raiderFiring: this.leg.raiderFiring,
-				engaged,
-				standing: this.legalStanding(),
-				shieldShare: Math.min(c.fore, c.aft) / c.shieldMax,
-				hullShare: c.hull / c.hullMax,
-				systemSeed: this.world.system.record.seed,
-				stationRole: station?.type ?? null,
-				waltz: scene === "dockingComputer" ? this.dockingWaltz() : null,
-				wallDtS,
-				gameTimeS: this.world.gameTime,
-				heard: this.audio.audible("music"),
-				firsts: this.musicFirsts,
-				cue: this.setPieceCue,
-			},
-			dt,
-			DIRECTOR_ARMS,
-		);
-		this.setPieceCue = null;
-		this.musicState = step.state;
-		if (step.played) this.markMusicFirst(step.played);
-		if (step.samples) {
-			if ("load" in step.samples) this.music.preload(step.samples.load);
-			else this.music.releaseSamples();
-		}
-		for (const cmd of step.commands) this.music.send(cmd);
-		// The engine and thrusters sink under the waltz (#547 D5).
-		this.audio.duck(
-			"ship",
-			waltzDuckDb(step.state, this.audio.audible("music")),
-		);
-		// The numbers station, far off in the music (#600). The next phrase is
-		// rendered ahead, in idle time, never inside this step.
-		// Only where it will be said, and worked out only when it changes.
-		const seed = this.world.system.record.seed;
-		if (numbersOn(DIRECTOR_ARMS, seed) && step.state.bed === "flight") {
-			const n = step.state.voiceN;
-			if (seed !== this.numbersAhead.seed || n !== this.numbersAhead.n) {
-				this.numbersAhead = { seed, n };
-				renderNumbersAhead(numbersPhrase(seed, n));
-			}
-		}
-		if (step.voice)
-			void sayNumbers(
-				this.audio,
-				step.voice,
-				numbersSpace(numbersRoom(DIRECTOR_ARMS, seed)),
-			);
-	}
-
-	/** The numbers phrase last rendered ahead: its system and index (#600). */
-	private numbersAhead = { seed: Number.NaN, n: -1 };
-
 	/** A comms line through the radio, on the console bus (#600), in the
 	 *  voice of whoever says it: a station's or a carrier's id, in this
 	 *  system, picks it (#604), so each sounds its own and a system draws its
@@ -17107,56 +16994,95 @@ class Game {
 			void deleteVoiceData();
 		}
 	}
-	/** The director's memory: bed, level, its hold and the variant (#548). */
-	private musicState: MusicState = initialMusicState();
-
-	musicFirsts: readonly MusicFirst[] = [];
-	private setPieceCue: SetPieceCue | null = null;
-	private bootPieceCued = false;
-
+	private readonly conductor = new MusicConductor(
+		{
+			facts: () => this.musicFacts(),
+			audible: () => this.audio.audible("music"),
+			send: (command) => this.music.send(command),
+			preload: (load) => this.music.preload(load),
+			releaseSamples: () => this.music.releaseSamples(),
+			duckShip: (db) => this.audio.duck("ship", db),
+			renderNumbersAhead: (phrase) => renderNumbersAhead(phrase),
+			sayNumbers: (voice, room) =>
+				void sayNumbers(this.audio, voice, numbersSpace(room)),
+			loadWaltzVersions: () => danubeVariants(),
+			nearestStation: () => {
+				const nearest = this.stationsByRange()[0];
+				if (!nearest) return null;
+				const { record } = this.world.system;
+				return {
+					key: `${record.galaxy}/${record.index}/${nearest.id}`,
+					id: nearest.id,
+				};
+			},
+			stationWaltz: (id) => {
+				const station = stationOf(this.world.system, id);
+				const start =
+					this.world.galaxy.index === 0
+						? startSystem(this.world.galaxy)
+						: { galaxy: 0, index: -1 };
+				return stationWaltz(this.world.system.record, station.type, start);
+			},
+			openSound: () => this.openSoundNow(),
+			saveDirty: () => this.saveDirty(),
+		},
+		{
+			arms: DIRECTOR_ARMS,
+			waltzNamed: MUSIC_ARMS.waltzNamed,
+			waltzOverride: WALTZ_OVERRIDE,
+		},
+	);
+	get musicState(): MusicState {
+		return this.conductor.state;
+	}
+	set musicState(state: MusicState) {
+		this.conductor.state = state;
+	}
+	get musicFirsts(): readonly MusicFirst[] {
+		return this.conductor.firsts;
+	}
+	set musicFirsts(firsts: readonly MusicFirst[]) {
+		this.conductor.firsts = firsts;
+	}
+	get waltzVersion(): string | null {
+		return this.conductor.waltzVersion;
+	}
 	cueBootPiece() {
-		if (this.bootPieceCued) return;
-		this.bootPieceCued = true;
-		this.setPieceCue = "boot";
-		this.openSoundNow();
+		this.conductor.cueBootPiece();
+	}
+
+	private musicFacts(): MusicFacts {
+		const dock = this.dock;
+		const station = dock.stationId
+			? stationOf(this.world.system, dock.stationId)
+			: null;
+		const phase = this.leg.encounter?.phase ?? "over";
+		let engaged = false;
+		for (const e of this.trafficEngagements.values())
+			if (e.intent === "attacker") engaged = true;
+		const c = this.condition;
+		return {
+			dockPhase: dock.phase,
+			dead: this.dead,
+			openingActive: this.openingActive,
+			jumping: this.witchspace.kind !== "idle" || charging(this.jumpCharge),
+			computerEngaged: this.dockingComputer.engaged,
+			ready: this.music.ready,
+			held: this.simulationHeld || this.openingActive,
+			cruise: this.leg.regime === "cruise",
+			encounter: phase === "over" ? "none" : phase,
+			sinceStruckS: c.sinceStruckS,
+			raiderFiring: this.leg.raiderFiring,
+			engaged,
+			standing: this.legalStanding(),
+			shieldShare: Math.min(c.fore, c.aft) / c.shieldMax,
+			hullShare: c.hull / c.hullMax,
+			systemSeed: this.world.system.record.seed,
+			stationRole: station?.type ?? null,
+			gameTimeS: this.world.gameTime,
+		};
 	}
 	private openSoundNow: () => void = () => {};
-
-	private markMusicFirst(first: MusicFirst) {
-		const next = withFirst(this.musicFirsts, first);
-		if (next === this.musicFirsts) return;
-		this.musicFirsts = next;
-		this.saveDirty();
-	}
-
-	private waltzVersions: Readonly<Record<string, Song>> | null = null;
-	private waltzVersionsAsked = false;
-
-	private waltzPicked: { key: string; waltz: StationWaltz } | null = null;
-
-	private dockingWaltz(): StationWaltz | null {
-		if (MUSIC_ARMS.waltzNamed && WALTZ_OVERRIDE === null) return null;
-		if (this.musicState.waltz === "playing") return null;
-		const nearest = this.stationsByRange()[0];
-		if (!nearest) return null;
-		const { record } = this.world.system;
-		const key = `${record.galaxy}/${record.index}/${nearest.id}`;
-		if (this.waltzPicked?.key === key) return this.waltzPicked.waltz;
-		const station = stationOf(this.world.system, nearest.id);
-		const start =
-			this.world.galaxy.index === 0
-				? startSystem(this.world.galaxy)
-				: { galaxy: 0, index: -1 };
-		const version = WALTZ_OVERRIDE ?? stationWaltz(record, station.type, start);
-		const song = waltzSong(version, this.waltzVersions);
-		if (!song) return null;
-		this.waltzPicked = { key, waltz: { version, song } };
-		return this.waltzPicked.waltz;
-	}
-
-	get waltzVersion(): string | null {
-		return this.musicState.waltzKey;
-	}
 
 	/** When each message tone last sounded (#546), on the wall clock: a
 	 *  message's gap is a thing heard, and a held sim clock does not stop it. */
@@ -19987,7 +19913,7 @@ class Game {
 		// (the principal's ruling on #544), which needs the sound to hear the
 		// pause rather than keep the last level it was given.
 		this.stepFlightSound(this.simulationHeld ? 0 : dt);
-		this.stepMusicDirector(this.simulationHeld ? 0 : dt, dt);
+		this.conductor.step(this.simulationHeld ? 0 : dt, dt);
 		// The combat loops too: a held clock stops the step that would let a
 		// beam or a sizzle go, so the frame loop lets go of them here (#545).
 		this.audio.weapons(

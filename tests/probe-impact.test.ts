@@ -297,6 +297,18 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 2);
 	});
+	test("the music conductor, moved out of Game, selects exactly the music contracts and smoke (node #1486)", () => {
+		const selected = impact(["src/music-conductor.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-music-game.mjs",
+			"probe-station-waltz.mjs",
+			"probe-waltz-preload.mjs",
+			"probe-voices.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
+	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;
 		expect(selected).toContain("probe-requests.mjs");
