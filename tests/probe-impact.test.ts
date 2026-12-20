@@ -291,6 +291,12 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
 	});
+	test("the eject control, moved out of Game, selects exactly the eject contracts and smoke (node #1482)", () => {
+		const selected = impact(["src/eject-control.ts"]).probes!;
+		for (const probe of [...SMOKE_PROBES, "probe-eject.mjs", "probe-death.mjs"])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 2);
+	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;
 		expect(selected).toContain("probe-requests.mjs");
