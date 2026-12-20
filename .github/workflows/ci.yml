@@ -106,8 +106,6 @@ jobs:
     name: mutation-changed (${{ matrix.shard }}/${{ matrix.total }})
     env:
       MUTATION_CONCURRENCY: "4"
-      MUTATION_BUDGET_MINUTES: "25"
-      MUTATION_SHARD: "${{ matrix.shard }}/${{ matrix.total }}"
     permissions:
       contents: read
     steps:
@@ -126,6 +124,9 @@ jobs:
       - run: npm ci
       - run: npm run test:mutation:control
       - run: npm run test:mutation:changed
+        env:
+          MUTATION_BUDGET_MINUTES: "25"
+          MUTATION_SHARD: "${{ matrix.shard }}/${{ matrix.total }}"
       - name: Upload changed-line mutation reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
