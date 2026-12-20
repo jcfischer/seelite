@@ -122,3 +122,27 @@ test("generated first galaxy selects the same first voyage and counts on replay"
 		(result.freighterSlots - result.abstractTrips) * 2,
 	);
 });
+
+test("collects both legs when an arrival falls between coarse samples", () => {
+	const record = galaxy.systems[69];
+	const actor = buildHaulerPlans(galaxy, record.index, get).find(
+		(p) => p.actor.key === "69:station-refinery/traffic-02",
+	)!.actor;
+	const shifted = {
+		...actor,
+		schedule: {
+			...actor.schedule,
+			departureAtS: actor.schedule.departureAtS + 1.2e-6,
+		},
+	};
+	for (const fixture of [actor, shifted]) {
+		const result = flyFreighter(record, fixture, 1);
+		expect(result.abstractTrips).toBe(0);
+		expect(result.legs.map((leg) => leg.direction)).toEqual([
+			"outbound",
+			"return",
+		]);
+		expect(result.legs[0].to).toBe(result.legs[1].from);
+		expect(result.legs[0].voyage).toBe(result.legs[1].voyage);
+	}
+});
