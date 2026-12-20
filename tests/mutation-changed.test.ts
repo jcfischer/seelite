@@ -10,7 +10,9 @@ import {
 	mutateWithin,
 	mutationBudget,
 	mutationConcurrency,
+	mutationShard,
 	runWithin,
+	shardFiles,
 	strykerConfig,
 	survivors,
 	testsFor,
@@ -372,5 +374,34 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		const budget = value("MUTATION_BUDGET_MINUTES");
 		expect(budget).toBeGreaterThan(0);
 		expect(limit - budget).toBeGreaterThanOrEqual(4);
+	});
+	test("shards split the mutable files so each lands in exactly one", () => {
+		expect(mutationShard(undefined)).toBeUndefined();
+		expect(mutationShard("2/4")).toEqual({ index: 2, total: 4 });
+		for (const value of ["", "0/4", "5/4", "1/0", "1.5/4", "a/b", "2"])
+			expect(() => mutationShard(value)).toThrow("MUTATION_SHARD");
+		const files = ["a", "b", "c", "d", "e"];
+		const shards = [1, 2, 3, 4].map((index) =>
+			shardFiles(files, { index, total: 4 }),
+		);
+		expect(shards).toEqual([["a", "e"], ["b"], ["c"], ["d"]]);
+		expect(shardFiles(files, undefined)).toEqual(files);
+	});
+
+	test("CI shards the job so a large diff's files mutate on separate runners", () => {
+		const text = readFileSync(".github/workflows/ci.yml", "utf8");
+		const lines = text.split("\n");
+		const start = lines.indexOf("  mutation-changed:");
+		const end = lines.findIndex((line, i) => i > start && /^  \S/.test(line));
+		const job = lines
+			.slice(start, end)
+			.filter((l) => !/^\s*#/.test(l))
+			.join("\n");
+		expect(job).toMatch(/fail-fast: false/);
+		expect(job).toMatch(/shard: \[1, 2, 3, 4\]/);
+		expect(job).toMatch(/total: \[4\]/);
+		expect(job).toMatch(
+			/MUTATION_SHARD: "\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.total \}\}"/,
+		);
 	});
 });

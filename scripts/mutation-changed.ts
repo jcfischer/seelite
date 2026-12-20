@@ -255,6 +255,31 @@ export function mutationConcurrency(value: string | undefined): number {
 	return count;
 }
 
+/** MUTATION_SHARD as "index/total", 1-based; unset means this run mutates every file. */
+export function mutationShard(
+	value: string | undefined,
+): { index: number; total: number } | undefined {
+	if (value === undefined) return undefined;
+	const match = /^(\d+)\/(\d+)$/.exec(value);
+	const index = Number(match?.[1]);
+	const total = Number(match?.[2]);
+	if (!match || total < 1 || index < 1 || index > total)
+		throw new Error(
+			'MUTATION_SHARD must be "index/total" with 1 <= index <= total',
+		);
+	return { index, total };
+}
+
+/** The files a shard owns, dealt round-robin in diff order so every file lands in exactly one shard. */
+export function shardFiles<T>(
+	files: T[],
+	shard: { index: number; total: number } | undefined,
+): T[] {
+	return shard
+		? files.filter((_, k) => k % shard.total === shard.index - 1)
+		: files;
+}
+
 /** MUTATION_BUDGET_MINUTES in milliseconds; unset means the run has no budget of its own. */
 export function mutationBudget(value: string | undefined): number | undefined {
 	if (value === undefined) return undefined;
@@ -460,6 +485,7 @@ async function main(): Promise<number> {
 	const headSha = git(["rev-parse", "--verify", `${head}^{commit}`]).trim();
 	const concurrency = mutationConcurrency(process.env.MUTATION_CONCURRENCY);
 	const budgetMs = mutationBudget(process.env.MUTATION_BUDGET_MINUTES);
+	const shard = mutationShard(process.env.MUTATION_SHARD);
 	if (
 		git(["rev-parse", "HEAD"]).trim() !== headSha ||
 		git(["status", "--porcelain", "--untracked-files=normal"]).trim()
@@ -500,8 +526,14 @@ async function main(): Promise<number> {
 			console.log(`Skip ${file}: ${reason}`);
 		} else mutable.set(file, ranges);
 	}
+	const owned = shardFiles([...mutable.keys()], shard);
+	const elsewhere = [...mutable.keys()].filter((f) => !owned.includes(f));
+	if (shard)
+		console.log(
+			`Shard ${shard.index}/${shard.total}: ${owned.length} of ${mutable.size} mutable file(s)${elsewhere.length ? `; other shards: ${elsewhere.join(", ")}` : ""}`,
+		);
 	for (const result of mutateWithin(
-		[...mutable.keys()],
+		owned,
 		budgetMs,
 		() => performance.now(),
 		(file, remainingMs) => {
@@ -519,8 +551,10 @@ async function main(): Promise<number> {
 		base: baseSha,
 		head: headSha,
 		mergeBase,
+		shard,
 		checked,
 		skipped,
+		otherShards: elsewhere,
 		failures,
 		wallSeconds: (performance.now() - started) / 1000,
 	};
