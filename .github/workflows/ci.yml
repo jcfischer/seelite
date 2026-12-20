@@ -89,9 +89,24 @@ jobs:
   mutation-changed:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    # Node #1480. Each mutant reruns its whole test file, so a diff's cost is
+    # mutants times that file's run time; one runner took 22 min for 144 mutants
+    # against a 26 s file. The changed files are dealt across four shards, each
+    # runner's four vCPUs run four mutants at once, and the script stops itself
+    # at MUTATION_BUDGET_MINUTES, failing and naming the files it did not cover,
+    # so the job reports `failure` rather than `cancelled`. The gap to
+    # `timeout-minutes` covers checkout, `npm ci`, the control row and the
+    # report upload: 55 to 75 s before the changed-line step and 2 s after it
+    # on PR #1481's run 50640775266.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        total: [4]
+    name: mutation-changed (${{ matrix.shard }}/${{ matrix.total }})
     env:
-      MUTATION_CONCURRENCY: "2"
+      MUTATION_CONCURRENCY: "4"
     permissions:
       contents: read
     steps:
@@ -110,11 +125,14 @@ jobs:
       - run: npm ci
       - run: npm run test:mutation:control
       - run: npm run test:mutation:changed
+        env:
+          MUTATION_BUDGET_MINUTES: "40"
+          MUTATION_SHARD: "${{ matrix.shard }}/${{ matrix.total }}"
       - name: Upload changed-line mutation reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mutation-changed
+          name: mutation-changed-${{ matrix.shard }}
           path: reports/mutation/changed/
           if-no-files-found: warn
           retention-days: 14

@@ -1,15 +1,32 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import {
 	changedRanges,
+	contendedTimeoutFactor,
+	measureContention,
 	moduleIndex,
 	mutableReason,
+	mutateWithin,
+	mutationBudget,
 	mutationConcurrency,
+	mutationShard,
+	runWithin,
+	shardFiles,
 	strykerConfig,
 	survivors,
 	testsFor,
 } from "../scripts/mutation-changed";
 import { commandOf, parseWorkflow } from "./lib/workflow-scan";
+
+const mutationJob = () => {
+	const lines = readFileSync(".github/workflows/ci.yml", "utf8").split("\n");
+	const start = lines.indexOf("  mutation-changed:");
+	const end = lines.findIndex((line, i) => i > start && /^  \S/.test(line));
+	return lines.slice(start, end).filter((l) => !/^\s*#/.test(l));
+};
 
 describe("changed-line mutation selection", () => {
 	test("field-collision selects its fast same-stem file instead of the flight timing rows", () => {
@@ -263,7 +280,7 @@ describe("changed-line mutation selection", () => {
 		expect(config.mutate).toEqual(["src/a.ts:4-6"]);
 		expect(config.testRunner).toBe("command");
 		expect(config.commandRunner.command).toBe(
-			"bun test --timeout=60000 'tests/a.test.ts'",
+			"bun test --bail --timeout=60000 'tests/a.test.ts'",
 		);
 		expect(config.coverageAnalysis).toBe("off");
 		expect(config.concurrency).toBe(1);
@@ -272,5 +289,169 @@ describe("changed-line mutation selection", () => {
 		expect(config.cleanTempDir).toBe("always");
 		expect(config.thresholds.break).toBeNull();
 		expect(config.timeoutMS).toBe(10000);
+	});
+	test("a mutant's run stops at the first failing test and still fails", () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-bail-"));
+		const marker = join(dir, "second-ran");
+		writeFileSync(
+			join(dir, "a.test.ts"),
+			`import { test, expect } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("first", () => expect(1).toBe(2));
+test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
+		);
+		const { command } = strykerConfig(
+			"src/a.ts",
+			[{ start: 1, end: 1 }],
+			["a.test.ts"],
+			"r",
+		).commandRunner;
+		const run = spawnSync("sh", ["-c", command], { cwd: dir });
+		expect(run.status).not.toBe(0);
+		expect(() => readFileSync(marker)).toThrow();
+	});
+
+	test("the budget is optional, in whole minutes, and positive", () => {
+		expect(mutationBudget(undefined)).toBeUndefined();
+		expect(mutationBudget("25")).toBe(25 * 60_000);
+		for (const value of ["", "0", "-1", "1.5", "NaN", "Infinity", "soon"])
+			expect(() => mutationBudget(value)).toThrow("MUTATION_BUDGET_MINUTES");
+	});
+
+	test("a run past its deadline is stopped and reported as timed out", () => {
+		const started = performance.now();
+		const run = runWithin(
+			"node",
+			["-e", "setTimeout(() => {}, 20000)"],
+			Date.now() + 300.5,
+		);
+		expect(run.timedOut).toBe(true);
+		expect(performance.now() - started).toBeLessThan(5000);
+		expect(
+			runWithin("node", ["-e", "process.exit(3)"], Date.now() + 10_000),
+		).toEqual({
+			status: 3,
+			timedOut: false,
+		});
+		const missing = runWithin(
+			"no-such-command-1480",
+			[],
+			Number.POSITIVE_INFINITY,
+		);
+		expect(missing.timedOut).toBe(false);
+		expect(missing.error).toContain("ENOENT");
+	});
+
+	test("files the budget cannot reach fail by name; partial coverage never passes", () => {
+		let now = 0;
+		const seen: { file: string; remainingMs: number }[] = [];
+		const results = mutateWithin(
+			["src/a.ts", "src/b.ts", "src/c.ts"],
+			100,
+			() => now,
+			(file, remainingMs) => {
+				seen.push({ file, remainingMs });
+				now += 60;
+				return file === "src/b.ts"
+					? { failures: [], timedOut: true }
+					: { failures: [] };
+			},
+		);
+		expect(seen).toEqual([
+			{ file: "src/a.ts", remainingMs: 100 },
+			{ file: "src/b.ts", remainingMs: 40 },
+		]);
+		expect(results.flatMap((r) => r.failures)).toEqual([
+			"src/b.ts: not covered, the mutation budget ran out during this file",
+			"src/c.ts: not covered, the mutation budget ran out before this file",
+		]);
+		expect(
+			mutateWithin(
+				["src/a.ts"],
+				undefined,
+				() => now,
+				() => ({ failures: [] }),
+			).flatMap((r) => r.failures),
+		).toEqual([]);
+	});
+
+	test("CI gives the script a budget that ends before the job limit", () => {
+		const job = mutationJob();
+		const value = (key: string) =>
+			Number(
+				job
+					.map((l) => l.match(new RegExp(`^\\s+${key}:\\s*"?(\\d+)"?`))?.[1])
+					.find(Boolean),
+			);
+		const limit = value("timeout-minutes");
+		const budget = value("MUTATION_BUDGET_MINUTES");
+		expect(budget).toBeGreaterThan(0);
+		expect(limit - budget).toBeGreaterThanOrEqual(4);
+	});
+	test("shards split the mutable files so each lands in exactly one", () => {
+		expect(mutationShard(undefined)).toBeUndefined();
+		expect(mutationShard("2/4")).toEqual({ index: 2, total: 4 });
+		for (const value of ["", "0/4", "5/4", "1/0", "1.5/4", "a/b", "2"])
+			expect(() => mutationShard(value)).toThrow("MUTATION_SHARD");
+		const files = ["a", "b", "c", "d", "e"];
+		const even = () => 1;
+		const shards = [1, 2, 3, 4].map((index) =>
+			shardFiles(files, { index, total: 4 }, even),
+		);
+		expect(shards).toEqual([["a", "e"], ["b"], ["c"], ["d"]]);
+		expect(shardFiles(files, undefined, even)).toEqual(files);
+		const lines: Record<string, number> = { a: 10, b: 1, c: 1, d: 1, e: 9 };
+		const weighted = [1, 2].map((index) =>
+			shardFiles(files, { index, total: 2 }, (f) => lines[f]),
+		);
+		expect(weighted).toEqual([
+			["a", "c"],
+			["b", "d", "e"],
+		]);
+		expect(weighted.flat().sort()).toEqual(files);
+	});
+
+	test("CI shards the job so a large diff's files mutate on separate runners", () => {
+		const job = mutationJob().join("\n");
+		expect(job).toMatch(/fail-fast: false/);
+		expect(job).toMatch(/shard: \[1, 2, 3, 4\]/);
+		expect(job).toMatch(/total: \[4\]/);
+		expect(job).toMatch(
+			/MUTATION_SHARD: "\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.total \}\}"/,
+		);
+	});
+	test("the per-mutant timeout grows with the slowdown measured under the run's own load", () => {
+		expect(contendedTimeoutFactor(10_000, 18_000)).toBeCloseTo(2.7);
+		expect(contendedTimeoutFactor(10_000, 9_000)).toBe(1.5);
+		expect(contendedTimeoutFactor(0, 9_000)).toBe(1.5);
+		expect(contendedTimeoutFactor(10_000, Number.NaN)).toBe(1.5);
+	});
+
+	test("contention is timed as one run alone, then as many copies at once as there are workers", () => {
+		const { soloMs, contendedMs } = measureContention(
+			"sleep 0.3",
+			4,
+			Number.POSITIVE_INFINITY,
+		);
+		expect(soloMs).toBeGreaterThanOrEqual(290);
+		expect(contendedMs).toBeGreaterThanOrEqual(290);
+		expect(contendedMs).toBeLessThan(soloMs + 600);
+		const serial = measureContention("sleep 0.3", 1, Number.POSITIVE_INFINITY);
+		expect(serial.contendedMs).toBe(serial.soloMs);
+	});
+	test("a contention probe cut off by the deadline leaves none of its copies running", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-contention-"));
+		const marker = join(dir, "copy-finished");
+		const started = performance.now();
+		const soloRan = join(dir, "solo-ran");
+		measureContention(
+			`[ -e '${soloRan}' ] || { touch '${soloRan}'; exit 0; }; sleep 2 && touch '${marker}'`,
+			3,
+			Date.now() + 800,
+		);
+		expect(readFileSync(soloRan)).toBeDefined();
+		expect(performance.now() - started).toBeLessThan(1500);
+		await Bun.sleep(2500);
+		expect(() => readFileSync(marker)).toThrow();
 	});
 });

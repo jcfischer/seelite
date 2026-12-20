@@ -6,7 +6,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { basename, join, posix, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncOptions, spawnSync } from "node:child_process";
 import ts from "typescript";
 
 export interface LineRange {
@@ -255,7 +255,146 @@ export function mutationConcurrency(value: string | undefined): number {
 	return count;
 }
 
-/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant. */
+/** MUTATION_SHARD as "index/total", 1-based; unset means this run mutates every file. */
+export function mutationShard(
+	value: string | undefined,
+): { index: number; total: number } | undefined {
+	if (value === undefined) return undefined;
+	const match = /^(\d+)\/(\d+)$/.exec(value);
+	const index = Number(match?.[1]);
+	const total = Number(match?.[2]);
+	if (!match || total < 1 || index < 1 || index > total)
+		throw new Error(
+			'MUTATION_SHARD must be "index/total" with 1 <= index <= total',
+		);
+	return { index, total };
+}
+
+/** The files a shard owns: heaviest first, each to the least-loaded shard (lowest index on a tie), returned in diff order, so every shard computes the same split and every file lands in exactly one. */
+export function shardFiles(
+	files: string[],
+	shard: { index: number; total: number } | undefined,
+	weight: (file: string) => number,
+): string[] {
+	if (!shard) return files;
+	const loads = new Array<number>(shard.total).fill(0);
+	const owner = new Map<string, number>();
+	for (const file of [...files].sort(
+		(a, b) => weight(b) - weight(a) || a.localeCompare(b),
+	)) {
+		const lightest = loads.indexOf(Math.min(...loads));
+		loads[lightest] += weight(file);
+		owner.set(file, lightest);
+	}
+	return files.filter((file) => owner.get(file) === shard.index - 1);
+}
+
+/** MUTATION_BUDGET_MINUTES in milliseconds; unset means the run has no budget of its own. */
+export function mutationBudget(value: string | undefined): number | undefined {
+	if (value === undefined) return undefined;
+	const minutes = Number(value);
+	if (!Number.isSafeInteger(minutes) || minutes < 1)
+		throw new Error(
+			"MUTATION_BUDGET_MINUTES must be a positive whole number of minutes",
+		);
+	return minutes * 60_000;
+}
+
+/** Runs a command in its own process group and kills the whole group once the deadline (epoch ms) passes. */
+export function runWithin(
+	command: string,
+	args: string[],
+	deadline: number,
+	stdio: "inherit" | "ignore" = "inherit",
+): { status: number | null; timedOut: boolean; error?: string } {
+	const options: SpawnSyncOptions & { detached: boolean } = {
+		stdio,
+		detached: true,
+		timeout: Number.isFinite(deadline)
+			? Math.max(1, Math.ceil(deadline - Date.now()))
+			: undefined,
+	};
+	const run = spawnSync(command, args, options);
+	const timedOut =
+		(run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+	if (timedOut && run.pid)
+		try {
+			process.kill(-run.pid, "SIGKILL");
+		} catch {}
+	return {
+		status: run.status,
+		timedOut,
+		...(run.error && !timedOut
+			? {
+					error: [(run.error as NodeJS.ErrnoException).code, run.error.message]
+						.filter(Boolean)
+						.join(": "),
+				}
+			: {}),
+	};
+}
+
+/** Mutates files in order inside the budget; a file cut short or never started fails by name, so partial coverage cannot pass. */
+export function mutateWithin<
+	R extends { failures: string[]; timedOut?: boolean },
+>(
+	files: string[],
+	budgetMs: number | undefined,
+	now: () => number,
+	mutateOne: (file: string, remainingMs: number) => R,
+): (R | { failures: string[] })[] {
+	const deadline = now() + (budgetMs ?? Number.POSITIVE_INFINITY);
+	const results: (R | { failures: string[] })[] = [];
+	for (const file of files) {
+		const remainingMs = deadline - now();
+		if (remainingMs <= 0) {
+			results.push({
+				failures: [
+					`${file}: not covered, the mutation budget ran out before this file`,
+				],
+			});
+			continue;
+		}
+		const result = mutateOne(file, remainingMs);
+		if (result.timedOut)
+			result.failures.push(
+				`${file}: not covered, the mutation budget ran out during this file`,
+			);
+		results.push(result);
+	}
+	return results;
+}
+
+/** Stryker's 1.5 timeout factor scaled by how much slower the tests ran with every worker busy than alone; never below 1.5. Stryker times its dry run alone, so an unscaled timeout turns a slow survivor under load into a detected Timeout. */
+export function contendedTimeoutFactor(
+	soloMs: number,
+	contendedMs: number,
+	base = 1.5,
+): number {
+	const slowdown = contendedMs / soloMs;
+	return soloMs > 0 && Number.isFinite(slowdown)
+		? base * Math.max(1, slowdown)
+		: base;
+}
+
+/** Wall time of the command run alone, then of `copies` copies started together, each bounded by the deadline (epoch ms). */
+export function measureContention(
+	command: string,
+	copies: number,
+	deadline: number,
+): { soloMs: number; contendedMs: number } {
+	const timed = (script: string) => {
+		const started = performance.now();
+		runWithin("sh", ["-c", script], deadline, "ignore");
+		return performance.now() - started;
+	};
+	const soloMs = timed(command);
+	if (copies <= 1) return { soloMs, contendedMs: soloMs };
+	const together = `${Array.from({ length: copies }, () => `(${command}) &`).join(" ")} wait`;
+	return { soloMs, contendedMs: timed(together) };
+}
+
+/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, stopping at the first failure. */
 export function strykerConfig(
 	file: string,
 	ranges: LineRange[],
@@ -266,7 +405,7 @@ export function strykerConfig(
 	return {
 		testRunner: "command",
 		commandRunner: {
-			command: `bun test --timeout=60000 ${tests.map(shellQuote).join(" ")}`,
+			command: `bun test --bail --timeout=60000 ${tests.map(shellQuote).join(" ")}`,
 		},
 		coverageAnalysis: "off",
 		mutate: ranges.map(({ start, end }) => `${file}:${start}-${end}`),
@@ -306,6 +445,7 @@ interface MutationRecord {
 	survivors: string[];
 	statuses: Record<string, number>;
 	wallSeconds: number;
+	contention: { soloMs: number; contendedMs: number; timeoutFactor: number };
 	html: string;
 }
 
@@ -313,34 +453,45 @@ function mutateFile(
 	file: string,
 	ranges: LineRange[],
 	index: ModuleIndex,
-	outDir: string,
-	concurrency: number,
-): { record?: MutationRecord; failures: string[] } {
+	{
+		outDir,
+		concurrency,
+		remainingMs,
+	}: { outDir: string; concurrency: number; remainingMs: number },
+): { record?: MutationRecord; failures: string[]; timedOut?: boolean } {
 	const failures: string[] = [];
 	const tests = testsFor(file, index);
 	const reportStem = join(outDir, file.replace(/[^a-zA-Z0-9_-]/g, "_"));
 	const configPath = `${reportStem}.config.json`;
+	const fileStarted = performance.now();
+	const config = strykerConfig(file, ranges, tests, reportStem, concurrency);
+	const contention = measureContention(
+		config.commandRunner.command,
+		concurrency,
+		Date.now() + remainingMs,
+	);
+	const timeoutFactor = contendedTimeoutFactor(
+		contention.soloMs,
+		contention.contendedMs,
+		config.timeoutFactor,
+	);
 	writeFileSync(
 		configPath,
-		JSON.stringify(
-			strykerConfig(file, ranges, tests, reportStem, concurrency),
-			null,
-			2,
-		),
+		JSON.stringify({ ...config, timeoutFactor }, null, 2),
 	);
-	const fileStarted = performance.now();
 	console.log(
-		`Mutate ${file}:${ranges.map((r) => `${r.start}-${r.end}`).join(",")} against ${tests.join(", ")}`,
+		`Mutate ${file}:${ranges.map((r) => `${r.start}-${r.end}`).join(",")} against ${tests.join(", ")}; tests take ${(contention.soloMs / 1000).toFixed(1)} s alone and ${(contention.contendedMs / 1000).toFixed(1)} s with ${concurrency} at once, so timeoutFactor ${timeoutFactor.toFixed(2)}`,
 	);
-	const run = spawnSync(
+	const run = runWithin(
 		"node",
 		[
 			resolve("node_modules/@stryker-mutator/core/bin/stryker.js"),
 			"run",
 			configPath,
 		],
-		{ stdio: "inherit" },
+		Date.now() + remainingMs,
 	);
+	if (run.timedOut) return { failures, timedOut: true };
 	if (run.status !== 0 || !existsSync(`${reportStem}.json`)) {
 		failures.push(
 			`${file}: Stryker failed (exit ${run.status}, ${run.error ?? "see dry-run output"})`,
@@ -371,6 +522,7 @@ function mutateFile(
 				return counts;
 			}, {}),
 			wallSeconds: (performance.now() - fileStarted) / 1000,
+			contention: { ...contention, timeoutFactor },
 			html: `${reportStem}.html`,
 		},
 	};
@@ -390,6 +542,8 @@ async function main(): Promise<number> {
 	}
 	const headSha = git(["rev-parse", "--verify", `${head}^{commit}`]).trim();
 	const concurrency = mutationConcurrency(process.env.MUTATION_CONCURRENCY);
+	const budgetMs = mutationBudget(process.env.MUTATION_BUDGET_MINUTES);
+	const shard = mutationShard(process.env.MUTATION_SHARD);
 	if (
 		git(["rev-parse", "HEAD"]).trim() !== headSha ||
 		git(["status", "--porcelain", "--untracked-files=normal"]).trim()
@@ -422,23 +576,44 @@ async function main(): Promise<number> {
 	const checked: MutationRecord[] = [];
 	const skipped = [];
 	const failures: string[] = [];
+	const mutable = new Map<string, LineRange[]>();
 	for (const [file, ranges] of changedRanges(diff)) {
 		const reason = mutableReason(file, index);
 		if (reason) {
 			skipped.push({ file, reason });
 			console.log(`Skip ${file}: ${reason}`);
-			continue;
-		}
-		const result = mutateFile(file, ranges, index, outDir, concurrency);
+		} else mutable.set(file, ranges);
+	}
+	const owned = shardFiles([...mutable.keys()], shard, (file) =>
+		(mutable.get(file) ?? []).reduce((n, r) => n + r.end - r.start + 1, 0),
+	);
+	const elsewhere = [...mutable.keys()].filter((f) => !owned.includes(f));
+	if (shard)
+		console.log(
+			`Shard ${shard.index}/${shard.total}: ${owned.length} of ${mutable.size} mutable file(s)${elsewhere.length ? `; other shards: ${elsewhere.join(", ")}` : ""}`,
+		);
+	for (const result of mutateWithin(
+		owned,
+		budgetMs,
+		() => performance.now(),
+		(file, remainingMs) =>
+			mutateFile(file, mutable.get(file) ?? [], index, {
+				outDir,
+				concurrency,
+				remainingMs,
+			}),
+	)) {
 		failures.push(...result.failures);
-		if (result.record) checked.push(result.record);
+		if ("record" in result && result.record) checked.push(result.record);
 	}
 	const summary = {
 		base: baseSha,
 		head: headSha,
 		mergeBase,
+		shard,
 		checked,
 		skipped,
+		otherShards: elsewhere,
 		failures,
 		wallSeconds: (performance.now() - started) / 1000,
 	};
