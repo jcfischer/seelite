@@ -46,3 +46,28 @@ this receipt does not claim approval by eye.
 The required full host `npm test` run passed once before the final receipt
 commit: 8,965 tests across 538 files, 153 snapshots, zero failures
 (`/tmp/node-1414-full-test.log`). No full browser suite was run by this worker.
+
+## Sage round 1
+
+The sequence now reads its outside duration, explosion, flash and hull-through-fade
+settings from one frozen profile per cause. The quit probe uses the same fresh
+context setup as the failure, permadeath and enclosed cases, with its own close
+and resume block. The game and eject sampler share `isShipLight`, which reuses
+the drive-glow naming predicate from `src/ship-mesh.ts`.
+
+The existing sequence and view-set pins passed before and after the refactor:
+81 tests, zero failures (`/tmp/node-1414-review-baseline.log` and
+`/tmp/node-1414-review-focused.log`). Typecheck, format, both lints and build
+passed (`/tmp/node-1414-review-build.log` for the build).
+
+The hardware eject probe passed 48/48 checks after the refactor
+(`/tmp/node-1414-review-eject.log`), including the extracted quit/resume path.
+The shared lost-ship sequence probe passed 21/21
+(`/tmp/node-1414-review-death.log`). Both used the Apple M5 Pro hardware renderer.
+These remain focused browser runs; the supervisor owns the full browser gate.
+The watched receding-ship capture was refreshed at
+`/tmp/node-1414-eject-receding.png`.
+
+The required final full host test run for this review pass passed once:
+8,965 tests across 538 files, 153 snapshots, zero failures
+(`/tmp/node-1414-review-full-test.log`).

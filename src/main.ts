@@ -1037,6 +1037,7 @@ import {
 	measureMuzzles,
 	rebuildAuthoredStandIn,
 	shipMuzzlesKm,
+	isShipLight,
 	updateShipVisuals,
 } from "./ship-mesh";
 import { applyHullQuality, hullFinishId } from "./ship-surface";
@@ -19764,8 +19765,7 @@ class Game {
 			);
 		if (death?.cause === "eject") {
 			this.shipMesh.traverse((object) => {
-				if (object.name === "nav-lights" || object.name.endsWith("-exhaust"))
-					object.visible = false;
+				if (isShipLight(object)) object.visible = false;
 			});
 		}
 		const shipClock = this.world.gameTime;

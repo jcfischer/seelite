@@ -738,7 +738,8 @@ await page.evaluate(() => {
 });
 const inspectReload = await inspectDeathReload(page, check, "held-eject");
 await page.waitForFunction(() => !window.__seelite.ejectHold.spent);
-await page.evaluate(() => {
+await page.evaluate(async () => {
+	const { isShipLight } = await import("/src/ship-mesh.ts");
 	const g = window.__seelite;
 	window.__ejectSequenceSamples = [];
 	window.__ejectExplosionCues = 0;
@@ -752,8 +753,7 @@ await page.evaluate(() => {
 		if (run) {
 			const lights = [];
 			g.shipMesh.traverse((o) => {
-				if (o.name === "nav-lights" || o.name.endsWith("-exhaust"))
-					lights.push(o.visible);
+				if (isShipLight(o)) lights.push(o.visible);
 			});
 			window.__ejectSequenceSamples.push({
 				beat: run.beat,
@@ -967,7 +967,7 @@ check(
 );
 await rescuePage.screenshot({ path: "/tmp/node-1411-eject-rescue.png" });
 await rescueContext.close();
-for (const mode of ["quit", "failed", "permadeath", "enclosed"]) {
+async function ejectInFreshContext(mode) {
 	const context = await browser.newContext();
 	const p = await context.newPage();
 	watch(p, mode);
@@ -1002,27 +1002,33 @@ for (const mode of ["quit", "failed", "permadeath", "enclosed"]) {
 		(powerLossS) => window.__seelite.deathSequence?.elapsedS >= powerLossS,
 		law.timing.powerLossS,
 	);
+	return { context, p };
+}
+
+{
+	const { context, p } = await ejectInFreshContext("quit");
+	await p.waitForFunction(
+		() => window.__seelite.deathSequence?.beat === "outside",
+	);
+	await p.close();
+	const resumed = await context.newPage();
+	watch(resumed, "quit-resumed");
+	await resumed.goto(gameUrl(origin, { seed: 42 }));
+	await bootedGame(resumed);
+	check(
+		"closing the tab outside keeps the committed eject and wakes at the dock",
+		await resumed.evaluate(
+			() =>
+				window.__seelite.dockPhase === "docked" &&
+				window.__seelite.wakeShown?.cause === "eject",
+		),
+	);
+	await context.close();
+}
+
+for (const mode of ["failed", "permadeath", "enclosed"]) {
+	const { context, p } = await ejectInFreshContext(mode);
 	const camera = await p.evaluate(() => window.__seelite.deathSequence.camera);
-	if (mode === "quit") {
-		await p.waitForFunction(
-			() => window.__seelite.deathSequence?.beat === "outside",
-		);
-		await p.close();
-		const resumed = await context.newPage();
-		watch(resumed, "quit-resumed");
-		await resumed.goto(gameUrl(origin, { seed: 42 }));
-		await bootedGame(resumed);
-		check(
-			"closing the tab outside keeps the committed eject and wakes at the dock",
-			await resumed.evaluate(
-				() =>
-					window.__seelite.dockPhase === "docked" &&
-					window.__seelite.wakeShown?.cause === "eject",
-			),
-		);
-		await context.close();
-		continue;
-	}
 	if (mode === "enclosed")
 		check(
 			"an enclosed pod fades the panels without an outside shot",
