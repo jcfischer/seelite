@@ -14,7 +14,7 @@ import {
 } from "./cockpit-eye";
 import { cockpitHullBlocker } from "./cockpit-hull-rays";
 import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
-import { accountOf, displayAmount, withAccount } from "./commodity-pools";
+import { accountOf, withAccount } from "./commodity-pools";
 import {
 	type DepositKey,
 	type DepositRow,
@@ -114,7 +114,7 @@ import {
 	npcFittingDrop,
 	npcLoadout,
 } from "./npc-loadout";
-import { GRADE_NAME, oreCargoName, oreGood, oreTonnes } from "./ore-goods";
+import { GRADE_NAME, oreCargoName, oreTonnes } from "./ore-goods";
 import { outfittingScreen } from "./outfitting";
 import { selectRaiderFit } from "./raider-strength-match";
 import { dropFittingCanister } from "./raider-wreck";
@@ -641,7 +641,6 @@ import {
 	scheduleEncounter,
 	stepEncounter,
 } from "./encounter";
-import { money } from "./exact-amount";
 import {
 	cruiseSpeedShare,
 	type FlightSoundState,
@@ -959,18 +958,7 @@ import {
 	scoopAttempt,
 	stepCanisters,
 } from "./raider-wreck";
-import {
-	productUnits,
-	type RefineryQueue,
-	type RefineryQuote,
-	refineryCollectable,
-	refineryFinished,
-} from "./refinery";
-import {
-	collectRefineryEnvelope,
-	refineryQuoteAt,
-	submitRefineryEnvelope,
-} from "./refinery-pricing";
+import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import {
 	answerHit,
@@ -1338,12 +1326,8 @@ import {
 	easeBeta,
 	LIGHT_SHIFT_GLSL,
 } from "./light-shift";
-import type {
-	FirstDayPanel,
-	RefineryConsole,
-	RefineryJobRow,
-} from "./live-cockpit";
-import { commodity, ESCAPE_POD, marketEpoch, marketStationOf } from "./market";
+import type { FirstDayPanel } from "./live-cockpit";
+import { ESCAPE_POD, marketEpoch, marketStationOf } from "./market";
 import { exposeMarketLaw } from "./market-probe-hook";
 import {
 	deathFrame,
@@ -1455,7 +1439,6 @@ import {
 	type TransitionEvent,
 	visit,
 	type WorldState,
-	withRefineryQueue,
 } from "./world-state";
 
 /** #408 D1: where a guided start asks for clearance — outside the docking
@@ -3139,12 +3122,37 @@ class Game {
 	private stationConsoleRevision = 0;
 	private stationServicesKey = "";
 	private txSeq = 0;
-	private refineryView: "submit" | "jobs" = "submit";
-	private refineryGood = "";
-	private refineryTonnes = 1;
-	private refineryQuote: RefineryQuote | null = null;
-	private refinerySaving = false;
-	private refineryNotice: string | null = null;
+	private readonly refinery = new RefineryDesk({
+		dock: () => this.dockedStationContext(),
+		world: () => this.commerceWorld,
+		gameTime: () => this.world.gameTime,
+		cargo: () => this.commander.cargo,
+		commanderRecord: () => this.commanderRecord(),
+		saveStore: () => this.saveStore,
+		txSeq: () => this.txSeq,
+		setTxSeq: (txSeq) => {
+			this.txSeq = txSeq;
+		},
+		adopt: (world, commander) =>
+			this.adopt(
+				"refinery",
+				{ holdings: { ...this.holdings(), commander }, world },
+				null,
+			),
+		refresh: () => this.updateCockpit(),
+	});
+	get refineryView(): RefineryDesk["view"] {
+		return this.refinery.view;
+	}
+	set refineryView(view: RefineryDesk["view"]) {
+		this.refinery.view = view;
+	}
+	get refinerySaving(): boolean {
+		return this.refinery.saving;
+	}
+	get refineryNotice(): string | null {
+		return this.refinery.notice;
+	}
 	/**
 	 * What the till last said when it said no (#443).
 	 *
@@ -5075,18 +5083,10 @@ class Game {
 			},
 			onRequestAction: (action, id) =>
 				this.consolePress(this.actOnRequest(action, id)),
-			onRefineryAction: (action) => this.refineryAction(action),
-			onRefineryCollect: (product) => void this.collectRefinery(product),
-			onRefineryGood: (good) => {
-				this.refineryGood = good;
-				this.refineryQuote = null;
-				this.refineryNotice = null;
-				this.updateCockpit();
-			},
-			onRefineryTonnes: (tonnes) => {
-				if (Number.isSafeInteger(tonnes) && tonnes >= 1)
-					this.refineryTonnes = tonnes;
-			},
+			onRefineryAction: (action) => this.refinery.action(action),
+			onRefineryCollect: (product) => void this.refinery.collect(product),
+			onRefineryGood: (good) => this.refinery.chooseGood(good),
+			onRefineryTonnes: (tonnes) => this.refinery.setTonnes(tonnes),
 			onStationAction: (type, name) => {
 				this.outfittingCandidate = "";
 				if (type === "buy-module") {
@@ -21125,7 +21125,7 @@ class Game {
 		// The rows read the rungs and the flown hull too: a dock banks rungs,
 		// and a purchase changes the hull, and both must reprice the Shipyard.
 		const rungs = this.rungs();
-		const key = `${marketEpoch(market.phaseMin, context.gameTimeMin)}|${this.dock.stationId}|${this.commander.hull}|${Object.values(rungs).join("/")}|${this.stationConsoleTab}|${this.stationConsoleRevision}|${this.stationConsoleMessage ?? ""}|${hold.usedT}/${hold.capacityT}|${holdKey}|${this.refineryView}|${this.refineryGood}|${this.refineryTonnes}|${this.refineryQuote?.signature ?? ""}|${this.refinerySaving ? "saving" : ""}|${this.refineryNotice ?? ""}`;
+		const key = `${marketEpoch(market.phaseMin, context.gameTimeMin)}|${this.dock.stationId}|${this.commander.hull}|${Object.values(rungs).join("/")}|${this.stationConsoleTab}|${this.stationConsoleRevision}|${this.stationConsoleMessage ?? ""}|${hold.usedT}/${hold.capacityT}|${holdKey}|${this.refinery.key}`;
 		if (this.stationConsoleCacheKey === key) return this.stationConsoleCache;
 		this.stationConsoleCacheKey = key;
 		this.stationConsoleCacheStationId = this.dock.stationId;
@@ -21163,7 +21163,7 @@ class Game {
 					: null,
 			credits: this.commander.credits,
 			hold,
-			refinery: this.refineryConsole(context, services),
+			refinery: this.refinery.console(context, services),
 			message: this.stationConsoleMessage,
 			serviceNotice: serviceStatus.notice,
 			// The pilot's own goods, off the same projection rather than off
@@ -22471,340 +22471,6 @@ class Game {
 			economy: this.world.system.record.economy,
 			gameTimeMin: this.world.gameTime / 60,
 		};
-	}
-
-	private refineryConsole(
-		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
-		services: ReturnType<typeof stationServices> | undefined,
-	): RefineryConsole | null {
-		if (context.station.type !== "refinery") return null;
-		const world = advanceTo(this.commerceWorld, this.world.gameTime);
-		const queue =
-			world.galaxies[context.galaxyIndex].refineries[context.stationKey];
-		const ore = Object.entries(this.commander.cargo)
-			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
-			.map(([good, tonnes]) => ({ good, tonnes }));
-		const selected = ore.some((line) => line.good === this.refineryGood)
-			? this.refineryGood
-			: (ore[0]?.good ?? "");
-		const held =
-			this.refineryQuote?.station === context.stationKey
-				? this.refineryQuote
-				: null;
-		let stale =
-			held !== null &&
-			(held.good !== selected || held.tonnes !== this.refineryTonnes);
-		if (held && !stale) {
-			const fresh = refineryQuoteAt(
-				{ world, commander: this.commanderRecord() },
-				context.galaxyIndex,
-				context.stationKey,
-				held.good,
-				held.tonnes,
-			);
-			stale = !fresh.ok
-				? fresh.reason !== "processing-offline"
-				: fresh.quote.signature !== held.signature;
-		}
-		const online = services?.exclusive !== false;
-		const jobs: RefineryJobRow[] = (queue?.jobs ?? []).map((job) => {
-			let status = "Paused";
-			if (refineryFinished(job)) status = "Ready";
-			else if (online) status = "Processing";
-			return {
-				id: job.id,
-				good: job.good,
-				tonnes: job.tonnes,
-				product: job.product,
-				output: this.refineryProductAmount(job.outputGrams, job.product),
-				status,
-				workLeft: job.work,
-				percent: Math.round((1 - job.work / job.totalWork) * 100),
-			};
-		});
-		return {
-			view: this.refineryView,
-			online,
-			saving: this.refinerySaving,
-			notice: this.refineryNotice,
-			ore,
-			selected,
-			tonnes: this.refineryTonnes,
-			quote: held
-				? {
-						good: held.good,
-						tonnes: held.tonnes,
-						product: held.product,
-						output: this.refineryProductAmount(held.outputGrams, held.product),
-						fee: `${displayAmount(money.parse(held.fee)).toLocaleString("en", { maximumFractionDigits: 3 })} Cr`,
-						position: held.position,
-						workS: held.workAhead,
-						stale,
-					}
-				: null,
-			jobs,
-			queueCount: queue?.jobs.length ?? 0,
-			collectable: this.refineryCollectables(queue),
-			pooled: Object.entries(queue?.pool ?? {}).map(([product, balance]) => ({
-				product,
-				text: this.refineryProductAmount(balance.grams, product),
-			})),
-		};
-	}
-
-	private refineryCollectables(
-		queue: RefineryQueue | undefined,
-	): RefineryConsole["collectable"] {
-		const products = [
-			...new Set(
-				(queue?.jobs ?? [])
-					.filter((job) => refineryFinished(job))
-					.map((job) => job.product),
-			),
-			...Object.keys(queue?.pool ?? {}),
-		];
-		return [...new Set(products)].map((product) => {
-			const units = refineryCollectable(queue, product);
-			const finished = (queue?.jobs ?? []).some(
-				(job) => job.product === product && refineryFinished(job),
-			);
-			return {
-				product,
-				units,
-				finished,
-				text: `${units.toLocaleString("en")} ${commodity(product).unit} ${product}`,
-			};
-		});
-	}
-
-	private async collectRefinery(product: string): Promise<void> {
-		if (this.refinerySaving) return;
-		const context = this.dockedStationContext();
-		if (!context || context.station.type !== "refinery") return;
-		const store = this.saveStore;
-		if (!store) {
-			this.refineryNotice =
-				"Saving is unavailable here; nothing was committed.";
-			this.updateCockpit();
-			return;
-		}
-		const galaxyIndex = context.galaxyIndex;
-		const stationKey = context.stationKey;
-		const txSeq = this.txSeq;
-		const checkpoint = this.commanderRecord().dockedAt !== null;
-		this.refinerySaving = true;
-		this.refineryNotice = "Saving… the collection commits as one transaction.";
-		this.updateCockpit();
-		let units = 0;
-		try {
-			const outcome = await store.commit({
-				txSeq,
-				checkpoint,
-				apply: (envelope) => {
-					const collected = collectRefineryEnvelope(
-						envelope,
-						galaxyIndex,
-						stationKey,
-						product,
-					);
-					if (!collected.ok) throw new Error(collected.sentence);
-					units = collected.units;
-					return collected.envelope;
-				},
-				adopt: (committed) => {
-					const queue =
-						committed.world.galaxies[galaxyIndex].refineries[stationKey];
-					const world = queue
-						? withRefineryQueue(
-								advanceTo(this.commerceWorld, this.world.gameTime),
-								galaxyIndex,
-								stationKey,
-								queue,
-							)
-						: this.commerceWorld;
-					this.txSeq = committed.commander.txSeq;
-					this.adopt(
-						"refinery",
-						{
-							holdings: {
-								...this.holdings(),
-								commander: committed.commander.state,
-							},
-							world,
-						},
-						null,
-					);
-				},
-			});
-			if (outcome === "committed")
-				this.refineryNotice = `Collection saved. ${units} ${commodity(product).unit} ${product} aboard.`;
-			else if (outcome === "stale")
-				this.refineryNotice =
-					"That transaction already succeeded or changed. Review the jobs again.";
-			else if (outcome === "uncertain")
-				this.refineryNotice =
-					"The save is uncertain; reload before retrying. Nothing further is written.";
-			else
-				this.refineryNotice =
-					"Save failed. Nothing committed. Retry when ready.";
-		} catch (error) {
-			this.refineryNotice = `${
-				error instanceof Error ? error.message : String(error)
-			} Nothing committed.`;
-		} finally {
-			this.refinerySaving = false;
-			this.updateCockpit();
-		}
-	}
-
-	private refineryProductAmount(grams: number, product: string): string {
-		const units = productUnits(grams, product);
-		return `${units.toLocaleString("en", { maximumFractionDigits: 3 })} ${commodity(product).unit} ${product}`;
-	}
-
-	private refineryAction(
-		action: "view-submit" | "view-jobs" | "quote" | "submit",
-	): void {
-		if (this.refinerySaving) return;
-		if (action === "view-submit" || action === "view-jobs") {
-			this.refineryView = action === "view-jobs" ? "jobs" : "submit";
-			this.updateCockpit();
-			return;
-		}
-		if (action === "quote") {
-			this.reviewRefineryQuote();
-			return;
-		}
-		void this.submitRefinery();
-	}
-
-	private selectedRefineryGood(): string {
-		const aboard = Object.entries(this.commander.cargo)
-			.filter(([name, tonnes]) => oreGood(name) !== undefined && tonnes > 0)
-			.map(([good]) => good);
-		return aboard.includes(this.refineryGood)
-			? this.refineryGood
-			: (aboard[0] ?? "");
-	}
-
-	private reviewRefineryQuote(): void {
-		const context = this.dockedStationContext();
-		if (!context || context.station.type !== "refinery") return;
-		const good = this.selectedRefineryGood();
-		if (!good) {
-			this.refineryQuote = null;
-			this.refineryNotice = "No ore is aboard.";
-		} else {
-			const world = advanceTo(this.commerceWorld, this.world.gameTime);
-			const result = refineryQuoteAt(
-				{ world, commander: this.commanderRecord() },
-				context.galaxyIndex,
-				context.stationKey,
-				good,
-				this.refineryTonnes,
-			);
-			if (result.ok) {
-				this.refineryQuote = result.quote;
-				this.refineryNotice = "Quote ready. Submission is final once saved.";
-			} else {
-				this.refineryQuote = null;
-				this.refineryNotice = result.sentence;
-			}
-		}
-		this.updateCockpit();
-	}
-
-	private async submitRefinery(): Promise<void> {
-		const quote = this.refineryQuote;
-		if (!quote || this.refinerySaving) return;
-		const context = this.dockedStationContext();
-		if (!context || context.station.type !== "refinery") return;
-		if (
-			quote.good !== this.selectedRefineryGood() ||
-			quote.tonnes !== this.refineryTonnes
-		) {
-			this.refineryQuote = null;
-			this.refineryNotice =
-				"The quote changed. Review the updated quote before confirming.";
-			this.updateCockpit();
-			return;
-		}
-		const store = this.saveStore;
-		if (!store) {
-			this.refineryNotice =
-				"Saving is unavailable here; nothing was committed.";
-			this.updateCockpit();
-			return;
-		}
-		const galaxyIndex = context.galaxyIndex;
-		const stationKey = context.stationKey;
-		const txSeq = this.txSeq;
-		const checkpoint = this.commanderRecord().dockedAt !== null;
-		this.refinerySaving = true;
-		this.refineryNotice = "Saving… ore, credits and the job commit together.";
-		this.updateCockpit();
-		try {
-			const outcome = await store.commit({
-				txSeq,
-				checkpoint,
-				apply: (envelope) => {
-					const submitted = submitRefineryEnvelope(
-						envelope,
-						galaxyIndex,
-						quote,
-						envelope.world.gameTime,
-					);
-					if (!submitted.ok) throw new Error(submitted.sentence);
-					return submitted.envelope;
-				},
-				adopt: (committed) => {
-					const queue =
-						committed.world.galaxies[galaxyIndex].refineries[stationKey];
-					const world = queue
-						? withRefineryQueue(
-								advanceTo(this.commerceWorld, this.world.gameTime),
-								galaxyIndex,
-								stationKey,
-								queue,
-							)
-						: this.commerceWorld;
-					this.txSeq = committed.commander.txSeq;
-					this.adopt(
-						"refinery",
-						{
-							holdings: {
-								...this.holdings(),
-								commander: committed.commander.state,
-							},
-							world,
-						},
-						null,
-					);
-				},
-			});
-			if (outcome === "committed") {
-				this.refineryQuote = null;
-				this.refineryView = "jobs";
-				this.refineryNotice = "Submission saved. Your job is in the queue.";
-			} else if (outcome === "stale") {
-				this.refineryQuote = null;
-				this.refineryNotice =
-					"That transaction already succeeded or the quote changed. Review it again.";
-			} else if (outcome === "uncertain") {
-				this.refineryNotice =
-					"The save is uncertain; reload before retrying. Nothing further is written.";
-			} else {
-				this.refineryNotice =
-					"Save failed. Nothing committed. Retry when ready.";
-			}
-		} catch (error) {
-			this.refineryNotice = `${
-				error instanceof Error ? error.message : String(error)
-			} Nothing committed.`;
-		} finally {
-			this.refinerySaving = false;
-			this.updateCockpit();
-		}
 	}
 
 	private navigationTargets(): NavBody[] {
