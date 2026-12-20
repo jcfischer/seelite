@@ -314,7 +314,7 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		const run = runWithin(
 			"node",
 			["-e", "setTimeout(() => {}, 20000)"],
-			Date.now() + 300,
+			Date.now() + 300.5,
 		);
 		expect(run.timedOut).toBe(true);
 		expect(performance.now() - started).toBeLessThan(5000);

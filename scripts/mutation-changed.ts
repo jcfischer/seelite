@@ -301,7 +301,7 @@ export function runWithin(
 		stdio: "inherit",
 		detached: true,
 		timeout: Number.isFinite(deadline)
-			? Math.max(1, deadline - Date.now())
+			? Math.max(1, Math.ceil(deadline - Date.now()))
 			: undefined,
 	};
 	const run = spawnSync(command, args, options);
