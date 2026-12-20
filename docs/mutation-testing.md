@@ -83,7 +83,12 @@ before the job limit: Stryker is killed with its process group, and the file it
 was in and every file not started fail by name ("not covered, the mutation
 budget ran out"). A run that did not cover every owned file never passes, and
 the job ends `failure`, not `cancelled`, so it is a red a worker can act on. Stryker stops a mutant
-after 1.5 times the dry run plus 10 s and counts it as detected. A mutant that
+after 1.5 times the dry run plus 10 s and counts it as detected. Its dry run runs
+alone while mutants run `MUTATION_CONCURRENCY` at once, so the script first
+times the selected tests alone and then with that many copies at once, and
+multiplies the 1.5 by the slowdown (never below 1). Without it, two survivors of
+PR #1477 that run 1.10x and 1.21x the dry run alone timed out on a runner at four
+workers and counted as detected (node #1480). A mutant that
 disables a search guard, such as `BRANCH_LIMIT` in `src/arcs.ts`, runs until
 that limit, so a larger allowance spends the job's budget on those mutants:
 with 60 s, PR #1349's 26 timeouts used about 14 of a 22-minute local run, and

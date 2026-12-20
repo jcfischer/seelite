@@ -364,6 +364,40 @@ export function mutateWithin<
 	return results;
 }
 
+/** Stryker's 1.5 timeout factor scaled by how much slower the tests ran with every worker busy than alone; never below 1.5. Stryker times its dry run alone, so an unscaled timeout turns a slow survivor under load into a detected Timeout. */
+export function contendedTimeoutFactor(
+	soloMs: number,
+	contendedMs: number,
+	base = 1.5,
+): number {
+	const slowdown = contendedMs / soloMs;
+	return soloMs > 0 && Number.isFinite(slowdown)
+		? base * Math.max(1, slowdown)
+		: base;
+}
+
+/** Wall time of the command run alone, then of `copies` copies started together, each bounded by the deadline (epoch ms). */
+export function measureContention(
+	command: string,
+	copies: number,
+	deadline: number,
+): { soloMs: number; contendedMs: number } {
+	const timed = (script: string) => {
+		const started = performance.now();
+		spawnSync("sh", ["-c", script], {
+			stdio: "ignore",
+			timeout: Number.isFinite(deadline)
+				? Math.max(1, Math.ceil(deadline - Date.now()))
+				: undefined,
+		});
+		return performance.now() - started;
+	};
+	const soloMs = timed(command);
+	if (copies <= 1) return { soloMs, contendedMs: soloMs };
+	const together = `${Array.from({ length: copies }, () => `(${command}) &`).join(" ")} wait`;
+	return { soloMs, contendedMs: timed(together) };
+}
+
 /** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, stopping at the first failure. */
 export function strykerConfig(
 	file: string,
@@ -415,6 +449,7 @@ interface MutationRecord {
 	survivors: string[];
 	statuses: Record<string, number>;
 	wallSeconds: number;
+	contention: { soloMs: number; contendedMs: number; timeoutFactor: number };
 	html: string;
 }
 
@@ -432,17 +467,24 @@ function mutateFile(
 	const tests = testsFor(file, index);
 	const reportStem = join(outDir, file.replace(/[^a-zA-Z0-9_-]/g, "_"));
 	const configPath = `${reportStem}.config.json`;
+	const fileStarted = performance.now();
+	const config = strykerConfig(file, ranges, tests, reportStem, concurrency);
+	const contention = measureContention(
+		config.commandRunner.command,
+		concurrency,
+		Date.now() + remainingMs,
+	);
+	const timeoutFactor = contendedTimeoutFactor(
+		contention.soloMs,
+		contention.contendedMs,
+		config.timeoutFactor,
+	);
 	writeFileSync(
 		configPath,
-		JSON.stringify(
-			strykerConfig(file, ranges, tests, reportStem, concurrency),
-			null,
-			2,
-		),
+		JSON.stringify({ ...config, timeoutFactor }, null, 2),
 	);
-	const fileStarted = performance.now();
 	console.log(
-		`Mutate ${file}:${ranges.map((r) => `${r.start}-${r.end}`).join(",")} against ${tests.join(", ")}`,
+		`Mutate ${file}:${ranges.map((r) => `${r.start}-${r.end}`).join(",")} against ${tests.join(", ")}; tests take ${(contention.soloMs / 1000).toFixed(1)} s alone and ${(contention.contendedMs / 1000).toFixed(1)} s with ${concurrency} at once, so timeoutFactor ${timeoutFactor.toFixed(2)}`,
 	);
 	const run = runWithin(
 		"node",
@@ -484,6 +526,7 @@ function mutateFile(
 				return counts;
 			}, {}),
 			wallSeconds: (performance.now() - fileStarted) / 1000,
+			contention: { ...contention, timeoutFactor },
 			html: `${reportStem}.html`,
 		},
 	};

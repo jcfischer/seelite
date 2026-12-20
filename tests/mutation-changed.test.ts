@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
 	changedRanges,
+	contendedTimeoutFactor,
+	measureContention,
 	moduleIndex,
 	mutableReason,
 	mutateWithin,
@@ -417,5 +419,24 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		expect(job).toMatch(
 			/MUTATION_SHARD: "\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.total \}\}"/,
 		);
+	});
+	test("the per-mutant timeout grows with the slowdown measured under the run's own load", () => {
+		expect(contendedTimeoutFactor(10_000, 18_000)).toBeCloseTo(2.7);
+		expect(contendedTimeoutFactor(10_000, 9_000)).toBe(1.5);
+		expect(contendedTimeoutFactor(0, 9_000)).toBe(1.5);
+		expect(contendedTimeoutFactor(10_000, Number.NaN)).toBe(1.5);
+	});
+
+	test("contention is timed as one run alone, then as many copies at once as there are workers", () => {
+		const { soloMs, contendedMs } = measureContention(
+			"sleep 0.3",
+			4,
+			Number.POSITIVE_INFINITY,
+		);
+		expect(soloMs).toBeGreaterThanOrEqual(290);
+		expect(contendedMs).toBeGreaterThanOrEqual(290);
+		expect(contendedMs).toBeLessThan(soloMs + 600);
+		const serial = measureContention("sleep 0.3", 1, Number.POSITIVE_INFINITY);
+		expect(serial.contendedMs).toBe(serial.soloMs);
 	});
 });
