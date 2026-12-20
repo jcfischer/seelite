@@ -3114,7 +3114,7 @@ class Game {
 				reachKm: HULL_REACH_KM[this.flownHull],
 				nose: this.nose(),
 				up: this.shipUp(),
-				derelicts: this.derelictSolids(0),
+				wrecks: this.derelictSolids(0),
 				fleet,
 				impactBodyId: this.lastCollisionImpact?.bodyId,
 			},

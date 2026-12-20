@@ -39,7 +39,7 @@ export interface LostShip {
 	reachKm: number;
 	nose: Vec3;
 	up: Vec3;
-	derelicts: readonly { id: string; motion: Solid }[];
+	wrecks: readonly { id: string; motion: Solid }[];
 	fleet: readonly { id: string; motion: SolidMotion }[];
 	impactBodyId?: string;
 }
@@ -89,7 +89,7 @@ export function lostShipCamera(
 	const solids = worldSolids(
 		system,
 		{ start: pos, end: pos, reachKm: 2 * explosionCloudKm(reach) + 0.02 },
-		worldStarts(system, at, [...ship.derelicts, ...fleet]),
+		worldStarts(system, at, [...ship.wrecks, ...fleet]),
 		clock,
 		{ rocks: true },
 	).motions;

@@ -32,7 +32,7 @@ const lost = (over: Partial<Parameters<typeof lostShipCamera>[0]> = {}) => ({
 	reachKm,
 	nose,
 	up,
-	derelicts: [],
+	wrecks: [],
 	fleet: [],
 	...over,
 });
@@ -64,9 +64,9 @@ describe("the lost ship's outside camera", () => {
 		expect(camera?.pos).toEqual(add(pos, scale(scene.right, distance)));
 	});
 
-	test("a derelict blocks the eye as a fleet ship does", () => {
+	test("a wreck blocks the eye as a fleet ship does", () => {
 		const blocker = ball("derelict:1", add(pos, scale(scene.back, distance)));
-		const camera = lostShipCamera(lost({ derelicts: [blocker] }));
+		const camera = lostShipCamera(lost({ wrecks: [blocker] }));
 		expect(camera?.pos).toEqual(add(pos, scale(scene.right, distance)));
 	});
 
