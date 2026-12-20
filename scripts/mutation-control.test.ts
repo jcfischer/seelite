@@ -86,6 +86,8 @@ test("real CLI reports a weak assertion's survivor, kills it with boundary asser
 				MUTATION_BASE_REF: base,
 				MUTATION_HEAD_REF: "HEAD",
 				MUTATION_CONCURRENCY: "2",
+				MUTATION_SHARD: "1/1",
+				MUTATION_BUDGET_MINUTES: "10",
 			},
 		});
 		expect(
