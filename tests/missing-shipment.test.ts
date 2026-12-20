@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
+import { freighterManifest } from "../src/freighter-voyages";
+import { makeSystem } from "../src/sim";
+import { TRAFFIC_STATION_EXCLUSION_KM } from "../src/station-traffic";
+import { length, sub } from "../src/vec3";
+
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { selectMissingShipment } from "../src/missing-shipment";
+import {
+	missingShipmentCargo,
+	replayMissingShipment,
+	selectMissingShipment,
+} from "../src/missing-shipment";
 import { generateContents } from "../src/system";
 
 const galaxy = generateGalaxy(47, 0);
@@ -42,7 +51,20 @@ test("a replacement binds its own instance and manifest", () => {
 	});
 	expect(replacement).not.toBeNull();
 	expect(replacement!.instance).toBe(1);
-	expect(replacement).not.toEqual(selectMissingShipment(input));
+	expect(replacement).toMatchObject({
+		key: "2:station-trade/traffic-00",
+		voyage: 0,
+		good: "Machinery",
+		tonnes: 22,
+	});
+	const actor = roster.find((p) => p.actor.key === replacement!.key)!.actor;
+	const cargo = { good: replacement!.good, tonnes: replacement!.tonnes };
+	expect(
+		freighterManifest(record, actor, 1, replacement!.voyage),
+	).toContainEqual(cargo);
+	expect(
+		freighterManifest(record, actor, 0, replacement!.voyage),
+	).not.toContainEqual(cargo);
 });
 
 test("a refinery home binds a return rather than its outbound leg", () => {
@@ -69,15 +91,6 @@ test("destinations without a refinery cannot bind cargo", () => {
 		selectMissingShipment({ ...input, record: single, roster: local }),
 	).toBeNull();
 });
-
-import { freighterManifest } from "../src/freighter-voyages";
-import {
-	missingShipmentCargo,
-	replayMissingShipment,
-} from "../src/missing-shipment";
-import { makeSystem } from "../src/sim";
-import { TRAFFIC_STATION_EXCLUSION_KM } from "../src/station-traffic";
-import { length, sub } from "../src/vec3";
 
 test("cargo fallback is the first lawful tonne line already aboard", () => {
 	const lines = [
