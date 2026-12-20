@@ -153,10 +153,7 @@ export class DrillCameraScreen {
 			cabin: frame.cabin,
 			extension: frame.extension,
 			screenVisible: this.screenVisible(frame),
-			overlay: drillCameraOverlay(
-				this.active,
-				this.active ? Math.floor(this.frames / 30) * 30 : 0,
-			),
+			overlay: drillCameraOverlay(this.active, this.shownFrames()),
 			target: {
 				width: this.feed.target.width,
 				height: this.feed.target.height,
@@ -175,8 +172,12 @@ export class DrillCameraScreen {
 		return Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z >= -1 && p.z <= 1;
 	}
 
+	private shownFrames(): number {
+		return this.active ? Math.floor(this.frames / 30) * 30 : 0;
+	}
+
 	private paint(): void {
-		const shown = this.active ? Math.floor(this.frames / 30) * 30 : 0;
+		const shown = this.shownFrames();
 		const overlay = drillCameraOverlay(this.active, shown);
 		const key = `${this.active}:${shown}`;
 		if (key === this.overlayKey) return;
