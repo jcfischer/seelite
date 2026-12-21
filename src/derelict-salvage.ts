@@ -151,6 +151,7 @@ export function scoopShipmentItem(
 	const keys = ["pod", "cargo", "recorder"] as const;
 	const key = keys[event.containerIndex];
 	if (
+		// Stryker disable next-line OptionalChaining: the incident key guard above already excludes an absent row. https://github.com/jcfischer/seelite/issues/1436
 		!row?.loss ||
 		row.binding.instance !== event.instanceOrdinal ||
 		row.identifiedAtS === undefined ||

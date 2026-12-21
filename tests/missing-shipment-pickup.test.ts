@@ -1,5 +1,8 @@
 import { derelictSlots } from "../src/derelict-slots";
-import { scoopShipmentItem } from "../src/derelict-salvage";
+import {
+	scoopShipmentItem,
+	scoopWreckContainer,
+} from "../src/derelict-salvage";
 import { shipmentHeldItems } from "../src/missing-shipment-hold";
 import { marketStationOf } from "../src/market";
 import { carrierKey } from "../src/carrier-key";
@@ -99,6 +102,14 @@ for (const order of [
 		for (const index of order) {
 			const before = world;
 			const result = pickup(h, world, index);
+			expect(result.signals.wreckScoop).toMatchObject({
+				commodity: [
+					`Sealed survivor pod — ${world.galaxies[0].missingShipment!.items.pod.name}`,
+					`Claimed ${world.galaxies[0].missingShipment!.binding.good}`,
+					"Flight recorder",
+				][index],
+				data: index === 2,
+			});
 			expect(result.signals).toMatchObject({
 				hullChanged: null,
 				message: null,
@@ -292,6 +303,62 @@ test("the scoop rejects stale and incomplete incident contacts", () => {
 test("unrecovered items and absent incidents add no held lines", () => {
 	expect(shipmentHeldItems(initial)).toEqual([]);
 	expect(shipmentHeldItems(newWorld(47))).toEqual([]);
+});
+
+test("unidentified contacts refuse pickup and the instant of loss admits it", () => {
+	const h = pilot();
+	const hidden = structuredClone(initial);
+	delete hidden.galaxies[0].missingShipment!.identifiedAtS;
+	expect(pickup(h, hidden, 0).world).toBe(hidden);
+	expect(
+		pickup(h, initial, 0, {
+			at: initial.galaxies[0].missingShipment!.binding.lossAtS,
+		}).world.galaxies[0].missingShipment!.items.pod.state,
+	).toBe("held");
+});
+
+test("physical misses are quiet while admission refusals name the wreck item", () => {
+	const h = pilot();
+	const w = missingShipmentWreck(initial, system, at)!;
+	const container = tetherPose(w.pose, 0);
+	const missed = pickup(h, initial, 0, {
+		ship: {
+			...container,
+			pos: {
+				...container.pos,
+				x: container.pos.x + STOCK_SCOOP.scoopRadiusKm * 2,
+			},
+		},
+	});
+	expect(missed.signals.wreckScoop).toBeUndefined();
+	expect(pickup(h, initial, 0, { bankE: 0 }).signals.wreckScoop).toMatchObject({
+		commodity: "Wreck item",
+		tonnes: 0,
+	});
+});
+
+test("an entrusted ordinary wreck container consumes the tether without becoming owned", () => {
+	const commander = newCommander("courier");
+	const container = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
+	const result = scoopWreckContainer({
+		row: {
+			instanceOrdinal: 0,
+			lostAt: 0,
+			containers: [{ kind: "good", id: "Food", tonnes: 1, left: 1 }],
+		},
+		index: 0,
+		commander,
+		entrustedT: 0,
+		container,
+		ship: container,
+		gear: STOCK_SCOOP,
+		bankE: 100,
+		at,
+		entrusted: true,
+	});
+	expect(result.tonnes).toBe(1);
+	expect(result.commander).toBe(commander);
+	expect(result.row.containers[0].left).toBe(0);
 });
 
 test("an unrelated stale derelict contact retains the ordinary scoop path", () => {
