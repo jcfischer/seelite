@@ -413,6 +413,192 @@ try {
 		await refusedContext.close();
 	}
 
+	const shortageContext = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	try {
+		const flight = await shortageContext.newPage();
+		t.watchShaders(flight, "shipment shortage");
+		flight.on("pageerror", (e) => {
+			throw e;
+		});
+		await installViewPlacement(flight);
+		await installViewFraming(flight);
+		const url = gameUrl(origin, { seed: 2 });
+		await flight.goto(url, { waitUntil: "load" });
+		await bootedGame(flight);
+		await flight.waitForFunction(() => window.__seelite.saveStore !== null);
+		const refinery = await flight.evaluate(async () => {
+			const g = window.__seelite;
+			for (let i = 0; i < 10; i++) g.step(1 / 60);
+			const row =
+				g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment;
+			if (!row) throw Error("no shipment reserved");
+			window.__probeRoster = [...g.trafficActors];
+			return row.binding.to;
+		});
+		await marketInService(flight, refinery);
+		await flight.evaluate(async (id) => {
+			const g = window.__seelite;
+			await window.__parkInBerth(id, g.berthIdsOfStation(id)[0]);
+			g.setHeadLook("forward");
+			g.updateCockpit();
+		}, refinery);
+		const binding = await flight.evaluate(async () => {
+			const g = window.__seelite;
+			const { advanceWorldClock } = await import("/src/sim.ts");
+			const W = await import("/src/world-state.ts");
+			const C = await import("/src/capability-slots.ts");
+			const record = g.world.system.record;
+			const inService = (to, atS) => {
+				const station = g.world.system.contents.stations.find(
+					(s) => s.id === to,
+				);
+				const key = C.capabilitySlots(record.index, station).find(
+					(slot) => slot.service === "market",
+				).key;
+				return W.capabilityAvailability(
+					g.commerceWorld,
+					record.galaxy,
+					key,
+					atS,
+				).operational;
+			};
+			for (let attempt = 0; attempt < 20; attempt++) {
+				const now = g.worldAtClock();
+				g.adoptWorld(
+					W.reserveMissingShipment(
+						{
+							...now,
+							galaxies: now.galaxies.map(({ missingShipment: _, ...env }) => ({
+								...env,
+								deficits: {},
+							})),
+						},
+						record,
+						window.__probeRoster,
+					),
+				);
+				const row = g.commerceWorld.galaxies[record.galaxy].missingShipment;
+				if (!row) throw Error("no shipment reserved from the berth");
+				const { to, lossAtS, arrivalAtS } = row.binding;
+				if (
+					arrivalAtS - lossAtS > 15 &&
+					inService(to, lossAtS) &&
+					inService(to, arrivalAtS + 10)
+				) {
+					advanceWorldClock(g.world, lossAtS + 1 - g.world.gameTime);
+					g.adoptWorld(W.advanceTo(g.commerceWorld, g.world.gameTime));
+					return row.binding;
+				}
+				advanceWorldClock(g.world, 300);
+			}
+			throw Error("no shipment arrives at a working market");
+		});
+		const readShipment = () =>
+			flight.evaluate(async (to) => {
+				const g = window.__seelite;
+				const { readDeficit } = await import("/src/deficits.ts");
+				const env = g.commerceWorld.galaxies[g.world.galaxy.index];
+				const good = env.missingShipment.binding.good;
+				const row = document.querySelector(`[data-live-market-row="${good}"]`);
+				const station = g.world.system.contents.stations.find(
+					(s) => s.id === to,
+				);
+				return {
+					atS: g.world.gameTime,
+					phase: env.missingShipment.phase,
+					appliedAtS: env.missingShipment.marketAppliedAtS ?? null,
+					deficit: readDeficit(
+						env.deficits,
+						g.stationKey(station),
+						good,
+						g.world.gameTime / 60,
+					),
+					shelf: Number.parseInt(
+						row?.querySelector("[data-live-shelf]")?.textContent ?? "",
+						10,
+					),
+					buy: Number(
+						row
+							?.querySelector("[data-live-buy]")
+							?.firstChild?.textContent?.replace(/[^\d.]/g, "") || Number.NaN,
+					),
+					text: row?.textContent ?? null,
+				};
+			}, binding.to);
+		await flight.locator('[data-live-station-tab="Market"]').click();
+		const toTime = (atS) =>
+			flight.evaluate(async (at) => {
+				const g = window.__seelite;
+				const { advanceWorldClock } = await import("/src/sim.ts");
+				if (at < g.world.gameTime) throw Error(`clock is past ${at}`);
+				advanceWorldClock(g.world, at - g.world.gameTime);
+				g.step(1 / 60);
+				g.stationConsoleRevision++;
+				g.updateCockpit();
+			}, atS);
+		await toTime(binding.arrivalAtS - 5);
+		const before = await readShipment();
+		check(
+			"before the due time the lost line's refinery quote is untouched",
+			before.phase === "lost" &&
+				before.appliedAtS === null &&
+				before.deficit === 0 &&
+				before.atS < binding.arrivalAtS,
+			JSON.stringify(before),
+		);
+		await toTime(binding.arrivalAtS + 1);
+		const after = await readShipment();
+		check(
+			"at the due time the Market tab shows a thinner, dearer shelf",
+			after.appliedAtS === binding.arrivalAtS &&
+				after.shelf < before.shelf &&
+				after.deficit > 0 &&
+				after.deficit <= binding.tonnes &&
+				after.buy > before.buy,
+			`${before.text} -> ${after.text}`,
+		);
+		await flight.evaluate(async (good) => {
+			const g = window.__seelite;
+			const { recoverWreckCargo } = await import("/src/station-commerce.ts");
+			const result = recoverWreckCargo(g.commander, good, 1, 0);
+			if (!result.accepted) throw Error("could not load one tonne");
+			g.commander = result.commander;
+			g.stationConsoleRevision++;
+			g.updateCockpit();
+		}, binding.good);
+		await flight
+			.locator(
+				`[data-live-station-action="sell-commodity"][data-live-station-name="${binding.good}"]`,
+			)
+			.click();
+		const sold = await readShipment();
+		check(
+			"one sold tonne relieves the shortage by one tonne",
+			after.deficit - sold.deficit > 0.9 && after.deficit - sold.deficit < 1.1,
+			`${after.deficit} -> ${sold.deficit}`,
+		);
+		await flight.evaluate(async () => {
+			const g = window.__seelite;
+			g.saveFlush("quit");
+			await g.saveStore.settled();
+		});
+		await flight.goto(url, { waitUntil: "load" });
+		await bootedGame(flight);
+		await flight.locator('[data-live-station-tab="Market"]').click();
+		const reloaded = await readShipment();
+		check(
+			"a reload keeps the marker and does not apply the shortage again",
+			reloaded.appliedAtS === binding.arrivalAtS &&
+				reloaded.deficit > 0 &&
+				reloaded.deficit <= sold.deficit,
+			`${sold.deficit} -> ${reloaded.deficit}`,
+		);
+	} finally {
+		await shortageContext.close();
+	}
+
 	await page.close();
 } finally {
 	await browser.close();

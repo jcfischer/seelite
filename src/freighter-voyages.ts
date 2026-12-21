@@ -36,6 +36,17 @@ export interface FreighterLeg {
 	manifest: readonly ManifestLine[];
 }
 
+/** The fitted cargo capacity of one carrier instance, tonnes. */
+export function freighterCapacityT(
+	systemSeed: number,
+	key: CarrierKey,
+	instance: number,
+	hullId: TrafficActor["hullId"],
+) {
+	const loadout = npcLoadout(hullId, npcFitSeed(systemSeed, key, instance));
+	return fittedCapacity(hullId, loadout).holdT;
+}
+
 export function freighterManifest(
 	record: SystemRecord,
 	actor: TrafficActor,
@@ -43,10 +54,7 @@ export function freighterManifest(
 	voyage: number,
 ) {
 	return carrierManifest(record.seed, actor.key, instance, voyage, {
-		holdT: fittedCapacity(
-			actor.hullId,
-			npcLoadout(actor.hullId, npcFitSeed(record.seed, actor.key, instance)),
-		).holdT,
+		holdT: freighterCapacityT(record.seed, actor.key, instance, actor.hullId),
 		government: record.government,
 	});
 }

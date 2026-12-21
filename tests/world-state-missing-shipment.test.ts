@@ -90,3 +90,4 @@ test("an identification keeps the newest observations within the limit", () => {
 });
 
 import "./missing-shipment-loss.test";
+import "./missing-shipment-market.test";

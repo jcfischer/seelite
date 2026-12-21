@@ -67,7 +67,8 @@ import {
 	localCarrierIdOfKey,
 	systemIndexOfKey,
 } from "./carrier-key";
-import { type DeficitMap, parseDeficits } from "./deficits";
+import { type DeficitMap, parseDeficits, recordTrade } from "./deficits";
+import { freighterCapacityT } from "./freighter-voyages";
 import {
 	type DepositState,
 	canonicalDeposits,
@@ -97,6 +98,7 @@ import {
 	ESCAPE_POD,
 	commodity,
 	type CommodityUnit,
+	decayDeficit,
 } from "./market";
 import { HULL_IDS, type HullId } from "./hull";
 import type { Vec3 } from "./vec3";
@@ -1524,6 +1526,44 @@ function settleShipmentLoss(
 	);
 }
 
+/** The game time a lost shipment is missed: its scheduled arrival. */
+export const shortageDueAtS = (b: MissingShipmentRow["binding"]) =>
+	Math.max(b.arrivalAtS, b.lossAtS);
+
+/** True while a lost shipment has yet to reach its destination's market. */
+export const shortagePending = (row: MissingShipmentRow) =>
+	row.marketAppliedAtS === undefined;
+
+function settleShipmentShortage(
+	world: WorldState,
+	galaxyIndex: number,
+): WorldState {
+	const env = world.galaxies[galaxyIndex];
+	const row = env.missingShipment;
+	if (row?.phase !== "lost" || !shortagePending(row)) return world;
+	const b = row.binding;
+	const dueAtS = shortageDueAtS(b);
+	if (dueAtS > world.gameTime) return world;
+	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
+	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
+	const key = carrierKey(b.system, station.localCarrierId);
+	const dueMin = dueAtS / 60;
+	const atMin = Math.max(dueMin, env.deficits[key]?.updatedAt ?? dueMin);
+	const deficits = recordTrade(env.deficits, key, {
+		goodName: b.good,
+		units: decayDeficit(b.tonnes, atMin - dueMin),
+		gameTimeMin: atMin,
+		holdT: freighterCapacityT(record.seed, b.key, b.instance, "freighter"),
+	});
+	const galaxies = [...world.galaxies];
+	galaxies[galaxyIndex] = {
+		...env,
+		deficits,
+		missingShipment: { ...row, marketAppliedAtS: dueAtS },
+	};
+	return { ...world, galaxies };
+}
+
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
  *  Idempotent: running it twice, or late, gives the same snapshot. */
 export const advanceTo = (
@@ -1570,6 +1610,8 @@ export const advanceTo = (
 		};
 		for (const env of current.galaxies)
 			current = settleShipmentLoss(current, env.galaxyIndex, lossGuard);
+		for (const env of current.galaxies)
+			current = settleShipmentShortage(current, env.galaxyIndex);
 	}
 	return current;
 };
