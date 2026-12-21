@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { diskLight, sunlight } from "../spikes/planetshine/light";
 import { parentDiskLight } from "../src/planetshine";
 import { dot, v3 } from "../src/vec3";
 
@@ -42,4 +43,41 @@ test("world class tints the same disk's incident energy", () => {
 	expect(cool.rays).toEqual(warm.rays);
 	expect(cool.tint[2]).toBeGreaterThan(cool.tint[0]);
 	expect(warm.tint[0]).toBeGreaterThan(warm.tint[2]);
+});
+
+test("the four world-space moments agree with the study's disk across phase and altitude", () => {
+	for (const distance of [1.05, 2, 25]) {
+		for (const phase of [12, 53, 87, 118]) {
+			const sun = sunlight(phase);
+			const world = parentDiskLight(v3(0, 0, -distance), parent, sun);
+			if (!world) {
+				expect(diskLight(distance, phase)).toEqual([v3(), v3(), v3(), v3()]);
+				continue;
+			}
+			for (const [i, expected] of diskLight(distance, phase).entries()) {
+				const actual = world.rays[i];
+				expect(actual.x).toBeCloseTo(expected.x, 12);
+				expect(actual.y).toBeCloseTo(expected.y, 12);
+				expect(actual.z).toBeCloseTo(expected.z, 12);
+			}
+		}
+	}
+});
+
+test("degenerate disk geometry has no incident light", () => {
+	const sun = v3(0, 0, -100);
+	expect(parentDiskLight(receiver, { ...parent, radiusKm: 0 }, sun)).toBeNull();
+	expect(
+		parentDiskLight(receiver, { ...parent, surface: "star" }, sun),
+	).toBeNull();
+	expect(parentDiskLight(v3(0, 0, -1), parent, sun)).toBeNull();
+	expect(parentDiskLight(v3(0, 0, -0.5), parent, sun)).toBeNull();
+	expect(parentDiskLight(receiver, parent, v3())).toBeNull();
+	expect(
+		parentDiskLight(
+			v3(0, 0, -1),
+			{ ...parent, radiusKm: 0.6 },
+			v3(0.6, 0, 0.8),
+		),
+	).toBeNull();
 });
