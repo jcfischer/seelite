@@ -18979,17 +18979,19 @@ class Game {
 			: CORIOLIS_PLANETSHINE_GAIN;
 		const hostId = stationHostIdOf(this.world.system, body.id);
 		const parent = hostId && this.world.system.byId.get(hostId);
-		if (!gain || !starPos || !parent || !parent.appearance) {
+		if (!gain || !starPos) {
 			light.update(null, 0);
 			return;
 		}
 		const disk = parentDiskLight(
 			body.pos,
-			{
-				pos: parent.pos,
-				radiusKm: parent.radiusKm,
-				surface: parent.appearance.surface,
-			},
+			parent && parent.appearance
+				? {
+						pos: parent.pos,
+						radiusKm: parent.radiusKm,
+						surface: parent.appearance.surface,
+					}
+				: null,
 			starPos,
 		);
 		light.update(disk, gain);

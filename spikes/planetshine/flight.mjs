@@ -22,7 +22,6 @@ const out = resolve(output);
 if (out === process.cwd() || out.startsWith(process.cwd() + sep))
 	throw new Error("Keep evidence outside the checkout");
 await mkdir(out, { recursive: true });
-const origin = await guardedOrigin(givenOrigin);
 const viewport = { width: 1440, height: 900 };
 const seed = 42;
 const system = 4;
@@ -135,17 +134,17 @@ async function open(url) {
 				impacts: g.collisionImpacts,
 			};
 		};
-		window.flight1498 = { g, sim, bodies, place, frame, state };
+		const poseLit = (gain) => {
+			g.coriolisPlanetshineGain = gain;
+			place(litTime, 2.6);
+		};
+		window.flight1498 = { g, sim, bodies, place, poseLit, frame, state };
 		place(litTime, 2.6);
 		g.render(0);
 		const limit = performance.now() + 120000;
-		const station = g.stationVisuals.get(bodies().entry.id);
-		while (
-			!g.modelsSettled() ||
-			!station?.lateDetail?.attached ||
-			!g.environmentMap
-		) {
-			if (station?.lateDetail?.failure) throw station.lateDetail.failure;
+		const detail = () => g.stationVisuals.get(bodies().entry.id)?.lateDetail;
+		while (!g.modelsSettled() || !detail()?.attached || !g.environmentMap) {
+			if (detail()?.failure) throw detail().failure;
 			if (performance.now() > limit)
 				throw new Error("Local flight models did not settle");
 			await frame();
@@ -254,13 +253,7 @@ async function timing(page, quality, gain) {
 	return { ...data, cadence: rollingStatistics(data.periods) };
 }
 
-try {
-	browser = await launchChromium();
-	const head = await open(origin);
-	const { page } = head;
-	const gain = await page.evaluate(
-		() => window.flight1498.g.coriolisPlanetshineGain,
-	);
+async function verifyLighting(page, gain) {
 	const verification = {};
 	for (const quality of ["high", "low"]) {
 		await configure(page, quality, gain, litTime);
@@ -304,42 +297,34 @@ try {
 		window.flight1498.bodies().parent.appearance.surface = surface;
 	}, originalSurface);
 
-	verification.layer = await page.evaluate(
-		({ litTime, gain }) => {
-			const { g, place, state } = window.flight1498;
-			g.coriolisPlanetshineGain = gain;
-			place(litTime, 2.6);
-			g.render(0);
-			const near = state();
-			place(litTime, g.units.HANDOFF_KM * g.units.HANDOFF_HYSTERESIS * 2);
-			g.render(0);
-			return { near, far: state() };
-		},
-		{ litTime, gain },
-	);
+	verification.layer = await page.evaluate((gain) => {
+		const { g, place, poseLit, state } = window.flight1498;
+		poseLit(gain);
+		g.render(0);
+		const near = state();
+		place(state().time, g.units.HANDOFF_KM * g.units.HANDOFF_HYSTERESIS * 2);
+		g.render(0);
+		return { near, far: state() };
+	}, gain);
 	assert.equal(verification.layer.near.layer, "near");
 	assert.equal(verification.layer.far.layer, "far");
 	assert.deepEqual(verification.layer.far.rays, verification.layer.near.rays);
 	assert.deepEqual(verification.layer.far.tint, verification.layer.near.tint);
 
-	verification.distantParentFixture = await page.evaluate(
-		({ litTime, gain }) => {
-			const { g, bodies, place, state } = window.flight1498;
-			g.coriolisPlanetshineGain = gain;
-			place(litTime, 2.6);
-			g.render(0);
-			const normal = state();
-			const { body, parent } = bodies();
-			const original = { ...parent.pos };
-			for (const key of ["x", "y", "z"])
-				parent.pos[key] = body.pos[key] + 10 * (original[key] - body.pos[key]);
-			g.render(0);
-			const distant = state();
-			Object.assign(parent.pos, original);
-			return { normal, distant };
-		},
-		{ litTime, gain },
-	);
+	verification.distantParentFixture = await page.evaluate((gain) => {
+		const { g, bodies, poseLit, state } = window.flight1498;
+		poseLit(gain);
+		g.render(0);
+		const normal = state();
+		const { body, parent } = bodies();
+		const original = { ...parent.pos };
+		for (const key of ["x", "y", "z"])
+			parent.pos[key] = body.pos[key] + 10 * (original[key] - body.pos[key]);
+		g.render(0);
+		const distant = state();
+		Object.assign(parent.pos, original);
+		return { normal, distant };
+	}, gain);
 	const rayLength = (sample) =>
 		sample.rays.reduce((sum, ray) => sum + Math.hypot(...ray), 0);
 	const { normal, distant } = verification.distantParentFixture;
@@ -347,27 +332,23 @@ try {
 		rayLength(distant) > 0 && rayLength(distant) < rayLength(normal) / 50,
 	);
 
-	verification.noParentFixture = await page.evaluate(
-		({ litTime, gain }) => {
-			const { g, place, bodies } = window.flight1498;
-			g.coriolisPlanetshineGain = gain;
-			place(litTime, 2.6);
-			const { entry, body } = bodies();
-			const station = g.stationVisuals.get(entry.id);
-			const star = g.world.system.byId.get("star");
-			g.updateStationPlanetshine(
-				station,
-				{ ...body, id: "test-no-parent" },
-				star.pos,
-			);
-			const binding = station.planetshine;
-			return {
-				tint: binding.tint.toArray(),
-				rays: binding.rays.map((ray) => ray.toArray()),
-			};
-		},
-		{ litTime, gain },
-	);
+	verification.noParentFixture = await page.evaluate((gain) => {
+		const { g, poseLit, bodies } = window.flight1498;
+		poseLit(gain);
+		const { entry, body } = bodies();
+		const station = g.stationVisuals.get(entry.id);
+		const star = g.world.system.byId.get("star");
+		g.updateStationPlanetshine(
+			station,
+			{ ...body, id: "test-no-parent" },
+			star.pos,
+		);
+		const binding = station.planetshine;
+		return {
+			tint: binding.tint.toArray(),
+			rays: binding.rays.map((ray) => ray.toArray()),
+		};
+	}, gain);
 	assert.equal(rayLength(verification.noParentFixture), 0);
 	assert.deepEqual(verification.noParentFixture.tint, [0, 0, 0]);
 	verification.systemChange = await page.evaluate(async () => {
@@ -394,40 +375,39 @@ try {
 	assert.ok(verification.systemChange.newBinding);
 	assert.ok(verification.systemChange.host);
 	assert.ok(rayLength(verification.systemChange.sample) > 0);
-	await writeFile(
-		resolve(out, "verification.json"),
-		JSON.stringify(verification, null, 2),
-	);
-	await page.close();
-	const flightHead = await open(origin);
+	return verification;
+}
 
-	let base;
-	if (baseOrigin) {
-		const { root } = await (await fetch(`${baseOrigin}/__seelite/tree`)).json();
-		const baseHead = execFileSync("git", ["-C", root, "rev-parse", "HEAD"])
-			.toString()
-			.trim();
-		const target = execFileSync("git", ["rev-parse", "origin/main"])
-			.toString()
-			.trim();
-		assert.equal(
-			baseHead,
-			target,
-			"baseline checkout HEAD must equal origin/main",
-		);
-		assert.equal(
-			execFileSync("git", [
-				"-C",
-				root,
-				"status",
-				"--porcelain",
-				"--untracked-files=no",
-			]).toString(),
-			"",
-		);
-		base = await open(baseOrigin);
-		console.log(`Baseline ${baseHead}, ${base.renderer}`);
-	}
+async function openBaseline() {
+	if (!baseOrigin) return null;
+	const { root } = await (await fetch(`${baseOrigin}/__seelite/tree`)).json();
+	const baseHead = execFileSync("git", ["-C", root, "rev-parse", "HEAD"])
+		.toString()
+		.trim();
+	const target = execFileSync("git", ["rev-parse", "origin/main"])
+		.toString()
+		.trim();
+	assert.equal(
+		baseHead,
+		target,
+		"baseline checkout HEAD must equal origin/main",
+	);
+	assert.equal(
+		execFileSync("git", [
+			"-C",
+			root,
+			"status",
+			"--porcelain",
+			"--untracked-files=no",
+		]).toString(),
+		"",
+	);
+	const base = await open(baseOrigin);
+	console.log(`Baseline ${baseHead}, ${base.renderer}`);
+	return base;
+}
+
+async function runTimings(flightHead, base, gain) {
 	const timings = [];
 	for (const quality of ["high", "low"]) {
 		for (let i = 0; i < repeats; i++) {
@@ -453,6 +433,27 @@ try {
 			}
 		}
 	}
+	return timings;
+}
+
+try {
+	const origin = await guardedOrigin(givenOrigin);
+	browser = await launchChromium();
+	const head = await open(origin);
+	const { page } = head;
+	const gain = await page.evaluate(
+		() => window.flight1498.g.coriolisPlanetshineGain,
+	);
+	const verification = await verifyLighting(page, gain);
+	await writeFile(
+		resolve(out, "verification.json"),
+		JSON.stringify(verification, null, 2),
+	);
+	await page.close();
+	const flightHead = await open(origin);
+	const base = await openBaseline();
+	const timings = await runTimings(flightHead, base, gain);
+
 	await writeFile(
 		resolve(out, "flight.json"),
 		JSON.stringify(
