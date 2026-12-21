@@ -36,12 +36,21 @@ const release = await holdProbeLockOrExit("1498 Coriolis planetshine flight", {
 	stopFirst: () => browser?.close(),
 });
 const errors = [];
+const favicon404s = [];
 
 async function open(url) {
 	const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
 	page.on("pageerror", (error) => errors.push(error.message));
+	const faviconUrl = new URL("/favicon.ico", url).href;
 	page.on("console", (line) => {
-		if (line.type() === "error") errors.push(line.text());
+		if (line.type() !== "error") return;
+		const location = line.location().url;
+		const message = line.text();
+		if (location === faviconUrl && message.includes("status of 404")) {
+			favicon404s.push(location);
+			return;
+		}
+		errors.push(`${location}: ${message}`);
 	});
 	await installCompositeFrame(page);
 	await page.addInitScript(() => {
@@ -481,6 +490,7 @@ try {
 				system,
 				gain,
 				errors,
+				favicon404s,
 				verification,
 				timings,
 			},
