@@ -20,13 +20,17 @@ const galaxy = generateGalaxy(SEED, 0);
 const record = galaxy.systems[2];
 const actors = buildHaulerPlans(galaxy, record.index, (i) =>
 	generateContents(galaxy.systems[i]),
-)
-	.filter((p) => p.vocation === "local")
-	.map((p) => p.actor);
+).map((p) => p.actor);
 
 function bind(
 	carrier: string,
-	{ instance = 0, boundAtS = 0, destination = "refinery", cargo = true } = {},
+	{
+		instance = 0,
+		boundAtS = 0,
+		destination = "refinery",
+		cargo = true,
+		afterVoyage = -1,
+	} = {},
 ): MissingShipmentRow["binding"] {
 	const actor = actors.find((a) => a.key === `2:${carrier}`)!;
 	for (const flown of flyFreighter(record, actor, 8, {
@@ -37,6 +41,7 @@ function bind(
 			freighterManifest(record, actor, instance, flown.voyage),
 		);
 		if (flown.destinationType !== destination || !line === cargo) continue;
+		if (flown.voyage <= afterVoyage) continue;
 		const loss = lossPoint(record, actor, flown, boundAtS);
 		if (!loss) continue;
 		const { manifest: _manifest, ...identity } = flown;
@@ -57,12 +62,12 @@ const { lossAtS } = binding;
 const NOW = binding.completedAtS + 10;
 const REFUSED = /^missing shipment: inconsistent incident$/;
 
-const row = (bound = binding): MissingShipmentRow => ({
+const row = (bound = binding, boundAtS = 0): MissingShipmentRow => ({
 	binding: { ...bound },
-	boundAtS: 0,
+	boundAtS,
 	phase: "lost",
-	observations: [{ source: "scan", atS: lossAtS }],
-	identifiedAtS: lossAtS,
+	observations: [{ source: "scan", atS: bound.lossAtS }],
+	identifiedAtS: bound.lossAtS,
 	items: {
 		pod: { name: "Mara", sealed: true, state: "wreck" },
 		cargo: { tonnes: 1, state: "wreck" },
@@ -263,6 +268,9 @@ test("an incident is resolved exactly when everything is handed over", () => {
 		handOver(r);
 		r.resolvedAtS = NOW;
 	});
+	accepts((r) => {
+		r.items.pod.state = "handed-over";
+	});
 	refuses(handOver);
 	refuses((r) => {
 		r.resolvedAtS = NOW;
@@ -290,10 +298,12 @@ test("the binding must name a voyage a local freighter flies", () => {
 		r.binding.good = "Narcotics";
 	});
 	refuses((r) => {
-		r.binding.lossAtS += 0.001;
+		r.binding.lossAtS -= 0.001;
+		r.observations[0].atS = lossAtS;
 	});
 	for (const unlawful of [
 		bind("station-trade/traffic-01"),
+		bind("station-refinery/traffic-01"),
 		bind(FREIGHTER, { instance: -1 }),
 		bind(FREIGHTER, { destination: "trade" }),
 		bind("station-trade/traffic-06", { cargo: false }),
@@ -306,6 +316,17 @@ test("the binding must name a voyage a local freighter flies", () => {
 			}),
 		),
 	).toThrow(/^missing shipment: binding completedAtS: expected /);
+});
+
+test("a later voyage, another instance and a late binding all read back", () => {
+	for (const [bound, boundAtS] of [
+		[bind(FREIGHTER, { afterVoyage: binding.voyage }), 0],
+		[bind(FREIGHTER, { instance: 1 }), 0],
+		[bind(FREIGHTER, { boundAtS: 100_000 }), 100_000],
+	] as const) {
+		const raw = row(bound, boundAtS);
+		expect(parse(raw, bound.completedAtS)).toEqual(raw);
+	}
 });
 
 test("death restores checkpoint custody for the same voyage only", () => {
