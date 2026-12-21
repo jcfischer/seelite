@@ -1407,6 +1407,13 @@ describe("a derelict identification", () => {
 		expect(out.signals.identifiedWreck).toBeFalsy();
 	});
 
+	test("in range the lost freighter alone is identified and credited", () => {
+		const wreck = missingShipmentWreck(lost, system, at)!;
+		const out = identify(lost, wreck.pose.pos);
+		expect(out.signals.identifiedWreck).toBe(true);
+		expect(out.holdings.ladderPending.kinds).toEqual(["wreck"]);
+	});
+
 	test("a derelict slot alone is still identified and credited", () => {
 		const key = derelictSlots(record.index, record.government)[0].key;
 		const lossAt = derelictNextLossAt(record.seed, key, at) + 1;

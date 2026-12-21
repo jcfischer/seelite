@@ -112,6 +112,7 @@ test("the cue keeps the selected wreck's tethers over a closer reading", () => {
 test("hidden: nothing is projected before the loss, and nothing is named before a flown identification", () => {
 	expect(wreck(reserved)).toBeNull();
 	expect(wreck(advanceTo(reserved, lossAtS - 1))).toBeNull();
+	expect(wreck(lost, lossAtS - 1)).toBeNull();
 	const far = reading(lost, 3000);
 	expect(far.identified).toBe(false);
 	expect(far.observed).toBeUndefined();
@@ -353,6 +354,10 @@ test("the cue lists what is observed and nothing otherwise", () => {
 		region: "Deep space",
 		km: 1234,
 	};
+	expect(wreckCueMarkup(cue)).toContain("DERELICT · IDENTIFIED</small>");
+	expect(wreckCueMarkup({ ...cue, identified: false })).toContain(
+		"DERELICT · SCANNER RETURN</small>",
+	);
 	expect(wreckCueMarkup(cue)).toContain("<strong>1,234 km</strong>");
 	expect(wreckCueMarkup(cue)).toEndWith("off nose<br>Deep space");
 	expect(wreckCueMarkup({ ...cue, observed: [] })).toEndWith("<br>Deep space");
