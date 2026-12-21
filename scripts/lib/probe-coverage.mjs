@@ -9,7 +9,7 @@ export const COVERAGE_ENV = "SEELITE_PROBE_COVERAGE";
 /** The module whose functions are recorded. */
 export const COVERED_MODULE = /\/src\/main\.ts(\?|$)/;
 
-const POLL_MS = 1000;
+const POLL_MS = 5000;
 const VLQ = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /** The coverage directory named by the environment, or null when coverage is off. */
@@ -80,6 +80,7 @@ export function coverageRecorder(
 	const out = join(dir, `${probe}.${process.pid}.json`);
 	const scripts = {};
 	const sessions = new Set();
+	const takes = { count: 0, ms: 0, maxMs: 0 };
 	const pendingSources = new Map();
 	const sourceOf = (url) => {
 		if (!pendingSources.has(url))
@@ -102,6 +103,7 @@ export function coverageRecorder(
 			out,
 			JSON.stringify({
 				probe,
+				takes,
 				scripts: Object.fromEntries(
 					Object.entries(scripts).map(([url, s]) => [
 						url,
@@ -115,12 +117,17 @@ export function coverageRecorder(
 		);
 	const take = async (session) => {
 		let result;
+		const started = performance.now();
 		try {
 			result = await session.send("Profiler.takePreciseCoverage");
 		} catch {
 			sessions.delete(session);
 			return;
 		}
+		const ms = performance.now() - started;
+		takes.count++;
+		takes.ms += ms;
+		takes.maxMs = Math.max(takes.maxMs, ms);
 		for (const script of result.result) {
 			if (!COVERED_MODULE.test(script.url)) continue;
 			const entry = (scripts[script.url] ??= {
@@ -346,6 +353,11 @@ export function reduceCoverageRecords(records, sourceOf) {
 	};
 }
 
+const memberLabel = (member) => {
+	if (!member) return "(class)";
+	return member.field ? "(fields)" : member.name;
+};
+
 const analyses = new Map();
 const analysed = (code) => {
 	if (!analyses.has(code)) {
@@ -368,7 +380,7 @@ export function membersRun(code, functions) {
 		const at = mapper.toOriginal(start);
 		if (at === null || at < game.start || at >= game.end) continue;
 		const member = game.members.find((m) => m.start <= at && at < m.end);
-		run.add(!member ? "(class)" : member.field ? "(fields)" : member.name);
+		run.add(memberLabel(member));
 	}
 	return { original: mapper.original, run: [...run].sort() };
 }
