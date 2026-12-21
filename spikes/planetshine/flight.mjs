@@ -27,6 +27,7 @@ const seed = 42;
 const system = 4;
 const litTime = 1580;
 const eclipseTime = 4780;
+const slotStandOffKm = 1.1;
 const samples = 90;
 const repeats = 5;
 let browser;
@@ -59,103 +60,110 @@ async function open(url) {
 	);
 	await bootedGame(page, 120000);
 	const renderer = await assertPlayersRenderer(page, "Coriolis planetshine");
-	await page.evaluate(async (litTime) => {
-		const g = window.__seelite;
-		g.clockHeld = true;
-		const sim = await import("/src/sim.ts");
-		const v = await import("/src/vec3.ts");
-		const station = () =>
-			g.world.system.contents.stations.find(
-				(s) => s.type === "trade" && s.formId === "a",
-			);
-		if (!station() || g.commander.hull !== "courier")
-			throw new Error("Expected a Coriolis and stock courier");
-		const bodies = () => {
-			const entry = station();
-			const { byId } = g.world.system;
-			return {
-				entry,
-				body: byId.get(entry.id),
-				parent: byId.get(entry.parentId),
+	await page.evaluate(
+		async ({ litTime, slotStandOffKm }) => {
+			const g = window.__seelite;
+			g.clockHeld = true;
+			const sim = await import("/src/sim.ts");
+			const v = await import("/src/vec3.ts");
+			const station = () =>
+				g.world.system.contents.stations.find(
+					(s) => s.type === "trade" && s.formId === "a",
+				);
+			if (!station() || g.commander.hull !== "courier")
+				throw new Error("Expected a Coriolis and stock courier");
+			const bodies = () => {
+				const entry = station();
+				const { byId } = g.world.system;
+				return {
+					entry,
+					body: byId.get(entry.id),
+					parent: byId.get(entry.parentId),
+				};
 			};
-		};
-		const frame = () => new Promise((r) => requestAnimationFrame(r));
-		const place = (time, range) => {
-			const { entry, body, parent } = bodies();
-			g.world.gameTime = time;
-			sim.advanceSystem(g.world.system, time);
-			const dock = g.dockingSnapshot(entry.id);
-			const radial = v.normalizeOr(v.sub(parent.pos, body.pos), v.v3());
-			const lateral = v.normalizeOr(
-				v.sub(radial, v.scale(dock.axis, v.dot(radial, dock.axis))),
-				dock.basis.up,
-			);
-			const relative = v.add(
-				v.scale(dock.axis, dock.planeKm + range),
-				v.scale(lateral, range * 0.64),
-			);
-			const nose = v.normalizeOr(v.scale(relative, -1), v.scale(dock.axis, -1));
-			g.world.ship.pos = v.add(body.pos, relative);
-			g.world.ship.vel = v.add(
-				g.stationVelocity(entry.id),
-				v.scale(nose, 0.07),
-			);
-			sim.markShipPlaced(g.world);
-			g.targetId = entry.id;
-			g.view = "cockpit";
-			g.setHeadLook("forward");
-			g.setThrottle(0);
-			g.setAttitude(nose, dock.basis.up);
-		};
-		const state = () => {
-			const { entry, body, parent } = bodies();
-			const star = g.world.system.byId.get("star");
-			const light = g.stationVisuals.get(entry.id).planetshine;
-			return {
-				time: g.world.gameTime,
-				system: g.world.system.record.index,
-				pos: g.world.ship.pos,
-				vel: g.world.ship.vel,
-				orientation: g.orientation.toArray(),
-				quality: g.settings.value.quality,
-				dock: g.dockingSnapshot(entry.id),
-				surface: parent?.appearance.surface,
-				phaseCosine: v.dot(
-					v.normalizeOr(v.sub(star.pos, parent.pos), v.v3()),
-					v.normalizeOr(v.sub(body.pos, parent.pos), v.v3()),
-				),
-				layer: g.layers.get(entry.id),
-				rays: light?.rays.map((r) => r.toArray()),
-				tint: light?.tint.toArray(),
-				drawingBuffer: [
-					g.renderer.domElement.width,
-					g.renderer.domElement.height,
-				],
-				impacts: g.collisionImpacts,
+			const frame = () => new Promise((r) => requestAnimationFrame(r));
+			const place = (time, range) => {
+				const { entry, body, parent } = bodies();
+				g.world.gameTime = time;
+				sim.advanceSystem(g.world.system, time);
+				const dock = g.dockingSnapshot(entry.id);
+				const radial = v.normalizeOr(v.sub(parent.pos, body.pos), v.v3());
+				const tangent = v.cross(dock.axis, v.cross(radial, dock.axis));
+				const lateral =
+					v.length(tangent) > 1e-8
+						? v.normalizeOr(tangent, dock.basis.up)
+						: dock.basis.up;
+				const relative = v.add(
+					v.scale(dock.axis, dock.planeKm + range),
+					v.scale(lateral, range * 0.32),
+				);
+				const nose = v.normalizeOr(
+					v.scale(relative, -1),
+					v.scale(dock.axis, -1),
+				);
+				g.world.ship.pos = v.add(body.pos, relative);
+				g.world.ship.vel = v.add(
+					g.stationVelocity(entry.id),
+					v.scale(nose, 0.07),
+				);
+				sim.markShipPlaced(g.world);
+				g.targetId = entry.id;
+				g.view = "cockpit";
+				g.setHeadLook("forward");
+				g.setThrottle(0);
+				g.setAttitude(nose, dock.basis.up);
 			};
-		};
-		const poseLit = (gain) => {
-			g.coriolisPlanetshineGain = gain;
-			place(litTime, 2.6);
-		};
-		window.flight1498 = { g, sim, bodies, place, poseLit, frame, state };
-		place(litTime, 2.6);
-		g.render(0);
-		const limit = performance.now() + 120000;
-		const detail = () => g.stationVisuals.get(bodies().entry.id)?.lateDetail;
-		while (!g.modelsSettled() || !detail()?.attached || !g.environmentMap) {
-			if (detail()?.failure) throw detail().failure;
-			if (performance.now() > limit)
-				throw new Error("Local flight models did not settle");
-			await frame();
-		}
-		await g.whenSkyReady();
-	}, litTime);
+			const state = () => {
+				const { entry, body, parent } = bodies();
+				const star = g.world.system.byId.get("star");
+				const light = g.stationVisuals.get(entry.id).planetshine;
+				return {
+					time: g.world.gameTime,
+					system: g.world.system.record.index,
+					pos: g.world.ship.pos,
+					vel: g.world.ship.vel,
+					orientation: g.orientation.toArray(),
+					quality: g.settings.value.quality,
+					dock: g.dockingSnapshot(entry.id),
+					surface: parent?.appearance.surface,
+					phaseCosine: v.dot(
+						v.normalizeOr(v.sub(star.pos, parent.pos), v.v3()),
+						v.normalizeOr(v.sub(body.pos, parent.pos), v.v3()),
+					),
+					layer: g.layers.get(entry.id),
+					rays: light?.rays.map((r) => r.toArray()),
+					tint: light?.tint.toArray(),
+					drawingBuffer: [
+						g.renderer.domElement.width,
+						g.renderer.domElement.height,
+					],
+					impacts: g.collisionImpacts,
+				};
+			};
+			const poseLit = (gain) => {
+				g.coriolisPlanetshineGain = gain;
+				place(litTime, slotStandOffKm);
+			};
+			window.flight1498 = { g, sim, bodies, place, poseLit, frame, state };
+			place(litTime, slotStandOffKm);
+			g.render(0);
+			const limit = performance.now() + 120000;
+			const detail = () => g.stationVisuals.get(bodies().entry.id)?.lateDetail;
+			while (!g.modelsSettled() || !detail()?.attached || !g.environmentMap) {
+				if (detail()?.failure) throw detail().failure;
+				if (performance.now() > limit)
+					throw new Error("Local flight models did not settle");
+				await frame();
+			}
+			await g.whenSkyReady();
+		},
+		{ litTime, slotStandOffKm },
+	);
 	const lifecycle = await page.context().newCDPSession(page);
 	return { page, renderer, lifecycle };
 }
 
-async function configure(page, quality, gain, time, range = 2.6) {
+async function configure(page, quality, gain, time, range = slotStandOffKm) {
 	return page.evaluate(
 		async ({ quality, gain, time, range }) => {
 			const { g, place, frame, state } = window.flight1498;
@@ -351,17 +359,17 @@ async function verifyLighting(page, gain) {
 	}, gain);
 	assert.equal(rayLength(verification.noParentFixture), 0);
 	assert.deepEqual(verification.noParentFixture.tint, [0, 0, 0]);
-	verification.systemChange = await page.evaluate(async () => {
+	verification.systemChange = await page.evaluate(async (slotStandOffKm) => {
 		const { g, sim, place, state, bodies, frame } = window.flight1498;
 		const old = g.stationVisuals.get(bodies().entry.id).planetshine;
-		sim.jumpWorldTo(g.world, g.world.galaxy.systems[8]);
+		sim.jumpWorldTo(g.world, g.world.galaxy.systems[11]);
 		g.rebuildSystem();
 		await frame();
 		const { entry, parent } = bodies();
 		const fresh = g.stationVisuals.get(entry.id).planetshine;
 		const start = g.world.gameTime;
 		for (let t = start; t < start + 100000; t += 100) {
-			place(t, 2.6);
+			place(t, slotStandOffKm);
 			if (state().phaseCosine > 0.5) break;
 		}
 		g.render(0);
@@ -370,8 +378,8 @@ async function verifyLighting(page, gain) {
 			host: parent?.id ?? null,
 			sample: state(),
 		};
-	});
-	assert.equal(verification.systemChange.sample.system, 8);
+	}, slotStandOffKm);
+	assert.equal(verification.systemChange.sample.system, 11);
 	assert.ok(verification.systemChange.newBinding);
 	assert.ok(verification.systemChange.host);
 	assert.ok(rayLength(verification.systemChange.sample) > 0);
