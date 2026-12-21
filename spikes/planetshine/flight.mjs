@@ -28,6 +28,7 @@ const system = 4;
 const litTime = 1580;
 const eclipseTime = 4780;
 const slotStandOffKm = 1.1;
+const runInKms = 0.055;
 const samples = 90;
 const repeats = 5;
 let browser;
@@ -61,7 +62,7 @@ async function open(url) {
 	await bootedGame(page, 120000);
 	const renderer = await assertPlayersRenderer(page, "Coriolis planetshine");
 	await page.evaluate(
-		async ({ litTime, slotStandOffKm }) => {
+		async ({ litTime, slotStandOffKm, runInKms }) => {
 			const g = window.__seelite;
 			g.clockHeld = true;
 			const sim = await import("/src/sim.ts");
@@ -104,13 +105,13 @@ async function open(url) {
 				g.world.ship.pos = v.add(body.pos, relative);
 				g.world.ship.vel = v.add(
 					g.stationVelocity(entry.id),
-					v.scale(nose, 0.07),
+					v.scale(nose, runInKms),
 				);
 				sim.markShipPlaced(g.world);
 				g.targetId = entry.id;
 				g.view = "cockpit";
 				g.setHeadLook("forward");
-				g.setThrottle(0);
+				g.setThrottle(runInKms / sim.ASSIST_CAP_KMS);
 				g.setAttitude(nose, dock.basis.up);
 			};
 			const state = () => {
@@ -157,7 +158,7 @@ async function open(url) {
 			}
 			await g.whenSkyReady();
 		},
-		{ litTime, slotStandOffKm },
+		{ litTime, slotStandOffKm, runInKms },
 	);
 	const lifecycle = await page.context().newCDPSession(page);
 	return { page, renderer, lifecycle };
@@ -227,6 +228,10 @@ async function motion(page, name, quality, gain, time) {
 	}
 	assert.equal(shots.at(-1).impacts, start.impacts, "approach collision");
 	assert.ok(shots.at(-1).time > start.time, "world advanced during approach");
+	assert.ok(
+		shots.at(-1).dock.rangeKm < start.dock.rangeKm,
+		"courier closed on the station",
+	);
 	await writeFile(resolve(out, `${name}.json`), JSON.stringify(shots, null, 2));
 }
 
@@ -258,6 +263,10 @@ async function timing(page, quality, gain) {
 	);
 	assert.equal(data.end.impacts, data.start.impacts);
 	assert.ok(data.end.time > data.start.time);
+	assert.ok(
+		data.end.dock.rangeKm < data.start.dock.rangeKm,
+		"timed flight closed on the station",
+	);
 	return { ...data, cadence: rollingStatistics(data.periods) };
 }
 
