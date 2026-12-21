@@ -40,14 +40,12 @@ const origin = await guardedOrigin(
 );
 const browser = await launchChromium();
 const { check, watch, exit } = tally();
-// Node #1433: the lost freighter, flown up to in the station's frame.
 async function lostFreighter() {
 	const context = await browser.newContext({
 		viewport: { width: 1440, height: 900 },
 	});
 	const page = await context.newPage();
 	watch(page);
-	// Seed 2's own start system reserves a shipment, and saves; ?system= would not.
 	await page.goto(gameUrl(origin, { seed: 2 }));
 	await bootedGame(page);
 	const far = await page.evaluate(async () => {
@@ -60,7 +58,6 @@ async function lostFreighter() {
 		g.world.gameTime = row.binding.lossAtS - 0.5;
 		advanceSystem(g.world.system, g.world.gameTime);
 		const station = g.world.system.bodies.find((b) => b.id === row.binding.to);
-		// A loss the pilot could see is cancelled, so wait it out far away.
 		g.world.ship.pos = { ...station.pos, x: station.pos.x + 1e6 };
 		g.world.ship.vel = g.stationVelocity(station.id);
 		g.regime = "normal";
