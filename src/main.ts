@@ -1,5 +1,9 @@
 import { poseMatchesBinding } from "./missing-shipment";
 import {
+	missingShipmentReading,
+	missingShipmentWreck,
+} from "./missing-shipment-wreck";
+import {
 	type FieldPlan,
 	fieldCentreVelocity,
 	fieldRocks,
@@ -15924,14 +15928,34 @@ class Game {
 		}
 	}
 	private wreckReadings() {
-		return derelictReadings(
+		const modules = equipmentNames(this.commander.loadout);
+		const { signalRangeKm } = this.scannerFigures();
+		const slots = derelictReadings(
 			this.commerceWorld,
 			this.world.system,
 			this.world.ship.pos,
-			equipmentNames(this.commander.loadout),
+			modules,
 			this.world.gameTime,
-			this.scannerFigures().signalRangeKm,
+			signalRangeKm,
 		);
+		const lost = missingShipmentReading(
+			this.lostWreck(),
+			this.world.ship.pos,
+			modules,
+			signalRangeKm,
+		);
+		return lost ? [...slots, lost] : slots;
+	}
+	private lostWreck() {
+		return missingShipmentWreck(
+			this.commerceWorld,
+			this.world.system,
+			this.world.gameTime,
+		);
+	}
+	private wrecksInScene() {
+		const lost = this.lostWreck();
+		return lost ? [...this.derelictsAt(), lost] : this.derelictsAt();
 	}
 	private syncWreckContacts() {
 		const live = new Set<CarrierKey>();
@@ -15961,13 +15985,13 @@ class Game {
 	private wreckCue(): WreckCue | null {
 		if (this.dock.phase === "docked") return null;
 		const w = this.wreckReadings()
-			.filter((w) => w.signal)
+			.filter((w) => w.signal || ("observed" in w && w.observed))
 			.sort((a, b) => a.km - b.km)[0];
-		if (!w?.signal) return null;
+		if (!w) return null;
 		const dir = directionTo(this.world.ship.pos, w.pose.pos);
 		return {
 			identified: w.identified,
-			strength: w.signal.strength,
+			strength: w.signal?.strength ?? 0,
 			offNoseDeg: dir ? (angleOffNose(dir, this.nose()) * 180) / Math.PI : 0,
 			arrowDeg: targetArrowBearingDeg(
 				this.world.ship.pos,
@@ -15976,10 +16000,11 @@ class Game {
 			),
 			region: derelictRegion(this.world.system, w.pose),
 			km: w.identified ? w.km : null,
+			observed: "observed" in w ? w.observed : undefined,
 		};
 	}
 	private derelictSolids(dt: number) {
-		return this.derelictsAt().map(({ key, pose: start, poseAt }) => {
+		return this.wrecksInScene().map(({ key, pose: start, poseAt }) => {
 			const end = poseAt(this.world.gameTime + dt);
 			return {
 				id: key,
@@ -16046,7 +16071,7 @@ class Game {
 	private updateDerelictPresentation(camPos: Vec3) {
 		this.syncWreckContacts();
 		const live = new Set<string>();
-		for (const { key, row, pose } of this.derelictsAt()) {
+		for (const { key, row, pose } of this.wrecksInScene()) {
 			const id = key + ":" + row.instanceOrdinal;
 			live.add(id);
 			let drawn = this.derelictMeshes.get(id);

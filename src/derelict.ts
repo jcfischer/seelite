@@ -105,7 +105,7 @@ export function wreckFramePose(system: System, bodyId: string, at: number) {
 }
 export function deathWreckPose(
 	system: System,
-	row: DeathWreckRow,
+	row: Pick<DeathWreckRow, "bodyId" | "offset" | "hull" | "lostAt">,
 	at: number,
 ): DerelictPose {
 	const frame = wreckFramePose(system, row.bodyId, at);
