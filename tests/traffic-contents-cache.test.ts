@@ -31,6 +31,7 @@ test("Game reuses cold foreign contents in warm voyage queries and clears them o
 	)!;
 	const names = [
 		"ensureTrafficActors",
+		"worldAtClock",
 		"trafficVoyages",
 		"trafficContentsFor",
 		"trafficCandidates",

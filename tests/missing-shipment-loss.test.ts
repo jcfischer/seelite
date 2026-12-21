@@ -67,7 +67,7 @@ test("large catch-up equals short ticks, including replacement and saved resolut
 	).toBe(1);
 });
 
-test("visible or engaged voyages cancel and can be selected on later entry", () => {
+test("a refusing loss guard cancels and permits selection on later entry", () => {
 	const world = start();
 	const row = world.galaxies[0].missingShipment!;
 	const cancelled = advanceTo(

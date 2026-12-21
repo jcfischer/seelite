@@ -40,16 +40,6 @@ export function missingShipmentPhaseAt(
 	return now < lossAtS ? "scheduled" : "lost";
 }
 
-export function advanceMissingShipment(
-	row: MissingShipmentRow | undefined,
-	at: number,
-): MissingShipmentRow | undefined {
-	if (!row) return undefined;
-	const phase = missingShipmentPhaseAt(row.binding.lossAtS, at);
-	if (row.phase === phase) return row;
-	return { ...row, phase };
-}
-
 const fail = (detail = "inconsistent incident"): never => {
 	throw new Error(`missing shipment: ${detail}`);
 };
@@ -63,6 +53,29 @@ const named = (v: unknown) =>
 	typeof v === "string" && v.trim().length > 0 && v.length <= 128;
 const between = (v: unknown, from: number, to: number): v is number =>
 	typeof v === "number" && v >= from && v <= to;
+
+function parseLoss(
+	raw: unknown,
+	phase: MissingShipmentRow["phase"],
+): MissingShipmentRow["loss"] {
+	if (raw === undefined) return undefined;
+	const loss = object(raw, ["pos", "damage", "observation"]);
+	const pos = object(loss.pos, ["x", "y", "z"]);
+	const observation = object(loss.observation, ["complete", "attacker"]);
+	if (
+		phase !== "lost" ||
+		loss.damage !== "pirate" ||
+		observation.complete !== false ||
+		observation.attacker !== "unidentified" ||
+		![pos.x, pos.y, pos.z].every(Number.isFinite)
+	)
+		return fail();
+	return {
+		pos: { x: pos.x, y: pos.y, z: pos.z },
+		damage: "pirate",
+		observation: { complete: false, attacker: "unidentified" },
+	};
+}
 
 const ITEM_FIELDS = {
 	pod: ["state", "name", "sealed"],
@@ -182,33 +195,20 @@ export function parseMissingShipment(
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
 	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
+	const loss = parseLoss(r.loss, r.phase);
 	validateOnce(
 		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss]),
 		() => {
 			const projected = checkFlownBinding(b, seed, galaxyIndex, r.boundAtS);
 			if (
-				r.loss &&
-				["x", "y", "z"].some(
-					(axis) =>
-						r.loss.pos?.[axis] !== projected.lossPos[axis as "x" | "y" | "z"],
+				loss &&
+				(["x", "y", "z"] as const).some(
+					(axis) => loss.pos[axis] !== projected.lossPos[axis],
 				)
 			)
 				return fail();
 		},
 	);
-	if (r.loss !== undefined) {
-		const loss = object(r.loss, ["pos", "damage", "observation"]);
-		const pos = object(loss.pos, ["x", "y", "z"]);
-		const observation = object(loss.observation, ["complete", "attacker"]);
-		if (
-			r.phase !== "lost" ||
-			loss.damage !== "pirate" ||
-			observation.complete !== false ||
-			observation.attacker !== "unidentified" ||
-			![pos.x, pos.y, pos.z].every(Number.isFinite)
-		)
-			return fail();
-	}
 	const afterLoss = (v: unknown): v is number => between(v, b.lossAtS, now);
 	if (r.marketAppliedAtS !== undefined && !afterLoss(r.marketAppliedAtS))
 		return fail();

@@ -4,7 +4,6 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { lossPoint, missingShipmentCargo } from "../src/missing-shipment";
 import {
-	advanceMissingShipment,
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	type MissingShipmentRow,
 	missingShipmentPhaseAt,
@@ -108,13 +107,9 @@ test("a passed check is remembered for the last keys only", () => {
 	expect(fails).toThrow("no");
 });
 
-test("the clock alone moves a bound voyage from scheduled to lost", () => {
+test("the phase boundary is the bound loss time", () => {
 	expect(missingShipmentPhaseAt(10, 9)).toBe("scheduled");
 	expect(missingShipmentPhaseAt(10, 10)).toBe("lost");
-	const scheduled = { ...row(), phase: "scheduled" as const };
-	expect(advanceMissingShipment(scheduled, lossAtS)!.phase).toBe("lost");
-	expect(advanceMissingShipment(scheduled, lossAtS - 1)).toBe(scheduled);
-	expect(advanceMissingShipment(undefined, lossAtS)).toBeUndefined();
 });
 
 test("an absent row reads empty and a valid row is returned as a copy", () => {

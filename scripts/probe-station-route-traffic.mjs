@@ -1416,6 +1416,50 @@ try {
 		nearby.cancelled && nearby.operational && nearby.noEpisode,
 		JSON.stringify(nearby),
 	);
+	for (const field of ["trafficEngagements", "trafficContacts"]) {
+		const retained = await page.evaluate(async (field) => {
+			const g = window.__seelite;
+			const sim = await import("/src/sim.ts");
+			const W = await import("/src/world-state.ts");
+			const shipment = await import("/src/missing-shipment.ts");
+			g.world = sim.makeWorldAtSystem(47, 2);
+			g.commerceWorld = W.newWorld(g.world.seed);
+			g.clearTrafficPresentation();
+			g.trafficSystemIndex = -1;
+			g.updateTrafficAuthority();
+			const row = g.commerceWorld.galaxies[0].missingShipment;
+			const actor = g.trafficActors.find((a) => a.key === row.binding.key);
+			const pos = shipment.replayMissingShipment(
+				g.world.system.record,
+				actor,
+				row.binding,
+				row.binding.lossAtS,
+			).pos;
+			const { TRAFFIC_DEMATERIALIZE_KM: radius } = await import(
+				"/src/station-traffic.ts"
+			);
+			g.world.ship.pos = { ...pos, x: pos.x + radius * 2 };
+			g.trafficEngagements.clear();
+			g.trafficContacts.clear();
+			g[field].set(actor.key, {});
+			sim.advanceWorldClock(g.world, row.binding.lossAtS);
+			g.advanceShipmentClock();
+			return {
+				distant: g.world.ship.pos.x - pos.x > radius,
+				cancelled: !g.commerceWorld.galaxies[0].missingShipment,
+				operational: g.trafficOperational(actor.key),
+				noEpisode: !g.commerceWorld.galaxies[0].episodes[actor.key],
+			};
+		}, field);
+		check(
+			`a distant carrier retained in ${field} cancels without a loss`,
+			retained.distant &&
+				retained.cancelled &&
+				retained.operational &&
+				retained.noEpisode,
+			JSON.stringify(retained),
+		);
+	}
 	await page.close();
 } finally {
 	await browser.close();

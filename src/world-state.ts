@@ -1,5 +1,5 @@
 import { projectSystemTrafficAuthority } from "./station-route";
-import { selectMissingShipment } from "./missing-shipment";
+import { poseMatchesBinding, selectMissingShipment } from "./missing-shipment";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import { trafficDestruction } from "./traffic-engagement";
 import {
@@ -1428,6 +1428,38 @@ export type ShipmentLossGuard = (
 	pos: Vec3,
 ) => boolean;
 
+function boundVoyagePose(
+	world: WorldState,
+	env: GalaxyEnvelope,
+	b: MissingShipmentRow["binding"],
+) {
+	const current = effectiveCarrier(env, b.key, world.gameTime, world);
+	if (
+		current.condition !== "operational" ||
+		current.instanceOrdinal !== b.instance
+	)
+		return undefined;
+	const galaxy = generateGalaxy(world.seed, b.galaxy);
+	const record = galaxy.systems[b.system];
+	const contents = new Map<number, ReturnType<typeof generateContents>>();
+	const actor = buildHaulerPlans(galaxy, b.system, (i) => {
+		let value = contents.get(i);
+		if (!value) {
+			value = generateContents(galaxy.systems[i]);
+			contents.set(i, value);
+		}
+		return value;
+	}).find((p) => p.actor.key === b.key)?.actor;
+	if (!actor) return undefined;
+	const pose = projectSystemTrafficAuthority({
+		record,
+		actor,
+		gameTime: b.lossAtS,
+	});
+	if (!poseMatchesBinding(pose, b)) return undefined;
+	return { actor, pose };
+}
+
 function settleShipmentLoss(
 	world: WorldState,
 	galaxyIndex: number,
@@ -1438,45 +1470,28 @@ function settleShipmentLoss(
 	if (!row || row.phase !== "scheduled" || row.binding.lossAtS > world.gameTime)
 		return world;
 	const b = row.binding;
-	const galaxy = generateGalaxy(world.seed, galaxyIndex);
-	const record = galaxy.systems[b.system];
-	const actor = buildHaulerPlans(galaxy, b.system, (i) =>
-		generateContents(galaxy.systems[i]),
-	).find((p) => p.actor.key === b.key)?.actor;
-	const current = effectiveCarrier(env, b.key, world.gameTime, world);
-	const pose =
-		actor &&
-		projectSystemTrafficAuthority({ record, actor, gameTime: b.lossAtS });
-	const valid =
-		actor &&
-		pose &&
-		current.condition === "operational" &&
-		current.instanceOrdinal === b.instance &&
-		pose.visitAwayOrdinal === b.voyage &&
-		pose.visitDepartureAtS === b.scheduledDepartureAtS &&
-		pose.destinationStationId === b.to &&
-		pose.phase === "local-approach" &&
-		(!guard || guard(b, pose.pos));
-	const { missingShipment: _row, ...without } = env;
+	const voyage = boundVoyagePose(world, env, b);
 	const galaxies = world.galaxies.slice();
-	galaxies[galaxyIndex] = valid
-		? {
-				...env,
-				missingShipment: {
-					...row,
-					phase: "lost",
-					loss: {
-						pos: pose.pos,
-						damage: "pirate",
-						observation: { complete: false, attacker: "unidentified" },
-					},
-				},
-			}
-		: without;
-	const settled = { ...world, galaxies };
-	if (!valid) return settled;
+	if (!voyage || (guard && !guard(b, voyage.pose.pos))) {
+		const { missingShipment: _row, ...without } = env;
+		galaxies[galaxyIndex] = without;
+		return { ...world, galaxies };
+	}
+	const { actor, pose } = voyage;
+	galaxies[galaxyIndex] = {
+		...env,
+		missingShipment: {
+			...row,
+			phase: "lost",
+			loss: {
+				pos: pose.pos,
+				damage: "pirate",
+				observation: { complete: false, attacker: "unidentified" },
+			},
+		},
+	};
 	return applyTransition(
-		settled,
+		{ ...world, galaxies },
 		galaxyIndex,
 		b.key,
 		trafficDestruction(b.system, actor.homeStationId, b.lossAtS, {

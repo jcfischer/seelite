@@ -1,3 +1,4 @@
+import { poseMatchesBinding } from "./missing-shipment";
 import {
 	type FieldPlan,
 	fieldCentreVelocity,
@@ -7703,13 +7704,17 @@ class Game {
 			gameTime: binding.lossAtS,
 			playerTimeline: this.trafficPlayerTimeline,
 		});
-		return (
-			pose.visitAwayOrdinal === binding.voyage &&
-			pose.visitDepartureAtS === binding.scheduledDepartureAtS &&
-			pose.destinationStationId === binding.to &&
-			pose.phase === "local-approach"
-		);
+		return poseMatchesBinding(pose, binding);
 	};
+
+	private worldAtClock(): WorldState {
+		return advanceTo(
+			this.commerceWorld,
+			this.world.gameTime,
+			undefined,
+			this.shipmentLossAllowed,
+		);
+	}
 
 	private advanceShipmentClock() {
 		const due = this.commerceWorld.galaxies.some(
@@ -7717,15 +7722,7 @@ class Game {
 				env.missingShipment?.phase === "scheduled" &&
 				env.missingShipment.binding.lossAtS <= this.world.gameTime,
 		);
-		if (due)
-			this.adoptWorld(
-				advanceTo(
-					this.commerceWorld,
-					this.world.gameTime,
-					undefined,
-					this.shipmentLossAllowed,
-				),
-			);
+		if (due) this.adoptWorld(this.worldAtClock());
 	}
 
 	private ensureTrafficActors() {
@@ -7752,12 +7749,7 @@ class Game {
 		this.trafficCandidates();
 		this.adoptWorld(
 			reserveMissingShipment(
-				advanceTo(
-					this.commerceWorld,
-					this.world.gameTime,
-					undefined,
-					this.shipmentLossAllowed,
-				),
+				this.worldAtClock(),
 				this.world.system.record,
 				this.trafficActors,
 			),
@@ -18230,9 +18222,9 @@ class Game {
 			fleet,
 			this.derelictSolids(dt),
 		);
+		this.advanceShipmentClock();
 		// §3: every surface met lands through the one damage path, so a hull at
 		// zero dies the way a kill by fire does.
-		this.advanceShipmentClock();
 		for (const impact of flown.impacts) {
 			const body = this.world.system.byId.get(impact.bodyId);
 			const wreck = body
@@ -21968,12 +21960,7 @@ class Game {
 	 */
 	saveEnvelope(): SaveEnvelope {
 		return {
-			world: advanceTo(
-				this.commerceWorld,
-				this.world.gameTime,
-				undefined,
-				this.shipmentLossAllowed,
-			),
+			world: this.worldAtClock(),
 			commander: this.commanderRecord(),
 		};
 	}
@@ -22061,7 +22048,7 @@ class Game {
 			commitPending:
 				this.refinerySaving || this.saveStore?.commitUnsettled === true,
 			services: stationServices(
-				advanceTo(this.commerceWorld, this.world.gameTime),
+				this.worldAtClock(),
 				context.galaxyIndex,
 				context.stationKey,
 			),

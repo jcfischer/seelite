@@ -4,7 +4,6 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
 import {
-	advanceMissingShipment,
 	missingShipmentPhaseAt,
 	type MissingShipmentRow,
 } from "../src/missing-shipment-state";
@@ -368,20 +367,22 @@ test("clock advancement and parsing agree immediately before, at and after loss"
 	for (const offset of [-0.001, 0, 0.001]) {
 		const at = binding.lossAtS + offset;
 		const expected = offset < 0 ? "scheduled" : "lost";
-		const incident = row();
-		const advanced = advanceMissingShipment(incident, at)!;
 		expect(missingShipmentPhaseAt(binding.lossAtS, at)).toBe(expected);
-		expect(advanced).toEqual({ ...incident, phase: expected });
-		expect(incident.phase).toBe("scheduled");
 		const save = envelope();
 		save.world = advanceTo(save.world, at);
-		expect(roundTrip(save).world.galaxies[0].missingShipment).toMatchObject(
-			advanced,
+		const advanced = save.world.galaxies[0].missingShipment!;
+		expect(advanced.phase).toBe(expected);
+		expect(advanced.loss).toEqual(
+			offset < 0
+				? undefined
+				: {
+						pos: _pos,
+						damage: "pirate",
+						observation: { complete: false, attacker: "unidentified" },
+					},
 		);
+		expect(roundTrip(save).world.galaxies[0].missingShipment).toEqual(advanced);
 	}
-	expect(advanceMissingShipment(undefined, binding.lossAtS)).toBeUndefined();
-	const incident = lost();
-	expect(advanceMissingShipment(incident, binding.lossAtS + 1)).toBe(incident);
 });
 
 test("a refinery-home return voyage validates against the flown outbound destination", () => {
@@ -418,4 +419,38 @@ test("a pre-feature commander fixture still loads with empty incidents", async (
 	expect(
 		parseSave(raw).world.galaxies.every((g) => g.missingShipment === undefined),
 	).toBe(true);
+});
+
+test("saved loss facts require their full shape and the projected wreck position", () => {
+	const save = envelope();
+	save.world = advanceTo(save.world, binding.lossAtS);
+	expect(roundTrip(save).world).toEqual(save.world);
+	for (const loss of [
+		null,
+		{},
+		{
+			pos: null,
+			damage: "pirate",
+			observation: { complete: false, attacker: "unidentified" },
+		},
+		{
+			pos: _pos,
+			damage: "collision",
+			observation: { complete: false, attacker: "unidentified" },
+		},
+		{
+			pos: _pos,
+			damage: "pirate",
+			observation: { complete: true, attacker: "unidentified" },
+		},
+		{
+			pos: { ..._pos, x: _pos.x + 1 },
+			damage: "pirate",
+			observation: { complete: false, attacker: "unidentified" },
+		},
+	]) {
+		const malformed = structuredClone(save);
+		(malformed.world.galaxies[0].missingShipment as any).loss = loss;
+		expect(() => roundTrip(malformed)).toThrow(/missing shipment/);
+	}
 });
