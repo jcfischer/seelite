@@ -146,3 +146,33 @@ test("collects both legs when an arrival falls between coarse samples", () => {
 		expect(result.legs[0].voyage).toBe(result.legs[1].voyage);
 	}
 });
+
+test("a late search counts skips only between the measured trips", () => {
+	const searchStartAtS = 10000;
+	const first = flyFreighter(record, plan.actor, 1, { searchStartAtS });
+	expect(first.legs[0].voyage).toBeGreaterThan(0);
+	expect(first.skippedIntervals).toBe(0);
+	const result = flyFreighter(record, plan.actor, 3, { searchStartAtS });
+	const voyages = [...new Set(result.legs.map((leg) => leg.voyage))];
+	expect(voyages).toHaveLength(3);
+	expect(result.skippedIntervals).toBe(voyages[2] - voyages[0] - 2);
+});
+
+test("CLI modes each emit one JSON document and respect an empty corpus", () => {
+	for (const flags of [[], ["--binding"]]) {
+		const result = Bun.spawnSync([
+			process.execPath,
+			"scripts/measure-missing-freighter.ts",
+			...flags,
+			"--empty",
+		]);
+		expect(result.exitCode).toBe(0);
+		const report = JSON.parse(result.stdout.toString());
+		if (flags.length) {
+			expect(report.kind).toBe("shipment-binding");
+			expect(typeof report.failedPredicate).toBe("string");
+			expect(report.failedPredicate.length).toBeGreaterThan(0);
+		} else
+			expect(report).toMatchObject({ kind: "first-round-trip", systems: 0 });
+	}
+});
