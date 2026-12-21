@@ -45,6 +45,9 @@ in normal flight.
 
 ### 0. Establish the flight
 
+The [courier baseline replay](../../spikes/planetshine/replay.md) uses the live
+game and a generated Coriolis. The two study pages below use fixed scenes.
+
 Find an existing Coriolis station near a blue world and save the courier's
 approach. If that combination is unavailable, use a real Coriolis approach
 and a separate planet pass. Preserve system generation and orbital geometry.
