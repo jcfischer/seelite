@@ -166,6 +166,7 @@ export function scoopShipmentItem(
 		event.gear,
 		event.bankE,
 	);
+	// Stryker disable next-line ConditionalExpression,StringLiteral: skipping this return reaches unchanged(undefined), whose default is the same quiet result; the branch narrows the refusal key. https://github.com/jcfischer/seelite/issues/1436
 	if (attempt === "out") return unchanged();
 	if (attempt !== "take") return unchanged(SCOOP_REFUSAL_TEXT[attempt]);
 	const tonnes = key === "recorder" ? 0 : 1;
