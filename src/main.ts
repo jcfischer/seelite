@@ -1097,6 +1097,11 @@ import {
 	stationFinishId,
 } from "./station-visuals";
 import { parentDiskLight } from "./planetshine";
+import {
+	CabinPlanetshine,
+	COURIER_PLANETSHINE_GAIN,
+	largestApparentPlanet,
+} from "./cabin-planetshine";
 import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
@@ -2509,6 +2514,10 @@ class Game {
 	readonly cabinCamera: THREE.PerspectiveCamera;
 	/** The cabin's pass, enabled only on a frame that draws the cabin. */
 	private cabinPass!: RenderPass;
+	private cabinPlanetshine: CabinPlanetshine | null = null;
+	cabinPlanetshineGain = COURIER_PLANETSHINE_GAIN;
+	cabinPlanetshineMask = true;
+	cabinPlanetshineHighlight = true;
 	/** Each world light the cabin is lit by, and its copy in the cabin's frame
 	 *  (#651, the principal's ruling: the bay lights the cabin). */
 	private readonly cabinMirrors = new Map<
@@ -11137,6 +11146,9 @@ class Game {
 		// times life size — and where each screen is; what is mounted on the
 		// screens is still this class's, so the instruments keep their names.
 		const cabin = buildAuthoredCabin(cabinId);
+		this.cabinPlanetshine =
+			cabinId === "courier" ? new CabinPlanetshine() : null;
+		this.cabinPlanetshine?.bind(cabin.root);
 		const cockpit = new THREE.Group();
 		cockpit.name = "cockpit";
 		const seat = new THREE.Group();
@@ -18973,6 +18985,49 @@ class Game {
 		this.focalPx = focalPx(this.renderer.getSize(new THREE.Vector2()).y, fov);
 	}
 
+	cabinPlanetshineReading() {
+		return this.cabinPlanetshine?.reading() ?? null;
+	}
+
+	private updateCabinPlanetshine() {
+		const light = this.cabinPlanetshine;
+		if (!light) return;
+		const options = {
+			mask: !import.meta.env.DEV || this.cabinPlanetshineMask,
+			highlight: !import.meta.env.DEV || this.cabinPlanetshineHighlight,
+		};
+		const gain = import.meta.env.DEV
+			? this.cabinPlanetshineGain
+			: COURIER_PLANETSHINE_GAIN;
+		const star = this.starBody;
+		const ship = this.world.ship.pos;
+		const canReceive =
+			this.drawsCabin &&
+			this.dock.phase === "flying" &&
+			this.witchspace.kind === "idle" &&
+			star &&
+			gain;
+		const largest = canReceive
+			? largestApparentPlanet(this.world.system.bodies, ship)
+			: null;
+		const parent = largest?.body;
+		const angularRatio = largest?.ratio ?? 0;
+		const fade = THREE.MathUtils.smoothstep(angularRatio, 0.02, 0.04);
+		const disk =
+			parent?.appearance && star && fade
+				? parentDiskLight(
+						ship,
+						{
+							pos: parent.pos,
+							radiusKm: parent.radiusKm,
+							surface: parent.appearance.surface,
+						},
+						star.pos,
+					)
+				: null;
+		light.update(disk, this.orientation, angularRatio, gain * fade, options);
+	}
+
 	private updateStationPlanetshine(
 		station: StationMesh,
 		body: Body,
@@ -19090,6 +19145,7 @@ class Game {
 		// ruling; the cabin's own corners were 22.5% of a `cockpit-arrival`
 		// frame and the near layer's share of it was small (#241).
 		this.cabinPass.enabled = this.cockpit.mesh.visible;
+		this.updateCabinPlanetshine();
 		if (this.cockpit.mesh.visible)
 			this.aimAo(this.cabinScene, this.cabinCamera);
 		else this.aimAo(this.nearScene, this.nearCamera);

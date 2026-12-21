@@ -3,6 +3,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, join, posix, resolve } from "node:path";
@@ -111,13 +112,13 @@ export function changedRanges(diff: string): Map<string, LineRange[]> {
 function resolveImport(
 	file: string,
 	spec: string,
-	files: Map<string, string>,
+	has: (path: string) => boolean,
 ): string {
 	if (!spec.startsWith(".")) return spec;
 	const stem = posix.normalize(posix.join(posix.dirname(file), spec));
 	return (
 		[stem, `${stem}.ts`, `${stem}/index.ts`, stem.replace(/\.js$/, ".ts")].find(
-			(p) => files.has(p),
+			has,
 		) ?? stem
 	);
 }
@@ -139,7 +140,7 @@ export function moduleIndex(files: Map<string, string>): ModuleIndex {
 			browser = true;
 		const add = (spec: ts.Expression | undefined) => {
 			if (spec && ts.isStringLiteralLike(spec))
-				imports.add(resolveImport(file, spec.text, files));
+				imports.add(resolveImport(file, spec.text, (p) => files.has(p)));
 			else browser = true;
 		};
 		const visit = (node: ts.Node) => {
@@ -394,13 +395,85 @@ export function measureContention(
 	return { soloMs, contendedMs: timed(together) };
 }
 
+const CODE = /\.(?:[cm]?[jt]s|tsx)$/;
+
+/** Every spike file or directory the tests reach in their relative-import closure, by import or by a string literal naming a `spikes/` path (a `new URL`, a fixture read), so the sandbox keeps those and leaves out the rest of spikes/. A literal naming spikes/ itself is dropped: the whole tree is never copied. */
+export function spikePaths(
+	tests: string[],
+	{
+		read,
+		isFile,
+		isDir,
+	}: {
+		read: (path: string) => string | undefined;
+		isFile: (path: string) => boolean;
+		isDir: (path: string) => boolean;
+	},
+): string[] {
+	const seen = new Set<string>();
+	const found = new Set<string>();
+	const queue = [...tests];
+	while (queue.length) {
+		const file = queue.pop() as string;
+		if (seen.has(file)) continue;
+		seen.add(file);
+		const text = CODE.test(file) ? read(file) : undefined;
+		if (text === undefined) continue;
+		const literals: string[] = [];
+		const visit = (node: ts.Node) => {
+			if (ts.isStringLiteralLike(node)) literals.push(node.text);
+			ts.forEachChild(node, visit);
+		};
+		visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+		for (const literal of literals) {
+			const rooted = /^\/?spikes\//.test(literal);
+			if (!literal.startsWith(".") && !rooted) continue;
+			const path = posix
+				.normalize(
+					rooted
+						? literal.replace(/^\//, "")
+						: resolveImport(file, literal, isFile),
+				)
+				.replace(/\/+$/, "");
+			const spike = /^spikes\/./.test(path);
+			if (isFile(path)) {
+				queue.push(path);
+				if (spike) found.add(path);
+			} else if (spike && isDir(path)) found.add(path);
+		}
+	}
+	const paths = [...found].sort();
+	return paths.filter(
+		(path, i) => !paths.slice(0, i).some((kept) => path.startsWith(`${kept}/`)),
+	);
+}
+
+/** Stryker ignore rules that leave out spikes/ except the given paths; each ancestor is re-included and its other children ignored again, since a negation cannot reach inside an ignored directory. */
+export function spikeIgnorePatterns(paths: string[]): string[] {
+	const patterns = ["spikes/*"];
+	for (const path of paths) {
+		const parts = path.split("/");
+		for (let i = 2; i <= parts.length; i++) {
+			const prefix = parts.slice(0, i).join("/");
+			for (const pattern of i < parts.length
+				? [`!${prefix}`, `${prefix}/*`]
+				: [`!${prefix}`])
+				if (!patterns.includes(pattern)) patterns.push(pattern);
+		}
+	}
+	return patterns;
+}
+
 /** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, stopping at the first failure. */
 export function strykerConfig(
 	file: string,
 	ranges: LineRange[],
 	tests: string[],
 	reportStem: string,
-	concurrency = 1,
+	{
+		concurrency = 1,
+		spikes = [],
+	}: { concurrency?: number; spikes?: string[] } = {},
 ) {
 	return {
 		testRunner: "command",
@@ -422,13 +495,28 @@ export function strykerConfig(
 			".worktrees",
 			"public/music-samples",
 			"public/voice-model",
-			"spikes",
+			...spikeIgnorePatterns(spikes),
 			"dist",
 		],
 		tempDirName: ".stryker-tmp",
 		cleanTempDir: "always",
 	};
 }
+
+/** The working tree as spikePaths reads it. */
+export const diskTree = {
+	read: (path: string) => {
+		try {
+			return readFileSync(path, "utf8");
+		} catch {
+			return undefined;
+		}
+	},
+	isFile: (path: string) =>
+		statSync(path, { throwIfNoEntry: false })?.isFile() ?? false,
+	isDir: (path: string) =>
+		statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false,
+};
 
 function git(args: string[]): string {
 	const run = spawnSync("git", args, { encoding: "utf8" });
@@ -464,7 +552,11 @@ function mutateFile(
 	const reportStem = join(outDir, file.replace(/[^a-zA-Z0-9_-]/g, "_"));
 	const configPath = `${reportStem}.config.json`;
 	const fileStarted = performance.now();
-	const config = strykerConfig(file, ranges, tests, reportStem, concurrency);
+	const spikes = spikePaths(tests, diskTree);
+	const config = strykerConfig(file, ranges, tests, reportStem, {
+		concurrency,
+		spikes,
+	});
 	const contention = measureContention(
 		config.commandRunner.command,
 		concurrency,
@@ -479,6 +571,8 @@ function mutateFile(
 		configPath,
 		JSON.stringify({ ...config, timeoutFactor }, null, 2),
 	);
+	if (spikes.length)
+		console.log(`Sandbox keeps ${spikes.join(", ")} for ${file}'s tests`);
 	console.log(
 		`Mutate ${file}:${ranges.map((r) => `${r.start}-${r.end}`).join(",")} against ${tests.join(", ")}; tests take ${(contention.soloMs / 1000).toFixed(1)} s alone and ${(contention.contendedMs / 1000).toFixed(1)} s with ${concurrency} at once, so timeoutFactor ${timeoutFactor.toFixed(2)}`,
 	);
