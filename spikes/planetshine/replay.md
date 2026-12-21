@@ -48,3 +48,37 @@ boot and sky readiness in a fresh context with the full model set. The Vite
 server and Chromium process remain warm across contexts. Simulation time is
 held between explicit steps to keep the same initial conditions in each
 capture. Use the timing range of the matched runs as a local baseline.
+
+## Recorded baseline
+
+The capture ran against game revision `13d20521` with replay revision
+`f38ccff7` and Chromium's windowless hardware lane on an Apple M5 Pro
+(ANGLE Metal), at 1440×900. The station was ESISATMA (`station-trade`,
+form a), orbiting XEXERA II (`planet-1`). At the 4780 s placement, the
+station-to-sun ray passed 3913.57 km from the centre of the 6021.41 km
+parent, placing the station on its geometric shadow side. The docking
+computer reached the `overhead-deep` berth. The separate orbital pass started
+1.35 parent radii out on the lit side.
+
+Raw timing arrays, poses and images are in `/tmp/seelite-1497-evidence/final/`
+on the capture machine. The run JSON names the graphics settings and the
+measurement start, end and capture poses. The images include the live cockpit
+inside the slot and the planet above the windscreen before and during the
+roll. Standalone study check logs are in the parent evidence directory.
+
+Ranges below span the three runs per quality, with 90 frame intervals in
+each run and scene. Median and p95 describe browser frame cadence. The
+game marked the ANGLE Metal GPU timer untrusted on all 30 scene captures,
+so the JSON preserves its status and reason without publishing a GPU time.
+
+| Scene | High median ms | High p95 ms | Low median ms | Low p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| shadow-approach | 10.70–11.80 | 27.00–27.20 | 10.20–10.90 | 17.50–27.20 |
+| slot-traversal | 10.70–11.00 | 27.10–27.20 | 10.70–11.60 | 27.00–27.10 |
+| safe-close-pass | 11.45–11.95 | 27.20 | 11.05–11.45 | 27.10–27.20 |
+| sunlit-orbit | 10.05–11.25 | 25.70–27.10 | 10.15–11.40 | 25.30–27.10 |
+| planet-roll | 11.00–11.70 | 26.70–27.10 | 10.35–11.70 | 27.10 |
+
+Navigation through boot and sky readiness took 28.27–31.45 s on high and
+28.63–30.57 s on low. The browser's resource timing buffer filled during
+boot, so the transfer bytes in the JSON are a lower bound.
