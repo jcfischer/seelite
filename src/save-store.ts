@@ -1,3 +1,4 @@
+import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 /**
  * #89's save policy, as a machine: what is written, when, and what a refusal
  * does.
@@ -1264,7 +1265,12 @@ export class SaveStore {
 			const docked = await this.backend.read(this.slot, "lastDocked");
 			const dying = this.current();
 			const dock = this.checkpointFor(docked, dying);
-			raw = serializeSave(holdingsAfterDeath(dock, dying, cause, frameId));
+			const afterDeath = holdingsAfterDeath(dock, dying, cause, frameId);
+			afterDeath.world = restoreMissingShipmentCustody(
+				afterDeath.world,
+				docked == null ? undefined : parseSave(docked).world,
+			);
+			raw = serializeSave(afterDeath);
 			restored = parseSave(raw);
 			// `checkpointFor` derived a first checkpoint exactly when there was
 			// no record to read, and then the loss is the dying commander's.

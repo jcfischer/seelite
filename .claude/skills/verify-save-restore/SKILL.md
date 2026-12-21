@@ -105,3 +105,9 @@ Known reds: `ae3bc131` (before #1370: a purchase after a refinery commit's candi
 | event guards | `src/main.ts`: `saveFlush`, `launch` (`refinerySaving`), `consoleInput` (`commitPending`), `collectRefinery` and refinery submission's `store.commit`, `game.onDeath` |
 
 **Sync commit: af02f212** The model was last confirmed to describe the covered code at that commit. When `git log af02f212..HEAD -- src/save-store.ts src/death-checkpoint.ts src/holdings.ts` lists commits, or `src/main.ts` changes the guards above, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
+
+## Missing-shipment custody (node #1430)
+
+`bun test tests/missing-shipment-save.test.ts` adds incident scenarios to the same model events through `checkSaveRestoreTrace`. Its summary includes the independent item states, so a committed handover lost by death or retry changes the invariant comparison. The traces cover write failure and retry, lost acknowledgement and read-back, partial settlement, launch and death. These are explicit traces, not an exhaustive search of incident interactions. The existing breadth-first profiles remain unchanged for ordinary commander transactions.
+
+The death path restores incident custody from the launch checkpoint while keeping live handed-over items and world observations. Absent incidents require no extra state. A malformed incident is refused by the real envelope parser before a commit writes it.

@@ -1,4 +1,8 @@
 import {
+	parseMissingShipment,
+	type MissingShipmentRow,
+} from "./missing-shipment-state";
+import {
 	parseShare,
 	encodeShare,
 	recover,
@@ -569,6 +573,7 @@ export function withDeathWreck(
  * `(systemIndex, localCarrierId)` pair and gets its galaxy from the container.
  */
 export interface GalaxyEnvelope {
+	missingShipment?: MissingShipmentRow;
 	capabilityTime: {
 		genesisAt: number;
 		anchors: Record<CarrierKey, CapabilityTimeAnchor>;
@@ -619,6 +624,7 @@ const ENVELOPE_DOMAINS = [
 	"deposits",
 	"fieldDiscoveries",
 	"refineries",
+	"missingShipment",
 ] as const;
 
 /**
@@ -633,6 +639,7 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"deposits",
 	"fieldDiscoveries",
 	"refineries",
+	"missingShipment",
 ]);
 
 const WORLD_FIELDS = [
@@ -1409,7 +1416,16 @@ export const advanceTo = (
 		}
 		current = {
 			...current,
-			galaxies: current.galaxies.map((env) => materializeDue(env, at).envelope),
+			galaxies: current.galaxies.map((env) => {
+				const materialized = materializeDue(env, at).envelope;
+				const row = materialized.missingShipment;
+				if (!row || row.phase !== "scheduled" || row.binding.lossAtS > at)
+					return materialized;
+				return {
+					...materialized,
+					missingShipment: { ...row, phase: "lost" as const },
+				};
+			}),
 		};
 	}
 	return current;
@@ -2698,6 +2714,9 @@ const canonicalEnvelope = (
 	gameTime: number,
 ) => ({
 	galaxyIndex: env.galaxyIndex,
+	...(env.missingShipment
+		? { missingShipment: structuredClone(env.missingShipment) }
+		: {}),
 	capabilityTime: {
 		genesisAt: env.capabilityTime.genesisAt,
 		anchors: canonicalMap(env.capabilityTime.anchors, (a) => ({
@@ -3497,6 +3516,16 @@ const parseEnvelope = (
 
 	return {
 		galaxyIndex,
+		...(o.missingShipment === undefined
+			? {}
+			: {
+					missingShipment: parseMissingShipment(
+						o.missingShipment,
+						seed,
+						slot,
+						gameTime,
+					),
+				}),
 		capabilityTime: legacy
 			? { genesisAt: gameTime, anchors: {} }
 			: parseCapabilityTimeDomain(o.capabilityTime, gameTime),

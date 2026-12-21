@@ -1,0 +1,24 @@
+# Node #1430 — missing-shipment save overlay
+
+Authority: [Missing freighter stage 1, D34](https://github.com/jcfischer/seelite/issues/563), [persistence resolution](https://github.com/jcfischer/seelite/issues/1425), and the principal's instruction to deliver this slice autonomously. The checkpoint is `cp-mf-overlay`.
+
+The optional `missingShipment` galaxy domain retains one bound voyage, independent observations and identification, scheduled/lost phase, market application time, a named sealed pod, one claimed tonne and a partial recorder. Each item has one custody state; its source is the containing galaxy and voyage binding. A `resolvedAtS` marker retains the row after all three handovers, preventing a fresh incident from occupying that galaxy. No activation or cockpit projection is added. Coordinates are regenerated, never saved.
+
+Validation uses the production voyage collector and manifest, with exact identity and time comparison. Replaying at completion alone changes a return voyage's arrival instant by approximately 0.1 ns; collecting the original flown visit preserves exact validation instead of introducing a tolerance. A bounded cache retains sixteen validated bindings; mutable recovery facts are checked on every parse.
+
+Defaults:
+
+- An absent overlay means no incident, following the existing additive reader convention; schema and generator versions are unchanged.
+- Keep sixteen observation records, each with a bounded source name and time, because stage 1 needs bounded provenance rather than an event log.
+- Retain the resolved row with a single completion timestamp, because its independent outcomes and source remain available without another ownership table.
+- Restore launch custody on death while preserving live committed handovers, because the existing checkpoint governs commander loss and the world retains settled outcomes.
+
+`tests/missing-shipment-save.test.ts` exercises the real serializer/parser, pre-feature fixture, scheduled loss, cross-galaxy custody, partial and complete settlement, malformed data, detached serialization, return voyages, failed commit/retry, stale transactions and death restore. The existing save-restore model accepts an optional incident scenario and replays failed-write and lost-acknowledgement traces through its real SaveStore events.
+
+Verification logs are outside the repository under `/tmp/node1430-*`. The save browser probe now seeds a genuine generated voyage, writes through the real envelope and IndexedDB, reloads the game and reads partial recovery back. Its old-commander arm requires a playable boot with an absent overlay. The local run is subject to the shared probe lock; the delivery report distinguishes a completed probe from NOT RUN. Sage and the final browser suite belong to the supervisor's PR/review stage under this worker's operating contract.
+
+This is persistence infrastructure, not a major player-visible change under `src/changelog.ts`, so no public changelog entry is added.
+
+Local browser result: `PROBE_LOCK_WAIT_MS=1000 npm run probe:one -- save` exited 75 (`NOT RUN`). PID 3401 was confirmed to be a live `node scripts/probe-all.mjs` process holding `/tmp/seelite-probe.lock` for another worktree. The initial attempt waited over four minutes before being stopped; the lock was not removed or bypassed. The supervisor still owes execution of the extended save probe.
+
+Final host verification: `npm test` passed 9,119 tests across 546 files (153 snapshots, zero failures). The new file passed all 22 tests. Typecheck, build, formatting, affected-file ESLint and launcher wiring passed. Probe selection fell back to all contracts because TypeSafe was unavailable for an ambiguous production change; this worker did not run the full browser suite, in accordance with its operating contract.

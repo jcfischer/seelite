@@ -180,7 +180,17 @@ export interface ModelResult {
 	readonly violations: readonly Violation[];
 }
 
-type Summary = { credits: number; txSeq: number; dockedAt: string | null };
+type Summary = {
+	credits: number;
+	txSeq: number;
+	dockedAt: string | null;
+	shipment?: string;
+};
+
+export interface SaveModelScenario {
+	initial: () => SaveEnvelope;
+	commitWorld: (world: SaveEnvelope["world"]) => SaveEnvelope["world"];
+}
 
 type PendingWrite = {
 	kinds: SaveRecordKind[];
@@ -223,6 +233,13 @@ type StoreInternals = {
 };
 
 const summarize = (record: SaveEnvelope): Summary => ({
+	...(record.world.galaxies.some((g) => g.missingShipment)
+		? {
+				shipment: JSON.stringify(
+					record.world.galaxies.map((g) => g.missingShipment?.items),
+				),
+			}
+		: {}),
 	credits: record.commander.state.credits,
 	txSeq: record.commander.txSeq ?? 0,
 	dockedAt: record.commander.dockedAt,
@@ -322,7 +339,11 @@ class Run {
 		buysHeld: 0,
 	};
 
-	constructor(bounds: ModelBounds) {
+	constructor(
+		bounds: ModelBounds,
+		readonly scenario?: SaveModelScenario,
+	) {
+		if (scenario) this.state = scenario.initial();
 		this.bounds = bounds;
 		this.store = this.openStore();
 	}
@@ -495,7 +516,9 @@ class Run {
 			txSeq: this.state.commander.txSeq,
 			checkpoint: this.state.commander.dockedAt !== null,
 			apply: (envelope) => ({
-				world: envelope.world,
+				world: this.scenario
+					? this.scenario.commitWorld(envelope.world)
+					: envelope.world,
 				commander: {
 					...envelope.commander,
 					state: pay(envelope.commander.state, COMMIT_FEE),
@@ -524,6 +547,7 @@ class Run {
 					);
 				this.state = {
 					...this.state,
+					...(this.scenario ? { world: committed.world } : {}),
 					commander: {
 						...this.state.commander,
 						txSeq: committed.commander.txSeq,
@@ -621,7 +645,10 @@ class Run {
 		const live = this.rows.get("live");
 		let booted: SaveEnvelope;
 		try {
-			booted = live === undefined ? startEnvelope() : parseSave(live);
+			booted =
+				live === undefined
+					? (this.scenario?.initial() ?? startEnvelope())
+					: parseSave(live);
 		} catch (error) {
 			this.violate(
 				"committed-once",
@@ -910,8 +937,12 @@ const step = async (run: Run, event: Event) => {
 const enabledIn = (run: Run) =>
 	EVENTS.filter((e) => e.enabled(run)).map((e) => e.name);
 
-const replay = async (bounds: ModelBounds, trace: readonly string[]) => {
-	const run = new Run(bounds);
+const replay = async (
+	bounds: ModelBounds,
+	trace: readonly string[],
+	scenario?: SaveModelScenario,
+) => {
+	const run = new Run(bounds, scenario);
 	for (const name of trace) {
 		const event = EVENTS.find((e) => e.name === name) as Event;
 		await step(run, event);
@@ -927,9 +958,10 @@ const replay = async (bounds: ModelBounds, trace: readonly string[]) => {
  */
 export async function checkSaveRestoreModel(
 	bounds: ModelBounds,
+	scenario?: SaveModelScenario,
 ): Promise<ModelResult> {
 	return exploreBreadthFirst({
-		replay: (path) => replay(bounds, path),
+		replay: (path) => replay(bounds, path, scenario),
 		enabled: enabledIn,
 		fingerprint: (run) => run.fingerprint(),
 		found: (run) => run.found,
@@ -943,4 +975,17 @@ export function describeViolation(v: Violation): string {
 		v.invariant + ": " + v.detail,
 		...v.trace.map((name, i) => "  " + (i + 1) + ". " + name),
 	].join("\n");
+}
+
+/** Runs a named failure or restore trace through the same model events. */
+export async function checkSaveRestoreTrace(
+	bounds: ModelBounds,
+	trace: readonly string[],
+	scenario: SaveModelScenario,
+) {
+	const run = await replay(bounds, trace, scenario);
+	return {
+		violations: run.found.map((v) => ({ ...v, trace })),
+		observed: run.observed,
+	};
 }
