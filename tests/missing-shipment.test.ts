@@ -11,6 +11,7 @@ import {
 	clearOfBodies,
 	lossPoint,
 	missingShipmentCargo,
+	poseMatchesBinding,
 	replayMissingShipment,
 	selectMissingShipment,
 } from "../src/missing-shipment";
@@ -24,6 +25,20 @@ const roster = buildHaulerPlans(galaxy, record.index, get)
 	.filter((p) => p.vocation === "local")
 	.map((p) => ({ actor: p.actor, instance: 0 }));
 const input = { galaxy: 0, record, roster, searchStartAtS: 0 };
+
+test("only the bound voyage, departure, destination and approach match", () => {
+	const binding = selectMissingShipment(input)!;
+	const actor = roster.find((p) => p.actor.key === binding.key)!.actor;
+	const pose = replayMissingShipment(record, actor, binding, binding.lossAtS);
+	expect(poseMatchesBinding(pose, binding)).toBe(true);
+	for (const changed of [
+		{ visitAwayOrdinal: binding.voyage + 1 },
+		{ visitDepartureAtS: binding.scheduledDepartureAtS + 1 },
+		{ destinationStationId: "station-trade" },
+		{ phase: "parked-home" as const },
+	])
+		expect(poseMatchesBinding({ ...pose, ...changed }, binding)).toBe(false);
+});
 
 test("binds a real generated Machinery voyage and repeats without mutation", () => {
 	const before = JSON.stringify(input);

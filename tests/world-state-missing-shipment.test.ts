@@ -56,3 +56,5 @@ test("the world round trips an incident and leaves an absent one absent", () => 
 	);
 	expect("missingShipment" in read.galaxies[1]).toBe(false);
 });
+
+import "./missing-shipment-loss.test";

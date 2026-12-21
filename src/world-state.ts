@@ -1403,7 +1403,7 @@ export function reserveMissingShipment(
 		roster,
 		searchStartAtS: world.gameTime,
 	});
-	if (!shipment || shipment.lossAtS <= world.gameTime) return world;
+	if (!shipment) return world;
 	const { lossPos: _lossPos, ...binding } = shipment;
 	const galaxies = world.galaxies.slice();
 	galaxies[record.galaxy] = {
@@ -1441,15 +1441,12 @@ function boundVoyagePose(
 		return undefined;
 	const galaxy = generateGalaxy(world.seed, b.galaxy);
 	const record = galaxy.systems[b.system];
-	const contents = new Map<number, ReturnType<typeof generateContents>>();
-	const actor = buildHaulerPlans(galaxy, b.system, (i) => {
-		let value = contents.get(i);
-		if (!value) {
-			value = generateContents(galaxy.systems[i]);
-			contents.set(i, value);
-		}
-		return value;
-	}).find((p) => p.actor.key === b.key)?.actor;
+	const contents: Record<number, ReturnType<typeof generateContents>> = {};
+	const actor = buildHaulerPlans(
+		galaxy,
+		b.system,
+		(i) => (contents[i] ??= generateContents(galaxy.systems[i])),
+	).find((p) => p.actor.key === b.key)?.actor;
 	if (!actor) return undefined;
 	const pose = projectSystemTrafficAuthority({
 		record,
@@ -1471,7 +1468,7 @@ function settleShipmentLoss(
 		return world;
 	const b = row.binding;
 	const voyage = boundVoyagePose(world, env, b);
-	const galaxies = world.galaxies.slice();
+	const galaxies = [...world.galaxies];
 	if (!voyage || (guard && !guard(b, voyage.pose.pos))) {
 		const { missingShipment: _row, ...without } = env;
 		galaxies[galaxyIndex] = without;
@@ -1519,15 +1516,11 @@ export const advanceTo = (
 				if (due > world.gameTime && due <= t) boundaries.add(due);
 	for (const env of world.galaxies) {
 		const row = env.missingShipment;
-		if (
-			row?.phase === "scheduled" &&
-			row.binding.lossAtS >= world.gameTime &&
-			row.binding.lossAtS <= t
-		)
-			boundaries.add(row.binding.lossAtS);
+		if (row?.phase === "scheduled") boundaries.add(row.binding.lossAtS);
 	}
 	let current = world;
 	for (const at of [...boundaries].sort((a, b) => a - b)) {
+		if (at < world.gameTime || at > t) continue;
 		current = { ...current, gameTime: at };
 		current = settleRefineriesTo(current, at);
 		if (settler) current = settler(current, at);
@@ -1550,9 +1543,8 @@ export const advanceTo = (
 			...current,
 			galaxies: current.galaxies.map((env) => materializeDue(env, at).envelope),
 		};
-		if (at > world.gameTime)
-			for (const env of current.galaxies)
-				current = settleShipmentLoss(current, env.galaxyIndex, lossGuard);
+		for (const env of current.galaxies)
+			current = settleShipmentLoss(current, env.galaxyIndex, lossGuard);
 	}
 	return current;
 };

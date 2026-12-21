@@ -54,10 +54,10 @@ const named = (v: unknown) =>
 const between = (v: unknown, from: number, to: number): v is number =>
 	typeof v === "number" && v >= from && v <= to;
 
-function parseLoss(
+function parseLossPosition(
 	raw: unknown,
 	phase: MissingShipmentRow["phase"],
-): MissingShipmentRow["loss"] {
+): NonNullable<MissingShipmentRow["loss"]>["pos"] | undefined {
 	if (raw === undefined) return undefined;
 	const loss = object(raw, ["pos", "damage", "observation"]);
 	const pos = object(loss.pos, ["x", "y", "z"]);
@@ -66,15 +66,10 @@ function parseLoss(
 		phase !== "lost" ||
 		loss.damage !== "pirate" ||
 		observation.complete !== false ||
-		observation.attacker !== "unidentified" ||
-		![pos.x, pos.y, pos.z].every(Number.isFinite)
+		observation.attacker !== "unidentified"
 	)
 		return fail();
-	return {
-		pos: { x: pos.x, y: pos.y, z: pos.z },
-		damage: "pirate",
-		observation: { complete: false, attacker: "unidentified" },
-	};
+	return { x: pos.x, y: pos.y, z: pos.z };
 }
 
 const ITEM_FIELDS = {
@@ -195,15 +190,15 @@ export function parseMissingShipment(
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
 	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
-	const loss = parseLoss(r.loss, r.phase);
+	const lossPos = parseLossPosition(r.loss, r.phase);
 	validateOnce(
 		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss]),
 		() => {
 			const projected = checkFlownBinding(b, seed, galaxyIndex, r.boundAtS);
 			if (
-				loss &&
+				lossPos &&
 				(["x", "y", "z"] as const).some(
-					(axis) => loss.pos[axis] !== projected.lossPos[axis],
+					(axis) => lossPos[axis] !== projected.lossPos[axis],
 				)
 			)
 				return fail();
