@@ -14,7 +14,7 @@ to approach from any angle.
 
 This is a proposal. The [work graphs](../work-graph-maps.md) own decisions and
 status. Rendering belongs on map #1. A change to what an observed event means
-for a mission belongs on #460. No performance estimates below have been measured.
+for the story belongs on #460. No performance estimates below have been measured.
 
 ## What to borrow from Deep Orbit
 
@@ -31,7 +31,7 @@ under the [asset policy](../stack-and-assets.md).
 | [Crew Airlock](https://github.com/Freesoul1982/deep-orbit-ghost-fleet-prompt/blob/main/references/03-Crew-Airlock.png) | Repeated door frames and patches of sunlight establish depth. A few ordinary objects suggest interrupted work. | Show a partly serviced panel or a parked maintenance cart outside the flight path. |
 | [Data Core Recovery](https://github.com/Freesoul1982/deep-orbit-ghost-fleet-prompt/blob/main/references/04-Data-Core-Recovery.png) | Bright fins, dark mounting gaps and different metal finishes separate tightly packed parts. | Give machinery contact shadows and bevels where highlights can catch. |
 | [Habitat Ring](https://github.com/Freesoul1982/deep-orbit-ghost-fleet-prompt/blob/main/references/05-Habitat-Ring.png) | A curved canopy, planted spaces and familiar objects establish habitation. | Try a narrow glazed garden visible from a passing ship where the station role warrants it. |
-| [Cryogenic Archive](https://github.com/Freesoul1982/deep-orbit-ghost-fleet-prompt/blob/main/references/06-Cryogenic-Archive.png) | A single open pod breaks a long repeated pattern. | Let one dark window bank or a replacement panel stand out against a regular facade. |
+| [Cryogenic Archive](https://github.com/Freesoul1982/deep-orbit-ghost-fleet-prompt/blob/main/references/06-Cryogenic-Archive.png) <!-- glossary-ignore: Archive --> | A single open pod breaks a long repeated pattern. | Let one dark window bank or a replacement panel stand out against a regular facade. |
 | [Hull Breach](https://github.com/Freesoul1982/deep-orbit-ghost-fleet-prompt/blob/main/references/07-Hull-Breach.png) | A dark torn edge frames a thin sunrise and a distant aurora. | Use negative space and a restrained planetary limb to separate near structure from orbit. |
 | [Drone Upgrade](https://github.com/Freesoul1982/deep-orbit-ghost-fleet-prompt/blob/main/references/08-Drone-Upgrade.png) | A caged lamp lights tools, worn fixtures and instruments within reach. | Give cockpit light a visible source and wear a plausible cause. |
 

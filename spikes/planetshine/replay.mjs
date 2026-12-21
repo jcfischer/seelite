@@ -216,16 +216,15 @@ try {
 				seek(nightTime);
 				const lateral = dock.basis.up;
 				const passOffset = body.radiusKm * 2;
+				const passStart = add(
+					add(body.pos, lateral, passOffset),
+					dock.axis,
+					0.12,
+				);
 				position(
-					add(add(body.pos, lateral, passOffset), dock.axis, 0.12),
+					passStart,
 					add(g.stationVelocity(station.id), dockNose, 0.08),
-					unit(
-						add(
-							body.pos,
-							add(add(body.pos, lateral, passOffset), dock.axis, 0.12),
-							-1,
-						),
-					),
+					unit(add(body.pos, passStart, -1)),
 					dock.axis,
 				);
 				await measure("safe-close-pass", () => g.step(dt));

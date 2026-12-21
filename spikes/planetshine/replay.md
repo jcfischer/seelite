@@ -82,3 +82,10 @@ so the JSON preserves its status and reason without publishing a GPU time.
 Navigation through boot and sky readiness took 28.27–31.45 s on high and
 28.63–30.57 s on low. The browser's resource timing buffer filled during
 boot, so the transfer bytes in the JSON are a lower bound.
+
+The eclipsed approach is a zero-planetshine control for slot and instrument
+readability. The phase angle at the parent is about 154°, where the station
+study's visible-cap integral is already zero. A future reflected-light
+comparison needs an additional matched Coriolis approach with an illuminated
+portion of the parent visible from the station. Keep this eclipse capture as
+the control.
