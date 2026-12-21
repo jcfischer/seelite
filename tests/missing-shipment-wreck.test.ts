@@ -4,7 +4,8 @@ import { derelictNextLossAt, derelictSlots } from "../src/derelict-slots";
 import { tetherPose } from "../src/derelict";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { applyHoldEvent } from "../src/holdings";
+import { applyHoldEvent, type Holdings } from "../src/holdings";
+import { bindSalvage } from "../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { migrateEquipment } from "../src/loadout";
 import { liveDerelicts, wreckContact } from "../src/long-range-scanner";
@@ -13,8 +14,11 @@ import {
 	missingShipmentReading,
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
-import { emptyRequests } from "../src/requests";
+import { STOCK_SCOOP } from "../src/raider-wreck";
+import { emptyRequests, requestAction } from "../src/requests";
+import { salvageTargetsOf } from "../src/salvage-jobs";
 import { newCommander } from "../src/station-commerce";
+import { cueReading } from "../src/scanner-view";
 import { sweepSources } from "../src/system-sweep";
 import { generateContents, placeBodies } from "../src/system";
 import { makeSystem } from "../src/sim";
@@ -23,12 +27,14 @@ import { add, length, sub, v3 } from "../src/vec3";
 import {
 	advanceTo,
 	effectiveCarrier,
+	materializeDerelict,
 	newWorld,
 	parseWorld,
 	reserveMissingShipment,
 	serializeWorld,
 	type WorldState,
 } from "../src/world-state";
+import { boardContext } from "./helpers/job-board";
 
 const record = generateGalaxy(47, 0).systems[2];
 const galaxy = generateGalaxy(47, 0);
@@ -80,6 +86,23 @@ const identify = (
 };
 const reload = (world: WorldState) =>
 	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
+
+test("the cue keeps the selected wreck's tethers over a closer reading", () => {
+	const near = { key: "2:derelict-0", km: 3, signal: {} };
+	const lostReading = {
+		key: "2:missing-freighter",
+		km: 8,
+		signal: {},
+		observed: ["Flight recorder"],
+	};
+	const far = { key: "2:derelict-1", km: 40, signal: {}, observed: undefined };
+	const hidden = { key: "2:derelict-2", km: 1, signal: null };
+	const all = [far, lostReading, near, hidden];
+	expect(cueReading(all, "2:missing-freighter")).toBe(lostReading);
+	expect(cueReading(all, null)).toBe(near);
+	expect(cueReading(all, "2:derelict-1")).toBe(near);
+	expect(cueReading([hidden], null)).toBeUndefined();
+});
 
 test("hidden: nothing is projected before the loss, and nothing is named before a flown identification", () => {
 	expect(wreck(reserved)).toBeNull();
@@ -204,7 +227,7 @@ test("recovered tethers leave the scene, and the completed wreck is gone", () =>
 test("a nearby unrelated salvage job cannot claim the wreck", () => {
 	const slot = derelictSlots(record.index, record.government)[0].key;
 	const at = derelictNextLossAt(record.seed, slot, lossAtS) + 1;
-	const world = advanceTo(lost, at);
+	const world = materializeDerelict(advanceTo(lost, at), 0, slot, at);
 	const salvage = liveDerelicts(world, system, at);
 	expect(salvage.map((w) => w.key)).toContain(slot);
 	expect(salvage.map((w) => w.key)).not.toContain("2:missing-freighter");
@@ -214,6 +237,60 @@ test("a nearby unrelated salvage job cannot claim the wreck", () => {
 			r.id.includes("missing-freighter"),
 		),
 	).toBe(false);
+
+	const posting = makeSystem(record, at);
+	const target = salvageTargetsOf(world, posting, at).find(
+		(t) => t.slotKey === slot,
+	)!;
+	const station = posting.contents.stations.find(
+		(s) => carrierKey(record.index, s.localCarrierId) === target.homeStationKey,
+	)!;
+	const offer = bindSalvage({
+		...boardContext(galaxy.systems, record, station),
+		gameTimeMin: at / 60,
+		salvageTargets: [target],
+		holdT: 200,
+	})[0];
+	if (offer.operand.kind !== "salvage") throw new Error("not a salvage offer");
+	const { containerIndex } = offer.operand;
+	const holdings: Holdings = {
+		commander: newCommander("courier"),
+		requests: requestAction(emptyRequests(), [offer], "accept", offer.id, {
+			now: at,
+			docked: offer.requester,
+			cargo: {},
+			holdRoomT: 200,
+			holdCapacityT: 200,
+			standing: "clean",
+			equipment: [],
+		}).state,
+		ladders: emptyLadderRecord(),
+		ladderPending: emptyPending(),
+	};
+	expect(holdings.requests.byId[offer.id].status).toBe("accepted");
+	const incident = wreck(world)!;
+	const scoop = (key: typeof slot, instanceOrdinal: number, index: number) => {
+		const tether = tetherPose(incident.pose, index);
+		return applyHoldEvent(holdings, world, {
+			kind: "wreck-scoop",
+			gear: STOCK_SCOOP,
+			bankE: 100,
+			galaxyIndex: 0,
+			key,
+			instanceOrdinal,
+			containerIndex: index,
+			at,
+			container: tether,
+			ship: tether,
+		});
+	};
+	for (let i = 0; i < incident.row.containers.length; i++) {
+		expect(() => scoop(incident.key, incident.row.instanceOrdinal, i)).toThrow(
+			"is not a derelict slot",
+		);
+	}
+	const control = scoop(slot, target.instanceOrdinal, containerIndex);
+	expect(control.holdings.requests).not.toEqual(holdings.requests);
 });
 
 test("the wreck belongs to its own system and galaxy only", () => {

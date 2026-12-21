@@ -978,7 +978,7 @@ import {
 } from "./relief-bands";
 import { sceneRenderEligible } from "./render-eligibility";
 import { salvageBoardKey, salvageTargetsOf } from "./salvage-jobs";
-import type { WreckCue } from "./scanner-view";
+import { cueReading, type WreckCue } from "./scanner-view";
 import { COCKPIT_FOV_DEG, SettingsStore, VOLUME_KEY } from "./settings";
 import type { SettingsPanelHandle } from "./settings-panel";
 import {
@@ -15984,9 +15984,7 @@ class Game {
 	}
 	private wreckCue(): WreckCue | null {
 		if (this.dock.phase === "docked") return null;
-		const w = this.wreckReadings()
-			.filter((w) => w.signal || ("observed" in w && w.observed))
-			.sort((a, b) => a.km - b.km)[0];
+		const w = cueReading(this.wreckReadings(), this.targetId);
 		if (!w) return null;
 		const dir = directionTo(this.world.ship.pos, w.pose.pos);
 		return {
