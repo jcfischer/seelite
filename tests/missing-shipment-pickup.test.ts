@@ -167,3 +167,18 @@ test("every physical refusal preserves both sides", () => {
 			expect(result.holdings).toBe(h);
 		}
 });
+
+test("the incident projection keeps data visible without selling or weighing it", () => {
+	const h = pilot(20);
+	const result = pickup(h, initial, 2);
+	const hold = holdSummary(h.commander, h.requests, result.world);
+	expect(hold.usedT).toBe(20);
+	expect(hold.lines.find((l) => l.owner === "requester")).toMatchObject({
+		amount: 0,
+		sellable: false,
+	});
+	expect(hold.lines.find((l) => l.owner === "requester")!.goodName).toContain(
+		"identification damaged",
+	);
+	expect(result.signals.wreckScoop).toMatchObject({ tonnes: 0, data: true });
+});
