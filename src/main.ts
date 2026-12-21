@@ -18967,6 +18967,34 @@ class Game {
 		this.focalPx = focalPx(this.renderer.getSize(new THREE.Vector2()).y, fov);
 	}
 
+	private updateStationPlanetshine(
+		station: StationMesh,
+		body: Body,
+		starPos?: Vec3,
+	) {
+		const light = station.planetshine;
+		if (!light) return;
+		const gain = import.meta.env.DEV
+			? this.coriolisPlanetshineGain
+			: CORIOLIS_PLANETSHINE_GAIN;
+		const hostId = stationHostIdOf(this.world.system, body.id);
+		const parent = hostId && this.world.system.byId.get(hostId);
+		if (!gain || !starPos || !parent || !parent.appearance) {
+			light.update(null, 0);
+			return;
+		}
+		const disk = parentDiskLight(
+			body.pos,
+			{
+				pos: parent.pos,
+				radiusKm: parent.radiusKm,
+				surface: parent.appearance.surface,
+			},
+			starPos,
+		);
+		light.update(disk, gain);
+	}
+
 	/**
 	 * Place everything relative to the camera, and draw.
 	 *
@@ -19254,26 +19282,7 @@ class Game {
 			// timing.
 			const station = this.stationVisuals.get(body.id);
 			if (station) {
-				if (station.planetshine) {
-					const hostId = stationHostIdOf(this.world.system, body.id);
-					const parent = hostId && this.world.system.byId.get(hostId);
-					const gain = import.meta.env.DEV
-						? this.coriolisPlanetshineGain
-						: CORIOLIS_PLANETSHINE_GAIN;
-					const disk =
-						gain && star && parent && parent.appearance
-							? parentDiskLight(
-									body.pos,
-									{
-										pos: parent.pos,
-										radiusKm: parent.radiusKm,
-										surface: parent.appearance.surface,
-									},
-									starPos,
-								)
-							: null;
-					station.planetshine.update(disk, gain);
-				}
+				this.updateStationPlanetshine(station, body, star?.pos);
 				const spinner = station.spinner;
 				// Detail and lights, from the same distance the layer above was
 				// chosen with and the same clock the pose is read at. A second

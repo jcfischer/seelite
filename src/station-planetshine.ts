@@ -5,6 +5,21 @@ import { applyStationKeyLight } from "./station-light";
 export const CORIOLIS_PLANETSHINE_GAIN = 5;
 
 const INDIRECT_END = "#include <lights_fragment_end>";
+const DECLARATIONS = `
+	uniform vec3 parentRays[4];
+	uniform vec3 parentTint;
+`;
+const PARENT_DIFFUSE = `
+	if (dot(parentTint, parentTint) > 0.0) {
+		vec3 parentNormal = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
+		float parentFlux = 0.0;
+		for (int ray = 0; ray < 4; ray++) {
+			parentFlux += max(0.0, dot(parentNormal, parentRays[ray]));
+		}
+		reflectedLight.indirectDiffuse += material.diffuseColor *
+			parentTint * parentFlux * RECIPROCAL_PI;
+	}
+`;
 
 /** Per-exterior uniforms. Base and late meshes share this binding within one station. */
 export class StationPlanetshine {
@@ -28,59 +43,44 @@ export class StationPlanetshine {
 		else this.tint.set(0, 0, 0);
 	}
 
-	bind(root: THREE.Object3D) {
-		const bindMaterial = (source: THREE.Material) => {
-			if (
-				!(source instanceof THREE.MeshStandardMaterial) ||
-				source.emissive.getHex() !== 0 ||
-				source.emissiveMap
-			)
-				return source;
-			let own = this.materials.get(source);
-			if (!own) {
-				own = source.clone();
-				own.userData = {};
-				applyStationKeyLight(own);
-				const previous = own.onBeforeCompile.bind(own);
-				const key = own.customProgramCacheKey();
-				own.onBeforeCompile = (shader, renderer) => {
-					previous(shader, renderer);
-					if (shader.fragmentShader.split(INDIRECT_END).length !== 2)
-						throw new Error(
-							"Coriolis material lost three's indirect light splice",
-						);
-					shader.uniforms.parentRays = { value: this.rays };
-					shader.uniforms.parentTint = { value: this.tint };
-					shader.fragmentShader = `
-						uniform vec3 parentRays[4];
-						uniform vec3 parentTint;
-						${shader.fragmentShader.replace(
-							INDIRECT_END,
-							`${INDIRECT_END}
-							if (dot(parentTint, parentTint) > 0.0) {
-								vec3 parentNormal = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
-								float parentFlux = 0.0;
-								for (int ray = 0; ray < 4; ray++) {
-									parentFlux += max(0.0, dot(parentNormal, parentRays[ray]));
-								}
-								reflectedLight.indirectDiffuse += material.diffuseColor *
-									parentTint * parentFlux * RECIPROCAL_PI;
-							}
-						`,
-						)}
-					`;
-				};
-				own.customProgramCacheKey = () => `${key}|coriolis-planetshine`;
-				this.materials.set(source, own);
-			}
-			return own;
+	private materialFor(source: THREE.Material) {
+		if (
+			!(source instanceof THREE.MeshStandardMaterial) ||
+			source.emissive.getHex() !== 0 ||
+			source.emissiveMap
+		)
+			return source;
+		const existing = this.materials.get(source);
+		if (existing) return existing;
+		const own = source.clone();
+		own.userData = {};
+		applyStationKeyLight(own);
+		const previous = own.onBeforeCompile.bind(own);
+		const key = own.customProgramCacheKey();
+		own.onBeforeCompile = (shader, renderer) => {
+			previous(shader, renderer);
+			if (shader.fragmentShader.split(INDIRECT_END).length !== 2)
+				throw new Error("Coriolis material lost three's indirect light splice");
+			shader.uniforms.parentRays = { value: this.rays };
+			shader.uniforms.parentTint = { value: this.tint };
+			shader.fragmentShader =
+				DECLARATIONS +
+				shader.fragmentShader.replace(
+					INDIRECT_END,
+					`${INDIRECT_END}\n${PARENT_DIFFUSE}`,
+				);
 		};
+		own.customProgramCacheKey = () => `${key}|coriolis-planetshine`;
+		this.materials.set(source, own);
+		return own;
+	}
 
+	bind(root: THREE.Object3D) {
 		root.traverse((obj) => {
 			if (!(obj instanceof THREE.Mesh)) return;
 			obj.material = Array.isArray(obj.material)
-				? obj.material.map(bindMaterial)
-				: bindMaterial(obj.material);
+				? obj.material.map((source) => this.materialFor(source))
+				: this.materialFor(obj.material);
 		});
 	}
 }

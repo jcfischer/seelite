@@ -1,4 +1,3 @@
-import type { StationPlanetshine } from "./station-planetshine";
 /**
  * The three silhouettes (`station-types.md` §7), built procedurally at load.
  *
@@ -74,6 +73,7 @@ import { mutePaint } from "./surface";
 import { EMISSIVE_CEILING } from "./light-rig";
 import { appendRing, cutRing, ringTriangles } from "./face-cut";
 import { type ApertureCut, type Ring, boxProjectUVs, hullLoft } from "./loft";
+import type { StationPlanetshine } from "./station-planetshine";
 import { buildAsteroid } from "./station-surface";
 import {
 	STATION_GEOMETRY,

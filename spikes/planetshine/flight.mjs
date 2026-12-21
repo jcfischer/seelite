@@ -60,7 +60,7 @@ async function open(url) {
 	);
 	await bootedGame(page, 120000);
 	const renderer = await assertPlayersRenderer(page, "Coriolis planetshine");
-	await page.evaluate(async () => {
+	await page.evaluate(async (litTime) => {
 		const g = window.__seelite;
 		g.clockHeld = true;
 		const sim = await import("/src/sim.ts");
@@ -136,14 +136,22 @@ async function open(url) {
 			};
 		};
 		window.flight1498 = { g, sim, bodies, place, frame, state };
+		place(litTime, 2.6);
+		g.render(0);
 		const limit = performance.now() + 120000;
-		while (!g.modelsSettled() || !g.environmentMap) {
+		const station = g.stationVisuals.get(bodies().entry.id);
+		while (
+			!g.modelsSettled() ||
+			!station?.lateDetail?.attached ||
+			!g.environmentMap
+		) {
+			if (station?.lateDetail?.failure) throw station.lateDetail.failure;
 			if (performance.now() > limit)
 				throw new Error("Local flight models did not settle");
 			await frame();
 		}
 		await g.whenSkyReady();
-	});
+	}, litTime);
 	const lifecycle = await page.context().newCDPSession(page);
 	return { page, renderer, lifecycle };
 }
@@ -250,15 +258,6 @@ try {
 	browser = await launchChromium();
 	const head = await open(origin);
 	const { page } = head;
-	await page.waitForFunction(
-		() => {
-			const { g, bodies } = window.flight1498;
-			const station = g.stationVisuals.get(bodies().entry.id);
-			return station?.lateDetail?.attached;
-		},
-		undefined,
-		{ timeout: 120000 },
-	);
 	const gain = await page.evaluate(
 		() => window.flight1498.g.coriolisPlanetshineGain,
 	);
@@ -348,26 +347,53 @@ try {
 		rayLength(distant) > 0 && rayLength(distant) < rayLength(normal) / 50,
 	);
 
+	verification.noParentFixture = await page.evaluate(
+		({ litTime, gain }) => {
+			const { g, place, bodies } = window.flight1498;
+			g.coriolisPlanetshineGain = gain;
+			place(litTime, 2.6);
+			const { entry, body } = bodies();
+			const station = g.stationVisuals.get(entry.id);
+			const star = g.world.system.byId.get("star");
+			g.updateStationPlanetshine(
+				station,
+				{ ...body, id: "test-no-parent" },
+				star.pos,
+			);
+			const binding = station.planetshine;
+			return {
+				tint: binding.tint.toArray(),
+				rays: binding.rays.map((ray) => ray.toArray()),
+			};
+		},
+		{ litTime, gain },
+	);
+	assert.equal(rayLength(verification.noParentFixture), 0);
+	assert.deepEqual(verification.noParentFixture.tint, [0, 0, 0]);
 	verification.systemChange = await page.evaluate(async () => {
-		const { g, sim, bodies, frame } = window.flight1498;
+		const { g, sim, place, state, bodies, frame } = window.flight1498;
 		const old = g.stationVisuals.get(bodies().entry.id).planetshine;
-		sim.jumpWorldTo(g.world, g.world.galaxy.systems[0]);
+		sim.jumpWorldTo(g.world, g.world.galaxy.systems[8]);
 		g.rebuildSystem();
 		await frame();
 		const { entry, parent } = bodies();
 		const fresh = g.stationVisuals.get(entry.id).planetshine;
+		const start = g.world.gameTime;
+		for (let t = start; t < start + 100000; t += 100) {
+			place(t, 2.6);
+			if (state().phaseCosine > 0.5) break;
+		}
+		g.render(0);
 		return {
-			system: g.world.system.record.index,
 			newBinding: fresh !== old,
 			host: parent?.id ?? null,
-			tint: fresh.tint.toArray(),
-			rays: fresh.rays.map((ray) => ray.toArray()),
+			sample: state(),
 		};
 	});
-	assert.equal(verification.systemChange.host, null);
+	assert.equal(verification.systemChange.sample.system, 8);
 	assert.ok(verification.systemChange.newBinding);
-	assert.equal(rayLength(verification.systemChange), 0);
-	assert.deepEqual(verification.systemChange.tint, [0, 0, 0]);
+	assert.ok(verification.systemChange.host);
+	assert.ok(rayLength(verification.systemChange.sample) > 0);
 	await writeFile(
 		resolve(out, "verification.json"),
 		JSON.stringify(verification, null, 2),
