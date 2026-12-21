@@ -42,3 +42,9 @@ The voyage-law version suggestion is declined for this slice. There is no change
 Round 2 selection reached 136 contracts through dependencies. The required save-only probe returned exit 75 (`NOT RUN`) after the shared lock wait; PID 3401 in worktree `seelite-1490` still held it. No browser pass is claimed. Log: `/tmp/node1430-round2-probe.log`.
 
 Round 2 host verification: the single full `npm test` run passed all 9,124 tests across 546 files, with 153 snapshots and zero failures (858.44 seconds). Build (including typecheck and distribution size check), affected-file ESLint, formatting and `git diff --check` passed. Logs: `/tmp/node1430-round2-full.log` and `/tmp/node1430-round2-build.log`.
+
+## CI mutation pass
+
+The changed-line mutation jobs failed on 118 survivors. The parser now relies on the exact leg and loss-point comparison for the time ordering, voyage, system seed, system name and replayed pose, so the separate checks of those are gone. A leg with no lawful cargo is refused explicitly. `tests/missing-shipment-state.test.ts` and `tests/world-state-missing-shipment.test.ts` cover the parser and the world wiring; the first also shortens each mutant's test run.
+
+Local `npm run test:mutation:changed`: 3 files, 327 mutants, 0 survivors. `npm run probe:one -- save` passed on the hardware renderer (342.9 s), which supersedes the `NOT RUN` results above. It covers that probe only.
