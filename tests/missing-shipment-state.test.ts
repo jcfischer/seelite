@@ -292,6 +292,9 @@ test("the binding must name a voyage a local freighter flies", () => {
 		r.binding.voyage = -1;
 	});
 	refuses((r) => {
+		r.binding.direction = "return";
+	});
+	refuses((r) => {
 		r.binding.tonnes++;
 	});
 	refuses((r) => {
