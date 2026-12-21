@@ -1531,8 +1531,8 @@ export const shortageDueAtS = (b: MissingShipmentRow["binding"]) =>
 	Math.max(b.arrivalAtS, b.lossAtS);
 
 /** True while a lost shipment has yet to reach its destination's market. */
-export const shortagePending = (row: MissingShipmentRow | undefined) =>
-	row !== undefined && row.marketAppliedAtS === undefined;
+export const shortagePending = (row: MissingShipmentRow) =>
+	row.marketAppliedAtS === undefined;
 
 function settleShipmentShortage(
 	world: WorldState,
@@ -1579,10 +1579,9 @@ export const advanceTo = (
 		for (const row of Object.values(env.objective))
 			for (const due of objectiveBoundaryTimes(row))
 				if (due > world.gameTime && due <= t) boundaries.add(due);
-	for (const { missingShipment: row } of world.galaxies) {
+	for (const env of world.galaxies) {
+		const row = env.missingShipment;
 		if (row?.phase === "scheduled") boundaries.add(row.binding.lossAtS);
-		if (row && shortagePending(row))
-			boundaries.add(shortageDueAtS(row.binding));
 	}
 	let current = world;
 	for (const at of [...boundaries].sort((a, b) => a - b)) {
