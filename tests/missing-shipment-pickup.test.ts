@@ -1,3 +1,5 @@
+import { scoopShipmentItem } from "../src/derelict-salvage";
+import { shipmentHeldItems } from "../src/missing-shipment-hold";
 import { marketStationOf } from "../src/market";
 import { carrierKey } from "../src/carrier-key";
 import { TOP_RUNGS } from "../src/ladder";
@@ -229,4 +231,45 @@ test("market and hull changes count entrusted custody once and never sell it", (
 	expect(hull.commander.cargo.Food).toBe(18);
 	expect(commanderHold(hull.commander, entrustedT).usedT).toBe(20);
 	expect(entrustedTonnesAboard(h.requests, world)).toBe(2);
+});
+
+test("the scoop rejects stale and incomplete incident contacts", () => {
+	const h = pilot();
+	const w = missingShipmentWreck(initial, system, at)!;
+	const container = tetherPose(w.pose, 0);
+	const event = {
+		kind: "wreck-scoop" as const,
+		key: w.key,
+		galaxyIndex: 0,
+		instanceOrdinal: w.row.instanceOrdinal,
+		containerIndex: 0,
+		at,
+		container,
+		ship: container,
+		gear: STOCK_SCOOP,
+		bankE: 100,
+	};
+	for (const overrides of [
+		{ instanceOrdinal: event.instanceOrdinal + 1 },
+		{ containerIndex: 3 },
+		{ at: initial.galaxies[0].missingShipment!.binding.lossAtS - 1 },
+	]) {
+		const result = scoopShipmentItem(h, initial, { ...event, ...overrides })!;
+		expect(result.world).toBe(initial);
+		expect(result.holdings).toBe(h);
+	}
+	const withoutLoss = structuredClone(initial);
+	delete withoutLoss.galaxies[0].missingShipment!.loss;
+	expect(scoopShipmentItem(h, withoutLoss, event)!.world).toBe(withoutLoss);
+	const all = pickup(
+		h,
+		pickup(h, pickup(h, initial, 0).world, 1).world,
+		2,
+	).world;
+	expect(shipmentHeldItems(all).map((i) => i.label)).toEqual([
+		`Sealed survivor pod — ${initial.galaxies[0].missingShipment!.items.pod.name}`,
+		`Claimed ${initial.galaxies[0].missingShipment!.binding.good}`,
+		`Flight recorder — loss ${initial.galaxies[0].missingShipment!.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`,
+	]);
+	expect(shipmentHeldItems()).toEqual([]);
 });
