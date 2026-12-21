@@ -138,7 +138,7 @@ describe("the per-PR smoke gate", () => {
 		expect(gate.mode).toBe("smoke");
 		expect(gate.probes).toEqual([...SMOKE_PROBES].sort());
 		expect(gate.reason).toContain(
-			`full selector chose ${discovered.length} (all)`,
+			`the selector chose ${discovered.length} (all)`,
 		);
 	});
 

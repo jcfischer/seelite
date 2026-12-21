@@ -288,7 +288,7 @@ export function smokeGate(selection, changedFiles) {
 	return {
 		mode: "smoke",
 		probes: union(SMOKE_PROBES, changed),
-		reason: `Per-PR gate: smoke${changed.length ? ` plus the changed probe scripts ${changed.join(", ")}` : ""}; the full suite runs daily on origin/main. The full selector chose ${selection.probes.length} (${selection.mode}): ${selection.reason}`,
+		reason: `Per-PR gate: smoke${changed.length ? ` plus the changed probe scripts ${changed.join(", ")}` : ""}; the full suite runs daily on origin/main. Without the semantic judge, the selector chose ${selection.probes.length} (${selection.mode}): ${selection.reason}`,
 	};
 }
 
