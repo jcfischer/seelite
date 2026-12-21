@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courier · Planetshine</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../planetshine/study.css">
+<style>
+canvas{touch-action:none}
+body.clean{grid-template:100dvh / 1fr}
+.clean aside,.clean header,.clean footer{display:none}
+header,footer{color:#dbe6ec;text-shadow:0 1px 5px #030509,0 0 12px #030509}
+header{display:flex;justify-content:space-between}
+#edge{box-shadow:0 0 3px #000}
+#edge span{white-space:nowrap}
+section{margin:7px 0 14px}
+label:not([hidden]){margin-top:9px}
+input{margin:7px 0 3px}
+hr{margin:15px 0}
+a{color:var(--ice);font-size:12px}
+#power{color:var(--ice)}
+#status{background:#060b12e8;padding:16px}
+@media(max-width:800px){footer{bottom:7px}header{font-size:9px}}
+</style>
+<main>
+<header><span>Seelite &nbsp; / &nbsp; Courier</span><span id="power"></span></header>
+<div id="edge" hidden><span>Baseline</span><span>Planetshine</span></div>
+<div id="status">Loading courier…</div>
+
+</main>
+<aside>
+<small>Lighting study &nbsp; / &nbsp; 02</small>
+<h1>Cabin light</h1>
+Planetshine
+<section id="mode"><button>Off</button><button>Split</button><button aria-pressed="true">On</button></section>
+<label hidden id="wipeLabel">Split position<input id="wipe" type="range" min="10" max="90" value="50"></label>
+Parent world
+<section id="world"><button aria-pressed="true">Ocean</button><button>Desert</button><button>Ice</button></section>
+View
+<section id="view"><button aria-pressed="true">Pilot</button><button>Dash</button><button>Port</button><button>Wide</button></section>
+<label>Roll <output id="rollValue"></output><input id="roll" type="range" min="0" max="360" step="0.1" value="32"></label>
+<section><button id="spin" aria-pressed="false">Auto roll</button><button id="below">Below sill</button></section>
+<label>Longitude <output id="longitudeValue"></output><input id="longitude" type="range" min="0" max="360" value="210"></label>
+<label>Phase angle <output id="phaseValue"></output><input id="phase" type="range" min="0" max="180" value="18"></label>
+<label>Centre distance <output id="distanceValue"></output><input id="distance" type="range" max="12" step=".05"></label>
+<label>Art gain <output id="gainValue"></output><input id="gain" type="range" min="0" max="16" step=".1" value="8"></label>
+<section><button id="day">Day</button><button id="night">Night</button><button id="reset">Reset</button></section>
+<hr>
+<p>Drag to look. Hold <b>B</b> for baseline. Press <b>H</b> for a full view.</p><p>The instruments show fixed test readings.</p>
+<a href="../planetshine/">Compare the station study ↗</a>
+</aside>
+<script type="module" src="./viewer.ts"></script>
+</html>
