@@ -20,7 +20,9 @@ import { parseArgs, resolveOnly } from "../scripts/lib/probe-args.mjs";
 import {
 	PROBE_EXCLUSION_MAX,
 	selectProbes,
+	smokeGate,
 } from "../scripts/lib/probe-selection.mjs";
+import { SMOKE_PROBES } from "../scripts/lib/probe-contract-roots.mjs";
 import { createTypeSafeProbeJudge } from "../scripts/lib/typesafe-probe-judge.mjs";
 import { readTypeSafeApiKey } from "../scripts/lib/typesafe-key.mjs";
 import { probeRunnerEnvironment } from "../scripts/lib/probe-runner-env.mjs";
@@ -125,6 +127,51 @@ describe("the deterministic branches", () => {
 			expect(result.probes).toEqual(discovered);
 			expect(result.reason).toContain(file);
 		}
+	});
+});
+
+describe("the per-PR smoke gate", () => {
+	test("runs only smoke where the full selector would run every probe", async () => {
+		const full = await selectProbes({ changedFiles: ["src/main.ts"] });
+		expect(full.mode).toBe("all");
+		const gate = smokeGate(full, ["src/main.ts"]);
+		expect(gate.mode).toBe("smoke");
+		expect(gate.probes).toEqual([...SMOKE_PROBES].sort());
+		expect(gate.reason).toContain(
+			`full selector chose ${discovered.length} (all)`,
+		);
+	});
+
+	test("adds a probe script the diff changes to smoke", async () => {
+		const changed = ["src/main.ts", "scripts/probe-galaxy-map.mjs"];
+		const gate = smokeGate(
+			await selectProbes({ changedFiles: changed }),
+			changed,
+		);
+		expect(gate.probes).toEqual(
+			[...SMOKE_PROBES, "probe-galaxy-map.mjs"].sort(),
+		);
+		expect(gate.reason).toContain("probe-galaxy-map.mjs");
+	});
+
+	test("runs nothing when the full selector selects nothing", async () => {
+		const changed = ["docs/verification.md"];
+		const full = await selectProbes({ changedFiles: changed });
+		expect(full.probes).toEqual([]);
+		const gate = smokeGate(full, changed);
+		expect(gate.mode).toBe("none");
+		expect(gate.probes).toEqual([]);
+	});
+
+	test("the CLI prints the summary ranger parses", () => {
+		const child = spawnSync(
+			process.execPath,
+			["scripts/select-probes.mjs", "--smoke", "--changed-file", "src/main.ts"],
+			{ encoding: "utf8" },
+		);
+		expect(child.status).toBe(0);
+		expect(child.stdout).toContain("probe selection: smoke\n");
+		expect(child.stdout).toContain(`selected: ${SMOKE_PROBES.length}\n`);
 	});
 });
 

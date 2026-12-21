@@ -56,11 +56,25 @@ path-only evidence cannot run a PR gate.
 
 ## The full suite and split contracts
 
-`npm run probe:full` is for broad infrastructure changes or unresolved impact,
-before a release, and as a weekly regression check on the hardware machine. The
-selector falls back to every probe on its own (the selector reports it); who runs
-that fallback follows the ruling above. This is a local hardware operation,
-not a GitHub-hosted browser job. The full suite retains every contract, including
+The full suite runs once a day on `origin/main` (O15, principal 2026-12-21,
+replacing the per-PR selected gate of #891). A scheduled job runs it early in
+the morning, Zürich time, in a clean worktree at `origin/main` and on ranger's
+visual lane, so no ranger probe run shares the machine with it. It holds the
+probe lock like any suite; exit 75 with `NOT RUN` is reported as a run that did
+not happen. Each red probe is re-run alone with `npm run probe:one`. A probe
+green alone is reported as a machine flake and files nothing. A probe still red
+is run at each merge since the last green day in turn, oldest first, and the
+first merge where it goes red is the culprit; the job files a fix node on map #1
+naming the probe, the culprit merge and the log path, with autonomy that lets
+ranger build it unattended, and mails the principal one line: green, flake or
+the filed node. The job's definition lives outside this public repository, with
+the machine's other scheduled jobs.
+
+A PR runs `npm run probe:smoke` (above). The full selector (`probe:select`,
+`probe:pr`) still answers what a change can reach, and ranger uses it to carry a
+probe pass across a commit that selects nothing. `npm run probe:full` by hand
+is for an investigation the principal asks for. This is a local hardware
+operation, not a GitHub-hosted browser job. The full suite retains every contract, including
 offline music bands and cinematic camera checks. Probes run four at a time,
 longest first, and the load-sensitive ones run alone afterwards (#1175, #1184;
 `scripts/lib/probe-schedule.mjs` owns the list and the receipts the numbers).
@@ -89,7 +103,7 @@ has no rtk filter, and a green run is already 19 lines.
 
 `npm run probe` (also `probe:full`) is the full regression command; the ruling
 above says when it runs.
-For PR development and delivery, use `probe:pr` above. `npm run probe` uses the GPU lane,
+For PR delivery, use `probe:smoke` above. `npm run probe` uses the GPU lane,
 which forces headed Chromium and refuses to start unless a fresh WebGL canvas
 identifies a non-software renderer; every child probe repeats that check.
 `npm run probe:cpu` preserves the former renderer-unasserted command for a

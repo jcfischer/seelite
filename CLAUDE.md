@@ -81,30 +81,34 @@ node scripts/check-launcher-wiring.mjs  # exit 0; `npm run probe` and `npm test`
 rtk err npm run build           # tsc + vite build
 ```
 
-### PR browser gate: smoke plus affected contracts
+### PR browser gate: smoke per PR, the full suite once a day
 
-**Principal-approved policy, 2026-10-11 (#891).** For ordinary PRs the browser
-merge gate is the repository-selected smoke set plus affected contracts. A green
-selected gate satisfies the browser delivery tier; it must report its coverage
-and must not be described as a full-suite pass. Headless, build and Sage gates
-remain in force. Explicit node-specific acceptance criteria remain in force too.
+**Principal ruling, 2026-12-21 (O15), replacing #891.** A PR's browser gate is
+`npm run probe:smoke`: the smoke probes (`SMOKE_PROBES` in
+`scripts/lib/probe-contract-roots.mjs`) plus any probe script the diff itself
+changes, or nothing when the selector would select nothing. It must report its
+coverage and must not be described as a full-suite pass. Headless, build, CI and
+Sage gates remain in force, and so do explicit node-specific acceptance criteria.
 
-**Order and scope, the principal's ruling (three sessions, 2026-10-10/11).**
-Sage rounds go first; the browser gate runs once, with `probe:pr`, on the final
-head. A red is re-run alone with `npm run probe:one <name>`. A parked node's
-branch is rebased on `origin/main` before its probes run again. Headless, run the
+**The full suite runs once a day on `origin/main`**, as a scheduled job in a
+clean worktree, never by hand and never per PR. A probe that is red there is
+re-run alone; one that is still red is narrowed to the merge that caused it, and
+a fix node is filed on map #1 for ranger to build. One that is green alone is a
+machine flake and files nothing. The selector could not narrow a PR's run
+cheaply: almost every `src/main.ts` change reaches about 127 probes (#1490).
+
+**Order.** Sage rounds go first; the smoke gate runs once, on the final head. A
+red is re-run alone with `npm run probe:one <name>`. A parked node's branch is
+rebased on `origin/main` before its probes run again. Headless, run the
 affected test files and the gates locally; CI runs the full unit suite in four
-shards. **Who runs the full suite depends on who is at the keyboard.** In an
-interactive session, ask the principal before running `npm run probe` or
-`probe:full` by hand. An unattended worker (ranger) runs whatever
-`npm run probe:pr` selects — its full-suite fallback included — and never waits
-for an answer.
+shards. In an interactive session, ask the principal before running
+`npm run probe` or `probe:full` by hand.
 
 Inspect the change and its selection before launching probes:
 
 ```bash
-npm run probe:select -- --base origin/main --head HEAD
-npm run probe:pr -- --base origin/main --head HEAD
+npm run probe:select -- --base origin/main --head HEAD   # what the full selector would pick
+npm run probe:smoke -- --base origin/main --head HEAD    # the PR gate
 ```
 
 Read [docs/verification.md](docs/verification.md) before changing probe selection

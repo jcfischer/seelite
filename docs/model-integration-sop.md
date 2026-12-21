@@ -132,10 +132,10 @@ reviewed dispatch-only exception is defined in CLAUDE.md; model integration
 changes gameplay/rendering inputs and does not qualify for that exception.
 
 During implementation, use meaningful geometry/unit tests and selected browser
-coverage to resolve specific defects. The ordinary PR browser gate is smoke plus
-affected contracts, selected by the repository (#891). Reserve a full suite for
-the selector's broad/unknown-impact fallback, explicit node criteria, release or
-weekly regression coverage. Rerun affected checks after fixes; do not rerun broad
+coverage to resolve specific defects. The ordinary PR browser gate is
+`npm run probe:smoke`, and the full suite runs once a day on `origin/main` (O15,
+CLAUDE.md). A model integration whose node criteria name affected probes runs
+them on the final head with `npm run probe:one`, as its criteria say. Rerun affected checks after fixes; do not rerun broad
 suites merely to rewrite a receipt.
 
 Keep Sage and browser suites sequential. Measure GPU performance without another

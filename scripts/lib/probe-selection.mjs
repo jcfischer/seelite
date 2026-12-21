@@ -275,6 +275,25 @@ async function selectSemantic(input, judge, forcedProbes) {
 }
 
 /**
+ * The per-PR browser gate (O15, principal 2026-12-21): smoke plus any probe
+ * script the diff itself changes, or nothing when the full selection is empty.
+ * The full suite runs once a day on origin/main instead.
+ *
+ * @param {{mode: string, probes: string[], reason: string}} selection
+ * @param {string[]} changedFiles
+ */
+export function smokeGate(selection, changedFiles) {
+	if (!selection.probes.length) return { ...selection, decisions: undefined };
+	const changed = directlyChangedProbes(changedFiles);
+	return {
+		mode: "smoke",
+		probes: union(SMOKE_PROBES, changed),
+		reason: `Per-PR gate: smoke${changed.length ? ` plus the changed probe scripts ${changed.join(", ")}` : ""}; the full suite runs daily on origin/main. The full selector chose ${selection.probes.length} (${selection.mode}): ${selection.reason}`,
+		decisions: undefined,
+	};
+}
+
+/**
  * Select browser probes for one PR.
  *
  * `judge` is injected so the policy remains testable without a network. It
