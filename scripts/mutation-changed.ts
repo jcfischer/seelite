@@ -503,7 +503,8 @@ export function strykerConfig(
 	};
 }
 
-const diskTree = {
+/** The working tree as spikePaths reads it. */
+export const diskTree = {
 	read: (path: string) => {
 		try {
 			return readFileSync(path, "utf8");

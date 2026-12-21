@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import {
 	changedRanges,
 	contendedTimeoutFactor,
+	diskTree,
 	measureContention,
 	moduleIndex,
 	mutableReason,
@@ -522,20 +523,7 @@ describe("spike files in the mutation sandbox", () => {
 	});
 
 	test("the real mining test reaches the field-shape spike that broke node #1436's dry run", () => {
-		const disk = {
-			read: (path: string) => {
-				try {
-					return readFileSync(path, "utf8");
-				} catch {
-					return undefined;
-				}
-			},
-			isFile: (path: string) =>
-				statSync(path, { throwIfNoEntry: false })?.isFile() ?? false,
-			isDir: (path: string) =>
-				statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false,
-		};
-		expect(spikePaths(["tests/mining-goods.test.ts"], disk)).toContain(
+		expect(spikePaths(["tests/mining-goods.test.ts"], diskTree)).toContain(
 			"spikes/field-shape-1043/organic.ts",
 		);
 	});
