@@ -536,7 +536,7 @@ test("the scale detail loads once a Coriolis reaches the reduced band, retries a
 	later.dispose();
 });
 
-test("the detail file shares the base file's materials, image and exposure", async () => {
+test("the scale detail reuses base textures and exposure with isolated planetshine bindings", async () => {
 	const template = await readCoriolisGlb("coriolis-industrial-flight.glb");
 	const detail = await readCoriolisGlb("coriolis-detail.glb");
 	const materials = standardMaterials;
@@ -564,15 +564,37 @@ test("the detail file shares the base file's materials, image and exposure", asy
 	const build = createIndustrialCoriolisBuilder(template);
 	build.addDetail(detail);
 	const station = build(0, 0x9aa6b2);
+	const other = build(1, 0x9aa6b2);
+	const otherParts = detailParts(other);
 	const baseByName = new Map([...materials(template)].map((m) => [m.name, m]));
-	for (const part of detailParts(station)) {
+	for (const [index, part] of detailParts(station).entries()) {
 		const material = (part as THREE.Mesh)
 			.material as THREE.MeshStandardMaterial;
 		const shared = baseByName.get(material.name);
-		if (shared) expect(material).toBe(shared);
-		else expect(isShared(material)).toBe(true);
+		if (shared) {
+			expect(material.map).toBe(shared.map);
+			expect(material.color.equals(shared.color)).toBe(true);
+			expect(material.emissiveIntensity).toBe(shared.emissiveIntensity);
+		}
+		const otherMaterial = (
+			otherParts[index] as THREE.Mesh<
+				THREE.BufferGeometry,
+				THREE.MeshStandardMaterial
+			>
+		).material;
+		if (material.emissive.getHex() || material.emissiveMap) {
+			expect(isShared(material)).toBe(true);
+			expect(material).toBe(otherMaterial);
+		} else {
+			expect(isShared(material)).toBe(false);
+			expect(material).not.toBe(otherMaterial);
+			expect(material.customProgramCacheKey()).toContain(
+				"coriolis-planetshine",
+			);
+		}
 	}
 	station.dispose();
+	other.dispose();
 });
 
 const texturedMaterial = (name: string, mapName = "industrial-surface") => {
@@ -633,7 +655,7 @@ test("every textured authored Coriolis material reads its albedo map as a bump a
 	lateMesh.name = "scale-detail-plating";
 	const lateReuse = new THREE.Mesh(
 		new THREE.BoxGeometry(800, 800, 800),
-		painted,
+		plating,
 	);
 	lateReuse.name = "scale-detail-reused";
 	detail.add(lateMesh, lateReuse);
@@ -650,6 +672,11 @@ test("every textured authored Coriolis material reads its albedo map as a bump a
 	expect(core.material).not.toBe(painted);
 	expect(core.material.bumpMap).toBe(core.material.map);
 	expect(core.material.bumpScale).toBe(CORIOLIS_BUMP_SCALE);
+	const reused = station.root.getObjectByName(
+		"scale-detail-reused",
+	) as THREE.Mesh;
+	const base = station.root.getObjectByName(plating.name) as THREE.Mesh;
+	expect(reused.material).toBe(base.material);
 	station.dispose();
 });
 

@@ -22,6 +22,7 @@ import { STATION_GEOMETRY } from "./station";
 import { stationInterior } from "./station-interior";
 import { buildStationInterior, NAMEPLATE_NAME } from "./station-interior-mesh";
 import { shared, disposeSubtree } from "./gpu-teardown";
+import { StationPlanetshine } from "./station-planetshine";
 import { CORIOLIS_DETAIL_GLB_URL, CORIOLIS_GLB_URL } from "./model-urls";
 
 /** Principal ruling: https://github.com/jcfischer/seelite/issues/1142 */
@@ -98,6 +99,7 @@ export function createIndustrialCoriolisBuilder(
 		if (!detail) return;
 		for (const part of detail.children) {
 			const copy = part.clone(true);
+			mesh.planetshine?.bind(copy);
 			exterior.add(copy);
 			copy.traverse((o) => {
 				if (o.userData.minDetail) mesh.accessories.push(o);
@@ -142,6 +144,8 @@ export function createIndustrialCoriolisBuilder(
 			o.material = paint;
 			if (o.name === "ceramic-steel-0") o.name = "core";
 		});
+		const planetshine = new StationPlanetshine();
+		planetshine.bind(exterior);
 		const spinner = new THREE.Group();
 		spinner.name = "industrial-coriolis-spinner";
 		const geometry = STATION_GEOMETRY.trade;
@@ -190,6 +194,7 @@ export function createIndustrialCoriolisBuilder(
 				live.delete(mesh);
 				disposeSubtree(root);
 			},
+			planetshine,
 			lateDetail: {
 				request: requestDetail,
 				get attached() {

@@ -1,3 +1,4 @@
+import type { StationPlanetshine } from "./station-planetshine";
 /**
  * The three silhouettes (`station-types.md` §7), built procedurally at load.
  *
@@ -277,6 +278,7 @@ export interface StationMesh {
 	 * trusting the marks.
 	 */
 	dispose(): void;
+	planetshine?: StationPlanetshine;
 	/** https://github.com/jcfischer/seelite/issues/1142 */
 	lateDetail?: {
 		request(): void;

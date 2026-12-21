@@ -1096,6 +1096,8 @@ import {
 	SPEC_FIXTURE_NAMES,
 	stationFinishId,
 } from "./station-visuals";
+import { parentDiskLight } from "./planetshine";
+import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
 import {
@@ -6320,6 +6322,7 @@ class Game {
 	private readonly nebulaOptions = nebulaOptions(
 		import.meta.env.DEV ? window.location.search : "",
 	);
+	coriolisPlanetshineGain = CORIOLIS_PLANETSHINE_GAIN;
 	private nebulaJob: NebulaBakeJob | null = null;
 	private nebulaFailed = false;
 	private skyReady: Promise<void> = Promise.resolve();
@@ -19251,6 +19254,26 @@ class Game {
 			// timing.
 			const station = this.stationVisuals.get(body.id);
 			if (station) {
+				if (station.planetshine) {
+					const hostId = stationHostIdOf(this.world.system, body.id);
+					const parent = hostId && this.world.system.byId.get(hostId);
+					const gain = import.meta.env.DEV
+						? this.coriolisPlanetshineGain
+						: CORIOLIS_PLANETSHINE_GAIN;
+					const disk =
+						gain && star && parent && parent.appearance
+							? parentDiskLight(
+									body.pos,
+									{
+										pos: parent.pos,
+										radiusKm: parent.radiusKm,
+										surface: parent.appearance.surface,
+									},
+									starPos,
+								)
+							: null;
+					station.planetshine.update(disk, gain);
+				}
 				const spinner = station.spinner;
 				// Detail and lights, from the same distance the layer above was
 				// chosen with and the same clock the pose is read at. A second
