@@ -251,6 +251,11 @@ const OWNERS = Object.freeze({
 		"src/ladder.ts",
 	],
 	"probe-cabin-pass.mjs": ["scripts/probe-cabin-pass.mjs", "src/cabin-pass.ts"],
+	"probe-cabin-planetshine.mjs": [
+		"scripts/probe-cabin-planetshine.mjs",
+		"src/cabin-planetshine.ts",
+		"src/planetshine.ts",
+	],
 	"probe-capture.mjs": [
 		"scripts/probe-capture.mjs",
 		"src/capture-modal.ts",
