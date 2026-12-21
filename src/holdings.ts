@@ -1,5 +1,6 @@
 import { type ArcPlay, arcsOnDock } from "./arc-play";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
+import { scoopShipmentItem } from "./derelict-salvage";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
@@ -359,6 +360,7 @@ export interface HoldSignals {
 	/** The adopted wreck take or its hold refusal. Absent outside the gate or
 	 * when the named instance no longer exists. */
 	wreckScoop?: {
+		data?: boolean;
 		commodity: string;
 		unit?: "t" | "kg" | "g";
 		tonnes: number;
@@ -392,8 +394,10 @@ type Applied = Omit<HoldOutcome, "kind">;
  * entrusted lots in the journal. `capacityT` is the **flown** hull's, bay
  * included (#182) — the figure every mark is written with.
  */
-export const holdOf = (h: Pick<Holdings, "commander" | "requests">) =>
-	commanderHold(h.commander, entrustedTonnesAboard(h.requests));
+export const holdOf = (
+	h: Pick<Holdings, "commander" | "requests">,
+	world?: WorldState,
+) => commanderHold(h.commander, entrustedTonnesAboard(h.requests, world));
 
 const QUIET: HoldSignals = { hullChanged: null, message: null, readied: false };
 
@@ -428,7 +432,7 @@ function settle(
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "settlement" }>,
 ): Applied {
-	const hold = holdOf(holdings);
+	const hold = holdOf(holdings, world);
 	let offer = event.offer;
 	if (event.action === "accept" && offer?.operand.kind === "salvage") {
 		if (
@@ -565,7 +569,7 @@ function scoop(
 	if (event.fitting) {
 		const hold = commanderHold(
 			holdings.commander,
-			entrustedTonnesAboard(holdings.requests),
+			entrustedTonnesAboard(holdings.requests, world),
 		);
 		if (hold.capacityT - hold.usedT < 1) return unchanged(holdings, world);
 		return {
@@ -587,7 +591,7 @@ function scoop(
 		holdings.commander,
 		event.commodity,
 		event.tonnes,
-		entrustedTonnesAboard(holdings.requests),
+		entrustedTonnesAboard(holdings.requests, world),
 	);
 	if (!took.accepted) return unchanged(holdings, world);
 	return {
@@ -787,6 +791,9 @@ function applied(
 		case "market":
 			return trade(holdings, world, event);
 		case "wreck-scoop": {
+			const shipment = scoopShipmentItem(holdings, world, event);
+			if (shipment)
+				return { ...shipment, signals: { ...QUIET, ...shipment.signals } };
 			const e = effectiveDerelict(
 				world,
 				event.galaxyIndex,
@@ -823,7 +830,7 @@ function applied(
 				row: e,
 				index: event.containerIndex,
 				commander: holdings.commander,
-				entrustedT: entrustedTonnesAboard(holdings.requests),
+				entrustedT: entrustedTonnesAboard(holdings.requests, world),
 				container: event.container,
 				ship: event.ship,
 				gear: event.gear,

@@ -1,3 +1,5 @@
+import { shipmentHeldItems } from "./missing-shipment-hold";
+import type { WorldState } from "./world-state";
 import { oreGood } from "./ore-goods";
 /**
  * What is aboard, who owns it, and how much room is left — one projection.
@@ -128,8 +130,9 @@ const compareLines = (a: HoldLine, b: HoldLine): number => {
 export function holdSummary(
 	commander: CommanderState,
 	requests: RequestsState,
+	world?: WorldState,
 ): HoldSummary {
-	const entrustedT = entrustedTonnesAboard(requests);
+	const entrustedT = entrustedTonnesAboard(requests, world);
 	const { usedT, capacityT } = commanderHold(commander, entrustedT);
 	const lines: HoldLine[] = [];
 	// A cargo key is a commodity name by the time it reaches here: #443 added
@@ -201,6 +204,14 @@ export function holdSummary(
 			},
 		});
 	}
+	for (const item of shipmentHeldItems(world))
+		lines.push({
+			goodName: item.label,
+			amount: item.tonnes,
+			unit: "t",
+			owner: "requester",
+			sellable: false,
+		});
 	lines.sort(compareLines);
 	const oreBay = commanderOreBay(commander);
 	return {

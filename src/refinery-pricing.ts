@@ -95,7 +95,7 @@ export function refineryQuoteAt(
 	const gameTimeMin = at / 60;
 	const hold = commanderHold(
 		envelope.commander.state,
-		entrustedTonnesAboard(envelope.commander.requests),
+		entrustedTonnesAboard(envelope.commander.requests, envelope.world),
 	);
 	const deficit = readDeficit(
 		envelope.world.galaxies[galaxyIndex].deficits,
@@ -182,11 +182,12 @@ export function submitRefineryEnvelope(
 export function collectionRoomUnits(
 	commander: CommanderRecord,
 	product: string,
+	world?: import("./world-state").WorldState,
 ): number {
 	if (commodity(product).unit !== "t") return Number.POSITIVE_INFINITY;
 	const hold = commanderHold(
 		commander.state,
-		entrustedTonnesAboard(commander.requests),
+		entrustedTonnesAboard(commander.requests, world),
 	);
 	return Math.max(0, Math.floor(hold.capacityT - hold.usedT));
 }
@@ -213,7 +214,7 @@ export function collectRefineryEnvelope(
 		account: accountOf(envelope.commander.state),
 		queue,
 		product,
-		roomUnits: collectionRoomUnits(envelope.commander, product),
+		roomUnits: collectionRoomUnits(envelope.commander, product, envelope.world),
 	});
 	if (!collected.ok) return collected;
 	return {

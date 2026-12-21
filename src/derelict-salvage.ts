@@ -1,3 +1,4 @@
+import { entrustedTonnesAboard } from "./requests";
 import {
 	accountOf,
 	withAccount,
@@ -60,20 +61,22 @@ export function scoopWreckContainer({
 		return unchanged(
 			`Hold full: ${freeT} t free; ${item.left} t ${item.id} must be recovered whole.`,
 		);
-	const recovery = entrusted
-		? { tonnes: item.left, commander }
-		: item.kind === "good"
-			? recoverWreckCargo(commander, item.id, item.left, entrustedT)
-			: {
-					tonnes: item.left,
-					commander: {
-						...commander,
-						recoveredFittings: [
-							...(commander.recoveredFittings ?? []),
-							{ id: item.id, tonnes: item.left, ...item.fitting },
-						],
-					},
-				};
+	let recovery: { tonnes: number; commander: CommanderState };
+	if (entrusted) recovery = { tonnes: item.left, commander };
+	else if (item.kind === "good")
+		recovery = recoverWreckCargo(commander, item.id, item.left, entrustedT);
+	else
+		recovery = {
+			tonnes: item.left,
+			commander: {
+				...commander,
+				recoveredFittings: [
+					...(commander.recoveredFittings ?? []),
+					{ id: item.id, tonnes: item.left, ...item.fitting },
+				],
+			},
+		};
+
 	const took = recovery.tonnes;
 	if (took <= 0)
 		return unchanged(
@@ -119,5 +122,87 @@ export function scoopWreckContainer({
 		tonnes: took,
 		freeT,
 		refusal: null,
+	};
+}
+
+/** The incident owns custody; the production scoop gate owns physical admission. */
+export function scoopShipmentItem(
+	holdings: import("./holdings").Holdings,
+	world: import("./world-state").WorldState,
+	event: Extract<import("./holdings").HoldEvent, { kind: "wreck-scoop" }>,
+) {
+	const row = world.galaxies[event.galaxyIndex].missingShipment;
+	if (event.key !== `${row?.binding.system}:missing-freighter`) return null;
+	const unchanged = (refusal: string | null = null) => ({
+		holdings,
+		world,
+		signals: refusal
+			? {
+					wreckScoop: {
+						commodity: "Wreck item",
+						tonnes: 0,
+						leftT: 1,
+						freeT: 0,
+						refusal,
+					},
+				}
+			: {},
+	});
+	const keys = ["pod", "cargo", "recorder"] as const;
+	const key = keys[event.containerIndex];
+	if (
+		!row?.loss ||
+		row.binding.instance !== event.instanceOrdinal ||
+		row.identifiedAtS === undefined ||
+		event.at < row.binding.lossAtS ||
+		!key ||
+		row.items[key].state !== "wreck"
+	)
+		return unchanged();
+	const attempt = scoopAttempt(
+		event.container,
+		event.ship,
+		event.gear,
+		event.bankE,
+	);
+	if (attempt === "out") return unchanged();
+	if (attempt !== "take") return unchanged(SCOOP_REFUSAL_TEXT[attempt]);
+	const tonnes = key === "recorder" ? 0 : 1;
+	const hold = commanderHold(
+		holdings.commander,
+		entrustedTonnesAboard(holdings.requests, world),
+	);
+	const freeT = hold.capacityT - hold.usedT;
+	const labels = {
+		pod: `Sealed survivor pod — ${row.items.pod.name}`,
+		cargo: `Claimed ${row.binding.good}`,
+		recorder: "Flight recorder",
+	};
+	const label = labels[key];
+	if (freeT < tonnes)
+		return unchanged(
+			`Hold full: ${freeT} t free; ${tonnes} t ${label} must be recovered whole.`,
+		);
+	const galaxies = [...world.galaxies];
+	galaxies[event.galaxyIndex] = {
+		...galaxies[event.galaxyIndex],
+		missingShipment: {
+			...row,
+			items: { ...row.items, [key]: { ...row.items[key], state: "held" } },
+		},
+	};
+	return {
+		holdings,
+		world: { ...world, galaxies },
+		signals: {
+			wreckScoop: {
+				commodity: label,
+				tonnes,
+				data: key === "recorder",
+				leftT: 0,
+				freeT,
+				refusal: null,
+			},
+		},
 	};
 }

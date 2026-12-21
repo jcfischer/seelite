@@ -291,9 +291,9 @@ test("a nearby unrelated salvage job cannot claim the wreck", () => {
 		});
 	};
 	for (let i = 0; i < incident.row.containers.length; i++) {
-		expect(() => scoop(incident.key, incident.row.instanceOrdinal, i)).toThrow(
-			"is not a derelict slot",
-		);
+		expect(
+			scoop(incident.key, incident.row.instanceOrdinal, i).holdings.requests,
+		).toBe(holdings.requests);
 	}
 	const control = scoop(slot, target.instanceOrdinal, containerIndex);
 	expect(control.holdings.requests).not.toEqual(holdings.requests);

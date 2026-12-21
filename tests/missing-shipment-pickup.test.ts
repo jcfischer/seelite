@@ -1,0 +1,169 @@
+import {
+	serializeSave,
+	parseSave,
+	newCommanderRecord,
+} from "../src/save-envelope";
+import { holdSummary, pilotGoods } from "../src/hold";
+import { expect, test } from "bun:test";
+import { generateGalaxy } from "../src/galaxy";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { generateContents } from "../src/system";
+import {
+	newWorld,
+	reserveMissingShipment,
+	advanceTo,
+	identifyMissingShipment,
+	parseWorld,
+	serializeWorld,
+} from "../src/world-state";
+import { makeSystem } from "../src/sim";
+import { missingShipmentWreck } from "../src/missing-shipment-wreck";
+import { tetherPose } from "../src/derelict";
+import { applyHoldEvent, type Holdings } from "../src/holdings";
+import { emptyRequests, entrustedTonnesAboard } from "../src/requests";
+import { emptyLadderRecord, emptyPending } from "../src/ladder";
+import {
+	commanderHold,
+	flownMassT,
+	newCommander,
+} from "../src/station-commerce";
+import { STOCK_SCOOP } from "../src/raider-wreck";
+import { restoreMissingShipmentCustody } from "../src/missing-shipment-state";
+
+const galaxy = generateGalaxy(47, 0);
+const record = galaxy.systems[2];
+const roster = buildHaulerPlans(galaxy, 2, (i) =>
+	generateContents(galaxy.systems[i]),
+).map((p) => p.actor);
+const reserved = reserveMissingShipment(newWorld(47), record, roster);
+const at = reserved.galaxies[0].missingShipment!.binding.lossAtS + 60;
+const system = makeSystem(record, at);
+const initial = identifyMissingShipment(
+	advanceTo(reserved, at),
+	0,
+	at,
+	"visual identification",
+);
+const keys = ["pod", "cargo", "recorder"] as const;
+function pilot(food = 0): Holdings {
+	return {
+		commander: { ...newCommander("courier"), cargo: { Food: food } },
+		requests: emptyRequests(),
+		ladders: emptyLadderRecord(),
+		ladderPending: emptyPending(),
+	};
+}
+function pickup(
+	h: Holdings,
+	world: typeof initial,
+	index: number,
+	overrides = {},
+) {
+	const w = missingShipmentWreck(world, system, at)!;
+	const container = tetherPose(w.pose, index);
+	return applyHoldEvent(h, world, {
+		kind: "wreck-scoop",
+		key: w.key,
+		galaxyIndex: 0,
+		instanceOrdinal: w.row.instanceOrdinal,
+		containerIndex: index,
+		at,
+		container,
+		ship: container,
+		gear: STOCK_SCOOP,
+		bankE: 100,
+		...overrides,
+	});
+}
+const reload = (world: typeof initial) =>
+	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
+for (const order of [
+	[0, 1, 2],
+	[0, 2, 1],
+	[1, 0, 2],
+	[1, 2, 0],
+	[2, 0, 1],
+	[2, 1, 0],
+]) {
+	test(`independent pickups ${order} survive save and death after every item`, () => {
+		let world = initial;
+		const h = pilot(18);
+		const massBefore = flownMassT("courier", h.commander, 0);
+		for (const index of order) {
+			const before = world;
+			const result = pickup(h, world, index);
+			const saved = parseSave(
+				serializeSave({
+					world: result.world,
+					commander: {
+						...newCommanderRecord("courier", { systemIndex: 2 }),
+						state: h.commander,
+						requests: h.requests,
+					},
+				}),
+			);
+			world = saved.world;
+			expect(saved.commander.state.cargo).toEqual(h.commander.cargo);
+			const hold = holdSummary(
+				saved.commander.state,
+				saved.commander.requests,
+				world,
+			);
+			expect(pilotGoods(hold)).toEqual({ Food: 18 });
+			expect(world.galaxies[0].missingShipment!.items[keys[index]].state).toBe(
+				"held",
+			);
+			expect(result.holdings.commander).toEqual(h.commander);
+			expect(pickup(h, world, index).world).toBe(world);
+			const t = entrustedTonnesAboard(h.requests, world);
+			expect(commanderHold(h.commander, t).usedT).toBe(18 + t);
+			expect(flownMassT("courier", h.commander, t)).toBe(massBefore + t);
+			expect(
+				restoreMissingShipmentCustody(world, before).galaxies[0]
+					.missingShipment!.items,
+			).toEqual(before.galaxies[0].missingShipment!.items);
+			expect(
+				restoreMissingShipmentCustody(world, world).galaxies[0].missingShipment!
+					.items,
+			).toEqual(world.galaxies[0].missingShipment!.items);
+		}
+		expect(entrustedTonnesAboard(h.requests, world)).toBe(2);
+	});
+}
+test("near full hold takes one whole item, leaves the other, and still reads data", () => {
+	const h = pilot(19);
+	const one = pickup(h, initial, 0).world;
+	const refused = pickup(h, one, 1);
+	expect(refused.world).toBe(one);
+	expect(refused.holdings).toBe(h);
+	expect(refused.signals.wreckScoop?.refusal).toContain("0 t free");
+	const data = reload(pickup(h, one, 2).world);
+	expect(
+		Object.values(data.galaxies[0].missingShipment!.items).map((i) => i.state),
+	).toEqual(["held", "wreck", "held"]);
+	expect(data.galaxies[0].missingShipment!.loss).toEqual(
+		initial.galaxies[0].missingShipment!.loss,
+	);
+});
+test("every physical refusal preserves both sides", () => {
+	const h = pilot();
+	for (const index of [0, 1, 2])
+		for (const overrides of [
+			{ gear: { scoopRadiusKm: 0, scoopSpeedKms: 0 } },
+			{ bankE: 0 },
+			{ ship: { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } } },
+			{
+				ship: {
+					pos: tetherPose(
+						missingShipmentWreck(initial, system, at)!.pose,
+						index,
+					).pos,
+					vel: { x: 100, y: 0, z: 0 },
+				},
+			},
+		]) {
+			const result = pickup(h, initial, index, overrides);
+			expect(result.world).toBe(initial);
+			expect(result.holdings).toBe(h);
+		}
+});

@@ -1,3 +1,5 @@
+import { shipmentHeldTonnes } from "./missing-shipment-hold";
+import type { WorldState } from "./world-state";
 import { type ArcPlay, arcAfterReport } from "./arc-play";
 import { isAcceptedRequest, isRunning } from "./request-status";
 import {
@@ -140,7 +142,11 @@ export const emptyRequests = (): RequestsState => ({
  * this is the projection every capacity consumer reads
  * (`station-commerce.ts`'s `entrustedT`).
  */
-export const entrustedTonnesAboard = (state: RequestsState): number =>
+export const entrustedTonnesAboard = (
+	state: RequestsState,
+	world?: WorldState,
+): number =>
+	shipmentHeldTonnes(world) +
 	Object.values(state.entrustedByLotId).reduce(
 		(sum, lot) => sum + lot.aboardT,
 		0,
