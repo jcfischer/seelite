@@ -57,6 +57,7 @@ function subjectAt(index: number) {
 					"velocityOf",
 					"targetParentId",
 					"stepCruise",
+					"advanceShipmentClock",
 					"stepFieldDiscovery",
 					"dropOut",
 				],

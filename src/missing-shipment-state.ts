@@ -17,6 +17,11 @@ export interface MissingShipmentRow {
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
 	phase: "scheduled" | "lost";
+	loss?: {
+		pos: { x: number; y: number; z: number };
+		damage: "pirate";
+		observation: { complete: false; attacker: "unidentified" };
+	};
 	marketAppliedAtS?: number;
 	observations: { source: string; atS: number }[];
 	identifiedAtS?: number;
@@ -35,16 +40,6 @@ export function missingShipmentPhaseAt(
 	return now < lossAtS ? "scheduled" : "lost";
 }
 
-export function advanceMissingShipment(
-	row: MissingShipmentRow | undefined,
-	at: number,
-): MissingShipmentRow | undefined {
-	if (!row) return undefined;
-	const phase = missingShipmentPhaseAt(row.binding.lossAtS, at);
-	if (row.phase === phase) return row;
-	return { ...row, phase };
-}
-
 const fail = (detail = "inconsistent incident"): never => {
 	throw new Error(`missing shipment: ${detail}`);
 };
@@ -58,6 +53,24 @@ const named = (v: unknown) =>
 	typeof v === "string" && v.trim().length > 0 && v.length <= 128;
 const between = (v: unknown, from: number, to: number): v is number =>
 	typeof v === "number" && v >= from && v <= to;
+
+function parseLossPosition(
+	raw: unknown,
+	phase: MissingShipmentRow["phase"],
+): NonNullable<MissingShipmentRow["loss"]>["pos"] | undefined {
+	if (raw === undefined) return undefined;
+	const loss = object(raw, ["pos", "damage", "observation"]);
+	const pos = object(loss.pos, ["x", "y", "z"]);
+	const observation = object(loss.observation, ["complete", "attacker"]);
+	if (
+		phase !== "lost" ||
+		loss.damage !== "pirate" ||
+		observation.complete !== false ||
+		observation.attacker !== "unidentified"
+	)
+		return fail();
+	return { x: pos.x, y: pos.y, z: pos.z };
+}
 
 const ITEM_FIELDS = {
 	pod: ["state", "name", "sealed"],
@@ -131,6 +144,7 @@ function checkFlownBinding(
 		return fail();
 	const loss = lossPoint(record, actor, leg, boundAtS);
 	if (!loss || loss.lossAtS !== b.lossAtS) return fail();
+	return loss;
 }
 
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
@@ -142,6 +156,7 @@ export function parseMissingShipment(
 ): MissingShipmentRow | undefined {
 	if (raw === undefined) return undefined;
 	const r = object(raw, [
+		"loss",
 		"binding",
 		"boundAtS",
 		"phase",
@@ -175,8 +190,19 @@ export function parseMissingShipment(
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
 	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
-	validateOnce(JSON.stringify([seed, galaxyIndex, r.boundAtS, b]), () =>
-		checkFlownBinding(b, seed, galaxyIndex, r.boundAtS),
+	const lossPos = parseLossPosition(r.loss, r.phase);
+	validateOnce(
+		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss]),
+		() => {
+			const projected = checkFlownBinding(b, seed, galaxyIndex, r.boundAtS);
+			if (
+				lossPos &&
+				(["x", "y", "z"] as const).some(
+					(axis) => lossPos[axis] !== projected.lossPos[axis],
+				)
+			)
+				return fail();
+		},
 	);
 	const afterLoss = (v: unknown): v is number => between(v, b.lossAtS, now);
 	if (r.marketAppliedAtS !== undefined && !afterLoss(r.marketAppliedAtS))

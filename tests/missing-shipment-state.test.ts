@@ -4,7 +4,6 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { lossPoint, missingShipmentCargo } from "../src/missing-shipment";
 import {
-	advanceMissingShipment,
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	type MissingShipmentRow,
 	missingShipmentPhaseAt,
@@ -88,6 +87,62 @@ const accepts = (change: (r: any) => void, now = NOW) => {
 	expect(parse(r, now)).toEqual(r);
 };
 
+test("loss facts retain the projected position and incomplete pirate observation", () => {
+	const actor = actors.find((a) => a.key === binding.key)!;
+	const flown = flyFreighter(record, actor, 8).legs.find(
+		(leg) =>
+			leg.voyage === binding.voyage && leg.direction === binding.direction,
+	)!;
+	const projected = lossPoint(record, actor, flown, 0)!;
+	const raw = row();
+	raw.loss = {
+		pos: projected.lossPos,
+		damage: "pirate",
+		observation: { complete: false, attacker: "unidentified" },
+	};
+	expect(parse(raw)).toEqual(raw);
+	for (const change of [
+		(r: any) => {
+			r.loss = null;
+		},
+		(r: any) => {
+			r.loss.extra = true;
+		},
+		(r: any) => {
+			r.loss.pos.extra = true;
+		},
+		(r: any) => {
+			r.loss.observation.extra = true;
+		},
+		(r: any) => {
+			r.loss.damage = "collision";
+		},
+		(r: any) => {
+			r.loss.observation.complete = true;
+		},
+		(r: any) => {
+			r.loss.observation.attacker = "identified";
+		},
+		...(["x", "y", "z"] as const).flatMap((axis) => [
+			(r: any) => {
+				r.loss.pos[axis] = Infinity;
+			},
+			(r: any) => {
+				r.loss.pos[axis] += 1;
+			},
+		]),
+	]) {
+		const malformed = structuredClone(raw);
+		change(malformed);
+		expect(() => parse(malformed)).toThrow(REFUSED);
+	}
+	const scheduled = structuredClone(raw);
+	scheduled.phase = "scheduled";
+	scheduled.observations = [];
+	delete scheduled.identifiedAtS;
+	expect(() => parse(scheduled, 0)).toThrow(REFUSED);
+});
+
 test("a passed check is remembered for the last keys only", () => {
 	const once = rememberPassed(2);
 	const ran: string[] = [];
@@ -108,13 +163,9 @@ test("a passed check is remembered for the last keys only", () => {
 	expect(fails).toThrow("no");
 });
 
-test("the clock alone moves a bound voyage from scheduled to lost", () => {
+test("the phase boundary is the bound loss time", () => {
 	expect(missingShipmentPhaseAt(10, 9)).toBe("scheduled");
 	expect(missingShipmentPhaseAt(10, 10)).toBe("lost");
-	const scheduled = { ...row(), phase: "scheduled" as const };
-	expect(advanceMissingShipment(scheduled, lossAtS)!.phase).toBe("lost");
-	expect(advanceMissingShipment(scheduled, lossAtS - 1)).toBe(scheduled);
-	expect(advanceMissingShipment(undefined, lossAtS)).toBeUndefined();
 });
 
 test("an absent row reads empty and a valid row is returned as a copy", () => {

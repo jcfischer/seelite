@@ -41,7 +41,7 @@ const bound = () => {
 
 test("advancing the clock updates the incident and adds none", () => {
 	const later = advanceTo(bound(), binding.lossAtS);
-	expect(later.galaxies[0].missingShipment).toEqual({
+	expect(later.galaxies[0].missingShipment).toMatchObject({
 		...bound().galaxies[0].missingShipment!,
 		phase: "lost",
 	});
@@ -56,3 +56,5 @@ test("the world round trips an incident and leaves an absent one absent", () => 
 	);
 	expect("missingShipment" in read.galaxies[1]).toBe(false);
 });
+
+import "./missing-shipment-loss.test";

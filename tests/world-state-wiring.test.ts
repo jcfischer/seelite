@@ -1,3 +1,4 @@
+import { gameMethodSource } from "./lib/game-methods";
 /**
  * The `Game`'s writes to its `WorldState` go through the module's writers.
  *
@@ -28,6 +29,7 @@ const MAIN = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
 
 /** Every writer `world-state.ts` exports that returns a new `WorldState`. */
 const WRITERS = [
+	"reserveMissingShipment",
 	"advanceTo",
 	"withDeathWreck",
 	"materializeDerelict",
@@ -547,6 +549,10 @@ describe("the Game's world writes", () => {
 		expect(calls.length).toBeGreaterThanOrEqual(4);
 		const stray = calls.filter((m) => {
 			if (WRITERS.includes(m[1])) return false;
+			if (m[1] === "this.worldAtClock") {
+				expect(gameMethodSource("worldAtClock")).toContain("return advanceTo(");
+				return false;
+			}
 			// **The one extension, made on purpose (#633).** `chargeOffence`
 			// returns the world beside the heat, so its site adopts
 			// `<name>.world` — accepted only when `<name>` is bound to a
@@ -608,10 +614,14 @@ describe("the Game's world writes", () => {
 		// world it adopted would mark the save dirty on every save. The advance
 		// is the snapshot's; the live world keeps its last event's clock, and
 		// `advanceTo`'s idempotence makes the bytes the same either way.
-		const body = methodBody("saveEnvelope(): SaveEnvelope {");
-		expect(body).toContain(
-			"advanceTo(this.commerceWorld, this.world.gameTime)",
+		const body = gameMethodSource("worldAtClock");
+		expect(methodBody("saveEnvelope(): SaveEnvelope {")).toContain(
+			"this.worldAtClock()",
 		);
+		expect(body).toMatch(
+			/advanceTo\(\s*this\.commerceWorld,\s*this\.world\.gameTime,/,
+		);
+		expect(body).toContain("this.shipmentLossAllowed");
 		expect(body).not.toMatch(/this\.\w+ = /);
 		expect(body).not.toContain("adopt");
 		expect(body).not.toContain("saveDirty(");
