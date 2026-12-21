@@ -1432,3 +1432,5 @@ describe("a derelict identification", () => {
 		expect(out.holdings.ladderPending.kinds).toEqual(["wreck"]);
 	});
 });
+
+import "./missing-shipment-pickup.test";

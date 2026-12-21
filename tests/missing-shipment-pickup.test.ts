@@ -98,6 +98,11 @@ for (const order of [
 		for (const index of order) {
 			const before = world;
 			const result = pickup(h, world, index);
+			expect(result.signals).toMatchObject({
+				hullChanged: null,
+				message: null,
+				readied: false,
+			});
 			const saved = parseSave(
 				serializeSave({
 					world: result.world,
@@ -134,6 +139,15 @@ for (const order of [
 			).toEqual(world.galaxies[0].missingShipment!.items);
 		}
 		expect(entrustedTonnesAboard(h.requests, world)).toBe(2);
+		expect(
+			holdSummary(h.commander, h.requests, world)
+				.lines.filter((l) => l.owner === "requester")
+				.map((l) => ({ amount: l.amount, unit: l.unit, sellable: l.sellable })),
+		).toEqual([
+			{ amount: 1, unit: "t", sellable: false },
+			{ amount: 0, unit: "t", sellable: false },
+			{ amount: 1, unit: "t", sellable: false },
+		]);
 	});
 }
 test("near full hold takes one whole item, leaves the other, and still reads data", () => {
@@ -272,4 +286,9 @@ test("the scoop rejects stale and incomplete incident contacts", () => {
 		`Flight recorder — loss ${initial.galaxies[0].missingShipment!.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`,
 	]);
 	expect(shipmentHeldItems()).toEqual([]);
+});
+
+test("unrecovered items and absent incidents add no held lines", () => {
+	expect(shipmentHeldItems(initial)).toEqual([]);
+	expect(shipmentHeldItems(newWorld(47))).toEqual([]);
 });
