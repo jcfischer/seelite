@@ -1,4 +1,3 @@
-import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 /**
  * #89's save policy, as a machine: what is written, when, and what a refusal
  * does.
@@ -1264,11 +1263,14 @@ export class SaveStore {
 		try {
 			const docked = await this.backend.read(this.slot, "lastDocked");
 			const dying = this.current();
-			const dock = this.checkpointFor(docked, dying);
-			const afterDeath = holdingsAfterDeath(dock, dying, cause, frameId);
-			afterDeath.world = restoreMissingShipmentCustody(
-				afterDeath.world,
-				docked == null ? undefined : parseSave(docked).world,
+			const checkpoint = this.checkpointFor(docked, dying);
+			const dock = checkpoint.commander;
+			const afterDeath = holdingsAfterDeath(
+				dock,
+				dying,
+				cause,
+				frameId,
+				checkpoint.world,
 			);
 			raw = serializeSave(afterDeath);
 			restored = parseSave(raw);
@@ -1316,8 +1318,9 @@ export class SaveStore {
 	}
 
 	/**
-	 * The commander record a death restores from: the `lastDocked` record when
-	 * there is one, and `firstCheckpoint` for a pilot who has never docked.
+	 * The checkpoint a death restores from: the parsed `lastDocked` envelope when
+	 * there is one, and `firstCheckpoint` for a pilot who has never docked. The
+	 * latter has no checkpoint world; Holdings restores incident items to wreck.
 	 *
 	 * A record that will not parse is refused with the record named, which is
 	 * D9's named error rather than whatever the parser happened to say. An
@@ -1327,10 +1330,13 @@ export class SaveStore {
 	 * The record is the witness that survives the reload (`hasDocked`); the
 	 * held fault is this tab's own.
 	 */
-	private checkpointFor(docked: unknown, dying: SaveEnvelope): CommanderRecord {
+	private checkpointFor(
+		docked: unknown,
+		dying: SaveEnvelope,
+	): { commander: CommanderRecord; world?: SaveEnvelope["world"] } {
 		if (docked !== null && docked !== undefined) {
 			try {
-				return parseSave(docked).commander;
+				return parseSave(docked);
 			} catch (error) {
 				const why = error instanceof Error ? error.message : String(error);
 				return fail(
@@ -1340,7 +1346,7 @@ export class SaveStore {
 		}
 		if (this.faultsHeld.has("lastDocked") || hasDocked(dying.commander))
 			fail(`Commander "${this.slot}" has docked but has no lastDocked record`);
-		return firstCheckpoint(dying.world.seed, dying.commander);
+		return { commander: firstCheckpoint(dying.world.seed, dying.commander) };
 	}
 
 	/** Cancels a pending debounced write. */

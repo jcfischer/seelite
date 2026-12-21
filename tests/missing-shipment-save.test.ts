@@ -4,6 +4,7 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
 import type { MissingShipmentRow } from "../src/missing-shipment-state";
+import { holdingsAfterDeath } from "../src/holdings";
 import {
 	newCommanderRecord,
 	parseSave,
@@ -142,6 +143,75 @@ const lost = () => {
 	incident.identifiedAtS = binding.lossAtS;
 	return incident;
 };
+
+test("Holdings restores checkpoint custody and keeps committed handovers for either death cause", () => {
+	const checkpoint = envelope(lost());
+	checkpoint.world.galaxies[0].missingShipment!.items.recorder.state = "held";
+	const dying = structuredClone(checkpoint);
+	const items = dying.world.galaxies[0].missingShipment!.items;
+	items.pod.state = "handed-over";
+	items.cargo.state = "held";
+	items.recorder.state = "wreck";
+	for (const cause of ["destroyed", "eject"] as const) {
+		const restored = holdingsAfterDeath(
+			checkpoint.commander,
+			dying,
+			cause,
+			undefined,
+			checkpoint.world,
+		);
+		expect(restored.world.galaxies[0].missingShipment!.items).toEqual({
+			pod: { name: "Mara", sealed: true, state: "handed-over" },
+			cargo: { tonnes: 1, state: "wreck" },
+			recorder: { partial: true, state: "held" },
+		});
+	}
+	expect(items.cargo.state).toBe("held");
+	const firstLife = holdingsAfterDeath(
+		checkpoint.commander,
+		dying,
+		"destroyed",
+	);
+	expect(firstLife.world.galaxies[0].missingShipment!.items.cargo.state).toBe(
+		"wreck",
+	);
+});
+
+test("a malformed commit candidate is refused before any backend write or adoption", async () => {
+	const state = envelope();
+	const backend = memorySaveBackend();
+	let writes = 0;
+	let adoptions = 0;
+	backend.writeMany = async () => {
+		writes++;
+	};
+	const store = new SaveStore({
+		backend,
+		locks: memorySlotLocks(),
+		slot: "malformed-shipment",
+		current: () => state,
+		schedule: () => () => {},
+	});
+	await expect(
+		store.commit({
+			txSeq: 0,
+			checkpoint: true,
+			apply: (save) => {
+				const next = structuredClone(save);
+				next.world.galaxies[0].missingShipment!.binding.to = "station-trade";
+				return next;
+			},
+			adopt: () => {
+				adoptions++;
+			},
+		}),
+	).rejects.toThrow(/missing shipment/i);
+	expect(writes).toBe(0);
+	expect(adoptions).toBe(0);
+	expect(await backend.read("malformed-shipment", "live")).toBeNull();
+	expect(await backend.read("malformed-shipment", "lastDocked")).toBeNull();
+	expect(state.commander.txSeq).toBe(0);
+});
 
 test("failed commit, retry, repeated txSeq and death cannot duplicate or lose a handover", async () => {
 	const incident = lost();
