@@ -68,6 +68,9 @@ npx wrangler pages deploy dist --project-name=seelite --branch=main
 
 ## Architecture
 
+The [visual improvement roadmap](docs/plans/visual-improvements.md) proposes a
+first study of lighting, materials and depth during a Coriolis docking approach.
+
 The load-bearing decision so far is how to render and simulate at astronomical
 scale, researched in
 [`docs/research/space-scale-rendering.md`](docs/research/space-scale-rendering.md):
