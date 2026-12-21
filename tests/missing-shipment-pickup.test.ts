@@ -1,3 +1,4 @@
+import { derelictSlots } from "../src/derelict-slots";
 import { scoopShipmentItem } from "../src/derelict-salvage";
 import { shipmentHeldItems } from "../src/missing-shipment-hold";
 import { marketStationOf } from "../src/market";
@@ -291,4 +292,13 @@ test("the scoop rejects stale and incomplete incident contacts", () => {
 test("unrecovered items and absent incidents add no held lines", () => {
 	expect(shipmentHeldItems(initial)).toEqual([]);
 	expect(shipmentHeldItems(newWorld(47))).toEqual([]);
+});
+
+test("an unrelated stale derelict contact retains the ordinary scoop path", () => {
+	const h = pilot();
+	const slot = derelictSlots(record.index, record.government)[0].key;
+	const result = pickup(h, initial, 0, { key: slot, instanceOrdinal: -1 });
+	expect(result.world).toBe(initial);
+	expect(result.holdings).toBe(h);
+	expect(result.signals.wreckScoop).toBeUndefined();
 });

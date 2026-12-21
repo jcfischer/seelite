@@ -2,6 +2,7 @@ import type { WorldState } from "./world-state";
 
 /** Custody stays on the incident; these are projections, never a second inventory. */
 export function shipmentHeldItems(world?: WorldState) {
+	// Stryker disable next-line ArrayDeclaration: an absent world and a placeholder without an incident both flatten to no held items. https://github.com/jcfischer/seelite/issues/1436
 	return (world?.galaxies ?? []).flatMap(({ missingShipment: r }) => {
 		if (!r) return [];
 		return [
