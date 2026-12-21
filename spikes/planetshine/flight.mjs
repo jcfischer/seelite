@@ -164,7 +164,7 @@ async function open(url) {
 	return { page, renderer, lifecycle };
 }
 
-async function configure(page, quality, gain, time, range = slotStandOffKm) {
+async function configure(page, quality, gain, time) {
 	return page.evaluate(
 		async ({ quality, gain, time, range }) => {
 			const { g, place, frame, state } = window.flight1498;
@@ -174,7 +174,7 @@ async function configure(page, quality, gain, time, range = slotStandOffKm) {
 			for (let i = 0; i < 12; i++) await frame();
 			return state();
 		},
-		{ quality, gain, time, range },
+		{ quality, gain, time, range: slotStandOffKm },
 	);
 }
 
