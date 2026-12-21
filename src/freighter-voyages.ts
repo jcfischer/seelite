@@ -41,7 +41,7 @@ export function freighterHoldT(
 	systemSeed: number,
 	key: CarrierKey,
 	instance: number,
-	hullId: TrafficActor["hullId"] = "freighter",
+	hullId: TrafficActor["hullId"],
 ) {
 	const loadout = npcLoadout(hullId, npcFitSeed(systemSeed, key, instance));
 	return fittedCapacity(hullId, loadout).holdT;

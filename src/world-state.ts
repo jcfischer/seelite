@@ -1545,8 +1545,7 @@ function settleShipmentShortage(
 	const dueAtS = shortageDueAtS(b);
 	if (dueAtS > world.gameTime) return world;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
-	const station = generateContents(record).stations.find((s) => s.id === b.to);
-	if (!station) return fail(`no destination station ${b.to}`);
+	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
 	const key = carrierKey(b.system, station.localCarrierId);
 	const dueMin = dueAtS / 60;
 	const atMin = Math.max(dueMin, env.deficits[key]?.updatedAt ?? dueMin);
@@ -1554,7 +1553,7 @@ function settleShipmentShortage(
 		goodName: b.good,
 		units: decayDeficit(b.tonnes, atMin - dueMin),
 		gameTimeMin: atMin,
-		holdT: freighterHoldT(record.seed, b.key, b.instance),
+		holdT: freighterHoldT(record.seed, b.key, b.instance, "freighter"),
 	});
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = {

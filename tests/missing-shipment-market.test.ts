@@ -30,7 +30,12 @@ const station = generateContents(record).stations.find(
 	(s) => s.id === binding.to,
 )!;
 const key = carrierKey(record.index, station.localCarrierId);
-const holdT = freighterHoldT(record.seed, binding.key, binding.instance);
+const holdT = freighterHoldT(
+	record.seed,
+	binding.key,
+	binding.instance,
+	"freighter",
+);
 const due = binding.arrivalAtS;
 const dueMin = due / 60;
 
