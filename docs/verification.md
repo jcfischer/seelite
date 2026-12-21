@@ -70,7 +70,7 @@ ranger build it unattended, and mails the principal one line: green, flake or
 the filed node. The job's definition lives outside this public repository, with
 the machine's other scheduled jobs.
 
-A PR runs `npm run probe:smoke` (above). The full selector (`probe:select`,
+A PR runs `npm run probe:smoke` (CLAUDE.md, the PR browser gate). The full selector (`probe:select`,
 `probe:pr`) still answers what a change can reach, and ranger uses it to carry a
 probe pass across a commit that selects nothing. `npm run probe:full` by hand
 is for an investigation the principal asks for. This is a local hardware

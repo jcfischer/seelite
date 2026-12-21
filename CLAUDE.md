@@ -90,11 +90,9 @@ changes, or nothing when the selector would select nothing. It must report its
 coverage and must not be described as a full-suite pass. Headless, build, CI and
 Sage gates remain in force, and so do explicit node-specific acceptance criteria.
 
-**The full suite runs once a day on `origin/main`**, as a scheduled job in a
-clean worktree, never by hand and never per PR. A probe that is red there is
-re-run alone; one that is still red is narrowed to the merge that caused it, and
-a fix node is filed on map #1 for ranger to build. One that is green alone is a
-machine flake and files nothing. The selector could not narrow a PR's run
+**The full suite runs once a day on `origin/main`**, as a scheduled job, never per
+PR; what it does with a red is in [docs/verification.md](docs/verification.md).
+The selector could not narrow a PR's run
 cheaply: almost every `src/main.ts` change reaches about 127 probes (#1490).
 
 **Order.** Sage rounds go first; the smoke gate runs once, on the final head. A
