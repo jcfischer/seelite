@@ -124,6 +124,7 @@ export function sweepPanel(
 				: context.status,
 		rows: [
 			...beaconRows,
+			// Stryker disable next-line ArrayDeclaration: the filter below drops any stand-in element
 			...(context.visible ? readings : [])
 				.filter(
 					(r) =>

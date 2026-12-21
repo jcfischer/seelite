@@ -368,3 +368,36 @@ test("the log carries only the relay, with how old the report was", () => {
 	]);
 	expect(relayLogLines(world, 0, binding.system + 1)).toEqual([]);
 });
+
+const noticeAt = (world: WorldState, stationId: string, system: number) =>
+	shipmentLead(world, 0, { system, stationId })!.report;
+
+test("the notice is the destination's alone, and needs a report", () => {
+	const world = hear.report(lost, now);
+	const from = stationName(binding.from);
+	const to = stationName(binding.to);
+	const route = `${binding.tonnes} t of ${binding.good} from ${from} never arrived. Last route ${from} → ${to}.`;
+	const short = noticeAt(world, binding.to, binding.system)!;
+	expect(short.startsWith(`${route} `)).toBe(true);
+	expect(short.slice(route.length + 1)).toBe(
+		`This market is short of ${binding.good} by ${binding.tonnes} t.`,
+	);
+	expect(noticeAt(world, binding.from, binding.system)).toBeNull();
+	expect(noticeAt(world, binding.to, binding.system + 1)).toBeNull();
+	expect(lead(world)!.report).toBeNull();
+	expect(
+		noticeAt(hear.sweep(lost, now), binding.to, binding.system),
+	).toBeNull();
+});
+
+test("a shortfall decayed to nothing reads as made up", () => {
+	const later = advanceTo(lost, now + 86_400);
+	const world = hear.report(later, later.gameTime);
+	expect(noticeAt(world, binding.to, binding.system)).toEndWith(
+		` This market has since made up its ${binding.good}.`,
+	);
+});
+
+test("a route corridor has no distance band", () => {
+	expect(lead(hear.report(lost, now))!.band).toBeNull();
+});

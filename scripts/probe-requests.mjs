@@ -1312,9 +1312,7 @@ try {
 		throw e;
 	});
 	await installViewPlacement(lostPage);
-	await lostPage.goto(gameUrl(origin, { seed: 47, system: 2 }), {
-		waitUntil: "load",
-	});
+	await lostPage.goto(gameUrl(origin, { seed: 1 }), { waitUntil: "load" });
 	await bootedGame(lostPage);
 	await marketInService(lostPage);
 	const binding = await lostPage.evaluate(async () => {

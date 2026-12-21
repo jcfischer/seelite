@@ -69,3 +69,13 @@ test("a lead the sweep never heard draws no beacon", () => {
 	expect(panel({ beacon: shipmentLead(relayed, 0) }).rows).toEqual([]);
 	expect(panel({ beacon: null }).rows).toEqual([]);
 });
+
+test("readings from another system or galaxy stay off the tab", () => {
+	const elsewhere = [
+		{ ...reading, id: "other-system", systemIndex: binding.system + 1 },
+		{ ...reading, id: "other-galaxy", galaxyIndex: 1 },
+	];
+	expect(panel({ beacon: null }, [reading, ...elsewhere]).rows).toEqual([
+		expect.objectContaining({ id: reading.id }),
+	]);
+});
