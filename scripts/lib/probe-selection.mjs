@@ -279,7 +279,7 @@ async function selectSemantic(input, judge, forcedProbes) {
  * script the diff itself changes, or nothing when the full selection is empty.
  * The full suite runs once a day on origin/main instead.
  *
- * @param {{mode: string, probes: string[], reason: string}} selection
+ * @param {{mode: string, probes: string[], reason: string, decisions?: object[]}} selection
  * @param {string[]} changedFiles
  */
 export function smokeGate(selection, changedFiles) {
@@ -289,7 +289,6 @@ export function smokeGate(selection, changedFiles) {
 		mode: "smoke",
 		probes: union(SMOKE_PROBES, changed),
 		reason: `Per-PR gate: smoke${changed.length ? ` plus the changed probe scripts ${changed.join(", ")}` : ""}; the full suite runs daily on origin/main. The full selector chose ${selection.probes.length} (${selection.mode}): ${selection.reason}`,
-		decisions: undefined,
 	};
 }
 

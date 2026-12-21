@@ -95,7 +95,8 @@ async function main() {
 	}
 
 	const apiKey = readTypeSafeApiKey();
-	const judge = apiKey ? createTypeSafeProbeJudge({ apiKey }) : undefined;
+	const judge =
+		apiKey && !args.smoke ? createTypeSafeProbeJudge({ apiKey }) : undefined;
 	const started = performance.now();
 	const selected = await selectProbes(
 		{
