@@ -100,13 +100,16 @@ function openIncident(world: WorldState, galaxy: number) {
 
 function recordHeardReport(
 	world: WorldState,
-	galaxy: number,
-	system: number,
+	heard: {
+		galaxy: number;
+		system: number;
+		channel: "report" | "relay";
+		station?: string;
+		carriers?: readonly { key: CarrierKey; callsign: string }[];
+	},
 	at: number,
-	channel: "report" | "relay",
-	station?: string,
-	carriers?: readonly { key: CarrierKey; callsign: string }[],
 ): WorldState {
+	const { galaxy, system, channel, station, carriers } = heard;
 	const row = openIncident(world, galaxy);
 	if (
 		!row ||
@@ -137,11 +140,13 @@ export function recordDestinationReport(
 ): WorldState {
 	return recordHeardReport(
 		world,
-		docked.galaxy,
-		docked.system,
+		{
+			galaxy: docked.galaxy,
+			system: docked.system,
+			channel: "report",
+			station: docked.stationId,
+		},
 		at,
-		"report",
-		docked.stationId,
 	);
 }
 
@@ -156,15 +161,7 @@ export function recordCarrierRelay(
 	},
 	at: number,
 ): WorldState {
-	return recordHeardReport(
-		world,
-		heard.galaxy,
-		heard.system,
-		at,
-		"relay",
-		undefined,
-		heard.carriers,
-	);
+	return recordHeardReport(world, { ...heard, channel: "relay" }, at);
 }
 
 export function recordBeaconSweep(
