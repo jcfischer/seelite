@@ -435,3 +435,28 @@ test("death restores checkpoint custody for the same voyage only", () => {
 		).toEqual(fresh);
 	expect(live.items.cargo.state).toBe("held");
 });
+
+test("a clue keeps its channel and the time it was heard", () => {
+	const saved = row();
+	saved.observations = [
+		{ source: "report", atS: lossAtS, channel: "report", heardAtS: NOW },
+		{ source: "same instant", atS: NOW, channel: "sweep", heardAtS: NOW },
+	];
+	delete saved.identifiedAtS;
+	expect(parseMissingShipment(saved, SEED, 0, NOW)!.observations).toEqual(
+		saved.observations,
+	);
+});
+
+test("a clue with an unknown channel or an impossible hearing is refused", () => {
+	for (const bad of [
+		{ channel: "rumour" },
+		{ heardAtS: lossAtS - 1 },
+		{ heardAtS: NOW + 1 },
+		{ heardAtS: "soon" },
+	]) {
+		const saved = row();
+		Object.assign(saved.observations[0], bad);
+		expect(() => parseMissingShipment(saved, SEED, 0, NOW)).toThrow(REFUSED);
+	}
+});

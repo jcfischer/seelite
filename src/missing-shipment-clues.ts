@@ -65,6 +65,7 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 	const b = row.binding;
 	const pos = row.loss!.pos;
 	const id = JSON.stringify([world.seed, b, pos]);
+	// Stryker disable next-line ConditionalExpression: a memo hit and a rebuild give equal places
 	if (lastPlaces?.id === id) return lastPlaces.places;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
 	const system = makeSystem(record, b.lossAtS);
@@ -77,7 +78,7 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 	const slack = SEGMENT_SPREAD_KM - BEACON_SPREAD_KM;
 	const segmentLo = Math.max(0, beaconLo - Math.floor(rand() * (slack + 1)));
 	const name = (bodyId: string) =>
-		system.bodies.find((body) => body.id === bodyId)?.name ?? "the star";
+		system.bodies.find((body) => body.id === bodyId)!.name;
 	const found = {
 		from: name(b.from),
 		to: name(b.to),
@@ -85,17 +86,14 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 		beacon: { loKm: beaconLo, hiKm: beaconLo + BEACON_SPREAD_KM + 1 },
 		segment: { loKm: segmentLo, hiKm: segmentLo + SEGMENT_SPREAD_KM + 1 },
 	};
+	// Stryker disable next-line ObjectLiteral: without the memo the places are rebuilt equal
 	lastPlaces = { id, places: found };
 	return found;
 }
 
 function openIncident(world: WorldState, galaxy: number) {
 	const row = world.galaxies[galaxy].missingShipment;
-	return row?.loss &&
-		row.identifiedAtS === undefined &&
-		row.resolvedAtS === undefined
-		? row
-		: null;
+	return row?.loss && row.identifiedAtS === undefined ? row : null;
 }
 
 export function recordDestinationReport(
@@ -250,7 +248,7 @@ export function relayLogLines(
 	system: number,
 ): { at: number; text: string }[] {
 	const row = world.galaxies[galaxy].missingShipment;
-	if (!row?.loss || row.binding.system !== system) return [];
+	if (row?.binding.system !== system) return [];
 	return clues(row)
 		.filter((c) => c.channel === "relay")
 		.map((c) => ({

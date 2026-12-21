@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { carrierKey } from "../src/carrier-key";
-import { generateGalaxy } from "../src/galaxy";
+import { targetAgeLabel } from "../src/display-contact";
 import { applyHoldEvent } from "../src/holdings";
-import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { wreckContact } from "../src/long-range-scanner";
 import {
@@ -19,49 +17,22 @@ import {
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
 import { emptyRequests } from "../src/requests";
-import {
-	boardBody,
-	journalBody,
-	type RequestsView,
-} from "../src/requests-view";
 import { makeSystem } from "../src/sim";
 import { newCommander } from "../src/station-commerce";
 import { generateContents } from "../src/system";
-import { sweepPanel } from "../src/system-sweep-view";
 import { add, length, v3 } from "../src/vec3";
 import {
 	advanceTo,
 	newWorld,
 	parseWorld,
-	reserveMissingShipment,
 	serializeWorld,
-	shortageDueAtS,
 	type WorldState,
 } from "../src/world-state";
+import { carriers, incident } from "./helpers/shipment-incident";
 
-function incident(seed: number, system: number) {
-	const galaxy = generateGalaxy(seed, 0);
-	const record = galaxy.systems[system];
-	const roster = buildHaulerPlans(galaxy, system, (i) =>
-		generateContents(galaxy.systems[i]),
-	).map((p) => p.actor);
-	const reserved = reserveMissingShipment(newWorld(seed), record, roster);
-	const binding = reserved.galaxies[0].missingShipment!.binding;
-	const due = shortageDueAtS(binding);
-	return {
-		record,
-		binding,
-		due,
-		reserved,
-		lost: advanceTo(reserved, due + 60),
-	};
-}
-
-const { record, binding, due, reserved, lost } = incident(47, 2);
+const { record, binding, due, reserved, lost, stationName } = incident(47, 2);
 const now = lost.gameTime;
 const contents = generateContents(record);
-const stationName = (id: string) =>
-	contents.stations.find((s) => s.id === id)!.name;
 
 type Channel = "report" | "relay" | "sweep";
 const dock = (stationId = binding.to) => ({
@@ -69,7 +40,6 @@ const dock = (stationId = binding.to) => ({
 	system: binding.system,
 	stationId,
 });
-const carriers = [{ key: carrierKey(2, "traffic-99"), callsign: "AD-77" }];
 const hear: Record<Channel, (w: WorldState, at: number) => WorldState> = {
 	report: (w, at) => recordDestinationReport(w, dock(), at),
 	relay: (w, at) =>
@@ -320,67 +290,81 @@ test("a save with a bad clue is refused", () => {
 	}
 });
 
-const view = (world: WorldState, stationId?: string): RequestsView => ({
-	state: emptyRequests(),
-	offers: [],
-	selectedId: null,
-	message: "",
-	revision: 0,
-	now: world.gameTime,
-	docked: null,
-	hold: null,
-	equipment: [],
-	shipment: shipmentLead(world, 0, {
-		system: binding.system,
-		stationId: stationId ?? null,
-	}),
+const bandAt = (seed: number, system: number, channel: "sweep" | "relay") => {
+	const it = incident(seed, system);
+	const at = it.lost.gameTime;
+	const world =
+		channel === "sweep"
+			? recordBeaconSweep(it.lost, 0, system, at)
+			: recordCarrierRelay(it.lost, { galaxy: 0, system, carriers }, at);
+	return shipmentLead(world, 0)!.band;
+};
+
+test("each incident keeps its own pinned offset", () => {
+	for (const [seed, system, beacon, segment] of [
+		[47, 2, [39, 50], [36, 67]],
+		[56, 1, [44, 55], [29, 60]],
+		[1, 0, [48, 59], [47, 78]],
+		[2, 2, [34, 45], [25, 56]],
+	] as const) {
+		expect(bandAt(seed, system, "sweep")).toEqual({
+			loKm: beacon[0],
+			hiKm: beacon[1],
+		});
+		expect(bandAt(seed, system, "relay")).toEqual({
+			loKm: segment[0],
+			hiKm: segment[1],
+		});
+	}
 });
 
-test("the Journal shows source, age and region, with nothing to accept", () => {
-	const html = journalBody(view(hear.relay(hear.report(lost, now), now)));
-	expect(html).toContain("data-live-shipment-lead");
-	expect(html).toContain("relayed by AD-77");
-	expect(html).toContain(`data-live-request-age="${due}"`);
-	expect(html).toContain("Final approach to");
-	expect(html).not.toContain('data-live-request-action="accept"');
-	expect(journalBody(view(lost))).not.toContain("data-live-shipment-lead");
-});
-
-test("the destination's Board carries the report and names the short good", () => {
-	const world = hear.report(lost, now);
-	const html = boardBody(view(world, binding.to));
-	expect(html).toContain("data-live-shipment-report");
-	expect(html).toContain(`short of ${binding.good}`);
-	expect(boardBody(view(world, binding.from))).not.toContain(
-		"data-live-shipment-report",
+test("each level reads as its own sentence", () => {
+	const from = stationName(binding.from);
+	const to = stationName(binding.to);
+	expect(lead(hear.report(lost, now))!.region).toBe(
+		`Route corridor, ${from} to ${to}`,
+	);
+	expect(lead(hear.relay(lost, now))!.region).toBe(
+		`Final approach to ${to}, 36–67 km from ${to}`,
+	);
+	const swept = lead(hear.sweep(lost, now))!;
+	expect(swept.region).toBe(`Damaged beacon area, 39–50 km from ${to}`);
+	expect(swept.detail).toBe("A damaged beacon, ship and cargo unknown.");
+	const both = lead(hear.report(hear.sweep(lost, now), now))!;
+	expect(both.title).toBe(`Overdue: ${binding.good}`);
+	expect(both.detail).toBe(
+		`${binding.tonnes} t of ${binding.good} from ${from} never arrived. Last route ${from} → ${to}.`,
 	);
 });
 
-test("a market that made the shortfall up is not called short", () => {
-	const world = hear.report(advanceTo(lost, now + 86_400), now + 86_400);
-	const html = boardBody(view(world, binding.to));
-	expect(html).toContain(`made up its ${binding.good}`);
+test("the report is due the instant the arrival is missed", () => {
+	const at = advanceTo(reserved, due);
+	expect(hear.report(at, due)).not.toBe(at);
+	expect(hear.relay(at, due)).not.toBe(at);
 });
 
-test("the Sweep tab draws the beacon as a region with an age", () => {
-	const world = hear.sweep(lost, now);
-	const panel = sweepPanel([], now + 5, 47, {
-		fitted: true,
-		flying: true,
-		cruise: false,
-		galaxyIndex: 0,
-		systemIndex: binding.system,
-		visible: true,
-		charge: null,
-		status: "",
-		beacon: shipmentLead(world, 0),
-	});
-	expect(panel.rows).toEqual([
+test("a world with no incident says nothing", () => {
+	const world = newWorld(47);
+	expect(lead(world)).toBeNull();
+	expect(hear.sweep(world, 0)).toBe(world);
+	expect(relayLogLines(world, 0, binding.system)).toEqual([]);
+});
+
+test("an observation that is no clue gives no lead", () => {
+	const world = structuredClone(lost);
+	world.galaxies[0].missingShipment!.observations = [
+		{ source: "old scan", atS: now },
+	];
+	expect(lead(world)).toBeNull();
+});
+
+test("the log carries only the relay, with how old the report was", () => {
+	const world = hear.relay(hear.report(lost, now), now);
+	expect(relayLogLines(world, 0, binding.system)).toEqual([
 		{
-			id: "shipment:beacon",
-			label: "Damaged beacon signal",
-			region: lead(world)!.region,
-			age: "5s ago",
+			at: now,
+			text: `${stationName(binding.to)} refinery report, relayed by AD-77: ${binding.good} from ${stationName(binding.from)} is overdue. Report ${targetAgeLabel(now - due)} old.`,
 		},
 	]);
+	expect(relayLogLines(world, 0, binding.system + 1)).toEqual([]);
 });
