@@ -30,6 +30,9 @@ const MAIN = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
 /** Every writer `world-state.ts` exports that returns a new `WorldState`. */
 const WRITERS = [
 	"reserveMissingShipment",
+	"recordDestinationReport",
+	"recordCarrierRelay",
+	"recordBeaconSweep",
 	"advanceTo",
 	"withDeathWreck",
 	"materializeDerelict",

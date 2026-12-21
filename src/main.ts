@@ -1,5 +1,13 @@
 import { poseMatchesBinding } from "./missing-shipment";
 import {
+	recordBeaconSweep,
+	recordCarrierRelay,
+	recordDestinationReport,
+	relayLogLines,
+	type ShipmentLead,
+	shipmentLead,
+} from "./missing-shipment-clues";
+import {
 	missingShipmentReading,
 	missingShipmentWreck,
 } from "./missing-shipment-wreck";
@@ -7735,6 +7743,52 @@ class Game {
 		if (due) this.adoptWorld(this.worldAtClock());
 	}
 
+	private stepShipmentClues() {
+		const { galaxy, index: system } = this.world.system.record;
+		const row = this.commerceWorld.galaxies[galaxy].missingShipment;
+		if (!row?.loss || row.identifiedAtS !== undefined) return;
+		const at = this.world.gameTime;
+		if (this.dock.phase === "docked" && this.dock.stationId) {
+			const docked = { galaxy, system, stationId: this.dock.stationId };
+			if (!row.observations.some((o) => o.channel === "report"))
+				this.adoptWorld(
+					recordDestinationReport(this.commerceWorld, docked, at),
+				);
+			return;
+		}
+		if (this.dock.phase !== "flying" || this.trafficContacts.size === 0) return;
+		if (row.observations.some((o) => o.channel === "relay")) return;
+		const carriers = this.trafficActors.filter(
+			(a) => a.vocation === "local" && this.trafficContacts.has(a.key),
+		);
+		const before = this.commerceWorld;
+		this.adoptWorld(
+			recordCarrierRelay(before, { galaxy, system, carriers }, at),
+		);
+		if (this.commerceWorld === before) return;
+		this.consoleNotify("message", "hail");
+	}
+
+	private shipmentLeadCache: {
+		world: WorldState;
+		key: string;
+		lead: ShipmentLead | null;
+	} | null = null;
+	private currentShipmentLead(): ShipmentLead | null {
+		const { galaxy, index: system } = this.world.system.record;
+		const stationId = this.dock.phase === "docked" ? this.dock.stationId : null;
+		const key = `${galaxy}|${system}|${stationId}|${Math.floor(this.world.gameTime)}`;
+		const cached = this.shipmentLeadCache;
+		if (cached?.world === this.commerceWorld && cached.key === key)
+			return cached.lead;
+		const lead = shipmentLead(this.commerceWorld, galaxy, {
+			system,
+			stationId,
+		});
+		this.shipmentLeadCache = { world: this.commerceWorld, key, lead };
+		return lead;
+	}
+
 	private ensureTrafficActors() {
 		const index = this.world.system.record.index;
 		if (this.trafficSystemIndex === index) return;
@@ -9288,13 +9342,20 @@ class Game {
 			galaxy,
 			index,
 		);
-		this.sweepStatus = sweepCompletion(found.length);
+		this.advanceShipmentClock();
+		const unswept = this.commerceWorld;
+		this.adoptWorld(
+			recordBeaconSweep(unswept, galaxy, index, this.world.gameTime),
+		);
+		const beacon = this.commerceWorld === unswept ? 0 : 1;
+		this.sweepStatus = sweepCompletion(found.length + beacon);
 		this.saveDirty();
 	}
 
 	private sweepPanelCache: {
 		key: string;
 		readings: SweepReading[];
+		beacon: ShipmentLead | null;
 		panel: SweepPanel;
 	} | null = null;
 	private systemSweepPanel(): SweepPanel {
@@ -9303,9 +9364,11 @@ class Game {
 		const context = this.systemSweepContext();
 		const remaining = sweepRemainingS(this.sweepCharge, now);
 		const key = `${context.fitted}|${context.flying}|${context.cruise}|${galaxy}|${index}|${this.leftTab}|${Math.floor(now)}|${remaining}|${this.sweepStatus}`;
+		const beacon = this.currentShipmentLead();
 		if (
 			this.sweepPanelCache?.key === key &&
-			this.sweepPanelCache.readings === this.sweepReadings
+			this.sweepPanelCache.readings === this.sweepReadings &&
+			this.sweepPanelCache.beacon === beacon
 		)
 			return this.sweepPanelCache.panel;
 		const panel = sweepPanel(this.sweepReadings, now, this.commerceWorld.seed, {
@@ -9315,8 +9378,9 @@ class Game {
 			visible: this.leftTab === "Sweep",
 			charge: this.sweepCharge,
 			status: this.sweepStatus,
+			beacon,
 		});
-		this.sweepPanelCache = { key, readings: this.sweepReadings, panel };
+		this.sweepPanelCache = { key, readings: this.sweepReadings, beacon, panel };
 		return panel;
 	}
 
@@ -14532,6 +14596,7 @@ class Game {
 		);
 		this.advanceShipmentClock();
 		this.dock = out.session;
+		this.stepShipmentClues();
 		// **§13.2's release, at the one moment the receipt names**: the outward
 		// aperture crossing, which is where the launch law ends. Held through
 		// arrival, docking and the launch itself, so a ship that sat docked for
@@ -17897,6 +17962,7 @@ class Game {
 		this.stepCargoCanisters(dt);
 		this.stepDerelictScoops();
 		this.stepDerelictFinding();
+		this.stepShipmentClues();
 		this.syncCargoContacts();
 		// #48 deliberately couples no combat entity to the world yet: this is a
 		// flyable balance rig over the shared flight loop, not production control.
@@ -20301,6 +20367,11 @@ class Game {
 							// prototype can hold rows for one, and they stay unread (#351).
 							// #351: and its tender's arrival and kill beside it.
 							...this.relayLogLines(),
+							...relayLogLines(
+								this.commerceWorld,
+								this.world.system.record.galaxy,
+								this.world.system.record.index,
+							),
 							// #396: the struck carrier's hail. Not a derivation, and
 							// the one line here that is not — see `this.hails`.
 							...this.hails.map((h) => h.line),
@@ -20479,6 +20550,7 @@ class Game {
 			state: this.requests,
 			offers,
 			arcOffers: arcOfferQuestions,
+			shipment: this.currentShipmentLead(),
 			selectedId: this.requestSelectedId,
 			message: this.requestMessage,
 			revision: this.requestRevision,

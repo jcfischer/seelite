@@ -17,6 +17,7 @@ import {
 	SALVAGE_OFFER_WINDOW_S,
 } from "./jobs";
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
+import type { ShipmentLead } from "./missing-shipment-clues";
 import {
 	acceptableAgain,
 	isAcceptedRequest,
@@ -142,6 +143,7 @@ export interface RequestsView {
 	 * it says so here rather than the Board guessing from the arc's stage.
 	 */
 	arcOffers?: Readonly<Record<string, string>>;
+	shipment?: ShipmentLead | null;
 }
 
 /**
@@ -728,7 +730,10 @@ export function boardBody(view?: RequestsView): string {
 		"<h3>Job</h3><p>Select a job to read its terms. Reading it or keeping it for later does not commit you.</p>",
 		trackedId,
 	);
-	return `<div class="lc-requests" data-live-requests data-live-board>${message}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
+	const notice = view.shipment?.report
+		? `<p class="lc-request-owed" data-live-shipment-report><strong>Overdue shipment.</strong> ${esc(view.shipment.report)}</p>`
+		: "";
+	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
 }
 
 const trailLine = (thread: ArcThread): string =>
@@ -766,6 +771,9 @@ const pastPursuit = (arc: ExtrasPastArc): string =>
 		? `<p class="lc-request-past-arc" data-live-arc-past="${esc(arc.question)}" data-live-arc-outcome="answered"><strong>${esc(arc.question)}</strong><span data-live-arc-answer>${esc(answeredLine(arc.answer))} · ${arc.stepCount} ${arc.stepCount === 1 ? "step" : "steps"}</span></p>`
 		: `<p class="lc-request-past-arc" data-live-arc-past="${esc(arc.question)}" data-live-arc-outcome="dropped"><strong>${esc(arc.question)}</strong><span data-live-arc-given-up>Given up · ${arc.stepCount} ${arc.stepCount === 1 ? "step" : "steps"}</span></p>`;
 
+const shipmentBlock = (lead: ShipmentLead, now: number): string =>
+	`<section class="lc-request-section" data-live-request-section="reports"><h4>Reports</h4><p class="lc-request-arc" data-live-shipment-lead><strong>${esc(lead.title)}</strong><span class="lc-request-trail">${esc(lead.detail)}</span><span class="lc-request-trail" data-live-shipment-region>${esc(lead.region)}</span>${lead.sources.map((s) => `<small class="lc-request-trail" data-live-shipment-source>${esc(s.source)} · <span data-live-request-age="${s.atS}">${Math.max(0, Math.floor(now - s.atS))}s old</span></small>`).join("")}</p></section>`;
+
 /**
  * The cockpit's Journal (node #1392): everything the pilot has taken on.
  *
@@ -794,7 +802,9 @@ export function journalBody(view?: RequestsView): string {
 		].map((o) => [o.id, o]),
 	);
 	const selected = selectedId ? (drawn.get(selectedId) ?? null) : null;
+	const reports = view.shipment ? shipmentBlock(view.shipment, view.now) : "";
 	const empty =
+		!reports &&
 		sections.pursuits.length === 0 &&
 		sections.inProgress.length === 0 &&
 		sections.kept.length === 0 &&
@@ -829,7 +839,7 @@ export function journalBody(view?: RequestsView): string {
 			: "";
 	const list = empty
 		? `<p class="lc-request-empty" data-live-request-empty="journal">Nothing taken on. Jobs are posted on a station's board; a pursuit begins at a job's report.</p>`
-		: `${pursuits}<section class="lc-request-section" data-live-request-section="ongoing"><h4>In progress</h4>${owed}${inProgressRows}</section>${keptSection}<section class="lc-request-section" data-live-request-section="past"><h4>Past</h4>${past || `<p class="lc-request-empty" data-live-request-empty="past">No finished work yet. A job you report or cancel moves here, with how it ended.</p>`}</section>`;
+		: `${reports}${pursuits}<section class="lc-request-section" data-live-request-section="ongoing"><h4>In progress</h4>${owed}${inProgressRows}</section>${keptSection}<section class="lc-request-section" data-live-request-section="past"><h4>Past</h4>${past || `<p class="lc-request-empty" data-live-request-empty="past">No finished work yet. A job you report or cancel moves here, with how it ended.</p>`}</section>`;
 	const count = Object.values(view.state.byId).filter(isAcceptedRequest).length;
 	const details = detailsPane(
 		view,

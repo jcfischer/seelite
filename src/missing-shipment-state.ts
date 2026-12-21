@@ -13,6 +13,18 @@ import type { WorldState } from "./world-state";
 export const MISSING_SHIPMENT_OBSERVATION_LIMIT = 16;
 
 export type RecoveryState = "wreck" | "held" | "handed-over";
+export const SHIPMENT_CHANNELS = ["report", "relay", "sweep"] as const;
+export type ShipmentChannel = (typeof SHIPMENT_CHANNELS)[number];
+
+/** `channel` and `heardAtS` mark a clue; an identification carries neither.
+ *  `atS` is when the source observed, `heardAtS` when the pilot got it. */
+export interface ShipmentObservation {
+	source: string;
+	atS: number;
+	channel?: ShipmentChannel;
+	heardAtS?: number;
+}
+
 export interface MissingShipmentRow {
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
@@ -23,7 +35,7 @@ export interface MissingShipmentRow {
 		observation: { complete: false; attacker: "unidentified" };
 	};
 	marketAppliedAtS?: number;
-	observations: { source: string; atS: number }[];
+	observations: ShipmentObservation[];
 	identifiedAtS?: number;
 	items: {
 		pod: { name: string; sealed: true; state: RecoveryState };
@@ -213,8 +225,23 @@ export function parseMissingShipment(
 	)
 		return fail();
 	for (const rawObservation of r.observations) {
-		const observation = object(rawObservation, ["source", "atS"]);
+		const observation = object(rawObservation, [
+			"source",
+			"atS",
+			"channel",
+			"heardAtS",
+		]);
 		if (!named(observation.source) || !afterLoss(observation.atS))
+			return fail();
+		if (
+			observation.channel !== undefined &&
+			!SHIPMENT_CHANNELS.includes(observation.channel)
+		)
+			return fail();
+		if (
+			observation.heardAtS !== undefined &&
+			!between(observation.heardAtS, observation.atS, now)
+		)
 			return fail();
 	}
 	if (

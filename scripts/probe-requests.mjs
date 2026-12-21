@@ -1304,6 +1304,120 @@ try {
 		}, salvageOffer.id),
 	);
 	await salvagePage.close();
+	const lostPage = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+	});
+	t.watchShaders(lostPage, "requests-shipment");
+	lostPage.on("pageerror", (e) => {
+		throw e;
+	});
+	await installViewPlacement(lostPage);
+	await lostPage.goto(gameUrl(origin, { seed: 47, system: 2 }), {
+		waitUntil: "load",
+	});
+	await bootedGame(lostPage);
+	await marketInService(lostPage);
+	const binding = await lostPage.evaluate(async () => {
+		const g = window.__seelite;
+		cancelAnimationFrame(g.animationFrame);
+		const ws = await import("/src/world-state.ts");
+		const row =
+			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment;
+		if (!row) return null;
+		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
+		g.advanceShipmentClock();
+		return { ...row.binding, dueAtS: ws.shortageDueAtS(row.binding) };
+	});
+	check("the boot system has a missing shipment", !!binding);
+	const lead = () =>
+		lostPage.locator(`${LEFT} [data-live-shipment-lead]`).innerText();
+	await openJournal(lostPage);
+	check(
+		"nothing is reported before the pilot reaches a source",
+		(await lostPage.locator("[data-live-shipment-lead]").count()) === 0,
+	);
+	await dockAt(lostPage, binding.to);
+	await lostPage.evaluate(() => {
+		const g = window.__seelite;
+		g.step(g.units.MAX_DT);
+		g.updateCockpit();
+	});
+	await lostPage.locator('[data-live-station-tab="Board"]').click();
+	const notice = await lostPage
+		.locator(`${STATION} [data-live-shipment-report]`)
+		.innerText();
+	check(
+		"the destination's Board reports the overdue good and its last route",
+		notice.includes(binding.good) &&
+			notice.includes("Last route") &&
+			notice.includes(`short of ${binding.good}`),
+		notice,
+	);
+	await lostPage.screenshot({ path: `${out}/10-shipment-report.png` });
+	await openJournal(lostPage);
+	const corridor = await lead();
+	check(
+		"the Journal shows the route corridor with its source and age",
+		corridor.includes("Route corridor") &&
+			corridor.includes("refinery report") &&
+			corridor.includes("s old"),
+		corridor,
+	);
+	await launchToForwardFlight(lostPage);
+	const relayed = await lostPage.evaluate(() => {
+		const g = window.__seelite;
+		const lostKey =
+			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment
+				.binding.key;
+		for (let i = 0; i < 600; i++) g.step(g.units.MAX_DT);
+		for (const route of g.trafficRoutes) {
+			const actor = g.trafficActors.find((a) => a.key === route.key);
+			if (actor?.vocation !== "local" || actor.key === lostKey) continue;
+			const at = g.trafficRouteByKey(actor.key)?.pos;
+			if (!at || route.present === false) continue;
+			Object.assign(g.world.ship.pos, { x: at.x, y: at.y, z: at.z + 100 });
+			g.updateTrafficPresentation(g.world.ship.pos);
+			if (!g.trafficContacts.has(actor.key)) continue;
+			g.step(g.units.MAX_DT);
+			g.updateCockpit();
+			return actor.callsign;
+		}
+		return null;
+	});
+	check("a local carrier is in contact", !!relayed);
+	await openJournal(lostPage);
+	const segment = await lead();
+	check(
+		"the relay narrows the region and keeps the report's own time",
+		segment.includes("Final approach") &&
+			segment.includes(`relayed by ${relayed}`) &&
+			(await lostPage
+				.locator(
+					`${LEFT} [data-live-shipment-source] [data-live-request-age="${binding.dueAtS}"]`,
+				)
+				.count()) === 2,
+		segment,
+	);
+	await lostPage.screenshot({ path: `${out}/11-shipment-relay.png` });
+	await lostPage.locator('[data-live-left-tab="Communications"]').click();
+	await lostPage.evaluate(() => window.__seelite.updateCockpit());
+	check(
+		"Communications carries the relayed report",
+		(
+			await lostPage.locator(`${LEFT} [data-live-raider-log]`).innerText()
+		).includes(`relayed by ${relayed}`),
+	);
+	check(
+		"no job was taken and the wreck is not a contact or target",
+		await lostPage.evaluate(() => {
+			const g = window.__seelite;
+			return (
+				Object.keys(g.requests.byId).length === 0 &&
+				!g.selectable().some((c) => c.id.endsWith(":missing-freighter"))
+			);
+		}),
+	);
+	await lostPage.close();
 	check("Salvage shaders also compiled", t.failures === 0);
 	writeFileSync(
 		`${out}/checks.json`,

@@ -198,6 +198,8 @@ export const DOMAIN = {
 	ASTEROID_KEEP: 50,
 	// https://github.com/jcfischer/seelite/issues/1324 — which version of the docking waltz a station plays.
 	STATION_WALTZ: 51,
+	// https://github.com/jcfischer/seelite/issues/1434 — the stable offset of the lost freighter's search bands.
+	SHIPMENT_CLUE: 52,
 } as const;
 
 export type DomainName = keyof typeof DOMAIN;

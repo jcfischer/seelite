@@ -1,0 +1,260 @@
+import { type CarrierKey, carrierKey } from "./carrier-key";
+import { readDeficit } from "./deficits";
+import { targetAgeLabel } from "./display-contact";
+import { DOMAIN } from "./domains";
+import { generateGalaxy } from "./galaxy";
+import { DERELICT_VISUAL_FLOOR_KM } from "./long-range-scanner";
+import type {
+	MissingShipmentRow,
+	ShipmentChannel,
+} from "./missing-shipment-state";
+import { anchorFor } from "./missing-shipment-wreck";
+import { mix, seededRand } from "./rng";
+import { makeSystem } from "./sim";
+import { generateContents } from "./system";
+import { length } from "./vec3";
+import {
+	recordShipmentClue,
+	shortageDueAtS,
+	type WorldState,
+} from "./world-state";
+
+export const BEACON_SPREAD_KM = DERELICT_VISUAL_FLOOR_KM;
+export const SEGMENT_SPREAD_KM = 3 * BEACON_SPREAD_KM;
+
+export type ShipmentRegionLevel = "corridor" | "segment" | "beacon";
+
+const LEVELS: readonly ShipmentRegionLevel[] = [
+	"corridor",
+	"segment",
+	"beacon",
+];
+const CHANNEL_LEVEL: Record<ShipmentChannel, ShipmentRegionLevel> = {
+	report: "corridor",
+	relay: "segment",
+	sweep: "beacon",
+};
+
+export interface ShipmentBand {
+	loKm: number;
+	hiKm: number;
+}
+
+export interface ShipmentLead {
+	system: number;
+	level: ShipmentRegionLevel;
+	title: string;
+	detail: string;
+	region: string;
+	band: ShipmentBand | null;
+	sources: { channel: ShipmentChannel; source: string; atS: number }[];
+	report: string | null;
+}
+
+interface Places {
+	from: string;
+	to: string;
+	anchor: string;
+	segment: ShipmentBand;
+	beacon: ShipmentBand;
+}
+
+let lastPlaces: { id: string; places: Places } | null = null;
+
+function places(world: WorldState, row: MissingShipmentRow): Places {
+	const b = row.binding;
+	const pos = row.loss!.pos;
+	const id = JSON.stringify([world.seed, b, pos]);
+	if (lastPlaces?.id === id) return lastPlaces.places;
+	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
+	const system = makeSystem(record, b.lossAtS);
+	const anchored = anchorFor(system.bodies, pos, system.contents.star.id);
+	const km = length(anchored.offset);
+	const rand = seededRand(
+		mix(mix(b.systemSeed >>> 0, DOMAIN.SHIPMENT_CLUE), b.voyage + 1),
+	);
+	const beaconLo = Math.max(0, Math.floor(km - rand() * BEACON_SPREAD_KM));
+	const slack = SEGMENT_SPREAD_KM - BEACON_SPREAD_KM;
+	const segmentLo = Math.max(0, beaconLo - Math.floor(rand() * (slack + 1)));
+	const name = (bodyId: string) =>
+		system.bodies.find((body) => body.id === bodyId)?.name ?? "the star";
+	const found = {
+		from: name(b.from),
+		to: name(b.to),
+		anchor: name(anchored.bodyId),
+		beacon: { loKm: beaconLo, hiKm: beaconLo + BEACON_SPREAD_KM + 1 },
+		segment: { loKm: segmentLo, hiKm: segmentLo + SEGMENT_SPREAD_KM + 1 },
+	};
+	lastPlaces = { id, places: found };
+	return found;
+}
+
+function openIncident(world: WorldState, galaxy: number) {
+	const row = world.galaxies[galaxy].missingShipment;
+	return row?.loss &&
+		row.identifiedAtS === undefined &&
+		row.resolvedAtS === undefined
+		? row
+		: null;
+}
+
+export function recordDestinationReport(
+	world: WorldState,
+	docked: { galaxy: number; system: number; stationId: string },
+	at: number,
+): WorldState {
+	const row = openIncident(world, docked.galaxy);
+	if (
+		!row ||
+		row.binding.system !== docked.system ||
+		row.binding.to !== docked.stationId ||
+		at < shortageDueAtS(row.binding)
+	)
+		return world;
+	return recordShipmentClue(
+		world,
+		docked.galaxy,
+		{
+			channel: "report",
+			source: `${places(world, row).to} refinery report`,
+			atS: shortageDueAtS(row.binding),
+			heardAtS: at,
+		},
+		at,
+	);
+}
+
+/** The first local carrier in contact passes the refinery's report on, under
+ *  the report's own time. It saw nothing itself. */
+export function recordCarrierRelay(
+	world: WorldState,
+	heard: {
+		galaxy: number;
+		system: number;
+		carriers: readonly { key: CarrierKey; callsign: string }[];
+	},
+	at: number,
+): WorldState {
+	const row = openIncident(world, heard.galaxy);
+	if (
+		!row ||
+		row.binding.system !== heard.system ||
+		at < shortageDueAtS(row.binding)
+	)
+		return world;
+	const carrier = heard.carriers.find((c) => c.key !== row.binding.key);
+	if (!carrier) return world;
+	return recordShipmentClue(
+		world,
+		heard.galaxy,
+		{
+			channel: "relay",
+			source: `${places(world, row).to} refinery report, relayed by ${carrier.callsign}`,
+			atS: shortageDueAtS(row.binding),
+			heardAtS: at,
+		},
+		at,
+	);
+}
+
+export function recordBeaconSweep(
+	world: WorldState,
+	galaxy: number,
+	system: number,
+	at: number,
+): WorldState {
+	const row = openIncident(world, galaxy);
+	if (!row || row.binding.system !== system) return world;
+	return recordShipmentClue(
+		world,
+		galaxy,
+		{
+			channel: "sweep",
+			source: "own sensors, damaged beacon",
+			atS: at,
+			heardAtS: at,
+		},
+		at,
+	);
+}
+
+const clues = (row: MissingShipmentRow) =>
+	row.observations.flatMap(({ channel, source, atS, heardAtS }) =>
+		channel ? [{ channel, source, atS, heardAtS: heardAtS ?? atS }] : [],
+	);
+
+function shortageNotice(world: WorldState, row: MissingShipmentRow): string {
+	const b = row.binding;
+	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
+	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
+	const short = Math.round(
+		readDeficit(
+			world.galaxies[b.galaxy].deficits,
+			carrierKey(b.system, station.localCarrierId),
+			b.good,
+			world.gameTime / 60,
+		),
+	);
+	return short > 0
+		? `This market is short of ${b.good} by ${short} t.`
+		: `This market has since made up its ${b.good}.`;
+}
+
+/** What the pilot has heard, or null with nothing open to search for. */
+export function shipmentLead(
+	world: WorldState,
+	galaxy: number,
+	here: { system: number; stationId: string | null } | null = null,
+): ShipmentLead | null {
+	const row = openIncident(world, galaxy);
+	if (!row) return null;
+	const heard = clues(row);
+	if (!heard.length) return null;
+	const b = row.binding;
+	const p = places(world, row);
+	const level =
+		LEVELS[
+			Math.max(...heard.map((c) => LEVELS.indexOf(CHANNEL_LEVEL[c.channel])))
+		];
+	const reported = heard.some((c) => c.channel !== "sweep");
+	const band = level === "corridor" ? null : p[level];
+	const away = band && `${band.loKm}–${band.hiKm} km from ${p.anchor}`;
+	const region = {
+		corridor: `Route corridor, ${p.from} to ${p.to}`,
+		segment: `Final approach to ${p.to}, ${away}`,
+		beacon: `Damaged beacon area, ${away}`,
+	}[level];
+	const route = `${b.tonnes} t of ${b.good} from ${p.from} never arrived. Last route ${p.from} → ${p.to}.`;
+	const atDestination =
+		here?.system === b.system && here.stationId === b.to && reported;
+	return {
+		system: b.system,
+		level,
+		title: reported ? `Overdue: ${b.good}` : "Damaged beacon",
+		detail: reported ? route : "A damaged beacon, ship and cargo unknown.",
+		region,
+		band,
+		sources: heard.map(({ channel, source, atS }) => ({
+			channel,
+			source,
+			atS,
+		})),
+		report: atDestination ? `${route} ${shortageNotice(world, row)}` : null,
+	};
+}
+
+/** The relayed report on the Communications log, at the time it was heard. */
+export function relayLogLines(
+	world: WorldState,
+	galaxy: number,
+	system: number,
+): { at: number; text: string }[] {
+	const row = world.galaxies[galaxy].missingShipment;
+	if (!row?.loss || row.binding.system !== system) return [];
+	return clues(row)
+		.filter((c) => c.channel === "relay")
+		.map((c) => ({
+			at: c.heardAtS,
+			text: `${c.source}: ${row.binding.good} from ${places(world, row).from} is overdue. Report ${targetAgeLabel(c.heardAtS - c.atS)} old.`,
+		}));
+}

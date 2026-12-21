@@ -6,6 +6,7 @@ import {
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	parseMissingShipment,
 	type MissingShipmentRow,
+	type ShipmentObservation,
 } from "./missing-shipment-state";
 import {
 	parseShare,
@@ -1448,6 +1449,34 @@ export function identifyMissingShipment(
 			},
 		};
 	});
+}
+
+/** Keeps one clue per channel. A report or relay is heard once; a sweep is a
+ *  fresh observation and only ever moves its age forward. */
+export function recordShipmentClue(
+	world: WorldState,
+	galaxyIndex: number,
+	clue: Required<ShipmentObservation>,
+	at: number,
+): WorldState {
+	const row = world.galaxies[galaxyIndex].missingShipment;
+	const known = row?.observations.find((o) => o.channel === clue.channel);
+	if (
+		row?.phase !== "lost" ||
+		row.identifiedAtS !== undefined ||
+		(known && (clue.channel !== "sweep" || clue.atS <= known.atS))
+	)
+		return world;
+	return withEnvelope(world, galaxyIndex, at, (env) => ({
+		...env,
+		missingShipment: {
+			...row,
+			observations: [
+				...row.observations.filter((o) => o !== known),
+				clue,
+			].slice(-MISSING_SHIPMENT_OBSERVATION_LIMIT),
+		},
+	}));
 }
 
 export type ShipmentLossGuard = (
