@@ -325,6 +325,15 @@ test("the binding must name a voyage a local freighter flies", () => {
 	).toThrow(/^missing shipment: binding completedAtS: expected /);
 });
 
+test("a leg with no loss point is refused when the save omits its loss time", () => {
+	refuses((r) => {
+		r.boundAtS = binding.completedAtS;
+		delete r.binding.lossAtS;
+		r.observations = [];
+		delete r.identifiedAtS;
+	});
+});
+
 test("a later voyage, another instance and a late binding all read back", () => {
 	for (const [bound, boundAtS] of [
 		[bind(FREIGHTER, { afterVoyage: binding.voyage }), 0],

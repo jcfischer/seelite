@@ -129,8 +129,8 @@ function checkFlownBinding(
 		tonnes !== b.tonnes
 	)
 		return fail();
-	const { lossAtS } = lossPoint(record, actor, leg, boundAtS) ?? {};
-	if (lossAtS !== b.lossAtS) return fail();
+	const loss = lossPoint(record, actor, leg, boundAtS);
+	if (!loss || loss.lossAtS !== b.lossAtS) return fail();
 }
 
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
