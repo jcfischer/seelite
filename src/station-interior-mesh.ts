@@ -462,8 +462,12 @@ export function buildStationInterior(
 	if (interior.presentation === "pad") return buildPadDeck(type, interior);
 	const group = new THREE.Group();
 	group.name = INTERIOR_GROUP_NAME;
-	if (floodGain !== undefined) interiorFloodGains.set(group, floodGain);
-	group.userData.interiorStandIn = { interior, seed, recess: mouthRecessKm };
+	group.userData.interiorStandIn = {
+		interior,
+		seed,
+		recess: mouthRecessKm,
+		floodGain,
+	};
 	const visuals = STATION_VISUALS[type];
 	const structure = structureMaterial(type);
 	const mouth = interior.mouthAxialKm - mouthRecessKm;
