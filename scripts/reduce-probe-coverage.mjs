@@ -2,7 +2,10 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gameMembers, reduceCoverageRecords } from "./lib/probe-coverage.mjs";
+import {
+	gameMembers,
+	reduceCoverageRecords,
+} from "./lib/probe-coverage-map.mjs";
 
 const [dir, out] = process.argv.slice(2);
 if (!dir || !out) {

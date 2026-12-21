@@ -3,14 +3,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { transformWithEsbuild } from "vite";
+import { COVERAGE_ENV, withCoverage } from "../scripts/lib/probe-coverage.mjs";
 import {
-	COVERAGE_ENV,
 	decodeMappings,
 	gameMembers,
 	membersRun,
 	reduceCoverageRecords,
-	withCoverage,
-} from "../scripts/lib/probe-coverage.mjs";
+} from "../scripts/lib/probe-coverage-map.mjs";
 
 const dirs: string[] = [];
 afterAll(() => {
