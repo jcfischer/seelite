@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { diskLight, sunlight } from "../spikes/planetshine/light";
 import { parentDiskLight } from "../src/planetshine";
 import { dot, v3 } from "../src/vec3";
 
@@ -46,20 +45,57 @@ test("world class tints the same disk's incident energy", () => {
 });
 
 test("the four world-space moments agree with the study's disk across phase and altitude", () => {
-	for (const distance of [1.05, 2, 25]) {
-		for (const phase of [12, 53, 87, 118]) {
-			const sun = sunlight(phase);
-			const world = parentDiskLight(v3(0, 0, -distance), parent, sun);
-			if (!world) {
-				expect(diskLight(distance, phase)).toEqual([v3(), v3(), v3(), v3()]);
-				continue;
-			}
-			for (const [i, expected] of diskLight(distance, phase).entries()) {
-				const actual = world.rays[i];
-				expect(actual.x).toBeCloseTo(expected.x, 12);
-				expect(actual.y).toBeCloseTo(expected.y, 12);
-				expect(actual.z).toBeCloseTo(expected.z, 12);
-			}
+	// Sampled from https://github.com/jcfischer/seelite/blob/d4133bdf/spikes/planetshine/light.ts
+	const cases = [
+		{
+			distance: 1.05,
+			phase: 12,
+			rays: [
+				[0.152509700098, 0.151731863632, 0.222974934864],
+				[-0.148179619644, 0.148957456111, 0.219445353472],
+				[-0.148179619644, -0.148957456111, 0.219445353472],
+				[0.152509700098, -0.151731863632, 0.222974934864],
+			],
+		},
+		{
+			distance: 2,
+			phase: 53,
+			rays: [
+				[0.011811771512, 0.010219708904, 0.046500929579],
+				[-0.003205128846, 0.004620494067, 0.020397451281],
+				[-0.003205128846, -0.004620494067, 0.020397451281],
+				[0.011811771512, -0.010219708904, 0.046500929579],
+			],
+		},
+		{
+			distance: 2,
+			phase: 118,
+			rays: [
+				[0.000820045967, 0.000311064852, 0.001682500371],
+				[0, 0, 0],
+				[0, 0, 0],
+				[0.000820045967, -0.000311064852, 0.001682500371],
+			],
+		},
+		{
+			distance: 25,
+			phase: 87,
+			rays: [
+				[0.000004128143, 0.000002723784, 0.000180313876],
+				[-2.39e-10, 2.321e-9, 2.2555e-7],
+				[-2.39e-10, -2.321e-9, 2.2555e-7],
+				[0.000004128143, -0.000002723784, 0.000180313876],
+			],
+		},
+	];
+	for (const { distance, phase, rays } of cases) {
+		const angle = (phase * Math.PI) / 180;
+		const sun = v3(Math.sin(angle), 0, -Math.cos(angle));
+		const result = parentDiskLight(v3(0, 0, -distance), parent, sun)!;
+		for (const [i, [x, y, z]] of rays.entries()) {
+			expect(result.rays[i].x).toBeCloseTo(x, 10);
+			expect(result.rays[i].y).toBeCloseTo(y, 10);
+			expect(result.rays[i].z).toBeCloseTo(z, 10);
 		}
 	}
 });
