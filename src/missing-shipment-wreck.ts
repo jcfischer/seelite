@@ -30,7 +30,7 @@ export function anchorFor(
 }
 
 /** The lost freighter adrift in this system, with a container left only for an
- *  item still aboard. Never a derelict slot, so no scoop or job reaches it. */
+ *  item still aboard. Its pickup writes incident custody, never a derelict slot. */
 export function missingShipmentWreck(
 	world: WorldState,
 	system: System,
