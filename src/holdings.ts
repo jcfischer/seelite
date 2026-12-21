@@ -1,5 +1,6 @@
 import { type ArcPlay, arcsOnDock } from "./arc-play";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
+import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
 import {
@@ -759,7 +760,15 @@ function applied(
 				equipmentNames(holdings.commander.loadout),
 				event.at,
 			);
-			if (!found.identified.length) return unchanged(holdings, world);
+			const next = identifyShipmentWreck(
+				found.world,
+				event.system,
+				event.shipPos,
+				equipmentNames(holdings.commander.loadout),
+				event.at,
+			);
+			if (!found.identified.length && next === found.world)
+				return unchanged(holdings, world);
 			return {
 				holdings: {
 					...holdings,
@@ -769,7 +778,7 @@ function applied(
 						"wreck",
 					),
 				},
-				world: found.world,
+				world: next,
 				signals: { ...QUIET, identifiedWreck: true },
 			};
 		}

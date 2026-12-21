@@ -3,6 +3,7 @@ import { poseMatchesBinding, selectMissingShipment } from "./missing-shipment";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import { trafficDestruction } from "./traffic-engagement";
 import {
+	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	parseMissingShipment,
 	type MissingShipmentRow,
 } from "./missing-shipment-state";
@@ -1421,6 +1422,30 @@ export function reserveMissingShipment(
 		},
 	};
 	return { ...world, galaxies };
+}
+
+/** A flown identification of the lost freighter, kept on the incident's own
+ *  row so a replacement vessel under the same carrier key inherits nothing. */
+export function identifyMissingShipment(
+	world: WorldState,
+	galaxyIndex: number,
+	at: number,
+	source: string,
+): WorldState {
+	return withEnvelope(world, galaxyIndex, at, (env) => {
+		const row = env.missingShipment;
+		if (row?.phase !== "lost" || row.identifiedAtS !== undefined) return env;
+		return {
+			...env,
+			missingShipment: {
+				...row,
+				identifiedAtS: at,
+				observations: [...row.observations, { source, atS: at }].slice(
+					-MISSING_SHIPMENT_OBSERVATION_LIMIT,
+				),
+			},
+		};
+	});
 }
 
 export type ShipmentLossGuard = (

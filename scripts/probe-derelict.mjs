@@ -40,7 +40,160 @@ const origin = await guardedOrigin(
 );
 const browser = await launchChromium();
 const { check, watch, exit } = tally();
+async function lostFreighter() {
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	const page = await context.newPage();
+	watch(page);
+	await page.goto(gameUrl(origin, { seed: 2 }));
+	await bootedGame(page);
+	const far = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { advanceSystem } = await import("/src/sim.ts");
+		for (let i = 0; i < 10; i++) g.step(1 / 60);
+		const row = g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment;
+		if (!row)
+			throw Error("no shipment reserved in " + g.world.system.record.index);
+		g.world.gameTime = row.binding.lossAtS - 0.5;
+		advanceSystem(g.world.system, g.world.gameTime);
+		const station = g.world.system.bodies.find((b) => b.id === row.binding.to);
+		g.world.ship.pos = { ...station.pos, x: station.pos.x + 1e6 };
+		g.world.ship.vel = g.stationVelocity(station.id);
+		g.regime = "normal";
+		g.throttle = 0;
+		for (let i = 0; i < 90; i++) g.step(1 / 60);
+		const lost = g.lostWreck().pose;
+		g.world.ship.pos = { ...lost.pos, x: lost.pos.x + 3000 };
+		g.world.ship.vel = { ...lost.vel };
+		g.step(1 / 60);
+		g.render(0);
+		g.setHeadLook("left");
+		const wreck = g.lostWreck();
+		return {
+			key: wreck?.key,
+			contact: g.contacts.some((c) => c.id === wreck?.key),
+			selectable: g.selectableIds().includes(wreck?.key),
+		};
+	});
+	await page.locator('[data-live-left-tab="Navigation"]').click();
+	const row = '[data-live-nav-target="' + far.key + '"]';
+	check(
+		"the lost freighter is in the world with no contact or Navigation row before a flown identification",
+		!!far.key &&
+			!far.contact &&
+			!far.selectable &&
+			(await page.locator(row).count()) === 0,
+		JSON.stringify(far),
+	);
+	const flown = await page.evaluate(() => {
+		const g = window.__seelite;
+		const start = g.lostWreck().pose;
+		g.world.ship.pos = { ...start.pos, x: start.pos.x + 11 };
+		g.world.ship.vel = { ...start.vel, x: start.vel.x - 0.2 };
+		g.proximityFrameBodyId = start.bodyId;
+		g.assist = false;
+		g.throttle = 0;
+		const km = () => {
+			const p = g.lostWreck().pose.pos;
+			const s = g.world.ship.pos;
+			return Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z);
+		};
+		const from = km();
+		for (let i = 0; i < 1200 && !g.lostWreck().identified; i++) g.step(1 / 60);
+		g.render(0);
+		const wreck = g.lostWreck();
+		const drawn = g.derelictMeshes.get(
+			wreck.key + ":" + wreck.row.instanceOrdinal,
+		);
+		return {
+			from,
+			to: km(),
+			selectable: g.selectableIds().includes(wreck.key),
+			hull: drawn?.root.userData.hullId,
+			tethers: drawn?.containers.size,
+		};
+	});
+	const nav = page.locator(row);
+	await nav.waitFor({ timeout: 5_000 }).catch(() => {});
+	check(
+		"flying inside the visual floor makes it a selectable contact",
+		flown.from > 10 &&
+			flown.to <= 10 &&
+			flown.selectable &&
+			(await nav.count()) === 1,
+		JSON.stringify(flown),
+	);
+	check(
+		"the drawn freighter wreck carries three tethers",
+		flown.hull === "freighter" && flown.tethers === 3,
+		JSON.stringify(flown),
+	);
+	await nav.click();
+	const read = await page.evaluate(() => {
+		const g = window.__seelite;
+		g.setHeadLook("forward");
+		g.updateCockpit();
+		g.render(0);
+		return {
+			target: g.targetBody()?.id,
+			cue: document.querySelector("[data-live-wreck-cue]").innerText,
+		};
+	});
+	check(
+		"the targeted wreck reads its three tethered items in range",
+		read.target === far.key &&
+			["Sealed survivor pod", "t claimed", "Flight recorder"].every((s) =>
+				read.cue.includes(s),
+			),
+		JSON.stringify(read),
+	);
+	const frameOf = () =>
+		page.evaluate(() => {
+			const g = window.__seelite;
+			const { pose } = g.lostWreck();
+			const body = g.world.system.byId.get(pose.bodyId);
+			return {
+				bodyId: pose.bodyId,
+				offset: ["x", "y", "z"].map((a) => pose.pos[a] - body.pos[a]),
+				identifiedAtS:
+					g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment
+						.identifiedAtS,
+			};
+		});
+	const before = await frameOf();
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		g.saveFlush("quit");
+		await g.saveStore.settled();
+	});
+	await page.goto(gameUrl(origin));
+	await bootedGame(page);
+	const after = await frameOf();
+	const reloaded = await page.evaluate(() => {
+		const g = window.__seelite;
+		g.render(0);
+		const wreck = g.lostWreck();
+		return {
+			selectable: g.selectableIds().includes(wreck.key),
+			tethers: g.derelictMeshes.get(wreck.key + ":" + wreck.row.instanceOrdinal)
+				?.containers.size,
+		};
+	});
+	check(
+		"a reload keeps the identification, the frame and the tethers",
+		after.identifiedAtS === before.identifiedAtS &&
+			after.bodyId === before.bodyId &&
+			after.offset.every((v, i) => Math.abs(v - before.offset[i]) < 1e-3) &&
+			reloaded.selectable &&
+			reloaded.tethers === 3,
+		JSON.stringify({ before, after, reloaded }),
+	);
+	await context.close();
+}
+
 try {
+	await lostFreighter();
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 	});

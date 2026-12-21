@@ -76,7 +76,9 @@ export function derelictReadings(
 export type DerelictReading = ReturnType<typeof derelictReadings>[number];
 
 /** Identification alone makes a live wreck a presentation contact. */
-export function wreckContact(reading: DerelictReading): DisplayContact | null {
+export function wreckContact(
+	reading: Pick<DerelictReading, "key" | "pose" | "identified">,
+): DisplayContact | null {
 	if (!reading.identified) return null;
 	const { key, pose } = reading;
 	const env = HULL_SPECS[pose.hull].env;
