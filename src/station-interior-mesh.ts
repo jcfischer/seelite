@@ -368,7 +368,17 @@ export function installInteriorKitBuilder(
 	interiorKitBuilder = builder;
 	asyncInteriorKitBuilder = asyncBuilder;
 }
+const interiorFloodGains = new WeakMap<THREE.Group, number>();
 function replaceInteriorStandIn(group: THREE.Group, kit: THREE.Group) {
+	const floodGain = interiorFloodGains.get(group);
+	if (floodGain !== undefined)
+		kit.traverse((part) => {
+			if (
+				part instanceof THREE.PointLight &&
+				part.name === "interior-flood-light"
+			)
+				part.intensity *= floodGain;
+		});
 	for (const child of [...group.children]) {
 		if (child.name === NAMEPLATE_NAME) continue;
 		child.removeFromParent();
@@ -443,6 +453,7 @@ export function buildStationInterior(
 	interior: StationInterior,
 	mouthRecessKm = 0,
 	seed = 0,
+	floodGain?: number,
 ): THREE.Group {
 	// **Two presentations, and the sim already decided which** (#165). A pad
 	// role has no enclosure to draw: no shell, no mouth bulkhead, no end wall.
@@ -452,6 +463,7 @@ export function buildStationInterior(
 	if (interior.presentation === "pad") return buildPadDeck(type, interior);
 	const group = new THREE.Group();
 	group.name = INTERIOR_GROUP_NAME;
+	if (floodGain !== undefined) interiorFloodGains.set(group, floodGain);
 	group.userData.interiorStandIn = { interior, seed, recess: mouthRecessKm };
 	const visuals = STATION_VISUALS[type];
 	const structure = structureMaterial(type);
