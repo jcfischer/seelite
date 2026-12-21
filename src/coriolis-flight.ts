@@ -53,6 +53,8 @@ export function standardMaterials(root: THREE.Object3D) {
 	return materials;
 }
 
+const CORIOLIS_FLOOD_GAIN = 1.75;
+
 function buildSlotFrames() {
 	const { aperture, aperturePlaneKm } = STATION_GEOMETRY.trade;
 	const railWidthKm = 0.0005;
@@ -197,7 +199,13 @@ export function createIndustrialCoriolisBuilder(
 			berthSeed,
 		);
 		// Recess only the rendered mouth; berth coordinates remain the sim's.
-		const bay = buildStationInterior("trade", interior, 0.03, berthSeed, 1.75);
+		const bay = buildStationInterior(
+			"trade",
+			interior,
+			0.03,
+			berthSeed,
+			CORIOLIS_FLOOD_GAIN,
+		);
 		const fixtures: StationFixture[] = [];
 		const aperture = buildCoriolisNavigation(fixtures, exterior);
 		aperture.add(bay, buildSlotFrames());

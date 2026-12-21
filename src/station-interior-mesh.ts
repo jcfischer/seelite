@@ -368,9 +368,8 @@ export function installInteriorKitBuilder(
 	interiorKitBuilder = builder;
 	asyncInteriorKitBuilder = asyncBuilder;
 }
-const interiorFloodGains = new WeakMap<THREE.Group, number>();
 function replaceInteriorStandIn(group: THREE.Group, kit: THREE.Group) {
-	const floodGain = interiorFloodGains.get(group);
+	const { floodGain } = group.userData.interiorStandIn;
 	if (floodGain !== undefined)
 		kit.traverse((part) => {
 			if (
