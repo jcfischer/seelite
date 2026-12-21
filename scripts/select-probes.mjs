@@ -8,7 +8,7 @@ import {
 } from "./lib/probe-git-evidence.mjs";
 import { createTypeSafeProbeJudge } from "./lib/typesafe-probe-judge.mjs";
 import { probeRunnerEnvironment } from "./lib/probe-runner-env.mjs";
-import { selectProbes } from "./lib/probe-selection.mjs";
+import { selectProbes, smokeGate } from "./lib/probe-selection.mjs";
 import { readTypeSafeApiKey } from "./lib/typesafe-key.mjs";
 
 const PROJECT_ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -23,10 +23,11 @@ function parseArgs(argv) {
 		intent: "",
 		json: false,
 		run: false,
+		smoke: false,
 	};
 	for (let i = 0; i < argv.length; i++) {
 		const flag = argv[i];
-		if (flag === "--json" || flag === "--run") {
+		if (flag === "--json" || flag === "--run" || flag === "--smoke") {
 			out[flag.slice(2)] = true;
 			continue;
 		}
@@ -94,9 +95,10 @@ async function main() {
 	}
 
 	const apiKey = readTypeSafeApiKey();
-	const judge = apiKey ? createTypeSafeProbeJudge({ apiKey }) : undefined;
+	const judge =
+		apiKey && !args.smoke ? createTypeSafeProbeJudge({ apiKey }) : undefined;
 	const started = performance.now();
-	const result = await selectProbes(
+	const selected = await selectProbes(
 		{
 			changedFiles: gitEvidence.changedFiles,
 			intent: args.intent,
@@ -104,6 +106,9 @@ async function main() {
 		},
 		judge,
 	);
+	const result = args.smoke
+		? smokeGate(selected, gitEvidence.changedFiles)
+		: selected;
 	const output = {
 		...result,
 		changedFiles: gitEvidence.changedFiles,

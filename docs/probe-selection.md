@@ -59,7 +59,9 @@ npm run probe:select -- --base origin/main --head HEAD \
   --intent "Describe the intended behavior change in one sentence"
 ```
 
-Run the selected probes through one shared dev server:
+A PR's browser gate is `npm run probe:smoke` (CLAUDE.md, O15); the full suite
+runs daily on `origin/main`. Run the selected probes through one shared dev
+server only when an investigation needs them:
 
 ```sh
 npm run probe:pr -- --base origin/main --head HEAD \

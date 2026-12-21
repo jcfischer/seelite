@@ -25,6 +25,7 @@
 		"probe:select": "node scripts/select-probes.mjs",
 		"probe:evaluate": "node scripts/evaluate-probe-selection.mjs",
 		"probe:pr": "node scripts/select-probes.mjs --run",
+		"probe:smoke": "node scripts/select-probes.mjs --smoke --run",
 		"views": "node scripts/capture-views.mjs",
 		"views:diff": "node scripts/diff-view-set.mjs",
 		"views:levels": "node scripts/levels-view-set.mjs",
