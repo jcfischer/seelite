@@ -1407,6 +1407,8 @@ import { type WarpField, warpField } from "./warp";
 import {
 	advanceTo,
 	reserveMissingShipment,
+	shortageDueAtS,
+	shortagePending,
 	type ShipmentLossGuard,
 	type EffectiveCarrier,
 	effectiveCarrier,
@@ -7721,11 +7723,12 @@ class Game {
 	}
 
 	private advanceShipmentClock() {
-		const due = this.commerceWorld.galaxies.some(
-			(env) =>
-				env.missingShipment?.phase === "scheduled" &&
-				env.missingShipment.binding.lossAtS <= this.world.gameTime,
-		);
+		const now = this.world.gameTime;
+		const due = this.commerceWorld.galaxies.some(({ missingShipment: row }) => {
+			if (!row) return false;
+			if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+			return shortagePending(row) && shortageDueAtS(row.binding) <= now;
+		});
 		if (due) this.adoptWorld(this.worldAtClock());
 	}
 
@@ -20631,6 +20634,7 @@ class Game {
 
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
+		this.advanceShipmentClock();
 		const context = this.dockedStationContext();
 		const view = this.requestsView(context);
 		if (action === "details") {
@@ -22121,6 +22125,7 @@ class Game {
 	 * Returns whether the till took the press: the press's sound reads it (#546).
 	 */
 	private transactStation(action: StationAction): boolean {
+		this.advanceShipmentClock();
 		const context = this.dockedStationContext();
 		if (!context) return false;
 		const { galaxyIndex } = context;
