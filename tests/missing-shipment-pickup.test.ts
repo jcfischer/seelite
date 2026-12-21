@@ -1,3 +1,7 @@
+import { marketStationOf } from "../src/market";
+import { carrierKey } from "../src/carrier-key";
+import { TOP_RUNGS } from "../src/ladder";
+import { transactAtStation } from "../src/station-commerce";
 import {
 	serializeSave,
 	parseSave,
@@ -181,4 +185,48 @@ test("the incident projection keeps data visible without selling or weighing it"
 		"identification damaged",
 	);
 	expect(result.signals.wreckScoop).toMatchObject({ tonnes: 0, data: true });
+});
+
+test("market and hull changes count entrusted custody once and never sell it", () => {
+	const h = pilot(18);
+	let world = pickup(h, initial, 0).world;
+	world = reload(pickup(h, world, 1).world);
+	const entrustedT = entrustedTonnesAboard(h.requests, world);
+	const commander = { ...h.commander, credits: 1e9 };
+	const input = {
+		commander,
+		deficits: {},
+		station: marketStationOf(
+			{ type: "trade", localCarrierId: "station-trade", blackMarket: false },
+			47,
+		),
+		stationKey: carrierKey(2, "station-trade"),
+		economy: 3,
+		gameTimeMin: at / 60,
+		displayTL: 8,
+		entrustedT,
+		rungs: TOP_RUNGS,
+		hullReach: () => ({ ok: true, systems: 1 }) as const,
+	};
+	const buy = transactAtStation({
+		...input,
+		action: { type: "buy-commodity", commodity: "Food" },
+	});
+	expect(buy.accepted).toBe(false);
+	const sale = transactAtStation({
+		...input,
+		action: { type: "sell-commodity", commodity: "Food" },
+	});
+	expect(sale.accepted).toBe(true);
+	expect(sale.commander.cargo.Food).toBe(17);
+	expect(commanderHold(sale.commander, entrustedT).usedT).toBe(19);
+	const hull = transactAtStation({
+		...input,
+		station: { ...input.station, type: "shipyard" },
+		action: { type: "buy-hull", hull: "freighter" },
+	});
+	expect(hull.accepted).toBe(true);
+	expect(hull.commander.cargo.Food).toBe(18);
+	expect(commanderHold(hull.commander, entrustedT).usedT).toBe(20);
+	expect(entrustedTonnesAboard(h.requests, world)).toBe(2);
 });
