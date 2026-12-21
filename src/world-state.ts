@@ -68,7 +68,7 @@ import {
 	systemIndexOfKey,
 } from "./carrier-key";
 import { type DeficitMap, parseDeficits, recordTrade } from "./deficits";
-import { freighterHoldT } from "./freighter-voyages";
+import { freighterCapacityT } from "./freighter-voyages";
 import {
 	type DepositState,
 	canonicalDeposits,
@@ -1553,7 +1553,7 @@ function settleShipmentShortage(
 		goodName: b.good,
 		units: decayDeficit(b.tonnes, atMin - dueMin),
 		gameTimeMin: atMin,
-		holdT: freighterHoldT(record.seed, b.key, b.instance, "freighter"),
+		holdT: freighterCapacityT(record.seed, b.key, b.instance, "freighter"),
 	});
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = {

@@ -36,8 +36,8 @@ export interface FreighterLeg {
 	manifest: readonly ManifestLine[];
 }
 
-/** The hold of one carrier instance as it is fitted, tonnes. */
-export function freighterHoldT(
+/** The fitted cargo capacity of one carrier instance, tonnes. */
+export function freighterCapacityT(
 	systemSeed: number,
 	key: CarrierKey,
 	instance: number,
@@ -54,7 +54,7 @@ export function freighterManifest(
 	voyage: number,
 ) {
 	return carrierManifest(record.seed, actor.key, instance, voyage, {
-		holdT: freighterHoldT(record.seed, actor.key, instance, actor.hullId),
+		holdT: freighterCapacityT(record.seed, actor.key, instance, actor.hullId),
 		government: record.government,
 	});
 }

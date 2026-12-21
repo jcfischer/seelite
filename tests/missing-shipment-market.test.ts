@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { readDeficit } from "../src/deficits";
-import { freighterHoldT } from "../src/freighter-voyages";
+import { freighterCapacityT } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { addDeficit, decayDeficit, marketStationOf } from "../src/market";
@@ -15,9 +15,11 @@ import {
 	parseWorld,
 	reserveMissingShipment,
 	serializeWorld,
+	shortageDueAtS,
+	shortagePending,
 	type WorldState,
 } from "../src/world-state";
-import { gameMethodSource } from "./lib/game-methods";
+import { gameMethods } from "./lib/game-methods";
 
 const galaxy = generateGalaxy(47, 0);
 const record = galaxy.systems[2];
@@ -30,7 +32,7 @@ const station = generateContents(record).stations.find(
 	(s) => s.id === binding.to,
 )!;
 const key = carrierKey(record.index, station.localCarrierId);
-const holdT = freighterHoldT(
+const holdT = freighterCapacityT(
 	record.seed,
 	binding.key,
 	binding.instance,
@@ -185,11 +187,86 @@ test("a shipment nobody lost leaves the market alone", () => {
 	expect(intact.galaxies[0].deficits).toEqual({});
 });
 
-test("the Game catches the shortage up before a trade reads the market", () => {
-	for (const method of ["transactStation", "actOnRequest"]) {
-		const body = gameMethodSource(method);
-		const caughtUp = body.indexOf("this.advanceShipmentClock()");
-		expect(caughtUp).toBeGreaterThan(-1);
-		expect(caughtUp).toBeLessThan(body.indexOf("this.dockedStationContext()"));
-	}
+const dockedPilot = () => {
+	const commander = {
+		...newCommander("courier"),
+		cargo: { [binding.good]: 1 },
+	};
+	const seen: { event?: any; world?: WorldState } = {};
+	const methods = gameMethods(
+		[
+			"transactStation",
+			"actOnRequest",
+			"advanceShipmentClock",
+			"worldAtClock",
+			"dockedStationContext",
+		],
+		{
+			advanceTo,
+			shortagePending,
+			shortageDueAtS,
+			marketStationOf,
+			transactAtStation,
+			stationOf: () => station,
+			applyHoldEvent: (_: unknown, world: WorldState, event: unknown) => {
+				Object.assign(seen, { world, event });
+				return { holdings: null };
+			},
+		},
+	);
+	const game = Object.assign(Object.create(methods), {
+		commerceWorld: advanceTo(start(), binding.lossAtS),
+		world: {
+			gameTime: due,
+			seed: reserved.seed,
+			system: { record },
+		},
+		dock: { phase: "docked", stationId: station.id },
+		shipmentLossAllowed: () => true,
+		adoptWorld(world: WorldState) {
+			this.commerceWorld = world;
+		},
+		stationKey: () => key,
+		consoleInput: (context: any) => ({
+			commander,
+			deficits: context.envelope.deficits,
+			station: context.market,
+			stationKey: context.stationKey,
+			economy: context.economy,
+			gameTimeMin: context.gameTimeMin,
+			displayTL: record.displayTL,
+			entrustedT: 0,
+			rungs: TOP_RUNGS,
+			hullReach: () => ({ reachable: 1, total: 1 }) as never,
+		}),
+		requestsView: () => ({ offers: [], docked: false }),
+		requests: { byId: {}, leadsById: {} },
+		holdings: () => null,
+		adoptHoldings() {},
+		clearStationRefusal() {},
+		legalStanding: () => "clean",
+	});
+	return { game, seen, commander };
+};
+
+test("a sale pressed at the arrival is paid at the shortage price", () => {
+	const { game, seen, commander } = dockedPilot();
+	expect(
+		game.transactStation({
+			type: "sell-commodity",
+			commodity: binding.good,
+		}),
+	).toBe(true);
+	const { result } = seen.event;
+	expect(result.commander.credits - commander.credits).toBeCloseTo(
+		quote(advanceTo(start(), due), due).sellCr!,
+		9,
+	);
+	expect(result.deficits[key].goods[binding.good]).toBe(binding.tonnes - 1);
+});
+
+test("a request action at the arrival reads the settled shortage", () => {
+	const { game, seen } = dockedPilot();
+	game.actOnRequest("cancel", "offer");
+	expect(units(seen.world!, due)).toBe(binding.tonnes);
 });

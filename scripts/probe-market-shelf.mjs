@@ -519,6 +519,11 @@ try {
 						row?.querySelector("[data-live-shelf]")?.textContent ?? "",
 						10,
 					),
+					buy: Number(
+						row
+							?.querySelector("[data-live-buy]")
+							?.firstChild?.textContent?.replace(/[^\d.]/g, "") || Number.NaN,
+					),
 					text: row?.textContent ?? null,
 				};
 			}, binding.to);
@@ -551,7 +556,7 @@ try {
 				after.shelf < before.shelf &&
 				after.deficit > 0 &&
 				after.deficit <= binding.tonnes &&
-				after.text !== before.text,
+				after.buy > before.buy,
 			`${before.text} -> ${after.text}`,
 		);
 		await flight.evaluate(async (good) => {
