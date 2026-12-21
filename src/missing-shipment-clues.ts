@@ -11,7 +11,6 @@ import type {
 import { anchorFor } from "./missing-shipment-wreck";
 import { mix, seededRand } from "./rng";
 import { makeSystem } from "./sim";
-import { generateContents } from "./system";
 import { length } from "./vec3";
 import {
 	recordShipmentClue,
@@ -55,6 +54,7 @@ interface Places {
 	from: string;
 	to: string;
 	anchor: string;
+	toCarrierId: string;
 	segment: ShipmentBand;
 	beacon: ShipmentBand;
 }
@@ -83,6 +83,8 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 		from: name(b.from),
 		to: name(b.to),
 		anchor: name(anchored.bodyId),
+		toCarrierId: system.contents.stations.find((st) => st.id === b.to)!
+			.localCarrierId,
 		beacon: { loKm: beaconLo, hiKm: beaconLo + BEACON_SPREAD_KM + 1 },
 		segment: { loKm: segmentLo, hiKm: segmentLo + SEGMENT_SPREAD_KM + 1 },
 	};
@@ -96,29 +98,50 @@ function openIncident(world: WorldState, galaxy: number) {
 	return row?.loss && row.identifiedAtS === undefined ? row : null;
 }
 
+function recordHeardReport(
+	world: WorldState,
+	galaxy: number,
+	system: number,
+	at: number,
+	channel: "report" | "relay",
+	station?: string,
+	carriers?: readonly { key: CarrierKey; callsign: string }[],
+): WorldState {
+	const row = openIncident(world, galaxy);
+	if (
+		!row ||
+		row.binding.system !== system ||
+		(station !== undefined && row.binding.to !== station) ||
+		at < shortageDueAtS(row.binding)
+	)
+		return world;
+	const report = `${places(world, row).to} refinery report`;
+	let source = report;
+	if (carriers) {
+		const carrier = carriers.find((c) => c.key !== row.binding.key);
+		if (!carrier) return world;
+		source = `${report}, relayed by ${carrier.callsign}`;
+	}
+	return recordShipmentClue(
+		world,
+		galaxy,
+		{ channel, source, atS: shortageDueAtS(row.binding), heardAtS: at },
+		at,
+	);
+}
+
 export function recordDestinationReport(
 	world: WorldState,
 	docked: { galaxy: number; system: number; stationId: string },
 	at: number,
 ): WorldState {
-	const row = openIncident(world, docked.galaxy);
-	if (
-		!row ||
-		row.binding.system !== docked.system ||
-		row.binding.to !== docked.stationId ||
-		at < shortageDueAtS(row.binding)
-	)
-		return world;
-	return recordShipmentClue(
+	return recordHeardReport(
 		world,
 		docked.galaxy,
-		{
-			channel: "report",
-			source: `${places(world, row).to} refinery report`,
-			atS: shortageDueAtS(row.binding),
-			heardAtS: at,
-		},
+		docked.system,
 		at,
+		"report",
+		docked.stationId,
 	);
 }
 
@@ -133,25 +156,14 @@ export function recordCarrierRelay(
 	},
 	at: number,
 ): WorldState {
-	const row = openIncident(world, heard.galaxy);
-	if (
-		!row ||
-		row.binding.system !== heard.system ||
-		at < shortageDueAtS(row.binding)
-	)
-		return world;
-	const carrier = heard.carriers.find((c) => c.key !== row.binding.key);
-	if (!carrier) return world;
-	return recordShipmentClue(
+	return recordHeardReport(
 		world,
 		heard.galaxy,
-		{
-			channel: "relay",
-			source: `${places(world, row).to} refinery report, relayed by ${carrier.callsign}`,
-			atS: shortageDueAtS(row.binding),
-			heardAtS: at,
-		},
+		heard.system,
 		at,
+		"relay",
+		undefined,
+		heard.carriers,
 	);
 }
 
@@ -183,12 +195,10 @@ const clues = (row: MissingShipmentRow) =>
 
 function shortageNotice(world: WorldState, row: MissingShipmentRow): string {
 	const b = row.binding;
-	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
-	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
 	const short = Math.round(
 		readDeficit(
 			world.galaxies[b.galaxy].deficits,
-			carrierKey(b.system, station.localCarrierId),
+			carrierKey(b.system, places(world, row).toCarrierId),
 			b.good,
 			world.gameTime / 60,
 		),

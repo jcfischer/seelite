@@ -210,7 +210,7 @@ describe("the regions contain the wreck and never give its position", () => {
 				anchorFor(
 					sys.bodies,
 					it.lost.galaxies[0].missingShipment!.loss!.pos,
-					it.record.name,
+					sys.contents.star.id,
 				).offset,
 			);
 			for (const band of [segment, beacon]) {

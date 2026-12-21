@@ -169,7 +169,7 @@ The existing carrier model permits disabled or destroyed stations; this specific
 
 **Board:** the offers bound at this station, minus the work the pilot has taken on — `isAcceptedRequest` decides, so an accepted or completed job has left the board while a cancelled or failed one is a standing offer with Accept again on its row. No pursuit appears on the Board, and no accepted job. An offer that is a step of one of the pilot's open pursuits carries one line, `Pursuit: <question>`, so a pilot reading the board can tell which posted job carries a question further. Rows open the same details pane they always did.
 
-**Journal:** four sections in a fixed order, with no tabs to switch between them — the pilot reads one page.
+**Journal:** a **Reports** section first when the pilot holds a missing-shipment lead (what was heard, its source, age and shrinking region; no job is taken, node #1434), then four sections in a fixed order, with no tabs to switch between them — the pilot reads one page.
 
 1. `Pursuits N/3`, where 3 is `MAX_OPEN_ARCS` read from the code and never restated. Open pursuits come before dormant ones. Each shows its question, its trail (the last steps it finished with an "N earlier" count before them) and then one of two things: if its current stage is a step, that step as a selectable row; if its current stage is a lead, the lead line with its source, age and destination and no step controls. A dormant pursuit keeps its paused line and offers Reaccept on the step row. Every pursuit offers **Give up pursuit**.
 2. **Jobs:** In progress (accepted or ready-to-report jobs no pursuit binds), then Kept for later.
