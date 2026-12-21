@@ -1423,12 +1423,9 @@ export const advanceTo = (
 					materialized.missingShipment,
 					at,
 				);
-				if (missingShipment === materialized.missingShipment)
-					return materialized;
-				return {
-					...materialized,
-					missingShipment,
-				};
+				return missingShipment
+					? { ...materialized, missingShipment }
+					: materialized;
 			}),
 		};
 	}

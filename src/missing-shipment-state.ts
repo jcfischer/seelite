@@ -1,20 +1,15 @@
 import { buildHaulerPlans } from "./inter-system-traffic";
-import { generateGalaxy, SYSTEMS_PER_GALAXY } from "./galaxy";
+import { generateGalaxy } from "./galaxy";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import {
-	clearOfBodies,
 	missingShipmentCargo,
 	MISSING_SHIPMENT_ROUND_TRIPS,
 	lossPoint,
-	replayMissingShipment,
 	type MissingShipment,
 } from "./missing-shipment";
-import { trafficScheduleAt, nextTrafficDepartureAtS } from "./station-traffic";
-import { makeSystem } from "./sim";
 import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
 
-const validatedBindings = new Set<string>();
 export const MISSING_SHIPMENT_OBSERVATION_LIMIT = 16;
 
 export type RecoveryState = "wreck" | "held" | "handed-over";
@@ -58,11 +53,85 @@ const object = (raw: unknown, fields: string[]): Record<string, any> => {
 	if (Object.keys(raw).some((k) => !fields.includes(k))) return fail();
 	return raw as Record<string, any>;
 };
-const time = (v: unknown): v is number =>
-	typeof v === "number" && Number.isFinite(v) && v >= 0;
 const ordinal = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
 const named = (v: unknown) =>
 	typeof v === "string" && v.trim().length > 0 && v.length <= 128;
+const between = (v: unknown, from: number, to: number): v is number =>
+	typeof v === "number" && v >= from && v <= to;
+
+const ITEM_FIELDS = {
+	pod: ["state", "name", "sealed"],
+	cargo: ["state", "tonnes"],
+	recorder: ["state", "partial"],
+};
+
+/** Runs `check` once per key among the last `limit` keys that passed it. */
+export function rememberPassed(limit: number) {
+	const passed = new Set<string>();
+	return (key: string, check: () => void): void => {
+		if (passed.has(key)) return;
+		check();
+		passed.add(key);
+		if (passed.size > limit) passed.delete(passed.values().next().value!);
+	};
+}
+
+const validateOnce = rememberPassed(16);
+
+function checkFlownBinding(
+	b: Record<string, any>,
+	seed: number,
+	galaxyIndex: number,
+	boundAtS: number,
+) {
+	const galaxy = generateGalaxy(seed, galaxyIndex);
+	const record = galaxy.systems.find((s) => s.index === b.system);
+	if (!record) return fail();
+	const actor = buildHaulerPlans(galaxy, record.index, (i) =>
+		generateContents(galaxy.systems[i]),
+	).find((p) => p.vocation === "local" && p.actor.key === b.key)?.actor;
+	if (actor?.hullId !== "freighter") return fail();
+	const leg = flyFreighter(record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
+		instance: b.instance,
+		searchStartAtS: boundAtS,
+	}).legs.find(
+		(candidate) =>
+			candidate.voyage === b.voyage && candidate.direction === b.direction,
+	);
+	if (!leg) return fail();
+	for (const key of [
+		"system",
+		"systemName",
+		"systemSeed",
+		"key",
+		"instance",
+		"voyage",
+		"direction",
+		"from",
+		"to",
+		"destinationType",
+		"scheduledDepartureAtS",
+		"departureAtS",
+		"arrivalAtS",
+		"completedAtS",
+		"homeBerthId",
+	] as const)
+		if (b[key] !== leg[key])
+			return fail(`binding ${key}: expected ${leg[key]}, received ${b[key]}`);
+	const { good, tonnes } =
+		missingShipmentCargo(
+			freighterManifest(record, actor, b.instance, b.voyage),
+		) ?? {};
+	if (
+		b.destinationType !== "refinery" ||
+		!good ||
+		good !== b.good ||
+		tonnes !== b.tonnes
+	)
+		return fail();
+	if (lossPoint(record, actor, leg, boundAtS)?.lossAtS !== b.lossAtS)
+		return fail();
+}
 
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
@@ -103,111 +172,13 @@ export function parseMissingShipment(
 		"tonnes",
 		"lossAtS",
 	]);
-	if (
-		b.galaxy !== galaxyIndex ||
-		!ordinal(b.system) ||
-		b.system >= SYSTEMS_PER_GALAXY ||
-		!ordinal(b.instance) ||
-		!ordinal(b.voyage)
-	)
-		return fail();
-	if (
-		![
-			b.scheduledDepartureAtS,
-			b.departureAtS,
-			b.arrivalAtS,
-			b.completedAtS,
-			b.lossAtS,
-			r.boundAtS,
-		].every(time) ||
-		r.boundAtS > now ||
-		r.boundAtS > b.lossAtS ||
-		b.lossAtS <= b.departureAtS ||
-		b.lossAtS >= b.arrivalAtS ||
-		b.completedAtS < b.arrivalAtS
-	)
-		return fail();
+	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
+	if (!between(r.boundAtS, 0, now)) return fail();
 	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
-	const validationKey = JSON.stringify([seed, galaxyIndex, r.boundAtS, b]);
-	if (!validatedBindings.has(validationKey)) {
-		const galaxy = generateGalaxy(seed, galaxyIndex);
-		const record = galaxy.systems[b.system];
-		const plans = buildHaulerPlans(galaxy, record.index, (i) =>
-			generateContents(galaxy.systems[i]),
-		);
-		const actor = plans.find(
-			(p) => p.vocation === "local" && p.actor.key === b.key,
-		)?.actor;
-		if (
-			!actor ||
-			actor.hullId !== "freighter" ||
-			b.systemSeed !== record.seed ||
-			b.systemName !== record.name
-		)
-			return fail();
-		if (
-			trafficScheduleAt(actor, b.scheduledDepartureAtS + 1e-7).awayOrdinal !==
-				b.voyage ||
-			nextTrafficDepartureAtS(actor.schedule, b.scheduledDepartureAtS) !==
-				b.scheduledDepartureAtS
-		)
-			return fail();
-		const binding = b as MissingShipmentRow["binding"];
-		const leg = flyFreighter(record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
-			instance: b.instance,
-			searchStartAtS: r.boundAtS,
-		}).legs.find(
-			(candidate) =>
-				candidate.voyage === b.voyage && candidate.direction === b.direction,
-		);
-		if (!leg) return fail();
-		for (const key of [
-			"system",
-			"systemName",
-			"systemSeed",
-			"key",
-			"instance",
-			"voyage",
-			"direction",
-			"from",
-			"to",
-			"destinationType",
-			"scheduledDepartureAtS",
-			"departureAtS",
-			"arrivalAtS",
-			"completedAtS",
-			"homeBerthId",
-		] as const)
-			if (b[key] !== leg[key])
-				return fail(`binding ${key}: expected ${leg[key]}, received ${b[key]}`);
-		const cargo = missingShipmentCargo(
-			freighterManifest(record, actor, b.instance, b.voyage),
-		);
-		if (
-			b.destinationType !== "refinery" ||
-			cargo?.good !== b.good ||
-			cargo.tonnes !== b.tonnes
-		)
-			return fail();
-		const loss = replayMissingShipment(
-			record,
-			actor,
-			binding as MissingShipment,
-			b.lossAtS,
-		);
-		if (
-			loss.phase !== "local-approach" ||
-			loss.destinationStationId !== b.to ||
-			!clearOfBodies(loss.pos, makeSystem(record, b.lossAtS).bodies)
-		)
-			return fail();
-		const point = lossPoint(record, actor, leg, r.boundAtS);
-		if (!point || point.lossAtS !== b.lossAtS) return fail();
-		validatedBindings.add(validationKey);
-		if (validatedBindings.size > 16)
-			validatedBindings.delete(validatedBindings.values().next().value!);
-	}
-	const afterLoss = (v: unknown) => time(v) && v >= b.lossAtS && v <= now;
+	validateOnce(JSON.stringify([seed, galaxyIndex, r.boundAtS, b]), () =>
+		checkFlownBinding(b, seed, galaxyIndex, r.boundAtS),
+	);
+	const afterLoss = (v: unknown): v is number => between(v, b.lossAtS, now);
 	if (r.marketAppliedAtS !== undefined && !afterLoss(r.marketAppliedAtS))
 		return fail();
 	if (
@@ -228,11 +199,7 @@ export function parseMissingShipment(
 		return fail();
 	const items = object(r.items, ["pod", "cargo", "recorder"]);
 	for (const key of ["pod", "cargo", "recorder"] as const) {
-		const item = object(items[key], [
-			"state",
-			{ pod: "name", cargo: "tonnes", recorder: "partial" }[key],
-			...(key === "pod" ? ["sealed"] : []),
-		]);
+		const item = object(items[key], ITEM_FIELDS[key]);
 		if (
 			!["wreck", "held", "handed-over"].includes(item.state) ||
 			(item.state !== "wreck" && r.identifiedAtS === undefined)
