@@ -1401,6 +1401,8 @@ import {
 import { type WarpField, warpField } from "./warp";
 import {
 	advanceTo,
+	reserveMissingShipment,
+	type ShipmentLossGuard,
 	type EffectiveCarrier,
 	effectiveCarrier,
 	haulerAvailability,
@@ -7680,6 +7682,52 @@ class Game {
 			).rejoinsAtS,
 		);
 	}
+	private readonly shipmentLossAllowed: ShipmentLossGuard = (binding, pos) => {
+		if (
+			binding.galaxy !== this.world.system.record.galaxy ||
+			binding.system !== this.world.system.record.index
+		)
+			return true;
+		if (
+			this.trafficEngagements.has(binding.key) ||
+			this.trafficContacts.has(binding.key)
+		)
+			return false;
+		if (length(sub(pos, this.world.ship.pos)) <= TRAFFIC_DEMATERIALIZE_KM)
+			return false;
+		const actor = this.trafficActorByKey(binding.key);
+		if (!actor) return false;
+		const pose = projectSystemTrafficAuthority({
+			record: this.world.system.record,
+			actor,
+			gameTime: binding.lossAtS,
+			playerTimeline: this.trafficPlayerTimeline,
+		});
+		return (
+			pose.visitAwayOrdinal === binding.voyage &&
+			pose.visitDepartureAtS === binding.scheduledDepartureAtS &&
+			pose.destinationStationId === binding.to &&
+			pose.phase === "local-approach"
+		);
+	};
+
+	private advanceShipmentClock() {
+		const due = this.commerceWorld.galaxies.some(
+			(env) =>
+				env.missingShipment?.phase === "scheduled" &&
+				env.missingShipment.binding.lossAtS <= this.world.gameTime,
+		);
+		if (due)
+			this.adoptWorld(
+				advanceTo(
+					this.commerceWorld,
+					this.world.gameTime,
+					undefined,
+					this.shipmentLossAllowed,
+				),
+			);
+	}
+
 	private ensureTrafficActors() {
 		const index = this.world.system.record.index;
 		if (this.trafficSystemIndex === index) return;
@@ -7702,6 +7750,18 @@ class Game {
 		this.trafficActors = homePlans.map((p) => p.actor);
 		this.trafficInbound = inboundPlans.map((p) => p.actor);
 		this.trafficCandidates();
+		this.adoptWorld(
+			reserveMissingShipment(
+				advanceTo(
+					this.commerceWorld,
+					this.world.gameTime,
+					undefined,
+					this.shipmentLossAllowed,
+				),
+				this.world.system.record,
+				this.trafficActors,
+			),
+		);
 		// Before the first scheduled departure is the only parked state the
 		// base schedule proves without replaying a physical visit. A later
 		// `desired: parked` boundary is only intent: a delayed outbound trip may
@@ -7767,6 +7827,7 @@ class Game {
 
 	/** Advance generated Traffic authority at the simulation boundary. */
 	private updateTrafficAuthority() {
+		this.advanceShipmentClock();
 		this.ensureTrafficActors();
 		const tick = Math.floor(this.world.gameTime * 10 + 1e-8);
 		if (this.trafficWarmIndex < this.trafficCandidates().length) {
@@ -14467,6 +14528,7 @@ class Game {
 			dt,
 			this.dock.stationId ? this.interiorOf(this.dock.stationId) : undefined,
 		);
+		this.advanceShipmentClock();
 		this.dock = out.session;
 		// **§13.2's release, at the one moment the receipt names**: the outward
 		// aperture crossing, which is where the launch law ends. Held through
@@ -18170,6 +18232,7 @@ class Game {
 		);
 		// §3: every surface met lands through the one damage path, so a hull at
 		// zero dies the way a kill by fire does.
+		this.advanceShipmentClock();
 		for (const impact of flown.impacts) {
 			const body = this.world.system.byId.get(impact.bodyId);
 			const wreck = body
@@ -18704,6 +18767,7 @@ class Game {
 		// stop with its blocker through the unconsumed interval.
 		advanceWorldClock(this.world, dt);
 		this.world.ship.pos = step.pos;
+		this.advanceShipmentClock();
 		this.stepFieldDiscovery(previous);
 		this.leg.cruiseSpeedKms = step.speedKms;
 		this.leg.closingKms = step.closingKms;
@@ -21904,7 +21968,12 @@ class Game {
 	 */
 	saveEnvelope(): SaveEnvelope {
 		return {
-			world: advanceTo(this.commerceWorld, this.world.gameTime),
+			world: advanceTo(
+				this.commerceWorld,
+				this.world.gameTime,
+				undefined,
+				this.shipmentLossAllowed,
+			),
 			commander: this.commanderRecord(),
 		};
 	}

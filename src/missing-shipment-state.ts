@@ -17,6 +17,11 @@ export interface MissingShipmentRow {
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
 	phase: "scheduled" | "lost";
+	loss?: {
+		pos: { x: number; y: number; z: number };
+		damage: "pirate";
+		observation: { complete: false; attacker: "unidentified" };
+	};
 	marketAppliedAtS?: number;
 	observations: { source: string; atS: number }[];
 	identifiedAtS?: number;
@@ -131,6 +136,7 @@ function checkFlownBinding(
 		return fail();
 	const loss = lossPoint(record, actor, leg, boundAtS);
 	if (!loss || loss.lossAtS !== b.lossAtS) return fail();
+	return loss;
 }
 
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
@@ -142,6 +148,7 @@ export function parseMissingShipment(
 ): MissingShipmentRow | undefined {
 	if (raw === undefined) return undefined;
 	const r = object(raw, [
+		"loss",
 		"binding",
 		"boundAtS",
 		"phase",
@@ -175,9 +182,33 @@ export function parseMissingShipment(
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
 	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
-	validateOnce(JSON.stringify([seed, galaxyIndex, r.boundAtS, b]), () =>
-		checkFlownBinding(b, seed, galaxyIndex, r.boundAtS),
+	validateOnce(
+		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss]),
+		() => {
+			const projected = checkFlownBinding(b, seed, galaxyIndex, r.boundAtS);
+			if (
+				r.loss &&
+				["x", "y", "z"].some(
+					(axis) =>
+						r.loss.pos?.[axis] !== projected.lossPos[axis as "x" | "y" | "z"],
+				)
+			)
+				return fail();
+		},
 	);
+	if (r.loss !== undefined) {
+		const loss = object(r.loss, ["pos", "damage", "observation"]);
+		const pos = object(loss.pos, ["x", "y", "z"]);
+		const observation = object(loss.observation, ["complete", "attacker"]);
+		if (
+			r.phase !== "lost" ||
+			loss.damage !== "pirate" ||
+			observation.complete !== false ||
+			observation.attacker !== "unidentified" ||
+			![pos.x, pos.y, pos.z].every(Number.isFinite)
+		)
+			return fail();
+	}
 	const afterLoss = (v: unknown): v is number => between(v, b.lossAtS, now);
 	if (r.marketAppliedAtS !== undefined && !afterLoss(r.marketAppliedAtS))
 		return fail();

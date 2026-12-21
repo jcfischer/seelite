@@ -67,6 +67,7 @@ const METHODS = [
 	"velocityOf",
 	"targetParentId",
 	"stepCruise",
+	"advanceShipmentClock",
 	"stepFieldDiscovery",
 	"dropOut",
 	"updateLocalFrameBody",

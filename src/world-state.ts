@@ -1,5 +1,8 @@
+import { projectSystemTrafficAuthority } from "./station-route";
+import { selectMissingShipment } from "./missing-shipment";
+import { buildHaulerPlans } from "./inter-system-traffic";
+import { trafficDestruction } from "./traffic-engagement";
 import {
-	advanceMissingShipment,
 	parseMissingShipment,
 	type MissingShipmentRow,
 } from "./missing-shipment-state";
@@ -1381,12 +1384,116 @@ export function withRefineryQueue(
 	};
 }
 
+export function reserveMissingShipment(
+	world: WorldState,
+	record: SystemRecord,
+	actors: readonly TrafficActor[],
+): WorldState {
+	const env = world.galaxies[record.galaxy];
+	if (env.missingShipment) return world;
+	const roster = actors.flatMap((actor) => {
+		const current = effectiveCarrier(env, actor.key, world.gameTime, world);
+		return current.condition === "operational"
+			? [{ actor, instance: current.instanceOrdinal }]
+			: [];
+	});
+	const shipment = selectMissingShipment({
+		galaxy: record.galaxy,
+		record,
+		roster,
+		searchStartAtS: world.gameTime,
+	});
+	if (!shipment || shipment.lossAtS <= world.gameTime) return world;
+	const { lossPos: _lossPos, ...binding } = shipment;
+	const galaxies = world.galaxies.slice();
+	galaxies[record.galaxy] = {
+		...env,
+		missingShipment: {
+			binding,
+			boundAtS: world.gameTime,
+			phase: "scheduled",
+			observations: [],
+			items: {
+				pod: { name: "Freighter survivor", sealed: true, state: "wreck" },
+				cargo: { tonnes: 1, state: "wreck" },
+				recorder: { partial: true, state: "wreck" },
+			},
+		},
+	};
+	return { ...world, galaxies };
+}
+
+export type ShipmentLossGuard = (
+	binding: MissingShipmentRow["binding"],
+	pos: Vec3,
+) => boolean;
+
+function settleShipmentLoss(
+	world: WorldState,
+	galaxyIndex: number,
+	guard?: ShipmentLossGuard,
+): WorldState {
+	const env = world.galaxies[galaxyIndex];
+	const row = env.missingShipment;
+	if (!row || row.phase !== "scheduled" || row.binding.lossAtS > world.gameTime)
+		return world;
+	const b = row.binding;
+	const galaxy = generateGalaxy(world.seed, galaxyIndex);
+	const record = galaxy.systems[b.system];
+	const actor = buildHaulerPlans(galaxy, b.system, (i) =>
+		generateContents(galaxy.systems[i]),
+	).find((p) => p.actor.key === b.key)?.actor;
+	const current = effectiveCarrier(env, b.key, world.gameTime, world);
+	const pose =
+		actor &&
+		projectSystemTrafficAuthority({ record, actor, gameTime: b.lossAtS });
+	const valid =
+		actor &&
+		pose &&
+		current.condition === "operational" &&
+		current.instanceOrdinal === b.instance &&
+		pose.visitAwayOrdinal === b.voyage &&
+		pose.visitDepartureAtS === b.scheduledDepartureAtS &&
+		pose.destinationStationId === b.to &&
+		pose.phase === "local-approach" &&
+		(!guard || guard(b, pose.pos));
+	const { missingShipment: _row, ...without } = env;
+	const galaxies = world.galaxies.slice();
+	galaxies[galaxyIndex] = valid
+		? {
+				...env,
+				missingShipment: {
+					...row,
+					phase: "lost",
+					loss: {
+						pos: pose.pos,
+						damage: "pirate",
+						observation: { complete: false, attacker: "unidentified" },
+					},
+				},
+			}
+		: without;
+	const settled = { ...world, galaxies };
+	if (!valid) return settled;
+	return applyTransition(
+		settled,
+		galaxyIndex,
+		b.key,
+		trafficDestruction(b.system, actor.homeStationId, b.lossAtS, {
+			causeKind: "pirate-weapons",
+			actorId: "unidentified",
+			playerRole: "none",
+		}),
+	);
+}
+
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
  *  Idempotent: running it twice, or late, gives the same snapshot. */
 export const advanceTo = (
 	world: WorldState,
 	gameTime: number,
 	settler?: CapabilitySettler,
+	lossGuard?: ShipmentLossGuard,
 ): WorldState => {
 	if (!Number.isFinite(gameTime)) fail("nonfinite world clock");
 	const t = Math.max(world.gameTime, gameTime);
@@ -1395,6 +1502,15 @@ export const advanceTo = (
 		for (const row of Object.values(env.objective))
 			for (const due of objectiveBoundaryTimes(row))
 				if (due > world.gameTime && due <= t) boundaries.add(due);
+	for (const env of world.galaxies) {
+		const row = env.missingShipment;
+		if (
+			row?.phase === "scheduled" &&
+			row.binding.lossAtS >= world.gameTime &&
+			row.binding.lossAtS <= t
+		)
+			boundaries.add(row.binding.lossAtS);
+	}
 	let current = world;
 	for (const at of [...boundaries].sort((a, b) => a - b)) {
 		current = { ...current, gameTime: at };
@@ -1417,17 +1533,11 @@ export const advanceTo = (
 		}
 		current = {
 			...current,
-			galaxies: current.galaxies.map((env) => {
-				const materialized = materializeDue(env, at).envelope;
-				const missingShipment = advanceMissingShipment(
-					materialized.missingShipment,
-					at,
-				);
-				return missingShipment
-					? { ...materialized, missingShipment }
-					: materialized;
-			}),
+			galaxies: current.galaxies.map((env) => materializeDue(env, at).envelope),
 		};
+		if (at > world.gameTime)
+			for (const env of current.galaxies)
+				current = settleShipmentLoss(current, env.galaxyIndex, lossGuard);
 	}
 	return current;
 };

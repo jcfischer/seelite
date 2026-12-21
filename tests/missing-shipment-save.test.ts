@@ -375,7 +375,9 @@ test("clock advancement and parsing agree immediately before, at and after loss"
 		expect(incident.phase).toBe("scheduled");
 		const save = envelope();
 		save.world = advanceTo(save.world, at);
-		expect(roundTrip(save).world.galaxies[0].missingShipment).toEqual(advanced);
+		expect(roundTrip(save).world.galaxies[0].missingShipment).toMatchObject(
+			advanced,
+		);
 	}
 	expect(advanceMissingShipment(undefined, binding.lossAtS)).toBeUndefined();
 	const incident = lost();

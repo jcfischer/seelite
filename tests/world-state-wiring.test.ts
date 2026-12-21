@@ -28,6 +28,7 @@ const MAIN = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
 
 /** Every writer `world-state.ts` exports that returns a new `WorldState`. */
 const WRITERS = [
+	"reserveMissingShipment",
 	"advanceTo",
 	"withDeathWreck",
 	"materializeDerelict",
@@ -609,9 +610,10 @@ describe("the Game's world writes", () => {
 		// is the snapshot's; the live world keeps its last event's clock, and
 		// `advanceTo`'s idempotence makes the bytes the same either way.
 		const body = methodBody("saveEnvelope(): SaveEnvelope {");
-		expect(body).toContain(
-			"advanceTo(this.commerceWorld, this.world.gameTime)",
+		expect(body).toMatch(
+			/advanceTo\(\s*this\.commerceWorld,\s*this\.world\.gameTime,/,
 		);
+		expect(body).toContain("this.shipmentLossAllowed");
 		expect(body).not.toMatch(/this\.\w+ = /);
 		expect(body).not.toContain("adopt");
 		expect(body).not.toContain("saveDirty(");
