@@ -3,7 +3,11 @@ import { expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
-import type { MissingShipmentRow } from "../src/missing-shipment-state";
+import {
+	advanceMissingShipment,
+	missingShipmentPhaseAt,
+	type MissingShipmentRow,
+} from "../src/missing-shipment-state";
 import { holdingsAfterDeath } from "../src/holdings";
 import {
 	newCommanderRecord,
@@ -85,6 +89,23 @@ test("absent optional domain loads empty and unknown versions still refuse", () 
 	raw.saveSchemaVersion = 999;
 	expect(() => parseSave(raw)).toThrow(/migration|version/i);
 });
+
+for (const resolved of [false, true])
+	test(`refuses structurally ordered but unflown times (${resolved ? "resolved" : "scheduled"})`, () => {
+		const incident = row();
+		if (resolved) {
+			incident.phase = "lost";
+			incident.observations = [{ source: "scan", atS: binding.lossAtS }];
+			incident.identifiedAtS = binding.lossAtS;
+			for (const item of Object.values(incident.items))
+				item.state = "handed-over";
+			incident.resolvedAtS = binding.completedAtS;
+		}
+		const save = envelope(incident);
+		expect(() => roundTrip(save)).not.toThrow();
+		incident.binding.completedAtS += 1;
+		expect(() => roundTrip(save)).toThrow(/missing shipment/i);
+	});
 
 for (const [name, mutate] of Object.entries({
 	identity: (r: any) => {
@@ -341,6 +362,24 @@ test("a bound schedule becomes lost on the clock without inventing market applic
 	expect(incident.phase).toBe("lost");
 	expect(incident.marketAppliedAtS).toBeUndefined();
 	expect(incident.observations).toEqual([]);
+});
+
+test("clock advancement and parsing agree immediately before, at and after loss", () => {
+	for (const offset of [-0.001, 0, 0.001]) {
+		const at = binding.lossAtS + offset;
+		const expected = offset < 0 ? "scheduled" : "lost";
+		const incident = row();
+		const advanced = advanceMissingShipment(incident, at)!;
+		expect(missingShipmentPhaseAt(binding.lossAtS, at)).toBe(expected);
+		expect(advanced).toEqual({ ...incident, phase: expected });
+		expect(incident.phase).toBe("scheduled");
+		const save = envelope();
+		save.world = advanceTo(save.world, at);
+		expect(roundTrip(save).world.galaxies[0].missingShipment).toEqual(advanced);
+	}
+	expect(advanceMissingShipment(undefined, binding.lossAtS)).toBeUndefined();
+	const incident = lost();
+	expect(advanceMissingShipment(incident, binding.lossAtS + 1)).toBe(incident);
 });
 
 test("a refinery-home return voyage validates against the flown outbound destination", () => {

@@ -33,6 +33,23 @@ export interface MissingShipmentRow {
 	resolvedAtS?: number;
 }
 
+export function missingShipmentPhaseAt(
+	lossAtS: number,
+	now: number,
+): MissingShipmentRow["phase"] {
+	return now < lossAtS ? "scheduled" : "lost";
+}
+
+export function advanceMissingShipment(
+	row: MissingShipmentRow | undefined,
+	at: number,
+): MissingShipmentRow | undefined {
+	if (!row) return undefined;
+	const phase = missingShipmentPhaseAt(row.binding.lossAtS, at);
+	if (row.phase === phase) return row;
+	return { ...row, phase };
+}
+
 const fail = (detail = "inconsistent incident"): never => {
 	throw new Error(`missing shipment: ${detail}`);
 };
@@ -110,7 +127,7 @@ export function parseMissingShipment(
 		b.completedAtS < b.arrivalAtS
 	)
 		return fail();
-	if (r.phase !== (now < b.lossAtS ? "scheduled" : "lost")) return fail();
+	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
 	const validationKey = JSON.stringify([seed, galaxyIndex, r.boundAtS, b]);
 	if (!validatedBindings.has(validationKey)) {
 		const galaxy = generateGalaxy(seed, galaxyIndex);

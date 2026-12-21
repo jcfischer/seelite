@@ -1,4 +1,5 @@
 import {
+	advanceMissingShipment,
 	parseMissingShipment,
 	type MissingShipmentRow,
 } from "./missing-shipment-state";
@@ -1418,12 +1419,15 @@ export const advanceTo = (
 			...current,
 			galaxies: current.galaxies.map((env) => {
 				const materialized = materializeDue(env, at).envelope;
-				const row = materialized.missingShipment;
-				if (!row || row.phase !== "scheduled" || row.binding.lossAtS > at)
+				const missingShipment = advanceMissingShipment(
+					materialized.missingShipment,
+					at,
+				);
+				if (missingShipment === materialized.missingShipment)
 					return materialized;
 				return {
 					...materialized,
-					missingShipment: { ...row, phase: "lost" as const },
+					missingShipment,
 				};
 			}),
 		};

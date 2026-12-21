@@ -958,10 +958,9 @@ const replay = async (
  */
 export async function checkSaveRestoreModel(
 	bounds: ModelBounds,
-	scenario?: SaveModelScenario,
 ): Promise<ModelResult> {
 	return exploreBreadthFirst({
-		replay: (path) => replay(bounds, path, scenario),
+		replay: (path) => replay(bounds, path),
 		enabled: enabledIn,
 		fingerprint: (run) => run.fingerprint(),
 		found: (run) => run.found,
