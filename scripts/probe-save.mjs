@@ -1398,6 +1398,78 @@ try {
 		metaOps.taken[0] === "probe-copy-b" && metaOps.taken[1] === null,
 		JSON.stringify(metaOps.taken),
 	);
+	const shipment = await metaPage.evaluate(async () => {
+		const g = window.__seelite;
+		const { generateGalaxy } = await import("/src/galaxy.ts");
+		const { generateContents } = await import("/src/system.ts");
+		const { buildHaulerPlans } = await import("/src/inter-system-traffic.ts");
+		const { selectMissingShipment } = await import("/src/missing-shipment.ts");
+		const { parseSave } = await import("/src/save-envelope.ts");
+		const save = g.saveEnvelope();
+		const galaxy = generateGalaxy(save.world.seed, 0);
+		let candidate = null;
+		for (const record of galaxy.systems) {
+			if (!generateContents(record).stations.some((s) => s.type === "refinery"))
+				continue;
+			const roster = buildHaulerPlans(galaxy, record.index, (i) =>
+				generateContents(galaxy.systems[i]),
+			)
+				.filter((p) => p.vocation === "local")
+				.map((p) => ({ actor: p.actor, instance: 0 }));
+			candidate = selectMissingShipment({
+				galaxy: 0,
+				record,
+				roster,
+				searchStartAtS: save.world.gameTime,
+			});
+			if (candidate) break;
+		}
+		if (!candidate)
+			throw new Error("save probe: no real missing-shipment voyage");
+		const { lossPos: _lossPos, ...binding } = candidate;
+		const oldPlayable =
+			parseSave(g.save.serialize(save)).world.galaxies.every(
+				(e) => e.missingShipment === undefined,
+			) && g.saveFault === null;
+		save.world.gameTime = candidate.completedAtS + 1;
+		save.world.galaxies[0].missingShipment = {
+			binding,
+			boundAtS: 0,
+			phase: "lost",
+			marketAppliedAtS: candidate.lossAtS,
+			observations: [{ source: "scan", atS: candidate.lossAtS }],
+			identifiedAtS: candidate.lossAtS,
+			items: {
+				pod: { name: "Mara", sealed: true, state: "handed-over" },
+				cargo: { tonnes: 1, state: "held" },
+				recorder: { partial: true, state: "wreck" },
+			},
+		};
+		const blob = g.save.serialize(save);
+		await g.save.backend.write(g.save.defaultSlot, "live", blob);
+		await g.save.backend.writeMeta({ active: g.save.defaultSlot });
+		return {
+			oldPlayable,
+			expected: parseSave(blob).world.galaxies[0].missingShipment,
+		};
+	});
+	await metaPage.reload({ waitUntil: "load" });
+	await bootedGame(metaPage);
+	const shipmentReload = await metaPage.evaluate(() => ({
+		fault: window.__seelite.saveFault,
+		incident: window.__seelite.saveEnvelope().world.galaxies[0].missingShipment,
+	}));
+	check(
+		"an old commander without an incident remains playable",
+		shipment.oldPlayable,
+	);
+	check(
+		"the real save envelope reloads partial recovery from IndexedDB",
+		shipmentReload.fault === null &&
+			JSON.stringify(shipmentReload.incident) ===
+				JSON.stringify(shipment.expected),
+		JSON.stringify(shipmentReload),
+	);
 	await metaPage.close();
 } finally {
 	for (const extra of extraContexts) await extra.close().catch(() => {});

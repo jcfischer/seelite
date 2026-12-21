@@ -1,4 +1,5 @@
 import { type ArcPlay, arcsOnDock } from "./arc-play";
+import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
 import {
@@ -232,20 +233,25 @@ export const commanderAfterDeath = (
 	};
 };
 
-/** One death outcome: restore the launch commander and leave a share of what
+/** One death outcome: restore the launch commander and incident custody from
+ * checkpointWorld, preserve committed handovers, and leave a share of what
  * was aboard at death in the live world. The store persists this atomically. */
 export const holdingsAfterDeath = (
 	dock: CommanderRecord,
 	dying: SaveEnvelope,
 	cause: DeathCause,
 	frameId?: string,
+	checkpointWorld?: WorldState,
 ): SaveEnvelope => ({
 	commander: commanderAfterDeath(dock, dying.commander, cause),
-	world: withDeathWreck(
-		dying.world,
-		dying.commander.galaxyIndex,
-		deathWreckRow(dying.world, dying.commander, cause, frameId),
-		dying.world.gameTime,
+	world: restoreMissingShipmentCustody(
+		withDeathWreck(
+			dying.world,
+			dying.commander.galaxyIndex,
+			deathWreckRow(dying.world, dying.commander, cause, frameId),
+			dying.world.gameTime,
+		),
+		checkpointWorld,
 	),
 });
 
