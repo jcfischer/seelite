@@ -1,8 +1,19 @@
 import * as THREE from "three";
 import type { parentDiskLight } from "./planetshine";
-import type { Vec3 } from "./vec3";
+import type { Body } from "./sim";
+import { length, sub, type Vec3 } from "./vec3";
 
 export const COURIER_PLANETSHINE_GAIN = 3;
+
+export function largestApparentPlanet(bodies: readonly Body[], ship: Vec3) {
+	let best: { body: Body; ratio: number } | null = null;
+	for (const body of bodies) {
+		if (!body.appearance || body.appearance.surface === "star") continue;
+		const ratio = body.radiusKm / length(sub(body.pos, ship));
+		if (ratio < 1 && ratio > (best?.ratio ?? 0)) best = { body, ratio };
+	}
+	return best;
+}
 
 export function canopyTransmission(ray: Vec3, orientation: THREE.Quaternion) {
 	if (!ray.x && !ray.y && !ray.z) return 0;

@@ -1100,6 +1100,7 @@ import { parentDiskLight } from "./planetshine";
 import {
 	CabinPlanetshine,
 	COURIER_PLANETSHINE_GAIN,
+	largestApparentPlanet,
 } from "./cabin-planetshine";
 import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
@@ -18997,24 +18998,17 @@ class Game {
 			: COURIER_PLANETSHINE_GAIN;
 		const star = this.starBody;
 		const ship = this.world.ship.pos;
-		let parent: Body | null = null;
-		let angularRatio = 0;
-		if (
+		const canReceive =
 			this.drawsCabin &&
 			this.dock.phase === "flying" &&
 			this.witchspace.kind === "idle" &&
 			star &&
-			gain
-		) {
-			for (const body of this.world.system.bodies) {
-				if (!body.appearance || body.appearance.surface === "star") continue;
-				const ratio = body.radiusKm / length(sub(body.pos, ship));
-				if (ratio > angularRatio && ratio < 1) {
-					parent = body;
-					angularRatio = ratio;
-				}
-			}
-		}
+			gain;
+		const largest = canReceive
+			? largestApparentPlanet(this.world.system.bodies, ship)
+			: null;
+		const parent = largest?.body;
+		const angularRatio = largest?.ratio ?? 0;
 		const fade = THREE.MathUtils.smoothstep(angularRatio, 0.02, 0.04);
 		const disk =
 			parent?.appearance && star && fade

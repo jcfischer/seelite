@@ -48,8 +48,46 @@ try {
 		place(sunward, 1.35);
 		g.setAttitude(nose, up);
 		const open = read();
+		const { width, height } = g.renderer.domElement;
+		const gl = g.renderer.getContext();
+		const pixels = (gain) => {
+			g.cabinPlanetshineGain = gain;
+			g.render();
+			const values = new Uint8Array(width * Math.floor(height / 2) * 4);
+			gl.readPixels(
+				0,
+				0,
+				width,
+				Math.floor(height / 2),
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				values,
+			);
+			return values;
+		};
+		const renderedResponse = () => {
+			const gain = g.cabinPlanetshineGain;
+			const on = pixels(gain);
+			const off = pixels(0);
+			const restored = pixels(gain);
+			let changed = 0;
+			for (let i = 0; i < on.length; i += 4) {
+				for (let channel = i; channel < i + 3; channel++) {
+					if (
+						Math.abs(on[channel] - restored[channel]) <= 1 &&
+						Math.abs(on[channel] - off[channel]) > 2
+					) {
+						changed++;
+						break;
+					}
+				}
+			}
+			return changed;
+		};
+		const forwardPixels = renderedResponse();
 		g.setHeadLook("right");
 		const turned = read();
+		const turnedPixels = renderedResponse();
 		g.setHeadLook("forward");
 		g.setAttitude(nose, scale(up, -1));
 		const sill = read();
@@ -82,6 +120,8 @@ try {
 		const arrived = read();
 		return {
 			open: power(open),
+			forwardPixels,
+			turnedPixels,
 			headAnchored: JSON.stringify(turned) === JSON.stringify(open),
 			sill: power(sill),
 			unmasked: power(unmasked),
@@ -99,7 +139,18 @@ try {
 		facts.open > 0 && facts.sill === 0,
 		JSON.stringify(facts),
 	);
-	check("head turn preserves the world light", facts.headAnchored);
+	check(
+		"head turn leaves the ship-relative input unchanged",
+		facts.headAnchored,
+	);
+	check(
+		"the visible cabin responds to reflected light in both head views",
+		facts.forwardPixels > 100 && facts.turnedPixels > 100,
+		JSON.stringify({
+			forward: facts.forwardPixels,
+			turned: facts.turnedPixels,
+		}),
+	);
 	check("the opening mask can be evaluated separately", facts.unmasked > 0);
 	check(
 		"rear bulkhead, night and distance clear the light",
