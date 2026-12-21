@@ -44,9 +44,8 @@
  * Outside it, pointer deltas steer the ship in either view and cannot manipulate
  * the camera. No Three.js: rotations are `hud.ts`'s `Quat`.
  */
-
-import type { View } from "./chase-view";
 import { intoCameraFrame, type Quat } from "./hud";
+import type { View } from "./chase-view";
 import type { Vec3 } from "./vec3";
 
 /**

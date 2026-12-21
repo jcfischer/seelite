@@ -1,5 +1,5 @@
-import { disposeSubtree } from "./gpu-teardown";
 import { invalidateOcclusionBounds } from "./occlusion-mesh";
+import { disposeSubtree } from "./gpu-teardown";
 /**
  * The drawn station interior — `docs/specs/docking.md` §13, as geometry.
  *
@@ -23,11 +23,11 @@ import { invalidateOcclusionBounds } from "./occlusion-mesh";
  */
 
 import * as THREE from "three";
-import { shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { StationType } from "./station";
 import type { Berth, StationInterior } from "./station-interior";
 import { STATION_VISUALS, type StationDetailLevel } from "./station-visuals";
+import { shared } from "./gpu-teardown";
 
 /**
  * What `main.ts` looks for when it fills a name shield with pixels.

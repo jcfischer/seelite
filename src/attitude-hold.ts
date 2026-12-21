@@ -22,6 +22,7 @@
 
 import type { Angular, Attitude, FlightPerformance } from "./sim";
 import {
+	type Vec3,
 	add,
 	clamp,
 	cross,
@@ -30,7 +31,6 @@ import {
 	rotateAbout,
 	scale,
 	sub,
-	type Vec3,
 	v3,
 } from "./vec3";
 

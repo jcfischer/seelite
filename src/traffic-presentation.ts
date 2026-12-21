@@ -21,6 +21,7 @@
 
 import { shipPose, spinBetween } from "./collision";
 import {
+	type Vec3,
 	add,
 	cross,
 	dot,
@@ -28,7 +29,6 @@ import {
 	rotateAbout,
 	scale,
 	sub,
-	type Vec3,
 	v3,
 } from "./vec3";
 

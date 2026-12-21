@@ -29,39 +29,40 @@
 import type { CarrierKey } from "./carrier-key";
 import { raiderRegistry } from "./carrier-name";
 import {
-	combatFit,
 	type DuelPilot,
 	type PlayerShot,
-	RAIDER_OUT_OF_BEAM_KM,
 	type Raider,
+	RAIDER_OUT_OF_BEAM_KM,
 	raiderAtDrop,
+	combatFit,
 	stepDuel,
 } from "./duel";
 import { HULL_SPECS } from "./hull";
 import {
-	beginContest,
 	type Contest,
-	followHeading,
 	INTERDICTION_RANGE_KM,
+	beginContest,
+	followHeading,
 	interdictionTurnRate,
 	stepContest,
 } from "./interdiction";
-import { fittedCapacity, type Loadout } from "./loadout";
 import {
 	type EncounterBearing,
-	legEncounter,
 	RAIDER_HULL_ID,
 	type RaiderSlot,
 	type RouteDetection,
+	legEncounter,
 	raiderSlots,
 } from "./raider-slots";
-import type { RaiderFitSelection } from "./raider-strength-match";
 import { defenderDraw } from "./relay-defender";
+import type { RaiderFitSelection } from "./raider-strength-match";
 import { mix } from "./rng";
 import type { ShieldSide } from "./ship-condition";
 import { applyDamage, fullCondition, isAlive } from "./ship-condition";
-import { flightPerformance, type VentLevels } from "./sim";
+import { fittedCapacity, type Loadout } from "./loadout";
+import { type VentLevels, flightPerformance } from "./sim";
 import {
+	type Vec3,
 	add,
 	cross,
 	frameAcross,
@@ -69,7 +70,6 @@ import {
 	normalizeOr,
 	scale,
 	sub,
-	type Vec3,
 	v3,
 } from "./vec3";
 

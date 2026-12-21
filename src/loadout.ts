@@ -1,24 +1,24 @@
 /** Slot identities are hull-owned. Catalogue rows own price, mass and capacity.
  * Legacy names remain as stable salvage aliases and in the old console adapter. */
 import {
-	type FittedCapacity,
 	HULL_SPECS,
 	type HullId,
+	type FittedCapacity,
 	type HullSlot,
 	type SlotSize,
 	stockPlant,
 } from "./hull";
-import { EQUIPMENT } from "./market";
 import {
 	deriveProposal,
 	fits,
-	type Grade,
 	identityScanChargeS,
-	type ModuleKind,
+	type Grade,
 	type ModuleRow,
+	type ModuleKind,
 } from "./module-catalog";
-import { variantRow } from "./module-variants";
+import { EQUIPMENT } from "./market";
 import { SKIM_BAND_R, SKIM_SHELL_R } from "./ship-condition";
+import { variantRow } from "./module-variants";
 
 export interface FittedModule {
 	module: ModuleKind;
@@ -51,9 +51,7 @@ export interface ModuleFitting extends FittedModule {
 	tonnes: number;
 }
 export { LEGACY_MODULES } from "./module-identities";
-
 import { LEGACY_MODULES } from "./module-identities";
-
 let rows: ModuleRow[] | undefined;
 export const moduleRows = (): readonly ModuleRow[] =>
 	(rows ??= deriveProposal().rows);

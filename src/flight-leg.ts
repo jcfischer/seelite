@@ -1,7 +1,6 @@
-import type { WeaponMix } from "./audio-cue";
-import type { ScoopNotice } from "./cargo-notice";
 import type { CarrierReading, ScanHold } from "./carrier-scan";
 import { beginScanHold } from "./carrier-scan";
+import type { ScoopNotice } from "./cargo-notice";
 import type { ChargeNotice } from "./charge-notice";
 import { type ChaseOrbit, ORBIT_ASTERN } from "./chase-orbit";
 import type { CruiseGuidanceState } from "./cruise-guidance";
@@ -14,6 +13,7 @@ import type { Canister } from "./raider-wreck";
 import type { Angular, Body } from "./sim";
 import type { TrafficActor } from "./station-traffic";
 import type { Vec3 } from "./vec3";
+import type { WeaponMix } from "./audio-cue";
 import {
 	QUIET_WEAPONS,
 	SILENT_WEAPONS,

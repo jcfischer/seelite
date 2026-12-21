@@ -19,6 +19,7 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { sharedImagePlugin } from "./shared-image";
 import { fetchBundled } from "./bundle-fetch";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
@@ -28,10 +29,10 @@ import {
 	SHIPYARD_LIGHTMAP_URLS,
 	SHIPYARD_PROBE_URLS,
 } from "./model-urls";
-import { sharedImagePlugin } from "./shared-image";
 import type { ProbeGrid, YardWorkLight } from "./ship-work-light";
 import { STATION_GEOMETRY } from "./station";
 import { NAMEPLATE_NAME } from "./station-interior-mesh";
+import { AUTHORED_DRUM_NAME } from "./station-visuals";
 import {
 	buildShipyardNavigation,
 	installShipyardBuilder,
@@ -40,7 +41,6 @@ import {
 	type StationMesh,
 	stationSilhouetteKm,
 } from "./station-mesh";
-import { AUTHORED_DRUM_NAME } from "./station-visuals";
 
 export const SHIPYARD_FORMS: readonly ShipyardForm[] = ["a", "b", "c"];
 

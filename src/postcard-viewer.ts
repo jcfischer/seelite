@@ -22,17 +22,16 @@
  * checks only this link. It starts where every new game
  * starts; the recipe's place and moment are the postcard's, not the game's.
  */
-
-import { escapeHtml } from "./escape-html";
 import type { PostcardRecipe } from "./postcard";
 import {
-	cardBlob,
-	makePostcard,
 	type Postcard,
 	type PostcardSource,
+	cardBlob,
+	makePostcard,
 	saveImage,
 	saveOutcomeText,
 } from "./postcard-card";
+import { escapeHtml } from "./escape-html";
 
 const STYLE = `
 #seelite-postcard-viewer {

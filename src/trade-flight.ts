@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { DETAIL_RETRY_MS } from "./coriolis-flight";
+import { exposeStationMaterial, exposeStationMaterials } from "./station-light";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { DETAIL_RETRY_MS } from "./coriolis-flight";
+import { sharedImagePlugin } from "./shared-image";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import type { ModelProgressListener } from "./model-progress";
 import {
@@ -9,18 +11,16 @@ import {
 	RING_DETAIL_GLB_URL,
 	TRADE_GLB_URLS,
 } from "./model-urls";
-import { sharedImagePlugin } from "./shared-image";
 import { STATION_GEOMETRY } from "./station";
 import { stationInterior } from "./station-interior";
 import { buildStationInterior, NAMEPLATE_NAME } from "./station-interior-mesh";
-import { exposeStationMaterial, exposeStationMaterials } from "./station-light";
 import {
 	type AuthoredTradeForm,
 	buildCoriolisNavigation,
 	installTradeBuilder,
+	setStationDetail,
 	type StationFixture,
 	type StationMesh,
-	setStationDetail,
 	stationSilhouetteKm,
 } from "./station-mesh";
 import { AUTHORED_EXTERIOR_NAME } from "./station-visuals";

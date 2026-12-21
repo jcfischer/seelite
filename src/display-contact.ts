@@ -1,9 +1,9 @@
 import type { CarrierStanding } from "./carrier-standing";
-import type { HullId } from "./hull";
 import type { Body } from "./sim";
 import type { TrafficPresence } from "./traffic-engagement";
 import { range } from "./units";
 import type { Vec3 } from "./vec3";
+import type { HullId } from "./hull";
 import type { OperationalCondition } from "./world-state";
 
 /** Presentation identity for a target outside the generated body list (#52).

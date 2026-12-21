@@ -84,10 +84,10 @@ import type { StationType } from "./station";
 import type { Vec3 } from "./vec3";
 import {
 	type LegalStatus,
-	setLegalAssaulted,
+	type WorldState,
 	setLegalHeat,
 	setLegalWitnesses,
-	type WorldState,
+	setLegalAssaulted,
 } from "./world-state";
 
 export const WANTED_HEAT = 10;

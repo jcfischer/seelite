@@ -61,7 +61,7 @@
  * imports this, so the leaf keeps the renderer out of the headless tier.
  */
 import type { HullBoxCentre, HullEnvelope } from "./hull";
-import { scale, type Vec3 } from "./vec3";
+import { type Vec3, scale } from "./vec3";
 
 export const CROSSING = Object.freeze({
 	/**

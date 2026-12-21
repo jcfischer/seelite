@@ -58,10 +58,10 @@ import * as THREE from "three";
 import { type BeamStroke, tracerStrokes } from "./beam-glass";
 import {
 	type CombatEnemyState,
-	createCombatEnemy,
 	ENEMY_COLLISION_RADIUS_KM,
 	ENEMY_VISUAL_SCALE,
 	STRIKER_HULL_ID,
+	createCombatEnemy,
 	stepCombatEnemy,
 } from "./combat-enemy";
 import {
@@ -69,16 +69,16 @@ import {
 	createCombatPrototype,
 	stepCombatPrototype,
 } from "./combat-prototype";
-import type { CommandId, Layout, Trigger } from "./commands";
-import type { DisplayContact } from "./display-contact";
 import { HULL_SPECS } from "./hull";
-import { anyOf, boundNames, onKeyboard, triggerLabel } from "./key-names";
-import { NpcPlumes } from "./npc-plumes";
 import { mix, seedFor } from "./rng";
 import { buildShipMesh } from "./ship-mesh";
+import type { CommandId, Layout, Trigger } from "./commands";
+import { anyOf, boundNames, onKeyboard, triggerLabel } from "./key-names";
 import type { Ship } from "./sim";
+import type { DisplayContact } from "./display-contact";
+import { NpcPlumes } from "./npc-plumes";
 import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
-import { add, cross, length, scale, sub, type Vec3, v3 } from "./vec3";
+import { type Vec3, add, cross, length, scale, sub, v3 } from "./vec3";
 
 /**
  * The rig's mouse: held, it fires the **beam** here.

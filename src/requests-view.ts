@@ -7,7 +7,6 @@
  * stage is satisfied by flying there.
  */
 import { type JournalArc, liveArcNaming, MAX_OPEN_ARCS } from "./arc-journal";
-import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { escapeHtml as esc } from "./escape-html";
 import { aboardForOffer, type HoldSummary } from "./hold";
 import {
@@ -17,15 +16,16 @@ import {
 	offerRequirements,
 	SALVAGE_OFFER_WINDOW_S,
 } from "./jobs";
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import {
-	type AcceptedRequest,
 	acceptableAgain,
 	isAcceptedRequest,
 	nextAction,
-	type RequestOffer,
-	type RequestStation,
-	type RequestsState,
 	statusLabel,
+	type AcceptedRequest,
+	type RequestOffer,
+	type RequestsState,
+	type RequestStation,
 } from "./requests";
 
 /**

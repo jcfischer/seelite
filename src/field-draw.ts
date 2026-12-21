@@ -27,18 +27,18 @@ import {
 	rockSpinAngle,
 	rotateByQuat,
 } from "./asteroid-field";
-import type { RockShapes } from "./asteroid-model";
 import {
-	conjugateQuat,
 	type FieldLevel,
-	fieldCameraLocal,
-	fieldOffsetFromCamera,
 	POINT_LEVEL,
 	type QualitySide,
+	conjugateQuat,
+	fieldCameraLocal,
+	fieldOffsetFromCamera,
 	rockArchetype,
 	selectFieldLevels,
 	spinQuat,
 } from "./field-lod";
+import type { RockShapes } from "./asteroid-model";
 import { NEAR_FAR_KM } from "./units";
 import type { Vec3 } from "./vec3";
 

@@ -13,12 +13,12 @@
  */
 
 import {
-	distanceLy,
 	GALAXY_COUNT,
-	jumpCost,
-	neighbours,
 	SYSTEMS_PER_GALAXY,
 	type SystemRecord,
+	distanceLy,
+	jumpCost,
+	neighbours,
 } from "./galaxy";
 
 /**

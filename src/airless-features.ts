@@ -1,5 +1,5 @@
-import { planetSeedOffset } from "./planet-appearance";
 import { mix, seededRand } from "./rng";
+import { planetSeedOffset } from "./planet-appearance";
 
 type V3 = [number, number, number];
 type Basin = [number, number, number, number];

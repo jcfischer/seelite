@@ -6,8 +6,8 @@ import { COMMODITIES } from "./market";
 import { makeSystem } from "./sim";
 import {
 	CANONICAL_ROUTE_DT_S,
-	projectSystemTrafficAuthority,
 	type SystemTrafficProjection,
+	projectSystemTrafficAuthority,
 } from "./station-route";
 import {
 	TRAFFIC_STATION_EXCLUSION_KM,

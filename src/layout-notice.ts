@@ -35,8 +35,8 @@
  */
 import {
 	type Collision,
-	type CommandId,
 	collisions,
+	type CommandId,
 	type Layout,
 	type RebindRefusal,
 	RebindRefused,

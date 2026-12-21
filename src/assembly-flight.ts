@@ -1,6 +1,8 @@
 import * as THREE from "three";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { exposeStationMaterials } from "./station-light";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { sharedImagePlugin } from "./shared-image";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import {
 	ASSEMBLY_BLOCKS,
 	ASSEMBLY_CELL_KM,
@@ -9,9 +11,7 @@ import {
 import { shared } from "./gpu-teardown";
 import type { ModelProgressListener } from "./model-progress";
 import { ASSEMBLY_GLB_URL } from "./model-urls";
-import { sharedImagePlugin } from "./shared-image";
-import { exposeStationMaterials } from "./station-light";
-import { type AssemblyBlocks, installAssemblyBlocks } from "./station-mesh";
+import { installAssemblyBlocks, type AssemblyBlocks } from "./station-mesh";
 import { AUTHORED_EXTERIOR_NAME } from "./station-visuals";
 
 export { assemblyInstances } from "./assembly-plan";

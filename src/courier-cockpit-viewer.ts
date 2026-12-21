@@ -2,23 +2,23 @@
  * Dev-only: its images and source model live under `spikes/courier-cockpit/`,
  * which the dev server serves at the same path and the production build omits. */
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { sharedImagePlugin } from "./shared-image";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import {
 	adoptCockpitMaterial,
 	COCKPIT_MODEL_LAMPS,
 	cockpitLabelText,
 	smoothCockpitScene,
 } from "./cockpit-model";
-import { CORIOLIS_GLB_URL } from "./model-urls";
-import { sharedImagePlugin } from "./shared-image";
 import { buildShipMesh } from "./ship-mesh";
+import { CORIOLIS_GLB_URL } from "./model-urls";
 
 const assets = "/spikes/courier-cockpit/";
 const renderer = new THREE.WebGLRenderer({

@@ -93,17 +93,17 @@
  * Headless, and on the list in `tests/headless.test.ts`.
  */
 import {
-	COMMANDS,
+	type Layout,
 	type CommandId,
+	COMMANDS,
 	DEFAULT_BINDINGS,
 	LAYOUT_NAMES,
-	type Layout,
 	type LayoutName,
 	layoutMoves,
 	rebind,
-	SURFACES,
-	type Surface,
 	shippedOf,
+	type Surface,
+	SURFACES,
 	type Trigger,
 	triggerKey,
 } from "./commands";

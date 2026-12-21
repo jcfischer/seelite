@@ -13,13 +13,12 @@
  * `LEVEL_STAND_IN`, so the nav lights, the muzzles, the vent throats and the
  * vent placement are all measured on the approved metal.
  */
-
-import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import * as THREE from "three";
 import {
 	mergeVertices,
 	toCreasedNormals,
 } from "three/addons/utils/BufferGeometryUtils.js";
+import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import { DETAIL_RADII } from "./detail-level";
 import { shared } from "./gpu-teardown";
 import { finishHullWork } from "./hull-install-work";

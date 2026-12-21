@@ -41,16 +41,16 @@ import { HULL_SPECS, type HullId } from "./hull";
 import { PLAYER_LASER_RANGE_KM } from "./laser";
 import { mix, seedFor } from "./rng";
 import {
-	type Angular,
 	ASSIST_CAP_KMS,
+	type Angular,
 	type AvoidSphere,
-	bodySpin,
+	flightPerformance,
 	type FlightPerformance,
 	type FrameMotion,
-	flightPerformance,
+	bodySpin,
+	stepHull,
 	type Ship,
 	speedDemand,
-	stepHull,
 	type VentLevels,
 } from "./sim";
 import {

@@ -1,12 +1,4 @@
 import { DOCKING_DAMAGE_SCALE, V_GATE_KMS } from "./docking";
-import type { HullBoxCentre, HullCutter, HullEnvelope } from "./hull";
-import {
-	type BoundNode,
-	type ConvexHull,
-	firstRockLeaf,
-	type RockPieces,
-} from "./rock-pieces";
-import { type ShieldSide, sideStruck } from "./ship-condition";
 import {
 	type Bounds,
 	type BoxGrid,
@@ -17,7 +9,16 @@ import {
 	INDEXED_ABOVE,
 	queryBoxGrid,
 } from "./sphere-grid";
+import type { HullBoxCentre, HullCutter, HullEnvelope } from "./hull";
 import {
+	firstRockLeaf,
+	type BoundNode,
+	type ConvexHull,
+	type RockPieces,
+} from "./rock-pieces";
+import { type ShieldSide, sideStruck } from "./ship-condition";
+import {
+	type Vec3,
 	add,
 	cross,
 	dot,
@@ -26,7 +27,6 @@ import {
 	rotateAbout,
 	scale,
 	sub,
-	type Vec3,
 	v3,
 } from "./vec3";
 

@@ -4,18 +4,18 @@ import { type Loadout, moduleRow } from "./loadout";
 import { gradeOutputScale } from "./module-catalog";
 import { npcLoadout } from "./npc-loadout";
 import {
+	type Vec3,
 	add,
-	clamp,
-	cross,
+	sub,
+	scale,
 	dot,
-	frameAcross,
 	length,
 	lengthSq,
 	normalizeOr,
+	cross,
+	frameAcross,
 	rotateAbout,
-	scale,
-	sub,
-	type Vec3,
+	clamp,
 } from "./vec3";
 
 /** Initial combat tuning: a light ship loses its facing and hull to one hit;

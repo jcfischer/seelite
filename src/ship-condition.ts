@@ -18,7 +18,7 @@ import {
 	type HullId,
 	stockPlant,
 } from "./hull";
-import { dot, type Vec3 } from "./vec3";
+import { type Vec3, dot } from "./vec3";
 
 /** Laser heat at which the gun locks. */
 export const HEAT_LOCK = 100;

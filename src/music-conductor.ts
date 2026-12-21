@@ -1,5 +1,5 @@
-import { numbersPhrase } from "./comms";
 import type { DockPhase } from "./dock-session";
+import { numbersPhrase } from "./comms";
 import {
 	initialMusicState,
 	type MusicArms,

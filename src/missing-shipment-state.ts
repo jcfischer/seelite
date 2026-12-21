@@ -1,11 +1,11 @@
-import { flyFreighter, freighterManifest } from "./freighter-voyages";
-import { generateGalaxy } from "./galaxy";
 import { buildHaulerPlans } from "./inter-system-traffic";
+import { generateGalaxy } from "./galaxy";
+import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import {
-	lossPoint,
-	MISSING_SHIPMENT_ROUND_TRIPS,
-	type MissingShipment,
 	missingShipmentCargo,
+	MISSING_SHIPMENT_ROUND_TRIPS,
+	lossPoint,
+	type MissingShipment,
 } from "./missing-shipment";
 import { generateContents } from "./system";
 import type { WorldState } from "./world-state";

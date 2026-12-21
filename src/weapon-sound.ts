@@ -43,11 +43,11 @@
  * after the other.
  */
 import type {
+	WeaponMix,
 	Cue,
 	HitPool,
 	HullHitVoice,
 	LaserVoice,
-	WeaponMix,
 } from "./audio-cue";
 
 export const WEAPON_SOUND_ARMS = {

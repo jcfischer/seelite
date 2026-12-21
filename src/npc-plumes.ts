@@ -20,7 +20,7 @@
 import * as THREE from "three";
 import type { HullId } from "./hull";
 import type { VentLevels } from "./sim";
-import { buildVentPlumes, type VentPlumes } from "./vent-plumes";
+import { type VentPlumes, buildVentPlumes } from "./vent-plumes";
 
 const anyFiring = (firing: VentLevels): boolean => {
 	for (const level of Object.values(firing)) if ((level ?? 0) > 0) return true;

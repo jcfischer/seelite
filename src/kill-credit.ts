@@ -12,7 +12,7 @@
  */
 
 import { HULL_SPECS, type HullId } from "./hull";
-import { fittedCapacity, type Loadout, moduleRow } from "./loadout";
+import { fittedCapacity, moduleRow, type Loadout } from "./loadout";
 import { PULSE_LASER, stockCapacity } from "./ship-condition";
 import { ARMED_TRAFFIC_HULLS } from "./traffic-engagement";
 

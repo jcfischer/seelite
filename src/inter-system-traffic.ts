@@ -8,32 +8,32 @@ import {
 } from "./carrier-key";
 import { DEFAULT_CRUISE, legSeconds } from "./cruise";
 import { apertureFrame, slotBasis } from "./docking";
-import { distanceLy, type Galaxy, type SystemRecord } from "./galaxy";
+import { type Galaxy, type SystemRecord, distanceLy } from "./galaxy";
 import { HULL_SPECS, type HullId } from "./hull";
 import { JUMP_CHARGE_S } from "./hyperspace";
 import { fnv1a } from "./rng";
-import { makeSystem, stationPose } from "./sim";
+import { stationPose, makeSystem } from "./sim";
 import { STATION_GEOMETRY, STATION_LAWFUL } from "./station";
-import { fittingTrafficBerths, stationInterior } from "./station-interior";
-import type { TrafficHaulerVoyage } from "./station-route";
+import { stationInterior, fittingTrafficBerths } from "./station-interior";
 import {
 	stationTrafficRoster,
 	TRAFFIC_HULL_POOLS,
 	TRAFFIC_MIN_DOCKED_S,
 	TRAFFIC_STATION_EXCLUSION_KM,
-	TRAFFIC_STATION_LOCAL_SPEED_KM_S,
 	TRAFFIC_STATION_RELEASE_MARGIN_KM,
+	TRAFFIC_STATION_LOCAL_SPEED_KM_S,
 	type TrafficActor,
 } from "./station-traffic";
 import {
-	ARRIVAL_CLEARANCE_AU,
-	ARRIVAL_DISTANCE_AU,
-	arrivalPoint,
-	type Station,
 	type SystemContents,
+	type Station,
+	arrivalPoint,
+	ARRIVAL_DISTANCE_AU,
+	ARRIVAL_CLEARANCE_AU,
 } from "./system";
 import { AU_KM } from "./units";
-import { add, cross, normalizeOr, scale, sub, type Vec3 } from "./vec3";
+import { type Vec3, add, sub, scale, cross, normalizeOr } from "./vec3";
+import type { TrafficHaulerVoyage } from "./station-route";
 
 const normalize = (v: Vec3) => normalizeOr(v, { x: 0, y: 0, z: 1 });
 

@@ -1,17 +1,17 @@
 import { escapeHtml as esc } from "./escape-html";
-import { HULL_SPECS, type HullId, PURCHASABLE_HULL_IDS } from "./hull";
+import { HULL_SPECS, PURCHASABLE_HULL_IDS, type HullId } from "./hull";
 import {
 	GATES,
-	gateRefusal,
 	LADDERS,
 	type Ladder,
 	type LadderRecord,
 	type PendingCredit,
 	RUNG_NAMES,
-	rungOf,
-	rungsOf,
 	TOP_RUNG,
 	TOP_RUNGS,
+	gateRefusal,
+	rungsOf,
+	rungOf,
 } from "./ladder";
 import { LEGACY_MODULES } from "./module-identities";
 

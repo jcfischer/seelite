@@ -1,16 +1,16 @@
 /** Transient combat state; Game owns damage, saved ammo, and carrier outcomes. */
 import { type Loadout } from "./loadout";
 import {
-	acquireMissileLock,
-	launchMissile,
 	type Missile,
 	type MissileLock,
 	type MissileTarget,
+	acquireMissileLock,
+	launchMissile,
 	missileInCone,
 	pulseEcm,
 	seededRaiderLoadout,
 } from "./missiles";
-import { clamp, dot, length, scale, sub, type Vec3 } from "./vec3";
+import { type Vec3, sub, dot, length, scale, clamp } from "./vec3";
 
 /** Seconds from a raider's first sight of the pilot to its first missile, and between its launches. */
 export const ENEMY_MISSILE_INTERVAL_S = 8;

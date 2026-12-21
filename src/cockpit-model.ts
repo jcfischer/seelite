@@ -20,14 +20,14 @@
  */
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { sharedImagePlugin } from "./shared-image";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { CABIN_SCALE, cabinLight } from "./cabin-pass";
-import type { CabinId } from "./cockpit-eye";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelProgressListener } from "./model-progress";
+import type { CabinId } from "./cockpit-eye";
 import { COURIER_COCKPIT_GLB_URL, MINER_COCKPIT_GLB_URL } from "./model-urls";
-import { sharedImagePlugin } from "./shared-image";
 
 const CABIN_GLB_URLS: Readonly<Record<CabinId, string>> = {
 	courier: COURIER_COCKPIT_GLB_URL,

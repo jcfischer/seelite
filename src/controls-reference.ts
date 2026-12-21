@@ -10,7 +10,9 @@
  * #370's receipt carries the nine rulings; the comments below cite them by
  * their D-number rather than restating them.
  */
-
+import type { LayoutNotice, RejectReason } from "./layout-notice";
+import { escapeHtml } from "./escape-html";
+import { LAYOUT_LABELS } from "./layout-choice";
 import type { RebindRefusal, TaskGroup, Trigger } from "./commands";
 import {
 	COMMANDS,
@@ -22,13 +24,10 @@ import {
 } from "./commands";
 import type { ControlCommand, ControlsCatalogue } from "./controls-catalogue";
 import type { DockPhase } from "./dock-session";
-import { escapeHtml } from "./escape-html";
-import { padButton, triggerLabel } from "./key-names";
-import { LAYOUT_LABELS } from "./layout-choice";
-import type { LayoutNotice, RejectReason } from "./layout-notice";
-import type { PadContext } from "./pad-bindings";
 import type { FocusCursor, FocusItem } from "./panel-focus";
 import { setFocus } from "./panel-focus";
+import type { PadContext } from "./pad-bindings";
+import { padButton, triggerLabel } from "./key-names";
 
 /** D1: the tab's name, between `Drive` and `Tuning`. */
 export const CONTROLS_TAB = "Controls";

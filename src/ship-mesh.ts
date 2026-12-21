@@ -16,77 +16,74 @@
  * below replaces the plate extrusion, the lathe, and the stock cylinder.
  */
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-	type CockpitHullSource,
 	cockpitHullMeshes,
 	cockpitHullRays,
+	type CockpitHullSource,
 } from "./cockpit-hull-rays";
-import { EMISSIVE_CEILING } from "./light-rig";
 import {
 	AUTHORED_HULL_MODELS,
-	type AuthoredHullModelId,
 	isAuthoredHullModel as isAfterBootHull,
+	type AuthoredHullModelId,
 } from "./model-catalog";
+import { EMISSIVE_CEILING } from "./light-rig";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { mutePaint } from "./surface";
 
 // Re-exported, not merely imported: `Ring` and `hullLoft` were this module's
 // own until #56 gave them a second caller, and every existing importer and test
 // reaches them through here.
 export {
-	hullLoft,
-	RING_SEGMENTS,
 	type Ring,
+	hullLoft,
 	revolve,
+	RING_SEGMENTS,
 	SUBDIVISIONS,
 } from "./loft";
-
-import { disposeSubtree, shared } from "./gpu-teardown";
 import {
-	HULL_IDS,
-	HULL_SPECS,
-	HULL_VARIANT_IDS,
-	type HullId,
-	type HullVariantId,
-} from "./hull";
-import { finishHullWork, runHullSlices } from "./hull-install-work";
-import {
-	hullLoft,
 	type Ring,
+	hullLoft,
 	revolve,
 	scaleUVs,
 	setUvUnits,
 	uvUnitsOf,
 } from "./loft";
 import {
+	HULL_IDS,
+	HULL_VARIANT_IDS,
+	HULL_SPECS,
+	type HullId,
+	type HullVariantId,
+} from "./hull";
+import { disposeSubtree, shared } from "./gpu-teardown";
+import { finishHullWork, runHullSlices } from "./hull-install-work";
+import type { Vec3 } from "./vec3";
+import {
 	currentHullFinish,
 	hullFinishId,
 	plate,
 	plateUVs,
 } from "./ship-surface";
-import type { Vec3 } from "./vec3";
-
 export {
-	advanceAuthoredHabitat,
 	HABITABLE_HULLS,
 	SHIP_QUALITY,
+	advanceAuthoredHabitat,
 	setShipDetail,
 	updateShipVisuals,
 } from "./ship-detail";
-
+import {
+	type ShipDetailPlan,
+	type ShipLevels,
+	type ShipSurface,
+	adoptUndetailedShip,
+	buildShipDetails,
+} from "./ship-detail";
 import {
 	halfPixelKm,
 	levelErrorKm,
 	reducedLevelSteps,
 } from "./authored-levels";
 import type { DetailLevel } from "./detail-level";
-import {
-	adoptUndetailedShip,
-	buildShipDetails,
-	type ShipDetailPlan,
-	type ShipLevels,
-	type ShipSurface,
-} from "./ship-detail";
 
 export const SHIP_DESIGN_ROUND = 11;
 

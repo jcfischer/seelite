@@ -23,18 +23,17 @@
  * Headless, and on the list in `tests/headless.test.ts`: the unit tier renders
  * **this** catalogue, never a struct a test built.
  */
-
+import type { LayoutNotice } from "./layout-notice";
 import {
-	COMMANDS,
 	type Command,
 	type CommandId,
+	COMMANDS,
 	DEFAULT_BINDINGS,
 	type Layout,
 	type LayoutName,
 	layoutMoves,
 	type Trigger,
 } from "./commands";
-import type { LayoutNotice } from "./layout-notice";
 
 /**
  * A registry row, plus the one thing a screen needs that a registry row does

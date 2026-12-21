@@ -21,7 +21,6 @@ import type { FloorCell, FloorTone } from "./cockpit";
 import type { EncounterPhase } from "./encounter";
 import { HULL_SPECS, PURCHASABLE_HULL_IDS, stockPlant } from "./hull";
 import {
-	type ConditionPrint,
 	HEAT_LOCK,
 	HULL_HEAT_RISE_PER_S,
 	HULL_TEMP_AMBIENT,
@@ -30,6 +29,7 @@ import {
 	printHull,
 	printHullPercent,
 	printShieldPercent,
+	type ConditionPrint,
 	type ShipCondition,
 } from "./ship-condition";
 

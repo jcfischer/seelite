@@ -37,7 +37,7 @@
  * plans — both use it, so a jump gate that rooted first could refuse a system
  * the chart drew inside the shell. One comparison, or the map lies.
  */
-import { distanceLy, type SystemRecord, squaredDistanceLy } from "./galaxy";
+import { type SystemRecord, distanceLy, squaredDistanceLy } from "./galaxy";
 import { HULL_SPECS, type HullId } from "./hull";
 
 /**

@@ -44,23 +44,23 @@ import { DOMAIN } from "./domains";
 import { stream } from "./galaxy";
 import { equipmentFitted, LONG_RANGE_SCANNER } from "./market";
 import { lifecycleLines, newestFirst, type RaiderLogLine } from "./raider-log";
-import type { RouteDetection } from "./raider-slots";
 import { PLAYER_KILL } from "./raider-wreck";
+import type { RouteDetection } from "./raider-slots";
 import { RELAY_SIGNAL_RANGE_KM } from "./relay-signal-range";
 import { type RelayPlan, relayPlan, relaySlot } from "./relay-slot";
 import {
 	type Orbit,
+	type SystemContents,
 	orbitNormal,
 	positionOnOrbit,
-	type SystemContents,
 	velocityOnOrbit,
 } from "./system";
-import { add, length, scale, sub, type Vec3, v3 } from "./vec3";
+import { type Vec3, add, length, scale, sub, v3 } from "./vec3";
 import {
-	effectiveCarrier,
 	type GalaxyEnvelope,
 	type Provenance,
 	type TransitionEvent,
+	effectiveCarrier,
 } from "./world-state";
 
 export { RELAY_SIGNAL_RANGE_KM };

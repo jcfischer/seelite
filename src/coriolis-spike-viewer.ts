@@ -1,17 +1,17 @@
 /** Isolated Dream Loop model study; no Game or simulation is constructed. */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
-import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { STATION_GEOMETRY } from "./station";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { buildStationForm } from "./station-mesh";
 import { setStationFinish } from "./station-visuals";
+import { STATION_GEOMETRY } from "./station";
 
 const renderer = new THREE.WebGLRenderer({
 	antialias: true,

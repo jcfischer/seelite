@@ -1,4 +1,4 @@
-import { CHANGELOG, changelogList, HOME_CHANGELOG_COUNT } from "./changelog";
+import { CHANGELOG, HOME_CHANGELOG_COUNT, changelogList } from "./changelog";
 
 export type PublicPage = {
 	slug: "" | "about" | "field-notes" | "manual" | "trust" | "credits";

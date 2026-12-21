@@ -1,28 +1,28 @@
 import {
-	FIELD_EXTENT_KM,
 	type FieldPlan,
+	type Rock,
 	fieldCentre,
 	fieldCentreVelocity,
+	FIELD_EXTENT_KM,
 	fieldRocks,
-	type Rock,
 	rockPose,
 	rotateByQuat,
 	systemFields,
 } from "./asteroid-field";
 import {
 	IDENTITY_AXES,
-	mayMeet,
 	type Pose,
 	RESTING_KM,
 	type Reach,
 	type RockSolid,
+	mayMeet,
 	solidReach,
 } from "./collision";
 import { ROCK_ARCHETYPES, rockArchetype } from "./field-lod";
 import type { RockHeightfield, RockHeightfields } from "./rock-heightfields";
-import { buildRockPieces, type RockPieces } from "./rock-pieces";
+import { type RockPieces, buildRockPieces } from "./rock-pieces";
 import type { System } from "./sim";
-import { length, rotateAbout, sub, type Vec3 } from "./vec3";
+import { type Vec3, length, rotateAbout, sub } from "./vec3";
 
 let shapeSource: (() => RockHeightfields) | null = null;
 let generation = 0;

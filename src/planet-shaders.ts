@@ -19,14 +19,14 @@ import {
 	TERRAN_GRADIENT_NOISE,
 	terranHeightGradient,
 } from "./planet-classes.glsl";
+import { PLANET_EXTRA_OCTAVES } from "./planet-footprint";
+import { makeSplicer } from "./shader-splice";
 import {
 	CLOUD_FIELD_GLSL,
 	CLOUD_FOOTPRINT_GLSL,
 	CLOUD_MOTION_GLSL,
 	CLOUD_PROJECTION_GLSL,
 } from "./planet-clouds";
-import { PLANET_EXTRA_OCTAVES } from "./planet-footprint";
-import { makeSplicer } from "./shader-splice";
 
 /**
  * One cell of a crater field, and the profile of the crater in it.

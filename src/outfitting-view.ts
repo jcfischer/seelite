@@ -1,9 +1,9 @@
-import { escapeHtml as esc } from "./escape-html";
 import { isFittingFamily } from "./fitting-families";
+import { escapeHtml as esc } from "./escape-html";
+import { fitDeltas, moduleLabel, type OutfittingScreen } from "./outfitting";
+import { refusalSentence, type RefusalHold } from "./station-console";
 import { EQUIPMENT, FUEL_CR_PER_LY } from "./market";
 import type { ModuleRow } from "./module-catalog";
-import { fitDeltas, moduleLabel, type OutfittingScreen } from "./outfitting";
-import { type RefusalHold, refusalSentence } from "./station-console";
 
 const action = (type: string, name: string, label: string) =>
 	`<button type="button" class="lc-station-action" data-live-station-action="${type}" data-live-station-name="${esc(name)}">${label}</button>`;

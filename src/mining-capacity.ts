@@ -1,5 +1,5 @@
-import type { HoldSummary } from "./hold";
 import { HULL_SPECS, type HullId } from "./hull";
+import type { HoldSummary } from "./hold";
 
 export const hasOreBay = (hull: HullId): boolean =>
 	HULL_SPECS[hull].oreHoldT !== undefined;

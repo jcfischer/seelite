@@ -1,5 +1,5 @@
-import { DOMAIN } from "./domains";
 import type { ModuleKind, ModuleRow } from "./module-catalog";
+import { DOMAIN } from "./domains";
 import { mix, seededRand } from "./rng";
 
 interface Change {

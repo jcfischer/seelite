@@ -1,28 +1,27 @@
 import { type ArcPlay, arcsOnDock } from "./arc-play";
-import {
-	accountOf,
-	CommodityAccountingError,
-	changeCash,
-	migrateAccount,
-	nativeGrams,
-	projectBasis,
-	remove,
-	removeMass,
-	withAccount,
-} from "./commodity-pools";
+import { restoreMissingShipmentCustody } from "./missing-shipment-state";
+import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
 import {
+	CommodityAccountingError,
+	accountOf,
+	withAccount,
+	migrateAccount,
+	changeCash,
+	remove,
+	removeMass,
+	nativeGrams,
+	projectBasis,
+} from "./commodity-pools";
+import {
 	carriedModule,
 	equipmentNames,
-	type FittedModule,
-	type Loadout,
 	stockLoadout,
 	withoutModule,
+	type FittedModule,
+	type Loadout,
 } from "./loadout";
-import { restoreMissingShipmentCustody } from "./missing-shipment-state";
-import { identifyShipmentWreck } from "./missing-shipment-wreck";
-
 /**
  * What a pilot's act does to their **Holdings** (#626, #627): the commander,
  * the Requests journal, the ladder record and its pending credit — and the
@@ -51,32 +50,22 @@ import { identifyShipmentWreck } from "./missing-shipment-wreck";
  * acted-on offer rather than the board.
  */
 
+import { scoopWreckContainer } from "./derelict-salvage";
+import {
+	refreshSalvageRequests,
+	repriceSalvageOffer,
+	type SalvagePosting,
+} from "./salvage-jobs";
+import { matchesSalvageItem } from "./jobs";
+import { identifyDerelicts } from "./long-range-scanner";
+import type { System } from "./sim";
+import type { Vec3 } from "./vec3";
 import type { CarrierKey } from "./carrier-key";
 import { type DeathCause, ejectSurvivors } from "./death-cost";
 import { deathWreckRow } from "./death-wreck";
-import { recordTrade } from "./deficits";
-import { scoopWreckContainer } from "./derelict-salvage";
+import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
 import { HULL_SPECS, type HullId, PLAYER_BASELINE_HULL } from "./hull";
-import { matchesSalvageItem } from "./jobs";
 import { killCredit } from "./kill-credit";
-import {
-	bankOnDock,
-	basisAfterScoop,
-	emptyPending,
-	type LadderRecord,
-	ladderAfterDeath,
-	ladderAfterHullSale,
-	ladderAfterMarket,
-	ladderAfterSettlement,
-	type PendingCredit,
-	pendingArrival,
-	pendingKill,
-	pendingKind,
-	withCapstone,
-} from "./ladder";
-import type { Standing } from "./legal";
-import { identifyDerelicts } from "./long-range-scanner";
-import { commodity, ESCAPE_POD } from "./market";
 import {
 	awardRaiderKill,
 	bankRaiderCash,
@@ -85,12 +74,30 @@ import {
 	raiderKillPayCr,
 } from "./raider-cash";
 import { RAIDER_HULL_ID } from "./raider-slots";
+import {
+	type LadderRecord,
+	type PendingCredit,
+	bankOnDock,
+	basisAfterScoop,
+	emptyPending,
+	ladderAfterDeath,
+	ladderAfterHullSale,
+	ladderAfterMarket,
+	ladderAfterSettlement,
+	pendingArrival,
+	pendingKill,
+	pendingKind,
+	withCapstone,
+} from "./ladder";
+import { recordTrade } from "./deficits";
+import { commodity, ESCAPE_POD } from "./market";
+import type { Standing } from "./legal";
 import { PLAYER_KILL, type ScoopGear } from "./raider-wreck";
 import {
-	entrustedTonnesAboard,
 	type RequestOffer,
 	type RequestStation,
 	type RequestsState,
+	entrustedTonnesAboard,
 	readiedBy,
 	recordKill,
 	requestAction,
@@ -98,31 +105,23 @@ import {
 	salvageLot,
 } from "./requests";
 import {
-	refreshSalvageRequests,
-	repriceSalvageOffer,
-	type SalvagePosting,
-} from "./salvage-jobs";
-import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
-import type { System } from "./sim";
-import {
 	type CommanderState,
-	commanderHold,
-	newCommander,
 	type StationAction,
 	type StationCommerceResult,
+	commanderHold,
+	newCommander,
 	scoopCargo,
 } from "./station-commerce";
-import type { Vec3 } from "./vec3";
 import {
+	type TransitionEvent,
+	type WorldState,
 	applyTransition,
 	effectiveCarrier,
 	effectiveDerelict,
 	scoopDerelict,
 	setDeficits,
-	type TransitionEvent,
-	visit,
-	type WorldState,
 	withDeathWreck,
+	visit,
 } from "./world-state";
 
 /**

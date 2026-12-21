@@ -7,7 +7,7 @@
  * from becoming a second, weaker collision implementation.
  */
 import { liveGuardRadiusKm, type Mass } from "./cruise";
-import { add, cross, dot, length, scale, sub, type Vec3, v3 } from "./vec3";
+import { type Vec3, add, cross, dot, length, scale, sub, v3 } from "./vec3";
 
 export interface DetourPlan {
 	bodyId: string;

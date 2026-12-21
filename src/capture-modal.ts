@@ -45,11 +45,11 @@
  * same sentence about the same table.
  */
 import type { CommandId, Layout, RebindRefusal, Trigger } from "./commands";
-import { heldRather } from "./commands";
 import type { ControlsCatalogue } from "./controls-catalogue";
+import { heldRather } from "./commands";
 import { CAPTURE_REFUSED_WHY, noticeText } from "./controls-reference";
-import { escapeHtml } from "./escape-html";
 import { triggerLabel } from "./key-names";
+import { escapeHtml } from "./escape-html";
 import { type LayoutNotice, proposedRebind } from "./layout-notice";
 
 export const CAPTURE_STYLE_ID = "seelite-capture-style";

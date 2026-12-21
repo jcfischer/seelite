@@ -19,15 +19,15 @@
  * for a notice posted inside the director's range and for one posted beyond it.
  */
 
-import type { FloorTone } from "./cockpit";
 import {
 	AXIS_TOLERANCE_DEG,
-	type EntryOutcome,
 	ROLL_TOLERANCE_DEG,
 	V_GATE_KMS,
+	type EntryOutcome,
 } from "./docking";
 import type { ComputerRefusal } from "./docking-computer";
 import { DIRECTOR_RANGE_KM } from "./docking-director";
+import type { FloorTone } from "./cockpit";
 
 export interface DockingNotice {
 	text: string;

@@ -1,7 +1,8 @@
+import { shared } from "./gpu-teardown";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { type FittingFamily, fittingExitName } from "./fitting-families";
-import { shared } from "./gpu-teardown";
+
+import { fittingExitName, type FittingFamily } from "./fitting-families";
 
 type XYZ = [number, number, number];
 type Section = [z: number, width: number, height: number, centreY: number];

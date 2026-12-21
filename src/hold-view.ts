@@ -32,9 +32,8 @@
  *
  * No DOM and no Three.js: this is a string.
  */
-
-import { escapeHtml as esc } from "./escape-html";
 import type { HoldBids, HoldLine, HoldSummary } from "./hold";
+import { escapeHtml as esc } from "./escape-html";
 import { isRunning } from "./requests";
 
 export const HOLD_STYLE = `

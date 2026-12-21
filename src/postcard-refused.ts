@@ -8,7 +8,7 @@
  */
 import "./public-site.css";
 import { type PostcardRefusal, postcardRefusalText } from "./postcard";
-import { mountPublicNotice, PLAY_LINK } from "./public-site";
+import { PLAY_LINK, mountPublicNotice } from "./public-site";
 
 export function mountPostcardRefusal(reason: PostcardRefusal): void {
 	const text = postcardRefusalText(reason);

@@ -36,30 +36,17 @@
  * a new variant of the same theme comes in on the next bar, so the bed does
  * not loop audibly (D8).
  */
-
-import { numbersPhrase } from "./comms";
-import { BRUCKNER_ADAGIO } from "./music-classical/bruckner-7-adagio";
-import { DVORAK_LARGO } from "./music-classical/dvorak-largo";
-import { MARS } from "./music-classical/holst-mars";
-import { ZARATHUSTRA } from "./music-classical/strauss-zarathustra";
-import {
-	DANUBE_CANCEL_FADE_S,
-	DANUBE_VOICINGS,
-	type DanubeVoicing,
-	danubeSong,
-} from "./music-danube";
-import { MUSIC_FIRSTS, type MusicFirst } from "./music-firsts";
 import {
 	FLIGHT_LEVELS,
 	flightBed,
 	type MusicLevel,
 	stationBed,
 } from "./music-generate";
-import { berlinFlightBed, berlinStationBed } from "./music-generate-berlin";
 import {
 	flightBed as legacyFlightBed,
 	stationBed as legacyStationBed,
 } from "./music-generate-legacy";
+import { berlinFlightBed, berlinStationBed } from "./music-generate-berlin";
 import {
 	CALM_FORM_NAMES,
 	type CalmForm,
@@ -72,8 +59,20 @@ import {
 	technoFlightBed,
 	technoStationBed,
 } from "./music-generate-techno";
-import { setsOf } from "./music-samples";
+import { numbersPhrase } from "./comms";
+import {
+	DANUBE_CANCEL_FADE_S,
+	DANUBE_VOICINGS,
+	type DanubeVoicing,
+	danubeSong,
+} from "./music-danube";
+import { BRUCKNER_ADAGIO } from "./music-classical/bruckner-7-adagio";
+import { DVORAK_LARGO } from "./music-classical/dvorak-largo";
+import { MARS } from "./music-classical/holst-mars";
+import { ZARATHUSTRA } from "./music-classical/strauss-zarathustra";
+import { MUSIC_FIRSTS, type MusicFirst } from "./music-firsts";
 import type { MusicCommand, Song } from "./music-score";
+import { setsOf } from "./music-samples";
 import { beatSeconds, bpmAt } from "./music-sequencer";
 import { mix, seededRand } from "./rng";
 import type { StationType } from "./station";

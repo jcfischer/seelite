@@ -1,23 +1,22 @@
 /** Approved #868 catalogue arithmetic, shared by runtime and the instrument.
  * Targets and relative weights are design inputs; solved prices/masses and
  * handling are derived results. Nothing here measures player preference. */
-
-import { SCAN_CHARGE_S, SCAN_RANGE_KM } from "./carrier-scan";
 import {
 	HULL_IDS,
 	HULL_SPECS,
+	POWER_PLANT_OUTPUT,
 	type HullId,
 	type HullSlot,
 	type InternalFamily,
-	POWER_PLANT_OUTPUT,
 	type SlotSize,
 } from "./hull";
+import { PULSE_LASER } from "./ship-condition";
+import { SCAN_CHARGE_S, SCAN_RANGE_KM } from "./carrier-scan";
 import { RELAY_SIGNAL_RANGE_KM } from "./relay-signal-range";
 import {
 	CANISTER_SCOOP_RADIUS_KM,
 	CANISTER_SCOOP_SPEED_KMS,
 } from "./scoop-window";
-import { PULSE_LASER } from "./ship-condition";
 
 export const GRADES = ["E", "D", "A"] as const;
 export type Grade = (typeof GRADES)[number];

@@ -1,9 +1,9 @@
+import { money, type Money } from "./exact-amount";
 import {
-	type CommodityAccount,
 	displayAmount,
 	projectBasis,
+	type CommodityAccount,
 } from "./commodity-pools";
-import { type Money, money } from "./exact-amount";
 /**
  * The three ladders (#183), their credit, their gates and their saved record.
  *
@@ -35,15 +35,12 @@ import { type Money, money } from "./exact-amount";
  */
 
 import { type CarrierKey, isCarrierKey } from "./carrier-key";
-import { fittingCost } from "./loadout";
 // Type-only: `station-commerce.ts` imports this module's `Rungs` the same way,
 // and an erased import cannot close a cycle.
-import type {
-	RecoveredFitting,
-	SoldLot,
-	StationAction,
-} from "./station-commerce";
+import type { SoldLot, StationAction } from "./station-commerce";
 import { GALAXY_COUNT, isSystemIndex } from "./world-state";
+import { fittingCost } from "./loadout";
+import type { RecoveredFitting } from "./station-commerce";
 
 // ---------------------------------------------------------------------------
 // The ladders and their thresholds (#562 D1, D2, D8)

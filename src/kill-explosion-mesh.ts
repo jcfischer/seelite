@@ -9,10 +9,10 @@
 import * as THREE from "three";
 import {
 	EXPLOSION_POINTS,
+	type KillExplosion,
 	explosionCentre,
 	explosionCloudKm,
 	explosionLive,
-	type KillExplosion,
 	writeExplosionPoints,
 } from "./kill-explosion";
 import type { Vec3 } from "./vec3";

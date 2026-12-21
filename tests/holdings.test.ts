@@ -1,3 +1,9 @@
+import { npcLoadout } from "../src/npc-loadout";
+import {
+	opened as openedArc,
+	offer as arcOpening,
+} from "./helpers/arc-journal";
+import { migrateEquipment, makeModule } from "../src/loadout";
 /**
  * #626: the law that applies a pilot's act to their **Holdings**, at the
  * module's interface.
@@ -12,86 +18,80 @@
 import { describe, expect, test } from "bun:test";
 import { type CarrierKey, carrierKey } from "../src/carrier-key";
 import { readDeficit, recordTrade } from "../src/deficits";
-import { derelictNextLossAt, derelictSlots } from "../src/derelict-slots";
 import { generateGalaxy } from "../src/galaxy";
+import { derelictNextLossAt, derelictSlots } from "../src/derelict-slots";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { liveDerelicts } from "../src/long-range-scanner";
+import { missingShipmentWreck } from "../src/missing-shipment-wreck";
+import { makeSystem } from "../src/sim";
+import { add, type Vec3, v3 } from "../src/vec3";
 import {
 	type AdoptEffects,
+	type Holdings,
+	type HoldEvent,
+	type HoldOutcome,
 	adoptEffects,
 	applyHoldEvent,
 	commanderAfterDeath,
-	type HoldEvent,
-	type Holdings,
-	type HoldOutcome,
 	holdOf,
 } from "../src/holdings";
+import { newCommanderRecord } from "../src/save-envelope";
 import { HULL_SPECS, type HullId, PLAYER_BASELINE_HULL } from "../src/hull";
-import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { bindBounty, type JobOffer } from "../src/jobs";
-import { killCredit } from "../src/kill-credit";
 import {
+	LADDER_TOP,
+	TOP_RUNGS,
 	emptyLadderRecord,
 	emptyPending,
-	LADDER_TOP,
 	ladderAfterHullSale,
-	ladderAfterMarket,
 	ladderAfterPlay,
-	TOP_RUNGS,
+	ladderAfterMarket,
 } from "../src/ladder";
-import { makeModule, migrateEquipment } from "../src/loadout";
-import { liveDerelicts } from "../src/long-range-scanner";
+import { type JobOffer, bindBounty } from "../src/jobs";
+import { killCredit } from "../src/kill-credit";
 import {
 	DEFICIT_MAX,
 	LONG_RANGE_SCANNER,
 	marketStationOf,
 } from "../src/market";
-import { missingShipmentWreck } from "../src/missing-shipment-wreck";
-import { npcLoadout } from "../src/npc-loadout";
 import {
 	bountyTargetOf,
 	relayActive,
 	relayDestruction,
 } from "../src/pirate-relay";
-import { RAIDER_HULL_ID } from "../src/raider-slots";
 import {
 	PLAYER_KILL,
 	raiderDestruction,
 	raiderReplacementActor,
 } from "../src/raider-wreck";
+import { RAIDER_HULL_ID } from "../src/raider-slots";
 import { relaySlot } from "../src/relay-slot";
 import { tenderKill } from "../src/relay-tender";
+import { trafficKillTransitions } from "../src/traffic-engagement";
 import {
+	type RequestOffer,
 	emptyRequests,
 	entrustedTonnesAboard,
-	type RequestOffer,
 } from "../src/requests";
-import { newCommanderRecord } from "../src/save-envelope";
-import { makeSystem } from "../src/sim";
 import {
 	type CommanderState,
-	newCommander,
 	type StationAction,
 	type StationCommerceInput,
+	newCommander,
 	scoopCargo,
 	transactAtStation,
 } from "../src/station-commerce";
 import { generateContents } from "../src/system";
-import { trafficKillTransitions } from "../src/traffic-engagement";
-import { add, type Vec3, v3 } from "../src/vec3";
 import {
-	advanceTo,
-	applyTransition,
-	materializeDerelict,
-	newWorld,
-	reserveMissingShipment,
-	setDeficits,
 	type TransitionEvent,
-	visit,
 	type WorldState,
+	advanceTo,
+	materializeDerelict,
+	reserveMissingShipment,
+	applyTransition,
+	newWorld,
+	setDeficits,
+	visit,
 } from "../src/world-state";
-import {
-	offer as arcOpening,
-	opened as openedArc,
-} from "./helpers/arc-journal";
 import {
 	boardContext,
 	firstOffer,

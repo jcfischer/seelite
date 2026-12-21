@@ -47,15 +47,15 @@
  */
 
 import { DOMAIN } from "./domains";
-import { HULL_SPECS, PLAYER_BASELINE_HULL, requirePositiveHold } from "./hull";
 import {
 	ORE_GOODS,
 	oreGood,
-	RAW_ELASTICITY_SCALE,
-	RAW_STOCK_MAX_T,
-	RAW_STOCK_MIN_T,
 	RAW_VALUE_SHARE,
+	RAW_ELASTICITY_SCALE,
+	RAW_STOCK_MIN_T,
+	RAW_STOCK_MAX_T,
 } from "./ore-goods";
+import { HULL_SPECS, PLAYER_BASELINE_HULL, requirePositiveHold } from "./hull";
 import { fnv1a, mix, seededRand } from "./rng";
 
 /** Elite's byte→credits step: a price byte is 0.4 Cr. */

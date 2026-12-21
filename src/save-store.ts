@@ -63,7 +63,10 @@
  * store does not have.
  */
 
+import { type FirstDayChoice, isFirstDayChoice } from "./first-day-choice";
 import { firstCheckpoint, hasDocked } from "./death-checkpoint";
+import { systemAt } from "./galaxy";
+import { makeSystem } from "./sim";
 import {
 	type DeathCause,
 	type DeathWake,
@@ -72,18 +75,15 @@ import {
 	ejectSurvivors,
 	parseDeathWake,
 } from "./death-cost";
-import { type FirstDayChoice, isFirstDayChoice } from "./first-day-choice";
-import { systemAt } from "./galaxy";
 import { holdingsAfterDeath } from "./holdings";
 import {
 	type CommanderRecord,
-	parseSave,
 	SAVE_SCHEMA_VERSION,
+	parseSave,
 	type SaveEnvelope,
 	type SaveRecordBody,
 	serializeSave,
 } from "./save-envelope";
-import { makeSystem } from "./sim";
 
 /**
  * The debounce window, milliseconds.

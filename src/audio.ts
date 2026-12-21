@@ -25,6 +25,7 @@
  */
 import {
 	type Bus,
+	type WeaponMix,
 	CUE_BUS,
 	CUE_VOICE,
 	type Cue,
@@ -43,7 +44,6 @@ import {
 	VOICE_STEAL_FADE_S,
 	type VoiceClass,
 	type VoicedCueKind,
-	type WeaponMix,
 } from "./audio-cue";
 import { VoicePool } from "./voice-pool";
 

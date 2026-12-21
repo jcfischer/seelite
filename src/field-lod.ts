@@ -12,9 +12,9 @@
  */
 import {
 	type FieldPlan,
-	fieldCentre,
 	type Quat,
 	type Rock,
+	fieldCentre,
 	rockLocal,
 	rotateByQuat,
 } from "./asteroid-field";

@@ -10,15 +10,15 @@
  * energy and heat are the table node #923 ratified.
  */
 import { type DepositRow, debitAt, rebasedRow } from "./deposit-state";
-import type { HullCutter } from "./hull";
 import {
 	anchorAssembly,
 	anchorPose,
 	MINING as LONGWALL_STUDY,
 } from "./longwall-drill-rig";
+import type { HullCutter } from "./hull";
 import { stepCut } from "./rock-extraction";
-import type { LaserRates } from "./ship-condition";
 import { ASSIST_CAP_KMS, type LinearDemand } from "./sim";
+import type { LaserRates } from "./ship-condition";
 import {
 	add,
 	cross,

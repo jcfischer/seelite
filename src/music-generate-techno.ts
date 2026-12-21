@@ -12,9 +12,9 @@ import {
 import type { NoteEvent, PartSpec, Song, SongSpace } from "./music-score";
 import {
 	BASS_LINES,
+	bassSteps,
 	BLIP_LENGTHS,
 	BLIP_NOTES,
-	bassSteps,
 	CLAPS,
 	euclid,
 	HATS,

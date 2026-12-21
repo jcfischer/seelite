@@ -26,18 +26,18 @@ import {
 	playerLaserHit,
 	stepEnemyShip,
 } from "./combat-enemy";
-import { fireGroups } from "./fire-group";
 import { HULL_SPECS, type HullId } from "./hull";
 import { PLAYER_LASER_RANGE_KM } from "./laser";
+import { type Loadout, fittedMassT } from "./loadout";
 import { groupLaserRates } from "./laser-modules";
-import { fittedMassT, type Loadout } from "./loadout";
+import { fireGroups } from "./fire-group";
 import { RAIDER_HULL_ID } from "./raider-slots";
 import {
+	type ShieldSide,
+	type LaserRates,
+	type ShipCondition,
 	applyDamage,
 	isAlive,
-	type LaserRates,
-	type ShieldSide,
-	type ShipCondition,
 	sideStruck,
 	stepCondition,
 } from "./ship-condition";
@@ -45,10 +45,10 @@ import {
 	type AvoidSphere,
 	type FlightPerformance,
 	type FrameMotion,
-	flightPerformance,
 	type Ship,
+	flightPerformance,
 } from "./sim";
-import { cross, frameAcross, normalizeOr, sub, type Vec3, v3 } from "./vec3";
+import { type Vec3, cross, frameAcross, normalizeOr, sub, v3 } from "./vec3";
 
 /** The raider's hit sphere: half its built length. */
 export const RAIDER_HIT_RADIUS_KM = HULL_SPECS[RAIDER_HULL_ID].env.lengthKm / 2;

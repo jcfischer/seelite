@@ -1,5 +1,5 @@
-import type { Vec3 } from "./vec3";
 import { dot, length, lengthSq, scale, sub } from "./vec3";
+import type { Vec3 } from "./vec3";
 
 /** Inward approach boundary multiplier for planets. */
 export const PLANET_APPROACH_RADIUS = 1.2;

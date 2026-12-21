@@ -12,10 +12,10 @@ import {
 	type SystemRecord,
 	stream,
 } from "./galaxy";
+import { fnv1a, mix } from "./rng";
 import { danubeSong } from "./music-danube";
 import { versionId } from "./music-danube-load";
 import type { Song } from "./music-score";
-import { fnv1a, mix } from "./rng";
 import { STATION_TYPES, type StationType } from "./station";
 
 type Government = (typeof GOVERNMENT_NAMES)[number];

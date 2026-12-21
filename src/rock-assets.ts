@@ -1,5 +1,5 @@
-import { ASTEROIDS_GLB_URL } from "./model-urls";
 import heightfieldUrl from "./models/rock-heightfields.bin?url&inline";
+import { ASTEROIDS_GLB_URL } from "./model-urls";
 import {
 	decodeRockHeightfields,
 	type RockHeightfields,
