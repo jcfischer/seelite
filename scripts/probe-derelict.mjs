@@ -750,7 +750,6 @@ try {
 		const { serializeSave, parseSave, newCommanderRecord } = await import(
 			"/src/save-envelope.ts"
 		);
-		g.resetFlightToStart();
 		g.clockHeld = true;
 		g.assist = false;
 		g.throttle = 0;
