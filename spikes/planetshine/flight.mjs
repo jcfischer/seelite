@@ -196,13 +196,13 @@ async function comparePixels(page) {
 		let changed = 0;
 		const lift = [0, 0, 0];
 		for (let i = 0; i < off.length; i += 4) {
-			const r = on[i] - off[i];
-			const g = on[i + 1] - off[i + 1];
-			const b = on[i + 2] - off[i + 2];
-			if (Math.max(Math.abs(r), Math.abs(g), Math.abs(b)) >= 2) changed++;
-			lift[0] += r;
-			lift[1] += g;
-			lift[2] += b;
+			const dr = on[i] - off[i];
+			const dg = on[i + 1] - off[i + 1];
+			const db = on[i + 2] - off[i + 2];
+			if (Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db)) >= 2) changed++;
+			lift[0] += dr;
+			lift[1] += dg;
+			lift[2] += db;
 		}
 		return { changed, lift, state: state() };
 	});
