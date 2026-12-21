@@ -291,9 +291,13 @@ test("the binding must name a voyage a local freighter flies", () => {
 	refuses((r) => {
 		r.binding.voyage = -1;
 	});
-	refuses((r) => {
-		r.binding.direction = "return";
-	});
+	expect(() =>
+		parse(
+			changed((r) => {
+				r.binding.direction = "return";
+			}),
+		),
+	).toThrow(/^missing shipment: binding from: expected /);
 	refuses((r) => {
 		r.binding.tonnes++;
 	});
