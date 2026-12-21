@@ -48,3 +48,11 @@ Round 2 host verification: the single full `npm test` run passed all 9,124 tests
 The changed-line mutation jobs failed on 118 survivors. The parser now relies on the exact leg and loss-point comparison for the time ordering, voyage, system seed, system name and replayed pose, so the separate checks of those are gone. A leg with no lawful cargo is refused explicitly. `tests/missing-shipment-state.test.ts` and `tests/world-state-missing-shipment.test.ts` cover the parser and the world wiring; the first also shortens each mutant's test run.
 
 Local `npm run test:mutation:changed`: 3 files, 327 mutants, 0 survivors. `npm run probe:one -- save` passed on the hardware renderer (342.9 s), which supersedes the `NOT RUN` results above. It covers that probe only.
+
+## Sage round 4
+
+A save that omitted `lossAtS` passed validation on a leg with no loss point, because two absent values compared equal. The parser now refuses an absent loss point. The regression binds the voyage at its own completion time, where no loss point exists, and failed before the fix.
+
+The shared test fixture and the looser refusal matcher suggestions are declined. Both are test refactors with no effect on what is verified, and the exact refusal message keeps the rejection tests from passing on an unrelated error.
+
+Round 4 host verification: the full `npm test` run passed 9,140 tests with zero failures. `npm run test:mutation:changed` reported 329 mutants and 0 survivors. `npm run probe:one -- save` passed on the hardware renderer (359.9 s), covering that probe only. Typecheck, formatting and both lint gates passed.
