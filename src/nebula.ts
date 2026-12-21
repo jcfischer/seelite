@@ -1,12 +1,12 @@
 /** Seeded galactic cloud volumes. Prototype #685; no renderer or saved state. */
 import { DOMAIN } from "./domains";
 import {
-	GALAXY_RADIUS_LY,
 	GALAXY_FLATTENING_Q,
+	GALAXY_RADIUS_LY,
 	galaxyRoot,
 	stream,
 } from "./galaxy";
-import { skyFrame, skyBearing } from "./galaxy-frame";
+import { skyBearing, skyFrame } from "./galaxy-frame";
 import { mix } from "./rng";
 import type { Vec3 } from "./vec3";
 

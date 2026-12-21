@@ -1,23 +1,23 @@
+import { ECONOMY_NAMES, type SystemRecord } from "./galaxy";
 import {
 	FINDER_MAX_BUDGET,
 	type FinderFilter,
 	type FinderResults,
 	type FinderRow,
 	finderIsNarrowed,
+	finderReachLabel,
 	finderSessionFilter,
 	projectFinder,
 	rememberFinderBudget,
-	finderReachLabel,
 } from "./galaxy-finder";
 import {
 	FACILITY_CHIPS,
 	type FacilityAnnotation,
 	type FacilityChip,
-	type LastKnownState,
 	facilityAnnotationLabel,
+	type LastKnownState,
 	worldMinute,
 } from "./knowledge-labels";
-import { ECONOMY_NAMES, type SystemRecord } from "./galaxy";
 
 const FINDER_WIDTH_PX = 268;
 

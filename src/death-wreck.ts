@@ -1,34 +1,34 @@
-import { mass, massFromNative } from "./exact-amount";
-import {
-	removeMass,
-	encodeShare,
-	displayAmount,
-	nativeGrams,
-} from "./commodity-pools";
-import { carriedModule, stockModuleAt, type FittedModule } from "./loadout";
 /** Node #705: one own-loss wreck, a share of the inventory aboard at death.
  * Contents are fixed once, before the commander is restored. Entrusted lots
  * live in Requests and are deliberately never read here. */
 import { carrierKey } from "./carrier-key";
-import { type DeathCause, leftByEject, ejectSurvivors } from "./death-cost";
-import { DOMAIN } from "./domains";
-import { fnv1a, seededRand } from "./rng";
-import { ESCAPE_POD, commodity } from "./market";
-import type { CommanderState } from "./station-commerce";
-import type { CommanderRecord } from "./save-envelope";
-import { systemAt } from "./galaxy";
-import { makeSystem, stationApertureFrame } from "./sim";
-import { proxyReachKm, stationProxyOf } from "./station-proxy";
-import { corridorRadiusKm } from "./station-interior";
 import { AVOID_CLEARANCE_KM } from "./combat-enemy";
-import { wreckFramePose, tetherOffset } from "./derelict";
-import { add, sub, scale, dot, length, v3, type Vec3 } from "./vec3";
+import {
+	displayAmount,
+	encodeShare,
+	nativeGrams,
+	removeMass,
+} from "./commodity-pools";
+import { type DeathCause, ejectSurvivors, leftByEject } from "./death-cost";
+import { tetherOffset, wreckFramePose } from "./derelict";
+import { DOMAIN } from "./domains";
+import { mass, massFromNative } from "./exact-amount";
+import { systemAt } from "./galaxy";
+import { carriedModule, type FittedModule, stockModuleAt } from "./loadout";
+import { commodity, ESCAPE_POD } from "./market";
+import { fnv1a, seededRand } from "./rng";
+import type { CommanderRecord } from "./save-envelope";
+import { makeSystem, stationApertureFrame } from "./sim";
+import type { CommanderState } from "./station-commerce";
+import { corridorRadiusKm } from "./station-interior";
+import { proxyReachKm, stationProxyOf } from "./station-proxy";
+import { add, dot, length, scale, sub, type Vec3, v3 } from "./vec3";
 import {
 	DEATH_WRECK_ID,
 	DEATH_WRECK_MAX_CONTAINERS,
-	type WorldState,
 	type DeathWreckRow,
 	type DerelictContainer,
+	type WorldState,
 } from "./world-state";
 
 export const DEATH_WRECK_SURVIVAL_SHARE = 0.5;

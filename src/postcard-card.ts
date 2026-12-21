@@ -15,6 +15,8 @@
  * that the postcard adds none.
  */
 import {
+	decodePostcard,
+	encodePostcard,
 	POSTCARD_HEIGHT,
 	POSTCARD_WIDTH,
 	type PostcardCaption,
@@ -22,8 +24,6 @@ import {
 	type PostcardPose,
 	type PostcardRecipe,
 	type PostcardScene,
-	decodePostcard,
-	encodePostcard,
 	postcardCaption,
 	postcardFileName,
 	postcardPose,

@@ -1,8 +1,8 @@
 /** Bundle models, one loader per install. Only the cockpit is always needed
  * at boot; every other loader stays lazy. */
 import { prepareCockpitModel } from "./cockpit-model";
-import type { ModelLoader } from "./model-progress";
 import type { HullId } from "./hull";
+import type { ModelLoader } from "./model-progress";
 import { OUTPOST_FORM } from "./station";
 import type { AuthoredTradeForm } from "./station-mesh";
 

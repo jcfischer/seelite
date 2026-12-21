@@ -6,8 +6,9 @@
  * much of a formant synthesiser's roughness, which is why a radio is where
  * these voices are heard.
  */
-import { xorshiftNoise as noise } from "./xorshift";
+
 import { SPEECH_RATE } from "./speech";
+import { xorshiftNoise as noise } from "./xorshift";
 
 export interface RadioSettings {
 	readonly lowHz: number;

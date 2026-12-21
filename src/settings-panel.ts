@@ -20,17 +20,18 @@
  * `Escape` or the settings key to close. On the strip the arrows change tab; on
  * a row they change its value. The mouse works too.
  */
+
+import { escapeHtml } from "./escape-html";
 import type { OwnKey } from "./key-names";
 import {
 	SETTING_TABS,
-	type SettingTab,
 	type Settings,
 	type SettingsStore,
-	TAB_LABELS,
+	type SettingTab,
 	settingKeysIn,
 	settingSpec,
+	TAB_LABELS,
 } from "./settings";
-import { escapeHtml } from "./escape-html";
 
 /**
  * The key `system.settings` ships on, exported so a test can hold it apart from

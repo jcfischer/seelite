@@ -3,12 +3,12 @@ import { carrierInstanceSeed } from "./carrier-standing";
 import { DOMAIN } from "./domains";
 import { HULL_SPECS, type HullId } from "./hull";
 import {
+	type FittedModule,
+	type Loadout,
 	makeModule,
 	moduleFits,
 	moduleRow,
 	stockLoadout,
-	type FittedModule,
-	type Loadout,
 } from "./loadout";
 import { GRADES, type ModuleKind } from "./module-catalog";
 import { rollVariant } from "./module-variants";

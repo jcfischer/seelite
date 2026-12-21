@@ -49,46 +49,46 @@
  * that would cross one is cut into the pieces around it (`cutAround`).
  */
 
+import {
+	ASSEMBLY_CELL_KM,
+	type AssemblyBlock,
+	assemblyInstances,
+} from "./assembly-plan";
+import { ASSEMBLY_PROXIES } from "./assembly-proxies";
 import type { Pose, Primitive, SolidMotion } from "./collision";
 import { type ApertureFrame, frameAtPhase, slotBasis } from "./docking";
-import type { StationFormId, StationPlan, StationType } from "./station";
-import { STATION_GEOMETRY } from "./station";
-import { TRADE_PROXIES } from "./trade-proxies";
-import { TRADE_MOUTH_RECESS_KM } from "./trade-frame";
 import { HULL_SPECS } from "./hull";
-import {
-	admittedHulls,
-	corridorRadiusKm,
-	interiorAxialSpanKm,
-	stationInterior,
-} from "./station-interior";
+import { OUTPOST_PROXIES, OUTPOST_PROXY_PACK } from "./outpost-proxies";
 import {
 	PAD_CUE_PROUD_KM,
 	PAD_VENT_BANK_KM,
 	PAD_VENT_BANK_X_KM,
 	REFINERY_PAD_FRAME,
 } from "./refinery-pad-frame";
-import { OUTPOST_PROXIES, OUTPOST_PROXY_PACK } from "./outpost-proxies";
 import { REFINERY_PROXIES, REFINERY_PROXY_PACK } from "./refinery-proxies";
 import { SHIPYARD_PROXIES, SHIPYARD_PROXY_PACK } from "./shipyard-proxies";
 import {
-	type Bounds as GridBounds,
 	type BoxGrid,
 	boundsOfBox,
 	boundsOfSegment,
 	buildBoxGrid,
+	type Bounds as GridBounds,
 	INDEX_CELL_KM,
 	INDEXED_ABOVE,
 	queryBoxGrid,
 } from "./sphere-grid";
-import { modularPlacements } from "./station-modular";
+import type { StationFormId, StationPlan, StationType } from "./station";
+import { STATION_GEOMETRY } from "./station";
 import {
-	type AssemblyBlock,
-	assemblyInstances,
-	ASSEMBLY_CELL_KM,
-} from "./assembly-plan";
-import { ASSEMBLY_PROXIES } from "./assembly-proxies";
-import { type Vec3, cross, v3 } from "./vec3";
+	admittedHulls,
+	corridorRadiusKm,
+	interiorAxialSpanKm,
+	stationInterior,
+} from "./station-interior";
+import { modularPlacements } from "./station-modular";
+import { TRADE_MOUTH_RECESS_KM } from "./trade-frame";
+import { TRADE_PROXIES } from "./trade-proxies";
+import { cross, type Vec3, v3 } from "./vec3";
 
 // ---------------------------------------------------------------------------
 // Primitive types

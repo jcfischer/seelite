@@ -43,13 +43,13 @@ import {
 } from "./authored-hull";
 import { levelErrorKm } from "./authored-levels";
 import { shared } from "./gpu-teardown";
+import { HULL_SPECS } from "./hull";
+import type { ModelProgressListener } from "./model-progress";
 import {
 	COURIER_HULL_GLB_URL,
 	COURIER_NORMAL_MAP_URL,
 	EXTERIOR_MAP_ANISOTROPY,
 } from "./model-urls";
-import { HULL_SPECS } from "./hull";
-import type { ModelProgressListener } from "./model-progress";
 import { isSharedImage } from "./shared-image";
 import { type AuthoredHullBuilder, HULL_REACH_KM } from "./ship-mesh";
 

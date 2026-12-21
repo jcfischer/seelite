@@ -1,47 +1,4 @@
-import type { RaiderCash } from "./raider-cash";
-import { fittingCost } from "./loadout";
-import {
-	accountOf,
-	withAccount,
-	acquire,
-	sell,
-	walletChange,
-	changeCash,
-	displayAmount,
-	nativeGrams,
-	type CommodityAccount,
-} from "./commodity-pools";
-import {
-	signedMoney,
-	money,
-	massFromNative,
-	quoteFromNumber,
-	quoteMass,
-	ExactAmountError,
-} from "./exact-amount";
-import { hasOreBay, miningHold } from "./mining-capacity";
-import { oreGood, oreTonnes } from "./ore-goods";
-import {
-	type Loadout,
-	type FittedModule,
-	parseModule,
-	fitted,
-	stockLoadout,
-	moduleRow,
-	boughtModule,
-	legacyModule,
-	moduleFits,
-	carriedModule,
-	fittingSaleValue,
-	freeSlot,
-	LEGACY_MODULES,
-	transferLoadout,
-	repeatableEquipment,
-	makeModule,
-	fittedCapacity,
-	fittedMassT,
-} from "./loadout";
-import { moduleStock, moduleLocked } from "./module-stock";
+import type { CapabilityService } from "./capability-slots";
 /**
  * The atomic boundary between a docked commander and a station market.
  *
@@ -55,24 +12,67 @@ import { moduleStock, moduleLocked } from "./module-stock";
  * never agreed to, so the two go through one function rather than one rule each.
  */
 import type { CarrierKey } from "./carrier-key";
-import type { CapabilityService } from "./capability-slots";
+import {
+	accountOf,
+	acquire,
+	type CommodityAccount,
+	changeCash,
+	displayAmount,
+	nativeGrams,
+	sell,
+	walletChange,
+	withAccount,
+} from "./commodity-pools";
 import { type DeficitMap, readDeficit, recordTrade } from "./deficits";
+import {
+	ExactAmountError,
+	massFromNative,
+	money,
+	quoteFromNumber,
+	quoteMass,
+	signedMoney,
+} from "./exact-amount";
 import { HULL_SPECS, type HullId, PURCHASABLE_HULL_IDS } from "./hull";
 import type { HullReach } from "./hull-reach";
+import { type GateRefusal, gateRefusal, type Rungs } from "./ladder";
 import {
-	FUEL_CR_PER_LY,
+	boughtModule,
+	carriedModule,
+	type FittedModule,
+	fitted,
+	fittedCapacity,
+	fittedMassT,
+	fittingCost,
+	fittingSaleValue,
+	freeSlot,
+	LEGACY_MODULES,
+	type Loadout,
+	legacyModule,
+	makeModule,
+	moduleFits,
+	moduleRow,
+	parseModule,
+	repeatableEquipment,
+	stockLoadout,
+	transferLoadout,
+} from "./loadout";
+import {
 	type Commodity,
-	type MarketStation,
-	type QuoteFn,
-	EQUIPMENT,
 	commodity,
+	commodityStockResponse,
+	EQUIPMENT,
+	FUEL_CR_PER_LY,
 	listsCommodity,
+	type MarketStation,
 	marketQuote,
 	marketRow,
+	type QuoteFn,
 	shelfQuantity,
-	commodityStockResponse,
 } from "./market";
-import { type GateRefusal, type Rungs, gateRefusal } from "./ladder";
+import { hasOreBay, miningHold } from "./mining-capacity";
+import { moduleLocked, moduleStock } from "./module-stock";
+import { oreGood, oreTonnes } from "./ore-goods";
+import type { RaiderCash } from "./raider-cash";
 import {
 	type ConsoleEquipmentEntry,
 	stationEquipmentScreen,

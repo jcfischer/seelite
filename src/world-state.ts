@@ -1,31 +1,32 @@
-import { projectSystemTrafficAuthority } from "./station-route";
-import { poseMatchesBinding, selectMissingShipment } from "./missing-shipment";
-import { buildHaulerPlans } from "./inter-system-traffic";
-import { trafficDestruction } from "./traffic-engagement";
 import {
-	MISSING_SHIPMENT_OBSERVATION_LIMIT,
-	parseMissingShipment,
-	type MissingShipmentRow,
-} from "./missing-shipment-state";
-import {
-	parseShare,
-	encodeShare,
-	recover,
-	emptyAccount,
-	type RecoveryWire,
 	displayAmount,
+	emptyAccount,
+	encodeShare,
+	nativeGrams,
+	parseShare,
+	type RecoveryWire,
+	recover,
 } from "./commodity-pools";
-import { nativeGrams } from "./commodity-pools";
-import { oreGood } from "./ore-goods";
-import { parseModule, carriedModule, type FittedModule } from "./loadout";
 import {
-	type FieldDiscoveries,
-	type FieldDiscoveryInput,
 	canonicalFieldDiscoveries,
-	parseFieldDiscoveries,
 	discoverFieldsWithin,
 	FIELD_DISCOVERY_RADIUS_KM,
+	type FieldDiscoveries,
+	type FieldDiscoveryInput,
+	parseFieldDiscoveries,
 } from "./field-discovery";
+import { buildHaulerPlans } from "./inter-system-traffic";
+import { carriedModule, type FittedModule, parseModule } from "./loadout";
+import { poseMatchesBinding, selectMissingShipment } from "./missing-shipment";
+import {
+	MISSING_SHIPMENT_OBSERVATION_LIMIT,
+	type MissingShipmentRow,
+	parseMissingShipment,
+} from "./missing-shipment-state";
+import { oreGood } from "./ore-goods";
+import { projectSystemTrafficAuthority } from "./station-route";
+import { trafficDestruction } from "./traffic-engagement";
+
 /**
  * The persistent world state model — `docs/specs/persistent-world-state.md`.
  *
@@ -60,6 +61,19 @@ import {
  */
 
 import {
+	type CapabilityService,
+	capabilityIdentity,
+	capabilitySlots,
+	isCapabilityKey,
+} from "./capability-slots";
+import {
+	type CapabilityTimeAnchor,
+	type CapabilityTimeContext,
+	initialCapabilityTime,
+	projectCapabilityTime,
+	validateCapabilityTime,
+} from "./capability-time";
+import {
 	type CarrierKey,
 	carrierKey,
 	compareCarrierKeys,
@@ -69,11 +83,11 @@ import {
 } from "./carrier-key";
 import { type DeficitMap, parseDeficits } from "./deficits";
 import {
-	type DepositState,
 	canonicalDeposits,
 	compactDeposits,
 	type DepositKey,
 	type DepositRow,
+	type DepositState,
 	emptyDeposits,
 	parseDeposits,
 } from "./deposit-state";
@@ -90,25 +104,32 @@ import {
 	derelictTimeline,
 } from "./derelict-slots";
 import { generateGalaxy, type SystemRecord, systemAt } from "./galaxy";
+import { HULL_IDS, type HullId } from "./hull";
 import {
-	COMMODITIES,
 	CARGO_COMMODITIES,
+	COMMODITIES,
+	type CommodityUnit,
+	commodity,
 	EQUIPMENT,
 	ESCAPE_POD,
-	commodity,
-	type CommodityUnit,
 } from "./market";
-import { HULL_IDS, type HullId } from "./hull";
-import type { Vec3 } from "./vec3";
-import { fnv1a } from "./rng";
 import { RAIDER_HULL_ID, raiderSlots } from "./raider-slots";
 import {
-	RELAY_TENDER_HULL_ID,
+	encodeRefineries,
+	exclusiveCapabilityKey,
+	parseRefineries,
+	type RefineryQueue,
+	type RefineryState,
+	settleRefineryQueue,
+} from "./refinery";
+import {
 	RELAY_LOCAL_CARRIER_ID,
+	RELAY_TENDER_HULL_ID,
 	relayPlan,
 	relaySlot,
 	relayTenderSlot,
 } from "./relay-slot";
+import { fnv1a } from "./rng";
 import type { StationType } from "./station";
 import {
 	NO_FLOWN_VOYAGE,
@@ -117,27 +138,7 @@ import {
 	type TrafficActor,
 } from "./station-traffic";
 import { generateContents } from "./system";
-import {
-	capabilitySlots,
-	capabilityIdentity,
-	isCapabilityKey,
-	type CapabilityService,
-} from "./capability-slots";
-import {
-	initialCapabilityTime,
-	projectCapabilityTime,
-	validateCapabilityTime,
-	type CapabilityTimeAnchor,
-	type CapabilityTimeContext,
-} from "./capability-time";
-import {
-	encodeRefineries,
-	exclusiveCapabilityKey,
-	parseRefineries,
-	settleRefineryQueue,
-	type RefineryState,
-	type RefineryQueue,
-} from "./refinery";
+import type { Vec3 } from "./vec3";
 
 // **Not re-exported.** `carrier-key.ts` is the one owner; a second path to the
 // same names is the coupling it was extracted to prevent. Import from there.

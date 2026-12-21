@@ -34,8 +34,9 @@
  * the hull table, the galaxy's stream helper and domain table, the player's
  * kill provenance and the world-state reads; nothing that renders.
  */
-import { playerLaserHit } from "./combat-enemy";
+
 import type { CarrierKey } from "./carrier-key";
+import { playerLaserHit } from "./combat-enemy";
 import { DOMAIN } from "./domains";
 import { stream } from "./galaxy";
 import { HULL_SPECS } from "./hull";
@@ -48,12 +49,12 @@ import {
 import type { RaiderLogLine } from "./raider-log";
 import { PLAYER_KILL } from "./raider-wreck";
 import { RELAY_TENDER_HULL_ID, relaySlot, relayTenderSlot } from "./relay-slot";
-import { type Vec3, scale, v3 } from "./vec3";
+import { scale, type Vec3, v3 } from "./vec3";
 import {
 	type EffectiveCarrier,
+	effectiveCarrier,
 	type GalaxyEnvelope,
 	type TransitionEvent,
-	effectiveCarrier,
 } from "./world-state";
 
 /** What the log and the Target panel call it. */

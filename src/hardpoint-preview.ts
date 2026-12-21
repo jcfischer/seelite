@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { conceptEstimate, isConcept } from "./concept-estimates";
-import { buildFitting } from "./hardpoint-model";
 import {
+	type FittingFamily,
 	fittingFamilies,
 	isFittingFamily,
-	type FittingFamily,
 } from "./fitting-families";
+import { buildFitting } from "./hardpoint-model";
 
 export const fittingPreviewSteps = 8;
 

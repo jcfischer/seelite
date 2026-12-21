@@ -1,19 +1,19 @@
 import { MERGE_BREAK_KM } from "./combat-enemy";
 import { combatFit } from "./duel";
 import { HULL_SPECS } from "./hull";
-import { RAIDER_HULL_ID } from "./raider-slots";
+import { type FittedShip, strength } from "./kill-credit";
 import {
 	type FittedModule,
-	type Loadout,
 	fittedCapacity,
+	type Loadout,
 	makeModule,
 	moduleFits,
 	stockLoadout,
 } from "./loadout";
-import { type FittedShip, strength } from "./kill-credit";
 import { ENEMY_MISSILE_INTERVAL_S } from "./missile-combat";
 import { MISSILE, missileAmmo } from "./missiles";
 import { npcLoadout } from "./npc-loadout";
+import { RAIDER_HULL_ID } from "./raider-slots";
 import {
 	applyDamage,
 	fullCondition,

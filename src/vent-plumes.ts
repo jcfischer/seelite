@@ -33,15 +33,15 @@ import {
 	type VentFamily,
 	type VentSlot,
 } from "./hull";
+import { finishHullWork } from "./hull-install-work";
 import { EMISSIVE_CEILING } from "./light-rig";
+import { isLevelStandIn } from "./ship-detail";
 import {
 	type AuthoredHullBuilder,
 	authoredHullBuilder,
 	exhaustRamp,
 	isDriveBell,
 } from "./ship-mesh";
-import { isLevelStandIn } from "./ship-detail";
-import { finishHullWork } from "./hull-install-work";
 import type { VentLevels } from "./sim";
 
 /**

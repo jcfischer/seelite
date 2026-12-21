@@ -1,27 +1,12 @@
-import { range } from "./units";
-import { wreckCueMarkup, WRECK_CUE_STYLE, type WreckCue } from "./scanner-view";
+import type { ScanConsoleReadout } from "./carrier-scan";
 import {
-	boardBody,
-	REQUESTS_STYLE,
-	requestCue,
-	type RequestsView,
-	journalBody,
-} from "./requests-view";
-import {
-	RELAY_CUE_STYLE,
-	type RelayCue,
-	relayCueKey,
-	relayCueMarkup,
-} from "./relay-cue";
-import {
+	cockpitView,
 	type HeadLook,
 	NAV_FILTER_KINDS,
 	type NavFilter,
 	type NavRow,
 	type ScannerContact,
-	cockpitView,
 } from "./cockpit";
-import type { DockPhase } from "./dock-session";
 import type { TaskGroup } from "./commands";
 import { CONTROLS, type ControlsCatalogue } from "./controls-catalogue";
 import {
@@ -33,23 +18,47 @@ import {
 	rowFocusId,
 	toggleGroup,
 } from "./controls-reference";
-import { padHintFor } from "./key-names";
-import type { ScanConsoleReadout } from "./carrier-scan";
+import type { DockPhase } from "./dock-session";
+import { LANE_WAIT_REASON, withLaneWait } from "./docking-director";
 import type { DuelConsoleReadout } from "./duel-hud";
-import type { HullOffer, StationAction } from "./station-commerce";
-import type { HullId } from "./hull";
-import type { HoldBids, HoldSummary } from "./hold";
 import { escapeHtml } from "./escape-html";
-import { outfittingBody } from "./outfitting-view";
-import type { OutfittingScreen } from "./outfitting";
+import { FIRST_DAY_STEPS, type FirstDayStepId } from "./first-day";
+import type { HoldBids, HoldSummary } from "./hold";
 import { HOLD_STYLE, holdBody } from "./hold-view";
+import type { HullId } from "./hull";
+import { padHintFor } from "./key-names";
 import {
+	commanderBody,
 	LADDER_STYLE,
 	type LadderView,
-	commanderBody,
 	ladderViewKey,
 } from "./ladder-view";
+import type { OutfittingScreen } from "./outfitting";
+import { outfittingBody } from "./outfitting-view";
+import {
+	type FocusCursor,
+	focusedItem,
+	moveFocus,
+	NO_FOCUS,
+	refreshFocus,
+	setFocus,
+} from "./panel-focus";
+import {
+	RELAY_CUE_STYLE,
+	type RelayCue,
+	relayCueKey,
+	relayCueMarkup,
+} from "./relay-cue";
+import {
+	boardBody,
+	journalBody,
+	REQUESTS_STYLE,
+	type RequestsView,
+	requestCue,
+} from "./requests-view";
 import { RUNG_NOTICE_STYLE, type RungNotice, rungNoticeBody } from "./rung-up";
+import { WRECK_CUE_STYLE, type WreckCue, wreckCueMarkup } from "./scanner-view";
+import type { HullOffer, StationAction } from "./station-commerce";
 import type {
 	ConsoleEquipmentScreen,
 	ConsoleMarketRow,
@@ -60,17 +69,8 @@ import {
 	marketDisplayValues,
 	SHELF_MAX_TITLE,
 } from "./station-console";
-import { LANE_WAIT_REASON, withLaneWait } from "./docking-director";
 import type { LaneRefusal } from "./station-traffic";
-import { FIRST_DAY_STEPS, type FirstDayStepId } from "./first-day";
-import {
-	type FocusCursor,
-	NO_FOCUS,
-	focusedItem,
-	moveFocus,
-	refreshFocus,
-	setFocus,
-} from "./panel-focus";
+import { range } from "./units";
 
 export type RightTab =
 	| "Flight"

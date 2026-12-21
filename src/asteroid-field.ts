@@ -32,21 +32,21 @@
  */
 
 import { DOMAIN } from "./domains";
-import { type SystemRecord, generateGalaxy, stream } from "./galaxy";
+import { generateGalaxy, type SystemRecord, stream } from "./galaxy";
 import { fnv1a, mix } from "./rng";
 import {
+	generateContents,
 	MAX_ORBIT_AU,
 	type Orbit,
-	type Planet,
-	type SystemContents,
-	generateContents,
-	orbitNormal,
 	orbitalPeriodS,
+	orbitNormal,
+	type Planet,
 	positionOnOrbit,
+	type SystemContents,
 	velocityOnOrbit,
 } from "./system";
 import { AU_KM } from "./units";
-import { type Vec3, add, cross, length, scale } from "./vec3";
+import { add, cross, length, scale, type Vec3 } from "./vec3";
 
 const TAU = Math.PI * 2;
 

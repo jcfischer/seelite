@@ -40,27 +40,27 @@
 
 import { type CarrierKey, carrierKey } from "./carrier-key";
 import { type DeficitMap, readDeficit } from "./deficits";
-import type { DerelictContainer } from "./world-state";
 import { DOMAIN } from "./domains";
-import { type SystemRecord, distanceLy } from "./galaxy";
+import { distanceLy, type SystemRecord } from "./galaxy";
 import { reachable } from "./galaxy-route";
 import {
 	type Commodity,
 	commodity,
 	EQUIPMENT,
-	marketEpoch,
-	stationFluct,
-	marketQuote,
-	stockResponse,
-	LONG_RANGE_SCANNER,
-	marketRowAt,
 	hasMarket,
+	LONG_RANGE_SCANNER,
+	marketEpoch,
+	marketQuote,
+	marketRowAt,
 	marketStationOf,
 	stationCommodities,
+	stationFluct,
+	stockResponse,
 } from "./market";
 import { mix, seededRand } from "./rng";
 import { STATION_LAWFUL } from "./station";
 import type { Station, SystemContents } from "./system";
+import type { DerelictContainer } from "./world-state";
 
 export type JobFamily = "courier" | "procurement" | "bounty" | "salvage";
 

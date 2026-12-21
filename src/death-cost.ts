@@ -16,13 +16,13 @@ import { fittedCapacity, fittingValue, stockModuleAt } from "./loadout";
 
 import { EJECT_HOLD_S } from "./eject";
 import { HULL_IDS, type HullId } from "./hull";
-import { requestsAfterLostHold, entrustedTonnesAboard } from "./requests";
+import { commodity, quantizeToDisplayStepCr } from "./market";
+import { entrustedTonnesAboard, requestsAfterLostHold } from "./requests";
 import type { CommanderRecord } from "./save-envelope";
 import { HULL_KILL_TOLERANCE, PULSE_LASER } from "./ship-condition";
-import { commodity, quantizeToDisplayStepCr } from "./market";
 import {
-	commanderHold,
 	type CommanderState,
+	commanderHold,
 	type RecoveredFitting,
 } from "./station-commerce";
 import { MAX_DT } from "./units";

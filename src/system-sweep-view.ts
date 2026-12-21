@@ -1,16 +1,16 @@
 /** Read-only cockpit projection of dated system sensor provenance. */
 import { targetAgeLabel } from "./display-contact";
 import { generateGalaxy } from "./galaxy";
-import { generateContents } from "./system";
 import type { SweepPanel } from "./live-cockpit";
+import { generateContents } from "./system";
 import {
 	SWEEP_CHARGE_S,
 	SWEEP_STALE_S,
-	sweepRemainingS,
-	sweepRefusal,
-	type SweepReading,
-	type SweepContext,
 	type SweepCharge,
+	type SweepContext,
+	type SweepReading,
+	sweepRefusal,
+	sweepRemainingS,
 } from "./system-sweep";
 
 export const SWEEP_KIND_LABEL: Record<SweepReading["kind"], string> = {

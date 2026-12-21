@@ -1,33 +1,33 @@
 /** The cockpit's view of the same atomic transactions that commit a purchase. */
 import { HULL_SPECS } from "./hull";
+import { fittedDps, killCredit } from "./kill-credit";
+import { TOP_RUNGS } from "./ladder";
 import {
 	type FittedModule,
-	moduleFits,
-	moduleRow,
-	makeModule,
 	fittedCapacity,
 	fittingSaleValue,
 	LEGACY_MODULES,
+	makeModule,
+	moduleFits,
+	moduleRow,
 } from "./loadout";
-import { moduleStock, moduleKey, moduleLocked } from "./module-stock";
-import { TOP_RUNGS } from "./ladder";
-import { flightPerformance } from "./sim";
-import { fittedDps, killCredit } from "./kill-credit";
-import {
-	type ConsoleInput,
-	type CommanderState,
-	type StationAction,
-	transactAtStation,
-	recoveredModule,
-	recoveredLocked,
-	commanderHold,
-	flownMassT,
-	commanderJumpRangeLy,
-	commanderFuelCapacityLy,
-} from "./station-commerce";
-import type { ModuleKind } from "./module-catalog";
 import { marketEpoch } from "./market";
 import { fittedEcm } from "./missiles";
+import type { ModuleKind } from "./module-catalog";
+import { moduleKey, moduleLocked, moduleStock } from "./module-stock";
+import { flightPerformance } from "./sim";
+import {
+	type CommanderState,
+	type ConsoleInput,
+	commanderFuelCapacityLy,
+	commanderHold,
+	commanderJumpRangeLy,
+	flownMassT,
+	recoveredLocked,
+	recoveredModule,
+	type StationAction,
+	transactAtStation,
+} from "./station-commerce";
 
 export const MODULE_LABELS: Record<ModuleKind, string> = {
 	"pulse-laser": "Pulse laser",

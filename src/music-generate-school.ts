@@ -1,4 +1,3 @@
-import { berlinFlightBed } from "./music-generate-berlin";
 import {
 	calmChords,
 	FLIGHT_LEVELS,
@@ -11,6 +10,7 @@ import {
 	STATION_ROLES,
 	writer,
 } from "./music-generate";
+import { berlinFlightBed } from "./music-generate-berlin";
 import {
 	ANCHORS,
 	BREATHS,

@@ -1,9 +1,3 @@
-import { npcLoadout } from "../src/npc-loadout";
-import {
-	opened as openedArc,
-	offer as arcOpening,
-} from "./helpers/arc-journal";
-import { migrateEquipment, makeModule } from "../src/loadout";
 /**
  * #626: the law that applies a pilot's act to their **Holdings**, at the
  * module's interface.
@@ -18,72 +12,86 @@ import { migrateEquipment, makeModule } from "../src/loadout";
 import { describe, expect, test } from "bun:test";
 import { type CarrierKey, carrierKey } from "../src/carrier-key";
 import { readDeficit, recordTrade } from "../src/deficits";
+import { derelictNextLossAt, derelictSlots } from "../src/derelict-slots";
 import { generateGalaxy } from "../src/galaxy";
 import {
 	type AdoptEffects,
-	type Holdings,
-	type HoldEvent,
-	type HoldOutcome,
 	adoptEffects,
 	applyHoldEvent,
 	commanderAfterDeath,
+	type HoldEvent,
+	type Holdings,
+	type HoldOutcome,
 	holdOf,
 } from "../src/holdings";
-import { newCommanderRecord } from "../src/save-envelope";
 import { HULL_SPECS, type HullId, PLAYER_BASELINE_HULL } from "../src/hull";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { bindBounty, type JobOffer } from "../src/jobs";
+import { killCredit } from "../src/kill-credit";
 import {
-	LADDER_TOP,
-	TOP_RUNGS,
 	emptyLadderRecord,
 	emptyPending,
+	LADDER_TOP,
 	ladderAfterHullSale,
-	ladderAfterPlay,
 	ladderAfterMarket,
+	ladderAfterPlay,
+	TOP_RUNGS,
 } from "../src/ladder";
-import { type JobOffer, bindBounty } from "../src/jobs";
-import { killCredit } from "../src/kill-credit";
+import { makeModule, migrateEquipment } from "../src/loadout";
+import { liveDerelicts } from "../src/long-range-scanner";
 import {
 	DEFICIT_MAX,
 	LONG_RANGE_SCANNER,
 	marketStationOf,
 } from "../src/market";
+import { missingShipmentWreck } from "../src/missing-shipment-wreck";
+import { npcLoadout } from "../src/npc-loadout";
 import {
 	bountyTargetOf,
 	relayActive,
 	relayDestruction,
 } from "../src/pirate-relay";
+import { RAIDER_HULL_ID } from "../src/raider-slots";
 import {
 	PLAYER_KILL,
 	raiderDestruction,
 	raiderReplacementActor,
 } from "../src/raider-wreck";
-import { RAIDER_HULL_ID } from "../src/raider-slots";
 import { relaySlot } from "../src/relay-slot";
 import { tenderKill } from "../src/relay-tender";
-import { trafficKillTransitions } from "../src/traffic-engagement";
 import {
-	type RequestOffer,
 	emptyRequests,
 	entrustedTonnesAboard,
+	type RequestOffer,
 } from "../src/requests";
+import { newCommanderRecord } from "../src/save-envelope";
+import { makeSystem } from "../src/sim";
 import {
 	type CommanderState,
+	newCommander,
 	type StationAction,
 	type StationCommerceInput,
-	newCommander,
 	scoopCargo,
 	transactAtStation,
 } from "../src/station-commerce";
 import { generateContents } from "../src/system";
+import { trafficKillTransitions } from "../src/traffic-engagement";
+import { add, type Vec3, v3 } from "../src/vec3";
 import {
-	type TransitionEvent,
-	type WorldState,
 	advanceTo,
 	applyTransition,
+	materializeDerelict,
 	newWorld,
+	reserveMissingShipment,
 	setDeficits,
+	type TransitionEvent,
 	visit,
+	type WorldState,
 } from "../src/world-state";
+import {
+	offer as arcOpening,
+	opened as openedArc,
+} from "./helpers/arc-journal";
 import {
 	boardContext,
 	firstOffer,
@@ -1366,5 +1374,54 @@ describe("raider cash at a carrier transition (node #1338)", () => {
 		expect(out.holdings.commander).not.toBe(start.commander);
 		expect(out.holdings.commander.raiderCash?.pendingCr).toBe(0);
 		expect(out.signals.raiderCash).toBeUndefined();
+	});
+});
+
+describe("a derelict identification", () => {
+	const record = generateGalaxy(47, 0).systems[2];
+	const roster = buildHaulerPlans(generateGalaxy(47, 0), 2, (i) =>
+		generateContents(generateGalaxy(47, 0).systems[i]),
+	).map((p) => p.actor);
+	const reserved = reserveMissingShipment(newWorld(47), record, roster);
+	const at = reserved.galaxies[0].missingShipment!.binding.lossAtS + 60;
+	const lost = advanceTo(reserved, at);
+	const system = makeSystem(record, at);
+	const identify = (world: WorldState, shipPos: Vec3) => {
+		const before = holdings();
+		return {
+			before,
+			...applyHoldEvent(before, world, {
+				kind: "derelict-identify",
+				system,
+				shipPos,
+				at,
+			}),
+		};
+	};
+
+	test("out of range of the lost freighter it changes and credits nothing", () => {
+		const wreck = missingShipmentWreck(lost, system, at)!;
+		const out = identify(lost, add(wreck.pose.pos, v3(3000, 0, 0)));
+		expect(out.holdings).toBe(out.before);
+		expect(out.world).toBe(lost);
+		expect(out.signals.identifiedWreck).toBeFalsy();
+	});
+
+	test("a derelict slot alone is still identified and credited", () => {
+		const key = derelictSlots(record.index, record.government)[0].key;
+		const lossAt = derelictNextLossAt(record.seed, key, at) + 1;
+		const world = materializeDerelict(advanceTo(lost, lossAt), 0, key, lossAt);
+		const slot = liveDerelicts(world, system, lossAt).find(
+			(w) => w.key === key,
+		)!;
+		const before = holdings();
+		const out = applyHoldEvent(before, world, {
+			kind: "derelict-identify",
+			system,
+			shipPos: slot.pose.pos,
+			at: lossAt,
+		});
+		expect(out.signals.identifiedWreck).toBe(true);
+		expect(out.holdings.ladderPending.kinds).toEqual(["wreck"]);
 	});
 });

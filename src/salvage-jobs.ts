@@ -1,19 +1,19 @@
 /** Node #734: loss provenance and Operational condition, with no discovery side effect. */
 import { carrierKey } from "./carrier-key";
 import { carrierInstanceSeed } from "./carrier-standing";
-import { derelictSlots, DERELICT_SALVAGER_S } from "./derelict-slots";
 import { derelictPose } from "./derelict";
+import { DERELICT_SALVAGER_S, derelictSlots } from "./derelict-slots";
 import { DOMAIN } from "./domains";
 import {
+	type BindContext,
+	canPostJobs,
+	type JobOffer,
+	matchesSalvageItem,
 	SALVAGE_OFFER_WINDOW_S,
 	SALVAGE_PAY_FACTOR,
-	canPostJobs,
-	matchesSalvageItem,
-	salvageItemPrice,
-	type BindContext,
-	type JobOffer,
 	type SalvageOperand,
 	type SalvageTarget,
+	salvageItemPrice,
 } from "./jobs";
 import { derelictRegion } from "./long-range-scanner";
 import type { RequestsState } from "./requests";

@@ -3,8 +3,8 @@ import { carrierKey, isCarrierKey } from "./carrier-key";
 import { isAcceptedRequest } from "./request-status";
 import type {
 	AcceptedRequest,
-	RequestsState,
 	RequestStation,
+	RequestsState,
 } from "./requests";
 
 export const MAX_OPEN_ARCS = 3;

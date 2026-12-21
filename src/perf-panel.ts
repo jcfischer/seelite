@@ -37,9 +37,10 @@
  * of materials would have to be kept in step with a world that regenerates on
  * every jump, and this cannot go stale.
  */
-import { escapeHtml } from "./escape-html";
+
 import type * as THREE from "three";
 import type { AdaptiveDiagnostics } from "./adaptive-resolution";
+import { escapeHtml } from "./escape-html";
 import type { FrameAttribution } from "./frame-attribution";
 
 /** What a switch does to the frame, and the key that flips it. */

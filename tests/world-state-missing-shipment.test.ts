@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
+import { MISSING_SHIPMENT_OBSERVATION_LIMIT } from "../src/missing-shipment-state";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
+	identifyMissingShipment,
 	newWorld,
 	parseWorld,
 	serializeWorld,
@@ -55,6 +57,36 @@ test("the world round trips an incident and leaves an absent one absent", () => 
 		world.galaxies[0].missingShipment,
 	);
 	expect("missingShipment" in read.galaxies[1]).toBe(false);
+});
+
+test("only a lost incident takes a flown identification, and only once", () => {
+	const at = binding.lossAtS + 5;
+	const absent = advanceTo(newWorld(47), at);
+	expect(identifyMissingShipment(absent, 0, at, "visual")).toEqual(absent);
+	const scheduled = bound();
+	expect(identifyMissingShipment(scheduled, 0, 0, "visual")).toEqual(scheduled);
+	const lost = advanceTo(bound(), at);
+	const found = identifyMissingShipment(lost, 0, at, "visual");
+	expect(found.galaxies[0].missingShipment).toEqual({
+		...lost.galaxies[0].missingShipment!,
+		identifiedAtS: at,
+		observations: [{ source: "visual", atS: at }],
+	});
+	expect(identifyMissingShipment(found, 0, at, "scanner")).toEqual(found);
+});
+
+test("an identification keeps the newest observations within the limit", () => {
+	const at = binding.lossAtS + 5;
+	const lost = advanceTo(bound(), at);
+	lost.galaxies[0].missingShipment!.observations = Array.from(
+		{ length: MISSING_SHIPMENT_OBSERVATION_LIMIT },
+		(_, i) => ({ source: `lead ${i}`, atS: i }),
+	);
+	const kept = identifyMissingShipment(lost, 0, at, "visual").galaxies[0]
+		.missingShipment!.observations;
+	expect(kept).toHaveLength(MISSING_SHIPMENT_OBSERVATION_LIMIT);
+	expect(kept[0].source).toBe("lead 1");
+	expect(kept.at(-1)).toEqual({ source: "visual", atS: at });
 });
 
 import "./missing-shipment-loss.test";

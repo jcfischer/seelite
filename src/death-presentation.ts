@@ -1,11 +1,11 @@
 import type * as THREE from "three";
 import type { Cue } from "./audio-cue";
 import {
+	hullBox,
 	type Primitive,
+	pairSeparation,
 	type Solid,
 	type SolidMotion,
-	hullBox,
-	pairSeparation,
 	shipPose,
 	solidReach,
 } from "./collision";
@@ -21,13 +21,13 @@ import { explosionCloudKm } from "./kill-explosion";
 import { buildKillExplosions } from "./kill-explosion-mesh";
 import { type System, worldSolids, worldStarts } from "./sim";
 import {
-	type Vec3,
 	add,
 	cross,
 	length,
 	normalizeOr,
 	scale,
 	sub,
+	type Vec3,
 	v3,
 } from "./vec3";
 

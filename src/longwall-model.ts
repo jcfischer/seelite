@@ -8,9 +8,9 @@
 import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { sharedImagePlugin } from "./shared-image";
-import { LONGWALL_MINER_GLB_URL } from "./model-urls";
 import type { ModelProgressListener } from "./model-progress";
+import { LONGWALL_MINER_GLB_URL } from "./model-urls";
+import { sharedImagePlugin } from "./shared-image";
 import {
 	installLongwallModelSliced,
 	type LongwallModelOptions,

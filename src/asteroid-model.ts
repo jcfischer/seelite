@@ -16,15 +16,15 @@
  * CPU and runs in slices the caller yields between.
  */
 import * as THREE from "three";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { shared } from "./gpu-teardown";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ROCK_ARCHETYPES } from "./field-lod";
+import { shared } from "./gpu-teardown";
 import type { ModelProgressListener } from "./model-progress";
 import { ASTEROIDS_GLB_URL } from "./model-urls";
 import { SimplexNoise } from "./noise";
-import { assertRockSource } from "./rock-heightfields";
 import { ROCK_ASSETS } from "./rock-assets";
+import { assertRockSource } from "./rock-heightfields";
 import { displayRand } from "./station-surface";
 
 const TAU = Math.PI * 2;

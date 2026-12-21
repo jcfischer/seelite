@@ -6,8 +6,8 @@
  * it thins with distance, and bright pulses run along it toward the rock.
  */
 import type { BeamStroke, FramePoint } from "./beam-glass";
-import { ndcToPx, type Quat } from "./hud";
 import { projectSegment } from "./chase-view";
+import { ndcToPx, type Quat } from "./hud";
 import { add, length, scale, sub, type Vec3 } from "./vec3";
 
 /** Warm amber in linear working space, so a mining beam never reads as a combat shot. */

@@ -21,16 +21,19 @@
  * meshes take no ray (`AuthoredLevelMesh`), so the nav lights, the muzzles and
  * the vent throats are placed on the approved metal.
  */
+
+import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import { levelErrorKm, reducedLevelSteps } from "./authored-levels";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { HULL_SPECS } from "./hull";
 import { runHullSlices } from "./hull-install-work";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelProgressListener } from "./model-progress";
+import { sharedImagePlugin } from "./shared-image";
+import { HABITAT_ROTOR_NAME } from "./ship-detail";
 import {
 	type AfterBootHullId,
 	type AuthoredHullBuilder,
@@ -38,8 +41,6 @@ import {
 	installAuthoredHull,
 	prepareAuthoredHull,
 } from "./ship-mesh";
-import { sharedImagePlugin } from "./shared-image";
-import { HABITAT_ROTOR_NAME } from "./ship-detail";
 import { prepareAuthoredThroats } from "./vent-plumes";
 
 /** One drive nozzle pair, study metres: the throat's centre on the starboard

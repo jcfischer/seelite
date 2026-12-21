@@ -37,11 +37,11 @@
 import { type CarrierKey, carrierKey } from "./carrier-key";
 import { carrierInstanceSeed } from "./carrier-standing";
 import { DOMAIN } from "./domains";
+import type { FittedModule } from "./loadout";
+import { LEGACY_MODULES } from "./module-identities";
+import { rollVariant } from "./module-variants";
 import { cargoWeights, pickWeightedIndex } from "./raider-wreck";
 import { seededRand } from "./rng";
-import { LEGACY_MODULES } from "./module-identities";
-import type { FittedModule } from "./loadout";
-import { rollVariant } from "./module-variants";
 
 const HOUR_S = 3600;
 

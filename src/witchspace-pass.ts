@@ -75,8 +75,8 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { glslVec3, STARBOW_STOPS } from "./light-shift";
 import type { WitchspaceLook } from "./witchspace";
-import { STARBOW_STOPS, glslVec3 } from "./light-shift";
 import { WITCHSPACE_MIST_GLSL, WITCHSPACE_VERTEX } from "./witchspace-mist";
 
 /** The linear-light value the flash mixes toward. ACES takes it to white. */

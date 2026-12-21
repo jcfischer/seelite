@@ -8,7 +8,7 @@ import {
 import type { DisplayContact } from "./display-contact";
 import { type FieldDiscoveries, fieldIsKnown } from "./field-discovery";
 import type { System } from "./sim";
-import { type Vec3, length, sub, v3 } from "./vec3";
+import { length, sub, type Vec3, v3 } from "./vec3";
 
 const systems = new WeakMap<
 	System,

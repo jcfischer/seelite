@@ -1,15 +1,15 @@
 import * as THREE from "three";
-import { HULL_SPECS, type HullId, type SlotSize } from "./hull";
-import { shipMuzzlesKm } from "./ship-mesh";
-import { hardpointKeys } from "./laser-modules";
-import type { Loadout } from "./loadout";
-import { buildFitting } from "./hardpoint-model";
 import {
+	type FittingFamily,
 	fittingExitName,
 	isFittingFamily,
-	type FittingFamily,
 } from "./fitting-families";
 import { disposeSubtree } from "./gpu-teardown";
+import { buildFitting } from "./hardpoint-model";
+import { HULL_SPECS, type HullId, type SlotSize } from "./hull";
+import { hardpointKeys } from "./laser-modules";
+import type { Loadout } from "./loadout";
+import { shipMuzzlesKm } from "./ship-mesh";
 
 export function placeFitting(
 	family: FittingFamily,

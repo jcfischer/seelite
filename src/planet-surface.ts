@@ -22,33 +22,33 @@
 
 import * as THREE from "three";
 import { airlessFeatures, applyAirlessFeatures } from "./airless-features";
-import { planetSeedOffset } from "./planet-appearance";
+import { disposeSubtree, shared } from "./gpu-teardown";
 import type { PlanetAppearance, SurfaceClass } from "./planet-appearance";
-import { CLOUD_SHELL_RADIUS } from "./planet-clouds";
-import {
-	ATMOSPHERE_FRAGMENT,
-	BAKED_SURFACE_VERTEX,
-	CLOUD_FRAGMENT,
-	RING_FRAGMENT,
-	RING_VERTEX,
-	SURFACE_VERTEX,
-	TERRAN_FOOTPRINT_SPLICES,
-	bakedFragmentFor,
-	fragmentFor,
-	isBakeable,
-} from "./planet-shaders";
-import type { ReliefPath } from "./planet-shaders";
-import { planetDetailCap, targetPixelAngle } from "./planet-footprint";
-import type { Quality } from "./settings";
+import { planetSeedOffset } from "./planet-appearance";
 import {
 	type BakePrograms,
 	type BodyBake,
 	createBakePrograms,
 	startBodyBake,
 } from "./planet-bake";
-import { surfacePathWithClassPolicy, type SurfacePath } from "./relief-bands";
+import { CLOUD_SHELL_RADIUS } from "./planet-clouds";
+import { planetDetailCap, targetPixelAngle } from "./planet-footprint";
+import type { ReliefPath } from "./planet-shaders";
+import {
+	ATMOSPHERE_FRAGMENT,
+	BAKED_SURFACE_VERTEX,
+	bakedFragmentFor,
+	CLOUD_FRAGMENT,
+	fragmentFor,
+	isBakeable,
+	RING_FRAGMENT,
+	RING_VERTEX,
+	SURFACE_VERTEX,
+	TERRAN_FOOTPRINT_SPLICES,
+} from "./planet-shaders";
+import { type SurfacePath, surfacePathWithClassPolicy } from "./relief-bands";
+import type { Quality } from "./settings";
 import { photosphereTintLinear } from "./star-colour";
-import { disposeSubtree, shared } from "./gpu-teardown";
 
 /**
  * The tessellation a body and its shells share, and the reason it is exported.

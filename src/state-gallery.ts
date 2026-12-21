@@ -3,27 +3,28 @@
  * It does not talk to `Game`: docking, communications, panels, and scanner
  * contacts are still design consumers, not completed simulation systems.
  */
-import { TOP_RUNGS } from "./ladder";
-import { escapeHtml as esc } from "./escape-html";
+
 import * as THREE from "three";
 import { TRAVERSAL_SECONDS_DEEP, TRAVERSAL_SECONDS_NEAR } from "./docking";
+import { escapeHtml as esc } from "./escape-html";
+import { TOP_RUNGS } from "./ladder";
 import {
 	HOLD_REFERENCE_T,
 	MARKET_PERIOD_MIN,
 	type MarketStation,
-	type StationTypeKey,
 	marketEpoch,
 	marketStationOf,
+	type StationTypeKey,
 } from "./market";
 import { exposeMarketLaw } from "./market-probe-hook";
 import {
 	type ConsoleMarketRow,
 	type DockPhase,
-	type StationConsoleTab,
 	flightFloorVisible,
 	marketDisplayValues,
 	priceLabel,
 	SHELF_MAX_TITLE,
+	type StationConsoleTab,
 	signedDelta,
 	stationConsoleVisible,
 	stationEquipmentScreen,

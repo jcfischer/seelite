@@ -1,5 +1,3 @@
-import { type ArcPlay, arcAfterReport } from "./arc-play";
-import { isAcceptedRequest, isRunning } from "./request-status";
 import {
 	arcAction,
 	type JournalArc,
@@ -7,27 +5,33 @@ import {
 	parseArcJournal,
 	syncArcRequests,
 } from "./arc-journal";
-import { type CarrierKey, isCarrierKey } from "./carrier-key";
-import type { JobFamily, JobMark, JobOffer, JobOperand, JobPost } from "./jobs";
+import { type ArcPlay, arcAfterReport } from "./arc-play";
 import {
-	FAMILY_OPERAND_KIND,
-	SALVAGE_OFFER_WINDOW_S,
-	cargoOf,
-	deliverableOf,
-	matchesSalvageItem,
-	entrustedItemOf,
-	jobMark,
-	missingRequirements,
-	postOf,
-} from "./jobs";
-import type { Standing } from "./legal";
-import { COMMODITIES } from "./market";
+	type CarrierKey,
+	isCarrierKey,
+	localCarrierIdOfKey,
+	systemIndexOfKey,
+} from "./carrier-key";
 import {
 	DERELICT_FITTINGS,
 	DERELICT_MAX_CONTAINERS,
 	derelictOrdinalOf,
 } from "./derelict-slots";
-import { localCarrierIdOfKey, systemIndexOfKey } from "./carrier-key";
+import type { JobFamily, JobMark, JobOffer, JobOperand, JobPost } from "./jobs";
+import {
+	cargoOf,
+	deliverableOf,
+	entrustedItemOf,
+	FAMILY_OPERAND_KIND,
+	jobMark,
+	matchesSalvageItem,
+	missingRequirements,
+	postOf,
+	SALVAGE_OFFER_WINDOW_S,
+} from "./jobs";
+import type { Standing } from "./legal";
+import { COMMODITIES } from "./market";
+import { isAcceptedRequest, isRunning } from "./request-status";
 
 export interface RequestStation {
 	galaxyIndex: number;

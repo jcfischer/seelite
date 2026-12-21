@@ -25,7 +25,6 @@
  * into a world-state destroy, a drop and a heat write. No world, no renderer.
  */
 import type { CarrierKey } from "./carrier-key";
-import { fittedCapacity } from "./loadout";
 import {
 	type CombatEnemyState,
 	type EnemyIntent,
@@ -34,28 +33,29 @@ import {
 } from "./combat-enemy";
 import {
 	type CombatFit,
+	combatFit,
 	type DuelPilot,
 	type PlayerShot,
-	combatFit,
 	stepCombatShip,
 } from "./duel";
 import { HULL_SPECS, type HullId } from "./hull";
+import { fittedCapacity } from "./loadout";
 import {
 	PLAYER_KILL,
-	RAIDER_REPAIR_S,
 	playerKillDestruction,
+	RAIDER_REPAIR_S,
 } from "./raider-wreck";
 import {
-	type ShieldSide,
-	type ShipCondition,
 	fullCondition,
 	isAlive,
+	type ShieldSide,
+	type ShipCondition,
 } from "./ship-condition";
 import {
-	type TrafficSchedule,
 	nextTrafficDepartureAtS,
+	type TrafficSchedule,
 } from "./station-traffic";
-import { type Vec3, frameAcross } from "./vec3";
+import { frameAcross, type Vec3 } from "./vec3";
 import type {
 	OperationalCondition,
 	Provenance,

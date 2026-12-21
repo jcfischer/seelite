@@ -47,9 +47,33 @@
  */
 
 import {
+	bodySphere,
+	IDENTITY_AXES,
+	type Impact,
+	mayMeet,
+	type Primitive,
+	pairSeparation,
+	pushOutAlong,
+	type Reach,
+	reachKm,
+	type ShipMotion,
+	type Solid,
+	shipPose,
+	solidReach,
+	sweepShip,
+	sweepShipPair,
+} from "./collision";
+import {
+	type ApertureFrame,
+	apertureCrossing,
+	apertureFrame,
+	type EntryPose,
+} from "./docking";
+import { fieldRockSolids } from "./field-collision";
+import {
 	type Galaxy,
-	type SystemRecord,
 	generateGalaxy,
+	type SystemRecord,
 	startSystem,
 } from "./galaxy";
 import {
@@ -61,54 +85,29 @@ import {
 	type VentRow,
 	type VentSlot,
 } from "./hull";
+import { appearanceOf, type PlanetAppearance } from "./planet-appearance";
+import { planetApproachEntryTime } from "./planet-approach-boundary";
 import { mix, seededRand } from "./rng";
 import type { ShieldSide } from "./ship-condition";
 import { STATION_GEOMETRY, slotPhaseRad } from "./station";
 import {
+	proxyReachKm,
+	type StationEnd,
+	stationMotions,
+	stationProxyOf,
+} from "./station-proxy";
+import {
 	accelerationBoundOnOrbit,
+	arrivalPoint,
+	generateContents,
 	type PlacedBody,
+	placeBodies,
 	type Station,
 	type StationType,
 	type SystemContents,
-	arrivalPoint,
-	generateContents,
-	placeBodies,
 	velocityOnOrbit,
 } from "./system";
-import { type PlanetAppearance, appearanceOf } from "./planet-appearance";
-import { fieldRockSolids } from "./field-collision";
-import { planetApproachEntryTime } from "./planet-approach-boundary";
 import {
-	type Impact,
-	type Primitive,
-	type Reach,
-	type ShipMotion,
-	type Solid,
-	IDENTITY_AXES,
-	bodySphere,
-	mayMeet,
-	pairSeparation,
-	pushOutAlong,
-	reachKm,
-	shipPose,
-	solidReach,
-	sweepShip,
-	sweepShipPair,
-} from "./collision";
-import {
-	type ApertureFrame,
-	type EntryPose,
-	apertureCrossing,
-	apertureFrame,
-} from "./docking";
-import {
-	type StationEnd,
-	proxyReachKm,
-	stationProxyOf,
-	stationMotions,
-} from "./station-proxy";
-import {
-	type Vec3,
 	add,
 	cross,
 	dot,
@@ -117,6 +116,7 @@ import {
 	rotateAbout,
 	scale,
 	sub,
+	type Vec3,
 	v3,
 } from "./vec3";
 

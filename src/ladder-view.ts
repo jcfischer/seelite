@@ -21,12 +21,12 @@ import {
 	type LadderRecord,
 	type PendingCredit,
 	RUNG_NAMES,
-	TOP_RUNG,
 	rungInput,
 	rungOf,
+	TOP_RUNG,
 	threshold,
 } from "./ladder";
-import { type RungMarks, pendingCredit, pendingRungs } from "./rung-up";
+import { pendingCredit, pendingRungs, type RungMarks } from "./rung-up";
 
 export const LADDER_STYLE = `
 .lc-ladders { display: grid; align-content: start; gap: 12px; width: 100%; max-width: 780px; }

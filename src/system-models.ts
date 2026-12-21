@@ -1,18 +1,18 @@
-import { type CabinId, cabinForHull } from "./cockpit-eye";
+import { systemFields } from "./asteroid-field";
 import { carrierKey } from "./carrier-key";
-import type { HullId } from "./hull";
+import { type CabinId, cabinForHull } from "./cockpit-eye";
 import type { Galaxy } from "./galaxy";
+import type { HullId } from "./hull";
 import {
 	buildHaulerPlans,
-	inboundCandidates,
 	type ContentsQuery,
+	inboundCandidates,
 } from "./inter-system-traffic";
 import {
 	isAuthoredHullModel,
-	stationModel,
 	type ModelId,
+	stationModel,
 } from "./model-catalog";
-import { systemFields } from "./asteroid-field";
 import type { System } from "./sim";
 
 /** Complete seeded home and inbound roster, including currently distant ships. */

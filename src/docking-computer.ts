@@ -26,10 +26,10 @@ import {
 	type ComputerCommand,
 	type ComputerPhase,
 	type DockingState,
-	type EntryPose,
 	dockingComputerStep,
+	type EntryPose,
 } from "./docking";
-import { ASSIST_CAP_KMS, type Angular, type FlightPerformance } from "./sim";
+import { type Angular, ASSIST_CAP_KMS, type FlightPerformance } from "./sim";
 
 export type ComputerRefusal = ComputerCommand["refused"];
 

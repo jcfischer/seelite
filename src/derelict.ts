@@ -3,16 +3,16 @@
 import type { CarrierKey } from "./carrier-key";
 import { carrierInstanceSeed } from "./carrier-standing";
 import { DOMAIN } from "./domains";
-import { HULL_SPECS, PURCHASABLE_HULL_IDS, type HullId } from "./hull";
-import { seededRand } from "./rng";
-import { CANISTER_SCOOP_RADIUS_KM } from "./raider-wreck";
-import { type System, bodyVelocity } from "./sim";
-import { PLANET_APPROACH_RADIUS } from "./planet-approach-boundary";
-import { placeBodies } from "./system";
-import { relayPlan, RELAY_LOCAL_CARRIER_ID } from "./relay-slot"; // glossary-ignore: slot
+import { HULL_SPECS, type HullId, PURCHASABLE_HULL_IDS } from "./hull";
 import { relayPosition, relayVelocity } from "./pirate-relay";
+import { PLANET_APPROACH_RADIUS } from "./planet-approach-boundary";
+import { CANISTER_SCOOP_RADIUS_KM } from "./raider-wreck";
+import { RELAY_LOCAL_CARRIER_ID, relayPlan } from "./relay-slot"; // glossary-ignore: slot
+import { seededRand } from "./rng";
+import { bodyVelocity, type System } from "./sim";
+import { placeBodies } from "./system";
+import { add, length, rotateAbout, scale, type Vec3, v3 } from "./vec3";
 import type { DeathWreckRow } from "./world-state";
-import { type Vec3, add, scale, v3, rotateAbout, length } from "./vec3";
 
 export const DERELICT_TUMBLE_RAD_S = 0.012;
 /** Starting placement, km above the chosen body. Never an orbital path of its own. */

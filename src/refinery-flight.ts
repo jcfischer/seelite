@@ -18,12 +18,12 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { sharedImagePlugin } from "./shared-image";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
 import { REFINERY_GLB_URLS } from "./model-urls";
 import { REFINERY_PAD_FRAME } from "./refinery-pad-frame";
+import { sharedImagePlugin } from "./shared-image";
 import { STATION_GEOMETRY } from "./station";
 import { stationInterior } from "./station-interior";
 import {

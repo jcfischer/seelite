@@ -12,9 +12,9 @@ import {
 	purchasableHullNamed,
 } from "./hull";
 import {
-	type StationInterior,
 	berthFits,
 	chooseBerth,
+	type StationInterior,
 } from "./station-interior";
 
 /**

@@ -1,14 +1,15 @@
 /** Node #733: only a flown identification gives a contact. Sweep provenance
  * stays in system-sweep.ts. Headless, in float64 kilometres on the world clock. */
+
+import type { CarrierKey } from "./carrier-key";
+import { systemIndexOfKey } from "./carrier-key";
+import { deathWreckPose, derelictPose } from "./derelict";
+import { derelictSlots } from "./derelict-slots"; // glossary-ignore: slot
 import type { DisplayContact } from "./display-contact";
 import { HULL_SPECS } from "./hull";
-import type { CarrierKey } from "./carrier-key";
-import { derelictSlots } from "./derelict-slots"; // glossary-ignore: slot
-import { derelictPose, deathWreckPose } from "./derelict";
-import { systemIndexOfKey } from "./carrier-key";
 import {
-	relayScannerFitted,
 	RELAY_IDENTIFY_RANGE_KM,
+	relayScannerFitted,
 	relaySignal,
 } from "./pirate-relay";
 import type { System } from "./sim";
@@ -16,9 +17,9 @@ import type { Vec3 } from "./vec3";
 import { length, sub } from "./vec3";
 import {
 	effectiveDerelict,
+	isDeathWreckKey,
 	observeDerelict,
 	readKnowledge,
-	isDeathWreckKey,
 	type WorldState,
 } from "./world-state";
 

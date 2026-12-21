@@ -1,17 +1,17 @@
 /** Station availability, not inventory: buying never consumes a stock row. */
 import { DOMAIN } from "./domains";
-import { LEGACY_MODULES, moduleRows } from "./loadout";
-import { EQUIPMENT, marketEpoch, type MarketStation } from "./market";
-import { fnv1a, mix, seededRand } from "./rng";
-import type { ModuleRow } from "./module-catalog";
-import type { FittedModule } from "./loadout";
 import {
-	gateOf,
-	RUNG_NAMES,
 	type Gate,
 	type GateRefusal,
+	gateOf,
+	RUNG_NAMES,
 	type Rungs,
 } from "./ladder";
+import type { FittedModule } from "./loadout";
+import { LEGACY_MODULES, moduleRows } from "./loadout";
+import { EQUIPMENT, type MarketStation, marketEpoch } from "./market";
+import type { ModuleRow } from "./module-catalog";
+import { fnv1a, mix, seededRand } from "./rng";
 
 /** Principal-approved gate assignments, node #869. Legacy type gates remain
  * owned by the ladder catalogue; these fill only its previously ungated kinds. */

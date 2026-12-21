@@ -19,6 +19,7 @@ import {
 	systemIndexOfKey,
 } from "./carrier-key";
 import { accountOf, nativeGrams, withAccount } from "./commodity-pools";
+import { readDeficit } from "./deficits";
 import { massFromNative, quoteFromNumber, quoteMass } from "./exact-amount";
 import { systemAt } from "./galaxy";
 import {
@@ -29,27 +30,26 @@ import {
 	marketStationOf,
 } from "./market";
 import { oreGood } from "./ore-goods";
-import { entrustedTonnesAboard } from "./requests";
-import type { CommanderRecord } from "./save-envelope";
-import { commanderHold } from "./station-commerce";
-import { generateContents } from "./system";
 import {
+	type RefineryCollected,
+	type RefineryQuote,
+	type RefineryRefusal,
+	type RefinerySubmitted,
 	refineryCollect,
 	refineryFeePerTonne,
 	refineryQuote,
 	refineryRefusal,
 	refinerySubmit,
-	type RefineryQuote,
-	type RefineryRefusal,
-	type RefineryCollected,
-	type RefinerySubmitted,
 } from "./refinery";
+import { entrustedTonnesAboard } from "./requests";
+import type { CommanderRecord } from "./save-envelope";
+import { commanderHold } from "./station-commerce";
+import { generateContents } from "./system";
 import {
 	stationServices,
-	withRefineryQueue,
 	type WorldState,
+	withRefineryQueue,
 } from "./world-state";
-import { readDeficit } from "./deficits";
 
 export interface RefineryEnvelope {
 	world: WorldState;

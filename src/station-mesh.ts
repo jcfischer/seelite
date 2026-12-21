@@ -49,31 +49,21 @@
  * would buy nothing §7 rests identity on.
  */
 
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { ASSEMBLY_CELL_KM } from "./assembly-plan";
+import { type DetailLevel, detailLevel } from "./detail-level";
+import { appendRing, cutRing, ringTriangles } from "./face-cut";
+import { disposeSubtree, isShared, shared } from "./gpu-teardown";
+import { EMISSIVE_CEILING } from "./light-rig";
+import { type ApertureCut, boxProjectUVs, hullLoft, type Ring } from "./loft";
 import {
 	PAD_CUE_PROUD_KM,
 	PAD_VENT_BANK_KM,
 	PAD_VENT_BANK_X_KM,
 	type RefineryPadFrame,
 } from "./refinery-pad-frame";
-import * as THREE from "three";
-import { ASSEMBLY_CELL_KM } from "./assembly-plan";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import {
-	BLINKING_CORE_GAIN,
-	BLINKING_HALO_GAIN,
-	type GlowClass,
-	glowMaterial,
-	glowPoints,
-	poolMaterial,
-	poolMesh,
-	steadyGlowMaterial,
-	glowOnFitting,
-} from "./station-glow";
-import { mutePaint } from "./surface";
-import { EMISSIVE_CEILING } from "./light-rig";
-import { appendRing, cutRing, ringTriangles } from "./face-cut";
-import { type ApertureCut, type Ring, boxProjectUVs, hullLoft } from "./loft";
-import { buildAsteroid } from "./station-surface";
+import { mix, seededRand } from "./rng";
 import {
 	STATION_GEOMETRY,
 	STATION_TYPES,
@@ -83,35 +73,53 @@ import {
 	type StationType,
 } from "./station";
 import {
-	type GreebleZone,
-	buildGreebles,
-	castOntoStructure,
-} from "./station-greebles";
-import {
-	Pools,
-	SHIP_SCALE,
 	buildMacroFixtures,
 	mast,
+	Pools,
 	pipeRun,
 	radiatorArray,
+	SHIP_SCALE,
 	tankRack,
 	truss,
 } from "./station-fixtures";
 import {
+	BLINKING_CORE_GAIN,
+	BLINKING_HALO_GAIN,
+	type GlowClass,
+	glowMaterial,
+	glowOnFitting,
+	glowPoints,
+	poolMaterial,
+	poolMesh,
+	steadyGlowMaterial,
+} from "./station-glow";
+import {
+	buildGreebles,
+	castOntoStructure,
+	type GreebleZone,
+} from "./station-greebles";
+import { stationInterior } from "./station-interior";
+import {
+	buildStationInterior,
+	NAMEPLATE_NAME,
+	ringAround,
+	ringInsideAperture,
+} from "./station-interior-mesh";
+import {
 	DISH,
 	HUB,
+	hostDirOf,
+	isHost,
+	modularPlacements,
 	NODE,
 	type Placement,
+	placementsOf,
 	RADIATOR,
 	TANKS,
 	TRUSS_X,
 	TRUSS_Y,
 	TUBE_X,
 	TUBE_Y,
-	hostDirOf,
-	isHost,
-	modularPlacements,
-	placementsOf,
 } from "./station-modular";
 import {
 	OUTPOST,
@@ -123,31 +131,23 @@ import {
 	WORKS_CELL_KM,
 	WORKS_FLOOR_KM,
 } from "./station-plant";
-import { DIRECTIONS } from "./wfc";
-import { mix, seededRand } from "./rng";
+import { buildAsteroid } from "./station-surface";
 import {
-	STATION_QUALITY,
-	STATION_VISUALS,
-	type StationQuality,
-	type StationFixtureKind,
 	currentStationFinish,
 	fixtureIntensity,
 	platingTexels,
+	STATION_QUALITY,
+	STATION_VISUALS,
+	type StationFixtureKind,
+	type StationQuality,
 	seamTexels,
 	stationFinishId,
 	stationMapSize,
 	stationPlating,
 	surfaceTexels,
 } from "./station-visuals";
-import { type DetailLevel, detailLevel } from "./detail-level";
-import {
-	NAMEPLATE_NAME,
-	buildStationInterior,
-	ringAround,
-	ringInsideAperture,
-} from "./station-interior-mesh";
-import { stationInterior } from "./station-interior";
-import { disposeSubtree, isShared, shared } from "./gpu-teardown";
+import { mutePaint } from "./surface";
+import { DIRECTIONS } from "./wfc";
 
 /**
  * How far one form's *drawn* object reaches, kilometres — its own declared

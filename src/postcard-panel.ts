@@ -26,11 +26,11 @@ import {
 	type PostcardMode,
 } from "./postcard";
 import {
-	type Postcard,
-	type PostcardSource,
 	cardBlob,
 	copyText,
 	makePostcard,
+	type Postcard,
+	type PostcardSource,
 	postcardLink,
 	saveImage,
 	saveOutcomeText,

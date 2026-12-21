@@ -98,7 +98,7 @@
  * and the buffers are what the tests hold.
  */
 
-import { type Galaxy, type SystemRecord, distanceLy } from "./galaxy";
+import { distanceLy, type Galaxy, type SystemRecord } from "./galaxy";
 import { skyBearing, skyFrame } from "./galaxy-frame";
 import { streamFor } from "./rng";
 import { photosphereTintLinear } from "./star-colour";

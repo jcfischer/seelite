@@ -1,28 +1,28 @@
 /** Default Coriolis: authored exterior with production berths and navigation fittings. */
 import * as THREE from "three";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { disposeSubtree, shared } from "./gpu-teardown";
+import { loadingPanel, loadRequiredModels } from "./model-load-view";
+import type { ModelLoader, ModelProgressListener } from "./model-progress";
+import { CORIOLIS_DETAIL_GLB_URL, CORIOLIS_GLB_URL } from "./model-urls";
+import { sharedImagePlugin } from "./shared-image";
+import { STATION_GEOMETRY } from "./station";
+import { stationInterior } from "./station-interior";
+import { buildStationInterior, NAMEPLATE_NAME } from "./station-interior-mesh";
 import {
 	applyStationKeyLight,
 	exposeStationMaterial,
 	exposeStationMaterials,
 } from "./station-light";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { sharedImagePlugin } from "./shared-image";
-import { loadingPanel, loadRequiredModels } from "./model-load-view";
-import type { ModelLoader, ModelProgressListener } from "./model-progress";
 import {
 	buildCoriolisNavigation,
 	installCoriolisBuilder,
-	setStationDetail,
 	type StationFixture,
-	stationSilhouetteKm,
 	type StationMesh,
+	setStationDetail,
+	stationSilhouetteKm,
 } from "./station-mesh";
-import { STATION_GEOMETRY } from "./station";
-import { stationInterior } from "./station-interior";
-import { buildStationInterior, NAMEPLATE_NAME } from "./station-interior-mesh";
-import { shared, disposeSubtree } from "./gpu-teardown";
-import { CORIOLIS_DETAIL_GLB_URL, CORIOLIS_GLB_URL } from "./model-urls";
 
 /** Principal ruling: https://github.com/jcfischer/seelite/issues/1142 */
 export const CORIOLIS_PAINT_LIFT = 2.3;

@@ -34,7 +34,7 @@
  * are copies nothing in the browser compares; a drift there is the sheet's to
  * catch.
  */
-import { type Vec3, dot, v3 } from "./vec3";
+import { dot, type Vec3, v3 } from "./vec3";
 
 export const CRUISE_LIGHT = Object.freeze({
 	/** β at the streaks' full intensity. The principal's to set on the sheet. */

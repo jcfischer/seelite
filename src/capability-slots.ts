@@ -1,8 +1,8 @@
 import {
+	type CarrierKey,
 	carrierKey,
 	localCarrierIdOfKey,
 	systemIndexOfKey,
-	type CarrierKey,
 } from "./carrier-key";
 import { DOMAIN } from "./domains";
 import { systemAt } from "./galaxy";

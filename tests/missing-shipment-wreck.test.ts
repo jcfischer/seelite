@@ -1,27 +1,32 @@
 import { expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
-import { derelictNextLossAt, derelictSlots } from "../src/derelict-slots";
 import { tetherPose } from "../src/derelict";
+import { derelictNextLossAt, derelictSlots } from "../src/derelict-slots";
 import { generateGalaxy } from "../src/galaxy";
-import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { applyHoldEvent, type Holdings } from "../src/holdings";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { bindSalvage } from "../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { migrateEquipment } from "../src/loadout";
-import { liveDerelicts, wreckContact } from "../src/long-range-scanner";
+import {
+	identifyRangeKm,
+	liveDerelicts,
+	wreckContact,
+} from "../src/long-range-scanner";
 import { LONG_RANGE_SCANNER } from "../src/market";
 import {
+	anchorFor,
 	missingShipmentReading,
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 import { emptyRequests, requestAction } from "../src/requests";
 import { salvageTargetsOf } from "../src/salvage-jobs";
-import { newCommander } from "../src/station-commerce";
-import { cueReading } from "../src/scanner-view";
-import { sweepSources } from "../src/system-sweep";
-import { generateContents, placeBodies } from "../src/system";
+import { cueReading, type WreckCue, wreckCueMarkup } from "../src/scanner-view";
 import { makeSystem } from "../src/sim";
+import { newCommander } from "../src/station-commerce";
+import { generateContents, placeBodies } from "../src/system";
+import { sweepSources } from "../src/system-sweep";
 import { NEAR_FAR_KM } from "../src/units";
 import { add, length, sub, v3 } from "../src/vec3";
 import {
@@ -301,4 +306,57 @@ test("the wreck belongs to its own system and galaxy only", () => {
 			lost.gameTime,
 		),
 	).toBeNull();
+});
+
+test("a loss hangs from the nearest body in range, else from the star", () => {
+	const at = (id: string, x: number) => ({ id, pos: v3(x, 0, 0) });
+	const pos = v3(NEAR_FAR_KM, 0, 0);
+	const fromStar = { bodyId: "star", offset: pos };
+	expect(anchorFor([], pos, "star")).toEqual(fromStar);
+	expect(anchorFor([at("edge", 0)], pos, "star")).toEqual(fromStar);
+	const near = at("near", NEAR_FAR_KM - 10);
+	const farther = at("farther", NEAR_FAR_KM - 20);
+	for (const bodies of [
+		[near, farther],
+		[farther, near],
+	])
+		expect(anchorFor(bodies, pos, "star")).toEqual({
+			bodyId: "near",
+			offset: v3(10, 0, 0),
+		});
+});
+
+test("no incident, no wreck and no reading", () => {
+	expect(missingShipmentWreck(newWorld(47), system, lost.gameTime)).toBeNull();
+	expect(missingShipmentReading(null, v3(0, 0, 0), [])).toBeNull();
+});
+
+test("the wreck reads as a stored row, identified out to the exact range", () => {
+	expect(wreck(lost)!.row).toMatchObject({
+		instanceOrdinal: reserved.galaxies[0].missingShipment!.binding.instance,
+		stored: true,
+	});
+	const range = identifyRangeKm([]);
+	const found = identify(lost, range).world;
+	expect(wreck(found)!.identified).toBe(true);
+	const edge = reading(found, range);
+	expect(edge.km).toBe(range);
+	expect(edge.observed).toHaveLength(3);
+});
+
+test("the cue lists what is observed and nothing otherwise", () => {
+	const cue: WreckCue = {
+		identified: true,
+		strength: 1,
+		offNoseDeg: 12,
+		arrowDeg: null,
+		region: "Deep space",
+		km: 1234,
+	};
+	expect(wreckCueMarkup(cue)).toContain("<strong>1,234 km</strong>");
+	expect(wreckCueMarkup(cue)).toEndWith("off nose<br>Deep space");
+	expect(wreckCueMarkup({ ...cue, observed: [] })).toEndWith("<br>Deep space");
+	expect(wreckCueMarkup({ ...cue, observed: ["Pod", "Recorder"] })).toEndWith(
+		"<br>Deep space<br>Pod · Recorder",
+	);
 });

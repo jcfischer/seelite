@@ -22,12 +22,12 @@
  */
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { sharedImagePlugin } from "./shared-image";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
-import { PORTER_GLB_URL } from "./model-urls";
 import type { ModelProgressListener } from "./model-progress";
+import { PORTER_GLB_URL } from "./model-urls";
+import { sharedImagePlugin } from "./shared-image";
 import { authoredDriveGlow, installAuthoredPorter } from "./ship-mesh";
 
 export const PORTER_MODEL_URL = PORTER_GLB_URL;

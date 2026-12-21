@@ -1,8 +1,7 @@
-import { deathWreckPose, type DerelictPose } from "./derelict";
 import { carrierKey } from "./carrier-key";
+import { type DerelictPose, deathWreckPose } from "./derelict";
 import { identifyRangeKm } from "./long-range-scanner";
 import { relayScannerFitted, relaySignal } from "./pirate-relay";
-import type { MissingShipmentRow } from "./missing-shipment-state";
 import type { System } from "./sim";
 import { placeBodies } from "./system";
 import { NEAR_FAR_KM } from "./units";
@@ -11,10 +10,16 @@ import { identifyMissingShipment, type WorldState } from "./world-state";
 
 const WRECK_ID = "missing-freighter";
 
-function anchorAt(system: System, pos: Vec3, at: number) {
-	let anchor = { id: system.contents.star.id, pos: { x: 0, y: 0, z: 0 } };
+/** The body a loss at `pos` hangs from: the nearest inside flight's near
+ *  range, else the star at the origin. */
+export function anchorFor(
+	bodies: readonly { id: string; pos: Vec3 }[],
+	pos: Vec3,
+	starId: string,
+) {
+	let anchor = { id: starId, pos: { x: 0, y: 0, z: 0 } };
 	let best = NEAR_FAR_KM;
-	for (const body of placeBodies(system.contents, at)) {
+	for (const body of bodies) {
 		const km = length(sub(body.pos, pos));
 		if (km < best) {
 			anchor = body;
@@ -23,11 +28,6 @@ function anchorAt(system: System, pos: Vec3, at: number) {
 	}
 	return { bodyId: anchor.id, offset: sub(pos, anchor.pos) };
 }
-
-const anchors = new WeakMap<
-	NonNullable<MissingShipmentRow["loss"]>,
-	ReturnType<typeof anchorAt>
->();
 
 /** The lost freighter adrift in this system, with a container left only for an
  *  item still aboard. Never a derelict slot, so no scoop or job reaches it. */
@@ -46,16 +46,15 @@ export function missingShipmentWreck(
 	)
 		return null;
 	const { lossAtS, instance, good } = row.binding;
-	let anchor = anchors.get(row.loss);
-	if (!anchor) {
-		anchor = anchorAt(system, row.loss.pos, lossAtS);
-		anchors.set(row.loss, anchor);
-	}
-	const frozen = anchor;
+	const anchor = anchorFor(
+		placeBodies(system.contents, lossAtS),
+		row.loss.pos,
+		system.contents.star.id,
+	);
 	const poseAt = (t: number): DerelictPose =>
 		deathWreckPose(
 			system,
-			{ ...frozen, hull: "freighter", lostAt: lossAtS },
+			{ ...anchor, hull: "freighter", lostAt: lossAtS },
 			t,
 		);
 	const tethers = [

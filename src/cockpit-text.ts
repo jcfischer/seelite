@@ -1,6 +1,6 @@
 import * as THREE from "three";
+import { type ScreenFrame, screenMount } from "./cockpit-model";
 import { TextRaster } from "./text-raster";
-import { screenMount, type ScreenFrame } from "./cockpit-model";
 
 export interface CockpitTextLine {
 	text: string;

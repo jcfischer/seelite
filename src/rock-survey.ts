@@ -13,18 +13,18 @@ import {
 import { type DepositRow, debitAt } from "./deposit-state";
 import type { SlotSize } from "./hull";
 import { type Grade, gradeOutputScale, POLICY } from "./module-catalog";
-import type { Vec3 } from "./vec3";
-
 import {
 	ORE_FAMILIES,
 	ORE_GRADES,
 	type OreFamily,
 	type OreGrade,
 } from "./ore-goods";
+import type { Vec3 } from "./vec3";
+
 export {
 	ORE_FAMILIES,
-	ORE_GRADES,
 	ORE_FAMILY_NAME,
+	ORE_GRADES,
 	type OreFamily,
 	type OreGrade,
 } from "./ore-goods";

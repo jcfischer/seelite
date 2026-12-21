@@ -1,9 +1,10 @@
 /** Catalogue-backed laser rates. The armed group spends one bank and heat gauge. */
-import type { Vec3 } from "./vec3";
+
 import type { FireGroup } from "./fire-group";
 import { HULL_SPECS, type HullId } from "./hull";
-import { moduleRow, type Loadout } from "./loadout";
+import { type Loadout, moduleRow } from "./loadout";
 import type { LaserRates } from "./ship-condition";
+import type { Vec3 } from "./vec3";
 
 export function hardpointKeys(hull: HullId): string[] {
 	return HULL_SPECS[hull].slots

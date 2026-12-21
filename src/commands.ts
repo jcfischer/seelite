@@ -67,8 +67,8 @@
  * Headless, and on the list in `tests/headless.test.ts`.
  */
 import { COMMANDER_KEY } from "./commander-overlay";
-import { VENT_SLOTS, type VentSlot } from "./hull";
 import { type PadButtonName, type PadFrame, STANDARD_BUTTONS } from "./gamepad";
+import { VENT_SLOTS, type VentSlot } from "./hull";
 import {
 	ANALOG_TRIGGERS,
 	isAnalogTrigger,

@@ -24,27 +24,27 @@ import type { CarrierKey } from "./carrier-key";
 import { carrierKeySeed } from "./carrier-standing";
 import { DOMAIN } from "./domains";
 import { stream } from "./galaxy";
+import type { FittedModule } from "./loadout";
 import { COMMODITIES, type Commodity } from "./market";
 import { oreGood } from "./ore-goods";
 import { mix } from "./rng";
+import {
+	CANISTER_SCOOP_CHARGE_E,
+	CANISTER_SCOOP_RADIUS_KM,
+	CANISTER_SCOOP_SPEED_KMS,
+} from "./scoop-window";
 import { type FrameMotion, frameMean } from "./sim";
 import {
-	type Vec3,
 	add,
 	cross,
 	frameAcross,
 	length,
 	scale,
 	sub,
+	type Vec3,
 	v3,
 } from "./vec3";
 import { type Provenance, type TransitionEvent } from "./world-state";
-import type { FittedModule } from "./loadout";
-import {
-	CANISTER_SCOOP_CHARGE_E,
-	CANISTER_SCOOP_RADIUS_KM,
-	CANISTER_SCOOP_SPEED_KMS,
-} from "./scoop-window";
 
 export {
 	CANISTER_SCOOP_CHARGE_E,

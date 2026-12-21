@@ -1,17 +1,18 @@
 /** System-scale sensor provenance (node #482). No knowledge writer, position,
  * contact or target is exposed by this module. */
-import { carrierKey } from "./carrier-key";
+
 import { FIELD_SLOT, fieldId, systemFields } from "./asteroid-field";
+import { carrierKey } from "./carrier-key";
 import { derelictSlots } from "./derelict-slots";
-import { type SystemRecord, generateGalaxy } from "./galaxy";
+import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { relayActive } from "./pirate-relay";
 import { raiderLegMeetChance, raiderSlots } from "./raider-slots";
 import { relayPlan, relaySlot } from "./relay-slot"; // glossary-ignore: slot
-import { type SystemContents, generateContents } from "./system";
+import { generateContents, type SystemContents } from "./system";
 import {
+	DEATH_WRECK_ID,
 	effectiveCarrier,
 	effectiveDerelict,
-	DEATH_WRECK_ID,
 	type WorldState,
 } from "./world-state";
 

@@ -55,9 +55,10 @@
 import { moonName, planetName, starName } from "./body-name";
 import { DOMAIN } from "./domains";
 import { type SystemRecord, stream } from "./galaxy";
-import { type Vec3, dot, lengthSq } from "./vec3";
+import { RAIDER_SLOT_MAX, raiderSlotCount } from "./raider-slots";
 import {
 	type DrawnStationType,
+	fenceProbability,
 	LOCAL_CARRIER_ID,
 	OUTPOST_FORM,
 	SPIN_RPM_RANGE,
@@ -65,12 +66,11 @@ import {
 	STATION_GEOMETRY,
 	type StationFormId,
 	type StationType,
-	fenceProbability,
 } from "./station";
 import { stationForms } from "./station-form";
 import { stationNames } from "./station-name";
-import { RAIDER_SLOT_MAX, raiderSlotCount } from "./raider-slots";
 import { AU_KM } from "./units";
+import { dot, lengthSq, type Vec3 } from "./vec3";
 
 /** Seconds in a Julian year, the unit Kepler III is written in below. */
 const YEAR_S = 365.25 * 86400;

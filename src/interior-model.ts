@@ -2,19 +2,21 @@
  * The loader seam is compatible with loadRequiredModels for captures/postcards.
  * Node #838 still owns the future general queue; this load adds no boot model.
  */
-import * as THREE from "three";
+
 import { MeshoptDecoder } from "meshoptimizer/decoder";
+import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { sharedImagePlugin } from "./shared-image";
-import { STATION_INTERIORS_GLB_URL } from "./model-urls";
 import { shared } from "./gpu-teardown";
-import type { ModelProgressListener } from "./model-progress";
-import { installInteriorKitBuilder } from "./station-interior-mesh";
 import { bakeQuantisedSteps } from "./interior-dequantize";
 import { runInteriorSlices } from "./interior-install";
 import { buildInteriorKit, buildInteriorKitAsync } from "./interior-kit";
 import { THEMES, type Theme } from "./interior-layout";
 import records from "./interior-lod-records.json";
+import type { ModelProgressListener } from "./model-progress";
+import { STATION_INTERIORS_GLB_URL } from "./model-urls";
+import { sharedImagePlugin } from "./shared-image";
+import { installInteriorKitBuilder } from "./station-interior-mesh";
+
 let ready: Promise<void> | undefined;
 /** Every enclosed station gets one of the accepted four themes from its own
  * identity, without consuming a world RNG draw or changing a saved field. */

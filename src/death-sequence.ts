@@ -1,5 +1,5 @@
 import { explosionCloudKm } from "./kill-explosion";
-import { type Vec3, add, sub, scale, length, normalizeOr, dot } from "./vec3";
+import { add, dot, length, normalizeOr, scale, sub, type Vec3 } from "./vec3";
 
 /** Wall-clock durations in seconds, independent of the held simulation. */
 export const DEATH_TIMING = Object.freeze({

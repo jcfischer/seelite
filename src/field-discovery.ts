@@ -1,9 +1,9 @@
 import {
+	FIELD_SLOT,
+	type FieldPlan,
 	fieldCentre,
 	fieldId,
-	FIELD_SLOT,
 	systemFields,
-	type FieldPlan,
 } from "./asteroid-field";
 import type { FieldKey } from "./deposit-state";
 import { SYSTEMS_PER_GALAXY, type SystemRecord } from "./galaxy";

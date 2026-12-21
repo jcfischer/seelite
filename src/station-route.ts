@@ -30,12 +30,7 @@ import { apertureFrame, slotBasis } from "./docking";
 import type { SystemRecord } from "./galaxy";
 import type { HullEnvelope, HullId } from "./hull";
 import { HULL_SPECS } from "./hull";
-import {
-	CROSSING,
-	crossingDistanceKm,
-	emergenceOffset,
-	emergenceVelocity,
-} from "./witchspace-crossing";
+import { JUMP_CHARGE_S } from "./hyperspace";
 import {
 	advanceSystem,
 	bodyAccelerationBound,
@@ -68,9 +63,14 @@ import {
 	trafficHoldProjection,
 	trafficScheduleAt,
 } from "./station-traffic";
-import { JUMP_CHARGE_S } from "./hyperspace";
 import { AU_KM } from "./units";
 import { add, dot, length, scale, sub, type Vec3 } from "./vec3";
+import {
+	CROSSING,
+	crossingDistanceKm,
+	emergenceOffset,
+	emergenceVelocity,
+} from "./witchspace-crossing";
 
 export const CANONICAL_ROUTE_DT_S = 0.1;
 

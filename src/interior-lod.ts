@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { selectLod, type LodLevel, type LodMode } from "./interior-lod-policy";
+import { type LodLevel, type LodMode, selectLod } from "./interior-lod-policy";
 export type LodRecord = {
 	full: { min: number[]; max: number[]; triangles: number };
 	levels: { file: string; maxRemovedDiameter: number; triangles: number }[];

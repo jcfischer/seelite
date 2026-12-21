@@ -1,4 +1,3 @@
-import { oreGood } from "./ore-goods";
 /**
  * What is aboard, who owns it, and how much room is left — one projection.
  *
@@ -28,8 +27,9 @@ import { oreGood } from "./ore-goods";
  * No DOM and no Three.js: what is aboard is arithmetic and text.
  */
 import { type CommodityUnit, commodity } from "./market";
-import { type RequestsState, entrustedTonnesAboard } from "./requests";
+import { oreGood } from "./ore-goods";
 import type { RequestStation, RequestStatus } from "./requests";
+import { entrustedTonnesAboard, type RequestsState } from "./requests";
 import {
 	type CommanderState,
 	commanderHold,

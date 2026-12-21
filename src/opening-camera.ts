@@ -17,8 +17,9 @@
  * Imports only `vec3` and `opening`, both leaves, so
  * `tests/opening-camera.test.ts` runs under bun.
  */
+
+import { OPENING, type OpeningShot } from "./opening";
 import {
-	type Vec3,
 	add,
 	cross,
 	dot,
@@ -26,8 +27,8 @@ import {
 	normalizeOr,
 	scale,
 	sub,
+	type Vec3,
 } from "./vec3";
-import { OPENING, type OpeningShot } from "./opening";
 
 /** What a shot is framed from, read off the sim each frame. */
 export interface ShotScene {

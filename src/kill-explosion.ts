@@ -9,7 +9,7 @@
  * holds the frame. `kill-explosion-mesh.ts` draws what this returns.
  */
 import { fnv1a, mix } from "./rng";
-import { type Vec3, add, scale } from "./vec3";
+import { add, scale, type Vec3 } from "./vec3";
 
 /** One kill, as the moment it happened. Kilometres and seconds. */
 export interface KillExplosion {

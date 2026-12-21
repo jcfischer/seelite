@@ -17,13 +17,14 @@
  * `CONTEXT.md`).
  */
 
-import { escapeHtml } from "./escape-html";
 import {
 	type BootPlan,
 	type CommanderSwitch,
 	messageOf,
 	randomSeed,
 } from "./commander-flow";
+import { isEditable } from "./editable-target";
+import { escapeHtml } from "./escape-html";
 import type { OwnKey } from "./key-names";
 import {
 	BUILDING_TEXT,
@@ -33,7 +34,6 @@ import {
 	type ModelLoadView,
 	paintProgress,
 } from "./model-load-view";
-import { isEditable } from "./editable-target";
 import type { CommanderCatalog } from "./save-store";
 
 /**
