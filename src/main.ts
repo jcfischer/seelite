@@ -1096,6 +1096,8 @@ import {
 	SPEC_FIXTURE_NAMES,
 	stationFinishId,
 } from "./station-visuals";
+import { parentDiskLight } from "./planetshine";
+import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
 import {
@@ -6322,6 +6324,7 @@ class Game {
 	private readonly nebulaOptions = nebulaOptions(
 		import.meta.env.DEV ? window.location.search : "",
 	);
+	coriolisPlanetshineGain = CORIOLIS_PLANETSHINE_GAIN;
 	private nebulaJob: NebulaBakeJob | null = null;
 	private nebulaFailed = false;
 	private skyReady: Promise<void> = Promise.resolve();
@@ -18967,6 +18970,36 @@ class Game {
 		this.focalPx = focalPx(this.renderer.getSize(new THREE.Vector2()).y, fov);
 	}
 
+	private updateStationPlanetshine(
+		station: StationMesh,
+		body: Body,
+		starPos?: Vec3,
+	) {
+		const light = station.planetshine;
+		if (!light) return;
+		const gain = import.meta.env.DEV
+			? this.coriolisPlanetshineGain
+			: CORIOLIS_PLANETSHINE_GAIN;
+		const hostId = stationHostIdOf(this.world.system, body.id);
+		const parent = hostId && this.world.system.byId.get(hostId);
+		if (!gain || !starPos) {
+			light.update(null, 0);
+			return;
+		}
+		const disk = parentDiskLight(
+			body.pos,
+			parent && parent.appearance
+				? {
+						pos: parent.pos,
+						radiusKm: parent.radiusKm,
+						surface: parent.appearance.surface,
+					}
+				: null,
+			starPos,
+		);
+		light.update(disk, gain);
+	}
+
 	/**
 	 * Place everything relative to the camera, and draw.
 	 *
@@ -19254,6 +19287,7 @@ class Game {
 			// timing.
 			const station = this.stationVisuals.get(body.id);
 			if (station) {
+				this.updateStationPlanetshine(station, body, star?.pos);
 				const spinner = station.spinner;
 				// Detail and lights, from the same distance the layer above was
 				// chosen with and the same clock the pose is read at. A second
