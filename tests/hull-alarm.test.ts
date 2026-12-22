@@ -64,3 +64,11 @@ test("a repaired hull re-arms the first sounding", () => {
 test("the line names what is left", () => {
 	expect(hullAlarmText(38)).toBe("HULL DAMAGED · 38%");
 });
+
+test("a repeat is due on the interval itself", () => {
+	const standing = { due: true, sinceSoundS: 0 };
+	expect(stepHullAlarm(standing, low, HULL_ALARM_REPEAT_S).sound).toBe(true);
+	expect(stepHullAlarm(standing, low, HULL_ALARM_REPEAT_S / 2).sound).toBe(
+		false,
+	);
+});
