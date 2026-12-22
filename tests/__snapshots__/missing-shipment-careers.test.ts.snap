@@ -1,0 +1,95 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`report controls carry each career label, refusal and selected interpretation 1`] = `
+[
+  {
+    "career": "trade",
+    "enabled": false,
+    "label": "Compare supplier markets",
+    "reason": "Requires banked trade rung 1.",
+  },
+  {
+    "career": "exploration",
+    "enabled": false,
+    "label": "Interpret damaged beacon",
+    "reason": "Requires banked exploration rung 1.",
+  },
+  {
+    "career": "combat",
+    "enabled": false,
+    "label": "Reconstruct attack direction",
+    "reason": "Requires banked combat rung 1.",
+  },
+]
+`;
+
+exports[`report controls carry each career label, refusal and selected interpretation 2`] = `
+[
+  {
+    "career": "trade",
+    "enabled": true,
+    "label": "Compare supplier markets",
+    "reason": "",
+  },
+  {
+    "career": "exploration",
+    "enabled": true,
+    "label": "Interpret damaged beacon",
+    "reason": "",
+  },
+  {
+    "career": "combat",
+    "enabled": false,
+    "label": "Reconstruct attack direction",
+    "reason": "Approach and identify the wreck first.",
+  },
+]
+`;
+
+exports[`report controls carry each career label, refusal and selected interpretation 3`] = `
+[
+  {
+    "career": "trade",
+    "enabled": true,
+    "label": "Compare supplier markets",
+    "reason": "",
+  },
+  {
+    "career": "exploration",
+    "enabled": true,
+    "label": "Interpret damaged beacon",
+    "reason": "",
+    "text": "Damaged beacon interpreted: sweep uncertainty halved. Fly the area to identify its source.",
+  },
+  {
+    "career": "combat",
+    "enabled": false,
+    "label": "Reconstruct attack direction",
+    "reason": "Requires banked combat rung 1.",
+  },
+]
+`;
+
+exports[`report controls carry each career label, refusal and selected interpretation 4`] = `
+[
+  {
+    "career": "trade",
+    "enabled": true,
+    "label": "Compare supplier markets",
+    "reason": "",
+  },
+  {
+    "career": "exploration",
+    "enabled": false,
+    "label": "Interpret damaged beacon",
+    "reason": "Requires an unresolved beacon sweep reading.",
+  },
+  {
+    "career": "combat",
+    "enabled": true,
+    "label": "Reconstruct attack direction",
+    "reason": "",
+    "text": "Inconclusive: observed damage carries no recorded attack bearings. Attacker unidentified.",
+  },
+]
+`;

@@ -422,3 +422,10 @@ describe("the area a sweep hears the beacon in", () => {
 		expect(beaconArea(found, 0, binding.system)).toBeNull();
 	});
 });
+
+test("an explicitly retained report after approach has no remaining search band", () => {
+	const world = identified(hear.sweep(hear.report(lost, now), now)).world;
+	const report = shipmentLead(world, 0, null, true)!;
+	expect(report.band).toBeNull();
+	expect(report.region).toBe("Wreck identified by approach.");
+});

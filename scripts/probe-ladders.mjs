@@ -234,6 +234,128 @@ try {
 			() => window.__seelite.commander.loadout.h2?.module === "pulse-laser",
 		),
 	);
+	await page.goto(gameUrl(origin, { seed: 47, system: 2 }));
+	await bootedGame(page);
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		cancelAnimationFrame(g.animationFrame);
+		const { incident } = await import("/tests/helpers/shipment-incident.ts");
+		const C = await import("/src/missing-shipment-clues.ts");
+		const { advanceSystem } = await import("/src/sim.ts");
+		const L = await import("/src/ladder.ts");
+		const it = incident(g.world.seed, g.world.system.record.index);
+		g.commerceWorld = C.recordBeaconSweep(
+			C.recordDestinationReport(
+				it.lost,
+				{ galaxy: 0, system: it.binding.system, stationId: it.binding.to },
+				it.lost.gameTime,
+			),
+			0,
+			it.binding.system,
+			it.lost.gameTime,
+		);
+		g.world.gameTime = it.lost.gameTime;
+		advanceSystem(g.world.system, g.world.gameTime);
+		g.ladders = L.emptyLadderRecord();
+		g.ladderPending = L.emptyPending();
+		g.setHeadLook("left");
+		g.updateCockpit();
+	});
+	await page.locator('[data-live-left-tab="Journal"]').click();
+	const careerButton = (career) =>
+		page.locator(`[data-live-request-action="shipment-${career}"]`);
+	check(
+		"rung zero reports explain each optional career action",
+		(await careerButton("trade").isDisabled()) &&
+			(await careerButton("exploration").isDisabled()) &&
+			(await careerButton("combat").isDisabled()),
+	);
+	await page.evaluate(async () => {
+		const L = await import("/src/ladder.ts");
+		const g = window.__seelite;
+		g.ladderPending = L.pendingKill(g.ladderPending, L.threshold("combat", 1));
+		g.updateCockpit();
+	});
+	check(
+		"pending credit leaves the report action locked",
+		await careerButton("combat").isDisabled(),
+	);
+	await page.evaluate(async () => {
+		const L = await import("/src/ladder.ts");
+		const g = window.__seelite;
+		g.ladders.banked.trade = L.threshold("trade", 1);
+		g.updateCockpit();
+	});
+	check(
+		"first trade bank opens only the market comparison",
+		(await careerButton("trade").isEnabled()) &&
+			(await careerButton("exploration").isDisabled()) &&
+			(await careerButton("combat").isDisabled()),
+	);
+	await careerButton("trade").click();
+	check(
+		"trade click explains origin without asserting live stock",
+		(
+			await page.locator('[data-live-shipment-result="trade"]').innerText()
+		).includes("current stock unknown"),
+	);
+	await page.evaluate(async () => {
+		const L = await import("/src/ladder.ts");
+		const g = window.__seelite;
+		g.ladders.banked.exploration = L.threshold("exploration", 1);
+		g.ladders.banked.combat = L.threshold("combat", 1);
+		g.updateCockpit();
+	});
+	check(
+		"mixed careers keep trade and exploration independent, with approach required for combat",
+		(await careerButton("trade").isEnabled()) &&
+			(await careerButton("exploration").isEnabled()) &&
+			(await careerButton("combat").isDisabled()),
+	);
+	const regionBefore = await page
+		.locator("[data-live-shipment-region]")
+		.innerText();
+	await careerButton("exploration").click();
+	check(
+		"exploration click renders the interpreted region",
+		(await page.locator("[data-live-shipment-region]").innerText()) !==
+			regionBefore &&
+			(
+				await page
+					.locator('[data-live-shipment-result="exploration"]')
+					.innerText()
+			).includes("halved"),
+	);
+	await page.screenshot({ path: `${out}/04-career-investigations.png` });
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { applyHoldEvent } = await import("/src/holdings.ts");
+		const { missingShipmentWreck } = await import(
+			"/src/missing-shipment-wreck.ts"
+		);
+		const wreck = missingShipmentWreck(
+			g.commerceWorld,
+			g.world.system,
+			g.world.gameTime,
+		);
+		const found = applyHoldEvent(g.holdings(), g.commerceWorld, {
+			kind: "derelict-identify",
+			system: g.world.system,
+			shipPos: wreck.pose.pos,
+			at: g.world.gameTime,
+		});
+		g.commerceWorld = found.world;
+		g.updateCockpit();
+	});
+	await careerButton("combat").click();
+	check(
+		"approached damage with missing bearings is inconclusive and leaves attacker unidentified",
+		/Inconclusive.*unidentified/.test(
+			await page.locator('[data-live-shipment-result="combat"]').innerText(),
+		),
+	);
+	await page.screenshot({ path: `${out}/05-career-damage.png` });
+
 	await page.close();
 } finally {
 	await browser.close();
