@@ -16,10 +16,10 @@
  * The drum turns in the spinner; the yard, its bearing and the enclosed
  * spine stand still around it, attached at the drum's rear face.
  */ // glossary-ignore: Hangar
+
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { sharedImagePlugin } from "./shared-image";
 import { fetchBundled } from "./bundle-fetch";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
@@ -29,10 +29,10 @@ import {
 	SHIPYARD_LIGHTMAP_URLS,
 	SHIPYARD_PROBE_URLS,
 } from "./model-urls";
+import { sharedImagePlugin } from "./shared-image";
 import type { ProbeGrid, YardWorkLight } from "./ship-work-light";
 import { STATION_GEOMETRY } from "./station";
 import { NAMEPLATE_NAME } from "./station-interior-mesh";
-import { AUTHORED_DRUM_NAME } from "./station-visuals";
 import {
 	buildShipyardNavigation,
 	installShipyardBuilder,
@@ -41,6 +41,8 @@ import {
 	type StationMesh,
 	stationSilhouetteKm,
 } from "./station-mesh";
+import { bindStationSteel } from "./station-steel";
+import { AUTHORED_DRUM_NAME } from "./station-visuals";
 
 export const SHIPYARD_FORMS: readonly ShipyardForm[] = ["a", "b", "c"];
 
@@ -258,6 +260,12 @@ export function createShipyardBuilder(
 
 	return (berthSeed: number, _color: number): StationMesh => {
 		const authored = template.clone(true);
+		const { planetshine, copies } = bindStationSteel(authored, "shipyard");
+		const ownedMaps = [...lightmapped].flatMap((entry) => {
+			const material = copies.get(entry.material);
+			return material ? [{ ...entry, material }] : [];
+		});
+		for (const entry of ownedMaps) lightmapped.add(entry);
 		authored.name = `shipyard-${form}-exterior`;
 		const capsule = authored.getObjectByName("life-capsule")!;
 		capsule.removeFromParent();
@@ -313,7 +321,11 @@ export function createShipyardBuilder(
 			accessories,
 			nameplates,
 			greebles: [],
-			dispose: () => disposeSubtree(root),
+			planetshine,
+			dispose: () => {
+				for (const entry of ownedMaps) lightmapped.delete(entry);
+				disposeSubtree(root);
+			},
 		};
 		const grid = probeGrids.get(form);
 		if (grid) {

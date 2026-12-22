@@ -55,12 +55,18 @@ export class StationPlanetshine {
 		const own = source.clone();
 		own.userData = {};
 		applyStationKeyLight(own);
+		this.applyTo(own);
+		this.materials.set(source, own);
+		return own;
+	}
+
+	applyTo(own: THREE.MeshStandardMaterial) {
 		const previous = own.onBeforeCompile.bind(own);
 		const key = own.customProgramCacheKey();
 		own.onBeforeCompile = (shader, renderer) => {
 			previous(shader, renderer);
 			if (shader.fragmentShader.split(INDIRECT_END).length !== 2)
-				throw new Error("Coriolis material lost three's indirect light splice");
+				throw new Error("Station material lost three's indirect light splice");
 			shader.uniforms.parentRays = { value: this.rays };
 			shader.uniforms.parentTint = { value: this.tint };
 			shader.fragmentShader =
@@ -71,8 +77,6 @@ export class StationPlanetshine {
 				);
 		};
 		own.customProgramCacheKey = () => `${key}|coriolis-planetshine`;
-		this.materials.set(source, own);
-		return own;
 	}
 
 	bind(root: THREE.Object3D) {
