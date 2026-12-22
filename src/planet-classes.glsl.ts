@@ -396,20 +396,21 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
   // reading as ice and starts reading as marble.
   float major = fractures(p, 2.4, 0.009);
   float minor = fractures(p, 7.5, 0.013) * 0.7;
+  float stain = clamp(major + minor, 0.0, 1.0);
   float dirt  = stretch(fbm4(p * 3.4 + 71.0 + seedOffset));
 
   vec3 clean = vec3(0.700, 0.760, 0.830);
   vec3 aged  = vec3(0.480, 0.560, 0.660);
   albedo = mix(clean, aged, smoothstep(0.30, 0.80, dirt));
   // Salts and tholins wick up through the cracks and stain their edges.
-  albedo = mix(albedo, vec3(0.330, 0.185, 0.100), clamp(major + minor, 0.0, 1.0) * 0.60);
+  albedo = mix(albedo, vec3(0.330, 0.185, 0.100), stain * 0.60);
 
   albedo *= mix(vec3(0.86, 0.98, 1.1), vec3(0.30, 0.62, 0.81), dirt);
-  albedo = mix(albedo, vec3(0.022, 0.19, 0.29), clamp(major + minor, 0.0, 1.0));
+  albedo = mix(albedo, vec3(0.022, 0.19, 0.29), stain);
   N = reliefNormal(p, N, 4.2);
   specPower = 96.0;
   // Ice is glossy where it is clean, matte where it is stained.
-  specMask  = 0.84 * (1.0 - clamp(major + minor, 0.0, 1.0));
+  specMask  = 0.84 * (1.0 - stain);
 }
 `;
 
@@ -504,7 +505,6 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
 
   vec3 cream = vec3(0.520, 0.430, 0.255);
   vec3 ochre = vec3(0.380, 0.280, 0.130);
-  // Contrast held deliberately low: legible as *featureless*, not as unfinished.
   albedo = mix(ochre, cream, smoothstep(0.38, 0.66, deck * 0.7 + swirl * 0.3));
   float veil = smoothstep(0.34, 0.68, swirl * 0.65 + deck * 0.35 + wave * 0.08);
   albedo = mix(albedo * vec3(0.80, 0.64, 0.52), vec3(0.85, 0.68, 0.40), veil * 0.78);
