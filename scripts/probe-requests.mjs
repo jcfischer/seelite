@@ -1384,9 +1384,15 @@ try {
 			Object.assign(g.world.ship.pos, { x: at.x, y: at.y, z: at.z + 100 });
 			g.updateTrafficPresentation(g.world.ship.pos);
 			if (!g.trafficContacts.has(actor.key)) continue;
+			const firstContact = g.trafficActors.find(
+				(a) =>
+					a.vocation === "local" &&
+					a.key !== lostKey &&
+					g.trafficContacts.has(a.key),
+			);
 			g.step(g.units.MAX_DT);
 			g.updateCockpit();
-			return actor.callsign;
+			return firstContact?.callsign ?? null;
 		}
 		return null;
 	});
