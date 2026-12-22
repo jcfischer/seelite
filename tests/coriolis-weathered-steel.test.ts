@@ -12,7 +12,7 @@ function compile(mesh: THREE.Mesh) {
 	return { material, shader, key: material.customProgramCacheKey() };
 }
 
-test("Coriolis weathering composes with planetshine on only the mapped graphite and alloy", () => {
+function fixture() {
 	const template = new THREE.Group();
 	const map = new THREE.Texture();
 	const geometry = new THREE.BoxGeometry(800, 800, 800);
@@ -57,6 +57,11 @@ test("Coriolis weathering composes with planetshine on only the mapped graphite 
 	const second = build(2, 0);
 	const get = (station: typeof first, name: string) =>
 		compile(station.root.getObjectByName(name) as THREE.Mesh);
+	return { first, second, get, map, sharedGraphite };
+}
+
+test("Coriolis weathering composes with planetshine and the mapped finishes", () => {
+	const { first, get, map } = fixture();
 	const graphite = get(first, "structural-graphite");
 	const alloy = get(first, "worn-alloy");
 	for (const patched of [graphite, alloy]) {
@@ -74,6 +79,10 @@ test("Coriolis weathering composes with planetshine on only the mapped graphite 
 	expect(graphite.shader.fragmentShader).toContain("vec3(1.94, 1.98, 2.06)");
 	expect(alloy.shader.fragmentShader).toContain("vec3(1.48, 1.56, 1.63)");
 	expect(graphite.key).not.toBe(alloy.key);
+});
+
+test("Coriolis weathering leaves other surfaces and guidance materials alone", () => {
+	const { first, get } = fixture();
 	for (const name of [
 		"ochre-safety-paint",
 		"recess-and-radiator",
@@ -83,13 +92,18 @@ test("Coriolis weathering composes with planetshine on only the mapped graphite 
 			"float cleanMetal",
 		);
 	}
-	expect(get(first, "second-graphite-mesh").material).toBe(graphite.material);
-	expect(get(first, "late-graphite").material).toBe(graphite.material);
 	for (const name of ["unmapped", "emissive-graphite"]) {
 		expect(get(first, name).shader.fragmentShader).not.toContain(
 			"float cleanMetal",
 		);
 	}
+});
+
+test("Coriolis weathering reuses local materials and isolates each station", () => {
+	const { first, second, get, sharedGraphite } = fixture();
+	const graphite = get(first, "structural-graphite");
+	expect(get(first, "second-graphite-mesh").material).toBe(graphite.material);
+	expect(get(first, "late-graphite").material).toBe(graphite.material);
 	const secondGraphite = get(second, "structural-graphite");
 	expect(secondGraphite.key).toBe(graphite.key);
 	expect(secondGraphite.material).not.toBe(graphite.material);

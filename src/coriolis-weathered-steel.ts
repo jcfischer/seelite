@@ -4,6 +4,28 @@ import { makeSplicer } from "./shader-splice";
 const coordinates =
 	"varying vec3 coriolisLipPosition;\nvarying float coriolisLipFacing;";
 
+const finishes = new Map([
+	[
+		"structural-graphite",
+		{
+			roughness: "0.54",
+			metalness: "0.32",
+			lift: "vec3(1.94, 1.98, 2.06)",
+			exposure:
+				"max(smoothstep(429.0, 433.0, lip.z), smoothstep(89.0, 104.0, lip.x)) * front",
+		},
+	],
+	[
+		"worn-alloy",
+		{
+			roughness: "0.37",
+			metalness: "0.71",
+			lift: "vec3(1.48, 1.56, 1.63)",
+			exposure: "0.56 + 0.44 * front",
+		},
+	],
+]);
+
 export function bindCoriolisWeatheredSteel(exterior: Object3D) {
 	const bound = new Set<MeshStandardMaterial>();
 	exterior.traverse((part) => {
@@ -13,9 +35,9 @@ export function bindCoriolisWeatheredSteel(exterior: Object3D) {
 		)
 			return;
 		const material = part.material;
-		const graphite = material.name === "structural-graphite";
+		const finish = finishes.get(material.name);
 		if (
-			(!graphite && material.name !== "worn-alloy") ||
+			!finish ||
 			!material.map ||
 			material.emissive.getHex() !== 0 ||
 			material.emissiveMap ||
@@ -27,12 +49,6 @@ export function bindCoriolisWeatheredSteel(exterior: Object3D) {
 		const key = material.customProgramCacheKey();
 		const { splice, log } = makeSplicer("Coriolis weathered steel");
 		material.userData.weatheredSteelSplices = log;
-		const cleanRoughness = graphite ? "0.54" : "0.37";
-		const cleanMetalness = graphite ? "0.32" : "0.71";
-		const lift = graphite ? "vec3(1.94, 1.98, 2.06)" : "vec3(1.48, 1.56, 1.63)";
-		const exposure = graphite
-			? "max(smoothstep(429.0, 433.0, lip.z), smoothstep(89.0, 104.0, lip.x)) * front"
-			: "0.56 + 0.44 * front";
 		material.onBeforeCompile = (shader, renderer) => {
 			previous(shader, renderer);
 			shader.vertexShader = splice(
@@ -66,10 +82,10 @@ export function bindCoriolisWeatheredSteel(exterior: Object3D) {
 					vec3 surfaceMap = diffuseColor.rgb / max(diffuse, vec3(0.001));
 					float cleanMetal = smoothstep(0.08, 0.48, dot(surfaceMap, vec3(0.2126, 0.7152, 0.0722)));
 					float front = smoothstep(0.74, 0.98, coriolisLipFacing);
-					float response = lipInfluence * (${exposure});
-					diffuseColor.rgb *= mix(vec3(1.0), ${lift}, response * cleanMetal);
-					roughnessFactor = mix(roughnessFactor, mix(0.89, ${cleanRoughness}, cleanMetal), response);
-					metalnessFactor = mix(metalnessFactor, mix(0.18, ${cleanMetalness}, cleanMetal), response);
+					float response = lipInfluence * (${finish.exposure});
+					diffuseColor.rgb *= mix(vec3(1.0), ${finish.lift}, response * cleanMetal);
+					roughnessFactor = mix(roughnessFactor, mix(0.89, ${finish.roughness}, cleanMetal), response);
+					metalnessFactor = mix(metalnessFactor, mix(0.18, ${finish.metalness}, cleanMetal), response);
 				}`,
 			);
 		};
