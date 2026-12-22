@@ -82,3 +82,39 @@ test("a market that made the shortfall up is not called short", () => {
 		`made up its ${binding.good}`,
 	);
 });
+
+test("career controls render labels, incident identity, reasons, enablement and results", async () => {
+	const { shipmentReport } = await import("../src/missing-shipment-careers");
+	const { emptyLadderRecord, threshold } = await import("../src/ladder");
+	const { recordBeaconSweep } = await import("../src/missing-shipment-clues");
+	const world = recordBeaconSweep(
+		recordDestinationReport(lost, dock, now),
+		0,
+		binding.system,
+		now,
+	);
+	const ladders = emptyLadderRecord();
+	const input = {
+		world,
+		galaxy: 0,
+		system: binding.system,
+		stationId: null,
+		ladders,
+		quotes: [],
+		selected: [],
+	};
+	expect(
+		journalBody({ ...view(world), shipment: shipmentReport(input) }),
+	).toMatchSnapshot();
+	ladders.banked.trade = threshold("trade", 1);
+	ladders.banked.exploration = threshold("exploration", 1);
+	expect(
+		journalBody({
+			...view(world),
+			shipment: shipmentReport({
+				...input,
+				selected: ["trade", "exploration"],
+			}),
+		}),
+	).toMatchSnapshot();
+});

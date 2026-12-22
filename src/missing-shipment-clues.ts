@@ -1,3 +1,4 @@
+import type { ShipmentCareerAction } from "./missing-shipment-careers";
 import { type CarrierKey, carrierKey } from "./carrier-key";
 import { readDeficit } from "./deficits";
 import { targetAgeLabel } from "./display-contact";
@@ -40,6 +41,8 @@ export interface ShipmentBand {
 }
 
 export interface ShipmentLead {
+	incidentId?: string;
+	actions?: ShipmentCareerAction[];
 	system: number;
 	level: ShipmentRegionLevel;
 	title: string;
@@ -231,9 +234,12 @@ export function shipmentLead(
 	world: WorldState,
 	galaxy: number,
 	here: { system: number; stationId: string | null } | null = null,
+	includeIdentified = false,
 ): ShipmentLead | null {
-	const row = openIncident(world, galaxy);
-	if (!row) return null;
+	const row = includeIdentified
+		? world.galaxies[galaxy].missingShipment
+		: openIncident(world, galaxy);
+	if (!row?.loss) return null;
 	const heard = clues(row);
 	if (!heard.length) return null;
 	const b = row.binding;
@@ -243,7 +249,8 @@ export function shipmentLead(
 			Math.max(...heard.map((c) => LEVELS.indexOf(CHANNEL_LEVEL[c.channel])))
 		];
 	const reported = heard.some((c) => c.channel !== "sweep");
-	const band = level === "corridor" ? null : p[level];
+	const band =
+		level === "corridor" || row.identifiedAtS !== undefined ? null : p[level];
 	const away = band && bandFrom(band, p.anchor);
 	const region = {
 		corridor: `Route corridor, ${p.from} to ${p.to}`,
@@ -258,7 +265,10 @@ export function shipmentLead(
 		level,
 		title: reported ? `Overdue: ${b.good}` : "Damaged beacon",
 		detail: reported ? route : "A damaged beacon, ship and cargo unknown.",
-		region,
+		region:
+			row.identifiedAtS !== undefined
+				? "Wreck identified by approach."
+				: region,
 		band,
 		sources: heard.map(({ channel, source, atS }) => ({
 			channel,
