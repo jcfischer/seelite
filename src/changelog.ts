@@ -30,7 +30,7 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-22",
-		text: "Asteroid fields now favour dark carbonaceous rocks, fractured stone or pitted metal, and metallic-looking rocks are more likely to yield a rich survey.",
+		text: "Asteroid fields now have distinct rock types, and metallic-looking rocks are more likely to yield a rich survey.",
 		node: 1555,
 	},
 	// https://github.com/jcfischer/seelite/pull/1549 — sentence approved by the principal, 2026-12-22.
