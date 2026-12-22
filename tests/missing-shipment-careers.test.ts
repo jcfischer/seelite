@@ -120,6 +120,24 @@ test("trade falls back to the report origin, never live stock", () => {
 		investigateShipment(i, "trade", shipmentReport(i)!.incidentId!)!.text,
 	).toContain("No visited market quote");
 });
+test("trade origin uses the report source even when a sweep was heard first", () => {
+	const swept = recordBeaconSweep(it.lost, 0, 2, it.lost.gameTime);
+	const reported = recordDestinationReport(
+		swept,
+		{ galaxy: 0, system: 2, stationId: it.binding.to },
+		it.lost.gameTime,
+	);
+	const i = { ...input(record("trade")), world: reported };
+	const text = investigateShipment(
+		i,
+		"trade",
+		shipmentReport(i)!.incidentId!,
+	)!.text;
+	expect(text).toContain(
+		`source: ${it.stationName(it.binding.to)} refinery report, 60s old`,
+	);
+	expect(text).not.toContain("own sensors");
+});
 test("trade compares the most recent visited supplier with source and age", () => {
 	const i = {
 		...input(record("trade")),
