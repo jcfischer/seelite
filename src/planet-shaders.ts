@@ -548,6 +548,9 @@ float terrainOctaveCap;
 vec3 terrainCoordinates(vec3 p) { return p; }
 `;
 
+const lightFor = (surface: SurfaceClass) =>
+	surface === "terran" ? TERRAN_LIGHT : LIGHT_GLSL;
+
 export function fragmentFor(
 	surface: SurfaceClass,
 	relief: ReliefPath = "four-tap",
@@ -567,7 +570,7 @@ ${NOISE_GLSL + (analytic ? TERRAN_GRADIENT_NOISE : "")}
 ${detail ? TERRAN_FOOTPRINT_INPUTS : ""}
 ${surface === "terran" ? CLOUD_FIELD_GLSL + CLOUD_PROJECTION_GLSL : ""}
 ${surface === "terran" ? "uniform samplerCube cloudCoverage;\nuniform float cloudCoverageReady;" : ""}
-${surface === "terran" ? TERRAN_LIGHT : LIGHT_GLSL}
+${lightFor(surface)}
 float height(vec3 p);${analytic ? "\nvec4 heightAndGradient(vec3 p);" : ""}
 ${analytic ? analyticRelief : RELIEF}
 ${(detail ? liveTerran : CLASS_GLSL[surface]) + (analytic ? terranHeightGradient(detail) : "")}
@@ -1210,7 +1213,7 @@ precision highp float;
 ${SANITISE_GLSL}
 ${VARYINGS_GLSL}
 ${BAKED_BASIS_VARYINGS}
-${surface === "terran" ? TERRAN_LIGHT : LIGHT_GLSL}
+${lightFor(surface)}
 uniform samplerCube bakedAlbedo;
 uniform samplerCube bakedNormal;
 ${d.perFrame ? "" : "uniform float perfAblate;"}
