@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import * as THREE from "three";
 import { runInteriorSlices } from "../src/interior-install";
+import { readShippedCoriolisBuilder } from "./helpers/read-coriolis-glb";
 import {
 	buildStationInterior,
 	installInteriorKitBuilder,
@@ -168,4 +169,46 @@ test("shader preparation finishes before replacement, and a preparation failure 
 	).toBe(true);
 	expect(warmed).toBe(true);
 	expect(root.children).toContain(replacement);
+});
+
+test("only the authored Coriolis boosts the kit floods once on attachment", async () => {
+	const buildKit = () => {
+		const kit = new THREE.Group();
+		kit.name = "authored-interior";
+		for (let i = 0; i < 4; i++) {
+			const lamp = new THREE.PointLight(0xffaa44, 0.01, 0.38, 2);
+			lamp.name = "interior-flood-light";
+			kit.add(lamp);
+		}
+		return kit;
+	};
+	installInteriorKitBuilder(buildKit, async () => buildKit());
+	const { build } = await readShippedCoriolisBuilder();
+	const station = build(42, 0xffffff);
+	const interior = stationInterior(
+		"trade",
+		STATION_GEOMETRY.trade.aperturePlaneKm,
+		42,
+	);
+	const otherTrade = buildStationInterior("trade", interior, 0.03, 42);
+	try {
+		for (const [root, intensity] of [
+			[station.root, 0.0175],
+			[otherTrade, 0.01],
+		] as const) {
+			expect(await refreshStationInteriorKitAsync(root)).toBe(true);
+			expect(await refreshStationInteriorKitAsync(root)).toBe(false);
+			const kit = root.getObjectByName("authored-interior")!;
+			expect(kit.children).toHaveLength(4);
+			for (const child of kit.children) {
+				const lamp = child as THREE.PointLight;
+				expect(lamp.intensity).toBeCloseTo(intensity, 12);
+				expect(lamp.distance).toBe(0.38);
+				expect(lamp.decay).toBe(2);
+				expect(lamp.color.getHex()).toBe(0xffaa44);
+			}
+		}
+	} finally {
+		station.dispose();
+	}
 });

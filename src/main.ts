@@ -19558,8 +19558,8 @@ class Game {
 		// every body is drawn procedurally exactly as it is today.
 		this.stepBakes();
 
-		this.syncCabinMirrors();
 		this.syncInteriorFloods();
+		this.syncCabinMirrors();
 
 		this.occlusionGate = stepOcclusionGates(
 			this.occlusionGate,
