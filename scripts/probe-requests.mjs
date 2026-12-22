@@ -1312,6 +1312,7 @@ try {
 		throw e;
 	});
 	await installViewPlacement(lostPage);
+	await installViewFraming(lostPage);
 	await lostPage.goto(gameUrl(origin, { seed: 1 }), { waitUntil: "load" });
 	await bootedGame(lostPage);
 	await marketInService(lostPage);
@@ -1324,6 +1325,7 @@ try {
 		if (!row) return null;
 		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
 		g.advanceShipmentClock();
+		g.step(g.units.MAX_DT);
 		return { ...row.binding, dueAtS: ws.shortageDueAtS(row.binding) };
 	});
 	check("the boot system has a missing shipment", !!binding);
@@ -1337,6 +1339,9 @@ try {
 	await dockAt(lostPage, binding.to);
 	await lostPage.evaluate(() => {
 		const g = window.__seelite;
+		delete g.updateTrafficAuthority;
+		delete g.updateTrafficPresentation;
+		g.trafficSystemIndex = undefined;
 		g.step(g.units.MAX_DT);
 		g.updateCockpit();
 	});
