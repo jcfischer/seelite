@@ -49,11 +49,17 @@ describe("a chord is one-shot, and never a held key", () => {
 			kind: "chord",
 			key: "d",
 			code: "KeyD",
+			oneShot: true,
 		});
 	});
 
-	test("a repeat of a held Alt+D is swallowed: its first press decided", () => {
-		expect(hold("d", "KeyD", ALT)).toEqual({ kind: "swallow", prevent: true });
+	test("a repeat of a held Alt+D runs no command, and may hold D again", () => {
+		expect(hold("d", "KeyD", ALT)).toEqual({
+			kind: "chord",
+			key: "d",
+			code: "KeyD",
+			oneShot: false,
+		});
 	});
 
 	test("a bound chord acts on its first press", () => {
@@ -61,15 +67,18 @@ describe("a chord is one-shot, and never a held key", () => {
 			kind: "chord",
 			key: "arrowleft",
 			code: "ArrowLeft",
+			oneShot: true,
 		});
 	});
 
-	test("and its repeats are swallowed, but still kept from the page", () => {
+	test("and its repeats run nothing, but still take the arm kept from the page", () => {
 		// A held Alt+← is browser history on Windows and Linux; swallowing the
 		// command must not hand the key back to the browser.
 		expect(hold("arrowleft", "ArrowLeft", ALT)).toEqual({
-			kind: "swallow",
-			prevent: true,
+			kind: "chord",
+			key: "arrowleft",
+			code: "ArrowLeft",
+			oneShot: false,
 		});
 	});
 });
@@ -84,6 +93,7 @@ describe("a chord carries the physical key", () => {
 			kind: "chord",
 			key: "∂",
 			code: "KeyD",
+			oneShot: true,
 		});
 	});
 });
@@ -354,9 +364,13 @@ describe("main.ts acts on the route", () => {
 		// moves the chord. The cockpit guard this branch carried is gone with
 		// the table — the three chords are on `views: COCKPIT` commands and
 		// `resolveKey` compares `alt`, which `tests/commands.test.ts` holds.
-		expect(chord).toContain("resolveKey(this.bindings, {");
-		expect(chord).toContain("alt: true,");
-		expect(chord).toContain("code: route.code,");
+		expect(chord).toContain(
+			"const facts = { key: route.key, code: route.code, view: this.view };",
+		);
+		expect(chord).toContain(
+			"resolveKey(this.bindings, { ...facts, alt: true })",
+		);
+		expect(chord).toContain("if (route.oneShot)");
 		expect(chord).not.toContain('this.view === "cockpit"');
 		expect(chord).toContain("unboundChordKey(this.bindings, facts)");
 		expect(chord).toContain("this.keys.press(flown, e.code);");

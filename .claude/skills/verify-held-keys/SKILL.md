@@ -31,7 +31,7 @@ The test also asserts the paths reached an Option press, an Option release, a Me
 | Event | What the model does | Mirrors |
 | --- | --- | --- |
 | `down <code> plain\|option` | the key goes down; if focused, visible and no screen is open, `keys.route`, then `press` on both sets on a `key` route, or on a `chord` route the layout does not bind (`unboundChordKey`) | `Game.onKey` |
-| `repeat <code>` | an OS auto-repeat keydown for a key still down | `Game.onKey` |
+| `repeat <code> plain\|option` | an OS auto-repeat keydown for a key still down | `Game.onKey` |
 | `up <code> plain\|option\|meta` | the key goes up; if focused and visible, `keysPhysicallyDown.route`, then `keys.route` unless a screen stops the keyup | `releasePhysicalKey` (capture), `Game.onKey` (bubble; the Postcard screen stops keyups) |
 | `meta-down`, `lose-up <code>`, `meta-up` | Cmd goes down; a key goes up under it with no keyup, as on macOS; Cmd's own keyup, which `clearOnMetaRelease` hears | `window` listeners |
 | `blur`, `focus` | the window's events; `clearOnFocusLoss` hears the blur | `window` listeners |
@@ -65,7 +65,7 @@ None of the bugs' parents has this module, so each is re-applied in it:
 
 | Check | Covers |
 | --- | --- |
-| all four | `src/held-keys.ts`: `HeldKeys`, `clearOnFocusLoss`, `clearOnMetaRelease`; `src/key-dispatch.ts`: the release route |
+| all four | `src/held-keys.ts`: `HeldKeys`, `clearOnFocusLoss`, `clearOnMetaRelease`; `src/key-dispatch.ts`: the release route; `src/commands.ts`: `unboundChordKey` |
 | `physical-cleared-only-by-keyup` | `Game.releasePhysicalKey`, `ejectDown`, `loseEjectFocus` |
 
-**Sync commit: the merge of this skill's PR.** When `git log <sync>..HEAD -- src/held-keys.ts src/key-dispatch.ts` lists commits, or `src/main.ts` changes the methods named here, re-read them against the events table, rerun, and move the commit forward. `/maintain-formal-verification-skill` walks that.
+**Sync commit: the merge of this skill's PR.** When `git log <sync>..HEAD -- src/held-keys.ts src/key-dispatch.ts` lists commits, `src/commands.ts` changes `unboundChordKey`, or `src/main.ts` changes the methods named here, re-read them against the events table, rerun, and move the commit forward. `/maintain-formal-verification-skill` walks that.

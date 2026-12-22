@@ -12404,7 +12404,6 @@ class Game {
 		}
 		if (e.key === "Escape" && this.dismissRungNotice()) this.updateCockpit();
 		if (route.kind === "swallow") {
-			if (route.prevent) e.preventDefault();
 			return;
 		}
 		const requests =
@@ -12467,13 +12466,9 @@ class Game {
 				this.keysPhysicallyDown.press(flown, e.code);
 				return;
 			}
-			for (const id of resolveKey(this.bindings, {
-				key: route.key,
-				code: route.code,
-				alt: true,
-				view: this.view,
-			}))
-				this.command(id);
+			if (route.oneShot)
+				for (const id of resolveKey(this.bindings, { ...facts, alt: true }))
+					this.command(id);
 			return;
 		}
 		this.keys.press(route.key, e.code);

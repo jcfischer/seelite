@@ -690,7 +690,12 @@ describe("the pad and the chord are resolved through the layout", () => {
 			metaKey: false,
 			editable: false,
 		});
-		expect(route).toEqual({ kind: "chord", key: "q", code: "KeyQ" });
+		expect(route).toEqual({
+			kind: "chord",
+			key: "q",
+			code: "KeyQ",
+			oneShot: true,
+		});
 	});
 
 	test("every button the flight table binds reaches a command `command` handles", () => {

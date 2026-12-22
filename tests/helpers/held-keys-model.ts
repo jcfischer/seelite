@@ -65,6 +65,7 @@ export interface HeldKeysObserved {
 	readonly keyupStoppedByScreen: number;
 	readonly keyupLostUnfocused: number;
 	readonly repeatAfterClear: number;
+	readonly optionRepeatAfterClear: number;
 	readonly physicalKeptThroughClear: number;
 }
 
@@ -138,7 +139,10 @@ function keydown(run: Run, k: PhysicalKey, variant: Variant, repeat: boolean) {
 			: unboundChordKey(DEFAULT_BINDINGS, { ...route, view: "cockpit" });
 	if (key === null) return;
 	if (route.kind === "chord") run.seen.optionPress += 1;
-	if (repeat && run.cleared.has(key)) run.seen.repeatAfterClear += 1;
+	if (repeat && run.cleared.has(key)) {
+		run.seen.repeatAfterClear += 1;
+		if (route.kind === "chord") run.seen.optionRepeatAfterClear += 1;
+	}
 	run.keys.press(key, k.code);
 	if (run.physical !== run.keys) run.physical.press(key, k.code);
 	run.fresh.set(k.code, key);
@@ -172,7 +176,7 @@ function apply(run: Run, event: string, win: EventTarget, doc: ModelDocument) {
 		run.down.add(k.code);
 		keydown(run, k, run.meta ? "meta" : variant, false);
 	} else if (verb === "repeat" && k)
-		keydown(run, k, run.meta ? "meta" : "plain", true);
+		keydown(run, k, run.meta ? "meta" : variant, true);
 	else if (verb === "lose-up" && k) {
 		run.down.delete(k.code);
 		run.seen.keyupLostUnderMeta += 1;
@@ -229,6 +233,7 @@ function replay(path: readonly string[], wiring: HeldKeysWiring): Run {
 			keyupStoppedByScreen: 0,
 			keyupLostUnfocused: 0,
 			repeatAfterClear: 0,
+			optionRepeatAfterClear: 0,
 			physicalKeptThroughClear: 0,
 		},
 	};
@@ -240,7 +245,7 @@ function enabled(run: Run): string[] {
 	const events: string[] = [];
 	for (const k of KEYS)
 		if (run.down.has(k.code)) {
-			events.push(`repeat ${k.code}`);
+			for (const v of DOWN_VARIANTS) events.push(`repeat ${k.code} ${v}`);
 			if (run.meta) events.push(`lose-up ${k.code}`);
 			for (const v of UP_VARIANTS) events.push(`up ${k.code} ${v}`);
 		} else for (const v of DOWN_VARIANTS) events.push(`down ${k.code} ${v}`);
