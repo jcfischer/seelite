@@ -21,6 +21,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { fetchBundled } from "./bundle-fetch";
+import { addGantryTruss } from "./gantry-truss";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
@@ -230,6 +231,7 @@ export function createShipyardBuilder(
 	form: ShipyardForm,
 	template: THREE.Object3D,
 ) {
+	if (form === "a") addGantryTruss(template);
 	// The study's lamps are brighter than the game's exposure contract allows.
 	// Normalise once, keeping their relative strengths (as the Coriolis does).
 	const materials = new Set<THREE.MeshStandardMaterial>();

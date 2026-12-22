@@ -494,9 +494,9 @@ describe("station proxy budget (collision.md §9.1.11)", () => {
 		// 1 m sliver off a box changes how finely every tick is swept. Each
 		// figure is pinned, and it is the thinnest full extent in the set:
 		// - trade: the 32 m box in front of the +Z face that carries the collar;
-		// - shipyard: a fitted plate of the authored model, 0.7 m: its 0.5 m
-		//   minimum thickness and the packing's slack, the same on all three
-		//   (node #818; the procedural drum's lip was 28 m);
+		// - shipyard: the Gantry truss guardrails are 0.25 m thick.
+		//   Foundry and Slipway keep their 0.7 m fitted plates, including
+		//   the model packing allowance (node #818).
 		// - refinery: a fitted plate of the authored model, 0.8 m, the same on
 		//   all four (node #819; the procedural forms' figures were 17-46 m);
 		// - outpost: a fitted plate of the authored Salvage, 0.8 m, as the
@@ -514,7 +514,7 @@ describe("station proxy budget (collision.md §9.1.11)", () => {
 			"trade/c": 0.0008,
 			"trade/d": 0.0008,
 			"trade/e": 0.0008,
-			"shipyard/a": 0.0007,
+			"shipyard/a": 0.00025,
 			"shipyard/b": 0.0007,
 			"shipyard/c": 0.0007,
 			"refinery/a": 0.0008,
