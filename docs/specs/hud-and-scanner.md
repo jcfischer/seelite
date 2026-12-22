@@ -41,6 +41,27 @@ column of text.
 
 ## 1. Cockpit hierarchy and ownership
 
+The Courier A flight deck uses the remappable head controls. The defaults
+are 1 for port, 3 for starboard and 2 for forward. Back also leaves a
+focused page. The two outer displays return to their summaries in forward
+flight. The central radar remains a local scope.
+
+| Port, ship | Starboard, operations |
+| --- | --- |
+| Flight | Target |
+| Systems | Contacts |
+| Drive | Comms |
+| Tuning | Sweep, with a long-range scanner |
+| Commander | Galaxy Map |
+| Controls | Hold |
+| Guide | Journal |
+
+Select pages with the softkeys or tab controls. The chart keeps its own
+keyboard handling. The [status mapping](cockpit-text-surfaces.md#courier-a-in-flight)
+covers warnings and retained instrument readings. References below to left
+Navigation and right Flight describe the original cabin layout. In the
+Courier, Contacts and Comms are on starboard and Flight is on port.
+
 The cockpit is a target-primary cockpit: the selected target and its interaction state lead
 the flight view. The left panel owns Navigation and Communications; the right
 panel owns Flight and Drive. That split gives every future screen a home without

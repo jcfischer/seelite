@@ -1,0 +1,28 @@
+<div id="mfd-frame">
+<div id="mfd-alerts"></div>
+<div id="mfd-deck">
+<button id="port" class="mfd" aria-label="1 · Flight instruments">
+<span class="label"><b>1</b><strong id="flabel"></strong><span id="assist"></span></span>
+<span class="primary"><span id="speed"></span><span class="meter" id="throttle"></span></span>
+<span class="secondary"><span id="reference"></span><span id="inertial"></span></span>
+<span class="minor"><span>SHD <em id="shield"></em></span><span>HULL <em id="hull"></em></span><span>HEAT <em id="heat"></em></span></span>
+<span class="bottom"><span id="weapon"></span><span id="hail"></span></span>
+</button>
+<svg id="scope" viewBox="-230 -132 460 264" aria-label="Scanner with elevation stems">
+<g fill="none" stroke="currentColor" stroke-width="1" transform="scale(1 .75)">
+<ellipse rx="217" ry="112"/><ellipse rx="163" ry="84"/><ellipse rx="109" ry="56"/><ellipse rx="54" ry="28"/>
+<path d="M-225 0H225 M0 -123V119"/><path id="ticks"/>
+</g>
+<g id="tracks"></g><path fill="currentColor" d="M0 -11L8 8L0 4L-8 8Z"/>
+<text x="-203" y="-99" id="phase"></text><text x="203" y="-99" text-anchor="end" id="charge"></text>
+<text x="-203" y="114" id="scopeRange"></text><text x="203" y="114" text-anchor="end" id="contacts"></text>
+</svg>
+<button id="starboard" class="mfd" aria-label="3 · Target instruments">
+<span class="label"><b>3</b><strong>Target</strong><span id="kind"></span></span>
+<span class="primary"><span id="destination"></span><span id="distance"></span></span>
+<span class="secondary"><span id="eta"></span><span id="relativeSpeed"></span></span>
+<span class="minor"><span id="clearance"></span><span id="course"></span></span>
+<span class="bottom"><span id="cargo"></span><span id="fuel"></span></span>
+</button>
+</div>
+</div>

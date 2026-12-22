@@ -1,0 +1,613 @@
+import type { DirectorState } from "../docking-director";
+import { writeStatus } from "./status";
+import {
+	action,
+	courier,
+	curve,
+	dialValues,
+	instrumentPage,
+} from "./instruments";
+import type { CommandId } from "../commands";
+import type { CruiseParams } from "../cruise";
+import type { ScanConsoleReadout } from "../carrier-scan";
+import frame from "./deck.html?raw";
+import type { Dashboard } from "./model";
+import style from "./deck.css?inline";
+import { pages, step } from "./layout";
+import type { ScannerContact } from "../cockpit";
+import type { ShipCondition } from "../ship-condition";
+import { intoCameraFrame, type Quat } from "../hud";
+import type { Vec3 } from "../vec3";
+
+type Side = keyof typeof pages;
+type Reading = {
+	params: CruiseParams;
+	legal: string;
+	keys: string[];
+	used: number;
+	capacity: number;
+	scan: ScanConsoleReadout | null;
+	station: boolean;
+	fitted: boolean;
+	approach: DirectorState | null;
+	computer: boolean;
+	velocity: { title: string; speed: string; context: string };
+	assist: string;
+	charge: string;
+	regime: string;
+	throttle: number;
+	condition: ShipCondition;
+	heat: string;
+	weapon: string;
+	signals: string;
+	name: string;
+	kind: string;
+	distance: string;
+	eta: string;
+	rel: string;
+	berth: string;
+	cargo: string;
+	fuel: string;
+	course: string;
+	range: number;
+	contacts: ScannerContact[];
+	sweep: boolean;
+	direction: Vec3 | null;
+	orientation: Quat;
+	system: string;
+};
+const pc = (v: number, max: number) =>
+	Math.round((v * 100) / Math.max(1, max)) + "%";
+const html = (id: string) => document.getElementById(id)!;
+const fields = (keys: string[]) =>
+	keys
+		.map((k) => '<div class="m-row"><span>' + k + "</span><b></b></div>")
+		.join("");
+export class CourierDeck {
+	side: Side | null = null;
+	slot = 0;
+	sweep = false;
+	root: HTMLElement;
+	ui: HTMLElement;
+	private last = 0;
+	private rendered = "";
+	private select: (page: (typeof pages.left)[number] | null) => void;
+	private yaw = 0.44;
+	private part = 0;
+	private cursor = -1;
+	get ownsPanel() {
+		return (
+			!!this.side &&
+			(this.slot === 0 || (this.side === "left" && this.slot < 4))
+		);
+	}
+	private controls() {
+		return [
+			...this.ui.querySelectorAll<HTMLButtonElement>(
+				"article button:not([hidden],[disabled])",
+			),
+		];
+	}
+	focus(delta: number) {
+		const list = this.controls();
+		if (!list.length) return;
+		if (this.cursor < 0 && delta < 0) this.cursor = 0;
+		this.cursor = (this.cursor + delta + list.length) % list.length;
+		list[this.cursor]?.focus();
+	}
+	activate() {
+		if (
+			this.ui.contains(document.activeElement) &&
+			document.activeElement instanceof HTMLButtonElement
+		)
+			document.activeElement.click();
+		else this.controls()[this.cursor]?.click();
+	}
+	status(readings: Parameters<typeof writeStatus>[1], mining: boolean) {
+		writeStatus(html("mfd-alerts"), readings, true, mining);
+		if (this.side === "left" && this.slot === 1 && html("ship-status"))
+			writeStatus(html("ship-status"), readings, false);
+	}
+	constructor(
+		readonly dashboard: Dashboard,
+		select: CourierDeck["select"],
+		command: (id: CommandId) => void,
+	) {
+		this.select = select;
+		const sheet = document.createElement("style");
+		sheet.textContent = style;
+		document.head.append(sheet);
+		document.body.insertAdjacentHTML("beforeend", frame);
+		this.root = html("mfd-frame");
+		this.root.hidden = true;
+
+		this.ui = document.createElement("section");
+		this.ui.id = "mfd-ui";
+		this.ui.hidden = true;
+		this.ui.innerHTML =
+			'<header><strong></strong><div><button data-side="left">1 · Port</button> <button data-side="">2 · Forward</button> <button data-side="right">3 · Stbd</button></div><span></span></header><article></article><footer><span></span><span></span><span></span><button></button></footer><nav></nav>';
+		document.body.append(this.ui);
+		this.ui.onclick = (e) => {
+			const btn = (e.target as HTMLElement).closest("button");
+			if (!btn) return;
+			if (btn.dataset.command) return command(btn.dataset.command as CommandId);
+			if (btn.hasAttribute("data-turn")) {
+				this.yaw += Math.PI / 6;
+				return;
+			}
+			if (btn.dataset.part) {
+				this.part = Number(btn.dataset.part);
+				return;
+			}
+			if (btn.hasAttribute("data-map")) return this.open("right", 4);
+			if (!btn.hasAttribute("data-side") && !btn.hasAttribute("data-slot"))
+				return;
+			if (btn.dataset.side !== undefined)
+				this.open((btn.dataset.side || null) as Side | null);
+			else this.open(this.side, Number(btn.dataset.slot));
+		};
+		html("port").onclick = () => this.open("left");
+		html("starboard").onclick = () => this.open("right");
+		window.addEventListener("resize", () => this.pose());
+		this.pose();
+	}
+	private pose() {
+		const zoom = this.side !== null;
+		const x = this.side === "left" ? 368 : 1304;
+		const sx = innerWidth / 1672,
+			sy = Math.min(innerHeight / 1080, sx * 1.18);
+		const pos = zoom
+			? "translate(50vw,50vh) scale(" +
+				(innerWidth / 1672) * 3.12 +
+				"," +
+				(innerHeight / 941) * 3.12 +
+				") rotate(" +
+				(x === 368 ? 2 : -2) +
+				"deg) translate(-" +
+				x +
+				"px,-737px)"
+			: "translateY(" +
+				(innerHeight - 941 * sy) +
+				"px) scale(" +
+				sx +
+				"," +
+				sy +
+				")";
+		html("mfd-deck").style.transform = pos;
+		this.dashboard.moved();
+	}
+	open(side: Side | null, slot = 0) {
+		this.cursor = -1;
+		this.side = side;
+		this.slot = slot;
+		this.pose();
+		this.last = 0;
+		this.select(side ? pages[side][slot] : null);
+	}
+	cycle(delta: number) {
+		if (!this.side) return false;
+		this.open(this.side, step(this.side, this.slot, delta, this.sweep));
+		return true;
+	}
+	hide() {
+		if (this.root.hidden) return;
+		this.root.hidden = true;
+		this.ui.hidden = true;
+		this.side = null;
+		this.rendered = "";
+		delete document.body.dataset.mfd;
+		delete document.body.dataset.mfdPrimary;
+		this.pose();
+	}
+	draw(d: Reading) {
+		if (this.root.hidden) {
+			this.root.hidden = false;
+			this.dashboard.moved();
+		}
+		this.sweep = d.sweep;
+		const t = performance.now();
+		if (this.last && t - this.last < 50) return;
+		this.last = t;
+		this.ui.querySelectorAll("header button").forEach((el, i) => {
+			const label = d.keys[i] + " · " + ["Port", "Forward", "Stbd"][i];
+			if (el.textContent !== label) el.textContent = label;
+		});
+		for (const [i, id] of [
+			[0, "port"],
+			[2, "starboard"],
+		] as const) {
+			const label = html(id).querySelector("b")!;
+			if (label.textContent !== d.keys[i]) label.textContent = d.keys[i];
+		}
+		const c = d.condition;
+		const [reference, inertial = ""] = d.velocity.context.split(" · ");
+		const values: Record<string, string> = {
+			flabel: d.velocity.title,
+			speed: d.velocity.speed,
+			reference,
+			inertial: inertial.replace("INERTIAL", "INR"),
+			throttle: "THR " + Math.round(d.throttle * 100) + "%",
+			assist: "ASSIST " + d.assist,
+			phase: d.regime,
+			charge: "CHG " + d.charge,
+			shield: pc(Math.min(c.fore, c.aft), c.shieldMax),
+			hull: pc(c.hull, c.hullMax),
+			heat: d.heat,
+			weapon: d.weapon,
+			hail: d.signals === "NONE" ? "COMMS" : d.signals,
+			kind: d.kind,
+			destination: d.name,
+			distance: d.distance,
+			eta: "ETA " + d.eta,
+			relativeSpeed: d.rel,
+			clearance: d.berth,
+			course: d.course,
+			cargo: d.cargo,
+			fuel: d.fuel,
+			scopeRange: d.range.toLocaleString("en-US") + " KM",
+			contacts: d.contacts.length + " TRACKS",
+		};
+		for (const [key, value] of Object.entries(values)) {
+			const el = html(key);
+			if (el.textContent !== value) el.textContent = value;
+		}
+		html("throttle").style.setProperty("--level", values.throttle.slice(4));
+		const tracks = d.contacts
+			.map((p) => {
+				const x = (p.baseXPercent - 50) * 4.8,
+					y = (p.baseYPercent - 50) * 2.35;
+				const h = Math.max(-91 - y, Math.min(91 - y, p.tipOffsetPx * 0.8));
+				const size = p.selected ? 7 : 4;
+				return (
+					'<g transform="translate(' +
+					x +
+					" " +
+					y +
+					')" stroke="' +
+					(p.selected ? "#fff3b4" : "#8edcff") +
+					'" fill="none" stroke-width="2"><path d="M-4 0H4 M0 0V' +
+					h +
+					'"/><rect transform="translate(0 ' +
+					h +
+					') rotate(45)" x="-' +
+					size +
+					'" y="-' +
+					size +
+					'" width="' +
+					size * 2 +
+					'" height="' +
+					size * 2 +
+					'"/></g>'
+				);
+			})
+			.join("");
+		if (tracks !== this.tracks) {
+			html("tracks").innerHTML = tracks;
+			this.tracks = tracks;
+		}
+		this.detail(d, values);
+	}
+	private tracks = "";
+	private decorate(title: string, d: Reading) {
+		const panel = document.querySelector<HTMLElement>(
+			'#live-cockpit .lc-panel[data-active="true"] .lc-panel-body',
+		);
+		if (!panel) return;
+		const rail = panel.querySelector(".lc-rail");
+		if (title === "Contacts" && rail && panel.querySelector(".lc-nav-list")) {
+			let plot = rail.querySelector("svg");
+			if (!plot) {
+				plot = html("scope").cloneNode(true) as unknown as SVGSVGElement;
+				plot.removeAttribute("id");
+				plot.querySelectorAll("[id]").forEach((el) => {
+					el.removeAttribute("id");
+				});
+				plot.querySelectorAll("text").forEach((el) => el.remove());
+				rail.append(plot);
+			}
+			const group = plot.querySelector("g+g")!;
+			if (group.innerHTML !== html("tracks").innerHTML)
+				group.innerHTML = this.tracks;
+		}
+		if (title === "Hold" && panel.classList.contains("lc-hold-body")) {
+			let meter = panel.querySelector("meter");
+			if (!meter) {
+				meter = document.createElement("meter");
+				meter.setAttribute("aria-label", "Cargo capacity");
+				panel.prepend(meter);
+			}
+			meter.max = d.capacity;
+			meter.value = d.used;
+		}
+		if (title === "Comms" && rail && panel.querySelector("[data-live-hails]")) {
+			const labels = rail.querySelectorAll("span");
+			labels[0].textContent = d.berth;
+			labels[2].textContent = d.legal;
+		}
+		if (
+			title === "Controls" &&
+			panel.classList.contains("lc-controls") &&
+			!panel.querySelector(".deck-filter")
+		) {
+			const input = document.createElement("input");
+			input.className = "deck-filter";
+			input.type = "search";
+			input.placeholder = "Find control or binding";
+			input.onkeydown = (e) => {
+				e.stopPropagation();
+				if (e.key === "Escape") {
+					input.value = "";
+					input.blur();
+					filter();
+				}
+			};
+			const filter = () =>
+				panel
+					.querySelectorAll<HTMLElement>(".lc-controls-row")
+					.forEach(
+						(row) =>
+							(row.style.display = row.textContent
+								?.toLowerCase()
+								.includes(input.value.toLowerCase())
+								? ""
+								: "none"),
+					);
+			input.oninput = filter;
+			panel.prepend(input);
+		}
+	}
+	private detail(d: Reading, v: Record<string, string>) {
+		const side = this.side;
+		const key = [side, this.slot, d.sweep].join("/");
+		const changed = this.rendered !== key;
+		this.rendered = key;
+		if (!side) {
+			if (changed) {
+				delete document.body.dataset.mfd;
+				delete document.body.dataset.mfdPrimary;
+				this.ui.hidden = true;
+			}
+			return;
+		}
+		const left = side === "left";
+		const primary = this.ownsPanel;
+		const title = pages[side][this.slot].title;
+		const article = this.ui.querySelector("article")!;
+		const footer = this.ui.querySelector("footer")!;
+		if (changed) {
+			document.body.dataset.mfd = side;
+			document.body.toggleAttribute("data-mfd-primary", primary);
+			this.ui.hidden = false;
+			this.ui.querySelector("strong")!.textContent =
+				pages[side][this.slot].title + " / " + (left ? "Ship" : "Operations");
+			this.ui.querySelector("nav")!.innerHTML = pages[side]
+				.map(
+					(p, i) =>
+						'<button data-slot="' +
+						i +
+						'" aria-current="' +
+						(this.slot === i) +
+						'" ' +
+						(p.left === "Sweep" && !d.sweep ? "disabled" : "") +
+						">" +
+						p.title +
+						"</button>",
+				)
+				.join("");
+			const choice = [
+				[1, 0, 3, 2, 0, 6, 5],
+				[1, 0, 0, 1, 1, 6, 5],
+			][left ? 0 : 1][this.slot];
+			const btn = footer.querySelector("button")!;
+			btn.dataset.slot = String(choice);
+			btn.textContent = pages[side][choice].title + " ›";
+			article.hidden = !primary;
+			article.scrollTop = 0;
+			if (primary && this.slot !== 0) article.innerHTML = instrumentPage(title);
+			else if (primary) {
+				article.innerHTML =
+					"<section><small></small><h2></h2>" +
+					fields(
+						left
+							? [
+									"Reference",
+									"Inertial",
+									"Throttle",
+									"Assist",
+									"Fuel",
+									"Weapons",
+								]
+							: ["Range", "ETA", "Relative speed", "Docking", "Hold", "System"],
+					) +
+					"</section><section>" +
+					(left
+						? "<small>Ship condition</small>" +
+							["Fore shield", "Aft shield", "Hull", "Energy bank", "Heat"]
+								.map(
+									(n) =>
+										'<div class="m-row"><span>' +
+										n +
+										'</span><meter min="0" max="100"></meter><b></b></div>',
+								)
+								.join("")
+						: '<svg viewBox="-165 -135 330 270"><g stroke="#457e70" fill="none"><circle r="110"/><circle r="72"/><circle r="36"/><path d="M-127 0H127M0 -127V127"/></g><g stroke="#ffcb71" stroke-width="2"><line/><circle r="6" fill="#ffcb71"/></g></svg><center></center>') +
+					"</section>";
+				article
+					.querySelector("section")!
+					.insertAdjacentHTML(
+						"beforeend",
+						left
+							? action("fly.assist", "Assist") +
+									" " +
+									action("fly.cruise", "Cruise")
+							: action("fight.faceTarget", "Face target") +
+									" " +
+									action("dock.clearance", "Clearance") +
+									" " +
+									action("dock.computer", "Dock"),
+					);
+				if (!left)
+					article
+						.querySelector("section+section")!
+						.insertAdjacentHTML("beforeend", '<div id="scan-data"></div>');
+			}
+		}
+		this.ui.querySelector("header span")!.textContent = d.system;
+		const items = [
+			d.name + " · " + d.distance,
+			d.velocity.speed,
+			"HULL " + v.hull + " · HEAT " + v.heat,
+		];
+		footer
+			.querySelectorAll("span")
+			.forEach((el, i) => (el.textContent = items[i]));
+		if (!primary) {
+			this.decorate(title, d);
+			return;
+		}
+		if (title === "Systems") {
+			const c = d.condition;
+			html("ship-condition").textContent =
+				"FORE " +
+				pc(c.fore, c.shieldMax) +
+				" · AFT " +
+				pc(c.aft, c.shieldMax) +
+				" · HULL " +
+				v.hull +
+				" · BANK " +
+				pc(c.energy, c.energyMax) +
+				" · HEAT " +
+				v.heat;
+			const svg = article.querySelector("svg")!;
+			const key = this.yaw + "/" + this.part;
+			if (svg.dataset.pose !== key) {
+				svg.dataset.pose = key;
+				svg.innerHTML = courier(this.yaw, this.part);
+			}
+			article
+				.querySelectorAll("[data-part]")
+				.forEach((el, i) =>
+					el.setAttribute("aria-current", String(this.part === i)),
+				);
+			article.querySelector("[data-part-value]")!.textContent = [
+				d.regime + " · " + d.charge,
+				d.weapon + " · HEAT " + d.heat,
+				v.speed + " · ASSIST " + d.assist,
+				"HULL " + v.hull + " · SHIELD " + v.shield,
+			][this.part];
+			return;
+		}
+		if (title === "Drive" || title === "Tuning") {
+			const values = dialValues(d.params);
+			const data =
+				title === "Drive"
+					? [
+							d.regime,
+							d.charge,
+							d.fuel,
+							d.course,
+							values[1],
+							values[2],
+							values[5],
+						]
+					: values;
+			article.querySelectorAll("output").forEach((el, i) => {
+				if (el.value !== data[i]) el.value = data[i];
+			});
+			const line = article.querySelector("polyline");
+			if (line && line.dataset.params !== values.join()) {
+				line.dataset.params = values.join();
+				line.setAttribute("points", curve(d.params));
+			}
+			return;
+		}
+		if (!left) {
+			const scan = d.scan;
+			const info = html("scan-data");
+			info.textContent = scan
+				? [
+						scan.name,
+						scan.registry,
+						scan.standing,
+						"HELD " + scan.manifest,
+						"READ " + scan.age,
+					].join(" · ")
+				: d.course;
+			const dock = article.querySelector<HTMLButtonElement>(
+				'[data-command="dock.computer"]',
+			)!;
+			dock.hidden = (!d.station || !d.fitted) && !d.computer;
+			dock.textContent = d.computer ? "Disengage" : "Auto dock";
+			article.querySelector<HTMLButtonElement>(
+				'[data-command="dock.clearance"]',
+			)!.hidden = !d.station;
+		}
+
+		article.querySelector("small")!.textContent = left ? v.flabel : v.kind;
+		article.querySelector("h2")!.textContent = left ? v.speed : v.destination;
+		const c = d.condition;
+		const data = left
+			? [
+					v.reference,
+					v.inertial || "—",
+					v.throttle.slice(4),
+					d.assist,
+					d.fuel.replace("FUEL ", ""),
+					d.weapon,
+					pc(c.fore, c.shieldMax),
+					pc(c.aft, c.shieldMax),
+					v.hull,
+					pc(c.energy, c.energyMax),
+					v.heat,
+				]
+			: [
+					d.distance,
+					d.eta,
+					d.rel.replace("REL ", "") || "—",
+					d.berth,
+					d.cargo.replace("HOLD ", ""),
+					d.system,
+				];
+		article
+			.querySelectorAll("b")
+			.forEach((el, i) => (el.textContent = data[i]));
+		article
+			.querySelectorAll("meter")
+			.forEach((el, i) => (el.value = parseFloat(data[i + 6]) || 0));
+		if (!left) {
+			const a = d.approach;
+			const direction = a
+				? { x: -a.axisOut.x, y: -a.axisOut.y, z: -a.axisOut.z }
+				: d.direction;
+			const dir = direction && intoCameraFrame(direction, d.orientation);
+			if (a) {
+				article.querySelector("small")!.textContent =
+					"Docking approach · " + a.clearanceKind;
+				const roll =
+					a.rollSignedDeg === null ? "—" : a.rollSignedDeg.toFixed(1) + "°";
+				html("scan-data").textContent =
+					"Corridor " +
+					a.axis.position.deg.toFixed(1) +
+					"° · Roll " +
+					roll +
+					" · " +
+					d.berth;
+			}
+			const angle = dir
+				? (Math.acos(Math.min(1, Math.max(-1, -dir.z))) * 180) / Math.PI
+				: 0;
+			const scale = dir
+				? Math.min(110, angle * 2) / (Math.hypot(dir.x, dir.y) || 1)
+				: 0;
+			const x = dir ? dir.x * scale : 0,
+				y = dir ? -dir.y * scale : 0;
+			article.querySelector("line")!.setAttribute("x2", String(x));
+			article.querySelector("line")!.setAttribute("y2", String(y));
+			article.querySelector("g+g circle")!.setAttribute("cx", String(x));
+			article.querySelector("g+g circle")!.setAttribute("cy", String(y));
+			article.querySelector("center")!.textContent = dir
+				? angle.toFixed(1) + (a ? "° TO ENTRY AXIS" : "° OFF NOSE")
+				: "SELECT CONTACT";
+		}
+	}
+}

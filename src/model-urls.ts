@@ -200,3 +200,7 @@ export const RAMPART_DREADNOUGHT_GLB_URL = new URL(
 	"./models/rampart-dreadnought.glb",
 	import.meta.url,
 ).href;
+export const COURIER_DECK_GLB_URL = new URL(
+	"./models/courier-deck.glb",
+	import.meta.url,
+).href;

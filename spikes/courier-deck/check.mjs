@@ -1,0 +1,136 @@
+import { chromium } from "playwright";
+import { gameUrl } from "../../scripts/lib/game-url.mjs";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({
+	args: [
+		"--disable-gpu",
+		"--use-angle=swiftshader",
+		"--enable-unsafe-swiftshader",
+	],
+});
+const page = await browser.newPage({ viewport: { width: 1120, height: 700 } });
+const errors = [];
+page.setDefaultTimeout(25000);
+page.on("pageerror", (e) => {
+	errors.push(e.message);
+	console.log(e.stack?.slice(0, 420));
+});
+page.on("console", (msg) => {
+	if (msg.type() === "error") console.log(msg.text().slice(0, 210));
+});
+const snap = async (name) => {
+	await page.waitForTimeout(650);
+	console.log(
+		name,
+		await page.evaluate(() => [
+			window.__seelite?.frames,
+			window.__seelite?.flownHull,
+			window.__seelite?.headLook,
+			document.body.dataset.mfd,
+			document.querySelector("#mfd-ui strong")?.textContent,
+			document.querySelector("#speed")?.textContent,
+		]),
+	);
+	await page.screenshot({
+		path: "/tmp/built-courier-" + name + ".png",
+		timeout: 20000,
+	});
+};
+try {
+	await page.goto(
+		gameUrl("http://127.0.0.1:5260", {
+			seed: 42,
+			system: 4,
+			"no-save": true,
+			"coriolis-start": "approach",
+			"models-full": false,
+		}),
+		{ waitUntil: "domcontentloaded" },
+	);
+	await page.waitForFunction(
+		() =>
+			window.__seelite?.frames > 1 &&
+			document.querySelector("#mfd-frame:not([hidden])"),
+		null,
+		{ timeout: 95000 },
+	);
+	if (process.argv.includes("--status")) {
+		await page.keyboard.press("1");
+		await page.keyboard.press("ArrowRight");
+		await page.locator("#ship-condition").waitFor();
+		await snap("systems");
+		assert.match(await page.locator("#ship-status").innerText(), /CHARGE/);
+		await page.keyboard.press("3");
+		await page.locator('[data-command="dock.clearance"]').click();
+		await snap("clearance");
+		assert.match(await page.locator("#mfd-alerts").innerText(), /CLEARED/);
+		const berth = await page.evaluate(
+			() => window.__seelite.dockingSnapshot().berthId,
+		);
+		assert.ok(berth);
+		assert.equal(await page.locator("#clearance").textContent(), berth);
+		assert.ok(
+			(await page.locator("#mfd-ui article").textContent()).includes(berth),
+		);
+		console.log("Reserved berth", berth);
+		await page.evaluate(async () => {
+			const { migrateEquipment, equipmentNames } = await import(
+				"/src/loadout.ts"
+			);
+			const { LONG_RANGE_SCANNER } = await import("/src/market.ts");
+			const g = window.__seelite;
+			g.commander.loadout = migrateEquipment(g.commander.hull, [
+				...equipmentNames(g.commander.loadout),
+				LONG_RANGE_SCANNER,
+			]).loadout;
+		});
+		await page.locator("#mfd-ui nav button").nth(3).click();
+		await page.locator("[data-live-sweep-action]").click();
+		await snap("sweep");
+	} else {
+		await snap("forward");
+		await page.keyboard.press("1");
+		await snap("flight");
+		for (const i of [1, 2, 3, 4, 5, 6]) {
+			await page.locator("#mfd-ui nav button").nth(i).click();
+			await snap("port" + i);
+			if (i === 1) assert.ok(await page.locator("#ship-status").innerText());
+			if (i === 3) {
+				const out = page.locator("#mfd-ui output").first();
+				const before = await out.innerText();
+				await page.locator('[data-command="tune.exponentUp"]').click();
+				await page.waitForFunction(
+					(value) => document.querySelector("#mfd-ui output").value !== value,
+					before,
+				);
+				await page.locator('[data-command="tune.reset"]').click();
+			}
+		}
+		await page.keyboard.press("3");
+		await snap("target");
+		await page.locator("#mfd-ui nav button").nth(1).click();
+		await snap("contacts");
+		for (const i of [2, 3, 4, 5, 6]) {
+			const btn = page.locator("#mfd-ui nav button").nth(i);
+			if (await btn.isDisabled()) {
+				console.log("unfitted", i);
+				continue;
+			}
+			await btn.click();
+			await snap("stbd" + i);
+		}
+	}
+	await page.keyboard.press("2");
+	await page.keyboard.down("Shift");
+	await page.waitForTimeout(1050);
+	await page.keyboard.up("Shift");
+	await snap("return");
+	assert.equal(await page.evaluate(() => window.__seelite.headLook), "forward");
+	assert.deepEqual(errors, []);
+} catch (e) {
+	console.log(String(e));
+	await snap("error");
+	throw e;
+} finally {
+	await browser.close();
+}

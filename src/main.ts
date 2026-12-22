@@ -2746,6 +2746,27 @@ class Game {
 	private frameField: FieldPlan | null = null;
 	/** View-local head direction. It does not change the ship's orientation. */
 	headLook: HeadLook = "forward";
+	private mfd?: import("./courier-deck/deck").CourierDeck;
+	private get courierDeckActive() {
+		return (
+			!!this.mfd &&
+			this.flownHull === "courier" &&
+			this.view === "cockpit" &&
+			!this.cabinHidden &&
+			!this.photoMode &&
+			!this.deathSequence &&
+			this.dock.phase !== "docked" &&
+			!this.openingActive
+		);
+	}
+	private turnMfd(side: "left" | "right") {
+		if (this.courierDeckActive) this.mfd!.open(side);
+		else this.setHeadLook(side);
+	}
+	private stepMfd(delta: number) {
+		if (!this.courierDeckActive || !this.mfd!.cycle(delta))
+			this.liveCockpit.stepTab(delta);
+	}
 	private rightTab: RightTab = "Flight";
 	/** The right tab `?` replaced when it opened the Controls tab, restored when
 	 *  it closes it (#370 D3). `null` when there is nothing to restore. */
@@ -5027,6 +5048,26 @@ class Game {
 		this.sizeOverlay();
 		this.hud = document.getElementById("hud") as HTMLElement;
 		registerFittingPreview();
+		if (!this.postcardViewer) {
+			void import("./courier-deck/index")
+				.then(async ({ CourierDeck, loadDeck }) => {
+					const dashboard = await loadDeck();
+					this.cabinScene.add(dashboard.mesh);
+					this.mfd = new CourierDeck(
+						dashboard,
+						(page) => {
+							if (page?.left) this.leftTab = page.left;
+							if (page?.right) this.rightTab = page.right;
+							if (!page) this.setHeadLook("forward");
+							else this.setHeadLook(page.left ? "left" : "right");
+						},
+						(id) => this.command(id),
+					);
+				})
+				.catch((error) =>
+					console.warn("Using the original Courier instruments", error),
+				);
+		}
 		this.liveCockpit = new LiveCockpit({
 			/**
 			 * A `Controls` row opens the rebind modal on it (#381 S4).
@@ -5079,6 +5120,10 @@ class Game {
 				this.updateCockpit();
 			},
 			onLeftTab: (tab) => {
+				if (this.courierDeckActive && tab === "Galaxy Map") {
+					this.mfd!.open("right", 4);
+					return;
+				}
 				this.leftTab = tab;
 				this.consolePress(true);
 				this.updateCockpit();
@@ -6291,7 +6336,9 @@ class Game {
 	 *  shadow caster and the AO target all read (#651). */
 	private get drawsCabin() {
 		const visible = this.view === "cockpit" && !this.cabinHidden;
-		return visible && this.deathSequence?.beat !== "dark";
+		return (
+			visible && !this.courierDeckActive && this.deathSequence?.beat !== "dark"
+		);
 	}
 	/** The one sun that may cast this frame (#201, #651). */
 	private get shadowSun(): THREE.DirectionalLight | null {
@@ -12181,10 +12228,11 @@ class Game {
 			return;
 		}
 		if (intents.focusDelta !== 0) this.stepConsoleFocus(intents.focusDelta);
-		if (intents.tabDelta !== 0) this.liveCockpit.stepTab(intents.tabDelta);
+		if (intents.tabDelta !== 0) this.stepMfd(intents.tabDelta);
 		// The console acts on its own rows and refuses the chart's, which are
 		// drawn inside the same panel and belong to a handle it does not hold.
-		if (intents.activate && !this.liveCockpit.activateFocus())
+		if (intents.activate && this.mfd?.ownsPanel) this.mfd.activate();
+		else if (intents.activate && !this.liveCockpit.activateFocus())
 			this.activateChartRow(this.liveCockpit.focusedElement());
 		this.runPadPresses(intents.buttons, context);
 	}
@@ -12467,8 +12515,11 @@ class Game {
 		if (route.kind === "swallow") {
 			return;
 		}
+		const deck = this.courierDeckActive ? this.mfd : null;
 		const requests =
-			this.view === "cockpit" && this.liveCockpit?.requestsSurfaceOpen();
+			this.view === "cockpit" &&
+			(this.liveCockpit?.requestsSurfaceOpen() ||
+				(deck?.side && !(deck.side === "right" && deck.slot === 4)));
 		if (
 			requests &&
 			route.kind === "key" &&
@@ -12600,7 +12651,7 @@ class Game {
 			// chase view one. `2` was one case with an `else` for the same
 			// reason and is two commands here, which is what #369 D4 says it is.
 			case "view.headPort":
-				this.setHeadLook("left");
+				this.turnMfd("left");
 				return;
 			case "view.headForward":
 				this.setHeadLook("forward");
@@ -12610,7 +12661,7 @@ class Game {
 				this.leg.chaseOrbit = ORBIT_ASTERN;
 				return;
 			case "view.headStarboard":
-				this.setHeadLook("right");
+				this.turnMfd("right");
 				return;
 			case "view.seatSwap":
 				if (this.cabinId === "miner")
@@ -12660,6 +12711,12 @@ class Game {
 			// #377, the principal's ruling: `F1` beside `?`. A bare key with no
 			// Shift in it, so it does not move the throttle on the way in.
 			case "view.reference": {
+				if (this.courierDeckActive) {
+					if (this.mfd?.side === "left" && this.mfd.slot === 5)
+						this.mfd.open(null);
+					else this.mfd!.open("left", 5);
+					return;
+				}
 				// #370 D3: the Controls tab, by head-look. `controlsKeyMove` owns the
 				// law, including the abstentions: silent outside the cockpit view,
 				// which `1` and `3` share, and silent while docked, which they do
@@ -12836,13 +12893,14 @@ class Game {
 		if (id !== "panel.activate" && target instanceof HTMLElement) target.blur();
 		switch (id) {
 			case "panel.activate":
-				this.liveCockpit.activateKeyboardFocus(target);
+				if (this.mfd?.ownsPanel) this.mfd.activate();
+				else this.liveCockpit.activateKeyboardFocus(target);
 				return;
 			case "panel.tabPrevious":
-				this.liveCockpit.stepTab(-1);
+				this.stepMfd(-1);
 				return;
 			case "panel.tabNext":
-				this.liveCockpit.stepTab(1);
+				this.stepMfd(1);
 				return;
 			case "panel.cursorUp":
 				this.stepConsoleFocus(-1);
@@ -13240,6 +13298,10 @@ class Game {
 	 * drawn surface, so any way a console gets drawn gets it.
 	 */
 	setHeadLook(headLook: HeadLook) {
+		if (headLook === "forward" && this.mfd?.side) {
+			this.mfd.open(null);
+			return;
+		}
 		this.headLook = headLook;
 		this.updateCockpit();
 	}
@@ -14267,10 +14329,7 @@ class Game {
 		// The berth this ship holds **at this station** — `null` at any other,
 		// which is what keeps the three fields below from asking one station's
 		// catalogue for another station's address.
-		const heldBerth =
-			this.dock.stationId === target
-				? (this.dock.berthId ?? state.berthId)
-				: state.berthId;
+		const heldBerth = this.heldBerthAt(target, state.berthId);
 		const full = this.flownFullCondition();
 		return {
 			stationId: target,
@@ -17205,6 +17264,10 @@ class Game {
 	/** Walk the console cursor, and tick when it lands on another row (#546).
 	 *  Every cursor path goes through here, so none can forget the tick. */
 	private stepConsoleFocus(delta: number) {
+		if (this.mfd?.ownsPanel) {
+			this.mfd.focus(delta);
+			return;
+		}
 		if (this.liveCockpit.stepFocus(delta)) this.consoleFocus("pad");
 	}
 
@@ -19290,10 +19353,19 @@ class Game {
 		// there, on the near layer when it is not. That is the principal's
 		// ruling; the cabin's own corners were 22.5% of a `cockpit-arrival`
 		// frame and the near layer's share of it was small (#241).
-		this.cabinPass.enabled = this.cockpit.mesh.visible;
+		if (this.mfd) {
+			const dashboard = this.mfd.dashboard;
+			dashboard.mesh.visible = this.courierDeckActive;
+			if (dashboard.mesh.visible)
+				dashboard.draw(
+					this.cabinCamera,
+					this.mfd.root.querySelector<HTMLElement>("#mfd-deck")!,
+				);
+		}
+		this.cabinPass.enabled =
+			this.cockpit.mesh.visible || this.courierDeckActive;
 		this.updateCabinPlanetshine();
-		if (this.cockpit.mesh.visible)
-			this.aimAo(this.cabinScene, this.cabinCamera);
+		if (this.cabinPass.enabled) this.aimAo(this.cabinScene, this.cabinCamera);
 		else this.aimAo(this.nearScene, this.nearCamera);
 		// After the cameras are aimed, so the rift's lens sits on the rift in
 		// this frame rather than the last one.
@@ -19763,7 +19835,12 @@ class Game {
 				performance.now() - renderStartedAt,
 			);
 		this.drawMarkers(camPos);
-		this.cockpit.text.flush();
+		if (this.courierDeckActive)
+			this.mfd!.status(
+				this.cockpit.text.readings,
+				this.minedT > 0 || this.fragments.some((f) => f.ore),
+			);
+		else this.cockpit.text.flush();
 		this.frames++;
 	}
 
@@ -20163,12 +20240,10 @@ class Game {
 			const q = orbitRotation(this.leg.chaseOrbit);
 			this.headRotation.set(q.x, q.y, q.z, q.w);
 		} else {
-			const yaw =
-				this.headLook === "left"
-					? Math.PI / 2.7
-					: this.headLook === "right"
-						? -Math.PI / 2.7
-						: 0;
+			const direction = this.courierDeckActive ? "forward" : this.headLook;
+			const yaw = { forward: 0, left: Math.PI / 2.7, right: -Math.PI / 2.7 }[
+				direction
+			];
 			this.headRotation.setFromAxisAngle(HEAD_AXIS, yaw);
 		}
 		return this.viewRotation.copy(this.orientation).multiply(this.headRotation);
@@ -20401,7 +20476,13 @@ class Game {
 		return out;
 	}
 
+	private heldBerthAt(stationId: string, reservation: string | null) {
+		return this.dock.stationId === stationId
+			? (this.dock.berthId ?? reservation)
+			: reservation;
+	}
 	private updateCockpit() {
+		if (this.mfd && !this.courierDeckActive) this.mfd.hide();
 		if (this.deathSequence) {
 			this.liveCockpit.setVisible(false);
 			return;
@@ -20427,6 +20508,75 @@ class Game {
 		// whether a Local run is posted (#408). Station control's log is written
 		// here, once, before the panel reads it.
 		const requests = this.requestsView(dockContext, hold);
+		if (this.courierDeckActive) {
+			const cells = this.floorCells();
+			const scan = this.scanReadout(target);
+			const cue = courseCue(this.courseCueState());
+			const eta = this.etaCache === null ? "CALC" : duration(this.etaCache);
+			const director =
+				this.mfd!.side === "right" && this.mfd!.slot === 0
+					? this.directorState()
+					: null;
+			const berth =
+				target?.kind === "station"
+					? this.heldBerthAt(
+							target.id,
+							this.dockingStates.get(target.id)?.berthId ?? null,
+						)
+					: this.dock.berthId;
+			this.mfd!.draw({
+				approach:
+					director && director.stationId === this.targetId ? director : null,
+				fitted: this.hasDockingComputer,
+				params: this.cruiseParams,
+				scan: this.scanConsoleRow(scan),
+				station: target?.kind === "station",
+				computer: this.dockingComputer.engaged,
+				used: hold.usedT,
+				capacity: hold.capacityT,
+				keys: [
+					boundNames(this.bindings, "view.headPort", onKeyboard)[0] ??
+						spoken(this.bindings, "view.headPort"),
+					boundNames(this.bindings, "view.headForward", onKeyboard)[0] ??
+						spoken(this.bindings, "view.headForward"),
+					boundNames(this.bindings, "view.headStarboard", onKeyboard)[0] ??
+						spoken(this.bindings, "view.headStarboard"),
+				],
+				legal: this.legalStanding(),
+				velocity,
+				assist: floorCellValue(cells, "ASSIST"),
+				charge: floorCellValue(cells, "CHARGE"),
+				regime: floorCellValue(cells, "MODE"),
+				condition: this.condition,
+				throttle: this.leg.throttle,
+				heat: duelConsoleReadout(this.condition).heat,
+				weapon: this.armedFireGroup.label(this.fireGroups),
+				signals: this.hailRailValue(),
+				name:
+					scan.actor === undefined
+						? (target?.name ?? "NO TARGET")
+						: this.drawnName(scan.actor),
+				kind:
+					target?.kind === "rock"
+						? this.surveyDesignation(target.id)
+						: targetDesignation(target, scan.designation),
+				distance: target ? range(targetKm) : "",
+				eta: target ? eta : "—",
+				rel: target ? relativeLabel(this.targetRelativeKms(), "") : "",
+				berth:
+					berth ??
+					(this.dock.phase === "flying" ? "NO BERTH" : this.dock.phase),
+				course: cue?.value ?? this.legalStanding(),
+				cargo: "HOLD " + hold.usedT + " / " + hold.capacityT + " t",
+				fuel: "FUEL " + this.commander.fuelLy.toFixed(1) + " LY",
+				range: this.scannerRangeKm,
+				contacts: this.scannerContacts,
+				sweep: !!this.systemSweepPanel()?.fitted,
+				direction: this.targetDirection(),
+				orientation: this.orientation,
+				system: this.world.system.record.name,
+			});
+		}
 		const firstDayFacts = this.firstDayFacts(requests.offers);
 		this.noteFirstDayStep(firstDayFacts);
 		this.liveCockpit.update({
@@ -22010,7 +22160,10 @@ class Game {
 			clearance: spoken(this.bindings, "dock.clearance"),
 			computer: spoken(this.bindings, "dock.computer"),
 			cruise: spoken(this.bindings, "fly.cruise"),
-			navigation: spoken(this.bindings, "view.headPort"),
+			navigation: spoken(
+				this.bindings,
+				this.courierDeckActive ? "view.headStarboard" : "view.headPort",
+			),
 			forward: spoken(this.bindings, "view.headForward"),
 			face: spoken(this.bindings, "fight.faceTarget"),
 		};
