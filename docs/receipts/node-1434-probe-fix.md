@@ -22,4 +22,7 @@ it. These are two focused probe runs, not a full browser-suite pass. The focused
 headless run passed 44 tests across the clue, request-view and beacon-view files.
 The full `npm test` run passed 9,270 tests across 557 files with no failures.
 Typecheck, probe formatting and probe lint passed. The chained mutation command
-required a clean committed checkout, so its actual execution follows this commit.
+required a clean committed checkout. After committing the correction,
+`MUTATION_CONCURRENCY=4 npm run test:mutation:changed` passed: six files, 280
+mutants, zero survivors. Browser modules were skipped by the runner's existing
+policy. This final receipt update changes prose only.
