@@ -86,6 +86,19 @@ version 15 refuses a pressure row without the strength key, a strength on any
 other row, a `null` strength beside the cruise lanes, and a recorded strength
 beside system space.
 
+## Damaged beacon — node #1517
+
+A completed sweep of the system where the missing freighter was lost, before its
+wreck is identified, records one `beacon` reading. Its region is a distance band
+from a named body, saved as observed, never a position. It follows the ledger's
+rules: identification and world changes leave it ageing, and the next completed
+sweep of the system replaces it. The shipment lead records the same sweep as its
+own clue, so identification resolves the lead and not the reading.
+
+Save schema 24 admits the `beacon` kind and its `beacon-area` region. Older
+versions refuse them. A version 23 save with a swept beacon clue gains no reading
+until the next sweep.
+
 ## Save
 
 Save schema 11 adds a required sweep ledger, empty or populated. Versions 2–10

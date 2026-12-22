@@ -1,9 +1,9 @@
 /** Read-only cockpit projection of dated system sensor provenance. */
 import { targetAgeLabel } from "./display-contact";
 import { generateGalaxy } from "./galaxy";
-import { generateContents } from "./system";
+import { generateContents, placeBodies } from "./system";
 import type { SweepPanel } from "./live-cockpit";
-import type { ShipmentLead } from "./missing-shipment-clues";
+import { bandFrom } from "./missing-shipment-clues";
 import {
 	SWEEP_CHARGE_S,
 	SWEEP_STALE_S,
@@ -19,6 +19,7 @@ export const SWEEP_KIND_LABEL: Record<SweepReading["kind"], string> = {
 	wreck: "Salvage wreck signal",
 	pressure: "Raider pressure",
 	field: "Rare asteroid field signal",
+	beacon: "Damaged beacon signal",
 };
 /** A pressure row names its strength in words and never in digits (node #769).
  * A row from a save older than strengths says so rather than guessing. */
@@ -50,6 +51,13 @@ export function sweepRegionLabel(row: SweepReading, worldSeed: number): string {
 		return `${record.name} · unsettled system space`;
 	if (row.region.kind === "cruise-lanes")
 		return `${record.name} · cruise lanes`;
+	if (row.region.kind === "beacon-area") {
+		const { anchorId } = row.region;
+		const anchor = placeBodies(generateContents(record), 0).find(
+			(b) => b.id === anchorId,
+		);
+		return `Damaged beacon area, ${bandFrom(row.region, anchor?.name ?? anchorId)}`;
+	}
 	const { stationId } = row.region;
 	const station = generateContents(record).stations.find(
 		(s) => s.id === stationId,
@@ -94,26 +102,9 @@ export function sweepPanel(
 		visible: boolean;
 		charge: SweepCharge | null;
 		status: string;
-		beacon?: ShipmentLead | null;
 	},
 ): SweepPanel {
 	const remaining = sweepRemainingS(context.charge, now);
-	const lead =
-		context.visible && context.beacon?.system === context.systemIndex
-			? context.beacon
-			: null;
-	const swept = lead?.sources.find((s) => s.channel === "sweep");
-	const beaconRows =
-		lead && swept
-			? [
-					{
-						id: "shipment:beacon",
-						label: "Damaged beacon signal",
-						region: lead.region,
-						age: sweepAge({ observedAt: swept.atS }, now),
-					},
-				]
-			: [];
 	return {
 		fitted: context.fitted,
 		refusal: sweepRefusal(context),
@@ -123,7 +114,6 @@ export function sweepPanel(
 				? `CHARGING · ${remaining}s remaining · runs without holding`
 				: context.status,
 		rows: [
-			...beaconRows,
 			// Stryker disable next-line ArrayDeclaration: the filter below drops any stand-in element
 			...(context.visible ? readings : [])
 				.filter(

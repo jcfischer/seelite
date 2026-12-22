@@ -53,9 +53,7 @@ try {
 		for (let i = 0; i < n; i++) g.step(seconds / n);
 		g.updateCockpit();
 	});
-	const beacon = beaconPage.locator(
-		'[data-live-sweep-region="shipment:beacon"]',
-	);
+	const beacon = beaconPage.locator('[data-live-sweep-region$=":beacon"]');
 	const beaconText = await beacon.innerText();
 	check(
 		"the sweep reads a damaged beacon with its source, age and a distance band",
