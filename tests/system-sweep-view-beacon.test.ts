@@ -97,6 +97,7 @@ test("a version 23 save cannot carry a beacon reading", () => {
 
 test.each([
 	["another subject", { id: `sweep:0:${system}:other` }],
+	["another galaxy's id", { id: `sweep:1:${system}:beacon` }],
 	["another region kind", { region: { kind: "system-space" } }],
 ])("a beacon reading with %s is refused", (_, change) => {
 	expect(() =>
