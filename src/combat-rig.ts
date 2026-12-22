@@ -388,13 +388,13 @@ const RIG_ORIGIN = new THREE.Vector3();
 const RIG_ATTITUDE = new THREE.Matrix4();
 
 /** The rig's tracer: its two fixed ports to the sightline above centre. */
-const RIG_TRACER = tracerStrokes(
-	[
+const RIG_TRACER = {
+	ports: [
 		{ x: 0.24, y: 0.64 },
 		{ x: 0.76, y: 0.64 },
 	],
-	{ x: 0.5, y: 0.46 },
-);
+	aim: { x: 0.5, y: 0.46 },
+};
 const NO_STROKES: readonly BeamStroke[] = [];
 
 export class CombatPrototypeRig {
@@ -907,8 +907,10 @@ export class CombatPrototypeRig {
 	 * glass line, which the authored cabin's dash reaches above; in the frame,
 	 * the cabin's own fittings hide it.
 	 */
-	tracerStrokes(view: CombatView): readonly BeamStroke[] {
-		return this.beamShown(view) ? RIG_TRACER : NO_STROKES;
+	tracerStrokes(view: CombatView, t: number): readonly BeamStroke[] {
+		return this.beamShown(view)
+			? tracerStrokes(RIG_TRACER.ports, RIG_TRACER.aim, t)
+			: NO_STROKES;
 	}
 
 	/**
