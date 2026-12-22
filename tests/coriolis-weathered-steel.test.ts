@@ -28,7 +28,10 @@ function fixture() {
 		mesh.name = name;
 		template.add(mesh);
 	}
-	const sharedGraphite = template.children[0] as THREE.Mesh;
+	const sharedGraphite = template.children[0] as THREE.Mesh<
+		THREE.BoxGeometry,
+		THREE.MeshStandardMaterial
+	>;
 	const copy = sharedGraphite.clone();
 	copy.name = "second-graphite-mesh";
 	template.add(copy);
