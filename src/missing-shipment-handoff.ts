@@ -220,7 +220,6 @@ export class ShipmentHandoverQueue {
 		return this.writing;
 	}
 
-	/** The pod to hand over now, or null. Leaving the berth forgets the tries. */
 	nextRescue(
 		world: WorldState,
 		port: ShipmentPort | null,
