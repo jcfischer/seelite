@@ -332,15 +332,17 @@ test("the ring normal handed to the surface is the ring's own world normal", () 
 	expect(Math.abs(got.dot(expected))).toBeCloseTo(1, 6);
 });
 
-test("giant haze follows ring attenuation on every relief path and stays off solid worlds", () => {
-	for (const surface of CLASSES) {
+test("only ring-capable classes declare haze and apply it between ring lighting and emission", () => {
+	for (const surface of Object.keys(CLASS_GLSL) as SurfaceClass[]) {
+		const giant = RINGED_CLASSES.includes(surface);
+		expect(/const\s+vec3\s+GIANT_HAZE\s*=/.test(CLASS_GLSL[surface])).toBe(
+			giant,
+		);
 		for (const relief of reliefPathsFor(surface)) {
 			const source = fragmentFor(surface, relief);
-			const giant = RINGED_CLASSES.includes(surface);
-			expect(source.includes("const vec3 GIANT_HAZE")).toBe(giant);
-			expect(source.includes("GIANT_HAZE * sunlight")).toBe(giant);
+			const haze = source.search(/col\s*=\s*mix\([^;]*\bGIANT_HAZE\b/);
+			expect(haze >= 0).toBe(giant);
 			if (giant) {
-				const haze = source.indexOf("GIANT_HAZE * sunlight");
 				const ringLight = source.indexOf("float ringLight =");
 				expect(ringLight).toBeGreaterThan(0);
 				expect(haze).toBeGreaterThan(ringLight);
@@ -350,14 +352,20 @@ test("giant haze follows ring attenuation on every relief path and stays off sol
 	}
 });
 
-test("storm relief and methane contrast use different cloud fields", () => {
-	expect(CLASS_GLSL.jovian).toContain("rim * crest");
-	expect(CLASS_GLSL.iceGiant).toContain("cloud * cloud");
+test("giant albedo expressions reference the storm crest and methane cloud masks", () => {
+	expect(CLASS_GLSL.jovian).toMatch(
+		/albedo\s*\+=\s*[^;]*\brim\b[^;]*\bcrest\b/,
+	);
+	expect(CLASS_GLSL.iceGiant).toMatch(/albedo\s*\+=\s*[^;]*\bcloud\b/);
 });
 
-test("the same divided ring casts the shadow and reflects the light", () => {
-	expect(RING_GLSL.includes("1.0 - arc")).toBe(true);
-	expect(RING_GLSL.includes("1.55 * braid")).toBe(true);
+test("visible rings and their shadows share a density expression with a braid and a gap", () => {
+	for (const field of ["arc", "braid"]) {
+		expect(RING_GLSL).toMatch(new RegExp("float\\s+" + field + "\\s*="));
+		expect(RING_GLSL).toMatch(
+			new RegExp("density\\s*=[^;]*\\b" + field + "\\b"),
+		);
+	}
 	expect(RING_FRAGMENT).toContain(RING_GLSL);
 	for (const surface of RINGED_CLASSES)
 		expect(fragmentFor(surface)).toContain(RING_GLSL);

@@ -798,12 +798,12 @@ void ringSample(float r, out float density, out float grain) {
   float t = (r - innerR) / (outerR - innerR);
   // Gaps are resonances, so they are narrow and sharp; the material between
   // them varies smoothly. One field for each.
-  grain = fbm4(vec3(t * 34.0 + seedOffset, 2.3, 7.1));
+  float rawGrain = fbm4(vec3(t * 34.0 + seedOffset, 2.3, 7.1));
   float gap = smoothstep(0.02, 0.0, abs(fbm3(vec3(t * 7.0 + seedOffset, 5.0, 1.0)) - 0.5));
   float arc = 1.0 - smoothstep(0.012, 0.024, abs(t - 0.67));
-  float braid = 0.87 + 0.13 * cos(174.0 * t + grain * 4.0);
+  float braid = 0.87 + 0.13 * cos(174.0 * t + rawGrain * 4.0);
   float core = smoothstep(0.12, 0.27, t) * (1.0 - smoothstep(0.58, 0.64, t));
-  grain = clamp(grain * 0.9 + 0.3 * core, 0.0, 1.0);
+  grain = clamp(rawGrain * 0.9 + 0.3 * core, 0.0, 1.0);
   density = min(1.0, grain * 1.55 * braid) * (1.0 - arc) * (1.0 - gap * 0.82)
           * smoothstep(0.0, 0.10, t) * smoothstep(1.0, 0.86, t);
 }
