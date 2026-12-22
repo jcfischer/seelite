@@ -83,31 +83,46 @@ describe("the combat laser's light", () => {
 	});
 });
 
-test("in chase the wide end is at the pilot's own ship for both beams", () => {
-	const widths = (draw: (ctx: CanvasRenderingContext2D) => void) => {
-		const points: { x: number; y: number }[] = [];
-		const stops: number[] = [];
-		const at = (x: number, y: number) => points.push({ x, y });
-		draw({
-			save() {},
-			restore() {},
-			beginPath() {},
-			closePath() {},
-			fill() {},
-			moveTo: at,
-			lineTo: at,
-			createLinearGradient: () => ({
-				addColorStop: (s: number) => stops.push(s),
-			}),
-		} as unknown as CanvasRenderingContext2D);
-		const span = (x: number) => {
-			const ys = points.filter((p) => p.x === x).map((p) => p.y);
-			return Math.max(...ys) - Math.min(...ys);
-		};
-		return { ship: span(0), away: span(100), stops };
+const ship = { x: 0, y: 0 };
+const away = { x: 100, y: 0 };
+
+const widths = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+	const points: { x: number; y: number }[] = [];
+	const stops: number[] = [];
+	let atShip = 0;
+	const at = (x: number, y: number) => points.push({ x, y });
+	draw({
+		save() {},
+		restore() {},
+		beginPath() {},
+		closePath() {},
+		fill() {},
+		moveTo: at,
+		lineTo: at,
+		createLinearGradient: () => ({
+			addColorStop: (s: number, rgba: string) => {
+				stops.push(s);
+				if (s === 0) atShip = Number(rgba.split(",")[3].replace(")", ""));
+			},
+		}),
+	} as unknown as CanvasRenderingContext2D);
+	const span = (x: number) => {
+		const ys = points.filter((p) => p.x === x).map((p) => p.y);
+		return Math.max(...ys) - Math.min(...ys);
 	};
-	const ship = { x: 0, y: 0 };
-	const away = { x: 100, y: 0 };
+	return { ship: span(0), away: span(100), stops, atShip };
+};
+
+test("in chase a crest reaches the ship as the raider's pulses arrive, and has left it as the player's go out", () => {
+	const t = 0.05;
+	const mine = widths((ctx) =>
+		drawTracerSegments(ctx, [{ from: ship, to: away }], t),
+	);
+	const theirs = widths((ctx) => drawEnemyBeam(ctx, away, ship, t));
+	expect(theirs.atShip).toBeGreaterThan(1.5 * mine.atShip);
+});
+
+test("in chase the wide end is at the pilot's own ship for both beams", () => {
 	for (const { ship: near, away: far, stops } of [
 		widths((ctx) => drawTracerSegments(ctx, [{ from: ship, to: away }], 0)),
 		widths((ctx) => drawEnemyBeam(ctx, away, ship, 0)),

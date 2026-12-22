@@ -55,7 +55,7 @@ export interface LaserStroke {
  * The player's beam colour, in linear working space.
  *
  * **The beam is tone-mapped now, so its colour is chosen through ACES.** On
- * the overlay it was `TRACER_COLOUR`, a display-space cyan; in the frame it
+ * the overlay it was `PLAYER_LASER_INK.beam`, a display-space cyan; in the frame it
  * goes through the output stage's ACES filmic curve at exposure 1
  * (`LIGHT_RIG.quality`, both rows). That curve desaturates, and the overlay's
  * cyan itself is out of its reach: carried in as plain linear it would display
@@ -71,7 +71,7 @@ export const PLAYER_BEAM_ALPHA = 0.98;
 export const PLAYER_BEAM_WIDTH_PX = 7;
 
 /**
- * The raider's beam colour, in linear working space: `ENEMY_BEAM_COLOUR`'s
+ * The raider's beam colour, in linear working space: `RAIDER_LASER_INK.beam`'s
  * (255, 140, 90) carried back through the same ACES curve, which reaches it
  * (luminance 0.405, under the bloom threshold).
  */
