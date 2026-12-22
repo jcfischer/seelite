@@ -732,6 +732,107 @@ try {
 		"the Equipment SELL press removes the fitting and credits its sale",
 		sale.items.length === 0 && sale.credits > credits,
 	);
+
+	await page.goto(gameUrl(origin, { seed: 47, system: 2 }));
+	await bootedGame(page);
+	const shipment = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { reserveMissingShipment, advanceTo, identifyMissingShipment } =
+			await import("/src/world-state.ts");
+		const { buildHaulerPlans } = await import("/src/inter-system-traffic.ts");
+		const { generateContents } = await import("/src/system.ts");
+		const { advanceSystem } = await import("/src/sim.ts");
+		const { tetherPose } = await import("/src/derelict.ts");
+		const { newCommander, commanderHold } = await import(
+			"/src/station-commerce.ts"
+		);
+		const { custodyTonnesAboard } = await import(
+			"/src/missing-shipment-hold.ts"
+		);
+		const { serializeSave, parseSave, newCommanderRecord } = await import(
+			"/src/save-envelope.ts"
+		);
+		g.clockHeld = true;
+		g.assist = false;
+		g.throttle = 0;
+		const roster = buildHaulerPlans(
+			g.world.galaxy,
+			g.world.system.record.index,
+			(i) => generateContents(g.world.galaxy.systems[i]),
+		).map((p) => p.actor);
+		let world = reserveMissingShipment(
+			g.commerceWorld,
+			g.world.system.record,
+			roster,
+		);
+		const at =
+			world.galaxies[g.world.galaxy.index].missingShipment.binding.lossAtS + 60;
+		world = identifyMissingShipment(
+			advanceTo(world, at),
+			g.world.galaxy.index,
+			at,
+			"visual identification",
+		);
+		g.world.gameTime = at;
+		advanceSystem(g.world.system, at);
+		g.adoptWorld(world);
+		const capacity = commanderHold(g.commander, 0).capacityT;
+		g.commander = { ...newCommander("courier"), cargo: { Food: capacity } };
+		const approach = (index) => {
+			const c = tetherPose(g.lostWreck().pose, index);
+			const gear = g.flownCapacity();
+			g.world.ship.pos = { ...c.pos, x: c.pos.x + gear.scoopRadiusKm * 1.2 };
+			g.world.ship.vel = { ...c.vel, x: c.vel.x - gear.scoopSpeedKms / 2 };
+			for (let n = 0; n < 180; n++) g.step(1 / 60);
+		};
+		approach(0);
+		const refused =
+			g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment.items.pod
+				.state;
+		g.commander = { ...g.commander, cargo: { Food: capacity - 1 } };
+		approach(0);
+		approach(1);
+		approach(2);
+		const loaded = parseSave(
+			serializeSave({
+				world: g.commerceWorld,
+				commander: {
+					...newCommanderRecord("courier", {
+						systemIndex: g.world.system.record.index,
+					}),
+					state: g.commander,
+					requests: g.requests,
+				},
+			}),
+		);
+		g.commander = loaded.commander.state;
+		g.requests = loaded.commander.requests;
+		g.adoptWorld(loaded.world);
+		const hold = commanderHold(
+			g.commander,
+			custodyTonnesAboard(g.requests, g.commerceWorld),
+		);
+		return {
+			refused,
+			states: Object.values(
+				g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment.items,
+			).map((i) => i.state),
+			hold,
+			left: g.lostWreck().row.containers.map((c) => c.left),
+			cargo: g.commander.cargo,
+		};
+	});
+	check(
+		"missing shipment refuses a full hold then recovers only what fits",
+		shipment.refused === "wreck" &&
+			shipment.states.join() === "held,wreck,held",
+	);
+	check(
+		"reload retains one entrusted tonne and the remaining tether",
+		shipment.hold.usedT === shipment.hold.capacityT &&
+			shipment.cargo.Food === shipment.hold.capacityT - 1 &&
+			shipment.left.join() === "0,1,0",
+	);
 	await browser.close();
 	exit();
 } catch (error) {

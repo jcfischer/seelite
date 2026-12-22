@@ -60,20 +60,22 @@ export function scoopWreckContainer({
 		return unchanged(
 			`Hold full: ${freeT} t free; ${item.left} t ${item.id} must be recovered whole.`,
 		);
-	const recovery = entrusted
-		? { tonnes: item.left, commander }
-		: item.kind === "good"
-			? recoverWreckCargo(commander, item.id, item.left, entrustedT)
-			: {
-					tonnes: item.left,
-					commander: {
-						...commander,
-						recoveredFittings: [
-							...(commander.recoveredFittings ?? []),
-							{ id: item.id, tonnes: item.left, ...item.fitting },
-						],
-					},
-				};
+	let recovery: { tonnes: number; commander: CommanderState };
+	if (entrusted) recovery = { tonnes: item.left, commander };
+	else if (item.kind === "good")
+		recovery = recoverWreckCargo(commander, item.id, item.left, entrustedT);
+	else
+		recovery = {
+			tonnes: item.left,
+			commander: {
+				...commander,
+				recoveredFittings: [
+					...(commander.recoveredFittings ?? []),
+					{ id: item.id, tonnes: item.left, ...item.fitting },
+				],
+			},
+		};
+
 	const took = recovery.tonnes;
 	if (took <= 0)
 		return unchanged(

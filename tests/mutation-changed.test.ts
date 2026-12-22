@@ -32,6 +32,30 @@ const mutationJob = () => {
 };
 
 describe("changed-line mutation selection", () => {
+	test("custody integration tests supplement same-stem tests without side-effect imports", () => {
+		const paths = [
+			"src/hold.ts",
+			"src/holdings.ts",
+			"src/requests.ts",
+			"tests/hold.test.ts",
+			"tests/holdings.test.ts",
+			"tests/requests.test.ts",
+			"tests/missing-shipment-pickup.test.ts",
+		];
+		const index = moduleIndex(
+			new Map(paths.map((path) => [path, readFileSync(path, "utf8")])),
+		);
+		for (const source of paths.slice(0, 3)) {
+			expect(testsFor(source, index)).toContain(
+				"tests/missing-shipment-pickup.test.ts",
+			);
+		}
+		for (const path of paths.slice(3, 6)) {
+			expect(readFileSync(path, "utf8")).not.toContain(
+				'import "./missing-shipment-pickup.test"',
+			);
+		}
+	});
 	test("field-collision selects its fast same-stem file instead of the flight timing rows", () => {
 		const paths = [
 			"src/field-collision.ts",

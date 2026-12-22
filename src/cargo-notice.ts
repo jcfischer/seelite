@@ -21,6 +21,7 @@ export const SCOOP_NOTICE_S = 2.4;
 
 /** One scoop attempt, as both lines below and the call site describe it. */
 export interface ScoopEvent {
+	data?: boolean;
 	unit?: "t" | "kg" | "g";
 	commodity: string;
 	tonnes: number;
@@ -60,6 +61,7 @@ export function scoopNotice(input: ScoopEvent): string {
 	const good = input.commodity.toUpperCase();
 	if (!input.accepted)
 		return `HOLD FULL${input.freeT === undefined ? "" : "  " + input.freeT + " t FREE"}  ${good} LEFT IN SPACE`;
+	if (input.data) return `SCOOPED  ${good}`;
 	const left = input.leftT ? `  ${input.leftT} ${input.unit ?? "t"} LEFT` : "";
 	return `SCOOPED  ${input.tonnes} ${input.unit ?? "t"} ${good}${left}`;
 }
@@ -74,6 +76,7 @@ export function scoopNotice(input: ScoopEvent): string {
 export function scoopExit(input: ScoopEvent): string {
 	if (!input.accepted && input.refusal) return input.refusal.toLowerCase();
 	if (!input.accepted) return "hold full: canister left in space";
+	if (input.data) return `recovered ${input.commodity}`;
 	const left = input.leftT
 		? `, ${input.leftT} ${input.unit ?? "t"} left in the canister`
 		: "";

@@ -145,3 +145,14 @@ test("the docking computer's key without one is refused on the scoop row", () =>
 	expect(refusal).toContain("text: NO_DOCKING_COMPUTER_TEXT");
 	expect(refusal).toContain("left: SCOOP_NOTICE_S");
 });
+
+test("a recovered recorder is acknowledged as data without a cargo tonnage", () => {
+	const event = {
+		commodity: "Flight recorder",
+		tonnes: 0,
+		accepted: true,
+		data: true,
+	};
+	expect(scoopNotice(event)).toBe("SCOOPED  FLIGHT RECORDER");
+	expect(scoopExit(event)).toBe("recovered Flight recorder");
+});

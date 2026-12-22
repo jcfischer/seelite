@@ -1,3 +1,4 @@
+import { custodyTonnesAboard } from "./missing-shipment-hold";
 /**
  * The refinery's market price for one quote, and the one submit path that can
  * be re-run over a checkpoint snapshot (node #1195).
@@ -29,7 +30,6 @@ import {
 	marketStationOf,
 } from "./market";
 import { oreGood } from "./ore-goods";
-import { entrustedTonnesAboard } from "./requests";
 import type { CommanderRecord } from "./save-envelope";
 import { commanderHold } from "./station-commerce";
 import { generateContents } from "./system";
@@ -95,7 +95,7 @@ export function refineryQuoteAt(
 	const gameTimeMin = at / 60;
 	const hold = commanderHold(
 		envelope.commander.state,
-		entrustedTonnesAboard(envelope.commander.requests),
+		custodyTonnesAboard(envelope.commander.requests, envelope.world),
 	);
 	const deficit = readDeficit(
 		envelope.world.galaxies[galaxyIndex].deficits,
@@ -182,11 +182,12 @@ export function submitRefineryEnvelope(
 export function collectionRoomUnits(
 	commander: CommanderRecord,
 	product: string,
+	world?: import("./world-state").WorldState,
 ): number {
 	if (commodity(product).unit !== "t") return Number.POSITIVE_INFINITY;
 	const hold = commanderHold(
 		commander.state,
-		entrustedTonnesAboard(commander.requests),
+		custodyTonnesAboard(commander.requests, world),
 	);
 	return Math.max(0, Math.floor(hold.capacityT - hold.usedT));
 }
@@ -213,7 +214,7 @@ export function collectRefineryEnvelope(
 		account: accountOf(envelope.commander.state),
 		queue,
 		product,
-		roomUnits: collectionRoomUnits(envelope.commander, product),
+		roomUnits: collectionRoomUnits(envelope.commander, product, envelope.world),
 	});
 	if (!collected.ok) return collected;
 	return {

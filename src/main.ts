@@ -1,3 +1,4 @@
+import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { poseMatchesBinding } from "./missing-shipment";
 import {
 	missingShipmentReading,
@@ -1341,12 +1342,7 @@ import {
 	type PostcardRecipe,
 	type PostcardScene,
 } from "./postcard";
-import {
-	emptyRequests,
-	entrustedTonnesAboard,
-	isRunning,
-	settledAt,
-} from "./requests";
+import { emptyRequests, isRunning, settledAt } from "./requests";
 import type { RequestsView } from "./requests-view";
 import {
 	hasHeldSaveFault,
@@ -2911,7 +2907,7 @@ class Game {
 		return flownMassT(
 			this.flownHull,
 			this.commander,
-			entrustedTonnesAboard(this.requests),
+			custodyTonnesAboard(this.requests, this.commerceWorld),
 		);
 	}
 
@@ -9543,7 +9539,10 @@ class Game {
 	private minedHold(): { usedT: number; capacityT: number } {
 		return (
 			commanderOreBay(this.commander) ??
-			commanderHold(this.commander, entrustedTonnesAboard(this.requests))
+			commanderHold(
+				this.commander,
+				custodyTonnesAboard(this.requests, this.commerceWorld),
+			)
 		);
 	}
 
@@ -16043,7 +16042,7 @@ class Game {
 	private stepDerelictScoops() {
 		if (this.leg.regime === "cruise" || this.dock.phase !== "flying") return;
 		const gear = this.flownCapacity();
-		for (const { key, row, pose } of this.derelictsAt())
+		for (const { key, row, pose } of this.wrecksInScene())
 			for (let i = 0; i < row.containers.length; i++) {
 				const container = tetherPose(pose, i);
 				const bankE = this.condition.energy;
@@ -16064,12 +16063,12 @@ class Game {
 				this.adoptHoldings(outcome);
 				const tried = outcome.signals.wreckScoop;
 				if (!tried) continue;
-				if (tried.tonnes > 0) this.spendScoopCharge();
+				if (tried.tonnes > 0 || tried.data) this.spendScoopCharge();
 				const event = {
 					...tried,
 					// Notice dedupe key only; the wreck stays on its persisted row.
 					canisterId: key + ":" + row.instanceOrdinal + ":" + i,
-					accepted: tried.tonnes > 0,
+					accepted: tried.tonnes > 0 || !!tried.data,
 				};
 				const next = nextScoopNotice(this.leg.scoop, event);
 				this.leg.scoop = next.notice;
@@ -20273,7 +20272,7 @@ class Game {
 		const dockContext = this.dockedStationContext();
 		// One projection per update, read by the Hold page (#445) and by the
 		// request board's Deliver control (#446).
-		const hold = holdSummary(this.commander, this.requests);
+		const hold = holdSummary(this.commander, this.requests, this.commerceWorld);
 		// One board per update: the console draws it and the first day asks it
 		// whether a Local run is posted (#408). Station control's log is written
 		// here, once, before the panel reads it.
@@ -20407,7 +20406,7 @@ class Game {
 	 */
 	private requestsView(
 		context = this.dockedStationContext(),
-		hold = holdSummary(this.commander, this.requests),
+		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
 		if (context) {
 			// **Bound once per visit, not per frame.** A binder is pure, so a
@@ -20846,7 +20845,7 @@ class Game {
 		// One projection for the whole console (#443) — see the key below for
 		// why it is built before the memo is consulted. Built first now because
 		// the market's HELD column reads it too.
-		const hold = holdSummary(this.commander, this.requests);
+		const hold = holdSummary(this.commander, this.requests, this.commerceWorld);
 		const readMarket = () =>
 			stationMarketScreen({
 				station: market,
@@ -20864,7 +20863,7 @@ class Game {
 				// agree about whether a Large Cargo Bay counts.
 				holdT: commanderHold(
 					this.commander,
-					entrustedTonnesAboard(this.requests),
+					custodyTonnesAboard(this.requests, this.commerceWorld),
 				).capacityT,
 				displayTL: this.world.system.record.displayTL,
 			});
@@ -21088,7 +21087,8 @@ class Game {
 				kind: "dock",
 				arc: this.arcPlay(
 					stationOf(this.world.system, id),
-					holdSummary(this.commander, this.requests).capacityT,
+					holdSummary(this.commander, this.requests, this.commerceWorld)
+						.capacityT,
 				),
 				galaxyIndex: this.world.system.record.galaxy,
 				station,
@@ -22159,7 +22159,7 @@ class Game {
 			economy: context.economy,
 			gameTimeMin: context.gameTimeMin,
 			displayTL: this.world.system.record.displayTL,
-			entrustedT: entrustedTonnesAboard(this.requests),
+			entrustedT: custodyTonnesAboard(this.requests, this.commerceWorld),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
 			commitPending:
@@ -22235,7 +22235,11 @@ class Game {
 			// `?? "invalid-quantity"` this replaced was a default arm in all but
 			// name — it would have printed "That is not a quantity." over a full
 			// hold, which is #443's own failure one turn later.
-			const hold = holdSummary(this.commander, this.requests);
+			const hold = holdSummary(
+				this.commander,
+				this.requests,
+				this.commerceWorld,
+			);
 			this.stationConsoleMessage = refusalSentence(result.reason, {
 				freeT: hold.freeT,
 				capacityT: hold.capacityT,

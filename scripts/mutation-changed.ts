@@ -211,7 +211,20 @@ export function testsFor(
 		return name.startsWith(`${stem}.`) || name.startsWith(`${stem}-`);
 	});
 	const nearest = found.filter(({ depth }) => depth === found[0]?.depth);
-	return (colocated.length ? colocated : nearest)
+	const supplements: Record<string, string[]> = {
+		"src/hold.ts": ["tests/missing-shipment-pickup.test.ts"],
+		"src/holdings.ts": ["tests/missing-shipment-pickup.test.ts"],
+		"src/requests.ts": ["tests/missing-shipment-pickup.test.ts"],
+	};
+	const extra = found.filter(({ file }) => supplements[source]?.includes(file));
+	return [
+		...new Map(
+			[...extra, ...(colocated.length ? colocated : nearest)].map((entry) => [
+				entry.file,
+				entry,
+			]),
+		).values(),
+	]
 		.map(({ file }) => file)
 		.sort((a, b) => a.length - b.length || a.localeCompare(b))
 		.slice(0, MAX_TEST_FILES);
