@@ -399,12 +399,17 @@ describe("identity and versions (#948 D6)", () => {
 	});
 
 	test("the module is headless: it imports no renderer and nothing that saves", () => {
+		const geology = readFileSync("src/rock-geology.ts", "utf8");
+		expect([...geology.matchAll(/from "([^"]+)"/g)].map((m) => m[1])).toEqual([
+			"./rng",
+		]);
 		const src = readFileSync("src/asteroid-field.ts", "utf8");
 		const imports = [...src.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
 		expect(imports.sort()).toEqual([
 			"./domains",
 			"./galaxy",
 			"./rng",
+			"./rock-geology",
 			"./system",
 			"./units",
 			"./vec3",
