@@ -10,7 +10,7 @@ Reports in the cockpit Journal offer a market comparison at trade rung 1, a
 beacon interpretation at exploration rung 1, and damage reconstruction at combat
 rung 1 after flown identification. The action handler rechecks the banked record
 and incident identity. Pending credit grants nothing. No job access, prices,
-Bounty, hostility, flight model or saved schema changes.
+payouts, hostility, flight model or saved schema changes.
 
 Default: Market quotes are session observations of the visible docked Market,
 because the existing save has no historical market-quote domain. Each quote names
@@ -96,8 +96,8 @@ Default: Use the first recorded report or relay observation for origin provenanc
 because that observation already owns the source and timestamp.
 
 The optional cache, quote-capture and galaxy/name-lookup suggestions are deferred:
-they require runtime lifecycle and cache-invalidation verification beyond this
-provenance repair. The optional report-type separation and action-renderer
+they require verification of runtime Operational condition and cache invalidation
+beyond this provenance repair. The optional report-type separation and action-renderer
 extraction are also deferred: they change structure without changing the faulty
 result, and existing clue-only rendering callers would need migration. No
 performance improvement is claimed.
@@ -128,9 +128,9 @@ Live cockpit's first isolated rerun timed out at the narrow combat startup wait
 (`scripts/probe-live-cockpit.mjs:1250`, `/tmp/node-1435-r1-live-alone.log`);
 its second timed out at the earlier combat startup wait (line 970,
 `/tmp/node-1435-r1-live-final.log`). Both followed passing desktop cockpit
-assertions. The identical probe passed on an archive of `origin/main` at
+assertions. The identical probe passed on a source snapshot of `origin/main` at
 `75f6581467b7e757f0569a937a47601fb949824c` in 130 seconds
-(`/tmp/node-1435-r1-live-base.log`). That archive reused only the unchanged
+(`/tmp/node-1435-r1-live-base.log`). That snapshot reused only the unchanged
 public assets and dependencies. No branch was switched, and no browser assertion
 or timing window was changed.
 
@@ -140,3 +140,11 @@ remains unresolved; the base comparison does not establish a base failure and
 this receipt does not classify live cockpit as a proven machine flake. No
 quarantine or waiver was added. Principal visual approval and the supervisor's
 review remain required.
+
+## Sage round 2 repair
+
+The trade gate and result now share one origin-observation lookup. The career
+tests share one typed shipment-patch fixture for approached and resolved cases,
+with the existing assertions and snapshots preserved. The receipt now uses
+“payouts”, “Operational condition” and “source snapshot” for the intended senses.
+All five round 2 findings are addressed; no gameplay default changed.

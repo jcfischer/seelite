@@ -5,6 +5,7 @@ import {
 	bandFrom,
 	beaconArea,
 } from "./missing-shipment-clues";
+import type { MissingShipmentRow } from "./missing-shipment-state";
 import { anchorFor } from "./missing-shipment-wreck";
 import { generateGalaxy } from "./galaxy";
 import { makeSystem } from "./sim";
@@ -45,6 +46,9 @@ const LABELS: Record<Ladder, string> = {
 	combat: "Reconstruct attack direction",
 };
 
+const originObservation = (row: MissingShipmentRow) =>
+	row.observations.find((o) => o.channel === "report" || o.channel === "relay");
+
 function actions(input: ShipmentInvestigationInput): ShipmentCareerAction[] {
 	const { world, galaxy, system, ladders } = input;
 	const row = world.galaxies[galaxy].missingShipment!;
@@ -55,12 +59,7 @@ function actions(input: ShipmentInvestigationInput): ShipmentCareerAction[] {
 			reason = `Requires banked ${career} rung ${SHIPMENT_CAREER_RUNG}.`;
 		else if (system !== row.binding.system)
 			reason = "Return to the incident system.";
-		else if (
-			career === "trade" &&
-			!row.observations.some(
-				(o) => o.channel === "report" || o.channel === "relay",
-			)
-		)
+		else if (career === "trade" && !originObservation(row))
 			reason = "Obtain the refinery report first.";
 		else if (
 			career === "exploration" &&
@@ -86,9 +85,7 @@ function resultText(input: ShipmentInvestigationInput, career: Ladder): string {
 		world.gameTime,
 	);
 	const origin = sys.bodies.find((body) => body.id === b.from)!.name;
-	const observation = row.observations.find(
-		(o) => o.channel === "report" || o.channel === "relay",
-	)!;
+	const observation = originObservation(row)!;
 	const provenance = `source: ${observation.source}, ${Math.floor(world.gameTime - observation.atS)}s old`;
 	const quote = input.quotes
 		.filter(

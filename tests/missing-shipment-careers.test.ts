@@ -1,3 +1,4 @@
+import type { MissingShipmentRow } from "../src/missing-shipment-state";
 import { expect, test } from "bun:test";
 import {
 	bankOnDock,
@@ -32,6 +33,12 @@ const world = recordBeaconSweep(
 	2,
 	it.lost.gameTime,
 );
+const withShipment = (patch: Partial<MissingShipmentRow>) => ({
+	...world,
+	galaxies: world.galaxies.map((g, n) =>
+		n ? g : { ...g, missingShipment: { ...g.missingShipment!, ...patch } },
+	),
+});
 const record = (...careers: Ladder[]) => {
 	const r = emptyLadderRecord();
 	for (const c of careers) r.banked[c] = threshold(c, 1);
@@ -86,15 +93,7 @@ test("pending credit cannot open actions until the production dock banks it", ()
 			(a) => a.career === "exploration",
 		)!.enabled,
 	).toBe(true);
-	const row = world.galaxies[0].missingShipment!;
-	const approached = {
-		...world,
-		galaxies: world.galaxies.map((g, n) =>
-			n
-				? g
-				: { ...g, missingShipment: { ...row, identifiedAtS: world.gameTime } },
-		),
-	};
+	const approached = withShipment({ identifiedAtS: world.gameTime });
 	for (const [r, enabled] of [
 		[ladders, false],
 		[banked, true],
@@ -185,15 +184,7 @@ test("exploration halves uncertainty, contains the wreck and grants no target", 
 	expect(got).not.toHaveProperty("targetId");
 });
 test("combat after flown identification is inconclusive without recorded bearings", () => {
-	const row = world.galaxies[0].missingShipment!;
-	const approached = {
-		...world,
-		galaxies: world.galaxies.map((g, n) =>
-			n
-				? g
-				: { ...g, missingShipment: { ...row, identifiedAtS: world.gameTime } },
-		),
-	};
+	const approached = withShipment({ identifiedAtS: world.gameTime });
 	const i = { ...input(record("combat")), world: approached };
 	const result = investigateShipment(
 		i,
@@ -308,20 +299,7 @@ test("missing report, sweep, wrong system and resolved incidents refuse their ac
 	).toBeNull();
 	const away = { ...input(all), system: 3 };
 	expect(shipmentReport(away)!.actions!.every((a) => !a.enabled)).toBe(true);
-	const resolved = {
-		...world,
-		galaxies: world.galaxies.map((g, n) =>
-			n
-				? g
-				: {
-						...g,
-						missingShipment: {
-							...g.missingShipment!,
-							resolvedAtS: world.gameTime,
-						},
-					},
-		),
-	};
+	const resolved = withShipment({ resolvedAtS: world.gameTime });
 	expect(shipmentReport({ ...input(all), world: resolved })).toBeNull();
 	expect(shipmentReport({ ...input(all), world: it.reserved })).toBeNull();
 });
@@ -336,18 +314,10 @@ test("report controls carry each career label, refusal and selected interpretati
 		selected: ["exploration"] as Ladder[],
 	};
 	expect(shipmentReport(selected)!.actions).toMatchSnapshot();
-	const row = world.galaxies[0].missingShipment!;
 	expect(shipmentReport(input())!.incidentId).toBe(
 		`0:${it.binding.key}:${it.binding.instance}:${it.binding.voyage}`,
 	);
-	const approached = {
-		...world,
-		galaxies: world.galaxies.map((g, n) =>
-			n
-				? g
-				: { ...g, missingShipment: { ...row, identifiedAtS: world.gameTime } },
-		),
-	};
+	const approached = withShipment({ identifiedAtS: world.gameTime });
 	expect(
 		shipmentReport({
 			...input(record("trade", "exploration", "combat")),
