@@ -360,7 +360,7 @@ test("giant albedo expressions reference the storm crest and methane cloud masks
 });
 
 test("visible rings and their shadows share a density expression with a braid and a gap", () => {
-	for (const field of ["arc", "braid"]) {
+	for (const field of ["arc", "braid", "gap"]) {
 		expect(RING_GLSL).toMatch(new RegExp("float\\s+" + field + "\\s*="));
 		expect(RING_GLSL).toMatch(
 			new RegExp("density\\s*=[^;]*\\b" + field + "\\b"),
