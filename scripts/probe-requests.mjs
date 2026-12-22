@@ -1413,6 +1413,8 @@ try {
 		(
 			await lostPage.locator(`${LEFT} [data-live-raider-log]`).innerText()
 		).includes(`relayed by ${relayed}`),
+		"",
+		{ assert: true },
 	);
 	check(
 		"no job was taken and the wreck is not a contact or target",
@@ -1423,9 +1425,13 @@ try {
 				!g.selectable().some((c) => c.id.endsWith(":missing-freighter"))
 			);
 		}),
+		"",
+		{ assert: true },
 	);
 	await lostPage.close();
-	check("Salvage shaders also compiled", t.failures === 0);
+	check("Salvage shaders also compiled", t.failures === 0, "", {
+		assert: true,
+	});
 	writeFileSync(
 		`${out}/checks.json`,
 		JSON.stringify(
