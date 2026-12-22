@@ -1,3 +1,4 @@
+import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { poseMatchesBinding } from "./missing-shipment";
 import {
 	recordBeaconSweep,
@@ -1105,6 +1106,11 @@ import {
 	stationFinishId,
 } from "./station-visuals";
 import { parentDiskLight } from "./planetshine";
+import {
+	CabinPlanetshine,
+	COURIER_PLANETSHINE_GAIN,
+	largestApparentPlanet,
+} from "./cabin-planetshine";
 import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
@@ -1344,12 +1350,7 @@ import {
 	type PostcardRecipe,
 	type PostcardScene,
 } from "./postcard";
-import {
-	emptyRequests,
-	entrustedTonnesAboard,
-	isRunning,
-	settledAt,
-} from "./requests";
+import { emptyRequests, isRunning, settledAt } from "./requests";
 import type { RequestsView } from "./requests-view";
 import {
 	hasHeldSaveFault,
@@ -2517,6 +2518,10 @@ class Game {
 	readonly cabinCamera: THREE.PerspectiveCamera;
 	/** The cabin's pass, enabled only on a frame that draws the cabin. */
 	private cabinPass!: RenderPass;
+	private cabinPlanetshine: CabinPlanetshine | null = null;
+	cabinPlanetshineGain = COURIER_PLANETSHINE_GAIN;
+	cabinPlanetshineMask = true;
+	cabinPlanetshineHighlight = true;
 	/** Each world light the cabin is lit by, and its copy in the cabin's frame
 	 *  (#651, the principal's ruling: the bay lights the cabin). */
 	private readonly cabinMirrors = new Map<
@@ -2910,7 +2915,7 @@ class Game {
 		return flownMassT(
 			this.flownHull,
 			this.commander,
-			entrustedTonnesAboard(this.requests),
+			custodyTonnesAboard(this.requests, this.commerceWorld),
 		);
 	}
 
@@ -9598,7 +9603,10 @@ class Game {
 	private minedHold(): { usedT: number; capacityT: number } {
 		return (
 			commanderOreBay(this.commander) ??
-			commanderHold(this.commander, entrustedTonnesAboard(this.requests))
+			commanderHold(
+				this.commander,
+				custodyTonnesAboard(this.requests, this.commerceWorld),
+			)
 		);
 	}
 
@@ -11198,6 +11206,9 @@ class Game {
 		// times life size — and where each screen is; what is mounted on the
 		// screens is still this class's, so the instruments keep their names.
 		const cabin = buildAuthoredCabin(cabinId);
+		this.cabinPlanetshine =
+			cabinId === "courier" ? new CabinPlanetshine() : null;
+		this.cabinPlanetshine?.bind(cabin.root);
 		const cockpit = new THREE.Group();
 		cockpit.name = "cockpit";
 		const seat = new THREE.Group();
@@ -16096,7 +16107,7 @@ class Game {
 	private stepDerelictScoops() {
 		if (this.leg.regime === "cruise" || this.dock.phase !== "flying") return;
 		const gear = this.flownCapacity();
-		for (const { key, row, pose } of this.derelictsAt())
+		for (const { key, row, pose } of this.wrecksInScene())
 			for (let i = 0; i < row.containers.length; i++) {
 				const container = tetherPose(pose, i);
 				const bankE = this.condition.energy;
@@ -16117,12 +16128,12 @@ class Game {
 				this.adoptHoldings(outcome);
 				const tried = outcome.signals.wreckScoop;
 				if (!tried) continue;
-				if (tried.tonnes > 0) this.spendScoopCharge();
+				if (tried.tonnes > 0 || tried.data) this.spendScoopCharge();
 				const event = {
 					...tried,
 					// Notice dedupe key only; the wreck stays on its persisted row.
 					canisterId: key + ":" + row.instanceOrdinal + ":" + i,
-					accepted: tried.tonnes > 0,
+					accepted: tried.tonnes > 0 || !!tried.data,
 				};
 				const next = nextScoopNotice(this.leg.scoop, event);
 				this.leg.scoop = next.notice;
@@ -19036,6 +19047,49 @@ class Game {
 		this.focalPx = focalPx(this.renderer.getSize(new THREE.Vector2()).y, fov);
 	}
 
+	cabinPlanetshineReading() {
+		return this.cabinPlanetshine?.reading() ?? null;
+	}
+
+	private updateCabinPlanetshine() {
+		const light = this.cabinPlanetshine;
+		if (!light) return;
+		const options = {
+			mask: !import.meta.env.DEV || this.cabinPlanetshineMask,
+			highlight: !import.meta.env.DEV || this.cabinPlanetshineHighlight,
+		};
+		const gain = import.meta.env.DEV
+			? this.cabinPlanetshineGain
+			: COURIER_PLANETSHINE_GAIN;
+		const star = this.starBody;
+		const ship = this.world.ship.pos;
+		const canReceive =
+			this.drawsCabin &&
+			this.dock.phase === "flying" &&
+			this.witchspace.kind === "idle" &&
+			star &&
+			gain;
+		const largest = canReceive
+			? largestApparentPlanet(this.world.system.bodies, ship)
+			: null;
+		const parent = largest?.body;
+		const angularRatio = largest?.ratio ?? 0;
+		const fade = THREE.MathUtils.smoothstep(angularRatio, 0.02, 0.04);
+		const disk =
+			parent?.appearance && star && fade
+				? parentDiskLight(
+						ship,
+						{
+							pos: parent.pos,
+							radiusKm: parent.radiusKm,
+							surface: parent.appearance.surface,
+						},
+						star.pos,
+					)
+				: null;
+		light.update(disk, this.orientation, angularRatio, gain * fade, options);
+	}
+
 	private updateStationPlanetshine(
 		station: StationMesh,
 		body: Body,
@@ -19153,6 +19207,7 @@ class Game {
 		// ruling; the cabin's own corners were 22.5% of a `cockpit-arrival`
 		// frame and the near layer's share of it was small (#241).
 		this.cabinPass.enabled = this.cockpit.mesh.visible;
+		this.updateCabinPlanetshine();
 		if (this.cockpit.mesh.visible)
 			this.aimAo(this.cabinScene, this.cabinCamera);
 		else this.aimAo(this.nearScene, this.nearCamera);
@@ -20283,7 +20338,7 @@ class Game {
 		const dockContext = this.dockedStationContext();
 		// One projection per update, read by the Hold page (#445) and by the
 		// request board's Deliver control (#446).
-		const hold = holdSummary(this.commander, this.requests);
+		const hold = holdSummary(this.commander, this.requests, this.commerceWorld);
 		// One board per update: the console draws it and the first day asks it
 		// whether a Local run is posted (#408). Station control's log is written
 		// here, once, before the panel reads it.
@@ -20422,7 +20477,7 @@ class Game {
 	 */
 	private requestsView(
 		context = this.dockedStationContext(),
-		hold = holdSummary(this.commander, this.requests),
+		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
 		if (context) {
 			// **Bound once per visit, not per frame.** A binder is pure, so a
@@ -20862,7 +20917,7 @@ class Game {
 		// One projection for the whole console (#443) — see the key below for
 		// why it is built before the memo is consulted. Built first now because
 		// the market's HELD column reads it too.
-		const hold = holdSummary(this.commander, this.requests);
+		const hold = holdSummary(this.commander, this.requests, this.commerceWorld);
 		const readMarket = () =>
 			stationMarketScreen({
 				station: market,
@@ -20880,7 +20935,7 @@ class Game {
 				// agree about whether a Large Cargo Bay counts.
 				holdT: commanderHold(
 					this.commander,
-					entrustedTonnesAboard(this.requests),
+					custodyTonnesAboard(this.requests, this.commerceWorld),
 				).capacityT,
 				displayTL: this.world.system.record.displayTL,
 			});
@@ -21104,7 +21159,8 @@ class Game {
 				kind: "dock",
 				arc: this.arcPlay(
 					stationOf(this.world.system, id),
-					holdSummary(this.commander, this.requests).capacityT,
+					holdSummary(this.commander, this.requests, this.commerceWorld)
+						.capacityT,
 				),
 				galaxyIndex: this.world.system.record.galaxy,
 				station,
@@ -22175,7 +22231,7 @@ class Game {
 			economy: context.economy,
 			gameTimeMin: context.gameTimeMin,
 			displayTL: this.world.system.record.displayTL,
-			entrustedT: entrustedTonnesAboard(this.requests),
+			entrustedT: custodyTonnesAboard(this.requests, this.commerceWorld),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
 			commitPending:
@@ -22251,7 +22307,11 @@ class Game {
 			// `?? "invalid-quantity"` this replaced was a default arm in all but
 			// name — it would have printed "That is not a quantity." over a full
 			// hold, which is #443's own failure one turn later.
-			const hold = holdSummary(this.commander, this.requests);
+			const hold = holdSummary(
+				this.commander,
+				this.requests,
+				this.commerceWorld,
+			);
 			this.stationConsoleMessage = refusalSentence(result.reason, {
 				freeT: hold.freeT,
 				capacityT: hold.capacityT,

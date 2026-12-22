@@ -1947,9 +1947,6 @@
     }
   },
   "src/derelict-salvage.ts": {
-    "no-nested-ternary": {
-      "count": 1
-    },
     "seelite/no-comments": {
       "count": 2
     }

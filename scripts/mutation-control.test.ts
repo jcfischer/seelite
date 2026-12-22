@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+	existsSync,
 	mkdtempSync,
 	mkdirSync,
 	readFileSync,
@@ -8,10 +9,11 @@ import {
 	copyFileSync,
 	symlinkSync,
 	rmSync,
+	statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { strykerConfig } from "./mutation-changed";
+import { spikePaths, strykerConfig } from "./mutation-changed";
 
 test("Stryker keeps public metadata while excluding downloaded audio assets", () => {
 	const root = mkdtempSync(join(tmpdir(), "seelite-mutation-public-"));
@@ -66,6 +68,76 @@ test("public metadata survives sandbox assembly", () => {
 			{ cwd: root, encoding: "utf8" },
 		);
 		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}, 60_000);
+
+test("Stryker's sandbox holds the spike files the tests reach and none of the rest", () => {
+	const root = mkdtempSync(join(tmpdir(), "seelite-mutation-spikes-"));
+	try {
+		const files: Record<string, string> = {
+			"package.json": '{"type":"module"}',
+			"src/value.ts": "export const value = 1;",
+			"scripts/lib/compare.ts":
+				'export { organic } from "../../spikes/field/organic";',
+			"spikes/field/organic.ts": "export const organic = 2;",
+			"spikes/field/evidence.png": "not needed",
+			"spikes/stations/kit/prepare.ts": "export const prepare = 3;",
+			"spikes/stations/huge.blend": "not needed",
+			"spikes/hull/hull.glb": "fixture",
+			"spikes/unrelated/large.bin": "not needed",
+			"tests/value.test.ts": `
+import { expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { value } from "../src/value";
+import { organic } from "../scripts/lib/compare";
+test("spikes the tests reach survive sandbox assembly", async () => {
+  expect(value + organic).toBe(3);
+  const { prepare } = await import(new URL("../spikes/stations/kit/prepare.ts", import.meta.url).href);
+  expect(prepare).toBe(3);
+  expect(readFileSync("spikes/hull/hull.glb", "utf8")).toBe("fixture");
+  for (const gone of ["field/evidence.png", "stations/huge.blend", "unrelated/large.bin"])
+    expect(existsSync(\`spikes/\${gone}\`)).toBe(false);
+});
+`,
+		};
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(join(root, path, ".."), { recursive: true });
+			writeFileSync(join(root, path), text);
+		}
+		symlinkSync(resolve("node_modules"), join(root, "node_modules"), "dir");
+		const inRoot = (path: string) =>
+			statSync(join(root, path), { throwIfNoEntry: false });
+		const spikes = spikePaths(["tests/value.test.ts"], {
+			read: (path) => files[path],
+			isFile: (path) => inRoot(path)?.isFile() ?? false,
+			isDir: (path) => inRoot(path)?.isDirectory() ?? false,
+		});
+		writeFileSync(
+			join(root, "stryker.json"),
+			JSON.stringify({
+				...strykerConfig(
+					"src/value.ts",
+					[{ start: 1, end: 1 }],
+					["tests/value.test.ts"],
+					"reports/value",
+					{ spikes },
+				),
+				dryRunOnly: true,
+			}),
+		);
+		const result = spawnSync(
+			"node",
+			[
+				resolve("node_modules/@stryker-mutator/core/bin/stryker.js"),
+				"run",
+				"stryker.json",
+			],
+			{ cwd: root, encoding: "utf8" },
+		);
+		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+		expect(existsSync(join(root, "spikes/unrelated/large.bin"))).toBe(true);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

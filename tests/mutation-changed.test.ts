@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import {
 	changedRanges,
 	contendedTimeoutFactor,
+	diskTree,
 	measureContention,
 	moduleIndex,
 	mutableReason,
@@ -15,6 +16,8 @@ import {
 	mutationShard,
 	runWithin,
 	shardFiles,
+	spikeIgnorePatterns,
+	spikePaths,
 	strykerConfig,
 	survivors,
 	testsFor,
@@ -29,6 +32,30 @@ const mutationJob = () => {
 };
 
 describe("changed-line mutation selection", () => {
+	test("custody integration tests supplement same-stem tests without side-effect imports", () => {
+		const paths = [
+			"src/hold.ts",
+			"src/holdings.ts",
+			"src/requests.ts",
+			"tests/hold.test.ts",
+			"tests/holdings.test.ts",
+			"tests/requests.test.ts",
+			"tests/missing-shipment-pickup.test.ts",
+		];
+		const index = moduleIndex(
+			new Map(paths.map((path) => [path, readFileSync(path, "utf8")])),
+		);
+		for (const source of paths.slice(0, 3)) {
+			expect(testsFor(source, index)).toContain(
+				"tests/missing-shipment-pickup.test.ts",
+			);
+		}
+		for (const path of paths.slice(3, 6)) {
+			expect(readFileSync(path, "utf8")).not.toContain(
+				'import "./missing-shipment-pickup.test"',
+			);
+		}
+	});
 	test("field-collision selects its fast same-stem file instead of the flight timing rows", () => {
 		const paths = [
 			"src/field-collision.ts",
@@ -265,7 +292,7 @@ describe("changed-line mutation selection", () => {
 				[{ start: 1, end: 1 }],
 				["tests/a.test.ts"],
 				"reports/a",
-				2,
+				{ concurrency: 2 },
 			).concurrency,
 		).toBe(2);
 	});
@@ -453,5 +480,106 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		expect(performance.now() - started).toBeLessThan(1500);
 		await Bun.sleep(2500);
 		expect(() => readFileSync(marker)).toThrow();
+	});
+});
+
+describe("spike files in the mutation sandbox", () => {
+	const tree = (files: Record<string, string>) => {
+		const dirs = new Set(
+			Object.keys(files).flatMap((path) =>
+				path
+					.split("/")
+					.slice(1)
+					.map((_, i, parts) =>
+						path
+							.split("/")
+							.slice(0, parts.length - i)
+							.join("/"),
+					),
+			),
+		);
+		return {
+			read: (path: string) => files[path],
+			isFile: (path: string) => path in files,
+			isDir: (path: string) => dirs.has(path),
+		};
+	};
+
+	test("follows tests through scripts into spikes by import, URL and fixture path, and nothing else", () => {
+		const repo = tree({
+			"tests/goods.test.ts": 'import { rocks } from "../scripts/lib/compare";',
+			"scripts/lib/compare.ts":
+				'import { organic } from "../../spikes/field/organic";',
+			"spikes/field/organic.ts": 'import { noise } from "./noise.mjs";',
+			"spikes/field/noise.mjs": "export const noise = 1;",
+			"spikes/field/evidence.png": "",
+			"tests/kit.test.ts":
+				'const prepare = new URL("../spikes/stations/kit/prepare.ts", import.meta.url);\nconst glb = "spikes/hull/hull.glb";\nconst all = "spikes/";',
+			"spikes/stations/kit/prepare.ts":
+				'const out = "/spikes/stations/kit/out";',
+			"spikes/stations/kit/out/a.glb": "",
+			"spikes/stations/huge.blend": "",
+			"spikes/hull/hull.glb": "",
+			"spikes/hull/hull.blend": "",
+			"spikes/unrelated/big.glb": "",
+		});
+		expect(spikePaths(["tests/goods.test.ts"], repo)).toEqual([
+			"spikes/field/noise.mjs",
+			"spikes/field/organic.ts",
+		]);
+		expect(spikePaths(["tests/kit.test.ts"], repo)).toEqual([
+			"spikes/hull/hull.glb",
+			"spikes/stations/kit/out",
+			"spikes/stations/kit/prepare.ts",
+		]);
+		expect(
+			spikePaths(["tests/kit.test.ts", "tests/goods.test.ts"], repo),
+		).toHaveLength(5);
+	});
+
+	test("a kept directory absorbs the paths inside it", () => {
+		const repo = tree({
+			"tests/a.test.ts":
+				'import "../spikes/s/kit/a";\nconst dir = "spikes/s/kit";',
+			"spikes/s/kit/a.ts": "",
+		});
+		expect(spikePaths(["tests/a.test.ts"], repo)).toEqual(["spikes/s/kit"]);
+	});
+
+	test("the real mining test reaches the field-shape spike that broke node #1436's dry run", () => {
+		expect(spikePaths(["tests/mining-goods.test.ts"], diskTree)).toContain(
+			"spikes/field-shape-1043/organic.ts",
+		);
+	});
+
+	test("ignore rules re-include each kept path through its ancestors", () => {
+		expect(spikeIgnorePatterns([])).toEqual(["spikes/*"]);
+		expect(
+			spikeIgnorePatterns([
+				"spikes/field/organic.ts",
+				"spikes/stations/kit/prepare.ts",
+				"spikes/stations/kit/joints.ts",
+			]),
+		).toEqual([
+			"spikes/*",
+			"!spikes/field",
+			"spikes/field/*",
+			"!spikes/field/organic.ts",
+			"!spikes/stations",
+			"spikes/stations/*",
+			"!spikes/stations/kit",
+			"spikes/stations/kit/*",
+			"!spikes/stations/kit/prepare.ts",
+			"!spikes/stations/kit/joints.ts",
+		]);
+		const { ignorePatterns } = strykerConfig(
+			"src/a.ts",
+			[{ start: 1, end: 1 }],
+			["tests/a.test.ts"],
+			"r",
+			{ spikes: ["spikes/field/organic.ts"] },
+		);
+		expect(ignorePatterns).not.toContain("spikes");
+		expect(ignorePatterns).toContain("!spikes/field/organic.ts");
 	});
 });
