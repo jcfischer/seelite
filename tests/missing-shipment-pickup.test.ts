@@ -1,8 +1,7 @@
+import { scoopShipmentItem } from "../src/missing-shipment-pickup";
+import { custodyTonnesAboard } from "../src/missing-shipment-hold";
 import { derelictSlots } from "../src/derelict-slots";
-import {
-	scoopShipmentItem,
-	scoopWreckContainer,
-} from "../src/derelict-salvage";
+import { scoopWreckContainer } from "../src/derelict-salvage";
 import { shipmentHeldItems } from "../src/missing-shipment-hold";
 import { marketStationOf } from "../src/market";
 import { carrierKey } from "../src/carrier-key";
@@ -106,7 +105,7 @@ for (const order of [
 				commodity: [
 					`Sealed survivor pod — ${world.galaxies[0].missingShipment!.items.pod.name}`,
 					`Claimed ${world.galaxies[0].missingShipment!.binding.good}`,
-					"Flight recorder",
+					`Flight recorder — loss ${world.galaxies[0].missingShipment!.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`,
 				][index],
 				data: index === 2,
 			});
@@ -138,7 +137,7 @@ for (const order of [
 			);
 			expect(result.holdings.commander).toEqual(h.commander);
 			expect(pickup(h, world, index).world).toBe(world);
-			const t = entrustedTonnesAboard(h.requests, world);
+			const t = custodyTonnesAboard(h.requests, world);
 			expect(commanderHold(h.commander, t).usedT).toBe(18 + t);
 			expect(flownMassT("courier", h.commander, t)).toBe(massBefore + t);
 			expect(
@@ -150,7 +149,7 @@ for (const order of [
 					.items,
 			).toEqual(world.galaxies[0].missingShipment!.items);
 		}
-		expect(entrustedTonnesAboard(h.requests, world)).toBe(2);
+		expect(custodyTonnesAboard(h.requests, world)).toBe(2);
 		expect(
 			holdSummary(h.commander, h.requests, world)
 				.lines.filter((l) => l.owner === "requester")
@@ -219,7 +218,7 @@ test("market and hull changes count entrusted custody once and never sell it", (
 	const h = pilot(18);
 	let world = pickup(h, initial, 0).world;
 	world = reload(pickup(h, world, 1).world);
-	const entrustedT = entrustedTonnesAboard(h.requests, world);
+	const entrustedT = custodyTonnesAboard(h.requests, world);
 	const commander = { ...h.commander, credits: 1e9 };
 	const input = {
 		commander,
@@ -256,7 +255,7 @@ test("market and hull changes count entrusted custody once and never sell it", (
 	expect(hull.accepted).toBe(true);
 	expect(hull.commander.cargo.Food).toBe(18);
 	expect(commanderHold(hull.commander, entrustedT).usedT).toBe(20);
-	expect(entrustedTonnesAboard(h.requests, world)).toBe(2);
+	expect(custodyTonnesAboard(h.requests, world)).toBe(2);
 });
 
 test("the scoop rejects stale and incomplete incident contacts", () => {
@@ -368,4 +367,18 @@ test("an unrelated stale derelict contact retains the ordinary scoop path", () =
 	expect(result.world).toBe(initial);
 	expect(result.holdings).toBe(h);
 	expect(result.signals.wreckScoop).toBeUndefined();
+});
+
+test("request tonnes exclude incident custody and pickup notices share held-item labels", () => {
+	const h = pilot();
+	let world = initial;
+	for (const index of [0, 1, 2]) {
+		const result = pickup(h, world, index);
+		world = result.world;
+		const items = shipmentHeldItems(world);
+		expect(result.signals.wreckScoop?.commodity).toBe(items[index].label);
+		expect(result.signals.wreckScoop?.tonnes).toBe(items[index].tonnes);
+		expect(entrustedTonnesAboard(h.requests)).toBe(0);
+	}
+	expect(custodyTonnesAboard(h.requests, world)).toBe(2);
 });

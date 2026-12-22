@@ -1,6 +1,7 @@
+import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { type ArcPlay, arcsOnDock } from "./arc-play";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
-import { scoopShipmentItem } from "./derelict-salvage";
+import { scoopShipmentItem } from "./missing-shipment-pickup";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
@@ -98,7 +99,6 @@ import {
 	type RequestOffer,
 	type RequestStation,
 	type RequestsState,
-	entrustedTonnesAboard,
 	readiedBy,
 	recordKill,
 	requestAction,
@@ -397,7 +397,7 @@ type Applied = Omit<HoldOutcome, "kind">;
 export const holdOf = (
 	h: Pick<Holdings, "commander" | "requests">,
 	world?: WorldState,
-) => commanderHold(h.commander, entrustedTonnesAboard(h.requests, world));
+) => commanderHold(h.commander, custodyTonnesAboard(h.requests, world));
 
 const QUIET: HoldSignals = { hullChanged: null, message: null, readied: false };
 
@@ -569,7 +569,7 @@ function scoop(
 	if (event.fitting) {
 		const hold = commanderHold(
 			holdings.commander,
-			entrustedTonnesAboard(holdings.requests, world),
+			custodyTonnesAboard(holdings.requests, world),
 		);
 		if (hold.capacityT - hold.usedT < 1) return unchanged(holdings, world);
 		return {
@@ -591,7 +591,7 @@ function scoop(
 		holdings.commander,
 		event.commodity,
 		event.tonnes,
-		entrustedTonnesAboard(holdings.requests, world),
+		custodyTonnesAboard(holdings.requests, world),
 	);
 	if (!took.accepted) return unchanged(holdings, world);
 	return {
@@ -830,7 +830,7 @@ function applied(
 				row: e,
 				index: event.containerIndex,
 				commander: holdings.commander,
-				entrustedT: entrustedTonnesAboard(holdings.requests, world),
+				entrustedT: custodyTonnesAboard(holdings.requests, world),
 				container: event.container,
 				ship: event.ship,
 				gear: event.gear,

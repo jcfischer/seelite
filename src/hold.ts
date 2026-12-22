@@ -1,3 +1,4 @@
+import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { shipmentHeldItems } from "./missing-shipment-hold";
 import type { WorldState } from "./world-state";
 import { oreGood } from "./ore-goods";
@@ -30,7 +31,7 @@ import { oreGood } from "./ore-goods";
  * No DOM and no Three.js: what is aboard is arithmetic and text.
  */
 import { type CommodityUnit, commodity } from "./market";
-import { type RequestsState, entrustedTonnesAboard } from "./requests";
+import { type RequestsState } from "./requests";
 import type { RequestStation, RequestStatus } from "./requests";
 import {
 	type CommanderState,
@@ -132,7 +133,7 @@ export function holdSummary(
 	requests: RequestsState,
 	world?: WorldState,
 ): HoldSummary {
-	const entrustedT = entrustedTonnesAboard(requests, world);
+	const entrustedT = custodyTonnesAboard(requests, world);
 	const { usedT, capacityT } = commanderHold(commander, entrustedT);
 	const lines: HoldLine[] = [];
 	// A cargo key is a commodity name by the time it reaches here: #443 added

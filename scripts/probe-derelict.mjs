@@ -746,7 +746,9 @@ try {
 		const { newCommander, commanderHold } = await import(
 			"/src/station-commerce.ts"
 		);
-		const { entrustedTonnesAboard } = await import("/src/requests.ts");
+		const { custodyTonnesAboard } = await import(
+			"/src/missing-shipment-hold.ts"
+		);
 		const { serializeSave, parseSave, newCommanderRecord } = await import(
 			"/src/save-envelope.ts"
 		);
@@ -808,7 +810,7 @@ try {
 		g.adoptWorld(loaded.world);
 		const hold = commanderHold(
 			g.commander,
-			entrustedTonnesAboard(g.requests, g.commerceWorld),
+			custodyTonnesAboard(g.requests, g.commerceWorld),
 		);
 		return {
 			refused,

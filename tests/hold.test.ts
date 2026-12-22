@@ -222,5 +222,3 @@ describe("pilotGoods: the Market tab's HELD column (#473 D10)", () => {
 		expect(pilotGoods(holdSummary(pilot({}), withConsignment()))).toEqual({});
 	});
 });
-
-import "./missing-shipment-pickup.test";

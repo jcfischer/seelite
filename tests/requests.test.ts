@@ -787,5 +787,3 @@ describe("#660 D3 — entrusted goods are lost with the ship", () => {
 		expect(lost.state.byId[purchase.id].status).toBe("accepted");
 	});
 });
-
-import "./missing-shipment-pickup.test";

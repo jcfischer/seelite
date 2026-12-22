@@ -1,3 +1,4 @@
+import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { poseMatchesBinding } from "./missing-shipment";
 import {
 	missingShipmentReading,
@@ -1341,12 +1342,7 @@ import {
 	type PostcardRecipe,
 	type PostcardScene,
 } from "./postcard";
-import {
-	emptyRequests,
-	entrustedTonnesAboard,
-	isRunning,
-	settledAt,
-} from "./requests";
+import { emptyRequests, isRunning, settledAt } from "./requests";
 import type { RequestsView } from "./requests-view";
 import {
 	hasHeldSaveFault,
@@ -2911,7 +2907,7 @@ class Game {
 		return flownMassT(
 			this.flownHull,
 			this.commander,
-			entrustedTonnesAboard(this.requests, this.commerceWorld),
+			custodyTonnesAboard(this.requests, this.commerceWorld),
 		);
 	}
 
@@ -9545,7 +9541,7 @@ class Game {
 			commanderOreBay(this.commander) ??
 			commanderHold(
 				this.commander,
-				entrustedTonnesAboard(this.requests, this.commerceWorld),
+				custodyTonnesAboard(this.requests, this.commerceWorld),
 			)
 		);
 	}
@@ -20867,7 +20863,7 @@ class Game {
 				// agree about whether a Large Cargo Bay counts.
 				holdT: commanderHold(
 					this.commander,
-					entrustedTonnesAboard(this.requests, this.commerceWorld),
+					custodyTonnesAboard(this.requests, this.commerceWorld),
 				).capacityT,
 				displayTL: this.world.system.record.displayTL,
 			});
@@ -22163,7 +22159,7 @@ class Game {
 			economy: context.economy,
 			gameTimeMin: context.gameTimeMin,
 			displayTL: this.world.system.record.displayTL,
-			entrustedT: entrustedTonnesAboard(this.requests, this.commerceWorld),
+			entrustedT: custodyTonnesAboard(this.requests, this.commerceWorld),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
 			commitPending:
