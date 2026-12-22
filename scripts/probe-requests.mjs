@@ -1414,6 +1414,13 @@ try {
 	await lostPage.screenshot({ path: `${out}/11-shipment-relay.png` });
 	await lostPage.locator('[data-live-left-tab="Communications"]').click();
 	await lostPage.evaluate(() => window.__seelite.updateCockpit());
+	await lostPage
+		.locator(`${LEFT} [data-live-raider-log] li`, {
+			hasText: `relayed by ${relayed}`,
+		})
+		.first()
+		.waitFor({ timeout: 10000 })
+		.catch(() => {});
 	check(
 		"Communications carries the relayed report",
 		(
