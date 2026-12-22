@@ -59,5 +59,7 @@ The measurements are separate runs on a shared host. Differences elsewhere
 overlap with timing noise. Cold installation measured a longest interval
 of 48.3 ms before the swap and 30.3 ms on the swap frame.
 
-The six study forms have visual approval. The in-game comparison and the
-changelog sentence await the principal's approval before merge.
+The principal approved the in-game visuals on 2026-12-22. The comparison
+covered six matched views each of a charted field and a rare field on
+ffe785a1. The hardware smoke probes passed 3/3 and the asteroid field
+probe passed 22/22 checks.
