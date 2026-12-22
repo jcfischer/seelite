@@ -588,9 +588,7 @@ test("the scale detail reuses base textures and exposure with isolated planetshi
 		} else {
 			expect(isShared(material)).toBe(false);
 			expect(material).not.toBe(otherMaterial);
-			expect(material.customProgramCacheKey()).toContain(
-				"coriolis-planetshine",
-			);
+			expect(material.customProgramCacheKey()).toContain("station-planetshine");
 		}
 	}
 	station.dispose();

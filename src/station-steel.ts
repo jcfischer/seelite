@@ -5,6 +5,7 @@ import {
 	type Object3D,
 } from "three";
 import { STATION_GEOMETRY } from "./station";
+import { chainStationPatch, stationMaterial } from "./station-material";
 import { StationPlanetshine } from "./station-planetshine";
 
 const patina = `
@@ -36,11 +37,7 @@ function coat(m: MeshStandardMaterial, type: "shipyard" | "refinery") {
 	}
 	m.metalness = m.name === "machined-alloy" ? 0.63 : 0.31;
 	m.roughness = dark ? 0.52 : 0.43;
-	const previous = m.onBeforeCompile.bind(m);
-	const key = m.customProgramCacheKey();
-	m.customProgramCacheKey = () => key + "|steel-" + ore;
-	m.onBeforeCompile = (shader, renderer) => {
-		previous(shader, renderer);
+	chainStationPatch(m, "steel-" + type, (shader) => {
 		shader.vertexShader =
 			"varying vec3 platePosition;\n" +
 			shader.vertexShader.replace(
@@ -57,7 +54,7 @@ function coat(m: MeshStandardMaterial, type: "shipyard" | "refinery") {
  diffuseColor.rgb*=mix(vec3(1.08),${ore ? "vec3(0.65,0.44,0.32)" : "vec3(0.51,0.58,0.62)"},wear);
  roughnessFactor=mix(roughnessFactor,0.83,wear*0.84);`,
 			);
-	};
+	});
 }
 
 export function bindStationSteel(
@@ -77,14 +74,10 @@ export function bindStationSteel(
 			)
 		)
 			return source;
-		const existing = copies.get(source);
-		if (existing) return existing;
-		const own = source.clone();
-		own.userData = {};
-		coat(own, type);
-		planetshine?.applyTo(own);
-		copies.set(source, own);
-		return own;
+		return stationMaterial(copies, source, (own) => {
+			coat(own, type);
+			planetshine?.applyTo(own);
+		});
 	}
 	root.traverse((o) => {
 		if (!(o instanceof Mesh)) return;

@@ -61,6 +61,9 @@ for (const form of SHIPYARD_FORMS)
 			setWorkLightGain(gain * 2);
 			expect(m.lightMapIntensity).toBeCloseTo(before * 2);
 			const s = shader(m);
+			expect(m.customProgramCacheKey()).toContain(
+				"steel-shipyard|station-planetshine",
+			);
 			expect(s.fragmentShader).toContain("parentFlux");
 			expect(s.uniforms.parentTint.value).not.toBe(
 				shader(other).uniforms.parentTint.value,
