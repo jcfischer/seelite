@@ -27,9 +27,10 @@
  *    sage round 2 on #391). Meta is not a flight key, and with it down nothing
  *    reaches the game, as the three panel listeners already did.
  * 3. **Alt is the chord prefix, and a chord is one-shot.** Any press with Alt
- *    down takes the chord path, repeat or not, and nothing on it reaches the
- *    held set. *Which* chords are bound is not this module's question since
- *    #381 S4 — the route carries the physical key and the binding registry
+ *    down takes the chord path, and a repeat on it reaches nothing. A press the
+ *    layout binds to no chord is held and runs no command, so a thumb on Option
+ *    does not stop a turn (`unboundChordKey`). *Which* chords are bound is not
+ *    this module's question since #381 S4 — the route carries the physical key and the binding registry
  *    answers it. The old guard was `down && !e.repeat && e.altKey`, so the first
  *    auto-repeat of a held `Alt+D` fell past it and yawed the ship — a rule
  *    that was untrue for exactly the case a player holds a modifier for.
@@ -105,8 +106,8 @@ export function keyDispatch(e: KeyEventFacts): KeyRoute {
 		// decides *that* a press is a chord; it is not a second binding table.
 		//
 		// **Nothing is lost by dropping the lookup.** An Alt press the layout
-		// does not bind resolves to no command and runs nothing, which is what
-		// the swallow did — and the caller prevents the browser's default on
+		// does not bind runs no command and is held as its own key
+		// (`unboundChordKey`) — and the caller prevents the browser's default on
 		// this route unconditionally, so `Alt+D`'s address bar and `Alt+F`'s
 		// menu are still kept from the page on Windows and Linux (sage round 3
 		// on #391).

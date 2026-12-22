@@ -2233,6 +2233,28 @@ export function resolveKey(bindings: Layout, facts: KeyFacts): CommandId[] {
 }
 
 /**
+ * The key an Alt press holds when the layout binds no chord to it, or null
+ * when it does: a thumb on Option beside Space must not stop a turn. It is
+ * held and runs no command, as a key pressed under Ctrl is. macOS Option
+ * changes the character (`å` for A), so any other than a plain letter or a
+ * named key is read off the physical key.
+ */
+export function unboundChordKey(
+	bindings: Layout,
+	facts: {
+		readonly key: string;
+		readonly code: string;
+		readonly view: ViewMode;
+	},
+): string | null {
+	if (facts.key === "alt") return null;
+	if (resolveKey(bindings, { ...facts, alt: true }).length > 0) return null;
+	const typed =
+		/^[a-z]$/.test(facts.key) || (facts.key.length > 1 && facts.key !== "dead");
+	return (typed ? facts.key : codeKey(facts.code)) || null;
+}
+
+/**
  * How far a stick or a trigger must be pushed to count as a capture.
  *
  * Well above `applyRadialDeadzone`'s 0.18, because this is a deliberate shove

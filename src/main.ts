@@ -462,6 +462,7 @@ import {
 	resolvePad,
 	shippedOf,
 	type Trigger,
+	unboundChordKey,
 	VENT_COMMANDS,
 } from "./commands";
 import {
@@ -12446,9 +12447,9 @@ class Game {
 		if (route.kind === "chord") {
 			// **The law said it is a chord; the layout says what it reaches**
 			// (#381 S4). `keyDispatch` no longer carries a code-to-key table, so
-			// an Alt press the layout does not bind resolves to nothing here —
-			// which is what its swallow did, and the default is prevented on
-			// this route either way.
+			// an Alt press the layout does not bind runs no command here and is
+			// held as its own key (`unboundChordKey`), and the default is
+			// prevented on this route either way.
 			//
 			// **And the cockpit guard this branch carried is gone, not
 			// relocated.** It existed because a chord stood for a key and `2`
@@ -12459,6 +12460,13 @@ class Game {
 			// `Alt+↑` reaches nothing, which is what licensed deleting the
 			// second copy rather than an argument that it was safe.
 			e.preventDefault();
+			const facts = { key: route.key, code: route.code, view: this.view };
+			const flown = unboundChordKey(this.bindings, facts);
+			if (flown !== null) {
+				this.keys.press(flown, e.code);
+				this.keysPhysicallyDown.press(flown, e.code);
+				return;
+			}
 			for (const id of resolveKey(this.bindings, {
 				key: route.key,
 				code: route.code,

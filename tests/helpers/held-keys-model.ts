@@ -1,3 +1,4 @@
+import { DEFAULT_BINDINGS, unboundChordKey } from "../../src/commands";
 import {
 	clearOnFocusLoss,
 	clearOnMetaRelease,
@@ -56,6 +57,7 @@ export interface HeldKeysFound {
 
 /** How often the explored paths reached the cases the invariants guard. */
 export interface HeldKeysObserved {
+	readonly optionPress: number;
 	readonly optionRelease: number;
 	readonly metaRelease: number;
 	readonly keyupLostUnderMeta: number;
@@ -129,13 +131,19 @@ function clearFlight(run: Run, game: () => void) {
 function keydown(run: Run, k: PhysicalKey, variant: Variant, repeat: boolean) {
 	if (!run.focused || !run.visible || run.screen) return;
 	const route = run.keys.route(facts(k, true, variant, repeat));
-	if (route.kind !== "key") return;
-	if (repeat && run.cleared.has(route.key)) run.seen.repeatAfterClear += 1;
-	run.keys.press(route.key, k.code);
-	if (run.physical !== run.keys) run.physical.press(route.key, k.code);
-	run.fresh.set(k.code, route.key);
-	run.cleared.delete(route.key);
-	run.ghostPhysical.set(k.code, route.key);
+	if (route.kind !== "key" && route.kind !== "chord") return;
+	const key =
+		route.kind === "key"
+			? route.key
+			: unboundChordKey(DEFAULT_BINDINGS, { ...route, view: "cockpit" });
+	if (key === null) return;
+	if (route.kind === "chord") run.seen.optionPress += 1;
+	if (repeat && run.cleared.has(key)) run.seen.repeatAfterClear += 1;
+	run.keys.press(key, k.code);
+	if (run.physical !== run.keys) run.physical.press(key, k.code);
+	run.fresh.set(k.code, key);
+	run.cleared.delete(key);
+	run.ghostPhysical.set(k.code, key);
 }
 
 function keyup(run: Run, k: PhysicalKey, variant: Variant) {
@@ -213,6 +221,7 @@ function replay(path: readonly string[], wiring: HeldKeysWiring): Run {
 		cleared: new Set(),
 		ghostPhysical: new Map(),
 		seen: {
+			optionPress: 0,
 			optionRelease: 0,
 			metaRelease: 0,
 			keyupLostUnderMeta: 0,

@@ -77,25 +77,25 @@ const state = () =>
 	}));
 
 // ---------------------------------------------------------------------------
-// A held Alt+D does not yaw the ship.
+// D pressed under Alt yaws the ship, and its release stops it.
 // ---------------------------------------------------------------------------
 await keyEvent("rawKeyDown", "Alt", "AltLeft", ALT);
-await keyEvent("rawKeyDown", "d", "KeyD", ALT);
+await keyEvent("rawKeyDown", "∂", "KeyD", ALT);
 for (let i = 0; i < 3; i++)
-	await keyEvent("rawKeyDown", "d", "KeyD", ALT, true);
+	await keyEvent("rawKeyDown", "∂", "KeyD", ALT, true);
 await settle(page);
 const altD = await held("d");
-await keyEvent("keyUp", "d", "KeyD", ALT);
+await keyEvent("keyUp", "∂", "KeyD", ALT);
+await settle(page);
+const altDReleased = await held("d");
 await keyEvent("keyUp", "Alt", "AltLeft", 0);
 await settle(page);
 check(
-	"a held Alt+D never reaches the held keys — the repeat that yawed the ship",
-	altD === false,
-	`keys.has("d") while held: ${altD}`,
+	"D pressed under Alt is held, and let go when D comes up",
+	altD === true && altDReleased === false,
+	`keys.has("d") while held: ${altD}, after release: ${altDReleased}`,
 );
 
-// Guard the guard: the same D, with no Alt, is held. Without this row the one
-// above would pass on a page whose key listener was not attached at all.
 await keyEvent("rawKeyDown", "d", "KeyD", 0);
 await keyEvent("rawKeyDown", "d", "KeyD", 0, true);
 await settle(page);
@@ -103,7 +103,7 @@ const plainD = await held("d");
 await keyEvent("keyUp", "d", "KeyD", 0);
 await settle(page);
 check(
-	"and a held D without Alt is held, so the row above can fail",
+	"and so is a D without Alt",
 	plainD === true && (await held("d")) === false,
 	`held ${plainD}, after release ${await held("d")}`,
 );

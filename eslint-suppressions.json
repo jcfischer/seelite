@@ -1184,7 +1184,7 @@
   },
   "scripts/probe-key-dispatch.mjs": {
     "seelite/no-comments": {
-      "count": 52
+      "count": 50
     }
   },
   "scripts/probe-ladders.mjs": {

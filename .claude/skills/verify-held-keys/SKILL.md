@@ -24,13 +24,13 @@ Two physical keys: `KeyD` (`d`, `∂` under Option) and `Backspace` (the eject).
 bun test tests/held-keys-model.test.ts    # about a second
 ```
 
-The test also asserts the paths reached an Option release, a Meta release, a clear with a key held, a keyup a screen stopped, a keyup lost while unfocused, an OS repeat after a clear and a physical key kept through a clear. A zero fails.
+The test also asserts the paths reached an Option press, an Option release, a Meta release, a clear with a key held, a keyup a screen stopped, a keyup lost while unfocused, an OS repeat after a clear and a physical key kept through a clear. A zero fails.
 
 ## The events, in the code's terms
 
 | Event | What the model does | Mirrors |
 | --- | --- | --- |
-| `down <code> plain\|option` | the key goes down; if focused, visible and no screen is open, `keys.route`, then `press` on both sets on a `key` route | `Game.onKey` |
+| `down <code> plain\|option` | the key goes down; if focused, visible and no screen is open, `keys.route`, then `press` on both sets on a `key` route, or on a `chord` route the layout does not bind (`unboundChordKey`) | `Game.onKey` |
 | `repeat <code>` | an OS auto-repeat keydown for a key still down | `Game.onKey` |
 | `up <code> plain\|option\|meta` | the key goes up; if focused and visible, `keysPhysicallyDown.route`, then `keys.route` unless a screen stops the keyup | `releasePhysicalKey` (capture), `Game.onKey` (bubble; the Postcard screen stops keyups) |
 | `meta-down`, `lose-up <code>`, `meta-up` | Cmd goes down; a key goes up under it with no keyup, as on macOS; Cmd's own keyup, which `clearOnMetaRelease` hears | `window` listeners |

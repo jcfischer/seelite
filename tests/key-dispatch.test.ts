@@ -6,6 +6,7 @@
  * press — so every chord row is run twice, pressed and held.
  */
 import { describe, expect, test } from "bun:test";
+import { DEFAULT_BINDINGS, unboundChordKey } from "../src/commands";
 import { keyDispatch } from "../src/key-dispatch";
 import { codeOf } from "./lib/source-scan";
 
@@ -39,9 +40,9 @@ describe("a chord is one-shot, and never a held key", () => {
 	 * what it reaches, so *these* rows answer "is it one-shot, and is it kept
 	 * from the page", and which chords are bound is `tests/commands.test.ts`'s.
 	 */
-	test("an unbound Alt+D is routed, and reaches nothing downstream", () => {
+	test("an unbound Alt+D is routed as a chord", () => {
 		// It is not swallowed here any more. `main.ts` resolves it against the
-		// layout, gets no command, and runs none — and prevents the browser's
+		// layout, gets no command, and holds D instead — and prevents the browser's
 		// default on this route unconditionally, which is the property the old
 		// swallow's `prevent` carried and the source row below holds.
 		expect(press("d", "KeyD", ALT)).toEqual({
@@ -51,7 +52,7 @@ describe("a chord is one-shot, and never a held key", () => {
 		});
 	});
 
-	test("a held Alt+D is swallowed — the repeat that yawed the ship", () => {
+	test("a repeat of a held Alt+D is swallowed: its first press decided", () => {
 		expect(hold("d", "KeyD", ALT)).toEqual({ kind: "swallow", prevent: true });
 	});
 
@@ -84,6 +85,44 @@ describe("a chord carries the physical key", () => {
 			key: "∂",
 			code: "KeyD",
 		});
+	});
+});
+
+describe("an Alt press the layout binds to nothing flies the ship", () => {
+	const chordKey = (
+		key: string,
+		code: string,
+		view: "cockpit" | "chase" = "cockpit",
+	) => unboundChordKey(DEFAULT_BINDINGS, { key, code, view });
+
+	test("the flight keys and the trigger, by the key macOS Option hides", () => {
+		for (const [typed, code, key] of [
+			["å", "KeyA", "a"],
+			["ß", "KeyS", "s"],
+			["∂", "KeyD", "d"],
+			["∑", "KeyW", "w"],
+			["dead", "KeyE", "e"],
+			["\u00a0", "Space", " "],
+			["shift", "ShiftLeft", "shift"],
+		] as const)
+			expect(chordKey(typed, code)).toBe(key);
+	});
+
+	test("a letter Option left alone is held as typed", () => {
+		expect(chordKey("a", "KeyQ")).toBe("a");
+	});
+
+	test("a bound chord holds nothing", () => {
+		for (const code of ["ArrowLeft", "ArrowUp", "ArrowRight"])
+			expect(chordKey(code.toLowerCase(), code)).toBeNull();
+	});
+
+	test("where the view leaves Alt+← unbound, it strafes", () => {
+		expect(chordKey("arrowleft", "ArrowLeft", "chase")).toBe("arrowleft");
+	});
+
+	test("the Alt key itself holds nothing", () => {
+		expect(chordKey("alt", "AltLeft")).toBeNull();
 	});
 });
 
@@ -319,6 +358,8 @@ describe("main.ts acts on the route", () => {
 		expect(chord).toContain("alt: true,");
 		expect(chord).toContain("code: route.code,");
 		expect(chord).not.toContain('this.view === "cockpit"');
+		expect(chord).toContain("unboundChordKey(this.bindings, facts)");
+		expect(chord).toContain("this.keys.press(flown, e.code);");
 		// The whole of what keeps an unbound Alt press off the browser.
 		expect(chord).toContain("e.preventDefault();");
 	});
