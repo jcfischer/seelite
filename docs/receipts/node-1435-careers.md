@@ -110,3 +110,33 @@ Build, typecheck, changed-file formatting, comment lint and `git diff --check`
 passed. The hardware ladders probe passed 1/1 in 69 seconds
 (`/tmp/node-1435-r1-ladders.log`). The mutation and smoke runners require a clean
 committed checkout, so their final evidence follows in a receipt-only commit.
+
+The final mutation gate passed: four files, 222 mutants, zero survivors
+(`/tmp/node-1435-r1-mutation-final.log`). Its first run found two missing source
+selection assertions; the added sweep-before-report test kills both. That final
+career test run passed 25 tests and four snapshots
+(`/tmp/node-1435-r1-order.log`); the full-suite count above precedes this one
+additional test. Final typecheck also passed.
+
+The selected smoke gate ran boot, production boot, live cockpit and ladders;
+it passed 2/4, with boot and live cockpit classified as crashes
+(`/tmp/node-1435-r1-smoke.log`). Boot passed its exact isolated rerun in 269
+seconds (`/tmp/node-1435-r1-boot-exact.log`). An earlier shorter `boot` filter
+also selected production boot and was not an isolated boot result.
+
+Live cockpit's first isolated rerun timed out at the narrow combat startup wait
+(`scripts/probe-live-cockpit.mjs:1250`, `/tmp/node-1435-r1-live-alone.log`);
+its second timed out at the earlier combat startup wait (line 970,
+`/tmp/node-1435-r1-live-final.log`). Both followed passing desktop cockpit
+assertions. The identical probe passed on an archive of `origin/main` at
+`75f6581467b7e757f0569a937a47601fb949824c` in 130 seconds
+(`/tmp/node-1435-r1-live-base.log`). That archive reused only the unchanged
+public assets and dependencies. No branch was switched, and no browser assertion
+or timing window was changed.
+
+The final isolated branch attempt also timed out at line 970 in 97 seconds
+(`/tmp/node-1435-r1-live-last.log`). The live-cockpit browser gate therefore
+remains unresolved; the base comparison does not establish a base failure and
+this receipt does not classify live cockpit as a proven machine flake. No
+quarantine or waiver was added. Principal visual approval and the supervisor's
+review remain required.
