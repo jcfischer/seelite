@@ -9,6 +9,7 @@ import {
 	identifyMissingShipment,
 	newWorld,
 	parseWorld,
+	reserveMissingShipment,
 	serializeWorld,
 } from "../src/world-state";
 
@@ -91,3 +92,19 @@ test("an identification keeps the newest observations within the limit", () => {
 
 import "./missing-shipment-loss.test";
 import "./missing-shipment-market.test";
+
+test("a loss on a visit that left from another berth saves and loads", () => {
+	const record = galaxy.systems[1];
+	const actors = buildHaulerPlans(galaxy, record.index, (i) =>
+		generateContents(galaxy.systems[i]),
+	).map((p) => p.actor);
+	const reserved = reserveMissingShipment(newWorld(47), record, actors);
+	const row = reserved.galaxies[0].missingShipment!;
+	expect(row.binding.homeBerthId).toBe("deck-deep");
+	const lost = advanceTo(reserved, row.binding.lossAtS + 10);
+	expect(lost.galaxies[0].missingShipment!.phase).toBe("lost");
+	const read = parseWorld(JSON.parse(JSON.stringify(serializeWorld(lost))));
+	expect(read.galaxies[0].missingShipment).toEqual(
+		lost.galaxies[0].missingShipment,
+	);
+});
