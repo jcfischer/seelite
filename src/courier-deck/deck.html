@@ -1,4 +1,5 @@
 <div id="mfd-frame">
+<div id="flight-hands" hidden><button>Forward ↑</button><span>Drag throttle ↕ · Pedals ↔ · Stick ↕ ↔</span></div>
 <div id="mfd-alerts"></div>
 <div id="mfd-deck">
 <button id="port" class="mfd" aria-label="1 · Flight instruments">
@@ -8,7 +9,7 @@
 <span class="minor"><span>SHD <em id="shield"></em></span><span>HULL <em id="hull"></em></span><span>HEAT <em id="heat"></em></span></span>
 <span class="bottom"><span id="weapon"></span><span id="hail"></span></span>
 </button>
-<svg id="scope" viewBox="-230 -132 460 264" aria-label="Scanner with elevation stems">
+<svg id="scope" viewBox="-230 -132 460 264" aria-label="Look down at flight controls" role="button" tabindex="0">
 <g fill="none" stroke="currentColor" stroke-width="1" transform="scale(1 .75)">
 <ellipse rx="217" ry="112"/><ellipse rx="163" ry="84"/><ellipse rx="109" ry="56"/><ellipse rx="54" ry="28"/>
 <path d="M-225 0H225 M0 -123V119"/><path id="ticks"/>

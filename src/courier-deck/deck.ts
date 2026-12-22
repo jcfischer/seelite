@@ -1,3 +1,4 @@
+import { FlightHands } from "./hands";
 import { DeckMotion, deckPose } from "./motion";
 import type { DirectorState } from "../docking-director";
 import { writeStatus } from "./status";
@@ -15,7 +16,7 @@ import frame from "./deck.html?raw";
 import type { Dashboard } from "./model";
 import style from "./deck.css?inline";
 import { COCKPIT_FOV_DEG } from "../settings";
-import { forwardDeck, pages, step } from "./layout";
+import { pages, step } from "./layout";
 import type { ScannerContact } from "../cockpit";
 import type { ShipCondition } from "../ship-condition";
 import { intoCameraFrame, type Quat } from "../hud";
@@ -122,14 +123,42 @@ export class CourierDeck {
 		document.head.append(sheet);
 		document.body.insertAdjacentHTML("beforeend", frame);
 		this.root = html("mfd-frame");
-		this.motion = new DeckMotion(html("mfd-deck"));
+		this.motion = new DeckMotion();
 		this.root.hidden = true;
+		this.keys = document.createElement("nav");
+		this.keys.id = "mfd-keys";
+		for (const side of ["left", "right"] as const) {
+			const short =
+				side === "left"
+					? ["FLT", "SYS", "DRV", "TUNE", "CMDR", "CTRL", "HELP"]
+					: ["TGT", "LIST", "COMM", "SWP", "MAP", "HOLD", "LOG"];
+			pages[side].forEach((page, i) => {
+				const b = document.createElement("button");
+				b.id = side + i;
+				b.textContent = short[i];
+				b.title = page.title;
+				b.setAttribute("aria-label", page.title);
+				b.onclick = () => this.open(side, i);
+				this.keys.append(b);
+			});
+		}
+		this.root.append(this.keys);
+		html("scope").onclick = () => this.toggleHands();
+		html("scope").onkeydown = (e) => {
+			if (e.key !== "Enter" && e.key !== " ") return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (!e.repeat) this.toggleHands();
+		};
+		html("flight-hands").querySelector("button")!.onclick = () =>
+			this.open(null);
+		this.hands = new FlightHands(html("flight-hands"));
 
 		this.ui = document.createElement("section");
 		this.ui.id = "mfd-ui";
 		this.ui.hidden = true;
 		this.ui.innerHTML =
-			'<header><strong></strong><div><button data-side="left">1 · Port</button> <button data-side="">2 · Forward</button> <button data-side="right">3 · Stbd</button></div><span></span></header><article></article><footer><span></span><span></span><span></span><button></button></footer><nav></nav>';
+			'<header><strong></strong><div><button data-side="left">1 · Port</button> <button data-side="">2 · Forward</button> <button data-side="right">3 · Stbd</button></div><span></span></header><article></article><footer><span></span><span></span><span></span><button></button></footer>';
 		document.body.append(this.ui);
 		this.ui.onclick = (e) => {
 			const btn = (e.target as HTMLElement).closest("button");
@@ -161,20 +190,65 @@ export class CourierDeck {
 		this.fov = degrees;
 		if (!this.side) this.pose(true);
 	}
+	private keys: HTMLElement;
+	readonly hands: FlightHands;
+	lowered = false;
 	private pose(instant = false) {
-		const view = forwardDeck(innerWidth, innerHeight, this.fov);
 		this.root.style.setProperty(
 			"--strip-bottom",
-			innerHeight - view.y - 510 * view.sy + "px",
+			50 - 8 / Math.tan((this.fov * Math.PI) / 360) + "vh",
 		);
 		this.motion.aim(
-			deckPose(innerWidth, innerHeight, this.fov, this.side),
+			deckPose(
+				this.lowered ? "controls" : this.side,
+				this.fov,
+				innerWidth / innerHeight,
+			),
 			instant,
 		);
 	}
+	project(
+		camera: Parameters<Dashboard["draw"]>[0],
+		orientation: Parameters<Dashboard["draw"]>[1],
+	) {
+		const pose = this.motion.step();
+		if (this.lowered) this.hands.bind(camera, this.dashboard.mesh);
+		if (!this.dashboard.draw(camera, orientation, pose)) return;
+		for (const id of ["port", "starboard", "scope"])
+			this.dashboard.place(
+				html(id),
+				id,
+				id === "scope" ? 456 : 449,
+				id === "scope" ? 266 : 272,
+			);
+		if (this.side)
+			this.dashboard.place(
+				document.body,
+				this.side === "left" ? "port" : "starboard",
+				innerWidth * 0.86,
+				innerHeight * 0.86,
+			);
+		for (const key of this.keys.children)
+			this.dashboard.place(key, key.id, 100, 76);
+	}
+	toggleHands() {
+		const show = !this.lowered;
+		this.open(null);
+		if (show) {
+			this.lowered = true;
+			this.pose();
+			html("flight-hands").hidden = false;
+		}
+	}
+	private stow() {
+		this.lowered = false;
+		this.hands.release();
+		html("flight-hands").hidden = true;
+	}
 	open(side: Side | null, slot = 0) {
 		this.cursor = -1;
-		const moving = this.side !== side;
+		const moving = this.side !== side || this.lowered;
+		this.stow();
 		this.side = side;
 		this.slot = slot;
 		if (moving) this.pose();
@@ -190,6 +264,7 @@ export class CourierDeck {
 		if (this.root.hidden) return;
 		this.root.hidden = true;
 		this.ui.hidden = true;
+		this.stow();
 		this.side = null;
 		this.rendered = "";
 		delete document.body.dataset.mfd;
@@ -201,6 +276,8 @@ export class CourierDeck {
 			this.root.hidden = false;
 			this.pose(true);
 		}
+		if (this.sweep !== d.sweep || !this.last)
+			html("right3").toggleAttribute("disabled", !d.sweep);
 		this.sweep = d.sweep;
 		const t = performance.now();
 		if (this.last && t - this.last < 50) return;
@@ -295,7 +372,8 @@ export class CourierDeck {
 			let plot = rail.querySelector("svg");
 			if (!plot) {
 				plot = html("scope").cloneNode(true) as unknown as SVGSVGElement;
-				plot.removeAttribute("id");
+				for (const attr of ["id", "style", "tabindex", "role", "aria-label"])
+					plot.removeAttribute(attr);
 				plot.querySelectorAll("[id]").forEach((el) => {
 					el.removeAttribute("id");
 				});
@@ -358,6 +436,14 @@ export class CourierDeck {
 		const key = [side, this.slot, d.sweep].join("/");
 		const changed = this.rendered !== key;
 		this.rendered = key;
+		if (changed)
+			for (const button of this.keys.children) {
+				const active = side
+					? button.id === side + String(this.slot)
+					: button.id.endsWith("0");
+				button.setAttribute("aria-current", String(active));
+				button.toggleAttribute("hidden", !!side && !button.id.startsWith(side));
+			}
 		if (!side) {
 			if (changed) {
 				delete document.body.dataset.mfd;
@@ -377,20 +463,6 @@ export class CourierDeck {
 			this.ui.hidden = false;
 			this.ui.querySelector("strong")!.textContent =
 				pages[side][this.slot].title + " / " + (left ? "Ship" : "Operations");
-			this.ui.querySelector("nav")!.innerHTML = pages[side]
-				.map(
-					(p, i) =>
-						'<button data-slot="' +
-						i +
-						'" aria-current="' +
-						(this.slot === i) +
-						'" ' +
-						(p.left === "Sweep" && !d.sweep ? "disabled" : "") +
-						">" +
-						p.title +
-						"</button>",
-				)
-				.join("");
 			const choice = [
 				[1, 0, 3, 2, 0, 6, 5],
 				[1, 0, 0, 1, 1, 6, 5],

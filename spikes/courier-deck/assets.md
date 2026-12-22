@@ -1,15 +1,15 @@
-# Courier A dashboard
+# Courier A pilot station
 
-The reference is the approved digital Courier A cockpit study in #1541, generated for Seelite on 2026-12-22. The GLB embeds its PNG as the dashboard atlas. Only the solid frame uses the atlas. The openings show independent live instruments, and the world above the lip comes from the game.
+The approved 23 December 2026 Blender study is packed in [Courier-A.blend](Courier-A.blend). The hidden reference collection includes the revised exterior canopy and fitting dummy. This asset changes the view from the Courier seat. The exterior ship, its collision envelope and other hulls retain their existing game assets.
 
-Run `node spikes/courier-deck/build.mjs` from the project root to rebuild from the embedded image. An optional first argument replaces the atlas with a 1672 × 941 source. The generator owns the outline, projection, wells and lip. The runtime registers the mesh and instrument planes against the same reference framing.
+From the repository root, with Blender 5.3 available, run
 
-For an isolated local check, serve Vite on port 5267 and run `node spikes/courier-deck/check.mjs`. Add `--status` to exercise the reserved berth and scanner-equipped path in a no-save tab. Local screenshots go to the system temporary directory.
+```sh
+blender --background --factory-startup --python-exit-code 1 --python spikes/courier-deck/export.py
+node spikes/courier-deck/build.mjs
+bun test tests/courier-deck.test.ts
+```
 
-The canopy is extracted from the original Courier cockpit at its existing eye and pitch. The exterior hull has paired longitudinal rails following the tapered glass. The interior uses the matching swept supports with outboard ribs. Neither model is changed.
+The Blender export uses model metres with the pilot eye at the origin. Blender +Y becomes glTF −Z. The script groups rigid material batches around the throttle, stick and pedal pivots, skips the pilot and hull reference and replaces the three still images and both banks of key legends with named plane markers. Each plane stores three corners in metres. The fourth follows from the other three. The Node step assigns the study colours and applies meshopt compression. The runtime projects the live HTML and SVG surfaces onto those planes and shades the metal in the cabin pass.
 
-The cockpit combines hardware by material. The canopy selector welds equal positions for connectivity only, then retains whole components reaching the high side supports, front sill or lamp feet. The outboard studs below the ribs sit clear of the tubes, so those eight studs are omitted. The new geometry keeps the original normal and UV seams and shares its materials with the cabin. A change to the cabin layout requires checking the selection against the new source.
-
-Run the local check with `--canopy` for normal and wide framing and a return from the port console.
-
-The wide lens reveals console extensions on the sides and beneath the main wells. The generator reuses the embedded atlas for the recessed trim. Four retaining collars follow the original hoop splines. The metal finish uses one pair of 256 × 256 procedural maps per frame assembly. The colour map supplies worn paint and scratches. The second map carries bump, roughness and metalness. The original cabin, rubber and work lights keep their existing materials.
+Use Vite on port 5271 and run `node spikes/courier-deck/check.mjs --hands` for the focused software Chromium check. It drives the controls by dragging projected points, checks release and clicks the available physical selectors. The options `--flight`, `--pan`, `--canopy` and `--status` cover a shorter page route, direct turns, both fields of view and an equipped ship respectively. Captures stay in the system temporary directory.

@@ -845,7 +845,7 @@ const AUTHORED = [
 	},
 	{
 		id: "view.seatSwap",
-		name: "Switch bridge seat (Longwall)",
+		name: "Flight controls (Courier) / switch seat (Longwall)",
 		group: "view",
 		views: COCKPIT,
 		keys: ["5"],

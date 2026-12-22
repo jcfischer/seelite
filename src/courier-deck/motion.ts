@@ -1,85 +1,103 @@
-import { forwardDeck, type pages } from "./layout";
-export function deckPose(
-	width: number,
-	height: number,
-	fov: number,
-	side: keyof typeof pages | null,
-) {
-	if (side)
-		return {
-			x: side === "left" ? 368 : 1304,
-			y: 737,
-			sx: (width / 1672) * 3.12,
-			sy: (height / 941) * 3.12,
-			angle: side === "left" ? 2 : -2,
-		};
-	const f = forwardDeck(width, height, fov);
-	return { x: 836, y: (height / 2 - f.y) / f.sy, sx: f.sx, sy: f.sy, angle: 0 };
+import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+export type Look = "left" | "right" | "controls" | null;
+export function deckPose(look: Look, fov: number, aspect: number) {
+	const eye = new Vector3(),
+		rotation = new Quaternion();
+	if (!look) return { eye, rotation, fov, look };
+	if (look === "controls") {
+		eye.set(0, 0.025, 0.14);
+		rotation.setFromEuler(new Euler(-1.01, 0, 0));
+		return { eye, rotation, fov: 70, look };
+	}
+	const sign = look === "left" ? -1 : 1;
+	rotation.setFromEuler(
+		new Euler((-17 * Math.PI) / 180, (-sign * 19 * Math.PI) / 180, 0, "YXZ"),
+	);
+	eye.set(sign * 0.193, -0.135, -0.056);
+	return {
+		eye,
+		rotation,
+		fov: Math.max(23, (360 / Math.PI) * Math.atan(0.24 / aspect)),
+		look,
+	};
 }
 type Pose = ReturnType<typeof deckPose>;
-export function pan(start: Pose, end: Pose, progress: number) {
+export function pan(start: Pose, end: Pose, progress: number): Pose {
 	if (progress <= 0) return start;
 	if (progress >= 1) return end;
 	const t = progress * progress * (3 - 2 * progress);
-	const mix = (a: number, b: number) => a + (b - a) * t;
-	const span = Math.abs(end.x - start.x);
-	const pullback =
-		1 - 0.44 * Math.max(0, (span - 468) / 468) * Math.sin(t * Math.PI);
+	const across = start.eye.x * end.eye.x < 0;
 	return {
-		x: mix(start.x, end.x),
-		y: mix(start.y, end.y),
-		sx: mix(start.sx, end.sx) * pullback,
-		sy: mix(start.sy, end.sy) * pullback,
-		angle: mix(start.angle, end.angle),
+		eye: start.eye.clone().lerp(end.eye, t),
+		rotation: start.rotation.clone().slerp(end.rotation, t),
+		fov:
+			start.fov +
+			(end.fov - start.fov) * t +
+			(across ? 18 * Math.sin(t * Math.PI) : 0),
+		look: end.look,
 	};
 }
-function transform(p: Pose) {
-	return new DOMMatrix()
-		.translate(innerWidth / 2, innerHeight / 2)
-		.scale(p.sx, p.sy)
-		.rotate(p.angle)
-		.translate(-p.x, -p.y);
+export function screenMatrix(
+	corners: number[],
+	projection: Matrix4,
+	width: number,
+	height: number,
+) {
+	const tl = new Vector3().fromArray(corners);
+	const u = new Vector3().fromArray(corners, 3).sub(tl);
+	const v = new Vector3().fromArray(corners, 6).sub(tl);
+	const basis = new Matrix4()
+		.makeBasis(u, v, new Vector3(0, 0, 1))
+		.setPosition(tl);
+	return new Matrix4()
+		.set(
+			width / 2,
+			0,
+			0,
+			width / 2,
+			0,
+			-height / 2,
+			0,
+			height / 2,
+			0,
+			0,
+			1,
+			0,
+			0,
+			0,
+			0,
+			1,
+		)
+		.multiply(projection)
+		.multiply(basis);
 }
 export class DeckMotion {
 	private from?: Pose;
-	private to?: Pose;
 	private current?: Pose;
+	private to?: Pose;
 	private started = 0;
 	private duration = 0;
-	matrix = new DOMMatrix();
-	private inverse = new DOMMatrix();
-	constructor(private deck: HTMLElement) {}
 	aim(target: Pose, instant: boolean) {
-		const previous = this.current ?? target;
-		this.from = previous;
+		this.from = this.current;
 		this.to = target;
-		this.inverse = transform(target).inverse();
-		this.started = performance.now();
-		this.duration = Math.abs(previous.x - target.x) > 468 ? 460 : 330;
+		this.duration =
+			this.current && this.current.eye.x * target.eye.x < 0 ? 460 : 330;
 		if (
-			instant ||
 			!this.current ||
+			instant ||
 			matchMedia("(prefers-reduced-motion: reduce)").matches
-		)
-			this.duration = 0;
-		this.step();
+		) {
+			this.current = target;
+			this.from = undefined;
+		}
+		this.started = performance.now();
 	}
 	step() {
-		if (!this.from || !this.to) return;
-		const t = this.duration
-			? (performance.now() - this.started) / this.duration
-			: 1;
-		this.current = pan(this.from, this.to, t);
-		this.matrix = transform(this.current);
-		this.deck.style.transform = this.matrix.toString();
-		if (t >= 1) {
-			this.from = undefined;
-			document.body.style.removeProperty("--deck-page");
-		} else {
-			document.body.style.setProperty(
-				"--deck-page",
-				this.matrix.multiply(this.inverse).toString(),
-			);
+		if (this.from && this.to) {
+			const t = (performance.now() - this.started) / this.duration;
+			this.current = pan(this.from, this.to, t);
+			if (t >= 1) this.from = undefined;
 		}
+		return this.current!;
 	}
 }

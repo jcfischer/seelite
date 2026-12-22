@@ -20,29 +20,9 @@ page.on("console", (msg) => {
 });
 const snap = async (name) => {
 	await page.waitForTimeout(650);
-	if (process.argv.includes("--canopy") && name !== "error") {
-		await page.waitForFunction(() => {
-			const game = window.__seelite;
-			const deck = document.querySelector("#mfd-deck");
-			if (deck.getAnimations().length) return false;
-			const m = game.mfd.dashboard.mesh;
-			const cam = game.cabinCamera;
-			const projected = m.position
-				.clone()
-				.set(0, 0, -1)
-				.applyMatrix4(m.matrixWorld)
-				.project(cam);
-			const rect = deck.getBoundingClientRect();
-			return (
-				Math.abs(
-					((projected.x + 1) * innerWidth) / 2 - rect.x - rect.width / 2,
-				) < 1 &&
-				Math.abs(
-					((1 - projected.y) * innerHeight) / 2 - rect.y - rect.height / 2,
-				) < 1
-			);
-		});
-	}
+	await page.waitForFunction(() => !window.__seelite.mfd?.motion.from, null, {
+		timeout: 60000,
+	});
 	console.log(
 		name,
 		await page.evaluate(() => [
@@ -61,7 +41,7 @@ const snap = async (name) => {
 };
 try {
 	await page.goto(
-		gameUrl("http://127.0.0.1:5267", {
+		gameUrl("http://127.0.0.1:5271", {
 			seed: 42,
 			system: 4,
 			"no-save": true,
@@ -77,35 +57,97 @@ try {
 		null,
 		{ timeout: 95000 },
 	);
-	if (process.argv.includes("--pan")) {
-		if (process.env.COURIER_STUDY) {
-			await page.addStyleTag({
-				content:
-					"#mfd-deck{transform:scale(2) !important;left:-220px;top:-1160px} #port,#starboard{transform:none!important} #mfd-frame{background:black} #mfd-alerts{display:none}",
-			});
-			for (const [id, x] of [
-				["port", 143],
-				["scope", 608],
-				["starboard", 1080],
-			]) {
-				await page.evaluate(
-					(x) =>
-						(document.querySelector("#mfd-deck").style.left =
-							-2 * x + 5 + "px"),
-					x,
-				);
-				await page
-					.locator("#" + id)
-					.screenshot({
-						path: process.env.COURIER_STUDY + "/" + id + ".png",
-						timeout: 35000,
-					});
-			}
-			await page.reload({ waitUntil: "domcontentloaded" });
-			await page.waitForSelector("#mfd-frame:not([hidden])", {
-				timeout: 95000,
-			});
+	if (process.argv.includes("--hands")) {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.keyboard.press("5");
+		await page.waitForFunction(() => window.__seelite.mfd.lowered);
+		await snap("control-test");
+		for (const [name, axis] of [
+			["lever", "trim"],
+			["stick", "roll"],
+			["pedalR", "yaw"],
+		]) {
+			const [x, y] = await page.evaluate((name) => {
+				const g = window.__seelite;
+				const m = g.mfd.dashboard.mesh.getObjectByName(name);
+				const pos = m.position.clone();
+				if (name === "stick") pos.y += 0.17;
+				pos.applyMatrix4(m.parent.matrixWorld).project(g.cabinCamera);
+				return [
+					((1 + pos.x) * innerWidth) / 2,
+					((1 - pos.y) * innerHeight) / 2,
+				];
+			}, name);
+			await page.mouse.move(x, y);
+			await page.mouse.down();
+			await page.mouse.move(x + 50, y - 45);
+			await page.waitForFunction(
+				(axis) => window.__seelite.mfd.hands.input[axis] > 0,
+				axis,
+				{ timeout: 12000 },
+			);
+			console.log(
+				name,
+				await page.evaluate(() => [
+					window.__seelite.mfd.hands.input,
+					window.__seelite.leg.throttle,
+				]),
+			);
+			await page.mouse.up();
+			await page.waitForFunction(
+				(axis) => window.__seelite.mfd.hands.input[axis] === 0,
+				axis,
+			);
 		}
+		assert.ok(await page.evaluate(() => window.__seelite.leg.throttle > 0));
+		await page.keyboard.press("2");
+		await page.waitForFunction(() => !window.__seelite.mfd.lowered);
+		await page.keyboard.press("1");
+		await snap("new-flight");
+		for (const side of ["left", "right"]) {
+			await page.keyboard.press(side === "left" ? "1" : "3");
+			await page.waitForFunction(
+				(side) =>
+					document.body.dataset.mfd === side &&
+					!window.__seelite.mfd.motion.from,
+				side,
+			);
+			for (let i = 0; i < 7; i++) {
+				const key = page.locator("#" + side + i);
+				if (await key.isDisabled()) continue;
+				const box = await key.boundingBox();
+				await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+				await page.waitForFunction(
+					(id) =>
+						document.getElementById(id).getAttribute("aria-current") === "true",
+					side + i,
+				);
+				console.log(
+					"key",
+					side,
+					i,
+					await page.locator("#mfd-ui strong").textContent(),
+				);
+			}
+		}
+	} else if (process.argv.includes("--flight")) {
+		await snap("forward");
+		await page.keyboard.press("1");
+		await snap("port");
+		await page.locator("#left1").click({ timeout: 50000 });
+		await page.locator("#ship-condition").waitFor();
+		await snap("physical");
+		await page.keyboard.press("3");
+		await snap("starboard");
+		await page.locator("#right1").click({ timeout: 50000 });
+		await page.locator(".lc-nav-list").first().waitFor();
+		await snap("list");
+		await page.keyboard.press("2");
+		await page.waitForFunction(() => !window.__seelite.mfd.motion.from);
+		await page.locator("#scope").click();
+		await snap("hands");
+		await page.keyboard.press("2");
+	} else if (process.argv.includes("--pan")) {
 		for (const [i, key] of ["1", "3", "2", "1", "2"].entries()) {
 			await page.keyboard.press(key);
 			await page.waitForFunction((k) => {
@@ -123,9 +165,7 @@ try {
 		assert.ok(await page.evaluate(() => !window.__seelite.mfd.motion.from));
 	} else if (process.argv.includes("--canopy")) {
 		await page.waitForFunction(
-			() =>
-				window.__seelite.cockpit.mesh.getObjectByName("courier-canopy")
-					?.visible,
+			() => window.__seelite.mfd.dashboard.mesh.visible,
 		);
 		const sizes = () =>
 			page.evaluate(() => ({
@@ -166,7 +206,7 @@ try {
 		await page.waitForFunction(
 			() =>
 				window.__seelite.headLook === "forward" &&
-				window.__seelite.cockpit.mesh.getObjectByName("courier-canopy").visible,
+				window.__seelite.mfd.dashboard.mesh.visible,
 		);
 	} else if (process.argv.includes("--status")) {
 		await page.keyboard.press("1");
@@ -198,7 +238,7 @@ try {
 				LONG_RANGE_SCANNER,
 			]).loadout;
 		});
-		await page.locator("#mfd-ui nav button").nth(3).click();
+		await page.locator("#mfd-keys button:not([hidden])").nth(3).click();
 		await page.locator("[data-live-sweep-action]").click();
 		await snap("sweep");
 	} else {
@@ -206,7 +246,7 @@ try {
 		await page.keyboard.press("1");
 		await snap("flight");
 		for (const i of [1, 2, 3, 4, 5, 6]) {
-			await page.locator("#mfd-ui nav button").nth(i).click();
+			await page.locator("#mfd-keys button:not([hidden])").nth(i).click();
 			await snap("port" + i);
 			if (i === 1) assert.ok(await page.locator("#ship-status").innerText());
 			if (i === 3) {
@@ -222,10 +262,10 @@ try {
 		}
 		await page.keyboard.press("3");
 		await snap("target");
-		await page.locator("#mfd-ui nav button").nth(1).click();
+		await page.locator("#mfd-keys button:not([hidden])").nth(1).click();
 		await snap("contacts");
 		for (const i of [2, 3, 4, 5, 6]) {
-			const btn = page.locator("#mfd-ui nav button").nth(i);
+			const btn = page.locator("#mfd-keys button:not([hidden])").nth(i);
 			if (await btn.isDisabled()) {
 				console.log("unfitted", i);
 				continue;

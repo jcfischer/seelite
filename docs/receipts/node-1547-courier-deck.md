@@ -1,73 +1,63 @@
 # Courier A flight deck · #1547
 
-## Current result
+## Integration contract
 
-The #1541 study is integrated on seelite-1547 from eb048144. Visual approval
-of the production cockpit is pending. See the [readout inventory](../specs/cockpit-text-surfaces.md#courier-a-in-flight)
-and [rebuild instructions](../../spikes/courier-deck/assets.md).
+The principal approved the Blender seat and revised sightline on 23 December.
+The packed [source and export steps](../../spikes/courier-deck/assets.md)
+preserve that study. In-game appearance awaits flight review. The separate
+exterior used in the study is a reference. The game’s external ship model,
+docking frame, hull physics, projectile direction and collision owner stay
+unchanged.
 
-The Courier uses a curved glare shield and three recessed wells in the cabin
-pass. The dashboard projection follows the three instrument planes. The game
-renders the instruments and detail pages in HTML and SVG, including the
-original chart host. The old cabin remains available during loading and on
-load failure. The dashboard module loads asynchronously at game startup
-outside the postcard viewer. Both quality levels use the same asset.
+The cockpit uses the existing cabin pass. The 0.04 km per model metre
+presentation scale fits the long canopy in the cabin clip range. The eye
+and all parts scale together. Only the cabin camera turns or zooms for
+instrument inspection. The previous cabin remains available while loading
+and on failure. One game instance owns the loaded model and reuses it
+across view changes. Both quality levels use the same asset.
+
+The three displays and fourteen physical selector faces carry projected
+HTML and SVG. See the [readout inventory](../specs/cockpit-text-surfaces.md#courier-a-in-flight).
+The throttle, stick and pedals use separate pivots. Pointer input contributes
+to the existing pilot axes and throttle trim. The controls return to neutral
+on release or focus loss and the throttle retains its commanded setting.
 
 ## Asset preflight
 
-The production GLB has four meshes with 721 triangles total and one
-embedded PNG. Vite emitted 2,415.47 kB under a hashed URL. SHA-256 is
-058abd1a356ec126abe0fb426ef3fc5e48edf76ac76462fe269d86919d7df7ca.
-The URL, node names, texture count and geometry depth have automated checks.
+The shipping model contains 301,166 triangles in five mesh groups and no
+embedded display snapshots. The production build emitted 7,888,624 bytes.
+The packed Blender file stays outside the build. SHA-256 hashes follow.
 
-## Verification on 2026-12-22
+- Source `5d3623fee6ea8ace7ae5833e52303b9d1e3fef05f53cafd4f2f9efb24f87cc5d`
+- Runtime `67f8deae3abefae03ccae0c72258bba1134d6847de53216a3b447b715b76dc60`
 
-- 177 targeted tests passed across 11 files. Type checking, production build,
-  distribution size gate, formatting, lint and launcher wiring passed.
-- Chromium with software rendering, 1120 × 700, direct no-save Coriolis
-  approach. Opened all 14 pages across two loadouts, changed and reset a
-  tuning dial, opened the chart, activated the fitted scanner and returned to
-  flight. Throttle changed speed. The status run reached Systems with the
-  keyboard, requested clearance and checked the forward and focused berth
-  against the live docking snapshot. Local captures include
-  built-courier-systems.png, built-courier-clearance.png and built-courier-sweep.png.
-- Remaining checks include real-save docking and launch, combat scenarios,
-  gamepad hardware, quality-level performance, other views, Sage and PR smoke.
-  The local browser checks do not measure GPU cost.
+The geometry checks decode the shipping GLB with Three.js and meshopt. They
+sample the eight-degree sightline, check the header, project both page planes
+and outermost keys, and raycast the flight controls from the lowered viewpoint.
+The original combined study sampled 72,720 sightlines including the exterior.
+The nearest forward obstruction along the downward meridian was 8.93°.
 
-## Canopy restoration · 2026-12-22
+## Flight checks
 
-The first integration hid the entire original cabin. The deck now switches
-the instrument hardware and retains the canopy in its original model space,
-including the pilot eye transform, perimeter lamps and planetshine materials.
-The five frame meshes use 18,596 triangles from the loaded cabin. They add
-no network asset. The exterior hull is unchanged.
+Software Chromium on a direct no-save Coriolis approach showed the three live
+displays and the new canopy. Clicking SYS and LIST selected Systems and Contacts
+and moved the key light. The forward throttle check reached 0.060 km/s.
+The previous flat deck’s screenshots and test results are historical only.
 
-The targeted cockpit run passed 130 tests across 15 files. A separate
-ray check from the authored eye intersects both steel supports and both
-graphite ribs, with no hit on the forward axis. Software Chromium showed
-the frame at 60° and 80° on the Coriolis approach and after returning from
-Flight. Local captures are built-courier-canopy.png and built-courier-wide.png.
+Hardware frame cost, real-save docking and launch, combat, physical gamepad
+review, Sage and final PR smoke still require verification before merge.
 
-## Lens and strut finish · 2026-12-22
+## Integrated controls
 
-The wide lens exposes a longer console shell and four lower panels. The
-frame's three metal finishes use shared procedural wear maps, with four
-retaining collars following the original hoop centre lines. The collars
-share one additional geometry. The original cabin materials remain intact.
+The software browser dragged the left throttle, tilted the right stick
+and pressed the right pedal. It read throttle trim, pitch, roll and yaw,
+then confirmed neutral input after release. All thirteen available selectors
+on the standard ship reported the expected page. The ship returned from
+Journal to forward flight at 0.103 km/s. The equipped sweep is a separate
+check. The focused run passed 134 tests across ten files, including
+normal and wide projection and a ray to each of the four moving controls.
 
-At 1120 × 700 in Chromium the outer screen widths changed from 310.3 to
-213.5 CSS pixels and the scanner from 305.5 to 210.2. All three centres and
-sizes agreed with the camera focal ratio to within one CSS pixel. The check
-also projected the dashboard centre back onto the display plane at normal,
-wide and after leaving Flight. The ship accelerated after returning forward.
-The focused run passed 62 tests across nine files. The software renderer
-does not establish hardware frame cost.
-
-## Console motion
-
-The deck, bezel and active page follow one transform through each turn.
-A direct port to starboard turn pulls back across the scope. Retargeting
-starts at the current pose. The software browser check with `--pan`
-exercised 1 → 3 → 2 → 1 → 2, reduced motion and throttle after return.
-The hull-matched Blender study is separate from this flight build.
+The scanner-equipped flight check then selected SWP with the physical key
+and activated Sweep. The same run requested docking clearance from Target
+and matched the forward and focused berth readings to the docking snapshot
+(`overhead-deep`). Returning forward and applying throttle reached 0.060 km/s.

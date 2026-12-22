@@ -1,4 +1,3 @@
-import { canopyMount } from "./courier-deck/canopy";
 import {
 	shipmentReport,
 	investigateShipment,
@@ -3640,7 +3639,9 @@ class Game {
 		},
 		phase: () => this.dock.phase,
 		openingActive: () => this.openingActive,
-		headTurned: () => this.view === "cockpit" && this.headLook !== "forward",
+		headTurned: () =>
+			this.view === "cockpit" &&
+			(this.headLook !== "forward" || !!this.mfd?.lowered),
 		held: () =>
 			this.held("fly.eject") || padEjectHeld(this.padFrame, this.padContext()),
 		down: () => this.ejectDown(),
@@ -11323,7 +11324,10 @@ class Game {
 		this.cockpitSeat = seat;
 		if (cabinId === "courier") {
 			cockpit.add(cabin.root);
-			this.showCanopy = canopyMount(cabin.modelSpace, seat);
+			this.showCanopy = (active) => {
+				cabin.root.visible = !active;
+				seat.visible = !active;
+			};
 		} else {
 			this.showCanopy = undefined;
 			seat.add(cabin.root);
@@ -12062,7 +12066,10 @@ class Game {
 	 * `pointerLockMove`'s answer about the pointer.
 	 */
 	private consoleIsDrawn() {
-		return this.view === "cockpit" && this.liveCockpit.hasFocusScope();
+		return (
+			this.view === "cockpit" &&
+			(this.liveCockpit.hasFocusScope() || !!this.mfd?.lowered)
+		);
 	}
 
 	private readPadContext(consoleDrawn = this.consoleIsDrawn()): PadContext {
@@ -12357,6 +12364,8 @@ class Game {
 		// for a panel that has since closed.
 		this.consoleDrawnThisFrame = this.consoleIsDrawn();
 		this.padContextThisFrame = this.readPadContext(this.consoleDrawnThisFrame);
+		if (this.mfd?.lowered && this.padContextThisFrame !== "console")
+			this.mfd.hands.release();
 		// **Told, not guessed, and told *after* the read.** The console cannot
 		// see which context owns the pad — `readPadContext` answers `instrument`
 		// and `modal` before it ever asks whether a console is drawn — so a panel
@@ -12670,6 +12679,7 @@ class Game {
 				this.turnMfd("right");
 				return;
 			case "view.seatSwap":
+				if (this.courierDeckActive) this.mfd!.toggleHands();
 				if (this.cabinId === "miner")
 					this.setMinerSeat(this.minerSeat === "pilot" ? "miner" : "pilot");
 				return;
@@ -13142,6 +13152,7 @@ class Game {
 			// the zone, so a resting stick cannot disengage an autopilot the
 			// player never touched (#283's F3).
 			pad.throttleTrim !== 0 ||
+			(this.courierDeckActive && !!this.mfd?.hands.input.trim) ||
 			// **Only while flying.** A panel swallows the pointer delta below, so
 			// counting it here would let a mouse moved over an open console
 			// disengage the docking computer without touching the ship.
@@ -13304,7 +13315,7 @@ class Game {
 	 * drawn surface, so any way a console gets drawn gets it.
 	 */
 	setHeadLook(headLook: HeadLook) {
-		if (headLook === "forward" && this.mfd?.side) {
+		if (headLook === "forward" && (this.mfd?.side || this.mfd?.lowered)) {
 			this.mfd.open(null);
 			return;
 		}
@@ -18154,6 +18165,11 @@ class Game {
 		// open Galaxy Map, and the right stick orbited the cluster and yawed the
 		// ship. Sage found it; the prose was the defect.
 		const padAxes = padFlightAxes(this.padFrame, this.padContext());
+		const levers =
+			this.courierDeckActive && this.mfd!.lowered
+				? this.mfd!.hands.input
+				: null;
+		const trim = padAxes.throttleTrim + (levers?.trim ?? 0);
 		const stickToChart = this.chartHasStick();
 		const padYaw = stickToChart ? 0 : padAxes.yaw;
 		const padPitch = stickToChart ? 0 : padAxes.pitch;
@@ -18168,13 +18184,21 @@ class Game {
 		// pointer in animate and holds this simulation step.
 		const yaw = handsHeld
 			? 0
-			: this.axis("fly.yawStarboard", "fly.yawPort") + padYaw;
+			: this.axis("fly.yawStarboard", "fly.yawPort") +
+				padYaw +
+				(levers?.yaw ?? 0);
 		const pitch = handsHeld
 			? 0
-			: this.axis("fly.pitchUp", "fly.pitchDown") + padPitch;
+			: this.axis("fly.pitchUp", "fly.pitchDown") +
+				padPitch +
+				(levers?.pitch ?? 0);
 		const roll = handsHeld
 			? 0
-			: this.axis("fly.rollStarboard", "fly.rollPort") + padAxes.roll;
+			: this.axis("fly.rollStarboard", "fly.rollPort") +
+				padAxes.roll +
+				(levers?.roll ?? 0);
+		if (this.courierDeckActive)
+			this.mfd!.dashboard.drive(this.leg.throttle, pitch, yaw, roll);
 
 		// §7: any control input cancels the computer. Read before the rates are
 		// stepped, so the cancel and the input land on the same frame rather than
@@ -18223,7 +18247,7 @@ class Game {
 			if (
 				!this.held("fly.throttleUp") &&
 				!this.held("fly.throttleDown") &&
-				padAxes.throttleTrim === 0
+				trim === 0
 			)
 				this.leg.throttle = 1;
 		}
@@ -18361,13 +18385,10 @@ class Game {
 		// which is scaled down near a station so docking stays flyable, and
 		// keeps every existing writer of `this.throttle` from being fought on
 		// the next frame. `pad-bindings.ts` argues the rejected arm.
-		if (lever && padAxes.throttleTrim !== 0)
+		if (lever && trim !== 0)
 			this.leg.throttle = Math.min(
 				1,
-				Math.max(
-					0,
-					this.leg.throttle + padAxes.throttleTrim * dt * throttleRate,
-				),
+				Math.max(0, this.leg.throttle + trim * dt * throttleRate),
 			);
 		if (FLIGHT_SOUND.arms === "legacy") this.audio.ambient(this.leg.throttle);
 
@@ -18421,7 +18442,7 @@ class Game {
 			pilotHands(pilotHeld, {
 				assist: this.assist,
 				throttle: this.leg.throttle,
-				padTrim: handsHeld ? 0 : padAxes.throttleTrim,
+				padTrim: handsHeld ? 0 : trim,
 				padHeave: handsHeld ? 0 : padAxes.heave,
 			}),
 		);
@@ -19365,8 +19386,10 @@ class Game {
 			const dashboard = this.mfd.dashboard;
 			dashboard.mesh.visible = this.courierDeckActive;
 			if (dashboard.mesh.visible) {
-				this.mfd.motion.step();
-				dashboard.draw(this.cabinCamera, this.mfd.motion.matrix);
+				this.mfd.project(this.cabinCamera, this.orientation);
+			} else if (this.cabinCamera.zoom !== 1) {
+				this.cabinCamera.zoom = 1;
+				this.cabinCamera.updateProjectionMatrix();
 			}
 		}
 		this.cabinPass.enabled = this.cockpit.mesh.visible;
@@ -23426,7 +23449,11 @@ class Game {
 		if (this.deathSequence) return false;
 		if (this.openingActive) return false;
 		if (this.view !== "cockpit") return true;
-		return this.dock.phase === "flying" && this.headLook === "forward";
+		return (
+			this.dock.phase === "flying" &&
+			this.headLook === "forward" &&
+			!this.mfd?.lowered
+		);
 	}
 
 	/**
