@@ -1,3 +1,10 @@
+import {
+	shipmentReport,
+	investigateShipment,
+	type ShipmentInvestigationInput,
+	type VisitedShipmentQuote,
+} from "./missing-shipment-careers";
+import type { Ladder } from "./ladder";
 import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
 import {
@@ -6,7 +13,6 @@ import {
 	recordDestinationReport,
 	relayLogLines as shipmentRelayLogLines,
 	type ShipmentLead,
-	shipmentLead,
 } from "./missing-shipment-clues";
 import {
 	missingShipmentReading,
@@ -7776,6 +7782,48 @@ class Game {
 		this.consoleNotify("message", "hail");
 	}
 
+	private shipmentQuotes = new Map<string, VisitedShipmentQuote>();
+	private shipmentSelections = new Map<string, Ladder[]>();
+	private shipmentInput(): ShipmentInvestigationInput {
+		const { galaxy, index: system } = this.world.system.record;
+		const stationId = this.dock.phase === "docked" ? this.dock.stationId : null;
+		if (
+			stationId &&
+			this.stationConsoleTab === "Market" &&
+			this.headLook === "forward"
+		) {
+			const screen = this.stationConsoleState();
+			for (const q of screen?.market ?? []) {
+				if (q.listed && q.buyCr !== undefined && q.quantity !== undefined) {
+					const key = JSON.stringify([
+						galaxy,
+						system,
+						stationId,
+						q.commodity.name,
+					]);
+					this.shipmentQuotes.set(key, {
+						galaxy,
+						system,
+						stationId,
+						good: q.commodity.name,
+						buyCr: q.buyCr,
+						stock: q.quantity,
+						source: "own docked market",
+						atS: Math.floor(this.world.gameTime),
+					});
+				}
+			}
+		}
+		return {
+			world: this.commerceWorld,
+			galaxy,
+			system,
+			stationId,
+			ladders: this.ladders,
+			quotes: [...this.shipmentQuotes.values()],
+			selected: [],
+		};
+	}
 	private shipmentLeadCache: {
 		world: WorldState;
 		key: string;
@@ -7784,14 +7832,25 @@ class Game {
 	private currentShipmentLead(): ShipmentLead | null {
 		const { galaxy, index: system } = this.world.system.record;
 		const stationId = this.dock.phase === "docked" ? this.dock.stationId : null;
-		const key = `${galaxy}|${system}|${stationId}|${Math.floor(this.world.gameTime)}`;
+		const input = this.shipmentInput();
+		const key = JSON.stringify([
+			galaxy,
+			system,
+			stationId,
+			Math.floor(this.world.gameTime),
+			rungsOf(this.ladders),
+			[...this.shipmentSelections],
+			input.quotes,
+		]);
 		const cached = this.shipmentLeadCache;
 		if (cached?.world === this.commerceWorld && cached.key === key)
 			return cached.lead;
-		const lead = shipmentLead(this.commerceWorld, galaxy, {
-			system,
-			stationId,
-		});
+		let lead = shipmentReport(input);
+		if (lead?.incidentId)
+			lead = shipmentReport({
+				...input,
+				selected: this.shipmentSelections.get(lead.incidentId) ?? [],
+			});
 		this.shipmentLeadCache = { world: this.commerceWorld, key, lead };
 		return lead;
 	}
@@ -20792,6 +20851,15 @@ class Game {
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
 		this.advanceShipmentClock();
+		if (action.startsWith("shipment-")) {
+			const career = action.slice("shipment-".length) as Ladder;
+			const input = this.shipmentInput();
+			if (!investigateShipment(input, career, id)) return false;
+			const selected = this.shipmentSelections.get(id) ?? [];
+			this.shipmentSelections.set(id, [...new Set([...selected, career])]);
+			this.updateCockpit();
+			return true;
+		}
 		const context = this.dockedStationContext();
 		const view = this.requestsView(context);
 		if (action === "details") {

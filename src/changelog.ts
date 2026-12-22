@@ -29,6 +29,11 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
+		date: "2026-12-22",
+		text: "Banked career ratings open optional market, beacon and damage investigations on missing-freighter reports.",
+		node: 1435,
+	},
+	{
 		date: "2026-12-21",
 		text: "Recover sealed survivor pods, claimed freight and flight recorders from a missing freighter with your cargo scoop.",
 		node: 1436,
