@@ -19361,6 +19361,7 @@ class Game {
 		// ruling; the cabin's own corners were 22.5% of a `cockpit-arrival`
 		// frame and the near layer's share of it was small (#241).
 		if (this.mfd) {
+			this.mfd.setFov(this.cabinCamera.fov);
 			const dashboard = this.mfd.dashboard;
 			dashboard.mesh.visible = this.courierDeckActive;
 			if (dashboard.mesh.visible)

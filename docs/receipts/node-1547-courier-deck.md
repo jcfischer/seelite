@@ -15,9 +15,9 @@ outside the postcard viewer. Both quality levels use the same asset.
 
 ## Asset preflight
 
-The production GLB has four meshes with 541 triangles total and one
-embedded PNG. Vite emitted 2,404.67 kB under a hashed URL. SHA-256 is
-c4c7ca8112867b9fb4a2d8d472317416fc2b77a61cb2c22d72011e9098377194.
+The production GLB has four meshes with 721 triangles total and one
+embedded PNG. Vite emitted 2,415.47 kB under a hashed URL. SHA-256 is
+058abd1a356ec126abe0fb426ef3fc5e48edf76ac76462fe269d86919d7df7ca.
 The URL, node names, texture count and geometry depth have automated checks.
 
 ## Verification on 2026-12-22
@@ -41,10 +41,25 @@ The first integration hid the entire original cabin. The deck now switches
 the instrument hardware and retains the canopy in its original model space,
 including the pilot eye transform, perimeter lamps and planetshine materials.
 The five frame meshes use 18,596 triangles from the loaded cabin. They add
-no network asset. The dashboard GLB and exterior hull are unchanged.
+no network asset. The exterior hull is unchanged.
 
 The targeted cockpit run passed 130 tests across 15 files. A separate
 ray check from the authored eye intersects both steel supports and both
 graphite ribs, with no hit on the forward axis. Software Chromium showed
 the frame at 60° and 80° on the Coriolis approach and after returning from
 Flight. Local captures are built-courier-canopy.png and built-courier-wide.png.
+
+## Lens and strut finish · 2026-12-22
+
+The wide lens exposes a longer console shell and four lower panels. The
+frame's three metal finishes use shared procedural wear maps, with four
+retaining collars following the original hoop centre lines. The collars
+share one additional geometry. The original cabin materials remain intact.
+
+At 1120 × 700 in Chromium the outer screen widths changed from 310.3 to
+213.5 CSS pixels and the scanner from 305.5 to 210.2. All three centres and
+sizes agreed with the camera focal ratio to within one CSS pixel. The check
+also projected the dashboard centre back onto the display plane at normal,
+wide and after leaving Flight. The ship accelerated after returning forward.
+The focused run passed 62 tests across nine files. The software renderer
+does not establish hardware frame cost.

@@ -145,3 +145,8 @@ messages with the current readings. The selected station owns the reserved
 berth before entry. Once docked, the dock session owns its berth.
 
 See the [integration receipt](../receipts/node-1547-courier-deck.md).
+
+The forward Courier displays, their wells and the alert strip follow the
+cockpit lens. Wide mode scales the three displays about the optical centre
+by the ratio of wide to normal focal length. A focused page keeps its
+reading size. Returning forward restores the currently selected lens.

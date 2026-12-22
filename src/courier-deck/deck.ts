@@ -13,7 +13,8 @@ import type { ScanConsoleReadout } from "../carrier-scan";
 import frame from "./deck.html?raw";
 import type { Dashboard } from "./model";
 import style from "./deck.css?inline";
-import { pages, step } from "./layout";
+import { COCKPIT_FOV_DEG } from "../settings";
+import { forwardDeck, pages, step } from "./layout";
 import type { ScannerContact } from "../cockpit";
 import type { ShipCondition } from "../ship-condition";
 import { intoCameraFrame, type Quat } from "../hud";
@@ -151,11 +152,20 @@ export class CourierDeck {
 		window.addEventListener("resize", () => this.pose());
 		this.pose();
 	}
-	private pose() {
+	private fov: number = COCKPIT_FOV_DEG.normal;
+	setFov(degrees: number) {
+		if (this.fov === degrees) return;
+		this.fov = degrees;
+		if (!this.side) this.pose(true);
+	}
+	private pose(instant = false) {
 		const zoom = this.side !== null;
 		const x = this.side === "left" ? 368 : 1304;
-		const sx = innerWidth / 1672,
-			sy = Math.min(innerHeight / 1080, sx * 1.18);
+		const view = forwardDeck(innerWidth, innerHeight, this.fov);
+		this.root.style.setProperty(
+			"--strip-bottom",
+			innerHeight - view.y - 510 * view.sy + "px",
+		);
 		const pos = zoom
 			? "translate(50vw,50vh) scale(" +
 				(innerWidth / 1672) * 3.12 +
@@ -166,14 +176,22 @@ export class CourierDeck {
 				"deg) translate(-" +
 				x +
 				"px,-737px)"
-			: "translateY(" +
-				(innerHeight - 941 * sy) +
+			: "translate(" +
+				view.x +
+				"px," +
+				view.y +
 				"px) scale(" +
-				sx +
+				view.sx +
 				"," +
-				sy +
+				view.sy +
 				")";
-		html("mfd-deck").style.transform = pos;
+		const deck = html("mfd-deck");
+		if (instant) deck.style.transition = "none";
+		deck.style.transform = pos;
+		if (instant) {
+			getComputedStyle(deck).transform;
+			deck.style.removeProperty("transition");
+		}
 		this.dashboard.moved();
 	}
 	open(side: Side | null, slot = 0) {

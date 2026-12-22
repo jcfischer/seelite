@@ -1,4 +1,6 @@
 import type { LeftTab, RightTab } from "../live-cockpit";
+import { focalPx } from "../relief-bands";
+import { COCKPIT_FOV_DEG } from "../settings";
 type Page = { title: string; left?: LeftTab; right?: RightTab };
 export const pages: Record<"left" | "right", Page[]> = {
 	left: [
@@ -31,4 +33,15 @@ export function step(
 	if (!sweep && bank[next].left === "Sweep")
 		return (next + delta + bank.length) % bank.length;
 	return next;
+}
+export function forwardDeck(width: number, height: number, fov: number) {
+	const ratio = focalPx(height, fov) / focalPx(height, COCKPIT_FOV_DEG.normal);
+	const sx = (width / 1672) * ratio;
+	const sy = Math.min(height / 1080, (width / 1672) * 1.18) * ratio;
+	return {
+		sx,
+		sy,
+		x: (width * (1 - ratio)) / 2,
+		y: (height * (1 + ratio)) / 2 - 941 * sy,
+	};
 }

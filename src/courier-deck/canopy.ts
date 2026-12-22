@@ -1,3 +1,4 @@
+import { canopyFinish, strutClamps } from "./finish";
 import {
 	BufferGeometry,
 	Float32BufferAttribute,
@@ -67,6 +68,7 @@ function frameGeometry(source: BufferGeometry) {
 }
 export function buildCanopy(model: Object3D) {
 	const frame = new Group();
+	const finish = canopyFinish();
 	frame.name = "courier-canopy";
 	model.traverse((o) => {
 		if (!(o instanceof Mesh) || /^(screen|key|label)-/.test(o.name)) return;
@@ -74,8 +76,10 @@ export function buildCanopy(model: Object3D) {
 		if (!geometry) return;
 		const part = o.clone(false);
 		part.geometry = geometry;
+		part.material = finish(o.material);
 		frame.add(part);
 	});
+	strutClamps(frame);
 	return frame;
 }
 export function canopyMount(space: Group, instruments: Group) {

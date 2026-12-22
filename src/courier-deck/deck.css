@@ -445,7 +445,7 @@ body[data-mfd] #live-cockpit .lc-panel-copy p {
 }
 #mfd-alerts {
 	position: absolute;
-	inset: auto 2% 39% 2%;
+	inset: auto 2% var(--strip-bottom, 39%) 2%;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 3px 8px;

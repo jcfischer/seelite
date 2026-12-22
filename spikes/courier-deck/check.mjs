@@ -20,6 +20,29 @@ page.on("console", (msg) => {
 });
 const snap = async (name) => {
 	await page.waitForTimeout(650);
+	if (process.argv.includes("--canopy") && name !== "error") {
+		await page.waitForFunction(() => {
+			const game = window.__seelite;
+			const deck = document.querySelector("#mfd-deck");
+			if (deck.getAnimations().length) return false;
+			const m = game.mfd.dashboard.mesh;
+			const cam = game.cabinCamera;
+			const projected = m.position
+				.clone()
+				.set(0, 0, -1)
+				.applyMatrix4(m.matrixWorld)
+				.project(cam);
+			const rect = deck.getBoundingClientRect();
+			return (
+				Math.abs(
+					((projected.x + 1) * innerWidth) / 2 - rect.x - rect.width / 2,
+				) < 1 &&
+				Math.abs(
+					((1 - projected.y) * innerHeight) / 2 - rect.y - rect.height / 2,
+				) < 1
+			);
+		});
+	}
 	console.log(
 		name,
 		await page.evaluate(() => [
@@ -38,7 +61,7 @@ const snap = async (name) => {
 };
 try {
 	await page.goto(
-		gameUrl("http://127.0.0.1:5262", {
+		gameUrl("http://127.0.0.1:5266", {
 			seed: 42,
 			system: 4,
 			"no-save": true,
@@ -60,11 +83,39 @@ try {
 				window.__seelite.cockpit.mesh.getObjectByName("courier-canopy")
 					?.visible,
 		);
+		const sizes = () =>
+			page.evaluate(() => ({
+				lens: window.__seelite.cabinCamera.projectionMatrix.elements[5],
+				displays: ["port", "scope", "starboard"].map((id) => {
+					const { x, y, width, height } = document
+						.getElementById(id)
+						.getBoundingClientRect();
+					return [
+						x + width / 2 - innerWidth / 2,
+						y + height / 2 - innerHeight / 2,
+						width,
+						height,
+					];
+				}),
+			}));
 		await snap("canopy");
+		const normal = await sizes();
 		await page.evaluate(() =>
 			window.__seelite.settings.set("cockpitFov", "wide"),
 		);
 		await snap("wide");
+		const wide = await sizes();
+		const ratio = wide.lens / normal.lens;
+		assert.ok(ratio < 1);
+		for (const [i, rect] of normal.displays.entries()) {
+			for (const [j, value] of rect.entries())
+				assert.ok(Math.abs(value * ratio - wide.displays[i][j]) < 1);
+		}
+		console.log(
+			"display widths",
+			normal.displays.map((r) => r[2]),
+			wide.displays.map((r) => r[2]),
+		);
 		await page.keyboard.press("1");
 		await page.locator("#mfd-ui article").waitFor();
 		await page.keyboard.press("2");

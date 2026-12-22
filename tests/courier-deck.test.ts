@@ -1,10 +1,18 @@
 import { expect, test } from "bun:test";
-import { pages, step } from "../src/courier-deck/layout";
+import { COCKPIT_FOV_DEG } from "../src/settings";
+import { forwardDeck, pages, step } from "../src/courier-deck/layout";
 import { NodeIO } from "@gltf-transform/core";
 import { statusRows } from "../src/courier-deck/status";
 import { decodeShippedGlb } from "../scripts/lib/shipped-glb";
 import { buildCanopy, canopyMount } from "../src/courier-deck/canopy";
-import { Box3, Group, Mesh, Raycaster, Vector3 } from "three";
+import {
+	Box3,
+	Group,
+	Mesh,
+	PerspectiveCamera,
+	Raycaster,
+	Vector3,
+} from "three";
 import {
 	COCKPIT_MODEL_EYE_M,
 	COCKPIT_MODEL_PITCH_RAD,
@@ -102,7 +110,13 @@ test("both original canopy hoops and the outboard ribs survive the dashboard swa
 			).length,
 		).toBeGreaterThan(0);
 	}
-	expect(hoops.material).toBe(steel.material);
+	expect(hoops.material).not.toBe(steel.material);
+	expect(steel.material).toMatchObject({ map: null });
+	const finish = hoops.material as import("three").MeshStandardMaterial;
+	expect(finish.map).toMatchObject({ isDataTexture: true });
+	expect(finish.roughnessMap).toBeTruthy();
+	expect(finish.metalnessMap).toBe(finish.roughnessMap);
+	expect(finish.emissiveMap).toBe(finish.map);
 	expect(steel.geometry.index!.count).toBe(count);
 	expect(frame.children.some((o) => o.name.startsWith("screen-"))).toBe(false);
 	const box = new Box3().setFromObject(frame);
@@ -133,4 +147,34 @@ test("switching between the deck and the original cabin restores its hardware an
 	switchFrame(true);
 	expect(space.children.length).toBe(2);
 	expect(frame.visible).toBe(true);
+});
+
+test("the three displays follow the cabin lens around the optical centre", () => {
+	for (const [w, h] of [
+		[1120, 700],
+		[1920, 1080],
+		[1440, 1200],
+	]) {
+		const normal = forwardDeck(w, h, COCKPIT_FOV_DEG.normal);
+		expect(normal.x).toBeCloseTo(0);
+		expect(normal.y + 941 * normal.sy).toBeCloseTo(h);
+		const wide = forwardDeck(w, h, COCKPIT_FOV_DEG.wide);
+		const scale = (deg: number) =>
+			new PerspectiveCamera(deg, w / h).projectionMatrix.elements[5];
+		const ratio = scale(COCKPIT_FOV_DEG.wide) / scale(COCKPIT_FOV_DEG.normal);
+		for (const [x, y] of [
+			[368, 737],
+			[836, 726],
+			[1304, 737],
+		]) {
+			expect(wide.x + x * wide.sx - w / 2).toBeCloseTo(
+				(normal.x + x * normal.sx - w / 2) * ratio,
+			);
+			expect(wide.y + y * wide.sy - h / 2).toBeCloseTo(
+				(normal.y + y * normal.sy - h / 2) * ratio,
+			);
+		}
+		expect(wide.sx / normal.sx).toBeCloseTo(ratio);
+		expect(wide.sy / normal.sy).toBeCloseTo(ratio);
+	}
 });
