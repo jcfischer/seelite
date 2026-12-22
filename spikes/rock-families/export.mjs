@@ -1,6 +1,6 @@
 import { Document, NodeIO } from "@gltf-transform/core";
 import { MeshoptSimplifier as simplify } from "meshoptimizer";
-import { form } from "./forms.mjs";
+import { form, designs } from "./forms.mjs";
 
 const output = "src/models/asteroids.glb";
 const io = new NodeIO();
@@ -17,7 +17,6 @@ const material = doc
 			.setImage(tile.getImage())
 			.setMimeType(tile.getMimeType()),
 	);
-const profiles = ["rubble", "twin", "blocks", "strata", "iron", "bronze"];
 const layouts = [
 	[0, 0],
 	[1, 0],
@@ -41,7 +40,7 @@ const accessor = (data, type) =>
 await simplify.ready;
 for (const [i, [design, variant]] of layouts.entries()) {
 	const name =
-		"rock_" + String(i).padStart(2, "0") + "_" + profiles[design] + variant;
+		"rock_" + String(i).padStart(2, "0") + "_" + designs[design].name + variant;
 	const g = form(design, 70, variant);
 	const { position, normal, color } = g.attributes;
 	for (const [level, target] of [8200, 1890, 450].entries()) {
@@ -63,7 +62,8 @@ for (const [i, [design, variant]] of layouts.entries()) {
 			return accessor(data, "VEC3");
 		};
 		const uv = new Float32Array(count * 2);
-		for (let j = 0; j < count; j++) uv[j * 2] = design >= 4 ? 1 : 0;
+		for (let j = 0; j < count; j++)
+			uv[j * 2] = designs[design].family === "metallic" ? 1 : 0;
 		const prim = doc
 			.createPrimitive()
 			.setMaterial(material)

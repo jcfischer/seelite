@@ -385,7 +385,7 @@ const rockStream = (
 
 /**
  * A rock slot's hidden-contents stream, split like its layout and on its own
- * tag (#948 D1). Reserved: nothing draws from it until #951 and #920.
+ * tag (#948 D1).
  */
 export const rockDepositStream = (
 	systemSeed: number,
@@ -393,6 +393,15 @@ export const rockDepositStream = (
 	rockSlot: number,
 ): (() => number) =>
 	stream(mix(mix(systemSeed, fieldSlot), rockSlot), DOMAIN.ASTEROID_DEPOSIT);
+
+export function rockSurveyRolls(
+	systemSeed: number,
+	fieldSlot: number,
+	rockSlot: number,
+) {
+	const rand = rockDepositStream(systemSeed, fieldSlot, rockSlot);
+	return { familyU: rand(), gradeU: rand(), rand };
+}
 
 /**
  * The lattice generator, in slot order: the production layout through field
@@ -466,7 +475,7 @@ export function latticeRocks(
 			z: across.z / acrossLen,
 		};
 		const e2 = cross(normal, e1);
-		const deposit = rockDepositStream(record.seed, plan.slot, slot);
+		const { familyU, gradeU } = rockSurveyRolls(record.seed, plan.slot, slot);
 		const driftPeriodS = Math.max(
 			driftKm > 0 ? (TAU * driftKm) / DRIFT_CAP_KMS : 0,
 			logUniform(driftPeriodU, DRIFT_PERIOD_S),
@@ -475,7 +484,7 @@ export function latticeRocks(
 			slot,
 			radiusKm,
 			shapeSeed,
-			geology: rockGeology(dominant, deposit(), deposit()),
+			geology: rockGeology(dominant, familyU, gradeU),
 			anchor: {
 				x: cell.x + dir.x * offset,
 				y: cell.y + dir.y * offset,

@@ -4,13 +4,28 @@ import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 const noise = new ImprovedNoise();
 const { min, max, exp, sqrt, sin, cos, floor } = Math;
-const profiles = [
-	[1, 0.86, 0.82, 0x606064],
-	[1, 0.67, 0.63, 0x58565b],
-	[1, 0.74, 0.81, 0xb8a38d],
-	[0.82, 1, 0.65, 0x9f9889],
-	[1, 0.8, 0.76, 0x686977],
-	[0.78, 0.78, 1, 0x907462],
+export const designs = [
+	{
+		name: "rubble",
+		family: "carbonaceous",
+		base: 0x606064,
+		scale: [1, 0.86, 0.82],
+	},
+	{
+		name: "twin",
+		family: "carbonaceous",
+		base: 0x58565b,
+		scale: [1, 0.67, 0.63],
+	},
+	{ name: "blocks", family: "stony", base: 0xb8a38d, scale: [1, 0.74, 0.81] },
+	{ name: "strata", family: "stony", base: 0x9f9889, scale: [0.82, 1, 0.65] },
+	{ name: "iron", family: "metallic", base: 0x686977, scale: [1, 0.8, 0.76] },
+	{
+		name: "bronze",
+		family: "metallic",
+		base: 0x907462,
+		scale: [0.78, 0.78, 1],
+	},
 ];
 function randomSeries(seed) {
 	let k = seed;
@@ -172,23 +187,30 @@ function metallic({
 }
 export function form(index, resolution = 120, variant = 0) {
 	const rand = randomSeries(708 + index * 153 + variant * 877);
-	const [sx, sy, sz, base] = profiles[index];
-	const family = floor(index / 2);
+	const {
+		scale: [sx, sy, sz],
+		base,
+		family,
+	} = designs[index];
+
 	const scales = [
 		[1, 1, 1],
 		[0.79, 1.27, 0.88],
 		[1.15, 0.84, 1.32],
 	][variant];
 
-	const recipe = [carbonaceous, stony, metallic][family];
+	const recipe = { carbonaceous, stony, metallic }[family];
 	const planes = fractures(rand, 22).map((v) =>
 		v.multiplyScalar(0.92 + rand() * 0.46),
 	);
 	const blocks = fractures(rand, index % 2 ? 25 : 39);
-	const pits = Array.from({ length: family === 2 ? 220 : 110 }, (_, j) => ({
-		centre: sphere(rand),
-		r: j < 7 ? 0.14 + rand() * 0.16 : 0.028 + rand() ** 2 * 0.088,
-	}));
+	const pits = Array.from(
+		{ length: family === "metallic" ? 220 : 110 },
+		(_, j) => ({
+			centre: sphere(rand),
+			r: j < 7 ? 0.14 + rand() * 0.16 : 0.028 + rand() ** 2 * 0.088,
+		}),
+	);
 	const geo = new T.IcosahedronGeometry(1, resolution);
 	geo.deleteAttribute("normal");
 	geo.deleteAttribute("uv");
@@ -217,7 +239,7 @@ export function form(index, resolution = 120, variant = 0) {
 		const split = exp(-((gap + 0.07 * fine) ** 2) / 0.024);
 		let basin = 0,
 			rim = 0;
-		if (family !== 1)
+		if (family !== "stony")
 			for (const { centre, r } of pits) {
 				const q = (2 - 2 * p.dot(centre)) / (r * r);
 				if (q > 1.65) continue;
