@@ -696,7 +696,7 @@ import {
 	TRACER_HOLD_S,
 	type TracerSegment,
 } from "./gun-feedback";
-import { clearOnFocusLoss, HeldKeys } from "./held-keys";
+import { clearOnFocusLoss, clearOnMetaRelease, HeldKeys } from "./held-keys";
 import {
 	angleOffNose,
 	directionTo,
@@ -5331,6 +5331,7 @@ class Game {
 		// does, short of `stopImmediatePropagation`, which nothing here calls.
 		window.addEventListener("keyup", (e) => this.releasePhysicalKey(e), true);
 		clearOnFocusLoss(this.keys, window, document);
+		clearOnMetaRelease(this.keys, window);
 		// Audio cannot open before a gesture, so it opens on the first one.
 		this.renderer.domElement.addEventListener("pointerdown", (e) => {
 			// A press made where the mouse is suspended is not a pull of the trigger,

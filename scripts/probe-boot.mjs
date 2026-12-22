@@ -923,7 +923,12 @@ async function settingsGate() {
 						altKey: true,
 					}),
 				);
-			else window.dispatchEvent(new Event("blur"));
+			else if (how === "cmd") {
+				window.dispatchEvent(
+					new KeyboardEvent("keydown", { key: "Meta", metaKey: true }),
+				);
+				window.dispatchEvent(new KeyboardEvent("keyup", { key: "Meta" }));
+			} else window.dispatchEvent(new Event("blur"));
 			const held = window.__seelite.heldKeyCount;
 			window.dispatchEvent(
 				new KeyboardEvent("keyup", { key: "d", code: "KeyD" }),
@@ -934,6 +939,10 @@ async function settingsGate() {
 	check(
 		"D let go under Option is no longer held (#390)",
 		(await heldAfter("option")) === 0,
+	);
+	check(
+		"D let go under Cmd, whose keyup macOS never sends, is no longer held",
+		(await heldAfter("cmd")) === 0,
 	);
 	check(
 		"a window blur lets go of a held flight key",

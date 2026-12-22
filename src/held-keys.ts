@@ -4,7 +4,8 @@ import { type KeyEventFacts, type KeyRoute, keyDispatch } from "./key-dispatch";
  * The keys a window believes are down (`down`, by the name `keyDispatch`
  * gave each press; `pressedAs` maps a physical code to that name), and the
  * only three ways that belief changes: `route`, which applies a release,
- * `press`, and `clearAll` on a blur, a hidden tab or a screen opening.
+ * `press`, and `clearAll` on a blur, a hidden tab, a Cmd release or a
+ * screen opening.
  *
  * A release is not a method a caller may skip. `route` asks `keyDispatch`
  * and applies a release before it hands the route back, so no screen, surface
@@ -69,5 +70,22 @@ export function clearOnFocusLoss(
 	win.addEventListener("blur", () => held.clearAll());
 	doc.addEventListener("visibilitychange", () => {
 		if (doc.visibilityState === "hidden") held.clearAll();
+	});
+}
+
+/** What `clearOnMetaRelease` listens on: the window's keyups. */
+export interface KeyupSource {
+	addEventListener(type: "keyup", listener: (e: Event) => void): void;
+}
+
+/**
+ * macOS sends no keyup for a key let go while Cmd is down
+ * (https://bugzilla.mozilla.org/show_bug.cgi?id=1299553), so when Cmd comes up
+ * nothing says which keys are still down, and every one is let go of. A key
+ * still down is held again on its next press or OS repeat.
+ */
+export function clearOnMetaRelease(held: HeldKeys, win: KeyupSource): void {
+	win.addEventListener("keyup", (e) => {
+		if ((e as KeyboardEvent).key === "Meta") held.clearAll();
 	});
 }
