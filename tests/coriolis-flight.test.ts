@@ -726,3 +726,36 @@ test("no other station form takes the Coriolis albedo bump", () => {
 	}
 	expect(textured).toBeGreaterThan(0);
 });
+
+test("three paired recessed frames leave the simulated opening clear", async () => {
+	const { build } = await readShippedCoriolisBuilder();
+	const station = build(42, 0xffffff);
+	try {
+		const frames = station.root.getObjectByName("coriolis-slot-frames");
+		expect(frames).toBeInstanceOf(THREE.InstancedMesh);
+		if (!(frames instanceof THREE.InstancedMesh)) throw Error("missing frames");
+		expect(frames.parent?.parent).toBe(station.spinner);
+		expect(frames.count).toBe(24);
+		const { aperture, aperturePlaneKm } = STATION_GEOMETRY.trade;
+		const matrix = new THREE.Matrix4();
+		const point = new THREE.Vector3();
+		const scale = new THREE.Vector3();
+		const rotation = new THREE.Quaternion();
+		const depths: number[] = [];
+		for (let i = 0; i < frames.count; i++) {
+			frames.getMatrixAt(i, matrix);
+			matrix.decompose(point, rotation, scale);
+			expect(
+				Math.abs(point.x) - scale.x / 2 >= aperture.widthKm / 2 - 1e-8 ||
+					Math.abs(point.y) - scale.y / 2 >= aperture.heightKm / 2 - 1e-8,
+			).toBe(true);
+			expect(scale.z).toBeCloseTo(0.002, 7);
+			depths.push(Math.round((aperturePlaneKm - point.z) * 1000));
+		}
+		expect([...new Set(depths)].sort((a, b) => a - b)).toEqual([
+			11, 13, 23, 25, 33, 35,
+		]);
+	} finally {
+		station.dispose();
+	}
+});

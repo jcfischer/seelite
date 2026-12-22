@@ -53,6 +53,50 @@ export function standardMaterials(root: THREE.Object3D) {
 	return materials;
 }
 
+const CORIOLIS_FLOOD_GAIN = 1.75;
+
+function buildSlotFrames() {
+	const { aperture, aperturePlaneKm } = STATION_GEOMETRY.trade;
+	const railWidthKm = 0.0005;
+	const railDepthKm = 0.002;
+	const halfWidth = aperture.widthKm / 2;
+	const halfHeight = aperture.heightKm / 2;
+	const depthsKm = [0.012, 0.024, 0.034];
+	const finishes = [
+		{ offsetKm: -0.001, color: new THREE.Color(0x151923) },
+		{ offsetKm: 0.001, color: new THREE.Color(0x978b75) },
+	];
+	const frames = new THREE.InstancedMesh(
+		new THREE.BoxGeometry(),
+		new THREE.MeshBasicMaterial({
+			polygonOffset: true,
+			polygonOffsetFactor: -12,
+			polygonOffsetUnits: -64,
+		}),
+		depthsKm.length * finishes.length * 4,
+	);
+	frames.name = "coriolis-slot-frames";
+	const matrix = new THREE.Matrix4();
+	let index = 0;
+	for (const depth of depthsKm) {
+		for (const { offsetKm, color } of finishes) {
+			const z = aperturePlaneKm - depth + offsetKm;
+			for (const side of [-1, 1]) {
+				matrix.makeScale(railWidthKm, aperture.heightKm, railDepthKm);
+				matrix.setPosition(side * (halfWidth + railWidthKm / 2), 0, z);
+				frames.setMatrixAt(index, matrix);
+				frames.setColorAt(index++, color);
+
+				matrix.makeScale(aperture.widthKm, railWidthKm, railDepthKm);
+				matrix.setPosition(0, side * (halfHeight + railWidthKm / 2), z);
+				frames.setMatrixAt(index, matrix);
+				frames.setColorAt(index++, color);
+			}
+		}
+	}
+	return frames;
+}
+
 export type IndustrialCoriolisBuilder = ((
 	berthSeed: number,
 	color: number,
@@ -155,10 +199,16 @@ export function createIndustrialCoriolisBuilder(
 			berthSeed,
 		);
 		// Recess only the rendered mouth; berth coordinates remain the sim's.
-		const bay = buildStationInterior("trade", interior, 0.03, berthSeed);
+		const bay = buildStationInterior(
+			"trade",
+			interior,
+			0.03,
+			berthSeed,
+			CORIOLIS_FLOOD_GAIN,
+		);
 		const fixtures: StationFixture[] = [];
 		const aperture = buildCoriolisNavigation(fixtures, exterior);
-		aperture.add(bay);
+		aperture.add(bay, buildSlotFrames());
 		spinner.add(exterior, aperture);
 		exterior.traverse((o) => {
 			if (o.name === "habitation-amber") {

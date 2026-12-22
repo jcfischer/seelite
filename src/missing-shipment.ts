@@ -1,6 +1,10 @@
 import { compareCarrierKeys, systemIndexOfKey } from "./carrier-key";
 import type { ManifestLine } from "./carrier-manifest";
-import { type FreighterLeg, flyFreighter } from "./freighter-voyages";
+import {
+	type FreighterLeg,
+	flyFreighter,
+	UnfinishedVisitError,
+} from "./freighter-voyages";
 import type { SystemRecord } from "./galaxy";
 import { COMMODITIES } from "./market";
 import { makeSystem } from "./sim";
@@ -122,6 +126,22 @@ export function missingShipmentCargo(manifest: readonly ManifestLine[]) {
 	return legal.find((line) => line.good === "Machinery") ?? legal[0] ?? null;
 }
 
+function flownRoundTrips(
+	input: MissingShipmentInput,
+	actor: TrafficActor,
+	instance: number,
+) {
+	try {
+		return flyFreighter(input.record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
+			instance,
+			searchStartAtS: input.searchStartAtS,
+		});
+	} catch (error) {
+		if (error instanceof UnfinishedVisitError) return null;
+		throw error;
+	}
+}
+
 /** Bounded local-entry query over supplied live roster instances, never a galaxy scan. */
 export function selectMissingShipment(
 	input?: MissingShipmentInput,
@@ -149,12 +169,8 @@ export function selectMissingShipment(
 			instance < 0
 		)
 			continue;
-		const result = flyFreighter(
-			input.record,
-			actor,
-			MISSING_SHIPMENT_ROUND_TRIPS,
-			{ instance, searchStartAtS: input.searchStartAtS },
-		);
+		const result = flownRoundTrips(input, actor, instance);
+		if (!result) continue;
 		for (const leg of result.legs) {
 			if (leg.destinationType !== "refinery") continue;
 			const line = missingShipmentCargo(leg.manifest);
