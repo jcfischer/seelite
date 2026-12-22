@@ -88,6 +88,13 @@ import {
 	type MinerFaceState,
 	minerFaceRows,
 } from "./miner-faces";
+import {
+	drawEnemyBeam,
+	drawLaserImpact,
+	drawTracerSegments,
+	type TracerSegment,
+} from "./laser-canvas";
+import { laserPhase } from "./laser-look";
 import { impactRadiusPx, mountBeamStrokes } from "./mining-beam";
 import { oreCapacityLabel } from "./mining-capacity";
 import { MissileCombat, missileVisible } from "./missile-combat";
@@ -684,10 +691,8 @@ import {
 	stepGimbal,
 } from "./gimbal";
 import {
-	drawEnemyBeam,
 	drawGlassNotice,
 	drawStruckRim,
-	drawTracerSegments,
 	fromGlassPorts,
 	GLASS_NOTICE_ROW,
 	SHOT_SOUND_GAP_S,
@@ -695,7 +700,6 @@ import {
 	stepGunFeedback,
 	TRACER_AIM,
 	TRACER_HOLD_S,
-	type TracerSegment,
 } from "./gun-feedback";
 import { clearOnFocusLoss, clearOnMetaRelease, HeldKeys } from "./held-keys";
 import { hullAlarmText, stepHullAlarm } from "./hull-alarm";
@@ -23212,7 +23216,9 @@ class Game {
 	private drawCockpitBeams(camPos: Vec3) {
 		this.cockpitRaiderBeam = null;
 		const raider = this.leg.raiderFiring && this.raiderListed;
-		const rig = this.combatRig?.tracerStrokes(this.view) ?? NO_BEAM_STROKES;
+		const rig =
+			this.combatRig?.tracerStrokes(this.view, this.world.gameTime) ??
+			NO_BEAM_STROKES;
 		const mining = this.miningBeam;
 		const any =
 			this.leg.gunFeedback.tracerLeftS > 0 ||
@@ -23240,11 +23246,11 @@ class Game {
 				strokes.push(stroke);
 		if (this.leg.gunFeedback.tracerLeftS > 0)
 			for (const { from, to } of this.playerBeamFrame())
-				strokes.push(...tracerStrokes([from], to));
+				strokes.push(...tracerStrokes([from], to, this.world.gameTime));
 		if (raider) {
 			const from = this.onFrame(directionTo(camPos, this.raiderContact.pos));
 			if (from) {
-				const stroke = raiderBeamStroke(from);
+				const stroke = raiderBeamStroke(from, this.world.gameTime);
 				strokes.push(stroke);
 				this.cockpitRaiderBeam = { from: stroke.from, to: stroke.to };
 			}
@@ -23675,7 +23681,7 @@ class Game {
 				const to = shipAt?.on
 					? { x: shipAt.x, y: shipAt.y }
 					: { x: w / 2, y: h };
-				drawEnemyBeam(ctx, raiderAt, to);
+				drawEnemyBeam(ctx, raiderAt, to, this.world.gameTime);
 				this.hostileFireRender.beam = {
 					from: { x: raiderAt.x, y: raiderAt.y },
 					to,
@@ -23782,7 +23788,7 @@ class Game {
 			// sees it (#607 D3). Not the cockpit's ports on a glass chase does
 			// not have.
 			const segments = this.playerBeamPx(w, h);
-			drawTracerSegments(ctx, segments);
+			drawTracerSegments(ctx, segments, this.world.gameTime);
 			this.beamRender = segments;
 		}
 		// The rig's tracer is in the frame too (`drawCockpitBeams`, node #806).
@@ -23997,6 +24003,21 @@ class Game {
 				onTarget,
 				at: selectedAt?.on ? { x: selectedAt.x, y: selectedAt.y } : null,
 			};
+		if (
+			selectedBody &&
+			selectedAt?.on &&
+			onTarget &&
+			this.leg.gunFeedback.tracerLeftS > 0
+		)
+			drawLaserImpact(
+				ctx,
+				selectedAt,
+				impactRadiusPx(
+					length(sub(selectedBody.pos, camPos)),
+					h / ((this.nearCamera.fov * Math.PI) / 180),
+				),
+				laserPhase(this.world.gameTime),
+			);
 		// Reserve the selected label before the stable station/ship walk below.
 		// Its label is never submitted to decluttering, so context can disappear
 		// behind it but it can never disappear behind context.

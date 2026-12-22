@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+	type BeamStroke,
+	type FramePoint,
 	BEAM_CAPACITY,
 	BEAM_FEATHER_PX,
 	BEAM_VERTICES_PER_STROKE,
@@ -33,7 +35,7 @@ describe("the cockpit's beam strokes", () => {
 	test("one tracer stroke per gun, each from its port to the aim", () => {
 		for (const guns of [0, 1, 2, 3]) {
 			const ports = tracerPorts(guns);
-			const strokes = tracerStrokes(ports, TRACER_AIM);
+			const strokes = tracerStrokes(ports, TRACER_AIM, 0);
 			expect(strokes).toHaveLength(guns);
 			strokes.forEach((s, i) => {
 				expect(s.from).toEqual(ports[i]);
@@ -43,7 +45,7 @@ describe("the cockpit's beam strokes", () => {
 	});
 
 	test("the raider's beam ends below the frame, where the dash can hide it", () => {
-		const s = raiderBeamStroke({ x: 0.3, y: 0.2 });
+		const s = raiderBeamStroke({ x: 0.3, y: 0.2 }, 0);
 		expect(s.to).toEqual(RAIDER_BEAM_END);
 		expect(RAIDER_BEAM_END.y).toBeGreaterThanOrEqual(1);
 	});
@@ -57,10 +59,17 @@ describe("the cockpit's beam strokes", () => {
 describe("a stroke's quad", () => {
 	const W = 1600;
 	const H = 1000;
+	const plain = (from: FramePoint, to: FramePoint): BeamStroke => ({
+		from,
+		to,
+		widthPx: PLAYER_BEAM_WIDTH_PX,
+		rgb: PLAYER_BEAM_RGB,
+		alpha: 1,
+	});
 
 	test("covers the segment at its width, in buffer pixels", () => {
 		const q = newBeamQuads(4);
-		const stroke = tracerStrokes([{ x: 0.25, y: 0.75 }], { x: 0.5, y: 0.5 })[0];
+		const stroke = plain({ x: 0.25, y: 0.75 }, { x: 0.5, y: 0.5 });
 		writeBeamQuads([stroke], W, H, 2, q);
 		expect(q.count).toBe(BEAM_VERTICES_PER_STROKE);
 		const half = (PLAYER_BEAM_WIDTH_PX * 2) / 2;
@@ -89,7 +98,8 @@ describe("a stroke's quad", () => {
 
 	test("both triangles face the same way and together span the quad", () => {
 		const q = newBeamQuads(1);
-		writeBeamQuads([raiderBeamStroke({ x: 0.7, y: 0.1 })], W, H, 1, q);
+		const s = plain({ x: 0.7, y: 0.1 }, RAIDER_BEAM_END);
+		writeBeamQuads([s], W, H, 1, q);
 		const area = (i: number) => {
 			const [p0, p1, p2] = [0, 1, 2].map((k) => px(q, i + k, W, H));
 			return (
@@ -99,14 +109,13 @@ describe("a stroke's quad", () => {
 		const a0 = area(0);
 		const a1 = area(3);
 		expect(Math.sign(a0)).toBe(Math.sign(a1));
-		const s = raiderBeamStroke({ x: 0.7, y: 0.1 });
 		const len = Math.hypot((s.to.x - s.from.x) * W, (s.to.y - s.from.y) * H);
 		const reach = s.widthPx / 2 + BEAM_FEATHER_PX;
 		expect(Math.abs(a0) + Math.abs(a1)).toBeCloseTo(len * 2 * reach, 1);
 	});
 
 	test("a width is held on screen whatever the buffer's resolution", () => {
-		const stroke = tracerStrokes([{ x: 0.2, y: 0.6 }], TRACER_AIM)[0];
+		const stroke = tracerStrokes([{ x: 0.2, y: 0.6 }], TRACER_AIM, 0)[0];
 		for (const ratio of [0.5, 1, 2]) {
 			const q = writeBeamQuads(
 				[stroke],
@@ -122,8 +131,8 @@ describe("a stroke's quad", () => {
 	test("carries each stroke's colour and alpha to every vertex", () => {
 		const q = writeBeamQuads(
 			[
-				...tracerStrokes([{ x: 0.2, y: 0.6 }], TRACER_AIM),
-				raiderBeamStroke({ x: 0.6, y: 0.3 }),
+				...tracerStrokes([{ x: 0.2, y: 0.6 }], TRACER_AIM, 0),
+				raiderBeamStroke({ x: 0.6, y: 0.3 }, 0),
 			],
 			W,
 			H,
@@ -141,9 +150,9 @@ describe("a stroke's quad", () => {
 	});
 
 	test("a stroke with no length draws nothing, and the capacity is not overrun", () => {
-		const still = tracerStrokes([TRACER_AIM], TRACER_AIM);
+		const still = tracerStrokes([TRACER_AIM], TRACER_AIM, 0);
 		expect(writeBeamQuads(still, W, H, 1, newBeamQuads(1)).count).toBe(0);
-		const many = tracerStrokes(tracerPorts(5), TRACER_AIM);
+		const many = tracerStrokes(tracerPorts(5), TRACER_AIM, 0);
 		const q = writeBeamQuads(many, W, H, 1, newBeamQuads(2));
 		expect(q.count).toBe(2 * BEAM_VERTICES_PER_STROKE);
 	});
@@ -152,7 +161,7 @@ describe("a stroke's quad", () => {
 test("the cockpit layer holds all 128 mining strokes", () => {
 	expect(BEAM_CAPACITY).toBe(128);
 	const strokes = Array.from({ length: BEAM_CAPACITY }, () =>
-		raiderBeamStroke({ x: 0.2, y: 0.3 }),
+		raiderBeamStroke({ x: 0.2, y: 0.3 }, 0),
 	);
 	expect(
 		writeBeamQuads(strokes, 1280, 800, 1, newBeamQuads(BEAM_CAPACITY)).count,

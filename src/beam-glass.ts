@@ -23,6 +23,8 @@
  * headless.
  */
 
+import { LASER_LOOK, laserPhase } from "./laser-look";
+
 /** A point on the frame, as fractions of its width and height, y down. */
 export interface FramePoint {
 	readonly x: number;
@@ -36,11 +38,17 @@ export const BEAM_CAPACITY = 128;
 export interface BeamStroke {
 	readonly from: FramePoint;
 	readonly to: FramePoint;
-	/** Full width, CSS pixels. */
 	readonly widthPx: number;
 	/** Linear working-space colour, before the output stage's tone mapping. */
 	readonly rgb: readonly [number, number, number];
 	readonly alpha: number;
+	readonly laser?: LaserStroke;
+}
+
+/** A combat laser's stroke: which end is near the eye, and where its pulses are. */
+export interface LaserStroke {
+	readonly nearEnd: "from" | "to";
+	readonly phase: number;
 }
 
 /**
@@ -59,9 +67,8 @@ export interface BeamStroke {
  * judge.
  */
 export const PLAYER_BEAM_RGB = [0, 1.09, 1.83] as const;
-/** The overlay tracer's alpha and width (`TRACER_COLOUR`, 3 px). */
 export const PLAYER_BEAM_ALPHA = 0.98;
-export const PLAYER_BEAM_WIDTH_PX = 3;
+export const PLAYER_BEAM_WIDTH_PX = 7;
 
 /**
  * The raider's beam colour, in linear working space: `ENEMY_BEAM_COLOUR`'s
@@ -69,9 +76,8 @@ export const PLAYER_BEAM_WIDTH_PX = 3;
  * (luminance 0.405, under the bloom threshold).
  */
 export const RAIDER_BEAM_RGB = [1.364, 0.154, 0.068] as const;
-/** The overlay beam's alpha and width (`ENEMY_BEAM_COLOUR`, 2.5 px). */
 export const RAIDER_BEAM_ALPHA = 0.95;
-export const RAIDER_BEAM_WIDTH_PX = 2.5;
+export const RAIDER_BEAM_WIDTH_PX = 7;
 
 /**
  * Where the raider's beam ends in the cockpit: the pilot, below the frame's
@@ -86,6 +92,7 @@ export const RAIDER_BEAM_END: FramePoint = { x: 0.5, y: 1 };
 export function tracerStrokes(
 	ports: readonly FramePoint[],
 	aim: FramePoint,
+	t: number,
 ): BeamStroke[] {
 	return ports.map((port) => ({
 		from: port,
@@ -93,17 +100,19 @@ export function tracerStrokes(
 		widthPx: PLAYER_BEAM_WIDTH_PX,
 		rgb: PLAYER_BEAM_RGB,
 		alpha: PLAYER_BEAM_ALPHA,
+		laser: { nearEnd: "from", phase: laserPhase(t) },
 	}));
 }
 
 /** The raider's beam, from its point on the frame to the pilot. */
-export function raiderBeamStroke(from: FramePoint): BeamStroke {
+export function raiderBeamStroke(from: FramePoint, t: number): BeamStroke {
 	return {
 		from,
 		to: RAIDER_BEAM_END,
 		widthPx: RAIDER_BEAM_WIDTH_PX,
 		rgb: RAIDER_BEAM_RGB,
 		alpha: RAIDER_BEAM_ALPHA,
+		laser: { nearEnd: "to", phase: -laserPhase(t) },
 	};
 }
 
@@ -124,6 +133,7 @@ export interface BeamQuads {
 	readonly edge: Float32Array;
 	/** Linear rgb and alpha per vertex. */
 	readonly colour: Float32Array;
+	readonly laser: Float32Array;
 	/** Vertices written. */
 	count: number;
 }
@@ -134,6 +144,7 @@ export function newBeamQuads(capacity: number): BeamQuads {
 		position: new Float32Array(n * 2),
 		edge: new Float32Array(n * 2),
 		colour: new Float32Array(n * 4),
+		laser: new Float32Array(n * 3),
 		count: 0,
 	};
 }
@@ -169,26 +180,31 @@ export function writeBeamQuads(
 		const nx = -(by - ay) / len;
 		const ny = (bx - ax) / len;
 		const half = (s.widthPx * pxPerCss) / 2;
-		const reach = half + BEAM_FEATHER_PX;
-		const corner = (px: number, py: number, side: number) => {
+		const reach = half * (s.laser ? LASER_LOOK.glow : 1) + BEAM_FEATHER_PX;
+		const corner = (end: "from" | "to", side: number) => {
+			const [px, py] = end === "from" ? [ax, ay] : [bx, by];
+			const far = s.laser && s.laser.nearEnd !== end ? 1 : 0;
 			const x = px + nx * reach * side;
 			const y = py + ny * reach * side;
 			out.position[v * 2] = (x / bufferW) * 2 - 1;
 			out.position[v * 2 + 1] = 1 - (y / bufferH) * 2;
 			out.edge[v * 2] = reach * side;
-			out.edge[v * 2 + 1] = half;
+			out.edge[v * 2 + 1] = half * (far ? LASER_LOOK.taper : 1);
+			out.laser[v * 3] = far;
+			out.laser[v * 3 + 1] = s.laser?.phase ?? 0;
+			out.laser[v * 3 + 2] = s.laser ? 1 : 0;
 			out.colour[v * 4] = s.rgb[0];
 			out.colour[v * 4 + 1] = s.rgb[1];
 			out.colour[v * 4 + 2] = s.rgb[2];
 			out.colour[v * 4 + 3] = s.alpha;
 			v++;
 		};
-		corner(ax, ay, -1);
-		corner(bx, by, -1);
-		corner(bx, by, 1);
-		corner(ax, ay, -1);
-		corner(bx, by, 1);
-		corner(ax, ay, 1);
+		corner("from", -1);
+		corner("to", -1);
+		corner("to", 1);
+		corner("from", -1);
+		corner("to", 1);
+		corner("from", 1);
 	}
 	out.count = v;
 	return out;
