@@ -17,6 +17,9 @@ import {
 import { generateContents } from "./system";
 import { flownVoyageOrdinal } from "./traffic-engagement";
 
+/** Thrown when a flown visit has not returned home a day after departure. */
+export class UnfinishedVisitError extends Error {}
+
 export interface FreighterLeg {
 	system: number;
 	systemName: string;
@@ -199,7 +202,7 @@ export function flyFreighter(
 				break;
 			// Stryker disable next-line EqualityOperator: t plus a whole number of samples equals the one-day limit only as a float tie
 			if (t + sampleS > limit)
-				throw new Error(
+				throw new UnfinishedVisitError(
 					`unfinished physical visit after one day: ${actor.key} voyage ${voyage} phase ${route.phase}`,
 				);
 		}

@@ -6,10 +6,11 @@ import { length, sub } from "../src/vec3";
 
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { flyFreighter } from "../src/freighter-voyages";
+import { flyFreighter, UnfinishedVisitError } from "../src/freighter-voyages";
 import {
 	clearOfBodies,
 	lossPoint,
+	MISSING_SHIPMENT_ROUND_TRIPS,
 	missingShipmentCargo,
 	poseMatchesBinding,
 	replayMissingShipment,
@@ -338,4 +339,44 @@ test("a loss pose inside a station's keep-out volume is no loss point", () => {
 		"local-approach",
 	);
 	expect(lossPoint(home, carrier, leg, late)).toBeNull();
+});
+
+test("a carrier whose visit never returns home is passed over, not thrown", () => {
+	const home = galaxy.systems[66];
+	const local = buildHaulerPlans(galaxy, home.index, get)
+		.filter((p) => p.vocation === "local")
+		.map((p) => ({ actor: p.actor, instance: 0 }));
+	const stuck = local.find(
+		(p) => p.actor.key === "66:station-trade/traffic-00",
+	)!;
+	expect(() =>
+		flyFreighter(home, stuck.actor, MISSING_SHIPMENT_ROUND_TRIPS),
+	).toThrow(UnfinishedVisitError);
+	const selected = selectMissingShipment({
+		galaxy: 0,
+		record: home,
+		roster: local,
+		searchStartAtS: 0,
+	});
+	const others = selectMissingShipment({
+		galaxy: 0,
+		record: home,
+		roster: local.filter((p) => p !== stuck),
+		searchStartAtS: 0,
+	});
+	expect(selected).toEqual(others);
+});
+
+test("any other refusal while flying a carrier still throws", () => {
+	const actor = roster.find((p) => p.actor.hullId === "freighter")!.actor;
+	const broken = {
+		...actor,
+		homeStationId: "station-nowhere",
+	};
+	expect(() =>
+		selectMissingShipment({
+			...input,
+			roster: [{ actor: broken, instance: 0 }],
+		}),
+	).toThrow(/station station-nowhere is not in the contents/);
 });
