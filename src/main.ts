@@ -1,5 +1,5 @@
 import { custodyTonnesAboard } from "./missing-shipment-hold";
-import { poseMatchesBinding } from "./missing-shipment";
+import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
 import {
 	recordBeaconSweep,
 	recordCarrierRelay,
@@ -7705,7 +7705,9 @@ class Game {
 			).rejoinsAtS,
 		);
 	}
-	private readonly shipmentLossAllowed: ShipmentLossGuard = (binding, pos) => {
+	private shipmentLossAllowed(
+		...[binding, pos]: Parameters<ShipmentLossGuard>
+	) {
 		if (
 			binding.galaxy !== this.world.system.record.galaxy ||
 			binding.system !== this.world.system.record.index
@@ -7720,21 +7722,21 @@ class Game {
 			return false;
 		const actor = this.trafficActorByKey(binding.key);
 		if (!actor) return false;
-		const pose = projectSystemTrafficAuthority({
-			record: this.world.system.record,
+		const pose = replayMissingShipment(
+			this.world.system.record,
 			actor,
-			gameTime: binding.lossAtS,
-			playerTimeline: this.trafficPlayerTimeline,
-		});
+			binding,
+			binding.lossAtS,
+		);
 		return poseMatchesBinding(pose, binding);
-	};
+	}
 
 	private worldAtClock(): WorldState {
 		return advanceTo(
 			this.commerceWorld,
 			this.world.gameTime,
 			undefined,
-			this.shipmentLossAllowed,
+			(binding, pos) => this.shipmentLossAllowed(binding, pos),
 		);
 	}
 
