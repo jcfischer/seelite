@@ -1,3 +1,4 @@
+import { canopyMount } from "./courier-deck/canopy";
 import {
 	shipmentReport,
 	investigateShipment,
@@ -2746,6 +2747,7 @@ class Game {
 	private frameField: FieldPlan | null = null;
 	/** View-local head direction. It does not change the ship's orientation. */
 	headLook: HeadLook = "forward";
+	private showCanopy?: (active: boolean) => void;
 	private mfd?: import("./courier-deck/deck").CourierDeck;
 	private get courierDeckActive() {
 		return (
@@ -6336,9 +6338,7 @@ class Game {
 	 *  shadow caster and the AO target all read (#651). */
 	private get drawsCabin() {
 		const visible = this.view === "cockpit" && !this.cabinHidden;
-		return (
-			visible && !this.courierDeckActive && this.deathSequence?.beat !== "dark"
-		);
+		return visible && this.deathSequence?.beat !== "dark";
 	}
 	/** The one sun that may cast this frame (#201, #651). */
 	private get shadowSun(): THREE.DirectionalLight | null {
@@ -11321,7 +11321,13 @@ class Game {
 		seat.name = "cockpit-seat";
 		cockpit.add(seat);
 		this.cockpitSeat = seat;
-		seat.add(cabin.root);
+		if (cabinId === "courier") {
+			cockpit.add(cabin.root);
+			this.showCanopy = canopyMount(cabin.modelSpace, seat);
+		} else {
+			this.showCanopy = undefined;
+			seat.add(cabin.root);
+		}
 		// The spike's under-console lamps, carried from model metres into the
 		// cabin's frame the way a world lamp is (`cabinLight`). Parented to the
 		// cockpit, so they light the cabin alone as the ship turns.
@@ -19348,6 +19354,7 @@ class Game {
 		}
 		this.cockpit.mesh.quaternion.copy(this.orientation);
 		this.cockpit.mesh.visible = this.drawsCabin;
+		this.showCanopy?.(this.courierDeckActive);
 		// #651: the cabin's pass runs only on a frame that draws the cabin, and
 		// the ambient occlusion follows what is drawn — on the cabin when it is
 		// there, on the near layer when it is not. That is the principal's
@@ -19362,8 +19369,7 @@ class Game {
 					this.mfd.root.querySelector<HTMLElement>("#mfd-deck")!,
 				);
 		}
-		this.cabinPass.enabled =
-			this.cockpit.mesh.visible || this.courierDeckActive;
+		this.cabinPass.enabled = this.cockpit.mesh.visible;
 		this.updateCabinPlanetshine();
 		if (this.cabinPass.enabled) this.aimAo(this.cabinScene, this.cabinCamera);
 		else this.aimAo(this.nearScene, this.nearCamera);

@@ -34,3 +34,17 @@ The URL, node names, texture count and geometry depth have automated checks.
 - Remaining checks include real-save docking and launch, combat scenarios,
   gamepad hardware, quality-level performance, other views, Sage and PR smoke.
   The local browser checks do not measure GPU cost.
+
+## Canopy restoration · 2026-12-22
+
+The first integration hid the entire original cabin. The deck now switches
+the instrument hardware and retains the canopy in its original model space,
+including the pilot eye transform, perimeter lamps and planetshine materials.
+The five frame meshes use 18,596 triangles from the loaded cabin. They add
+no network asset. The dashboard GLB and exterior hull are unchanged.
+
+The targeted cockpit run passed 130 tests across 15 files. A separate
+ray check from the authored eye intersects both steel supports and both
+graphite ribs, with no hit on the forward axis. Software Chromium showed
+the frame at 60° and 80° on the Coriolis approach and after returning from
+Flight. Local captures are built-courier-canopy.png and built-courier-wide.png.

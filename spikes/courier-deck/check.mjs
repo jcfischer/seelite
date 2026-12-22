@@ -38,7 +38,7 @@ const snap = async (name) => {
 };
 try {
 	await page.goto(
-		gameUrl("http://127.0.0.1:5260", {
+		gameUrl("http://127.0.0.1:5262", {
 			seed: 42,
 			system: 4,
 			"no-save": true,
@@ -54,7 +54,26 @@ try {
 		null,
 		{ timeout: 95000 },
 	);
-	if (process.argv.includes("--status")) {
+	if (process.argv.includes("--canopy")) {
+		await page.waitForFunction(
+			() =>
+				window.__seelite.cockpit.mesh.getObjectByName("courier-canopy")
+					?.visible,
+		);
+		await snap("canopy");
+		await page.evaluate(() =>
+			window.__seelite.settings.set("cockpitFov", "wide"),
+		);
+		await snap("wide");
+		await page.keyboard.press("1");
+		await page.locator("#mfd-ui article").waitFor();
+		await page.keyboard.press("2");
+		await page.waitForFunction(
+			() =>
+				window.__seelite.headLook === "forward" &&
+				window.__seelite.cockpit.mesh.getObjectByName("courier-canopy").visible,
+		);
+	} else if (process.argv.includes("--status")) {
 		await page.keyboard.press("1");
 		await page.keyboard.press("ArrowRight");
 		await page.locator("#ship-condition").waitFor();
