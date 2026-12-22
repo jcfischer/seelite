@@ -545,14 +545,12 @@ const CHASE = ["chase"] as const;
  */
 const AUTHORED = [
 	// fly ---------------------------------------------------------------
+	// The pitch ids read inverted and stay: saved layouts store moves by id (https://github.com/jcfischer/seelite/pull/1545).
 	{
 		id: "fly.pitchUp",
-		name: "Pitch: nose up",
+		name: "Pitch: nose down",
 		group: "fly",
 		keys: [{ key: "s", hold: true }],
-		// `pitch` is negated off `mouseDy` in `main.ts`, so the nose comes up as
-		// the mouse comes back — and `tests/commands.test.ts` reads that
-		// negation out of the source rather than trusting this sentence.
 		more: [
 			{ kind: "mouse-move", axis: "y", half: "+" },
 			...stickFor("pitch", -1),
@@ -560,7 +558,7 @@ const AUTHORED = [
 	},
 	{
 		id: "fly.pitchDown",
-		name: "Pitch: nose down",
+		name: "Pitch: nose up",
 		group: "fly",
 		keys: [{ key: "w", hold: true }],
 		more: [
