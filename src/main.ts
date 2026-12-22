@@ -698,6 +698,7 @@ import {
 	type TracerSegment,
 } from "./gun-feedback";
 import { clearOnFocusLoss, clearOnMetaRelease, HeldKeys } from "./held-keys";
+import { hullAlarmText, stepHullAlarm } from "./hull-alarm";
 import {
 	angleOffNose,
 	directionTo,
@@ -998,6 +999,7 @@ import {
 	HEAT_LOCK,
 	headOnPool,
 	isAlive,
+	printHullPercent,
 	refitCondition,
 	type ShieldSide,
 	type ShipCondition,
@@ -14802,6 +14804,28 @@ class Game {
 		this.ejectControl.step(dt);
 	}
 
+	private stepHullAlarm(dt: number): void {
+		const step = stepHullAlarm(
+			this.leg.hullAlarm,
+			{
+				hull: this.condition.hull,
+				hullMax: this.condition.hullMax,
+				sinceStruckS: this.condition.sinceStruckS,
+				flying: flightLive(this.dock.phase) && !this.openingActive,
+				alive: !this.dead && isAlive(this.condition),
+			},
+			dt,
+		);
+		this.leg.hullAlarm = step.alarm;
+		if (step.sound) this.play({ kind: "alert" });
+	}
+
+	private hullAlarmLine(): string | null {
+		return this.leg.hullAlarm.due && !this.ejectWarningDue
+			? hullAlarmText(printHullPercent(this.condition))
+			: null;
+	}
+
 	private hostileDamagePerS(): number {
 		const raider = this.duelRaider();
 		return Math.max(
@@ -17832,6 +17856,7 @@ class Game {
 		// and on the rails are where the eject is *refused* (#660 D5), and a
 		// refusal the branch below returned past would be a key doing nothing.
 		this.stepEject(dt);
+		this.stepHullAlarm(dt);
 		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
@@ -23302,6 +23327,9 @@ class Game {
 				text: ejectWarningText(ejectPrompt(this.bindings)),
 				fill: FLOOR_TONE_FILL.action,
 			});
+		const hullLine = this.hullAlarmLine();
+		if (hullLine)
+			notices.push({ text: hullLine, fill: FLOOR_TONE_FILL.refused });
 		{
 			this.cockpit.text.write("ore", [
 				{
@@ -23387,6 +23415,16 @@ class Game {
 			// down, which is the warning answered; a refusal is about a press
 			// already made. Amber, for the scoop's reason: an act the pilot can
 			// still take.
+			const hullLine = this.hullAlarmLine();
+			if (hullLine) {
+				this.drawReadoutNotice(ctx, w, h, glassBottom, {
+					text: hullLine,
+					alpha: 1,
+					fill: FLOOR_TONE_FILL.refused,
+					row: GLASS_NOTICE_ROW.eject,
+				});
+				this.leg.hullAlarmRender = { text: hullLine };
+			}
 			if (!this.ejectWarningDue) return;
 			const text = ejectWarningText(ejectPrompt(this.bindings));
 			this.drawReadoutNotice(ctx, w, h, glassBottom, {
@@ -23457,6 +23495,7 @@ class Game {
 		this.hostileFireRender = { beam: null, rim: 0 };
 		this.leg.ejectRender = null;
 		this.leg.ejectWarningRender = null;
+		this.leg.hullAlarmRender = null;
 		if (this.view === "cockpit") this.presentCockpitReadouts(ctx, w, h);
 		if (!this.flightGlassShown()) {
 			this.cockpitPrompt.reset();
@@ -23643,11 +23682,9 @@ class Game {
 				};
 			}
 		}
-		if (this.view === "cockpit") {
-			const rim = this.leg.struckFor / STRUCK_FLASH_S;
-			drawStruckRim(ctx, w, h, glassBottom, rim);
-			this.hostileFireRender.rim = Math.max(0, rim);
-		}
+		const rim = this.leg.struckFor / STRUCK_FLASH_S;
+		drawStruckRim(ctx, w, h, glassBottom, rim);
+		this.hostileFireRender.rim = Math.max(0, rim);
 		// **One fade, one draw, one record, for both notices.** The two state
 		// machines stay apart — `nextScoopNotice` is keyed on a canister and
 		// `nextChargeNotice` on a read guard, and neither may push the other off

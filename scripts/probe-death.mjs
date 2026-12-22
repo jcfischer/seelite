@@ -870,13 +870,21 @@ const warned = await warnPage.evaluate(async () => {
 	const saidStill = g.ejectWarningsSaid - saidBefore;
 	fit(false);
 	await frames(4);
-	const noPod = { due: g.ejectWarningDue, render: g.ejectWarningRender };
+	const noPod = {
+		due: g.ejectWarningDue,
+		render: g.ejectWarningRender,
+		alarm: g.leg.hullAlarmRender?.text ?? null,
+	};
 	fit(true);
 	await frames(4);
 	const saidAgain = g.ejectWarningsSaid - saidBefore;
 	setHull(full);
 	await frames(4);
-	const healed = { due: g.ejectWarningDue, render: g.ejectWarningRender };
+	const healed = {
+		due: g.ejectWarningDue,
+		render: g.ejectWarningRender,
+		alarm: g.leg.hullAlarmRender?.text ?? null,
+	};
 	const control = shot();
 	const painted = diff(control, warning);
 	const want = cost.ejectWarningText(names.ejectPrompt(g.layoutInForce()));
@@ -954,6 +962,12 @@ check(
 		warned.noPod.render === null &&
 		warned.healed.due === false &&
 		warned.healed.render === null,
+	JSON.stringify({ noPod: warned.noPod, healed: warned.healed }),
+);
+check(
+	"a low hull is named on the glass without a pod, and the line goes when the hull is whole",
+	/^HULL DAMAGED · \d+%$/.test(warned.noPod.alarm ?? "") &&
+		warned.healed.alarm === null,
 	JSON.stringify({ noPod: warned.noPod, healed: warned.healed }),
 );
 

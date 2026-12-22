@@ -133,7 +133,7 @@ export function drawTracerSegments(
 }
 
 /** How long the canopy rim glows after a hit lands on the player, s. */
-export const STRUCK_FLASH_S = 0.22;
+export const STRUCK_FLASH_S = 0.35;
 
 /** How far the first notice row sits above the glass line, and how far apart
  *  two rows are, in px. One figure each, because a second notice drawn at the
@@ -245,7 +245,7 @@ export function drawStruckRim(
 		reach,
 	);
 	glow.addColorStop(0, "rgba(255, 90, 70, 0)");
-	glow.addColorStop(1, `rgba(255, 90, 70, ${(0.34 * strength).toFixed(3)})`);
+	glow.addColorStop(1, `rgba(255, 90, 70, ${(0.6 * strength).toFixed(3)})`);
 	ctx.fillStyle = glow;
 	ctx.fillRect(0, 0, w, h * glassBottom);
 	ctx.restore();
