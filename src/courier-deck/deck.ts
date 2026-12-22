@@ -1,3 +1,4 @@
+import { DeckMotion, deckPose } from "./motion";
 import type { DirectorState } from "../docking-director";
 import { writeStatus } from "./status";
 import {
@@ -70,6 +71,7 @@ export class CourierDeck {
 	sweep = false;
 	root: HTMLElement;
 	ui: HTMLElement;
+	readonly motion: DeckMotion;
 	private last = 0;
 	private rendered = "";
 	private select: (page: (typeof pages.left)[number] | null) => void;
@@ -120,6 +122,7 @@ export class CourierDeck {
 		document.head.append(sheet);
 		document.body.insertAdjacentHTML("beforeend", frame);
 		this.root = html("mfd-frame");
+		this.motion = new DeckMotion(html("mfd-deck"));
 		this.root.hidden = true;
 
 		this.ui = document.createElement("section");
@@ -149,7 +152,7 @@ export class CourierDeck {
 		};
 		html("port").onclick = () => this.open("left");
 		html("starboard").onclick = () => this.open("right");
-		window.addEventListener("resize", () => this.pose());
+		window.addEventListener("resize", () => this.pose(true));
 		this.pose();
 	}
 	private fov: number = COCKPIT_FOV_DEG.normal;
@@ -159,46 +162,22 @@ export class CourierDeck {
 		if (!this.side) this.pose(true);
 	}
 	private pose(instant = false) {
-		const zoom = this.side !== null;
-		const x = this.side === "left" ? 368 : 1304;
 		const view = forwardDeck(innerWidth, innerHeight, this.fov);
 		this.root.style.setProperty(
 			"--strip-bottom",
 			innerHeight - view.y - 510 * view.sy + "px",
 		);
-		const pos = zoom
-			? "translate(50vw,50vh) scale(" +
-				(innerWidth / 1672) * 3.12 +
-				"," +
-				(innerHeight / 941) * 3.12 +
-				") rotate(" +
-				(x === 368 ? 2 : -2) +
-				"deg) translate(-" +
-				x +
-				"px,-737px)"
-			: "translate(" +
-				view.x +
-				"px," +
-				view.y +
-				"px) scale(" +
-				view.sx +
-				"," +
-				view.sy +
-				")";
-		const deck = html("mfd-deck");
-		if (instant) deck.style.transition = "none";
-		deck.style.transform = pos;
-		if (instant) {
-			getComputedStyle(deck).transform;
-			deck.style.removeProperty("transition");
-		}
-		this.dashboard.moved();
+		this.motion.aim(
+			deckPose(innerWidth, innerHeight, this.fov, this.side),
+			instant,
+		);
 	}
 	open(side: Side | null, slot = 0) {
 		this.cursor = -1;
+		const moving = this.side !== side;
 		this.side = side;
 		this.slot = slot;
-		this.pose();
+		if (moving) this.pose();
 		this.last = 0;
 		this.select(side ? pages[side][slot] : null);
 	}
@@ -215,12 +194,12 @@ export class CourierDeck {
 		this.rendered = "";
 		delete document.body.dataset.mfd;
 		delete document.body.dataset.mfdPrimary;
-		this.pose();
+		this.pose(true);
 	}
 	draw(d: Reading) {
 		if (this.root.hidden) {
 			this.root.hidden = false;
-			this.dashboard.moved();
+			this.pose(true);
 		}
 		this.sweep = d.sweep;
 		const t = performance.now();

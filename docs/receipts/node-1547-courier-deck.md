@@ -63,3 +63,11 @@ also projected the dashboard centre back onto the display plane at normal,
 wide and after leaving Flight. The ship accelerated after returning forward.
 The focused run passed 62 tests across nine files. The software renderer
 does not establish hardware frame cost.
+
+## Console motion
+
+The deck, bezel and active page follow one transform through each turn.
+A direct port to starboard turn pulls back across the scope. Retargeting
+starts at the current pose. The software browser check with `--pan`
+exercised 1 → 3 → 2 → 1 → 2, reduced motion and throttle after return.
+The hull-matched Blender study is separate from this flight build.

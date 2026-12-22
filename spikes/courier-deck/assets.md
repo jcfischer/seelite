@@ -4,7 +4,7 @@ The reference is the approved digital Courier A cockpit study in #1541, generate
 
 Run `node spikes/courier-deck/build.mjs` from the project root to rebuild from the embedded image. An optional first argument replaces the atlas with a 1672 × 941 source. The generator owns the outline, projection, wells and lip. The runtime registers the mesh and instrument planes against the same reference framing.
 
-For an isolated local check, serve Vite on port 5266 and run `node spikes/courier-deck/check.mjs`. Add `--status` to exercise the reserved berth and scanner-equipped path in a no-save tab. Local screenshots go to the system temporary directory.
+For an isolated local check, serve Vite on port 5267 and run `node spikes/courier-deck/check.mjs`. Add `--status` to exercise the reserved berth and scanner-equipped path in a no-save tab. Local screenshots go to the system temporary directory.
 
 The canopy is extracted from the original Courier cockpit at its existing eye and pitch. The exterior hull has paired longitudinal rails following the tapered glass. The interior uses the matching swept supports with outboard ribs. Neither model is changed.
 

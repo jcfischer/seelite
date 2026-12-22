@@ -154,9 +154,7 @@
 #mfd-frame #hail {
 	color: var(--gold);
 }
-#mfd-deck {
-	transition: transform 0.32s cubic-bezier(0.22, 0.68, 0.25, 1);
-}
+
 #mfd-deck .mfd span {
 	gap: 6px;
 	overflow: hidden;
@@ -198,11 +196,10 @@
 }
 body[data-mfd] #mfd-deck .mfd {
 	pointer-events: none;
-	visibility: hidden;
-	transition: visibility 0s 0.24s;
 }
-body[data-mfd] #mfd-deck #scope {
-	filter: brightness(0.4);
+body[data-mfd="left"] #mfd-deck #port,
+body[data-mfd="right"] #mfd-deck #starboard {
+	visibility: hidden;
 }
 #mfd-ui {
 	position: fixed;
@@ -382,24 +379,8 @@ body[data-mfd-primary] #live-cockpit .lc-panel > * {
 	display: none !important;
 }
 body[data-mfd] :is(#mfd-ui, #live-cockpit .lc-panel[data-active="true"]) {
-	animation: mfd-focus 0.32s ease-out;
-}
-@keyframes mfd-focus {
-	0%,
-	58% {
-		opacity: 0;
-	}
-	100% {
-		opacity: 1;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	#mfd-deck {
-		transition: none;
-	}
-	body[data-mfd] :is(#mfd-ui, #live-cockpit .lc-panel[data-active="true"]) {
-		animation: none;
-	}
+	transform-origin: -7vw -7vh;
+	transform: var(--deck-page, none);
 }
 body:has(#mfd-frame:not([hidden])) [data-photo-controls] {
 	bottom: auto !important;
@@ -606,9 +587,7 @@ body[data-mfd] #live-cockpit .lc-controls-row {
 	padding: 0.5em 0;
 	border-color: #335647;
 }
-body[data-mfd] #mfd-frame #mfd-deck {
-	visibility: hidden;
-}
+
 body[data-mfd] #live-cockpit [data-live-journal] {
 	max-height: 54vh;
 	overflow: auto;

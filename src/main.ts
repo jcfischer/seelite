@@ -19364,11 +19364,10 @@ class Game {
 			this.mfd.setFov(this.cabinCamera.fov);
 			const dashboard = this.mfd.dashboard;
 			dashboard.mesh.visible = this.courierDeckActive;
-			if (dashboard.mesh.visible)
-				dashboard.draw(
-					this.cabinCamera,
-					this.mfd.root.querySelector<HTMLElement>("#mfd-deck")!,
-				);
+			if (dashboard.mesh.visible) {
+				this.mfd.motion.step();
+				dashboard.draw(this.cabinCamera, this.mfd.motion.matrix);
+			}
 		}
 		this.cabinPass.enabled = this.cockpit.mesh.visible;
 		this.updateCabinPlanetshine();

@@ -61,7 +61,7 @@ const snap = async (name) => {
 };
 try {
 	await page.goto(
-		gameUrl("http://127.0.0.1:5266", {
+		gameUrl("http://127.0.0.1:5267", {
 			seed: 42,
 			system: 4,
 			"no-save": true,
@@ -77,7 +77,51 @@ try {
 		null,
 		{ timeout: 95000 },
 	);
-	if (process.argv.includes("--canopy")) {
+	if (process.argv.includes("--pan")) {
+		if (process.env.COURIER_STUDY) {
+			await page.addStyleTag({
+				content:
+					"#mfd-deck{transform:scale(2) !important;left:-220px;top:-1160px} #port,#starboard{transform:none!important} #mfd-frame{background:black} #mfd-alerts{display:none}",
+			});
+			for (const [id, x] of [
+				["port", 143],
+				["scope", 608],
+				["starboard", 1080],
+			]) {
+				await page.evaluate(
+					(x) =>
+						(document.querySelector("#mfd-deck").style.left =
+							-2 * x + 5 + "px"),
+					x,
+				);
+				await page
+					.locator("#" + id)
+					.screenshot({
+						path: process.env.COURIER_STUDY + "/" + id + ".png",
+						timeout: 35000,
+					});
+			}
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await page.waitForSelector("#mfd-frame:not([hidden])", {
+				timeout: 95000,
+			});
+		}
+		for (const [i, key] of ["1", "3", "2", "1", "2"].entries()) {
+			await page.keyboard.press(key);
+			await page.waitForFunction((k) => {
+				const g = window.__seelite;
+				const active = document.body.dataset.mfd ?? "";
+				return (
+					g.mfd.motion.from === undefined &&
+					active === { 1: "left", 3: "right", 2: "" }[k]
+				);
+			}, key);
+			if (i < 2) await snap("switch-" + key);
+		}
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.keyboard.press("3");
+		assert.ok(await page.evaluate(() => !window.__seelite.mfd.motion.from));
+	} else if (process.argv.includes("--canopy")) {
 		await page.waitForFunction(
 			() =>
 				window.__seelite.cockpit.mesh.getObjectByName("courier-canopy")

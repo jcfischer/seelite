@@ -28,21 +28,13 @@ export async function loadDeck() {
 export class Dashboard {
 	private readonly metres = new Vector3().setScalar(COCKPIT_MODEL_KM_PER_M);
 	private readonly projection = new Matrix4();
-	private readonly registration = new DOMMatrix();
-	private moving = true;
+
 	constructor(readonly mesh: Group) {
 		mesh.matrixAutoUpdate = false;
 		mesh.visible = false;
 	}
-	moved() {
-		this.moving = true;
-	}
-	draw(camera: PerspectiveCamera, deck: HTMLElement) {
-		if (this.moving) {
-			this.registration.setMatrixValue(getComputedStyle(deck).transform);
-			this.moving = deck.getAnimations().length > 0;
-		}
-		const { a, b, c, d, e, f } = this.registration;
+	draw(camera: PerspectiveCamera, registration: DOMMatrix) {
+		const { a, b, c, d, e, f } = registration;
 		const x = 2 / innerWidth,
 			y = 2 / innerHeight;
 		const px = camera.projectionMatrix.elements[0],

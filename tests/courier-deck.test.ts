@@ -178,3 +178,17 @@ test("the three displays follow the cabin lens around the optical centre", () =>
 		expect(wide.sy / normal.sy).toBeCloseTo(ratio);
 	}
 });
+import { deckPose, pan } from "../src/courier-deck/motion";
+test("a console change starts at the visible pose, draws back over radar and stops centred on the requested display", () => {
+	const pose = (side: "left" | "right" | null) => deckPose(1120, 700, 60, side);
+	const left = pose("left"),
+		right = pose("right");
+	expect(pan(left, right, 0)).toEqual(left);
+	expect(pan(left, right, 1)).toEqual(right);
+	const mid = pan(left, right, 0.5);
+	expect(mid.x).toBeCloseTo(836);
+	expect(mid.sx).toBeLessThan(left.sx);
+	expect(mid.sx).toBeGreaterThan(pose(null).sx);
+	expect(pan(mid, pose(null), 0)).toEqual(mid);
+	expect(pan(mid, pose(null), 1)).toEqual(pose(null));
+});
