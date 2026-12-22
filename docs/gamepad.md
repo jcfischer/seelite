@@ -119,8 +119,8 @@ and triggers are analog.
 
 | on the pad | does | keyboard and mouse |
 | --- | --- | --- |
-| right stick down | Pitch: nose up | `hold s` |
-| right stick up | Pitch: nose down | `hold w` |
+| right stick down | Pitch: nose down | `hold s` |
+| right stick up | Pitch: nose up | `hold w` |
 | right stick left | Yaw: nose to port | `hold a` |
 | right stick right | Yaw: nose to starboard | `hold d` |
 | left stick left | Roll to port | `hold q` |
