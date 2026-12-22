@@ -4,18 +4,21 @@ import { fnv1a } from "../src/rng";
 import {
 	newCommanderRecord,
 	parseSave,
+	SAVE_SCHEMA_VERSION,
 	serializeSave,
 } from "../src/save-envelope";
 import {
+	parseSweepReadings,
 	replaceSystemReadings,
 	type SweepReading,
 	sweepSources,
 } from "../src/system-sweep";
-import { sweepPanel } from "../src/system-sweep-view";
+import { generateContents } from "../src/system";
+import { sweepPanel, sweepRegionLabel } from "../src/system-sweep-view";
 import { identifyMissingShipment, type WorldState } from "../src/world-state";
 import { incident } from "./helpers/shipment-incident";
 
-const { binding, lost } = incident(47, 2);
+const { record, binding, lost } = incident(47, 2);
 const now = lost.gameTime;
 const system = binding.system;
 
@@ -111,9 +114,11 @@ test.each([
 	["another kind", { kind: "point" }],
 	["no fields", null],
 ])("a beacon area with %s is refused", (_, change) => {
-	expect(() =>
-		parseSave(resealed((body) => Object.assign(beaconIn(body).region, change))),
-	).toThrow("system sweep");
+	const raw = resealed((body) => {
+		const row = beaconIn(body);
+		row.region = change && { ...row.region, ...change };
+	});
+	expect(() => parseSave(raw)).toThrow("system sweep");
 });
 
 test("only a beacon reading may name a beacon area", () => {
@@ -127,4 +132,38 @@ test("only a beacon reading may name a beacon area", () => {
 			}),
 		),
 	).toThrow("system sweep");
+});
+
+test("a beacon band may start at its anchor", () => {
+	const raw = resealed((body) => {
+		beaconIn(body).region.loKm = 0;
+	});
+	expect(parseSave(raw).commander.sweepReadings[0].region).toMatchObject({
+		loKm: 0,
+	});
+});
+
+test("a ledger covering every system of a galaxy loads, and a non-list does not", () => {
+	const readings = Array.from({ length: 256 }, (_, i) =>
+		sweepSources(lost, 0, i),
+	).flat();
+	expect(readings.length).toBeGreaterThan((8 * 256) / 8);
+	expect(parseSweepReadings(readings, lost, SAVE_SCHEMA_VERSION)).toEqual(
+		readings,
+	);
+	expect(() => parseSweepReadings({}, lost, SAVE_SCHEMA_VERSION)).toThrow(
+		"system sweep",
+	);
+});
+
+test("a station region is named for its station, not as a beacon area", () => {
+	const station = generateContents(record).stations[0];
+	const reading: SweepReading = {
+		...sweep(lost)[0],
+		kind: "relay",
+		region: { kind: "station-surrounds", stationId: station.id },
+	};
+	expect(sweepRegionLabel(reading, lost.seed)).toBe(
+		`Surrounds of ${station.name}`,
+	);
 });

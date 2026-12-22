@@ -5,6 +5,7 @@ import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { wreckContact } from "../src/long-range-scanner";
 import {
 	BEACON_SPREAD_KM,
+	beaconArea,
 	recordBeaconSweep,
 	recordCarrierRelay,
 	recordDestinationReport,
@@ -23,6 +24,7 @@ import { generateContents } from "../src/system";
 import { add, length, v3 } from "../src/vec3";
 import {
 	advanceTo,
+	identifyMissingShipment,
 	newWorld,
 	parseWorld,
 	serializeWorld,
@@ -400,4 +402,23 @@ test("a shortfall decayed to nothing reads as made up", () => {
 
 test("a route corridor has no distance band", () => {
 	expect(lead(hear.report(lost, now))!.band).toBeNull();
+});
+
+describe("the area a sweep hears the beacon in", () => {
+	test("is the beacon lead's band, from the body the lead names", () => {
+		const area = beaconArea(lost, 0, binding.system)!;
+		const got = lead(hear.sweep(lost, now))!;
+		const anchor = makeSystem(record, binding.lossAtS).byId.get(area.anchorId)!;
+		expect({ loKm: area.loKm, hiKm: area.hiKm }).toEqual(got.band!);
+		expect(got.region).toContain(`km from ${anchor.name}`);
+	});
+
+	test("is null before the loss, elsewhere and after identification", () => {
+		const before = advanceTo(reserved, binding.lossAtS - 1);
+		expect(beaconArea(before, 0, binding.system)).toBeNull();
+		expect(beaconArea(lost, 0, binding.system + 1)).toBeNull();
+		expect(beaconArea(lost, 1, binding.system)).toBeNull();
+		const found = identifyMissingShipment(lost, 0, now, "flown");
+		expect(beaconArea(found, 0, binding.system)).toBeNull();
+	});
 });
