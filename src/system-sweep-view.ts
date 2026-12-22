@@ -3,6 +3,7 @@ import { targetAgeLabel } from "./display-contact";
 import { generateGalaxy } from "./galaxy";
 import { generateContents } from "./system";
 import type { SweepPanel } from "./live-cockpit";
+import type { ShipmentLead } from "./missing-shipment-clues";
 import {
 	SWEEP_CHARGE_S,
 	SWEEP_STALE_S,
@@ -34,7 +35,10 @@ export const sweepCompletion = (count: number): string =>
 		? "Sweep complete · no signal regions found"
 		: `Sweep complete · ${count} ${count === 1 ? "region" : "regions"} recorded`;
 
-export const sweepAge = (row: SweepReading, now: number): string => {
+export const sweepAge = (
+	row: Pick<SweepReading, "observedAt">,
+	now: number,
+): string => {
 	const age = Math.max(0, now - row.observedAt);
 	return `${targetAgeLabel(age)} ago${age >= SWEEP_STALE_S ? " · STALE" : ""}`;
 };
@@ -90,9 +94,26 @@ export function sweepPanel(
 		visible: boolean;
 		charge: SweepCharge | null;
 		status: string;
+		beacon?: ShipmentLead | null;
 	},
 ): SweepPanel {
 	const remaining = sweepRemainingS(context.charge, now);
+	const lead =
+		context.visible && context.beacon?.system === context.systemIndex
+			? context.beacon
+			: null;
+	const swept = lead?.sources.find((s) => s.channel === "sweep");
+	const beaconRows =
+		lead && swept
+			? [
+					{
+						id: "shipment:beacon",
+						label: "Damaged beacon signal",
+						region: lead.region,
+						age: sweepAge({ observedAt: swept.atS }, now),
+					},
+				]
+			: [];
 	return {
 		fitted: context.fitted,
 		refusal: sweepRefusal(context),
@@ -101,19 +122,21 @@ export function sweepPanel(
 			remaining !== null
 				? `CHARGING · ${remaining}s remaining · runs without holding`
 				: context.status,
-		rows: context.visible
-			? readings
-					.filter(
-						(r) =>
-							r.galaxyIndex === context.galaxyIndex &&
-							r.systemIndex === context.systemIndex,
-					)
-					.map((r) => ({
-						id: r.id,
-						label: sweepRowLabel(r),
-						region: cachedRegionLabel(readings, r, worldSeed),
-						age: sweepAge(r, now),
-					}))
-			: [],
+		rows: [
+			...beaconRows,
+			// Stryker disable next-line ArrayDeclaration: the filter below drops any stand-in element
+			...(context.visible ? readings : [])
+				.filter(
+					(r) =>
+						r.galaxyIndex === context.galaxyIndex &&
+						r.systemIndex === context.systemIndex,
+				)
+				.map((r) => ({
+					id: r.id,
+					label: sweepRowLabel(r),
+					region: cachedRegionLabel(readings, r, worldSeed),
+					age: sweepAge(r, now),
+				})),
+		],
 	};
 }

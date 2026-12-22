@@ -14,6 +14,78 @@ const origin = await guardedOrigin(
 const browser = await launchChromium();
 const { check, watch, exit } = tally();
 try {
+	const beaconContext = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	const beaconPage = await beaconContext.newPage();
+	watch(beaconPage);
+	await beaconPage.goto(gameUrl(origin, { seed: 1 }), { waitUntil: "load" });
+	await bootedGame(beaconPage);
+	const lost = await beaconPage.evaluate(async () => {
+		const g = window.__seelite;
+		cancelAnimationFrame(g.animationFrame);
+		const market = await import("/src/market.ts");
+		const ws = await import("/src/world-state.ts");
+		const { migrateEquipment, equipmentNames } = await import(
+			"/src/loadout.ts"
+		);
+		g.commander.loadout = migrateEquipment(g.commander.hull, [
+			...equipmentNames(g.commander.loadout),
+			market.LONG_RANGE_SCANNER,
+		]).loadout;
+		const row =
+			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment;
+		if (!row) return false;
+		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
+		g.advanceShipmentClock();
+		g.headLook = "left";
+		g.updateCockpit();
+		return true;
+	});
+	check("the boot system has a missing shipment", lost);
+	await beaconPage.locator('[data-live-left-tab="Sweep"]').click();
+	await beaconPage.locator("[data-live-sweep-action]").click();
+	await beaconPage.evaluate(async () => {
+		const g = window.__seelite;
+		const sweep = await import("/src/system-sweep.ts");
+		const seconds = sweep.SWEEP_CHARGE_S + g.units.MAX_DT;
+		const n = Math.ceil(seconds / g.units.MAX_DT);
+		for (let i = 0; i < n; i++) g.step(seconds / n);
+		g.updateCockpit();
+	});
+	const beacon = beaconPage.locator(
+		'[data-live-sweep-region="shipment:beacon"]',
+	);
+	const beaconText = await beacon.innerText();
+	check(
+		"the sweep reads a damaged beacon with its source, age and a distance band",
+		/damaged beacon/i.test(beaconText) &&
+			beaconText.includes("OWN SENSORS") &&
+			beaconText.includes("ago") &&
+			/\d+–\d+ km from/.test(beaconText),
+		beaconText,
+	);
+	await beaconPage.locator('[data-live-left-tab="Journal"]').click();
+	const beaconLead = await beaconPage
+		.locator("[data-live-shipment-lead]")
+		.innerText();
+	check(
+		"the Journal holds the beacon area without naming the cargo",
+		beaconLead.includes("Damaged beacon area") &&
+			!beaconLead.includes("Overdue"),
+		beaconLead,
+	);
+	check(
+		"the beacon gives no contact or target before identification",
+		await beaconPage.evaluate(
+			() =>
+				!window.__seelite
+					.selectable()
+					.some((c) => c.id.endsWith(":missing-freighter")),
+		),
+	);
+	await beaconPage.screenshot({ path: "/tmp/node1434-beacon.png" });
+	await beaconContext.close();
 	const context = await browser.newContext({
 		viewport: { width: 1440, height: 900 },
 	});

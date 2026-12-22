@@ -552,7 +552,7 @@ The station console's tab that lists the offers posted at the station the pilot 
 _Avoid_: Requests tab (the tab is Board), offer list
 
 **Journal**:
-The cockpit's left-console tab where the pilot reads everything they have taken on, docked and in flight: the **Pursuits** first, then the jobs, then Past. A view over the journal's status, never a status of its own, and Past is one of its sections rather than a tab of its own. `docs/specs/missions-and-requests.md` §6 owns the order and its words (node #1392).
+The cockpit's left-console tab where the pilot reads everything they have taken on, docked and in flight: a missing-shipment lead's **Reports** first when one is held, then the **Pursuits**, then the jobs, then Past. A view over the journal's status, never a status of its own, and Past is one of its sections rather than a tab of its own. `docs/specs/missions-and-requests.md` §6 owns the order and its words (node #1392).
 _Avoid_: Requests tab (the tab is Journal), Archive, History (as if a tab were stored on the request)
 
 **Search region**:
