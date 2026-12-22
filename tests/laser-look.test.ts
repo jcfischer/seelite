@@ -8,7 +8,14 @@ import {
 } from "../src/beam-glass";
 import { BeamLayer } from "../src/beam-layer";
 import { TRACER_AIM } from "../src/gun-feedback";
-import { LASER_LOOK, laserLight, laserPhase } from "../src/laser-look";
+import { drawEnemyBeam, drawTracerSegments } from "../src/laser-canvas";
+import {
+	LASER_LIGHT_GLSL,
+	LASER_LOOK,
+	laserLight,
+	laserPhase,
+	laserShare,
+} from "../src/laser-look";
 
 const PORT = { x: 0.2, y: 0.6 };
 const steps = Array.from({ length: 401 }, (_, i) => i / 400);
@@ -28,9 +35,51 @@ describe("the combat laser's light", () => {
 			}
 	});
 
+	test("a pulse's crest is full light at the near end and loses only the fade at the far one", () => {
+		const cyclesToFarEnd = Math.log(14) * 2.1;
+		expect(laserLight(0, -0.25)).toBeCloseTo(1, 9);
+		expect(laserLight(0, 0)).toBeCloseTo(0.625, 9);
+		expect(laserLight(0, 0.25)).toBeCloseTo(0.5, 9);
+		expect(laserLight(1, cyclesToFarEnd - 0.25)).toBeCloseTo(0.7, 9);
+		expect(laserLight(1, cyclesToFarEnd + 0.25)).toBeCloseTo(0.35, 9);
+	});
+
+	test("the cockpit's shader gives the same light as the chase canvas", () => {
+		const js = LASER_LIGHT_GLSL.replace(
+			"float laserLight(float s, float phase) {",
+			"",
+		)
+			.replace(/\}\s*$/, "")
+			.replaceAll("float ", "let ");
+		const shader = new Function("s", "phase", "log", "sin", "mix", js);
+		const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+		for (const phase of [-0.7, 0, 0.3])
+			for (const s of steps)
+				expect(shader(s, phase, Math.log, Math.sin, mix)).toBeCloseTo(
+					laserLight(s, phase),
+					3,
+				);
+	});
+
+	test("the canvas samples every pulse alike, the farthest included", () => {
+		expect(laserShare(0)).toBe(0);
+		expect(laserShare(1)).toBe(1);
+		const depthAt = (s: number) => 1 / (1 - s * (1 - 1 / LASER_LOOK.depth));
+		for (const u of [0.25, 0.5, 0.9])
+			expect(Math.log(depthAt(laserShare(u)))).toBeCloseTo(
+				u * Math.log(LASER_LOOK.depth),
+				9,
+			);
+	});
+
 	test("a pulse runs away from the near end as the phase grows", () => {
 		const at = brightest(0.4, 0, 0.35);
 		expect(brightest(0.5, at, at + 0.15)).toBeGreaterThan(at);
+	});
+
+	test("the phase turns 4.5 times a second", () => {
+		expect(laserPhase(0.1)).toBeCloseTo(0.45, 9);
+		expect(laserPhase(0.3)).toBeCloseTo(0.35, 9);
 	});
 
 	test("the phase wraps on a long clock without a jump in speed", () => {
@@ -69,6 +118,40 @@ describe("the combat laser's quad", () => {
 			if (q.laser[i * 3] === 1) expect(q.position[i * 2]).toBeCloseTo(aimX, 1);
 	});
 
+	test("writes both beams corner by corner, one after the other", () => {
+		const W = 1600;
+		const H = 1000;
+		const from = { x: 0.25, y: 0.5 };
+		const mine = tracerStrokes([from], TRACER_AIM, 0.1)[0];
+		const theirs = { ...raiderBeamStroke(from, 0.1), to: TRACER_AIM };
+		const q = writeBeamQuads([mine, theirs], W, H, 1, newBeamQuads(2));
+		expect(q.count).toBe(12);
+		expect(q.laser).toHaveLength(2 * 6 * 3);
+		const corners = [
+			[0, -1],
+			[1, -1],
+			[1, 1],
+			[0, -1],
+			[1, 1],
+			[0, 1],
+		];
+		[mine, theirs].forEach((stroke, n) => {
+			const half = stroke.widthPx / 2;
+			const reach = half * 4 + 1;
+			corners.forEach(([atTo, side], c) => {
+				const v = n * 6 + c;
+				const far = n === 0 ? atTo : 1 - atTo;
+				expect(q.position[v * 2]).toBeCloseTo(atTo ? 0 : -0.5, 6);
+				expect(q.position[v * 2 + 1]).toBeCloseTo((-side * reach * 2) / H, 6);
+				expect(q.edge[v * 2]).toBeCloseTo(side * reach, 5);
+				expect(q.edge[v * 2 + 1]).toBeCloseTo(half * (far ? 0.22 : 1), 5);
+				expect(q.laser[v * 3]).toBe(far);
+				expect(q.laser[v * 3 + 1]).toBeCloseTo(n === 0 ? 0.45 : -0.45, 5);
+				expect(q.laser[v * 3 + 2]).toBe(1);
+			});
+		});
+	});
+
 	test("leaves room for the whole glow at its near end", () => {
 		const stroke = tracerStrokes([PORT], TRACER_AIM, 0)[0];
 		const q = quads(stroke);
@@ -101,6 +184,42 @@ describe("the combat laser's quad", () => {
 			expect(q.edge[i * 2 + 1]).toBe(2);
 		}
 	});
+});
+
+test("in chase the wide end is at the pilot's own ship for both beams", () => {
+	const widths = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+		const points: { x: number; y: number }[] = [];
+		const stops: number[] = [];
+		const at = (x: number, y: number) => points.push({ x, y });
+		draw({
+			save() {},
+			restore() {},
+			beginPath() {},
+			closePath() {},
+			fill() {},
+			moveTo: at,
+			lineTo: at,
+			createLinearGradient: () => ({
+				addColorStop: (s: number) => stops.push(s),
+			}),
+		} as unknown as CanvasRenderingContext2D);
+		const span = (x: number) => {
+			const ys = points.filter((p) => p.x === x).map((p) => p.y);
+			return Math.max(...ys) - Math.min(...ys);
+		};
+		return { ship: span(0), away: span(100), stops };
+	};
+	const ship = { x: 0, y: 0 };
+	const away = { x: 100, y: 0 };
+	for (const { ship: near, away: far, stops } of [
+		widths((ctx) => drawTracerSegments(ctx, [{ from: ship, to: away }], 0)),
+		widths((ctx) => drawEnemyBeam(ctx, away, ship, 0)),
+	]) {
+		expect(near).toBeGreaterThan(10);
+		expect(far).toBeCloseTo(near * LASER_LOOK.taper, 9);
+		expect(Math.min(...stops)).toBe(0);
+		expect(Math.max(...stops)).toBe(1);
+	}
 });
 
 test("three.js can size the beam geometry it sorts, so firing logs no NaN radius", () => {

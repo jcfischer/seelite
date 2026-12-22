@@ -123,7 +123,7 @@ export const BEAM_FEATHER_PX = 1;
 /** Vertices per stroke: two triangles, unindexed. */
 export const BEAM_VERTICES_PER_STROKE = 6;
 
-/** Attribute arrays for `strokes`, sized for at most `capacity` strokes. */
+/** Attribute arrays for `strokes`, sized for at most `capacity` strokes. `laser` is, per vertex, 1 at the far end, the pulses' phase, and 1 for a combat laser. */
 export interface BeamQuads {
 	/** Clip-space x, y per vertex. */
 	readonly position: Float32Array;

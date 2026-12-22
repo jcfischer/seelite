@@ -1,4 +1,4 @@
-import { LASER_LOOK, laserLight, laserPhase } from "./laser-look";
+import { LASER_LOOK, laserLight, laserPhase, laserShare } from "./laser-look";
 
 /** A combat laser's canvas colours, as `r, g, b`, and its core width at the near end, px. */
 export interface LaserInk {
@@ -32,7 +32,7 @@ export function drawLaser(
 	const paint = (rgb: string, widthPx: number, alpha: number) => {
 		const fill = ctx.createLinearGradient(near.x, near.y, far.x, far.y);
 		for (let i = 0; i <= LASER_STOPS; i++) {
-			const s = i / LASER_STOPS;
+			const s = laserShare(i / LASER_STOPS);
 			fill.addColorStop(
 				s,
 				`rgba(${rgb}, ${(alpha * laserLight(s, phase)).toFixed(3)})`,

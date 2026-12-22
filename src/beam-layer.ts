@@ -21,7 +21,7 @@ import {
 	newBeamQuads,
 	writeBeamQuads,
 } from "./beam-glass";
-import { LASER_LOOK } from "./laser-look";
+import { LASER_LIGHT_GLSL, LASER_LOOK } from "./laser-look";
 
 const VERTEX = /* glsl */ `
 attribute vec2 edge;
@@ -42,12 +42,7 @@ const FRAGMENT = /* glsl */ `
 varying vec2 vEdge;
 varying vec4 vColour;
 varying vec3 vLaser;
-float laserLight(float s, float phase) {
-	float logDepth = -log(1.0 - s * (1.0 - 1.0 / ${LASER_LOOK.depth.toFixed(4)}));
-	float wave = 0.5 + 0.5 * sin(6.2831853 * (logDepth * ${LASER_LOOK.pulsesPerLogDepth.toFixed(4)} - phase));
-	return mix(${LASER_LOOK.pulseFloor.toFixed(4)}, 1.0, wave * wave) * (1.0 - ${LASER_LOOK.fade.toFixed(4)} * s);
-}
-void main() {
+${LASER_LIGHT_GLSL}void main() {
 	// A one-pixel ramp at the edge: the overlay's strokes were antialiased by
 	// the 2D canvas, and the composer's target is not multisampled by default.
 	float cover = clamp(vEdge.y + 0.5 - abs(vEdge.x), 0.0, 1.0);

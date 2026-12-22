@@ -23,5 +23,17 @@ export function laserLight(s: number, phase: number): number {
 	);
 }
 
+/** `laserLight` for the cockpit's fragment shader. */
+export const LASER_LIGHT_GLSL = `float laserLight(float s, float phase) {
+	float logDepth = -log(1.0 - s * (1.0 - 1.0 / ${LASER_LOOK.depth.toFixed(4)}));
+	float wave = 0.5 + 0.5 * sin(6.2831853 * (logDepth * ${LASER_LOOK.pulsesPerLogDepth.toFixed(4)} - phase));
+	return mix(${LASER_LOOK.pulseFloor.toFixed(4)}, 1.0, wave * wave) * (1.0 - ${LASER_LOOK.fade.toFixed(4)} * s);
+}
+`;
+
+/** The share of the way along the beam at `u` of its log depth, 0..1, where the pulses are evenly spaced. */
+export const laserShare = (u: number): number =>
+	(1 - LASER_LOOK.depth ** -u) / (1 - 1 / LASER_LOOK.depth);
+
 /** The pulses' phase at `t` seconds, kept in 0..1 so a long game clock keeps its precision on the GPU. */
 export const laserPhase = (t: number): number => (t * LASER_LOOK.pulseHz) % 1;
