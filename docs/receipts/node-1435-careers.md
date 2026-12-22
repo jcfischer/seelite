@@ -148,3 +148,36 @@ tests share one typed shipment-patch fixture for approached and resolved cases,
 with the existing assertions and snapshots preserved. The receipt now uses
 “payouts”, “Operational condition” and “source snapshot” for the intended senses.
 All five round 2 findings are addressed; no gameplay default changed.
+
+Round 2 verification on source commit `b8f3ecf9`:
+
+- The existing career tests passed before and after the refactor: 25 tests,
+  four snapshots and 105 assertions. Logs: `/tmp/node-1435-r2-before.log` and
+  `/tmp/node-1435-r2-focused.log`. No assertion or snapshot was changed.
+- Typecheck, build, comment lint, changed-file formatting and `git diff --check`
+  passed. Logs: `/tmp/node-1435-r2-typecheck.log`,
+  `/tmp/node-1435-r2-build.log` and `/tmp/node-1435-r2-lint.log`.
+- The full host suite ran once: 9,319 passes and one failure across 560 files
+  (`/tmp/node-1435-r2-full.log`). The worker-stall assertion in
+  `tests/field-flight-collision.test.ts:69` measured 141 ms against a limit of
+  131 ms. This test and its production modules have no diff from `origin/main`.
+  Its isolated rerun passed on this branch (427 ms inline, 56 ms worker,
+  `/tmp/node-1435-r2-branch-timing.log`) and on a source snapshot of
+  `origin/main` (466 ms inline, 42 ms worker,
+  `/tmp/node-1435-r2-base-timing.log`). These isolated passes do not establish
+  a base failure or turn the full run into a pass. No limit was changed.
+- The changed-line mutation gate passed: four files, 212 mutants, zero
+  survivors (`/tmp/node-1435-r2-mutation.log`). It ran after the clean repair
+  commit because the runner requires a committed checkout.
+- Browser selection was inspected (`/tmp/node-1435-r2-selection.log`). The
+  required hardware ladders run passed 1/1 in 70 seconds
+  (`/tmp/node-1435-r2-ladders-host.log`). The first sandboxed attempt waited
+  for the shared lock, then stopped at its process preflight with `ps EPERM`;
+  it supplied no browser verdict (`/tmp/node-1435-r2-ladders.log`).
+- The hardware smoke gate passed 4/4: production boot, ladders, boot and live
+  cockpit (`/tmp/node-1435-r2-smoke.log`). This is selected coverage, not a full
+  browser-suite pass. The current live-cockpit pass supersedes the unresolved
+  browser result recorded for round 1. Principal visual approval and the
+  supervisor's review remain required.
+
+No findings were declined. No push, PR, graph mutation or merge was performed.
