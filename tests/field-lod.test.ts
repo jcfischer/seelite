@@ -4,21 +4,22 @@ import {
 	fieldCentre,
 	fieldRocks,
 	type Rock,
-	rockPose,
 	rockLocal,
+	rockPose,
 	rockSpinAngle,
 	rotateByQuat,
 	systemFields,
 } from "../src/asteroid-field";
 import {
-	HYSTERESIS,
-	LEVEL_PX,
-	MAX_LEVEL0_ROCKS,
-	POINT_LEVEL,
 	fieldCameraLocal,
 	fieldOffsetFromCamera,
+	HYSTERESIS,
+	LEVEL_PX,
 	levelFor,
+	MAX_LEVEL0_ROCKS,
+	POINT_LEVEL,
 	pxPerRadianFor,
+	ROCK_ARCHETYPES,
 	rockArchetype,
 	selectFieldLevels,
 	spinQuat,
@@ -342,6 +343,7 @@ test("with no shapes installed every rock is a point, packed first", () => {
 });
 
 test("a rock's archetype is one of sixteen and spreads across them", () => {
+	expect(ROCK_ARCHETYPES).toBe(16);
 	const seen = new Set<number>();
 	for (const index of FIELD_SYSTEMS)
 		for (const rock of fieldOf(index).rocks) seen.add(rockArchetype(rock));

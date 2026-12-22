@@ -20,6 +20,7 @@ export function rockGeology(
 	gradeRoll: number,
 ): Geology {
 	const sum = oreRoll + gradeRoll;
+	// Stryker disable next-line EqualityOperator: both halves evaluate to exactly 0.5 at sum = 1
 	const rank = sum < 1 ? (sum * sum) / 2 : 1 - (2 - sum) ** 2 / 2;
 	const [carbon, stone] = thresholds[dominant];
 	if (rank < carbon) return "carbonaceous";

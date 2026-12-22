@@ -87,3 +87,9 @@ test("each geology uses the corresponding export range", () => {
 		);
 	}
 });
+
+test("survey ranks on the boundary belong to the next family", () => {
+	const atFive = Math.sqrt(0.1) / 2;
+	expect(rockGeology("metallic", atFive, atFive)).toBe("stony");
+	expect(rockGeology("carbonaceous", 0.9, 0.9)).toBe("metallic");
+});

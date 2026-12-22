@@ -7,6 +7,7 @@ import {
 	STANDIN_DETAIL,
 	standInShape,
 } from "../src/asteroid-model";
+import { rockArchetype } from "../src/field-lod";
 
 function sceneOf(archetypes: number, levels = 3) {
 	const scene = new THREE.Group();
@@ -116,15 +117,39 @@ test("the failed-load shapes are sixteen plain archetypes, with no rock-surface 
 
 test("all three levels keep the baked colour and metallic mask for each family", async () => {
 	const doc = await new NodeIO().read("src/models/asteroids.glb");
+	const seen = new Set<string>();
 	for (const mesh of doc.getRoot().listMeshes()) {
-		const p = mesh.listPrimitives()[0];
-		expect(p.getAttribute("COLOR_0")?.getCount()).toBe(
-			p.getAttribute("POSITION")!.getCount(),
+		const match =
+			/^rock_(\d+)_(rubble|twin|blocks|strata|iron|bronze)\d_L([012])$/.exec(
+				mesh.getName(),
+			)!;
+		const index = Number(match[1]);
+		const kind = match[2];
+		seen.add(index + "-" + match[3]);
+		let geology: "carbonaceous" | "metallic" | "stony" = "stony";
+		if (["iron", "bronze"].includes(kind)) geology = "metallic";
+		if (["twin", "rubble"].includes(kind)) geology = "carbonaceous";
+		const range = new Set(
+			Array.from({ length: 6 }, (_, shapeSeed) =>
+				rockArchetype({ geology, shapeSeed }),
+			),
 		);
-		expect(p.getAttribute("TEXCOORD_0")?.getCount()).toBe(
-			p.getAttribute("POSITION")!.getCount(),
+		expect(range.has(index)).toBe(true);
+		const p = mesh.listPrimitives()[0];
+		const count = p.getAttribute("POSITION")!.getCount();
+		const colour = p.getAttribute("COLOR_0")!;
+		expect(colour.getCount()).toBe(count);
+		const red = colour.getArray()!;
+		expect(red.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)).toBe(true);
+		expect(new Set(red).size).toBeGreaterThan(20);
+		const uv = p.getAttribute("TEXCOORD_0")!;
+		expect(uv.getCount()).toBe(count);
+		const mask = index >= 11 ? 1 : 0;
+		expect(uv.getArray()!.every((v, i) => v === (i % 2 === 0 ? mask : 0))).toBe(
+			true,
 		);
 	}
+	expect(seen.size).toBe(48);
 });
 
 test("the batched rock shader applies the tile, relief and glints on the real Lambert chunks", () => {

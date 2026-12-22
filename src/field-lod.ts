@@ -20,7 +20,18 @@ import {
 } from "./asteroid-field";
 import type { Vec3 } from "./vec3";
 
-export const ROCK_ARCHETYPES = 16;
+const forms = {
+	carbonaceous: [0, 1, 2, 3, 4, 5],
+	stony: [6, 7, 8, 9, 10],
+	metallic: [11, 12, 13, 14, 15],
+} as const;
+export const ROCK_ARCHETYPES = Object.values(forms).flat().length;
+export function rockArchetype(
+	rock: Pick<Rock, "shapeSeed" | "geology">,
+): number {
+	const group = forms[rock.geology];
+	return group[rock.shapeSeed % group.length];
+}
 
 export type QualitySide = "high" | "low";
 /** 0–2 are mesh levels (icosahedron-style 980/320/80 → authored LODs); 3 is a point. */
@@ -201,16 +212,4 @@ export function spinQuat(
 	out.z = rock.spinAxis.z * s;
 	out.w = Math.cos(angle / 2);
 	return out;
-}
-export function rockArchetype(
-	rock: Pick<Rock, "shapeSeed" | "geology">,
-): number {
-	switch (rock.geology) {
-		case "carbonaceous":
-			return rock.shapeSeed % 6;
-		case "stony":
-			return 6 + (rock.shapeSeed % 5);
-		case "metallic":
-			return 11 + (rock.shapeSeed % 5);
-	}
 }
