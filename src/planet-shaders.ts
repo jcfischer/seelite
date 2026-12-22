@@ -409,6 +409,9 @@ float specular(vec3 N, vec3 V, float power) {
 }
 `;
 
+const lightFor = (surface: SurfaceClass) =>
+	surface === "terran" ? TERRAN_LIGHT : LIGHT_GLSL;
+
 /** Varyings every surface shader shares. */
 export const VARYINGS_GLSL = /* glsl */ `
 varying vec3 vObjP;
@@ -547,9 +550,6 @@ float terrainOctaveCap;
 // ground frame is adopted. Frequencies and the seed stream remain field-owned.
 vec3 terrainCoordinates(vec3 p) { return p; }
 `;
-
-const lightFor = (surface: SurfaceClass) =>
-	surface === "terran" ? TERRAN_LIGHT : LIGHT_GLSL;
 
 export function fragmentFor(
 	surface: SurfaceClass,
