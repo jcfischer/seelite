@@ -30,6 +30,7 @@ import {
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
+	applyTransition,
 	identifyMissingShipment,
 	newWorld,
 	reserveMissingShipment,
@@ -361,4 +362,157 @@ describe("the durable commit", () => {
 		expect(row.claim).toEqual(rowOf(launch).claim!);
 		expect(reload(restored).world.galaxies[0].missingShipment).toEqual(row);
 	});
+});
+
+describe("the report's exact words", () => {
+	const to = contents.stations.find((s) => s.id === binding.to)!.name;
+	const good = binding.good;
+	const pod = () => holding(LATE).galaxies[0].missingShipment!.items.pod.name;
+	const observed = `Observed: lost at ${binding.lossAtS.toFixed(0)} s to incoming fire; identification damaged. Not recorded: the attacker or the bearing of the attack.`;
+
+	test("held items name what to do with each", () => {
+		const envelope = quoted(save(holding(LATE)));
+		const reward = rowOf(envelope).claim!.rewardCr.toFixed(2);
+		expect(report(envelope)).toEqual({
+			incidentId: `0:${binding.key}:${binding.instance}:${binding.voyage}`,
+			lines: [
+				`${pod()} is aboard in a sealed pod. Dock at a lawful, operational station to land them.`,
+				`1 t of claimed ${good} is aboard. Return it to ${to}. Salvage reward: ${reward} Cr`,
+				`The flight recorder is aboard. Submit it to ${to}.`,
+			],
+			actions: (
+				[
+					["pod", "Transfer survivor"],
+					["cargo", `Return claimed ${good}`],
+					["recorder", "Submit flight recorder"],
+				] as const
+			).map(([item, label]) => ({
+				item,
+				galaxy: 0,
+				incidentId: `0:${binding.key}:${binding.instance}:${binding.voyage}`,
+				label,
+			})),
+		});
+		expect(report(save(holding(LATE))).lines[1]).toBe(
+			`1 t of claimed ${good} is aboard. Return it to ${to}.`,
+		);
+	});
+
+	test("handed items record the outcome", () => {
+		let envelope = quoted(save(holding(LATE)));
+		const reward = rowOf(envelope).claim!.rewardCr.toFixed(2);
+		for (const item of items) envelope = give(envelope, item);
+		expect(report(envelope).lines).toEqual([
+			`${pod()} arrived safely at ${to}.`,
+			`1 t of ${good} returned to ${to}. Salvage reward: ${reward} Cr, paid.`,
+			`Flight recorder submitted to ${to}. ${observed}`,
+			"All three are handled. The incident is closed.",
+		]);
+		delete rowOf(envelope).claim;
+		delete rowOf(envelope).rescue;
+		expect(report(envelope).lines.slice(0, 2)).toEqual([
+			`${pod()} arrived safely.`,
+			`1 t of ${good} returned to ${to}.`,
+		]);
+	});
+
+	test("one recovered item lists the two still at the wreck", () => {
+		expect(report(save(holding(LATE, ["recorder"]))).lines).toEqual([
+			"Still at the wreck: pod.",
+			"Still at the wreck: cargo.",
+			`The flight recorder is aboard. Submit it to ${to}.`,
+		]);
+	});
+
+	test("nothing recovered, or no incident, is no report", () => {
+		expect(shipmentHandoffs(holding(LATE, []), refinery, LATE)).toEqual([]);
+		expect(shipmentHandoffs(newWorld(47), refinery, LATE)).toEqual([]);
+	});
+
+	test("each refusal says why", () => {
+		const world = holding(LATE);
+		const why = (
+			item: ShipmentItem,
+			at: ShipmentPort,
+			from: WorldState = world,
+			galaxyIndex = 0,
+		) =>
+			shipmentTransferRefusal(
+				from,
+				{ galaxy: galaxyIndex, item, port: at },
+				LATE,
+			);
+		const notRequester =
+			"Only the refinery that reported the loss can take this.";
+		expect(why("pod", refinery, world, 1)).toBe("That item is not aboard.");
+		expect(why("pod", refinery, holding(LATE, []))).toBe(
+			"That item is not aboard.",
+		);
+		expect(why("cargo", { ...refinery, galaxy: 1 })).toBe(notRequester);
+		expect(why("cargo", { ...refinery, system: 3 })).toBe(notRequester);
+		expect(why("recorder", elsewhere)).toBe(notRequester);
+		expect(why("cargo", refinery)).toBe(
+			"The refinery has not posted its salvage reward yet.",
+		);
+		expect(why("recorder", refinery)).toBeNull();
+		expect(why("pod", port("no-such-station"))).toBe(
+			"This is not a lawful port.",
+		);
+		expect(why("pod", { ...refinery, hostile: true })).toBe(
+			"This port is hostile to you.",
+		);
+		const wrecked = applyTransition(world, 0, refineryKey, {
+			kind: "destroy",
+			occurredAt: LATE,
+			cause: { causeKind: "pirate-weapons", actorId: "x", playerRole: "none" },
+		});
+		expect(why("pod", refinery, wrecked)).toBe("This port is not operational.");
+	});
+
+	test("a claim is not posted without an incident", () => {
+		const world = holding(LATE);
+		expect(quoteShipmentClaim(world, 1, refinery, LATE, HOLD_T)).toBe(world);
+	});
+});
+
+describe("the shortage's edges", () => {
+	test("a pilot's own purchases are left alone before the loss lands", () => {
+		const envelope = quoted(save(holding(binding.lossAtS)));
+		envelope.world.galaxies[0].deficits = {
+			[refineryKey]: {
+				goods: { [binding.good]: 5 },
+				updatedAt: binding.lossAtS / 60,
+			},
+		};
+		expect(give(envelope, "cargo").world.galaxies[0].deficits).toBe(
+			envelope.world.galaxies[0].deficits,
+		);
+	});
+
+	test("a market with no memory is not written", () => {
+		const envelope = quoted(save(holding(LATE)));
+		envelope.world.galaxies[0].deficits = {};
+		expect(give(envelope, "cargo").world.galaxies[0].deficits).toBe(
+			envelope.world.galaxies[0].deficits,
+		);
+	});
+
+	test("a mark stamped later than the handover keeps its time", () => {
+		const envelope = quoted(save(holding(LATE)));
+		const later = LATE / 60 + 1;
+		envelope.world.galaxies[0].deficits[refineryKey].updatedAt = later;
+		expect(
+			give(envelope, "cargo").world.galaxies[0].deficits[refineryKey].updatedAt,
+		).toBe(later);
+	});
+
+	for (const account of [true, false])
+		test(`the reward counts toward trade ${account ? "with" : "without"} an account`, () => {
+			const envelope = quoted(save(holding(LATE)));
+			if (!account) delete envelope.commander.state.accounting;
+			const reward = rowOf(envelope).claim!.rewardCr;
+			expect(
+				give(envelope, "cargo").commander.ladders.banked.trade,
+			).toBeCloseTo(envelope.commander.ladders.banked.trade + reward, 6);
+		});
 });

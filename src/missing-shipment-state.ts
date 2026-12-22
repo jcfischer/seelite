@@ -63,6 +63,8 @@ const object = (raw: unknown, fields: string[]): Record<string, any> => {
 	return raw as Record<string, any>;
 };
 const ordinal = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
+const indexUpTo = (v: unknown, max: number) =>
+	ordinal(v) && (v as number) <= max;
 const named = (v: unknown) =>
 	typeof v === "string" && v.trim().length > 0 && v.length <= 128;
 const between = (v: unknown, from: number, to: number): v is number =>
@@ -278,10 +280,8 @@ export function parseMissingShipment(
 		const rescue = object(r.rescue, ["galaxy", "system", "stationId"]);
 		if (
 			items.pod.state !== "handed-over" ||
-			!between(rescue.galaxy, 0, 7) ||
-			!ordinal(rescue.galaxy) ||
-			!between(rescue.system, 0, 255) ||
-			!ordinal(rescue.system) ||
+			!indexUpTo(rescue.galaxy, 7) ||
+			!indexUpTo(rescue.system, 255) ||
 			!named(rescue.stationId)
 		)
 			return fail();

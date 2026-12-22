@@ -68,6 +68,7 @@ function stationAt(seed: number, galaxy: number, system: number, id: string) {
 			record,
 			station: generateContents(record).stations.find((s) => s.id === id),
 		};
+		// Stryker disable next-line CallExpression: without the memo the station is rebuilt equal
 		stations.set(key, found);
 	}
 	return found;
@@ -164,6 +165,7 @@ export function quoteShipmentClaim(
 			gameTimeMin: at / 60,
 			holdT,
 		},
+		// Stryker disable next-line StringLiteral: every kind but "fitting" is priced as a good
 		{ kind: "good", id: row.binding.good, tonnes: 1 },
 	);
 	return withRow(world, galaxy, {

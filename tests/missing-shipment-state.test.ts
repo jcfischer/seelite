@@ -460,3 +460,44 @@ test("a clue with an unknown channel or an impossible hearing is refused", () =>
 		expect(() => parseMissingShipment(saved, SEED, 0, NOW)).toThrow(REFUSED);
 	}
 });
+
+test("a posted claim reward is a positive finite figure", () => {
+	accepts((r) => {
+		r.claim = { rewardCr: 0.01 };
+	});
+	for (const rewardCr of [0, -1, Number.POSITIVE_INFINITY, Number.NaN, "5"])
+		refuses((r) => {
+			r.claim = { rewardCr };
+		});
+	refuses((r) => {
+		r.claim = { rewardCr: 1, paid: true };
+	});
+});
+
+test("a rescue names a real port and only a landed pod has one", () => {
+	const rescued = (rescue: Record<string, unknown>) => (r: any) => {
+		r.items.pod.state = "handed-over";
+		r.rescue = {
+			galaxy: 0,
+			system: 0,
+			stationId: "station-trade",
+			...rescue,
+		};
+	};
+	accepts(rescued({}));
+	accepts(rescued({ galaxy: 7, system: 255 }));
+	for (const bad of [
+		{ galaxy: 8 },
+		{ galaxy: -1 },
+		{ galaxy: 1.5 },
+		{ system: 256 },
+		{ system: -1 },
+		{ system: 1.5 },
+		{ stationId: " " },
+		{ berth: 1 },
+	])
+		refuses(rescued(bad));
+	refuses((r) => {
+		r.rescue = { galaxy: 0, system: 0, stationId: "station-trade" };
+	});
+});
