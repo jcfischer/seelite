@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
+import { changeCash } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
 import { generateGalaxy } from "../src/galaxy";
 import { holdingsAfterDeath } from "../src/holdings";
@@ -506,13 +507,24 @@ describe("the shortage's edges", () => {
 		).toBe(later);
 	});
 
-	for (const account of [true, false])
-		test(`the reward counts toward trade ${account ? "with" : "without"} an account`, () => {
-			const envelope = quoted(save(holding(LATE)));
-			if (!account) delete envelope.commander.state.accounting;
-			const reward = rowOf(envelope).claim!.rewardCr;
-			expect(
-				give(envelope, "cargo").commander.ladders.banked.trade,
-			).toBeCloseTo(envelope.commander.ladders.banked.trade + reward, 6);
-		});
+	test("a commander with an account banks the reward from that account", () => {
+		const envelope = quoted(save(holding(LATE)));
+		envelope.commander.state = changeCash(envelope.commander.state, 500, 500);
+		const reward = rowOf(envelope).claim!.rewardCr;
+		expect(give(envelope, "cargo").commander.ladders.banked.trade).toBeCloseTo(
+			500 + reward,
+			6,
+		);
+	});
+
+	test("a commander without one keeps the trade already banked", () => {
+		const envelope = quoted(save(holding(LATE)));
+		delete envelope.commander.state.accounting;
+		envelope.commander.ladders.banked.trade = 1000;
+		const reward = rowOf(envelope).claim!.rewardCr;
+		expect(give(envelope, "cargo").commander.ladders.banked.trade).toBeCloseTo(
+			1000 + reward,
+			6,
+		);
+	});
 });
