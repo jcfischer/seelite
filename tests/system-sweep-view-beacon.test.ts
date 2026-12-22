@@ -93,7 +93,7 @@ test("a version 23 save cannot carry a beacon reading", () => {
 });
 
 test.each([
-	["another subject", { id: `sweep:0:${system}:relay-00` }],
+	["another subject", { id: `sweep:0:${system}:other` }],
 	["another region kind", { region: { kind: "system-space" } }],
 ])("a beacon reading with %s is refused", (_, change) => {
 	expect(() =>
@@ -109,6 +109,7 @@ test.each([
 	["an empty band", { loKm: 5, hiKm: 5 }],
 	["a position", { pos: { x: 1, y: 2, z: 3 } }],
 	["another kind", { kind: "point" }],
+	["no fields", null],
 ])("a beacon area with %s is refused", (_, change) => {
 	expect(() =>
 		parseSave(resealed((body) => Object.assign(beaconIn(body).region, change))),

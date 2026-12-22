@@ -292,22 +292,8 @@ function validRegion(
 		contents.stations.some((s) => s.id === region.stationId)
 	);
 }
-function generatedSubject(
-	kind: SweepReading["kind"],
-	subject: string,
-	record: SystemRecord,
-	contents: SystemContents,
-): boolean {
-	if (kind === "beacon") return subject === BEACON_SUBJECT;
-	if (kind === "field") return subject === fieldId(FIELD_SLOT.rare);
-	return sweepSubjects(record, contents).some(
-		(s) => s.kind === kind && s.subject === subject,
-	);
-}
-
 function validBeaconArea(value: unknown, contents: SystemContents): boolean {
-	if (!value || typeof value !== "object") return false;
-	const area = value as BeaconArea & { kind: string };
+	const area = Object(value) as BeaconArea & { kind: string };
 	return (
 		area.kind === "beacon-area" &&
 		Object.keys(area).sort().join() === "anchorId,hiKm,kind,loKm" &&
@@ -339,6 +325,7 @@ export function parseSweepReadings(
 			"save: invalid system sweep provenance, region, identity or clock",
 		);
 	};
+	// Stryker disable next-line ConditionalExpression,EqualityOperator: ids are unique and a system has eight subjects, so a longer ledger is refused row by row
 	if (!Array.isArray(value) || value.length > 8 * 256 * 8) return fail();
 	const seen = new Set<string>();
 	const galaxies = new Map<number, ReturnType<typeof generateGalaxy>>();
@@ -380,8 +367,14 @@ export function parseSweepReadings(
 		const subject = r.id.slice(
 			readingId(r.galaxyIndex, r.systemIndex, "").length,
 		);
-		const generated = generatedSubject(r.kind, subject, record, contents);
-		if (!generated || r.id !== readingId(r.galaxyIndex, r.systemIndex, subject))
+		const generated =
+			r.kind === "field"
+				? subject === fieldId(FIELD_SLOT.rare)
+				: sweepSubjects(record, contents).find(
+						(s) => s.kind === r.kind && s.subject === subject,
+					);
+		const known = r.kind === "beacon" ? subject === BEACON_SUBJECT : generated;
+		if (!known || r.id !== readingId(r.galaxyIndex, r.systemIndex, subject))
 			return fail();
 		const regionOk =
 			r.kind === "beacon"

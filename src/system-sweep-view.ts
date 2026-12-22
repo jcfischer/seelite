@@ -56,7 +56,7 @@ export function sweepRegionLabel(row: SweepReading, worldSeed: number): string {
 		const anchor = placeBodies(generateContents(record), 0).find(
 			(b) => b.id === anchorId,
 		);
-		return `Damaged beacon area, ${bandFrom(row.region, anchor?.name ?? anchorId)}`;
+		return `Damaged beacon area, ${bandFrom(row.region, anchor!.name)}`;
 	}
 	const { stationId } = row.region;
 	const station = generateContents(record).stations.find(
