@@ -23417,7 +23417,7 @@ class Game {
 			// still take.
 			const hullLine = this.hullAlarmLine();
 			if (hullLine) {
-				this.drawReadoutNotice(ctx, w, h, glassBottom, {
+				drawGlassNotice(ctx, w, h, glassBottom, {
 					text: hullLine,
 					alpha: 1,
 					fill: FLOOR_TONE_FILL.refused,
