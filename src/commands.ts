@@ -545,6 +545,7 @@ const CHASE = ["chase"] as const;
  */
 const AUTHORED = [
 	// fly ---------------------------------------------------------------
+	// The pitch ids read inverted and stay: saved layouts store moves by id (https://github.com/jcfischer/seelite/pull/1545).
 	{
 		id: "fly.pitchUp",
 		name: "Pitch: nose down",
