@@ -9,6 +9,7 @@ import type { DockPhase } from "./dock-session";
 import type { DockingNotice } from "./docking-notice";
 import type { Encounter, EncounterContact } from "./encounter";
 import { type GunFeedback, QUIET_GUN } from "./gun-feedback";
+import { HULL_ALARM_QUIET, type HullAlarm } from "./hull-alarm";
 import type { Canister } from "./raider-wreck";
 import type { Angular, Body } from "./sim";
 import type { TrafficActor } from "./station-traffic";
@@ -83,6 +84,8 @@ export interface FlightLeg {
 	ejectRefused: { text: string; left: number; phase: DockPhase | null };
 	ejectRender: { text: string; alpha: number; refused: boolean } | null;
 	ejectWarningRender: { text: string } | null;
+	hullAlarm: HullAlarm;
+	hullAlarmRender: { text: string } | null;
 	gunAim: Vec3 | null;
 	struckFor: number;
 	lastExit: string;
@@ -132,6 +135,8 @@ export const newFlightLeg = (): FlightLeg => ({
 	ejectRefused: { text: "", left: 0, phase: null },
 	ejectRender: null,
 	ejectWarningRender: null,
+	hullAlarm: { ...HULL_ALARM_QUIET },
+	hullAlarmRender: null,
 	gunAim: null,
 	struckFor: 0,
 	lastExit: "",

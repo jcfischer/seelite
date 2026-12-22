@@ -52,6 +52,8 @@ const flown = (): Loose => ({
 	ejectRefused: { text: "NO", left: 1, phase: "flying" },
 	ejectRender: { text: "EJECT", alpha: 1, refused: false },
 	ejectWarningRender: { text: "WARN" },
+	hullAlarm: { due: true, sinceSoundS: 1 },
+	hullAlarmRender: { text: "HULL" },
 	gunAim: { x: 1, y: 0, z: 0 },
 	struckFor: 2,
 	lastExit: "arrived",
