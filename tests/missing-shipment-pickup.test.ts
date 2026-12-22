@@ -382,3 +382,23 @@ test("request tonnes exclude incident custody and pickup notices share held-item
 	}
 	expect(custodyTonnesAboard(h.requests, world)).toBe(2);
 });
+
+test("unrelated contacts and absent incidents delegate to ordinary salvage", () => {
+	const h = pilot();
+	const w = missingShipmentWreck(initial, system, at)!;
+	const container = tetherPose(w.pose, 0);
+	const event = {
+		kind: "wreck-scoop" as const,
+		key: derelictSlots(record.index, record.government)[0].key,
+		galaxyIndex: 0,
+		instanceOrdinal: w.row.instanceOrdinal,
+		containerIndex: 0,
+		at,
+		container,
+		ship: container,
+		gear: STOCK_SCOOP,
+		bankE: 100,
+	};
+	expect(scoopShipmentItem(h, initial, event)).toBeNull();
+	expect(scoopShipmentItem(h, newWorld(47), event)).toBeNull();
+});
