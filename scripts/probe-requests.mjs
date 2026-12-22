@@ -36,10 +36,13 @@ const browser = await launchChromium({ headless: !headed });
 // — a shader that fails to link is a `console.error`, not a page error.
 const t = tally();
 const checks = [];
-const check = (name, ok, detail = "") => {
+const check = (name, ok, detail = "", { assert = false } = {}) => {
 	checks.push({ name, ok: !!ok, detail });
-	console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` · ${detail}` : ""}`);
-	if (!ok) throw new Error(name);
+	const failMark = assert ? " FAIL" : "FAIL";
+	console.log(
+		`${ok ? "PASS" : failMark} ${name}${detail ? ` · ${detail}` : ""}`,
+	);
+	if (!ok && !assert) throw new Error(name);
 };
 try {
 	const page = await browser.newPage({
@@ -1400,6 +1403,7 @@ try {
 				)
 				.count()) === 2,
 		segment,
+		{ assert: true },
 	);
 	await lostPage.screenshot({ path: `${out}/11-shipment-relay.png` });
 	await lostPage.locator('[data-live-left-tab="Communications"]').click();
@@ -1447,3 +1451,6 @@ try {
 } finally {
 	await browser.close();
 }
+const passed = checks.filter((c) => c.ok).length;
+console.log(`\n${passed}/${checks.length} checks passed`);
+if (passed < checks.length) process.exitCode = 1;
