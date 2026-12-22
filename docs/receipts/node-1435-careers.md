@@ -38,3 +38,41 @@ and import-cycle tests also cover the change.
 The implementation uses the existing cockpit button styles. Merge remains held
 for the principal's visual judgment and approval of the changelog sentence.
 Sage review and PR creation belong to the supervisor under this worker's SOP.
+
+## Verification receipt
+
+- The required full host run passed: 9,307 tests, zero failures, 560 files
+  (`/tmp/node-1435-full.log`). This ran once before the mutation-driven assertion
+  additions. The final affected run passed 66 tests with six snapshots across
+  the career, clue and shipment-rendering files
+  (`/tmp/node-1435-final-focused.log`). The broader focused run also covered
+  request views, pickup and static import cycles.
+- The final changed-line mutation run passed: four files, 210 mutants, zero
+  survivors (`/tmp/node-1435-mutation-pass.log`). The runner excludes the browser
+  orchestrator under its existing policy. Two boundary-comparison mutants are
+  annotated equivalent: either uncertainty half contains a wreck exactly on the
+  shared boundary. The 208 other mutants were killed.
+- Final typecheck, build, comment lint and changed-file formatting passed.
+  Build and lint logs are `/tmp/node-1435-build-final.log` and
+  `/tmp/node-1435-lint-final.log`.
+- The extended hardware ladders probe passed on its own and in both selected
+  smoke runs. It compares rung zero, pending credit, the first trade bank and
+  mixed careers on the same real incident, then approaches the wreck through the
+  production identification handler and checks inconclusive damage interpretation.
+  The standalone log is `/tmp/node-1435-probe.log`; cockpit captures are
+  `/tmp/seelite-564-evidence/04-career-investigations.png` and
+  `/tmp/seelite-564-evidence/05-career-damage.png`.
+- Browser selection was inspected (`/tmp/node-1435-selection.log`). The smoke
+  gate selected production boot, boot, live cockpit and ladders, not the full
+  suite. The first run passed 4/4 (`/tmp/node-1435-smoke.log`). The final-source
+  run passed 3/4: boot crashed with Playwright's “JSHandles can be evaluated only
+  in the context they were created” error, while all other probes passed
+  (`/tmp/node-1435-smoke-final.log`). The required exact, isolated rerun passed
+  1/1 in 216 seconds (`/tmp/node-1435-boot-alone.log`), classifying the crash as
+  a flake under the repository SOP. No browser assertion or window was weakened.
+
+Default: Use the existing Journal report controls and literal action labels,
+because this slice adds optional interpretations to information already heard.
+The remaining human gates are Sage review on the supervisor's PR, principal
+visual approval, and approval of the new changelog sentence. No push, PR, graph
+mutation or merge was performed by this worker.
