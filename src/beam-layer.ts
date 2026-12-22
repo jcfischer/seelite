@@ -53,7 +53,7 @@ ${LASER_LIGHT_GLSL}void main() {
 	float across = abs(vEdge.x) / max(vEdge.y, 0.5);
 	float glow = clamp(1.0 - across / ${LASER_LOOK.glow.toFixed(4)}, 0.0, 1.0);
 	float light = laserLight(vLaser.x, vLaser.y);
-	float hot = cover * (1.0 - smoothstep(0.2, 0.9, across)) * light;
+	float hot = cover * (1.0 - smoothstep(${((LASER_LOOK.core * 4) / 9).toFixed(4)}, ${(LASER_LOOK.core * 2).toFixed(4)}, across)) * light;
 	float alpha = max(cover, ${LASER_LOOK.glowAlpha.toFixed(4)} * glow * glow) * light;
 	gl_FragColor = vec4(mix(vColour.rgb, vec3(0.95), 0.75 * hot), vColour.a * alpha);
 }

@@ -58,7 +58,7 @@ export function drawLaser(
 			LASER_LOOK.glowAlpha / 3,
 		);
 	paint(ink.beam, ink.widthPx, 0.95);
-	paint(ink.core, ink.widthPx * 0.45, 0.9);
+	paint(ink.core, ink.widthPx * LASER_LOOK.core, 0.9);
 	ctx.restore();
 }
 

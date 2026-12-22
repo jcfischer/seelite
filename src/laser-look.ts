@@ -1,5 +1,6 @@
-/** The combat laser's look, shared by the cockpit's shader and the chase view's canvas: `glow` is the glow's width over the core's, `taper` the core's far width over its near one, `depth` the far end's depth over the near end's, and `fade` the light lost by the far end. */
+/** The combat laser's look, shared by the cockpit's shader and the chase view's canvas: `core` is the pale core's width over the beam's, `glow` the glow's width over the beam's, `taper` the beam's far width over its near one, `depth` the far end's depth over the near end's, and `fade` the light lost by the far end. */
 export const LASER_LOOK = {
+	core: 0.45,
 	glow: 4,
 	glowAlpha: 0.5,
 	taper: 0.22,
