@@ -260,3 +260,143 @@ test("missing report, sweep, wrong system and resolved incidents refuse their ac
 	expect(shipmentReport({ ...input(all), world: resolved })).toBeNull();
 	expect(shipmentReport({ ...input(all), world: it.reserved })).toBeNull();
 });
+
+test("report controls carry each career label, refusal and selected interpretation", () => {
+	expect(shipmentReport(input())!.actions).toMatchSnapshot();
+	expect(
+		shipmentReport(input(record("trade", "exploration", "combat")))!.actions,
+	).toMatchSnapshot();
+	const selected = {
+		...input(record("trade", "exploration")),
+		selected: ["exploration"] as Ladder[],
+	};
+	expect(shipmentReport(selected)!.actions).toMatchSnapshot();
+	const row = world.galaxies[0].missingShipment!;
+	expect(shipmentReport(input())!.incidentId).toBe(
+		`0:${it.binding.key}:${it.binding.instance}:${it.binding.voyage}`,
+	);
+	const approached = {
+		...world,
+		galaxies: world.galaxies.map((g, n) =>
+			n
+				? g
+				: { ...g, missingShipment: { ...row, identifiedAtS: world.gameTime } },
+		),
+	};
+	expect(
+		shipmentReport({
+			...input(record("trade", "exploration", "combat")),
+			world: approached,
+			selected: ["combat"],
+		})!.actions,
+	).toMatchSnapshot();
+	const sweepOnly = recordBeaconSweep(it.lost, 0, 2, it.lost.gameTime);
+	expect(
+		shipmentReport({
+			...input(record("exploration")),
+			world: sweepOnly,
+		})!.actions.find((a) => a.career === "exploration")!.enabled,
+	).toBe(true);
+	const { newWorld } = require("../src/world-state");
+	expect(shipmentReport({ ...input(), world: newWorld(47) })).toBeNull();
+	expect(shipmentReport({ ...input(), world: it.lost })).toBeNull();
+});
+
+test("a relay alone authorizes trade; quotes must describe this galaxy, good and past stock", () => {
+	const { recordCarrierRelay } = require("../src/missing-shipment-clues");
+	const { carriers } = require("./helpers/shipment-incident");
+	const relay = recordCarrierRelay(
+		it.lost,
+		{ galaxy: 0, system: 2, carriers },
+		it.lost.gameTime,
+	);
+	const i = { ...input(record("trade")), world: relay };
+	const report = shipmentReport(i)!;
+	expect(investigateShipment(i, "trade", report.incidentId!)).not.toBeNull();
+	const quote = {
+		galaxy: 0,
+		system: 2,
+		stationId: it.binding.to,
+		good: it.binding.good,
+		source: "latest visit",
+		stock: 9,
+		buyCr: 3,
+		atS: world.gameTime,
+	};
+	for (const bad of [
+		{ galaxy: 1 },
+		{ good: "Food" },
+		{ stock: 0 },
+		{ stock: -1 },
+		{ atS: world.gameTime + 1 },
+	]) {
+		expect(
+			investigateShipment(
+				{ ...i, quotes: [{ ...quote, ...bad }] },
+				"trade",
+				report.incidentId!,
+			)!.text,
+		).toContain("No visited market quote");
+	}
+	const quotes = [
+		{ ...quote, atS: world.gameTime - 90, source: "old visit" },
+		quote,
+	];
+	const text = investigateShipment(
+		{ ...i, quotes },
+		"trade",
+		report.incidentId!,
+	)!.text;
+	expect(text).toContain(
+		`Last known supplier ${it.stationName(it.binding.to)}: 9 t at 3 Cr, source: latest visit, 0s old.`,
+	);
+});
+
+for (const [seed, systemIndex] of [
+	[47, 2],
+	[56, 1],
+	[1, 0],
+	[2, 2],
+	[3, 1],
+	[4, 1],
+]) {
+	test(`interpreted region keeps the wreck and its named anchor: ${seed}/${systemIndex}`, () => {
+		const fixture = incident(seed, systemIndex);
+		const swept = recordBeaconSweep(
+			fixture.lost,
+			0,
+			systemIndex,
+			fixture.lost.gameTime,
+		);
+		const i = {
+			...input(record("exploration")),
+			world: swept,
+			system: systemIndex,
+		};
+		const base = shipmentReport(i)!.band!;
+		const report = shipmentReport({ ...i, selected: ["exploration"] })!;
+		const sys = makeSystem(fixture.record, fixture.binding.lossAtS);
+		const anchor = anchorFor(
+			sys.bodies,
+			swept.galaxies[0].missingShipment!.loss!.pos,
+			sys.contents.star.id,
+		);
+		const km = length(anchor.offset);
+		expect(report.band!.hiKm - report.band!.loKm).toBe(
+			(base.hiKm - base.loKm) / 2,
+		);
+		expect(km).toBeGreaterThanOrEqual(report.band!.loKm);
+		expect(km).toBeLessThanOrEqual(report.band!.hiKm);
+		expect(report.region).toBe(
+			`Interpreted beacon area, ${report.band!.loKm}–${report.band!.hiKm} km from ${sys.bodies.find((b) => b.id === anchor.bodyId)!.name}`,
+		);
+	});
+}
+
+test("a market comparison alone leaves beacon uncertainty unchanged", () => {
+	const i = input(record("trade", "exploration"));
+	const before = shipmentReport(i)!;
+	const after = shipmentReport({ ...i, selected: ["trade"] })!;
+	expect(after.band).toEqual(before.band);
+	expect(after.region).toBe(before.region);
+});

@@ -114,7 +114,7 @@ export function investigateShipment(
 	if (
 		!report ||
 		report.incidentId !== incidentId ||
-		!report.actions?.some((a) => a.career === career && a.enabled)
+		!report.actions.some((a) => a.career === career && a.enabled)
 	)
 		return null;
 	return { text: resultText(input, career) };
@@ -123,7 +123,9 @@ export function investigateShipment(
 /** Optional interpretations of earned information, never a discovery or a target. */
 export function shipmentReport(
 	input: ShipmentInvestigationInput,
-): ShipmentLead | null {
+):
+	| (ShipmentLead & { incidentId: string; actions: ShipmentCareerAction[] })
+	| null {
 	const { world, galaxy } = input;
 	const row = world.galaxies[galaxy].missingShipment;
 	if (!row?.loss || row.resolvedAtS !== undefined) return null;
@@ -145,6 +147,7 @@ export function shipmentReport(
 		const anchored = anchorFor(sys.bodies, row.loss.pos, sys.contents.star.id);
 		const km = length(anchored.offset);
 		const width = (band.hiKm - band.loKm) * BEACON_INTERPRETATION_RATIO;
+		// Stryker disable next-line EqualityOperator: either half contains a wreck exactly on their shared boundary. https://github.com/jcfischer/seelite/issues/1435
 		const loKm = km < band.loKm + width ? band.loKm : band.hiKm - width;
 		band = { loKm, hiKm: loKm + width };
 		const anchor = sys.bodies.find(
