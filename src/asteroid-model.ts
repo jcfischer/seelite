@@ -16,15 +16,16 @@
  * CPU and runs in slices the caller yields between.
  */
 import * as THREE from "three";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { shared } from "./gpu-teardown";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ROCK_ARCHETYPES } from "./field-lod";
+import { fieldRockMaterial } from "./field-rock-material";
+import { shared } from "./gpu-teardown";
 import type { ModelProgressListener } from "./model-progress";
 import { ASTEROIDS_GLB_URL } from "./model-urls";
 import { SimplexNoise } from "./noise";
-import { assertRockSource } from "./rock-heightfields";
 import { ROCK_ASSETS } from "./rock-assets";
+import { assertRockSource } from "./rock-heightfields";
 import { displayRand } from "./station-surface";
 
 const TAU = Math.PI * 2;
@@ -84,7 +85,7 @@ export function prepareAsteroidModel(
 /**
  * The GLB's meshes as per-level geometries in unit-bound space, with the one
  * shared material turned to Lambert (#953: the cheaper of the two accepted
- * shadings, with the viewer's exposure, colour and normal-map settings).
+ * shadings) with baked colours and a shared triplanar rock tile.
  */
 export function flattenAuthoredRocks(scene: THREE.Object3D): RockShapes {
 	scene.updateMatrixWorld(true);
@@ -100,7 +101,8 @@ export function flattenAuthoredRocks(scene: THREE.Object3D): RockShapes {
 		const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
 		// A BatchedMesh needs the same attribute set for every geometry.
 		for (const name of Object.keys(g.attributes))
-			if (!["position", "normal", "uv"].includes(name)) g.deleteAttribute(name);
+			if (!["position", "normal", "uv", "color"].includes(name))
+				g.deleteAttribute(name);
 		g.computeBoundingSphere();
 		(levels[archetype] ??= [])[level] = g;
 		source = mesh.material as THREE.MeshStandardMaterial;
@@ -110,18 +112,9 @@ export function flattenAuthoredRocks(scene: THREE.Object3D): RockShapes {
 	for (let a = 0; complete && a < ROCK_ARCHETYPES; a++)
 		for (let l = 0; l < 3; l++) if (!levels[a]?.[l]) complete = false;
 	if (!source || !complete) throw new Error("Incomplete rock asset");
-	const colour = new THREE.Color().setRGB(2.3, 2.3, 2.3);
-	if (source.map) source.map.anisotropy = 4;
-	if (source.normalMap) source.normalMap.anisotropy = 4;
-	const lambert = new THREE.MeshLambertMaterial({ color: colour });
-	lambert.map = source.map;
-	lambert.normalMap = source.normalMap;
-	lambert.normalScale.set(0.55, 0.55);
-	const material = shared(lambert);
-	const textures = [source.map, source.normalMap].filter(
-		(t): t is THREE.Texture => !!t,
-	);
-	for (const t of textures) shared(t);
+	if (!source.map) throw new Error("Missing rock tile");
+	const textures = [shared(source.map)];
+	const material = shared(fieldRockMaterial(source.map));
 	for (const row of levels) for (const g of row) shared(g);
 	return { levels, material, textures };
 }

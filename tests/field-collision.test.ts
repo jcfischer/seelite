@@ -22,17 +22,17 @@ import {
 	rockSolid,
 	setRockShapeSource,
 } from "../src/field-collision";
-import { ROCK_ARCHETYPES, spinQuat } from "../src/field-lod";
+import { ROCK_ARCHETYPES, rockArchetype, spinQuat } from "../src/field-lod";
 import { HULL_SPECS } from "../src/hull";
 import { decodeRockHeightfields } from "../src/rock-heightfields";
-import type { RockPieces } from "../src/rock-pieces";
+import { envelopeAt, type RockPieces } from "../src/rock-pieces";
 import {
 	makeWorldAtSystem,
 	markShipPlaced,
 	speedDemand,
 	stepWorld,
 } from "../src/sim";
-import { add, length, scale, sub, v3 } from "../src/vec3";
+import { add, dot, length, scale, sub, v3 } from "../src/vec3";
 import {
 	biggest,
 	DT,
@@ -201,6 +201,7 @@ describe("the flown ship against field rocks (node #969)", () => {
 		expect(landed).toBe(true);
 		const offset = () =>
 			sub(world.ship.pos, rockPose(plan, rock, world.gameTime).pos);
+		const pieces = archetypePieces(rockArchetype(rock));
 		let last = offset();
 		let contacts = 0;
 		for (let i = 0; i < 300; i++) {
@@ -218,7 +219,12 @@ describe("the flown ship against field rocks (node #969)", () => {
 			}
 			const now = offset();
 			expect(length(sub(now, last))).toBeLessThan(0.003);
-			expect(length(now)).toBeGreaterThan(rock.radiusKm * 0.3);
+			const frame = rockFrameAt(plan, rock, world.gameTime);
+			const d = scale(now, 1 / length(now));
+			const local = v3(dot(d, frame.x), dot(d, frame.y), dot(d, frame.z));
+			expect(length(now)).toBeGreaterThan(
+				rock.radiusKm * envelopeAt(pieces, local),
+			);
 			last = now;
 		}
 		expect(contacts).toBeGreaterThan(250);

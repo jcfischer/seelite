@@ -55,7 +55,7 @@ test("rock collision data is inline JS, with the GLB a separate hashed bundle as
 		assert.equal(calls, 1, "repeated access decoded collision data again");
 		assert.equal(fields.fields.length, 16);
 		assert.equal(fields.fields[0].r.length, 6 * 64 * 64);
-		assert.equal(fields.sourceSha256, "0622d06b78601aae32b7d6f414d0c1eebfb29e2a79a200e370529008f084cd1c");
+		assert.equal(fields.sourceSha256, "461b418938b66491eaada885a3e92e86e1fbb6fc94a9486cc14f4c01d592a735");
 		console.log("lazy bundle access passed");
 	`;
 		const execution = Bun.spawnSync(["node", "--input-type=module"], {

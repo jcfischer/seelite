@@ -12,6 +12,8 @@ import {
 	arrangeRocks,
 	fieldFingerprintRow,
 	fieldRocks,
+	rockDepositStream,
+	rockSurveyRolls,
 	latticeRocks,
 	organicBankProfile,
 	systemFields,
@@ -117,4 +119,10 @@ describe("the organic arrangement (#1209)", () => {
 		const blockedLobes = 5 * (64 * perTry + afterPlace);
 		expect(draws).toBe(count + firstLobe + blockedLobes);
 	});
+});
+
+test("geology reads the first two survey rolls, leaving the reserve roll next", () => {
+	const source = rockDepositStream(824, 1, 49);
+	const { familyU, gradeU, rand } = rockSurveyRolls(824, 1, 49);
+	expect([familyU, gradeU, rand()]).toEqual([source(), source(), source()]);
 });

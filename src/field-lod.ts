@@ -12,18 +12,26 @@
  */
 import {
 	type FieldPlan,
+	fieldCentre,
 	type Quat,
 	type Rock,
-	fieldCentre,
 	rockLocal,
 	rotateByQuat,
 } from "./asteroid-field";
 import type { Vec3 } from "./vec3";
 
-/** Authored archetypes (#953: K = 16); a rock's shape is `shapeSeed % K`. */
-export const ROCK_ARCHETYPES = 16;
-export const rockArchetype = (rock: Pick<Rock, "shapeSeed">): number =>
-	rock.shapeSeed % ROCK_ARCHETYPES;
+const forms = {
+	carbonaceous: [0, 1, 2, 3, 4, 5],
+	stony: [6, 7, 8, 9, 10],
+	metallic: [11, 12, 13, 14, 15],
+} as const;
+export const ROCK_ARCHETYPES = Object.values(forms).flat().length;
+export function rockArchetype(
+	rock: Pick<Rock, "shapeSeed" | "geology">,
+): number {
+	const group = forms[rock.geology];
+	return group[rock.shapeSeed % group.length];
+}
 
 export type QualitySide = "high" | "low";
 /** 0–2 are mesh levels (icosahedron-style 980/320/80 → authored LODs); 3 is a point. */
