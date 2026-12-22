@@ -75,9 +75,9 @@ test("the save round-trip keeps the beacon reading", () => {
 	expect(loaded.commander.sweepReadings).toEqual(record.sweepReadings);
 });
 
-const resealed = (edit: (body: any) => void) => {
+const resealed = (edit: (body: any) => void, world: WorldState = lost) => {
 	const { integrity: _, ...body } = JSON.parse(
-		JSON.stringify(serializeSave({ world: lost, commander: commander() })),
+		JSON.stringify(serializeSave({ world, commander: commander() })),
 	);
 	edit(body);
 	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
@@ -93,6 +93,24 @@ test("a version 23 save cannot carry a beacon reading", () => {
 			}),
 		),
 	).toThrow("system sweep");
+});
+
+test("a version 23 swept clue loads without gaining a beacon reading", () => {
+	const heard = recordBeaconSweep(lost, 0, system, now);
+	const raw = resealed((body) => {
+		body.saveSchemaVersion = 23;
+		body.commander.sweepReadings = body.commander.sweepReadings.filter(
+			(r: any) => r.kind !== "beacon",
+		);
+	}, heard);
+	const loaded = parseSave(raw);
+	expect(shipmentLead(loaded.world, 0)).toEqual(shipmentLead(heard, 0));
+	expect(shipmentLead(loaded.world, 0)?.sources.map((s) => s.channel)).toEqual([
+		"sweep",
+	]);
+	expect(loaded.commander.sweepReadings).toEqual(
+		sweep(lost).filter((r) => r.kind !== "beacon"),
+	);
 });
 
 test.each([
