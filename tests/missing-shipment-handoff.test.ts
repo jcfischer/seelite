@@ -4,6 +4,7 @@ import { changeCash } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
 import { generateGalaxy } from "../src/galaxy";
 import {
+	adoptEffects,
 	applyHoldEvent,
 	handOverEnvelope,
 	holdingsAfterDeath,
@@ -442,7 +443,25 @@ test("a handover is a Holdings act that pays, and a refusal moves nothing", () =
 		holdings.commander.credits + rowOf(envelope).claim!.rewardCr,
 		6,
 	);
-	expect(paid.signals.readied).toBe(true);
+	expect(paid.kind).toBe("shipment");
+	expect(paid.signals).toEqual({
+		hullChanged: null,
+		message: "Handover saved. The report records the outcome.",
+		readied: true,
+	});
+	const before = { holdings, world: envelope.world };
+	expect(adoptEffects("shipment", before, paid)).toEqual({
+		save: true,
+		consoleRevision: true,
+		requestRevision: true,
+		redraw: true,
+	});
+	expect(adoptEffects("shipment", before, before)).toEqual({
+		save: false,
+		consoleRevision: false,
+		requestRevision: true,
+		redraw: true,
+	});
 	const refused = applyHoldEvent(holdings, envelope.world, event(elsewhere));
 	expect(refused.holdings).toBe(holdings);
 	expect(refused.world).toBe(envelope.world);
