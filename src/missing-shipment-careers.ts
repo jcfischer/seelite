@@ -86,6 +86,10 @@ function resultText(input: ShipmentInvestigationInput, career: Ladder): string {
 		world.gameTime,
 	);
 	const origin = sys.bodies.find((body) => body.id === b.from)!.name;
+	const observation = row.observations.find(
+		(o) => o.channel === "report" || o.channel === "relay",
+	)!;
+	const provenance = `source: ${observation.source}, ${Math.floor(world.gameTime - observation.atS)}s old`;
 	const quote = input.quotes
 		.filter(
 			(q) =>
@@ -96,12 +100,12 @@ function resultText(input: ShipmentInvestigationInput, career: Ladder): string {
 		)
 		.sort((a, b) => b.atS - a.atS)[0];
 	if (!quote)
-		return `${b.good}: shipment origin ${origin}, source: refinery report. No visited market quote; current stock unknown.`;
+		return `${b.good}: shipment origin ${origin}, ${provenance}. No visited market quote; current stock unknown.`;
 	const supplier = makeSystem(
 		generateGalaxy(world.seed, galaxy).systems[quote.system],
 		quote.atS,
 	).bodies.find((body) => body.id === quote.stationId)!.name;
-	return `${b.good}: shipment origin ${origin} (refinery report). Last known supplier ${supplier}: ${quote.stock} t at ${quote.buyCr} Cr, source: ${quote.source}, ${Math.floor(world.gameTime - quote.atS)}s old. Current stock unknown.`;
+	return `${b.good}: shipment origin ${origin} (${provenance}). Last known supplier ${supplier}: ${quote.stock} t at ${quote.buyCr} Cr, source: ${quote.source}, ${Math.floor(world.gameTime - quote.atS)}s old. Current stock unknown.`;
 }
 
 /** The same banked-record gate is used by the report and its click handler. */

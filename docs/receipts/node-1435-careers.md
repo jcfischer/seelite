@@ -10,7 +10,7 @@ Reports in the cockpit Journal offer a market comparison at trade rung 1, a
 beacon interpretation at exploration rung 1, and damage reconstruction at combat
 rung 1 after flown identification. The action handler rechecks the banked record
 and incident identity. Pending credit grants nothing. No job access, prices,
-reward, hostility, flight model or saved schema changes.
+Bounty, hostility, flight model or saved schema changes.
 
 Default: Market quotes are session observations of the visible docked Market,
 because the existing save has no historical market-quote domain. Each quote names
@@ -76,3 +76,37 @@ because this slice adds optional interpretations to information already heard.
 The remaining human gates are Sage review on the supervisor's PR, principal
 visual approval, and approval of the new changelog sentence. No push, PR, graph
 mutation or merge was performed by this worker.
+
+## Sage round 1 repair
+
+The trade interpretation now copies the origin observation's recorded source
+and age, including the relaying carrier when that is how the report arrived.
+This applies both without a visited quote and alongside a supplier comparison.
+The regression first failed with an expected source of “ZAERERLE refinery report,
+relayed by AD-77, 60s old” and an actual source of only “refinery report”
+(`/tmp/node-1435-r1-red.log`). The rendered Journal snapshot follows the corrected
+provenance.
+
+Pending-credit coverage now constructs production `PendingCredit`, leaves the
+banked record at zero, then uses `bankOnDock` to cross the exploration and combat
+thresholds. Combat is checked through the action handler after approach, before
+and after banking. There is no synthetic unread `pending` input property.
+
+Default: Use the first recorded report or relay observation for origin provenance,
+because that observation already owns the source and timestamp.
+
+The optional cache, quote-capture and galaxy/name-lookup suggestions are deferred:
+they require runtime lifecycle and cache-invalidation verification beyond this
+provenance repair. The optional report-type separation and action-renderer
+extraction are also deferred: they change structure without changing the faulty
+result, and existing clue-only rendering callers would need migration. No
+performance improvement is claimed.
+
+Round 1 verification: the full host suite passed 9,319 tests in 560 files, zero
+failures (`/tmp/node-1435-r1-full.log`). The final focused run passed 67 tests
+and six snapshots (`/tmp/node-1435-r1-focused-final.log`), using the repository's
+60-second timeout after an earlier default-five-second clue test timed out.
+Build, typecheck, changed-file formatting, comment lint and `git diff --check`
+passed. The hardware ladders probe passed 1/1 in 69 seconds
+(`/tmp/node-1435-r1-ladders.log`). The mutation and smoke runners require a clean
+committed checkout, so their final evidence follows in a receipt-only commit.

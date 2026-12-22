@@ -1,17 +1,25 @@
 import { expect, test } from "bun:test";
-import { emptyLadderRecord, threshold, type Ladder } from "../src/ladder";
+import {
+	bankOnDock,
+	emptyLadderRecord,
+	threshold,
+	type Ladder,
+	type PendingCredit,
+} from "../src/ladder";
+import { carrierKey } from "../src/carrier-key";
 import {
 	shipmentReport,
 	investigateShipment,
 } from "../src/missing-shipment-careers";
 import {
 	recordBeaconSweep,
+	recordCarrierRelay,
 	recordDestinationReport,
 } from "../src/missing-shipment-clues";
 import { anchorFor } from "../src/missing-shipment-wreck";
 import { makeSystem } from "../src/sim";
 import { length } from "../src/vec3";
-import { incident } from "./helpers/shipment-incident";
+import { carriers, incident } from "./helpers/shipment-incident";
 
 const it = incident(47, 2);
 const world = recordBeaconSweep(
@@ -57,9 +65,48 @@ for (const careers of [
 		}
 	});
 }
-test("pending credit cannot open actions; a stale incident cannot act", () => {
-	const i = { ...input(), pending: { combat: 100, exploration: 100 } };
+test("pending credit cannot open actions until the production dock banks it", () => {
+	const ladders = record();
+	const pending: PendingCredit = {
+		combat: threshold("combat", 1),
+		systems: Array.from(
+			{ length: Math.ceil(threshold("exploration", 1)) },
+			(_, systemIndex) => ({ galaxyIndex: 0, systemIndex }),
+		),
+	};
+	const i = input(ladders);
 	expect(shipmentReport(i)!.actions!.every((a) => !a.enabled)).toBe(true);
+	const banked = bankOnDock(ladders, pending, {
+		galaxyIndex: 0,
+		station: carrierKey(2, "trade"),
+		gameTime: world.gameTime,
+	});
+	expect(
+		shipmentReport(input(banked))!.actions!.find(
+			(a) => a.career === "exploration",
+		)!.enabled,
+	).toBe(true);
+	const row = world.galaxies[0].missingShipment!;
+	const approached = {
+		...world,
+		galaxies: world.galaxies.map((g, n) =>
+			n
+				? g
+				: { ...g, missingShipment: { ...row, identifiedAtS: world.gameTime } },
+		),
+	};
+	for (const [r, enabled] of [
+		[ladders, false],
+		[banked, true],
+	] as const) {
+		const afterApproach = { ...input(r), world: approached };
+		const report = shipmentReport(afterApproach)!;
+		expect(
+			investigateShipment(afterApproach, "combat", report.incidentId!) !== null,
+		).toBe(enabled);
+	}
+});
+test("a stale incident cannot act", () => {
 	expect(
 		investigateShipment(input(record("trade")), "trade", "stale"),
 	).toBeNull();
@@ -303,8 +350,6 @@ test("report controls carry each career label, refusal and selected interpretati
 });
 
 test("a relay alone authorizes trade; quotes must describe this galaxy, good and past stock", () => {
-	const { recordCarrierRelay } = require("../src/missing-shipment-clues");
-	const { carriers } = require("./helpers/shipment-incident");
 	const relay = recordCarrierRelay(
 		it.lost,
 		{ galaxy: 0, system: 2, carriers },
@@ -313,6 +358,13 @@ test("a relay alone authorizes trade; quotes must describe this galaxy, good and
 	const i = { ...input(record("trade")), world: relay };
 	const report = shipmentReport(i)!;
 	expect(investigateShipment(i, "trade", report.incidentId!)).not.toBeNull();
+	const source = relay.galaxies[0].missingShipment!.observations.find(
+		(o) => o.channel === "relay",
+	)!;
+	const provenance = `source: ${source.source}, ${Math.floor(relay.gameTime - source.atS)}s old`;
+	expect(investigateShipment(i, "trade", report.incidentId!)!.text).toContain(
+		provenance,
+	);
 	const quote = {
 		galaxy: 0,
 		system: 2,
@@ -347,6 +399,7 @@ test("a relay alone authorizes trade; quotes must describe this galaxy, good and
 		"trade",
 		report.incidentId!,
 	)!.text;
+	expect(text).toContain(provenance);
 	expect(text).toContain(
 		`Last known supplier ${it.stationName(it.binding.to)}: 9 t at 3 Cr, source: latest visit, 0s old.`,
 	);
