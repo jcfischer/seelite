@@ -4,10 +4,11 @@ import { carrierKey } from "./carrier-key";
 import { FIELD_SLOT, fieldId, systemFields } from "./asteroid-field";
 import { derelictSlots } from "./derelict-slots";
 import { type SystemRecord, generateGalaxy } from "./galaxy";
+import { beaconArea, type BeaconArea } from "./missing-shipment-clues";
 import { relayActive } from "./pirate-relay";
 import { raiderLegMeetChance, raiderSlots } from "./raider-slots";
 import { relayPlan, relaySlot } from "./relay-slot"; // glossary-ignore: slot
-import { type SystemContents, generateContents } from "./system";
+import { type SystemContents, generateContents, placeBodies } from "./system";
 import {
 	effectiveCarrier,
 	effectiveDerelict,
@@ -65,7 +66,8 @@ export function stepSweep(
 export type SweepRegion =
 	| { kind: "station-surrounds"; stationId: string }
 	| { kind: "system-space" }
-	| { kind: "cruise-lanes" };
+	| { kind: "cruise-lanes" }
+	| ({ kind: "beacon-area" } & BeaconArea);
 
 /** How much raider pressure a sweep read, as a bucket and never a count
  * (node #769; #468 D5: "a region of pressure, not a roster of ships"). */
@@ -96,12 +98,15 @@ export function pressureStrength(
  * from an older save keeps its region as observed and loads with `null`: its
  * strength was never recorded, and today's slots cannot say what it was. */
 export const SWEEP_STRENGTH_SCHEMA = 15;
+/** The save version that admits a damaged beacon reading (node #1517). */
+export const SWEEP_BEACON_SCHEMA = 24;
+const BEACON_SUBJECT = "beacon";
 
 export interface SweepReading {
 	id: string;
 	galaxyIndex: number;
 	systemIndex: number;
-	kind: "relay" | "wreck" | "pressure" | "field";
+	kind: "relay" | "wreck" | "pressure" | "field" | "beacon";
 	source: "own-sensors";
 	observedAt: number;
 	region: SweepRegion;
@@ -120,7 +125,7 @@ type SweepSubject =
 			region: { kind: "system-space" };
 	  }
 	| {
-			kind: Exclude<SweepReading["kind"], "field">;
+			kind: Exclude<SweepReading["kind"], "field" | "beacon">;
 			subject: string;
 			region: SweepRegion;
 			carriers: ReturnType<typeof raiderSlots>;
@@ -216,7 +221,19 @@ export function sweepSources(
 			reading.strength = pressureStrength(record.government, live);
 		readings.push(reading);
 	}
-	return readings.sort((a, b) => a.id.localeCompare(b.id));
+	readings.sort((a, b) => a.id.localeCompare(b.id));
+	const area = beaconArea(world, galaxyIndex, systemIndex);
+	if (area)
+		readings.unshift({
+			id: readingId(galaxyIndex, systemIndex, BEACON_SUBJECT),
+			galaxyIndex,
+			systemIndex,
+			kind: "beacon",
+			source: "own-sensors",
+			observedAt: now,
+			region: { kind: "beacon-area", ...area },
+		});
+	return readings;
 }
 
 /** A new reading replaces this system's reports, including absences (S22).
@@ -275,6 +292,19 @@ function validRegion(
 		contents.stations.some((s) => s.id === region.stationId)
 	);
 }
+function validBeaconArea(value: unknown, contents: SystemContents): boolean {
+	const area = Object(value) as BeaconArea & { kind: string };
+	return (
+		area.kind === "beacon-area" &&
+		Object.keys(area).sort().join() === "anchorId,hiKm,kind,loKm" &&
+		Number.isSafeInteger(area.loKm) &&
+		Number.isSafeInteger(area.hiKm) &&
+		area.loKm >= 0 &&
+		area.hiKm > area.loKm &&
+		placeBodies(contents, 0).some((b) => b.id === area.anchorId)
+	);
+}
+
 /** Pre-sweep saves migrate to an empty ledger. Every nonempty row is
  * validated against its named galaxy/system; it cannot acquire point geometry
  * or an identified reference through a crafted save. From
@@ -295,7 +325,8 @@ export function parseSweepReadings(
 			"save: invalid system sweep provenance, region, identity or clock",
 		);
 	};
-	if (!Array.isArray(value) || value.length > 8 * 256 * 7) return fail();
+	// Stryker disable next-line ConditionalExpression,EqualityOperator: ids are unique and a system has eight subjects, so a longer ledger is refused row by row
+	if (!Array.isArray(value) || value.length > 8 * 256 * 8) return fail();
 	const seen = new Set<string>();
 	const galaxies = new Map<number, ReturnType<typeof generateGalaxy>>();
 	return value.map((v) => {
@@ -306,6 +337,7 @@ export function parseSweepReadings(
 			(version < 19 || r.region?.kind !== "system-space")
 		)
 			return fail();
+		if (r.kind === "beacon" && version < SWEEP_BEACON_SCHEMA) return fail();
 		const strengthKey = strengthRecorded && r.kind === "pressure";
 		if (
 			Object.keys(r).sort().join() !==
@@ -341,9 +373,14 @@ export function parseSweepReadings(
 				: sweepSubjects(record, contents).find(
 						(s) => s.kind === r.kind && s.subject === subject,
 					);
-		if (!generated || r.id !== readingId(r.galaxyIndex, r.systemIndex, subject))
+		const known = r.kind === "beacon" ? subject === BEACON_SUBJECT : generated;
+		if (!known || r.id !== readingId(r.galaxyIndex, r.systemIndex, subject))
 			return fail();
-		if (!validRegion(r.region, contents, strengthKey)) return fail();
+		const regionOk =
+			r.kind === "beacon"
+				? validBeaconArea(r.region, contents)
+				: validRegion(r.region, contents, strengthKey);
+		if (!regionOk) return fail();
 		// Validate generated identity, never current condition: dated readings survive
 		// a source's disappearance and loading is not a fresh observation.
 		// The subject is provenance only, not a contact lookup.

@@ -53,6 +53,7 @@ export interface ShipmentLead {
 interface Places {
 	from: string;
 	to: string;
+	anchorId: string;
 	anchor: string;
 	toCarrierId: string;
 	segment: ShipmentBand;
@@ -82,6 +83,7 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 	const found = {
 		from: name(b.from),
 		to: name(b.to),
+		anchorId: anchored.bodyId,
 		anchor: name(anchored.bodyId),
 		toCarrierId: system.contents.stations.find((st) => st.id === b.to)!
 			.localCarrierId,
@@ -96,6 +98,25 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 function openIncident(world: WorldState, galaxy: number) {
 	const row = world.galaxies[galaxy].missingShipment;
 	return row?.loss && row.identifiedAtS === undefined ? row : null;
+}
+
+export const bandFrom = (band: ShipmentBand, anchor: string): string =>
+	`${band.loKm}–${band.hiKm} km from ${anchor}`;
+
+export interface BeaconArea extends ShipmentBand {
+	anchorId: string;
+}
+
+/** The area a sweep of this system hears the damaged beacon in, or null. */
+export function beaconArea(
+	world: WorldState,
+	galaxy: number,
+	system: number,
+): BeaconArea | null {
+	const row = openIncident(world, galaxy);
+	if (!row || row.binding.system !== system) return null;
+	const { anchorId, beacon } = places(world, row);
+	return { anchorId, ...beacon };
 }
 
 function recordHeardReport(
@@ -223,7 +244,7 @@ export function shipmentLead(
 		];
 	const reported = heard.some((c) => c.channel !== "sweep");
 	const band = level === "corridor" ? null : p[level];
-	const away = band && `${band.loKm}–${band.hiKm} km from ${p.anchor}`;
+	const away = band && bandFrom(band, p.anchor);
 	const region = {
 		corridor: `Route corridor, ${p.from} to ${p.to}`,
 		segment: `Final approach to ${p.to}, ${away}`,

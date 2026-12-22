@@ -9338,6 +9338,7 @@ class Game {
 			return;
 		}
 		const { galaxy, index } = this.world.system.record;
+		this.advanceShipmentClock();
 		const found = sweepSources(
 			{ ...this.commerceWorld, gameTime: this.world.gameTime },
 			galaxy,
@@ -9349,20 +9350,16 @@ class Game {
 			galaxy,
 			index,
 		);
-		this.advanceShipmentClock();
-		const unswept = this.commerceWorld;
 		this.adoptWorld(
-			recordBeaconSweep(unswept, galaxy, index, this.world.gameTime),
+			recordBeaconSweep(this.commerceWorld, galaxy, index, this.world.gameTime),
 		);
-		const beacon = this.commerceWorld === unswept ? 0 : 1;
-		this.sweepStatus = sweepCompletion(found.length + beacon);
+		this.sweepStatus = sweepCompletion(found.length);
 		this.saveDirty();
 	}
 
 	private sweepPanelCache: {
 		key: string;
 		readings: SweepReading[];
-		beacon: ShipmentLead | null;
 		panel: SweepPanel;
 	} | null = null;
 	private systemSweepPanel(): SweepPanel {
@@ -9371,11 +9368,9 @@ class Game {
 		const context = this.systemSweepContext();
 		const remaining = sweepRemainingS(this.sweepCharge, now);
 		const key = `${context.fitted}|${context.flying}|${context.cruise}|${galaxy}|${index}|${this.leftTab}|${Math.floor(now)}|${remaining}|${this.sweepStatus}`;
-		const beacon = this.currentShipmentLead();
 		if (
 			this.sweepPanelCache?.key === key &&
-			this.sweepPanelCache.readings === this.sweepReadings &&
-			this.sweepPanelCache.beacon === beacon
+			this.sweepPanelCache.readings === this.sweepReadings
 		)
 			return this.sweepPanelCache.panel;
 		const panel = sweepPanel(this.sweepReadings, now, this.commerceWorld.seed, {
@@ -9385,9 +9380,8 @@ class Game {
 			visible: this.leftTab === "Sweep",
 			charge: this.sweepCharge,
 			status: this.sweepStatus,
-			beacon,
 		});
-		this.sweepPanelCache = { key, readings: this.sweepReadings, beacon, panel };
+		this.sweepPanelCache = { key, readings: this.sweepReadings, panel };
 		return panel;
 	}
 

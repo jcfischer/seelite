@@ -197,7 +197,7 @@ test("v22 journal gains only an empty arc map, without mutating source bytes", (
 	const before = JSON.stringify(raw);
 	const loaded = parseSave(raw);
 	const { arcsById, ...rest } = loaded.commander.requests;
-	expect(SAVE_SCHEMA_VERSION).toBe(23);
+	expect(SAVE_SCHEMA_VERSION).toBe(24);
 	expect(arcsById).toEqual({});
 	expect(rest).toEqual(JSON.parse(before).commander.requests);
 	expect(JSON.stringify(raw)).toBe(before);
@@ -222,7 +222,7 @@ test("boot migration retains both v22 records on failed commit, then writes v23 
 	await catalog.prepareForBoot("arc");
 	for (const kind of ["live", "lastDocked"] as const) {
 		const stored = await backend.read("arc", kind);
-		expect(stored).toMatchObject({ saveSchemaVersion: 23 });
+		expect(stored).toMatchObject({ saveSchemaVersion: 24 });
 		expect(parseSave(stored).commander.requests.arcsById).toEqual({});
 	}
 });
