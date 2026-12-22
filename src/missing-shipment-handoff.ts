@@ -1,20 +1,11 @@
 import { carrierKey } from "./carrier-key";
-import { changeCash } from "./commodity-pools";
 import { readDeficit, recordTrade } from "./deficits";
 import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
-import {
-	type LadderRecord,
-	ladderAfterSettlement,
-	ladderFromAccount,
-	withCapstone,
-} from "./ladder";
 import { dockingRefusedByLaw } from "./legal";
 import { hasMarket } from "./market";
 import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import type { MissingShipmentRow } from "./missing-shipment-state";
-import type { SaveEnvelope } from "./save-envelope";
-import type { CommanderState } from "./station-commerce";
 import { generateContents, type Station } from "./system";
 import { effectiveCarrier, type WorldState } from "./world-state";
 
@@ -132,7 +123,7 @@ const withRow = (
 };
 
 /**
- * Posts the refinery's salvage reward for the claimed tonne, at ordinary
+ * Posts the refinery's salvage pay for the claimed tonne, at ordinary
  * salvage pricing, the first time the pilot docks there with it. Once on the
  * row it is never quoted again.
  */
@@ -141,7 +132,7 @@ export function quoteShipmentClaim(
 	galaxy: number,
 	port: ShipmentPort,
 	at: number,
-	holdT: number,
+	holdT: () => number,
 ): WorldState {
 	const row = world.galaxies[galaxy].missingShipment;
 	if (
@@ -163,7 +154,7 @@ export function quoteShipmentClaim(
 			system: record,
 			deficits: world.galaxies[galaxy].deficits,
 			gameTimeMin: at / 60,
-			holdT,
+			holdT: holdT(),
 		},
 		// Stryker disable next-line StringLiteral: every kind but "fitting" is priced as a good
 		{ kind: "good", id: row.binding.good, tonnes: 1 },
@@ -202,20 +193,30 @@ function relieveShortage(
 	return { ...world, galaxies };
 }
 
-export interface ShipmentHolder {
-	commander: CommanderState;
-	ladders: LadderRecord;
+/** The next pod aboard that this berth can take and has not been tried. */
+export function nextShipmentRescue(
+	world: WorldState,
+	port: ShipmentPort,
+	at: number,
+	tried: ReadonlySet<number>,
+): ShipmentTransfer | null {
+	for (let galaxy = 0; galaxy < world.galaxies.length; galaxy++) {
+		const transfer: ShipmentTransfer = { galaxy, item: "pod", port };
+		if (!tried.has(galaxy) && !shipmentTransferRefusal(world, transfer, at))
+			return transfer;
+	}
+	return null;
 }
 
-/** One item handed over, or null with nothing moved. */
-export function handOverShipment(
-	holder: ShipmentHolder,
+/** What one handover does to the world, or the world as given when refused.
+ *  The commander's side of it is Holdings'. */
+export function shipmentHandedOver(
 	world: WorldState,
 	transfer: ShipmentTransfer,
 	at: number,
 	holdT: number,
-): (ShipmentHolder & { world: WorldState }) | null {
-	if (shipmentTransferRefusal(world, transfer, at)) return null;
+): WorldState {
+	if (shipmentTransferRefusal(world, transfer, at)) return world;
 	const { galaxy, item, port } = transfer;
 	const row = world.galaxies[galaxy].missingShipment!;
 	const items = {
@@ -225,7 +226,7 @@ export function handOverShipment(
 	const done = SHIPMENT_ITEM_KEYS.every(
 		(key) => items[key].state === "handed-over",
 	);
-	const next: MissingShipmentRow = {
+	const moved = withRow(world, galaxy, {
 		...row,
 		items,
 		...(item === "pod"
@@ -238,49 +239,10 @@ export function handOverShipment(
 				}
 			: {}),
 		...(done ? { resolvedAtS: at } : {}),
-	};
-	let { commander, ladders } = holder;
-	let moved = withRow(world, galaxy, next);
-	if (item === "cargo") {
-		const rewardCr = row.claim!.rewardCr;
-		commander = changeCash(commander, rewardCr, rewardCr);
-		ladders = withCapstone(
-			commander.accounting && holder.commander.accounting
-				? ladderFromAccount(ladders, commander.accounting)
-				: ladderAfterSettlement(ladders, rewardCr, commander.cargo),
-			at,
-		);
-		moved = relieveShortage(moved, galaxy, row, at, holdT);
-	}
-	return { commander, ladders, world: moved };
-}
-
-/** The durable commit's candidate. Pure in its envelope, so the save store may
- *  re-apply it to a queued checkpoint; a refused transfer changes nothing. */
-export function handOverEnvelope(
-	envelope: SaveEnvelope,
-	transfer: ShipmentTransfer,
-	holdT: number,
-): SaveEnvelope {
-	const next = handOverShipment(
-		{
-			commander: envelope.commander.state,
-			ladders: envelope.commander.ladders,
-		},
-		envelope.world,
-		transfer,
-		envelope.world.gameTime,
-		holdT,
-	);
-	if (!next) return envelope;
-	return {
-		world: next.world,
-		commander: {
-			...envelope.commander,
-			state: next.commander,
-			ladders: next.ladders,
-		},
-	};
+	});
+	return item === "cargo"
+		? relieveShortage(moved, galaxy, row, at, holdT)
+		: moved;
 }
 
 const BUTTONS: Record<ShipmentItem, (good: string) => string> = {

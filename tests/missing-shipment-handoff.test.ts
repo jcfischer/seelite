@@ -3,11 +3,15 @@ import { carrierKey } from "../src/carrier-key";
 import { changeCash } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
 import { generateGalaxy } from "../src/galaxy";
-import { holdingsAfterDeath } from "../src/holdings";
+import {
+	applyHoldEvent,
+	handOverEnvelope,
+	holdingsAfterDeath,
+} from "../src/holdings";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "../src/jobs";
 import {
-	handOverEnvelope,
+	nextShipmentRescue,
 	quoteShipmentClaim,
 	type ShipmentItem,
 	type ShipmentPort,
@@ -97,14 +101,14 @@ const quoted = (envelope: SaveEnvelope, at: ShipmentPort = refinery) => ({
 		0,
 		at,
 		envelope.world.gameTime,
-		HOLD_T,
+		() => HOLD_T,
 	),
 });
 const give = (
 	envelope: SaveEnvelope,
 	item: ShipmentItem,
 	at: ShipmentPort = refinery,
-) => handOverEnvelope(envelope, { galaxy: 0, item, port: at }, HOLD_T);
+) => handOverEnvelope(envelope, { galaxy: 0, item, port: at });
 const rowOf = (envelope: SaveEnvelope): MissingShipmentRow =>
 	envelope.world.galaxies[0].missingShipment!;
 const short = (envelope: SaveEnvelope) =>
@@ -347,10 +351,12 @@ describe("the durable commit", () => {
 	});
 
 	test("death keeps committed handovers and reverts the rest to the launch", () => {
-		const launch = quoted(save(holding(LATE)));
-		const dying = give(give(launch, "cargo"), "pod");
+		const docked = quoted(save(holding(LATE, ["pod", "cargo"])));
+		const launch = give(docked, "cargo");
+		const dying = structuredClone(launch);
+		rowOf(dying).items.recorder.state = "held";
 		const restored = holdingsAfterDeath(
-			dying.commander,
+			launch.commander,
 			dying,
 			"destroyed",
 			undefined,
@@ -358,11 +364,91 @@ describe("the durable commit", () => {
 		);
 		const row = restored.world.galaxies[0].missingShipment!;
 		expect(row.items.cargo.state).toBe("handed-over");
-		expect(row.items.pod.state).toBe("handed-over");
-		expect(row.items.recorder.state).toBe("held");
-		expect(row.claim).toEqual(rowOf(launch).claim!);
+		expect(row.items.pod.state).toBe("held");
+		expect(row.items.recorder.state).toBe("wreck");
+		expect(row.claim).toEqual(rowOf(docked).claim!);
 		expect(reload(restored).world.galaxies[0].missingShipment).toEqual(row);
 	});
+});
+
+describe("the automatic rescue", () => {
+	const twoIncidents = () => {
+		const world = holding(LATE);
+		world.galaxies[1].missingShipment = structuredClone(
+			world.galaxies[0].missingShipment,
+		);
+		return world;
+	};
+
+	test("lands every survivor aboard, one save at a time", () => {
+		let envelope = save(twoIncidents());
+		const tried = new Set<number>();
+		for (const galaxyIndex of [0, 1]) {
+			const rescue = nextShipmentRescue(
+				envelope.world,
+				elsewhere,
+				LATE,
+				tried,
+			)!;
+			expect(rescue).toEqual({
+				galaxy: galaxyIndex,
+				item: "pod",
+				port: elsewhere,
+			});
+			tried.add(rescue.galaxy);
+			envelope = handOverEnvelope(envelope, rescue);
+		}
+		for (const env of envelope.world.galaxies.slice(0, 2))
+			expect(env.missingShipment!.items.pod.state).toBe("handed-over");
+		expect(
+			nextShipmentRescue(envelope.world, elsewhere, LATE, new Set()),
+		).toBeNull();
+	});
+
+	test("does not repeat a failed attempt, but still tries the other pod", () => {
+		const world = twoIncidents();
+		expect(
+			nextShipmentRescue(world, elsewhere, LATE, new Set([0]))!.galaxy,
+		).toBe(1);
+		expect(
+			nextShipmentRescue(world, elsewhere, LATE, new Set([0, 1])),
+		).toBeNull();
+		expect(
+			nextShipmentRescue(
+				world,
+				{ ...elsewhere, hostile: true },
+				LATE,
+				new Set(),
+			),
+		).toBeNull();
+	});
+});
+
+test("a handover is a Holdings act that pays, and a refusal moves nothing", () => {
+	const envelope = quoted(save(holding(LATE)));
+	const holdings = {
+		commander: envelope.commander.state,
+		requests: envelope.commander.requests,
+		ladders: envelope.commander.ladders,
+		ladderPending: { combat: 0, systems: [] },
+	};
+	const event = (at: ShipmentPort) => ({
+		kind: "shipment" as const,
+		transfer: { galaxy: 0, item: "cargo" as const, port: at },
+		at: LATE,
+	});
+	const paid = applyHoldEvent(holdings, envelope.world, event(refinery));
+	expect(paid.holdings.commander.credits).toBeCloseTo(
+		holdings.commander.credits + rowOf(envelope).claim!.rewardCr,
+		6,
+	);
+	expect(paid.signals.readied).toBe(true);
+	const refused = applyHoldEvent(holdings, envelope.world, event(elsewhere));
+	expect(refused.holdings).toBe(holdings);
+	expect(refused.world).toBe(envelope.world);
+	expect(refused.signals.message).toBe(
+		"Only the refinery that reported the loss can take this.",
+	);
 });
 
 describe("the report's exact words", () => {
@@ -472,7 +558,9 @@ describe("the report's exact words", () => {
 
 	test("a claim is not posted without an incident", () => {
 		const world = holding(LATE);
-		expect(quoteShipmentClaim(world, 1, refinery, LATE, HOLD_T)).toBe(world);
+		expect(quoteShipmentClaim(world, 1, refinery, LATE, () => HOLD_T)).toBe(
+			world,
+		);
 	});
 });
 

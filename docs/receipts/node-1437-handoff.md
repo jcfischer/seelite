@@ -8,7 +8,7 @@ Choices made here:
 
 - An operational lawful station is a market station (not a raider outpost) that is in operational condition, is not refusing the pilot by law and has not turned hostile. A single service outage does not block a handover.
 - The survivor transfers by itself on docking. A failed save leaves a "Transfer survivor" button.
-- The refinery posts the reward when the pilot docks there with the tonne.
+- The refinery posts the salvage pay when the pilot docks there with the tonne.
 - A tonne returned before the shortage lands makes the shortage one tonne smaller when it does.
 
 `tests/missing-shipment-handoff.test.ts` covers every order, an abandoned item, wrong station, outpost, hostile and witnessing ports, double action, the price, the shortage (outstanding, recovered, not yet applied), a failed write and retry, reload, death and no respawn.

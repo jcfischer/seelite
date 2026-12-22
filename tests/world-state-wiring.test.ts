@@ -632,7 +632,11 @@ describe("the Game's world writes", () => {
 	});
 
 	test("every world holdings.ts hands back is the one it was given or a writer's", async () => {
-		const holdingsWriters = [...WRITERS, "restoreMissingShipmentCustody"];
+		const holdingsWriters = [
+			...WRITERS,
+			"restoreMissingShipmentCustody",
+			"shipmentHandedOver",
+		];
 		// The other half of the `next.world;` exemption above: `Game`
 		// adopts whatever world the module returns, so the module is where a
 		// hand-built world would come from. Each `world:` property and the

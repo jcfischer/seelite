@@ -2,6 +2,11 @@ import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { type ArcPlay, arcsOnDock } from "./arc-play";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 import { scoopShipmentItem } from "./missing-shipment-pickup";
+import {
+	type ShipmentTransfer,
+	shipmentHandedOver,
+	shipmentTransferRefusal,
+} from "./missing-shipment-handoff";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
@@ -235,6 +240,35 @@ export const commanderAfterDeath = (
 	};
 };
 
+/** The durable commit's candidate for a handover. Pure in its envelope, so the
+ *  save store may re-apply it to a queued checkpoint; a refused transfer
+ *  changes nothing. */
+export function handOverEnvelope(
+	envelope: SaveEnvelope,
+	transfer: ShipmentTransfer,
+): SaveEnvelope {
+	const holdings: Holdings = {
+		commander: envelope.commander.state,
+		requests: envelope.commander.requests,
+		ladders: envelope.commander.ladders,
+		ladderPending: emptyPending(),
+	};
+	const { holdings: moved, world } = applyHoldEvent(holdings, envelope.world, {
+		kind: "shipment",
+		transfer,
+		at: envelope.world.gameTime,
+	});
+	if (world === envelope.world) return envelope;
+	return {
+		world,
+		commander: {
+			...envelope.commander,
+			state: moved.commander,
+			ladders: moved.ladders,
+		},
+	};
+}
+
 /** One death outcome: restore the launch commander and incident custody from
  * checkpointWorld, preserve committed handovers, and leave a share of what
  * was aboard at death in the live world. The store persists this atomically. */
@@ -293,6 +327,7 @@ export type HoldEvent =
 			arc?: ArcPlay;
 			arcStepFor?: string;
 	  }
+	| { kind: "shipment"; transfer: ShipmentTransfer; at: number }
 	/** An accepted till transaction, hull sale included. `Game` prices it
 	 *  through `consoleInput`, the one builder the Shipyard rows share (#583). */
 	| {
@@ -520,6 +555,43 @@ function settle(
 			}),
 			at,
 		),
+		signals,
+	};
+}
+
+function handOver(
+	holdings: Holdings,
+	world: WorldState,
+	{ transfer, at }: Extract<HoldEvent, { kind: "shipment" }>,
+): Applied {
+	const moved = shipmentHandedOver(
+		world,
+		transfer,
+		at,
+		holdOf(holdings, world).capacityT,
+	);
+	if (moved === world)
+		return unchanged(holdings, world, {
+			...QUIET,
+			message: shipmentTransferRefusal(world, transfer, at),
+		});
+	const signals = {
+		...QUIET,
+		message: "Handover saved. The report records the outcome.",
+		readied: true,
+	};
+	if (transfer.item !== "cargo") return { holdings, world: moved, signals };
+	const { rewardCr } = world.galaxies[transfer.galaxy].missingShipment!.claim!;
+	const commander = changeCash(holdings.commander, rewardCr, rewardCr);
+	const ladders = withCapstone(
+		commander.accounting && holdings.commander.accounting
+			? ladderFromAccount(holdings.ladders, commander.accounting)
+			: ladderAfterSettlement(holdings.ladders, rewardCr, commander.cargo),
+		at,
+	);
+	return {
+		holdings: { ...holdings, commander, ladders },
+		world: moved,
 		signals,
 	};
 }
@@ -788,6 +860,8 @@ function applied(
 		}
 		case "settlement":
 			return settle(holdings, world, event);
+		case "shipment":
+			return handOver(holdings, world, event);
 		case "market":
 			return trade(holdings, world, event);
 		case "wreck-scoop": {
@@ -962,6 +1036,8 @@ export interface Adopted {
  *   reads it and the clock deliberately does not, so a bump is a re-roll of
  *   the board on the next dock (#321). A scoop, a kill, an arrival and a dock
  *   happen with no console up and have never bumped it.
+ * - A **shipment** handover is a press on the Requests board, so it counts as
+ *   a settlement does.
  * - **redraw** is any press at a console, so the press is answered in its
  *   own frame. Everything else repaints on the frame loop's update.
  *
@@ -982,11 +1058,14 @@ export function adoptEffects(
 		(Object.keys(now) as (keyof Holdings)[]).some((k) => now[k] !== was[k]) ||
 		after.world !== before.world;
 	const press =
-		cause === "settlement" || cause === "market" || cause === "refinery";
+		cause === "settlement" ||
+		cause === "shipment" ||
+		cause === "market" ||
+		cause === "refinery";
 	return {
 		save: moved,
 		consoleRevision: press && moved,
-		requestRevision: requests || cause === "settlement",
+		requestRevision: requests || cause === "settlement" || cause === "shipment",
 		redraw: press,
 	};
 }

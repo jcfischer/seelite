@@ -101,14 +101,12 @@ import {
 	relayLogLines as shipmentRelayLogLines,
 } from "./missing-shipment-clues";
 import {
-	handOverEnvelope,
-	handOverShipment,
+	nextShipmentRescue,
 	quoteShipmentClaim,
 	type ShipmentItem,
 	type ShipmentPort,
 	type ShipmentTransfer,
 	shipmentHandoffs,
-	shipmentTransferRefusal,
 } from "./missing-shipment-handoff";
 import { custodyTonnesAboard } from "./missing-shipment-hold";
 import {
@@ -1310,6 +1308,7 @@ import {
 	type Adopted,
 	adoptEffects,
 	applyHoldEvent,
+	handOverEnvelope,
 	type Holdings,
 	type HoldOutcome,
 	type HoldSignals,
@@ -7797,7 +7796,7 @@ class Game {
 	}
 
 	private shipmentHandoffSaving = false;
-	private shipmentRescueTriedAt: string | null = null;
+	private shipmentRescuesTried = new Set<number>();
 
 	private shipmentPort(): ShipmentPort | null {
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
@@ -7822,33 +7821,29 @@ class Game {
 	private stepShipmentHandoff() {
 		const port = this.shipmentPort();
 		if (!port) {
-			this.shipmentRescueTriedAt = null;
+			this.shipmentRescuesTried.clear();
 			return;
 		}
 		const at = this.world.gameTime;
 		for (const [galaxy, env] of this.commerceWorld.galaxies.entries()) {
 			const row = env.missingShipment;
-			if (!row) continue;
-			if (row.items.cargo.state === "held" && !row.claim)
+			if (row?.items.cargo.state === "held" && !row.claim)
 				this.adoptWorld(
-					quoteShipmentClaim(
-						this.commerceWorld,
-						galaxy,
-						port,
-						at,
+					quoteShipmentClaim(this.commerceWorld, galaxy, port, at, () =>
 						this.shipmentHoldT(),
 					),
 				);
-			const rescue: ShipmentTransfer = { galaxy, item: "pod", port };
-			if (
-				this.shipmentHandoffSaving ||
-				this.shipmentRescueTriedAt === port.stationId ||
-				shipmentTransferRefusal(this.commerceWorld, rescue, at)
-			)
-				continue;
-			this.shipmentRescueTriedAt = port.stationId;
-			void this.commitShipmentHandover(rescue);
 		}
+		if (this.shipmentHandoffSaving) return;
+		const rescue = nextShipmentRescue(
+			this.commerceWorld,
+			port,
+			at,
+			this.shipmentRescuesTried,
+		);
+		if (!rescue) return;
+		this.shipmentRescuesTried.add(rescue.galaxy);
+		void this.commitShipmentHandover(rescue);
 	}
 
 	private sayShipmentHandover(message: string) {
@@ -7867,43 +7862,26 @@ class Game {
 			);
 			return;
 		}
-		const holdT = this.shipmentHoldT();
 		this.shipmentHandoffSaving = true;
 		this.sayShipmentHandover("Saving the handover…");
 		try {
 			const outcome = await store.commit({
 				txSeq: this.txSeq,
 				checkpoint: this.commanderRecord().dockedAt !== null,
-				apply: (envelope) => handOverEnvelope(envelope, transfer, holdT),
+				apply: (envelope) => handOverEnvelope(envelope, transfer),
 				adopt: (committed) => {
 					this.txSeq = committed.commander.txSeq;
-					const next = handOverShipment(
-						{ commander: this.commander, ladders: this.ladders },
-						this.worldAtClock(),
-						transfer,
-						committed.world.gameTime,
-						holdT,
-					);
-					if (!next) return;
-					this.adopt(
-						"settlement",
-						{
-							holdings: {
-								...this.holdings(),
-								commander: next.commander,
-								ladders: next.ladders,
-							},
-							world: next.world,
-						},
-						{
-							hullChanged: null,
-							message: "Handover saved. The report records the outcome.",
-							readied: true,
-						},
+					this.adoptHoldings(
+						applyHoldEvent(this.holdings(), this.worldAtClock(), {
+							kind: "shipment",
+							transfer,
+							at: committed.world.gameTime,
+						}),
 					);
 				},
 			});
-			if (outcome === "stale") this.shipmentRescueTriedAt = null;
+			if (outcome === "stale")
+				this.shipmentRescuesTried.delete(transfer.galaxy);
 			if (outcome !== "committed")
 				this.sayShipmentHandover(
 					outcome === "uncertain"
@@ -20933,7 +20911,8 @@ class Game {
 		// A Requests press always prints its sentence, accepted or refused, and
 		// an empty one clears the last; every other event leaves the board's
 		// last sentence standing, as it always did.
-		if (cause === "settlement") this.requestMessage = signals?.message ?? "";
+		if (cause === "settlement" || cause === "shipment")
+			this.requestMessage = signals?.message ?? "";
 		else if (cause === "dock" && signals?.message)
 			this.requestMessage = signals.message;
 		if (signals?.hullChanged) this.receiveHull(signals.hullChanged);
