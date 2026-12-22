@@ -21,6 +21,7 @@ import {
 import { STATION_GEOMETRY } from "./station";
 import { stationInterior } from "./station-interior";
 import { buildStationInterior, NAMEPLATE_NAME } from "./station-interior-mesh";
+import { bindCoriolisWeatheredSteel } from "./coriolis-weathered-steel";
 import { shared, disposeSubtree } from "./gpu-teardown";
 import { StationPlanetshine } from "./station-planetshine";
 import { CORIOLIS_DETAIL_GLB_URL, CORIOLIS_GLB_URL } from "./model-urls";
@@ -190,6 +191,7 @@ export function createIndustrialCoriolisBuilder(
 		});
 		const planetshine = new StationPlanetshine();
 		planetshine.bind(exterior);
+		bindCoriolisWeatheredSteel(exterior);
 		const spinner = new THREE.Group();
 		spinner.name = "industrial-coriolis-spinner";
 		const geometry = STATION_GEOMETRY.trade;
