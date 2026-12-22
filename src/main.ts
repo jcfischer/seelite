@@ -23410,11 +23410,6 @@ class Game {
 						}
 					: null;
 		if (!line) {
-			// #660 D12 (node #704): the warning is this row's third state and
-			// its last. The hold it asks for replaces it as soon as the key goes
-			// down, which is the warning answered; a refusal is about a press
-			// already made. Amber, for the scoop's reason: an act the pilot can
-			// still take.
 			const hullLine = this.hullAlarmLine();
 			if (hullLine) {
 				drawGlassNotice(ctx, w, h, glassBottom, {
@@ -23425,6 +23420,11 @@ class Game {
 				});
 				this.leg.hullAlarmRender = { text: hullLine };
 			}
+			// #660 D12 (node #704): the warning is this row's third state and
+			// its last. The hold it asks for replaces it as soon as the key goes
+			// down, which is the warning answered; a refusal is about a press
+			// already made. Amber, for the scoop's reason: an act the pilot can
+			// still take.
 			if (!this.ejectWarningDue) return;
 			const text = ejectWarningText(ejectPrompt(this.bindings));
 			this.drawReadoutNotice(ctx, w, h, glassBottom, {
