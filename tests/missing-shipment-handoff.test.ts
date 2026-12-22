@@ -12,8 +12,8 @@ import {
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "../src/jobs";
 import {
-	nextShipmentRescue,
 	quoteShipmentClaim,
+	ShipmentHandoverQueue,
 	type ShipmentItem,
 	type ShipmentPort,
 	shipmentHandoffs,
@@ -381,55 +381,129 @@ describe("the durable commit", () => {
 });
 
 describe("the automatic rescue", () => {
-	const twoIncidents = () => {
-		const world = holding(LATE);
-		world.galaxies[1].missingShipment = structuredClone(
-			world.galaxies[0].missingShipment,
-		);
+	const other = generateGalaxy(47, 1);
+	const reserveOther = (world: WorldState): WorldState => {
+		for (const system of other.systems) {
+			const actors = buildHaulerPlans(other, system.index, (i) =>
+				generateContents(other.systems[i]),
+			).map((p) => p.actor);
+			const next = reserveMissingShipment(world, system, actors);
+			if (next !== world) return next;
+		}
+		throw new Error("no freighter to lose in galaxy 1");
+	};
+	const both = reserveOther(reserved);
+	const BOTH_LOST =
+		Math.max(
+			binding.completedAtS,
+			both.galaxies[1].missingShipment!.binding.completedAtS,
+		) + 60;
+	const twoIncidents = (): WorldState => {
+		let world = advanceTo(both, BOTH_LOST);
+		for (const galaxyIndex of [0, 1])
+			world = identifyMissingShipment(
+				world,
+				galaxyIndex,
+				BOTH_LOST,
+				"visual identification",
+			);
+		world = structuredClone(world);
+		for (const env of world.galaxies.slice(0, 2))
+			env.missingShipment!.items.pod.state = "held";
 		return world;
 	};
 
-	test("lands every survivor aboard, one save at a time", () => {
-		let envelope = save(twoIncidents());
-		const tried = new Set<number>();
-		for (const galaxyIndex of [0, 1]) {
-			const rescue = nextShipmentRescue(
-				envelope.world,
-				elsewhere,
-				LATE,
-				tried,
-			)!;
-			expect(rescue).toEqual({
-				galaxy: galaxyIndex,
-				item: "pod",
-				port: elsewhere,
-			});
-			tried.add(rescue.galaxy);
-			envelope = handOverEnvelope(envelope, rescue);
-		}
-		for (const env of envelope.world.galaxies.slice(0, 2))
-			expect(env.missingShipment!.items.pod.state).toBe("handed-over");
-		expect(
-			nextShipmentRescue(envelope.world, elsewhere, LATE, new Set()),
-		).toBeNull();
+	const visit = () => {
+		let live = save(twoIncidents());
+		const backend = memorySaveBackend();
+		const store = new SaveStore({
+			backend,
+			locks: memorySlotLocks(),
+			schedule: () => () => {},
+			slot: "rescue",
+			current: () => live,
+		});
+		const queue = new ShipmentHandoverQueue();
+		const writes: { galaxy: number; done: Promise<unknown> }[] = [];
+		const frame = (
+			at: ShipmentPort | null = elsewhere,
+			txSeq = live.commander.txSeq,
+		) => {
+			const rescue = queue.nextRescue(live.world, at, BOTH_LOST);
+			if (!rescue) return;
+			const done = queue.write(rescue, () =>
+				store.commit({
+					txSeq,
+					checkpoint: true,
+					apply: (envelope) => handOverEnvelope(envelope, rescue),
+					adopt: (committed) => {
+						live = committed;
+					},
+				}),
+			);
+			writes.push({ galaxy: rescue.galaxy, done });
+		};
+		const pods = () =>
+			live.world.galaxies
+				.slice(0, 2)
+				.map((env) => env.missingShipment!.items.pod.state);
+		return { backend, queue, writes, frame, pods };
+	};
+
+	test("lands every survivor aboard, one save at a time", async () => {
+		const v = visit();
+		v.frame();
+		v.frame();
+		expect(v.writes.map((w) => w.galaxy)).toEqual([0]);
+		expect(v.queue.saving).toBe(true);
+		expect(await v.writes[0].done).toBe("committed");
+		expect(v.queue.saving).toBe(false);
+		v.frame();
+		expect(v.writes.map((w) => w.galaxy)).toEqual([0, 1]);
+		expect(await v.writes[1].done).toBe("committed");
+		v.frame();
+		expect(v.writes).toHaveLength(2);
+		expect(v.pods()).toEqual(["handed-over", "handed-over"]);
 	});
 
-	test("does not repeat a failed attempt, but still tries the other pod", () => {
-		const world = twoIncidents();
-		expect(
-			nextShipmentRescue(world, elsewhere, LATE, new Set([0]))!.galaxy,
-		).toBe(1);
-		expect(
-			nextShipmentRescue(world, elsewhere, LATE, new Set([0, 1])),
-		).toBeNull();
-		expect(
-			nextShipmentRescue(
-				world,
-				{ ...elsewhere, hostile: true },
-				LATE,
-				new Set(),
-			),
-		).toBeNull();
+	test("a failed save waits for the next visit, but the other pod is still tried", async () => {
+		const v = visit();
+		v.backend.failNextWrite();
+		v.frame();
+		expect(await v.writes[0].done).toBe("failed");
+		v.frame();
+		expect(await v.writes[1].done).toBe("committed");
+		v.frame();
+		expect(v.writes.map((w) => w.galaxy)).toEqual([0, 1]);
+		expect(v.pods()).toEqual(["held", "handed-over"]);
+		v.frame(null);
+		v.frame();
+		expect(await v.writes[2].done).toBe("committed");
+		expect(v.pods()).toEqual(["handed-over", "handed-over"]);
+	});
+
+	test("a stale save is tried again in the same visit", async () => {
+		const v = visit();
+		v.frame(elsewhere, 99);
+		expect(await v.writes[0].done).toBe("stale");
+		v.frame();
+		expect(v.writes.map((w) => w.galaxy)).toEqual([0, 0]);
+		expect(await v.writes[1].done).toBe("committed");
+	});
+
+	test("a save that throws frees the queue", async () => {
+		const queue = new ShipmentHandoverQueue();
+		const transfer = queue.nextRescue(twoIncidents(), elsewhere, BOTH_LOST)!;
+		await expect(
+			queue.write(transfer, () => Promise.reject(new Error("retired"))),
+		).rejects.toThrow("retired");
+		expect(queue.saving).toBe(false);
+	});
+
+	test("a hostile port is offered nobody", () => {
+		const queue = new ShipmentHandoverQueue();
+		const hostile = { ...elsewhere, hostile: true };
+		expect(queue.nextRescue(twoIncidents(), hostile, BOTH_LOST)).toBeNull();
 	});
 });
 

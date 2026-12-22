@@ -6,6 +6,7 @@ import { dockingRefusedByLaw } from "./legal";
 import { hasMarket } from "./market";
 import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import type { MissingShipmentRow } from "./missing-shipment-state";
+import type { SaveCommitOutcome } from "./save-store";
 import { generateContents, type Station } from "./system";
 import { effectiveCarrier, type WorldState } from "./world-state";
 
@@ -193,8 +194,7 @@ function relieveShortage(
 	return { ...world, galaxies };
 }
 
-/** The next pod aboard that this berth can take and has not been tried. */
-export function nextShipmentRescue(
+function nextShipmentRescue(
 	world: WorldState,
 	port: ShipmentPort,
 	at: number,
@@ -206,6 +206,49 @@ export function nextShipmentRescue(
 			return transfer;
 	}
 	return null;
+}
+
+/**
+ * One handover is written at a time. A docked pilot's pods are offered one
+ * after another, each once per visit unless its save went stale.
+ */
+export class ShipmentHandoverQueue {
+	private tried = new Set<number>();
+	private writing = false;
+
+	get saving(): boolean {
+		return this.writing;
+	}
+
+	/** The pod to hand over now, or null. Leaving the berth forgets the tries. */
+	nextRescue(
+		world: WorldState,
+		port: ShipmentPort | null,
+		at: number,
+	): ShipmentTransfer | null {
+		if (!port) {
+			this.tried.clear();
+			return null;
+		}
+		if (this.writing) return null;
+		const rescue = nextShipmentRescue(world, port, at, this.tried);
+		if (rescue) this.tried.add(rescue.galaxy);
+		return rescue;
+	}
+
+	async write(
+		transfer: ShipmentTransfer,
+		commit: () => Promise<SaveCommitOutcome>,
+	): Promise<SaveCommitOutcome> {
+		this.writing = true;
+		try {
+			const outcome = await commit();
+			if (outcome === "stale") this.tried.delete(transfer.galaxy);
+			return outcome;
+		} finally {
+			this.writing = false;
+		}
+	}
 }
 
 /** What one handover does to the world, or the world as given when refused.

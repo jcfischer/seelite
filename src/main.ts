@@ -101,8 +101,8 @@ import {
 	relayLogLines as shipmentRelayLogLines,
 } from "./missing-shipment-clues";
 import {
-	nextShipmentRescue,
 	quoteShipmentClaim,
+	ShipmentHandoverQueue,
 	type ShipmentItem,
 	type ShipmentPort,
 	type ShipmentTransfer,
@@ -1308,10 +1308,10 @@ import {
 	type Adopted,
 	adoptEffects,
 	applyHoldEvent,
-	handOverEnvelope,
 	type Holdings,
 	type HoldOutcome,
 	type HoldSignals,
+	handOverEnvelope,
 } from "./holdings";
 import {
 	bindJobs,
@@ -7795,8 +7795,7 @@ class Game {
 		this.consoleNotify("message", "hail");
 	}
 
-	private shipmentHandoffSaving = false;
-	private shipmentRescuesTried = new Set<number>();
+	private shipmentHandovers = new ShipmentHandoverQueue();
 
 	private shipmentPort(): ShipmentPort | null {
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
@@ -7820,11 +7819,11 @@ class Game {
 
 	private stepShipmentHandoff() {
 		const port = this.shipmentPort();
+		const at = this.world.gameTime;
 		if (!port) {
-			this.shipmentRescuesTried.clear();
+			this.shipmentHandovers.nextRescue(this.commerceWorld, null, at);
 			return;
 		}
-		const at = this.world.gameTime;
 		for (const [galaxy, env] of this.commerceWorld.galaxies.entries()) {
 			const row = env.missingShipment;
 			if (row?.items.cargo.state === "held" && !row.claim)
@@ -7834,16 +7833,12 @@ class Game {
 					),
 				);
 		}
-		if (this.shipmentHandoffSaving) return;
-		const rescue = nextShipmentRescue(
+		const rescue = this.shipmentHandovers.nextRescue(
 			this.commerceWorld,
 			port,
 			at,
-			this.shipmentRescuesTried,
 		);
-		if (!rescue) return;
-		this.shipmentRescuesTried.add(rescue.galaxy);
-		void this.commitShipmentHandover(rescue);
+		if (rescue) void this.commitShipmentHandover(rescue);
 	}
 
 	private sayShipmentHandover(message: string) {
@@ -7862,26 +7857,26 @@ class Game {
 			);
 			return;
 		}
-		this.shipmentHandoffSaving = true;
-		this.sayShipmentHandover("Saving the handover…");
 		try {
-			const outcome = await store.commit({
-				txSeq: this.txSeq,
-				checkpoint: this.commanderRecord().dockedAt !== null,
-				apply: (envelope) => handOverEnvelope(envelope, transfer),
-				adopt: (committed) => {
-					this.txSeq = committed.commander.txSeq;
-					this.adoptHoldings(
-						applyHoldEvent(this.holdings(), this.worldAtClock(), {
-							kind: "shipment",
-							transfer,
-							at: committed.world.gameTime,
-						}),
-					);
-				},
-			});
-			if (outcome === "stale")
-				this.shipmentRescuesTried.delete(transfer.galaxy);
+			const saved = this.shipmentHandovers.write(transfer, () =>
+				store.commit({
+					txSeq: this.txSeq,
+					checkpoint: this.commanderRecord().dockedAt !== null,
+					apply: (envelope) => handOverEnvelope(envelope, transfer),
+					adopt: (committed) => {
+						this.txSeq = committed.commander.txSeq;
+						this.adoptHoldings(
+							applyHoldEvent(this.holdings(), this.worldAtClock(), {
+								kind: "shipment",
+								transfer,
+								at: committed.world.gameTime,
+							}),
+						);
+					},
+				}),
+			);
+			this.sayShipmentHandover("Saving the handover…");
+			const outcome = await saved;
 			if (outcome !== "committed")
 				this.sayShipmentHandover(
 					outcome === "uncertain"
@@ -7893,7 +7888,6 @@ class Game {
 				`${error instanceof Error ? error.message : String(error)} Nothing was handed over.`,
 			);
 		} finally {
-			this.shipmentHandoffSaving = false;
 			this.updateCockpit();
 		}
 	}
@@ -14857,7 +14851,7 @@ class Game {
 	 */
 	launch(): boolean {
 		this.dismissRungNotice();
-		if (this.refinerySaving || this.shipmentHandoffSaving) return false;
+		if (this.refinerySaving || this.shipmentHandovers.saving) return false;
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
 		const stationId = this.dock.stationId;
 		const press = pressLaunch(
@@ -20805,7 +20799,7 @@ class Game {
 			shipment: this.currentShipmentLead(),
 			handoffs: shipmentHandoffs(
 				this.commerceWorld,
-				this.shipmentHandoffSaving ? null : this.shipmentPort(),
+				this.shipmentHandovers.saving ? null : this.shipmentPort(),
 				this.world.gameTime,
 			),
 			selectedId: this.requestSelectedId,
@@ -21002,7 +20996,7 @@ class Game {
 		if (action.startsWith("handoff-")) {
 			const item = action.slice("handoff-".length) as ShipmentItem;
 			const port = this.shipmentPort();
-			if (!port || this.shipmentHandoffSaving) return false;
+			if (!port || this.shipmentHandovers.saving) return false;
 			const offered = shipmentHandoffs(
 				this.commerceWorld,
 				port,
@@ -22467,7 +22461,7 @@ class Game {
 			hullReach: this.hullReachHere,
 			commitPending:
 				this.refinerySaving ||
-				this.shipmentHandoffSaving ||
+				this.shipmentHandovers.saving ||
 				this.saveStore?.commitUnsettled === true,
 			services: stationServices(
 				this.worldAtClock(),

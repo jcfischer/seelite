@@ -18,3 +18,5 @@ Choices made here:
 After review round 1 the unit suite passed 9,372 tests across 562 files; the adopt-effects and shortage assertions came after that run and were covered by the affected tests. The changed-line mutation gate passed: six files, 350 mutants, zero survivors. The probe was re-run on the final source with the same result.
 
 Hold merge for the principal: the Board and Journal show new text.
+
+After review round 2 the rescue scheduling moved from `Game` into `ShipmentHandoverQueue`, tested against a real save store. The `requests` probe passed on that source.
