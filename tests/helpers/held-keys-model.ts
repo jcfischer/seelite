@@ -1,5 +1,7 @@
+import { DEFAULT_BINDINGS, unboundChordKey } from "../../src/commands";
 import {
 	clearOnFocusLoss,
+	clearOnMetaRelease,
 	HeldKeys,
 	type VisibilitySource,
 } from "../../src/held-keys";
@@ -21,6 +23,10 @@ type Variant = "plain" | "option" | "meta";
 const UP_VARIANTS: readonly Variant[] = ["plain", "option", "meta"];
 const DOWN_VARIANTS: readonly Variant[] = ["plain", "option"];
 
+/** A Cmd keyup, as the window hears it. */
+export const metaKeyup = () =>
+	Object.assign(new Event("keyup"), { key: "Meta" });
+
 /** A document whose visibility a test turns, firing `visibilitychange`. */
 export class ModelDocument extends EventTarget implements VisibilitySource {
 	visibilityState: DocumentVisibilityState = "visible";
@@ -35,7 +41,7 @@ export const HELD_KEYS_INVARIANTS = {
 	"release-clears":
 		"a keyup that reached the game left the key it released, or the key its code was pressed as, held",
 	"focus-loss-clears":
-		"after a blur, a hidden tab or a screen opening, a key reads held without a fresh keydown",
+		"after a blur, a hidden tab, a Cmd release or a screen opening, a key reads held without a fresh keydown",
 	"fresh-press-held": "a keydown that reached the held set does not read held",
 	"physical-cleared-only-by-keyup":
 		"the physically-down set lost a key no keyup released, or kept one a keyup did",
@@ -51,12 +57,15 @@ export interface HeldKeysFound {
 
 /** How often the explored paths reached the cases the invariants guard. */
 export interface HeldKeysObserved {
+	readonly optionPress: number;
 	readonly optionRelease: number;
 	readonly metaRelease: number;
+	readonly keyupLostUnderMeta: number;
 	readonly clearWithKeyHeld: number;
 	readonly keyupStoppedByScreen: number;
 	readonly keyupLostUnfocused: number;
 	readonly repeatAfterClear: number;
+	readonly optionRepeatAfterClear: number;
 	readonly physicalKeptThroughClear: number;
 }
 
@@ -74,6 +83,7 @@ interface Run {
 	focused: boolean;
 	visible: boolean;
 	screen: boolean;
+	meta: boolean;
 	readonly fresh: Map<string, string>;
 	readonly cleared: Set<string>;
 	readonly ghostPhysical: Map<string, string>;
@@ -122,13 +132,22 @@ function clearFlight(run: Run, game: () => void) {
 function keydown(run: Run, k: PhysicalKey, variant: Variant, repeat: boolean) {
 	if (!run.focused || !run.visible || run.screen) return;
 	const route = run.keys.route(facts(k, true, variant, repeat));
-	if (route.kind !== "key") return;
-	if (repeat && run.cleared.has(route.key)) run.seen.repeatAfterClear += 1;
-	run.keys.press(route.key, k.code);
-	if (run.physical !== run.keys) run.physical.press(route.key, k.code);
-	run.fresh.set(k.code, route.key);
-	run.cleared.delete(route.key);
-	run.ghostPhysical.set(k.code, route.key);
+	if (route.kind !== "key" && route.kind !== "chord") return;
+	const key =
+		route.kind === "key"
+			? route.key
+			: unboundChordKey(DEFAULT_BINDINGS, { ...route, view: "cockpit" });
+	if (key === null) return;
+	if (route.kind === "chord") run.seen.optionPress += 1;
+	if (repeat && run.cleared.has(key)) {
+		run.seen.repeatAfterClear += 1;
+		if (route.kind === "chord") run.seen.optionRepeatAfterClear += 1;
+	}
+	run.keys.press(key, k.code);
+	if (run.physical !== run.keys) run.physical.press(key, k.code);
+	run.fresh.set(k.code, key);
+	run.cleared.delete(key);
+	run.ghostPhysical.set(k.code, key);
 }
 
 function keyup(run: Run, k: PhysicalKey, variant: Variant) {
@@ -155,9 +174,18 @@ function apply(run: Run, event: string, win: EventTarget, doc: ModelDocument) {
 	const k = KEYS.find((key) => key.code === code);
 	if (verb === "down" && k) {
 		run.down.add(k.code);
-		keydown(run, k, variant, false);
-	} else if (verb === "repeat" && k) keydown(run, k, "plain", true);
-	else if (verb === "up" && k) {
+		keydown(run, k, run.meta ? "meta" : variant, false);
+	} else if (verb === "repeat" && k)
+		keydown(run, k, run.meta ? "meta" : variant, true);
+	else if (verb === "lose-up" && k) {
+		run.down.delete(k.code);
+		run.seen.keyupLostUnderMeta += 1;
+	} else if (verb === "meta-down") run.meta = true;
+	else if (verb === "meta-up") {
+		run.meta = false;
+		if (run.focused && run.visible && !run.screen)
+			clearFlight(run, () => win.dispatchEvent(metaKeyup()));
+	} else if (verb === "up" && k) {
 		run.down.delete(k.code);
 		keyup(run, k, variant);
 	} else if (verb === "blur") {
@@ -184,6 +212,7 @@ function replay(path: readonly string[], wiring: HeldKeysWiring): Run {
 	const win = new EventTarget();
 	const doc = new ModelDocument();
 	clearOnFocusLoss(keys, win, doc);
+	clearOnMetaRelease(keys, win);
 	const run: Run = {
 		keys,
 		physical: wiring.separatePhysical ? new HeldKeys() : keys,
@@ -191,16 +220,20 @@ function replay(path: readonly string[], wiring: HeldKeysWiring): Run {
 		focused: true,
 		visible: true,
 		screen: false,
+		meta: false,
 		fresh: new Map(),
 		cleared: new Set(),
 		ghostPhysical: new Map(),
 		seen: {
+			optionPress: 0,
 			optionRelease: 0,
 			metaRelease: 0,
+			keyupLostUnderMeta: 0,
 			clearWithKeyHeld: 0,
 			keyupStoppedByScreen: 0,
 			keyupLostUnfocused: 0,
 			repeatAfterClear: 0,
+			optionRepeatAfterClear: 0,
 			physicalKeptThroughClear: 0,
 		},
 	};
@@ -212,9 +245,11 @@ function enabled(run: Run): string[] {
 	const events: string[] = [];
 	for (const k of KEYS)
 		if (run.down.has(k.code)) {
-			events.push(`repeat ${k.code}`);
+			for (const v of DOWN_VARIANTS) events.push(`repeat ${k.code} ${v}`);
+			if (run.meta) events.push(`lose-up ${k.code}`);
 			for (const v of UP_VARIANTS) events.push(`up ${k.code} ${v}`);
 		} else for (const v of DOWN_VARIANTS) events.push(`down ${k.code} ${v}`);
+	events.push(run.meta ? "meta-up" : "meta-down");
 	events.push(run.focused ? "blur" : "focus");
 	events.push(run.visible ? "hide" : "show");
 	events.push(run.screen ? "screen-close" : "screen-open");
@@ -231,6 +266,7 @@ function fingerprint(run: Run): string {
 		run.focused,
 		run.visible,
 		run.screen,
+		run.meta,
 		sorted(run.keys.down),
 		entries(run.keys.pressedAs),
 		sorted(run.physical.down),
