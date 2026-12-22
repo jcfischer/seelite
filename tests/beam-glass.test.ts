@@ -15,6 +15,7 @@ import {
 	writeBeamQuads,
 } from "../src/beam-glass";
 import { TRACER_AIM, tracerPorts } from "../src/gun-feedback";
+import { LASER_LOOK, laserPhase } from "../src/laser-look";
 import { EXPOSURE } from "../src/light-rig";
 
 const luminance = (c: readonly number[]) =>
@@ -166,4 +167,101 @@ test("the cockpit layer holds all 128 mining strokes", () => {
 	expect(
 		writeBeamQuads(strokes, 1280, 800, 1, newBeamQuads(BEAM_CAPACITY)).count,
 	).toBe(BEAM_CAPACITY * BEAM_VERTICES_PER_STROKE);
+});
+
+const PORT = { x: 0.2, y: 0.6 };
+
+describe("the combat laser's quad", () => {
+	const quads = (stroke: Parameters<typeof writeBeamQuads>[0][number]) =>
+		writeBeamQuads([stroke], 1600, 1000, 1, newBeamQuads(1));
+	const halfAt = (q: ReturnType<typeof quads>, along: number) =>
+		[...Array(q.count).keys()]
+			.filter((i) => q.laser[i * 3] === along)
+			.map((i) => q.edge[i * 2 + 1]);
+
+	test("is thin at its far end: the player's at the aim, the raider's at the raider", () => {
+		for (const stroke of [
+			tracerStrokes([PORT], TRACER_AIM, 0)[0],
+			raiderBeamStroke(PORT, 0),
+		]) {
+			const q = quads(stroke);
+			const [near, far] = [halfAt(q, 0), halfAt(q, 1)];
+			expect(near).toHaveLength(3);
+			expect(far).toHaveLength(3);
+			for (const h of near) expect(h).toBeCloseTo(stroke.widthPx / 2, 5);
+			for (const h of far)
+				expect(h).toBeCloseTo((stroke.widthPx * LASER_LOOK.taper) / 2, 5);
+		}
+		const aimX = TRACER_AIM.x * 2 - 1;
+		const q = quads(tracerStrokes([PORT], TRACER_AIM, 0)[0]);
+		for (let i = 0; i < q.count; i++)
+			if (q.laser[i * 3] === 1) expect(q.position[i * 2]).toBeCloseTo(aimX, 1);
+	});
+
+	test("writes both beams corner by corner, one after the other", () => {
+		const W = 1600;
+		const H = 1000;
+		const from = { x: 0.25, y: 0.5 };
+		const mine = tracerStrokes([from], TRACER_AIM, 0.1)[0];
+		const theirs = { ...raiderBeamStroke(from, 0.1), to: TRACER_AIM };
+		const q = writeBeamQuads([mine, theirs], W, H, 1, newBeamQuads(2));
+		expect(q.count).toBe(12);
+		expect(q.laser).toHaveLength(2 * 6 * 3);
+		const corners = [
+			[0, -1],
+			[1, -1],
+			[1, 1],
+			[0, -1],
+			[1, 1],
+			[0, 1],
+		];
+		[mine, theirs].forEach((stroke, n) => {
+			const half = stroke.widthPx / 2;
+			const reach = half * 4 + 1;
+			corners.forEach(([atTo, side], c) => {
+				const v = n * 6 + c;
+				const far = n === 0 ? atTo : 1 - atTo;
+				expect(q.position[v * 2]).toBeCloseTo(atTo ? 0 : -0.5, 6);
+				expect(q.position[v * 2 + 1]).toBeCloseTo((-side * reach * 2) / H, 6);
+				expect(q.edge[v * 2]).toBeCloseTo(side * reach, 5);
+				expect(q.edge[v * 2 + 1]).toBeCloseTo(half * (far ? 0.22 : 1), 5);
+				expect(q.laser[v * 3]).toBe(far);
+				expect(q.laser[v * 3 + 1]).toBeCloseTo(n === 0 ? 0.45 : -0.45, 5);
+				expect(q.laser[v * 3 + 2]).toBe(1);
+			});
+		});
+	});
+
+	test("leaves room for the whole glow at its near end", () => {
+		const stroke = tracerStrokes([PORT], TRACER_AIM, 0)[0];
+		const q = quads(stroke);
+		for (let i = 0; i < q.count; i++)
+			expect(Math.abs(q.edge[i * 2])).toBeGreaterThanOrEqual(
+				(stroke.widthPx / 2) * LASER_LOOK.glow,
+			);
+	});
+
+	test("runs its pulses outward for the player and at the pilot for the raider", () => {
+		const t = 0.05;
+		const phase = (s: Parameters<typeof quads>[0]) => quads(s).laser[1];
+		expect(phase(tracerStrokes([PORT], TRACER_AIM, t)[0])).toBeCloseTo(
+			laserPhase(t),
+			5,
+		);
+		expect(phase(raiderBeamStroke(PORT, t))).toBeCloseTo(-laserPhase(t), 5);
+	});
+
+	test("a plain stroke, as the mining laser draws, keeps its flat look", () => {
+		const q = quads({
+			from: PORT,
+			to: TRACER_AIM,
+			widthPx: 4,
+			rgb: [1, 1, 1],
+			alpha: 1,
+		});
+		for (let i = 0; i < q.count; i++) {
+			expect(q.laser[i * 3 + 2]).toBe(0);
+			expect(q.edge[i * 2 + 1]).toBe(2);
+		}
+	});
 });
