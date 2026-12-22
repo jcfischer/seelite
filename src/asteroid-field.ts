@@ -32,21 +32,22 @@
  */
 
 import { DOMAIN } from "./domains";
-import { type SystemRecord, generateGalaxy, stream } from "./galaxy";
+import { generateGalaxy, type SystemRecord, stream } from "./galaxy";
 import { fnv1a, mix } from "./rng";
+import { fieldGeology, type Geology, rockGeology } from "./rock-geology";
 import {
+	generateContents,
 	MAX_ORBIT_AU,
 	type Orbit,
-	type Planet,
-	type SystemContents,
-	generateContents,
-	orbitNormal,
 	orbitalPeriodS,
+	orbitNormal,
+	type Planet,
 	positionOnOrbit,
+	type SystemContents,
 	velocityOnOrbit,
 } from "./system";
 import { AU_KM } from "./units";
-import { type Vec3, add, cross, length, scale } from "./vec3";
+import { add, cross, length, scale, type Vec3 } from "./vec3";
 
 const TAU = Math.PI * 2;
 
@@ -336,6 +337,7 @@ export interface Rock {
 	/** Bounding radius, km: no drawn or collision vertex lies outside it. */
 	radiusKm: number;
 	shapeSeed: number;
+	geology: Geology;
 	/** The drift circle's centre, field frame, km. */
 	anchor: Vec3;
 	/** The drift circle's radius, km. */
@@ -408,6 +410,7 @@ export function latticeRocks(
 	profile: FieldProfile = FIELD_PROFILE[plan.profile],
 ): Rock[] {
 	const cells = fieldCells(profile);
+	const dominant = fieldGeology(record.seed, plan.slot);
 	const [r0, r1] = profile.rockRadiusKm;
 	const k = 1 - profile.alpha;
 	const out: Rock[] = [];
@@ -463,6 +466,7 @@ export function latticeRocks(
 			z: across.z / acrossLen,
 		};
 		const e2 = cross(normal, e1);
+		const deposit = rockDepositStream(record.seed, plan.slot, slot);
 		const driftPeriodS = Math.max(
 			driftKm > 0 ? (TAU * driftKm) / DRIFT_CAP_KMS : 0,
 			logUniform(driftPeriodU, DRIFT_PERIOD_S),
@@ -471,6 +475,7 @@ export function latticeRocks(
 			slot,
 			radiusKm,
 			shapeSeed,
+			geology: rockGeology(dominant, deposit(), deposit()),
 			anchor: {
 				x: cell.x + dir.x * offset,
 				y: cell.y + dir.y * offset,

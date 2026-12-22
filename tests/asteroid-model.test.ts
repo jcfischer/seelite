@@ -2,15 +2,15 @@ import { expect, test } from "bun:test";
 import { NodeIO } from "@gltf-transform/core";
 import * as THREE from "three";
 import {
-	STANDIN_DETAIL,
 	buildStandInRocks,
 	flattenAuthoredRocks,
+	STANDIN_DETAIL,
 	standInShape,
 } from "../src/asteroid-model";
 
 function sceneOf(archetypes: number, levels = 3) {
 	const scene = new THREE.Group();
-	const material = new THREE.MeshStandardMaterial();
+	const material = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
 	for (let a = 0; a < archetypes; a++)
 		for (let l = 0; l < levels; l++) {
 			const g = new THREE.IcosahedronGeometry(1, 2 - l);
@@ -36,13 +36,14 @@ test("the shipped GLB names sixteen archetypes of three levels the way the loade
 	expect(archetypes.size).toBe(16);
 });
 
-test("flattening keeps position, normal and uv only, in unit-bound space, with a Lambert material", () => {
+test("flattening keeps baked colour, position, normal and uv, in unit-bound space, with a Lambert material", () => {
 	const shapes = flattenAuthoredRocks(sceneOf(16));
 	expect(shapes.levels).toHaveLength(16);
 	for (const row of shapes.levels) {
 		expect(row).toHaveLength(3);
 		for (const g of row) {
 			expect(Object.keys(g.attributes).sort()).toEqual([
+				"color",
 				"normal",
 				"position",
 				"uv",
@@ -111,4 +112,34 @@ test("the failed-load shapes are sixteen plain archetypes, with no rock-surface 
 	expect(shapes.textures).toEqual([]);
 	// The result is memoised: a second field pays nothing.
 	expect(buildStandInRocks().next().value).toBe(shapes);
+});
+
+test("all three levels keep the baked colour and metallic mask for each family", async () => {
+	const doc = await new NodeIO().read("src/models/asteroids.glb");
+	for (const mesh of doc.getRoot().listMeshes()) {
+		const p = mesh.listPrimitives()[0];
+		expect(p.getAttribute("COLOR_0")?.getCount()).toBe(
+			p.getAttribute("POSITION")!.getCount(),
+		);
+		expect(p.getAttribute("TEXCOORD_0")?.getCount()).toBe(
+			p.getAttribute("POSITION")!.getCount(),
+		);
+	}
+});
+
+test("the batched rock shader applies the tile, relief and glints on the real Lambert chunks", () => {
+	const { material } = flattenAuthoredRocks(sceneOf(16));
+	expect(material.vertexColors).toBe(true);
+	const shader = { ...THREE.ShaderLib.lambert };
+	material.onBeforeCompile(
+		shader as Parameters<typeof material.onBeforeCompile>[0],
+		{} as THREE.WebGLRenderer,
+	);
+	expect(Object.values(material.userData.rockSplices)).toEqual([
+		true,
+		true,
+		true,
+		true,
+	]);
+	expect(shader.fragmentShader).toContain("glint*vMapUv.x");
 });
