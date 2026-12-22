@@ -275,6 +275,14 @@ describe("the shortage", () => {
 		expect(short(give(after, "cargo"))).toBeCloseTo(before - 1, 6);
 	});
 
+	test("is untouched by the survivor and the recorder", () => {
+		const envelope = quoted(save(holding(LATE)));
+		for (const item of ["pod", "recorder"] as const)
+			expect(give(envelope, item).world.galaxies[0].deficits).toBe(
+				envelope.world.galaxies[0].deficits,
+			);
+	});
+
 	test("that already recovered gets no surplus", () => {
 		const envelope = quoted(save(holding(LATE + 86_400)));
 		expect(short(envelope)).toBe(0);
