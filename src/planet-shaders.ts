@@ -587,7 +587,10 @@ ${
   float ringLight = ringShadow(vWorldP, vCenter, vRadius);
   vec3 col = mix(albedo * AMBIENT, shade(albedo, N, V), ringLight);
   if (specPower > 0.0)
-    col += sunColor * specular(N, V, specPower) * specMask * ringLight;`
+    col += sunColor * specular(N, V, specPower) * specMask * ringLight;
+  float edge = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 1.7);
+  float sunlight = smoothstep(-0.12, 0.48, dot(N, sunDir));
+  col = mix(col, GIANT_HAZE * sunlight, edge * 0.74);`
 		: `  vec3 col = shade(albedo, N, V);
   if (specPower > 0.0) col += sunColor * specular(N, V, specPower) * specMask;`
 }
@@ -797,7 +800,12 @@ void ringSample(float r, out float density, out float grain) {
   // them varies smoothly. One field for each.
   grain = fbm4(vec3(t * 34.0 + seedOffset, 2.3, 7.1));
   float gap = smoothstep(0.02, 0.0, abs(fbm3(vec3(t * 7.0 + seedOffset, 5.0, 1.0)) - 0.5));
-  density = grain * (1.0 - gap) * smoothstep(0.0, 0.10, t) * smoothstep(1.0, 0.86, t);
+  float arc = 1.0 - smoothstep(0.012, 0.024, abs(t - 0.67));
+  float braid = 0.87 + 0.13 * cos(174.0 * t + grain * 4.0);
+  float core = smoothstep(0.12, 0.27, t) * (1.0 - smoothstep(0.58, 0.64, t));
+  grain = clamp(grain * 0.9 + 0.3 * core, 0.0, 1.0);
+  density = min(1.0, grain * 1.55 * braid) * (1.0 - arc) * (1.0 - gap * 0.82)
+          * smoothstep(0.0, 0.10, t) * smoothstep(1.0, 0.86, t);
 }
 `;
 
@@ -857,7 +865,7 @@ void main() {
     : smoothstep(1.0 - penumbra, 1.0 + penumbra, perp);
 
   vec3 ice = mix(vec3(0.30, 0.27, 0.23), vec3(0.55, 0.52, 0.47), grain);
-  gl_FragColor = sane4(vec4(ice * (0.25 + 0.75 * shadow), density * RING_ALPHA));
+  gl_FragColor = sane4(vec4(ice * (0.10 + 1.32 * shadow), density * RING_ALPHA));
 }
 `;
 

@@ -16,6 +16,7 @@ import {
 	RING_VERTEX,
 	bakedFragmentFor,
 	fragmentFor,
+	reliefPathsFor,
 } from "../src/planet-shaders";
 import { buildBodyVisual } from "../src/planet-surface";
 import { makeSystem } from "../src/sim";
@@ -329,4 +330,35 @@ test("the ring normal handed to the surface is the ring's own world normal", () 
 	const got = visual.uniforms.ringNormal?.value as THREE.Vector3;
 	expect(got.length()).toBeCloseTo(1, 6);
 	expect(Math.abs(got.dot(expected))).toBeCloseTo(1, 6);
+});
+
+test("giant haze follows ring attenuation on every relief path and stays off solid worlds", () => {
+	for (const surface of CLASSES) {
+		for (const relief of reliefPathsFor(surface)) {
+			const source = fragmentFor(surface, relief);
+			const giant = RINGED_CLASSES.includes(surface);
+			expect(source.includes("const vec3 GIANT_HAZE")).toBe(giant);
+			expect(source.includes("GIANT_HAZE * sunlight")).toBe(giant);
+			if (giant) {
+				const haze = source.indexOf("GIANT_HAZE * sunlight");
+				const ringLight = source.indexOf("float ringLight =");
+				expect(ringLight).toBeGreaterThan(0);
+				expect(haze).toBeGreaterThan(ringLight);
+				expect(haze).toBeLessThan(source.indexOf("col += emissive;"));
+			}
+		}
+	}
+});
+
+test("storm relief and methane contrast use different cloud fields", () => {
+	expect(CLASS_GLSL.jovian).toContain("rim * crest");
+	expect(CLASS_GLSL.iceGiant).toContain("cloud * cloud");
+});
+
+test("the same divided ring casts the shadow and reflects the light", () => {
+	expect(RING_GLSL.includes("1.0 - arc")).toBe(true);
+	expect(RING_GLSL.includes("1.55 * braid")).toBe(true);
+	expect(RING_FRAGMENT).toContain(RING_GLSL);
+	for (const surface of RINGED_CLASSES)
+		expect(fragmentFor(surface)).toContain(RING_GLSL);
 });

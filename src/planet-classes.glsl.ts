@@ -821,6 +821,7 @@ float bandProfile(float lat, float warpAmt) {
 
 export const JOVIAN = /* glsl */ `
 ${GIANT_COMMON}
+const vec3 GIANT_HAZE = vec3(0.56, 0.43, 0.28);
 
 void surface(vec3 p, inout vec3 albedo, inout vec3 N,
              inout vec3 emissive, inout float specPower, inout float specMask) {
@@ -905,8 +906,12 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
              * smoothstep(0.20, 0.02, abs(p.y - spotA.y));
   albedo = mix(albedo, stormBody, tail * 0.22 * (1.0 - storm));
 
-  // Thin high haze catches light before the deck does.
-  albedo += vec3(0.030, 0.028, 0.024) * filament;
+  float crest = smoothstep(0.35, 0.68, filament + 0.06 * sin(112.0 * (lat + turb)));
+  float loft = mix(band, crest, 0.45);
+  albedo *= 0.66 + 0.72 * loft;
+  albedo += vec3(0.24, 0.22, 0.19) * crest * (0.4 + 0.6 * band);
+  albedo = mix(albedo, vec3(0.87, 0.27, 0.10), storm * (1.0 - crest) * 0.56);
+  albedo += vec3(0.29, 0.24, 0.19) * rim * crest;
   specPower = 0.0;
   specMask  = 0.0;
 }
@@ -914,6 +919,7 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
 
 export const ICE_GIANT = /* glsl */ `
 ${GIANT_COMMON}
+const vec3 GIANT_HAZE = vec3(0.13, 0.53, 0.84);
 
 void surface(vec3 p, inout vec3 albedo, inout vec3 N,
              inout vec3 emissive, inout float specPower, inout float specMask) {
@@ -939,7 +945,9 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
   float cloud = smoothstep(0.62, 0.78, fbm5(q * 7.0 + 31.0));
   albedo = mix(albedo, vec3(0.660, 0.720, 0.760), cloud * 0.7);
   float dark = smoothstep(0.30, 0.0, distance(p, spot) / 0.26);
-  albedo = mix(albedo, vec3(0.020, 0.055, 0.140), dark * 0.65);
+  albedo *= mix(vec3(0.36, 0.70, 1.10), vec3(0.66, 1.22, 1.18), smoothstep(0.1, 0.9, abs(lat)));
+  albedo = mix(albedo, vec3(0.006, 0.024, 0.105), dark * 0.89);
+  albedo += vec3(0.58, 0.73, 0.80) * cloud * cloud;
 
   specPower = 0.0;
   specMask  = 0.0;
