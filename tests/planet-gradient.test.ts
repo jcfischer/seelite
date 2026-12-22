@@ -44,10 +44,10 @@ test("an analytic class policy retains the full-detail band's hysteresis", () =>
 	expect(reliefPathFor(release - 1, "analytic-gradient")).toBe("screen-space");
 });
 
-test("both shipped terran programs retain their merged-base source byte for byte", () => {
+test("both shipped terran programs retain their #1525 lighting source byte for byte", () => {
 	for (const [footprint, digest] of [
-		[false, "692eefddfe12c9be8a512aa369071fc505bc31cb9783d8872012a6d7078fe59e"],
-		[true, "a1ab9c4fce377164570b270220954c45e59b641af0abd806b9215467b40e9642"],
+		[false, "698a8e7cc4c66ad02e8d3567f0ea0c0ccd9a486bf374fad59c3741cf8db4600d"],
+		[true, "39887234dce14da5ded66c98db274353fe54abad1ce2a7d820d885bd78e5ba48"],
 	] as const) {
 		expect(
 			createHash("sha256")

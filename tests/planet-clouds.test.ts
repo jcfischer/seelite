@@ -31,7 +31,7 @@ test("dust haze retains the pre-node two-scale field and opacity", () => {
 
 	expect(dust).not.toMatch(/Footprint/);
 	expect(CLOUD_FRAGMENT).toContain(
-		"cloudCoherent > 0.5 ? (0.48 + 0.22 * rim) : (0.62 + 0.30 * rim)",
+		"cloudCoherent > 0.5 ? (0.64 + 0.19 * rim) : (0.62 + 0.30 * rim)",
 	);
 });
 
@@ -251,4 +251,32 @@ test("sun projection uses the same radius as the shell and the body's frame", ()
 	expect(bakedFragmentFor("terran")).toContain(
 		`const float CLOUD_RADIUS = ${CLOUD_SHELL_RADIUS.toFixed(4)}`,
 	);
+});
+
+test("terran twilight reaches both ground paths and the coherent shell only", () => {
+	for (const shader of [
+		fragmentFor("terran"),
+		fragmentFor("terran", "four-tap", false),
+		bakedFragmentFor("terran"),
+	]) {
+		expect(shader).toContain("CLOUD_SHADOW_STRENGTH = 0.78");
+		expect(shader).toContain("terranDaylight(N) * limbDarken(N, V)");
+		expect(shader).toContain(
+			"1.85 * pow(h, power) + 0.80 * pow(h, 0.22 * power)",
+		);
+		expect(shader).toContain("smoothstep(0.0, 0.15, dot(N, sunDir))");
+	}
+	expect(CLOUD_FRAGMENT).toContain(
+		"? terranDaylight(N) * (1.10 + 0.65 * smoothstep(0.20, 0.90, mask))",
+	);
+	expect(CLOUD_FRAGMENT).toContain(": vec3(wrappedDiffuse(N) * 1.30)");
+	for (const shader of [
+		fragmentFor("ice"),
+		bakedFragmentFor("ice"),
+		fragmentFor("desert"),
+		fragmentFor("jovian"),
+	]) {
+		expect(shader).not.toContain("terranDaylight");
+		expect(shader).not.toContain("0.22 * power");
+	}
 });

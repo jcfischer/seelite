@@ -319,8 +319,6 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
   albedo = mix(albedo, vec3(0.58, 0.61, 0.64), land * smoothstep(0.74, 0.96, h));
 
   N = reliefNormal(p, N, 4.5 * land);
-  // Tight and dim. A broad lobe puts a headlight blob in the middle of the
-  // disc, which is what a specular highlight looks like when it is wrong.
   specPower = 230.0;
   // Open water only: land and pack ice are not mirrors.
   specMask = (1.0 - land) * (1.0 - seaIce) * 0.22;

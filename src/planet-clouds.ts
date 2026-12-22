@@ -76,7 +76,7 @@ vec3 cloudMotion(vec3 p, float seconds) {
  * path is longer. Used only while drawing, never while baking. */
 export const CLOUD_PROJECTION_GLSL = `
 const float CLOUD_RADIUS = ${CLOUD_SHELL_RADIUS.toFixed(4)};
-const float CLOUD_SHADOW_STRENGTH = 0.40;
+const float CLOUD_SHADOW_STRENGTH = 0.78;
 uniform vec3 cloudSunDir;
 uniform float time;
 ${CLOUD_MOTION_GLSL}
