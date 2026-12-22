@@ -52,7 +52,7 @@ export interface MissingShipmentInput {
 export function replayMissingShipment(
 	record: SystemRecord,
 	actor: TrafficActor,
-	leg: FreighterLeg | MissingShipment,
+	leg: Pick<FreighterLeg, "scheduledDepartureAtS" | "voyage" | "homeBerthId">,
 	atS: number,
 ) {
 	return projectSystemTrafficAuthority({

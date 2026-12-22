@@ -1,5 +1,8 @@
-import { projectSystemTrafficAuthority } from "./station-route";
-import { poseMatchesBinding, selectMissingShipment } from "./missing-shipment";
+import {
+	poseMatchesBinding,
+	replayMissingShipment,
+	selectMissingShipment,
+} from "./missing-shipment";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import { trafficDestruction } from "./traffic-engagement";
 import {
@@ -1504,11 +1507,7 @@ function boundVoyagePose(
 		(i) => (contents[i] ??= generateContents(galaxy.systems[i])),
 	).find((p) => p.actor.key === b.key)?.actor;
 	if (!actor) return undefined;
-	const pose = projectSystemTrafficAuthority({
-		record,
-		actor,
-		gameTime: b.lossAtS,
-	});
+	const pose = replayMissingShipment(record, actor, b, b.lossAtS);
 	if (!poseMatchesBinding(pose, b)) return undefined;
 	return { actor, pose };
 }
