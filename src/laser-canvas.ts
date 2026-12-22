@@ -62,8 +62,7 @@ export function drawLaser(
 	ctx.restore();
 }
 
-/** The smallest flare that shows around the target's own marker, px. */
-export const IMPACT_MIN_PX = 12;
+const IMPACT_MIN_PX = 12;
 
 /** The flare where the player's laser lands, of radius `r` px or the smallest that shows. */
 export function drawLaserImpact(
