@@ -33,6 +33,7 @@ const WRITERS = [
 	"recordDestinationReport",
 	"recordCarrierRelay",
 	"recordBeaconSweep",
+	"quoteShipmentClaim",
 	"advanceTo",
 	"withDeathWreck",
 	"materializeDerelict",

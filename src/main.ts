@@ -1,24 +1,4 @@
 import {
-	shipmentReport,
-	investigateShipment,
-	type ShipmentInvestigationInput,
-	type VisitedShipmentQuote,
-} from "./missing-shipment-careers";
-import type { Ladder } from "./ladder";
-import { custodyTonnesAboard } from "./missing-shipment-hold";
-import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
-import {
-	recordBeaconSweep,
-	recordCarrierRelay,
-	recordDestinationReport,
-	relayLogLines as shipmentRelayLogLines,
-	type ShipmentLead,
-} from "./missing-shipment-clues";
-import {
-	missingShipmentReading,
-	missingShipmentWreck,
-} from "./missing-shipment-wreck";
-import {
 	type FieldPlan,
 	fieldCentreVelocity,
 	fieldRocks,
@@ -65,6 +45,7 @@ import {
 } from "./interior-install";
 import type { InteriorLods } from "./interior-lod";
 import { fittedDps } from "./kill-credit";
+import type { Ladder } from "./ladder";
 import {
 	glassTracerIndices,
 	groupLaserRates,
@@ -105,6 +86,35 @@ import {
 	missileAmmo,
 	stepMissile,
 } from "./missiles";
+import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
+import {
+	investigateShipment,
+	type ShipmentInvestigationInput,
+	shipmentReport,
+	type VisitedShipmentQuote,
+} from "./missing-shipment-careers";
+import {
+	recordBeaconSweep,
+	recordCarrierRelay,
+	recordDestinationReport,
+	type ShipmentLead,
+	relayLogLines as shipmentRelayLogLines,
+} from "./missing-shipment-clues";
+import {
+	handOverEnvelope,
+	handOverShipment,
+	quoteShipmentClaim,
+	type ShipmentItem,
+	type ShipmentPort,
+	type ShipmentTransfer,
+	shipmentHandoffs,
+	shipmentTransferRefusal,
+} from "./missing-shipment-handoff";
+import { custodyTonnesAboard } from "./missing-shipment-hold";
+import {
+	missingShipmentReading,
+	missingShipmentWreck,
+} from "./missing-shipment-wreck";
 import {
 	ALL_MODELS,
 	isAuthoredHullModel,
@@ -346,6 +356,11 @@ import {
 	cabinLightInto,
 	newCabinLightState,
 } from "./cabin-pass";
+import {
+	CabinPlanetshine,
+	COURIER_PLANETSHINE_GAIN,
+	largestApparentPlanet,
+} from "./cabin-planetshine";
 import type { CaptureModalHandle } from "./capture-modal";
 import {
 	NO_DOCKING_COMPUTER_TEXT,
@@ -473,23 +488,23 @@ import {
 } from "./commands";
 import {
 	COMMS_LINES,
-	ratingLineId,
-	rungSpokenLines,
 	type CommsLineId,
 	clearanceLine,
 	ejectWarningLine,
+	ratingLineId,
+	rungSpokenLines,
 	voiceArms,
 } from "./comms";
 import {
 	numbersSpace,
+	prepareMachineLines,
 	prewarmComms,
 	prewarmFirst,
 	prewarmNeural,
-	prepareMachineLines,
-	sayLines,
 	renderLine,
 	renderNumbersAhead,
 	sayLine,
+	sayLines,
 	sayNumbers,
 	stationVoices,
 	useNeuralVoice,
@@ -530,8 +545,8 @@ import {
 import { beginCruiseGuidance, stepCruiseGuidance } from "./cruise-guidance";
 import {
 	type DeathCause,
-	type DestructionCause,
 	type DeathWake,
+	type DestructionCause,
 	destructionText,
 	ejectWarningText,
 	wakeText,
@@ -704,7 +719,6 @@ import {
 	type TracerSegment,
 } from "./gun-feedback";
 import { clearOnFocusLoss, clearOnMetaRelease, HeldKeys } from "./held-keys";
-import { hullAlarmText, stepHullAlarm } from "./hull-alarm";
 import {
 	angleOffNose,
 	directionTo,
@@ -726,6 +740,7 @@ import {
 	purchasableHullNamed,
 	seatSeesHull,
 } from "./hull";
+import { hullAlarmText, stepHullAlarm } from "./hull-alarm";
 import { type HullReach, hullReachFrom } from "./hull-reach";
 import {
 	beginCharge,
@@ -810,8 +825,8 @@ import {
 	wreckContact,
 } from "./long-range-scanner";
 import { Music } from "./music";
-import { danubeVariants } from "./music-danube-variants";
 import { MusicConductor, type MusicFacts } from "./music-conductor";
+import { danubeVariants } from "./music-danube-variants";
 import { type MusicState, musicArms } from "./music-director";
 import type { MusicFirst } from "./music-firsts";
 import {
@@ -844,7 +859,6 @@ import {
 	OPENING,
 	OPENING_SHOTS,
 	type OpeningKind,
-	type PilotFacts,
 	type OpeningOutcome,
 	OpeningRun,
 	type OpeningShot,
@@ -854,6 +868,7 @@ import {
 	openingOwedOnLoad,
 	openingStepS,
 	type PilotAction,
+	type PilotFacts,
 } from "./opening";
 import {
 	anchorShot,
@@ -925,6 +940,7 @@ import {
 	buildBodyVisual,
 	surfaceSphere,
 } from "./planet-surface";
+import { parentDiskLight } from "./planetshine";
 import {
 	couplePxS,
 	type Flick,
@@ -936,8 +952,8 @@ import type { PostcardPanelHandle } from "./postcard-panel";
 import { punchArm } from "./punch-sound";
 import {
 	formatRaiderLogLine,
-	newestFirst,
 	type LogEntry,
+	newestFirst,
 	type RaiderLogLine,
 	raiderLog,
 } from "./raider-log";
@@ -1021,10 +1037,10 @@ import {
 	fleetLayout,
 	HULL_REACH_KM,
 	HULL_VARIANTS,
+	isShipLight,
 	measureMuzzles,
 	rebuildAuthoredStandIn,
 	shipMuzzlesKm,
-	isShipLight,
 	updateShipVisuals,
 } from "./ship-mesh";
 import { applyHullQuality, hullFinishId } from "./ship-surface";
@@ -1083,6 +1099,7 @@ import {
 	updateStationVisuals,
 	warmStationMaps,
 } from "./station-mesh";
+import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
 import {
 	projectParkedTrafficActor,
 	projectSystemTrafficAuthority,
@@ -1114,13 +1131,6 @@ import {
 	SPEC_FIXTURE_NAMES,
 	stationFinishId,
 } from "./station-visuals";
-import { parentDiskLight } from "./planetshine";
-import {
-	CabinPlanetshine,
-	COURIER_PLANETSHINE_GAIN,
-	largestApparentPlanet,
-} from "./cabin-planetshine";
-import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
 import {
@@ -1270,6 +1280,14 @@ import {
 	mountCommanderOverlay,
 } from "./commander-overlay";
 import { compileWhenReady } from "./compile-when-ready";
+import {
+	type DeathFrameOutcome,
+	deathFrame,
+	leaveDeathFrame,
+} from "./death-frame";
+import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
+import { DeathPresentation, lostShipCamera } from "./death-presentation";
+import type { DeathSequence } from "./death-sequence";
 import { readDeficit } from "./deficits";
 import {
 	type FirstDayChoice,
@@ -1307,27 +1325,17 @@ import { NO_KNOWLEDGE } from "./knowledge-labels";
 import {
 	emptyLadderRecord,
 	emptyPending,
-	type LadderRecord,
 	LADDERS,
-	TOP_RUNG,
+	type LadderRecord,
 	ladderAfterPlay,
 	type PendingCredit,
 	type Rungs,
 	reconcileBasis,
 	rungsOf,
 	seededLadderRecord,
+	TOP_RUNG,
 } from "./ladder";
 import { type LadderView, ladderInputKey, ladderView } from "./ladder-view";
-import {
-	type HintedRungs,
-	markSteps,
-	pendingHints,
-	pendingHintText,
-	type RungMarks,
-	type RungNotice,
-	rungNotice,
-	viewMarks,
-} from "./rung-up";
 import {
 	CRUISE_LIGHT,
 	cruiseBeta,
@@ -1337,14 +1345,6 @@ import {
 import type { FirstDayPanel } from "./live-cockpit";
 import { ESCAPE_POD, marketEpoch, marketStationOf } from "./market";
 import { exposeMarketLaw } from "./market-probe-hook";
-import {
-	deathFrame,
-	leaveDeathFrame,
-	type DeathFrameOutcome,
-} from "./death-frame";
-import { deathFrameSessionStore, deathFrameView } from "./death-frame-view";
-import { DeathPresentation, lostShipCamera } from "./death-presentation";
-import type { DeathSequence } from "./death-sequence";
 import {
 	loadingPanel,
 	loadRelay,
@@ -1361,6 +1361,16 @@ import {
 } from "./postcard";
 import { emptyRequests, isRunning, settledAt } from "./requests";
 import type { RequestsView } from "./requests-view";
+import {
+	type HintedRungs,
+	markSteps,
+	pendingHints,
+	pendingHintText,
+	type RungMarks,
+	type RungNotice,
+	rungNotice,
+	viewMarks,
+} from "./rung-up";
 import {
 	hasHeldSaveFault,
 	heldSaveFault,
@@ -1426,10 +1436,6 @@ import {
 import { type WarpField, warpField } from "./warp";
 import {
 	advanceTo,
-	reserveMissingShipment,
-	shortageDueAtS,
-	shortagePending,
-	type ShipmentLossGuard,
 	type EffectiveCarrier,
 	effectiveCarrier,
 	haulerAvailability,
@@ -1441,7 +1447,11 @@ import {
 	observeSystemRelay,
 	type Provenance,
 	readKnowledge,
+	reserveMissingShipment,
+	type ShipmentLossGuard,
 	setDepositRow,
+	shortageDueAtS,
+	shortagePending,
 	stationServices,
 	type TransitionEvent,
 	visit,
@@ -7784,6 +7794,130 @@ class Game {
 		);
 		if (this.commerceWorld === before) return;
 		this.consoleNotify("message", "hail");
+	}
+
+	private shipmentHandoffSaving = false;
+	private shipmentRescueTriedAt: string | null = null;
+
+	private shipmentPort(): ShipmentPort | null {
+		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
+		const { galaxy, index: system } = this.world.system.record;
+		const stationId = this.dock.stationId;
+		return {
+			galaxy,
+			system,
+			stationId,
+			hostile:
+				this.berthClosed(stationId) || this.dockingStateOf(stationId).hostile,
+		};
+	}
+
+	private shipmentHoldT(): number {
+		return commanderHold(
+			this.commander,
+			custodyTonnesAboard(this.requests, this.commerceWorld),
+		).capacityT;
+	}
+
+	private stepShipmentHandoff() {
+		const port = this.shipmentPort();
+		if (!port) {
+			this.shipmentRescueTriedAt = null;
+			return;
+		}
+		const at = this.world.gameTime;
+		for (const [galaxy, env] of this.commerceWorld.galaxies.entries()) {
+			const row = env.missingShipment;
+			if (!row) continue;
+			if (row.items.cargo.state === "held" && !row.claim)
+				this.adoptWorld(
+					quoteShipmentClaim(
+						this.commerceWorld,
+						galaxy,
+						port,
+						at,
+						this.shipmentHoldT(),
+					),
+				);
+			const rescue: ShipmentTransfer = { galaxy, item: "pod", port };
+			if (
+				this.shipmentHandoffSaving ||
+				this.shipmentRescueTriedAt === port.stationId ||
+				shipmentTransferRefusal(this.commerceWorld, rescue, at)
+			)
+				continue;
+			this.shipmentRescueTriedAt = port.stationId;
+			void this.commitShipmentHandover(rescue);
+		}
+	}
+
+	private sayShipmentHandover(message: string) {
+		this.adopt(
+			"settlement",
+			{ holdings: this.holdings(), world: this.commerceWorld },
+			{ hullChanged: null, message, readied: false },
+		);
+	}
+
+	private async commitShipmentHandover(transfer: ShipmentTransfer) {
+		const store = this.saveStore;
+		if (!store) {
+			this.sayShipmentHandover(
+				"Saving is unavailable here; nothing was handed over.",
+			);
+			return;
+		}
+		const holdT = this.shipmentHoldT();
+		this.shipmentHandoffSaving = true;
+		this.sayShipmentHandover("Saving the handover…");
+		try {
+			const outcome = await store.commit({
+				txSeq: this.txSeq,
+				checkpoint: this.commanderRecord().dockedAt !== null,
+				apply: (envelope) => handOverEnvelope(envelope, transfer, holdT),
+				adopt: (committed) => {
+					this.txSeq = committed.commander.txSeq;
+					const next = handOverShipment(
+						{ commander: this.commander, ladders: this.ladders },
+						this.worldAtClock(),
+						transfer,
+						committed.world.gameTime,
+						holdT,
+					);
+					if (!next) return;
+					this.adopt(
+						"settlement",
+						{
+							holdings: {
+								...this.holdings(),
+								commander: next.commander,
+								ladders: next.ladders,
+							},
+							world: next.world,
+						},
+						{
+							hullChanged: null,
+							message: "Handover saved. The report records the outcome.",
+							readied: true,
+						},
+					);
+				},
+			});
+			if (outcome === "stale") this.shipmentRescueTriedAt = null;
+			if (outcome !== "committed")
+				this.sayShipmentHandover(
+					outcome === "uncertain"
+						? "The save has not answered yet. Nothing more is written until it does."
+						: "Save failed. Nothing was handed over. Retry when ready.",
+				);
+		} catch (error) {
+			this.sayShipmentHandover(
+				`${error instanceof Error ? error.message : String(error)} Nothing was handed over.`,
+			);
+		} finally {
+			this.shipmentHandoffSaving = false;
+			this.updateCockpit();
+		}
 	}
 
 	private shipmentQuotes = new Map<string, VisitedShipmentQuote>();
@@ -14669,6 +14803,7 @@ class Game {
 		this.advanceShipmentClock();
 		this.dock = out.session;
 		this.stepShipmentClues();
+		this.stepShipmentHandoff();
 		// **§13.2's release, at the one moment the receipt names**: the outward
 		// aperture crossing, which is where the launch law ends. Held through
 		// arrival, docking and the launch itself, so a ship that sat docked for
@@ -14744,7 +14879,7 @@ class Game {
 	 */
 	launch(): boolean {
 		this.dismissRungNotice();
-		if (this.refinerySaving) return false;
+		if (this.refinerySaving || this.shipmentHandoffSaving) return false;
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
 		const stationId = this.dock.stationId;
 		const press = pressLaunch(
@@ -20690,6 +20825,11 @@ class Game {
 			offers,
 			arcOffers: arcOfferQuestions,
 			shipment: this.currentShipmentLead(),
+			handoffs: shipmentHandoffs(
+				this.commerceWorld,
+				this.shipmentHandoffSaving ? null : this.shipmentPort(),
+				this.world.gameTime,
+			),
 			selectedId: this.requestSelectedId,
 			message: this.requestMessage,
 			revision: this.requestRevision,
@@ -20880,6 +21020,25 @@ class Game {
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
 		this.advanceShipmentClock();
+		if (action.startsWith("handoff-")) {
+			const item = action.slice("handoff-".length) as ShipmentItem;
+			const port = this.shipmentPort();
+			if (!port || this.shipmentHandoffSaving) return false;
+			const offered = shipmentHandoffs(
+				this.commerceWorld,
+				port,
+				this.world.gameTime,
+			)
+				.flatMap((h) => h.actions)
+				.find((a) => a.incidentId === id && a.item === item);
+			if (!offered) return false;
+			void this.commitShipmentHandover({
+				galaxy: offered.galaxy,
+				item,
+				port,
+			});
+			return true;
+		}
 		if (action.startsWith("shipment-")) {
 			const career = action.slice("shipment-".length) as Ladder;
 			const input = this.shipmentInput();
@@ -22328,7 +22487,9 @@ class Game {
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
 			commitPending:
-				this.refinerySaving || this.saveStore?.commitUnsettled === true,
+				this.refinerySaving ||
+				this.shipmentHandoffSaving ||
+				this.saveStore?.commitUnsettled === true,
 			services: stationServices(
 				this.worldAtClock(),
 				context.galaxyIndex,

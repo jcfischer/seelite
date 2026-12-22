@@ -1,11 +1,11 @@
-import { buildHaulerPlans } from "./inter-system-traffic";
-import { generateGalaxy } from "./galaxy";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
+import { generateGalaxy } from "./galaxy";
+import { buildHaulerPlans } from "./inter-system-traffic";
 import {
-	missingShipmentCargo,
-	MISSING_SHIPMENT_ROUND_TRIPS,
 	lossPoint,
+	MISSING_SHIPMENT_ROUND_TRIPS,
 	type MissingShipment,
+	missingShipmentCargo,
 } from "./missing-shipment";
 import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
@@ -43,6 +43,8 @@ export interface MissingShipmentRow {
 		recorder: { partial: true; state: RecoveryState };
 	};
 	resolvedAtS?: number;
+	claim?: { rewardCr: number };
+	rescue?: { galaxy: number; system: number; stationId: string };
 }
 
 export function missingShipmentPhaseAt(
@@ -177,6 +179,8 @@ export function parseMissingShipment(
 		"identifiedAtS",
 		"items",
 		"resolvedAtS",
+		"claim",
+		"rescue",
 	]);
 	const b = object(r.binding, [
 		"galaxy",
@@ -266,6 +270,22 @@ export function parseMissingShipment(
 		items.recorder.partial !== true
 	)
 		return fail();
+	if (r.claim !== undefined) {
+		const { rewardCr } = object(r.claim, ["rewardCr"]);
+		if (!(Number.isFinite(rewardCr) && rewardCr > 0)) return fail();
+	}
+	if (r.rescue !== undefined) {
+		const rescue = object(r.rescue, ["galaxy", "system", "stationId"]);
+		if (
+			items.pod.state !== "handed-over" ||
+			!between(rescue.galaxy, 0, 7) ||
+			!ordinal(rescue.galaxy) ||
+			!between(rescue.system, 0, 255) ||
+			!ordinal(rescue.system) ||
+			!named(rescue.stationId)
+		)
+			return fail();
+	}
 	const done = Object.values(items).every((i) => i.state === "handed-over");
 	if (
 		done !== (r.resolvedAtS !== undefined) ||

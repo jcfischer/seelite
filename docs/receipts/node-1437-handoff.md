@@ -1,0 +1,18 @@
+# Node #1437 — missing-shipment handovers
+
+Settled by [missing freighter stage 1, D34](https://github.com/jcfischer/seelite/issues/563) and the principal's instruction to deliver autonomously.
+
+Defaults applied from the node: ordinary salvage pricing for the cargo only, quoted once and saved before payment; rescue and recorder are named report outcomes with no cash; the claim lasts until return; ordinary salvage expiry is unchanged.
+
+Choices made here:
+
+- An operational lawful station is a market station (not a raider outpost) that is in operational condition, is not refusing the pilot by law and has not turned hostile. A single service outage does not block a handover.
+- The survivor transfers by itself on docking. A failed save leaves a "Transfer survivor" button.
+- The refinery posts the reward when the pilot docks there with the tonne.
+- A tonne returned before the shortage lands makes the shortage one tonne smaller when it does.
+
+`tests/missing-shipment-handoff.test.ts` covers every order, an abandoned item, wrong station, outpost, hostile and witnessing ports, double action, the price, the shortage (outstanding, recovered, not yet applied), a failed write and retry, reload, death and no respawn.
+
+`scripts/probe-requests.mjs` returns the tonne and recorder, reloads, recovers the pod, docks, reloads again and reads all three outcomes. 79 of 80 checks passed. The one red, "Communications carries the relayed report", is also red on an unmodified copy of the merge base. This is one probe, not the full suite.
+
+Hold merge for the principal: the Board and Journal show new text.
