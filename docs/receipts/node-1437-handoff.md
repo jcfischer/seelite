@@ -15,6 +15,6 @@ Choices made here:
 
 `scripts/probe-requests.mjs` returns the tonne and recorder, reloads, recovers the pod, docks, reloads again and reads all three outcomes. 79 of 80 checks passed. The one red, "Communications carries the relayed report", is also red on an unmodified copy of the merge base. This is one probe, not the full suite.
 
-The unit suite passed 9,354 tests across 562 files; the handover assertions and a small validation cleanup came after that run and were covered by the affected tests. The changed-line mutation gate passed: five files, 290 mutants, zero survivors.
+After review round 1 the unit suite passed 9,372 tests across 562 files; the adopt-effects and shortage assertions came after that run and were covered by the affected tests. The changed-line mutation gate passed: six files, 350 mutants, zero survivors. The probe was re-run on the final source with the same result.
 
 Hold merge for the principal: the Board and Journal show new text.
