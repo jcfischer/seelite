@@ -865,6 +865,7 @@ const fixturePage = await browser.newPage({
 	viewport: { width: 1440, height: 900 },
 });
 watch(fixturePage, "alternate cabin");
+await fixturePage.bringToFront();
 await fixturePage.goto(
 	gameUrl(ORIGIN, {
 		seed: 0x5ee11e,
@@ -961,6 +962,7 @@ const combatPage = await browser.newPage({
 	viewport: { width: 1280, height: 760 },
 });
 watch(combatPage, "prototype combat");
+await combatPage.bringToFront();
 await installCompositeFrame(combatPage);
 await combatPage.goto(gameUrl(ORIGIN, { seed: 42, combat: 1 }), {
 	waitUntil: "load",
@@ -1242,6 +1244,7 @@ const narrowCombatPage = await browser.newPage({
 	viewport: { width: 390, height: 844 },
 });
 watch(narrowCombatPage, "prototype combat narrow");
+await narrowCombatPage.bringToFront();
 await narrowCombatPage.goto(gameUrl(ORIGIN, { seed: 42, combat: 1 }), {
 	waitUntil: "load",
 });
