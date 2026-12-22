@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_BINDINGS, isHeld } from "../src/commands";
-import { clearOnFocusLoss, HeldKeys } from "../src/held-keys";
+import {
+	clearOnFocusLoss,
+	clearOnMetaRelease,
+	HeldKeys,
+} from "../src/held-keys";
 import type { KeyEventFacts } from "../src/key-dispatch";
-import { keyFacts as facts, ModelDocument } from "./helpers/held-keys-model";
+import {
+	keyFacts as facts,
+	ModelDocument,
+	metaKeyup,
+} from "./helpers/held-keys-model";
 
 const fly = (held: HeldKeys) => ({
 	press(key: string, code: string) {
@@ -176,6 +184,30 @@ describe("clearOnFocusLoss: a window that cannot hear the release lets go first"
 	test("a focus keeps what is held", () => {
 		const { held, win } = wired();
 		win.dispatchEvent(new Event("focus"));
+		expect([...held.down]).toEqual(["d"]);
+	});
+});
+
+describe("clearOnMetaRelease: macOS sends no keyup for a key let go under Cmd", () => {
+	const wired = () => {
+		const held = new HeldKeys();
+		const win = new EventTarget();
+		clearOnMetaRelease(held, win);
+		fly(held).press("d", "KeyD");
+		return { held, win };
+	};
+
+	test("D let go under Cmd stops yawing, and A then turns to port", () => {
+		const { held, win } = wired();
+		win.dispatchEvent(metaKeyup());
+		expect(held.down.size).toBe(0);
+		fly(held).press("a", "KeyA");
+		expect([...held.down]).toEqual(["a"]);
+	});
+
+	test("another key's release keeps D held", () => {
+		const { held, win } = wired();
+		win.dispatchEvent(Object.assign(new Event("keyup"), { key: "Shift" }));
 		expect([...held.down]).toEqual(["d"]);
 	});
 });

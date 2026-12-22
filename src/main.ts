@@ -468,6 +468,7 @@ import {
 	resolvePad,
 	shippedOf,
 	type Trigger,
+	unboundChordKey,
 	VENT_COMMANDS,
 } from "./commands";
 import {
@@ -702,7 +703,8 @@ import {
 	TRACER_HOLD_S,
 	type TracerSegment,
 } from "./gun-feedback";
-import { clearOnFocusLoss, HeldKeys } from "./held-keys";
+import { clearOnFocusLoss, clearOnMetaRelease, HeldKeys } from "./held-keys";
+import { hullAlarmText, stepHullAlarm } from "./hull-alarm";
 import {
 	angleOffNose,
 	directionTo,
@@ -1003,6 +1005,7 @@ import {
 	HEAT_LOCK,
 	headOnPool,
 	isAlive,
+	printHullPercent,
 	refitCondition,
 	type ShieldSide,
 	type ShipCondition,
@@ -5337,6 +5340,7 @@ class Game {
 		// does, short of `stopImmediatePropagation`, which nothing here calls.
 		window.addEventListener("keyup", (e) => this.releasePhysicalKey(e), true);
 		clearOnFocusLoss(this.keys, window, document);
+		clearOnMetaRelease(this.keys, window);
 		// Audio cannot open before a gesture, so it opens on the first one.
 		this.renderer.domElement.addEventListener("pointerdown", (e) => {
 			// A press made where the mouse is suspended is not a pull of the trigger,
@@ -12461,7 +12465,6 @@ class Game {
 		}
 		if (e.key === "Escape" && this.dismissRungNotice()) this.updateCockpit();
 		if (route.kind === "swallow") {
-			if (route.prevent) e.preventDefault();
 			return;
 		}
 		const requests =
@@ -12504,9 +12507,9 @@ class Game {
 		if (route.kind === "chord") {
 			// **The law said it is a chord; the layout says what it reaches**
 			// (#381 S4). `keyDispatch` no longer carries a code-to-key table, so
-			// an Alt press the layout does not bind resolves to nothing here —
-			// which is what its swallow did, and the default is prevented on
-			// this route either way.
+			// an Alt press the layout does not bind runs no command here and is
+			// held as its own key (`unboundChordKey`), and the default is
+			// prevented on this route either way.
 			//
 			// **And the cockpit guard this branch carried is gone, not
 			// relocated.** It existed because a chord stood for a key and `2`
@@ -12517,13 +12520,16 @@ class Game {
 			// `Alt+↑` reaches nothing, which is what licensed deleting the
 			// second copy rather than an argument that it was safe.
 			e.preventDefault();
-			for (const id of resolveKey(this.bindings, {
-				key: route.key,
-				code: route.code,
-				alt: true,
-				view: this.view,
-			}))
-				this.command(id);
+			const facts = { key: route.key, code: route.code, view: this.view };
+			const flown = unboundChordKey(this.bindings, facts);
+			if (flown !== null) {
+				this.keys.press(flown, e.code);
+				this.keysPhysicallyDown.press(flown, e.code);
+				return;
+			}
+			if (route.oneShot)
+				for (const id of resolveKey(this.bindings, { ...facts, alt: true }))
+					this.command(id);
 			return;
 		}
 		this.keys.press(route.key, e.code);
@@ -14855,6 +14861,28 @@ class Game {
 
 	stepEject(dt: number): void {
 		this.ejectControl.step(dt);
+	}
+
+	private stepHullAlarm(dt: number): void {
+		const step = stepHullAlarm(
+			this.leg.hullAlarm,
+			{
+				hull: this.condition.hull,
+				hullMax: this.condition.hullMax,
+				sinceStruckS: this.condition.sinceStruckS,
+				flying: flightLive(this.dock.phase) && !this.openingActive,
+				alive: !this.dead && isAlive(this.condition),
+			},
+			dt,
+		);
+		this.leg.hullAlarm = step.alarm;
+		if (step.sound) this.play({ kind: "alert" });
+	}
+
+	private hullAlarmLine(): string | null {
+		return this.leg.hullAlarm.due && !this.ejectWarningDue
+			? hullAlarmText(printHullPercent(this.condition))
+			: null;
 	}
 
 	private hostileDamagePerS(): number {
@@ -17887,6 +17915,7 @@ class Game {
 		// and on the rails are where the eject is *refused* (#660 D5), and a
 		// refusal the branch below returned past would be a key doing nothing.
 		this.stepEject(dt);
+		this.stepHullAlarm(dt);
 		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
@@ -23366,6 +23395,9 @@ class Game {
 				text: ejectWarningText(ejectPrompt(this.bindings)),
 				fill: FLOOR_TONE_FILL.action,
 			});
+		const hullLine = this.hullAlarmLine();
+		if (hullLine)
+			notices.push({ text: hullLine, fill: FLOOR_TONE_FILL.refused });
 		{
 			this.cockpit.text.write("ore", [
 				{
@@ -23446,6 +23478,16 @@ class Game {
 						}
 					: null;
 		if (!line) {
+			const hullLine = this.hullAlarmLine();
+			if (hullLine) {
+				drawGlassNotice(ctx, w, h, glassBottom, {
+					text: hullLine,
+					alpha: 1,
+					fill: FLOOR_TONE_FILL.refused,
+					row: GLASS_NOTICE_ROW.eject,
+				});
+				this.leg.hullAlarmRender = { text: hullLine };
+			}
 			// #660 D12 (node #704): the warning is this row's third state and
 			// its last. The hold it asks for replaces it as soon as the key goes
 			// down, which is the warning answered; a refusal is about a press
@@ -23521,6 +23563,7 @@ class Game {
 		this.hostileFireRender = { beam: null, rim: 0 };
 		this.leg.ejectRender = null;
 		this.leg.ejectWarningRender = null;
+		this.leg.hullAlarmRender = null;
 		if (this.view === "cockpit") this.presentCockpitReadouts(ctx, w, h);
 		if (!this.flightGlassShown()) {
 			this.cockpitPrompt.reset();
@@ -23707,11 +23750,9 @@ class Game {
 				};
 			}
 		}
-		if (this.view === "cockpit") {
-			const rim = this.leg.struckFor / STRUCK_FLASH_S;
-			drawStruckRim(ctx, w, h, glassBottom, rim);
-			this.hostileFireRender.rim = Math.max(0, rim);
-		}
+		const rim = this.leg.struckFor / STRUCK_FLASH_S;
+		drawStruckRim(ctx, w, h, glassBottom, rim);
+		this.hostileFireRender.rim = Math.max(0, rim);
 		// **One fade, one draw, one record, for both notices.** The two state
 		// machines stay apart — `nextScoopNotice` is keyed on a canister and
 		// `nextChargeNotice` on a read guard, and neither may push the other off

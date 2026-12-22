@@ -27,10 +27,11 @@
  *    sage round 2 on #391). Meta is not a flight key, and with it down nothing
  *    reaches the game, as the three panel listeners already did.
  * 3. **Alt is the chord prefix, and a chord is one-shot.** Any press with Alt
- *    down takes the chord path, repeat or not, and nothing on it reaches the
- *    held set. *Which* chords are bound is not this module's question since
- *    #381 S4 — the route carries the physical key and the binding registry
- *    answers it. The old guard was `down && !e.repeat && e.altKey`, so the first
+ *    down takes the chord path, and a repeat on it runs no command. A press the
+ *    layout binds to no chord is held and runs no command, so a thumb on Option
+ *    does not stop a turn (`unboundChordKey`). *Which* chords are bound is not
+ *    this module's question since #381 S4 — the route carries the physical key
+ *    and the binding registry answers it. The old guard was `down && !e.repeat && e.altKey`, so the first
  *    auto-repeat of a held `Alt+D` fell past it and yawed the ship — a rule
  *    that was untrue for exactly the case a player holds a modifier for.
  * 4. **Everything else is the ordinary path**: held while down, its command on
@@ -56,8 +57,8 @@ export interface KeyEventFacts {
 export type KeyRoute =
 	/** Take `key` out of the held set. */
 	| { readonly kind: "release"; readonly key: string }
-	/** Nothing reaches the game. `prevent`: nor the browser. */
-	| { readonly kind: "swallow"; readonly prevent?: true }
+	/** Nothing reaches the game. */
+	| { readonly kind: "swallow" }
 	/**
 	 * An Alt press, once, kept from the browser — resolve it and run what it
 	 * reaches.
@@ -69,7 +70,12 @@ export type KeyRoute =
 	 * alone. `key` rides along for the fallback `resolveKey` gives a row that
 	 * carries no code.
 	 */
-	| { readonly kind: "chord"; readonly key: string; readonly code: string }
+	| {
+			readonly kind: "chord";
+			readonly key: string;
+			readonly code: string;
+			readonly oneShot: boolean;
+	  }
 	/** Hold `key`; on the first press also run its command. */
 	| {
 			readonly kind: "key";
@@ -105,18 +111,12 @@ export function keyDispatch(e: KeyEventFacts): KeyRoute {
 		// decides *that* a press is a chord; it is not a second binding table.
 		//
 		// **Nothing is lost by dropping the lookup.** An Alt press the layout
-		// does not bind resolves to no command and runs nothing, which is what
-		// the swallow did — and the caller prevents the browser's default on
+		// does not bind runs no command and is held as its own key
+		// (`unboundChordKey`) — and the caller prevents the browser's default on
 		// this route unconditionally, so `Alt+D`'s address bar and `Alt+F`'s
 		// menu are still kept from the page on Windows and Linux (sage round 3
 		// on #391).
-		//
-		// A chord is still one-shot: a held `Alt+D` on auto-repeat reaches
-		// nothing, which is #377's third ruling and the defect it was written
-		// for.
-		return e.repeat
-			? { kind: "swallow", prevent: true }
-			: { kind: "chord", key, code: e.code };
+		return { kind: "chord", key, code: e.code, oneShot: !e.repeat };
 	}
 	// The Control key itself is the throttle, and its own keydown carries
 	// ctrlKey; everything else pressed under Ctrl is held and runs nothing.

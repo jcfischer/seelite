@@ -34,6 +34,8 @@ import {
 } from "../src/commands";
 import type { PadButtonName } from "../src/gamepad";
 import { keyDispatch } from "../src/key-dispatch";
+import { turnAttitude } from "../src/sim";
+import { v3 } from "../src/vec3";
 
 /**
  * The shipped keyboard layout, frozen.
@@ -444,6 +446,29 @@ describe("the axis law names which key is which", () => {
 		);
 	});
 
+	test("each pitch and yaw name says which way the hull turns", () => {
+		const level = { nose: v3(0, 0, -1), up: v3(0, 1, 0) };
+		const still = { pitch: 0, yaw: 0, roll: 0 };
+		const nameOf = (id: string | undefined) =>
+			COMMANDS.find((c) => c.id === id)?.name;
+		const pair = (id: string) =>
+			axisCalls().find((c) => [...c.negative, ...c.positive].includes(id));
+		for (const sign of [1, -1] as const) {
+			const flown = (id: string) => {
+				const call = pair(id);
+				return nameOf((sign > 0 ? call?.positive : call?.negative)?.[0]);
+			};
+			const pitched = turnAttitude(level, { ...still, pitch: sign }, 0.1).nose;
+			expect(flown("fly.pitchUp")).toBe(
+				`Pitch: nose ${pitched.y > 0 ? "up" : "down"}`,
+			);
+			const yawed = turnAttitude(level, { ...still, yaw: sign }, 0.1).nose;
+			expect(flown("fly.yawPort")).toBe(
+				`Yaw: nose to ${yawed.x < 0 ? "port" : "starboard"}`,
+			);
+		}
+	});
+
 	test("and every id asked as held is a command that is held, not pressed", () => {
 		// The half the ids alone cannot state: a call site that named a
 		// *pressed* command would compile, read correctly and never fly,
@@ -690,7 +715,12 @@ describe("the pad and the chord are resolved through the layout", () => {
 			metaKey: false,
 			editable: false,
 		});
-		expect(route).toEqual({ kind: "chord", key: "q", code: "KeyQ" });
+		expect(route).toEqual({
+			kind: "chord",
+			key: "q",
+			code: "KeyQ",
+			oneShot: true,
+		});
 	});
 
 	test("every button the flight table binds reaches a command `command` handles", () => {

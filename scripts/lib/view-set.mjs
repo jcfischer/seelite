@@ -1246,7 +1246,7 @@ export const VIEWS = Object.freeze([
 	{
 		name: "controls-rebind",
 		covers: [381],
-		what: "The rebind modal open on Pitch: nose up with `k` caught, over the Controls tab. The Settings and Commanders doors top right; `hold s` and `hold k` where the tab used to print bare characters.",
+		what: "The rebind modal open on Pitch: nose down with `k` caught, over the Controls tab. The Settings and Commanders doors top right; `hold s` and `hold k` where the tab used to print bare characters.",
 		shot: {
 			kind: "controls",
 			view: "cockpit",

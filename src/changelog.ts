@@ -28,6 +28,11 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+	// https://github.com/jcfischer/seelite/pull/1542 — sentence approved by the principal, 2026-12-22.
+	{
+		date: "2026-12-22",
+		text: "Your ship now warns you when its hull drops below half, with an alarm while you are under fire, and hits flash more clearly in both views.",
+	},
 	{
 		date: "2026-12-22",
 		text: "Banked career ratings open optional market, beacon and damage investigations on missing-freighter reports.",
