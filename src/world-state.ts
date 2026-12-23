@@ -1627,9 +1627,10 @@ export const advanceTo = (
 			for (const due of objectiveBoundaryTimes(row))
 				if (due > world.gameTime && due <= t) boundaries.add(due);
 	for (const env of world.galaxies)
-		// Stryker disable next-line ConditionalExpression: a lost row's loss time is past, and the loop skips past boundaries
-		for (const row of env.missingShipments)
+		for (const row of env.missingShipments) {
+			// Stryker disable next-line ConditionalExpression: a lost row's loss time is past, and the loop skips past boundaries
 			if (row.phase === "scheduled") boundaries.add(row.binding.lossAtS);
+		}
 	let current = world;
 	for (const at of [...boundaries].sort((a, b) => a - b)) {
 		if (at < world.gameTime || at > t) continue;

@@ -732,6 +732,7 @@ export function boardBody(view?: RequestsView): string {
 		"<h3>Job</h3><p>Select a job to read its terms. Reading it or keeping it for later does not commit you.</p>",
 		trackedId,
 	);
+	// Stryker disable next-line ArrayDeclaration: a placeholder entry has no report, so it draws nothing
 	const notice = (view.shipments ?? [])
 		.flatMap(({ report }) =>
 			report
