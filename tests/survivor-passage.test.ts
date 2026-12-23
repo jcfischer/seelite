@@ -514,3 +514,31 @@ test("the report says exactly what is on offer", () => {
 		})[0].lines.at(-1),
 	).toBe(offer);
 });
+
+test("each saved step says what happened", () => {
+	const answer = (e: SaveEnvelope, item: ShipmentStep, port: ShipmentPort) =>
+		applyHoldEvent(
+			{
+				commander: e.commander.state,
+				requests: e.commander.requests,
+				ladders: e.commander.ladders,
+				ladderPending: { combat: 0, systems: [] },
+			},
+			e.world,
+			{ kind: "shipment", transfer: { galaxy: 0, item, port }, at: LATE },
+		).signals.message;
+	const open = rescued();
+	const aboard = act(open, "passage-accept");
+	expect(answer(open, "passage-accept", safe.port)).toBe(
+		`${name} is aboard for ${home.station.name}.`,
+	);
+	expect(answer(open, "passage-decline", safe.port)).toBe(
+		`${name} stays safe ashore.`,
+	);
+	expect(answer(aboard, "passage-end", later.port)).toBe(
+		`${name} went ashore here. The passage is over.`,
+	);
+	expect(answer(aboard, "passage-arrive", home.port)).toBe(
+		`${name} is home and has given you a personal introduction.`,
+	);
+});
