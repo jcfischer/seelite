@@ -473,3 +473,30 @@ has lived in the home cluster for a while; the spiral's first gap is 6 jumps.
 
 - **Q2c** Whether every player gets the same pattern matters only once there are
   other players. It returns with M1.
+
+## 13. Talking to people
+
+From the discussion on 2026-12-23. Today's Comms console is a status page and a
+log: the only call a pilot can make is a docking request, and they can answer
+nobody. The person who gives the first hint (§12.2) needs more than that.
+
+- **Agreed (Q16):** a pilot can hail every ship, and different ships have
+  different things to say, like the characters in a role-playing game.
+- **Agreed (Q17):** the game keeps running during a conversation.
+- **Agreed (Q18):** people remember the pilot.
+
+Proposed form:
+
+- **A call on the glass.** It names the caller and the distance. The pilot can
+  answer or ignore it without looking away from flying.
+- **Hail the target.** One key, for any ship or station. A docking request becomes
+  one of the things to say to a station.
+- **A Comms screen of conversations:** people on one side, the conversation on the
+  other. Kills, charges and other events move to a separate log.
+- **Found things become questions.** Something in the hold or the log can be asked
+  about, so the pilot connects an object with a person.
+- **Order when several speak:** warnings, then stations, calls and chatter.
+- **What a ship says follows from what it is:** its trade, where it came from,
+  where it is going and what happened there.
+- **What is remembered** is saved for named people and stations first, because
+  every memory costs space in the save.
