@@ -110,7 +110,7 @@ import {
 import {
 	quoteShipmentClaim,
 	ShipmentHandoverQueue,
-	type ShipmentItem,
+	type ShipmentStep,
 	type ShipmentPort,
 	type ShipmentTransfer,
 	shipmentHandoffs,
@@ -21053,6 +21053,7 @@ class Game {
 				this.commerceWorld,
 				this.shipmentHandovers.saving ? null : this.shipmentPort(),
 				this.world.gameTime,
+				{ freeT: hold.freeT, jumpRangeLy: this.jumpRangeLy },
 			),
 			selectedId: this.requestSelectedId,
 			message: this.requestMessage,
@@ -21246,13 +21247,18 @@ class Game {
 	private actOnRequest(action: string, id: string): boolean {
 		this.advanceShipmentClock();
 		if (action.startsWith("handoff-")) {
-			const item = action.slice("handoff-".length) as ShipmentItem;
+			const item = action.slice("handoff-".length) as ShipmentStep;
 			const port = this.shipmentPort();
 			if (!port || this.shipmentHandovers.saving) return false;
 			const offered = shipmentHandoffs(
 				this.commerceWorld,
 				port,
 				this.world.gameTime,
+				{
+					freeT: holdSummary(this.commander, this.requests, this.commerceWorld)
+						.freeT,
+					jumpRangeLy: this.jumpRangeLy,
+				},
 			)
 				.flatMap((h) => h.actions)
 				.find((a) => a.incidentId === id && a.item === item);

@@ -7,6 +7,7 @@ import {
 	shipmentHandedOver,
 	shipmentTransferRefusal,
 } from "./missing-shipment-handoff";
+import { isPassageStep, passageMessage } from "./survivor-passage";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { ExactAmountError, mass, massFromNative } from "./exact-amount";
 import { ladderFromAccount } from "./ladder";
@@ -117,6 +118,7 @@ import {
 	commanderHold,
 	newCommander,
 	scoopCargo,
+	commanderJumpRangeLy,
 } from "./station-commerce";
 import {
 	type TransitionEvent,
@@ -564,20 +566,22 @@ function handOver(
 	world: WorldState,
 	{ transfer, at }: Extract<HoldEvent, { kind: "shipment" }>,
 ): Applied {
-	const moved = shipmentHandedOver(
-		world,
-		transfer,
-		at,
-		holdOf(holdings, world).capacityT,
-	);
+	const hold = holdOf(holdings, world);
+	const pilot = {
+		freeT: hold.capacityT - hold.usedT,
+		jumpRangeLy: commanderJumpRangeLy(holdings.commander),
+	};
+	const moved = shipmentHandedOver(world, transfer, at, hold.capacityT, pilot);
 	if (moved === world)
 		return unchanged(holdings, world, {
 			...QUIET,
-			message: shipmentTransferRefusal(world, transfer, at),
+			message: shipmentTransferRefusal(world, transfer, at, pilot),
 		});
 	const signals = {
 		...QUIET,
-		message: "Handover saved. The report records the outcome.",
+		message: isPassageStep(transfer.item)
+			? passageMessage(moved, { ...transfer, item: transfer.item })
+			: "Handover saved. The report records the outcome.",
 		readied: true,
 	};
 	if (transfer.item !== "cargo") return { holdings, world: moved, signals };

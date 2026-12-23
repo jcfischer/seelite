@@ -7,14 +7,26 @@ export function shipmentHeldItems(world?: WorldState) {
 	// Stryker disable next-line ArrayDeclaration: an absent world and a placeholder without an incident both flatten to no held items. https://github.com/jcfischer/seelite/issues/1436
 	return (world?.galaxies ?? []).flatMap(({ missingShipment: r }) => {
 		if (!r) return [];
-		return SHIPMENT_ITEM_KEYS.filter(
+		const items = SHIPMENT_ITEM_KEYS.filter(
 			(key) => r.items[key].state === "held",
 		).map((key) => ({
 			label: shipmentItemLabel(r, key),
-			tonnes: SHIPMENT_ITEM_TONNES[key],
+			tonnes: SHIPMENT_ITEM_TONNES[key] as number,
 		}));
+		if (pendingPassage(r))
+			items.push({
+				label: `Passenger — ${r.items.pod.name}`,
+				tonnes: SHIPMENT_ITEM_TONNES.pod,
+			});
+		return items;
 	});
 }
+
+/** The accepted, unfinished passage home of this incident's survivor. */
+export const pendingPassage = (row: MissingShipmentRow) =>
+	row.memory?.promises.find(
+		(p) => p.kind === "passage" && p.status === "pending",
+	);
 
 export const shipmentHeldTonnes = (world?: WorldState) =>
 	shipmentHeldItems(world).reduce((sum, i) => sum + i.tonnes, 0);

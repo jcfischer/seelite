@@ -1,35 +1,39 @@
 import { incidentMemoryLines, memoryIncidentId } from "./incident-memory";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
-import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
-import { dockingRefusedByLaw } from "./legal";
-import { hasMarket } from "./market";
 import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import type { SaveCommitOutcome } from "./save-store";
-import { generateContents, type Station } from "./system";
-import { effectiveCarrier, type WorldState } from "./world-state";
+import {
+	type ShipmentPort,
+	shipmentPortRefusal,
+	stationAt,
+} from "./shipment-port";
+import {
+	isPassageStep,
+	type PassagePilot,
+	passageLines,
+	passageRefusal,
+	passageTaken,
+	type PassageStep,
+} from "./survivor-passage";
+import type { WorldState } from "./world-state";
+
+export type { ShipmentPort } from "./shipment-port";
+export { shipmentPortRefusal } from "./shipment-port";
 
 export type ShipmentItem = (typeof SHIPMENT_ITEM_KEYS)[number];
-
-/** The berth a pilot is docked at. `hostile` is the docking protocol's own
- *  flip; the law and the station's condition are read from the world. */
-export interface ShipmentPort {
-	galaxy: number;
-	system: number;
-	stationId: string;
-	hostile: boolean;
-}
+export type ShipmentStep = ShipmentItem | PassageStep;
 
 export interface ShipmentTransfer {
 	galaxy: number;
-	item: ShipmentItem;
+	item: ShipmentStep;
 	port: ShipmentPort;
 }
 
 export interface ShipmentHandoffAction {
-	item: ShipmentItem;
+	item: ShipmentStep;
 	galaxy: number;
 	incidentId: string;
 	label: string;
@@ -46,52 +50,6 @@ export const shipmentIncidentId = (
 	b: MissingShipmentRow["binding"],
 ): string => memoryIncidentId({ binding: { ...b, galaxy } });
 
-const stations = new Map<
-	string,
-	{ record: SystemRecord; station: Station | undefined }
->();
-
-function stationAt(seed: number, galaxy: number, system: number, id: string) {
-	const key = `${seed}|${galaxy}|${system}|${id}`;
-	let found = stations.get(key);
-	// Stryker disable next-line ConditionalExpression: a memo hit and a rebuild give equal stations
-	if (!found) {
-		const record = generateGalaxy(seed, galaxy).systems[system];
-		found = {
-			record,
-			station: generateContents(record).stations.find((s) => s.id === id),
-		};
-		// Stryker disable next-line CallExpression: without the memo the station is rebuilt equal
-		stations.set(key, found);
-	}
-	return found;
-}
-
-/** Why nothing may be handed over at this berth, or null. */
-export function shipmentPortRefusal(
-	world: WorldState,
-	port: ShipmentPort,
-	at: number,
-): string | null {
-	const { station } = stationAt(
-		world.seed,
-		port.galaxy,
-		port.system,
-		port.stationId,
-	);
-	if (!station || !hasMarket(station)) return "This is not a lawful port.";
-	const env = world.galaxies[port.galaxy];
-	const key = carrierKey(port.system, station.localCarrierId);
-	if (
-		port.hostile ||
-		dockingRefusedByLaw(env.legalStatus, { key, type: station.type }, at)
-	)
-		return "This port is hostile to you.";
-	if (effectiveCarrier(env, key, at, world).condition !== "operational")
-		return "This port is not operational.";
-	return null;
-}
-
 const isRequester = (row: MissingShipmentRow, port: ShipmentPort) =>
 	port.galaxy === row.binding.galaxy &&
 	port.system === row.binding.system &&
@@ -102,7 +60,10 @@ export function shipmentTransferRefusal(
 	world: WorldState,
 	{ galaxy, item, port }: ShipmentTransfer,
 	at: number,
+	pilot?: PassagePilot,
 ): string | null {
+	if (isPassageStep(item))
+		return passageRefusal(world, { galaxy, item, port }, at, pilot);
 	const row = world.galaxies[galaxy].missingShipment;
 	if (row?.items[item].state !== "held") return "That item is not aboard.";
 	if (item !== "pod" && !isRequester(row, port))
@@ -195,6 +156,8 @@ function relieveShortage(
 	return { ...world, galaxies };
 }
 
+const LANDINGS = ["pod", "passage-arrive"] as const;
+
 function nextShipmentRescue(
 	world: WorldState,
 	port: ShipmentPort,
@@ -202,9 +165,11 @@ function nextShipmentRescue(
 	tried: ReadonlySet<number>,
 ): ShipmentTransfer | null {
 	for (let galaxy = 0; galaxy < world.galaxies.length; galaxy++) {
-		const transfer: ShipmentTransfer = { galaxy, item: "pod", port };
-		if (!tried.has(galaxy) && !shipmentTransferRefusal(world, transfer, at))
-			return transfer;
+		if (tried.has(galaxy)) continue;
+		for (const item of LANDINGS) {
+			const transfer: ShipmentTransfer = { galaxy, item, port };
+			if (!shipmentTransferRefusal(world, transfer, at)) return transfer;
+		}
 	}
 	return null;
 }
@@ -243,7 +208,10 @@ export class ShipmentHandoverQueue {
 		this.writing = true;
 		try {
 			const outcome = await commit();
-			if (outcome === "stale" && transfer.item === "pod")
+			if (
+				outcome === "stale" &&
+				(LANDINGS as readonly ShipmentStep[]).includes(transfer.item)
+			)
 				this.tried.delete(transfer.galaxy);
 			return outcome;
 		} finally {
@@ -259,9 +227,12 @@ export function shipmentHandedOver(
 	transfer: ShipmentTransfer,
 	at: number,
 	holdT: number,
+	pilot?: PassagePilot,
 ): WorldState {
-	if (shipmentTransferRefusal(world, transfer, at)) return world;
+	if (shipmentTransferRefusal(world, transfer, at, pilot)) return world;
 	const { galaxy, item, port } = transfer;
+	if (isPassageStep(item))
+		return passageTaken(world, { galaxy, item, port }, at);
 	const row = world.galaxies[galaxy].missingShipment!;
 	const items = {
 		...row.items,
@@ -289,7 +260,17 @@ export function shipmentHandedOver(
 		: moved;
 }
 
-const BUTTONS: Record<ShipmentItem, (good: string) => string> = {
+const STEPS = [
+	...SHIPMENT_ITEM_KEYS,
+	"passage-accept",
+	"passage-decline",
+	"passage-end",
+] as const;
+
+const BUTTONS: Record<(typeof STEPS)[number], (good: string) => string> = {
+	"passage-accept": () => "Offer passage home",
+	"passage-decline": () => "Decline passage",
+	"passage-end": () => "End passage here",
 	pod: () => "Transfer survivor",
 	cargo: (good) => `Return claimed ${good}`,
 	recorder: () => "Submit flight recorder",
@@ -331,6 +312,7 @@ export function shipmentHandoffs(
 	world: WorldState,
 	port: ShipmentPort | null,
 	at: number,
+	pilot?: PassagePilot,
 ): ShipmentHandoff[] {
 	return world.galaxies.flatMap((env, galaxy) => {
 		const row = env.missingShipment;
@@ -347,12 +329,14 @@ export function shipmentHandoffs(
 		const lines = [
 			...SHIPMENT_ITEM_KEYS.map((item) => itemLine(world, row, item, refinery)),
 			...incidentMemoryLines(row),
+			...passageLines(world, galaxy, port, at, pilot),
 		];
 		if (row.resolvedAtS !== undefined)
 			lines.push("All three are handled. The incident is closed.");
 		const actions = port
-			? SHIPMENT_ITEM_KEYS.filter(
-					(item) => !shipmentTransferRefusal(world, { galaxy, item, port }, at),
+			? STEPS.filter(
+					(item) =>
+						!shipmentTransferRefusal(world, { galaxy, item, port }, at, pilot),
 				).map((item) => ({
 					item,
 					galaxy,

@@ -1,0 +1,406 @@
+import { describe, expect, test } from "bun:test";
+import { carrierKey } from "../src/carrier-key";
+import { generateGalaxy } from "../src/galaxy";
+import { holdSummary } from "../src/hold";
+import {
+	applyHoldEvent,
+	handOverEnvelope,
+	holdingsAfterDeath,
+} from "../src/holdings";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { TOP_RUNGS } from "../src/ladder";
+import { marketStationOf } from "../src/market";
+import {
+	ShipmentHandoverQueue,
+	type ShipmentPort,
+	type ShipmentStep,
+	shipmentHandoffs,
+	shipmentTransferRefusal,
+} from "../src/missing-shipment-handoff";
+import { custodyTonnesAboard } from "../src/missing-shipment-hold";
+import { emptyRequests } from "../src/requests";
+import {
+	newCommanderRecord,
+	parseSave,
+	type SaveEnvelope,
+	serializeSave,
+} from "../src/save-envelope";
+import {
+	memorySaveBackend,
+	memorySlotLocks,
+	SaveStore,
+} from "../src/save-store";
+import {
+	commanderHold,
+	newCommander,
+	transactAtStation,
+} from "../src/station-commerce";
+import { generateContents } from "../src/system";
+import {
+	advanceTo,
+	applyTransition,
+	identifyMissingShipment,
+	newWorld,
+	reserveMissingShipment,
+} from "../src/world-state";
+
+const galaxy = generateGalaxy(47, 0);
+const record = galaxy.systems[2];
+const roster = buildHaulerPlans(galaxy, 2, (i) =>
+	generateContents(galaxy.systems[i]),
+).map((p) => p.actor);
+const reserved = reserveMissingShipment(newWorld(47), record, roster);
+const binding = reserved.galaxies[0].missingShipment!.binding;
+const LATE = binding.completedAtS + 60;
+
+const lawful = galaxy.systems.flatMap((s) =>
+	generateContents(s)
+		.stations.filter((station) => station.type !== "outpost")
+		.map((station) => ({
+			station,
+			port: {
+				galaxy: 0,
+				system: s.index,
+				stationId: station.id,
+				hostile: false,
+			} as ShipmentPort,
+		})),
+);
+const inSystem = lawful.filter((l) => l.port.system === record.index);
+const home = inSystem.find((l) => l.station.id === binding.from)!;
+const safe = inSystem.find((l) => l.station.id !== binding.from)!;
+const later = lawful.find(
+	(l) =>
+		l.station.id !== binding.from &&
+		(l.port.system !== record.index || l.station.id !== safe.station.id),
+)!;
+
+const save = (): SaveEnvelope => {
+	const world = structuredClone(
+		identifyMissingShipment(
+			advanceTo(reserved, LATE),
+			0,
+			LATE,
+			"visual identification",
+		),
+	);
+	world.galaxies[0].missingShipment!.items.pod.state = "held";
+	return {
+		world,
+		commander: {
+			...newCommanderRecord("courier", { systemIndex: record.index }),
+			dockedAt: carrierKey(record.index, safe.station.localCarrierId),
+		},
+	};
+};
+const reload = (e: SaveEnvelope) =>
+	parseSave(JSON.parse(JSON.stringify(serializeSave(e))));
+const act = (e: SaveEnvelope, item: ShipmentStep, port = safe.port) =>
+	reload(handOverEnvelope(e, { galaxy: 0, item, port }));
+const rescued = () => act(save(), "pod");
+const rowOf = (e: SaveEnvelope) => e.world.galaxies[0].missingShipment!;
+const hold = (e: SaveEnvelope) =>
+	commanderHold(
+		e.commander.state,
+		custodyTonnesAboard(emptyRequests(), e.world),
+	);
+const pilot = (e: SaveEnvelope) => ({
+	freeT: hold(e).capacityT - hold(e).usedT,
+	jumpRangeLy: 7,
+});
+const report = (e: SaveEnvelope, port: ShipmentPort | null = safe.port) =>
+	shipmentHandoffs(e.world, port, e.world.gameTime, pilot(e))[0];
+const offered = (e: SaveEnvelope, port: ShipmentPort | null = safe.port) =>
+	report(e, port).actions.map((a) => a.item);
+const why = (e: SaveEnvelope, item: ShipmentStep, port = safe.port) =>
+	shipmentTransferRefusal(
+		e.world,
+		{ galaxy: 0, item, port },
+		e.world.gameTime,
+		pilot(e),
+	);
+const contacts = (e: SaveEnvelope) => rowOf(e).memory?.contacts ?? [];
+const introductions = (e: SaveEnvelope) =>
+	(rowOf(e).memory?.facts ?? []).filter((f) => f.id === "introduction");
+const passage = (e: SaveEnvelope) =>
+	rowOf(e).memory?.promises.find((p) => p.kind === "passage");
+
+const filled = (e: SaveEnvelope): SaveEnvelope => {
+	const { holdings } = applyHoldEvent(
+		{
+			commander: e.commander.state,
+			requests: e.commander.requests,
+			ladders: e.commander.ladders,
+			ladderPending: { combat: 0, systems: [] },
+		},
+		e.world,
+		{ kind: "scoop", commodity: "Food", tonnes: hold(e).capacityT },
+	);
+	return reload({
+		...e,
+		commander: {
+			...e.commander,
+			state: holdings.commander,
+			ladders: holdings.ladders,
+		},
+	});
+};
+
+const name = reserved.galaxies[0].missingShipment!.items.pod.name;
+
+test("the rescue is recorded first and the passage is a separate offer", () => {
+	expect(offered(save())).toEqual(["pod"]);
+	const e = rescued();
+	expect(rowOf(e).rescue?.stationId).toBe(safe.station.id);
+	expect(passage(e)).toBeUndefined();
+	expect(hold(e).usedT).toBe(0);
+	expect(offered(e)).toEqual(["passage-accept", "passage-decline"]);
+	expect(report(e).lines.join(" ")).toContain(
+		`${name} asks for passage home to ${home.station.name}`,
+	);
+	expect(offered(e, later.port)).toEqual([]);
+	expect(offered(e, null)).toEqual([]);
+});
+
+test("nothing accepts itself, at the safe dock or at home", () => {
+	const e = rescued();
+	const queue = new ShipmentHandoverQueue();
+	for (const port of [safe.port, home.port])
+		expect(queue.nextRescue(e.world, port, LATE)).toBeNull();
+});
+
+test("accepting reserves one tonne, arriving frees it and introduces once", () => {
+	let e = act(rescued(), "passage-accept");
+	expect(passage(e)).toMatchObject({
+		subject: name,
+		destination: home.station.name,
+		status: "pending",
+	});
+	expect(contacts(e).map((c) => c.name)).toEqual([name]);
+	expect(introductions(e)).toEqual([]);
+	expect(hold(e).usedT).toBe(1);
+	expect(
+		holdSummary(e.commander.state, emptyRequests(), e.world).lines,
+	).toEqual([
+		expect.objectContaining({
+			goodName: `Passenger — ${name}`,
+			amount: 1,
+			sellable: false,
+		}),
+	]);
+	expect(report(e).lines).toContain(
+		`${name} is aboard, taking 1 t. Dock at ${home.station.name} to take them home.`,
+	);
+	expect(act(e, "passage-accept").world).toEqual(e.world);
+
+	const queue = new ShipmentHandoverQueue();
+	const arrival = queue.nextRescue(e.world, home.port, LATE)!;
+	expect(arrival.item).toBe("passage-arrive");
+	e = { ...e, world: advanceTo(e.world, LATE + 600) };
+	e = act(e, "passage-arrive", home.port);
+	expect(passage(e)?.status).toBe("settled");
+	expect(introductions(e)).toEqual([
+		expect.objectContaining({ atS: LATE + 600, knower: name }),
+	]);
+	expect(contacts(e)).toHaveLength(1);
+	expect(hold(e).usedT).toBe(0);
+	expect(report(e, home.port).actions).toEqual([]);
+	for (const item of [
+		"passage-accept",
+		"passage-arrive",
+		"passage-end",
+		"pod",
+	] as const)
+		expect(act(e, item, home.port).world).toEqual(e.world);
+	expect(introductions(e)).toHaveLength(1);
+});
+
+test("declining leaves the survivor safe and is not offered again", () => {
+	const e = act(rescued(), "passage-decline");
+	expect(hold(e).usedT).toBe(0);
+	expect(passage(e)).toBeUndefined();
+	expect(contacts(e)).toEqual([]);
+	expect(rowOf(e).items.pod.state).toBe("handed-over");
+	expect(offered(e)).toEqual([]);
+	expect(why(e, "passage-accept")).toBe("No passage is on offer.");
+	expect(report(e).lines.join(" ")).toContain("arrived safely");
+});
+
+test("a later lawful dock ends passage early with no introduction", () => {
+	let e = act(rescued(), "passage-accept");
+	expect(offered(e)).toEqual([]);
+	expect(why(e, "passage-end")).toBe(`${name} came aboard here.`);
+	expect(why(e, "passage-end", home.port)).toBe(`This is ${name}'s home.`);
+	expect(why(e, "passage-arrive", later.port)).toBe(
+		`This is not ${name}'s home.`,
+	);
+	expect(offered(e, later.port)).toEqual(["passage-end"]);
+	e = act(e, "passage-end", later.port);
+	expect(passage(e)?.status).toBe("broken");
+	expect(introductions(e)).toEqual([]);
+	expect(hold(e).usedT).toBe(0);
+	expect(rowOf(e).items.pod.state).toBe("handed-over");
+	expect(rowOf(e).rescue?.stationId).toBe(safe.station.id);
+	expect(why(e, "passage-end", later.port)).toBe("No passenger is aboard.");
+	expect(why(e, "passage-accept")).toBe("No passage is on offer.");
+});
+
+test("a full hold refuses the passage and keeps the offer", () => {
+	const full = filled(rescued());
+	expect(offered(full)).toEqual(["passage-decline"]);
+	expect(why(full, "passage-accept")).toBe(
+		`Hold full: ${name} needs a sealed berth or 1 t of hold.`,
+	);
+	expect(report(full).lines.join(" ")).toContain("Hold full");
+	expect(act(full, "passage-accept").world).toEqual(full.world);
+	expect(offered(rescued())).toContain("passage-accept");
+});
+
+test("a survivor landed at home has no journey to offer", () => {
+	const e = act(save(), "pod", home.port);
+	expect(offered(e, home.port)).toEqual([]);
+	expect(why(e, "passage-accept", home.port)).toBe(
+		`${name} has no home you can reach from here.`,
+	);
+});
+
+test("a home out of jump range or destroyed is not offered", () => {
+	const away = lawful.find((l) => l.port.system !== record.index)!;
+	const e = act(save(), "pod", away.port);
+	const at = (jumpRangeLy: number) =>
+		shipmentTransferRefusal(
+			e.world,
+			{ galaxy: 0, item: "passage-accept", port: away.port },
+			LATE,
+			{ freeT: 5, jumpRangeLy },
+		);
+	expect(at(0.01)).toBe(`${name} has no home you can reach from here.`);
+	expect(at(1000)).toBeNull();
+	const near = rescued();
+	const destroyed = {
+		...near,
+		world: applyTransition(
+			near.world,
+			0,
+			carrierKey(record.index, home.station.localCarrierId),
+			{
+				kind: "destroy",
+				occurredAt: LATE,
+				cause: {
+					causeKind: "pirate-weapons",
+					actorId: "x",
+					playerRole: "none",
+				},
+			},
+		),
+	};
+	expect(offered(destroyed)).toEqual([]);
+});
+
+test("a hostile port takes no passage step", () => {
+	const hostile = { ...safe.port, hostile: true };
+	const e = rescued();
+	expect(why(e, "passage-accept", hostile)).toBe(
+		"This port is hostile to you.",
+	);
+	expect(why(e, "passage-decline", hostile)).toBe(
+		"This port is hostile to you.",
+	);
+	expect(why(e, "passage-decline", later.port)).toBe(
+		`${name} is waiting at another dock.`,
+	);
+});
+
+describe("durable effects", () => {
+	const store = (start: SaveEnvelope) => {
+		let live = start;
+		const backend = memorySaveBackend();
+		const saves = new SaveStore({
+			backend,
+			locks: memorySlotLocks(),
+			schedule: () => () => {},
+			slot: "passage",
+			current: () => live,
+		});
+		return {
+			backend,
+			get live() {
+				return live;
+			},
+			commit: (item: ShipmentStep, port = safe.port) =>
+				saves.commit({
+					txSeq: live.commander.txSeq,
+					checkpoint: true,
+					apply: (e) => handOverEnvelope(e, { galaxy: 0, item, port }),
+					adopt: (committed) => {
+						live = committed;
+					},
+				}),
+		};
+	};
+
+	test("a return after a save pays out once", async () => {
+		const h = store(rescued());
+		h.backend.failNextWrite();
+		expect(await h.commit("passage-accept")).toBe("failed");
+		expect(passage(h.live)).toBeUndefined();
+		expect(await h.commit("passage-accept")).toBe("committed");
+		const stored = parseSave((await h.backend.raw("passage", "lastDocked"))!);
+		expect(passage(stored)?.status).toBe("pending");
+		expect(hold(stored).usedT).toBe(1);
+
+		const back = store(stored);
+		expect(await back.commit("passage-arrive", home.port)).toBe("committed");
+		expect(await back.commit("passage-arrive", home.port)).toBe("committed");
+		const after = parseSave((await back.backend.raw("passage", "live"))!);
+		expect(passage(after)?.status).toBe("settled");
+		expect(introductions(after)).toHaveLength(1);
+		expect(after.commander.state.credits).toBe(stored.commander.state.credits);
+	});
+
+	test("death keeps the one passenger aboard", () => {
+		const launch = act(rescued(), "passage-accept");
+		const restored = reload(
+			holdingsAfterDeath(
+				launch.commander,
+				launch,
+				"destroyed",
+				undefined,
+				launch.world,
+			),
+		);
+		expect(passage(restored)?.status).toBe("pending");
+		expect(contacts(restored)).toHaveLength(1);
+		expect(hold(restored).usedT).toBe(1);
+		expect(rowOf(restored).items.pod.state).toBe("handed-over");
+	});
+});
+
+test("a hull swap keeps the passenger aboard and counted", () => {
+	const e = act(rescued(), "passage-accept");
+	const bought = transactAtStation({
+		commander: { ...newCommander("freighter"), credits: 1e9 },
+		deficits: {},
+		station: marketStationOf(
+			{ type: "shipyard", localCarrierId: "yard", blackMarket: false },
+			1,
+		),
+		stationKey: carrierKey(record.index, "yard"),
+		economy: 3,
+		gameTimeMin: 0,
+		displayTL: 15,
+		entrustedT: custodyTonnesAboard(emptyRequests(), e.world),
+		rungs: TOP_RUNGS,
+		hullReach: () => ({ ok: true, systems: 1 }) as const,
+		action: { type: "buy-hull", hull: "courier" },
+	});
+	expect(bought.accepted).toBe(true);
+	const swapped = reload({
+		...e,
+		commander: { ...e.commander, state: bought.commander },
+	});
+	expect(passage(swapped)?.status).toBe("pending");
+	expect(custodyTonnesAboard(emptyRequests(), swapped.world)).toBe(1);
+	const landed = act(swapped, "passage-arrive", home.port);
+	expect(passage(landed)?.status).toBe("settled");
+});
