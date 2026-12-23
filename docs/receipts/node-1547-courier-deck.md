@@ -79,3 +79,8 @@ The local captures are `built-courier-fit-front.png`, `built-courier-fit-left.pn
 On the Coriolis approach the split throttle set 53.6% and the panel handle
 returned it to idle. A first run pushed both handles forward and reached
 full throttle, ending the flight before the other controls could be checked.
+The repeat run registered −0.536 pitch, 0.595 roll and 1.0 right yaw.
+Each drag released to neutral. All thirteen available keys opened the
+expected pages, including Commander fourth and Tuning fifth. Returning
+forward and applying throttle reached 0.040 km/s. The refit passed 136
+tests across ten files, the production build and project lint checks.

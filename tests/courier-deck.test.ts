@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { pages, step } from "../src/courier-deck/layout";
-import { statusRows } from "../src/courier-deck/status";
-import { decodeShippedGlb } from "../scripts/lib/shipped-glb";
 import { PerspectiveCamera, Raycaster, Vector3 } from "three";
-import { deckPose, pan, screenMatrix } from "../src/courier-deck/motion";
-import { Dashboard } from "../src/courier-deck/model";
+import { decodeShippedGlb } from "../scripts/lib/shipped-glb";
 import { dragInput } from "../src/courier-deck/hands";
+import { pages, step } from "../src/courier-deck/layout";
+import { Dashboard } from "../src/courier-deck/model";
+import { deckPose, pan, screenMatrix } from "../src/courier-deck/motion";
+import { statusRows } from "../src/courier-deck/status";
+
 test("the first softkey on each side returns to that instrument", () => {
 	expect(pages.left.map((p) => p.title)).toEqual([
 		"Flight",
