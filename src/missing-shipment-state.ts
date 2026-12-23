@@ -110,6 +110,7 @@ export function rememberPassed(limit: number) {
 	};
 }
 
+// Stryker disable next-line ArithmeticOperator: every memo size parses a save the same way
 const validateOnce = rememberPassed(2 * 8 * MISSING_SHIPMENT_OPEN_LIMIT);
 
 function checkFlownBinding(
@@ -348,6 +349,7 @@ export function restoreMissingShipmentCustody(
 	return {
 		...live,
 		galaxies: live.galaxies.map((env, index) => {
+			// Stryker disable next-line ConditionalExpression: an empty list maps to an equal envelope
 			if (!env.missingShipments.length) return env;
 			const missingShipments = env.missingShipments.map((row) => {
 				const saved =

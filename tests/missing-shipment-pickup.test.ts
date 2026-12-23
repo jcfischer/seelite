@@ -406,3 +406,24 @@ test("unrelated contacts and absent incidents delegate to ordinary salvage", () 
 	expect(scoopShipmentItem(h, initial, event)).toBeNull();
 	expect(scoopShipmentItem(h, newWorld(47), event)).toBeNull();
 });
+
+test("a resolved incident's wreck key admits no pickup", () => {
+	const done = structuredClone(initial);
+	done.galaxies[0].missingShipments[0]!.resolvedAtS = at;
+	const w = missingShipmentWreck(initial, system, at)!;
+	const container = tetherPose(w.pose, 0);
+	expect(
+		scoopShipmentItem(pilot(), done, {
+			kind: "wreck-scoop",
+			key: w.key,
+			galaxyIndex: 0,
+			instanceOrdinal: w.row.instanceOrdinal,
+			containerIndex: 0,
+			at,
+			container,
+			ship: container,
+			gear: STOCK_SCOOP,
+			bankE: 100,
+		}),
+	).toBeNull();
+});

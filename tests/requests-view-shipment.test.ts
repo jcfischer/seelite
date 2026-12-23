@@ -166,3 +166,31 @@ test("Board and Journal draw each handover line and only the offered actions", (
 		"Recovered",
 	);
 });
+
+test("each heard incident is one entry and one notice, and none draws nothing", () => {
+	const world = recordDestinationReport(lost, dock, now);
+	const docked = view(world, binding.to);
+	const [lead] = docked.shipments!;
+	const two = { ...docked, shipments: [lead, lead] };
+	const once = boardBody(docked);
+	const notice = once.match(/<p class="lc-request-owed"[^]*?<\/p>/)![0];
+	expect(boardBody(two)).toContain(`${notice}${notice}`);
+	const journal = journalBody(docked);
+	const entry = journal.match(
+		/<p class="lc-request-arc" data-live-shipment-lead>[^]*?<\/p>/,
+	)![0];
+	expect(journalBody(two)).toContain(
+		`<h4>Reports</h4>${entry}${entry}</section>`,
+	);
+	for (const shipments of [undefined, []]) {
+		const none = { ...docked, shipments, handoffs: [] };
+		expect(boardBody(none)).not.toContain("data-live-shipment-report");
+		expect(journalBody(none)).not.toContain(
+			'data-live-request-section="reports"',
+		);
+		expect(boardBody(none)).toContain(
+			`<p class="lc-request-message" role="status"></p><p class="lc-request-intro">`,
+		);
+		expect(boardBody(none) + journalBody(none)).not.toContain("Stryker");
+	}
+});

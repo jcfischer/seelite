@@ -1,4 +1,4 @@
-import { incidentIdOf } from "./helpers/shipment-incident";
+import { incident, incidentIdOf } from "./helpers/shipment-incident";
 import { expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
@@ -272,4 +272,35 @@ test("only a tonne already handed over is left out of the shortage", () => {
 		(all * (row.tonnes - 1)) / row.tonnes,
 		6,
 	);
+});
+
+test("identifying, hearing and cancelling leave a second incident alone", () => {
+	const other = structuredClone(
+		incident(47, 4).reserved.galaxies[0].missingShipments[0]!,
+	);
+	const two = bound();
+	two.galaxies[0].missingShipments.push(other);
+	const late = Math.max(binding.lossAtS, other.binding.lossAtS) + 60;
+	const lost = advanceTo(two, late);
+	const [first, second] = lost.galaxies[0].missingShipments;
+	const id = incidentIdOf(lost);
+	const found = identifyMissingShipment(lost, 0, id, late, "visual");
+	expect(found.galaxies[0].missingShipments[0]!.identifiedAtS).toBe(late);
+	expect(found.galaxies[0].missingShipments[1]).toEqual(second);
+	const heard = recordShipmentClue(
+		lost,
+		0,
+		id,
+		{ channel: "sweep", source: "own sensors", atS: late, heardAtS: late },
+		late,
+	);
+	expect(heard.galaxies[0].missingShipments[0]).not.toEqual(first);
+	expect(heard.galaxies[0].missingShipments[1]).toEqual(second);
+	const cancelled = advanceTo(
+		two,
+		late,
+		undefined,
+		(b) => b.system !== binding.system,
+	);
+	expect(cancelled.galaxies[0].missingShipments).toEqual([second]);
 });

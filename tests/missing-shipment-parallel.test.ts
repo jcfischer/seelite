@@ -1,4 +1,4 @@
-import { memoryIncidentId } from "../src/missing-shipment-rows";
+import { openShipmentIn, memoryIncidentId } from "../src/missing-shipment-rows";
 import { expect, test } from "bun:test";
 import { fnv1a } from "../src/rng";
 import { applyHoldEvent, holdingsAfterDeath } from "../src/holdings";
@@ -409,4 +409,14 @@ test("a galaxy in play still gets one incident", () => {
 	const again = reserveMissingShipment(first.reserved, second.record, []);
 	expect(again).toBe(first.reserved);
 	expect(rowsOf(first.reserved)).toHaveLength(1);
+});
+
+test("a system's open incident is found past a resolved one and another system's", () => {
+	const env = structuredClone(lost.galaxies[0]);
+	const [a, b] = env.missingShipments;
+	const done = { ...a, resolvedAtS: late };
+	env.missingShipments = [done, b, a];
+	expect(openShipmentIn(env, a.binding.system)).toBe(a);
+	env.missingShipments = [done, b];
+	expect(openShipmentIn(env, a.binding.system)).toBeUndefined();
 });

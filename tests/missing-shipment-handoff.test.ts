@@ -693,6 +693,14 @@ describe("the report's exact words", () => {
 		expect(why("pod", refinery, wrecked)).toBe("This port is not operational.");
 	});
 
+	test("no claim is posted while the tonne is still at the wreck", () => {
+		const world = structuredClone(holding(LATE));
+		world.galaxies[0].missingShipments[0]!.items.cargo.state = "wreck";
+		expect(quoteShipmentClaim(world, 0, refinery, LATE, () => HOLD_T)).toBe(
+			world,
+		);
+	});
+
 	test("a claim is not posted without an incident", () => {
 		const world = holding(LATE);
 		expect(quoteShipmentClaim(world, 1, refinery, LATE, () => HOLD_T)).toBe(

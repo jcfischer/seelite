@@ -474,3 +474,9 @@ test("an explicitly retained report after approach has no remaining search band"
 	expect(report.band).toBeNull();
 	expect(report.region).toBe("Wreck identified by approach.");
 });
+
+test("an identified wreck drops out of the search leads and stays on request", () => {
+	const found = identified(hear.report(lost, now)).world;
+	expect(shipmentLeads(found, 0)).toEqual([]);
+	expect(shipmentLeads(found, 0, null, true)).toHaveLength(1);
+});

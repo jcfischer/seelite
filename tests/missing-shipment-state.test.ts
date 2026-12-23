@@ -14,6 +14,7 @@ import {
 } from "../src/missing-shipment-state";
 import { generateContents } from "../src/system";
 import { newWorld } from "../src/world-state";
+import { incident } from "./helpers/shipment-incident";
 
 const SEED = 47;
 const galaxy = generateGalaxy(SEED, 0);
@@ -511,4 +512,69 @@ test("the incident parser validates optional memory before accepting the row", (
 	expect(() => parseMissingShipment(saved, SEED, 0, NOW)).toThrow(
 		/incident memory/,
 	);
+});
+
+const lostIn = (system: number) =>
+	structuredClone(incident(SEED, system).lost.galaxies[0].missingShipments[0]!);
+const [open2, open4, open0, open1] = [2, 4, 0, 1].map(lostIn);
+const LATE = 1e5;
+const list = (saved: { list?: unknown; single?: unknown }) =>
+	parseMissingShipments(
+		{ list: saved.list, single: saved.single },
+		SEED,
+		0,
+		LATE,
+	);
+const resolved = (from: MissingShipmentRow): MissingShipmentRow => {
+	const at = from.binding.lossAtS;
+	const done = structuredClone(from);
+	done.identifiedAtS = at;
+	done.observations = [{ source: "scan", atS: at }];
+	for (const item of Object.values(done.items)) item.state = "handed-over";
+	done.resolvedAtS = at;
+	return done;
+};
+
+test("the single row and the list read as a list, and never both", () => {
+	expect(list({})).toEqual([]);
+	expect(list({ single: open2 })).toEqual([open2]);
+	expect(list({ list: [open2, open4, open0] })).toEqual([open2, open4, open0]);
+	for (const both of [
+		{ list: [open2], single: open4 },
+		{ list: [], single: open4 },
+	])
+		expect(() => list(both)).toThrow(
+			/^missing shipment: both a single incident and an incident list are saved$/,
+		);
+	for (const bad of [{}, null, "rows"])
+		expect(() => list({ list: bad })).toThrow(
+			/^missing shipment: the incidents are not a list$/,
+		);
+});
+
+test("only unresolved incidents count against the open limit", () => {
+	expect(() => list({ list: [open2, open4, open0, open1] })).toThrow(
+		/^missing shipment: more than 3 incidents open in galaxy 0$/,
+	);
+	const rows = [open2, open4, open0, resolved(open1)];
+	expect(list({ list: rows })).toEqual(rows);
+});
+
+test("one voyage is bound once, resolved or not", () => {
+	for (const second of [open2, resolved(open2)])
+		expect(() => list({ list: [open2, second] })).toThrow(
+			`missing shipment: two incidents bound to voyage 0:${open2.binding.key}:${open2.binding.instance}:${open2.binding.voyage}`,
+		);
+});
+
+test("a system holds one open incident beside any resolved ones", () => {
+	const later = row(bind(FREIGHTER, { afterVoyage: binding.voyage }));
+	const earlier = row();
+	const now = later.binding.completedAtS + 10;
+	const read = (rows: MissingShipmentRow[]) =>
+		parseMissingShipments({ list: rows, single: undefined }, SEED, 0, now);
+	expect(() => read([earlier, later])).toThrow(
+		/^missing shipment: two incidents open in system 2$/,
+	);
+	expect(read([resolved(earlier), later])).toHaveLength(2);
 });

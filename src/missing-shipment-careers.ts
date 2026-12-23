@@ -150,6 +150,7 @@ function reportOn(
 	const { world, galaxy } = input;
 	const b = row.binding;
 	const available = actions(input, row);
+	// Stryker disable next-line ArrayDeclaration: a placeholder entry names no career, so it selects none
 	const selected = input.selected.get(lead.incidentId) ?? [];
 	for (const action of available)
 		if (action.enabled && selected.includes(action.career))
