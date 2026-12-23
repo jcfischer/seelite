@@ -205,8 +205,6 @@ map #1.
 - **Q4** What becomes of the Galactic Hyperdrive, which exists to change galaxy?
 - **Q5** Which finds make a wild system worth stopping in? §10 is the working
   answer; A1 tests it.
-- **Q14** Does an island's fate move on without the pilot, or wait for them
-  (§10.7)?
 
 ## 10. What makes a pilot stop
 
@@ -350,6 +348,9 @@ Proposed form:
   another.
 - One job never decides it, and the pilot sees the effect in the world: traffic,
   prices, lit or dark stations, what people say on the radio.
+- **Agreed (Q14):** an island drifts slowly without the pilot and stops short of
+  the end. A neglected island gets darker and quieter, and is abandoned only if
+  the pilot's own actions push it there.
 - The outcome stays in that pilot's galaxy.
 - Each nudge is a small saved fact, in the manner of the sparse overlay in
   `docs/specs/persistent-world-state.md`. An abandoned island must still leave
