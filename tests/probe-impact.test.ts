@@ -36,6 +36,16 @@ const impact = (paths: string[], before = sources, after = sources) =>
 	selectImpact(paths, { before, after }, inventory);
 
 describe("production contract ownership", () => {
+	test.each([
+		"src/missing-shipment-hold.ts",
+		"src/deficits.ts",
+		"src/derelict.ts",
+		"src/ladder.ts",
+		"src/scanner-view.ts",
+		"src/pirate-relay.ts",
+	])("%s selects the missing-freighter flight check", (path) => {
+		expect(impact([path]).probes).toContain("probe-missing-freighter.mjs");
+	});
 	test("the alternate cockpit asset selects its live rendering probe", () => {
 		expect(impact(["scripts/fixtures/cockpit-text-cabin.glb"]).probes).toEqual(
 			[...new Set([...SMOKE_PROBES, "probe-live-cockpit.mjs"])].sort(),
