@@ -250,7 +250,7 @@ test("a full hold refuses the passage and keeps the offer", () => {
 	const full = filled(rescued());
 	expect(offered(full)).toEqual(["passage-decline"]);
 	expect(why(full, "passage-accept")).toBe(
-		`Hold full: ${name} needs a sealed berth or 1 t of hold.`,
+		`Hold full: ${name} needs 1 t of free hold.`,
 	);
 	expect(report(full).lines.join(" ")).toContain("Hold full");
 	expect(act(full, "passage-accept").world).toEqual(full.world);
@@ -484,7 +484,7 @@ test("a rescue in another galaxy has no home to reach", () => {
 });
 
 test("the report says exactly what is on offer", () => {
-	const offer = `${name} asks for passage home to ${home.station.name}, in a sealed berth or 1 t of hold. No fare.`;
+	const offer = `${name} asks for passage home to ${home.station.name}, taking 1 t of hold. No fare.`;
 	const lines = (e: SaveEnvelope, port: ShipmentPort | null = safe.port) =>
 		report(e, port).lines;
 	const e = rescued();
@@ -493,7 +493,7 @@ test("the report says exactly what is on offer", () => {
 	expect(lines(filled(e))).toEqual([
 		...base,
 		offer,
-		`Hold full: ${name} needs a sealed berth or 1 t of hold.`,
+		`Hold full: ${name} needs 1 t of free hold.`,
 	]);
 	const atHome = act(save(), "pod", home.port);
 	expect(lines(atHome, home.port)).toEqual(lines(atHome, null));

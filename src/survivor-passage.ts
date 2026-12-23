@@ -111,7 +111,7 @@ export function passageRefusal(
 		return `${name} has no home you can reach from here.`;
 	if (item === "passage-decline") return null;
 	if (pilot.freeT < SHIPMENT_ITEM_TONNES.pod)
-		return `Hold full: ${name} needs a sealed berth or 1 t of hold.`;
+		return `Hold full: ${name} needs 1 t of free hold.`;
 	return null;
 }
 
@@ -215,7 +215,7 @@ export function passageLines(
 	const room = { ...pilot, freeT: SHIPMENT_ITEM_TONNES.pod };
 	const accept = { galaxy, item: "passage-accept" as const, port };
 	if (passageRefusal(world, accept, at, room)) return [];
-	const offer = `${name} asks for passage home to ${stationName(world, homeOf(row))}, in a sealed berth or 1 t of hold. No fare.`;
+	const offer = `${name} asks for passage home to ${stationName(world, homeOf(row))}, taking 1 t of hold. No fare.`;
 	const full = passageRefusal(world, accept, at, pilot);
 	return full ? [offer, full] : [offer];
 }

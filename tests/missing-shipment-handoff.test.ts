@@ -820,7 +820,7 @@ describe("the passage home through the handover seam", () => {
 		const refused = press(start, "passage-accept", safe, capacity);
 		expect(refused.world).toBe(start.world);
 		expect(refused.signals.message).toBe(
-			`Hold full: ${name} needs a sealed berth or 1 t of hold.`,
+			`Hold full: ${name} needs 1 t of free hold.`,
 		);
 		expect(press(start, "passage-accept", safe, capacity - 1).world).not.toBe(
 			start.world,
