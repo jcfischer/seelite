@@ -30,7 +30,7 @@
  * - **D7** — dispatch is on the physical key (`code`) and print is on the
  *   character the binding was *recorded* with, so the tab keeps printing
  *   characters. The letter rows carry a code since the dispatch slice, derived
- *   in `keyTrigger` rather than authored fifty times; the three Alt chords are
+ *   in `keyTrigger` rather than authored fifty times; the four Alt chords are
  *   authored *on* a code, which is what a chord is. **Two groups do not,
  *   and `codeFor` owns both reasons** rather than this list restating them.
  *   The property reaches a *pressed* command only: the held set is characters,
@@ -844,8 +844,16 @@ const AUTHORED = [
 		chords: ["ArrowRight"],
 	},
 	{
+		id: "view.radar",
+		name: "Look down at radar (Courier)",
+		group: "view",
+		views: COCKPIT,
+		keys: ["8"],
+		chords: ["ArrowDown"],
+	},
+	{
 		id: "view.seatSwap",
-		name: "Switch bridge seat (Longwall)",
+		name: "Flight controls (Courier) / switch seat (Longwall)",
 		group: "view",
 		views: COCKPIT,
 		keys: ["5"],
@@ -1728,7 +1736,7 @@ const scopeOf = (
 
 function triggersOf(a: Authored): Trigger[] {
 	const keys = (a.keys ?? []).map(keyTrigger);
-	// Head-look is a cockpit mechanism and the three chords are authored on
+	// Head-look is a cockpit mechanism and the four chords are authored on
 	// cockpit-only commands, so the view guard that used to stand here is the
 	// scope those rows already carry — `tests/commands.test.ts` holds that a
 	// chase `Alt+↑` reaches nothing, which is what licensed removing it and
@@ -2180,14 +2188,16 @@ const liveFor = (b: Binding, facts: KeyFacts): boolean => {
 };
 
 /**
- * Whether a row is the seat switch on its shipped 5, which gives that key up to
+ * Whether a shipped seat (5) or radar (8) binding gives its key up to
  * any other command a player has saved on it (principal, 2026-11-09,
  * https://github.com/jcfischer/seelite/issues/1198). Moved anywhere else it is
  * an ordinary row, and a clash there warns and fires both.
  */
 export const yieldsItsKey = (b: Binding): boolean =>
-	b.command === "view.seatSwap" &&
-	triggerKey(b.trigger) === triggerKey({ kind: "key", key: "5" });
+	(b.command === "view.seatSwap" &&
+		triggerKey(b.trigger) === triggerKey({ kind: "key", key: "5" })) ||
+	(b.command === "view.radar" &&
+		triggerKey(b.trigger) === triggerKey({ kind: "key", key: "8" }));
 
 /**
  * The commands this key event reaches, in `bindings`.

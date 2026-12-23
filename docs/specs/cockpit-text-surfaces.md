@@ -125,3 +125,53 @@ the opaque physical faces; simulation projection tests remain in the unit tier.
 
 The courier before/after capture and changelog sentence require the principal's
 approval before merge. Passing automated checks does not supply that approval.
+
+## Courier A in flight
+
+The three-screen Courier deck takes the same instrument data and reads the
+current frame's cockpit text before the original face renderer. Other cabins
+and the loading fallback keep the original mapping above.
+
+| Where | Readings |
+| --- | --- |
+| Port summary and Flight | Speed, frame, inertial speed, assist, throttle, shield, hull, heat, weapons and hails. Flight separates fore and aft shields and shows energy. |
+| Centre | Scanner contacts, elevation stems, range, mode, spool or jump countdown and charge |
+| Starboard summary and Target | Name, designation, range, estimated arrival time, relative speed, berth, course, cargo and fuel. Target adds registry, standing, manifest and scan age when recorded. A local docking approach shows entry axis, corridor and roll. |
+| Persistent strip | Hull and ejection alarms, notices, missiles, ECM, clearance, combat, scoop, guidance and survey. Ore appears during mining or survey. |
+| Port → Systems | All active text sources including first-day help, ore, combat and drive state, plus separate shield banks, hull, energy and heat |
+
+The strip stays visible on a focused page. Each update replaces expired
+messages with the current readings. The selected station owns the reserved
+berth before entry. Once docked, the dock session owns its berth.
+
+See the [integration receipt](../receipts/node-1547-courier-deck.md).
+
+The forward Courier displays, their wells and the alert strip follow the
+cockpit lens. Wide mode scales the three displays about the optical centre
+by the ratio of wide to normal focal length. A focused page keeps its
+reading size. Returning forward restores the currently selected lens.
+
+The two side banks of seven physical keys follow the page order. The illuminated
+key marks the current page. On the forward display, the first key on each
+bank marks its summary. The starboard SWP key requires a fitted scanner.
+Each key has an accessible page name. CMDR and TUNE occupy port keys four and five.
+
+In the Courier, right-click in flight to look down at the radar. The
+keyboard defaults are 8 and Alt+↓. A free pointer can also click the
+scope. Right-click again or press 2 to face forward. From a free pointer,
+the first left-click on the flight glass requests mouse steering. Firing
+requires a fresh press with the mouse already captured. Space remains
+available for keyboard fire. A console releases mouse steering.
+
+The seven [centre keys](../../spikes/courier-deck/assets.md#centre-display)
+control the radar presentation. The focused plot shows the selected
+contact's name, distance, relative speed and elevation. A click on a
+contact uses the same selection rules as LIST. Repeated clicks on a cluster cycle through overlapping contacts.
+
+Use the seat control (default 5) to look down at the flight controls.
+Drag the split lever beside the seat vertically to set assisted throttle
+or apply thrust with assist off.
+Pull or push the right stick to pitch and move it sideways to roll. Push a
+pedal forward to yaw to that side. Releasing a drag ends that input. The
+forward control (default 2) restores the flight view. The Longwall retains
+its pilot and miner seat switch.

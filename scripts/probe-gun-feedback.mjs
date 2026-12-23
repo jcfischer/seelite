@@ -19,6 +19,8 @@ import {
 	bootedGame,
 	guardedOrigin,
 	launchChromium,
+	PROBE_WINDOW_LOCKABLE,
+	probeRendererMode,
 	tally,
 } from "./probe-guard.mjs";
 import { installCompositeFrame } from "./lib/composite-frame.mjs";
@@ -27,7 +29,17 @@ import { gameUrl } from "./lib/game-url.mjs";
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 const origin = await guardedOrigin(ORIGIN);
-const browser = await launchChromium();
+const browser = await launchChromium({
+	channel: "chromium",
+	probeWindow: PROBE_WINDOW_LOCKABLE,
+	args: probeRendererMode()
+		? undefined
+		: [
+				"--disable-gpu",
+				"--use-angle=swiftshader",
+				"--enable-unsafe-swiftshader",
+			],
+});
 const { check, watch, exit } = tally();
 
 const W = 900;
@@ -36,14 +48,6 @@ const page = await browser.newPage({ viewport: { width: W, height: H } });
 watch(page);
 await page.addInitScript(installFakePad);
 await installCompositeFrame(page);
-// This file used to carry `HTMLElement.prototype.requestPointerLock = () =>
-// Promise.resolve()` here, on the stated ground that headless Chromium refuses
-// the lock and the refusal reached the run as a page error. That was true, and it
-// was the game's error rather than the environment's: the click handler dropped
-// the promise, so every refused lock was an unhandled rejection. #371 reads the
-// refusal, so the stub is gone — and this probe clicking a real canvas with a
-// real pointer-lock request still standing, with `watch` reporting nothing, is
-// where that is checked. `probe-pointer-lock.mjs` counts the refusals directly.
 // On the `crack` arm: the default laser since the principal's ruling on #545
 // is a sustained beam, a loop with no shot cue to count, and
 // `probe-weapon-sound.mjs` holds that loop. The shot's pacing, which these
@@ -152,10 +156,15 @@ const sample = () =>
 const settle = (ms) => page.waitForTimeout(ms);
 
 /** Press, hold for `holdMs`, sample; release, let the tracer lapse, sample. */
-const heldAndReleased = async (press, release, holdMs = 350) => {
+const heldAndReleased = async (press, release, holdMs = 350, minFrames = 0) => {
 	const before = await sample();
 	await press();
 	await settle(holdMs);
+	if (minFrames)
+		await page.waitForFunction(
+			(n) => window.__frameCount >= n,
+			before.frames + minFrames,
+		);
 	const held = await sample();
 	await release();
 	await settle(600);
@@ -170,6 +179,7 @@ const space = await heldAndReleased(
 	() => page.keyboard.down("Space"),
 	() => page.keyboard.up("Space"),
 	900,
+	18,
 );
 check(
 	"no tracer is drawn before the trigger is pulled",
@@ -205,6 +215,18 @@ check(
 // The mouse.
 // ---------------------------------------------------------------------------
 await page.mouse.move(W / 2, H * 0.3);
+await page.waitForFunction(() => window.__seelite.courierDeckActive);
+const capture = await heldAndReleased(
+	() => page.mouse.down(),
+	() => page.mouse.up(),
+);
+check(
+	"capturing the Courier mouse leaves the gun cold",
+	capture.held.shots === capture.before.shots &&
+		capture.held.cyan === 0 &&
+		(await page.evaluate(() => !!document.pointerLockElement)),
+	JSON.stringify(capture.held),
+);
 const click = await heldAndReleased(
 	() => page.mouse.down(),
 	() => page.mouse.up(),

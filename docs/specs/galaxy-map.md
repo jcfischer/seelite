@@ -31,8 +31,7 @@ gates it alongside the other query-gated workbenches.
 
 ## 1. Where the map lives
 
-**A tab on the left Navigation console.** Not a full-screen mode, not a fifth
-panel, not an application. Built in
+**A tab alongside navigation.** In the Courier A, choose starboard and Galaxy Map, or use Plot course from Drive. The original cabin keeps the left Navigation tab. Built in
 [#96](https://github.com/jcfischer/seelite/issues/96): `mountGalaxyChart` takes
 a host element and returns a `dispose`, the tab mounts it on entry and disposes
 it on exit, and `?galaxy-map` is a second mount of the same function rather than
@@ -43,7 +42,7 @@ clear controls are on-screen buttons, so the tab loses nothing.
 
 #70 ratified that there is no second UI grammar: the player is in the cockpit
 and a screen answers *which wall or which tab*, never *which application*.
-`hud-and-scanner.md` §1 gives the left panel Navigation and Communications, and
+`hud-and-scanner.md` §1 gives the original left panel Navigation and Communications, and
 §2 sends "system-scale discovery, filtering, and target records" there
 explicitly. A galaxy map is one scale up from that and belongs to the same
 console, reached by the same head turn.

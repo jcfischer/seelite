@@ -1,3 +1,4 @@
+import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { readFileSync } from "node:fs";
 import { installCockpitTextProbe } from "./lib/cockpit-text-probe.mjs";
 /**
@@ -391,10 +392,327 @@ const browser = await launchChromium({
 });
 const { check, watch, exit } = tally();
 
+async function holdCourierUntilFallbackChecked(page) {
+	let release;
+	const ready = new Promise((resolve) => {
+		release = resolve;
+	});
+	await page.route("**/courier-deck.glb*", async (route) => {
+		await ready;
+		await route.continue();
+	});
+	return async () => {
+		check(
+			"the loading cabin is visible before the Courier model arrives",
+			await page.evaluate(
+				() => window.__seelite.cockpitSeat.visible && !window.__seelite.mfd,
+			),
+		);
+		release();
+		await page.waitForFunction(
+			() =>
+				window.__seelite.mfd?.dashboard.mesh.visible &&
+				document.querySelector("#mfd-frame:not([hidden])"),
+			null,
+			{ timeout: bootBudgetMs(page) },
+		);
+	};
+}
+
+async function checkCourierCombat(page, load) {
+	await load();
+	const status = page.locator('#mfd-alerts [data-source="prototype-combat"]');
+	await status.first().waitFor({ state: "visible" });
+	const rows = await page.evaluate(() => {
+		const lines = window.__seelite.combatRig.overlayLines;
+		const nodes = document.querySelectorAll(
+			'#mfd-alerts [data-source="prototype-combat"]',
+		);
+		return {
+			expected: lines.length,
+			boxes: Array.from(nodes, (node, index) => {
+				const { left, top, right, bottom, width, height } =
+					node.getBoundingClientRect();
+				return {
+					left,
+					top,
+					right,
+					bottom,
+					fits:
+						node.checkVisibility() &&
+						width > 0 &&
+						height > 0 &&
+						left >= 0 &&
+						right <= innerWidth &&
+						top >= 0 &&
+						bottom <= innerHeight,
+					matches:
+						!!node.textContent.trim() &&
+						node.textContent === lines[index]?.text,
+				};
+			}),
+		};
+	});
+	check(
+		"Courier combat readings are visible inside the viewport",
+		rows.expected > 0 &&
+			rows.boxes.length === rows.expected &&
+			rows.boxes.every((row) => row.fits && row.matches),
+		JSON.stringify(rows),
+	);
+}
+
+async function measureCabin(page, deck) {
+	for (const quality of ["low", "high"]) {
+		const result = await page.evaluate(async (quality) => {
+			const g = window.__seelite;
+			g.settings.set("quality", quality);
+			await window.__frames(20);
+			const times = [];
+			let before = performance.now();
+			for (let i = 0; i < 60; i++) {
+				await window.__frames(1);
+				const now = performance.now();
+				times.push(now - before);
+				before = now;
+			}
+			times.sort((a, b) => a - b);
+			const shown = ["port", "scope", "starboard"].every((id) => {
+				const r = document.getElementById(id)?.getBoundingClientRect();
+				return r && r.width > 0 && r.top < innerHeight && r.bottom > 0;
+			});
+			return {
+				quality: g.settings.value.quality,
+				deck: !!g.mfd?.dashboard.mesh.visible,
+				shown,
+				p50: times[29],
+				p95: times[56],
+			};
+		}, quality);
+		check(
+			"Cabin quality and display visibility (timings informational) at " +
+				quality,
+			result.quality === quality &&
+				result.deck === deck &&
+				(!deck || result.shown),
+			JSON.stringify(result),
+		);
+	}
+}
+async function checkCourierSave(page) {
+	const station = await page.evaluate(async () => {
+		const { migrateEquipment, equipmentNames } = await import(
+			"/src/loadout.ts"
+		);
+		const g = window.__seelite;
+		if (!g.saveStore) throw Error("Courier save store absent");
+		const stations = g.world.system.contents.stations;
+		const id = (stations.find((s) => s.spinRpm > 0) ?? stations[0]).id;
+		const body = g.world.system.byId.get(id);
+		g.targetId = id;
+		g.world.ship.pos = {
+			x: body.pos.x + 20,
+			y: body.pos.y + 20,
+			z: body.pos.z + 20,
+		};
+		g.world.ship.vel = { ...g.stationVelocity(id) };
+		g.regime = "normal";
+		g.setThrottle(0);
+		g.rates = { pitch: 0, yaw: 0, roll: 0 };
+		if (!g.hasDockingComputer)
+			g.commander = {
+				...g.commander,
+				loadout: migrateEquipment(g.commander.hull, [
+					...equipmentNames(g.commander.loadout),
+					g.dockingComputerName,
+				]).loadout,
+			};
+		g.updateCockpit();
+		return id;
+	});
+	await page.keyboard.press("3");
+	await page.locator('[data-command="dock.clearance"]').click();
+	await page.waitForFunction(() => {
+		const g = window.__seelite;
+		const berth = g.dockingSnapshot().berthId;
+		return berth && document.getElementById("clearance").textContent === berth;
+	});
+	await page.locator('[data-command="dock.computer"]').click();
+	await page.keyboard.press("2");
+	const landed = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const dt = g.units.MAX_DT;
+		const engaged = g.dockingComputer.engaged;
+		for (let t = 0; engaged && t < 900 && !g.dockedAt; t += dt) g.step(dt);
+		g.updateCockpit();
+		g.render(0);
+		g.saveFlush("quit");
+		await g.saveStore.settled();
+		return {
+			engaged,
+			station: g.dockedAt,
+			faults: [...g.saveStore.faultKinds],
+			hidden: document.getElementById("mfd-frame").hidden,
+		};
+	});
+	check(
+		"Courier computer docks and saves with the deck stowed",
+		landed.engaged &&
+			landed.station === station &&
+			!landed.faults.length &&
+			landed.hidden,
+		JSON.stringify(landed),
+	);
+	if (!landed.station) return;
+	await page.reload({ waitUntil: "load" });
+	await bootedGame(page);
+	const restored = await page.evaluate(() => window.__seelite.dockedAt);
+	check(
+		"The saved Commander reopens at the same station",
+		restored === station,
+		String(restored),
+	);
+	const launched = await page.evaluate(() => {
+		const g = window.__seelite;
+		const dt = g.units.MAX_DT;
+		let started = false;
+		for (let t = 0; t < 200 && g.dock.phase !== "flying"; t += dt) {
+			if (g.dock.phase === "docked" && !g.launchHold) g.launch();
+			g.step(dt);
+			started ||= g.dock.phase === "launching";
+		}
+		g.updateCockpit();
+		g.render(0);
+		return { started, phase: g.dock.phase };
+	});
+	await page.locator("#mfd-frame:not([hidden])").waitFor();
+	check(
+		"Launch restores the Courier flight deck",
+		launched.started && launched.phase === "flying",
+		JSON.stringify(launched),
+	);
+}
+async function tapPad(page, index) {
+	await page.evaluate(async (i) => {
+		window.__pad.hold(i);
+		await window.__frames(2);
+		window.__pad.release(i);
+		await window.__frames(2);
+	}, index);
+}
+async function checkCourierPages(page, load) {
+	await page.evaluate(() => window.__seelite.setHeadLook("forward"));
+	await measureCabin(page, false);
+	await load();
+	await measureCabin(page, true);
+	await placeShipAtLocalOffset(page, { x: -1000, y: 1000, z: -1000 });
+	await page.waitForFunction(
+		() =>
+			window.__seelite.scannerContacts.some((c) => c.selected) &&
+			document.querySelector("#tracks rect"),
+	);
+	const actual = await page.evaluate(() => {
+		const g = window.__seelite;
+		const shown = (id) => {
+			const el = document.getElementById(id);
+			const r = el.getBoundingClientRect();
+			return (
+				el.checkVisibility() &&
+				r.height > 0 &&
+				r.width > 0 &&
+				r.top < innerHeight &&
+				r.bottom > 0 &&
+				el.textContent.trim().length > 0
+			);
+		};
+		return {
+			panels: [
+				"port",
+				"scope",
+				"starboard",
+				"speed",
+				"destination",
+				"eta",
+			].every(shown),
+			fallbackHidden: !g.cockpitSeat.visible,
+			count: document.querySelectorAll("#tracks rect").length,
+			contacts: g.scannerContacts.length,
+			throttle: !!g.mfd.dashboard.mesh.getObjectByName("lever"),
+		};
+	});
+	check(
+		"Courier replaces the loading cabin with three live faces, a throttle and every contact",
+		actual.panels &&
+			actual.fallbackHidden &&
+			actual.throttle &&
+			actual.count === actual.contacts &&
+			actual.count > 0,
+		JSON.stringify(actual),
+	);
+	await tapPad(page, STANDARD_INDEX.left);
+	await page.waitForFunction(() => window.__seelite.mfd.title === "Flight");
+	await tapPad(page, STANDARD_INDEX.r1);
+	check(
+		"Gamepad opens the port console and cycles to Systems",
+		await page.evaluate(() => window.__seelite.mfd.title === "Systems"),
+	);
+	await page
+		.locator("#ship-status [data-source=status]")
+		.first()
+		.waitFor({ state: "visible" });
+	check(
+		"Courier Systems shows live status",
+		await page
+			.locator("#ship-status")
+			.innerText()
+			.then((t) => t.includes("CHARGE")),
+	);
+	await page.keyboard.press("3");
+	await page.locator("#right1").click();
+	await page.locator(".lc-nav-list").first().waitFor({ state: "visible" });
+	check(
+		"Courier LIST shows contacts",
+		(await page.locator(".lc-nav-list .lc-nav-row").count()) > 0,
+	);
+	await page.locator("#right4").click();
+	await page.locator("#galaxy-map").waitFor({ state: "visible" });
+	await tapPad(page, STANDARD_INDEX.b);
+	check(
+		"Gamepad back leaves the galaxy map",
+		await page.evaluate(() => !window.__seelite.mfd.side),
+	);
+	await page.keyboard.press("8");
+	await page.locator("#radar1").click();
+	await page.waitForFunction(() => !document.querySelector("#radar2").disabled);
+	check(
+		"Courier radar steps down in range without firing",
+		await page.evaluate(
+			() =>
+				!window.__seelite.mouseFiring &&
+				document.querySelector("#radar1").getAttribute("aria-current") ===
+					"true",
+		),
+	);
+	await page.locator("#radar6").click();
+	await page.keyboard.press("2");
+	await page.waitForFunction(() => !window.__seelite.mfd.motion.from);
+	check(
+		"Courier returns forward with the full range restored",
+		await page.evaluate(
+			() =>
+				!window.__seelite.mfd.headsDown &&
+				window.__seelite.headLook === "forward" &&
+				document.querySelector("#radar2").disabled,
+		),
+	);
+}
+
 for (const viewport of VIEWPORTS) {
 	const page = await browser.newPage({ viewport });
 	watch(page, viewport.name);
 	await page.bringToFront();
+	await page.addInitScript(installFakePad);
+	const load = await holdCourierUntilFallbackChecked(page);
 	await page.goto(gameUrl(ORIGIN, { seed: 42 }), { waitUntil: "load" });
 	await installCockpitTextProbe(page);
 	await page.addScriptTag({ content: PROBE_MATCHERS_SCRIPT });
@@ -858,6 +1176,8 @@ for (const viewport of VIEWPORTS) {
 			right.rightPanel?.height > 180 &&
 			(await page.locator("[data-live-tuning]").count()) === 1,
 	);
+	await checkCourierPages(page, load);
+	await checkCourierSave(page);
 	await page.close();
 }
 
@@ -963,6 +1283,7 @@ const combatPage = await browser.newPage({
 });
 watch(combatPage, "prototype combat");
 await combatPage.bringToFront();
+const loadcombatPage = await holdCourierUntilFallbackChecked(combatPage);
 await installCompositeFrame(combatPage);
 await combatPage.goto(gameUrl(ORIGIN, { seed: 42, combat: 1 }), {
 	waitUntil: "load",
@@ -975,6 +1296,8 @@ await combatPage.waitForFunction(
 		globalThis.__seeliteCombatStatus.test(
 			window.__seelite.combatRig.overlayStatus.text,
 		),
+	undefined,
+	{ timeout: bootBudgetMs(combatPage) },
 );
 await combatPage.keyboard.press("/");
 const warningShown = await combatPage
@@ -1238,6 +1561,7 @@ check(
 		incoming.empty === 0,
 	`${incoming.onCanopy} bolts on canopy, ${incoming.empty} with none in the air, striker fired ${incoming.firingSeen}`,
 );
+await checkCourierCombat(combatPage, loadcombatPage);
 await combatPage.close();
 
 const narrowCombatPage = await browser.newPage({
@@ -1245,6 +1569,8 @@ const narrowCombatPage = await browser.newPage({
 });
 watch(narrowCombatPage, "prototype combat narrow");
 await narrowCombatPage.bringToFront();
+const loadnarrowCombatPage =
+	await holdCourierUntilFallbackChecked(narrowCombatPage);
 await narrowCombatPage.goto(gameUrl(ORIGIN, { seed: 42, combat: 1 }), {
 	waitUntil: "load",
 });
@@ -1256,6 +1582,8 @@ await narrowCombatPage.waitForFunction(
 		globalThis.__seeliteCombatStatus.test(
 			window.__seelite.combatRig.overlayStatus.text,
 		),
+	undefined,
+	{ timeout: bootBudgetMs(narrowCombatPage) },
 );
 const narrowOverlay = await narrowCombatPage.evaluate(() => {
 	const game = window.__seelite;
@@ -1282,6 +1610,7 @@ check(
 	narrowOverlay.rendered && narrowOverlay.fits,
 	`canvas ${narrowOverlay.canvas}px, rendered ${narrowOverlay.rendered}`,
 );
+await checkCourierCombat(narrowCombatPage, loadnarrowCombatPage);
 await narrowCombatPage.close();
 
 await browser.close();
