@@ -166,7 +166,7 @@ try {
 	await rows.first().click();
 	check("mouse opens details without accepting", (await count()) === 0);
 	check(
-		"every term is visible before acceptance",
+		"each term and the Accept control are reachable and visible before acceptance",
 		await page
 			.locator("[data-live-station-console] [data-live-request-details]")
 			.evaluate(async (el) => {
@@ -204,27 +204,36 @@ try {
 					}
 					return true;
 				};
-				return [
-					"requester",
-					"report at",
-					"purpose",
-					"action",
-					"intelligence",
-					"danger",
-					"cargo",
-					"equipment",
-					"payment",
-					"consequence",
-					"terms",
-				].every((name) =>
-					[...el.querySelectorAll("dt")].some(
-						(dt) =>
-							dt.textContent.toLowerCase() === name &&
-							visible(dt) &&
-							dt.nextElementSibling?.tagName === "DD" &&
-							dt.nextElementSibling.textContent.trim().length > 0 &&
-							visible(dt.nextElementSibling),
-					),
+				const shown = (field) => {
+					field.scrollIntoView({ block: "center", inline: "nearest" });
+					return visible(field);
+				};
+				const accept = el.querySelector('[data-live-request-action="accept"]');
+				return (
+					[
+						"requester",
+						"report at",
+						"purpose",
+						"action",
+						"intelligence",
+						"danger",
+						"cargo",
+						"equipment",
+						"payment",
+						"consequence",
+						"terms",
+					].every((name) =>
+						[...el.querySelectorAll("dt")].some(
+							(dt) =>
+								dt.textContent.toLowerCase() === name &&
+								shown(dt) &&
+								dt.nextElementSibling?.tagName === "DD" &&
+								dt.nextElementSibling.textContent.trim().length > 0 &&
+								shown(dt.nextElementSibling),
+						),
+					) &&
+					!!accept &&
+					shown(accept)
 				);
 			}),
 	);
