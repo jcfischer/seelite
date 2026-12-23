@@ -353,6 +353,10 @@ const OWNERS = Object.freeze({
 		"src/death-cost.ts",
 		"src/death-presentation.ts",
 	],
+	"probe-expedition.mjs": [
+		"scripts/probe-expedition.mjs",
+		"src/expedition/host.ts",
+	],
 	"probe-derelict.mjs": [
 		"scripts/probe-derelict.mjs",
 		"src/derelict.ts",

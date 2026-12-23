@@ -21,6 +21,7 @@
  */
 import { type CarrierKey, carrierKey } from "./carrier-key";
 import { DOMAIN } from "./domains";
+import { isWild } from "./expedition/corridor";
 import { stream } from "./galaxy";
 import type { HullId } from "./hull";
 import { mix } from "./rng";
@@ -52,10 +53,13 @@ export const raiderSlots = (
 	systemIndex: number,
 	government: number,
 ): RaiderSlot[] =>
-	Array.from({ length: raiderSlotCount(government) }, (_, ordinal) => {
-		const localCarrierId = raiderLocalId(ordinal);
-		return { localCarrierId, key: carrierKey(systemIndex, localCarrierId) };
-	});
+	Array.from(
+		{ length: isWild(systemIndex) ? 0 : raiderSlotCount(government) },
+		(_, ordinal) => {
+			const localCarrierId = raiderLocalId(ordinal);
+			return { localCarrierId, key: carrierKey(systemIndex, localCarrierId) };
+		},
+	);
 
 /** The chance in an Anarchy (government 0) and a Corporate State (7), by the
  *  principal's ruling of 2026-09-15; `combat-model.md` §3 gives the figures it

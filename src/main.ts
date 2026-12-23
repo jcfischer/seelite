@@ -16,6 +16,19 @@ import { cockpitHullBlocker } from "./cockpit-hull-rays";
 import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
 import { accountOf, withAccount } from "./commodity-pools";
 import {
+	EXPEDITION_WORLD_SEED,
+	enableExpedition,
+	isCold,
+	isWild,
+} from "./expedition/corridor";
+import {
+	EXPEDITION_STORE_KEY,
+	ExpeditionHost,
+	readCheckpoint,
+} from "./expedition/host";
+import { expeditionLoadout } from "./expedition/trail";
+import { addExpeditionPage } from "./courier-deck/layout";
+import {
 	type DepositKey,
 	type DepositRow,
 	debitAt,
@@ -1384,6 +1397,7 @@ import {
 	type CommanderRecord,
 	newCommanderRecord,
 	type SaveEnvelope,
+	parseSave,
 	serializeSave,
 } from "./save-envelope";
 import {
@@ -12610,6 +12624,20 @@ class Game {
 			// #380: typing into the Navigation filter or FIND SYSTEM is not flying.
 			editable: isEditable(e.target),
 		});
+		if (
+			down &&
+			!e.repeat &&
+			this.expedition &&
+			!isEditable(e.target) &&
+			!e.metaKey &&
+			!e.ctrlKey &&
+			!e.altKey &&
+			!this.captureModal?.isOpen() &&
+			this.expedition.key(e.code)
+		) {
+			e.preventDefault();
+			return;
+		}
 		// An `if` chain and not a `switch`: `tests/lib/source-scan.ts` reads every
 		// `case "…":` in this file as a key binding, and the route kinds are not
 		// keys.
@@ -16649,6 +16677,7 @@ class Game {
 
 	/** Draw the leg's encounter, if the leg has none running. */
 	private scheduleLegEncounter() {
+		if (isWild(this.world.system.record.index)) return;
 		// #530 D6: no raider interdicts the opening's scripted cruise. The next
 		// leg after it rolls as a player meets it.
 		if (this.combatRig || RAIDERS_OFF || this.openingActive) return;
@@ -17909,6 +17938,7 @@ class Game {
 		// already moved, and found the same way.
 		this.saveDirty();
 		this.saveFlush("jump");
+		this.expedition?.arrived();
 	}
 
 	/** The System relay is an arrival channel, never a map-opening side effect. */
@@ -18121,6 +18151,7 @@ class Game {
 	 */
 	step(dt: number) {
 		if (this.photoMode || this.dead) return;
+		this.expedition?.step(dt);
 		// What the drive and thrusters do this step, set where they fly (#544).
 		// Zero on every path that flies no vent: docked, and a placed attitude.
 		// A cruise turn flies the attitude vents (`turnInCruise`, #647).
@@ -18188,7 +18219,9 @@ class Game {
 		// it fills the tank to the fitted capacity and the bank pays its draw.
 		// The regime is the frame's start, as the distance is.
 		const scoop = stepFuelScoop({
-			rOverR: starR,
+			rOverR: isCold(this.world.system.record)
+				? Number.POSITIVE_INFINITY
+				: starR,
 			cruising: this.leg.regime === "cruise",
 			hull: this.commander.hull,
 			loadout: this.commander.loadout,
@@ -19503,6 +19536,7 @@ class Game {
 		this.updateEncounterPresentation(camPos);
 		this.updateRelayPresentation(camPos);
 		this.updateDerelictPresentation(camPos);
+		this.expedition?.present(camPos);
 		this.updateTenderPresentation(camPos);
 		this.killExplosions.update(this.world.gameTime, camPos);
 		if (death?.exploding)
@@ -20031,6 +20065,12 @@ class Game {
 				performance.now() - renderStartedAt,
 			);
 		this.drawMarkers(camPos);
+		if (this.expedition && this.overlayCtx && this.flightGlassShown())
+			this.expedition.draw(
+				this.overlayCtx,
+				this.overlay.width,
+				this.overlay.height,
+			);
 		if (this.courierDeckActive)
 			this.mfd!.status(
 				this.cockpit.text.readings,
@@ -20895,6 +20935,7 @@ class Game {
 			requests,
 			stationConsole: this.stationConsoleState(dockContext),
 			firstDay: this.firstDayPanel(firstDayFacts),
+			...(this.expedition ? { expedition: this.expedition.panel() } : {}),
 			launchHold: this.launchHold
 				? {
 						refusal: this.launchHold.refusal,
@@ -22627,6 +22668,73 @@ class Game {
 	 * advancing in two steps equals advancing once — which
 	 * `tests/world-state.test.ts` holds across a completion.
 	 */
+	expedition: ExpeditionHost | null = null;
+
+	outfitExpedition(): void {
+		this.commander = {
+			...this.commander,
+			loadout: expeditionLoadout(),
+			credits: 0,
+		};
+		this.commander = withAccount(this.commander, accountOf(this.commander));
+		this.condition = this.flownFullCondition();
+		this.fuelLy = this.fuelCapacityLy;
+	}
+
+	startExpedition(store: Storage | null): void {
+		this.expedition = new ExpeditionHost(
+			{
+				systems: this.world.galaxy.systems,
+				record: () => this.world.system.record,
+				contents: () => this.world.system.contents,
+				bodies: () => this.world.system.bodies,
+				gameTime: () => this.world.gameTime,
+				pos: () => this.world.ship.pos,
+				vel: () => this.world.ship.vel,
+				nose: () => this.nose(),
+				flying: () => this.dock.phase === "flying" && !this.dead,
+				cruising: () => this.leg.regime === "cruise",
+				scooping: () => this.scooping,
+				fuelLy: () => this.fuelLy,
+				tankLy: () => this.fuelCapacityLy,
+				setFuel: (ly) => {
+					this.fuelLy = ly;
+				},
+				repair: () => {
+					this.condition = this.flownFullCondition();
+				},
+				targetId: () => this.targetId,
+				face: (id) => {
+					this.targetId = id;
+					this.beginFaceTurn();
+				},
+				setCourse: (index) => {
+					this.commitCourseTo(index);
+				},
+				nextHop: () => this.nextHop()?.index ?? null,
+				list: (contact) => {
+					this.registerContact(contact);
+					this.leg.selectableCache = null;
+				},
+				delist: (contact) => {
+					this.unregisterContact(contact);
+					this.leg.selectableCache = null;
+					if (this.targetId === contact.id) this.targetId = null;
+				},
+				hail: () => this.consoleNotify("message", "hail"),
+				clearNotice: () => {
+					if (!charging(this.jumpCharge)) this.jumpNotice = "";
+				},
+				music: () => this.conductor.cue("newHull"),
+				scenes: () => ({ near: this.nearScene, far: this.farScene }),
+				envelope: () => serializeSave(this.saveEnvelope()),
+			},
+			this.world.seed,
+			store,
+		);
+		this.expedition.begin();
+	}
+
 	saveEnvelope(): SaveEnvelope {
 		return {
 			world: this.worldAtClock(),
@@ -25222,7 +25330,15 @@ if (postcard) {
 		if (state.kind === "failed") deathFrameView.clear();
 		loadingPanelView(state);
 	});
-	const boot = bootMode(query);
+	const expedition = query.has("expedition");
+	if (expedition) {
+		const asked = (query.get("expedition") ?? "").trim().toUpperCase();
+		enableExpedition(asked.slice(0, 16) || "PILOT");
+		addExpeditionPage();
+		if (query.has("fresh"))
+			window.localStorage.removeItem(EXPEDITION_STORE_KEY);
+	}
+	const boot = expedition ? "direct" : bootMode(query);
 	// **A pinned system writes nothing, and the plan is what says so** (§11.6,
 	// #432). Where the permission is computed and why it is the boot's rather than
 	// the URL's is that section's; what is specific here is that this file reads
@@ -25250,10 +25366,19 @@ if (postcard) {
 		catalog,
 		backend: saveBackend,
 		boot,
-		noSave: query.has("no-save"),
-		querySeed: askedSeed,
-		pinnedSystem: askedSystem,
+		noSave: expedition || query.has("no-save"),
+		querySeed: expedition ? EXPEDITION_WORLD_SEED : askedSeed,
+		pinnedSystem: expedition ? null : askedSystem,
 	});
+	if (expedition) {
+		const kept = readCheckpoint(window.localStorage);
+		try {
+			if (kept) plan = { ...plan, loaded: parseSave(kept.envelope) };
+		} catch (error) {
+			console.warn("expedition: the checkpoint would not load", error);
+			window.localStorage.removeItem(EXPEDITION_STORE_KEY);
+		}
+	}
 	for (const line of [plan.fault, plan.notice])
 		if (line !== null) console.warn(`save: ${line}`);
 	// **Inside the same fallback as the parse.** The comment above promises a
@@ -25402,7 +25527,9 @@ if (postcard) {
 	};
 	const overlay = overlayBeforeModels(plan) ? mountOverlay() : null;
 	if (overlay) loading.moveTo(overlay.loading);
-	const worldSeed = plan.pending?.seed ?? askedSeed ?? randomSeed();
+	const worldSeed = expedition
+		? EXPEDITION_WORLD_SEED
+		: (plan.pending?.seed ?? askedSeed ?? randomSeed());
 	const freshWorld = () =>
 		askedSystem === null
 			? makeWorld(worldSeed)
@@ -25421,7 +25548,7 @@ if (postcard) {
 		} // Game reports the restore fault below.
 	})();
 	await requireModels(
-		query.has("models-full")
+		expedition || query.has("models-full")
 			? ALL_MODELS
 			: bootModelIds(bootWorld.system, plan.loaded?.commander.dockedAt ?? null),
 		loading.view,
@@ -25595,7 +25722,10 @@ if (postcard) {
 			reloadWith("skip");
 			return;
 		}
-		deathFrameView.waitForPress(() => game.commanderOverlay?.open());
+		deathFrameView.waitForPress(() => {
+			if (expedition) window.location.reload();
+			else game.commanderOverlay?.open();
+		});
 	};
 	// #408 D1 and D4: a guided new game is docked at its home station before the
 	// clock runs — since #535 by the opening's flight, watched or skipped. **After the attach**, so that dock's flush writes the new
@@ -25672,6 +25802,13 @@ if (postcard) {
 		// plan's answer rather than re-derive it from one of the two causes.
 		if (!plan.writesNothing && plan.fault === null) await attach(plan.slot);
 		await beginFirstDay(plan.writesNothing ? null : plan.slot);
+		if (expedition) {
+			if (plan.loaded === null) {
+				game.outfitExpedition();
+				game.startDockedAtHome();
+			}
+			game.startExpedition(window.localStorage);
+		}
 		if (query.get("coriolis-start") === "approach" && plan.writesNothing) {
 			game.startIndustrialTrial();
 		}

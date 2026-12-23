@@ -54,6 +54,7 @@
 
 import { moonName, planetName, starName } from "./body-name";
 import { DOMAIN } from "./domains";
+import { isCold, isWild } from "./expedition/corridor";
 import { type SystemRecord, stream } from "./galaxy";
 import { type Vec3, dot, lengthSq } from "./vec3";
 import {
@@ -572,6 +573,7 @@ export function generateContents(record: SystemRecord): SystemContents {
 		id: "star",
 		name: starName(record.name),
 		...pickWeighted(bodies),
+		...(record.galaxy === 0 && isCold(record) ? STAR_CLASSES[0] : {}),
 	};
 
 	const habitableAu = habitableDistanceAu(star.luminosity);
@@ -680,7 +682,8 @@ export function generateContents(record: SystemRecord): SystemContents {
 	const wantsBelt = bodies() < BELT_PROBABILITY;
 	const gapRoll = bodies();
 	let belt: Belt | null = null;
-	if (wantsBelt && planets.length >= 2) {
+	const wild = record.galaxy === 0 && isWild(record.index);
+	if (wantsBelt && planets.length >= 2 && !wild) {
 		const gap = Math.floor(gapRoll * (planets.length - 1));
 		const aAu = Math.sqrt(planets[gap].aAu * planets[gap + 1].aAu);
 		belt = { aAu, halfWidthAu: aAu * 0.1 };
@@ -817,6 +820,7 @@ function generateStations(
 	belt: Belt | null,
 	habitableAu: number,
 ): Station[] {
+	if (record.galaxy === 0 && isWild(record.index)) return [];
 	const rand = stream(record.seed, DOMAIN.STATIONS);
 	// Two more streams, one per new field, and never `rand` above: a draw
 	// inserted into the placement stream shifts every station after it, which is

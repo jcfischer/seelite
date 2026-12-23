@@ -39,6 +39,13 @@ import { DOMAIN } from "./domains";
 import { mix, seedFor, seededRand } from "./rng";
 import { planetDescription, systemName } from "./names";
 import { type Vec3, lengthSq } from "./vec3";
+import {
+	corridorPositions,
+	expeditionLayout,
+	expeditionLayoutKey,
+	isWild,
+	wildName,
+} from "./expedition/corridor";
 
 /** All eight exist from the start; switching galaxy changes an index and
  *  nothing else (spec §2). The consequence is a save obligation: per-galaxy
@@ -564,9 +571,17 @@ export function layoutGalaxy(
 	worldSeed: number,
 	galaxy: number,
 ): { positions: Vec3[]; attempt: number } {
-	const key = `${worldSeed >>> 0}:${galaxy}`;
+	const key = `${worldSeed >>> 0}:${galaxy}${expeditionLayoutKey(galaxy)}`;
 	const cached = layoutCache.get(key);
 	if (cached) return cached;
+	if (expeditionLayout(galaxy)) {
+		const made = {
+			positions: corridorPositions(worldSeed, SYSTEMS_PER_GALAXY),
+			attempt: 0,
+		};
+		layoutCache.set(key, made);
+		return made;
+	}
 	for (let attempt = 0; attempt < MAX_LAYOUT_ATTEMPTS; attempt++) {
 		const positions: Vec3[] = [];
 		for (let n = 0; n < SYSTEMS_PER_GALAXY; n++) {
@@ -664,6 +679,25 @@ export function systemFromPosition(
 
 	const name = systemName(stream(seed, DOMAIN.NAME));
 	const description = planetDescription(name, stream(seed, DOMAIN.DESC));
+
+	if (galaxy === 0 && isWild(index))
+		return {
+			galaxy,
+			index,
+			attempt,
+			seed,
+			pos,
+			radiusLy,
+			t,
+			name: wildName(index, pos),
+			government: 7,
+			economy: 7,
+			tech: 0,
+			displayTL: 1,
+			population: 0,
+			productivity: 0,
+			description: "No one lives here. No one is known to have stopped.",
+		};
 
 	return {
 		galaxy,

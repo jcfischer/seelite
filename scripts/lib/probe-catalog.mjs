@@ -1139,6 +1139,11 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-expedition.mjs",
+			"Boots the expedition prototype behind its URL flag, flies its trail and roadside encounters through the live step, and checks the console page, the resume, the tender and the save boundary.",
+			["expedition", "prototype", "trail", "encounter", "fuel scoop", "save"],
+		),
+		entry(
 			"probe-derelict.mjs",
 			"Checks derelict sweep provenance, passive cue, visual identification and hidden Navigation contacts, plus dark rendering, body-frame pose, solid hull, persisted partial salvage, full-hold refusal and recovered fitting Equipment actions.",
 			[

@@ -37,6 +37,7 @@
 import { type CarrierKey, carrierKey } from "./carrier-key";
 import { carrierInstanceSeed } from "./carrier-standing";
 import { DOMAIN } from "./domains";
+import { isWild } from "./expedition/corridor";
 import { cargoWeights, pickWeightedIndex } from "./raider-wreck";
 import { seededRand } from "./rng";
 import { LEGACY_MODULES } from "./module-identities";
@@ -196,10 +197,13 @@ export const derelictSlots = (
 	systemIndex: number,
 	government: number,
 ): DerelictSlot[] =>
-	Array.from({ length: derelictSlotCount(government) }, (_, ordinal) => {
-		const localCarrierId = derelictLocalCarrierId(ordinal);
-		return { localCarrierId, key: carrierKey(systemIndex, localCarrierId) };
-	});
+	Array.from(
+		{ length: isWild(systemIndex) ? 0 : derelictSlotCount(government) },
+		(_, ordinal) => {
+			const localCarrierId = derelictLocalCarrierId(ordinal);
+			return { localCarrierId, key: carrierKey(systemIndex, localCarrierId) };
+		},
+	);
 
 // ---------------------------------------------------------------------------
 // S16 — the schedule

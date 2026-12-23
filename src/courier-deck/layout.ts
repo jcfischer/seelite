@@ -26,6 +26,16 @@ export const pages: Record<"left" | "right", Page[]> = {
 		{ title: "Journal", label: "LOG", next: "Hold", left: "Journal" },
 	],
 };
+/** The prototype's console page, added once and only under `?expedition`. */
+export function addExpeditionPage(): void {
+	if (pages.right.some((page) => page.title === "Expedition")) return;
+	pages.right.unshift({
+		title: "Expedition",
+		label: "EXP",
+		next: "Target",
+		left: "Expedition",
+	});
+}
 export function step(
 	side: keyof typeof pages,
 	slot: number,

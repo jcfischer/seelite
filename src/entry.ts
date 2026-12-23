@@ -20,7 +20,7 @@ if (isPostcardFragment(window.location.hash)) {
 }
 // A bare root is the public threshold. Existing probes and game links carry a
 // boot mode; `seed` preserves the overlay probe's deliberate `boot: null` arm.
-else if (query.has("boot") || query.has("seed")) {
+else if (query.has("boot") || query.has("seed") || query.has("expedition")) {
 	showCarriedDeathFrame();
 	countVisit("launch");
 	try {

@@ -1,4 +1,5 @@
 import { range } from "./units";
+import type { ExpeditionPanel } from "./expedition/host";
 import { wreckCueMarkup, WRECK_CUE_STYLE, type WreckCue } from "./scanner-view";
 import {
 	boardBody,
@@ -137,7 +138,8 @@ export type LeftTab =
 	| "Galaxy Map"
 	| "Communications"
 	| "Journal"
-	| "First day";
+	| "First day"
+	| "Expedition";
 const LEFT_TABS: readonly LeftTab[] = [
 	"Navigation",
 	"Sweep",
@@ -145,6 +147,7 @@ const LEFT_TABS: readonly LeftTab[] = [
 	"Communications",
 	"Journal",
 	"First day",
+	"Expedition",
 ];
 
 export interface SweepPanel {
@@ -184,6 +187,7 @@ export interface LiveCockpitState {
 	wreck?: WreckCue | null;
 	requests?: RequestsView;
 	firstDay?: FirstDayPanel;
+	expedition?: ExpeditionPanel;
 	visible: boolean;
 	dockPhase: DockPhase;
 	headLook: HeadLook;
@@ -589,7 +593,7 @@ function installStyle() {
 
 /** What the cockpit's markup is built from; a change rebuilds it, anything else is patched in place. */
 export function cockpitStructureKey(state: LiveCockpitState): string {
-	return `${state.rightTab === "Hold" ? JSON.stringify(state.hold) : ""}|${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${!!state.courier}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${JSON.stringify(state.requests?.shipment ?? null)}|${JSON.stringify(state.requests?.handoffs ?? null)}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}|${state.ladders?.unseen}|${state.rungNotice ? JSON.stringify(state.rungNotice) : ""}`;
+	return `${state.rightTab === "Hold" ? JSON.stringify(state.hold) : ""}|${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${!!state.courier}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${JSON.stringify(state.requests?.shipment ?? null)}|${JSON.stringify(state.requests?.handoffs ?? null)}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}|${state.ladders?.unseen}|${state.rungNotice ? JSON.stringify(state.rungNotice) : ""}${state.leftTab === "Expedition" ? JSON.stringify(state.expedition) : ""}`;
 }
 
 /** The hold line above the station console's rows. */
@@ -1397,6 +1401,7 @@ export class LiveCockpit {
 		const leftTabs = LEFT_TABS.filter(
 			(tab) =>
 				(tab !== "Journal" || !!state.requests) &&
+				(tab !== "Expedition" || !!state.expedition) &&
 				(tab !== "Sweep" || !!state.sweep?.fitted),
 		)
 			.map(
@@ -1669,6 +1674,7 @@ export class LiveCockpit {
 	private leftBody(state: LiveCockpitState) {
 		if (state.leftTab === "Sweep") return sweepBody(state.sweep);
 		if (state.leftTab === "First day") return firstDayBody(state.firstDay);
+		if (state.leftTab === "Expedition") return expeditionBody(state.expedition);
 		if (state.leftTab === "Journal") return journalBody(state.requests);
 		if (state.leftTab === "Galaxy Map")
 			return `<div class="lc-panel-body" data-live-chart-body><div class="lc-chart-host" data-live-chart-host></div></div>`;
@@ -1680,6 +1686,22 @@ export class LiveCockpit {
 		).join("");
 		return `<div class="lc-panel-body"><div class="lc-rail" data-live-contacts-rail><b>SYSTEM</b><span>${escapeHtml(state.systemName.toUpperCase())}</span><button type="button" data-live-left-tab="Galaxy Map">GALAXY MAP</button><span>SYSTEM MAP</span></div><div class="lc-panel-copy"><h3>SELECTED TARGET</h3><p data-live-left-copy></p><div class="lc-nav-filters">${chips}<input class="lc-nav-query" type="search" data-live-nav-query placeholder="FILTER" aria-label="filter navigation targets" value="${escapeHtml(state.navFilter.query)}"></div><ul class="lc-nav-list" data-live-nav-list></ul>${LEFT_READOUT}</div></div>`;
 	}
+}
+
+function expeditionBody(panel: ExpeditionPanel | undefined): string {
+	if (!panel) return `<div class="lc-panel-body"></div>`;
+	const sections = panel.sections
+		.map(
+			(section) =>
+				`<h3>${escapeHtml(section.title)}</h3>${section.entries
+					.map(
+						(entry) =>
+							`<p><b>${escapeHtml(entry.title)}</b><br>${entry.lines.map(escapeHtml).join("<br>")}</p>`,
+					)
+					.join("")}`,
+		)
+		.join("");
+	return `<div class="lc-panel-body" data-live-expedition style="display: block"><div class="lc-panel-copy" style="max-height: 100%; overflow: auto"><h3>WHERE TO</h3><p data-live-expedition-now>${escapeHtml(panel.now)}</p><p>${panel.keys.map(escapeHtml).join("<br>")}</p>${sections}</div></div>`;
 }
 
 function firstDayBody(panel: FirstDayPanel | undefined): string {
