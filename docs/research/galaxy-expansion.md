@@ -500,3 +500,43 @@ Proposed form:
   where it is going and what happened there.
 - **What is remembered** is saved for named people and stations first, because
   every memory costs space in the save.
+
+A clickable mock-up is on the branch `prototype/comms-screen`
+(`spikes/comms-screen/index.html`). The principal's verdict on it:
+
+- **Agreed (Q19):** the plain writing is better. It sets the tone for §11.3.
+- **Agreed (Q20):** replies also appear on the glass, so a pilot can talk without
+  looking away from flying.
+- **Open (Q21):** how many replies are too many while flying. Hard to say from a
+  mock-up, so it is judged in flight.
+
+Ordinary pilots' lines are authored rows filled from facts the game already
+tracks. #460 rules out generated copy.
+
+## 14. How the work already planned affects this
+
+The missing-freighter work ruled on #563 runs in three stages: the freighter
+itself, the living world, and the industrial economy. Read on 2026-12-23 against
+this proposal. These are findings and recommendations, not decisions.
+
+- **G1: Encounters in the wild should reuse incidents.** Stage 2 builds
+  situations that develop while nobody watches, survivors, deception and dated
+  reports. That is most of what §10.2 asks for, so the wild needs no second
+  encounter system.
+- **G2: News already has an age and a source** (#1442). Messages that grow old and
+  stop in the wild (§10.4) are the same rule with a longer distance.
+- **G3: "Per galaxy" becomes "per island".** The limit of three open incidents
+  (#1553), the jump count between them (#1554) and the freight records (#1449) are
+  all kept per galaxy. With the address `galaxy × 256 + system` an island keeps
+  its galaxy number, so their meaning survives. Wild stars need addresses from
+  2,048 up and hold none of this state.
+- **G4: Stage 3 gives islands their character.** Real stock, shortages and supply
+  chains make a cut-off island poorer in ways a pilot can see, which §10.6 and
+  §10.7 need. Freight does not cross between islands.
+- **G5: Order.** A2 changes every saved address, and Stage 3 adds saved records
+  through #1449. Doing A2 after #1449 means one migration covers both. Stage 2,
+  the conversations of §13 and the first step out of §12.2 do not wait for A2 to
+  be designed.
+- **G6: Long absences.** Incidents run on game time (#1438), so cases at home can
+  expire during an expedition. That fits the slow drift of Q14, but a pilot should
+  hear what they missed when they return.
