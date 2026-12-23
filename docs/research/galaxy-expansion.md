@@ -204,6 +204,8 @@ map #1.
 - **Q3** What do people on one island know about the others? (Why there are eight
   is answered in §10.4.)
 - **Q4** What becomes of the Galactic Hyperdrive, which exists to change galaxy?
+  Answered on 2026-12-23: it is removed, and a long-range tank takes its place on
+  rung 5 of the exploration ladder.
 - **Q5** Which finds make a wild system worth stopping in? §10 is the working
   answer. A1 supports the travel and the finding, and shows that an encounter
   needs something to do (§11).
@@ -456,6 +458,10 @@ Proposed form:
 - **U3 The first step out.** A star beyond the rim can be charted and visited, and
   the pilot comes home again.
 - **U4 The crossing.** Another island turns from a rumour into a destination.
+
+**Agreed (Q15):** the first hint that there is more comes from a person, someone
+who arrived from the wrong direction. That needs a better way to talk to people
+than today's Comms console, so communication has to be redesigned first.
 
 The stages follow what the pilot has done, not a calendar. Nothing is locked: a
 pilot who flies past the rim early simply finds stars there.
