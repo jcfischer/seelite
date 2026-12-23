@@ -255,7 +255,8 @@ equipment, **Hyperspace tank**, hull), the Requests journal, the **Ladder** reco
 purchase basis, and the pending ladder credit. `src/holdings.ts` owns what a
 pilot's act does to them and to the world it writes — a Request settlement, a
 market trade (hull sale included) and a canister scoop since #626, and a
-carrier transition, a jump arrival and a dock since #627, and what a death
+carrier transition, a jump arrival and a dock since #627, a missing-shipment
+handover since node #1437, and what a death
 takes, by cause, since node #704 (`commanderAfterDeath`), paired with the
 dying inventory's wreck in the world by node #705 (`holdingsAfterDeath`) — so the
 rule that the purchase basis follows the cargo has one copy, and so does a settlement's mark

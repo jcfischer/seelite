@@ -7,6 +7,7 @@
  * stage is satisfied by flying there.
  */
 import { type JournalArc, liveArcNaming, MAX_OPEN_ARCS } from "./arc-journal";
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { escapeHtml as esc } from "./escape-html";
 import { aboardForOffer, type HoldSummary } from "./hold";
 import {
@@ -16,17 +17,17 @@ import {
 	offerRequirements,
 	SALVAGE_OFFER_WINDOW_S,
 } from "./jobs";
-import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import type { ShipmentLead } from "./missing-shipment-clues";
+import type { ShipmentHandoff } from "./missing-shipment-handoff";
 import {
+	type AcceptedRequest,
 	acceptableAgain,
 	isAcceptedRequest,
 	nextAction,
-	statusLabel,
-	type AcceptedRequest,
 	type RequestOffer,
-	type RequestsState,
 	type RequestStation,
+	type RequestsState,
+	statusLabel,
 } from "./requests";
 
 /**
@@ -144,6 +145,7 @@ export interface RequestsView {
 	 */
 	arcOffers?: Readonly<Record<string, string>>;
 	shipment?: ShipmentLead | null;
+	handoffs?: readonly ShipmentHandoff[];
 }
 
 /**
@@ -733,7 +735,7 @@ export function boardBody(view?: RequestsView): string {
 	const notice = view.shipment?.report
 		? `<p class="lc-request-owed" data-live-shipment-report><strong>Overdue shipment.</strong> ${esc(view.shipment.report)}</p>`
 		: "";
-	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
+	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${handoffBlock(view.handoffs)}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
 }
 
 const trailLine = (thread: ArcThread): string =>
@@ -774,6 +776,14 @@ const pastPursuit = (arc: ExtrasPastArc): string =>
 const shipmentBlock = (lead: ShipmentLead, now: number): string =>
 	`<section class="lc-request-section" data-live-request-section="reports"><h4>Reports</h4><p class="lc-request-arc" data-live-shipment-lead><strong>${esc(lead.title)}</strong><span class="lc-request-trail">${esc(lead.detail)}</span><span class="lc-request-trail" data-live-shipment-region>${esc(lead.region)}</span>${(lead.actions ?? []).map((a) => `<button class="lc-station-action" type="button" data-live-request-action="shipment-${a.career}" data-live-request-id="${esc(lead.incidentId!)}" ${a.enabled ? "" : "disabled"}>${esc(a.label)}</button>${a.reason ? `<small class="lc-request-trail">${esc(a.reason)}</small>` : ""}${a.text ? `<span class="lc-request-trail" data-live-shipment-result="${a.career}">${esc(a.text)}</span>` : ""}`).join("")}${lead.sources.map((s) => `<small class="lc-request-trail" data-live-shipment-source>${esc(s.source)} · <span data-live-request-age="${s.atS}">${Math.max(0, Math.floor(now - s.atS))}s old</span></small>`).join("")}</p></section>`;
 
+const handoffBlock = (handoffs: readonly ShipmentHandoff[] = []): string =>
+	handoffs
+		.map(
+			(h) =>
+				`<p class="lc-request-arc" data-live-shipment-handoff="${esc(h.incidentId)}"><strong>Recovered from the lost freighter.</strong>${h.lines.map((line) => `<span class="lc-request-trail" data-live-shipment-outcome>${esc(line)}</span>`).join("")}${h.actions.map((a) => `<button class="lc-station-action" type="button" data-live-request-action="handoff-${a.item}" data-live-request-id="${esc(a.incidentId)}">${esc(a.label)}</button>`).join("")}</p>`,
+		)
+		.join("");
+
 /**
  * The cockpit's Journal (node #1392): everything the pilot has taken on.
  *
@@ -802,7 +812,9 @@ export function journalBody(view?: RequestsView): string {
 		].map((o) => [o.id, o]),
 	);
 	const selected = selectedId ? (drawn.get(selectedId) ?? null) : null;
-	const reports = view.shipment ? shipmentBlock(view.shipment, view.now) : "";
+	const reports =
+		(view.shipment ? shipmentBlock(view.shipment, view.now) : "") +
+		handoffBlock(view.handoffs);
 	const empty =
 		!reports &&
 		sections.pursuits.length === 0 &&

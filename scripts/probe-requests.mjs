@@ -1441,6 +1441,143 @@ try {
 		"",
 		{ assert: true },
 	);
+	const scoopItems = (indices) =>
+		lostPage.evaluate(async (wanted) => {
+			const g = window.__seelite;
+			const holdings = await import("/src/holdings.ts");
+			const wreck = await import("/src/missing-shipment-wreck.ts");
+			const derelict = await import("/src/derelict.ts");
+			const scoop = await import("/src/raider-wreck.ts");
+			const galaxyIndex = g.world.system.record.galaxy;
+			const at = g.world.gameTime;
+			for (const containerIndex of wanted) {
+				const row = g.commerceWorld.galaxies[galaxyIndex].missingShipment;
+				if (row.identifiedAtS === undefined) {
+					const ws = await import("/src/world-state.ts");
+					g.adoptWorld(
+						ws.identifyMissingShipment(
+							g.commerceWorld,
+							galaxyIndex,
+							at,
+							"visual identification",
+						),
+					);
+				}
+				const found = wreck.missingShipmentWreck(
+					g.commerceWorld,
+					g.world.system,
+					at,
+				);
+				const container = derelict.tetherPose(found.pose, containerIndex);
+				g.adoptHoldings(
+					holdings.applyHoldEvent(g.holdings(), g.commerceWorld, {
+						kind: "wreck-scoop",
+						key: found.key,
+						galaxyIndex,
+						instanceOrdinal: found.row.instanceOrdinal,
+						containerIndex,
+						at,
+						container,
+						ship: container,
+						gear: scoop.STOCK_SCOOP,
+						bankE: 100,
+					}),
+				);
+			}
+		}, indices);
+	const settleDock = async () => {
+		await lostPage.evaluate(async () => {
+			const g = window.__seelite;
+			g.step(g.units.MAX_DT);
+			await g.saveStore.settled();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			g.step(g.units.MAX_DT);
+			g.updateCockpit();
+		});
+		await lostPage.waitForFunction(
+			() => !window.__seelite.shipmentHandovers.saving,
+		);
+	};
+	const outcomes = async () => {
+		await openJournal(lostPage);
+		return lostPage
+			.locator(`${LEFT} [data-live-shipment-outcome]`)
+			.allInnerTexts();
+	};
+	const handOverItem = async (item) => {
+		await openJournal(lostPage);
+		await journalClick(`handoff-${item}`, lostPage);
+		await settleDock();
+	};
+	const reload = async () => {
+		await lostPage.evaluate(async () => {
+			const g = window.__seelite;
+			g.saveStore.markDirty();
+			g.saveFlush("quit");
+			await g.saveStore.settled();
+		});
+		await lostPage.reload({ waitUntil: "load" });
+		await bootedGame(lostPage);
+		await marketInService(lostPage);
+		await lostPage.evaluate(() => {
+			cancelAnimationFrame(window.__seelite.animationFrame);
+		});
+		await settleDock();
+	};
+	const credits = () =>
+		lostPage.evaluate(() => window.__seelite.commander.credits);
+
+	await scoopItems([1, 2]);
+	await dockAt(lostPage, binding.to);
+	await settleDock();
+	const beforeReturn = await credits();
+	await handOverItem("recorder");
+	await handOverItem("cargo");
+	const partial = await outcomes();
+	const paid = (await credits()) - beforeReturn;
+	check(
+		"the refinery takes the tonne and the recorder while the pod stays at the wreck",
+		partial.join(" ").includes("Still at the wreck: pod") &&
+			partial.join(" ").includes("returned to") &&
+			partial.join(" ").includes("Flight recorder submitted") &&
+			paid > 0,
+		`${paid.toFixed(2)} Cr; ${partial.join(" | ")}`,
+		{ assert: true },
+	);
+	await reload();
+	const partialAgain = await outcomes();
+	check(
+		"the partial recovery reads the same after a reload",
+		partialAgain.join("|") === partial.join("|"),
+		partialAgain.join(" | "),
+		{ assert: true },
+	);
+	await launchToForwardFlight(lostPage);
+	await scoopItems([0]);
+	await dockAt(lostPage, binding.to);
+	await settleDock();
+	const complete = await outcomes();
+	check(
+		"the survivor left behind is landed by docking and closes the incident",
+		complete.join(" ").includes("arrived safely") &&
+			complete.join(" ").includes("incident is closed"),
+		complete.join(" | "),
+		{ assert: true },
+	);
+	const closedCredits = await credits();
+	await lostPage.screenshot({ path: `${out}/12-shipment-handoff.png` });
+	await reload();
+	const completeAgain = await outcomes();
+	check(
+		"all three outcomes survive a reload, with nothing left to press or pay",
+		completeAgain.join("|") === complete.join("|") &&
+			(await lostPage
+				.locator('[data-live-request-action^="handoff-"]')
+				.count()) === 0 &&
+			(await credits()) === closedCredits,
+		completeAgain.join(" | "),
+		{ assert: true },
+	);
 	await lostPage.close();
 	check("Salvage shaders also compiled", t.failures === 0, "", {
 		assert: true,

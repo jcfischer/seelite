@@ -118,3 +118,47 @@ test("career controls render labels, incident identity, reasons, enablement and 
 		}),
 	).toMatchSnapshot();
 });
+
+test("Board and Journal draw each handover line and only the offered actions", () => {
+	const handoffs = [
+		{
+			incidentId: "0:a<b",
+			lines: ["first", "second"],
+			actions: [
+				{
+					item: "cargo" as const,
+					galaxy: 0,
+					incidentId: "0:a<b",
+					label: "Return <it>",
+				},
+				{
+					item: "recorder" as const,
+					galaxy: 0,
+					incidentId: "0:a<b",
+					label: "Submit",
+				},
+			],
+		},
+		{ incidentId: "1:c", lines: ["third"], actions: [] },
+	];
+	const button = (item: string, label: string) =>
+		`<button class="lc-station-action" type="button" data-live-request-action="handoff-${item}" data-live-request-id="0:a&lt;b">${label}</button>`;
+	const line = (text: string) =>
+		`<span class="lc-request-trail" data-live-shipment-outcome>${text}</span>`;
+	const block = (id: string, body: string) =>
+		`<p class="lc-request-arc" data-live-shipment-handoff="${id}"><strong>Recovered from the lost freighter.</strong>${body}</p>`;
+	const expected =
+		block(
+			"0:a&lt;b",
+			`${line("first")}${line("second")}${button("cargo", "Return &lt;it&gt;")}${button("recorder", "Submit")}`,
+		) + block("1:c", line("third"));
+	const shown = { ...view(lost), shipment: null, handoffs };
+	expect(boardBody(shown)).toContain(
+		`<p class="lc-request-message" role="status"></p>${expected}<p class="lc-request-intro">`,
+	);
+	expect(journalBody(shown)).toContain(expected);
+	expect(journalBody(shown)).not.toContain('data-live-request-empty="journal"');
+	expect(boardBody({ ...shown, handoffs: undefined })).not.toContain(
+		"Recovered",
+	);
+});

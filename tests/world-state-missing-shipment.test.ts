@@ -171,3 +171,22 @@ test("a loss on a visit that left from another berth saves and loads", () => {
 		lost.galaxies[0].missingShipment,
 	);
 });
+
+test("only a tonne already handed over is left out of the shortage", () => {
+	const row = bound().galaxies[0].missingShipment!.binding;
+	const due = Math.max(row.arrivalAtS, row.lossAtS);
+	const shortAfter = (state: "wreck" | "held" | "handed-over") => {
+		const world = structuredClone(advanceTo(bound(), row.lossAtS));
+		world.galaxies[0].missingShipment!.items.cargo.state = state;
+		return Object.values(advanceTo(world, due).galaxies[0].deficits)[0]?.goods[
+			row.good
+		];
+	};
+	const all = shortAfter("wreck")!;
+	expect(all).toBeGreaterThan(1);
+	expect(shortAfter("held")).toBe(all);
+	expect(shortAfter("handed-over")).toBeCloseTo(
+		(all * (row.tonnes - 1)) / row.tonnes,
+		6,
+	);
+});
