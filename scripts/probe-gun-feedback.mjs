@@ -156,10 +156,15 @@ const sample = () =>
 const settle = (ms) => page.waitForTimeout(ms);
 
 /** Press, hold for `holdMs`, sample; release, let the tracer lapse, sample. */
-const heldAndReleased = async (press, release, holdMs = 350) => {
+const heldAndReleased = async (press, release, holdMs = 350, minFrames = 0) => {
 	const before = await sample();
 	await press();
 	await settle(holdMs);
+	if (minFrames)
+		await page.waitForFunction(
+			(n) => window.__frameCount >= n,
+			before.frames + minFrames,
+		);
 	const held = await sample();
 	await release();
 	await settle(600);
@@ -174,6 +179,7 @@ const space = await heldAndReleased(
 	() => page.keyboard.down("Space"),
 	() => page.keyboard.up("Space"),
 	900,
+	18,
 );
 check(
 	"no tracer is drawn before the trigger is pulled",

@@ -108,3 +108,13 @@ view showed the ship at 1.9 km and −2° elevation in
 `built-courier-plan.png`. Returning forward reached 0.060 km/s.
 The run also logged a Three.js invalid bounding sphere in the world
 composer and missing favicon requests. The interaction assertions passed.
+
+The focused run passed 341 tests in 17 files, build, formatting, lint and
+launcher wiring. The gun-feedback probe now uses a lockable browser.
+The initial 900 ms sample produced five frames against a pacing bound
+of six. The rerun kept the bound and waited for at least 18 frames.
+All 11 checks passed, with nine sounds in 18 frames over 1.8 simulated
+seconds. Mouse capture produced zero tracer pixels and no additional
+shots. The next press produced 48 cyan pixels and two additional shots.
+These software runs shared the machine with Ranger and measure no
+hardware performance. The full suite was not run.
