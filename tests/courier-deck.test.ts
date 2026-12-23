@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { PerspectiveCamera, Raycaster, Vector3 } from "three";
 import { decodeShippedGlb } from "../scripts/lib/shipped-glb";
 import { dragInput } from "../src/courier-deck/hands";
-import { pages, step } from "../src/courier-deck/layout";
+import { pages, pageSize, step } from "../src/courier-deck/layout";
 import { Dashboard } from "../src/courier-deck/model";
 import { deckPose, pan, screenMatrix } from "../src/courier-deck/motion";
 import { Radar, type RadarData } from "../src/courier-deck/radar";
@@ -314,4 +314,16 @@ test("radar filters preserve selection and reset clears only plot settings", () 
 	expect(radar.tracking).toBe(false);
 	expect(shown()).toHaveLength(4);
 	expect(radar.plot(data).selected?.id).toBe("base");
+});
+
+test("a focused page has the proportions of its glass at every window size", async () => {
+	const model = await cabin;
+	for (const id of ["port", "starboard"]) {
+		const plane = model.getObjectByName(id)!.userData.plane;
+		const edge = (i: number) =>
+			new Vector3()
+				.fromArray(plane, i)
+				.distanceTo(new Vector3().fromArray(plane));
+		expect(pageSize.width / pageSize.height).toBeCloseTo(edge(3) / edge(6), 2);
+	}
 });

@@ -204,13 +204,13 @@ body[data-mfd="right"] #mfd-deck #starboard {
 	position: fixed;
 	top: 0;
 	left: 0;
-	width: 86vw;
-	height: 86vh;
+	width: var(--page-width);
+	height: var(--page-height);
 	overflow: hidden;
 	z-index: 5;
 	pointer-events: none;
 	font:
-		clamp(14px, 1.36vw, 24px) Menlo,
+		20px Menlo,
 		monospace;
 	color: #bbf6db;
 	text-transform: uppercase;
@@ -313,7 +313,7 @@ body[data-mfd="right"] #mfd-ui {
 }
 #mfd-ui svg {
 	width: 100%;
-	height: 32vh;
+	height: 304px;
 	display: block;
 	margin-bottom: 1em;
 }
@@ -324,13 +324,13 @@ body[data-mfd="right"] #mfd-ui {
 body[data-mfd] #live-cockpit .lc-panel[data-active="true"] {
 	box-sizing: border-box;
 	inset: 0 auto auto 0;
-	width: 86vw;
-	height: 86vh;
-	--deck-type: clamp(16px, 1.52vw, 28px);
+	width: var(--page-width);
+	height: var(--page-height);
+	--deck-type: 22px;
 	font:
 		var(--deck-type) / 1.35 Menlo,
 		monospace;
-	padding: 9vh 2vw;
+	padding: 86px 29px;
 	background: radial-gradient(ellipse, #08231e, #010b09 85%);
 	border: 3px solid #151c1b;
 	color: #c0f8df;
@@ -338,7 +338,7 @@ body[data-mfd] #live-cockpit .lc-panel[data-active="true"] {
 		0 0 0 5px #070706,
 		0 0 0 7px #56473c,
 		0 0 24px 14px #000a;
-	border-radius: 2vw;
+	border-radius: 29px;
 	overflow: hidden;
 }
 body[data-mfd] #live-cockpit .lc-panel :is(header, .lc-tabs),
@@ -346,7 +346,7 @@ body[data-mfd] .lc-director {
 	display: none !important;
 }
 body[data-mfd] .lc-panel .lc-panel-body {
-	max-height: 56vh;
+	max-height: 533px;
 	overflow: auto;
 	min-height: 0;
 }
@@ -404,7 +404,7 @@ body:has(#mfd-frame:not([hidden])) [data-photo-controls]:hover {
 	width: 100%;
 }
 body[data-mfd] #live-cockpit .lc-panel-body {
-	font-size: clamp(14px, 1.32vw, 23px);
+	font-size: 19px;
 }
 body[data-mfd] #live-cockpit .lc-panel-copy p {
 	font-size: inherit;
@@ -463,7 +463,7 @@ body:has(#mfd-frame:not([hidden])) #mfd-frame:has(#mfd-alerts:not(:empty)) {
 }
 #mfd-ui .status-log {
 	overflow: auto;
-	max-height: 51vh;
+	max-height: 485px;
 	align-self: center;
 }
 #ship-status div,
@@ -574,7 +574,7 @@ body[data-mfd] #live-cockpit .lc-controls-row {
 }
 
 body[data-mfd] #live-cockpit [data-live-journal] {
-	max-height: 54vh;
+	max-height: 514px;
 	overflow: auto;
 }
 body[data-mfd] #live-cockpit [data-live-sweep-region] {
@@ -650,7 +650,7 @@ body[data-mfd] #live-cockpit [data-live-sweep-action] {
 	align-items: flex-start;
 	justify-content: center;
 	gap: 1em;
-	padding-top: 3vh;
+	padding-top: 29px;
 	pointer-events: auto;
 	touch-action: none;
 	cursor: grab;
@@ -773,15 +773,15 @@ body[data-mfd] #live-cockpit .lc-panel .lc-nav-filters {
 	flex-wrap: wrap;
 }
 body[data-mfd] #live-cockpit .lc-panel .lc-nav-list {
-	max-height: 42vh;
+	max-height: 399px;
 }
 body[data-mfd] #live-cockpit .lc-panel:has([data-live-chart-body]) {
-	padding: 8.6vh 0;
+	padding: 82px 0;
 }
 body[data-mfd] #live-cockpit .lc-panel [data-live-chart-body] {
 	display: block;
 	position: absolute;
-	inset: 8.6vh 0;
+	inset: 82px 0;
 	max-height: none;
 	min-height: 0;
 	overflow: hidden;
@@ -803,7 +803,7 @@ body[data-mfd] #galaxy-map {
 }
 body[data-mfd] #galaxy-map [data-map-finder],
 body[data-mfd] #galaxy-map [data-map-finder] button {
-	font-size: clamp(13px, 1.25vw, 23px) !important;
+	font-size: 18px !important;
 }
 #mfd-frame #scopeTarget {
 	display: none;
@@ -828,4 +828,92 @@ body[data-mfd] #galaxy-map [data-map-finder] button {
 }
 #mfd-keys #radar4 {
 	font-size: 19px;
+}
+
+body:not([data-mfd]) #live-cockpit:has(.courier-station) {
+	z-index: 7;
+}
+body:has(#mfd-frame[data-radar], #flight-hands:not([hidden]))
+	#live-cockpit
+	.lc-station-console {
+	display: none !important;
+}
+.lc-station-console.courier-station {
+	inset: 2vh 0 auto;
+	margin-inline: auto;
+	width: min(1060px, 96vw);
+	height: max(320px, 60vh);
+	max-height: 96vh;
+	padding: 12px clamp(10px, 2vw, 28px);
+	background: linear-gradient(115deg, #0d2926f9, #040e12fa 78%);
+	border: 1px solid #548e86;
+	border-radius: 10px;
+	box-shadow:
+		0 0 0 5px #11181b,
+		0 0 0 7px #584e42,
+		0 12px 26px #000b;
+	color: #cef6ea;
+	font-size: clamp(12px, 1vw, 15px);
+	scrollbar-color: #4c857d #071716;
+}
+.lc-station-console.courier-station header {
+	align-items: center;
+	border-bottom: 0;
+	padding: 0;
+	justify-content: start;
+}
+.lc-station-console.courier-station
+	:is(h2, header small, .lc-station-commander, .lc-station-bid) {
+	color: #b7eddf;
+}
+.lc-station-console.courier-station
+	:is(
+		header small,
+		.lc-station-row,
+		.lc-station-action,
+		.lc-tab,
+		.lc-station-commander
+	) {
+	font-size: inherit;
+}
+.lc-station-console [data-station-launch] {
+	margin: 0 0 0 auto;
+	padding: 6px 14px;
+	color: #ffce84;
+	border-color: #c48a42;
+	border-radius: 4px;
+}
+.lc-station-console.courier-station .lc-tabs {
+	margin: 6px 0;
+	border-color: #37635d;
+	flex-wrap: wrap;
+}
+.lc-station-console.courier-station :is(.lc-station-action, .lc-tab) {
+	color: #abe3d6;
+	border-color: #437d73;
+	background: #0b2825;
+}
+.lc-station-console.courier-station
+	:is(.lc-tab[aria-selected="true"], button:enabled:hover) {
+	background: #ffca78;
+	color: #111810;
+}
+.lc-station-console.courier-station .lc-station-row {
+	border-color: #264740;
+}
+.courier-station .lc-station-market .lc-station-row {
+	min-width: 630px;
+	grid-template-columns: 1.7fr 1fr 1fr 1.3fr 0.7fr 8em;
+}
+.lc-station-console.courier-station .lc-station-head {
+	background: #102e2b;
+	color: #ffca78;
+	z-index: 1;
+}
+.lc-station-console.courier-station .lc-station-row[data-live-listed="false"] {
+	color: #829d9a;
+}
+.lc-station-console.courier-station
+	:is(.lc-station-market, .lc-outfitting, .lc-refinery) {
+	min-height: 120px;
 }
