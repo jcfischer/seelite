@@ -1,5 +1,6 @@
 export const GANTRY_APERTURE_M = 1175;
 const cranes = [-430, -40, 340];
+const POST_M = 0.32;
 type Point = [number, number, number];
 export const finishes = [
 	"pale-steel-1",
@@ -8,13 +9,13 @@ export const finishes = [
 	"machined-alloy",
 ] as const;
 export type Part = {
-	kind: "frame" | "brace" | "fitting";
+	kind: "frame" | "brace" | "fitting" | "rail" | "envelope";
 	at: Point;
 	size: Point;
 	finish: (typeof finishes)[number];
 	angle: number;
 };
-export function gantryMembers() {
+function gantryParts() {
 	const parts: Part[] = [];
 	function add(
 		kind: Part["kind"],
@@ -62,14 +63,20 @@ export function gantryMembers() {
 					add("fitting", [x + side * 16, y, center], [2, 2, step], 3);
 				add("fitting", [x + side * 20, 141, center], [7, 1.5, step], 1);
 				for (const y of [142.4, 143.3])
-					add("fitting", [x + side * 23, y, center], [0.28, 0.25, step], 2);
+					add("rail", [x + side * 23, y, center], [0.28, 0.25, step], 2);
 				for (let j = 0; j < 8; j++)
 					add(
-						"fitting",
+						"rail",
 						[x + side * 23, 142.5, z + (j * step) / 8],
-						[0.32, 2, 0.32],
+						[POST_M, 2, POST_M],
 						2,
 					);
+				add(
+					"envelope",
+					[x + side * 23, 142.5, center],
+					[0.7, 2, step + POST_M],
+					2,
+				);
 				if (i % 2 === 0) {
 					add("fitting", [x + side * 18, 148, z + 8], [5, 13, 10], 1);
 					add("fitting", [x + side * 21, 148, z + 8], [1.2, 10, 7.5], 2);
@@ -78,4 +85,14 @@ export function gantryMembers() {
 			}
 		}
 	return parts;
+}
+
+/** What the yard draws: every member, the thin handrail included. */
+export function gantryMembers() {
+	return gantryParts().filter((p) => p.kind !== "envelope");
+}
+
+/** What a ship collides with: the handrail as one 0.7 m envelope per bay, so the sweep keeps the yard's 0.7 m thinnest extent. */
+export function gantryCollisionMembers() {
+	return gantryParts().filter((p) => p.kind !== "rail");
 }

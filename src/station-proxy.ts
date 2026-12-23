@@ -70,7 +70,7 @@ import {
 } from "./refinery-pad-frame";
 import { OUTPOST_PROXIES, OUTPOST_PROXY_PACK } from "./outpost-proxies";
 import { REFINERY_PROXIES, REFINERY_PROXY_PACK } from "./refinery-proxies";
-import { GANTRY_APERTURE_M, gantryMembers } from "./gantry-members";
+import { GANTRY_APERTURE_M, gantryCollisionMembers } from "./gantry-members";
 import { SHIPYARD_PROXIES, SHIPYARD_PROXY_PACK } from "./shipyard-proxies";
 import {
 	type Bounds as GridBounds,
@@ -656,26 +656,28 @@ export function tradeProxyBoxes(form: keyof typeof TRADE_PROXIES): ProxyBox[] {
 function gantryBoxes(): ProxyBox[] {
 	const originZ =
 		STATION_GEOMETRY.shipyard.aperturePlaneKm - GANTRY_APERTURE_M / 1000;
-	return gantryMembers().map(({ at: [x, y, z], size: [dx, dy, dz], angle }) => {
-		const c = Math.cos(angle),
-			s = Math.sin(angle);
-		return {
-			kind: "box",
-			cx: x / 1000,
-			cy: y / 1000,
-			cz: z / 1000 + originZ,
-			hx: dx / 2000,
-			hy: dy / 2000,
-			hz: dz / 2000,
-			axes: angle
-				? [
-						{ x: 1, y: 0, z: 0 },
-						{ x: 0, y: c, z: s },
-						{ x: 0, y: -s, z: c },
-					]
-				: undefined,
-		};
-	});
+	return gantryCollisionMembers().map(
+		({ at: [x, y, z], size: [dx, dy, dz], angle }) => {
+			const c = Math.cos(angle),
+				s = Math.sin(angle);
+			return {
+				kind: "box",
+				cx: x / 1000,
+				cy: y / 1000,
+				cz: z / 1000 + originZ,
+				hx: dx / 2000,
+				hy: dy / 2000,
+				hz: dz / 2000,
+				axes: angle
+					? [
+							{ x: 1, y: 0, z: 0 },
+							{ x: 0, y: c, z: s },
+							{ x: 0, y: -s, z: c },
+						]
+					: undefined,
+			};
+		},
+	);
 }
 
 function authoredShipyardProxy(

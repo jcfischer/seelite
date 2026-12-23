@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { gantryMembers, type Part } from "../src/gantry-members";
+import {
+	gantryCollisionMembers,
+	gantryMembers,
+	type Part,
+} from "../src/gantry-members";
 
 const spans = [
 	[-430, -40],
@@ -42,7 +46,8 @@ test("each of the four trusses carries the same set of members", () => {
 			expect(tally(onSpan(side, span))).toEqual({
 				"frame/pale-steel-1": 4,
 				"frame/dark-structure": 7,
-				"fitting/service-ochre": 73,
+				"fitting/service-ochre": 13,
+				"rail/service-ochre": 60,
 				"fitting/machined-alloy": 15,
 				"fitting/dark-structure": 9,
 				"brace/pale-steel-1": 12,
@@ -142,7 +147,9 @@ test("the walkway runs outboard, carrying its handrail, posts and consoles", () 
 	for (const side of [-1, 1])
 		for (const [a, b] of spans) {
 			const step = (b - a) / 6;
-			const parts = onSpan(side, [a, b]).filter((p) => p.kind === "fitting");
+			const parts = onSpan(side, [a, b]).filter(
+				(p) => p.kind === "fitting" || p.kind === "rail",
+			);
 			const decks = parts
 				.filter((p) => p.size[1] === 1.5)
 				.sort((p, q) => p.at[2] - q.at[2]);
@@ -201,4 +208,30 @@ test("guide rails run along the outer chords above and below the truss", () => {
 				expect([130, 202]).toContain(g.at[1]);
 			}
 		}
+});
+
+test("collision swaps the thin handrail for 0.7 m envelopes, one per bay, that hold every rail and post", () => {
+	const collision = gantryCollisionMembers();
+	expect(collision.filter((p) => p.kind === "rail")).toHaveLength(0);
+	const kept = (p: Part) => p.kind !== "rail";
+	expect(
+		collision
+			.filter((p) => p.kind !== "envelope")
+			.map((p) => JSON.stringify(p)),
+	).toEqual(members.filter(kept).map((p) => JSON.stringify(p)));
+	expect(Math.min(...collision.flatMap((p) => p.size))).toBeGreaterThanOrEqual(
+		0.7,
+	);
+	const envelopes = collision.filter((p) => p.kind === "envelope");
+	expect(envelopes).toHaveLength(24);
+	for (const rail of members.filter((p) => p.kind === "rail")) {
+		const holders = envelopes.filter((e) =>
+			[0, 1, 2].every(
+				(k) =>
+					Math.abs(rail.at[k] - e.at[k]) + rail.size[k] / 2 <=
+					e.size[k] / 2 + 1e-9,
+			),
+		);
+		expect(holders.length).toBeGreaterThan(0);
+	}
 });
