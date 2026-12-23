@@ -205,8 +205,8 @@ map #1.
 - **Q4** What becomes of the Galactic Hyperdrive, which exists to change galaxy?
 - **Q5** Which finds make a wild system worth stopping in? §10 is the working
   answer; A1 tests it.
-- **Q13** Can a pilot change how the long arc (§10.6) ends, or only what happens
-  to the people caught in it?
+- **Q14** Does an island's fate move on without the pilot, or wait for them
+  (§10.7)?
 
 ## 10. What makes a pilot stop
 
@@ -334,6 +334,26 @@ five stages:
 - Neither presence is good or evil, and a pilot cannot enlist with either. D2
   still holds: they are indifferent to people, not to each other.
 - The choices are about people: whom to help, what to report, what to repair.
+
+### 10.7 Small nudges
+
+**Agreed (Q13):** a pilot cannot settle the conflict. They can influence what
+becomes of an island, and they change the galaxy only in small nudges.
+
+Proposed form:
+
+- An island that has gone silent leans toward one of three outcomes: it is
+  **reconnected**, it **learns to live without the network**, or it is
+  **abandoned**.
+- No screen offers that choice. Ordinary work moves the balance: parts delivered,
+  people carried out, a relay repaired, a report handed to one person rather than
+  another.
+- One job never decides it, and the pilot sees the effect in the world: traffic,
+  prices, lit or dark stations, what people say on the radio.
+- The outcome stays in that pilot's galaxy.
+- Each nudge is a small saved fact, in the manner of the sparse overlay in
+  `docs/specs/persistent-world-state.md`. An abandoned island must still leave
+  every pilot able to refuel and get away.
 
 The story stays optional, as #460 requires: a pilot who ignores all of it still
 has a complete sandbox.
