@@ -71,7 +71,7 @@ space around them with wild stars.
 - **Distance:** with island 1 in the centre and the others about 100 LY out, the
   gap from edge to edge is about 50 LY. That is at least 8 jumps in a 7 LY hull
   and at least 4 in a 16 LY hull, and more in practice because stars do not line
-  up. The 100 LY spacing is an illustration, not a decision.
+  up. The 100 LY spacing is an illustration; §12 has the chosen layout.
 - **Share:** the islands hold about 3% of all stars.
 
 Why this and not one continuous inhabited region:
@@ -198,8 +198,9 @@ map #1.
 
 - **Q1** Is the appeal of multiplayer *meeting* people, or *living in a galaxy
   others have touched*? The second needs only M1.
-- **Q2** Where do the islands sit, and how hard should the first crossing be? The
-  answer now also has to fit the network in §10.4.
+- **Q2** Where do the islands sit, and how hard should the first crossing be?
+  Answered in §12: a spiral, and the wider galaxy unfolds over time. The length of
+  the first crossing is still open.
 - **Q3** What do people on one island know about the others? (Why there are eight
   is answered in §10.4.)
 - **Q4** What becomes of the Galactic Hyperdrive, which exists to change galaxy?
@@ -413,3 +414,56 @@ Proposed, from rereading the prototype's script after that criticism:
 
 The same flight showed that the ships' sizes do not read against each other. That
 is #1572 on map #1.
+
+## 12. Where the islands sit
+
+From the discussion of Q2 on 2026-12-23.
+
+### 12.1 A spiral
+
+**Agreed (Q2a):** the islands lie on a spiral that winds outward from home, and
+the ninth point is its next step.
+
+Fewest jumps from edge to edge at 7 LY, on the 64k benchmark cluster of §2:
+
+| Layout | Home to the other seven | Home to the ninth point |
+|---|---|---|
+| Ring of eight, ninth in the centre | 13, 14, 27, 29, 37, 38, 41 | 16 |
+| Home in the centre, seven around it | 10 or 11 for each | 18 |
+| **Spiral** | 6, 6, 6, 16, 16, 19, 20 | 27 |
+
+Followed in order, the spiral's crossings take 6, 7, 9, 12, 14, 16 and 17 jumps,
+then 21 to the ninth point. This is one seed and a sketch that needs tuning. It
+ignores fuel, and it treats each island as a region of the benchmark cluster.
+
+- **It hides itself.** Home has three near neighbours, so the chart looks
+  irregular until the islands are linked in the right order.
+- **The artefacts give the order.** Each pulses toward the next (D3 in §10.4).
+- **The ninth point can be worked out** from the other eight.
+
+### 12.2 It unfolds
+
+**Agreed (Q2b):** the wider galaxy unfolds over time. A pilot explores the first
+cluster before even imagining that they can go further.
+
+Proposed form:
+
+- **U1 The cluster is the world.** A new game looks as it does today. The chart
+  ends at the rim, and nothing on it says that it ends.
+- **U2 Something does not fit.** Goods nobody nearby makes, an old log naming a
+  star that is not on the chart, a prospector at the rim who came from the wrong
+  direction.
+- **U3 The first step out.** A star beyond the rim can be charted and visited, and
+  the pilot comes home again.
+- **U4 The crossing.** Another island turns from a rumour into a destination.
+
+The stages follow what the pilot has done, not a calendar. Nothing is locked: a
+pilot who flies past the rim early simply finds stars there.
+
+The length of the first crossing is left open. It is easier to judge once a pilot
+has lived in the home cluster for a while; the spiral's first gap is 6 jumps.
+
+### 12.3 Left for later
+
+- **Q2c** Whether every player gets the same pattern matters only once there are
+  other players. It returns with M1.
