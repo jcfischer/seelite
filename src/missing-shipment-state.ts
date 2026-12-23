@@ -1,3 +1,4 @@
+import { parseIncidentMemory, type IncidentMemory } from "./incident-memory";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
 import { buildHaulerPlans } from "./inter-system-traffic";
@@ -26,6 +27,7 @@ export interface ShipmentObservation {
 }
 
 export interface MissingShipmentRow {
+	memory?: IncidentMemory;
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
 	phase: "scheduled" | "lost";
@@ -183,6 +185,7 @@ export function parseMissingShipment(
 		"resolvedAtS",
 		"claim",
 		"rescue",
+		"memory",
 	]);
 	const b = object(r.binding, [
 		"galaxy",
@@ -292,6 +295,7 @@ export function parseMissingShipment(
 		(done && !afterLoss(r.resolvedAtS))
 	)
 		return fail();
+	parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
 	return structuredClone(r) as MissingShipmentRow;
 }
 

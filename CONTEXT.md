@@ -250,6 +250,11 @@ _Avoid_: Inventory, cargo bay, hold contents (for the manifest)
 > **... and a sixth: a held opening** (#882). `OpeningRun.held`, `Game.holdOpening` and `?cinematic=held` hold the **Opening** at a named shot and shown second — see that entry's note, which is where the sense belongs because it is about a sequence standing still, not about carrying anything. Never cargo, a carrier, a launch, or a key being kept down.
 
 **Holdings**:
+Information sales belong to this owner too: a future paid sale must change the
+wallet and call `transferIncidentCopy` in one Holdings act, committed through
+SaveStore. `src/incident-memory.ts` records custody and buyer receipts, including
+the amount already paid; it does not authorize a payment or change credits.
+
 Everything a pilot owns that an act can move: the commander (credits, cargo,
 equipment, **Hyperspace tank**, hull), the Requests journal, the **Ladder** record with its
 purchase basis, and the pending ladder credit. `src/holdings.ts` owns what a
@@ -630,6 +635,10 @@ The bounded provenance unit for the latest related operational transitions at on
 _Avoid_: Full event log
 
 **Incident**:
+Scope note: `src/incident-memory.ts` uses the qualified names `IncidentMemory`,
+`IncidentFact` and `IncidentPromise` for missing-shipment knowledge bound to a
+voyage generation. That use does not name the offence-pricing unit below.
+
 The unit an offence is *priced* on: one strike on a carrier and the kill that ends that strike's repair, charged as the largest offence in it rather than as their sum — 15 then 25, 40 together, never 55. It is not a **Causal episode**, and the difference is not a matter of taste: the kill's `interrupt` closes the strike's episode and its `destroy` opens one that replaces `episodes[key]` wholesale, so a strike and the kill that follows are *two* episodes and the ledger keeps no memory of the first. What carries the charge instead is **the incident's own record**, and since #396 that is two places rather than one: the carrier's own row for a hull strike and a kill — `trafficPresence` says whether the ship is standing in its home berth, and the repair's `startedAt` is the clock the standing the strike was judged on derives from, standing being never saved — and `LegalStatus.assaulted` for the sustained-fire rung, which lands *before* that row has anything to say because the one transition an ordinary carrier gets from the player is H3c's `disable`, written by the strike. `docs/specs/civilian-combat.md` H9 owns the ruling and H6 why the second list is where it is. **Both are read inside one event since #633**, `legal.ts`'s `chargeOffence`: `Game` hands it raw facts — the carrier's instance and the strike's clock, which `traffic-engagement.ts`'s `strikeClock` reads off the row through `trafficPresence` — and the event derives the standing at both clocks, reads the assault list out of the world it was given, and charges the difference. `Game` names none of the steps. **No _Avoid_ line, deliberately:** the word to avoid naming this unit with is "episode", and **Causal episode** is canonical two lines above, so an alias line here would misfire on correct prose — as the one under **Transit lane** did.
 
 **Sustained fire**:

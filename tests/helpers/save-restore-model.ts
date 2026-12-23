@@ -236,7 +236,10 @@ const summarize = (record: SaveEnvelope): Summary => ({
 	...(record.world.galaxies.some((g) => g.missingShipment)
 		? {
 				shipment: JSON.stringify(
-					record.world.galaxies.map((g) => g.missingShipment?.items),
+					record.world.galaxies.map((g) => ({
+						items: g.missingShipment?.items,
+						memory: g.missingShipment?.memory,
+					})),
 				),
 			}
 		: {}),

@@ -1445,11 +1445,46 @@ try {
 				recorder: { partial: true, state: "wreck" },
 			},
 		};
+		const { rememberIncident } = await import("/src/incident-memory.ts");
+		save.world = rememberIncident(save.world, 0, {
+			facts: [
+				{
+					id: "fire",
+					source: "Mara",
+					knower: "Mara",
+					subject: "incoming fire; attacker unidentified",
+					atS: candidate.lossAtS,
+				},
+			],
+			copies: ["fire"],
+			contacts: [{ name: "Mara", fact: "fire", atS: save.world.gameTime }],
+			promises: [
+				{
+					id: "home",
+					kind: "passage",
+					subject: "Mara",
+					beneficiary: "Mara",
+					destination: "home station",
+					atS: save.world.gameTime,
+					status: "pending",
+				},
+			],
+			receipts: [],
+		});
+		const { shipmentHandoffs } = await import(
+			"/src/missing-shipment-handoff.ts"
+		);
+		const reports = shipmentHandoffs(
+			save.world,
+			null,
+			save.world.gameTime,
+		).flatMap((r) => r.lines);
 		const blob = g.save.serialize(save);
 		await g.save.backend.write(g.save.defaultSlot, "live", blob);
 		await g.save.backend.writeMeta({ active: g.save.defaultSlot });
 		return {
 			oldPlayable,
+			reports,
 			expected: parseSave(blob).world.galaxies[0].missingShipment,
 		};
 	});
@@ -1458,6 +1493,7 @@ try {
 	const shipmentReload = await metaPage.evaluate(() => ({
 		fault: window.__seelite.saveFault,
 		incident: window.__seelite.saveEnvelope().world.galaxies[0].missingShipment,
+		reports: window.__seelite.requestsView().handoffs.flatMap((r) => r.lines),
 	}));
 	check(
 		"an old commander without an incident remains playable",
@@ -1467,8 +1503,26 @@ try {
 		"the real save envelope reloads partial recovery from IndexedDB",
 		shipmentReload.fault === null &&
 			JSON.stringify(shipmentReload.incident) ===
-				JSON.stringify(shipment.expected),
+				JSON.stringify(shipment.expected) &&
+			JSON.stringify(shipmentReload.reports) ===
+				JSON.stringify(shipment.reports),
 		JSON.stringify(shipmentReload),
+	);
+	await metaPage.evaluate(() => {
+		window.__seelite.setHeadLook("left");
+		window.__seelite.updateCockpit();
+	});
+	await metaPage.locator('[data-live-left-tab="Journal"]').click();
+	const visibleReports = await metaPage
+		.locator('[data-live-panel="left"] [data-live-shipment-outcome]')
+		.allTextContents();
+	check(
+		"reloaded witness knowledge, pending passage and held items appear in the Journal",
+		JSON.stringify(visibleReports) === JSON.stringify(shipment.reports) &&
+			(await metaPage
+				.locator('[data-live-panel="left"] [data-live-shipment-handoff]')
+				.isVisible()),
+		JSON.stringify(visibleReports),
 	);
 	await metaPage.close();
 } finally {

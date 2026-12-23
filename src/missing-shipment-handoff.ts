@@ -1,3 +1,4 @@
+import { incidentMemoryLines, memoryIncidentId } from "./incident-memory";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { generateGalaxy, type SystemRecord } from "./galaxy";
@@ -43,7 +44,7 @@ export interface ShipmentHandoff {
 export const shipmentIncidentId = (
 	galaxy: number,
 	b: MissingShipmentRow["binding"],
-): string => `${galaxy}:${b.key}:${b.instance}:${b.voyage}`;
+): string => memoryIncidentId({ binding: { ...b, galaxy } });
 
 const stations = new Map<
 	string,
@@ -335,16 +336,18 @@ export function shipmentHandoffs(
 		const row = env.missingShipment;
 		if (
 			!row ||
-			SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
+			(!row.memory &&
+				SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck"))
 		)
 			return [];
 		const b = row.binding;
 		const refinery = stationAt(world.seed, galaxy, b.system, b.to).station!
 			.name;
 		const incidentId = shipmentIncidentId(galaxy, b);
-		const lines = SHIPMENT_ITEM_KEYS.map((item) =>
-			itemLine(world, row, item, refinery),
-		);
+		const lines = [
+			...SHIPMENT_ITEM_KEYS.map((item) => itemLine(world, row, item, refinery)),
+			...incidentMemoryLines(row),
+		];
 		if (row.resolvedAtS !== undefined)
 			lines.push("All three are handled. The incident is closed.");
 		const actions = port
