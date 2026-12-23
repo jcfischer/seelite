@@ -47,11 +47,6 @@ export interface ShipmentHandoff {
 	actions: ShipmentHandoffAction[];
 }
 
-export const shipmentIncidentId = (
-	galaxy: number,
-	b: MissingShipmentRow["binding"],
-): string => memoryIncidentId({ binding: { ...b, galaxy } });
-
 const stations = new Map<
 	string,
 	{ record: SystemRecord; station: Station | undefined }
@@ -212,7 +207,7 @@ function nextShipmentRescue(
 ): ShipmentTransfer | null {
 	for (let galaxy = 0; galaxy < world.galaxies.length; galaxy++)
 		for (const row of world.galaxies[galaxy].missingShipments) {
-			const incidentId = shipmentIncidentId(galaxy, row.binding);
+			const incidentId = memoryIncidentId(row);
 			const transfer: ShipmentTransfer = {
 				galaxy,
 				incidentId,
@@ -361,7 +356,7 @@ export function shipmentHandoffs(
 			const b = row.binding;
 			const refinery = stationAt(world.seed, galaxy, b.system, b.to).station!
 				.name;
-			const incidentId = shipmentIncidentId(galaxy, b);
+			const incidentId = memoryIncidentId(row);
 			const lines = [
 				...SHIPMENT_ITEM_KEYS.map((item) =>
 					itemLine(world, row, item, refinery),

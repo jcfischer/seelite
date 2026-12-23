@@ -32,6 +32,7 @@ import {
 	findShipment,
 	memoryIncidentId,
 	withShipment,
+	replaceShipment,
 } from "./missing-shipment-rows";
 import { oreGood } from "./ore-goods";
 import { trafficDestruction } from "./traffic-engagement";
@@ -1460,12 +1461,7 @@ export function identifyMissingShipment(
 				-MISSING_SHIPMENT_OBSERVATION_LIMIT,
 			),
 		};
-		return {
-			...env,
-			missingShipments: env.missingShipments.map((r) =>
-				r === row ? identified : r,
-			),
-		};
+		return replaceShipment(env, identified);
 	});
 }
 
@@ -1478,24 +1474,27 @@ export function recordShipmentClue(
 	clue: Required<ShipmentObservation>,
 	at: number,
 ): WorldState {
-	const row = findShipment(world.galaxies[galaxyIndex], incidentId);
-	const known = row?.observations.find((o) => o.channel === clue.channel);
-	if (
-		row?.phase !== "lost" ||
-		row.identifiedAtS !== undefined ||
-		(known && (clue.channel !== "sweep" || clue.atS <= known.atS))
-	)
-		return world;
-	const heard = {
-		...row,
-		observations: [...row.observations.filter((o) => o !== known), clue].slice(
-			-MISSING_SHIPMENT_OBSERVATION_LIMIT,
-		),
+	const edit = (env: GalaxyEnvelope): GalaxyEnvelope => {
+		const row = findShipment(env, incidentId);
+		const known = row?.observations.find((o) => o.channel === clue.channel);
+		if (
+			row?.phase !== "lost" ||
+			row.identifiedAtS !== undefined ||
+			(known && (clue.channel !== "sweep" || clue.atS <= known.atS))
+		)
+			return env;
+		const heard = {
+			...row,
+			observations: [
+				...row.observations.filter((o) => o !== known),
+				clue,
+			].slice(-MISSING_SHIPMENT_OBSERVATION_LIMIT),
+		};
+		return replaceShipment(env, heard);
 	};
-	return withEnvelope(world, galaxyIndex, at, (env) => ({
-		...env,
-		missingShipments: env.missingShipments.map((r) => (r === row ? heard : r)),
-	}));
+	if (edit(world.galaxies[galaxyIndex]) === world.galaxies[galaxyIndex])
+		return world;
+	return withEnvelope(world, galaxyIndex, at, edit);
 }
 
 export type ShipmentLossGuard = (

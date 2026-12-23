@@ -1,6 +1,9 @@
 import { openShipmentIn, memoryIncidentId } from "../src/missing-shipment-rows";
 import { expect, test } from "bun:test";
 import { fnv1a } from "../src/rng";
+import { generateGalaxy } from "../src/galaxy";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { generateContents } from "../src/system";
 import { applyHoldEvent, holdingsAfterDeath } from "../src/holdings";
 import { rememberIncident } from "../src/incident-memory";
 import { tetherPose } from "../src/derelict";
@@ -41,6 +44,7 @@ import {
 	advanceTo,
 	newWorld,
 	reserveMissingShipment,
+	recordShipmentClue,
 	type WorldState,
 } from "../src/world-state";
 import { carriers, incident } from "./helpers/shipment-incident";
@@ -356,14 +360,13 @@ test("memory belongs to the incident it names", () => {
 });
 
 test("four open incidents are refused by name", () => {
-	const rows = incidents.map((it) => rowFrom(it.lost));
 	const raw = saved(lost, (galaxy) => {
 		galaxy.missingShipments = advanceTo(
 			worldWith(incidents.map((it) => rowFrom(it.reserved))),
 			late,
 		).galaxies[0].missingShipments;
 	});
-	expect(rows).toHaveLength(4);
+	expect(raw.world.galaxies[0].missingShipments).toHaveLength(4);
 	expect(() => parseSave(raw)).toThrow(
 		"missing shipment: more than 3 incidents open in galaxy 0",
 	);
@@ -406,10 +409,45 @@ test("a single row beside a list is refused", () => {
 });
 
 test("a galaxy in play still gets one incident", () => {
-	const again = reserveMissingShipment(first.reserved, second.record, []);
+	const galaxy = generateGalaxy(SEED, 0);
+	const roster = buildHaulerPlans(galaxy, second.binding.system, (i) =>
+		generateContents(galaxy.systems[i]),
+	).map((p) => p.actor);
+	expect(second.binding.system).not.toBe(first.binding.system);
+	const eligible = reserveMissingShipment(
+		newWorld(SEED),
+		second.record,
+		roster,
+	);
+	expect(rowsOf(eligible)).toHaveLength(1);
+	expect(rowsOf(eligible)[0].binding).toEqual(second.binding);
+	const again = reserveMissingShipment(first.reserved, second.record, roster);
 	expect(again).toBe(first.reserved);
 	expect(rowsOf(first.reserved)).toHaveLength(1);
 });
+
+for (const channel of ["report", "relay", "sweep"] as const)
+	test(`a ${channel} clue survives settling its incident's shortage`, () => {
+		const before = advanceTo(worldWith(reserved), second.binding.lossAtS);
+		expect(rowsOf(before)[1].phase).toBe("lost");
+		expect(rowsOf(before)[1].marketAppliedAtS).toBeUndefined();
+		const clue = {
+			channel,
+			source: "own observation",
+			atS: second.due,
+			heardAtS: second.due,
+		};
+		const after = recordShipmentClue(before, 0, ids[1], clue, second.due);
+		const settled = advanceTo(before, second.due);
+		expect(rowsOf(after)[1].observations).toEqual([clue]);
+		expect(rowsOf(after)[1].marketAppliedAtS).toBe(second.due);
+		expect(after.galaxies[0].deficits).toEqual(settled.galaxies[0].deficits);
+		for (const i of [0, 2])
+			expect(rowsOf(after)[i]).toEqual(rowsOf(settled)[i]);
+		expect(recordShipmentClue(after, 0, ids[1], clue, second.due)).toEqual(
+			after,
+		);
+	});
 
 test("a system's open incident is found past a resolved one and another system's", () => {
 	const env = structuredClone(lost.galaxies[0]);

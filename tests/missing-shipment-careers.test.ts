@@ -11,6 +11,7 @@ import {
 import { carrierKey } from "../src/carrier-key";
 import {
 	shipmentReports,
+	type ShipmentInvestigationInput,
 	investigateShipment,
 } from "../src/missing-shipment-careers";
 import {
@@ -22,6 +23,9 @@ import { anchorFor } from "../src/missing-shipment-wreck";
 import { makeSystem } from "../src/sim";
 import { length } from "../src/vec3";
 import { carriers, incident } from "./helpers/shipment-incident";
+
+const reportOf = (i: ShipmentInvestigationInput) =>
+	shipmentReports(i)[0] ?? null;
 
 const it = incident(47, 2);
 const world = recordBeaconSweep(
@@ -67,7 +71,7 @@ for (const careers of [
 ] as Ladder[][]) {
 	test(`banked careers: ${careers.join(",") || "none"}`, () => {
 		const i = input(record(...careers));
-		const report = (shipmentReports(i)[0] ?? null)!;
+		const report = reportOf(i)!;
 		for (const c of ["trade", "exploration", "combat"] as const) {
 			expect(report.actions!.find((a) => a.career === c)!.enabled).toBe(
 				careers.includes(c) && c !== "combat",
@@ -87,18 +91,15 @@ test("pending credit cannot open actions until the production dock banks it", ()
 		),
 	};
 	const i = input(ladders);
-	expect(
-		(shipmentReports(i)[0] ?? null)!.actions!.every((a) => !a.enabled),
-	).toBe(true);
+	expect(reportOf(i)!.actions!.every((a) => !a.enabled)).toBe(true);
 	const banked = bankOnDock(ladders, pending, {
 		galaxyIndex: 0,
 		station: carrierKey(2, "trade"),
 		gameTime: world.gameTime,
 	});
 	expect(
-		(shipmentReports(input(banked))[0] ?? null)!.actions!.find(
-			(a) => a.career === "exploration",
-		)!.enabled,
+		reportOf(input(banked))!.actions!.find((a) => a.career === "exploration")!
+			.enabled,
 	).toBe(true);
 	const approached = withShipment({ identifiedAtS: world.gameTime });
 	for (const [r, enabled] of [
@@ -106,7 +107,7 @@ test("pending credit cannot open actions until the production dock banks it", ()
 		[banked, true],
 	] as const) {
 		const afterApproach = { ...input(r), world: approached };
-		const report = (shipmentReports(afterApproach)[0] ?? null)!;
+		const report = reportOf(afterApproach)!;
 		expect(
 			investigateShipment(afterApproach, "combat", report.incidentId!) !== null,
 		).toBe(enabled);
@@ -120,18 +121,10 @@ test("a stale incident cannot act", () => {
 test("trade falls back to the report origin, never live stock", () => {
 	const i = input(record("trade"));
 	expect(
-		investigateShipment(
-			i,
-			"trade",
-			(shipmentReports(i)[0] ?? null)!.incidentId!,
-		)!.text,
+		investigateShipment(i, "trade", reportOf(i)!.incidentId!)!.text,
 	).toContain(it.stationName(it.binding.from));
 	expect(
-		investigateShipment(
-			i,
-			"trade",
-			(shipmentReports(i)[0] ?? null)!.incidentId!,
-		)!.text,
+		investigateShipment(i, "trade", reportOf(i)!.incidentId!)!.text,
 	).toContain("No visited market quote");
 });
 test("trade origin uses the report source even when a sweep was heard first", () => {
@@ -142,11 +135,7 @@ test("trade origin uses the report source even when a sweep was heard first", ()
 		it.lost.gameTime,
 	);
 	const i = { ...input(record("trade")), world: reported };
-	const text = investigateShipment(
-		i,
-		"trade",
-		(shipmentReports(i)[0] ?? null)!.incidentId!,
-	)!.text;
+	const text = investigateShipment(i, "trade", reportOf(i)!.incidentId!)!.text;
 	expect(text).toContain(
 		`source: ${it.stationName(it.binding.to)} refinery report, 60s old`,
 	);
@@ -168,11 +157,7 @@ test("trade compares the most recent visited supplier with source and age", () =
 			},
 		],
 	};
-	const text = investigateShipment(
-		i,
-		"trade",
-		(shipmentReports(i)[0] ?? null)!.incidentId!,
-	)!.text;
+	const text = investigateShipment(i, "trade", reportOf(i)!.incidentId!)!.text;
 	expect(text).toContain("7 t");
 	expect(text).toContain("42 Cr");
 	expect(text).toContain("own docked market");
@@ -181,9 +166,9 @@ test("trade compares the most recent visited supplier with source and age", () =
 });
 test("exploration halves uncertainty, contains the wreck and grants no target", () => {
 	const i = input(record("exploration"));
-	const base = (shipmentReports(i)[0] ?? null)!.band!;
+	const base = reportOf(i)!.band!;
 	const selected = { ...i, selected: chosen("exploration") };
-	const got = (shipmentReports(selected)[0] ?? null)!;
+	const got = reportOf(selected)!;
 	expect(got.band!.hiKm - got.band!.loKm).toBe((base.hiKm - base.loKm) / 2);
 	const sys = makeSystem(it.record, it.binding.lossAtS);
 	const km = length(
@@ -201,11 +186,7 @@ test("exploration halves uncertainty, contains the wreck and grants no target", 
 test("combat after flown identification is inconclusive without recorded bearings", () => {
 	const approached = withShipment({ identifiedAtS: world.gameTime });
 	const i = { ...input(record("combat")), world: approached };
-	const result = investigateShipment(
-		i,
-		"combat",
-		(shipmentReports(i)[0] ?? null)!.incidentId!,
-	)!;
+	const result = investigateShipment(i, "combat", reportOf(i)!.incidentId!)!;
 	expect(result.text).toContain("Inconclusive");
 	expect(result.text).toContain("unidentified");
 });
@@ -216,7 +197,7 @@ test("interpretations stay optional and do not alter the incident, rewards or la
 		selected: chosen("trade", "exploration", "combat"),
 	};
 	const before = structuredClone(i);
-	const report = (shipmentReports(i)[0] ?? null)!;
+	const report = reportOf(i)!;
 	expect(report.actions!.filter((a) => a.text).map((a) => a.career)).toEqual([
 		"trade",
 		"exploration",
@@ -284,9 +265,8 @@ test("exact banked trade credit is authoritative over the legacy number", async 
 	const ladders = record("trade");
 	ladders.tradeExact = money.fromNumber(0);
 	expect(
-		(shipmentReports(input(ladders))[0] ?? null)!.actions!.find(
-			(a) => a.career === "trade",
-		)!.enabled,
+		reportOf(input(ladders))!.actions!.find((a) => a.career === "trade")!
+			.enabled,
 	).toBe(false);
 });
 
@@ -294,7 +274,7 @@ test("missing report, sweep, wrong system and resolved incidents refuse their ac
 	const all = record("trade", "exploration", "combat");
 	const sweepOnly = recordBeaconSweep(it.lost, 0, 2, it.lost.gameTime);
 	const sweepInput = { ...input(all), world: sweepOnly };
-	const sweepReport = (shipmentReports(sweepInput)[0] ?? null)!;
+	const sweepReport = reportOf(sweepInput)!;
 	expect(
 		investigateShipment(sweepInput, "trade", sweepReport.incidentId!),
 	).toBeNull();
@@ -310,13 +290,11 @@ test("missing report, sweep, wrong system and resolved incidents refuse their ac
 		investigateShipment(
 			reportOnly,
 			"exploration",
-			(shipmentReports(reportOnly)[0] ?? null)!.incidentId!,
+			reportOf(reportOnly)!.incidentId!,
 		),
 	).toBeNull();
 	const away = { ...input(all), system: 3 };
-	expect(
-		(shipmentReports(away)[0] ?? null)!.actions!.every((a) => !a.enabled),
-	).toBe(true);
+	expect(reportOf(away)!.actions!.every((a) => !a.enabled)).toBe(true);
 	const resolved = withShipment({ resolvedAtS: world.gameTime });
 	expect(
 		shipmentReports({ ...input(all), world: resolved })[0] ?? null,
@@ -327,33 +305,32 @@ test("missing report, sweep, wrong system and resolved incidents refuse their ac
 });
 
 test("report controls carry each career label, refusal and selected interpretation", () => {
-	expect((shipmentReports(input())[0] ?? null)!.actions).toMatchSnapshot();
+	expect(reportOf(input())!.actions).toMatchSnapshot();
 	expect(
-		(shipmentReports(input(record("trade", "exploration", "combat")))[0] ??
-			null)!.actions,
+		reportOf(input(record("trade", "exploration", "combat")))!.actions,
 	).toMatchSnapshot();
 	const selected = {
 		...input(record("trade", "exploration")),
 		selected: chosen("exploration"),
 	};
-	expect((shipmentReports(selected)[0] ?? null)!.actions).toMatchSnapshot();
-	expect((shipmentReports(input())[0] ?? null)!.incidentId).toBe(
+	expect(reportOf(selected)!.actions).toMatchSnapshot();
+	expect(reportOf(input())!.incidentId).toBe(
 		`0:${it.binding.key}:${it.binding.instance}:${it.binding.voyage}`,
 	);
 	const approached = withShipment({ identifiedAtS: world.gameTime });
 	expect(
-		(shipmentReports({
+		reportOf({
 			...input(record("trade", "exploration", "combat")),
 			world: approached,
 			selected: chosen("combat"),
-		})[0] ?? null)!.actions,
+		})!.actions,
 	).toMatchSnapshot();
 	const sweepOnly = recordBeaconSweep(it.lost, 0, 2, it.lost.gameTime);
 	expect(
-		(shipmentReports({
+		reportOf({
 			...input(record("exploration")),
 			world: sweepOnly,
-		})[0] ?? null)!.actions.find((a) => a.career === "exploration")!.enabled,
+		})!.actions.find((a) => a.career === "exploration")!.enabled,
 	).toBe(true);
 	const { newWorld } = require("../src/world-state");
 	expect(
@@ -369,7 +346,7 @@ test("a relay alone authorizes trade; quotes must describe this galaxy, good and
 		it.lost.gameTime,
 	);
 	const i = { ...input(record("trade")), world: relay };
-	const report = (shipmentReports(i)[0] ?? null)!;
+	const report = reportOf(i)!;
 	expect(investigateShipment(i, "trade", report.incidentId!)).not.toBeNull();
 	const source = relay.galaxies[0].missingShipments[0]!.observations.find(
 		(o) => o.channel === "relay",
@@ -439,11 +416,11 @@ for (const [seed, systemIndex] of [
 			world: swept,
 			system: systemIndex,
 		};
-		const base = (shipmentReports(i)[0] ?? null)!.band!;
-		const report = (shipmentReports({
+		const base = reportOf(i)!.band!;
+		const report = reportOf({
 			...i,
 			selected: new Map([[incidentIdOf(swept), ["exploration" as const]]]),
-		})[0] ?? null)!;
+		})!;
 		const sys = makeSystem(fixture.record, fixture.binding.lossAtS);
 		const anchor = anchorFor(
 			sys.bodies,
@@ -464,9 +441,8 @@ for (const [seed, systemIndex] of [
 
 test("a market comparison alone leaves beacon uncertainty unchanged", () => {
 	const i = input(record("trade", "exploration"));
-	const before = (shipmentReports(i)[0] ?? null)!;
-	const after = (shipmentReports({ ...i, selected: chosen("trade") })[0] ??
-		null)!;
+	const before = reportOf(i)!;
+	const after = reportOf({ ...i, selected: chosen("trade") })!;
 	expect(after.band).toEqual(before.band);
 	expect(after.region).toBe(before.region);
 });

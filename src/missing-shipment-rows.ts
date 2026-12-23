@@ -19,19 +19,27 @@ export const openShipmentIn = (env: Incidents, system: number) =>
 		(row) => row.binding.system === system && row.resolvedAtS === undefined,
 	);
 
+/** The envelope with the incident matching row's identity replaced. */
+export function replaceShipment<T extends Incidents>(
+	env: T,
+	row: MissingShipmentRow,
+): T {
+	const id = memoryIncidentId(row);
+	return {
+		...env,
+		missingShipments: env.missingShipments.map((old) =>
+			memoryIncidentId(old) === id ? row : old,
+		),
+	};
+}
+
 /** `world` with the incident that has `row`'s identity replaced by `row`. */
 export function withShipment(
 	world: WorldState,
 	galaxy: number,
 	row: MissingShipmentRow,
 ): WorldState {
-	const id = memoryIncidentId(row);
 	const galaxies = [...world.galaxies];
-	galaxies[galaxy] = {
-		...galaxies[galaxy],
-		missingShipments: galaxies[galaxy].missingShipments.map((old) =>
-			memoryIncidentId(old) === id ? row : old,
-		),
-	};
+	galaxies[galaxy] = replaceShipment(galaxies[galaxy], row);
 	return { ...world, galaxies };
 }
