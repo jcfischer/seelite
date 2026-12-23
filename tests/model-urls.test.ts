@@ -117,7 +117,7 @@ describe("models are served under hashed names (#834)", () => {
 		]);
 	});
 
-	test("a missing /assets/ file is a 404 page, not the front page cached for a year", () => {
+	test("/assets/ carries the 404 page Pages serves for a missing file there", () => {
 		expect(read("public/assets/404.html")).toContain(
 			"<title>Not found</title>",
 		);
