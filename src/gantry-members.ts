@@ -34,26 +34,25 @@ export function gantryMembers() {
 				span = b - a,
 				x = side * 290;
 			for (const y of [135, 198]) {
-				for (const offset of [-14, 14])
-					add("frame", [x + offset, y, mid], [6, 7, span], 0);
+				for (const chordX of [x - 14, x + 14])
+					add("frame", [chordX, y, mid], [6, 7, span], 0);
 				add("frame", [x, y, mid], [24, 4, span], 1);
 			}
 			const step = span / 6;
-			for (let i = 0; i <= 6; i++) {
+			for (let i = 0; i < 6; i++) {
 				const z = a + i * step;
-				if (i > 0 && i < 6) {
+				if (i > 0) {
 					add("frame", [x, 166.5, z], [32, 58, 4], 1);
 					for (const y of [137, 196])
 						add("fitting", [x, y, z], [37, 10, 11], 2);
 				}
-				if (i === 6) continue;
 				const center = z + step / 2;
 
-				for (const offset of [-13, 13]) {
+				for (const braceX of [x - 13, x + 13]) {
 					const rise = (i % 2 ? 1 : -1) * 58;
 					add(
 						"brace",
-						[x + offset, 166.5, center],
+						[braceX, 166.5, center],
 						[5, 6, Math.hypot(step, 58)],
 						0,
 						Math.atan2(-rise, step),
