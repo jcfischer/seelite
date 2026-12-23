@@ -254,7 +254,10 @@ export function shipmentLead(
 	const away = band && bandFrom(band, p.anchor);
 	const region = {
 		corridor: `Route corridor, ${p.from} to ${p.to}`,
-		segment: `Final approach to ${p.to}, ${away}`,
+		segment:
+			p.anchorId === b.to
+				? `Final approach to ${p.to}, ${away}`
+				: `Route segment, ${away}`,
 		beacon: `Damaged beacon area, ${away}`,
 	}[level];
 	const route = `${b.tonnes} t of ${b.good} from ${p.from} never arrived. Last route ${p.from} → ${p.to}.`;
