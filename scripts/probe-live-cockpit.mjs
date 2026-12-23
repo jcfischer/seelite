@@ -468,7 +468,8 @@ async function measureCabin(page, deck) {
 			};
 		}, quality);
 		check(
-			"Cabin quality and display visibility (timings informational) at " + quality,
+			"Cabin quality and display visibility (timings informational) at " +
+				quality,
 			result.quality === quality &&
 				result.deck === deck &&
 				(!deck || result.shown),
