@@ -1439,11 +1439,18 @@ try {
 	await lostPage.locator('[data-live-left-tab="Communications"]').click();
 	await lostPage.evaluate(() => window.__seelite.updateCockpit());
 	await lostPage
-		.locator(`${LEFT} [data-live-raider-log] li`, {
-			hasText: `relayed by ${relayed}`,
-		})
-		.first()
-		.waitFor({ timeout: 10000 })
+		.waitForFunction(
+			([left, text]) => {
+				window.__seelite.updateCockpit();
+				return (
+					document
+						.querySelector(`${left} [data-live-raider-log]`)
+						?.innerText.includes(text) ?? false
+				);
+			},
+			[LEFT, `relayed by ${relayed}`],
+			{ timeout: 10000 },
+		)
 		.catch(() => {});
 	check(
 		"Communications carries the relayed report",
