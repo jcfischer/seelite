@@ -2,8 +2,9 @@
 
 Author: Ivy · 2026-12-23
 Status: **proposal**, not a game contract. The principal liked the eight-islands
-layout (§3) on 2026-12-23. Everything else is a candidate until a node closes on
-it, and no constraint changes through this document.
+layout (§3) on 2026-12-23, and §10 marks what they agreed to in the discussion
+that followed. Everything is a candidate until a node closes on it, and no
+constraint changes through this document.
 
 Question: what follows, technically and for play, from replacing the eight
 separate galaxies with one galaxy of 64k or 256k stars that is mostly uncharted
@@ -182,8 +183,9 @@ without a renderer.
 
 ## 8. Order of work
 
-- **A1** Prototype one 20-jump expedition with about 200 wild systems. Continue
-  only if the principal wants to fly a second one.
+- **A1** Prototype one 20-jump expedition with about 200 wild systems: one trail,
+  about five roadside encounters and plenty of quiet (§10). Continue only if the
+  principal wants to fly a second one.
 - **A2** Build the 64k galaxy: settlement flag, routing, chart, save migration.
 - **A3** Record each discovery from the start as who, what and when, so that M1
   can be added without another migration.
@@ -196,8 +198,142 @@ map #1.
 
 - **Q1** Is the appeal of multiplayer *meeting* people, or *living in a galaxy
   others have touched*? The second needs only M1.
-- **Q2** Where do the islands sit, and how hard should the first crossing be?
-- **Q3** Why are there eight settlements, and what do people on one know about the
-  others?
+- **Q2** Where do the islands sit, and how hard should the first crossing be? The
+  answer now also has to fit the network in §10.4.
+- **Q3** What do people on one island know about the others? (Why there are eight
+  is answered in §10.4.)
 - **Q4** What becomes of the Galactic Hyperdrive, which exists to change galaxy?
-- **Q5** Which finds make a wild system worth stopping in?
+- **Q5** Which finds make a wild system worth stopping in? §10 is the working
+  answer; A1 tests it.
+- **Q13** Can a pilot change how the long arc (§10.6) ends, or only what happens
+  to the people caught in it?
+
+## 10. What makes a pilot stop
+
+From the discussion of Q5 on 2026-12-23. **Agreed** marks what the principal said
+yes to. The rest is Ivy's proposal.
+
+### 10.1 What pulls a pilot onward
+
+- **Agreed (Q6):** curiosity leads, and survival supplies the tension.
+- **Agreed (Q7):** hints are reliable. They are true but vague: a signal always
+  means something, though not always something good.
+- **The principal's evidence (Q8):** in GTA VI they stop for small, weird
+  situations, such as a lorry with protesters around it, a van stuck in mud, or a
+  car crash with someone shouting. They also enjoy strolling and looking. Calls
+  and messages drive the story, and leisure is rewarded too.
+
+What those situations share: they are already in progress, they have people in
+them, they are understood at a glance, and they can be passed by.
+
+### 10.2 Pacing
+
+- **P1 Story comes to the pilot.** Messages grow older with distance and finally
+  stop. Reaching a relay brings them all in at once.
+- **P2 Encounters cross the path.** Small, odd and optional. Many are complete in
+  two minutes; some lead somewhere.
+- **P3 Quiet is rewarded.** A beautiful place, music, and a chart entry or
+  postcard with the pilot's name, with nothing telling them to hurry.
+
+Cruise is too fast to notice anything through the canopy, so **radio is the
+roadside**: the pilot overhears a scrap of talk, a marker appears, and they drop
+out of cruise or carry on. Scooping fuel is the other natural moment.
+
+Candidate encounters: a hauler without the fuel to leave, venting heat beside a
+star; three ships around a fourth, arguing on open radio; fresh wreckage and a pod
+whose pilot insists it was no accident.
+
+Candidate finds: a lost ship with a log (**O7**), a trail that points to another
+star (**O8**), a refuge such as an old cache (**O9**), a rich field in a dangerous
+place (**O10**), a stranded pilot (**O11**) and an ancient object (**O12**). A1
+needs only O7, O8 and O9 beside its encounters. A find in about 1 system in 6 is a
+starting guess to test.
+
+### 10.3 Distance
+
+**Agreed (Q9):** the wild has no settlements but a few travellers, who thin out
+with distance.
+
+| Zone | Who is there | Alien presence |
+|---|---|---|
+| **Z1 Island rim** | Prospectors, smugglers, patrols | Rumours, and relics of doubtful origin for sale |
+| **Z2 Near wild** | A few travellers, fresh wrecks | A signal that matches no ship |
+| **Z3 Deep wild** | Rarely anyone, mostly old logs | Artefacts, some still working |
+| **Z4 The far dark** | Nobody | Things that react to the pilot |
+
+### 10.4 The hidden network
+
+**Agreed (Q10):** the eight islands sit on an old alien network. The first
+settlers found that long-range communication worked in those places and nowhere
+else, and never learned why. This builds on the premise in #338 that humanity may
+be using channels somebody else maintains.
+
+**Agreed (Q11):** the pattern has a ninth point with no settlement, and something
+is there.
+
+- A pilot who charts enough artefacts sees the lines on their own chart, and the
+  lines run through home. No cutscene states it.
+- Messages fade in the wild because the pilot is leaving the network. A place in
+  deep space where they return is a clue.
+- Island and artefact positions therefore have to be designed together.
+
+Proposed rules for everything alien:
+
+- **D1 Never explained.** A pilot can observe what an artefact does. The game
+  never says what it is for, and travellers' theories contradict each other.
+- **D2 The builders are indifferent.** They do not trade, fight or give missions.
+- **D3 Rules a pilot can learn.** For example, an artefact pulses toward the next
+  one. Nobody says so.
+
+### 10.5 Two mysteries that look like one
+
+**The principal's direction:** Rama is not the end of everything. It stands for
+something big and unexplainable. In the first *Alien* film the crew find a wrecked
+alien ship and a creature, and the realisation that these are different things
+comes only later. That structure is the inspiration; no franchise canon enters the
+game (#460).
+
+Proposed form:
+
+- There are **two separate alien presences**: the builders of the network, and
+  something else that came upon it.
+- **Agreed (Q12):** the second presence is still active, and rarely met. An
+  artefact that pulsed on the last visit is silent on the next, and nothing
+  explains it. It is never an ordinary enemy to shoot.
+- Pilots, travellers and the game's own chart labels treat every find as one kind
+  of thing, "relics".
+- The two follow **different rules**. Builder artefacts pulse toward the next one.
+  At some sites the pulse is cut off, and the damage follows its own pattern.
+- The evidence for two is present from the first finds, so a pilot who works it
+  out can go back over the chart and see that it was always there.
+- The game never announces it. The pilot can re-label finds on their own chart.
+- Rama may belong to either, or to neither. The ninth point need not be about
+  Rama.
+
+### 10.6 The long arc
+
+**The principal's direction:** *Babylon 5* is a second inspiration, for its
+planned five-year arc and for two old races whose conflict catches the younger
+ones in between. As with *Alien*, only the structure is borrowed (#460).
+
+Proposed form: one presence maintains the network and the other severs it. People
+live on the network, so they are in the way. A pilot's understanding moves through
+five stages:
+
+1. **Relics.** Old alien things are out there, and some are worth money.
+2. **A network.** The relics are connected, and home is on it.
+3. **Two presences.** Something is cutting the network.
+4. **Caught between.** An island loses its long-range communication. Prices,
+   traffic and jobs change, and people disagree about whether to restore it.
+5. **Neither side is ours.** The network was never built for people, and the
+   presence that cuts it may have a reason.
+
+- The stages follow what the pilot has found, not a calendar.
+- The large conflict reaches the pilot through ordinary work: a shortage, a
+  rescue, a courier run to an island that has gone quiet.
+- Neither presence is good or evil, and a pilot cannot enlist with either. D2
+  still holds: they are indifferent to people, not to each other.
+- The choices are about people: whom to help, what to report, what to repair.
+
+The story stays optional, as #460 requires: a pilot who ignores all of it still
+has a complete sandbox.
