@@ -180,6 +180,7 @@ export interface FirstDayPanel {
 }
 
 export interface LiveCockpitState {
+	courier?: boolean;
 	wreck?: WreckCue | null;
 	requests?: RequestsView;
 	firstDay?: FirstDayPanel;
@@ -588,7 +589,7 @@ function installStyle() {
 
 /** What the cockpit's markup is built from; a change rebuilds it, anything else is patched in place. */
 export function cockpitStructureKey(state: LiveCockpitState): string {
-	return `${state.rightTab === "Hold" ? JSON.stringify(state.hold) : ""}|${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${JSON.stringify(state.requests?.shipment ?? null)}|${JSON.stringify(state.requests?.handoffs ?? null)}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}|${state.ladders?.unseen}|${state.rungNotice ? JSON.stringify(state.rungNotice) : ""}`;
+	return `${state.rightTab === "Hold" ? JSON.stringify(state.hold) : ""}|${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${!!state.courier}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${JSON.stringify(state.requests?.shipment ?? null)}|${JSON.stringify(state.requests?.handoffs ?? null)}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}|${state.ladders?.unseen}|${state.rungNotice ? JSON.stringify(state.rungNotice) : ""}`;
 }
 
 /** The hold line above the station console's rows. */
@@ -808,7 +809,7 @@ export class LiveCockpit {
 			this.callbacks.onCancelLaunch();
 			return;
 		}
-		if (element.closest("[data-live-launch]")) {
+		if (element.closest("[data-live-launch], [data-station-launch]")) {
 			this.callbacks.onLaunch();
 			return;
 		}
@@ -862,6 +863,7 @@ export class LiveCockpit {
 		"[data-outfit-slot]",
 		"[data-outfit-candidate]:not(:disabled)",
 		"[data-live-launch]",
+		"[data-station-launch]",
 		"[data-live-launch-cancel]",
 		"[data-live-nav-kind]",
 		"[data-live-nav-target]:not(:disabled)",
@@ -900,9 +902,13 @@ export class LiveCockpit {
 
 	private focusElements(): HTMLElement[] {
 		const scope = this.focusScope();
-		return scope
-			? [...scope.querySelectorAll<HTMLElement>(LiveCockpit.FOCUSABLE)]
-			: [];
+		if (!scope) return [];
+		const actions = [
+			...scope.querySelectorAll<HTMLElement>(LiveCockpit.FOCUSABLE),
+		];
+		if (actions[0]?.hasAttribute("data-station-launch"))
+			actions.push(actions.shift()!);
+		return actions;
 	}
 
 	private focusIds(elements: readonly HTMLElement[]): string[] {
@@ -926,7 +932,8 @@ export class LiveCockpit {
 			return `station-action:${d.liveStationAction}:${d.liveStationName}`;
 		if (d.liveStationTab !== undefined)
 			return `station-tab:${d.liveStationTab}`;
-		if (d.liveLaunch !== undefined) return "launch";
+		if (d.stationLaunch !== undefined || d.liveLaunch !== undefined)
+			return "launch";
 		if (d.liveRightTab !== undefined) return `right-tab:${d.liveRightTab}`;
 		if (d.liveLeftTab !== undefined) return `left-tab:${d.liveLeftTab}`;
 		if (d.liveSweepAction !== undefined) return "sweep-action";
@@ -1406,7 +1413,7 @@ export class LiveCockpit {
 			state.dockPhase !== "docked"
 				? ""
 				: launchHoldNotice ||
-					(state.rightTab === "Flight"
+					(!state.courier && state.rightTab === "Flight"
 						? '<button class="lc-launch" type="button" data-live-launch>LAUNCH</button>'
 						: "");
 		return `<main class="lc-director" data-live-director><i class="lc-target-arrow" data-live-target-arrow aria-label="turn toward selected target">➤</i><strong>${targetName}</strong></main>${this.stationConsole(state)}${requestCue(state.requests)}<aside class="lc-relay-cue" data-live-relay-cue hidden></aside><aside class="lc-wreck-cue" data-live-wreck-cue hidden></aside><aside class="lc-panel" data-live-panel="left" data-active="${view.activePanel === "left"}"><header><h2>${state.leftTab.toUpperCase()}</h2><small>LOCAL · 24</small></header><nav class="lc-tabs" aria-label="left console tabs">${leftTabs}</nav><p class="lc-station-control lc-console-control" data-live-console-control hidden><b>STATION CONTROL</b> <span></span></p>${this.leftBody(state)}${launchHoldNotice}</aside><aside class="lc-panel" data-live-panel="right" data-active="${view.activePanel === "right"}"><header><h2>${state.rightTab.toUpperCase()}</h2><small>CMDR · SEELITE</small></header><nav class="lc-tabs" aria-label="right console tabs">${rightTabs}</nav>${this.rightBody(state)}${launch}</aside>`;
@@ -1465,7 +1472,7 @@ export class LiveCockpit {
 					capacityLy: stationConsole.fuelCapacityLy,
 				},
 			);
-		return `<section class="lc-station-console" data-live-station-console data-live-station-tab-active="${stationConsole.tab}"><header><h2>STATION</h2><small>${escapeHtml(stationConsole.label)}</small></header><nav class="lc-tabs" aria-label="station console tabs">${tabs}</nav>${state.rungNotice ? rungNoticeBody(state.rungNotice) : ""}${this.stationControl(state.firstDay?.stationLine ?? null)}${holdLine(stationConsole.hold)}${stationConsole.serviceNotice ? `<p class="lc-station-message" data-live-service-status role="status">${escapeHtml(stationConsole.serviceNotice)}</p>` : ""}${this.stationMessage(stationConsole.message)}${body}${this.launchHoldBlock(state)}<p class="lc-station-commander" data-live-commander>${this.commanderLine(stationConsole)}</p></section>`;
+		return `<section class="lc-station-console${state.courier ? " courier-station" : ""}" data-live-station-console data-live-station-tab-active="${stationConsole.tab}"><header><h2>STATION</h2><small>${escapeHtml(stationConsole.label)}</small>${state.courier && !state.launchHold ? '<button type="button" class="lc-launch" data-station-launch>LAUNCH</button>' : ""}</header><nav class="lc-tabs" aria-label="station console tabs">${tabs}</nav>${state.rungNotice ? rungNoticeBody(state.rungNotice) : ""}${this.stationControl(state.firstDay?.stationLine ?? null)}${holdLine(stationConsole.hold)}${stationConsole.serviceNotice ? `<p class="lc-station-message" data-live-service-status role="status">${escapeHtml(stationConsole.serviceNotice)}</p>` : ""}${this.stationMessage(stationConsole.message)}${body}${this.launchHoldBlock(state)}<p class="lc-station-commander" data-live-commander>${this.commanderLine(stationConsole)}</p></section>`;
 	}
 
 	private commanderLine(stationConsole: {
