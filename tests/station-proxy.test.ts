@@ -61,8 +61,10 @@ import {
 	proxyDistanceKm,
 	proxyListDistanceKm,
 	proxyReachKm,
+	shipyardProxyBoxes,
 	stationProxy,
 } from "../src/station-proxy";
+import { gantryCollisionMembers } from "../src/gantry-members";
 import {
 	FORMS_IN_PLAY,
 	FORMS_MEASURED,
@@ -592,4 +594,16 @@ describe("station proxy budget (collision.md §9.1.11)", () => {
 		expect(seen.size).toBeGreaterThan(1);
 		expect(reachesThree).toEqual([]);
 	});
+});
+
+test("only the Gantry yard collides with the crane truss", () => {
+	const gantry = shipyardProxyBoxes("a").yard;
+	const truss = gantry.slice(-gantryCollisionMembers().length);
+	const key = (b: (typeof gantry)[number]) => JSON.stringify(b);
+	const trussKeys = new Set(truss.map(key));
+	expect(trussKeys.size).toBeGreaterThan(0);
+	for (const form of ["b", "c"] as const) {
+		const yard = shipyardProxyBoxes(form).yard;
+		expect(yard.filter((b) => trussKeys.has(key(b)))).toHaveLength(0);
+	}
 });
