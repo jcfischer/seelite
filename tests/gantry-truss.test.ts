@@ -1,4 +1,12 @@
-import { GANTRY_APERTURE_M } from "../src/gantry-members";
+import {
+	GANTRY_APERTURE_M,
+	gantryCollisionMembers,
+} from "../src/gantry-members";
+import {
+	proxyContains,
+	shipyardProxyBoxes,
+	stationProxy,
+} from "../src/station-proxy";
 import { STATION_GEOMETRY } from "../src/station";
 import { expect, test } from "bun:test";
 import * as T from "three";
@@ -75,7 +83,6 @@ for (const form of SHIPYARD_FORMS)
 		},
 	);
 
-import { proxyContains, stationProxy } from "../src/station-proxy";
 test("Gantry midspan braces are solid but their apertures remain open", () => {
 	const offset =
 		GANTRY_APERTURE_M - STATION_GEOMETRY.shipyard.aperturePlaneKm * 1000;
@@ -94,5 +101,17 @@ test("Gantry midspan braces are solid but their apertures remain open", () => {
 				}
 			}
 		}
+	}
+});
+
+test("only the Gantry yard collides with the crane truss", () => {
+	const gantry = shipyardProxyBoxes("a").yard;
+	const truss = gantry.slice(-gantryCollisionMembers().length);
+	const key = (b: (typeof gantry)[number]) => JSON.stringify(b);
+	const trussKeys = new Set(truss.map(key));
+	expect(trussKeys.size).toBeGreaterThan(0);
+	for (const form of ["b", "c"] as const) {
+		const yard = shipyardProxyBoxes(form).yard;
+		expect(yard.filter((b) => trussKeys.has(key(b)))).toHaveLength(0);
 	}
 });
