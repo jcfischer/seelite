@@ -28,6 +28,10 @@ test("the first softkey on each side returns to that instrument", () => {
 		"Journal",
 	]);
 	for (const side of ["left", "right"] as const) {
+		for (const page of pages[side]) {
+			expect(page.label.length).toBeGreaterThan(0);
+			expect(pages[side].some((p) => p.title === page.next)).toBe(true);
+		}
 		expect(step(side, 0, -1, true)).toBe(6);
 		expect(step(side, 6, 1, true)).toBe(0);
 	}
@@ -76,7 +80,7 @@ test("compact status prioritizes active warnings and Systems retains every origi
 	expect(statusRows(readings, true)).toEqual([]);
 });
 const cabin = decodeShippedGlb("src/models/courier-deck.glb");
-test("the flight export retains moving controls, screen anchors and a clear eight-degree cone", async () => {
+test("the flight export retains moving controls, screen anchors and clear sightline samples through eight degrees", async () => {
 	const model = await cabin;
 	model.updateMatrixWorld(true);
 	for (const name of [
@@ -93,15 +97,16 @@ test("the flight export retains moving controls, screen anchors and a clear eigh
 		for (let i = 0; i < 7; i++)
 			expect(model.getObjectByName(side + i)).toBeDefined();
 	const ray = new Raycaster();
-	for (let a = 0; a < 360; a += 15) {
-		const theta = (a * Math.PI) / 180;
-		const r = Math.tan((8 * Math.PI) / 180);
-		ray.set(
-			new Vector3(),
-			new Vector3(r * Math.cos(theta), r * Math.sin(theta), -1).normalize(),
-		);
-		expect(ray.intersectObject(model)).toHaveLength(0);
-	}
+	for (const degrees of [0, 2, 4, 6, 8])
+		for (let a = 0; a < 360; a += degrees === 0 ? 360 : 7.5) {
+			const theta = (a * Math.PI) / 180;
+			const r = Math.tan((degrees * Math.PI) / 180);
+			ray.set(
+				new Vector3(),
+				new Vector3(r * Math.cos(theta), r * Math.sin(theta), -1).normalize(),
+			);
+			expect(ray.intersectObject(model)).toHaveLength(0);
+		}
 	ray.set(new Vector3(), new Vector3(0, 0.95, -4.58).normalize());
 	expect(ray.intersectObject(model).length).toBeGreaterThan(0);
 });

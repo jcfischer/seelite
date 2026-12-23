@@ -1,23 +1,29 @@
 import type { LeftTab, RightTab } from "../live-cockpit";
-type Page = { title: string; left?: LeftTab; right?: RightTab };
+type Page = {
+	title: string;
+	label: string;
+	next: string;
+	left?: LeftTab;
+	right?: RightTab;
+};
 export const pages: Record<"left" | "right", Page[]> = {
 	left: [
-		{ title: "Flight", right: "Flight" },
-		{ title: "Systems", right: "Flight" },
-		{ title: "Drive", right: "Drive" },
-		{ title: "Commander", right: "Commander" },
-		{ title: "Tuning", right: "Tuning" },
-		{ title: "Controls", right: "Controls" },
-		{ title: "Guide", left: "First day" },
+		{ title: "Flight", label: "FLT", next: "Systems", right: "Flight" },
+		{ title: "Systems", label: "SYS", next: "Flight", right: "Flight" },
+		{ title: "Drive", label: "DRV", next: "Tuning", right: "Drive" },
+		{ title: "Commander", label: "CMDR", next: "Flight", right: "Commander" },
+		{ title: "Tuning", label: "TUNE", next: "Drive", right: "Tuning" },
+		{ title: "Controls", label: "CTRL", next: "Guide", right: "Controls" },
+		{ title: "Guide", label: "HELP", next: "Controls", left: "First day" },
 	],
 	right: [
-		{ title: "Target", left: "Navigation" },
-		{ title: "Contacts", left: "Navigation" },
-		{ title: "Comms", left: "Communications" },
-		{ title: "Sweep", left: "Sweep" },
-		{ title: "Galaxy Map", left: "Galaxy Map" },
-		{ title: "Hold", right: "Hold" },
-		{ title: "Journal", left: "Journal" },
+		{ title: "Target", label: "TGT", next: "Contacts", left: "Navigation" },
+		{ title: "Contacts", label: "LIST", next: "Target", left: "Navigation" },
+		{ title: "Comms", label: "COMM", next: "Target", left: "Communications" },
+		{ title: "Sweep", label: "SWP", next: "Contacts", left: "Sweep" },
+		{ title: "Galaxy Map", label: "MAP", next: "Contacts", left: "Galaxy Map" },
+		{ title: "Hold", label: "HOLD", next: "Journal", right: "Hold" },
+		{ title: "Journal", label: "LOG", next: "Hold", left: "Journal" },
 	],
 };
 export function step(

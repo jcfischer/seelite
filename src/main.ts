@@ -5138,7 +5138,7 @@ class Game {
 			},
 			onLeftTab: (tab) => {
 				if (this.courierDeckActive && tab === "Galaxy Map") {
-					this.mfd!.open("right", 4);
+					this.mfd!.openPage("right", "Galaxy Map");
 					return;
 				}
 				this.leftTab = tab;
@@ -12679,7 +12679,7 @@ class Game {
 		const requests =
 			this.view === "cockpit" &&
 			(this.liveCockpit?.requestsSurfaceOpen() ||
-				(deck?.side && !(deck.side === "right" && deck.slot === 4)));
+				(deck?.side && deck.title !== "Galaxy Map"));
 		if (
 			requests &&
 			route.kind === "key" &&
@@ -12876,9 +12876,8 @@ class Game {
 			// Shift in it, so it does not move the throttle on the way in.
 			case "view.reference": {
 				if (this.courierDeckActive) {
-					if (this.mfd?.side === "left" && this.mfd.slot === 5)
-						this.mfd.open(null);
-					else this.mfd!.open("left", 5);
+					if (this.mfd?.title === "Controls") this.mfd.open(null);
+					else this.mfd!.openPage("left", "Controls");
 					return;
 				}
 				// #370 D3: the Controls tab, by head-look. `controlsKeyMove` owns the
@@ -20698,15 +20697,14 @@ class Game {
 		// whether a Local run is posted (#408). Station control's log is written
 		// here, once, before the panel reads it.
 		const requests = this.requestsView(dockContext, hold);
-		if (this.courierDeckActive) {
+		const sweep = this.systemSweepPanel();
+		if (this.courierDeckActive && this.mfd!.due(sweep.fitted)) {
 			const cells = this.floorCells();
 			const scan = this.scanReadout(target);
 			const cue = courseCue(this.courseCueState());
 			const eta = this.etaCache === null ? "CALC" : duration(this.etaCache);
 			const director =
-				this.mfd!.side === "right" && this.mfd!.slot === 0
-					? this.directorState()
-					: null;
+				this.mfd!.title === "Target" ? this.directorState() : null;
 			const berth =
 				target?.kind === "station"
 					? this.heldBerthAt(
@@ -20729,16 +20727,18 @@ class Game {
 				computer: this.dockingComputer.engaged,
 				used: hold.usedT,
 				capacity: hold.capacityT,
-				keys: [
-					boundNames(this.bindings, "view.headPort", onKeyboard)[0] ??
-						spoken(this.bindings, "view.headPort"),
-					boundNames(this.bindings, "view.headForward", onKeyboard)[0] ??
-						spoken(this.bindings, "view.headForward"),
-					boundNames(this.bindings, "view.headStarboard", onKeyboard)[0] ??
-						spoken(this.bindings, "view.headStarboard"),
-					boundNames(this.bindings, "view.radar", onKeyboard)[0] ??
-						spoken(this.bindings, "view.radar"),
-				],
+				keys: (
+					[
+						"view.headPort",
+						"view.headForward",
+						"view.headStarboard",
+						"view.radar",
+					] as const
+				).map(
+					(id) =>
+						boundNames(this.bindings, id, onKeyboard)[0] ??
+						spoken(this.bindings, id),
+				),
 				legal: this.legalStanding(),
 				velocity,
 				assist: floorCellValue(cells, "ASSIST"),
@@ -20768,7 +20768,7 @@ class Game {
 				fuel: "FUEL " + this.commander.fuelLy.toFixed(1) + " LY",
 				range: this.scannerRangeKm,
 				contacts: this.scannerContacts,
-				sweep: !!this.systemSweepPanel()?.fitted,
+				sweep: sweep.fitted,
 				direction: this.targetDirection(),
 				orientation: this.orientation,
 				system: this.world.system.record.name,
@@ -20781,7 +20781,7 @@ class Game {
 			dockPhase: this.dock.phase,
 			headLook: this.headLook,
 			leftTab: this.leftTab,
-			sweep: this.systemSweepPanel(),
+			sweep,
 			rightTab: this.rightTab,
 			navRows: this.navRows(),
 			navFilter: this.navFilter,

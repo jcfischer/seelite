@@ -136,7 +136,7 @@ and the loading fallback keep the original mapping above.
 | --- | --- |
 | Port summary and Flight | Speed, frame, inertial speed, assist, throttle, shield, hull, heat, weapons and hails. Flight separates fore and aft shields and shows energy. |
 | Centre | Scanner contacts, elevation stems, range, mode, spool or jump countdown and charge |
-| Starboard summary and Target | Name, designation, range, ETA, relative speed, berth, course, cargo and fuel. Target adds registry, standing, manifest and scan age when recorded. A local docking approach shows entry axis, corridor and roll. |
+| Starboard summary and Target | Name, designation, range, estimated arrival time, relative speed, berth, course, cargo and fuel. Target adds registry, standing, manifest and scan age when recorded. A local docking approach shows entry axis, corridor and roll. |
 | Persistent strip | Hull and ejection alarms, notices, missiles, ECM, clearance, combat, scoop, guidance and survey. Ore appears during mining or survey. |
 | Port → Systems | All active text sources including first-day help, ore, combat and drive state, plus separate shield banks, hull, energy and heat |
 

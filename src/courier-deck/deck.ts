@@ -78,12 +78,31 @@ export class CourierDeck {
 	private yaw = 0.44;
 	private part = 0;
 	private cursor = -1;
+	get title() {
+		return this.side ? pages[this.side][this.slot].title : null;
+	}
 	get ownsPanel() {
-		if (this.scoped) return true;
 		return (
-			!!this.side &&
-			(this.slot === 0 ||
-				(this.side === "left" && [1, 2, 4].includes(this.slot)))
+			this.scoped ||
+			["Flight", "Systems", "Drive", "Tuning", "Target"].includes(
+				this.title ?? "",
+			)
+		);
+	}
+	private slotOf(side: Side, title: string) {
+		const index = pages[side].findIndex((p) => p.title === title);
+		if (index < 0) throw new Error("Unknown cockpit page: " + title);
+		return index;
+	}
+	openPage(side: Side, title: string) {
+		this.open(side, this.slotOf(side, title));
+	}
+	due(sweep: boolean) {
+		return (
+			this.root.hidden ||
+			!this.last ||
+			sweep !== this.sweep ||
+			performance.now() - this.last >= 50
 		);
 	}
 	private controls() {
@@ -116,7 +135,7 @@ export class CourierDeck {
 	}
 	status(readings: Parameters<typeof writeStatus>[1], mining: boolean) {
 		writeStatus(html("mfd-alerts"), readings, true, mining);
-		if (this.side === "left" && this.slot === 1 && html("ship-status"))
+		if (this.title === "Systems" && html("ship-status"))
 			writeStatus(html("ship-status"), readings, false);
 	}
 	constructor(
@@ -136,14 +155,10 @@ export class CourierDeck {
 		this.keys = document.createElement("nav");
 		this.keys.id = "mfd-keys";
 		for (const side of ["left", "right"] as const) {
-			const short =
-				side === "left"
-					? ["FLT", "SYS", "DRV", "CMDR", "TUNE", "CTRL", "HELP"]
-					: ["TGT", "LIST", "COMM", "SWP", "MAP", "HOLD", "LOG"];
 			pages[side].forEach((page, i) => {
 				const b = document.createElement("button");
 				b.id = side + i;
-				b.textContent = short[i];
+				b.textContent = page.label;
 				b.setAttribute("aria-label", page.title);
 				b.onclick = () => this.open(side, i);
 				this.keys.append(b);
@@ -200,7 +215,8 @@ export class CourierDeck {
 				this.part = Number(btn.dataset.part);
 				return;
 			}
-			if (btn.hasAttribute("data-map")) return this.open("right", 4);
+			if (btn.hasAttribute("data-map"))
+				return this.openPage("right", "Galaxy Map");
 			if (!btn.hasAttribute("data-side") && !btn.hasAttribute("data-slot"))
 				return;
 			if (btn.dataset.side !== undefined)
@@ -326,11 +342,12 @@ export class CourierDeck {
 			this.pose(true);
 		}
 		if (this.sweep !== d.sweep || !this.last)
-			html("right3").toggleAttribute("disabled", !d.sweep);
+			html("right" + this.slotOf("right", "Sweep")).toggleAttribute(
+				"disabled",
+				!d.sweep,
+			);
 		this.sweep = d.sweep;
-		const t = performance.now();
-		if (this.last && t - this.last < 50) return;
-		this.last = t;
+		this.last = performance.now();
 		this.ui.querySelectorAll("header button").forEach((el, i) => {
 			const label = d.keys[i] + " · " + ["Port", "Forward", "Stbd"][i];
 			if (el.textContent !== label) el.textContent = label;
@@ -399,8 +416,8 @@ export class CourierDeck {
 			'#live-cockpit .lc-panel[data-active="true"] .lc-panel-body',
 		);
 		if (!panel) return;
-		const rail = panel.querySelector(".lc-rail");
-		if (title === "Contacts" && rail && panel.querySelector(".lc-nav-list")) {
+		const rail = panel.querySelector("[data-live-contacts-rail]");
+		if (title === "Contacts" && rail) {
 			let plot = rail.querySelector("svg");
 			if (!plot) {
 				plot = html("scope").cloneNode(true) as unknown as SVGSVGElement;
@@ -422,7 +439,7 @@ export class CourierDeck {
 			if (group.innerHTML !== html("tracks").innerHTML)
 				group.innerHTML = html("tracks").innerHTML;
 		}
-		if (title === "Hold" && panel.classList.contains("lc-hold-body")) {
+		if (title === "Hold" && panel.matches("[data-live-hold-body]")) {
 			let meter = panel.querySelector("meter");
 			if (!meter) {
 				meter = document.createElement("meter");
@@ -432,14 +449,15 @@ export class CourierDeck {
 			meter.max = d.capacity;
 			meter.value = d.used;
 		}
-		if (title === "Comms" && rail && panel.querySelector("[data-live-hails]")) {
-			const labels = rail.querySelectorAll("span");
-			labels[0].textContent = d.berth;
-			labels[2].textContent = d.legal;
+		if (title === "Comms") {
+			const berth = panel.querySelector("[data-live-berth-label]");
+			const standing = panel.querySelector("[data-live-standing-label]");
+			if (berth) berth.textContent = d.berth;
+			if (standing) standing.textContent = d.legal;
 		}
 		if (
 			title === "Controls" &&
-			panel.classList.contains("lc-controls") &&
+			panel.matches("[data-live-controls-body]") &&
 			!panel.querySelector(".deck-filter")
 		) {
 			const input = document.createElement("input");
@@ -508,10 +526,7 @@ export class CourierDeck {
 			this.ui.hidden = false;
 			this.ui.querySelector("strong")!.textContent =
 				pages[side][this.slot].title + " / " + (left ? "Ship" : "Operations");
-			const choice = [
-				[1, 0, 4, 0, 2, 6, 5],
-				[1, 0, 0, 1, 1, 6, 5],
-			][left ? 0 : 1][this.slot];
+			const choice = this.slotOf(side, pages[side][this.slot].next);
 			const btn = footer.querySelector("button")!;
 			btn.dataset.slot = String(choice);
 			btn.textContent = pages[side][choice].title + " ›";
@@ -579,62 +594,9 @@ export class CourierDeck {
 			this.decorate(title, d);
 			return;
 		}
-		if (title === "Systems") {
-			const c = d.condition;
-			html("ship-condition").textContent =
-				"FORE " +
-				pc(c.fore, c.shieldMax) +
-				" · AFT " +
-				pc(c.aft, c.shieldMax) +
-				" · HULL " +
-				v.hull +
-				" · BANK " +
-				pc(c.energy, c.energyMax) +
-				" · HEAT " +
-				v.heat;
-			const svg = article.querySelector("svg")!;
-			const key = this.yaw + "/" + this.part;
-			if (svg.dataset.pose !== key) {
-				svg.dataset.pose = key;
-				svg.innerHTML = courier(this.yaw, this.part);
-			}
-			article
-				.querySelectorAll("[data-part]")
-				.forEach((el, i) =>
-					el.setAttribute("aria-current", String(this.part === i)),
-				);
-			article.querySelector("[data-part-value]")!.textContent = [
-				d.regime + " · " + d.charge,
-				d.weapon + " · HEAT " + d.heat,
-				v.speed + " · ASSIST " + d.assist,
-				"HULL " + v.hull + " · SHIELD " + v.shield,
-			][this.part];
-			return;
-		}
-		if (title === "Drive" || title === "Tuning") {
-			const values = dialValues(d.params);
-			const data =
-				title === "Drive"
-					? [
-							d.regime,
-							d.charge,
-							d.fuel,
-							d.course,
-							values[1],
-							values[2],
-							values[5],
-						]
-					: values;
-			article.querySelectorAll("output").forEach((el, i) => {
-				if (el.value !== data[i]) el.value = data[i];
-			});
-			const line = article.querySelector("polyline");
-			if (line && line.dataset.params !== values.join()) {
-				line.dataset.params = values.join();
-				line.setAttribute("points", curve(d.params));
-			}
-			return;
-		}
+		if (title === "Systems") return this.renderSystems(article, d, v);
+		if (title === "Drive" || title === "Tuning")
+			return this.renderDrive(article, d, title);
 		if (!left) {
 			const scan = d.scan;
 			const info = html("scan-data");
@@ -722,6 +684,64 @@ export class CourierDeck {
 			article.querySelector("center")!.textContent = dir
 				? angle.toFixed(1) + (a ? "° TO ENTRY AXIS" : "° OFF NOSE")
 				: "SELECT CONTACT";
+		}
+	}
+	private renderSystems(
+		article: HTMLElement,
+		d: Reading,
+		v: Record<string, string>,
+	) {
+		const c = d.condition;
+		html("ship-condition").textContent =
+			"FORE " +
+			pc(c.fore, c.shieldMax) +
+			" · AFT " +
+			pc(c.aft, c.shieldMax) +
+			" · HULL " +
+			v.hull +
+			" · BANK " +
+			pc(c.energy, c.energyMax) +
+			" · HEAT " +
+			v.heat;
+		const svg = article.querySelector("svg")!;
+		const key = this.yaw + "/" + this.part;
+		if (svg.dataset.pose !== key) {
+			svg.dataset.pose = key;
+			svg.innerHTML = courier(this.yaw, this.part);
+		}
+		article
+			.querySelectorAll("[data-part]")
+			.forEach((el, i) =>
+				el.setAttribute("aria-current", String(this.part === i)),
+			);
+		article.querySelector("[data-part-value]")!.textContent = [
+			d.regime + " · " + d.charge,
+			d.weapon + " · HEAT " + d.heat,
+			v.speed + " · ASSIST " + d.assist,
+			"HULL " + v.hull + " · SHIELD " + v.shield,
+		][this.part];
+	}
+	private renderDrive(article: HTMLElement, d: Reading, title: string) {
+		const values = dialValues(d.params);
+		const data =
+			title === "Drive"
+				? [
+						d.regime,
+						d.charge,
+						d.fuel,
+						d.course,
+						values[1],
+						values[2],
+						values[5],
+					]
+				: values;
+		article.querySelectorAll("output").forEach((el, i) => {
+			if (el.value !== data[i]) el.value = data[i];
+		});
+		const line = article.querySelector("polyline");
+		if (line && line.dataset.params !== values.join()) {
+			line.dataset.params = values.join();
+			line.setAttribute("points", curve(d.params));
 		}
 	}
 }

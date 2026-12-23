@@ -44,8 +44,19 @@ displays and the new canopy. Clicking SYS and LIST selected Systems and Contacts
 and moved the key light. The forward throttle check reached 0.060 km/s.
 The previous flat deck’s screenshots and test results are historical only.
 
-Hardware frame cost, real-save docking and launch, combat, physical gamepad
-review, Sage and final PR smoke still require verification before merge.
+A 1280 × 760 SwiftShader run of the Courier checks in the live cockpit probe
+opened Systems with a simulated standard gamepad, selected LIST and MAP,
+returned by gamepad, changed radar range without firing and restored full
+range. The starboard controls requested clearance and engaged the docking
+computer. It docked at station-trade, saved without faults, reopened there
+after reload and launched back to flight with the deck visible.
+
+With 20 warm-up frames and 60 samples per setting, median and p95 frame
+intervals in milliseconds were 124.7 / 143.1 at low and 252.8 / 305.1 at
+high during loading, then 118.5 / 132.6 and 241.5 / 272.8 with the deck.
+These software timings measure frame pacing under load. They cannot isolate
+GPU cost. The final hardware smoke run (including combat and both quality
+levels) and Sage reports belong on PR #1552. No physical pad was tested.
 
 ## Integrated controls
 

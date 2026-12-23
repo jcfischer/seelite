@@ -326,7 +326,11 @@ body[data-mfd] #live-cockpit .lc-panel[data-active="true"] {
 	inset: 0 auto auto 0;
 	width: 86vw;
 	height: 86vh;
-	padding: calc(9vh + 10px) 2.5vw calc(9vh + 10px);
+	--deck-type: clamp(16px, 1.52vw, 28px);
+	font:
+		var(--deck-type) / 1.35 Menlo,
+		monospace;
+	padding: 9vh 2vw;
 	background: radial-gradient(ellipse, #08231e, #010b09 85%);
 	border: 3px solid #151c1b;
 	color: #c0f8df;
@@ -349,9 +353,7 @@ body[data-mfd] .lc-panel .lc-panel-body {
 body[data-mfd] .lc-panel .lc-panel-copy {
 	padding-top: 1em;
 }
-body[data-mfd] .lc-panel .lc-nav-list {
-	max-height: 37vh;
-}
+
 body[data-mfd] .lc-panel .lc-nav-list button {
 	color: #b9ffe6;
 }
@@ -639,9 +641,7 @@ body[data-mfd] #live-cockpit [data-live-sweep-action] {
 #mfd-keys button:active {
 	box-shadow: inset 0 0 30px black;
 }
-body[data-mfd] #scope {
-	pointer-events: none;
-}
+
 #flight-hands:not([hidden]) {
 	position: absolute;
 	inset: 0;
@@ -680,13 +680,6 @@ body[data-mfd] #mfd-frame #scope {
 	pointer-events: none;
 }
 
-body[data-mfd] #live-cockpit .lc-panel[data-active="true"] {
-	--deck-type: clamp(16px, 1.52vw, 28px);
-	font:
-		var(--deck-type) / 1.35 Menlo,
-		monospace;
-	padding: 9vh 2vw;
-}
 body[data-mfd] #live-cockpit .lc-panel .lc-panel-body {
 	font: inherit;
 	max-height: 100%;
