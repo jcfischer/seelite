@@ -26,15 +26,14 @@ export const pages: Record<"left" | "right", Page[]> = {
 		{ title: "Journal", label: "LOG", next: "Hold", left: "Journal" },
 	],
 };
-/** The prototype's console page, added once and only under `?expedition`. */
+/** Under `?expedition` the prototype's log takes the Journal's key: the deck model has seven key planes a side. */
 export function addExpeditionPage(): void {
-	if (pages.right.some((page) => page.title === "Expedition")) return;
-	pages.right.unshift({
-		title: "Expedition",
-		label: "EXP",
-		next: "Target",
-		left: "Expedition",
-	});
+	for (const page of pages.right) {
+		if (page.next === "Journal") page.next = "Expedition";
+		if (page.title !== "Journal") continue;
+		page.title = "Expedition";
+		page.left = "Expedition";
+	}
 }
 export function step(
 	side: keyof typeof pages,

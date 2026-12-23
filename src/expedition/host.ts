@@ -366,7 +366,9 @@ export class ExpeditionHost {
 		const charting = this.run.charting();
 		if (charting !== null) return `CHARTING ${Math.floor(charting * 100)}%`;
 		const action = this.run.action(facts);
-		return action ? actionText(action) : "";
+		if (!action) return "";
+		if (action.kind === "chart" && this.run.caption()) return "";
+		return actionText(action);
 	}
 
 	draw(ctx: CanvasRenderingContext2D, w: number, h: number): void {
@@ -426,6 +428,7 @@ export class ExpeditionHost {
 				isWild(this.port.record().index)
 					? `${state.jumps} jumps out · ${state.charted.filter((c) => c.by === "pilot").length} stars with your name`
 					: "The course is set from the glass: 9 when it is offered.",
+				"Fuel: cruise past a warm star, closer than two of its radii and not into it. The scoop fills on the way by.",
 			],
 			sections: [
 				{ title: "WHAT THEY LEFT", entries: of("log") },

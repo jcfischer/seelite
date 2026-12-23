@@ -22671,12 +22671,8 @@ class Game {
 	expedition: ExpeditionHost | null = null;
 
 	outfitExpedition(): void {
-		this.commander = {
-			...this.commander,
-			loadout: expeditionLoadout(),
-			credits: 0,
-		};
-		this.commander = withAccount(this.commander, accountOf(this.commander));
+		const loadout = expeditionLoadout();
+		this.commander = { ...this.commander, loadout };
 		this.condition = this.flownFullCondition();
 		this.fuelLy = this.fuelCapacityLy;
 	}

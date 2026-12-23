@@ -1,4 +1,4 @@
-/** Boots the expedition flag and flies the trail through the live step: https://github.com/jcfischer/seelite/issues/1568 */
+/** Boots the expedition flag and flies the trail through the live step. A default-layout probe (#381 D11): https://github.com/jcfischer/seelite/issues/1568 */
 import { mkdirSync } from "node:fs";
 import {
 	bootedGame,
@@ -20,10 +20,17 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 watch(page);
-page.on("pageerror", (e) => console.log(`stack ${e.stack}`));
+await page.addInitScript(() => {
+	window.addEventListener("error", (e) =>
+		console.error(`uncaught ${e.error?.stack}`),
+	);
+	window.addEventListener("unhandledrejection", (e) =>
+		console.error(`unhandled ${e.reason?.stack}`),
+	);
+});
 const errors = [];
 page.on("console", (m) => {
-	if (m.type() === "error") errors.push(m.text().slice(0, 300));
+	if (m.type() === "error") errors.push(m.text().slice(0, 1200));
 });
 
 const shoot = async (name) => {
