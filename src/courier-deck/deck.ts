@@ -16,7 +16,7 @@ import frame from "./deck.html?raw";
 import type { Dashboard } from "./model";
 import style from "./deck.css?inline";
 import { COCKPIT_FOV_DEG } from "../settings";
-import { pages, step } from "./layout";
+import { pages, pageSize, step } from "./layout";
 import { Radar, radarKeys, type RadarData } from "./radar";
 import type { ShipCondition } from "../ship-condition";
 import { intoCameraFrame, type Quat } from "../hud";
@@ -31,6 +31,8 @@ type Reading = RadarData & {
 	capacity: number;
 	scan: ScanConsoleReadout | null;
 	station: boolean;
+	docked: boolean;
+	held: boolean;
 	fitted: boolean;
 	approach: DirectorState | null;
 	computer: boolean;
@@ -80,6 +82,9 @@ export class CourierDeck {
 	private cursor = -1;
 	get title() {
 		return this.side ? pages[this.side][this.slot].title : null;
+	}
+	get hidden() {
+		return this.root.hidden;
 	}
 	get ownsPanel() {
 		return (
@@ -145,6 +150,8 @@ export class CourierDeck {
 		pick: (id: string) => void,
 	) {
 		this.select = select;
+		document.body.style.setProperty("--page-width", pageSize.width + "px");
+		document.body.style.setProperty("--page-height", pageSize.height + "px");
 		const sheet = document.createElement("style");
 		sheet.textContent = style;
 		document.head.append(sheet);
@@ -288,8 +295,8 @@ export class CourierDeck {
 			this.dashboard.place(
 				document.body,
 				this.side === "left" ? "port" : "starboard",
-				innerWidth * 0.86,
-				innerHeight * 0.86,
+				pageSize.width,
+				pageSize.height,
 			);
 		for (const key of this.keys.children)
 			this.dashboard.place(key, key.id, 100, 76);
@@ -329,6 +336,7 @@ export class CourierDeck {
 		if (this.root.hidden) return;
 		this.root.hidden = true;
 		this.ui.hidden = true;
+		this.ui.querySelector("article")!.replaceChildren();
 		this.stow();
 		this.side = null;
 		this.rendered = "";
@@ -512,6 +520,7 @@ export class CourierDeck {
 				delete document.body.dataset.mfd;
 				delete document.body.dataset.mfdPrimary;
 				this.ui.hidden = true;
+				this.ui.querySelector("article")!.replaceChildren();
 			}
 			return;
 		}
@@ -531,6 +540,7 @@ export class CourierDeck {
 			btn.dataset.slot = String(choice);
 			btn.textContent = pages[side][choice].title + " ›";
 			article.hidden = !primary;
+			if (!primary) article.replaceChildren();
 			article.scrollTop = 0;
 			if (primary && this.slot !== 0) article.innerHTML = instrumentPage(title);
 			else if (primary) {
@@ -573,7 +583,8 @@ export class CourierDeck {
 									" " +
 									action("dock.clearance", "Clearance") +
 									" " +
-									action("dock.computer", "Dock"),
+									action("dock.computer", "Dock") +
+									' <button data-command="dock.launch">Launch</button>',
 					);
 				if (!left)
 					article
@@ -612,11 +623,18 @@ export class CourierDeck {
 			const dock = article.querySelector<HTMLButtonElement>(
 				'[data-command="dock.computer"]',
 			)!;
-			dock.hidden = (!d.station || !d.fitted) && !d.computer;
+			dock.hidden = d.docked || ((!d.station || !d.fitted) && !d.computer);
+			const launch = article.querySelector<HTMLButtonElement>(
+				'[data-command="dock.launch"]',
+			)!;
+			launch.hidden = !d.docked;
+			launch.toggleAttribute("data-live-launch", d.docked && !d.held);
+			launch.disabled = d.held;
+			launch.textContent = d.held ? "Launch held" : "Launch";
 			dock.textContent = d.computer ? "Disengage" : "Auto dock";
 			article.querySelector<HTMLButtonElement>(
 				'[data-command="dock.clearance"]',
-			)!.hidden = !d.station;
+			)!.hidden = d.docked || !d.station;
 		}
 
 		article.querySelector("small")!.textContent = left ? v.flabel : v.kind;

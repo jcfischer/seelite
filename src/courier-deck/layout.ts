@@ -38,3 +38,5 @@ export function step(
 		return (next + delta + bank.length) % bank.length;
 	return next;
 }
+
+export const pageSize = { width: 1240, height: 818 } as const;

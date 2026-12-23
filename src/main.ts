@@ -2770,9 +2770,11 @@ class Game {
 			!this.cabinHidden &&
 			!this.photoMode &&
 			!this.deathSequence &&
-			this.dock.phase !== "docked" &&
 			!this.openingActive
 		);
+	}
+	private faceCourierForward() {
+		if (this.flownHull === "courier") this.setHeadLook("forward");
 	}
 	private turnMfd(side: "left" | "right") {
 		if (this.courierDeckActive) this.mfd!.open(side);
@@ -14935,7 +14937,10 @@ class Game {
 		// caller's comment names what runs rather than implying the rest — it
 		// was missing, and nothing failed.
 		this.stepDockingProtocol();
-		if (wasArriving && this.dock.phase === "docked") this.sayScoopNotice();
+		if (wasArriving && this.dock.phase === "docked") {
+			this.faceCourierForward();
+			this.sayScoopNotice();
+		}
 		if (!out.ship) return;
 		this.world.ship.pos = out.ship.pos;
 		this.world.ship.vel = out.ship.vel;
@@ -14998,6 +15003,7 @@ class Game {
 			LAUNCH_CLEAR_HULL_LENGTHS * this.flownEnvelope.lengthKm,
 		);
 		if (this.dock.phase === "launching") {
+			this.faceCourierForward();
 			this.armedFireGroup.reset();
 			// The console is gone; its last refusal goes with it, or the next
 			// dock opens on a sentence about a station the ship has left (#443).
@@ -15200,6 +15206,7 @@ class Game {
 		if (!canSkipTraversal(this.dock)) return false;
 		const stationId = this.dock.stationId;
 		this.dock = skipTraversal(this.dock, this.world.gameTime);
+		if (this.dock.phase === "docked") this.faceCourierForward();
 		if (stationId) this.closePlayerTrafficEvent(stationId, "lane");
 		this.sayScoopNotice();
 		return true;
@@ -20672,6 +20679,8 @@ class Game {
 	}
 	private updateCockpit() {
 		if (this.mfd && !this.courierDeckActive) this.mfd.hide();
+		if (this.courierDeckActive && this.mfd!.hidden) this.headLook = "forward";
+
 		if (this.deathSequence) {
 			this.liveCockpit.setVisible(false);
 			return;
@@ -20713,6 +20722,8 @@ class Game {
 						)
 					: this.dock.berthId;
 			this.mfd!.draw({
+				docked: this.dock.phase === "docked",
+				held: !!this.launchHold,
 				traffic,
 				project: (radius) => {
 					this.refreshScannerContacts(radius, this.radarBuffer);
@@ -20777,6 +20788,7 @@ class Game {
 		const firstDayFacts = this.firstDayFacts(requests.offers);
 		this.noteFirstDayStep(firstDayFacts);
 		this.liveCockpit.update({
+			courier: this.courierDeckActive,
 			visible: true,
 			dockPhase: this.dock.phase,
 			headLook: this.headLook,

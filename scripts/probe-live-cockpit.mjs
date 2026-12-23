@@ -552,15 +552,21 @@ async function checkCourierSave(page) {
 			engaged,
 			station: g.dockedAt,
 			faults: [...g.saveStore.faultKinds],
-			hidden: document.getElementById("mfd-frame").hidden,
+			deck:
+				g.mfd.dashboard.mesh.visible &&
+				!document.getElementById("mfd-frame").hidden,
+			market: !!document
+				.querySelector("[data-live-station-market]")
+				?.getClientRects().length,
 		};
 	});
 	check(
-		"Courier computer docks and saves with the deck stowed",
+		"Courier computer docks and saves with the deck and market visible",
 		landed.engaged &&
 			landed.station === station &&
 			!landed.faults.length &&
-			landed.hidden,
+			landed.deck &&
+			landed.market,
 		JSON.stringify(landed),
 	);
 	if (!landed.station) return;
@@ -572,23 +578,57 @@ async function checkCourierSave(page) {
 		restored === station,
 		String(restored),
 	);
+	await page.locator("#mfd-frame:not([hidden])").waitFor();
+	const original = page.viewportSize();
+	await page.keyboard.press("3");
+	for (const width of [800, 1800]) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.waitForFunction(
+			(w) =>
+				innerWidth === w &&
+				window.__seelite.mfd.dashboard.width === w &&
+				window.__seelite.mfd.title === "Target" &&
+				!window.__seelite.mfd.motion.from,
+			width,
+		);
+		const ratio = await page.locator("#mfd-ui").evaluate((el) => {
+			const matrix = new DOMMatrix(getComputedStyle(el).transform);
+			return Math.hypot(matrix.a, matrix.b) / Math.hypot(matrix.c, matrix.d);
+		});
+		check(
+			"Focused text keeps its proportions at width " + width,
+			Math.abs(ratio - 1) < 0.08,
+			String(ratio),
+		);
+	}
+	await page.setViewportSize(original);
+	await page.locator("#mfd-ui [data-live-launch]").click();
 	const launched = await page.evaluate(() => {
 		const g = window.__seelite;
 		const dt = g.units.MAX_DT;
-		let started = false;
+		let started = g.dock.phase === "launching";
 		for (let t = 0; t < 200 && g.dock.phase !== "flying"; t += dt) {
-			if (g.dock.phase === "docked" && !g.launchHold) g.launch();
+			if (g.dock.phase === "docked" && !g.launchHold) break;
 			g.step(dt);
 			started ||= g.dock.phase === "launching";
 		}
 		g.updateCockpit();
 		g.render(0);
-		return { started, phase: g.dock.phase };
+		return {
+			started,
+			phase: g.dock.phase,
+			clear:
+				!g.mfd.side &&
+				g.headLook === "forward" &&
+				!document.querySelector(
+					"[data-live-station-console], .lc-panel[data-active=true]",
+				),
+		};
 	});
 	await page.locator("#mfd-frame:not([hidden])").waitFor();
 	check(
 		"Launch restores the Courier flight deck",
-		launched.started && launched.phase === "flying",
+		launched.clear && launched.started && launched.phase === "flying",
 		JSON.stringify(launched),
 	);
 }
