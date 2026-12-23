@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { parentDiskLight } from "./planetshine";
 import { applyStationKeyLight } from "./station-light";
+import { chainStationPatch, stationMaterial } from "./station-material";
 
 export const CORIOLIS_PLANETSHINE_GAIN = 5;
 
@@ -50,17 +51,16 @@ export class StationPlanetshine {
 			source.emissiveMap
 		)
 			return source;
-		const existing = this.materials.get(source);
-		if (existing) return existing;
-		const own = source.clone();
-		own.userData = {};
-		applyStationKeyLight(own);
-		const previous = own.onBeforeCompile.bind(own);
-		const key = own.customProgramCacheKey();
-		own.onBeforeCompile = (shader, renderer) => {
-			previous(shader, renderer);
+		return stationMaterial(this.materials, source, (own) => {
+			applyStationKeyLight(own);
+			this.applyTo(own);
+		});
+	}
+
+	applyTo(own: THREE.MeshStandardMaterial) {
+		chainStationPatch(own, "station-planetshine", (shader) => {
 			if (shader.fragmentShader.split(INDIRECT_END).length !== 2)
-				throw new Error("Coriolis material lost three's indirect light splice");
+				throw new Error("Station material lost three's indirect light splice");
 			shader.uniforms.parentRays = { value: this.rays };
 			shader.uniforms.parentTint = { value: this.tint };
 			shader.fragmentShader =
@@ -69,10 +69,7 @@ export class StationPlanetshine {
 					INDIRECT_END,
 					`${INDIRECT_END}\n${PARENT_DIFFUSE}`,
 				);
-		};
-		own.customProgramCacheKey = () => `${key}|coriolis-planetshine`;
-		this.materials.set(source, own);
-		return own;
+		});
 	}
 
 	bind(root: THREE.Object3D) {
