@@ -204,9 +204,24 @@ try {
 					}
 					return true;
 				};
+				const userScrolls = (node, value) =>
+					value === "auto" ||
+					value === "scroll" ||
+					(node === document.documentElement && value === "visible");
 				const shown = (field) => {
+					const chain = [];
+					for (let p = field.parentElement; p; p = p.parentElement)
+						chain.push([p, p.scrollTop, p.scrollLeft]);
 					field.scrollIntoView({ block: "center", inline: "nearest" });
-					return visible(field);
+					return (
+						chain.every(([p, top, left]) => {
+							const s = getComputedStyle(p);
+							return (
+								(p.scrollTop === top || userScrolls(p, s.overflowY)) &&
+								(p.scrollLeft === left || userScrolls(p, s.overflowX))
+							);
+						}) && visible(field)
+					);
 				};
 				const accept = el.querySelector('[data-live-request-action="accept"]');
 				return (
