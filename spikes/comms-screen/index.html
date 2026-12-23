@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Comms screen mock-up</title>
+<meta name="claude:search" content="A clickable mock-up of a spaceship communications screen for a space trading game. The player answers a radio call, hails ships and stations, picks numbered replies and asks about things in the hold. Dark cockpit look with a starfield window above a green console, like dialogue in a role-playing game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#d9fbee;--dim:#8fbfae;--line:#2c5a4e;--mint:#8be6c0;--gold:#ffbe4e;--red:#ff8a78;--glass:#04080f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0b1016;color:var(--ink);font:16px/1.5 "Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;text-align:left;cursor:pointer;min-height:44px}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#glass{position:relative;height:clamp(280px,40vh,430px);background:var(--glass);overflow:hidden;border-bottom:14px solid #1d2a33}
+#sky{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:absolute;inset:14px 16px auto;display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--gold)}
+.mark{position:absolute;transform:translate(-22px,-22px);display:flex;align-items:center;gap:8px;font-size:13px;color:#b9d3dc;white-space:nowrap;padding:0}
+.mark i{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.mark i::before{content:"";width:16px;height:16px;border:1.5px solid currentColor;transform:rotate(45deg)}
+.mark.on{color:var(--gold)}.mark.on i::before{width:24px;height:24px;border-radius:50%}
+#call{position:absolute;left:50%;top:46px;transform:translateX(-50%);width:min(470px,calc(100% - 32px));background:#071a17ee;border:1px solid var(--gold);border-radius:6px;padding:12px 16px}
+#call b{display:block;font-size:18px}#call p{margin:0;color:var(--dim);font-size:14px}
+#call div{display:flex;gap:8px;margin-top:8px}
+#call button,#tools button,#hail{border:1px solid var(--line);border-radius:4px;padding:8px 14px;background:#0c2620}
+#call button:first-child,#hail{background:var(--gold);color:#1b1200;border-color:var(--gold);font-weight:600}
+#cap{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(640px,calc(100% - 32px));text-align:center;font-size:17px;text-shadow:0 1px 3px #000}
+#cap span{background:#04090eb8;padding:4px 10px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#cap b{color:var(--gold);font-weight:600}
+#cap.warn b,#cap.warn{color:var(--red)}
+#deck{padding:18px max(16px,3vw) 22px;background:linear-gradient(#26343e,#141c23)}
+#screen{max-width:1120px;margin:auto;background:radial-gradient(ellipse at center,#09211c,#031310 70%);border:2px solid #43545e;border-radius:14px;padding:16px 20px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:0 24px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
+h1{margin:0;font-size:24px;line-height:1.1;color:var(--gold)}
+header span{color:var(--dim);font-size:14px}
+h2{margin:12px 0 2px;font-size:14px;font-weight:600;color:var(--mint)}h2:first-child{margin-top:0}
+nav button{display:block;width:100%;padding:6px 10px;border-radius:4px;line-height:1.25}
+nav button small{display:block;color:var(--dim);font-size:13px}
+nav button:hover{background:#0e2f27}nav button.on{background:#15443a}
+#talk{display:flex;flex-direction:column;height:clamp(400px,46vh,520px);border-left:1px solid var(--line);padding-left:24px}
+#who{display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline}#who b{font-size:20px}#who span{color:var(--dim);font-size:14px}
+#lines{flex:1 1 0;min-height:0;overflow-y:auto;padding:8px 0;margin:6px 0}
+#lines p{margin:0 0 9px;max-width:62ch}#lines .me{color:var(--gold)}#lines .note{color:var(--mint);font-size:14px}
+#replies{border-top:1px solid var(--line);padding-top:6px;flex:none}
+#replies button{display:flex;align-items:center;gap:12px;width:100%;padding:4px 10px;border-radius:4px}
+#replies button:hover{background:#0e2f27}#replies kbd{font:600 15px Menlo,monospace;color:var(--mint)}
+#replies .thing{color:var(--gold)}
+#hail{margin-top:10px}
+#tools{max-width:1120px;margin:16px auto 0;color:#b8c6ce;font-size:14px}
+#tools div{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#tools button{background:#1c2831;border-color:#465864;color:#e6eef2}
+@media(max-width:760px){#screen{grid-template-columns:minmax(0,1fr);padding:14px}#talk{height:520px;border:0;padding:12px 0 0;margin-top:12px;border-top:1px solid var(--line)}nav button{display:inline-block;width:auto}.mark span{display:none}.mark.on span{display:inline;white-space:normal;width:120px;text-align:left}}
+[hidden]{display:none!important}
+</style></head><body>
+<section id="glass" aria-label="View from the cockpit">
+<canvas id="sky"></canvas><div id="marks"></div>
+<div id="hud"><span id="speed"></span><span id="clock"></span></div>
+<div id="call" role="alert" hidden><b></b><p></p><div><button id="answer">Answer (Enter)</button><button id="ignore">Ignore (X)</button></div></div>
+<div id="cap" aria-live="polite"></div>
+</section>
+<section id="deck">
+<div id="screen">
+<header><h1>Comms</h1><span>In your hold: 1 t odd alloy</span></header>
+<nav id="people" aria-label="People"></nav>
+<div id="talk"><div id="who"></div><div id="lines"></div><div id="replies"></div></div>
+</div>
+<div id="tools">Mock-up controls. The people and places are samples, and the ship keeps flying while you talk. Keys: T next target, H hail, 1 to 6 reply.
+<div><button id="t-call">Mara calls</button><button id="t-warn">A warning interrupts</button><button id="t-later">Three days later</button><button id="t-reset">Start again</button></div></div>
+</section>
+<script>
+{
+const $=q=>document.querySelector(q),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const fresh=()=>({clock:9*3600+720,day:1,f:{},asked:{},logs:{},met:{},missed:{},left:{},target:'mara',open:null,call:null,callS:0,busy:false,run:0});
+let s=fresh();
+const has=k=>!!s.f[k];
+const P={
+mara:{name:'Mara Voss',role:'Prospector Longshot',km:41,v:-.02,x:.52,y:.66,
+ call:'Asking for help with a chart',
+ hi:()=>s.day>1?(has('fuel')?['Courier! It’s Mara. You gave me fuel by Laquer. I owe you for that.']:['Courier, Mara Voss. We spoke near Laquer. I got in on my last drop of fuel.']).concat(has('heading')?['Did you go and look at those stars?']:['I’m still looking for a way home.'])
+  :['Courier, this is Mara Voss on the prospector Longshot.','I need a chart of this area. Mine doesn’t match anything I can see.'],
+ ask:[
+ {id:'from',day:1,q:'Where did you come from?',a:['Tarn. It’s a mining port. I was born there.','The harbour here tells me there is no such place.'],set:'tarn'},
+ {id:'how',day:1,if:()=>has('tarn'),q:'How did you get here?',a:['My jump drive failed and threw me a long way off course.','I refuelled at one star after another and kept going. Nineteen jumps. I met nobody until this morning.'],set:'how'},
+ {id:'chart',day:1,if:()=>has('tarn'),q:'Compare your charts.',a:['Tarn isn’t on yours. Neither is any other star I know.','How far does your chart go? Is this really all of it?'],set:'chart'},
+ {id:'alloy',day:1,thing:1,q:'Ask about: odd alloy',a:['Where did you find that?','It’s ordinary hull plate. We make it at Tarn. The mark on the edge is our foundry’s.'],set:'alloy',note:'Noted: the odd alloy was made at Tarn.'},
+ {id:'way',day:1,if:()=>has('how'),q:'Which way did you come in?',a:['From the side where you have no stations.','My recorder kept the last four stars before it failed. I’ll send them to you.'],set:'heading',note:'Received: four stars that are not on your chart.'},
+ {id:'fuel',day:1,if:()=>has('tarn'),q:'Give her 2 LY of fuel.',a:['Thank you. That gets me to Laquer with some to spare.','I’ll remember it.'],set:'fuel',note:'You gave 2 LY of fuel.'},
+ {id:'went',day:4,if:()=>has('heading'),q:'Not yet. Is it safe?',a:['I saw no raiders. I saw nobody at all.','The danger is fuel. Two of those stars were too cool to scoop, so go with a full tank.']},
+ {id:'stay',day:4,q:'What will you do now?',a:['Work. The refinery is hiring, and I need a new jump drive.','When I have one, I’m going back. My brother will think I’m dead.']},
+ {id:'believe',day:4,q:'Does anyone here believe you?',a:()=>has('alloy')?['The foundry foreman does, since you showed me that plate. He has two like it on his shelf.']:['No. I have nothing to show them.']}],
+ bye:()=>s.day>1?'Good to hear a voice I know. Longshot out.':'If you hear anything about Tarn, call me. Longshot out.'},
+freight:{name:'Osk Brandt',role:'Freighter Dunmore TR-05',km:4.1,v:.05,x:.21,y:.62,
+ hi:()=>['Dunmore. I’m on a schedule, so be quick.'],
+ ask:[{id:'go',q:'Where are you headed?',a:['Georte, with forty tonnes of grain.','They’re paying well this week. Two freighters never turned up.']},
+ {id:'risk',q:'Any trouble on the way?',a:['There’s a raider working near the fourth planet. I go round the far side of the star.']},
+ {id:'mara',if:()=>has('tarn'),q:'Have you heard of a port called Tarn?',a:['That prospector asked me the same thing.','I’ve flown this route for eleven years. There’s no Tarn on it.']},
+ {id:'alloy2',thing:1,q:'Ask about: odd alloy',a:['Not something I carry. I’d ask at a foundry.']}],
+ bye:()=>'Right. Dunmore out.'},
+patrol:{name:'Sergeant Ilan Reyes',role:'Patrol ship Warden PT-02',km:118,v:-.04,x:.72,y:.40,
+ hi:()=>['Patrol two. Go ahead, Courier.'],
+ ask:[{id:'me',q:'Is my record clean?',a:['Your record is clean. Keep it that way.']},
+ {id:'raid',q:'Report the raider near planet four.',if:()=>s.asked.freight?.risk,a:['Received. We will send a ship within the hour.','Stay clear of that area until then.'],set:'report'},
+ {id:'mara2',if:()=>has('tarn'),q:'Ask about: Mara Voss',a:['Her registration is not in our records. She has broken no law.','If she gives you a course, do not fly it alone.']}],
+ bye:()=>'Patrol two out.'},
+station:{name:'Laquer control',role:'Trade station',km:640,v:-.1,x:.13,y:.27,
+ hi:()=>['Laquer control. Good morning, Courier.'],
+ ask:[{id:'dock',q:'Request docking.',a:['Clearance granted. Berth four. Approach below one hundred metres per second.'],set:'dock',note:'Docking clearance: berth 4.'},
+ {id:'news',q:'What’s the news?',a:['Grain is short at Georte, and the refinery is hiring.','Otherwise it’s quiet.']},
+ {id:'mara3',if:()=>has('tarn'),q:'Ask about: Tarn',a:['We searched the register for her. There is no port of that name.','She was very sure about it, though.']}],
+ bye:()=>'Fly safely. Laquer out.'},
+raider:{name:'Unknown pilot',role:'Raider, no registration',km:920,v:-.3,x:.71,y:.17,
+ hi:()=>['You’re a long way from the patrol, Courier.','Drop your cargo and I’ll let you go.'],
+ ask:[{id:'no',end:1,q:'Refuse.',a:['Your choice.'],note:'The raider has turned toward you.'},
+ {id:'yes',end:1,q:'Drop the odd alloy.',a:['One tonne of scrap? Keep it.','Come back when you have something worth stealing.']},
+ {id:'bluff',end:1,q:'Say the patrol is on its way.',a:()=>has('report')?['I can see them. Another time.']:['I’m watching the patrol. It hasn’t moved.']}],
+ bye:()=>'I’ll be seeing you.'}};
+const L=id=>s.logs[id]??=[];
+const km=p=>p.km>=100?Math.round(p.km)+' km':p.km.toFixed(1)+' km';
+const topics=id=>P[id].ask.filter(t=>!(s.asked[id]?.[t.id])&&(!t.day||(t.day===1?s.day===1:s.day>1))&&(!t.if||t.if()));
+const time=()=>{const m=Math.floor(s.clock/60);return `Day ${s.day}, ${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
+let capT=0;
+const caption=(who,text,warn)=>{const c=$('#cap');c.className=warn?'warn':'';c.innerHTML=text?`<span><b>${who}</b> ${text}</span>`:'';clearTimeout(capT);if(text)capT=setTimeout(()=>caption('',''),6000)};
+function people(){
+ const row=id=>`<button data-p="${id}" class="${s.open===id?'on':''}">${P[id].name}<small>${P[id].role}</small></button>`;
+ const near=Object.keys(P),talked=near.filter(i=>s.met[i]&&i!==s.open);
+ const missed=near.filter(i=>s.missed[i]);
+ $('#people').innerHTML=(s.call?`<h2>Calling you</h2>${row(s.call)}`:'')+(missed.length?`<h2>Missed</h2>${missed.map(row).join('')}`:'')+`<h2>In range</h2>${near.filter(i=>i!==s.call&&!s.missed[i]).map(row).join('')}`+(talked.length?`<h2>You have spoken to</h2><p style="margin:0 10px;color:var(--dim);font-size:14px">${talked.map(i=>P[i].name).join(', ')}</p>`:'');
+}
+function talk(){
+ const id=s.open;
+ if(!id){const p=P[s.target];$('#who').innerHTML=`<b>${p.name}</b><span>${p.role}</span>`;$('#lines').innerHTML='<p class="note">Your current target. Hail them to talk.</p>';$('#replies').innerHTML=`<button id="hail">Hail ${p.name} (H)</button>`;return}
+ const p=P[id];$('#who').innerHTML=`<b>${p.name}</b><span>${p.role}</span><span id="dist">${km(p)}</span>`;
+ $('#lines').innerHTML=L(id).map(l=>`<p class="${l.k}">${l.t}</p>`).join('');
+ $('#replies').innerHTML=s.busy?'':topics(id).slice(0,5).map((t,i)=>`<button data-r="${i}"><kbd>${i+1}</kbd><span class="${t.thing||/^Ask about/.test(t.q)?'thing':''}">${t.q}</span></button>`).join('')+`<button data-r="bye"><kbd>${Math.min(topics(id).length,5)+1}</kbd><span>End the call.</span></button>`;
+ $('#lines').scrollTop=1e6;
+}
+const draw=()=>{people();talk();marks()};
+function speak(id,lines,then){
+ const run=++s.run;s.busy=true;draw();
+ lines.forEach((t,i)=>setTimeout(()=>{if(run!==s.run)return;L(id).push({k:'',t});caption(P[id].name,t);talk()},calm?0:350+i*1500));
+ setTimeout(()=>{if(run!==s.run)return;s.busy=false;then?.();draw()},calm?0:500+(lines.length-1)*1500);
+}
+function open(id){if(s.open===id)return;s.run++;s.call=s.call===id?null:s.call;delete s.missed[id];$('#call').hidden=!s.call;s.open=s.target=id;if(s.met[id])L(id).push({k:'note',t:time()});s.met[id]=1;speak(id,P[id].hi())}
+function close(id,quiet){if(!quiet)L(id).push({k:'',t:P[id].bye()});caption(P[id].name,P[id].bye());s.open=null;s.busy=false;s.run++;draw()}
+function reply(i){
+ const id=s.open;if(!id||s.busy)return;const list=topics(id).slice(0,5);
+ if(i==='bye'||i===list.length)return close(id);
+ const t=list[i];if(!t)return;(s.asked[id]??={})[t.id]=1;L(id).push({k:'me',t:t.q});
+ const a=typeof t.a==='function'?t.a():t.a;
+ speak(id,a,()=>{if(t.set)s.f[t.set]=1;if(t.note)L(id).push({k:'note',t:t.note});if(t.end){talk();s.busy=true;const r=s.run;setTimeout(()=>{if(r===s.run&&s.open===id)close(id,1)},2600)}});
+}
+function ring(id){if(s.open===id)return;s.call=id;s.callS=45;delete s.missed[id];$('#call b').textContent=`${P[id].name} is calling`;$('#call').hidden=false;draw()}
+function ignore(){if(!s.call)return;s.missed[s.call]=1;s.call=null;$('#call').hidden=true;draw()}
+function marks(){$('#marks').innerHTML=Object.entries(P).map(([id,p])=>`<button class="mark ${s.target===id?'on':''}" data-t="${id}" style="left:${p.x*100}%;top:${p.y*100}%" aria-label="Target ${p.name}"><i></i><span>${p.role} · ${km(p)}</span></button>`).join('')}
+const rnd=n=>{const v=Math.sin(n*127.1+11.7)*43758.5453;return v-Math.floor(v)};
+const stars=Array.from({length:260},(_,i)=>[rnd(i),rnd(i+900),.35+rnd(i+1800)**3*1.7]);
+function sky(){const c=$('#sky'),w=c.width=c.clientWidth*devicePixelRatio,h=c.height=c.clientHeight*devicePixelRatio,g=c.getContext('2d'),r=devicePixelRatio;
+ for(const [x,y,z] of stars){g.fillStyle=`rgba(214,228,240,${.25+z*.4})`;g.beginPath();g.arc(x*w,y*h,z*r*.8,0,7);g.fill()}
+ const R=h*.95,px=w*.97,py=h*1.25,b=g.createLinearGradient(px-R,py-R,px+R*.3,py+R*.3);b.addColorStop(0,'#e0a56c');b.addColorStop(.35,'#8a4d33');b.addColorStop(.7,'#1c0f12');
+ g.save();g.beginPath();g.arc(px,py,R,0,7);g.fillStyle=b;g.fill();g.clip();g.globalAlpha=.16;for(let i=0;i<9;i++){g.fillStyle=i%2?'#ffe0b0':'#3a1512';g.beginPath();g.ellipse(px,py-R+i*R*.2,R*1.1,R*.06,-.12,0,7);g.fill()}g.restore();
+ g.strokeStyle='#e9c79a66';g.lineWidth=h*.035;g.beginPath();g.ellipse(px,py-R*.18,R*1.55,R*.3,-.22,Math.PI*.95,Math.PI*1.75);g.stroke();
+ g.strokeStyle='#33454f';g.lineWidth=16*r;g.beginPath();g.moveTo(0,h*.1);g.lineTo(w*.17,h*1.02);g.moveTo(w,h*.1);g.lineTo(w*.83,h*1.02);g.stroke()}
+function tick(){
+ s.clock+=1;for(const p of Object.values(P))p.km=Math.max(.6,p.km+p.v);
+ $('#speed').textContent=`Cruising · ${(0.42+Math.sin(s.clock/9)*.02).toFixed(2)} km/s`;$('#clock').textContent=time();
+ const d=$('#dist');if(d)d.textContent=km(P[s.open]);
+ document.querySelectorAll('.mark').forEach(m=>{const p=P[m.dataset.t];m.lastChild.textContent=`${p.role} · ${km(p)}`});
+ if(s.call){s.callS--;$('#call p').textContent=`${P[s.call].role}, ${km(P[s.call])} away. ${P[s.call].call??''}. Waits ${s.callS} s.`;if(s.callS<=0)ignore()}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.p)open(d.p);else if(d.t){s.target=d.t;draw()}else if(d.r)reply(d.r==='bye'?'bye':+d.r);
+ else if(b.id==='hail')open(s.target);else if(b.id==='answer')open(s.call);else if(b.id==='ignore')ignore();
+ else if(b.id==='t-call')ring('mara');
+ else if(b.id==='t-warn')caption('Laquer control:','Courier, turn left. A freighter is crossing your path.',1);
+ else if(b.id==='t-later'){s.run++;s.busy=false;s.open=null;s.day+=3;ring('mara');tick()}
+ else if(b.id==='t-reset'){const r=s.run+1;s=fresh();s.run=r;ring('mara');tick()}});
+document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
+ if(/^[1-6]$/.test(k))reply(+k-1);else if(k==='h'&&!s.open)open(s.target);else if(k==='x')ignore();
+ else if(k==='enter'&&s.call&&e.target===document.body)open(s.call);
+ else if(k==='t'&&!s.open){const a=Object.keys(P);s.target=a[(a.indexOf(s.target)+1)%a.length];draw()}});
+const ro=new ResizeObserver(sky);ro.observe($('#glass'));
+ring('mara');tick();setInterval(tick,1000);
+}
+</script></body></html>
