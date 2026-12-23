@@ -77,10 +77,7 @@ export function parseIncidentMemory(
 	if (m.incidentId !== memoryIncidentId(row) || row.phase !== "lost")
 		return fail();
 	const time = (v: unknown): v is number =>
-		typeof v === "number" &&
-		Number.isFinite(v) &&
-		v >= row.binding.lossAtS &&
-		v <= now;
+		typeof v === "number" && v >= row.binding.lossAtS && v <= now;
 	const facts = rows(m.facts);
 	for (const rawFact of facts) {
 		const f = object(rawFact, ["id", "source", "atS", "knower", "subject"]);

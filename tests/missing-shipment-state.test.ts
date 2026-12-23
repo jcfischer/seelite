@@ -501,3 +501,11 @@ test("a rescue names a real port and only a landed pod has one", () => {
 		r.rescue = { galaxy: 0, system: 0, stationId: "station-trade" };
 	});
 });
+
+test("the incident parser validates optional memory before accepting the row", () => {
+	const saved = row();
+	saved.memory = {} as NonNullable<MissingShipmentRow["memory"]>;
+	expect(() => parseMissingShipment(saved, SEED, 0, NOW)).toThrow(
+		/incident memory/,
+	);
+});
