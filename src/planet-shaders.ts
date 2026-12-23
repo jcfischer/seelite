@@ -351,7 +351,7 @@ vec4 sane4(vec4 c) {
 }
 `;
 
-export const LIGHT_GLSL = /* glsl */ `
+const LIGHT_BASE = /* glsl */ `
 uniform vec3  sunDir;
 uniform vec3  sunColor;
 uniform float wrapAmount;
@@ -368,7 +368,37 @@ float limbDarken(vec3 N, vec3 V) {
   return mix(0.70, 1.0, pow(max(dot(N, V), 0.0), 0.4));
 }
 
+`;
+
+const TERRAN_DAYLIGHT = `
+vec3 terranDaylight(vec3 N) {
+  float ndl = dot(N, sunDir);
+  float twilight = 0.19 * smoothstep(-0.16, 0.19, ndl);
+  float light = mix(twilight, wrappedDiffuse(N), smoothstep(0.0, 0.30, ndl));
+  vec3 tint = mix(vec3(1.65, 0.75, 0.42), vec3(1.0), smoothstep(-0.08, 0.25, ndl));
+  return tint * light;
+}
+`;
+
+const TERRAN_LIGHT =
+	LIGHT_BASE +
+	TERRAN_DAYLIGHT +
+	`
 vec3 shade(vec3 albedo, vec3 N, vec3 V) {
+  return albedo * (terranDaylight(N) * limbDarken(N, V) * sunColor + AMBIENT);
+}
+
+float specular(vec3 N, vec3 V, float power) {
+  float h = clamp(dot(N, normalize(V + sunDir)), 0.0, 1.0);
+  float grazing = 1.0 - clamp(dot(N, V), 0.0, 1.0);
+  return (1.85 * pow(h, power) + 0.80 * pow(h, 0.22 * power))
+       * (1.0 + 3.0 * grazing * grazing) * smoothstep(0.0, 0.15, dot(N, sunDir));
+}
+`;
+
+export const LIGHT_GLSL =
+	LIGHT_BASE +
+	`vec3 shade(vec3 albedo, vec3 N, vec3 V) {
   return albedo * (wrappedDiffuse(N) * limbDarken(N, V) * sunColor + AMBIENT);
 }
 
@@ -378,6 +408,9 @@ float specular(vec3 N, vec3 V, float power) {
        * step(0.0, dot(N, sunDir));
 }
 `;
+
+const lightFor = (surface: SurfaceClass) =>
+	surface === "terran" ? TERRAN_LIGHT : LIGHT_GLSL;
 
 /** Varyings every surface shader shares. */
 export const VARYINGS_GLSL = /* glsl */ `
@@ -537,7 +570,7 @@ ${NOISE_GLSL + (analytic ? TERRAN_GRADIENT_NOISE : "")}
 ${detail ? TERRAN_FOOTPRINT_INPUTS : ""}
 ${surface === "terran" ? CLOUD_FIELD_GLSL + CLOUD_PROJECTION_GLSL : ""}
 ${surface === "terran" ? "uniform samplerCube cloudCoverage;\nuniform float cloudCoverageReady;" : ""}
-${LIGHT_GLSL}
+${lightFor(surface)}
 float height(vec3 p);${analytic ? "\nvec4 heightAndGradient(vec3 p);" : ""}
 ${analytic ? analyticRelief : RELIEF}
 ${(detail ? liveTerran : CLASS_GLSL[surface]) + (analytic ? terranHeightGradient(detail) : "")}
@@ -699,7 +732,7 @@ ${NOISE_GLSL}
 ${CLOUD_FIELD_GLSL}
 ${CLOUD_FOOTPRINT_GLSL}
 ${CLOUD_MOTION_GLSL}
-${LIGHT_GLSL}
+${LIGHT_BASE + TERRAN_DAYLIGHT}
 uniform float time;
 uniform vec3 cloudTestDir;
 uniform float cloudCoherent;
@@ -748,11 +781,12 @@ void main() {
   }
 
   // Same lighting as the ground, so the cloud terminator lines up with it.
-  float lit = wrappedDiffuse(N);
+  vec3 lit = cloudCoherent > 0.5
+    ? terranDaylight(N) * (1.10 + 0.65 * smoothstep(0.20, 0.90, mask))
+    : vec3(wrappedDiffuse(N) * 1.30);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
-  // Only terran weather gets the lower opacity; dust keeps its original value.
-  float opacity = cloudCoherent > 0.5 ? (0.48 + 0.22 * rim) : (0.62 + 0.30 * rim);
-  gl_FragColor = sane4(vec4(cloudTint * (lit * 1.30 * sunColor + 0.025),
+  float opacity = cloudCoherent > 0.5 ? (0.64 + 0.19 * rim) : (0.62 + 0.30 * rim);
+  gl_FragColor = sane4(vec4(cloudTint * (lit * sunColor + 0.025),
                             clamp(mask, 0.0, 1.0) * opacity));
 }
 `;
@@ -1179,7 +1213,7 @@ precision highp float;
 ${SANITISE_GLSL}
 ${VARYINGS_GLSL}
 ${BAKED_BASIS_VARYINGS}
-${LIGHT_GLSL}
+${lightFor(surface)}
 uniform samplerCube bakedAlbedo;
 uniform samplerCube bakedNormal;
 ${d.perFrame ? "" : "uniform float perfAblate;"}
