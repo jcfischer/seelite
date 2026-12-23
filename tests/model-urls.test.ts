@@ -116,4 +116,10 @@ describe("models are served under hashed names (#834)", () => {
 			"  Cache-Control: public, max-age=31536000, immutable",
 		]);
 	});
+
+	test("/assets/ carries the 404 page Pages serves for a missing file there", () => {
+		expect(read("public/assets/404.html")).toContain(
+			"<title>Not found</title>",
+		);
+	});
 });
