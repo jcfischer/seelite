@@ -166,7 +166,7 @@ try {
 	await rows.first().click();
 	check("mouse opens details without accepting", (await count()) === 0);
 	check(
-		"every term is visible before acceptance",
+		"each term and the Accept control are reachable and visible before acceptance",
 		await page
 			.locator("[data-live-station-console] [data-live-request-details]")
 			.evaluate(async (el) => {
@@ -204,27 +204,51 @@ try {
 					}
 					return true;
 				};
-				return [
-					"requester",
-					"report at",
-					"purpose",
-					"action",
-					"intelligence",
-					"danger",
-					"cargo",
-					"equipment",
-					"payment",
-					"consequence",
-					"terms",
-				].every((name) =>
-					[...el.querySelectorAll("dt")].some(
-						(dt) =>
-							dt.textContent.toLowerCase() === name &&
-							visible(dt) &&
-							dt.nextElementSibling?.tagName === "DD" &&
-							dt.nextElementSibling.textContent.trim().length > 0 &&
-							visible(dt.nextElementSibling),
-					),
+				const userScrolls = (node, value) =>
+					value === "auto" ||
+					value === "scroll" ||
+					(node === document.documentElement && value === "visible");
+				const shown = (field) => {
+					const chain = [];
+					for (let p = field.parentElement; p; p = p.parentElement)
+						chain.push([p, p.scrollTop, p.scrollLeft]);
+					field.scrollIntoView({ block: "center", inline: "nearest" });
+					return (
+						chain.every(([p, top, left]) => {
+							const s = getComputedStyle(p);
+							return (
+								(p.scrollTop === top || userScrolls(p, s.overflowY)) &&
+								(p.scrollLeft === left || userScrolls(p, s.overflowX))
+							);
+						}) && visible(field)
+					);
+				};
+				const accept = el.querySelector('[data-live-request-action="accept"]');
+				return (
+					[
+						"requester",
+						"report at",
+						"purpose",
+						"action",
+						"intelligence",
+						"danger",
+						"cargo",
+						"equipment",
+						"payment",
+						"consequence",
+						"terms",
+					].every((name) =>
+						[...el.querySelectorAll("dt")].some(
+							(dt) =>
+								dt.textContent.toLowerCase() === name &&
+								shown(dt) &&
+								dt.nextElementSibling?.tagName === "DD" &&
+								dt.nextElementSibling.textContent.trim().length > 0 &&
+								shown(dt.nextElementSibling),
+						),
+					) &&
+					!!accept &&
+					shown(accept)
 				);
 			}),
 	);
@@ -1416,11 +1440,18 @@ try {
 	await lostPage.locator('[data-live-left-tab="Communications"]').click();
 	await lostPage.evaluate(() => window.__seelite.updateCockpit());
 	await lostPage
-		.locator(`${LEFT} [data-live-raider-log] li`, {
-			hasText: `relayed by ${relayed}`,
-		})
-		.first()
-		.waitFor({ timeout: 10000 })
+		.waitForFunction(
+			([left, text]) => {
+				window.__seelite.updateCockpit();
+				return (
+					document
+						.querySelector(`${left} [data-live-raider-log]`)
+						?.innerText.includes(text) ?? false
+				);
+			},
+			[LEFT, `relayed by ${relayed}`],
+			{ timeout: 10000 },
+		)
 		.catch(() => {});
 	check(
 		"Communications carries the relayed report",
