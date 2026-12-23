@@ -1,3 +1,8 @@
+import {
+	findShipment,
+	memoryIncidentId,
+	withShipment,
+} from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import type { WorldState } from "./world-state";
 
@@ -32,12 +37,6 @@ export interface IncidentMemory {
 		exclusive: boolean;
 	}[];
 }
-export const memoryIncidentId = (
-	row: Pick<MissingShipmentRow, "binding">,
-): string => {
-	const b = row.binding;
-	return `${b.galaxy}:${b.key}:${b.instance}:${b.voyage}`;
-};
 const fail = (): never => {
 	throw new Error("incident memory: inconsistent record");
 };
@@ -191,12 +190,13 @@ export function parseIncidentMemory(
 export function rememberIncident(
 	world: WorldState,
 	galaxy: number,
+	incidentId: string,
 	memory: Omit<IncidentMemory, "incidentId">,
 ): WorldState {
-	const row = world.galaxies[galaxy].missingShipment;
+	const row = findShipment(world.galaxies[galaxy], incidentId);
 	if (!row) return world;
 	const parsed = parseIncidentMemory(
-		{ ...memory, incidentId: memoryIncidentId(row) },
+		{ ...memory, incidentId },
 		row,
 		world.gameTime,
 	)!;
@@ -209,19 +209,17 @@ export function rememberIncident(
 			!keptPromises(previous.promises, parsed.promises))
 	)
 		return fail();
-	const galaxies = [...world.galaxies];
-	galaxies[galaxy] = {
-		...galaxies[galaxy],
-		missingShipment: { ...row, memory: parsed },
-	};
-	return { ...world, galaxies };
+	return withShipment(world, galaxy, { ...row, memory: parsed });
 }
 export function transferIncidentCopy(
 	world: WorldState,
-	transfer: IncidentMemory["receipts"][number] & { galaxy: number },
+	transfer: IncidentMemory["receipts"][number] & {
+		galaxy: number;
+		incidentId: string;
+	},
 ): WorldState {
-	const { galaxy, ...receipt } = transfer;
-	const memory = world.galaxies[galaxy].missingShipment?.memory;
+	const { galaxy, incidentId, ...receipt } = transfer;
+	const memory = findShipment(world.galaxies[galaxy], incidentId)?.memory;
 	if (
 		!memory ||
 		!memory.copies.includes(receipt.fact) ||
@@ -233,7 +231,7 @@ export function transferIncidentCopy(
 	)
 		return world;
 	if (blocksBuyer(memory.promises, receipt.fact, receipt.buyer)) return world;
-	return rememberIncident(world, galaxy, {
+	return rememberIncident(world, galaxy, incidentId, {
 		...memory,
 		copies: memory.copies.filter(
 			(id) => !receipt.exclusive || id !== receipt.fact,

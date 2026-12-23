@@ -1,3 +1,4 @@
+import { incident } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { generateGalaxy } from "../src/galaxy";
@@ -7,6 +8,7 @@ import {
 	handOverEnvelope,
 	holdingsAfterDeath,
 } from "../src/holdings";
+import { memoryIncidentId } from "../src/missing-shipment-rows";
 import { rememberIncident } from "../src/incident-memory";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { TOP_RUNGS } from "../src/ladder";
@@ -51,7 +53,8 @@ const roster = buildHaulerPlans(galaxy, 2, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
 const reserved = reserveMissingShipment(newWorld(47), record, roster);
-const binding = reserved.galaxies[0].missingShipment!.binding;
+const binding = reserved.galaxies[0].missingShipments[0].binding;
+const incidentId = memoryIncidentId(reserved.galaxies[0].missingShipments[0]);
 const LATE = binding.completedAtS + 60;
 
 const lawful = galaxy.systems.flatMap((s) =>
@@ -81,11 +84,12 @@ const save = (): SaveEnvelope => {
 		identifyMissingShipment(
 			advanceTo(reserved, LATE),
 			0,
+			incidentId,
 			LATE,
 			"visual identification",
 		),
 	);
-	world.galaxies[0].missingShipment!.items.pod.state = "held";
+	world.galaxies[0].missingShipments[0].items.pod.state = "held";
 	return {
 		world,
 		commander: {
@@ -97,9 +101,9 @@ const save = (): SaveEnvelope => {
 const reload = (e: SaveEnvelope) =>
 	parseSave(JSON.parse(JSON.stringify(serializeSave(e))));
 const act = (e: SaveEnvelope, item: ShipmentStep, port = safe.port) =>
-	reload(handOverEnvelope(e, { galaxy: 0, item, port }));
+	reload(handOverEnvelope(e, { galaxy: 0, incidentId, item, port }));
 const rescued = () => act(save(), "pod");
-const rowOf = (e: SaveEnvelope) => e.world.galaxies[0].missingShipment!;
+const rowOf = (e: SaveEnvelope) => e.world.galaxies[0].missingShipments[0];
 const hold = (e: SaveEnvelope) =>
 	commanderHold(
 		e.commander.state,
@@ -116,7 +120,7 @@ const offered = (e: SaveEnvelope, port: ShipmentPort | null = safe.port) =>
 const why = (e: SaveEnvelope, item: ShipmentStep, port = safe.port) =>
 	shipmentTransferRefusal(
 		e.world,
-		{ galaxy: 0, item, port },
+		{ galaxy: 0, incidentId, item, port },
 		e.world.gameTime,
 		pilot(e),
 	);
@@ -147,7 +151,7 @@ const filled = (e: SaveEnvelope): SaveEnvelope => {
 	});
 };
 
-const name = reserved.galaxies[0].missingShipment!.items.pod.name;
+const name = reserved.galaxies[0].missingShipments[0].items.pod.name;
 
 test("the rescue is recorded first and the passage is a separate offer", () => {
 	expect(offered(save())).toEqual(["pod"]);
@@ -271,7 +275,7 @@ test("a home out of jump range or destroyed is not offered", () => {
 	const at = (jumpRangeLy: number) =>
 		shipmentTransferRefusal(
 			e.world,
-			{ galaxy: 0, item: "passage-accept", port: away.port },
+			{ galaxy: 0, incidentId, item: "passage-accept", port: away.port },
 			LATE,
 			{ freeT: 5, jumpRangeLy },
 		);
@@ -332,7 +336,8 @@ describe("durable effects", () => {
 				saves.commit({
 					txSeq: live.commander.txSeq,
 					checkpoint: true,
-					apply: (e) => handOverEnvelope(e, { galaxy: 0, item, port }),
+					apply: (e) =>
+						handOverEnvelope(e, { galaxy: 0, incidentId, item, port }),
 					adopt: (committed) => {
 						live = committed;
 					},
@@ -427,7 +432,7 @@ test("only the incident's own passage answers close the offer", () => {
 		};
 		return {
 			...e,
-			world: rememberIncident(e.world, 0, {
+			world: rememberIncident(e.world, 0, incidentId, {
 				facts: [fact],
 				copies: [],
 				contacts: [],
@@ -525,7 +530,11 @@ test("each saved step says what happened", () => {
 				ladderPending: { combat: 0, systems: [] },
 			},
 			e.world,
-			{ kind: "shipment", transfer: { galaxy: 0, item, port }, at: LATE },
+			{
+				kind: "shipment",
+				transfer: { galaxy: 0, incidentId, item, port },
+				at: LATE,
+			},
 		).signals.message;
 	const open = rescued();
 	const aboard = act(open, "passage-accept");
@@ -541,4 +550,72 @@ test("each saved step says what happened", () => {
 	expect(answer(aboard, "passage-arrive", home.port)).toBe(
 		`${name} is home and has given you a personal introduction.`,
 	);
+});
+
+test("passage decisions and automatic arrivals follow the named incident after reload", () => {
+	const other = incident(47, 4);
+	const combined = save();
+	combined.world = structuredClone(reserved);
+	combined.world.galaxies[0].missingShipments.push(
+		structuredClone(other.reserved.galaxies[0].missingShipments[0]),
+	);
+	combined.world = advanceTo(combined.world, Math.max(LATE, other.due + 60));
+	combined.world = identifyMissingShipment(
+		combined.world,
+		0,
+		incidentId,
+		combined.world.gameTime,
+		"visual identification",
+	);
+	combined.world.galaxies[0].missingShipments[0].items.pod.state = "held";
+	const otherId = memoryIncidentId(
+		combined.world.galaxies[0].missingShipments[1],
+	);
+	combined.world = identifyMissingShipment(
+		combined.world,
+		0,
+		otherId,
+		combined.world.gameTime,
+		"visual identification",
+	);
+	combined.world.galaxies[0].missingShipments[1].items.pod.state = "held";
+	let e = reload(combined);
+	const queue = new ShipmentHandoverQueue();
+	for (const id of [incidentId, otherId]) {
+		const transfer = queue.nextRescue(e.world, safe.port, e.world.gameTime)!;
+		expect(transfer).toMatchObject({ incidentId: id, item: "pod" });
+		e = reload(handOverEnvelope(e, transfer));
+	}
+	expect(queue.nextRescue(e.world, safe.port, e.world.gameTime)).toBeNull();
+	e = act(e, "passage-accept");
+	const first = structuredClone(rowOf(e));
+	e = reload(
+		handOverEnvelope(e, {
+			galaxy: 0,
+			incidentId: otherId,
+			item: "passage-decline",
+			port: safe.port,
+		}),
+	);
+	expect(rowOf(e)).toEqual(first);
+	expect(e.world.galaxies[0].missingShipments[1].memory!.facts[0].id).toBe(
+		"passage-declined",
+	);
+	expect(hold(e).usedT).toBe(1);
+	const reports = shipmentHandoffs(
+		e.world,
+		safe.port,
+		e.world.gameTime,
+		pilot(e),
+	);
+	expect(reports).toHaveLength(2);
+	expect(reports[1].actions).toEqual([]);
+	queue.nextRescue(e.world, null, e.world.gameTime);
+	const arrival = queue.nextRescue(e.world, home.port, e.world.gameTime)!;
+	expect(arrival).toMatchObject({ incidentId, item: "passage-arrive" });
+	const declined = structuredClone(e.world.galaxies[0].missingShipments[1]);
+	e = reload(handOverEnvelope(e, arrival));
+	expect(introductions(e)).toHaveLength(1);
+	expect(hold(e).usedT).toBe(0);
+	expect(e.world.galaxies[0].missingShipments[1]).toEqual(declined);
 });

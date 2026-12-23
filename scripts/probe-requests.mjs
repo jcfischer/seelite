@@ -166,7 +166,7 @@ try {
 	await rows.first().click();
 	check("mouse opens details without accepting", (await count()) === 0);
 	check(
-		"every term is visible before acceptance",
+		"each term and the Accept control are reachable and visible before acceptance",
 		await page
 			.locator("[data-live-station-console] [data-live-request-details]")
 			.evaluate(async (el) => {
@@ -204,27 +204,51 @@ try {
 					}
 					return true;
 				};
-				return [
-					"requester",
-					"report at",
-					"purpose",
-					"action",
-					"intelligence",
-					"danger",
-					"cargo",
-					"equipment",
-					"payment",
-					"consequence",
-					"terms",
-				].every((name) =>
-					[...el.querySelectorAll("dt")].some(
-						(dt) =>
-							dt.textContent.toLowerCase() === name &&
-							visible(dt) &&
-							dt.nextElementSibling?.tagName === "DD" &&
-							dt.nextElementSibling.textContent.trim().length > 0 &&
-							visible(dt.nextElementSibling),
-					),
+				const userScrolls = (node, value) =>
+					value === "auto" ||
+					value === "scroll" ||
+					(node === document.documentElement && value === "visible");
+				const shown = (field) => {
+					const chain = [];
+					for (let p = field.parentElement; p; p = p.parentElement)
+						chain.push([p, p.scrollTop, p.scrollLeft]);
+					field.scrollIntoView({ block: "center", inline: "nearest" });
+					return (
+						chain.every(([p, top, left]) => {
+							const s = getComputedStyle(p);
+							return (
+								(p.scrollTop === top || userScrolls(p, s.overflowY)) &&
+								(p.scrollLeft === left || userScrolls(p, s.overflowX))
+							);
+						}) && visible(field)
+					);
+				};
+				const accept = el.querySelector('[data-live-request-action="accept"]');
+				return (
+					[
+						"requester",
+						"report at",
+						"purpose",
+						"action",
+						"intelligence",
+						"danger",
+						"cargo",
+						"equipment",
+						"payment",
+						"consequence",
+						"terms",
+					].every((name) =>
+						[...el.querySelectorAll("dt")].some(
+							(dt) =>
+								dt.textContent.toLowerCase() === name &&
+								shown(dt) &&
+								dt.nextElementSibling?.tagName === "DD" &&
+								dt.nextElementSibling.textContent.trim().length > 0 &&
+								shown(dt.nextElementSibling),
+						),
+					) &&
+					!!accept &&
+					shown(accept)
 				);
 			}),
 	);
@@ -1324,7 +1348,8 @@ try {
 		cancelAnimationFrame(g.animationFrame);
 		const ws = await import("/src/world-state.ts");
 		const row =
-			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment;
+			g.commerceWorld.galaxies[g.world.system.record.galaxy]
+				.missingShipments[0];
 		if (!row) return null;
 		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
 		g.advanceShipmentClock();
@@ -1373,7 +1398,7 @@ try {
 	const relayed = await lostPage.evaluate(() => {
 		const g = window.__seelite;
 		const lostKey =
-			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment
+			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipments[0]
 				.binding.key;
 		for (let i = 0; i < 600; i++) g.step(g.units.MAX_DT);
 		for (const route of g.trafficRoutes) {
@@ -1415,11 +1440,18 @@ try {
 	await lostPage.locator('[data-live-left-tab="Communications"]').click();
 	await lostPage.evaluate(() => window.__seelite.updateCockpit());
 	await lostPage
-		.locator(`${LEFT} [data-live-raider-log] li`, {
-			hasText: `relayed by ${relayed}`,
-		})
-		.first()
-		.waitFor({ timeout: 10000 })
+		.waitForFunction(
+			([left, text]) => {
+				window.__seelite.updateCockpit();
+				return (
+					document
+						.querySelector(`${left} [data-live-raider-log]`)
+						?.innerText.includes(text) ?? false
+				);
+			},
+			[LEFT, `relayed by ${relayed}`],
+			{ timeout: 10000 },
+		)
 		.catch(() => {});
 	check(
 		"Communications carries the relayed report",
@@ -1448,16 +1480,18 @@ try {
 			const wreck = await import("/src/missing-shipment-wreck.ts");
 			const derelict = await import("/src/derelict.ts");
 			const scoop = await import("/src/raider-wreck.ts");
+			const memory = await import("/src/missing-shipment-rows.ts");
 			const galaxyIndex = g.world.system.record.galaxy;
 			const at = g.world.gameTime;
 			for (const containerIndex of wanted) {
-				const row = g.commerceWorld.galaxies[galaxyIndex].missingShipment;
+				const row = g.commerceWorld.galaxies[galaxyIndex].missingShipments[0];
 				if (row.identifiedAtS === undefined) {
 					const ws = await import("/src/world-state.ts");
 					g.adoptWorld(
 						ws.identifyMissingShipment(
 							g.commerceWorld,
 							galaxyIndex,
+							memory.memoryIncidentId(row),
 							at,
 							"visual identification",
 						),
@@ -1588,11 +1622,17 @@ try {
 		{ assert: true },
 	);
 	const passage = () =>
-		lostPage.evaluate(async () => {
+		lostPage.evaluate(async (voyage) => {
 			const g = window.__seelite;
 			const hold = await import("/src/missing-shipment-hold.ts");
-			const row =
-				g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment;
+			const row = g.commerceWorld.galaxies[
+				g.world.system.record.galaxy
+			].missingShipments.find(
+				(row) =>
+					row.binding.key === voyage.key &&
+					row.binding.instance === voyage.instance &&
+					row.binding.voyage === voyage.voyage,
+			);
 			return {
 				aboardT: hold.custodyTonnesAboard(g.requests, g.commerceWorld),
 				status: row.memory?.promises[0]?.status ?? null,
@@ -1600,7 +1640,7 @@ try {
 					(f) => f.id === "introduction",
 				).length,
 			};
-		});
+		}, binding);
 	const passageButtons = async () => {
 		await openJournal(lostPage);
 		return lostPage

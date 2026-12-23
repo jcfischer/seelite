@@ -1,3 +1,4 @@
+import { incidentIdOf } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import { targetAgeLabel } from "../src/display-contact";
 import { applyHoldEvent } from "../src/holdings";
@@ -10,7 +11,7 @@ import {
 	recordCarrierRelay,
 	recordDestinationReport,
 	relayLogLines,
-	shipmentLead,
+	shipmentLeads,
 } from "../src/missing-shipment-clues";
 import {
 	anchorFor,
@@ -63,12 +64,12 @@ const BEST: Record<Channel, keyof typeof RANK> = {
 	relay: "segment",
 	sweep: "beacon",
 };
-const lead = (w: WorldState) => shipmentLead(w, 0);
+const lead = (w: WorldState) => shipmentLeads(w, 0)[0] ?? null;
 const reload = (w: WorldState) =>
 	parseWorld(JSON.parse(JSON.stringify(serializeWorld(w))));
 const wreckKm = (w: WorldState) => {
 	const system = makeSystem(record, binding.lossAtS);
-	const pos = w.galaxies[0].missingShipment!.loss!.pos;
+	const pos = w.galaxies[0].missingShipments[0]!.loss!.pos;
 	return length(anchorFor(system.bodies, pos, contents.star.id).offset);
 };
 
@@ -171,7 +172,9 @@ describe("clues combine by intersection", () => {
 				);
 			}
 			expect(lead(world)!.level).toBe("beacon");
-			expect(world.galaxies[0].missingShipment!.observations).toHaveLength(3);
+			expect(world.galaxies[0].missingShipments[0]!.observations).toHaveLength(
+				3,
+			);
 		});
 
 	test("a duplicate report or relay changes nothing", () => {
@@ -201,18 +204,18 @@ describe("the regions contain the wreck and never give its position", () => {
 		test(`seed ${seed} system ${system}: nested nonzero bands`, () => {
 			const it = incident(seed, system);
 			let world = recordBeaconSweep(it.lost, 0, system, it.lost.gameTime);
-			const beacon = shipmentLead(world, 0)!.band!;
+			const beacon = (shipmentLeads(world, 0)[0] ?? null)!.band!;
 			world = recordCarrierRelay(
 				it.lost,
 				{ galaxy: 0, system, carriers },
 				it.lost.gameTime,
 			);
-			const segment = shipmentLead(world, 0)!.band!;
+			const segment = (shipmentLeads(world, 0)[0] ?? null)!.band!;
 			const sys = makeSystem(it.record, it.binding.lossAtS);
 			const km = length(
 				anchorFor(
 					sys.bodies,
-					it.lost.galaxies[0].missingShipment!.loss!.pos,
+					it.lost.galaxies[0].missingShipments[0]!.loss!.pos,
 					sys.contents.star.id,
 				).offset,
 			);
@@ -270,7 +273,7 @@ test("a novice with no scanner finds the wreck without accepting anything", () =
 	expect(far.signal).toBeNull();
 	const found = identified(world);
 	expect(found.holdings.requests).toEqual(emptyRequests());
-	expect(found.world.galaxies[0].missingShipment!.identifiedAtS).toBe(now);
+	expect(found.world.galaxies[0].missingShipments[0]!.identifiedAtS).toBe(now);
 });
 
 test("a found wreck's lead stays resolved", () => {
@@ -288,7 +291,7 @@ test("a save with a bad clue is refused", () => {
 		{ heardAtS: now + 10_000 },
 	]) {
 		const saved = JSON.parse(JSON.stringify(serializeWorld(world)));
-		Object.assign(saved.galaxies[0].missingShipment.observations[0], bad);
+		Object.assign(saved.galaxies[0].missingShipments[0].observations[0], bad);
 		expect(() => parseWorld(saved)).toThrow();
 	}
 });
@@ -300,7 +303,7 @@ const bandAt = (seed: number, system: number, channel: "sweep" | "relay") => {
 		channel === "sweep"
 			? recordBeaconSweep(it.lost, 0, system, at)
 			: recordCarrierRelay(it.lost, { galaxy: 0, system, carriers }, at);
-	return shipmentLead(world, 0)!.band;
+	return (shipmentLeads(world, 0)[0] ?? null)!.band;
 };
 
 test("each incident keeps its own pinned offset", () => {
@@ -349,7 +352,7 @@ test("the report is due the instant the arrival is missed", () => {
 const lossBeside = (bodyId: string, offKm: number) => {
 	const system = makeSystem(record, binding.lossAtS);
 	const world = structuredClone(lost);
-	world.galaxies[0].missingShipment!.loss!.pos = add(
+	world.galaxies[0].missingShipments[0]!.loss!.pos = add(
 		system.byId.get(bodyId)!.pos,
 		v3(0, offKm, 0),
 	);
@@ -366,7 +369,7 @@ describe("a loss anchored away from the destination", () => {
 			const { world, system } = lossBeside(bodyId, offKm);
 			const anchored = anchorFor(
 				system.bodies,
-				world.galaxies[0].missingShipment!.loss!.pos,
+				world.galaxies[0].missingShipments[0]!.loss!.pos,
 				contents.star.id,
 			);
 			expect(anchored.bodyId).toBe(bodyId);
@@ -390,7 +393,7 @@ test("a world with no incident says nothing", () => {
 
 test("an observation that is no clue gives no lead", () => {
 	const world = structuredClone(lost);
-	world.galaxies[0].missingShipment!.observations = [
+	world.galaxies[0].missingShipments[0]!.observations = [
 		{ source: "old scan", atS: now },
 	];
 	expect(lead(world)).toBeNull();
@@ -408,7 +411,7 @@ test("the log carries only the relay, with how old the report was", () => {
 });
 
 const noticeAt = (world: WorldState, stationId: string, system: number) =>
-	shipmentLead(world, 0, { system, stationId })!.report;
+	(shipmentLeads(world, 0, { system, stationId })[0] ?? null)!.report;
 
 test("the notice is the destination's alone, and needs a report", () => {
 	const world = hear.report(lost, now);
@@ -454,14 +457,26 @@ describe("the area a sweep hears the beacon in", () => {
 		expect(beaconArea(before, 0, binding.system)).toBeNull();
 		expect(beaconArea(lost, 0, binding.system + 1)).toBeNull();
 		expect(beaconArea(lost, 1, binding.system)).toBeNull();
-		const found = identifyMissingShipment(lost, 0, now, "flown");
+		const found = identifyMissingShipment(
+			lost,
+			0,
+			incidentIdOf(lost, 0),
+			now,
+			"flown",
+		);
 		expect(beaconArea(found, 0, binding.system)).toBeNull();
 	});
 });
 
 test("an explicitly retained report after approach has no remaining search band", () => {
 	const world = identified(hear.sweep(hear.report(lost, now), now)).world;
-	const report = shipmentLead(world, 0, null, true)!;
+	const report = (shipmentLeads(world, 0, null, true)[0] ?? null)!;
 	expect(report.band).toBeNull();
 	expect(report.region).toBe("Wreck identified by approach.");
+});
+
+test("an identified wreck drops out of the search leads and stays on request", () => {
+	const found = identified(hear.report(lost, now)).world;
+	expect(shipmentLeads(found, 0)).toEqual([]);
+	expect(shipmentLeads(found, 0, null, true)).toHaveLength(1);
 });

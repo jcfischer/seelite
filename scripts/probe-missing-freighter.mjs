@@ -34,7 +34,7 @@ const requireStep = (label, ok, detail) => {
 const snapshot = (page) =>
 	page.evaluate(async () => {
 		const g = window.__seelite;
-		const row = g.commerceWorld.galaxies[0].missingShipment;
+		const row = g.commerceWorld.galaxies[0].missingShipments[0];
 		const { readDeficit } = await import("/src/deficits.ts");
 		const station = g.world.system.contents.stations.find(
 			(s) => s.id === row?.binding.to,
@@ -121,7 +121,7 @@ const leadText = async (page) => {
 const noTarget = (page) =>
 	page.evaluate(() => {
 		const g = window.__seelite;
-		const id = `${g.commerceWorld.galaxies[0].missingShipment.binding.system}:missing-freighter`;
+		const id = `${g.commerceWorld.galaxies[0].missingShipments[0].binding.system}:missing-freighter`;
 		return !g.selectable().some((c) => c.id === id) && g.targetId !== id;
 	});
 
@@ -187,7 +187,7 @@ async function approach(page, stationId) {
 		return {
 			station: station.name,
 			cue,
-			identified: g.commerceWorld.galaxies[0].missingShipment.identifiedAtS,
+			identified: g.commerceWorld.galaxies[0].missingShipments[0].identifiedAtS,
 		};
 	}, stationId);
 	console.log(`SEARCH ${JSON.stringify(start)}`);
@@ -202,7 +202,7 @@ async function approach(page, stationId) {
 		const body = g.world.system.byId.get(id);
 		const stand =
 			RELAY_IDENTIFY_RANGE_KM +
-			g.currentShipmentLead().band.hiKm +
+			g.currentShipmentReports()[0].band.hiKm +
 			g.assistCapKms;
 		const axis = g.dockingSnapshot(id).axis;
 		g.world.ship.pos = {
@@ -281,7 +281,7 @@ async function recover(page, wanted) {
 			g.step(g.units.MAX_DT);
 			g.updateCockpit();
 			return {
-				items: g.commerceWorld.galaxies[0].missingShipment.items,
+				items: g.commerceWorld.galaxies[0].missingShipments[0].items,
 				cue: g.wreckCue(),
 			};
 		}, item);
@@ -360,21 +360,26 @@ async function careerContracts(page, careers) {
 		const {
 			SHIPMENT_CAREER_RUNG,
 			BEACON_INTERPRETATION_RATIO,
-			shipmentReport,
+			shipmentReports,
 			investigateShipment,
 		} = await import("/src/missing-shipment-careers.ts");
 		const { emptyLadderRecord, threshold } = await import("/src/ladder.ts");
 		const current = g.shipmentInput();
+		const { memoryIncidentId } = await import("/src/missing-shipment-rows.ts");
+		const id = memoryIncidentId(
+			g.commerceWorld.galaxies[0].missingShipments[0],
+		);
 		const original = g.ladders;
 		return careers.map((career) => {
 			const need = threshold(career, SHIPMENT_CAREER_RUNG);
 			const profile = (credit) => {
 				const ladders = emptyLadderRecord();
 				ladders.banked[career] = credit;
-				return { ...current, ladders, selected: [career] };
+				return { ...current, ladders, selected: new Map([[id, [career]]]) };
 			};
-			const below = shipmentReport(profile(need * (1 - Number.EPSILON)));
-			const at = shipmentReport(profile(need));
+			const below =
+				shipmentReports(profile(need * (1 - Number.EPSILON)))[0] ?? null;
+			const at = shipmentReports(profile(need))[0] ?? null;
 			const action = at?.actions.find((a) => a.career === career);
 			const text = investigateShipment(
 				profile(need),
@@ -443,7 +448,7 @@ async function missArrival(page, binding, initial) {
 		const g = window.__seelite;
 		const { advanceWorldClock } = await import("/src/sim.ts");
 		const { shortageDueAtS } = await import("/src/world-state.ts");
-		const row = g.commerceWorld.galaxies[0].missingShipment;
+		const row = g.commerceWorld.galaxies[0].missingShipments[0];
 		advanceWorldClock(
 			g.world,
 			Math.max(0, shortageDueAtS(row.binding) - g.world.gameTime) +
@@ -495,7 +500,8 @@ async function hearRelay(page) {
 			const actor = g.trafficActors.find((a) => a.key === route.key);
 			if (
 				actor?.vocation !== "local" ||
-				actor.key === g.commerceWorld.galaxies[0].missingShipment.binding.key ||
+				actor.key ===
+					g.commerceWorld.galaxies[0].missingShipments[0].binding.key ||
 				route.present === false
 			)
 				continue;
@@ -504,7 +510,7 @@ async function hearRelay(page) {
 			g.updateTrafficPresentation(g.world.ship.pos);
 			g.step(g.units.MAX_DT);
 			if (
-				g.commerceWorld.galaxies[0].missingShipment.observations.some(
+				g.commerceWorld.galaxies[0].missingShipments[0].observations.some(
 					(o) => o.channel === "relay",
 				)
 			)

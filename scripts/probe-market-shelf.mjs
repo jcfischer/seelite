@@ -432,7 +432,7 @@ try {
 			const g = window.__seelite;
 			for (let i = 0; i < 10; i++) g.step(1 / 60);
 			const row =
-				g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment;
+				g.commerceWorld.galaxies[g.world.galaxy.index].missingShipments[0];
 			if (!row) throw Error("no shipment reserved");
 			window.__probeRoster = [...g.trafficActors];
 			return row.binding.to;
@@ -470,8 +470,9 @@ try {
 					W.reserveMissingShipment(
 						{
 							...now,
-							galaxies: now.galaxies.map(({ missingShipment: _, ...env }) => ({
+							galaxies: now.galaxies.map((env) => ({
 								...env,
+								missingShipments: [],
 								deficits: {},
 							})),
 						},
@@ -479,7 +480,7 @@ try {
 						window.__probeRoster,
 					),
 				);
-				const row = g.commerceWorld.galaxies[record.galaxy].missingShipment;
+				const row = g.commerceWorld.galaxies[record.galaxy].missingShipments[0];
 				if (!row) throw Error("no shipment reserved from the berth");
 				const { to, lossAtS, arrivalAtS } = row.binding;
 				if (
@@ -500,15 +501,15 @@ try {
 				const g = window.__seelite;
 				const { readDeficit } = await import("/src/deficits.ts");
 				const env = g.commerceWorld.galaxies[g.world.galaxy.index];
-				const good = env.missingShipment.binding.good;
+				const good = env.missingShipments[0].binding.good;
 				const row = document.querySelector(`[data-live-market-row="${good}"]`);
 				const station = g.world.system.contents.stations.find(
 					(s) => s.id === to,
 				);
 				return {
 					atS: g.world.gameTime,
-					phase: env.missingShipment.phase,
-					appliedAtS: env.missingShipment.marketAppliedAtS ?? null,
+					phase: env.missingShipments[0].phase,
+					appliedAtS: env.missingShipments[0].marketAppliedAtS ?? null,
 					deficit: readDeficit(
 						env.deficits,
 						g.stationKey(station),

@@ -1,5 +1,6 @@
 import { carrierKey } from "./carrier-key";
 import { type DerelictPose, deathWreckPose } from "./derelict";
+import { memoryIncidentId, openShipmentIn } from "./missing-shipment-rows";
 import { identifyRangeKm } from "./long-range-scanner";
 import { relayScannerFitted, relaySignal } from "./pirate-relay";
 import type { System } from "./sim";
@@ -37,14 +38,8 @@ export function missingShipmentWreck(
 	at: number,
 ) {
 	const { galaxy, index } = system.record;
-	const row = world.galaxies[galaxy].missingShipment;
-	if (
-		!row?.loss ||
-		row.binding.system !== index ||
-		row.resolvedAtS !== undefined ||
-		at < row.binding.lossAtS
-	)
-		return null;
+	const row = openShipmentIn(world.galaxies[galaxy], index);
+	if (!row?.loss || at < row.binding.lossAtS) return null;
 	const { lossAtS, instance, good } = row.binding;
 	const anchor = anchorFor(
 		placeBodies(system.contents, lossAtS),
@@ -64,6 +59,7 @@ export function missingShipmentWreck(
 	].map(({ label, item }) => ({ label, left: item.state === "wreck" ? 1 : 0 }));
 	return {
 		key: carrierKey(index, WRECK_ID),
+		incidentId: memoryIncidentId(row),
 		row: { instanceOrdinal: instance, stored: true, containers: tethers },
 		identified: row.identifiedAtS !== undefined,
 		pose: poseAt(at),
@@ -111,6 +107,7 @@ export function identifyShipmentWreck(
 	return identifyMissingShipment(
 		world,
 		system.record.galaxy,
+		wreck.incidentId,
 		at,
 		relayScannerFitted(modules)
 			? "scanner identification"

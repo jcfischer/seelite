@@ -1,3 +1,4 @@
+import { findShipment } from "./missing-shipment-rows";
 import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { type ArcPlay, arcsOnDock } from "./arc-play";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
@@ -585,7 +586,10 @@ function handOver(
 		readied: true,
 	};
 	if (transfer.item !== "cargo") return { holdings, world: moved, signals };
-	const { rewardCr } = world.galaxies[transfer.galaxy].missingShipment!.claim!;
+	const { rewardCr } = findShipment(
+		world.galaxies[transfer.galaxy],
+		transfer.incidentId,
+	)!.claim!;
 	const commander = changeCash(holdings.commander, rewardCr, rewardCr);
 	const ladders = withCapstone(
 		commander.accounting && holdings.commander.accounting

@@ -1407,7 +1407,7 @@ try {
 		const { parseSave } = await import("/src/save-envelope.ts");
 		const save = g.saveEnvelope();
 		const galaxy = generateGalaxy(save.world.seed, 0);
-		let candidate = null;
+		const candidates = [];
 		for (const record of galaxy.systems) {
 			if (!generateContents(record).stations.some((s) => s.type === "refinery"))
 				continue;
@@ -1416,37 +1416,48 @@ try {
 			)
 				.filter((p) => p.vocation === "local")
 				.map((p) => ({ actor: p.actor, instance: 0 }));
-			candidate = selectMissingShipment({
+			const found = selectMissingShipment({
 				galaxy: 0,
 				record,
 				roster,
 				searchStartAtS: save.world.gameTime,
 			});
-			if (candidate) break;
+			if (found) candidates.push(found);
+			if (candidates.length === 3) break;
 		}
-		if (!candidate)
-			throw new Error("save probe: no real missing-shipment voyage");
-		const { lossPos: _lossPos, ...binding } = candidate;
+		if (candidates.length < 3)
+			throw new Error("save probe: not three real missing-shipment voyages");
 		const oldPlayable =
 			parseSave(g.save.serialize(save)).world.galaxies.every(
-				(e) => e.missingShipment === undefined,
+				(e) => e.missingShipments.length === 0,
 			) && g.saveFault === null;
-		save.world.gameTime = candidate.completedAtS + 1;
-		save.world.galaxies[0].missingShipment = {
-			binding,
-			boundAtS: 0,
-			phase: "lost",
-			marketAppliedAtS: candidate.lossAtS,
-			observations: [{ source: "scan", atS: candidate.lossAtS }],
-			identifiedAtS: candidate.lossAtS,
-			items: {
-				pod: { name: "Mara", sealed: true, state: "handed-over" },
-				cargo: { tonnes: 1, state: "held" },
-				recorder: { partial: true, state: "wreck" },
-			},
-		};
+		save.world.gameTime =
+			Math.max(...candidates.map((c) => c.completedAtS)) + 1;
+		const items = [
+			["handed-over", "held", "wreck"],
+			["held", "wreck", "held"],
+			["wreck", "wreck", "wreck"],
+		];
+		save.world.galaxies[0].missingShipments = candidates.map(
+			({ lossPos: _lossPos, ...binding }, i) => ({
+				binding,
+				boundAtS: 0,
+				phase: "lost",
+				marketAppliedAtS: binding.lossAtS,
+				observations: [{ source: "scan", atS: binding.lossAtS }],
+				identifiedAtS: binding.lossAtS,
+				items: {
+					pod: { name: "Mara", sealed: true, state: items[i][0] },
+					cargo: { tonnes: 1, state: items[i][1] },
+					recorder: { partial: true, state: items[i][2] },
+				},
+			}),
+		);
+		const candidate = candidates[0];
 		const { rememberIncident } = await import("/src/incident-memory.ts");
-		save.world = rememberIncident(save.world, 0, {
+		const { memoryIncidentId } = await import("/src/missing-shipment-rows.ts");
+		const id = memoryIncidentId(save.world.galaxies[0].missingShipments[0]);
+		save.world = rememberIncident(save.world, 0, id, {
 			facts: [
 				{
 					id: "fire",
@@ -1485,14 +1496,15 @@ try {
 		return {
 			oldPlayable,
 			reports,
-			expected: parseSave(blob).world.galaxies[0].missingShipment,
+			expected: parseSave(blob).world.galaxies[0].missingShipments,
 		};
 	});
 	await metaPage.reload({ waitUntil: "load" });
 	await bootedGame(metaPage);
 	const shipmentReload = await metaPage.evaluate(() => ({
 		fault: window.__seelite.saveFault,
-		incident: window.__seelite.saveEnvelope().world.galaxies[0].missingShipment,
+		incidents:
+			window.__seelite.saveEnvelope().world.galaxies[0].missingShipments,
 		reports: window.__seelite.requestsView().handoffs.flatMap((r) => r.lines),
 	}));
 	check(
@@ -1500,9 +1512,10 @@ try {
 		shipment.oldPlayable,
 	);
 	check(
-		"the real save envelope reloads partial recovery from IndexedDB",
+		"the real save envelope reloads three incidents from IndexedDB",
 		shipmentReload.fault === null &&
-			JSON.stringify(shipmentReload.incident) ===
+			shipmentReload.incidents.length === 3 &&
+			JSON.stringify(shipmentReload.incidents) ===
 				JSON.stringify(shipment.expected) &&
 			JSON.stringify(shipmentReload.reports) ===
 				JSON.stringify(shipment.reports),
@@ -1521,7 +1534,7 @@ try {
 		JSON.stringify(visibleReports) === JSON.stringify(shipment.reports) &&
 			(await metaPage
 				.locator('[data-live-panel="left"] [data-live-shipment-handoff]')
-				.isVisible()),
+				.count()) === 2,
 		JSON.stringify(visibleReports),
 	);
 	await metaPage.close();

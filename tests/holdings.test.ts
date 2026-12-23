@@ -1383,7 +1383,7 @@ describe("a derelict identification", () => {
 		generateContents(generateGalaxy(47, 0).systems[i]),
 	).map((p) => p.actor);
 	const reserved = reserveMissingShipment(newWorld(47), record, roster);
-	const at = reserved.galaxies[0].missingShipment!.binding.lossAtS + 60;
+	const at = reserved.galaxies[0].missingShipments[0]!.binding.lossAtS + 60;
 	const lost = advanceTo(reserved, at);
 	const system = makeSystem(record, at);
 	const identify = (world: WorldState, shipPos: Vec3) => {

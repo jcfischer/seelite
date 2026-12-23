@@ -1,8 +1,9 @@
+import { incidentIdOf } from "./helpers/shipment-incident";
 import { expect, test } from "bun:test";
 import {
 	recordCarrierRelay,
 	recordDestinationReport,
-	shipmentLead,
+	shipmentLeads,
 } from "../src/missing-shipment-clues";
 import { emptyRequests } from "../src/requests";
 import {
@@ -29,7 +30,7 @@ const view = (world: WorldState, stationId?: string): RequestsView => ({
 	docked: null,
 	hold: null,
 	equipment: [],
-	shipment: shipmentLead(world, 0, {
+	shipments: shipmentLeads(world, 0, {
 		system: binding.system,
 		stationId: stationId ?? null,
 	}),
@@ -37,7 +38,7 @@ const view = (world: WorldState, stationId?: string): RequestsView => ({
 
 test("the Journal shows source, age and region, with nothing to accept", () => {
 	const world = relay(recordDestinationReport(lost, dock, now), now);
-	const lead = shipmentLead(world, 0)!;
+	const lead = shipmentLeads(world, 0)[0]!;
 	const to = stationName(binding.to);
 	const age = `<span data-live-request-age="${due}">${Math.floor(now - due)}s old</span>`;
 	const html = journalBody(view(world));
@@ -61,7 +62,7 @@ test("an age never reads below zero", () => {
 
 test("the destination's Board carries the report and names the short good", () => {
 	const world = recordDestinationReport(lost, dock, now);
-	const report = view(world, binding.to).shipment!.report!;
+	const report = view(world, binding.to).shipments![0]!.report!;
 	expect(boardBody(view(world, binding.to))).toContain(
 		`<p class="lc-request-owed" data-live-shipment-report><strong>Overdue shipment.</strong> ${report}</p>`,
 	);
@@ -84,7 +85,7 @@ test("a market that made the shortfall up is not called short", () => {
 });
 
 test("career controls render labels, incident identity, reasons, enablement and results", async () => {
-	const { shipmentReport } = await import("../src/missing-shipment-careers");
+	const { shipmentReports } = await import("../src/missing-shipment-careers");
 	const { emptyLadderRecord, threshold } = await import("../src/ladder");
 	const { recordBeaconSweep } = await import("../src/missing-shipment-clues");
 	const world = recordBeaconSweep(
@@ -101,19 +102,22 @@ test("career controls render labels, incident identity, reasons, enablement and 
 		stationId: null,
 		ladders,
 		quotes: [],
-		selected: [],
+		selected: new Map(),
 	};
 	expect(
-		journalBody({ ...view(world), shipment: shipmentReport(input) }),
+		journalBody({
+			...view(world),
+			shipments: shipmentReports(input),
+		}),
 	).toMatchSnapshot();
 	ladders.banked.trade = threshold("trade", 1);
 	ladders.banked.exploration = threshold("exploration", 1);
 	expect(
 		journalBody({
 			...view(world),
-			shipment: shipmentReport({
+			shipments: shipmentReports({
 				...input,
-				selected: ["trade", "exploration"],
+				selected: new Map([[incidentIdOf(world), ["trade", "exploration"]]]),
 			}),
 		}),
 	).toMatchSnapshot();
@@ -152,7 +156,7 @@ test("Board and Journal draw each handover line and only the offered actions", (
 			"0:a&lt;b",
 			`${line("first")}${line("second")}${button("cargo", "Return &lt;it&gt;")}${button("recorder", "Submit")}`,
 		) + block("1:c", line("third"));
-	const shown = { ...view(lost), shipment: null, handoffs };
+	const shown = { ...view(lost), shipments: [], handoffs };
 	expect(boardBody(shown)).toContain(
 		`<p class="lc-request-message" role="status"></p>${expected}<p class="lc-request-intro">`,
 	);
@@ -161,4 +165,32 @@ test("Board and Journal draw each handover line and only the offered actions", (
 	expect(boardBody({ ...shown, handoffs: undefined })).not.toContain(
 		"Recovered",
 	);
+});
+
+test("each heard incident is one entry and one notice, and none draws nothing", () => {
+	const world = recordDestinationReport(lost, dock, now);
+	const docked = view(world, binding.to);
+	const [lead] = docked.shipments!;
+	const two = { ...docked, shipments: [lead, lead] };
+	const once = boardBody(docked);
+	const notice = once.match(/<p class="lc-request-owed"[^]*?<\/p>/)![0];
+	expect(boardBody(two)).toContain(`${notice}${notice}`);
+	const journal = journalBody(docked);
+	const entry = journal.match(
+		/<p class="lc-request-arc" data-live-shipment-lead>[^]*?<\/p>/,
+	)![0];
+	expect(journalBody(two)).toContain(
+		`<h4>Reports</h4>${entry}${entry}</section>`,
+	);
+	for (const shipments of [undefined, []]) {
+		const none = { ...docked, shipments, handoffs: [] };
+		expect(boardBody(none)).not.toContain("data-live-shipment-report");
+		expect(journalBody(none)).not.toContain(
+			'data-live-request-section="reports"',
+		);
+		expect(boardBody(none)).toContain(
+			`<p class="lc-request-message" role="status"></p><p class="lc-request-intro">`,
+		);
+		expect(boardBody(none) + journalBody(none)).not.toContain("Stryker");
+	}
 });

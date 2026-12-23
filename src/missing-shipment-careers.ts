@@ -1,13 +1,13 @@
+import { findShipment } from "./missing-shipment-rows";
 import { generateGalaxy } from "./galaxy";
 import { type Ladder, type LadderRecord, rungsOf } from "./ladder";
 import {
 	bandFrom,
 	beaconArea,
 	type ShipmentLead,
-	shipmentLead,
+	shipmentLeads,
 } from "./missing-shipment-clues";
-import { shipmentIncidentId } from "./missing-shipment-handoff";
-import type { MissingShipmentRow } from "./missing-shipment-state";
+import { type MissingShipmentRow } from "./missing-shipment-state";
 import { anchorFor } from "./missing-shipment-wreck";
 import { makeSystem } from "./sim";
 import { length } from "./vec3";
@@ -32,7 +32,7 @@ export interface ShipmentInvestigationInput {
 	stationId: string | null;
 	ladders: LadderRecord;
 	quotes: readonly VisitedShipmentQuote[];
-	selected: readonly Ladder[];
+	selected: ReadonlyMap<string, readonly Ladder[]>;
 }
 export interface ShipmentCareerAction {
 	career: Ladder;
@@ -50,9 +50,11 @@ const LABELS: Record<Ladder, string> = {
 const originObservation = (row: MissingShipmentRow) =>
 	row.observations.find((o) => o.channel === "report" || o.channel === "relay");
 
-function actions(input: ShipmentInvestigationInput): ShipmentCareerAction[] {
-	const { world, galaxy, system, ladders } = input;
-	const row = world.galaxies[galaxy].missingShipment!;
+function actions(
+	input: ShipmentInvestigationInput,
+	row: MissingShipmentRow,
+): ShipmentCareerAction[] {
+	const { system, ladders } = input;
 	const rungs = rungsOf(ladders);
 	return (["trade", "exploration", "combat"] as const).map((career) => {
 		let reason = "";
@@ -73,9 +75,12 @@ function actions(input: ShipmentInvestigationInput): ShipmentCareerAction[] {
 		return { career, label: LABELS[career], enabled: !reason, reason };
 	});
 }
-function resultText(input: ShipmentInvestigationInput, career: Ladder): string {
+function resultText(
+	input: ShipmentInvestigationInput,
+	row: MissingShipmentRow,
+	career: Ladder,
+): string {
 	const { world, galaxy } = input;
-	const row = world.galaxies[galaxy].missingShipment!;
 	if (career === "combat")
 		return "Inconclusive: observed damage carries no recorded attack bearings. Attacker unidentified.";
 	if (career === "exploration")
@@ -112,33 +117,44 @@ export function investigateShipment(
 	career: Ladder,
 	incidentId: string,
 ): { text: string } | null {
-	const report = shipmentReport(input);
-	if (
-		!report ||
-		report.incidentId !== incidentId ||
-		!report.actions.some((a) => a.career === career && a.enabled)
-	)
+	const report = shipmentReports(input).find(
+		(r) => r.incidentId === incidentId,
+	);
+	if (!report?.actions.some((a) => a.career === career && a.enabled))
 		return null;
-	return { text: resultText(input, career) };
+	const row = findShipment(input.world.galaxies[input.galaxy], incidentId)!;
+	return { text: resultText(input, row, career) };
 }
 
+export type ShipmentReport = ShipmentLead & {
+	incidentId: string;
+	actions: ShipmentCareerAction[];
+};
+
 /** Optional interpretations of earned information, never a discovery or a target. */
-export function shipmentReport(
+export function shipmentReports(
 	input: ShipmentInvestigationInput,
-):
-	| (ShipmentLead & { incidentId: string; actions: ShipmentCareerAction[] })
-	| null {
+): ShipmentReport[] {
 	const { world, galaxy } = input;
-	const row = world.galaxies[galaxy].missingShipment;
-	if (!row?.loss || row.resolvedAtS !== undefined) return null;
-	const lead = shipmentLead(world, galaxy, input, true);
-	if (!lead) return null;
+	return shipmentLeads(world, galaxy, input, true).flatMap((lead) => {
+		const row = findShipment(world.galaxies[galaxy], lead.incidentId)!;
+		return row.resolvedAtS === undefined ? [reportOn(input, row, lead)] : [];
+	});
+}
+
+function reportOn(
+	input: ShipmentInvestigationInput,
+	row: MissingShipmentRow,
+	lead: ShipmentLead & { incidentId: string },
+): ShipmentReport {
+	const { world, galaxy } = input;
 	const b = row.binding;
-	const incidentId = shipmentIncidentId(galaxy, b);
-	const available = actions(input);
+	const available = actions(input, row);
+	// Stryker disable next-line ArrayDeclaration: a placeholder entry names no career, so it selects none
+	const selected = input.selected.get(lead.incidentId) ?? [];
 	for (const action of available)
-		if (action.enabled && input.selected.includes(action.career))
-			action.text = resultText(input, action.career);
+		if (action.enabled && selected.includes(action.career))
+			action.text = resultText(input, row, action.career);
 	let band = lead.band;
 	let region = lead.region;
 	if (band && available.some((a) => a.career === "exploration" && a.text)) {
@@ -146,7 +162,7 @@ export function shipmentReport(
 			generateGalaxy(world.seed, galaxy).systems[b.system],
 			b.lossAtS,
 		);
-		const anchored = anchorFor(sys.bodies, row.loss.pos, sys.contents.star.id);
+		const anchored = anchorFor(sys.bodies, row.loss!.pos, sys.contents.star.id);
 		const km = length(anchored.offset);
 		const width = (band.hiKm - band.loKm) * BEACON_INTERPRETATION_RATIO;
 		// Stryker disable next-line EqualityOperator: either half contains a wreck exactly on their shared boundary. https://github.com/jcfischer/seelite/issues/1435
@@ -157,5 +173,5 @@ export function shipmentReport(
 		)!.name;
 		region = `Interpreted beacon area, ${bandFrom(band, anchor)}`;
 	}
-	return { ...lead, band, region, incidentId, actions: available };
+	return { ...lead, band, region, actions: available };
 }

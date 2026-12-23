@@ -1,9 +1,14 @@
-import { incidentMemoryLines, memoryIncidentId } from "./incident-memory";
+import {
+	findShipment,
+	memoryIncidentId,
+	withShipment,
+} from "./missing-shipment-rows";
+import { incidentMemoryLines } from "./incident-memory";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
 import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
-import type { MissingShipmentRow } from "./missing-shipment-state";
+import { type MissingShipmentRow } from "./missing-shipment-state";
 import type { SaveCommitOutcome } from "./save-store";
 import {
 	type ShipmentPort,
@@ -28,6 +33,7 @@ export type ShipmentStep = ShipmentItem | PassageStep;
 
 export interface ShipmentTransfer {
 	galaxy: number;
+	incidentId: string;
 	item: ShipmentStep;
 	port: ShipmentPort;
 }
@@ -58,13 +64,13 @@ const isRequester = (row: MissingShipmentRow, port: ShipmentPort) =>
 /** Why this item cannot change hands here and now, or null. */
 export function shipmentTransferRefusal(
 	world: WorldState,
-	{ galaxy, item, port }: ShipmentTransfer,
+	{ galaxy, incidentId, item, port }: ShipmentTransfer,
 	at: number,
 	pilot?: PassagePilot,
 ): string | null {
 	if (isPassageStep(item))
-		return passageRefusal(world, { galaxy, item, port }, at, pilot);
-	const row = world.galaxies[galaxy].missingShipment;
+		return passageRefusal(world, { galaxy, incidentId, item, port }, at, pilot);
+	const row = findShipment(world.galaxies[galaxy], incidentId);
 	if (row?.items[item].state !== "held") return "That item is not aboard.";
 	if (item !== "pod" && !isRequester(row, port))
 		return "Only the refinery that reported the loss can take this.";
@@ -74,16 +80,6 @@ export function shipmentTransferRefusal(
 		return "The refinery has not posted its salvage reward yet.";
 	return null;
 }
-
-const withRow = (
-	world: WorldState,
-	galaxy: number,
-	row: MissingShipmentRow,
-): WorldState => {
-	const galaxies = [...world.galaxies];
-	galaxies[galaxy] = { ...galaxies[galaxy], missingShipment: row };
-	return { ...world, galaxies };
-};
 
 /**
  * Posts the refinery's salvage pay for the claimed tonne, at ordinary
@@ -97,14 +93,27 @@ export function quoteShipmentClaim(
 	at: number,
 	holdT: () => number,
 ): WorldState {
-	const row = world.galaxies[galaxy].missingShipment;
+	return world.galaxies[galaxy].missingShipments.reduce(
+		(quoted, row) => quoteClaim(quoted, row, port, at, holdT),
+		world,
+	);
+}
+
+function quoteClaim(
+	world: WorldState,
+	row: MissingShipmentRow,
+	port: ShipmentPort,
+	at: number,
+	holdT: () => number,
+): WorldState {
 	if (
-		row?.items.cargo.state !== "held" ||
+		row.items.cargo.state !== "held" ||
 		row.claim ||
 		!isRequester(row, port) ||
 		shipmentPortRefusal(world, port, at)
 	)
 		return world;
+	const { galaxy } = port;
 	const { record, station } = stationAt(
 		world.seed,
 		port.galaxy,
@@ -122,7 +131,7 @@ export function quoteShipmentClaim(
 		// Stryker disable next-line StringLiteral: every kind but "fitting" is priced as a good
 		{ kind: "good", id: row.binding.good, tonnes: 1 },
 	);
-	return withRow(world, galaxy, {
+	return withShipment(world, galaxy, {
 		...row,
 		claim: { rewardCr: SALVAGE_PAY_FACTOR * priceCr },
 	});
@@ -162,15 +171,17 @@ function nextShipmentRescue(
 	world: WorldState,
 	port: ShipmentPort,
 	at: number,
-	tried: ReadonlySet<number>,
+	tried: ReadonlySet<string>,
 ): ShipmentTransfer | null {
-	for (let galaxy = 0; galaxy < world.galaxies.length; galaxy++) {
-		if (tried.has(galaxy)) continue;
-		for (const item of LANDINGS) {
-			const transfer: ShipmentTransfer = { galaxy, item, port };
-			if (!shipmentTransferRefusal(world, transfer, at)) return transfer;
+	for (let galaxy = 0; galaxy < world.galaxies.length; galaxy++)
+		for (const row of world.galaxies[galaxy].missingShipments) {
+			const incidentId = memoryIncidentId(row);
+			if (tried.has(incidentId)) continue;
+			for (const item of LANDINGS) {
+				const transfer: ShipmentTransfer = { galaxy, incidentId, item, port };
+				if (!shipmentTransferRefusal(world, transfer, at)) return transfer;
+			}
 		}
-	}
 	return null;
 }
 
@@ -179,7 +190,7 @@ function nextShipmentRescue(
  * after another, each once per visit unless the rescue's own save went stale.
  */
 export class ShipmentHandoverQueue {
-	private tried = new Set<number>();
+	private tried = new Set<string>();
 	private writing = false;
 
 	get saving(): boolean {
@@ -197,7 +208,7 @@ export class ShipmentHandoverQueue {
 		}
 		if (this.writing) return null;
 		const rescue = nextShipmentRescue(world, port, at, this.tried);
-		if (rescue) this.tried.add(rescue.galaxy);
+		if (rescue) this.tried.add(rescue.incidentId);
 		return rescue;
 	}
 
@@ -212,7 +223,7 @@ export class ShipmentHandoverQueue {
 				outcome === "stale" &&
 				(LANDINGS as readonly ShipmentStep[]).includes(transfer.item)
 			)
-				this.tried.delete(transfer.galaxy);
+				this.tried.delete(transfer.incidentId);
 			return outcome;
 		} finally {
 			this.writing = false;
@@ -230,10 +241,10 @@ export function shipmentHandedOver(
 	pilot?: PassagePilot,
 ): WorldState {
 	if (shipmentTransferRefusal(world, transfer, at, pilot)) return world;
-	const { galaxy, item, port } = transfer;
+	const { galaxy, incidentId, item, port } = transfer;
 	if (isPassageStep(item))
-		return passageTaken(world, { galaxy, item, port }, at);
-	const row = world.galaxies[galaxy].missingShipment!;
+		return passageTaken(world, { galaxy, incidentId, item, port }, at);
+	const row = findShipment(world.galaxies[galaxy], incidentId)!;
 	const items = {
 		...row.items,
 		[item]: { ...row.items[item], state: "handed-over" as const },
@@ -241,7 +252,7 @@ export function shipmentHandedOver(
 	const done = SHIPMENT_ITEM_KEYS.every(
 		(key) => items[key].state === "handed-over",
 	);
-	const moved = withRow(world, galaxy, {
+	const moved = withShipment(world, galaxy, {
 		...row,
 		items,
 		...(item === "pod"
@@ -314,36 +325,43 @@ export function shipmentHandoffs(
 	at: number,
 	pilot?: PassagePilot,
 ): ShipmentHandoff[] {
-	return world.galaxies.flatMap((env, galaxy) => {
-		const row = env.missingShipment;
-		if (
-			!row ||
-			(!row.memory &&
-				SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck"))
-		)
-			return [];
-		const b = row.binding;
-		const refinery = stationAt(world.seed, galaxy, b.system, b.to).station!
-			.name;
-		const incidentId = shipmentIncidentId(galaxy, b);
-		const lines = [
-			...SHIPMENT_ITEM_KEYS.map((item) => itemLine(world, row, item, refinery)),
-			...incidentMemoryLines(row),
-			...passageLines(world, galaxy, port, at, pilot),
-		];
-		if (row.resolvedAtS !== undefined)
-			lines.push("All three are handled. The incident is closed.");
-		const actions = port
-			? STEPS.filter(
-					(item) =>
-						!shipmentTransferRefusal(world, { galaxy, item, port }, at, pilot),
-				).map((item) => ({
-					item,
-					galaxy,
-					incidentId,
-					label: BUTTONS[item](b.good),
-				}))
-			: [];
-		return [{ incidentId, lines, actions }];
-	});
+	return world.galaxies.flatMap((env, galaxy) =>
+		env.missingShipments.flatMap((row) => {
+			if (
+				!row.memory &&
+				SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
+			)
+				return [];
+			const b = row.binding;
+			const refinery = stationAt(world.seed, galaxy, b.system, b.to).station!
+				.name;
+			const incidentId = memoryIncidentId(row);
+			const lines = [
+				...SHIPMENT_ITEM_KEYS.map((item) =>
+					itemLine(world, row, item, refinery),
+				),
+				...incidentMemoryLines(row),
+				...passageLines(world, row, port, at, pilot),
+			];
+			if (row.resolvedAtS !== undefined)
+				lines.push("All three are handled. The incident is closed.");
+			const actions = port
+				? STEPS.filter(
+						(item) =>
+							!shipmentTransferRefusal(
+								world,
+								{ galaxy, incidentId, item, port },
+								at,
+								pilot,
+							),
+					).map((item) => ({
+						item,
+						galaxy,
+						incidentId,
+						label: BUTTONS[item](b.good),
+					}))
+				: [];
+			return [{ incidentId, lines, actions }];
+		}),
+	);
 }

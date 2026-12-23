@@ -1,3 +1,4 @@
+import { incidentIdOf } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { changeCash } from "../src/commodity-pools";
@@ -51,7 +52,8 @@ const roster = buildHaulerPlans(galaxy, 2, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
 const reserved = reserveMissingShipment(newWorld(47), record, roster);
-const binding = reserved.galaxies[0].missingShipment!.binding;
+const binding = reserved.galaxies[0].missingShipments[0]!.binding;
+const ID = incidentIdOf(reserved);
 const contents = generateContents(record);
 const HOLD_T = 20;
 const items: ShipmentItem[] = ["pod", "cargo", "recorder"];
@@ -77,12 +79,13 @@ function holding(at: number, held: ShipmentItem[] = items): WorldState {
 	const found = identifyMissingShipment(
 		advanceTo(reserved, at),
 		0,
+		incidentIdOf(advanceTo(reserved, at), 0),
 		at,
 		"visual identification",
 	);
 	const world = structuredClone(found);
 	for (const item of held)
-		world.galaxies[0].missingShipment!.items[item].state = "held";
+		world.galaxies[0].missingShipments[0]!.items[item].state = "held";
 	return world;
 }
 const LATE = binding.completedAtS + 60;
@@ -109,9 +112,15 @@ const give = (
 	envelope: SaveEnvelope,
 	item: ShipmentItem,
 	at: ShipmentPort = refinery,
-) => handOverEnvelope(envelope, { galaxy: 0, item, port: at });
+) =>
+	handOverEnvelope(envelope, {
+		galaxy: 0,
+		incidentId: incidentIdOf(envelope.world),
+		item,
+		port: at,
+	});
 const rowOf = (envelope: SaveEnvelope): MissingShipmentRow =>
-	envelope.world.galaxies[0].missingShipment!;
+	envelope.world.galaxies[0].missingShipments[0]!;
 const short = (envelope: SaveEnvelope) =>
 	readDeficit(
 		envelope.world.galaxies[0].deficits,
@@ -154,7 +163,7 @@ for (const order of [
 		for (const item of items) expect(give(envelope, item)).toBe(envelope);
 		const later = advanceTo(envelope.world, LATE + 86_400);
 		expect(reserveMissingShipment(later, record, roster)).toBe(later);
-		expect(later.galaxies[0].missingShipment).toEqual(rowOf(envelope));
+		expect(later.galaxies[0].missingShipments[0]).toEqual(rowOf(envelope));
 	});
 
 test("the report names the survivor, the port and only what was observed", () => {
@@ -227,7 +236,7 @@ describe("refusals move nothing", () => {
 		expect(
 			shipmentTransferRefusal(
 				wanted,
-				{ galaxy: 0, item: "pod", port: refinery },
+				{ galaxy: 0, incidentId: ID, item: "pod", port: refinery },
 				LATE,
 			),
 		).toBe("This port is hostile to you.");
@@ -371,12 +380,12 @@ describe("the durable commit", () => {
 			undefined,
 			launch.world,
 		);
-		const row = restored.world.galaxies[0].missingShipment!;
+		const row = restored.world.galaxies[0].missingShipments[0]!;
 		expect(row.items.cargo.state).toBe("handed-over");
 		expect(row.items.pod.state).toBe("held");
 		expect(row.items.recorder.state).toBe("wreck");
 		expect(row.claim).toEqual(rowOf(docked).claim!);
-		expect(reload(restored).world.galaxies[0].missingShipment).toEqual(row);
+		expect(reload(restored).world.galaxies[0].missingShipments[0]).toEqual(row);
 	});
 });
 
@@ -396,7 +405,7 @@ describe("the automatic rescue", () => {
 	const BOTH_LOST =
 		Math.max(
 			binding.completedAtS,
-			both.galaxies[1].missingShipment!.binding.completedAtS,
+			both.galaxies[1].missingShipments[0]!.binding.completedAtS,
 		) + 60;
 	const twoIncidents = (): WorldState => {
 		let world = advanceTo(both, BOTH_LOST);
@@ -404,12 +413,13 @@ describe("the automatic rescue", () => {
 			world = identifyMissingShipment(
 				world,
 				galaxyIndex,
+				incidentIdOf(world, galaxyIndex),
 				BOTH_LOST,
 				"visual identification",
 			);
 		world = structuredClone(world);
 		for (const env of world.galaxies.slice(0, 2))
-			env.missingShipment!.items.pod.state = "held";
+			env.missingShipments[0]!.items.pod.state = "held";
 		return world;
 	};
 
@@ -446,7 +456,7 @@ describe("the automatic rescue", () => {
 		const pods = () =>
 			live.world.galaxies
 				.slice(0, 2)
-				.map((env) => env.missingShipment!.items.pod.state);
+				.map((env) => env.missingShipments[0]!.items.pod.state);
 		return { backend, queue, writes, frame, pods };
 	};
 
@@ -497,7 +507,7 @@ describe("the automatic rescue", () => {
 		v.frame();
 		expect(await v.writes[0].done).toBe("failed");
 		await v.queue.write(
-			{ galaxy: 0, item: "recorder", port: elsewhere },
+			{ galaxy: 0, incidentId: ID, item: "recorder", port: elsewhere },
 			async () => "stale",
 		);
 		v.frame();
@@ -532,7 +542,12 @@ test("a handover is a Holdings act that pays, and a refusal moves nothing", () =
 	};
 	const event = (at: ShipmentPort) => ({
 		kind: "shipment" as const,
-		transfer: { galaxy: 0, item: "cargo" as const, port: at },
+		transfer: {
+			galaxy: 0,
+			incidentId: ID,
+			item: "cargo" as const,
+			port: at,
+		},
 		at: LATE,
 	});
 	const paid = applyHoldEvent(holdings, envelope.world, event(refinery));
@@ -570,7 +585,8 @@ test("a handover is a Holdings act that pays, and a refusal moves nothing", () =
 describe("the report's exact words", () => {
 	const to = contents.stations.find((s) => s.id === binding.to)!.name;
 	const good = binding.good;
-	const pod = () => holding(LATE).galaxies[0].missingShipment!.items.pod.name;
+	const pod = () =>
+		holding(LATE).galaxies[0].missingShipments[0]!.items.pod.name;
 	const observed = `Observed: lost at ${binding.lossAtS.toFixed(0)} s to incoming fire; identification damaged. Not recorded: the attacker or the bearing of the attack.`;
 
 	test("held items name what to do with each", () => {
@@ -642,7 +658,12 @@ describe("the report's exact words", () => {
 		) =>
 			shipmentTransferRefusal(
 				from,
-				{ galaxy: galaxyIndex, item, port: at },
+				{
+					galaxy: galaxyIndex,
+					incidentId: incidentIdOf(world, galaxyIndex),
+					item,
+					port: at,
+				},
 				LATE,
 			);
 		const notRequester =
@@ -670,6 +691,14 @@ describe("the report's exact words", () => {
 			cause: { causeKind: "pirate-weapons", actorId: "x", playerRole: "none" },
 		});
 		expect(why("pod", refinery, wrecked)).toBe("This port is not operational.");
+	});
+
+	test("no claim is posted while the tonne is still at the wreck", () => {
+		const world = structuredClone(holding(LATE));
+		world.galaxies[0].missingShipments[0]!.items.cargo.state = "wreck";
+		expect(quoteShipmentClaim(world, 0, refinery, LATE, () => HOLD_T)).toBe(
+			world,
+		);
 	});
 
 	test("a claim is not posted without an incident", () => {
@@ -747,11 +776,12 @@ describe("the passage home through the handover seam", () => {
 			(s) => s.type !== "outpost" && s.id !== binding.from,
 		)!.id,
 	);
-	const name = reserved.galaxies[0].missingShipment!.items.pod.name;
+	const name = reserved.galaxies[0].missingShipments[0]!.items.pod.name;
 	const homeName = contents.stations.find((s) => s.id === binding.from)!.name;
 	const landed = () =>
 		handOverEnvelope(save(holding(LATE, ["pod"])), {
 			galaxy: 0,
+			incidentId: ID,
 			item: "pod",
 			port: safe,
 		});
@@ -778,7 +808,7 @@ describe("the passage home through the handover seam", () => {
 			envelope.world,
 			{
 				kind: "shipment",
-				transfer: { galaxy: 0, item, port: at },
+				transfer: { galaxy: 0, incidentId: ID, item, port: at },
 				at: LATE,
 			},
 		);

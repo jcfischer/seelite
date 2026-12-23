@@ -1,3 +1,4 @@
+import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { carrierKey } from "./carrier-key";
 import { generateGalaxy } from "./galaxy";
 import { planRoute } from "./galaxy-route";
@@ -30,6 +31,7 @@ export interface PassagePilot {
 
 export interface PassageTransfer {
 	galaxy: number;
+	incidentId: string;
 	item: PassageStep;
 	port: ShipmentPort;
 }
@@ -88,11 +90,11 @@ function homeReachable(
 /** Why this passage step cannot happen here and now, or null. */
 export function passageRefusal(
 	world: WorldState,
-	{ galaxy, item, port }: PassageTransfer,
+	{ galaxy, incidentId, item, port }: PassageTransfer,
 	at: number,
 	pilot?: PassagePilot,
 ): string | null {
-	const row = world.galaxies[galaxy].missingShipment;
+	const row = findShipment(world.galaxies[galaxy], incidentId);
 	const offer = item === "passage-accept" || item === "passage-decline";
 	if (!row || !(offer ? passageOpen(row) : pendingPassage(row)))
 		return offer ? "No passage is on offer." : "No passenger is aboard.";
@@ -118,10 +120,10 @@ export function passageRefusal(
 /** The world after a passage step `passageRefusal` allowed. */
 export function passageTaken(
 	world: WorldState,
-	{ galaxy, item, port }: PassageTransfer,
+	{ galaxy, incidentId, item, port }: PassageTransfer,
 	at: number,
 ): WorldState {
-	const row = world.galaxies[galaxy].missingShipment!;
+	const row = findShipment(world.galaxies[galaxy], incidentId)!;
 	const memory: Omit<IncidentMemory, "incidentId"> = row.memory ?? {
 		facts: [],
 		copies: [],
@@ -179,15 +181,15 @@ export function passageTaken(
 			promises: promised("settled"),
 		}),
 	}[item]();
-	return rememberIncident(world, galaxy, { ...memory, ...next });
+	return rememberIncident(world, galaxy, incidentId, { ...memory, ...next });
 }
 
 /** The message a saved passage step leaves on the board. */
 export function passageMessage(
 	world: WorldState,
-	{ galaxy, item }: PassageTransfer,
+	{ galaxy, incidentId, item }: PassageTransfer,
 ): string {
-	const row = world.galaxies[galaxy].missingShipment!;
+	const row = findShipment(world.galaxies[galaxy], incidentId)!;
 	const name = row.items.pod.name;
 	return {
 		"passage-accept": `${name} is aboard for ${stationName(world, homeOf(row))}.`,
@@ -200,12 +202,13 @@ export function passageMessage(
 /** What the report says about a passage, beyond what memory records. */
 export function passageLines(
 	world: WorldState,
-	galaxy: number,
+	row: MissingShipmentRow,
 	port: ShipmentPort | null,
 	at: number,
 	pilot: PassagePilot | undefined,
 ): string[] {
-	const row = world.galaxies[galaxy].missingShipment!;
+	const { galaxy } = row.binding;
+	const incidentId = memoryIncidentId(row);
 	const name = row.items.pod.name;
 	if (pendingPassage(row))
 		return [
@@ -213,7 +216,7 @@ export function passageLines(
 		];
 	if (!port || !pilot || !passageOpen(row)) return [];
 	const room = { ...pilot, freeT: SHIPMENT_ITEM_TONNES.pod };
-	const accept = { galaxy, item: "passage-accept" as const, port };
+	const accept = { galaxy, incidentId, item: "passage-accept" as const, port };
 	if (passageRefusal(world, accept, at, room)) return [];
 	const offer = `${name} asks for passage home to ${stationName(world, homeOf(row))}, taking 1 t of hold. No fare.`;
 	const full = passageRefusal(world, accept, at, pilot);
