@@ -551,6 +551,15 @@ float terrainOctaveCap;
 vec3 terrainCoordinates(vec3 p) { return p; }
 `;
 
+function rockyHaze(surface: SurfaceClass): string {
+	if (surface !== "desert" && surface !== "venusian") return "";
+	const tint = surface === "desert" ? "0.71, 0.32, 0.11" : "0.96, 0.63, 0.27";
+	return `
+  float edge = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 1.7);
+  float sunlight = smoothstep(-0.12, 0.48, dot(N, sunDir));
+  col = mix(col, vec3(${tint}) * sunlight, edge * 0.74);`;
+}
+
 export function fragmentFor(
 	surface: SurfaceClass,
 	relief: ReliefPath = "four-tap",
@@ -623,7 +632,7 @@ ${
     col += sunColor * specular(N, V, specPower) * specMask * ringLight;`
 		: `  vec3 col = shade(albedo, N, V);
   if (specPower > 0.0) col += sunColor * specular(N, V, specPower) * specMask;`
-}
+}${rockyHaze(surface)}
   col += emissive;
   // Alpha is the literal 1.0 on the opaque surface, so only colour can go
   // wrong here. The shells use sane4, where alpha does the blending.
@@ -970,7 +979,7 @@ float ringShadow(vec3 P, vec3 C, float bodyR) {
  * fit in that and are handled here instead.
  *
  * `specPower` is a per-class **literal** in `CLASS_GLSL` — 230 on terran's
- * water, 46 on ice, 0 everywhere else — so it is compiled into the draw program
+ * water, 96 on ice, 0 everywhere else — so it is compiled into the draw program
  * rather than spending a channel on a constant.
  *
  * `aux` is what cube B's alpha carries and `perFrame` is the GLSL the draw
@@ -1007,7 +1016,7 @@ export const BAKE_DESCRIPTORS: Partial<Record<SurfaceClass, BakeDescriptor>> = {
 		specPower: 230,
 	},
 	desert: { aux: "0.0", perFrame: "", specPower: 0 },
-	ice: { aux: "0.0", perFrame: "", specPower: 46 },
+	ice: { aux: "0.0", perFrame: "", specPower: 96 },
 	airless: { aux: "0.0", perFrame: "", specPower: 0 },
 };
 
@@ -1256,7 +1265,7 @@ ${
 	d.specPower > 0
 		? `  col += sunColor * specular(N, V, ${d.specPower.toFixed(1)}) * specMask;`
 		: ""
-}
+}${rockyHaze(surface)}
   col += emissive;
   gl_FragColor = vec4(sane(col), 1.0);
 }

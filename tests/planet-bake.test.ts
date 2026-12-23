@@ -221,7 +221,7 @@ describe("the two programs a bake needs", () => {
 		// `specPower` is a per-class literal in `CLASS_GLSL` — spending a channel
 		// on a constant would be the one decision here that buys nothing.
 		expect(bakedFragmentFor("terran")).toMatch(/specular\(N, V, 230\.0\)/);
-		expect(bakedFragmentFor("ice")).toMatch(/specular\(N, V, 46\.0\)/);
+		expect(bakedFragmentFor("ice")).toMatch(/specular\(N, V, 96\.0\)/);
 		// The **call**, not the definition: `specular` is declared in
 		// `LIGHT_GLSL`, which every one of these programs includes, so a bare
 		// `/specular\(/` matches the shared prelude and can never fail.

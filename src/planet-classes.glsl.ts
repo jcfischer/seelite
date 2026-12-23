@@ -368,7 +368,8 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
   float cap = smoothstep(0.80, 0.90, abs(p.y)) * frostable;
   albedo = mix(albedo, vec3(0.62, 0.63, 0.66), cap);
 
-  N = reliefNormal(p, N, 3.4);
+  albedo *= mix(vec3(1.43, 1.23, 0.98), vec3(0.48, 0.40, 0.42), smoothstep(0.12, 0.87, cut));
+  N = reliefNormal(p, N, 5.3);
   specPower = 0.0;
   specMask  = 0.0;
 }
@@ -393,18 +394,21 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
   // reading as ice and starts reading as marble.
   float major = fractures(p, 2.4, 0.009);
   float minor = fractures(p, 7.5, 0.013) * 0.7;
+  float stain = clamp(major + minor, 0.0, 1.0);
   float dirt  = stretch(fbm4(p * 3.4 + 71.0 + seedOffset));
 
   vec3 clean = vec3(0.700, 0.760, 0.830);
   vec3 aged  = vec3(0.480, 0.560, 0.660);
   albedo = mix(clean, aged, smoothstep(0.30, 0.80, dirt));
   // Salts and tholins wick up through the cracks and stain their edges.
-  albedo = mix(albedo, vec3(0.330, 0.185, 0.100), clamp(major + minor, 0.0, 1.0) * 0.60);
+  albedo = mix(albedo, vec3(0.330, 0.185, 0.100), stain * 0.60);
 
-  N = reliefNormal(p, N, 2.8);
-  specPower = 46.0;
+  albedo *= mix(vec3(0.86, 0.98, 1.1), vec3(0.30, 0.62, 0.81), dirt);
+  albedo = mix(albedo, vec3(0.022, 0.19, 0.29), stain);
+  N = reliefNormal(p, N, 4.2);
+  specPower = 96.0;
   // Ice is glossy where it is clean, matte where it is stained.
-  specMask  = 0.30 * (1.0 - clamp(major + minor, 0.0, 1.0));
+  specMask  = 0.84 * (1.0 - stain);
 }
 `;
 
@@ -467,9 +471,13 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
                    fbm4(p * 7.0 + seedOffset));
   albedo = mix(crust, vec3(0.090, 0.035, 0.020), smoothstep(0.15, 0.6, crack));
 
-  emissive = lavaEmissive(p, crack);
+  emissive = lavaEmissive(p, crack) * vec3(1.8, 1.0, 0.56);
+  emissive += vec3(2.4, 0.83, 0.14) * pow(crack, 5.0);
+  float halo = rift(p, 1.9, 0.145);
+  emissive += vec3(0.37, 0.032, 0.004) * halo * halo;
+  albedo *= 0.7 + 0.7 * halo;
 
-  N = reliefNormal(p, N, 2.0);
+  N = reliefNormal(p, N, 3.4);
   specPower = 0.0;
   specMask  = 0.0;
 }
@@ -495,9 +503,9 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
 
   vec3 cream = vec3(0.520, 0.430, 0.255);
   vec3 ochre = vec3(0.380, 0.280, 0.130);
-  // Contrast held deliberately low: legible as *featureless*, not as unfinished.
   albedo = mix(ochre, cream, smoothstep(0.38, 0.66, deck * 0.7 + swirl * 0.3));
-  albedo = mix(albedo, albedo * 0.90, wave * 0.35);
+  float veil = smoothstep(0.34, 0.68, swirl * 0.65 + deck * 0.35 + wave * 0.08);
+  albedo = mix(albedo * vec3(0.80, 0.64, 0.52), vec3(0.85, 0.68, 0.40), veil * 0.78);
 
   specPower = 0.0;
   specMask  = 0.0;
@@ -720,10 +728,10 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
   vec3 frost    = vec3(0.400, 0.415, 0.440);
   highland = mix(highland, frost, smoothstep(3.0, 7.0, warmth));
 
-  albedo = mix(highland, basalt, mare);
+  albedo = mix(highland * vec3(1.34, 1.26, 1.17), basalt * vec3(0.68, 0.85, 1.28), mare);
   albedo *= 0.82 + 0.36 * fbm4(p * 14.0 + seedOffset);
   albedo *= 0.86 + 0.28 * grit;
-  albedo = mix(albedo, highland * 1.24, rimMask * 0.5);
+  albedo = mix(albedo, highland * 1.55, rimMask * 0.72);
   // Replaces the old height-based brightening, which asked height() for another
   // pair of crater walks. Radial ejecta does not need that height sample.
   albedo = mix(albedo, vec3(0.48, 0.46, 0.43), airlessRays(p) * 0.75);
@@ -736,8 +744,8 @@ void surface(vec3 p, inout vec3 albedo, inout vec3 N,
   // that lets a GPU answer it, and it costs a uniform branch that is uniform
   // across the draw.
   N = craterSlow > 0.5
-    ? normalize(mix(reliefNormal(p, N, 2.6), N, floorMask))
-    : normalize(mix(craterRelief(p, N, 2.6), N, floorMask));
+    ? normalize(mix(reliefNormal(p, N, 4.4), N, floorMask))
+    : normalize(mix(craterRelief(p, N, 4.4), N, floorMask));
   specPower = 0.0;
   specMask  = 0.0;
 }
