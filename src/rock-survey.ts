@@ -8,7 +8,7 @@ import {
 	FIELD_PROFILE,
 	type FieldProfileName,
 	type Rock,
-	rockDepositStream,
+	rockSurveyRolls,
 } from "./asteroid-field";
 import { type DepositRow, debitAt } from "./deposit-state";
 import type { SlotSize } from "./hull";
@@ -90,9 +90,11 @@ export function rockContents(
 	profile: FieldProfileName,
 	rock: Rock,
 ): RockContents {
-	const rand = rockDepositStream(systemSeed, fieldSlot, rock.slot);
-	const familyU = rand();
-	const gradeU = rand();
+	const { familyU, gradeU, rand } = rockSurveyRolls(
+		systemSeed,
+		fieldSlot,
+		rock.slot,
+	);
 	const surfaceU = rand();
 	const deepChanceU = rand();
 	const deepU = rand();

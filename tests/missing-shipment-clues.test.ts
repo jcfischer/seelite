@@ -21,6 +21,7 @@ import { emptyRequests } from "../src/requests";
 import { makeSystem } from "../src/sim";
 import { newCommander } from "../src/station-commerce";
 import { generateContents } from "../src/system";
+import { NEAR_FAR_KM } from "../src/units";
 import { add, length, v3 } from "../src/vec3";
 import {
 	advanceTo,
@@ -343,6 +344,41 @@ test("the report is due the instant the arrival is missed", () => {
 	const at = advanceTo(reserved, due);
 	expect(hear.report(at, due)).not.toBe(at);
 	expect(hear.relay(at, due)).not.toBe(at);
+});
+
+const lossBeside = (bodyId: string, offKm: number) => {
+	const system = makeSystem(record, binding.lossAtS);
+	const world = structuredClone(lost);
+	world.galaxies[0].missingShipment!.loss!.pos = add(
+		system.byId.get(bodyId)!.pos,
+		v3(0, offKm, 0),
+	);
+	return { world, system };
+};
+
+describe("a loss anchored away from the destination", () => {
+	const other = contents.stations.find((st) => st.id !== binding.to)!;
+	for (const [what, bodyId, offKm] of [
+		["another station", other.id, 40],
+		["the star at the origin", contents.star.id, 3 * NEAR_FAR_KM],
+	] as const)
+		test(`names ${what}, never a final approach to the destination`, () => {
+			const { world, system } = lossBeside(bodyId, offKm);
+			const anchored = anchorFor(
+				system.bodies,
+				world.galaxies[0].missingShipment!.loss!.pos,
+				contents.star.id,
+			);
+			expect(anchored.bodyId).toBe(bodyId);
+			expect(anchored.bodyId).not.toBe(binding.to);
+			const got = lead(hear.relay(world, now))!;
+			const km = length(anchored.offset);
+			expect(km).toBeGreaterThanOrEqual(got.band!.loKm);
+			expect(km).toBeLessThan(got.band!.hiKm);
+			expect(got.region).toBe(
+				`Route segment, ${got.band!.loKm}–${got.band!.hiKm} km from ${system.byId.get(bodyId)!.name}`,
+			);
+		});
 });
 
 test("a world with no incident says nothing", () => {

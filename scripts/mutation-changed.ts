@@ -213,7 +213,10 @@ export function testsFor(
 	const nearest = found.filter(({ depth }) => depth === found[0]?.depth);
 	const supplements: Record<string, string[]> = {
 		"src/hold.ts": ["tests/missing-shipment-pickup.test.ts"],
-		"src/holdings.ts": ["tests/missing-shipment-pickup.test.ts"],
+		"src/holdings.ts": [
+			"tests/missing-shipment-handoff.test.ts",
+			"tests/missing-shipment-pickup.test.ts",
+		],
 		"src/requests.ts": ["tests/missing-shipment-pickup.test.ts"],
 	};
 	const extra = found.filter(({ file }) => supplements[source]?.includes(file));

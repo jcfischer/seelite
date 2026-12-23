@@ -4,6 +4,28 @@
  * An unmapped source or new probe expands to the full suite.
  */
 const OWNERS = Object.freeze({
+	"probe-missing-freighter.mjs": [
+		"scripts/probe-missing-freighter.mjs",
+		"scripts/lib/destination-run.mjs",
+		"scripts/lib/destination-hooks.mjs",
+		"src/missing-shipment.ts",
+		"src/missing-shipment-clues.ts",
+		"src/missing-shipment-careers.ts",
+		"src/missing-shipment-wreck.ts",
+		"src/missing-shipment-pickup.ts",
+		"src/missing-shipment-handoff.ts",
+		"src/missing-shipment-hold.ts",
+		"src/deficits.ts",
+		"src/derelict.ts",
+		"src/ladder.ts",
+		"src/scanner-view.ts",
+		"src/pirate-relay.ts",
+		"src/missing-shipment-state.ts",
+		"src/holdings.ts",
+		"src/system-sweep.ts",
+		"src/save-store.ts",
+		"src/requests-view.ts",
+	],
 	"probe-death-sequence.mjs": [
 		"scripts/probe-death-sequence.mjs",
 		"src/death-presentation.ts",

@@ -19,6 +19,18 @@ const entry = (file, contract, evidence) =>
 export const PROBE_CATALOG = Object.freeze(
 	[
 		entry(
+			"probe-missing-freighter.mjs",
+			"Starts a guided commander, follows the overdue shipment through its market, request, radio and sweep leads, approaches and scoops its independent recoveries, and reloads before and after settlement; a second flight leaves evidence unresolved.",
+			[
+				"missing freighter",
+				"guided flight",
+				"shipment clues",
+				"recovery",
+				"settlement",
+				"reload",
+			],
+		),
+		entry(
 			"probe-death-sequence.mjs",
 			"Kills the pilot by gunfire and a station collision; samples power loss, outside hull and explosion, fade and dark, held and fresh inputs, save settlement, dock reload cost and scene/audio cleanup.",
 			[

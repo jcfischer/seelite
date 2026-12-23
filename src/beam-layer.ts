@@ -21,13 +21,17 @@ import {
 	newBeamQuads,
 	writeBeamQuads,
 } from "./beam-glass";
+import { LASER_LIGHT_GLSL, LASER_LOOK } from "./laser-look";
 
 const VERTEX = /* glsl */ `
 attribute vec2 edge;
 attribute vec4 beamColour;
+attribute vec3 laser;
 varying vec2 vEdge;
 varying vec4 vColour;
+varying vec3 vLaser;
 void main() {
+	vLaser = laser;
 	vEdge = edge;
 	vColour = beamColour;
 	gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -37,11 +41,21 @@ void main() {
 const FRAGMENT = /* glsl */ `
 varying vec2 vEdge;
 varying vec4 vColour;
-void main() {
+varying vec3 vLaser;
+${LASER_LIGHT_GLSL}void main() {
 	// A one-pixel ramp at the edge: the overlay's strokes were antialiased by
 	// the 2D canvas, and the composer's target is not multisampled by default.
 	float cover = clamp(vEdge.y + 0.5 - abs(vEdge.x), 0.0, 1.0);
-	gl_FragColor = vec4(vColour.rgb, vColour.a * cover);
+	if (vLaser.z < 0.5) {
+		gl_FragColor = vec4(vColour.rgb, vColour.a * cover);
+		return;
+	}
+	float across = abs(vEdge.x) / max(vEdge.y, 0.5);
+	float glow = clamp(1.0 - across / ${LASER_LOOK.glow.toFixed(4)}, 0.0, 1.0);
+	float light = laserLight(vLaser.x, vLaser.y);
+	float hot = cover * (1.0 - smoothstep(${((LASER_LOOK.core * 4) / 9).toFixed(4)}, ${(LASER_LOOK.core * 2).toFixed(4)}, across)) * light;
+	float alpha = max(cover, ${LASER_LOOK.glowAlpha.toFixed(4)} * glow * glow) * light;
+	gl_FragColor = vec4(mix(vColour.rgb, vec3(0.95), 0.75 * hot), vColour.a * alpha);
 }
 `;
 
@@ -58,11 +72,14 @@ export class BeamLayer {
 		const position = new THREE.BufferAttribute(this.quads.position, 2);
 		const edge = new THREE.BufferAttribute(this.quads.edge, 2);
 		const colour = new THREE.BufferAttribute(this.quads.colour, 4);
-		this.attributes = [position, edge, colour];
+		const laser = new THREE.BufferAttribute(this.quads.laser, 3);
+		this.attributes = [position, edge, colour, laser];
 		for (const a of this.attributes) a.setUsage(THREE.DynamicDrawUsage);
 		geometry.setAttribute("position", position);
 		geometry.setAttribute("edge", edge);
 		geometry.setAttribute("beamColour", colour);
+		geometry.setAttribute("laser", laser);
+		geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.SQRT2);
 		geometry.setDrawRange(0, 0);
 		this.mesh = new THREE.Mesh(
 			geometry,

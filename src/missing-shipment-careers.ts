@@ -1,13 +1,14 @@
+import { generateGalaxy } from "./galaxy";
 import { type Ladder, type LadderRecord, rungsOf } from "./ladder";
 import {
-	type ShipmentLead,
-	shipmentLead,
 	bandFrom,
 	beaconArea,
+	type ShipmentLead,
+	shipmentLead,
 } from "./missing-shipment-clues";
+import { shipmentIncidentId } from "./missing-shipment-handoff";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { anchorFor } from "./missing-shipment-wreck";
-import { generateGalaxy } from "./galaxy";
 import { makeSystem } from "./sim";
 import { length } from "./vec3";
 import type { WorldState } from "./world-state";
@@ -133,7 +134,7 @@ export function shipmentReport(
 	const lead = shipmentLead(world, galaxy, input, true);
 	if (!lead) return null;
 	const b = row.binding;
-	const incidentId = `${galaxy}:${b.key}:${b.instance}:${b.voyage}`;
+	const incidentId = shipmentIncidentId(galaxy, b);
 	const available = actions(input);
 	for (const action of available)
 		if (action.enabled && input.selected.includes(action.career))

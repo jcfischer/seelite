@@ -103,35 +103,6 @@ export function fromGlassPorts<
 	return segments.map((s) => ({ ...s, from: ports[s.muzzleIndex] ?? s.from }));
 }
 export const TRACER_AIM = { x: 0.5, y: 0.5 } as const;
-export const TRACER_COLOUR = "rgba(116, 234, 255, 0.98)";
-
-/** One beam on the canvas, in pixels. */
-export interface TracerSegment {
-	readonly from: { readonly x: number; readonly y: number };
-	readonly to: { readonly x: number; readonly y: number };
-}
-
-/** Draw tracer segments in canvas pixels: the chase view's beams, one from
- *  each muzzle (#607 D3), over the whole frame, since chase has no cabin. In
- *  the tracer's own colour and weight, so a chase shot reads as the same gun.
- *  The cockpit's are drawn into the frame behind the cabin (`beam-glass.ts`,
- *  node #806), so nothing on the overlay clips a beam any more. */
-export function drawTracerSegments(
-	ctx: CanvasRenderingContext2D,
-	segments: readonly TracerSegment[],
-): void {
-	ctx.save();
-	ctx.strokeStyle = TRACER_COLOUR;
-	ctx.lineWidth = 3;
-	ctx.beginPath();
-	for (const { from, to } of segments) {
-		ctx.moveTo(from.x, from.y);
-		ctx.lineTo(to.x, to.y);
-	}
-	ctx.stroke();
-	ctx.restore();
-}
-
 /** How long the canopy rim glows after a hit lands on the player, s. */
 export const STRUCK_FLASH_S = 0.35;
 
@@ -193,31 +164,6 @@ export function drawGlassNotice(
 	);
 	ctx.restore();
 }
-/** The raider's beam, warm against the player's cyan. */
-export const ENEMY_BEAM_COLOUR = "rgba(255, 140, 90, 0.95)";
-
-/**
- * The raider's shot, while it fires (#324, found missing in the second
- * playtest: "his lasers aren't showing up"). A line from the raider's point on
- * the frame to `to`, the hull. Chase only: in the cockpit the beam is drawn
- * into the frame behind the cabin (`beam-glass.ts`, node #806). Unclipped:
- * chase has no cabin for it to cross.
- */
-export function drawEnemyBeam(
-	ctx: CanvasRenderingContext2D,
-	from: { readonly x: number; readonly y: number },
-	to: { readonly x: number; readonly y: number },
-): void {
-	ctx.save();
-	ctx.strokeStyle = ENEMY_BEAM_COLOUR;
-	ctx.lineWidth = 2.5;
-	ctx.beginPath();
-	ctx.moveTo(from.x, from.y);
-	ctx.lineTo(to.x, to.y);
-	ctx.stroke();
-	ctx.restore();
-}
-
 /**
  * The canopy rim when a hit lands on the player: a rim and not a wash, so the
  * view is not taken away (the `?combat=1` rig's lesson, ported). `strength` is

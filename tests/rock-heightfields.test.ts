@@ -18,7 +18,7 @@ import {
 const sha = (bytes: Uint8Array) =>
 	createHash("sha256").update(bytes).digest("hex");
 const sourceHash =
-	"0622d06b78601aae32b7d6f414d0c1eebfb29e2a79a200e370529008f084cd1c";
+	"461b418938b66491eaada885a3e92e86e1fbb6fc94a9486cc14f4c01d592a735";
 const bytes = () => readFileSync("src/models/rock-heightfields.bin");
 
 describe("shipped rock heightfields (node #966)", () => {

@@ -28,6 +28,16 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+	{
+		date: "2026-12-22",
+		text: "Asteroid fields now have distinct rock types, and metallic-looking rocks are more likely to yield a rich survey.",
+		node: 1555,
+	},
+	// https://github.com/jcfischer/seelite/pull/1549 — sentence approved by the principal, 2026-12-22.
+	{
+		date: "2026-12-22",
+		text: "Combat lasers now glow and pulse along their length, and flare where they hit your target.",
+	},
 	// https://github.com/jcfischer/seelite/pull/1542 — sentence approved by the principal, 2026-12-22.
 	{
 		date: "2026-12-22",
