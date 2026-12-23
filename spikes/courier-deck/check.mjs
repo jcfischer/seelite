@@ -41,7 +41,7 @@ const snap = async (name) => {
 };
 try {
 	await page.goto(
-		gameUrl("http://127.0.0.1:5271", {
+		gameUrl(process.env.COURIER_URL ?? "http://127.0.0.1:5274", {
 			seed: 42,
 			system: 4,
 			"no-save": true,
@@ -57,13 +57,72 @@ try {
 		null,
 		{ timeout: 95000 },
 	);
-	if (process.argv.includes("--hands")) {
+	if (process.argv.includes("--fit")) {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await snap("fit-front");
+		const turn = async (key) => {
+			await page.keyboard.press(key);
+			await page.waitForFunction(
+				(k) => document.body.dataset.mfd === k,
+				key === "1" ? "left" : "right",
+			);
+		};
+		await turn("1");
+		await snap("fit-left");
+		for (const id of [
+			"left3",
+			"left4",
+			"left5",
+			"right1",
+			"right2",
+			"right5",
+			"right6",
+			"right4",
+		]) {
+			if (id === "right1") await turn("3");
+			await page.evaluate((id) => document.getElementById(id).click(), id);
+			await page.waitForFunction(
+				(id) =>
+					document.getElementById(id).getAttribute("aria-current") === "true",
+				id,
+			);
+			console.log(
+				id,
+				await page.evaluate(() => {
+					const panel = document.querySelector(".lc-panel[data-active=true]");
+					const el = panel?.querySelector(
+						".lc-nav-row,.lc-controls-row,.lc-hold,.lc-nav-empty,.lc-request-section h4,.lc-readout,#galaxy-map",
+					);
+					return [
+						document.querySelector("#mfd-ui strong").textContent,
+						el?.className,
+						el && getComputedStyle(el).fontSize,
+					];
+				}),
+			);
+			if (["left5", "right1", "right4"].includes(id)) await snap("fit-" + id);
+		}
+		await page.waitForSelector("#galaxy-map");
+		const fill = await page.evaluate(() => {
+			const map = document.getElementById("galaxy-map").getBoundingClientRect(),
+				footer = document
+					.querySelector("#mfd-ui footer")
+					.getBoundingClientRect();
+			return footer.y - map.bottom;
+		});
+		console.log("map footer gap", fill);
+		assert.ok(Math.abs(fill) < 10);
+		await page.keyboard.press("2");
+		await page.keyboard.press("5");
+		await snap("fit-controls");
+	} else if (process.argv.includes("--hands")) {
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await page.keyboard.press("5");
 		await page.waitForFunction(() => window.__seelite.mfd.lowered);
 		await snap("control-test");
 		for (const [name, axis] of [
 			["lever", "trim"],
+			["panelThrottle", "trim"],
 			["stick", "roll"],
 			["pedalR", "yaw"],
 		]) {
@@ -71,6 +130,8 @@ try {
 				const g = window.__seelite;
 				const m = g.mfd.dashboard.mesh.getObjectByName(name);
 				const pos = m.position.clone();
+				if (name === "panelThrottle")
+					pos.add({ x: -0.528, y: -0.595, z: -0.771 });
 				if (name === "stick") pos.y += 0.17;
 				pos.applyMatrix4(m.parent.matrixWorld).project(g.cabinCamera);
 				return [
@@ -80,11 +141,19 @@ try {
 			}, name);
 			await page.mouse.move(x, y);
 			await page.mouse.down();
-			await page.mouse.move(x + 50, y - 45);
+			console.log(
+				"grip",
+				name,
+				x,
+				y,
+				await page.evaluate(() => window.__seelite.mfd.hands.drag?.part),
+			);
+			const reverse = name === "panelThrottle";
+			await page.mouse.move(x + 50, y + (reverse ? 45 : -45));
 			await page.waitForFunction(
-				(axis) => window.__seelite.mfd.hands.input[axis] > 0,
+				(axis) => window.__seelite.mfd.hands.input[axis] !== 0,
 				axis,
-				{ timeout: 12000 },
+				{ timeout: 35000 },
 			);
 			console.log(
 				name,
@@ -93,13 +162,22 @@ try {
 					window.__seelite.leg.throttle,
 				]),
 			);
+			if (axis === "trim")
+				await page.waitForFunction(
+					(reverse) =>
+						reverse
+							? window.__seelite.leg.throttle === 0
+							: window.__seelite.leg.throttle > 0.35,
+					reverse,
+					{ timeout: 15000 },
+				);
 			await page.mouse.up();
 			await page.waitForFunction(
 				(axis) => window.__seelite.mfd.hands.input[axis] === 0,
 				axis,
 			);
 		}
-		assert.ok(await page.evaluate(() => window.__seelite.leg.throttle > 0));
+		assert.ok(await page.evaluate(() => window.__seelite.leg.throttle === 0));
 		await page.keyboard.press("2");
 		await page.waitForFunction(() => !window.__seelite.mfd.lowered);
 		await page.keyboard.press("1");
@@ -249,7 +327,7 @@ try {
 			await page.locator("#mfd-keys button:not([hidden])").nth(i).click();
 			await snap("port" + i);
 			if (i === 1) assert.ok(await page.locator("#ship-status").innerText());
-			if (i === 3) {
+			if (i === 4) {
 				const out = page.locator("#mfd-ui output").first();
 				const before = await out.innerText();
 				await page.locator('[data-command="tune.exponentUp"]').click();

@@ -31,13 +31,30 @@ export async function loadDeck() {
 						"#include <begin_vertex>\nlocalPosition=position;",
 					);
 				s.fragmentShader =
-					"varying vec3 localPosition;\n" +
+					`varying vec3 localPosition;
+float scuff(vec3 p) {
+ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+ vec4 h=dot(i,vec3(1.,57.,113.))+vec4(0.,1.,57.,58.);
+ vec4 n=mix(fract(sin(h)*43758.54),fract(sin(h+113.)*43758.54),f.z);
+ return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
+}
+` +
 					s.fragmentShader.replace(
 						"#include <color_fragment>",
 						`#include <color_fragment>
  vec3 grain=fract(floor(localPosition*620.)*.1031);
  grain+=dot(grain,grain.yzx+33.33);
- diffuseColor.rgb*=.75+.5*fract((grain.x+grain.y)*grain.z);`,
+ float grit=fract((grain.x+grain.y)*grain.z);
+ diffuseColor.rgb*=.80+.4*grit;
+ if(localPosition.y>-.1 || localPosition.z < -2.6){
+   float patina=scuff(localPosition*4.7)*.54+scuff(localPosition*24.)*.3+scuff(localPosition*106.)*.16;
+   float score=scuff(localPosition*vec3(19.,365.,11.));
+   float nicks=smoothstep(.73,.87,score*.55+grit*.18+patina*.27);
+   vec3 worn=mix(vec3(.26,.20,.165),vec3(.48,.425,.35),grit);
+   diffuseColor.rgb=mix(diffuseColor.rgb*(.34+1.12*patina),worn,nicks);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.065,.034,.018),.65*smoothstep(.60,.79,patina));
+   totalEmissiveRadiance*=.23+1.25*patina;
+ }`,
 					);
 			};
 		}
@@ -49,6 +66,8 @@ export class Dashboard {
 	private readonly camera = new PerspectiveCamera();
 	private readonly projection = new Matrix4();
 	private readonly stick;
+	private readonly panel;
+	throttle = 0;
 	private readonly parts;
 	private last?: Pose;
 	private width = 0;
@@ -57,23 +76,36 @@ export class Dashboard {
 	constructor(readonly mesh: Group) {
 		mesh.scale.setScalar(scale);
 		mesh.visible = false;
+		this.panel = mesh.getObjectByName("panelThrottle")!;
 		this.stick = mesh.getObjectByName("stick")!;
 		this.parts = ["lever", "pedalL", "pedalR"].map((name) => {
 			const part = mesh.getObjectByName(name)!;
 			return { part, z: part.position.z };
 		});
+		this.drive(0, 0, 0, 0, 0);
 	}
-	drive(throttle: number, pitch: number, yaw: number, roll: number) {
-		this.stick.rotation.set(
-			Math.max(-1, Math.min(1, pitch)) * 0.31,
-			0,
-			-Math.max(-1, Math.min(1, roll)) * 0.3,
-		);
+	drive(
+		throttle: number,
+		pitch: number,
+		yaw: number,
+		roll: number,
+		dt: number,
+	) {
+		const clamp = (x: number) => Math.max(-1, Math.min(1, x));
+		const alpha = -Math.expm1(-12 * dt);
+		this.stick.rotation.x +=
+			(clamp(pitch) * 0.31 - this.stick.rotation.x) * alpha;
+		this.stick.rotation.z +=
+			(-clamp(roll) * 0.3 - this.stick.rotation.z) * alpha;
 		const [lever, left, right] = this.parts;
-		yaw = Math.max(-1, Math.min(1, yaw));
-		lever.part.position.z = lever.z - throttle * 0.125;
-		left.part.position.z = left.z + yaw * 0.046;
-		right.part.position.z = right.z - yaw * 0.046;
+		this.throttle = throttle;
+		lever.part.position.z = lever.z + 0.065 - throttle * 0.18;
+		this.panel.position
+			.set(-0.191, 0.809, -0.556)
+			.multiplyScalar(throttle * 0.127 - 0.102);
+		const delta = clamp(yaw) * 0.046;
+		left.part.position.z += (left.z + delta - left.part.position.z) * alpha;
+		right.part.position.z += (right.z - delta - right.part.position.z) * alpha;
 	}
 	draw(camera: PerspectiveCamera, orientation: Quaternion, pose: Pose) {
 		this.mesh.quaternion.copy(orientation);

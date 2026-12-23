@@ -24,12 +24,12 @@ on release or focus loss and the throttle retains its commanded setting.
 
 ## Asset preflight
 
-The shipping model contains 301,166 triangles in five mesh groups and no
-embedded display snapshots. The production build emitted 7,888,624 bytes.
+The shipping model contains 302,270 triangles in six mesh groups and no
+embedded display snapshots. The production build emitted 7,936,660 bytes.
 The packed Blender file stays outside the build. SHA-256 hashes follow.
 
-- Source `5d3623fee6ea8ace7ae5833e52303b9d1e3fef05f53cafd4f2f9efb24f87cc5d`
-- Runtime `67f8deae3abefae03ccae0c72258bba1134d6847de53216a3b447b715b76dc60`
+- Source `d3b71e998bf99a2a89a79eeff303786657e5a82f85b1ecae961100413585275f`
+- Runtime `9fa8f3e1c0d6db8ba4039cf226eeabcf0000ec6cdbc64c3d2079c185ba72bea5`
 
 The geometry checks decode the shipping GLB with Three.js and meshopt. They
 sample the eight-degree sightline, check the header, project both page planes
@@ -61,3 +61,21 @@ The scanner-equipped flight check then selected SWP with the physical key
 and activated Sweep. The same run requested docking clearance from Target
 and matched the forward and focused berth readings to the docking snapshot
 (`overhead-deep`). Returning forward and applying throttle reached 0.060 km/s.
+
+## Panel and control refit
+
+The side housings sit farther outboard and the switch trays clear the
+outer keys. Rays to four points on each outer key clear the fittings.
+The control test checks both throttle grips at five positions and verifies
+the stick base fasteners belong to the fixed shell. A separate assertion
+checks intermediate stick and pedal positions during a 60 Hz step.
+
+At 1120 × 700 the map ended 3.25 CSS pixels above the footer. Controls,
+Contacts, Comms and Hold reported 17.02 px before the screen transform.
+The local captures are `built-courier-fit-front.png`, `built-courier-fit-left.png`,
+`built-courier-fit-left5.png`, `built-courier-fit-right1.png`,
+`built-courier-fit-right4.png` and `built-courier-fit-controls.png`.
+
+On the Coriolis approach the split throttle set 53.6% and the panel handle
+returned it to idle. A first run pushed both handles forward and reached
+full throttle, ending the flight before the other controls could be checked.

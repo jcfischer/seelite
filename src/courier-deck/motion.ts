@@ -13,7 +13,7 @@ export function deckPose(look: Look, fov: number, aspect: number) {
 	rotation.setFromEuler(
 		new Euler((-17 * Math.PI) / 180, (-sign * 19 * Math.PI) / 180, 0, "YXZ"),
 	);
-	eye.set(sign * 0.193, -0.135, -0.056);
+	eye.set(sign * 0.25, -0.135, -0.056);
 	return {
 		eye,
 		rotation,

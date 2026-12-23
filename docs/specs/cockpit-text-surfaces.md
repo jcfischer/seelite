@@ -154,10 +154,10 @@ reading size. Returning forward restores the currently selected lens.
 The two banks of seven physical keys follow the page order. The illuminated
 key marks the current page. On the forward display, the first key on each
 bank marks its summary. The starboard SWP key requires a fitted scanner.
-The page names are available as tooltips and accessible labels.
+Each key has an accessible page name. CMDR and TUNE occupy port keys four and five.
 
 In the Courier, click the radar or use the seat control (default 5) to look
-down at the flight controls. Drag the left throttle vertically to trim speed.
+down at the flight controls. Drag either linked left throttle vertically to set assisted throttle or trim thrust with assist off.
 Pull or push the right stick to pitch and move it sideways to roll. Push a
 pedal forward to yaw to that side. Releasing a drag ends that input. The
 forward control (default 2) restores the flight view. The Longwall retains

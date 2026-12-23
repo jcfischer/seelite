@@ -7,21 +7,36 @@ export function dragInput(part: string, x: number, y: number) {
 		out.pitch = clamp(y);
 		out.roll = clamp(x);
 	}
-	if (part === "lever") out.trim = clamp(-y);
+	if (part === "lever" || part === "panelThrottle") out.trim = clamp(-y);
 	if (part === "pedalL" || part === "pedalR")
 		out.yaw = clamp(x + (part === "pedalL" ? y : -y));
 	return out;
 }
 export class FlightHands {
-	private drag?: { part: string; x: number; y: number; id: number };
+	private drag?: {
+		part: string;
+		x: number;
+		y: number;
+		id: number;
+		start: number;
+	};
 	private camera?: PerspectiveCamera;
 	private mesh?: Group;
 	input = axes();
-	bind(camera: PerspectiveCamera, mesh: Group) {
+	private level = 0;
+	private pending: number | null = null;
+	takeThrottle() {
+		const t = this.pending;
+		this.pending = null;
+		return t;
+	}
+	bind(camera: PerspectiveCamera, mesh: Group, level: number) {
+		this.level = level;
 		this.camera = camera;
 		this.mesh = mesh;
 	}
-	release() {
+	release(cancel = true) {
+		if (cancel) this.pending = null;
 		this.drag = undefined;
 		this.input = axes();
 	}
@@ -47,9 +62,15 @@ export class FlightHands {
 			if (!hit) return;
 			let group = hit.object;
 			while (group.parent && group.parent !== this.mesh) group = group.parent;
-			if (!["lever", "stick", "pedalL", "pedalR"].includes(group.name)) return;
+			if (
+				!["lever", "panelThrottle", "stick", "pedalL", "pedalR"].includes(
+					group.name,
+				)
+			)
+				return;
 			this.drag = {
 				part: group.name,
+				start: this.level,
 				x: e.clientX,
 				y: e.clientY,
 				id: e.pointerId,
@@ -59,7 +80,12 @@ export class FlightHands {
 		surface.onpointermove = (e) => {
 			const d = this.drag;
 			if (!d || e.pointerId !== d.id) return;
-			const travel = innerHeight * 0.12;
+			const travel = innerHeight * (d.part === "panelThrottle" ? 0.075 : 0.12);
+			if (d.part === "lever" || d.part === "panelThrottle")
+				this.pending = Math.max(
+					0,
+					Math.min(1, d.start + (d.y - e.clientY) / travel),
+				);
 			this.input = dragInput(
 				d.part,
 				(e.clientX - d.x) / travel,
@@ -70,7 +96,8 @@ export class FlightHands {
 			surface.onpointercancel =
 			surface.onlostpointercapture =
 				(e) => {
-					if (this.drag?.id === e.pointerId) this.release();
+					if (this.drag?.id === e.pointerId)
+						this.release(e.type !== "pointerup");
 				};
 		window.addEventListener("blur", () => this.release());
 		document.addEventListener("visibilitychange", () => this.release());

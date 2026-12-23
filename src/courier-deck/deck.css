@@ -663,3 +663,136 @@ body[data-mfd] #mfd-frame #scope {
 #flight-hands span {
 	pointer-events: none;
 }
+
+body[data-mfd] #live-cockpit .lc-panel[data-active="true"] {
+	--deck-type: clamp(16px, 1.52vw, 28px);
+	font:
+		var(--deck-type) / 1.35 Menlo,
+		monospace;
+	padding: 9vh 2vw;
+}
+body[data-mfd] #live-cockpit .lc-panel .lc-panel-body {
+	font: inherit;
+	max-height: 100%;
+}
+body[data-mfd]
+	#live-cockpit
+	.lc-panel
+	:is(
+		.lc-nav-list,
+		.lc-nav-row,
+		.lc-nav-detail,
+		.lc-nav-empty,
+		.lc-readout,
+		.lc-controls-row,
+		.lc-controls-group,
+		.lc-controls-head,
+		.lc-controls-name,
+		.lc-controls-note,
+		.lc-controls-mark,
+		.lc-controls-notice,
+		.lc-hold,
+		.lc-hold-empty,
+		.lc-hold-row,
+		.lc-hold-head,
+		.lc-hold-capacity,
+		.lc-hold small,
+		.lc-request-section h4,
+		.lc-request-row small,
+		.lc-request-details dt,
+		.lc-request-hint,
+		[data-live-journal],
+		[data-live-journal] small,
+		[data-live-journal] button,
+		.lc-panel-copy p,
+		.lc-rail,
+		.lc-nav-query,
+		.lc-chip,
+		.deck-filter
+	) {
+	font: inherit;
+	letter-spacing: normal;
+}
+body[data-mfd]
+	#live-cockpit
+	.lc-panel
+	:is(
+		.lc-nav-row i,
+		.lc-nav-row em,
+		.lc-controls-note,
+		.lc-nav-detail,
+		.lc-hold small,
+		.lc-hold-empty,
+		.lc-readout,
+		[data-live-journal] small
+	) {
+	color: #a0c9bf;
+}
+body[data-mfd]
+	#live-cockpit
+	.lc-panel
+	:is(
+		.lc-nav-row,
+		.lc-hold-row,
+		.lc-hold-capacity,
+		.lc-controls-name,
+		[data-live-journal] h4
+	) {
+	color: #c1f8dd;
+}
+body[data-mfd] #live-cockpit .lc-nav-row[aria-current="true"] {
+	color: #ffce87;
+	border-left: 3px solid #ffbf60;
+}
+body[data-mfd] #live-cockpit .lc-panel .lc-hold {
+	max-width: none;
+}
+body[data-mfd]
+	#live-cockpit
+	.lc-panel
+	.lc-hold
+	:is(.lc-hold-head, .lc-hold-row) {
+	grid-template-columns: 1fr 7em 12em;
+}
+body[data-mfd] #live-cockpit .lc-panel .lc-rail {
+	min-width: 0;
+}
+body[data-mfd] #live-cockpit .lc-panel .lc-panel-copy {
+	min-width: 0;
+}
+body[data-mfd] #live-cockpit .lc-panel .lc-nav-filters {
+	flex-wrap: wrap;
+}
+body[data-mfd] #live-cockpit .lc-panel .lc-nav-list {
+	max-height: 42vh;
+}
+body[data-mfd] #live-cockpit .lc-panel:has([data-live-chart-body]) {
+	padding: 8.6vh 0;
+}
+body[data-mfd] #live-cockpit .lc-panel [data-live-chart-body] {
+	display: block;
+	position: absolute;
+	inset: 8.6vh 0;
+	max-height: none;
+	min-height: 0;
+	overflow: hidden;
+}
+body[data-mfd] #live-cockpit .lc-chart-host {
+	min-height: 0;
+	box-sizing: border-box;
+}
+body[data-mfd] #galaxy-map {
+	font: inherit !important;
+}
+#flight-hands output {
+	background: #051115e8;
+	color: #ffcb75;
+	font:
+		bold 16px Menlo,
+		monospace;
+	padding: 10px;
+}
+body[data-mfd] #galaxy-map [data-map-finder],
+body[data-mfd] #galaxy-map [data-map-finder] button {
+	font-size: clamp(13px, 1.25vw, 23px) !important;
+}

@@ -11,8 +11,8 @@ test("the first softkey on each side returns to that instrument", () => {
 		"Flight",
 		"Systems",
 		"Drive",
-		"Tuning",
 		"Commander",
+		"Tuning",
 		"Controls",
 		"Guide",
 	]);
@@ -126,12 +126,16 @@ test("pilot inputs drive independent controls and release returns the stick", as
 		pedal = mesh.getObjectByName("pedalR")!;
 	const idle = lever.position.z,
 		rest = pedal.position.z;
-	dash.drive(1, 1, 1, 0.5);
+	dash.drive(1, 1, 1, 0.5, 1 / 60);
+	expect(stick.rotation.x).toBeLessThan(0.31);
+	expect(pedal.position.z).toBeGreaterThan(rest - 0.046);
 	expect(stick.rotation.x).not.toBe(0);
 	expect(lever.position.z).toBeLessThan(idle);
 	expect(pedal.position.z).toBeLessThan(rest);
-	dash.drive(0, 0, 0, 0);
-	expect(stick.rotation.x).toEqual(0);
+	dash.drive(0, 0, 0, 0, 1 / 60);
+	expect(stick.rotation.x).toBeGreaterThan(0);
+	for (let i = 0; i < 120; i++) dash.drive(0, 0, 0, 0, 1 / 60);
+	expect(stick.rotation.x).toBeCloseTo(0, 5);
 	expect(lever.position.z).toBeCloseTo(idle);
 });
 test("dragging each grip only commands its own axes and clamps to full travel", () => {
@@ -183,6 +187,60 @@ test("normal and wide lenses keep the radar centred and every display on the bez
 						width / 2,
 					);
 			}
+		}
+	}
+});
+test("outer selectors have clear faces and fixed stick screws stay in the housing", async () => {
+	const mesh = (await cabin).clone();
+	mesh.updateMatrixWorld(true);
+	const stick = mesh.getObjectByName("stick")!;
+	for (const x of [-0.077, 0.077])
+		for (const z of [-0.145, 0.149]) {
+			const ray = new Raycaster(
+				stick.position.clone().add(new Vector3(x, 0.13, z)),
+				new Vector3(0, -1, 0),
+			);
+			expect(ray.intersectObject(mesh)[0].object.parent?.name).toBe("shell");
+		}
+	for (const side of ["left", "right"] as const) {
+		const eye = deckPose(side, 60, 1.6).eye;
+		for (const key of [0, 6]) {
+			const corners = mesh.getObjectByName(side + key)!.userData.plane;
+			const a = new Vector3().fromArray(corners);
+			const u = new Vector3().fromArray(corners, 3).sub(a);
+			const v = new Vector3().fromArray(corners, 6).sub(a);
+			for (const dx of [0.1, 0.9])
+				for (const dy of [0.1, 0.9]) {
+					const p = a.clone().addScaledVector(u, dx).addScaledVector(v, dy);
+					const ray = new Raycaster(
+						eye,
+						p.clone().sub(eye).normalize(),
+						0,
+						p.distanceTo(eye) - 0.001,
+					);
+					expect(ray.intersectObject(mesh).length).toBe(0);
+				}
+		}
+	}
+});
+
+test("both throttle grips stay reachable from idle to full thrust", async () => {
+	const model = (await cabin).clone();
+	const dashboard = new Dashboard(model);
+	model.scale.setScalar(1);
+	const eye = deckPose("controls", 60, 1.6).eye;
+	const handle = model.getObjectByName("panelThrottle")!;
+	const lever = model.getObjectByName("lever")!;
+	const travel = handle.position.clone();
+	for (const level of [0, 0.25, 0.5, 0.75, 1]) {
+		dashboard.drive(level, 0, 0, 0, 1 / 60);
+		model.updateMatrixWorld(true);
+		expect(handle.position.distanceTo(travel)).toBeCloseTo(level * 0.127, 3);
+		for (const grip of [lever, handle]) {
+			const point = grip.position.clone();
+			if (grip === handle) point.add(new Vector3(-0.528, -0.595, -0.771));
+			const ray = new Raycaster(eye, point.sub(eye).normalize());
+			expect(ray.intersectObject(model)[0].object.parent?.name).toBe(grip.name);
 		}
 	}
 });

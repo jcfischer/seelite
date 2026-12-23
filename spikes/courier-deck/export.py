@@ -5,8 +5,8 @@ from pathlib import Path
 folder=Path(__file__).resolve().parent
 bpy.ops.wm.open_mainfile(filepath=str(folder/'Courier-A.blend'),load_ui=False,use_scripts=False)
 scene=bpy.context.scene
-parts={name:[] for name in ['shell','stick','lever','pedalL','pedalR']}
-pivots={'shell':(0,0,0),'stick':(.406,.312,-.674),'lever':(-.406,.31,-.544),'pedalL':(-.16,.864,-1.179),'pedalR':(.16,.864,-1.179)}
+parts={name:[] for name in ['shell','panelThrottle','stick','lever','pedalL','pedalR']}
+pivots={'panelThrottle':(0,0,0),'shell':(0,0,0),'stick':(.406,.312,-.674),'lever':(-.406,.31,-.544),'pedalL':(-.16,.864,-1.179),'pedalR':(.16,.864,-1.179)}
 def marker(name,tl,tr,bl):
  def local(v):return [v.x,v.z,-v.y]
  o=bpy.data.objects.new(name,None)
@@ -30,7 +30,7 @@ for c in list(scene.collection.children):
    continue
   x,y,z=o.location
   if c.name.startswith('02') and abs(x)>.27 and (o.type=='FONT' or name=='Key pip'):continue
-  group='shell'
+  group='panelThrottle' if name in ['Panel throttle','Throttle link','Idle detent'] else 'shell'
   if c.name.startswith('07') and z>-.69:
    if x<0 and name in ['Rail','Throttle bar','Split throttle','Throttle stripe','Coupling']:group='lever'
    if x>0 and name in ['Coupling','Stick grip','Finger rest','Trigger','Grip crown','Hat switch']:group='stick'

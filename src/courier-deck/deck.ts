@@ -82,7 +82,8 @@ export class CourierDeck {
 	get ownsPanel() {
 		return (
 			!!this.side &&
-			(this.slot === 0 || (this.side === "left" && this.slot < 4))
+			(this.slot === 0 ||
+				(this.side === "left" && [1, 2, 4].includes(this.slot)))
 		);
 	}
 	private controls() {
@@ -130,13 +131,12 @@ export class CourierDeck {
 		for (const side of ["left", "right"] as const) {
 			const short =
 				side === "left"
-					? ["FLT", "SYS", "DRV", "TUNE", "CMDR", "CTRL", "HELP"]
+					? ["FLT", "SYS", "DRV", "CMDR", "TUNE", "CTRL", "HELP"]
 					: ["TGT", "LIST", "COMM", "SWP", "MAP", "HOLD", "LOG"];
 			pages[side].forEach((page, i) => {
 				const b = document.createElement("button");
 				b.id = side + i;
 				b.textContent = short[i];
-				b.title = page.title;
 				b.setAttribute("aria-label", page.title);
 				b.onclick = () => this.open(side, i);
 				this.keys.append(b);
@@ -212,7 +212,8 @@ export class CourierDeck {
 		orientation: Parameters<Dashboard["draw"]>[1],
 	) {
 		const pose = this.motion.step();
-		if (this.lowered) this.hands.bind(camera, this.dashboard.mesh);
+		if (this.lowered)
+			this.hands.bind(camera, this.dashboard.mesh, this.dashboard.throttle);
 		if (!this.dashboard.draw(camera, orientation, pose)) return;
 		for (const id of ["port", "starboard", "scope"])
 			this.dashboard.place(
@@ -325,6 +326,7 @@ export class CourierDeck {
 			const el = html(key);
 			if (el.textContent !== value) el.textContent = value;
 		}
+		html("thrust-level").textContent = values.throttle;
 		html("throttle").style.setProperty("--level", values.throttle.slice(4));
 		const tracks = d.contacts
 			.map((p) => {
@@ -464,7 +466,7 @@ export class CourierDeck {
 			this.ui.querySelector("strong")!.textContent =
 				pages[side][this.slot].title + " / " + (left ? "Ship" : "Operations");
 			const choice = [
-				[1, 0, 3, 2, 0, 6, 5],
+				[1, 0, 4, 0, 2, 6, 5],
 				[1, 0, 0, 1, 1, 6, 5],
 			][left ? 0 : 1][this.slot];
 			const btn = footer.querySelector("button")!;

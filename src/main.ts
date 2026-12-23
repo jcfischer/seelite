@@ -13126,7 +13126,12 @@ class Game {
 	 * zeroes them before returning, and the hand-flown path folds them into
 	 * `impulse` — so nothing carries a delta into a later frame.
 	 */
-	private hasControlInput(yaw: number, pitch: number, roll: number): boolean {
+	private hasControlInput(
+		yaw: number,
+		pitch: number,
+		roll: number,
+		dragged: number | null,
+	): boolean {
 		// A held throttle key during the opening is not the pilot taking the
 		// stick: it would cancel the station's computer mid-run-in (#535).
 		if (this.openingActive) return false;
@@ -13152,6 +13157,7 @@ class Game {
 			// the zone, so a resting stick cannot disengage an autopilot the
 			// player never touched (#283's F3).
 			pad.throttleTrim !== 0 ||
+			dragged !== null ||
 			(this.courierDeckActive && !!this.mfd?.hands.input.trim) ||
 			// **Only while flying.** A panel swallows the pointer delta below, so
 			// counting it here would let a mouse moved over an open console
@@ -18169,6 +18175,7 @@ class Game {
 			this.courierDeckActive && this.mfd!.lowered
 				? this.mfd!.hands.input
 				: null;
+		const dragged = levers ? this.mfd!.hands.takeThrottle() : null;
 		const trim = padAxes.throttleTrim + (levers?.trim ?? 0);
 		const stickToChart = this.chartHasStick();
 		const padYaw = stickToChart ? 0 : padAxes.yaw;
@@ -18198,7 +18205,7 @@ class Game {
 				padAxes.roll +
 				(levers?.roll ?? 0);
 		if (this.courierDeckActive)
-			this.mfd!.dashboard.drive(this.leg.throttle, pitch, yaw, roll);
+			this.mfd!.dashboard.drive(this.leg.throttle, pitch, yaw, roll, dt);
 
 		// §7: any control input cancels the computer. Read before the rates are
 		// stepped, so the cancel and the input land on the same frame rather than
@@ -18224,13 +18231,13 @@ class Game {
 
 		if (
 			this.dockingComputer.engaged &&
-			this.hasControlInput(yaw, pitch, roll)
+			this.hasControlInput(yaw, pitch, roll, dragged)
 		) {
 			this.cancelComputerApproach();
 		}
 		if (
 			(this.leg.detour || this.leg.cruiseTrackId) &&
-			this.hasControlInput(yaw, pitch, roll)
+			this.hasControlInput(yaw, pitch, roll, dragged)
 		) {
 			this.leg.detour = null;
 			this.leg.cruiseTrackId = null;
@@ -18247,7 +18254,8 @@ class Game {
 			if (
 				!this.held("fly.throttleUp") &&
 				!this.held("fly.throttleDown") &&
-				trim === 0
+				trim === 0 &&
+				dragged === null
 			)
 				this.leg.throttle = 1;
 		}
@@ -18385,10 +18393,14 @@ class Game {
 		// which is scaled down near a station so docking stays flyable, and
 		// keeps every existing writer of `this.throttle` from being fought on
 		// the next frame. `pad-bindings.ts` argues the rejected arm.
-		if (lever && trim !== 0)
+		if (lever && dragged !== null) this.leg.throttle = dragged;
+		else if (lever && padAxes.throttleTrim !== 0)
 			this.leg.throttle = Math.min(
 				1,
-				Math.max(0, this.leg.throttle + trim * dt * throttleRate),
+				Math.max(
+					0,
+					this.leg.throttle + padAxes.throttleTrim * dt * throttleRate,
+				),
 			);
 		if (FLIGHT_SOUND.arms === "legacy") this.audio.ambient(this.leg.throttle);
 
