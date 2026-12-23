@@ -42,6 +42,7 @@ const snapshot = (page) =>
 		return {
 			row: structuredClone(row),
 			credits: g.commander.credits,
+			cargo: { ...g.commander.cargo },
 			jobs: structuredClone(g.requests.byId),
 			time: g.world.gameTime,
 			deficit:
@@ -326,12 +327,19 @@ async function ordinarySale(page) {
 		bought.bought === 1,
 		JSON.stringify(bought),
 	);
+	const purchased = await snapshot(page);
 	await page
 		.locator(
 			`[data-live-market-row="${offer.operand.goodName}"] [data-live-station-action="sell-commodity"]`,
 		)
 		.click();
 	const after = await snapshot(page);
+	requireStep(
+		"the normal sale actually consumes the owned tonne and credits the pilot",
+		after.credits > purchased.credits &&
+			(after.cargo[offer.operand.goodName] ?? 0) ===
+				(purchased.cargo[offer.operand.goodName] ?? 0) - 1,
+	);
 	requireStep(
 		"a normal sale advances no active job or incident custody",
 		JSON.stringify(before.jobs) === JSON.stringify(after.jobs) &&
