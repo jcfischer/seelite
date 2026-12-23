@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { installDestinationHooks } from "./lib/destination-hooks.mjs";
 import {
 	acceptFromBoard,
@@ -437,6 +438,198 @@ async function careerContracts(page, careers) {
 		);
 }
 
+async function missArrival(page, binding, initial) {
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { advanceWorldClock } = await import("/src/sim.ts");
+		const { shortageDueAtS } = await import("/src/world-state.ts");
+		const row = g.commerceWorld.galaxies[0].missingShipment;
+		advanceWorldClock(
+			g.world,
+			Math.max(0, shortageDueAtS(row.binding) - g.world.gameTime) +
+				g.units.MAX_DT,
+		);
+		g.advanceShipmentClock();
+		g.step(g.units.MAX_DT);
+	});
+	console.log(
+		"HOOK advanced the world clock to the scheduled missed arrival through the live loss guard",
+	);
+	requireStep(
+		"the scheduled loss and its market debit occurred",
+		(await snapshot(page)).row?.marketAppliedAtS !== undefined,
+	);
+	const missed = await snapshot(page);
+	const changedMarkets = Object.keys(missed.deficits).filter(
+		(key) =>
+			JSON.stringify(missed.deficits[key]) !==
+			JSON.stringify(initial.deficits[key]),
+	);
+	const destination = await page.evaluate(
+		(to) =>
+			window.__seelite.world.system.contents.stations.find((s) => s.id === to)
+				.localCarrierId,
+		binding.to,
+	);
+	requireStep(
+		"only the missed arrival's local market is charged",
+		JSON.stringify(changedMarkets) ===
+			JSON.stringify([`${binding.system}:${destination}`]),
+		JSON.stringify(changedMarkets),
+	);
+	await pump(page, 1);
+	requireStep(
+		"further ticks cannot charge the missed delivery twice",
+		JSON.stringify((await snapshot(page)).deficits) ===
+			JSON.stringify(missed.deficits),
+	);
+}
+
+async function hearRelay(page) {
+	await launch(page);
+	await pump(page, 30);
+	const relay = await page.evaluate(() => {
+		const g = window.__seelite;
+		window.__dest.warmTraffic(600);
+		for (const route of g.trafficRoutes) {
+			const actor = g.trafficActors.find((a) => a.key === route.key);
+			if (
+				actor?.vocation !== "local" ||
+				actor.key === g.commerceWorld.galaxies[0].missingShipment.binding.key ||
+				route.present === false
+			)
+				continue;
+			g.world.ship.pos = { ...route.pos, z: route.pos.z + 1 };
+			g.world.ship.vel = { ...route.vel };
+			g.updateTrafficPresentation(g.world.ship.pos);
+			g.step(g.units.MAX_DT);
+			if (
+				g.commerceWorld.galaxies[0].missingShipment.observations.some(
+					(o) => o.channel === "relay",
+				)
+			)
+				return true;
+		}
+		return false;
+	});
+	console.log(
+		"HOOK approached a scheduled local carrier to hear its refinery relay",
+	);
+	requireStep(
+		"a carrier in the flown departure relays the same overdue shipment",
+		relay,
+		await leadText(page),
+	);
+	await page.locator('[data-live-left-tab="Communications"]').click();
+	requireStep(
+		"the radio lead names its relaying source",
+		(await page.locator("[data-live-raider-log]").innerText()).includes(
+			"relayed by",
+		),
+	);
+}
+
+async function sweepBeacon(page) {
+	await launch(page);
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		g.setHeadLook("left");
+		g.updateCockpit();
+	});
+	await page.locator('[data-live-left-tab="Sweep"]').click();
+	await page.locator("[data-live-sweep-action]").click();
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { SWEEP_CHARGE_S } = await import("/src/system-sweep.ts");
+		for (let s = 0; s < SWEEP_CHARGE_S + g.units.MAX_DT; s += g.units.MAX_DT)
+			g.step(g.units.MAX_DT);
+		g.updateCockpit();
+	});
+	const sweep = await page
+		.locator('[data-live-sweep-region$=":beacon"]')
+		.innerText();
+	requireStep(
+		"a real scanner sweep converges on a sourced, dated beacon region",
+		sweep.includes("Damaged beacon area") &&
+			sweep.includes("OWN SENSORS") &&
+			sweep.includes("ago"),
+		sweep,
+	);
+	requireStep(
+		"all remote leads remain provenance without a target",
+		await noTarget(page),
+	);
+}
+
+async function settleRecoveries(page, rescued, leaveRecorder) {
+	const expected = rescued.row.claim?.rewardCr;
+	requireStep(
+		"the refinery posts the claimed cargo reward",
+		expected > 0,
+		String(expected),
+	);
+	if (!leaveRecorder) {
+		await handover(page, "recorder");
+		const recorder = await snapshot(page);
+		requireStep(
+			"the incomplete recorder settles without money or a solved attacker",
+			recorder.credits === rescued.credits &&
+				recorder.row.items.cargo.state === "held" &&
+				recorder.row.loss.observation.complete === false &&
+				recorder.row.loss.observation.attacker === "unidentified",
+		);
+	}
+	const beforeCargo = await snapshot(page);
+	await handover(page, "cargo");
+	const returned = await snapshot(page);
+	requireStep(
+		"returning the tonne relieves the live local shortage",
+		beforeCargo.deficit > 0 &&
+			returned.deficit < beforeCargo.deficit &&
+			(Math.abs(beforeCargo.deficit - returned.deficit - 1) < 0.001 ||
+				returned.deficit === 0),
+		`${beforeCargo.deficit} → ${returned.deficit} t`,
+	);
+	requireStep(
+		"returning the claimed tonne pays exactly once",
+		Math.abs(returned.credits - rescued.credits - expected) < 0.001 &&
+			returned.row.items.cargo.state === "handed-over",
+		JSON.stringify({
+			paid: returned.credits - rescued.credits,
+			expected,
+			items: returned.row.items,
+		}),
+	);
+	requireStep(
+		"resolution reflects only the items actually handed over",
+		leaveRecorder
+			? returned.row.resolvedAtS === undefined &&
+					returned.row.items.recorder.state === "wreck"
+			: returned.row.resolvedAtS !== undefined,
+	);
+	await reload(page);
+	const durable = await snapshot(page);
+	requireStep(
+		"reload after delivery duplicates neither items nor reward",
+		durable.credits === returned.credits &&
+			JSON.stringify(durable.row) === JSON.stringify(returned.row) &&
+			JSON.stringify(durable.deficits) === JSON.stringify(returned.deficits),
+	);
+	await openJournal(page);
+	await page.screenshot({
+		path: `/tmp/node-1426-${leaveRecorder ? "partial" : "complete"}-outcome.png`,
+	});
+	requireStep(
+		"delivered cargo cannot be claimed again",
+		(await page
+			.locator('[data-live-request-action="handoff-cargo"]')
+			.count()) === 0,
+	);
+	console.log(
+		`PRINCIPAL ${leaveRecorder ? "Leave the recorder at the wreck; rescue and cargo are complete." : "Follow the report in DIRA's Board, the Journal, Communications and Sweep; identify by approach, scoop each tether, dock for rescue, and explicitly return cargo and submit the recorder."}`,
+	);
+}
+
 async function run(leaveRecorder) {
 	const context = await browser.newContext({
 		viewport: { width: 1440, height: 900 },
@@ -466,50 +659,7 @@ async function run(leaveRecorder) {
 		console.log(
 			`ROUTE ${binding.systemName}: ${binding.from} → ${binding.to}, ${binding.tonnes} t ${binding.good}; ${binding.key}, instance ${binding.instance}, voyage ${binding.voyage}, arrival ${binding.arrivalAtS}s`,
 		);
-		await page.evaluate(async () => {
-			const g = window.__seelite;
-			const { advanceWorldClock } = await import("/src/sim.ts");
-			const { shortageDueAtS } = await import("/src/world-state.ts");
-			const row = g.commerceWorld.galaxies[0].missingShipment;
-			advanceWorldClock(
-				g.world,
-				Math.max(0, shortageDueAtS(row.binding) - g.world.gameTime) +
-					g.units.MAX_DT,
-			);
-			g.advanceShipmentClock();
-			g.step(g.units.MAX_DT);
-		});
-		console.log(
-			"HOOK advanced the world clock to the scheduled missed arrival through the live loss guard",
-		);
-		requireStep(
-			"the scheduled loss and its market debit occurred",
-			(await snapshot(page)).row?.marketAppliedAtS !== undefined,
-		);
-		const missed = await snapshot(page);
-		const changedMarkets = Object.keys(missed.deficits).filter(
-			(key) =>
-				JSON.stringify(missed.deficits[key]) !==
-				JSON.stringify(initial.deficits[key]),
-		);
-		const destination = await page.evaluate(
-			(to) =>
-				window.__seelite.world.system.contents.stations.find((s) => s.id === to)
-					.localCarrierId,
-			binding.to,
-		);
-		requireStep(
-			"only the missed arrival's local market is charged",
-			JSON.stringify(changedMarkets) ===
-				JSON.stringify([`${binding.system}:${destination}`]),
-			JSON.stringify(changedMarkets),
-		);
-		await pump(page, 1);
-		requireStep(
-			"further ticks cannot charge the missed delivery twice",
-			JSON.stringify((await snapshot(page)).deficits) ===
-				JSON.stringify(missed.deficits),
-		);
+		await missArrival(page, binding, initial);
 		await dock(page, binding.to);
 		await openMarket(page);
 		const market = await page
@@ -552,89 +702,40 @@ async function run(leaveRecorder) {
 			await noTarget(page),
 		);
 		await ordinarySale(page);
-		await launch(page);
-		await pump(page, 30);
-		const relay = await page.evaluate(() => {
-			const g = window.__seelite;
-			window.__dest.warmTraffic(600);
-			for (const route of g.trafficRoutes) {
-				const actor = g.trafficActors.find((a) => a.key === route.key);
-				if (
-					actor?.vocation !== "local" ||
-					actor.key ===
-						g.commerceWorld.galaxies[0].missingShipment.binding.key ||
-					route.present === false
-				)
-					continue;
-				g.world.ship.pos = { ...route.pos, z: route.pos.z + 1 };
-				g.world.ship.vel = { ...route.vel };
-				g.updateTrafficPresentation(g.world.ship.pos);
-				g.step(g.units.MAX_DT);
-				if (
-					g.commerceWorld.galaxies[0].missingShipment.observations.some(
-						(o) => o.channel === "relay",
-					)
-				)
-					return true;
-			}
-			return false;
-		});
-		console.log(
-			"HOOK approached a scheduled local carrier to hear its refinery relay",
-		);
-		requireStep(
-			"a carrier in the flown departure relays the same overdue shipment",
-			relay,
-			await leadText(page),
-		);
-		await page.locator('[data-live-left-tab="Communications"]').click();
-		requireStep(
-			"the radio lead names its relaying source",
-			(await page.locator("[data-live-raider-log]").innerText()).includes(
-				"relayed by",
-			),
-		);
+		await hearRelay(page);
 		await dock(page, binding.from);
 		await buyScanner(page);
 		await flyToStation(page, `${binding.system}:${binding.from}`);
-		await launch(page);
-		await page.evaluate(() => {
-			const g = window.__seelite;
-			g.setHeadLook("left");
-			g.updateCockpit();
-		});
-		await page.locator('[data-live-left-tab="Sweep"]').click();
-		await page.locator("[data-live-sweep-action]").click();
-		await page.evaluate(async () => {
-			const g = window.__seelite;
-			const { SWEEP_CHARGE_S } = await import("/src/system-sweep.ts");
-			for (let s = 0; s < SWEEP_CHARGE_S + g.units.MAX_DT; s += g.units.MAX_DT)
-				g.step(g.units.MAX_DT);
-			g.updateCockpit();
-		});
-		const sweep = await page
-			.locator('[data-live-sweep-region$=":beacon"]')
-			.innerText();
-		requireStep(
-			"a real scanner sweep converges on a sourced, dated beacon region",
-			sweep.includes("Damaged beacon area") &&
-				sweep.includes("OWN SENSORS") &&
-				sweep.includes("ago"),
-			sweep,
-		);
-		requireStep(
-			"all remote leads remain provenance without a target",
-			await noTarget(page),
-		);
+		await sweepBeacon(page);
 		await careerContracts(page, ["trade", "exploration"]);
 		const beforeReload = await snapshot(page);
 		await reload(page);
 		const afterReload = await snapshot(page);
+		const expectedDeficit = await page.evaluate(
+			async ({ before, after }) => {
+				const { readDeficit } = await import("/src/deficits.ts");
+				const binding = before.row.binding;
+				const station = window.__seelite.world.system.contents.stations.find(
+					(s) => s.id === binding.to,
+				);
+				return readDeficit(
+					before.deficits,
+					`${binding.system}:${station.localCarrierId}`,
+					binding.good,
+					after.time / 60,
+				);
+			},
+			{ before: beforeReload, after: afterReload },
+		);
 		requireStep(
 			"reload preserves the outstanding three items and the single shortage",
-			JSON.stringify(afterReload.row) === JSON.stringify(beforeReload.row),
+			JSON.stringify(afterReload.row) === JSON.stringify(beforeReload.row) &&
+				isDeepStrictEqual(afterReload.deficits, beforeReload.deficits) &&
+				afterReload.deficit === expectedDeficit,
 			JSON.stringify({
 				items: afterReload.row.items,
+				deficit: afterReload.deficit,
+				expectedDeficit,
 				sources: afterReload.row.observations,
 			}),
 		);
@@ -658,72 +759,7 @@ async function run(leaveRecorder) {
 				rescued.credits === beforeDock.credits,
 			JSON.stringify(rescued.row.items),
 		);
-		const expected = rescued.row.claim?.rewardCr;
-		requireStep(
-			"the refinery posts the claimed cargo reward",
-			expected > 0,
-			String(expected),
-		);
-		if (!leaveRecorder) {
-			await handover(page, "recorder");
-			const recorder = await snapshot(page);
-			requireStep(
-				"the incomplete recorder settles without money or a solved attacker",
-				recorder.credits === rescued.credits &&
-					recorder.row.items.cargo.state === "held" &&
-					recorder.row.loss.observation.complete === false &&
-					recorder.row.loss.observation.attacker === "unidentified",
-			);
-		}
-		const beforeCargo = await snapshot(page);
-		await handover(page, "cargo");
-		const returned = await snapshot(page);
-		requireStep(
-			"returning the tonne relieves the live local shortage",
-			beforeCargo.deficit > 0 &&
-				returned.deficit < beforeCargo.deficit &&
-				(Math.abs(beforeCargo.deficit - returned.deficit - 1) < 0.001 ||
-					returned.deficit === 0),
-			`${beforeCargo.deficit} → ${returned.deficit} t`,
-		);
-		requireStep(
-			"returning the claimed tonne pays exactly once",
-			Math.abs(returned.credits - rescued.credits - expected) < 0.001 &&
-				returned.row.items.cargo.state === "handed-over",
-			JSON.stringify({
-				paid: returned.credits - rescued.credits,
-				expected,
-				items: returned.row.items,
-			}),
-		);
-		requireStep(
-			"resolution reflects only the items actually handed over",
-			leaveRecorder
-				? returned.row.resolvedAtS === undefined &&
-						returned.row.items.recorder.state === "wreck"
-				: returned.row.resolvedAtS !== undefined,
-		);
-		await reload(page);
-		const durable = await snapshot(page);
-		requireStep(
-			"reload after delivery duplicates neither items nor reward",
-			durable.credits === returned.credits &&
-				JSON.stringify(durable.row) === JSON.stringify(returned.row) &&
-				JSON.stringify(durable.deficits) === JSON.stringify(returned.deficits),
-		);
-		await openJournal(page);
-		await page.screenshot({
-			path: `/tmp/node-1426-${leaveRecorder ? "partial" : "complete"}-outcome.png`,
-		});
-		requireStep(
-			"delivered cargo cannot be claimed again",
-			(await page
-				.locator('[data-live-request-action="handoff-cargo"]')
-				.count()) === 0,
-		);
-		console.log(
-			`PRINCIPAL ${leaveRecorder ? "Leave the recorder at the wreck; rescue and cargo are complete." : "Follow the report in DIRA's Board, the Journal, Communications and Sweep; identify by approach, scoop each tether, dock for rescue, and explicitly return cargo and submit the recorder."}`,
-		);
+		await settleRecoveries(page, rescued, leaveRecorder);
 	} finally {
 		await context.close();
 	}
