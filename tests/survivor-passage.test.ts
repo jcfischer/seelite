@@ -7,6 +7,7 @@ import {
 	handOverEnvelope,
 	holdingsAfterDeath,
 } from "../src/holdings";
+import { rememberIncident } from "../src/incident-memory";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { TOP_RUNGS } from "../src/ladder";
 import { marketStationOf } from "../src/market";
@@ -403,4 +404,113 @@ test("a hull swap keeps the passenger aboard and counted", () => {
 	expect(custodyTonnesAboard(emptyRequests(), swapped.world)).toBe(1);
 	const landed = act(swapped, "passage-arrive", home.port);
 	expect(passage(landed)?.status).toBe("settled");
+});
+
+test("only the incident's own passage answers close the offer", () => {
+	const withMemory = (promised: boolean) => {
+		const e = rescued();
+		const fact = {
+			id: "seen",
+			source: "s",
+			atS: LATE,
+			knower: "k",
+			subject: "f",
+		};
+		const exclusive = {
+			id: "sale",
+			kind: "exclusive" as const,
+			subject: "seen",
+			beneficiary: "b",
+			destination: "d",
+			atS: LATE,
+			status: "pending" as const,
+		};
+		return {
+			...e,
+			world: rememberIncident(e.world, 0, {
+				facts: [fact],
+				copies: [],
+				contacts: [],
+				promises: promised ? [exclusive] : [],
+				receipts: [],
+			}),
+		};
+	};
+	for (const promised of [false, true]) {
+		const e = withMemory(promised);
+		expect(offered(e)).toEqual(["passage-accept", "passage-decline"]);
+		expect(offered(act(e, "passage-decline"))).toEqual([]);
+		const accepted = act(e, "passage-accept");
+		expect(why(accepted, "passage-accept")).toBe("No passage is on offer.");
+		const ended = act(accepted, "passage-end", later.port);
+		expect(
+			rowOf(ended).memory!.promises.map((p) => [p.id, p.status]),
+		).toContainEqual(["passage", "broken"]);
+		if (promised)
+			expect(rowOf(ended).memory!.promises[0]).toMatchObject({
+				id: "sale",
+				status: "pending",
+			});
+	}
+});
+
+test("the offering dock is matched by galaxy and system, not id alone", () => {
+	const e = rescued();
+	for (const port of [
+		{ ...safe.port, galaxy: 1 },
+		{ ...safe.port, system: record.index + 1 },
+	])
+		expect(why(e, "passage-accept", port)).toBe(
+			`${name} is waiting at another dock.`,
+		);
+});
+
+test("a rescue in another galaxy has no home to reach", () => {
+	const abroad = generateGalaxy(47, 1)
+		.systems.flatMap((s) =>
+			generateContents(s)
+				.stations.filter((station) => station.type !== "outpost")
+				.map((station) => ({
+					galaxy: 1,
+					system: s.index,
+					stationId: station.id,
+					hostile: false,
+				})),
+		)
+		.at(0)!;
+	const e = act(save(), "pod", abroad);
+	expect(rowOf(e).rescue?.galaxy).toBe(1);
+	expect(offered(e, abroad)).toEqual([]);
+});
+
+test("the report says exactly what is on offer", () => {
+	const offer = `${name} asks for passage home to ${home.station.name}, in a sealed berth or 1 t of hold. No fare.`;
+	const lines = (e: SaveEnvelope, port: ShipmentPort | null = safe.port) =>
+		report(e, port).lines;
+	const e = rescued();
+	const base = lines(e, null);
+	expect(lines(e)).toEqual([...base, offer]);
+	expect(lines(filled(e))).toEqual([
+		...base,
+		offer,
+		`Hold full: ${name} needs a sealed berth or 1 t of hold.`,
+	]);
+	const atHome = act(save(), "pod", home.port);
+	expect(lines(atHome, home.port)).toEqual(lines(atHome, null));
+	const declined = act(e, "passage-decline");
+	expect(lines(declined)).toEqual(lines(declined, null));
+	const away = lawful.find((l) => l.port.system !== record.index)!;
+	const far = act(save(), "pod", away.port);
+	expect(
+		shipmentHandoffs(far.world, away.port, far.world.gameTime, {
+			freeT: 5,
+			jumpRangeLy: 0.01,
+		})[0].lines,
+	).toEqual(report(far, null).lines);
+	expect(
+		shipmentHandoffs(far.world, away.port, far.world.gameTime, {
+			freeT: 5,
+			jumpRangeLy: 1000,
+		})[0].lines.at(-1),
+	).toBe(offer);
 });

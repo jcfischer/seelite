@@ -2,7 +2,6 @@ import { carrierKey } from "./carrier-key";
 import { generateGalaxy } from "./galaxy";
 import { planRoute } from "./galaxy-route";
 import { type IncidentMemory, rememberIncident } from "./incident-memory";
-import { hasMarket } from "./market";
 import { pendingPassage, SHIPMENT_ITEM_TONNES } from "./missing-shipment-hold";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import {
@@ -67,13 +66,12 @@ function homeReachable(
 ): boolean {
 	const home = homeOf(row);
 	if (port.galaxy !== home.galaxy || sameBerth(port, home)) return false;
-	const { station } = stationAt(
+	const station = stationAt(
 		world.seed,
 		home.galaxy,
 		home.system,
 		home.stationId,
-	);
-	if (!station || !hasMarket(station)) return false;
+	).station!;
 	const key = carrierKey(home.system, station.localCarrierId);
 	const env = world.galaxies[home.galaxy];
 	if (effectiveCarrier(env, key, at, world).condition === "destroyed")
