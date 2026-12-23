@@ -13402,7 +13402,13 @@ class Game {
 				// Superseded while the chunk was loading. Take it down rather than
 				// dropping the handle, which would leak the loop and the context.
 				if (generation !== this.chartGeneration) chart.dispose();
-				else this.chart = chart;
+				else {
+					this.chart = chart;
+					if (this.expedition) {
+						chart.handle.centreOn(this.world.system.record.index);
+						chart.handle.zoom(-30);
+					}
+				}
 			})
 			.catch((error) => {
 				// A stale deploy or an offline reload rejects here. Without this the
@@ -17927,6 +17933,7 @@ class Game {
 		// origin instead of the chart drawing a route from a system the ship has
 		// left.
 		this.chart?.handle.jumpTo(to.index);
+		if (this.expedition) this.chart?.handle.centreOn(to.index);
 		this.jumpNotice = `arrived at ${to.name}`;
 		// D4's jump flush, **after the arrival is finished and not before it**.
 		// It ran beside `visit`, above `clearFlightSession` and `faceTheStar`,

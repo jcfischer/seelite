@@ -369,6 +369,20 @@ check(
 await page.evaluate(() => window.__seelite.mfd.openPage("right", "Galaxy Map"));
 await page.waitForTimeout(3000);
 await shoot("21-chart");
+const chart = await page.evaluate(() => {
+	const g = window.__seelite;
+	const map = g.chart.handle;
+	const { width, height } = map.viewport();
+	const here = map
+		.projected()
+		.find((s) => s.index === g.world.system.record.index);
+	return { x: here.x / width, y: here.y / height };
+});
+check(
+	"the map is centred on the pilot's star",
+	Math.abs(chart.x - 0.5) < 0.1 && Math.abs(chart.y - 0.5) < 0.1,
+	JSON.stringify(chart),
+);
 
 const kept = await page.evaluate(async () => ({
 	keys: Object.keys(localStorage),
