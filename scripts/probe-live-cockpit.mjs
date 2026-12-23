@@ -602,12 +602,13 @@ async function checkCourierSave(page) {
 		);
 	}
 	await page.setViewportSize(original);
+	await page.locator("#mfd-ui [data-live-launch]").click();
 	const launched = await page.evaluate(() => {
 		const g = window.__seelite;
 		const dt = g.units.MAX_DT;
-		let started = false;
+		let started = g.dock.phase === "launching";
 		for (let t = 0; t < 200 && g.dock.phase !== "flying"; t += dt) {
-			if (g.dock.phase === "docked" && !g.launchHold) g.launch();
+			if (g.dock.phase === "docked" && !g.launchHold) break;
 			g.step(dt);
 			started ||= g.dock.phase === "launching";
 		}

@@ -902,9 +902,13 @@ export class LiveCockpit {
 
 	private focusElements(): HTMLElement[] {
 		const scope = this.focusScope();
-		return scope
-			? [...scope.querySelectorAll<HTMLElement>(LiveCockpit.FOCUSABLE)]
-			: [];
+		if (!scope) return [];
+		const actions = [
+			...scope.querySelectorAll<HTMLElement>(LiveCockpit.FOCUSABLE),
+		];
+		if (actions[0]?.hasAttribute("data-station-launch"))
+			actions.push(actions.shift()!);
+		return actions;
 	}
 
 	private focusIds(elements: readonly HTMLElement[]): string[] {
@@ -928,7 +932,8 @@ export class LiveCockpit {
 			return `station-action:${d.liveStationAction}:${d.liveStationName}`;
 		if (d.liveStationTab !== undefined)
 			return `station-tab:${d.liveStationTab}`;
-		if (d.liveLaunch !== undefined) return "launch";
+		if (d.stationLaunch !== undefined || d.liveLaunch !== undefined)
+			return "launch";
 		if (d.liveRightTab !== undefined) return `right-tab:${d.liveRightTab}`;
 		if (d.liveLeftTab !== undefined) return `left-tab:${d.liveLeftTab}`;
 		if (d.liveSweepAction !== undefined) return "sweep-action";

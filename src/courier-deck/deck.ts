@@ -336,6 +336,7 @@ export class CourierDeck {
 		if (this.root.hidden) return;
 		this.root.hidden = true;
 		this.ui.hidden = true;
+		this.ui.querySelector("article")!.replaceChildren();
 		this.stow();
 		this.side = null;
 		this.rendered = "";
@@ -519,6 +520,7 @@ export class CourierDeck {
 				delete document.body.dataset.mfd;
 				delete document.body.dataset.mfdPrimary;
 				this.ui.hidden = true;
+				this.ui.querySelector("article")!.replaceChildren();
 			}
 			return;
 		}
@@ -538,6 +540,7 @@ export class CourierDeck {
 			btn.dataset.slot = String(choice);
 			btn.textContent = pages[side][choice].title + " ›";
 			article.hidden = !primary;
+			if (!primary) article.replaceChildren();
 			article.scrollTop = 0;
 			if (primary && this.slot !== 0) article.innerHTML = instrumentPage(title);
 			else if (primary) {
