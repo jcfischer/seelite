@@ -423,21 +423,43 @@ async function checkCourierCombat(page, load) {
 	await load();
 	const status = page.locator('#mfd-alerts [data-source="prototype-combat"]');
 	await status.first().waitFor({ state: "visible" });
-	const visible = await status.evaluateAll((nodes) =>
-		nodes.every((n) => {
-			const box = n.getBoundingClientRect();
-			return (
-				box.width > 0 &&
-				box.height > 0 &&
-				box.left >= 0 &&
-				box.right <= innerWidth &&
-				box.top >= 0 &&
-				box.bottom <= innerHeight &&
-				n.textContent.trim().length > 0
-			);
-		}),
+	const rows = await page.evaluate(() => {
+		const lines = window.__seelite.combatRig.overlayLines;
+		const nodes = document.querySelectorAll(
+			'#mfd-alerts [data-source="prototype-combat"]',
+		);
+		return {
+			expected: lines.length,
+			boxes: Array.from(nodes, (node, index) => {
+				const { left, top, right, bottom, width, height } =
+					node.getBoundingClientRect();
+				return {
+					left,
+					top,
+					right,
+					bottom,
+					fits:
+						node.checkVisibility() &&
+						width > 0 &&
+						height > 0 &&
+						left >= 0 &&
+						right <= innerWidth &&
+						top >= 0 &&
+						bottom <= innerHeight,
+					matches:
+						!!node.textContent.trim() &&
+						node.textContent === lines[index]?.text,
+				};
+			}),
+		};
+	});
+	check(
+		"Courier combat readings are visible inside the viewport",
+		rows.expected > 0 &&
+			rows.boxes.length === rows.expected &&
+			rows.boxes.every((row) => row.fits && row.matches),
+		JSON.stringify(rows),
 	);
-	check("Courier combat readings are visible inside the viewport", visible);
 }
 
 async function measureCabin(page, deck) {
@@ -1274,6 +1296,8 @@ await combatPage.waitForFunction(
 		globalThis.__seeliteCombatStatus.test(
 			window.__seelite.combatRig.overlayStatus.text,
 		),
+	undefined,
+	{ timeout: bootBudgetMs(combatPage) },
 );
 await combatPage.keyboard.press("/");
 const warningShown = await combatPage
@@ -1558,6 +1582,8 @@ await narrowCombatPage.waitForFunction(
 		globalThis.__seeliteCombatStatus.test(
 			window.__seelite.combatRig.overlayStatus.text,
 		),
+	undefined,
+	{ timeout: bootBudgetMs(narrowCombatPage) },
 );
 const narrowOverlay = await narrowCombatPage.evaluate(() => {
 	const game = window.__seelite;
