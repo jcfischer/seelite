@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 import { bootedGame, launchChromium, tally } from "./probe-guard.mjs";
-import { gameUrl } from "./lib/game-url.mjs";
+import { gameUrl, publicUrl } from "./lib/game-url.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const outDir = await mkdtemp(join(tmpdir(), "seelite-production-boot-"));
@@ -28,6 +28,43 @@ try {
 	});
 	const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
 	browser = await launchChromium();
+	for (const route of ["", "about"]) {
+		const page = await browser.newPage();
+		watch(page, "production " + (route || "home"));
+		const stale = [];
+		await page.route(
+			/\/assets\/(?:public-entry-BdnPcnyT\.js|public-site-Dy6wAJU4\.js|public-site-C7ExOE_X\.css)$/,
+			async (intercept) => {
+				stale.push(intercept.request().url());
+				await intercept.fulfill({
+					status: 200,
+					contentType: "text/html",
+					body: "<!doctype html>",
+				});
+			},
+		);
+		await page.goto(publicUrl(origin, route));
+		const mounted = await page
+			.locator("body.public-site main.site-shell")
+			.waitFor({ state: "visible", timeout: 5000 })
+			.then(
+				() => true,
+				() => false,
+			);
+		const styled = await page.evaluate(() =>
+			Array.from(document.styleSheets).some(
+				(sheet) =>
+					sheet.href?.includes("/assets/public-site-") &&
+					sheet.cssRules.length > 0,
+			),
+		);
+		check(
+			"production " + (route || "home") + " loads with stale public files",
+			!stale.length && mounted && styled,
+			JSON.stringify({ stale, mounted, styled }),
+		);
+		await page.close();
+	}
 	for (const { boot, full } of [
 		{ boot: "overlay", full: false },
 		{ boot: "direct", full: false },

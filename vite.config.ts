@@ -39,6 +39,13 @@ function dropRuntimeWasm(): Plugin {
 	};
 }
 
+// https://github.com/jcfischer/seelite/issues/1563
+function scriptName({ name }: { name: string }) {
+	return name.startsWith("public-")
+		? "assets/[name]-[hash:12].js"
+		: "assets/[name]-[hash].js";
+}
+
 export default defineConfig({
 	/**
 	 * The dev server declares which working tree it serves.
@@ -87,6 +94,12 @@ export default defineConfig({
 		target: "es2022",
 		rollupOptions: {
 			output: {
+				entryFileNames: scriptName,
+				chunkFileNames: scriptName,
+				assetFileNames: ({ names }) =>
+					names.some((name) => name.endsWith(".css"))
+						? "assets/[name]-[hash:12][extname]"
+						: "assets/[name]-[hash][extname]",
 				// Startup awaits model loaders. Keep its dependencies out of this
 				// async chunk so lazy models can import shared helpers without
 				// waiting on the startup that is waiting for them (#1021).
