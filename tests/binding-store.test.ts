@@ -66,12 +66,12 @@ const unshippedKey = (key: string): string => {
 		throw new Error(`the shipped layout binds ${key}`);
 	return key;
 };
-const SPARE_KEY = unshippedKey("8");
+const SPARE_KEY = unshippedKey("\\");
 const TO: Trigger = {
 	kind: "key",
 	key: SPARE_KEY,
 	hold: true,
-	code: `Digit${SPARE_KEY}`,
+	code: "Backslash",
 };
 
 const ONTO_PITCH_DOWN = shipped(PITCH_DOWN, "w");

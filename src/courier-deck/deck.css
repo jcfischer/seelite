@@ -61,7 +61,9 @@
 	color: #ffbe4e;
 	background: radial-gradient(#120f08, #030404);
 	fill: currentColor;
-	font: 18px monospace;
+	font:
+		18px Menlo,
+		monospace;
 }
 #mfd-frame #mfd-deck .mfd {
 	overflow: hidden;
@@ -94,7 +96,9 @@
 	border: 1px solid currentColor;
 	border-radius: 4px;
 	padding: 0 7px;
-	font: 18px monospace;
+	font:
+		18px Menlo,
+		monospace;
 }
 #mfd-frame .label strong {
 	margin-right: auto;
@@ -113,7 +117,9 @@
 	font-size: 31px;
 }
 #mfd-frame #throttle {
-	font: 19px monospace;
+	font:
+		19px Menlo,
+		monospace;
 	color: var(--tone);
 	padding: 8px 0;
 	min-width: 96px;
@@ -122,7 +128,9 @@
 		bottom / 100% 4px no-repeat;
 }
 #mfd-frame .mfd .secondary {
-	font: 19px monospace;
+	font:
+		19px Menlo,
+		monospace;
 	align-items: flex-start;
 }
 #mfd-frame .mfd .minor {
@@ -131,7 +139,9 @@
 }
 #mfd-frame .minor em {
 	color: #e2f6ff;
-	font: 21px monospace;
+	font:
+		21px Menlo,
+		monospace;
 }
 #mfd-frame .bottom {
 	font-size: 19px;
@@ -176,7 +186,9 @@
 }
 #mfd-frame #scope text {
 	fill: currentColor;
-	font: bold 17px monospace;
+	font:
+		bold 17px Menlo,
+		monospace;
 }
 #mfd-frame #scope {
 	filter: drop-shadow(0 0 3px #000);
@@ -595,7 +607,9 @@ body[data-mfd] #live-cockpit [data-live-sweep-action] {
 	background: transparent;
 	color: #ebdec2;
 	text-shadow: 0 2px 3px #000;
-	font: bold 24px monospace;
+	font:
+		bold 24px Menlo,
+		monospace;
 	padding: 14px 0 0;
 }
 #mfd-keys button::before {
@@ -641,7 +655,9 @@ body[data-mfd] #scope {
 	touch-action: none;
 	cursor: grab;
 	color: #bbf6db;
-	font: 14px monospace;
+	font:
+		14px Menlo,
+		monospace;
 }
 #flight-hands :is(button, span) {
 	background: #051115e8;

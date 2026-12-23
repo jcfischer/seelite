@@ -31,6 +31,26 @@ test("the first softkey on each side returns to that instrument", () => {
 		expect(step(side, 0, -1, true)).toBe(6);
 		expect(step(side, 6, 1, true)).toBe(0);
 	}
+	expect(pages.left.map((p) => p.right ?? p.left)).toEqual([
+		"Flight",
+		"Flight",
+		"Drive",
+		"Commander",
+		"Tuning",
+		"Controls",
+		"First day",
+	]);
+	expect(pages.right.map((p) => p.left ?? p.right)).toEqual([
+		"Navigation",
+		"Navigation",
+		"Communications",
+		"Sweep",
+		"Galaxy Map",
+		"Hold",
+		"Journal",
+	]);
+	expect(step("right", 2, 1, true)).toBe(3);
+	expect(step("left", 1, 1, false)).toBe(2);
 	expect(step("right", 2, 1, false)).toBe(4);
 	expect(step("right", 4, -1, false)).toBe(2);
 });

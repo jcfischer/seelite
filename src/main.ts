@@ -20575,7 +20575,7 @@ class Game {
 		const centreKm = target ? length(sub(target.pos, this.world.ship.pos)) : 0;
 		const targetKm = this.displayTargetKm(target, centreKm);
 		const velocity = this.velocityReadout();
-		this.refreshScannerContacts();
+		const traffic = this.refreshScannerContacts();
 		this.updateHologramContacts(this.scannerContacts);
 		this.updateInstruments(target, targetKm, velocity);
 		this.paintMinerFaces();
@@ -20604,8 +20604,11 @@ class Game {
 						)
 					: this.dock.berthId;
 			this.mfd!.draw({
-				traffic: this.contacts,
-				project: (radius) => this.projectScope(radius, this.radarBuffer),
+				traffic,
+				project: (radius) => {
+					this.refreshScannerContacts(radius, this.radarBuffer);
+					return this.radarBuffer;
+				},
 				approach:
 					director && director.stationId === this.targetId ? director : null,
 				fitted: this.hasDockingComputer,
@@ -22784,12 +22787,12 @@ class Game {
 		return rows;
 	}
 
-	private refreshScannerContacts() {
-		this.projectScope(this.scannerRangeKm, this.scannerContactBuffer);
-	}
 	private readonly radarBuffer: ScannerContact[] = [];
-	private projectScope(rangeKm: number, output: ScannerContact[]) {
-		return projectScannerContacts(
+	private refreshScannerContacts(
+		rangeKm = this.scannerRangeKm,
+		output = this.scannerContactBuffer,
+	) {
+		projectScannerContacts(
 			this.world.ship.pos,
 			this.world.system.bodies,
 			this.targetId,
@@ -22808,6 +22811,7 @@ class Game {
 				],
 			},
 		);
+		return this.contacts;
 	}
 
 	private tuningSummary() {
