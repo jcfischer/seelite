@@ -66,7 +66,7 @@ export class Dashboard {
 	private readonly camera = new PerspectiveCamera();
 	private readonly projection = new Matrix4();
 	private readonly stick;
-	private readonly panel;
+
 	throttle = 0;
 	private readonly parts;
 	private last?: Pose;
@@ -76,7 +76,7 @@ export class Dashboard {
 	constructor(readonly mesh: Group) {
 		mesh.scale.setScalar(scale);
 		mesh.visible = false;
-		this.panel = mesh.getObjectByName("panelThrottle")!;
+
 		this.stick = mesh.getObjectByName("stick")!;
 		this.parts = ["lever", "pedalL", "pedalR"].map((name) => {
 			const part = mesh.getObjectByName(name)!;
@@ -100,9 +100,7 @@ export class Dashboard {
 		const [lever, left, right] = this.parts;
 		this.throttle = throttle;
 		lever.part.position.z = lever.z + 0.065 - throttle * 0.18;
-		this.panel.position
-			.set(-0.191, 0.809, -0.556)
-			.multiplyScalar(throttle * 0.127 - 0.102);
+
 		const delta = clamp(yaw) * 0.046;
 		left.part.position.z += (left.z + delta - left.part.position.z) * alpha;
 		right.part.position.z += (right.z - delta - right.part.position.z) * alpha;

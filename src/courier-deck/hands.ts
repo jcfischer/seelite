@@ -7,7 +7,7 @@ export function dragInput(part: string, x: number, y: number) {
 		out.pitch = clamp(y);
 		out.roll = clamp(x);
 	}
-	if (part === "lever" || part === "panelThrottle") out.trim = clamp(-y);
+	if (part === "lever") out.trim = clamp(-y);
 	if (part === "pedalL" || part === "pedalR")
 		out.yaw = clamp(x + (part === "pedalL" ? y : -y));
 	return out;
@@ -62,12 +62,7 @@ export class FlightHands {
 			if (!hit) return;
 			let group = hit.object;
 			while (group.parent && group.parent !== this.mesh) group = group.parent;
-			if (
-				!["lever", "panelThrottle", "stick", "pedalL", "pedalR"].includes(
-					group.name,
-				)
-			)
-				return;
+			if (!["lever", "stick", "pedalL", "pedalR"].includes(group.name)) return;
 			this.drag = {
 				part: group.name,
 				start: this.level,
@@ -80,8 +75,8 @@ export class FlightHands {
 		surface.onpointermove = (e) => {
 			const d = this.drag;
 			if (!d || e.pointerId !== d.id) return;
-			const travel = innerHeight * (d.part === "panelThrottle" ? 0.075 : 0.12);
-			if (d.part === "lever" || d.part === "panelThrottle")
+			const travel = innerHeight * 0.12;
+			if (d.part === "lever")
 				this.pending = Math.max(
 					0,
 					Math.min(1, d.start + (d.y - e.clientY) / travel),

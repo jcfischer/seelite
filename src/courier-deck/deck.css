@@ -796,3 +796,27 @@ body[data-mfd] #galaxy-map [data-map-finder],
 body[data-mfd] #galaxy-map [data-map-finder] button {
 	font-size: clamp(13px, 1.25vw, 23px) !important;
 }
+#mfd-frame #scopeTarget {
+	display: none;
+}
+#mfd-frame[data-radar] #scopeTarget {
+	display: block;
+	font-size: 14px;
+	fill: #bbf6db;
+}
+#mfd-frame[data-radar] #scopePlate {
+	transform: translateY(-12px) scaleY(0.85);
+}
+#mfd-frame[data-radar] #scope {
+	cursor: crosshair;
+}
+#mfd-frame[data-radar] #mfd-alerts {
+	bottom: auto;
+	top: 1vh;
+}
+#mfd-keys button[id^="radar"] {
+	font-size: 21px;
+}
+#mfd-keys #radar4 {
+	font-size: 19px;
+}

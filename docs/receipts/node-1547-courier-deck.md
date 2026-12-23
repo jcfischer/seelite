@@ -16,7 +16,7 @@ instrument inspection. The previous cabin remains available while loading
 and on failure. One game instance owns the loaded model and reuses it
 across view changes. Both quality levels use the same asset.
 
-The three displays and fourteen physical selector faces carry projected
+The three displays and twenty-one physical selector faces carry projected
 HTML and SVG. See the [readout inventory](../specs/cockpit-text-surfaces.md#courier-a-in-flight).
 The throttle, stick and pedals use separate pivots. Pointer input contributes
 to the existing pilot axes and throttle trim. The controls return to neutral
@@ -24,12 +24,12 @@ on release or focus loss and the throttle retains its commanded setting.
 
 ## Asset preflight
 
-The shipping model contains 302,270 triangles in six mesh groups and no
-embedded display snapshots. The production build emitted 7,936,660 bytes.
+The shipping model contains 299,724 triangles in five mesh groups and no
+embedded display snapshots. The production build emitted 7,847,880 bytes.
 The packed Blender file stays outside the build. SHA-256 hashes follow.
 
-- Source `d3b71e998bf99a2a89a79eeff303786657e5a82f85b1ecae961100413585275f`
-- Runtime `9fa8f3e1c0d6db8ba4039cf226eeabcf0000ec6cdbc64c3d2079c185ba72bea5`
+- Source `548aa3049024b6c62b4727780839218b0e0680d8733fa4a295beb93d6fa3a620`
+- Runtime `2a1dab3966fb8ec60861893e7d2ae3be891b7369010b4dfd6353c473e48332bd`
 
 The geometry checks decode the shipping GLB with Three.js and meshopt. They
 sample the eight-degree sightline, check the header, project both page planes
@@ -66,7 +66,7 @@ and matched the forward and focused berth readings to the docking snapshot
 
 The side housings sit farther outboard and the switch trays clear the
 outer keys. Rays to four points on each outer key clear the fittings.
-The control test checks both throttle grips at five positions and verifies
+The earlier control test checked both throttle grips at five positions and verified
 the stick base fasteners belong to the fixed shell. A separate assertion
 checks intermediate stick and pedal positions during a 60 Hz step.
 
@@ -84,3 +84,27 @@ Each drag released to neutral. All thirteen available keys opened the
 expected pages, including Commander fourth and Tuning fifth. Returning
 forward and applying throttle reached 0.040 km/s. The refit passed 136
 tests across ten files, the production build and project lint checks.
+
+
+## Heads-down radar
+
+The current Blender model has one split throttle at the seat. The former
+panel lever and guide slots gave way to cooling vanes. The current geometry
+test checks the split lever at five positions and all three banks of keys.
+
+In software Chromium the right mouse button opened the radar. RNG− stepped
+from 10,000 to 1,000 km, RNG+ restored 10,000 km and TRACK chose 10 km for
+a station 2.2 km away. FILTER and MODE selected ships and the overhead
+plot. RESET restored 3D, all contacts and 10,000 km. ZOOM returned forward.
+No radar key fired the laser. Both 8 and Alt+↓ reopened the instrument.
+The local captures are `built-courier-radar.png` and
+`built-courier-single-throttle.png`.
+
+Full Chromium with SwiftShader granted pointer lock on the first click
+without setting mouse fire. A second press set mouse fire. Right-click
+opened the radar and released pointer lock. Clicking the overlapping
+contacts selected traffic-00 in the station approach group. The overhead
+view showed the ship at 1.9 km and −2° elevation in
+`built-courier-plan.png`. Returning forward reached 0.060 km/s.
+The run also logged a Three.js invalid bounding sphere in the world
+composer and missing favicon requests. The interaction assertions passed.

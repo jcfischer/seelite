@@ -5,6 +5,7 @@ import { dragInput } from "../src/courier-deck/hands";
 import { pages, step } from "../src/courier-deck/layout";
 import { Dashboard } from "../src/courier-deck/model";
 import { deckPose, pan, screenMatrix } from "../src/courier-deck/motion";
+import { Radar, type RadarData } from "../src/courier-deck/radar";
 import { statusRows } from "../src/courier-deck/status";
 
 test("the first softkey on each side returns to that instrument", () => {
@@ -68,7 +69,7 @@ test("the flight export retains moving controls, screen anchors and a clear eigh
 		"starboard",
 	])
 		expect(model.getObjectByName(name)).toBeDefined();
-	for (const side of ["left", "right"])
+	for (const side of ["left", "right", "radar"])
 		for (let i = 0; i < 7; i++)
 			expect(model.getObjectByName(side + i)).toBeDefined();
 	const ray = new Raycaster();
@@ -86,7 +87,7 @@ test("the flight export retains moving controls, screen anchors and a clear eigh
 });
 test("each page and its physical keys remain inside the focused lens", async () => {
 	const model = await cabin;
-	for (const side of ["left", "right"] as const) {
+	for (const side of ["left", "right", "radar"] as const) {
 		const pose = deckPose(side, 60, 1.6);
 		const cam = new PerspectiveCamera(pose.fov, 1.6);
 		cam.position.copy(pose.eye);
@@ -94,7 +95,7 @@ test("each page and its physical keys remain inside the focused lens", async () 
 		cam.updateMatrixWorld();
 		const m = cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse);
 		for (const id of [
-			side === "left" ? "port" : "starboard",
+			{ left: "port", right: "starboard", radar: "scope" }[side],
 			side + 0,
 			side + 6,
 		]) {
@@ -225,23 +226,67 @@ test("outer selectors have clear faces and fixed stick screws stay in the housin
 	}
 });
 
-test("both throttle grips stay reachable from idle to full thrust", async () => {
+test("the seat throttle is the only lever and stays reachable throughout travel", async () => {
 	const model = (await cabin).clone();
+	expect(model.getObjectByName("panelThrottle")).toBeUndefined();
 	const dashboard = new Dashboard(model);
 	model.scale.setScalar(1);
 	const eye = deckPose("controls", 60, 1.6).eye;
-	const handle = model.getObjectByName("panelThrottle")!;
 	const lever = model.getObjectByName("lever")!;
-	const travel = handle.position.clone();
 	for (const level of [0, 0.25, 0.5, 0.75, 1]) {
 		dashboard.drive(level, 0, 0, 0, 1 / 60);
 		model.updateMatrixWorld(true);
-		expect(handle.position.distanceTo(travel)).toBeCloseTo(level * 0.127, 3);
-		for (const grip of [lever, handle]) {
-			const point = grip.position.clone();
-			if (grip === handle) point.add(new Vector3(-0.528, -0.595, -0.771));
-			const ray = new Raycaster(eye, point.sub(eye).normalize());
-			expect(ray.intersectObject(model)[0].object.parent?.name).toBe(grip.name);
-		}
+		const ray = new Raycaster(eye, lever.position.clone().sub(eye).normalize());
+		expect(ray.intersectObject(model)[0].object.parent?.name).toBe("lever");
 	}
+});
+
+test("radar tracking chooses a useful scale without extending detection", () => {
+	const radar = new Radar();
+	radar.press(3);
+	expect(radar.radius(10000, 2)).toBe(10);
+	expect(radar.radius(10000, 9.5)).toBe(100);
+	expect(radar.radius(10000)).toBe(10000);
+	radar.press(1);
+	expect(radar.tracking).toBe(false);
+	expect(radar.radius(10000, 1)).toBe(1000);
+	radar.press(2);
+	expect(radar.radius(10000)).toBe(10000);
+});
+
+test("radar filters preserve selection and reset clears only plot settings", () => {
+	const radar = new Radar();
+	const data: RadarData = {
+		range: 10000,
+		project: () => {
+			throw new Error("unexpected rescale");
+		},
+		traffic: [
+			{ id: "one", kind: "ship", scannerClass: "hostile" },
+			{ id: "two", kind: "ship", scannerClass: "civilian" },
+		],
+		contacts: ["one", "two", "base", "rock"].map((id) => ({
+			id,
+			selected: id === "base",
+			distanceKm: 1,
+			baseXPercent: 50,
+			baseYPercent: 50,
+			tipOffsetPx: 0,
+		})),
+	};
+	const shown = () => radar.plot(data).rows.map((c) => c.id);
+	radar.press(4);
+	expect(shown()).toEqual(["one", "two", "base"]);
+	radar.press(4);
+	expect(shown()).toEqual(["one", "base"]);
+	radar.press(4);
+	expect(shown()).toEqual(["base", "rock"]);
+	radar.press(5);
+	expect(radar.top).toBe(true);
+	radar.press(3);
+	radar.press(6);
+	expect(radar.top).toBe(false);
+	expect(radar.tracking).toBe(false);
+	expect(shown()).toHaveLength(4);
+	expect(radar.plot(data).selected?.id).toBe("base");
 });

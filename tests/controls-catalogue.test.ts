@@ -234,6 +234,7 @@ describe("the catalogue is complete against the source", () => {
 			"view.headPort": 'this.turnMfd("left")',
 			"view.headForward": 'this.setHeadLook("forward")',
 			"view.headStarboard": 'this.turnMfd("right")',
+			"view.radar": "this.mfd!.toggleRadar()",
 			"view.seatSwap": "this.setMinerSeat(",
 			"view.orbitCentre": "this.leg.chaseOrbit = ORBIT_ASTERN",
 			"view.photo": "this.togglePhotoMode()",
@@ -307,7 +308,7 @@ describe("the catalogue is complete against the source", () => {
 		expect(body).not.toMatch(/\bKey[A-Z]\b/);
 	});
 
-	test("the three ratified chords are printed, and nothing else is", () => {
+	test("the four cockpit chords are printed, and nothing else is", () => {
 		// A literal, because this is the *defaults-did-not-move* question and a
 		// list derived from the thing it checks answers it with itself. #369's
 		// Boundary is that the principal flew this layout.
@@ -317,7 +318,7 @@ describe("the catalogue is complete against the source", () => {
 				: [],
 		);
 		expect([...printed].sort()).toEqual(
-			["ArrowLeft", "ArrowRight", "ArrowUp"].sort(),
+			["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].sort(),
 		);
 	});
 
@@ -348,7 +349,7 @@ describe("the catalogue is complete against the source", () => {
 				expect(`${at}: ${reached.includes(c.id)}`).toBe(`${at}: true`);
 				checked++;
 			}
-		expect(checked).toBe(3);
+		expect(checked).toBe(4);
 	});
 
 	/**

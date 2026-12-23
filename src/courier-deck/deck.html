@@ -9,13 +9,13 @@
 <span class="minor"><span>SHD <em id="shield"></em></span><span>HULL <em id="hull"></em></span><span>HEAT <em id="heat"></em></span></span>
 <span class="bottom"><span id="weapon"></span><span id="hail"></span></span>
 </button>
-<svg id="scope" viewBox="-230 -132 460 264" aria-label="Look down at flight controls" role="button" tabindex="0">
-<g fill="none" stroke="currentColor" stroke-width="1" transform="scale(1 .75)">
+<svg id="scope" viewBox="-230 -132 460 264" aria-label="Look down at radar" role="button" tabindex="0">
+<g id="scopePlate"><g fill="none" stroke="currentColor" stroke-width="1" transform="scale(1 .75)">
 <ellipse rx="217" ry="112"/><ellipse rx="163" ry="84"/><ellipse rx="109" ry="56"/><ellipse rx="54" ry="28"/>
 <path d="M-225 0H225 M0 -123V119"/><path id="ticks"/>
 </g>
 <g id="tracks"></g><path fill="currentColor" d="M0 -11L8 8L0 4L-8 8Z"/>
-<text x="-203" y="-99" id="phase"></text><text x="203" y="-99" text-anchor="end" id="charge"></text>
+</g><text id="scopeTarget" x="0" y="91" text-anchor="middle"></text><text x="-203" y="-99" id="phase"></text><text x="203" y="-99" text-anchor="end" id="charge"></text>
 <text x="-203" y="114" id="scopeRange"></text><text x="203" y="114" text-anchor="end" id="contacts"></text>
 </svg>
 <button id="starboard" class="mfd" aria-label="3 · Target instruments">

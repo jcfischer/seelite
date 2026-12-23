@@ -3641,7 +3641,7 @@ class Game {
 		openingActive: () => this.openingActive,
 		headTurned: () =>
 			this.view === "cockpit" &&
-			(this.headLook !== "forward" || !!this.mfd?.lowered),
+			(this.headLook !== "forward" || !!this.mfd?.headsDown),
 		held: () =>
 			this.held("fly.eject") || padEjectHeld(this.padFrame, this.padContext()),
 		down: () => this.ejectDown(),
@@ -5065,6 +5065,7 @@ class Game {
 							else this.setHeadLook(page.left ? "left" : "right");
 						},
 						(id) => this.command(id),
+						(id) => this.selectNavigationTarget(id),
 					);
 				})
 				.catch((error) =>
@@ -5389,11 +5390,43 @@ class Game {
 		window.addEventListener("keyup", (e) => this.releasePhysicalKey(e), true);
 		clearOnFocusLoss(this.keys, window, document);
 		clearOnMetaRelease(this.keys, window);
-		// Audio cannot open before a gesture, so it opens on the first one.
+		// A secondary click switches views even when the flight canvas holds the pointer.
+		const cockpitPointer = (e: MouseEvent) =>
+			this.courierDeckActive &&
+			e.target instanceof Element &&
+			(e.target === this.renderer.domElement ||
+				!!e.target.closest("#mfd-frame,#mfd-ui,#live-cockpit")) &&
+			!e.target.closest("input,textarea,[contenteditable]") &&
+			["flight", "console"].includes(this.readPadContext());
+		window.addEventListener("contextmenu", (e) => {
+			if (cockpitPointer(e)) e.preventDefault();
+		});
+		window.addEventListener(
+			"pointerdown",
+			(e) => {
+				if (e.button !== 2 || !cockpitPointer(e)) return;
+				e.preventDefault();
+				this.mouseFiring = false;
+				if (this.mfd!.side || this.mfd!.headsDown) this.mfd!.open(null);
+				else this.mfd!.toggleRadar();
+			},
+			true,
+		);
+		document.addEventListener("pointerlockchange", () => {
+			if (!this.canvasHoldsLock()) this.mouseFiring = false;
+		});
 		this.renderer.domElement.addEventListener("pointerdown", (e) => {
 			// A press made where the mouse is suspended is not a pull of the trigger,
 			// and it does not become one when the head comes back with the button
 			// still down (#378, sage round 1): the next press is what fires.
+			if (
+				e.button === 0 &&
+				this.courierDeckActive &&
+				(!this.canvasHoldsLock() || this.consoleIsDrawn())
+			) {
+				this.mouseFiring = false;
+				return;
+			}
 			if (e.button === 0 && !this.photoMode)
 				this.mouseFiring = mouseFireHeld(
 					true,
@@ -12068,7 +12101,7 @@ class Game {
 	private consoleIsDrawn() {
 		return (
 			this.view === "cockpit" &&
-			(this.liveCockpit.hasFocusScope() || !!this.mfd?.lowered)
+			(this.liveCockpit.hasFocusScope() || !!this.mfd?.headsDown)
 		);
 	}
 
@@ -12364,6 +12397,8 @@ class Game {
 		// for a panel that has since closed.
 		this.consoleDrawnThisFrame = this.consoleIsDrawn();
 		this.padContextThisFrame = this.readPadContext(this.consoleDrawnThisFrame);
+		if (this.courierDeckActive && this.consoleDrawnThisFrame)
+			this.mouseFiring = false;
 		if (this.mfd?.lowered && this.padContextThisFrame !== "console")
 			this.mfd.hands.release();
 		// **Told, not guessed, and told *after* the read.** The console cannot
@@ -12677,6 +12712,9 @@ class Game {
 				return;
 			case "view.headStarboard":
 				this.turnMfd("right");
+				return;
+			case "view.radar":
+				if (this.courierDeckActive) this.mfd!.toggleRadar();
 				return;
 			case "view.seatSwap":
 				if (this.courierDeckActive) this.mfd!.toggleHands();
@@ -13321,7 +13359,7 @@ class Game {
 	 * drawn surface, so any way a console gets drawn gets it.
 	 */
 	setHeadLook(headLook: HeadLook) {
-		if (headLook === "forward" && (this.mfd?.side || this.mfd?.lowered)) {
+		if (headLook === "forward" && (this.mfd?.side || this.mfd?.headsDown)) {
 			this.mfd.open(null);
 			return;
 		}
@@ -20566,6 +20604,8 @@ class Game {
 						)
 					: this.dock.berthId;
 			this.mfd!.draw({
+				traffic: this.contacts,
+				project: (radius) => this.projectScope(radius, this.radarBuffer),
 				approach:
 					director && director.stationId === this.targetId ? director : null,
 				fitted: this.hasDockingComputer,
@@ -20582,6 +20622,8 @@ class Game {
 						spoken(this.bindings, "view.headForward"),
 					boundNames(this.bindings, "view.headStarboard", onKeyboard)[0] ??
 						spoken(this.bindings, "view.headStarboard"),
+					boundNames(this.bindings, "view.radar", onKeyboard)[0] ??
+						spoken(this.bindings, "view.radar"),
 				],
 				legal: this.legalStanding(),
 				velocity,
@@ -22743,13 +22785,18 @@ class Game {
 	}
 
 	private refreshScannerContacts() {
-		projectScannerContacts(
+		this.projectScope(this.scannerRangeKm, this.scannerContactBuffer);
+	}
+	private readonly radarBuffer: ScannerContact[] = [];
+	private projectScope(rangeKm: number, output: ScannerContact[]) {
+		return projectScannerContacts(
 			this.world.ship.pos,
 			this.world.system.bodies,
 			this.targetId,
 			{
 				orientation: this.orientation,
-				output: this.scannerContactBuffer,
+				output,
+				rangeKm,
 				flooredContacts: [
 					...this.contacts,
 					...fieldContactsAt(
@@ -23464,7 +23511,7 @@ class Game {
 		return (
 			this.dock.phase === "flying" &&
 			this.headLook === "forward" &&
-			!this.mfd?.lowered
+			!this.mfd?.headsDown
 		);
 	}
 

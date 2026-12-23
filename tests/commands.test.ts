@@ -83,6 +83,7 @@ const RATIFIED_LAYOUT: readonly string[] = [
 	"key:5::press → view.seatSwap @ flight/instrument/console/modal cockpit -",
 	"key:6::press → system.postcard @ flight/instrument/console/modal cockpit/chase -",
 	"key:7::press → view.fov @ flight/instrument/console/modal cockpit -",
+	"key:8::press → view.radar @ flight/instrument/console/modal cockpit -",
 	"key:9::press → system.commander @ flight/instrument/console/modal cockpit/chase -",
 	"key:;::press → tune.dropRadiusDown @ flight/instrument/console/modal cockpit/chase -",
 	"key:=::press → tune.vMaxUp @ flight/instrument/console/modal cockpit/chase -",
@@ -93,6 +94,7 @@ const RATIFIED_LAYOUT: readonly string[] = [
 	"key:a::hold → fly.yawPort @ flight/instrument/console/modal cockpit/chase -",
 	"key:arrowdown::hold → fly.strafeVentral @ flight/instrument/console/modal cockpit/chase -",
 	"key:arrowdown::press → panel.cursorDown @ flight/instrument/console/modal cockpit/chase requests",
+	"key:arrowdown:alt:press → view.radar @ flight/instrument/console/modal cockpit -",
 	"key:arrowleft::hold → fly.strafePort @ flight/instrument/console/modal cockpit/chase -",
 	"key:arrowleft::press → panel.tabPrevious @ flight/instrument/console/modal cockpit/chase requests",
 	"key:arrowleft:alt:press → view.headPort @ flight/instrument/console/modal cockpit -",
@@ -590,10 +592,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 		// bought by the pad row being a row of its own. Cruise moves off `j`
 		// and Triangle keeps engaging it.
 		//
-		// **Onto `8`, because every letter in this game is already bound** —
-		// `8` and the backslash are the only free characters
-		// the shipped layout leaves (`6` is the Postcard screen's, #406). A letter target would be a legal D5 collision
-		// and this row would then be measuring that instead.
+		// The default radar key yields to an existing custom binding on 8.
 		const layout = rebind(
 			DEFAULT_BINDINGS,
 			"fly.cruise",

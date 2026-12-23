@@ -17,13 +17,13 @@ import type { Dashboard } from "./model";
 import style from "./deck.css?inline";
 import { COCKPIT_FOV_DEG } from "../settings";
 import { pages, step } from "./layout";
-import type { ScannerContact } from "../cockpit";
+import { Radar, radarKeys, type RadarData } from "./radar";
 import type { ShipCondition } from "../ship-condition";
 import { intoCameraFrame, type Quat } from "../hud";
 import type { Vec3 } from "../vec3";
 
 type Side = keyof typeof pages;
-type Reading = {
+type Reading = RadarData & {
 	params: CruiseParams;
 	legal: string;
 	keys: string[];
@@ -52,8 +52,7 @@ type Reading = {
 	cargo: string;
 	fuel: string;
 	course: string;
-	range: number;
-	contacts: ScannerContact[];
+
 	sweep: boolean;
 	direction: Vec3 | null;
 	orientation: Quat;
@@ -80,6 +79,7 @@ export class CourierDeck {
 	private part = 0;
 	private cursor = -1;
 	get ownsPanel() {
+		if (this.scoped) return true;
 		return (
 			!!this.side &&
 			(this.slot === 0 ||
@@ -87,6 +87,12 @@ export class CourierDeck {
 		);
 	}
 	private controls() {
+		if (this.scoped)
+			return [
+				...this.keys.querySelectorAll<HTMLButtonElement>(
+					'button[id^="radar"]:enabled',
+				),
+			];
 		return [
 			...this.ui.querySelectorAll<HTMLButtonElement>(
 				"article button:not([hidden],[disabled])",
@@ -117,6 +123,7 @@ export class CourierDeck {
 		readonly dashboard: Dashboard,
 		select: CourierDeck["select"],
 		command: (id: CommandId) => void,
+		pick: (id: string) => void,
 	) {
 		this.select = select;
 		const sheet = document.createElement("style");
@@ -143,12 +150,33 @@ export class CourierDeck {
 			});
 		}
 		this.root.append(this.keys);
-		html("scope").onclick = () => this.toggleHands();
+		radarKeys.forEach((label, i) => {
+			const button = document.createElement("button");
+			button.id = "radar" + i;
+			button.textContent = label;
+			button.onclick = () => {
+				if (i === 0) this.toggleRadar();
+				else {
+					if (!this.scoped) this.toggleRadar();
+					this.radar.press(i);
+					this.last = 0;
+				}
+			};
+			this.keys.append(button);
+		});
+		html("scope").onpointerdown = (e) => {
+			if (e.button !== 0 || !this.scoped) return;
+			const id = this.radar.pick(e);
+			if (id) pick(id);
+		};
+		html("scope").onclick = () => {
+			if (!this.scoped) this.toggleRadar();
+		};
 		html("scope").onkeydown = (e) => {
 			if (e.key !== "Enter" && e.key !== " ") return;
 			e.preventDefault();
 			e.stopPropagation();
-			if (!e.repeat) this.toggleHands();
+			if (!e.repeat) this.toggleRadar();
 		};
 		html("flight-hands").querySelector("button")!.onclick = () =>
 			this.open(null);
@@ -193,6 +221,24 @@ export class CourierDeck {
 	private keys: HTMLElement;
 	readonly hands: FlightHands;
 	lowered = false;
+	scoped = false;
+	private readonly radar = new Radar();
+	get headsDown() {
+		return this.lowered || this.scoped;
+	}
+	toggleRadar() {
+		const show = !this.scoped;
+		this.open(null);
+		if (show) {
+			this.scoped = true;
+			this.root.dataset.radar = "";
+			this.pose();
+		}
+	}
+
+	private look() {
+		return this.lowered ? ("controls" as const) : this.side;
+	}
 	private pose(instant = false) {
 		this.root.style.setProperty(
 			"--strip-bottom",
@@ -200,7 +246,7 @@ export class CourierDeck {
 		);
 		this.motion.aim(
 			deckPose(
-				this.lowered ? "controls" : this.side,
+				this.scoped ? "radar" : this.look(),
 				this.fov,
 				innerWidth / innerHeight,
 			),
@@ -242,13 +288,15 @@ export class CourierDeck {
 		}
 	}
 	private stow() {
+		this.scoped = false;
+		delete this.root.dataset.radar;
 		this.lowered = false;
 		this.hands.release();
 		html("flight-hands").hidden = true;
 	}
 	open(side: Side | null, slot = 0) {
 		this.cursor = -1;
-		const moving = this.side !== side || this.lowered;
+		const moving = this.side !== side || this.headsDown;
 		this.stow();
 		this.side = side;
 		this.slot = slot;
@@ -303,7 +351,7 @@ export class CourierDeck {
 			inertial: inertial.replace("INERTIAL", "INR"),
 			throttle: "THR " + Math.round(d.throttle * 100) + "%",
 			assist: "ASSIST " + d.assist,
-			phase: d.regime,
+			phase: d.keys[3] + " · " + d.regime,
 			charge: "CHG " + d.charge,
 			shield: pc(Math.min(c.fore, c.aft), c.shieldMax),
 			hull: pc(c.hull, c.hullMax),
@@ -319,8 +367,6 @@ export class CourierDeck {
 			course: d.course,
 			cargo: d.cargo,
 			fuel: d.fuel,
-			scopeRange: d.range.toLocaleString("en-US") + " KM",
-			contacts: d.contacts.length + " TRACKS",
 		};
 		for (const [key, value] of Object.entries(values)) {
 			const el = html(key);
@@ -328,42 +374,26 @@ export class CourierDeck {
 		}
 		html("thrust-level").textContent = values.throttle;
 		html("throttle").style.setProperty("--level", values.throttle.slice(4));
-		const tracks = d.contacts
-			.map((p) => {
-				const x = (p.baseXPercent - 50) * 4.8,
-					y = (p.baseYPercent - 50) * 2.35;
-				const h = Math.max(-91 - y, Math.min(91 - y, p.tipOffsetPx * 0.8));
-				const size = p.selected ? 7 : 4;
-				return (
-					'<g transform="translate(' +
-					x +
-					" " +
-					y +
-					')" stroke="' +
-					(p.selected ? "#fff3b4" : "#8edcff") +
-					'" fill="none" stroke-width="2"><path d="M-4 0H4 M0 0V' +
-					h +
-					'"/><rect transform="translate(0 ' +
-					h +
-					') rotate(45)" x="-' +
-					size +
-					'" y="-' +
-					size +
-					'" width="' +
-					size * 2 +
-					'" height="' +
-					size * 2 +
-					'"/></g>'
-				);
-			})
-			.join("");
-		if (tracks !== this.tracks) {
-			html("tracks").innerHTML = tracks;
-			this.tracks = tracks;
+		this.radar.draw(d, this.scoped);
+		if (this.scoped) {
+			const selected = d.contacts.find((c) => c.selected);
+			const up = d.direction
+				? intoCameraFrame(d.direction, d.orientation).y
+				: 0;
+			const elevation =
+				(Math.asin(Math.max(-1, Math.min(1, up))) * 180) / Math.PI;
+			html("scopeTarget").textContent = selected
+				? [
+						d.name.slice(0, 16),
+						d.distance,
+						d.rel,
+						Math.round(elevation) + "°",
+					].join(" · ")
+				: "SELECT A CONTACT";
 		}
 		this.detail(d, values);
 	}
-	private tracks = "";
+
 	private decorate(title: string, d: Reading) {
 		const panel = document.querySelector<HTMLElement>(
 			'#live-cockpit .lc-panel[data-active="true"] .lc-panel-body',
@@ -383,8 +413,14 @@ export class CourierDeck {
 				rail.append(plot);
 			}
 			const group = plot.querySelector("g+g")!;
+			plot
+				.querySelector("g > g")!
+				.setAttribute(
+					"transform",
+					html("scopePlate").firstElementChild!.getAttribute("transform")!,
+				);
 			if (group.innerHTML !== html("tracks").innerHTML)
-				group.innerHTML = this.tracks;
+				group.innerHTML = html("tracks").innerHTML;
 		}
 		if (title === "Hold" && panel.classList.contains("lc-hold-body")) {
 			let meter = panel.querySelector("meter");
@@ -435,16 +471,23 @@ export class CourierDeck {
 	}
 	private detail(d: Reading, v: Record<string, string>) {
 		const side = this.side;
-		const key = [side, this.slot, d.sweep].join("/");
+		const key = [side, this.slot, d.sweep, this.scoped].join("/");
 		const changed = this.rendered !== key;
 		this.rendered = key;
 		if (changed)
 			for (const button of this.keys.children) {
+				if (button.id.startsWith("radar")) {
+					button.toggleAttribute("hidden", !!side);
+					continue;
+				}
 				const active = side
 					? button.id === side + String(this.slot)
 					: button.id.endsWith("0");
 				button.setAttribute("aria-current", String(active));
-				button.toggleAttribute("hidden", !!side && !button.id.startsWith(side));
+				button.toggleAttribute(
+					"hidden",
+					this.scoped || (!!side && !button.id.startsWith(side)),
+				);
 			}
 		if (!side) {
 			if (changed) {

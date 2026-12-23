@@ -1,9 +1,19 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
-export type Look = "left" | "right" | "controls" | null;
+export type Look = "left" | "right" | "controls" | "radar" | null;
 export function deckPose(look: Look, fov: number, aspect: number) {
 	const eye = new Vector3(),
 		rotation = new Quaternion();
 	if (!look) return { eye, rotation, fov, look };
+	if (look === "radar") {
+		eye.set(0, -0.12, 0);
+		rotation.setFromEuler(new Euler(-0.296, 0, 0));
+		return {
+			eye,
+			rotation,
+			fov: Math.max(23, (360 / Math.PI) * Math.atan(0.25 / aspect)),
+			look,
+		};
+	}
 	if (look === "controls") {
 		eye.set(0, 0.025, 0.14);
 		rotation.setFromEuler(new Euler(-1.01, 0, 0));

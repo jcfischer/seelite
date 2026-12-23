@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { gameUrl } from "../../scripts/lib/game-url.mjs";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
+	channel: process.argv.includes("--lock") ? "chromium" : undefined,
 	args: [
 		"--disable-gpu",
 		"--use-angle=swiftshader",
@@ -16,7 +17,8 @@ page.on("pageerror", (e) => {
 	console.log(e.stack?.slice(0, 420));
 });
 page.on("console", (msg) => {
-	if (msg.type() === "error") console.log(msg.text().slice(0, 210));
+	if (msg.type() === "error")
+		console.log(msg.text().slice(0, 210), msg.location().url.slice(-110));
 });
 const snap = async (name) => {
 	await page.waitForTimeout(650);
@@ -41,7 +43,7 @@ const snap = async (name) => {
 };
 try {
 	await page.goto(
-		gameUrl(process.env.COURIER_URL ?? "http://127.0.0.1:5274", {
+		gameUrl(process.env.COURIER_URL ?? "http://127.0.0.1:5278", {
 			seed: 42,
 			system: 4,
 			"no-save": true,
@@ -57,7 +59,129 @@ try {
 		null,
 		{ timeout: 95000 },
 	);
-	if (process.argv.includes("--fit")) {
+	if (process.argv.includes("--lock")) {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.mouse.move(560, 230);
+		await page.mouse.down();
+		assert.equal(
+			await page.evaluate(() => window.__seelite.mouseFiring),
+			false,
+		);
+		await page.mouse.up();
+		await page.waitForFunction(() => !!document.pointerLockElement);
+		await page.mouse.down();
+		assert.equal(await page.evaluate(() => window.__seelite.mouseFiring), true);
+		await page.mouse.up();
+		console.log("capture safe, second click fires");
+		await page.mouse.click(560, 230, { button: "right" });
+		await page.waitForFunction(
+			() =>
+				window.__seelite.mfd.scoped &&
+				!document.pointerLockElement &&
+				!window.__seelite.mfd.motion.from,
+		);
+		console.log("radar releases lock");
+		await page.locator("#radar3").click();
+		await page.waitForFunction(() => window.__seelite.mfd.radar.tracking);
+		const selected = await page.evaluate(() => window.__seelite.targetId);
+		const b = await page.evaluate(() => {
+			const g = window.__seelite;
+			const i = g.mfd.radar.points.findIndex((p) => p.id !== g.targetId);
+			return document
+				.querySelectorAll("#tracks rect")
+				[i].getBoundingClientRect()
+				.toJSON();
+		});
+		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+		await page.waitForFunction(
+			(id) => window.__seelite.targetId !== id,
+			selected,
+		);
+		console.log(
+			"contact selected",
+			await page.evaluate(() => window.__seelite.targetId),
+		);
+		await page.locator("#radar5").click();
+		await snap("plan");
+		await page.keyboard.press("2");
+		await page.waitForFunction(() => !window.__seelite.mfd.scoped);
+	} else if (process.argv.includes("--radar")) {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		const scoped = () =>
+			page.waitForFunction(
+				() =>
+					window.__seelite.mfd.scoped &&
+					!document.pointerLockElement &&
+					!window.__seelite.mfd.motion.from,
+			);
+		const idle = () =>
+			page.waitForFunction(
+				() => !window.__seelite.mfd.scoped && !window.__seelite.mfd.motion.from,
+			);
+		await page.mouse.move(560, 230);
+		await page.mouse.down();
+		assert.equal(
+			await page.evaluate(() => window.__seelite.mouseFiring),
+			false,
+		);
+		await page.mouse.up();
+		console.log(
+			"capture",
+			await page.evaluate(() => [
+				document.elementFromPoint(560, 230)?.outerHTML.slice(0, 120),
+				!!document.pointerLockElement,
+				window.__seelite.readPadContext(),
+			]),
+		);
+		await page.mouse.click(560, 230, { button: "right" });
+		await scoped();
+		await snap("radar");
+		const key = async (i) => {
+			const b = page.locator("#radar" + i);
+			await b.click({ timeout: 35000 });
+			console.log(
+				"radar key",
+				i,
+				await page.evaluate(() => [
+					document.querySelector("#scopeRange").textContent,
+					window.__seelite.mouseFiring,
+				]),
+			);
+			assert.equal(
+				await page.evaluate(() => window.__seelite.mouseFiring),
+				false,
+			);
+		};
+		await key(1);
+		await page.waitForFunction(
+			() => !document.querySelector("#radar2").disabled,
+		);
+		await key(2);
+		await key(3);
+		await key(4);
+		await key(5);
+		await page.waitForFunction(
+			() => document.querySelector("#phase").textContent === "PLAN · SHIPS",
+		);
+		await snap("radar-detail");
+		await key(6);
+		await page.waitForFunction(
+			() => document.querySelector("#phase").textContent === "3D · ALL",
+		);
+		await key(0);
+		await idle();
+		await page.keyboard.press("8");
+		await scoped();
+		await page.mouse.click(560, 230, { button: "right" });
+		await idle();
+		await page.keyboard.press("Alt+ArrowDown");
+		await scoped();
+		await page.keyboard.press("2");
+		await idle();
+		await page.keyboard.press("5");
+		await page.waitForFunction(() => window.__seelite.mfd.lowered);
+		await snap("single-throttle");
+	} else if (process.argv.includes("--fit")) {
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await snap("fit-front");
 		const turn = async (key) => {
@@ -120,9 +244,9 @@ try {
 		await page.keyboard.press("5");
 		await page.waitForFunction(() => window.__seelite.mfd.lowered);
 		await snap("control-test");
-		for (const [name, axis] of [
+		for (const [name, action] of [
 			["lever", "trim"],
-			["panelThrottle", "trim"],
+			["lever", "brake"],
 			["stick", "roll"],
 			["pedalR", "yaw"],
 		]) {
@@ -130,8 +254,7 @@ try {
 				const g = window.__seelite;
 				const m = g.mfd.dashboard.mesh.getObjectByName(name);
 				const pos = m.position.clone();
-				if (name === "panelThrottle")
-					pos.add({ x: -0.528, y: -0.595, z: -0.771 });
+
 				if (name === "stick") pos.y += 0.17;
 				pos.applyMatrix4(m.parent.matrixWorld).project(g.cabinCamera);
 				return [
@@ -148,7 +271,8 @@ try {
 				y,
 				await page.evaluate(() => window.__seelite.mfd.hands.drag?.part),
 			);
-			const reverse = name === "panelThrottle";
+			const reverse = action === "brake";
+			const axis = reverse ? "trim" : action;
 			await page.mouse.move(x + 50, y + (reverse ? 45 : -45));
 			await page.waitForFunction(
 				(axis) => window.__seelite.mfd.hands.input[axis] !== 0,
@@ -222,7 +346,7 @@ try {
 		await snap("list");
 		await page.keyboard.press("2");
 		await page.waitForFunction(() => !window.__seelite.mfd.motion.from);
-		await page.locator("#scope").click();
+		await page.keyboard.press("5");
 		await snap("hands");
 		await page.keyboard.press("2");
 	} else if (process.argv.includes("--pan")) {
