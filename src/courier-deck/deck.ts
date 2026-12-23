@@ -83,6 +83,9 @@ export class CourierDeck {
 	get title() {
 		return this.side ? pages[this.side][this.slot].title : null;
 	}
+	get hidden() {
+		return this.root.hidden;
+	}
 	get ownsPanel() {
 		return (
 			this.scoped ||

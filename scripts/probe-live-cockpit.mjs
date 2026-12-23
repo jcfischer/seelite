@@ -584,9 +584,12 @@ async function checkCourierSave(page) {
 	for (const width of [800, 1800]) {
 		await page.setViewportSize({ width, height: 800 });
 		await page.waitForFunction(
-			() =>
+			(w) =>
+				innerWidth === w &&
+				window.__seelite.mfd.dashboard.width === w &&
 				window.__seelite.mfd.title === "Target" &&
 				!window.__seelite.mfd.motion.from,
+			width,
 		);
 		const ratio = await page.locator("#mfd-ui").evaluate((el) => {
 			const matrix = new DOMMatrix(getComputedStyle(el).transform);

@@ -313,7 +313,7 @@ body[data-mfd="right"] #mfd-ui {
 }
 #mfd-ui svg {
 	width: 100%;
-	height: 304px;
+	height: calc(var(--page-height) * 0.372);
 	display: block;
 	margin-bottom: 1em;
 }
@@ -330,7 +330,7 @@ body[data-mfd] #live-cockpit .lc-panel[data-active="true"] {
 	font:
 		var(--deck-type) / 1.35 Menlo,
 		monospace;
-	padding: 86px 29px;
+	padding: calc(var(--page-height) * 0.105) 29px;
 	background: radial-gradient(ellipse, #08231e, #010b09 85%);
 	border: 3px solid #151c1b;
 	color: #c0f8df;
@@ -346,7 +346,7 @@ body[data-mfd] .lc-director {
 	display: none !important;
 }
 body[data-mfd] .lc-panel .lc-panel-body {
-	max-height: 533px;
+	max-height: calc(var(--page-height) * 0.652);
 	overflow: auto;
 	min-height: 0;
 }
@@ -463,7 +463,7 @@ body:has(#mfd-frame:not([hidden])) #mfd-frame:has(#mfd-alerts:not(:empty)) {
 }
 #mfd-ui .status-log {
 	overflow: auto;
-	max-height: 485px;
+	max-height: calc(var(--page-height) * 0.593);
 	align-self: center;
 }
 #ship-status div,
@@ -574,7 +574,7 @@ body[data-mfd] #live-cockpit .lc-controls-row {
 }
 
 body[data-mfd] #live-cockpit [data-live-journal] {
-	max-height: 514px;
+	max-height: calc(var(--page-height) * 0.628);
 	overflow: auto;
 }
 body[data-mfd] #live-cockpit [data-live-sweep-region] {
@@ -773,15 +773,15 @@ body[data-mfd] #live-cockpit .lc-panel .lc-nav-filters {
 	flex-wrap: wrap;
 }
 body[data-mfd] #live-cockpit .lc-panel .lc-nav-list {
-	max-height: 399px;
+	max-height: calc(var(--page-height) * 0.488);
 }
 body[data-mfd] #live-cockpit .lc-panel:has([data-live-chart-body]) {
-	padding: 82px 0;
+	padding: calc(var(--page-height) * 0.1) 0;
 }
 body[data-mfd] #live-cockpit .lc-panel [data-live-chart-body] {
 	display: block;
 	position: absolute;
-	inset: 82px 0;
+	inset: calc(var(--page-height) * 0.1) 0;
 	max-height: none;
 	min-height: 0;
 	overflow: hidden;

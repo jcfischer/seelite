@@ -316,7 +316,7 @@ test("radar filters preserve selection and reset clears only plot settings", () 
 	expect(radar.plot(data).selected?.id).toBe("base");
 });
 
-test("a focused page has the proportions of its glass at every window size", async () => {
+test("a focused page has the proportions of its glass in the shipped model", async () => {
 	const model = await cabin;
 	for (const id of ["port", "starboard"]) {
 		const plane = model.getObjectByName(id)!.userData.plane;

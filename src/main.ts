@@ -2772,6 +2772,9 @@ class Game {
 			!this.openingActive
 		);
 	}
+	private faceCourierForward() {
+		if (this.flownHull === "courier") this.setHeadLook("forward");
+	}
 	private turnMfd(side: "left" | "right") {
 		if (this.courierDeckActive) this.mfd!.open(side);
 		else this.setHeadLook(side);
@@ -14935,7 +14938,7 @@ class Game {
 		// was missing, and nothing failed.
 		this.stepDockingProtocol();
 		if (wasArriving && this.dock.phase === "docked") {
-			if (this.courierDeckActive) this.setHeadLook("forward");
+			this.faceCourierForward();
 			this.sayScoopNotice();
 		}
 		if (!out.ship) return;
@@ -15000,7 +15003,7 @@ class Game {
 			LAUNCH_CLEAR_HULL_LENGTHS * this.flownEnvelope.lengthKm,
 		);
 		if (this.dock.phase === "launching") {
-			if (this.mfd && this.flownHull === "courier") this.setHeadLook("forward");
+			this.faceCourierForward();
 			this.armedFireGroup.reset();
 			// The console is gone; its last refusal goes with it, or the next
 			// dock opens on a sentence about a station the ship has left (#443).
@@ -15203,8 +15206,7 @@ class Game {
 		if (!canSkipTraversal(this.dock)) return false;
 		const stationId = this.dock.stationId;
 		this.dock = skipTraversal(this.dock, this.world.gameTime);
-		if (this.courierDeckActive && this.dock.phase === "docked")
-			this.setHeadLook("forward");
+		if (this.dock.phase === "docked") this.faceCourierForward();
 		if (stationId) this.closePlayerTrafficEvent(stationId, "lane");
 		this.sayScoopNotice();
 		return true;
@@ -20677,7 +20679,8 @@ class Game {
 	}
 	private updateCockpit() {
 		if (this.mfd && !this.courierDeckActive) this.mfd.hide();
-		if (this.courierDeckActive && !this.mfd!.side) this.headLook = "forward";
+		if (this.courierDeckActive && this.mfd!.hidden) this.headLook = "forward";
+
 		if (this.deathSequence) {
 			this.liveCockpit.setVisible(false);
 			return;
