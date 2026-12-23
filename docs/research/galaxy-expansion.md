@@ -184,8 +184,8 @@ without a renderer.
 ## 8. Order of work
 
 - **A1** Prototype one 20-jump expedition with about 200 wild systems: one trail,
-  about five roadside encounters and plenty of quiet (§10). Continue only if the
-  principal wants to fly a second one.
+  about five roadside encounters and plenty of quiet (§10). **Done** (#1568): the
+  principal flew it on 2026-12-23 and judged that the idea would work (§11).
 - **A2** Build the 64k galaxy: settlement flag, routing, chart, save migration.
 - **A3** Record each discovery from the start as who, what and when, so that M1
   can be added without another migration.
@@ -204,7 +204,8 @@ map #1.
   is answered in §10.4.)
 - **Q4** What becomes of the Galactic Hyperdrive, which exists to change galaxy?
 - **Q5** Which finds make a wild system worth stopping in? §10 is the working
-  answer; A1 tests it.
+  answer. A1 supports the travel and the finding, and shows that an encounter
+  needs something to do (§11).
 
 ## 10. What makes a pilot stop
 
@@ -358,3 +359,57 @@ Proposed form:
 
 The story stays optional, as #460 requires: a pilot who ignores all of it still
 has a complete sandbox.
+
+## 11. What the prototype taught
+
+The principal flew the A1 prototype (#1568) from the starting station to its
+ending on 2026-12-23. **Verdict:** the idea would work, and the experiment does
+not need repeating as long as the script is fixed. The branch
+`prototype/expedition-a1` is throwaway code and is not merged.
+
+### 11.1 What worked
+
+- Jumping, scooping and finding things carried the flight.
+- An unscripted flyby of a ringed planet was a pleasure in itself, which supports
+  the quiet in §10.2.
+
+### 11.2 What the real version must do
+
+- **L1: Never strand a pilot without saying why.** Some stars were too cold to
+  scoop, and the principal ran dry at the first one. One caption had said so; a
+  failed scoop said nothing. Warn before the jump, plan the route on the fuel
+  aboard, and say at the star why it gives none.
+- **L2: Keep the course.** A reload dropped it, and the offer to chart the star
+  hid the offer to set it again.
+- **L3: Make each thing in a scene real.** The ships shared one marker, could not
+  be targeted one by one, and ignored gunfire. A pilot will try to target, scan
+  and shoot whatever they find, and people must react.
+- **L4: Give an encounter something to do.** Answering a question with one of two
+  replies was not enough. The ship should have a part to play, such as towing,
+  lighting or delivering.
+- **L5: Write plainly.** The principal found the narration very confusing and
+  written like an AI. The rules in §11.3 follow from that.
+
+A scripted pilot found none of these. It steered the ship directly and always
+filled its tank, so a scripted run proves a trail is possible and not that it is
+clear.
+
+### 11.3 Rules for the script
+
+Proposed, from rereading the prototype's script after that criticism:
+
+- **S1: Introduce people.** Say who is speaking and what they do, and use one name
+  for each person throughout. The prototype labelled its crew by surname while
+  they called each other by first name.
+- **S2: Few voices at once.** One story per expedition. Logs, live radio, hints
+  and system messages must look or sound different from each other.
+- **S3: People sound different.** No shared style of short, odd lines that each
+  end in a punchline.
+- **S4: Say what is happening first.** A pilot should understand a situation
+  within about ten seconds. A detail may be strange only once the facts are clear.
+- **S5: A vague hint is still useful.** It may leave out the answer, but it says
+  what kind of thing is there and why it might matter. This narrows Q7.
+- **S6: The principal edits the script before it is built.**
+
+The same flight showed that the ships' sizes do not read against each other. That
+is #1572 on map #1.
