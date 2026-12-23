@@ -8,10 +8,37 @@ import {
 } from "../src/save-envelope";
 import { holdingsAfterDeath } from "../src/holdings";
 import {
+	INCIDENT_MEMORY_LIMIT,
+	memoryIncidentId,
+	parseIncidentMemory,
 	incidentMemoryLines,
 	rememberIncident,
 	transferIncidentCopy,
 } from "../src/incident-memory";
+import {
+	memorySaveBackend,
+	memorySlotLocks,
+	SaveStore,
+} from "../src/save-store";
+import {
+	checkSaveRestoreTrace,
+	describeViolation,
+	UNIT_PROFILES,
+} from "./helpers/save-restore-model";
+import { shipmentHandoffs } from "../src/missing-shipment-handoff";
+
+const sale = (
+	world: SaveEnvelope["world"],
+	overrides: Partial<Parameters<typeof transferIncidentCopy>[1]> = {},
+) => ({
+	galaxy: 0,
+	fact: "fire",
+	buyer: "refinery",
+	atS: world.gameTime,
+	paidCr: 12,
+	exclusive: true,
+	...overrides,
+});
 
 const fixtureWorld = incident(47, 2).lost;
 const fixture = () => {
@@ -64,7 +91,7 @@ test("legacy absence and partial knowledge with pending passage survive a galaxy
 		incidentMemoryLines(restored.world.galaxies[0].missingShipment!),
 	).toEqual([
 		"Mara: incoming fire (Mara, observed " +
-			save.world.galaxies[0].missingShipment!.binding.lossAtS +
+			Math.round(save.world.galaxies[0].missingShipment!.binding.lossAtS) +
 			" s).",
 		"Passage for Mara to home station: pending.",
 	]);
@@ -72,14 +99,7 @@ test("legacy absence and partial knowledge with pending passage survive a galaxy
 test("losing the local copy preserves an independent witness and promise through death", () => {
 	const save = learned();
 	const checkpoint = roundTrip(save);
-	save.world = transferIncidentCopy(save.world, {
-		galaxy: 0,
-		fact: "fire",
-		buyer: "refinery",
-		atS: save.world.gameTime,
-		paidCr: 12,
-		exclusive: true,
-	});
+	save.world = transferIncidentCopy(save.world, sale(save.world));
 	const restored = holdingsAfterDeath(
 		checkpoint.commander,
 		roundTrip(save),
@@ -95,16 +115,9 @@ test("losing the local copy preserves an independent witness and promise through
 	expect(
 		incidentMemoryLines(restored.world.galaxies[0].missingShipment!)[0],
 	).toContain("Mara: incoming fire");
-	expect(
-		transferIncidentCopy(restored.world, {
-			galaxy: 0,
-			fact: "fire",
-			buyer: "refinery",
-			atS: save.world.gameTime,
-			paidCr: 12,
-			exclusive: true,
-		}),
-	).toBe(restored.world);
+	expect(transferIncidentCopy(restored.world, sale(save.world))).toBe(
+		restored.world,
+	);
 });
 for (const [name, mutate] of Object.entries({
 	time: (m: any) => {
@@ -128,14 +141,10 @@ for (const [name, mutate] of Object.entries({
 }))
 	test(`refuses ${name} without altering the source`, () => {
 		const save = learned();
-		save.world = transferIncidentCopy(save.world, {
-			galaxy: 0,
-			fact: "fire",
-			buyer: "refinery",
-			atS: save.world.gameTime,
-			paidCr: 12,
-			exclusive: false,
-		});
+		save.world = transferIncidentCopy(
+			save.world,
+			sale(save.world, { exclusive: false }),
+		);
 		const malformed = structuredClone(save);
 		mutate(malformed.world.galaxies[0].missingShipment!.memory);
 		expect(() => roundTrip(malformed)).toThrow(/incident memory/);
@@ -143,18 +152,6 @@ for (const [name, mutate] of Object.entries({
 			1,
 		);
 	});
-
-import {
-	memorySaveBackend,
-	memorySlotLocks,
-	SaveStore,
-} from "../src/save-store";
-import {
-	checkSaveRestoreTrace,
-	describeViolation,
-	UNIT_PROFILES,
-} from "./helpers/save-restore-model";
-import { shipmentHandoffs } from "../src/missing-shipment-handoff";
 
 test("failed durable transfer retries once and death retains the buyer receipt", async () => {
 	let state = learned();
@@ -176,14 +173,7 @@ test("failed durable transfer retries once and death retains the buyer receipt",
 		checkpoint: true,
 		apply: (s: SaveEnvelope) => ({
 			...s,
-			world: transferIncidentCopy(s.world, {
-				galaxy: 0,
-				fact: "fire",
-				buyer: "refinery",
-				atS: s.world.gameTime,
-				paidCr: 12,
-				exclusive: true,
-			}),
+			world: transferIncidentCopy(s.world, sale(s.world)),
 		}),
 		adopt: (s: SaveEnvelope) => {
 			state = s;
@@ -271,15 +261,7 @@ test("checkpoint model replays uncertain information transfer across a save and 
 		],
 		{
 			initial: learned,
-			commitWorld: (world) =>
-				transferIncidentCopy(world, {
-					galaxy: 0,
-					fact: "fire",
-					buyer: "refinery",
-					atS: world.gameTime,
-					paidCr: 12,
-					exclusive: true,
-				}),
+			commitWorld: (world) => transferIncidentCopy(world, sale(world)),
 		},
 	);
 	expect(result.violations.map(describeViolation)).toEqual([]);
@@ -289,14 +271,7 @@ test("checkpoint model replays uncertain information transfer across a save and 
 
 test("shared copies circulate once per buyer; an exclusive transfer refuses prior circulation", () => {
 	const save = learned();
-	const receipt = {
-		galaxy: 0,
-		fact: "fire",
-		buyer: "refinery",
-		atS: save.world.gameTime,
-		paidCr: 12,
-		exclusive: false,
-	};
+	const receipt = sale(save.world, { exclusive: false });
 	const world = transferIncidentCopy(save.world, receipt);
 	expect(world.galaxies[0].missingShipment!.memory!.copies).toEqual(["fire"]);
 	expect(transferIncidentCopy(world, receipt)).toBe(world);
@@ -335,12 +310,6 @@ test("memory is bounded, detached and retains contacts until obligations settle"
 		parseSave(blob).world.galaxies[0].missingShipment!.memory!.facts[0].subject,
 	).toBe("incoming fire");
 });
-
-import {
-	INCIDENT_MEMORY_LIMIT,
-	memoryIncidentId,
-	parseIncidentMemory,
-} from "../src/incident-memory";
 
 test("memory validation rejects malformed fields and timestamp boundaries", () => {
 	const save = learned();
@@ -460,14 +429,7 @@ test("memory validation rejects malformed fields and timestamp boundaries", () =
 
 test("receipt validation requires independent, dated, finite transfers and consistent promises", () => {
 	const save = learned();
-	const world = transferIncidentCopy(save.world, {
-		galaxy: 0,
-		fact: "fire",
-		buyer: "refinery",
-		atS: save.world.gameTime,
-		paidCr: 12,
-		exclusive: true,
-	});
+	const world = transferIncidentCopy(save.world, sale(save.world));
 	const row = world.galaxies[0].missingShipment!;
 	const valid = row.memory!;
 	const mutations: ((m: any) => void)[] = [
@@ -933,3 +895,41 @@ test("independent facts do not acquire another copy's exclusivity or passage pro
 		separate,
 	);
 });
+
+for (const collection of ["promises", "receipts"] as const) {
+	test(`null ${collection} elements receive the normal save refusal`, () => {
+		const save = learned();
+		save.world = transferIncidentCopy(save.world, {
+			galaxy: 0,
+			fact: "fire",
+			buyer: "refinery",
+			atS: save.world.gameTime,
+			paidCr: 12,
+			exclusive: true,
+		});
+		const row = save.world.galaxies[0].missingShipment!;
+		for (const position of [0, 1]) {
+			const memory = structuredClone(row.memory!) as any;
+			memory[collection].splice(position, 0, null);
+			expect(() =>
+				parseIncidentMemory(memory, row, save.world.gameTime),
+			).toThrow("incident memory: inconsistent record");
+			expect(() =>
+				roundTrip({
+					...save,
+					world: {
+						...save.world,
+						galaxies: save.world.galaxies.map((g, i) =>
+							i === 0
+								? {
+										...g,
+										missingShipment: { ...row, memory },
+									}
+								: g,
+						),
+					},
+				}),
+			).toThrow("incident memory: inconsistent record");
+		}
+	});
+}

@@ -2,7 +2,7 @@
 
 The optional memory on a missing-shipment incident records observations with source, observation time, knower and subject. Its incident identity includes galaxy, carrier, replacement generation and voyage. Contacts reference those observations; onward passage and exclusivity promises and buyer receipts occupy separate collections from the pilot's local copies. Removing a copy preserves independent witness knowledge.
 
-The existing world serializer and commander envelope carry this field without a schema change. Legacy absence remains absent. The existing death reconciliation retains world knowledge and obligations while restoring physical item custody. Durable transfer tests use SaveStore's existing checkpoint commit, retry and txSeq refusal. The transfer function records the receipt; it does not set prices or change the wallet. Future deal handlers must adopt it through the same commit interface.
+The existing world serializer and commander envelope carry this field without a schema change. Legacy absence remains absent. The existing death reconciliation retains world knowledge and obligations while restoring physical item custody. Durable transfer tests use SaveStore's existing checkpoint commit, retry and txSeq refusal. The transfer function records the receipt; it does not set prices or change the wallet. Future paid deal handlers belong in Holdings: the wallet change and receipt write must be one act, adopted through the same commit interface.
 
 Default: Reuse the existing sparse singleton incident per galaxy, because it already retains the active case or latest closed case without an event log.
 Default: Bound each memory collection to 16 entries and names to 128 characters, because the existing incident observation bound is 16 and rejecting overflow preserves referenced facts and unresolved obligations.
@@ -26,3 +26,13 @@ Observed results on this host:
 - Browser fixture: probe seed 42, galaxy 0, system 0 (CELAATGE), carrier `0:station-trade/traffic-00`, instance 0, voyage 0, outbound to refinery TERILALA. Observation at 616.1577612881766 s; save at 728.3040804948678 s. Reload retained the held tonne of Machinery, Mara's independent observation of incoming fire with attacker unidentified, the local copy, and the pending home-station passage promise. The Journal's five visible outcome lines exactly matched the pre-save report projection. The legacy commander control also passed.
 
 Sage/PR handling and the principal's visual judgement remain with the supervisor and principal under this worker's no-PR operating contract.
+
+## Sage review round 1
+
+All seven findings were taken. Promise IDs are compared only after every promise is validated, and cross-receipt checks follow validation of every receipt. Regression cases insert null at the start and after a valid element, through both the parser and the save envelope. The pre-fix run failed with null-property TypeErrors for both collections; the same tests now receive the normal inconsistent-record refusal. Journal observation times round to whole seconds while the stored timestamp retains its precision.
+
+The exclusivity predicate and monotone retention checks now have shared helpers. Test imports are hoisted and repeated sale fixtures use a helper. CONTEXT.md scopes the shipment use of Incident and assigns future paid information sales to Holdings, including the wallet and receipt write in the same act. This uses the review's documentation alternatives without adding monetary policy.
+
+Default: Display observation times as rounded whole seconds, because fractional simulation clock precision is useful in saves but adds noise to the Journal.
+
+Review-pass checks: 23 incident-memory tests passed after the regression run demonstrated three failures before the fixes (log: /tmp/node-1439-review-red.log). Typecheck, focused ESLint, launcher wiring, production build and whitespace checks passed. The required full host suite passed 9,432 tests with zero failures and 159 snapshots in 1,016.32 s (log: /tmp/node1439-review-full-tests.log). Mutation testing requires a clean committed checkout; its initial invocation refused before executing tests, so it follows the review-fix commit.

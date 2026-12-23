@@ -60,6 +60,35 @@ function rows(raw: unknown): any[] {
 function unique(values: unknown[]) {
 	if (new Set(values).size !== values.length) fail();
 }
+const blocksBuyer = (
+	promises: IncidentPromise[],
+	fact: string,
+	buyer: string,
+) =>
+	promises.some(
+		(p) =>
+			p.kind === "exclusive" &&
+			p.subject === fact &&
+			p.status !== "broken" &&
+			p.beneficiary !== buyer,
+	);
+const kept = <T>(previous: T[], next: T[]) =>
+	previous.every((p) =>
+		next.some((n) => JSON.stringify(n) === JSON.stringify(p)),
+	);
+const keptPromises = (previous: IncidentPromise[], next: IncidentPromise[]) =>
+	previous.every((p) =>
+		next.some(
+			(n) =>
+				n.id === p.id &&
+				n.kind === p.kind &&
+				n.subject === p.subject &&
+				n.beneficiary === p.beneficiary &&
+				n.destination === p.destination &&
+				n.atS === p.atS &&
+				(p.status === "pending" || n.status === p.status),
+		),
+	);
 export function parseIncidentMemory(
 	raw: unknown,
 	row: MissingShipmentRow,
@@ -97,7 +126,6 @@ export function parseIncidentMemory(
 	}
 	unique(contacts.map((c) => c.name));
 	const promises = rows(m.promises);
-	unique(promises.map((p) => p.id));
 	for (const rawPromise of promises) {
 		const p = object(rawPromise, [
 			"id",
@@ -121,6 +149,7 @@ export function parseIncidentMemory(
 			if (!f || p.atS < f.atS) fail();
 		} else fail();
 	}
+	unique(promises.map((p) => p.id));
 	unique(
 		promises
 			.filter((p) => p.status === "pending")
@@ -146,22 +175,15 @@ export function parseIncidentMemory(
 			typeof r.exclusive !== "boolean"
 		)
 			fail();
+	}
+	for (const r of receipts) {
 		if (
 			r.exclusive &&
 			(copies.includes(r.fact) ||
-				receipts.some((other) => other !== rawReceipt && other.fact === r.fact))
+				receipts.some((other) => other !== r && other.fact === r.fact))
 		)
 			fail();
-		if (
-			promises.some(
-				(p) =>
-					p.kind === "exclusive" &&
-					p.subject === r.fact &&
-					p.status !== "broken" &&
-					p.beneficiary !== r.buyer,
-			)
-		)
-			fail();
+		if (blocksBuyer(promises, r.fact, r.buyer)) fail();
 	}
 	unique(receipts.map((r) => JSON.stringify([r.fact, r.buyer])));
 	return structuredClone(m) as IncidentMemory;
@@ -181,30 +203,10 @@ export function rememberIncident(
 	const previous = row.memory;
 	if (
 		previous &&
-		(previous.facts.some(
-			(f) => !parsed.facts.some((n) => JSON.stringify(n) === JSON.stringify(f)),
-		) ||
-			previous.contacts.some(
-				(c) =>
-					!parsed.contacts.some((n) => JSON.stringify(n) === JSON.stringify(c)),
-			) ||
-			previous.receipts.some(
-				(r) =>
-					!parsed.receipts.some((n) => JSON.stringify(n) === JSON.stringify(r)),
-			) ||
-			previous.promises.some(
-				(p) =>
-					!parsed.promises.some(
-						(n) =>
-							n.id === p.id &&
-							n.kind === p.kind &&
-							n.subject === p.subject &&
-							n.beneficiary === p.beneficiary &&
-							n.destination === p.destination &&
-							n.atS === p.atS &&
-							(p.status === "pending" || n.status === p.status),
-					),
-			))
+		(!kept(previous.facts, parsed.facts) ||
+			!kept(previous.contacts, parsed.contacts) ||
+			!kept(previous.receipts, parsed.receipts) ||
+			!keptPromises(previous.promises, parsed.promises))
 	)
 		return fail();
 	const galaxies = [...world.galaxies];
@@ -230,16 +232,7 @@ export function transferIncidentCopy(
 		)
 	)
 		return world;
-	if (
-		memory.promises.some(
-			(p) =>
-				p.kind === "exclusive" &&
-				p.subject === receipt.fact &&
-				p.status !== "broken" &&
-				p.beneficiary !== receipt.buyer,
-		)
-	)
-		return world;
+	if (blocksBuyer(memory.promises, receipt.fact, receipt.buyer)) return world;
 	return rememberIncident(world, galaxy, {
 		...memory,
 		copies: memory.copies.filter(
@@ -253,7 +246,8 @@ export function incidentMemoryLines(row: MissingShipmentRow): string[] {
 	if (!memory) return [];
 	return [
 		...memory.facts.map(
-			(f) => `${f.knower}: ${f.subject} (${f.source}, observed ${f.atS} s).`,
+			(f) =>
+				`${f.knower}: ${f.subject} (${f.source}, observed ${Math.round(f.atS)} s).`,
 		),
 		...memory.promises
 			.filter((p) => p.kind === "passage")
