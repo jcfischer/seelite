@@ -491,6 +491,21 @@ describe("the automatic rescue", () => {
 		expect(await v.writes[1].done).toBe("committed");
 	});
 
+	test("a stale recorder save does not reopen a failed rescue", async () => {
+		const v = visit();
+		v.backend.failNextWrite();
+		v.frame();
+		expect(await v.writes[0].done).toBe("failed");
+		await v.queue.write(
+			{ galaxy: 0, item: "recorder", port: elsewhere },
+			async () => "stale",
+		);
+		v.frame();
+		v.frame();
+		expect(v.writes.map((w) => w.galaxy)).toEqual([0, 1]);
+		await v.writes[1].done;
+	});
+
 	test("a save that throws frees the queue", async () => {
 		const queue = new ShipmentHandoverQueue();
 		const transfer = queue.nextRescue(twoIncidents(), elsewhere, BOTH_LOST)!;

@@ -1495,7 +1495,7 @@ try {
 			g.updateCockpit();
 		});
 		await lostPage.waitForFunction(
-			() => !window.__seelite.shipmentHandoffSaving,
+			() => !window.__seelite.shipmentHandovers.saving,
 		);
 	};
 	const outcomes = async () => {

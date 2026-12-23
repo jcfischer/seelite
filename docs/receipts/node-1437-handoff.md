@@ -20,3 +20,5 @@ After review round 1 the unit suite passed 9,372 tests across 562 files; the ado
 Hold merge for the principal: the Board and Journal show new text.
 
 After review round 2 the rescue scheduling moved from `Game` into `ShipmentHandoverQueue`, tested against a real save store. The `requests` probe passed on that source.
+
+After review round 3 only the rescue's own stale save reopens a failed rescue, and the probe waits on the queue's `saving` flag instead of the removed one. The `requests` probe passed 79 of 80 and then 80 of 80; the first red was "Communications carries the relayed report". The unit suite passed 9,377 tests across 562 files.

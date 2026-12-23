@@ -210,7 +210,7 @@ function nextShipmentRescue(
 
 /**
  * One handover is written at a time. A docked pilot's pods are offered one
- * after another, each once per visit unless its save went stale.
+ * after another, each once per visit unless the rescue's own save went stale.
  */
 export class ShipmentHandoverQueue {
 	private tried = new Set<number>();
@@ -242,7 +242,8 @@ export class ShipmentHandoverQueue {
 		this.writing = true;
 		try {
 			const outcome = await commit();
-			if (outcome === "stale") this.tried.delete(transfer.galaxy);
+			if (outcome === "stale" && transfer.item === "pod")
+				this.tried.delete(transfer.galaxy);
 			return outcome;
 		} finally {
 			this.writing = false;
