@@ -233,13 +233,12 @@ type StoreInternals = {
 };
 
 const summarize = (record: SaveEnvelope): Summary => ({
-	...(record.world.galaxies.some((g) => g.missingShipment)
+	...(record.world.galaxies.some((g) => g.missingShipments.length)
 		? {
 				shipment: JSON.stringify(
-					record.world.galaxies.map((g) => ({
-						items: g.missingShipment?.items,
-						memory: g.missingShipment?.memory,
-					})),
+					record.world.galaxies.map((g) =>
+						g.missingShipments.map(({ items, memory }) => ({ items, memory })),
+					),
 				),
 			}
 		: {}),

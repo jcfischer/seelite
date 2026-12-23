@@ -1348,7 +1348,8 @@ try {
 		cancelAnimationFrame(g.animationFrame);
 		const ws = await import("/src/world-state.ts");
 		const row =
-			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment;
+			g.commerceWorld.galaxies[g.world.system.record.galaxy]
+				.missingShipments[0];
 		if (!row) return null;
 		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
 		g.advanceShipmentClock();
@@ -1397,7 +1398,7 @@ try {
 	const relayed = await lostPage.evaluate(() => {
 		const g = window.__seelite;
 		const lostKey =
-			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment
+			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipments[0]
 				.binding.key;
 		for (let i = 0; i < 600; i++) g.step(g.units.MAX_DT);
 		for (const route of g.trafficRoutes) {
@@ -1479,16 +1480,18 @@ try {
 			const wreck = await import("/src/missing-shipment-wreck.ts");
 			const derelict = await import("/src/derelict.ts");
 			const scoop = await import("/src/raider-wreck.ts");
+			const memory = await import("/src/missing-shipment-rows.ts");
 			const galaxyIndex = g.world.system.record.galaxy;
 			const at = g.world.gameTime;
 			for (const containerIndex of wanted) {
-				const row = g.commerceWorld.galaxies[galaxyIndex].missingShipment;
+				const row = g.commerceWorld.galaxies[galaxyIndex].missingShipments[0];
 				if (row.identifiedAtS === undefined) {
 					const ws = await import("/src/world-state.ts");
 					g.adoptWorld(
 						ws.identifyMissingShipment(
 							g.commerceWorld,
 							galaxyIndex,
+							memory.memoryIncidentId(row),
 							at,
 							"visual identification",
 						),

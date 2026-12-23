@@ -47,10 +47,11 @@ const roster = buildHaulerPlans(galaxy, 2, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
 const reserved = reserveMissingShipment(newWorld(47), record, roster);
-const { lossAtS, key: vessel } = reserved.galaxies[0].missingShipment!.binding;
+const { lossAtS, key: vessel } =
+	reserved.galaxies[0].missingShipments[0]!.binding;
 const system = makeSystem(record, lossAtS);
 const lost = advanceTo(reserved, lossAtS + 60);
-const lossPos = lost.galaxies[0].missingShipment!.loss!.pos;
+const lossPos = lost.galaxies[0].missingShipments[0]!.loss!.pos;
 const wreck = (world: WorldState, at = world.gameTime) =>
 	missingShipmentWreck(world, system, at);
 const reading = (
@@ -141,7 +142,7 @@ test("approached: a flown identification writes dated, sourced knowledge once", 
 	const found = identify(lost, 9.9);
 	expect(found.signals.identifiedWreck).toBe(true);
 	expect(found.holdings.ladderPending.kinds).toEqual(["wreck"]);
-	const row = found.world.galaxies[0].missingShipment!;
+	const row = found.world.galaxies[0].missingShipments[0]!;
 	expect(row.identifiedAtS).toBe(lost.gameTime);
 	expect(row.observations).toEqual([
 		{ source: "visual identification", atS: lost.gameTime },
@@ -150,7 +151,7 @@ test("approached: a flown identification writes dated, sourced knowledge once", 
 	const again = identify(found.world, 9.9);
 	expect(again.world).toBe(found.world);
 	const scanned = identify(lost, 100, [LONG_RANGE_SCANNER]);
-	expect(scanned.world.galaxies[0].missingShipment!.observations).toEqual([
+	expect(scanned.world.galaxies[0].missingShipments[0]!.observations).toEqual([
 		{ source: "scanner identification", atS: lost.gameTime },
 	]);
 });
@@ -169,7 +170,7 @@ test("identified: contact and in-range observations, knowledge kept through relo
 		condition: "destroyed",
 	});
 	expect(contact.id).not.toBe(vessel);
-	const good = loaded.galaxies[0].missingShipment!.binding.good;
+	const good = loaded.galaxies[0].missingShipments[0]!.binding.good;
 	expect(reading(loaded, 9.9).observed).toEqual([
 		"Sealed survivor pod",
 		`1 t claimed ${good}`,
@@ -208,7 +209,7 @@ test("recovered tethers leave the scene, and the completed wreck is gone", () =>
 		resolved = false,
 	) => {
 		const next = structuredClone(found);
-		const row = next.galaxies[0].missingShipment!;
+		const row = next.galaxies[0].missingShipments[0]!;
 		row.items.cargo.state = cargo;
 		row.items.pod.state = others;
 		row.items.recorder.state = others;
@@ -334,7 +335,7 @@ test("no incident, no wreck and no reading", () => {
 
 test("the wreck reads as a stored row, identified out to the exact range", () => {
 	expect(wreck(lost)!.row).toMatchObject({
-		instanceOrdinal: reserved.galaxies[0].missingShipment!.binding.instance,
+		instanceOrdinal: reserved.galaxies[0].missingShipments[0]!.binding.instance,
 		stored: true,
 	});
 	const range = identifyRangeKm([]);

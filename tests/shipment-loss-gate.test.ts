@@ -18,7 +18,7 @@ const actors = buildHaulerPlans(galaxy, record.index, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
 const binding = reserveMissingShipment(newWorld(47), record, actors).galaxies[0]
-	.missingShipment!.binding;
+	.missingShipments[0]!.binding;
 const actor = actors.find((a) => a.key === binding.key)!;
 const origin: Vec3 = { x: 0, y: 0, z: 0 };
 const far: Vec3 = { x: TRAFFIC_DEMATERIALIZE_KM * 2, y: 0, z: 0 };

@@ -52,7 +52,8 @@ async function lostFreighter() {
 		const g = window.__seelite;
 		const { advanceSystem } = await import("/src/sim.ts");
 		for (let i = 0; i < 10; i++) g.step(1 / 60);
-		const row = g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment;
+		const row =
+			g.commerceWorld.galaxies[g.world.galaxy.index].missingShipments[0];
 		if (!row)
 			throw Error("no shipment reserved in " + g.world.system.record.index);
 		g.world.gameTime = row.binding.lossAtS - 0.5;
@@ -157,7 +158,7 @@ async function lostFreighter() {
 				bodyId: pose.bodyId,
 				offset: ["x", "y", "z"].map((a) => pose.pos[a] - body.pos[a]),
 				identifiedAtS:
-					g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment
+					g.commerceWorld.galaxies[g.world.galaxy.index].missingShipments[0]
 						.identifiedAtS,
 			};
 		});
@@ -736,6 +737,7 @@ try {
 	await page.goto(gameUrl(origin, { seed: 47, system: 2 }));
 	await bootedGame(page);
 	const shipment = await page.evaluate(async () => {
+		const { memoryIncidentId } = await import("/src/missing-shipment-rows.ts");
 		const g = window.__seelite;
 		const { reserveMissingShipment, advanceTo, identifyMissingShipment } =
 			await import("/src/world-state.ts");
@@ -766,10 +768,14 @@ try {
 			roster,
 		);
 		const at =
-			world.galaxies[g.world.galaxy.index].missingShipment.binding.lossAtS + 60;
+			world.galaxies[g.world.galaxy.index].missingShipments[0].binding.lossAtS +
+			60;
 		world = identifyMissingShipment(
 			advanceTo(world, at),
 			g.world.galaxy.index,
+			memoryIncidentId(
+				world.galaxies[g.world.galaxy.index].missingShipments[0],
+			),
 			at,
 			"visual identification",
 		);
@@ -787,8 +793,8 @@ try {
 		};
 		approach(0);
 		const refused =
-			g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment.items.pod
-				.state;
+			g.commerceWorld.galaxies[g.world.galaxy.index].missingShipments[0].items
+				.pod.state;
 		g.commander = { ...g.commander, cargo: { Food: capacity - 1 } };
 		approach(0);
 		approach(1);
@@ -815,7 +821,8 @@ try {
 		return {
 			refused,
 			states: Object.values(
-				g.commerceWorld.galaxies[g.world.galaxy.index].missingShipment.items,
+				g.commerceWorld.galaxies[g.world.galaxy.index].missingShipments[0]
+					.items,
 			).map((i) => i.state),
 			hold,
 			left: g.lostWreck().row.containers.map((c) => c.left),
