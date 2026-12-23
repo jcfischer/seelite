@@ -1,3 +1,4 @@
+import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { parseIncidentMemory, type IncidentMemory } from "./incident-memory";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
@@ -12,6 +13,8 @@ import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
 
 export const MISSING_SHIPMENT_OBSERVATION_LIMIT = 16;
+/** Incidents a galaxy may hold unresolved at once (#1551 D2). */
+export const MISSING_SHIPMENT_OPEN_LIMIT = 3;
 
 export type RecoveryState = "wreck" | "held" | "handed-over";
 export const SHIPMENT_CHANNELS = ["report", "relay", "sweep"] as const;
@@ -107,7 +110,7 @@ export function rememberPassed(limit: number) {
 	};
 }
 
-const validateOnce = rememberPassed(16);
+const validateOnce = rememberPassed(2 * 8 * MISSING_SHIPMENT_OPEN_LIMIT);
 
 function checkFlownBinding(
 	b: Record<string, any>,
@@ -165,14 +168,52 @@ function checkFlownBinding(
 	return loss;
 }
 
+/**
+ * A galaxy's saved incidents: the list, or the single row a save written
+ * before the list holds. One refused row refuses them all.
+ */
+export function parseMissingShipments(
+	saved: { list: unknown; single: unknown },
+	seed: number,
+	galaxyIndex: number,
+	now: number,
+): MissingShipmentRow[] {
+	const { list, single } = saved;
+	if (list !== undefined && single !== undefined)
+		return fail("both a single incident and an incident list are saved");
+	if (list !== undefined && !Array.isArray(list))
+		return fail("the incidents are not a list");
+	const raws = (list ?? (single === undefined ? [] : [single])) as unknown[];
+	const rows = raws.map((raw) =>
+		parseMissingShipment(raw, seed, galaxyIndex, now),
+	);
+	const open = rows.filter((row) => row.resolvedAtS === undefined);
+	if (open.length > MISSING_SHIPMENT_OPEN_LIMIT)
+		return fail(
+			`more than ${MISSING_SHIPMENT_OPEN_LIMIT} incidents open in galaxy ${galaxyIndex}`,
+		);
+	const ids = new Set<string>();
+	for (const row of rows) {
+		const id = memoryIncidentId(row);
+		if (ids.has(id)) return fail(`two incidents bound to voyage ${id}`);
+		ids.add(id);
+	}
+	const systems = new Set<number>();
+	for (const { binding } of open) {
+		if (systems.has(binding.system))
+			return fail(`two incidents open in system ${binding.system}`);
+		systems.add(binding.system);
+	}
+	return rows;
+}
+
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
 	raw: unknown,
 	seed: number,
 	galaxyIndex: number,
 	now: number,
-): MissingShipmentRow | undefined {
-	if (raw === undefined) return undefined;
+): MissingShipmentRow {
 	const r = object(raw, [
 		"loss",
 		"binding",
@@ -307,20 +348,19 @@ export function restoreMissingShipmentCustody(
 	return {
 		...live,
 		galaxies: live.galaxies.map((env, index) => {
-			const row = env.missingShipment;
-			if (!row) return env;
-			const saved = checkpoint?.galaxies[index].missingShipment;
-			const same =
-				saved &&
-				saved.binding.key === row.binding.key &&
-				saved.binding.instance === row.binding.instance &&
-				saved.binding.voyage === row.binding.voyage;
-			const items = structuredClone(row.items);
-			for (const key of ["pod", "cargo", "recorder"] as const) {
-				if (items[key].state === "handed-over") continue;
-				items[key].state = same ? saved.items[key].state : "wreck";
-			}
-			return { ...env, missingShipment: { ...row, items } };
+			if (!env.missingShipments.length) return env;
+			const missingShipments = env.missingShipments.map((row) => {
+				const saved =
+					checkpoint &&
+					findShipment(checkpoint.galaxies[index], memoryIncidentId(row));
+				const items = structuredClone(row.items);
+				for (const key of ["pod", "cargo", "recorder"] as const) {
+					if (items[key].state === "handed-over") continue;
+					items[key].state = saved ? saved.items[key].state : "wreck";
+				}
+				return { ...row, items };
+			});
+			return { ...env, missingShipments };
 		}),
 	};
 }

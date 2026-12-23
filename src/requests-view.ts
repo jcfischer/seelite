@@ -144,7 +144,7 @@ export interface RequestsView {
 	 * it says so here rather than the Board guessing from the arc's stage.
 	 */
 	arcOffers?: Readonly<Record<string, string>>;
-	shipment?: ShipmentLead | null;
+	shipments?: readonly ShipmentLead[];
 	handoffs?: readonly ShipmentHandoff[];
 }
 
@@ -732,9 +732,15 @@ export function boardBody(view?: RequestsView): string {
 		"<h3>Job</h3><p>Select a job to read its terms. Reading it or keeping it for later does not commit you.</p>",
 		trackedId,
 	);
-	const notice = view.shipment?.report
-		? `<p class="lc-request-owed" data-live-shipment-report><strong>Overdue shipment.</strong> ${esc(view.shipment.report)}</p>`
-		: "";
+	const notice = (view.shipments ?? [])
+		.flatMap(({ report }) =>
+			report
+				? [
+						`<p class="lc-request-owed" data-live-shipment-report><strong>Overdue shipment.</strong> ${esc(report)}</p>`,
+					]
+				: [],
+		)
+		.join("");
 	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${handoffBlock(view.handoffs)}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
 }
 
@@ -773,8 +779,13 @@ const pastPursuit = (arc: ExtrasPastArc): string =>
 		? `<p class="lc-request-past-arc" data-live-arc-past="${esc(arc.question)}" data-live-arc-outcome="answered"><strong>${esc(arc.question)}</strong><span data-live-arc-answer>${esc(answeredLine(arc.answer))} · ${arc.stepCount} ${arc.stepCount === 1 ? "step" : "steps"}</span></p>`
 		: `<p class="lc-request-past-arc" data-live-arc-past="${esc(arc.question)}" data-live-arc-outcome="dropped"><strong>${esc(arc.question)}</strong><span data-live-arc-given-up>Given up · ${arc.stepCount} ${arc.stepCount === 1 ? "step" : "steps"}</span></p>`;
 
-const shipmentBlock = (lead: ShipmentLead, now: number): string =>
-	`<section class="lc-request-section" data-live-request-section="reports"><h4>Reports</h4><p class="lc-request-arc" data-live-shipment-lead><strong>${esc(lead.title)}</strong><span class="lc-request-trail">${esc(lead.detail)}</span><span class="lc-request-trail" data-live-shipment-region>${esc(lead.region)}</span>${(lead.actions ?? []).map((a) => `<button class="lc-station-action" type="button" data-live-request-action="shipment-${a.career}" data-live-request-id="${esc(lead.incidentId!)}" ${a.enabled ? "" : "disabled"}>${esc(a.label)}</button>${a.reason ? `<small class="lc-request-trail">${esc(a.reason)}</small>` : ""}${a.text ? `<span class="lc-request-trail" data-live-shipment-result="${a.career}">${esc(a.text)}</span>` : ""}`).join("")}${lead.sources.map((s) => `<small class="lc-request-trail" data-live-shipment-source>${esc(s.source)} · <span data-live-request-age="${s.atS}">${Math.max(0, Math.floor(now - s.atS))}s old</span></small>`).join("")}</p></section>`;
+const shipmentBlock = (leads: readonly ShipmentLead[], now: number): string =>
+	leads.length
+		? `<section class="lc-request-section" data-live-request-section="reports"><h4>Reports</h4>${leads.map((lead) => shipmentEntry(lead, now)).join("")}</section>`
+		: "";
+
+const shipmentEntry = (lead: ShipmentLead, now: number): string =>
+	`<p class="lc-request-arc" data-live-shipment-lead><strong>${esc(lead.title)}</strong><span class="lc-request-trail">${esc(lead.detail)}</span><span class="lc-request-trail" data-live-shipment-region>${esc(lead.region)}</span>${(lead.actions ?? []).map((a) => `<button class="lc-station-action" type="button" data-live-request-action="shipment-${a.career}" data-live-request-id="${esc(lead.incidentId!)}" ${a.enabled ? "" : "disabled"}>${esc(a.label)}</button>${a.reason ? `<small class="lc-request-trail">${esc(a.reason)}</small>` : ""}${a.text ? `<span class="lc-request-trail" data-live-shipment-result="${a.career}">${esc(a.text)}</span>` : ""}`).join("")}${lead.sources.map((s) => `<small class="lc-request-trail" data-live-shipment-source>${esc(s.source)} · <span data-live-request-age="${s.atS}">${Math.max(0, Math.floor(now - s.atS))}s old</span></small>`).join("")}</p>`;
 
 const handoffBlock = (handoffs: readonly ShipmentHandoff[] = []): string =>
 	handoffs
@@ -813,8 +824,7 @@ export function journalBody(view?: RequestsView): string {
 	);
 	const selected = selectedId ? (drawn.get(selectedId) ?? null) : null;
 	const reports =
-		(view.shipment ? shipmentBlock(view.shipment, view.now) : "") +
-		handoffBlock(view.handoffs);
+		shipmentBlock(view.shipments ?? [], view.now) + handoffBlock(view.handoffs);
 	const empty =
 		!reports &&
 		sections.pursuits.length === 0 &&

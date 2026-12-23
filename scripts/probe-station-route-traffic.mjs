@@ -1338,7 +1338,8 @@ try {
 		g.trafficSystemIndex = -1;
 		g.updateTrafficAuthority();
 		const row =
-			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment;
+			g.commerceWorld.galaxies[g.world.system.record.galaxy]
+				.missingShipments[0];
 		if (!row) throw new Error("local entry did not reserve a shipment");
 		const key = row.binding.key;
 		const control = g.trafficActors.find((a) => a.key !== key).key;
@@ -1363,7 +1364,7 @@ try {
 			before,
 			pilotUnchanged: pilotBefore === pilotState(),
 			absent,
-			lost: once.missingShipment.phase,
+			lost: once.missingShipments[0].phase,
 			cause: episode.initiating.cause,
 			once:
 				JSON.stringify(episode) ===
@@ -1395,7 +1396,7 @@ try {
 		g.commerceWorld = W.newWorld(g.world.seed);
 		g.trafficSystemIndex = -1;
 		g.updateTrafficAuthority();
-		const row = g.commerceWorld.galaxies[0].missingShipment;
+		const row = g.commerceWorld.galaxies[0].missingShipments[0];
 		const actor = g.trafficActors.find((a) => a.key === row.binding.key);
 		g.world.ship.pos = shipment.replayMissingShipment(
 			g.world.system.record,
@@ -1406,7 +1407,7 @@ try {
 		sim.advanceWorldClock(g.world, row.binding.lossAtS);
 		g.updateTrafficAuthority();
 		return {
-			cancelled: !g.commerceWorld.galaxies[0].missingShipment,
+			cancelled: !g.commerceWorld.galaxies[0].missingShipments[0],
 			operational: g.trafficOperational(actor.key),
 			noEpisode: !g.commerceWorld.galaxies[0].episodes[actor.key],
 		};
@@ -1427,7 +1428,7 @@ try {
 			g.clearTrafficPresentation();
 			g.trafficSystemIndex = -1;
 			g.updateTrafficAuthority();
-			const row = g.commerceWorld.galaxies[0].missingShipment;
+			const row = g.commerceWorld.galaxies[0].missingShipments[0];
 			const actor = g.trafficActors.find((a) => a.key === row.binding.key);
 			const pos = shipment.replayMissingShipment(
 				g.world.system.record,
@@ -1446,7 +1447,7 @@ try {
 			g.advanceShipmentClock();
 			return {
 				distant: g.world.ship.pos.x - pos.x > radius,
-				cancelled: !g.commerceWorld.galaxies[0].missingShipment,
+				cancelled: !g.commerceWorld.galaxies[0].missingShipments[0],
 				operational: g.trafficOperational(actor.key),
 				noEpisode: !g.commerceWorld.galaxies[0].episodes[actor.key],
 			};

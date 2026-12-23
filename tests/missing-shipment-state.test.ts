@@ -8,6 +8,7 @@ import {
 	type MissingShipmentRow,
 	missingShipmentPhaseAt,
 	parseMissingShipment,
+	parseMissingShipments,
 	rememberPassed,
 	restoreMissingShipmentCustody,
 } from "../src/missing-shipment-state";
@@ -169,7 +170,9 @@ test("the phase boundary is the bound loss time", () => {
 });
 
 test("an absent row reads empty and a valid row is returned as a copy", () => {
-	expect(parse(undefined)).toBeUndefined();
+	expect(
+		parseMissingShipments({ list: undefined, single: undefined }, SEED, 0, NOW),
+	).toEqual([]);
 	const raw = row();
 	const parsed = parse(raw)!;
 	expect(parsed).toEqual(raw);
@@ -399,7 +402,7 @@ test("a later voyage, another instance and a late binding all read back", () => 
 test("death restores checkpoint custody for the same voyage only", () => {
 	const world = (incident?: MissingShipmentRow) => {
 		const made = newWorld(SEED);
-		if (incident) made.galaxies[0].missingShipment = incident;
+		if (incident) made.galaxies[0].missingShipments = [incident];
 		return made;
 	};
 	const live = row();
@@ -413,8 +416,8 @@ test("death restores checkpoint custody for the same voyage only", () => {
 			world(live),
 			checkpoint && world(checkpoint),
 		);
-		expect("missingShipment" in restored.galaxies[1]).toBe(false);
-		return Object.values(restored.galaxies[0].missingShipment!.items).map(
+		expect(restored.galaxies[1].missingShipments).toEqual([]);
+		return Object.values(restored.galaxies[0].missingShipments[0]!.items).map(
 			(i) => i.state,
 		);
 	};

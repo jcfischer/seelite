@@ -3,6 +3,7 @@ import type { WorldState } from "./world-state";
 import { scoopAttempt } from "./raider-wreck";
 import { SCOOP_REFUSAL_TEXT } from "./cargo-notice";
 import { commanderHold } from "./station-commerce";
+import { withShipment } from "./missing-shipment-rows";
 import {
 	SHIPMENT_ITEM_KEYS,
 	SHIPMENT_ITEM_TONNES,
@@ -16,8 +17,12 @@ export function scoopShipmentItem(
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "wreck-scoop" }>,
 ) {
-	const row = world.galaxies[event.galaxyIndex].missingShipment;
-	if (event.key !== `${row?.binding.system}:missing-freighter`) return null;
+	const row = world.galaxies[event.galaxyIndex].missingShipments.find(
+		(r) =>
+			r.resolvedAtS === undefined &&
+			event.key === `${r.binding.system}:missing-freighter`,
+	);
+	if (!row) return null;
 	const unchanged = (refusal: string | null = null) => ({
 		holdings,
 		world,
@@ -35,8 +40,7 @@ export function scoopShipmentItem(
 	});
 	const key = SHIPMENT_ITEM_KEYS[event.containerIndex];
 	if (
-		// Stryker disable next-line OptionalChaining: the incident key guard above already excludes an absent row. https://github.com/jcfischer/seelite/issues/1436
-		!row?.loss ||
+		!row.loss ||
 		row.binding.instance !== event.instanceOrdinal ||
 		row.identifiedAtS === undefined ||
 		event.at < row.binding.lossAtS ||
@@ -64,17 +68,12 @@ export function scoopShipmentItem(
 		return unchanged(
 			`Hold full: ${freeT} t free; ${tonnes} t ${label} must be recovered whole.`,
 		);
-	const galaxies = [...world.galaxies];
-	galaxies[event.galaxyIndex] = {
-		...galaxies[event.galaxyIndex],
-		missingShipment: {
-			...row,
-			items: { ...row.items, [key]: { ...row.items[key], state: "held" } },
-		},
-	};
 	return {
 		holdings,
-		world: { ...world, galaxies },
+		world: withShipment(world, event.galaxyIndex, {
+			...row,
+			items: { ...row.items, [key]: { ...row.items[key], state: "held" } },
+		}),
 		signals: {
 			wreckScoop: {
 				commodity: label,

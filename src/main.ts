@@ -97,14 +97,14 @@ import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
 import {
 	investigateShipment,
 	type ShipmentInvestigationInput,
-	shipmentReport,
+	shipmentReports,
+	type ShipmentReport,
 	type VisitedShipmentQuote,
 } from "./missing-shipment-careers";
 import {
 	recordBeaconSweep,
 	recordCarrierRelay,
 	recordDestinationReport,
-	type ShipmentLead,
 	relayLogLines as shipmentRelayLogLines,
 } from "./missing-shipment-clues";
 import {
@@ -116,6 +116,7 @@ import {
 	shipmentHandoffs,
 } from "./missing-shipment-handoff";
 import { custodyTonnesAboard } from "./missing-shipment-hold";
+import { openShipmentIn } from "./missing-shipment-rows";
 import {
 	missingShipmentReading,
 	missingShipmentWreck,
@@ -7846,17 +7847,18 @@ class Game {
 
 	private advanceShipmentClock() {
 		const now = this.world.gameTime;
-		const due = this.commerceWorld.galaxies.some(({ missingShipment: row }) => {
-			if (!row) return false;
-			if (row.phase === "scheduled") return row.binding.lossAtS <= now;
-			return shortagePending(row) && shortageDueAtS(row.binding) <= now;
-		});
+		const due = this.commerceWorld.galaxies.some(({ missingShipments }) =>
+			missingShipments.some((row) => {
+				if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+				return shortagePending(row) && shortageDueAtS(row.binding) <= now;
+			}),
+		);
 		if (due) this.adoptWorld(this.worldAtClock());
 	}
 
 	private stepShipmentClues() {
 		const { galaxy, index: system } = this.world.system.record;
-		const row = this.commerceWorld.galaxies[galaxy].missingShipment;
+		const row = openShipmentIn(this.commerceWorld.galaxies[galaxy], system);
 		if (!row?.loss || row.identifiedAtS !== undefined) return;
 		const at = this.world.gameTime;
 		if (this.dock.phase === "docked" && this.dock.stationId) {
@@ -7910,8 +7912,11 @@ class Game {
 			return;
 		}
 		for (const [galaxy, env] of this.commerceWorld.galaxies.entries()) {
-			const row = env.missingShipment;
-			if (row?.items.cargo.state === "held" && !row.claim)
+			if (
+				env.missingShipments.some(
+					(row) => row.items.cargo.state === "held" && !row.claim,
+				)
+			)
 				this.adoptWorld(
 					quoteShipmentClaim(this.commerceWorld, galaxy, port, at, () =>
 						this.shipmentHoldT(),
@@ -8016,15 +8021,15 @@ class Game {
 			stationId,
 			ladders: this.ladders,
 			quotes: [...this.shipmentQuotes.values()],
-			selected: [],
+			selected: this.shipmentSelections,
 		};
 	}
 	private shipmentLeadCache: {
 		world: WorldState;
 		key: string;
-		lead: ShipmentLead | null;
+		leads: ShipmentReport[];
 	} | null = null;
-	private currentShipmentLead(): ShipmentLead | null {
+	private currentShipmentReports(): ShipmentReport[] {
 		const { galaxy, index: system } = this.world.system.record;
 		const stationId = this.dock.phase === "docked" ? this.dock.stationId : null;
 		const input = this.shipmentInput();
@@ -8039,15 +8044,10 @@ class Game {
 		]);
 		const cached = this.shipmentLeadCache;
 		if (cached?.world === this.commerceWorld && cached.key === key)
-			return cached.lead;
-		let lead = shipmentReport(input);
-		if (lead?.incidentId)
-			lead = shipmentReport({
-				...input,
-				selected: this.shipmentSelections.get(lead.incidentId) ?? [],
-			});
-		this.shipmentLeadCache = { world: this.commerceWorld, key, lead };
-		return lead;
+			return cached.leads;
+		const leads = shipmentReports(input);
+		this.shipmentLeadCache = { world: this.commerceWorld, key, leads };
+		return leads;
 	}
 
 	private ensureTrafficActors() {
@@ -21036,7 +21036,7 @@ class Game {
 			state: this.requests,
 			offers,
 			arcOffers: arcOfferQuestions,
-			shipment: this.currentShipmentLead(),
+			shipments: this.currentShipmentReports(),
 			handoffs: shipmentHandoffs(
 				this.commerceWorld,
 				this.shipmentHandovers.saving ? null : this.shipmentPort(),
@@ -21247,6 +21247,7 @@ class Game {
 			if (!offered) return false;
 			void this.commitShipmentHandover({
 				galaxy: offered.galaxy,
+				incidentId: id,
 				item,
 				port,
 			});

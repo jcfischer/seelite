@@ -37,7 +37,7 @@ test("entry reserves a future voyage from operational traffic with complete init
 		searchStartAtS: 0,
 	})!;
 	const { lossPos: _pos, ...binding } = selected;
-	expect(start().galaxies[0].missingShipment).toEqual({
+	expect(start().galaxies[0].missingShipments[0]).toEqual({
 		binding,
 		boundAtS: 0,
 		phase: "scheduled",
@@ -62,7 +62,7 @@ test("entry reserves a future voyage from operational traffic with complete init
 test("the loss uses the ordinary non-player destruction and replacement contract", () => {
 	const world = start();
 	const snapshot = structuredClone(world);
-	const row = world.galaxies[0].missingShipment!;
+	const row = world.galaxies[0].missingShipments[0]!;
 	const actor = roster.find((a) => a.key === row.binding.key)!;
 	const without = newWorld(47);
 	const expected = applyTransition(
@@ -77,8 +77,10 @@ test("the loss uses the ordinary non-player destruction and replacement contract
 	);
 	const actual = advanceTo(world, row.binding.lossAtS);
 	expect(world).toEqual(snapshot);
-	const { missingShipment: _incident, ...env } = actual.galaxies[0];
-	expect(env).toEqual(expected.galaxies[0]);
+	expect({
+		...actual.galaxies[0],
+		missingShipments: expected.galaxies[0].missingShipments,
+	}).toEqual(expected.galaxies[0]);
 	expect(advanceTo(actual, actual.gameTime)).toEqual(actual);
 });
 
@@ -88,17 +90,17 @@ test("an unavailable actor or changed projected voyage cancels the reservation",
 		{ to: "station-trade" },
 	]) {
 		const world = start();
-		const incident = world.galaxies[0].missingShipment!;
+		const incident = world.galaxies[0].missingShipments[0]!;
 		Object.assign(incident.binding, change);
 		const actual = advanceTo(world, incident.binding.lossAtS);
-		expect(actual.galaxies[0].missingShipment).toBeUndefined();
+		expect(actual.galaxies[0].missingShipments[0]).toBeUndefined();
 		expect(actual.galaxies[0].objective).toEqual({});
 	}
 });
 
 test("clock settlement visits only boundaries inside the requested interval", () => {
 	const world = start();
-	const lossAtS = world.galaxies[0].missingShipment!.binding.lossAtS;
+	const lossAtS = world.galaxies[0].missingShipments[0]!.binding.lossAtS;
 	const times: number[] = [];
 	const settle = (w: typeof world, at: number) => {
 		times.push(at);
@@ -123,11 +125,11 @@ test("clock settlement visits only boundaries inside the requested interval", ()
 
 test("local entry reserves once and clock destroys only the selected instance", () => {
 	const world = start();
-	const row = world.galaxies[0].missingShipment!;
+	const row = world.galaxies[0].missingShipments[0]!;
 	expect(row.phase).toBe("scheduled");
 	expect(reserveMissingShipment(world, record, roster)).toBe(world);
 	const lost = advanceTo(roundTrip(world), row.binding.lossAtS);
-	const incident = lost.galaxies[0].missingShipment!;
+	const incident = lost.galaxies[0].missingShipments[0]!;
 	expect(incident.phase).toBe("lost");
 	expect(incident.loss?.damage).toBe("pirate");
 	expect(incident.loss?.observation).toEqual({
@@ -150,7 +152,7 @@ test("local entry reserves once and clock destroys only the selected instance", 
 
 test("large catch-up equals short ticks, including replacement and saved resolution", () => {
 	const world = start();
-	const row = world.galaxies[0].missingShipment!;
+	const row = world.galaxies[0].missingShipments[0]!;
 	const end = row.binding.lossAtS + 2000;
 	let short = world;
 	for (let t = 1; t < end; t += 10) short = advanceTo(short, t);
@@ -158,7 +160,7 @@ test("large catch-up equals short ticks, including replacement and saved resolut
 	const large = advanceTo(world, end);
 	expect(large).toEqual(short);
 	expect(advanceTo(roundTrip(large), end)).toEqual(large);
-	expect(large.galaxies[0].missingShipment!.binding.instance).toBe(0);
+	expect(large.galaxies[0].missingShipments[0]!.binding.instance).toBe(0);
 	expect(
 		effectiveCarrier(large.galaxies[0], row.binding.key, end, large)
 			.instanceOrdinal,
@@ -167,25 +169,25 @@ test("large catch-up equals short ticks, including replacement and saved resolut
 
 test("a refusing loss guard cancels and permits selection on later entry", () => {
 	const world = start();
-	const row = world.galaxies[0].missingShipment!;
+	const row = world.galaxies[0].missingShipments[0]!;
 	const cancelled = advanceTo(
 		world,
 		row.binding.lossAtS,
 		undefined,
 		() => false,
 	);
-	expect(cancelled.galaxies[0].missingShipment).toBeUndefined();
+	expect(cancelled.galaxies[0].missingShipments[0]).toBeUndefined();
 	expect(cancelled.galaxies[0].objective[row.binding.key]).toBeUndefined();
 	expect(
 		reserveMissingShipment(cancelled, record, roster).galaxies[0]
-			.missingShipment?.binding.lossAtS,
+			.missingShipments[0]?.binding.lossAtS,
 	).toBeGreaterThan(cancelled.gameTime);
 });
 
 test("a destroyed, diverted or replaced carrier cancels without another transition", () => {
 	for (const kind of ["destroy", "disable", "replacement"] as const) {
 		let world = start();
-		const row = world.galaxies[0].missingShipment!;
+		const row = world.galaxies[0].missingShipments[0]!;
 		const cause = {
 			causeKind: "control",
 			actorId: "other",
@@ -207,10 +209,10 @@ test("a destroyed, diverted or replaced carrier cancels without another transiti
 		const expected = advanceTo(
 			{
 				...world,
-				galaxies: world.galaxies.map((env) => {
-					const { missingShipment: _row, ...rest } = env;
-					return rest;
-				}),
+				galaxies: world.galaxies.map((env) => ({
+					...env,
+					missingShipments: [],
+				})),
 			},
 			row.binding.lossAtS,
 		);
@@ -221,22 +223,24 @@ test("a destroyed, diverted or replaced carrier cancels without another transiti
 test("jumping away across the game clock deadline and returning keeps one loss", () => {
 	const flight = makeWorldAtSystem(47, record.index);
 	let world = start();
-	const row = world.galaxies[0].missingShipment!;
+	const row = world.galaxies[0].missingShipments[0]!;
 	jumpWorldTo(flight, flight.galaxy.systems[0]);
 	advanceWorldClock(flight, row.binding.lossAtS + 1);
 	world = roundTrip(advanceTo(world, flight.gameTime));
 	jumpWorldTo(flight, flight.galaxy.systems[record.index]);
 	expect(reserveMissingShipment(world, record, roster)).toBe(world);
-	expect(world.galaxies[0].missingShipment!.loss).toBeDefined();
-	world.galaxies[0].missingShipment!.resolvedAtS = world.gameTime;
-	for (const item of Object.values(world.galaxies[0].missingShipment!.items))
+	expect(world.galaxies[0].missingShipments[0]!.loss).toBeDefined();
+	world.galaxies[0].missingShipments[0]!.resolvedAtS = world.gameTime;
+	for (const item of Object.values(
+		world.galaxies[0].missingShipments[0]!.items,
+	))
 		item.state = "handed-over";
-	world.galaxies[0].missingShipment!.identifiedAtS = world.gameTime;
-	world.galaxies[0].missingShipment!.observations = [
+	world.galaxies[0].missingShipments[0]!.identifiedAtS = world.gameTime;
+	world.galaxies[0].missingShipments[0]!.observations = [
 		{ source: "scan", atS: world.gameTime },
 	];
 	expect(
 		reserveMissingShipment(roundTrip(world), record, roster).galaxies[0]
-			.missingShipment!.resolvedAtS,
+			.missingShipments[0]!.resolvedAtS,
 	).toBe(world.gameTime);
 });

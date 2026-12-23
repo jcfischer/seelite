@@ -34,7 +34,8 @@ try {
 			market.LONG_RANGE_SCANNER,
 		]).loadout;
 		const row =
-			g.commerceWorld.galaxies[g.world.system.record.galaxy].missingShipment;
+			g.commerceWorld.galaxies[g.world.system.record.galaxy]
+				.missingShipments[0];
 		if (!row) return false;
 		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
 		g.advanceShipmentClock();

@@ -1,5 +1,9 @@
+import { incidentIdOf } from "./helpers/shipment-incident";
 import { expect, test } from "bun:test";
-import { recordBeaconSweep, shipmentLead } from "../src/missing-shipment-clues";
+import {
+	recordBeaconSweep,
+	shipmentLeads,
+} from "../src/missing-shipment-clues";
 import { fnv1a } from "../src/rng";
 import {
 	newCommanderRecord,
@@ -39,7 +43,7 @@ const beaconRows = (readings: SweepReading[], at: number) =>
 test("the beacon reading outlives identification until the next sweep", () => {
 	const readings = sweep(lost);
 	const heard = recordBeaconSweep(lost, 0, system, now);
-	const region = shipmentLead(heard, 0)!.region;
+	const region = (shipmentLeads(heard, 0)[0] ?? null)!.region;
 	const row = {
 		id: `sweep:0:${system}:beacon`,
 		label: "Damaged beacon signal",
@@ -48,8 +52,14 @@ test("the beacon reading outlives identification until the next sweep", () => {
 	expect(beaconRows(readings, now + 5)).toEqual([{ ...row, age: "5s ago" }]);
 	expect(readings[0].id).toBe(row.id);
 
-	const identified = identifyMissingShipment(heard, 0, now + 10, "flown");
-	expect(shipmentLead(identified, 0)).toBeNull();
+	const identified = identifyMissingShipment(
+		heard,
+		0,
+		incidentIdOf(heard, 0),
+		now + 10,
+		"flown",
+	);
+	expect(shipmentLeads(identified, 0)[0] ?? null).toBeNull();
 	expect(beaconRows(readings, now + 20)).toEqual([{ ...row, age: "20s ago" }]);
 
 	const next = sweep({ ...identified, gameTime: now + 30 }, readings);
@@ -104,10 +114,12 @@ test("a version 23 swept clue loads without gaining a beacon reading", () => {
 		);
 	}, heard);
 	const loaded = parseSave(raw);
-	expect(shipmentLead(loaded.world, 0)).toEqual(shipmentLead(heard, 0));
-	expect(shipmentLead(loaded.world, 0)?.sources.map((s) => s.channel)).toEqual([
-		"sweep",
-	]);
+	expect(shipmentLeads(loaded.world, 0)[0] ?? null).toEqual(
+		shipmentLeads(heard, 0)[0] ?? null,
+	);
+	expect(
+		(shipmentLeads(loaded.world, 0)[0] ?? null)?.sources.map((s) => s.channel),
+	).toEqual(["sweep"]);
 	expect(loaded.commander.sweepReadings).toEqual(
 		sweep(lost).filter((r) => r.kind !== "beacon"),
 	);

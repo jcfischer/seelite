@@ -1,3 +1,4 @@
+import { incidentIdOf } from "./helpers/shipment-incident";
 import { scoopShipmentItem } from "../src/missing-shipment-pickup";
 import { custodyTonnesAboard } from "../src/missing-shipment-hold";
 import { derelictSlots } from "../src/derelict-slots";
@@ -45,11 +46,12 @@ const roster = buildHaulerPlans(galaxy, 2, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
 const reserved = reserveMissingShipment(newWorld(47), record, roster);
-const at = reserved.galaxies[0].missingShipment!.binding.lossAtS + 60;
+const at = reserved.galaxies[0].missingShipments[0]!.binding.lossAtS + 60;
 const system = makeSystem(record, at);
 const initial = identifyMissingShipment(
 	advanceTo(reserved, at),
 	0,
+	incidentIdOf(advanceTo(reserved, at), 0),
 	at,
 	"visual identification",
 );
@@ -103,9 +105,9 @@ for (const order of [
 			const result = pickup(h, world, index);
 			expect(result.signals.wreckScoop).toMatchObject({
 				commodity: [
-					`Sealed survivor pod — ${world.galaxies[0].missingShipment!.items.pod.name}`,
-					`Claimed ${world.galaxies[0].missingShipment!.binding.good}`,
-					`Flight recorder — loss ${world.galaxies[0].missingShipment!.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`,
+					`Sealed survivor pod — ${world.galaxies[0].missingShipments[0]!.items.pod.name}`,
+					`Claimed ${world.galaxies[0].missingShipments[0]!.binding.good}`,
+					`Flight recorder — loss ${world.galaxies[0].missingShipments[0]!.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`,
 				][index],
 				data: index === 2,
 			});
@@ -132,9 +134,9 @@ for (const order of [
 				world,
 			);
 			expect(pilotGoods(hold)).toEqual({ Food: 18 });
-			expect(world.galaxies[0].missingShipment!.items[keys[index]].state).toBe(
-				"held",
-			);
+			expect(
+				world.galaxies[0].missingShipments[0]!.items[keys[index]].state,
+			).toBe("held");
 			expect(result.holdings.commander).toEqual(h.commander);
 			expect(pickup(h, world, index).world).toBe(world);
 			const t = custodyTonnesAboard(h.requests, world);
@@ -142,12 +144,12 @@ for (const order of [
 			expect(flownMassT("courier", h.commander, t)).toBe(massBefore + t);
 			expect(
 				restoreMissingShipmentCustody(world, before).galaxies[0]
-					.missingShipment!.items,
-			).toEqual(before.galaxies[0].missingShipment!.items);
+					.missingShipments[0]!.items,
+			).toEqual(before.galaxies[0].missingShipments[0]!.items);
 			expect(
-				restoreMissingShipmentCustody(world, world).galaxies[0].missingShipment!
-					.items,
-			).toEqual(world.galaxies[0].missingShipment!.items);
+				restoreMissingShipmentCustody(world, world).galaxies[0]
+					.missingShipments[0]!.items,
+			).toEqual(world.galaxies[0].missingShipments[0]!.items);
 		}
 		expect(custodyTonnesAboard(h.requests, world)).toBe(2);
 		expect(
@@ -170,10 +172,12 @@ test("near full hold takes one whole item, leaves the other, and still reads dat
 	expect(refused.signals.wreckScoop?.refusal).toContain("0 t free");
 	const data = reload(pickup(h, one, 2).world);
 	expect(
-		Object.values(data.galaxies[0].missingShipment!.items).map((i) => i.state),
+		Object.values(data.galaxies[0].missingShipments[0]!.items).map(
+			(i) => i.state,
+		),
 	).toEqual(["held", "wreck", "held"]);
-	expect(data.galaxies[0].missingShipment!.loss).toEqual(
-		initial.galaxies[0].missingShipment!.loss,
+	expect(data.galaxies[0].missingShipments[0]!.loss).toEqual(
+		initial.galaxies[0].missingShipments[0]!.loss,
 	);
 });
 test("every physical refusal preserves both sides", () => {
@@ -277,14 +281,14 @@ test("the scoop rejects stale and incomplete incident contacts", () => {
 	for (const overrides of [
 		{ instanceOrdinal: event.instanceOrdinal + 1 },
 		{ containerIndex: 3 },
-		{ at: initial.galaxies[0].missingShipment!.binding.lossAtS - 1 },
+		{ at: initial.galaxies[0].missingShipments[0]!.binding.lossAtS - 1 },
 	]) {
 		const result = scoopShipmentItem(h, initial, { ...event, ...overrides })!;
 		expect(result.world).toBe(initial);
 		expect(result.holdings).toBe(h);
 	}
 	const withoutLoss = structuredClone(initial);
-	delete withoutLoss.galaxies[0].missingShipment!.loss;
+	delete withoutLoss.galaxies[0].missingShipments[0]!.loss;
 	expect(scoopShipmentItem(h, withoutLoss, event)!.world).toBe(withoutLoss);
 	const all = pickup(
 		h,
@@ -292,9 +296,9 @@ test("the scoop rejects stale and incomplete incident contacts", () => {
 		2,
 	).world;
 	expect(shipmentHeldItems(all).map((i) => i.label)).toEqual([
-		`Sealed survivor pod — ${initial.galaxies[0].missingShipment!.items.pod.name}`,
-		`Claimed ${initial.galaxies[0].missingShipment!.binding.good}`,
-		`Flight recorder — loss ${initial.galaxies[0].missingShipment!.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`,
+		`Sealed survivor pod — ${initial.galaxies[0].missingShipments[0]!.items.pod.name}`,
+		`Claimed ${initial.galaxies[0].missingShipments[0]!.binding.good}`,
+		`Flight recorder — loss ${initial.galaxies[0].missingShipments[0]!.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`,
 	]);
 	expect(shipmentHeldItems()).toEqual([]);
 });
@@ -307,12 +311,12 @@ test("unrecovered items and absent incidents add no held lines", () => {
 test("unidentified contacts refuse pickup and the instant of loss admits it", () => {
 	const h = pilot();
 	const hidden = structuredClone(initial);
-	delete hidden.galaxies[0].missingShipment!.identifiedAtS;
+	delete hidden.galaxies[0].missingShipments[0]!.identifiedAtS;
 	expect(pickup(h, hidden, 0).world).toBe(hidden);
 	expect(
 		pickup(h, initial, 0, {
-			at: initial.galaxies[0].missingShipment!.binding.lossAtS,
-		}).world.galaxies[0].missingShipment!.items.pod.state,
+			at: initial.galaxies[0].missingShipments[0]!.binding.lossAtS,
+		}).world.galaxies[0].missingShipments[0]!.items.pod.state,
 	).toBe("held");
 });
 

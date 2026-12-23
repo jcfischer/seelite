@@ -1,3 +1,4 @@
+import { incidentIdOf } from "./helpers/shipment-incident";
 import { expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
@@ -29,63 +30,88 @@ const { lossPos: _pos, ...binding } = selectMissingShipment({
 
 const bound = () => {
 	const world = newWorld(47);
-	world.galaxies[0].missingShipment = {
-		binding,
-		boundAtS: 0,
-		phase: "scheduled",
-		observations: [],
-		items: {
-			pod: { name: "Mara", sealed: true, state: "wreck" },
-			cargo: { tonnes: 1, state: "wreck" },
-			recorder: { partial: true, state: "wreck" },
+	world.galaxies[0].missingShipments = [
+		{
+			binding,
+			boundAtS: 0,
+			phase: "scheduled",
+			observations: [],
+			items: {
+				pod: { name: "Mara", sealed: true, state: "wreck" },
+				cargo: { tonnes: 1, state: "wreck" },
+				recorder: { partial: true, state: "wreck" },
+			},
 		},
-	};
+	];
 	return world;
 };
 
 test("advancing the clock updates the incident and adds none", () => {
 	const later = advanceTo(bound(), binding.lossAtS);
-	expect(later.galaxies[0].missingShipment).toMatchObject({
-		...bound().galaxies[0].missingShipment!,
+	expect(later.galaxies[0].missingShipments[0]).toMatchObject({
+		...bound().galaxies[0].missingShipments[0]!,
 		phase: "lost",
 	});
-	expect("missingShipment" in later.galaxies[1]).toBe(false);
+	expect(later.galaxies[1].missingShipments).toEqual([]);
 });
 
 test("the world round trips an incident and leaves an absent one absent", () => {
 	const world = bound();
 	const read = parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
-	expect(read.galaxies[0].missingShipment).toEqual(
-		world.galaxies[0].missingShipment,
+	expect(read.galaxies[0].missingShipments[0]).toEqual(
+		world.galaxies[0].missingShipments[0],
 	);
-	expect("missingShipment" in read.galaxies[1]).toBe(false);
+	expect(read.galaxies[1].missingShipments).toEqual([]);
 });
 
 test("only a lost incident takes a flown identification, and only once", () => {
 	const at = binding.lossAtS + 5;
 	const absent = advanceTo(newWorld(47), at);
-	expect(identifyMissingShipment(absent, 0, at, "visual")).toEqual(absent);
+	expect(
+		identifyMissingShipment(absent, 0, incidentIdOf(absent, 0), at, "visual"),
+	).toEqual(absent);
 	const scheduled = bound();
-	expect(identifyMissingShipment(scheduled, 0, 0, "visual")).toEqual(scheduled);
+	expect(
+		identifyMissingShipment(
+			scheduled,
+			0,
+			incidentIdOf(scheduled, 0),
+			0,
+			"visual",
+		),
+	).toEqual(scheduled);
 	const lost = advanceTo(bound(), at);
-	const found = identifyMissingShipment(lost, 0, at, "visual");
-	expect(found.galaxies[0].missingShipment).toEqual({
-		...lost.galaxies[0].missingShipment!,
+	const found = identifyMissingShipment(
+		lost,
+		0,
+		incidentIdOf(lost, 0),
+		at,
+		"visual",
+	);
+	expect(found.galaxies[0].missingShipments[0]).toEqual({
+		...lost.galaxies[0].missingShipments[0]!,
 		identifiedAtS: at,
 		observations: [{ source: "visual", atS: at }],
 	});
-	expect(identifyMissingShipment(found, 0, at, "scanner")).toEqual(found);
+	expect(
+		identifyMissingShipment(found, 0, incidentIdOf(found, 0), at, "scanner"),
+	).toEqual(found);
 });
 
 test("an identification keeps the newest observations within the limit", () => {
 	const at = binding.lossAtS + 5;
 	const lost = advanceTo(bound(), at);
-	lost.galaxies[0].missingShipment!.observations = Array.from(
+	lost.galaxies[0].missingShipments[0]!.observations = Array.from(
 		{ length: MISSING_SHIPMENT_OBSERVATION_LIMIT },
 		(_, i) => ({ source: `lead ${i}`, atS: i }),
 	);
-	const kept = identifyMissingShipment(lost, 0, at, "visual").galaxies[0]
-		.missingShipment!.observations;
+	const kept = identifyMissingShipment(
+		lost,
+		0,
+		incidentIdOf(lost, 0),
+		at,
+		"visual",
+	).galaxies[0].missingShipments[0]!.observations;
 	expect(kept).toHaveLength(MISSING_SHIPMENT_OBSERVATION_LIMIT);
 	expect(kept[0].source).toBe("lead 1");
 	expect(kept.at(-1)).toEqual({ source: "visual", atS: at });
@@ -101,41 +127,91 @@ const clue = (
 	source = channel,
 ) => ({ channel, source, atS, heardAtS: atS });
 const heard = (world: ReturnType<typeof lostWorld>) =>
-	world.galaxies[0].missingShipment!.observations;
+	world.galaxies[0].missingShipments[0]!.observations;
 
 test("a clue is written once per channel and moves the clock to it", () => {
 	const lost = lostWorld();
 	const at = lost.gameTime + 5;
-	const first = recordShipmentClue(lost, 0, clue("report", at), at);
+	const first = recordShipmentClue(
+		lost,
+		0,
+		incidentIdOf(lost, 0),
+		clue("report", at),
+		at,
+	);
 	expect(first.gameTime).toBe(at);
 	expect(heard(first)).toEqual([clue("report", at)]);
-	const second = recordShipmentClue(first, 0, clue("relay", at), at);
+	const second = recordShipmentClue(
+		first,
+		0,
+		incidentIdOf(first, 0),
+		clue("relay", at),
+		at,
+	);
 	expect(heard(second)).toEqual([clue("report", at), clue("relay", at)]);
 	for (const channel of ["report", "relay"] as const)
-		expect(recordShipmentClue(second, 0, clue(channel, at + 9), at + 9)).toBe(
-			second,
-		);
+		expect(
+			recordShipmentClue(
+				second,
+				0,
+				incidentIdOf(second, 0),
+				clue(channel, at + 9),
+				at + 9,
+			),
+		).toBe(second);
 });
 
 test("only a newer sweep replaces the sweep before it", () => {
 	const lost = lostWorld();
 	const at = lost.gameTime + 20;
-	const swept = recordShipmentClue(lost, 0, clue("sweep", at), at);
+	const swept = recordShipmentClue(
+		lost,
+		0,
+		incidentIdOf(lost, 0),
+		clue("sweep", at),
+		at,
+	);
 	for (const atS of [at, at - 1])
-		expect(recordShipmentClue(swept, 0, clue("sweep", atS), at)).toBe(swept);
-	const both = recordShipmentClue(swept, 0, clue("relay", at), at);
-	const again = recordShipmentClue(both, 0, clue("sweep", at + 1), at + 1);
+		expect(
+			recordShipmentClue(
+				swept,
+				0,
+				incidentIdOf(swept, 0),
+				clue("sweep", atS),
+				at,
+			),
+		).toBe(swept);
+	const both = recordShipmentClue(
+		swept,
+		0,
+		incidentIdOf(swept, 0),
+		clue("relay", at),
+		at,
+	);
+	const again = recordShipmentClue(
+		both,
+		0,
+		incidentIdOf(both, 0),
+		clue("sweep", at + 1),
+		at + 1,
+	);
 	expect(heard(again)).toEqual([clue("relay", at), clue("sweep", at + 1)]);
 });
 
 test("a clue list stays inside its limit, newest last", () => {
 	const lost = lostWorld();
 	const at = lost.gameTime;
-	lost.galaxies[0].missingShipment!.observations = Array.from(
+	lost.galaxies[0].missingShipments[0]!.observations = Array.from(
 		{ length: MISSING_SHIPMENT_OBSERVATION_LIMIT },
 		(_, i) => ({ source: `old ${i}`, atS: at }),
 	);
-	const next = recordShipmentClue(lost, 0, clue("sweep", at), at);
+	const next = recordShipmentClue(
+		lost,
+		0,
+		incidentIdOf(lost, 0),
+		clue("sweep", at),
+		at,
+	);
 	expect(heard(next)).toHaveLength(MISSING_SHIPMENT_OBSERVATION_LIMIT);
 	expect(heard(next)[0].source).toBe("old 1");
 	expect(heard(next).at(-1)).toEqual(clue("sweep", at));
@@ -147,12 +223,19 @@ test("no clue before the loss, without an incident, or after identification", ()
 	const found = identifyMissingShipment(
 		lostWorld(),
 		0,
+		incidentIdOf(lostWorld(), 0),
 		lostWorld().gameTime,
 		"scan",
 	);
 	for (const world of [scheduled, none, found])
 		expect(
-			recordShipmentClue(world, 0, clue("sweep", world.gameTime), 1e6),
+			recordShipmentClue(
+				world,
+				0,
+				incidentIdOf(world, 0),
+				clue("sweep", world.gameTime),
+				1e6,
+			),
 		).toBe(world);
 });
 
@@ -162,22 +245,22 @@ test("a loss on a visit that left from another berth saves and loads", () => {
 		generateContents(galaxy.systems[i]),
 	).map((p) => p.actor);
 	const reserved = reserveMissingShipment(newWorld(47), record, actors);
-	const row = reserved.galaxies[0].missingShipment!;
+	const row = reserved.galaxies[0].missingShipments[0]!;
 	expect(row.binding.homeBerthId).toBe("deck-deep");
 	const lost = advanceTo(reserved, row.binding.lossAtS + 10);
-	expect(lost.galaxies[0].missingShipment!.phase).toBe("lost");
+	expect(lost.galaxies[0].missingShipments[0]!.phase).toBe("lost");
 	const read = parseWorld(JSON.parse(JSON.stringify(serializeWorld(lost))));
-	expect(read.galaxies[0].missingShipment).toEqual(
-		lost.galaxies[0].missingShipment,
+	expect(read.galaxies[0].missingShipments[0]).toEqual(
+		lost.galaxies[0].missingShipments[0],
 	);
 });
 
 test("only a tonne already handed over is left out of the shortage", () => {
-	const row = bound().galaxies[0].missingShipment!.binding;
+	const row = bound().galaxies[0].missingShipments[0]!.binding;
 	const due = Math.max(row.arrivalAtS, row.lossAtS);
 	const shortAfter = (state: "wreck" | "held" | "handed-over") => {
 		const world = structuredClone(advanceTo(bound(), row.lossAtS));
-		world.galaxies[0].missingShipment!.items.cargo.state = state;
+		world.galaxies[0].missingShipments[0]!.items.cargo.state = state;
 		return Object.values(advanceTo(world, due).galaxies[0].deficits)[0]?.goods[
 			row.good
 		];

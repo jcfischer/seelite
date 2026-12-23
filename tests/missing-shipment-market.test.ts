@@ -27,7 +27,7 @@ const roster = buildHaulerPlans(galaxy, 2, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
 const reserved = reserveMissingShipment(newWorld(47), record, roster);
-const binding = reserved.galaxies[0].missingShipment!.binding;
+const binding = reserved.galaxies[0].missingShipments[0]!.binding;
 const station = generateContents(record).stations.find(
 	(s) => s.id === binding.to,
 )!;
@@ -45,7 +45,7 @@ const start = () => structuredClone(reserved);
 const units = (world: WorldState, atS: number) =>
 	readDeficit(world.galaxies[0].deficits, key, binding.good, atS / 60);
 const applied = (world: WorldState) =>
-	world.galaxies[0].missingShipment?.marketAppliedAtS;
+	world.galaxies[0].missingShipments[0]?.marketAppliedAtS;
 const roundTrip = (world: WorldState) =>
 	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
 const quote = (world: WorldState, atS: number) => {
@@ -183,7 +183,7 @@ test("an ordinary replacement sale relieves it once, at normal pay", () => {
 test("a shipment nobody lost leaves the market alone", () => {
 	const world = start();
 	const intact = advanceTo(world, due, undefined, () => false);
-	expect(intact.galaxies[0].missingShipment).toBeUndefined();
+	expect(intact.galaxies[0].missingShipments[0]).toBeUndefined();
 	expect(intact.galaxies[0].deficits).toEqual({});
 });
 

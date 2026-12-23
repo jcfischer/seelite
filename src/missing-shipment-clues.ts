@@ -3,11 +3,12 @@ import { type CarrierKey, carrierKey } from "./carrier-key";
 import { readDeficit } from "./deficits";
 import { targetAgeLabel } from "./display-contact";
 import { DOMAIN } from "./domains";
+import { memoryIncidentId, openShipmentIn } from "./missing-shipment-rows";
 import { generateGalaxy } from "./galaxy";
 import { DERELICT_VISUAL_FLOOR_KM } from "./long-range-scanner";
-import type {
-	MissingShipmentRow,
-	ShipmentChannel,
+import {
+	type MissingShipmentRow,
+	type ShipmentChannel,
 } from "./missing-shipment-state";
 import { anchorFor } from "./missing-shipment-wreck";
 import { mix, seededRand } from "./rng";
@@ -63,14 +64,15 @@ interface Places {
 	beacon: ShipmentBand;
 }
 
-let lastPlaces: { id: string; places: Places } | null = null;
+const knownPlaces = new Map<string, Places>();
 
 function places(world: WorldState, row: MissingShipmentRow): Places {
 	const b = row.binding;
 	const pos = row.loss!.pos;
 	const id = JSON.stringify([world.seed, b, pos]);
+	const known = knownPlaces.get(id);
 	// Stryker disable next-line ConditionalExpression: a memo hit and a rebuild give equal places
-	if (lastPlaces?.id === id) return lastPlaces.places;
+	if (known) return known;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
 	const system = makeSystem(record, b.lossAtS);
 	const anchored = anchorFor(system.bodies, pos, system.contents.star.id);
@@ -93,13 +95,13 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 		beacon: { loKm: beaconLo, hiKm: beaconLo + BEACON_SPREAD_KM + 1 },
 		segment: { loKm: segmentLo, hiKm: segmentLo + SEGMENT_SPREAD_KM + 1 },
 	};
-	// Stryker disable next-line ObjectLiteral: without the memo the places are rebuilt equal
-	lastPlaces = { id, places: found };
+	// Stryker disable next-line CallExpression: without the memo the places are rebuilt equal
+	knownPlaces.set(id, found);
 	return found;
 }
 
-function openIncident(world: WorldState, galaxy: number) {
-	const row = world.galaxies[galaxy].missingShipment;
+function openIncident(world: WorldState, galaxy: number, system: number) {
+	const row = openShipmentIn(world.galaxies[galaxy], system);
 	return row?.loss && row.identifiedAtS === undefined ? row : null;
 }
 
@@ -116,8 +118,8 @@ export function beaconArea(
 	galaxy: number,
 	system: number,
 ): BeaconArea | null {
-	const row = openIncident(world, galaxy);
-	if (!row || row.binding.system !== system) return null;
+	const row = openIncident(world, galaxy, system);
+	if (!row) return null;
 	const { anchorId, beacon } = places(world, row);
 	return { anchorId, ...beacon };
 }
@@ -134,10 +136,9 @@ function recordHeardReport(
 	at: number,
 ): WorldState {
 	const { galaxy, system, channel, station, carriers } = heard;
-	const row = openIncident(world, galaxy);
+	const row = openIncident(world, galaxy, system);
 	if (
 		!row ||
-		row.binding.system !== system ||
 		(station !== undefined && row.binding.to !== station) ||
 		at < shortageDueAtS(row.binding)
 	)
@@ -152,6 +153,7 @@ function recordHeardReport(
 	return recordShipmentClue(
 		world,
 		galaxy,
+		memoryIncidentId(row),
 		{ channel, source, atS: shortageDueAtS(row.binding), heardAtS: at },
 		at,
 	);
@@ -194,11 +196,12 @@ export function recordBeaconSweep(
 	system: number,
 	at: number,
 ): WorldState {
-	const row = openIncident(world, galaxy);
-	if (!row || row.binding.system !== system) return world;
+	const row = openIncident(world, galaxy, system);
+	if (!row) return world;
 	return recordShipmentClue(
 		world,
 		galaxy,
+		memoryIncidentId(row),
 		{
 			channel: "sweep",
 			source: "own sensors, damaged beacon",
@@ -229,17 +232,26 @@ function shortageNotice(world: WorldState, row: MissingShipmentRow): string {
 		: `This market has since made up its ${b.good}.`;
 }
 
-/** What the pilot has heard, or null with nothing open to search for. */
-export function shipmentLead(
+/** What the pilot has heard, one lead for each incident still to search for. */
+export function shipmentLeads(
 	world: WorldState,
 	galaxy: number,
 	here: { system: number; stationId: string | null } | null = null,
 	includeIdentified = false,
+): (ShipmentLead & { incidentId: string })[] {
+	return world.galaxies[galaxy].missingShipments.flatMap((row) => {
+		if (!includeIdentified && row.identifiedAtS !== undefined) return [];
+		const lead = leadFor(world, row, here);
+		return lead ? [{ ...lead, incidentId: memoryIncidentId(row) }] : [];
+	});
+}
+
+function leadFor(
+	world: WorldState,
+	row: MissingShipmentRow,
+	here: { system: number; stationId: string | null } | null,
 ): ShipmentLead | null {
-	const row = includeIdentified
-		? world.galaxies[galaxy].missingShipment
-		: openIncident(world, galaxy);
-	if (!row?.loss) return null;
+	if (!row.loss) return null;
 	const heard = clues(row);
 	if (!heard.length) return null;
 	const b = row.binding;
@@ -282,18 +294,20 @@ export function shipmentLead(
 	};
 }
 
-/** The relayed report on the Communications log, at the time it was heard. */
+/** The relayed reports on the Communications log, at the time each was heard. */
 export function relayLogLines(
 	world: WorldState,
 	galaxy: number,
 	system: number,
 ): { at: number; text: string }[] {
-	const row = world.galaxies[galaxy].missingShipment;
-	if (row?.binding.system !== system) return [];
-	return clues(row)
-		.filter((c) => c.channel === "relay")
-		.map((c) => ({
-			at: c.heardAtS,
-			text: `${c.source}: ${row.binding.good} from ${places(world, row).from} is overdue. Report ${targetAgeLabel(c.heardAtS - c.atS)} old.`,
-		}));
+	return world.galaxies[galaxy].missingShipments
+		.filter((row) => row.binding.system === system)
+		.flatMap((row) =>
+			clues(row)
+				.filter((c) => c.channel === "relay")
+				.map((c) => ({
+					at: c.heardAtS,
+					text: `${c.source}: ${row.binding.good} from ${places(world, row).from} is overdue. Report ${targetAgeLabel(c.heardAtS - c.atS)} old.`,
+				})),
+		);
 }
