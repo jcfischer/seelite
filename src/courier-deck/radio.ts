@@ -73,7 +73,7 @@ export function radioMarkup(
 	screenKey: string,
 ): string {
 	if (screen.state === "hold")
-		return `<div class="held">${escapeHtml(screen.line?.text ?? "")}</div>`;
+		return `<div class="held">${escapeHtml(noticeLine(screen))}</div>`;
 	const { line } = screen;
 	const said =
 		screen.state === "call"
