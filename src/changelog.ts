@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-24",
+		text: "A new long-range tank carries fuel for two full-range jumps and half of a third, and unlocks at rung 5 of the exploration ladder.",
+		node: 1579,
+	},
+	{
+		date: "2026-12-24",
 		text: "Salvagers now take a lost freighter’s unclaimed wreck eight game hours after the loss if you have heard about it, and once a case is closed another freighter can go missing.",
 		node: 1438,
 	},
