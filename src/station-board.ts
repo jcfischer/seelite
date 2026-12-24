@@ -61,7 +61,7 @@ const jobsKey = (facts: BoardFacts): string =>
 	JSON.stringify([
 		facts.system.record.galaxy,
 		stationKeyOf(facts),
-		Object.entries(settledHere(facts)).sort(),
+		settledHere(facts),
 		facts.relayLive,
 		facts.consoleRevision,
 		salvageBoardKey(facts.commerceWorld, facts.system, facts.gameTimeS),
