@@ -116,6 +116,7 @@ export function dockedStation(options: {
 		stationConsoleRevision: 0,
 		requestRevision: 0,
 		requestMessage: "",
+		stationConsoleMessage: null,
 		requestSelectedId: null,
 		launchPresses: 0,
 		advanceShipmentClock() {},

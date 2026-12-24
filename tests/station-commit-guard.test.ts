@@ -16,6 +16,8 @@ const { offers, offer } = firstProcurementOffer(
 	"Food",
 	0,
 );
+const WAITING =
+	"A refinery transaction is still saving; the station trades again once it settles.";
 const JOB = offer.id;
 if (offer.operand.kind !== "cargo") throw new Error("the job carries no cargo");
 const TONNES = offer.operand.tonnes;
@@ -131,9 +133,7 @@ describe("a request pressed while a station commit is unsettled", () => {
 		const revision = game.requestRevision;
 		expect(game.actOnRequest(action, JOB)).toBe(false);
 		expect(game.holdings()).toEqual(before);
-		expect(game.requestMessage).toBe(
-			"A refinery transaction is still saving; the station trades again once it settles.",
-		);
+		expect(game.requestMessage).toBe(WAITING);
 		expect(game.requestRevision).toBe(revision + 1);
 		backend.release();
 		await done;
@@ -178,6 +178,7 @@ describe("a launch pressed while a station commit is unsettled", () => {
 		const { done } = await holdSubmission(docked);
 		expect(game.launch()).toBe(false);
 		expect(game.launchPresses).toBe(0);
+		expect(game.stationConsoleMessage).toBe(WAITING);
 		backend.release();
 		await done;
 		game.launch();
@@ -191,6 +192,7 @@ describe("a launch pressed while a station commit is unsettled", () => {
 			await answerWithoutSettling(docked, outcome);
 			docked.game.launch();
 			expect(docked.game.launchPresses).toBe(0);
+			expect(docked.game.stationConsoleMessage).toBe(WAITING);
 			docked.backend.release();
 			await docked.store.settled();
 			docked.game.launch();
