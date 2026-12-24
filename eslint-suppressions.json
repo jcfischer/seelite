@@ -2435,10 +2435,10 @@
       "count": 26
     },
     "seelite/no-comments": {
-      "count": 4072
+      "count": 4019
     },
     "seelite/no-stacked-docs": {
-      "count": 20
+      "count": 18
     }
   },
   "src/market-probe-hook.ts": {
