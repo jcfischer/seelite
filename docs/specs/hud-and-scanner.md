@@ -12,6 +12,14 @@ course and duel bands, stationary notices, and their glass-fit rules below.
 Those older placement derivations remain as history. Bearings, target labels
 and docking geometry keep their spatial projections.
 
+**Communications amendment, node #1573 (2026-12-24), approved and not yet built.**
+[communications.md](communications.md) owns hails, calls and conversations. It
+changes three things here once its build nodes ship. A conversation block joins the
+glass, in the upper left below §5.3's badge (#1575). The Comms page becomes people
+and conversations, with today's log on a second view called Events (#1576). Between
+§4's blocking danger and passive information, the order of voices is stations,
+calls, then chatter. Until those nodes ship, the text below describes the game.
+
 ## 0. Scope and vocabulary
 
 This is the cockpit-first language for a pilot flying normal, assist-off, cruise,
@@ -280,7 +288,8 @@ log: the latest kill of each raider slot in this system, when its repair began
 and when it came back in service, with game-clock times, derived from world
 state. A slot keeps one causal episode, so killing a replaced raider replaces
 the older lines
-(`combat-model.md` §4.1). Flight presents speed, throttle, assist, current
+(`combat-model.md` §4.1). `communications.md` §10 moves the log to the page's
+Events view (#1576); clearance and standing stay on the rail in both views. Flight presents speed, throttle, assist, current
 regime, and relative motion. Drive presents cruise charge, range, regeneration,
 and future equipment state. Developer tuning parameters move to a **Tuning tab**
 on the right panel: they are available while tuning the prototype, but never

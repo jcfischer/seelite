@@ -20374,7 +20374,10 @@ class Game {
 				performance.now() - updateStartedAt,
 			);
 		this.stepAdaptiveResolution();
-		if (this.sceneRenderEligible()) this.render(dt);
+		const renderEligible = this.sceneRenderEligible();
+		if (renderEligible) this.render(dt);
+		else if (this.lastFrameRendered) this.renderLastDockedFrame(dt);
+		this.lastFrameRendered = renderEligible;
 		this.updateCockpit();
 		if (this.legacyHud) this.updateHud();
 		deathFrameView.afterDockDraw(this.commanderOverlay?.isOpen() ?? false);
@@ -20389,6 +20392,18 @@ class Game {
 			this.saveFaultShown() && !this.commanderOverlay?.isOpen(),
 		);
 	};
+
+	private lastFrameRendered = true;
+	private glassReadoutsSuppressed = false;
+
+	private renderLastDockedFrame(dt: number) {
+		this.glassReadoutsSuppressed = true;
+		try {
+			this.render(dt);
+		} finally {
+			this.glassReadoutsSuppressed = false;
+		}
+	}
 
 	private sceneRenderEligible() {
 		return sceneRenderEligible({
@@ -23877,6 +23892,7 @@ class Game {
 		h: number,
 		glassBottom: number,
 	) {
+		if (this.glassReadoutsSuppressed) return;
 		const arming = ejectArming(this.ejectHold);
 		const refused = this.leg.ejectRefused;
 		const line =
