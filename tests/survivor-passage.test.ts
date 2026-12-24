@@ -38,6 +38,7 @@ import {
 	newCommander,
 	transactAtStation,
 } from "../src/station-commerce";
+import { StationCommits } from "../src/station-commit";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
@@ -46,6 +47,11 @@ import {
 	newWorld,
 	reserveMissingShipment,
 } from "../src/world-state";
+
+const noSaves = new StationCommits({
+	saveStore: () => null,
+	docked: () => true,
+});
 
 const galaxy = generateGalaxy(47, 0);
 const record = galaxy.systems[2];
@@ -169,7 +175,7 @@ test("the rescue is recorded first and the passage is a separate offer", () => {
 
 test("nothing accepts itself, at the safe dock or at home", () => {
 	const e = rescued();
-	const queue = new ShipmentHandoverQueue();
+	const queue = new ShipmentHandoverQueue(noSaves);
 	for (const port of [safe.port, home.port])
 		expect(queue.nextRescue(e.world, port, LATE)).toBeNull();
 });
@@ -198,7 +204,7 @@ test("accepting reserves one tonne, arriving frees it and introduces once", () =
 	);
 	expect(act(e, "passage-accept").world).toEqual(e.world);
 
-	const queue = new ShipmentHandoverQueue();
+	const queue = new ShipmentHandoverQueue(noSaves);
 	const arrival = queue.nextRescue(e.world, home.port, LATE)!;
 	expect(arrival.item).toBe("passage-arrive");
 	e = { ...e, world: advanceTo(e.world, LATE + 600) };
@@ -580,7 +586,7 @@ test("passage decisions and automatic arrivals follow the named incident after r
 	);
 	combined.world.galaxies[0].missingShipments[1].items.pod.state = "held";
 	let e = reload(combined);
-	const queue = new ShipmentHandoverQueue();
+	const queue = new ShipmentHandoverQueue(noSaves);
 	for (const id of [incidentId, otherId]) {
 		const transfer = queue.nextRescue(e.world, safe.port, e.world.gameTime)!;
 		expect(transfer).toMatchObject({ incidentId: id, item: "pod" });

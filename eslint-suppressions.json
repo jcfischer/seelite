@@ -2428,17 +2428,14 @@
     }
   },
   "src/main.ts": {
-    "max-params": {
-      "count": 1
-    },
     "no-nested-ternary": {
-      "count": 26
+      "count": 19
     },
     "seelite/no-comments": {
-      "count": 4071
+      "count": 3999
     },
     "seelite/no-stacked-docs": {
-      "count": 20
+      "count": 17
     }
   },
   "src/market-probe-hook.ts": {

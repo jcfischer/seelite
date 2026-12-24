@@ -13,6 +13,7 @@ const OWNERS = Object.freeze({
 		"src/missing-shipment-careers.ts",
 		"src/missing-shipment-wreck.ts",
 		"src/missing-shipment-pickup.ts",
+		"src/station-commit.ts",
 		"src/missing-shipment-handoff.ts",
 		"src/missing-shipment-hold.ts",
 		"src/deficits.ts",
@@ -46,6 +47,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-goods.mjs": [
 		"scripts/probe-mining-goods.mjs",
+		"src/mining-rig.ts",
 		"src/ore-goods.ts",
 		"src/station-commerce.ts",
 		"src/station-console.ts",
@@ -74,6 +76,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-jobs.mjs": [
 		"scripts/probe-refinery-jobs.mjs",
+		"src/station-commit.ts",
 		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
@@ -92,6 +95,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-collection.mjs": [
 		"scripts/probe-refinery-collection.mjs",
+		"src/station-commit.ts",
 		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
@@ -114,6 +118,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-miner-cockpit.mjs": [
 		"scripts/probe-miner-cockpit.mjs",
+		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
 		"src/cockpit-eye.ts",
 		"src/cockpit-model.ts",
@@ -125,6 +130,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-drill.mjs": [
 		"scripts/probe-mining-drill.mjs",
+		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
 		"src/rock-drill.ts",
 		"src/drill-pose.ts",
@@ -137,6 +143,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-mounts.mjs": [
 		"scripts/probe-mining-mounts.mjs",
+		"src/mining-rig.ts",
 		"src/laser-modules.ts",
 		"src/mining-beam.ts",
 		"src/beam-glass.ts",
@@ -149,7 +156,9 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-release.mjs": [
 		"scripts/probe-mining-release.mjs",
+		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
+		"src/station-commit.ts",
 		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/loadout.ts",
@@ -172,6 +181,8 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-survey.mjs": [
 		"scripts/probe-mining-survey.mjs",
+		"src/glass-marks.ts",
+		"src/mining-rig.ts",
 		"src/rock-survey.ts",
 		"src/rock-extraction.ts",
 		"src/rock-target.ts",
@@ -366,6 +377,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-display-contacts.mjs": [
 		"scripts/probe-display-contacts.mjs",
+		"src/glass-marks.ts",
 		"src/display-contact.ts",
 		"src/scanner-view.ts",
 	],
@@ -390,9 +402,14 @@ const OWNERS = Object.freeze({
 	],
 	"probe-fire-groups.mjs": [
 		"scripts/probe-fire-groups.mjs",
+		"src/mining-rig.ts",
 		"src/fire-group.ts",
 	],
-	"probe-duel-hud.mjs": ["scripts/probe-duel-hud.mjs", "src/duel-hud.ts"],
+	"probe-duel-hud.mjs": [
+		"scripts/probe-duel-hud.mjs",
+		"src/duel-hud.ts",
+		"src/glass-marks.ts",
+	],
 	"probe-eject.mjs": [
 		"scripts/probe-eject.mjs",
 		"src/eject-control.ts",
@@ -456,7 +473,11 @@ const OWNERS = Object.freeze({
 		"src/planet-approach-boundary.ts",
 		"src/station.ts",
 	],
-	"probe-hud.mjs": ["scripts/probe-hud.mjs", "src/hud.ts"],
+	"probe-hud.mjs": [
+		"scripts/probe-hud.mjs",
+		"src/hud.ts",
+		"src/glass-marks.ts",
+	],
 	"probe-inter-system-traffic.mjs": [
 		"scripts/probe-inter-system-traffic.mjs",
 		"src/inter-system-traffic.ts",
@@ -657,6 +678,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-raider-consequence.mjs": [
 		"scripts/probe-raider-consequence.mjs",
+		"src/glass-marks.ts",
 		"src/raider-wreck.ts",
 		"src/kill-credit.ts",
 		"src/death-cost.ts",
@@ -683,6 +705,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-relay.mjs": [
 		"scripts/probe-relay.mjs",
+		"src/glass-marks.ts",
 		"src/pirate-relay.ts",
 		"src/relay-mesh.ts",
 		"src/relay-cue.ts",
@@ -696,6 +719,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-requests.mjs": [
 		"scripts/probe-requests.mjs",
+		"src/station-commit.ts",
 		"src/requests.ts",
 		"src/requests-view.ts",
 		"src/jobs.ts",
@@ -746,6 +770,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-station-route-traffic.mjs": [
 		"scripts/probe-station-route-traffic.mjs",
+		"src/glass-marks.ts",
 		"src/station-route.ts",
 		"src/station-traffic.ts",
 	],
@@ -767,6 +792,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-traffic-engagement.mjs": [
 		"scripts/probe-traffic-engagement.mjs",
+		"src/glass-marks.ts",
 		"src/traffic-engagement.ts",
 	],
 	"probe-traffic-mouth.mjs": [
@@ -805,6 +831,7 @@ const OWNERS = Object.freeze({
 	"probe-witchspace.mjs": ["scripts/probe-witchspace.mjs", "src/witchspace.ts"],
 	"probe-witnesses.mjs": [
 		"scripts/probe-witnesses.mjs",
+		"src/glass-marks.ts",
 		"src/legal.ts",
 		"src/encounter.ts",
 		"src/carrier-standing.ts",
