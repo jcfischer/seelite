@@ -1,0 +1,87 @@
+import { describe, expect, test } from "bun:test";
+import { topicBook } from "../src/conversation";
+import { VICINITY_KM } from "../src/docking";
+import {
+	HULL_TRADES,
+	PILOT_VOICES,
+	REQUEST_DOCKING,
+	STATION_DOES,
+	TOO_FAR_TO_DOCK,
+	tradeOf,
+	type VoiceId,
+	voiced,
+} from "../src/pilot-lines";
+import { TRAFFIC_HULL_POOLS } from "../src/station-traffic";
+
+const ship = { id: "x", type: "ship" as const, name: "RAANAR" };
+
+describe("the authored lines", () => {
+	test("each fits the glass once the names are in it", () => {
+		for (const id of Object.keys(PILOT_VOICES) as VoiceId[]) {
+			const { speaker, refusals } = voiced(id, { ...ship, does: "prospector" });
+			for (const line of [
+				...speaker.opening,
+				speaker.goodbye,
+				...Object.values(refusals),
+			]) {
+				expect(line.length).toBeLessThanOrEqual(90);
+				expect(line).not.toMatch(/[{}]/);
+			}
+		}
+	});
+
+	test("the openings and goodbyes read as the spec's samples", () => {
+		const heard = (hull: "freighter" | "patrol" | "miner" | "prospector") => {
+			const { voice, does } = tradeOf(hull);
+			const { speaker } = voiced(voice, { ...ship, does });
+			return [...speaker.opening, speaker.goodbye];
+		};
+		expect(heard("freighter")).toEqual([
+			"RAANAR, freighter. I'm on a schedule, so be quick.",
+			"Right. RAANAR out.",
+		]);
+		expect(heard("patrol")).toEqual([
+			"RAANAR, patrol. Go ahead.",
+			"Patrol out.",
+		]);
+		expect(heard("miner")).toEqual([
+			"Hello there. RAANAR, mining ship. It's nice to hear a voice.",
+			"Good talking to you. Fly safe.",
+		]);
+		expect(heard("prospector")).toEqual([
+			"RAANAR, prospector. What do you need?",
+			"All right. RAANAR out.",
+		]);
+		const { speaker } = voiced("station", { ...ship, does: STATION_DOES });
+		expect([...speaker.opening, speaker.goodbye]).toEqual([
+			"RAANAR approach control. Go ahead.",
+			"RAANAR out.",
+		]);
+	});
+
+	test("a refusal is the speaker's own, for each reason", () => {
+		expect(voiced("miner", { ...ship, does: null }).refusals).toEqual({
+			attacked: PILOT_VOICES.miner.attacked,
+			fight: PILOT_VOICES.miner.fight,
+			transit: PILOT_VOICES.miner.transit,
+		});
+		expect(voiced("tender", { ...ship, does: null }).speaker.kind).toBe(
+			"raider",
+		);
+	});
+
+	test("every hull that flies a route has a trade", () => {
+		for (const hull of new Set(Object.values(TRAFFIC_HULL_POOLS).flat()))
+			expect(`${hull}: ${hull in HULL_TRADES}`).toBe(`${hull}: true`);
+	});
+});
+
+test("Request docking is a sound row, first at a station", () => {
+	expect(topicBook([REQUEST_DOCKING]).rows).toEqual([REQUEST_DOCKING]);
+	expect(REQUEST_DOCKING).toMatchObject({
+		speaker: "station",
+		say: "Request docking",
+		effect: { kind: "request-docking" },
+	});
+	expect(TOO_FAR_TO_DOCK).toContain(VICINITY_KM.toLocaleString("en-US"));
+});

@@ -103,6 +103,7 @@ export interface FlightLeg {
 		x: number;
 		y: number;
 		width: number;
+		height: number;
 	} | null;
 }
 

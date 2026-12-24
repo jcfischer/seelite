@@ -22,6 +22,7 @@ import {
 	defaultCollisions,
 	PAD_CONTEXTS,
 	PAD_FLIGHT_COMMANDS,
+	type PadMoment,
 	type Layout,
 	layoutOf,
 	rebind,
@@ -34,6 +35,8 @@ import {
 } from "../src/commands";
 import type { PadButtonName } from "../src/gamepad";
 import { keyDispatch } from "../src/key-dispatch";
+import { triggerLabel } from "../src/key-names";
+import type { PadContext } from "../src/pad-bindings";
 import { turnAttitude } from "../src/sim";
 import { v3 } from "../src/vec3";
 
@@ -112,9 +115,12 @@ const RATIFIED_LAYOUT: readonly string[] = [
 	"key:f::press → fight.faceTarget @ flight/instrument/console/modal cockpit/chase -",
 	"key:g::press → fight.targetPrevious @ flight/instrument/console/modal cockpit/chase -",
 	"key:h::press → perf.atmosphere @ flight/instrument/console/modal cockpit/chase - perf",
+	"key:i::press → comms.previous @ flight/instrument/console/modal cockpit/chase -",
 	"key:i::press → perf.restore @ flight/instrument/console/modal cockpit/chase - perf",
 	"key:j::press → fly.cruise @ flight/instrument/console/modal cockpit/chase -",
+	"key:o::press → comms.talk @ flight/instrument/console/modal cockpit/chase -",
 	"key:o::press → perf.craters @ flight/instrument/console/modal cockpit/chase - perf",
+	"key:p::press → comms.next @ flight/instrument/console/modal cockpit/chase -",
 	"key:p::press → perf.class @ flight/instrument/console/modal cockpit/chase - perf",
 	"key:q::hold → fly.rollPort @ flight/instrument/console/modal cockpit/chase -",
 	"key:q::press → fight.rigEcm @ flight/instrument/console/modal cockpit/chase -",
@@ -557,6 +563,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 				button: "y",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["fly.cruise"]);
 	});
@@ -568,10 +575,16 @@ describe("the pad and the chord are resolved through the layout", () => {
 				button: "home",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["fly.cruise"]);
 		expect(
-			resolvePad(layout, { button: "y", context: "flight", view: "cockpit" }),
+			resolvePad(layout, {
+				button: "y",
+				context: "flight",
+				view: "cockpit",
+				moment: "scripted",
+			}),
 		).toEqual([]);
 	});
 
@@ -592,7 +605,12 @@ describe("the pad and the chord are resolved through the layout", () => {
 			"fly.cruise",
 		]);
 		expect(
-			resolvePad(layout, { button: "y", context: "flight", view: "cockpit" }),
+			resolvePad(layout, {
+				button: "y",
+				context: "flight",
+				view: "cockpit",
+				moment: "scripted",
+			}),
 		).toEqual(["fly.cruise"]);
 	});
 
@@ -602,6 +620,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 				button: "home",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual([]);
 	});
@@ -616,6 +635,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 				button: "b",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["dock.clearance"]);
 		expect(
@@ -623,6 +643,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 				button: "b",
 				context: "console",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual([]);
 	});
@@ -636,6 +657,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 				button: "up",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["view.headForward"]);
 		expect(
@@ -643,6 +665,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 				button: "up",
 				context: "flight",
 				view: "chase",
+				moment: "scripted",
 			}),
 		).toEqual(["view.orbitCentre"]);
 	});
@@ -735,11 +758,14 @@ describe("the pad and the chord are resolved through the layout", () => {
 			for (const id of ids ?? []) {
 				const reached = VIEW_MODES.flatMap((view) =>
 					PAD_CONTEXTS.flatMap((context) =>
-						resolvePad(DEFAULT_BINDINGS, {
-							button: button as PadButtonName,
-							context,
-							view,
-						}),
+						(["scripted", "flying", "list"] as const).flatMap((moment) =>
+							resolvePad(DEFAULT_BINDINGS, {
+								button: button as PadButtonName,
+								context,
+								view,
+								moment,
+							}),
+						),
 					),
 				);
 				expect(
@@ -752,7 +778,144 @@ describe("the pad and the chord are resolved through the layout", () => {
 				).toBe(true);
 				checked++;
 			}
-		expect(checked).toBe(13);
+		expect(checked).toBe(16);
+	});
+
+	describe("the buttons that change their job in open flight (T33)", () => {
+		const press = (
+			button: PadButtonName,
+			moment: PadMoment,
+			context: PadContext = "flight",
+		) =>
+			resolvePad(DEFAULT_BINDINGS, {
+				button,
+				context,
+				view: "cockpit",
+				moment,
+			});
+
+		test("A launches and skips on the rails, and talks in open flight", () => {
+			expect(press("a", "scripted")).toEqual(["dock.launch"]);
+			expect(press("a", "flying")).toEqual(["comms.talk"]);
+			expect(press("a", "list")).toEqual(["comms.talk"]);
+			expect(press("a", "list", "console")).toEqual([]);
+		});
+
+		test("the d-pad walks the list only while one is on the glass", () => {
+			expect(press("up", "flying")).toEqual(["view.headForward"]);
+			expect(press("up", "list")).toEqual(["comms.previous"]);
+			expect(press("down", "flying")).toEqual([]);
+			expect(press("down", "list")).toEqual(["comms.next"]);
+			expect(press("left", "list")).toEqual(["view.headPort"]);
+			expect(press("up", "list", "console")).toEqual([]);
+		});
+
+		test("each keeps its moment when the player moves it to another button", () => {
+			const at = (id: CommandId) => {
+				const row = DEFAULT_BINDINGS.find(
+					(b) => b.command === id && b.trigger.kind === "pad-button",
+				);
+				if (!row) throw new Error(id);
+				return row.trigger;
+			};
+			const home = {
+				kind: "pad-button",
+				button: "home",
+				contexts: [],
+			} as const;
+			const facts = {
+				button: "home",
+				context: "flight",
+				view: "chase",
+			} as const;
+			const talk = rebind(
+				DEFAULT_BINDINGS,
+				"comms.talk",
+				at("comms.talk"),
+				home,
+			);
+			expect(resolvePad(talk, { ...facts, moment: "scripted" })).toEqual([]);
+			expect(resolvePad(talk, { ...facts, moment: "flying" })).toEqual([
+				"comms.talk",
+			]);
+			const down = {
+				kind: "pad-button",
+				button: "down",
+				contexts: [],
+			} as const;
+			const walked = rebind(
+				DEFAULT_BINDINGS,
+				"comms.previous",
+				at("comms.previous"),
+				down,
+			);
+			expect(
+				collisions(walked).map(({ commands }) => [...commands].sort()),
+			).toEqual([["comms.next", "comms.previous"]]);
+			expect(() =>
+				rebind(DEFAULT_BINDINGS, "comms.talk", at("comms.talk"), down),
+			).toThrow("live nowhere");
+		});
+
+		test("a clash is reported where two moments meet, and nowhere else", () => {
+			const cruise = DEFAULT_BINDINGS.find((b) => b.command === "fly.cruise");
+			if (!cruise) throw new Error("fly.cruise has no default binding");
+			const pair = (a?: PadMoment, b?: PadMoment) => {
+				const at = (padMoment?: PadMoment) => ({
+					...cruise.scope,
+					...(padMoment ? { padMoment } : {}),
+				});
+				return collisions([
+					{ ...cruise, scope: at(a) },
+					{ ...cruise, command: "comms.talk", scope: at(b) },
+				]).map(({ scope }) => scope.padMoment ?? "always");
+			};
+			expect(pair()).toEqual(["always"]);
+			expect(pair("list", "list")).toEqual(["list"]);
+			expect(pair("flying")).toEqual(["flying"]);
+			expect(pair(undefined, "scripted")).toEqual(["scripted"]);
+			expect(pair("list", "flying")).toEqual(["list"]);
+			expect(pair("flying", "list")).toEqual(["flying"]);
+			expect(pair("scripted", "flying")).toEqual([]);
+			expect(pair("list")).toEqual([]);
+			expect(pair(undefined, "list")).toEqual([]);
+			expect(pair("list", "scripted")).toEqual([]);
+		});
+	});
+
+	test("the wheel and the middle button talk only where the mouse steers", () => {
+		const mouse = DEFAULT_BINDINGS.filter(
+			(b) =>
+				b.command.startsWith("comms.") && b.trigger.kind.startsWith("mouse"),
+		).map((b) => [
+			b.command,
+			triggerKey(b.trigger),
+			triggerLabel(b.trigger),
+			b.scope.pad.join("/"),
+		]);
+		const everywhere = "flight/instrument/console/modal";
+		expect(mouse).toEqual([
+			["comms.talk", "mouse-button:middle", "middle mouse button", "flight"],
+			[
+				"comms.talk",
+				"mouse-button:click",
+				"click a call or a reply",
+				everywhere,
+			],
+			["comms.next", "mouse-wheel:+", "mouse wheel down", "flight"],
+			["comms.previous", "mouse-wheel:-", "mouse wheel up", "flight"],
+		]);
+	});
+
+	test("the wheel is not a trigger a control can be moved onto", () => {
+		const talk = DEFAULT_BINDINGS.find((b) => b.command === "comms.talk");
+		if (!talk) throw new Error("comms.talk is not shipped");
+		expect(() =>
+			rebind(DEFAULT_BINDINGS, "comms.talk", talk.trigger, {
+				kind: "mouse-wheel",
+				half: "+",
+			}),
+		).toThrow("no capture surface");
 	});
 
 	test("Square and `home` reach no command by a press: both are held", () => {
@@ -767,11 +930,21 @@ describe("the pad and the chord are resolved through the layout", () => {
 		for (const view of VIEW_MODES)
 			for (const context of PAD_CONTEXTS) {
 				expect(
-					resolvePad(DEFAULT_BINDINGS, { button: "x", context, view }),
+					resolvePad(DEFAULT_BINDINGS, {
+						button: "x",
+						context,
+						view,
+						moment: "scripted",
+					}),
 					`x in ${context}/${view}`,
 				).toEqual([]);
 				expect(
-					resolvePad(DEFAULT_BINDINGS, { button: "home", context, view }),
+					resolvePad(DEFAULT_BINDINGS, {
+						button: "home",
+						context,
+						view,
+						moment: "scripted",
+					}),
 					`home in ${context}/${view}`,
 				).toEqual([]);
 			}
@@ -870,6 +1043,7 @@ describe("what a surface claims", () => {
 		// `Scope`'s stated precondition, and adding a surface is the moment to
 		// re-argue it.
 		const ANCHORS: Record<string, { file: string; mark: RegExp }> = {
+			radio: { file: "src/comms-block.ts", mark: /data-comms-row/ },
 			requests: {
 				file: "src/main.ts",
 				mark: /surface: "requests",/,
@@ -947,6 +1121,9 @@ describe("D5's two predicates", () => {
 			// #892: the panel's key while `?perf` is open, the ship's otherwise.
 			"b: fight.cycleFireGroup + perf.bloom",
 			"enter: dock.launch + panel.activate",
+			"i: comms.previous + perf.restore",
+			"o: comms.talk + perf.craters",
+			"p: comms.next + perf.class",
 			"q: fight.rigEcm + fly.rollPort",
 			"x: fight.fireBeam + fly.assist",
 		]);

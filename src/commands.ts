@@ -86,6 +86,7 @@ export const TASK_GROUPS = [
 	"fight",
 	"dock",
 	"trade",
+	"talk",
 	"view",
 	"system",
 ] as const;
@@ -197,8 +198,15 @@ export type FixedReason = "diagnostic" | "rig" | "pointer";
  * whether a surface in a blob is one this build has, and a second list written
  * there is the third copy this repo's history is about.
  */
-export const SURFACES = ["requests", "station-console"] as const;
+export const SURFACES = ["requests", "station-console", "radio"] as const;
 export type Surface = (typeof SURFACES)[number];
+
+/**
+ * When a pad press is live, for the buttons that change their job in open
+ * flight (`docs/specs/communications.md` T33). `list` is open flight with a
+ * reply list on the glass, and a press bound there wins over any other.
+ */
+export type PadMoment = "scripted" | "flying" | "list";
 
 /**
  * One way to reach a command.
@@ -227,9 +235,10 @@ export type Trigger =
 	  }
 	| {
 			readonly kind: "mouse-button";
-			readonly action: "hold" | "click";
+			readonly action: "hold" | "click" | "middle";
 			readonly surface?: Surface;
 	  }
+	| { readonly kind: "mouse-wheel"; readonly half: Half }
 	| {
 			readonly kind: "mouse-move";
 			readonly axis: "x" | "y";
@@ -356,7 +365,7 @@ const halfOf = (value: number): Half => (value > 0 ? "+" : "-");
  * asking the same function the game calls, in every context, so a console that
  * claims a seventh button moves its row here with no edit.
  */
-function padPresses() {
+function padPresses(listOnGlass: boolean) {
 	const flight = new Map<PadButtonName, PadContext[]>();
 	type IntentKey = `${PanelIntent}${Half}`;
 	const intents = new Map<IntentKey, Map<PadButtonName, PadContext[]>>();
@@ -372,7 +381,11 @@ function padPresses() {
 	};
 	for (const button of STANDARD_BUTTONS)
 		for (const context of PAD_CONTEXTS) {
-			const out = padIntents(frame({ pressed: new Set([button]) }), context);
+			const out = padIntents(
+				frame({ pressed: new Set([button]) }),
+				context,
+				listOnGlass,
+			);
 			if (out.buttons.includes(button))
 				flight.set(button, [...(flight.get(button) ?? []), context]);
 			for (const intent of PANEL_INTENTS) {
@@ -387,7 +400,8 @@ function padPresses() {
 	return { flight, intents };
 }
 
-const PRESSES = padPresses();
+const PRESSES = padPresses(false);
+const LIST_PRESSES = padPresses(true);
 
 /** The contexts in which `live` answers yes. */
 const liveIn = (live: (context: PadContext) => boolean) =>
@@ -509,6 +523,7 @@ interface Authored {
 	readonly fixed?: FixedReason;
 	/** Live only while the `?perf` panel is open — `Scope.perfPanel`. */
 	readonly perfPanel?: true;
+	readonly padMoment?: PadMoment;
 	readonly keys?: readonly KeySpec[];
 	/**
 	 * Physical keys (`KeyboardEvent.code`) that reach this command under Alt.
@@ -800,6 +815,7 @@ const AUTHORED = [
 		id: "dock.launch",
 		name: "Launch, or skip the traversal",
 		group: "dock",
+		padMoment: "scripted",
 		keys: ["enter"],
 	},
 	// trade -------------------------------------------------------------
@@ -818,6 +834,33 @@ const AUTHORED = [
 		more: [
 			{ kind: "mouse-button", action: "click", surface: "station-console" },
 		],
+	},
+	{
+		id: "comms.talk",
+		name: "Hail the target, answer, or choose the marked reply",
+		group: "talk",
+		padMoment: "flying",
+		keys: ["o"],
+		more: [
+			{ kind: "mouse-button", action: "middle" },
+			{ kind: "mouse-button", action: "click", surface: "radio" },
+		],
+	},
+	{
+		id: "comms.next",
+		name: "Mark the next reply",
+		group: "talk",
+		padMoment: "list",
+		keys: ["p"],
+		more: [{ kind: "mouse-wheel", half: "+" }],
+	},
+	{
+		id: "comms.previous",
+		name: "Mark the previous reply",
+		group: "talk",
+		padMoment: "list",
+		keys: ["i"],
+		more: [{ kind: "mouse-wheel", half: "-" }],
 	},
 	// view --------------------------------------------------------------
 	{
@@ -1197,7 +1240,7 @@ const keyTrigger = (spec: KeySpec): Trigger => {
  *
  * | button | does |
  * | --- | --- |
- * | `a` (Cross) | launch, or skip the dock traversal |
+ * | `a` (Cross) | launch, or skip the dock traversal; talk in open flight |
  * | `b` (Circle) | request docking clearance |
  * | `y` (Triangle) | engage or drop cruise |
  * | `l1` / `r1` | previous and next target |
@@ -1206,6 +1249,7 @@ const keyTrigger = (spec: KeySpec): Trigger => {
  * | `start` (Options) | docking computer |
  * | `select` (Create) | charge the Jump |
  * | d-pad ←/↑/→ | head-look port, forward, starboard |
+ * | d-pad ↑/↓ | walk the reply list, while one is on the glass |
  *
  * **A list per button, because `up` genuinely reaches two commands.** `2` is
  * head-forward in the cockpit and the orbit reset in chase, which #369 D3
@@ -1214,8 +1258,8 @@ const keyTrigger = (spec: KeySpec): Trigger => {
  * view. A button that reached two commands in *one* view would be a collision,
  * and `defaultCollisions()` is red in CI for exactly that.
  *
- * D-pad ↓ is not in the table because what it does is not a command: it hands
- * the pad to the frame instrument and takes it back (`PadIntents.instrument`).
+ * With no list on the glass, d-pad ↓ is not a command: it hands the pad to the
+ * frame instrument and takes it back (`PadIntents.instrument`).
  * `x` (Square) is not either: it is the pulse laser's trigger, *held*, by the
  * principal's ruling (#324), and `fireButtons` derives that row. Flight assist
  * stays on the keyboard's `x`. **`home` is not in the table either**: no press
@@ -1227,7 +1271,7 @@ const keyTrigger = (spec: KeySpec): Trigger => {
 export const PAD_FLIGHT_COMMANDS: Partial<
 	Record<PadButtonName, readonly CommandId[]>
 > = {
-	a: ["dock.launch"],
+	a: ["dock.launch", "comms.talk"],
 	b: ["dock.clearance"],
 	y: ["fly.cruise"],
 	l1: ["fight.targetPrevious"],
@@ -1237,7 +1281,8 @@ export const PAD_FLIGHT_COMMANDS: Partial<
 	start: ["dock.computer"],
 	select: ["fly.jump"],
 	left: ["view.headPort"],
-	up: ["view.headForward", "view.orbitCentre"],
+	up: ["view.headForward", "view.orbitCentre", "comms.previous"],
+	down: ["comms.next"],
 	right: ["view.headStarboard"],
 };
 
@@ -1249,11 +1294,11 @@ export const PAD_FLIGHT_COMMANDS: Partial<
  * `a` is flight-only while `y` also reaches the ship from a console. That is
  * why this is derived at load and not a third column in the table above.
  */
-function padButtonsFor(id: CommandId): Trigger[] {
+function padButtonsFor(id: CommandId, moment?: PadMoment): Trigger[] {
 	const out: Trigger[] = [];
 	for (const button of STANDARD_BUTTONS) {
 		if (!(PAD_FLIGHT_COMMANDS[button] ?? []).includes(id)) continue;
-		const contexts = buttonContexts(button);
+		const contexts = buttonContexts(button, moment);
 		if (contexts === null) continue;
 		out.push({ kind: "pad-button", button, contexts });
 	}
@@ -1272,8 +1317,10 @@ function padButtonsFor(id: CommandId): Trigger[] {
  */
 const buttonContexts = (
 	button: PadButtonName,
+	moment?: PadMoment,
 ): readonly PadContext[] | null => {
-	const contexts = PRESSES.flight.get(button);
+	const presses = moment === "list" ? LIST_PRESSES : PRESSES;
+	const contexts = presses.flight.get(button);
 	return contexts !== undefined && contexts.length > 0 ? contexts : null;
 };
 
@@ -1604,13 +1651,15 @@ const makeScope = (
 		surface,
 		photoMode,
 		perfPanel,
-	}: Pick<Scope, "surface" | "photoMode" | "perfPanel"> = {},
+		padMoment,
+	}: Pick<Scope, "surface" | "photoMode" | "perfPanel" | "padMoment"> = {},
 ): Scope => ({
 	pad, // glossary-ignore: pad
 	views,
 	...(surface === undefined ? {} : { surface }),
 	...(photoMode === undefined ? {} : { photoMode }),
 	...(perfPanel === undefined ? {} : { perfPanel }),
+	...(padMoment === undefined ? {} : { padMoment }),
 });
 
 export interface Scope {
@@ -1638,6 +1687,7 @@ export interface Scope {
 	 * does not report the pair: the two are never dispatched together.
 	 */
 	readonly perfPanel?: true;
+	readonly padMoment?: PadMoment;
 }
 
 export interface Command {
@@ -1651,6 +1701,7 @@ export interface Command {
 	readonly rebindable: boolean;
 	/** The `?perf` panel's own key (`Scope.perfPanel`), when it is one. */
 	readonly perfPanel?: true;
+	readonly padMoment?: PadMoment;
 	readonly views: readonly ViewMode[];
 	/**
 	 * The pad contexts this command's **pad triggers** are live in, and empty
@@ -1668,6 +1719,11 @@ export interface Binding {
 	readonly trigger: Trigger;
 	readonly scope: Scope;
 }
+
+const steersTheShip = (t: Trigger): boolean =>
+	t.kind === "mouse-move" ||
+	t.kind === "mouse-wheel" ||
+	(t.kind === "mouse-button" && t.action === "middle");
 
 /**
  * The pad contexts a trigger is live in.
@@ -1709,12 +1765,12 @@ export interface Binding {
  */
 const scopeOf = (
 	trigger: Trigger,
-	command: Pick<Command, "views" | "perfPanel">,
+	command: Pick<Command, "views" | "perfPanel" | "padMoment">,
 ): Scope => {
 	const pad =
 		"contexts" in trigger
 			? trigger.contexts
-			: trigger.kind === "mouse-move"
+			: steersTheShip(trigger)
 				? (["flight"] as const)
 				: NOT_WHILE_CAPTURING;
 	const surface =
@@ -1730,6 +1786,7 @@ const scopeOf = (
 			photoMode:
 				trigger.kind === "mouse-move" ? trigger.photoMode === true : undefined,
 			perfPanel: command.perfPanel,
+			padMoment: trigger.kind === "pad-button" ? command.padMoment : undefined,
 		},
 	);
 };
@@ -1745,7 +1802,7 @@ function triggersOf(a: Authored): Trigger[] {
 	return [
 		...keys,
 		...chords,
-		...padButtonsFor(a.id as CommandId),
+		...padButtonsFor(a.id as CommandId, a.padMoment),
 		...(a.more ?? []),
 		...(a.intent ? padIntentTriggers(a.intent, a.intentHalf) : []),
 	];
@@ -1767,6 +1824,7 @@ function toCommand(a: Authored): Command {
 		...(a.fixed === undefined ? {} : { fixed: a.fixed }),
 		rebindable: a.fixed === undefined,
 		...(a.perfPanel === undefined ? {} : { perfPanel: a.perfPanel }),
+		...(a.padMoment === undefined ? {} : { padMoment: a.padMoment }),
 		views: a.views ?? VIEW_MODES,
 		padTriggerContexts: contextsOf(defaultTriggers),
 		defaultTriggers,
@@ -1999,6 +2057,8 @@ export function triggerKey(t: Trigger): string {
 			return `mouse-button:${t.action}`;
 		case "mouse-move":
 			return `mouse-move:${t.axis}${t.half}`;
+		case "mouse-wheel":
+			return `mouse-wheel:${t.half}`;
 		case "pad-stick":
 			return `pad-stick:${t.stick}${t.axis}${t.half}`;
 		case "pad-trigger":
@@ -2020,6 +2080,12 @@ export function triggerKey(t: Trigger): string {
 const intersection = <T>(a: readonly T[], b: readonly T[]) =>
 	a.filter((x) => b.includes(x));
 
+const momentsMeet = (a?: PadMoment, b?: PadMoment): boolean => {
+	if (a === b) return true;
+	if (a === "list" || b === "list") return a === "flying" || b === "flying";
+	return a === undefined || b === undefined;
+};
+
 /**
  * Where two bindings are both live — the empty answer on either axis, or a
  * different surface, means they never meet.
@@ -2030,6 +2096,7 @@ const intersection = <T>(a: readonly T[], b: readonly T[]) =>
  */
 const overlapScope = (a: Scope, b: Scope): Scope | null => {
 	if (a.surface !== b.surface) return null;
+	if (!momentsMeet(a.padMoment, b.padMoment)) return null;
 	// The panel's key wins while it is open, so a diagnostic and a ship's
 	// binding on one key are never dispatched together (`Scope.perfPanel`).
 	if (a.perfPanel !== b.perfPanel) return null;
@@ -2049,6 +2116,7 @@ const overlapScope = (a: Scope, b: Scope): Scope | null => {
 			surface: a.surface,
 			photoMode: a.photoMode ?? b.photoMode,
 			perfPanel: a.perfPanel,
+			padMoment: a.padMoment ?? b.padMoment,
 		},
 	);
 };
@@ -2406,7 +2474,13 @@ export interface PadFacts {
 	readonly button: PadButtonName;
 	readonly context: PadContext;
 	readonly view: ViewMode;
+	readonly moment: PadMoment;
 }
+
+const liveAt = (bound: PadMoment | undefined, now: PadMoment): boolean =>
+	bound === undefined ||
+	bound === now ||
+	(bound === "flying" && now === "list");
 
 export function resolvePad(bindings: Layout, facts: PadFacts): CommandId[] {
 	const hits = bindings.filter((b) => {
@@ -2419,10 +2493,12 @@ export function resolvePad(bindings: Layout, facts: PadFacts): CommandId[] {
 			// object for a pad trigger, and the scope is the one place liveness
 			// is published — `liveFor` reads `scope.views` next door for it.
 			b.scope.pad.includes(facts.context) &&
-			b.scope.views.includes(facts.view)
+			b.scope.views.includes(facts.view) &&
+			liveAt(b.scope.padMoment, facts.moment)
 		);
 	});
-	return [...new Set(hits.map((b) => b.command))];
+	const list = hits.filter((b) => b.scope.padMoment === "list");
+	return [...new Set((list.length > 0 ? list : hits).map((b) => b.command))];
 }
 
 /**
@@ -2588,7 +2664,7 @@ export function rebound(
 		(b) => b.command === command && triggerKey(b.trigger) === wanted,
 	);
 	if (at === -1) throw new Error(`${command} has no binding on ${wanted}`);
-	const moved = movedTrigger(from, to);
+	const moved = movedTrigger(from, to, commandById(command).padMoment);
 	const next = [...bindings];
 	next[at] = {
 		command,
@@ -2650,7 +2726,7 @@ export function rebound(
  * mismatched and only the capture knows the truth. The cost is that a caller
  * passing an inconsistent pair gets exactly what it asked for.
  */
-function movedTrigger(from: Trigger, to: Trigger): Trigger {
+function movedTrigger(from: Trigger, to: Trigger, moment?: PadMoment): Trigger {
 	if (!movable(from))
 		throw new RebindRefused(
 			"not-offered",
@@ -2709,7 +2785,7 @@ function movedTrigger(from: Trigger, to: Trigger): Trigger {
 			// The contexts are the **button's**, asked of `pad-bindings.ts`
 			// through the derivation the shipped rows came from — so a caller
 			// that hands over a set of its own gets the button's anyway.
-			const contexts = buttonContexts(to.button);
+			const contexts = buttonContexts(to.button, moment);
 			if (contexts === null)
 				throw new RebindRefused(
 					"live-nowhere",
@@ -2726,6 +2802,7 @@ function movedTrigger(from: Trigger, to: Trigger): Trigger {
 			);
 		case "mouse-button":
 		case "mouse-move":
+		case "mouse-wheel":
 			throw unstorable(
 				"no-capture-surface",
 				to,
