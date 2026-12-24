@@ -1,5 +1,5 @@
 import { withShipment } from "../src/missing-shipment-rows";
-import { incidentIdOf } from "./helpers/shipment-incident";
+import { incidentIdOf, countDown } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { changeCash } from "../src/commodity-pools";
@@ -164,8 +164,9 @@ for (const order of [
 		expect(report(envelope).lines.at(-1)).toContain("closed");
 		for (const item of items) expect(give(envelope, item)).toBe(envelope);
 		const later = advanceTo(envelope.world, LATE + 86_400);
-		const rows = reserveMissingShipment(later, record, roster).galaxies[0]
-			.missingShipments;
+		expect(reserveMissingShipment(later, record, roster)).toBe(later);
+		const rows = reserveMissingShipment(countDown(later), record, roster)
+			.galaxies[0].missingShipments;
 		expect(rows).toHaveLength(2);
 		expect(rows[0]).toEqual(rowOf(envelope));
 	});

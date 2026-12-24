@@ -20,6 +20,7 @@ const METHODS = [
 	"worldAtClock",
 	"shipmentLossAllowed",
 	"ensureTrafficActors",
+	"arriveShipmentSystem",
 	"clearTrafficPresentation",
 	"carrierCondition",
 	"occupiedAt",
@@ -58,6 +59,13 @@ const bindings = {
 	...vec3,
 	...worldState,
 	TrafficAuthority,
+	missingShipmentThread: (input: missingShipment.MissingShipmentInput) => ({
+		found: {
+			then: (arm: (s: missingShipment.MissingShipment | null) => void) =>
+				arm(missingShipment.selectMissingShipment(input)),
+		},
+		close() {},
+	}),
 	EMPTY_BERTHS: new Set<string>(),
 };
 const prototype = gameMethods(METHODS, bindings);
@@ -75,6 +83,7 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 		dockingStates: new Map(),
 		playerLaneRequests: new Map(),
 		launchHold: null,
+		shipmentSelection: null,
 		trafficEngagements: new Map(),
 		trafficContacts: new Map(),
 		markerLabels: { reset() {} },

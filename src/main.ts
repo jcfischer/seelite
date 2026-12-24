@@ -84,6 +84,7 @@ import {
 	stepMissile,
 } from "./missiles";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
+import { missingShipmentThread } from "./missing-shipment-thread";
 import {
 	investigateShipment,
 	type ShipmentInvestigationInput,
@@ -1416,7 +1417,9 @@ import {
 	observeSystemRelay,
 	type Provenance,
 	readKnowledge,
-	reserveMissingShipment,
+	armMissingShipment,
+	departShipmentSystem,
+	shipmentSearch,
 	type ShipmentLossGuard,
 	setDepositRow,
 	shortageDueAtS,
@@ -7642,12 +7645,14 @@ class Game {
 
 	private advanceShipmentClock() {
 		const now = this.world.gameTime;
-		const due = this.commerceWorld.galaxies.some(({ missingShipments }) =>
-			missingShipments.some((row) => {
-				if (row.phase === "scheduled") return row.binding.lossAtS <= now;
-				if (advanceIncident(row, now) !== row) return true;
-				return shortagePending(row) && shortageDueAtS(row.binding) <= now;
-			}),
+		const due = this.commerceWorld.galaxies.some(
+			({ missingShipments, freedShortages }) =>
+				freedShortages?.some((o) => shortageDueAtS(o.binding) <= now) ||
+				missingShipments.some((row) => {
+					if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+					if (advanceIncident(row, now) !== row) return true;
+					return shortagePending(row) && shortageDueAtS(row.binding) <= now;
+				}),
 		);
 		if (due) this.adoptWorld(this.worldAtClock());
 	}
@@ -7839,18 +7844,37 @@ class Game {
 		return leads;
 	}
 
+	shipmentSelection: ReturnType<typeof missingShipmentThread> | null = null;
+
+	private arriveShipmentSystem() {
+		this.shipmentSelection?.close();
+		this.shipmentSelection = null;
+		const record = this.world.system.record;
+		this.adoptWorld(
+			departShipmentSystem(this.worldAtClock(), record.galaxy, record.index),
+		);
+		const search = shipmentSearch(
+			this.commerceWorld,
+			record,
+			this.trafficActors,
+		);
+		if (!search) return;
+		const selection = missingShipmentThread(search);
+		this.shipmentSelection = selection;
+		void selection.found.then((shipment) => {
+			if (this.shipmentSelection !== selection) return;
+			this.shipmentSelection = null;
+			if (this.world.system.record !== record) return;
+			this.adoptWorld(
+				armMissingShipment(this.worldAtClock(), search, shipment),
+			);
+		});
+	}
+
 	private ensureTrafficActors() {
 		if (this.trafficSystemIndex === this.world.system.record.index) return;
 		this.clearTrafficPresentation();
-		this.traffic.enter((homes) =>
-			this.adoptWorld(
-				reserveMissingShipment(
-					this.worldAtClock(),
-					this.world.system.record,
-					homes,
-				),
-			),
-		);
+		this.traffic.enter(() => this.arriveShipmentSystem());
 	}
 
 	/** Advance generated Traffic authority at the simulation boundary. */
