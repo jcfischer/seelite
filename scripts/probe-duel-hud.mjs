@@ -36,7 +36,7 @@ const { check, watch, exit } = tally();
 // under every duel-band cell; a plate that changed it would be a shrunk band.
 const VIEWPORTS = [
 	{ name: "desktop", width: 900, height: 620, floorScale: 1 },
-	{ name: "narrow", width: 390, height: 780, floorScale: 0.72 },
+	// No narrow arm: at 390x780 the Courier deck's side displays sit off screen, and the principal dropped narrow Courier checks: https://github.com/jcfischer/seelite/issues/1582
 ];
 
 const installHelpers = () => {
