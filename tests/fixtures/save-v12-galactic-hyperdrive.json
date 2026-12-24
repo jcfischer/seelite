@@ -1,0 +1,196 @@
+{
+	"saveSchemaVersion": 12,
+	"world": {
+		"worldSchemaVersion": 3,
+		"worldGeneratorVersion": 10,
+		"seed": 6218014,
+		"gameTime": 180,
+		"galaxies": [
+			{
+				"galaxyIndex": 0,
+				"deathWreck": {
+					"instanceOrdinal": 0,
+					"lostAt": 180,
+					"containers": {
+						"0": {
+							"kind": "fitting",
+							"id": "Galactic Hyperdrive",
+							"amount": 1,
+							"left": 1,
+							"unit": "t"
+						},
+						"1": {
+							"kind": "fitting",
+							"id": "Galactic Hyperdrive",
+							"amount": 1,
+							"left": 1,
+							"unit": "t"
+						}
+					},
+					"key": "3:commander-wreck",
+					"hull": "courier",
+					"bodyId": "star",
+					"offset": {
+						"x": 0,
+						"y": 0,
+						"z": 0
+					}
+				},
+				"objective": {},
+				"episodes": {},
+				"knowledge": {
+					"3:commander-wreck": {
+						"observedInstanceOrdinal": 0,
+						"observedCondition": "destroyed",
+						"observedAt": 180,
+						"source": "own loss"
+					}
+				},
+				"deficits": {},
+				"visited": [3],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			},
+			{
+				"galaxyIndex": 1,
+				"objective": {},
+				"episodes": {},
+				"knowledge": {},
+				"deficits": {},
+				"visited": [],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			},
+			{
+				"galaxyIndex": 2,
+				"objective": {},
+				"episodes": {},
+				"knowledge": {},
+				"deficits": {},
+				"visited": [],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			},
+			{
+				"galaxyIndex": 3,
+				"objective": {},
+				"episodes": {},
+				"knowledge": {},
+				"deficits": {},
+				"visited": [],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			},
+			{
+				"galaxyIndex": 4,
+				"objective": {},
+				"episodes": {},
+				"knowledge": {},
+				"deficits": {},
+				"visited": [],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			},
+			{
+				"galaxyIndex": 5,
+				"objective": {},
+				"episodes": {},
+				"knowledge": {},
+				"deficits": {},
+				"visited": [],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			},
+			{
+				"galaxyIndex": 6,
+				"objective": {},
+				"episodes": {},
+				"knowledge": {},
+				"deficits": {},
+				"visited": [],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			},
+			{
+				"galaxyIndex": 7,
+				"objective": {},
+				"episodes": {},
+				"knowledge": {},
+				"deficits": {},
+				"visited": [],
+				"legalStatus": {
+					"heat": 0,
+					"updatedAt": 0
+				}
+			}
+		],
+		"integrity": 2952770496
+	},
+	"commander": {
+		"sweepReadings": [],
+		"requests": {
+			"byId": {},
+			"leadsById": {},
+			"entrustedByLotId": {},
+			"trackedRequestId": null
+		},
+		"state": {
+			"credits": 1234,
+			"cargo": {},
+			"ownedEquipment": ["Fuel Scoops", "Galactic Hyperdrive"],
+			"recoveredFittings": [
+				{
+					"id": "Galactic Hyperdrive",
+					"tonnes": 1
+				}
+			],
+			"fuelLy": 7,
+			"hull": "courier"
+		},
+		"galaxyIndex": 0,
+		"systemIndex": 3,
+		"dockedAt": null,
+		"chargeAu": 0,
+		"permadeath": false,
+		"firstDay": "free",
+		"ladders": {
+			"banked": {
+				"combat": 0,
+				"trade": 0,
+				"exploration": 0
+			},
+			"visited": {
+				"0": {
+					"systems": [0],
+					"stations": []
+				}
+			},
+			"basis": {},
+			"playedS": 0,
+			"capstoneAt": null
+		},
+		"flight": {
+			"pos": [0, 0, 0],
+			"vel": [0, 0, 0],
+			"orientation": [0, 0, 0, 1],
+			"regime": "normal",
+			"throttle": 0,
+			"rates": [0, 0, 0]
+		}
+	},
+	"integrity": 2249893826
+}

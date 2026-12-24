@@ -1071,9 +1071,8 @@ now, but their berths are closed to every pilot until the outpost has a market
 
 **Per galaxy means the four reset on entering a new one**, and that is a choice
 rather than a consequence of where the bits live. Eight galaxies is eight sets of
-four first-times, which sounds like the tax E4 exists to avoid — but a galactic
-hyperdrive jump is the game's largest discontinuity, the stations on the far side
-are a different set, and `persistent-world-state.md` §7 makes the envelope
+four first-times, which sounds like the tax E4 exists to avoid — but the stations
+of another galaxy are a different set, nothing crosses between galaxies (#1579), and `persistent-world-state.md` §7 makes the envelope
 per-galaxy anyway, so a global flag would be the special case needing an
 argument. A new game resets them with everything else.
 

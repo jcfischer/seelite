@@ -122,7 +122,7 @@ import {
 	type CommodityUnit,
 	commodity,
 	decayDeficit,
-	EQUIPMENT,
+	SAVED_EQUIPMENT,
 	ESCAPE_POD,
 } from "./market";
 import { RAIDER_HULL_ID, raiderSlots } from "./raider-slots";
@@ -3461,7 +3461,7 @@ const DEATH_GOOD_IDS: ReadonlySet<string> = new Set(
 	CARGO_COMMODITIES.map((c) => c.name),
 );
 const DEATH_FITTING_IDS: ReadonlySet<string> = new Set(
-	EQUIPMENT.filter((e) => e.name !== ESCAPE_POD).map((e) => e.name),
+	SAVED_EQUIPMENT.filter((e) => e.name !== ESCAPE_POD).map((e) => e.name),
 );
 const CONTAINER_IDS = {
 	derelict: { good: DERELICT_GOOD_IDS, fitting: DERELICT_FITTING_IDS },

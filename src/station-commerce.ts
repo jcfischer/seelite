@@ -65,6 +65,7 @@ import {
 	type MarketStation,
 	type QuoteFn,
 	EQUIPMENT,
+	SAVED_EQUIPMENT,
 	commodity,
 	listsCommodity,
 	marketQuote,
@@ -318,6 +319,7 @@ export type CommerceRefusal =
 	| "equipment-unavailable"
 	| "equipment-owned"
 	| "equipment-locked"
+	| "one-per-ship"
 	| "invalid-quantity"
 	| "unknown-commodity"
 	| "commodity-unavailable"
@@ -370,6 +372,13 @@ const rejected = (
 	deficits: input.deficits,
 });
 
+const longRangeTankInHold = (
+	commander: CommanderState,
+	kind: string,
+): boolean =>
+	kind === "long-range-tank" &&
+	(commander.recoveredFittings?.some((item) => item.module === kind) ?? false);
+
 /** One fit operation for both purchases and fittings carried aboard. */
 function fitModuleAt(
 	input: ConsoleInput,
@@ -383,6 +392,11 @@ function fitModuleAt(
 			? module.module === "power-plant" && module.size <= spec.plantSize
 			: !!slot && moduleFits(module, slot);
 	if (!fits) return rejected(input, "module-slot");
+	if (
+		module.module === "long-range-tank" &&
+		fitted(input.commander.loadout, module.module)
+	)
+		return rejected(input, "one-per-ship");
 	const previous = input.commander.loadout[slotKey];
 	const commander: CommanderState = {
 		...input.commander,
@@ -564,6 +578,8 @@ function stationTransaction(
 		};
 		if (moduleLocked(module, input.rungs))
 			return rejected(input, "equipment-locked");
+		if (longRangeTankInHold(input.commander, module.module))
+			return rejected(input, "one-per-ship");
 		const damage = damagedPurchase(input, purchaseService(module.module));
 		if (damage) return damage;
 		if (accountOf(input.commander).cash < money.fromNumber(row.priceCr))
@@ -690,7 +706,7 @@ function stationTransaction(
 		const item = Number.isInteger(action.index)
 			? input.commander.recoveredFittings?.[action.index]
 			: undefined;
-		const entry = item && EQUIPMENT.find((e) => e.name === item.id);
+		const entry = item && SAVED_EQUIPMENT.find((e) => e.name === item.id);
 		if (!item || (!entry && !item.module))
 			return rejected(input, "equipment-unavailable");
 		if (action.type === "fit-recovered" && action.slot !== undefined) {
@@ -779,6 +795,8 @@ function stationTransaction(
 		)
 			return rejected(input, "equipment-owned");
 		if (entry.locked) return rejected(input, "equipment-locked");
+		if (longRangeTankInHold(input.commander, LEGACY_MODULES[entry.name]))
+			return rejected(input, "one-per-ship");
 		const damage = damagedPurchase(
 			input,
 			purchaseService(LEGACY_MODULES[entry.name]),

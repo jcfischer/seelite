@@ -15,7 +15,7 @@ import {
 describe("module pricing proposal", () => {
 	test("covers the complete first catalogue, with every size and grade", () => {
 		const rows = deriveProposal().rows;
-		expect(new Set(rows.map((r) => r.kind)).size).toBe(18);
+		expect(new Set(rows.map((r) => r.kind)).size).toBe(19);
 		expect([...new Set(rows.map((r) => r.kind))].sort()).toEqual(
 			(
 				[
@@ -37,10 +37,11 @@ describe("module pricing proposal", () => {
 					"armour-plating",
 					"fuel-tank",
 					"power-plant",
+					"long-range-tank",
 				] satisfies ModuleKind[]
 			).sort(),
 		);
-		expect(rows.length).toBe(18 * 3 * 3);
+		expect(rows.length).toBe(18 * 3 * 3 + 1);
 		expect(
 			new Set(rows.map((r) => `${r.kind}/${r.size}/${r.grade}`)).size,
 		).toBe(rows.length);
@@ -55,7 +56,9 @@ describe("module pricing proposal", () => {
 		}
 	});
 	test("all three grades are Pareto choices at each kind and size", () => {
-		const rows = deriveProposal().rows;
+		const rows = deriveProposal().rows.filter(
+			(r) => r.kind !== "long-range-tank",
+		);
 		for (const e of rows.filter((r) => r.grade === "E")) {
 			const peers = rows.filter((r) => r.kind === e.kind && r.size === e.size);
 			const d = peers.find((r) => r.grade === "D")!;

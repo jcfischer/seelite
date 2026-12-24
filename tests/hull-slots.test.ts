@@ -39,6 +39,7 @@ import {
 	EQUIPMENT,
 	ESCAPE_POD,
 	LONG_RANGE_SCANNER,
+	LONG_RANGE_TANK,
 	SCAN_MODULE,
 } from "../src/market";
 
@@ -66,7 +67,8 @@ const TODAYS_KIT = {
 		"Extra Energy Unit": "power",
 	} as Record<string, InternalFamily>,
 	/** Ammunition (a rack is a new module), removed (D5), parked (D5). */
-	noSlot: ["Missile", "Energy Bomb", "Galactic Hyperdrive"],
+	noSlot: ["Missile", "Energy Bomb"],
+	addedAfterTheSlots: [LONG_RANGE_TANK],
 };
 
 /** Whether every family can be given its own internal slot (augmenting
@@ -210,6 +212,7 @@ describe("no pilot loses a fitting (#867 D14)", () => {
 			...TODAYS_KIT.utility,
 			...Object.keys(TODAYS_KIT.internal),
 			...TODAYS_KIT.noSlot,
+			...TODAYS_KIT.addedAfterTheSlots,
 		].sort();
 		expect(sorted).toEqual(EQUIPMENT.map((e) => e.name).sort());
 	});
