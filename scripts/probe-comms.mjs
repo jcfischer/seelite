@@ -706,7 +706,7 @@ try {
 				said: voice.said,
 				after: g.comms.screen(),
 				moment: g.padMoment(),
-				block: document.querySelector("#seelite-comms") !== null,
+				face: document.querySelector("#radio").checkVisibility(),
 			};
 			g.setFlownHull(flown);
 			await window.__frames(4);
@@ -722,7 +722,7 @@ try {
 			other.note === null &&
 			other.after === null &&
 			other.moment === "scripted" &&
-			!other.block &&
+			!other.face &&
 			other.clearance !== "none" &&
 			other.said.length === 1 &&
 			other.back,

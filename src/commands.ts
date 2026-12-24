@@ -204,7 +204,7 @@ export type Surface = (typeof SURFACES)[number];
 /**
  * When a pad press is live, for the buttons that change their job in open
  * flight (`docs/specs/communications.md` T33). `list` is open flight with a
- * reply list on the glass, and a press bound there wins over any other.
+ * reply list on the screen, and a press bound there wins over any other.
  */
 export type PadMoment = "scripted" | "flying" | "list";
 
@@ -365,7 +365,7 @@ const halfOf = (value: number): Half => (value > 0 ? "+" : "-");
  * asking the same function the game calls, in every context, so a console that
  * claims a seventh button moves its row here with no edit.
  */
-function padPresses(listOnGlass: boolean) {
+function padPresses(listOnScreen: boolean) {
 	const flight = new Map<PadButtonName, PadContext[]>();
 	type IntentKey = `${PanelIntent}${Half}`;
 	const intents = new Map<IntentKey, Map<PadButtonName, PadContext[]>>();
@@ -384,7 +384,7 @@ function padPresses(listOnGlass: boolean) {
 			const out = padIntents(
 				frame({ pressed: new Set([button]) }),
 				context,
-				listOnGlass,
+				listOnScreen,
 			);
 			if (out.buttons.includes(button))
 				flight.set(button, [...(flight.get(button) ?? []), context]);
@@ -1249,7 +1249,7 @@ const keyTrigger = (spec: KeySpec): Trigger => {
  * | `start` (Options) | docking computer |
  * | `select` (Create) | charge the Jump |
  * | d-pad ←/↑/→ | head-look port, forward, starboard |
- * | d-pad ↑/↓ | walk the reply list, while one is on the glass |
+ * | d-pad ↑/↓ | walk the reply list, while one is on the screen |
  *
  * **A list per button, because `up` genuinely reaches two commands.** `2` is
  * head-forward in the cockpit and the orbit reset in chase, which #369 D3
@@ -1258,7 +1258,7 @@ const keyTrigger = (spec: KeySpec): Trigger => {
  * view. A button that reached two commands in *one* view would be a collision,
  * and `defaultCollisions()` is red in CI for exactly that.
  *
- * With no list on the glass, d-pad ↓ is not a command: it hands the pad to the
+ * With no list on the screen, d-pad ↓ is not a command: it hands the pad to the
  * frame instrument and takes it back (`PadIntents.instrument`).
  * `x` (Square) is not either: it is the pulse laser's trigger, *held*, by the
  * principal's ruling (#324), and `fireButtons` derives that row. Flight assist
