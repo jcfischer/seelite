@@ -533,6 +533,32 @@ _Avoid_: Dockmaster, tutorial prompt
 A station's voice on the radio in flight: it answers each change of a docking clearance and welcomes an arrival. Spoken through the ship's radio in the **Natural voice** when the player has it, else the synthesised voice (#600); `src/comms.ts` owns what it says and when. Not **Station control**, which is the first day's voice on the docked console.
 _Avoid_: tower
 
+**Hail**:
+The pilot opening a **Conversation** with a selected ship or station by radio. `docs/specs/communications.md` §2 owns its range and what answers. Proposed by node #1573 and built by #1575.
+**Scope note, not an _Avoid_ line.** The struck carrier's hail (`hailText`, #396) keeps its name. It is a **Transmission**: a line to the pilot that expects no answer.
+
+**Call**:
+A ship, station or known person asking the pilot to talk. It waits a stated time and may be ignored at no cost. `docs/specs/communications.md` §2 owns it (#1573, built by #1575).
+_Avoid_: Incoming hail, message
+
+**Transmission**:
+A radio line that expects no answer: the struck carrier's hail, a relayed report, **Approach control**'s reply. `docs/specs/communications.md` T1 owns the difference from a **Call**.
+
+**Conversation**:
+What is said between the pilot and one other party, from the answer to a **Hail** or **Call** until it ends for a stated reason. One is open at a time, and the game keeps running. Its **Topics** are authored rows. `docs/specs/communications.md` owns it (#1573, built by #1574).
+_Avoid_: Dialogue tree, chat
+
+**Topic**:
+One thing the pilot can say in a **Conversation**, with its answer, the condition for offering it and at most one effect. On screen it is a reply. `docs/specs/communications.md` §3 owns its shape.
+
+**Remembered person**:
+A named person or a station whose dealings with the pilot are saved. There is one row for each, and `src/incident-memory.ts` is its only owner. An ordinary pilot is never one. `docs/specs/communications.md` §5 owns the rules (#1573, built by #1578).
+_Avoid_: Contact (that is a **Display contact**; the field `contacts` in `IncidentMemory` keeps its name)
+
+**Events**:
+The second view of the Comms page, which takes over the Communications log's lines when #1576 ships. Until then, entries here that name the Communications log describe the game. `docs/specs/communications.md` T44 owns what it holds.
+_Avoid_: Log (on the Courier that key opens the **Journal**)
+
 **Natural voice**:
 The speech model the game can speak with, run in the player's browser and downloaded from the site when the player says yes (#604): Kokoro-82M through onnxruntime-web. The settings row Voice holds the answer, and the synthesised voice speaks whenever it is not ready. `src/neural-voice.ts` owns it; the map's Constraints carry the ruling that makes it the one trained asset.
 _Avoid_: neural voice (in player-facing text), TTS
