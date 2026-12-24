@@ -1,36 +1,38 @@
-import { findShipment } from "./missing-shipment-rows";
-import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { type ArcPlay, arcsOnDock } from "./arc-play";
-import { restoreMissingShipmentCustody } from "./missing-shipment-state";
-import { scoopShipmentItem } from "./missing-shipment-pickup";
+import {
+	accountOf,
+	CommodityAccountingError,
+	changeCash,
+	migrateAccount,
+	nativeGrams,
+	projectBasis,
+	remove,
+	removeMass,
+	withAccount,
+} from "./commodity-pools";
+import { ExactAmountError, mass, massFromNative } from "./exact-amount";
+import { ladderFromAccount } from "./ladder";
+import {
+	carriedModule,
+	equipmentNames,
+	type FittedModule,
+	type Loadout,
+	stockLoadout,
+	withoutModule,
+} from "./loadout";
 import {
 	type ShipmentTransfer,
 	shipmentHandedOver,
 	shipmentTransferRefusal,
 } from "./missing-shipment-handoff";
-import { isPassageStep, passageMessage } from "./survivor-passage";
+import { custodyTonnesAboard } from "./missing-shipment-hold";
+import { scoopShipmentItem } from "./missing-shipment-pickup";
+import { findShipment } from "./missing-shipment-rows";
+import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
-import { ExactAmountError, mass, massFromNative } from "./exact-amount";
-import { ladderFromAccount } from "./ladder";
-import {
-	CommodityAccountingError,
-	accountOf,
-	withAccount,
-	migrateAccount,
-	changeCash,
-	remove,
-	removeMass,
-	nativeGrams,
-	projectBasis,
-} from "./commodity-pools";
-import {
-	carriedModule,
-	equipmentNames,
-	stockLoadout,
-	withoutModule,
-	type FittedModule,
-	type Loadout,
-} from "./loadout";
+import { reconcileRescueBerths } from "./rescue-berth";
+import { isPassageStep, passageMessage } from "./survivor-passage";
+
 /**
  * What a pilot's act does to their **Holdings** (#626, #627): the commander,
  * the Requests journal, the ladder record and its pending credit — and the
@@ -59,22 +61,32 @@ import {
  * acted-on offer rather than the board.
  */
 
-import { scoopWreckContainer } from "./derelict-salvage";
-import {
-	refreshSalvageRequests,
-	repriceSalvageOffer,
-	type SalvagePosting,
-} from "./salvage-jobs";
-import { matchesSalvageItem } from "./jobs";
-import { identifyDerelicts } from "./long-range-scanner";
-import type { System } from "./sim";
-import type { Vec3 } from "./vec3";
 import type { CarrierKey } from "./carrier-key";
 import { type DeathCause, ejectSurvivors } from "./death-cost";
 import { deathWreckRow } from "./death-wreck";
-import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
+import { recordTrade } from "./deficits";
+import { scoopWreckContainer } from "./derelict-salvage";
 import { HULL_SPECS, type HullId, PLAYER_BASELINE_HULL } from "./hull";
+import { matchesSalvageItem } from "./jobs";
 import { killCredit } from "./kill-credit";
+import {
+	bankOnDock,
+	basisAfterScoop,
+	emptyPending,
+	type LadderRecord,
+	ladderAfterDeath,
+	ladderAfterHullSale,
+	ladderAfterMarket,
+	ladderAfterSettlement,
+	type PendingCredit,
+	pendingArrival,
+	pendingKill,
+	pendingKind,
+	withCapstone,
+} from "./ladder";
+import type { Standing } from "./legal";
+import { identifyDerelicts } from "./long-range-scanner";
+import { commodity, ESCAPE_POD } from "./market";
 import {
 	awardRaiderKill,
 	bankRaiderCash,
@@ -83,24 +95,6 @@ import {
 	raiderKillPayCr,
 } from "./raider-cash";
 import { RAIDER_HULL_ID } from "./raider-slots";
-import {
-	type LadderRecord,
-	type PendingCredit,
-	bankOnDock,
-	basisAfterScoop,
-	emptyPending,
-	ladderAfterDeath,
-	ladderAfterHullSale,
-	ladderAfterMarket,
-	ladderAfterSettlement,
-	pendingArrival,
-	pendingKill,
-	pendingKind,
-	withCapstone,
-} from "./ladder";
-import { recordTrade } from "./deficits";
-import { commodity, ESCAPE_POD } from "./market";
-import type { Standing } from "./legal";
 import { PLAYER_KILL, type ScoopGear } from "./raider-wreck";
 import {
 	type RequestOffer,
@@ -113,24 +107,32 @@ import {
 	salvageLot,
 } from "./requests";
 import {
+	refreshSalvageRequests,
+	repriceSalvageOffer,
+	type SalvagePosting,
+} from "./salvage-jobs";
+import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
+import type { System } from "./sim";
+import {
 	type CommanderState,
+	commanderHold,
+	commanderJumpRangeLy,
+	newCommander,
 	type StationAction,
 	type StationCommerceResult,
-	commanderHold,
-	newCommander,
 	scoopCargo,
-	commanderJumpRangeLy,
 } from "./station-commerce";
+import type { Vec3 } from "./vec3";
 import {
-	type TransitionEvent,
-	type WorldState,
 	applyTransition,
 	effectiveCarrier,
 	effectiveDerelict,
 	scoopDerelict,
 	setDeficits,
-	withDeathWreck,
+	type TransitionEvent,
 	visit,
+	type WorldState,
+	withDeathWreck,
 } from "./world-state";
 
 /**
@@ -283,14 +285,17 @@ export const holdingsAfterDeath = (
 	checkpointWorld?: WorldState,
 ): SaveEnvelope => ({
 	commander: commanderAfterDeath(dock, dying.commander, cause),
-	world: restoreMissingShipmentCustody(
-		withDeathWreck(
-			dying.world,
-			dying.commander.galaxyIndex,
-			deathWreckRow(dying.world, dying.commander, cause, frameId),
-			dying.world.gameTime,
+	world: reconcileRescueBerths(
+		restoreMissingShipmentCustody(
+			withDeathWreck(
+				dying.world,
+				dying.commander.galaxyIndex,
+				deathWreckRow(dying.world, dying.commander, cause, frameId),
+				dying.world.gameTime,
+			),
+			checkpointWorld,
 		),
-		checkpointWorld,
+		commanderAfterDeath(dock, dying.commander, cause).state.loadout,
 	),
 });
 
@@ -571,6 +576,7 @@ function handOver(
 	const pilot = {
 		freeT: hold.capacityT - hold.usedT,
 		jumpRangeLy: commanderJumpRangeLy(holdings.commander),
+		loadout: holdings.commander.loadout,
 	};
 	const moved = shipmentHandedOver(world, transfer, at, hold.capacityT, pilot);
 	if (moved === world)

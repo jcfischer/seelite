@@ -1,14 +1,20 @@
+import { carrierKey } from "./carrier-key";
+import { readDeficit, recordTrade } from "./deficits";
+import { incidentMemoryLines } from "./incident-memory";
+import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
+import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import {
 	findShipment,
 	memoryIncidentId,
 	withShipment,
 } from "./missing-shipment-rows";
-import { incidentMemoryLines } from "./incident-memory";
-import { carrierKey } from "./carrier-key";
-import { readDeficit, recordTrade } from "./deficits";
-import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
-import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import { type MissingShipmentRow } from "./missing-shipment-state";
+import {
+	BERTH_STEPS,
+	type BerthStep,
+	freeRescueBerth,
+	isBerthStep,
+} from "./rescue-berth";
 import type { SaveCommitOutcome } from "./save-store";
 import {
 	type ShipmentPort,
@@ -20,10 +26,10 @@ import {
 	isPassageStep,
 	PASSAGE_CHOICES,
 	type PassagePilot,
+	type PassageStep,
 	passageLines,
 	passageRefusal,
 	passageTaken,
-	type PassageStep,
 } from "./survivor-passage";
 import type { WorldState } from "./world-state";
 
@@ -31,7 +37,7 @@ export type { ShipmentPort } from "./shipment-port";
 export { shipmentPortRefusal } from "./shipment-port";
 
 export type ShipmentItem = (typeof SHIPMENT_ITEM_KEYS)[number];
-export type ShipmentStep = ShipmentItem | PassageStep;
+export type ShipmentStep = ShipmentItem | PassageStep | BerthStep;
 
 export interface ShipmentTransfer {
 	galaxy: number;
@@ -65,6 +71,20 @@ export function shipmentTransferRefusal(
 	at: number,
 	pilot?: PassagePilot,
 ): string | null {
+	if (isBerthStep(item)) {
+		const pod = findShipment(world.galaxies[galaxy], incidentId)?.items.pod;
+		if (pod?.state !== "held") return "No survivor is aboard.";
+		if (item === "berth-board") {
+			if (pod.berth) return "Survivor already in a berth.";
+			return freeRescueBerth(world, pilot?.loadout)
+				? null
+				: "No free rescue berth fitted.";
+		}
+		if (!pod.berth) return "Survivor already in a sealed pod.";
+		return pilot && pilot.freeT >= 1
+			? null
+			: "Hold full: sealed pod needs 1 t.";
+	}
 	if (isPassageStep(item))
 		return passageRefusal(world, { galaxy, incidentId, item, port }, at, pilot);
 	const row = findShipment(world.galaxies[galaxy], incidentId);
@@ -245,10 +265,21 @@ export function shipmentHandedOver(
 	if (isPassageStep(item))
 		return passageTaken(world, { galaxy, incidentId, item, port }, at);
 	const row = findShipment(world.galaxies[galaxy], incidentId)!;
+	if (isBerthStep(item)) {
+		const pod = { ...row.items.pod };
+		delete pod.berth;
+		if (item === "berth-board")
+			pod.berth = freeRescueBerth(world, pilot?.loadout)!;
+		return withShipment(world, galaxy, {
+			...row,
+			items: { ...row.items, pod },
+		});
+	}
 	const items = {
 		...row.items,
 		[item]: { ...row.items[item], state: "handed-over" as const },
 	};
+	if (item === "pod") delete items.pod.berth;
 	const done = SHIPMENT_ITEM_KEYS.every(
 		(key) => items[key].state === "handed-over",
 	);
@@ -271,12 +302,18 @@ export function shipmentHandedOver(
 		: moved;
 }
 
-const STEPS = [...SHIPMENT_ITEM_KEYS, ...PASSAGE_CHOICES] as const;
+const STEPS = [
+	...SHIPMENT_ITEM_KEYS,
+	...PASSAGE_CHOICES,
+	...BERTH_STEPS,
+] as const;
 
 const BUTTONS: Record<(typeof STEPS)[number], (good: string) => string> = {
 	"passage-accept": () => "Offer passage home",
 	"passage-decline": () => "Decline passage",
 	"passage-end": () => "End passage here",
+	"berth-board": () => "Transfer to rescue berth",
+	"berth-pod": () => "Return to sealed pod",
 	pod: () => "Transfer survivor",
 	cargo: (good) => `Return claimed ${good}`,
 	recorder: () => "Submit flight recorder",
@@ -297,7 +334,7 @@ function itemLine(
 	if (item === "pod") {
 		const name = row.items.pod.name;
 		if (state === "held")
-			return `${name} is aboard in a sealed pod. Dock at a lawful, operational station to land them.`;
+			return `${name} is aboard in ${row.items.pod.berth ? "a rescue berth" : "a sealed pod"}. Dock at a lawful, operational station to land them.`;
 		const at = row.rescue;
 		const station =
 			at && stationAt(world.seed, at.galaxy, at.system, at.stationId).station;
@@ -348,22 +385,34 @@ export function shipmentHandoffs(
 						? "All three are handled. The incident is closed."
 						: "The incident is closed.",
 				);
-			const actions = port
-				? STEPS.filter(
-						(item) =>
-							!shipmentTransferRefusal(
-								world,
-								{ galaxy, incidentId, item, port },
-								at,
-								pilot,
-							),
-					).map((item) => ({
-						item,
-						galaxy,
-						incidentId,
-						label: BUTTONS[item](b.good),
-					}))
-				: [];
+			const actions =
+				port || pilot
+					? STEPS.filter(
+							(item) =>
+								(!!port || isBerthStep(item)) &&
+								!shipmentTransferRefusal(
+									world,
+									{
+										galaxy,
+										incidentId,
+										item,
+										port: port ?? {
+											galaxy,
+											system: b.system,
+											stationId: "",
+											hostile: false,
+										},
+									},
+									at,
+									pilot,
+								),
+						).map((item) => ({
+							item,
+							galaxy,
+							incidentId,
+							label: BUTTONS[item](b.good),
+						}))
+					: [];
 			return [{ incidentId, lines, actions }];
 		}),
 	);

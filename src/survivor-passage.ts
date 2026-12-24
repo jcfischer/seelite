@@ -1,4 +1,3 @@
-import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { carrierKey } from "./carrier-key";
 import { generateGalaxy } from "./galaxy";
 import { planRoute } from "./galaxy-route";
@@ -8,7 +7,9 @@ import {
 	PASSAGE_PROMISE,
 	passageOpen,
 } from "./incident-time";
+import type { Loadout } from "./loadout";
 import { pendingPassage, SHIPMENT_ITEM_TONNES } from "./missing-shipment-hold";
+import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import {
 	type ShipmentPort,
@@ -30,6 +31,7 @@ export const isPassageStep = (step: string): step is PassageStep =>
 
 /** What the ship can do for a passenger. */
 export interface PassagePilot {
+	loadout?: Loadout;
 	freeT: number;
 	jumpRangeLy: number;
 }

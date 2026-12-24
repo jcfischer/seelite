@@ -2,6 +2,9 @@
  * live cockpit. Arithmetic and save-version rejection are headless tests.
  * default-layout probe (#381 D11): Enter activates the focused slot. */
 import { mkdirSync } from "node:fs";
+import { gameUrl } from "./lib/game-url.mjs";
+import { probeRescueBerth } from "./lib/probe-rescue-berth.mjs";
+import { installViewFraming } from "./lib/view-placement.mjs";
 import {
 	bootedGame,
 	guardedOrigin,
@@ -9,8 +12,7 @@ import {
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
-import { installViewFraming } from "./lib/view-placement.mjs";
-import { gameUrl } from "./lib/game-url.mjs";
+
 const origin = process.env.PROBE_ORIGIN ?? "http://localhost:5173";
 const out = process.env.OUTFITTING_EVIDENCE ?? "view-set/outfitting-869";
 mkdirSync(out, { recursive: true });
@@ -487,6 +489,7 @@ try {
 			bank.flown.regen === bank.flown.want.regenPerS,
 	);
 	check("no browser errors", errors.length === 0);
+	await probeRescueBerth(browser, origin, check);
 } finally {
 	await browser.close();
 }

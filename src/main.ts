@@ -38,6 +38,7 @@ import {
 } from "./flight-leg";
 import { fitExterior } from "./hardpoint-exterior";
 import { registerFittingPreview } from "./hardpoint-preview";
+import { advanceIncident } from "./incident-time";
 import {
 	INTERIOR_SLICE_MS,
 	nextInteriorFrame,
@@ -46,6 +47,13 @@ import {
 import type { InteriorLods } from "./interior-lod";
 import { fittedDps } from "./kill-credit";
 import type { Ladder } from "./ladder";
+import {
+	drawEnemyBeam,
+	drawLaserImpact,
+	drawTracerSegments,
+	type TracerSegment,
+} from "./laser-canvas";
+import { laserPhase } from "./laser-look";
 import {
 	glassTracerIndices,
 	groupLaserRates,
@@ -75,13 +83,6 @@ import {
 	type MinerFaceState,
 	minerFaceRows,
 } from "./miner-faces";
-import {
-	drawEnemyBeam,
-	drawLaserImpact,
-	drawTracerSegments,
-	type TracerSegment,
-} from "./laser-canvas";
-import { laserPhase } from "./laser-look";
 import { impactRadiusPx, mountBeamStrokes } from "./mining-beam";
 import { oreCapacityLabel } from "./mining-capacity";
 import { MissileCombat, missileVisible } from "./missile-combat";
@@ -94,12 +95,11 @@ import {
 	stepMissile,
 } from "./missiles";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
-import { advanceIncident } from "./incident-time";
 import {
 	investigateShipment,
 	type ShipmentInvestigationInput,
-	shipmentReports,
 	type ShipmentReport,
+	shipmentReports,
 	type VisitedShipmentQuote,
 } from "./missing-shipment-careers";
 import {
@@ -111,14 +111,17 @@ import {
 import {
 	quoteShipmentClaim,
 	ShipmentHandoverQueue,
-	type ShipmentStep,
 	type ShipmentPort,
+	type ShipmentStep,
 	type ShipmentTransfer,
 	shipmentHandoffs,
 } from "./missing-shipment-handoff";
-import { custodyTonnesAboard } from "./missing-shipment-hold";
+import {
+	custodyMassAboard,
+	custodyTonnesAboard,
+	occupiedRescueBerths,
+} from "./missing-shipment-hold";
 import { openShipmentIn } from "./missing-shipment-rows";
-import type { PassagePilot } from "./survivor-passage";
 import {
 	missingShipmentReading,
 	missingShipmentWreck,
@@ -226,12 +229,13 @@ import {
 } from "./rock-target";
 import { cockpitDrillView, cockpitHullSource } from "./ship-mesh";
 import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
-import { StationCommits } from "./station-commit";
 import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
 } from "./station-commerce";
+import { StationCommits } from "./station-commit";
 import { refreshStationInteriorKitAsync } from "./station-interior-mesh";
+import type { PassagePilot } from "./survivor-passage";
 import {
 	bootModelIds,
 	systemModelIds,
@@ -712,6 +716,16 @@ import {
 	stepGimbal,
 } from "./gimbal";
 import {
+	bodyMarks,
+	cargoMarks,
+	FLOOR_TONE_FILL,
+	type GlassView,
+	MARK_FONT,
+	paintBodyMarks,
+	paintCargoMarks,
+	placeOnGlass,
+} from "./glass-marks";
+import {
 	drawGlassNotice,
 	drawStruckRim,
 	fromGlassPorts,
@@ -734,16 +748,6 @@ import {
 	prograde,
 	projectDirection,
 } from "./hud";
-import {
-	FLOOR_TONE_FILL,
-	type GlassView,
-	MARK_FONT,
-	bodyMarks,
-	cargoMarks,
-	paintBodyMarks,
-	paintCargoMarks,
-	placeOnGlass,
-} from "./glass-marks";
 import {
 	HULL_IDS,
 	HULL_SPECS,
@@ -1425,8 +1429,8 @@ import {
 	transactAtStation,
 } from "./station-commerce";
 import {
-	marketDisplayChanged,
 	COMMIT_PENDING_SENTENCE,
+	marketDisplayChanged,
 	refusalSentence,
 	requestCommitRefusal,
 	type StationConsoleTab,
@@ -2925,7 +2929,7 @@ class Game {
 		return flownMassT(
 			this.flownHull,
 			this.commander,
-			custodyTonnesAboard(this.requests, this.commerceWorld),
+			custodyMassAboard(this.requests, this.commerceWorld),
 		);
 	}
 
@@ -3132,7 +3136,7 @@ class Game {
 	private holdBidsCache: HoldBids = null;
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
-	private stationServicesKey = "";
+	private stationConsoleAvailabilityKey = "";
 	private readonly stationCommits = new StationCommits({
 		saveStore: () => this.saveStore,
 		docked: () => this.commanderRecord().dockedAt !== null,
@@ -21189,6 +21193,7 @@ class Game {
 
 	private passagePilot(): PassagePilot {
 		return {
+			loadout: this.commander.loadout,
 			freeT: holdSummary(this.commander, this.requests, this.commerceWorld)
 				.freeT,
 			jumpRangeLy: this.jumpRangeLy,
@@ -21207,11 +21212,15 @@ class Game {
 		}
 		if (action.startsWith("handoff-")) {
 			const item = action.slice("handoff-".length) as ShipmentStep;
-			const port = this.shipmentPort();
-			if (!port) return false;
+			const port = this.shipmentPort() ?? {
+				galaxy: this.commanderRecord().galaxyIndex,
+				system: this.world.system.record.index,
+				stationId: "",
+				hostile: false,
+			};
 			const offered = shipmentHandoffs(
 				this.commerceWorld,
-				port,
+				this.shipmentPort(),
 				this.world.gameTime,
 				this.passagePilot(),
 			)
@@ -21341,11 +21350,9 @@ class Game {
 		const { station, market, envelope, stationKey, economy, gameTimeMin } =
 			context;
 		const services = this.consoleInput(context).services;
-		const serviceKey = services
-			? `${stationKey}|${JSON.stringify(services)}`
-			: "";
-		if (this.stationServicesKey !== serviceKey) {
-			this.stationServicesKey = serviceKey;
+		const serviceKey = `${stationKey}|${JSON.stringify(services)}|${this.stationCommits.pending}`;
+		if (this.stationConsoleAvailabilityKey !== serviceKey) {
+			this.stationConsoleAvailabilityKey = serviceKey;
 			this.stationConsoleRevision++;
 		}
 		const serviceStatus = stationServiceStatus(
@@ -22667,6 +22674,7 @@ class Game {
 	): ConsoleInput {
 		return {
 			commander: this.commander,
+			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
 			station: context.market,
 			stationKey: context.stationKey,
