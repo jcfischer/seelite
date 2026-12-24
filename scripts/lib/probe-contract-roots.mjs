@@ -172,6 +172,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-survey.mjs": [
 		"scripts/probe-mining-survey.mjs",
+		"src/glass-marks.ts",
 		"src/rock-survey.ts",
 		"src/rock-extraction.ts",
 		"src/rock-target.ts",
@@ -366,6 +367,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-display-contacts.mjs": [
 		"scripts/probe-display-contacts.mjs",
+		"src/glass-marks.ts",
 		"src/display-contact.ts",
 		"src/scanner-view.ts",
 	],
@@ -393,7 +395,11 @@ const OWNERS = Object.freeze({
 		"scripts/probe-fire-groups.mjs",
 		"src/fire-group.ts",
 	],
-	"probe-duel-hud.mjs": ["scripts/probe-duel-hud.mjs", "src/duel-hud.ts"],
+	"probe-duel-hud.mjs": [
+		"scripts/probe-duel-hud.mjs",
+		"src/duel-hud.ts",
+		"src/glass-marks.ts",
+	],
 	"probe-eject.mjs": [
 		"scripts/probe-eject.mjs",
 		"src/eject-control.ts",
@@ -457,7 +463,11 @@ const OWNERS = Object.freeze({
 		"src/planet-approach-boundary.ts",
 		"src/station.ts",
 	],
-	"probe-hud.mjs": ["scripts/probe-hud.mjs", "src/hud.ts"],
+	"probe-hud.mjs": [
+		"scripts/probe-hud.mjs",
+		"src/hud.ts",
+		"src/glass-marks.ts",
+	],
 	"probe-inter-system-traffic.mjs": [
 		"scripts/probe-inter-system-traffic.mjs",
 		"src/traffic-authority.ts",
@@ -660,6 +670,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-raider-consequence.mjs": [
 		"scripts/probe-raider-consequence.mjs",
+		"src/glass-marks.ts",
 		"src/raider-wreck.ts",
 		"src/kill-credit.ts",
 		"src/death-cost.ts",
@@ -686,6 +697,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-relay.mjs": [
 		"scripts/probe-relay.mjs",
+		"src/glass-marks.ts",
 		"src/pirate-relay.ts",
 		"src/relay-mesh.ts",
 		"src/relay-cue.ts",
@@ -750,6 +762,7 @@ const OWNERS = Object.freeze({
 	"probe-station-route-traffic.mjs": [
 		"scripts/probe-station-route-traffic.mjs",
 		"src/traffic-authority.ts",
+		"src/glass-marks.ts",
 		"src/station-route.ts",
 		"src/station-traffic.ts",
 	],
@@ -773,6 +786,7 @@ const OWNERS = Object.freeze({
 	"probe-traffic-engagement.mjs": [
 		"scripts/probe-traffic-engagement.mjs",
 		"src/traffic-authority.ts",
+		"src/glass-marks.ts",
 		"src/traffic-engagement.ts",
 	],
 	"probe-traffic-mouth.mjs": [
@@ -811,6 +825,7 @@ const OWNERS = Object.freeze({
 	"probe-witchspace.mjs": ["scripts/probe-witchspace.mjs", "src/witchspace.ts"],
 	"probe-witnesses.mjs": [
 		"scripts/probe-witnesses.mjs",
+		"src/glass-marks.ts",
 		"src/legal.ts",
 		"src/encounter.ts",
 		"src/carrier-standing.ts",
