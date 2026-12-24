@@ -307,6 +307,18 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 2);
 	});
+	test("the Traffic authority, moved out of Game, selects exactly the traffic contracts and smoke (node #1599)", () => {
+		const selected = impact(["src/traffic-authority.ts"]).probes!;
+		const traffic = [
+			"probe-station-route-traffic.mjs",
+			"probe-docking-traffic.mjs",
+			"probe-traffic-continuity.mjs",
+			"probe-lane-wait.mjs",
+			"probe-inter-system-traffic.mjs",
+			"probe-traffic-engagement.mjs",
+		];
+		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...traffic]));
+	});
 	test("the music conductor, moved out of Game, selects exactly the music contracts and smoke (node #1486)", () => {
 		const selected = impact(["src/music-conductor.ts"]).probes!;
 		for (const probe of [

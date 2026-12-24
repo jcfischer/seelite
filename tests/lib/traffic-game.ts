@@ -8,10 +8,11 @@ import * as sim from "../../src/sim";
 import * as stationRoute from "../../src/station-route";
 import * as stationTraffic from "../../src/station-traffic";
 import * as system from "../../src/system";
+import { TrafficAuthority } from "../../src/traffic-authority";
 import * as trafficEngagement from "../../src/traffic-engagement";
 import * as vec3 from "../../src/vec3";
 import * as worldState from "../../src/world-state";
-import { gameMethods } from "./game-methods";
+import { gameFieldValue, gameMethods } from "./game-methods";
 
 const METHODS = [
 	"updateTrafficAuthority",
@@ -19,27 +20,32 @@ const METHODS = [
 	"worldAtClock",
 	"shipmentLossAllowed",
 	"ensureTrafficActors",
-	"refreshColdTraffic",
-	"holdBerth",
-	"berthHoldKey",
-	"trafficCandidates",
-	"trafficActorByKey",
-	"trafficVoyages",
-	"trafficContentsFor",
-	"flyingTraffic",
-	"divertedTraffic",
-	"divertedProjections",
-	"pruneTrafficTimelines",
-	"recordCarrierTrafficLane",
-	"openPlayerTrafficEvent",
-	"closePlayerTrafficEvent",
-	"trafficAuthorityReady",
 	"clearTrafficPresentation",
 	"carrierCondition",
 	"occupiedAt",
+	"trafficSystemIndex",
+	"trafficTick",
+	"trafficActors",
+	"trafficInbound",
+	"trafficWarmIndex",
+	"trafficProjectionAtS",
+	"trafficPreviousProjectionAtS",
+	"trafficRoutes",
+	"trafficPreviousRoutes",
+	"trafficPlayerTimeline",
+	"trafficCarrierTimeline",
+	"trafficCruiseCache",
+	"trafficBerthCache",
+	"berthOccupancy",
+	"trafficCandidates",
+	"trafficActorByKey",
+	"trafficVoyages",
+	"flyingTraffic",
+	"divertedTraffic",
+	"trafficAuthorityReady",
 ];
 
-const prototype = gameMethods(METHODS, {
+const bindings = {
 	...carrierKey,
 	...interSystem,
 	...missingShipment,
@@ -51,9 +57,10 @@ const prototype = gameMethods(METHODS, {
 	...trafficEngagement,
 	...vec3,
 	...worldState,
+	TrafficAuthority,
 	EMPTY_BERTHS: new Set<string>(),
-	SETTLED_PHASES: ["parked-home", "docked-away", "launch-queued"],
-});
+};
+const prototype = gameMethods(METHODS, bindings);
 
 /** `Game`'s shipped Traffic methods over a real world, with no page. */
 export function trafficGame(seed: number, systemIndex: number | null): any {
@@ -61,7 +68,7 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 		systemIndex === null
 			? sim.makeWorld(seed)
 			: sim.makeWorldAtSystem(seed, systemIndex);
-	return Object.assign(Object.create(prototype), {
+	const game = Object.assign(Object.create(prototype), {
 		world,
 		commerceWorld: worldState.newWorld(seed),
 		dock: { phase: "flying", stationId: null },
@@ -75,27 +82,13 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 		adoptWorld(this: { commerceWorld: unknown }, next: unknown) {
 			this.commerceWorld = next;
 		},
-		trafficSystemIndex: -1,
-		trafficTick: Number.NaN,
-		trafficProjectionAtS: Number.NaN,
-		trafficPreviousRoutes: new Map(),
-		trafficPreviousProjectionAtS: Number.NaN,
-		trafficActors: [],
-		trafficInbound: [],
-		trafficHaulers: new Map(),
-		trafficContentsCache: new Map(),
-		trafficCruiseCache: new Map(),
-		trafficLanePointArrivalCache: new Map(),
-		trafficBerthCache: new Map(),
-		trafficColdActors: new Set(),
-		trafficWarmIndex: 0,
-		trafficRoutes: [],
-		trafficPlayerTimeline: [],
-		trafficCarrierTimeline: [],
-		berthOccupancy: new Map(),
-		trafficCombined: [],
-		trafficByKey: new Map(),
 	});
+	game.traffic = gameFieldValue("traffic", game, bindings);
+	game.openPlayerTrafficEvent = game.traffic.openPlayerEvent.bind(game.traffic);
+	game.closePlayerTrafficEvent = game.traffic.closePlayerEvent.bind(
+		game.traffic,
+	);
+	return game;
 }
 
 /** Put the clock at `atS` and run the shipped authority step once. */

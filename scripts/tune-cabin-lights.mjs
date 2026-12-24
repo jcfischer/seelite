@@ -233,7 +233,7 @@ await page.evaluate((initial) => {
 	};
 	const stationWithBerths = () => {
 		// Stations are bodies in `system.byId`, not a list on the system: the
-		// first shape was guessed and found nothing. `trafficCandidateHomes` names
+		// first shape was guessed and found nothing. `trafficActors` names
 		// home stations too, so both are consulted and the first id with berths on
 		// its interior wins.
 		const byId = g.world?.system?.byId ?? {};
@@ -241,7 +241,7 @@ await page.evaluate((initial) => {
 			...Object.entries(byId)
 				.filter(([id, body]) => /station/.test(id) || body?.kind === "station")
 				.map(([id]) => id),
-			...(g.trafficCandidateHomes ?? []).map((a) => a.homeStationId),
+			...(g.trafficActors ?? []).map((a) => a.homeStationId),
 		].filter((id, index, all) => id && all.indexOf(id) === index);
 		for (const id of ids) {
 			const berths = g.berthIdsOfStation?.(id) ?? [];
