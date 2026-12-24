@@ -168,13 +168,26 @@ describe("one node per culprit merge", () => {
 			},
 			{
 				url: "https://github.com/jcfischer/seelite/issues/1583",
-				body: "something else",
+				body: "Probes (2):\n- probe-b.mjs\n- probe-q.mjs\n",
 			},
 		];
-		expect(existingNode(open, commits[3].sha)).toBe(
+		const [byC, byF, before] = groupNarrowed(narrowed);
+		expect(existingNode(open, byC)).toBe(
 			"https://github.com/jcfischer/seelite/issues/1582",
 		);
-		expect(existingNode(open, commits[6].sha)).toBeUndefined();
+		expect(existingNode(open, byF)).toBeUndefined();
+		expect(existingNode(open, before)).toBe(
+			"https://github.com/jcfischer/seelite/issues/1583",
+		);
+		expect(existingNode(open, { ...before, sha: "1".repeat(40) })).toBe(
+			"https://github.com/jcfischer/seelite/issues/1583",
+		);
+		expect(
+			existingNode(open, {
+				...before,
+				probes: ["probe-b.mjs", "probe-new.mjs"],
+			}),
+		).toBeUndefined();
 	});
 });
 
@@ -253,6 +266,30 @@ describe("daily", () => {
 		expect(r.line).toBe(
 			"seelite daily probes: RED at 99999999, 3 probe(s) from 2 cause(s): https://github.com/jcfischer/seelite/issues/2001, https://github.com/jcfischer/seelite/issues/2002",
 		);
+	});
+	test("a group that cannot be filed is named, the others are still filed, and the run exits 1", async () => {
+		const r1 = redFrom({
+			"probe-x.mjs": "c",
+			"probe-y.mjs": "f",
+			"probe-z.mjs": "c",
+		});
+		const filed: string[] = [];
+		const t = deps({
+			...redSuite,
+			rerun: (sha, probes) => r1.run(sha, probes),
+			file: async (g) => {
+				if (g.sha.startsWith("c")) throw new Error("soma graph add exited 1");
+				filed.push(g.sha);
+				return "https://github.com/jcfischer/seelite/issues/2001";
+			},
+		});
+		const r = await daily(t.d);
+		expect(r.exitCode).toBe(1);
+		expect(filed).toEqual([commits[6].sha]);
+		expect(r.line).toBe(
+			"seelite daily probes: RED at 99999999, 3 probe(s) from 2 cause(s): https://github.com/jcfischer/seelite/issues/2001; NOT FILED: cccccccc (soma graph add exited 1)",
+		);
+		expect(t.mails).toEqual([r.line]);
 	});
 	test("the budget running out during the bisection mails NOT FINISHED with the reds so far and exits 2", async () => {
 		const clock = { t: 0 };

@@ -146,12 +146,22 @@ export function groupNarrowed(narrowed: Narrowed[]): Group[] {
 	}));
 }
 
-/** The open daily-probes node that already names this sha, manual ones included. */
+/**
+ * The open daily-probes node that already covers this group, manual ones included:
+ * one naming the culprit sha, or, for a red with no culprit in the window, one
+ * listing every probe of the group (its window base moves from day to day).
+ */
 export function existingNode(
 	open: readonly { url: string; body: string }[],
-	sha: string,
+	g: Pick<Group, "kind" | "sha" | "probes">,
 ): string | undefined {
-	return open.find((issue) => issue.body.includes(sha))?.url;
+	const covers = (body: string) =>
+		g.kind === "culprit"
+			? body.includes(g.sha)
+			: g.probes.every((p) =>
+					body.split("\n").some((l) => l.trim() === `- ${p}`),
+				);
+	return open.find((issue) => covers(issue.body))?.url;
 }
 
 export type Progress = {
@@ -353,8 +363,25 @@ export async function daily(
 						await bisect(p.stillRed, await d.window(p.head), d.rerun, check),
 					);
 					const nodes: string[] = [];
-					for (const g of groups) nodes.push(await d.file(g));
+					const failed: string[] = [];
+					for (const g of groups) {
+						try {
+							nodes.push(await d.file(g));
+						} catch (e) {
+							if (e instanceof NotFinished) throw e;
+							failed.push(
+								`${g.sha.slice(0, 8)} (${e instanceof Error ? e.message : String(e)})`.slice(
+									0,
+									200,
+								),
+							);
+						}
+					}
 					line = summary({ kind: "red", head: p.head, flaky, groups }, nodes);
+					if (failed.length) {
+						line = `${line}; NOT FILED: ${failed.join("; ")}`;
+						exitCode = 1;
+					}
 				}
 			}
 		}
@@ -380,7 +407,7 @@ export async function daily(
 	return { line, exitCode };
 }
 
-type Run = { code: number; out: string };
+type Run = { code: number; out: string; stdout: string };
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let stopReason: string | null = null;
 let deadlineAt = Number.POSITIVE_INFINITY;
@@ -424,7 +451,7 @@ async function sh(
 			throw new NotFinished(
 				`${stopReason} during ${argv.slice(0, 3).join(" ")}`,
 			);
-		return { code, out: all };
+		return { code, out: all, stdout: out };
 	} finally {
 		if (timer) clearTimeout(timer);
 		child = null;
@@ -441,7 +468,7 @@ async function must(
 		throw new Error(
 			`${argv.slice(0, 3).join(" ")} exited ${r.code}: ${r.out.slice(-400)}`,
 		);
-	return r.out;
+	return r.stdout;
 }
 
 function repoDir(): string {
@@ -471,6 +498,10 @@ if (import.meta.main) {
 	}
 	const preview = mode === "preview";
 	const budgetMin = Number(value("--budget-min") ?? 285);
+	if (!Number.isFinite(budgetMin) || budgetMin <= 0) {
+		console.error(USAGE);
+		process.exit(1);
+	}
 	const fullLogArg = value("--full-log");
 	const fakeSlowMs = Number(value("--fake-slow-ms") ?? 0);
 	const fakes = args
@@ -544,16 +575,14 @@ if (import.meta.main) {
 	const readState = (): { lastGreen?: string } =>
 		existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
 
+	const isAncestor = async (a: string, b: string) =>
+		(await sh(["git", "merge-base", "--is-ancestor", a, b], SEELITE)).code ===
+		0;
+
 	const window = async (head: string): Promise<Commit[]> => {
 		const lastGreen = readState().lastGreen;
 		const known =
-			lastGreen !== undefined &&
-			(
-				await sh(
-					["git", "merge-base", "--is-ancestor", lastGreen, head],
-					SEELITE,
-				)
-			).code === 0;
+			lastGreen !== undefined && (await isAncestor(lastGreen, head));
 		const range = known
 			? [`${lastGreen}..${head}`]
 			: ["--since=26 hours ago", head];
@@ -580,16 +609,7 @@ if (import.meta.main) {
 			const red: string[] = [];
 			for (const p of probes) {
 				const f = fakes.find((x) => x.probe === p);
-				if (
-					f &&
-					(
-						await sh(
-							["git", "merge-base", "--is-ancestor", f.sha, sha],
-							SEELITE,
-						)
-					).code === 0
-				)
-					red.push(p);
+				if (f && (await isAncestor(f.sha, sha))) red.push(p);
 			}
 			writeFileSync(
 				log,
@@ -660,7 +680,7 @@ if (import.meta.main) {
 		rerun,
 		window,
 		file: async (g) => {
-			const already = existingNode(await openNodes(), g.sha);
+			const already = existingNode(await openNodes(), g);
 			if (already) return `${already} (already open)`;
 			const bodyFile = join(dir, `node-${g.sha.slice(0, 8)}.md`);
 			writeFileSync(bodyFile, nodeBody(g, logs, date));
