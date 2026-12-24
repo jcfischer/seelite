@@ -1708,6 +1708,13 @@ const RAIDERS_OFF =
 	RAIDER_PARAM !== null && ["off", "0", "false"].includes(RAIDER_PARAM);
 const RAIDER_PLAYTEST = RAIDER_PARAM !== null && !RAIDERS_OFF;
 
+interface GunTarget {
+	readonly condition:
+		| (ConditionPrint & { readonly sinceStruckS: number | null })
+		| null;
+	inSights(origin: Vec3, aim: Vec3, pos: Vec3): boolean;
+}
+
 /** What one frame read of the relay (#43), for the renderer and the glass. */
 interface RelayView {
 	key: CarrierKey;
@@ -11311,18 +11318,6 @@ class Game {
 		);
 	}
 
-	/** Whether a shot along the beam lands on the selected ordinary carrier now.
-	 *  No actor, no mark — as `engageStruckTraffic` lands no shot without one,
-	 *  rather than a hit radius from a hull nobody named (sage #368). */
-	private trafficOnTarget(origin: Vec3, selected: Body): boolean {
-		if (!this.trafficSelected()) return false;
-		const actor = this.trafficActorByKey(selected.id as CarrierKey);
-		return (
-			actor !== undefined &&
-			trafficInSights(origin, this.beamAim(), selected.pos, actor.hullId)
-		);
-	}
-
 	/** This galaxy's saved legal status, the pair at its stamp. */
 	private legalStatus() {
 		return this.commerceWorld.galaxies[this.world.system.record.galaxy]
@@ -14208,20 +14203,7 @@ class Game {
 	/** One step of the gimbal toward the selected target, before the shot. */
 	private stepGunGimbal(dt: number) {
 		const bore = this.weaponAim();
-		// **Only a combat target pulls the beam** (sage #330): a station or a
-		// planet selected near the nose would turn it off the boresight, and a
-		// raider on the boresight but not selected would then be missed. The
-		// relay is one (#43): the principal flew the first build with the beam
-		// held on the boresight and could not hit it beside a planet. A wreck is
-		// not (#351 Q12): it stays selectable, and pulling the beam onto it told
-		// the principal every shot at a dead relay was landing.
-		const target =
-			this.raiderSelected() ||
-			this.relayShootable() ||
-			this.tenderSelected() ||
-			this.trafficSelected()
-				? this.targetBody()
-				: null;
+		const target = this.gunTarget() ? this.targetBody() : null;
 		const targetDir = target
 			? directionTo(this.weaponOrigin(), target.pos)
 			: null;
@@ -17518,7 +17500,7 @@ class Game {
 								fore: target.fore,
 								aft: target.aft,
 								hull: target.hull,
-								sinceStruckS: this.selectedTargetStruckS(),
+								sinceStruckS: target.sinceStruckS,
 							}
 						: null,
 			},
@@ -23310,12 +23292,6 @@ class Game {
 		);
 	}
 
-	/** The relay as something to shoot at: selected and operational (#351 Q12). A
-	 *  wreck stays selectable for its range and the tender, and is not one. */
-	private relayShootable(): boolean {
-		return this.relaySelected() && this.relayView?.condition === "operational";
-	}
-
 	/** Whether the relay's tender is the selected target (#351): the fourth
 	 *  combat target, so it pulls the gimbal and earns the mark by name. */
 	private tenderSelected(): boolean {
@@ -23336,59 +23312,49 @@ class Game {
 		);
 	}
 
-	/**
-	 * The condition of whatever is selected, for the line under its name.
-	 *
-	 * **A wire, not a new state.** `Engagement.condition` has carried an engaged
-	 * carrier's shields and hull since #362 built it — `stepEngagement` steps it
-	 * through the same `stepCondition` the raider's goes through — and the glass
-	 * read it only `raiderSelected ? … : undefined`. So a pilot asked to strip a
-	 * civilian to a threshold, somewhere chosen, was worked to for twenty seconds
-	 * of unbroken beam and shown nothing (#395).
-	 *
-	 * The operational relay shows its hull with both shields at zero, because it
-	 * has none; a wreck shows no line (#351 Q12); the relay's tender shows its
-	 * ship shields and hull (Q13).
-	 */
-	/**
-	 * Seconds since the selected target was last struck, beside
-	 * `selectedTargetCondition` and in its order, or `null` for a target that
-	 * keeps no strike clock: the relay has hull points only (#545, sage round 3).
-	 */
-	private selectedTargetStruckS(): number | null {
-		if (this.raiderSelected())
-			return this.leg.encounter?.raider?.condition.sinceStruckS ?? null;
-		if (this.relayShootable()) return null;
-		if (this.tenderSelected()) return this.tenderCondition.sinceStruckS;
-		if (this.trafficSelected())
-			return (
-				this.trafficEngagements.get(this.targetId as CarrierKey)?.condition
-					.sinceStruckS ?? null
-			);
+	private gunTarget(): GunTarget | null {
+		if (this.raiderSelected()) {
+			const encounter = this.leg.encounter;
+			return {
+				condition: encounter?.raider?.condition ?? null,
+				inSights: (origin, aim, pos) =>
+					onTargetMark(
+						encounter?.phase ?? null,
+						raiderInSights(origin, aim, pos),
+					),
+			};
+		}
+		if (this.relaySelected()) {
+			if (this.relayView?.condition !== "operational") return null;
+			return {
+				condition: {
+					fore: 0,
+					aft: 0,
+					shieldMax: 0,
+					hull: this.relayHull,
+					hullMax: RELAY_INTEGRITY,
+					sinceStruckS: null,
+				},
+				inSights: relayInSights,
+			};
+		}
+		if (this.tenderSelected())
+			return { condition: this.tenderCondition, inSights: tenderInSights };
+		if (this.trafficSelected()) {
+			const key = this.targetId as CarrierKey;
+			return {
+				condition: this.trafficEngagements.get(key)?.condition ?? null,
+				inSights: (origin, aim, pos) => {
+					const actor = this.trafficActorByKey(key);
+					return !!actor && trafficInSights(origin, aim, pos, actor.hullId);
+				},
+			};
+		}
 		return null;
 	}
 
-	private selectedTargetCondition(): ConditionPrint | null {
-		if (this.raiderSelected())
-			return this.leg.encounter?.raider?.condition ?? null;
-		// #351: the relay carries hull points and no shields, so its line reads
-		// both pools at zero, in the stripped tone. A wreck is no target to shoot
-		// and gets no line (Q12). The tender is a ship with a ship's shields (Q13).
-		if (this.relayShootable())
-			return {
-				fore: 0,
-				aft: 0,
-				shieldMax: 0,
-				hull: this.relayHull,
-				hullMax: RELAY_INTEGRITY,
-			};
-		if (this.tenderSelected()) return this.tenderCondition;
-		if (this.trafficSelected())
-			return (
-				this.trafficEngagements.get(this.targetId as CarrierKey)?.condition ??
-				null
-			);
-		return null;
+	private selectedTargetCondition(): GunTarget["condition"] {
+		return this.gunTarget()?.condition ?? null;
 	}
 
 	/** How far the carrier's **home station** is from the pilot, or `null` when
@@ -24476,25 +24442,13 @@ class Game {
 		const selectedColour = raiderSelected
 			? FLOOR_TONE_FILL[raiderTone]
 			: "rgba(255, 214, 120, 0.95)";
-		// The relay earns the mark whenever a shot would land (#43), which is
-		// while it is operational: `stepRelay` lands nothing on a wreck, so a
-		// wreck earns no mark (#351 Q12).
-		const relaySelected = selectedBody !== null && this.relayShootable();
-		const origin = this.weaponOrigin();
 		const onTarget =
-			(raiderSelected &&
-				onTargetMark(
-					this.leg.encounter?.phase ?? null,
-					raiderInSights(origin, this.beamAim(), selectedBody.pos),
-				)) ||
-			(relaySelected &&
-				relayInSights(origin, this.beamAim(), selectedBody.pos)) ||
-			(selectedBody !== null &&
-				this.tenderSelected() &&
-				tenderInSights(origin, this.beamAim(), selectedBody.pos)) ||
-			// An ordinary carrier (civilian-combat H3) earns it as the relay does:
-			// `stepTrafficEngagements` lands a shot whenever this test passes.
-			(selectedBody !== null && this.trafficOnTarget(origin, selectedBody));
+			selectedBody !== null &&
+			!!this.gunTarget()?.inSights(
+				this.weaponOrigin(),
+				this.beamAim(),
+				selectedBody.pos,
+			);
 		// Read once for the frame, not at each of the two places that needs them.
 		// The declutter reservation and the paint have to agree about what is drawn
 		// here, and deriving the same string twice across a hundred lines of draw
