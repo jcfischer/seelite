@@ -80,10 +80,13 @@ export const PILOT_VOICES = {
 
 export type VoiceId = keyof typeof PILOT_VOICES;
 
+interface Trade {
+	readonly voice: VoiceId;
+	readonly does: string;
+}
+
 /** The trade a hull is flown for, as the pilot is introduced, and whose lines they speak. */
-export const HULL_TRADES: Partial<
-	Record<HullId, { readonly voice: VoiceId; readonly does: string }>
-> = {
+export const HULL_TRADES: Partial<Record<HullId, Trade>> = {
 	freighter: { voice: "freighter", does: "freighter" },
 	courier: { voice: "freighter", does: "courier" },
 	tug: { voice: "freighter", does: "tug" },
@@ -153,10 +156,5 @@ export function voiced(
 }
 
 /** An ordinary ship's trade, or a freighter's lines under its own hull's name. */
-export const tradeOf = (
-	hull: HullId | undefined,
-): { readonly voice: VoiceId; readonly does: string } =>
-	(hull && HULL_TRADES[hull]) ?? {
-		voice: "freighter",
-		does: hull ?? "ship",
-	};
+export const tradeOf = (hull: HullId): Trade =>
+	HULL_TRADES[hull] ?? { voice: "freighter", does: hull };

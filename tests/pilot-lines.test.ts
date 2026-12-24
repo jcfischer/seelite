@@ -59,6 +59,35 @@ describe("the authored lines", () => {
 		]);
 	});
 
+	test("every voice but a station's has words for each refusal", () => {
+		for (const [id, { attacked, fight, transit }] of Object.entries(
+			PILOT_VOICES,
+		))
+			for (const line of [attacked, fight, transit])
+				expect(`${id}: ${line === ""}`).toBe(`${id}: ${id === "station"}`);
+	});
+
+	test("the hulls with no lines of their own borrow another trade's", () => {
+		expect(
+			(["courier", "tug", "interceptor", "explorer", "carrier"] as const).map(
+				tradeOf,
+			),
+		).toEqual([
+			{ voice: "freighter", does: "courier" },
+			{ voice: "freighter", does: "tug" },
+			{ voice: "patrol", does: "interceptor" },
+			{ voice: "prospector", does: "explorer" },
+			{ voice: "freighter", does: "carrier" },
+		]);
+		expect(STATION_DOES).toBe("approach control");
+	});
+
+	test("a party with no trade leaves none in the line", () => {
+		expect(
+			voiced("freighter", { ...ship, does: null }).speaker.opening[0],
+		).toBe("RAANAR, . I'm on a schedule, so be quick.");
+	});
+
 	test("a refusal is the speaker's own, for each reason", () => {
 		expect(voiced("miner", { ...ship, does: null }).refusals).toEqual({
 			attacked: PILOT_VOICES.miner.attacked,
@@ -78,7 +107,10 @@ describe("the authored lines", () => {
 
 test("Request docking is a sound row, first at a station", () => {
 	expect(topicBook([REQUEST_DOCKING]).rows).toEqual([REQUEST_DOCKING]);
-	expect(REQUEST_DOCKING).toMatchObject({
+	expect(REQUEST_DOCKING).toEqual({
+		id: "request-docking",
+		rank: 1,
+		answer: [],
 		speaker: "station",
 		say: "Request docking",
 		effect: { kind: "request-docking" },

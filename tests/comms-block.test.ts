@@ -32,7 +32,7 @@ describe("the block's words", () => {
 						{ id: "answer", say: "Answer", marked: true },
 						{ id: "ignore", say: "Ignore", marked: false },
 					],
-					calling: ["OTHER is calling"],
+					calling: ["OTHER is calling", "THIRD is calling"],
 				}),
 				KEYS,
 			),
@@ -42,7 +42,7 @@ describe("the block's words", () => {
 			rows:
 				'<button type="button" tabindex="-1" data-comms-row="answer" data-marked>Answer</button>' +
 				'<button type="button" tabindex="-1" data-comms-row="ignore">Ignore</button>',
-			foot: '<span class="cg-calling">OTHER is calling</span><span class="cg-keys">o choose · p next · i previous</span>',
+			foot: '<span class="cg-calling">OTHER is calling</span><span class="cg-calling">THIRD is calling</span><span class="cg-keys">o choose · p next · i previous</span>',
 		});
 	});
 

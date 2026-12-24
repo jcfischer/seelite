@@ -20,12 +20,12 @@ import {
 	nextLine,
 	type Party,
 	type Presence,
-	type Reply,
 	replies,
 	ring,
 	type SpeakerFacts,
 	shownDistance,
 	step,
+	type TopicRow,
 	type Turn,
 	tell,
 	topicBook,
@@ -75,27 +75,28 @@ export interface CommsBlock {
 
 interface Passing {
 	readonly party: Party;
-	readonly lines: readonly Line[];
+	readonly line: Line;
 	readonly leftS: number;
 }
 
-const ANSWER = "answer";
-const IGNORE = "ignore";
-const END = "end";
-const TOPIC = "topic:";
+interface Row {
+	readonly id: string;
+	readonly say: string;
+	readonly pick: () => Turn;
+}
 
 const lastExchange = (lines: readonly Line[]): readonly Line[] => [
 	...lines.filter((line) => line.by === "pilot").slice(-1),
-	...lines.slice(-1).filter((line) => line.by !== "pilot"),
+	...lines.slice(-1),
 ];
 
 const labelled = (lines: readonly Line[]): GlassLine[] =>
 	lines.map(({ by, text }) => ({ by, text, label: GLASS_WORDS.by[by] }));
 
-const passing = (party: Party, lines: readonly Line[]): Passing => ({
+const passing = (party: Party, line: Line): Passing => ({
 	party,
-	lines,
-	leftS: lineReadS(lines.at(-1)?.text ?? ""),
+	line,
+	leftS: lineReadS(line.text),
 });
 
 const read = (shown: Passing | null, readS: number): Passing | null =>
@@ -106,15 +107,17 @@ const read = (shown: Passing | null, readS: number): Passing | null =>
 /** The radio in flight: the open conversation, the calls that wait, the mark, and what the three controls do. */
 export class CommsControl {
 	private comms: Comms;
-	private mark = 0;
-	private listName = "";
+	private marked: string | null = null;
 	private last: Passing | null = null;
 	private station: Passing | null = null;
 	private warned = false;
 	private note: { text: string; leftS: number } | null = null;
 
-	constructor(private readonly host: CommsHost) {
-		this.comms = createComms(topicBook([REQUEST_DOCKING]), 0);
+	constructor(
+		private readonly host: CommsHost,
+		topics: readonly TopicRow[] = [REQUEST_DOCKING],
+	) {
+		this.comms = createComms(topicBook(topics), 0);
 	}
 
 	get radio(): Comms {
@@ -159,7 +162,7 @@ export class CommsControl {
 		const { comms, rang } = ring(this.comms, caller, this.world(0));
 		this.comms = comms;
 		if (!rang) return false;
-		if (!comms.talk && comms.calls.length === 1) this.listName = "";
+		if (!comms.talk && comms.calls.length === 1) this.marked = null;
 		this.host.tone();
 		return true;
 	}
@@ -170,31 +173,29 @@ export class CommsControl {
 		if (waiting && (!this.host.onGlass() || isHeld(this.comms))) return;
 		if (this.station) this.station = null;
 		else if (isSpeaking(this.comms)) this.comms = nextLine(this.comms);
-		else if (this.last && (calls.length > 0 || this.lastIsSelected()))
+		else if (
+			this.last &&
+			(calls.length > 0 || this.isSelected(this.last.party))
+		)
 			this.last = null;
-		else if (waiting) this.choose(this.list().find((r) => r.marked)?.id ?? "");
+		else if (waiting)
+			for (const { id } of this.list().filter((row) => row.marked))
+				this.choose(id);
 		else this.hail();
 	}
 
 	walk(by: 1 | -1): void {
 		if (!this.listOnGlass) return;
-		const { length } = this.list();
-		this.mark = (this.mark + by + length) % length;
+		const rows = this.list();
+		const at = rows.findIndex((row) => row.marked);
+		this.marked = rows.at((at + by) % rows.length)?.id ?? null;
 	}
 
 	choose(id: string): void {
-		if (!this.host.onGlass() || !this.rows().some((row) => row.id === id))
-			return;
-		const caller = this.comms.calls[0]?.speaker.party.id ?? "";
-		if (id === ANSWER) this.absorb(answer(this.comms, caller));
-		else if (id === IGNORE) this.absorb(ignore(this.comms, caller));
-		else if (id === END) this.absorb(hangUp(this.comms));
-		else {
-			const { talk } = this.comms;
-			if (!talk) return;
-			const facts = this.host.facts(talk.speaker.party);
-			this.absorb(choose(this.comms, id.slice(TOPIC.length), facts));
-		}
+		const row = this.rows().find((each) => each.id === id);
+		if (!row || !this.host.onGlass()) return;
+		this.marked = null;
+		this.absorb(row.pick());
 	}
 
 	stationSays(party: Party, text: string): void {
@@ -202,7 +203,7 @@ export class CommsControl {
 		if (talk?.speaker.party.id === party.id)
 			this.comms = tell(this.comms, party.id, text);
 		else if (talk || calls.length > 0)
-			this.station = passing(party, [{ by: "speaker", text, atS: nowS }]);
+			this.station = passing(party, { by: "speaker", text, atS: nowS });
 	}
 
 	block(): CommsBlock | null {
@@ -267,10 +268,10 @@ export class CommsControl {
 
 	private passed(
 		state: "ended" | "station",
-		{ party, lines }: Passing,
+		{ party, line }: Passing,
 		calling: readonly string[],
 	): CommsBlock {
-		return this.shown(state, party, labelled(lines.slice(-1)), calling);
+		return this.shown(state, party, labelled([line]), calling);
 	}
 
 	private distanceTo(party: Party): number | string | null {
@@ -278,11 +279,9 @@ export class CommsControl {
 		return typeof at === "string" ? null : shownDistance(at);
 	}
 
-	private lastIsSelected(): boolean {
+	private isSelected({ id }: Party): boolean {
 		const target = this.host.target();
-		return (
-			target?.crewed === true && target.speaker.party.id === this.last?.party.id
-		);
+		return target?.crewed === true && target.speaker.party.id === id;
 	}
 
 	private hail(): void {
@@ -304,8 +303,8 @@ export class CommsControl {
 		this.comms = tell(this.comms, id, this.host.requestDocking(id));
 	}
 
-	private close({ party, lines, reason }: Ended): void {
-		if (reason !== "answered-another") this.last = passing(party, lines);
+	private close({ party, lines }: Ended): void {
+		this.last = passing(party, lines.at(-1) as Line);
 	}
 
 	private world(readS: number): World {
@@ -323,33 +322,41 @@ export class CommsControl {
 
 	private list(): readonly GlassRow[] {
 		const rows = this.rows();
-		const { talk, calls } = this.comms;
-		const opened = talk
-			? `${talk.speaker.party.id}@${talk.heard[0]?.atS}`
-			: calls[0]?.speaker.party.id;
-		const name = [opened, ...rows.map((row) => row.id)].join("|");
-		if (rows.length > 0 && name !== this.listName) {
-			this.listName = name;
-			this.mark = 0;
-		}
-		return rows.map((row, at) => ({ ...row, marked: at === this.mark }));
+		const at = Math.max(
+			0,
+			rows.findIndex(({ id }) => id === this.marked),
+		);
+		return rows.map(({ id, say }, row) => ({ id, say, marked: row === at }));
 	}
 
-	private rows(): readonly Omit<GlassRow, "marked">[] {
+	private rows(): readonly Row[] {
 		const { talk, calls } = this.comms;
 		if (this.station || isHeld(this.comms)) return [];
-		if (talk)
-			return replies(this.comms, this.host.facts(talk.speaker.party)).map(
-				({ topic, say }: Reply) => ({
-					id: topic === null ? END : TOPIC + topic,
-					say,
-				}),
+		if (talk) {
+			const facts = this.host.facts(talk.speaker.party);
+			return replies(this.comms, facts).map(({ topic, say }) =>
+				topic === null
+					? { id: "end", say, pick: () => hangUp(this.comms) }
+					: {
+							id: `topic:${topic}`,
+							say,
+							pick: () => choose(this.comms, topic, facts),
+						},
 			);
-		if (this.last || calls.length === 0) return [];
-		return [
-			{ id: ANSWER, say: GLASS_WORDS.answer },
-			{ id: IGNORE, say: GLASS_WORDS.ignore },
-		];
+		}
+		if (this.last) return [];
+		return calls.slice(0, 1).flatMap(({ speaker: { party } }) => [
+			{
+				id: "answer",
+				say: GLASS_WORDS.answer,
+				pick: () => answer(this.comms, party.id),
+			},
+			{
+				id: "ignore",
+				say: GLASS_WORDS.ignore,
+				pick: () => ignore(this.comms, party.id),
+			},
+		]);
 	}
 }
 

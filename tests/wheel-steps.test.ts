@@ -57,3 +57,16 @@ test("an event with no movement is nothing", () => {
 		step: 0,
 	});
 });
+
+test("a turn remembers when, which way and how far", () => {
+	expect(WHEEL_AT_REST).toEqual({ atMs: 0, way: 0, px: 0 });
+	const first = wheelStep(WHEEL_AT_REST, 40, 10).turn;
+	expect(first).toEqual({ atMs: 10, way: 1, px: 0 });
+	const second = wheelStep(first, 40, 20).turn;
+	expect(second).toEqual({ atMs: 20, way: 1, px: 40 });
+	expect(wheelStep(second, 70, 30)).toEqual({
+		turn: { atMs: 30, way: 1, px: 10 },
+		step: 1,
+	});
+	expect(wheelStep(second, 0, 30)).toEqual({ turn: second, step: 0 });
+});

@@ -11,9 +11,10 @@ import {
 	lineReadS,
 	type Presence,
 	shipPartyId,
+	type TopicRow,
 	WARNING_HOLD_S,
 } from "../src/conversation";
-import { STATION_DOES, tradeOf, voiced } from "../src/pilot-lines";
+import { STATION_DOES, voiced } from "../src/pilot-lines";
 
 const party = (id: string, name: string, does: string) => ({
 	id,
@@ -500,16 +501,104 @@ describe("an ending", () => {
 	});
 });
 
-test("an ordinary hull speaks for its trade, and an unlisted one under its own name", () => {
-	expect(tradeOf("courier")).toEqual({ voice: "freighter", does: "courier" });
-	expect(tradeOf("carrier")).toEqual({ voice: "freighter", does: "carrier" });
-	expect(tradeOf(undefined)).toEqual({ voice: "freighter", does: "ship" });
-});
-
 test("a ship's party id gives back its carrier and instance", () => {
 	const key = "12:trade/traffic-03" as CarrierKey;
 	expect(shipOfParty(shipPartyId(key, 14, 7))).toEqual({
 		key,
 		instanceOrdinal: 14,
 	});
+});
+
+describe("with more to ask", () => {
+	const ask = (id: string, rank: number): TopicRow => ({
+		id,
+		speaker: "station",
+		rank,
+		say: `Ask ${id}`,
+		answer: [`Answer ${id}`],
+	});
+
+	beforeEach(() => {
+		radio = new CommsControl(host, [ask("one", 1), ask("two", 2)]);
+		radio.step(0);
+		openStation();
+	});
+
+	test("the mark goes the way it is told, round both ends", () => {
+		expect(radio.block()?.rows).toEqual([
+			{ id: "topic:one", say: "Ask one", marked: true },
+			{ id: "topic:two", say: "Ask two", marked: false },
+			{ id: "end", say: "End the call", marked: false },
+		]);
+		const seen = ([1, 1, 1, -1, -1] as const).map((by) => {
+			radio.walk(by);
+			return marked();
+		});
+		expect(seen).toEqual([
+			"Ask two",
+			"End the call",
+			"Ask one",
+			"End the call",
+			"Ask two",
+		]);
+	});
+
+	test("only the last question and its answer stay on the glass", () => {
+		radio.choose("topic:one");
+		radio.talk();
+		radio.choose("topic:two");
+		expect(lines()).toEqual([
+			["pilot", "Ask two"],
+			["speaker", "Answer two"],
+		]);
+	});
+
+	test("a chosen row leaves the mark on the first of what is left", () => {
+		radio.walk(-1);
+		radio.walk(-1);
+		radio.choose("topic:one");
+		radio.talk();
+		expect(marked()).toBe("Ask two");
+	});
+
+	test("a call that waits behind cannot be answered over the open one", () => {
+		calls(RAANAR);
+		radio.choose("answer");
+		expect(radio.radio.talk?.speaker.party.id).toBe("querior");
+		expect(radio.radio.calls).toHaveLength(1);
+	});
+
+	test("the station's own word joins the open conversation", () => {
+		radio.stationSays(QUERIOR.speaker.party, "Hold position.");
+		expect(radio.block()?.state).toBe("talk");
+		expect(radio.radio.talk?.heard.at(-1)?.text).toBe("Hold position.");
+	});
+});
+
+test("talk clears last words from the way of a waiting call, whoever is selected", () => {
+	openStation();
+	calls(RAANAR);
+	radio.choose("end");
+	selected = null;
+	expect(radio.block()?.state).toBe("ended");
+	radio.talk();
+	expect(radio.block()?.state).toBe("call");
+});
+
+test("with last words up and nothing selected, talk hails and the ship answers", () => {
+	openStation();
+	radio.choose("end");
+	selected = null;
+	radio.talk();
+	expect(radio.shipNote).toBe("Select a ship or station to hail.");
+	expect(radio.block()).toBeNull();
+});
+
+test("a call that nobody took leaves no mark for the next from the same caller", () => {
+	calls(RAANAR);
+	radio.walk(1);
+	run(CALL_WAIT_S + 30);
+	expect(radio.block()).toBeNull();
+	calls(RAANAR);
+	expect(marked()).toBe("Answer");
 });
