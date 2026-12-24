@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
-import { PURCHASABLE_HULL_IDS } from "../src/hull";
+import { HULL_SPECS, PURCHASABLE_HULL_IDS } from "../src/hull";
 import { planJump } from "../src/hyperspace";
 import { GATES, type Rungs, TOP_RUNGS } from "../src/ladder";
 import {
 	fittedCapacity,
 	makeModule,
+	moduleFits,
 	moduleRow,
 	moduleRows,
 	stockLoadout,
@@ -121,6 +122,22 @@ describe("one long-range tank is worth two to three full-range jumps", () => {
 			for (const grade of GRADES)
 				if (size !== 1 || grade !== "E")
 					expect(() => makeModule("long-range-tank", size, grade)).toThrow();
+	});
+
+	test("it fits the slots an ordinary size 1 tank fits, and no others", () => {
+		const ordinary = makeModule("fuel-tank", 1);
+		for (const hull of PURCHASABLE_HULL_IDS)
+			for (const slot of HULL_SPECS[hull].slots)
+				expect([hull, slot.key, moduleFits(TANK, slot)]).toEqual([
+					hull,
+					slot.key,
+					moduleFits(ordinary, slot),
+				]);
+		expect(
+			HULL_SPECS.courier.slots
+				.filter((s) => moduleFits(TANK, s))
+				.map((s) => s.key),
+		).toEqual(["i1", "flex"]);
 	});
 
 	test("it weighs as much as the five ordinary E tanks that hold about its fuel", () => {
