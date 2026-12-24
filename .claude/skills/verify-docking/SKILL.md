@@ -85,7 +85,7 @@ Writing `this.dockingComputer.engaged = true` in `main.ts`, #596's original shap
 - A hold ending with the dock. No event here leaves the docked phase except a launch, which clears the hold, so `retryHeldLaunch`'s cancel branch is never taken; `tests/station-visit.test.ts` holds it by example.
 - Geometry: every crossing here is square and in tolerance, so the corridor phases, a barge and a bounce off the gate stay with `tests/station-visit.test.ts` and `tests/docking.test.ts`.
 - Hostility, the law, contraband scans and closed berths: the model asks with all of them false.
-- The arrival turn's edges: the ship is always in the director's range, and the computer's own wait (`waitsForLane`) is not an event; `tests/station-visit.test.ts` holds both by example.
+- The arrival turn's edges: the ship is always in the director's range, and the computer's own wait (`queueForLane`) is not an event; `tests/station-visit.test.ts` holds both by example.
 - More than one station, jumps and `clearSystemScopedState`, hull delivery that moves the berth (`receiveHull`).
 - The order `Game` applies a visit's effects in (saves, sound, notices, the drawn hull): `tests/station-visit-pin.test.ts` records it.
 - A pass covers the bounds of the profile that ran, not every length of play.

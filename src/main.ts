@@ -13606,7 +13606,7 @@ class Game {
 			// aperture and bouncing. An older non-preemptive movement still
 			// finishes; once it does, Traffic sees this request and later actors
 			// queue behind it.
-			runInHeld: () => this.visit.waitsForLane(nearestId),
+			runInHeld: () => this.visit.queueForLane(nearestId),
 		});
 		this.dockingComputer.recordPhase(flight.phase);
 		if (!flight.engaged) {

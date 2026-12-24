@@ -231,11 +231,11 @@ describe("the arrival turn (#521)", () => {
 	test("the computer waits on the turn it first asked for", () => {
 		const { world, visit } = station();
 		world.lane = "carrier-in-lane";
-		expect(visit.waitsForLane(HERE)).toBe(true);
+		expect(visit.queueForLane(HERE)).toBe(true);
 		world.t = 5;
-		expect(visit.waitsForLane(HERE)).toBe(true);
+		expect(visit.queueForLane(HERE)).toBe(true);
 		world.lane = null;
-		expect(visit.waitsForLane(HERE)).toBe(false);
+		expect(visit.queueForLane(HERE)).toBe(false);
 		expect(world.asked).toEqual([
 			`arrival at ${HERE} from 0`,
 			`arrival at ${HERE} from 0`,

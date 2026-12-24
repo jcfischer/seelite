@@ -147,7 +147,7 @@ export class StationVisit {
 			: this.host.gameTime();
 	}
 
-	waitsForLane(stationId: string): boolean {
+	queueForLane(stationId: string): boolean {
 		const readyAt = this.arrivalReadyAt(stationId);
 		this.laneRequests.set(stationId, { readyAt, movement: "arrival" });
 		return !this.winsLane(stationId, readyAt, "arrival");
