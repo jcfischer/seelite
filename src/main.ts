@@ -15,6 +15,7 @@ import { poseLongwallDrill } from "./drill-pose";
 import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
 import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
 import type { FieldDiscoveryMotion } from "./field-discovery";
+import { ringDistance } from "./ring-field";
 import { liveFields, liveRocks, fieldInWindow } from "./live-fields";
 import { beltCluster } from "./belt-field";
 import { beltGantrySolids } from "./belt-gantry";
@@ -18207,10 +18208,14 @@ class Game {
 			const was = this.layers.get(body.id);
 			const distanceKm = Math.hypot(dx, dy, dz);
 			const massive = isMassive(body.kind);
+			const ring = body.appearance?.hasRings
+				? this.fieldPlans.find((plan) => plan.ring && plan.hostId === body.id)
+				: undefined;
 			const layer = massive
 				? massiveLayerFor(
 						was === "approach" ? "approach" : "far",
 						distanceKm - body.radiusKm,
+						ring ? ringDistance(ring, camPos, this.world.gameTime) : undefined,
 					)
 				: layerFor(was === "near" ? "near" : "far", distanceKm);
 			if (layer !== was) this.setLayer(body, layer);
