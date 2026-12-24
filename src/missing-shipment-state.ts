@@ -4,6 +4,12 @@ import {
 	settledByExpiry,
 	wreckDueS,
 } from "./incident-time";
+import {
+	drawShipmentCadence,
+	SHIPMENT_JUMPS_MAX,
+	SHIPMENT_PENDING_LIMIT,
+	type ShipmentCadence,
+} from "./missing-shipment-cadence";
 import { parseIncidentMemory, type IncidentMemory } from "./incident-memory";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
@@ -126,7 +132,31 @@ export function rememberPassed(limit: number) {
 }
 
 // Stryker disable next-line ArithmeticOperator: every memo size parses a save the same way
-const validateOnce = rememberPassed(2 * 8 * MISSING_SHIPMENT_OPEN_LIMIT);
+const validateOnce = rememberPassed(
+	2 * 8 * (MISSING_SHIPMENT_OPEN_LIMIT + SHIPMENT_PENDING_LIMIT),
+);
+
+const BINDING_FIELDS = [
+	"galaxy",
+	"system",
+	"systemName",
+	"systemSeed",
+	"key",
+	"instance",
+	"voyage",
+	"direction",
+	"from",
+	"to",
+	"destinationType",
+	"scheduledDepartureAtS",
+	"departureAtS",
+	"arrivalAtS",
+	"completedAtS",
+	"homeBerthId",
+	"good",
+	"tonnes",
+	"lossAtS",
+];
 
 function checkFlownBinding(
 	b: Record<string, any>,
@@ -272,27 +302,7 @@ export function parseMissingShipment(
 		"memory",
 		"timeline",
 	]);
-	const b = object(r.binding, [
-		"galaxy",
-		"system",
-		"systemName",
-		"systemSeed",
-		"key",
-		"instance",
-		"voyage",
-		"direction",
-		"from",
-		"to",
-		"destinationType",
-		"scheduledDepartureAtS",
-		"departureAtS",
-		"arrivalAtS",
-		"completedAtS",
-		"homeBerthId",
-		"good",
-		"tonnes",
-		"lossAtS",
-	]);
+	const b = object(r.binding, BINDING_FIELDS);
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
 	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
@@ -387,6 +397,54 @@ export function parseMissingShipment(
 		return fail();
 	parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
 	return structuredClone(r) as MissingShipmentRow;
+}
+
+/** A freed incident's voyage, kept until its shortage applies. */
+export type FreedShortage = Pick<MissingShipmentRow, "binding" | "boundAtS">;
+
+export function parseFreedShortages(
+	raw: unknown,
+	seed: number,
+	galaxyIndex: number,
+	now: number,
+): FreedShortage[] {
+	if (raw === undefined) return [];
+	if (!Array.isArray(raw) || raw.length > SHIPMENT_PENDING_LIMIT)
+		return fail("freed shortages are not a short list");
+	return raw.map((entry) => {
+		const r = object(entry, ["binding", "boundAtS"]);
+		const b = object(r.binding, BINDING_FIELDS);
+		if (
+			b.galaxy !== galaxyIndex ||
+			!ordinal(b.instance) ||
+			!between(r.boundAtS, 0, now) ||
+			!between(b.lossAtS, r.boundAtS, now)
+		)
+			return fail();
+		validateOnce(
+			JSON.stringify([seed, galaxyIndex, r.boundAtS, b]),
+			() => void checkFlownBinding(b, seed, galaxyIndex, r.boundAtS),
+		);
+		return structuredClone(r) as FreedShortage;
+	});
+}
+
+/** A galaxy's saved count. A save from before the count that holds a heard
+ *  incident draws one. */
+export function parseShipmentCadence(
+	raw: unknown,
+	rows: readonly MissingShipmentRow[],
+	seed: number,
+	galaxyIndex: number,
+): ShipmentCadence | undefined {
+	if (raw === undefined) {
+		const heard = rows.filter((row) => row.observations.length).length;
+		return heard ? drawShipmentCadence(seed, galaxyIndex, heard) : undefined;
+	}
+	const { heard, jumpsLeft } = object(raw, ["heard", "jumpsLeft"]);
+	if (!ordinal(heard) || heard < 1 || !indexUpTo(jumpsLeft, SHIPMENT_JUMPS_MAX))
+		return fail("inconsistent incident count");
+	return { heard, jumpsLeft };
 }
 
 /** Restores launch custody while preserving the world's committed handovers and observations. */

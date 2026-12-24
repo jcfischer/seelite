@@ -427,6 +427,7 @@ try {
 		const url = gameUrl(origin, { seed: 2 });
 		await flight.goto(url, { waitUntil: "load" });
 		await bootedGame(flight);
+		await flight.waitForFunction(() => !window.__seelite.shipmentSelection);
 		await flight.waitForFunction(() => window.__seelite.saveStore !== null);
 		const refinery = await flight.evaluate(async () => {
 			const g = window.__seelite;

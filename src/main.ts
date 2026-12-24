@@ -94,6 +94,7 @@ import {
 	stepMissile,
 } from "./missiles";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
+import { missingShipmentThread } from "./missing-shipment-thread";
 import { advanceIncident } from "./incident-time";
 import {
 	investigateShipment,
@@ -1453,7 +1454,10 @@ import {
 	observeSystemRelay,
 	type Provenance,
 	readKnowledge,
-	reserveMissingShipment,
+	armMissingShipment,
+	countShipmentJump,
+	departShipmentSystem,
+	shipmentSearch,
 	type ShipmentLossGuard,
 	setDepositRow,
 	shortageDueAtS,
@@ -7851,12 +7855,14 @@ class Game {
 
 	private advanceShipmentClock() {
 		const now = this.world.gameTime;
-		const due = this.commerceWorld.galaxies.some(({ missingShipments }) =>
-			missingShipments.some((row) => {
-				if (row.phase === "scheduled") return row.binding.lossAtS <= now;
-				if (advanceIncident(row, now) !== row) return true;
-				return shortagePending(row) && shortageDueAtS(row.binding) <= now;
-			}),
+		const due = this.commerceWorld.galaxies.some(
+			({ missingShipments, freedShortages }) =>
+				freedShortages?.some((o) => shortageDueAtS(o.binding) <= now) ||
+				missingShipments.some((row) => {
+					if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+					if (advanceIncident(row, now) !== row) return true;
+					return shortagePending(row) && shortageDueAtS(row.binding) <= now;
+				}),
 		);
 		if (due) this.adoptWorld(this.worldAtClock());
 	}
@@ -8055,6 +8061,33 @@ class Game {
 		return leads;
 	}
 
+	shipmentSelection: ReturnType<typeof missingShipmentThread> | null = null;
+
+	private arriveShipmentSystem() {
+		this.shipmentSelection?.close();
+		this.shipmentSelection = null;
+		const record = this.world.system.record;
+		this.adoptWorld(
+			departShipmentSystem(this.worldAtClock(), record.galaxy, record.index),
+		);
+		const search = shipmentSearch(
+			this.commerceWorld,
+			record,
+			this.trafficActors,
+		);
+		if (!search) return;
+		const selection = missingShipmentThread(search);
+		this.shipmentSelection = selection;
+		void selection.found.then((shipment) => {
+			if (this.shipmentSelection !== selection) return;
+			this.shipmentSelection = null;
+			if (this.world.system.record !== record) return;
+			this.adoptWorld(
+				armMissingShipment(this.worldAtClock(), search, shipment),
+			);
+		});
+	}
+
 	private ensureTrafficActors() {
 		const index = this.world.system.record.index;
 		if (this.trafficSystemIndex === index) return;
@@ -8077,13 +8110,7 @@ class Game {
 		this.trafficActors = homePlans.map((p) => p.actor);
 		this.trafficInbound = inboundPlans.map((p) => p.actor);
 		this.trafficCandidates();
-		this.adoptWorld(
-			reserveMissingShipment(
-				this.worldAtClock(),
-				this.world.system.record,
-				this.trafficActors,
-			),
-		);
+		this.arriveShipmentSystem();
 		// Before the first scheduled departure is the only parked state the
 		// base schedule proves without replaying a physical visit. A later
 		// `desired: parked` boundary is only intent: a delayed outbound trip may
@@ -17876,6 +17903,7 @@ class Game {
 				fuelLy: decision.plan.fuelLeftLy,
 			}),
 		);
+		this.adoptWorld(countShipmentJump(this.commerceWorld, to.galaxy));
 		this.observeCurrentSystemRelay();
 
 		// The flight session, reset to what arriving in a system is: at rest, in

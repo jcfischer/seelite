@@ -8,12 +8,7 @@ import {
 } from "../src/inter-system-traffic";
 import { makeWorld } from "../src/sim";
 import { generateContents, type SystemContents } from "../src/system";
-import {
-	haulerAvailability,
-	newWorld,
-	advanceTo,
-	reserveMissingShipment,
-} from "../src/world-state";
+import { haulerAvailability, newWorld } from "../src/world-state";
 import { type TrafficActor } from "../src/station-traffic";
 
 test("Game reuses cold foreign contents in warm voyage queries and clears them on system entry", () => {
@@ -56,8 +51,6 @@ test("Game reuses cold foreign contents in warm voyage queries and clears them o
 			generations++;
 			return generateContents(record);
 		},
-		advanceTo,
-		reserveMissingShipment,
 		buildHaulerPlans,
 		inboundCandidates,
 		haulerAvailability,
@@ -93,6 +86,7 @@ test("Game reuses cold foreign contents in warm voyage queries and clears them o
 		trafficPreviousRoutes: new Map(),
 		trafficColdActors: new Set(),
 		clearTrafficPresentation() {},
+		arriveShipmentSystem() {},
 		refreshColdTraffic() {},
 		adoptWorld(
 			this: { commerceWorld: ReturnType<typeof newWorld> },
