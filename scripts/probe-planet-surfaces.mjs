@@ -67,6 +67,7 @@ import {
 import { raySourcePasses } from "./lib/airless-ray-source.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckLoaded } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -2433,6 +2434,7 @@ if (airless) {
 	await installViewFraming(halfPage);
 	await halfPage.goto(URL, { waitUntil: "domcontentloaded" });
 	await bootedGame(halfPage);
+	await courierDeckLoaded(halfPage);
 	const subject = await halfPage.evaluate(
 		() =>
 			window.__seelite.world.system.bodies.find(
@@ -2453,9 +2455,11 @@ if (airless) {
 			// placement the row at y=518 found its edge at x=451, on the dash,
 			// where the limb is at 117. With the cabin lowered it finds 117 with
 			// the cabin drawn, so a cabin raised back over the view turns this
-			// red.
+			// red. At 2.5 radii the Courier A deck's canopy supports cross the
+			// limb rows, so the subject sits at 4.5, where every row clears them
+			// (https://github.com/jcfischer/seelite/issues/1582).
 			game.settings.set("quality", "high");
-			await window.__sunOffset(id, 2.5, 60);
+			await window.__sunOffset(id, 4.5, 60);
 			const fullSize = [
 				game.renderer.domElement.width,
 				game.renderer.domElement.height,
@@ -2566,8 +2570,15 @@ if (airless) {
 				fullStep,
 				halfStep,
 				extraStep,
+				deckDrawn: !!game.mfd?.dashboard.mesh.visible,
 			};
 		}, subject);
+		check(
+			"the limb is read with the Courier deck in frame, and every row finds the limb rather than the deck",
+			result.deckDrawn &&
+				result.rows.every((row) => Math.abs(row.edge - row.expectedEdge) <= 6),
+			JSON.stringify({ deck: result.deckDrawn, rows: result.rows }),
+		);
 		check(
 			"the selected planet surface target is half the drawing buffer",
 			!result.fullTarget.engaged &&

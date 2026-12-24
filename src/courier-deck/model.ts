@@ -51,6 +51,7 @@ export async function loadDeck() {
 			return;
 		const m = o.material;
 		if (m.emissive.getHex() === 0) {
+			m.userData.deckFinish = true;
 			m.emissive.copy(m.color).multiplyScalar(0.38);
 			m.onBeforeCompile = (s) => {
 				s.vertexShader =

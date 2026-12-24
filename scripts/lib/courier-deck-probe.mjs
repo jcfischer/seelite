@@ -87,10 +87,13 @@ export async function installDeckStatusProbe(page) {
 				box.bottom > innerHeight
 			)
 				return false;
+			const kept = el.style.pointerEvents;
+			el.style.pointerEvents = "auto";
 			const hit = document.elementFromPoint(
 				box.left + box.width / 2,
 				box.top + box.height / 2,
 			);
+			el.style.pointerEvents = kept;
 			return !!hit && (el === hit || el.contains(hit));
 		};
 		const element = (id) => document.getElementById(id);

@@ -1573,6 +1573,8 @@ const {
  * that rule, and the flown hull is `Game` state that follows the commander
  * from then on (#583 D2), so a shipyard can change it mid-session.
  */
+const isDeckFinish = (material: THREE.MeshStandardMaterial) =>
+	material.userData.deckFinish === true;
 const ASKED_HULL = new URLSearchParams(window.location.search).get("hull");
 
 /**
@@ -5073,6 +5075,7 @@ class Game {
 				.then(async ({ CourierDeck, loadDeck }) => {
 					const dashboard = await loadDeck();
 					this.cabinScene.add(dashboard.mesh);
+					this.cabinPlanetshine?.bind(dashboard.mesh, isDeckFinish);
 					this.mfd = new CourierDeck(
 						dashboard,
 						(page) => {
@@ -11462,6 +11465,8 @@ class Game {
 		this.cabinPlanetshine =
 			cabinId === "courier" ? new CabinPlanetshine() : null;
 		this.cabinPlanetshine?.bind(cabin.root);
+		if (this.mfd)
+			this.cabinPlanetshine?.bind(this.mfd.dashboard.mesh, isDeckFinish);
 		const cockpit = new THREE.Group();
 		cockpit.name = "cockpit";
 		const seat = new THREE.Group();
