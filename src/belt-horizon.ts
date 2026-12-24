@@ -20,8 +20,8 @@ void main(){
  float depth=max(1.,-p.z);
  float size=radius*pixels*2./depth;
  gl_Position=projectionMatrix*p;
- gl_PointSize=clamp(size,1.,3.75);
- opacity=smoothstep(1.,4.,depth)*min(1.,size*size)
+ gl_PointSize=clamp(size,1.35,5.);
+ opacity=smoothstep(2.,9.,depth)*min(1.,size*size)
     *(1.-smoothstep(2000.,2500.,length(modelViewMatrix[3].xyz)));
  warmth=.5+.5*sin(33.*position.x);
 }`;
@@ -37,7 +37,7 @@ void main(){
  vec3 n=vec3(p.x,-p.y,sqrt(1.-r));
  vec3 light=mat3(viewMatrix)*lightDir;
  vec3 c=mix(vec3(.28,.32,.36),vec3(.49,.33,.19),warmth);
- gl_FragColor=vec4(c*(.12+.85*max(0.,dot(n,light))),opacity*.86);
+ gl_FragColor=vec4(c*(.28+.82*max(0.,dot(n,light))),opacity*.86);
  #include <colorspace_fragment>
 }`;
 
@@ -140,7 +140,7 @@ export class BeltHorizon {
 			const z =
 				0.047 * t + 3 * Math.sin(0.078 * t) + 0.35 * width * strand * scatter();
 			position.setXYZ(i, t, y, z);
-			radius.setX(i, (0.004 + 0.00021 * Math.abs(t)) * (0.8 + 4 * roll() ** 3));
+			radius.setX(i, (0.029 + 0.00019 * Math.abs(t)) * (0.8 + 4 * roll() ** 3));
 		}
 		position.needsUpdate = true;
 		radius.needsUpdate = true;

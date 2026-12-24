@@ -44,6 +44,13 @@ test("Kiln's ribbon stays on its co-moving frame through flyby, leaves giants cl
 	}
 	expect(Math.min(left, right)).toBeGreaterThan(300);
 	expect(near).toBeGreaterThan(3000);
+	const radii = h.points.geometry.getAttribute("radius");
+	let resolved = 0;
+	for (let i = 0; i < points.count; i++) {
+		if (Math.abs(points.getX(i)) < 50 && (radii.getX(i) * 2 * 900) / 50 >= 1)
+			resolved++;
+	}
+	expect(resolved).toBeGreaterThan(3500);
 	expect(h.points.material.uniforms.pixels.value).toBe(900);
 	const anchor = h.root.getObjectByName("belt-gantry")!;
 	const world = anchor.getWorldPosition(new THREE.Vector3());
