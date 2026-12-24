@@ -20400,6 +20400,7 @@ class Game {
 		this.glassReadoutsSuppressed = true;
 		try {
 			this.render(dt);
+			// A frame shows the glass text the frame before it drew, so the cleared text needs a second pass: https://github.com/jcfischer/seelite/pull/1589
 			this.render(0);
 		} finally {
 			this.glassReadoutsSuppressed = false;
