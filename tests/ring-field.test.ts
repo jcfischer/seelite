@@ -266,3 +266,34 @@ test("invalid and aliased deposit keys stop before terrain generation", async ()
 		stream.mockRestore();
 	}
 });
+
+test("oblique sweeps enter from below or above and clip both ends to the ice slab", async () => {
+	const { ringSweep } = await import("../src/ring-field");
+	const { v3 } = await import("../src/vec3");
+	const plan = ringFields(record, contents)[0];
+	const a = v3(-7, -2, -1),
+		b = v3(5, 1, 3);
+	const candidates = [
+		1299, 1300, 1352, 1353, 1354, 1405, 1406, 1407, 1566, 1567, 1673,
+	];
+	for (const [start, end] of [
+		[a, b],
+		[b, a],
+	]) {
+		expect(
+			ringSweep(record, plan, start, end, 0.04)
+				.map((r) => r.slot)
+				.sort(),
+		).toEqual(candidates);
+	}
+	const small = {
+		...plan,
+		ring: { ...plan.ring!, radial: v3(), radiusKm: 10 },
+	};
+	for (const x of [9, 25]) {
+		expect(ringSweep(record, small, v3(x), v3(x), 0.04)).toHaveLength(0);
+		expect(
+			ringSweep(record, small, v3(x), v3(18), 0.04).length,
+		).toBeGreaterThan(0);
+	}
+});

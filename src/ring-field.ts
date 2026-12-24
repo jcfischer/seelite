@@ -113,10 +113,14 @@ export function ringDistance(plan: FieldPlan, pos: Vec3, time: number) {
 	return Math.hypot(p.y, Math.max(0, RING_INNER * r - d, d - RING_OUTER * r));
 }
 
+function cellIndex(i: number, j: number) {
+	return (i + bias) * stride + j + bias;
+}
+
 function slotOf(i: number, j: number) {
 	if (Math.abs(i) <= half && Math.abs(j) <= half)
 		return (i + half) * side + j + half;
-	return originalSlots + (i + bias) * stride + j + bias;
+	return originalSlots + cellIndex(i, j);
 }
 
 function generator(record: SystemRecord, plan: FieldPlan) {
@@ -203,29 +207,28 @@ export const ringCapacity = (span * 7) ** 2;
 export class RingStream {
 	private tiles = new Map<number, Rock[]>();
 	private readonly generate: ReturnType<typeof generator>;
-	private centre = NaN;
-	private rocks: Rock[] = [];
+	private current?: { key: number; rocks: Rock[] };
 	constructor(record: SystemRecord, plan: FieldPlan) {
 		this.generate = generator(record, plan);
 	}
 	at(local: Vec3) {
 		const x = Math.floor(local.x / (span * cell)),
 			z = Math.floor(local.z / (span * cell));
-		const key = x * stride + z;
-		if (key === this.centre) return this.rocks;
-		this.centre = key;
+		const key = cellIndex(x, z);
+		if (this.current?.key === key) return this.current.rocks;
 		const next = new Map<number, Rock[]>();
 		const rocks: Rock[] = [];
 		for (let i = x - 3; i <= x + 3; i++)
 			for (let j = z - 3; j <= z + 3; j++) {
-				const id = i * stride + j;
+				const id = cellIndex(i, j);
 				const tile = this.tiles.get(id) ?? this.tile(i, j);
 				next.set(id, tile);
 				rocks.push(...tile);
 			}
 		this.tiles = next;
-		this.rocks = rocks.sort((a, b) => a.slot - b.slot);
-		return this.rocks;
+		rocks.sort((a, b) => a.slot - b.slot);
+		this.current = { key, rocks };
+		return rocks;
 	}
 	private tile(x: number, z: number) {
 		const rocks: Rock[] = [];
