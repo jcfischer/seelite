@@ -21222,6 +21222,15 @@ class Game {
 				.flatMap((h) => h.actions)
 				.find((a) => a.incidentId === id && a.item === item);
 			if (!offered) return false;
+			if (!port) {
+				if (item !== "berth-board" && item !== "berth-pod") return false;
+				void this.commitShipmentHandover({
+					galaxy: offered.galaxy,
+					incidentId: id,
+					item,
+				});
+				return true;
+			}
 			void this.commitShipmentHandover({
 				galaxy: offered.galaxy,
 				incidentId: id,

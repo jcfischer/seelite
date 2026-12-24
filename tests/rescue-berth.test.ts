@@ -1,8 +1,9 @@
 import { outfittingBody } from "../src/outfitting-view";
 import { refusalSentence } from "../src/station-console";
 import { expect, test } from "bun:test";
+import { emptyPending } from "../src/ladder";
 import { holdSummary } from "../src/hold";
-import { handOverEnvelope } from "../src/holdings";
+import { applyHoldEvent, handOverEnvelope } from "../src/holdings";
 import { makeModule } from "../src/loadout";
 import {
 	type ShipmentStep,
@@ -321,7 +322,7 @@ test("Journal transfer labels and every refusal describe the occupied place", ()
 		jumpRangeLy: 7,
 		loadout: e.commander.state.loadout,
 	};
-	const transfer = (item: ShipmentStep) => ({
+	const transfer = (item: "berth-board" | "berth-pod" | "pod") => ({
 		galaxy: 0,
 		incidentId: id,
 		item,
@@ -329,7 +330,7 @@ test("Journal transfer labels and every refusal describe the occupied place", ()
 	});
 	const why = (
 		s: SaveEnvelope,
-		item: ShipmentStep,
+		item: "berth-board" | "berth-pod",
 		p: typeof pilot | undefined = pilot,
 	) => shipmentTransferRefusal(s.world, transfer(item), s.world.gameTime, p);
 	expect(why(e, "berth-board")).toBeNull();
@@ -583,4 +584,28 @@ test("Equipment seat units, empty and full controls, and refit mass stay visible
 			custodyMassAboard(aboard.commander.requests, aboard.world),
 		).accel,
 	);
+});
+
+test("in-flight transfers name the occupied place without reporting a station handover", () => {
+	const { e, id } = fixture();
+	const holdings = {
+		commander: e.commander.state,
+		requests: e.commander.requests,
+		ladders: e.commander.ladders,
+		ladderPending: emptyPending(),
+	};
+	const board = applyHoldEvent(holdings, e.world, {
+		kind: "shipment",
+		transfer: { galaxy: 0, incidentId: id, item: "berth-board" },
+		at: e.world.gameTime,
+	});
+	expect(board.signals.message).toBe("Survivor moved to the rescue berth.");
+	expect(occupiedRescueBerths(board.world)).toEqual(["u1"]);
+	const back = applyHoldEvent(board.holdings, board.world, {
+		kind: "shipment",
+		transfer: { galaxy: 0, incidentId: id, item: "berth-pod" },
+		at: e.world.gameTime,
+	});
+	expect(back.signals.message).toBe("Survivor returned to the sealed pod.");
+	expect(occupiedRescueBerths(back.world)).toEqual([]);
 });

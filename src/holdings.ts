@@ -283,21 +283,24 @@ export const holdingsAfterDeath = (
 	cause: DeathCause,
 	frameId?: string,
 	checkpointWorld?: WorldState,
-): SaveEnvelope => ({
-	commander: commanderAfterDeath(dock, dying.commander, cause),
-	world: reconcileRescueBerths(
-		restoreMissingShipmentCustody(
-			withDeathWreck(
-				dying.world,
-				dying.commander.galaxyIndex,
-				deathWreckRow(dying.world, dying.commander, cause, frameId),
-				dying.world.gameTime,
+): SaveEnvelope => {
+	const commander = commanderAfterDeath(dock, dying.commander, cause);
+	return {
+		commander,
+		world: reconcileRescueBerths(
+			restoreMissingShipmentCustody(
+				withDeathWreck(
+					dying.world,
+					dying.commander.galaxyIndex,
+					deathWreckRow(dying.world, dying.commander, cause, frameId),
+					dying.world.gameTime,
+				),
+				checkpointWorld,
 			),
-			checkpointWorld,
+			commander.state.loadout,
 		),
-		commanderAfterDeath(dock, dying.commander, cause).state.loadout,
-	),
-});
+	};
+};
 
 /** Everything a pilot owns that an act at a console or in space can move. */
 export interface Holdings {
@@ -584,15 +587,20 @@ function handOver(
 			...QUIET,
 			message: shipmentTransferRefusal(world, transfer, at, pilot),
 		});
+	let message = "Handover saved. The report records the outcome.";
+	if (transfer.item === "berth-board")
+		message = "Survivor moved to the rescue berth.";
+	else if (transfer.item === "berth-pod")
+		message = "Survivor returned to the sealed pod.";
+	else if (isPassageStep(transfer.item))
+		message = passageMessage(moved, {
+			...transfer,
+			item: transfer.item,
+			port: transfer.port,
+		});
 	const signals = {
 		...QUIET,
-		message: isPassageStep(transfer.item)
-			? passageMessage(moved, {
-					...transfer,
-					item: transfer.item,
-					port: transfer.port!,
-				})
-			: "Handover saved. The report records the outcome.",
+		message,
 		readied: true,
 	};
 	if (transfer.item !== "cargo") return { holdings, world: moved, signals };

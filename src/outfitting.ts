@@ -281,6 +281,7 @@ export function outfittingScreen(
 				action,
 			})
 		: null;
+	const carriedT = input.entrustedT + (input.occupiedRescueBerths?.length ?? 0);
 	return {
 		epoch: marketEpoch(input.station.phaseMin, input.gameTimeMin),
 		slot,
@@ -297,15 +298,9 @@ export function outfittingScreen(
 		candidate: candidate ?? null,
 		action,
 		offer,
-		before: fitReadout(
-			input.commander,
-			input.entrustedT + (input.occupiedRescueBerths?.length ?? 0),
-		),
+		before: fitReadout(input.commander, carriedT),
 		after: hypothetical?.accepted
-			? fitReadout(
-					hypothetical.commander,
-					input.entrustedT + (input.occupiedRescueBerths?.length ?? 0),
-				)
+			? fitReadout(hypothetical.commander, carriedT)
 			: null,
 		moved:
 			candidate && input.commander.loadout[slot]

@@ -1,14 +1,15 @@
-const removalLabel = (reason: string | null): string => {
-	if (reason === "core-required") return "REPLACE ONLY";
-	if (reason === "berth-occupied") return "BERTH OCCUPIED";
-	return "HOLD FULL";
-};
 import { escapeHtml as esc } from "./escape-html";
 import { isFittingFamily } from "./fitting-families";
 import { EQUIPMENT, FUEL_CR_PER_LY } from "./market";
 import type { ModuleRow } from "./module-catalog";
 import { fitDeltas, moduleLabel, type OutfittingScreen } from "./outfitting";
 import { type RefusalHold, refusalSentence } from "./station-console";
+
+const removalLabel = (reason: string | null): string => {
+	if (reason === "core-required") return "REPLACE ONLY";
+	if (reason === "berth-occupied") return "BERTH OCCUPIED";
+	return "HOLD FULL";
+};
 
 const action = (type: string, name: string, label: string) =>
 	`<button type="button" class="lc-station-action" data-live-station-action="${type}" data-live-station-name="${esc(name)}">${label}</button>`;

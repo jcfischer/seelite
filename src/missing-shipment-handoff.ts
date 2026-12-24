@@ -39,12 +39,21 @@ export { shipmentPortRefusal } from "./shipment-port";
 export type ShipmentItem = (typeof SHIPMENT_ITEM_KEYS)[number];
 export type ShipmentStep = ShipmentItem | PassageStep | BerthStep;
 
-export interface ShipmentTransfer {
+interface ShipmentTransferAttempt {
 	galaxy: number;
 	incidentId: string;
 	item: ShipmentStep;
-	port: ShipmentPort | null;
+	port?: ShipmentPort | null;
 }
+
+export type ShipmentTransfer = {
+	[Step in ShipmentStep]: Pick<
+		ShipmentTransferAttempt,
+		"galaxy" | "incidentId"
+	> & { item: Step } & (Step extends BerthStep
+			? { port?: ShipmentPort | null }
+			: { port: ShipmentPort });
+}[ShipmentStep];
 
 export interface ShipmentHandoffAction {
 	item: ShipmentStep;
@@ -67,7 +76,7 @@ const isRequester = (row: MissingShipmentRow, port: ShipmentPort) =>
 /** Why this item cannot change hands here and now, or null. */
 export function shipmentTransferRefusal(
 	world: WorldState,
-	{ galaxy, incidentId, item, port }: ShipmentTransfer,
+	{ galaxy, incidentId, item, port }: ShipmentTransferAttempt,
 	at: number,
 	pilot?: PassagePilot,
 ): string | null {
@@ -262,12 +271,10 @@ export function shipmentHandedOver(
 	pilot?: PassagePilot,
 ): WorldState {
 	if (shipmentTransferRefusal(world, transfer, at, pilot)) return world;
-	const { galaxy, incidentId, item } = transfer;
-	const port = transfer.port!;
-	if (isPassageStep(item))
-		return passageTaken(world, { galaxy, incidentId, item, port }, at);
+	const { galaxy, incidentId } = transfer;
 	const row = findShipment(world.galaxies[galaxy], incidentId)!;
-	if (isBerthStep(item)) {
+	if (transfer.item === "berth-board" || transfer.item === "berth-pod") {
+		const item = transfer.item;
 		const pod = { ...row.items.pod };
 		delete pod.berth;
 		if (item === "berth-board")
@@ -277,6 +284,9 @@ export function shipmentHandedOver(
 			items: { ...row.items, pod },
 		});
 	}
+	const { item, port } = transfer;
+	if (isPassageStep(item))
+		return passageTaken(world, { galaxy, incidentId, item, port }, at);
 	const items = {
 		...row.items,
 		[item]: { ...row.items[item], state: "handed-over" as const },
