@@ -438,3 +438,19 @@ test("legacy ring surveys keep their original pin alongside regenerated far-side
 		),
 	).toThrow("not a generated rock");
 });
+
+test("a same-version survey on an unknown field is rejected as a bad rock key", () => {
+	const key = "3:field-999:5";
+	expect(() =>
+		parseDeposits(
+			{
+				fieldGeneratorVersion: FIELD_GENERATOR_VERSION,
+				fingerprints: { "3:field-999": 1940298646 },
+				rows: { [key]: { surveyedAt: 10 } },
+			},
+			0x5ee11e,
+			0,
+			10,
+		),
+	).toThrow(key + " is not a generated rock");
+});

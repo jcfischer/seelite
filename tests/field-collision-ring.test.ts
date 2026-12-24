@@ -99,3 +99,37 @@ test("ordinary rocks do not use the ring-only prefilter", () => {
 		plans.mockRestore();
 	}
 });
+
+test("the ordinary broad phase includes exact extent, ship reach and travel, then keeps its index", () => {
+	const ordinary = {
+		...plan,
+		kind: "refinery-orbit" as const,
+		ring: undefined,
+		offsetKm: undefined,
+		arrivalOffsetKm: undefined,
+		rotation: { x: 0, y: 0, z: 0, w: 1 },
+		orbit: { ...plan.orbit, radiusKm: 0 },
+		extentKm: 21,
+	};
+	const plans = spyOn(fields, "liveFields").mockReturnValue([ordinary]);
+	const rocks = spyOn(fields, "liveRocks").mockReturnValue([]);
+	try {
+		const system = { record, contents } as System;
+		const query = (x: number, y: number) => {
+			fieldRockSolids(
+				system,
+				{ start: v3(x), end: v3(y), reachKm: 1 - 2 * collision.RESTING_KM },
+				clock,
+			);
+		};
+		query(23.001, 24.001);
+		expect(rocks).not.toHaveBeenCalled();
+		query(23, 24);
+		expect(rocks).toHaveBeenCalledTimes(1);
+		query(0, 0);
+		expect(rocks).toHaveBeenCalledTimes(1);
+	} finally {
+		plans.mockRestore();
+		rocks.mockRestore();
+	}
+});

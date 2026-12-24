@@ -345,6 +345,7 @@ test("the nearest field plan is the one whose centre is nearest the ship, within
 		const at = add(fieldCentre(plan, time), v3(0, 0, 40));
 		expect(nearestFieldPlan(world.system, at, time, 100)?.id).toBe(plan.id);
 		expect(nearestFieldPlan(world.system, at, time, 30)).toBeNull();
+		expect(nearestFieldPlan(world.system, at, time, 40)).toBeNull();
 	}
 });
 

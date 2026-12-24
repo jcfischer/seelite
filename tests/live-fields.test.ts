@@ -161,6 +161,10 @@ test("a ring mounts above the far-side plane before the last horizon layer enter
 	const p = liveFields(r, generateContents(r)).find((q) => q.ring)!;
 	for (const mounted of [false, true]) {
 		const edge = mounted ? 4000 : 3600;
+		const flat = { ...p, rotation: { x: 0, y: 0, z: 0, w: 1 } };
+		expect(
+			fieldInWindow(flat, add(fieldCentre(flat, 0), v3(0, edge)), 0, mounted),
+		).toBeTrue();
 		expect(
 			fieldInWindow(p, ringPoint(p, 0, 0.45, Math.PI, edge - 0.01), 0, mounted),
 		).toBeTrue();
