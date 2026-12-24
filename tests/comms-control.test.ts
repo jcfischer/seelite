@@ -712,8 +712,10 @@ describe("talk leaves what it may not answer", () => {
 
 	test("a station's word left alone on a screen nobody sees is not a chance to hail", () => {
 		calls(RAANAR);
+		run(CALL_WAIT_S - 0.2, 0.1);
 		radio.stationSays(QUERIOR.speaker.party, word);
-		radio.choose("ignore");
+		run(0.5, 0.1);
+		expect(radio.radio.calls).toEqual([]);
 		expect(radio.screen()?.state).toBe("station");
 		onScreen = false;
 		selected = target(OTHER);
