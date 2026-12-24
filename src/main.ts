@@ -18073,15 +18073,17 @@ class Game {
 			shotCam = { ...outside, up: v3(up.x, up.y, up.z) };
 		}
 		const camPos = shotCam?.pos ?? this.cameraPos();
-		this.updateTrafficPresentation(camPos);
+		if (!this.dockedStillFrame) this.updateTrafficPresentation(camPos);
 		this.updateTrafficRifts(
 			camPos,
 			shotCam ? this.shotRotation(shotCam) : this.cameraRotation(),
 		);
-		this.updateEncounterPresentation(camPos);
-		this.updateRelayPresentation(camPos);
-		this.updateDerelictPresentation(camPos);
-		this.updateTenderPresentation(camPos);
+		if (!this.dockedStillFrame) {
+			this.updateEncounterPresentation(camPos);
+			this.updateRelayPresentation(camPos);
+			this.updateDerelictPresentation(camPos);
+			this.updateTenderPresentation(camPos);
+		}
 		this.killExplosions.update(this.world.gameTime, camPos);
 		if (death?.exploding)
 			this.deathExplosions.update(death.explosionAgeS, camPos);
@@ -18975,14 +18977,14 @@ class Game {
 	};
 
 	private lastFrameRendered = true;
-	private glassReadoutsSuppressed = false;
+	private dockedStillFrame = false;
 
 	private renderLastDockedFrame(dt: number) {
-		this.glassReadoutsSuppressed = true;
+		this.dockedStillFrame = true;
 		try {
 			this.render(dt);
 		} finally {
-			this.glassReadoutsSuppressed = false;
+			this.dockedStillFrame = false;
 		}
 	}
 
@@ -22461,7 +22463,7 @@ class Game {
 		h: number,
 		glassBottom: number,
 	) {
-		if (this.glassReadoutsSuppressed) return;
+		if (this.dockedStillFrame) return;
 		const arming = ejectArming(this.ejectHold);
 		const refused = this.leg.ejectRefused;
 		const line =
