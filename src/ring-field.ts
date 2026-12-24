@@ -73,7 +73,12 @@ export function ringFields(
 	return plans;
 }
 
-const cell = 0.55;
+export const RING_CELL_KM = 0.55;
+export const RING_THICKNESS_KM = 0.62;
+const cell = RING_CELL_KM;
+const iceRadiusMin = 0.012,
+	iceRadiusSpan = 0.088;
+const iceEnvelopeKm = iceRadiusMin + iceRadiusSpan + 0.01;
 const side = 53,
 	half = 26;
 const stride = 2 ** 21,
@@ -145,8 +150,8 @@ function generator(record: SystemRecord, plan: FieldPlan) {
 			fill = ringDensity(t, seedOffset);
 		}
 		if (random() >= (0.56 + 0.42 * wave) * fill) return;
-		const radiusKm = 0.012 + 0.088 * random() ** 3;
-		const y = (random() - 0.5) * 0.62;
+		const radiusKm = iceRadiusMin + iceRadiusSpan * random() ** 3;
+		const y = (random() - 0.5) * RING_THICKNESS_KM;
 		const shapeSeed = Math.floor(random() * 0x100000000);
 		const angle = 2 * Math.PI * random(),
 			cos = 2 * random() - 1,
@@ -250,8 +255,8 @@ export function ringSweep(
 	end: Vec3,
 	grow: number,
 ) {
-	const pad = grow + 0.11,
-		slab = 0.31 + pad;
+	const pad = grow + iceEnvelopeKm,
+		slab = RING_THICKNESS_KM / 2 + pad;
 	const low = Math.min(start.y, end.y),
 		high = Math.max(start.y, end.y);
 	if (low > slab || high < -slab) return [];

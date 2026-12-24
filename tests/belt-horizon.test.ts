@@ -34,6 +34,16 @@ test("Kiln's ribbon stays on its co-moving frame through flyby, leaves giants cl
 	expect(h.root.position.toArray()).toEqual([3, 4, 5]);
 	const points = h.points.geometry.getAttribute("position");
 	const first = points.getX(0);
+	const slice = h.points.geometry.drawRange.count;
+	expect(slice).toBeGreaterThan(0);
+	expect(slice).toBeLessThan(points.count);
+	for (let i = 1; i < Math.ceil(points.count / slice); i++) {
+		h.update(camera, 10, 900);
+		expect(h.points.geometry.drawRange.count).toBe(
+			Math.min(points.count, slice * (i + 1)),
+		);
+	}
+	expect(points.getX(0)).toBe(first);
 	let near = 0,
 		left = 0,
 		right = 0;
@@ -65,6 +75,7 @@ test("Kiln's ribbon stays on its co-moving frame through flyby, leaves giants cl
 	h.update(fieldCentre(plans.find((p) => p.id === "field-03")!, 11), 11, 700);
 	expect(h.root.visible).toBe(false);
 	h.update(fieldCentre(shoal, 12), 12, 700);
+	expect(h.points.geometry.drawRange.count).toBe(slice);
 	expect(points.getX(0)).not.toBe(first);
 	h.update(fieldCentre(kiln, 13), 13, 700);
 	expect(points.getX(0)).toBe(first);

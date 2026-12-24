@@ -427,7 +427,29 @@ test("legacy ring surveys keep their original pin alongside regenerated far-side
 	)[0];
 	const key = depositKey(3, plan.id, rock.slot);
 	const d = { rows: { ...prior.rows, [key]: { surface: 3, at: 9 } } };
-	expect(parseDeposits(canonicalDeposits(d, seed, 0), seed, 0, 10)).toEqual(d);
+	const saved = canonicalDeposits(d, seed, 0)!;
+	expect(saved.fingerprints["3:field-24"]).toBe(3180467557);
+	expect(parseDeposits(saved, seed, 0, 10)).toEqual(d);
+	expect(
+		parseDeposits(
+			{ ...saved, fieldGeneratorVersion: FIELD_GENERATOR_VERSION + 1 },
+			seed,
+			0,
+			10,
+		),
+	).toEqual(d);
+	expect(
+		parseDeposits(
+			{
+				...saved,
+				fieldGeneratorVersion: FIELD_GENERATOR_VERSION + 1,
+				fingerprints: { "3:field-24": 1940298646 },
+			},
+			seed,
+			0,
+			10,
+		),
+	).toEqual({ rows: {} });
 	let empty = rock.slot;
 	while (ringRockAt(record, plan, empty)) empty++;
 	expect(() =>

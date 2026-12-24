@@ -112,7 +112,11 @@ export const compactDeposits = (d: DepositState, t: number): DepositState => ({
 });
 
 /** Only touched systems are generated; repeated rocks in one field share a pin. */
-function catalog(seed: number, galaxy: number) {
+function catalog(
+	seed: number,
+	galaxy: number,
+	version = FIELD_GENERATOR_VERSION,
+) {
 	const systems = generateGalaxy(seed, galaxy).systems;
 	const seen = new Map<number, ReturnType<typeof liveFields>>();
 	const fields = new Map<
@@ -134,10 +138,15 @@ function catalog(seed: number, galaxy: number) {
 				if (plan) {
 					const rocks = liveRocks(record, plan);
 					const slots = new Set(rocks.map((r) => r.slot));
+					const lines = rocks.map((r) => fieldFingerprintRow(s, plan, r));
+					if (plan.ring && version >= 3) {
+						const { radiusKm, seedOffset } = plan.ring;
+						lines.push(
+							`ring-lattice-v1|${radiusKm}|${seedOffset}|${record.seed}`,
+						);
+					}
 					fields.set(`${s}:${plan.id}` as FieldKey, {
-						fingerprint: fnv1a(
-							rocks.map((r) => fieldFingerprintRow(s, plan, r)).join("\n"),
-						),
+						fingerprint: fnv1a(lines.join("\n")),
 						has: (slot) =>
 							slots.has(slot) ||
 							!!(plan.ring && ringRockAt(record, plan, slot)),
@@ -224,7 +233,7 @@ export function parseDeposits(
 		bad("invalid fieldGeneratorVersion");
 	const pins = object(o.fingerprints, "fingerprints");
 	const savedRows = object(o.rows, "rows");
-	const generated = catalog(seed, galaxy);
+	const generated = catalog(seed, galaxy, o.fieldGeneratorVersion as number);
 	const out = emptyDeposits();
 	const used = new Set<FieldKey>();
 	for (const [key, rawRow] of Object.entries(savedRows)) {

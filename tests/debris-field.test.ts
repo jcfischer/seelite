@@ -309,7 +309,7 @@ test("Helix follows the planet with one velocity and clears all satellite shells
 	}
 });
 
-test("EDVESO shows a disrupted source and the limb on arrival, with a broken arc and fading tail", () => {
+test("EDVESO at epoch zero shows a disrupted source and the limb on the +Z approach, with a broken arc and fading tail", () => {
 	const { record, plans, contents } = fields.find(
 		(f) => f.record.index === 37,
 	)!;

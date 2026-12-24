@@ -89,6 +89,7 @@ export class BeltHorizon {
 	readonly root = new THREE.Group();
 	private readonly mill = oreWheel();
 	private active?: FieldPlan;
+	private random?: () => number;
 	readonly points = new THREE.Points(
 		new THREE.BufferGeometry(),
 		new THREE.ShaderMaterial({
@@ -123,13 +124,22 @@ export class BeltHorizon {
 	}
 
 	private scatter(plan: FieldPlan) {
-		const roll = stream(
-			mix(this.record.seed, plan.slot),
-			DOMAIN.ASTEROID_ANCHOR,
-		);
-		const { position, radius } = this.points.geometry.attributes;
+		const g = this.points.geometry;
+		if (this.active !== plan) {
+			this.active = plan;
+			g.setDrawRange(0, 0);
+			this.random = stream(
+				mix(this.record.seed, plan.slot),
+				DOMAIN.ASTEROID_ANCHOR,
+			);
+		}
+		const start = g.drawRange.count;
+		if (start === grains) return;
+		const roll = this.random!;
+		const end = Math.min(grains, start + 6000);
+		const { position, radius } = g.attributes;
 		const scatter = () => roll() + roll() + roll() - 1.5;
-		for (let i = 0; i < grains; i++) {
+		for (let i = start; i < end; i++) {
 			const u = 2 * roll() - 1;
 			const x = 24 * u + 1396 * u * u * u;
 			const t = x + 0.8 * Math.sin(x * 0.27) + 8 * Math.sin(x * 0.084);
@@ -142,6 +152,9 @@ export class BeltHorizon {
 			position.setXYZ(i, t, y, z);
 			radius.setX(i, (0.029 + 0.00019 * Math.abs(t)) * (0.8 + 4 * roll() ** 3));
 		}
+		g.setDrawRange(0, end);
+		position.addUpdateRange(start * 3, (end - start) * 3);
+		radius.addUpdateRange(start, end - start);
 		position.needsUpdate = true;
 		radius.needsUpdate = true;
 	}
@@ -150,10 +163,7 @@ export class BeltHorizon {
 		const plan = nearbyCluster(this.clusters, camera, time);
 		this.root.visible = !!plan;
 		if (!plan) return;
-		if (plan !== this.active) {
-			this.scatter(plan);
-			this.active = plan;
-		}
+		this.scatter(plan);
 		const centre = fieldCentre(plan, time);
 		this.root.position.copy(sub(centre, camera));
 		this.root.quaternion.copy(plan.rotation);

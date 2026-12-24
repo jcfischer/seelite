@@ -504,7 +504,7 @@ _Avoid_: Arc, quest (on the glass; both stay in code and specs)
 
 **Sweep reading**:
 A dated system-scale observation from the pilot's own Long-Range Scanner: generated source identity, a general region and observation time. `docs/specs/system-sweep.md` owns its charge, refresh and age rules; `SweepReading` in `system-sweep.ts` is persisted in `CommanderRecord.sweepReadings`. A completed sweep replaces this system's readings, including absences; between sweeps they age unchanged. Separate from a retained **Lead** in Requests: it has no confirmation action, identified carrier reference or condition snapshot. Neither grants discovery or targeting. Completing a sweep also charts one undiscovered stellar belt site, when available, through `recordBeltSweep`. The per-galaxy knowledge row remains authoritative.
-Scope note: a sweep reading's region is never a **Display contact** or a target; it is never selectable.
+Scope note: a sweep reading's region is never a **Display contact** or a target; it is never selectable. The Sweep tab’s Target button selects the separately charted belt site in Navigation.
 A raider-pressure reading carries a **pressure strength** — light, moderate or heavy, recorded at observation and never a count — and, without a raider outpost, names the system's **cruise lanes**: where the leg law meets a raider. "Cruise lanes" is not the **Transit lane** and not a **Lane point**; write it in full. `docs/specs/system-sweep.md` owns the buckets (node #769).
 
 **Local run**:

@@ -7077,6 +7077,7 @@ class Game {
 	}
 
 	private beltHorizon?: BeltHorizon;
+	private beltClusters: FieldPlan[] = [];
 	private debrisHorizon?: DebrisHorizon;
 	private fieldPlans: FieldPlan[] = [];
 	private fieldDraws: FieldDraw[] = [];
@@ -7096,7 +7097,8 @@ class Game {
 		this.disposeFields();
 		const { record, contents } = this.world.system;
 		this.fieldPlans = liveFields(record, contents);
-		const clusters = this.fieldPlans.filter(beltCluster);
+		this.beltClusters = this.fieldPlans.filter(beltCluster);
+		const clusters = this.beltClusters;
 		if (clusters.length) {
 			this.beltHorizon = new BeltHorizon(record, clusters);
 			this.nearScene.add(this.beltHorizon.root);
@@ -7138,6 +7140,7 @@ class Game {
 		this.fieldEpoch++;
 		this.beltHorizon?.dispose();
 		this.beltHorizon = undefined;
+		this.beltClusters = [];
 		this.debrisHorizon?.dispose();
 		this.debrisHorizon = undefined;
 		for (const draw of this.fieldDraws) draw.dispose();
@@ -15000,9 +15003,9 @@ class Game {
 				},
 			};
 		});
-		if (!this.beltHorizon) return wrecks;
+		if (!this.beltClusters.length) return wrecks;
 		const gantry = beltGantrySolids(
-			this.beltHorizon.clusters,
+			this.beltClusters,
 			this.world.ship.pos,
 			this.world.gameTime,
 			dt,

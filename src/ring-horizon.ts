@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { FieldPlan } from "./asteroid-field";
+import { RING_CELL_KM, RING_THICKNESS_KM } from "./ring-field";
 import { ringDensity } from "./ring-density";
 import { RING_INNER, RING_OUTER } from "./ring-frame";
 import type { Vec3 } from "./vec3";
@@ -24,12 +25,12 @@ vec3 randomCell(vec2 id,float layer){
 void main(){
  int id=gl_VertexID;
  float level=float(id/(SIDE*SIDE));
- float edge=.55*pow(2.4,level);
+ float edge=${RING_CELL_KM}*pow(2.4,level);
  vec2 grid=vec2(float(id%SIDE),float((id/SIDE)%SIDE))-float(SIDE/2);
  vec2 cell=floor(cameraLocal.xz/edge)+grid;
  grain=randomCell(cell,level);
  vec2 point=(cell+.06+.88*grain.xy)*edge;
- vec3 offset=vec3(point.x,(grain.z-.5)*.62,point.y)-origin;
+ vec3 offset=vec3(point.x,(grain.z-.5)*${RING_THICKNESS_KM},point.y)-origin;
  vec4 view=modelViewMatrix*vec4(offset,1.);
  float d=length(view.xyz);
  float incoming=level==0.?smoothstep(12.,16.,d):smoothstep(22.,34.,d/edge);
