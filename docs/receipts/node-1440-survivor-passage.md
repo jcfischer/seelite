@@ -57,3 +57,32 @@ capacity and earns an introduction. Removed the superseded identity adapter.
 
 Default: Passage actions identify the voyage explicitly, because several
 incidents can now share a galaxy.
+
+## Sage review round 2, 2026-12-24
+
+Commit `5966307e` addresses both findings: `PASSAGE_CHOICES` supplies the
+pressable steps to both passage validation and handoff buttons, and
+`Game.passagePilot()` supplies the same capabilities to display and action.
+The existing rescue and passage tests passed before and after this refactor.
+
+- Focused tests: 60 pass, 340 assertions. Typecheck, format, lint, comment lint
+  and production build pass.
+- Required full host command: 9,527 tests pass, zero failures; changed-line
+  mutation testing checks five files and kills all 268 mutants, with no
+  survivors or timeouts. The runner skips `src/main.ts` as browser code.
+- Selection reports all 139 probes because the new `Game` method is unowned.
+  The repository smoke gate passes all four selected probes: boot, production
+  boot, live cockpit and the branch's changed Requests probe. This is smoke
+  coverage, not a full browser-suite pass.
+- `npm run probe:one -- requests --show-output` passes 83/83 checks on the
+  hardware renderer (Apple M5 Pro). This supersedes the earlier browser reds
+  as the current result. The seed-1 fixture above replays the same pod-aboard
+  checkpoint: acceptance changes occupancy from 0 t to 1 t, then home arrival
+  after reload frees it and records one introduction. Decline leaves 0 t,
+  no passage promise and no repeat offer.
+- Standalone browser evidence: `/tmp/node-1440-round2-requests-evidence/checks.json`,
+  `13-passage-offer.png` and `14-passage-home.png` in that directory.
+- Logs: `/tmp/node-1440-round2-targeted.log`,
+  `/tmp/node-1440-round2-full-test.log`, `/tmp/node-1440-round2-mutation.log`,
+  `/tmp/node-1440-round2-probe-selection.log`, `/tmp/node-1440-round2-smoke.log`
+  and `/tmp/node-1440-round2-requests.log`.
