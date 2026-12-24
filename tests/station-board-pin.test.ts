@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
 	canPostJobs,
@@ -7,6 +7,7 @@ import {
 } from "../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { RELAY_REPAIR_S, RELAY_WRECK_S } from "../src/pirate-relay";
+import { journalBody } from "../src/requests-view";
 import { StationBoard } from "../src/station-board";
 import { newCommander } from "../src/station-commerce";
 import { effectiveCarrier } from "../src/world-state";
@@ -219,4 +220,68 @@ test("a docking posts the step it announces when only the clock moved since the 
 		"Urgent delivery is on this station's Board",
 	);
 	expect(posted()).toEqual(["Urgent delivery"]);
+});
+
+describe("the Journal's line for a pursuit whose lead names a station (node #1635)", () => {
+	const leadLines = (game: any): string[] =>
+		[
+			...journalBody(game.requestsView()).matchAll(
+				/<span data-live-arc-now>([^<]*)<\/span>/g,
+			),
+		].map(([, line]) => line);
+	const fillShortage = (game: any, dock: BoardDock) => {
+		game.commerceWorld = tradeAt(dock, "Food", -24);
+	};
+	const DOCK_THERE = "Lead from MARELE, 100s old. Dock at MARELE.";
+
+	test("docked there with nothing on the Board for it, says so and keeps the source and age", async () => {
+		const dock = pursuitDock(19);
+		const game = await dockedGame(dock);
+		fillShortage(game, dock);
+		const { requests } = game;
+		expect(leadLines(game)).toEqual([
+			"Lead from MARELE, 100s old. Nothing here for this pursuit right now.",
+		]);
+		expect(game.requests).toBe(requests);
+		expect(requests).toEqual(pursuitDock(19).requests);
+	});
+
+	test("docked there with a step on the Board, reads as before", async () => {
+		expect(leadLines(await dockedGame(pursuitDock(19)))).toEqual([DOCK_THERE]);
+	});
+
+	test("undocked, reads as before", async () => {
+		const dock = pursuitDock(19);
+		const game = await dockedGame(dock);
+		fillShortage(game, dock);
+		game.dock = { phase: "flying", stationId: null };
+		expect(leadLines(game)).toEqual([DOCK_THERE]);
+	});
+
+	test("docked elsewhere, reads as before", async () => {
+		const dock = pursuitDock(19);
+		const game = await dockedGame(dock);
+		fillShortage(game, dock);
+		const elsewhere = dock.system.contents.stations.find(
+			(s) => canPostJobs(s) && s.id !== dock.station.id,
+		)!;
+		game.dock = { phase: "docked", stationId: elsewhere.id };
+		expect(leadLines(game)).toEqual([DOCK_THERE]);
+	});
+
+	test("two pursuits offered the same job here both read as before", async () => {
+		const dock = pursuitDock(19);
+		const game = await dockedGame(dock);
+		const { byId, arcsById } = dock.requests;
+		game.requests = {
+			...dock.requests,
+			byId: { ...byId, second: byId[PURSUIT] },
+			arcsById: {
+				...arcsById,
+				second: { ...arcsById[PURSUIT], question: "Another question?" },
+			},
+		};
+		expect(Object.keys(game.requestsView().arcOffers)).toHaveLength(1);
+		expect(leadLines(game)).toEqual([DOCK_THERE, DOCK_THERE]);
+	});
 });
