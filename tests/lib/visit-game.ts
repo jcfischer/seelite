@@ -9,17 +9,23 @@ import * as dockingDirector from "../../src/docking-director";
 import * as dockingNotice from "../../src/docking-notice";
 import * as flownHull from "../../src/flown-hull";
 import * as hull from "../../src/hull";
-import * as launchHold from "../../src/launch-hold";
 import * as shipCondition from "../../src/ship-condition";
 import * as sim from "../../src/sim";
 import * as stationConsole from "../../src/station-console";
 import type { StationInterior } from "../../src/station-interior";
 import type { LaneRefusal } from "../../src/station-traffic";
+import { StationVisit } from "../../src/station-visit";
 import * as vec3 from "../../src/vec3";
 import * as worldState from "../../src/world-state";
-import { gameMethods } from "./game-methods";
+import { gameFieldValue, gameMethods } from "./game-methods";
 
 const METHODS = [
+	"dock",
+	"dockingStates",
+	"playerLaneRequests",
+	"launchHold",
+	"hullOnLaunch",
+	"admissionAt",
 	"dockedAt",
 	"dockPhase",
 	"flownEnvelope",
@@ -38,9 +44,6 @@ const METHODS = [
 	"requestDockingClearance",
 	"engageDockingComputer",
 	"cancelComputerApproach",
-	"clearPlayerArrivalLaneRequests",
-	"ownsArrivalTurn",
-	"stepArrivalTurns",
 	"stepDockingProtocol",
 	"stepDocking",
 	"resolveCrossing",
@@ -49,8 +52,6 @@ const METHODS = [
 	"launchHoldWaitS",
 	"cancelLaunch",
 	"stepHeldLaunch",
-	"arrivalReadyAt",
-	"playerWinsTrafficLane",
 	"skipDockTraversal",
 	"stepDockingComputer",
 	"dockByProtocol",
@@ -67,7 +68,6 @@ const bindings = {
 	...dockingNotice,
 	...flownHull,
 	...hull,
-	...launchHold,
 	...shipCondition,
 	...stationConsole,
 	...worldState,
@@ -75,6 +75,7 @@ const bindings = {
 	...docking,
 	...dockSession,
 	...vec3,
+	StationVisit,
 	EMPTY_BERTHS: new Set<string>(),
 	FIRST_DAY_STANDOFF_KM: 4.5,
 	FIRST_DAY_DOCK_STEPS: 3,
@@ -152,11 +153,6 @@ export function visitGame(seed: number, systemIndex: number) {
 		world,
 		commerceWorld: worldState.newWorld(seed),
 		flownHull: "courier",
-		dock: dockSession.newDockSession(),
-		dockingStates: new Map(),
-		playerLaneRequests: new Map(),
-		launchHold: null,
-		hullOnLaunch: null,
 		interiors: new Map<string, StationInterior>(),
 		berthOccupancy: script.taken,
 		dockingComputer: new dockingComputer.DockingComputer(),
@@ -202,7 +198,7 @@ export function visitGame(seed: number, systemIndex: number) {
 			this.flownHull = next;
 		},
 		sayScoopNotice() {
-			if (this.dock.phase === "docked") effect("sayScoopNotice")();
+			if (game.dock.phase === "docked") effect("sayScoopNotice")();
 		},
 		dockingSnapshot: (id: string) => ({
 			planeKm: game.apertureFrameOf(id).planeKm,
@@ -231,21 +227,8 @@ export function visitGame(seed: number, systemIndex: number) {
 			].map((name) => [name, effect(name)]),
 		),
 	});
+	game.visit = gameFieldValue("visit", game, bindings);
 	return { game, script, log, say, session };
-}
-
-/** A pose on the aperture plane that passes every check of a crossing. */
-export function squareCrossing(
-	frame: docking.ApertureFrame,
-	overrides: Partial<docking.EntryPose> = {},
-): docking.EntryPose {
-	return {
-		rel: vec3.scale(frame.axis, frame.planeKm),
-		vRel: vec3.scale(frame.axis, -0.05),
-		nose: vec3.scale(frame.axis, -1),
-		up: docking.slotBasis(frame).up,
-		...overrides,
-	};
 }
 
 /** The interior with every berth too low for the explorer but `tall`. */

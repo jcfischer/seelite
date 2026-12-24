@@ -7,6 +7,7 @@ import * as incidentTime from "../../src/incident-time";
 import * as sim from "../../src/sim";
 import * as stationRoute from "../../src/station-route";
 import * as stationTraffic from "../../src/station-traffic";
+import { StationVisit } from "../../src/station-visit";
 import * as system from "../../src/system";
 import { TrafficAuthority } from "../../src/traffic-authority";
 import * as trafficEngagement from "../../src/traffic-engagement";
@@ -22,6 +23,10 @@ const METHODS = [
 	"ensureTrafficActors",
 	"clearTrafficPresentation",
 	"carrierCondition",
+	"dock",
+	"dockingStates",
+	"playerLaneRequests",
+	"launchHold",
 	"occupiedAt",
 	"trafficSystemIndex",
 	"trafficTick",
@@ -58,6 +63,7 @@ const bindings = {
 	...vec3,
 	...worldState,
 	TrafficAuthority,
+	StationVisit,
 	EMPTY_BERTHS: new Set<string>(),
 };
 const prototype = gameMethods(METHODS, bindings);
@@ -71,10 +77,6 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 	const game = Object.assign(Object.create(prototype), {
 		world,
 		commerceWorld: worldState.newWorld(seed),
-		dock: { phase: "flying", stationId: null },
-		dockingStates: new Map(),
-		playerLaneRequests: new Map(),
-		launchHold: null,
 		trafficEngagements: new Map(),
 		trafficContacts: new Map(),
 		markerLabels: { reset() {} },
@@ -83,6 +85,7 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 			this.commerceWorld = next;
 		},
 	});
+	game.visit = gameFieldValue("visit", game, bindings);
 	game.traffic = gameFieldValue("traffic", game, bindings);
 	game.openPlayerTrafficEvent = game.traffic.openPlayerEvent.bind(game.traffic);
 	game.closePlayerTrafficEvent = game.traffic.closePlayerEvent.bind(
