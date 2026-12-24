@@ -217,6 +217,7 @@ export function testsFor(
 		"src/missing-shipment-hold.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-state.ts": ["tests/rescue-berth.test.ts"],
 		"src/station-commerce.ts": ["tests/rescue-berth.test.ts"],
+		"src/outfitting-view.ts": ["tests/rescue-berth.test.ts"],
 		"src/outfitting.ts": ["tests/rescue-berth.test.ts"],
 		"src/module-catalog.ts": ["tests/rescue-berth.test.ts"],
 		"src/module-stock.ts": ["tests/rescue-berth.test.ts"],

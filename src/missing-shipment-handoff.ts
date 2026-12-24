@@ -271,7 +271,7 @@ export function shipmentHandedOver(
 		const pod = { ...row.items.pod };
 		delete pod.berth;
 		if (item === "berth-board")
-			pod.berth = freeRescueBerth(world, pilot?.loadout)!;
+			pod.berth = freeRescueBerth(world, pilot!.loadout)!;
 		return withShipment(world, galaxy, {
 			...row,
 			items: { ...row.items, pod },
@@ -387,29 +387,20 @@ export function shipmentHandoffs(
 						? "All three are handled. The incident is closed."
 						: "The incident is closed.",
 				);
-			const actions =
-				port || pilot
-					? STEPS.filter(
-							(item) =>
-								(!!port || isBerthStep(item)) &&
-								!shipmentTransferRefusal(
-									world,
-									{
-										galaxy,
-										incidentId,
-										item,
-										port,
-									},
-									at,
-									pilot,
-								),
-						).map((item) => ({
-							item,
-							galaxy,
-							incidentId,
-							label: BUTTONS[item](b.good),
-						}))
-					: [];
+			const actions = STEPS.filter(
+				(item) =>
+					!shipmentTransferRefusal(
+						world,
+						{ galaxy, incidentId, item, port },
+						at,
+						pilot,
+					),
+			).map((item) => ({
+				item,
+				galaxy,
+				incidentId,
+				label: BUTTONS[item](b.good),
+			}));
 			return [{ incidentId, lines, actions }];
 		}),
 	);

@@ -412,11 +412,10 @@ export function restoreMissingShipmentCustody(
 				for (const key of ["pod", "cargo", "recorder"] as const) {
 					if (items[key].state === "handed-over") continue;
 					items[key].state = saved ? saved.items[key].state : "wreck";
-					if (key === "pod") {
-						delete items.pod.berth;
-						if (saved?.items.pod.berth) items.pod.berth = saved.items.pod.berth;
-					}
 				}
+				delete items.pod.berth;
+				if (items.pod.state === "held")
+					items.pod.berth = saved!.items.pod.berth;
 				return settledByExpiry({ ...row, items });
 			});
 			return { ...env, missingShipments };

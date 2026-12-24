@@ -103,7 +103,12 @@ import { marketStationOf } from "../src/market";
 import { occupiedRescueBerths } from "../src/missing-shipment-hold";
 import { restoreMissingShipmentCustody } from "../src/missing-shipment-state";
 import { moduleGate, moduleStock } from "../src/module-stock";
-import { moduleLabel, outfittingScreen } from "../src/outfitting";
+import {
+	fitDeltas,
+	fitReadout,
+	moduleLabel,
+	outfittingScreen,
+} from "../src/outfitting";
 import { reconcileRescueBerths } from "../src/rescue-berth";
 import {
 	type StationCommerceInput,
@@ -442,4 +447,140 @@ test("two real incidents restored into one berth keep one occupant and preserve 
 			{ freeT: 1, jumpRangeLy: 7, loadout: loaded.commander.state.loadout },
 		),
 	).toBe("No free rescue berth fitted.");
+});
+
+test("a second free berth does not prevent an explicit return to the sealed pod", () => {
+	const { e, id, port } = fixture();
+	e.commander.state.loadout = {
+		...e.commander.state.loadout,
+		u2: makeModule("rescue-berth", 1),
+	};
+	const aboard = handOverEnvelope(e, {
+		galaxy: 0,
+		incidentId: id,
+		item: "berth-board",
+		port,
+	});
+	const back = reload(
+		handOverEnvelope(aboard, {
+			galaxy: 0,
+			incidentId: id,
+			item: "berth-pod",
+			port,
+		}),
+	);
+	expect(occupiedRescueBerths(back.world)).toEqual([]);
+	expect(hold(back).usedT).toBe(1);
+	expect(hold(back).lines[0].goodName).toContain("Sealed survivor pod");
+});
+
+test("returning freight does not release an occupied berth, and restore never reverses safe arrival", () => {
+	const { e, id, port } = fixture();
+	const row = e.world.galaxies[0].missingShipments[0];
+	row.items.cargo.state = "held";
+	row.claim = { rewardCr: 1 };
+	const aboard = handOverEnvelope(e, {
+		galaxy: 0,
+		incidentId: id,
+		item: "berth-board",
+		port,
+	});
+	const returned = reload(
+		handOverEnvelope(aboard, {
+			galaxy: 0,
+			incidentId: id,
+			item: "cargo",
+			port,
+		}),
+	);
+	expect(occupiedRescueBerths(returned.world)).toEqual(["u1"]);
+	expect(hold(returned).usedT).toBe(0);
+	const noCheckpoint = restoreMissingShipmentCustody(aboard.world);
+	expect(noCheckpoint.galaxies[0].missingShipments[0].items.pod.state).toBe(
+		"wreck",
+	);
+	expect(occupiedRescueBerths(noCheckpoint)).toEqual([]);
+	const landed = handOverEnvelope(returned, {
+		galaxy: 0,
+		incidentId: id,
+		item: "pod",
+		port,
+	});
+	const restored = restoreMissingShipmentCustody(landed.world, aboard.world);
+	expect(restored.galaxies[0].missingShipments[0].items.pod.state).toBe(
+		"handed-over",
+	);
+	expect(occupiedRescueBerths(restored)).toEqual([]);
+});
+
+test("Equipment seat units, empty and full controls, and refit mass stay visible and truthful", () => {
+	const { e, id, port } = fixture();
+	const emptyInput = commerce(e);
+	const emptyHtml = outfittingBody(
+		outfittingScreen(emptyInput, "u1"),
+		hold(e),
+		{ ly: 1, capacityLy: 7 },
+	);
+	expect(emptyHtml).toMatch(
+		/data-live-station-action="remove-module"[^>]+data-live-station-name="u1">REMOVE<\/button>/,
+	);
+	const emptySlot = emptyHtml.match(
+		/<div class="lc-outfit-slot" data-live-slot="u2"[\s\S]*?<\/div>/,
+	)![0];
+	expect(
+		emptySlot
+			.replace(/<[^>]*>/g, "")
+			.trim()
+			.endsWith("Select to fit a module"),
+	).toBe(true);
+	const fullInput = { ...emptyInput, entrustedT: hold(e).capacityT };
+	const fullHtml = outfittingBody(
+		outfittingScreen(fullInput, "u1"),
+		{ ...hold(e), freeT: 0 },
+		{ ly: 1, capacityLy: 7 },
+	);
+	expect(fullHtml).toContain("HOLD FULL");
+	const before = {
+		...e.commander.state,
+		loadout: { ...e.commander.state.loadout },
+	};
+	const { u1: _berth, ...without } = before.loadout;
+	before.loadout = without;
+	const zero = fitReadout(before, 1),
+		one = fitReadout(e.commander.state, 1);
+	expect(fitDeltas(zero, one).find((r) => r.label === "RESCUE BERTHS")).toEqual(
+		{
+			label: "RESCUE BERTHS",
+			before: "0",
+			after: "1",
+			delta: "+1",
+			unit: "person",
+		},
+	);
+	const aboard = handOverEnvelope(e, {
+		galaxy: 0,
+		incidentId: id,
+		item: "berth-board",
+		port,
+	});
+	const input = {
+		...commerce(aboard),
+		rungs: { combat: 8, trade: 8, exploration: 8 },
+	};
+	const rack = makeModule("cargo-rack", 1);
+	const actual = transactAtStation({
+		...input,
+		action: { type: "buy-module", slot: "flex", module: rack },
+	});
+	expect(actual.accepted).toBe(true);
+	const preview = outfittingScreen(input, "flex", "stock:cargo-rack/1/E");
+	expect(preview.before.accel).toBe(
+		outfittingScreen(commerce(e), "flex").before.accel,
+	);
+	expect(preview.after?.accel).toBe(
+		fitReadout(
+			actual.commander,
+			custodyMassAboard(aboard.commander.requests, aboard.world),
+		).accel,
+	);
 });

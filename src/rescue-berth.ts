@@ -29,6 +29,7 @@ export function reconcileRescueBerths(
 			...g,
 			missingShipments: g.missingShipments.map((r) => {
 				const slot = r.items.pod.berth;
+				// Stryker disable next-line ConditionalExpression: cloning a pod without a berth preserves every serialized value. https://github.com/jcfischer/seelite/issues/1445
 				if (!slot) return r;
 				if (loadout[slot]?.module === "rescue-berth" && !used.has(slot)) {
 					used.add(slot);
