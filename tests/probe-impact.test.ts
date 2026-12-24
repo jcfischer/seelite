@@ -301,11 +301,55 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 4);
 	});
+	test("the station commits, moved out of Game, select exactly the refinery, request and handover contracts and smoke (node #1598)", () => {
+		const selected = impact(["src/station-commit.ts"]).probes!;
+		const observers = [
+			"probe-refinery-jobs.mjs",
+			"probe-refinery-collection.mjs",
+			"probe-mining-release.mjs",
+			"probe-requests.mjs",
+			"probe-missing-freighter.mjs",
+		];
+		for (const probe of [...SMOKE_PROBES, ...observers])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(
+			new Set([...SMOKE_PROBES, ...observers]).size,
+		);
+	});
 	test("the eject control, moved out of Game, selects exactly the eject contracts and smoke (node #1482)", () => {
 		const selected = impact(["src/eject-control.ts"]).probes!;
 		for (const probe of [...SMOKE_PROBES, "probe-eject.mjs", "probe-death.mjs"])
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 2);
+	});
+	test("the Traffic authority, moved out of Game, selects exactly the traffic contracts and smoke (node #1599)", () => {
+		const selected = impact(["src/traffic-authority.ts"]).probes!;
+		const traffic = [
+			"probe-station-route-traffic.mjs",
+			"probe-docking-traffic.mjs",
+			"probe-traffic-continuity.mjs",
+			"probe-lane-wait.mjs",
+			"probe-inter-system-traffic.mjs",
+			"probe-traffic-engagement.mjs",
+		];
+		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...traffic]));
+	});
+	test("the cargo and body marks, moved out of Game, select the probes that read them and smoke (node #1606)", () => {
+		const selected = impact(["src/glass-marks.ts"]).probes!;
+		const readers = [
+			"probe-display-contacts.mjs",
+			"probe-duel-hud.mjs",
+			"probe-hud.mjs",
+			"probe-mining-survey.mjs",
+			"probe-raider-consequence.mjs",
+			"probe-relay.mjs",
+			"probe-station-route-traffic.mjs",
+			"probe-traffic-engagement.mjs",
+			"probe-witnesses.mjs",
+		];
+		for (const probe of [...SMOKE_PROBES, ...readers])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(new Set([...SMOKE_PROBES, ...readers]).size);
 	});
 	test("the music conductor, moved out of Game, selects exactly the music contracts and smoke (node #1486)", () => {
 		const selected = impact(["src/music-conductor.ts"]).probes!;
@@ -329,6 +373,23 @@ describe("production contract ownership", () => {
 		])
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 3);
+	});
+	test("the mining rig, moved out of Game, selects exactly the mining and drill contracts and smoke (node #1604)", () => {
+		for (const file of ["src/mining-rig.ts", "src/rock-site.ts"]) {
+			const selected = impact([file]).probes!;
+			for (const probe of [
+				...SMOKE_PROBES,
+				"probe-fire-groups.mjs",
+				"probe-miner-cockpit.mjs",
+				"probe-mining-drill.mjs",
+				"probe-mining-goods.mjs",
+				"probe-mining-mounts.mjs",
+				"probe-mining-release.mjs",
+				"probe-mining-survey.mjs",
+			])
+				expect(selected).toContain(probe);
+			expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
+		}
 	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;

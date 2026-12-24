@@ -1,5 +1,5 @@
-import type { ModuleKind, ModuleRow } from "./module-catalog";
 import { DOMAIN } from "./domains";
+import type { ModuleKind, ModuleRow } from "./module-catalog";
 import { mix, seededRand } from "./rng";
 
 interface Change {
@@ -45,6 +45,7 @@ export const VARIANT_TABLE: Readonly<Record<ModuleKind, readonly Trait[]>> = {
 	"identity-scanner": [output("long-focus", "rangeKm"), light],
 	"docking-computer": [light],
 	"escape-pod": [light],
+	"rescue-berth": [light],
 	"shield-booster": [output("reinforced", "pointsPerPool"), light],
 	"fuel-scoop": [output("high-flow", "fuelLyPerS"), light],
 	"long-range-scanner": [output("long-focus", "signalRangeKm"), light],

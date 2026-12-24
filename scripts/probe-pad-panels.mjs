@@ -66,6 +66,7 @@ import {
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -142,6 +143,7 @@ const installPlaceOnAxis = async () => {
 };
 
 const browser = await launchChromium();
+temporarilyPinOldCourierCabin(browser);
 try {
 	const page = await browser.newPage({
 		viewport: { width: 1280, height: 860 },

@@ -1,0 +1,183 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a refinery submission commits, adopts once and says so 1`] = `
+[
+  "repaint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "repaint | tx 1 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "repaint | tx 1 | saving nothing | settled | refinery: Submission saved. Your job is in the queue. | requests: ",
+]
+`;
+
+exports[`a refinery submission commits, adopts once and says so 2`] = `
+{
+  "credits": 9997.368,
+  "jobs": [
+    "Silicate ore STD",
+  ],
+  "ore": 2,
+  "recorder": "held",
+  "tx": 1,
+}
+`;
+
+exports[`a refinery submission writes no checkpoint when the record names no dock 1`] = `
+[
+  "repaint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "commit tx 0 | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "repaint | tx 1 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "repaint | tx 1 | saving nothing | settled | refinery: Submission saved. Your job is in the queue. | requests: ",
+]
+`;
+
+exports[`a refinery submission that fails changes nothing 1`] = `
+[
+  "repaint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "repaint | tx 0 | saving nothing | settled | refinery: Save failed. Nothing committed. Retry when ready. | requests: ",
+]
+`;
+
+exports[`a refinery submission left uncertain stays pending, refuses the next one and adopts when it lands 1`] = `
+[
+  "repaint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "repaint | tx 0 | saving nothing | pending | refinery: The save is uncertain; reload before retrying. Nothing further is written. | requests: ",
+  "commit tx 0 as a checkpoint | tx 0 | saving handover | pending | refinery: The save is uncertain; reload before retrying. Nothing further is written. | requests: ",
+  "repaint | tx 0 | saving handover | pending | refinery: The save is uncertain; reload before retrying. Nothing further is written. | requests: Saving the handover…",
+  "repaint | tx 0 | saving nothing | pending | refinery: The save is uncertain; reload before retrying. Nothing further is written. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 0 | saving nothing | pending | refinery: The save is uncertain; reload before retrying. Nothing further is written. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 0 | saving nothing | pending | refinery: save: a commit is uncertain — nothing is written until a read succeeds Nothing committed. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 1 | saving nothing | pending | refinery: save: a commit is uncertain — nothing is written until a read succeeds Nothing committed. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+]
+`;
+
+exports[`a refinery submission left uncertain stays pending, refuses the next one and adopts when it lands 2`] = `
+{
+  "credits": 9997.368,
+  "jobs": [
+    "Silicate ore STD",
+  ],
+  "ore": 2,
+  "recorder": "held",
+  "tx": 1,
+}
+`;
+
+exports[`a refinery submission says saving is unavailable without a store 1`] = `
+[
+  "repaint | tx 0 | saving nothing | settled | refinery: Saving is unavailable here; nothing was committed. | requests: ",
+]
+`;
+
+exports[`a shipment handover commits, adopts once and says so 1`] = `
+[
+  "commit tx 0 as a checkpoint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: ",
+  "repaint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: Saving the handover…",
+  "repaint | tx 1 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: Handover saved. The report records the outcome.",
+  "repaint | tx 1 | saving nothing | settled | refinery: Quote ready. Submission is final once saved. | requests: Handover saved. The report records the outcome.",
+]
+`;
+
+exports[`a shipment handover commits, adopts once and says so 2`] = `
+{
+  "credits": 10000,
+  "jobs": [],
+  "ore": 4,
+  "recorder": "handed-over",
+  "tx": 1,
+}
+`;
+
+exports[`a shipment handover writes no checkpoint when the record names no dock 1`] = `
+[
+  "commit tx 0 | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: ",
+  "repaint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: Saving the handover…",
+  "repaint | tx 1 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: Handover saved. The report records the outcome.",
+  "repaint | tx 1 | saving nothing | settled | refinery: Quote ready. Submission is final once saved. | requests: Handover saved. The report records the outcome.",
+]
+`;
+
+exports[`a shipment handover that fails changes nothing 1`] = `
+[
+  "commit tx 0 as a checkpoint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: ",
+  "repaint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: Saving the handover…",
+  "repaint | tx 0 | saving nothing | settled | refinery: Quote ready. Submission is final once saved. | requests: Save failed. Nothing was handed over. Retry when ready.",
+  "repaint | tx 0 | saving nothing | settled | refinery: Quote ready. Submission is final once saved. | requests: Save failed. Nothing was handed over. Retry when ready.",
+]
+`;
+
+exports[`a shipment handover left uncertain stays pending, refuses the next one and adopts when it lands 1`] = `
+[
+  "commit tx 0 as a checkpoint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: ",
+  "repaint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: Saving the handover…",
+  "repaint | tx 0 | saving nothing | pending | refinery: Quote ready. Submission is final once saved. | requests: The save has not answered yet. Nothing more is written until it does.",
+  "repaint | tx 0 | saving nothing | pending | refinery: Quote ready. Submission is final once saved. | requests: The save has not answered yet. Nothing more is written until it does.",
+  "commit tx 0 as a checkpoint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: The save has not answered yet. Nothing more is written until it does.",
+  "repaint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: Saving the handover…",
+  "repaint | tx 0 | saving nothing | pending | refinery: Quote ready. Submission is final once saved. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 0 | saving nothing | pending | refinery: Quote ready. Submission is final once saved. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 0 | saving nothing | pending | refinery: save: a commit is uncertain — nothing is written until a read succeeds Nothing committed. | requests: save: a commit is uncertain — nothing is written until a read succeeds Nothing was handed over.",
+  "repaint | tx 1 | saving nothing | pending | refinery: save: a commit is uncertain — nothing is written until a read succeeds Nothing committed. | requests: Handover saved. The report records the outcome.",
+]
+`;
+
+exports[`a shipment handover left uncertain stays pending, refuses the next one and adopts when it lands 2`] = `
+{
+  "credits": 10000,
+  "jobs": [],
+  "ore": 4,
+  "recorder": "handed-over",
+  "tx": 1,
+}
+`;
+
+exports[`a shipment handover says saving is unavailable without a store 1`] = `
+[
+  "repaint | tx 0 | saving nothing | settled | refinery: Quote ready. Submission is final once saved. | requests: Saving is unavailable here; nothing was handed over.",
+]
+`;
+
+exports[`two commits at once a handover behind a submission answers stale and moves nothing 1`] = `
+[
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery+handover | pending | refinery: Saving… ore, credits and the job commit together. | requests: ",
+]
+`;
+
+exports[`two commits at once a handover behind a submission answers stale and moves nothing 2`] = `"repaint | tx 1 | saving nothing | settled | refinery: Submission saved. Your job is in the queue. | requests: Save failed. Nothing was handed over. Retry when ready."`;
+
+exports[`two commits at once a handover behind a submission answers stale and moves nothing 3`] = `
+{
+  "credits": 9997.368,
+  "jobs": [
+    "Silicate ore STD",
+  ],
+  "ore": 2,
+  "recorder": "held",
+  "tx": 1,
+}
+`;
+
+exports[`two commits at once a submission behind a handover answers stale and moves nothing 1`] = `
+[
+  "commit tx 0 as a checkpoint | tx 0 | saving handover | pending | refinery: Quote ready. Submission is final once saved. | requests: ",
+  "commit tx 0 as a checkpoint | tx 0 | saving refinery+handover | pending | refinery: Saving… ore, credits and the job commit together. | requests: Saving the handover…",
+]
+`;
+
+exports[`two commits at once a submission behind a handover answers stale and moves nothing 2`] = `"repaint | tx 1 | saving nothing | settled | refinery: That transaction already succeeded or the quote changed. Review it again. | requests: Handover saved. The report records the outcome."`;
+
+exports[`two commits at once a submission behind a handover answers stale and moves nothing 3`] = `
+{
+  "credits": 10000,
+  "jobs": [],
+  "ore": 4,
+  "recorder": "handed-over",
+  "tx": 1,
+}
+`;

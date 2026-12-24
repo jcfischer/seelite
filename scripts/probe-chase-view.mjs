@@ -40,6 +40,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckLoaded } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -71,6 +72,7 @@ await installCamSim(page);
 await page.goto(URL, { waitUntil: "load" });
 await bootedGame(page);
 await installCockpitTextProbe(page);
+await courierDeckLoaded(page);
 
 // Into flight, facing the selected target, then the view key.
 await page.evaluate(async () => {

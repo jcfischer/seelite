@@ -3,8 +3,14 @@ import { PerspectiveCamera, Raycaster, Vector3 } from "three";
 import { decodeShippedGlb } from "../scripts/lib/shipped-glb";
 import { dragInput } from "../src/courier-deck/hands";
 import { pages, pageSize, step } from "../src/courier-deck/layout";
-import { Dashboard } from "../src/courier-deck/model";
-import { deckPose, pan, screenMatrix } from "../src/courier-deck/motion";
+import { adoptDeck, Dashboard } from "../src/courier-deck/model";
+import { EMISSIVE_CEILING } from "../src/light-rig";
+import {
+	DeckMotion,
+	deckPose,
+	pan,
+	screenMatrix,
+} from "../src/courier-deck/motion";
 import { Radar, type RadarData } from "../src/courier-deck/radar";
 import { statusRows } from "../src/courier-deck/status";
 
@@ -325,5 +331,58 @@ test("a focused page has the proportions of its glass in the shipped model", asy
 				.fromArray(plane, i)
 				.distanceTo(new Vector3().fromArray(plane));
 		expect(pageSize.width / pageSize.height).toBeCloseTo(edge(3) / edge(6), 2);
+	}
+});
+
+test("the adopted deck casts shadow everywhere and keeps its lamps inside the emissive ceiling", async () => {
+	const model = (await decodeShippedGlb("src/models/courier-deck.glb")).clone();
+	const lamp = (name: string) => {
+		let found: { emissiveIntensity: number } | undefined;
+		model.traverse((o) => {
+			const m = (
+				o as { material?: { name: string; emissiveIntensity: number } }
+			).material;
+			if (m?.name === name) found = m;
+		});
+		return found!;
+	};
+	const before =
+		lamp("C2 lamp • saffron").emissiveIntensity /
+		lamp("C2 lamp • cyan").emissiveIntensity;
+	expect(lamp("C2 lamp • saffron").emissiveIntensity).toBeGreaterThan(
+		EMISSIVE_CEILING,
+	);
+	adoptDeck(model);
+	const peaks: number[] = [];
+	let meshes = 0;
+	model.traverse((o) => {
+		const mesh = o as {
+			isMesh?: boolean;
+			castShadow?: boolean;
+			receiveShadow?: boolean;
+		};
+		if (mesh.isMesh) {
+			meshes++;
+			expect(mesh.castShadow && mesh.receiveShadow).toBe(true);
+		}
+		const m = (o as { material?: { emissiveIntensity?: number } }).material;
+		if (m?.emissiveIntensity !== undefined) peaks.push(m.emissiveIntensity);
+	});
+	expect(meshes).toBeGreaterThan(0);
+	expect(Math.max(...peaks)).toBeLessThanOrEqual(EMISSIVE_CEILING);
+	expect(
+		lamp("C2 lamp • saffron").emissiveIntensity /
+			lamp("C2 lamp • cyan").emissiveIntensity,
+	).toBeCloseTo(before, 6);
+});
+
+test("a newly fitted or resized deck needs a projection even without a pan", () => {
+	const motion = new DeckMotion();
+	for (const aspect of [1.6, 1.2]) {
+		const forward = deckPose(null, 60, aspect);
+		motion.aim(forward, true);
+		expect(motion.needsProjection).toBe(true);
+		expect(motion.step()).toBe(forward);
+		expect(motion.needsProjection).toBe(false);
 	}
 });

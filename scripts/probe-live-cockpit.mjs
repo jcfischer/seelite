@@ -570,8 +570,10 @@ async function checkCourierSave(page) {
 		JSON.stringify(landed),
 	);
 	if (!landed.station) return;
+	const releaseDeck = await holdCourierUntilFallbackChecked(page);
 	await page.reload({ waitUntil: "load" });
 	await bootedGame(page);
+	await releaseDeck();
 	const restored = await page.evaluate(() => window.__seelite.dockedAt);
 	check(
 		"The saved Commander reopens at the same station",
@@ -579,6 +581,33 @@ async function checkCourierSave(page) {
 		String(restored),
 	);
 	await page.locator("#mfd-frame:not([hidden])").waitFor();
+	const checkForwardDeck = async (label) => {
+		await page.waitForFunction(() => {
+			const g = window.__seelite;
+			return (
+				g.headLook === "forward" &&
+				!g.cockpitSeat.visible &&
+				g.cabinCamera.position.lengthSq() === 0 &&
+				g.cabinCamera.zoom === 1
+			);
+		});
+		const settled = await page.evaluate(async () => {
+			const g = window.__seelite;
+			const frames = g.frames;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			return (
+				g.frames === frames &&
+				!!document.getElementById("port").style.transform &&
+				!!document.querySelector("[data-live-station-market]")?.getClientRects()
+					.length
+			);
+		});
+		check(label, settled);
+	};
+	await checkForwardDeck(
+		"A late Courier deck replaces the loading cabin behind Market",
+	);
 	const original = page.viewportSize();
 	await page.keyboard.press("3");
 	for (const width of [800, 1800]) {
@@ -601,7 +630,12 @@ async function checkCourierSave(page) {
 			String(ratio),
 		);
 	}
+	await page.keyboard.press("2");
+	await checkForwardDeck(
+		"2 finishes the turn back to Market before docked rendering stops",
+	);
 	await page.setViewportSize(original);
+	await page.keyboard.press("3");
 	await page.locator("#mfd-ui [data-live-launch]").click();
 	const launched = await page.evaluate(() => {
 		const g = window.__seelite;
@@ -640,6 +674,47 @@ async function tapPad(page, index) {
 		await window.__frames(2);
 	}, index);
 }
+async function checkCourierTuning(page) {
+	const buttons = page.locator("#mfd-ui article button[data-command^='tune.']");
+	const values = () =>
+		page.evaluate(() => Object.values(window.__seelite.cruiseParams).join());
+	const defaults = await values();
+	const inputs = {
+		mouse: (i) => buttons.nth(i).click(),
+		keyboard: async () => {
+			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("Enter");
+		},
+		pad: async () => {
+			await tapPad(page, STANDARD_INDEX.down);
+			await tapPad(page, STANDARD_INDEX.a);
+		},
+	};
+	for (const [input, use] of Object.entries(inputs)) {
+		await page.keyboard.press("2");
+		await page.keyboard.press("1");
+		await page.locator("#left4").click();
+		await buttons.first().waitFor({ state: "visible" });
+		await page.evaluate(() => {
+			window.__seelite.cruiseParams.exponent = 0.75;
+		});
+		const seen = [await values()];
+		const count = await buttons.count();
+		for (let i = 0; i < count; i++) {
+			await use(i);
+			seen.push(await values());
+		}
+		check(
+			`Courier Tuning: Restore defaults and all twelve dial buttons work by ${input}`,
+			count === 13 &&
+				seen[1] === defaults &&
+				seen.every((now, i) => i === 0 || now !== seen[i - 1]),
+			JSON.stringify({ count, defaults, seen }),
+		);
+	}
+	await page.keyboard.press("2");
+}
+
 async function checkCourierPages(page, load) {
 	await page.evaluate(() => window.__seelite.setHeadLook("forward"));
 	await measureCabin(page, false);
@@ -721,6 +796,7 @@ async function checkCourierPages(page, load) {
 		"Gamepad back leaves the galaxy map",
 		await page.evaluate(() => !window.__seelite.mfd.side),
 	);
+	await checkCourierTuning(page);
 	await page.keyboard.press("8");
 	await page.locator("#radar1").click();
 	await page.waitForFunction(() => !document.querySelector("#radar2").disabled);

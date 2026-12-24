@@ -205,9 +205,39 @@ test("guide rails run along the outer chords above and below the truss", () => {
 			for (const g of guides) {
 				expect(outboard(g) - 1).toBeGreaterThanOrEqual(14 - 3);
 				expect(outboard(g) + 1).toBeLessThanOrEqual(14 + 3);
-				expect([130, 202]).toContain(g.at[1]);
+				expect([130, 202.5]).toContain(g.at[1]);
 			}
 		}
+});
+
+test("no two finishes share a face along the trusses", () => {
+	const half = ({ size: [x, y, z], angle }: Part) => {
+		const c = Math.abs(Math.cos(angle)),
+			s = Math.abs(Math.sin(angle));
+		return [x / 2, (y * c + z * s) / 2, (y * s + z * c) / 2];
+	};
+	const face = (p: Part, axis: number, end: number) =>
+		p.at[axis] + end * half(p)[axis];
+	const overlaps = (p: Part, q: Part, axis: number) =>
+		Math.min(face(p, axis, 1), face(q, axis, 1)) -
+			Math.max(face(p, axis, -1), face(q, axis, -1)) >
+		1e-6;
+	const sharesFace = (p: Part, q: Part) =>
+		[0, 1].some(
+			(axis) =>
+				overlaps(p, q, 1 - axis) &&
+				overlaps(p, q, 2) &&
+				[-1, 1].some(
+					(end) => Math.abs(face(p, axis, end) - face(q, axis, end)) < 1e-6,
+				),
+		);
+	const shared = members.flatMap((p, i) =>
+		members
+			.slice(i + 1)
+			.filter((q) => p.finish !== q.finish && sharesFace(p, q))
+			.map((q) => `${p.finish} y ${p.at[1]} and ${q.finish} y ${q.at[1]}`),
+	);
+	expect(shared).toEqual([]);
 });
 
 test("collision swaps the thin handrail for 0.7 m envelopes, one per bay, that hold every rail and post", () => {

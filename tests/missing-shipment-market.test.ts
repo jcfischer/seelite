@@ -7,7 +7,10 @@ import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { addDeficit, decayDeficit, marketStationOf } from "../src/market";
 import { TOP_RUNGS } from "../src/ladder";
 import { newCommander, transactAtStation } from "../src/station-commerce";
-import { stationMarketScreen } from "../src/station-console";
+import {
+	requestCommitRefusal,
+	stationMarketScreen,
+} from "../src/station-console";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
@@ -209,6 +212,7 @@ const dockedPilot = () => {
 			advanceIncident,
 			marketStationOf,
 			transactAtStation,
+			requestCommitRefusal,
 			stationOf: () => station,
 			applyHoldEvent: (_: unknown, world: WorldState, event: unknown) => {
 				Object.assign(seen, { world, event });
@@ -246,6 +250,7 @@ const dockedPilot = () => {
 		holdings: () => null,
 		adoptHoldings() {},
 		clearStationRefusal() {},
+		stationCommits: { pending: false },
 		legalStanding: () => "clean",
 	});
 	return { game, seen, commander };

@@ -7,6 +7,7 @@ import {
 	rebind,
 } from "../src/commands";
 import { type DialStem, dialKeys } from "../src/key-names";
+import { assignedKey } from "./lib/assigned-key";
 
 /** Count actual layout scans without changing its frozen rows or global mocks. */
 function counted(layout: Layout) {
@@ -48,7 +49,6 @@ describe("names are derived once per layout identity (node #500)", () => {
 	});
 
 	test("all six dial labels are cached independently on each layout", () => {
-		const subject = counted(layoutOf([...DEFAULT_BINDINGS]));
 		const dials: readonly DialStem[] = [
 			"vMax",
 			"exponent",
@@ -57,6 +57,18 @@ describe("names are derived once per layout identity (node #500)", () => {
 			"vicinity",
 			"approachLead",
 		];
+		const KEYS = ["-=", "[]", ";'", ",.", "nm", "kl"];
+		const subject = counted(
+			dials.reduce(
+				(layout, dial, i) =>
+					assignedKey(
+						`tune.${dial}Up`,
+						KEYS[i][1],
+						assignedKey(`tune.${dial}Down`, KEYS[i][0], layout),
+					),
+				DEFAULT_BINDINGS,
+			),
+		);
 		const first = dials.map((dial) => dialKeys(subject.layout, dial));
 		expect(subject.scans()).toBe(12);
 		for (let i = 0; i < 10; i++)
@@ -74,6 +86,7 @@ describe("names are derived once per layout identity (node #500)", () => {
 			}),
 		);
 		expect(dialKeys(moved.layout, "vMax")).toBe("(-/4)");
+		expect(first[0]).toBe("(-/=)");
 		expect(dialKeys(subject.layout, "vMax")).toBe(first[0]);
 		expect(dialKeys(moved.layout, "vMax")).toBe("(-/4)");
 		expect(moved.scans()).toBe(2);

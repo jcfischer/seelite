@@ -2,7 +2,6 @@ import {
 	type FieldPlan,
 	fieldCentreVelocity,
 	fieldRocks,
-	rockPose,
 	systemFields,
 } from "./asteroid-field";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
@@ -15,20 +14,14 @@ import {
 import { cockpitHullBlocker } from "./cockpit-hull-rays";
 import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
 import { accountOf, withAccount } from "./commodity-pools";
-import {
-	type DepositKey,
-	type DepositRow,
-	debitAt,
-	depositKey,
-	SURVEY_LIFETIME_H,
-} from "./deposit-state";
+import { type DepositRow, SURVEY_LIFETIME_H } from "./deposit-state";
 import { DrillCameraScreen } from "./drill-camera-screen";
 import { poseLongwallDrill } from "./drill-pose";
 import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
 import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
 import type { FieldDiscoveryMotion } from "./field-discovery";
 import { FieldDraw } from "./field-draw";
-import { pxPerRadianFor, rockArchetype } from "./field-lod";
+import { pxPerRadianFor } from "./field-lod";
 import { ArmedFireGroup, fireGroups } from "./fire-group";
 import {
 	type FlightLeg,
@@ -38,6 +31,7 @@ import {
 } from "./flight-leg";
 import { fitExterior } from "./hardpoint-exterior";
 import { registerFittingPreview } from "./hardpoint-preview";
+import { advanceIncident } from "./incident-time";
 import {
 	INTERIOR_SLICE_MS,
 	nextInteriorFrame,
@@ -46,6 +40,13 @@ import {
 import type { InteriorLods } from "./interior-lod";
 import { fittedDps } from "./kill-credit";
 import type { Ladder } from "./ladder";
+import {
+	drawEnemyBeam,
+	drawLaserImpact,
+	drawTracerSegments,
+	type TracerSegment,
+} from "./laser-canvas";
+import { laserPhase } from "./laser-look";
 import {
 	glassTracerIndices,
 	groupLaserRates,
@@ -68,20 +69,12 @@ import {
 	stockLoadout,
 } from "./loadout";
 import {
-	fineFigures,
 	MINER_FACE_SCREENS,
 	MINER_FACE_TITLES,
 	type MinerFaceScreen,
 	type MinerFaceState,
 	minerFaceRows,
 } from "./miner-faces";
-import {
-	drawEnemyBeam,
-	drawLaserImpact,
-	drawTracerSegments,
-	type TracerSegment,
-} from "./laser-canvas";
-import { laserPhase } from "./laser-look";
 import { impactRadiusPx, mountBeamStrokes } from "./mining-beam";
 import { oreCapacityLabel } from "./mining-capacity";
 import { MissileCombat, missileVisible } from "./missile-combat";
@@ -95,12 +88,11 @@ import {
 } from "./missiles";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
 import { missingShipmentThread } from "./missing-shipment-thread";
-import { advanceIncident } from "./incident-time";
 import {
 	investigateShipment,
 	type ShipmentInvestigationInput,
-	shipmentReports,
 	type ShipmentReport,
+	shipmentReports,
 	type VisitedShipmentQuote,
 } from "./missing-shipment-careers";
 import {
@@ -112,14 +104,17 @@ import {
 import {
 	quoteShipmentClaim,
 	ShipmentHandoverQueue,
-	type ShipmentStep,
 	type ShipmentPort,
+	type ShipmentStep,
 	type ShipmentTransfer,
 	shipmentHandoffs,
 } from "./missing-shipment-handoff";
-import { custodyTonnesAboard } from "./missing-shipment-hold";
+import {
+	custodyMassAboard,
+	custodyTonnesAboard,
+	occupiedRescueBerths,
+} from "./missing-shipment-hold";
 import { openShipmentIn } from "./missing-shipment-rows";
-import type { PassagePilot } from "./survivor-passage";
 import {
 	missingShipmentReading,
 	missingShipmentWreck,
@@ -147,63 +142,46 @@ import {
 	npcFittingDrop,
 	npcLoadout,
 } from "./npc-loadout";
-import { GRADE_NAME, oreCargoName, oreTonnes } from "./ore-goods";
+import { GRADE_NAME, oreTonnes } from "./ore-goods";
 import { outfittingScreen } from "./outfitting";
 import { selectRaiderFit } from "./raider-strength-match";
 import { dropFittingCanister } from "./raider-wreck";
 import { getRockHeightfields, ROCK_ASSETS } from "./rock-assets";
 import {
-	ANCHOR,
-	anchorAllowed,
-	beginDrillCut,
-	DRILL,
+	type DrillFacts,
+	type HeldPose,
+	type MiningBeam,
+	MiningRig,
+	SPARK_LIFE_S,
+} from "./mining-rig";
+import {
+	rockBeamTargets,
+	rockInReach,
+	rockShapeAt,
+	type RockSite,
+	siteContents,
+	siteDepositKey,
+	siteDepositRow,
+} from "./rock-site";
+import {
 	DRILL_RATES,
-	type DrillContact,
-	type DrillStop,
-	debitDeep,
-	drillContact,
-	drillFaceKm,
 	FINE,
 	FINE_STICK,
 	fineDemand,
-	fineReadout,
-	longwallFrame,
 	rescaleThrottle,
-	seatBlend,
-	seatPose,
-	shipFrameM,
-	shipPointKm,
-	stepDrillCut,
-	stepDrillSurface,
-	stepFeed,
-	stepSpin,
-	strutReach,
 } from "./rock-drill";
 import {
 	type Anchor,
-	beamHit,
-	beginCut,
-	type Cut,
-	debitSurface,
-	FRAGMENT_REFUSAL_NOTICE,
 	type Fragment,
-	firstHitExtraction,
 	fragmentAt,
-	oreShare,
 	prototypeMiningLaserSlot,
-	pullFragment,
 	type RockShape,
-	releaseFragment,
-	stepCut,
-	stepFragments,
 } from "./rock-extraction";
-import { radiusAt } from "./rock-heightfields";
 import { rockPiecesThread } from "./rock-pieces-thread";
 import {
 	beginSurveyHold,
 	type OreFamily,
 	type RockContents,
-	rockContents,
 	SURVEY,
 	type SurveyHold,
 	stepSurveyHold,
@@ -213,17 +191,14 @@ import {
 } from "./rock-survey";
 import {
 	edgeAngleOff,
-	type FieldRocks,
 	frontRock,
 	isRockTargetId,
 	nearRocks,
 	ROCK_CYCLE_MAX,
 	ROCK_DROP_KM,
 	type RockRef,
-	resolveRock,
 	rockContact,
 	rockDirectionNow,
-	rockLocalVector,
 } from "./rock-target";
 import { cockpitDrillView, cockpitHullSource } from "./ship-mesh";
 import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
@@ -231,7 +206,9 @@ import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
 } from "./station-commerce";
+import { StationCommits } from "./station-commit";
 import { refreshStationInteriorKitAsync } from "./station-interior-mesh";
+import type { PassagePilot } from "./survivor-passage";
 import {
 	bootModelIds,
 	systemModelIds,
@@ -651,8 +628,6 @@ import {
 	onTargetMark,
 	raiderCueTone,
 	showDuelRow,
-	targetConditionLine,
-	targetConditionWidest,
 } from "./duel-hud";
 import { isEditable } from "./editable-target";
 import {
@@ -714,6 +689,16 @@ import {
 	stepGimbal,
 } from "./gimbal";
 import {
+	bodyMarks,
+	cargoMarks,
+	FLOOR_TONE_FILL,
+	type GlassView,
+	MARK_FONT,
+	paintBodyMarks,
+	paintCargoMarks,
+	placeOnGlass,
+} from "./glass-marks";
+import {
 	drawGlassNotice,
 	drawStruckRim,
 	fromGlassPorts,
@@ -729,7 +714,6 @@ import {
 	angleOffNose,
 	directionTo,
 	duration,
-	edgeOf,
 	horizonRoll,
 	type MarkerLabelBounds,
 	MarkerLabelDeclutter,
@@ -741,7 +725,6 @@ import {
 	HULL_IDS,
 	HULL_SPECS,
 	type HullCutter,
-	type HullEnvelope,
 	type HullId,
 	purchasableHullNamed,
 	seatSeesHull,
@@ -758,13 +741,7 @@ import {
 	planJump,
 	stepCharge,
 } from "./hyperspace";
-import {
-	buildHaulerPlans,
-	type HaulerPlan,
-	inboundCandidates,
-	routeVoyages,
-	trafficIdentityRecord,
-} from "./inter-system-traffic";
+import { trafficIdentityRecord } from "./inter-system-traffic";
 import { keyDispatch } from "./key-dispatch";
 import {
 	boundNames,
@@ -1080,7 +1057,6 @@ import {
 	projectedMayMeet,
 	resetWorldToStart,
 	restoreWorld,
-	type System,
 	speedDemand,
 	stationApertureFrame,
 	stationHostIdOf,
@@ -1106,18 +1082,8 @@ import {
 	warmStationMaps,
 } from "./station-mesh";
 import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
+import { trafficCollides } from "./station-route";
 import {
-	projectParkedTrafficActor,
-	projectSystemTrafficAuthority,
-	type SystemTrafficProjection,
-	type TrafficArbitrationEvent,
-	type TrafficBerthCache,
-	type TrafficCruiseCache,
-	type TrafficLanePointArrivalCache,
-	trafficCollides,
-} from "./station-route";
-import {
-	compareStationTurns,
 	type LaneRefusal,
 	type LaneRequest,
 	materializeTrafficContact,
@@ -1156,15 +1122,14 @@ import {
 	sweepPanel,
 } from "./system-sweep-view";
 import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
+import { TrafficAuthority } from "./traffic-authority";
 import {
 	type Engagement,
 	engage,
 	fliesItsRoute,
 	flownVoyageOrdinal,
-	flyingTrafficActors,
 	impactCauseOf,
 	impactOutcome,
-	parkedHomeTrafficActors,
 	provoke,
 	stepEngagement,
 	strikeClock,
@@ -1259,7 +1224,6 @@ import { querySystem } from "./boot-system";
 import {
 	type CarrierKey,
 	carrierKey,
-	compareCarrierKeys,
 	localCarrierIdOfKey,
 	systemIndexOfKey,
 } from "./carrier-key";
@@ -1418,8 +1382,10 @@ import {
 	transactAtStation,
 } from "./station-commerce";
 import {
+	COMMIT_PENDING_SENTENCE,
 	marketDisplayChanged,
 	refusalSentence,
+	requestCommitRefusal,
 	type StationConsoleTab,
 	stationEquipmentScreen,
 	stationMarketScreen,
@@ -1578,6 +1544,8 @@ const {
  * from then on (#583 D2), so a shipyard can change it mid-session.
  */
 const ASKED_HULL = new URLSearchParams(window.location.search).get("hull");
+const isDeckFinish = (material: THREE.MeshStandardMaterial) =>
+	material.userData.deckFinish === true;
 
 /**
  * `?raider` puts a raider on every cruise leg, five seconds in (#324), and
@@ -1600,9 +1568,6 @@ const COCKPIT_SEEN_PARTS = new Map(
 		row.poses.map((pose) => [pose.seen, new Set(pose.seen)] as const),
 	),
 );
-const SPARK_RATE_PER_S = 70;
-const SPARK_KMS = 0.12;
-const SPARK_LIFE_S = 0.6;
 const SPARK_TRAIL_S = 0.05;
 const HEAT_GLOW_S = 4;
 const FRAGMENT_CSS: Readonly<Record<OreFamily, string>> = {
@@ -1707,6 +1672,13 @@ const RAIDERS_OFF =
 	RAIDER_PARAM !== null && ["off", "0", "false"].includes(RAIDER_PARAM);
 const RAIDER_PLAYTEST = RAIDER_PARAM !== null && !RAIDERS_OFF;
 
+interface GunTarget {
+	readonly condition:
+		| (ConditionPrint & { readonly sinceStruckS: number | null })
+		| null;
+	inSights(origin: Vec3, aim: Vec3, pos: Vec3): boolean;
+}
+
 /** What one frame read of the relay (#43), for the renderer and the glass. */
 interface RelayView {
 	key: CarrierKey;
@@ -1740,14 +1712,6 @@ const ENCOUNTER_END_NOTICE: Record<
 
 /** Shared empty fallback for stations with no player or Traffic berth reservations. */
 const EMPTY_BERTHS: ReadonlySet<string> = new Set<string>();
-
-/** The route phases in which a Carrier is at a berth and not moving — the set
- *  `probe-traffic-continuity.mjs` asserts a berth cannot change across. */
-const SETTLED_PHASES: readonly string[] = [
-	"parked-home",
-	"docked-away",
-	"launch-queued",
-];
 
 /**
  * How fast the chase camera swings round the hull while a key is held.
@@ -1841,31 +1805,6 @@ const FLOOD_CAMERA = new THREE.Vector3();
  *  marker chasing it would swing around a screen belonging to a ship that is
  *  effectively stationary. */
 const PROGRADE_MIN_KMS = 0.02;
-
-/** How far inside the viewport the selected target's sky arrow sits. */
-const EDGE_MARGIN = 0.07;
-
-/** The Core mark (`hud-and-scanner.md` §5.5, node #478): §4's cool tone for a
- *  stable reference, the attitude reference's hue at a brighter alpha because a
- *  point mark carries less ink than a line across the glass. */
-const CORE_MARK_STROKE = "rgba(120, 190, 235, 0.5)";
-/** The brackets' radius, in CSS pixels — under the unselected body bracket's 7. */
-const CORE_MARK_RADIUS_PX = 6;
-/** What the mark is labelled — the vocabulary's own word for the bearing. */
-const CORE_MARK_LABEL = "CORE";
-/** The declutter pass's key for the label; no body id is spelled like it. */
-const CORE_MARK_LABEL_ID = "#core-bearing";
-
-/** Where the overlay frame puts things, as the Core mark needs it: the frame's
- *  projection and label box, the labels already claimed, and the glass size. */
-interface CoreMarkLayout {
-	place: (dir: Vec3) => { x: number; y: number; on: boolean } | null;
-	labelBounds: (x: number, y: number, text: string) => MarkerLabelBounds;
-	/** Claimed this frame, in rank order; the Core label is admitted last. */
-	occupied: MarkerLabelBounds[];
-	w: number;
-	h: number;
-}
 
 /**
  * §4's spool-up, seconds — reused here for the voluntary case.
@@ -2125,39 +2064,6 @@ const floorTopY = (h: number) => floorBandTopY(h, FLOOR_BANDS);
  */
 const floorBandTopY = (h: number, band: number) =>
 	h * GLASS_BOTTOM_FRACTION - FLOOR_STRIP_HEIGHT_PX * band;
-/** The widest reading the line under a selected target's name can print, for the
- *  label's reservation. #395: the fit held the raider's reading because until
- *  then nothing else was ever selected and shot at, and a Traffic hull's figures
- *  are not the raider's. */
-const TARGET_CONDITION_WIDEST = targetConditionWidest();
-/** How far under the selected target's name its condition line sits.
- *  **Named because two places must agree on it and they are far apart:** the
- *  declutter reservation reads it, and the paint twenty lines later does, and a
- *  pair of matching literals that drift is a label reserving a rectangle it then
- *  paints somewhere else. */
-/**
- * Where the line under a selected target's name starts, on the overlay.
- *
- * One constant for the reservation and the paint, which used to be `+20` in one
- * and `at.x + r + 6` in the other. They agreed because the radius on the only path
- * that draws this line is 14, and 14 + 6 is 20 — an agreement between two spellings
- * of a number in two places four hundred lines apart, which is the kind that outlives
- * the radius that made it true. The reservation would then be protecting a strip the
- * text is not in: decluttering would move a neighbour off empty glass and let it
- * land on the reading.
- */
-const TARGET_CONDITION_DX = 20;
-const TARGET_CONDITION_DY = 18;
-
-/** §4's grammar, once. `cockpit.ts` decides which tone a reading earned; this
- *  is the only place a tone becomes a colour. */
-const FLOOR_TONE_FILL: Record<FloorTone, string> = {
-	passive: "rgba(150, 205, 240, 0.92)",
-	action: "rgba(255, 196, 110, 0.95)",
-	confirmed: "rgba(150, 255, 190, 0.95)",
-	refused: "rgba(255, 110, 96, 0.97)",
-};
-
 /** How far past the tolerance ring the nose marker is allowed to sit before it
  *  stops moving. Beyond this the error is off-scale and the marker says so. */
 const MARKER_MAX_FRACTION = 1.3;
@@ -2967,7 +2873,7 @@ class Game {
 		return flownMassT(
 			this.flownHull,
 			this.commander,
-			custodyTonnesAboard(this.requests, this.commerceWorld),
+			custodyMassAboard(this.requests, this.commerceWorld),
 		);
 	}
 
@@ -3174,19 +3080,17 @@ class Game {
 	private holdBidsCache: HoldBids = null;
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
-	private stationServicesKey = "";
-	private txSeq = 0;
-	private readonly refinery = new RefineryDesk({
+	private stationConsoleAvailabilityKey = "";
+	private readonly stationCommits = new StationCommits({
+		saveStore: () => this.saveStore,
+		docked: () => this.commanderRecord().dockedAt !== null,
+	});
+	private readonly refinery = new RefineryDesk(this.stationCommits, {
 		dock: () => this.dockedStationContext(),
 		world: () => this.commerceWorld,
 		gameTime: () => this.world.gameTime,
 		cargo: () => this.commander.cargo,
 		commanderRecord: () => this.commanderRecord(),
-		saveStore: () => this.saveStore,
-		txSeq: () => this.txSeq,
-		setTxSeq: (txSeq) => {
-			this.txSeq = txSeq;
-		},
 		adopt: (world, commander) =>
 			this.adopt(
 				"refinery",
@@ -3435,25 +3339,99 @@ class Game {
 		root.name = "relay-tender";
 		return root;
 	})();
-	/** Current-system Traffic authority is pure; these are disposable presentation caches. */
-	private trafficSystemIndex = -1;
-	private trafficTick = Number.NaN;
-	/** Game time represented by the current authoritative `trafficRoutes`. */
-	private trafficProjectionAtS = Number.NaN;
-	/** Prior authoritative pose set, retained only for one-tick presentation interpolation. */
-	private readonly trafficPreviousRoutes = new Map<
-		CarrierKey,
-		SystemTrafficProjection
-	>();
-	private trafficPreviousProjectionAtS = Number.NaN;
-	/** Home roster only; foreign candidates are kept separately. */
-	private trafficActors: TrafficActor[] = [];
-	private trafficInbound: TrafficActor[] = [];
-	private readonly trafficHaulers = new Map<CarrierKey, HaulerPlan>();
-	private readonly trafficContentsCache = new Map<
-		number,
-		ReturnType<typeof generateContents>
-	>();
+	private readonly traffic = new TrafficAuthority({
+		gameTime: () => this.world.gameTime,
+		galaxy: () => this.world.galaxy,
+		system: () => this.world.system,
+		condition: (key) => this.carrierCondition(key),
+		rejoinsAtS: (actor, atS) =>
+			haulerAvailability(
+				actor,
+				this.commerceWorld.galaxies[this.world.system.record.galaxy],
+				atS,
+			).rejoinsAtS,
+		dockingStates: () => this.dockingStates,
+		laneRequests: () => this.playerLaneRequests,
+		dock: () => this.dock,
+	});
+	get trafficSystemIndex(): number {
+		return this.traffic.systemIndex;
+	}
+	set trafficSystemIndex(index: number) {
+		this.traffic.systemIndex = index;
+	}
+	get trafficTick(): number {
+		return this.traffic.tick;
+	}
+	set trafficTick(tick: number) {
+		this.traffic.tick = tick;
+	}
+	get trafficActors(): TrafficActor[] {
+		return this.traffic.actors;
+	}
+	set trafficActors(actors: TrafficActor[]) {
+		this.traffic.actors = actors;
+	}
+	get trafficInbound(): TrafficActor[] {
+		return this.traffic.inbound;
+	}
+	set trafficInbound(actors: TrafficActor[]) {
+		this.traffic.inbound = actors;
+	}
+	get trafficWarmIndex(): number {
+		return this.traffic.warmIndex;
+	}
+	set trafficWarmIndex(index: number) {
+		this.traffic.warmIndex = index;
+	}
+	get trafficPreviousProjectionAtS(): number {
+		return this.traffic.previousProjectionAtS;
+	}
+	set trafficPreviousProjectionAtS(atS: number) {
+		this.traffic.previousProjectionAtS = atS;
+	}
+	get trafficProjectionAtS(): number {
+		return this.traffic.projectionAtS;
+	}
+	get trafficRoutes(): TrafficAuthority["routes"] {
+		return this.traffic.routes;
+	}
+	get trafficPreviousRoutes(): TrafficAuthority["previousRoutes"] {
+		return this.traffic.previousRoutes;
+	}
+	get trafficPlayerTimeline(): TrafficAuthority["playerTimeline"] {
+		return this.traffic.playerTimeline;
+	}
+	get trafficCarrierTimeline(): TrafficAuthority["carrierTimeline"] {
+		return this.traffic.carrierTimeline;
+	}
+	get trafficCruiseCache(): TrafficAuthority["cruiseCache"] {
+		return this.traffic.cruiseCache;
+	}
+	get trafficBerthCache(): TrafficAuthority["berthCache"] {
+		return this.traffic.berthCache;
+	}
+	get berthOccupancy(): TrafficAuthority["heldBerths"] {
+		return this.traffic.heldBerths;
+	}
+	trafficCandidates(): TrafficActor[] {
+		return this.traffic.candidates();
+	}
+	trafficActorByKey(key: CarrierKey): TrafficActor | undefined {
+		return this.traffic.actorByKey(key);
+	}
+	trafficVoyages(actor: TrafficActor, atS: number) {
+		return this.traffic.voyages(actor, atS);
+	}
+	flyingTraffic(): TrafficActor[] {
+		return this.traffic.flying();
+	}
+	divertedTraffic(): TrafficActor[] {
+		return this.traffic.diverted();
+	}
+	trafficAuthorityReady(): boolean {
+		return this.traffic.ready();
+	}
 	private readonly trafficRifts = new Map<string, ArrivalRift>();
 	private readonly trafficJumpSounds = new Map<string, number>();
 	private readonly trafficContacts = new Map<CarrierKey, DisplayContact>();
@@ -3528,21 +3506,6 @@ class Game {
 		CarrierKey,
 		TrafficProjection
 	>();
-	private readonly trafficCruiseCache: TrafficCruiseCache = new Map();
-	private readonly trafficLanePointArrivalCache: TrafficLanePointArrivalCache =
-		new Map();
-	/** Berths already granted to physical visits; prevents historical route rewrites. */
-	private readonly trafficBerthCache: TrafficBerthCache = new Map();
-	/** Actors shown parked while their authoritative canonical replay warms. */
-	private readonly trafficColdActors = new Set<CarrierKey>();
-	/** Cold canonical replays share a bounded per-frame warm-up budget. */
-	private trafficWarmIndex = 0;
-	/** Probe-visible readback of the pure projections used for this frame. */
-	readonly trafficRoutes: SystemTrafficProjection[] = [];
-	/** Explicit transient player events consumed by canonical Traffic replay. */
-	readonly trafficPlayerTimeline: TrafficArbitrationEvent[] = [];
-	/** Completed and active Carrier lane commitments retained for canonical replay. */
-	private readonly trafficCarrierTimeline: TrafficArbitrationEvent[] = [];
 	private readonly playerLaneRequests = new Map<string, PlayerLaneRequest>();
 	private launchHold: LaunchHold | null = null;
 	/**
@@ -4147,8 +4110,8 @@ class Game {
 	/**
 	 * §6's clearance range, on the handle for the same reason the spin range is.
 	 *
-	 * Note that this is **not** `cruiseParams.vicinityKm`, which the `m`/`n`
-	 * dials move: that one is #14's approach clamp, a tuning knob for how cruise
+	 * Note that this is **not** `cruiseParams.vicinityKm`, which the vicinity
+	 * dial moves: that one is #14's approach clamp, a tuning knob for how cruise
 	 * arrives. This one is the gameplay range at which a station will answer a
 	 * clearance request, and `docking.md` §6 keeps the two apart by name so that
 	 * retuning the arrival does not silently retune the protocol.
@@ -4257,37 +4220,12 @@ class Game {
 	 */
 	private readonly dockingStates = new Map<string, DockingState>();
 
-	/**
-	 * §6.1's injected slot occupancy, per station.
-	 *
-	 * Rebuilt from deterministic Traffic projections at 10 Hz and augmented by
-	 * player reservations. It remains writable so controlled probes can force the
-	 * queued branch through the same allocator the game uses.
-	 */
-	readonly berthOccupancy = new Map<string, ReadonlySet<string>>();
-
 	/** The player and Traffic berth holds at one station (§13.2). */
 	private occupiedAt(id: string): ReadonlySet<string> {
 		const traffic = this.berthOccupancy.get(id) ?? EMPTY_BERTHS;
 		const playerBerth = this.dockingStates.get(id)?.berthId;
 		if (!playerBerth || traffic.has(playerBerth)) return traffic;
 		return new Set([...traffic, playerBerth]);
-	}
-
-	private trafficAuthorityReady(): boolean {
-		return (
-			Number.isFinite(this.trafficTick) &&
-			this.trafficWarmIndex >= this.trafficCandidates().length &&
-			// **The carriers Traffic draws, not the roster** (civilian-combat H1,
-			// H3b). A destroyed carrier has no route, so against the roster a kill
-			// left authority "warming" until the replacement completed, and every
-			// lane request in the system was refused for half an hour. A diverted
-			// one is on the other side of that line: it holds a route Traffic has
-			// to answer, and it never asks for a lane. So the equality is over who
-			// is drawn, and a strike must not be able to close the lanes behind it.
-			this.trafficRoutes.length ===
-				this.flyingTraffic().length + this.divertedTraffic().length
-		);
 	}
 
 	/**
@@ -4639,7 +4577,7 @@ class Game {
 			this.scoopNotice = save.commander.scoopNotice;
 			this.musicFirsts = save.commander.musicFirsts;
 			this.ladders = save.commander.ladders;
-			this.txSeq = save.commander.txSeq;
+			this.stationCommits.txSeq = save.commander.txSeq;
 			// Explicit, though a restore builds a fresh `Game` and it is empty
 			// already: a death reloads the page into the last dock's commander,
 			// and credit earned before it must not ride into the dock it restores
@@ -5077,6 +5015,7 @@ class Game {
 				.then(async ({ CourierDeck, loadDeck }) => {
 					const dashboard = await loadDeck();
 					this.cabinScene.add(dashboard.mesh);
+					this.cabinPlanetshine?.bind(dashboard.mesh, isDeckFinish);
 					this.mfd = new CourierDeck(
 						dashboard,
 						(page) => {
@@ -7115,7 +7054,7 @@ class Game {
 	private nextModelIds(): ModelId[] {
 		const next = this.nextHop();
 		if (!next) return [];
-		const contentsFor = (index: number) => this.trafficContentsFor(index);
+		const contentsFor = (index: number) => this.traffic.contentsFor(index);
 		return systemModelIds(
 			makeSystem(next, this.world.gameTime),
 			trafficRosterHulls(this.world.galaxy, next.index, contentsFor),
@@ -7607,116 +7546,6 @@ class Game {
 		this.setFlownHull(hull);
 	}
 
-	private openPlayerTrafficEvent(
-		stationId: string,
-		kind: TrafficArbitrationEvent["kind"],
-		fromS: number,
-		movement?: "arrival" | "launch",
-		hull?: HullEnvelope,
-	) {
-		if (
-			this.trafficPlayerTimeline.some(
-				(event) =>
-					event.stationId === stationId &&
-					event.kind === kind &&
-					event.toS === Number.POSITIVE_INFINITY,
-			)
-		)
-			return;
-		this.trafficPlayerTimeline.push({
-			stationId,
-			kind,
-			fromS,
-			toS: Number.POSITIVE_INFINITY,
-			participant: { kind: "player" },
-			...(kind === "lane" ? { committed: true } : {}),
-			...(movement ? { movement } : {}),
-			...(hull ? { hull } : {}),
-		});
-	}
-
-	private closePlayerTrafficEvent(
-		stationId: string,
-		kind: TrafficArbitrationEvent["kind"],
-	) {
-		for (let i = this.trafficPlayerTimeline.length - 1; i >= 0; i--) {
-			const event = this.trafficPlayerTimeline[i];
-			if (
-				event.stationId === stationId &&
-				event.kind === kind &&
-				event.toS === Number.POSITIVE_INFINITY
-			) {
-				event.toS = this.world.gameTime;
-				return;
-			}
-		}
-	}
-
-	/** Retain exactly the event horizon the pure current/previous-visit replay can read. */
-	private pruneTrafficTimelines(gameTime: number) {
-		let oldestReplayS = gameTime;
-		for (const actor of this.trafficCandidates()) {
-			const schedule = trafficScheduleAt(actor, gameTime);
-			const departureAtS =
-				schedule.desired === "away"
-					? schedule.boundaryS
-					: schedule.boundaryS - actor.schedule.awayS;
-			oldestReplayS = Math.min(
-				oldestReplayS,
-				departureAtS - actor.schedule.cycleS,
-			);
-		}
-		for (let i = this.trafficPlayerTimeline.length - 1; i >= 0; i--)
-			if (this.trafficPlayerTimeline[i].toS < oldestReplayS)
-				this.trafficPlayerTimeline.splice(i, 1);
-		for (let i = this.trafficCarrierTimeline.length - 1; i >= 0; i--)
-			if (this.trafficCarrierTimeline[i].toS < oldestReplayS)
-				this.trafficCarrierTimeline.splice(i, 1);
-	}
-
-	/** Record or extend the physical lane interval a Carrier has already won. */
-	private recordCarrierTrafficLane(
-		projection: SystemTrafficProjection,
-		toS: number,
-	): TrafficArbitrationEvent | null {
-		if (
-			!projection.terminalStationId ||
-			projection.laneStartedAtS === null ||
-			(projection.phase !== "departing" && projection.phase !== "arriving")
-		)
-			return null;
-		const movement = projection.phase === "departing" ? "launch" : "arrival";
-		let existing: TrafficArbitrationEvent | undefined;
-		for (let i = this.trafficCarrierTimeline.length - 1; i >= 0; i--) {
-			const candidate = this.trafficCarrierTimeline[i];
-			if (
-				candidate.stationId === projection.terminalStationId &&
-				candidate.participant.kind === "carrier" &&
-				candidate.participant.key === projection.key &&
-				candidate.movement === movement &&
-				candidate.fromS === projection.laneStartedAtS
-			) {
-				existing = candidate;
-				break;
-			}
-		}
-		if (existing) {
-			existing.toS = Math.max(existing.toS, toS);
-			return existing;
-		}
-		const event: TrafficArbitrationEvent = {
-			stationId: projection.terminalStationId,
-			kind: "lane",
-			fromS: projection.laneStartedAtS,
-			toS,
-			participant: { kind: "carrier", key: projection.key },
-			movement,
-			committed: true,
-		};
-		this.trafficCarrierTimeline.push(event);
-		return event;
-	}
-
 	private disposeTrafficPresentation() {
 		for (const rift of this.trafficRifts.values()) {
 			rift.object.removeFromParent();
@@ -7741,21 +7570,9 @@ class Game {
 	private clearTrafficPresentation() {
 		this.disposeTrafficPresentation();
 		this.trafficEngagements.clear();
-		this.trafficRoutes.length = 0;
-		this.trafficPlayerTimeline.length = 0;
-		this.trafficCarrierTimeline.length = 0;
-		this.trafficCruiseCache.clear();
-		this.trafficLanePointArrivalCache.clear();
-		this.trafficBerthCache.clear();
-		this.trafficColdActors.clear();
-		this.trafficWarmIndex = 0;
+		this.traffic.clear();
 		this.playerLaneRequests.clear();
 		this.launchHold = null;
-		this.berthOccupancy.clear();
-		this.trafficTick = Number.NaN;
-		this.trafficProjectionAtS = Number.NaN;
-		this.trafficPreviousRoutes.clear();
-		this.trafficPreviousProjectionAtS = Number.NaN;
 		this.leg.selectableCache = null;
 		this.markerLabels.reset();
 	}
@@ -7765,56 +7582,6 @@ class Game {
 			this.world.galaxy,
 			actor.key,
 			this.world.system.record,
-		);
-	}
-	private trafficContentsFor(index: number) {
-		let contents = this.trafficContentsCache.get(index);
-		if (!contents) {
-			const record = this.world.galaxy.systems.find((r) => r.index === index);
-			if (!record) throw new Error(`Traffic system ${index} missing`);
-			contents = generateContents(record);
-			this.trafficContentsCache.set(index, contents);
-		}
-		return contents;
-	}
-	private trafficCandidateHomes?: TrafficActor[];
-	private trafficCandidateInbound?: TrafficActor[];
-	private trafficCombined: TrafficActor[] = [];
-	private trafficByKey = new Map<CarrierKey, TrafficActor>();
-	private trafficCandidates(): TrafficActor[] {
-		// System entry replaces the roster arrays. Reference checks also allow
-		// isolated browser fixtures to replace a roster without stale candidates.
-		if (
-			this.trafficCandidateHomes !== this.trafficActors ||
-			this.trafficCandidateInbound !== this.trafficInbound
-		) {
-			this.trafficCandidateHomes = this.trafficActors;
-			this.trafficCandidateInbound = this.trafficInbound;
-			this.trafficCombined = [
-				...this.trafficActors,
-				...this.trafficInbound,
-			].sort((a, b) => compareCarrierKeys(a.key, b.key));
-			this.trafficByKey = new Map(
-				this.trafficCombined.map((actor) => [actor.key, actor]),
-			);
-		}
-		return this.trafficCombined;
-	}
-	private trafficVoyages(actor: TrafficActor, atS: number) {
-		const plan = this.trafficHaulers.get(actor.key);
-		if (!plan) return undefined;
-		return routeVoyages(
-			this.world.galaxy,
-			plan,
-			this.world.system.record.index,
-			atS,
-			(i) => this.trafficContentsFor(i),
-			this.trafficPreviousRoutes.get(actor.key)?.visitAwayOrdinal,
-			haulerAvailability(
-				plan.actor,
-				this.commerceWorld.galaxies[this.world.system.record.galaxy],
-				atS,
-			).rejoinsAtS,
 		);
 	}
 	private shipmentLossAllowed(
@@ -7892,7 +7659,7 @@ class Game {
 		this.consoleNotify("message", "hail");
 	}
 
-	private shipmentHandovers = new ShipmentHandoverQueue();
+	private shipmentHandovers = new ShipmentHandoverQueue(this.stationCommits);
 
 	private shipmentPort(): ShipmentPort | null {
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
@@ -7950,31 +7717,24 @@ class Game {
 	}
 
 	private async commitShipmentHandover(transfer: ShipmentTransfer) {
-		const store = this.saveStore;
-		if (!store) {
+		const saved = this.shipmentHandovers.write(transfer, {
+			apply: (envelope) => handOverEnvelope(envelope, transfer),
+			adopt: (committed) =>
+				this.adoptHoldings(
+					applyHoldEvent(this.holdings(), this.worldAtClock(), {
+						kind: "shipment",
+						transfer,
+						at: committed.world.gameTime,
+					}),
+				),
+		});
+		if (!saved) {
 			this.sayShipmentHandover(
 				"Saving is unavailable here; nothing was handed over.",
 			);
 			return;
 		}
 		try {
-			const saved = this.shipmentHandovers.write(transfer, () =>
-				store.commit({
-					txSeq: this.txSeq,
-					checkpoint: this.commanderRecord().dockedAt !== null,
-					apply: (envelope) => handOverEnvelope(envelope, transfer),
-					adopt: (committed) => {
-						this.txSeq = committed.commander.txSeq;
-						this.adoptHoldings(
-							applyHoldEvent(this.holdings(), this.worldAtClock(), {
-								kind: "shipment",
-								transfer,
-								at: committed.world.gameTime,
-							}),
-						);
-					},
-				}),
-			);
 			this.sayShipmentHandover("Saving the handover…");
 			const outcome = await saved;
 			if (outcome !== "committed")
@@ -8088,495 +7848,16 @@ class Game {
 	}
 
 	private ensureTrafficActors() {
-		const index = this.world.system.record.index;
-		if (this.trafficSystemIndex === index) return;
+		if (this.trafficSystemIndex === this.world.system.record.index) return;
 		this.clearTrafficPresentation();
-		this.trafficSystemIndex = index;
-		this.trafficContentsCache.clear();
-		this.trafficContentsCache.set(index, this.world.system.contents);
-		const contentsFor = (i: number) => this.trafficContentsFor(i);
-		const homePlans = buildHaulerPlans(this.world.galaxy, index, contentsFor);
-		const inboundPlans = inboundCandidates(
-			this.world.galaxy,
-			index,
-			contentsFor,
-		);
-		const plans = [...homePlans, ...inboundPlans];
-		this.trafficHaulers.clear();
-		for (const plan of plans)
-			if (plan.vocation === "hauler")
-				this.trafficHaulers.set(plan.actor.key, plan);
-		this.trafficActors = homePlans.map((p) => p.actor);
-		this.trafficInbound = inboundPlans.map((p) => p.actor);
-		this.trafficCandidates();
-		this.arriveShipmentSystem();
-		// Before the first scheduled departure is the only parked state the
-		// base schedule proves without replaying a physical visit. A later
-		// `desired: parked` boundary is only intent: a delayed outbound trip may
-		// still be away, so presenting it at home would invent both a ship and
-		// an occupied berth until authority finishes warming.
-		for (const actor of this.trafficActors)
-			if (this.world.gameTime < actor.schedule.departureAtS)
-				this.trafficColdActors.add(actor.key);
-		this.refreshColdTraffic(this.world.gameTime);
-	}
-
-	/** Keep parked ships attached to their moving stations until hand-off: the
-	 *  roster's cold carriers, and the diverted ones sitting out their repairs. */
-	private refreshColdTraffic(gameTime: number, projectionSystem?: System) {
-		this.trafficRoutes.length = 0;
-		this.berthOccupancy.clear();
-		this.trafficPreviousRoutes.clear();
-		this.trafficPreviousProjectionAtS = Number.NaN;
-		this.trafficProjectionAtS = gameTime;
-		const system =
-			projectionSystem ?? makeSystem(this.world.system.record, gameTime);
-		for (const projection of this.divertedProjections(gameTime, system)) {
-			this.trafficRoutes.push(projection);
-			this.holdBerth(projection);
-		}
-		for (const actor of this.flyingTraffic()) {
-			if (!this.trafficColdActors.has(actor.key)) continue;
-			const projection = projectParkedTrafficActor({
-				actor,
-				gameTime,
-				projectionSystem: system,
-			});
-			if (!projection.berthId) continue;
-			this.trafficRoutes.push(projection);
-			this.holdBerth(projection);
-		}
-	}
-
-	/** One projection's berth, held at the station it is standing at, named for
-	 *  whoever has to remember it.
-	 *
-	 *  `into` is the map the caller is dealing berths from: the saved one, or the
-	 *  one a live authority tick is working through. There is one rule because
-	 *  there is one fact — the berth a carrier is *drawn* in is the berth it
-	 *  *holds* — and a rule dealt out of two copies is a rule that drifts. */
-	private holdBerth(
-		projection: SystemTrafficProjection,
-		into: Map<string, ReadonlySet<string>> = this.berthOccupancy,
-	): string | null {
-		const stationId = projection.terminalStationId;
-		if (!projection.berthId || !stationId) return null;
-		const held = new Set(into.get(stationId) ?? EMPTY_BERTHS);
-		held.add(projection.berthId);
-		into.set(stationId, held);
-		return this.berthHoldKey(stationId, projection.berthId);
-	}
-
-	/** A berth named by the station it is in. Two holders of one berth have to
-	 *  be able to say so, and the name is how a set answers that. */
-	private berthHoldKey(stationId: string, berthId: string): string {
-		return `${stationId}/${berthId}`;
+		this.traffic.enter(() => this.arriveShipmentSystem());
 	}
 
 	/** Advance generated Traffic authority at the simulation boundary. */
 	private updateTrafficAuthority() {
 		this.advanceShipmentClock();
 		this.ensureTrafficActors();
-		const tick = Math.floor(this.world.gameTime * 10 + 1e-8);
-		if (this.trafficWarmIndex < this.trafficCandidates().length) {
-			const projectionSystem = makeSystem(this.world.system.record, tick / 10);
-			this.refreshColdTraffic(tick / 10, projectionSystem);
-			// Four equal slices share one 100-tick frame ceiling. Finishing a cheap
-			// actor advances immediately instead of suppressing every Carrier for at
-			// least one whole frame per roster entry.
-			for (
-				let slice = 0;
-				slice < 4 && this.trafficWarmIndex < this.trafficCandidates().length;
-				slice++
-			) {
-				const actor = this.trafficCandidates()[this.trafficWarmIndex];
-				const warmed = projectSystemTrafficAuthority({
-					haulerVoyages: this.trafficVoyages(actor, tick / 10),
-					record: this.world.system.record,
-					actor,
-					gameTime: tick / 10,
-					playerTimeline: this.trafficPlayerTimeline,
-					cruiseCache: this.trafficCruiseCache,
-					lanePointArrivalCache: this.trafficLanePointArrivalCache,
-					projectionSystem,
-					cruiseTickBudget: 25,
-				});
-				if (!warmed.warmIncomplete) this.trafficWarmIndex++;
-			}
-			return;
-		}
-		if (tick !== this.trafficTick) {
-			this.trafficTick = tick;
-			this.trafficPreviousRoutes.clear();
-			for (const route of this.trafficRoutes)
-				this.trafficPreviousRoutes.set(route.key, route);
-			this.trafficPreviousProjectionAtS = this.trafficProjectionAtS;
-			this.trafficProjectionAtS = tick / 10;
-			this.trafficRoutes.length = 0;
-			this.pruneTrafficTimelines(tick / 10);
-			const projectionSystem = makeSystem(this.world.system.record, tick / 10);
-			const occupied = new Map<string, Set<string>>();
-			for (const [stationId, state] of this.dockingStates) {
-				if (!state.berthId) continue;
-				const set = occupied.get(stationId) ?? new Set<string>();
-				set.add(state.berthId);
-				occupied.set(stationId, set);
-			}
-			const previousBerthByActor = new Map<
-				CarrierKey,
-				{ stationId: string; berthId: string }
-			>();
-			for (const route of this.trafficPreviousRoutes.values()) {
-				if (!route.berthId) continue;
-				const routeActor = this.trafficActorByKey(route.key);
-				const stationId =
-					route.terminalStationId ??
-					(route.phase === "parked-home"
-						? routeActor?.homeStationId
-						: route.destinationStationId);
-				if (!stationId) continue;
-				const set = occupied.get(stationId) ?? new Set<string>();
-				set.add(route.berthId);
-				occupied.set(stationId, set);
-				previousBerthByActor.set(route.key, {
-					stationId,
-					berthId: route.berthId,
-				});
-			}
-			// Berths a diverted carrier is standing in, named so that nothing
-			// dealing berths this tick can hand one out again. They are seeded into
-			// `occupied` below, and a flying actor's own-berth cleanup must not
-			// empty one: the struck ship's schedule still says it is away, so on
-			// the tick of the strike the only thing marking that berth as held is
-			// this seed, and a visitor already parked there would otherwise be
-			// dealt it again with the struck hull drawn in it (sage #387).
-			const divertedBerths = new Set<string>();
-			const berthHeldByOther = (
-				actorKey: CarrierKey,
-				own: { stationId: string; berthId: string },
-			) =>
-				divertedBerths.has(this.berthHoldKey(own.stationId, own.berthId)) ||
-				this.dockingStates.get(own.stationId)?.berthId === own.berthId ||
-				[...previousBerthByActor].some(
-					([key, candidate]) =>
-						key !== actorKey &&
-						candidate.stationId === own.stationId &&
-						candidate.berthId === own.berthId,
-				);
-			const occupiedWithoutOwnPreviousBerth = (
-				actorKey: CarrierKey,
-			): ReadonlyMap<string, ReadonlySet<string>> => {
-				const own = previousBerthByActor.get(actorKey);
-				if (!own || berthHeldByOther(actorKey, own)) return occupied;
-				const withoutOwn = new Map<string, ReadonlySet<string>>(occupied);
-				const station = new Set(occupied.get(own.stationId) ?? EMPTY_BERTHS);
-				station.delete(own.berthId);
-				withoutOwn.set(own.stationId, station);
-				return withoutOwn;
-			};
-			const playerTimeline = [
-				...this.trafficPlayerTimeline,
-				...this.trafficCarrierTimeline,
-			];
-			for (const [stationId, request] of this.playerLaneRequests)
-				playerTimeline.push({
-					stationId,
-					kind: "lane",
-					fromS: request.readyAt,
-					toS: tick / 10 + 0.1,
-					participant: { kind: "player" },
-					movement: request.movement,
-				});
-			if (
-				(this.dock.phase === "arriving" || this.dock.phase === "launching") &&
-				this.dock.stationId
-			)
-				playerTimeline.push({
-					stationId: this.dock.stationId,
-					kind: "lane",
-					fromS: 0,
-					toS: tick / 10 + 0.1,
-					participant: { kind: "player" },
-					movement: this.dock.phase === "launching" ? "launch" : "arrival",
-					committed: true,
-				});
-			const arbitrationTimeline = [...playerTimeline];
-			const activeVisitFor = (actorKey: CarrierKey) => {
-				const prior = this.trafficPreviousRoutes.get(actorKey);
-				return prior &&
-					prior.phase !== "parked-home" &&
-					prior.visitDepartureAtS !== undefined &&
-					prior.visitLaunchReadyAtS !== undefined &&
-					prior.visitAwayOrdinal !== undefined
-					? {
-							departureAtS: prior.visitDepartureAtS,
-							launchReadyAtS: prior.visitLaunchReadyAtS,
-							awayOrdinal: prior.visitAwayOrdinal,
-							homeBerthId: prior.visitHomeBerthId,
-							outboundDepartureAtS: prior.visitOutboundDepartureAtS,
-							outboundArrivalAtS: prior.visitOutboundArrivalAtS,
-							returnDepartureAtS: prior.visitReturnDepartureAtS,
-							returnArrivalAtS: prior.visitReturnArrivalAtS,
-						}
-					: undefined;
-			};
-			// **A diverted carrier holds its berth before anyone else is dealt
-			// one.** Its schedule still says it is away on the leg it was pulled
-			// off, so the flying actors would otherwise be handed berths from a
-			// catalogue that does not know a ship is standing in one — and one
-			// tick of that is two hulls drawn in one berth, with the
-			// lower-priority one deleted a frame later. Seeded from the same projection it is
-			// drawn with, so the berth it holds and the berth it is seen in are
-			// one fact rather than two that have to agree.
-			for (const projection of this.divertedProjections(
-				tick / 10,
-				projectionSystem,
-			)) {
-				this.trafficRoutes.push(projection);
-				const held = this.holdBerth(projection, occupied);
-				if (held) divertedBerths.add(held);
-			}
-			const voyagesByActor = new Map(
-				this.flyingTraffic().map((actor) => [
-					actor.key,
-					this.trafficVoyages(actor, tick / 10),
-				]),
-			);
-			const baselines = this.flyingTraffic().map((actor) => ({
-				actor,
-				projection: projectSystemTrafficAuthority({
-					haulerVoyages: voyagesByActor.get(actor.key),
-					record: this.world.system.record,
-					actor,
-					gameTime: tick / 10,
-					playerTimeline: arbitrationTimeline,
-					occupiedByStation: occupiedWithoutOwnPreviousBerth(actor.key),
-					cruiseCache: this.trafficCruiseCache,
-					lanePointArrivalCache: this.trafficLanePointArrivalCache,
-					berthCache: this.trafficBerthCache,
-					recordBerthAssignments: false,
-					projectionSystem,
-					activeVisit: activeVisitFor(actor.key),
-				}),
-			}));
-			const orderedActors = baselines.sort((a, b) => {
-				const turn = (row: (typeof baselines)[number]) =>
-					row.projection.laneRequest
-						? {
-								participant: row.projection.laneRequest.participant,
-								readyAt: row.projection.laneRequest.readyAt,
-								kind: row.projection.laneRequest.kind,
-							}
-						: {
-								participant: { kind: "carrier" as const, key: row.actor.key },
-								readyAt:
-									row.projection.queueRequest?.readyAt ??
-									Number.POSITIVE_INFINITY,
-								kind: "clearance" as const,
-							};
-				return compareStationTurns(turn(a), turn(b));
-			});
-			const touchedBerthAssignments = new Set<string>();
-			for (const { actor } of orderedActors) {
-				const priorRoute = this.trafficPreviousRoutes.get(actor.key);
-				const priorBerth = previousBerthByActor.get(actor.key);
-				const priorBerthHeldByOther = priorBerth
-					? berthHeldByOther(actor.key, priorBerth)
-					: false;
-				if (priorBerth && !priorBerthHeldByOther)
-					occupied.get(priorBerth.stationId)?.delete(priorBerth.berthId);
-				let activeVisit = activeVisitFor(actor.key);
-				const projectActor = () =>
-					projectSystemTrafficAuthority({
-						haulerVoyages: voyagesByActor.get(actor.key),
-						record: this.world.system.record,
-						actor,
-						gameTime: tick / 10,
-						playerTimeline: arbitrationTimeline,
-						occupiedByStation: occupied,
-						cruiseCache: this.trafficCruiseCache,
-						lanePointArrivalCache: this.trafficLanePointArrivalCache,
-						berthCache: this.trafficBerthCache,
-						berthCacheTouched: touchedBerthAssignments,
-						projectionSystem,
-						activeVisit,
-					});
-				let projection = projectActor();
-				const visitFrom = (route: SystemTrafficProjection) =>
-					route.visitDepartureAtS !== undefined &&
-					route.visitLaunchReadyAtS !== undefined &&
-					route.visitAwayOrdinal !== undefined
-						? {
-								departureAtS: route.visitDepartureAtS,
-								launchReadyAtS: route.visitLaunchReadyAtS,
-								awayOrdinal: route.visitAwayOrdinal,
-								homeBerthId: route.visitHomeBerthId,
-								outboundDepartureAtS: route.visitOutboundDepartureAtS,
-								outboundArrivalAtS: route.visitOutboundArrivalAtS,
-								returnDepartureAtS: route.visitReturnDepartureAtS,
-								returnArrivalAtS: route.visitReturnArrivalAtS,
-							}
-						: undefined;
-				// A schedule boundary is intent, not elapsed physical travel. A visit
-				// first leaving a parked pose starts now; it may not replay a departure
-				// that happened only on paper while another visit was still finishing.
-				if (
-					priorRoute?.phase === "parked-home" &&
-					projection.phase !== "parked-home" &&
-					projection.phase !== "launch-queued" &&
-					(projection.departureStartedAtS ?? -Infinity) < tick / 10 - 0.05
-				) {
-					const nextVisit = visitFrom(projection);
-					if (nextVisit) {
-						activeVisit = {
-							...nextVisit,
-							homeBerthId: priorRoute.berthId ?? nextVisit.homeBerthId,
-							launchReadyAtS: tick / 10,
-							outboundDepartureAtS: undefined,
-							outboundArrivalAtS: undefined,
-							returnDepartureAtS: undefined,
-							returnArrivalAtS: undefined,
-						};
-						projection = projectActor();
-					}
-				}
-				// Queue promotion likewise starts an arrival at this authority tick.
-				// Replaying its old ready time here skipped the visible tunnel in one
-				// frame when a berth or lane finally became available.
-				if (
-					(priorRoute?.phase === "clearance-queued" ||
-						priorRoute?.phase === "lane-queued") &&
-					projection.phase !== "clearance-queued" &&
-					projection.phase !== "lane-queued"
-				) {
-					const continuing = activeVisit ?? visitFrom(projection);
-					if (continuing) {
-						const returning =
-							priorRoute.destinationStationId === actor.homeStationId;
-						activeVisit = {
-							...continuing,
-							...(returning
-								? { returnArrivalAtS: tick / 10 }
-								: { outboundArrivalAtS: tick / 10 }),
-						};
-						projection = projectActor();
-					}
-				}
-				/**
-				 * **A settled Carrier keeps the berth it is settled in.**
-				 *
-				 * Once the prior route reads `parked-home`, `activeVisitFor` stops
-				 * remembering the finished visit — correctly, it is over — and the
-				 * projector replays it from the schedule instead. The replay's
-				 * `launchReadyAtS` lands a tick earlier than the remembered one, and
-				 * `readyAtS` is part of the berth-assignment cache key, so the next
-				 * authority tick misses the cache and re-promotes a ship that has not
-				 * moved. A promotion is free to answer with a different berth, and a
-				 * parked ship then changes berths without moving.
-				 *
-				 * Measured at seed 54: `232:station-trade/traffic-03` parked in
-				 * `deck-deep` at 1088.0 s under key `…|parked-home|774.1762186` and
-				 * was re-promoted to `port-near` at 1088.1 s under
-				 * `…|parked-home|774.0762186` — the same visit, the key 0.1 s apart.
-				 *
-				 * **This is older than the visitor berth and was masked by slack.**
-				 * With one carrier per berth the re-promotion had a single candidate
-				 * and returned the berth the ship was already in; #279 freed a berth
-				 * and the allocator started answering differently. So the pin is here
-				 * rather than on the cache key: a key that tolerated the wobble would
-				 * hide the re-promotion instead of preventing it.
-				 */
-				if (
-					priorRoute?.berthId &&
-					projection.berthId &&
-					projection.berthId !== priorRoute.berthId &&
-					SETTLED_PHASES.includes(priorRoute.phase) &&
-					SETTLED_PHASES.includes(projection.phase) &&
-					priorRoute.terminalStationId === projection.terminalStationId
-				) {
-					// Written into the cache the projector already consults, and not
-					// through `activeVisit`: a parked projection replays the finished
-					// visit and takes its home berth from *that* replay
-					// (`homeBerthId: previous?.berthId` in `station-route.ts`), which
-					// overrides anything the caller supplies. The cache is the one
-					// channel the promotion reads before it allocates.
-					//
-					// The keys are the ones this projection just touched, so the
-					// rewrite lands on the decision that produced the move rather than
-					// on a stale one. If the prior berth turns out to be held by
-					// someone else, the collision pass below deletes the entry and
-					// re-promotes — which is the same guard a genuine grant gets.
-					// **Matched on the key's fields, not on a substring.** A berth id is
-					// station-local — every station has a `deck-deep` — so a rewrite
-					// keyed on the actor and the berth alone could land on this
-					// actor's assignment at a *different* station that happens to name
-					// the same berth. `station-route.ts` builds the key as
-					// `record | actor | origin | destination | awayOrdinal | phase |
-					// readyAtS`, and an actor key carries no `|`, so splitting is
-					// exact.
-					for (const key of touchedBerthAssignments) {
-						const [, keyActor, , keyDestination] = key.split("|");
-						if (
-							keyActor === actor.key &&
-							keyDestination === projection.terminalStationId &&
-							this.trafficBerthCache.get(key) === projection.berthId
-						)
-							this.trafficBerthCache.set(key, priorRoute.berthId);
-					}
-					projection = projectActor();
-				}
-				const stationIdFor = (route: SystemTrafficProjection) =>
-					route.terminalStationId ??
-					(route.phase === "parked-home"
-						? actor.homeStationId
-						: route.destinationStationId);
-				let stationId = stationIdFor(projection);
-				// A cached historical grant is normally what prevents a Carrier from
-				// swapping pods when current occupancy is replayed. If that grant now
-				// collides with an older committed Carrier or the player's reservation,
-				// however, it cannot remain authoritative: keeping it would draw two
-				// ships on one pad and later make the lower-priority one disappear.
-				if (
-					projection.berthId &&
-					stationId &&
-					occupied.get(stationId)?.has(projection.berthId)
-				) {
-					for (const [key, berthId] of this.trafficBerthCache)
-						if (
-							berthId === projection.berthId &&
-							key.includes(`|${actor.key}|`)
-						)
-							this.trafficBerthCache.delete(key);
-					projection = projectActor();
-					stationId = stationIdFor(projection);
-				}
-				this.trafficRoutes.push(projection);
-				if (
-					projection.terminalStationId &&
-					(projection.phase === "departing" || projection.phase === "arriving")
-				) {
-					const event = this.recordCarrierTrafficLane(
-						projection,
-						tick / 10 + 0.1,
-					);
-					if (event && !arbitrationTimeline.includes(event))
-						arbitrationTimeline.push(event);
-				}
-				if (projection.berthId) {
-					if (stationId) {
-						const set = occupied.get(stationId) ?? new Set<string>();
-						set.add(projection.berthId);
-						occupied.set(stationId, set);
-					}
-				}
-			}
-			for (const key of this.trafficBerthCache.keys())
-				if (!touchedBerthAssignments.has(key))
-					this.trafficBerthCache.delete(key);
-			this.berthOccupancy.clear();
-			for (const [stationId, berths] of occupied)
-				this.berthOccupancy.set(stationId, berths);
-		}
+		this.traffic.advance();
 	}
 
 	/** Convert a projected nose/up pair to the quaternion the ship mesh uses. */
@@ -8839,37 +8120,6 @@ class Game {
 				this.trafficRifts.delete(id);
 			}
 	}
-	/** The Traffic actors flying their projection now: the operational ones. */
-	private flyingTraffic(): TrafficActor[] {
-		return flyingTrafficActors(this.trafficCandidates(), (key) =>
-			this.carrierCondition(key),
-		);
-	}
-
-	/**
-	 * The diverted carriers, drawn standing in their home berths (H3b).
-	 *
-	 * Not `projectSystemTrafficAuthority`: a struck carrier is not arbitrating
-	 * for a lane, has no visit to hold, and its schedule's current term is the
-	 * leg it was pulled off mid-way. The one projection that answers "where does
-	 * this carrier stand in its own berth" is the parked one — the same
-	 * projection a carrier before its first departure is drawn with, which is
-	 * what makes the divert need no new form of its own.
-	 */
-	private divertedTraffic(): TrafficActor[] {
-		return parkedHomeTrafficActors(this.trafficActors, (key) =>
-			this.carrierCondition(key),
-		);
-	}
-
-	private divertedProjections(
-		gameTime: number,
-		projectionSystem: System,
-	): SystemTrafficProjection[] {
-		return this.divertedTraffic().map((actor) =>
-			projectParkedTrafficActor({ actor, gameTime, projectionSystem }),
-		);
-	}
 
 	private trafficOperational(key: CarrierKey): boolean {
 		return fliesItsRoute(this.carrierCondition(key));
@@ -9014,11 +8264,6 @@ class Game {
 			}
 			this.trafficEngagements.set(key, step.engagement);
 		}
-	}
-
-	private trafficActorByKey(key: CarrierKey): TrafficActor | undefined {
-		this.trafficCandidates();
-		return this.trafficByKey.get(key);
 	}
 
 	/** Take one carrier out of what the player can look at: the scanner's list,
@@ -9550,7 +8795,7 @@ class Game {
 				homeStationId: actor.homeStationId,
 				backAtS: this.carrierCondition(actor.key).recovery?.completesAt ?? null,
 			})),
-			haulers: [...this.trafficHaulers.values()].map((p) => ({
+			haulers: [...this.traffic.haulers].map((p) => ({
 				key: p.actor.key,
 				homeIndex: p.homeRecord.index,
 				hullId: p.actor.hullId,
@@ -9748,24 +8993,28 @@ class Game {
 		this.commander = { ...this.commander, loadout };
 	}
 
-	private fieldRockSets(): FieldRocks[] {
-		return this.fieldDraws.map((d) => ({ plan: d.plan, rocks: d.rocks }));
+	private rockSite(): RockSite {
+		const { record } = this.world.system;
+		return {
+			fields: this.fieldDraws,
+			system: record,
+			rows: this.commerceWorld.galaxies[record.galaxy].deposits.rows,
+		};
 	}
 
 	private rockRef(id: string): RockRef | null {
-		const ref = resolveRock(
-			this.fieldRockSets(),
+		return rockInReach(
+			this.rockSite(),
 			id,
 			this.world.ship.pos,
 			this.world.gameTime,
 		);
-		return ref && ref.distKm <= ROCK_DROP_KM ? ref : null;
 	}
 
 	private cycleRockTarget(): boolean {
 		const front = frontRock(
 			nearRocks(
-				this.fieldRockSets(),
+				this.fieldDraws,
 				this.world.ship.pos,
 				this.world.gameTime,
 				ROCK_DROP_KM,
@@ -9793,28 +9042,12 @@ class Game {
 		return best;
 	}
 
-	private rockDepositKey(ref: RockRef): DepositKey {
-		return depositKey(
-			this.world.system.record.index,
-			ref.plan.id,
-			ref.rock.slot,
-		);
-	}
-
 	private rockDepositRow(ref: RockRef): DepositRow | undefined {
-		const galaxy = this.world.system.record.galaxy;
-		return this.commerceWorld.galaxies[galaxy].deposits.rows[
-			this.rockDepositKey(ref)
-		];
+		return siteDepositRow(this.rockSite(), ref);
 	}
 
 	private rockContentsOf(ref: RockRef): RockContents {
-		return rockContents(
-			this.world.system.record.seed,
-			ref.plan.slot,
-			ref.plan.profile,
-			ref.rock,
-		);
+		return siteContents(this.rockSite(), ref);
 	}
 
 	private surveyBlock(ref: RockRef | null): string | null {
@@ -9849,37 +9082,15 @@ class Game {
 	}
 
 	private gunFiredNow = false;
-	miningBeam: {
-		hit: { rockId: string; offset: Vec3 } | null;
-		distKm: number;
-		rays: {
-			muzzleIndex: number;
-			hit: { rockId: string; offset: Vec3 } | null;
-		}[];
-	} | null = null;
-	private sparks: {
-		rockId: string;
-		offset: Vec3;
-		vel: Vec3;
-		bornAt: number;
-	}[] = [];
-	private sparkDebt = 0;
-	private heatSpots = new Map<string, { offset: Vec3; at: number }>();
+	readonly miningRig = new MiningRig(() => ROCK_ASSETS.heightfields);
+	readonly drill = this.miningRig.drill;
+	readonly miningLog = this.miningRig.log;
+	get miningBeam(): MiningBeam | null {
+		return this.miningRig.beam;
+	}
 	chaseMiningRender = 0;
 	impactRender: { x: number; y: number; r: number; sparks: number } | null =
 		null;
-	private cut: Cut = beginCut();
-	fragments: Fragment[] = [];
-	private fragmentSeq = 0;
-	private miningNotice = { text: "", left: 0 };
-	miningLog = {
-		cutRockId: null as string | null,
-		released: 0,
-		waste: 0,
-		taken: 0,
-		lost: 0,
-		refused: 0,
-	};
 
 	private minedHold(): { usedT: number; capacityT: number } {
 		return (
@@ -9903,10 +9114,6 @@ class Game {
 				tonnes,
 			}),
 		);
-	}
-
-	private sayMining(text: string) {
-		this.miningNotice = { text, left: 3 };
 	}
 
 	private miningRays() {
@@ -9939,7 +9146,7 @@ class Game {
 		this.commerceWorld = setDepositRow(
 			this.commerceWorld,
 			this.world.system.record.galaxy,
-			this.rockDepositKey(ref),
+			siteDepositKey(this.rockSite(), ref),
 			row,
 			this.world.gameTime,
 		);
@@ -9947,154 +9154,27 @@ class Game {
 	}
 
 	private rockShape(ref: RockRef): RockShape {
-		const field = ROCK_ASSETS.heightfields.fields[rockArchetype(ref.rock)];
-		const t = this.world.gameTime;
-		return {
-			toLocal: (v) => rockLocalVector(ref, v, t),
-			toWorld: (v) => rockDirectionNow(ref, v, t),
-			radiusAt: (d) => radiusAt(field, [d.x, d.y, d.z]),
-		};
+		return rockShapeAt(ref, this.world.gameTime, ROCK_ASSETS.heightfields);
 	}
 
 	private stepExtraction(dt: number) {
-		const now = this.world.gameTime;
-		this.miningNotice.left = Math.max(0, this.miningNotice.left - dt);
-		const fired = this.gunFiredNow ? this.miningRays() : [];
-		this.miningLog.cutRockId = null;
-		this.miningBeam = null;
-		this.sparks = this.sparks.filter((k) => now - k.bornAt < SPARK_LIFE_S);
-		if (fired.length > 0) {
-			const near = nearRocks(
-				this.fieldRockSets(),
-				this.world.ship.pos,
-				now,
-				PLAYER_LASER_RANGE_KM,
-			);
-			const targets = near.map((r) => ({
-				id: r.id,
-				pos: r.pos,
-				vel: r.vel,
-				radiusKm: r.rock.radiusKm,
-				shape: this.rockShape(r),
-			}));
-			const rays = fired.map((ray) => ({
-				...ray,
-				met: beamHit(ray.origin, ray.aim, targets, PLAYER_LASER_RANGE_KM),
-			}));
-			const { hit, cutting } = firstHitExtraction(rays);
-			const ref = hit && near.find((r) => r.id === hit.id);
-			this.miningBeam = {
-				hit: null,
-				distKm: PLAYER_LASER_RANGE_KM,
-				rays: rays.map((r) => {
-					const rock = r.met && near.find((n) => n.id === r.met?.id);
-					return {
-						muzzleIndex: r.muzzleIndex,
-						hit:
-							r.met && rock
-								? { rockId: rock.id, offset: sub(r.met.point, rock.pos) }
-								: null,
-					};
-				}),
-			};
-			if (hit && ref) {
-				this.miningLog.cutRockId = ref.id;
-				const offset = sub(hit.point, ref.pos);
-				this.miningBeam = {
-					...this.miningBeam,
-					hit: { rockId: ref.id, offset },
-					distKm: hit.distKm,
-				};
-				this.heatSpots.set(ref.id, { offset, at: now });
-				this.sparkDebt += SPARK_RATE_PER_S * dt;
-				for (; this.sparkDebt >= 1; this.sparkDebt--) {
-					const n = hit.normal;
-					const r = () => Math.random() * 2 - 1;
-					const dir = normalizeOr(
-						{ x: n.x + r() * 0.8, y: n.y + r() * 0.8, z: n.z + r() * 0.8 },
-						n,
-					);
-					this.sparks.push({
-						rockId: ref.id,
-						offset,
-						vel: scale(dir, SPARK_KMS * (0.4 + Math.random() * 0.6)),
-						bornAt: now,
-					});
-				}
-				const contents = this.rockContentsOf(ref);
-				const row = this.rockDepositRow(ref);
-				const taken =
-					row?.surface === undefined
-						? 0
-						: debitAt(row.surface, row.at ?? 0, now);
-				const step = stepCut(
-					this.cut,
-					ref.id,
-					cutting.rate,
-					oreShare(cutting.grade),
-					dt,
-					contents.surfaceT - taken,
-				);
-				this.cut = step.cut;
-				if (step.depleted) this.sayMining("ROCK DEPLETED · WASTE ONLY");
-				if (step.ore > 0)
-					this.putDepositRow(ref, debitSurface(row, now, step.ore));
-				const ore = { family: contents.family, grade: contents.grade };
-				for (let i = 0; i < step.ore + step.waste; i++) {
-					const n = this.fragmentSeq++;
-					this.fragments.push(
-						releaseFragment(
-							`frag:${n}`,
-							n,
-							i < step.ore ? ore : null,
-							hit,
-							ref.pos,
-							now,
-						),
-					);
-				}
-				this.miningLog.released += step.ore;
-				this.miningLog.waste += step.waste;
-			}
-		}
-		if (this.fragments.length === 0) return;
-		this.fragments = this.fragments.map((f) => {
-			const rock = this.fragmentRock(f.rockId);
-			return rock ? pullFragment(f, rock, this.world.ship, now, dt) : f;
+		const { deposit, scoopedNames } = this.miningRig.stepLaser(dt, {
+			now: this.world.gameTime,
+			ship: this.world.ship,
+			site: this.rockSite(),
+			fired: this.gunFiredNow ? this.miningRays() : [],
+			hold: this.minedHold(),
+			gear: this.flownCapacity(),
+			energyE: this.condition.energy,
 		});
-		const scooped = stepFragments(
-			this.fragments,
-			this.world.ship,
-			now,
-			(f) => this.fragmentRock(f.rockId),
-			this.flownCapacity(),
-			() => this.condition.energy,
-			(f) => {
-				if (!f.ore) throw new Error("mining: scoop callback requires ore");
-				const hold = this.minedHold();
-				if (hold.usedT + 1 > hold.capacityT) return "hold-full";
-				this.spendScoopCharge();
-				const name = oreCargoName(f.ore.family, f.ore.grade);
-				this.takeMinedOre(name, 1);
-				return "taken";
-			},
-		);
-		this.fragments = scooped.kept;
-		this.miningLog.taken += scooped.taken.length;
-		this.miningLog.lost += scooped.lost.length;
-		this.miningLog.refused += scooped.refused.length;
-		for (const f of scooped.taken)
-			if (f.ore)
-				this.sayMining(
-					`SCOOPED 1 T ${oreCargoName(f.ore.family, f.ore.grade).toUpperCase()} · -${CANISTER_SCOOP_CHARGE_E} E`,
-				);
-		for (const { verdict } of scooped.refused)
-			this.sayMining(FRAGMENT_REFUSAL_NOTICE[verdict]);
-		if (scooped.lost.length)
-			this.sayMining(`${scooped.lost.length} T LOST · FRAGMENT EXPIRED`);
+		if (deposit) this.putDepositRow(deposit.rock, deposit.row);
+		for (const name of scoopedNames) {
+			this.spendScoopCharge();
+			this.takeMinedOre(name, 1);
+		}
 	}
 
-	private miningBeamSegments(beam: NonNullable<Game["miningBeam"]>) {
+	private miningBeamSegments(beam: MiningBeam) {
 		const all = this.miningMuzzlesWorld();
 		const nose = this.nose();
 		return beam.rays.flatMap((ray) => {
@@ -10108,67 +9188,8 @@ class Game {
 			return [{ muzzle, end, hit: ray.hit !== null }];
 		});
 	}
-
-	drill = {
-		extension: 0,
-		spin: 0,
-		rotorRad: 0,
-		powered: false,
-		cut: beginDrillCut(),
-		surfaceCut: { key: null as string | null, oreT: 0, wasteT: 0 },
-		contact: null as DrillContact | null,
-		rockId: null as string | null,
-		stop: null as DrillStop | null,
-		delivered: 0,
-		face: null as Vec3 | null,
-		contactPoint: null as Vec3 | null,
-		feet: [] as {
-			onRock: boolean;
-			rockId: string | null;
-			rockM: number | null;
-			reachM: number;
-			target: [number, number, number];
-		}[],
-		anchorWhy: "DEPLOYING" as ReturnType<typeof anchorAllowed>,
-		holdRockId: null as string | null,
-		grip: false,
-		held: null as {
-			rockId: string;
-			from: { pos: Vec3; nose: Vec3; up: Vec3 };
-			to: { pos: Vec3; nose: Vec3; up: Vec3 };
-			at: number;
-		} | null,
-		fine: null as ReturnType<typeof fineReadout> | null,
-	};
 	drillLineRender: { line: string; readout: string | null } | null = null;
 	private fineWas = false;
-	private drillRocksCache: {
-		t: number;
-		pos: Vec3;
-		rocks: readonly RockRef[];
-	} | null = null;
-
-	private nearDrillRocks(): readonly RockRef[] {
-		const t = this.world.gameTime;
-		const pos = this.world.ship.pos;
-		const cache = this.drillRocksCache;
-		if (
-			cache &&
-			cache.t === t &&
-			cache.pos.x === pos.x &&
-			cache.pos.y === pos.y &&
-			cache.pos.z === pos.z
-		)
-			return cache.rocks;
-		const rocks = nearRocks(this.fieldRockSets(), pos, t, FINE.rangeKm);
-		this.drillRocksCache = { t, pos: { ...pos }, rocks };
-		return rocks;
-	}
-
-	private fineCache: {
-		t: number;
-		value: ReturnType<Game["computeFineFrame"]>;
-	} | null = null;
 
 	private drillCutter() {
 		return HULL_SPECS[this.flownHull].cutter ?? null;
@@ -10182,77 +9203,38 @@ class Game {
 	}
 
 	private drillTriggerHeld(): boolean {
-		return this.drillArmed() && this.drill.extension >= 1 && this.triggerHeld();
+		return this.miningRig.triggered({
+			armed: this.drillArmed(),
+			triggerHeld: this.triggerHeld(),
+		});
 	}
 
-	private rockTargets(near: readonly RockRef[]) {
-		return near.map((r) => ({
-			id: r.id,
-			pos: r.pos,
-			vel: r.vel,
-			radiusKm: r.rock.radiusKm,
-			shape: this.rockShape(r),
-		}));
+	rockTargets(near: readonly RockRef[]) {
+		return rockBeamTargets(near, this.world.gameTime, ROCK_ASSETS.heightfields);
 	}
 
-	private surfaceVelocityAt(ref: RockRef, local: Vec3, t: number): Vec3 {
-		const h = 0.05;
-		return add(
-			rockPose(ref.plan, ref.rock, t).vel,
-			scale(
-				sub(
-					rockDirectionNow(ref, local, t + h),
-					rockDirectionNow(ref, local, t - h),
-				),
-				1 / (2 * h),
-			),
-		);
+	private drillFacts(): DrillFacts | null {
+		const cutter = this.drillCutter();
+		return cutter && this.drillFactsFor(cutter);
+	}
+
+	private drillFactsFor(cutter: HullCutter): DrillFacts {
+		return {
+			now: this.world.gameTime,
+			ship: this.world.ship,
+			site: this.rockSite(),
+			cutter,
+			nose: this.nose(),
+			up: this.shipUp(),
+			armed: this.drillArmed(),
+			flying: flightLive(this.dock.phase) && !collisionExempt(this.dock.phase),
+			cruising: this.leg.regime === "cruise",
+		};
 	}
 
 	private fineFrame() {
-		const t = this.world.gameTime;
-		if (this.fineCache?.t !== t)
-			this.fineCache = { t, value: this.computeFineFrame() };
-		return this.fineCache.value;
-	}
-
-	private computeFineFrame(): {
-		frameId: string;
-		label: string;
-		velocityAt: (gameTime: number) => Vec3;
-		rangeKm: number | null;
-	} | null {
-		const cutter = this.drillCutter();
-		if (
-			!cutter ||
-			!this.drillArmed() ||
-			this.leg.regime === "cruise" ||
-			this.drill.held
-		)
-			return null;
-		const t = this.world.gameTime;
-		const ship = this.world.ship;
-		const near = this.nearDrillRocks();
-		if (near.length === 0) return null;
-		const nose = this.nose();
-		const face = drillFaceKm(
-			ship.pos,
-			nose,
-			this.shipUp(),
-			cutter,
-			this.drill.extension,
-		);
-		const hit = beamHit(face, nose, this.rockTargets(near), FINE.rangeKm);
-		const ref = (hit && near.find((r) => r.id === hit.id)) || near[0];
-		const local = hit ? rockLocalVector(ref, sub(hit.point, ref.pos), t) : null;
-		return {
-			frameId: ref.id,
-			label: local ? "ROCK SURFACE FRAME" : "ROCK FRAME",
-			velocityAt: local
-				? (gt) => this.surfaceVelocityAt(ref, local, gt)
-				: (gt) => rockPose(ref.plan, ref.rock, gt).vel,
-			rangeKm: hit && hit.id === ref.id ? hit.distKm : null,
-		};
+		const facts = this.drillFacts();
+		return facts && this.miningRig.fineFrame(facts);
 	}
 
 	private syncFineThrottle(): boolean {
@@ -10267,453 +9249,37 @@ class Game {
 	}
 
 	toggleDrillHold() {
-		const cutter = this.drillCutter();
-		if (!cutter) return;
-		if (this.drill.held) {
-			this.drill.held = null;
-			this.sayMining("STRUTS RELEASED");
-			return;
-		}
-		const ref = this.drill.holdRockId
-			? this.rockRef(this.drill.holdRockId)
-			: null;
-		if (this.drill.anchorWhy !== "OK" || !ref) {
-			this.sayMining(`STRUTS CANNOT ANCHOR · ${this.drill.anchorWhy}`);
-			return;
-		}
-		const t = this.world.gameTime;
-		const ship = this.world.ship;
-		const local = (p: { pos: Vec3; nose: Vec3; up: Vec3 }) => ({
-			pos: rockLocalVector(ref, sub(p.pos, ref.pos), t),
-			nose: rockLocalVector(ref, p.nose, t),
-			up: rockLocalVector(ref, p.up, t),
-		});
-		const from = local({ pos: ship.pos, nose: this.nose(), up: this.shipUp() });
-		const seat = this.seatTarget(ref, cutter);
-		this.drill.held = {
-			rockId: ref.id,
-			from,
-			to: seat ? local(seat) : from,
-			at: t,
-		};
-		this.sayMining(
-			seat ? "STRUTS ANCHORING · DRAWING IN" : "STRUTS ANCHORED · HOLDING",
-		);
+		const facts = this.drillFacts();
+		if (facts) this.miningRig.toggleHold(facts);
 	}
 
-	private seatTarget(ref: RockRef, cutter: HullCutter) {
-		const ship = this.world.ship;
-		const nose = this.nose();
-		const up = this.shipUp();
-		const face = drillFaceKm(ship.pos, nose, up, cutter, 1);
-		const target = this.rockTargets([ref]);
-		const hit =
-			beamHit(face, nose, target, ANCHOR.reachKm * 2) ??
-			beamHit(
-				face,
-				normalizeOr(sub(ref.pos, face), nose),
-				target,
-				length(sub(ref.pos, face)),
-			);
-		return hit ? seatPose(hit.point, hit.normal, up, cutter) : null;
-	}
-
-	private applyDrillHold(flying: boolean) {
-		const held = this.drill.held;
-		if (!held) return;
-		const ref = this.rockRef(held.rockId);
-		if (!ref || !flying || !this.drillArmed()) {
-			this.drill.held = null;
-			this.sayMining("STRUTS RELEASED");
-			return;
-		}
-		const t = this.world.gameTime;
-		const s = seatBlend((t - held.at) / ANCHOR.seatS);
-		const mix = (a: Vec3, b: Vec3) => add(scale(a, 1 - s), scale(b, s));
-		const pos = mix(held.from.pos, held.to.pos);
-		this.world.ship.pos = add(ref.pos, rockDirectionNow(ref, pos, t));
-		this.world.ship.vel = this.surfaceVelocityAt(ref, pos, t);
-		this.setAttitude(
-			rockDirectionNow(ref, mix(held.from.nose, held.to.nose), t),
-			rockDirectionNow(ref, mix(held.from.up, held.to.up), t),
-		);
+	private holdAnchoredShip(pose: HeldPose) {
+		this.world.ship.pos = pose.pos;
+		this.world.ship.vel = pose.vel;
+		this.setAttitude(pose.nose, pose.up);
 		this.leg.rates = { pitch: 0, yaw: 0, roll: 0 };
 		this.leg.throttle = 0;
-	}
-
-	private drillSeating(): number | null {
-		const held = this.drill.held;
-		if (!held || held.from === held.to) return null;
-		const s = (this.world.gameTime - held.at) / ANCHOR.seatS;
-		return s < 1 ? s : null;
 	}
 
 	private stepDrill(dt: number) {
 		const cutter = this.drillCutter();
 		if (!cutter) return;
-		const now = this.world.gameTime;
-		const ship = this.world.ship;
-		const flying =
-			flightLive(this.dock.phase) && !collisionExempt(this.dock.phase);
-		const armed = this.drillArmed();
-		if (
-			!armed &&
-			this.drill.extension <= 0 &&
-			this.drill.spin <= 0 &&
-			!this.drill.held
-		) {
-			this.audio.drill(0, 0);
-			return;
-		}
-		this.applyDrillHold(flying);
-		const nose = this.nose();
-		const up = this.shipUp();
-		const near = this.nearDrillRocks();
-		const targets = this.rockTargets(near);
-		const room = beamHit(
-			drillFaceKm(ship.pos, nose, up, cutter, 0),
-			nose,
-			targets,
-			cutter.feedTravelKm + 0.01,
-		);
-		this.drill.extension = stepFeed(
-			this.drill.extension,
-			flying && armed,
-			dt,
-			room?.distKm ?? Number.POSITIVE_INFINITY,
-			cutter,
-		);
-		this.drill.spin = stepSpin(this.drill.spin, this.drill.powered, dt);
-		this.drill.rotorRad =
-			(this.drill.rotorRad + DRILL.rotorRadPerS * this.drill.spin * dt) %
-			(2 * Math.PI);
-		const face = drillFaceKm(ship.pos, nose, up, cutter, this.drill.extension);
-		this.drill.face = face;
-		const hit =
-			this.drill.extension > 0 ? beamHit(face, nose, targets, 0.05) : null;
-		const ref = hit ? (near.find((r) => r.id === hit.id) ?? null) : null;
-		let surfaceVel = ship.vel;
-		let deepMouth: Vec3 | null = null;
-		if (ref && hit) {
-			surfaceVel = this.surfaceVelocityAt(
-				ref,
-				rockLocalVector(ref, sub(hit.point, ref.pos), now),
-				now,
-			);
-			const dir = this.rockContentsOf(ref).deepDir;
-			deepMouth = dir ? rockDirectionNow(ref, dir, now) : null;
-		}
-		this.stepStruts(
-			cutter,
-			near,
-			targets,
-			ref,
-			surfaceVel,
-			hit?.distKm ?? null,
-		);
-		const fine = this.fineFrame();
-		this.drill.fine = fine
-			? fineReadout(nose, ship.vel, fine.velocityAt(now), fine.rangeKm)
-			: null;
-		const contact = drillContact({
-			extension: this.drill.extension,
-			nose,
-			faceVel: this.drill.held ? surfaceVel : ship.vel,
-			hit: hit && { point: hit.point, normal: hit.normal, distKm: hit.distKm },
-			surfaceVel,
-			rockCentre: ref?.pos ?? ship.pos,
-			deepMouth,
+		const pose = this.miningRig.holdPose(this.drillFactsFor(cutter));
+		if (pose) this.holdAnchoredShip(pose);
+		const { deposit, ore, sound } = this.miningRig.stepDrill(dt, {
+			...this.drillFactsFor(cutter),
+			hold: this.minedHold(),
+			triggerHeld: this.triggerHeld(),
+			heatLocked: this.condition.heatLocked,
 		});
-		this.drill.contact = contact;
-		this.drill.rockId = ref?.id ?? null;
-		this.drill.contactPoint = hit?.point ?? null;
-		const triggered = this.drillTriggerHeld();
-		const touching = contact.block === null ? ref : null;
-		this.drill.stop = null;
-		if (!touching || !hit) {
-			this.drill.cut = beginDrillCut();
-			this.drill.surfaceCut = { key: null, oreT: 0, wasteT: 0 };
-			this.audio.drill(this.drill.spin, 0);
-			return;
-		}
-		const contents = this.rockContentsOf(touching);
-		const name = oreCargoName(contents.family, contents.grade);
-		const { tonnes, waste, stop } = this.drillExtract(touching, contact, dt);
-		this.drill.stop = triggered ? stop : null;
-		if (tonnes > 0) {
-			this.takeMinedOre(name, tonnes);
-			this.drill.delivered += tonnes;
-			this.sayMining(
-				`DRILLED ${tonnes} T ${name.toUpperCase()} · ${contact.deposit === "deep" ? "DEEP" : "SURFACE"}`,
-			);
-		}
-		for (let i = 0; i < waste; i++) {
-			const n = this.fragmentSeq++;
-			this.fragments.push(
-				releaseFragment(
-					`frag:${n}`,
-					n,
-					null,
-					{
-						id: touching.id,
-						point: hit.point,
-						normal: hit.normal,
-						distKm: hit.distKm,
-					},
-					touching.pos,
-					now,
-				),
-			);
-		}
-		if (this.drill.stop === "HOLD FULL")
-			this.sayMining("HOLD FULL · DRILL STOPPED");
-		else if (this.drill.stop === "DEPLETED")
-			this.sayMining(
-				contact.deposit === "deep"
-					? "DEEP DEPOSIT EXHAUSTED · DRILL STOPPED"
-					: "SURFACE ORE EXHAUSTED · WASTE ONLY",
-			);
-		else if (this.drill.stop === "NO POWER")
-			this.sayMining(
-				this.condition.heatLocked ? "DRILL HEAT LOCKED" : "DRILL · NO ENERGY",
-			);
-		const cutting =
-			this.drill.powered &&
-			this.drill.spin > 0 &&
-			stop !== "HOLD FULL" &&
-			stop !== "NO POWER";
-		this.audio.drill(this.drill.spin, cutting ? this.drill.spin : 0);
-		if (!cutting) return;
-		this.emitDrillSparks(touching, hit, surfaceVel, dt);
+		if (deposit) this.putDepositRow(deposit.rock, deposit.row);
+		if (ore) this.takeMinedOre(ore.name, ore.tonnes);
+		this.audio.drill(sound.spin, sound.cut);
 	}
 
-	private drillExtract(touching: RockRef, contact: DrillContact, dt: number) {
-		const now = this.world.gameTime;
-		const row = this.rockDepositRow(touching);
-		const hold = this.minedHold();
-		const holdFreeT = hold.capacityT - hold.usedT;
-		const powered = this.drill.powered;
-		let tonnes = 0;
-		let waste = 0;
-		let stop: DrillStop | null;
-		if (contact.deposit === "deep") {
-			this.drill.surfaceCut = { key: null, oreT: 0, wasteT: 0 };
-			const step = stepDrillCut(this.drill.cut, {
-				key: touching.id,
-				powered,
-				spin: this.drill.spin,
-				rateTPerS: DRILL.rateTPerS,
-				dt,
-				holdFreeT,
-				reserveLeftT: this.reserveLeftT(touching, "deep"),
-			});
-			this.drill.cut = step.cut;
-			stop = step.stop;
-			tonnes = step.tonnes;
-			if (tonnes > 0) this.putDepositRow(touching, debitDeep(row, now, tonnes));
-		} else {
-			this.drill.cut = beginDrillCut();
-			const step = stepDrillSurface(this.drill.surfaceCut, {
-				key: touching.id,
-				powered,
-				spin: this.drill.spin,
-				rateTPerS: DRILL.rateTPerS,
-				dt,
-				holdFreeT,
-				reserveLeftT: this.reserveLeftT(touching, "surface"),
-			});
-			this.drill.surfaceCut = step.cut;
-			stop = step.stop;
-			tonnes = step.ore;
-			waste = step.waste;
-			if (tonnes > 0)
-				this.putDepositRow(touching, debitSurface(row, now, tonnes));
-		}
-		return { tonnes, waste, stop };
-	}
-
-	private emitDrillSparks(
-		touching: RockRef,
-		hit: NonNullable<ReturnType<typeof beamHit>>,
-		surfaceVel: Vec3,
-		dt: number,
-	) {
-		const now = this.world.gameTime;
-		const offset = sub(hit.point, touching.pos);
-		this.heatSpots.set(touching.id, { offset, at: now });
-		this.sparkDebt += SPARK_RATE_PER_S * this.drill.spin * dt;
-		for (; this.sparkDebt >= 1; this.sparkDebt--) {
-			const n = hit.normal;
-			const r = () => Math.random() * 2 - 1;
-			const dir = normalizeOr(
-				{ x: n.x + r() * 1.2, y: n.y + r() * 1.2, z: n.z + r() * 1.2 },
-				n,
-			);
-			this.sparks.push({
-				rockId: touching.id,
-				offset,
-				vel: add(
-					sub(surfaceVel, touching.vel),
-					scale(dir, SPARK_KMS * 0.3 * (0.4 + Math.random() * 0.6)),
-				),
-				bornAt: now,
-			});
-		}
-	}
-
-	private stepStruts(
-		cutter: HullCutter,
-		near: readonly RockRef[],
-		targets: ReturnType<Game["rockTargets"]>,
-		cutRock: RockRef | null,
-		cutSurfaceVel: Vec3,
-		faceGapKm: number | null,
-	) {
-		const ship = this.world.ship;
-		const nose = this.nose();
-		const up = this.shipUp();
-		const frame = longwallFrame(cutter);
-		const nearest = cutRock ?? near[0] ?? null;
-		const grip =
-			nearest !== null && nearest.rock.radiusKm <= ANCHOR.gripRadiusKm
-				? nearest
-				: null;
-		this.drill.grip = grip !== null;
-		this.drill.feet = [0, 1, 2, 3].map((i) => {
-			const reach = strutReach(i);
-			const base = shipPointKm(ship.pos, nose, up, frame.toShip(reach.base));
-			const study = shipPointKm(ship.pos, nose, up, frame.toShip(reach.foot));
-			const column = shipPointKm(
-				ship.pos,
-				nose,
-				up,
-				frame.toShip([reach.foot[0], reach.foot[1], reach.base[2]]),
-			);
-			const seen =
-				this.drill.extension <= 0
-					? null
-					: grip
-						? beamHit(
-								study,
-								normalizeOr(sub(grip.pos, study), nose),
-								this.rockTargets([grip]),
-								length(sub(grip.pos, study)),
-							)
-						: beamHit(column, nose, targets, (reach.reachM * 2) / 1000);
-			const seenM = seen ? length(sub(seen.point, base)) * 1000 : null;
-			const met = seen && seenM !== null && seenM <= reach.reachM ? seen : null;
-			return {
-				onRock: met !== null && this.drill.extension >= 1,
-				rockId: met?.id ?? null,
-				rockM: seenM,
-				reachM: reach.reachM,
-				target: met
-					? frame.toExport(shipFrameM(ship.pos, nose, up, met.point))
-					: reach.foot,
-			};
-		});
-		const counts = new Map<string, number>();
-		for (const f of this.drill.feet)
-			if (f.onRock && f.rockId)
-				counts.set(f.rockId, (counts.get(f.rockId) ?? 0) + 1);
-		const rockId =
-			cutRock?.id ?? [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-		const rock = rockId ? (near.find((r) => r.id === rockId) ?? null) : null;
-		this.drill.holdRockId = rock?.id ?? null;
-		const frameVel = !rock
-			? ship.vel
-			: rock.id === cutRock?.id
-				? cutSurfaceVel
-				: this.surfaceVelocityAt(
-						rock,
-						rockLocalVector(rock, sub(ship.pos, rock.pos), this.world.gameTime),
-						this.world.gameTime,
-					);
-		this.drill.anchorWhy = this.drill.held
-			? "OK"
-			: anchorAllowed({
-					extension: this.drill.extension,
-					faceGapKm: rock && rock.id === cutRock?.id ? faceGapKm : null,
-					feetOnRock: rockId ? (counts.get(rockId) ?? 0) : 0,
-					relKms: length(sub(ship.vel, frameVel)),
-				});
-	}
-
-	private reserveLeftT(ref: RockRef, kind: "deep" | "surface"): number {
-		const contents = this.rockContentsOf(ref);
-		const row = this.rockDepositRow(ref);
-		const debit = row?.[kind];
-		return (
-			(kind === "deep" ? contents.deepT : contents.surfaceT) -
-			(debit === undefined
-				? 0
-				: debitAt(debit, row?.at ?? 0, this.world.gameTime))
-		);
-	}
-
-	drillLine(): { line: string; readout: string | null; ok: boolean } {
-		const d = this.drill;
-		const c = d.contact;
-		const pct = Math.round(d.extension * 100);
-		const m = (km: number | null) =>
-			km === null ? "-" : (km * 1000).toFixed(1);
-		const feet = d.feet.filter((f) => f.onRock).length;
-		const seating = this.drillSeating();
-		const struts = d.held
-			? seating !== null
-				? `STRUTS DRAWING IN ${Math.round(seating * 100)}%`
-				: "ANCHORED · PRESS 4 TO RELEASE"
-			: d.extension >= 1
-				? `${d.grip ? "GRIP" : "FEET"} ${feet}/4 · ${d.anchorWhy === "OK" ? "PRESS 4 TO ANCHOR" : d.anchorWhy}`
-				: "";
-		let fine: string | null = null;
-		if (this.view === "chase" && d.fine) {
-			const figures = fineFigures(d.fine);
-			fine = `FINE${figures.range === null ? "" : ` · RANGE ${figures.range} M`} · CLOSE ${figures.close} · SLIDE ${figures.slide} M/S`;
-		}
-		const contactFigures =
-			c && c.gapKm !== null
-				? `GAP ${m(c.gapKm)} M · ${Math.round(c.alignDeg ?? 0)}°${c.mouthDeg === null ? "" : ` · MOUTH ${Math.round(c.mouthDeg)}°`}`
-				: null;
-		const readout =
-			[fine, contactFigures, struts].filter(Boolean).join(" · ") || null;
-		if (d.extension <= 0)
-			return {
-				line: !this.drillArmed()
-					? "DRILL STOWED · ARM BUILT-IN DRILL"
-					: "DRILL STOWED · NO ROOM AHEAD",
-				readout,
-				ok: false,
-			};
-		if (d.extension < 1)
-			return { line: `DRILL DEPLOYING ${pct}%`, readout, ok: false };
-		if (!c || c.block !== null) {
-			const why = c?.block ?? "NO ROCK";
-			const figure =
-				why === "OUT OF REACH"
-					? ` ${m(c?.gapKm ?? null)} M`
-					: why === "ALIGN"
-						? ` ${Math.round(c?.alignDeg ?? 0)}°`
-						: why === "CLOSING"
-							? ` ${m(c?.closingKms ?? null)} M/S`
-							: why === "SLIDING"
-								? ` ${m(c?.slideKms ?? null)} M/S`
-								: "";
-			return { line: `DRILL DEPLOYED · ${why}${figure}`, readout, ok: false };
-		}
-		const ref = d.rockId ? this.rockRef(d.rockId) : null;
-		const deep = c.deposit === "deep";
-		const left = ref ? this.reserveLeftT(ref, deep ? "deep" : "surface") : 0;
-		const state = d.stop
-			? d.stop
-			: d.powered
-				? `CUTTING ${(DRILL.rateTPerS * d.spin).toFixed(2)} T/S`
-				: "HOLD TRIGGER";
-		return {
-			line: `DRILL CONTACT ${deep ? "DEEP" : "SURFACE"} · ${state} · ${left} T LEFT · ${d.delivered} T DRILLED`,
-			readout,
-			ok: true,
-		};
+	drillLine() {
+		const facts = this.drillFacts();
+		return facts && this.miningRig.line(facts, this.view === "chase");
 	}
 
 	private drawDrill(
@@ -10723,8 +9289,9 @@ class Game {
 		w: number,
 		h: number,
 	) {
-		if (!this.drillCutter()) return;
-		const { line, readout, ok } = this.drillLine();
+		const status = this.drillLine();
+		if (!status) return;
+		const { line, readout, ok } = status;
 		ctx.save();
 		ctx.textAlign = "center";
 		const y = h * 0.38;
@@ -10790,10 +9357,10 @@ class Game {
 		};
 		ctx.save();
 		ctx.globalCompositeOperation = "lighter";
-		for (const [rockId, spot] of this.heatSpots) {
+		for (const [rockId, spot] of this.miningRig.heatSpots) {
 			const age = now - spot.at;
 			if (age > HEAT_GLOW_S) {
-				this.heatSpots.delete(rockId);
+				this.miningRig.heatSpots.delete(rockId);
 				continue;
 			}
 			const p = at(rockId, spot.offset);
@@ -10811,7 +9378,7 @@ class Game {
 		let drawn = 0;
 		ctx.lineCap = "round";
 		const hullSource =
-			this.view === "cockpit" && this.sparks.length > 0
+			this.view === "cockpit" && this.miningRig.sparks.length > 0
 				? cockpitHullSource(this.shipMesh)
 				: null;
 		let occlusion = null;
@@ -10829,7 +9396,7 @@ class Game {
 				local,
 			};
 		}
-		for (const k of this.sparks) {
+		for (const k of this.miningRig.sparks) {
 			const age = now - k.bornAt;
 			const rock = anchorOf(k.rockId);
 			if (!rock) continue;
@@ -10922,7 +9489,7 @@ class Game {
 		const now = this.world.gameTime;
 		const rocks = new Map<string, Anchor | null>();
 		const out: (Fragment & Anchor)[] = [];
-		for (const f of this.fragments) {
+		for (const f of this.miningRig.fragments) {
 			if (!rocks.has(f.rockId))
 				rocks.set(f.rockId, this.fragmentRock(f.rockId));
 			const rock = rocks.get(f.rockId);
@@ -10985,13 +9552,14 @@ class Game {
 		const line = this.oreLine();
 		if (this.view !== "cockpit") {
 			ctx.fillText(line, w / 2, h * 0.7);
-			if (this.miningNotice.left > 0)
-				ctx.fillText(this.miningNotice.text, w / 2, h * 0.7 - 16);
+			if (this.miningRig.notice.left > 0)
+				ctx.fillText(this.miningRig.notice.text, w / 2, h * 0.7 - 16);
 		}
 		ctx.restore();
 		this.miningLineRender = {
 			line,
-			notice: this.miningNotice.left > 0 ? this.miningNotice.text : null,
+			notice:
+				this.miningRig.notice.left > 0 ? this.miningRig.notice.text : null,
 		};
 	}
 
@@ -11080,11 +9648,7 @@ class Game {
 			designation: ref ? this.surveyDesignation(ref.id) : null,
 			contents: ref ? this.rockContentsOf(ref) : null,
 			row: ref ? (this.rockDepositRow(ref) ?? null) : null,
-			near: nearRocks(
-				this.fieldRockSets(),
-				this.world.ship.pos,
-				this.world.gameTime,
-			)
+			near: nearRocks(this.fieldDraws, this.world.ship.pos, this.world.gameTime)
 				.slice(0, ROCK_CYCLE_MAX)
 				.map((r) => ({ id: r.id, distKm: r.distKm })),
 		};
@@ -11325,18 +9889,6 @@ class Game {
 		);
 	}
 
-	/** Whether a shot along the beam lands on the selected ordinary carrier now.
-	 *  No actor, no mark — as `engageStruckTraffic` lands no shot without one,
-	 *  rather than a hit radius from a hull nobody named (sage #368). */
-	private trafficOnTarget(origin: Vec3, selected: Body): boolean {
-		if (!this.trafficSelected()) return false;
-		const actor = this.trafficActorByKey(selected.id as CarrierKey);
-		return (
-			actor !== undefined &&
-			trafficInSights(origin, this.beamAim(), selected.pos, actor.hullId)
-		);
-	}
-
 	/** This galaxy's saved legal status, the pair at its stamp. */
 	private legalStatus() {
 		return this.commerceWorld.galaxies[this.world.system.record.galaxy]
@@ -11490,6 +10042,8 @@ class Game {
 		this.cabinPlanetshine =
 			cabinId === "courier" ? new CabinPlanetshine() : null;
 		this.cabinPlanetshine?.bind(cabin.root);
+		if (this.mfd)
+			this.cabinPlanetshine?.bind(this.mfd.dashboard.mesh, isDeckFinish);
 		const cockpit = new THREE.Group();
 		cockpit.name = "cockpit";
 		const seat = new THREE.Group();
@@ -12992,8 +11546,8 @@ class Game {
 				// thing that makes the motion reachable without deciding #70's
 				// layout by implementation.
 				//
-				// **`Enter` rather than a letter, because every letter is taken** —
-				// twenty-six flight and dial bindings, plus `PERF_KEYS`,
+				// **`Enter` rather than a letter, because every letter was taken** —
+				// by the flight and dial bindings of the time, plus `PERF_KEYS`,
 				// `RESTORE_KEY` and `SETTINGS_KEY`, which
 				// `tests/perf-panel-keys.test.ts` enforces are not flight bindings
 				// — bar `b`, which the panel shares with the fire-group cycle (#892).
@@ -13761,17 +12315,6 @@ class Game {
 	}
 
 	/**
-	 * Whether this body is the selected target.
-	 *
-	 * One predicate, read by both canister draw loops, because they carry
-	 * complementary conditions: if they stop being exact inverses a canister is
-	 * drawn twice or not at all (sage #353).
-	 */
-	private isSelectedTarget(id: string): boolean {
-		return id === this.targetId;
-	}
-
-	/**
 	 * What to do next, in one phrase, or "" when there is nothing to say.
 	 *
 	 * Shown whenever normal flight cannot reasonably reach the selected target —
@@ -14125,7 +12668,7 @@ class Game {
 		ctx: CanvasRenderingContext2D,
 		w: number,
 		h: number,
-		beam: NonNullable<Game["miningBeam"]>,
+		beam: MiningBeam,
 	) {
 		const strokes = mountBeamStrokes(
 			this.miningBeamSegments(beam),
@@ -14220,20 +12763,7 @@ class Game {
 	/** One step of the gimbal toward the selected target, before the shot. */
 	private stepGunGimbal(dt: number) {
 		const bore = this.weaponAim();
-		// **Only a combat target pulls the beam** (sage #330): a station or a
-		// planet selected near the nose would turn it off the boresight, and a
-		// raider on the boresight but not selected would then be missed. The
-		// relay is one (#43): the principal flew the first build with the beam
-		// held on the boresight and could not hit it beside a planet. A wreck is
-		// not (#351 Q12): it stays selectable, and pulling the beam onto it told
-		// the principal every shot at a dead relay was landing.
-		const target =
-			this.raiderSelected() ||
-			this.relayShootable() ||
-			this.tenderSelected() ||
-			this.trafficSelected()
-				? this.targetBody()
-				: null;
+		const target = this.gunTarget() ? this.targetBody() : null;
 		const targetDir = target
 			? directionTo(this.weaponOrigin(), target.pos)
 			: null;
@@ -14414,14 +12944,14 @@ class Game {
 		const line = clearanceLine(prev.clearance, next.clearance);
 		if (line) this.sayComms(line, chosen.id);
 		if (next.clearance.kind === "queued")
-			this.openPlayerTrafficEvent(
+			this.traffic.openPlayerEvent(
 				chosen.id,
 				"clearance",
 				this.world.gameTime,
 				undefined,
 				this.flownEnvelope,
 			);
-		else this.closePlayerTrafficEvent(chosen.id, "clearance");
+		else this.traffic.closePlayerEvent(chosen.id, "clearance");
 		return { id: chosen.id, state: next };
 	}
 
@@ -14725,7 +13255,7 @@ class Game {
 				sessionHere: this.dock.stationId === id && this.dock.phase !== "flying",
 			});
 			if (state.clearance.kind === "queued" && next.clearance.kind !== "queued")
-				this.closePlayerTrafficEvent(id, "clearance");
+				this.traffic.closePlayerEvent(id, "clearance");
 			// `tickDocking` returns the same reference when nothing fired, which is
 			// most frames of most stations. Writing it back anyway is a map write
 			// per station per frame for a value that did not change.
@@ -14864,7 +13394,7 @@ class Game {
 				{ nose: crossing.nose, up: crossing.up },
 				this.world.gameTime,
 			);
-			this.openPlayerTrafficEvent(id, "lane", this.world.gameTime, "arrival");
+			this.traffic.openPlayerEvent(id, "lane", this.world.gameTime, "arrival");
 			// Approach control's welcome as the arrival begins (#600).
 			this.sayComms("welcome", id);
 			this.world.ship.vel = stationVel;
@@ -14960,7 +13490,7 @@ class Game {
 			((wasLaunching && this.dock.phase === "flying") ||
 				(wasArriving && this.dock.phase === "docked"))
 		)
-			this.closePlayerTrafficEvent(wasAt, "lane");
+			this.traffic.closePlayerEvent(wasAt, "lane");
 		// The clock moved, so §6 moves with it: grants expire and hostility
 		// decays while the player sits docked. This line is the reason the
 		// caller's comment names what runs rather than implying the rest — it
@@ -15008,7 +13538,10 @@ class Game {
 	 */
 	launch(): boolean {
 		this.dismissRungNotice();
-		if (this.refinerySaving || this.shipmentHandovers.saving) return false;
+		if (this.stationCommits.pending) {
+			this.stationConsoleMessage = COMMIT_PENDING_SENTENCE;
+			return false;
+		}
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
 		const stationId = this.dock.stationId;
 		const press = pressLaunch(
@@ -15037,7 +13570,7 @@ class Game {
 			// The console is gone; its last refusal goes with it, or the next
 			// dock opens on a sentence about a station the ship has left (#443).
 			this.clearStationRefusal();
-			this.openPlayerTrafficEvent(stationId, "lane", readyAt, "launch");
+			this.traffic.openPlayerEvent(stationId, "lane", readyAt, "launch");
 			// D4's undock flush, which since #660 D1 (node #702) also writes
 			// `lastDocked`: a death restores the commander **as it launched**,
 			// with what it bought here. **The record still names the station
@@ -15236,7 +13769,7 @@ class Game {
 		const stationId = this.dock.stationId;
 		this.dock = skipTraversal(this.dock, this.world.gameTime);
 		if (this.dock.phase === "docked") this.faceCourierForward();
-		if (stationId) this.closePlayerTrafficEvent(stationId, "lane");
+		if (stationId) this.traffic.closePlayerEvent(stationId, "lane");
 		this.sayScoopNotice();
 		return true;
 	}
@@ -17527,7 +16060,7 @@ class Game {
 								fore: target.fore,
 								aft: target.aft,
 								hull: target.hull,
-								sinceStruckS: this.selectedTargetStruckS(),
+								sinceStruckS: target.sinceStruckS,
 							}
 						: null,
 			},
@@ -19524,15 +18057,17 @@ class Game {
 			shotCam = { ...outside, up: v3(up.x, up.y, up.z) };
 		}
 		const camPos = shotCam?.pos ?? this.cameraPos();
-		this.updateTrafficPresentation(camPos);
+		if (!this.dockedStillFrame) this.updateTrafficPresentation(camPos);
 		this.updateTrafficRifts(
 			camPos,
 			shotCam ? this.shotRotation(shotCam) : this.cameraRotation(),
 		);
-		this.updateEncounterPresentation(camPos);
-		this.updateRelayPresentation(camPos);
-		this.updateDerelictPresentation(camPos);
-		this.updateTenderPresentation(camPos);
+		if (!this.dockedStillFrame) {
+			this.updateEncounterPresentation(camPos);
+			this.updateRelayPresentation(camPos);
+			this.updateDerelictPresentation(camPos);
+			this.updateTenderPresentation(camPos);
+		}
 		this.killExplosions.update(this.world.gameTime, camPos);
 		if (death?.exploding)
 			this.deathExplosions.update(death.explosionAgeS, camPos);
@@ -20063,7 +18598,7 @@ class Game {
 		if (this.courierDeckActive)
 			this.mfd!.status(
 				this.cockpit.text.readings,
-				this.minedT > 0 || this.fragments.some((f) => f.ore),
+				this.minedT > 0 || this.miningRig.fragments.some((f) => f.ore),
 			);
 		else this.cockpit.text.flush();
 		this.frames++;
@@ -20404,7 +18939,11 @@ class Game {
 		this.stepAdaptiveResolution();
 		const renderEligible = this.sceneRenderEligible();
 		if (renderEligible) this.render(dt);
-		else if (this.lastFrameRendered) this.renderLastDockedFrame(dt);
+		else if (
+			this.lastFrameRendered ||
+			(this.courierDeckActive && this.mfd!.motion.needsProjection)
+		)
+			this.renderLastDockedFrame(dt);
 		this.lastFrameRendered = renderEligible;
 		this.updateCockpit();
 		if (this.legacyHud) this.updateHud();
@@ -20422,14 +18961,14 @@ class Game {
 	};
 
 	private lastFrameRendered = true;
-	private glassReadoutsSuppressed = false;
+	private dockedStillFrame = false;
 
 	private renderLastDockedFrame(dt: number) {
-		this.glassReadoutsSuppressed = true;
+		this.dockedStillFrame = true;
 		try {
 			this.render(dt);
 		} finally {
-			this.glassReadoutsSuppressed = false;
+			this.dockedStillFrame = false;
 		}
 	}
 
@@ -21289,6 +19828,7 @@ class Game {
 
 	private passagePilot(): PassagePilot {
 		return {
+			loadout: this.commander.loadout,
 			freeT: holdSummary(this.commander, this.requests, this.commerceWorld)
 				.freeT,
 			jumpRangeLy: this.jumpRangeLy,
@@ -21298,19 +19838,34 @@ class Game {
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
 		this.advanceShipmentClock();
+		const wait = requestCommitRefusal(action, this.stationCommits.pending);
+		if (wait) {
+			this.requestMessage = wait;
+			this.requestRevision += 1;
+			this.updateCockpit();
+			return false;
+		}
 		if (action.startsWith("handoff-")) {
 			const item = action.slice("handoff-".length) as ShipmentStep;
 			const port = this.shipmentPort();
-			if (!port || this.shipmentHandovers.saving) return false;
 			const offered = shipmentHandoffs(
 				this.commerceWorld,
-				port,
+				this.shipmentPort(),
 				this.world.gameTime,
 				this.passagePilot(),
 			)
 				.flatMap((h) => h.actions)
 				.find((a) => a.incidentId === id && a.item === item);
 			if (!offered) return false;
+			if (!port) {
+				if (item !== "berth-board" && item !== "berth-pod") return false;
+				void this.commitShipmentHandover({
+					galaxy: offered.galaxy,
+					incidentId: id,
+					item,
+				});
+				return true;
+			}
 			void this.commitShipmentHandover({
 				galaxy: offered.galaxy,
 				incidentId: id,
@@ -21434,11 +19989,9 @@ class Game {
 		const { station, market, envelope, stationKey, economy, gameTimeMin } =
 			context;
 		const services = this.consoleInput(context).services;
-		const serviceKey = services
-			? `${stationKey}|${JSON.stringify(services)}`
-			: "";
-		if (this.stationServicesKey !== serviceKey) {
-			this.stationServicesKey = serviceKey;
+		const serviceKey = `${stationKey}|${JSON.stringify(services)}|${this.stationCommits.pending}`;
+		if (this.stationConsoleAvailabilityKey !== serviceKey) {
+			this.stationConsoleAvailabilityKey = serviceKey;
 			this.stationConsoleRevision++;
 		}
 		const serviceStatus = stationServiceStatus(
@@ -21727,7 +20280,7 @@ class Game {
 			state: this.commander,
 			requests: this.requests,
 			sweepReadings: this.sweepReadings,
-			txSeq: this.txSeq,
+			txSeq: this.stationCommits.txSeq,
 			galaxyIndex: this.world.system.record.galaxy,
 			systemIndex: this.world.system.record.index,
 			dockedAt: station ? this.stationKey(station) : null,
@@ -22760,6 +21313,7 @@ class Game {
 	): ConsoleInput {
 		return {
 			commander: this.commander,
+			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
 			station: context.market,
 			stationKey: context.stationKey,
@@ -22769,10 +21323,7 @@ class Game {
 			entrustedT: custodyTonnesAboard(this.requests, this.commerceWorld),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
-			commitPending:
-				this.refinerySaving ||
-				this.shipmentHandovers.saving ||
-				this.saveStore?.commitUnsettled === true,
+			commitPending: this.stationCommits.pending,
 			services: stationServices(
 				this.worldAtClock(),
 				context.galaxyIndex,
@@ -22893,9 +21444,7 @@ class Game {
 	private navigationTargets(): NavBody[] {
 		const ordinary = this.selectable();
 		const rocks = nearRocks(
-			this.fieldRockSets().filter(
-				({ plan }) => plan.id === this.frameField?.id,
-			),
+			this.fieldDraws.filter(({ plan }) => plan.id === this.frameField?.id),
 			this.world.ship.pos,
 			this.world.gameTime,
 			Infinity,
@@ -23139,7 +21688,9 @@ class Game {
 				`below ${p.dropSpeedKms} km/s ${dialKeys(this.bindings, "dropSpeed")}`,
 				`vicinity ${range(p.vicinityKm)} ${dialKeys(this.bindings, "vicinity")}`,
 				`lead ${p.approachLeadS}s ${dialKeys(this.bindings, "approachLead")}`,
-			].join("   "),
+			]
+				.map((dial) => dial.trimEnd())
+				.join("   "),
 		];
 		// The clock is quantised into the key separately because it is *not* on
 		// the first line at full resolution — `clock()` prints whole seconds, and
@@ -23309,12 +21860,6 @@ class Game {
 		);
 	}
 
-	/** The relay as something to shoot at: selected and operational (#351 Q12). A
-	 *  wreck stays selectable for its range and the tender, and is not one. */
-	private relayShootable(): boolean {
-		return this.relaySelected() && this.relayView?.condition === "operational";
-	}
-
 	/** Whether the relay's tender is the selected target (#351): the fourth
 	 *  combat target, so it pulls the gimbal and earns the mark by name. */
 	private tenderSelected(): boolean {
@@ -23335,59 +21880,49 @@ class Game {
 		);
 	}
 
-	/**
-	 * The condition of whatever is selected, for the line under its name.
-	 *
-	 * **A wire, not a new state.** `Engagement.condition` has carried an engaged
-	 * carrier's shields and hull since #362 built it — `stepEngagement` steps it
-	 * through the same `stepCondition` the raider's goes through — and the glass
-	 * read it only `raiderSelected ? … : undefined`. So a pilot asked to strip a
-	 * civilian to a threshold, somewhere chosen, was worked to for twenty seconds
-	 * of unbroken beam and shown nothing (#395).
-	 *
-	 * The operational relay shows its hull with both shields at zero, because it
-	 * has none; a wreck shows no line (#351 Q12); the relay's tender shows its
-	 * ship shields and hull (Q13).
-	 */
-	/**
-	 * Seconds since the selected target was last struck, beside
-	 * `selectedTargetCondition` and in its order, or `null` for a target that
-	 * keeps no strike clock: the relay has hull points only (#545, sage round 3).
-	 */
-	private selectedTargetStruckS(): number | null {
-		if (this.raiderSelected())
-			return this.leg.encounter?.raider?.condition.sinceStruckS ?? null;
-		if (this.relayShootable()) return null;
-		if (this.tenderSelected()) return this.tenderCondition.sinceStruckS;
-		if (this.trafficSelected())
-			return (
-				this.trafficEngagements.get(this.targetId as CarrierKey)?.condition
-					.sinceStruckS ?? null
-			);
+	private gunTarget(): GunTarget | null {
+		if (this.raiderSelected()) {
+			const encounter = this.leg.encounter;
+			return {
+				condition: encounter?.raider?.condition ?? null,
+				inSights: (origin, aim, pos) =>
+					onTargetMark(
+						encounter?.phase ?? null,
+						raiderInSights(origin, aim, pos),
+					),
+			};
+		}
+		if (this.relaySelected()) {
+			if (this.relayView?.condition !== "operational") return null;
+			return {
+				condition: {
+					fore: 0,
+					aft: 0,
+					shieldMax: 0,
+					hull: this.relayHull,
+					hullMax: RELAY_INTEGRITY,
+					sinceStruckS: null,
+				},
+				inSights: relayInSights,
+			};
+		}
+		if (this.tenderSelected())
+			return { condition: this.tenderCondition, inSights: tenderInSights };
+		if (this.trafficSelected()) {
+			const key = this.targetId as CarrierKey;
+			return {
+				condition: this.trafficEngagements.get(key)?.condition ?? null,
+				inSights: (origin, aim, pos) => {
+					const actor = this.trafficActorByKey(key);
+					return !!actor && trafficInSights(origin, aim, pos, actor.hullId);
+				},
+			};
+		}
 		return null;
 	}
 
-	private selectedTargetCondition(): ConditionPrint | null {
-		if (this.raiderSelected())
-			return this.leg.encounter?.raider?.condition ?? null;
-		// #351: the relay carries hull points and no shields, so its line reads
-		// both pools at zero, in the stripped tone. A wreck is no target to shoot
-		// and gets no line (Q12). The tender is a ship with a ship's shields (Q13).
-		if (this.relayShootable())
-			return {
-				fore: 0,
-				aft: 0,
-				shieldMax: 0,
-				hull: this.relayHull,
-				hullMax: RELAY_INTEGRITY,
-			};
-		if (this.tenderSelected()) return this.tenderCondition;
-		if (this.trafficSelected())
-			return (
-				this.trafficEngagements.get(this.targetId as CarrierKey)?.condition ??
-				null
-			);
-		return null;
+	private selectedTargetCondition(): GunTarget["condition"] {
+		return this.gunTarget()?.condition ?? null;
 	}
 
 	/** How far the carrier's **home station** is from the pilot, or `null` when
@@ -23793,7 +22328,7 @@ class Game {
 
 	private oreLine() {
 		const hold = this.minedHold();
-		const ore = this.fragments.filter((f) => f.ore).length;
+		const ore = this.miningRig.fragments.filter((f) => f.ore).length;
 		return `ORE ${this.minedT} T ABOARD · ${ore} FRAGMENTS · ${oreCapacityLabel(this.flownHull)} ${Math.round(hold.usedT)}/${hold.capacityT} T`;
 	}
 
@@ -23865,8 +22400,8 @@ class Game {
 				this.cockpit.text.write("survey", [
 					{ text: this.surveyDesignation(this.targetId), fill: "#ffd28c" },
 				]);
-			if (this.miningNotice.left > 0)
-				notices.push({ text: this.miningNotice.text, fill: "#ffd28c" });
+			if (this.miningRig.notice.left > 0)
+				notices.push({ text: this.miningRig.notice.text, fill: "#ffd28c" });
 		}
 		this.cockpit.text.write("notices", notices);
 		this.drawFirstDayControls(ctx, w, h);
@@ -23920,7 +22455,7 @@ class Game {
 		h: number,
 		glassBottom: number,
 	) {
-		if (this.glassReadoutsSuppressed) return;
+		if (this.dockedStillFrame) return;
 		const arming = ejectArming(this.ejectHold);
 		const refused = this.leg.ejectRefused;
 		const line =
@@ -24047,12 +22582,15 @@ class Game {
 				this.drawEjectNotice(ctx, w, h, GLASS_BOTTOM_FRACTION);
 			return;
 		}
-		const toPixels = (ndcX: number, ndcY: number) =>
-			ndcToPx({ ndcX, ndcY }, w, h);
-		const place = (dir: Vec3) => {
-			const m = this.markerNdc(dir);
-			return m.behind ? null : { ...toPixels(m.ndcX, m.ndcY), on: m.onScreen };
+		const glass: GlassView = {
+			camPos,
+			camRot: this.cameraRotation(),
+			fovYRad: (this.nearCamera.fov * Math.PI) / 180,
+			aspect: this.nearCamera.aspect,
+			w,
+			h,
 		};
+		const place = (dir: Vec3) => placeOnGlass(glass, dir);
 		this.deepCueRender = null;
 		this.fragmentRender = null;
 		this.impactRender = null;
@@ -24120,58 +22658,7 @@ class Game {
 			}
 		}
 
-		// #324 part d: cargo canisters, a small green diamond with the good and
-		// range, so a pilot can find them after a kill. **Canisters that land
-		// within a few pixels of each other share one marker.** A kill drops them
-		// at one point, and at any range their labels printed over each other
-		// into an unreadable smear on the first captured frame.
-		const cargoMarks: {
-			x: number;
-			y: number;
-			goods: string[];
-			km: number;
-		}[] = [];
-		for (const canister of this.leg.canisters) {
-			// The selected canister is drawn by the marker loop below, with the
-			// ring and the label every selected target gets. Drawing it here too
-			// would put a diamond inside that ring.
-			if (this.isSelectedTarget(canister.id)) continue;
-			const dir = directionTo(camPos, canister.pos);
-			const at = dir && place(dir);
-			if (!at?.on) continue;
-			const km = length(sub(canister.pos, camPos));
-			const near = cargoMarks.find(
-				(m) => Math.hypot(m.x - at.x, m.y - at.y) < 14,
-			);
-			if (near) {
-				near.goods.push(canister.commodity);
-				near.km = Math.min(near.km, km);
-			} else
-				cargoMarks.push({
-					x: at.x,
-					y: at.y,
-					goods: [canister.commodity],
-					km,
-				});
-		}
-		ctx.strokeStyle = CARGO_CONTACT_CSS;
-		ctx.fillStyle = CARGO_CONTACT_CSS;
-		ctx.lineWidth = 1.5;
-		ctx.font = "11px Menlo, monospace";
-		for (const mark of cargoMarks) {
-			ctx.beginPath();
-			ctx.moveTo(mark.x, mark.y - 6);
-			ctx.lineTo(mark.x + 6, mark.y);
-			ctx.lineTo(mark.x, mark.y + 6);
-			ctx.lineTo(mark.x - 6, mark.y);
-			ctx.closePath();
-			ctx.stroke();
-			const what =
-				mark.goods.length === 1
-					? mark.goods[0].toUpperCase()
-					: `×${mark.goods.length}`;
-			ctx.fillText(`CARGO ${what}  ${range(mark.km)}`, mark.x + 10, mark.y + 4);
-		}
+		paintCargoMarks(ctx, cargoMarks(glass, this.leg.canisters, this.targetId));
 		// The production gun's tracer: in the cockpit it is in the frame, behind
 		// the cabin (`drawCockpitBeams`, node #806), and over the whole frame in
 		// chase, where there is no glass (sage #328 — a chase view
@@ -24440,24 +22927,7 @@ class Game {
 
 		// The selected target owns the amber sky marker. Green remains prograde,
 		// and the other bodies stay cool blue navigation context.
-		ctx.font = "11px Menlo, monospace";
-		this.markerLabels.beginFrame(this.world.gameTime);
-		const labelBounds = (
-			x: number,
-			y: number,
-			text: string,
-		): MarkerLabelBounds => ({
-			left: x - 3,
-			top: y - 12,
-			right: x + ctx.measureText(text).width + 3,
-			bottom: y + 5,
-		});
-		const occupiedLabels: MarkerLabelBounds[] = [];
-		// **The labels draw after the prompt**, so a carrier's name printed
-		// straight through the plate on the first sheet (#597). Reserved here,
-		// the declutter pass moves context off it the way it does off the
-		// selected label.
-		if (noticePlate) occupiedLabels.push(noticePlate);
+		ctx.font = MARK_FONT;
 		const selectedBody = this.targetBody();
 		const selectedDir = selectedBody && directionTo(camPos, selectedBody.pos);
 		const selectedAt = selectedDir && place(selectedDir);
@@ -24472,28 +22942,13 @@ class Game {
 		// the contest would promise a shot that does nothing.
 		const raiderSelected = selectedBody !== null && this.raiderSelected();
 		const raiderTone = raiderCueTone(this.leg.raiderFiring);
-		const selectedColour = raiderSelected
-			? FLOOR_TONE_FILL[raiderTone]
-			: "rgba(255, 214, 120, 0.95)";
-		// The relay earns the mark whenever a shot would land (#43), which is
-		// while it is operational: `stepRelay` lands nothing on a wreck, so a
-		// wreck earns no mark (#351 Q12).
-		const relaySelected = selectedBody !== null && this.relayShootable();
-		const origin = this.weaponOrigin();
 		const onTarget =
-			(raiderSelected &&
-				onTargetMark(
-					this.leg.encounter?.phase ?? null,
-					raiderInSights(origin, this.beamAim(), selectedBody.pos),
-				)) ||
-			(relaySelected &&
-				relayInSights(origin, this.beamAim(), selectedBody.pos)) ||
-			(selectedBody !== null &&
-				this.tenderSelected() &&
-				tenderInSights(origin, this.beamAim(), selectedBody.pos)) ||
-			// An ordinary carrier (civilian-combat H3) earns it as the relay does:
-			// `stepTrafficEngagements` lands a shot whenever this test passes.
-			(selectedBody !== null && this.trafficOnTarget(origin, selectedBody));
+			selectedBody !== null &&
+			!!this.gunTarget()?.inSights(
+				this.weaponOrigin(),
+				this.beamAim(),
+				selectedBody.pos,
+			);
 		// Read once for the frame, not at each of the two places that needs them.
 		// The declutter reservation and the paint have to agree about what is drawn
 		// here, and deriving the same string twice across a hundred lines of draw
@@ -24508,14 +22963,6 @@ class Game {
 		const markOnGlass = selectedAt?.on === true;
 		const targetCondition = markOnGlass ? this.selectedTargetCondition() : null;
 		const divertCue = markOnGlass ? this.selectedDivertCue(camPos) : null;
-		// The selected target's name beside its edge arrow, when it is off the
-		// glass. Reserved for the Core mark alone, after the walk: the context
-		// labels' order against it is unchanged by node #478.
-		let edgeLabel: MarkerLabelBounds | null = null;
-		const selectedLabel = (name: string, km: number) =>
-			`${name}  ${range(this.displayTargetKm(selectedBody, km))}${onTarget ? "  ON TARGET" : ""}${
-				divertCue ? `  ${divertCue}` : ""
-			}`;
 		if (raiderSelected)
 			this.cueRender = {
 				tone: raiderTone,
@@ -24537,186 +22984,51 @@ class Game {
 				),
 				laserPhase(this.world.gameTime),
 			);
-		// Reserve the selected label before the stable station/ship walk below.
-		// Its label is never submitted to decluttering, so context can disappear
-		// behind it but it can never disappear behind context.
-		if (selectedBody && selectedAt?.on) {
-			const text = selectedLabel(
-				selectedBody.name,
-				length(sub(selectedBody.pos, camPos)),
-			);
-			occupiedLabels.push(
-				labelBounds(selectedAt.x + 20, selectedAt.y + 4, text),
-			);
-			// **The line under the name reserves its own room, against its widest
-			// reading and not this one's.** It went unreserved entirely while only a
-			// raider could ever be shot at, and a station label drawn on top of it is
-			// the exact defect §3's declutter pass exists to stop. The widest rather
-			// than the live text for the floor strip's reason: every pool on it
-			// changes while the beam is on, and a reservation keyed to the digits
-			// would let a neighbour in and out as they ran down.
-			if (targetCondition) {
-				occupiedLabels.push(
-					labelBounds(
-						selectedAt.x + TARGET_CONDITION_DX,
-						selectedAt.y + TARGET_CONDITION_DY,
-						TARGET_CONDITION_WIDEST,
+		const plan = bodyMarks(
+			glass,
+			{
+				bodies:
+					selectedBody && isRockTargetId(selectedBody.id)
+						? [...this.selectable(), selectedBody]
+						: this.selectable(),
+				selected: selectedBody && {
+					body: selectedBody,
+					tone: raiderSelected ? raiderTone : null,
+					km: this.displayTargetKm(
+						selectedBody,
+						length(sub(selectedBody.pos, camPos)),
 					),
-				);
-			}
-		}
-		const rockSelected = isRockTargetId(this.targetId)
-			? this.targetBody()
-			: null;
-		for (const body of rockSelected
-			? [...this.selectable(), rockSelected]
-			: this.selectable()) {
-			const dir = directionTo(camPos, body.pos);
-			if (!dir) continue;
-			const selected = this.isSelectedTarget(body.id);
-			// An unselected canister keeps the clustered green diamond above: a
-			// kill drops them at one point, and brackets on each would be the
-			// smear that clustering was added to stop.
-			if (body.kind === "cargo" && !selected) continue;
-			const at = place(dir);
-			if (at?.on) {
-				const r = selected ? 14 : 7;
-				ctx.strokeStyle = selected
-					? selectedColour
-					: "rgba(140, 190, 220, 0.4)";
-				ctx.lineWidth = selected ? 1.5 : 1;
-				if (selected) {
-					ctx.beginPath();
-					ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
-					ctx.stroke();
-					const km = length(sub(body.pos, camPos));
-					ctx.fillStyle = selectedColour;
-					if (onTarget) {
-						// A filled centre: a shot along the sightline lands now.
-						ctx.beginPath();
-						ctx.arc(at.x, at.y, 4, 0, Math.PI * 2);
-						ctx.fill();
-					}
-					const label = selectedLabel(body.name, km);
-					ctx.fillText(label, at.x + r + 6, at.y + 4);
-					// The selected target's shields and hull under its name (#324, the
-					// principal's ruling), in the duel row's tones — and for every
-					// combat target that has a condition, not the raider alone (#395).
-					const line = targetCondition
-						? targetConditionLine(targetCondition)
-						: null;
-					if (line) {
-						ctx.fillStyle = FLOOR_TONE_FILL[line.tone];
-						ctx.fillText(
-							line.text,
-							at.x + TARGET_CONDITION_DX,
-							at.y + TARGET_CONDITION_DY,
-						);
-						ctx.fillStyle = selectedColour;
-					}
-					this.selectedRender = {
-						id: body.id,
-						text: label,
-						onTarget,
-						conditionLine: line?.text ?? null,
-						conditionPaint: line
-							? {
-									x: at.x + TARGET_CONDITION_DX,
-									y: at.y + TARGET_CONDITION_DY,
-								}
-							: null,
-					};
-					continue;
-				}
-				// Corner brackets rather than a box: a closed square over a distant
-				// station hides the thing it is marking.
-				for (const [sx, sy] of [
-					[-1, -1],
-					[1, -1],
-					[-1, 1],
-					[1, 1],
-				]) {
-					ctx.beginPath();
-					ctx.moveTo(at.x + sx * r, at.y + sy * r - sy * (r * 0.45));
-					ctx.lineTo(at.x + sx * r, at.y + sy * r);
-					ctx.lineTo(at.x + sx * r - sx * (r * 0.45), at.y + sy * r);
-					ctx.stroke();
-				}
-				if (
-					body.kind === "station" ||
-					body.kind === "ship" ||
-					body.kind === "relay"
-				) {
-					const km = length(sub(body.pos, camPos));
-					const text = `${body.name}  ${range(km)}`;
-					const x = at.x + r + 6;
-					const y = at.y + 4;
-					const bounds = labelBounds(x, y, text);
-					if (
-						bounds.right > w ||
-						bounds.top < 0 ||
-						bounds.bottom > h ||
-						!this.markerLabels.claim(
-							body.id,
-							bounds,
-							occupiedLabels,
-							this.world.gameTime,
-						)
-					)
-						continue;
-					ctx.fillStyle = "rgba(140, 190, 220, 0.55)";
-					ctx.fillText(text, x, y);
-				}
-				continue;
-			}
-			if (!selected) continue;
-			const edge = edgeOf(dir, this.orientation, EDGE_MARGIN);
-			const p = toPixels(edge.ndcX, edge.ndcY);
-			ctx.save();
-			ctx.translate(p.x, p.y);
-			ctx.rotate(-edge.angleRad);
-			ctx.fillStyle = selectedColour;
-			ctx.beginPath();
-			ctx.moveTo(11, 0);
-			ctx.lineTo(-6, 6);
-			ctx.lineTo(-6, -6);
-			ctx.closePath();
-			ctx.fill();
-			ctx.restore();
-			ctx.fillStyle = "rgba(255, 214, 120, 0.8)";
-			const edgeText = `${body.name}  ${((angleOffNose(dir, this.nose()) * 180) / Math.PI).toFixed(0)}° off`;
-			const edgeX = Math.min(w - 120, Math.max(10, p.x - 48));
-			const edgeY = Math.min(h - 10, Math.max(20, p.y + 22));
-			ctx.fillText(edgeText, edgeX, edgeY);
-			// Reserved against its widest reading, for the condition line's reason:
-			// a box that follows the digits would let CORE in and out as they ran.
-			edgeLabel = labelBounds(edgeX, edgeY, `${body.name}  180° off`);
-		}
-
-		// The Core mark is the glass's lowest rank, so it goes last (§5.5), and
-		// the selected target's edge label outranks it as its on-glass one does.
-		if (edgeLabel) occupiedLabels.push(edgeLabel);
-		this.drawCoreMark(ctx, shipCues ? this.coreDir : null, {
-			place,
-			labelBounds,
-			occupied: occupiedLabels,
-			w,
-			h,
-		});
+					onTarget,
+					condition: targetCondition,
+					divertCue,
+				},
+				ship: { rotation: this.orientation, nose: this.nose() },
+				core: shipCues ? this.coreDir : null,
+				reserved: noticePlate,
+				gameTime: this.world.gameTime,
+			},
+			this.markerLabels,
+			(text) => ctx.measureText(text).width,
+		);
+		paintBodyMarks(ctx, plan);
+		for (const mark of plan.marks)
+			if (mark.kind === "selected")
+				this.selectedRender = {
+					id: mark.id,
+					text: mark.label.text,
+					onTarget: mark.onTarget,
+					conditionLine: mark.condition?.text ?? null,
+					conditionPaint: mark.condition && {
+						x: mark.condition.x,
+						y: mark.condition.y,
+					},
+				};
+		this.coreRender = plan.core && {
+			at: { x: plan.core.x, y: plan.core.y },
+			labelled: plan.core.label !== null,
+		};
 	}
 
-	/**
-	 * **The Core mark** (`hud-and-scanner.md` §5.5, node #478): where the
-	 * cluster's centre lies from this system. The sky shows the cluster as points
-	 * and the core cone is under the invented layer's own density everywhere
-	 * (`measure-sky-density.ts core`), so the bearing is given by instrument
-	 * rather than by light. A background fact, so it takes the attitude
-	 * reference's cool tone and the lowest rank: its label is admitted last, only
-	 * where nothing above it has claimed the room. The brackets are not
-	 * decluttered and may cross another mark or name. On the glass only — no edge
-	 * arrow, which would be a second permanent edge cue beside the selected
-	 * target's. `core` is `null` where the frame has no glass for it.
-	 */
 	/** Plated and fitted to the viewport, including the narrow cockpit. The
 	 * record is written from the painted text, as the flight floor's is. */
 	private drawMissileHud(
@@ -24791,48 +23103,6 @@ class Game {
 			y: y - 15 * fit,
 			width: width * fit,
 		};
-	}
-
-	private drawCoreMark(
-		ctx: CanvasRenderingContext2D,
-		core: Vec3 | null,
-		layout: CoreMarkLayout,
-	) {
-		const { place, labelBounds, occupied, w, h } = layout;
-		const coreAt = core && place(core);
-		if (!coreAt?.on) return;
-		ctx.strokeStyle = CORE_MARK_STROKE;
-		ctx.fillStyle = CORE_MARK_STROKE;
-		ctx.lineWidth = 1;
-		// A dot between two brackets, `( · )`: no other mark on the glass is that
-		// shape, so it reads without its hue (§4).
-		const r = CORE_MARK_RADIUS_PX;
-		ctx.beginPath();
-		ctx.arc(coreAt.x, coreAt.y, r, Math.PI * 0.7, Math.PI * 1.3);
-		ctx.moveTo(
-			coreAt.x + r * Math.cos(-Math.PI * 0.3),
-			coreAt.y + r * Math.sin(-Math.PI * 0.3),
-		);
-		ctx.arc(coreAt.x, coreAt.y, r, -Math.PI * 0.3, Math.PI * 0.3);
-		ctx.stroke();
-		ctx.beginPath();
-		ctx.arc(coreAt.x, coreAt.y, 1.5, 0, Math.PI * 2);
-		ctx.fill();
-		const x = coreAt.x + r + 6;
-		const y = coreAt.y + 4;
-		const bounds = labelBounds(x, y, CORE_MARK_LABEL);
-		const labelled =
-			bounds.right <= w &&
-			bounds.top >= 0 &&
-			bounds.bottom <= h &&
-			this.markerLabels.claim(
-				CORE_MARK_LABEL_ID,
-				bounds,
-				occupied,
-				this.world.gameTime,
-			);
-		if (labelled) ctx.fillText(CORE_MARK_LABEL, x, y);
-		this.coreRender = { at: { x: coreAt.x, y: coreAt.y }, labelled };
 	}
 
 	/** The overlay's backing store, in CSS pixels — not device pixels: the

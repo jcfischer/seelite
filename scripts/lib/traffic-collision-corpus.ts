@@ -17,7 +17,7 @@
  * **What the projection is.** Every roster and inbound actor of a system,
  * projected by the shipped route law (`projectSystemTrafficAuthority`) with
  * the hauler voyages `Game` hands it, on one clock, in the order
- * `Game.updateTrafficAuthority` takes them: each station's turn order, each
+ * `TrafficAuthority` takes them: each station's turn order, each
  * actor against the lanes the ones before it have won (the carrier timeline),
  * and each one's visit carried from the tick before. What it leaves out is the
  * player, berth occupancy — a berth is exempt, so two carriers dealt one never
@@ -228,7 +228,7 @@ export function trafficCollisionCorpus(
 				}
 			: undefined;
 	};
-	/** `Game.recordCarrierTrafficLane`: a lane a carrier is in, held to now. */
+	/** `TrafficAuthority.recordCarrierLane`: a lane a carrier is in, held to now. */
 	const holdLane = (projection: SystemTrafficProjection, toS: number) => {
 		if (
 			!projection.terminalStationId ||
@@ -258,7 +258,7 @@ export function trafficCollisionCorpus(
 			});
 	};
 	/**
-	 * One authority tick, as `Game.updateTrafficAuthority` orders it: actors
+	 * One authority tick, as `TrafficAuthority` orders it: actors
 	 * in their stations' turn order, each projected against the lanes the ones
 	 * before it have won, and each lane it is in held for the next.
 	 */

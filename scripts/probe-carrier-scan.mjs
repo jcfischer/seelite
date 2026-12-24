@@ -26,11 +26,13 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 await guardedOrigin(ORIGIN);
 const browser = await launchChromium();
+temporarilyPinOldCourierCabin(browser);
 const { check, watch, exit } = tally();
 
 try {

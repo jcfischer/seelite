@@ -1,0 +1,781 @@
+import type { CarrierKey } from "./carrier-key";
+import { targetAgeLabel } from "./display-contact";
+import { seededRand } from "./rng";
+
+/** How far a hail carries, km. `docs/specs/communications.md` T2; the values below are its §13. */
+export const HAIL_RANGE_KM = 10_000;
+/** Beyond this an open conversation is lost, km (T7). */
+export const CALL_LOST_KM = 12_000;
+/** How long a caller waits, game seconds (T4). */
+export const CALL_WAIT_S = 45;
+/** How many calls wait at once (T6). */
+export const CALLS_WAITING = 3;
+/** How many topics are offered at once (T9). No layout may depend on it. */
+export const REPLIES_SHOWN = 5;
+/** The shortest time a line stays, wall-clock seconds (T39). */
+export const LINE_MIN_S = 3;
+/** Reading time for each character, wall-clock seconds (T39). */
+export const LINE_S_PER_CHAR = 0.06;
+/** How long a conversation stays on hold after a warning last sounded, game seconds (T28). */
+export const WARNING_HOLD_S = 4;
+/** The share of honest ships that will not name their cargo (T16). */
+export const CARGO_DECLINE_SHARE = 0.25;
+/** How many ordinary ships keep what they were asked, for the session (T13). */
+export const SHIPS_KEPT = 16;
+/** How many missed callers are kept, one row for each. */
+export const MISSED_KEPT = 16;
+
+const SAY_MAX = 40;
+const LINE_MAX = 90;
+const ASK_ABOUT = "Ask about:";
+
+/** A kind of speaker that authored rows are written for. */
+export type SpeakerKind =
+	| "freighter"
+	| "patrol"
+	| "miner"
+	| "prospector"
+	| "raider"
+	| "station"
+	| "survivor"
+	| "merchant";
+
+/** Something in the hold or the Journal that a topic can be about (T12). */
+export type SubjectId = string;
+
+/** Who the other party is. An ordinary ship's `id` comes from `shipPartyId`; a station's is its `CarrierKey`. */
+export interface Party {
+	readonly id: string;
+	readonly type: "ship" | "station" | "person";
+	readonly name: string;
+	readonly does: string | null;
+}
+
+/** The other party, with the first and last words the game chose for them. */
+export interface Speaker {
+	readonly party: Party;
+	readonly kind: SpeakerKind;
+	readonly opening: readonly [string, ...string[]];
+	readonly goodbye: string;
+}
+
+/** A bound value: the words shown, and the fact that decides whether an answer has changed (T13). */
+export interface Operand {
+	readonly text: string;
+	readonly fact: string | number;
+}
+export type Operands = Readonly<Record<string, Operand | undefined>>;
+
+/** A report the speaker has received. `atS` is when its source made it, so passing it on does not make it newer (T15). */
+export interface Report {
+	readonly id: string;
+	readonly source: string;
+	readonly atS: number;
+	readonly about?: SubjectId;
+	readonly operands: Operands;
+}
+
+/**
+ * All that a speaker answers from (T14): its own ship, public record, and the
+ * reports it has received, newest first. `found` is what the pilot has in the
+ * hold or the Journal.
+ */
+export interface SpeakerFacts {
+	readonly own: Operands;
+	readonly record: Operands;
+	readonly reports: readonly Report[];
+	readonly found: ReadonlySet<SubjectId>;
+}
+
+/** The closed list of what a choice can do (T11). A row ends the call with `ends`. */
+export type ConversationEffect =
+	| { readonly kind: "request-docking" }
+	| { readonly kind: "hear-report" }
+	| { readonly kind: "answer-offer"; readonly accept: boolean }
+	| {
+			readonly kind: "remember";
+			readonly as: "kindness" | "refusal" | "told";
+	  }
+	| { readonly kind: "refuse-demand" }
+	| { readonly kind: "give-cargo" }
+	| { readonly kind: "bluff" };
+
+/**
+ * An authored topic (T8). Words in braces are operands. A line with `{source}`
+ * and `{age}` is news and takes its operands from the report alone; any other
+ * line takes them from the speaker's own ship and public record.
+ */
+export interface TopicRow {
+	readonly id: string;
+	readonly speaker: SpeakerKind | { readonly person: string };
+	readonly rank: number;
+	readonly say: string;
+	readonly answer: readonly string[];
+	readonly again?: readonly string[];
+	readonly when?: (facts: SpeakerFacts) => boolean;
+	readonly about?: SubjectId;
+	readonly unlocks?: readonly string[];
+	readonly effect?: ConversationEffect;
+	readonly ends?: true;
+}
+
+/** Checked rows in the order they are offered. */
+export interface TopicBook {
+	readonly rows: readonly TopicRow[];
+	readonly locked: ReadonlySet<string>;
+}
+
+const OPERAND = /\{(\w+)\}/g;
+const literalLength = (line: string) => line.replace(OPERAND, "").length;
+
+const rowTexts = (row: TopicRow) => [
+	row.say,
+	...row.answer,
+	// Stryker disable next-line ArrayDeclaration: a short word with no operand passes every check on a row's text
+	...(row.again ?? []),
+];
+
+function rowFault(row: TopicRow, ids: ReadonlySet<string>): string | null {
+	const [, ...lines] = rowTexts(row);
+	if (literalLength(row.say) > SAY_MAX) return `say is over ${SAY_MAX}`;
+	if (lines.some((line) => literalLength(line) > LINE_MAX))
+		return `a line is over ${LINE_MAX}`;
+	if ((row.answer.length === 0 && !row.effect) || row.again?.length === 0)
+		return "nothing would be said";
+	if (row.about !== undefined && !row.say.startsWith(ASK_ABOUT))
+		return `say must start with ${ASK_ABOUT}`;
+	if (rowTexts(row).some((l) => l.includes("{source}") !== l.includes("{age}")))
+		return "news needs both {source} and {age}";
+	const unknown = row.unlocks?.find((id) => !ids.has(id));
+	return unknown === undefined ? null : `unlocks unknown topic ${unknown}`;
+}
+
+/** Checks authored rows and puts them in order: by rank, then by id (T8, T9). Throws on a faulty row. */
+export function topicBook(rows: readonly TopicRow[]): TopicBook {
+	const ids = new Set<string>();
+	for (const { id } of rows) {
+		if (ids.has(id)) throw new Error(`topic ${id}: id is used twice`);
+		ids.add(id);
+	}
+	for (const row of rows) {
+		const fault = rowFault(row, ids);
+		if (fault) throw new Error(`topic ${row.id}: ${fault}`);
+	}
+	return {
+		// Stryker disable next-line EqualityOperator: ids are unique, so two rows never tie on id
+		rows: [...rows].sort((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : 1)),
+		locked: new Set(rows.flatMap((row) => row.unlocks ?? [])),
+	};
+}
+
+/** One line of a conversation. `ship` is a note from the pilot's own ship. */
+export interface Line {
+	readonly by: "pilot" | "speaker" | "ship";
+	readonly text: string;
+	readonly atS: number;
+}
+
+type Asked = ReadonlyMap<string, string>;
+
+/** The open conversation. The last of `heard` is the line on the glass; `waiting` is not yet said. */
+export interface Talk {
+	readonly speaker: Speaker;
+	readonly reachKm: number;
+	readonly heard: readonly Line[];
+	readonly waiting: readonly string[];
+	readonly readS: number;
+	readonly earlier: Asked;
+	readonly asked: Asked;
+	readonly closing: boolean;
+}
+
+/** Someone asking for a conversation, and how far their radio carries (T5). */
+export interface Caller {
+	readonly speaker: Speaker;
+	readonly reachKm: number;
+}
+export interface WaitingCall extends Caller {
+	readonly waitS: number;
+}
+export interface MissedCall {
+	readonly party: Party;
+	readonly atS: number;
+}
+
+/** All of the radio's state for a session. Calls wait oldest first. None of it is saved. */
+export interface Comms {
+	readonly book: TopicBook;
+	readonly nowS: number;
+	readonly holdS: number;
+	readonly missile: boolean;
+	readonly talk: Talk | null;
+	readonly calls: readonly WaitingCall[];
+	readonly missed: readonly MissedCall[];
+	readonly ships: ReadonlyMap<string, Asked>;
+}
+
+/** Why a conversation ended (T7), or that it was refused (T3). */
+export type EndReason =
+	| "refused"
+	| "pilot"
+	| "answered-another"
+	| "demand"
+	| "speaker"
+	| "out-of-range"
+	| "destroyed"
+	| "left-flight"
+	| "fired-on";
+
+/** A finished conversation, with every line that was said. */
+export interface Ended {
+	readonly party: Party;
+	readonly reason: EndReason;
+	readonly lines: readonly Line[];
+	readonly atS: number;
+}
+
+/** An effect for the game to carry out once. It may answer with `tell`. */
+export interface ChosenEffect {
+	readonly do: ConversationEffect;
+	readonly topic: string;
+	readonly party: Party;
+	readonly report: Report | null;
+}
+
+/** The new state, and what the game has to act on or record. */
+export interface Turn {
+	readonly comms: Comms;
+	readonly ended: Ended | null;
+	readonly missed: readonly MissedCall[];
+	readonly effect: ChosenEffect | null;
+}
+
+/** Where the other party is now. `gone` is a ship the game no longer tracks. */
+export type Presence =
+	| "destroyed"
+	| "gone"
+	| {
+			readonly distanceKm: number;
+			readonly onScanner: boolean;
+			readonly firedOn: boolean;
+	  };
+
+/**
+ * What the game tells the radio each step. `nowS` is the game clock. `readS` is
+ * the wall-clock time since the last step, and only reading uses it. `sounded`
+ * is true in the step a warning sounds, not for as long as its text stays up.
+ */
+export interface World {
+	readonly nowS: number;
+	readonly readS: number;
+	readonly inFlight: boolean;
+	readonly warning: { readonly sounded: boolean; readonly missile: boolean };
+	readonly who: (partyId: string) => Presence;
+}
+
+/** Starts a session's radio at the present game time. */
+export const createComms = (book: TopicBook, nowS: number): Comms => ({
+	book,
+	nowS,
+	holdS: 0,
+	missile: false,
+	talk: null,
+	calls: [],
+	missed: [],
+	ships: new Map(),
+});
+
+const turn = (comms: Comms, over: Partial<Turn> = {}): Turn => ({
+	comms,
+	ended: null,
+	missed: [],
+	effect: null,
+	...over,
+});
+
+/** An ordinary ship's identity: its carrier instance on one voyage (T13). */
+export const shipPartyId = (
+	key: CarrierKey,
+	instanceOrdinal: number,
+	voyageOrdinal: number,
+): string => `${key}#${instanceOrdinal}/${voyageOrdinal}`;
+
+/** How a speaker is introduced (T18). */
+export const introduction = (party: Party): string =>
+	party.does === null ? party.name : `${party.name}, ${party.does}`;
+
+/** The line for a call that waits behind a conversation (T6). */
+export const callingLine = (party: Party): string => `${party.name} is calling`;
+
+/** The one line a conversation shrinks to during a warning (T28). */
+export const holdLine = (party: Party): string => `${party.name}, on hold`;
+
+/** The distance the pilot may read. A caller that is no display contact has none (T5). */
+export const shownDistance = (
+	at: Exclude<Presence, string>,
+): number | "beyond scanner range" =>
+	at.onScanner ? at.distanceKm : "beyond scanner range";
+
+/**
+ * The good a ship names when asked, or null when it declines (T16, T17). Seed it
+ * from `carrierInstanceSeed` with a domain tag of its own.
+ */
+export function cargoNamed(
+	manifest: readonly { readonly good: string; readonly tonnes: number }[],
+	isContraband: (good: string) => boolean,
+	instanceSeed: number,
+): string | null {
+	if (manifest.some((line) => isContraband(line.good))) return null;
+	// Stryker disable next-line EqualityOperator: a draw of exactly the share is one value in 2^32
+	if (seededRand(instanceSeed)() < CARGO_DECLINE_SHARE) return null;
+	const main = manifest.reduce<(typeof manifest)[number] | null>(
+		(most, line) => (most && most.tonnes >= line.tonnes ? most : line),
+		null,
+	);
+	return main?.good ?? null;
+}
+
+/** Who may speak, first to last (T27). */
+export const VOICE_ORDER = ["warning", "station", "call", "chatter"] as const;
+export type Voice = (typeof VOICE_ORDER)[number];
+
+/** Which of the voices that want to speak is heard (T27). */
+export const heardFirst = (wanting: readonly Voice[]): Voice | null =>
+	VOICE_ORDER.find((voice) => wanting.includes(voice)) ?? null;
+
+/** How long a line stays before the next one, wall-clock seconds (T39). */
+export const lineReadS = (text: string): number =>
+	Math.max(LINE_MIN_S, text.length * LINE_S_PER_CHAR);
+
+/** Whether a warning holds the conversation and the talk control (T28). */
+export const isHeld = (comms: Comms): boolean =>
+	comms.missile || comms.holdS > 0;
+
+const shownLineS = (talk: Talk): number => {
+	const line = talk.heard.at(-1);
+	// Stryker disable next-line OptionalChaining: a conversation opens with a line, so heard is never empty
+	return line?.by === "speaker" ? lineReadS(line.text) : 0;
+};
+const finished = (talk: Talk): boolean =>
+	talk.waiting.length === 0 && talk.readS >= shownLineS(talk);
+
+/** Whether the other party still has something to say or to be read. */
+export const isSpeaking = (comms: Comms): boolean =>
+	comms.talk !== null && !finished(comms.talk);
+
+function showNext(talk: Talk, atS: number, readS = 0): Talk {
+	const [text, ...waiting] = talk.waiting;
+	if (text === undefined) return talk;
+	const heard = [...talk.heard, { by: "speaker", text, atS } as const];
+	return { ...talk, heard, waiting, readS };
+}
+
+function read(before: Talk, readS: number, atS: number): Talk {
+	let talk = { ...before, readS: before.readS + readS };
+	while (talk.waiting.length > 0 && talk.readS >= shownLineS(talk))
+		talk = showNext(talk, atS, talk.readS - shownLineS(talk));
+	return { ...talk, readS: Math.min(talk.readS, shownLineS(talk)) };
+}
+
+function withShip(comms: Comms, party: Party, asked: Asked): Comms {
+	if (party.type !== "ship") return comms;
+	const others = [...comms.ships].filter(([id]) => id !== party.id);
+	const ships = new Map(
+		[...others, [party.id, asked] as const].slice(-SHIPS_KEPT),
+	);
+	return { ...comms, ships };
+}
+
+function begin(comms: Comms, { speaker, reachKm }: Caller): Comms {
+	const { party, opening } = speaker;
+	const earlier: Asked = comms.ships.get(party.id) ?? new Map();
+	const silent: Talk = {
+		speaker,
+		reachKm,
+		heard: [],
+		waiting: opening,
+		readS: 0,
+		earlier,
+		asked: new Map(),
+		closing: false,
+	};
+	return {
+		...withShip(comms, party, earlier),
+		talk: showNext(silent, comms.nowS),
+		calls: comms.calls.filter((c) => c.speaker.party.id !== party.id),
+		missed: comms.missed.filter((m) => m.party.id !== party.id),
+	};
+}
+
+function finish(
+	comms: Comms,
+	reason: EndReason,
+	last: Omit<Line, "atS"> | null,
+): Turn {
+	if (!comms.talk) return turn(comms);
+	const { speaker, heard } = comms.talk;
+	const atS = comms.nowS;
+	const lines = last ? [...heard, { ...last, atS }] : heard;
+	const ended = { party: speaker.party, reason, lines, atS };
+	return turn({ ...comms, talk: null }, { ended });
+}
+
+const sayGoodbye = (comms: Comms, reason: "pilot" | "answered-another"): Turn =>
+	finish(
+		comms,
+		reason,
+		comms.talk && { by: "speaker", text: comms.talk.speaker.goodbye },
+	);
+
+function miss(comms: Comms, callers: readonly WaitingCall[]): Turn {
+	if (callers.length === 0) return turn(comms);
+	const ids = new Set(callers.map((c) => c.speaker.party.id));
+	const missed = callers.map((c) => ({
+		party: c.speaker.party,
+		atS: comms.nowS,
+	}));
+	const next = {
+		...comms,
+		calls: comms.calls.filter((c) => !ids.has(c.speaker.party.id)),
+		missed: [
+			...comms.missed.filter((m) => !ids.has(m.party.id)),
+			...missed,
+		].slice(-MISSED_KEPT),
+	};
+	return turn(next, { missed });
+}
+
+/** What the pilot has selected when hailing. The refusals are in the speaker's own words. */
+export type HailTarget =
+	| { readonly crewed: false }
+	| {
+			readonly crewed: true;
+			readonly speaker: Speaker;
+			readonly distanceKm: number;
+			readonly attacked: boolean;
+			readonly busy: "fight" | "transit" | null;
+			readonly refusals: Readonly<
+				Record<"attacked" | "fight" | "transit", string>
+			>;
+	  };
+
+/** What came of a hail. A `ship` answer goes to the prompt line; `talking` means one was already open. */
+export type HailAnswer =
+	| { readonly kind: "ship"; readonly text: string }
+	| { readonly kind: "refused"; readonly text: string }
+	| { readonly kind: "open" }
+	| { readonly kind: "talking" };
+
+const shipAnswer = (text: string): HailAnswer => ({ kind: "ship", text });
+
+/** The pilot hails the selected target (T2, T3). A refusal comes back in `ended`, to be kept with that party. */
+export function hail(
+	comms: Comms,
+	target: HailTarget | null,
+	inFlight: boolean,
+): Turn & { readonly answer: HailAnswer } {
+	const only = (answer: HailAnswer) => ({ ...turn(comms), answer });
+	if (comms.talk) return only({ kind: "talking" });
+	if (!target) return only(shipAnswer("Select a ship or station to hail."));
+	if (!target.crewed) return only(shipAnswer("No one aboard to answer."));
+	if (target.distanceKm > HAIL_RANGE_KM)
+		return only(
+			shipAnswer(
+				`Out of radio range. Close to ${HAIL_RANGE_KM.toLocaleString("en-US")} km.`,
+			),
+		);
+	if (!inFlight)
+		return only(shipAnswer("Radio is closed until you are in flight."));
+	const { speaker, refusals } = target;
+	const refusal = target.attacked ? "attacked" : target.busy;
+	if (refusal) {
+		const text = refusals[refusal];
+		const atS = comms.nowS;
+		const ended: Ended = {
+			party: speaker.party,
+			reason: "refused",
+			lines: [{ by: "speaker", text, atS }],
+			atS,
+		};
+		return { ...turn(comms, { ended }), answer: { kind: "refused", text } };
+	}
+	const opened = begin(comms, { speaker, reachKm: HAIL_RANGE_KM });
+	return { ...turn(opened), answer: { kind: "open" } };
+}
+
+function cutBy(
+	world: World,
+	speaker: Speaker,
+	limitKm: number,
+): { reason: EndReason; text: string } | null {
+	if (!world.inFlight) return { reason: "left-flight", text: "Call ended." };
+	const at = world.who(speaker.party.id);
+	if (at === "destroyed")
+		return { reason: "destroyed", text: "The signal stopped." };
+	if (at === "gone" || at.distanceKm > limitKm)
+		return { reason: "out-of-range", text: "Signal lost." };
+	if (at.firedOn)
+		return {
+			reason: "fired-on",
+			text: `${speaker.party.name} has cut the call.`,
+		};
+	return null;
+}
+
+const lost = (world: World, { speaker, reachKm }: Caller) =>
+	cutBy(world, speaker, Math.max(CALL_LOST_KM, reachKm));
+
+/** Someone calls the pilot (T4 to T6). `rang` is false, and nothing is recorded, when the call cannot be shown. */
+export function ring(
+	comms: Comms,
+	{ speaker, reachKm }: Caller,
+	world: World,
+): { readonly comms: Comms; readonly rang: boolean } {
+	const { id } = speaker.party;
+	const known = [comms.talk, ...comms.calls].some(
+		(c) => c?.speaker.party.id === id,
+	);
+	if (
+		known ||
+		cutBy(world, speaker, reachKm) ||
+		comms.calls.length >= CALLS_WAITING
+	)
+		return { comms, rang: false };
+	const call = { speaker, reachKm, waitS: CALL_WAIT_S };
+	return { comms: { ...comms, calls: [...comms.calls, call] }, rang: true };
+}
+
+const waitingCall = (comms: Comms, partyId: string) =>
+	isHeld(comms)
+		? undefined
+		: comms.calls.find((c) => c.speaker.party.id === partyId);
+
+/** The pilot answers a waiting call, which ends an open conversation politely (T6). */
+export function answer(comms: Comms, partyId: string): Turn {
+	const call = waitingCall(comms, partyId);
+	if (!call) return turn(comms);
+	const closed = sayGoodbye(comms, "answered-another");
+	return { ...closed, comms: begin(closed.comms, call) };
+}
+
+/** The pilot ignores a waiting call. It is missed and costs nothing (T4). */
+export function ignore(comms: Comms, partyId: string): Turn {
+	const call = waitingCall(comms, partyId);
+	return miss(comms, call ? [call] : []);
+}
+
+/** A raider's demand opens at once, ahead of the calls that wait (T6, T7). During a warning there is none (T37). */
+export function demand(comms: Comms, raider: Caller): Turn {
+	if (isHeld(comms)) return turn(comms);
+	const closed = finish(comms, "demand", { by: "ship", text: "Call ended." });
+	return { ...closed, comms: begin(closed.comms, raider) };
+}
+
+/** The pilot ends the call (T7). */
+export const hangUp = (comms: Comms): Turn =>
+	isHeld(comms) ? turn(comms) : sayGoodbye(comms, "pilot");
+
+/** Shows the speaker's next line at once, or ends the reading of their last one (T30). */
+export function nextLine(comms: Comms): Comms {
+	const { talk } = comms;
+	if (!talk || isHeld(comms) || finished(talk)) return comms;
+	const next = talk.waiting.length
+		? showNext(talk, comms.nowS)
+		: { ...talk, readS: shownLineS(talk) };
+	return { ...comms, talk: next };
+}
+
+/** Adds a line from the person being spoken to, such as the answer to an effect (T10, T29). */
+export function tell(comms: Comms, partyId: string, text: string): Comms {
+	const { talk } = comms;
+	if (talk?.speaker.party.id !== partyId) return comms;
+	const told = { ...talk, waiting: [...talk.waiting, text] };
+	const next =
+		finished(talk) && !isHeld(comms) ? showNext(told, comms.nowS) : told;
+	return { ...comms, talk: next };
+}
+
+interface BoundLine {
+	readonly text: string;
+	readonly facts: readonly (readonly [string, string | number])[];
+}
+
+const newsOperands = (report: Report, nowS: number): Operands => ({
+	...report.operands,
+	source: { text: report.source, fact: report.source },
+	age: { text: targetAgeLabel(nowS - report.atS), fact: report.atS },
+});
+
+function bindLine(
+	line: string,
+	plain: Operands,
+	news: Operands,
+): BoundLine | null {
+	const operands = isNews(line) ? news : plain;
+	const facts = new Map<string, string | number>();
+	let whole = true;
+	const text = line.replace(OPERAND, (raw, name: string) => {
+		const value = operands[name];
+		if (!value) {
+			whole = false;
+			return raw;
+		}
+		facts.set(name, value.fact);
+		return value.text;
+	});
+	return whole ? { text, facts: [...facts] } : null;
+}
+
+function bindLines(
+	lines: readonly string[],
+	plain: Operands,
+	news: Operands,
+): { texts: string[]; facts: string } | null {
+	const bound = lines.map((line) => bindLine(line, plain, news));
+	const whole = bound.filter((line) => line !== null);
+	if (whole.length < bound.length) return null;
+	return {
+		texts: whole.map((line) => line.text),
+		facts: JSON.stringify(whole.map((line) => line.facts)),
+	};
+}
+
+interface Offer {
+	readonly row: TopicRow;
+	readonly say: string;
+	readonly lines: readonly string[];
+	readonly facts: string;
+	readonly report: Report | null;
+}
+
+const isNews = (line: string) => line.includes("{source}");
+const tellsNews = (row: TopicRow) => rowTexts(row).some(isNews);
+
+function offerOf(
+	row: TopicRow,
+	talk: Talk,
+	facts: SpeakerFacts,
+	nowS: number,
+): Offer | null {
+	const plain = { ...facts.record, ...facts.own };
+	const bind = (report: Report | null) => {
+		const news = report ? newsOperands(report, nowS) : {};
+		const say = bindLine(row.say, plain, news);
+		const full = bindLines(row.answer, plain, news);
+		return say && full ? [{ news, say, full, report }] : [];
+	};
+	const usable = facts.reports.filter(
+		(r) => row.about === undefined || r.about === row.about,
+	);
+	const [bound] = [...(tellsNews(row) ? usable : []), null].flatMap(bind);
+	if (!bound) return null;
+	const { news, say, full, report } = bound;
+	const offer = { row, say: say.text, facts: full.facts, report };
+	if (talk.earlier.get(row.id) !== full.facts)
+		return { ...offer, lines: full.texts };
+	const again = row.again && bindLines(row.again, plain, news);
+	return again ? { ...offer, lines: again.texts } : null;
+}
+
+const awaitsReply = (comms: Comms): boolean =>
+	comms.talk !== null &&
+	!comms.talk.closing &&
+	!isSpeaking(comms) &&
+	!isHeld(comms);
+
+function offers(comms: Comms, facts: SpeakerFacts): Offer[] {
+	const { talk, book, nowS } = comms;
+	if (!talk || !awaitsReply(comms)) return [];
+	const { party, kind } = talk.speaker;
+	const wasAsked = (id: string) => talk.asked.has(id) || talk.earlier.has(id);
+	const isOpened = (id: string) =>
+		book.rows.some((row) => wasAsked(row.id) && row.unlocks?.includes(id));
+	const speaks = ({ speaker }: TopicRow) =>
+		typeof speaker === "string"
+			? speaker === kind
+			: speaker.person === party.id;
+	return book.rows
+		.filter(
+			(row) =>
+				speaks(row) &&
+				!talk.asked.has(row.id) &&
+				(!book.locked.has(row.id) || isOpened(row.id)) &&
+				(row.about === undefined || facts.found.has(row.about)) &&
+				(row.when?.(facts) ?? true),
+		)
+		.flatMap((row) => offerOf(row, talk, facts, nowS) ?? [])
+		.slice(0, REPLIES_SHOWN);
+}
+
+/** One row of the reply list. A null topic is `End the call`, which `hangUp` carries out. */
+export interface Reply {
+	readonly topic: string | null;
+	readonly say: string;
+}
+
+/** What the pilot can say now (T9). Empty while someone is speaking and during a warning. */
+export function replies(comms: Comms, facts: SpeakerFacts): readonly Reply[] {
+	if (!awaitsReply(comms)) return [];
+	return [
+		...offers(comms, facts).map(({ row, say }) => ({ topic: row.id, say })),
+		{ topic: null, say: "End the call" },
+	];
+}
+
+/** The pilot chooses a topic: its lines, its effect and its followers in one step (T10). */
+export function choose(comms: Comms, topic: string, facts: SpeakerFacts): Turn {
+	const { talk, nowS } = comms;
+	const offer = offers(comms, facts).find(({ row }) => row.id === topic);
+	if (!talk || !offer) return turn(comms);
+	const { row, report } = offer;
+	const { party } = talk.speaker;
+	const asked = new Map([...talk.asked, [topic, offer.facts] as const]);
+	const said: Talk = {
+		...talk,
+		heard: [...talk.heard, { by: "pilot", text: offer.say, atS: nowS }],
+		waiting: offer.lines,
+		readS: 0,
+		asked,
+		closing: row.ends ?? false,
+	};
+	const next = withShip(
+		{ ...comms, talk: showNext(said, nowS) },
+		party,
+		new Map([...talk.earlier, ...asked]),
+	);
+	const effect = row.effect ? { do: row.effect, topic, party, report } : null;
+	return turn(next, { effect });
+}
+
+/** Moves the radio on: the hold, the waiting calls, the reading, and every ending the world causes (T4 to T7, T28). */
+export function step(before: Comms, world: World): Turn {
+	const { nowS, warning } = world;
+	const dt = Math.max(0, nowS - before.nowS);
+	const comms: Comms = {
+		...before,
+		nowS,
+		missile: warning.missile,
+		holdS: warning.sounded ? WARNING_HOLD_S : Math.max(0, before.holdS - dt),
+	};
+	const held = isHeld(comms);
+	const calls = held
+		? comms.calls
+		: comms.calls.map((c) => ({ ...c, waitS: c.waitS - dt }));
+	const { comms: rung, missed } = miss(
+		{ ...comms, calls },
+		calls.filter((c) => c.waitS <= 0 || lost(world, c)),
+	);
+	if (!rung.talk) return turn(rung, { missed });
+	const cut = lost(world, rung.talk);
+	if (cut)
+		return {
+			...finish(rung, cut.reason, { by: "ship", text: cut.text }),
+			missed,
+		};
+	if (held) return turn(rung, { missed });
+	const talk = read(rung.talk, world.readS, nowS);
+	const moved = { ...rung, talk };
+	if (talk.closing && finished(talk))
+		return { ...finish(moved, "speaker", null), missed };
+	return turn(moved, { missed });
+}

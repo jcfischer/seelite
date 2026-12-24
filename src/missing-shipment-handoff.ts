@@ -1,28 +1,35 @@
+import { carrierKey } from "./carrier-key";
+import { readDeficit, recordTrade } from "./deficits";
+import { incidentMemoryLines } from "./incident-memory";
+import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
+import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import {
 	findShipment,
 	memoryIncidentId,
 	withShipment,
 } from "./missing-shipment-rows";
-import { incidentMemoryLines } from "./incident-memory";
-import { carrierKey } from "./carrier-key";
-import { readDeficit, recordTrade } from "./deficits";
-import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
-import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import { type MissingShipmentRow } from "./missing-shipment-state";
+import {
+	BERTH_STEPS,
+	type BerthStep,
+	freeRescueBerth,
+	isBerthStep,
+} from "./rescue-berth";
 import type { SaveCommitOutcome } from "./save-store";
 import {
 	type ShipmentPort,
 	shipmentPortRefusal,
 	stationAt,
 } from "./shipment-port";
+import type { StationCommitOp, StationCommits } from "./station-commit";
 import {
 	isPassageStep,
 	PASSAGE_CHOICES,
 	type PassagePilot,
+	type PassageStep,
 	passageLines,
 	passageRefusal,
 	passageTaken,
-	type PassageStep,
 } from "./survivor-passage";
 import type { WorldState } from "./world-state";
 
@@ -30,14 +37,23 @@ export type { ShipmentPort } from "./shipment-port";
 export { shipmentPortRefusal } from "./shipment-port";
 
 export type ShipmentItem = (typeof SHIPMENT_ITEM_KEYS)[number];
-export type ShipmentStep = ShipmentItem | PassageStep;
+export type ShipmentStep = ShipmentItem | PassageStep | BerthStep;
 
-export interface ShipmentTransfer {
+interface ShipmentTransferAttempt {
 	galaxy: number;
 	incidentId: string;
 	item: ShipmentStep;
-	port: ShipmentPort;
+	port?: ShipmentPort | null;
 }
+
+export type ShipmentTransfer = {
+	[Step in ShipmentStep]: Pick<
+		ShipmentTransferAttempt,
+		"galaxy" | "incidentId"
+	> & { item: Step } & (Step extends BerthStep
+			? { port?: ShipmentPort | null }
+			: { port: ShipmentPort });
+}[ShipmentStep];
 
 export interface ShipmentHandoffAction {
 	item: ShipmentStep;
@@ -60,10 +76,25 @@ const isRequester = (row: MissingShipmentRow, port: ShipmentPort) =>
 /** Why this item cannot change hands here and now, or null. */
 export function shipmentTransferRefusal(
 	world: WorldState,
-	{ galaxy, incidentId, item, port }: ShipmentTransfer,
+	{ galaxy, incidentId, item, port }: ShipmentTransferAttempt,
 	at: number,
 	pilot?: PassagePilot,
 ): string | null {
+	if (isBerthStep(item)) {
+		const pod = findShipment(world.galaxies[galaxy], incidentId)?.items.pod;
+		if (pod?.state !== "held") return "No survivor is aboard.";
+		if (item === "berth-board") {
+			if (pod.berth) return "Survivor already in a berth.";
+			return freeRescueBerth(world, pilot?.loadout)
+				? null
+				: "No free rescue berth fitted.";
+		}
+		if (!pod.berth) return "Survivor already in a sealed pod.";
+		return pilot && pilot.freeT >= 1
+			? null
+			: "Hold full: sealed pod needs 1 t.";
+	}
+	if (!port) return "Dock at a station to hand this over.";
 	if (isPassageStep(item))
 		return passageRefusal(world, { galaxy, incidentId, item, port }, at, pilot);
 	const row = findShipment(world.galaxies[galaxy], incidentId);
@@ -187,10 +218,13 @@ function nextShipmentRescue(
  */
 export class ShipmentHandoverQueue {
 	private tried = new Set<string>();
-	private writing = false;
+
+	constructor(
+		private readonly commits: Pick<StationCommits, "run" | "isSaving">,
+	) {}
 
 	get saving(): boolean {
-		return this.writing;
+		return this.commits.isSaving("handover");
 	}
 
 	nextRescue(
@@ -202,28 +236,28 @@ export class ShipmentHandoverQueue {
 			this.tried.clear();
 			return null;
 		}
-		if (this.writing) return null;
+		if (this.saving) return null;
 		const rescue = nextShipmentRescue(world, port, at, this.tried);
 		if (rescue) this.tried.add(rescue.incidentId);
 		return rescue;
 	}
 
-	async write(
+	write(
 		transfer: ShipmentTransfer,
-		commit: () => Promise<SaveCommitOutcome>,
-	): Promise<SaveCommitOutcome> {
-		this.writing = true;
-		try {
-			const outcome = await commit();
-			if (
-				outcome === "stale" &&
-				(LANDINGS as readonly ShipmentStep[]).includes(transfer.item)
-			)
-				this.tried.delete(transfer.incidentId);
-			return outcome;
-		} finally {
-			this.writing = false;
-		}
+		op: StationCommitOp,
+	): Promise<SaveCommitOutcome> | null {
+		const saved = this.commits.run("handover", op);
+		return (
+			saved &&
+			saved.then((outcome) => {
+				if (
+					outcome === "stale" &&
+					(LANDINGS as readonly ShipmentStep[]).includes(transfer.item)
+				)
+					this.tried.delete(transfer.incidentId);
+				return outcome;
+			})
+		);
 	}
 }
 
@@ -237,14 +271,27 @@ export function shipmentHandedOver(
 	pilot?: PassagePilot,
 ): WorldState {
 	if (shipmentTransferRefusal(world, transfer, at, pilot)) return world;
-	const { galaxy, incidentId, item, port } = transfer;
+	const { galaxy, incidentId } = transfer;
+	const row = findShipment(world.galaxies[galaxy], incidentId)!;
+	if (transfer.item === "berth-board" || transfer.item === "berth-pod") {
+		const item = transfer.item;
+		const pod = { ...row.items.pod };
+		delete pod.berth;
+		if (item === "berth-board")
+			pod.berth = freeRescueBerth(world, pilot!.loadout)!;
+		return withShipment(world, galaxy, {
+			...row,
+			items: { ...row.items, pod },
+		});
+	}
+	const { item, port } = transfer;
 	if (isPassageStep(item))
 		return passageTaken(world, { galaxy, incidentId, item, port }, at);
-	const row = findShipment(world.galaxies[galaxy], incidentId)!;
 	const items = {
 		...row.items,
 		[item]: { ...row.items[item], state: "handed-over" as const },
 	};
+	if (item === "pod") delete items.pod.berth;
 	const done = SHIPMENT_ITEM_KEYS.every(
 		(key) => items[key].state === "handed-over",
 	);
@@ -267,12 +314,18 @@ export function shipmentHandedOver(
 		: moved;
 }
 
-const STEPS = [...SHIPMENT_ITEM_KEYS, ...PASSAGE_CHOICES] as const;
+const STEPS = [
+	...SHIPMENT_ITEM_KEYS,
+	...PASSAGE_CHOICES,
+	...BERTH_STEPS,
+] as const;
 
 const BUTTONS: Record<(typeof STEPS)[number], (good: string) => string> = {
 	"passage-accept": () => "Offer passage home",
 	"passage-decline": () => "Decline passage",
 	"passage-end": () => "End passage here",
+	"berth-board": () => "Transfer to rescue berth",
+	"berth-pod": () => "Return to sealed pod",
 	pod: () => "Transfer survivor",
 	cargo: (good) => `Return claimed ${good}`,
 	recorder: () => "Submit flight recorder",
@@ -293,7 +346,7 @@ function itemLine(
 	if (item === "pod") {
 		const name = row.items.pod.name;
 		if (state === "held")
-			return `${name} is aboard in a sealed pod. Dock at a lawful, operational station to land them.`;
+			return `${name} is aboard in ${row.items.pod.berth ? "a rescue berth" : "a sealed pod"}. Dock at a lawful, operational station to land them.`;
 		const at = row.rescue;
 		const station =
 			at && stationAt(world.seed, at.galaxy, at.system, at.stationId).station;
@@ -344,22 +397,20 @@ export function shipmentHandoffs(
 						? "All three are handled. The incident is closed."
 						: "The incident is closed.",
 				);
-			const actions = port
-				? STEPS.filter(
-						(item) =>
-							!shipmentTransferRefusal(
-								world,
-								{ galaxy, incidentId, item, port },
-								at,
-								pilot,
-							),
-					).map((item) => ({
-						item,
-						galaxy,
-						incidentId,
-						label: BUTTONS[item](b.good),
-					}))
-				: [];
+			const actions = STEPS.filter(
+				(item) =>
+					!shipmentTransferRefusal(
+						world,
+						{ galaxy, incidentId, item, port },
+						at,
+						pilot,
+					),
+			).map((item) => ({
+				item,
+				galaxy,
+				incidentId,
+				label: BUTTONS[item](b.good),
+			}));
 			return [{ incidentId, lines, actions }];
 		}),
 	);

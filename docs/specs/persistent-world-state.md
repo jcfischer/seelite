@@ -686,3 +686,20 @@ into a Commander another tab took opens the overlay with that fault.
 
 **And a look at a rendered frame** of the overlay and of the badge in both states
 before either is called done — #94's rule for anything drawn on the glass.
+
+### Rescue berth custody
+
+A missing shipment's held survivor pod may carry an optional `berth` string.
+It is the slot key in the commander's loadout that holds the occupied rescue
+berth, rather than a station berth or the player's escape pod. An absent field
+keeps the survivor in the sealed pod, using one cargo tonne. Transfer changes
+that occupied place while preserving the survivor's identity, destination and
+carried mass.
+
+Because the incident belongs to the world and the fitting belongs to the
+commander, load and checkpoint restore reconcile the slot key against the
+restored loadout. A missing fitting or duplicate occupancy returns the affected
+survivor to the sealed pod. Any future operation that changes an occupied slot
+key must either preserve that key or reconcile custody with the resulting
+loadout. Occupied fitting removal, replacement and hull exchange currently
+refuse; safe arrival clears the actual occupied place.

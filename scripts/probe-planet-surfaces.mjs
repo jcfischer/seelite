@@ -67,6 +67,10 @@ import {
 import { raySourcePasses } from "./lib/airless-ray-source.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import {
+	courierDeckLoaded,
+	installDeckStatusProbe,
+} from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -2433,6 +2437,8 @@ if (airless) {
 	await installViewFraming(halfPage);
 	await halfPage.goto(URL, { waitUntil: "domcontentloaded" });
 	await bootedGame(halfPage);
+	await courierDeckLoaded(halfPage);
+	await installDeckStatusProbe(halfPage);
 	const subject = await halfPage.evaluate(
 		() =>
 			window.__seelite.world.system.bodies.find(
@@ -2454,6 +2460,7 @@ if (airless) {
 			// where the limb is at 117. With the cabin lowered it finds 117 with
 			// the cabin drawn, so a cabin raised back over the view turns this
 			// red.
+			// Courier A's crossbar and supports cover the limb below -0.5 radii: https://github.com/jcfischer/seelite/issues/1582
 			game.settings.set("quality", "high");
 			await window.__sunOffset(id, 2.5, 60);
 			const fullSize = [
@@ -2522,7 +2529,7 @@ if (airless) {
 			let halfStep = 0;
 			let extraStep = 0;
 			const rows = [];
-			for (const fraction of [-0.7, -0.4, -0.2, 0, 0.2]) {
+			for (const fraction of [-0.9, -0.8, -0.7, -0.6, -0.55]) {
 				const y = Math.round(cy + fraction * radius);
 				const expectedEdge = Math.round(
 					cx - Math.sqrt(radius * radius - (y - cy) * (y - cy)),
@@ -2540,7 +2547,13 @@ if (airless) {
 						break;
 					}
 				}
-				rows.push({ y, expectedEdge, edge, centerContrast: contrast(cx, y) });
+				rows.push({
+					y,
+					expectedEdge,
+					edge,
+					centerContrast: contrast(cx, y),
+					offLimbPx: Math.abs(Math.hypot(cx - edge, y - cy) - radius),
+				});
 				if (edge < 8) continue;
 				// Cover the atmosphere's first visible edge through the solid
 				// sphere's limb, then compare the same channel at the same pixel.
@@ -2566,8 +2579,14 @@ if (airless) {
 				fullStep,
 				halfStep,
 				extraStep,
+				deckDrawn: window.__deckStatus.drawn(),
 			};
 		}, subject);
+		check(
+			"the limb is read with the Courier deck in frame, and every row finds the limb rather than the deck",
+			result.deckDrawn && result.rows.every((row) => row.offLimbPx <= 6),
+			JSON.stringify({ deck: result.deckDrawn, rows: result.rows }),
+		);
 		check(
 			"the selected planet surface target is half the drawing buffer",
 			!result.fullTarget.engaged &&

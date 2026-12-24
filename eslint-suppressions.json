@@ -2428,17 +2428,14 @@
     }
   },
   "src/main.ts": {
-    "max-params": {
-      "count": 1
-    },
     "no-nested-ternary": {
-      "count": 26
+      "count": 19
     },
     "seelite/no-comments": {
-      "count": 4072
+      "count": 3917
     },
     "seelite/no-stacked-docs": {
-      "count": 20
+      "count": 17
     }
   },
   "src/market-probe-hook.ts": {
@@ -2514,7 +2511,7 @@
       "count": 1
     },
     "seelite/no-comments": {
-      "count": 5
+      "count": 4
     }
   },
   "src/music-classical/bach-air.ts": {
@@ -5684,11 +5681,6 @@
   "tests/thrust-share.test.ts": {
     "seelite/no-comments": {
       "count": 10
-    }
-  },
-  "tests/traffic-contents-cache.test.ts": {
-    "seelite/no-comments": {
-      "count": 4
     }
   },
   "tests/traffic-continuity.test.ts": {

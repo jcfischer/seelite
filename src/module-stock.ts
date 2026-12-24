@@ -1,17 +1,17 @@
 /** Station availability, not inventory: buying never consumes a stock row. */
 import { DOMAIN } from "./domains";
-import { LEGACY_MODULES, moduleRows } from "./loadout";
-import { EQUIPMENT, marketEpoch, type MarketStation } from "./market";
-import { fnv1a, mix, seededRand } from "./rng";
-import type { ModuleRow } from "./module-catalog";
-import type { FittedModule } from "./loadout";
 import {
-	gateOf,
-	RUNG_NAMES,
 	type Gate,
 	type GateRefusal,
+	gateOf,
+	RUNG_NAMES,
 	type Rungs,
 } from "./ladder";
+import type { FittedModule } from "./loadout";
+import { LEGACY_MODULES, moduleRows } from "./loadout";
+import { EQUIPMENT, type MarketStation, marketEpoch } from "./market";
+import type { ModuleRow } from "./module-catalog";
+import { fnv1a, mix, seededRand } from "./rng";
 
 /** Principal-approved gate assignments, node #869. Legacy type gates remain
  * owned by the ladder catalogue; these fill only its previously ungated kinds. */
@@ -24,6 +24,7 @@ const NEW_GATES: Record<string, Gate> = {
 	"identity-scanner": { ladder: "exploration", rung: 0 },
 	"long-range-scanner": { ladder: "exploration", rung: 0 },
 	"escape-pod": { ladder: "exploration", rung: 0 },
+	"rescue-berth": { ladder: "trade", rung: 0 },
 	"cargo-scoop": { ladder: "trade", rung: 0 },
 };
 export function moduleGate(m: FittedModule): Gate {
@@ -66,6 +67,7 @@ export function moduleStock(input: ModuleStockInput): readonly ModuleRow[] {
 				"pulse-laser",
 				"cargo-rack",
 				"cargo-scoop",
+				"rescue-berth",
 				"fuel-tank",
 				"power-plant",
 			].includes(row.kind)
@@ -83,7 +85,6 @@ export function moduleStock(input: ModuleStockInput): readonly ModuleRow[] {
 			(station.type === "shipyard" ? 0.5 : 0) +
 			(3.5 - economy) * 0.1;
 		const chance = 1 / (1 + Math.exp(-logOdds));
-		// Key each row separately: adding a catalogue row moves no existing draw.
 		return seededRand(mix(seed, fnv1a(moduleKey(row))))() < chance;
 	});
 }

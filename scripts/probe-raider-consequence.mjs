@@ -26,6 +26,10 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import {
+	courierDeckLoaded,
+	installDeckStatusProbe,
+} from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -37,6 +41,8 @@ const page = await browser.newPage({ viewport: { width: 900, height: 620 } });
 watch(page);
 await page.goto(gameUrl(origin, { seed: 42 }));
 await bootedGame(page);
+await installDeckStatusProbe(page);
+await courierDeckLoaded(page);
 
 const kill = await page.evaluate(async () => {
 	const g = window.__seelite;
@@ -516,6 +522,8 @@ const scoop = await page.evaluate(() => {
 	// Any lit text, not only green: the refusal is drawn in §4's red, and a
 	// filter tuned to the cargo green would call that "nothing drawn".
 	const band = (fraction) => {
+		if (g.view === "cockpit" && window.__deckStatus.drawn())
+			return window.__deckStatus.ink("notices").lit;
 		const overlay =
 			g.view === "cockpit"
 				? (g.cockpit.text.faces.get("notices")?.ctx.canvas ??
@@ -653,6 +661,10 @@ const refusal = await page.evaluate(() => {
 	// control frame with the notice suppressed, this shows what reached the
 	// canvas and which hue it added.
 	const tone = () => {
+		if (g.view === "cockpit" && window.__deckStatus.drawn()) {
+			const { red, green } = window.__deckStatus.ink("notices");
+			return { red, green };
+		}
 		const overlay =
 			g.view === "cockpit"
 				? (g.cockpit.text.faces.get("notices")?.ctx.canvas ??

@@ -526,7 +526,7 @@ function shells(scenes: THREE.Object3D[], kind: string) {
  * the bindings out of `main.ts` and fails if any of these is claimed there.
  * An earlier revision used the digit row on the strength of a comment saying
  * the flight controls own the letters — 1, 2 and 3 swing the chase view and 0
- * resets the cruise dials, so the panel stole four working controls.
+ * then reset the cruise dials, so the panel stole four working controls.
  */
 /**
  * `y` is deliberately absent. It cycled resolution here while the settings

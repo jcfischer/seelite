@@ -52,6 +52,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { installCompositeFrame } from "./lib/composite-frame.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { stopLoop } from "./lib/view-placement.mjs";
 
@@ -108,6 +109,7 @@ check(
 	setup.phase === "duel" && setup.view === "cockpit",
 	JSON.stringify(setup),
 );
+await courierDeckDrawn(page);
 await stopLoop(page);
 // Record the fitted gun's actual muzzle through the firing path before
 // freezing the scene and toggling its tracer for the pixel comparison.
@@ -138,6 +140,7 @@ const r = await page.evaluate(
 		// nothing ----
 		const cabin = new Set();
 		g.cockpit.mesh.traverse((o) => cabin.add(o));
+		g.mfd?.dashboard.mesh.traverse((o) => cabin.add(o));
 		const near = [];
 		g.nearScene.traverse((o) => {
 			if (!cabin.has(o)) near.push(o);

@@ -41,7 +41,9 @@
  * what makes this a diff rather than a history. `layoutMoves` derives it by
  * pairing the live layout against the shipped one, so rebinding the same row
  * five times stores one move, rebinding it back stores none, and "the default
- * moved under this row" is exactly one `rebind` that throws.
+ * moved under this row" is exactly one `rebind` that throws. A command that
+ * has since lost its only default key is the exception (node #1584): its one
+ * row is a placeholder, so a move stored off the old key is a move off that.
  *
  * **A qualifier is still the command's, and the registry is what says so.**
  * `rebind` refuses a `to` that changes `hold`, `alt` or `surface`; a row it
@@ -97,6 +99,7 @@ import {
 	type CommandId,
 	COMMANDS,
 	DEFAULT_BINDINGS,
+	isPlaceholder,
 	LAYOUT_NAMES,
 	type LayoutName,
 	layoutMoves,
@@ -341,6 +344,17 @@ const unreadable = (detail: string): LoadedLayout => ({
 	notices: [{ kind: "unreadable", cause: "corrupt", detail }],
 });
 
+const shippedFrom = (
+	shipped: Layout,
+	command: string,
+	stored: Trigger,
+): Trigger => {
+	const [only, ...others] = shipped.filter((b) => b.command === command);
+	return only && others.length === 0 && isPlaceholder(only.trigger)
+		? only.trigger
+		: stored;
+};
+
 /**
  * One stored change applied to a layout, or the notice saying why it was not.
  *
@@ -378,7 +392,7 @@ function applyMove(
 			return rejected("unreadable-trigger", `${field}: ${t}`);
 		accepted[field] = t;
 	}
-	const from = accepted.from as Trigger;
+	const from = shippedFrom(shipped, named, accepted.from as Trigger);
 	const to = accepted.to as Trigger;
 	// **Asked before `rebind` is, and the duplicated lookup is the point.**
 	// `rebind` throws for all three of the next reasons and its message is one

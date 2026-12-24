@@ -633,7 +633,7 @@ describe("systemCoreBearing: the one read the haze and the Core mark share", () 
 		expect(local).toBeDefined();
 		expect(main).toMatch(new RegExp(`this\\.coreDir = ${local}\\b`));
 		expect(main).toMatch(new RegExp(`coreBearing: \\[${local}\\.x`));
-		expect(main).toMatch(/this\.drawCoreMark\([^)]*this\.coreDir/);
+		expect(main).toMatch(/\bcore: shipCues \? this\.coreDir : null/);
 		// And no second spelling of the composition beside it.
 		expect(main).not.toMatch(/\bcoreBearing\(/);
 		expect(main).not.toMatch(/\bskyFrame\(/);

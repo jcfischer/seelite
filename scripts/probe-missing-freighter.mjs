@@ -528,11 +528,26 @@ async function hearRelay(page) {
 		await leadText(page),
 	);
 	await page.locator('[data-live-left-tab="Communications"]').click();
+	const named = await page
+		.waitForFunction(
+			() =>
+				document
+					.querySelector("[data-live-raider-log]")
+					?.textContent?.includes("relayed by"),
+			null,
+			{ timeout: 5000 },
+		)
+		.then(
+			() => true,
+			() => false,
+		);
 	requireStep(
 		"the radio lead names its relaying source",
-		(await page.locator("[data-live-raider-log]").innerText()).includes(
-			"relayed by",
-		),
+		named,
+		await page
+			.locator("[data-live-raider-log]")
+			.innerText()
+			.catch(() => "no raider log"),
 	);
 }
 

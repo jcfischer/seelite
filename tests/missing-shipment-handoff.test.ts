@@ -35,6 +35,7 @@ import {
 	memorySlotLocks,
 	SaveStore,
 } from "../src/save-store";
+import { type StationCommitHost, StationCommits } from "../src/station-commit";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
@@ -427,6 +428,13 @@ describe("the automatic rescue", () => {
 		return world;
 	};
 
+	const queueOver = (
+		store: ReturnType<StationCommitHost["saveStore"]>,
+	): ShipmentHandoverQueue =>
+		new ShipmentHandoverQueue(
+			new StationCommits({ saveStore: () => store, docked: () => true }),
+		);
+
 	const visit = () => {
 		let live = save(twoIncidents());
 		const backend = memorySaveBackend();
@@ -437,7 +445,11 @@ describe("the automatic rescue", () => {
 			slot: "rescue",
 			current: () => live,
 		});
-		const queue = new ShipmentHandoverQueue();
+		const commits = new StationCommits({
+			saveStore: () => store,
+			docked: () => true,
+		});
+		const queue = new ShipmentHandoverQueue(commits);
 		const writes: { galaxy: number; done: Promise<unknown> }[] = [];
 		const frame = (
 			at: ShipmentPort | null = elsewhere,
@@ -445,23 +457,20 @@ describe("the automatic rescue", () => {
 		) => {
 			const rescue = queue.nextRescue(live.world, at, BOTH_LOST);
 			if (!rescue) return;
-			const done = queue.write(rescue, () =>
-				store.commit({
-					txSeq,
-					checkpoint: true,
-					apply: (envelope) => handOverEnvelope(envelope, rescue),
-					adopt: (committed) => {
-						live = committed;
-					},
-				}),
-			);
+			commits.txSeq = txSeq;
+			const done = queue.write(rescue, {
+				apply: (envelope) => handOverEnvelope(envelope, rescue),
+				adopt: (committed) => {
+					live = committed;
+				},
+			})!;
 			writes.push({ galaxy: rescue.galaxy, done });
 		};
 		const pods = () =>
 			live.world.galaxies
 				.slice(0, 2)
 				.map((env) => env.missingShipments[0]!.items.pod.state);
-		return { backend, queue, writes, frame, pods };
+		return { backend, commits, queue, writes, frame, pods };
 	};
 
 	test("lands every survivor aboard, one save at a time", async () => {
@@ -510,10 +519,13 @@ describe("the automatic rescue", () => {
 		v.backend.failNextWrite();
 		v.frame();
 		expect(await v.writes[0].done).toBe("failed");
-		await v.queue.write(
-			{ galaxy: 0, incidentId: ID, item: "recorder", port: elsewhere },
-			async () => "stale",
-		);
+		v.commits.txSeq = 99;
+		expect(
+			await v.queue.write(
+				{ galaxy: 0, incidentId: ID, item: "recorder", port: elsewhere },
+				{ apply: (envelope) => envelope, adopt() {} },
+			),
+		).toBe("stale");
 		v.frame();
 		v.frame();
 		expect(v.writes.map((w) => w.galaxy)).toEqual([0, 1]);
@@ -521,16 +533,28 @@ describe("the automatic rescue", () => {
 	});
 
 	test("a save that throws frees the queue", async () => {
-		const queue = new ShipmentHandoverQueue();
+		const queue = queueOver({
+			commit: () => Promise.reject(new Error("retired")),
+			commitUnsettled: false,
+		});
 		const transfer = queue.nextRescue(twoIncidents(), elsewhere, BOTH_LOST)!;
 		await expect(
-			queue.write(transfer, () => Promise.reject(new Error("retired"))),
+			queue.write(transfer, { apply: (envelope) => envelope, adopt() {} }),
 		).rejects.toThrow("retired");
 		expect(queue.saving).toBe(false);
 	});
 
+	test("a game that cannot save writes nothing and stays free", () => {
+		const queue = queueOver(null);
+		const transfer = queue.nextRescue(twoIncidents(), elsewhere, BOTH_LOST)!;
+		expect(
+			queue.write(transfer, { apply: (envelope) => envelope, adopt() {} }),
+		).toBeNull();
+		expect(queue.saving).toBe(false);
+	});
+
 	test("a hostile port is offered nobody", () => {
-		const queue = new ShipmentHandoverQueue();
+		const queue = queueOver(null);
 		const hostile = { ...elsewhere, hostile: true };
 		expect(queue.nextRescue(twoIncidents(), hostile, BOTH_LOST)).toBeNull();
 	});

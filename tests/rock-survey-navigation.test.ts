@@ -86,7 +86,7 @@ function subject() {
 			navEtaAt: now,
 			navEtaCache: new Map(),
 			selectable: () => ordinary,
-			fieldRockSets: () => fields,
+			fieldDraws: fields,
 			rockRef: (id: string) => {
 				const ref = resolveRock(fields, id, shipPos!, now);
 				return ref && ref.distKm <= ROCK_DROP_KM ? ref : null;

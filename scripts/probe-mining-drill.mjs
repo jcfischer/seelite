@@ -165,7 +165,7 @@ try {
 			line: g.drillLineRender,
 			heat: g.condition.heat,
 			spin: g.drill.spin,
-			sparks: g.sparks.length,
+			sparks: g.miningRig.sparks.length,
 		};
 	});
 	await page.keyboard.up("Space");
@@ -215,10 +215,11 @@ try {
 		g.condition = { ...g.condition, energy: g.condition.energyMax, heat: 0 };
 		for (let t = 0; t < 1; t += g.units.MAX_DT) g.step(g.units.MAX_DT);
 		const after = g.rockDepositRow(ref)?.deep ?? 0;
-		const full = g.drillExtract(
-			g.rockRef(window.__drillRock),
-			g.drill.contact,
+		const full = g.miningRig.extract(
 			1,
+			{ ...g.drillFacts(), hold: g.minedHold() },
+			g.rockRef(window.__drillRock),
+			g.drill.contact.deposit === "deep",
 		);
 		g.view = "cockpit";
 		g.setHeadLook("right");
@@ -383,7 +384,7 @@ async function probeSparkOcclusion(browser, origin, check, watch) {
 		);
 		const { cockpitHullSource } = await import("/src/ship-mesh.ts");
 		const g = window.__seelite;
-		const live = [...g.sparks];
+		const live = [...g.miningRig.sparks];
 		const rock = g.rockRef(g.drill.held.rockId);
 		const canvas = g.overlay;
 		const ctx = g.overlayCtx;
@@ -409,17 +410,17 @@ async function probeSparkOcclusion(browser, origin, check, watch) {
 			};
 			const paint = (sparks, view) => {
 				g.view = view;
-				const heat = g.heatSpots;
-				const beam = g.miningBeam;
-				g.heatSpots = new Map();
-				g.miningBeam = null;
-				g.sparks = [];
+				const heat = g.miningRig.heatSpots;
+				const beam = g.miningRig.beam;
+				g.miningRig.heatSpots = new Map();
+				g.miningRig.beam = null;
+				g.miningRig.sparks = [];
 				g.render(0);
 				const before = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-				g.sparks = sparks;
+				g.miningRig.sparks = sparks;
 				g.render(0);
-				g.heatSpots = heat;
-				g.miningBeam = beam;
+				g.miningRig.heatSpots = heat;
+				g.miningRig.beam = beam;
 				let pixels = 0;
 				let onHull = 0;
 				const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -518,7 +519,7 @@ async function probeSparkOcclusion(browser, origin, check, watch) {
 			});
 		}
 		g.view = "cockpit";
-		g.sparks = [...live, ...clearControl];
+		g.miningRig.sparks = [...live, ...clearControl];
 		g.render(0);
 		return { anchored: !!g.drill.held, live: live.length, rows };
 	});
