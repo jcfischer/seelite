@@ -66,6 +66,8 @@ test("the live gate still defers to what the pilot can see", () => {
 	for (const subject of seen)
 		expect(lossAllowed(subject, binding, far)).toBe(false);
 	expect(lossAllowed(facts(), binding, origin)).toBe(false);
+	const edge: Vec3 = { x: TRAFFIC_DEMATERIALIZE_KM, y: 0, z: 0 };
+	expect(lossAllowed(facts(), binding, edge)).toBe(false);
 	for (const elsewhere of [{ system: record.index + 1 }, { galaxy: 1 }])
 		expect(lossAllowed(facts(), { ...binding, ...elsewhere }, origin)).toBe(
 			true,

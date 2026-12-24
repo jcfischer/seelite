@@ -26,6 +26,7 @@ import {
 } from "./missing-shipment-handoff";
 import { openShipmentIn } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
+import { isBerthStep } from "./rescue-berth";
 import type { StationCommits } from "./station-commit";
 import type { ConsoleMarketRow } from "./station-console";
 import { TRAFFIC_DEMATERIALIZE_KM, type TrafficActor } from "./station-traffic";
@@ -222,10 +223,13 @@ export class FreighterIncident {
 			.find((a) => a.incidentId === incidentId && a.item === step);
 		if (!offered) return false;
 		const { galaxy, item } = offered;
-		if (f.port) void this.handOver({ galaxy, incidentId, item, port: f.port });
-		else if (item === "berth-board" || item === "berth-pod")
-			void this.handOver({ galaxy, incidentId, item });
-		else return false;
+		if (f.port) {
+			void this.handOver({ galaxy, incidentId, item, port: f.port });
+			return true;
+		}
+		// Stryker disable next-line ConditionalExpression,BooleanLiteral: away from a station only the rescue-berth steps are offered
+		if (!isBerthStep(item)) return false;
+		void this.handOver({ galaxy, incidentId, item });
 		return true;
 	}
 
@@ -250,6 +254,7 @@ export class FreighterIncident {
 	investigate(career: Ladder, incidentId: string, f: LeadFacts): boolean {
 		if (!investigateShipment(this.investigation(f), career, incidentId))
 			return false;
+		// Stryker disable next-line ArrayDeclaration: a placeholder entry names no career, so it selects none
 		const selected = this.selections.get(incidentId) ?? [];
 		this.selections.set(incidentId, [...new Set([...selected, career])]);
 		return true;

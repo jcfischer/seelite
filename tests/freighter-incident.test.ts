@@ -16,7 +16,11 @@ import type { SaveCommitOutcome } from "../src/save-store";
 import { newCommander } from "../src/station-commerce";
 import type { StationCommitOp } from "../src/station-commit";
 import type { ConsoleMarketRow } from "../src/station-console";
-import { identifyMissingShipment, type WorldState } from "../src/world-state";
+import {
+	identifyMissingShipment,
+	newWorld,
+	type WorldState,
+} from "../src/world-state";
 import {
 	binding,
 	homes,
@@ -163,6 +167,7 @@ describe("who tells the pilot", () => {
 	test("nobody, before the loss or once the wreck is identified", () => {
 		expect(incident.hear(clue({ world: reserved, now: 0 }))).toBeNull();
 		expect(incident.hear(clue({ world: holding() }))).toBeNull();
+		expect(incident.hear(clue({ world: newWorld(47) }))).toBeNull();
 	});
 
 	test("a local carrier in contact, once and only in flight", () => {
@@ -327,7 +332,7 @@ describe("the Journal's handovers", () => {
 	});
 
 	test("move a survivor between pod and berth in flight", () => {
-		const { incident, runs } = incidentWith();
+		const { incident, runs, adopted } = incidentWith();
 		const flying = berth(holding("pod"), null);
 		expect(incident.pressHandoff("berth-board", ID, flying)).toBe(false);
 		const loadout = {
@@ -343,6 +348,11 @@ describe("the Journal's handovers", () => {
 		const roomy = { ...seated, pilot: { ...seated.pilot, freeT: 1 } };
 		expect(incident.pressHandoff("berth-pod", ID, roomy)).toBe(true);
 		expect(runs).toHaveLength(2);
+		for (const { op } of runs) op.adopt({ world: { gameTime: 1 } } as never);
+		expect(adopted.map(([transfer]) => transfer)).toStrictEqual([
+			{ galaxy: 0, incidentId: ID, item: "berth-board" },
+			{ galaxy: 0, incidentId: ID, item: "berth-pod" },
+		]);
 	});
 });
 
@@ -369,6 +379,12 @@ describe("the Journal's report", () => {
 				buyCr: 40,
 				quantity: 12,
 				...over,
+			},
+			{
+				commodity: { name: "another good" },
+				listed: true,
+				buyCr: 9,
+				quantity: 9,
 			},
 		] as ConsoleMarketRow[];
 	const tradeText = (incident: FreighterIncident, f: LeadFacts) =>
@@ -414,7 +430,12 @@ describe("the Journal's report", () => {
 		incident.investigate("trade", ID, lead());
 		incident.reports(lead({ marketOnScreen: shelf() }));
 		const seen = "12 t at 40 Cr, source: own docked market";
-		const away = lead({ port: null, marketOnScreen: shelf({ buyCr: 1 }) });
+		const away = lead({
+			port: null,
+			world: { ...reported, gameTime: reported.gameTime + 5 },
+			now: reported.gameTime + 5,
+			marketOnScreen: shelf({ buyCr: 1 }),
+		});
 		expect(tradeText(incident, away)).toContain(seen);
 		incident.reports(
 			lead({ marketOnScreen: shelf({ buyCr: 55, quantity: 3 }) }),
@@ -427,8 +448,10 @@ describe("the Journal's report", () => {
 		(over) => {
 			const { incident } = incidentWith();
 			incident.investigate("trade", ID, lead());
-			const f = lead({ marketOnScreen: shelf(over) });
+			const f = lead({ marketOnScreen: shelf(over).slice(0, 1) });
+			const before = incident.reports(lead());
 			expect(tradeText(incident, f)).toContain("No visited market quote");
+			expect(incident.reports(f)).toBe(before);
 		},
 	);
 });
