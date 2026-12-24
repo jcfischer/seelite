@@ -97,7 +97,7 @@ the fallback, the game supplies an opaque emergency console below the forward
 sightline, at `emergencyConsoleFrame()` in cabin coordinates. No missing source
 falls back to the glass.
 
-**One exception is proposed: the conversation block** (node #1573,
+**One exception is approved: the conversation block** (node #1573,
 `communications.md` §9). An incoming call, the last line spoken and the replies are
 drawn on the glass and have no `screen-<source>` mesh. The principal asked for
 replies on the glass, so that a pilot can talk without looking away from flying. It

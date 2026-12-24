@@ -534,7 +534,7 @@ A station's voice on the radio in flight: it answers each change of a docking cl
 _Avoid_: tower
 
 **Hail**:
-The pilot opening a **Conversation** with a selected ship or station by radio. `docs/specs/communications.md` §2 owns its range and what answers. Proposed by node #1573 and built by #1575.
+The pilot opening a **Conversation** with a selected ship or station by radio. `docs/specs/communications.md` §2 owns its range and what answers. Specified by node #1573 and built by #1575.
 **Scope note, not an _Avoid_ line.** The struck carrier's hail (`hailText`, #396) keeps its name. It is a **Transmission**: a line to the pilot that expects no answer.
 
 **Call**:

@@ -1,6 +1,7 @@
 # Spec: Communications
 
-Status: proposed, awaiting the principal's approval.
+Status: approved by the principal on 2026-12-24, not yet built. The sample lines in §11
+are not approved: the principal reads and edits each line before it ships.
 Node: [#1573](https://github.com/jcfischer/seelite/issues/1573) on map #460.
 Date: 2026-12-24.
 
@@ -21,8 +22,8 @@ The principal settled these points on 2026-12-23
   [mock-up](https://github.com/jcfischer/seelite/blob/prototype/comms-screen/spikes/comms-screen/index.html)
   sets the tone.
 
-The T numbers below are rules. The D numbers in §12 are choices the principal has
-decided, or defaults where no decision is recorded.
+The T numbers below are rules. The D numbers in §12 are the choices behind them,
+which the principal approved with this spec.
 
 ## What this spec does not own
 
@@ -602,8 +603,8 @@ The two docking answers are the lines that `src/comms.ts` already speaks.
 
 ## 12. Decisions for the principal
 
-Where no decision is recorded, the row is a default that the build nodes follow
-unless the principal says otherwise.
+The principal decided D1 and D11, agreed D6, D7 and D8 one by one, and approved the
+rest as recommended, all on 2026-12-24.
 
 - **D1. Keys. Decided 2026-12-24:** the right side of the keyboard. That gives
   previous on `I`, talk on `O` and next on `P`, shared with the `?perf` panel. The

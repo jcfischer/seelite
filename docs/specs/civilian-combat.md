@@ -452,7 +452,7 @@ for a line of console text. `raider-log.ts` derives every other line in the log
 from world state and keeps no store, and its header carries this line as the
 exception and says why it is merged there anyway.
 
-**The hail stays a transmission** (node #1573, `communications.md` T35, proposed).
+**The hail stays a transmission** (node #1573, `communications.md` T35, not yet built).
 It is not a call: it opens no conversation and waits for no answer. Its words, its
 alert and the rail value stay as this section gives them. Once #1576 ships, the log
 line named here is on the Comms page's Events view. A pilot who then hails the
