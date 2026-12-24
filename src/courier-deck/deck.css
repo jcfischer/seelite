@@ -197,8 +197,92 @@ body[data-mfd] #mfd-deck .mfd {
 	pointer-events: none;
 }
 body[data-mfd="left"] #mfd-deck #port,
-body[data-mfd="right"] #mfd-deck #starboard {
+body[data-mfd="right"] #mfd-deck :is(#starboard, #radio) {
 	visibility: hidden;
+}
+#mfd-frame #mfd-deck #radio {
+	--tone: #ffca72;
+	display: flex;
+	flex-direction: column;
+	padding: 14px 25px 20px;
+	color: var(--tone);
+	background: radial-gradient(ellipse at center, #241b0f, #151109 72%, #000);
+	text-shadow: 0 0 6px #ed943930;
+	pointer-events: none;
+}
+#mfd-frame #mfd-deck #radio[hidden] {
+	display: none;
+}
+#mfd-deck #radio :is(.label, .who, .hints, button) {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+#mfd-deck #radio .label {
+	padding-bottom: 5px;
+}
+#mfd-deck #radio .does {
+	font-size: 17px;
+	letter-spacing: 0;
+}
+#mfd-deck #radio .who {
+	font-weight: 600;
+	font-size: 29px;
+	line-height: 38px;
+	color: #f5fffe;
+	white-space: nowrap;
+}
+#mfd-deck #radio .far {
+	flex: none;
+	font-size: 28px;
+	color: var(--tone);
+}
+#mfd-deck #radio p {
+	margin: 0;
+	font-size: 18px;
+	line-height: 21px;
+	color: #f5fffe;
+}
+#mfd-deck #radio .replies {
+	margin-top: auto;
+}
+#mfd-deck #radio button {
+	width: 100%;
+	padding: 1px 6px 1px 9px;
+	border-left: 3px solid transparent;
+	font: inherit;
+	font-size: 18px;
+	line-height: 21px;
+	text-transform: inherit;
+	text-align: left;
+	color: var(--tone);
+	background: none;
+}
+#mfd-deck #radio button[data-marked] {
+	color: #1c1408;
+	background: var(--tone);
+	text-shadow: none;
+}
+#mfd-deck #radio .hints {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid color-mix(in srgb, var(--tone) 33%, transparent);
+	font-size: 17px;
+	line-height: 19px;
+}
+#mfd-frame #mfd-deck #radio[data-state="hold"] {
+	justify-content: flex-end;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+}
+#mfd-deck #radio .held {
+	padding: 6px 25px 14px;
+	font-size: 21px;
+	color: #1c1408;
+	background: var(--tone);
+	text-shadow: none;
 }
 #mfd-ui {
 	position: fixed;

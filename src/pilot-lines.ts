@@ -119,6 +119,7 @@ export const GLASS_WORDS = {
 	ignore: "Ignore",
 	calling: "is calling",
 	waits: "waits",
+	onRadio: "is on the radio",
 	by: { pilot: "YOU", ship: "SHIP", speaker: null },
 	choose: "choose",
 	hurry: "next line",

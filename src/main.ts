@@ -495,9 +495,10 @@ import {
 	unboundChordKey,
 	VENT_COMMANDS,
 } from "./commands";
-import { clearOfBlock } from "./comms-block";
+import { clearOfBlock, type TalkControls } from "./comms-block";
 import { CommsControl, shipOfParty } from "./comms-control";
 import { type CommsGlass, mountCommsGlass } from "./comms-glass";
+import { chaseLine, type RadioReading } from "./courier-deck/radio";
 import {
 	HAIL_RANGE_KM,
 	type HailTarget,
@@ -2130,6 +2131,7 @@ const PROMPT_ABOVE_FLOOR_PX = 10;
  * than spaced by eye.
  */
 const CLEARANCE_ABOVE_FLOOR_PX = PROMPT_ABOVE_FLOOR_PX + PROMPT_LINE_HEIGHT_PX;
+const RADIO_BELOW_PROMPT_PX = PROMPT_LINE_HEIGHT_PX + PROMPT_PLATE_PAD_PX;
 
 /**
  * The top of the floor's band stack — above the strip and above §8.3's course
@@ -5116,6 +5118,7 @@ class Game {
 						},
 						(id) => this.command(id),
 						(id) => this.selectNavigationTarget(id),
+						(row) => this.comms.choose(row),
 					);
 				})
 				.catch((error) =>
@@ -15269,7 +15272,12 @@ class Game {
 			phase === "departing" || phase === "arriving" ? "transit" : null;
 		return {
 			...at,
-			...voiced(voice, { ...ship, id: this.carrierParty(actor), does }),
+			...voiced(voice, {
+				...ship,
+				id: this.carrierParty(actor),
+				name: this.drawnName(actor),
+				does,
+			}),
 			attacked: this.carrierStruck(key),
 			busy: this.trafficEngagements.has(key) ? "fight" : inLane,
 		};
@@ -15364,7 +15372,7 @@ class Game {
 		];
 	}
 
-	private updateCommsGlass() {
+	private talkControls(): TalkControls {
 		const say = (id: CommandId) => {
 			const pad = boundNames(
 				this.bindings,
@@ -15373,17 +15381,53 @@ class Game {
 			);
 			return anyOf([spoken(this.bindings, id), ...pad]);
 		};
-		this.commsPlace =
+		return {
+			talk: say("comms.talk"),
+			next: say("comms.next"),
+			previous: say("comms.previous"),
+		};
+	}
+
+	private radioReading(): RadioReading | null {
+		const block = this.comms.block();
+		return block && { block, keys: this.talkControls() };
+	}
+
+	private drawChaseRadio(ctx: CanvasRenderingContext2D, w: number, h: number) {
+		if (this.view === "cockpit") return;
+		this.commsPlace = null;
+		const block = this.comms.block();
+		const line = block && chaseLine(block);
+		if (!line) return;
+		const y = floorTopY(h) - PROMPT_ABOVE_FLOOR_PX + RADIO_BELOW_PROMPT_PX;
+		ctx.font = PROMPT_FONT;
+		ctx.textAlign = "center";
+		const box = ctx.measureText(line);
+		const left = w / 2 - box.width / 2 - PROMPT_PLATE_PAD_PX;
+		const top = y - box.actualBoundingBoxAscent - PROMPT_PLATE_PAD_PX / 2;
+		const width = box.width + 2 * PROMPT_PLATE_PAD_PX;
+		const height =
+			box.actualBoundingBoxAscent +
+			box.actualBoundingBoxDescent +
+			PROMPT_PLATE_PAD_PX;
+		ctx.fillStyle = PROMPT_PLATE_FILL;
+		ctx.fillRect(left, top, width, height);
+		ctx.fillStyle = PROMPT_FILL;
+		ctx.fillText(line, w / 2, y);
+		ctx.textAlign = "left";
+		this.commsPlace = { left, top, right: left + width, bottom: top + height };
+	}
+
+	private updateCommsGlass() {
+		const olderCabin = this.view === "cockpit" && !this.courierDeckActive;
+		const place =
 			this.commsGlass?.update(
-				this.comms.block(),
-				() => ({
-					talk: say("comms.talk"),
-					next: say("comms.next"),
-					previous: say("comms.previous"),
-				}),
+				olderCabin ? this.comms.block() : null,
+				() => this.talkControls(),
 				this.overlay.width,
 				() => this.takenOnGlass(),
 			) ?? null;
+		if (this.view === "cockpit") this.commsPlace = place;
 	}
 
 	private hullAlarmLine(): string | null {
@@ -21053,6 +21097,7 @@ class Game {
 				heat: duelConsoleReadout(this.condition).heat,
 				weapon: this.armedFireGroup.label(this.fireGroups),
 				signals: this.hailRailValue(),
+				radio: this.radioReading(),
 				name:
 					scan.actor === undefined
 						? (target?.name ?? "NO TARGET")
@@ -24694,6 +24739,7 @@ class Game {
 			this.cockpitPrompt.reset();
 		}
 		this.drawFirstDayControls(ctx, w, h);
+		this.drawChaseRadio(ctx, w, h);
 		this.combatRig?.drawOverlay(
 			ctx,
 			w,

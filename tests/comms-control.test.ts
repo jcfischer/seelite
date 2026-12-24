@@ -135,6 +135,8 @@ describe("a hail", () => {
 		expect(radio.block()).toEqual({
 			state: "talk",
 			title: "RAANAR, freighter",
+			name: "RAANAR",
+			does: "freighter",
 			distance: 1200,
 			waitS: null,
 			lines: [
@@ -178,6 +180,8 @@ describe("a hail", () => {
 		expect(radio.block()).toMatchObject({
 			state: "ended",
 			title: "RAANAR, freighter",
+			name: "RAANAR",
+			does: "freighter",
 			distance: null,
 			talk: "close",
 			rows: [],
@@ -307,6 +311,8 @@ describe("a call", () => {
 		expect(radio.block()).toEqual({
 			state: "call",
 			title: "RAANAR, freighter",
+			name: "RAANAR",
+			does: "freighter",
 			distance: 1200,
 			waitS: CALL_WAIT_S - 5,
 			lines: [],
@@ -353,6 +359,8 @@ describe("a call", () => {
 		expect(radio.block()).toMatchObject({
 			state: "call",
 			title: "OTHER, mining ship",
+			name: "OTHER",
+			does: "mining ship",
 			calling: [],
 		});
 	});
@@ -375,6 +383,8 @@ describe("a warning", () => {
 		expect(radio.block()).toEqual({
 			state: "hold",
 			title: "QUERIOR, on hold",
+			name: "QUERIOR",
+			does: "approach control",
 			distance: null,
 			waitS: null,
 			lines: [],
@@ -400,6 +410,8 @@ describe("a warning", () => {
 		expect(radio.block()).toMatchObject({
 			state: "hold",
 			title: "RAANAR is calling",
+			name: "RAANAR",
+			does: "freighter",
 		});
 		missile = false;
 		run(0.5);
@@ -434,6 +446,8 @@ describe("approach control answering outside the conversation", () => {
 		expect(radio.block()).toMatchObject({
 			state: "station",
 			title: "QUERIOR, approach control",
+			name: "QUERIOR",
+			does: "approach control",
 			talk: "close",
 		});
 		expect(lines()).toEqual([["speaker", granted]]);

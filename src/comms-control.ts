@@ -65,6 +65,8 @@ export interface GlassRow {
 export interface CommsBlock {
 	readonly state: "call" | "talk" | "hold" | "ended" | "station";
 	readonly title: string;
+	readonly name: string;
+	readonly does: string | null;
 	readonly distance: number | string | null;
 	readonly waitS: number | null;
 	readonly lines: readonly GlassLine[];
@@ -210,8 +212,8 @@ export class CommsControl {
 		const { talk, calls } = this.comms;
 		if (isHeld(this.comms)) {
 			const caller = calls[0]?.speaker.party;
-			if (talk) return this.held(holdLine(talk.speaker.party));
-			return caller ? this.held(callingLine(caller)) : null;
+			if (talk) return this.held(talk.speaker.party, holdLine);
+			return caller ? this.held(caller, callingLine) : null;
 		}
 		const names = calls.map((call) => callingLine(call.speaker.party));
 		if (this.station) return this.passed("station", this.station, names);
@@ -243,10 +245,12 @@ export class CommsControl {
 		};
 	}
 
-	private held(title: string): CommsBlock {
+	private held(party: Party, title: (party: Party) => string): CommsBlock {
 		return {
 			state: "hold",
-			title,
+			title: title(party),
+			name: party.name,
+			does: party.does,
 			distance: null,
 			waitS: null,
 			lines: [],
@@ -263,7 +267,7 @@ export class CommsControl {
 		calling: readonly string[],
 	): CommsBlock {
 		return {
-			...this.held(introduction(party)),
+			...this.held(party, introduction),
 			state,
 			lines,
 			calling,

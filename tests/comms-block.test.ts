@@ -11,6 +11,8 @@ const KEYS = { talk: "o", next: "p", previous: "i" };
 const block = (over: Partial<CommsBlock>): CommsBlock => ({
 	state: "talk",
 	title: "RAANAR, freighter",
+	name: "RAANAR",
+	does: "freighter",
 	distance: null,
 	waitS: null,
 	lines: [],

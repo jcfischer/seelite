@@ -17,6 +17,7 @@ import type { Dashboard } from "./model";
 import style from "./deck.css?inline";
 import { COCKPIT_FOV_DEG } from "../settings";
 import { pages, pageSize, step } from "./layout";
+import { type RadioReading, radioMarkup } from "./radio";
 import { Radar, radarKeys, type RadarData } from "./radar";
 import type { ShipCondition } from "../ship-condition";
 import { intoCameraFrame, type Quat } from "../hud";
@@ -55,6 +56,7 @@ type Reading = RadarData & {
 	fuel: string;
 	course: string;
 
+	radio: RadioReading | null;
 	sweep: boolean;
 	direction: Vec3 | null;
 	orientation: Quat;
@@ -76,6 +78,7 @@ export class CourierDeck {
 	readonly motion: DeckMotion;
 	private last = 0;
 	private rendered = "";
+	private radioDrawn = "";
 	private select: (page: (typeof pages.left)[number] | null) => void;
 	private yaw = 0.44;
 	private part = 0;
@@ -148,6 +151,7 @@ export class CourierDeck {
 		select: CourierDeck["select"],
 		command: (id: CommandId) => void,
 		pick: (id: string) => void,
+		reply: (rowId: string) => void,
 	) {
 		this.select = select;
 		document.body.style.setProperty("--page-width", pageSize.width + "px");
@@ -232,6 +236,10 @@ export class CourierDeck {
 		};
 		html("port").onclick = () => this.open("left");
 		html("starboard").onclick = () => this.open("right");
+		html("radio").onclick = (e) => {
+			const row = (e.target as HTMLElement).closest("button");
+			if (row) reply(row.dataset.commsRow ?? "");
+		};
 		window.addEventListener("resize", () => this.pose(true));
 		this.pose();
 	}
@@ -291,6 +299,7 @@ export class CourierDeck {
 				id === "scope" ? 456 : 449,
 				id === "scope" ? 266 : 272,
 			);
+		this.dashboard.place(html("radio"), "starboard", 449, 272);
 		if (this.side)
 			this.dashboard.place(
 				document.body,
@@ -416,7 +425,18 @@ export class CourierDeck {
 					].join(" · ")
 				: "SELECT A CONTACT";
 		}
+		this.drawRadio(d.radio, d.keys[2]);
 		this.detail(d, values);
+	}
+
+	private drawRadio(radio: RadioReading | null, screenKey: string) {
+		const face = html("radio");
+		face.hidden = radio === null;
+		const markup = radio ? radioMarkup(radio, screenKey) : "";
+		if (markup === this.radioDrawn) return;
+		this.radioDrawn = markup;
+		face.innerHTML = markup;
+		face.dataset.state = radio?.block.state ?? "";
 	}
 
 	private decorate(title: string, d: Reading) {
