@@ -135,7 +135,7 @@ export class StationVisit {
 			});
 			if (state.clearance.kind === "queued" && next.clearance.kind !== "queued")
 				leftQueue.push(id);
-			if (next !== state) this.dockingStates.set(id, next);
+			this.dockingStates.set(id, next);
 		}
 		return leftQueue;
 	}
@@ -288,8 +288,7 @@ export class StationVisit {
 				this.hullOnLaunch = hull;
 				return "waiting";
 			}
-			if (delivery.berthId !== berthId)
-				this.moveTo(stationId, delivery.berthId);
+			this.moveTo(stationId, delivery.berthId);
 		}
 		this.hullOnLaunch = null;
 		return "flown";

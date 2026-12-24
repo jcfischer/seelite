@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { LAUNCH_CLEAR_HULL_LENGTHS, beginLaunch } from "../src/arrival";
+import {
+	LAUNCH_CLEAR_HULL_LENGTHS,
+	beginArrival,
+	beginLaunch,
+} from "../src/arrival";
 import { berthOf, newDockSession } from "../src/dock-session";
 import {
 	GRANT_WINDOW_S,
@@ -84,6 +88,24 @@ describe("clearance", () => {
 		});
 		expect(visit.stateOf(HERE)).toBe(next);
 		expect(visit.occupiedAt(HERE)).toEqual(new Set(ALL));
+	});
+
+	test("a station keeps the state its first contact made", () => {
+		const { world, visit } = station();
+		world.traffic = new Set([ALL[2]]);
+		expect(visit.occupiedAt(HERE)).toEqual(new Set([ALL[2]]));
+		expect(visit.dockingStates.size).toBe(0);
+		const state = visit.stateOf(HERE);
+		expect(state).toEqual(newDockingState());
+		expect(visit.stateOf(HERE)).toBe(state);
+	});
+
+	test("a flying session is at no station, whatever id it carries", () => {
+		const { visit } = station();
+		visit.dock = { ...newDockSession(), stationId: HERE };
+		expect(visit.requestClearance(HERE, ADMITTED).next.clearance.kind).toBe(
+			"granted",
+		);
 	});
 
 	test("no station answers beyond its vicinity", () => {
@@ -203,6 +225,13 @@ describe("the arrival turn (#521)", () => {
 		expect(turns(visit)).toEqual({});
 	});
 
+	test("a ship in its dock session holds none, though its grant is live", () => {
+		const { visit, park } = station();
+		park();
+		visit.stepArrivalTurns();
+		expect(turns(visit)).toEqual({});
+	});
+
 	test("the computer waits on the turn it first asked for", () => {
 		const { world, visit } = station();
 		world.lane = "carrier-in-lane";
@@ -237,12 +266,24 @@ describe("the crossing", () => {
 		expect(cross().docked).toBe(true);
 		expect(world.asked).toEqual([`arrival at ${HERE} from 0`]);
 		expect(visit.laneRequests.size).toBe(0);
-		expect(visit.dock).toMatchObject({
+		const { rel, nose, up } = squareCrossing(FRAME);
+		expect(visit.dock).toEqual({
 			phase: "arriving",
 			stationId: HERE,
 			berthId: ALL[0],
-			law: { kind: "arrival", startedAtS: 7 },
+			law: beginArrival(FRAME, FULL_SIZE, berthOf(FULL_SIZE, ALL[0]), rel, 7, {
+				nose,
+				up,
+			}),
 		});
+	});
+
+	test("a dock leaves a launch request for the hold that owns it", () => {
+		const { visit, cross } = station();
+		visit.requestClearance(HERE, ADMITTED);
+		visit.laneRequests.set(HERE, { readyAt: 1, movement: "launch" });
+		expect(cross().docked).toBe(true);
+		expect(visit.laneRequests.has(HERE)).toBe(true);
 	});
 
 	test("a ship turned back keeps its grant, its turn and its flight", () => {
@@ -288,6 +329,14 @@ describe("the launch", () => {
 		cross();
 		expect(visit.launch()).toBeNull();
 		expect(world.asked).toEqual([`arrival at ${HERE} from 0`]);
+	});
+
+	test("a session with no berth has nothing to launch from", () => {
+		const { visit, park } = station();
+		park();
+		visit.dock = { ...visit.dock, berthId: null };
+		expect(visit.launch()).toBeNull();
+		expect(visit.dock.phase).toBe("docked");
 	});
 
 	test("a clear lane launches from the berth, clear of the plane by two hull lengths (#408)", () => {
@@ -405,6 +454,35 @@ describe("the traversal", () => {
 	});
 });
 
+describe("a session put down without flying it", () => {
+	test("is not a departure, and keeps the berth", () => {
+		const { visit, place, park } = station();
+		park();
+		expect(place(newDockSession())).toBeNull();
+		expect(visit.stateOf(HERE).berthId).toBe(ALL[0]);
+	});
+
+	test("ends nowhere when it names no station", () => {
+		const { visit, place } = station();
+		visit.dock = { ...newDockSession(), phase: "launching" };
+		expect(place(newDockSession())).toBeNull();
+	});
+});
+
+describe("a visit whose station states were cleared under it", () => {
+	test("departs and takes a hull without making one", () => {
+		const { world, visit, place, park } = station();
+		park();
+		world.interior = LOW_BUT_ONE;
+		visit.dockingStates.clear();
+		expect(visit.receiveHull("explorer", EXPLORER)).toBe("flown");
+		expect(visit.dock.berthId).toBe(TALL);
+		visit.launch();
+		expect(place(newDockSession())?.kind).toBe("departed");
+		expect(visit.dockingStates.size).toBe(0);
+	});
+});
+
 describe("a hull bought here (#556)", () => {
 	const lowStation = () => {
 		const at = station();
@@ -418,6 +496,14 @@ describe("a hull bought here (#556)", () => {
 		park();
 		expect(visit.receiveHull("courier", COURIER)).toBe("flown");
 		expect(visit.dock.berthId).toBe(ALL[0]);
+	});
+
+	test("is flown on the rails without leaving the reserved berth", () => {
+		const { visit, cross } = lowStation();
+		visit.requestClearance(HERE, ADMITTED);
+		cross();
+		expect(visit.receiveHull("explorer", EXPLORER)).toBe("flown");
+		expect(visit.dock).toMatchObject({ phase: "arriving", berthId: ALL[0] });
 	});
 
 	test("moves the ship and its reservation together to a berth that fits", () => {
