@@ -47,10 +47,9 @@ import type { CommanderCatalog } from "./save-store";
  * for rebinding — so a moved Commander key was printed in the `Controls` tab,
  * did nothing, and `9` went on opening the screen.
  *
- * **A digit, because no letter is free.** Every letter is a flight binding, a
- * perf-panel key or settings' `z`; `1`–`3` are head-look and `0` the cruise
- * reset. A digit is on every keyboard layout, which a backslash or `Home` is
- * not.
+ * **A digit, because no letter was free** when it was chosen, and `1`–`3` are
+ * head-look. A digit is on every keyboard layout, which a backslash or `Home`
+ * is not.
  */
 export const COMMANDER_KEY = "9";
 

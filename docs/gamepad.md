@@ -278,11 +278,11 @@ evidence, and #283 does not close without it.
   pre-fills both — a free default name and a random seed — so a pad player can
   start a game by accepting them, and re-roll the seed; retyping either takes the keyboard, for the
   reason under **Type** above.
-- **Reach the tuning dials or the perf panel's letter keys.** Seventeen buttons
-  cannot carry twenty-six letters plus `PERF_KEYS`, `RESTORE_KEY` and
-  `SETTINGS_KEY`. What the pad claims is the flight-critical set; the dials stay
-  on the keyboard, and the instrument's switches are reachable through its
-  cursor rather than through their letters.
+- **Step a tuning dial or a perf panel switch by a button of its own.** What the
+  pad claims is the flight-critical set. The cruise dials ship with no key and no
+  button (#1584): the pad reaches them as buttons on the Courier's Tuning page,
+  and a player can bind each one in the `Controls` tab. The instrument's switches
+  are reachable through its cursor rather than through their letters.
 - **Strafe sideways, or fire one vent.** The left stick's vertical axis was
   the one free axis, and it strafes up and down (#620). The lateral strafe has
   no axis left without moving one #283 accepted, so it is on the arrows

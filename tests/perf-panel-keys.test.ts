@@ -4,7 +4,7 @@
  * This exists because I got it wrong by assertion. The panel first took the
  * digit row, on the strength of a comment saying the flight controls own the
  * letters — and `1` and `3` swing the chase view, `2` selects one, and `0`
- * resets the cruise dials. Four working controls, silently stolen, in a mode
+ * then reset the cruise dials. Four working controls, silently stolen, in a mode
  * whose entire purpose is to be used *while flying*.
  *
  * A comment cannot hold that; a test can. The bindings are read out of the
