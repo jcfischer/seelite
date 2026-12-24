@@ -180,7 +180,12 @@ export interface FieldPlan {
 	id: string;
 	slot: number;
 	profile: FieldProfileName;
-	kind: PlacementKind;
+	kind: PlacementKind | "ring-ice" | "belt-site" | "debris-sector";
+	label?: string;
+	offsetKm?: Vec3;
+	arrivalOffsetKm?: Vec3;
+	extentKm?: number;
+	hidden?: boolean;
 	/** The star-centric orbit the field centre rides. */
 	orbit: Orbit;
 	/** Offset along the orbit's normal, km. */
@@ -711,17 +716,17 @@ export function arrangeRocks(
  * collision, targeting, surveys and saved deposits all read. The count and
  * radius mix it yields are the field population node #923 ratified.
  */
-export function fieldRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
+export function fieldRocks(
+	record: SystemRecord,
+	plan: FieldPlan,
+	profile = organicBankProfile(FIELD_PROFILE[plan.profile]),
+): Rock[] {
 	const fieldSeed = mix(record.seed, plan.slot);
-	return arrangeRocks(
-		plan,
-		latticeRocks(record, plan, organicBankProfile(FIELD_PROFILE[plan.profile])),
-		{
-			lobes: stream(fieldSeed, DOMAIN.ASTEROID_LOBES),
-			anchor: (slot) => stream(mix(fieldSeed, slot), DOMAIN.ASTEROID_ANCHOR),
-			keep: (slot) => stream(mix(fieldSeed, slot), DOMAIN.ASTEROID_KEEP)(),
-		},
-	);
+	return arrangeRocks(plan, latticeRocks(record, plan, profile), {
+		lobes: stream(fieldSeed, DOMAIN.ASTEROID_LOBES),
+		anchor: (slot) => stream(mix(fieldSeed, slot), DOMAIN.ASTEROID_ANCHOR),
+		keep: (slot) => stream(mix(fieldSeed, slot), DOMAIN.ASTEROID_KEEP)(),
+	});
 }
 
 // --- motion -------------------------------------------------------------------
@@ -741,7 +746,8 @@ export function rotateByQuat(q: Quat, v: Vec3): Vec3 {
 
 /** The field centre at `gameTime`, star-centric km. */
 export function fieldCentre(plan: FieldPlan, gameTime: number): Vec3 {
-	const p = positionOnOrbit(plan.orbit, gameTime);
+	const orbit = positionOnOrbit(plan.orbit, gameTime);
+	const p = plan.offsetKm ? add(orbit, plan.offsetKm) : orbit;
 	const n = orbitNormal(plan.orbit);
 	return {
 		x: p.x + n.x * plan.offPlaneKm,
@@ -860,6 +866,11 @@ export const fieldFingerprintRow = (
 		plan.orbit.inclination.toFixed(6),
 		plan.orbit.node.toFixed(6),
 		plan.offPlaneKm.toFixed(6),
+		...(plan.offsetKm
+			? [plan.offsetKm.x, plan.offsetKm.y, plan.offsetKm.z].map((n) =>
+					n.toFixed(6),
+				)
+			: []),
 		plan.rotation.x.toFixed(6),
 		plan.rotation.y.toFixed(6),
 		plan.rotation.z.toFixed(6),

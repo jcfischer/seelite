@@ -102,7 +102,8 @@ export function rockContents(
 	const dirPhi = 2 * Math.PI * rand();
 	const [r0, r1] = FIELD_PROFILE[profile].rockRadiusKm;
 	const s = Math.min(1, Math.max(0, (rock.radiusKm - r0) / (r1 - r0)));
-	const size = rock.radiusKm / r1;
+	const size =
+		profile === "rare" ? Math.min(1, rock.radiusKm / r1) : rock.radiusKm / r1;
 	const surfaceT = Math.max(
 		RESERVE.surfaceMinT,
 		Math.round(RESERVE.surfaceAtLargestT * size * size * (0.5 + surfaceU)),

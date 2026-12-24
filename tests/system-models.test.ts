@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { makeWorld, restoreWorld } from "../src/sim";
 import { carrierKey } from "../src/carrier-key";
-import { systemFields } from "../src/asteroid-field";
+import { liveFields } from "../src/live-fields";
 import { generateContents } from "../src/system";
 import {
 	AUTHORED_HULL_MODELS,
@@ -67,7 +67,7 @@ test("a system with an asteroid field queues the field rocks, and one without do
 	for (let i = 0; i < 40; i++) {
 		const { system } = restoreWorld(42, 0, i, 0);
 		const ids = systemModelIds(system, [], "courier");
-		if (systemFields(system.record, system.contents).length) {
+		if (liveFields(system.record, system.contents).length) {
 			with_++;
 			expect(ids).toContain("asteroids");
 		} else {

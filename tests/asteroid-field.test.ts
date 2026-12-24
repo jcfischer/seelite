@@ -5,6 +5,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import {
+	fieldCentre,
+	fieldCentreVelocity,
 	FIELD_EXTENT_KM,
 	FIELD_GENERATOR_VERSION,
 	FIELD_PROFILE,
@@ -21,7 +23,7 @@ import {
 import { generateGalaxy } from "../src/galaxy";
 import { fnv1a } from "../src/rng";
 import { generateContents } from "../src/system";
-import { length, sub } from "../src/vec3";
+import { length, sub, add, v3 } from "../src/vec3";
 
 const rows = generateGalaxy(0x5ee11e, 0)
 	.systems.slice(0, 12)
@@ -125,4 +127,21 @@ test("geology reads the first two survey rolls, leaving the reserve roll next", 
 	const source = rockDepositStream(824, 1, 49);
 	const { familyU, gradeU, rand } = rockSurveyRolls(824, 1, 49);
 	expect([familyU, gradeU, rand()]).toEqual([source(), source(), source()]);
+});
+
+test("a fixed sector offset moves rocks and pins without changing orbital velocity", () => {
+	const {
+		plan: base,
+		rocks: [rock],
+	} = rows[0];
+	const plan = { ...base, offsetKm: v3(6, 11, 17) };
+	for (const t of [0, 1e6]) {
+		expect(fieldCentre(plan, t)).toEqual(
+			add(fieldCentre(base, t), plan.offsetKm),
+		);
+		expect(fieldCentreVelocity(plan, t)).toEqual(fieldCentreVelocity(base, t));
+	}
+	expect(fieldFingerprintRow(0, plan, rock)).toContain(
+		"|6.000000|11.000000|17.000000|",
+	);
 });

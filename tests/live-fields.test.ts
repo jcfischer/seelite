@@ -1,0 +1,126 @@
+import { test, expect } from "bun:test";
+import { fieldCentre, systemFields } from "../src/asteroid-field";
+import { generateGalaxy } from "../src/galaxy";
+import { generateContents } from "../src/system";
+import { add, sub, length, v3 } from "../src/vec3";
+import { liveFields, liveRocks, fieldInWindow } from "../src/live-fields";
+import {
+	canonicalDeposits,
+	parseDeposits,
+	depositKey,
+	emptyDeposits,
+} from "../src/deposit-state";
+import { makeSystem } from "../src/sim";
+import { fieldContactsAt } from "../src/field-contact";
+const seed = 0x5ee11e;
+const records = generateGalaxy(seed, 0).systems;
+test("live plans preserve the legacy fields and save touched slots independently", () => {
+	const kinds = new Set<string>();
+	const deposits = emptyDeposits();
+	for (const record of records) {
+		const c = generateContents(record),
+			plans = liveFields(record, c);
+		expect(new Set(plans.map((p) => p.id)).size).toBe(plans.length);
+		expect(plans.filter((p) => p.slot < 2)).toEqual(systemFields(record, c));
+		for (const p of plans) {
+			if (kinds.has(p.kind) && p.slot !== 87) continue;
+			kinds.add(p.kind);
+			const rocks = liveRocks(record, p);
+			expect(rocks.length).toBeGreaterThan(0);
+			deposits.rows[depositKey(record.index, p.id, rocks[0].slot)] = {
+				surface: 1,
+				at: 20,
+			};
+		}
+	}
+	for (const kind of ["ring-ice", "belt-site", "debris-sector"])
+		expect(kinds.has(kind)).toBe(true);
+	const saved = canonicalDeposits(deposits, seed, 0);
+	expect(parseDeposits(saved, seed, 0, 20)).toEqual(deposits);
+});
+test("one safe debris entry leads into a bounded moving window", () => {
+	for (const r of records) {
+		const s = makeSystem(r, 0);
+		const sectors = liveFields(r, s.contents).filter(
+			(p) => p.kind === "debris-sector",
+		);
+		if (!sectors.length) continue;
+		expect(sectors).toHaveLength(48);
+		const entries = fieldContactsAt(s, 0, []).filter((c) =>
+			sectors.some((p) => p.id === c.id),
+		);
+		expect(entries).toHaveLength(1);
+		for (const p of sectors) {
+			const centre = fieldCentre(p, 0);
+			const active = sectors.filter((q) => fieldInWindow(q, centre, 0, false));
+			expect(active).toContain(p);
+			expect(active.length).toBeLessThanOrEqual(11);
+			for (const rock of liveRocks(r, p)) {
+				expect(
+					length(sub(centre, entries[0].pos)) -
+						Math.abs(rock.anchor.z) -
+						rock.radiusKm -
+						rock.driftKm,
+				).toBeGreaterThan(50);
+			}
+		}
+		return;
+	}
+	throw Error("No debris in the galaxy");
+});
+
+test("ring ice and belt sites mount through 2500 km and release beyond 3000 km", () => {
+	const r = records[0];
+	const base = systemFields(r, generateContents(r))[0];
+	const at = fieldCentre(base, 0);
+	for (const kind of ["ring-ice", "belt-site"] as const) {
+		const plan = { ...base, kind };
+		for (const mounted of [false, true]) {
+			const edge = mounted ? 3000 : 2500;
+			expect(fieldInWindow(plan, add(at, v3(0, edge)), 0, mounted)).toBe(true);
+			expect(fieldInWindow(plan, add(at, v3(0, edge + 1)), 0, mounted)).toBe(
+				false,
+			);
+		}
+	}
+	expect(fieldInWindow(base, add(at, v3(1e6)), 0, false)).toBe(true);
+});
+
+test("the debris window includes its axial and radial bounds and releases with a 12 km buffer", () => {
+	const r = records[0];
+	const plan = {
+		...systemFields(r, generateContents(r))[0],
+		kind: "debris-sector" as const,
+		extentKm: 32,
+	};
+	const at = fieldCentre(plan, 0);
+	for (const mounted of [false, true]) {
+		const z = mounted ? 76 : 64,
+			x = mounted ? 84 : 72;
+		const inside = (x: number, z: number) =>
+			fieldInWindow(plan, add(at, v3(x, 0, z)), 0, mounted);
+		expect(inside(x, -z)).toBe(true);
+		expect(inside(x + 1, 0)).toBe(false);
+		expect(inside(0, -z - 1)).toBe(false);
+	}
+});
+
+test("specialized fields select the ice generator and lone giant instead of ordinary rubble", () => {
+	const seen = new Set<string>();
+	for (const r of records) {
+		for (const p of liveFields(r, generateContents(r))) {
+			if (p.kind === "ring-ice" && !seen.has(p.kind)) {
+				const rocks = liveRocks(r, p);
+				expect(rocks.length).toBeGreaterThan(1000);
+				expect(rocks.every((rock) => rock.driftKm === 0)).toBe(true);
+				seen.add(p.kind);
+			}
+			if (p.kind === "belt-site" && p.slot === 3) {
+				expect(liveRocks(r, p)).toHaveLength(1);
+				seen.add(p.kind);
+			}
+		}
+		if (seen.size === 2) return;
+	}
+	throw Error("missing site");
+});

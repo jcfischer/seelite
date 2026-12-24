@@ -1,42 +1,47 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
+	FIELD_SLOT,
 	fieldCentre,
 	fieldId,
-	FIELD_SLOT,
 	systemFields,
 } from "../src/asteroid-field";
+import { beltFields } from "../src/belt-field";
+import { fieldContactsAt } from "../src/field-contact";
 import {
 	canonicalFieldDiscoveries,
+	discoverableFields,
+	discoveryKey,
 	discoverFieldsWithin,
 	fieldIsKnown,
 	parseFieldDiscoveries,
 } from "../src/field-discovery";
 import { generateGalaxy, SYSTEMS_PER_GALAXY } from "../src/galaxy";
-import { generateContents, orbitNormal } from "../src/system";
-import { add, scale, length, sub, v3 } from "../src/vec3";
-import {
-	newWorld,
-	parseWorld,
-	serializeWorld,
-	discoverNearbyFields,
-} from "../src/world-state";
-import { fieldContactsAt } from "../src/field-contact";
-import { makeWorldAtSystem } from "../src/sim";
-import { parseSweepReadings, sweepSources } from "../src/system-sweep";
+import { fnv1a } from "../src/rng";
 import {
 	newCommanderRecord,
 	parseSave,
-	serializeSave,
 	SAVE_SCHEMA_VERSION,
+	serializeSave,
 } from "../src/save-envelope";
-import { fnv1a } from "../src/rng";
-import { readFileSync } from "node:fs";
 import {
-	SaveStore,
 	CommanderCatalog,
 	memorySaveBackend,
 	memorySlotLocks,
+	SaveStore,
 } from "../src/save-store";
+import { makeWorldAtSystem } from "../src/sim";
+import { generateContents, orbitNormal } from "../src/system";
+import { parseSweepReadings, sweepSources } from "../src/system-sweep";
+import { sweepRegionLabel, sweepRowLabel } from "../src/system-sweep-view";
+import { add, length, scale, sub, v3 } from "../src/vec3";
+import {
+	discoverNearbyFields,
+	recordBeltSweep,
+	newWorld,
+	parseWorld,
+	serializeWorld,
+} from "../src/world-state";
 
 const seed = 47;
 const legacyBytes = () =>
@@ -259,7 +264,7 @@ test("historical discovery and source survive a generator no longer populating t
 	]);
 	expect(loaded.commander.sweepReadings).toEqual([row]);
 	expect(
-		sweepSources(loaded.world, 0, absent.index).some((r) => r.kind === "field"),
+		sweepSources(loaded.world, 0, absent.index).some((r) => r.id === row.id),
 	).toBe(false);
 	expect(() =>
 		parseSweepReadings(
@@ -459,7 +464,8 @@ test("saved discoveries reject malformed, duplicate, charted and unknown identit
 		[`${SYSTEMS_PER_GALAXY}:${first.plan.id}`],
 		[`-1:${first.plan.id}`],
 		[`0${first.record.index}:${first.plan.id}`],
-		[firstKey, `${second.record.index}:field-02`],
+		[firstKey, `${second.record.index}:field-14`],
+		[firstKey, `${second.record.index}:field-002`],
 		Array(SYSTEMS_PER_GALAXY + 1).fill(firstKey),
 	]) {
 		expect(() => parseFieldDiscoveries(raw)).toThrow();
@@ -536,4 +542,85 @@ test("discovery refuses invalid geometry and radius instead of granting knowledg
 				radiusKm: 7,
 			}),
 		).toThrow();
+});
+
+test("one completed sweep charts one new belt contact, preserving regional rare provenance and discoveries on reload", () => {
+	const { record, contents } = rareSystems.find((s) => s.contents.belt)!;
+	const plans = beltFields(record, contents);
+	const { index } = record;
+	const sim = makeWorldAtSystem(seed, index);
+	let world = newWorld(seed);
+	const visible = () =>
+		fieldContactsAt(
+			sim.system,
+			world.gameTime,
+			world.galaxies[0].fieldDiscoveries,
+		).map((c) => c.id);
+	expect(visible()).not.toContain(plans[0].id);
+	world = discoverNearbyFields(world, {
+		record,
+		contents,
+		shipPos: fieldCentre(plans[2], 0),
+		gameTime: 0,
+	});
+	expect(visible()).toContain(plans[2].id);
+	for (const p of plans.filter((p) => p !== plans[2])) {
+		const before = world.galaxies[0].fieldDiscoveries;
+		const found = sweepSources(world, 0, index);
+		const rows = found.filter((r) => r.kind === "field");
+		expect(rows).toHaveLength(2);
+		const row = rows.find((r) => r.id.endsWith(":" + p.id))!;
+		expect(row.region).toEqual({ kind: "system-space" });
+		expect(sweepRowLabel(row)).toContain("Belt");
+		expect(sweepRegionLabel(row, seed)).toContain("Navigation");
+		expect(visible()).not.toContain(p.id);
+		const updated = recordBeltSweep(world, 0, index);
+		expect(world.galaxies[0].fieldDiscoveries).toBe(before);
+		expect(updated.galaxies[0].fieldDiscoveries).toHaveLength(
+			before.length + 1,
+		);
+		const commander = {
+			...newCommanderRecord("courier"),
+			sweepReadings: found,
+		};
+		world = parseSave(serializeSave({ world: updated, commander })).world;
+		expect(visible()).toContain(p.id);
+		expect(visible()).not.toContain("field-01");
+	}
+	expect(recordBeltSweep(world, 0, index)).toBe(world);
+	expect(
+		sweepSources(world, 0, index).filter((r) => r.kind === "field"),
+	).toHaveLength(1);
+	expect(world.galaxies[1].fieldDiscoveries).toEqual([]);
+	const empty = galaxy.systems.find((r) => !generateContents(r).belt)!;
+	expect(recordBeltSweep(world, 0, empty.index)).toBe(world);
+});
+
+test("discovery reuses only a matching record's candidate plans and excludes public contacts", () => {
+	const { record, contents } = rareSystems.find((s) => s.contents.belt)!;
+	const plans = discoverableFields(record, contents);
+	expect(plans.map((p) => p.id)).toEqual(
+		Array.from({ length: 13 }, (_, i) => fieldId(i + 1)),
+	);
+	expect(discoverableFields(record, contents)).toBe(plans);
+	const changed = { ...record, seed: record.seed + 1 };
+	const revised = discoverableFields(changed, contents);
+	expect(revised.find((p) => p.slot === 2)).not.toEqual(
+		plans.find((p) => p.slot === 2),
+	);
+	expect(discoverableFields(changed, contents)).toBe(revised);
+});
+
+test("the complete historical discovery set fits and an oversized set fails before item inspection", () => {
+	const rows = Array.from({ length: SYSTEMS_PER_GALAXY }, (_, i) =>
+		Array.from({ length: 13 }, (_, j) => discoveryKey(i, fieldId(j + 1))),
+	).flat();
+	expect(parseFieldDiscoveries(rows)).toEqual(rows);
+	rows.push(rows[0]);
+	Object.defineProperty(rows, 0, {
+		get() {
+			throw new Error("read an oversized set");
+		},
+	});
+	expect(() => parseFieldDiscoveries(rows)).toThrow("invalid field discovery");
 });

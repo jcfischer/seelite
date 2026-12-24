@@ -1,12 +1,13 @@
 import {
+	FIELD_SLOT,
+	type FieldPlan,
 	fieldCentre,
 	fieldId,
-	FIELD_SLOT,
-	systemFields,
-	type FieldPlan,
 } from "./asteroid-field";
+import { BELT_FIELD_IDS } from "./belt-field";
 import type { FieldKey } from "./deposit-state";
 import { SYSTEMS_PER_GALAXY, type SystemRecord } from "./galaxy";
+import { liveFields } from "./live-fields";
 import type { SystemContents } from "./system";
 import { add, dot, length, scale, sub, type Vec3 } from "./vec3";
 
@@ -24,7 +25,7 @@ export interface FieldDiscoveryInput extends FieldDiscoveryMotion {
 	previous?: FieldDiscoveryMotion;
 }
 
-const keyFor = (systemIndex: number, fieldId: string): FieldKey =>
+export const discoveryKey = (systemIndex: number, fieldId: string): FieldKey =>
 	`${systemIndex}:${fieldId}` as FieldKey;
 const compareKeys = (a: FieldKey, b: FieldKey): number => {
 	const [systemA, fieldA] = a.split(":");
@@ -42,8 +43,26 @@ export function fieldIsKnown(
 	plan: FieldPlan,
 ): boolean {
 	return (
-		plan.profile === "charted" || known.includes(keyFor(systemIndex, plan.id))
+		plan.profile === "charted" ||
+		known.includes(discoveryKey(systemIndex, plan.id))
 	);
+}
+
+const candidates = new WeakMap<
+	SystemContents,
+	{ record: SystemRecord; plans: FieldPlan[] }
+>();
+export function discoverableFields(
+	record: SystemRecord,
+	contents: SystemContents,
+): readonly FieldPlan[] {
+	const current = candidates.get(contents);
+	if (current?.record === record) return current.plans;
+	const plans = liveFields(record, contents).filter(
+		(p) => p.profile === "rare",
+	);
+	candidates.set(contents, { record, plans });
+	return plans;
 }
 
 /** Discover within the caller's radius; the production radius is FIELD_DISCOVERY_RADIUS_KM. */
@@ -90,14 +109,12 @@ export function discoverFieldsWithin(
 				: Math.max(0, Math.min(1, -dot(start, delta) / squared));
 		return length(add(start, scale(delta, t)));
 	};
-	const found = systemFields(record, contents)
+	const found = discoverableFields(record, contents)
 		.filter(
 			(plan) =>
-				plan.profile === "rare" &&
-				!fieldIsKnown(known, record.index, plan) &&
-				distance(plan) <= radiusKm,
+				!fieldIsKnown(known, record.index, plan) && distance(plan) <= radiusKm,
 		)
-		.map((plan) => keyFor(record.index, plan.id));
+		.map((plan) => discoveryKey(record.index, plan.id));
 	return found.length ? [...known, ...found].sort(compareKeys) : known;
 }
 
@@ -108,10 +125,14 @@ export function canonicalFieldDiscoveries(
 	return known.length ? [...known].sort(compareKeys) : undefined;
 }
 
+const stableSlots = new Set([fieldId(FIELD_SLOT.rare), ...BELT_FIELD_IDS]);
+export const discoverableId = (id: string) => stableSlots.has(id);
+
 /** Validate stable rare slots, retaining discoveries when a generator stops populating them. */
 export function parseFieldDiscoveries(raw: unknown): FieldDiscoveries {
 	if (raw === undefined) return [];
-	if (!Array.isArray(raw) || raw.length > SYSTEMS_PER_GALAXY) return fail();
+	if (!Array.isArray(raw) || raw.length > SYSTEMS_PER_GALAXY * stableSlots.size)
+		return fail();
 	const known: FieldKey[] = [];
 	const seen = new Set<string>();
 	for (const value of raw) {
@@ -120,11 +141,21 @@ export function parseFieldDiscoveries(raw: unknown): FieldDiscoveries {
 		if (!match) return fail();
 		if (
 			Number(match[1]) >= SYSTEMS_PER_GALAXY ||
-			`field-${match[2]}` !== fieldId(FIELD_SLOT.rare)
+			!discoverableId(`field-${match[2]}`)
 		)
 			return fail();
 		seen.add(value);
 		known.push(value as FieldKey);
 	}
 	return known.sort(compareKeys);
+}
+
+export function nextBeltSite(
+	record: SystemRecord,
+	contents: SystemContents,
+	known: FieldDiscoveries,
+) {
+	return discoverableFields(record, contents).find(
+		(p) => p.kind === "belt-site" && !fieldIsKnown(known, record.index, p),
+	);
 }

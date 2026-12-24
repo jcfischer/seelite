@@ -1,3 +1,4 @@
+import { debrisFields, debrisRocks } from "../src/debris-field";
 import { money } from "../src/exact-amount";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -373,4 +374,28 @@ describe("world deposit envelope", () => {
 		raw.world.galaxies[0].deposits.rows[key].surface = 2;
 		expect(() => parseSave(raw)).toThrow(/integrity/);
 	});
+});
+
+test("two adjacent debris sectors keep distinct pins and unknown field IDs are refused", () => {
+	const seed = 0x5ee11e;
+	const record = generateGalaxy(seed, 0).systems[2];
+	const state = emptyDeposits();
+	const sectors = debrisFields(record, generateContents(record)).slice(0, 2);
+	expect(sectors).toHaveLength(2);
+	for (const plan of sectors) {
+		for (const rock of debrisRocks(record, plan).slice(0, 2)) {
+			state.rows[depositKey(record.index, plan.id, rock.slot)] = {
+				surface: 1,
+				at: 0,
+			};
+		}
+	}
+	const saved = canonicalDeposits(state, seed, 0)!;
+	expect(Object.keys(saved.fingerprints)).toEqual(["2:field-40", "2:field-41"]);
+	expect(new Set(Object.values(saved.fingerprints)).size).toBe(2);
+	expect(parseDeposits(saved, seed, 0, 1)).toEqual(state);
+	state.rows[depositKey(record.index, "field-99", 0)] = { surface: 1, at: 0 };
+	expect(() => canonicalDeposits(state, seed, 0)).toThrow(
+		"not a generated rock",
+	);
 });
