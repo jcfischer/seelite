@@ -102,3 +102,40 @@ test("a ship can fly through a gap between spokes but strikes the adjacent lit t
 	expect(pass(0.85).impacts).toHaveLength(0);
 	expect(pass(1.4).impacts.length).toBeGreaterThan(0);
 });
+
+test("the mast is capped at both ends, the hazard bands sit on their cargo pods, both rim rails carry lights", () => {
+	const [mast, ...sides] = gantryParts;
+	expect(mast.finish).toBe("steel");
+	for (const part of gantryParts) {
+		expect(part.kind).toBe("box");
+		expect(part.half).toHaveLength(3);
+	}
+	for (const sign of [-1, 1]) {
+		const side = sides.filter((p) => Math.sign(p.centre.y) === sign);
+		const pod = side.filter((p) => p.finish === "cargo");
+		const band = side.filter((p) => p.finish === "hazard");
+		expect(pod).toHaveLength(1);
+		expect(band).toHaveLength(1);
+		expect(band[0].centre).toEqual(pod[0].centre);
+		expect(Math.abs(pod[0].centre.y) + pod[0].half[1]).toBeLessThan(
+			mast.half[1],
+		);
+		const lamps = side.filter((p) => p.finish === "lamp");
+		expect(lamps).toHaveLength(25);
+		const cap = lamps.find((p) => p.centre.x === 0 && p.centre.z === 0)!;
+		expect(Math.abs(cap.centre.y) - cap.half[1]).toBeCloseTo(mast.half[1], 8);
+		const rails = side.filter((p) => p.finish === "steel");
+		expect(rails).toHaveLength(24);
+		for (const rail of rails) {
+			expect(Math.abs(rail.centre.y) + rail.half[1]).toBeCloseTo(0.27, 8);
+			expect(
+				lamps.some(
+					(p) =>
+						p.centre.y === rail.centre.y &&
+						p.axes[0].x === rail.axes[0].x &&
+						p.axes[0].z === rail.axes[0].z,
+				),
+			).toBe(true);
+		}
+	}
+});
