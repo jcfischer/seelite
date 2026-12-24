@@ -256,6 +256,37 @@ describe("a pursuit's step on the Board", () => {
 		expect(here.requests).toEqual(journal);
 	});
 
+	test("can still be taken from a copy kept for later once it has gone, as an ordinary job (owner decision, 2026-12-25)", () => {
+		const { board, read } = visit(dock);
+		const { offers, questionByOfferId } = read();
+		const { id, requester } = step(offers, questionByOfferId)!;
+		const press = (
+			requests: RequestsState,
+			posted: JobOffer[],
+			action: string,
+			arcStepFor?: string,
+		) =>
+			requestAction(requests, posted, action, id, {
+				now: DOCKED_AT_S + 60,
+				docked: requester,
+				cargo: {},
+				holdRoomT: HOLD_T,
+				standing: "clean",
+				equipment: [],
+				arcStepFor,
+			});
+		const kept = press(dock.requests, offers, "retain").state;
+		const facts = factsAt(dock, { ...filledBySale(dock), requests: kept });
+		const pressed = board.pressed(facts, id);
+		expect(pressed).toEqual({ offer: null, arcId: undefined });
+		const posted = board.read(facts).offers;
+		const taken = press(kept, posted, "accept", pressed.arcId);
+		expect(taken.ok).toBe(true);
+		expect(taken.state.byId[id].status).toBe("accepted");
+		expect(taken.state.arcsById).toEqual(dock.requests.arcsById);
+		expect(press(dock.requests, posted, "accept").ok).toBe(false);
+	});
+
 	const settledHere = () => {
 		const [terms] = visit(dock).read().offers;
 		return {
