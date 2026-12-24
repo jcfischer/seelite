@@ -41,11 +41,7 @@ export const custodyMassAboard = (
 export const occupiedRescueBerths = (world?: WorldState): string[] =>
 	(world?.galaxies ?? [])
 		.flatMap((g) => g.missingShipments)
-		.flatMap((r) =>
-			r.items.pod.state === "held" && r.items.pod.berth
-				? [r.items.pod.berth]
-				: [],
-		);
+		.flatMap((r) => (r.items.pod.berth ? [r.items.pod.berth] : []));
 
 export const shipmentHeldTonnes = (world?: WorldState) =>
 	shipmentHeldItems(world).reduce((sum, i) => sum + i.tonnes, 0);

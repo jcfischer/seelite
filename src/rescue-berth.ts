@@ -30,11 +30,7 @@ export function reconcileRescueBerths(
 			missingShipments: g.missingShipments.map((r) => {
 				const slot = r.items.pod.berth;
 				if (!slot) return r;
-				if (
-					r.items.pod.state === "held" &&
-					loadout[slot]?.module === "rescue-berth" &&
-					!used.has(slot)
-				) {
+				if (loadout[slot]?.module === "rescue-berth" && !used.has(slot)) {
 					used.add(slot);
 					return r;
 				}

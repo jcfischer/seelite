@@ -7,6 +7,9 @@ export async function probeRescueBerth(browser, origin, check) {
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 	});
+	page.on("pageerror", (error) =>
+		console.log(`rescue fixture browser error: ${error}`),
+	);
 	const t = tally();
 	t.watchShaders(page, "rescue-berth");
 	await installViewPlacement(page);
@@ -38,7 +41,19 @@ export async function probeRescueBerth(browser, origin, check) {
 		);
 	});
 	await page.goto(gameUrl(origin));
-	await bootedGame(page);
+	try {
+		await bootedGame(page);
+	} catch (error) {
+		console.log(
+			await page.evaluate(() => ({
+				game: !!window.__seelite,
+				frames: window.__seelite?.frames,
+				fault: window.__seelite?.saveFault,
+				text: document.body.innerText.slice(-1500),
+			})),
+		);
+		throw error;
+	}
 	await page.evaluate(() => {
 		const g = window.__seelite;
 		cancelAnimationFrame(g.animationFrame);

@@ -1,9 +1,12 @@
+import { outfittingBody } from "../src/outfitting-view";
+import { refusalSentence } from "../src/station-console";
 import { expect, test } from "bun:test";
 import { holdSummary } from "../src/hold";
 import { handOverEnvelope } from "../src/holdings";
 import { makeModule } from "../src/loadout";
 import {
 	type ShipmentStep,
+	shipmentTransferRefusal,
 	shipmentHandoffs,
 } from "../src/missing-shipment-handoff";
 import { custodyMassAboard } from "../src/missing-shipment-hold";
@@ -17,8 +20,9 @@ import {
 import { identifyMissingShipment } from "../src/world-state";
 import { incident } from "./helpers/shipment-incident";
 
+const rescueIncident = incident(47, 2);
 const fixture = () => {
-	const f = incident(47, 2);
+	const f = rescueIncident;
 	const id = memoryIncidentId(f.lost.galaxies[0].missingShipments[0]);
 	const world = structuredClone(
 		identifyMissingShipment(f.lost, 0, id, f.due + 60, "visual"),
@@ -99,7 +103,7 @@ import { marketStationOf } from "../src/market";
 import { occupiedRescueBerths } from "../src/missing-shipment-hold";
 import { restoreMissingShipmentCustody } from "../src/missing-shipment-state";
 import { moduleGate, moduleStock } from "../src/module-stock";
-import { outfittingScreen } from "../src/outfitting";
+import { moduleLabel, outfittingScreen } from "../src/outfitting";
 import { reconcileRescueBerths } from "../src/rescue-berth";
 import {
 	type StationCommerceInput,
@@ -139,7 +143,16 @@ test("catalogue and zero-rung stock buy through normal utility fitting controls"
 	expect(moduleStock(i).filter((r) => r.kind === "rescue-berth")).toHaveLength(
 		1,
 	);
-	expect(moduleGate(berth).rung).toBe(0);
+	expect(moduleGate(berth)).toEqual({ ladder: "trade", rung: 0 });
+	expect(moduleRow(berth).massT).toBe(
+		moduleRow(makeModule("cargo-scoop", 1)).massT,
+	);
+	expect(moduleRow(berth).output).toEqual({ rescueSeats: 1 });
+	expect(moduleRow(berth).drawPerS).toBe(0);
+	expect(moduleLabel(berth)).toBe("Rescue berth · 1E");
+	const preview = outfittingScreen(i, "u1", "stock:rescue-berth/1/E");
+	expect(preview.before.rescueSeats).toBe(0);
+	expect(preview.after?.rescueSeats).toBe(1);
 	const fitted = transactAtStation({
 		...i,
 		action: { type: "buy-module", slot: "u1", module: berth },
@@ -168,6 +181,13 @@ test("occupied removal, replacement, cargo sale and hull exchange refuse, with v
 	const i = commerce(moved);
 	expect(transactAtStation(i).reason).toBe("berth-occupied");
 	const screen = outfittingScreen(i, "u1");
+	expect(screen.before.rescueSeats).toBe(1);
+	const html = outfittingBody(screen, hold(moved), { ly: 1, capacityLy: 7 });
+	expect(html).toContain("BERTH OCCUPIED");
+	expect(html).toContain("REPLACE ONLY");
+	expect(refusalSentence("berth-occupied", hold(moved))).toBe(
+		"Rescue berth occupied: transfer the survivor before changing this fitting or hull.",
+	);
 	expect(screen.slots.find((s) => s.key === "u1")?.removeReason).toBe(
 		"berth-occupied",
 	);
@@ -287,4 +307,139 @@ test("failed transfer is unchanged; committed berth occupancy and landing surviv
 			port,
 		}),
 	).toEqual(live);
+});
+
+test("Journal transfer labels and every refusal describe the occupied place", () => {
+	const { e, id, port } = fixture();
+	const pilot = {
+		freeT: 1,
+		jumpRangeLy: 7,
+		loadout: e.commander.state.loadout,
+	};
+	const transfer = (item: ShipmentStep) => ({
+		galaxy: 0,
+		incidentId: id,
+		item,
+		port: null,
+	});
+	const why = (
+		s: SaveEnvelope,
+		item: ShipmentStep,
+		p: typeof pilot | undefined = pilot,
+	) => shipmentTransferRefusal(s.world, transfer(item), s.world.gameTime, p);
+	expect(why(e, "berth-board")).toBeNull();
+	expect(why(e, "berth-pod")).toBe("Survivor already in a sealed pod.");
+	expect(
+		shipmentTransferRefusal(
+			e.world,
+			{ ...transfer("berth-board"), incidentId: "absent" },
+			e.world.gameTime,
+			pilot,
+		),
+	).toBe("No survivor is aboard.");
+	expect(
+		shipmentTransferRefusal(e.world, transfer("berth-board"), e.world.gameTime),
+	).toBe("No free rescue berth fitted.");
+	expect(
+		shipmentTransferRefusal(e.world, transfer("pod"), e.world.gameTime, pilot),
+	).toBe("Dock at a station to hand this over.");
+	const offered = shipmentHandoffs(e.world, null, e.world.gameTime, pilot)[0];
+	expect(offered.actions.map((a) => a.label)).toEqual([
+		"Transfer to rescue berth",
+	]);
+	expect(shipmentHandoffs(e.world, null, e.world.gameTime)[0].actions).toEqual(
+		[],
+	);
+	const moved = handOverEnvelope(e, { ...transfer("berth-board"), port });
+	expect(why(moved, "berth-board")).toBe("Survivor already in a berth.");
+	expect(why(moved, "berth-pod")).toBeNull();
+	expect(
+		shipmentTransferRefusal(
+			moved.world,
+			transfer("berth-pod"),
+			moved.world.gameTime,
+		),
+	).toBe("Hold full: sealed pod needs 1 t.");
+	expect(why(moved, "berth-pod", { ...pilot, freeT: 0 })).toBe(
+		"Hold full: sealed pod needs 1 t.",
+	);
+	const aboard = shipmentHandoffs(
+		moved.world,
+		null,
+		moved.world.gameTime,
+		pilot,
+	)[0];
+	expect(aboard.actions.map((a) => a.label)).toEqual(["Return to sealed pod"]);
+	expect(aboard.lines.join()).toContain("aboard in a rescue berth");
+	const landed = handOverEnvelope(moved, { ...transfer("pod"), port });
+	expect(why(landed, "berth-board")).toBe("No survivor is aboard.");
+});
+
+test("the berth frees only the survivor's cargo tonne, and legacy absent custody has zero mass", () => {
+	const { e, id, port } = fixture();
+	e.world.galaxies[0].missingShipments[0].items.cargo.state = "held";
+	expect(hold(e).usedT).toBe(2);
+	expect(custodyMassAboard(e.commander.requests, e.world)).toBe(2);
+	const moved = handOverEnvelope(e, {
+		galaxy: 0,
+		incidentId: id,
+		item: "berth-board",
+		port,
+	});
+	expect(hold(moved).usedT).toBe(1);
+	expect(custodyMassAboard(moved.commander.requests, moved.world)).toBe(2);
+	expect(hold(moved).lines.map((l) => l.goodName)).toEqual(
+		expect.arrayContaining([
+			`Claimed Machinery`,
+			`Rescue berth — ${e.world.galaxies[0].missingShipments[0].items.pod.name}`,
+		]),
+	);
+	expect(custodyMassAboard(e.commander.requests, undefined)).toBe(0);
+	expect(occupiedRescueBerths(undefined)).toEqual([]);
+});
+
+test("a malformed occupancy field refuses its save", () => {
+	const { e } = fixture();
+	e.world.galaxies[0].missingShipments[0].items.pod.berth = "";
+	expect(() => reload(e)).toThrow("missing shipment");
+	e.world.galaxies[0].missingShipments[0].items.pod.berth = "u1";
+	e.world.galaxies[0].missingShipments[0].items.pod.state = "wreck";
+	expect(() => reload(e)).toThrow("missing shipment");
+});
+
+test("two real incidents restored into one berth keep one occupant and preserve the other pod", () => {
+	const { e, id, port } = fixture();
+	const moved = handOverEnvelope(e, {
+		galaxy: 0,
+		incidentId: id,
+		item: "berth-board",
+		port,
+	});
+	const second = incident(47, 4);
+	const row = structuredClone(second.lost.galaxies[0].missingShipments[0]);
+	row.identifiedAtS = row.binding.lossAtS;
+	row.observations = [{ source: "visual", atS: row.binding.lossAtS }];
+	row.items.pod.state = "held";
+	row.items.pod.berth = "u1";
+	moved.world.galaxies[0].missingShipments.push(row);
+	moved.world.gameTime = Math.max(moved.world.gameTime, second.lost.gameTime);
+	const loaded = reload(moved);
+	expect(occupiedRescueBerths(loaded.world)).toEqual(["u1"]);
+	expect(hold(loaded).usedT).toBe(1);
+	expect(custodyMassAboard(loaded.commander.requests, loaded.world)).toBe(2);
+	expect(loaded.world.galaxies[0].missingShipments[1].items.pod.name).toBe(
+		row.items.pod.name,
+	);
+	expect(
+		loaded.world.galaxies[0].missingShipments[1].items.pod.berth,
+	).toBeUndefined();
+	const secondId = memoryIncidentId(row);
+	expect(
+		shipmentTransferRefusal(
+			loaded.world,
+			{ galaxy: 0, incidentId: secondId, item: "berth-board", port: null },
+			loaded.world.gameTime,
+			{ freeT: 1, jumpRangeLy: 7, loadout: loaded.commander.state.loadout },
+		),
+	).toBe("No free rescue berth fitted.");
 });

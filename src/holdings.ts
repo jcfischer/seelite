@@ -587,7 +587,11 @@ function handOver(
 	const signals = {
 		...QUIET,
 		message: isPassageStep(transfer.item)
-			? passageMessage(moved, { ...transfer, item: transfer.item })
+			? passageMessage(moved, {
+					...transfer,
+					item: transfer.item,
+					port: transfer.port!,
+				})
 			: "Handover saved. The report records the outcome.",
 		readied: true,
 	};

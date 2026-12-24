@@ -43,7 +43,7 @@ export interface ShipmentTransfer {
 	galaxy: number;
 	incidentId: string;
 	item: ShipmentStep;
-	port: ShipmentPort;
+	port: ShipmentPort | null;
 }
 
 export interface ShipmentHandoffAction {
@@ -85,6 +85,7 @@ export function shipmentTransferRefusal(
 			? null
 			: "Hold full: sealed pod needs 1 t.";
 	}
+	if (!port) return "Dock at a station to hand this over.";
 	if (isPassageStep(item))
 		return passageRefusal(world, { galaxy, incidentId, item, port }, at, pilot);
 	const row = findShipment(world.galaxies[galaxy], incidentId);
@@ -261,7 +262,8 @@ export function shipmentHandedOver(
 	pilot?: PassagePilot,
 ): WorldState {
 	if (shipmentTransferRefusal(world, transfer, at, pilot)) return world;
-	const { galaxy, incidentId, item, port } = transfer;
+	const { galaxy, incidentId, item } = transfer;
+	const port = transfer.port!;
 	if (isPassageStep(item))
 		return passageTaken(world, { galaxy, incidentId, item, port }, at);
 	const row = findShipment(world.galaxies[galaxy], incidentId)!;
@@ -396,12 +398,7 @@ export function shipmentHandoffs(
 										galaxy,
 										incidentId,
 										item,
-										port: port ?? {
-											galaxy,
-											system: b.system,
-											stationId: "",
-											hostile: false,
-										},
+										port,
 									},
 									at,
 									pilot,

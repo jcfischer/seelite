@@ -21212,12 +21212,7 @@ class Game {
 		}
 		if (action.startsWith("handoff-")) {
 			const item = action.slice("handoff-".length) as ShipmentStep;
-			const port = this.shipmentPort() ?? {
-				galaxy: this.commanderRecord().galaxyIndex,
-				system: this.world.system.record.index,
-				stationId: "",
-				hostile: false,
-			};
+			const port = this.shipmentPort();
 			const offered = shipmentHandoffs(
 				this.commerceWorld,
 				this.shipmentPort(),
