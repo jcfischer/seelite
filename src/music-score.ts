@@ -104,16 +104,19 @@ export interface TempoPoint {
  *   clock, so a bell darkens while it rings. 0, the default, keeps the index
  *   on the amplitude envelope.
  * - `feedback` — FM only: the modulator fed back into itself, in radians.
+ *   FM reads `detune` too: above 0, a carrier a side, that far apart.
  * - `unison` — analog, drone: oscillators per note, 1..8.
  * - `detune` — analog, drone: how far they spread in pitch, semitones.
  * - `drift` — analog, drone: how often, per second, each takes a new small
  *   random detune, glided into: the analog wander.
- * - `spread` — analog, drone: how wide across the field they sit, `0`..`1`.
+ * - `spread` — analog, drone, moog: how wide across the field they sit, `0`..`1`.
  * - `envAmount`, `envDecayS` — analog, acid: the filter envelope, in octaves
  *   above `cutoffHz` at its peak, and its 60 dB fall.
  * - `resonance` — analog, acid, noise: the filter's peak at its cutoff, `0`..`1`.
- * - `drive` — acid: saturation, `0`..`1`. Strings: the same after the
- *   lowpass, its level kept — the grit (#547 D16).
+ * - `drive` — acid: saturation, `0`..`1`. Strings, analog: the same after
+ *   the lowpass, its level kept — the grit (#547 D16).
+ * - `sub` — analog, acid: a sine under the note after its filter, an octave
+ *   down, or on the note where that octave is too low for a speaker.
  * - `glideS` — acid: a note that overlaps the next slides to it, on this
  *   time constant, without a new attack. Strings, brass: the same, and it is
  *   what makes a part **legato** — 0, the default, bows every note anew.
@@ -187,6 +190,7 @@ export interface PartSpec {
 	readonly echo?: number;
 	readonly phaser?: number;
 	readonly phaserS?: number;
+	readonly sub?: number;
 	/** Strings, brass, flute: the vibrato's rate, when it starts into a note,
 	 *  and how long it takes to reach its depth (#547 D15). */
 	readonly vibratoHz?: number;

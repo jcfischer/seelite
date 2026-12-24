@@ -817,8 +817,8 @@ describe("stereo and the space (#560, after #548's first listening)", () => {
 			}
 		}
 		expect(before).toBeGreaterThan(0.001);
-		// Still fading: never louder than it was just before b started.
-		expect(after).toBeLessThanOrEqual(before);
+		// Still fading: the room's drift moves a tail by ~1 %; back at full is +43 %.
+		expect(after).toBeLessThan(1.05 * before);
 		// And once the fade has run, silence until b plays.
 		expect(past).toBe(0);
 	});

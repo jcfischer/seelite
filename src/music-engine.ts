@@ -18,6 +18,8 @@
  * when a `port` message arrives, between two calls to `process()`; `render`
  * is `process()`.
  */
+
+import { Finish } from "./music-finish";
 import {
 	MUSIC_SONG_SLOTS,
 	MUSIC_VOICE_CAP,
@@ -137,6 +139,7 @@ interface Room {
 
 export class MusicEngine implements NoteSink, VoiceGain {
 	private readonly bank: VoiceBank;
+	private readonly finish: Finish;
 	private readonly countOnly: boolean;
 	private readonly slots: (Slot | null)[] = new Array(MUSIC_SONG_SLOTS).fill(
 		null,
@@ -187,6 +190,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 		mode: RenderMode = {},
 	) {
 		this.bank = new VoiceBank(cap, sampleRate, mode);
+		this.finish = new Finish(sampleRate);
 		this.countOnly = mode.countOnly ?? false;
 	}
 
@@ -334,7 +338,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 
 	/** One block of at most `BLOCK` frames, written to `out` (and `outR`)
 	 *  from `off`. Notes first, so a note due inside the block joins it on its
-	 *  frame; then the voices, dry and sent; then the room.
+	 *  frame; then the voices, dry and sent; then the room; then the finish.
 	 *
 	 *  **A whole block takes no view** (sage round 8): it renders into the
 	 *  engine's own buffers as they are, and writes `out` by index. Only a
@@ -413,6 +417,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 				R[k] += wetR[k] * gk;
 			}
 		}
+		this.finish.process(L, R);
 		for (let k = 0; k < n; k++) {
 			if (outR) {
 				out[off + k] = L[k];

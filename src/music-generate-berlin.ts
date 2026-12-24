@@ -150,7 +150,8 @@ function berlinParts(bpm: number): Record<string, PartSpec> {
 		choir: {
 			voice: "analog",
 			level: 0.2,
-			unison: 4,
+			unison: 7,
+			drive: 0.1,
 			detune: 0.15,
 			spread: 1,
 			attackS: 1.5,
@@ -166,9 +167,10 @@ function berlinParts(bpm: number): Record<string, PartSpec> {
 		seq: {
 			voice: "analog",
 			level: 0.3,
-			unison: 2,
+			unison: 3,
+			drive: 0.12,
 			detune: 0.06,
-			spread: 0.5,
+			spread: 0.8,
 			attackS: 0.003,
 			decayS: 0.22,
 			sustain: 0,
@@ -195,7 +197,9 @@ function berlinParts(bpm: number): Record<string, PartSpec> {
 		pulse: {
 			voice: "analog",
 			level: 0.3,
-			unison: 2,
+			unison: 3,
+			sub: 0.25,
+			drive: 0.12,
 			detune: 0.04,
 			spread: 0.2,
 			attackS: 0.004,
@@ -213,7 +217,8 @@ function berlinParts(bpm: number): Record<string, PartSpec> {
 		synlead: {
 			voice: "analog",
 			level: 0.2,
-			unison: 2,
+			unison: 4,
+			drive: 0.15,
 			detune: 0.07,
 			attackS: 0.03,
 			decayS: 0.8,
