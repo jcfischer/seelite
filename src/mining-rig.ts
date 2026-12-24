@@ -391,6 +391,10 @@ export class MiningRig {
 		};
 	}
 
+	triggered(f: Pick<DrillStepFacts, "armed" | "triggerHeld">): boolean {
+		return f.armed && this.drill.extension >= 1 && f.triggerHeld;
+	}
+
 	toggleHold(f: DrillFacts): void {
 		const { drill } = this;
 		if (drill.held) {
@@ -410,24 +414,27 @@ export class MiningRig {
 			nose: rockLocalVector(ref, p.nose, now),
 			up: rockLocalVector(ref, p.up, now),
 		});
+		const from = local({ pos: ship.pos, nose: f.nose, up: f.up });
+		const seat = this.seatOn(ref, f);
 		drill.held = {
 			rockId: ref.id,
-			from: local({ pos: ship.pos, nose: f.nose, up: f.up }),
-			to: local(this.seatOn(ref, f)),
+			from,
+			to: seat ? local(seat) : from,
 			at: now,
 		};
-		this.say("STRUTS ANCHORING · DRAWING IN");
+		this.say(
+			seat ? "STRUTS ANCHORING · DRAWING IN" : "STRUTS ANCHORED · HOLDING",
+		);
 	}
 
-	private seatOn(ref: RockRef, f: DrillFacts): LocalPose {
+	private seatOn(ref: RockRef, f: DrillFacts): LocalPose | null {
 		const face = this.faceAt(f, 1);
 		const target = this.targets([ref], f.now);
-		const ahead = beamHit(face, f.nose, target, ANCHOR.reachKm * 2);
 		const inward = sub(ref.pos, face);
-		const { point, normal } =
-			ahead ??
-			beamHit(face, normalizeOr(inward, f.nose), target, length(inward))!;
-		return seatPose(point, normal, f.up, f.cutter);
+		const hit =
+			beamHit(face, f.nose, target, ANCHOR.reachKm * 2) ??
+			beamHit(face, normalizeOr(inward, f.nose), target, length(inward));
+		return hit ? seatPose(hit.point, hit.normal, f.up, f.cutter) : null;
 	}
 
 	private letGo(): void {
@@ -533,7 +540,7 @@ export class MiningRig {
 		const name = oreCargoName(family, grade);
 		const deep = contact.deposit === "deep";
 		const { tonnes, waste, stop, deposit } = this.extract(dt, f, ref, deep);
-		drill.stop = f.armed && f.triggerHeld ? stop : null;
+		drill.stop = this.triggered(f) ? stop : null;
 		if (tonnes > 0) {
 			drill.delivered += tonnes;
 			this.say(
@@ -756,7 +763,7 @@ export class MiningRig {
 		const { held, extension, grip, feet, anchorWhy } = this.drill;
 		if (held) {
 			const s = (now - held.at) / ANCHOR.seatS;
-			return s < 1
+			return held.from !== held.to && s < 1
 				? `STRUTS DRAWING IN ${Math.round(s * 100)}%`
 				: "ANCHORED · PRESS 4 TO RELEASE";
 		}

@@ -9868,6 +9868,13 @@ class Game {
 		);
 	}
 
+	private drillTriggerHeld(): boolean {
+		return this.miningRig.triggered({
+			armed: this.drillArmed(),
+			triggerHeld: this.triggerHeld(),
+		});
+	}
+
 	rockTargets(near: readonly RockRef[]) {
 		return rockBeamTargets(near, this.world.gameTime, ROCK_ASSETS.heightfields);
 	}
@@ -17387,9 +17394,7 @@ class Game {
 		const powered = stepCondition(
 			this.condition,
 			dt,
-			drilling
-				? this.drill.extension >= 1 && this.triggerHeld()
-				: this.laserTriggerHeld(),
+			drilling ? this.drillTriggerHeld() : this.laserTriggerHeld(),
 			drilling
 				? DRILL_RATES
 				: groupLaserRates(this.commander.loadout, armedGroup),

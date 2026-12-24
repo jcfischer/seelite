@@ -20,6 +20,7 @@ import { shipMuzzlesKm } from "../src/ship-mesh";
 import {
 	add,
 	cross,
+	length,
 	normalizeOr,
 	scale,
 	sub,
@@ -475,6 +476,27 @@ describe("struts", () => {
 		expect(b.rig.drill.anchorWhy).toBe("OK");
 	});
 
+	test("with no surface to seat on, the struts hold the ship where it is", () => {
+		const point = { ...SMALL, slot: 9005, radiusKm: 0 };
+		const b = deployed(bench([point]));
+		const { pos, vel } = rockPose(plan, point, b.state.now);
+		b.run.place({
+			pos: add(pos, v3(0.01, 0.02, 0.1)),
+			vel,
+			nose: v3(0, 0, -1),
+			up: v3(0, 1, 0),
+		});
+		b.rig.drill.anchorWhy = "OK";
+		b.rig.drill.holdRockId = rockTargetId(plan, point.slot);
+		b.run.key4();
+		expect(b.rig.notice.text).toBe("STRUTS ANCHORED · HOLDING");
+		expect(b.rig.line(b.drillFacts(), false).readout).toBe(
+			"ANCHORED · PRESS 4 TO RELEASE",
+		);
+		const pose = b.rig.holdPose(b.drillFacts());
+		expect(length(sub(pose?.pos ?? v3(), b.ship.pos))).toBeLessThan(1e-6);
+	});
+
 	test("the draw-in ends when its time is up", () => {
 		const b = deployed(bench());
 		const at = b.state.now;
@@ -485,6 +507,16 @@ describe("struts", () => {
 		expect(readout(at + ANCHOR.seatS / 2)).toBe("STRUTS DRAWING IN 50%");
 		expect(readout(at + ANCHOR.seatS)).toBe("ANCHORED · PRESS 4 TO RELEASE");
 	});
+});
+
+test("the drill's trigger counts only armed, fully out and held", () => {
+	const { rig } = bench();
+	rig.drill.extension = 1;
+	expect(rig.triggered({ armed: true, triggerHeld: true })).toBe(true);
+	expect(rig.triggered({ armed: false, triggerHeld: true })).toBe(false);
+	expect(rig.triggered({ armed: true, triggerHeld: false })).toBe(false);
+	rig.drill.extension = 0.99;
+	expect(rig.triggered({ armed: true, triggerHeld: true })).toBe(false);
 });
 
 describe("cutting", () => {
