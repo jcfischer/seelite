@@ -153,7 +153,9 @@ describe("its row leaves the other catalogue rows and the station stock as they 
 
 	test("catalogue rows and station stock are the ones from before it", () => {
 		const others = <T extends { kind: string }>(rows: readonly T[]) =>
-			rows.filter((r) => r.kind !== "long-range-tank");
+			rows.filter(
+				(r) => r.kind !== "long-range-tank" && r.kind !== "rescue-berth",
+			);
 		expect(hash(others(moduleRows()))).toBe(3705337498);
 		const shelves = (["trade", "refinery", "shipyard"] as const).flatMap(
 			(type) =>

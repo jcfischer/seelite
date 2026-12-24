@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-24",
+		text: "Fit a rescue berth and transfer a survivor out of their sealed pod to free a tonne of cargo space.",
+		node: 1445,
+	},
+	{
+		date: "2026-12-24",
 		text: "Mine ore in a gas giant’s icy rings, scan for distant asteroids in a stellar belt or fly through 768 km of lunar debris.",
 		node: 1600,
 	},

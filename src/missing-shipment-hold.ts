@@ -1,5 +1,5 @@
-import { entrustedTonnesAboard, type RequestsState } from "./requests";
 import type { MissingShipmentRow } from "./missing-shipment-state";
+import { entrustedTonnesAboard, type RequestsState } from "./requests";
 import type { WorldState } from "./world-state";
 
 /** Custody stays on the incident; these are projections, never a second inventory. */
@@ -12,7 +12,10 @@ export function shipmentHeldItems(world?: WorldState) {
 				(key) => r.items[key].state === "held",
 			).map((key) => ({
 				label: shipmentItemLabel(r, key),
-				tonnes: SHIPMENT_ITEM_TONNES[key] as number,
+				tonnes:
+					key === "pod" && r.items.pod.berth
+						? 0
+						: (SHIPMENT_ITEM_TONNES[key] as number),
 			}));
 			if (pendingPassage(r))
 				items.push({
@@ -29,6 +32,17 @@ export const pendingPassage = (row: MissingShipmentRow) =>
 		(p) => p.kind === "passage" && p.status === "pending",
 	);
 
+export const custodyMassAboard = (
+	requests: RequestsState,
+	world?: WorldState,
+): number =>
+	custodyTonnesAboard(requests, world) + occupiedRescueBerths(world).length;
+
+export const occupiedRescueBerths = (world?: WorldState): string[] =>
+	(world?.galaxies ?? [])
+		.flatMap((g) => g.missingShipments)
+		.flatMap((r) => (r.items.pod.berth ? [r.items.pod.berth] : []));
+
 export const shipmentHeldTonnes = (world?: WorldState) =>
 	shipmentHeldItems(world).reduce((sum, i) => sum + i.tonnes, 0);
 
@@ -39,6 +53,8 @@ export function shipmentItemLabel(
 	row: MissingShipmentRow,
 	key: (typeof SHIPMENT_ITEM_KEYS)[number],
 ): string {
+	if (key === "pod" && row.items.pod.berth)
+		return `Rescue berth — ${row.items.pod.name}`;
 	if (key === "pod") return `Sealed survivor pod — ${row.items.pod.name}`;
 	if (key === "cargo") return `Claimed ${row.binding.good}`;
 	return `Flight recorder — loss ${row.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`;

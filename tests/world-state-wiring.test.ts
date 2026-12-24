@@ -636,6 +636,7 @@ describe("the Game's world writes", () => {
 		const holdingsWriters = [
 			...WRITERS,
 			"restoreMissingShipmentCustody",
+			"reconcileRescueBerths",
 			"shipmentHandedOver",
 		];
 		// The other half of the `next.world;` exemption above: `Game`

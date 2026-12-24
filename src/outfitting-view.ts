@@ -1,9 +1,15 @@
-import { isFittingFamily } from "./fitting-families";
 import { escapeHtml as esc } from "./escape-html";
-import { fitDeltas, moduleLabel, type OutfittingScreen } from "./outfitting";
-import { refusalSentence, type RefusalHold } from "./station-console";
+import { isFittingFamily } from "./fitting-families";
 import { EQUIPMENT, FUEL_CR_PER_LY } from "./market";
 import type { ModuleRow } from "./module-catalog";
+import { fitDeltas, moduleLabel, type OutfittingScreen } from "./outfitting";
+import { type RefusalHold, refusalSentence } from "./station-console";
+
+const removalLabel = (reason: string | null): string => {
+	if (reason === "core-required") return "REPLACE ONLY";
+	if (reason === "berth-occupied") return "BERTH OCCUPIED";
+	return "HOLD FULL";
+};
 
 const action = (type: string, name: string, label: string) =>
 	`<button type="button" class="lc-station-action" data-live-station-action="${type}" data-live-station-name="${esc(name)}">${label}</button>`;
@@ -28,7 +34,7 @@ export function outfittingBody(
 				row,
 			) => `<div class="lc-outfit-slot" data-live-slot="${row.key}" data-selected="${s.slot === row.key}">
 		<button type="button" class="lc-outfit-pick" data-outfit-slot="${row.key}" aria-pressed="${s.slot === row.key}"><small>${esc(row.kind.toUpperCase())} ${row.size} · ${esc(row.key.toUpperCase())}</small><b>${row.module ? esc(moduleLabel(row.module)) : "EMPTY"}</b><small>${row.row ? stats(row.row) : "Select to fit a module"}</small></button>
-		${row.module && !row.removeReason ? action("remove-module", row.key, "REMOVE") : row.module ? `<small class="lc-station-locked">${esc(row.removeReason === "core-required" ? "REPLACE ONLY" : "HOLD FULL")}</small>` : ""}
+		${row.module && !row.removeReason ? action("remove-module", row.key, "REMOVE") : row.module ? `<small class="lc-station-locked">${esc(removalLabel(row.removeReason))}</small>` : ""}
 		${row.module?.module === "missile-rack" ? `<small>${row.module.ammo ?? 0}/${row.row!.output.missiles} MISSILES</small>${(row.module.ammo ?? 0) < row.row!.output.missiles ? action("buy-missiles", row.key, "REARM") : ""}` : ""}
 	</div>`,
 		)
