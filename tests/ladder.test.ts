@@ -157,7 +157,7 @@ describe("the gate catalogue (#562 D7)", () => {
 			freighter: ["trade", 5],
 			"Fuel Scoops": ["exploration", 1],
 			explorer: ["exploration", 3],
-			"Galactic Hyperdrive": ["exploration", 5],
+			"Long-Range Tank": ["exploration", 5],
 		};
 		expect(
 			Object.fromEntries(

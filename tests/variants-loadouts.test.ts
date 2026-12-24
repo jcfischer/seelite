@@ -424,3 +424,8 @@ test("a dropped NPC missile rack keeps its trait and spent ammunition through re
 	});
 	expect(fire()).toBeNull();
 });
+
+test("every kind has a trait to roll", () => {
+	for (const [kind, traits] of Object.entries(VARIANT_TABLE))
+		expect([kind, traits.length > 0]).toEqual([kind, true]);
+});

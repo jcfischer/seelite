@@ -162,7 +162,7 @@ const UNIVERSAL_ORDER: EquipmentName[] = [
 	"Escape Pod",
 	"Energy Bomb",
 	"Docking Computer",
-	"Galactic Hyperdrive",
+	"Long-Range Tank",
 ];
 
 /**

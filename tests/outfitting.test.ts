@@ -4,7 +4,7 @@ import { TOP_RUNGS } from "../src/ladder";
 import { emptyLadderRecord, ladderAfterMarket } from "../src/ladder";
 import { moduleGate } from "../src/module-stock";
 import { parseModule, carriedModule, transferLoadout } from "../src/loadout";
-import { outfittingScreen, fitReadout } from "../src/outfitting";
+import { outfittingScreen, fitReadout, moduleLabel } from "../src/outfitting";
 import { makeModule, moduleRow } from "../src/loadout";
 import { withoutStockMiningLaser } from "./helpers/bare-loadout";
 import { marketStationOf } from "../src/market";
@@ -372,5 +372,11 @@ test("Equipment previews the candidate before purchase and the fitted weapon oth
 	expect(empty).toContain("data-live-outfit-preview><b>Select a slot");
 	expect(render(outfittingScreen(i, "plant"))).toContain(
 		"data-live-outfit-preview><b>Select a slot",
+	);
+});
+
+test("the long-range tank is labelled by its name, size and grade", () => {
+	expect(moduleLabel(makeModule("long-range-tank", 1))).toBe(
+		"Long-range tank · 1E",
 	);
 });

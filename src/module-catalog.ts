@@ -83,6 +83,7 @@ export type ModuleKind =
 	| "cargo-scoop"
 	| "armour-plating"
 	| "fuel-tank"
+	| "long-range-tank"
 	| "power-plant";
 interface Definition {
 	kind: ModuleKind;
@@ -102,6 +103,8 @@ interface Definition {
 	 *  grades differ in price and mass alone. */
 	gradeMass?: Readonly<Record<Grade, number>>;
 	integerOutput?: boolean;
+	sizes?: readonly SlotSize[];
+	grades?: readonly Grade[];
 	/** Secondary active-resource costs, not included as benefits in Pareto. */
 	drawPerS?: number;
 	heatPerS?: number;
@@ -272,6 +275,16 @@ export const DEFINITIONS: readonly Definition[] = [
 		massWeight: 2,
 		output: { ...POWER_PLANT_OUTPUT.E[1] },
 	},
+	{
+		kind: "long-range-tank",
+		slotKind: "internal",
+		family: "fuel",
+		priceWeight: 6.86,
+		massWeight: 5,
+		output: { hullTanks: 1.5 },
+		sizes: [1],
+		grades: ["E"],
+	},
 ];
 
 export interface ModuleRow {
@@ -346,8 +359,8 @@ export function deriveProposal(targetCr: number = POLICY.targetCr) {
 	if (!Number.isFinite(targetCr) || targetCr <= 0)
 		throw new Error("targetCr must be finite and positive");
 	const skeleton: ModuleRow[] = DEFINITIONS.flatMap((d) =>
-		SIZES.flatMap((size) =>
-			GRADES.map((grade) => {
+		(d.sizes ?? SIZES).flatMap((size) =>
+			(d.grades ?? GRADES).map((grade) => {
 				const s = POLICY.sizeScale[size],
 					g = POLICY.grade[grade];
 				const baseOutput =

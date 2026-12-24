@@ -24,7 +24,7 @@ import { sharedImagePlugin } from "./shared-image";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { CABIN_SCALE, cabinLight } from "./cabin-pass";
 import { disposeSubtree, shared } from "./gpu-teardown";
-import { EMISSIVE_CEILING } from "./light-rig";
+import { fitLampsToCeiling } from "./light-rig";
 import type { ModelProgressListener } from "./model-progress";
 import type { CabinId } from "./cockpit-eye";
 import { COURIER_COCKPIT_GLB_URL, MINER_COCKPIT_GLB_URL } from "./model-urls";
@@ -510,14 +510,8 @@ export function adoptCockpitTemplate(
 			if (m instanceof THREE.MeshStandardMaterial) materials.add(m);
 	});
 	// The export's lamps are brighter than the game's exposure contract allows.
-	const divisor = Math.max(
-		1,
-		...[...materials].map((m) => m.emissiveIntensity / EMISSIVE_CEILING),
-	);
-	for (const m of materials) {
-		m.emissiveIntensity /= divisor;
-		adoptCockpitMaterial(m, cabin);
-	}
+	fitLampsToCeiling(materials);
+	for (const m of materials) adoptCockpitMaterial(m, cabin);
 	smoothCockpitScene(scene);
 	scene.name = "authored-cockpit";
 	scene.traverse((o) => {

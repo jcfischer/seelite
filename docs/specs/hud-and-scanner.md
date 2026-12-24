@@ -445,10 +445,8 @@ system is a **corrupt save**, which `parseCourse` refuses loudly and this row
 does not try to second-guess. And a ship whose galaxy differs from the course's
 is **not corrupt** — a course is per-galaxy state under
 `persistent-world-state.md` §7 — but it is unreachable today: `planJump` refuses
-`other-galaxy` with "no galactic hyperdrive fitted", so nothing moves a ship
-between galaxies. When one is fitted, the pairing of a course to a galaxy needs
-an owner, and this row will report whatever that owner decides rather than
-deciding it. What *is* reachable is a next hop the hyperspace tank cannot pay
+`other-galaxy` with "<destination> is in another galaxy", so nothing moves a ship
+between galaxies (#1579 removed the Galactic Hyperdrive, which was to). What *is* reachable is a next hop the hyperspace tank cannot pay
 for, and there the row **reddens and says nothing extra of its own**:
 `planJump` owns the *codes*, `jumpRefusalText` owns the words, and §3's prompt
 prints them.
@@ -1141,13 +1139,13 @@ Three traps, each one a fact about the shipped module rather than a style note.
    | 3 | 6 | Fuel | Escape Pod |
    | 4 | 7 | Fuel | Energy Bomb |
    | 5 | 8 | Fuel | Docking Computer |
-   | 6 | 9 | Fuel | Galactic Hyperdrive |
+   | 6 | 9 | Fuel | Long-Range Tank |
    | 7–12 | 10 | Fuel | — (the slice exhausts the 9-row array and returns 9, not 10 — §8.6's count-separates case) |
 
    The *sold too early* column is exactly `economy-trade.md` §7's order shifted
    by one, which is the signature of the missing first element.
 
-   The early sale is the half that matters: it puts a galactic hyperdrive on a
+   The early sale is the half that matters: it puts a long-range tank on a
    `displayTL = 6` shelf, one tech level below where §4.1 puts it, and nothing
    in the module refuses it.
 

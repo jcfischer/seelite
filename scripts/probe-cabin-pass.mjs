@@ -54,6 +54,7 @@ import {
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
 	installViewFraming,
@@ -87,6 +88,7 @@ await page.evaluate(async () => {
 		stopAtArrivalFraction: 0.9,
 	});
 });
+await courierDeckDrawn(page);
 await stopLoop(page);
 
 const r = await page.evaluate(
@@ -131,6 +133,7 @@ const r = await page.evaluate(
 
 		const cabin = new Set();
 		game.cockpit.mesh.traverse((o) => cabin.add(o));
+		game.mfd?.dashboard.mesh.traverse((o) => cabin.add(o));
 		const near = [];
 		game.nearScene.traverse((o) => {
 			if (!cabin.has(o)) near.push(o);
@@ -244,6 +247,7 @@ const r = await page.evaluate(
 		let nearestKm = Number.POSITIVE_INFINITY;
 		let farthestKm = 0;
 		game.cockpit.mesh.updateWorldMatrix(true, true);
+		game.mfd?.dashboard.mesh.updateWorldMatrix(true, true);
 		for (const o of cabin) {
 			if (!o.isMesh) continue;
 			const pos = o.geometry.getAttribute("position");

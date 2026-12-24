@@ -11,6 +11,7 @@ import {
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { stopLoop, installViewFraming } from "./lib/view-placement.mjs";
+import { courierDeckLoaded } from "./lib/courier-deck-probe.mjs";
 const origin = await guardedOrigin(
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173",
 );
@@ -25,6 +26,7 @@ try {
 		await page.goto(gameUrl(origin, { seed: 42 }));
 		await bootedGame(page);
 		await installCockpitTextProbe(page);
+		await courierDeckLoaded(page);
 		await stopLoop(page);
 		const npc = await page.evaluate(async () => {
 			const g = window.__seelite;

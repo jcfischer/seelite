@@ -16,7 +16,7 @@ import {
 	type ModuleRow,
 	type ModuleKind,
 } from "./module-catalog";
-import { EQUIPMENT } from "./market";
+import { SAVED_EQUIPMENT } from "./market";
 import { SKIM_BAND_R, SKIM_SHELL_R } from "./ship-condition";
 import { variantRow } from "./module-variants";
 
@@ -108,7 +108,7 @@ export function fittingValue(f: {
 }): number {
 	return f.module
 		? moduleRow(f as FittedModule).priceCr * f.tonnes
-		: (EQUIPMENT.find((e) => e.name === f.id)?.priceCr ?? 0);
+		: (SAVED_EQUIPMENT.find((e) => e.name === f.id)?.priceCr ?? 0);
 }
 export const fittingSaleValue = (
 	item: Parameters<typeof fittingValue>[0],
@@ -161,7 +161,9 @@ export function stockLoadout(hull: HullId): Loadout {
  * What a fitted ship holds, read off its loadout: the one home for capacity
  * (#873). The bank is the plant's plus every Extra Energy Unit's `bankE`; regen
  * is the plant's alone (#925). A loadout with no plant flies the stock one.
- * The tank is the hull's `tankLy` plus every fitted tank's `fuelLy` (#926).
+ * The tank is the hull's `tankLy` plus every fitted tank's `fuelLy` (#926),
+ * and one long-range tank adds `hullTanks` times the hull's `tankLy`; a second
+ * adds nothing.
  * Integrity is the hull's plus every plate's; each pool is the hull's
  * `shieldPool` plus every booster's `pointsPerPool`, and the boosters' draws
  * add (#927). The scoops' rate and draw (#932) and the racks' missiles add.
@@ -178,6 +180,7 @@ export function fittedCapacity(hull: HullId, loadout: Loadout): FittedCapacity {
 	let bankE = plant.bankE;
 	let holdT = spec.holdT;
 	let fuelCapacityLy = spec.tankLy;
+	let hullTanks = 0;
 	let integrity = spec.integrity;
 	let shieldPool = spec.shieldPool;
 	let boosterDrawPerS = 0;
@@ -227,6 +230,8 @@ export function fittedCapacity(hull: HullId, loadout: Loadout): FittedCapacity {
 		}
 		if (m.module === "extra-energy-unit") bankE += moduleRow(m).output.bankE;
 		if (m.module === "fuel-tank") fuelCapacityLy += moduleRow(m).output.fuelLy;
+		if (m.module === "long-range-tank")
+			hullTanks = Math.max(hullTanks, moduleRow(m).output.hullTanks);
 		if (m.module === "armour-plating")
 			integrity += moduleRow(m).output.integrity;
 		if (m.module === "shield-booster") {
@@ -246,7 +251,7 @@ export function fittedCapacity(hull: HullId, loadout: Loadout): FittedCapacity {
 		bankE,
 		regenPerS: plant.regenPerS,
 		holdT,
-		fuelCapacityLy,
+		fuelCapacityLy: fuelCapacityLy + hullTanks * spec.tankLy,
 		integrity,
 		shieldPool,
 		boosterDrawPerS,
@@ -439,7 +444,7 @@ export function migrateEquipment(hull: HullId, names: readonly string[]) {
 	let refundCr = 0;
 	const pending = [...names];
 	for (const id of pending)
-		if (!EQUIPMENT.some((e) => e.name === id))
+		if (!SAVED_EQUIPMENT.some((e) => e.name === id))
 			throw Error(`Unknown legacy equipment ${id}`);
 	const best = ["Military Laser", "Extra Beam Laser", "Extra Pulse Laser"].find(
 		(n) => pending.includes(n),
@@ -453,12 +458,12 @@ export function migrateEquipment(hull: HullId, names: readonly string[]) {
 		);
 		refundCr += Math.max(
 			0,
-			EQUIPMENT.find((e) => e.name === best)!.priceCr -
+			SAVED_EQUIPMENT.find((e) => e.name === best)!.priceCr -
 				moduleRow(loadout.h1).priceCr,
 		);
 	} else loadout.h1 = stock.h1;
 	for (const name of pending.sort()) {
-		const price = EQUIPMENT.find((e) => e.name === name)!.priceCr;
+		const price = SAVED_EQUIPMENT.find((e) => e.name === name)!.priceCr;
 		if (name === "Energy Bomb" || name === "Galactic Hyperdrive") {
 			refundCr += price;
 			continue;

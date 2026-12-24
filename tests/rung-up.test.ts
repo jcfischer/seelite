@@ -129,7 +129,6 @@ describe("the unlock list, read from the gate table", () => {
 		for (const step of [
 			{ ladder: "exploration", from: 1, to: 2 },
 			{ ladder: "combat", from: 6, to: 7 },
-			{ ladder: "exploration", from: 4, to: 5 },
 		] as const) {
 			expect(unlockedBy(step)).toEqual([]);
 			expect(rungNoticeBody({ steps: [step], capstone: false })).toContain(

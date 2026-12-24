@@ -49,12 +49,14 @@ import {
 	tally,
 	waitForSettingsPanel,
 } from "./probe-guard.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 const origin = await guardedOrigin(ORIGIN);
 const { check, watch, exit } = tally();
 const browser = await launchChromium();
+temporarilyPinOldCourierCabin(browser);
 
 /**
  * The keys the shipped layout leaves free, which `tests/commands.test.ts`

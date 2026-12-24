@@ -33,6 +33,7 @@ import {
 	DISPLAY_TL_MAX,
 	DISPLAY_TL_MIN,
 	EQUIPMENT,
+	SAVED_EQUIPMENT,
 	FUEL_CR_PER_LY,
 	HOLD_REFERENCE_T,
 	LONG_RANGE_SCANNER,
@@ -1152,6 +1153,7 @@ describe("§7/§8 equipment prices and the fitting-out total", () => {
 		).toEqual([
 			"Identity Scanner",
 			"Long-Range Scanner",
+			"Long-Range Tank",
 			"Military Laser",
 			"Mining Laser",
 		]);
@@ -1198,4 +1200,10 @@ describe("§7/§8 equipment prices and the fitting-out total", () => {
 		expect(fullKitCr()).toBe(20725);
 		expect(fullKitCr({ withMissiles: true })).toBe(20845);
 	});
+});
+
+test("a save may name every item sold and the retired hyperdrive at 5,000 Cr", () => {
+	const retired = { name: "Galactic Hyperdrive", priceCr: 5000 };
+	expect(SAVED_EQUIPMENT).toEqual([...EQUIPMENT, retired]);
+	expect(EQUIPMENT.map((e) => e.name)).not.toContain(retired.name);
 });

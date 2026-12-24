@@ -1,13 +1,14 @@
 import { pairLegacyWorldFixture } from "./legacy-world-fixture";
 import { expect, test } from "bun:test";
 import { HULL_IDS, HULL_SPECS } from "../src/hull";
-import { EQUIPMENT } from "../src/market";
+import { SAVED_EQUIPMENT } from "../src/market";
 import {
 	boughtModule,
 	legacyModule,
 	migrateEquipment,
 	loadoutValue,
 	fittingValue,
+	fittedCapacity,
 	fitted,
 	parseLoadout,
 	moduleRow,
@@ -69,11 +70,11 @@ import { fnv1a } from "../src/rng";
 test("migration preserves every old item's list value on every hull, alone and together", () => {
 	for (const hull of HULL_IDS)
 		for (const items of [
-			...EQUIPMENT.map((e) => [e.name]),
-			EQUIPMENT.map((e) => e.name),
+			...SAVED_EQUIPMENT.map((e) => [e.name]),
+			SAVED_EQUIPMENT.map((e) => e.name),
 		]) {
 			const before = items.reduce(
-				(n, id) => n + EQUIPMENT.find((e) => e.name === id)!.priceCr,
+				(n, id) => n + SAVED_EQUIPMENT.find((e) => e.name === id)!.priceCr,
 				0,
 			);
 			const migrated = migrateEquipment(hull, items);
@@ -294,5 +295,20 @@ test("a Mining Laser sold into a free mount takes the mount's size; anything els
 	const patrol = stockLoadout("patrol");
 	expect(boughtModule("patrol", patrol, ml)).toEqual(
 		legacyModule("patrol", ml),
+	);
+});
+
+test("a long-range tank adds one and a half hull tanks, and a second adds nothing", () => {
+	const tank = makeModule("long-range-tank", 1);
+	const one = { ...stockLoadout("courier"), flex: tank };
+	expect(fittedCapacity("courier", one).fuelCapacityLy).toBe(17.5);
+	const two = parseLoadout({ ...one, i1: tank }, "courier");
+	expect(fittedCapacity("courier", two).fuelCapacityLy).toBe(17.5);
+});
+test("an unknown old name has no value and cannot be migrated", () => {
+	expect(fittingValue({ id: "Galactic Hyperdrive", tonnes: 1 })).toBe(5000);
+	expect(fittingValue({ id: "Unknown Fitting", tonnes: 1 })).toBe(0);
+	expect(() => migrateEquipment("courier", ["Unknown Fitting"])).toThrow(
+		"Unknown legacy equipment Unknown Fitting",
 	);
 });

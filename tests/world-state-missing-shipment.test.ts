@@ -304,3 +304,28 @@ test("identifying, hearing and cancelling leave a second incident alone", () => 
 	);
 	expect(cancelled.galaxies[0].missingShipments).toEqual([second]);
 });
+
+test("a settled incident takes no clue or identification and frees the slot", () => {
+	const record = galaxy.systems[2];
+	const actors = buildHaulerPlans(galaxy, 2, (i) =>
+		generateContents(galaxy.systems[i]),
+	).map((p) => p.actor);
+	const reserved = reserveMissingShipment(newWorld(47), record, actors);
+	const at = reserved.galaxies[0].missingShipments[0]!.binding.lossAtS + 600;
+	const lost = advanceTo(reserved, at);
+	expect(lost.galaxies[0].missingShipments[0]!.timeline).toEqual({
+		intervention: "none",
+		outcome: "lost",
+	});
+	expect(reserveMissingShipment(lost, record, actors)).toBe(lost);
+	const id = incidentIdOf(lost, 0);
+	lost.galaxies[0].missingShipments[0]!.resolvedAtS = at;
+	const clue = { channel: "sweep" as const, source: "s", atS: at };
+	expect(
+		recordShipmentClue(lost, 0, id, { ...clue, heardAtS: at }, at),
+	).toEqual(lost);
+	expect(identifyMissingShipment(lost, 0, id, at, "visual")).toEqual(lost);
+	expect(
+		reserveMissingShipment(lost, record, actors).galaxies[0].missingShipments,
+	).toHaveLength(2);
+});

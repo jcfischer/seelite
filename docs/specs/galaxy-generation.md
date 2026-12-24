@@ -94,10 +94,10 @@ this spec and it was accepted deliberately.
 | Fuel cost | 0.2 Cr / 0.1 LY (14 Cr full tank) — §8 |
 
 Galaxies are a **namespace, not a regeneration**: switching galaxy changes
-`g` in the derivation above and nothing else. The Galactic Hyperdrive
-(5,000 Cr, high-TL only) is therefore a designed-in mechanic rather than a
-later bolt-on, and **the save must carry per-galaxy state** — visited flags,
-market fluctuation bytes, legal status — not one global set.
+`g` in the derivation above and nothing else. Nothing in the game crosses between
+them: the Galactic Hyperdrive was planned here and never built, and #1579 removed
+it. **The save must carry per-galaxy state** — visited flags, market fluctuation
+bytes, legal heat — not one global set.
 
 **The plane is `y = 0`, and that is a fact about galaxy space only.** What a
 pilot standing in one of these systems sees of that plane — which way the cluster
@@ -803,8 +803,8 @@ pump, which is the live case of a market outcome nobody has measured.
 If a witchspace duration is ever ratified, `jumpWorldTo` is the one place it
 goes.
 
-**What #187 did not build.** The Galactic Hyperdrive (§2) — a foreign-galaxy
-destination throws rather than jumping. Misjumps and ambushes, reserved to #8.
+**What #187 did not build.** A jump to another galaxy (§2) — a foreign-galaxy
+destination throws, and #1579 removed the item that was to make it. Misjumps and ambushes, reserved to #8.
 The witchspace tunnel as a rendered thing — #195 ruled it a transition that
 straddles the cut rather than a place, and #532 builds it (`src/witchspace.ts`).
 And a **hyperspace tank reading on

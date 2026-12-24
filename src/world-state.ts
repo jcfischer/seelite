@@ -34,6 +34,7 @@ import {
 	withShipment,
 	replaceShipment,
 } from "./missing-shipment-rows";
+import { advanceIncident, retainedIncidents } from "./incident-time";
 import { oreGood } from "./ore-goods";
 import { trafficDestruction } from "./traffic-engagement";
 
@@ -122,7 +123,7 @@ import {
 	type CommodityUnit,
 	commodity,
 	decayDeficit,
-	EQUIPMENT,
+	SAVED_EQUIPMENT,
 	ESCAPE_POD,
 } from "./market";
 import { RAIDER_HULL_ID, raiderSlots } from "./raider-slots";
@@ -1407,7 +1408,8 @@ export function reserveMissingShipment(
 	actors: readonly TrafficActor[],
 ): WorldState {
 	const env = world.galaxies[record.galaxy];
-	if (env.missingShipments.length) return world;
+	if (env.missingShipments.some((row) => row.resolvedAtS === undefined))
+		return world;
 	const roster = actors.flatMap((actor) => {
 		const current = effectiveCarrier(env, actor.key, world.gameTime, world);
 		return current.condition === "operational"
@@ -1426,11 +1428,13 @@ export function reserveMissingShipment(
 	galaxies[record.galaxy] = {
 		...env,
 		missingShipments: [
+			...retainedIncidents(env.missingShipments),
 			{
 				binding,
 				boundAtS: world.gameTime,
 				phase: "scheduled",
 				observations: [],
+				timeline: {},
 				items: {
 					pod: { name: "Freighter survivor", sealed: true, state: "wreck" },
 					cargo: { tonnes: 1, state: "wreck" },
@@ -1453,7 +1457,12 @@ export function identifyMissingShipment(
 ): WorldState {
 	return withEnvelope(world, galaxyIndex, at, (env) => {
 		const row = findShipment(env, incidentId);
-		if (row?.phase !== "lost" || row.identifiedAtS !== undefined) return env;
+		if (
+			row?.phase !== "lost" ||
+			row.identifiedAtS !== undefined ||
+			row.resolvedAtS !== undefined
+		)
+			return env;
 		const identified = {
 			...row,
 			identifiedAtS: at,
@@ -1480,6 +1489,7 @@ export function recordShipmentClue(
 		if (
 			row?.phase !== "lost" ||
 			row.identifiedAtS !== undefined ||
+			row.resolvedAtS !== undefined ||
 			(known && (clue.channel !== "sweep" || clue.atS <= known.atS))
 		)
 			return env;
@@ -1610,6 +1620,16 @@ function settleShipmentShortage(
 	});
 }
 
+function settleShipmentTime(
+	world: WorldState,
+	galaxyIndex: number,
+	row: MissingShipmentRow,
+): WorldState {
+	const next = advanceIncident(row, world.gameTime);
+	// Stryker disable next-line ConditionalExpression: writing an unchanged row back gives an equal world
+	return next === row ? world : withShipment(world, galaxyIndex, next);
+}
+
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
  *  Idempotent: running it twice, or late, gives the same snapshot. */
 export const advanceTo = (
@@ -1670,6 +1690,9 @@ export const advanceTo = (
 					env.galaxyIndex,
 					memoryIncidentId(row),
 				);
+		for (const env of current.galaxies)
+			for (const row of env.missingShipments)
+				current = settleShipmentTime(current, env.galaxyIndex, row);
 	}
 	return current;
 };
@@ -3461,7 +3484,7 @@ const DEATH_GOOD_IDS: ReadonlySet<string> = new Set(
 	CARGO_COMMODITIES.map((c) => c.name),
 );
 const DEATH_FITTING_IDS: ReadonlySet<string> = new Set(
-	EQUIPMENT.filter((e) => e.name !== ESCAPE_POD).map((e) => e.name),
+	SAVED_EQUIPMENT.filter((e) => e.name !== ESCAPE_POD).map((e) => e.name),
 );
 const CONTAINER_IDS = {
 	derelict: { good: DERELICT_GOOD_IDS, fitting: DERELICT_FITTING_IDS },

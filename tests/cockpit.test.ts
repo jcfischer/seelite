@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
 	MIN_CONTACT_RADIUS,
 	cockpitView,
+	jumpRefusalText,
 	projectScannerContacts,
 } from "../src/cockpit";
 import { v3 } from "../src/vec3";
@@ -133,5 +134,11 @@ test("the minimum contact radius applies to extra contacts only", () => {
 	expect(Math.atan2(plateY(extra), plateX(extra))).toBeCloseTo(
 		Math.atan2(plateY(world), plateX(world)),
 		9,
+	);
+});
+
+test("a jump to another galaxy is refused by its name, not for want of a drive", () => {
+	expect(jumpRefusalText("other-galaxy", "Lave")).toBe(
+		"Lave is in another galaxy",
 	);
 });

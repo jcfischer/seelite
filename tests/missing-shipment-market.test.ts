@@ -19,6 +19,7 @@ import {
 	shortagePending,
 	type WorldState,
 } from "../src/world-state";
+import { advanceIncident } from "../src/incident-time";
 import { gameMethods } from "./lib/game-methods";
 
 const galaxy = generateGalaxy(47, 0);
@@ -205,6 +206,7 @@ const dockedPilot = () => {
 			advanceTo,
 			shortagePending,
 			shortageDueAtS,
+			advanceIncident,
 			marketStationOf,
 			transactAtStation,
 			stationOf: () => station,

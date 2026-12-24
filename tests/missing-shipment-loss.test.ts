@@ -41,6 +41,7 @@ test("entry reserves a future voyage from operational traffic with complete init
 		binding,
 		boundAtS: 0,
 		phase: "scheduled",
+		timeline: {},
 		observations: [],
 		items: {
 			pod: { name: "Freighter survivor", sealed: true, state: "wreck" },

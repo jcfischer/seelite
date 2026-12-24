@@ -3,7 +3,7 @@ import type { parentDiskLight } from "./planetshine";
 import type { Body } from "./sim";
 import { length, sub, type Vec3 } from "./vec3";
 
-export const COURIER_PLANETSHINE_GAIN = 3;
+export const COURIER_PLANETSHINE_GAIN = 5;
 
 export function largestApparentPlanet(bodies: readonly Body[], ship: Vec3) {
 	let best: { body: Body; ratio: number } | null = null;
@@ -15,15 +15,21 @@ export function largestApparentPlanet(bodies: readonly Body[], ship: Vec3) {
 	return best;
 }
 
+/**
+ * How much of a ray's light the Courier A canopy lets in, measured from the
+ * deck's eye against the shipped model: the sill sits 9° below the nose across
+ * the forward 65° either side, the side housings close the view out to 34° of
+ * elevation, the glass above them is open, and the hull closes the rear.
+ */
 export function canopyTransmission(ray: Vec3, orientation: THREE.Quaternion) {
 	if (!ray.x && !ray.y && !ray.z) return 0;
 	const local = new THREE.Vector3(ray.x, ray.y, ray.z)
 		.normalize()
 		.applyQuaternion(orientation.clone().invert());
-	return (
-		THREE.MathUtils.smoothstep(local.y, -0.1, 0.06) *
-		THREE.MathUtils.smoothstep(-local.z, -0.12, 0.24)
-	);
+	const smooth = THREE.MathUtils.smoothstep;
+	const forward = smooth(local.y, -0.2, -0.11) * smooth(-local.z, 0.3, 0.5);
+	const overhead = smooth(local.y, 0.48, 0.64) * smooth(-local.z, -0.3, 0);
+	return Math.max(forward, overhead);
 }
 
 const INDIRECT_END = "#include <lights_fragment_end>";
@@ -94,14 +100,17 @@ export class CabinPlanetshine {
 		};
 	}
 
-	bind(root: THREE.Object3D) {
+	bind(
+		root: THREE.Object3D,
+		finish: (material: THREE.MeshStandardMaterial) => boolean = (material) =>
+			material.emissive.getHex() === 0 && !material.emissiveMap,
+	) {
 		const materials = new Map<THREE.Material, THREE.Material>();
 		const materialFor = (source: THREE.Material) => {
 			if (
 				!(source instanceof THREE.MeshStandardMaterial) ||
 				source.transparent ||
-				source.emissive.getHex() !== 0 ||
-				source.emissiveMap
+				!finish(source)
 			)
 				return source;
 			const existing = materials.get(source);
@@ -131,9 +140,12 @@ export class CabinPlanetshine {
 		};
 		root.traverse((object) => {
 			if (!(object instanceof THREE.Mesh)) return;
-			object.material = Array.isArray(object.material)
-				? object.material.map(materialFor)
-				: materialFor(object.material);
+			const source: THREE.Material | THREE.Material[] =
+				object.userData.planetshineSource ?? object.material;
+			object.userData.planetshineSource = source;
+			object.material = Array.isArray(source)
+				? source.map(materialFor)
+				: materialFor(source);
 		});
 	}
 }

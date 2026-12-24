@@ -401,7 +401,7 @@ console.log(
 console.log(
 	`   ×8 galaxies (SYSTEMS_PER_GALAXY ${SYSTEMS_PER_GALAXY}): about ${Math.round(
 		(8 * pool.reduce((a, p) => a + p.systems + p.stations, 0)) / pool.length,
-	)} kinds commander-wide, reachable only with the Galactic Hyperdrive`,
+	)} kinds in all eight, of which a pilot reaches one galaxy's: nothing crosses between galaxies`,
 );
 
 console.log(
@@ -725,7 +725,7 @@ const firstOutOfReach = rungs.find(
 );
 if (firstOutOfReach !== undefined)
 	console.log(
-		`   ${firstOutOfReach === TOP_RUNG ? `the top rung (${TOP_RUNG}) is` : `rungs ${firstOutOfReach}–${TOP_RUNG} are`} past one galaxy's pool: out of reach without the Galactic Hyperdrive (section 3), since a hull's tank never leaves its galaxy`,
+		`   ${firstOutOfReach === TOP_RUNG ? `the top rung (${TOP_RUNG}) is` : `rungs ${firstOutOfReach}–${TOP_RUNG} are`} past one galaxy's pool: out of reach (section 3), since nothing crosses between galaxies`,
 	);
 
 // The figures the game ships (`LADDER_TOP`) beside this run's. They are

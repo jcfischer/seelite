@@ -95,6 +95,23 @@ export const ENV_HEIGHT = 128;
 export const EMISSIVE_CEILING = 1.0;
 
 /**
+ * Bring a set of authored lamps inside `EMISSIVE_CEILING` with one divisor, so
+ * the brightest sits at the ceiling and their relative strengths are kept. A
+ * set already inside it is left alone.
+ */
+export function fitLampsToCeiling(
+	materials: Iterable<{ emissiveIntensity: number }>,
+) {
+	const lamps = [...materials];
+	const divisor = Math.max(
+		1,
+		// Stryker disable next-line ArithmeticOperator: EMISSIVE_CEILING is 1, so dividing by it and multiplying by it agree
+		...lamps.map((m) => m.emissiveIntensity / EMISSIVE_CEILING),
+	);
+	for (const m of lamps) m.emissiveIntensity /= divisor;
+}
+
+/**
  * The post-processing side of the same exposure budget.
  *
  * Threshold begins at the ceiling: ordinary lit paint and authored emissives
