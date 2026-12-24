@@ -304,9 +304,6 @@ export const shipPartyId = (
 export const introduction = (party: Party): string =>
 	party.does === null ? party.name : `${party.name}, ${party.does}`;
 
-/** The line for a call that waits behind a conversation (T6). */
-export const callingLine = (party: Party): string => `${party.name} is calling`;
-
 /** The one line a conversation shrinks to during a warning (T28). */
 export const holdLine = (party: Party): string => `${party.name}, on hold`;
 

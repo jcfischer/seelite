@@ -3,7 +3,6 @@ import {
 	answer,
 	type Caller,
 	type Comms,
-	callingLine,
 	choose,
 	createComms,
 	type Ended,
@@ -30,7 +29,7 @@ import {
 	topicBook,
 	type World,
 } from "./conversation";
-import { RADIO_WORDS, REQUEST_DOCKING } from "./pilot-lines";
+import { callingLine, RADIO_WORDS, REQUEST_DOCKING } from "./pilot-lines";
 
 /**
  * What the radio reads off the game, and the few things it asks the game to do.

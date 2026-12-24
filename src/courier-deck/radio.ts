@@ -1,6 +1,6 @@
 import type { RadioScreen } from "../comms-control";
 import { escapeHtml } from "../escape-html";
-import { RADIO_WORDS } from "../pilot-lines";
+import { callingLine, RADIO_WORDS } from "../pilot-lines";
 import { range } from "../units";
 
 /** The controls as the device in use names them. */
@@ -99,7 +99,7 @@ export function radioMarkup(
  * the screen only. A refusal, and any other last words, are the line itself.
  */
 export function noticeLine({ state, line, name }: RadioScreen): string {
-	if (state === "call") return `${name} ${RADIO_WORDS.calling}`;
+	if (state === "call") return callingLine({ name });
 	if (!line || state === "talk" || state === "station")
 		return `${name} ${RADIO_WORDS.onRadio}`;
 	return line.by === "speaker" ? `${name}: ${line.text}` : line.text;

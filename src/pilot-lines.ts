@@ -128,6 +128,10 @@ export const RADIO_WORDS = {
 	hail: "hail",
 } as const;
 
+/** A caller in one line, on the screen's hold bar, in its header and where the screen cannot be seen. */
+export const callingLine = ({ name }: { readonly name: string }): string =>
+	`${name} ${RADIO_WORDS.calling}`;
+
 const said = (line: string, name: string, does: string | null) =>
 	line.replaceAll("{name}", name).replaceAll("{does}", does ?? "");
 

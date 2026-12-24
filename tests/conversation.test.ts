@@ -723,7 +723,6 @@ describe("calls (T4 to T6)", () => {
 		expect(
 			talk.shownDistance({ ...near, distanceKm: 48_000, onScanner: false }),
 		).toBe("beyond scanner range");
-		expect(talk.callingLine(party("a"))).toBe("A is calling");
 	});
 });
 
