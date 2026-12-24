@@ -24,7 +24,8 @@ export const FLOOR_TONE_FILL: Record<FloorTone, string> = {
 	refused: "rgba(255, 110, 96, 0.97)",
 };
 
-const MARK_FONT = "11px Menlo, monospace";
+/** The font every mark's label is measured and painted in. */
+export const MARK_FONT = "11px Menlo, monospace";
 const CARGO_CLUSTER_PX = 14;
 const EDGE_MARGIN = 0.07;
 const SELECTED_RADIUS_PX = 14;
@@ -248,8 +249,8 @@ function edgeMark(
 /**
  * Decide the body marks and which labels get room: the selected target's first,
  * then the context labels in body order, then the core's. `measure` returns a
- * text's width in the marks' font; `labels` carries the hidden labels' cooldowns
- * between frames.
+ * text's width in `MARK_FONT`, which the canvas must hold when `paintBodyMarks`
+ * draws; `labels` carries the hidden labels' cooldowns between frames.
  */
 export function bodyMarks(
 	view: GlassView,

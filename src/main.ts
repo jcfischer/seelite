@@ -736,6 +736,7 @@ import {
 import {
 	FLOOR_TONE_FILL,
 	type GlassView,
+	MARK_FONT,
 	bodyMarks,
 	cargoMarks,
 	paintBodyMarks,
@@ -24314,7 +24315,7 @@ class Game {
 
 		// The selected target owns the amber sky marker. Green remains prograde,
 		// and the other bodies stay cool blue navigation context.
-		ctx.font = "11px Menlo, monospace";
+		ctx.font = MARK_FONT;
 		const selectedBody = this.targetBody();
 		const selectedDir = selectedBody && directionTo(camPos, selectedBody.pos);
 		const selectedAt = selectedDir && place(selectedDir);
