@@ -4,7 +4,13 @@ import {
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_WRECK_S,
 	incidentPhaseAt,
+	PASSAGE_DECLINED,
+	PASSAGE_PROMISE,
+	passageOpen,
 	retainedIncidents,
+	settledByExpiry,
+	wreckExpiresAtS,
+	wreckGone,
 } from "../src/incident-time";
 import { recordDestinationReport } from "../src/missing-shipment-clues";
 import { shipmentHandoffs } from "../src/missing-shipment-handoff";
@@ -307,5 +313,134 @@ describe("the slot and retention", () => {
 		expect(
 			retainedIncidents([owedShortage, owedPassage, spent, latest]),
 		).toEqual([owedShortage, owedPassage, latest]);
+	});
+});
+
+describe("the rules on a single row", () => {
+	const closed = advanceTo(heard, expiresAt);
+	const gone = rowOf(closed);
+	const open = rowOf(advanceTo(heard, decidedAt));
+
+	test("the window and the passage ids are fixed", () => {
+		expect(INCIDENT_INTERVENTION_S).toBe(120);
+		expect([PASSAGE_PROMISE, PASSAGE_DECLINED]).toEqual([
+			"passage",
+			"passage-declined",
+		]);
+	});
+
+	test("a hearing at the deadline is too late to expire the wreck", () => {
+		const heardAt = (atS: number) => ({
+			...open,
+			observations: [{ source: "s", atS }],
+		});
+		expect(wreckExpiresAtS(heardAt(expiresAt - 1))).toBe(expiresAt);
+		expect(wreckExpiresAtS(heardAt(expiresAt))).toBe(Number.POSITIVE_INFINITY);
+		expect(wreckGone(heardAt(expiresAt), expiresAt + 1)).toBe(false);
+	});
+
+	test("an expired row stays as it is", () => {
+		expect(wreckGone(gone, 0)).toBe(true);
+		expect(advanceIncident(gone, expiresAt + 1)).toBe(gone);
+		const unheard = { ...gone, observations: [] };
+		expect(advanceIncident(unheard, expiresAt + 1)).toBe(unheard);
+		const earlier = { ...gone, resolvedAtS: 1 };
+		expect(settledByExpiry(earlier)).toBe(earlier);
+		const legacy = { ...open, timeline: undefined };
+		expect(settledByExpiry(legacy)).toBe(legacy);
+		const scheduled = rowOf(reserved);
+		expect(advanceIncident(scheduled, expiresAt)).toBe(scheduled);
+	});
+
+	test("a case closed by handover reads settled", () => {
+		const settled = { ...open, resolvedAtS: decidedAt };
+		expect(incidentPhaseAt(settled, decidedAt)).toBe("settled");
+	});
+
+	const memory = (
+		over: Partial<NonNullable<MissingShipmentRow["memory"]>> = {},
+	) => ({
+		incidentId: "x",
+		facts: [],
+		copies: [],
+		contacts: [],
+		receipts: [],
+		promises: [],
+		...over,
+	});
+	const promise = (
+		id: string,
+		kind: "passage" | "exclusive",
+		status: "pending" | "settled" | "broken",
+	) => ({
+		id,
+		kind,
+		status,
+		subject: "s",
+		beneficiary: "b",
+		destination: "d",
+		atS: 1,
+	});
+	const fact = (id: string) => ({
+		id,
+		source: "s",
+		atS: 1,
+		knower: "k",
+		subject: "s",
+	});
+	const done: MissingShipmentRow = {
+		...gone,
+		resolvedAtS: 1,
+		marketAppliedAtS: 1,
+	};
+	const rescued = {
+		...done,
+		rescue: { galaxy: 0, system: 2, stationId: "s" },
+	};
+
+	test("a passage is open until it is promised or declined", () => {
+		expect(passageOpen(done)).toBe(false);
+		expect(passageOpen(rescued)).toBe(true);
+		for (const [over, open] of [
+			[{}, true],
+			[{ promises: [promise("other", "exclusive", "broken")] }, true],
+			[{ promises: [promise("passage", "passage", "settled")] }, false],
+			[{ facts: [fact("other")] }, true],
+			[{ facts: [fact("passage-declined")] }, false],
+		] as const)
+			expect(passageOpen({ ...rescued, memory: memory(over as never) })).toBe(
+				open,
+			);
+	});
+
+	test("each kind of obligation keeps an older case, and nothing else does", () => {
+		const latest = { ...done, resolvedAtS: 9 };
+		const kept = (row: MissingShipmentRow) =>
+			retainedIncidents([row, latest]).includes(row);
+		expect(kept(done)).toBe(false);
+		expect(kept({ ...done, resolvedAtS: undefined })).toBe(true);
+		expect(kept({ ...done, marketAppliedAtS: undefined })).toBe(true);
+		expect(kept(rescued)).toBe(true);
+		for (const [over, expected] of [
+			[{}, false],
+			[{ copies: ["f"] }, true],
+			[{ promises: [promise("p", "passage", "pending")] }, true],
+			[{ promises: [promise("p", "passage", "settled")] }, false],
+			[{ promises: [promise("p", "passage", "broken")] }, false],
+			[{ promises: [promise("p", "exclusive", "settled")] }, true],
+			[{ promises: [promise("p", "exclusive", "broken")] }, false],
+		] as const)
+			expect(kept({ ...done, memory: memory(over as never) })).toBe(expected);
+	});
+
+	test("the latest completion wins, and the later row on a tie", () => {
+		const a = { ...done, resolvedAtS: 5 };
+		const b = { ...done, resolvedAtS: 5 };
+		const older = { ...done, resolvedAtS: 2 };
+		expect(retainedIncidents([a, b])[0]).toBe(b);
+		expect(retainedIncidents([a, older])).toEqual([a]);
+		expect(retainedIncidents([older, a])).toEqual([a]);
+		const open = { ...done, resolvedAtS: undefined };
+		expect(retainedIncidents([a, open])).toEqual([a, open]);
 	});
 });

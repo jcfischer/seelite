@@ -22,12 +22,12 @@ type Row = MissingShipmentRow;
  * never do: a row from before the timeline, or one the pilot had not heard of
  * by then.
  */
-export function wreckExpiresAtS(row: Row): number | undefined {
-	if (!row.timeline) return undefined;
+export function wreckExpiresAtS(row: Row): number {
+	if (!row.timeline) return Number.POSITIVE_INFINITY;
 	const due = row.binding.lossAtS + INCIDENT_WRECK_S;
 	return row.observations.some((o) => (o.heardAtS ?? o.atS) < due)
 		? due
-		: undefined;
+		: Number.POSITIVE_INFINITY;
 }
 
 const aboard = (row: Row, state: "wreck" | "held") =>
@@ -36,8 +36,7 @@ const aboard = (row: Row, state: "wreck" | "held") =>
 /** True once salvagers have taken what was left at the wreck. */
 export function wreckGone(row: Row, at: number): boolean {
 	if (row.timeline?.expiredAtS !== undefined) return true;
-	const due = wreckExpiresAtS(row);
-	return due !== undefined && at >= due && aboard(row, "wreck");
+	return at >= wreckExpiresAtS(row) && aboard(row, "wreck");
 }
 
 /** The incident's phase, from the row and game time alone. */
@@ -73,7 +72,7 @@ export function advanceIncident(row: Row, at: number): Row {
 	if (next.timeline!.expiredAtS === undefined && wreckGone(next, at))
 		next = {
 			...next,
-			timeline: { ...next.timeline, expiredAtS: wreckExpiresAtS(next)! },
+			timeline: { ...next.timeline, expiredAtS: wreckExpiresAtS(next) },
 		};
 	return settledByExpiry(next);
 }

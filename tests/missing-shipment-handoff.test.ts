@@ -1,3 +1,4 @@
+import { withShipment } from "../src/missing-shipment-rows";
 import { incidentIdOf } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
@@ -882,4 +883,32 @@ describe("the passage home through the handover seam", () => {
 		};
 		expect(custodyTonnesAboard(emptyRequests(), start.world)).toBe(0);
 	});
+});
+
+test("salvaged items and a legacy case each read as what happened", () => {
+	const envelope = save(holding(LATE, ["pod"]));
+	const lines = (row: MissingShipmentRow) =>
+		report({
+			...envelope,
+			world: withShipment(envelope.world, 0, row),
+		}).lines;
+	const row = rowOf(envelope);
+	const expired = {
+		...row,
+		timeline: { expiredAtS: LATE },
+		items: { ...row.items, pod: { ...row.items.pod, state: "wreck" as const } },
+		resolvedAtS: LATE,
+	};
+	expect(lines(expired)).toEqual([
+		"Salvagers took the unclaimed wreck: pod lost.",
+		"Salvagers took the unclaimed wreck: cargo lost.",
+		"Salvagers took the unclaimed wreck: recorder lost.",
+		"The incident is closed.",
+	]);
+	const legacy = { ...row, timeline: undefined, resolvedAtS: LATE };
+	expect(lines(legacy).slice(1)).toEqual([
+		"Still at the wreck: cargo.",
+		"Still at the wreck: recorder.",
+		"All three are handled. The incident is closed.",
+	]);
 });

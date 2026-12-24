@@ -1625,9 +1625,9 @@ function settleShipmentTime(
 	galaxyIndex: number,
 	incidentId: string,
 ): WorldState {
-	const row = findShipment(world.galaxies[galaxyIndex], incidentId);
-	if (!row) return world;
+	const row = findShipment(world.galaxies[galaxyIndex], incidentId)!;
 	const next = advanceIncident(row, world.gameTime);
+	// Stryker disable next-line ConditionalExpression: writing an unchanged row back gives an equal world
 	return next === row ? world : withShipment(world, galaxyIndex, next);
 }
 
