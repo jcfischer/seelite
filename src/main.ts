@@ -1418,7 +1418,9 @@ import {
 } from "./station-commerce";
 import {
 	marketDisplayChanged,
+	COMMIT_PENDING_SENTENCE,
 	refusalSentence,
+	requestCommitRefusal,
 	type StationConsoleTab,
 	stationEquipmentScreen,
 	stationMarketScreen,
@@ -3209,6 +3211,13 @@ class Game {
 	}
 	get refinerySaving(): boolean {
 		return this.refinery.saving;
+	}
+	private get stationCommitPending(): boolean {
+		return (
+			this.refinerySaving ||
+			this.shipmentHandovers.saving ||
+			this.saveStore?.commitUnsettled === true
+		);
 	}
 	get refineryNotice(): string | null {
 		return this.refinery.notice;
@@ -14969,7 +14978,10 @@ class Game {
 	 */
 	launch(): boolean {
 		this.dismissRungNotice();
-		if (this.refinerySaving || this.shipmentHandovers.saving) return false;
+		if (this.stationCommitPending) {
+			this.stationConsoleMessage = COMMIT_PENDING_SENTENCE;
+			return false;
+		}
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
 		const stationId = this.dock.stationId;
 		const press = pressLaunch(
@@ -21263,10 +21275,17 @@ class Game {
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
 		this.advanceShipmentClock();
+		const wait = requestCommitRefusal(action, this.stationCommitPending);
+		if (wait) {
+			this.requestMessage = wait;
+			this.requestRevision += 1;
+			this.updateCockpit();
+			return false;
+		}
 		if (action.startsWith("handoff-")) {
 			const item = action.slice("handoff-".length) as ShipmentStep;
 			const port = this.shipmentPort();
-			if (!port || this.shipmentHandovers.saving) return false;
+			if (!port) return false;
 			const offered = shipmentHandoffs(
 				this.commerceWorld,
 				port,
@@ -22734,10 +22753,7 @@ class Game {
 			entrustedT: custodyTonnesAboard(this.requests, this.commerceWorld),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
-			commitPending:
-				this.refinerySaving ||
-				this.shipmentHandovers.saving ||
-				this.saveStore?.commitUnsettled === true,
+			commitPending: this.stationCommitPending,
 			services: stationServices(
 				this.worldAtClock(),
 				context.galaxyIndex,
