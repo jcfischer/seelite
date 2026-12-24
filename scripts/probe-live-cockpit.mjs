@@ -640,6 +640,47 @@ async function tapPad(page, index) {
 		await window.__frames(2);
 	}, index);
 }
+async function checkCourierTuning(page) {
+	const buttons = page.locator("#mfd-ui article button[data-command^='tune.']");
+	const values = () =>
+		page.evaluate(() => Object.values(window.__seelite.cruiseParams).join());
+	const defaults = await values();
+	const inputs = {
+		mouse: (i) => buttons.nth(i).click(),
+		keyboard: async () => {
+			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("Enter");
+		},
+		pad: async () => {
+			await tapPad(page, STANDARD_INDEX.down);
+			await tapPad(page, STANDARD_INDEX.a);
+		},
+	};
+	for (const [input, use] of Object.entries(inputs)) {
+		await page.keyboard.press("2");
+		await page.keyboard.press("1");
+		await page.locator("#left4").click();
+		await buttons.first().waitFor({ state: "visible" });
+		await page.evaluate(() => {
+			window.__seelite.cruiseParams.exponent = 0.75;
+		});
+		const seen = [await values()];
+		const count = await buttons.count();
+		for (let i = 0; i < count; i++) {
+			await use(i);
+			seen.push(await values());
+		}
+		check(
+			`Courier Tuning: Restore defaults and all twelve dial buttons work by ${input}`,
+			count === 13 &&
+				seen[1] === defaults &&
+				seen.every((now, i) => i === 0 || now !== seen[i - 1]),
+			JSON.stringify({ count, defaults, seen }),
+		);
+	}
+	await page.keyboard.press("2");
+}
+
 async function checkCourierPages(page, load) {
 	await page.evaluate(() => window.__seelite.setHeadLook("forward"));
 	await measureCabin(page, false);
@@ -721,6 +762,7 @@ async function checkCourierPages(page, load) {
 		"Gamepad back leaves the galaxy map",
 		await page.evaluate(() => !window.__seelite.mfd.side),
 	);
+	await checkCourierTuning(page);
 	await page.keyboard.press("8");
 	await page.locator("#radar1").click();
 	await page.waitForFunction(() => !document.querySelector("#radar2").disabled);

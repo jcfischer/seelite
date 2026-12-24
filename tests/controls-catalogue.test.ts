@@ -175,7 +175,12 @@ describe("the catalogue is complete against the source", () => {
 		let checked = 0;
 		for (const c of CONTROLS.commands) {
 			if (c.fixed === "diagnostic") continue;
-			if (!c.currentTriggers.some((t) => t.kind === "key")) continue;
+			if (
+				!c.currentTriggers.some(
+					(t) => t.kind === "key" || (t.kind === "unbound" && !t.hold),
+				)
+			)
+				continue;
 			expect(`${c.id}: ${reached.has(c.id)}`).toBe(`${c.id}: true`);
 			checked++;
 		}

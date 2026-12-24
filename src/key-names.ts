@@ -319,11 +319,13 @@ export const ejectPrompt = (layout: Layout): string =>
 	`${spoken(layout, "fly.eject")} to eject`;
 
 /**
- * A cruise dial's two keys, for the legacy HUD's dial line: `(-/=)`.
+ * A cruise dial's keys, for the legacy HUD's dial line: `(-/=)`, `(up 4)` when
+ * only one side has a key, and nothing when neither does, which is how the
+ * dials ship (node #1584).
  *
- * In parentheses rather than the brackets the line used, because two of the
- * dials *are* the bracket keys and `[[/]]` reads as punctuation rather than
- * as two keys. The keyboard first, and the prompt line's fallback after it:
+ * In parentheses rather than the brackets the line used, because a player may
+ * assign the bracket keys and `[[/]]` reads as punctuation rather than as two
+ * keys. The keyboard first, and the prompt line's fallback after it:
  * a dial is a press, which a player may move to a pad button, and a side
  * with no key printed `(-/)` for a round (sage round 1 on #498).
  *
@@ -339,9 +341,19 @@ export const dialKeys = (layout: Layout, dial: DialStem): string => {
 	}
 	const held = labels.get(dial);
 	if (held !== undefined) return held;
-	const label = `(${pairOf(keyboardFirst(layout, `tune.${dial}Down`), keyboardFirst(layout, `tune.${dial}Up`))})`;
+	const label = dialLabel(
+		keyboardFirst(layout, `tune.${dial}Down`),
+		keyboardFirst(layout, `tune.${dial}Up`),
+	);
 	labels.set(dial, label);
 	return label;
+};
+
+const dialLabel = (down: readonly string[], up: readonly string[]): string => {
+	if (down.length > 0 && up.length > 0) return `(${pairOf(down, up)})`;
+	if (down.length > 0) return `(down ${anyOf(down)})`;
+	if (up.length > 0) return `(up ${anyOf(up)})`;
+	return "";
 };
 
 // Only the names are stable: the legacy HUD still formats live dial values.

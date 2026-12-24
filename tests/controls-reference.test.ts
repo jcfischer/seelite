@@ -303,7 +303,7 @@ describe("the context note", () => {
 	});
 
 	test("a key-only row has none", () => {
-		expect(contextNote(CONTROLS, row("tune.reset"))).toBe("");
+		expect(contextNote(CONTROLS, row("system.settings"))).toBe("");
 	});
 });
 

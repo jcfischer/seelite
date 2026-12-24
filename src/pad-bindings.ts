@@ -130,8 +130,8 @@ export type PadContext =
  * **No press on `home`.** The registry reports it and no press claims it;
  * since node #703 it is the eject control *held* (`padEjectHeld`), which is
  * the reason no press may be put there by default. The
- * tuning dials and the settings key stay on the keyboard — seventeen buttons
- * cannot carry twenty-six letters, and saying which are dropped is better than
+ * tuning dials and the settings screen have no button by default — seventeen
+ * buttons cannot carry every command, and saying which are dropped is better than
  * discovering it in flight.
  */
 /**

@@ -4143,8 +4143,8 @@ class Game {
 	/**
 	 * §6's clearance range, on the handle for the same reason the spin range is.
 	 *
-	 * Note that this is **not** `cruiseParams.vicinityKm`, which the `m`/`n`
-	 * dials move: that one is #14's approach clamp, a tuning knob for how cruise
+	 * Note that this is **not** `cruiseParams.vicinityKm`, which the vicinity
+	 * dial moves: that one is #14's approach clamp, a tuning knob for how cruise
 	 * arrives. This one is the gameplay range at which a station will answer a
 	 * clearance request, and `docking.md` §6 keeps the two apart by name so that
 	 * retuning the arrival does not silently retune the protocol.
@@ -12964,8 +12964,8 @@ class Game {
 				// thing that makes the motion reachable without deciding #70's
 				// layout by implementation.
 				//
-				// **`Enter` rather than a letter, because every letter is taken** —
-				// twenty-six flight and dial bindings, plus `PERF_KEYS`,
+				// **`Enter` rather than a letter, because every letter was taken** —
+				// by the flight and dial bindings of the time, plus `PERF_KEYS`,
 				// `RESTORE_KEY` and `SETTINGS_KEY`, which
 				// `tests/perf-panel-keys.test.ts` enforces are not flight bindings
 				// — bar `b`, which the panel shares with the fire-group cycle (#892).
@@ -23096,7 +23096,9 @@ class Game {
 				`below ${p.dropSpeedKms} km/s ${dialKeys(this.bindings, "dropSpeed")}`,
 				`vicinity ${range(p.vicinityKm)} ${dialKeys(this.bindings, "vicinity")}`,
 				`lead ${p.approachLeadS}s ${dialKeys(this.bindings, "approachLead")}`,
-			].join("   "),
+			]
+				.map((dial) => dial.trimEnd())
+				.join("   "),
 		];
 		// The clock is quantised into the key separately because it is *not* on
 		// the first line at full resolution — `clock()` prints whole seconds, and

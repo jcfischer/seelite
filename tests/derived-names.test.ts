@@ -47,6 +47,7 @@ import {
 import { saveBadgeMarkup } from "../src/save-badge";
 import { settingsHint } from "../src/settings-panel";
 import * as padBindings from "../src/pad-bindings";
+import { assignedKey } from "./lib/assigned-key";
 import { shippedTrigger } from "./lib/shipped-trigger";
 
 /**
@@ -328,11 +329,45 @@ describe("the prompt line and the dial legend (#381 S5)", () => {
 		expect(cruisePrompt(onPad)).toBe("press L3 or Y to cruise");
 	});
 
+	const vMaxKeys = assignedKey(
+		"tune.vMaxUp",
+		"=",
+		assignedKey("tune.vMaxDown", "-"),
+	);
+
+	test("a dial with no key prints nothing, which is how all six ship", () => {
+		for (const dial of [
+			"vMax",
+			"exponent",
+			"dropRadius",
+			"dropSpeed",
+			"vicinity",
+			"approachLead",
+		] as const)
+			expect(dialKeys(DEFAULT_BINDINGS, dial)).toBe("");
+	});
+
 	test("the dial legend pairs each dial's two keys off the layout", () => {
-		expect(dialKeys(DEFAULT_BINDINGS, "vMax")).toBe("(-/=)");
-		expect(dialKeys(DEFAULT_BINDINGS, "exponent")).toBe("([/])");
-		expect(dialKeys(movedKey("tune.vicinityUp", "4"), "vicinity")).toBe(
-			"(n/4)",
+		expect(dialKeys(vMaxKeys, "vMax")).toBe("(-/=)");
+		expect(dialKeys(vMaxKeys, "exponent")).toBe("");
+		expect(
+			dialKeys(
+				assignedKey(
+					"tune.exponentUp",
+					"]",
+					assignedKey("tune.exponentDown", "["),
+				),
+				"exponent",
+			),
+		).toBe("([/])");
+	});
+
+	test("a dial with a key on one side names that side", () => {
+		expect(dialKeys(assignedKey("tune.vicinityUp", "4"), "vicinity")).toBe(
+			"(up 4)",
+		);
+		expect(dialKeys(assignedKey("tune.vicinityDown", "4"), "vicinity")).toBe(
+			"(down 4)",
 		);
 	});
 
@@ -341,9 +376,9 @@ describe("the prompt line and the dial legend (#381 S5)", () => {
 		// A press can move to a pad button (`movedTrigger`'s table), so this is
 		// reachable, and it is the prompt line's fallback applied to a pair.
 		const onPad = rebind(
-			DEFAULT_BINDINGS,
+			vMaxKeys,
 			"tune.vMaxUp",
-			shippedTrigger("tune.vMaxUp"),
+			{ kind: "key", key: "=" },
 			{ kind: "pad-button", button: "l3", contexts: [] },
 		);
 		expect(dialKeys(onPad, "vMax")).toBe("(-/L3)");

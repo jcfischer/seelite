@@ -63,16 +63,12 @@ import { v3 } from "../src/vec3";
  * eject on a held Backspace, a key nothing had bound (#660 D4). And #892
  * added the fire-group cycle on `b` by #385 D6, which moved no row: bloom
  * kept `b`, scoped to the `?perf` panel — the trailing `perf` on the
- * diagnostics, carried for `surface`'s reason.
+ * diagnostics, carried for `surface`'s reason. Node #1584 took the thirteen
+ * cruise tuning keys out, by the principal's ruling of 2026-12-24.
  */
 const RATIFIED_LAYOUT: readonly string[] = [
 	"key: ::hold → fight.firePulse @ flight/instrument/console/modal cockpit/chase -",
-	"key:'::press → tune.dropRadiusUp @ flight/instrument/console/modal cockpit/chase -",
-	"key:,::press → tune.dropSpeedDown @ flight/instrument/console/modal cockpit/chase -",
-	"key:-::press → tune.vMaxDown @ flight/instrument/console/modal cockpit/chase -",
-	"key:.::press → tune.dropSpeedUp @ flight/instrument/console/modal cockpit/chase -",
 	"key:/::press → fight.rigIncoming @ flight/instrument/console/modal cockpit/chase -",
-	"key:0::press → tune.reset @ flight/instrument/console/modal cockpit/chase -",
 	"key:1::hold → view.orbitPort @ flight/instrument/console/modal chase -",
 	"key:1::press → view.headPort @ flight/instrument/console/modal cockpit -",
 	"key:2::press → view.headForward @ flight/instrument/console/modal cockpit -",
@@ -85,11 +81,7 @@ const RATIFIED_LAYOUT: readonly string[] = [
 	"key:7::press → view.fov @ flight/instrument/console/modal cockpit -",
 	"key:8::press → view.radar @ flight/instrument/console/modal cockpit -",
 	"key:9::press → system.commander @ flight/instrument/console/modal cockpit/chase -",
-	"key:;::press → tune.dropRadiusDown @ flight/instrument/console/modal cockpit/chase -",
-	"key:=::press → tune.vMaxUp @ flight/instrument/console/modal cockpit/chase -",
 	"key:?::press → view.reference @ flight/instrument/console/modal cockpit/chase -",
-	"key:[::press → tune.exponentDown @ flight/instrument/console/modal cockpit/chase -",
-	"key:]::press → tune.exponentUp @ flight/instrument/console/modal cockpit/chase -",
 	"key:`::press → fly.jump @ flight/instrument/console/modal cockpit/chase -",
 	"key:a::hold → fly.yawPort @ flight/instrument/console/modal cockpit/chase -",
 	"key:arrowdown::hold → fly.strafeVentral @ flight/instrument/console/modal cockpit/chase -",
@@ -122,10 +114,6 @@ const RATIFIED_LAYOUT: readonly string[] = [
 	"key:h::press → perf.atmosphere @ flight/instrument/console/modal cockpit/chase - perf",
 	"key:i::press → perf.restore @ flight/instrument/console/modal cockpit/chase - perf",
 	"key:j::press → fly.cruise @ flight/instrument/console/modal cockpit/chase -",
-	"key:k::press → tune.approachLeadDown @ flight/instrument/console/modal cockpit/chase -",
-	"key:l::press → tune.approachLeadUp @ flight/instrument/console/modal cockpit/chase -",
-	"key:m::press → tune.vicinityUp @ flight/instrument/console/modal cockpit/chase -",
-	"key:n::press → tune.vicinityDown @ flight/instrument/console/modal cockpit/chase -",
 	"key:o::press → perf.craters @ flight/instrument/console/modal cockpit/chase - perf",
 	"key:p::press → perf.class @ flight/instrument/console/modal cockpit/chase - perf",
 	"key:q::hold → fly.rollPort @ flight/instrument/console/modal cockpit/chase -",

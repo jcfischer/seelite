@@ -274,7 +274,7 @@ export type Trigger =
 			 * row, and the store saves the moves. A command with no row could
 			 * never be bound at all, so it ships this one, which nothing
 			 * resolves and the capture modal moves onto a key like any other.
-			 * Held, because a vent fires while its key is down.
+			 * Held for a vent, which fires while its key is down.
 			 */
 			readonly kind: "unbound";
 			readonly hold?: true;
@@ -310,8 +310,9 @@ export const VENT_COMMANDS: readonly {
 	name: `Fire one vent: ${slot.replaceAll("-", " ")}`,
 }));
 
-/** The one placeholder a command with no default key ships (#620). */
+/** What a command with no default key ships (#620): held, or pressed. */
 const UNBOUND_HELD: Trigger = { kind: "unbound", hold: true };
+const UNBOUND_PRESS: Trigger = { kind: "unbound" };
 
 /**
  * Whether a trigger is that placeholder rather than something to press.
@@ -945,7 +946,7 @@ const AUTHORED = [
 		keys: [COMMANDER_KEY],
 	},
 	{
-		// #406. A digit because every letter already carries a command, and `6`
+		// #406. A digit because every letter carried a command then, and `6`
 		// because `4`-`8` were the free pool the rebind rows move commands onto
 		// and it was the one the fewest of them used.
 		id: "system.postcard",
@@ -1031,79 +1032,79 @@ const AUTHORED = [
 		id: "tune.reset",
 		name: "Reset the cruise dials",
 		group: "system",
-		keys: ["0"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.exponentUp",
 		name: "Cruise dial: exponent up",
 		group: "system",
-		keys: ["]"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.exponentDown",
 		name: "Cruise dial: exponent down",
 		group: "system",
-		keys: ["["],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.vMaxUp",
 		name: "Cruise dial: top speed up",
 		group: "system",
-		keys: ["="],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.vMaxDown",
 		name: "Cruise dial: top speed down",
 		group: "system",
-		keys: ["-"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.dropRadiusUp",
 		name: "Cruise dial: drop radius up",
 		group: "system",
-		keys: ["'"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.dropRadiusDown",
 		name: "Cruise dial: drop radius down",
 		group: "system",
-		keys: [";"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.dropSpeedUp",
 		name: "Cruise dial: drop speed up",
 		group: "system",
-		keys: ["."],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.dropSpeedDown",
 		name: "Cruise dial: drop speed down",
 		group: "system",
-		keys: [","],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.vicinityUp",
 		name: "Cruise dial: vicinity up",
 		group: "system",
-		keys: ["m"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.vicinityDown",
 		name: "Cruise dial: vicinity down",
 		group: "system",
-		keys: ["n"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.approachLeadUp",
 		name: "Cruise dial: approach lead up",
 		group: "system",
-		keys: ["l"],
+		more: [UNBOUND_PRESS],
 	},
 	{
 		id: "tune.approachLeadDown",
 		name: "Cruise dial: approach lead down",
 		group: "system",
-		keys: ["k"],
+		more: [UNBOUND_PRESS],
 	},
 	// system: the diagnostics, catalogued and not rebindable -------------
 	{
@@ -1358,12 +1359,11 @@ export const codeKey = (code: string) =>
  * **Digits**, because the code arm wins over the character and Shift is
  * `fly.throttleUp`. With `Digit1` authored, a US pilot throttling up and
  * touching `1` arrives as `{ key: "!", code: "Digit1" }`, the coded arm
- * matches, and the head turns to the port console; `0` resets the cruise
- * dials the same way. Before the fold `case "!"` matched nothing. That is a
- * regression bought for a property nobody has asked for, and the AZERTY digit
- * row — where the digits are themselves the shifted characters — is a layout
- * question of its own rather than something this slice should settle in
- * passing.
+ * matches, and the head turns to the port console. Before the fold
+ * `case "!"` matched nothing. That is a regression bought for a property
+ * nobody has asked for, and the AZERTY digit row — where the digits are
+ * themselves the shifted characters — is a layout question of its own rather
+ * than something this slice should settle in passing.
  */
 const codeFor = (key: string): string | undefined =>
 	/^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : undefined;
@@ -2205,7 +2205,7 @@ export const yieldsItsKey = (b: Binding): boolean =>
  * **The physical key wins, and the character is the fallback** — which is D7's
  * two halves in one rule rather than two. A row that carries a `code` is
  * matched on the event's `code`, so an AZERTY pilot pressing the M position
- * still steps the vicinity dial although it types `,` there. A row that
+ * still reaches a command bound to `m` although it types `,` there. A row that
  * carries none is matched on the character, so `?` reaches the reference and
  * `/` reaches the rig although both arrive on `Slash` — and so does every
  * synthetic press in the probe tier, which carries no code at all.

@@ -25,6 +25,7 @@ import {
 	resolveKey,
 	triggerKey,
 } from "../src/commands";
+import { assignedKey } from "./lib/assigned-key";
 
 const cockpit = { view: "cockpit" } as const;
 const chase = { view: "chase" } as const;
@@ -81,14 +82,20 @@ describe("D7: a pressed command is reached by position, not by character", () =>
 	/**
 	 * The property this slice buys, and the only reason to author a `code`.
 	 *
-	 * On AZERTY the M position types `,`. `tune.vicinityUp` is `m` and
-	 * `tune.dropSpeedDown` is `,`, so the two answers are both real commands
-	 * and the rule has to pick between them — this is the conflict rather than
-	 * a contrived pair.
+	 * On AZERTY the M position types `,`. The player here put one command on
+	 * `m` and another on `,`, so the two answers are both real commands and the
+	 * rule has to pick between them. The shipped layout binds neither key since
+	 * node #1584.
 	 */
+	const mAndComma = assignedKey(
+		"tune.dropSpeedDown",
+		",",
+		assignedKey("tune.vicinityUp", "m"),
+	);
+
 	test("the M position steps the vicinity dial although it types a comma", () => {
 		expect(
-			resolveKey(DEFAULT_BINDINGS, { key: ",", code: "KeyM", ...cockpit }),
+			resolveKey(mAndComma, { key: ",", code: "KeyM", ...cockpit }),
 		).toEqual(["tune.vicinityUp"]);
 	});
 
@@ -96,7 +103,7 @@ describe("D7: a pressed command is reached by position, not by character", () =>
 		// `,` is punctuation and deliberately codeless, so the US press lands
 		// on the command the character names.
 		expect(
-			resolveKey(DEFAULT_BINDINGS, { key: ",", code: "Comma", ...cockpit }),
+			resolveKey(mAndComma, { key: ",", code: "Comma", ...cockpit }),
 		).toEqual(["tune.dropSpeedDown"]);
 	});
 
@@ -122,7 +129,7 @@ describe("D7: a pressed command is reached by position, not by character", () =>
 			resolveKey(DEFAULT_BINDINGS, { key: "!", code: "Digit1", ...cockpit }),
 		).toEqual([]);
 		expect(
-			resolveKey(DEFAULT_BINDINGS, { key: ")", code: "Digit0", ...cockpit }),
+			resolveKey(DEFAULT_BINDINGS, { key: "(", code: "Digit9", ...cockpit }),
 		).toEqual([]);
 	});
 

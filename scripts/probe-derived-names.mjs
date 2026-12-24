@@ -100,11 +100,16 @@ async function open(query = {}) {
 			({ command, to }) => {
 				const row = window.__seelite
 					.layoutInForce()
-					.find((b) => b.command === command && b.trigger.kind === "key");
+					.find(
+						(b) =>
+							b.command === command &&
+							(b.trigger.kind === "key" || b.trigger.kind === "unbound"),
+					);
 				if (!row) return `${command}: no key row`;
 				const { code: _code, ...qualifiers } = row.trigger;
 				window.__seelite.rebindCommand(command, row.trigger, {
 					...qualifiers,
+					kind: "key",
 					key: to,
 				});
 				return null;
@@ -486,9 +491,23 @@ await game.page.close();
 					.find((l) => l.startsWith("v_max")) ?? "",
 		);
 	const vMax = (line) => Number(/^v_max (\d+) c/.exec(line)?.[1] ?? Number.NaN);
-	const moved = await move("tune.vMaxUp", "8");
+	const shipped = await dialLine();
+	for (const key of ["=", "-", "0"]) await press(key);
 	await frames(6);
-	// The key it shipped on first, and the dial must not move (sage round 3).
+	const untouched = await dialLine();
+	check(
+		"legacy HUD: the shipped dial line names no key, and the former keys turn nothing",
+		/^v_max \d+ c {3}exp [\d.]+ {3}drop /.test(shipped) &&
+			!/[()]/.test(shipped) &&
+			untouched === shipped,
+		`shipped "${shipped}"; after "=", "-" and "0": "${untouched}"`,
+	);
+	const moved =
+		(await move("tune.vMaxDown", "-")) ??
+		(await move("tune.vMaxUp", "=")) ??
+		(await move("tune.vMaxUp", "8"));
+	await frames(6);
+	// The key it had before the move first, and the dial must not move (sage round 3).
 	const atMove = await dialLine();
 	await press("=");
 	await frames(6);

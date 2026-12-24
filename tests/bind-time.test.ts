@@ -60,14 +60,14 @@ describe("a bind is warned about before it is taken, and taken anyway", () => {
 
 	test("a move onto a taken key proposes it anyway, and names both commands", () => {
 		// D5 is warn **and allow**: the candidate is returned, not withheld.
-		// `k` is `tune.approachLeadDown`, which is what makes this a collision.
+		// `t` is `fight.targetNext`, which is what makes this a collision.
 		const out = proposedRebind(
 			DEFAULT_BINDINGS,
 			"fly.cruise",
 			shippedTrigger("fly.cruise"),
 			{
 				kind: "key",
-				key: "k",
+				key: "t",
 			},
 		);
 		if ("refused" in out) throw new Error(`refused: ${out.refused}`);
@@ -76,8 +76,8 @@ describe("a bind is warned about before it is taken, and taken anyway", () => {
 		expect(only?.kind).toBe("collision");
 		if (only?.kind === "collision")
 			expect(only.collision.commands.slice().sort()).toEqual([
+				"fight.targetNext",
 				"fly.cruise",
-				"tune.approachLeadDown",
 			]);
 		// And it really is a layout that flies, not a diagnosis of one.
 		expect(out.layout.length).toBe(DEFAULT_BINDINGS.length);
@@ -95,7 +95,7 @@ describe("a bind is warned about before it is taken, and taken anyway", () => {
 			shippedTrigger("fly.cruise"),
 			{
 				kind: "key",
-				key: "k",
+				key: "t",
 			},
 		);
 		expect(DEFAULT_BINDINGS.map((b) => triggerKey(b.trigger)).join("|")).toBe(
@@ -132,7 +132,7 @@ describe("a bind is warned about before it is taken, and taken anyway", () => {
 		// One predicate, two moments. If the bind-time warning had its own
 		// arithmetic, a player could be warned about one thing and then shown
 		// another — which is the drift two implementations of one question buy.
-		const to: Trigger = { kind: "key", key: "k" };
+		const to: Trigger = { kind: "key", key: "t" };
 		const out = proposedRebind(
 			DEFAULT_BINDINGS,
 			"fly.cruise",

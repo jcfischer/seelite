@@ -44,7 +44,7 @@ describe("a session listens, catches, and commits once", () => {
 		// is there to read first.
 		const session = offered(open(), DEFAULT_BINDINGS, {
 			kind: "key",
-			key: "k",
+			key: "t",
 		});
 		if (session.stage.kind !== "caught") throw new Error(session.stage.kind);
 		expect(session.stage.warnings.length).toBe(1);
@@ -72,7 +72,7 @@ describe("a session listens, catches, and commits once", () => {
 		// The modal listens until it is dismissed, so the *last* thing pressed
 		// is what would be committed. A version that latched the first press
 		// would make a mistyped capture unrecoverable without cancelling.
-		const first = offered(open(), DEFAULT_BINDINGS, { kind: "key", key: "k" });
+		const first = offered(open(), DEFAULT_BINDINGS, { kind: "key", key: "t" });
 		const second = offered(first, DEFAULT_BINDINGS, { kind: "key", key: "8" });
 		if (second.stage.kind !== "caught") throw new Error(second.stage.kind);
 		expect(second.stage.warnings).toEqual([]);
@@ -97,7 +97,7 @@ describe("a session listens, catches, and commits once", () => {
 
 	test("the session never mutates the layout it was given", () => {
 		const before = DEFAULT_BINDINGS.map((b) => b.command).join("|");
-		offered(open(), DEFAULT_BINDINGS, { kind: "key", key: "k" });
+		offered(open(), DEFAULT_BINDINGS, { kind: "key", key: "t" });
 		expect(DEFAULT_BINDINGS.map((b) => b.command).join("|")).toBe(before);
 	});
 });
@@ -132,7 +132,7 @@ describe("what the modal says", () => {
 		// `noticeText` is it.
 		// A modal with its own phrasing is the second copy that ruling refuses.
 		const html = captureModalMarkup(
-			offered(open(), DEFAULT_BINDINGS, { kind: "key", key: "k" }),
+			offered(open(), DEFAULT_BINDINGS, { kind: "key", key: "t" }),
 			catalogue,
 		);
 		expect(html).toContain("Both run; move one to separate them.");
