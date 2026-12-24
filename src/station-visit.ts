@@ -150,7 +150,15 @@ export class StationVisit {
 	waitsForLane(stationId: string): boolean {
 		const readyAt = this.arrivalReadyAt(stationId);
 		this.laneRequests.set(stationId, { readyAt, movement: "arrival" });
-		return this.host.laneRefusal(stationId, readyAt, "arrival") !== null;
+		return !this.winsLane(stationId, readyAt, "arrival");
+	}
+
+	winsLane(
+		stationId: string,
+		readyAt: number,
+		movement: PlayerLaneRequest["movement"],
+	): boolean {
+		return this.host.laneRefusal(stationId, readyAt, movement) === null;
 	}
 
 	dropArrivalTurns(): void {
@@ -182,12 +190,11 @@ export class StationVisit {
 			pose,
 			state: this.stateOf(stationId),
 			gameTime: this.host.gameTime(),
-			laneAvailable:
-				this.host.laneRefusal(
-					stationId,
-					this.arrivalReadyAt(stationId),
-					"arrival",
-				) === null,
+			laneAvailable: this.winsLane(
+				stationId,
+				this.arrivalReadyAt(stationId),
+				"arrival",
+			),
 			...admission,
 		});
 		this.dockingStates.set(stationId, outcome.state);

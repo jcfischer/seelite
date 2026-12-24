@@ -13536,7 +13536,7 @@ class Game {
 		readyAt: number,
 		movement: "arrival" | "launch",
 	): boolean {
-		return this.trafficLaneRefusal(stationId, readyAt, movement) === null;
+		return this.visit.winsLane(stationId, readyAt, movement);
 	}
 
 	/**

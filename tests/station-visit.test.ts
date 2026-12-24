@@ -18,6 +18,7 @@ import { stationInterior } from "../src/station-interior";
 import type { LaneRefusal } from "../src/station-traffic";
 import { StationVisit } from "../src/station-visit";
 import { scale, v3 } from "../src/vec3";
+import { lowInterior } from "./helpers/low-interior";
 import { squareCrossing } from "./helpers/square-crossing";
 
 const HERE = "station-trade";
@@ -28,12 +29,7 @@ const FULL_SIZE = stationInterior(
 );
 const ALL = FULL_SIZE.berths.map((berth) => berth.id);
 const TALL = "starboard-deep";
-const LOW_BUT_ONE = {
-	...FULL_SIZE,
-	berths: FULL_SIZE.berths.map((berth) =>
-		berth.id === TALL ? berth : { ...berth, clearHeightKm: 0.012 },
-	),
-};
+const LOW_BUT_ONE = lowInterior(FULL_SIZE, TALL);
 const FRAME = apertureFrame("trade", v3(0, 0, 1), 0, v3(1, 0, 0));
 const COURIER = HULL_SPECS.courier.env;
 const EXPLORER = HULL_SPECS.explorer.env;
@@ -244,6 +240,17 @@ describe("the arrival turn (#521)", () => {
 			`arrival at ${HERE} from 0`,
 			`arrival at ${HERE} from 0`,
 			`arrival at ${HERE} from 0`,
+		]);
+	});
+
+	test("the lane is won when Traffic refuses neither the movement nor its turn", () => {
+		const { world, visit } = station();
+		expect(visit.winsLane(HERE, 4, "launch")).toBe(true);
+		world.lane = "carrier-queued-ahead";
+		expect(visit.winsLane(HERE, 4, "arrival")).toBe(false);
+		expect(world.asked).toEqual([
+			`launch at ${HERE} from 4`,
+			`arrival at ${HERE} from 4`,
 		]);
 	});
 

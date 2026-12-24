@@ -3,8 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { GRANT_WINDOW_S } from "../src/docking";
 import { add, scale, sub } from "../src/vec3";
 import { repoPath } from "./lib/source-scan";
+import { lowInterior } from "./helpers/low-interior";
 import { squareCrossing } from "./helpers/square-crossing";
-import { lowInterior, shown, visitGame } from "./lib/visit-game";
+import { shown, visitGame } from "./lib/visit-game";
 
 const PIN = repoPath("tests/fixtures/station-visit-pin.json");
 const TRADE = "station-trade";
