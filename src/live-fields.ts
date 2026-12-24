@@ -6,7 +6,7 @@ import {
 	type FieldPlan,
 	type Rock,
 } from "./asteroid-field";
-import { beltFields, beltRocks } from "./belt-field";
+import { beltFields, beltNeighbours, beltRocks } from "./belt-field";
 import { DEBRIS_SECTOR_KM, debrisFields, debrisRocks } from "./debris-field";
 import { ringFields, ringRocks } from "./ring-field";
 import type { SystemRecord } from "./galaxy";
@@ -18,11 +18,13 @@ export function liveFields(
 	record: SystemRecord,
 	contents: SystemContents,
 ): FieldPlan[] {
+	const belt = beltFields(record, contents);
 	return [
 		...systemFields(record, contents),
-		...beltFields(record, contents),
+		...belt,
 		...ringFields(record, contents),
 		...debrisFields(record, contents),
+		...beltNeighbours(belt),
 	];
 }
 

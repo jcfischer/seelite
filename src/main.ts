@@ -16,6 +16,9 @@ import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
 import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
 import type { FieldDiscoveryMotion } from "./field-discovery";
 import { liveFields, liveRocks, fieldInWindow } from "./live-fields";
+import { beltCluster } from "./belt-field";
+import { beltGantrySolids } from "./belt-gantry";
+import { BeltHorizon } from "./belt-horizon";
 import { DebrisHorizon } from "./debris-horizon";
 import { FieldDraw } from "./field-draw";
 import { pxPerRadianFor } from "./field-lod";
@@ -3051,7 +3054,7 @@ class Game {
 				reachKm: HULL_REACH_KM[this.flownHull],
 				nose: this.nose(),
 				up: this.shipUp(),
-				wrecks: this.derelictSolids(0),
+				wrecks: this.additionalSolids(0),
 				fleet,
 				impactBodyId: this.lastCollisionImpact?.bodyId,
 			},
@@ -7071,6 +7074,7 @@ class Game {
 		if (id === "asteroids") await this.refreshFields();
 	}
 
+	private beltHorizon?: BeltHorizon;
 	private debrisHorizon?: DebrisHorizon;
 	private fieldPlans: FieldPlan[] = [];
 	private fieldDraws: FieldDraw[] = [];
@@ -7090,6 +7094,11 @@ class Game {
 		this.disposeFields();
 		const { record, contents } = this.world.system;
 		this.fieldPlans = liveFields(record, contents);
+		const clusters = this.fieldPlans.filter(beltCluster);
+		if (clusters.length) {
+			this.beltHorizon = new BeltHorizon(record, clusters);
+			this.nearScene.add(this.beltHorizon.root);
+		}
 		const sectors = this.fieldPlans.filter((p) => p.kind === "debris-sector");
 		if (sectors.length) {
 			this.debrisHorizon = new DebrisHorizon(record, sectors);
@@ -7123,6 +7132,8 @@ class Game {
 	}
 	private disposeFields(): void {
 		this.fieldEpoch++;
+		this.beltHorizon?.dispose();
+		this.beltHorizon = undefined;
 		this.debrisHorizon?.dispose();
 		this.debrisHorizon = undefined;
 		for (const draw of this.fieldDraws) draw.dispose();
@@ -7221,12 +7232,14 @@ class Game {
 
 	private updateFields(camPos: Vec3): void {
 		if (this.syncFieldWindow()) void this.refreshFields();
-		if (!this.fieldDraws.length && !this.debrisHorizon) return;
+		if (!this.fieldDraws.length && !this.debrisHorizon && !this.beltHorizon)
+			return;
 		const quality = this.settings.value.quality;
 		const pxPerRadian = pxPerRadianFor(
 			this.renderer.getDrawingBufferSize(this.fieldBuffer).y,
 			this.nearCamera.fov,
 		);
+		this.beltHorizon?.update(camPos, this.world.gameTime, pxPerRadian);
 		this.debrisHorizon?.update(
 			camPos,
 			this.world.gameTime,
@@ -14969,8 +14982,8 @@ class Game {
 			observed: "observed" in w ? w.observed : undefined,
 		};
 	}
-	private derelictSolids(dt: number) {
-		return this.wrecksInScene().map(({ key, pose: start, poseAt }) => {
+	private additionalSolids(dt: number) {
+		const wrecks = this.wrecksInScene().map(({ key, pose: start, poseAt }) => {
 			const end = poseAt(this.world.gameTime + dt);
 			return {
 				id: key,
@@ -14983,6 +14996,14 @@ class Game {
 				},
 			};
 		});
+		if (!this.beltHorizon) return wrecks;
+		const gantry = beltGantrySolids(
+			this.beltHorizon.clusters,
+			this.world.ship.pos,
+			this.world.gameTime,
+			dt,
+		);
+		return gantry.length ? [...wrecks, ...gantry] : wrecks;
 	}
 	private spendScoopCharge() {
 		this.condition = {
@@ -17158,7 +17179,7 @@ class Game {
 			const fromTime = this.world.gameTime;
 			const starts =
 				fleet.length > 0
-					? worldStarts(this.world.system, fromTime, this.derelictSolids(dt))
+					? worldStarts(this.world.system, fromTime, this.additionalSolids(dt))
 					: null;
 			meterFlick(this.turnInCruise(dt, hands));
 			this.stepCruise(dt, contactTargetAtFrameStart);
@@ -17233,7 +17254,7 @@ class Game {
 			this.planesOf(before),
 			// C4b, §6 (node #664): every other ship this step can meet.
 			fleet,
-			this.derelictSolids(dt),
+			this.additionalSolids(dt),
 		);
 		this.advanceShipmentClock();
 		// §3: every surface met lands through the one damage path, so a hull at

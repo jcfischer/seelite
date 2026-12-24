@@ -6,10 +6,17 @@ import {
 	fieldCentre,
 	fieldId,
 	rockSpinSpeedKms,
+	rockPose,
+	rotateByQuat,
 	SPIN_SURFACE_CAP_KMS,
 	systemFields,
 } from "../src/asteroid-field";
-import { beltFields, beltRocks } from "../src/belt-field";
+import {
+	beltCluster,
+	beltFields,
+	beltNeighbours,
+	beltRocks,
+} from "../src/belt-field";
 import { fieldRockSolids, rockId } from "../src/field-collision";
 import { rockArchetype } from "../src/field-lod";
 import { generateGalaxy } from "../src/galaxy";
@@ -183,4 +190,57 @@ test("the refinery anchors the seeded orbit and frame of Kiln and the catalogue 
 	expect(() => beltRocks(record, { ...kiln, slot: 14 })).toThrow(
 		"Unknown belt site",
 	);
+});
+
+test("each belt cluster has two co-moving mineable banks outside the approach, giants remain isolated", () => {
+	const record = generateGalaxy(6218014, 0).systems[37];
+	const system = makeSystem(record, 0);
+	const sites = beltFields(record, system.contents);
+	const neighbours = beltNeighbours(sites);
+	expect(
+		[...systemFields(record, system.contents), ...sites, ...neighbours]
+			.filter(beltCluster)
+			.map((p) => p.slot),
+	).toEqual([2, 4, 5, 7, 8, 10, 11, 13]);
+	expect(neighbours.map((p) => p.slot)).toEqual([
+		100, 101, 104, 105, 106, 107, 110, 111, 112, 113, 116, 117, 118, 119, 122,
+		123,
+	]);
+	expect(beltNeighbours([])).toEqual([]);
+	for (const p of neighbours) {
+		const parent = sites[Math.floor((p.slot - 100) / 2)];
+		expect(p).toMatchObject({
+			id: fieldId(p.slot),
+			hidden: true,
+			kind: "belt-site",
+			profile: "charted",
+			orbit: parent.orbit,
+			rotation: parent.rotation,
+		});
+		const local = p.slot % 2 === 0 ? v3(-113, 13, -5) : v3(154, -17, 8);
+		const offset = rotateByQuat(parent.rotation, local);
+		for (const t of [0, 3000000]) {
+			expect(
+				length(sub(sub(fieldCentre(p, t), fieldCentre(parent, t)), offset)),
+			).toBeLessThan(1e-6);
+		}
+		const rocks = beltRocks(record, p);
+		expect(rocks.length).toBeGreaterThan(75);
+		for (const r of rocks) {
+			expect(r.radiusKm).toBeLessThanOrEqual(0.4);
+			expect(
+				length(offset) - length(r.anchor) - r.radiusKm - r.driftKm,
+			).toBeGreaterThan(50);
+		}
+	}
+	const bank = neighbours[0],
+		rock = beltRocks(record, bank)[0];
+	const { pos } = rockPose(bank, rock, 0);
+	expect(
+		fieldRockSolids(
+			system,
+			{ start: pos, end: pos, reachKm: rock.radiusKm },
+			{ fromTime: 0, toTime: 0 },
+		).owner,
+	).toContain(rockId(bank, rock));
 });

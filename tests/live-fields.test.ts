@@ -38,6 +38,36 @@ test("live plans preserve the legacy fields and save touched slots independently
 	const saved = canonicalDeposits(deposits, seed, 0);
 	expect(parseDeposits(saved, seed, 0, 20)).toEqual(deposits);
 });
+
+test("Kiln's flanks stream and save without adding survey sites or contacts", () => {
+	const r = records[37],
+		s = makeSystem(r, 0);
+	const plans = liveFields(r, s.contents).filter((p) => p.kind === "belt-site");
+	expect(plans.filter((p) => p.profile === "rare")).toHaveLength(12);
+	const kiln = plans[0];
+	const mounted = plans.filter((p) =>
+		fieldInWindow(p, fieldCentre(kiln, 0), 0, false),
+	);
+	expect(mounted.map((p) => p.id)).toEqual([
+		"field-02",
+		"field-100",
+		"field-101",
+	]);
+	const contacts = fieldContactsAt(s, 0, []);
+	const deposits = emptyDeposits();
+	for (const p of mounted.slice(1)) {
+		expect(contacts.some((c) => c.id === p.id)).toBe(false);
+		const rock = liveRocks(r, p)[0];
+		deposits.rows[depositKey(r.index, p.id, rock.slot)] = {
+			surface: 1,
+			at: 20,
+		};
+	}
+	expect(
+		parseDeposits(canonicalDeposits(deposits, seed, 0), seed, 0, 20),
+	).toEqual(deposits);
+});
+
 test("one safe debris entry leads into a bounded moving window", () => {
 	for (const r of records) {
 		const s = makeSystem(r, 0);
