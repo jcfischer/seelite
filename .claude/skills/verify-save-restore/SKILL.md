@@ -107,7 +107,7 @@ Known reds: `52493831` (before #1597: a request's pay earned after a refinery co
 | `settlement-kept` | `src/station-console.ts`: `requestCommitRefusal` |
 | event guards | `src/station-commit.ts`: `StationCommits.pending` and `run`, which the refinery desk and the handover queue commit through; `src/main.ts`: `saveFlush`, `launch`, `consoleInput` and `actOnRequest` where they read `StationCommits.pending`, `game.onDeath` |
 
-**Sync commit: 52493831** The model was last confirmed to describe the covered code at that commit, with #1597's guards in `src/main.ts` on top. When `git log 52493831..HEAD -- src/save-store.ts src/death-checkpoint.ts src/holdings.ts` lists commits, or `src/main.ts` changes the guards above, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
+**Sync commit: 52493831** The model was last confirmed to describe the covered code at that commit, with #1597's guards and their move to `src/station-commit.ts` (#1598) on top. When `git log 52493831..HEAD -- src/save-store.ts src/station-commit.ts src/death-checkpoint.ts src/holdings.ts` lists commits, or `src/main.ts` changes the guards above, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
 
 ## Missing-shipment custody (node #1430)
 
