@@ -1,27 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { fittingValue } from "../src/loadout";
 import { fnv1a } from "../src/rng";
 import { parseSave, serializeSave } from "../src/save-envelope";
 import { transactAtStation } from "../src/station-commerce";
+import { hyperdriveSave } from "./helpers/hyperdrive-save";
 import { input } from "./helpers/long-range-tank";
 
 const HYPERDRIVE = "Galactic Hyperdrive";
 
 describe("a version-12 save that holds the hyperdrive", () => {
-	const raw = () =>
-		JSON.parse(
-			readFileSync(
-				new URL(
-					"./fixtures/save-v12-galactic-hyperdrive.json",
-					import.meta.url,
-				),
-				"utf8",
-			),
-		);
-
 	test("the fixture lists it as equipment, as a recovered fitting and in a wreck", () => {
-		const save = raw();
+		const save = hyperdriveSave();
 		expect(save.saveSchemaVersion).toBe(12);
 		expect(save.commander.state.ownedEquipment).toEqual([
 			"Fuel Scoops",
@@ -34,7 +23,7 @@ describe("a version-12 save that holds the hyperdrive", () => {
 	});
 
 	test("it loads and the fitted one refunds 5,000 Cr", () => {
-		const { state } = parseSave(raw()).commander;
+		const { state } = parseSave(hyperdriveSave()).commander;
 		expect(state.credits).toBe(1234 + 5000);
 		expect(Object.values(state.loadout).map((m) => m.module)).toContain(
 			"fuel-scoop",
@@ -42,7 +31,7 @@ describe("a version-12 save that holds the hyperdrive", () => {
 	});
 
 	test("the recovered one keeps its value, sells for 90% and cannot be fitted", () => {
-		const { state } = parseSave(raw()).commander;
+		const { state } = parseSave(hyperdriveSave()).commander;
 		expect(state.recoveredFittings).toEqual([{ id: HYPERDRIVE, tonnes: 1 }]);
 		expect(fittingValue(state.recoveredFittings![0])).toBe(5000);
 		const sold = transactAtStation(
@@ -59,7 +48,7 @@ describe("a version-12 save that holds the hyperdrive", () => {
 	});
 
 	test("the wreck that carries it loads, and the save round-trips", () => {
-		const save = parseSave(raw());
+		const save = parseSave(hyperdriveSave());
 		expect(
 			save.world.galaxies[0].deathWreck?.containers.map((c) => c.id),
 		).toEqual([HYPERDRIVE, HYPERDRIVE]);
@@ -67,7 +56,7 @@ describe("a version-12 save that holds the hyperdrive", () => {
 	});
 
 	test("a recovered fitting no build ever sold is still refused", () => {
-		const { integrity: _, ...body } = raw();
+		const { integrity: _, ...body } = hyperdriveSave();
 		body.commander.state.recoveredFittings[0].id = "Unknown Fitting";
 		const edited = { ...body, integrity: fnv1a(JSON.stringify(body)) };
 		expect(() => parseSave(edited)).toThrow(/recoveredFittings/);

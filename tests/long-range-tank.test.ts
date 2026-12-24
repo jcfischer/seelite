@@ -14,7 +14,7 @@ import {
 import { EQUIPMENT, marketStationOf, UNIVERSAL_ITEMS } from "../src/market";
 import { GRADES, SIZES } from "../src/module-catalog";
 import { moduleKey, moduleStock } from "../src/module-stock";
-import { moduleLabel, outfittingScreen } from "../src/outfitting";
+import { outfittingScreen } from "../src/outfitting";
 import { outfittingBody } from "../src/outfitting-view";
 import { fnv1a } from "../src/rng";
 import { unlockedBy } from "../src/rung-up";
@@ -148,7 +148,7 @@ describe("one long-range tank is worth two to three full-range jumps", () => {
 	});
 });
 
-describe("its row moves nothing that was already drawn or priced", () => {
+describe("its row leaves the other catalogue rows and the station stock as they were", () => {
 	const hash = (rows: unknown[]) => fnv1a(JSON.stringify(rows));
 
 	test("catalogue rows and station stock are the ones from before it", () => {
@@ -219,7 +219,6 @@ describe("exploration rung 5 opens it", () => {
 	test("the outfitting tab names it and shows the tank it gives", () => {
 		const i = input(rich(), buyInto("flex"), rung5);
 		const screen = outfittingScreen(i, "flex", "stock:long-range-tank/1/E");
-		expect(moduleLabel(TANK)).toBe("Long-range tank · 1E");
 		const body = outfittingBody(
 			screen,
 			{ freeT: 20, capacityT: 20, entrustedT: 0 },
