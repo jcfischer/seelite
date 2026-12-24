@@ -1,4 +1,10 @@
-import { RingStream, ringCapacity, ringRockAt } from "./ring-field";
+import {
+	RING_FADE_START_KM,
+	RING_FADE_END_KM,
+	RingStream,
+	ringCapacity,
+	ringRockAt,
+} from "./ring-field";
 import { RingHorizon } from "./ring-horizon";
 import type { SystemRecord } from "./galaxy";
 import { add, sub, v3 } from "./vec3";
@@ -124,7 +130,7 @@ export class FieldDraw {
 					"varying float iceAlpha;\n" +
 					shader.vertexShader.replace(
 						"#include <project_vertex>",
-						"#include <project_vertex>\n iceAlpha=1.-smoothstep(12.,16.,length(mvPosition.xyz));",
+						`#include <project_vertex>\n iceAlpha=1.-smoothstep(${RING_FADE_START_KM.toFixed(1)},${RING_FADE_END_KM.toFixed(1)},length(mvPosition.xyz));`,
 					);
 				shader.fragmentShader =
 					"varying float iceAlpha;\n" +

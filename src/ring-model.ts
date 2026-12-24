@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { iceFamilies, iceSurface, ringHeightfield } from "./ring-ice";
 import { radiusAt } from "./rock-heightfields";
+import { RING_FADE_START_KM, RING_FADE_END_KM } from "./ring-field";
 import { RING_RADIUS } from "./ring-frame";
 import type { Vec3 } from "./vec3";
 import { positionOnOrbit } from "./system";
@@ -43,6 +44,7 @@ export function ringGeometry(k: number, level: number) {
 	return mesh;
 }
 
+const meshOverlap = 1.025;
 const vertexShader = `
 #include <batching_pars_vertex>
 attribute float fault;
@@ -51,7 +53,7 @@ varying vec3 localP, worldP, normalW, tint, eye;
 void main(){
  #include <batching_vertex>
  mat4 shape=modelMatrix*batchingMatrix;
- float farFade=1.-smoothstep(12.3,16.4,length(shape[3].xyz-cameraPosition));
+ float farFade=1.-smoothstep(${(RING_FADE_START_KM * meshOverlap).toFixed(1)},${(RING_FADE_END_KM * meshOverlap).toFixed(1)},length(shape[3].xyz-cameraPosition));
  vec4 w=shape*vec4(position*farFade,1.);
  worldP=w.xyz-cameraPosition;
  localP=position;

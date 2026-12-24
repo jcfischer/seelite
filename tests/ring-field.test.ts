@@ -297,3 +297,19 @@ test("oblique sweeps enter from below or above and clip both ends to the ice sla
 		).toBeGreaterThan(0);
 	}
 });
+
+test("ring fades finish inside the retained grid and the horizon follows the physical wake", async () => {
+	const {
+		RING_FADE_START_KM,
+		RING_FADE_END_KM,
+		RING_CELL_KM,
+		RING_WAKE,
+		RING_TILE_CELLS,
+	} = await import("../src/ring-field");
+	expect(RING_WAKE).toEqual([2.25, 1.1, 0.8]);
+	expect(RING_FADE_START_KM).toBe(12);
+	expect(RING_FADE_END_KM).toBe(16);
+	expect(RING_FADE_END_KM * 1.025).toBeLessThan(
+		3 * RING_TILE_CELLS * RING_CELL_KM,
+	);
+});

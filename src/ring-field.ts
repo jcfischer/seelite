@@ -73,6 +73,9 @@ export function ringFields(
 	return plans;
 }
 
+export const RING_FADE_START_KM = 12;
+export const RING_FADE_END_KM = 16;
+export const RING_WAKE = [2.25, 1.1, 0.8] as const;
 export const RING_CELL_KM = 0.55;
 export const RING_THICKNESS_KM = 0.62;
 const cell = RING_CELL_KM;
@@ -140,7 +143,9 @@ function generator(record: SystemRecord, plan: FieldPlan) {
 		);
 		const x = (i + 0.2 + 0.6 * random()) * cell;
 		const z = (j + 0.2 + 0.6 * random()) * cell;
-		const wave = Math.sin(x * 2.25 + z * 1.1 + Math.sin(0.8 * z));
+		const wave = Math.sin(
+			x * RING_WAKE[0] + z * RING_WAKE[1] + Math.sin(RING_WAKE[2] * z),
+		);
 		let fill = 1;
 		if (!legacy) {
 			const { radiusKm, seedOffset } = plan.ring!;
@@ -206,7 +211,8 @@ export function ringRocks(record: SystemRecord, plan: FieldPlan) {
 	return rocks;
 }
 
-const span = 10;
+export const RING_TILE_CELLS = 10;
+const span = RING_TILE_CELLS;
 export const ringCapacity = (span * 7) ** 2;
 /** Sliding tiles share stable global anchors. Only entering tiles need draws. */
 export class RingStream {

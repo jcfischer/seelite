@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import type { FieldPlan } from "./asteroid-field";
-import { RING_CELL_KM, RING_THICKNESS_KM } from "./ring-field";
+import {
+	RING_FADE_START_KM,
+	RING_FADE_END_KM,
+	RING_WAKE,
+	RING_CELL_KM,
+	RING_THICKNESS_KM,
+} from "./ring-field";
 import { ringDensity } from "./ring-density";
 import { RING_INNER, RING_OUTER } from "./ring-frame";
 import type { Vec3 } from "./vec3";
@@ -33,12 +39,12 @@ void main(){
  vec3 offset=vec3(point.x,(grain.z-.5)*${RING_THICKNESS_KM},point.y)-origin;
  vec4 view=modelViewMatrix*vec4(offset,1.);
  float d=length(view.xyz);
- float incoming=level==0.?smoothstep(12.,16.,d):smoothstep(22.,34.,d/edge);
+ float incoming=level==0.?smoothstep(${RING_FADE_START_KM.toFixed(1)},${RING_FADE_END_KM.toFixed(1)},d):smoothstep(22.,34.,d/edge);
  float outgoing=1.-smoothstep(52.8,81.6,d/edge);
  float t=(length(radial+point)/radiusKm-${RING_INNER})/(${RING_OUTER - RING_INNER});
  float density=texture2D(bands,vec2(t,.5)).r;
  float size=.05+.32*pow(grain.z,5.);
- float wake=.76+.24*sin(2.25*point.x+1.1*point.y+sin(.8*point.y));
+ float wake=.76+.24*sin(${RING_WAKE[0]}*point.x+${RING_WAKE[1]}*point.y+sin(${RING_WAKE[2]}*point.y));
  opacity=incoming*outgoing*density*wake*(.55+.45*grain.y);
  gl_Position=projectionMatrix*view;
  gl_PointSize=clamp(size*edge*pixels/max(d,1.),1.3,11.);
