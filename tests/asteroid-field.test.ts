@@ -42,8 +42,8 @@ describe("the organic arrangement (#1209)", () => {
 		);
 	});
 
-	test("the generator is version 2, and its output is pinned", () => {
-		expect(FIELD_GENERATOR_VERSION).toBe(2);
+	test("the generator is version 3, and its output is pinned", () => {
+		expect(FIELD_GENERATOR_VERSION).toBe(3);
 		expect(
 			fnv1a(
 				rows

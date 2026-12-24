@@ -11,12 +11,14 @@ import {
 } from "./asteroid-field";
 import { DOMAIN } from "./domains";
 import { stream, type SystemRecord } from "./galaxy";
+import { RING_OUTER } from "./ring-frame";
 import { mix } from "./rng";
 import { fieldGeology, rockGeology } from "./rock-geology";
 import {
 	MAX_ORBIT_AU,
 	MIN_ORBIT_AU,
 	orbitalPeriodS,
+	positionOnOrbit,
 	type SystemContents,
 } from "./system";
 import { AU_KM } from "./units";
@@ -74,6 +76,58 @@ export function debrisOrbitClear(
 	return !rare || Math.abs(rare.orbit.radiusKm - radiusKm) > clear;
 }
 
+function satellite(contents: SystemContents) {
+	const reach = count * DEBRIS_SECTOR_KM + 250;
+	const planets = [...contents.planets].sort((a, b) => b.radiusKm - a.radiusKm);
+	for (const host of planets) {
+		const start = positionOnOrbit(host.orbit, 0);
+		for (const ratio of [3.1, 3.6, 4.2]) {
+			const radiusKm = ratio * host.radiusKm;
+			if (radiusKm <= host.radiusKm * RING_OUTER + reach) continue;
+			if (
+				host.moons.some(
+					(m) => Math.abs(radiusKm - m.orbit.radiusKm) <= m.radiusKm + reach,
+				)
+			)
+				continue;
+			if (
+				contents.stations.some(
+					(s) =>
+						s.parentId === host.id &&
+						Math.abs(radiusKm - s.orbit.radiusKm) <= reach,
+				)
+			)
+				continue;
+			if (
+				planets.some(
+					(p) =>
+						p !== host &&
+						Math.abs(p.orbit.radiusKm - host.orbit.radiusKm) <=
+							radiusKm +
+								reach +
+								Math.max(
+									p.radiusKm * RING_OUTER,
+									...p.moons.map((m) => m.orbit.radiusKm + m.radiusKm),
+								),
+				)
+			)
+				continue;
+			return {
+				hostId: host.id,
+				orbit: host.orbit,
+				satelliteOrbit: {
+					radiusKm,
+					periodS: 5 * 86400 * (ratio / 3.1) ** 1.5,
+					node: Math.atan2(-start.y, -start.x),
+					inclination: Math.PI / 2,
+					theta0: Math.asin(1.18 / ratio) - Math.PI / 2,
+				},
+			};
+		}
+	}
+	return null;
+}
+
 export function debrisFields(
 	record: SystemRecord,
 	contents: SystemContents,
@@ -92,16 +146,19 @@ export function debrisFields(
 		node: 0,
 		inclination: 0,
 	};
-	const label = layout(record.seed) + " debris";
+	const variant = layout(record.seed);
+	const centre =
+		variant === "Helix" ? satellite(contents) : { orbit, hostId: null };
+	if (!centre) return [];
+	const label = variant + " debris";
 	return Array.from({ length: count }, (_, i) => ({
 		id: fieldId(first + i),
 		slot: first + i,
 		profile: "charted",
 		kind: "debris-sector",
-		orbit,
+		...centre,
 		rotation: { x: 0, y: 0, z: 0, w: 1 },
 		offPlaneKm: 0,
-		hostId: null,
 		hidden: i !== 0,
 		label,
 		offsetKm: v3(0, 0, i * DEBRIS_SECTOR_KM),
@@ -174,14 +231,61 @@ export function insideDebrisSector(anchor: Vec3, radiusKm: number) {
 	);
 }
 
+const shards = [
+	{ anchor: v3(-10, -2, -1), radiusKm: 5.7 },
+	{ anchor: v3(-4, 2, 1), radiusKm: 1.45 },
+	{ anchor: v3(-9, 5, 2), radiusKm: 1.65 },
+	{ anchor: v3(-13, -5, 5.5), radiusKm: 1.34 },
+];
+
+function tidalProfile(seed: number, sector: number) {
+	const region = Math.floor(sector / 7);
+	const draw = stream(mix(seed, region), DOMAIN.ASTEROID_LOBES);
+	return {
+		gap: (region * 7 + 2 + draw() * 3) * DEBRIS_SECTOR_KM,
+		width: 10 + draw() * 10,
+		phase: (mix(seed, first) / 2 ** 32) * tau,
+	};
+}
+
+function tidalAnchor(
+	profile: ReturnType<typeof tidalProfile>,
+	distance: number,
+	anchor: Vec3,
+	roll: number,
+) {
+	const { gap, width, phase } = profile;
+	const tail = Math.max(
+		0,
+		Math.min(1, (count * DEBRIS_SECTOR_KM - distance) / 96),
+	);
+	const density = 0.08 + 0.92 * Math.min(1, Math.abs(distance - gap) / width);
+	if (roll >= tail * density) return null;
+	const u = distance;
+	const bend = Math.min(1, u / 120);
+	const x = -11 * Math.cos(u * 0.022) + 4 * bend * Math.sin(u * 0.047 + phase);
+	const y =
+		-2 + 7 * Math.sin(u * 0.038) + 4 * bend * Math.cos(u * 0.015 + phase);
+	const spread = 0.24 + 0.29 * (0.5 + 0.5 * Math.sin(u * 0.074 + phase));
+	return v3(
+		x + spread * anchor.x,
+		y + (0.64 - spread * 0.65) * anchor.y,
+		anchor.z,
+	);
+}
+
 export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
 	const seed = mix(record.seed, plan.slot);
-	const helix = layout(record.seed) === "Helix";
+	const sector = plan.slot - first;
+	const tide = plan.satelliteOrbit ? tidalProfile(record.seed, sector) : null;
 	const random = stream(seed, DOMAIN.ASTEROID_LOBES);
 	const clusters = Array.from({ length: 8 }, () => debrisCluster(random));
-	const rocks: Rock[] = [];
+	const source = tide && sector === 0 ? shards : [];
+	const rocks: Rock[] = source.map((s, i) =>
+		makeRock(record.seed, plan.slot, i, s.anchor, s.radiusKm),
+	);
 	const buckets = new Map<number, Rock[]>();
-	for (let slot = 0; slot < DEBRIS_ATTEMPTS; slot++) {
+	for (let slot = source.length; slot < DEBRIS_ATTEMPTS; slot++) {
 		const c = clusters[slot % clusters.length];
 		const spread = slot % 3 === 0 ? 16 : 6;
 		const draw = stream(mix(seed, slot), DOMAIN.ASTEROID_ANCHOR);
@@ -191,19 +295,16 @@ export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
 			DEBRIS_SECTOR_KM / 2;
 		const d = c.side * (c.distance + (draw() - 0.5) * spread);
 		const v = c.lateral + (draw() - 0.5) * spread;
-		let x = d,
-			y = v;
-		if (helix) {
-			const angle =
-				((plan.slot - first) * DEBRIS_SECTOR_KM + DEBRIS_SECTOR_KM / 2 + z) *
-				0.08;
-			const along = d * 0.58 + Math.sign(d) * 2;
-			x = along * Math.cos(angle) - v * 0.45 * Math.sin(angle);
-			y = along * Math.sin(angle) + v * 0.45 * Math.cos(angle);
-		}
-		const anchor = v3(x, y, z);
-		if (!insideDebrisSector(anchor, radiusKm)) continue;
-		const key = Math.floor(x / bucketKm);
+		const raw = v3(d, v, z);
+		const distance = (sector + 0.5) * DEBRIS_SECTOR_KM + z;
+		const anchor = tide ? tidalAnchor(tide, distance, raw, draw()) : raw;
+		if (
+			!anchor ||
+			!insideDebrisSector(anchor, radiusKm) ||
+			!debrisSeparated(source, anchor, radiusKm)
+		)
+			continue;
+		const key = Math.floor(anchor.x / bucketKm);
 		let fits = true;
 		for (let i = key - 1; i <= key + 1; i++) {
 			const nearby = buckets.get(i);

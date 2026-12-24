@@ -53,6 +53,8 @@ export function fieldInWindow(
 	if (plan.kind === "debris-sector") {
 		const d = sub(pos, fieldCentre(plan, time));
 		const margin = mounted ? sectorReleaseMarginKm : 0;
+		if (plan.satelliteOrbit && !plan.hidden && length(d) <= 400 + margin)
+			return true;
 		return (
 			Math.abs(d.z) <= sectorReachKm + margin &&
 			Math.hypot(d.x, d.y) <=

@@ -15,7 +15,9 @@ test("the full debris lane is visible on the far side of the cruise arrival and 
 	const at = add(fieldCentre(plans[0], 0), v3(0, 0, -112));
 	for (let i = 0; i < plans.length; i++) view.update(at, 0, 1000, []);
 	expect(view.points.visible).toBe(true);
-	const pos = view.points.geometry.getAttribute("position");
+	expect(view.points.isMesh).toBe(true);
+	expect(view.points.geometry.index!.count).toBe(24);
+	const pos = view.points.geometry.getAttribute("anchor");
 	let index = 0;
 	for (const plan of plans) {
 		const rocks = debrisRocks(record, plan);
@@ -25,7 +27,7 @@ test("the full debris lane is visible on the far side of the cruise arrival and 
 		);
 		index += rocks.length;
 	}
-	expect(view.points.geometry.drawRange.count).toBe(index);
+	expect(view.points.geometry.instanceCount).toBe(index);
 	view.update(at, 0, 1000, [
 		{ plan: plans[0], meshesInstalled: true },
 		{ plan: plans[1], meshesInstalled: false },
