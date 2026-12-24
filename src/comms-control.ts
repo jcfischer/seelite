@@ -33,7 +33,12 @@ import {
 } from "./conversation";
 import { RADIO_WORDS, REQUEST_DOCKING } from "./pilot-lines";
 
-/** What the radio reads off the game, and the few things it asks the game to do. */
+/**
+ * What the radio reads off the game, and the few things it asks the game to do.
+ * `fitted` says whether this cabin has a screen to talk on, and without one the
+ * radio is off. `onScreen` says whether the pilot can see the replies now, and
+ * only then do the controls choose.
+ */
 export interface CommsHost {
 	gameTime(): number;
 	/** Whether this cabin has a screen to talk on. Without one the radio is off. */

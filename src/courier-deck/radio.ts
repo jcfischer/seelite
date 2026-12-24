@@ -10,11 +10,10 @@ export interface TalkControls {
 	readonly previous: string;
 }
 
-/** What the forward right screen shows while somebody is on the radio. */
+/** What the forward right screen shows while somebody is on the radio. `berth` is the one that station has cleared. */
 export interface RadioReading {
 	readonly screen: RadioScreen;
 	readonly keys: TalkControls;
-	/** The berth the station being spoken to has cleared, or null. */
 	readonly berth: string | null;
 }
 
