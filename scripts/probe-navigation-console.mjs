@@ -1533,60 +1533,69 @@ await settled(closedCell.width - 1, closedCell.width + 1);
  */
 await page.setViewportSize({ width: 390, height: 844 });
 await nextFrames(page);
-const narrowClosed = await canvasBox();
-await page.evaluate(() => window.__seeliteGalaxyMap.setFinderQuery("a"));
-await nextFrames(page);
-const narrowOpen = await canvasBox();
-const narrowGeometry = await page.evaluate(() => {
-	const box = document
-		.querySelector("[data-map-finder]")
-		?.getBoundingClientRect();
-	const stage = document
-		.querySelector("[data-map-stage]")
-		?.getBoundingClientRect();
-	return { panelWidth: box?.width ?? 0, stageWidth: stage?.width ?? 0 };
-});
-const narrowLayout = {
-	...narrowGeometry,
-	mode: await finderLayout(),
-};
-check(
-	"on a narrow console the open finder covers the chart rather than leaving a strip",
-	narrowLayout.mode === "cover" &&
-		Math.round(narrowOpen.width) === Math.round(narrowClosed.width) &&
-		narrowLayout.panelWidth > 0.7 * narrowLayout.stageWidth,
-	`layout "${narrowLayout.mode}", cell ${Math.round(narrowClosed.width)} closed and ${Math.round(narrowOpen.width)} open, panel ${Math.round(narrowLayout.panelWidth)} of ${Math.round(narrowLayout.stageWidth)}`,
+const courierPages = await page.evaluate(
+	() => window.__seelite.courierDeckActive,
 );
-/**
- * **Widened while the panel is open, which is the path the code claims and no
- * check exercised.**
- *
- * The first version cleared the filter before resizing, so it measured a fresh
- * open at the new width — a build whose layout never responded to a resize
- * would have passed it. The panel now watches the chart's box itself, because
- * the chart's own `ResizeObserver` sets a redraw flag rather than calling back
- * into the panel, and neither did anything about the layout.
- */
-await page.setViewportSize({ width: 1280, height: 760 });
-await nextFrames(page);
-const grownMode = await finderLayout();
-const grownState = await finderState();
-check(
-	"widening the console while the finder is open turns the cover back into a column",
-	grownMode === "column" &&
-		grownState.expanded &&
-		grownState.filter.query === "a",
-	`layout "${grownMode}", still open ${grownState.expanded} on query "${grownState.filter.query}"`,
-);
-// And back the other way, still open, so the transition is not one-directional.
-await page.setViewportSize({ width: 390, height: 844 });
-await nextFrames(page);
-const shrunkMode = await finderLayout();
-check(
-	"narrowing it again while open turns the column back into a cover",
-	shrunkMode === "cover",
-	`layout "${shrunkMode}"`,
-);
+if (courierPages)
+	console.log(
+		"  skip the narrow-console cover rows: the Courier scales each page to its glass, so its finder never narrows (node #1583)",
+	);
+else {
+	const narrowClosed = await canvasBox();
+	await page.evaluate(() => window.__seeliteGalaxyMap.setFinderQuery("a"));
+	await nextFrames(page);
+	const narrowOpen = await canvasBox();
+	const narrowGeometry = await page.evaluate(() => {
+		const box = document
+			.querySelector("[data-map-finder]")
+			?.getBoundingClientRect();
+		const stage = document
+			.querySelector("[data-map-stage]")
+			?.getBoundingClientRect();
+		return { panelWidth: box?.width ?? 0, stageWidth: stage?.width ?? 0 };
+	});
+	const narrowLayout = {
+		...narrowGeometry,
+		mode: await finderLayout(),
+	};
+	check(
+		"on a narrow console the open finder covers the chart rather than leaving a strip",
+		narrowLayout.mode === "cover" &&
+			Math.round(narrowOpen.width) === Math.round(narrowClosed.width) &&
+			narrowLayout.panelWidth > 0.7 * narrowLayout.stageWidth,
+		`layout "${narrowLayout.mode}", cell ${Math.round(narrowClosed.width)} closed and ${Math.round(narrowOpen.width)} open, panel ${Math.round(narrowLayout.panelWidth)} of ${Math.round(narrowLayout.stageWidth)}`,
+	);
+	/**
+	 * **Widened while the panel is open, which is the path the code claims and no
+	 * check exercised.**
+	 *
+	 * The first version cleared the filter before resizing, so it measured a fresh
+	 * open at the new width — a build whose layout never responded to a resize
+	 * would have passed it. The panel now watches the chart's box itself, because
+	 * the chart's own `ResizeObserver` sets a redraw flag rather than calling back
+	 * into the panel, and neither did anything about the layout.
+	 */
+	await page.setViewportSize({ width: 1280, height: 760 });
+	await nextFrames(page);
+	const grownMode = await finderLayout();
+	const grownState = await finderState();
+	check(
+		"widening the console while the finder is open turns the cover back into a column",
+		grownMode === "column" &&
+			grownState.expanded &&
+			grownState.filter.query === "a",
+		`layout "${grownMode}", still open ${grownState.expanded} on query "${grownState.filter.query}"`,
+	);
+	// And back the other way, still open, so the transition is not one-directional.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await nextFrames(page);
+	const shrunkMode = await finderLayout();
+	check(
+		"narrowing it again while open turns the column back into a cover",
+		shrunkMode === "cover",
+		`layout "${shrunkMode}"`,
+	);
+}
 await facilityChecks("narrow console");
 await page.setViewportSize({ width: 1280, height: 760 });
 await nextFrames(page);
