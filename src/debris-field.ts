@@ -25,7 +25,7 @@ import { v3, type Vec3 } from "./vec3";
 const first = 40;
 const count = 48;
 const width = 16;
-const attempts = 620;
+export const DEBRIS_ATTEMPTS = 620;
 const margin = FIELD_PROFILE.charted.marginKm;
 const driftKm = 0.01;
 const maxRadius = 0.915;
@@ -161,7 +161,7 @@ export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
 	}));
 	const rocks: Rock[] = [];
 	const buckets = new Map<number, Rock[]>();
-	for (let slot = 0; slot < attempts; slot++) {
+	for (let slot = 0; slot < DEBRIS_ATTEMPTS; slot++) {
 		const c = clusters[slot % clusters.length];
 		const spread = slot % 3 === 0 ? 16 : 6;
 		const draw = stream(mix(seed, slot), DOMAIN.ASTEROID_ANCHOR);

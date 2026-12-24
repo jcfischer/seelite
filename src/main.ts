@@ -27,6 +27,7 @@ import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
 import type { FieldDiscoveryMotion } from "./field-discovery";
 import { liveFields, liveRocks, fieldInWindow } from "./live-fields";
 import { ringHeightfield } from "./ring-ice";
+import { DebrisHorizon } from "./debris-horizon";
 import { FieldDraw } from "./field-draw";
 import { pxPerRadianFor, rockArchetype } from "./field-lod";
 import { ArmedFireGroup, fireGroups } from "./fire-group";
@@ -7150,6 +7151,7 @@ class Game {
 		if (id === "asteroids") await this.refreshFields();
 	}
 
+	private debrisHorizon?: DebrisHorizon;
 	private fieldPlans: FieldPlan[] = [];
 	private fieldDraws: FieldDraw[] = [];
 	/** The current system's field draws, for probes. */
@@ -7168,6 +7170,11 @@ class Game {
 		this.disposeFields();
 		const { record, contents } = this.world.system;
 		this.fieldPlans = liveFields(record, contents);
+		const sectors = this.fieldPlans.filter((p) => p.kind === "debris-sector");
+		if (sectors.length) {
+			this.debrisHorizon = new DebrisHorizon(record, sectors);
+			this.nearScene.add(this.debrisHorizon.points);
+		}
 		this.syncFieldWindow();
 	}
 	private syncFieldWindow(): boolean {
@@ -7196,6 +7203,8 @@ class Game {
 	}
 	private disposeFields(): void {
 		this.fieldEpoch++;
+		this.debrisHorizon?.dispose();
+		this.debrisHorizon = undefined;
 		for (const draw of this.fieldDraws) draw.dispose();
 		this.fieldDraws = [];
 		this.fieldPlans = [];
@@ -7292,11 +7301,17 @@ class Game {
 
 	private updateFields(camPos: Vec3): void {
 		if (this.syncFieldWindow()) void this.refreshFields();
-		if (!this.fieldDraws.length) return;
+		if (!this.fieldDraws.length && !this.debrisHorizon) return;
 		const quality = this.settings.value.quality;
 		const pxPerRadian = pxPerRadianFor(
 			this.renderer.getDrawingBufferSize(this.fieldBuffer).y,
 			this.nearCamera.fov,
+		);
+		this.debrisHorizon?.update(
+			camPos,
+			this.world.gameTime,
+			pxPerRadian,
+			this.fieldDraws,
 		);
 		const look = this.nearCamera.getWorldDirection(this.fieldLook);
 		const forward = { x: look.x, y: look.y, z: look.z };
