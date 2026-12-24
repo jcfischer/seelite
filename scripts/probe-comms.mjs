@@ -765,11 +765,12 @@ try {
 		const seen = { frames: 0, blank: 0 };
 		for (; steps < 60_000 && g.dock.phase === "flying"; steps++) {
 			g.step(g.units.MAX_DT);
-			if (steps % 60 === 0) {
+			if (steps % 60 === 0 && g.dock.phase === "flying") {
 				g.mfd.last = 0;
 				g.render(g.units.MAX_DT);
 				await new Promise((done) => setTimeout(done));
 				const name = face.querySelector(".name")?.textContent;
+				if (g.dock.phase !== "flying") continue;
 				seen.frames++;
 				if (!face.checkVisibility() || name !== g.comms.screen()?.name)
 					seen.blank++;

@@ -246,14 +246,17 @@ export class CommsControl {
 	}
 
 	private held(party: Party, says: (party: Party) => string): RadioScreen {
+		const line = { by: "ship" as const, text: says(party) };
+		return { ...this.blank(party), state: "hold", line };
+	}
+
+	private blank(party: Party) {
 		return {
-			state: "hold",
 			partyId: party.id,
 			name: party.name,
 			does: party.does,
 			distance: null,
 			waitS: null,
-			line: { by: "ship", text: says(party) },
 			rows: [],
 			calling: [],
 			talk: "",
@@ -267,7 +270,7 @@ export class CommsControl {
 		calling: readonly string[],
 	): RadioScreen {
 		return {
-			...this.held(party, holdLine),
+			...this.blank(party),
 			state,
 			line: line ? { by: line.by, text: line.text } : null,
 			calling,

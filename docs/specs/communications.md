@@ -98,7 +98,7 @@ back while they are in range.
 **T5. A call can arrive from outside hailing range.** A distress call carries
 `DISTRESS_RANGE_KM`, as the struck carrier's transmission does today. If the
 caller is not a contact, the screen says `beyond scanner range` in place of a
-distance. The name is what the caller says it is. A call never creates a contact,
+distance.<!-- glossary-ignore: Contact --> The name is what the caller says it is. A call never creates a contact,
 a scan record or a knowledge row, and it never names an attacker that the caller
 has not identified.
 
@@ -463,7 +463,7 @@ removed.
   its own face, narrowed to the same width.
 - Once the station has granted clearance, its berth is named under the line,
   because the target readout that names it is covered.
-- ETA, relative speed, legal standing, cargo and fuel are covered during a call. The
+- ETA, relative speed, legal standing, cargo and fuel are covered during a call.<!-- glossary-ignore: ETA --> The
   clearance and its time, the docking ring, the corridor and the target's distance
   stay on the glass and the alert strip.
 - A pilot who cannot see the screen gets one short line and no replies: `<name> is
