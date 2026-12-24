@@ -11,7 +11,7 @@ import { ringFields, ringRocks } from "../src/ring-field";
 import { iceFamilies, ringHeightfield } from "../src/ring-ice";
 import { ringGeometry, ringSunlight } from "../src/ring-model";
 import { radiusAt } from "../src/rock-heightfields";
-import { buildRockPieces } from "../src/rock-pieces";
+import { buildRockPieces, envelopeAt } from "../src/rock-pieces";
 import type { System } from "../src/sim";
 import { generateContents, positionOnOrbit } from "../src/system";
 import { length, sub } from "../src/vec3";
@@ -54,16 +54,23 @@ test("the five rendered ice forms follow their own drill and collision surfaces"
 	for (let k = 0; k < iceFamilies; k++) {
 		const field = ringHeightfield({ shapeSeed: k });
 		fields.add(field);
-		expect(buildRockPieces(field).res).toBe(field.res);
+		const pieces = buildRockPieces(field);
+		let minGap = Infinity,
+			maxGap = -Infinity;
 		const pos = ringGeometry(k, 0).attributes.position;
 		let error = 0;
 		for (let i = 0; i < pos.count; i++) {
 			const a = new THREE.Vector3().fromBufferAttribute(pos, i);
 			const r = a.length();
 			a.normalize();
+			const gap = envelopeAt(pieces, a) - r;
+			minGap = Math.min(minGap, gap);
+			maxGap = Math.max(maxGap, gap);
 			error = Math.max(error, Math.abs(r - radiusAt(field, [a.x, a.y, a.z])));
 		}
 		expect(error).toBeLessThan(1e-5);
+		expect(minGap).toBeGreaterThanOrEqual(0);
+		expect(maxGap).toBeLessThan(0.02);
 	}
 	expect(fields.size).toBe(5);
 }, 20000);

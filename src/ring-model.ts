@@ -198,6 +198,16 @@ export async function loadRingGeometry(
 		for (let l = 0; l < 3; l++) {
 			if (!live()) return;
 			if (levels[k][l]) continue;
+			if (!unit[l]) {
+				sphere(l);
+				await yieldSlice();
+				if (!live()) return;
+			}
+			if (l === 0) {
+				ringHeightfield({ shapeSeed: k });
+				await yieldSlice();
+				if (!live()) return;
+			}
 			ringGeometry(k, l);
 			await yieldSlice();
 		}

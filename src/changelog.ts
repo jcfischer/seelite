@@ -30,7 +30,7 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-24",
-		text: "Mine ice in a gas giant’s rings, scan for distant asteroids in a stellar belt or fly through 768 km of lunar debris.",
+		text: "Mine ore in a gas giant’s icy rings, scan for distant asteroids in a stellar belt or fly through 768 km of lunar debris.",
 		node: 1600,
 	},
 	{
