@@ -24,6 +24,7 @@ import {
 } from "./probe-guard.mjs";
 import { installCompositeFrame } from "./lib/composite-frame.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckLoaded } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -311,6 +312,7 @@ for (const viewport of VIEWPORTS) {
 	await page.goto(gameUrl(origin, { seed: 42 }));
 	await bootedGame(page);
 	await installCockpitTextProbe(page);
+	await courierDeckLoaded(page);
 	await page.evaluate(installHelpers);
 	const v = viewport.name;
 	const peace = await page.evaluate(() => {

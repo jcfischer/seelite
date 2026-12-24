@@ -1,5 +1,12 @@
-/** Compare actual face pixels with the complete reading and a source-omitted control. */
+import { installDeckStatusProbe } from "./courier-deck-probe.mjs";
+
+/**
+ * Compare actual face pixels with the complete reading and a source-omitted
+ * control. While the Courier deck is drawn the readings are on its surfaces
+ * instead, and each helper reads those through `window.__deckStatus`.
+ */
 export async function installCockpitTextProbe(page) {
+	await installDeckStatusProbe(page);
 	await page.evaluate(async () => {
 		const { paintCockpitText } = await import("/src/cockpit-text.ts");
 		const { Raycaster, Vector3 } = await import(
@@ -27,6 +34,13 @@ export async function installCockpitTextProbe(page) {
 		window.__cockpitSurfaceObstruction = {};
 		window.__cockpitSurfaceVisible = (source) => {
 			window.__cockpitSurfaceObstruction[source] = "";
+			if (window.__deckStatus.drawn()) {
+				const surfaces = window.__deckStatus.surfaces(source);
+				return (
+					surfaces.length > 0 &&
+					surfaces.every((el) => window.__deckStatus.shown(el))
+				);
+			}
 			const game = window.__seelite;
 			const face =
 				game.cockpit.text.faces.get(source) ??
@@ -87,6 +101,8 @@ export async function installCockpitTextProbe(page) {
 			});
 		};
 		window.__cockpitSourcePainted = (source) => {
+			if (window.__deckStatus.drawn())
+				return window.__deckStatus.painted(source);
 			const text = window.__seelite.cockpit.text;
 			const face = text.faces.get(source) ?? text.faces.get("fallback");
 			if (!face || !text.readings.get(source)?.some((line) => line.text))
@@ -136,6 +152,7 @@ export async function installCockpitTextProbe(page) {
 			return compare(false) || compare(true);
 		};
 		window.__cockpitRefusalRed = (source) => {
+			if (window.__deckStatus.drawn()) return window.__deckStatus.red(source);
 			const text = window.__seelite.cockpit.text;
 			const face = text.faces.get(source) ?? text.faces.get("fallback");
 			if (!face) return null;

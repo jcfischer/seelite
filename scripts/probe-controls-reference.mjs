@@ -33,6 +33,7 @@ import {
 } from "./probe-guard.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -140,6 +141,7 @@ const browser = await launchChromium({
 	channel: "chromium",
 	probeWindow: PROBE_WINDOW_LOCKABLE,
 });
+temporarilyPinOldCourierCabin(browser);
 
 // ---------------------------------------------------------------------------
 // The key, from a locked forward view.

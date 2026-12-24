@@ -91,6 +91,7 @@ import {
 } from "./probe-guard.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -115,6 +116,7 @@ await guardedOrigin(ORIGIN);
 const { check, watch, exit } = tally();
 
 const browser = await launchChromium();
+temporarilyPinOldCourierCabin(browser);
 try {
 	const page = await browser.newPage({
 		viewport: { width: 1280, height: 800 },

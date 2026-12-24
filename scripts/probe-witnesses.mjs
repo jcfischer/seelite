@@ -54,6 +54,10 @@ import {
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
+import {
+	courierDeckLoaded,
+	installDeckStatusProbe,
+} from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -68,6 +72,8 @@ try {
 	watch(page);
 	await page.goto(gameUrl(origin, { seed: 42 }), { waitUntil: "load" });
 	await bootedGame(page);
+	await installDeckStatusProbe(page);
+	await courierDeckLoaded(page);
 
 	await page.evaluate(async () => {
 		const g = window.__seelite;
@@ -648,6 +654,46 @@ try {
 			chargePixels() {
 				const wasView = g.view;
 				g.view = "cockpit";
+				if (window.__deckStatus.drawn()) {
+					const snap = () => {
+						g.render(dt);
+						return window.__deckStatus.rowsInk("notices");
+					};
+					const diff = (before, after) => {
+						const gone = before.filter(
+							(row) => !after.some((other) => other.text === row.text),
+						);
+						const moved = gone.reduce((sum, row) => sum + row.lit, 0);
+						const mean = moved
+							? {
+									r: gone.reduce((s, row) => s + row.r, 0) / moved,
+									g: gone.reduce((s, row) => s + row.g, 0) / moved,
+									b: gone.reduce((s, row) => s + row.b, 0) / moved,
+								}
+							: null;
+						return { moved, mean };
+					};
+					let settle = 0;
+					let last = snap();
+					let quiet = 0;
+					for (; settle < 12 && quiet < 2; settle++) {
+						const next = snap();
+						quiet =
+							JSON.stringify(last) === JSON.stringify(next) ? quiet + 1 : 0;
+						last = next;
+					}
+					const still = snap();
+					const jitter = diff(last, still).moved + diff(still, last).moved;
+					const kept = g.charged.left;
+					g.charged.left = 0;
+					const control = snap();
+					g.charged.left = kept;
+					const measured = diff(still, control);
+					g.render(dt);
+					const render = g.chargedRender ? { ...g.chargedRender } : null;
+					g.view = wasView;
+					return { ...measured, jitter, settle, settled: quiet >= 2, render };
+				}
 				const overlay =
 					g.cockpit.text.faces.get("notices")?.ctx.canvas ??
 					document.getElementById("overlay");
