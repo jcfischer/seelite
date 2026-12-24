@@ -83,6 +83,7 @@ export class Space {
 	private readonly lowCoef: number;
 	private lowL = 0;
 	private lowR = 0;
+	private decayS = 0;
 	private readonly ringFrames: number;
 	private readonly pre: Float32Array;
 	private preW = 0;
@@ -142,11 +143,17 @@ export class Space {
 	/** Change the decay and the echo. The decay and feedback take effect from
 	 *  the next frame; the echo time as `setEcho` moves it. */
 	set(spec: SpaceSpec) {
-		const rt = Math.max(0.1, spec.reverbS);
-		for (let i = 0; i < 8; i++)
-			this.gain[i] = 10 ** ((-3 * this.len[i]) / this.sampleRate / rt);
+		this.setDecay(spec.reverbS);
 		this.setEcho(spec.echoS);
 		this.fb = Math.min(0.95, Math.max(0, spec.echoFeedback));
+	}
+
+	setDecay(reverbS: number) {
+		const rt = Math.max(0.1, reverbS);
+		if (rt === this.decayS) return;
+		this.decayS = rt;
+		for (let i = 0; i < 8; i++)
+			this.gain[i] = 10 ** ((-3 * this.len[i]) / this.sampleRate / rt);
 	}
 
 	/**

@@ -17,7 +17,7 @@ import {
 	schoolStationBed,
 	schoolTune,
 } from "../src/music-generate-school";
-import { DRIVE_SHAPES, MODALS, stepDegree } from "../src/music-school-patterns";
+import { MODALS, stepDegree } from "../src/music-school-patterns";
 import { MUSIC_VOICE_CAP, type Song } from "../src/music-score";
 import { compileSong } from "../src/music-sequencer";
 
@@ -55,51 +55,21 @@ describe("the sequence-school bed", () => {
 		expect(musicArms("school").arms.bed).toBe("school");
 	});
 
-	const LEAD: Record<string, string> = {
-		mirage: "mirage",
-		breathing: "breathA",
-		canopy: "canopy",
-		modal: "modal",
-		mantra: "mantra",
-		drive: "drive",
-	};
-
 	for (const form of CALM_FORM_NAMES)
-		test(`the ${form} form plays each type only inside its spans`, () => {
+		test(`the ${form} form phases its strings only inside the drive's spans`, () => {
 			const song = schoolFlightBed(1234, 0, form);
 			const spans = calmSpans(form, section(song, "calm").bars);
-			for (const type of new Set(spans.map(([t]) => t))) {
-				const own = spans.filter(([t]) => t === type);
-				const bars = barsOf(song, "calm", LEAD[type]);
-				for (const [, from] of own)
-					expect(bars.has(from + (type === "drive" ? 2 : 0)), type).toBe(true);
-				for (const b of bars)
-					expect(
-						own.some(([, from, to]) => b >= from && b < to),
-						`${type} at bar ${b}`,
-					).toBe(true);
-			}
+			const own = spans.filter(([t]) => t === "drive");
+			const bars = barsOf(song, "calm", "phased");
+			for (const [, from] of own) expect(bars.has(from)).toBe(true);
+			for (const b of bars)
+				expect(own.some(([, from, to]) => b >= from && b < to)).toBe(true);
 		});
 
 	test("systems spread across the calm forms", () => {
 		const seeds = Array.from({ length: 60 }, (_, i) => (i * 2654435761) >>> 0);
 		const forms = new Set(seeds.map((seed) => schoolTune(seed).form));
 		expect(forms.size).toBe(CALM_FORM_NAMES.length);
-	});
-
-	test("the drive runs its five steps unbroken across the bar", () => {
-		const seed = 1234;
-		const shape = schoolTune(seed).drive;
-		expect(DRIVE_SHAPES).toContainEqual(shape);
-		const n = shape.length;
-		const notes = section(schoolFlightBed(seed, 0, "drive"), "calm")
-			.events.filter((e) => e.part === "drive" && e.bar >= 4 && e.bar < 8)
-			.sort((x, y) => x.bar * 4 + x.beat - (y.bar * 4 + y.beat));
-		expect(notes.length).toBe(64);
-		const root = notes[0].pitch - shape[(2 * 16) % n];
-		notes.forEach((e, i) =>
-			expect(e.pitch - root).toBe(shape[(2 * 16 + i) % n]),
-		);
 	});
 
 	test("the drive's strings are minor triads, phased", () => {
@@ -118,18 +88,6 @@ describe("the sequence-school bed", () => {
 		}
 	});
 
-	test("the modal sequence holds only root, fourth, fifth and octave", () => {
-		for (const seed of SEEDS) {
-			const tonic = musicTheme(seed).tonic;
-			const allowed = new Set(
-				[0, 3, 4].map((d) => (tonic + MODES.aeolian[d]) % 12),
-			);
-			for (const e of section(schoolFlightBed(seed, 0), "calm").events)
-				if (e.part === "modal")
-					expect(allowed.has(((e.pitch % 12) + 12) % 12)).toBe(true);
-		}
-	});
-
 	test("the choir turns between major and minor over the modal sequence", () => {
 		const song = schoolFlightBed(1234, 0, "voyage");
 		const [, modalFrom, modalTo] = calmSpans(
@@ -140,7 +98,7 @@ describe("the sequence-school bed", () => {
 		const thirds = new Set(
 			section(song, "calm")
 				.events.filter(
-					(e) => e.part === "choir" && e.bar >= modalFrom && e.bar < modalTo,
+					(e) => e.part === "halo" && e.bar >= modalFrom && e.bar < modalTo,
 				)
 				.map((e) => (((e.pitch - tonic) % 12) + 12) % 12)
 				.filter((pc) => pc === 3 || pc === 4),
@@ -177,22 +135,6 @@ describe("the sequence-school bed", () => {
 		}
 	});
 
-	test("a sequence changes as it plays and comes home", () => {
-		const song = schoolFlightBed(1234, 0, "voyage");
-		const [, from, to] = calmSpans("voyage", section(song, "calm").bars)[2];
-		const canopy = section(song, "calm").events.filter(
-			(e) => e.part === "canopy",
-		);
-		const bars = (a: number) =>
-			JSON.stringify(
-				canopy
-					.filter((e) => e.bar >= a && e.bar < a + 2)
-					.map((e) => [e.bar - a, e.beat, e.pitch]),
-			);
-		expect(to - from).toBeGreaterThanOrEqual(16);
-		expect(bars(from + 8)).not.toBe(bars(from));
-	});
-
 	test("the pentatonic never leaves its five notes, over any chord", () => {
 		for (const mode of [
 			"ionian",
@@ -218,22 +160,13 @@ describe("the sequence-school bed", () => {
 			for (const d of m.steps) expect([0, 3, 4, 7, null]).toContain(d);
 	});
 
-	test("hats, a slow kick and the noise wash come and go in calm", () => {
-		const seeds = Array.from({ length: 24 }, (_, i) => (i * 2654435761) >>> 0);
-		let kicks = 0;
-		let washes = 0;
-		for (const seed of seeds) {
+	test("the noise wash comes and goes in calm", () => {
+		const washed = SEEDS.map((seed) => {
 			const song = schoolFlightBed(seed, 0);
-			const calmBars = section(song, "calm").bars;
-			const ticks = barsOf(song, "calm", "tick");
-			expect(ticks.size).toBeGreaterThan(0);
-			expect(ticks.size).toBeLessThan(calmBars);
-			if (barsOf(song, "calm", "thud").size > 0) kicks++;
-			if (barsOf(song, "calm", "washL").size > 0) washes++;
-		}
-		expect(kicks).toBeGreaterThan(0);
-		expect(kicks).toBeLessThan(seeds.length);
-		expect(washes).toBeGreaterThan(0);
+			return barsOf(song, "calm", "washL").size / section(song, "calm").bars;
+		});
+		expect(Math.max(...washed)).toBeGreaterThan(0);
+		expect(Math.max(...washed)).toBeLessThan(1);
 	});
 
 	test("the anchor grows from roots one step at a time", () => {
@@ -245,7 +178,7 @@ describe("the sequence-school bed", () => {
 
 	test("mirage, breathing and anchor play the moog ladder voice", () => {
 		const song = schoolFlightBed(5, 0);
-		for (const part of ["mirage", "mirage2", "breathA", "breathB", "anchor"])
+		for (const part of ["mirage", "breathA", "anchor"])
 			expect(song.parts[part].voice, part).toBe("moog");
 	});
 

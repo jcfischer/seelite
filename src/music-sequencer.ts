@@ -38,6 +38,7 @@ export interface CompiledSection {
 	readonly byBar: readonly (readonly CompiledNote[])[];
 	/** Its first bar's index on the tempo map. */
 	readonly scoreBar: number;
+	readonly reverbS: number;
 }
 
 export interface CompiledSong {
@@ -105,7 +106,15 @@ export function compileSong(song: Song): CompiledSong {
 			byBar[e.bar].push(compileNote(e, part as number, warp(e.beat)));
 		}
 		for (const bar of byBar) bar.sort((a, b) => a.at - b.at);
-		const out = { name: s.name, bars: s.bars, byBar, scoreBar };
+		if (s.reverbS !== undefined && !(s.reverbS > 0))
+			fail(`section ${s.name}: reverbS ${s.reverbS}`);
+		const out = {
+			name: s.name,
+			bars: s.bars,
+			byBar,
+			scoreBar,
+			reverbS: s.reverbS ?? 0,
+		};
 		scoreBar += s.bars;
 		return out;
 	});
@@ -274,6 +283,10 @@ export class Player {
 	 *  engine times the song's echo by (#587). */
 	get bpm(): number {
 		return this.b0;
+	}
+
+	get reverbS(): number {
+		return this.song.sections[this.section].reverbS;
 	}
 
 	/** Stop now: no note after this. What is sounding is the voices' to end. */

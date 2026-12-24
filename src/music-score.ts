@@ -62,11 +62,13 @@ export interface NoteEvent {
 	readonly vel: number;
 }
 
-/** A named run of bars: intro, A, B, coda. */
+/** A named run of bars: intro, A, B, coda. `reverbS` is the room's 60 dB fall
+ *  while it plays, in place of the song's own (`SongSpace.reverbS`). */
 export interface Section {
 	readonly name: string;
 	readonly bars: number;
 	readonly events: readonly NoteEvent[];
+	readonly reverbS?: number;
 }
 
 /**
@@ -156,6 +158,12 @@ export interface TempoPoint {
  *   the string machine's swirl. `phaser` is its depth, `0`..`1` (0, the
  *   default, is off); `phaserS` one sweep of its notches, s. Its phase is the
  *   part's, on the synth's clock, so every note of a chord swirls as one.
+ * - `open` — analog, moog: how many octaves further the filter opens at full
+ *   velocity, so a part written louder is brighter too. 0 by default.
+ * - `duck` — how far the part drops under each kick of its own song, its
+ *   sends with it, `0`..`1`. 0 by default.
+ * - `lowCutHz` — a two-pole highpass on the part and its sends, so a pad
+ *   leaves the lows to the bass. 0, the default, is off.
  * - `pan` — `-1` left .. `1` right; 0, the centre, is the default.
  * - `reverb`, `echo` — the part's sends into the song's space
  *   (`music-space.ts`), `0`..`1`. **Both default to 0**: a part is dry
@@ -191,6 +199,9 @@ export interface PartSpec {
 	readonly phaser?: number;
 	readonly phaserS?: number;
 	readonly sub?: number;
+	readonly open?: number;
+	readonly duck?: number;
+	readonly lowCutHz?: number;
 	/** Strings, brass, flute: the vibrato's rate, when it starts into a note,
 	 *  and how long it takes to reach its depth (#547 D15). */
 	readonly vibratoHz?: number;
@@ -307,7 +318,7 @@ export interface Song {
  *
  * **A placeholder**: the figure is set by ear in #547 and #548.
  */
-export const MUSIC_VOICE_CAP = 24;
+export const MUSIC_VOICE_CAP = 44;
 
 /** The most songs loaded at once. A crossfade needs two. */
 export const MUSIC_SONG_SLOTS = 6;
