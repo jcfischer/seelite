@@ -575,6 +575,13 @@ describe("with more to ask", () => {
 	});
 });
 
+test("two waiting calls offer the first one's rows, and name the second", () => {
+	calls(RAANAR);
+	calls(OTHER);
+	expect(rows()).toEqual(["Answer", "Ignore"]);
+	expect(radio.block()?.calling).toHaveLength(1);
+});
+
 test("talk clears last words from the way of a waiting call, whoever is selected", () => {
 	openStation();
 	calls(RAANAR);

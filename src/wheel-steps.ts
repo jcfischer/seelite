@@ -22,8 +22,8 @@ export function wheelStep(
 	deltaPx: number,
 	atMs: number,
 ): { readonly turn: WheelTurn; readonly step: -1 | 0 | 1 } {
-	if (deltaPx === 0) return { turn: before, step: 0 };
-	const way = deltaPx > 0 ? 1 : -1;
+	const way = Math.sign(deltaPx) as WheelTurn["way"];
+	if (way === 0) return { turn: before, step: 0 };
 	if (way !== before.way || atMs - before.atMs > WHEEL_PAUSE_MS)
 		return { turn: { atMs, way, px: 0 }, step: way };
 	const px = before.px + Math.abs(deltaPx);

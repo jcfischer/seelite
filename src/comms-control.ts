@@ -188,7 +188,8 @@ export class CommsControl {
 		if (!this.listOnGlass) return;
 		const rows = this.list();
 		const at = rows.findIndex((row) => row.marked);
-		this.marked = rows.at((at + by) % rows.length)?.id ?? null;
+		const ids = rows.map(({ id }) => id);
+		this.marked = ids.at((at + by) % ids.length) ?? null;
 	}
 
 	choose(id: string): void {
