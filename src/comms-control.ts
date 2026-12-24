@@ -12,7 +12,6 @@ import {
 	hangUp,
 	holdLine,
 	ignore,
-	introduction,
 	isHeld,
 	isSpeaking,
 	type Line,
@@ -56,7 +55,6 @@ export interface CommsHost {
 /** One line of the screen, and whose it is. */
 export interface ScreenLine {
 	readonly by: Line["by"];
-	readonly label: string | null;
 	readonly text: string;
 }
 
@@ -67,16 +65,15 @@ export interface ScreenRow {
 	readonly marked: boolean;
 }
 
-/** Everything the right screen shows (T38). A `hold` has a title and nothing else. */
+/** Everything the right screen shows (T38). A `hold` has its line and nothing else. */
 export interface RadioScreen {
 	readonly state: "call" | "talk" | "hold" | "ended" | "station";
-	readonly title: string;
 	readonly partyId: string;
 	readonly name: string;
 	readonly does: string | null;
 	readonly distance: number | string | null;
 	readonly waitS: number | null;
-	readonly lines: readonly ScreenLine[];
+	readonly line: ScreenLine | null;
 	readonly rows: readonly ScreenRow[];
 	readonly calling: readonly string[];
 	readonly talk: string;
@@ -93,14 +90,6 @@ interface Row {
 	readonly say: string;
 	readonly pick: () => Turn;
 }
-
-const lastExchange = (lines: readonly Line[]): readonly Line[] => [
-	...lines.filter((line) => line.by === "pilot").slice(-1),
-	...lines.slice(-1),
-];
-
-const labelled = (lines: readonly Line[]): ScreenLine[] =>
-	lines.map(({ by, text }) => ({ by, text, label: RADIO_WORDS.by[by] }));
 
 const passing = (party: Party, line: Line): Passing => ({
 	party,
@@ -182,7 +171,7 @@ export class CommsControl {
 		const waiting = talk !== null || calls.length > 0;
 		const open = waiting || this.last !== null || this.station !== null;
 		if (!this.host.fitted() || (open && !this.host.onScreen())) return;
-		if (waiting && isHeld(this.comms)) return;
+		if (open && isHeld(this.comms)) return;
 		if (this.station) this.station = null;
 		else if (isSpeaking(this.comms)) this.comms = nextLine(this.comms);
 		else if (this.last && this.closesLast(this.last.party)) this.last = null;
@@ -227,7 +216,7 @@ export class CommsControl {
 		if (talk) {
 			const { party } = talk.speaker;
 			return {
-				...this.shown("talk", party, labelled(lastExchange(talk.heard)), names),
+				...this.shown("talk", party, talk.heard.at(-1), names),
 				distance: this.distanceTo(party),
 				rows: this.list(),
 				talk: isSpeaking(this.comms) ? RADIO_WORDS.hurry : RADIO_WORDS.choose,
@@ -244,7 +233,7 @@ export class CommsControl {
 		if (!call) return null;
 		const { party } = call.speaker;
 		return {
-			...this.shown("call", party, [], names.slice(1)),
+			...this.shown("call", party, undefined, names.slice(1)),
 			distance: this.distanceTo(party),
 			waitS: call.waitS,
 			rows: this.list(),
@@ -256,16 +245,15 @@ export class CommsControl {
 		return this.host.fitted() && this.host.inFlight();
 	}
 
-	private held(party: Party, title: (party: Party) => string): RadioScreen {
+	private held(party: Party, says: (party: Party) => string): RadioScreen {
 		return {
 			state: "hold",
-			title: title(party),
 			partyId: party.id,
 			name: party.name,
 			does: party.does,
 			distance: null,
 			waitS: null,
-			lines: [],
+			line: { by: "ship", text: says(party) },
 			rows: [],
 			calling: [],
 			talk: "",
@@ -275,13 +263,13 @@ export class CommsControl {
 	private shown(
 		state: RadioScreen["state"],
 		party: Party,
-		lines: readonly ScreenLine[],
+		line: Line | undefined,
 		calling: readonly string[],
 	): RadioScreen {
 		return {
-			...this.held(party, introduction),
+			...this.held(party, holdLine),
 			state,
-			lines,
+			line: line ? { by: line.by, text: line.text } : null,
 			calling,
 			talk: RADIO_WORDS.dismiss,
 		};
@@ -292,7 +280,7 @@ export class CommsControl {
 		{ party, line }: Passing,
 		calling: readonly string[],
 	): RadioScreen {
-		return this.shown(state, party, labelled([line]), calling);
+		return this.shown(state, party, line, calling);
 	}
 
 	private distanceTo(party: Party): number | string | null {

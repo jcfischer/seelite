@@ -62,7 +62,7 @@ try {
 				does: text(".does")[0] ?? null,
 				far: text(".far")[0] ?? null,
 				held: text(".held")[0] ?? null,
-				lines: text("p"),
+				line: text("p")[0] ?? null,
 				berth: text(".berth")[0] ?? null,
 				rows: text("[data-comms-row] .say"),
 				marked: text("[data-marked] .say")[0] ?? null,
@@ -113,10 +113,18 @@ try {
 		const g = window.__seelite;
 		const { frameAcross } = await import("/src/vec3.ts");
 		const { COMMS_LINES } = await import("/src/comms.ts");
-		g.launch();
-		for (let i = 0; i < 4000 && g.dock.phase !== "flying"; i++)
-			g.step(g.units.MAX_DT);
 		window.__comms = {
+			launch() {
+				g.launch();
+				for (let i = 0; i < 4000 && g.dock.phase !== "flying"; i++)
+					g.step(g.units.MAX_DT);
+			},
+			pressC() {
+				for (const type of ["keydown", "keyup"])
+					window.dispatchEvent(
+						new KeyboardEvent(type, { key: "c", code: "KeyC" }),
+					);
+			},
 			beside(id, km) {
 				const body = g.bodyFor(id);
 				const away = frameAcross({ x: 0, y: 0, z: 1 });
@@ -178,7 +186,7 @@ try {
 		"a selected station answers in words",
 		opened.state === "talk" &&
 			opened.name === station.name &&
-			opened.lines.length === 1 &&
+			!!opened.line &&
 			opened.rows.includes("Request docking"),
 		JSON.stringify(opened),
 	);
@@ -215,8 +223,7 @@ try {
 		g.comms.choose("topic:request-docking");
 		const asked = { state: g.dockingStateOf(id), told: told() };
 		g.dockingStates.set(id, fresh);
-		for (const type of ["keydown", "keyup"])
-			window.dispatchEvent(new KeyboardEvent(type, { key: "c", code: "KeyC" }));
+		window.__comms.pressC();
 		voice.restore();
 		return {
 			fresh: fresh.clearance.kind,
@@ -238,10 +245,10 @@ try {
 	const cleared = await read();
 	check(
 		"and the station's words are on the screen, with the berth it cleared",
-		cleared.lines.at(-1) === both.asked.told &&
+		cleared.line === both.asked.told &&
 			cleared.berth === `Berth ${both.asked.state.berthId}` &&
 			opened.berth === null,
-		JSON.stringify({ lines: cleared.lines, berth: cleared.berth }),
+		JSON.stringify({ line: cleared.line, berth: cleared.berth }),
 	);
 	await shot("cockpit-station-cleared");
 	await closeAll();
@@ -282,7 +289,7 @@ try {
 		hailed.state === "talk" &&
 			hailed.name === ship.name &&
 			hailed.target.includes(ship.name) &&
-			hailed.lines.length === 1,
+			!!hailed.line,
 		JSON.stringify(hailed),
 	);
 	await shot("cockpit-ship-talk");
@@ -306,7 +313,7 @@ try {
 			const block = g.comms.screen();
 			return {
 				state: block?.state ?? null,
-				words: block?.lines.at(-1)?.text ?? null,
+				words: block?.line?.text ?? null,
 				note: g.comms.shipNote,
 			};
 		};
@@ -356,7 +363,7 @@ try {
 			call.state === "call" &&
 			call.name === ship.name &&
 			/^[\d.]+ km$/.test(call.far) &&
-			/^is calling · waits \d+ s$/.test(call.lines[0]) &&
+			/^is calling · waits \d+ s$/.test(call.line) &&
 			call.rows.length === 2,
 		JSON.stringify(call),
 	);
@@ -423,10 +430,17 @@ try {
 	await closeAll();
 
 	await ringFor();
-	await page.click('[data-comms-row="ignore"]');
+	const ignore = await page.locator('[data-comms-row="ignore"]').boundingBox();
+	await page.mouse.move(
+		ignore.x + ignore.width / 2,
+		ignore.y + ignore.height / 2,
+	);
+	await page.mouse.down();
+	await page.waitForTimeout(1200);
+	await page.mouse.up();
 	const clicked = await until((r) => !r.shown);
 	check(
-		"a click ignores a call",
+		"a slow click ignores a call, though the screen redraws under it",
 		!clicked.shown && clicked.waiting === 0,
 		JSON.stringify(clicked),
 	);
@@ -475,17 +489,18 @@ try {
 		);
 		const line =
 			"This line has ninety characters, which is the longest line that any pilot may say out loud";
+		const berth = g.dockingStateOf(g.stationsByRange()[0].id).berthId;
 		const read = async (family, marked) => {
 			face.style.fontFamily = family;
+			g.berthClearedBy = () => berth;
 			g.comms.screen = () => ({
 				state: "talk",
-				title: "",
 				partyId: "nobody",
 				name: "ARTEQUGE",
 				does: "approach control",
 				distance: 12,
 				waitS: null,
-				lines: [{ by: "speaker", label: null, text: line }],
+				line: { by: "speaker", text: line },
 				rows: says.map((say, i) => ({
 					id: `x${i}`,
 					say,
@@ -519,6 +534,7 @@ try {
 				smallest: Math.min(
 					...parts.map((e) => parseFloat(getComputedStyle(e).fontSize)),
 				),
+				berth: set.querySelector(".berth")?.textContent ?? null,
 				count: set.querySelector(".at").textContent,
 			};
 		};
@@ -527,11 +543,12 @@ try {
 			for (const marked of [0, 5]) seen.push(await read(family, marked));
 		face.style.fontFamily = "";
 		delete g.comms.screen;
+		delete g.berthClearedBy;
 		g.mfd.radioDrawn = "";
 		return { seen, line: line.length, says: says[0].length, ROWS_SHOWN };
 	});
 	check(
-		"ninety characters and three of six replies fit, also without Arial Narrow",
+		"ninety characters, a berth and three of six replies fit, also without Arial Narrow",
 		longest.line === 90 &&
 			longest.says === 40 &&
 			longest.seen.every(
@@ -540,8 +557,9 @@ try {
 					s.wide.length === 0 &&
 					s.ends <= s.faceEnds &&
 					s.rows.length === longest.ROWS_SHOWN &&
-					s.rowLines.filter((lines) => lines > 1).length <= 1 &&
+					s.rowLines.every((lines) => lines === 1) &&
 					s.hintLines === 1 &&
+					s.berth?.startsWith("Berth ") &&
 					s.smallest >= 17,
 			) &&
 			longest.seen[0].count === "1/6" &&
@@ -676,10 +694,7 @@ try {
 			window.__comms.beside(stationId, 40);
 			g.dockingStates.delete(stationId);
 			const voice = window.__comms.hearVoice();
-			for (const type of ["keydown", "keyup"])
-				window.dispatchEvent(
-					new KeyboardEvent(type, { key: "c", code: "KeyC" }),
-				);
+			window.__comms.pressC();
 			voice.restore();
 			await window.__frames(4);
 			const seen = {
@@ -741,24 +756,30 @@ try {
 			talking: g.comms.radio.talk?.speaker.party.name ?? null,
 			phase: g.dock.phase,
 			engaged: g.dockingComputer.engaged,
-			glass: g.directorRender?.clearanceText ?? null,
 		});
 		g.toggleDockingComputer();
 		const start = facts();
 		let last = start;
 		let steps = 0;
+		const face = document.querySelector("#radio");
+		const seen = { frames: 0, blank: 0 };
 		for (; steps < 60_000 && g.dock.phase === "flying"; steps++) {
 			g.step(g.units.MAX_DT);
 			if (steps % 60 === 0) {
+				g.mfd.last = 0;
 				g.render(g.units.MAX_DT);
 				await new Promise((done) => setTimeout(done));
+				const name = face.querySelector(".name")?.textContent;
+				seen.frames++;
+				if (!face.checkVisibility() || name !== g.comms.screen()?.name)
+					seen.blank++;
 			}
 			if (g.dock.phase === "flying") last = facts();
 		}
 		const arriving = facts();
 		for (let i = 0; i < 60_000 && g.dock.phase !== "docked"; i++)
 			g.step(g.units.MAX_DT);
-		return { start, last, arriving, steps, end: facts(), at: g.dockedAt };
+		return { start, last, arriving, seen, end: facts(), at: g.dockedAt };
 	}, station.id);
 	await frames(10);
 	const docked = await read();
@@ -770,17 +791,14 @@ try {
 			flown.start.engaged &&
 			flown.last.talking === station.name &&
 			flown.last.km < flown.start.km &&
+			flown.seen.frames > 5 &&
+			flown.seen.blank === 0 &&
 			flown.end.talking === null &&
 			flown.at === station.id &&
 			!docked.shown,
 		JSON.stringify({ granted, flown, docked }),
 	);
-	await page.evaluate(() => {
-		const g = window.__seelite;
-		g.launch();
-		for (let i = 0; i < 4000 && g.dock.phase !== "flying"; i++)
-			g.step(g.units.MAX_DT);
-	});
+	await page.evaluate(() => window.__comms.launch());
 	await frames(10);
 
 	const struck = await page.evaluate(async (first) => {

@@ -121,7 +121,7 @@ export const RADIO_WORDS = {
 	waits: "waits",
 	onRadio: "is on the radio",
 	berth: "Berth",
-	by: { pilot: "YOU", ship: "SHIP", speaker: null },
+	ship: "SHIP",
 	choose: "choose",
 	hurry: "next line",
 	dismiss: "close",

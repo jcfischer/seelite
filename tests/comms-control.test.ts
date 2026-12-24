@@ -84,7 +84,10 @@ const run = (seconds: number, step = 0.5) => {
 };
 const rows = () => radio.screen()?.rows.map((row) => row.say) ?? [];
 const marked = () => radio.screen()?.rows.find((row) => row.marked)?.say;
-const lines = () => radio.screen()?.lines.map(({ by, text }) => [by, text]);
+const line = () => {
+	const shown = radio.screen()?.line;
+	return shown && [shown.by, shown.text];
+};
 const calls = (who: ReturnType<typeof voiced>) =>
 	radio.ring({ speaker: who.speaker, reachKm: 10_000 });
 const openStation = () => {
@@ -137,19 +140,15 @@ describe("a hail", () => {
 		radio.talk();
 		expect(radio.screen()).toEqual({
 			state: "talk",
-			title: "RAANAR, freighter",
 			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
 			distance: 1200,
 			waitS: null,
-			lines: [
-				{
-					by: "speaker",
-					label: null,
-					text: "RAANAR, freighter. I'm on a schedule, so be quick.",
-				},
-			],
+			line: {
+				by: "speaker",
+				text: "RAANAR, freighter. I'm on a schedule, so be quick.",
+			},
 			rows: [],
 			calling: [],
 			talk: "next line",
@@ -183,7 +182,6 @@ describe("a hail", () => {
 		radio.talk();
 		expect(radio.screen()).toMatchObject({
 			state: "ended",
-			title: "RAANAR, freighter",
 			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
@@ -191,9 +189,7 @@ describe("a hail", () => {
 			talk: "close",
 			rows: [],
 		});
-		expect(lines()).toEqual([
-			["speaker", "Not now. I'm in the station's lane."],
-		]);
+		expect(line()).toEqual(["speaker", "Not now. I'm in the station's lane."]);
 		expect(radio.shipNote).toBeNull();
 		run(2.5);
 		expect(radio.screen()).not.toBeNull();
@@ -209,7 +205,7 @@ describe("a hail", () => {
 		radio.talk();
 		selected = target(OTHER);
 		radio.talk();
-		expect(radio.screen()?.title).toBe("OTHER, mining ship");
+		expect(radio.screen()?.name).toBe("OTHER");
 		radio.leaveFlight();
 		selected = { crewed: false };
 		radio.talk();
@@ -251,7 +247,7 @@ describe("the list", () => {
 		radio.walk(1);
 		radio.talk();
 		expect(radio.screen()?.state).toBe("ended");
-		expect(lines()).toEqual([["speaker", "QUERIOR out."]]);
+		expect(line()).toEqual(["speaker", "QUERIOR out."]);
 	});
 
 	test("a walk made before the list was drawn counts from its first row", () => {
@@ -274,13 +270,9 @@ describe("the list", () => {
 		selected = target(RAANAR);
 		radio.talk();
 		expect(asked).toEqual(["querior"]);
-		expect(radio.screen()?.lines).toEqual([
-			{ by: "pilot", label: "YOU", text: "Request docking" },
-			{
-				by: "speaker",
-				label: null,
-				text: "Clearance granted. Proceed to your berth.",
-			},
+		expect(line()).toEqual([
+			"speaker",
+			"Clearance granted. Proceed to your berth.",
 		]);
 		expect(rows()).toEqual([]);
 		radio.talk();
@@ -325,13 +317,12 @@ describe("a call", () => {
 		run(5);
 		expect(radio.screen()).toEqual({
 			state: "call",
-			title: "RAANAR, freighter",
 			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
 			distance: 1200,
 			waitS: CALL_WAIT_S - 5,
-			lines: [],
+			line: null,
 			rows: [
 				{ id: "answer", say: "Answer", marked: true },
 				{ id: "ignore", say: "Ignore", marked: false },
@@ -356,7 +347,7 @@ describe("a call", () => {
 		expect(radio.radio.missed.map((m) => m.party.id)).toEqual(["raanar"]);
 		expect(marked()).toBe("Answer");
 		radio.talk();
-		expect(radio.screen()?.title).toBe("OTHER, mining ship");
+		expect(radio.screen()?.name).toBe("OTHER");
 		expect(radio.screen()?.state).toBe("talk");
 	});
 
@@ -374,7 +365,6 @@ describe("a call", () => {
 		radio.talk();
 		expect(radio.screen()).toMatchObject({
 			state: "call",
-			title: "OTHER, mining ship",
 			partyId: "other",
 			name: "OTHER",
 			does: "mining ship",
@@ -404,13 +394,12 @@ describe("a warning", () => {
 		run(0.5);
 		expect(radio.screen()).toEqual({
 			state: "hold",
-			title: "QUERIOR, on hold",
+			line: { by: "ship", text: "QUERIOR, on hold" },
 			partyId: "querior",
 			name: "QUERIOR",
 			does: "approach control",
 			distance: null,
 			waitS: null,
-			lines: [],
 			rows: [],
 			calling: [],
 			talk: "",
@@ -432,7 +421,7 @@ describe("a warning", () => {
 		run(60);
 		expect(radio.screen()).toMatchObject({
 			state: "hold",
-			title: "RAANAR is calling",
+			line: { by: "ship", text: "RAANAR is calling" },
 			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
@@ -460,7 +449,7 @@ describe("approach control answering outside the conversation", () => {
 	test("is the next line of a conversation with that station", () => {
 		openStation();
 		radio.stationSays(QUERIOR.speaker.party, granted);
-		expect(lines()).toEqual([["speaker", granted]]);
+		expect(line()).toEqual(["speaker", granted]);
 	});
 
 	test("interrupts another conversation for one line, which does not lose its place", () => {
@@ -469,17 +458,16 @@ describe("approach control answering outside the conversation", () => {
 		radio.stationSays(QUERIOR.speaker.party, granted);
 		expect(radio.screen()).toMatchObject({
 			state: "station",
-			title: "QUERIOR, approach control",
 			partyId: "querior",
 			name: "QUERIOR",
 			does: "approach control",
 			talk: "close",
 		});
-		expect(lines()).toEqual([["speaker", granted]]);
+		expect(line()).toEqual(["speaker", granted]);
 		run(2.5);
 		expect(radio.screen()?.state).toBe("station");
 		run(0.5);
-		expect(radio.screen()?.title).toBe("RAANAR, freighter");
+		expect(radio.screen()?.name).toBe("RAANAR");
 		expect(rows()).toEqual([]);
 		radio.stationSays(QUERIOR.speaker.party, granted);
 		radio.talk();
@@ -514,9 +502,7 @@ describe("an ending", () => {
 				typeof at === "string" ? null : 1200,
 			);
 			run(0.5);
-			expect(radio.screen()?.lines).toEqual([
-				{ by: "ship", label: "SHIP", text },
-			]);
+			expect(line()).toEqual(["ship", text]);
 		}
 	});
 
@@ -580,14 +566,11 @@ describe("with more to ask", () => {
 		]);
 	});
 
-	test("only the last question and its answer stay on the screen", () => {
+	test("only the last answer stays on the screen", () => {
 		radio.choose("topic:one");
 		radio.talk();
 		radio.choose("topic:two");
-		expect(lines()).toEqual([
-			["pilot", "Ask two"],
-			["speaker", "Answer two"],
-		]);
+		expect(line()).toEqual(["speaker", "Answer two"]);
 	});
 
 	test("a chosen row leaves the mark on the first of what is left", () => {
@@ -695,6 +678,18 @@ describe("a cabin with no screen to talk on", () => {
 
 describe("talk leaves what it may not answer", () => {
 	const word = "Hold position.";
+
+	test("last words that came before a warning are still there after it", () => {
+		selected = target(RAANAR, { busy: "transit" });
+		radio.talk();
+		missile = true;
+		radio.step(0.1);
+		expect(radio.screen()).toBeNull();
+		radio.talk();
+		missile = false;
+		for (let i = 0; i < 200 && !radio.screen(); i++) radio.step(0.05);
+		expect(radio.screen()?.state).toBe("ended");
+	});
 
 	test("a station's word that came before a warning is still there after it", () => {
 		selected = target(RAANAR);

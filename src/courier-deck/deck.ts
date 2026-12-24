@@ -245,7 +245,8 @@ export class CourierDeck {
 		};
 		html("port").onclick = () => this.open("left");
 		html("starboard").onclick = () => this.open("right");
-		html("radio").onclick = (e) => {
+		html("radio").onpointerdown = (e) => {
+			if (e.button !== 0) return;
 			const row = (e.target as HTMLElement).closest("button");
 			if (row) reply(row.dataset.commsRow ?? "");
 		};

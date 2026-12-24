@@ -14,16 +14,12 @@ const keys = { talk: "o", next: "p", previous: "i" };
 
 const talk = (count: number, marked: number): RadioScreen => ({
 	state: "talk",
-	title: "ARAN, freighter",
 	partyId: "aran",
 	name: "ARAN",
 	does: "freighter",
 	distance: 6,
 	waitS: null,
-	lines: [
-		{ by: "pilot", label: "YOU", text: "Asked" },
-		{ by: "speaker", label: null, text: "Told <you>" },
-	],
+	line: { by: "speaker", text: "Told <you>" },
 	rows: Array.from({ length: count }, (_, i) => ({
 		id: `r${i}`,
 		say: `reply ${i}`,
@@ -74,17 +70,16 @@ describe("the forward right screen on the radio", () => {
 		expect(markup).not.toContain("2/3");
 	});
 
-	test("it shows the last line only, escaped", () => {
+	test("the line is escaped", () => {
 		const { markup } = shown(talk(1, 0));
 		expect(markup).toContain("Told &lt;you&gt;");
-		expect(markup).not.toContain("Asked");
 	});
 
 	test("a hold is one line", () => {
 		const block = {
 			...talk(2, 0),
 			state: "hold" as const,
-			title: "ARAN, on hold",
+			line: { by: "ship" as const, text: "ARAN, on hold" },
 		};
 		expect(radioMarkup({ screen: block, keys, berth: null }, "3")).toBe(
 			'<div class="held">ARAN, on hold</div>',
@@ -96,7 +91,7 @@ describe("the forward right screen on the radio", () => {
 		const { markup } = shown({
 			...talk(2, 0),
 			state: "call",
-			lines: [],
+			line: null,
 			waitS: 24.2,
 		});
 		expect(markup).toContain("<p>is calling · waits 25 s</p>");
@@ -135,8 +130,8 @@ describe("the forward right screen on the radio", () => {
 	});
 
 	test("the ship's own line says that it is the ship's", () => {
-		const line = { by: "ship" as const, label: "SHIP", text: "Signal lost." };
-		expect(shown({ ...talk(0, 0), lines: [line] }).markup).toContain(
+		const line = { by: "ship" as const, text: "Signal lost." };
+		expect(shown({ ...talk(0, 0), line }).markup).toContain(
 			"<p>SHIP · Signal lost.</p>",
 		);
 	});
@@ -208,10 +203,8 @@ describe("the forward right screen on the radio", () => {
 	});
 
 	test("only the ship's own line is labelled, and no line is an empty one", () => {
-		const line = { by: "pilot" as const, label: "YOU", text: "Asked" };
-		expect(shown({ ...talk(0, 0), lines: [line] }).markup).toContain(
-			"<p>Asked</p>",
-		);
-		expect(shown({ ...talk(0, 0), lines: [] }).markup).toContain("<p></p>");
+		const line = { by: "pilot" as const, text: "Asked" };
+		expect(shown({ ...talk(0, 0), line }).markup).toContain("<p>Asked</p>");
+		expect(shown({ ...talk(0, 0), line: null }).markup).toContain("<p></p>");
 	});
 });

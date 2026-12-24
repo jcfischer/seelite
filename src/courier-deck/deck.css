@@ -263,11 +263,12 @@ body[data-mfd="right"] #mfd-deck :is(#starboard, #radio) {
 	margin-top: auto;
 }
 #mfd-deck #radio button {
+	gap: 3px;
 	width: 100%;
-	padding: 1px 6px 1px 9px;
+	padding: 1px 4px 1px 7px;
 	border-left: 3px solid transparent;
 	font: inherit;
-	font-size: 18px;
+	font-size: 17px;
 	line-height: 21px;
 	text-transform: inherit;
 	text-align: left;
