@@ -289,6 +289,42 @@ describe("a pursuit's step on the Board", () => {
 		expect(next).toEqual(step(fresh.offers, fresh.questionByOfferId));
 	});
 
+	test("is bound again when a second pursuit's lead points here", () => {
+		const { read } = visit(dock);
+		const first = read();
+		const second = "second-opening";
+		const { [PURSUIT]: arc } = dock.requests.arcsById;
+		const { [PURSUIT]: opening } = dock.requests.byId;
+		const both = read({
+			requests: {
+				...dock.requests,
+				arcsById: { [PURSUIT]: arc, [second]: arc },
+				byId: { [PURSUIT]: opening, [second]: opening },
+			},
+		});
+		expect(step(both.offers, both.questionByOfferId)).not.toBe(
+			step(first.offers, first.questionByOfferId),
+		);
+	});
+
+	test("is kept when the pilot takes another job", () => {
+		const { read } = visit(dock);
+		const first = read();
+		const [terms] = first.offers;
+		const taken = read({
+			requests: {
+				...dock.requests,
+				byId: {
+					...dock.requests.byId,
+					[terms.id]: { status: "accepted", settledAt: null, terms },
+				},
+			} as RequestsState,
+		});
+		expect(step(taken.offers, taken.questionByOfferId)).toBe(
+			step(first.offers, first.questionByOfferId),
+		);
+	});
+
 	test("is not rerolled by the clock, or by a console revision that moved nothing it reads", () => {
 		const { read } = visit(dock);
 		const first = read();
