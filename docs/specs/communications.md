@@ -102,7 +102,8 @@ has not identified.
 arrives during a conversation shows as one line, `<name> is calling`, and its
 time runs. It takes its place on the glass when the conversation ends. The pilot
 can also answer it from the Comms screen, which ends the current conversation
-politely. A fourth caller does not ring, and nothing is recorded as missed.
+politely. A fourth caller does not ring, and nothing is recorded as missed. A
+raider's demand does not wait in this queue (T37).
 
 **T7. When a conversation ends, the reason is stated.** After it ends, no further
 effect is applied.
@@ -110,6 +111,8 @@ effect is applied.
 | What happened | Last line |
 | --- | --- |
 | The pilot ends the call | The speaker's own goodbye |
+| The pilot answers another call | The speaker's own goodbye |
+| A raider's demand arrives | `Call ended.` |
 | The speaker ends it | The speaker's own last line |
 | Distance passes 12,000 km, or the call's own reach if that is longer | `Signal lost.` |
 | The speaker is destroyed | `The signal stopped.` |
@@ -161,8 +164,10 @@ refusal is the next line.
 | Request docking | `requestDockingClearance`, for the station being spoken to |
 | Hear a report | The recording step of #1442, with the speaker as its source |
 | Accept or decline a sourced offer | The Journal's existing action (#1456) |
-| Remember a kindness or a refusal | §5, for named people and stations only |
-| Give up cargo | §8 |
+| Remember a kindness, a refusal or something told | §5, for named people and stations only |
+| Refuse a raider's demand | T37: the contest starts |
+| Give up cargo to a raider | T37: the tonnes leave the hold and the encounter ends |
+| Bluff a raider | T37: the encounter ends, or the contest starts |
 | End the call | T7 |
 
 There is no effect that pays credits, creates a job or changes legal heat. A new
@@ -198,13 +203,16 @@ make it newer. A speaker with no report says that it has heard nothing.
 
 **T16. A pilot may decline.** A speaker never states a false route or cargo. The
 one exception is an authored deception such as #1452, which must leave clues that
-can be checked. A ship carrying contraband, and a ship whose standing is Wanted or
-Fugitive, declines to name its cargo. One Clean ship in four also declines, drawn
-from its carrier instance, so that silence proves nothing.
+can be checked. A ship carrying contraband declines to name its cargo. One in four of
+the other ships also declines, drawn from its carrier instance, so that silence
+proves nothing. Standing plays no part in the choice, so neither an answer nor a
+silence says whether a ship is Wanted.
 
 **T17. An answer about cargo names the main good and nothing else.** It gives no
-tonnage and no standing, and it does not fill in the scan record. A manifest and a
-standing still need the Identity Scanner (`carrier-identity.md` F4).
+tonnage and no standing, and it does not fill in the scan record. A full manifest
+and a standing still need the Identity Scanner (`carrier-identity.md` F4). One thing
+does follow from T16: a ship that answers carries no contraband. D6 puts that to
+the principal.
 
 **T18. Speakers are introduced.** The first line on the glass and the header on the
 Comms screen give a name and what the person does. One name is used throughout:
@@ -398,15 +406,23 @@ source. That is all Comms needs.
 **T37. A raider's demand.** Half of the raiders that reach the contest ask for cargo
 first. The raider says so in a call that needs no answer key: the demand and its
 replies appear at once. It waits 12 seconds before it tries for a lock, and silence
-counts as refusal. The replies are:
+counts as refusal. The demand ends an open conversation and goes ahead of waiting
+calls. If a warning is sounding when it would start (T28), the raider makes no
+demand and the contest starts as it does today. The 12 seconds start when the
+demand is on the glass. A warning during them holds the count, as T28 says. The
+replies are:
 
 - `Refuse.` The contest starts as it does today.
 - `Drop the <good>.` Offered only if the pilot owns at least 5 t of one good. It
   names the largest such lot and never a job's entrusted cargo. The tonnes leave the
-  hold in one Holdings act, and the encounter ends as `lost`.
+  hold in one Holdings act, and the encounter ends.
 - `Say the patrol is on its way.` It works if a patrol is on the scanner or a
-  lawful station could hear the pilot (`stationsInEarshot`). Otherwise the raider
-  says that it sees nobody, and the contest starts.
+  lawful station could hear the pilot (`stationsInEarshot`). The raider then leaves
+  and the encounter ends. Otherwise the raider says that it sees nobody, and the
+  contest starts.
+
+Both endings use the encounter's `lost` ending, which today means that a raider
+gave up without a lock.
 
 The raider does not know what is in the hold, and it does not say that it does. No
 reply is an offence, and none adds legal heat. The game has no way to drop cargo
@@ -599,8 +615,9 @@ Each is a default that the build nodes follow unless the principal says otherwis
   because a personal name would have to be invented for every ship and would then be
   forgotten.
 - **D6. Cargo by asking.** A pilot without a scanner may learn a ship's main good by
-  asking, and one honest ship in four declines. Recommended, because it gives a
-  reason to talk and leaves the scanner its use.
+  asking, and one honest ship in four declines. A ship that answers is therefore not
+  smuggling. Recommended, because it gives a reason to talk. The scanner is still
+  needed to see standing, tonnage and what a silent ship carries.
 - **D7. Raider demands.** Half of the raiders ask first and hold their attack for 12
   seconds. Recommended, because without the wait there is no time to read the
   demand.
