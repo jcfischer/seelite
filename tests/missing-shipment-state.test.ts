@@ -628,7 +628,11 @@ test("a saved timeline is read only when it agrees with the loss and the clock",
 		(...times: number[]) =>
 		(r: any) => {
 			closed(expired)(r);
-			r.observations = times.map((atS) => ({ source: "s", atS }));
+			r.observations = times.map((heardAtS) => ({
+				source: "s",
+				atS: lossAtS,
+				heardAtS,
+			}));
 		};
 	accepts(heardAt(lossAtS, expiresAt + 1), late);
 	accepts(heardAt(expiresAt - 1), late);
