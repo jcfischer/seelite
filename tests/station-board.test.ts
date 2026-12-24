@@ -325,6 +325,19 @@ describe("a pursuit's step on the Board", () => {
 		);
 	});
 
+	test("is bound again at every docking, and the ordinary offers are not", () => {
+		const { board, read } = visit(dock);
+		const requests = { ...dock.requests, arcsById: {} };
+		const later = { gameTimeS: DOCKED_AT_S + 3_600 };
+		const ordinary = read({ requests }).offers;
+		const { offers } = read();
+		expect(read(later).offers).toBe(offers);
+		board.docked();
+		const again = read(later);
+		expect(step(again.offers, again.questionByOfferId)?.family).toBe("courier");
+		expect(read({ ...later, requests }).offers).toBe(ordinary);
+	});
+
 	test("is not rerolled by the clock, or by a console revision that moved nothing it reads", () => {
 		const { read } = visit(dock);
 		const first = read();

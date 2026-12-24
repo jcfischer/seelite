@@ -117,6 +117,10 @@ export class StationBoard {
 		return { offers: this.merge(this.jobsAt(facts), steps), questionByOfferId };
 	}
 
+	docked(): void {
+		this.steps = null;
+	}
+
 	pressed(facts: BoardFacts, id: string): PressedOffer {
 		return {
 			offer: this.read(facts).offers.find((o) => o.id === id) ?? null,
