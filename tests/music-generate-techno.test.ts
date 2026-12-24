@@ -16,10 +16,19 @@ import {
 	technoTune,
 } from "../src/music-generate-techno";
 import { MUSIC_VOICE_CAP, type Song } from "../src/music-score";
+import {
+	TECHNO_LINE_PARTS,
+	TECHNO_LINES,
+	type TechnoLineStyle,
+} from "../src/music-techno-lines";
 import { euclid } from "../src/music-techno-patterns";
 import { seededRand } from "../src/rng";
 
 const SEEDS = Array.from({ length: 12 }, (_, i) => (i * 2654435761) >>> 0);
+
+const LINE_NAMES = new Set(
+	Object.values(TECHNO_LINES).flatMap((ls) => ls.map((l) => l.part)),
+);
 
 const section = (song: Song, name: string) => {
 	const s = song.sections.find((x) => x.name === name);
@@ -127,7 +136,9 @@ describe("the arrangement", () => {
 	test("calm opens on the pad, then keeps four on the floor outside its breakdowns and fills", () => {
 		for (const seed of SEEDS) {
 			const calm = section(technoFlightBed(seed, 0), "calm");
-			expect(calm.events.some((e) => e.bar < 8 && e.part === "pad")).toBe(true);
+			expect(calm.events.some((e) => e.bar < 8 && e.part === "haze")).toBe(
+				true,
+			);
 			expect(calm.events.some((e) => e.part === "hat")).toBe(false);
 			const kicks = new Set(
 				calm.events
@@ -145,12 +156,12 @@ describe("the arrangement", () => {
 		}
 	});
 
-	test("the danger rises: wary busier than calm, threat and combat busier than wary, the acid in threat and combat, the ride in combat", () => {
+	test("the danger rises: under the style's lines, wary busier than calm, threat and combat busier than wary, the acid in threat and combat, the ride in combat", () => {
 		const perBar = (song: Song, name: string) => {
 			const s = section(song, name);
 			const at = new Set(
 				s.events
-					.filter((e) => e.part !== "arp")
+					.filter((e) => e.part !== "arp" && !LINE_NAMES.has(e.part))
 					.map((e) => Math.round((e.bar * 4 + e.beat) * 4)),
 			);
 			return at.size / s.bars;
@@ -175,6 +186,57 @@ describe("the arrangement", () => {
 			).toBe(true);
 			expect(song.tempo[3].bpm).toBeGreaterThan(song.tempo[0].bpm);
 		}
+	});
+});
+
+describe("the style's lines", () => {
+	const STYLES = Object.keys(TECHNO_LINES) as TechnoLineStyle[];
+
+	test("every style has three lines, and no two styles share a sound", () => {
+		const names = STYLES.flatMap((s) => TECHNO_LINES[s].map((l) => l.part));
+		expect(new Set(names).size).toBe(3 * TECHNO_STYLE_NAMES.length);
+		for (const n of names) expect(TECHNO_LINE_PARTS[n]).toBeDefined();
+	});
+
+	test("every style draws its lines for 300 systems", () => {
+		for (const style of STYLES)
+			for (let i = 0; i < 300; i++)
+				expect(() =>
+					technoFlightBed((i * 2654435761) >>> 0, 0, style),
+				).not.toThrow();
+	}, 60000);
+
+	test("a level plays its own style's lines and no other's", () => {
+		for (const style of STYLES)
+			for (const seed of SEEDS.slice(0, 4))
+				for (const { name, events } of technoFlightBed(seed, 0, style)
+					.sections) {
+					const own = new Set(TECHNO_LINES[style].map((l) => l.part));
+					const met = new Set(
+						events.map((e) => e.part).filter((p) => LINE_NAMES.has(p)),
+					);
+					expect(met.size, `${style} ${name}`).toBeGreaterThan(0);
+					for (const p of met) expect(own.has(p)).toBe(true);
+				}
+	});
+
+	test("after a breakdown all three lines play", () => {
+		for (const style of STYLES)
+			for (const seed of SEEDS.slice(0, 4)) {
+				const calm = section(technoFlightBed(seed, 0, style), "calm");
+				const drops = calm.events
+					.filter((e) => e.part === "crash")
+					.map((e) => e.bar);
+				expect(drops.length).toBeGreaterThan(0);
+				for (const d of drops)
+					for (const { part } of TECHNO_LINES[style])
+						expect(
+							calm.events.some(
+								(e) => e.part === part && e.bar >= d && e.bar < d + 8,
+							),
+							`${style} ${seed} ${part} ${d}`,
+						).toBe(true);
+			}
 	});
 });
 

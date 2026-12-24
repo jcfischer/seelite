@@ -11,6 +11,14 @@ import {
 } from "./music-generate";
 import type { NoteEvent, PartSpec, Song, SongSpace } from "./music-score";
 import {
+	type Heat,
+	heatOf,
+	TECHNO_LINE_PARTS,
+	TECHNO_PADS,
+	type TechnoScene,
+	technoLines,
+} from "./music-techno-lines";
+import {
 	BASS_LINES,
 	bassSteps,
 	BLIP_LENGTHS,
@@ -44,6 +52,9 @@ import type { StationType } from "./station";
  *   hit and a blip on loops of 3, 5, 6, 7 or 9 sixteenths move across the
  *   bar; an acid line changes one step every eight bars and comes home
  *   every fourth; the hats' accents move every sixteen.
+ * - **The style is in front.** In flight every style plays its own lines over
+ *   the groove (`music-techno-lines.ts`), more of them and brighter as a
+ *   track builds, and all of them at the drop.
  * - **Chord memory.** One voicing, moved whole from root to root, as stabs
  *   or as a dub chord into a long echo.
  *
@@ -410,12 +421,43 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
  *  sequence school's: on average over six systems (headless, 2026-10-24),
  *  while three systems' whole calm read 0.89–1.17 of the school's. */
 export const TECHNO_GAIN = 1.45;
-const PARTS: Readonly<Record<string, PartSpec>> = Object.fromEntries(
-	Object.entries(RAW_PARTS).map(([k, p]) => [
-		k,
-		{ ...p, level: p.level * TECHNO_GAIN },
-	]),
-);
+const PARTS: Readonly<Record<string, PartSpec>> = {
+	...Object.fromEntries(
+		Object.entries(RAW_PARTS).map(([k, p]) => [
+			k,
+			{ ...p, level: p.level * TECHNO_GAIN },
+		]),
+	),
+	...TECHNO_LINE_PARTS,
+};
+
+/** How many of its style's lines a level plays. */
+export const LEVEL_LINES: Readonly<Record<MusicLevel, number>> = {
+	calm: 3,
+	wary: 3,
+	threat: 2,
+	combat: 2,
+};
+
+/** Each phrase's heat: rising through the intro, low and then climbing
+ *  through a breakdown, highest at the drop. */
+export function phraseHeat(plan: readonly Phrase[], lines: number): Heat[] {
+	const sizes = plan.map((p) => p.on.size);
+	const most = Math.max(...sizes);
+	const start = sizes.indexOf(most);
+	return plan.map(({ on, breakdown }, p) => {
+		if (breakdown) return { from: 0.15, to: 0.85, lines, breakdown };
+		if (p < start) {
+			const from = 0.3 + (0.5 * p) / start;
+			const entered = Math.ceil((lines * (p + 1)) / (start + 1));
+			return { from, to: from + 0.5 / start, lines: entered, breakdown };
+		}
+		const dropped = p > 0 && plan[p - 1].breakdown;
+		if (dropped || on.size === most)
+			return { from: 1, to: 1, lines, breakdown };
+		return { from: 0.8, to: 0.9, lines: Math.max(1, lines - 1), breakdown };
+	});
+}
 
 /** The bed's room: a short reverb, and the dotted-eighth echo the stabs and
  *  the blip sit in. */
@@ -644,6 +686,7 @@ export function technoSection(
 		arp?: boolean;
 		layers?: readonly Layer[];
 		sparse?: boolean;
+		lines?: number;
 	},
 ): NoteEvent[] {
 	const spec: TechnoStyleSpec = TECHNO_STYLES[tune.style];
@@ -702,6 +745,20 @@ export function technoSection(
 			: tune.bassLine;
 	const eighths = level === "wary";
 	const full = level === "combat";
+	const scene: TechnoScene | null = opts.lines
+		? {
+				style: tune.style,
+				bars,
+				phraseBars: PHRASE,
+				heat: phraseHeat(plan, opts.lines),
+				root: (bar) => {
+					const p = Math.floor(bar / PHRASE);
+					return chordRoot + tune.progression[p % tune.progression.length];
+				},
+				voicing: tune.voicing,
+				own: { acid: tune.acid.map((a) => a.note), blip: tune.blip },
+			}
+		: null;
 	for (let bar = 0; bar < bars; bar++) {
 		const p = Math.floor(bar / PHRASE);
 		const { on, breakdown } = plan[p];
@@ -730,7 +787,8 @@ export function technoSection(
 				breakdown ? 0.5 : 0.8,
 			);
 		if (on.has("ohat"))
-			for (const s of [2, 6, 10, 14]) step("ohat", bar, s, 0.2, HAT, 0.65);
+			for (const s of [2, 6, 10, 14])
+				step(scene ? "air" : "ohat", bar, s, 0.2, scene ? 112 : HAT, 0.65);
 		if (on.has("ride"))
 			for (let s = 0; s < 16; s += 2)
 				step("ride", bar, s, 0.5, HAT + 8, s % 4 === 2 ? 0.6 : 0.35);
@@ -760,11 +818,11 @@ export function technoSection(
 				if (n !== null) {
 					const sub = bassLine.filter((x) => x !== null).length === 2;
 					step(
-						"bass",
+						scene ? "under" : "bass",
 						bar,
 						s,
 						sub ? 1.4 : 0.2,
-						root(bassRoot) + n,
+						(scene && root(bassRoot) > 40 ? -12 : 0) + root(bassRoot) + n,
 						s % 4 === 2 ? 0.85 : 0.65,
 					);
 				}
@@ -786,7 +844,7 @@ export function technoSection(
 				);
 			});
 		}
-		if (on.has("chords")) {
+		if (on.has("chords") && !scene) {
 			const part = opts.sparse
 				? "chordCalm"
 				: spec.chords === "dub"
@@ -806,10 +864,26 @@ export function technoSection(
 						);
 			});
 		}
-		if (on.has("pad") && bar % 2 === 0)
+		if (scene && on.has("pad") && bar % 4 === 0) {
+			const heat = heatOf(scene, bar + 2);
+			const loud = TECHNO_PADS[tune.style];
+			for (const v of [7, 12, 15])
+				step(
+					"haze",
+					bar,
+					0,
+					15,
+					root(chordRoot + 12) + v,
+					(0.3 + 0.55 * heat) * loud,
+				);
+			if (heat > 0.95)
+				for (const v of [12, 19])
+					step("glow", bar, 0, 15, root(chordRoot + 24) + v, 0.75 * loud);
+		}
+		if (on.has("pad") && !scene && bar % 2 === 0)
 			for (const v of [0, 7, 15])
 				step("pad", bar, 0, 8, root(chordRoot) + v, breakdown ? 0.6 : 0.4);
-		if (on.has("blip"))
+		if (on.has("blip") && !scene)
 			for (let s = 0; s < 16; s++) {
 				const g = bar * 16 + s;
 				const n = tune.blip[g % tune.blip.length];
@@ -843,6 +917,16 @@ export function technoSection(
 				);
 			}
 	}
+	if (scene)
+		technoLines(
+			(part, beat, dur, pitch, vel) => {
+				const off = Math.abs((((beat * 4) % 2) + 2) % 2) - 1;
+				const late = Math.abs(off) < 1e-6 ? spec.swing : 0;
+				w.at(part, beat + late, dur, pitch, Math.min(1, vel * energy));
+			},
+			scene,
+			rand,
+		);
 	return w.events;
 }
 
@@ -876,6 +960,7 @@ export function technoFlightBed(
 				breakdowns: level === "calm",
 				arp: level === "calm" || level === "wary",
 				sparse: level === "calm",
+				lines: LEVEL_LINES[level],
 			},
 		),
 	}));
