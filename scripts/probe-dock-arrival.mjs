@@ -813,6 +813,12 @@ const liveConsole = await page.evaluate(async () => {
 		deck:
 			g.mfd.dashboard.mesh.visible &&
 			!document.getElementById("mfd-frame").hidden,
+		deckTop: Math.min(
+			...["port", "scope", "starboard"].map(
+				(id) => document.getElementById(id)?.getBoundingClientRect().top ?? 0,
+			),
+		),
+		consoleBottom: box?.bottom ?? Number.POSITIVE_INFINITY,
 	};
 });
 
@@ -825,9 +831,11 @@ check(
 		liveConsole.visible &&
 		liveConsole.marketRows === liveConsole.cargoRows &&
 		liveConsole.floorHidden &&
-		(liveConsole.courier ? liveConsole.deck : liveConsole.canvasCovering) &&
+		(liveConsole.courier
+			? liveConsole.deck && liveConsole.consoleBottom <= liveConsole.deckTop
+			: liveConsole.canvasCovering) &&
 		!liveConsole.renderEligible,
-	`phase ${liveConsole.phase}, console=${liveConsole.present}/${liveConsole.visible}, rows=${liveConsole.marketRows}/${liveConsole.cargoRows}, floor hidden=${liveConsole.floorHidden}, courier=${liveConsole.courier}, deck=${liveConsole.deck}, cover=${liveConsole.canvasCovering}, render=${liveConsole.renderEligible}`,
+	`phase ${liveConsole.phase}, console=${liveConsole.present}/${liveConsole.visible}, rows=${liveConsole.marketRows}/${liveConsole.cargoRows}, floor hidden=${liveConsole.floorHidden}, courier=${liveConsole.courier}, deck=${liveConsole.deck}, console bottom ${Math.round(liveConsole.consoleBottom)} against deck top ${Math.round(liveConsole.deckTop)}, cover=${liveConsole.canvasCovering}, render=${liveConsole.renderEligible}`,
 );
 
 // Commerce uses the live console, not the gallery fixture. A completed round
@@ -1023,7 +1031,7 @@ const heldLaunch = await page.evaluate(async (stationId) => {
 			};
 			g.mfd.open(null);
 			g.updateCockpit();
-			return { held, cancelled };
+			return { courier: true, held, cancelled };
 		});
 	return window.__refuseLaneWhile(() => {
 		g.setHeadLook("right");
@@ -1071,7 +1079,7 @@ const heldLaunch = await page.evaluate(async (stationId) => {
 check(
 	"a launch Traffic refuses is held on every docked console, keeps its place, and cancel gives the turn back",
 	heldLaunch.held.phase === "docked" &&
-		(heldLaunch.held.fromStarboard !== undefined
+		(heldLaunch.courier
 			? /^LAUNCH HELD — /.test(heldLaunch.held.fromForward ?? "") &&
 				heldLaunch.held.fromStarboard === "Launch held"
 			: [
