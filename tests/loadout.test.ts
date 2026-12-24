@@ -8,6 +8,7 @@ import {
 	migrateEquipment,
 	loadoutValue,
 	fittingValue,
+	fittedCapacity,
 	fitted,
 	parseLoadout,
 	moduleRow,
@@ -294,5 +295,20 @@ test("a Mining Laser sold into a free mount takes the mount's size; anything els
 	const patrol = stockLoadout("patrol");
 	expect(boughtModule("patrol", patrol, ml)).toEqual(
 		legacyModule("patrol", ml),
+	);
+});
+
+test("a long-range tank adds one and a half hull tanks, and a second adds nothing", () => {
+	const tank = makeModule("long-range-tank", 1);
+	const one = { ...stockLoadout("courier"), flex: tank };
+	expect(fittedCapacity("courier", one).fuelCapacityLy).toBe(17.5);
+	const two = parseLoadout({ ...one, i1: tank }, "courier");
+	expect(fittedCapacity("courier", two).fuelCapacityLy).toBe(17.5);
+});
+test("an unknown old name has no value and cannot be migrated", () => {
+	expect(fittingValue({ id: "Galactic Hyperdrive", tonnes: 1 })).toBe(5000);
+	expect(fittingValue({ id: "Unknown Fitting", tonnes: 1 })).toBe(0);
+	expect(() => migrateEquipment("courier", ["Unknown Fitting"])).toThrow(
+		"Unknown legacy equipment Unknown Fitting",
 	);
 });

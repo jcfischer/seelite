@@ -103,7 +103,8 @@ interface Definition {
 	 *  grades differ in price and mass alone. */
 	gradeMass?: Readonly<Record<Grade, number>>;
 	integerOutput?: boolean;
-	onlySize1E?: true;
+	sizes?: readonly SlotSize[];
+	grades?: readonly Grade[];
 	/** Secondary active-resource costs, not included as benefits in Pareto. */
 	drawPerS?: number;
 	heatPerS?: number;
@@ -281,7 +282,8 @@ export const DEFINITIONS: readonly Definition[] = [
 		priceWeight: 6.86,
 		massWeight: 5,
 		output: { hullTanks: 1.5 },
-		onlySize1E: true,
+		sizes: [1],
+		grades: ["E"],
 	},
 ];
 
@@ -357,8 +359,8 @@ export function deriveProposal(targetCr: number = POLICY.targetCr) {
 	if (!Number.isFinite(targetCr) || targetCr <= 0)
 		throw new Error("targetCr must be finite and positive");
 	const skeleton: ModuleRow[] = DEFINITIONS.flatMap((d) =>
-		(d.onlySize1E ? ([1] as const) : SIZES).flatMap((size) =>
-			(d.onlySize1E ? (["E"] as const) : GRADES).map((grade) => {
+		(d.sizes ?? SIZES).flatMap((size) =>
+			(d.grades ?? GRADES).map((grade) => {
 				const s = POLICY.sizeScale[size],
 					g = POLICY.grade[grade];
 				const baseOutput =

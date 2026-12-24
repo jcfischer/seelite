@@ -377,7 +377,7 @@ const longRangeTankInHold = (
 	kind: string,
 ): boolean =>
 	kind === "long-range-tank" &&
-	(commander.recoveredFittings ?? []).some((item) => item.module === kind);
+	(commander.recoveredFittings?.some((item) => item.module === kind) ?? false);
 
 /** One fit operation for both purchases and fittings carried aboard. */
 function fitModuleAt(

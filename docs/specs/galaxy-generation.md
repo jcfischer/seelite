@@ -97,7 +97,7 @@ Galaxies are a **namespace, not a regeneration**: switching galaxy changes
 `g` in the derivation above and nothing else. Nothing in the game crosses between
 them: the Galactic Hyperdrive was planned here and never built, and #1579 removed
 it. **The save must carry per-galaxy state** — visited flags, market fluctuation
-bytes, legal status — not one global set.
+bytes, standing — not one global set.
 
 **The plane is `y = 0`, and that is a fact about galaxy space only.** What a
 pilot standing in one of these systems sees of that plane — which way the cluster

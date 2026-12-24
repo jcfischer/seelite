@@ -1,21 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { carrierKey } from "../src/carrier-key";
-import { jumpRefusalText } from "../src/cockpit";
 import { generateGalaxy } from "../src/galaxy";
-import { type HullId, PURCHASABLE_HULL_IDS } from "../src/hull";
+import { PURCHASABLE_HULL_IDS } from "../src/hull";
 import { planJump } from "../src/hyperspace";
 import { GATES, type Rungs, TOP_RUNGS } from "../src/ladder";
 import {
-	carriedModule,
 	fittedCapacity,
-	fittingValue,
-	freeSlot,
-	type Loadout,
 	makeModule,
 	moduleRow,
 	moduleRows,
-	parseLoadout,
 	stockLoadout,
 } from "../src/loadout";
 import { EQUIPMENT, marketStationOf, UNIVERSAL_ITEMS } from "../src/market";
@@ -25,30 +17,24 @@ import { moduleLabel, outfittingScreen } from "../src/outfitting";
 import { outfittingBody } from "../src/outfitting-view";
 import { fnv1a } from "../src/rng";
 import { unlockedBy } from "../src/rung-up";
+import { stationEquipmentScreen } from "../src/station-console";
 import {
-	newCommanderRecord,
-	parseSave,
-	serializeSave,
-} from "../src/save-envelope";
-import {
-	refusalSentence,
-	stationEquipmentScreen,
-} from "../src/station-console";
-import {
-	type CommanderState,
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
-	hullOffer,
 	newCommander,
-	type StationAction,
-	type StationCommerceInput,
 	transactAtStation,
 } from "../src/station-commerce";
-import { newWorld } from "../src/world-state";
+import {
+	buyInto,
+	input,
+	rich,
+	SEEDS,
+	TANK,
+	withTank,
+} from "./helpers/long-range-tank";
 
 const HYPERDRIVE = "Galactic Hyperdrive";
 const NAME = "Long-Range Tank";
-const TANK = makeModule("long-range-tank", 1);
 const PRICE_CR = 5000;
 
 const FULL_TANK_LY: Record<string, { stock: number; fitted: number }> = {
@@ -60,55 +46,6 @@ const FULL_TANK_LY: Record<string, { stock: number; fitted: number }> = {
 	tug: { stock: 6, fitted: 15 },
 	prospector: { stock: 6, fitted: 15 },
 };
-
-const at = (seed: number) =>
-	marketStationOf(
-		{ type: "trade", localCarrierId: "station-trade", blackMarket: false },
-		seed,
-	);
-const stocks = (seed: number) =>
-	moduleStock({
-		station: at(seed),
-		displayTL: 10,
-		economy: 3,
-		gameTimeMin: 0,
-	}).some((r) => r.kind === "long-range-tank");
-const SEEDS = Array.from({ length: 50 }, (_, i) => i);
-const SELLING = at(SEEDS.find(stocks) ?? -1);
-
-const withTank = (hull: HullId): CommanderState => {
-	const c = newCommander(hull);
-	const slot = freeSlot(c.loadout, hull, TANK);
-	if (!slot) throw new Error(`${hull} has no slot for a fuel tank`);
-	const loadout: Loadout = { ...c.loadout, [slot.key]: TANK };
-	return { ...c, credits: 50_000, loadout };
-};
-const input = (
-	commander: CommanderState,
-	action: StationAction,
-	rungs: Rungs = TOP_RUNGS,
-): StationCommerceInput => ({
-	commander,
-	deficits: {},
-	station: SELLING,
-	stationKey: carrierKey(0, "station-trade"),
-	economy: 3,
-	gameTimeMin: 0,
-	displayTL: 10,
-	entrustedT: 0,
-	rungs,
-	hullReach: () => ({ ok: true, systems: 1 }) as const,
-	action,
-});
-const rich = (): CommanderState => ({
-	...newCommander("courier"),
-	credits: 50_000,
-});
-const buyInto = (slot: string): StationAction => ({
-	type: "buy-module",
-	slot,
-	module: TANK,
-});
 
 describe("the Galactic Hyperdrive is gone from the game", () => {
 	test("no list, gate or shelf at any station and any rung names it", () => {
@@ -127,71 +64,6 @@ describe("the Galactic Hyperdrive is gone from the game", () => {
 							}),
 						),
 					).not.toContain(HYPERDRIVE);
-	});
-
-	test("the chart refuses another galaxy without naming a drive", () => {
-		expect(jumpRefusalText("other-galaxy", "Lave")).toBe(
-			"Lave is in another galaxy",
-		);
-	});
-});
-
-describe("a version-12 save that holds the hyperdrive", () => {
-	const raw = () =>
-		JSON.parse(
-			readFileSync(
-				new URL(
-					"./fixtures/save-v12-galactic-hyperdrive.json",
-					import.meta.url,
-				),
-				"utf8",
-			),
-		);
-
-	test("the fixture lists it as equipment, as a recovered fitting and in a wreck", () => {
-		const save = raw();
-		expect(save.saveSchemaVersion).toBe(12);
-		expect(save.commander.state.ownedEquipment).toEqual([
-			"Fuel Scoops",
-			HYPERDRIVE,
-		]);
-		expect(save.commander.state.recoveredFittings).toEqual([
-			{ id: HYPERDRIVE, tonnes: 1 },
-		]);
-		expect(save.commander.state.credits).toBe(1234);
-	});
-
-	test("it loads and the fitted one refunds 5,000 Cr", () => {
-		const { state } = parseSave(raw()).commander;
-		expect(state.credits).toBe(1234 + 5000);
-		expect(Object.values(state.loadout).map((m) => m.module)).toContain(
-			"fuel-scoop",
-		);
-	});
-
-	test("the recovered one keeps its value, sells for 90% and cannot be fitted", () => {
-		const { state } = parseSave(raw()).commander;
-		expect(state.recoveredFittings).toEqual([{ id: HYPERDRIVE, tonnes: 1 }]);
-		expect(fittingValue(state.recoveredFittings![0])).toBe(5000);
-		const sold = transactAtStation(
-			input(state, { type: "sell-recovered", index: 0 }),
-		);
-		expect(sold.accepted).toBe(true);
-		expect(sold.commander.credits).toBe(6234 + 4500);
-		for (const slot of [undefined, "flex"])
-			expect(
-				transactAtStation(
-					input(state, { type: "fit-recovered", index: 0, slot }),
-				).reason,
-			).toBe("equipment-unavailable");
-	});
-
-	test("the wreck that carries it loads, and the save round-trips", () => {
-		const save = parseSave(raw());
-		expect(
-			save.world.galaxies[0].deathWreck?.containers.map((c) => c.id),
-		).toEqual([HYPERDRIVE, HYPERDRIVE]);
-		expect(parseSave(serializeSave(save))).toEqual(save);
 	});
 });
 
@@ -339,111 +211,5 @@ describe("exploration rung 5 opens it", () => {
 		expect(body).toContain("Long-range tank · 1E");
 		expect(body).toContain("7.0 → 17.5");
 		expect(body).not.toContain('data-outfit-delta="JUMP"');
-	});
-});
-
-describe("a ship carries at most one", () => {
-	const fitted = (): CommanderState => {
-		const c = rich();
-		return { ...c, loadout: { ...c.loadout, i1: TANK } };
-	};
-	const inHold = (): CommanderState => ({
-		...rich(),
-		recoveredFittings: [carriedModule(TANK)],
-	});
-
-	test("a second is refused with one fitted, in another slot or the same one", () => {
-		for (const slot of ["flex", "i1"]) {
-			const out = transactAtStation(input(fitted(), buyInto(slot)));
-			expect(out.reason).toBe("one-per-ship");
-		}
-		expect(
-			refusalSentence("one-per-ship", {
-				freeT: 0,
-				capacityT: 0,
-				entrustedT: 0,
-			}),
-		).toBe("A ship carries only one of these.");
-	});
-
-	test("a second is refused with one in the hold, by either till", () => {
-		expect(transactAtStation(input(inHold(), buyInto("flex"))).reason).toBe(
-			"one-per-ship",
-		);
-		expect(
-			transactAtStation(
-				input(inHold(), { type: "buy-equipment", equipment: NAME }),
-			).reason,
-		).toBe("one-per-ship");
-	});
-
-	test("the one in the hold can be fitted, and a salvaged second cannot", () => {
-		const fit: StationAction = {
-			type: "fit-recovered",
-			index: 0,
-			slot: "flex",
-		};
-		expect(transactAtStation(input(inHold(), fit)).accepted).toBe(true);
-		const both = { ...fitted(), recoveredFittings: [carriedModule(TANK)] };
-		expect(transactAtStation(input(both, fit)).reason).toBe("one-per-ship");
-	});
-
-	test("a save with two fitted loads, and only one adds fuel", () => {
-		const loadout = parseLoadout(
-			{ ...stockLoadout("courier"), i1: TANK, flex: TANK },
-			"courier",
-		);
-		expect(fittedCapacity("courier", loadout).fuelCapacityLy).toBe(17.5);
-	});
-});
-
-describe("losing the tank clamps the fuel", () => {
-	test("removing it from a full courier leaves 7 LY", () => {
-		const c = { ...withTank("courier"), fuelLy: 17.5 };
-		const slot = Object.keys(c.loadout).find(
-			(k) => c.loadout[k].module === "long-range-tank",
-		)!;
-		const out = transactAtStation(input(c, { type: "remove-module", slot }));
-		expect(out.accepted).toBe(true);
-		expect(out.commander.fuelLy).toBe(7);
-	});
-
-	test("moving to a smaller hull keeps the tank and clamps to that hull's 12.5 LY", () => {
-		const c = { ...withTank("courier"), fuelLy: 17.5 };
-		const offer = hullOffer(
-			{
-				...input(c, { type: "buy-hull", hull: "interceptor" }),
-				station: marketStationOf(
-					{
-						type: "shipyard",
-						localCarrierId: "station-shipyard",
-						blackMarket: false,
-					},
-					1,
-				),
-			},
-			"interceptor",
-		);
-		expect(offer.accepted).toBe(true);
-		expect(commanderFuelCapacityLy(offer.commander)).toBe(12.5);
-		expect(offer.commander.fuelLy).toBe(12.5);
-	});
-
-	test("a save keeps the tank and the fuel in it", () => {
-		const record = newCommanderRecord("courier");
-		const save = {
-			world: newWorld(47),
-			commander: {
-				...record,
-				state: {
-					...record.state,
-					loadout: { ...record.state.loadout, i1: TANK },
-					fuelLy: 17.5,
-				},
-			},
-		};
-		const back = parseSave(JSON.parse(JSON.stringify(serializeSave(save))));
-		expect(back.commander.state.loadout.i1).toEqual(TANK);
-		expect(back.commander.state.fuelLy).toBe(17.5);
 	});
 });
