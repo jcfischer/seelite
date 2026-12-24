@@ -10,6 +10,7 @@ import {
 	ANCHOR,
 	anchorAllowed,
 	beginDrillCut,
+	beginSurfaceCut,
 	debitDeep,
 	DRILL,
 	type DrillBlock,
@@ -176,7 +177,7 @@ const stowedDrill = () => ({
 	rotorRad: 0,
 	powered: false,
 	cut: beginDrillCut(),
-	surfaceCut: { key: null as string | null, oreT: 0, wasteT: 0 },
+	surfaceCut: beginSurfaceCut(),
 	contact: null as DrillContact | null,
 	rockId: null as string | null,
 	stop: null as DrillStop | null,
@@ -511,7 +512,7 @@ export class MiningRig {
 		drill.stop = null;
 		if (contact.block !== null || !ref) {
 			drill.cut = beginDrillCut();
-			drill.surfaceCut = { key: null, oreT: 0, wasteT: 0 };
+			drill.surfaceCut = beginSurfaceCut();
 			return {
 				deposit: null,
 				ore: null,
@@ -593,7 +594,7 @@ export class MiningRig {
 			reserveLeftT: reserveLeftT(site, rock, deep ? "deep" : "surface", now),
 		};
 		if (deep) {
-			drill.surfaceCut = { key: null, oreT: 0, wasteT: 0 };
+			drill.surfaceCut = beginSurfaceCut();
 			const { cut, tonnes, stop } = stepDrillCut(drill.cut, bite);
 			drill.cut = cut;
 			return {
@@ -621,47 +622,14 @@ export class MiningRig {
 		cut: { rock: RockRef; surfaceVel: Vec3; gapKm: number } | null,
 	): void {
 		const { drill } = this;
-		const { now, ship, nose, up } = f;
-		const frame = longwallFrame(f.cutter);
+		const { now, ship } = f;
 		const nearest = cut?.rock ?? near[0];
 		const grip =
 			nearest && nearest.rock.radiusKm <= ANCHOR.gripRadiusKm ? nearest : null;
-		const gripTargets = this.targets(grip ? [grip] : [], now);
 		drill.grip = grip !== null;
-		drill.feet = [0, 1, 2, 3].map((i) => {
-			const reach = strutReach(i);
-			const base = shipPointKm(ship.pos, nose, up, frame.toShip(reach.base));
-			const study = shipPointKm(ship.pos, nose, up, frame.toShip(reach.foot));
-			const column = shipPointKm(
-				ship.pos,
-				nose,
-				up,
-				frame.toShip([reach.foot[0], reach.foot[1], reach.base[2]]),
-			);
-			const toGrip = grip && sub(grip.pos, study);
-			const meet = () =>
-				toGrip
-					? beamHit(
-							study,
-							normalizeOr(toGrip, nose),
-							gripTargets,
-							length(toGrip),
-						)
-					: beamHit(column, nose, targets, (reach.reachM * 2) / 1000);
-			const seen = drill.extension > 0 ? meet() : null;
-			const seenM = seen && length(sub(seen.point, base)) * 1000;
-			// Stryker disable next-line EqualityOperator: a surface found by bisection never sits at the reach to the last bit
-			const met = Number(seenM) <= reach.reachM ? seen : null;
-			return {
-				onRock: met !== null && drill.extension >= 1,
-				rockId: met?.id ?? null,
-				rockM: seenM,
-				reachM: reach.reachM,
-				target: met
-					? frame.toExport(shipFrameM(ship.pos, nose, up, met.point))
-					: reach.foot,
-			};
-		});
+		drill.feet = [0, 1, 2, 3].map((i) =>
+			this.probeFoot(i, f, grip, grip ? this.targets([grip], now) : targets),
+		);
 		const stand = footing(drill.feet, cut?.rock.id ?? null);
 		const rock = near.find((r) => r.id === stand.rockId) ?? null;
 		drill.holdRockId = stand.rockId;
@@ -682,6 +650,44 @@ export class MiningRig {
 					feetOnRock: stand.feet,
 					relKms: length(sub(ship.vel, surfaceVel())),
 				});
+	}
+
+	private probeFoot(
+		i: number,
+		f: DrillFacts,
+		grip: RockRef | null,
+		targets: readonly BeamTarget[],
+	): Foot {
+		const { drill } = this;
+		const { ship, nose, up } = f;
+		const frame = longwallFrame(f.cutter);
+		const reach = strutReach(i);
+		const base = shipPointKm(ship.pos, nose, up, frame.toShip(reach.base));
+		const study = shipPointKm(ship.pos, nose, up, frame.toShip(reach.foot));
+		const column = shipPointKm(
+			ship.pos,
+			nose,
+			up,
+			frame.toShip([reach.foot[0], reach.foot[1], reach.base[2]]),
+		);
+		const toGrip = grip && sub(grip.pos, study);
+		const meet = () =>
+			toGrip
+				? beamHit(study, normalizeOr(toGrip, nose), targets, length(toGrip))
+				: beamHit(column, nose, targets, (reach.reachM * 2) / 1000);
+		const seen = drill.extension > 0 ? meet() : null;
+		const seenM = seen && length(sub(seen.point, base)) * 1000;
+		// Stryker disable next-line EqualityOperator: a surface found by bisection never sits at the reach to the last bit
+		const met = Number(seenM) <= reach.reachM ? seen : null;
+		return {
+			onRock: met !== null && drill.extension >= 1,
+			rockId: met?.id ?? null,
+			rockM: seenM,
+			reachM: reach.reachM,
+			target: met
+				? frame.toExport(shipFrameM(ship.pos, nose, up, met.point))
+				: reach.foot,
+		};
 	}
 
 	line(

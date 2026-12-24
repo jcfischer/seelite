@@ -719,6 +719,7 @@ import {
 	HULL_IDS,
 	HULL_SPECS,
 	type HullEnvelope,
+	type HullCutter,
 	type HullId,
 	purchasableHullNamed,
 	seatSeesHull,
@@ -9873,20 +9874,21 @@ class Game {
 
 	private drillFacts(): DrillFacts | null {
 		const cutter = this.drillCutter();
-		return (
-			cutter && {
-				now: this.world.gameTime,
-				ship: this.world.ship,
-				site: this.rockSite(),
-				cutter,
-				nose: this.nose(),
-				up: this.shipUp(),
-				armed: this.drillArmed(),
-				flying:
-					flightLive(this.dock.phase) && !collisionExempt(this.dock.phase),
-				cruising: this.leg.regime === "cruise",
-			}
-		);
+		return cutter && this.drillFactsFor(cutter);
+	}
+
+	private drillFactsFor(cutter: HullCutter): DrillFacts {
+		return {
+			now: this.world.gameTime,
+			ship: this.world.ship,
+			site: this.rockSite(),
+			cutter,
+			nose: this.nose(),
+			up: this.shipUp(),
+			armed: this.drillArmed(),
+			flying: flightLive(this.dock.phase) && !collisionExempt(this.dock.phase),
+			cruising: this.leg.regime === "cruise",
+		};
 	}
 
 	private fineFrame() {
@@ -9919,12 +9921,12 @@ class Game {
 	}
 
 	private stepDrill(dt: number) {
-		const arrived = this.drillFacts();
-		if (!arrived) return;
-		const pose = this.miningRig.holdPose(arrived);
+		const cutter = this.drillCutter();
+		if (!cutter) return;
+		const pose = this.miningRig.holdPose(this.drillFactsFor(cutter));
 		if (pose) this.holdAnchoredShip(pose);
 		const { deposit, ore, sound } = this.miningRig.stepDrill(dt, {
-			...(this.drillFacts() ?? arrived),
+			...this.drillFactsFor(cutter),
 			hold: this.minedHold(),
 			triggerHeld: this.triggerHeld(),
 			heatLocked: this.condition.heatLocked,

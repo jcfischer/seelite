@@ -2,12 +2,13 @@ import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fieldRocks, rockPose, systemFields } from "../../src/asteroid-field";
 import type { DepositRow } from "../../src/deposit-state";
+import { orthonormalise } from "../../src/docking";
 import { rockArchetype } from "../../src/field-lod";
 import { generateGalaxy } from "../../src/galaxy";
 import { HULL_SPECS } from "../../src/hull";
 import { oreCargoName } from "../../src/ore-goods";
 import type { FineFrame, MiningRig } from "../../src/mining-rig";
-import { ANCHOR, seatPose } from "../../src/rock-drill";
+import { ANCHOR, drillFaceKm, seatPose } from "../../src/rock-drill";
 import { beamHit, type Fragment } from "../../src/rock-extraction";
 import { radiusAt } from "../../src/rock-heightfields";
 import { rockContents } from "../../src/rock-survey";
@@ -115,7 +116,7 @@ const DEEP = 21;
 const SMALL = 4;
 const OTHER = 20;
 
-/** Drives the laser and the drill through every branch the mining rig has, and returns what each phase left behind. */
+/** Drives the laser and the drill from first cut to a stowed and redeployed drill, and returns what each phase left behind. */
 export function runRigScenario(run: RigRun) {
 	const random = Math.random;
 	Math.random = seededRandom();
@@ -259,7 +260,7 @@ export function runRigScenario(run: RigRun) {
 		const sliding = seatOver(DEEP, side, run.now(), 0);
 		run.place({ ...sliding, vel: add(sliding.vel, scale(sliding.up, 0.1)) });
 		tick(0.005, false, 0.005);
-		mark("sliding");
+		mark("shoved sideways");
 		run.key4();
 		mark("key 4 too fast");
 
@@ -283,6 +284,27 @@ export function runRigScenario(run: RigRun) {
 		run.place(ahead(OTHER, 30));
 		tick(6.5);
 		mark("no rock");
+		const square = seatOver(DEEP, side, run.now(), 0);
+		run.place({ ...square, vel: add(square.vel, scale(square.up, 0.005)) });
+		tick(0.005, false, 0.005);
+		mark("sliding");
+		const level = seatOver(DEEP, side, run.now(), 0);
+		const tilted = orthonormalise(
+			add(level.nose, scale(level.up, 0.5)),
+			level.up,
+		)!;
+		const face = (nose: Vec3, up: Vec3) =>
+			drillFaceKm(level.pos, nose, up, cutter, 1);
+		run.place({
+			...level,
+			...tilted,
+			pos: add(
+				level.pos,
+				sub(face(level.nose, level.up), face(tilted.nose, tilted.up)),
+			),
+		});
+		tick(0.005, false, 0.005);
+		mark("misaligned");
 		return { phases, log: run.log(), frames };
 	} finally {
 		Math.random = random;

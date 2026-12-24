@@ -62,6 +62,7 @@ const METHODS = [
 	"drillCutter",
 	"drillArmed",
 	"drillFacts",
+	"drillFactsFor",
 	"fineFrame",
 	"toggleDrillHold",
 	"holdAnchoredShip",

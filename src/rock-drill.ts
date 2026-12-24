@@ -16,7 +16,7 @@ import {
 	MINING as LONGWALL_STUDY,
 } from "./longwall-drill-rig";
 import type { HullCutter } from "./hull";
-import { stepCut } from "./rock-extraction";
+import { type Cut, stepCut } from "./rock-extraction";
 import { ASSIST_CAP_KMS, type LinearDemand } from "./sim";
 import type { LaserRates } from "./ship-condition";
 import {
@@ -196,6 +196,9 @@ export interface DrillCut {
 	progressT: number;
 }
 export const beginDrillCut = (): DrillCut => ({ key: null, progressT: 0 });
+
+/** Sub-tonne progress on one rock's surface ore, dropped like a deep cut's. */
+export const beginSurfaceCut = (): Cut => ({ key: null, oreT: 0, wasteT: 0 });
 
 export type DrillStop = "NO POWER" | "HOLD FULL" | "DEPLETED";
 
