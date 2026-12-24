@@ -2428,11 +2428,8 @@
     }
   },
   "src/main.ts": {
-    "max-params": {
-      "count": 1
-    },
     "no-nested-ternary": {
-      "count": 26
+      "count": 19
     },
     "seelite/no-comments": {
       "count": 3917

@@ -16,7 +16,7 @@ import {
 	MINING as LONGWALL_STUDY,
 } from "./longwall-drill-rig";
 import type { HullCutter } from "./hull";
-import { stepCut } from "./rock-extraction";
+import { type Cut, stepCut } from "./rock-extraction";
 import { ASSIST_CAP_KMS, type LinearDemand } from "./sim";
 import type { LaserRates } from "./ship-condition";
 import {
@@ -196,6 +196,9 @@ export interface DrillCut {
 	progressT: number;
 }
 export const beginDrillCut = (): DrillCut => ({ key: null, progressT: 0 });
+
+/** Sub-tonne progress on one rock's surface ore, dropped like a deep cut's. */
+export const beginSurfaceCut = (): Cut => ({ key: null, oreT: 0, wasteT: 0 });
 
 export type DrillStop = "NO POWER" | "HOLD FULL" | "DEPLETED";
 
@@ -438,6 +441,19 @@ export function anchorAllowed(a: {
 		return "NO ROCK IN REACH";
 	if (a.relKms > ANCHOR.maxKms) return "TOO FAST";
 	return "OK";
+}
+
+/** The rock the struts would hold, and how many feet stand on it: the rock under the cutter, else the one most feet are on. */
+export function footing(
+	feet: readonly { onRock: boolean; rockId: string | null }[],
+	cutRockId: string | null,
+): { rockId: string | null; feet: number } {
+	const stood = feet.filter((f) => f.onRock).map((f) => f.rockId);
+	const on = (id: string | null) => stood.filter((s) => s === id).length;
+	const rockId =
+		cutRockId ??
+		stood.reduce((best, id) => (on(id) > on(best) ? id : best), null);
+	return { rockId, feet: on(rockId) };
 }
 
 /** The seated ship: nose into the surface at `point`, cutter face `gapKm` off it, up kept as near as it can be. */
