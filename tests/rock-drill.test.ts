@@ -3,6 +3,7 @@ import { debitAt } from "../src/deposit-state";
 import { HULL_SPECS } from "../src/hull";
 import {
 	beginDrillCut,
+	beginSurfaceCut,
 	DRILL,
 	DRILL_RATES,
 	debitDeep,
@@ -316,4 +317,8 @@ describe("footing", () => {
 			feet: 0,
 		});
 	});
+});
+
+test("a surface cut starts on no rock, with no part tonne of ore or waste", () => {
+	expect(beginSurfaceCut()).toEqual({ key: null, oreT: 0, wasteT: 0 });
 });
