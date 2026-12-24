@@ -45,6 +45,13 @@ const flown = (): Loose => ({
 	canisters: [{ id: "c1" }],
 	selectableCache: [{ id: "b1" }],
 	selectableDiscoveries: ["d1"],
+	massesCache: [{ id: "b1" }],
+	massesAt: 900,
+	etaCache: 61,
+	etaAt: 900,
+	navEtaCache: new Map([["b1", 61]]),
+	navEtaAt: 900,
+	navOrder: ["b1"],
 	scoop: { text: "SCOOPED", left: 3, accepted: true, canisterId: "c1" },
 	scoopRender: { text: "SCOOPED", alpha: 1, accepted: true },
 	charged: { text: "CHARGED", left: 2 },
@@ -94,6 +101,8 @@ test("a leg mutated in place does not reach the next one", () => {
 	first.canisters.push({} as FlightLeg["canisters"][number]);
 	first.rates.pitch = 1;
 	first.scoop.text = "SCOOPED";
+	first.navEtaCache.set("b1", 61);
+	first.navOrder.push("b1");
 	expect(newFlightLeg()).toEqual(second);
 });
 
@@ -115,6 +124,16 @@ test("a leg starts at rest in normal flight with nothing pending", () => {
 	expect(leg.canisters).toEqual([]);
 	expect(leg.pendingJump).toBeNull();
 	expect(leg.encounter).toBeNull();
+});
+
+test("a leg's first question about the bodies or the clock is never answered from a cache", () => {
+	const leg = newFlightLeg();
+	const bootClockS = 0;
+	expect(leg.massesAt === bootClockS).toBe(false);
+	expect(bootClockS - leg.etaAt).toBe(Number.POSITIVE_INFINITY);
+	expect(bootClockS - leg.navEtaAt).toBe(Number.POSITIVE_INFINITY);
+	expect(leg.navEtaCache.size).toBe(0);
+	expect(leg.navOrder).toEqual([]);
 });
 
 test("the handle reads and writes every leg field by its old name", () => {
