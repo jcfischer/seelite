@@ -20383,7 +20383,11 @@ class Game {
 		this.stepAdaptiveResolution();
 		const renderEligible = this.sceneRenderEligible();
 		if (renderEligible) this.render(dt);
-		else if (this.lastFrameRendered) this.renderLastDockedFrame(dt);
+		else if (
+			this.lastFrameRendered ||
+			(this.courierDeckActive && this.mfd!.motion.needsProjection)
+		)
+			this.renderLastDockedFrame(dt);
 		this.lastFrameRendered = renderEligible;
 		this.updateCockpit();
 		if (this.legacyHud) this.updateHud();

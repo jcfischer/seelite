@@ -82,6 +82,10 @@ export function screenMatrix(
 		.multiply(basis);
 }
 export class DeckMotion {
+	private lastStep?: Pose;
+	get needsProjection() {
+		return this.lastStep !== this.to;
+	}
 	private from?: Pose;
 	private current?: Pose;
 	private to?: Pose;
@@ -108,6 +112,7 @@ export class DeckMotion {
 			this.current = pan(this.from, this.to, t);
 			if (t >= 1) this.from = undefined;
 		}
+		this.lastStep = this.current;
 		return this.current!;
 	}
 }

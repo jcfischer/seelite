@@ -570,8 +570,10 @@ async function checkCourierSave(page) {
 		JSON.stringify(landed),
 	);
 	if (!landed.station) return;
+	const releaseDeck = await holdCourierUntilFallbackChecked(page);
 	await page.reload({ waitUntil: "load" });
 	await bootedGame(page);
+	await releaseDeck();
 	const restored = await page.evaluate(() => window.__seelite.dockedAt);
 	check(
 		"The saved Commander reopens at the same station",
@@ -579,6 +581,33 @@ async function checkCourierSave(page) {
 		String(restored),
 	);
 	await page.locator("#mfd-frame:not([hidden])").waitFor();
+	const checkForwardDeck = async (label) => {
+		await page.waitForFunction(() => {
+			const g = window.__seelite;
+			return (
+				g.headLook === "forward" &&
+				!g.cockpitSeat.visible &&
+				g.cabinCamera.position.lengthSq() === 0 &&
+				g.cabinCamera.zoom === 1
+			);
+		});
+		const settled = await page.evaluate(async () => {
+			const g = window.__seelite;
+			const frames = g.frames;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			return (
+				g.frames === frames &&
+				!!document.getElementById("port").style.transform &&
+				!!document.querySelector("[data-live-station-market]")?.getClientRects()
+					.length
+			);
+		});
+		check(label, settled);
+	};
+	await checkForwardDeck(
+		"A late Courier deck replaces the loading cabin behind Market",
+	);
 	const original = page.viewportSize();
 	await page.keyboard.press("3");
 	for (const width of [800, 1800]) {
@@ -601,7 +630,12 @@ async function checkCourierSave(page) {
 			String(ratio),
 		);
 	}
+	await page.keyboard.press("2");
+	await checkForwardDeck(
+		"2 finishes the turn back to Market before docked rendering stops",
+	);
 	await page.setViewportSize(original);
+	await page.keyboard.press("3");
 	await page.locator("#mfd-ui [data-live-launch]").click();
 	const launched = await page.evaluate(() => {
 		const g = window.__seelite;

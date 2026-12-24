@@ -38,7 +38,7 @@ test("the frame loop leaves simulation unconditional and gates only render (#425
 		"const renderEligible = this.sceneRenderEligible();",
 	);
 	expect(animate).toContain("if (renderEligible) this.render(dt);");
-	expect(animate).toContain(
-		"else if (this.lastFrameRendered) this.renderLastDockedFrame(dt);",
+	expect(animate.replace(/\s+/g, " ")).toContain(
+		"else if ( this.lastFrameRendered || (this.courierDeckActive && this.mfd!.motion.needsProjection) ) this.renderLastDockedFrame(dt);",
 	);
 });
