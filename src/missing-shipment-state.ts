@@ -1,8 +1,8 @@
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import {
 	INCIDENT_INTERVENTION_S,
-	INCIDENT_WRECK_S,
 	settledByExpiry,
+	wreckDueS,
 } from "./incident-time";
 import { parseIncidentMemory, type IncidentMemory } from "./incident-memory";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
@@ -243,12 +243,8 @@ function parseTimeline(
 	if (
 		t.expiredAtS !== undefined &&
 		(!decided ||
-			t.expiredAtS !== lossAtS + INCIDENT_WRECK_S ||
-			t.expiredAtS > now ||
-			!row.observations.some(
-				(o: ShipmentObservation) =>
-					(o.heardAtS ?? o.atS) < lossAtS + INCIDENT_WRECK_S,
-			))
+			t.expiredAtS !== wreckDueS(lossAtS, row.observations) ||
+			t.expiredAtS > now)
 	)
 		return fail();
 	return t.expiredAtS;

@@ -1,4 +1,7 @@
-import type { MissingShipmentRow } from "./missing-shipment-state";
+import type {
+	MissingShipmentRow,
+	ShipmentObservation,
+} from "./missing-shipment-state";
 
 /** https://github.com/jcfischer/seelite/issues/1438 */
 export const INCIDENT_INTERVENTION_S = 2 * 60;
@@ -24,8 +27,17 @@ type Row = MissingShipmentRow;
  */
 export function wreckExpiresAtS(row: Row): number {
 	if (!row.timeline) return Number.POSITIVE_INFINITY;
-	const due = row.binding.lossAtS + INCIDENT_WRECK_S;
-	return row.observations.some((o) => (o.heardAtS ?? o.atS) < due)
+	return wreckDueS(row.binding.lossAtS, row.observations);
+}
+
+/** The expiry rule itself, shared with the save validator: infinite unless the
+ *  pilot heard of the loss before the wreck was due to go. */
+export function wreckDueS(
+	lossAtS: number,
+	observations: readonly ShipmentObservation[],
+): number {
+	const due = lossAtS + INCIDENT_WRECK_S;
+	return observations.some((o) => (o.heardAtS ?? o.atS) < due)
 		? due
 		: Number.POSITIVE_INFINITY;
 }
