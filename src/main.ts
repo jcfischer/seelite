@@ -20400,6 +20400,7 @@ class Game {
 		this.glassReadoutsSuppressed = true;
 		try {
 			this.render(dt);
+			this.render(0);
 		} finally {
 			this.glassReadoutsSuppressed = false;
 		}
