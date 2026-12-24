@@ -1588,6 +1588,13 @@ try {
 	);
 	await launchToForwardFlight(lostPage);
 	await scoopItems([0]);
+	await lostPage.evaluate(async () => {
+		const ws = await import("/src/world-state.ts");
+		sessionStorage.setItem(
+			"pod-aboard",
+			JSON.stringify(ws.serializeWorld(window.__seelite.commerceWorld)),
+		);
+	});
 	await dockAt(lostPage, binding.to);
 	await settleDock();
 	const complete = await outcomes();
@@ -1606,10 +1613,90 @@ try {
 		"all three outcomes survive a reload, with nothing left to press or pay",
 		completeAgain.join("|") === complete.join("|") &&
 			(await lostPage
-				.locator('[data-live-request-action^="handoff-"]')
+				.locator(
+					'[data-live-request-action="handoff-pod"], [data-live-request-action="handoff-cargo"], [data-live-request-action="handoff-recorder"]',
+				)
 				.count()) === 0 &&
 			(await credits()) === closedCredits,
 		completeAgain.join(" | "),
+		{ assert: true },
+	);
+	const passage = () =>
+		lostPage.evaluate(async (voyage) => {
+			const g = window.__seelite;
+			const hold = await import("/src/missing-shipment-hold.ts");
+			const row = g.commerceWorld.galaxies[
+				g.world.system.record.galaxy
+			].missingShipments.find(
+				(row) =>
+					row.binding.key === voyage.key &&
+					row.binding.instance === voyage.instance &&
+					row.binding.voyage === voyage.voyage,
+			);
+			return {
+				aboardT: hold.custodyTonnesAboard(g.requests, g.commerceWorld),
+				status: row.memory?.promises[0]?.status ?? null,
+				introductions: (row.memory?.facts ?? []).filter(
+					(f) => f.id === "introduction",
+				).length,
+			};
+		}, binding);
+	const passageButtons = async () => {
+		await openJournal(lostPage);
+		return lostPage
+			.locator(`${LEFT} [data-live-request-action^="handoff-passage-"]`)
+			.allInnerTexts();
+	};
+	const offer1 = await passageButtons();
+	const offeredState = await passage();
+	await lostPage.screenshot({ path: `${out}/13-passage-offer.png` });
+	await handOverItem("passage-accept");
+	const accepted = await passage();
+	check(
+		"the onward passage is offered after the rescue and takes one tonne only once accepted",
+		offer1.length === 2 &&
+			offeredState.aboardT === 0 &&
+			accepted.aboardT === 1 &&
+			accepted.status === "pending",
+		JSON.stringify({ offer1, offeredState, accepted }),
+		{ assert: true },
+	);
+	await reload();
+	await launchToForwardFlight(lostPage);
+	await settleDock();
+	await dockAt(lostPage, binding.from);
+	await settleDock();
+	await reload();
+	const arrived = await passage();
+	check(
+		"arriving home after a save frees the tonne and earns one introduction",
+		arrived.aboardT === 0 &&
+			arrived.status === "settled" &&
+			arrived.introductions === 1,
+		JSON.stringify(arrived),
+		{ assert: true },
+	);
+	await openJournal(lostPage);
+	await lostPage.screenshot({ path: `${out}/14-passage-home.png` });
+	await launchToForwardFlight(lostPage);
+	await settleDock();
+	await lostPage.evaluate(async () => {
+		const g = window.__seelite;
+		const ws = await import("/src/world-state.ts");
+		const saved = ws.parseWorld(
+			JSON.parse(sessionStorage.getItem("pod-aboard")),
+		);
+		g.adoptWorld(ws.advanceTo(saved, g.world.gameTime));
+	});
+	await dockAt(lostPage, binding.to);
+	await settleDock();
+	await handOverItem("passage-decline");
+	const declined = await passage();
+	const offer2 = await passageButtons();
+	check(
+		"the same rescue declined carries nobody and is not offered again",
+		declined.aboardT === 0 && declined.status === null && offer2.length === 0,
+		JSON.stringify({ declined, offer2 }),
 		{ assert: true },
 	);
 	await lostPage.close();

@@ -761,3 +761,123 @@ describe("the shortage's edges", () => {
 		);
 	});
 });
+
+describe("the passage home through the handover seam", () => {
+	const home = port(binding.from);
+	const away = galaxy.systems
+		.filter((s) => s.index !== record.index)
+		.flatMap((s) =>
+			generateContents(s)
+				.stations.filter((station) => station.type !== "outpost")
+				.map((station) => port(station.id, { system: s.index })),
+		)[0];
+	const safe = port(
+		contents.stations.find(
+			(s) => s.type !== "outpost" && s.id !== binding.from,
+		)!.id,
+	);
+	const name = reserved.galaxies[0].missingShipments[0]!.items.pod.name;
+	const homeName = contents.stations.find((s) => s.id === binding.from)!.name;
+	const landed = () =>
+		handOverEnvelope(save(holding(LATE, ["pod"])), {
+			galaxy: 0,
+			incidentId: ID,
+			item: "pod",
+			port: safe,
+		});
+	const press = (
+		envelope: SaveEnvelope,
+		item:
+			| "passage-accept"
+			| "passage-decline"
+			| "passage-end"
+			| "passage-arrive",
+		at: ShipmentPort,
+		cargo?: number,
+	) =>
+		applyHoldEvent(
+			{
+				commander: {
+					...envelope.commander.state,
+					...(cargo === undefined ? {} : { cargo: { Food: cargo } }),
+				},
+				requests: envelope.commander.requests,
+				ladders: envelope.commander.ladders,
+				ladderPending: { combat: 0, systems: [] },
+			},
+			envelope.world,
+			{
+				kind: "shipment",
+				transfer: { galaxy: 0, incidentId: ID, item, port: at },
+				at: LATE,
+			},
+		);
+	const after = (envelope: SaveEnvelope, world: WorldState) => ({
+		...envelope,
+		world,
+	});
+	const labels = (envelope: SaveEnvelope, at: ShipmentPort) =>
+		shipmentHandoffs(envelope.world, at, LATE, {
+			freeT: 5,
+			jumpRangeLy: 1000,
+		})[0].actions.map((a) => a.label);
+
+	test("each step is labelled, saved and answered", () => {
+		const start = landed();
+		expect(labels(start, safe)).toEqual([
+			"Offer passage home",
+			"Decline passage",
+		]);
+		expect(press(start, "passage-decline", safe).signals.message).toBe(
+			`${name} stays safe ashore.`,
+		);
+		const accepted = press(start, "passage-accept", safe);
+		expect(accepted.signals.message).toBe(`${name} is aboard for ${homeName}.`);
+		const aboard = after(start, accepted.world);
+		expect(custodyTonnesAboard(emptyRequests(), aboard.world)).toBe(1);
+		expect(labels(aboard, away)).toEqual(["End passage here"]);
+		expect(press(aboard, "passage-end", away).signals.message).toBe(
+			`${name} went ashore here. The passage is over.`,
+		);
+		expect(press(aboard, "passage-arrive", home).signals.message).toBe(
+			`${name} is home and has given you a personal introduction.`,
+		);
+	});
+
+	test("the pilot's free hold decides the accept", () => {
+		const start = landed();
+		const capacity = 20;
+		const refused = press(start, "passage-accept", safe, capacity);
+		expect(refused.world).toBe(start.world);
+		expect(refused.signals.message).toBe(
+			`Hold full: ${name} needs 1 t of free hold.`,
+		);
+		expect(press(start, "passage-accept", safe, capacity - 1).world).not.toBe(
+			start.world,
+		);
+	});
+
+	test("another pending promise is not a passenger", () => {
+		const start = landed();
+		const row = rowOf(start);
+		row.memory = {
+			incidentId: `0:${binding.key}:${binding.instance}:${binding.voyage}`,
+			facts: [],
+			copies: [],
+			contacts: [],
+			receipts: [],
+			promises: [
+				{
+					id: "only",
+					kind: "exclusive",
+					subject: "x",
+					beneficiary: "y",
+					destination: "z",
+					atS: LATE,
+					status: "pending",
+				},
+			],
+		};
+		expect(custodyTonnesAboard(emptyRequests(), start.world)).toBe(0);
+	});
+});
