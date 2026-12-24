@@ -1,3 +1,5 @@
+import { ringHeightfield } from "../src/ring-ice";
+import { radiusAt } from "../src/rock-heightfields";
 import { describe, expect, test } from "bun:test";
 import { depositKey } from "../src/deposit-state";
 import { type BeamTarget, beamHit } from "../src/rock-extraction";
@@ -66,4 +68,13 @@ test("a beam target is the drawn rock, turned as it stands now", () => {
 			expect(hit).toEqual(meet([targetAt(SLOT, now)]));
 		}
 	}
+});
+
+test("an ice beam follows the fractured surface instead of the ordinary rock bank", () => {
+	const ref = refAt(SLOT, 0);
+	const ice = { ...ref, plan: { ...ref.plan, kind: "ring-ice" as const } };
+	const [target] = rockBeamTargets([ice], 0, rockHeightfields());
+	expect(target.shape!.radiusAt(v3(1, 0, 0))).toBe(
+		radiusAt(ringHeightfield(ice.rock), [1, 0, 0]),
+	);
 });

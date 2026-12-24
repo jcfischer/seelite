@@ -18,7 +18,11 @@ import {
 	sweepSources,
 } from "../src/system-sweep";
 import { generateContents } from "../src/system";
-import { sweepPanel, sweepRegionLabel } from "../src/system-sweep-view";
+import {
+	sweepPanel,
+	sweepRegionLabel,
+	sweepRowLabel,
+} from "../src/system-sweep-view";
 import { identifyMissingShipment, type WorldState } from "../src/world-state";
 import { incident } from "./helpers/shipment-incident";
 
@@ -196,5 +200,31 @@ test("a station region is named for its station, not as a beacon area", () => {
 	};
 	expect(sweepRegionLabel(reading, lost.seed)).toBe(
 		`Surrounds of ${station.name}`,
+	);
+});
+
+test("only a complete belt field subject points pilots to Navigation", () => {
+	const field: SweepReading = {
+		id: `sweep:0:${system}:field-13`,
+		galaxyIndex: 0,
+		systemIndex: system,
+		source: "own-sensors",
+		kind: "field",
+		region: { kind: "system-space" },
+		observedAt: now,
+	};
+	expect(sweepRowLabel(field)).toBe("Belt site charted");
+	expect(sweepRegionLabel(field, lost.seed)).toBe(
+		record.name + " · See Navigation",
+	);
+	for (const subject of ["field-01", "other-field-13"]) {
+		const other = { ...field, id: `sweep:0:${system}:${subject}` };
+		expect(sweepRowLabel(other)).toBe("Rare asteroid field signal");
+		expect(sweepRegionLabel(other, lost.seed)).toBe(
+			record.name + " · unsettled system space",
+		);
+	}
+	expect(sweepRowLabel({ ...field, kind: "wreck" })).toBe(
+		"Salvage wreck signal",
 	);
 });

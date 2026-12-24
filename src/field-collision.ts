@@ -1,13 +1,13 @@
+import { liveFields, liveRocks } from "./live-fields";
+import { ringPieces } from "./ring-pieces";
 import {
 	type FieldPlan,
 	type Rock,
 	fieldCentre,
 	fieldCentreVelocity,
 	FIELD_EXTENT_KM,
-	fieldRocks,
 	rockPose,
 	rotateByQuat,
-	systemFields,
 } from "./asteroid-field";
 import {
 	IDENTITY_AXES,
@@ -20,7 +20,11 @@ import {
 } from "./collision";
 import { ROCK_ARCHETYPES, rockArchetype } from "./field-lod";
 import type { RockHeightfield, RockHeightfields } from "./rock-heightfields";
-import { type RockPieces, buildRockPieces } from "./rock-pieces";
+import {
+	type RockPieces,
+	buildRockPieces,
+	INFLATION_LIMIT,
+} from "./rock-pieces";
 import type { System } from "./sim";
 import { type Vec3, length, rotateAbout, sub } from "./vec3";
 
@@ -99,7 +103,7 @@ function buildIndex(system: System, plan: FieldPlan): FieldIndex {
 	const lo: [number, number, number] = [Infinity, Infinity, Infinity];
 	const hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
 	let envelopeKm = 0;
-	for (const rock of fieldRocks(system.record, plan)) {
+	for (const rock of liveRocks(system.record, plan)) {
 		const c = [rock.anchor.x, rock.anchor.y, rock.anchor.z].map((v) =>
 			Math.floor(v / ROCK_BUCKET_KM),
 		);
@@ -145,7 +149,7 @@ function fieldsOf(system: System): SystemFields {
 	let row = systems.get(system);
 	if (!row) {
 		row = {
-			plans: systemFields(system.record, system.contents),
+			plans: liveFields(system.record, system.contents),
 			indexes: new Map(),
 		};
 		systems.set(system, row);
@@ -195,7 +199,10 @@ export function rockSolid(
 	const to = rockMotionAt(plan, rock, clock.toTime);
 	return {
 		kind: "rock",
-		pieces: archetypePieces(rockArchetype(rock)),
+		pieces:
+			plan.kind === "ring-ice"
+				? ringPieces(rock)
+				: archetypePieces(rockArchetype(rock)),
 		radiusKm: rock.radiusKm,
 		start: from.pose,
 		end: to.pose,
@@ -249,7 +256,7 @@ export function fieldRockSolids(
 		const grow = ship.reachKm + 2 * RESTING_KM + bend;
 		const a = fieldLocal(plan, ship.start, clock.fromTime);
 		const b = fieldLocal(plan, ship.end, clock.toTime);
-		const reach = FIELD_EXTENT_KM[plan.profile] + grow;
+		const reach = (plan.extentKm ?? FIELD_EXTENT_KM[plan.profile]) + grow;
 		if (Math.min(length(a), length(b)) > reach + length(sub(a, b))) continue;
 		let index = indexes.get(plan.id);
 		if (!index) {
@@ -263,6 +270,7 @@ export function fieldRockSolids(
 			grow + index.envelopeKm,
 		);
 		const named: Rock[] = [];
+		const localShip = { start: a, end: b, reachKm: grow };
 		for (let i = i0; i <= i1; i++)
 			for (let j = j0; j <= j1; j++)
 				for (let k = k0; k <= k1; k++) {
@@ -271,6 +279,15 @@ export function fieldRockSolids(
 				}
 		named.sort((p, q) => p.slot - q.slot);
 		for (const rock of named) {
+			if (
+				plan.kind === "ring-ice" &&
+				!mayMeet(localShip, {
+					start: rock.anchor,
+					end: rock.anchor,
+					reachKm: rock.radiusKm * INFLATION_LIMIT + rock.driftKm,
+				})
+			)
+				continue;
 			const solid = rockSolid(plan, rock, clock);
 			if (
 				!mayMeet(ship, {

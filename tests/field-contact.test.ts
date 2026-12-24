@@ -1,3 +1,4 @@
+import { liveFields } from "../src/live-fields";
 import { expect, test } from "bun:test";
 import {
 	fieldCentre,
@@ -153,7 +154,9 @@ test("each generated field is selectable at its current centre, never a body or 
 	for (const record of systems) {
 		const g = subjectAt(record.index);
 		const before = [...g.world.system.bodies];
-		const plans = systemFields(record, g.world.system.contents);
+		const plans = liveFields(record, g.world.system.contents).filter(
+			(p) => !p.hidden && p.kind !== "belt-site",
+		);
 		const selected = g.selectable();
 		const contacts = selected.filter(
 			(c: { kind: string }) => c.kind === "field",
@@ -167,7 +170,9 @@ test("each generated field is selectable at its current centre, never a body or 
 			expect(g.selectable()).toBe(selected);
 			for (const plan of plans) {
 				const c = contacts.find((c: { id: string }) => c.id === plan.id);
-				expect(c.pos).toEqual(fieldCentre(plan, time));
+				expect(c.pos).toEqual(
+					add(fieldCentre(plan, time), plan.arrivalOffsetKm ?? v3()),
+				);
 				expect(c.velocity).toEqual(fieldCentreVelocity(plan, time));
 				expect(c.radiusKm).toBe(0);
 				expect(targetDesignation(c)).toBe("FIELD");
@@ -341,4 +346,17 @@ test("the nearest field plan is the one whose centre is nearest the ship, within
 		expect(nearestFieldPlan(world.system, at, time, 100)?.id).toBe(plan.id);
 		expect(nearestFieldPlan(world.system, at, time, 30)).toBeNull();
 	}
+});
+
+test("navigation preserves both legacy field names alongside a charted belt site", () => {
+	const seen = new Map<string, string>();
+	for (let i = 0; i < 256; i++) {
+		const s = makeWorldAtSystem(47, i).system;
+		for (const c of fieldContactsAt(s, 0, [`${i}:field-01`, `${i}:field-02`]))
+			seen.set(c.id, c.name);
+		if (["field-00", "field-01", "field-02"].every((id) => seen.has(id))) break;
+	}
+	expect(seen.get("field-00")).toBe("Asteroid field");
+	expect(seen.get("field-01")).toBe("Rare asteroid field");
+	expect(seen.get("field-02")).toBe("Kiln · Belt cluster");
 });

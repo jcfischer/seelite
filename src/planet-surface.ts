@@ -21,6 +21,7 @@
  */
 
 import * as THREE from "three";
+import { GIANT_TILT, RING_TILT, RING_INNER, RING_OUTER } from "./ring-frame";
 import { airlessFeatures, applyAirlessFeatures } from "./airless-features";
 import { planetSeedOffset } from "./planet-appearance";
 import type { PlanetAppearance, SurfaceClass } from "./planet-appearance";
@@ -552,8 +553,8 @@ export function buildBodyVisual(
 		cloudTint: {
 			value: new THREE.Color(look.surface === "desert" ? 0xb08a62 : 0xdfe8f0),
 		},
-		innerR: { value: 1.35 },
-		outerR: { value: 2.3 },
+		innerR: { value: RING_INNER },
+		outerR: { value: RING_OUTER },
 		/**
 		 * #210's two shadows, and the three values they need beyond `sunDir`.
 		 *
@@ -959,7 +960,7 @@ export function buildBodyVisual(
 				fragmentShader: RING_FRAGMENT,
 			}),
 		);
-		ring.rotation.x = Math.PI / 2 - 0.32;
+		ring.rotation.x = Math.PI / 2 - RING_TILT;
 		// Named so a probe can hide it: a ring crosses the disc and is lit by the
 		// sun whatever the planet behind it is doing, so any measurement *of the
 		// surface* has to be able to take it out of the frame.
@@ -991,7 +992,7 @@ export function buildBodyVisual(
 	// A fixed axial tilt, so a sphere lit from the side reads as a rotating
 	// body rather than as a ball. Per-body tilt would be a generator question —
 	// the axis decides seasons — and nothing in the sim has an axis yet.
-	group.rotation.z = 0.18;
+	group.rotation.z = GIANT_TILT;
 	const cloudFrame = new THREE.Quaternion();
 	const updateCloudSun = (direction: THREE.Vector3) => {
 		group.getWorldQuaternion(cloudFrame).invert();

@@ -1,3 +1,4 @@
+import { ringHeightfield } from "./ring-ice";
 import type { DepositKey, DepositRow } from "./deposit-state";
 import { debitAt, depositKey } from "./deposit-state";
 import { rockArchetype } from "./field-lod";
@@ -64,7 +65,10 @@ export function rockShapeAt(
 	now: number,
 	shapes: RockHeightfields,
 ): RockShape {
-	const field = shapes.fields[rockArchetype(ref.rock)];
+	const field =
+		ref.plan.kind === "ring-ice"
+			? ringHeightfield(ref.rock)
+			: shapes.fields[rockArchetype(ref.rock)];
 	return {
 		toLocal: (v) => rockLocalVector(ref, v, now),
 		toWorld: (v) => rockDirectionNow(ref, v, now),

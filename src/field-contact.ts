@@ -3,12 +3,12 @@ import {
 	type FieldPlan,
 	fieldCentre,
 	fieldCentreVelocity,
-	systemFields,
 } from "./asteroid-field";
+import { liveFields } from "./live-fields";
 import type { DisplayContact } from "./display-contact";
 import { type FieldDiscoveries, fieldIsKnown } from "./field-discovery";
 import type { System } from "./sim";
-import { type Vec3, length, sub, v3 } from "./vec3";
+import { type Vec3, length, sub, add, v3 } from "./vec3";
 
 const systems = new WeakMap<
 	System,
@@ -22,13 +22,16 @@ const systems = new WeakMap<
 function rowAt(system: System, gameTime: number) {
 	let row = systems.get(system);
 	if (!row) {
-		const plans = systemFields(system.record, system.contents);
+		const plans = liveFields(system.record, system.contents);
 		row = {
 			plans,
 			contacts: plans.map((plan) => ({
 				id: plan.id,
 				name:
-					plan.profile === "charted" ? "Asteroid field" : "Rare asteroid field",
+					plan.label ??
+					(plan.profile === "charted"
+						? "Asteroid field"
+						: "Rare asteroid field"),
 				kind: "field",
 				pos: v3(),
 				// A point endpoint: the 50 km arrival radius clears the whole field.
@@ -44,7 +47,11 @@ function rowAt(system: System, gameTime: number) {
 	}
 	if (row.at !== gameTime) {
 		for (let i = 0; i < row.plans.length; i++) {
-			row.contacts[i].pos = fieldCentre(row.plans[i], gameTime);
+			const p = row.plans[i];
+			const centre = fieldCentre(p, gameTime);
+			row.contacts[i].pos = p.arrivalOffsetKm
+				? add(centre, p.arrivalOffsetKm)
+				: centre;
 			row.contacts[i].velocity = fieldCentreVelocity(row.plans[i], gameTime);
 		}
 		row.at = gameTime;
@@ -62,8 +69,10 @@ export function fieldContactsAt(
 	known: FieldDiscoveries,
 ): DisplayContact[] {
 	const row = rowAt(system, gameTime);
-	return row.contacts.filter((_, i) =>
-		fieldIsKnown(known, system.record.index, row.plans[i]),
+	return row.contacts.filter(
+		(_, i) =>
+			!row.plans[i].hidden &&
+			fieldIsKnown(known, system.record.index, row.plans[i]),
 	);
 }
 
@@ -97,7 +106,9 @@ export function nearestFieldPlan(
 ): FieldPlan | null {
 	const row = rowAt(system, gameTime);
 	const i = nearestIndexWithin(
-		row.contacts.map((c) => c.pos),
+		row.plans.map((p, i) =>
+			p.arrivalOffsetKm ? fieldCentre(p, gameTime) : row.contacts[i].pos,
+		),
 		pos,
 		withinKm,
 	);

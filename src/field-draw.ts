@@ -21,6 +21,8 @@
  * scene; until it resolves the field is points alone.
  */
 import * as THREE from "three";
+import { RingModel, loadRingGeometry } from "./ring-model";
+import { iceFamily } from "./ring-ice";
 import {
 	type FieldPlan,
 	type Rock,
@@ -83,6 +85,7 @@ export class FieldDraw {
 	});
 	private readonly points: THREE.Points;
 	private readonly where: Int8Array;
+	private readonly ice?: RingModel;
 	private near?: Batch;
 	private far?: Batch;
 	private disposed = false;
@@ -101,6 +104,10 @@ export class FieldDraw {
 		readonly plan: FieldPlan,
 		readonly rocks: readonly Rock[],
 	) {
+		if (plan.kind === "ring-ice") {
+			this.ice = new RingModel();
+			this.pointMaterial.color.setHex(0xb6d6ed);
+		}
 		this.root.name = `asteroid-field:${plan.id}`;
 		this.levels = new Int8Array(rocks.length).fill(POINT_LEVEL);
 		this.pos = new Float32Array(rocks.length * 3);
@@ -140,14 +147,18 @@ export class FieldDraw {
 		warm: (mesh: THREE.BatchedMesh) => Promise<void>,
 	): Promise<boolean> {
 		if (this.meshesInstalled || this.disposed) return this.meshesInstalled;
+		const bank = this.ice
+			? await loadRingGeometry(yieldSlice, live)
+			: shapes.levels;
+		if (!bank || !live() || this.disposed) return false;
 		const made: THREE.BatchedMesh[] = [];
 		const build = async (
 			slots: readonly number[],
-			cast: boolean,
+			detail: "near" | "far",
 		): Promise<Batch | undefined> => {
 			let vertices = 0;
 			let indices = 0;
-			for (const levels of shapes.levels)
+			for (const levels of bank)
 				for (const slot of slots) {
 					vertices += levels[slot].getAttribute("position").count;
 					indices += levels[slot].index?.count ?? 0;
@@ -156,16 +167,16 @@ export class FieldDraw {
 				this.rocks.length,
 				vertices,
 				indices,
-				shapes.material,
+				this.ice?.material(detail === "near") ?? shapes.material,
 			);
 			made.push(mesh);
 			mesh.frustumCulled = false;
 			mesh.perObjectFrustumCulled = true;
 			mesh.sortObjects = false;
-			mesh.castShadow = cast;
+			mesh.castShadow = false;
 			mesh.visible = false;
 			const geometry: number[][] = [];
-			for (const levels of shapes.levels) {
+			for (const levels of bank) {
 				geometry.push(slots.map((slot) => mesh.addGeometry(levels[slot])));
 				await yieldSlice();
 				if (!live()) return undefined;
@@ -180,8 +191,8 @@ export class FieldDraw {
 		let near: Batch | undefined;
 		let far: Batch | undefined;
 		try {
-			near = await build([0], false);
-			far = near && (await build([1, 2], false));
+			near = await build([0], "near");
+			far = near && (await build([1, 2], "far"));
 			// Each batch is compiled and its buffers uploaded while hidden.
 			for (const batch of [near, far])
 				if (batch && live()) await warm(batch.mesh);
@@ -216,6 +227,7 @@ export class FieldDraw {
 			return;
 		}
 		this.root.visible = true;
+		this.ice?.update(this.plan, frame.gameTime);
 		this.root.position.set(offset.x, offset.y, offset.z);
 		const r = this.plan.rotation;
 		this.root.quaternion.set(r.x, r.y, r.z, r.w);
@@ -264,7 +276,9 @@ export class FieldDraw {
 				const id = batch.instance[i];
 				batch.mesh.setGeometryIdAt(
 					id,
-					batch.geometry[rockArchetype(rock)][want === 0 ? 0 : level - 1],
+					batch.geometry[this.ice ? iceFamily(rock) : rockArchetype(rock)][
+						want === 0 ? 0 : level - 1
+					],
 				);
 				batch.mesh.setMatrixAt(id, this.matrix);
 				if (was !== want) batch.mesh.setVisibleAt(id, true);
@@ -289,6 +303,7 @@ export class FieldDraw {
 		this.near = this.far = undefined;
 		this.pointGeometry.dispose();
 		this.pointMaterial.dispose();
+		this.ice?.dispose();
 		this.root.clear();
 	}
 }

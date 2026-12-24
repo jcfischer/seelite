@@ -10,6 +10,8 @@ import {
 import {
 	canonicalFieldDiscoveries,
 	discoverFieldsWithin,
+	discoveryKey,
+	nextBeltSite,
 	FIELD_DISCOVERY_RADIUS_KM,
 	type FieldDiscoveries,
 	type FieldDiscoveryInput,
@@ -707,6 +709,30 @@ export function discoverNearbyFields(
 		...context,
 		radiusKm: FIELD_DISCOVERY_RADIUS_KM,
 	});
+	return withFieldDiscoveries(world, galaxy, fieldDiscoveries);
+}
+
+export function recordBeltSweep(
+	world: WorldState,
+	galaxy: number,
+	system: number,
+): WorldState {
+	const record = generateGalaxy(world.seed, galaxy).systems[system];
+	const known = world.galaxies[galaxy].fieldDiscoveries;
+	const site = nextBeltSite(record, generateContents(record), known);
+	if (!site) return world;
+	return withFieldDiscoveries(world, galaxy, [
+		...known,
+		discoveryKey(system, site.id),
+	]);
+}
+
+function withFieldDiscoveries(
+	world: WorldState,
+	galaxy: number,
+	fieldDiscoveries: FieldDiscoveries,
+): WorldState {
+	const env = world.galaxies[galaxy];
 	if (fieldDiscoveries === env.fieldDiscoveries) return world;
 	return {
 		...world,

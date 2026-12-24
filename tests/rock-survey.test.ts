@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { fieldRocks, systemFields } from "../src/asteroid-field";
+import { FIELD_PROFILE, fieldRocks, systemFields } from "../src/asteroid-field";
 import { generateGalaxy } from "../src/galaxy";
 import {
 	beginSurveyHold,
 	ORE_FAMILIES,
+	RESERVE,
 	rockContents,
 	stepSurveyHold,
 	surveyCompleted,
@@ -232,4 +233,24 @@ describe("the angle off a rock's edge", () => {
 		const off = edgeAngleOff(rock, v3(), v3(1, 0, 0));
 		expect(off).toBeCloseTo(Math.PI / 2 - Math.asin(0.1), 12);
 	});
+});
+
+test("the rare reserve saturates at the profile ceiling while charted reserves continue to grow with area", () => {
+	const rock = fields[0].rocks[0];
+	const draw = (profile: "rare" | "charted", radiusKm: number) =>
+		rockContents(47, 3, profile, { ...rock, slot: 0, radiusKm });
+	for (const profile of ["rare", "charted"] as const) {
+		const max = FIELD_PROFILE[profile].rockRadiusKm[1];
+		const base = draw(profile, max);
+		expect(base.surfaceT).toBeGreaterThanOrEqual(
+			RESERVE.surfaceAtLargestT * 0.5,
+		);
+		const small = draw(profile, max / 2);
+		expect(Math.abs(small.surfaceT * 4 - base.surfaceT)).toBeLessThanOrEqual(2);
+		if (profile === "rare") expect(draw(profile, 18)).toEqual(base);
+		else
+			expect(
+				Math.abs(draw(profile, 2 * max).surfaceT - 4 * base.surfaceT),
+			).toBeLessThanOrEqual(2);
+	}
 });
