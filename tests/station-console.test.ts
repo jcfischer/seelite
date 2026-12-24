@@ -43,6 +43,7 @@ import {
 	flightFloorVisible,
 	marketDisplayValues,
 	refusalSentence,
+	requestCommitRefusal,
 	requiredDisplayTL,
 	priceLabel,
 	signedDelta,
@@ -729,4 +730,30 @@ test("the Mining Laser is listed at refineries and shipyards, and nowhere new (#
 	expect(
 		shipyard.unavailable.find((e) => e.name === "Fuel Scoops")?.reason,
 	).toBe("refineries only");
+});
+
+describe("a Requests press under an unsettled station commit (#1597)", () => {
+	const held = refusalSentence("commit-pending", {
+		freeT: 0,
+		capacityT: 0,
+		entrustedT: 0,
+	});
+
+	test.each(["accept", "deliver", "report", "handoff-cargo"])(
+		"%s waits with the till's sentence",
+		(action) => {
+			expect(requestCommitRefusal(action, true)).toBe(held);
+		},
+	);
+
+	test.each(["details", "shipment-trade"])(
+		"%s moves only the board, so it goes through",
+		(action) => {
+			expect(requestCommitRefusal(action, true)).toBeNull();
+		},
+	);
+
+	test("nothing waits once the commit has settled", () => {
+		expect(requestCommitRefusal("report", false)).toBeNull();
+	});
 });
