@@ -647,6 +647,15 @@ describe("the Game's world writes", () => {
 			...INCIDENT.matchAll(/\b(?:const )?(\w+) = (\w+)\(/g),
 		].flatMap((m) => (WRITERS.includes(m[2]) ? [m[1]] : []));
 		expect(bound.sort()).toEqual(["quoted", "relayed"]);
+		const [helper] = /^function quotedCargo\([\s\S]*?^}/m.exec(INCIDENT)!;
+		const all = (pattern: RegExp) =>
+			[...helper.matchAll(pattern)].map((m) => m[1]);
+		expect(all(/\breturn (.*);/g)).toEqual(["quoted"]);
+		expect(all(/\bquoted\b[^=\n]* = (.*)$/gm)).toEqual([
+			"null;",
+			"quoteShipmentClaim(",
+		]);
+		expect(INCIDENT).toContain("const posted = port && quotedCargo(f, port);");
 		const values = [...INCIDENT.matchAll(/^\s+world: (.*)$/gm)].map((m) =>
 			m[1].trim(),
 		);
@@ -654,6 +663,7 @@ describe("the Game's world writes", () => {
 		const byHand = values.filter(
 			(v) =>
 				v !== "f.world," &&
+				v !== "posted," &&
 				!v.startsWith("WorldState") &&
 				!bound.some((b) => v === `${b},`) &&
 				!WRITERS.some((w) => v.startsWith(`${w}(`)),

@@ -156,10 +156,10 @@ export class FreighterIncident {
 		landing: ShipmentTransfer | null;
 	} {
 		const { port, now } = f;
-		const quoted = port && quotedCargo(f, port);
+		const posted = port && quotedCargo(f, port);
 		return {
-			world: quoted,
-			landing: this.handovers.nextRescue(quoted ?? f.world, port, now),
+			world: posted,
+			landing: this.handovers.nextRescue(posted ?? f.world, port, now),
 		};
 	}
 
