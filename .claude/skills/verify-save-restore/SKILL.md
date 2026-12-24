@@ -13,7 +13,7 @@ description: Model-check Seelite's save, checkpoint and death-restore path. Use 
 | --- | --- | --- |
 | `death-restores-launch` | A death restores the commander as it launched (credits, `txSeq`, `dockedAt`). Two exceptions: a dock or undock flush failed, and the model checks the store then holds a `lastDocked` fault for the badge; or the death's own read or write failed, which leaves the ship destroyed and the Commander overlay naming the error. | A pilot loses what they bought at the dock, or wakes in flight. |
 | `purchase-kept` | A commit's adoption keeps every purchase made since its candidate was taken: the till refuses (`commit-pending`) while `refinerySaving` or `SaveStore.commitUnsettled` is true. | A market purchase made while a refinery commit settles is refunded and its cargo removed when the commit lands (#1370). |
-| `settlement-kept` | A commit's adoption keeps the reward of every request reported since its candidate was taken: `requestCommitRefusal` refuses the press under the same rule. | A job reported while a refinery commit settles stays completed and its pay is gone (#1597). |
+| `settlement-kept` | A commit's adoption keeps the pay of every request reported since its candidate was taken: `requestCommitRefusal` refuses the press under the same rule. | A job reported while a refinery commit settles stays completed and its pay is gone (#1597). |
 | `committed-once` | Every record that lands carries the fees of exactly the transactions its `txSeq` names, never fewer than live has adopted; adoption steps `txSeq` by one; a reload never boots below a transaction reported committed. | A refinery fee is refunded by a death or reload while the custody survives, or charged twice. |
 | `uncertain-blocks-commits` | While a commit is uncertain, `commit` refuses and no write carries that transaction's `txSeq` or later. | A blind retry writes twice what already landed, or the refusal never lifts. |
 | `never-docked-checkpoint` | A death before the first dock wakes a commander docked somewhere (`firstCheckpoint`), not an error. | A first-life death opens a fault overlay instead of the start station. |
@@ -35,7 +35,7 @@ The profiles and their bounds are `UNIT_PROFILES` and `DEEP_PROFILES` in `tests/
 | --- | --- | --- |
 | `dock` | sets `dockedAt` and banks the station into `ladders.visited`, `markDirty`, `flush("dock")` unawaited | `Game` dock path, `saveFlush` (`src/main.ts`) |
 | `buy` | asks the real `transactAtStation` with `commitPending` as the Game passes it; when it accepts, debits credits (`changeCash` when it exists), `markDirty` | a market purchase, `transactStation` over `consoleInput` |
-| `settle` | asks the real `requestCommitRefusal` with the commit-pending answer as the Game passes it; when it lets the press through, credits the reward, `markDirty` | a Requests report, `actOnRequest` |
+| `settle` | asks the real `requestCommitRefusal` with the commit-pending answer as the Game passes it; when it lets the press through, credits the pay, `markDirty` | a Requests report, `actOnRequest` |
 | `commit` | `store.commit` with a fee op, `checkpoint` from `dockedAt`, adopting the committed commander state and `txSeq` | `collectRefinery` / refinery submission |
 | `undock` | `markDirty`, `flush("undock")` with `dockedAt` still set | `launch()`; blocked while a commit can still adopt, as `stationCommitPending` blocks it |
 | `cross` | clears `dockedAt`, `markDirty` | the outward crossing after launch |
@@ -85,7 +85,7 @@ cp tests/save-restore-model.test.ts /tmp/replay/tests/
 git worktree remove --force /tmp/replay
 ```
 
-Known reds: `52493831` (before #1597: a reward reported after a refinery commit's candidate is undone by its adoption), `ae3bc131` (before #1370: a purchase after a refinery commit's candidate is undone by its adoption), `9c620e19~1` (before PR #708: a never-docked death throws; a failed undock flush holds no `lastDocked` fault; a dock purchase is lost at launch), `e65eed2e` (PR #708 before its launch-snapshot fix: `lastDocked` written in flight), `d42b3a94` (PR #1024 before Sage round 1: a read-back adopts a commit twice), `2bd8b429` (PR #1024 before round 2: a late failed read reinstates an answered commit as uncertain).
+Known reds: `52493831` (before #1597: a request's pay earned after a refinery commit's candidate is undone by its adoption), `ae3bc131` (before #1370: a purchase after a refinery commit's candidate is undone by its adoption), `9c620e19~1` (before PR #708: a never-docked death throws; a failed undock flush holds no `lastDocked` fault; a dock purchase is lost at launch), `e65eed2e` (PR #708 before its launch-snapshot fix: `lastDocked` written in flight), `d42b3a94` (PR #1024 before Sage round 1: a read-back adopts a commit twice), `2bd8b429` (PR #1024 before round 2: a late failed read reinstates an answered commit as uncertain).
 
 ## What it does not cover
 

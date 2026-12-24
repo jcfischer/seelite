@@ -638,7 +638,8 @@ export const entrustedClause = (
 const serviceDamagedSentence = (service: CapabilityService): string =>
 	`The ${service} service is damaged.`;
 
-const COMMIT_PENDING_SENTENCE =
+/** What the glass says while a station commit can still adopt. */
+export const COMMIT_PENDING_SENTENCE =
 	"A refinery transaction is still saving; the station trades again once it settles.";
 
 /**

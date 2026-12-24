@@ -23,6 +23,8 @@ import { gameMethods } from "./lib/game-methods";
 
 const SEED = 0x5ee11e;
 const ORE = "Silicate ore STD";
+const WAITING =
+	"A refinery transaction is still saving; the station trades again once it settles.";
 
 const refineryKey = () => {
 	for (let system = 0; system < 256; system++) {
@@ -102,6 +104,7 @@ const dockedAtRefinery = () => {
 		stationConsoleRevision: 0,
 		requestRevision: 0,
 		requestMessage: "",
+		stationConsoleMessage: null as string | null,
 		requestSelectedId: null as string | null,
 		txSeq: 0,
 		launchPresses: 0,
@@ -251,9 +254,7 @@ describe("a request pressed while a station commit is unsettled", () => {
 		const revision = game.requestRevision;
 		expect(game.actOnRequest(action, JOB)).toBe(false);
 		expect(game.holdings()).toEqual(before);
-		expect(game.requestMessage).toBe(
-			"A refinery transaction is still saving; the station trades again once it settles.",
-		);
+		expect(game.requestMessage).toBe(WAITING);
 		expect(game.requestRevision).toBe(revision + 1);
 		backend.release();
 		await done;
@@ -298,6 +299,7 @@ describe("a launch pressed while a station commit is unsettled", () => {
 		const { done } = await holdSubmission(docked);
 		expect(game.launch()).toBe(false);
 		expect(game.launchPresses).toBe(0);
+		expect(game.stationConsoleMessage).toBe(WAITING);
 		backend.release();
 		await done;
 		game.launch();
@@ -311,6 +313,7 @@ describe("a launch pressed while a station commit is unsettled", () => {
 			await answerWithoutSettling(docked, outcome);
 			docked.game.launch();
 			expect(docked.game.launchPresses).toBe(0);
+			expect(docked.game.stationConsoleMessage).toBe(WAITING);
 			docked.backend.release();
 			await docked.store.settled();
 			docked.game.launch();

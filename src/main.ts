@@ -1418,6 +1418,7 @@ import {
 } from "./station-commerce";
 import {
 	marketDisplayChanged,
+	COMMIT_PENDING_SENTENCE,
 	refusalSentence,
 	requestCommitRefusal,
 	type StationConsoleTab,
@@ -14995,7 +14996,10 @@ class Game {
 	 */
 	launch(): boolean {
 		this.dismissRungNotice();
-		if (this.stationCommitPending) return false;
+		if (this.stationCommitPending) {
+			this.stationConsoleMessage = COMMIT_PENDING_SENTENCE;
+			return false;
+		}
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
 		const stationId = this.dock.stationId;
 		const press = pressLaunch(

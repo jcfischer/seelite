@@ -66,7 +66,12 @@ const TILL: Omit<StationCommerceInput, "commander" | "commitPending"> = {
 	action: { type: "buy-commodity", commodity: "Food" },
 };
 
-/** How far the checker explores: each counter caps how often its event may happen on one path. */
+/**
+ * How far the checker explores: each counter caps how often its event may happen
+ * on one path. `settles` is at most one because a record carries no journal: fees
+ * and purchases are even, so an odd balance is how the checker reads that the one
+ * request was paid.
+ */
 export interface ModelBounds {
 	readonly docks: number;
 	readonly buys: number;
