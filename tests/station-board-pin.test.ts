@@ -1,0 +1,210 @@
+import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import {
+	canPostJobs,
+	type JobOffer,
+	SALVAGE_OFFER_WINDOW_S,
+} from "../src/jobs";
+import { emptyLadderRecord, emptyPending } from "../src/ladder";
+import { RELAY_REPAIR_S, RELAY_WRECK_S } from "../src/pirate-relay";
+import { newCommander } from "../src/station-commerce";
+import { effectiveCarrier } from "../src/world-state";
+import {
+	type BoardDock,
+	DOCKED_AT_S,
+	PURSUIT,
+	pursuitDock,
+	RANGE_LY,
+	relayDock,
+	relayKilledAt,
+	shipLostAt,
+	stationKeyAt,
+	tradeAt,
+} from "./helpers/board-dock";
+import { liveGame } from "./lib/game-methods";
+import { repoPath } from "./lib/source-scan";
+
+const PIN = repoPath("tests/fixtures/station-board-pin.json");
+
+const board = () => ({
+	requestOffersCacheKey: null,
+	requestOffersCache: [],
+	arcOffersKey: null,
+	arcOffersCache: [],
+	arcMergedFrom: null,
+	arcMergedWith: null,
+	arcMerged: [],
+	arcContents: new Map(),
+	requestDestinationsKey: null,
+	requestDestinations: [],
+});
+
+const dockedGame = async (dock: BoardDock) => {
+	const game = await liveGame("actOnRequest", {
+		...board(),
+		commerceWorld: dock.commerceWorld,
+		requests: dock.requests,
+		commander: newCommander("courier"),
+		ladders: emptyLadderRecord(),
+		ladderPending: emptyPending(),
+		world: {
+			seed: dock.commerceWorld.seed,
+			gameTime: DOCKED_AT_S,
+			galaxy: dock.galaxy,
+			system: dock.system,
+		},
+		dock: { phase: "docked", stationId: dock.station.id },
+		jumpRangeLy: RANGE_LY,
+		stationConsoleRevision: 0,
+		requestRevision: 0,
+		requestSelectedId: null,
+		requestMessage: "",
+		relayPlanSystem: null,
+		relayPlanCache: null,
+		slotOperational: (key: never) =>
+			effectiveCarrier(game.commerceWorld.galaxies[0], key, game.world.gameTime)
+				.condition === "operational",
+		shipmentHandovers: { saving: false },
+		stationCommits: { pending: false },
+		shipmentPort: () => null,
+		currentShipmentReports: () => [],
+		passagePilot: () => ({}),
+		shipmentInput: () => ({}),
+		commitShipmentHandover() {},
+		advanceShipmentClock() {},
+		legalStanding: () => "clean",
+		updateCockpit() {},
+		adoptHoldings(outcome: unknown) {
+			game.outcome = outcome;
+		},
+	});
+	return game;
+};
+
+const row = (offer: JobOffer) =>
+	`${offer.id} | ${offer.title} | ${JSON.stringify(offer.operand)} | ${offer.rewardCr} Cr | ${offer.reportAt.carrierKey}`;
+
+const recorder = async (dock: BoardDock) => {
+	const game = await dockedGame(dock);
+	const rows: string[] = [];
+	let last: JobOffer[] | null = null;
+	const read = (label: string) => {
+		const view = game.requestsView();
+		if (view.offers === last) {
+			rows.push(`${label}: same array`);
+			return;
+		}
+		last = view.offers;
+		rows.push(`${label}: rebuilt`, ...view.offers.map(row));
+		for (const [id, question] of Object.entries(view.arcOffers))
+			rows.push(`pursuit ${id}: ${question}`);
+	};
+	const press = (label: string, action: string, id: string) => {
+		const done = game.actOnRequest(action, id);
+		const { holdings } = game.outcome;
+		rows.push(
+			`${label}: ${done} | ${Object.keys(holdings.requests.byId).join(",")} | ${JSON.stringify(
+				holdings.requests.arcsById[PURSUIT]?.current ?? null,
+			)}`,
+		);
+	};
+	return { game, rows, read, press };
+};
+
+const pursuitVisit = async (openedIn: 11 | 19) => {
+	const dock = pursuitDock(openedIn);
+	const { game, rows, read, press } = await recorder(dock);
+	read("dock");
+	read("next update");
+	game.world.gameTime += 60;
+	read("a minute later");
+	const { offers, arcOffers } = game.requestsView();
+	const step = Object.keys(arcOffers)[0];
+	press("accept the step", "accept", step);
+	press("report the step", "report", step);
+	press(
+		"accept an ordinary offer",
+		"accept",
+		offers.find((o: JobOffer) => o.id !== step).id,
+	);
+	press("accept an offer nobody posted", "accept", "no-such-offer");
+	game.commerceWorld = tradeAt(dock, "Food", -24);
+	game.stationConsoleRevision += 1;
+	read("the shortage filled");
+	const lead = game.requests.arcsById[PURSUIT];
+	game.requests = {
+		...game.requests,
+		arcsById: {
+			[PURSUIT]: { ...lead, current: { ...lead.current, observedAt: 150 } },
+		},
+	};
+	read("the lead renewed");
+	game.dock = { phase: "flying", stationId: null };
+	read("undocked");
+	press("accept while flying", "accept", step);
+	game.dock = { phase: "docked", stationId: dock.station.id };
+	read("docked again");
+	return rows;
+};
+
+const SCENARIOS: Record<string, () => Promise<string[]>> = {
+	"the ordinary offers over one visit": async () => {
+		const dock = relayDock();
+		const { game, rows, read } = await recorder(dock);
+		read("dock");
+		read("next update");
+		game.world.gameTime += 600;
+		read("ten minutes later");
+		game.commerceWorld = tradeAt(dock, "Food", 12);
+		read("a shortage without a console revision");
+		game.stationConsoleRevision += 1;
+		read("the console revision");
+		const killedAt = game.world.gameTime;
+		const world = game.commerceWorld;
+		game.commerceWorld = relayKilledAt(
+			{ ...dock, commerceWorld: world },
+			killedAt,
+		);
+		read("the relay dies");
+		game.world.gameTime = killedAt + RELAY_WRECK_S + RELAY_REPAIR_S - 1;
+		read("a second before the relay is back");
+		game.world.gameTime += 1;
+		read("the relay is back");
+		const lostAt = game.world.gameTime;
+		game.commerceWorld = shipLostAt({ ...dock, commerceWorld: world }, lostAt);
+		read("a ship is lost");
+		game.world.gameTime = lostAt + SALVAGE_OFFER_WINDOW_S - 1;
+		read("a second before the salvage window closes");
+		game.world.gameTime += 1;
+		read("the salvage window closes");
+		game.jumpRangeLy = 3;
+		read("a shorter range alone");
+		game.stationConsoleRevision += 1;
+		read("the shorter range at the next revision");
+		return rows;
+	},
+	"two stations of one system": async () => {
+		const dock = relayDock();
+		const { game, rows, read } = await recorder(dock);
+		for (const station of dock.system.contents.stations.filter(canPostJobs)) {
+			game.dock = { phase: "docked", stationId: station.id };
+			read(stationKeyAt({ ...dock, station }));
+		}
+		return rows;
+	},
+	"a pursuit whose rebind would find another job": () => pursuitVisit(11),
+	"a pursuit whose rebind would find nothing here": () => pursuitVisit(19),
+};
+
+if (process.env.SEELITE_WRITE_BOARD_PIN) {
+	const pin: Record<string, string[]> = {};
+	for (const [name, run] of Object.entries(SCENARIOS)) pin[name] = await run();
+	writeFileSync(PIN, `${JSON.stringify(pin, null, "\t")}\n`);
+}
+
+const pinned: Record<string, string[]> = JSON.parse(readFileSync(PIN, "utf8"));
+
+for (const [name, run] of Object.entries(SCENARIOS))
+	test(`${name} reads as recorded before the Board left Game (node #1620)`, async () => {
+		expect(await run()).toEqual(pinned[name]);
+	});
