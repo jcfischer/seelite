@@ -262,8 +262,10 @@ const washOf = (
 const seqVoice = (o: Partial<PartSpec>): PartSpec => ({
 	voice: "analog",
 	level: 0.26,
-	unison: 2,
-	detune: 0.06,
+	unison: 3,
+	detune: 0.08,
+	spread: 0.8,
+	drive: 0.12,
 	attackS: 0.004,
 	decayS: 0.25,
 	sustain: 0,
@@ -282,7 +284,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 		choir: {
 			voice: "analog",
 			level: 0.18,
-			unison: 4,
+			unison: 7,
+			drive: 0.1,
 			detune: 0.15,
 			spread: 1,
 			attackS: 1.5,
@@ -320,7 +323,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			echo: 0.45,
 		}),
 		modal: seqVoice({
-			level: 0.24,
+			level: 0.22,
+			sub: 0.2,
 			cutoffHz: 350,
 			sweepS: barsS(8, bpm),
 			sweepOct: 1.8,
@@ -335,7 +339,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			echo: 0.2,
 		}),
 		gallop: seqVoice({
-			level: 0.26,
+			level: 0.24,
+			sub: 0.2,
 			cutoffHz: 400,
 			envAmount: 2.2,
 			resonance: 0.6,
@@ -390,7 +395,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			echo: 0.3,
 		}),
 		mantraBass: seqVoice({
-			level: 0.26,
+			level: 0.24,
+			sub: 0.35,
 			decayS: 0.5,
 			sustain: 0.2,
 			cutoffHz: 160,
@@ -401,7 +407,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 		phased: {
 			voice: "analog",
 			level: 0.17,
-			unison: 4,
+			unison: 6,
+			drive: 0.1,
 			detune: 0.12,
 			drift: 4,
 			spread: 1,
