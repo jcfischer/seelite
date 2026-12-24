@@ -307,6 +307,23 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 2);
 	});
+	test("the cargo and body marks, moved out of Game, select the probes that read them and smoke (node #1606)", () => {
+		const selected = impact(["src/glass-marks.ts"]).probes!;
+		const readers = [
+			"probe-display-contacts.mjs",
+			"probe-duel-hud.mjs",
+			"probe-hud.mjs",
+			"probe-mining-survey.mjs",
+			"probe-raider-consequence.mjs",
+			"probe-relay.mjs",
+			"probe-station-route-traffic.mjs",
+			"probe-traffic-engagement.mjs",
+			"probe-witnesses.mjs",
+		];
+		for (const probe of [...SMOKE_PROBES, ...readers])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(new Set([...SMOKE_PROBES, ...readers]).size);
+	});
 	test("the music conductor, moved out of Game, selects exactly the music contracts and smoke (node #1486)", () => {
 		const selected = impact(["src/music-conductor.ts"]).probes!;
 		for (const probe of [

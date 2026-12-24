@@ -650,8 +650,6 @@ import {
 	onTargetMark,
 	raiderCueTone,
 	showDuelRow,
-	targetConditionLine,
-	targetConditionWidest,
 } from "./duel-hud";
 import { isEditable } from "./editable-target";
 import {
@@ -728,7 +726,6 @@ import {
 	angleOffNose,
 	directionTo,
 	duration,
-	edgeOf,
 	horizonRoll,
 	type MarkerLabelBounds,
 	MarkerLabelDeclutter,
@@ -736,6 +733,16 @@ import {
 	prograde,
 	projectDirection,
 } from "./hud";
+import {
+	FLOOR_TONE_FILL,
+	type GlassView,
+	MARK_FONT,
+	bodyMarks,
+	cargoMarks,
+	paintBodyMarks,
+	paintCargoMarks,
+	placeOnGlass,
+} from "./glass-marks";
 import {
 	HULL_IDS,
 	HULL_SPECS,
@@ -1850,31 +1857,6 @@ const FLOOD_CAMERA = new THREE.Vector3();
  *  effectively stationary. */
 const PROGRADE_MIN_KMS = 0.02;
 
-/** How far inside the viewport the selected target's sky arrow sits. */
-const EDGE_MARGIN = 0.07;
-
-/** The Core mark (`hud-and-scanner.md` §5.5, node #478): §4's cool tone for a
- *  stable reference, the attitude reference's hue at a brighter alpha because a
- *  point mark carries less ink than a line across the glass. */
-const CORE_MARK_STROKE = "rgba(120, 190, 235, 0.5)";
-/** The brackets' radius, in CSS pixels — under the unselected body bracket's 7. */
-const CORE_MARK_RADIUS_PX = 6;
-/** What the mark is labelled — the vocabulary's own word for the bearing. */
-const CORE_MARK_LABEL = "CORE";
-/** The declutter pass's key for the label; no body id is spelled like it. */
-const CORE_MARK_LABEL_ID = "#core-bearing";
-
-/** Where the overlay frame puts things, as the Core mark needs it: the frame's
- *  projection and label box, the labels already claimed, and the glass size. */
-interface CoreMarkLayout {
-	place: (dir: Vec3) => { x: number; y: number; on: boolean } | null;
-	labelBounds: (x: number, y: number, text: string) => MarkerLabelBounds;
-	/** Claimed this frame, in rank order; the Core label is admitted last. */
-	occupied: MarkerLabelBounds[];
-	w: number;
-	h: number;
-}
-
 /**
  * §4's spool-up, seconds — reused here for the voluntary case.
  *
@@ -2133,39 +2115,6 @@ const floorTopY = (h: number) => floorBandTopY(h, FLOOR_BANDS);
  */
 const floorBandTopY = (h: number, band: number) =>
 	h * GLASS_BOTTOM_FRACTION - FLOOR_STRIP_HEIGHT_PX * band;
-/** The widest reading the line under a selected target's name can print, for the
- *  label's reservation. #395: the fit held the raider's reading because until
- *  then nothing else was ever selected and shot at, and a Traffic hull's figures
- *  are not the raider's. */
-const TARGET_CONDITION_WIDEST = targetConditionWidest();
-/** How far under the selected target's name its condition line sits.
- *  **Named because two places must agree on it and they are far apart:** the
- *  declutter reservation reads it, and the paint twenty lines later does, and a
- *  pair of matching literals that drift is a label reserving a rectangle it then
- *  paints somewhere else. */
-/**
- * Where the line under a selected target's name starts, on the overlay.
- *
- * One constant for the reservation and the paint, which used to be `+20` in one
- * and `at.x + r + 6` in the other. They agreed because the radius on the only path
- * that draws this line is 14, and 14 + 6 is 20 — an agreement between two spellings
- * of a number in two places four hundred lines apart, which is the kind that outlives
- * the radius that made it true. The reservation would then be protecting a strip the
- * text is not in: decluttering would move a neighbour off empty glass and let it
- * land on the reading.
- */
-const TARGET_CONDITION_DX = 20;
-const TARGET_CONDITION_DY = 18;
-
-/** §4's grammar, once. `cockpit.ts` decides which tone a reading earned; this
- *  is the only place a tone becomes a colour. */
-const FLOOR_TONE_FILL: Record<FloorTone, string> = {
-	passive: "rgba(150, 205, 240, 0.92)",
-	action: "rgba(255, 196, 110, 0.95)",
-	confirmed: "rgba(150, 255, 190, 0.95)",
-	refused: "rgba(255, 110, 96, 0.97)",
-};
-
 /** How far past the tolerance ring the nose marker is allowed to sit before it
  *  stops moving. Beyond this the error is off-scale and the marker says so. */
 const MARKER_MAX_FRACTION = 1.3;
@@ -13744,17 +13693,6 @@ class Game {
 	}
 
 	/**
-	 * Whether this body is the selected target.
-	 *
-	 * One predicate, read by both canister draw loops, because they carry
-	 * complementary conditions: if they stop being exact inverses a canister is
-	 * drawn twice or not at all (sage #353).
-	 */
-	private isSelectedTarget(id: string): boolean {
-		return id === this.targetId;
-	}
-
-	/**
 	 * What to do next, in one phrase, or "" when there is nothing to say.
 	 *
 	 * Shown whenever normal flight cannot reasonably reach the selected target —
@@ -24014,12 +23952,15 @@ class Game {
 				this.drawEjectNotice(ctx, w, h, GLASS_BOTTOM_FRACTION);
 			return;
 		}
-		const toPixels = (ndcX: number, ndcY: number) =>
-			ndcToPx({ ndcX, ndcY }, w, h);
-		const place = (dir: Vec3) => {
-			const m = this.markerNdc(dir);
-			return m.behind ? null : { ...toPixels(m.ndcX, m.ndcY), on: m.onScreen };
+		const glass: GlassView = {
+			camPos,
+			camRot: this.cameraRotation(),
+			fovYRad: (this.nearCamera.fov * Math.PI) / 180,
+			aspect: this.nearCamera.aspect,
+			w,
+			h,
 		};
+		const place = (dir: Vec3) => placeOnGlass(glass, dir);
 		this.deepCueRender = null;
 		this.fragmentRender = null;
 		this.impactRender = null;
@@ -24087,58 +24028,7 @@ class Game {
 			}
 		}
 
-		// #324 part d: cargo canisters, a small green diamond with the good and
-		// range, so a pilot can find them after a kill. **Canisters that land
-		// within a few pixels of each other share one marker.** A kill drops them
-		// at one point, and at any range their labels printed over each other
-		// into an unreadable smear on the first captured frame.
-		const cargoMarks: {
-			x: number;
-			y: number;
-			goods: string[];
-			km: number;
-		}[] = [];
-		for (const canister of this.leg.canisters) {
-			// The selected canister is drawn by the marker loop below, with the
-			// ring and the label every selected target gets. Drawing it here too
-			// would put a diamond inside that ring.
-			if (this.isSelectedTarget(canister.id)) continue;
-			const dir = directionTo(camPos, canister.pos);
-			const at = dir && place(dir);
-			if (!at?.on) continue;
-			const km = length(sub(canister.pos, camPos));
-			const near = cargoMarks.find(
-				(m) => Math.hypot(m.x - at.x, m.y - at.y) < 14,
-			);
-			if (near) {
-				near.goods.push(canister.commodity);
-				near.km = Math.min(near.km, km);
-			} else
-				cargoMarks.push({
-					x: at.x,
-					y: at.y,
-					goods: [canister.commodity],
-					km,
-				});
-		}
-		ctx.strokeStyle = CARGO_CONTACT_CSS;
-		ctx.fillStyle = CARGO_CONTACT_CSS;
-		ctx.lineWidth = 1.5;
-		ctx.font = "11px Menlo, monospace";
-		for (const mark of cargoMarks) {
-			ctx.beginPath();
-			ctx.moveTo(mark.x, mark.y - 6);
-			ctx.lineTo(mark.x + 6, mark.y);
-			ctx.lineTo(mark.x, mark.y + 6);
-			ctx.lineTo(mark.x - 6, mark.y);
-			ctx.closePath();
-			ctx.stroke();
-			const what =
-				mark.goods.length === 1
-					? mark.goods[0].toUpperCase()
-					: `×${mark.goods.length}`;
-			ctx.fillText(`CARGO ${what}  ${range(mark.km)}`, mark.x + 10, mark.y + 4);
-		}
+		paintCargoMarks(ctx, cargoMarks(glass, this.leg.canisters, this.targetId));
 		// The production gun's tracer: in the cockpit it is in the frame, behind
 		// the cabin (`drawCockpitBeams`, node #806), and over the whole frame in
 		// chase, where there is no glass (sage #328 — a chase view
@@ -24407,24 +24297,7 @@ class Game {
 
 		// The selected target owns the amber sky marker. Green remains prograde,
 		// and the other bodies stay cool blue navigation context.
-		ctx.font = "11px Menlo, monospace";
-		this.markerLabels.beginFrame(this.world.gameTime);
-		const labelBounds = (
-			x: number,
-			y: number,
-			text: string,
-		): MarkerLabelBounds => ({
-			left: x - 3,
-			top: y - 12,
-			right: x + ctx.measureText(text).width + 3,
-			bottom: y + 5,
-		});
-		const occupiedLabels: MarkerLabelBounds[] = [];
-		// **The labels draw after the prompt**, so a carrier's name printed
-		// straight through the plate on the first sheet (#597). Reserved here,
-		// the declutter pass moves context off it the way it does off the
-		// selected label.
-		if (noticePlate) occupiedLabels.push(noticePlate);
+		ctx.font = MARK_FONT;
 		const selectedBody = this.targetBody();
 		const selectedDir = selectedBody && directionTo(camPos, selectedBody.pos);
 		const selectedAt = selectedDir && place(selectedDir);
@@ -24439,9 +24312,6 @@ class Game {
 		// the contest would promise a shot that does nothing.
 		const raiderSelected = selectedBody !== null && this.raiderSelected();
 		const raiderTone = raiderCueTone(this.leg.raiderFiring);
-		const selectedColour = raiderSelected
-			? FLOOR_TONE_FILL[raiderTone]
-			: "rgba(255, 214, 120, 0.95)";
 		const onTarget =
 			selectedBody !== null &&
 			!!this.gunTarget()?.inSights(
@@ -24463,14 +24333,6 @@ class Game {
 		const markOnGlass = selectedAt?.on === true;
 		const targetCondition = markOnGlass ? this.selectedTargetCondition() : null;
 		const divertCue = markOnGlass ? this.selectedDivertCue(camPos) : null;
-		// The selected target's name beside its edge arrow, when it is off the
-		// glass. Reserved for the Core mark alone, after the walk: the context
-		// labels' order against it is unchanged by node #478.
-		let edgeLabel: MarkerLabelBounds | null = null;
-		const selectedLabel = (name: string, km: number) =>
-			`${name}  ${range(this.displayTargetKm(selectedBody, km))}${onTarget ? "  ON TARGET" : ""}${
-				divertCue ? `  ${divertCue}` : ""
-			}`;
 		if (raiderSelected)
 			this.cueRender = {
 				tone: raiderTone,
@@ -24492,186 +24354,51 @@ class Game {
 				),
 				laserPhase(this.world.gameTime),
 			);
-		// Reserve the selected label before the stable station/ship walk below.
-		// Its label is never submitted to decluttering, so context can disappear
-		// behind it but it can never disappear behind context.
-		if (selectedBody && selectedAt?.on) {
-			const text = selectedLabel(
-				selectedBody.name,
-				length(sub(selectedBody.pos, camPos)),
-			);
-			occupiedLabels.push(
-				labelBounds(selectedAt.x + 20, selectedAt.y + 4, text),
-			);
-			// **The line under the name reserves its own room, against its widest
-			// reading and not this one's.** It went unreserved entirely while only a
-			// raider could ever be shot at, and a station label drawn on top of it is
-			// the exact defect §3's declutter pass exists to stop. The widest rather
-			// than the live text for the floor strip's reason: every pool on it
-			// changes while the beam is on, and a reservation keyed to the digits
-			// would let a neighbour in and out as they ran down.
-			if (targetCondition) {
-				occupiedLabels.push(
-					labelBounds(
-						selectedAt.x + TARGET_CONDITION_DX,
-						selectedAt.y + TARGET_CONDITION_DY,
-						TARGET_CONDITION_WIDEST,
+		const plan = bodyMarks(
+			glass,
+			{
+				bodies:
+					selectedBody && isRockTargetId(selectedBody.id)
+						? [...this.selectable(), selectedBody]
+						: this.selectable(),
+				selected: selectedBody && {
+					body: selectedBody,
+					tone: raiderSelected ? raiderTone : null,
+					km: this.displayTargetKm(
+						selectedBody,
+						length(sub(selectedBody.pos, camPos)),
 					),
-				);
-			}
-		}
-		const rockSelected = isRockTargetId(this.targetId)
-			? this.targetBody()
-			: null;
-		for (const body of rockSelected
-			? [...this.selectable(), rockSelected]
-			: this.selectable()) {
-			const dir = directionTo(camPos, body.pos);
-			if (!dir) continue;
-			const selected = this.isSelectedTarget(body.id);
-			// An unselected canister keeps the clustered green diamond above: a
-			// kill drops them at one point, and brackets on each would be the
-			// smear that clustering was added to stop.
-			if (body.kind === "cargo" && !selected) continue;
-			const at = place(dir);
-			if (at?.on) {
-				const r = selected ? 14 : 7;
-				ctx.strokeStyle = selected
-					? selectedColour
-					: "rgba(140, 190, 220, 0.4)";
-				ctx.lineWidth = selected ? 1.5 : 1;
-				if (selected) {
-					ctx.beginPath();
-					ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
-					ctx.stroke();
-					const km = length(sub(body.pos, camPos));
-					ctx.fillStyle = selectedColour;
-					if (onTarget) {
-						// A filled centre: a shot along the sightline lands now.
-						ctx.beginPath();
-						ctx.arc(at.x, at.y, 4, 0, Math.PI * 2);
-						ctx.fill();
-					}
-					const label = selectedLabel(body.name, km);
-					ctx.fillText(label, at.x + r + 6, at.y + 4);
-					// The selected target's shields and hull under its name (#324, the
-					// principal's ruling), in the duel row's tones — and for every
-					// combat target that has a condition, not the raider alone (#395).
-					const line = targetCondition
-						? targetConditionLine(targetCondition)
-						: null;
-					if (line) {
-						ctx.fillStyle = FLOOR_TONE_FILL[line.tone];
-						ctx.fillText(
-							line.text,
-							at.x + TARGET_CONDITION_DX,
-							at.y + TARGET_CONDITION_DY,
-						);
-						ctx.fillStyle = selectedColour;
-					}
-					this.selectedRender = {
-						id: body.id,
-						text: label,
-						onTarget,
-						conditionLine: line?.text ?? null,
-						conditionPaint: line
-							? {
-									x: at.x + TARGET_CONDITION_DX,
-									y: at.y + TARGET_CONDITION_DY,
-								}
-							: null,
-					};
-					continue;
-				}
-				// Corner brackets rather than a box: a closed square over a distant
-				// station hides the thing it is marking.
-				for (const [sx, sy] of [
-					[-1, -1],
-					[1, -1],
-					[-1, 1],
-					[1, 1],
-				]) {
-					ctx.beginPath();
-					ctx.moveTo(at.x + sx * r, at.y + sy * r - sy * (r * 0.45));
-					ctx.lineTo(at.x + sx * r, at.y + sy * r);
-					ctx.lineTo(at.x + sx * r - sx * (r * 0.45), at.y + sy * r);
-					ctx.stroke();
-				}
-				if (
-					body.kind === "station" ||
-					body.kind === "ship" ||
-					body.kind === "relay"
-				) {
-					const km = length(sub(body.pos, camPos));
-					const text = `${body.name}  ${range(km)}`;
-					const x = at.x + r + 6;
-					const y = at.y + 4;
-					const bounds = labelBounds(x, y, text);
-					if (
-						bounds.right > w ||
-						bounds.top < 0 ||
-						bounds.bottom > h ||
-						!this.markerLabels.claim(
-							body.id,
-							bounds,
-							occupiedLabels,
-							this.world.gameTime,
-						)
-					)
-						continue;
-					ctx.fillStyle = "rgba(140, 190, 220, 0.55)";
-					ctx.fillText(text, x, y);
-				}
-				continue;
-			}
-			if (!selected) continue;
-			const edge = edgeOf(dir, this.orientation, EDGE_MARGIN);
-			const p = toPixels(edge.ndcX, edge.ndcY);
-			ctx.save();
-			ctx.translate(p.x, p.y);
-			ctx.rotate(-edge.angleRad);
-			ctx.fillStyle = selectedColour;
-			ctx.beginPath();
-			ctx.moveTo(11, 0);
-			ctx.lineTo(-6, 6);
-			ctx.lineTo(-6, -6);
-			ctx.closePath();
-			ctx.fill();
-			ctx.restore();
-			ctx.fillStyle = "rgba(255, 214, 120, 0.8)";
-			const edgeText = `${body.name}  ${((angleOffNose(dir, this.nose()) * 180) / Math.PI).toFixed(0)}° off`;
-			const edgeX = Math.min(w - 120, Math.max(10, p.x - 48));
-			const edgeY = Math.min(h - 10, Math.max(20, p.y + 22));
-			ctx.fillText(edgeText, edgeX, edgeY);
-			// Reserved against its widest reading, for the condition line's reason:
-			// a box that follows the digits would let CORE in and out as they ran.
-			edgeLabel = labelBounds(edgeX, edgeY, `${body.name}  180° off`);
-		}
-
-		// The Core mark is the glass's lowest rank, so it goes last (§5.5), and
-		// the selected target's edge label outranks it as its on-glass one does.
-		if (edgeLabel) occupiedLabels.push(edgeLabel);
-		this.drawCoreMark(ctx, shipCues ? this.coreDir : null, {
-			place,
-			labelBounds,
-			occupied: occupiedLabels,
-			w,
-			h,
-		});
+					onTarget,
+					condition: targetCondition,
+					divertCue,
+				},
+				ship: { rotation: this.orientation, nose: this.nose() },
+				core: shipCues ? this.coreDir : null,
+				reserved: noticePlate,
+				gameTime: this.world.gameTime,
+			},
+			this.markerLabels,
+			(text) => ctx.measureText(text).width,
+		);
+		paintBodyMarks(ctx, plan);
+		for (const mark of plan.marks)
+			if (mark.kind === "selected")
+				this.selectedRender = {
+					id: mark.id,
+					text: mark.label.text,
+					onTarget: mark.onTarget,
+					conditionLine: mark.condition?.text ?? null,
+					conditionPaint: mark.condition && {
+						x: mark.condition.x,
+						y: mark.condition.y,
+					},
+				};
+		this.coreRender = plan.core && {
+			at: { x: plan.core.x, y: plan.core.y },
+			labelled: plan.core.label !== null,
+		};
 	}
 
-	/**
-	 * **The Core mark** (`hud-and-scanner.md` §5.5, node #478): where the
-	 * cluster's centre lies from this system. The sky shows the cluster as points
-	 * and the core cone is under the invented layer's own density everywhere
-	 * (`measure-sky-density.ts core`), so the bearing is given by instrument
-	 * rather than by light. A background fact, so it takes the attitude
-	 * reference's cool tone and the lowest rank: its label is admitted last, only
-	 * where nothing above it has claimed the room. The brackets are not
-	 * decluttered and may cross another mark or name. On the glass only — no edge
-	 * arrow, which would be a second permanent edge cue beside the selected
-	 * target's. `core` is `null` where the frame has no glass for it.
-	 */
 	/** Plated and fitted to the viewport, including the narrow cockpit. The
 	 * record is written from the painted text, as the flight floor's is. */
 	private drawMissileHud(
@@ -24746,48 +24473,6 @@ class Game {
 			y: y - 15 * fit,
 			width: width * fit,
 		};
-	}
-
-	private drawCoreMark(
-		ctx: CanvasRenderingContext2D,
-		core: Vec3 | null,
-		layout: CoreMarkLayout,
-	) {
-		const { place, labelBounds, occupied, w, h } = layout;
-		const coreAt = core && place(core);
-		if (!coreAt?.on) return;
-		ctx.strokeStyle = CORE_MARK_STROKE;
-		ctx.fillStyle = CORE_MARK_STROKE;
-		ctx.lineWidth = 1;
-		// A dot between two brackets, `( · )`: no other mark on the glass is that
-		// shape, so it reads without its hue (§4).
-		const r = CORE_MARK_RADIUS_PX;
-		ctx.beginPath();
-		ctx.arc(coreAt.x, coreAt.y, r, Math.PI * 0.7, Math.PI * 1.3);
-		ctx.moveTo(
-			coreAt.x + r * Math.cos(-Math.PI * 0.3),
-			coreAt.y + r * Math.sin(-Math.PI * 0.3),
-		);
-		ctx.arc(coreAt.x, coreAt.y, r, -Math.PI * 0.3, Math.PI * 0.3);
-		ctx.stroke();
-		ctx.beginPath();
-		ctx.arc(coreAt.x, coreAt.y, 1.5, 0, Math.PI * 2);
-		ctx.fill();
-		const x = coreAt.x + r + 6;
-		const y = coreAt.y + 4;
-		const bounds = labelBounds(x, y, CORE_MARK_LABEL);
-		const labelled =
-			bounds.right <= w &&
-			bounds.top >= 0 &&
-			bounds.bottom <= h &&
-			this.markerLabels.claim(
-				CORE_MARK_LABEL_ID,
-				bounds,
-				occupied,
-				this.world.gameTime,
-			);
-		if (labelled) ctx.fillText(CORE_MARK_LABEL, x, y);
-		this.coreRender = { at: { x: coreAt.x, y: coreAt.y }, labelled };
 	}
 
 	/** The overlay's backing store, in CSS pixels — not device pixels: the
