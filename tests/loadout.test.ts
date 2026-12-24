@@ -1,7 +1,7 @@
 import { pairLegacyWorldFixture } from "./legacy-world-fixture";
 import { expect, test } from "bun:test";
 import { HULL_IDS, HULL_SPECS } from "../src/hull";
-import { EQUIPMENT } from "../src/market";
+import { SAVED_EQUIPMENT } from "../src/market";
 import {
 	boughtModule,
 	legacyModule,
@@ -69,11 +69,11 @@ import { fnv1a } from "../src/rng";
 test("migration preserves every old item's list value on every hull, alone and together", () => {
 	for (const hull of HULL_IDS)
 		for (const items of [
-			...EQUIPMENT.map((e) => [e.name]),
-			EQUIPMENT.map((e) => e.name),
+			...SAVED_EQUIPMENT.map((e) => [e.name]),
+			SAVED_EQUIPMENT.map((e) => e.name),
 		]) {
 			const before = items.reduce(
-				(n, id) => n + EQUIPMENT.find((e) => e.name === id)!.priceCr,
+				(n, id) => n + SAVED_EQUIPMENT.find((e) => e.name === id)!.priceCr,
 				0,
 			);
 			const migrated = migrateEquipment(hull, items);

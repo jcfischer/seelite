@@ -1361,7 +1361,7 @@ price.
 | Escape Pod | 1,000 Cr | universal |
 | Energy Bomb | 900 Cr | universal |
 | Docking Computer | 1,000 Cr | universal |
-| Galactic Hyperdrive | 5,000 Cr | universal |
+| Long-Range Tank | 5,000 Cr | universal |
 | Fuel Scoops | 525 Cr | **refinery** |
 | Mining Laser | 800 Cr | **refinery** |
 | Extra Energy Unit | 1,500 Cr | **shipyard** |
@@ -1379,7 +1379,19 @@ puts it between that scanner and the Extra Energy Unit. Neither figure is
 derived from this section, and the counts of `newToSeelite` rows and of
 shipyard exclusives are `tests/market.test.ts`'s rather than this table's —
 they were stated here as "the third" and "the third" and went stale the day a
-fourth arrived. seelite is therefore on
+fourth arrived.
+
+**The Long-Range Tank (#1579) took the Galactic Hyperdrive's place and its
+price.** It adds 1.5 times the hull's own `tankLy`, so a full tank is 2.5
+full-range jumps on every hull, and it never lengthens one jump. It has one row,
+size 1 grade E, and a ship carries one. At 5,000 Cr it costs 370 Cr/LY on the
+explorer and 667 on the interceptor. A size 1 E tank costs 363 Cr/LY and a size 1
+A tank 1,942, so a pilot pays more per light year than for E tanks and saves the
+slots. The rest of the price is mass: 4.40 t, as much as five size 1 E tanks, where
+a size 1 A tank is 0.70 t. The till charges the catalogue row, which
+`tests/long-range-tank.test.ts` holds equal to this table.
+
+seelite is therefore on
 **cassette economy plus disc laser tiers**, which is what research §6's open
 question recommended.
 

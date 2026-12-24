@@ -62,8 +62,7 @@ export const JUMP_CHARGE_S = 3;
 export type JumpRefusal =
 	/** The destination is where the ship already is. */
 	| "same-system"
-	/** A different galaxy. That is the Galactic Hyperdrive (§2), which is a
-	 *  different act at a different price and is not built. */
+	/** A different galaxy. Nothing in the game crosses to one. */
 	| "other-galaxy"
 	/** Further than the flown hull's `tankLy` — §8's 7.0 LY on the courier. */
 	| "out-of-range"

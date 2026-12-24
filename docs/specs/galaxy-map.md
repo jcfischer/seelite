@@ -790,8 +790,8 @@ indexed.
 #6 ratified that galaxies are a **namespace, not geography** — all 8 exist from
 the start and switching changes one index. Drawing them on a chart whose whole
 subject is 3D distance would imply a spatial relationship they do not have, and
-a reachability no hull's tank has either. The Galactic Hyperdrive is a
-Drive-console action (`hud-and-scanner.md` §1's right panel), not a map feature.
+a reachability no hull's tank has either. Nothing in the game crosses between
+galaxies: #1579 removed the Galactic Hyperdrive.
 
 ---
 

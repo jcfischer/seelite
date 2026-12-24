@@ -201,7 +201,7 @@ export const GATES: Readonly<Record<string, Gate>> = {
 	freighter: { ladder: "trade", rung: 5 },
 	"Fuel Scoops": { ladder: "exploration", rung: 1 },
 	explorer: { ladder: "exploration", rung: 3 },
-	"Galactic Hyperdrive": { ladder: "exploration", rung: 5 },
+	"Long-Range Tank": { ladder: "exploration", rung: 5 },
 };
 
 export const gateOf = (name: string): Gate | null =>

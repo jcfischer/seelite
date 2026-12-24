@@ -190,7 +190,7 @@ describe("jumpWorldTo", () => {
 		expect(checked).toBeGreaterThan(0);
 	});
 
-	test("a foreign galaxy throws — that is the Galactic Hyperdrive", () => {
+	test("a foreign galaxy throws, because nothing crosses to one", () => {
 		const world = makeWorld(SEED);
 		const elsewhere = startSystem(generateGalaxy(SEED, 3));
 		expect(() => jumpWorldTo(world, elsewhere)).toThrow(/galaxy 3/);

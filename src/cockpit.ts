@@ -743,7 +743,7 @@ export const jumpRefusalText = (
 ): string =>
 	({
 		"same-system": "already there",
-		"other-galaxy": "no galactic hyperdrive fitted",
+		"other-galaxy": `${destinationName} is in another galaxy`,
 		"out-of-range": `${destinationName} is out of this hull's range`,
 		"insufficient-fuel": `not enough fuel for ${destinationName}`,
 	})[refusal];

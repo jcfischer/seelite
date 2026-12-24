@@ -1152,6 +1152,7 @@ describe("§7/§8 equipment prices and the fitting-out total", () => {
 		).toEqual([
 			"Identity Scanner",
 			"Long-Range Scanner",
+			"Long-Range Tank",
 			"Military Laser",
 			"Mining Laser",
 		]);

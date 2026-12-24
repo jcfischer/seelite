@@ -13,4 +13,5 @@ export const LEGACY_MODULES: Readonly<Record<string, ModuleKind>> = {
 	"Fuel Scoops": "fuel-scoop",
 	"Escape Pod": "escape-pod",
 	"Extra Energy Unit": "extra-energy-unit",
+	"Long-Range Tank": "long-range-tank",
 };

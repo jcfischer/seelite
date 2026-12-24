@@ -40,7 +40,7 @@ import {
 	seededLadderRecord,
 	serializeLadders,
 } from "./ladder";
-import { CARGO_COMMODITIES, EQUIPMENT } from "./market";
+import { CARGO_COMMODITIES, SAVED_EQUIPMENT } from "./market";
 import { fnv1a } from "./rng";
 import {
 	GALAXY_COUNT,
@@ -813,7 +813,7 @@ const parseCommander = (
 				(item) =>
 					!item ||
 					typeof item !== "object" ||
-					(!EQUIPMENT.some((e) => e.name === item.id) &&
+					(!SAVED_EQUIPMENT.some((e) => e.name === item.id) &&
 						!(version >= 13 && item.module)) ||
 					!Number.isInteger(item.tonnes) ||
 					item.tonnes <= 0,

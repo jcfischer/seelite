@@ -95,7 +95,7 @@ describe("planJump", () => {
 		expect(exact.plan.fuelLeftLy).toBeCloseTo(0, 12);
 	});
 
-	test("another galaxy is refused, because that is the Galactic Hyperdrive", () => {
+	test("another galaxy is refused, because nothing crosses to one", () => {
 		const other = startSystem(generateGalaxy(SEED, 1));
 		expect(other.galaxy).toBe(1);
 		expect(planJump(HOME, other, COURIER_TANK_LY, "courier")).toEqual({

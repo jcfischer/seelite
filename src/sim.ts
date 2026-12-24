@@ -618,10 +618,9 @@ function anyPerpendicularTo(a: Vec3): Vec3 {
  *
  * A save records all three, and none is what a new game has. `jumpWorldTo`
  * **throws** on a destination in another galaxy, deliberately: `World.galaxy`
- * is one galaxy held whole and crossing one is the Galactic Hyperdrive, a
- * different act at a different price. So a save taken in galaxy 3 cannot be
- * reached by constructing and jumping; it needs a world built for that galaxy
- * from the start, which is this.
+ * is one galaxy held whole and nothing in the game crosses to another. So a
+ * save taken in galaxy 3 cannot be reached by constructing and jumping; it needs
+ * a world built for that galaxy from the start, which is this.
  *
  * **The ship lands at the arrival point, and a caller with a saved position
  * overwrites it.** That is not a default standing in for a missing feature: a
@@ -744,11 +743,9 @@ export function makeWorldAtSystem(seed: number, systemIndex: number): World {
  *
  * ## What it refuses
  *
- * A destination in another galaxy. Galaxies are a namespace (#6) and crossing
- * one is the Galactic Hyperdrive (`galaxy-generation.md` §2), which is a
- * different act at a different price with different consequences for saved
- * state — `world.galaxy` is held whole and every saved fact is keyed on its
- * index. It throws rather than returning a refusal because the *range* refusal
+ * A destination in another galaxy. Galaxies are a namespace (#6) and nothing in
+ * the game crosses to another (`galaxy-generation.md` §2) — `world.galaxy` is
+ * held whole and every saved fact is keyed on its index. It throws rather than returning a refusal because the *range* refusal
  * belongs to `planJump`, which the caller has already run: reaching here with a
  * foreign record is a bug in the caller, not a move the player made.
  */

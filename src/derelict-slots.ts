@@ -144,7 +144,7 @@ export const DERELICT_FITTING_T = 1;
  * Every name is in `market.ts`'s `EQUIPMENT`, which `tests/derelict.test.ts`
  * asserts rather than this file importing the list: the Missile is a round
  * rather than a fitting, the Large Cargo Bay is the hull itself, and the
- * Galactic Hyperdrive is spent by the jump it makes.
+ * Long-Range Tank is bought on the exploration ladder and never salvaged here.
  */
 export const DERELICT_FITTINGS: readonly string[] = [
 	"Extra Pulse Laser",

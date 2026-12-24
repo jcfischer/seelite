@@ -677,6 +677,7 @@ const REFUSAL_SENTENCES: Record<
 		"Salvage — this station buys it, never sells it.",
 	"commodity-unavailable": () => "Not traded here.",
 	"equipment-owned": () => "Already fitted.",
+	"one-per-ship": () => "A ship carries only one of these.",
 	"equipment-locked": () => "Locked — the row names the rung it needs.",
 	"equipment-unavailable": () => "This station does not fit that.",
 	"fuel-full": () => "The tank is full.",

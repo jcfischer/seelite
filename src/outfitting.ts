@@ -47,6 +47,7 @@ export const MODULE_LABELS: Record<ModuleKind, string> = {
 	"cargo-rack": "Cargo rack",
 	"armour-plating": "Armour plating",
 	"fuel-tank": "Fuel tank",
+	"long-range-tank": "Long-range tank",
 	"power-plant": "Power plant",
 };
 export const moduleLabel = (m: FittedModule): string =>

@@ -41,7 +41,10 @@ copy. Every owned legacy item is accounted for:
 - An owned Missile becomes a full E-grade rack, including when carried.
 - Large Cargo Bay chooses a compatible rack nearest its old +15 t capacity,
   breaking ties by price and then size. Other legacy items become E grade.
-- Energy Bomb and Galactic Hyperdrive refund their full legacy list price.
+- Energy Bomb and Galactic Hyperdrive refund their full legacy list price. The
+  hyperdrive left the game in #1579; `SAVED_EQUIPMENT` in `src/market.ts` keeps
+  its name and price, so a save that holds one still loads, and one carried as a
+  recovered fitting keeps its value and can only be sold.
   Any cheaper replacement also refunds the difference, so fitted plus carried
   list value and credits do not fall below the old equipment value.
 

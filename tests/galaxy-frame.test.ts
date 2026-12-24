@@ -677,7 +677,7 @@ describe("one galactic frame, read by everything that points at it", () => {
 		// coordinates, which is how a guard gets widened into nothing.
 		//
 		// Direction-**shaped** names only, for the same reason. The repository already
-		// ships a Galactic Hyperdrive, and a `GALACTIC_HYPERDRIVE_SCAN_MS` reddening a
+		// shipped a Galactic Hyperdrive, and a `GALACTIC_HYPERDRIVE_SCAN_MS` reddening a
 		// row about frame directions is a false alarm that trains the next author to
 		// widen the row. So the check is on a name that reads as an axis.
 		const axisName =

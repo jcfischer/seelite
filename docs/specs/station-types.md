@@ -319,9 +319,12 @@ universal**:
 
 | Universal — `min(displayTL + 3, 10)` | Type-exclusive |
 |---|---|
-| fuel, missiles, large cargo bay, extra pulse laser, ECM, extra beam laser, escape pod, energy bomb, docking computer, galactic hyperdrive | **refinery:** fuel scoops, mining laser¹ · **shipyard:** extra energy unit, military laser¹, identity scanner¹, long-range scanner¹, **hulls** |
+| fuel, missiles, large cargo bay, extra pulse laser, ECM, extra beam laser, escape pod, energy bomb, docking computer, long-range tank² | **refinery:** fuel scoops, mining laser¹ · **shipyard:** extra energy unit, military laser¹, identity scanner¹, long-range scanner¹, **hulls** |
 
 ¹ Not in Elite's 12 — new to seelite, and priced by #7 alongside the rest.
+
+² In the place of Elite's galactic hyperdrive, which #1579 removed: nothing in
+the game crosses between galaxies.
 
 > **Two scanner modules are here as shipyard exclusives** — #364's identity
 > scanner and #481's long-range scanner. Each takes an exclusive rather than an

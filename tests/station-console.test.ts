@@ -252,7 +252,7 @@ const UNIVERSAL_ORDER_FROM_SPEC = (() => {
 test("the §7 order this file checks against was read out of the spec", () => {
 	expect(UNIVERSAL_ORDER_FROM_SPEC.length).toBe(10);
 	expect(UNIVERSAL_ORDER_FROM_SPEC[0]).toBe("Fuel");
-	expect(UNIVERSAL_ORDER_FROM_SPEC.at(-1)).toBe("Galactic Hyperdrive");
+	expect(UNIVERSAL_ORDER_FROM_SPEC.at(-1)).toBe("Long-Range Tank");
 });
 
 test("obligation 8: Fuel is the first universal item and the one absent from EQUIPMENT", () => {
@@ -289,14 +289,12 @@ test("obligation 8: the slice off EQUIPMENT is the trap, and it differs at every
 	}
 });
 
-test("obligation 8: the gate puts the galactic hyperdrive at displayTL 7", () => {
+test("obligation 8: the gate puts the long-range tank at displayTL 7", () => {
 	expect(requiredDisplayTL(9)).toBe(7);
 	expect(universalItemsAt(6).map((e) => e.name)).not.toContain(
-		"Galactic Hyperdrive",
+		"Long-Range Tank",
 	);
-	expect(universalItemsAt(7).map((e) => e.name)).toContain(
-		"Galactic Hyperdrive",
-	);
+	expect(universalItemsAt(7).map((e) => e.name)).toContain("Long-Range Tank");
 });
 
 test("obligation 6: a low-TL trade station lists what it sells and names what it does not", () => {

@@ -965,6 +965,9 @@ export const LONG_RANGE_SCANNER_PRICE_CR = 1000;
  */
 export const ESCAPE_POD = "Escape Pod";
 
+/** The long-range tank, by name, beside the row it buys. */
+export const LONG_RANGE_TANK = "Long-Range Tank";
+
 export const EQUIPMENT: readonly Equipment[] = [
 	{ name: "Missile", priceCr: 30, massT: 0, scope: "universal" },
 	{ name: "Large Cargo Bay", priceCr: 400, massT: 0, scope: "universal" },
@@ -974,7 +977,13 @@ export const EQUIPMENT: readonly Equipment[] = [
 	{ name: ESCAPE_POD, priceCr: 1000, massT: 0, scope: "universal" },
 	{ name: "Energy Bomb", priceCr: 900, massT: 0, scope: "universal" },
 	{ name: "Docking Computer", priceCr: 1000, massT: 0, scope: "universal" },
-	{ name: "Galactic Hyperdrive", priceCr: 5000, massT: 0, scope: "universal" },
+	{
+		name: LONG_RANGE_TANK,
+		priceCr: 5000,
+		massT: 0,
+		scope: "universal",
+		newToSeelite: true,
+	},
 	{ name: "Fuel Scoops", priceCr: 525, massT: 0, scope: "refinery" },
 	{
 		name: "Mining Laser",
@@ -1006,6 +1015,17 @@ export const EQUIPMENT: readonly Equipment[] = [
 		scope: "shipyard",
 		newToSeelite: true,
 	},
+];
+
+const RETIRED_EQUIPMENT: readonly Pick<Equipment, "name" | "priceCr">[] = [
+	{ name: "Galactic Hyperdrive", priceCr: 5000 },
+];
+
+/** Every name a save may hold, with its list price: what is sold, and what is
+ *  retired, which nothing sells, gates or draws. */
+export const SAVED_EQUIPMENT: readonly Pick<Equipment, "name" | "priceCr">[] = [
+	...EQUIPMENT,
+	...RETIRED_EQUIPMENT,
 ];
 
 /**

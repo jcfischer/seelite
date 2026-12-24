@@ -53,6 +53,7 @@ export const VARIANT_TABLE: Readonly<Record<ModuleKind, readonly Trait[]>> = {
 	"cargo-scoop": [output("wide-mouth", "scoopRadiusKm"), light],
 	"armour-plating": [output("reinforced", "integrity"), light],
 	"fuel-tank": [output("expanded", "fuelLy"), light],
+	"long-range-tank": [light],
 	"power-plant": [output("high-output", "regenPerS"), light],
 };
 
