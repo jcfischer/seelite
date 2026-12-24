@@ -26,6 +26,7 @@ import {
 	debrisCluster,
 	tidalAnchor,
 } from "../src/debris-field";
+import { appearanceOf } from "../src/planet-appearance";
 import { DEFAULT_CRUISE } from "../src/cruise";
 import { generateGalaxy } from "../src/galaxy";
 import {
@@ -177,7 +178,7 @@ for (const variant of ["Rift", "Helix"]) {
 test("the first Rift and Helix keep rock identities at entrance, interior and exit", () => {
 	for (const [index, pin] of [
 		[2, 434126782],
-		[3, 2904799859],
+		[3, 2132127433],
 	]) {
 		const { record, plans } = fields.find((f) => f.record.index === index)!;
 		const rows = [plans[0], plans[7], plans[47]].flatMap((p) =>
@@ -314,7 +315,7 @@ test("EDVESO at epoch zero shows a disrupted source and the limb on the +Z appro
 		(f) => f.record.index === 37,
 	)!;
 	const head = plans[0],
-		planet = contents.planets[3];
+		planet = contents.planets[2];
 	expect(head.hostId).toBe(planet.id);
 	const at = add(fieldCentre(head, 0), v3(0, 0, -112));
 	expect(fieldInWindow(head, at, 0, false)).toBe(true);
@@ -371,7 +372,7 @@ test("version two deposits keep Rift and refinery depletion and rebase moved Hel
 test("occupied moon and station shells push Helix outward or veto the last host", () => {
 	const record = systems[37],
 		contents = generateContents(record);
-	const host = contents.planets[3],
+	const host = { ...contents.planets[3], isGasGiant: false },
 		moon = contents.planets[2].moons[0];
 	contents.planets = [host];
 	const station = contents.stations[0];
@@ -399,7 +400,7 @@ test("occupied moon and station shells push Helix outward or veto the last host"
 test("a full lane plus 250 km of clearance must fit beyond the rings and between satellite shells", () => {
 	const record = systems[37],
 		contents = generateContents(record);
-	const host = contents.planets[3],
+	const host = { ...contents.planets[3], isGasGiant: false },
 		moon = contents.planets[2].moons[0];
 	const reserved = 768 + 250;
 	contents.planets = [host];
@@ -433,7 +434,7 @@ test("a full lane plus 250 km of clearance must fit beyond the rings and between
 test("the neighbouring planet's rings and farthest moon both reserve space", () => {
 	const record = systems[37],
 		contents = generateContents(record);
-	const host = contents.planets[3],
+	const host = { ...contents.planets[3], isGasGiant: false },
 		other = contents.planets[2],
 		moon = other.moons[0];
 	contents.planets = [host, other];
@@ -466,4 +467,22 @@ test("tidal gaps thin the lane at the seeded locations and the fade uses a half-
 	expect(tidalAnchor(profile, 600, v3(), 0.079)).not.toBeNull();
 	expect(tidalAnchor(profile, 720, v3(), 0.5)).toBeNull();
 	expect(tidalAnchor(profile, 720, v3(), 0.499)).not.toBeNull();
+});
+
+test("Helix skips ringed hosts, even when the only available planet has rings", () => {
+	for (const { plans, contents } of fields) {
+		const head = plans[0];
+		if (head.satelliteOrbit)
+			expect(
+				appearanceOf({ kind: "planet", id: head.hostId! }, contents)?.hasRings,
+			).toBeFalse();
+	}
+	const r = systems[37],
+		c = generateContents(r);
+	const giant = c.planets[3];
+	expect(
+		appearanceOf({ kind: "planet", id: giant.id }, c)?.hasRings,
+	).toBeTrue();
+	c.planets = [giant];
+	expect(debrisFields(r, c)).toEqual([]);
 });

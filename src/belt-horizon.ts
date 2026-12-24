@@ -88,6 +88,14 @@ const grains = 54000;
 export class BeltHorizon {
 	readonly root = new THREE.Group();
 	private readonly mill = oreWheel();
+	private readonly position = new THREE.BufferAttribute(
+		new Float32Array(3 * grains),
+		3,
+	);
+	private readonly radius = new THREE.BufferAttribute(
+		new Float32Array(grains),
+		1,
+	);
 	private active?: FieldPlan;
 	private random?: () => number;
 	readonly points = new THREE.Points(
@@ -113,14 +121,8 @@ export class BeltHorizon {
 		this.root.add(this.points, this.mill.wheel);
 		this.points.name = "belt-ribbon";
 		this.points.frustumCulled = false;
-		this.points.geometry.setAttribute(
-			"position",
-			new THREE.BufferAttribute(new Float32Array(3 * grains), 3),
-		);
-		this.points.geometry.setAttribute(
-			"radius",
-			new THREE.BufferAttribute(new Float32Array(grains), 1),
-		);
+		this.points.geometry.setAttribute("position", this.position);
+		this.points.geometry.setAttribute("radius", this.radius);
 	}
 
 	private scatter(plan: FieldPlan) {
@@ -137,7 +139,7 @@ export class BeltHorizon {
 		if (start === grains) return;
 		const roll = this.random!;
 		const end = Math.min(grains, start + 6000);
-		const { position, radius } = g.attributes;
+		const { position, radius } = this;
 		const scatter = () => roll() + roll() + roll() - 1.5;
 		for (let i = start; i < end; i++) {
 			const u = 2 * roll() - 1;

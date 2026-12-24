@@ -9,6 +9,7 @@ import {
 	SPIN_PERIOD_S,
 	SPIN_SURFACE_CAP_KMS,
 } from "./asteroid-field";
+import { appearanceOf } from "./planet-appearance";
 import { DOMAIN } from "./domains";
 import { stream, type SystemRecord } from "./galaxy";
 import { RING_OUTER } from "./ring-frame";
@@ -80,6 +81,8 @@ function satellite(contents: SystemContents) {
 	const reach = count * DEBRIS_SECTOR_KM + 250;
 	const planets = [...contents.planets].sort((a, b) => b.radiusKm - a.radiusKm);
 	for (const host of planets) {
+		if (appearanceOf({ kind: "planet", id: host.id }, contents)?.hasRings)
+			continue;
 		const start = positionOnOrbit(host.orbit, 0);
 		for (const ratio of [3.1, 3.6, 4.2]) {
 			const radiusKm = ratio * host.radiusKm;
