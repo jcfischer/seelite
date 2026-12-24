@@ -149,3 +149,13 @@ export function parseFieldDiscoveries(raw: unknown): FieldDiscoveries {
 	}
 	return known.sort(compareKeys);
 }
+
+export function nextBeltSite(
+	record: SystemRecord,
+	contents: SystemContents,
+	known: FieldDiscoveries,
+) {
+	return discoverableFields(record, contents).find(
+		(p) => p.kind === "belt-site" && !fieldIsKnown(known, record.index, p),
+	);
+}

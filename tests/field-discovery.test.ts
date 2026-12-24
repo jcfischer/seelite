@@ -30,15 +30,12 @@ import {
 } from "../src/save-store";
 import { makeWorldAtSystem } from "../src/sim";
 import { generateContents, orbitNormal } from "../src/system";
-import {
-	parseSweepReadings,
-	recordBeltSweep,
-	sweepSources,
-} from "../src/system-sweep";
+import { parseSweepReadings, sweepSources } from "../src/system-sweep";
 import { sweepRegionLabel, sweepRowLabel } from "../src/system-sweep-view";
 import { add, length, scale, sub, v3 } from "../src/vec3";
 import {
 	discoverNearbyFields,
+	recordBeltSweep,
 	newWorld,
 	parseWorld,
 	serializeWorld,

@@ -237,7 +237,7 @@ import {
 	systemModelIds,
 	trafficRosterHulls,
 } from "./system-models";
-import { discoverNearbyFields } from "./world-state";
+import { discoverNearbyFields, recordBeltSweep } from "./world-state";
 /**
  * The renderer: three layers, one camera orientation, camera always at the
  * origin.
@@ -1140,7 +1140,6 @@ import {
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
 import {
-	recordBeltSweep,
 	beginSweep,
 	replaceSystemReadings,
 	type SweepCharge,

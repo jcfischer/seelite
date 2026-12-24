@@ -38,7 +38,7 @@ export function beltFields(
 	const belt = contents.belt;
 	if (!belt) return [];
 	const refinery = contents.stations.find((s) => s.type === "refinery");
-	if (!refinery) throw new Error("a belt without a refinery");
+	if (!refinery) return [];
 	return sites.map(([name, giant], i) => {
 		const slot = firstSlot + i;
 		const roll = stream(mix(record.seed, slot), DOMAIN.ASTEROID_FIELD);

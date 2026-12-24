@@ -5,9 +5,8 @@ import { derelictSlots } from "./derelict-slots";
 import {
 	discoverableFields,
 	discoverableId,
-	discoveryKey,
 	type FieldDiscoveries,
-	fieldIsKnown,
+	nextBeltSite,
 } from "./field-discovery";
 import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { type BeaconArea, beaconArea } from "./missing-shipment-clues";
@@ -136,32 +135,6 @@ type SweepSubject =
 			region: SweepRegion;
 			carriers: ReturnType<typeof raiderSlots>;
 	  };
-function nextBeltSite(
-	record: SystemRecord,
-	contents: SystemContents,
-	known: FieldDiscoveries,
-) {
-	return discoverableFields(record, contents).find(
-		(p) => p.kind === "belt-site" && !fieldIsKnown(known, record.index, p),
-	);
-}
-export function recordBeltSweep(
-	world: WorldState,
-	galaxy: number,
-	system: number,
-): WorldState {
-	const record = generateGalaxy(world.seed, galaxy).systems[system];
-	const known = world.galaxies[galaxy].fieldDiscoveries;
-	const site = nextBeltSite(record, generateContents(record), known);
-	if (!site) return world;
-	const fieldDiscoveries = [...known, discoveryKey(system, site.id)];
-	return {
-		...world,
-		galaxies: world.galaxies.map((g, i) =>
-			i === galaxy ? { ...g, fieldDiscoveries } : g,
-		),
-	};
-}
 function sweepSubjects(
 	record: SystemRecord,
 	contents: SystemContents,
