@@ -47,6 +47,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-goods.mjs": [
 		"scripts/probe-mining-goods.mjs",
+		"src/mining-rig.ts",
 		"src/ore-goods.ts",
 		"src/station-commerce.ts",
 		"src/station-console.ts",
@@ -117,6 +118,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-miner-cockpit.mjs": [
 		"scripts/probe-miner-cockpit.mjs",
+		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
 		"src/cockpit-eye.ts",
 		"src/cockpit-model.ts",
@@ -128,6 +130,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-drill.mjs": [
 		"scripts/probe-mining-drill.mjs",
+		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
 		"src/rock-drill.ts",
 		"src/drill-pose.ts",
@@ -140,6 +143,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-mounts.mjs": [
 		"scripts/probe-mining-mounts.mjs",
+		"src/mining-rig.ts",
 		"src/laser-modules.ts",
 		"src/mining-beam.ts",
 		"src/beam-glass.ts",
@@ -152,6 +156,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-mining-release.mjs": [
 		"scripts/probe-mining-release.mjs",
+		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
 		"src/station-commit.ts",
 		"src/refinery-desk.ts",
@@ -177,6 +182,7 @@ const OWNERS = Object.freeze({
 	"probe-mining-survey.mjs": [
 		"scripts/probe-mining-survey.mjs",
 		"src/glass-marks.ts",
+		"src/mining-rig.ts",
 		"src/rock-survey.ts",
 		"src/rock-extraction.ts",
 		"src/rock-target.ts",
@@ -396,6 +402,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-fire-groups.mjs": [
 		"scripts/probe-fire-groups.mjs",
+		"src/mining-rig.ts",
 		"src/fire-group.ts",
 	],
 	"probe-duel-hud.mjs": [

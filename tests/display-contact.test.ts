@@ -100,7 +100,7 @@ test("Navigation evaluates ETA for a selectable contact absent from the generate
 			navEtaCache: new Map(),
 			navFilter: { kinds: [], query: "" },
 			frameField: null,
-			fieldRockSets: () => [],
+			fieldDraws: [],
 			rockRef: () => null,
 			selectable: () => [contact],
 			bodyFor: (id: string) => (id === contact.id ? contact : null),

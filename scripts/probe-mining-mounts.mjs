@@ -108,7 +108,7 @@ try {
 			hit: g.miningBeam?.hit?.rockId,
 			hits: g.miningBeam?.rays.map((r) => r.hit?.rockId),
 			cut: g.miningLog.cutRockId,
-			cutOre: g.cut.oreT,
+			cutOre: g.miningRig.cut.oreT,
 			rays: g.miningRays().map((r) => ({ origin: r.origin, aim: r.aim })),
 			muzzles: g.miningMuzzlesWorld().slice(1),
 			nose: g.nose(),
