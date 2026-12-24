@@ -1,6 +1,8 @@
 /**
  * Talking to a ship and a station on the glass, on the running page
- * (`docs/specs/communications.md`). https://github.com/jcfischer/seelite/issues/1575
+ * (`docs/specs/communications.md`). A default-layout probe (#381 D11): it presses
+ * keys by name, as the shipped layout binds them.
+ * https://github.com/jcfischer/seelite/issues/1575
  */
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";

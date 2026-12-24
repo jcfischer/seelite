@@ -84,7 +84,6 @@ const IGNORE = "ignore";
 const END = "end";
 const TOPIC = "topic:";
 
-/** The last thing said, under the pilot's own words when they asked for it. */
 const lastExchange = (lines: readonly Line[]): readonly Line[] => [
 	...lines.filter((line) => line.by === "pilot").slice(-1),
 	...lines.slice(-1).filter((line) => line.by !== "pilot"),
