@@ -194,6 +194,6 @@ if (process.env.SEELITE_WRITE_BOARD_PIN) {
 const pinned: Record<string, string[]> = JSON.parse(readFileSync(PIN, "utf8"));
 
 for (const [name, run] of Object.entries(SCENARIOS))
-	test(`${name} reads as recorded before the Board left Game (node #1620)`, async () => {
+	test(`${name} reads as recorded: the ordinary offers from before the Board left Game (node #1620), the pursuit steps since node #1629`, async () => {
 		expect(await run()).toEqual(pinned[name]);
 	});

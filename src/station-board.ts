@@ -73,14 +73,24 @@ const neighbourhoodKey = ({ system, jumpRangeLy }: BoardFacts): string =>
 const pursuitLeads = (facts: BoardFacts) =>
 	leadsAt(facts.requests, facts.system.record.galaxy, stationKeyOf(facts));
 
-const pursuitKey = (
+const settledAnywhere = ({ requests }: BoardFacts): number =>
+	Object.values(requests.byId).filter((r) => r.status === "completed").length;
+
+const pursuitInputs = (
 	facts: BoardFacts,
 	leads: ReturnType<typeof leadsAt>,
-): string =>
-	JSON.stringify([
-		stationKeyOf(facts),
-		leads.map(([id, arc]) => [id, arc.current.observedAt]),
-	]);
+): readonly unknown[] => [
+	stationKeyOf(facts),
+	envelopeOf(facts).deficits,
+	facts.holdT,
+	facts.jumpRangeLy,
+	facts.relayLive,
+	settledAnywhere(facts),
+	...leads.flatMap(([id, arc]) => [id, arc.current.observedAt]),
+];
+
+const sameInputs = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+	a.length === b.length && a.every((value, i) => value === b[i]);
 
 const NO_STEPS: ArcStepOffer[] = [];
 
@@ -88,7 +98,10 @@ const NO_STEPS: ArcStepOffer[] = [];
 export class StationBoard {
 	private jobs: { key: string; offers: JobOffer[] } | null = null;
 	private neighbourhood: { key: string; found: JobDestination[] } | null = null;
-	private steps: { key: string; offers: ArcStepOffer[] } | null = null;
+	private steps: {
+		inputs: readonly unknown[];
+		offers: ArcStepOffer[];
+	} | null = null;
 	private merged: {
 		jobs: JobOffer[];
 		steps: ArcStepOffer[];
@@ -188,8 +201,8 @@ export class StationBoard {
 	private stepsAt(facts: BoardFacts): ArcStepOffer[] {
 		const leads = pursuitLeads(facts);
 		if (leads.length === 0) return NO_STEPS;
-		const key = pursuitKey(facts, leads);
-		if (this.steps?.key !== key) {
+		const inputs = pursuitInputs(facts, leads);
+		if (!this.steps || !sameInputs(this.steps.inputs, inputs)) {
 			const { world, site } = this.play(facts);
 			const { offers } = arcsOnDock(
 				facts.requests,
@@ -197,7 +210,7 @@ export class StationBoard {
 				site,
 				facts.gameTimeS,
 			);
-			this.steps = { key, offers };
+			this.steps = { inputs, offers };
 		}
 		return this.steps.offers;
 	}
