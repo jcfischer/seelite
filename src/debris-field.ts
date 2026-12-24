@@ -81,7 +81,7 @@ function satellite(contents: SystemContents) {
 	const reach = count * DEBRIS_SECTOR_KM + 250;
 	const planets = [...contents.planets].sort((a, b) => b.radiusKm - a.radiusKm);
 	for (const host of planets) {
-		if (appearanceOf({ kind: "planet", id: host.id }, contents)?.hasRings)
+		if (appearanceOf({ kind: "planet", id: host.id }, contents)!.hasRings)
 			continue;
 		const start = positionOnOrbit(host.orbit, 0);
 		for (const ratio of [3.1, 3.6, 4.2]) {
