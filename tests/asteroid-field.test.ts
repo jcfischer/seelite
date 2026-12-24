@@ -145,3 +145,9 @@ test("a fixed sector offset moves rocks and pins without changing orbital veloci
 		"|6.000000|11.000000|17.000000|",
 	);
 });
+test("a streamed rock uses its upper slot bits as well as its lower ones", () => {
+	const sample = (slot: number) => rockDepositStream(824, 24, slot)();
+	expect(sample(2 ** 32 + 49)).not.toBe(sample(49));
+	expect(sample(2 ** 32 + 49)).not.toBe(sample(2 ** 32 + 50));
+	expect(sample(2 ** 32)).not.toBe(sample(0));
+});

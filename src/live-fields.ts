@@ -8,7 +8,7 @@ import {
 } from "./asteroid-field";
 import { beltFields, beltNeighbours, beltRocks } from "./belt-field";
 import { DEBRIS_SECTOR_KM, debrisFields, debrisRocks } from "./debris-field";
-import { ringFields, ringRocks } from "./ring-field";
+import { ringDistance, ringFields, ringRocks } from "./ring-field";
 import type { SystemRecord } from "./galaxy";
 import type { SystemContents } from "./system";
 import { ROCK_DROP_KM } from "./rock-target";
@@ -63,6 +63,8 @@ export function fieldInWindow(
 				ROCK_DROP_KM + (plan.extentKm ?? FIELD_EXTENT_KM[plan.profile]) + margin
 		);
 	}
+	if (plan.ring)
+		return ringDistance(plan, pos, time) <= (mounted ? 4000 : 3600);
 	if (plan.kind === "belt-site" || plan.kind === "ring-ice")
 		return (
 			length(sub(pos, fieldCentre(plan, time))) <=

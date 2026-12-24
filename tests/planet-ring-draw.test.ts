@@ -155,3 +155,58 @@ test("the field-local sweep includes each ice body a crossing ship can touch", (
 	expect(hit.owner).toEqual(expected.map((r) => plan.id + ":rock-" + r.slot));
 	expect(hit.owner.length).toBeGreaterThanOrEqual(2);
 });
+
+test("the same batches stream far-side ice at metre precision and empty across the gap", async () => {
+	const { ringPoint } = await import("../src/ring-field");
+	const { resolveRock, rockTargetId } = await import("../src/rock-target");
+	const plan = ringFields(record, contents)[0];
+	const draw = new FieldDraw(plan, [], record);
+	const ok = await draw.install(
+		{ levels: [], material: new THREE.MeshLambertMaterial(), textures: [] },
+		"standin",
+		async () => {},
+		() => true,
+		async () => {},
+	);
+	expect(ok).toBeTrue();
+	const batches = draw.batches;
+	const render = (fraction: number, longitude: number) => {
+		const camera = ringPoint(plan, 100, fraction, longitude);
+		draw.update({
+			gameTime: 100,
+			camera,
+			pxPerRadian: 1300,
+			quality: "high",
+			shadows: true,
+		});
+		return camera;
+	};
+	const camera = render(0.45, Math.PI);
+	const rock = draw.rocks.find(
+		(r) => length(sub(rockPose(plan, r, 100).pos, camera)) < 3,
+	)!;
+	expect(rock).toBeDefined();
+	expect(draw.root.visible).toBeTrue();
+	expect(draw.root.getObjectByName("ring-horizon")).toBeDefined();
+	const idx = draw.rocks.indexOf(rock);
+	const matrix = new THREE.Matrix4();
+	batches[draw.levels[idx] === 0 ? 0 : 1].getMatrixAt(idx, matrix);
+	const relative = new THREE.Vector3()
+		.setFromMatrixPosition(matrix)
+		.applyMatrix4(draw.root.matrixWorld);
+	expect(
+		length(sub(relative, sub(rockPose(plan, rock, 100).pos, camera))),
+	).toBeLessThan(1e-5);
+	const shifted = render(0.45, Math.PI + 30 / length(plan.offsetKm!));
+	expect(draw.rocks).not.toContain(rock);
+	expect(
+		resolveRock([draw], rockTargetId(plan, rock.slot), shifted, 100)?.rock,
+	).toEqual(rock);
+	render(0.67, Math.PI);
+	expect(draw.rocks).toHaveLength(0);
+	expect(draw.perLevel).toEqual([0, 0, 0, 0]);
+	render(0.45, Math.PI);
+	expect(draw.batches[0]).toBe(batches[0]);
+	expect(draw.rocks[idx]).toEqual(rock);
+	draw.dispose();
+});

@@ -183,6 +183,7 @@ export interface FieldPlan {
 	kind: PlacementKind | "ring-ice" | "belt-site" | "debris-sector";
 	label?: string;
 	offsetKm?: Vec3;
+	ring?: { radiusKm: number; seedOffset: number; radial: Vec3 };
 	arrivalOffsetKm?: Vec3;
 	extentKm?: number;
 	hidden?: boolean;
@@ -398,7 +399,15 @@ export const rockDepositStream = (
 	fieldSlot: number,
 	rockSlot: number,
 ): (() => number) =>
-	stream(mix(mix(systemSeed, fieldSlot), rockSlot), DOMAIN.ASTEROID_DEPOSIT);
+	stream(
+		mix(
+			mix(systemSeed, fieldSlot),
+			rockSlot >= 2 ** 32
+				? mix(Math.floor(rockSlot / 2 ** 32), rockSlot)
+				: rockSlot,
+		),
+		DOMAIN.ASTEROID_DEPOSIT,
+	);
 
 export function rockSurveyRolls(
 	systemSeed: number,

@@ -1,3 +1,4 @@
+import { ringRockAt } from "./ring-field";
 /**
  * Sparse asteroid depletion and survey facts (node #967, #951 D1–D6).
  * Contents remain seed-derived. Times are seconds on the game's clock.
@@ -116,7 +117,7 @@ function catalog(seed: number, galaxy: number) {
 	const seen = new Map<number, ReturnType<typeof liveFields>>();
 	const fields = new Map<
 		FieldKey,
-		{ fingerprint: number; slots: Set<number> }
+		{ fingerprint: number; has: (slot: number) => boolean }
 	>();
 	return {
 		systemCount: systems.length,
@@ -132,11 +133,14 @@ function catalog(seed: number, galaxy: number) {
 				const plan = plans.find((p) => p.id === key.split(":")[1]);
 				if (plan) {
 					const rocks = liveRocks(record, plan);
+					const slots = new Set(rocks.map((r) => r.slot));
 					fields.set(`${s}:${plan.id}` as FieldKey, {
 						fingerprint: fnv1a(
 							rocks.map((r) => fieldFingerprintRow(s, plan, r)).join("\n"),
 						),
-						slots: new Set(rocks.map((r) => r.slot)),
+						has: (slot) =>
+							slots.has(slot) ||
+							!!(plan.ring && ringRockAt(record, plan, slot)),
 					});
 				}
 			}
@@ -168,7 +172,7 @@ export function canonicalDeposits(
 		if (!isDepositKey(key, generated.systemCount))
 			bad(`${key} is not a deposit key`);
 		const field = generated.field(key);
-		if (!field || !field.slots.has(Number(key.split(":")[2])))
+		if (!field || !field.has(Number(key.split(":")[2])))
 			bad(`${key} is not a generated rock`);
 		fingerprints[fieldOf(key)] = field.fingerprint;
 		const r = d.rows[key];
@@ -246,7 +250,7 @@ export function parseDeposits(
 			continue;
 		// Same-version additions may fill empty rock slots without moving any
 		// existing identity (#948's relabel). Only a version mismatch rebases.
-		if (!field?.slots.has(Number(key.split(":")[2])))
+		if (!field?.has(Number(key.split(":")[2])))
 			bad(`${key} is not a generated rock`);
 		out.rows[key] = row;
 	}

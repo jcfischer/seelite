@@ -1,3 +1,4 @@
+import * as ring from "../src/ring-field";
 import { expect, spyOn, test } from "bun:test";
 import { fieldCentre, rockPose, rotateByQuat } from "../src/asteroid-field";
 import * as collision from "../src/collision";
@@ -16,23 +17,10 @@ const contents = generateContents(record);
 const plan = ringFields(record, contents)[0];
 const clock = { fromTime: 0, toTime: 0 };
 
-test("the broad phase opens an ice site only inside its own extent plus the ship's reach", () => {
-	const plans = spyOn(fields, "liveFields").mockReturnValue([plan]);
-	const rocks = spyOn(fields, "liveRocks").mockReturnValue([]);
-	try {
-		const system = { record, contents } as System;
-		const visit = (x: number) => {
-			const start = add(fieldCentre(plan, 0), v3(x));
-			fieldRockSolids(system, { start, end: start, reachKm: 0.05 }, clock);
-		};
-		visit(plan.extentKm! + 0.1);
-		expect(rocks).not.toHaveBeenCalled();
-		visit(plan.extentKm! + 0.025);
-		expect(rocks).toHaveBeenCalledTimes(1);
-	} finally {
-		plans.mockRestore();
-		rocks.mockRestore();
-	}
+test("no ice is generated above the layer even at the original waypoint", () => {
+	const start = v3(0, 1, 0);
+	expect(ring.ringSweep(record, plan, start, start, 0.05)).toEqual([]);
+	expect(ring.ringSweep(record, plan, v3(1, -1), v3(20, -5), 0.05)).toEqual([]);
 });
 
 test("a co-bucket miss never requests ice geometry, but drift and inflation are in the local reach", () => {
@@ -49,7 +37,7 @@ test("a co-bucket miss never requests ice geometry, but drift and inflation are 
 		r: new Float32Array(600).fill(0.65),
 	});
 	const plans = spyOn(fields, "liveFields").mockReturnValue([plan]);
-	const rocks = spyOn(fields, "liveRocks").mockReturnValue([hit, miss]);
+	const rocks = spyOn(ring, "ringSweep").mockReturnValue([hit, miss]);
 	const pieces = spyOn(ice, "ringPieces").mockReturnValue(sample);
 	const meet = spyOn(collision, "mayMeet");
 	try {

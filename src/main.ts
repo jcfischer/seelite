@@ -4354,7 +4354,7 @@ class Game {
 		const visual = buildBodyVisual(
 			surface ? { ...body.appearance, surface } : body.appearance,
 			surfaceSphere(layer),
-			this.bodyVisualOptions(),
+			this.bodyVisualOptions(body.radiusKm),
 		);
 		visual.group.name = id;
 		this.bodyVisuals.set(id, visual);
@@ -5808,8 +5808,9 @@ class Game {
 	 *  `redrawBodyAs` builds them too, and a third option added to one call site
 	 *  and not the other is a body drawn under a different star than its
 	 *  neighbours. */
-	private bodyVisualOptions() {
+	private bodyVisualOptions(ringRadiusKm: number) {
 		return {
+			ringRadiusKm,
 			sunColor: this.world.system.contents.star.color,
 			starTint: this.world.system.contents.star.color,
 		};
@@ -5886,7 +5887,7 @@ class Game {
 				const visual = buildBodyVisual(
 					body.appearance,
 					unitSphere,
-					this.bodyVisualOptions(),
+					this.bodyVisualOptions(body.radiusKm),
 				);
 				this.bodyVisuals.set(body.id, visual);
 				mesh = visual.group;
@@ -7122,7 +7123,9 @@ class Game {
 				this.fieldDraws.some((d) => d.plan === plan)
 			)
 				continue;
-			const draw = new FieldDraw(plan, liveRocks(system.record, plan));
+			const draw = plan.ring
+				? new FieldDraw(plan, [], system.record)
+				: new FieldDraw(plan, liveRocks(system.record, plan));
 			changed = true;
 			this.nearScene.add(draw.root);
 			this.fieldDraws.push(draw);

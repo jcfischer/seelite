@@ -1,3 +1,7 @@
+import { RingStream, ringCapacity, ringRockAt } from "./ring-field";
+import { RingHorizon } from "./ring-horizon";
+import type { SystemRecord } from "./galaxy";
+import { add, sub, v3 } from "./vec3";
 /**
  * An asteroid field's drawn form (node #968): two `BatchedMesh`es and one
  * `Points` draw, the scheme #950 D3 measured on the GPU lane.
@@ -86,6 +90,10 @@ export class FieldDraw {
 	private readonly points: THREE.Points;
 	private readonly where: Int8Array;
 	private readonly ice?: RingModel;
+	private readonly stream?: RingStream;
+	private readonly horizon?: RingHorizon;
+	private origin = v3();
+	private renderRocks: readonly Rock[];
 	private near?: Batch;
 	private far?: Batch;
 	private disposed = false;
@@ -102,17 +110,40 @@ export class FieldDraw {
 
 	constructor(
 		readonly plan: FieldPlan,
-		readonly rocks: readonly Rock[],
+		public rocks: readonly Rock[],
+		private readonly ringRecord?: SystemRecord,
 	) {
+		this.renderRocks = rocks;
+		if (ringRecord) {
+			this.stream = new RingStream(ringRecord, plan);
+			this.horizon = new RingHorizon(plan);
+			this.root.add(this.horizon.points);
+			this.pointMaterial.transparent = true;
+			this.pointMaterial.onBeforeCompile = (shader) => {
+				shader.vertexShader =
+					"varying float iceAlpha;\n" +
+					shader.vertexShader.replace(
+						"#include <project_vertex>",
+						"#include <project_vertex>\n iceAlpha=1.-smoothstep(12.,16.,length(mvPosition.xyz));",
+					);
+				shader.fragmentShader =
+					"varying float iceAlpha;\n" +
+					shader.fragmentShader.replace(
+						"#include <opaque_fragment>",
+						"diffuseColor.a*=iceAlpha;\n#include <opaque_fragment>",
+					);
+			};
+		}
 		if (plan.kind === "ring-ice") {
 			this.ice = new RingModel();
 			this.pointMaterial.color.setHex(0xb6d6ed);
 		}
 		this.root.name = `asteroid-field:${plan.id}`;
-		this.levels = new Int8Array(rocks.length).fill(POINT_LEVEL);
-		this.pos = new Float32Array(rocks.length * 3);
-		this.pointPos = new Float32Array(rocks.length * 3);
-		this.where = new Int8Array(rocks.length).fill(-1);
+		const capacity = this.stream ? ringCapacity : rocks.length;
+		this.levels = new Int8Array(capacity).fill(POINT_LEVEL);
+		this.pos = new Float32Array(capacity * 3);
+		this.pointPos = new Float32Array(capacity * 3);
+		this.where = new Int8Array(capacity).fill(-1);
 		this.pointGeometry.setAttribute(
 			"position",
 			new THREE.BufferAttribute(this.pointPos, 3),
@@ -164,7 +195,7 @@ export class FieldDraw {
 					indices += levels[slot].index?.count ?? 0;
 				}
 			const mesh = new THREE.BatchedMesh(
-				this.rocks.length,
+				this.levels.length,
 				vertices,
 				indices,
 				this.ice?.material(detail === "near") ?? shapes.material,
@@ -181,7 +212,7 @@ export class FieldDraw {
 				await yieldSlice();
 				if (!live()) return undefined;
 			}
-			const instance = this.rocks.map(() => {
+			const instance = Array.from({ length: this.levels.length }, () => {
 				const id = mesh.addInstance(geometry[0][0]);
 				mesh.setVisibleAt(id, false);
 				return id;
@@ -214,20 +245,56 @@ export class FieldDraw {
 		return true;
 	}
 
+	rockAt(slot: number) {
+		if (this.ringRecord) return ringRockAt(this.ringRecord, this.plan, slot);
+	}
+
+	private streamIce(local: Vec3) {
+		if (!this.stream) return;
+		const rocks = Math.abs(local.y) > 45 ? [] : this.stream.at(local);
+		if (rocks === this.rocks) return;
+		for (let i = rocks.length; i < this.rocks.length; i++) {
+			if (this.where[i] === 0)
+				this.near!.mesh.setVisibleAt(this.near!.instance[i], false);
+			if (this.where[i] === 1)
+				this.far!.mesh.setVisibleAt(this.far!.instance[i], false);
+			this.where[i] = -1;
+		}
+		this.rocks = rocks;
+		this.levels.fill(POINT_LEVEL);
+		this.origin = v3(Math.round(local.x), 0, Math.round(local.z));
+		this.renderRocks = rocks.map((rock) => ({
+			...rock,
+			anchor: sub(rock.anchor, this.origin),
+		}));
+	}
+
 	/** Place the field for this frame; see the module docstring. */
 	update(frame: FieldFrame): void {
 		if (this.disposed) return;
-		const offset = fieldOffsetFromCamera(
-			this.plan,
-			frame.gameTime,
-			frame.camera,
+		const local = fieldCameraLocal(this.plan, frame.gameTime, frame.camera);
+		this.streamIce(local);
+		const shift = rotateByQuat(this.plan.rotation, this.origin);
+		const offset = add(
+			fieldOffsetFromCamera(this.plan, frame.gameTime, frame.camera),
+			shift,
 		);
 		if (Math.hypot(offset.x, offset.y, offset.z) > FIELD_DRAW_KM) {
 			this.root.visible = false;
 			return;
 		}
 		this.root.visible = true;
-		this.ice?.update(this.plan, frame.gameTime);
+		if (this.ice) {
+			const sunlight = this.ice.update(
+				this.plan,
+				frame.gameTime,
+				add(this.plan.offsetKm!, shift),
+			);
+			this.horizon?.update(local, this.origin, frame.pxPerRadian, sunlight);
+			this.pointMaterial.color
+				.setHex(0xb6d6ed)
+				.multiplyScalar(0.15 + 0.85 * sunlight);
+		}
 		this.root.position.set(offset.x, offset.y, offset.z);
 		const r = this.plan.rotation;
 		this.root.quaternion.set(r.x, r.y, r.z, r.w);
@@ -235,9 +302,9 @@ export class FieldDraw {
 
 		const meshes = this.meshesInstalled;
 		const np = selectFieldLevels(
-			this.rocks,
+			this.renderRocks,
 			frame.gameTime,
-			fieldCameraLocal(this.plan, frame.gameTime, frame.camera),
+			sub(local, this.origin),
 			frame.pxPerRadian,
 			frame.quality,
 			this.levels,
@@ -304,6 +371,7 @@ export class FieldDraw {
 		this.pointGeometry.dispose();
 		this.pointMaterial.dispose();
 		this.ice?.dispose();
+		this.horizon?.dispose();
 		this.root.clear();
 	}
 }

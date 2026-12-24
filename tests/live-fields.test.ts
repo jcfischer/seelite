@@ -154,3 +154,18 @@ test("specialized fields select the ice generator and lone giant instead of ordi
 	}
 	throw Error("missing site");
 });
+
+test("a ring mounts above the far-side plane before the last horizon layer enters view", async () => {
+	const { ringPoint } = await import("../src/ring-field");
+	const r = records[3];
+	const p = liveFields(r, generateContents(r)).find((q) => q.ring)!;
+	for (const mounted of [false, true]) {
+		const edge = mounted ? 4000 : 3600;
+		expect(
+			fieldInWindow(p, ringPoint(p, 0, 0.45, Math.PI, edge - 0.01), 0, mounted),
+		).toBeTrue();
+		expect(
+			fieldInWindow(p, ringPoint(p, 0, 0.45, Math.PI, edge + 0.01), 0, mounted),
+		).toBeFalse();
+	}
+});
