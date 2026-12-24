@@ -1112,9 +1112,9 @@ import {
 	sweepSources,
 } from "./system-sweep";
 import {
+	beltSweepCompletion,
 	SWEEP_IDLE,
 	SWEEP_INTERRUPTED,
-	sweepCompletion,
 	sweepPanel,
 } from "./system-sweep-view";
 import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
@@ -8892,7 +8892,10 @@ class Game {
 				index,
 			),
 		);
-		this.sweepStatus = sweepCompletion(found.length);
+		this.sweepStatus = beltSweepCompletion(
+			found,
+			this.fieldPlans.some((p) => p.kind === "belt-site"),
+		);
 		this.saveDirty();
 	}
 
@@ -8917,6 +8920,15 @@ class Game {
 			galaxyIndex: galaxy,
 			systemIndex: index,
 			visible: this.leftTab === "Sweep",
+			chartedSite: (id) => {
+				const body = this.bodyFor(id);
+				if (!body) return;
+				return {
+					id,
+					name: body.name,
+					range: range(length(sub(body.pos, this.world.ship.pos))),
+				};
+			},
 			charge: this.sweepCharge,
 			status: this.sweepStatus,
 		});

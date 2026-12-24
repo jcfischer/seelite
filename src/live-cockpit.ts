@@ -148,6 +148,7 @@ const LEFT_TABS: readonly LeftTab[] = [
 ];
 
 export interface SweepPanel {
+	site?: { id: string; name: string; range: string };
 	fitted: boolean;
 	status: string;
 	refusal: string | null;
@@ -155,10 +156,13 @@ export interface SweepPanel {
 	rows: { id: string; label: string; region: string; age: string }[];
 }
 
-/** A reading surface, deliberately without a target control or contact markup. */
 export function sweepBody(sweep: SweepPanel | undefined): string {
 	const action = sweep?.fitted
 		? `<button class="lc-station-action" type="button" data-live-sweep-action ${sweep.refusal || sweep.charging ? "disabled" : ""}>SWEEP</button>`
+		: "";
+	const site = sweep?.site;
+	const target = site
+		? `<button type="button" class="lc-station-action" data-live-nav-target="${escapeHtml(site.id)}">TARGET · ${escapeHtml(site.name)} · ${escapeHtml(site.range)}</button>`
 		: "";
 	const rows = (sweep?.rows ?? [])
 		.map(
@@ -166,7 +170,7 @@ export function sweepBody(sweep: SweepPanel | undefined): string {
 				`<li data-live-sweep-region="${escapeHtml(row.id)}"><h3>${escapeHtml(row.label)}</h3><p>${escapeHtml(row.region)}</p><small>OWN SENSORS · ${escapeHtml(row.age)}</small></li>`,
 		)
 		.join("");
-	return `<div class="lc-panel-body" data-live-sweep><div class="lc-rail"><b>REGIONS</b><span>OWN SENSORS</span><span>NO DRIVE COST</span></div><div class="lc-panel-copy">${action}<p data-live-sweep-status>${escapeHtml(sweep?.refusal ?? sweep?.status ?? "Long-Range Scanner required")}</p><p>Regions to search. Fly close to identify a contact.</p><ul class="lc-sweep-list">${rows || "<li>No saved regions in this system.</li>"}</ul></div></div>`;
+	return `<div class="lc-panel-body" data-live-sweep><div class="lc-rail"><b>REGIONS</b><span>OWN SENSORS</span><span>NO DRIVE COST</span></div><div class="lc-panel-copy">${action}<p data-live-sweep-status>${escapeHtml(sweep?.refusal ?? sweep?.status ?? "Long-Range Scanner required")}</p>${target}<p>Regions to search. Fly close to identify a contact.</p><ul class="lc-sweep-list">${rows || "<li>No saved regions in this system.</li>"}</ul></div></div>`;
 }
 
 /** What the First day tab shows (#408), all of it derived by `first-day.ts`. */
