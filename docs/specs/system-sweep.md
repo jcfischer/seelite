@@ -13,6 +13,18 @@ The Navigation SYSTEM MAP caption is currently static, and the galaxy chart
 plots systems only; rare contact visibility belongs to the shared selection
 projection used by Navigation, scope and target markers.
 
+## Belt discoveries (#1632)
+
+In a system with a generated belt, each completed sweep charts one previously
+unknown site until all sites are known. The panel names the site and offers a
+separate Target button with the current range. It uses the same contact as
+Navigation and leaves the current selection alone until the pilot presses it.
+A subsequent sweep with no sites left reports that the belt is fully charted.
+A saved reading alone cannot create a target. The charted site must still
+resolve through the current system's selectable contacts.
+
+## Operation
+
 The Long-Range Scanner has a **Sweep** tab beside Navigation on the left
 console. The tab appears only while the module is fitted. One explicit press
 starts a ten-second charge on the game clock; release, changing tabs and looking
