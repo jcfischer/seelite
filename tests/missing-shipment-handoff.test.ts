@@ -162,8 +162,10 @@ for (const order of [
 		expect(report(envelope).lines.at(-1)).toContain("closed");
 		for (const item of items) expect(give(envelope, item)).toBe(envelope);
 		const later = advanceTo(envelope.world, LATE + 86_400);
-		expect(reserveMissingShipment(later, record, roster)).toBe(later);
-		expect(later.galaxies[0].missingShipments[0]).toEqual(rowOf(envelope));
+		const rows = reserveMissingShipment(later, record, roster).galaxies[0]
+			.missingShipments;
+		expect(rows).toHaveLength(2);
+		expect(rows[0]).toEqual(rowOf(envelope));
 	});
 
 test("the report names the survivor, the port and only what was observed", () => {

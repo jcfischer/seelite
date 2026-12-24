@@ -1,6 +1,7 @@
 import { carrierKey } from "./carrier-key";
 import { type DerelictPose, deathWreckPose } from "./derelict";
 import { memoryIncidentId, openShipmentIn } from "./missing-shipment-rows";
+import { wreckGone } from "./incident-time";
 import { identifyRangeKm } from "./long-range-scanner";
 import { relayScannerFitted, relaySignal } from "./pirate-relay";
 import type { System } from "./sim";
@@ -39,7 +40,7 @@ export function missingShipmentWreck(
 ) {
 	const { galaxy, index } = system.record;
 	const row = openShipmentIn(world.galaxies[galaxy], index);
-	if (!row?.loss || at < row.binding.lossAtS) return null;
+	if (!row?.loss || at < row.binding.lossAtS || wreckGone(row, at)) return null;
 	const { lossAtS, instance, good } = row.binding;
 	const anchor = anchorFor(
 		placeBodies(system.contents, lossAtS),

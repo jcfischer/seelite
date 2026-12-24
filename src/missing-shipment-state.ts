@@ -1,4 +1,9 @@
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
+import {
+	INCIDENT_INTERVENTION_S,
+	INCIDENT_WRECK_S,
+	settledByExpiry,
+} from "./incident-time";
 import { parseIncidentMemory, type IncidentMemory } from "./incident-memory";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
@@ -29,8 +34,18 @@ export interface ShipmentObservation {
 	heardAtS?: number;
 }
 
+/** What game time has decided about an incident, whoever knows of it. Absent on
+ *  a row from before the timeline, which never expires. The cause
+ *  is the loss's own `damage`. */
+export interface IncidentTimeline {
+	intervention?: "none";
+	outcome?: "lost";
+	expiredAtS?: number;
+}
+
 export interface MissingShipmentRow {
 	memory?: IncidentMemory;
+	timeline?: IncidentTimeline;
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
 	phase: "scheduled" | "lost";
@@ -208,6 +223,35 @@ export function parseMissingShipments(
 	return rows;
 }
 
+function parseTimeline(
+	raw: unknown,
+	row: Record<string, any>,
+	lossAtS: number,
+	now: number,
+): number | undefined {
+	if (raw === undefined) return undefined;
+	const t = object(raw, ["intervention", "outcome", "expiredAtS"]);
+	const decided = t.outcome !== undefined;
+	if (decided !== (t.intervention !== undefined)) return fail();
+	if (
+		decided &&
+		(t.outcome !== "lost" ||
+			t.intervention !== "none" ||
+			row.phase !== "lost" ||
+			now < lossAtS + INCIDENT_INTERVENTION_S)
+	)
+		return fail();
+	if (
+		t.expiredAtS !== undefined &&
+		(!decided ||
+			t.expiredAtS !== lossAtS + INCIDENT_WRECK_S ||
+			t.expiredAtS > now ||
+			!row.observations.length)
+	)
+		return fail();
+	return t.expiredAtS;
+}
+
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
 	raw: unknown,
@@ -228,6 +272,7 @@ export function parseMissingShipment(
 		"claim",
 		"rescue",
 		"memory",
+		"timeline",
 	]);
 	const b = object(r.binding, [
 		"galaxy",
@@ -331,7 +376,12 @@ export function parseMissingShipment(
 		)
 			return fail();
 	}
-	const done = Object.values(items).every((i) => i.state === "handed-over");
+	const expiredAtS = parseTimeline(r.timeline, r, b.lossAtS, now);
+	const done = Object.values(items).every(
+		(i) =>
+			i.state === "handed-over" ||
+			(expiredAtS !== undefined && i.state === "wreck"),
+	);
 	if (
 		done !== (r.resolvedAtS !== undefined) ||
 		(done && !afterLoss(r.resolvedAtS))
@@ -360,7 +410,7 @@ export function restoreMissingShipmentCustody(
 					if (items[key].state === "handed-over") continue;
 					items[key].state = saved ? saved.items[key].state : "wreck";
 				}
-				return { ...row, items };
+				return settledByExpiry({ ...row, items });
 			});
 			return { ...env, missingShipments };
 		}),

@@ -233,7 +233,7 @@ describe("the regions contain the wreck and never give its position", () => {
 
 	test("the band is stable across time and reload", () => {
 		const world = hear.sweep(lost, now);
-		const later = advanceTo(world, now + 36_000);
+		const later = advanceTo(world, now + 3_600);
 		expect(lead(reload(later))!.band).toEqual(lead(world)!.band);
 		expect(wreckKm(later)).toBeCloseTo(wreckKm(world), 6);
 	});

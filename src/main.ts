@@ -94,6 +94,7 @@ import {
 	stepMissile,
 } from "./missiles";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
+import { advanceIncident } from "./incident-time";
 import {
 	investigateShipment,
 	type ShipmentInvestigationInput,
@@ -7853,6 +7854,7 @@ class Game {
 		const due = this.commerceWorld.galaxies.some(({ missingShipments }) =>
 			missingShipments.some((row) => {
 				if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+				if (advanceIncident(row, now) !== row) return true;
 				return shortagePending(row) && shortageDueAtS(row.binding) <= now;
 			}),
 		);
