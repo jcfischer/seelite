@@ -1344,7 +1344,9 @@ try {
 			last = now;
 		}, 4);
 		await new Promise((done) => setTimeout(done, 100));
-		const started = performance.now();
+		longestMs = 0;
+		last = performance.now();
+		const started = last;
 		g.updateTrafficAuthority();
 		const arrivalMs = performance.now() - started;
 		const pending = g.shipmentSelection !== null;

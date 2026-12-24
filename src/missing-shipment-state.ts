@@ -407,10 +407,12 @@ export function parseFreedShortages(
 	seed: number,
 	galaxyIndex: number,
 	now: number,
+	retained: readonly MissingShipmentRow[],
 ): FreedShortage[] {
 	if (raw === undefined) return [];
 	if (!Array.isArray(raw) || raw.length > SHIPMENT_PENDING_LIMIT)
 		return fail("freed shortages are not a short list");
+	const ids = new Set(retained.map(memoryIncidentId));
 	return raw.map((entry) => {
 		const r = object(entry, ["binding", "boundAtS"]);
 		const b = object(r.binding, BINDING_FIELDS);
@@ -425,7 +427,11 @@ export function parseFreedShortages(
 			JSON.stringify([seed, galaxyIndex, r.boundAtS, b]),
 			() => void checkFlownBinding(b, seed, galaxyIndex, r.boundAtS),
 		);
-		return structuredClone(r) as FreedShortage;
+		const owed = structuredClone(r) as FreedShortage;
+		const id = memoryIncidentId(owed);
+		if (ids.has(id)) return fail(`two incidents bound to voyage ${id}`);
+		ids.add(id);
+		return owed;
 	});
 }
 

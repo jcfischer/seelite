@@ -31,6 +31,11 @@ import {
 	type WorldState,
 } from "../src/world-state";
 import { gameMethods } from "./lib/game-methods";
+import { newCommander } from "../src/station-commerce";
+import { PLAYER_BASELINE_HULL } from "../src/hull";
+import { emptyRequests } from "../src/requests";
+import { emptyLadderRecord, emptyPending } from "../src/ladder";
+import { applyHoldEvent } from "../src/holdings";
 
 const SEED = 47;
 const galaxy = generateGalaxy(SEED, 0);
@@ -280,11 +285,10 @@ function game(commerceWorld: WorldState): { subject: any; threads: Held[] } {
 				departShipmentSystem,
 				shipmentSearch,
 				armMissingShipment,
-				countShipmentJump,
 				jumpWorldTo: (world: any, to: unknown) => {
 					world.system = { record: to };
 				},
-				applyHoldEvent: () => ({}),
+				applyHoldEvent,
 				abortWitchspace: () => ({}),
 				jumpedWitchspace: () => ({}),
 				missingShipmentThread: (
@@ -319,6 +323,15 @@ function game(commerceWorld: WorldState): { subject: any; threads: Held[] } {
 			adoptWorld(world: WorldState) {
 				this.commerceWorld = world;
 			},
+			adoptHoldings(outcome: { world: WorldState }) {
+				this.commerceWorld = outcome.world;
+			},
+			holdings: () => ({
+				commander: newCommander(PLAYER_BASELINE_HULL),
+				requests: emptyRequests(),
+				ladders: emptyLadderRecord(),
+				ladderPending: emptyPending(),
+			}),
 			ensureTrafficActors(this: any) {
 				this.trafficActors = here.actors;
 				this.arriveShipmentSystem();
@@ -327,8 +340,6 @@ function game(commerceWorld: WorldState): { subject: any; threads: Held[] } {
 	);
 	for (const name of [
 		"rebuildSystem",
-		"adoptHoldings",
-		"holdings",
 		"observeCurrentSystemRelay",
 		"clearFlightSession",
 		"clearSystemScopedState",
@@ -477,15 +488,47 @@ describe("saved counts and freed voyages are checked", () => {
 		binding: { ...binding, ...b },
 		boundAtS,
 	});
-	const parse = (raw: unknown, now = binding.completedAtS) =>
-		parseFreedShortages(raw, SEED, 0, now);
+	const parse = (
+		raw: unknown,
+		now = binding.completedAtS,
+		retained: Parameters<typeof parseFreedShortages>[4] = [],
+	) => parseFreedShortages(raw, SEED, 0, now, retained);
+	const voyages = (count: number) => {
+		const search = shipmentSearch(newWorld(SEED), here.record, here.actors)!;
+		const found = new Map<string, ReturnType<typeof freed>>();
+		for (let atS = 0; found.size < count; atS += 600) {
+			const chosen = selectMissingShipment({
+				...search,
+				searchStartAtS: atS,
+			})!;
+			const { lossPos: _lossPos, ...other } = chosen;
+			found.set(memoryIncidentId({ binding: other }), {
+				binding: other,
+				boundAtS: atS,
+			});
+		}
+		return [...found.values()];
+	};
 
 	test("a valid freed voyage loads, up to the limit", () => {
 		expect(parse(undefined)).toEqual([]);
-		const full = Array(SHIPMENT_PENDING_LIMIT).fill(freed());
-		expect(parse(full)).toEqual(full);
-		for (const raw of [{}, [...full, freed()]])
-			expect(() => parse(raw)).toThrow("not a short list");
+		const distinct = voyages(SHIPMENT_PENDING_LIMIT);
+		const now = Math.max(...distinct.map((o) => o.binding.completedAtS));
+		expect(parse(distinct, now)).toEqual(distinct);
+		for (const raw of [{}, [...distinct, freed()]])
+			expect(() => parse(raw, now)).toThrow("not a short list");
+	});
+
+	test("a voyage is owed once", () => {
+		const refused = /two incidents bound to voyage/;
+		expect(() => parse([freed(), freed()])).toThrow(refused);
+		expect(() => parse([freed()], binding.completedAtS, rows(armed))).toThrow(
+			refused,
+		);
+		const twice = structuredClone(depart(lost));
+		const owed = twice.galaxies[0].freedShortages![0]!;
+		twice.galaxies[0].freedShortages = [owed, owed];
+		expect(() => reload(twice)).toThrow(refused);
 	});
 
 	test("a freed voyage that contradicts itself is refused", () => {

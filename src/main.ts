@@ -1455,7 +1455,6 @@ import {
 	type Provenance,
 	readKnowledge,
 	armMissingShipment,
-	countShipmentJump,
 	departShipmentSystem,
 	shipmentSearch,
 	type ShipmentLossGuard,
@@ -17903,7 +17902,6 @@ class Game {
 				fuelLy: decision.plan.fuelLeftLy,
 			}),
 		);
-		this.adoptWorld(countShipmentJump(this.commerceWorld, to.galaxy));
 		this.observeCurrentSystemRelay();
 
 		// The flight session, reset to what arriving in a system is: at rest, in

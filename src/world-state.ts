@@ -3972,6 +3972,7 @@ const parseEnvelope = (
 		seed,
 		slot,
 		gameTime,
+		missingShipments,
 	);
 
 	return {
