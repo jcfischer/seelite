@@ -34,5 +34,11 @@ test("the frame loop leaves simulation unconditional and gates only render (#425
 	expect(animate).toContain("if (dt > 0 && !this.simulationHeld) {");
 	expect(animate).toContain("opening.frame(this.openingSim, dt);");
 	expect(animate).toContain("} else this.step(dt);");
-	expect(animate).toContain("if (this.sceneRenderEligible()) this.render(dt);");
+	expect(animate).toContain(
+		"const renderEligible = this.sceneRenderEligible();",
+	);
+	expect(animate).toContain("if (renderEligible) this.render(dt);");
+	expect(animate).toContain(
+		"else if (this.lastFrameRendered) this.renderLastDockedFrame(dt);",
+	);
 });

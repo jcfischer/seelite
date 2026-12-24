@@ -323,10 +323,8 @@ try {
 	);
 	await page.screenshot({ path: `${out}/06-notice-top-rung.png` });
 
-	await look("right");
-	await click("[data-live-panel=right] [data-live-launch]");
+	await click("[data-live-station-console] [data-station-launch]");
 	await page.waitForFunction(() => window.__seelite.dock.phase !== "docked");
-	await look("forward");
 	check("launching works while it shows", true);
 	check(
 		"and the notice is gone",
