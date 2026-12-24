@@ -7,7 +7,9 @@ import {
 } from "../src/carrier-key";
 import { START_GALAXY, makeSystem } from "../src/sim";
 import { generateGalaxy } from "../src/galaxy";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
 import type { PlayerLaneRequest } from "../src/launch-hold";
+import { projectParkedTrafficActor } from "../src/station-route";
 import { generateContents } from "../src/system";
 import { TrafficAuthority, type TrafficHost } from "../src/traffic-authority";
 import type { EffectiveCarrier } from "../src/world-state";
@@ -178,6 +180,26 @@ describe("entering a system", () => {
 		);
 		expect(standing(game).length).toBe(game.traffic.actors.length);
 		expect(held(game).sort()).toEqual(standing(game).sort());
+	});
+
+	test("a parked carrier always stands in a berth of its home station, so none is drawn without one", () => {
+		let parked = 0;
+		for (let index = 0; index < galaxy.systems.length; index += 8) {
+			const system = makeSystem(galaxy.systems[index], 0);
+			for (const { actor } of buildHaulerPlans(galaxy, index, (i) =>
+				generateContents(galaxy.systems[i]),
+			)) {
+				const projection = projectParkedTrafficActor({
+					actor,
+					gameTime: 0,
+					projectionSystem: system,
+				});
+				expect(projection.berthId).toBeString();
+				expect(projection.terminalStationId).toBe(actor.homeStationId);
+				parked++;
+			}
+		}
+		expect(parked).toBeGreaterThan(100);
 	});
 
 	test("reuses a system's contents until the next entry, and refuses one the galaxy lacks", () => {
