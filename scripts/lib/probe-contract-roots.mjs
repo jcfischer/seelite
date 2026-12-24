@@ -396,6 +396,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-docking-traffic.mjs": [
 		"scripts/probe-docking-traffic.mjs",
+		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/docking-computer.ts",
 		"src/docking.ts",
@@ -487,6 +488,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-inter-system-traffic.mjs": [
 		"scripts/probe-inter-system-traffic.mjs",
+		"src/traffic-authority.ts",
 		"src/inter-system-traffic.ts",
 	],
 	"probe-interdiction.mjs": [
@@ -504,6 +506,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-lane-wait.mjs": [
 		"scripts/probe-lane-wait.mjs",
+		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/docking-computer.ts",
 	],
@@ -777,6 +780,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-station-route-traffic.mjs": [
 		"scripts/probe-station-route-traffic.mjs",
+		"src/traffic-authority.ts",
 		"src/glass-marks.ts",
 		"src/station-route.ts",
 		"src/station-traffic.ts",
@@ -794,11 +798,13 @@ const OWNERS = Object.freeze({
 	],
 	"probe-traffic-continuity.mjs": [
 		"scripts/probe-traffic-continuity.mjs",
+		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/inter-system-traffic.ts",
 	],
 	"probe-traffic-engagement.mjs": [
 		"scripts/probe-traffic-engagement.mjs",
+		"src/traffic-authority.ts",
 		"src/glass-marks.ts",
 		"src/traffic-engagement.ts",
 	],

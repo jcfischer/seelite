@@ -35,6 +35,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-24",
+		text: "Fit a rescue berth and transfer a survivor out of their sealed pod to free a tonne of cargo space.",
+		node: 1445,
+	},
+	{
+		date: "2026-12-24",
 		text: "A new long-range tank carries fuel for two full-range jumps and half of a third, and unlocks at rung 5 of the exploration ladder.",
 		node: 1579,
 	},

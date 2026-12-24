@@ -2432,7 +2432,7 @@
       "count": 19
     },
     "seelite/no-comments": {
-      "count": 4000
+      "count": 3917
     },
     "seelite/no-stacked-docs": {
       "count": 17
@@ -2511,7 +2511,7 @@
       "count": 1
     },
     "seelite/no-comments": {
-      "count": 5
+      "count": 4
     }
   },
   "src/music-classical/bach-air.ts": {
@@ -5681,11 +5681,6 @@
   "tests/thrust-share.test.ts": {
     "seelite/no-comments": {
       "count": 10
-    }
-  },
-  "tests/traffic-contents-cache.test.ts": {
-    "seelite/no-comments": {
-      "count": 4
     }
   },
   "tests/traffic-continuity.test.ts": {

@@ -1,13 +1,14 @@
 import { type HullId } from "./hull";
 import {
 	boughtModule,
+	freeSlot,
+	LEGACY_MODULES,
+	type Loadout,
 	legacyModule,
 	moduleRow,
-	LEGACY_MODULES,
 	repeatableEquipment,
-	type Loadout,
-	freeSlot,
 } from "./loadout";
+
 /**
  * `hud-and-scanner.md` §8 — the station console's two screens, as data.
  *
@@ -34,36 +35,36 @@ import {
  */
 
 import {
-	PRICE_DISPLAY_STEP_CR,
-	CARGO_COMMODITIES,
-	commodityStockResponse,
-	type Commodity,
-	EQUIPMENT,
-	type Equipment,
-	type MarketRow,
-	type MarketStation,
-	type StationTypeKey,
-	UNIVERSAL_GATE_CAP,
-	UNIVERSAL_ITEMS,
-	type UniversalItem,
-	listsCommodity,
-	marketQuote,
-	marketRow,
-	QUANTITY_CAP,
-	type QuoteFn,
-	shelfQuantity,
-} from "./market";
-import type { DockPhase } from "./dock-session";
-import {
 	CAPABILITY_SERVICES,
 	type CapabilityService,
 } from "./capability-slots";
+import type { DockPhase } from "./dock-session";
+import { type GateRefusal, gateRefusal, type Rungs } from "./ladder";
+import {
+	CARGO_COMMODITIES,
+	type Commodity,
+	commodityStockResponse,
+	EQUIPMENT,
+	type Equipment,
+	listsCommodity,
+	type MarketRow,
+	type MarketStation,
+	marketQuote,
+	marketRow,
+	PRICE_DISPLAY_STEP_CR,
+	QUANTITY_CAP,
+	type QuoteFn,
+	type StationTypeKey,
+	shelfQuantity,
+	UNIVERSAL_GATE_CAP,
+	UNIVERSAL_ITEMS,
+	type UniversalItem,
+} from "./market";
 // **Type-only, and it has to stay that way.** `station-commerce.ts` imports
 // `stationEquipmentScreen` from here, so a value import back would be a cycle;
 // a type import is erased at build and cannot be one. `relief-bands.ts` and
 // `pad-bindings.ts` stand the same way, and `tests/headless.test.ts` asserts it.
 import type { CommerceRefusal } from "./station-commerce";
-import { type GateRefusal, type Rungs, gateRefusal } from "./ladder";
 
 // ---------------------------------------------------------------------------
 // §8.1 / §8.4 — what is on the glass, and when
@@ -671,6 +672,8 @@ const REFUSAL_SENTENCES: Record<
 	"commit-pending": () => COMMIT_PENDING_SENTENCE,
 	"module-slot": () => "That module does not fit the selected slot.",
 	"missiles-full": () => "The missile rack is full.",
+	"berth-occupied": () =>
+		"Rescue berth occupied: transfer the survivor before changing this fitting or hull.",
 	"core-required": () =>
 		"Replace the power plant with another; the ship needs its core plant.",
 	"cargo-full": (hold) =>

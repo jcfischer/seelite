@@ -170,7 +170,8 @@ describe("fitDeltas", () => {
 		const { h1: _, ...unarmed } = base().loadout;
 		const empty = { ...base(), loadout: unarmed };
 		for (const kind of Object.keys(MODULE_LABELS) as ModuleKind[]) {
-			const grade = kind === "long-range-tank" ? "E" : "A";
+			const grade =
+				kind === "long-range-tank" || kind === "rescue-berth" ? "E" : "A";
 			const effects = rowsFor(makeModule(kind, 1, grade), empty)
 				.map((r) => r.label)
 				.filter((l) => l !== "ACCEL" && l !== "CREDIT / RAIDER");
