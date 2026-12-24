@@ -136,6 +136,8 @@ export interface ResolvedPart {
 	readonly phaser: number;
 	readonly phaserInc: number;
 	readonly sub: number;
+	readonly open: number;
+	readonly lowCutCoef: number;
 	readonly attackS: number;
 	readonly decayS: number;
 	readonly vibratoHz: number;
@@ -162,7 +164,7 @@ export interface ResolvedPart {
  * their own parts need.
  */
 type VoiceDefaults = Required<
-	Omit<PartSpec, "voice" | "level" | "samples" | "fallback">
+	Omit<PartSpec, "voice" | "level" | "samples" | "fallback" | "duck">
 >;
 
 /** What no voice before #548's references had: off, or neutral, unless a
@@ -203,6 +205,8 @@ const BASE: VoiceDefaults = {
 	phaser: 0,
 	phaserS: 9,
 	sub: 0,
+	open: 0,
+	lowCutHz: 0,
 	width: 0.5,
 	pwmHz: 0,
 	pwmDepth: 0,
@@ -474,6 +478,11 @@ export function resolvePart(spec: PartSpec, sampleRate: number): ResolvedPart {
 		sweepOct: d.sweepS > 0 ? d.sweepOct : 0,
 		phaser: Math.max(0, Math.min(1, d.phaser)),
 		sub: Math.max(0, d.sub),
+		open: d.open,
+		lowCutCoef:
+			d.lowCutHz > 0
+				? 1 - Math.exp((-2 * Math.PI * d.lowCutHz) / sampleRate)
+				: 0,
 		phaserInc: d.phaserS > 0 ? 1 / (d.phaserS * sampleRate) : 0,
 		attackS: d.attackS,
 		decayS: d.decayS,
@@ -687,6 +696,7 @@ export class VoiceBank {
 	private readonly accent: Uint8Array;
 	/** The strings' and brass's bow weight, and where a legato note takes it. */
 	private readonly vel: Float64Array;
+	private readonly cutLow: Float64Array;
 	private readonly velTo: Float64Array;
 	/** The drone's table set per slot: 0 full, 1 thin. */
 	private readonly thin: Uint8Array;
@@ -769,6 +779,7 @@ export class VoiceBank {
 		this.slideAt = f64();
 		this.accent = new Uint8Array(cap);
 		this.vel = f64();
+		this.cutLow = new Float64Array(4 * cap);
 		this.velTo = f64();
 		this.thin = new Uint8Array(cap);
 		const partials = () => new Float64Array(cap * PARTIALS);
@@ -997,6 +1008,7 @@ export class VoiceBank {
 		const weighted = LEGATO[part.kind] === 1;
 		this.amp[i] = weighted ? part.level : vel * part.level;
 		this.vel[i] = vel;
+		this.cutLow.fill(0, 4 * i, 4 * i + 4);
 		this.velTo[i] = vel;
 		if (!taken) this.env[i] = 0;
 		this.ph1[i] = 0;
@@ -1304,8 +1316,12 @@ export class VoiceBank {
 				}
 				if (this.countOnly) continue;
 				const k = env * amp * gains.gain(owner, pIx, frame + s);
-				const l = x * k * part.panL;
-				const r = (STEREO[kind] ? this.sideR : x) * k * part.panR;
+				let l = x * k * part.panL;
+				let r = (STEREO[kind] ? this.sideR : x) * k * part.panR;
+				if (part.lowCutCoef > 0) {
+					l = this.highpass(4 * i, l, part.lowCutCoef);
+					r = this.highpass(4 * i + 2, r, part.lowCutCoef);
+				}
 				if (stereo) {
 					out[s] += l;
 					stereo.right[s] += r;
@@ -1321,6 +1337,14 @@ export class VoiceBank {
 			this.env[i] = env;
 			this.stage[i] = stage;
 		}
+	}
+
+	private highpass(at: number, x: number, coef: number): number {
+		const s = this.cutLow;
+		s[at] += coef * (x - s[at]);
+		const y = x - s[at];
+		s[at + 1] += coef * (y - s[at + 1]);
+		return y - s[at + 1];
 	}
 
 	/** One frame of voice `i`'s oscillator, before its envelope. */
@@ -1490,7 +1514,9 @@ export class VoiceBank {
 		else this.fenv[i] *= part.envDecayCoef;
 		if (this.age[i] % CUT_EVERY === 1)
 			this.g[i] = svfCoef(
-				part.cutoffHz * 2 ** (part.envAmount * this.fenv[i]) * sweep(part, at),
+				part.cutoffHz *
+					2 ** (part.envAmount * this.fenv[i] + part.open * this.vel[i]) *
+					sweep(part, at),
 				sr,
 			);
 		let outR = this.svf2(i, r, part.damp);
@@ -1761,7 +1787,9 @@ export class VoiceBank {
 		else this.fenv[i] *= part.envDecayCoef;
 		if (this.age[i] % CUT_EVERY === 1)
 			this.g[i] = ladderCoef(
-				part.cutoffHz * 2 ** (part.envAmount * this.fenv[i]) * sweep(part, at),
+				part.cutoffHz *
+					2 ** (part.envAmount * this.fenv[i] + part.open * this.vel[i]) *
+					sweep(part, at),
 				sr,
 			);
 		const out = this.ladder(i, 0, l, part);
