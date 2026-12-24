@@ -93,6 +93,34 @@ const ARC: JournalArc = {
 const arcIn = (arc: JournalArc, extra: Partial<RequestsView> = {}): string =>
 	journalBody(arcViewIn({ 'arc"id': arc }, extra));
 
+test("a pursuit's lead says nothing is here only while docked at the station it names with no step on the Board", () => {
+	const here = COURIER.requester;
+	const NOTHING =
+		"Lead from Control &lt;East&gt;, 5s old. Nothing here for this pursuit right now.";
+	const DOCK = "5s old. Dock at Port &lt;North&gt;.";
+	const line = (extra: Partial<RequestsView>) => {
+		const html = arcIn(ARC, extra);
+		return html.includes(NOTHING)
+			? "nothing here"
+			: html.includes(DOCK)
+				? "dock there"
+				: html;
+	};
+	expect(line({ docked: here, arcIdsWithStep: [] })).toBe("nothing here");
+	expect(line({ docked: here, arcIdsWithStep: ["another"] })).toBe(
+		"nothing here",
+	);
+	expect(line({ docked: here, arcIdsWithStep: ['arc"id'] })).toBe("dock there");
+	expect(line({ docked: null, arcIdsWithStep: [] })).toBe("dock there");
+	expect(
+		line({
+			docked: { ...here, galaxyIndex: here.galaxyIndex + 1 },
+			arcIdsWithStep: [],
+		}),
+	).toBe("dock there");
+	expect(line({ docked: here })).toBe("dock there");
+});
+
 test("a pursuit thread shows the lead's source, age and named destination, and offers to give it up", () => {
 	const html = arcIn(ARC);
 	expect(html).toContain('data-live-arc="arc&quot;id"');

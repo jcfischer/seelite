@@ -423,33 +423,22 @@ export interface ArcThread {
 const stepTitle = (state: RequestsState, offerId: string): string =>
 	state.byId[offerId]?.terms.title ?? offerId;
 
-type DockedBoard = Partial<Pick<RequestsView, "docked" | "arcIdsWithStep">>;
+type LeadLineView = Pick<RequestsView, "now" | "stationName"> &
+	Partial<Pick<RequestsView, "docked">>;
 
 const leadLine = (
 	arc: LiveArc,
-	now: number,
-	stationName?: (ref: JobStationRef) => string | null,
-	nothingHere = false,
+	{ now, stationName, docked = null }: LeadLineView,
+	stepOnBoard?: boolean,
 ): string | null => {
 	if (arc.current.kind !== "lead") return null;
-	const name =
-		arc.current.requesterName ?? stationName?.(arc.current.requester);
+	const { requester, requesterName, source, observedAt } = arc.current;
+	const nothingHere = stepOnBoard === false && sameStation(docked, requester);
 	const advice = nothingHere
 		? "Nothing here for this pursuit right now."
-		: `Dock at ${name ?? "the station it names"}.`;
-	return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. ${advice}`;
+		: `Dock at ${requesterName ?? stationName?.(requester) ?? "the station it names"}.`;
+	return `Lead from ${source}, ${Math.max(0, Math.floor(now - observedAt))}s old. ${advice}`;
 };
-
-const boardHasNothingFor = (
-	{ docked, arcIdsWithStep }: DockedBoard,
-	id: string,
-	arc: LiveArc,
-): boolean =>
-	arc.current.kind === "lead" &&
-	docked !== undefined &&
-	arcIdsWithStep !== undefined &&
-	sameStation(docked, arc.current.requester) &&
-	!arcIdsWithStep.includes(id);
 
 const PAUSED =
 	"Paused: its current step is cancelled. Accept the step again to wake it.";
@@ -458,18 +447,15 @@ const statusOrder = (thread: ArcThread): number =>
 	thread.status === "open" ? 0 : 1;
 
 export function arcThreads(
-	view: Pick<RequestsView, "state" | "now" | "stationName"> & DockedBoard,
+	view: Pick<RequestsView, "state"> &
+		LeadLineView &
+		Partial<Pick<RequestsView, "arcIdsWithStep">>,
 ): ArcThread[] {
 	const out: ArcThread[] = [];
 	for (const [id, arc] of Object.entries(view.state.arcsById)) {
 		if (!isLiveArc(arc)) continue;
 		const finished = arc.finishedStepOfferIds;
-		const lead = leadLine(
-			arc,
-			view.now,
-			view.stationName,
-			boardHasNothingFor(view, id, arc),
-		);
+		const lead = leadLine(arc, view, view.arcIdsWithStep?.includes(id));
 		const step = arc.current.kind === "step" ? arc.current.offerId : null;
 		out.push({
 			id,
@@ -563,7 +549,7 @@ export function trackedSubject(
 	return {
 		kind: "pursuit",
 		question: arc.question,
-		line: leadLine(arc, view.now, view.stationName) ?? PAUSED,
+		line: leadLine(arc, view) ?? PAUSED,
 	};
 }
 
