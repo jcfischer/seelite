@@ -61,14 +61,17 @@ replacing the per-PR selected gate of #891). A scheduled job runs it early in
 the morning, Zürich time, in a clean worktree at `origin/main` and on ranger's
 visual lane, so no ranger probe run shares the machine with it. It holds the
 probe lock like any suite; exit 75 with `NOT RUN` is reported as a run that did
-not happen. Each red probe is re-run alone with `npm run probe:one`. A probe
-green alone is reported as a machine flake and files nothing. A probe still red
-is run at each merge since the last green day in turn, oldest first, and the
-first merge where it goes red is the culprit; the job files a fix node on map #1
-naming the probe, the culprit merge and the log path, with autonomy that lets
-ranger build it unattended, and mails the principal one line: green, flake or
-the filed node. The job's definition lives outside this public repository, with
-the machine's other scheduled jobs.
+not happen. The reds are re-run together, two at a time; a probe green there is
+reported as a machine flake and files nothing. The probes still red are bisected
+over the merges since the last green day, and grouped by the merge that turned
+them red. The job files one fix node per culprit merge under map #460 (#1 is at
+GitHub's sub-issue limit), with autonomy `propose` and the label
+`daily-probes`, naming its probes, the merge and the log paths, unless an open
+`daily-probes` node already names that merge. It mails the principal one
+line: green, flake, the filed nodes, or NOT FINISHED with the reds so far when
+its time budget runs out. The runner is `scripts/daily-probes/run.ts`, run from
+a worktree reset to `origin/main`; its schedule, recipient and credentials live
+outside this public repository, with the machine's other scheduled jobs.
 
 A PR runs `npm run probe:smoke` (CLAUDE.md, the PR browser gate). The full selector (`probe:select`,
 `probe:pr`) still answers what a change can reach, and ranger uses it to carry a
