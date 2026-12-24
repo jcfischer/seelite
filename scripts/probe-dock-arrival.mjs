@@ -809,19 +809,25 @@ const liveConsole = await page.evaluate(async () => {
 			box?.height === innerHeight &&
 			style?.backgroundImage !== "none",
 		renderEligible: g.sceneRenderEligible(),
+		courier: g.courierDeckActive,
+		deck:
+			g.mfd.dashboard.mesh.visible &&
+			!document.getElementById("mfd-frame").hidden,
 	};
 });
 
 check(
-	"the live docked cockpit replaces forward flight glass with the station market",
+	liveConsole.courier
+		? "the Courier's docked cockpit puts the station market above its deck, which stays drawn"
+		: "the live docked cockpit replaces forward flight glass with the station market",
 	liveConsole.phase === "docked" &&
 		liveConsole.present &&
 		liveConsole.visible &&
 		liveConsole.marketRows === liveConsole.cargoRows &&
 		liveConsole.floorHidden &&
-		liveConsole.canvasCovering &&
+		(liveConsole.courier ? liveConsole.deck : liveConsole.canvasCovering) &&
 		!liveConsole.renderEligible,
-	`phase ${liveConsole.phase}, console=${liveConsole.present}/${liveConsole.visible}, rows=${liveConsole.marketRows}/${liveConsole.cargoRows}, floor hidden=${liveConsole.floorHidden}, cover=${liveConsole.canvasCovering}, render=${liveConsole.renderEligible}`,
+	`phase ${liveConsole.phase}, console=${liveConsole.present}/${liveConsole.visible}, rows=${liveConsole.marketRows}/${liveConsole.cargoRows}, floor hidden=${liveConsole.floorHidden}, courier=${liveConsole.courier}, deck=${liveConsole.deck}, cover=${liveConsole.canvasCovering}, render=${liveConsole.renderEligible}`,
 );
 
 // Commerce uses the live console, not the gallery fixture. A completed round
@@ -966,6 +972,59 @@ const heldLaunch = await page.evaluate(async (stationId) => {
 		[...document.querySelectorAll("[data-live-launch-notice]")].find(
 			(notice) => notice instanceof HTMLElement && notice.checkVisibility(),
 		)?.textContent ?? null;
+	if (g.courierDeckActive)
+		return window.__refuseLaneWhile(() => {
+			g.setHeadLook("forward");
+			g.mfd.open(null);
+			g.updateCockpit();
+			document
+				.querySelector("[data-live-station-console] [data-station-launch]")
+				?.click();
+			g.updateCockpit();
+			const fromForward = visibleNotice();
+			const firstStamp = g.playerLaneRequests.get(stationId)?.readyAt ?? null;
+			g.mfd.open("right");
+			g.updateCockpit();
+			const deckLaunch = document.querySelector(
+				'#mfd-ui [data-command="dock.launch"]',
+			);
+			const fromStarboard =
+				deckLaunch instanceof HTMLButtonElement &&
+				deckLaunch.checkVisibility() &&
+				deckLaunch.disabled &&
+				!deckLaunch.hasAttribute("data-live-launch")
+					? deckLaunch.textContent
+					: null;
+			g.mfd.open(null);
+			g.updateCockpit();
+			g.world.gameTime += 5;
+			g.launch();
+			const retryStamp = g.playerLaneRequests.get(stationId)?.readyAt ?? null;
+			g.updateCockpit();
+			const held = {
+				phase: g.dockPhase,
+				fromForward,
+				fromStarboard,
+				firstStamp,
+				retryStamp,
+			};
+			document.querySelector("[data-live-launch-cancel]")?.click();
+			g.updateCockpit();
+			g.mfd.open("right");
+			g.updateCockpit();
+			const cancelled = {
+				notice: document.querySelector("[data-live-launch-notice]") !== null,
+				launchBack:
+					document.querySelector(
+						"[data-live-station-console] [data-station-launch]",
+					) !== null &&
+					document.querySelector("#mfd-ui [data-live-launch]") !== null,
+				request: g.playerLaneRequests.get(stationId)?.movement ?? null,
+			};
+			g.mfd.open(null);
+			g.updateCockpit();
+			return { held, cancelled };
+		});
 	return window.__refuseLaneWhile(() => {
 		g.setHeadLook("right");
 		document.querySelector('[data-live-right-tab="Flight"]')?.click();
@@ -1012,12 +1071,15 @@ const heldLaunch = await page.evaluate(async (stationId) => {
 check(
 	"a launch Traffic refuses is held on every docked console, keeps its place, and cancel gives the turn back",
 	heldLaunch.held.phase === "docked" &&
-		[
-			heldLaunch.held.fromRight,
-			heldLaunch.held.fromRightDrive,
-			heldLaunch.held.fromLeft,
-			heldLaunch.held.fromForward,
-		].every((notice) => /^LAUNCH HELD — /.test(notice ?? "")) &&
+		(heldLaunch.held.fromStarboard !== undefined
+			? /^LAUNCH HELD — /.test(heldLaunch.held.fromForward ?? "") &&
+				heldLaunch.held.fromStarboard === "Launch held"
+			: [
+					heldLaunch.held.fromRight,
+					heldLaunch.held.fromRightDrive,
+					heldLaunch.held.fromLeft,
+					heldLaunch.held.fromForward,
+				].every((notice) => /^LAUNCH HELD — /.test(notice ?? ""))) &&
 		heldLaunch.held.firstStamp !== null &&
 		heldLaunch.held.retryStamp === heldLaunch.held.firstStamp &&
 		!heldLaunch.cancelled.notice &&
@@ -1035,10 +1097,16 @@ const approach = await page.evaluate(async (stationId) => {
 	// Out of the dock through the real Flight-console control, not a direct
 	// `g.launch()` call. The DOM event must reach the same requestLaunch seam a
 	// player uses, and launch should remove the forward station console at once.
-	g.setHeadLook("right");
+	const courier = g.courierDeckActive;
+	g.setHeadLook(courier ? "forward" : "right");
+	g.updateCockpit();
 	const flight = document.querySelector('[data-live-right-tab="Flight"]');
-	if (flight instanceof HTMLElement) flight.click();
-	const launch = document.querySelector("[data-live-launch]");
+	if (!courier && flight instanceof HTMLElement) flight.click();
+	const launch = document.querySelector(
+		courier
+			? "[data-live-station-console] [data-station-launch]"
+			: "[data-live-launch]",
+	);
 	// #314: the press is refused first, so it is held, and the held launch
 	// must leave by itself on the first step the lane is the player's.
 	const heldPhase = window.__refuseLaneWhile(() => {

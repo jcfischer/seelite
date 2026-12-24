@@ -107,6 +107,49 @@ const glassSays = (text, timeout = 3000) =>
 			() => false,
 		);
 
+const refusalInk = async (box) => {
+	const png = (await page.screenshot()).toString("base64");
+	return page.evaluate(
+		async ({ png, box }) => {
+			const image = new Image();
+			image.src = `data:image/png;base64,${png}`;
+			await image.decode();
+			const canvas = document.createElement("canvas");
+			canvas.width = image.width;
+			canvas.height = image.height;
+			const ctx = canvas.getContext("2d");
+			ctx.drawImage(image, 0, 0);
+			const { data, width, height } = ctx.getImageData(
+				0,
+				0,
+				canvas.width,
+				canvas.height,
+			);
+			const area = box ?? {
+				left: width * 0.25,
+				top: height * 0.55,
+				right: width * 0.75,
+				bottom: height * 0.7,
+			};
+			let count = 0;
+			const found = { left: width, top: height, right: 0, bottom: 0 };
+			for (let y = Math.floor(area.top); y < Math.ceil(area.bottom); y++)
+				for (let x = Math.floor(area.left); x < Math.ceil(area.right); x++) {
+					const i = (y * width + x) * 4;
+					const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+					if (r <= 150 || r <= 1.6 * g || r <= 1.6 * b) continue;
+					count++;
+					found.left = Math.min(found.left, x);
+					found.top = Math.min(found.top, y);
+					found.right = Math.max(found.right, x + 1);
+					found.bottom = Math.max(found.bottom, y + 1);
+				}
+			return { count, box: count ? found : null };
+		},
+		{ png, box },
+	);
+};
+
 /**
  * Wait for the eject count to pass `base`, the count the row started at, and
  * read how long after `startedAtMs` — a page clock — the last eject recorded
@@ -306,6 +349,7 @@ const arriving = await read();
 const beforeRefusals = arriving.ejects;
 await page.keyboard.down("Backspace");
 const arrivalSaid = await glassSays(law.refused.arriving);
+const arrivalInk = await refusalInk();
 await page.keyboard.up("Backspace");
 check(
 	"on the arrival's rails a press is refused on the glass",
@@ -368,12 +412,14 @@ check(
 	dockedHeld.ejects === beforeRefusals,
 	`${JSON.stringify(dockedHeld)} from ${beforeRefusals}`,
 );
-// **What the glass left is under the console, not over it.** No render means
-// no `clearRect` either, so the overlay keeps the last arrival frame — which
-// in this run carried the arrival's refusal, pressed seconds before the dock.
-// That is safe only while the console covers the whole overlay, so the probe
-// asks the page where the overlay is and what is on top of it there.
-const covered = await page.evaluate(() => {
+// **What the glass left is under the console, not over it.** The last arrival
+// frame carried the arrival's refusal, pressed seconds before the dock. The
+// full-screen console covers the whole overlay. The Courier's docked console
+// sits above its deck and covers only part of the frame, so the Courier draws
+// one last frame without the glass readouts on docking instead (node #1583).
+const covered = await page.evaluate(async () => {
+	await new Promise((done) => requestAnimationFrame(() => done()));
+	const g = window.__seelite;
 	const overlay = document.getElementById("overlay")?.getBoundingClientRect();
 	const panel = document
 		.querySelector("[data-live-station-console]")
@@ -390,13 +436,33 @@ const covered = await page.evaluate(() => {
 			.elementFromPoint(overlay.width / 2, overlay.height * f)
 			?.closest("[data-live-station-console]"),
 	);
-	return { spans, onTop: points.every((p) => p != null) };
+	return {
+		courier: g.courierDeckActive,
+		spans,
+		onTop: points.every((p) => p != null),
+		readouts: {
+			eject: g.leg.ejectRender,
+			hull: g.leg.hullAlarmRender,
+			warning: g.leg.ejectWarningRender,
+		},
+	};
 });
-check(
-	"and the overlay's last flight frame is under the docked console, which spans it",
-	covered.spans === true && covered.onTop === true,
-	JSON.stringify(covered),
-);
+if (covered.courier) {
+	const dockedInk = await refusalInk(arrivalInk.box);
+	check(
+		"and the Courier's last docked frame drops the glass readouts, so the arrival's refusal is gone from around its console",
+		covered.onTop === true &&
+			Object.values(covered.readouts).every((r) => r === null) &&
+			arrivalInk.count > 0 &&
+			dockedInk.count === 0,
+		JSON.stringify({ ...covered, arrivalInk, dockedInk }),
+	);
+} else
+	check(
+		"and the overlay's last flight frame is under the docked console, which spans it",
+		covered.spans === true && covered.onTop === true,
+		JSON.stringify(covered),
+	);
 
 // ---------------------------------------------------------------------------
 // On the rails of a launch: refused on the glass.
