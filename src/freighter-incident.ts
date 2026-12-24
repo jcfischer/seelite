@@ -156,21 +156,7 @@ export class FreighterIncident {
 		landing: ShipmentTransfer | null;
 	} {
 		const { port, now } = f;
-		let quoted: WorldState | null = null;
-		if (port)
-			for (const [galaxy, env] of f.world.galaxies.entries())
-				if (
-					env.missingShipments.some(
-						(row) => row.items.cargo.state === "held" && !row.claim,
-					)
-				)
-					quoted = quoteShipmentClaim(
-						quoted ?? f.world,
-						galaxy,
-						port,
-						now,
-						() => f.holdT,
-					);
+		const quoted = port && quotedCargo(f, port);
 		return {
 			world: quoted,
 			landing: this.handovers.nextRescue(quoted ?? f.world, port, now),
@@ -289,6 +275,27 @@ export class FreighterIncident {
 			selected: this.selections,
 		};
 	}
+}
+
+function quotedCargo(
+	{ world, now, holdT }: Clock & { holdT: number },
+	port: ShipmentPort,
+): WorldState | null {
+	let quoted: WorldState | null = null;
+	for (const [galaxy, env] of world.galaxies.entries()) {
+		const unquoted = env.missingShipments.some(
+			(row) => row.items.cargo.state === "held" && !row.claim,
+		);
+		if (unquoted)
+			quoted = quoteShipmentClaim(
+				quoted ?? world,
+				galaxy,
+				port,
+				now,
+				() => holdT,
+			);
+	}
+	return quoted;
 }
 
 const incidentDue = ({ world, now }: Clock): boolean =>

@@ -171,7 +171,6 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 				? { phase: "docked", stationId }
 				: { phase: "flying", stationId: null };
 		},
-		handoffs: () => handoffsOf(game),
 		saving: (): boolean => game.freighterIncident.saving,
 		async settled() {
 			await store.settled();

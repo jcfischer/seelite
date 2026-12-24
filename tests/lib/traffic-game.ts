@@ -1,7 +1,6 @@
 import type { CarrierKey } from "../../src/carrier-key";
 import { systemIndexOfKey } from "../../src/carrier-key";
 import * as carrierKey from "../../src/carrier-key";
-import { FreighterIncident } from "../../src/freighter-incident";
 import * as interSystem from "../../src/inter-system-traffic";
 import * as sim from "../../src/sim";
 import * as stationRoute from "../../src/station-route";
@@ -11,6 +10,7 @@ import { TrafficAuthority } from "../../src/traffic-authority";
 import * as trafficEngagement from "../../src/traffic-engagement";
 import * as vec3 from "../../src/vec3";
 import * as worldState from "../../src/world-state";
+import { idleIncident } from "../helpers/idle-incident";
 import { gameFieldValue, gameMethods } from "./game-methods";
 
 const METHODS = [
@@ -74,10 +74,7 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 		launchHold: null,
 		trafficEngagements: new Map(),
 		trafficContacts: new Map(),
-		freighterIncident: new FreighterIncident(
-			{ run: () => null, isSaving: () => false },
-			{ adopt() {}, say() {}, repaint() {} },
-		),
+		freighterIncident: idleIncident(),
 		markerLabels: { reset() {} },
 		disposeTrafficPresentation() {},
 		adoptWorld(this: { commerceWorld: unknown }, next: unknown) {

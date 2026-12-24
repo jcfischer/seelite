@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { readDeficit } from "../src/deficits";
 import { freighterCapacityT } from "../src/freighter-voyages";
-import { FreighterIncident } from "../src/freighter-incident";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { addDeficit, decayDeficit, marketStationOf } from "../src/market";
@@ -21,6 +20,7 @@ import {
 	serializeWorld,
 	type WorldState,
 } from "../src/world-state";
+import { idleIncident } from "./helpers/idle-incident";
 import { gameMethods } from "./lib/game-methods";
 
 const galaxy = generateGalaxy(47, 0);
@@ -225,10 +225,7 @@ const dockedPilot = () => {
 		trafficEngagements: new Map(),
 		trafficContacts: new Map(),
 		trafficCandidates: () => roster,
-		freighterIncident: new FreighterIncident(
-			{ run: () => null, isSaving: () => false },
-			{ adopt() {}, say() {}, repaint() {} },
-		),
+		freighterIncident: idleIncident(),
 		dock: { phase: "docked", stationId: station.id },
 		adoptWorld(world: WorldState) {
 			this.commerceWorld = world;
