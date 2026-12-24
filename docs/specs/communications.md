@@ -345,8 +345,8 @@ starts on the first topic. The list wraps, so one press of *previous* reaches
 `End the call`.
 
 **T31. Why the number keys are not used.** `1` to `8` turn the head, change the seat
-and view, anchor the drill and save a postcard. `9` and `0` open the Commander
-screen and reset the cruise dials. A reply on `1` would take the port console away
+and view, anchor the drill and save a postcard. `9` opens the Commander
+screen, and `0` is free since #1584. A reply on `1` would take the port console away
 from a pilot who is talking, or would answer when the pilot meant to look left.
 
 **T32. What the three keys share.** `I`, `O` and `P` lie side by side on the right
@@ -608,7 +608,7 @@ rest as recommended, all on 2026-12-24.
 
 - **D1. Keys. Decided 2026-12-24:** the right side of the keyboard. That gives
   previous on `I`, talk on `O` and next on `P`, shared with the `?perf` panel. The
-  cursor keys already strafe, and `L` already tunes the docking approach.
+  cursor keys already strafe, and `L` tuned the docking approach until #1584.
 - **D2. Pad.** `A` talks in flight, and d-pad up and down walk the replies while a
   list is showing. Recommended, because `A` does nothing in open flight today.
 - **D3. Mouse.** The middle button talks, and the wheel walks. Recommended, because
