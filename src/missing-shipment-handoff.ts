@@ -51,11 +51,6 @@ export interface ShipmentHandoff {
 	actions: ShipmentHandoffAction[];
 }
 
-export const shipmentIncidentId = (
-	galaxy: number,
-	b: MissingShipmentRow["binding"],
-): string => memoryIncidentId({ binding: { ...b, galaxy } });
-
 const isRequester = (row: MissingShipmentRow, port: ShipmentPort) =>
 	port.galaxy === row.binding.galaxy &&
 	port.system === row.binding.system &&
