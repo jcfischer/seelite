@@ -59,7 +59,7 @@ function gantryParts() {
 						Math.atan2(-rise, step),
 					);
 				}
-				for (const y of [130, 202])
+				for (const y of [130, 202.5])
 					add("fitting", [x + side * 16, y, center], [2, 2, step], 3);
 				add("fitting", [x + side * 20, 141, center], [7, 1.5, step], 1);
 				for (const y of [142.4, 143.3])
