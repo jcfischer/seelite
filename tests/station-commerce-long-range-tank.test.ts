@@ -86,6 +86,18 @@ describe("a ship carries at most one", () => {
 		expect(second.commander.loadout.flex?.module).toBe("fuel-tank");
 	});
 
+	test("the first is sold with an empty hold or another fitting in it", () => {
+		const carrying = {
+			...rich(),
+			recoveredFittings: [carriedModule(makeModule("fuel-tank", 1))],
+		};
+		for (const commander of [rich(), carrying])
+			expect(
+				transactAtStation(input(commander, buyInto("flex"))).commander.loadout
+					.flex?.module,
+			).toBe("long-range-tank");
+	});
+
 	test("other fittings in the hold do not hide the tank among them", () => {
 		const mixed = {
 			...rich(),
