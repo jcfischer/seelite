@@ -7,6 +7,7 @@ import {
 } from "../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { RELAY_REPAIR_S, RELAY_WRECK_S } from "../src/pirate-relay";
+import { StationBoard } from "../src/station-board";
 import { newCommander } from "../src/station-commerce";
 import { effectiveCarrier } from "../src/world-state";
 import {
@@ -26,22 +27,9 @@ import { repoPath } from "./lib/source-scan";
 
 const PIN = repoPath("tests/fixtures/station-board-pin.json");
 
-const board = () => ({
-	requestOffersCacheKey: null,
-	requestOffersCache: [],
-	arcOffersKey: null,
-	arcOffersCache: [],
-	arcMergedFrom: null,
-	arcMergedWith: null,
-	arcMerged: [],
-	arcContents: new Map(),
-	requestDestinationsKey: null,
-	requestDestinations: [],
-});
-
 const dockedGame = async (dock: BoardDock) => {
 	const game = await liveGame("actOnRequest", {
-		...board(),
+		board: new StationBoard(),
 		commerceWorld: dock.commerceWorld,
 		requests: dock.requests,
 		commander: newCommander("courier"),

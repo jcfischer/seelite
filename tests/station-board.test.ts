@@ -1,0 +1,312 @@
+import { describe, expect, test } from "bun:test";
+import { arcsOnDock } from "../src/arc-play";
+import {
+	canPostJobs,
+	type JobFamily,
+	type JobOffer,
+	SALVAGE_OFFER_WINDOW_S,
+} from "../src/jobs";
+import { RELAY_REPAIR_S, RELAY_WRECK_S } from "../src/pirate-relay";
+import { type RequestsState, requestAction } from "../src/requests";
+import { type BoardFacts, StationBoard } from "../src/station-board";
+import {
+	type BoardDock,
+	DOCKED_AT_S,
+	HOLD_T,
+	PURSUIT,
+	pursuitDock,
+	RANGE_LY,
+	relayDock,
+	relayKilledAt,
+	relayLiveAt,
+	shipLostAt,
+	stationKeyAt,
+	tradeAt,
+} from "./helpers/board-dock";
+
+const factsAt = (
+	dock: BoardDock,
+	changed: Partial<BoardFacts> = {},
+): BoardFacts => {
+	const facts = {
+		systems: dock.galaxy.systems,
+		system: dock.system,
+		station: dock.station,
+		commerceWorld: dock.commerceWorld,
+		requests: dock.requests,
+		gameTimeS: DOCKED_AT_S,
+		jumpRangeLy: RANGE_LY,
+		holdT: HOLD_T,
+		consoleRevision: 0,
+		...changed,
+	};
+	return {
+		relayLive: relayLiveAt(
+			{ ...dock, commerceWorld: facts.commerceWorld },
+			facts.gameTimeS,
+		),
+		...facts,
+	};
+};
+
+const has = (offers: JobOffer[], family: JobFamily) =>
+	offers.some((o) => o.family === family);
+
+const visit = (dock: BoardDock) => {
+	const board = new StationBoard();
+	return {
+		board,
+		read: (changed: Partial<BoardFacts> = {}) =>
+			board.read(factsAt(dock, changed)),
+	};
+};
+
+const withLead = (
+	dock: BoardDock,
+	change: (arc: any) => object,
+): RequestsState => {
+	const arc = dock.requests.arcsById[PURSUIT];
+	return {
+		...dock.requests,
+		arcsById: { [PURSUIT]: { ...arc, ...change(arc) } as typeof arc },
+	};
+};
+
+describe("when the ordinary offers are bound again", () => {
+	const dock = relayDock();
+
+	test("the clock alone rebinds nothing, and the array is the same one", () => {
+		const { read } = visit(dock);
+		const { offers } = read();
+		expect(offers.length).toBeGreaterThan(0);
+		expect(read().offers).toBe(offers);
+		expect(read({ gameTimeS: DOCKED_AT_S + 3_600 }).offers).toBe(offers);
+	});
+
+	test("a trade at this dock rebinds them, because it moves the shortage a supply order reads", () => {
+		const { read } = visit(dock);
+		expect(has(read().offers, "procurement")).toBe(false);
+		const commerceWorld = tradeAt(dock, "Food", 12);
+		const traded = read({ commerceWorld, consoleRevision: 1 });
+		expect(has(traded.offers, "procurement")).toBe(true);
+	});
+
+	test("a relay killed takes its Bounty down, and its repair posts one during the visit", () => {
+		const { read } = visit(dock);
+		const commerceWorld = relayKilledAt(dock, DOCKED_AT_S);
+		const back = DOCKED_AT_S + RELAY_WRECK_S + RELAY_REPAIR_S;
+		expect(has(read().offers, "bounty")).toBe(true);
+		const dead = read({ commerceWorld }).offers;
+		expect(has(dead, "bounty")).toBe(false);
+		expect(read({ commerceWorld, gameTimeS: back - 1 }).offers).toBe(dead);
+		expect(has(read({ commerceWorld, gameTimeS: back }).offers, "bounty")).toBe(
+			true,
+		);
+	});
+
+	test("a Salvage offer is posted while its window is open and gone when it closes, with no trade", () => {
+		const { read } = visit(dock);
+		const commerceWorld = shipLostAt(dock, DOCKED_AT_S);
+		const closes = DOCKED_AT_S + SALVAGE_OFFER_WINDOW_S;
+		expect(has(read().offers, "salvage")).toBe(false);
+		expect(has(read({ commerceWorld }).offers, "salvage")).toBe(true);
+		expect(
+			has(read({ commerceWorld, gameTimeS: closes - 1 }).offers, "salvage"),
+		).toBe(true);
+		expect(
+			has(read({ commerceWorld, gameTimeS: closes }).offers, "salvage"),
+		).toBe(false);
+	});
+
+	test("a settled job posts the requester's next episode, whichever post settled", () => {
+		const { read } = visit(dock);
+		for (const offer of read().offers) {
+			const settled = {
+				...dock.requests,
+				byId: {
+					[offer.id]: { status: "completed", settledAt: 150, terms: offer },
+				},
+			} as unknown as RequestsState;
+			const next = read({ requests: settled }).offers;
+			expect(next.some((o) => o.id === offer.id)).toBe(false);
+			expect(
+				next.find((o) => o.rowId === offer.rowId && o.family === offer.family)
+					?.episode,
+			).toBe(offer.episode + 1);
+		}
+	});
+
+	test("each station of a system posts its own offers and none delivers to itself", () => {
+		const { read } = visit(dock);
+		const stations = dock.system.contents.stations.filter(canPostJobs);
+		expect(stations.length).toBeGreaterThan(1);
+		for (const station of stations) {
+			const key = stationKeyAt({ ...dock, station });
+			const couriers = read({ station }).offers.filter(
+				(o) => o.family === "courier",
+			);
+			expect(couriers.length).toBeGreaterThan(0);
+			for (const offer of couriers) {
+				expect(offer.requester.carrierKey).toBe(key);
+				expect(offer.reportAt.carrierKey).not.toBe(key);
+			}
+		}
+	});
+
+	test("a trade reuses the neighbourhood; a different hull's range does not", () => {
+		const { read } = visit(dock);
+		const courier = (offers: JobOffer[]) =>
+			offers.find(
+				(o) => o.rowId !== "courier-local-run" && o.family === "courier",
+			);
+		const away = courier(read().offers)!;
+		expect(away.distanceLy).toBeGreaterThan(0);
+		expect(courier(read({ systems: [], consoleRevision: 1 }).offers)).toEqual(
+			away,
+		);
+		const short = read({ jumpRangeLy: 0.1, consoleRevision: 2 }).offers;
+		expect(courier(short)?.distanceLy ?? 0).toBe(0);
+	});
+});
+
+describe("a pursuit's step on the Board", () => {
+	const dock = pursuitDock(11);
+	const step = (
+		offers: JobOffer[],
+		questionByOfferId: Record<string, string>,
+	) => offers.find((o) => questionByOfferId[o.id]);
+
+	test("is posted once, after the ordinary offers, under the pursuit's question", () => {
+		const { read } = visit(dock);
+		const { offers, questionByOfferId } = read();
+		const bound = step(offers, questionByOfferId)!;
+		expect(questionByOfferId).toEqual({
+			[bound.id]: dock.requests.arcsById[PURSUIT].question,
+		});
+		expect(offers.at(-1)).toBe(bound);
+		expect(read({ gameTimeS: DOCKED_AT_S + 60 }).offers).toBe(offers);
+	});
+
+	test("replaces an ordinary offer with the same id", () => {
+		const { read } = visit(dock);
+		const filled = tradeAt(dock, "Food", -24);
+		const requests = withLead(dock, () => ({}));
+		const ordinary = read({
+			commerceWorld: filled,
+			requests: { ...requests, arcsById: {} },
+		}).offers;
+		const { offers, questionByOfferId } = read({ commerceWorld: filled });
+		const bound = step(offers, questionByOfferId)!;
+		expect(ordinary.map((o) => o.id)).toContain(bound.id);
+		expect(offers.filter((o) => o.id === bound.id)).toHaveLength(1);
+		expect(offers).toHaveLength(ordinary.length);
+	});
+
+	test("stays as it was bound when a trade during the visit fills its shortage (today's rule; #1343 does not settle it)", () => {
+		for (const openedIn of [11, 19] as const) {
+			const here = pursuitDock(openedIn);
+			const { board, read } = visit(here);
+			const first = read();
+			const bound = step(first.offers, first.questionByOfferId)!;
+			expect(bound.family).toBe("procurement");
+			const facts = {
+				commerceWorld: tradeAt(here, "Food", -24),
+				consoleRevision: 1,
+			};
+			const after = read(facts);
+			expect(after.offers).not.toBe(first.offers);
+			expect(step(after.offers, after.questionByOfferId)).toBe(bound);
+			expect(board.pressed(factsAt(here, facts), bound.id).offer).toBe(bound);
+			const fresh = new StationBoard().read(factsAt(here, facts));
+			expect(step(fresh.offers, fresh.questionByOfferId)?.id).not.toBe(
+				bound.id,
+			);
+		}
+	});
+
+	test("binds again when the lead is replaced by a newer one", () => {
+		const { read } = visit(dock);
+		const first = read();
+		const requests = withLead(dock, (arc) => ({
+			current: { ...arc.current, observedAt: 150 },
+		}));
+		const again = read({ requests });
+		expect(step(again.offers, again.questionByOfferId)).not.toBe(
+			step(first.offers, first.questionByOfferId),
+		);
+	});
+
+	test("is not posted for a dormant pursuit or at another station", () => {
+		const { read } = visit(dock);
+		expect(
+			read({ requests: withLead(dock, () => ({ status: "dormant" })) })
+				.questionByOfferId,
+		).toEqual({});
+		const station = dock.system.contents.stations.find(
+			(s) => canPostJobs(s) && s.id !== dock.station.id,
+		)!;
+		expect(read({ station }).questionByOfferId).toEqual({});
+	});
+});
+
+describe("the offer a press acts on", () => {
+	const dock = pursuitDock(11);
+
+	test("is the row the Board shows, with the pursuit it continues", () => {
+		const { board, read } = visit(dock);
+		const { offers, questionByOfferId } = read();
+		for (const offer of offers) {
+			const pressed = board.pressed(factsAt(dock), offer.id);
+			expect(pressed.offer).toBe(offer);
+			expect(pressed.arcId).toBe(
+				questionByOfferId[offer.id] ? PURSUIT : undefined,
+			);
+		}
+	});
+
+	test("is nothing for an id the Board does not post", () => {
+		expect(visit(dock).board.pressed(factsAt(dock), "no-such-offer")).toEqual({
+			offer: null,
+			arcId: undefined,
+		});
+	});
+});
+
+describe("the world a dock and a report compose a pursuit from", () => {
+	test("binds the step the Board posts, and reads each system's contents once", () => {
+		const dock = pursuitDock(11);
+		const { board, read } = visit(dock);
+		const { offers, questionByOfferId } = read();
+		const { world, site } = board.play(factsAt(dock));
+		const docked = arcsOnDock(dock.requests, world, site, DOCKED_AT_S);
+		expect(docked.offers.map(({ offer }) => offer)).toEqual(
+			offers.filter((o) => questionByOfferId[o.id]),
+		);
+		const { record } = dock.system;
+		expect(site).toEqual({ record, station: dock.station });
+		expect(world.contentsOf(record)).toBe(
+			board.play(factsAt(dock)).world.contentsOf(record),
+		);
+	});
+});
+
+test("requestAction takes the offer and the pursuit a press answers", () => {
+	const dock = pursuitDock(11);
+	const { board, read } = visit(dock);
+	const { offers, questionByOfferId } = read();
+	const id = Object.keys(questionByOfferId)[0];
+	const { offer, arcId } = board.pressed(factsAt(dock), id);
+	const taken = requestAction(dock.requests, offers, "accept", id, {
+		now: DOCKED_AT_S,
+		docked: offer!.requester,
+		cargo: {},
+		holdRoomT: HOLD_T,
+		standing: "clean",
+		equipment: [],
+		arcStepFor: arcId,
+	});
+	expect(taken.ok).toBe(true);
+	expect(taken.state.arcsById[PURSUIT]).toMatchObject({
+		current: { kind: "step", offerId: id },
+	});
+});

@@ -117,7 +117,9 @@ export const shipLostAt = (dock: BoardDock, lostAt: number): WorldState => {
 	const { record } = dock.system;
 	for (const { key } of derelictSlots(record.index, record.government)) {
 		for (let instanceOrdinal = 0; instanceOrdinal < 40; instanceOrdinal++) {
-			const world = materializeDerelict(dock.commerceWorld, 0, key, lostAt);
+			const world = structuredClone(
+				materializeDerelict(dock.commerceWorld, 0, key, lostAt),
+			);
 			world.galaxies[0].derelicts[key] = {
 				instanceOrdinal,
 				lostAt,

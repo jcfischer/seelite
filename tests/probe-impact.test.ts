@@ -391,6 +391,21 @@ describe("production contract ownership", () => {
 			expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
 		}
 	});
+	test("the station Board, moved out of Game, selects exactly the probes that read an offer off it and smoke (node #1620)", () => {
+		const selected = impact(["src/station-board.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-arcs.mjs",
+			"probe-bounty.mjs",
+			"probe-first-day.mjs",
+			"probe-hold.mjs",
+			"probe-market-shelf.mjs",
+			"probe-missing-freighter.mjs",
+			"probe-requests.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
+	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;
 		expect(selected).toContain("probe-requests.mjs");
