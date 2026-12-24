@@ -170,14 +170,16 @@ describe("when the ordinary offers are bound again", () => {
 		}
 	});
 
-	test("a trade reuses the neighbourhood; a different hull's range does not", () => {
+	test("a trade reuses the neighbourhood; a new range rebinds nothing alone and redraws it at the next console revision", () => {
 		const { read } = visit(dock);
 		const courier = (offers: JobOffer[]) =>
 			offers.find(
 				(o) => o.rowId !== "courier-local-run" && o.family === "courier",
 			);
-		const away = courier(read().offers)!;
+		const { offers } = read();
+		const away = courier(offers)!;
 		expect(away.distanceLy).toBeGreaterThan(0);
+		expect(read({ jumpRangeLy: 0.1 }).offers).toBe(offers);
 		expect(courier(read({ systems: [], consoleRevision: 1 }).offers)).toEqual(
 			away,
 		);
@@ -207,10 +209,9 @@ describe("a pursuit's step on the Board", () => {
 	test("replaces an ordinary offer with the same id", () => {
 		const { read } = visit(dock);
 		const filled = tradeAt(dock, "Food", -24);
-		const requests = withLead(dock, () => ({}));
 		const ordinary = read({
 			commerceWorld: filled,
-			requests: { ...requests, arcsById: {} },
+			requests: { ...dock.requests, arcsById: {} },
 		}).offers;
 		const { offers, questionByOfferId } = read({ commerceWorld: filled });
 		const bound = step(offers, questionByOfferId)!;
