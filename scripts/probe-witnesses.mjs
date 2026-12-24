@@ -655,44 +655,8 @@ try {
 				const wasView = g.view;
 				g.view = "cockpit";
 				if (window.__deckStatus.drawn()) {
-					const snap = () => {
-						g.render(dt);
-						return window.__deckStatus.rowsInk("notices");
-					};
-					const diff = (before, after) => {
-						const gone = before.filter(
-							(row) => !after.some((other) => other.text === row.text),
-						);
-						const moved = gone.reduce((sum, row) => sum + row.lit, 0);
-						const mean = moved
-							? {
-									r: gone.reduce((s, row) => s + row.r, 0) / moved,
-									g: gone.reduce((s, row) => s + row.g, 0) / moved,
-									b: gone.reduce((s, row) => s + row.b, 0) / moved,
-								}
-							: null;
-						return { moved, mean };
-					};
-					let settle = 0;
-					let last = snap();
-					let quiet = 0;
-					for (; settle < 12 && quiet < 2; settle++) {
-						const next = snap();
-						quiet =
-							JSON.stringify(last) === JSON.stringify(next) ? quiet + 1 : 0;
-						last = next;
-					}
-					const still = snap();
-					const jitter = diff(last, still).moved + diff(still, last).moved;
-					const kept = g.charged.left;
-					g.charged.left = 0;
-					const control = snap();
-					g.charged.left = kept;
-					const measured = diff(still, control);
-					g.render(dt);
-					const render = g.chargedRender ? { ...g.chargedRender } : null;
 					g.view = wasView;
-					return { ...measured, jitter, settle, settled: quiet >= 2, render };
+					return this.deckChargePixels();
 				}
 				const overlay =
 					g.cockpit.text.faces.get("notices")?.ctx.canvas ??
@@ -774,6 +738,47 @@ try {
 				// last frame drawn was the control's and `chargedRender` is
 				// written by the draw — reading it there returns the null the
 				// control painted and says the notice does not exist.
+				g.render(dt);
+				const render = g.chargedRender ? { ...g.chargedRender } : null;
+				g.view = wasView;
+				return { ...measured, jitter, settle, settled: quiet >= 2, render };
+			},
+			deckChargePixels() {
+				const wasView = g.view;
+				g.view = "cockpit";
+				const snap = () => {
+					g.render(dt);
+					return window.__deckStatus.rowsInk("notices");
+				};
+				const diff = (before, after) => {
+					const gone = before.filter(
+						(row) => !after.some((other) => other.text === row.text),
+					);
+					const moved = gone.reduce((sum, row) => sum + row.lit, 0);
+					const mean = moved
+						? {
+								r: gone.reduce((s, row) => s + row.r, 0) / moved,
+								g: gone.reduce((s, row) => s + row.g, 0) / moved,
+								b: gone.reduce((s, row) => s + row.b, 0) / moved,
+							}
+						: null;
+					return { moved, mean };
+				};
+				let settle = 0;
+				let last = snap();
+				let quiet = 0;
+				for (; settle < 12 && quiet < 2; settle++) {
+					const next = snap();
+					quiet = JSON.stringify(last) === JSON.stringify(next) ? quiet + 1 : 0;
+					last = next;
+				}
+				const still = snap();
+				const jitter = diff(last, still).moved + diff(still, last).moved;
+				const kept = g.charged.left;
+				g.charged.left = 0;
+				const control = snap();
+				g.charged.left = kept;
+				const measured = diff(still, control);
 				g.render(dt);
 				const render = g.chargedRender ? { ...g.chargedRender } : null;
 				g.view = wasView;

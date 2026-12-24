@@ -97,6 +97,9 @@ export async function installDeckStatusProbe(page) {
 			return !!hit && (el === hit || el.contains(hit));
 		};
 		const element = (id) => document.getElementById(id);
+		const alertRows = (source) => [
+			...document.querySelectorAll(`#mfd-alerts > [data-source="${source}"]`),
+		];
 		window.__deckStatus = {
 			drawn() {
 				const g = window.__seelite;
@@ -104,11 +107,7 @@ export async function installDeckStatusProbe(page) {
 			},
 			shown,
 			rows(source) {
-				return [
-					...document.querySelectorAll(
-						`#mfd-alerts > [data-source="${source}"]`,
-					),
-				].map((row) => ({
+				return alertRows(source).map((row) => ({
 					text: row.textContent,
 					shown: shown(row),
 					colours: [...row.querySelectorAll("span")].map((span) =>
@@ -121,13 +120,8 @@ export async function installDeckStatusProbe(page) {
 				if (source === "status")
 					return window.__seelite
 						.floorCells()
-						.map((cell) => element(FLOOR[cell.label]))
-						.filter(Boolean);
-				return [
-					...document.querySelectorAll(
-						`#mfd-alerts > [data-source="${source}"]`,
-					),
-				];
+						.map((cell) => element(FLOOR[cell.label]));
+				return alertRows(source);
 			},
 			painted(source) {
 				const g = window.__seelite;
@@ -153,9 +147,7 @@ export async function installDeckStatusProbe(page) {
 			},
 			rowsInk(source) {
 				const rows = [];
-				for (const row of document.querySelectorAll(
-					`#mfd-alerts > [data-source="${source}"]`,
-				)) {
+				for (const row of alertRows(source)) {
 					if (!shown(row)) continue;
 					const ink = { text: row.textContent, lit: 0, red: 0, green: 0 };
 					ink.r = ink.g = ink.b = 0;

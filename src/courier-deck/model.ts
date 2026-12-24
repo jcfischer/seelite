@@ -12,7 +12,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { COURIER_DECK_GLB_URL } from "../model-urls";
 import { screenMatrix, type deckPose } from "./motion";
 import { COCKPIT_MODEL_KM_PER_M } from "../cockpit-model";
-import { EMISSIVE_CEILING } from "../light-rig";
+import { fitLampsToCeiling } from "../light-rig";
 const scale = COCKPIT_MODEL_KM_PER_M * 0.4;
 /**
  * Fit the export to the cabin's lighting contract, as `adoptCockpitTemplate`
@@ -35,11 +35,7 @@ export function adoptDeck(scene: Group) {
 		)
 			lamps.add(o.material);
 	});
-	const divisor = Math.max(
-		1,
-		...[...lamps].map((m) => m.emissiveIntensity / EMISSIVE_CEILING),
-	);
-	for (const m of lamps) m.emissiveIntensity /= divisor;
+	fitLampsToCeiling(lamps);
 }
 export async function loadDeck() {
 	const { scene } = await new GLTFLoader()

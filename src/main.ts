@@ -1573,9 +1573,9 @@ const {
  * that rule, and the flown hull is `Game` state that follows the commander
  * from then on (#583 D2), so a shipyard can change it mid-session.
  */
+const ASKED_HULL = new URLSearchParams(window.location.search).get("hull");
 const isDeckFinish = (material: THREE.MeshStandardMaterial) =>
 	material.userData.deckFinish === true;
-const ASKED_HULL = new URLSearchParams(window.location.search).get("hull");
 
 /**
  * `?raider` puts a raider on every cruise leg, five seconds in (#324), and

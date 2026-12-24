@@ -88,10 +88,21 @@ try {
 		};
 		const forwardPixels = renderedResponse();
 		const deckDrawn = !!g.mfd?.dashboard.mesh.visible;
-		g.setHeadLook("right");
+		const settled = () => new Promise((done) => setTimeout(done, 700));
+		const forwardView = g.cabinCamera.quaternion.clone();
+		if (deckDrawn) {
+			g.mfd.open("right");
+			await settled();
+		} else g.setHeadLook("right");
 		const turned = read();
+		const viewTurned =
+			g.cabinCamera.quaternion.angleTo(forwardView) > 0.1 ||
+			(!deckDrawn && g.headLook === "right");
 		const turnedPixels = renderedResponse();
-		g.setHeadLook("forward");
+		if (deckDrawn) {
+			g.mfd.open(null);
+			await settled();
+		} else g.setHeadLook("forward");
 		g.setAttitude(nose, scale(up, -1));
 		const sill = read();
 		g.cabinPlanetshineMask = false;
@@ -135,6 +146,7 @@ try {
 			enclosed: power(enclosed),
 			jumped: g.world.system.record.index !== from,
 			deck: deckDrawn,
+			viewTurned,
 			arrived: power(arrived),
 		};
 	});
@@ -149,9 +161,13 @@ try {
 	);
 	check(
 		"the visible cabin responds to reflected light in both head views",
-		facts.deck && facts.forwardPixels > 100 && facts.turnedPixels > 100,
+		facts.deck &&
+			facts.viewTurned &&
+			facts.forwardPixels > 100 &&
+			facts.turnedPixels > 100,
 		JSON.stringify({
 			deck: facts.deck,
+			viewTurned: facts.viewTurned,
 			forward: facts.forwardPixels,
 			turned: facts.turnedPixels,
 		}),

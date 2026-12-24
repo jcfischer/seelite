@@ -29,7 +29,7 @@ import { levelErrorKm, reducedLevelSteps } from "./authored-levels";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { HULL_SPECS } from "./hull";
 import { runHullSlices } from "./hull-install-work";
-import { EMISSIVE_CEILING } from "./light-rig";
+import { fitLampsToCeiling } from "./light-rig";
 import type { ModelProgressListener } from "./model-progress";
 import {
 	type AfterBootHullId,
@@ -187,11 +187,7 @@ export async function createAuthoredHullBuilder(
 			for (const m of Array.isArray(o.material) ? o.material : [o.material])
 				if (m instanceof THREE.MeshStandardMaterial) materials.add(m);
 	});
-	const divisor = Math.max(
-		1,
-		...[...materials].map((m) => m.emissiveIntensity / EMISSIVE_CEILING),
-	);
-	for (const m of materials) m.emissiveIntensity /= divisor;
+	fitLampsToCeiling(materials);
 	for (const m of materials)
 		if (m.name === AUTHORED_ALLOY_MATERIAL)
 			m.roughness = Math.max(m.roughness, AUTHORED_ALLOY_ROUGHNESS);
