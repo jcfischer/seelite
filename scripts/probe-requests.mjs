@@ -1335,6 +1335,7 @@ try {
 	await installViewFraming(lostPage);
 	await lostPage.goto(gameUrl(origin, { seed: 1 }), { waitUntil: "load" });
 	await bootedGame(lostPage);
+	await lostPage.waitForFunction(() => !window.__seelite.shipmentSelection);
 	await marketInService(lostPage);
 	const binding = await lostPage.evaluate(async () => {
 		const g = window.__seelite;

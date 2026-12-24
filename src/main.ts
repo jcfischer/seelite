@@ -84,6 +84,7 @@ import {
 	stepMissile,
 } from "./missiles";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
+import { missingShipmentThread } from "./missing-shipment-thread";
 import {
 	investigateShipment,
 	type ShipmentInvestigationInput,
@@ -1403,7 +1404,9 @@ import {
 	observeSystemRelay,
 	type Provenance,
 	readKnowledge,
-	reserveMissingShipment,
+	armMissingShipment,
+	departShipmentSystem,
+	shipmentSearch,
 	type ShipmentLossGuard,
 	setDepositRow,
 	shortageDueAtS,
@@ -3100,11 +3103,6 @@ class Game {
 	 * make the cost of a frame a fact the game could not see.
 	 */
 	private navFilter: NavFilter = { kinds: [], query: "" };
-	/** Per-row arrival estimates, refreshed on `ETA_INTERVAL_S`. */
-	private readonly navEtaCache = new Map<string, number | null>();
-	private navEtaAt = Number.NEGATIVE_INFINITY;
-	/** Last rendered Navigation order; tiny range changes do not reshuffle it. */
-	private navOrder: string[] = [];
 	/** The Galaxy Map tab's chart, while that tab is open. */
 	private chart: GalaxyChart | null = null;
 	/** Which mount request is current; see `setChartHost`. */
@@ -3494,9 +3492,6 @@ class Game {
 		contact: DisplayContact;
 	}[] = [];
 	private fleetAnchored = false;
-	/** The speed law's masses, rebuilt once per clock value. See `masses()`. */
-	private massesCache: Mass[] | null = null;
-	private massesAt = Number.NaN;
 	/** The overlay the markers are drawn on: a 2D canvas over the WebGL one. */
 	private overlay!: HTMLCanvasElement;
 	private overlayCtx!: CanvasRenderingContext2D;
@@ -3512,9 +3507,6 @@ class Game {
 	private readonly legacyHud = new URLSearchParams(window.location.search).has(
 		"legacy-hud",
 	);
-	/** The last time-to-target estimate, and the clock value it was made at. */
-	private etaCache: number | null = null;
-	private etaAt = Number.NEGATIVE_INFINITY;
 	/** Text geometry from the current glass pass, exposed so the visual probe can
 	 * compare the rendered glyphs with the renderer's own placement contract. */
 	readonly cockpitPrompt = new TextRaster();
@@ -5074,7 +5066,7 @@ class Game {
 				// earlier in this interval and then never touched again. Cheaper
 				// to drop the whole map on a filter change — which is a keystroke,
 				// not a frame — than to key every entry by its tick.
-				this.navEtaCache.clear();
+				this.leg.navEtaCache.clear();
 				this.updateCockpit();
 			},
 			onSelectTarget: (id) => {
@@ -7627,12 +7619,14 @@ class Game {
 
 	private advanceShipmentClock() {
 		const now = this.world.gameTime;
-		const due = this.commerceWorld.galaxies.some(({ missingShipments }) =>
-			missingShipments.some((row) => {
-				if (row.phase === "scheduled") return row.binding.lossAtS <= now;
-				if (advanceIncident(row, now) !== row) return true;
-				return shortagePending(row) && shortageDueAtS(row.binding) <= now;
-			}),
+		const due = this.commerceWorld.galaxies.some(
+			({ missingShipments, freedShortages }) =>
+				freedShortages?.some((o) => shortageDueAtS(o.binding) <= now) ||
+				missingShipments.some((row) => {
+					if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+					if (advanceIncident(row, now) !== row) return true;
+					return shortagePending(row) && shortageDueAtS(row.binding) <= now;
+				}),
 		);
 		if (due) this.adoptWorld(this.worldAtClock());
 	}
@@ -7824,18 +7818,37 @@ class Game {
 		return leads;
 	}
 
+	shipmentSelection: ReturnType<typeof missingShipmentThread> | null = null;
+
+	private arriveShipmentSystem() {
+		this.shipmentSelection?.close();
+		this.shipmentSelection = null;
+		const record = this.world.system.record;
+		this.adoptWorld(
+			departShipmentSystem(this.worldAtClock(), record.galaxy, record.index),
+		);
+		const search = shipmentSearch(
+			this.commerceWorld,
+			record,
+			this.trafficActors,
+		);
+		if (!search) return;
+		const selection = missingShipmentThread(search);
+		this.shipmentSelection = selection;
+		void selection.found.then((shipment) => {
+			if (this.shipmentSelection !== selection) return;
+			this.shipmentSelection = null;
+			if (this.world.system.record !== record) return;
+			this.adoptWorld(
+				armMissingShipment(this.worldAtClock(), search, shipment),
+			);
+		});
+	}
+
 	private ensureTrafficActors() {
 		if (this.trafficSystemIndex === this.world.system.record.index) return;
 		this.clearTrafficPresentation();
-		this.traffic.enter((homes) =>
-			this.adoptWorld(
-				reserveMissingShipment(
-					this.worldAtClock(),
-					this.world.system.record,
-					homes,
-				),
-			),
-		);
+		this.traffic.enter(() => this.arriveShipmentSystem());
 	}
 
 	/** Advance generated Traffic authority at the simulation boundary. */
@@ -10598,9 +10611,9 @@ class Game {
 
 	/** Refresh the shared target estimate at the resolution either HUD can show. */
 	private updateEtaEstimate() {
-		if (this.world.gameTime - this.etaAt < ETA_INTERVAL_S) return;
-		this.etaCache = this.timeToTarget();
-		this.etaAt = this.world.gameTime;
+		if (this.world.gameTime - this.leg.etaAt < ETA_INTERVAL_S) return;
+		this.leg.etaCache = this.timeToTarget();
+		this.leg.etaAt = this.world.gameTime;
 	}
 
 	private displayTargetKm(target: Body | null, centreKm: number): number {
@@ -10630,7 +10643,8 @@ class Game {
 		const targetText = target
 			? `${drawn}  ${range(instrumentKm)}`
 			: "NO TARGET";
-		const eta = this.etaCache === null ? "CALC" : duration(this.etaCache);
+		const eta =
+			this.leg.etaCache === null ? "CALC" : duration(this.leg.etaCache);
 		// REL rides this instrument and not only the left console, which is
 		// hidden unless the pilot turns their head (`hud-and-scanner.md` §3).
 		// **It does add repaints**: it moves with the ship's *or* the target's
@@ -12177,8 +12191,8 @@ class Game {
 		// `f(seed, gameTime)` (#6 §7.3), so two calls at the same `gameTime` are
 		// asking about the same world and the second is pure allocation. Both
 		// callers — the cruise step and the ETA integrator — run inside one frame.
-		if (this.massesAt !== this.world.gameTime || !this.massesCache) {
-			this.massesCache = this.world.system.bodies
+		if (this.leg.massesAt !== this.world.gameTime || !this.leg.massesCache) {
+			this.leg.massesCache = this.world.system.bodies
 				.filter((b) => b.kind === "star" || b.kind === "planet")
 				.map((b) => ({
 					id: b.id,
@@ -12188,9 +12202,9 @@ class Game {
 					vel: bodyVelocity(this.world.system, b.id, this.world.gameTime),
 					accelerationBoundKms2: bodyAccelerationBound(this.world.system, b.id),
 				}));
-			this.massesAt = this.world.gameTime;
+			this.leg.massesAt = this.world.gameTime;
 		}
-		return this.massesCache;
+		return this.leg.massesCache;
 	}
 
 	private selectable(): Body[] {
@@ -13978,7 +13992,7 @@ class Game {
 	 * player ever has, and the probe flying that leg reports a well-formed
 	 * number about the wrong start.
 	 *
-	 * The caches are in the list for a sharper reason than tidiness. They are
+	 * The leg's caches go with it for a sharper reason than tidiness. They are
 	 * stamped with the clock, and this is the only operation in the game that
 	 * moves the clock backwards — a value stamped at t=900 and read at t=0 is
 	 * being asked something a forward-only game never asks it.
@@ -13990,7 +14004,7 @@ class Game {
 	 * Two kinds, and they are here together because they have one lifetime.
 	 * **Per-station protocol state**: a grant is a berth reservation (#147), and
 	 * there is no berth in the new system to honour one at. **Caches**: every one
-	 * below is keyed on a body set or on a clock that has just changed under it.
+	 * below is keyed on ids the new system uses again.
 	 *
 	 * Extracted from `performJump` in sage round 4 — that method had grown to
 	 * hold world movement, renderer rebuild, protocol teardown and cache
@@ -14003,14 +14017,6 @@ class Game {
 		this.interiors.clear();
 		this.stationConsoleCache = null;
 		this.stationConsoleCacheKey = null;
-		this.massesCache = null;
-		this.massesAt = Number.NaN;
-		this.etaCache = null;
-		this.etaAt = Number.NEGATIVE_INFINITY;
-		this.navEtaCache.clear();
-		this.navEtaAt = Number.NEGATIVE_INFINITY;
-		this.navOrder = [];
-		this.leg.selectableCache = null;
 		// #43: the relay is the system's; its plan and its hull go with the system.
 		this.relayPlanSystem = -1;
 		this.relayPlanCache = null;
@@ -14037,9 +14043,8 @@ class Game {
 	 * What is deliberately **not** here is what the two do differently:
 	 * a reset refills the drive charge and clears the jump charge, because a
 	 * boot has both; a jump refills neither, since §7 refills the drive on
-	 * docking and a jump is not a dock. Caches and per-station protocol state
-	 * stay at their call sites for the same reason — a jump has a system's worth
-	 * to drop and a reset has a clock rewind's worth.
+	 * docking and a jump is not a dock. Per-station protocol state stays in
+	 * `clearSystemScopedState`, because only a change of system drops it.
 	 */
 	private clearFlightSession() {
 		this.missileCombat.reset();
@@ -14168,15 +14173,6 @@ class Game {
 		// mutation as its own class for exactly this reason.
 		this.faceTheStar();
 		this.keys.clearAll();
-		this.navEtaCache.clear();
-		this.navOrder = [];
-
-		this.massesCache = null;
-		this.massesAt = Number.NaN;
-		this.etaCache = null;
-		this.etaAt = Number.NEGATIVE_INFINITY;
-		this.navEtaAt = Number.NEGATIVE_INFINITY;
-		this.leg.selectableCache = null;
 	}
 
 	// ---- §8's jump (#187) ---------------------------------------------------
@@ -19288,7 +19284,8 @@ class Game {
 			const cells = this.floorCells();
 			const scan = this.scanReadout(target);
 			const cue = courseCue(this.courseCueState());
-			const eta = this.etaCache === null ? "CALC" : duration(this.etaCache);
+			const eta =
+				this.leg.etaCache === null ? "CALC" : duration(this.leg.etaCache);
 			const director =
 				this.mfd!.title === "Target" ? this.directorState() : null;
 			const berth =
@@ -21353,10 +21350,10 @@ class Game {
 		// and the estimate is an integration, and re-integrating a dozen legs
 		// sixty times a second to redraw the same rounded minutes is the cost
 		// this cache exists to refuse.
-		const stale = this.world.gameTime - this.navEtaAt >= ETA_INTERVAL_S;
+		const stale = this.world.gameTime - this.leg.navEtaAt >= ETA_INTERVAL_S;
 		if (stale) {
-			this.navEtaCache.clear();
-			this.navEtaAt = this.world.gameTime;
+			this.leg.navEtaCache.clear();
+			this.leg.navEtaAt = this.world.gameTime;
 		}
 		const rows = projectNavTargets(
 			this.world.ship.pos,
@@ -21364,14 +21361,14 @@ class Game {
 			this.targetId,
 			{
 				filter: this.navFilter,
-				previousOrder: this.navOrder,
+				previousOrder: this.leg.navOrder,
 				etaFor: ({ id }) => {
 					if (isRockTargetId(id)) return null;
-					const cached = this.navEtaCache.get(id);
+					const cached = this.leg.navEtaCache.get(id);
 					if (cached !== undefined) return cached;
 					const body = this.bodyFor(id);
 					const eta = body ? this.timeToBody(body) : null;
-					this.navEtaCache.set(id, eta);
+					this.leg.navEtaCache.set(id, eta);
 					return eta;
 				},
 			},
@@ -21380,7 +21377,7 @@ class Game {
 			rows.sort(
 				(a, b) => a.distanceKm - b.distanceKm || a.id.localeCompare(b.id),
 			);
-		this.navOrder = rows.map(({ id }) => id);
+		this.leg.navOrder = rows.map(({ id }) => id);
 		return rows;
 	}
 
@@ -21455,7 +21452,7 @@ class Game {
 		// text really did change.
 		const target = this.targetBody();
 		const targetKm = target ? length(sub(target.pos, ship.pos)) : null;
-		const eta = this.etaCache;
+		const eta = this.leg.etaCache;
 		const p = this.cruiseParams;
 		const state =
 			this.leg.spoolLeftS > 0

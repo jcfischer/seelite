@@ -3,6 +3,7 @@ import { beginScanHold } from "./carrier-scan";
 import type { ScoopNotice } from "./cargo-notice";
 import type { ChargeNotice } from "./charge-notice";
 import { type ChaseOrbit, ORBIT_ASTERN } from "./chase-orbit";
+import type { Mass } from "./cruise";
 import type { CruiseGuidanceState } from "./cruise-guidance";
 import type { DesignationScan, ScanStandoff } from "./display-contact";
 import type { DockPhase } from "./dock-session";
@@ -77,6 +78,13 @@ export interface FlightLeg {
 	canisters: Canister[];
 	selectableCache: Body[] | null;
 	selectableDiscoveries: readonly string[] | null;
+	massesCache: Mass[] | null;
+	massesAt: number;
+	etaCache: number | null;
+	etaAt: number;
+	navEtaCache: Map<string, number | null>;
+	navEtaAt: number;
+	navOrder: string[];
 	scoop: ScoopNotice;
 	scoopRender: { text: string; alpha: number; accepted: boolean } | null;
 	charged: ChargeNotice;
@@ -128,6 +136,13 @@ export const newFlightLeg = (): FlightLeg => ({
 	canisters: [],
 	selectableCache: null,
 	selectableDiscoveries: null,
+	massesCache: null,
+	massesAt: Number.NaN,
+	etaCache: null,
+	etaAt: Number.NEGATIVE_INFINITY,
+	navEtaCache: new Map(),
+	navEtaAt: Number.NEGATIVE_INFINITY,
+	navOrder: [],
 	scoop: { text: "", left: 0, accepted: true, canisterId: null },
 	scoopRender: null,
 	charged: { text: "", left: 0 },
