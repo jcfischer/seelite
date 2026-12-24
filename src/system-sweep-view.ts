@@ -1,17 +1,18 @@
 /** Read-only cockpit projection of dated system sensor provenance. */
+import { BELT_FIELD_IDS } from "./belt-field";
 import { targetAgeLabel } from "./display-contact";
 import { generateGalaxy } from "./galaxy";
-import { generateContents, placeBodies } from "./system";
 import type { SweepPanel } from "./live-cockpit";
 import { bandFrom } from "./missing-shipment-clues";
+import { generateContents, placeBodies } from "./system";
 import {
 	SWEEP_CHARGE_S,
 	SWEEP_STALE_S,
-	sweepRemainingS,
-	sweepRefusal,
-	type SweepReading,
-	type SweepContext,
 	type SweepCharge,
+	type SweepContext,
+	type SweepReading,
+	sweepRefusal,
+	sweepRemainingS,
 } from "./system-sweep";
 
 export const SWEEP_KIND_LABEL: Record<SweepReading["kind"], string> = {
@@ -24,7 +25,11 @@ export const SWEEP_KIND_LABEL: Record<SweepReading["kind"], string> = {
 /** A pressure row names its strength in words and never in digits (node #769).
  * A row from a save older than strengths says so rather than guessing. */
 export const PRESSURE_UNRECORDED = "Raider pressure · strength not recorded";
+const beltRow = (row: SweepReading) =>
+	row.kind === "field" &&
+	BELT_FIELD_IDS.some((id) => row.id.endsWith(":" + id));
 export function sweepRowLabel(row: SweepReading): string {
+	if (beltRow(row)) return "Belt site charted";
 	if (row.kind !== "pressure") return SWEEP_KIND_LABEL[row.kind];
 	if (!row.strength) return PRESSURE_UNRECORDED;
 	return `${row.strength[0].toUpperCase()}${row.strength.slice(1)} raider pressure`;
@@ -47,6 +52,7 @@ export function sweepRegionLabel(row: SweepReading, worldSeed: number): string {
 	const record = generateGalaxy(worldSeed, row.galaxyIndex).systems[
 		row.systemIndex
 	];
+	if (beltRow(row)) return record.name + " · See Navigation";
 	if (row.region.kind === "system-space")
 		return `${record.name} · unsettled system space`;
 	if (row.region.kind === "cruise-lanes")

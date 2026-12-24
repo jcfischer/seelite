@@ -1,18 +1,24 @@
 /** System-scale sensor provenance (node #482). No knowledge writer, position,
  * contact or target is exposed by this module. */
 import { carrierKey } from "./carrier-key";
-import { FIELD_SLOT, fieldId, systemFields } from "./asteroid-field";
 import { derelictSlots } from "./derelict-slots";
-import { type SystemRecord, generateGalaxy } from "./galaxy";
-import { beaconArea, type BeaconArea } from "./missing-shipment-clues";
+import {
+	discoverableFields,
+	discoverableId,
+	discoveryKey,
+	type FieldDiscoveries,
+	fieldIsKnown,
+} from "./field-discovery";
+import { generateGalaxy, type SystemRecord } from "./galaxy";
+import { type BeaconArea, beaconArea } from "./missing-shipment-clues";
 import { relayActive } from "./pirate-relay";
 import { raiderLegMeetChance, raiderSlots } from "./raider-slots";
 import { relayPlan, relaySlot } from "./relay-slot"; // glossary-ignore: slot
-import { type SystemContents, generateContents, placeBodies } from "./system";
+import { generateContents, placeBodies, type SystemContents } from "./system";
 import {
+	DEATH_WRECK_ID,
 	effectiveCarrier,
 	effectiveDerelict,
-	DEATH_WRECK_ID,
 	type WorldState,
 } from "./world-state";
 
@@ -130,13 +136,41 @@ type SweepSubject =
 			region: SweepRegion;
 			carriers: ReturnType<typeof raiderSlots>;
 	  };
+function nextBeltSite(
+	record: SystemRecord,
+	contents: SystemContents,
+	known: FieldDiscoveries,
+) {
+	return discoverableFields(record, contents).find(
+		(p) => p.kind === "belt-site" && !fieldIsKnown(known, record.index, p),
+	);
+}
+export function recordBeltSweep(
+	world: WorldState,
+	galaxy: number,
+	system: number,
+): WorldState {
+	const record = generateGalaxy(world.seed, galaxy).systems[system];
+	const known = world.galaxies[galaxy].fieldDiscoveries;
+	const site = nextBeltSite(record, generateContents(record), known);
+	if (!site) return world;
+	const fieldDiscoveries = [...known, discoveryKey(system, site.id)];
+	return {
+		...world,
+		galaxies: world.galaxies.map((g, i) =>
+			i === galaxy ? { ...g, fieldDiscoveries } : g,
+		),
+	};
+}
 function sweepSubjects(
 	record: SystemRecord,
 	contents: SystemContents,
+	known: FieldDiscoveries = [],
 ): SweepSubject[] {
 	const subjects: SweepSubject[] = [];
-	for (const field of systemFields(record, contents))
-		if (field.profile === "rare")
+	const next = nextBeltSite(record, contents, known);
+	for (const field of discoverableFields(record, contents))
+		if (field.kind !== "belt-site" || field === next)
 			subjects.push({
 				kind: "field",
 				subject: field.id,
@@ -197,7 +231,7 @@ export function sweepSources(
 	const env = world.galaxies[galaxyIndex];
 	const now = world.gameTime;
 	const readings: SweepReading[] = [];
-	for (const s of sweepSubjects(record, contents)) {
+	for (const s of sweepSubjects(record, contents, env.fieldDiscoveries)) {
 		const live =
 			s.kind === "field"
 				? 1
@@ -325,8 +359,7 @@ export function parseSweepReadings(
 			"save: invalid system sweep provenance, region, identity or clock",
 		);
 	};
-	// Stryker disable next-line ConditionalExpression,EqualityOperator: ids are unique and a system has eight subjects, so a longer ledger is refused row by row
-	if (!Array.isArray(value) || value.length > 8 * 256 * 8) return fail();
+	if (!Array.isArray(value) || value.length > 8 * 256 * 9) return fail();
 	const seen = new Set<string>();
 	const galaxies = new Map<number, ReturnType<typeof generateGalaxy>>();
 	return value.map((v) => {
@@ -369,7 +402,7 @@ export function parseSweepReadings(
 		);
 		const generated =
 			r.kind === "field"
-				? subject === fieldId(FIELD_SLOT.rare)
+				? discoverableId(subject)
 				: sweepSubjects(record, contents).find(
 						(s) => s.kind === r.kind && s.subject === subject,
 					);

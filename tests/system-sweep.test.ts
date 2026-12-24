@@ -544,11 +544,13 @@ describe("node #769 raider pressure strength and cruise lanes", () => {
 		(version) => {
 			const world = { ...newWorld(56), gameTime: 48 * 3600 };
 			const current = sweepSources(world, 0, 14);
-			const legacy = current.map(({ strength: _, ...r }) =>
-				r.kind === "pressure"
-					? { ...r, region: { kind: "system-space" as const } }
-					: r,
-			);
+			const legacy = current
+				.filter((r) => r.kind !== "field")
+				.map(({ strength: _, ...r }) =>
+					r.kind === "pressure"
+						? { ...r, region: { kind: "system-space" as const } }
+						: r,
+				);
 			const commander = newCommanderRecord("courier");
 			const saved = serializeSave({ world, commander });
 			const { integrity: _i, ...body } = JSON.parse(JSON.stringify(saved));
