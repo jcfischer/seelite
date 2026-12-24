@@ -5,7 +5,12 @@ import { dragInput } from "../src/courier-deck/hands";
 import { pages, pageSize, step } from "../src/courier-deck/layout";
 import { adoptDeck, Dashboard } from "../src/courier-deck/model";
 import { EMISSIVE_CEILING } from "../src/light-rig";
-import { deckPose, pan, screenMatrix } from "../src/courier-deck/motion";
+import {
+	DeckMotion,
+	deckPose,
+	pan,
+	screenMatrix,
+} from "../src/courier-deck/motion";
 import { Radar, type RadarData } from "../src/courier-deck/radar";
 import { statusRows } from "../src/courier-deck/status";
 
@@ -369,4 +374,15 @@ test("the adopted deck casts shadow everywhere and keeps its lamps inside the em
 		lamp("C2 lamp • saffron").emissiveIntensity /
 			lamp("C2 lamp • cyan").emissiveIntensity,
 	).toBeCloseTo(before, 6);
+});
+
+test("a newly fitted or resized deck needs a projection even without a pan", () => {
+	const motion = new DeckMotion();
+	for (const aspect of [1.6, 1.2]) {
+		const forward = deckPose(null, 60, aspect);
+		motion.aim(forward, true);
+		expect(motion.needsProjection).toBe(true);
+		expect(motion.step()).toBe(forward);
+		expect(motion.needsProjection).toBe(false);
+	}
 });
