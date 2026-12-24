@@ -1,34 +1,53 @@
-import type { CommsBlock } from "../comms-control";
-import type { TalkControls } from "../comms-block";
+import type { RadioScreen } from "../comms-control";
 import { escapeHtml } from "../escape-html";
-import { GLASS_WORDS } from "../pilot-lines";
+import { RADIO_WORDS } from "../pilot-lines";
 import { range } from "../units";
+
+/** The controls as the device in use names them. */
+export interface TalkControls {
+	readonly talk: string;
+	readonly next: string;
+	readonly previous: string;
+}
 
 /** What the forward right screen shows while somebody is on the radio. */
 export interface RadioReading {
-	readonly block: CommsBlock;
+	readonly screen: RadioScreen;
 	readonly keys: TalkControls;
+	/** The berth the station being spoken to has cleared, or null. */
+	readonly berth: string | null;
 }
 
+/** Drawn in the deck's typeface to find out how wide this machine really sets it. */
+export const TYPE_SAMPLE = "SPHINX OF BLACK QUARTZ, JUDGE MY VOW 0123456789";
+const ARIAL_NARROW_EMS = 22.59;
+
+/**
+ * How far to narrow the text so that it takes the room Arial Narrow takes, on a
+ * machine that has only a wider face. The height does not change.
+ */
+export const narrowing = (sampleEms: number): number =>
+	Math.min(1, ARIAL_NARROW_EMS / sampleEms);
+
 /** How many replies stand on the forward right screen at once. */
-export const REPLIES_SHOWN = 3;
+export const ROWS_SHOWN = 3;
 
 /** The first reply shown, so that the marked one keeps a neighbour on each side while it can. */
 export const firstReply = (count: number, marked: number): number =>
-	Math.max(0, Math.min(marked - 1, count - REPLIES_SHOWN));
+	Math.max(0, Math.min(marked - 1, count - ROWS_SHOWN));
 
 const cell = (name: string, text: string) =>
 	`<span class="${name}">${escapeHtml(text)}</span>`;
 
-const distanceText = (at: CommsBlock["distance"]): string =>
+const distanceText = (at: RadioScreen["distance"]): string =>
 	typeof at === "number" ? range(at) : (at ?? "");
 
-function replyRows({ rows }: CommsBlock): string {
+function replyRows({ rows }: RadioScreen): string {
 	const first = firstReply(
 		rows.length,
 		rows.findIndex((row) => row.marked),
 	);
-	const last = Math.min(rows.length, first + REPLIES_SHOWN);
+	const last = Math.min(rows.length, first + ROWS_SHOWN);
 	return rows
 		.slice(first, last)
 		.map(({ id, say, marked }, i) => {
@@ -40,41 +59,47 @@ function replyRows({ rows }: CommsBlock): string {
 		.join("");
 }
 
-function hints({ rows, talk }: CommsBlock, keys: TalkControls): string {
+function hints({ rows, talk }: RadioScreen, keys: TalkControls): string {
 	if (rows.length < 2) return cell("keys", `${keys.talk} ${talk}`);
 	const at = rows.findIndex((row) => row.marked) + 1;
 	return (
 		cell("keys", `${keys.talk} ${talk} · ${keys.previous} ▲ · ${keys.next} ▼`) +
-		(rows.length > REPLIES_SHOWN ? cell("at", `${at}/${rows.length}`) : "")
+		(rows.length > ROWS_SHOWN ? cell("at", `${at}/${rows.length}`) : "")
 	);
 }
 
 /** The screen as markup: the target readout's own header and name row, then the last line and the replies. */
 export function radioMarkup(
-	{ block, keys }: RadioReading,
+	{ screen, keys, berth }: RadioReading,
 	screenKey: string,
 ): string {
-	if (block.state === "hold")
-		return `<div class="held">${escapeHtml(block.title)}</div>`;
-	const line = block.lines.at(-1);
+	if (screen.state === "hold")
+		return `<div class="held">${escapeHtml(screen.title)}</div>`;
+	const line = screen.lines.at(-1);
 	const said =
-		block.state === "call"
-			? `${GLASS_WORDS.calling} · ${GLASS_WORDS.waits} ${Math.ceil(block.waitS ?? 0)} s`
+		screen.state === "call"
+			? `${RADIO_WORDS.calling} · ${RADIO_WORDS.waits} ${Math.ceil(screen.waitS ?? 0)} s`
 			: [line?.by === "ship" ? line.label : null, line?.text]
 					.filter(Boolean)
 					.join(" · ");
 	return (
-		`<div class="label"><b>${escapeHtml(screenKey)}</b><strong>Comms</strong>${cell("does", block.does ?? "")}</div>` +
-		`<div class="who">${cell("name", block.name)}${cell("far", distanceText(block.distance))}</div>` +
+		`<div class="label"><b>${escapeHtml(screenKey)}</b><strong>Comms</strong>${cell("does", screen.calling[0] ?? screen.does ?? "")}</div>` +
+		`<div class="who">${cell("name", screen.name)}${cell(typeof screen.distance === "string" ? "unseen" : "far", distanceText(screen.distance))}</div>` +
 		`<p>${escapeHtml(said)}</p>` +
-		`<div class="replies">${replyRows(block)}</div>` +
-		`<div class="hints">${hints(block, keys)}</div>`
+		(berth
+			? `<div class="berth">${escapeHtml(`${RADIO_WORDS.berth} ${berth}`)}</div>`
+			: "") +
+		`<div class="replies">${replyRows(screen)}</div>` +
+		`<div class="hints">${hints(screen, keys)}</div>`
 	);
 }
 
-/** The one line chase view gives a call or a conversation. The replies are in the cockpit. */
-export function chaseLine({ state, title, name }: CommsBlock): string | null {
-	if (state === "call") return `${name} ${GLASS_WORDS.calling}`;
-	if (state === "hold") return title;
-	return state === "talk" ? `${name} ${GLASS_WORDS.onRadio}` : null;
+/**
+ * The one line for a pilot who cannot see the screen: in chase view, and in the
+ * alert strip while they look at a side console or the radar. The replies are on
+ * the screen only.
+ */
+export function noticeLine({ state, title, name }: RadioScreen): string {
+	if (state === "call") return `${name} ${RADIO_WORDS.calling}`;
+	return state === "hold" ? title : `${name} ${RADIO_WORDS.onRadio}`;
 }

@@ -113,20 +113,19 @@ export const REQUEST_DOCKING: TopicRow = {
 /** The answer to `Request docking` where no clearance is given, because `c` says nothing there. */
 export const TOO_FAR_TO_DOCK = `You're too far out. Ask again inside ${VICINITY_KM.toLocaleString("en-US")} km.`;
 
-/** The words of the block itself, which nobody says. */
-export const GLASS_WORDS = {
+/** The words of the screen itself, which nobody says. */
+export const RADIO_WORDS = {
 	answer: "Answer",
 	ignore: "Ignore",
 	calling: "is calling",
 	waits: "waits",
 	onRadio: "is on the radio",
+	berth: "Berth",
 	by: { pilot: "YOU", ship: "SHIP", speaker: null },
 	choose: "choose",
 	hurry: "next line",
 	dismiss: "close",
 	hail: "hail",
-	next: "next",
-	previous: "previous",
 } as const;
 
 const said = (line: string, name: string, does: string | null) =>

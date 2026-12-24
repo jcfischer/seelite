@@ -1,17 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import type { CommsBlock } from "../src/comms-control";
+import type { RadioScreen } from "../src/comms-control";
 import {
-	chaseLine,
+	noticeLine,
 	firstReply,
-	REPLIES_SHOWN,
+	narrowing,
+	ROWS_SHOWN,
 	radioMarkup,
 } from "../src/courier-deck/radio";
+import { statusRows } from "../src/courier-deck/status";
 
 const keys = { talk: "o", next: "p", previous: "i" };
 
-const talk = (count: number, marked: number): CommsBlock => ({
+const talk = (count: number, marked: number): RadioScreen => ({
 	state: "talk",
 	title: "ARAN, freighter",
+	partyId: "aran",
 	name: "ARAN",
 	does: "freighter",
 	distance: 6,
@@ -29,8 +32,8 @@ const talk = (count: number, marked: number): CommsBlock => ({
 	talk: "choose",
 });
 
-const shown = (block: CommsBlock) => {
-	const markup = radioMarkup({ block, keys }, "3");
+const shown = (screen: RadioScreen) => {
+	const markup = radioMarkup({ screen, keys, berth: null }, "3");
 	return {
 		markup,
 		replies: [...markup.matchAll(/reply (\d+)/g)].map((m) => Number(m[1])),
@@ -46,7 +49,7 @@ describe("the forward right screen on the radio", () => {
 				const first = firstReply(count, marked);
 				expect(first).toBeGreaterThanOrEqual(0);
 				expect(marked).toBeGreaterThanOrEqual(first);
-				expect(marked).toBeLessThan(first + REPLIES_SHOWN);
+				expect(marked).toBeLessThan(first + ROWS_SHOWN);
 			}
 	});
 
@@ -82,15 +85,98 @@ describe("the forward right screen on the radio", () => {
 			state: "hold" as const,
 			title: "ARAN, on hold",
 		};
-		expect(radioMarkup({ block, keys }, "3")).toBe(
+		expect(radioMarkup({ screen: block, keys, berth: null }, "3")).toBe(
 			'<div class="held">ARAN, on hold</div>',
 		);
-		expect(chaseLine(block)).toBe("ARAN, on hold");
+		expect(noticeLine(block)).toBe("ARAN, on hold");
 	});
 
-	test("chase view gets one line and no reply", () => {
-		expect(chaseLine({ ...talk(2, 0), state: "call" })).toBe("ARAN is calling");
-		expect(chaseLine(talk(2, 0))).toBe("ARAN is on the radio");
-		expect(chaseLine({ ...talk(0, 0), state: "ended" })).toBeNull();
+	test("a call says how long it waits, and offers the keys of the device in use", () => {
+		const { markup } = shown({
+			...talk(2, 0),
+			state: "call",
+			lines: [],
+			waitS: 24.2,
+		});
+		expect(markup).toContain("<p>is calling · waits 25 s</p>");
+		expect(markup).toContain("o choose · i ▲ · p ▼");
+	});
+
+	test("one row needs no keys to walk", () => {
+		const { markup } = shown(talk(1, 0));
+		expect(markup).toContain('"keys">o choose<');
+	});
+
+	test("the header has the screen's key, the trade, the name and the distance", () => {
+		const { markup } = shown(talk(1, 0));
+		expect(markup).toContain("<b>3</b><strong>Comms</strong>");
+		expect(markup).toContain('"does">freighter<');
+		expect(markup).toContain('"name">ARAN<');
+		expect(markup).toContain('"far">6.0 km<');
+	});
+
+	test("somebody else calling takes the trade's place", () => {
+		const { markup } = shown({ ...talk(1, 0), calling: ["OTHER is calling"] });
+		expect(markup).toContain('"does">OTHER is calling<');
+	});
+
+	test("a caller off the scanner has words for a distance, and a raider has no trade", () => {
+		const { markup } = shown({
+			...talk(1, 0),
+			distance: "beyond scanner range",
+			does: null,
+		});
+		expect(markup).toContain('"unseen">beyond scanner range<');
+		expect(markup).toContain('"does"><');
+		expect(shown({ ...talk(1, 0), distance: null }).markup).toContain(
+			'"far"><',
+		);
+	});
+
+	test("the ship's own line says that it is the ship's", () => {
+		const line = { by: "ship" as const, label: "SHIP", text: "Signal lost." };
+		expect(shown({ ...talk(0, 0), lines: [line] }).markup).toContain(
+			"<p>SHIP · Signal lost.</p>",
+		);
+	});
+
+	test("the berth stands under the line once it is cleared, and not before", () => {
+		const cleared = radioMarkup(
+			{ screen: talk(1, 0), keys, berth: "OVERHEAD-DEEP" },
+			"3",
+		);
+		expect(cleared).toContain(
+			'</p><div class="berth">Berth OVERHEAD-DEEP</div>',
+		);
+		expect(shown(talk(1, 0)).markup).not.toContain("berth");
+	});
+
+	test("a pilot who cannot see the screen gets one line and no reply", () => {
+		expect(noticeLine({ ...talk(2, 0), state: "call" })).toBe(
+			"ARAN is calling",
+		);
+		expect(noticeLine(talk(2, 0))).toBe("ARAN is on the radio");
+		expect(noticeLine({ ...talk(0, 0), state: "ended" })).toBe(
+			"ARAN is on the radio",
+		);
+	});
+
+	test("that line stands in the alert strip, below the clearance", () => {
+		const row = (text: string) => [{ text }];
+		const readings = new Map([
+			["radio", row("ARAN is calling")],
+			["clearance", row("CLEARED")],
+			["status", row("elsewhere")],
+		]);
+		expect(statusRows(readings, true).map(({ text }) => text)).toEqual([
+			"CLEARED",
+			"ARAN is calling",
+		]);
+	});
+
+	test("a wider typeface is narrowed, and a narrower one is left alone", () => {
+		expect(narrowing(27.55)).toBeCloseTo(0.82, 2);
+		expect(narrowing(22.59)).toBe(1);
+		expect(narrowing(20)).toBe(1);
 	});
 });

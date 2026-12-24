@@ -18,6 +18,7 @@ import {
 } from "../src/save-envelope";
 import type { SaveCommitOp, SaveCommitOutcome } from "../src/save-store";
 import { newCommander, scoopCargo } from "../src/station-commerce";
+import { StationCommits } from "../src/station-commit";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
@@ -105,6 +106,7 @@ type Store = {
 	live: SaveEnvelope | null;
 	ops: SaveCommitOp[];
 	seen: { notice: string | null; saving: boolean; refreshes: number }[];
+	readonly commitUnsettled: boolean;
 	commit(op: SaveCommitOp): Promise<SaveCommitOutcome>;
 };
 
@@ -128,7 +130,6 @@ const fixture = (
 		world: options.world ?? newWorld(SEED),
 		gameTime: options.gameTime ?? 0,
 		commander,
-		txSeq: 0,
 		refreshes: 0,
 		adopted: 0,
 	};
@@ -137,6 +138,7 @@ const fixture = (
 		live: { world: state.world, commander },
 		ops: [],
 		seen: [],
+		commitUnsettled: false,
 		async commit(op) {
 			store.ops.push(op);
 			store.seen.push({
@@ -162,11 +164,6 @@ const fixture = (
 		gameTime: () => state.gameTime,
 		cargo: () => options.cargo ?? state.commander.state.cargo,
 		commanderRecord: () => state.commander,
-		saveStore: () => (options.outcome === null ? null : store),
-		txSeq: () => state.txSeq,
-		setTxSeq: (txSeq) => {
-			state.txSeq = txSeq;
-		},
 		adopt: (world, next) => {
 			state.world = world;
 			state.commander = { ...state.commander, state: next };
@@ -176,11 +173,22 @@ const fixture = (
 			state.refreshes++;
 		},
 	};
-	desk = new RefineryDesk(host);
-	return { desk, state, store };
+	const commits = new StationCommits({
+		saveStore: () => (options.outcome === null ? null : store),
+		docked: () => state.commander.dockedAt !== null,
+	});
+	desk = new RefineryDesk(commits, host);
+	return { desk, state, store, commits };
 };
 
 const settled = () => Bun.sleep(5);
+
+const holdOpen = (store: Store, commits: StationCommits) => {
+	const { commit } = store;
+	store.commit = () => new Promise(() => {});
+	void commits.run("refinery", { apply: (envelope) => envelope, adopt() {} });
+	store.commit = commit;
+};
 
 describe("the refinery desk's console", () => {
 	test("is absent at a station that is not a refinery", () => {
@@ -361,13 +369,13 @@ describe("the refinery desk's console", () => {
 	});
 
 	test("its cache key holds every value it prints", () => {
-		const { desk } = fixture();
+		const { desk, store, commits } = fixture();
 		expect(desk.key).toBe("submit||1|||");
 		desk.chooseGood(ORE);
 		desk.setTonnes(4);
 		desk.reviewQuote();
 		desk.view = "jobs";
-		desk.saving = true;
+		holdOpen(store, commits);
 		expect(desk.key).toBe(
 			`jobs|${ORE}|4|${desk.quote!.signature}|saving|Quote ready. Submission is final once saved.`,
 		);
@@ -436,9 +444,9 @@ describe("the refinery desk's presses", () => {
 	});
 
 	test("nothing answers a press while a save is pending", async () => {
-		const { desk, store, state } = fixture();
+		const { desk, store, state, commits } = fixture();
 		desk.reviewQuote();
-		desk.saving = true;
+		holdOpen(store, commits);
 		desk.action("view-jobs");
 		desk.action("submit");
 		await desk.submit();
@@ -475,7 +483,7 @@ describe("the refinery desk's presses", () => {
 	});
 
 	test("a submission saves the job, adopts the commit and shows the jobs", async () => {
-		const { desk, state, store } = fixture();
+		const { desk, state, store, commits } = fixture();
 		desk.setTonnes(10);
 		desk.reviewQuote();
 		await desk.submit();
@@ -494,7 +502,7 @@ describe("the refinery desk's presses", () => {
 		expect(desk.quote).toBeNull();
 		expect(desk.saving).toBe(false);
 		expect(state.refreshes).toBe(3);
-		expect(state.txSeq).toBe(1);
+		expect(commits.txSeq).toBe(1);
 		expect(state.adopted).toBe(1);
 		expect(state.commander.state.cargo[ORE] ?? 0).toBe(0);
 		expect(desk.console(REFINERY, undefined)?.queueCount).toBe(1);
@@ -572,7 +580,7 @@ describe("the refinery desk's presses", () => {
 
 	test("a collection takes the finished output aboard", async () => {
 		const world = withRefineryQueue(newWorld(SEED), GALAXY, KEY, QUEUE);
-		const { desk, state, store } = fixture({ world });
+		const { desk, state, store, commits } = fixture({ world });
 		await desk.collect("Minerals");
 		expect(store.seen).toEqual([
 			{
@@ -584,7 +592,7 @@ describe("the refinery desk's presses", () => {
 		expect(desk.notice).toBe("Collection saved. 1 t Minerals aboard.");
 		expect(desk.saving).toBe(false);
 		expect(state.refreshes).toBe(2);
-		expect(state.txSeq).toBe(1);
+		expect(commits.txSeq).toBe(1);
 		expect(state.adopted).toBe(1);
 		expect(state.commander.state.cargo.Minerals).toBe(1);
 		expect(

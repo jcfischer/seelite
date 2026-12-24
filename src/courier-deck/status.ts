@@ -5,6 +5,7 @@ const strip = [
 	"missiles",
 	"prototype-combat",
 	"clearance",
+	"radio",
 	"combat",
 	"prompt",
 	"survey",

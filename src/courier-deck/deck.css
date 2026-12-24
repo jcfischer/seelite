@@ -202,8 +202,7 @@ body[data-mfd="right"] #mfd-deck :is(#starboard, #radio) {
 }
 #mfd-frame #mfd-deck #radio {
 	--tone: #ffca72;
-	display: flex;
-	flex-direction: column;
+	display: block;
 	padding: 14px 25px 20px;
 	color: var(--tone);
 	background: radial-gradient(ellipse at center, #241b0f, #151109 72%, #000);
@@ -212,6 +211,14 @@ body[data-mfd="right"] #mfd-deck :is(#starboard, #radio) {
 }
 #mfd-frame #mfd-deck #radio[hidden] {
 	display: none;
+}
+#mfd-deck #radio .set {
+	display: flex;
+	flex-direction: column;
+	width: calc(100% / var(--narrow));
+	height: 100%;
+	transform: scaleX(var(--narrow));
+	transform-origin: 0 0;
 }
 #mfd-deck #radio :is(.label, .who, .hints, button) {
 	display: flex;
@@ -236,6 +243,14 @@ body[data-mfd="right"] #mfd-deck :is(#starboard, #radio) {
 #mfd-deck #radio .far {
 	flex: none;
 	font-size: 28px;
+	color: var(--tone);
+}
+#mfd-deck #radio :is(.more, .at) {
+	flex: none;
+}
+#mfd-deck #radio :is(.unseen, .berth) {
+	font-size: 17px;
+	line-height: 21px;
 	color: var(--tone);
 }
 #mfd-deck #radio p {
@@ -272,12 +287,12 @@ body[data-mfd="right"] #mfd-deck :is(#starboard, #radio) {
 	line-height: 19px;
 }
 #mfd-frame #mfd-deck #radio[data-state="hold"] {
-	justify-content: flex-end;
 	padding: 0;
 	background: none;
 	box-shadow: none;
 }
 #mfd-deck #radio .held {
+	margin-top: auto;
 	padding: 6px 25px 14px;
 	font-size: 21px;
 	color: #1c1408;

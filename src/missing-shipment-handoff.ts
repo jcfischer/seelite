@@ -15,6 +15,7 @@ import {
 	shipmentPortRefusal,
 	stationAt,
 } from "./shipment-port";
+import type { StationCommitOp, StationCommits } from "./station-commit";
 import {
 	isPassageStep,
 	PASSAGE_CHOICES,
@@ -187,10 +188,13 @@ function nextShipmentRescue(
  */
 export class ShipmentHandoverQueue {
 	private tried = new Set<string>();
-	private writing = false;
+
+	constructor(
+		private readonly commits: Pick<StationCommits, "run" | "isSaving">,
+	) {}
 
 	get saving(): boolean {
-		return this.writing;
+		return this.commits.isSaving("handover");
 	}
 
 	nextRescue(
@@ -202,28 +206,28 @@ export class ShipmentHandoverQueue {
 			this.tried.clear();
 			return null;
 		}
-		if (this.writing) return null;
+		if (this.saving) return null;
 		const rescue = nextShipmentRescue(world, port, at, this.tried);
 		if (rescue) this.tried.add(rescue.incidentId);
 		return rescue;
 	}
 
-	async write(
+	write(
 		transfer: ShipmentTransfer,
-		commit: () => Promise<SaveCommitOutcome>,
-	): Promise<SaveCommitOutcome> {
-		this.writing = true;
-		try {
-			const outcome = await commit();
-			if (
-				outcome === "stale" &&
-				(LANDINGS as readonly ShipmentStep[]).includes(transfer.item)
-			)
-				this.tried.delete(transfer.incidentId);
-			return outcome;
-		} finally {
-			this.writing = false;
-		}
+		op: StationCommitOp,
+	): Promise<SaveCommitOutcome> | null {
+		const saved = this.commits.run("handover", op);
+		return (
+			saved &&
+			saved.then((outcome) => {
+				if (
+					outcome === "stale" &&
+					(LANDINGS as readonly ShipmentStep[]).includes(transfer.item)
+				)
+					this.tried.delete(transfer.incidentId);
+				return outcome;
+			})
+		);
 	}
 }
 

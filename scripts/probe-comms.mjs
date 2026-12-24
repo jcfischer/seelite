@@ -1,10 +1,11 @@
 /**
- * Talking to a ship and a station on the glass, on the running page
+ * Talking to a ship and a station on the Courier's right screen, on the running page
  * (`docs/specs/communications.md`). A default-layout probe (#381 D11): it presses
  * keys by name, as the shipped layout binds them.
  * https://github.com/jcfischer/seelite/issues/1575
  */
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
 	bootedGame,
@@ -28,8 +29,9 @@ try {
 	await page.addInitScript(installFakePad);
 	await page.goto(gameUrl(origin, { seed: 42 }), { waitUntil: "load" });
 	await bootedGame(page);
+	await courierDeckDrawn(page);
 
-	const frames = (n = 3) => page.evaluate((count) => window.__frames(count), n);
+	const frames = (n = 6) => page.evaluate((count) => window.__frames(count), n);
 	const press = async (key) => {
 		await page.keyboard.press(key);
 		await frames();
@@ -44,27 +46,29 @@ try {
 		if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 	};
 	const read = () =>
-		page.evaluate(() => {
+		page.evaluate(async () => {
 			const g = window.__seelite;
-			const box = document.querySelector("#seelite-comms");
+			g.mfd.last = 0;
+			await window.__frames(2);
+			const face = document.querySelector("#radio");
 			const text = (s) =>
-				[...box.querySelectorAll(s)].map((e) => e.textContent ?? "");
-			const shown = !box.hidden;
-			const rect = box.getBoundingClientRect();
+				[...face.querySelectorAll(s)].map((e) => e.textContent ?? "");
+			const shown = !face.hidden && face.checkVisibility();
+			const strip = document.querySelector('#mfd-alerts [data-source="radio"]');
 			return {
 				shown,
-				state: shown ? box.dataset.state : null,
-				title: shown ? text("strong")[0] : null,
-				facts: shown ? (text(".cg-facts")[0] ?? "") : "",
-				lines: shown ? text("p") : [],
-				rows: shown ? text("[data-comms-row]") : [],
-				marked: shown ? (text("[data-marked]")[0] ?? null) : null,
-				rect: {
-					left: rect.left,
-					top: rect.top,
-					right: rect.right,
-					bottom: rect.bottom,
-				},
+				state: shown ? face.dataset.state : null,
+				name: text(".name")[0] ?? null,
+				does: text(".does")[0] ?? null,
+				far: text(".far")[0] ?? null,
+				held: text(".held")[0] ?? null,
+				lines: text("p"),
+				berth: text(".berth")[0] ?? null,
+				rows: text("[data-comms-row] .say"),
+				marked: text("[data-marked] .say")[0] ?? null,
+				hints: text(".keys")[0] ?? "",
+				strip: strip?.checkVisibility() ? strip.textContent : null,
+				target: document.querySelector("#starboard").innerText,
 				note: g.comms.shipNote,
 				prompt: g.cruisePrompt(null),
 				gameTime: g.world.gameTime,
@@ -72,6 +76,7 @@ try {
 				clearance: g.dockingStateOf(g.stationsByRange()[0].id).clearance.kind,
 				focus: document.activeElement?.tagName ?? null,
 				waiting: g.comms.radio.calls.length,
+				waitS: g.comms.radio.calls[0]?.waitS ?? null,
 				talking: g.comms.radio.talk?.speaker.party.name ?? null,
 			};
 		});
@@ -82,6 +87,11 @@ try {
 			last = await read();
 		}
 		return last;
+	};
+	const aside = async (key) => {
+		await press(key);
+		await page.waitForTimeout(700);
+		await frames();
 	};
 	const talkTo = async () => {
 		await press("o");
@@ -167,7 +177,7 @@ try {
 	check(
 		"a selected station answers in words",
 		opened.state === "talk" &&
-			opened.title.startsWith(station.name) &&
+			opened.name === station.name &&
 			opened.lines.length === 1 &&
 			opened.rows.includes("Request docking"),
 		JSON.stringify(opened),
@@ -227,9 +237,11 @@ try {
 	await frames();
 	const cleared = await read();
 	check(
-		"and the station's words are on the glass",
-		cleared.lines.at(-1)?.endsWith(both.asked.told) === true,
-		JSON.stringify(cleared.lines),
+		"and the station's words are on the screen, with the berth it cleared",
+		cleared.lines.at(-1) === both.asked.told &&
+			cleared.berth === `Berth ${both.asked.state.berthId}` &&
+			opened.berth === null,
+		JSON.stringify({ lines: cleared.lines, berth: cleared.berth }),
 	);
 	await shot("cockpit-station-cleared");
 	await closeAll();
@@ -243,7 +255,8 @@ try {
 		const id = window.__comms.talker();
 		if (!id) return null;
 		window.__comms.beside(id, 6);
-		return { id, name: g.trafficContacts.get(id).name };
+		const { name } = g.hailTarget(id).speaker.party;
+		return { id, name };
 	});
 	check(
 		"a ship that can talk is in the system",
@@ -251,20 +264,37 @@ try {
 		JSON.stringify(ship),
 	);
 	await frames();
+	const readBeside = async () => {
+		const beside = () =>
+			page.evaluate((id) => window.__comms.beside(id, 6), ship.id);
+		await beside();
+		await page.waitForTimeout(1500);
+		await beside();
+		return read();
+	};
+	await page.evaluate(() => {
+		window.__seelite.leg.throttle = 0;
+	});
+	const unhailed = await readBeside();
 	const hailed = await talkTo();
 	check(
 		"a selected ship answers in words",
 		hailed.state === "talk" &&
-			hailed.title.startsWith(ship.name) &&
+			hailed.name === ship.name &&
+			hailed.target.includes(ship.name) &&
 			hailed.lines.length === 1,
 		JSON.stringify(hailed),
 	);
 	await shot("cockpit-ship-talk");
-	const gone = await closeAll();
+	await closeAll();
+	const gone = await readBeside();
 	check(
-		"End leaves the glass clear",
-		!gone.shown && gone.talking === null,
-		JSON.stringify(gone),
+		"after the call the target readout is back, word for word",
+		!gone.shown &&
+			gone.talking === null &&
+			gone.target === unhailed.target &&
+			unhailed.target.includes("TARGET"),
+		JSON.stringify({ before: unhailed.target, after: gone.target }),
 	);
 
 	const everyone = await page.evaluate(() => {
@@ -273,7 +303,7 @@ try {
 			g.comms.leaveFlight();
 			window.__comms.beside(id, km);
 			g.command("comms.talk");
-			const block = g.comms.block();
+			const block = g.comms.screen();
 			return {
 				state: block?.state ?? null,
 				words: block?.lines.at(-1)?.text ?? null,
@@ -324,8 +354,9 @@ try {
 		"a call names the caller, the distance and the wait",
 		call.rang &&
 			call.state === "call" &&
-			call.title.startsWith(ship.name) &&
-			/is calling · [\d.]+ km · waits \d+ s/.test(call.facts) &&
+			call.name === ship.name &&
+			/^[\d.]+ km$/.test(call.far) &&
+			/^is calling · waits \d+ s$/.test(call.lines[0]) &&
 			call.rows.length === 2,
 		JSON.stringify(call),
 	);
@@ -346,8 +377,11 @@ try {
 	await frames(4);
 	const held = await read();
 	check(
-		"a warning puts the conversation on hold in one line",
-		held.state === "hold" && held.rows.length === 0 && held.lines.length === 0,
+		"a warning puts the conversation on hold in one line, over the target readout",
+		held.state === "hold" &&
+			held.held === `${ship.name}, on hold` &&
+			held.rows.length === 0 &&
+			held.target.includes("TARGET"),
 		JSON.stringify(held),
 	);
 	await shot("cockpit-hold");
@@ -368,11 +402,15 @@ try {
 	await pad("a");
 	const padIgnored = await until((r) => !r.shown);
 	check(
-		"the pad marks Ignore and ignores the call",
+		"the pad marks Ignore and ignores the call, and the hints name the device in use",
 		padMark.marked === "Ignore" &&
+			/^A or|^A /.test(padMark.hints) &&
+			!/\bo\b/.test(padMark.hints) &&
+			call.hints.startsWith("o choose") &&
+			!call.hints.includes("d-pad") &&
 			!padIgnored.shown &&
 			padIgnored.waiting === 0,
-		JSON.stringify({ padMark, padIgnored }),
+		JSON.stringify({ padMark, padIgnored, keys: call.hints }),
 	);
 	await ringFor();
 	await pad("a");
@@ -428,72 +466,123 @@ try {
 	await closeAll();
 	await page.evaluate(() => document.exitPointerLock());
 
-	const clear = (r, others) =>
-		others.every(
-			(o) =>
-				o.right <= r.left ||
-				o.left >= r.right ||
-				o.bottom <= r.top ||
-				o.top >= r.bottom,
+	const longest = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { ROWS_SHOWN } = await import("/src/courier-deck/radio.ts");
+		const face = document.querySelector("#radio");
+		const says = [0, 1, 2, 3, 4, 5].map((n) =>
+			`${n} forty characters of an authored reply`.padEnd(40, "?"),
 		);
-	for (const view of ["cockpit", "chase"]) {
-		await page.evaluate((v) => {
-			window.__seelite.view = v;
-		}, view);
-		for (const [name, setUp] of [
-			["call", () => ringFor()],
-			["talk", () => talkTo()],
-		]) {
-			await setUp();
-			await frames(20);
-			const { rect, state } = await read();
-			const others = await page.evaluate(() => {
-				const seen = [
-					...document.querySelectorAll(
-						"#live-cockpit .lc-request-cue, #seelite-save-badge",
-					),
-				]
-					.map((e) => e.getBoundingClientRect())
-					.filter((r) => r.width > 0);
-				return [...seen, ...window.__seelite.takenOnGlass()].map((r) => ({
-					left: r.left,
-					top: r.top,
-					right: r.right,
-					bottom: r.bottom,
-				}));
+		const line =
+			"This line has ninety characters, which is the longest line that any pilot may say out loud";
+		const read = async (family, marked) => {
+			face.style.fontFamily = family;
+			g.comms.screen = () => ({
+				state: "talk",
+				title: "",
+				partyId: "nobody",
+				name: "ARTEQUGE",
+				does: "approach control",
+				distance: 12,
+				waitS: null,
+				lines: [{ by: "speaker", label: null, text: line }],
+				rows: says.map((say, i) => ({
+					id: `x${i}`,
+					say,
+					marked: i === marked,
+				})),
+				calling: [],
+				talk: "choose",
 			});
-			check(
-				`${view}: the ${name} clears the known boxes, and stays in the first third`,
-				state === name && clear(rect, others) && rect.right <= 480,
-				JSON.stringify({ state, rect, others }),
-			);
-			await shot(`${view}-open-${name}`);
-		}
+			g.mfd.radioDrawn = "";
+			g.mfd.last = 0;
+			await window.__frames(3);
+			const set = face.querySelector(".set");
+			const parts = [...set.querySelectorAll("*")];
+			const rows = [...set.querySelectorAll(".say")];
+			return {
+				family,
+				narrow: getComputedStyle(face).getPropertyValue("--narrow"),
+				over: set.scrollHeight - set.clientHeight,
+				wide: parts
+					.filter(
+						(e) =>
+							e.scrollWidth > e.clientWidth + 1 &&
+							getComputedStyle(e).display !== "inline",
+					)
+					.map((e) => e.className),
+				ends: Math.max(...parts.map((e) => e.offsetTop + e.offsetHeight)),
+				faceEnds: set.offsetTop + set.offsetHeight,
+				rows: rows.map((e) => e.textContent),
+				rowLines: rows.map((e) => Math.round(e.offsetHeight / 21)),
+				hintLines: Math.round(set.querySelector(".hints").offsetHeight / 19),
+				smallest: Math.min(
+					...parts.map((e) => parseFloat(getComputedStyle(e).fontSize)),
+				),
+				count: set.querySelector(".at").textContent,
+			};
+		};
+		const seen = [];
+		for (const family of ["", "Arial", "Verdana", "Menlo"])
+			for (const marked of [0, 5]) seen.push(await read(family, marked));
+		face.style.fontFamily = "";
+		delete g.comms.screen;
+		g.mfd.radioDrawn = "";
+		return { seen, line: line.length, says: says[0].length, ROWS_SHOWN };
+	});
+	check(
+		"ninety characters and three of six replies fit, also without Arial Narrow",
+		longest.line === 90 &&
+			longest.says === 40 &&
+			longest.seen.every(
+				(s) =>
+					s.over <= 0 &&
+					s.wide.length === 0 &&
+					s.ends <= s.faceEnds &&
+					s.rows.length === longest.ROWS_SHOWN &&
+					s.rowLines.filter((lines) => lines > 1).length <= 1 &&
+					s.hintLines === 1 &&
+					s.smallest >= 17,
+			) &&
+			longest.seen[0].count === "1/6" &&
+			longest.seen[1].count === "6/6" &&
+			longest.seen[1].rows.at(-1).startsWith("5"),
+		JSON.stringify(longest),
+	);
+
+	for (const [place, key] of [
+		["at the right console", "3"],
+		["at the left console", "1"],
+		["at the radar", "8"],
+	]) {
+		await aside(key);
+		const rung = await ringFor();
+		await press("p");
+		await press("o");
+		await pad("a");
+		const later = await until((r) => r.waitS < rung.waitS - 1);
+		await shot(`aside-${key}`);
+		await aside("2");
+		const back = await read();
+		check(
+			`a call that comes while the pilot is ${place} is one line in the strip, runs on, and waits for them`,
+			rung.rang &&
+				rung.strip?.includes(`${ship.name} is calling`) === true &&
+				later.waitS < rung.waitS - 1 &&
+				later.waiting === 1 &&
+				later.talking === null &&
+				back.shown &&
+				back.state === "call" &&
+				back.marked === "Answer" &&
+				back.strip === null,
+			JSON.stringify({ rung, later, back }),
+		);
 		await closeAll();
 	}
 
-	for (const view of ["cockpit", "chase"]) {
-		await page.evaluate((v) => {
-			window.__seelite.view = v;
-		}, view);
-		await ringFor();
-		const labels = await page.evaluate(async () => {
-			const g = window.__seelite;
-			const { cross, normalizeOr } = await import("/src/vec3.ts");
-			const unit = (v) => normalizeOr(v, v);
-			const body = g.bodyFor(g.targetId);
-			const { pos } = g.world.ship;
-			const to = unit({
-				x: body.pos.x - pos.x,
-				y: body.pos.y - pos.y,
-				z: body.pos.z - pos.z,
-			});
-			const up = g.shipUp();
-			const right = unit(cross(to, up));
-			const lean = (axis) => to[axis] + right[axis] * 0.75 - up[axis] * 0.6;
-			g.setAttitude(unit({ x: lean("x"), y: lean("y"), z: lean("z") }), up);
-			await window.__frames(4);
-			const ctx = g.overlay.getContext("2d");
+	const painted = () =>
+		page.evaluate(async () => {
+			const ctx = window.__seelite.overlay.getContext("2d");
 			const shipped = ctx.fillText.bind(ctx);
 			const drawn = [];
 			ctx.fillText = (text, x, y) => {
@@ -503,7 +592,7 @@ try {
 				drawn.push({
 					text,
 					left,
-					top: y - 9,
+					top: y - 10,
 					right: left + width,
 					bottom: y + 3,
 				});
@@ -511,67 +600,188 @@ try {
 			};
 			await window.__frames(2);
 			delete ctx.fillText;
-			const box = document
-				.querySelector("#seelite-comms")
-				.getBoundingClientRect();
-			return {
-				block: {
-					left: box.left,
-					top: box.top,
-					right: box.right,
-					bottom: box.bottom,
-				},
-				drawn,
-			};
+			return drawn;
 		});
-		check(
-			`${view}: a target behind the block keeps its label readable beside it`,
-			labels.drawn.some(
-				({ text, left, top }) =>
-					text.includes(ship.name) &&
-					top > labels.block.top &&
-					top < labels.block.bottom &&
-					left >= labels.block.right &&
-					left < labels.block.right + 40,
-			) && clear(labels.block, labels.drawn),
-			JSON.stringify(labels),
-		);
-		await shot(`${view}-target-behind-block`);
-		const crowded = await page.evaluate(async (v) => {
+	await page.evaluate((id) => {
+		const g = window.__seelite;
+		window.__comms.beside(id, 12);
+		g.requestDockingClearance();
+	}, station.id);
+	await press("v");
+	const chaseView = await page.evaluate(() => window.__seelite.view);
+	await page.evaluate((id) => window.__seelite.ringFrom(id), ship.id);
+	const unanswered = await read();
+	for (const key of ["o", "p", "i"]) await press(key);
+	await pad("down");
+	await pad("a");
+	const chased = await until((r) => r.waitS < unanswered.waitS - 1);
+	const texts = await painted();
+	await shot("chase-call");
+	const notice = texts.find(({ text }) => text === `${ship.name} is calling`);
+	const meets = (a, b) =>
+		a.left < b.right &&
+		b.left < a.right &&
+		a.top < b.bottom &&
+		b.top < a.bottom;
+	check(
+		"in chase view a call is one line that meets no other text, and its time runs with the controls off",
+		chaseView === "chase" &&
+			!!notice &&
+			texts.some(({ text }) => text.startsWith("CLEARED")) &&
+			texts.every((t) => t.text === notice.text || !meets(t, notice)) &&
+			texts.every(({ text }) => text !== "Answer") &&
+			chased.waiting === 1 &&
+			chased.talking === null &&
+			chased.waitS < unanswered.waitS - 1,
+		JSON.stringify({ chaseView, texts, chased, unanswered }),
+	);
+	await press("v");
+	const answerable = await read();
+	await press("o");
+	const inCockpit = await read();
+	for (let i = 0; i < 3 && (await read()).rows.length === 0; i++)
+		await press("o");
+	await press("v");
+	const talkBefore = await read();
+	for (const key of ["o", "p", "o"]) await press(key);
+	await pad("a");
+	const talkAfter = await read();
+	const talkTexts = await painted();
+	await press("v");
+	check(
+		"the pilot answers in the cockpit, and in chase view cannot end the talk unseen",
+		answerable.state === "call" &&
+			inCockpit.talking === ship.name &&
+			talkBefore.talking === ship.name &&
+			talkAfter.talking === ship.name &&
+			talkTexts.some(({ text }) => text === `${ship.name} is on the radio`),
+		JSON.stringify({ answerable, inCockpit, talkBefore, talkAfter, talkTexts }),
+	);
+	await closeAll();
+
+	const other = await page.evaluate(
+		async ({ stationId, shipId }) => {
 			const g = window.__seelite;
-			const day = g.firstDay;
-			if (v === "chase") g.firstDay = "guided";
-			const cue = document.createElement("aside");
-			cue.className = "lc-request-cue";
-			cue.innerHTML =
-				"<small>TRACKING</small><strong>Medicine for the outpost</strong>Deliver 4 t to the refinery";
-			if (v === "cockpit") document.querySelector("#live-cockpit").append(cue);
-			await window.__frames(3);
-			const plain = ({ left, top, right, bottom }) => ({
-				left,
-				top,
-				right,
-				bottom,
-			});
+			const flown = g.flownHull;
+			g.comms.leaveFlight();
+			g.setFlownHull("patrol");
+			await window.__frames(4);
+			window.__comms.beside(shipId, 6);
+			g.command("comms.talk");
+			const rang = g.ringFrom(shipId);
+			const hailed = g.comms.screen();
+			g.targetId = null;
+			g.command("comms.talk");
+			const note = g.comms.shipNote;
+			window.__comms.beside(stationId, 40);
+			g.dockingStates.delete(stationId);
+			const voice = window.__comms.hearVoice();
+			for (const type of ["keydown", "keyup"])
+				window.dispatchEvent(
+					new KeyboardEvent(type, { key: "c", code: "KeyC" }),
+				);
+			voice.restore();
+			await window.__frames(4);
 			const seen = {
-				block: plain(
-					document.querySelector("#seelite-comms").getBoundingClientRect(),
-				),
-				others: g.takenOnGlass().map(plain),
-				cueDrawn: cue.isConnected,
-				controls: g.firstDayControlsShown.length,
+				deck: g.courierDeckActive,
+				rang,
+				hailed,
+				note,
+				clearance: g.dockingStateOf(stationId).clearance.kind,
+				said: voice.said,
+				after: g.comms.screen(),
+				moment: g.padMoment(),
+				block: document.querySelector("#seelite-comms") !== null,
 			};
-			cue.remove();
-			g.firstDay = day;
-			return seen;
-		}, view);
-		check(
-			`${view}: the block makes room for ${view === "cockpit" ? "the tracked request" : "the first day's controls"}`,
-			crowded.others.length > 0 && clear(crowded.block, crowded.others),
-			JSON.stringify(crowded),
+			g.setFlownHull(flown);
+			await window.__frames(4);
+			return { ...seen, back: g.courierDeckActive };
+		},
+		{ stationId: station.id, shipId: ship.id },
+	);
+	check(
+		"another ship's cabin has no radio: nobody is hailed, nobody rings, and C still asks for clearance",
+		!other.deck &&
+			!other.rang &&
+			other.hailed === null &&
+			other.note === null &&
+			other.after === null &&
+			other.moment === "scripted" &&
+			!other.block &&
+			other.clearance !== "none" &&
+			other.said.length === 1 &&
+			other.back,
+		JSON.stringify(other),
+	);
+
+	await page.evaluate(async (id) => {
+		const g = window.__seelite;
+		const { equipmentNames, migrateEquipment } = await import(
+			"/src/loadout.ts"
 		);
-		await closeAll();
-	}
+		g.commander = {
+			...g.commander,
+			loadout: migrateEquipment(g.commander.hull, [
+				...equipmentNames(g.commander.loadout),
+				g.dockingComputerName,
+			]).loadout,
+		};
+		g.dockingStates.delete(id);
+		window.__comms.beside(id, 12);
+	}, station.id);
+	await frames();
+	const approach = await talkTo();
+	await press("o");
+	const granted = await read();
+	await press("o");
+	const flown = await page.evaluate(async (id) => {
+		const g = window.__seelite;
+		const facts = () => ({
+			km: g.stationsByRange().find((s) => s.id === id).km,
+			talking: g.comms.radio.talk?.speaker.party.name ?? null,
+			phase: g.dock.phase,
+			engaged: g.dockingComputer.engaged,
+			glass: g.directorRender?.clearanceText ?? null,
+		});
+		g.toggleDockingComputer();
+		const start = facts();
+		let last = start;
+		let steps = 0;
+		for (; steps < 60_000 && g.dock.phase === "flying"; steps++) {
+			g.step(g.units.MAX_DT);
+			if (steps % 60 === 0) {
+				g.render(g.units.MAX_DT);
+				await new Promise((done) => setTimeout(done));
+			}
+			if (g.dock.phase === "flying") last = facts();
+		}
+		const arriving = facts();
+		for (let i = 0; i < 60_000 && g.dock.phase !== "docked"; i++)
+			g.step(g.units.MAX_DT);
+		return { start, last, arriving, steps, end: facts(), at: g.dockedAt };
+	}, station.id);
+	await frames(10);
+	const docked = await read();
+	check(
+		"a whole docking is flown with approach control still on the screen, and the call ends at the dock",
+		approach.rows.includes("Request docking") &&
+			granted.clearance === "granted" &&
+			!!granted.berth &&
+			flown.start.engaged &&
+			flown.last.talking === station.name &&
+			flown.last.km < flown.start.km &&
+			flown.end.talking === null &&
+			flown.at === station.id &&
+			!docked.shown,
+		JSON.stringify({ granted, flown, docked }),
+	);
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		g.launch();
+		for (let i = 0; i < 4000 && g.dock.phase !== "flying"; i++)
+			g.step(g.units.MAX_DT);
+	});
+	await frames(10);
 
 	const struck = await page.evaluate(async (first) => {
 		const g = window.__seelite;
@@ -597,7 +807,7 @@ try {
 			store,
 			want: hailText(actor.callsign),
 			ceaseFire: COMMS_LINES.ceaseFire.text,
-			block: g.comms.block(),
+			block: g.comms.screen(),
 		};
 	}, ship.id);
 	check(

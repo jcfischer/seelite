@@ -1,6 +1,6 @@
 # Spec: Communications
 
-Status: approved by the principal on 2026-12-24, not yet built. The sample lines in §11
+Status: approved by the principal on 2026-12-24. §9 was amended the same day (#1575). The sample lines in §11
 are not approved: the principal reads and edits each line before it ships.
 Node: [#1573](https://github.com/jcfischer/seelite/issues/1573) on map #460.
 Date: 2026-12-24.
@@ -17,7 +17,9 @@ The principal settled these points on 2026-12-23
   to say.
 - The game keeps running during a conversation.
 - People remember the pilot.
-- Replies appear on the glass as well as on the Comms screen.
+- Replies appear in flight as well as on the Comms screen. On 2026-12-24, after
+  seeing pictures, the principal moved them from the glass to the Courier's forward
+  right screen (§9).
 - The plain writing of the
   [mock-up](https://github.com/jcfischer/seelite/blob/prototype/comms-screen/spikes/comms-screen/index.html)
   sets the tone.
@@ -86,22 +88,23 @@ line and leave no conversation behind. A refusal is spoken by the other party an
 is kept in that party's conversation. A hostile station still answers, because
 the pilot needs to hear why it is closed to them.
 
-**T4. A call waits 45 seconds of game time.** The glass shows who is calling, what
-they do, how far away they are and how long they will wait. If the pilot ignores
+**T4. A call waits 45 seconds of game time.** The right screen shows who is
+calling, what they do, how far away they are and how long they will wait. The time
+runs wherever the pilot is looking, in chase view as well. If the pilot ignores
 the call or the time runs out, it is recorded as missed. A missed call costs
 nothing: no trust, no legal heat and no lost job. The pilot can hail the caller
 back while they are in range.
 
 **T5. A call can arrive from outside hailing range.** A distress call carries
 `DISTRESS_RANGE_KM`, as the struck carrier's transmission does today. If the
-caller is not a contact, the glass says `beyond scanner range` in place of a
+caller is not a contact, the screen says `beyond scanner range` in place of a
 distance. The name is what the caller says it is. A call never creates a contact,
 a scan record or a knowledge row, and it never names an attacker that the caller
 has not identified.
 
 **T6. One conversation is open at a time, and up to three calls wait.** A call that
 arrives during a conversation shows as one line, `<name> is calling`, and its
-time runs. It takes its place on the glass when the conversation ends. The pilot
+time runs. It takes its place on the screen when the conversation ends. The pilot
 can also answer it from the Comms screen, which ends the current conversation
 politely. A fourth caller does not ring, and nothing is recorded as missed. A
 raider's demand does not wait in this queue (T37).
@@ -148,7 +151,8 @@ interface TopicRow {
 
 **T9. At most five topics are offered, plus `End the call`.** The topics are the
 first five by rank whose conditions hold. When one is used, the next takes its
-place, so a sixth topic is delayed and never lost. Five is a starting value kept
+place, so a sixth topic is delayed and never lost. The right screen shows three
+replies at a time, and *previous* and *next* scroll through the rest (T39). Five is a starting value kept
 in one constant. The principal could not judge it from the mock-up and will judge
 it in flight, so no layout may depend on the number being five.
 
@@ -215,7 +219,7 @@ and a standing still need the Identity Scanner (`carrier-identity.md` F4). One t
 does follow from T16: a ship that answers carries no contraband. D6 puts that to
 the principal.
 
-**T18. Speakers are introduced.** The first line on the glass and the header on the
+**T18. Speakers are introduced.** The first line on the right screen and the header on the
 Comms screen give a name and what the person does. One name is used throughout:
 
 | Speaker | Name shown |
@@ -311,7 +315,9 @@ also unlock topics.
 4. Chatter: relayed reports and other transmissions that ask nothing.
 
 **T28. A conversation never hides a warning.** When a warning sounds, the
-conversation shrinks to one line, `<name>, on hold`. The talk control does nothing,
+conversation shrinks to one line, `<name>, on hold`, in a bar across the foot of
+the right screen. The target readout returns above it, because a warning is when
+the pilot needs it. A waiting call shows `<name> is calling` in the same bar. The talk control does nothing,
 so a pilot cannot choose a reply by accident. The next line and any time limit
 wait as well. The conversation returns, with the same line and the same replies,
 four seconds after the warning last sounded. For a missile it returns when the
@@ -327,7 +333,7 @@ seconds it goes to the event log unseen.
 ## 7. Controls
 
 **T30. One control talks, and two walk the list.** The number keys keep their
-present jobs. A reply has no number, on the glass or on the Comms screen.
+present jobs. A reply has no number, on the right screen or on the Comms screen.
 
 | | Keyboard | Pad, in flight | Mouse, steering | Mouse, free pointer |
 | --- | --- | --- | --- | --- |
@@ -336,13 +342,17 @@ present jobs. A reply has no number, on the glass or on the Comms screen.
 | Previous | `I` | d-pad up | Wheel up | |
 
 *Talk* hails the selected target when nothing is open. When a call or a
-conversation is on the glass, it chooses the marked row. While someone is still
+conversation is on the right screen, it chooses the marked row. While someone is still
 speaking, it shows their next line at once.
 
 A waiting call is a list with two rows, `Answer` and `Ignore`. `Answer` is marked
 first. A conversation's list is its topics and then `End the call`. The mark
 starts on the first topic. The list wraps, so one press of *previous* reaches
 `End the call`.
+
+The controls act on a call or a conversation only while the pilot can see it. In
+chase view, and while they look at a side console or the radar, *talk*, *next* and
+*previous* do nothing to it. With nothing open, *talk* still hails.
 
 **T31. Why the number keys are not used.** `1` to `8` turn the head, change the seat
 and view, anchor the drill and save a postcard. `9` opens the Commander
@@ -360,7 +370,7 @@ this way (#892).
 **T33. The pad.** `A` launches when docked and skips a dock traversal. It does
 nothing in open flight, so that is where it talks. The registry needs a scope for
 this, or it will report a collision. The d-pad walks the list only while a list is
-on the glass. Otherwise up faces forward or centres the chase camera, and down
+on the right screen. Otherwise up faces forward or centres the chase camera, and down
 belongs to the frame instrument. Left and right always turn the head. When a
 console holds the pad, the d-pad and `A` work on that console's rows, as they do
 now.
@@ -372,7 +382,8 @@ free pointer, a click on a row chooses it, and that click neither captures the
 pointer nor fires.
 
 All three controls are ordinary rows in `src/commands.ts`, so the Controls page
-lists them and the keys can be moved. The glass prints the bound names.
+lists them and the keys can be moved. The right screen prints the bound names, and only
+those of the device used last: the keys, or the pad. Both always work.
 
 ## 8. Which calls use this path
 
@@ -412,7 +423,7 @@ replies appear at once. It waits 12 seconds before it tries for a lock, and sile
 counts as refusal. The demand ends an open conversation and goes ahead of waiting
 calls. If a warning is sounding when it would start (T28), the raider makes no
 demand and the contest starts as it does today. The 12 seconds start when the
-demand is on the glass. A warning during them holds the count, as T28 says. The
+demand is on the right screen. A warning during them holds the count, as T28 says. The
 replies are:
 
 - `Refuse.` The contest starts as it does today.
@@ -432,31 +443,44 @@ reply is an offence, and none adds legal heat. The game has no way to drop cargo
 today and no ship but the pilot's can scoop, so the tonnes are gone and do not
 float behind.
 
-## 9. On the glass
+## 9. On the right screen
 
-**T38. One block holds everything:** the speaker, the distance, the last line and
-the replies. It sits in the upper left of the glass, below the save-fault badge.
-The centre belongs to the reticle and the docking director, the lower edge to the
-prompts, and the upper right to the frame meters. This is one block where the
-mock-up had a card in the centre and a caption below, because Q20 put the replies
-on the glass as well.
+**T38. The Courier's forward right screen holds everything.** A waiting call or an
+open conversation takes the place of the target readout. It shows the speaker's
+name and what they do, the distance, the last line and the replies. When it ends,
+the target readout is back as it was. No console has to be focused.
+
+The principal chose this on 2026-12-24 after seeing a block on the glass, which was
+removed.
 
 **T39. Its rules.**
 
-- It is on the glass in the cockpit view and at the same place in the chase view.
-  It is hidden when docked, in Photo mode and during the opening.
-- It covers no more than a third of the width. It never covers the reticle, a
-  docking cue or another text.
+- It uses the deck's type and colours, and nothing smaller than the deck's own
+  smallest type, 17 px on a face of 449 by 272.
+- Three replies are shown at once. Arrows and a count such as `2/6` say that there
+  are more, and the marked reply is always among them.
+- A line of 90 characters and three replies fit. A machine without Arial Narrow gets
+  its own face, narrowed to the same width.
+- Once the station has granted clearance, its berth is named under the line,
+  because the target readout that names it is covered.
+- ETA, relative speed, legal standing, cargo and fuel are covered during a call. The
+  clearance and its time, the docking ring, the corridor and the target's distance
+  stay on the glass and the alert strip.
+- A pilot who cannot see the screen gets one short line and no replies: `<name> is
+  calling`, `<name> is on the radio` or `<name>, on hold`. In chase view it is
+  under the prompt. While the pilot looks at a side console or the radar, it is in
+  the alert strip. Calls, lines and their times go on meanwhile.
+- It is hidden when docked, in Photo mode and during the opening.
 - A line stays for at least three seconds, or 60 ms for each character if that is
   longer. The last line stays until the conversation moves on.
 - Replies appear when the speaker has finished.
 - A call sounds the existing message tone once. It does not repeat.
-- The pilot's words, the speaker's words and the ship's notes differ in colour and
-  in a label. The block uses the tones of `hud-and-scanner.md` §4.
+- Only the last line is shown. A line from the ship itself is labelled `SHIP`.
 
-The Courier's screens carry every other stationary readout
-(`cockpit-text-surfaces.md`). This block is an exception, because the principal
-asked for replies on the glass.
+**Other ships are deferred** (principal, 2026-12-24). Their cabins have no screen
+that can hold a conversation. Until one is designed, the radio is off in them:
+*talk* does nothing, nobody calls, and `c` asks for clearance as it always did. The
+same holds in the Courier until its deck has loaded.
 
 **T40. Voice.** Text comes first and is complete without sound. Approach control's
 answers, the welcome and "cease fire" are spoken as today, also when clearance is
@@ -637,8 +661,9 @@ rest as recommended, all on 2026-12-24.
 - **D11. Memory. Decided 2026-12-24:** 64 people for each galaxy. Each person keeps 8
   remarks, which is the recommended default. The limit of 16 on each list inside one
   incident does not change. #1578 reports the size of a save with a full list.
-- **D12. Place on the glass.** One block, upper left. Recommended until it is seen
-  in the canonical views.
+- **D12. Place. Decided 2026-12-24:** the Courier's forward right screen, in place of
+  the target readout, with three replies at a time. The principal judged it readable
+  in the normal and the wide lens. Other ships are deferred.
 
 One question stays open by the principal's choice (Q21): whether five replies are
 too many. It is judged in flight under #1575.
@@ -673,7 +698,7 @@ wall clock.
 | Node | Sections | How it is shown to work |
 | --- | --- | --- |
 | #1574 | §2 to §4, T27 and T28 as rules | Headless, in tests/conversation.test.ts: which topics are offered and in what order, one effect for one choice, unlocking, questions about found things, every row of T7, a missed call, the hold during a warning |
-| #1575 | §2, §6, §7, §9, and T35's first two rows | A new browser probe that hails, answers, ignores and docks by conversation. It also checks that `c` still works and that the struck carrier's words, alert and rail value are the same. The principal flies it |
+| #1575 | §2, §6, §7, §9, and T35's first two rows | A new browser probe, in the Courier, that hails, answers, ignores and flies a whole docking during a conversation. It checks that the target readout comes back unchanged, that the controls leave a call alone in chase view, that a call shows and runs while a side console is open, and that a cabin without the screen has no radio. It also checks that `c` still works and that the struck carrier's words, alert and rail value are the same. The principal flies it. Other ships are deferred |
 | #1576 | §10 | The probes of T46, the canonical view set and the principal's yes |
 | #1577 | §4, T13, T37, §11 | Headless, in tests/pilot-talk.test.ts, with rows bound to a real voyage. The principal approves every line |
 | #1578 | §5 | Headless, in tests/contact-memory.test.ts, the save probe, and the save and restore model check |

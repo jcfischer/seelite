@@ -1043,7 +1043,7 @@ describe("what a surface claims", () => {
 		// `Scope`'s stated precondition, and adding a surface is the moment to
 		// re-argue it.
 		const ANCHORS: Record<string, { file: string; mark: RegExp }> = {
-			radio: { file: "src/comms-block.ts", mark: /data-comms-row/ },
+			radio: { file: "src/courier-deck/radio.ts", mark: /data-comms-row/ },
 			requests: {
 				file: "src/main.ts",
 				mark: /surface: "requests",/,

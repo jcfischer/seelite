@@ -17,7 +17,12 @@ import type { Dashboard } from "./model";
 import style from "./deck.css?inline";
 import { COCKPIT_FOV_DEG } from "../settings";
 import { pages, pageSize, step } from "./layout";
-import { type RadioReading, radioMarkup } from "./radio";
+import {
+	narrowing,
+	type RadioReading,
+	radioMarkup,
+	TYPE_SAMPLE,
+} from "./radio";
 import { Radar, radarKeys, type RadarData } from "./radar";
 import type { ShipCondition } from "../ship-condition";
 import { intoCameraFrame, type Quat } from "../hud";
@@ -79,6 +84,10 @@ export class CourierDeck {
 	private last = 0;
 	private rendered = "";
 	private radioDrawn = "";
+	private typeface = { family: "", narrow: 1 };
+	private readonly pen = document
+		.createElement("canvas")
+		.getContext("2d") as CanvasRenderingContext2D;
 	private select: (page: (typeof pages.left)[number] | null) => void;
 	private yaw = 0.44;
 	private part = 0;
@@ -429,14 +438,25 @@ export class CourierDeck {
 		this.detail(d, values);
 	}
 
+	private typeNarrowing(face: HTMLElement): number {
+		const { fontFamily } = getComputedStyle(face);
+		if (fontFamily !== this.typeface.family) {
+			this.pen.font = `100px ${fontFamily}`;
+			const ems = this.pen.measureText(TYPE_SAMPLE).width / 100;
+			this.typeface = { family: fontFamily, narrow: narrowing(ems) };
+		}
+		return this.typeface.narrow;
+	}
+
 	private drawRadio(radio: RadioReading | null, screenKey: string) {
 		const face = html("radio");
 		face.hidden = radio === null;
 		const markup = radio ? radioMarkup(radio, screenKey) : "";
 		if (markup === this.radioDrawn) return;
 		this.radioDrawn = markup;
-		face.innerHTML = markup;
-		face.dataset.state = radio?.block.state ?? "";
+		face.innerHTML = `<div class="set">${markup}</div>`;
+		face.dataset.state = radio?.screen.state ?? "";
+		face.style.setProperty("--narrow", String(this.typeNarrowing(face)));
 	}
 
 	private decorate(title: string, d: Reading) {

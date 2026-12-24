@@ -47,7 +47,8 @@ const target = (
 
 let now: number;
 let inFlight: boolean;
-let onGlass: boolean;
+let fitted: boolean;
+let onScreen: boolean;
 let missile: boolean;
 let selected: HailTarget | null;
 let where: Record<string, Presence>;
@@ -59,7 +60,8 @@ let radio: CommsControl;
 const host: CommsHost = {
 	gameTime: () => now,
 	inFlight: () => inFlight,
-	onGlass: () => onGlass,
+	fitted: () => fitted,
+	onScreen: () => onScreen,
 	missileIncoming: () => missile,
 	who: (id) => where[id] ?? near,
 	target: () => selected,
@@ -80,9 +82,9 @@ const run = (seconds: number, step = 0.5) => {
 		radio.step(step);
 	}
 };
-const rows = () => radio.block()?.rows.map((row) => row.say) ?? [];
-const marked = () => radio.block()?.rows.find((row) => row.marked)?.say;
-const lines = () => radio.block()?.lines.map(({ by, text }) => [by, text]);
+const rows = () => radio.screen()?.rows.map((row) => row.say) ?? [];
+const marked = () => radio.screen()?.rows.find((row) => row.marked)?.say;
+const lines = () => radio.screen()?.lines.map(({ by, text }) => [by, text]);
 const calls = (who: ReturnType<typeof voiced>) =>
 	radio.ring({ speaker: who.speaker, reachKm: 10_000 });
 const openStation = () => {
@@ -94,7 +96,8 @@ const openStation = () => {
 beforeEach(() => {
 	now = 100;
 	inFlight = true;
-	onGlass = true;
+	fitted = true;
+	onScreen = true;
 	missile = false;
 	selected = null;
 	where = {};
@@ -132,9 +135,10 @@ describe("a hail", () => {
 	test("opens with the speaker's name, trade, distance and first words", () => {
 		selected = target(RAANAR);
 		radio.talk();
-		expect(radio.block()).toEqual({
+		expect(radio.screen()).toEqual({
 			state: "talk",
 			title: "RAANAR, freighter",
+			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
 			distance: 1200,
@@ -159,7 +163,7 @@ describe("a hail", () => {
 		radio.talk();
 		run(lineReadS("RAANAR, freighter. I'm on a schedule, so be quick."));
 		expect(rows()).toEqual(["End the call"]);
-		expect(radio.block()?.talk).toBe("choose");
+		expect(radio.screen()?.talk).toBe("choose");
 	});
 
 	test("with nothing to hail, the ship says why, for as long as the line takes to read", () => {
@@ -167,7 +171,7 @@ describe("a hail", () => {
 		const text = "Select a ship or station to hail.";
 		expect(radio.shipNote).toBe(text);
 		expect(said).toEqual([text]);
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 		run(2.5);
 		expect(radio.shipNote).toBe(text);
 		run(0.5);
@@ -177,9 +181,10 @@ describe("a hail", () => {
 	test("a refusal is read, then leaves", () => {
 		selected = target(RAANAR, { busy: "transit" });
 		radio.talk();
-		expect(radio.block()).toMatchObject({
+		expect(radio.screen()).toMatchObject({
 			state: "ended",
 			title: "RAANAR, freighter",
+			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
 			distance: null,
@@ -191,36 +196,46 @@ describe("a hail", () => {
 		]);
 		expect(radio.shipNote).toBeNull();
 		run(2.5);
-		expect(radio.block()).not.toBeNull();
+		expect(radio.screen()).not.toBeNull();
 		run(0.5);
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 	});
 
 	test("talk closes the last words of the selected ship, and hails any other", () => {
 		selected = target(RAANAR, { busy: "transit" });
 		radio.talk();
 		radio.talk();
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 		radio.talk();
 		selected = target(OTHER);
 		radio.talk();
-		expect(radio.block()?.title).toBe("OTHER, mining ship");
+		expect(radio.screen()?.title).toBe("OTHER, mining ship");
 		radio.leaveFlight();
 		selected = { crewed: false };
 		radio.talk();
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 		expect(said).toEqual(["No one aboard to answer."]);
 	});
 
-	test("opens while the pilot looks at a console, and waits to be read", () => {
-		onGlass = false;
+	test("opens out of the pilot's sight, and goes on without them", () => {
+		onScreen = false;
 		selected = target(RAANAR);
 		radio.talk();
-		run(20);
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()?.talk).toBe("next line");
 		radio.talk();
-		onGlass = true;
-		expect(radio.block()?.talk).toBe("next line");
+		expect(radio.screen()?.talk).toBe("next line");
+		run(20);
+		expect(rows()).toEqual(["End the call"]);
+	});
+
+	test("last words out of sight run out by themselves, and no key takes them away", () => {
+		onScreen = false;
+		selected = target(RAANAR, { busy: "fight" });
+		radio.talk();
+		radio.talk();
+		expect(radio.screen()?.state).toBe("ended");
+		run(10);
+		expect(radio.screen()).toBeNull();
 	});
 });
 
@@ -235,7 +250,7 @@ describe("the list", () => {
 		expect(marked()).toBe("Request docking");
 		radio.walk(1);
 		radio.talk();
-		expect(radio.block()?.state).toBe("ended");
+		expect(radio.screen()?.state).toBe("ended");
 		expect(lines()).toEqual([["speaker", "QUERIOR out."]]);
 	});
 
@@ -259,7 +274,7 @@ describe("the list", () => {
 		selected = target(RAANAR);
 		radio.talk();
 		expect(asked).toEqual(["querior"]);
-		expect(radio.block()?.lines).toEqual([
+		expect(radio.screen()?.lines).toEqual([
 			{ by: "pilot", label: "YOU", text: "Request docking" },
 			{
 				by: "speaker",
@@ -273,32 +288,32 @@ describe("the list", () => {
 		expect(asked).toHaveLength(1);
 	});
 
-	test("is on the glass only with rows to walk", () => {
-		expect(radio.listOnGlass).toBe(false);
+	test("can be walked only while it is on the screen, with rows", () => {
+		expect(radio.listOnScreen).toBe(false);
 		selected = target(QUERIOR);
 		radio.talk();
-		expect(radio.listOnGlass).toBe(false);
+		expect(radio.listOnScreen).toBe(false);
 		radio.talk();
-		expect(radio.listOnGlass).toBe(true);
-		onGlass = false;
-		expect(radio.listOnGlass).toBe(false);
+		expect(radio.listOnScreen).toBe(true);
+		onScreen = false;
+		expect(radio.listOnScreen).toBe(false);
 		radio.walk(1);
 		radio.talk();
 		radio.choose("end");
-		onGlass = true;
+		onScreen = true;
 		expect(marked()).toBe("Request docking");
 		expect(asked).toEqual([]);
 	});
 
 	test("a click chooses its own row, and a row that is gone does nothing", () => {
 		openStation();
-		const gone = radio.block()?.rows[0]?.id ?? "";
+		const gone = radio.screen()?.rows[0]?.id ?? "";
 		radio.choose(gone);
 		radio.talk();
 		radio.choose(gone);
 		expect(asked).toHaveLength(1);
-		radio.choose(radio.block()?.rows[0]?.id ?? "");
-		expect(radio.block()?.state).toBe("ended");
+		radio.choose(radio.screen()?.rows[0]?.id ?? "");
+		expect(radio.screen()?.state).toBe("ended");
 	});
 });
 
@@ -308,9 +323,10 @@ describe("a call", () => {
 		expect(calls(RAANAR)).toBe(false);
 		expect(tones).toBe(1);
 		run(5);
-		expect(radio.block()).toEqual({
+		expect(radio.screen()).toEqual({
 			state: "call",
 			title: "RAANAR, freighter",
+			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
 			distance: 1200,
@@ -328,49 +344,55 @@ describe("a call", () => {
 	test("from beyond the scanner says so in place of a distance", () => {
 		where.raanar = { distanceKm: 9000, onScanner: false, firedOn: false };
 		calls(RAANAR);
-		expect(radio.block()?.distance).toBe("beyond scanner range");
+		expect(radio.screen()?.distance).toBe("beyond scanner range");
 	});
 
 	test("answered, it opens; ignored, it is missed", () => {
 		calls(RAANAR);
 		calls(OTHER);
-		expect(radio.block()?.calling).toEqual(["OTHER is calling"]);
+		expect(radio.screen()?.calling).toEqual(["OTHER is calling"]);
 		radio.walk(1);
 		radio.talk();
 		expect(radio.radio.missed.map((m) => m.party.id)).toEqual(["raanar"]);
 		expect(marked()).toBe("Answer");
 		radio.talk();
-		expect(radio.block()?.title).toBe("OTHER, mining ship");
-		expect(radio.block()?.state).toBe("talk");
+		expect(radio.screen()?.title).toBe("OTHER, mining ship");
+		expect(radio.screen()?.state).toBe("talk");
 	});
 
 	test("during a conversation is one line, and takes its place after the last words", () => {
 		openStation();
 		calls(OTHER);
-		expect(radio.block()?.calling).toEqual(["OTHER is calling"]);
+		expect(radio.screen()?.calling).toEqual(["OTHER is calling"]);
 		radio.walk(-1);
 		radio.talk();
-		expect(radio.block()).toMatchObject({
+		expect(radio.screen()).toMatchObject({
 			state: "ended",
 			calling: ["OTHER is calling"],
 		});
-		expect(radio.listOnGlass).toBe(false);
+		expect(radio.listOnScreen).toBe(false);
 		radio.talk();
-		expect(radio.block()).toMatchObject({
+		expect(radio.screen()).toMatchObject({
 			state: "call",
 			title: "OTHER, mining ship",
+			partyId: "other",
 			name: "OTHER",
 			does: "mining ship",
 			calling: [],
 		});
 	});
 
-	test("cannot be answered unseen", () => {
+	test("cannot be answered unseen, and does not wait any longer for that", () => {
 		calls(RAANAR);
-		onGlass = false;
+		onScreen = false;
 		radio.talk();
 		expect(radio.radio.calls).toHaveLength(1);
 		expect(radio.radio.talk).toBeNull();
+		run(20);
+		expect(radio.screen()?.waitS).toBe(25);
+		run(25);
+		expect(radio.screen()).toBeNull();
+		expect(radio.radio.missed.map((m) => m.party.id)).toEqual(["raanar"]);
 	});
 });
 
@@ -380,9 +402,10 @@ describe("a warning", () => {
 		radio.walk(1);
 		radio.warningSounded();
 		run(0.5);
-		expect(radio.block()).toEqual({
+		expect(radio.screen()).toEqual({
 			state: "hold",
 			title: "QUERIOR, on hold",
+			partyId: "querior",
 			name: "QUERIOR",
 			does: "approach control",
 			distance: null,
@@ -396,7 +419,7 @@ describe("a warning", () => {
 		radio.walk(1);
 		expect(radio.radio.talk).not.toBeNull();
 		run(WARNING_HOLD_S - 0.5);
-		expect(radio.block()?.state).toBe("hold");
+		expect(radio.screen()?.state).toBe("hold");
 		run(0.5);
 		expect(rows()).toEqual(["Request docking", "End the call"]);
 		expect(marked()).toBe("End the call");
@@ -407,15 +430,16 @@ describe("a warning", () => {
 		calls(THIRD);
 		missile = true;
 		run(60);
-		expect(radio.block()).toMatchObject({
+		expect(radio.screen()).toMatchObject({
 			state: "hold",
 			title: "RAANAR is calling",
+			partyId: "raanar",
 			name: "RAANAR",
 			does: "freighter",
 		});
 		missile = false;
 		run(0.5);
-		expect(radio.block()?.state).toBe("call");
+		expect(radio.screen()?.state).toBe("call");
 	});
 
 	test("hides last words without using up their time", () => {
@@ -423,10 +447,10 @@ describe("a warning", () => {
 		radio.talk();
 		missile = true;
 		run(10);
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 		missile = false;
 		run(0.5);
-		expect(radio.block()?.state).toBe("ended");
+		expect(radio.screen()?.state).toBe("ended");
 	});
 });
 
@@ -443,31 +467,32 @@ describe("approach control answering outside the conversation", () => {
 		selected = target(RAANAR);
 		radio.talk();
 		radio.stationSays(QUERIOR.speaker.party, granted);
-		expect(radio.block()).toMatchObject({
+		expect(radio.screen()).toMatchObject({
 			state: "station",
 			title: "QUERIOR, approach control",
+			partyId: "querior",
 			name: "QUERIOR",
 			does: "approach control",
 			talk: "close",
 		});
 		expect(lines()).toEqual([["speaker", granted]]);
 		run(2.5);
-		expect(radio.block()?.state).toBe("station");
+		expect(radio.screen()?.state).toBe("station");
 		run(0.5);
-		expect(radio.block()?.title).toBe("RAANAR, freighter");
+		expect(radio.screen()?.title).toBe("RAANAR, freighter");
 		expect(rows()).toEqual([]);
 		radio.stationSays(QUERIOR.speaker.party, granted);
 		radio.talk();
-		expect(radio.block()?.talk).toBe("next line");
+		expect(radio.screen()?.talk).toBe("next line");
 	});
 
-	test("interrupts a waiting call, and adds nothing to an empty glass", () => {
+	test("interrupts a waiting call, and adds nothing to an empty screen", () => {
 		radio.stationSays(QUERIOR.speaker.party, granted);
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 		calls(RAANAR);
 		radio.stationSays(QUERIOR.speaker.party, granted);
-		expect(radio.block()?.state).toBe("station");
-		expect(radio.listOnGlass).toBe(false);
+		expect(radio.screen()?.state).toBe("station");
+		expect(radio.listOnScreen).toBe(false);
 	});
 });
 
@@ -483,13 +508,13 @@ describe("an ending", () => {
 			radio.leaveFlight();
 			run(20);
 			radio.talk();
-			expect(radio.block()?.state).toBe("talk");
+			expect(radio.screen()?.state).toBe("talk");
 			where.raanar = at;
-			expect(radio.block()?.distance).toBe(
+			expect(radio.screen()?.distance).toBe(
 				typeof at === "string" ? null : 1200,
 			);
 			run(0.5);
-			expect(radio.block()?.lines).toEqual([
+			expect(radio.screen()?.lines).toEqual([
 				{ by: "ship", label: "SHIP", text },
 			]);
 		}
@@ -500,7 +525,7 @@ describe("an ending", () => {
 		radio.talk();
 		radio.leaveFlight();
 		expect(radio.radio.talk).toBeNull();
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 	});
 
 	test("docking clears a station's interruption", () => {
@@ -508,7 +533,7 @@ describe("an ending", () => {
 		radio.stationSays(QUERIOR.speaker.party, "Clearance granted.");
 		inFlight = false;
 		run(0.5);
-		expect(radio.block()).toBeNull();
+		expect(radio.screen()).toBeNull();
 		expect(radio.radio.missed).toHaveLength(1);
 	});
 });
@@ -537,7 +562,7 @@ describe("with more to ask", () => {
 	});
 
 	test("the mark goes the way it is told, round both ends", () => {
-		expect(radio.block()?.rows).toEqual([
+		expect(radio.screen()?.rows).toEqual([
 			{ id: "topic:one", say: "Ask one", marked: true },
 			{ id: "topic:two", say: "Ask two", marked: false },
 			{ id: "end", say: "End the call", marked: false },
@@ -555,7 +580,7 @@ describe("with more to ask", () => {
 		]);
 	});
 
-	test("only the last question and its answer stay on the glass", () => {
+	test("only the last question and its answer stay on the screen", () => {
 		radio.choose("topic:one");
 		radio.talk();
 		radio.choose("topic:two");
@@ -582,7 +607,7 @@ describe("with more to ask", () => {
 
 	test("the station's own word joins the open conversation", () => {
 		radio.stationSays(QUERIOR.speaker.party, "Hold position.");
-		expect(radio.block()?.state).toBe("talk");
+		expect(radio.screen()?.state).toBe("talk");
 		expect(radio.radio.talk?.heard.at(-1)?.text).toBe("Hold position.");
 	});
 });
@@ -591,20 +616,20 @@ test("two waiting calls offer the first one's rows, and name the second", () => 
 	calls(RAANAR);
 	calls(OTHER);
 	expect(rows()).toEqual(["Answer", "Ignore"]);
-	expect(radio.block()?.calling).toHaveLength(1);
+	expect(radio.screen()?.calling).toHaveLength(1);
 });
 
 test("leaving flight takes the last words and a station's word with it", () => {
 	openStation();
 	radio.choose("end");
-	expect(radio.block()?.state).toBe("ended");
+	expect(radio.screen()?.state).toBe("ended");
 	radio.leaveFlight();
-	expect(radio.block()).toBeNull();
+	expect(radio.screen()).toBeNull();
 	calls(RAANAR);
 	radio.stationSays(QUERIOR.speaker.party, "Hold position.");
-	expect(radio.block()?.state).toBe("station");
+	expect(radio.screen()?.state).toBe("station");
 	radio.leaveFlight();
-	expect(radio.block()).toBeNull();
+	expect(radio.screen()).toBeNull();
 });
 
 test("talk clears last words from the way of a waiting call, whoever is selected", () => {
@@ -612,27 +637,58 @@ test("talk clears last words from the way of a waiting call, whoever is selected
 	calls(RAANAR);
 	radio.choose("end");
 	selected = null;
-	expect(radio.block()).toMatchObject({ state: "ended", talk: "close" });
+	expect(radio.screen()).toMatchObject({ state: "ended", talk: "close" });
 	radio.talk();
-	expect(radio.block()?.state).toBe("call");
+	expect(radio.screen()?.state).toBe("call");
 });
 
 test("with last words up and nothing selected, talk hails and the ship answers", () => {
 	openStation();
 	radio.choose("end");
-	expect(radio.block()?.talk).toBe("close");
+	expect(radio.screen()?.talk).toBe("close");
 	selected = null;
-	expect(radio.block()?.talk).toBe("hail");
+	expect(radio.screen()?.talk).toBe("hail");
 	radio.talk();
 	expect(radio.shipNote).toBe("Select a ship or station to hail.");
-	expect(radio.block()).toBeNull();
+	expect(radio.screen()).toBeNull();
 });
 
 test("a call that nobody took leaves no mark for the next from the same caller", () => {
 	calls(RAANAR);
 	radio.walk(1);
 	run(CALL_WAIT_S + 30);
-	expect(radio.block()).toBeNull();
+	expect(radio.screen()).toBeNull();
 	calls(RAANAR);
 	expect(marked()).toBe("Answer");
+});
+
+describe("a cabin with no screen to talk on", () => {
+	beforeEach(() => {
+		fitted = false;
+		onScreen = false;
+	});
+
+	test("hails nobody, says nothing about it and rings for no one", () => {
+		selected = target(RAANAR);
+		radio.talk();
+		selected = null;
+		radio.talk();
+		expect(radio.shipNote).toBeNull();
+		expect(said).toEqual([]);
+		expect(calls(RAANAR)).toBe(false);
+		expect(tones).toBe(0);
+		run(1);
+		expect(radio.screen()).toBeNull();
+		expect(radio.listOnScreen).toBe(false);
+	});
+
+	test("ends what was open when the pilot changed ships", () => {
+		fitted = true;
+		onScreen = true;
+		openStation();
+		fitted = false;
+		run(1);
+		expect(radio.radio.talk).toBeNull();
+		expect(radio.screen()).toBeNull();
+	});
 });

@@ -17,7 +17,8 @@ import {
 	submitRefineryEnvelope,
 } from "./refinery-pricing";
 import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
-import type { SaveCommitOp, SaveCommitOutcome, SaveStore } from "./save-store";
+import type { SaveCommitOp, SaveCommitOutcome } from "./save-store";
+import type { StationCommits } from "./station-commit";
 import {
 	advanceTo,
 	type stationServices,
@@ -43,9 +44,6 @@ export interface RefineryHost {
 	gameTime(): number;
 	cargo(): Readonly<Record<string, number>>;
 	commanderRecord(): CommanderRecord;
-	saveStore(): Pick<SaveStore, "commit"> | null;
-	txSeq(): number;
-	setTxSeq(txSeq: number): void;
 	adopt(world: WorldState, commander: CommanderRecord["state"]): void;
 	refresh(): void;
 }
@@ -59,10 +57,16 @@ export class RefineryDesk {
 	good = "";
 	tonnes = 1;
 	quote: RefineryQuote | null = null;
-	saving = false;
 	notice: string | null = null;
 
-	constructor(private readonly host: RefineryHost) {}
+	constructor(
+		private readonly commits: Pick<StationCommits, "run" | "isSaving">,
+		private readonly host: RefineryHost,
+	) {}
+
+	get saving(): boolean {
+		return this.commits.isSaving("refinery");
+	}
 
 	get key(): string {
 		return `${this.view}|${this.good}|${this.tonnes}|${this.quote?.signature ?? ""}|${this.saving ? "saving" : ""}|${this.notice ?? ""}`;
@@ -274,36 +278,29 @@ export class RefineryDesk {
 		apply: SaveCommitOp["apply"],
 		settle: (outcome: SaveCommitOutcome) => void,
 	): Promise<void> {
-		const store = this.host.saveStore();
-		if (!store) {
+		const { galaxyIndex, stationKey } = context;
+		const saved = this.commits.run("refinery", {
+			opened: () => {
+				this.notice = savingNotice;
+				this.host.refresh();
+			},
+			apply,
+			adopt: (committed) =>
+				this.adoptCommitted(committed, galaxyIndex, stationKey),
+		});
+		if (!saved) {
 			this.notice = "Saving is unavailable here; nothing was committed.";
 			this.host.refresh();
 			return;
 		}
-		const { galaxyIndex, stationKey } = context;
-		const txSeq = this.host.txSeq();
-		const checkpoint = this.host.commanderRecord().dockedAt !== null;
-		this.saving = true;
-		this.notice = savingNotice;
-		this.host.refresh();
 		try {
-			settle(
-				await store.commit({
-					txSeq,
-					checkpoint,
-					apply,
-					adopt: (committed) =>
-						this.adoptCommitted(committed, galaxyIndex, stationKey),
-				}),
-			);
+			settle(await saved);
 		} catch (error) {
 			this.notice = `${
 				error instanceof Error ? error.message : String(error)
 			} Nothing committed.`;
-		} finally {
-			this.saving = false;
-			this.host.refresh();
 		}
+		this.host.refresh();
 	}
 
 	private adoptCommitted(
@@ -320,7 +317,6 @@ export class RefineryDesk {
 					queue,
 				)
 			: this.host.world();
-		this.host.setTxSeq(committed.commander.txSeq);
 		this.host.adopt(world, committed.commander.state);
 	}
 }

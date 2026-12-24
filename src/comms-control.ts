@@ -31,13 +31,16 @@ import {
 	topicBook,
 	type World,
 } from "./conversation";
-import { GLASS_WORDS, REQUEST_DOCKING } from "./pilot-lines";
+import { RADIO_WORDS, REQUEST_DOCKING } from "./pilot-lines";
 
 /** What the radio reads off the game, and the few things it asks the game to do. */
 export interface CommsHost {
 	gameTime(): number;
+	/** Whether this cabin has a screen to talk on. Without one the radio is off. */
+	fitted(): boolean;
 	inFlight(): boolean;
-	onGlass(): boolean;
+	/** Whether the pilot can see the replies now. Only then do the controls choose. */
+	onScreen(): boolean;
 	missileIncoming(): boolean;
 	who(partyId: string): Presence;
 	target(): HailTarget | null;
@@ -47,30 +50,31 @@ export interface CommsHost {
 	tone(): void;
 }
 
-/** One line of the block, and whose it is. */
-export interface GlassLine {
+/** One line of the screen, and whose it is. */
+export interface ScreenLine {
 	readonly by: Line["by"];
 	readonly label: string | null;
 	readonly text: string;
 }
 
 /** One row the pilot can choose. */
-export interface GlassRow {
+export interface ScreenRow {
 	readonly id: string;
 	readonly say: string;
 	readonly marked: boolean;
 }
 
-/** Everything the block shows (T38). A `hold` has a title and nothing else. */
-export interface CommsBlock {
+/** Everything the right screen shows (T38). A `hold` has a title and nothing else. */
+export interface RadioScreen {
 	readonly state: "call" | "talk" | "hold" | "ended" | "station";
 	readonly title: string;
+	readonly partyId: string;
 	readonly name: string;
 	readonly does: string | null;
 	readonly distance: number | string | null;
 	readonly waitS: number | null;
-	readonly lines: readonly GlassLine[];
-	readonly rows: readonly GlassRow[];
+	readonly lines: readonly ScreenLine[];
+	readonly rows: readonly ScreenRow[];
 	readonly calling: readonly string[];
 	readonly talk: string;
 }
@@ -92,8 +96,8 @@ const lastExchange = (lines: readonly Line[]): readonly Line[] => [
 	...lines.slice(-1),
 ];
 
-const labelled = (lines: readonly Line[]): GlassLine[] =>
-	lines.map(({ by, text }) => ({ by, text, label: GLASS_WORDS.by[by] }));
+const labelled = (lines: readonly Line[]): ScreenLine[] =>
+	lines.map(({ by, text }) => ({ by, text, label: RADIO_WORDS.by[by] }));
 
 const passing = (party: Party, line: Line): Passing => ({
 	party,
@@ -130,8 +134,8 @@ export class CommsControl {
 		return this.note?.text ?? null;
 	}
 
-	get listOnGlass(): boolean {
-		return this.host.onGlass() && this.rows().length > 0;
+	get listOnScreen(): boolean {
+		return this.host.onScreen() && this.rows().length > 0;
 	}
 
 	warningSounded(): void {
@@ -139,20 +143,19 @@ export class CommsControl {
 	}
 
 	step(readS: number): void {
-		const reading = this.host.onGlass() ? readS : 0;
-		this.absorb(step(this.comms, this.world(this.station ? 0 : reading)));
+		this.absorb(step(this.comms, this.world(this.station ? 0 : readS)));
 		this.warned = false;
 		if (this.note)
 			this.note =
 				this.note.leftS > readS
 					? { ...this.note, leftS: this.note.leftS - readS }
 					: null;
-		if (!this.host.inFlight()) {
+		if (!this.flying()) {
 			this.last = null;
 			this.station = null;
 		} else if (!isHeld(this.comms)) {
-			if (this.station) this.station = read(this.station, reading);
-			else this.last = read(this.last, reading);
+			if (this.station) this.station = read(this.station, readS);
+			else this.last = read(this.last, readS);
 		}
 	}
 
@@ -163,6 +166,7 @@ export class CommsControl {
 	}
 
 	ring(caller: Caller): boolean {
+		if (!this.host.fitted()) return false;
 		const { comms, rang } = ring(this.comms, caller, this.world(0));
 		this.comms = comms;
 		if (!rang) return false;
@@ -174,7 +178,9 @@ export class CommsControl {
 	talk(): void {
 		const { talk, calls } = this.comms;
 		const waiting = talk !== null || calls.length > 0;
-		if (waiting && (!this.host.onGlass() || isHeld(this.comms))) return;
+		const open = waiting || this.last !== null || this.station !== null;
+		if (!this.host.fitted() || (open && !this.host.onScreen())) return;
+		if (waiting && isHeld(this.comms)) return;
 		if (this.station) this.station = null;
 		else if (isSpeaking(this.comms)) this.comms = nextLine(this.comms);
 		else if (this.last && this.closesLast(this.last.party)) this.last = null;
@@ -185,7 +191,7 @@ export class CommsControl {
 	}
 
 	walk(by: 1 | -1): void {
-		if (!this.listOnGlass) return;
+		if (!this.listOnScreen) return;
 		const rows = this.list();
 		const at = rows.findIndex((row) => row.marked);
 		const ids = rows.map(({ id }) => id);
@@ -194,7 +200,7 @@ export class CommsControl {
 
 	choose(id: string): void {
 		const row = this.rows().find((each) => each.id === id);
-		if (!row || !this.host.onGlass()) return;
+		if (!row || !this.host.onScreen()) return;
 		this.marked = null;
 		this.absorb(row.pick());
 	}
@@ -207,8 +213,7 @@ export class CommsControl {
 			this.station = passing(party, { by: "speaker", text, atS: nowS });
 	}
 
-	block(): CommsBlock | null {
-		if (!this.host.onGlass()) return null;
+	screen(): RadioScreen | null {
 		const { talk, calls } = this.comms;
 		if (isHeld(this.comms)) {
 			const caller = calls[0]?.speaker.party;
@@ -223,15 +228,15 @@ export class CommsControl {
 				...this.shown("talk", party, labelled(lastExchange(talk.heard)), names),
 				distance: this.distanceTo(party),
 				rows: this.list(),
-				talk: isSpeaking(this.comms) ? GLASS_WORDS.hurry : GLASS_WORDS.choose,
+				talk: isSpeaking(this.comms) ? RADIO_WORDS.hurry : RADIO_WORDS.choose,
 			};
 		}
 		if (this.last)
 			return {
 				...this.passed("ended", this.last, names),
 				talk: this.closesLast(this.last.party)
-					? GLASS_WORDS.dismiss
-					: GLASS_WORDS.hail,
+					? RADIO_WORDS.dismiss
+					: RADIO_WORDS.hail,
 			};
 		const call = calls[0];
 		if (!call) return null;
@@ -241,14 +246,19 @@ export class CommsControl {
 			distance: this.distanceTo(party),
 			waitS: call.waitS,
 			rows: this.list(),
-			talk: GLASS_WORDS.choose,
+			talk: RADIO_WORDS.choose,
 		};
 	}
 
-	private held(party: Party, title: (party: Party) => string): CommsBlock {
+	private flying(): boolean {
+		return this.host.fitted() && this.host.inFlight();
+	}
+
+	private held(party: Party, title: (party: Party) => string): RadioScreen {
 		return {
 			state: "hold",
 			title: title(party),
+			partyId: party.id,
 			name: party.name,
 			does: party.does,
 			distance: null,
@@ -261,17 +271,17 @@ export class CommsControl {
 	}
 
 	private shown(
-		state: CommsBlock["state"],
+		state: RadioScreen["state"],
 		party: Party,
-		lines: readonly GlassLine[],
+		lines: readonly ScreenLine[],
 		calling: readonly string[],
-	): CommsBlock {
+	): RadioScreen {
 		return {
 			...this.held(party, introduction),
 			state,
 			lines,
 			calling,
-			talk: GLASS_WORDS.dismiss,
+			talk: RADIO_WORDS.dismiss,
 		};
 	}
 
@@ -279,7 +289,7 @@ export class CommsControl {
 		state: "ended" | "station",
 		{ party, line }: Passing,
 		calling: readonly string[],
-	): CommsBlock {
+	): RadioScreen {
 		return this.shown(state, party, labelled([line]), calling);
 	}
 
@@ -297,7 +307,7 @@ export class CommsControl {
 	private hail(): void {
 		this.last = null;
 		this.note = null;
-		const turn = hail(this.comms, this.host.target(), this.host.inFlight());
+		const turn = hail(this.comms, this.host.target(), this.flying());
 		this.absorb(turn);
 		if (turn.answer.kind !== "ship") return;
 		const { text } = turn.answer;
@@ -321,7 +331,7 @@ export class CommsControl {
 		return {
 			nowS: this.host.gameTime(),
 			readS,
-			inFlight: this.host.inFlight(),
+			inFlight: this.flying(),
 			warning: {
 				sounded: this.warned,
 				missile: this.host.missileIncoming(),
@@ -330,7 +340,7 @@ export class CommsControl {
 		};
 	}
 
-	private list(): readonly GlassRow[] {
+	private list(): readonly ScreenRow[] {
 		const rows = this.rows();
 		const at = Math.max(
 			0,
@@ -358,12 +368,12 @@ export class CommsControl {
 		return calls.slice(0, 1).flatMap(({ speaker: { party } }) => [
 			{
 				id: "answer",
-				say: GLASS_WORDS.answer,
+				say: RADIO_WORDS.answer,
 				pick: () => answer(this.comms, party.id),
 			},
 			{
 				id: "ignore",
-				say: GLASS_WORDS.ignore,
+				say: RADIO_WORDS.ignore,
 				pick: () => ignore(this.comms, party.id),
 			},
 		]);
