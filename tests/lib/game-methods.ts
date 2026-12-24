@@ -46,6 +46,37 @@ export function gameMethodSource(name: string): string {
 	return member.getText(source);
 }
 
+const gameAccessorSource = (name: string): string =>
+	[
+		gameMethodSource(name),
+		...(gameClass?.members ?? [])
+			.filter(
+				(n) =>
+					ts.isSetAccessorDeclaration(n) && n.name.getText(source) === name,
+			)
+			.map((n) => n.getText(source)),
+	].join("\n");
+
+/** What one of `Game`'s fields is initialised to, with `subject` as its `this`. */
+export function gameFieldValue(
+	name: string,
+	subject: object,
+	bindings: Record<string, unknown> = {},
+): any {
+	const field = gameClass?.members.find(
+		(n): n is ts.PropertyDeclaration =>
+			ts.isPropertyDeclaration(n) && n.name.getText(source) === name,
+	);
+	if (!field?.initializer) throw new Error(`Missing Game.${name}`);
+	return bind(
+		transpile(
+			`function init() { return ${field.initializer.getText(source)}; }`,
+		),
+		"init",
+		bindings,
+	).call(subject);
+}
+
 /**
  * A `Game` built from the named members only: methods, accessors and field
  * initializers, all from the shipped source. The initializers run in the
@@ -125,7 +156,7 @@ export function gameMethods(
 	bindings: Record<string, unknown> = {},
 ): any {
 	const prototype = bind(
-		transpile(`class Subject { ${names.map(gameMethodSource).join("\n")} }`),
+		transpile(`class Subject { ${names.map(gameAccessorSource).join("\n")} }`),
 		"Subject.prototype",
 		{ newFlightLeg, ...bindings },
 	);

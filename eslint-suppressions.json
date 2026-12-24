@@ -2432,7 +2432,7 @@
       "count": 19
     },
     "seelite/no-comments": {
-      "count": 3999
+      "count": 3916
     },
     "seelite/no-stacked-docs": {
       "count": 17
@@ -5681,11 +5681,6 @@
   "tests/thrust-share.test.ts": {
     "seelite/no-comments": {
       "count": 10
-    }
-  },
-  "tests/traffic-contents-cache.test.ts": {
-    "seelite/no-comments": {
-      "count": 4
     }
   },
   "tests/traffic-continuity.test.ts": {

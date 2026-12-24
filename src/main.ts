@@ -716,7 +716,6 @@ import {
 import {
 	HULL_IDS,
 	HULL_SPECS,
-	type HullEnvelope,
 	type HullCutter,
 	type HullId,
 	purchasableHullNamed,
@@ -734,13 +733,7 @@ import {
 	planJump,
 	stepCharge,
 } from "./hyperspace";
-import {
-	buildHaulerPlans,
-	type HaulerPlan,
-	inboundCandidates,
-	routeVoyages,
-	trafficIdentityRecord,
-} from "./inter-system-traffic";
+import { trafficIdentityRecord } from "./inter-system-traffic";
 import { keyDispatch } from "./key-dispatch";
 import {
 	boundNames,
@@ -1056,7 +1049,6 @@ import {
 	projectedMayMeet,
 	resetWorldToStart,
 	restoreWorld,
-	type System,
 	speedDemand,
 	stationApertureFrame,
 	stationHostIdOf,
@@ -1082,18 +1074,8 @@ import {
 	warmStationMaps,
 } from "./station-mesh";
 import { CORIOLIS_PLANETSHINE_GAIN } from "./station-planetshine";
+import { trafficCollides } from "./station-route";
 import {
-	projectParkedTrafficActor,
-	projectSystemTrafficAuthority,
-	type SystemTrafficProjection,
-	type TrafficArbitrationEvent,
-	type TrafficBerthCache,
-	type TrafficCruiseCache,
-	type TrafficLanePointArrivalCache,
-	trafficCollides,
-} from "./station-route";
-import {
-	compareStationTurns,
 	type LaneRefusal,
 	type LaneRequest,
 	materializeTrafficContact,
@@ -1132,15 +1114,14 @@ import {
 	sweepPanel,
 } from "./system-sweep-view";
 import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
+import { TrafficAuthority } from "./traffic-authority";
 import {
 	type Engagement,
 	engage,
 	fliesItsRoute,
 	flownVoyageOrdinal,
-	flyingTrafficActors,
 	impactCauseOf,
 	impactOutcome,
-	parkedHomeTrafficActors,
 	provoke,
 	stepEngagement,
 	strikeClock,
@@ -1235,7 +1216,6 @@ import { querySystem } from "./boot-system";
 import {
 	type CarrierKey,
 	carrierKey,
-	compareCarrierKeys,
 	localCarrierIdOfKey,
 	systemIndexOfKey,
 } from "./carrier-key";
@@ -1722,14 +1702,6 @@ const ENCOUNTER_END_NOTICE: Record<
 
 /** Shared empty fallback for stations with no player or Traffic berth reservations. */
 const EMPTY_BERTHS: ReadonlySet<string> = new Set<string>();
-
-/** The route phases in which a Carrier is at a berth and not moving — the set
- *  `probe-traffic-continuity.mjs` asserts a berth cannot change across. */
-const SETTLED_PHASES: readonly string[] = [
-	"parked-home",
-	"docked-away",
-	"launch-queued",
-];
 
 /**
  * How fast the chase camera swings round the hull while a key is held.
@@ -3357,25 +3329,99 @@ class Game {
 		root.name = "relay-tender";
 		return root;
 	})();
-	/** Current-system Traffic authority is pure; these are disposable presentation caches. */
-	private trafficSystemIndex = -1;
-	private trafficTick = Number.NaN;
-	/** Game time represented by the current authoritative `trafficRoutes`. */
-	private trafficProjectionAtS = Number.NaN;
-	/** Prior authoritative pose set, retained only for one-tick presentation interpolation. */
-	private readonly trafficPreviousRoutes = new Map<
-		CarrierKey,
-		SystemTrafficProjection
-	>();
-	private trafficPreviousProjectionAtS = Number.NaN;
-	/** Home roster only; foreign candidates are kept separately. */
-	private trafficActors: TrafficActor[] = [];
-	private trafficInbound: TrafficActor[] = [];
-	private readonly trafficHaulers = new Map<CarrierKey, HaulerPlan>();
-	private readonly trafficContentsCache = new Map<
-		number,
-		ReturnType<typeof generateContents>
-	>();
+	private readonly traffic = new TrafficAuthority({
+		gameTime: () => this.world.gameTime,
+		galaxy: () => this.world.galaxy,
+		system: () => this.world.system,
+		condition: (key) => this.carrierCondition(key),
+		rejoinsAtS: (actor, atS) =>
+			haulerAvailability(
+				actor,
+				this.commerceWorld.galaxies[this.world.system.record.galaxy],
+				atS,
+			).rejoinsAtS,
+		dockingStates: () => this.dockingStates,
+		laneRequests: () => this.playerLaneRequests,
+		dock: () => this.dock,
+	});
+	get trafficSystemIndex(): number {
+		return this.traffic.systemIndex;
+	}
+	set trafficSystemIndex(index: number) {
+		this.traffic.systemIndex = index;
+	}
+	get trafficTick(): number {
+		return this.traffic.tick;
+	}
+	set trafficTick(tick: number) {
+		this.traffic.tick = tick;
+	}
+	get trafficActors(): TrafficActor[] {
+		return this.traffic.actors;
+	}
+	set trafficActors(actors: TrafficActor[]) {
+		this.traffic.actors = actors;
+	}
+	get trafficInbound(): TrafficActor[] {
+		return this.traffic.inbound;
+	}
+	set trafficInbound(actors: TrafficActor[]) {
+		this.traffic.inbound = actors;
+	}
+	get trafficWarmIndex(): number {
+		return this.traffic.warmIndex;
+	}
+	set trafficWarmIndex(index: number) {
+		this.traffic.warmIndex = index;
+	}
+	get trafficPreviousProjectionAtS(): number {
+		return this.traffic.previousProjectionAtS;
+	}
+	set trafficPreviousProjectionAtS(atS: number) {
+		this.traffic.previousProjectionAtS = atS;
+	}
+	get trafficProjectionAtS(): number {
+		return this.traffic.projectionAtS;
+	}
+	get trafficRoutes(): TrafficAuthority["routes"] {
+		return this.traffic.routes;
+	}
+	get trafficPreviousRoutes(): TrafficAuthority["previousRoutes"] {
+		return this.traffic.previousRoutes;
+	}
+	get trafficPlayerTimeline(): TrafficAuthority["playerTimeline"] {
+		return this.traffic.playerTimeline;
+	}
+	get trafficCarrierTimeline(): TrafficAuthority["carrierTimeline"] {
+		return this.traffic.carrierTimeline;
+	}
+	get trafficCruiseCache(): TrafficAuthority["cruiseCache"] {
+		return this.traffic.cruiseCache;
+	}
+	get trafficBerthCache(): TrafficAuthority["berthCache"] {
+		return this.traffic.berthCache;
+	}
+	get berthOccupancy(): TrafficAuthority["heldBerths"] {
+		return this.traffic.heldBerths;
+	}
+	trafficCandidates(): TrafficActor[] {
+		return this.traffic.candidates();
+	}
+	trafficActorByKey(key: CarrierKey): TrafficActor | undefined {
+		return this.traffic.actorByKey(key);
+	}
+	trafficVoyages(actor: TrafficActor, atS: number) {
+		return this.traffic.voyages(actor, atS);
+	}
+	flyingTraffic(): TrafficActor[] {
+		return this.traffic.flying();
+	}
+	divertedTraffic(): TrafficActor[] {
+		return this.traffic.diverted();
+	}
+	trafficAuthorityReady(): boolean {
+		return this.traffic.ready();
+	}
 	private readonly trafficRifts = new Map<string, ArrivalRift>();
 	private readonly trafficJumpSounds = new Map<string, number>();
 	private readonly trafficContacts = new Map<CarrierKey, DisplayContact>();
@@ -3450,21 +3496,6 @@ class Game {
 		CarrierKey,
 		TrafficProjection
 	>();
-	private readonly trafficCruiseCache: TrafficCruiseCache = new Map();
-	private readonly trafficLanePointArrivalCache: TrafficLanePointArrivalCache =
-		new Map();
-	/** Berths already granted to physical visits; prevents historical route rewrites. */
-	private readonly trafficBerthCache: TrafficBerthCache = new Map();
-	/** Actors shown parked while their authoritative canonical replay warms. */
-	private readonly trafficColdActors = new Set<CarrierKey>();
-	/** Cold canonical replays share a bounded per-frame warm-up budget. */
-	private trafficWarmIndex = 0;
-	/** Probe-visible readback of the pure projections used for this frame. */
-	readonly trafficRoutes: SystemTrafficProjection[] = [];
-	/** Explicit transient player events consumed by canonical Traffic replay. */
-	readonly trafficPlayerTimeline: TrafficArbitrationEvent[] = [];
-	/** Completed and active Carrier lane commitments retained for canonical replay. */
-	private readonly trafficCarrierTimeline: TrafficArbitrationEvent[] = [];
 	private readonly playerLaneRequests = new Map<string, PlayerLaneRequest>();
 	private launchHold: LaunchHold | null = null;
 	/**
@@ -4179,37 +4210,12 @@ class Game {
 	 */
 	private readonly dockingStates = new Map<string, DockingState>();
 
-	/**
-	 * §6.1's injected slot occupancy, per station.
-	 *
-	 * Rebuilt from deterministic Traffic projections at 10 Hz and augmented by
-	 * player reservations. It remains writable so controlled probes can force the
-	 * queued branch through the same allocator the game uses.
-	 */
-	readonly berthOccupancy = new Map<string, ReadonlySet<string>>();
-
 	/** The player and Traffic berth holds at one station (§13.2). */
 	private occupiedAt(id: string): ReadonlySet<string> {
 		const traffic = this.berthOccupancy.get(id) ?? EMPTY_BERTHS;
 		const playerBerth = this.dockingStates.get(id)?.berthId;
 		if (!playerBerth || traffic.has(playerBerth)) return traffic;
 		return new Set([...traffic, playerBerth]);
-	}
-
-	private trafficAuthorityReady(): boolean {
-		return (
-			Number.isFinite(this.trafficTick) &&
-			this.trafficWarmIndex >= this.trafficCandidates().length &&
-			// **The carriers Traffic draws, not the roster** (civilian-combat H1,
-			// H3b). A destroyed carrier has no route, so against the roster a kill
-			// left authority "warming" until the replacement completed, and every
-			// lane request in the system was refused for half an hour. A diverted
-			// one is on the other side of that line: it holds a route Traffic has
-			// to answer, and it never asks for a lane. So the equality is over who
-			// is drawn, and a strike must not be able to close the lanes behind it.
-			this.trafficRoutes.length ===
-				this.flyingTraffic().length + this.divertedTraffic().length
-		);
 	}
 
 	/**
@@ -7038,7 +7044,7 @@ class Game {
 	private nextModelIds(): ModelId[] {
 		const next = this.nextHop();
 		if (!next) return [];
-		const contentsFor = (index: number) => this.trafficContentsFor(index);
+		const contentsFor = (index: number) => this.traffic.contentsFor(index);
 		return systemModelIds(
 			makeSystem(next, this.world.gameTime),
 			trafficRosterHulls(this.world.galaxy, next.index, contentsFor),
@@ -7568,116 +7574,6 @@ class Game {
 		this.setFlownHull(hull);
 	}
 
-	private openPlayerTrafficEvent(
-		stationId: string,
-		kind: TrafficArbitrationEvent["kind"],
-		fromS: number,
-		movement?: "arrival" | "launch",
-		hull?: HullEnvelope,
-	) {
-		if (
-			this.trafficPlayerTimeline.some(
-				(event) =>
-					event.stationId === stationId &&
-					event.kind === kind &&
-					event.toS === Number.POSITIVE_INFINITY,
-			)
-		)
-			return;
-		this.trafficPlayerTimeline.push({
-			stationId,
-			kind,
-			fromS,
-			toS: Number.POSITIVE_INFINITY,
-			participant: { kind: "player" },
-			...(kind === "lane" ? { committed: true } : {}),
-			...(movement ? { movement } : {}),
-			...(hull ? { hull } : {}),
-		});
-	}
-
-	private closePlayerTrafficEvent(
-		stationId: string,
-		kind: TrafficArbitrationEvent["kind"],
-	) {
-		for (let i = this.trafficPlayerTimeline.length - 1; i >= 0; i--) {
-			const event = this.trafficPlayerTimeline[i];
-			if (
-				event.stationId === stationId &&
-				event.kind === kind &&
-				event.toS === Number.POSITIVE_INFINITY
-			) {
-				event.toS = this.world.gameTime;
-				return;
-			}
-		}
-	}
-
-	/** Retain exactly the event horizon the pure current/previous-visit replay can read. */
-	private pruneTrafficTimelines(gameTime: number) {
-		let oldestReplayS = gameTime;
-		for (const actor of this.trafficCandidates()) {
-			const schedule = trafficScheduleAt(actor, gameTime);
-			const departureAtS =
-				schedule.desired === "away"
-					? schedule.boundaryS
-					: schedule.boundaryS - actor.schedule.awayS;
-			oldestReplayS = Math.min(
-				oldestReplayS,
-				departureAtS - actor.schedule.cycleS,
-			);
-		}
-		for (let i = this.trafficPlayerTimeline.length - 1; i >= 0; i--)
-			if (this.trafficPlayerTimeline[i].toS < oldestReplayS)
-				this.trafficPlayerTimeline.splice(i, 1);
-		for (let i = this.trafficCarrierTimeline.length - 1; i >= 0; i--)
-			if (this.trafficCarrierTimeline[i].toS < oldestReplayS)
-				this.trafficCarrierTimeline.splice(i, 1);
-	}
-
-	/** Record or extend the physical lane interval a Carrier has already won. */
-	private recordCarrierTrafficLane(
-		projection: SystemTrafficProjection,
-		toS: number,
-	): TrafficArbitrationEvent | null {
-		if (
-			!projection.terminalStationId ||
-			projection.laneStartedAtS === null ||
-			(projection.phase !== "departing" && projection.phase !== "arriving")
-		)
-			return null;
-		const movement = projection.phase === "departing" ? "launch" : "arrival";
-		let existing: TrafficArbitrationEvent | undefined;
-		for (let i = this.trafficCarrierTimeline.length - 1; i >= 0; i--) {
-			const candidate = this.trafficCarrierTimeline[i];
-			if (
-				candidate.stationId === projection.terminalStationId &&
-				candidate.participant.kind === "carrier" &&
-				candidate.participant.key === projection.key &&
-				candidate.movement === movement &&
-				candidate.fromS === projection.laneStartedAtS
-			) {
-				existing = candidate;
-				break;
-			}
-		}
-		if (existing) {
-			existing.toS = Math.max(existing.toS, toS);
-			return existing;
-		}
-		const event: TrafficArbitrationEvent = {
-			stationId: projection.terminalStationId,
-			kind: "lane",
-			fromS: projection.laneStartedAtS,
-			toS,
-			participant: { kind: "carrier", key: projection.key },
-			movement,
-			committed: true,
-		};
-		this.trafficCarrierTimeline.push(event);
-		return event;
-	}
-
 	private disposeTrafficPresentation() {
 		for (const rift of this.trafficRifts.values()) {
 			rift.object.removeFromParent();
@@ -7702,21 +7598,9 @@ class Game {
 	private clearTrafficPresentation() {
 		this.disposeTrafficPresentation();
 		this.trafficEngagements.clear();
-		this.trafficRoutes.length = 0;
-		this.trafficPlayerTimeline.length = 0;
-		this.trafficCarrierTimeline.length = 0;
-		this.trafficCruiseCache.clear();
-		this.trafficLanePointArrivalCache.clear();
-		this.trafficBerthCache.clear();
-		this.trafficColdActors.clear();
-		this.trafficWarmIndex = 0;
+		this.traffic.clear();
 		this.playerLaneRequests.clear();
 		this.launchHold = null;
-		this.berthOccupancy.clear();
-		this.trafficTick = Number.NaN;
-		this.trafficProjectionAtS = Number.NaN;
-		this.trafficPreviousRoutes.clear();
-		this.trafficPreviousProjectionAtS = Number.NaN;
 		this.leg.selectableCache = null;
 		this.markerLabels.reset();
 	}
@@ -7726,56 +7610,6 @@ class Game {
 			this.world.galaxy,
 			actor.key,
 			this.world.system.record,
-		);
-	}
-	private trafficContentsFor(index: number) {
-		let contents = this.trafficContentsCache.get(index);
-		if (!contents) {
-			const record = this.world.galaxy.systems.find((r) => r.index === index);
-			if (!record) throw new Error(`Traffic system ${index} missing`);
-			contents = generateContents(record);
-			this.trafficContentsCache.set(index, contents);
-		}
-		return contents;
-	}
-	private trafficCandidateHomes?: TrafficActor[];
-	private trafficCandidateInbound?: TrafficActor[];
-	private trafficCombined: TrafficActor[] = [];
-	private trafficByKey = new Map<CarrierKey, TrafficActor>();
-	private trafficCandidates(): TrafficActor[] {
-		// System entry replaces the roster arrays. Reference checks also allow
-		// isolated browser fixtures to replace a roster without stale candidates.
-		if (
-			this.trafficCandidateHomes !== this.trafficActors ||
-			this.trafficCandidateInbound !== this.trafficInbound
-		) {
-			this.trafficCandidateHomes = this.trafficActors;
-			this.trafficCandidateInbound = this.trafficInbound;
-			this.trafficCombined = [
-				...this.trafficActors,
-				...this.trafficInbound,
-			].sort((a, b) => compareCarrierKeys(a.key, b.key));
-			this.trafficByKey = new Map(
-				this.trafficCombined.map((actor) => [actor.key, actor]),
-			);
-		}
-		return this.trafficCombined;
-	}
-	private trafficVoyages(actor: TrafficActor, atS: number) {
-		const plan = this.trafficHaulers.get(actor.key);
-		if (!plan) return undefined;
-		return routeVoyages(
-			this.world.galaxy,
-			plan,
-			this.world.system.record.index,
-			atS,
-			(i) => this.trafficContentsFor(i),
-			this.trafficPreviousRoutes.get(actor.key)?.visitAwayOrdinal,
-			haulerAvailability(
-				plan.actor,
-				this.commerceWorld.galaxies[this.world.system.record.galaxy],
-				atS,
-			).rejoinsAtS,
 		);
 	}
 	private shipmentLossAllowed(
@@ -8013,501 +7847,24 @@ class Game {
 	}
 
 	private ensureTrafficActors() {
-		const index = this.world.system.record.index;
-		if (this.trafficSystemIndex === index) return;
+		if (this.trafficSystemIndex === this.world.system.record.index) return;
 		this.clearTrafficPresentation();
-		this.trafficSystemIndex = index;
-		this.trafficContentsCache.clear();
-		this.trafficContentsCache.set(index, this.world.system.contents);
-		const contentsFor = (i: number) => this.trafficContentsFor(i);
-		const homePlans = buildHaulerPlans(this.world.galaxy, index, contentsFor);
-		const inboundPlans = inboundCandidates(
-			this.world.galaxy,
-			index,
-			contentsFor,
-		);
-		const plans = [...homePlans, ...inboundPlans];
-		this.trafficHaulers.clear();
-		for (const plan of plans)
-			if (plan.vocation === "hauler")
-				this.trafficHaulers.set(plan.actor.key, plan);
-		this.trafficActors = homePlans.map((p) => p.actor);
-		this.trafficInbound = inboundPlans.map((p) => p.actor);
-		this.trafficCandidates();
-		this.adoptWorld(
-			reserveMissingShipment(
-				this.worldAtClock(),
-				this.world.system.record,
-				this.trafficActors,
+		this.traffic.enter((homes) =>
+			this.adoptWorld(
+				reserveMissingShipment(
+					this.worldAtClock(),
+					this.world.system.record,
+					homes,
+				),
 			),
 		);
-		// Before the first scheduled departure is the only parked state the
-		// base schedule proves without replaying a physical visit. A later
-		// `desired: parked` boundary is only intent: a delayed outbound trip may
-		// still be away, so presenting it at home would invent both a ship and
-		// an occupied berth until authority finishes warming.
-		for (const actor of this.trafficActors)
-			if (this.world.gameTime < actor.schedule.departureAtS)
-				this.trafficColdActors.add(actor.key);
-		this.refreshColdTraffic(this.world.gameTime);
-	}
-
-	/** Keep parked ships attached to their moving stations until hand-off: the
-	 *  roster's cold carriers, and the diverted ones sitting out their repairs. */
-	private refreshColdTraffic(gameTime: number, projectionSystem?: System) {
-		this.trafficRoutes.length = 0;
-		this.berthOccupancy.clear();
-		this.trafficPreviousRoutes.clear();
-		this.trafficPreviousProjectionAtS = Number.NaN;
-		this.trafficProjectionAtS = gameTime;
-		const system =
-			projectionSystem ?? makeSystem(this.world.system.record, gameTime);
-		for (const projection of this.divertedProjections(gameTime, system)) {
-			this.trafficRoutes.push(projection);
-			this.holdBerth(projection);
-		}
-		for (const actor of this.flyingTraffic()) {
-			if (!this.trafficColdActors.has(actor.key)) continue;
-			const projection = projectParkedTrafficActor({
-				actor,
-				gameTime,
-				projectionSystem: system,
-			});
-			if (!projection.berthId) continue;
-			this.trafficRoutes.push(projection);
-			this.holdBerth(projection);
-		}
-	}
-
-	/** One projection's berth, held at the station it is standing at, named for
-	 *  whoever has to remember it.
-	 *
-	 *  `into` is the map the caller is dealing berths from: the saved one, or the
-	 *  one a live authority tick is working through. There is one rule because
-	 *  there is one fact — the berth a carrier is *drawn* in is the berth it
-	 *  *holds* — and a rule dealt out of two copies is a rule that drifts. */
-	private holdBerth(
-		projection: SystemTrafficProjection,
-		into: Map<string, ReadonlySet<string>> = this.berthOccupancy,
-	): string | null {
-		const stationId = projection.terminalStationId;
-		if (!projection.berthId || !stationId) return null;
-		const held = new Set(into.get(stationId) ?? EMPTY_BERTHS);
-		held.add(projection.berthId);
-		into.set(stationId, held);
-		return this.berthHoldKey(stationId, projection.berthId);
-	}
-
-	/** A berth named by the station it is in. Two holders of one berth have to
-	 *  be able to say so, and the name is how a set answers that. */
-	private berthHoldKey(stationId: string, berthId: string): string {
-		return `${stationId}/${berthId}`;
 	}
 
 	/** Advance generated Traffic authority at the simulation boundary. */
 	private updateTrafficAuthority() {
 		this.advanceShipmentClock();
 		this.ensureTrafficActors();
-		const tick = Math.floor(this.world.gameTime * 10 + 1e-8);
-		if (this.trafficWarmIndex < this.trafficCandidates().length) {
-			const projectionSystem = makeSystem(this.world.system.record, tick / 10);
-			this.refreshColdTraffic(tick / 10, projectionSystem);
-			// Four equal slices share one 100-tick frame ceiling. Finishing a cheap
-			// actor advances immediately instead of suppressing every Carrier for at
-			// least one whole frame per roster entry.
-			for (
-				let slice = 0;
-				slice < 4 && this.trafficWarmIndex < this.trafficCandidates().length;
-				slice++
-			) {
-				const actor = this.trafficCandidates()[this.trafficWarmIndex];
-				const warmed = projectSystemTrafficAuthority({
-					haulerVoyages: this.trafficVoyages(actor, tick / 10),
-					record: this.world.system.record,
-					actor,
-					gameTime: tick / 10,
-					playerTimeline: this.trafficPlayerTimeline,
-					cruiseCache: this.trafficCruiseCache,
-					lanePointArrivalCache: this.trafficLanePointArrivalCache,
-					projectionSystem,
-					cruiseTickBudget: 25,
-				});
-				if (!warmed.warmIncomplete) this.trafficWarmIndex++;
-			}
-			return;
-		}
-		if (tick !== this.trafficTick) {
-			this.trafficTick = tick;
-			this.trafficPreviousRoutes.clear();
-			for (const route of this.trafficRoutes)
-				this.trafficPreviousRoutes.set(route.key, route);
-			this.trafficPreviousProjectionAtS = this.trafficProjectionAtS;
-			this.trafficProjectionAtS = tick / 10;
-			this.trafficRoutes.length = 0;
-			this.pruneTrafficTimelines(tick / 10);
-			const projectionSystem = makeSystem(this.world.system.record, tick / 10);
-			const occupied = new Map<string, Set<string>>();
-			for (const [stationId, state] of this.dockingStates) {
-				if (!state.berthId) continue;
-				const set = occupied.get(stationId) ?? new Set<string>();
-				set.add(state.berthId);
-				occupied.set(stationId, set);
-			}
-			const previousBerthByActor = new Map<
-				CarrierKey,
-				{ stationId: string; berthId: string }
-			>();
-			for (const route of this.trafficPreviousRoutes.values()) {
-				if (!route.berthId) continue;
-				const routeActor = this.trafficActorByKey(route.key);
-				const stationId =
-					route.terminalStationId ??
-					(route.phase === "parked-home"
-						? routeActor?.homeStationId
-						: route.destinationStationId);
-				if (!stationId) continue;
-				const set = occupied.get(stationId) ?? new Set<string>();
-				set.add(route.berthId);
-				occupied.set(stationId, set);
-				previousBerthByActor.set(route.key, {
-					stationId,
-					berthId: route.berthId,
-				});
-			}
-			// Berths a diverted carrier is standing in, named so that nothing
-			// dealing berths this tick can hand one out again. They are seeded into
-			// `occupied` below, and a flying actor's own-berth cleanup must not
-			// empty one: the struck ship's schedule still says it is away, so on
-			// the tick of the strike the only thing marking that berth as held is
-			// this seed, and a visitor already parked there would otherwise be
-			// dealt it again with the struck hull drawn in it (sage #387).
-			const divertedBerths = new Set<string>();
-			const berthHeldByOther = (
-				actorKey: CarrierKey,
-				own: { stationId: string; berthId: string },
-			) =>
-				divertedBerths.has(this.berthHoldKey(own.stationId, own.berthId)) ||
-				this.dockingStates.get(own.stationId)?.berthId === own.berthId ||
-				[...previousBerthByActor].some(
-					([key, candidate]) =>
-						key !== actorKey &&
-						candidate.stationId === own.stationId &&
-						candidate.berthId === own.berthId,
-				);
-			const occupiedWithoutOwnPreviousBerth = (
-				actorKey: CarrierKey,
-			): ReadonlyMap<string, ReadonlySet<string>> => {
-				const own = previousBerthByActor.get(actorKey);
-				if (!own || berthHeldByOther(actorKey, own)) return occupied;
-				const withoutOwn = new Map<string, ReadonlySet<string>>(occupied);
-				const station = new Set(occupied.get(own.stationId) ?? EMPTY_BERTHS);
-				station.delete(own.berthId);
-				withoutOwn.set(own.stationId, station);
-				return withoutOwn;
-			};
-			const playerTimeline = [
-				...this.trafficPlayerTimeline,
-				...this.trafficCarrierTimeline,
-			];
-			for (const [stationId, request] of this.playerLaneRequests)
-				playerTimeline.push({
-					stationId,
-					kind: "lane",
-					fromS: request.readyAt,
-					toS: tick / 10 + 0.1,
-					participant: { kind: "player" },
-					movement: request.movement,
-				});
-			if (
-				(this.dock.phase === "arriving" || this.dock.phase === "launching") &&
-				this.dock.stationId
-			)
-				playerTimeline.push({
-					stationId: this.dock.stationId,
-					kind: "lane",
-					fromS: 0,
-					toS: tick / 10 + 0.1,
-					participant: { kind: "player" },
-					movement: this.dock.phase === "launching" ? "launch" : "arrival",
-					committed: true,
-				});
-			const arbitrationTimeline = [...playerTimeline];
-			const activeVisitFor = (actorKey: CarrierKey) => {
-				const prior = this.trafficPreviousRoutes.get(actorKey);
-				return prior &&
-					prior.phase !== "parked-home" &&
-					prior.visitDepartureAtS !== undefined &&
-					prior.visitLaunchReadyAtS !== undefined &&
-					prior.visitAwayOrdinal !== undefined
-					? {
-							departureAtS: prior.visitDepartureAtS,
-							launchReadyAtS: prior.visitLaunchReadyAtS,
-							awayOrdinal: prior.visitAwayOrdinal,
-							homeBerthId: prior.visitHomeBerthId,
-							outboundDepartureAtS: prior.visitOutboundDepartureAtS,
-							outboundArrivalAtS: prior.visitOutboundArrivalAtS,
-							returnDepartureAtS: prior.visitReturnDepartureAtS,
-							returnArrivalAtS: prior.visitReturnArrivalAtS,
-						}
-					: undefined;
-			};
-			// **A diverted carrier holds its berth before anyone else is dealt
-			// one.** Its schedule still says it is away on the leg it was pulled
-			// off, so the flying actors would otherwise be handed berths from a
-			// catalogue that does not know a ship is standing in one — and one
-			// tick of that is two hulls drawn in one berth, with the
-			// lower-priority one deleted a frame later. Seeded from the same projection it is
-			// drawn with, so the berth it holds and the berth it is seen in are
-			// one fact rather than two that have to agree.
-			for (const projection of this.divertedProjections(
-				tick / 10,
-				projectionSystem,
-			)) {
-				this.trafficRoutes.push(projection);
-				const held = this.holdBerth(projection, occupied);
-				if (held) divertedBerths.add(held);
-			}
-			const voyagesByActor = new Map(
-				this.flyingTraffic().map((actor) => [
-					actor.key,
-					this.trafficVoyages(actor, tick / 10),
-				]),
-			);
-			const baselines = this.flyingTraffic().map((actor) => ({
-				actor,
-				projection: projectSystemTrafficAuthority({
-					haulerVoyages: voyagesByActor.get(actor.key),
-					record: this.world.system.record,
-					actor,
-					gameTime: tick / 10,
-					playerTimeline: arbitrationTimeline,
-					occupiedByStation: occupiedWithoutOwnPreviousBerth(actor.key),
-					cruiseCache: this.trafficCruiseCache,
-					lanePointArrivalCache: this.trafficLanePointArrivalCache,
-					berthCache: this.trafficBerthCache,
-					recordBerthAssignments: false,
-					projectionSystem,
-					activeVisit: activeVisitFor(actor.key),
-				}),
-			}));
-			const orderedActors = baselines.sort((a, b) => {
-				const turn = (row: (typeof baselines)[number]) =>
-					row.projection.laneRequest
-						? {
-								participant: row.projection.laneRequest.participant,
-								readyAt: row.projection.laneRequest.readyAt,
-								kind: row.projection.laneRequest.kind,
-							}
-						: {
-								participant: { kind: "carrier" as const, key: row.actor.key },
-								readyAt:
-									row.projection.queueRequest?.readyAt ??
-									Number.POSITIVE_INFINITY,
-								kind: "clearance" as const,
-							};
-				return compareStationTurns(turn(a), turn(b));
-			});
-			const touchedBerthAssignments = new Set<string>();
-			for (const { actor } of orderedActors) {
-				const priorRoute = this.trafficPreviousRoutes.get(actor.key);
-				const priorBerth = previousBerthByActor.get(actor.key);
-				const priorBerthHeldByOther = priorBerth
-					? berthHeldByOther(actor.key, priorBerth)
-					: false;
-				if (priorBerth && !priorBerthHeldByOther)
-					occupied.get(priorBerth.stationId)?.delete(priorBerth.berthId);
-				let activeVisit = activeVisitFor(actor.key);
-				const projectActor = () =>
-					projectSystemTrafficAuthority({
-						haulerVoyages: voyagesByActor.get(actor.key),
-						record: this.world.system.record,
-						actor,
-						gameTime: tick / 10,
-						playerTimeline: arbitrationTimeline,
-						occupiedByStation: occupied,
-						cruiseCache: this.trafficCruiseCache,
-						lanePointArrivalCache: this.trafficLanePointArrivalCache,
-						berthCache: this.trafficBerthCache,
-						berthCacheTouched: touchedBerthAssignments,
-						projectionSystem,
-						activeVisit,
-					});
-				let projection = projectActor();
-				const visitFrom = (route: SystemTrafficProjection) =>
-					route.visitDepartureAtS !== undefined &&
-					route.visitLaunchReadyAtS !== undefined &&
-					route.visitAwayOrdinal !== undefined
-						? {
-								departureAtS: route.visitDepartureAtS,
-								launchReadyAtS: route.visitLaunchReadyAtS,
-								awayOrdinal: route.visitAwayOrdinal,
-								homeBerthId: route.visitHomeBerthId,
-								outboundDepartureAtS: route.visitOutboundDepartureAtS,
-								outboundArrivalAtS: route.visitOutboundArrivalAtS,
-								returnDepartureAtS: route.visitReturnDepartureAtS,
-								returnArrivalAtS: route.visitReturnArrivalAtS,
-							}
-						: undefined;
-				// A schedule boundary is intent, not elapsed physical travel. A visit
-				// first leaving a parked pose starts now; it may not replay a departure
-				// that happened only on paper while another visit was still finishing.
-				if (
-					priorRoute?.phase === "parked-home" &&
-					projection.phase !== "parked-home" &&
-					projection.phase !== "launch-queued" &&
-					(projection.departureStartedAtS ?? -Infinity) < tick / 10 - 0.05
-				) {
-					const nextVisit = visitFrom(projection);
-					if (nextVisit) {
-						activeVisit = {
-							...nextVisit,
-							homeBerthId: priorRoute.berthId ?? nextVisit.homeBerthId,
-							launchReadyAtS: tick / 10,
-							outboundDepartureAtS: undefined,
-							outboundArrivalAtS: undefined,
-							returnDepartureAtS: undefined,
-							returnArrivalAtS: undefined,
-						};
-						projection = projectActor();
-					}
-				}
-				// Queue promotion likewise starts an arrival at this authority tick.
-				// Replaying its old ready time here skipped the visible tunnel in one
-				// frame when a berth or lane finally became available.
-				if (
-					(priorRoute?.phase === "clearance-queued" ||
-						priorRoute?.phase === "lane-queued") &&
-					projection.phase !== "clearance-queued" &&
-					projection.phase !== "lane-queued"
-				) {
-					const continuing = activeVisit ?? visitFrom(projection);
-					if (continuing) {
-						const returning =
-							priorRoute.destinationStationId === actor.homeStationId;
-						activeVisit = {
-							...continuing,
-							...(returning
-								? { returnArrivalAtS: tick / 10 }
-								: { outboundArrivalAtS: tick / 10 }),
-						};
-						projection = projectActor();
-					}
-				}
-				/**
-				 * **A settled Carrier keeps the berth it is settled in.**
-				 *
-				 * Once the prior route reads `parked-home`, `activeVisitFor` stops
-				 * remembering the finished visit — correctly, it is over — and the
-				 * projector replays it from the schedule instead. The replay's
-				 * `launchReadyAtS` lands a tick earlier than the remembered one, and
-				 * `readyAtS` is part of the berth-assignment cache key, so the next
-				 * authority tick misses the cache and re-promotes a ship that has not
-				 * moved. A promotion is free to answer with a different berth, and a
-				 * parked ship then changes berths without moving.
-				 *
-				 * Measured at seed 54: `232:station-trade/traffic-03` parked in
-				 * `deck-deep` at 1088.0 s under key `…|parked-home|774.1762186` and
-				 * was re-promoted to `port-near` at 1088.1 s under
-				 * `…|parked-home|774.0762186` — the same visit, the key 0.1 s apart.
-				 *
-				 * **This is older than the visitor berth and was masked by slack.**
-				 * With one carrier per berth the re-promotion had a single candidate
-				 * and returned the berth the ship was already in; #279 freed a berth
-				 * and the allocator started answering differently. So the pin is here
-				 * rather than on the cache key: a key that tolerated the wobble would
-				 * hide the re-promotion instead of preventing it.
-				 */
-				if (
-					priorRoute?.berthId &&
-					projection.berthId &&
-					projection.berthId !== priorRoute.berthId &&
-					SETTLED_PHASES.includes(priorRoute.phase) &&
-					SETTLED_PHASES.includes(projection.phase) &&
-					priorRoute.terminalStationId === projection.terminalStationId
-				) {
-					// Written into the cache the projector already consults, and not
-					// through `activeVisit`: a parked projection replays the finished
-					// visit and takes its home berth from *that* replay
-					// (`homeBerthId: previous?.berthId` in `station-route.ts`), which
-					// overrides anything the caller supplies. The cache is the one
-					// channel the promotion reads before it allocates.
-					//
-					// The keys are the ones this projection just touched, so the
-					// rewrite lands on the decision that produced the move rather than
-					// on a stale one. If the prior berth turns out to be held by
-					// someone else, the collision pass below deletes the entry and
-					// re-promotes — which is the same guard a genuine grant gets.
-					// **Matched on the key's fields, not on a substring.** A berth id is
-					// station-local — every station has a `deck-deep` — so a rewrite
-					// keyed on the actor and the berth alone could land on this
-					// actor's assignment at a *different* station that happens to name
-					// the same berth. `station-route.ts` builds the key as
-					// `record | actor | origin | destination | awayOrdinal | phase |
-					// readyAtS`, and an actor key carries no `|`, so splitting is
-					// exact.
-					for (const key of touchedBerthAssignments) {
-						const [, keyActor, , keyDestination] = key.split("|");
-						if (
-							keyActor === actor.key &&
-							keyDestination === projection.terminalStationId &&
-							this.trafficBerthCache.get(key) === projection.berthId
-						)
-							this.trafficBerthCache.set(key, priorRoute.berthId);
-					}
-					projection = projectActor();
-				}
-				const stationIdFor = (route: SystemTrafficProjection) =>
-					route.terminalStationId ??
-					(route.phase === "parked-home"
-						? actor.homeStationId
-						: route.destinationStationId);
-				let stationId = stationIdFor(projection);
-				// A cached historical grant is normally what prevents a Carrier from
-				// swapping pods when current occupancy is replayed. If that grant now
-				// collides with an older committed Carrier or the player's reservation,
-				// however, it cannot remain authoritative: keeping it would draw two
-				// ships on one pad and later make the lower-priority one disappear.
-				if (
-					projection.berthId &&
-					stationId &&
-					occupied.get(stationId)?.has(projection.berthId)
-				) {
-					for (const [key, berthId] of this.trafficBerthCache)
-						if (
-							berthId === projection.berthId &&
-							key.includes(`|${actor.key}|`)
-						)
-							this.trafficBerthCache.delete(key);
-					projection = projectActor();
-					stationId = stationIdFor(projection);
-				}
-				this.trafficRoutes.push(projection);
-				if (
-					projection.terminalStationId &&
-					(projection.phase === "departing" || projection.phase === "arriving")
-				) {
-					const event = this.recordCarrierTrafficLane(
-						projection,
-						tick / 10 + 0.1,
-					);
-					if (event && !arbitrationTimeline.includes(event))
-						arbitrationTimeline.push(event);
-				}
-				if (projection.berthId) {
-					if (stationId) {
-						const set = occupied.get(stationId) ?? new Set<string>();
-						set.add(projection.berthId);
-						occupied.set(stationId, set);
-					}
-				}
-			}
-			for (const key of this.trafficBerthCache.keys())
-				if (!touchedBerthAssignments.has(key))
-					this.trafficBerthCache.delete(key);
-			this.berthOccupancy.clear();
-			for (const [stationId, berths] of occupied)
-				this.berthOccupancy.set(stationId, berths);
-		}
+		this.traffic.advance();
 	}
 
 	/** Convert a projected nose/up pair to the quaternion the ship mesh uses. */
@@ -8770,37 +8127,6 @@ class Game {
 				this.trafficRifts.delete(id);
 			}
 	}
-	/** The Traffic actors flying their projection now: the operational ones. */
-	private flyingTraffic(): TrafficActor[] {
-		return flyingTrafficActors(this.trafficCandidates(), (key) =>
-			this.carrierCondition(key),
-		);
-	}
-
-	/**
-	 * The diverted carriers, drawn standing in their home berths (H3b).
-	 *
-	 * Not `projectSystemTrafficAuthority`: a struck carrier is not arbitrating
-	 * for a lane, has no visit to hold, and its schedule's current term is the
-	 * leg it was pulled off mid-way. The one projection that answers "where does
-	 * this carrier stand in its own berth" is the parked one — the same
-	 * projection a carrier before its first departure is drawn with, which is
-	 * what makes the divert need no new form of its own.
-	 */
-	private divertedTraffic(): TrafficActor[] {
-		return parkedHomeTrafficActors(this.trafficActors, (key) =>
-			this.carrierCondition(key),
-		);
-	}
-
-	private divertedProjections(
-		gameTime: number,
-		projectionSystem: System,
-	): SystemTrafficProjection[] {
-		return this.divertedTraffic().map((actor) =>
-			projectParkedTrafficActor({ actor, gameTime, projectionSystem }),
-		);
-	}
 
 	private trafficOperational(key: CarrierKey): boolean {
 		return fliesItsRoute(this.carrierCondition(key));
@@ -8945,11 +8271,6 @@ class Game {
 			}
 			this.trafficEngagements.set(key, step.engagement);
 		}
-	}
-
-	private trafficActorByKey(key: CarrierKey): TrafficActor | undefined {
-		this.trafficCandidates();
-		return this.trafficByKey.get(key);
 	}
 
 	/** Take one carrier out of what the player can look at: the scanner's list,
@@ -9481,7 +8802,7 @@ class Game {
 				homeStationId: actor.homeStationId,
 				backAtS: this.carrierCondition(actor.key).recovery?.completesAt ?? null,
 			})),
-			haulers: [...this.trafficHaulers.values()].map((p) => ({
+			haulers: [...this.traffic.haulers].map((p) => ({
 				key: p.actor.key,
 				homeIndex: p.homeRecord.index,
 				hullId: p.actor.hullId,
@@ -13639,14 +12960,14 @@ class Game {
 		const line = clearanceLine(prev.clearance, next.clearance);
 		if (line) this.sayComms(line, chosen.id);
 		if (next.clearance.kind === "queued")
-			this.openPlayerTrafficEvent(
+			this.traffic.openPlayerEvent(
 				chosen.id,
 				"clearance",
 				this.world.gameTime,
 				undefined,
 				this.flownEnvelope,
 			);
-		else this.closePlayerTrafficEvent(chosen.id, "clearance");
+		else this.traffic.closePlayerEvent(chosen.id, "clearance");
 		return { id: chosen.id, state: next };
 	}
 
@@ -13950,7 +13271,7 @@ class Game {
 				sessionHere: this.dock.stationId === id && this.dock.phase !== "flying",
 			});
 			if (state.clearance.kind === "queued" && next.clearance.kind !== "queued")
-				this.closePlayerTrafficEvent(id, "clearance");
+				this.traffic.closePlayerEvent(id, "clearance");
 			// `tickDocking` returns the same reference when nothing fired, which is
 			// most frames of most stations. Writing it back anyway is a map write
 			// per station per frame for a value that did not change.
@@ -14089,7 +13410,7 @@ class Game {
 				{ nose: crossing.nose, up: crossing.up },
 				this.world.gameTime,
 			);
-			this.openPlayerTrafficEvent(id, "lane", this.world.gameTime, "arrival");
+			this.traffic.openPlayerEvent(id, "lane", this.world.gameTime, "arrival");
 			// Approach control's welcome as the arrival begins (#600).
 			this.sayComms("welcome", id);
 			this.world.ship.vel = stationVel;
@@ -14185,7 +13506,7 @@ class Game {
 			((wasLaunching && this.dock.phase === "flying") ||
 				(wasArriving && this.dock.phase === "docked"))
 		)
-			this.closePlayerTrafficEvent(wasAt, "lane");
+			this.traffic.closePlayerEvent(wasAt, "lane");
 		// The clock moved, so §6 moves with it: grants expire and hostility
 		// decays while the player sits docked. This line is the reason the
 		// caller's comment names what runs rather than implying the rest — it
@@ -14265,7 +13586,7 @@ class Game {
 			// The console is gone; its last refusal goes with it, or the next
 			// dock opens on a sentence about a station the ship has left (#443).
 			this.clearStationRefusal();
-			this.openPlayerTrafficEvent(stationId, "lane", readyAt, "launch");
+			this.traffic.openPlayerEvent(stationId, "lane", readyAt, "launch");
 			// D4's undock flush, which since #660 D1 (node #702) also writes
 			// `lastDocked`: a death restores the commander **as it launched**,
 			// with what it bought here. **The record still names the station
@@ -14464,7 +13785,7 @@ class Game {
 		const stationId = this.dock.stationId;
 		this.dock = skipTraversal(this.dock, this.world.gameTime);
 		if (this.dock.phase === "docked") this.faceCourierForward();
-		if (stationId) this.closePlayerTrafficEvent(stationId, "lane");
+		if (stationId) this.traffic.closePlayerEvent(stationId, "lane");
 		this.sayScoopNotice();
 		return true;
 	}
