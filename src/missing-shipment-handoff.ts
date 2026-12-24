@@ -17,6 +17,7 @@ import {
 } from "./shipment-port";
 import {
 	isPassageStep,
+	PASSAGE_CHOICES,
 	type PassagePilot,
 	passageLines,
 	passageRefusal,
@@ -266,12 +267,7 @@ export function shipmentHandedOver(
 		: moved;
 }
 
-const STEPS = [
-	...SHIPMENT_ITEM_KEYS,
-	"passage-accept",
-	"passage-decline",
-	"passage-end",
-] as const;
+const STEPS = [...SHIPMENT_ITEM_KEYS, ...PASSAGE_CHOICES] as const;
 
 const BUTTONS: Record<(typeof STEPS)[number], (good: string) => string> = {
 	"passage-accept": () => "Offer passage home",

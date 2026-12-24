@@ -12,12 +12,12 @@ import {
 } from "./shipment-port";
 import { effectiveCarrier, type WorldState } from "./world-state";
 
-export const PASSAGE_STEPS = [
+export const PASSAGE_CHOICES = [
 	"passage-accept",
 	"passage-decline",
 	"passage-end",
-	"passage-arrive",
 ] as const;
+export const PASSAGE_STEPS = [...PASSAGE_CHOICES, "passage-arrive"] as const;
 export type PassageStep = (typeof PASSAGE_STEPS)[number];
 
 export const isPassageStep = (step: string): step is PassageStep =>

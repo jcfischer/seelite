@@ -117,6 +117,7 @@ import {
 } from "./missing-shipment-handoff";
 import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { openShipmentIn } from "./missing-shipment-rows";
+import type { PassagePilot } from "./survivor-passage";
 import {
 	missingShipmentReading,
 	missingShipmentWreck,
@@ -21053,7 +21054,7 @@ class Game {
 				this.commerceWorld,
 				this.shipmentHandovers.saving ? null : this.shipmentPort(),
 				this.world.gameTime,
-				{ freeT: hold.freeT, jumpRangeLy: this.jumpRangeLy },
+				this.passagePilot(),
 			),
 			selectedId: this.requestSelectedId,
 			message: this.requestMessage,
@@ -21243,6 +21244,14 @@ class Game {
 		return this.arcOffersCache;
 	}
 
+	private passagePilot(): PassagePilot {
+		return {
+			freeT: holdSummary(this.commander, this.requests, this.commerceWorld)
+				.freeT,
+			jumpRangeLy: this.jumpRangeLy,
+		};
+	}
+
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
 		this.advanceShipmentClock();
@@ -21254,11 +21263,7 @@ class Game {
 				this.commerceWorld,
 				port,
 				this.world.gameTime,
-				{
-					freeT: holdSummary(this.commander, this.requests, this.commerceWorld)
-						.freeT,
-					jumpRangeLy: this.jumpRangeLy,
-				},
+				this.passagePilot(),
 			)
 				.flatMap((h) => h.actions)
 				.find((a) => a.incidentId === id && a.item === item);
