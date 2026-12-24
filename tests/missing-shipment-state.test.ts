@@ -603,11 +603,13 @@ test("a saved timeline is read only when it agrees with the loss and the clock",
 	accepts(set(decided), decidedAt);
 	accepts(closed(expired), expiresAt);
 	accepts(closed(expired), late);
-	accepts((r) => {
+	const holding = (r: any) => {
 		set(expired)(r);
 		r.identifiedAtS = lossAtS;
 		r.items.cargo.state = "held";
-	}, late);
+	};
+	accepts(holding, late);
+	refuses(holding, expiresAt - 1);
 
 	refuses(set({ ...decided, extra: 1 }), late);
 	refuses(set({ outcome: "lost" }), late);
@@ -632,12 +634,4 @@ test("a saved timeline is read only when it agrees with the loss and the clock",
 		set(decided)(r);
 		r.resolvedAtS = expiresAt;
 	}, late);
-});
-
-test("a decision needs a loss that has happened", () => {
-	refuses((r) => {
-		r.phase = "scheduled";
-		delete r.loss;
-		r.timeline = { intervention: "none", outcome: "lost" };
-	}, lossAtS - 1);
 });

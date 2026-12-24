@@ -442,5 +442,6 @@ describe("the rules on a single row", () => {
 		expect(retainedIncidents([older, a])).toEqual([a]);
 		const open = { ...done, resolvedAtS: undefined };
 		expect(retainedIncidents([a, open])).toEqual([a, open]);
+		expect(retainedIncidents([open, a])).toEqual([open, a]);
 	});
 });

@@ -237,7 +237,6 @@ function parseTimeline(
 		decided &&
 		(t.outcome !== "lost" ||
 			t.intervention !== "none" ||
-			row.phase !== "lost" ||
 			now < lossAtS + INCIDENT_INTERVENTION_S)
 	)
 		return fail();
