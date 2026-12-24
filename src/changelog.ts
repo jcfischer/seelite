@@ -29,6 +29,11 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
+		date: "2026-12-24",
+		text: "Salvagers now take a lost freighter’s unclaimed wreck eight game hours after the loss if you have heard about it, and once a case is closed another freighter can go missing.",
+		node: 1438,
+	},
+	{
 		date: "2026-12-23",
 		text: "In the Courier’s new three-screen cockpit, you can zoom into either console, select contacts on the radar and fly with the throttle, stick and pedals.",
 		node: 1547,

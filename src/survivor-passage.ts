@@ -3,6 +3,11 @@ import { carrierKey } from "./carrier-key";
 import { generateGalaxy } from "./galaxy";
 import { planRoute } from "./galaxy-route";
 import { type IncidentMemory, rememberIncident } from "./incident-memory";
+import {
+	PASSAGE_DECLINED,
+	PASSAGE_PROMISE,
+	passageOpen,
+} from "./incident-time";
 import { pendingPassage, SHIPMENT_ITEM_TONNES } from "./missing-shipment-hold";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import {
@@ -36,9 +41,6 @@ export interface PassageTransfer {
 	port: ShipmentPort;
 }
 
-const PROMISE = "passage";
-const DECLINED = "passage-declined";
-
 type Berth = Omit<ShipmentPort, "hostile">;
 
 const sameBerth = (a: Berth, b: Berth) =>
@@ -52,12 +54,6 @@ const homeOf = ({ binding: b }: MissingShipmentRow): Berth => ({
 
 const stationName = (world: WorldState, at: Berth) =>
 	stationAt(world.seed, at.galaxy, at.system, at.stationId).station!.name;
-
-/** True from the recorded rescue until the pilot accepts or declines. */
-export const passageOpen = (row: MissingShipmentRow) =>
-	row.rescue !== undefined &&
-	!row.memory?.promises.some((p) => p.id === PROMISE) &&
-	!row.memory?.facts.some((f) => f.id === DECLINED);
 
 function homeReachable(
 	world: WorldState,
@@ -142,7 +138,9 @@ export function passageTaken(
 		subject,
 	});
 	const promised = (status: "settled" | "broken") =>
-		memory.promises.map((p) => (p.id === PROMISE ? { ...p, status } : p));
+		memory.promises.map((p) =>
+			p.id === PASSAGE_PROMISE ? { ...p, status } : p,
+		);
 	const next = {
 		"passage-accept": () => ({
 			facts: [
@@ -156,7 +154,7 @@ export function passageTaken(
 			promises: [
 				...memory.promises,
 				{
-					id: PROMISE,
+					id: PASSAGE_PROMISE,
 					kind: "passage" as const,
 					subject: name,
 					beneficiary: name,
@@ -169,7 +167,10 @@ export function passageTaken(
 		"passage-decline": () => ({
 			facts: [
 				...memory.facts,
-				fact(DECLINED, "is staying safe ashore; you declined passage home"),
+				fact(
+					PASSAGE_DECLINED,
+					"is staying safe ashore; you declined passage home",
+				),
 			],
 		}),
 		"passage-end": () => ({ promises: promised("broken") }),

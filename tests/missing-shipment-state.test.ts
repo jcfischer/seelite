@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { flyFreighter, freighterManifest } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
+import {
+	INCIDENT_INTERVENTION_S,
+	INCIDENT_WRECK_S,
+} from "../src/incident-time";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { lossPoint, missingShipmentCargo } from "../src/missing-shipment";
 import {
@@ -577,4 +581,71 @@ test("a system holds one open incident beside any resolved ones", () => {
 		/^missing shipment: two incidents open in system 2$/,
 	);
 	expect(read([resolved(earlier), later])).toHaveLength(2);
+});
+
+test("a saved timeline is read only when it agrees with the loss and the clock", () => {
+	const decidedAt = lossAtS + INCIDENT_INTERVENTION_S;
+	const expiresAt = lossAtS + INCIDENT_WRECK_S;
+	const late = expiresAt + 100;
+	const decided = { intervention: "none", outcome: "lost" };
+	const expired = { ...decided, expiredAtS: expiresAt };
+	const heard = [{ source: "s", atS: lossAtS }];
+	const set = (timeline: unknown) => (r: any) => {
+		r.timeline = timeline;
+		r.observations = heard;
+	};
+	const closed = (timeline: unknown) => (r: any) => {
+		set(timeline)(r);
+		r.resolvedAtS = expiresAt;
+	};
+
+	accepts(set({}));
+	accepts(set(decided), decidedAt);
+	accepts(closed(expired), expiresAt);
+	accepts(closed(expired), late);
+	const holding = (r: any) => {
+		set(expired)(r);
+		r.identifiedAtS = lossAtS;
+		r.items.cargo.state = "held";
+	};
+	accepts(holding, late);
+	refuses(holding, expiresAt - 1);
+
+	refuses(set({ ...decided, extra: 1 }), late);
+	refuses(set({ outcome: "lost" }), late);
+	refuses(set({ intervention: "none" }), late);
+	refuses(set({ intervention: "none", outcome: "saved" }), late);
+	refuses(set({ intervention: "repelled", outcome: "lost" }), late);
+	refuses(set(decided), decidedAt - 1);
+	refuses(closed({ expiredAtS: expiresAt }), late);
+	refuses(closed({ ...decided, expiredAtS: expiresAt - 1 }), late);
+	refuses(closed(expired), expiresAt - 1);
+	refuses((r) => {
+		closed(expired)(r);
+		r.observations = [];
+	}, late);
+	const heardAt =
+		(...times: number[]) =>
+		(r: any) => {
+			closed(expired)(r);
+			r.observations = times.map((heardAtS) => ({
+				source: "s",
+				atS: lossAtS,
+				heardAtS,
+			}));
+		};
+	accepts(heardAt(lossAtS, expiresAt + 1), late);
+	accepts(heardAt(expiresAt - 1), late);
+	refuses(heardAt(expiresAt), late);
+	refuses(heardAt(expiresAt + 1), late);
+	refuses(set(expired), late);
+	refuses((r) => {
+		closed(expired)(r);
+		r.identifiedAtS = lossAtS;
+		r.items.cargo.state = "held";
+	}, late);
+	refuses((r) => {
+		set(decided)(r);
+		r.resolvedAtS = expiresAt;
+	}, late);
 });

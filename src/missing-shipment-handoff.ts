@@ -286,7 +286,10 @@ function itemLine(
 ): string {
 	const b = row.binding;
 	const { state } = row.items[item];
-	if (state === "wreck") return `Still at the wreck: ${item}.`;
+	if (state === "wreck")
+		return row.timeline?.expiredAtS === undefined
+			? `Still at the wreck: ${item}.`
+			: `Salvagers took the unclaimed wreck: ${item} lost.`;
 	if (item === "pod") {
 		const name = row.items.pod.name;
 		if (state === "held")
@@ -320,6 +323,7 @@ export function shipmentHandoffs(
 		env.missingShipments.flatMap((row) => {
 			if (
 				!row.memory &&
+				row.timeline?.expiredAtS === undefined &&
 				SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
 			)
 				return [];
@@ -335,7 +339,11 @@ export function shipmentHandoffs(
 				...passageLines(world, row, port, at, pilot),
 			];
 			if (row.resolvedAtS !== undefined)
-				lines.push("All three are handled. The incident is closed.");
+				lines.push(
+					row.timeline?.expiredAtS === undefined
+						? "All three are handled. The incident is closed."
+						: "The incident is closed.",
+				);
 			const actions = port
 				? STEPS.filter(
 						(item) =>

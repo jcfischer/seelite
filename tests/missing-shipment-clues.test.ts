@@ -1,3 +1,4 @@
+import { withShipment } from "../src/missing-shipment-rows";
 import { incidentIdOf } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import { targetAgeLabel } from "../src/display-contact";
@@ -233,7 +234,7 @@ describe("the regions contain the wreck and never give its position", () => {
 
 	test("the band is stable across time and reload", () => {
 		const world = hear.sweep(lost, now);
-		const later = advanceTo(world, now + 36_000);
+		const later = advanceTo(world, now + 3_600);
 		expect(lead(reload(later))!.band).toEqual(lead(world)!.band);
 		expect(wreckKm(later)).toBeCloseTo(wreckKm(world), 6);
 	});
@@ -479,4 +480,16 @@ test("an identified wreck drops out of the search leads and stays on request", (
 	const found = identified(hear.report(lost, now)).world;
 	expect(shipmentLeads(found, 0)).toEqual([]);
 	expect(shipmentLeads(found, 0, null, true)).toHaveLength(1);
+});
+
+test("a row from before the timeline still leads, a salvaged one does not", () => {
+	const world = hear.sweep(lost, now);
+	const row = world.galaxies[0].missingShipments[0]!;
+	const legacy = withShipment(world, 0, { ...row, timeline: undefined });
+	expect(lead(legacy)?.level).toBe("beacon");
+	const salvaged = withShipment(world, 0, {
+		...row,
+		timeline: { expiredAtS: now },
+	});
+	expect(lead(salvaged)).toBeNull();
 });

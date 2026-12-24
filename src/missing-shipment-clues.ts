@@ -252,7 +252,7 @@ function leadFor(
 	here: { system: number; stationId: string | null } | null,
 ): ShipmentLead | null {
 	// Stryker disable next-line ConditionalExpression: a row without a loss carries no clue to lead with
-	if (!row.loss) return null;
+	if (!row.loss || row.timeline?.expiredAtS !== undefined) return null;
 	const heard = clues(row);
 	if (!heard.length) return null;
 	const b = row.binding;

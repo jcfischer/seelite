@@ -4,6 +4,7 @@ import { scoopAttempt } from "./raider-wreck";
 import { SCOOP_REFUSAL_TEXT } from "./cargo-notice";
 import { commanderHold } from "./station-commerce";
 import { withShipment } from "./missing-shipment-rows";
+import { wreckGone } from "./incident-time";
 import {
 	SHIPMENT_ITEM_KEYS,
 	SHIPMENT_ITEM_TONNES,
@@ -44,6 +45,7 @@ export function scoopShipmentItem(
 		row.binding.instance !== event.instanceOrdinal ||
 		row.identifiedAtS === undefined ||
 		event.at < row.binding.lossAtS ||
+		wreckGone(row, event.at) ||
 		!key ||
 		row.items[key].state !== "wreck"
 	)
