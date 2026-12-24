@@ -58,7 +58,6 @@ function subjectAt(index: number) {
 					"velocityOf",
 					"targetParentId",
 					"stepCruise",
-					"advanceShipmentClock",
 					"stepFieldDiscovery",
 					"dropOut",
 				],
@@ -99,6 +98,7 @@ function subjectAt(index: number) {
 			proximityFrameBodyId: null,
 			legStartedAtS: 0,
 			stepDetour: () => true,
+			advanceShipmentClock() {},
 			saveDirty: () => {},
 			nose(this: any) {
 				return normalizeOr(

@@ -549,15 +549,20 @@ describe("the Game's world writes", () => {
 		// is the adopt point's. So their writer guarantee is read here, at the
 		// argument (#631; #633 routes the offence charge through the same door).
 		const calls = [...MAIN.matchAll(/this\.adoptWorld\(\s*([^\s(]*)/g)];
+		const fromIncident = (m: RegExpExecArray) => {
+			const name = /^(\w+)(?:\.world)?\);$/.exec(m[1])?.[1];
+			const at = m.index ?? -1;
+			const method = MAIN.slice(MAIN.lastIndexOf("\n\tprivate ", at), at);
+			return new RegExp(
+				`const (?:\\{ world: )?${name}\\b[^=]* = this\\.freighterIncident\\.`,
+			).test(method);
+		};
 		// The three offences and the lazy clear. If this drops, the regex has
 		// drifted.
 		expect(calls.length).toBeGreaterThanOrEqual(4);
 		const stray = calls.filter((m) => {
 			if (WRITERS.includes(m[1])) return false;
-			if (m[1] === "this.worldAtClock") {
-				expect(gameMethodSource("worldAtClock")).toContain("return advanceTo(");
-				return false;
-			}
+			if (fromIncident(m)) return false;
 			// **The one extension, made on purpose (#633).** `chargeOffence`
 			// returns the world beside the heat, so its site adopts
 			// `<name>.world` — accepted only when `<name>` is bound to a
@@ -619,17 +624,43 @@ describe("the Game's world writes", () => {
 		// world it adopted would mark the save dirty on every save. The advance
 		// is the snapshot's; the live world keeps its last event's clock, and
 		// `advanceTo`'s idempotence makes the bytes the same either way.
-		const body = gameMethodSource("worldAtClock");
+		const body = [
+			gameMethodSource("worldAtClock"),
+			gameMethodSource("lossFacts"),
+		].join("\n");
 		expect(methodBody("saveEnvelope(): SaveEnvelope {")).toContain(
 			"this.worldAtClock()",
 		);
-		expect(body).toMatch(
-			/advanceTo\(\s*this\.commerceWorld,\s*this\.world\.gameTime,/,
-		);
-		expect(body).toContain("this.shipmentLossAllowed");
+		expect(body).toContain("freighterIncident.worldAt(this.lossFacts())");
+		expect(body).toContain("world: this.commerceWorld,");
+		expect(body).toContain("now: this.world.gameTime,");
 		expect(body).not.toMatch(/this\.\w+ = /);
 		expect(body).not.toContain("adopt");
 		expect(body).not.toContain("saveDirty(");
+	});
+
+	test("every world the freighter incident hands back is the one it was given or a writer's", async () => {
+		const INCIDENT = await Bun.file(
+			new URL("../src/freighter-incident.ts", import.meta.url),
+		).text();
+		const bound = [
+			...INCIDENT.matchAll(/\b(?:const )?(\w+) = (\w+)\(/g),
+		].flatMap((m) => (WRITERS.includes(m[2]) ? [m[1]] : []));
+		expect(bound.sort()).toEqual(["quoted", "relayed"]);
+		const values = [...INCIDENT.matchAll(/^\s+world: (.*)$/gm)].map((m) =>
+			m[1].trim(),
+		);
+		expect(values).toContain("recordDestinationReport(world, docked, now),");
+		const byHand = values.filter(
+			(v) =>
+				v !== "f.world," &&
+				!v.startsWith("WorldState") &&
+				!bound.some((b) => v === `${b},`) &&
+				!WRITERS.some((w) => v.startsWith(`${w}(`)),
+		);
+		expect(byHand).toEqual([]);
+		expect(INCIDENT).toContain("return advanceTo(f.world, f.now,");
+		expect(INCIDENT).not.toMatch(/\.\.\.(?:f\.)?world\b|galaxies:/);
 	});
 
 	test("every world holdings.ts hands back is the one it was given or a writer's", async () => {

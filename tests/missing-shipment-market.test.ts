@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { readDeficit } from "../src/deficits";
 import { freighterCapacityT } from "../src/freighter-voyages";
+import { FreighterIncident } from "../src/freighter-incident";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { addDeficit, decayDeficit, marketStationOf } from "../src/market";
@@ -18,11 +19,8 @@ import {
 	parseWorld,
 	reserveMissingShipment,
 	serializeWorld,
-	shortageDueAtS,
-	shortagePending,
 	type WorldState,
 } from "../src/world-state";
-import { advanceIncident } from "../src/incident-time";
 import { gameMethods } from "./lib/game-methods";
 
 const galaxy = generateGalaxy(47, 0);
@@ -202,14 +200,10 @@ const dockedPilot = () => {
 			"transactStation",
 			"actOnRequest",
 			"advanceShipmentClock",
-			"worldAtClock",
+			"lossFacts",
 			"dockedStationContext",
 		],
 		{
-			advanceTo,
-			shortagePending,
-			shortageDueAtS,
-			advanceIncident,
 			marketStationOf,
 			transactAtStation,
 			requestCommitRefusal,
@@ -226,9 +220,16 @@ const dockedPilot = () => {
 			gameTime: due,
 			seed: reserved.seed,
 			system: { record },
+			ship: { pos: { x: 0, y: 0, z: 0 } },
 		},
+		trafficEngagements: new Map(),
+		trafficContacts: new Map(),
+		trafficCandidates: () => roster,
+		freighterIncident: new FreighterIncident(
+			{ run: () => null, isSaving: () => false },
+			{ adopt() {}, say() {}, repaint() {} },
+		),
 		dock: { phase: "docked", stationId: station.id },
-		shipmentLossAllowed: () => true,
 		adoptWorld(world: WorldState) {
 			this.commerceWorld = world;
 		},

@@ -1,17 +1,13 @@
-import type { CarrierKey } from "../../src/carrier-key";
+import { FreighterIncident } from "../../src/freighter-incident";
 import { generateGalaxy } from "../../src/galaxy";
 import * as holdModule from "../../src/hold";
 import * as holdingsModule from "../../src/holdings";
-import * as incidentTime from "../../src/incident-time";
 import {
 	buildHaulerPlans,
 	inboundCandidates,
 } from "../../src/inter-system-traffic";
 import * as ladder from "../../src/ladder";
-import * as missingShipment from "../../src/missing-shipment";
-import * as careers from "../../src/missing-shipment-careers";
-import * as clues from "../../src/missing-shipment-clues";
-import * as handoff from "../../src/missing-shipment-handoff";
+import type { ShipmentHandoff } from "../../src/missing-shipment-handoff";
 import * as shipmentHold from "../../src/missing-shipment-hold";
 import * as rows from "../../src/missing-shipment-rows";
 import { emptyRequests } from "../../src/requests";
@@ -28,9 +24,7 @@ import { makeWorldAtSystem } from "../../src/sim";
 import * as commerce from "../../src/station-commerce";
 import { StationCommits } from "../../src/station-commit";
 import * as stationConsole from "../../src/station-console";
-import * as stationTraffic from "../../src/station-traffic";
 import { generateContents } from "../../src/system";
-import * as vec3 from "../../src/vec3";
 import * as worldState from "../../src/world-state";
 import { gameWith } from "../lib/game-methods";
 import { incident } from "./shipment-incident";
@@ -59,33 +53,25 @@ const MEMBERS = [
 	"adoptHoldings",
 	"adoptWorld",
 	"advanceShipmentClock",
-	"commitShipmentHandover",
+	"berthFacts",
 	"currentShipmentReports",
+	"freighterIncident",
 	"holdings",
+	"leadFacts",
+	"lossFacts",
 	"passagePilot",
-	"sayShipmentHandover",
-	"shipmentHandovers",
-	"shipmentHoldT",
-	"shipmentInput",
-	"shipmentLeadCache",
-	"shipmentLossAllowed",
 	"shipmentPort",
-	"shipmentQuotes",
-	"shipmentSelections",
 	"stationCommits",
 	"stepShipmentClues",
 	"stepShipmentHandoff",
 	"worldAtClock",
 ];
 
-/** What the Journal's handover list is built from, as `requestsView` builds it. */
-const handoffsOf = (game: any): handoff.ShipmentHandoff[] =>
-	handoff.shipmentHandoffs(
-		game.commerceWorld,
-		game.shipmentHandovers.saving ? null : game.shipmentPort(),
-		game.world.gameTime,
-		game.passagePilot(),
-	);
+const handoffsOf = (game: any): ShipmentHandoff[] =>
+	game.freighterIncident.handoffs({
+		...game.berthFacts(),
+		pilot: game.passagePilot(),
+	});
 
 const round = (value: unknown): unknown =>
 	JSON.parse(
@@ -102,21 +88,13 @@ const round = (value: unknown): unknown =>
 export function incidentGame(start: worldState.WorldState = reserved) {
 	const trace: string[] = [];
 	const game = gameWith(MEMBERS, {
-		...vec3,
 		...worldState,
-		...stationTraffic,
 		...stationConsole,
 		...commerce,
-		...clues,
-		...careers,
-		...handoff,
 		...shipmentHold,
-		...rows,
-		...ladder,
-		...missingShipment,
-		...incidentTime,
 		...holdModule,
 		...holdingsModule,
+		FreighterIncident,
 		StationCommits,
 	});
 	const adopt = game.adopt.bind(game);
@@ -139,7 +117,6 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 		trafficContacts: new Map(),
 		trafficActors: homes,
 		trafficCandidates: () => roster,
-		trafficActorByKey: (key: CarrierKey) => roster.find((a) => a.key === key),
 		berthClosed: () => false,
 		portHostile: false,
 		dockingStateOf: () => ({ hostile: game.portHostile }),
@@ -195,12 +172,11 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 				: { phase: "flying", stationId: null };
 		},
 		handoffs: () => handoffsOf(game),
-		saving: (): boolean => game.shipmentHandovers.saving,
+		saving: (): boolean => game.freighterIncident.saving,
 		async settled() {
 			await store.settled();
 			await Bun.sleep(0);
 		},
-		/** What happened since the last call, and what the pilot is told now. */
 		phase() {
 			const row = game.commerceWorld.galaxies[0].missingShipments[0];
 			return round({

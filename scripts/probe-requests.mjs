@@ -1529,7 +1529,7 @@ try {
 			g.updateCockpit();
 		});
 		await lostPage.waitForFunction(
-			() => !window.__seelite.shipmentHandovers.saving,
+			() => !window.__seelite.freighterIncident.saving,
 		);
 	};
 	const outcomes = async () => {

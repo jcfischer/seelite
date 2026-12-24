@@ -67,7 +67,6 @@ const METHODS = [
 	"velocityOf",
 	"targetParentId",
 	"stepCruise",
-	"advanceShipmentClock",
 	"stepFieldDiscovery",
 	"dropOut",
 	"updateLocalFrameBody",
@@ -134,6 +133,7 @@ function subjectAt(galaxy: number, system: number) {
 			proximityFrameBodyId: null,
 			legStartedAtS: 0,
 			stepDetour: () => true,
+			advanceShipmentClock() {},
 			saveDirty: () => {},
 			fineFrame: () => null,
 			nose(this: any) {

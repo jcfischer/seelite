@@ -1,0 +1,313 @@
+import type { CarrierKey } from "./carrier-key";
+import type { DockSession } from "./dock-session";
+import type { SystemRecord } from "./galaxy";
+import { handOverEnvelope } from "./holdings";
+import { advanceIncident } from "./incident-time";
+import { type Ladder, type LadderRecord, rungsOf } from "./ladder";
+import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
+import {
+	investigateShipment,
+	type ShipmentInvestigationInput,
+	type ShipmentReport,
+	shipmentReports,
+	type VisitedShipmentQuote,
+} from "./missing-shipment-careers";
+import {
+	recordCarrierRelay,
+	recordDestinationReport,
+} from "./missing-shipment-clues";
+import {
+	quoteShipmentClaim,
+	type ShipmentHandoff,
+	ShipmentHandoverQueue,
+	type ShipmentPort,
+	type ShipmentTransfer,
+	shipmentHandoffs,
+} from "./missing-shipment-handoff";
+import { openShipmentIn } from "./missing-shipment-rows";
+import type { MissingShipmentRow } from "./missing-shipment-state";
+import type { StationCommits } from "./station-commit";
+import type { ConsoleMarketRow } from "./station-console";
+import { TRAFFIC_DEMATERIALIZE_KM, type TrafficActor } from "./station-traffic";
+import type { PassagePilot } from "./survivor-passage";
+import { length, sub, type Vec3 } from "./vec3";
+import {
+	advanceTo,
+	shortageDueAtS,
+	shortagePending,
+	type WorldState,
+} from "./world-state";
+
+type Carriers = Pick<ReadonlySet<CarrierKey>, "has" | "size">;
+
+interface Clock {
+	world: WorldState;
+	now: number;
+}
+
+/** What decides whether a scheduled loss may happen where the pilot is. */
+export interface LossFacts extends Clock {
+	record: SystemRecord;
+	shipPos: Vec3;
+	engaged: Carriers;
+	/** Carriers on display. https://github.com/jcfischer/seelite/issues/1618 */
+	displayed: Carriers;
+	actors: readonly TrafficActor[];
+}
+
+/** Who could tell the pilot about a loss. */
+export interface ClueFacts extends Clock {
+	record: SystemRecord;
+	dock: Pick<DockSession, "phase" | "stationId">;
+	inContact: Carriers;
+	homes: readonly TrafficActor[];
+}
+
+/** The berth a handover happens at, or null away from one. */
+export interface BerthFacts extends Clock {
+	port: ShipmentPort | null;
+}
+
+/** What the Journal's report is built from. */
+export interface LeadFacts extends BerthFacts {
+	record: SystemRecord;
+	ladders: LadderRecord;
+	marketOnScreen: readonly ConsoleMarketRow[];
+}
+
+/** What a handover asks of the game once its save has answered. */
+export interface HandoverHost {
+	adopt(transfer: ShipmentTransfer, atS: number): void;
+	say(message: string): void;
+	repaint(): void;
+}
+
+/**
+ * The missing freighter as the pilot meets it: when its loss may happen, who
+ * reports it, what is handed over at a berth and what the Journal says.
+ *
+ * It never writes the world it is given. A step returns the world to adopt, or
+ * null when there is none, and `worldAt` is only a read. After `settle`, adopt
+ * the world before handing the landing to `handOver`: the save reads the live
+ * world. A step away from a berth lets the next visit try every landing again.
+ */
+export class FreighterIncident {
+	private readonly handovers: ShipmentHandoverQueue;
+	private readonly quotes = new Map<string, VisitedShipmentQuote>();
+	private readonly selections = new Map<string, Ladder[]>();
+	private memo: {
+		world: WorldState;
+		key: string;
+		reports: ShipmentReport[];
+	} | null = null;
+
+	constructor(
+		commits: Pick<StationCommits, "run" | "isSaving">,
+		private readonly host: HandoverHost,
+	) {
+		this.handovers = new ShipmentHandoverQueue(commits);
+	}
+
+	get saving(): boolean {
+		return this.handovers.saving;
+	}
+
+	worldAt(f: LossFacts): WorldState {
+		return advanceTo(f.world, f.now, undefined, (binding, pos) =>
+			lossAllowed(f, binding, pos),
+		);
+	}
+
+	advance(f: LossFacts): WorldState | null {
+		return incidentDue(f) ? this.worldAt(f) : null;
+	}
+
+	hear(f: ClueFacts): { world: WorldState; hailed: boolean } | null {
+		const { world, now, dock } = f;
+		const { galaxy, index: system } = f.record;
+		const row = openShipmentIn(world.galaxies[galaxy], system);
+		if (!row?.loss || row.identifiedAtS !== undefined) return null;
+		const heard = (channel: "report" | "relay") =>
+			row.observations.some((o) => o.channel === channel);
+		if (dock.phase === "docked" && dock.stationId) {
+			if (heard("report")) return null;
+			const docked = { galaxy, system, stationId: dock.stationId };
+			return {
+				world: recordDestinationReport(world, docked, now),
+				hailed: false,
+			};
+		}
+		if (dock.phase !== "flying" || f.inContact.size === 0 || heard("relay"))
+			return null;
+		const carriers = f.homes.filter(
+			(a) => a.vocation === "local" && f.inContact.has(a.key),
+		);
+		const relayed = recordCarrierRelay(
+			world,
+			{ galaxy, system, carriers },
+			now,
+		);
+		return { world: relayed, hailed: relayed !== world };
+	}
+
+	settle(f: BerthFacts & { holdT: number }): {
+		world: WorldState | null;
+		landing: ShipmentTransfer | null;
+	} {
+		const { port, now } = f;
+		let quoted: WorldState | null = null;
+		if (port)
+			for (const [galaxy, env] of f.world.galaxies.entries())
+				if (
+					env.missingShipments.some(
+						(row) => row.items.cargo.state === "held" && !row.claim,
+					)
+				)
+					quoted = quoteShipmentClaim(
+						quoted ?? f.world,
+						galaxy,
+						port,
+						now,
+						() => f.holdT,
+					);
+		return {
+			world: quoted,
+			landing: this.handovers.nextRescue(quoted ?? f.world, port, now),
+		};
+	}
+
+	async handOver(transfer: ShipmentTransfer): Promise<void> {
+		const saved = this.handovers.write(transfer, {
+			apply: (envelope) => handOverEnvelope(envelope, transfer),
+			adopt: (committed) => this.host.adopt(transfer, committed.world.gameTime),
+		});
+		if (!saved) {
+			this.host.say("Saving is unavailable here; nothing was handed over.");
+			return;
+		}
+		try {
+			this.host.say("Saving the handover…");
+			const outcome = await saved;
+			if (outcome !== "committed")
+				this.host.say(
+					outcome === "uncertain"
+						? "The save has not answered yet. Nothing more is written until it does."
+						: "Save failed. Nothing was handed over. Retry when ready.",
+				);
+		} catch (error) {
+			this.host.say(
+				`${error instanceof Error ? error.message : String(error)} Nothing was handed over.`,
+			);
+		} finally {
+			this.host.repaint();
+		}
+	}
+
+	handoffs(f: BerthFacts & { pilot: PassagePilot }): ShipmentHandoff[] {
+		return shipmentHandoffs(
+			f.world,
+			this.saving ? null : f.port,
+			f.now,
+			f.pilot,
+		);
+	}
+
+	pressHandoff(
+		step: string,
+		incidentId: string,
+		f: BerthFacts & { pilot: PassagePilot },
+	): boolean {
+		const offered = shipmentHandoffs(f.world, f.port, f.now, f.pilot)
+			.flatMap((h) => h.actions)
+			.find((a) => a.incidentId === incidentId && a.item === step);
+		if (!offered) return false;
+		const { galaxy, item } = offered;
+		if (f.port) void this.handOver({ galaxy, incidentId, item, port: f.port });
+		else if (item === "berth-board" || item === "berth-pod")
+			void this.handOver({ galaxy, incidentId, item });
+		else return false;
+		return true;
+	}
+
+	reports(f: LeadFacts): ShipmentReport[] {
+		const input = this.investigation(f);
+		const key = JSON.stringify([
+			input.galaxy,
+			input.system,
+			input.stationId,
+			Math.floor(f.now),
+			rungsOf(f.ladders),
+			[...this.selections],
+			input.quotes,
+		]);
+		if (this.memo?.world === f.world && this.memo.key === key)
+			return this.memo.reports;
+		const reports = shipmentReports(input);
+		this.memo = { world: f.world, key, reports };
+		return reports;
+	}
+
+	investigate(career: Ladder, incidentId: string, f: LeadFacts): boolean {
+		if (!investigateShipment(this.investigation(f), career, incidentId))
+			return false;
+		const selected = this.selections.get(incidentId) ?? [];
+		this.selections.set(incidentId, [...new Set([...selected, career])]);
+		return true;
+	}
+
+	private investigation(f: LeadFacts): ShipmentInvestigationInput {
+		const { galaxy, index: system } = f.record;
+		const stationId = f.port?.stationId ?? null;
+		if (stationId)
+			for (const { listed, commodity, buyCr, quantity } of f.marketOnScreen)
+				if (listed && buyCr !== undefined && quantity !== undefined)
+					this.quotes.set(
+						JSON.stringify([galaxy, system, stationId, commodity.name]),
+						{
+							galaxy,
+							system,
+							stationId,
+							good: commodity.name,
+							buyCr,
+							stock: quantity,
+							source: "own docked market",
+							atS: Math.floor(f.now),
+						},
+					);
+		return {
+			world: f.world,
+			galaxy,
+			system,
+			stationId,
+			ladders: f.ladders,
+			quotes: [...this.quotes.values()],
+			selected: this.selections,
+		};
+	}
+}
+
+const incidentDue = ({ world, now }: Clock): boolean =>
+	world.galaxies.some(({ missingShipments }) =>
+		missingShipments.some((row) => {
+			if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+			if (advanceIncident(row, now) !== row) return true;
+			return shortagePending(row) && shortageDueAtS(row.binding) <= now;
+		}),
+	);
+
+/** Whether a scheduled loss may happen: anywhere the pilot is not, or out of their sight to a carrier whose flown visit is in the loss phase. */
+export function lossAllowed(
+	f: LossFacts,
+	binding: MissingShipmentRow["binding"],
+	pos: Vec3,
+): boolean {
+	const { record } = f;
+	if (binding.galaxy !== record.galaxy || binding.system !== record.index)
+		return true;
+	if (f.engaged.has(binding.key) || f.displayed.has(binding.key)) return false;
+	if (length(sub(pos, f.shipPos)) <= TRAFFIC_DEMATERIALIZE_KM) return false;
+	const actor = f.actors.find((a) => a.key === binding.key);
+	if (!actor) return false;
+	const pose = replayMissingShipment(record, actor, binding, binding.lossAtS);
+	return poseMatchesBinding(pose, binding);
+}
