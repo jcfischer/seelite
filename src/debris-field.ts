@@ -248,7 +248,7 @@ function tidalProfile(seed: number, sector: number) {
 	};
 }
 
-function tidalAnchor(
+export function tidalAnchor(
 	profile: ReturnType<typeof tidalProfile>,
 	distance: number,
 	anchor: Vec3,

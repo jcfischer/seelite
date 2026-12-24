@@ -151,3 +151,24 @@ test("a streamed rock uses its upper slot bits as well as its lower ones", () =>
 	expect(sample(2 ** 32 + 49)).not.toBe(sample(2 ** 32 + 50));
 	expect(sample(2 ** 32)).not.toBe(sample(0));
 });
+
+test("a satellite contributes to both instantaneous velocity and saved identity", () => {
+	const {
+		plan: base,
+		rocks: [rock],
+	} = rows[0];
+	const satelliteOrbit = {
+		radiusKm: 1000,
+		periodS: 5000,
+		theta0: 0,
+		inclination: 0,
+		node: 0,
+	};
+	const plan = { ...base, satelliteOrbit };
+	expect(fieldCentreVelocity(plan, 0)).toEqual(
+		add(fieldCentreVelocity(base, 0), v3(0, 1000 * ((2 * Math.PI) / 5000), 0)),
+	);
+	expect(fieldFingerprintRow(0, plan, rock)).toContain(
+		"|1000.000000|5000.000000|0.000000|0.000000|0.000000|",
+	);
+});

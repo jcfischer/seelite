@@ -24,6 +24,7 @@ import {
 	debrisSpacingKm,
 	insideDebrisSector,
 	debrisCluster,
+	tidalAnchor,
 } from "../src/debris-field";
 import { DEFAULT_CRUISE } from "../src/cruise";
 import { generateGalaxy } from "../src/galaxy";
@@ -379,6 +380,10 @@ test("occupied moon and station shells push Helix outward or veto the last host"
 	const next = () =>
 		debrisFields(record, contents)[0]?.satelliteOrbit?.radiusKm;
 	expect(next()).toBe(3.6 * host.radiusKm);
+	expect(debrisFields(record, contents)[0].satelliteOrbit!.periodS).toBeCloseTo(
+		5 * 86400 * (3.6 / 3.1) ** 1.5,
+		5,
+	);
 	host.moons.push({
 		...moon,
 		orbit: { ...moon.orbit, radiusKm: 3.6 * host.radiusKm },
@@ -389,4 +394,76 @@ test("occupied moon and station shells push Helix outward or veto the last host"
 		orbit: { ...moon.orbit, radiusKm: 4.2 * host.radiusKm },
 	});
 	expect(debrisFields(record, contents)).toEqual([]);
+});
+
+test("a full lane plus 250 km of clearance must fit beyond the rings and between satellite shells", () => {
+	const record = systems[37],
+		contents = generateContents(record);
+	const host = contents.planets[3],
+		moon = contents.planets[2].moons[0];
+	const reserved = 768 + 250;
+	contents.planets = [host];
+	contents.stations = [];
+	const next = () =>
+		debrisFields(record, contents)[0]?.satelliteOrbit?.radiusKm;
+	host.radiusKm = 1272.5;
+	expect(next()).toBe(3.6 * host.radiusKm);
+	host.radiusKm += 0.01;
+	expect(next()).toBe(3.1 * host.radiusKm);
+	host.radiusKm = 10000;
+	const radius = 31000;
+	moon.radiusKm = 125;
+	moon.orbit.radiusKm = radius + moon.radiusKm + reserved;
+	host.moons = [moon];
+	expect(next()).toBe(36000);
+	moon.orbit.radiusKm++;
+	expect(next()).toBe(radius);
+	const station = generateContents(record).stations[0];
+	station.parentId = host.id;
+	station.orbit.radiusKm = radius - reserved;
+	contents.stations = [station];
+	expect(next()).toBe(36000);
+	station.orbit.radiusKm--;
+	expect(next()).toBe(radius);
+	station.orbit.radiusKm = radius;
+	station.parentId = "elsewhere";
+	expect(next()).toBe(radius);
+});
+
+test("the neighbouring planet's rings and farthest moon both reserve space", () => {
+	const record = systems[37],
+		contents = generateContents(record);
+	const host = contents.planets[3],
+		other = contents.planets[2],
+		moon = other.moons[0];
+	contents.planets = [host, other];
+	contents.stations = [];
+	host.radiusKm = 10000;
+	host.orbit.radiusKm = 100000000;
+	other.radiusKm = 2000;
+	other.moons = [];
+	const at = (otherExtent: number) => {
+		other.orbit.radiusKm = host.orbit.radiusKm + 31000 + 1018 + otherExtent;
+		return debrisFields(record, contents)[0]?.hostId;
+	};
+	expect(at(4600)).not.toBe(host.id);
+	expect(at(4601)).toBe(host.id);
+	moon.radiusKm = 300;
+	moon.orbit.radiusKm = 10000;
+	other.moons = [moon];
+	expect(at(10300)).not.toBe(host.id);
+	expect(at(10301)).toBe(host.id);
+});
+
+test("tidal gaps thin the lane at the seeded locations and the fade uses a half-open draw", () => {
+	const record = systems[3],
+		plans = debrisFields(record, generateContents(record));
+	const counts = plans.map((p) => debrisRocks(record, p).length);
+	expect(counts.slice(3, 6)).toEqual([333, 201, 414]);
+	expect(counts.slice(36, 39)).toEqual([392, 137, 377]);
+	const profile = { gap: 600, width: 16, phase: 0 };
+	expect(tidalAnchor(profile, 600, v3(), 0.08)).toBeNull();
+	expect(tidalAnchor(profile, 600, v3(), 0.079)).not.toBeNull();
+	expect(tidalAnchor(profile, 720, v3(), 0.5)).toBeNull();
+	expect(tidalAnchor(profile, 720, v3(), 0.499)).not.toBeNull();
 });

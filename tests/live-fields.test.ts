@@ -169,3 +169,30 @@ test("a ring mounts above the far-side plane before the last horizon layer enter
 		).toBeFalse();
 	}
 });
+
+test("only the disrupted source gets the extended 400 km rendering window and its release buffer", () => {
+	const r = records[37];
+	const [head, next] = liveFields(r, generateContents(r)).filter(
+		(p) => p.kind === "debris-sector",
+	);
+	for (const mounted of [false, true]) {
+		const edge = mounted ? 412 : 400;
+		const at = add(fieldCentre(head, 0), v3(0, 0, -edge));
+		expect(fieldInWindow(head, at, 0, mounted)).toBe(true);
+		expect(fieldInWindow(head, add(at, v3(0, 0, -0.001)), 0, mounted)).toBe(
+			false,
+		);
+		expect(fieldInWindow(next, at, 0, mounted)).toBe(false);
+		expect(
+			fieldInWindow(
+				{ ...head, satelliteOrbit: undefined },
+				add(
+					fieldCentre({ ...head, satelliteOrbit: undefined }, 0),
+					v3(0, 0, -edge),
+				),
+				0,
+				mounted,
+			),
+		).toBe(false);
+	}
+});
