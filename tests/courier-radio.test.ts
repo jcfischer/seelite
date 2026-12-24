@@ -6,6 +6,7 @@ import {
 	narrowing,
 	ROWS_SHOWN,
 	radioMarkup,
+	TYPE_SAMPLE,
 } from "../src/courier-deck/radio";
 import { statusRows } from "../src/courier-deck/status";
 
@@ -178,5 +179,39 @@ describe("the forward right screen on the radio", () => {
 		expect(narrowing(27.55)).toBeCloseTo(0.82, 2);
 		expect(narrowing(22.59)).toBe(1);
 		expect(narrowing(20)).toBe(1);
+	});
+
+	test("the narrowing figure belongs to this one sample", () => {
+		expect(TYPE_SAMPLE).toBe("SPHINX OF BLACK QUARTZ, JUDGE MY VOW 0123456789");
+	});
+
+	test("the whole markup of a scrolled conversation", () => {
+		expect(shown(talk(5, 2)).markup).toBe(
+			[
+				'<div class="label"><b>3</b><strong>Comms</strong><span class="does">freighter</span></div>',
+				'<div class="who"><span class="name">ARAN</span><span class="far">6.0 km</span></div>',
+				"<p>Told &lt;you&gt;</p>",
+				'<div class="replies">',
+				'<button type="button" tabindex="-1" data-comms-row="r1"><span class="say">reply 1</span><span class="more">▲</span></button>',
+				'<button type="button" tabindex="-1" data-comms-row="r2" data-marked><span class="say">reply 2</span></button>',
+				'<button type="button" tabindex="-1" data-comms-row="r3"><span class="say">reply 3</span><span class="more">▼</span></button>',
+				"</div>",
+				'<div class="hints"><span class="keys">o choose · i ▲ · p ▼</span><span class="at">3/5</span></div>',
+			].join(""),
+		);
+	});
+
+	test("a list that fits has no count behind its keys", () => {
+		expect(shown(talk(3, 0)).markup).toEndWith(
+			'<div class="hints"><span class="keys">o choose · i ▲ · p ▼</span></div>',
+		);
+	});
+
+	test("only the ship's own line is labelled, and no line is an empty one", () => {
+		const line = { by: "pilot" as const, label: "YOU", text: "Asked" };
+		expect(shown({ ...talk(0, 0), lines: [line] }).markup).toContain(
+			"<p>Asked</p>",
+		);
+		expect(shown({ ...talk(0, 0), lines: [] }).markup).toContain("<p></p>");
 	});
 });

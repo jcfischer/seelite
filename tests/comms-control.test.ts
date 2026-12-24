@@ -692,3 +692,34 @@ describe("a cabin with no screen to talk on", () => {
 		expect(radio.screen()).toBeNull();
 	});
 });
+
+describe("talk leaves what it may not answer", () => {
+	const word = "Hold position.";
+
+	test("a station's word that came before a warning is still there after it", () => {
+		selected = target(RAANAR);
+		radio.talk();
+		radio.stationSays(QUERIOR.speaker.party, word);
+		missile = true;
+		radio.step(0.1);
+		expect(radio.screen()?.state).toBe("hold");
+		radio.talk();
+		missile = false;
+		for (let i = 0; i < 200 && radio.screen()?.state === "hold"; i++)
+			radio.step(0.05);
+		expect(radio.screen()?.state).toBe("station");
+	});
+
+	test("a station's word left alone on a screen nobody sees is not a chance to hail", () => {
+		calls(RAANAR);
+		radio.stationSays(QUERIOR.speaker.party, word);
+		radio.choose("ignore");
+		expect(radio.screen()?.state).toBe("station");
+		onScreen = false;
+		selected = target(OTHER);
+		radio.talk();
+		expect(radio.radio.talk).toBeNull();
+		onScreen = true;
+		expect(radio.screen()?.state).toBe("station");
+	});
+});

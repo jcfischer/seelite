@@ -41,10 +41,8 @@ import { RADIO_WORDS, REQUEST_DOCKING } from "./pilot-lines";
  */
 export interface CommsHost {
 	gameTime(): number;
-	/** Whether this cabin has a screen to talk on. Without one the radio is off. */
 	fitted(): boolean;
 	inFlight(): boolean;
-	/** Whether the pilot can see the replies now. Only then do the controls choose. */
 	onScreen(): boolean;
 	missileIncoming(): boolean;
 	who(partyId: string): Presence;
@@ -171,7 +169,6 @@ export class CommsControl {
 	}
 
 	ring(caller: Caller): boolean {
-		if (!this.host.fitted()) return false;
 		const { comms, rang } = ring(this.comms, caller, this.world(0));
 		this.comms = comms;
 		if (!rang) return false;
