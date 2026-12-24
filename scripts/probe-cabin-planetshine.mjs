@@ -90,19 +90,13 @@ try {
 		const deckDrawn = !!g.mfd?.dashboard.mesh.visible;
 		const settled = () => new Promise((done) => setTimeout(done, 700));
 		const forwardView = g.cabinCamera.quaternion.clone();
-		if (deckDrawn) {
-			g.mfd.open("right");
-			await settled();
-		} else g.setHeadLook("right");
+		g.mfd.open("right");
+		await settled();
 		const turned = read();
-		const viewTurned =
-			g.cabinCamera.quaternion.angleTo(forwardView) > 0.1 ||
-			(!deckDrawn && g.headLook === "right");
+		const viewTurned = g.cabinCamera.quaternion.angleTo(forwardView) > 0.1;
 		const turnedPixels = renderedResponse();
-		if (deckDrawn) {
-			g.mfd.open(null);
-			await settled();
-		} else g.setHeadLook("forward");
+		g.mfd.open(null);
+		await settled();
 		g.setAttitude(nose, scale(up, -1));
 		const sill = read();
 		g.cabinPlanetshineMask = false;
