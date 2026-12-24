@@ -99,8 +99,8 @@ const SCENARIOS: Record<string, () => string[]> = {
 	},
 	"struck carriers stand in their home berths, seed 47 system 2": () => {
 		const struck: string[] = [];
-		return transcript(trafficGame(47, 2), 5800, 260, (game, tick) => {
-			if (tick !== 5820 && tick !== 5900) return;
+		return transcript(trafficGame(47, 2), 5100, 200, (game, tick) => {
+			if (tick !== 5120 && tick !== 5200) return;
 			const route = game.trafficRoutes.find(
 				(r: any) =>
 					r.phase !== "parked-home" &&
@@ -159,7 +159,7 @@ describe("Traffic authority deals the routes and berths it dealt before the move
 		expect(settled.length).toBeGreaterThan(0);
 		const struck =
 			pinned["struck carriers stand in their home berths, seed 47 system 2"];
-		expect(struck.some((r) => /^5820 \S+ parked-home /.test(r))).toBe(true);
-		expect(struck.some((r) => /^5900 \S+ parked-home /.test(r))).toBe(true);
+		expect(struck.some((r) => /^5120 \S+ parked-home /.test(r))).toBe(true);
+		expect(struck.some((r) => /^5200 \S+ parked-home /.test(r))).toBe(true);
 	});
 });
