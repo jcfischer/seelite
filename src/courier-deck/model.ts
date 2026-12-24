@@ -12,11 +12,40 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { COURIER_DECK_GLB_URL } from "../model-urls";
 import { screenMatrix, type deckPose } from "./motion";
 import { COCKPIT_MODEL_KM_PER_M } from "../cockpit-model";
+import { EMISSIVE_CEILING } from "../light-rig";
 const scale = COCKPIT_MODEL_KM_PER_M * 0.4;
+/**
+ * Fit the export to the cabin's lighting contract, as `adoptCockpitTemplate`
+ * does for the cockpit models: every mesh casts and receives shadow, which is
+ * also what lets the ambient occlusion see it, and the lamps are brought inside
+ * the emissive ceiling with their relative strengths kept. A material the export
+ * left dark is not a lamp and keeps its intensity.
+ */
+export function adoptDeck(scene: Group) {
+	const lamps = new Set<MeshStandardMaterial>();
+	scene.traverse((o) => {
+		if (o instanceof Mesh) {
+			o.castShadow = true;
+			o.receiveShadow = true;
+		}
+		if (
+			o instanceof Mesh &&
+			o.material instanceof MeshStandardMaterial &&
+			o.material.emissive.getHex() !== 0
+		)
+			lamps.add(o.material);
+	});
+	const divisor = Math.max(
+		1,
+		...[...lamps].map((m) => m.emissiveIntensity / EMISSIVE_CEILING),
+	);
+	for (const m of lamps) m.emissiveIntensity /= divisor;
+}
 export async function loadDeck() {
 	const { scene } = await new GLTFLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.loadAsync(COURIER_DECK_GLB_URL);
+	adoptDeck(scene);
 	scene.traverse((o) => {
 		if (!(o instanceof Mesh) || !(o.material instanceof MeshStandardMaterial))
 			return;
