@@ -251,6 +251,7 @@ try {
 			g.clockHeld = true;
 			Sim.jumpWorldTo(g.world, g.world.galaxy.systems[10]);
 			g.rebuildSystem();
+			g.clearFlightSession();
 			g.clearSystemScopedState();
 			g.adoptWorld(W.visit(g.commerceWorld, 0, 10));
 			g.resetDock();
