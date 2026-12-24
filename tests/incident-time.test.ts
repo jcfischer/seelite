@@ -1,3 +1,4 @@
+import { countDown } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import {
 	advanceIncident,
@@ -271,7 +272,10 @@ describe("the slot and retention", () => {
 	test("an open incident holds the slot and a settled one releases it", () => {
 		const open = advanceTo(heard, decidedAt + 1000);
 		expect(reserveMissingShipment(open, record, roster)).toBe(open);
-		const next = reload(reserveMissingShipment(closed, record, roster));
+		expect(reserveMissingShipment(closed, record, roster)).toBe(closed);
+		const next = reload(
+			reserveMissingShipment(countDown(closed), record, roster),
+		);
 		const rows = next.galaxies[0].missingShipments;
 		expect(rows).toHaveLength(2);
 		expect(rows[0]).toEqual(rowOf(closed));

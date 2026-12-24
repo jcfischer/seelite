@@ -23,20 +23,32 @@ import {
 	poseMatchesBinding,
 	replayMissingShipment,
 	selectMissingShipment,
+	type MissingShipment,
+	type MissingShipmentInput,
 } from "./missing-shipment";
 import {
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	type MissingShipmentRow,
+	MISSING_SHIPMENT_OPEN_LIMIT,
+	parseFreedShortages,
 	parseMissingShipments,
+	parseShipmentCadence,
+	type FreedShortage,
 	type ShipmentObservation,
 } from "./missing-shipment-state";
 import {
 	findShipment,
+	openShipmentIn,
 	memoryIncidentId,
 	withShipment,
 	replaceShipment,
 } from "./missing-shipment-rows";
 import { advanceIncident, retainedIncidents } from "./incident-time";
+import {
+	drawShipmentCadence,
+	SHIPMENT_PENDING_LIMIT,
+	type ShipmentCadence,
+} from "./missing-shipment-cadence";
 import { oreGood } from "./ore-goods";
 import { trafficDestruction } from "./traffic-engagement";
 
@@ -595,6 +607,8 @@ export function withDeathWreck(
  */
 export interface GalaxyEnvelope {
 	missingShipments: MissingShipmentRow[];
+	shipmentCadence?: ShipmentCadence;
+	freedShortages?: FreedShortage[];
 	capabilityTime: {
 		genesisAt: number;
 		anchors: Record<CarrierKey, CapabilityTimeAnchor>;
@@ -647,6 +661,8 @@ const ENVELOPE_DOMAINS = [
 	"refineries",
 	"missingShipment",
 	"missingShipments",
+	"shipmentCadence",
+	"freedShortages",
 ] as const;
 
 /**
@@ -663,6 +679,8 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"refineries",
 	"missingShipment",
 	"missingShipments",
+	"shipmentCadence",
+	"freedShortages",
 ]);
 
 const WORLD_FIELDS = [
@@ -1428,27 +1446,61 @@ export function withRefineryQueue(
 	};
 }
 
-export function reserveMissingShipment(
+const shipmentDue = (env: GalaxyEnvelope, system: number) =>
+	!env.shipmentCadence?.jumpsLeft &&
+	!openShipmentIn(env, system) &&
+	env.missingShipments.filter((row) => row.resolvedAtS === undefined).length <
+		MISSING_SHIPMENT_OPEN_LIMIT &&
+	(env.freedShortages?.length ?? 0) < SHIPMENT_PENDING_LIMIT;
+
+const flyingInstance = (
+	world: WorldState,
+	env: GalaxyEnvelope,
+	key: CarrierKey,
+) => {
+	const current = effectiveCarrier(env, key, world.gameTime, world);
+	return current.condition === "operational"
+		? current.instanceOrdinal
+		: undefined;
+};
+
+/** What a selection on arrival searches, or null when no incident is due. */
+export function shipmentSearch(
 	world: WorldState,
 	record: SystemRecord,
 	actors: readonly TrafficActor[],
-): WorldState {
+): MissingShipmentInput | null {
 	const env = world.galaxies[record.galaxy];
-	if (env.missingShipments.some((row) => row.resolvedAtS === undefined))
-		return world;
+	if (!shipmentDue(env, record.index)) return null;
 	const roster = actors.flatMap((actor) => {
-		const current = effectiveCarrier(env, actor.key, world.gameTime, world);
-		return current.condition === "operational"
-			? [{ actor, instance: current.instanceOrdinal }]
-			: [];
+		const instance = flyingInstance(world, env, actor.key);
+		return instance === undefined ? [] : [{ actor, instance }];
 	});
-	const shipment = selectMissingShipment({
+	return {
 		galaxy: record.galaxy,
 		record,
 		roster,
 		searchStartAtS: world.gameTime,
-	});
-	if (!shipment) return world;
+	};
+}
+
+/** Start the chosen incident. A choice that is no longer good is dropped, and
+ *  the incident stays due. */
+export function armMissingShipment(
+	world: WorldState,
+	search: MissingShipmentInput,
+	shipment: MissingShipment | null,
+): WorldState {
+	const { record, searchStartAtS } = search;
+	const env = world.galaxies[record.galaxy];
+	if (
+		!shipment ||
+		!shipmentDue(env, record.index) ||
+		searchStartAtS > world.gameTime ||
+		shipment.lossAtS <= world.gameTime ||
+		flyingInstance(world, env, shipment.key) !== shipment.instance
+	)
+		return world;
 	const { lossPos: _lossPos, ...binding } = shipment;
 	const galaxies = world.galaxies.slice();
 	galaxies[record.galaxy] = {
@@ -1457,7 +1509,7 @@ export function reserveMissingShipment(
 			...retainedIncidents(env.missingShipments),
 			{
 				binding,
-				boundAtS: world.gameTime,
+				boundAtS: searchStartAtS,
 				phase: "scheduled",
 				observations: [],
 				timeline: {},
@@ -1470,6 +1522,88 @@ export function reserveMissingShipment(
 		],
 	};
 	return { ...world, galaxies };
+}
+
+/** `shipmentSearch`, the selection and `armMissingShipment` in one call. */
+export function reserveMissingShipment(
+	world: WorldState,
+	record: SystemRecord,
+	actors: readonly TrafficActor[],
+): WorldState {
+	const search = shipmentSearch(world, record, actors);
+	return search
+		? armMissingShipment(world, search, selectMissingShipment(search))
+		: world;
+}
+
+/**
+ * The pilot is in `system`: every incident elsewhere that they never heard of
+ * gives up its slot. The clock must already be advanced, so a loss that was due
+ * has happened and keeps its shortage; one that was not never happens.
+ */
+export function departShipmentSystem(
+	world: WorldState,
+	galaxyIndex: number,
+	system: number,
+): WorldState {
+	const env = world.galaxies[galaxyIndex];
+	const freed = env.missingShipments.filter(
+		(row) =>
+			row.resolvedAtS === undefined &&
+			row.observations.length === 0 &&
+			row.binding.system !== system,
+	);
+	if (!freed.length) return world;
+	const owed = freed
+		.filter((row) => row.phase === "lost" && shortagePending(row))
+		.map(({ binding, boundAtS }) => ({ binding, boundAtS }));
+	const galaxies = world.galaxies.slice();
+	galaxies[galaxyIndex] = {
+		...env,
+		missingShipments: env.missingShipments.filter(
+			(row) => !freed.includes(row),
+		),
+		...(owed.length
+			? { freedShortages: [...(env.freedShortages ?? []), ...owed] }
+			: {}),
+		...(env.shipmentCadence
+			? { shipmentCadence: { ...env.shipmentCadence, jumpsLeft: 0 } }
+			: {}),
+	};
+	return { ...world, galaxies };
+}
+
+/** One completed hyperspace arrival in `galaxyIndex`. */
+export function countShipmentJump(
+	world: WorldState,
+	galaxyIndex: number,
+): WorldState {
+	const cadence = world.galaxies[galaxyIndex].shipmentCadence;
+	if (!cadence?.jumpsLeft) return world;
+	const galaxies = world.galaxies.slice();
+	galaxies[galaxyIndex] = {
+		...galaxies[galaxyIndex],
+		shipmentCadence: { ...cadence, jumpsLeft: cadence.jumpsLeft - 1 },
+	};
+	return { ...world, galaxies };
+}
+
+function heardShipment(
+	seed: number,
+	env: GalaxyEnvelope,
+	row: MissingShipmentRow,
+	next: MissingShipmentRow,
+): GalaxyEnvelope {
+	const replaced = replaceShipment(env, next);
+	if (row.observations.length) return replaced;
+	return {
+		...replaced,
+		shipmentCadence: drawShipmentCadence(
+			seed,
+			env.galaxyIndex,
+			(env.shipmentCadence?.heard ?? 0) + 1,
+		),
+	};
 }
 
 /** A flown identification of the lost freighter, kept on the incident's own
@@ -1496,7 +1630,7 @@ export function identifyMissingShipment(
 				-MISSING_SHIPMENT_OBSERVATION_LIMIT,
 			),
 		};
-		return replaceShipment(env, identified);
+		return heardShipment(world.seed, env, row, identified);
 	});
 }
 
@@ -1526,7 +1660,7 @@ export function recordShipmentClue(
 				clue,
 			].slice(-MISSING_SHIPMENT_OBSERVATION_LIMIT),
 		};
-		return replaceShipment(env, heard);
+		return heardShipment(world.seed, env, row, heard);
 	};
 	if (edit(world.galaxies[galaxyIndex]) === world.galaxies[galaxyIndex])
 		return world;
@@ -1613,6 +1747,27 @@ export const shortageDueAtS = (b: MissingShipmentRow["binding"]) =>
 export const shortagePending = (row: MissingShipmentRow) =>
 	row.marketAppliedAtS === undefined;
 
+function applyShortage(
+	world: WorldState,
+	galaxyIndex: number,
+	b: MissingShipmentRow["binding"],
+	handedOverT: number,
+): GalaxyEnvelope["deficits"] {
+	const env = world.galaxies[galaxyIndex];
+	const dueAtS = shortageDueAtS(b);
+	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
+	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
+	const key = carrierKey(b.system, station.localCarrierId);
+	const dueMin = dueAtS / 60;
+	const atMin = Math.max(dueMin, env.deficits[key]?.updatedAt ?? dueMin);
+	return recordTrade(env.deficits, key, {
+		goodName: b.good,
+		units: decayDeficit(b.tonnes - handedOverT, atMin - dueMin),
+		gameTimeMin: atMin,
+		holdT: freighterCapacityT(record.seed, b.key, b.instance, "freighter"),
+	});
+}
+
 function settleShipmentShortage(
 	world: WorldState,
 	galaxyIndex: number,
@@ -1620,30 +1775,42 @@ function settleShipmentShortage(
 ): WorldState {
 	const env = world.galaxies[galaxyIndex];
 	const row = findShipment(env, incidentId);
+	// Stryker disable next-line ConditionalExpression,OptionalChaining: the loss settles first, so a scheduled row is not yet due, and every id names a row
 	if (row?.phase !== "lost" || !shortagePending(row)) return world;
 	const b = row.binding;
 	const dueAtS = shortageDueAtS(b);
 	if (dueAtS > world.gameTime) return world;
-	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
-	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
-	const key = carrierKey(b.system, station.localCarrierId);
-	const dueMin = dueAtS / 60;
-	const atMin = Math.max(dueMin, env.deficits[key]?.updatedAt ?? dueMin);
-	const deficits = recordTrade(env.deficits, key, {
-		goodName: b.good,
-		units: decayDeficit(
-			b.tonnes - (row.items.cargo.state === "handed-over" ? 1 : 0),
-			atMin - dueMin,
-		),
-		gameTimeMin: atMin,
-		holdT: freighterCapacityT(record.seed, b.key, b.instance, "freighter"),
-	});
+	const deficits = applyShortage(
+		world,
+		galaxyIndex,
+		b,
+		row.items.cargo.state === "handed-over" ? 1 : 0,
+	);
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = { ...env, deficits };
 	return withShipment({ ...world, galaxies }, galaxyIndex, {
 		...row,
 		marketAppliedAtS: dueAtS,
 	});
+}
+
+function settleFreedShortages(
+	world: WorldState,
+	galaxyIndex: number,
+): WorldState {
+	let current = world;
+	for (const owed of world.galaxies[galaxyIndex].freedShortages ?? []) {
+		if (shortageDueAtS(owed.binding) > current.gameTime) continue;
+		const env = current.galaxies[galaxyIndex];
+		const galaxies = [...current.galaxies];
+		galaxies[galaxyIndex] = {
+			...env,
+			deficits: applyShortage(current, galaxyIndex, owed.binding, 0),
+			freedShortages: env.freedShortages!.filter((o) => o !== owed),
+		};
+		current = { ...current, galaxies };
+	}
+	return current;
 }
 
 function settleShipmentTime(
@@ -1716,6 +1883,8 @@ export const advanceTo = (
 					env.galaxyIndex,
 					memoryIncidentId(row),
 				);
+		for (const env of current.galaxies)
+			current = settleFreedShortages(current, env.galaxyIndex);
 		for (const env of current.galaxies)
 			for (const row of env.missingShipments)
 				current = settleShipmentTime(current, env.galaxyIndex, row);
@@ -3009,6 +3178,12 @@ const canonicalEnvelope = (
 	...(env.missingShipments.length
 		? { missingShipments: structuredClone(env.missingShipments) }
 		: {}),
+	...(env.shipmentCadence
+		? { shipmentCadence: { ...env.shipmentCadence } }
+		: {}),
+	...(env.freedShortages?.length
+		? { freedShortages: structuredClone(env.freedShortages) }
+		: {}),
 	capabilityTime: {
 		genesisAt: env.capabilityTime.genesisAt,
 		anchors: canonicalMap(env.capabilityTime.anchors, (a) => ({
@@ -3806,14 +3981,31 @@ const parseEnvelope = (
 		if (!episodes[key])
 			fail(`galaxy ${slot}: objective row ${key} has no causal episode`);
 
+	const missingShipments = parseMissingShipments(
+		{ list: o.missingShipments, single: o.missingShipment },
+		seed,
+		slot,
+		gameTime,
+	);
+	const shipmentCadence = parseShipmentCadence(
+		o.shipmentCadence,
+		missingShipments,
+		seed,
+		slot,
+	);
+	const freedShortages = parseFreedShortages(
+		o.freedShortages,
+		seed,
+		slot,
+		gameTime,
+		missingShipments,
+	);
+
 	return {
 		galaxyIndex,
-		missingShipments: parseMissingShipments(
-			{ list: o.missingShipments, single: o.missingShipment },
-			seed,
-			slot,
-			gameTime,
-		),
+		missingShipments,
+		...(shipmentCadence ? { shipmentCadence } : {}),
+		...(freedShortages.length ? { freedShortages } : {}),
 		capabilityTime: legacy
 			? { genesisAt: gameTime, anchors: {} }
 			: parseCapabilityTimeDomain(o.capabilityTime, gameTime),

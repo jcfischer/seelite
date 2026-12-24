@@ -48,6 +48,7 @@ async function lostFreighter() {
 	watch(page);
 	await page.goto(gameUrl(origin, { seed: 2 }));
 	await bootedGame(page);
+	await page.waitForFunction(() => !window.__seelite.shipmentSelection);
 	const far = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { advanceSystem } = await import("/src/sim.ts");

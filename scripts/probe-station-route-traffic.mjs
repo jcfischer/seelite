@@ -1328,6 +1328,59 @@ try {
 			renderLeavesAuthorityAlone: result.renderLeavesAuthorityAlone,
 		}),
 	);
+	const block = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const sim = await import("/src/sim.ts");
+		const W = await import("/src/world-state.ts");
+		g.world = sim.makeWorldAtSystem(47, 0);
+		g.commerceWorld = W.newWorld(g.world.seed);
+		g.clearTrafficPresentation();
+		g.trafficSystemIndex = -1;
+		let longestMs = 0;
+		let last = performance.now();
+		const beat = setInterval(() => {
+			const now = performance.now();
+			longestMs = Math.max(longestMs, now - last);
+			last = now;
+		}, 4);
+		await new Promise((done) => setTimeout(done, 100));
+		longestMs = 0;
+		last = performance.now();
+		const started = last;
+		g.updateTrafficAuthority();
+		const arrivalMs = performance.now() - started;
+		const pending = g.shipmentSelection !== null;
+		while (g.shipmentSelection)
+			await new Promise((done) => setTimeout(done, 20));
+		const chosenMs = performance.now() - started;
+		await new Promise((done) => setTimeout(done, 20));
+		clearInterval(beat);
+		const armed = g.commerceWorld.galaxies[0].missingShipments.length;
+		const before = performance.now();
+		W.reserveMissingShipment(
+			W.newWorld(g.world.seed),
+			g.world.system.record,
+			g.trafficActors,
+		);
+		const onMainThreadMs = performance.now() - before;
+		const round = (ms) => Math.round(ms);
+		return {
+			pending,
+			armed,
+			longestBlockBeforeMs: round(onMainThreadMs),
+			longestBlockAfterMs: round(longestMs),
+			arrivalCallMs: round(arrivalMs),
+			chosenAfterMs: round(chosenMs),
+		};
+	});
+	console.log(`shipment arrival main-thread block: ${JSON.stringify(block)}`);
+	check(
+		"an arrival arms an incident without blocking on the selection",
+		block.pending &&
+			block.armed === 1 &&
+			block.longestBlockAfterMs < block.longestBlockBeforeMs / 2,
+		JSON.stringify(block),
+	);
 	const loss = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const sim = await import("/src/sim.ts");
@@ -1337,6 +1390,8 @@ try {
 		g.clearTrafficPresentation();
 		g.trafficSystemIndex = -1;
 		g.updateTrafficAuthority();
+		while (g.shipmentSelection)
+			await new Promise((done) => setTimeout(done, 50));
 		const row =
 			g.commerceWorld.galaxies[g.world.system.record.galaxy]
 				.missingShipments[0];
@@ -1396,6 +1451,8 @@ try {
 		g.commerceWorld = W.newWorld(g.world.seed);
 		g.trafficSystemIndex = -1;
 		g.updateTrafficAuthority();
+		while (g.shipmentSelection)
+			await new Promise((done) => setTimeout(done, 50));
 		const row = g.commerceWorld.galaxies[0].missingShipments[0];
 		const actor = g.trafficActors.find((a) => a.key === row.binding.key);
 		g.world.ship.pos = shipment.replayMissingShipment(
@@ -1428,6 +1485,8 @@ try {
 			g.clearTrafficPresentation();
 			g.trafficSystemIndex = -1;
 			g.updateTrafficAuthority();
+			while (g.shipmentSelection)
+				await new Promise((done) => setTimeout(done, 50));
 			const row = g.commerceWorld.galaxies[0].missingShipments[0];
 			const actor = g.trafficActors.find((a) => a.key === row.binding.key);
 			const pos = shipment.replayMissingShipment(
