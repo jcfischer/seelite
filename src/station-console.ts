@@ -638,6 +638,9 @@ export const entrustedClause = (
 const serviceDamagedSentence = (service: CapabilityService): string =>
 	`The ${service} service is damaged.`;
 
+const COMMIT_PENDING_SENTENCE =
+	"A refinery transaction is still saving; the station trades again once it settles.";
+
 /**
  * One sentence per refusal, keyed by the union itself.
  *
@@ -664,8 +667,7 @@ const REFUSAL_SENTENCES: Record<
 	CommerceRefusal,
 	(hold: RefusalHold) => string
 > = {
-	"commit-pending": () =>
-		"A refinery transaction is still saving; the station trades again once it settles.",
+	"commit-pending": () => COMMIT_PENDING_SENTENCE,
 	"module-slot": () => "That module does not fit the selected slot.",
 	"missiles-full": () => "The missile rack is full.",
 	"core-required": () =>
@@ -705,6 +707,20 @@ export const refusalSentence = (
 	reason: CommerceRefusal,
 	hold: RefusalHold,
 ): string => REFUSAL_SENTENCES[reason](hold);
+
+/**
+ * Why a Requests press waits for a durable commit, or null when it need not.
+ * The commit's adoption replaces the commander it was taken from, so a job
+ * settled meanwhile would lose its pay (https://github.com/jcfischer/seelite/issues/1597).
+ * `details` and a shipment investigation move only the board's own state.
+ */
+export const requestCommitRefusal = (
+	action: string,
+	commitPending: boolean,
+): string | null =>
+	!commitPending || action === "details" || action.startsWith("shipment-")
+		? null
+		: COMMIT_PENDING_SENTENCE;
 
 /** The union's members at run time, for the row that checks the map is whole. */
 export const REFUSAL_REASONS = Object.keys(

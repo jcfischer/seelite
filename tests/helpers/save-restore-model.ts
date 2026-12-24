@@ -17,6 +17,7 @@ import {
 import { TOP_RUNGS } from "../../src/ladder";
 import { marketStationOf } from "../../src/market";
 import { LOCAL_CARRIER_ID } from "../../src/station";
+import * as stationConsole from "../../src/station-console";
 import {
 	STARTING_CREDITS,
 	type StationCommerceInput,
@@ -34,6 +35,8 @@ const pools = (await import("../../src/commodity-pools").catch(
 	() => null,
 )) as CashModule | null;
 
+const { requestCommitRefusal }: Partial<typeof stationConsole> = stationConsole;
+
 const SEED = 0x5ee11e;
 const SLOT = "model";
 const KEY = carrierKey(3, LOCAL_CARRIER_ID.trade);
@@ -42,6 +45,7 @@ const COMMIT_TIMEOUT_MS = 10_000;
 const START_CREDITS = STARTING_CREDITS;
 const BUY_PRICE = 2;
 const COMMIT_FEE = 20;
+const SETTLE_REWARD = 1;
 const TILL: Omit<StationCommerceInput, "commander" | "commitPending"> = {
 	deficits: {},
 	station: marketStationOf(
@@ -66,6 +70,7 @@ const TILL: Omit<StationCommerceInput, "commander" | "commitPending"> = {
 export interface ModelBounds {
 	readonly docks: number;
 	readonly buys: number;
+	readonly settles: 0 | 1;
 	readonly commits: number;
 	readonly reloads: number;
 	readonly writeFailures: number;
@@ -73,11 +78,12 @@ export interface ModelBounds {
 	readonly lostAcks: number;
 }
 
-/** The unit tier's four profiles, each a few seconds: a purchase carried to the launch, two commits racing timeouts and failures, a commit across a reload, a purchase tried while a commit is unsettled or uncertain. */
+/** The unit tier's five profiles, each a few seconds: a purchase carried to the launch, two commits racing timeouts and failures, a commit across a reload, a purchase or a request report tried while a commit is unsettled or uncertain. */
 export const UNIT_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	launch: {
 		docks: 1,
 		buys: 1,
+		settles: 0,
 		commits: 0,
 		reloads: 1,
 		writeFailures: 1,
@@ -87,6 +93,7 @@ export const UNIT_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	commit: {
 		docks: 1,
 		buys: 0,
+		settles: 0,
 		commits: 2,
 		reloads: 0,
 		writeFailures: 1,
@@ -96,6 +103,7 @@ export const UNIT_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	reload: {
 		docks: 1,
 		buys: 0,
+		settles: 0,
 		commits: 1,
 		reloads: 1,
 		writeFailures: 0,
@@ -105,6 +113,17 @@ export const UNIT_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	"buy-during-commit": {
 		docks: 1,
 		buys: 1,
+		settles: 0,
+		commits: 1,
+		reloads: 0,
+		writeFailures: 1,
+		readFailures: 1,
+		lostAcks: 1,
+	},
+	"report-during-commit": {
+		docks: 1,
+		buys: 0,
+		settles: 1,
 		commits: 1,
 		reloads: 0,
 		writeFailures: 1,
@@ -113,11 +132,12 @@ export const UNIT_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	},
 };
 
-/** Wider bounds for a change to the save path, run by hand with SAVE_MODEL_DEEP=1; about two minutes. */
+/** Wider bounds for a change to the save path, run by hand with SAVE_MODEL_DEEP=1; about five minutes. */
 export const DEEP_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	launch: {
 		docks: 2,
 		buys: 1,
+		settles: 0,
 		commits: 0,
 		reloads: 1,
 		writeFailures: 1,
@@ -127,6 +147,7 @@ export const DEEP_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	commit: {
 		docks: 1,
 		buys: 1,
+		settles: 0,
 		commits: 2,
 		reloads: 0,
 		writeFailures: 1,
@@ -136,19 +157,31 @@ export const DEEP_PROFILES: Readonly<Record<string, ModelBounds>> = {
 	reload: {
 		docks: 1,
 		buys: 1,
+		settles: 0,
 		commits: 1,
 		reloads: 1,
 		writeFailures: 1,
 		readFailures: 1,
 		lostAcks: 1,
 	},
+	"report-during-commit": {
+		docks: 1,
+		buys: 1,
+		settles: 1,
+		commits: 2,
+		reloads: 0,
+		writeFailures: 1,
+		readFailures: 1,
+		lostAcks: 1,
+	},
 };
 
-/** The five promises the save path makes; a violation names one of them. */
+/** The six promises the save path makes; a violation names one of them. */
 export type InvariantName =
 	| "death-restores-launch"
 	| "committed-once"
 	| "purchase-kept"
+	| "settlement-kept"
 	| "uncertain-blocks-commits"
 	| "never-docked-checkpoint";
 
@@ -169,6 +202,7 @@ export interface Observed {
 	refused: number;
 	reloads: number;
 	buysHeld: number;
+	settlesHeld: number;
 }
 
 /** What a run of the checker saw. */
@@ -233,7 +267,7 @@ type StoreInternals = {
 };
 
 const summarize = (record: SaveEnvelope): Summary => ({
-	...(record.world.galaxies.some((g) => g.missingShipments.length)
+	...(record.world.galaxies.some((g) => g.missingShipments?.length)
 		? {
 				shipment: JSON.stringify(
 					record.world.galaxies.map((g) =>
@@ -263,6 +297,9 @@ const pay = (state: CommanderState, amount: number): CommanderState =>
 	pools
 		? pools.changeCash(state, -amount)
 		: { ...state, credits: state.credits - amount };
+
+const rewardIn = (credits: number): number =>
+	(START_CREDITS - credits) % BUY_PRICE === 0 ? 0 : SETTLE_REWARD;
 
 const startEnvelope = (): SaveEnvelope => {
 	const record = newCommanderRecord("courier");
@@ -315,6 +352,7 @@ class Run {
 	readonly count = {
 		docks: 0,
 		buys: 0,
+		settles: 0,
 		commits: 0,
 		reloads: 0,
 		writeFailures: 0,
@@ -339,6 +377,7 @@ class Run {
 		refused: 0,
 		reloads: 0,
 		buysHeld: 0,
+		settlesHeld: 0,
 	};
 
 	constructor(
@@ -360,6 +399,10 @@ class Run {
 
 	get commitPending(): boolean {
 		return this.ops.some((op) => op.kind === "commit" && !op.settled);
+	}
+
+	get stationCommitPending(): boolean {
+		return this.commitPending || this.store.commitUnsettled === true;
 	}
 
 	violate(invariant: InvariantName, detail: string) {
@@ -464,7 +507,7 @@ class Run {
 			this.rows.set(kind, raw);
 			const row = rowSummary(raw);
 			if (!row) continue;
-			const spent = START_CREDITS - row.credits;
+			const spent = START_CREDITS - row.credits + rewardIn(row.credits);
 			const commits = Math.floor(spent / COMMIT_FEE);
 			const buys = (spent % COMMIT_FEE) / BUY_PRICE;
 			if (spent < 0 || commits !== row.txSeq || buys > this.bounds.buys)
@@ -530,7 +573,16 @@ class Run {
 				const docked = this.phase === "docked";
 				const before = this.state.commander.txSeq ?? 0;
 				const kept = this.state.commander.state.credits - COMMIT_FEE;
-				if (committed.commander.state.credits !== kept)
+				if (rewardIn(committed.commander.state.credits) !== rewardIn(kept))
+					this.violate(
+						"settlement-kept",
+						"the adoption set credits to " +
+							committed.commander.state.credits +
+							", but live less the fee is " +
+							kept +
+							": the reward of a request reported after the commit's candidate was undone",
+					);
+				else if (committed.commander.state.credits !== kept)
 					this.violate(
 						"purchase-kept",
 						"the adoption set credits to " +
@@ -767,7 +819,7 @@ export const EVENTS: readonly Event[] = [
 			const sale = transactAtStation({
 				...TILL,
 				commander: run.state.commander.state,
-				commitPending: run.commitPending || run.store.commitUnsettled === true,
+				commitPending: run.stationCommitPending,
 			});
 			if (!sale.accepted) {
 				run.observed.buysHeld += 1;
@@ -778,6 +830,28 @@ export const EVENTS: readonly Event[] = [
 				commander: {
 					...run.state.commander,
 					state: pay(run.state.commander.state, BUY_PRICE),
+				},
+			};
+			run.store.markDirty();
+		},
+	},
+	{
+		name: "settle",
+		enabled: (run) =>
+			alive(run) &&
+			run.phase === "docked" &&
+			run.count.settles < run.bounds.settles,
+		apply: (run) => {
+			run.count.settles += 1;
+			if (requestCommitRefusal?.("report", run.stationCommitPending)) {
+				run.observed.settlesHeld += 1;
+				return;
+			}
+			run.state = {
+				...run.state,
+				commander: {
+					...run.state.commander,
+					state: pay(run.state.commander.state, -SETTLE_REWARD),
 				},
 			};
 			run.store.markDirty();
@@ -802,7 +876,7 @@ export const EVENTS: readonly Event[] = [
 	{
 		name: "undock",
 		enabled: (run) =>
-			alive(run) && run.phase === "docked" && !run.commitPending,
+			alive(run) && run.phase === "docked" && !run.stationCommitPending,
 		apply: (run) => {
 			run.phase = "launching";
 			run.launch = summarize(run.state);

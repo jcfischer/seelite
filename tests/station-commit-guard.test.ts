@@ -65,6 +65,7 @@ const dockedAtRefinery = () => {
 			"holdings",
 			"launch",
 			"refinerySaving",
+			"stationCommitPending",
 		],
 		{
 			...stationConsole,
