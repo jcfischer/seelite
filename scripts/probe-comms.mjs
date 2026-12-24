@@ -440,6 +440,47 @@ try {
 		await closeAll();
 	}
 
+	for (const view of ["cockpit", "chase"]) {
+		await page.evaluate((v) => {
+			window.__seelite.view = v;
+		}, view);
+		await ringFor();
+		const crowded = await page.evaluate(async (v) => {
+			const g = window.__seelite;
+			const day = g.firstDay;
+			if (v === "chase") g.firstDay = "guided";
+			const cue = document.createElement("aside");
+			cue.className = "lc-request-cue";
+			cue.innerHTML =
+				"<small>TRACKING</small><strong>Medicine for the outpost</strong>Deliver 4 t to the refinery";
+			if (v === "cockpit") document.querySelector("#live-cockpit").append(cue);
+			await window.__frames(3);
+			const plain = ({ left, top, right, bottom }) => ({
+				left,
+				top,
+				right,
+				bottom,
+			});
+			const seen = {
+				block: plain(
+					document.querySelector("#seelite-comms").getBoundingClientRect(),
+				),
+				others: g.takenOnGlass().map(plain),
+				cueDrawn: cue.isConnected,
+				controls: g.firstDayControlsShown.length,
+			};
+			cue.remove();
+			g.firstDay = day;
+			return seen;
+		}, view);
+		check(
+			`${view}: the block makes room for ${view === "cockpit" ? "the tracked request" : "the first day's controls"}`,
+			crowded.others.length > 0 && clear(crowded.block, crowded.others),
+			JSON.stringify(crowded),
+		);
+		await closeAll();
+	}
+
 	const struck = await page.evaluate(async (first) => {
 		const g = window.__seelite;
 		const { hailText } = await import("/src/distress.ts");
