@@ -1623,9 +1623,8 @@ function settleShipmentShortage(
 function settleShipmentTime(
 	world: WorldState,
 	galaxyIndex: number,
-	incidentId: string,
+	row: MissingShipmentRow,
 ): WorldState {
-	const row = findShipment(world.galaxies[galaxyIndex], incidentId)!;
 	const next = advanceIncident(row, world.gameTime);
 	// Stryker disable next-line ConditionalExpression: writing an unchanged row back gives an equal world
 	return next === row ? world : withShipment(world, galaxyIndex, next);
@@ -1693,11 +1692,7 @@ export const advanceTo = (
 				);
 		for (const env of current.galaxies)
 			for (const row of env.missingShipments)
-				current = settleShipmentTime(
-					current,
-					env.galaxyIndex,
-					memoryIncidentId(row),
-				);
+				current = settleShipmentTime(current, env.galaxyIndex, row);
 	}
 	return current;
 };

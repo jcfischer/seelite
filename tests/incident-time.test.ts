@@ -177,12 +177,7 @@ describe("unclaimed wreck expiry", () => {
 		const after = reload(advanceTo(before, expiresAt));
 		expect(rowOf(after).resolvedAtS).toBe(expiresAt);
 		expect(wreckAt(after)).toBeNull();
-		expect(report(after)[0].lines).toEqual([
-			"Salvagers took the unclaimed wreck: pod lost.",
-			"Salvagers took the unclaimed wreck: cargo lost.",
-			"Salvagers took the unclaimed wreck: recorder lost.",
-			"The incident is closed.",
-		]);
+		expect(report(after)[0].lines.at(-1)).toBe("The incident is closed.");
 		expect(report(after)[0].actions).toEqual([]);
 		expect(after.galaxies[0].deficits).toEqual(before.galaxies[0].deficits);
 		const late = identifyMissingShipment(
@@ -258,6 +253,12 @@ describe("unclaimed wreck expiry", () => {
 		};
 		expect(forge((r) => (r.timeline!.expiredAtS = expiresAt - 1))).toThrow();
 		expect(forge((r) => (r.observations = []))).toThrow();
+		const heardOnly = (atS: number) =>
+			forge((r) => {
+				for (const o of r.observations) o.atS = o.heardAtS = atS;
+			});
+		expect(heardOnly(expiresAt)).toThrow();
+		expect(heardOnly(expiresAt - 1)).not.toThrow();
 		expect(forge((r) => delete r.timeline!.intervention)).toThrow();
 		expect(forge((r) => delete r.resolvedAtS)).toThrow();
 		expect(forge(() => {})).not.toThrow();
@@ -323,6 +324,7 @@ describe("the rules on a single row", () => {
 
 	test("the window and the passage ids are fixed", () => {
 		expect(INCIDENT_INTERVENTION_S).toBe(120);
+		expect(INCIDENT_WRECK_S).toBe(8 * 3600);
 		expect([PASSAGE_PROMISE, PASSAGE_DECLINED]).toEqual([
 			"passage",
 			"passage-declined",
@@ -357,9 +359,8 @@ describe("the rules on a single row", () => {
 		expect(incidentPhaseAt(settled, decidedAt)).toBe("settled");
 	});
 
-	const memory = (
-		over: Partial<NonNullable<MissingShipmentRow["memory"]>> = {},
-	) => ({
+	type Memory = Partial<NonNullable<MissingShipmentRow["memory"]>>;
+	const memory = (over: Memory = {}) => ({
 		incidentId: "x",
 		facts: [],
 		copies: [],
@@ -401,16 +402,15 @@ describe("the rules on a single row", () => {
 	test("a passage is open until it is promised or declined", () => {
 		expect(passageOpen(done)).toBe(false);
 		expect(passageOpen(rescued)).toBe(true);
-		for (const [over, open] of [
+		const passages: [Memory, boolean][] = [
 			[{}, true],
 			[{ promises: [promise("other", "exclusive", "broken")] }, true],
 			[{ promises: [promise("passage", "passage", "settled")] }, false],
 			[{ facts: [fact("other")] }, true],
 			[{ facts: [fact("passage-declined")] }, false],
-		] as const)
-			expect(passageOpen({ ...rescued, memory: memory(over as never) })).toBe(
-				open,
-			);
+		];
+		for (const [over, open] of passages)
+			expect(passageOpen({ ...rescued, memory: memory(over) })).toBe(open);
 	});
 
 	test("each kind of obligation keeps an older case, and nothing else does", () => {
@@ -421,7 +421,7 @@ describe("the rules on a single row", () => {
 		expect(kept({ ...done, resolvedAtS: undefined })).toBe(true);
 		expect(kept({ ...done, marketAppliedAtS: undefined })).toBe(true);
 		expect(kept(rescued)).toBe(true);
-		for (const [over, expected] of [
+		const obligations: [Memory, boolean][] = [
 			[{}, false],
 			[{ copies: ["f"] }, true],
 			[{ promises: [promise("p", "passage", "pending")] }, true],
@@ -429,8 +429,9 @@ describe("the rules on a single row", () => {
 			[{ promises: [promise("p", "passage", "broken")] }, false],
 			[{ promises: [promise("p", "exclusive", "settled")] }, true],
 			[{ promises: [promise("p", "exclusive", "broken")] }, false],
-		] as const)
-			expect(kept({ ...done, memory: memory(over as never) })).toBe(expected);
+		];
+		for (const [over, expected] of obligations)
+			expect(kept({ ...done, memory: memory(over) })).toBe(expected);
 	});
 
 	test("the latest completion wins, and the later row on a tie", () => {

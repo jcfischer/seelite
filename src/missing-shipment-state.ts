@@ -245,7 +245,10 @@ function parseTimeline(
 		(!decided ||
 			t.expiredAtS !== lossAtS + INCIDENT_WRECK_S ||
 			t.expiredAtS > now ||
-			!row.observations.length)
+			!row.observations.some(
+				(o: ShipmentObservation) =>
+					(o.heardAtS ?? o.atS) < lossAtS + INCIDENT_WRECK_S,
+			))
 	)
 		return fail();
 	return t.expiredAtS;

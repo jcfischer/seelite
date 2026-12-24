@@ -1,9 +1,9 @@
-import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 
 /** https://github.com/jcfischer/seelite/issues/1438 */
 export const INCIDENT_INTERVENTION_S = 2 * 60;
-export const INCIDENT_WRECK_S = DERELICT_SALVAGER_S;
+/** Saved expiry times are checked against this, so derelict tuning must not move it. */
+export const INCIDENT_WRECK_S = 8 * 60 * 60;
 
 export const PASSAGE_PROMISE = "passage";
 export const PASSAGE_DECLINED = "passage-declined";
