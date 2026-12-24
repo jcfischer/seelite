@@ -131,3 +131,117 @@ export function mainFunction(
 	if (!fn) throw new Error(`Missing function ${name} in main.ts`);
 	return bind(transpile(fn.getText(source)), name, bindings);
 }
+
+const importedNames = new Map<string, { from: string; name: string }>();
+const topLevel = new Map<string, ts.Statement>();
+for (const statement of source.statements) {
+	if (ts.isImportDeclaration(statement)) {
+		const clause = statement.importClause;
+		if (!clause || clause.isTypeOnly) continue;
+		const from = (statement.moduleSpecifier as ts.StringLiteral).text;
+		if (clause.name)
+			importedNames.set(clause.name.text, { from, name: "default" });
+		const named = clause.namedBindings;
+		if (named && ts.isNamespaceImport(named))
+			importedNames.set(named.name.text, { from, name: "*" });
+		else if (named)
+			for (const element of named.elements)
+				if (!element.isTypeOnly)
+					importedNames.set(element.name.text, {
+						from,
+						name: (element.propertyName ?? element.name).text,
+					});
+	} else if (ts.isFunctionDeclaration(statement) && statement.name) {
+		topLevel.set(statement.name.text, statement);
+	} else if (ts.isVariableStatement(statement)) {
+		for (const declaration of statement.declarationList.declarations)
+			if (ts.isIdentifier(declaration.name))
+				topLevel.set(declaration.name.text, statement);
+			else
+				for (const element of declaration.name.elements)
+					if (ts.isBindingElement(element))
+						topLevel.set(element.name.getText(source), statement);
+	}
+}
+
+const gameMethodNames = new Set(
+	gameClass?.members
+		.filter((member) => ts.isMethodDeclaration(member))
+		.map((member) => (member.name as ts.Identifier).getText(source)),
+);
+
+/**
+ * One of `Game`'s methods with everything it reaches: the methods it calls on
+ * `this`, `main.ts`'s own top-level names and the real imported modules. `fake`
+ * is the instance's state, and a method it supplies replaces the shipped one.
+ */
+export async function liveGame(
+	entry: string,
+	fake: Record<string, unknown>,
+): Promise<any> {
+	const methods = new Set<string>();
+	const statements = new Set<ts.Statement>();
+	const imports = new Map<string, unknown>();
+	const visited = new Set<string>();
+	const visit = (text: string) => {
+		const queue: ts.Node[] = [
+			ts.createSourceFile(
+				"reached.ts",
+				transpile(text),
+				ts.ScriptTarget.Latest,
+				true,
+			),
+		];
+		for (let node = queue.pop(); node; node = queue.pop()) {
+			ts.forEachChild(node, (child) => {
+				queue.push(child);
+			});
+			if (
+				ts.isPropertyAccessExpression(node) &&
+				node.expression.kind === ts.SyntaxKind.ThisKeyword
+			)
+				reachMethod(node.name.text);
+			else if (
+				ts.isIdentifier(node) &&
+				!(
+					ts.isPropertyAccessExpression(node.parent) &&
+					node.parent.name === node
+				)
+			)
+				reachName(node.text);
+		}
+	};
+	const reachMethod = (name: string) => {
+		if (methods.has(name) || name in fake || !gameMethodNames.has(name)) return;
+		methods.add(name);
+		visit(`class Subject { ${gameMethodSource(name)} }`);
+	};
+	const reachName = (name: string) => {
+		if (visited.has(name)) return;
+		visited.add(name);
+		if (importedNames.has(name)) imports.set(name, undefined);
+		const statement = topLevel.get(name);
+		if (!statement || statements.has(statement)) return;
+		visit(statement.getText(source));
+		statements.add(statement);
+	};
+	reachMethod(entry);
+	for (const name of imports.keys()) {
+		const { from, name: exported } = importedNames.get(name)!;
+		const module = await import(
+			from.startsWith(".") ? repoPath(`src/${from}`) : from
+		);
+		imports.set(name, exported === "*" ? module : module[exported]);
+	}
+	const locals = [...visited].filter((name) => topLevel.has(name));
+	const bound = Object.fromEntries(imports);
+	const constants = bind(
+		transpile([...statements].map((s) => s.getText(source)).join("\n")),
+		`{ ${locals.join(", ")} }`,
+		bound,
+	);
+	return Object.assign(
+		Object.create(gameMethods([...methods], { ...bound, ...constants })),
+		fake,
+	);
+}
