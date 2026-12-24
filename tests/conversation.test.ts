@@ -5,7 +5,7 @@ import { carrierInstanceSeed } from "../src/carrier-standing";
 import * as talk from "../src/conversation";
 import type {
 	Comms,
-	Contact,
+	Party,
 	HailTarget,
 	Presence,
 	Report,
@@ -16,14 +16,14 @@ import type {
 } from "../src/conversation";
 import { codeOf } from "./lib/source-scan";
 
-const contact = (
+const party = (
 	id: string,
-	type: Contact["type"] = "ship",
+	type: Party["type"] = "ship",
 	does: string | null = "freighter",
-): Contact => ({ id, type, name: id.toUpperCase(), does });
+): Party => ({ id, type, name: id.toUpperCase(), does });
 
 const speaker = (id: string, over: Partial<Speaker> = {}): Speaker => ({
-	contact: contact(id),
+	party: party(id),
 	kind: "freighter",
 	opening: [`TEST opening ${id}`],
 	goodbye: `TEST goodbye ${id}`,
@@ -75,7 +75,8 @@ const target = (
 	...over,
 });
 
-const comms = (rows: TopicRow[] = []) => talk.createComms(talk.topicBook(rows));
+const comms = (rows: TopicRow[] = []) =>
+	talk.createComms(talk.topicBook(rows), 0);
 
 const listen = (c: Comms): Comms => {
 	let now = c;
@@ -95,8 +96,8 @@ const heard = (c: Comms): string[] =>
 const ring = (c: Comms, id: string, reachKm = talk.HAIL_RANGE_KM) =>
 	talk.ring(c, { speaker: speaker(id), reachKm }, world());
 
-const names = (c: Comms) => c.calls.map((call) => call.speaker.contact.id);
-const missed = (c: Comms) => c.missed.map((m) => m.contact.id);
+const names = (c: Comms) => c.calls.map((call) => call.speaker.party.id);
+const missed = (c: Comms) => c.missed.map((m) => m.party.id);
 
 describe("hailing (T2, T3)", () => {
 	const answer = (t: HailTarget | null, inFlight = true) =>
@@ -150,7 +151,7 @@ describe("hailing (T2, T3)", () => {
 		expect(r.answer).toEqual({ kind: "refused", text });
 		expect(r.comms.talk).toBeNull();
 		expect(r.ended).toEqual({
-			contact: contact("a"),
+			party: party("a"),
 			reason: "refused",
 			lines: [{ by: "speaker", text, atS: 0 }],
 			atS: 0,
@@ -328,7 +329,7 @@ describe("one choice (T10, T11)", () => {
 		expect(first.effect).toEqual({
 			do: effect,
 			topic: "a",
-			contact: contact("a"),
+			party: party("a"),
 			report: null,
 		});
 		expect(heard(listen(first.comms))).toEqual([
@@ -429,7 +430,7 @@ describe("asking again (T13)", () => {
 	test("another ship is asked afresh, and so is a station", () => {
 		const c = again([row("a")]);
 		expect(topics(open(talk.hangUp(c).comms, speaker("b")))).toEqual(["a"]);
-		const station = speaker("s", { contact: contact("s", "station") });
+		const station = speaker("s", { party: party("s", "station") });
 		expect(topics(again([row("a")], station))).toEqual(["a"]);
 	});
 
@@ -450,13 +451,13 @@ describe("asking again (T13)", () => {
 	test("a ship is known by its instance and its voyage", () => {
 		const key = carrierKey(3, "berth-1");
 		const ids = [
-			talk.shipContactId(key, 0, 4),
-			talk.shipContactId(key, 1, 4),
-			talk.shipContactId(key, 0, 5),
-			talk.shipContactId(carrierKey(3, "berth-2"), 0, 4),
+			talk.shipPartyId(key, 0, 4),
+			talk.shipPartyId(key, 1, 4),
+			talk.shipPartyId(key, 0, 5),
+			talk.shipPartyId(carrierKey(3, "berth-2"), 0, 4),
 		];
 		expect(new Set(ids).size).toBe(4);
-		expect(talk.shipContactId(key, 0, 4)).toBe(ids[0]);
+		expect(talk.shipPartyId(key, 0, 4)).toBe(ids[0]);
 	});
 });
 
@@ -482,6 +483,24 @@ describe("what a speaker knows (T14 to T18)", () => {
 
 	test("without a report there is no news", () => {
 		expect(topics(open(comms([news])))).toEqual([]);
+	});
+
+	test("the newest report that can fill the line is the one told", () => {
+		const bare = { ...report, id: "r3", source: "TEST yard", operands: {} };
+		const f = facts({ reports: [bare, report] });
+		expect(talk.choose(open(comms([news])), "news", f).effect?.report).toBe(
+			report,
+		);
+	});
+
+	test("an effect that tells no news carries no report", () => {
+		const plain = row("plain", { effect: { kind: "request-docking" } });
+		const said = talk.choose(
+			open(comms([plain])),
+			"plain",
+			facts({ reports: [report] }),
+		);
+		expect(said.effect?.report).toBeNull();
 	});
 
 	test("a report's words cannot be said without its source and age", () => {
@@ -546,8 +565,8 @@ describe("what a speaker knows (T14 to T18)", () => {
 	});
 
 	test("a speaker is introduced by name and trade", () => {
-		expect(talk.introduction(contact("raanar"))).toBe("RAANAR, freighter");
-		expect(talk.introduction(contact("raider 01", "ship", null))).toBe(
+		expect(talk.introduction(party("raanar"))).toBe("RAANAR, freighter");
+		expect(talk.introduction(party("raider 01", "ship", null))).toBe(
 			"RAIDER 01",
 		);
 	});
@@ -560,16 +579,22 @@ describe("calls (T4 to T6)", () => {
 		expect(waiting.comms.calls[0]?.waitS).toBeCloseTo(0.1);
 		expect(waiting.missed).toEqual([]);
 		const late = talk.step(waiting.comms, world({ nowS: 45 }));
-		expect(late.missed).toEqual([{ contact: contact("a"), atS: 45 }]);
+		expect(late.missed).toEqual([{ party: party("a"), atS: 45 }]);
 		expect(late.effect).toBeNull();
 		expect(names(late.comms)).toEqual([]);
 		expect(missed(late.comms)).toEqual(["a"]);
 	});
 
+	test("a session that starts late gives a caller the full wait", () => {
+		const c = talk.createComms(talk.topicBook([]), 9_000);
+		const waiting = talk.step(ring(c, "a").comms, world({ nowS: 9_001 }));
+		expect(waiting.comms.calls[0]?.waitS).toBe(44);
+	});
+
 	test("an ignored call is missed, and hailing back clears it", () => {
 		const c = ring(ring(comms(), "a").comms, "b").comms;
 		const ignored = talk.ignore(c, "a");
-		expect(ignored.missed).toEqual([{ contact: contact("a"), atS: 0 }]);
+		expect(ignored.missed).toEqual([{ party: party("a"), atS: 0 }]);
 		expect(ignored.effect).toBeNull();
 		expect(names(ignored.comms)).toEqual(["b"]);
 		expect(missed(open(ignored.comms))).toEqual([]);
@@ -613,7 +638,7 @@ describe("calls (T4 to T6)", () => {
 		const c = ring(open(comms(), speaker("z")), "a").comms;
 		const late = talk.step(c, world({ nowS: 45 }));
 		expect(missed(late.comms)).toEqual(["a"]);
-		expect(late.comms.talk?.speaker.contact.id).toBe("z");
+		expect(late.comms.talk?.speaker.party.id).toBe("z");
 	});
 
 	test("nobody rings twice, or while already talking, or with the radio closed", () => {
@@ -645,12 +670,12 @@ describe("calls (T4 to T6)", () => {
 		expect(names(r.comms)).toEqual([]);
 	});
 
-	test("a caller that is no contact has no distance to show", () => {
+	test("a caller that is no display contact has no distance to show", () => {
 		expect(talk.shownDistance(near)).toBe(100);
 		expect(
 			talk.shownDistance({ ...near, distanceKm: 48_000, onScanner: false }),
 		).toBe("beyond scanner range");
-		expect(talk.callingLine(contact("a"))).toBe("A is calling");
+		expect(talk.callingLine(party("a"))).toBe("A is calling");
 	});
 });
 
@@ -664,7 +689,7 @@ describe("how a conversation ends (T7)", () => {
 
 	const closed = (r: talk.Turn) => {
 		expect(r.effect).toBeNull();
-		expect(r.comms.talk?.speaker.contact.id).not.toBe("a");
+		expect(r.comms.talk?.speaker.party.id).not.toBe("a");
 		const after = talk.choose(r.comms, "a", facts());
 		expect(after.effect).toBeNull();
 		expect(talk.tell(r.comms, "a", "TEST late")).toBe(r.comms);
@@ -835,7 +860,7 @@ describe("who is heard first (T27, T28)", () => {
 		const before = ring(open(comms([row("a", { effect })])), "b").comms;
 		const c = talk.step(before, world({ warning: sounded })).comms;
 		expect(talk.isHeld(c)).toBe(true);
-		expect(talk.holdLine(contact("a"))).toBe("A, on hold");
+		expect(talk.holdLine(party("a"))).toBe("A, on hold");
 		expect(talk.replies(c, facts())).toEqual([]);
 		expect(talk.choose(c, "a", facts())).toMatchObject({
 			comms: c,

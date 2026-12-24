@@ -43,8 +43,8 @@ export type SpeakerKind =
 /** Something in the hold or the Journal that a topic can be about (T12). */
 export type SubjectId = string;
 
-/** Who the other party is. An ordinary ship's `id` comes from `shipContactId`; a station's is its `CarrierKey`. */
-export interface Contact {
+/** Who the other party is. An ordinary ship's `id` comes from `shipPartyId`; a station's is its `CarrierKey`. */
+export interface Party {
 	readonly id: string;
 	readonly type: "ship" | "station" | "person";
 	readonly name: string;
@@ -53,7 +53,7 @@ export interface Contact {
 
 /** The other party, with the first and last words the game chose for them. */
 export interface Speaker {
-	readonly contact: Contact;
+	readonly party: Party;
 	readonly kind: SpeakerKind;
 	readonly opening: readonly [string, ...string[]];
 	readonly goodbye: string;
@@ -137,7 +137,11 @@ function rowFault(row: TopicRow, ids: ReadonlySet<string>): string | null {
 		return "nothing would be said";
 	if (row.about !== undefined && !row.say.startsWith(ASK_ABOUT))
 		return `say must start with ${ASK_ABOUT}`;
-	if (lines.some((l) => l.includes("{source}") !== l.includes("{age}")))
+	if (
+		[row.say, ...lines].some(
+			(l) => l.includes("{source}") !== l.includes("{age}"),
+		)
+	)
 		return "news needs both {source} and {age}";
 	const unknown = row.unlocks?.find((id) => !ids.has(id));
 	return unknown === undefined ? null : `unlocks unknown topic ${unknown}`;
@@ -190,7 +194,7 @@ export interface WaitingCall extends Caller {
 	readonly waitS: number;
 }
 export interface MissedCall {
-	readonly contact: Contact;
+	readonly party: Party;
 	readonly atS: number;
 }
 
@@ -220,7 +224,7 @@ export type EndReason =
 
 /** A finished conversation, with every line that was said. */
 export interface Ended {
-	readonly contact: Contact;
+	readonly party: Party;
 	readonly reason: EndReason;
 	readonly lines: readonly Line[];
 	readonly atS: number;
@@ -230,7 +234,7 @@ export interface Ended {
 export interface ChosenEffect {
 	readonly do: ConversationEffect;
 	readonly topic: string;
-	readonly contact: Contact;
+	readonly party: Party;
 	readonly report: Report | null;
 }
 
@@ -262,12 +266,13 @@ export interface World {
 	readonly readS: number;
 	readonly inFlight: boolean;
 	readonly warning: { readonly sounded: boolean; readonly missile: boolean };
-	readonly who: (contactId: string) => Presence;
+	readonly who: (partyId: string) => Presence;
 }
 
-export const createComms = (book: TopicBook): Comms => ({
+/** Starts a session's radio at the present game time. */
+export const createComms = (book: TopicBook, nowS: number): Comms => ({
 	book,
-	nowS: 0,
+	nowS,
 	holdS: 0,
 	missile: false,
 	talk: null,
@@ -285,25 +290,23 @@ const turn = (comms: Comms, over: Partial<Turn> = {}): Turn => ({
 });
 
 /** An ordinary ship's identity: its carrier instance on one voyage (T13). */
-export const shipContactId = (
+export const shipPartyId = (
 	key: CarrierKey,
 	instanceOrdinal: number,
 	voyageOrdinal: number,
 ): string => `${key}#${instanceOrdinal}/${voyageOrdinal}`;
 
 /** How a speaker is introduced (T18). */
-export const introduction = (contact: Contact): string =>
-	contact.does === null ? contact.name : `${contact.name}, ${contact.does}`;
+export const introduction = (party: Party): string =>
+	party.does === null ? party.name : `${party.name}, ${party.does}`;
 
 /** The line for a call that waits behind a conversation (T6). */
-export const callingLine = (contact: Contact): string =>
-	`${contact.name} is calling`;
+export const callingLine = (party: Party): string => `${party.name} is calling`;
 
 /** The one line a conversation shrinks to during a warning (T28). */
-export const holdLine = (contact: Contact): string =>
-	`${contact.name}, on hold`;
+export const holdLine = (party: Party): string => `${party.name}, on hold`;
 
-/** The distance the pilot may read. A caller that is no contact has none (T5). */
+/** The distance the pilot may read. A caller that is no display contact has none (T5). */
 export const shownDistance = (
 	at: Exclude<Presence, string>,
 ): number | "beyond scanner range" =>
@@ -368,18 +371,18 @@ function read(before: Talk, readS: number, atS: number): Talk {
 	return { ...talk, readS: Math.min(talk.readS, shownLineS(talk)) };
 }
 
-function withShip(comms: Comms, contact: Contact, asked: Asked): Comms {
-	if (contact.type !== "ship") return comms;
-	const others = [...comms.ships].filter(([id]) => id !== contact.id);
+function withShip(comms: Comms, party: Party, asked: Asked): Comms {
+	if (party.type !== "ship") return comms;
+	const others = [...comms.ships].filter(([id]) => id !== party.id);
 	const ships = new Map(
-		[...others, [contact.id, asked] as const].slice(-SHIPS_KEPT),
+		[...others, [party.id, asked] as const].slice(-SHIPS_KEPT),
 	);
 	return { ...comms, ships };
 }
 
 function begin(comms: Comms, { speaker, reachKm }: Caller): Comms {
-	const { contact, opening } = speaker;
-	const earlier: Asked = comms.ships.get(contact.id) ?? new Map();
+	const { party, opening } = speaker;
+	const earlier: Asked = comms.ships.get(party.id) ?? new Map();
 	const silent: Talk = {
 		speaker,
 		reachKm,
@@ -391,10 +394,10 @@ function begin(comms: Comms, { speaker, reachKm }: Caller): Comms {
 		closing: false,
 	};
 	return {
-		...withShip(comms, contact, earlier),
+		...withShip(comms, party, earlier),
 		talk: showNext(silent, comms.nowS),
-		calls: comms.calls.filter((c) => c.speaker.contact.id !== contact.id),
-		missed: comms.missed.filter((m) => m.contact.id !== contact.id),
+		calls: comms.calls.filter((c) => c.speaker.party.id !== party.id),
+		missed: comms.missed.filter((m) => m.party.id !== party.id),
 	};
 }
 
@@ -407,7 +410,7 @@ function finish(
 	const { speaker, heard } = comms.talk;
 	const atS = comms.nowS;
 	const lines = last ? [...heard, { ...last, atS }] : heard;
-	const ended = { contact: speaker.contact, reason, lines, atS };
+	const ended = { party: speaker.party, reason, lines, atS };
 	return turn({ ...comms, talk: null }, { ended });
 }
 
@@ -420,16 +423,16 @@ const sayGoodbye = (comms: Comms, reason: "pilot" | "answered-another"): Turn =>
 
 function miss(comms: Comms, callers: readonly WaitingCall[]): Turn {
 	if (callers.length === 0) return turn(comms);
-	const ids = new Set(callers.map((c) => c.speaker.contact.id));
+	const ids = new Set(callers.map((c) => c.speaker.party.id));
 	const missed = callers.map((c) => ({
-		contact: c.speaker.contact,
+		party: c.speaker.party,
 		atS: comms.nowS,
 	}));
 	const next = {
 		...comms,
-		calls: comms.calls.filter((c) => !ids.has(c.speaker.contact.id)),
+		calls: comms.calls.filter((c) => !ids.has(c.speaker.party.id)),
 		missed: [
-			...comms.missed.filter((m) => !ids.has(m.contact.id)),
+			...comms.missed.filter((m) => !ids.has(m.party.id)),
 			...missed,
 		].slice(-MISSED_KEPT),
 	};
@@ -470,7 +473,11 @@ export function hail(
 	if (!target) return only(shipAnswer("Select a ship or station to hail."));
 	if (!target.crewed) return only(shipAnswer("No one aboard to answer."));
 	if (target.distanceKm > HAIL_RANGE_KM)
-		return only(shipAnswer("Out of radio range. Close to 10,000 km."));
+		return only(
+			shipAnswer(
+				`Out of radio range. Close to ${HAIL_RANGE_KM.toLocaleString("en-US")} km.`,
+			),
+		);
 	if (!inFlight)
 		return only(shipAnswer("Radio is closed until you are in flight."));
 	const { speaker, refusals } = target;
@@ -479,7 +486,7 @@ export function hail(
 		const text = refusals[refusal];
 		const atS = comms.nowS;
 		const ended: Ended = {
-			contact: speaker.contact,
+			party: speaker.party,
 			reason: "refused",
 			lines: [{ by: "speaker", text, atS }],
 			atS,
@@ -495,7 +502,7 @@ function cutBy(
 	{ speaker, reachKm }: Caller,
 ): { reason: EndReason; text: string } | null {
 	if (!world.inFlight) return { reason: "left-flight", text: "Call ended." };
-	const at = world.who(speaker.contact.id);
+	const at = world.who(speaker.party.id);
 	if (at === "destroyed")
 		return { reason: "destroyed", text: "The signal stopped." };
 	if (at === "gone" || at.distanceKm > Math.max(CALL_LOST_KM, reachKm))
@@ -503,7 +510,7 @@ function cutBy(
 	if (at.firedOn)
 		return {
 			reason: "fired-on",
-			text: `${speaker.contact.name} has cut the call.`,
+			text: `${speaker.party.name} has cut the call.`,
 		};
 	return null;
 }
@@ -514,10 +521,10 @@ export function ring(
 	{ speaker, reachKm }: Caller,
 	world: World,
 ): { readonly comms: Comms; readonly rang: boolean } {
-	const { id } = speaker.contact;
+	const { id } = speaker.party;
 	const at = world.who(id);
 	const known = [comms.talk, ...comms.calls].some(
-		(c) => c?.speaker.contact.id === id,
+		(c) => c?.speaker.party.id === id,
 	);
 	const heard = typeof at !== "string" && at.distanceKm <= reachKm;
 	if (
@@ -531,22 +538,22 @@ export function ring(
 	return { comms: { ...comms, calls: [...comms.calls, call] }, rang: true };
 }
 
-const waitingCall = (comms: Comms, contactId: string) =>
+const waitingCall = (comms: Comms, partyId: string) =>
 	isHeld(comms)
 		? undefined
-		: comms.calls.find((c) => c.speaker.contact.id === contactId);
+		: comms.calls.find((c) => c.speaker.party.id === partyId);
 
 /** The pilot answers a waiting call, which ends an open conversation politely (T6). */
-export function answer(comms: Comms, contactId: string): Turn {
-	const call = waitingCall(comms, contactId);
+export function answer(comms: Comms, partyId: string): Turn {
+	const call = waitingCall(comms, partyId);
 	if (!call) return turn(comms);
 	const closed = sayGoodbye(comms, "answered-another");
 	return { ...closed, comms: begin(closed.comms, call) };
 }
 
 /** The pilot ignores a waiting call. It is missed and costs nothing (T4). */
-export function ignore(comms: Comms, contactId: string): Turn {
-	const call = waitingCall(comms, contactId);
+export function ignore(comms: Comms, partyId: string): Turn {
+	const call = waitingCall(comms, partyId);
 	return miss(comms, call ? [call] : []);
 }
 
@@ -572,9 +579,9 @@ export function nextLine(comms: Comms): Comms {
 }
 
 /** Adds a line from the person being spoken to, such as the answer to an effect (T10, T29). */
-export function tell(comms: Comms, contactId: string, text: string): Comms {
+export function tell(comms: Comms, partyId: string, text: string): Comms {
 	const { talk } = comms;
-	if (talk?.speaker.contact.id !== contactId) return comms;
+	if (talk?.speaker.party.id !== partyId) return comms;
 	const told = { ...talk, waiting: [...talk.waiting, text] };
 	const next =
 		finished(talk) && !isHeld(comms) ? showNext(told, comms.nowS) : told;
@@ -597,7 +604,7 @@ function bindLine(
 	plain: Operands,
 	news: Operands,
 ): BoundLine | null {
-	const operands = line.includes("{source}") ? news : plain;
+	const operands = isNews(line) ? news : plain;
 	const used = [...line.matchAll(OPERAND)].map(
 		([, name = ""]) => [name, operands[name]] as const,
 	);
@@ -631,21 +638,29 @@ interface Offer {
 	readonly report: Report | null;
 }
 
+const isNews = (line: string) => line.includes("{source}");
+const tellsNews = (row: TopicRow) =>
+	[row.say, ...row.answer, ...(row.again ?? [])].some(isNews);
+
 function offerOf(
 	row: TopicRow,
 	talk: Talk,
 	facts: SpeakerFacts,
 	nowS: number,
 ): Offer | null {
-	const report =
-		facts.reports.find(
-			(r) => row.about === undefined || r.about === row.about,
-		) ?? null;
 	const plain = { ...facts.record, ...facts.own };
-	const news = report ? newsOperands(report, nowS) : {};
-	const say = bindLine(row.say, plain, news);
-	const full = bindLines(row.answer, plain, news);
-	if (!say || !full) return null;
+	const bind = (report: Report | null) => {
+		const news = report ? newsOperands(report, nowS) : {};
+		const say = bindLine(row.say, plain, news);
+		const full = bindLines(row.answer, plain, news);
+		return say && full ? [{ news, say, full, report }] : [];
+	};
+	const usable = facts.reports.filter(
+		(r) => row.about === undefined || r.about === row.about,
+	);
+	const [bound] = (tellsNews(row) ? usable : [null]).flatMap(bind);
+	if (!bound) return null;
+	const { news, say, full, report } = bound;
 	const offer = { row, say: say.text, facts: full.facts, report };
 	if (talk.earlier.get(row.id) !== full.facts)
 		return { ...offer, lines: full.texts };
@@ -662,7 +677,7 @@ const awaitsReply = (comms: Comms): boolean =>
 function offers(comms: Comms, facts: SpeakerFacts): Offer[] {
 	const { talk, book, nowS } = comms;
 	if (!talk || !awaitsReply(comms)) return [];
-	const { contact, kind } = talk.speaker;
+	const { party, kind } = talk.speaker;
 	const opened = new Set(
 		book.rows.flatMap((row) =>
 			talk.asked.has(row.id) || talk.earlier.has(row.id)
@@ -673,7 +688,7 @@ function offers(comms: Comms, facts: SpeakerFacts): Offer[] {
 	const speaks = ({ speaker }: TopicRow) =>
 		typeof speaker === "string"
 			? speaker === kind
-			: speaker.person === contact.id;
+			: speaker.person === party.id;
 	return book.rows
 		.filter(
 			(row) =>
@@ -708,7 +723,7 @@ export function choose(comms: Comms, topic: string, facts: SpeakerFacts): Turn {
 	const offer = offers(comms, facts).find(({ row }) => row.id === topic);
 	if (!talk || !offer) return turn(comms);
 	const { row, report } = offer;
-	const { contact } = talk.speaker;
+	const { party } = talk.speaker;
 	const asked = new Map([...talk.asked, [topic, offer.facts] as const]);
 	const said: Talk = {
 		...talk,
@@ -720,10 +735,10 @@ export function choose(comms: Comms, topic: string, facts: SpeakerFacts): Turn {
 	};
 	const next = withShip(
 		{ ...comms, talk: showNext(said, nowS) },
-		contact,
+		party,
 		new Map([...talk.earlier, ...asked]),
 	);
-	const effect = row.effect ? { do: row.effect, topic, contact, report } : null;
+	const effect = row.effect ? { do: row.effect, topic, party, report } : null;
 	return turn(next, { effect });
 }
 
