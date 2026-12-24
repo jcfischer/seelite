@@ -104,6 +104,29 @@ beforeEach(() => {
 	radio.step(0);
 });
 
+test("a second call from the same caller starts at Answer again", () => {
+	calls(RAANAR);
+	expect(marked()).toBe("Answer");
+	radio.walk(1);
+	calls(OTHER);
+	expect(marked()).toBe("Ignore");
+	radio.choose("ignore");
+	expect(marked()).toBe("Answer");
+	radio.walk(1);
+	radio.choose("ignore");
+	expect(rows()).toEqual([]);
+	calls(OTHER);
+	expect(marked()).toBe("Answer");
+});
+
+test("a hail that opens takes the ship's last answer away", () => {
+	radio.talk();
+	expect(radio.shipNote).not.toBeNull();
+	selected = target(RAANAR);
+	radio.talk();
+	expect(radio.shipNote).toBeNull();
+});
+
 describe("a hail", () => {
 	test("opens with the speaker's name, trade, distance and first words", () => {
 		selected = target(RAANAR);
@@ -116,7 +139,7 @@ describe("a hail", () => {
 			lines: [
 				{
 					by: "speaker",
-					label: "RAANAR",
+					label: null,
 					text: "RAANAR, freighter. I'm on a schedule, so be quick.",
 				},
 			],
@@ -235,7 +258,7 @@ describe("the list", () => {
 			{ by: "pilot", label: "YOU", text: "Request docking" },
 			{
 				by: "speaker",
-				label: "QUERIOR",
+				label: null,
 				text: "Clearance granted. Proceed to your berth.",
 			},
 		]);

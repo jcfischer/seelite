@@ -64,7 +64,7 @@ export const blockParts = (
 	lines: block.lines
 		.map(
 			({ by, label, text }) =>
-				`<p data-comms-by="${by}"><b>${escapeHtml(label)}</b> ${escapeHtml(text)}</p>`,
+				`<p data-comms-by="${by}">${label ? `<b>${escapeHtml(label)}</b> ` : ""}${escapeHtml(text)}</p>`,
 		)
 		.join(""),
 	rows: block.rows

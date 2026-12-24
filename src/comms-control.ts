@@ -50,7 +50,7 @@ export interface CommsHost {
 /** One line of the block, and whose it is. */
 export interface GlassLine {
 	readonly by: Line["by"];
-	readonly label: string;
+	readonly label: string | null;
 	readonly text: string;
 }
 
@@ -90,12 +90,8 @@ const lastExchange = (lines: readonly Line[]): readonly Line[] => [
 	...lines.slice(-1).filter((line) => line.by !== "pilot"),
 ];
 
-const labelled = (lines: readonly Line[], party: Party): GlassLine[] =>
-	lines.map(({ by, text }) => ({
-		by,
-		text,
-		label: { ...GLASS_WORDS.by, speaker: party.name }[by],
-	}));
+const labelled = (lines: readonly Line[]): GlassLine[] =>
+	lines.map(({ by, text }) => ({ by, text, label: GLASS_WORDS.by[by] }));
 
 const passing = (party: Party, lines: readonly Line[]): Passing => ({
 	party,
@@ -163,8 +159,10 @@ export class CommsControl {
 	ring(caller: Caller): boolean {
 		const { comms, rang } = ring(this.comms, caller, this.world(0));
 		this.comms = comms;
-		if (rang) this.host.tone();
-		return rang;
+		if (!rang) return false;
+		if (!comms.talk && comms.calls.length === 1) this.listName = "";
+		this.host.tone();
+		return true;
 	}
 
 	talk(): void {
@@ -221,12 +219,7 @@ export class CommsControl {
 		if (talk) {
 			const { party } = talk.speaker;
 			return {
-				...this.shown(
-					"talk",
-					party,
-					labelled(lastExchange(talk.heard), party),
-					names,
-				),
+				...this.shown("talk", party, labelled(lastExchange(talk.heard)), names),
 				distance: this.distanceTo(party),
 				rows: this.list(),
 				talk: isSpeaking(this.comms) ? GLASS_WORDS.hurry : GLASS_WORDS.choose,
@@ -278,7 +271,7 @@ export class CommsControl {
 		{ party, lines }: Passing,
 		calling: readonly string[],
 	): CommsBlock {
-		return this.shown(state, party, labelled(lines.slice(-1), party), calling);
+		return this.shown(state, party, labelled(lines.slice(-1)), calling);
 	}
 
 	private distanceTo(party: Party): number | string | null {
@@ -295,6 +288,7 @@ export class CommsControl {
 
 	private hail(): void {
 		this.last = null;
+		this.note = null;
 		const turn = hail(this.comms, this.host.target(), this.host.inFlight());
 		this.absorb(turn);
 		if (turn.answer.kind !== "ship") return;

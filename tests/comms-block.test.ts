@@ -60,7 +60,7 @@ describe("the block's words", () => {
 				title: "A<B",
 				lines: [
 					{ by: "pilot", label: "YOU", text: "Request docking" },
-					{ by: "speaker", label: "A<B", text: "R&D" },
+					{ by: "speaker", label: null, text: "R&D" },
 				],
 				rows: [{ id: 'x"', say: "<End>", marked: true }],
 			}),
@@ -69,7 +69,7 @@ describe("the block's words", () => {
 		expect(parts.head).toBe("<strong>A&lt;B</strong>");
 		expect(parts.lines).toBe(
 			'<p data-comms-by="pilot"><b>YOU</b> Request docking</p>' +
-				'<p data-comms-by="speaker"><b>A&lt;B</b> R&amp;D</p>',
+				'<p data-comms-by="speaker">R&amp;D</p>',
 		);
 		expect(parts.rows).toBe(
 			'<button type="button" tabindex="-1" data-comms-row="x&quot;" data-marked>&lt;End&gt;</button>',

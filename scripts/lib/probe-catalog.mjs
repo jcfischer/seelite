@@ -390,6 +390,18 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-comms.mjs",
+			"Hails a station and a ship in flight, asks for docking clearance by conversation and by key, answers and ignores calls by key, pad and mouse, holds a conversation through a hull alarm, checks the block covers no other text, and checks the struck carrier's hail is unchanged.", // glossary-ignore: pad
+			[
+				"communications",
+				"hail",
+				"incoming call",
+				"docking clearance",
+				"glass",
+				"hold",
+			],
+		),
+		entry(
 			"probe-console-sound.mjs",
 			"Plays the running game's consoles and reads back which cue each act asks for: a tab or a purchase is a press, a refused purchase a refusal, a cursor move and a hover a tick, a clearance answer one message, and the legacy arm none of them.",
 			[

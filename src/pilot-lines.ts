@@ -116,7 +116,7 @@ export const GLASS_WORDS = {
 	ignore: "Ignore",
 	calling: "is calling",
 	waits: "waits",
-	by: { pilot: "YOU", ship: "SHIP" },
+	by: { pilot: "YOU", ship: "SHIP", speaker: null },
 	choose: "choose",
 	hurry: "next line",
 	dismiss: "close",

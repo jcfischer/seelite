@@ -426,6 +426,12 @@ function teardownSubject(ejectHold: EjectHold, ejectDown: boolean) {
 			sweepCharge: { startedAt: 12 },
 			sweepReadings: [{ id: "retained-provenance" }],
 			sweepStatus: "Charging",
+			comms: {
+				left: 0,
+				leaveFlight() {
+					this.left += 1;
+				},
+			},
 		},
 	);
 }
@@ -448,6 +454,12 @@ test("a jump or a reset takes the cargo contacts with the canisters", () => {
 	expect(subject.cargoContacts.size).toBe(0);
 	expect(subject.targetId).toBeNull();
 	expect(subject.selectableCache).toBeNull();
+});
+
+test("a jump or a reset closes the radio", () => {
+	const subject = teardownSubject(EJECT_IDLE, false);
+	subject.clearFlightSession();
+	expect(subject.comms.left).toBe(1);
 });
 
 test("a jump clears missile flight, acquisition and ECM readiness from the departed system", () => {
