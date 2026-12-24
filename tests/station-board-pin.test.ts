@@ -119,6 +119,7 @@ const pursuitVisit = async (openedIn: 11 | 19) => {
 	game.commerceWorld = tradeAt(dock, "Food", -24);
 	game.stationConsoleRevision += 1;
 	read("the shortage filled");
+	press("accept the order whose shortage is filled", "accept", step);
 	const lead = game.requests.arcsById[PURSUIT];
 	game.requests = {
 		...game.requests,
