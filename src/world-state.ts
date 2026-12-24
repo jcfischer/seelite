@@ -1749,6 +1749,7 @@ function settleShipmentShortage(
 ): WorldState {
 	const env = world.galaxies[galaxyIndex];
 	const row = findShipment(env, incidentId);
+	// Stryker disable next-line ConditionalExpression,OptionalChaining: the loss settles first, so a scheduled row is not yet due, and every id names a row
 	if (row?.phase !== "lost" || !shortagePending(row)) return world;
 	const b = row.binding;
 	const dueAtS = shortageDueAtS(b);

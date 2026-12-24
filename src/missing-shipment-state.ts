@@ -131,8 +131,8 @@ export function rememberPassed(limit: number) {
 	};
 }
 
-// Stryker disable next-line ArithmeticOperator: every memo size parses a save the same way
 const validateOnce = rememberPassed(
+	// Stryker disable next-line ArithmeticOperator: every memo size parses a save the same way
 	2 * 8 * (MISSING_SHIPMENT_OPEN_LIMIT + SHIPMENT_PENDING_LIMIT),
 );
 

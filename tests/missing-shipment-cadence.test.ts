@@ -9,6 +9,10 @@ import {
 	SHIPMENT_PENDING_LIMIT,
 } from "../src/missing-shipment-cadence";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
+import {
+	parseFreedShortages,
+	parseShipmentCadence,
+} from "../src/missing-shipment-state";
 import { missingShipmentThread } from "../src/missing-shipment-thread";
 import { generateContents } from "../src/system";
 import {
@@ -384,5 +388,123 @@ describe("the arrival path", () => {
 		subject.performJump(here.record);
 		await threads[0]!.answer(null);
 		expect(rows(subject.commerceWorld)).toEqual([]);
+	});
+});
+
+describe("the edges of the count and the slots", () => {
+	test("the draw for a seed is pinned", () => {
+		expect(
+			[1, 2, 3, 4, 5, 6].map((n) => drawShipmentCadence(47, 0, n).jumpsLeft),
+		).toEqual([5, 9, 7, 8, 8, 8]);
+	});
+
+	test("counting leaves the world it was given alone", () => {
+		const heard = hear(lost, "report");
+		const before = cadence(heard)!.jumpsLeft;
+		countShipmentJump(heard, 0);
+		expect(cadence(heard)!.jumpsLeft).toBe(before);
+	});
+
+	test("a finished incident takes no slot and is never freed", () => {
+		const world = jumps(hear(lost, "report"), 9);
+		const open = rows(world)[0]!;
+		const at = (system: number, extra = {}) => ({
+			...open,
+			observations: [],
+			binding: { ...open.binding, system },
+			...extra,
+		});
+		const done = at(30, { resolvedAtS: world.gameTime });
+		world.galaxies[0].missingShipments = [at(31), at(32), done];
+		expect(shipmentSearch(world, there.record, there.actors)).not.toBeNull();
+		world.galaxies[0].missingShipments = [done, open];
+		expect(rows(depart(world))).toEqual([done, open]);
+		world.galaxies[0].missingShipments = [open, at(31)];
+		expect(rows(depart(world))).toEqual([open]);
+	});
+
+	test("a destroyed carrier is not searched", () => {
+		const world = depart(lost);
+		const keys = shipmentSearch(world, here.record, here.actors)!.roster.map(
+			(r) => r.actor.key,
+		);
+		expect(keys).not.toContain(binding.key);
+		expect(keys.length).toBeGreaterThan(0);
+	});
+
+	test("a choice from the future or for a replaced carrier is dropped", () => {
+		const search = shipmentSearch(newWorld(SEED), here.record, here.actors)!;
+		const choice = selectMissingShipment(search)!;
+		const world = newWorld(SEED);
+		expect(
+			armMissingShipment(world, { ...search, searchStartAtS: 1 }, choice),
+		).toBe(world);
+		expect(
+			armMissingShipment(world, search, {
+				...choice,
+				instance: choice.instance + 1,
+			}),
+		).toBe(world);
+	});
+
+	test("each freed shortage waits for its own due time", () => {
+		const other = rows(arrive(newWorld(SEED), there))[0]!.binding;
+		const [first, second] = [binding, other].sort(
+			(x, y) => shortageDueAtS(x) - shortageDueAtS(y),
+		);
+		const due = shortageDueAtS(first!);
+		expect(shortageDueAtS(second!)).toBeGreaterThan(due);
+		const world = newWorld(SEED);
+		world.galaxies[0].freedShortages = [first!, second!].map((b) => ({
+			binding: b,
+			boundAtS: 0,
+		}));
+		const early = advanceTo(world, due - 1);
+		expect(early.galaxies[0].freedShortages).toHaveLength(2);
+		expect(early.galaxies[0].deficits).toEqual({});
+		const onTime = advanceTo(world, due).galaxies[0];
+		expect(onTime.freedShortages!.map((o) => o.binding.key)).toEqual([
+			second!.key,
+		]);
+		expect(Object.keys(onTime.deficits)).toHaveLength(1);
+	});
+});
+
+describe("saved counts and freed voyages are checked", () => {
+	const REFUSED = /^missing shipment: inconsistent incident$/;
+	const { lossAtS } = binding;
+	const freed = (b: Record<string, unknown> = {}, boundAtS = 0) => ({
+		binding: { ...binding, ...b },
+		boundAtS,
+	});
+	const parse = (raw: unknown, now = binding.completedAtS) =>
+		parseFreedShortages(raw, SEED, 0, now);
+
+	test("a valid freed voyage loads, up to the limit", () => {
+		expect(parse(undefined)).toEqual([]);
+		const full = Array(SHIPMENT_PENDING_LIMIT).fill(freed());
+		expect(parse(full)).toEqual(full);
+		for (const raw of [{}, [...full, freed()]])
+			expect(() => parse(raw)).toThrow("not a short list");
+	});
+
+	test("a freed voyage that contradicts itself is refused", () => {
+		for (const raw of [
+			freed({ galaxy: 1 }),
+			freed({ instance: -1 }),
+			freed({}, -1),
+		])
+			expect(() => parse([raw])).toThrow(REFUSED);
+		expect(() => parse([freed()], lossAtS - 1)).toThrow(REFUSED);
+	});
+
+	test("a count needs a whole number of incidents heard, at least one", () => {
+		for (const heard of [0, 1.5])
+			expect(() =>
+				parseShipmentCadence({ heard, jumpsLeft: 0 }, [], SEED, 0),
+			).toThrow("incident count");
+		expect(
+			parseShipmentCadence({ heard: 1, jumpsLeft: 0 }, [], SEED, 0),
+		).toEqual({ heard: 1, jumpsLeft: 0 });
 	});
 });
