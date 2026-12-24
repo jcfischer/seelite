@@ -205,9 +205,36 @@ test("guide rails run along the outer chords above and below the truss", () => {
 			for (const g of guides) {
 				expect(outboard(g) - 1).toBeGreaterThanOrEqual(14 - 3);
 				expect(outboard(g) + 1).toBeLessThanOrEqual(14 + 3);
-				expect([130, 202]).toContain(g.at[1]);
+				expect([130, 202.5]).toContain(g.at[1]);
 			}
 		}
+});
+
+test("no two finishes share a face along the trusses", () => {
+	const face = (p: Part, axis: number, end: number) =>
+		p.at[axis] + (end * p.size[axis]) / 2;
+	const overlap = (p: Part, q: Part, axis: number) =>
+		Math.min(face(p, axis, 1), face(q, axis, 1)) -
+		Math.max(face(p, axis, -1), face(q, axis, -1));
+	const boxes = members.filter((p) => p.angle === 0);
+	const shared = boxes.flatMap((p, i) =>
+		boxes
+			.slice(i + 1)
+			.flatMap((q) =>
+				[0, 1].flatMap((axis) =>
+					[-1, 1]
+						.filter(
+							(end) =>
+								p.finish !== q.finish &&
+								Math.abs(face(p, axis, end) - face(q, axis, end)) < 1e-6 &&
+								overlap(p, q, 1 - axis) > 1e-6 &&
+								overlap(p, q, 2) > 1e-6,
+						)
+						.map(() => `${p.finish} y ${p.at[1]} and ${q.finish} y ${q.at[1]}`),
+				),
+			),
+	);
+	expect(shared).toEqual([]);
 });
 
 test("collision swaps the thin handrail for 0.7 m envelopes, one per bay, that hold every rail and post", () => {
