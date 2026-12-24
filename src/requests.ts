@@ -412,7 +412,10 @@ export function salvageLot(
 	};
 }
 
-const sameStation = (a: RequestStation | null, b: RequestStation): boolean =>
+export const sameStation = (
+	a: RequestStation | null,
+	b: RequestStation,
+): boolean =>
 	a !== null &&
 	a.galaxyIndex === b.galaxyIndex &&
 	a.carrierKey === b.carrierKey;

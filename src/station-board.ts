@@ -37,6 +37,7 @@ export interface BoardFacts {
 export interface BoardOffers {
 	offers: JobOffer[];
 	questionByOfferId: Record<string, string>;
+	arcIdsWithStep: string[];
 }
 
 /** The offer a press acts on, and the pursuit it is a step of. */
@@ -114,7 +115,11 @@ export class StationBoard {
 		const questionByOfferId: Record<string, string> = {};
 		for (const { arcId, offer } of steps)
 			questionByOfferId[offer.id] = facts.requests.arcsById[arcId].question;
-		return { offers: this.merge(this.jobsAt(facts), steps), questionByOfferId };
+		return {
+			offers: this.merge(this.jobsAt(facts), steps),
+			questionByOfferId,
+			arcIdsWithStep: steps.map(({ arcId }) => arcId),
+		};
 	}
 
 	docked(): void {

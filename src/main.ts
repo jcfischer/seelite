@@ -19499,13 +19499,14 @@ class Game {
 		context = this.dockedStationContext(),
 		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
-		const { offers, questionByOfferId } = context
+		const { offers, questionByOfferId, arcIdsWithStep } = context
 			? this.board.read(this.boardFacts(context.station, hold.capacityT))
-			: { offers: [], questionByOfferId: {} };
+			: { offers: [], questionByOfferId: {}, arcIdsWithStep: [] };
 		return {
 			state: this.requests,
 			offers,
 			arcOffers: questionByOfferId,
+			arcIdsWithStep,
 			shipments: this.currentShipmentReports(),
 			handoffs: shipmentHandoffs(
 				this.commerceWorld,
