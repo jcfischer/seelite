@@ -211,28 +211,31 @@ test("guide rails run along the outer chords above and below the truss", () => {
 });
 
 test("no two finishes share a face along the trusses", () => {
+	const half = ({ size: [x, y, z], angle }: Part) => {
+		const c = Math.abs(Math.cos(angle)),
+			s = Math.abs(Math.sin(angle));
+		return [x / 2, (y * c + z * s) / 2, (y * s + z * c) / 2];
+	};
 	const face = (p: Part, axis: number, end: number) =>
-		p.at[axis] + (end * p.size[axis]) / 2;
-	const overlap = (p: Part, q: Part, axis: number) =>
+		p.at[axis] + end * half(p)[axis];
+	const overlaps = (p: Part, q: Part, axis: number) =>
 		Math.min(face(p, axis, 1), face(q, axis, 1)) -
-		Math.max(face(p, axis, -1), face(q, axis, -1));
-	const boxes = members.filter((p) => p.angle === 0);
-	const shared = boxes.flatMap((p, i) =>
-		boxes
-			.slice(i + 1)
-			.flatMap((q) =>
-				[0, 1].flatMap((axis) =>
-					[-1, 1]
-						.filter(
-							(end) =>
-								p.finish !== q.finish &&
-								Math.abs(face(p, axis, end) - face(q, axis, end)) < 1e-6 &&
-								overlap(p, q, 1 - axis) > 1e-6 &&
-								overlap(p, q, 2) > 1e-6,
-						)
-						.map(() => `${p.finish} y ${p.at[1]} and ${q.finish} y ${q.at[1]}`),
+			Math.max(face(p, axis, -1), face(q, axis, -1)) >
+		1e-6;
+	const sharesFace = (p: Part, q: Part) =>
+		[0, 1].some(
+			(axis) =>
+				overlaps(p, q, 1 - axis) &&
+				overlaps(p, q, 2) &&
+				[-1, 1].some(
+					(end) => Math.abs(face(p, axis, end) - face(q, axis, end)) < 1e-6,
 				),
-			),
+		);
+	const shared = members.flatMap((p, i) =>
+		members
+			.slice(i + 1)
+			.filter((q) => p.finish !== q.finish && sharesFace(p, q))
+			.map((q) => `${p.finish} y ${p.at[1]} and ${q.finish} y ${q.at[1]}`),
 	);
 	expect(shared).toEqual([]);
 });
