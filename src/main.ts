@@ -1575,6 +1575,8 @@ const {
  * from then on (#583 D2), so a shipyard can change it mid-session.
  */
 const ASKED_HULL = new URLSearchParams(window.location.search).get("hull");
+const isDeckFinish = (material: THREE.MeshStandardMaterial) =>
+	material.userData.deckFinish === true;
 
 /**
  * `?raider` puts a raider on every cruise leg, five seconds in (#324), and
@@ -5074,6 +5076,7 @@ class Game {
 				.then(async ({ CourierDeck, loadDeck }) => {
 					const dashboard = await loadDeck();
 					this.cabinScene.add(dashboard.mesh);
+					this.cabinPlanetshine?.bind(dashboard.mesh, isDeckFinish);
 					this.mfd = new CourierDeck(
 						dashboard,
 						(page) => {
@@ -11464,6 +11467,8 @@ class Game {
 		this.cabinPlanetshine =
 			cabinId === "courier" ? new CabinPlanetshine() : null;
 		this.cabinPlanetshine?.bind(cabin.root);
+		if (this.mfd)
+			this.cabinPlanetshine?.bind(this.mfd.dashboard.mesh, isDeckFinish);
 		const cockpit = new THREE.Group();
 		cockpit.name = "cockpit";
 		const seat = new THREE.Group();

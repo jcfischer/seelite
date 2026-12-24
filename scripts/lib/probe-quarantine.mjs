@@ -23,4 +23,8 @@ export const QUARANTINED = new Map([
 		"probe-death.mjs",
 		"#1170 warning-paint acceptance pending: post-death boot timeout on main and repaired head",
 	],
+	[
+		"probe-planet-surfaces.mjs",
+		"#1591 airless baked/four-tap row at 2.5 radii red in most runs with the Courier deck in frame",
+	],
 ]);

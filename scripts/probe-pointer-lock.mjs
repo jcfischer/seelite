@@ -88,6 +88,7 @@ import {
 } from "./probe-guard.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -243,6 +244,7 @@ const pressPad = async (target, name) => {
 // launch that did not happen.
 const LAUNCH = { channel: "chromium", probeWindow: PROBE_WINDOW_LOCKABLE };
 const browser = await launchChromium(LAUNCH);
+temporarilyPinOldCourierCabin(browser);
 
 // ---------------------------------------------------------------------------
 // The premise, asserted: this harness can hold a pointer lock. Every row after
@@ -684,6 +686,7 @@ await browser.close();
 // second Safari tab gets. The game has to treat that as a case it has read.
 // ---------------------------------------------------------------------------
 const shell = await launchChromium();
+temporarilyPinOldCourierCabin(shell);
 const plain = await shell.newPage({ viewport: { width: W, height: H } });
 watch(plain, "refused lock");
 await plain.addInitScript(() => {

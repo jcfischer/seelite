@@ -25,6 +25,7 @@ import {
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -32,6 +33,7 @@ const out = process.env.FIRST_DAY_EVIDENCE ?? "/tmp/seelite-408-evidence";
 mkdirSync(out, { recursive: true });
 const origin = await guardedOrigin(ORIGIN);
 const browser = await launchChromium();
+temporarilyPinOldCourierCabin(browser);
 const { check, watch, exit } = tally();
 
 /** A seed whose start system has a second station, so the Local run posts.

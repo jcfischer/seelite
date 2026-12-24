@@ -23,6 +23,7 @@ import {
 	ENV_WIDTH,
 	EXPOSURE,
 	envRadiance,
+	fitLampsToCeiling,
 	equirectEnvironment,
 	gasRadiance,
 	hazeRadiance,
@@ -542,4 +543,29 @@ describe("the world-frame bake carries no star (node #433, decision 2026-10-04)"
 		);
 		for (let c = 0; c < 3; c++) expect(data[i + c]).toBeCloseTo(mid[c], 6);
 	});
+});
+
+test("lamps over the ceiling are scaled by one divisor so the brightest sits on it", () => {
+	const lamps = new Set([
+		{ emissiveIntensity: EMISSIVE_CEILING * 4 },
+		{ emissiveIntensity: EMISSIVE_CEILING * 2 },
+		{ emissiveIntensity: EMISSIVE_CEILING },
+	]);
+	fitLampsToCeiling(lamps);
+	expect([...lamps].map((m) => m.emissiveIntensity / EMISSIVE_CEILING)).toEqual(
+		[1, 0.5, 0.25],
+	);
+});
+
+test("lamps already inside the ceiling are left alone", () => {
+	const lamps = [
+		{ emissiveIntensity: EMISSIVE_CEILING * 0.5 },
+		{ emissiveIntensity: EMISSIVE_CEILING * 0.2 },
+	];
+	fitLampsToCeiling(lamps);
+	expect(lamps.map((m) => m.emissiveIntensity)).toEqual([
+		EMISSIVE_CEILING * 0.5,
+		EMISSIVE_CEILING * 0.2,
+	]);
+	fitLampsToCeiling([]);
 });

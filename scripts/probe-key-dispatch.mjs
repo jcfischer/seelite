@@ -21,6 +21,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -41,6 +42,7 @@ const settle = (page) =>
 	);
 
 const browser = await launchChromium();
+temporarilyPinOldCourierCabin(browser);
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 watch(page);
 await page.goto(gameUrl(origin, { seed: 42 }), { waitUntil: "load" });

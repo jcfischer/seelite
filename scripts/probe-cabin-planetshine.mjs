@@ -5,6 +5,10 @@ import {
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
+import {
+	courierDeckLoaded,
+	installDeckStatusProbe,
+} from "./lib/courier-deck-probe.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://localhost:5173";
 await guardedOrigin(origin);
@@ -15,6 +19,8 @@ try {
 	watch(page);
 	await page.goto(gameUrl(origin, { seed: 42, system: 4, "no-save": true }));
 	await bootedGame(page);
+	await courierDeckLoaded(page);
+	await installDeckStatusProbe(page);
 	const facts = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { dot, frameAcross, normalizeOr, scale, sub, add, v3 } = await import(
@@ -85,10 +91,16 @@ try {
 			return changed;
 		};
 		const forwardPixels = renderedResponse();
-		g.setHeadLook("right");
+		const deckDrawn = window.__deckStatus.drawn();
+		const settled = () => new Promise((done) => setTimeout(done, 700));
+		const forwardView = g.cabinCamera.quaternion.clone();
+		g.mfd.open("right");
+		await settled();
 		const turned = read();
+		const viewTurned = g.cabinCamera.quaternion.angleTo(forwardView) > 0.1;
 		const turnedPixels = renderedResponse();
-		g.setHeadLook("forward");
+		g.mfd.open(null);
+		await settled();
 		g.setAttitude(nose, scale(up, -1));
 		const sill = read();
 		g.cabinPlanetshineMask = false;
@@ -131,6 +143,8 @@ try {
 			restored: power(restored),
 			enclosed: power(enclosed),
 			jumped: g.world.system.record.index !== from,
+			deck: deckDrawn,
+			viewTurned,
 			arrived: power(arrived),
 		};
 	});
@@ -145,8 +159,13 @@ try {
 	);
 	check(
 		"the visible cabin responds to reflected light in both head views",
-		facts.forwardPixels > 100 && facts.turnedPixels > 100,
+		facts.deck &&
+			facts.viewTurned &&
+			facts.forwardPixels > 100 &&
+			facts.turnedPixels > 100,
 		JSON.stringify({
+			deck: facts.deck,
+			viewTurned: facts.viewTurned,
 			forward: facts.forwardPixels,
 			turned: facts.turnedPixels,
 		}),

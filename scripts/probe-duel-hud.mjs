@@ -24,6 +24,7 @@ import {
 } from "./probe-guard.mjs";
 import { installCompositeFrame } from "./lib/composite-frame.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckLoaded } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -35,7 +36,7 @@ const { check, watch, exit } = tally();
 // under every duel-band cell; a plate that changed it would be a shrunk band.
 const VIEWPORTS = [
 	{ name: "desktop", width: 900, height: 620, floorScale: 1 },
-	{ name: "narrow", width: 390, height: 780, floorScale: 0.72 },
+	// No narrow arm: at 390x780 the Courier deck's side displays sit off screen, and the principal dropped narrow Courier checks: https://github.com/jcfischer/seelite/issues/1582
 ];
 
 const installHelpers = () => {
@@ -311,6 +312,7 @@ for (const viewport of VIEWPORTS) {
 	await page.goto(gameUrl(origin, { seed: 42 }));
 	await bootedGame(page);
 	await installCockpitTextProbe(page);
+	await courierDeckLoaded(page);
 	await page.evaluate(installHelpers);
 	const v = viewport.name;
 	const peace = await page.evaluate(() => {
