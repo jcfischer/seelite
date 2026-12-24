@@ -111,6 +111,9 @@ const refusalInk = async (box) => {
 	const png = (await page.screenshot()).toString("base64");
 	return page.evaluate(
 		async ({ png, box }) => {
+			const live = [...document.querySelectorAll("#mfd-alerts > *")].map(
+				(alert) => alert.getBoundingClientRect(),
+			);
 			const image = new Image();
 			image.src = `data:image/png;base64,${png}`;
 			await image.decode();
@@ -138,6 +141,17 @@ const refusalInk = async (box) => {
 					const i = (y * width + x) * 4;
 					const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
 					if (r <= 150 || r <= 1.6 * g || r <= 1.6 * b) continue;
+					if (
+						box &&
+						live.some(
+							(alert) =>
+								x >= alert.left &&
+								x < alert.right &&
+								y >= alert.top &&
+								y < alert.bottom,
+						)
+					)
+						continue;
 					count++;
 					found.left = Math.min(found.left, x);
 					found.top = Math.min(found.top, y);
@@ -445,6 +459,9 @@ const covered = await page.evaluate(async () => {
 			hull: g.leg.hullAlarmRender,
 			warning: g.leg.ejectWarningRender,
 		},
+		alerts: [...document.querySelectorAll("#mfd-alerts > *")].map(
+			(alert) => alert.textContent,
+		),
 	};
 });
 if (covered.courier) {
@@ -453,6 +470,7 @@ if (covered.courier) {
 		"and the Courier's last docked frame drops the glass readouts, so the arrival's refusal is gone from around its console",
 		covered.onTop === true &&
 			Object.values(covered.readouts).every((r) => r === null) &&
+			!covered.alerts.some((text) => text.includes(law.refused.arriving)) &&
 			arrivalInk.count > 0 &&
 			dockedInk.count === 0,
 		JSON.stringify({ ...covered, arrivalInk, dockedInk }),
