@@ -7,7 +7,7 @@ import {
 	type Rock,
 } from "./asteroid-field";
 import { beltFields, beltRocks } from "./belt-field";
-import { debrisFields, debrisRocks } from "./debris-field";
+import { DEBRIS_SECTOR_KM, debrisFields, debrisRocks } from "./debris-field";
 import { ringFields, ringRocks } from "./ring-field";
 import type { SystemRecord } from "./galaxy";
 import type { SystemContents } from "./system";
@@ -39,6 +39,11 @@ export function liveRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
 	}
 }
 
+const sectorReachKm = ROCK_DROP_KM + 1.5 * DEBRIS_SECTOR_KM;
+const sectorReleaseMarginKm = 12;
+const siteMountKm = 2500;
+const siteReleaseKm = 3000;
+
 export function fieldInWindow(
 	plan: FieldPlan,
 	pos: Vec3,
@@ -47,14 +52,17 @@ export function fieldInWindow(
 ): boolean {
 	if (plan.kind === "debris-sector") {
 		const d = sub(pos, fieldCentre(plan, time));
-		const margin = mounted ? 12 : 0;
+		const margin = mounted ? sectorReleaseMarginKm : 0;
 		return (
-			Math.abs(d.z) <= ROCK_DROP_KM + 24 + margin &&
+			Math.abs(d.z) <= sectorReachKm + margin &&
 			Math.hypot(d.x, d.y) <=
 				ROCK_DROP_KM + (plan.extentKm ?? FIELD_EXTENT_KM[plan.profile]) + margin
 		);
 	}
 	if (plan.kind === "belt-site" || plan.kind === "ring-ice")
-		return length(sub(pos, fieldCentre(plan, time))) <= (mounted ? 3000 : 2500);
+		return (
+			length(sub(pos, fieldCentre(plan, time))) <=
+			(mounted ? siteReleaseKm : siteMountKm)
+		);
 	return true;
 }

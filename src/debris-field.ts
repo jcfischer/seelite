@@ -24,7 +24,7 @@ import { v3, type Vec3 } from "./vec3";
 
 const first = 40;
 const count = 48;
-const width = 16;
+export const DEBRIS_SECTOR_KM = 16;
 export const DEBRIS_ATTEMPTS = 620;
 const margin = FIELD_PROFILE.charted.marginKm;
 const driftKm = 0.01;
@@ -104,7 +104,7 @@ export function debrisFields(
 		hostId: null,
 		hidden: i !== 0,
 		label,
-		offsetKm: v3(0, 0, i * width),
+		offsetKm: v3(0, 0, i * DEBRIS_SECTOR_KM),
 		extentKm: 32,
 		...(i === 0 ? { arrivalOffsetKm: v3(0, 0, -62) } : {}),
 	}));
@@ -162,14 +162,14 @@ export function debrisCluster(random: () => number) {
 		lateral: random() * 19 - 9.5,
 		side: random() < 0.5 ? 1 : -1,
 		distance: 3 + random() * 13,
-		z: random() * width,
+		z: random() * DEBRIS_SECTOR_KM,
 	};
 }
 
 export function insideDebrisSector(anchor: Vec3, radiusKm: number) {
 	const reach = radiusKm + driftKm;
 	return (
-		Math.abs(anchor.z) + reach + margin / 2 <= width / 2 &&
+		Math.abs(anchor.z) + reach + margin / 2 <= DEBRIS_SECTOR_KM / 2 &&
 		Math.hypot(anchor.x, anchor.y) >= reach + 1.2
 	);
 }
@@ -186,13 +186,17 @@ export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
 		const spread = slot % 3 === 0 ? 16 : 6;
 		const draw = stream(mix(seed, slot), DOMAIN.ASTEROID_ANCHOR);
 		const radiusKm = 0.055 + draw() ** 4 * (maxRadius - 0.055);
-		const z = ((c.z + (draw() - 0.5) * spread + width) % width) - width / 2;
+		const z =
+			((c.z + (draw() - 0.5) * spread + DEBRIS_SECTOR_KM) % DEBRIS_SECTOR_KM) -
+			DEBRIS_SECTOR_KM / 2;
 		const d = c.side * (c.distance + (draw() - 0.5) * spread);
 		const v = c.lateral + (draw() - 0.5) * spread;
 		let x = d,
 			y = v;
 		if (helix) {
-			const angle = ((plan.slot - first) * width + width / 2 + z) * 0.08;
+			const angle =
+				((plan.slot - first) * DEBRIS_SECTOR_KM + DEBRIS_SECTOR_KM / 2 + z) *
+				0.08;
 			const along = d * 0.58 + Math.sign(d) * 2;
 			x = along * Math.cos(angle) - v * 0.45 * Math.sin(angle);
 			y = along * Math.sin(angle) + v * 0.45 * Math.cos(angle);

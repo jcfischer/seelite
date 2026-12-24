@@ -154,7 +154,7 @@ export class FieldDraw {
 		const made: THREE.BatchedMesh[] = [];
 		const build = async (
 			slots: readonly number[],
-			cast: boolean,
+			detail: "near" | "far",
 		): Promise<Batch | undefined> => {
 			let vertices = 0;
 			let indices = 0;
@@ -167,13 +167,13 @@ export class FieldDraw {
 				this.rocks.length,
 				vertices,
 				indices,
-				this.ice?.material(slots[0] === 0) ?? shapes.material,
+				this.ice?.material(detail === "near") ?? shapes.material,
 			);
 			made.push(mesh);
 			mesh.frustumCulled = false;
 			mesh.perObjectFrustumCulled = true;
 			mesh.sortObjects = false;
-			mesh.castShadow = cast;
+			mesh.castShadow = false;
 			mesh.visible = false;
 			const geometry: number[][] = [];
 			for (const levels of bank) {
@@ -191,8 +191,8 @@ export class FieldDraw {
 		let near: Batch | undefined;
 		let far: Batch | undefined;
 		try {
-			near = await build([0], false);
-			far = near && (await build([1, 2], false));
+			near = await build([0], "near");
+			far = near && (await build([1, 2], "far"));
 			// Each batch is compiled and its buffers uploaded while hidden.
 			for (const batch of [near, far])
 				if (batch && live()) await warm(batch.mesh);
