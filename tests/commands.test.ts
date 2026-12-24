@@ -875,7 +875,7 @@ describe("the pad and the chord are resolved through the layout", () => {
 			expect(pair("flying")).toEqual(["flying"]);
 			expect(pair(undefined, "scripted")).toEqual(["scripted"]);
 			expect(pair("list", "flying")).toEqual(["list"]);
-			expect(pair("flying", "list")).toEqual(["flying"]);
+			expect(pair("flying", "list")).toEqual(["list"]);
 			expect(pair("scripted", "flying")).toEqual([]);
 			expect(pair("list")).toEqual([]);
 			expect(pair(undefined, "list")).toEqual([]);

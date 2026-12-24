@@ -30,7 +30,7 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-24",
-		text: "You can now hail any ship or station, answer calls and ask for docking clearance on the glass while you fly.",
+		text: "You can now hail any ship or station and ask for docking clearance on the glass while you fly.",
 		node: 1575,
 	},
 	{

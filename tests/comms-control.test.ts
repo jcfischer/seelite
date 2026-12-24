@@ -485,9 +485,7 @@ describe("an ending", () => {
 		selected = target(RAANAR);
 		radio.talk();
 		radio.leaveFlight();
-		expect(lines()).toEqual([["ship", "Call ended."]]);
-		inFlight = false;
-		run(0.5);
+		expect(radio.radio.talk).toBeNull();
 		expect(radio.block()).toBeNull();
 	});
 
@@ -582,12 +580,25 @@ test("two waiting calls offer the first one's rows, and name the second", () => 
 	expect(radio.block()?.calling).toHaveLength(1);
 });
 
+test("leaving flight takes the last words and a station's word with it", () => {
+	openStation();
+	radio.choose("end");
+	expect(radio.block()?.state).toBe("ended");
+	radio.leaveFlight();
+	expect(radio.block()).toBeNull();
+	calls(RAANAR);
+	radio.stationSays(QUERIOR.speaker.party, "Hold position.");
+	expect(radio.block()?.state).toBe("station");
+	radio.leaveFlight();
+	expect(radio.block()).toBeNull();
+});
+
 test("talk clears last words from the way of a waiting call, whoever is selected", () => {
 	openStation();
 	calls(RAANAR);
 	radio.choose("end");
 	selected = null;
-	expect(radio.block()?.state).toBe("ended");
+	expect(radio.block()).toMatchObject({ state: "ended", talk: "close" });
 	radio.talk();
 	expect(radio.block()?.state).toBe("call");
 });
@@ -595,7 +606,9 @@ test("talk clears last words from the way of a waiting call, whoever is selected
 test("with last words up and nothing selected, talk hails and the ship answers", () => {
 	openStation();
 	radio.choose("end");
+	expect(radio.block()?.talk).toBe("close");
 	selected = null;
+	expect(radio.block()?.talk).toBe("hail");
 	radio.talk();
 	expect(radio.shipNote).toBe("Select a ship or station to hail.");
 	expect(radio.block()).toBeNull();

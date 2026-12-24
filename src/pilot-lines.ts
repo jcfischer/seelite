@@ -123,6 +123,7 @@ export const GLASS_WORDS = {
 	choose: "choose",
 	hurry: "next line",
 	dismiss: "close",
+	hail: "hail",
 	next: "next",
 	previous: "previous",
 } as const;

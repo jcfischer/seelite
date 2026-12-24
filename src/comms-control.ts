@@ -156,6 +156,8 @@ export class CommsControl {
 
 	leaveFlight(): void {
 		this.absorb(step(this.comms, { ...this.world(0), inFlight: false }));
+		this.last = null;
+		this.station = null;
 	}
 
 	ring(caller: Caller): boolean {
@@ -173,11 +175,7 @@ export class CommsControl {
 		if (waiting && (!this.host.onGlass() || isHeld(this.comms))) return;
 		if (this.station) this.station = null;
 		else if (isSpeaking(this.comms)) this.comms = nextLine(this.comms);
-		else if (
-			this.last &&
-			(calls.length > 0 || this.isSelected(this.last.party))
-		)
-			this.last = null;
+		else if (this.last && this.closesLast(this.last.party)) this.last = null;
 		else if (waiting)
 			for (const { id } of this.list().filter((row) => row.marked))
 				this.choose(id);
@@ -226,7 +224,13 @@ export class CommsControl {
 				talk: isSpeaking(this.comms) ? GLASS_WORDS.hurry : GLASS_WORDS.choose,
 			};
 		}
-		if (this.last) return this.passed("ended", this.last, names);
+		if (this.last)
+			return {
+				...this.passed("ended", this.last, names),
+				talk: this.closesLast(this.last.party)
+					? GLASS_WORDS.dismiss
+					: GLASS_WORDS.hail,
+			};
 		const call = calls[0];
 		if (!call) return null;
 		const { party } = call.speaker;
@@ -280,7 +284,8 @@ export class CommsControl {
 		return typeof at === "string" ? null : shownDistance(at);
 	}
 
-	private isSelected({ id }: Party): boolean {
+	private closesLast({ id }: Party): boolean {
+		if (this.comms.calls.length > 0) return true;
 		const target = this.host.target();
 		return target?.crewed === true && target.speaker.party.id === id;
 	}

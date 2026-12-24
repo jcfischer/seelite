@@ -1771,11 +1771,6 @@ const SETTLED_PHASES: readonly string[] = [
  */
 const CHASE_ORBIT_RATE = 1.2;
 
-/**
- * The controls that still answer in Photo mode (node #691): leaving it, the
- * recentre, the Postcard screen and Settings. The world is paused, so every
- * other control would act on a frozen ship.
- */
 const NOTHING_KNOWN: SpeakerFacts = {
 	own: {},
 	record: {},
@@ -1783,6 +1778,11 @@ const NOTHING_KNOWN: SpeakerFacts = {
 	found: new Set(),
 };
 
+/**
+ * The controls that still answer in Photo mode (node #691): leaving it, the
+ * recentre, the Postcard screen and Settings. The world is paused, so every
+ * other control would act on a frozen ship.
+ */
 const PHOTO_MODE_COMMANDS: ReadonlySet<CommandId> = new Set<CommandId>([
 	"view.photo",
 	"view.orbitCentre",
@@ -15314,35 +15314,29 @@ class Game {
 	}
 
 	private commsPresence(partyId: string): Presence {
-		const seen = (id: string, firedOn: boolean): Presence => {
-			const body = this.bodyFor(id);
-			return body
-				? {
-						distanceKm: length(sub(body.pos, this.world.ship.pos)),
-						onScanner: true,
-						firedOn,
-					}
-				: "gone";
-		};
+		const contactId = this.contactOfParty(partyId);
+		if (contactId === null) return "destroyed";
+		const seen = this.hailTarget(contactId);
+		return seen?.crewed && seen.speaker.party.id === partyId
+			? {
+					distanceKm: seen.distanceKm,
+					onScanner: true,
+					firedOn: seen.attacked,
+				}
+			: "gone";
+	}
+
+	private contactOfParty(partyId: string): string | null {
 		const station = this.stationOfParty(partyId);
-		if (station) return seen(station, false);
-		if (partyId === this.tenderContact.id)
-			return this.tenderListed ? seen(partyId, this.tenderStruck()) : "gone";
-		if (partyId === this.raiderContact.id)
-			return this.raiderListed ? seen(partyId, false) : "gone";
+		if (station) return station;
+		if ([this.raiderContact.id, this.tenderContact.id].includes(partyId))
+			return partyId;
 		const { key, instanceOrdinal } = shipOfParty(partyId);
 		const carrier = this.carrierCondition(key);
-		if (
-			carrier.condition === "destroyed" ||
+		return carrier.condition === "destroyed" ||
 			carrier.instanceOrdinal !== instanceOrdinal
-		)
-			return "destroyed";
-		const actor = this.trafficActorByKey(key);
-		return actor &&
-			this.trafficContacts.has(key) &&
-			this.carrierParty(actor) === partyId
-			? seen(key, this.carrierStruck(key))
-			: "gone";
+			? null
+			: key;
 	}
 
 	private dockingAnswer(partyId: string): string {
@@ -15400,11 +15394,11 @@ class Game {
 		this.commsPlace =
 			this.commsGlass?.update(
 				this.comms.block(),
-				{
+				() => ({
 					talk: say("comms.talk"),
 					next: say("comms.next"),
 					previous: say("comms.previous"),
-				},
+				}),
 				this.overlay.width,
 				() => this.takenOnGlass(),
 			) ?? null;

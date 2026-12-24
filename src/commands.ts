@@ -2116,7 +2116,9 @@ const overlapScope = (a: Scope, b: Scope): Scope | null => {
 			surface: a.surface,
 			photoMode: a.photoMode ?? b.photoMode,
 			perfPanel: a.perfPanel,
-			padMoment: a.padMoment ?? b.padMoment,
+			padMoment: [a.padMoment, b.padMoment].includes("list")
+				? "list"
+				: (a.padMoment ?? b.padMoment),
 		},
 	);
 };

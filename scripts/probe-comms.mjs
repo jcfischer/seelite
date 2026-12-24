@@ -102,6 +102,7 @@ try {
 	await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { frameAcross } = await import("/src/vec3.ts");
+		const { COMMS_LINES } = await import("/src/comms.ts");
 		g.launch();
 		for (let i = 0; i < 4000 && g.dock.phase !== "flying"; i++)
 			g.step(g.units.MAX_DT);
@@ -117,6 +118,20 @@ try {
 				g.world.ship.vel = { ...(body.velocity ?? g.world.ship.vel) };
 				g.setAttitude({ x: -away.x, y: -away.y, z: -away.z }, g.shipUp());
 				g.targetId = id;
+			},
+			hearVoice() {
+				const said = [];
+				const spoken = g.sayComms.bind(g);
+				g.sayComms = (line, ...rest) => {
+					said.push(COMMS_LINES[line].text);
+					return spoken(line, ...rest);
+				};
+				return {
+					said,
+					restore: () => {
+						g.sayComms = spoken;
+					},
+				};
 			},
 			ships: () =>
 				[...g.trafficContacts.keys()].filter((id) => g.hailTarget(id)?.crewed),
@@ -185,22 +200,17 @@ try {
 		const { COMMS_LINES } = await import("/src/comms.ts");
 		const { id } = g.stationsByRange()[0];
 		const fresh = g.dockingStateOf(id);
-		const said = [];
-		const spoken = g.sayComms.bind(g);
-		g.sayComms = (line, ...rest) => {
-			said.push(COMMS_LINES[line].text);
-			return spoken(line, ...rest);
-		};
+		const voice = window.__comms.hearVoice();
 		const told = () => g.comms.radio.talk.heard.at(-1).text;
 		g.comms.choose("topic:request-docking");
 		const asked = { state: g.dockingStateOf(id), told: told() };
 		g.dockingStates.set(id, fresh);
 		for (const type of ["keydown", "keyup"])
 			window.dispatchEvent(new KeyboardEvent(type, { key: "c", code: "KeyC" }));
-		g.sayComms = spoken;
+		voice.restore();
 		return {
 			fresh: fresh.clearance.kind,
-			said,
+			said: voice.said,
 			asked,
 			keyed: { state: g.dockingStateOf(id), told: told() },
 		};
@@ -259,23 +269,45 @@ try {
 
 	const everyone = await page.evaluate(() => {
 		const g = window.__seelite;
-		return window.__comms.ships().map((id) => {
-			const { attacked, busy, distanceKm, refusals, speaker } =
-				g.hailTarget(id);
+		const hail = (id, km) => {
+			g.comms.leaveFlight();
+			window.__comms.beside(id, km);
+			g.command("comms.talk");
+			const block = g.comms.block();
 			return {
-				id,
-				attacked,
-				busy,
-				distanceKm,
-				words: [...speaker.opening, ...Object.values(refusals)],
+				state: block?.state ?? null,
+				words: block?.lines.at(-1)?.text ?? null,
+				note: g.comms.shipNote,
 			};
-		});
+		};
+		const ships = window.__comms.ships().map((id) => hail(id, 6));
+		const [first] = window.__comms.ships();
+		const fought = g.trafficEngagements.get(first);
+		g.trafficEngagements.set(first, { ...fought, struckOnce: true });
+		const struck = hail(first, 6);
+		g.trafficEngagements.set(first, { ...fought, struckOnce: false });
+		const busy = hail(first, 6);
+		if (fought) g.trafficEngagements.set(first, fought);
+		else g.trafficEngagements.delete(first);
+		const far = hail(first, 20_000);
+		window.__comms.beside(first, 6);
+		g.comms.leaveFlight();
+		return { ships, struck, busy, far };
 	});
 	check(
-		"every crewed ship in the sky has an answer or a refusal",
-		everyone.length > 0 &&
-			everyone.every(({ words }) => words.every((w) => w.length > 0)),
-		`${everyone.length} ships, ${everyone.filter((s) => s.busy).length} busy`,
+		"every crewed ship in the sky answers or refuses when it is hailed",
+		everyone.ships.length > 0 &&
+			everyone.ships.every(({ state, words }) => state !== null && words),
+		JSON.stringify(everyone.ships),
+	);
+	check(
+		"a struck ship, a fighting ship and a far one each give their reason",
+		everyone.struck.state === "ended" &&
+			everyone.busy.state === "ended" &&
+			everyone.struck.words !== everyone.busy.words &&
+			everyone.far.state === null &&
+			/out of radio range/i.test(everyone.far.note ?? ""),
+		JSON.stringify(everyone),
 	);
 
 	const ringFor = async () => {
@@ -431,7 +463,7 @@ try {
 				}));
 			});
 			check(
-				`${view}: the ${name} covers no other text, and stays in the first third`,
+				`${view}: the ${name} clears the known boxes, and stays in the first third`,
 				state === name && clear(rect, others) && rect.right <= 480,
 				JSON.stringify({ state, rect, others }),
 			);
@@ -445,6 +477,66 @@ try {
 			window.__seelite.view = v;
 		}, view);
 		await ringFor();
+		const labels = await page.evaluate(async () => {
+			const g = window.__seelite;
+			const { cross, normalizeOr } = await import("/src/vec3.ts");
+			const unit = (v) => normalizeOr(v, v);
+			const body = g.bodyFor(g.targetId);
+			const { pos } = g.world.ship;
+			const to = unit({
+				x: body.pos.x - pos.x,
+				y: body.pos.y - pos.y,
+				z: body.pos.z - pos.z,
+			});
+			const up = g.shipUp();
+			const right = unit(cross(to, up));
+			const lean = (axis) => to[axis] + right[axis] * 0.75 - up[axis] * 0.6;
+			g.setAttitude(unit({ x: lean("x"), y: lean("y"), z: lean("z") }), up);
+			await window.__frames(4);
+			const ctx = g.overlay.getContext("2d");
+			const shipped = ctx.fillText.bind(ctx);
+			const drawn = [];
+			ctx.fillText = (text, x, y) => {
+				const { width } = ctx.measureText(text);
+				const share = { center: 0.5, right: 1 }[ctx.textAlign] ?? 0;
+				const left = x - width * share;
+				drawn.push({
+					text,
+					left,
+					top: y - 9,
+					right: left + width,
+					bottom: y + 3,
+				});
+				shipped(text, x, y);
+			};
+			await window.__frames(2);
+			delete ctx.fillText;
+			const box = document
+				.querySelector("#seelite-comms")
+				.getBoundingClientRect();
+			return {
+				block: {
+					left: box.left,
+					top: box.top,
+					right: box.right,
+					bottom: box.bottom,
+				},
+				drawn,
+			};
+		});
+		check(
+			`${view}: a target behind the block keeps its label readable beside it`,
+			labels.drawn.some(
+				({ text, left, top }) =>
+					text.includes(ship.name) &&
+					top > labels.block.top &&
+					top < labels.block.bottom &&
+					left >= labels.block.right &&
+					left < labels.block.right + 40,
+			) && clear(labels.block, labels.drawn),
+			JSON.stringify(labels),
+		);
+		await shot(`${view}-target-behind-block`);
 		const crowded = await page.evaluate(async (v) => {
 			const g = window.__seelite;
 			const day = g.firstDay;
@@ -485,12 +577,7 @@ try {
 		const g = window.__seelite;
 		const { hailText } = await import("/src/distress.ts");
 		const { COMMS_LINES } = await import("/src/comms.ts");
-		const said = [];
-		const spoken = g.sayComms.bind(g);
-		g.sayComms = (line, ...rest) => {
-			said.push(COMMS_LINES[line].text);
-			return spoken(line, ...rest);
-		};
+		const voice = window.__comms.hearVoice();
 		const tones = [];
 		const notify = g.consoleNotify.bind(g);
 		g.consoleNotify = (tone, source) => {
@@ -501,11 +588,11 @@ try {
 		window.__comms.beside(first, 6);
 		const actor = g.trafficActors.find((a) => a.key === first);
 		g.hailTrafficCarrier(actor);
-		g.sayComms = spoken;
+		voice.restore();
 		g.consoleNotify = notify;
 		const store = g.trafficReadout().hails.at(-1);
 		return {
-			said,
+			said: voice.said,
 			tones,
 			store,
 			want: hailText(actor.callsign),

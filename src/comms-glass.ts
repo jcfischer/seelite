@@ -10,7 +10,7 @@ import type { MarkerLabelBounds } from "./hud";
 export interface CommsGlass {
 	readonly update: (
 		block: CommsBlock | null,
-		keys: TalkControls,
+		keys: () => TalkControls,
 		glassWidth: number,
 		taken: () => readonly MarkerLabelBounds[],
 	) => MarkerLabelBounds | null;
@@ -68,7 +68,7 @@ export function mountCommsGlass(
 		update(block, keys, glassWidth, taken) {
 			if (root.hidden !== (block === null)) root.hidden = block === null;
 			if (!block) return null;
-			const parts = blockParts(block, keys);
+			const parts = blockParts(block, keys());
 			const wide = blockPlace(glassWidth, 0, []);
 			const nextWidth = `${wide.right - wide.left}px`;
 			const stale = PARTS.filter((part) => parts[part] !== drawn[part]);
