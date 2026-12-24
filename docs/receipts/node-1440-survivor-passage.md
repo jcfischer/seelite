@@ -31,3 +31,29 @@
 - The survivor becomes a contact at acceptance, because the saved passage
   promise requires one. The introduction is added on arrival only.
 - A destroyed or out-of-range home is not offered. A disabled one is.
+
+## Base merge pass, 2026-12-24
+
+Merged `origin/main` and retained its multiple incidents per galaxy. Passage
+commands, custody, automatic landings and the browser fixture now select the
+incident by voyage identity. A two-incident regression accepts one passage and
+declines the other, reloads, and verifies that only the accepted one occupies
+capacity and earns an introduction. Removed the superseded identity adapter.
+
+- Typecheck and 60 focused rescue/passage tests pass.
+- Full host suite: 9,526 pass, one failure in
+  `tests/field-flight-collision.test.ts`, the worker-stall comparison: 281.36 ms
+  against a limit of 279.58 ms. That test and its field/rock implementation are
+  unchanged from `origin/main`. Isolated checks passed on both an `origin/main`
+  fixture (357 ms inline, 25 ms worker) and this branch (274 ms inline, 31 ms
+  worker); the full-suite failure was not reproduced in isolation.
+- Final changed-line mutation run: five files, 268 mutants, zero survivors.
+  `src/main.ts` was skipped by the runner as browser code.
+- Logs: `/tmp/node-1440-full-test.log`, `/tmp/node-1440-final-targeted.log`,
+  `/tmp/node-1440-base-timing.log`, `/tmp/node-1440-branch-timing.log`,
+  `/tmp/node-1440-mutation-final.log`.
+- Browser probes were not rerun in this base-only merge pass. The browser results
+  above remain historical evidence; this pass does not claim a new browser pass.
+
+Default: Passage actions identify the voyage explicitly, because several
+incidents can now share a galaxy.
