@@ -46,6 +46,31 @@ export function gameMethodSource(name: string): string {
 	return member.getText(source);
 }
 
+/**
+ * A `Game` built from the named members only: methods, accessors and field
+ * initializers, all from the shipped source. The initializers run in the
+ * order `main.ts` declares them, whatever order they are named in.
+ */
+export function gameWith(
+	names: readonly string[],
+	bindings: Record<string, unknown> = {},
+): any {
+	const members = (gameClass?.members ?? []).filter(
+		(n) => n.name !== undefined && names.includes(n.name.getText(source)),
+	);
+	const found = new Set(members.map((n) => n.name?.getText(source)));
+	const missing = names.filter((name) => !found.has(name));
+	if (missing.length > 0) throw new Error(`Missing Game.${missing.join(", ")}`);
+	const Subject = bind(
+		transpile(
+			`class Subject { ${members.map((n) => n.getText(source)).join("\n")} }`,
+		),
+		"Subject",
+		bindings,
+	);
+	return new Subject();
+}
+
 /** Game.render statements from a named declaration through a for-of loop, inclusive. */
 export function renderStatementSlice(
 	startName: string,
