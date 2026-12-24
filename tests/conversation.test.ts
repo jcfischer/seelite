@@ -363,6 +363,13 @@ describe("one choice (T10, T11)", () => {
 		expect(topics(open(talk.hangUp(after).comms))).toEqual(["b", "c"]);
 	});
 
+	test("a topic with no followers opens none", () => {
+		const rows = [row("a"), row("b", { unlocks: ["c"] }), row("c")];
+		const c = open(comms(rows));
+		const after = listen(talk.choose(c, "a", facts()).comms);
+		expect(topics(after)).toEqual(["b"]);
+	});
+
 	test("the game's own answer is the next line, for this person only", () => {
 		const docking = { kind: "request-docking" } as const;
 		const c = open(comms([row("dock", { answer: [], effect: docking })]));
