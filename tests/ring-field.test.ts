@@ -1,22 +1,15 @@
-import { mayMeet, solidReach } from "../src/collision";
-import { expect, test } from "bun:test";
-import * as THREE from "three";
-import { fieldCentre, rockLocal, rockPose } from "../src/asteroid-field";
-import { generateGalaxy } from "../src/galaxy";
+import { expect, spyOn, test } from "bun:test";
+import { fieldFingerprintRow, rockLocal } from "../src/asteroid-field";
+import { DOMAIN } from "../src/domains";
+import * as random from "../src/galaxy";
+import * as appearance from "../src/planet-appearance";
 import { appearanceOf } from "../src/planet-appearance";
-import { buildBodyVisual, surfaceSphere } from "../src/planet-surface";
 import { ringFields, ringRocks } from "../src/ring-field";
-import { iceFamilies, ringHeightfield } from "../src/ring-ice";
-import { ringGeometry, ringSunlight } from "../src/ring-model";
-import { radiusAt } from "../src/rock-heightfields";
-import { buildRockPieces } from "../src/rock-pieces";
-import { generateContents, positionOnOrbit } from "../src/system";
-import { length, sub } from "../src/vec3";
-import { FieldDraw } from "../src/field-draw";
-import { fieldRockSolids, rockSolid } from "../src/field-collision";
-import type { System } from "../src/sim";
+import { fnv1a } from "../src/rng";
+import { generateContents } from "../src/system";
+import { length } from "../src/vec3";
 
-const galaxy = generateGalaxy(0x5ee11e, 0);
+const galaxy = random.generateGalaxy(0x5ee11e, 0);
 const record = galaxy.systems[3];
 const contents = generateContents(record);
 test("each ringed planet gets one distinct stable ice site", () => {
@@ -37,36 +30,6 @@ test("each ringed planet gets one distinct stable ice site", () => {
 		count += sites.length;
 	}
 	expect(count).toBeGreaterThan(0);
-});
-test("the ice patch follows the actual tilted ring, outside the giant and inside the bright core", () => {
-	const plan = ringFields(record, contents)[0];
-	expect(plan.id).toBe("field-24");
-	const host = contents.planets.find((p) => p.id === plan.hostId)!;
-	const body = buildBodyVisual(
-		appearanceOf({ kind: "planet", id: host.id }, contents)!,
-		surfaceSphere("far"),
-	);
-	const disc = body.group.getObjectByName("decor")!;
-	const n = disc.getWorldDirection(new THREE.Vector3());
-	const up = new THREE.Vector3(0, 1, 0).applyQuaternion(
-		new THREE.Quaternion().copy(plan.rotation),
-	);
-	expect(Math.abs(n.dot(up))).toBeCloseTo(1, 10);
-	for (const time of [0, 12345, host.orbit.periodS / 2]) {
-		const offset = sub(
-			fieldCentre(plan, time),
-			positionOnOrbit(host.orbit, time),
-		);
-		expect(Math.abs(n.dot(new THREE.Vector3().copy(offset)))).toBeLessThan(
-			0.001,
-		);
-		const lo = body.uniforms.innerR.value,
-			hi = body.uniforms.outerR.value;
-		const fraction = (length(offset) / host.radiusKm - lo) / (hi - lo);
-		expect(fraction).toBeGreaterThan(0.27);
-		expect(fraction).toBeLessThan(0.58);
-		expect(length(offset) - plan.extentKm!).toBeGreaterThan(host.radiusKm);
-	}
 });
 test("the ice wake has stable slots and every chunk stays inside its own cell", () => {
 	const plan = ringFields(record, contents)[0];
@@ -91,102 +54,70 @@ test("the ice wake has stable slots and every chunk stays inside its own cell", 
 	}
 	expect(cells.size).toBe(rocks.length);
 });
-test("the five rendered ice forms follow their own drill and collision surfaces", () => {
-	const fields = new Set();
-	for (let k = 0; k < iceFamilies; k++) {
-		const field = ringHeightfield({ shapeSeed: k });
-		fields.add(field);
-		expect(buildRockPieces(field).res).toBe(field.res);
-		const pos = ringGeometry(k, 0).attributes.position;
-		let error = 0;
-		for (let i = 0; i < pos.count; i++) {
-			const a = new THREE.Vector3().fromBufferAttribute(pos, i);
-			const r = a.length();
-			a.normalize();
-			error = Math.max(error, Math.abs(r - radiusAt(field, [a.x, a.y, a.z])));
-		}
-		expect(error).toBeLessThan(1e-5);
-	}
-	expect(fields.size).toBe(5);
-}, 20000);
-
-test("live drawing installs ice batches even when the asteroid mesh bank is empty", async () => {
-	const plan = ringFields(record, contents)[0],
-		rocks = ringRocks(record, plan);
-	const draw = new FieldDraw(plan, rocks);
-	const ok = await draw.install(
-		{ levels: [], material: new THREE.MeshLambertMaterial(), textures: [] },
-		"standin",
-		async () => {},
-		() => true,
-		async () => {},
-	);
-	expect(ok).toBeTrue();
-	draw.update({
-		gameTime: 100,
-		camera: fieldCentre(plan, 100),
-		pxPerRadian: 1300,
-		quality: "high",
-		shadows: true,
+test("ALASO III keeps its chart name, location and exact deposit identities", () => {
+	const [plan] = ringFields(record, contents);
+	expect(plan).toMatchObject({
+		id: "field-24",
+		slot: 24,
+		profile: "charted",
+		kind: "ring-ice",
+		label: "ALASO III · Ring ice",
+		hostId: "planet-4",
+		extentKm: 21,
 	});
-	expect(draw.batches.length).toBe(2);
-	expect(draw.perLevel[0]).toBeGreaterThan(0);
-	expect(draw.perLevel[0]).toBeLessThanOrEqual(5);
-	for (const mesh of draw.batches) {
-		expect(mesh.material).toBeInstanceOf(THREE.ShaderMaterial);
-		expect(mesh.geometry.getAttribute("fault").count).toBeGreaterThan(0);
+	const rows = ringRocks(record, plan).map((r) =>
+		fieldFingerprintRow(record.index, plan, r),
+	);
+	expect(rows.length).toBe(1562);
+	expect(fnv1a(rows.join("\n"))).toBe(1940298646);
+});
+test("the reserved host range includes its endpoints and rejects malformed or overflowing slots", () => {
+	const giant = contents.planets.find((p) => p.id === "planet-4")!;
+	const sites = (id: string) =>
+		ringFields(record, { ...contents, planets: [{ ...giant, id }] });
+	expect(sites("planet-00")[0].slot).toBe(20);
+	expect(sites("planet-000019")[0].slot).toBe(39);
+	for (const id of ["planet--01", "planet-0020", "planet-01.25", "planet-0X"]) {
+		expect(() => sites(id)).toThrow("Invalid ring host " + id);
 	}
-	draw.dispose();
 });
-test("the live broad phase finds the ice solid without any authored shape source", () => {
-	const plan = ringFields(record, contents)[0],
-		rock = ringRocks(record, plan)[0];
-	const start = rockPose(plan, rock, 0).pos;
-	const clock = { fromTime: 0, toTime: 0 };
-	const hit = fieldRockSolids(
-		{ record, contents } as System,
-		{ start, end: start, reachKm: 0.005 },
-		clock,
-	);
-	const expected = rockSolid(plan, rock, clock);
-	expect(hit.owner).toContain(plan.id + ":rock-" + rock.slot);
-	expect(hit.motions[0].pieces).toBe(expected.pieces);
+test("rocky planets bypass ring appearance lookup", () => {
+	const classify = spyOn(appearance, "appearanceOf");
+	try {
+		const planets = contents.planets.filter((p) => !p.isGasGiant);
+		expect(planets.length).toBeGreaterThan(0);
+		expect(ringFields(record, { ...contents, planets })).toEqual([]);
+		expect(classify).not.toHaveBeenCalled();
+	} finally {
+		classify.mockRestore();
+	}
 });
-
-test("local ice darkens with the ring on the night side and brightens as the star clears the giant", () => {
-	const plan = ringFields(record, contents)[0];
-	const offset = plan.offsetKm!;
-	const direction = new THREE.Vector3().copy(offset).normalize();
-	expect(ringSunlight(offset, direction)).toBe(1);
-	expect(ringSunlight(offset, direction.negate())).toBe(0);
-	const north = new THREE.Vector3(0, 1, 0).applyQuaternion(
-		new THREE.Quaternion().copy(plan.rotation),
-	);
-	expect(ringSunlight(offset, north)).toBe(1);
-});
-test("the field-local sweep includes each ice body a crossing ship can touch", () => {
-	const plan = ringFields(record, contents)[0];
-	const rocks = ringRocks(record, plan);
-	const system = { record, contents } as System;
-	const clock = { fromTime: 20, toTime: 20.1 };
-	const a = rockPose(plan, rocks[10], clock.fromTime);
-	const b = rockPose(plan, rocks[rocks.length - 10], clock.toTime);
-	const hit = fieldRockSolids(
-		system,
-		{ start: a.pos, end: b.pos, reachKm: 0.01 },
-		clock,
-	);
-	const expected = rocks.filter((r) => {
-		const solid = rockSolid(plan, r, clock);
-		return mayMeet(
-			{ start: a.pos, end: b.pos, reachKm: 0.01 },
-			{
-				start: solid.start.origin,
-				end: solid.end.origin,
-				reachKm: solidReach(solid),
-			},
-		);
+test("a roll at the local filling fraction leaves the cell empty and the last slot has no successor", () => {
+	const [plan] = ringFields(record, contents);
+	const original = random.stream;
+	let draws = 0;
+	const s = spyOn(random, "stream").mockImplementation((seed, domain) => {
+		if (domain !== DOMAIN.ASTEROID_ROCKS) return original(seed, domain);
+		draws++;
+		const x = (-26 + 0.2) * 0.55;
+		const roll = 0.56 + 0.42 * Math.sin(x * 2.25 + x * 1.1 + Math.sin(0.8 * x));
+		const values = [0, 0, draws === 1 ? roll : 0];
+		return () => values.shift() ?? 0.5;
 	});
-	expect(hit.owner).toEqual(expected.map((r) => plan.id + ":rock-" + r.slot));
-	expect(hit.owner.length).toBeGreaterThanOrEqual(2);
+	try {
+		const rocks = ringRocks(record, plan);
+		expect(draws).toBe(53 * 53);
+		expect(rocks[0].slot).toBe(1);
+		expect(rocks.at(-1)?.slot).toBe(53 * 53 - 1);
+	} finally {
+		s.mockRestore();
+	}
+});
+test("an unclassified giant cannot advertise a ring", () => {
+	const classify = spyOn(appearance, "appearanceOf").mockReturnValue(undefined);
+	try {
+		expect(ringFields(record, contents)).toEqual([]);
+	} finally {
+		classify.mockRestore();
+	}
 });

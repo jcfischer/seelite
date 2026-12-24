@@ -347,3 +347,16 @@ test("the nearest field plan is the one whose centre is nearest the ship, within
 		expect(nearestFieldPlan(world.system, at, time, 30)).toBeNull();
 	}
 });
+
+test("navigation preserves both legacy field names alongside a charted belt site", () => {
+	const seen = new Map<string, string>();
+	for (let i = 0; i < 256; i++) {
+		const s = makeWorldAtSystem(47, i).system;
+		for (const c of fieldContactsAt(s, 0, [`${i}:field-01`, `${i}:field-02`]))
+			seen.set(c.id, c.name);
+		if (["field-00", "field-01", "field-02"].every((id) => seen.has(id))) break;
+	}
+	expect(seen.get("field-00")).toBe("Asteroid field");
+	expect(seen.get("field-01")).toBe("Rare asteroid field");
+	expect(seen.get("field-02")).toBe("Kiln · Belt cluster");
+});

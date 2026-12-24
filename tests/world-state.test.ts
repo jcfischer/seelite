@@ -43,6 +43,7 @@ import {
 	type KnowledgeRow,
 	materializeDue,
 	newWorld,
+	recordBeltSweep,
 	observe,
 	observeDocking,
 	observeScan,
@@ -2641,4 +2642,27 @@ describe("§9.9 atomicity and integrity", () => {
 		raw.galaxies = raw.galaxies.slice(0, 7);
 		expect(() => parseWorld(raw)).toThrow(/eight|8/i);
 	});
+});
+
+test("belt sweeps append only the next uncharted site in the requested galaxy", () => {
+	const world = newWorld(47);
+	const galaxy = 2;
+	const records = generateGalaxy(world.seed, galaxy).systems;
+	const system = records.find(
+		(r) => r.index > 0 && generateContents(r).belt,
+	)!.index;
+	const empty = records.find((r) => !generateContents(r).belt)!.index;
+	expect(recordBeltSweep(world, galaxy, empty)).toBe(world);
+	const once = recordBeltSweep(world, galaxy, system);
+	const twice = recordBeltSweep(once, galaxy, system);
+	expect(world.galaxies[galaxy].fieldDiscoveries).toEqual([]);
+	expect(once.galaxies[galaxy].fieldDiscoveries).toEqual([
+		`${system}:field-02`,
+	]);
+	expect(twice.galaxies[galaxy].fieldDiscoveries).toEqual([
+		`${system}:field-02`,
+		`${system}:field-03`,
+	]);
+	expect(twice.galaxies[0]).toBe(world.galaxies[0]);
+	expect(twice.galaxies[galaxy].deposits).toBe(world.galaxies[galaxy].deposits);
 });

@@ -10,6 +10,8 @@ import { beltFields } from "../src/belt-field";
 import { fieldContactsAt } from "../src/field-contact";
 import {
 	canonicalFieldDiscoveries,
+	discoverableFields,
+	discoveryKey,
 	discoverFieldsWithin,
 	fieldIsKnown,
 	parseFieldDiscoveries,
@@ -592,4 +594,33 @@ test("one completed sweep charts one new belt contact, preserving regional rare 
 	expect(world.galaxies[1].fieldDiscoveries).toEqual([]);
 	const empty = galaxy.systems.find((r) => !generateContents(r).belt)!;
 	expect(recordBeltSweep(world, 0, empty.index)).toBe(world);
+});
+
+test("discovery reuses only a matching record's candidate plans and excludes public contacts", () => {
+	const { record, contents } = rareSystems.find((s) => s.contents.belt)!;
+	const plans = discoverableFields(record, contents);
+	expect(plans.map((p) => p.id)).toEqual(
+		Array.from({ length: 13 }, (_, i) => fieldId(i + 1)),
+	);
+	expect(discoverableFields(record, contents)).toBe(plans);
+	const changed = { ...record, seed: record.seed + 1 };
+	const revised = discoverableFields(changed, contents);
+	expect(revised.find((p) => p.slot === 2)).not.toEqual(
+		plans.find((p) => p.slot === 2),
+	);
+	expect(discoverableFields(changed, contents)).toBe(revised);
+});
+
+test("the complete historical discovery set fits and an oversized set fails before item inspection", () => {
+	const rows = Array.from({ length: SYSTEMS_PER_GALAXY }, (_, i) =>
+		Array.from({ length: 13 }, (_, j) => discoveryKey(i, fieldId(j + 1))),
+	).flat();
+	expect(parseFieldDiscoveries(rows)).toEqual(rows);
+	rows.push(rows[0]);
+	Object.defineProperty(rows, 0, {
+		get() {
+			throw new Error("read an oversized set");
+		},
+	});
+	expect(() => parseFieldDiscoveries(rows)).toThrow("invalid field discovery");
 });

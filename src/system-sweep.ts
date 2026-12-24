@@ -138,7 +138,7 @@ type SweepSubject =
 function sweepSubjects(
 	record: SystemRecord,
 	contents: SystemContents,
-	known: FieldDiscoveries = [],
+	known: FieldDiscoveries,
 ): SweepSubject[] {
 	const subjects: SweepSubject[] = [];
 	const next = nextBeltSite(record, contents, known);
@@ -369,6 +369,7 @@ export function parseSweepReadings(
 			galaxies.set(r.galaxyIndex, galaxy);
 		}
 		const record = galaxy.systems[r.systemIndex];
+		const discoveries = world.galaxies[r.galaxyIndex].fieldDiscoveries;
 		const contents = generateContents(record);
 		const subject = r.id.slice(
 			readingId(r.galaxyIndex, r.systemIndex, "").length,
@@ -376,7 +377,7 @@ export function parseSweepReadings(
 		const generated =
 			r.kind === "field"
 				? discoverableId(subject)
-				: sweepSubjects(record, contents).find(
+				: sweepSubjects(record, contents, discoveries).find(
 						(s) => s.kind === r.kind && s.subject === subject,
 					);
 		const known = r.kind === "beacon" ? subject === BEACON_SUBJECT : generated;

@@ -11,7 +11,15 @@ import {
 	systemFields,
 	rockSurveyRolls,
 } from "../src/asteroid-field";
-import { debrisFields, debrisRocks } from "../src/debris-field";
+import {
+	debrisFields,
+	debrisRocks,
+	debrisOrbitClear,
+	debrisSeparated,
+	debrisSpacingKm,
+	insideDebrisSector,
+	debrisCluster,
+} from "../src/debris-field";
 import { DEFAULT_CRUISE } from "../src/cruise";
 import { generateGalaxy } from "../src/galaxy";
 import { generateContents, MAX_ORBIT_AU, MIN_ORBIT_AU } from "../src/system";
@@ -163,4 +171,86 @@ test("the first Rift and Helix keep rock identities at entrance, interior and ex
 		);
 		expect(fnv1a(rows.join("\n"))).toBe(pin);
 	}
+});
+
+test("debris formation respects belt, planet, moon and station clearance including exact contact", () => {
+	const r = systems[2],
+		contents = generateContents(r);
+	const clear = 0.025 * AU_KM;
+	const planet = contents.planets[0],
+		moon = planet.moons[0],
+		station = contents.stations[0];
+	contents.stations = [];
+	contents.planets = [];
+	const fits = () => debrisOrbitClear(r, contents, clear);
+	contents.belt = { aAu: 0.1, halfWidthAu: 0.05 };
+	expect(fits()).toBe(true);
+	contents.belt.aAu -= 1 / AU_KM;
+	expect(fits()).toBe(false);
+	contents.belt = null;
+	contents.planets = [planet];
+	planet.moons = [];
+	planet.radiusKm = 2500;
+	planet.orbit.radiusKm = 2 * clear + 10000;
+	expect(fits()).toBe(true);
+	planet.orbit.radiusKm--;
+	expect(fits()).toBe(false);
+	planet.moons = [moon];
+	moon.orbit.radiusKm = 49000;
+	moon.radiusKm = 1000;
+	planet.orbit.radiusKm = 2 * clear + 50000;
+	expect(fits()).toBe(true);
+	planet.orbit.radiusKm--;
+	expect(fits()).toBe(false);
+	contents.stations = [station];
+	station.parentId = planet.id;
+	station.orbit.radiusKm = 100000;
+	planet.orbit.radiusKm = 2 * clear + 100000;
+	expect(fits()).toBe(true);
+	planet.orbit.radiusKm--;
+	expect(fits()).toBe(false);
+	station.parentId = null;
+	station.orbit.radiusKm = 2 * clear;
+	expect(fits()).toBe(true);
+	station.orbit.radiusKm--;
+	expect(fits()).toBe(false);
+});
+
+test("a rare site on the refinery orbit reserves even the exact clearance boundary", () => {
+	const r = systems[100],
+		contents = generateContents(r);
+	const clear = 0.025 * AU_KM;
+	contents.planets = [];
+	contents.belt = { aAu: 2, halfWidthAu: 0.1 };
+	const station = contents.stations.find((s) => s.type === "refinery")!;
+	contents.stations = [station];
+	station.orbit.radiusKm = 2 * clear;
+	expect(debrisOrbitClear(r, contents, clear)).toBe(false);
+	station.orbit.radiusKm++;
+	expect(debrisOrbitClear(r, contents, clear)).toBe(true);
+});
+
+test("the field roll skips empty systems and an occupied orbit vetoes a selected lane", () => {
+	expect(debrisFields(systems[0], generateContents(systems[0]))).toEqual([]);
+	const { record, plans, contents } = fields[0];
+	const occupied = structuredClone(contents);
+	occupied.planets[0].orbit.radiusKm = plans[0].orbit.radiusKm;
+	expect(debrisFields(record, occupied)).toEqual([]);
+	expect(plans[0].label).toMatch(/^(Rift|Helix) debris$/);
+});
+
+test("cluster centre tie, rock spacing, sector walls and safe lane boundaries", () => {
+	expect(debrisCluster(() => 0.5)).toEqual({
+		lateral: 0,
+		side: -1,
+		distance: 9.5,
+		z: 8,
+	});
+	const other = { anchor: v3(), radiusKm: 0.5 };
+	expect(debrisSpacingKm(0.5, 0.25)).toBe(0.97);
+	expect(debrisSeparated([other], v3(0.97), 0.25)).toBe(true);
+	expect(debrisSeparated([other], v3(0.969), 0.25)).toBe(false);
+	expect(insideDebrisSector(v3(1.7, 0, -7.4), 0.49)).toBe(true);
+	expect(insideDebrisSector(v3(1.699, 0, -7.4), 0.49)).toBe(false);
+	expect(insideDebrisSector(v3(1.7, 0, 7.401), 0.49)).toBe(false);
 });

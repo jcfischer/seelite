@@ -159,3 +159,28 @@ test("a giant larger than selection range stays targetable, collidable and minea
 		}),
 	);
 });
+
+test("the refinery anchors the seeded orbit and frame of Kiln and the catalogue names both site types", () => {
+	const record = generateGalaxy(47, 0).systems[0];
+	const contents = generateContents(record);
+	const [kiln, needle] = beltFields(record, contents);
+	const refinery = contents.stations.find((s) => s.type === "refinery")!;
+	expect(kiln.label).toBe("Kiln · Belt cluster");
+	expect(needle.label).toBe("Needle · Giant asteroid");
+	expect(kiln.orbit.radiusKm).toBeCloseTo(377663231.3450705, 5);
+	expect(kiln.orbit.theta0).toBeCloseTo(3.9658054273975853, 12);
+	expect(kiln.orbit.inclination).toBe(refinery.orbit.inclination);
+	expect(kiln.orbit.node).toBe(refinery.orbit.node);
+	expect(kiln.rotation.z).toBeCloseTo(0.9991350647888244, 12);
+	expect(kiln.rotation.w).toBeCloseTo(0.04158271647489576, 12);
+	expect(beltFields(record, { ...contents, belt: null })).toEqual([]);
+	expect(
+		beltFields(record, {
+			...contents,
+			stations: contents.stations.filter((s) => s.type !== "refinery"),
+		}),
+	).toEqual([]);
+	expect(() => beltRocks(record, { ...kiln, slot: 14 })).toThrow(
+		"Unknown belt site",
+	);
+});

@@ -29,12 +29,15 @@ export const DEBRIS_ATTEMPTS = 620;
 const margin = FIELD_PROFILE.charted.marginKm;
 const driftKm = 0.01;
 const maxRadius = 0.915;
-const bucketKm = 2 * (maxRadius + driftKm) + margin;
+export function debrisSpacingKm(a: number, b: number) {
+	return a + b + 2 * driftKm + margin;
+}
+const bucketKm = debrisSpacingKm(maxRadius, maxRadius);
 const tau = 2 * Math.PI;
 const layout = (seed: number) =>
 	mix(seed, first) % 2 === 0 ? "Rift" : "Helix";
 
-function isolated(
+export function debrisOrbitClear(
 	record: SystemRecord,
 	contents: SystemContents,
 	radiusKm: number,
@@ -76,11 +79,12 @@ export function debrisFields(
 	contents: SystemContents,
 ): FieldPlan[] {
 	const seed = mix(record.seed, first);
+	// Stryker disable next-line EqualityOperator: a 32-bit draw divided by 2^32 cannot equal 0.15
 	if (stream(seed, DOMAIN.ASTEROID_FIELD_ROLL)() >= 0.15) return [];
 	const random = stream(seed, DOMAIN.ASTEROID_FIELD);
 	const a =
 		MIN_ORBIT_AU + 0.05 + random() * (MAX_ORBIT_AU - MIN_ORBIT_AU - 0.1);
-	if (!isolated(record, contents, a * AU_KM)) return [];
+	if (!debrisOrbitClear(record, contents, a * AU_KM)) return [];
 	const orbit = {
 		radiusKm: a * AU_KM,
 		periodS: orbitalPeriodS(a, contents.star.massSolar),
@@ -106,12 +110,16 @@ export function debrisFields(
 	}));
 }
 
-function separated(nearby: Rock[], anchor: Vec3, radiusKm: number) {
+export function debrisSeparated(
+	nearby: readonly Pick<Rock, "anchor" | "radiusKm">[],
+	anchor: Vec3,
+	radiusKm: number,
+) {
 	for (const other of nearby) {
 		const x = other.anchor.x - anchor.x,
 			y = other.anchor.y - anchor.y,
 			z = other.anchor.z - anchor.z;
-		const gap = other.radiusKm + radiusKm + 2 * driftKm + margin;
+		const gap = debrisSpacingKm(other.radiusKm, radiusKm);
 		if (x * x + y * y + z * z < gap * gap) return false;
 	}
 	return true;
@@ -149,16 +157,28 @@ function makeRock(
 	};
 }
 
-export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
-	const seed = mix(record.seed, plan.slot);
-	const helix = layout(record.seed) === "Helix";
-	const random = stream(seed, DOMAIN.ASTEROID_LOBES);
-	const clusters = Array.from({ length: 8 }, () => ({
+export function debrisCluster(random: () => number) {
+	return {
 		lateral: random() * 19 - 9.5,
 		side: random() < 0.5 ? 1 : -1,
 		distance: 3 + random() * 13,
 		z: random() * width,
-	}));
+	};
+}
+
+export function insideDebrisSector(anchor: Vec3, radiusKm: number) {
+	const reach = radiusKm + driftKm;
+	return (
+		Math.abs(anchor.z) + reach + margin / 2 <= width / 2 &&
+		Math.hypot(anchor.x, anchor.y) >= reach + 1.2
+	);
+}
+
+export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
+	const seed = mix(record.seed, plan.slot);
+	const helix = layout(record.seed) === "Helix";
+	const random = stream(seed, DOMAIN.ASTEROID_LOBES);
+	const clusters = Array.from({ length: 8 }, () => debrisCluster(random));
 	const rocks: Rock[] = [];
 	const buckets = new Map<number, Rock[]>();
 	for (let slot = 0; slot < DEBRIS_ATTEMPTS; slot++) {
@@ -167,8 +187,6 @@ export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
 		const draw = stream(mix(seed, slot), DOMAIN.ASTEROID_ANCHOR);
 		const radiusKm = 0.055 + draw() ** 4 * (maxRadius - 0.055);
 		const z = ((c.z + (draw() - 0.5) * spread + width) % width) - width / 2;
-		const reach = radiusKm + driftKm;
-		if (Math.abs(z) + reach + margin / 2 > width / 2) continue;
 		const d = c.side * (c.distance + (draw() - 0.5) * spread);
 		const v = c.lateral + (draw() - 0.5) * spread;
 		let x = d,
@@ -179,13 +197,13 @@ export function debrisRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
 			x = along * Math.cos(angle) - v * 0.45 * Math.sin(angle);
 			y = along * Math.sin(angle) + v * 0.45 * Math.cos(angle);
 		}
-		if (Math.hypot(x, y) < reach + 1.2) continue;
 		const anchor = v3(x, y, z);
+		if (!insideDebrisSector(anchor, radiusKm)) continue;
 		const key = Math.floor(x / bucketKm);
 		let fits = true;
 		for (let i = key - 1; i <= key + 1; i++) {
 			const nearby = buckets.get(i);
-			if (nearby && !separated(nearby, anchor, radiusKm)) {
+			if (nearby && !debrisSeparated(nearby, anchor, radiusKm)) {
 				fits = false;
 				break;
 			}

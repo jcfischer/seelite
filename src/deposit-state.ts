@@ -122,10 +122,12 @@ function catalog(seed: number, galaxy: number) {
 		systemCount: systems.length,
 		field(key: DepositKey) {
 			const s = Number(key.split(":")[0]);
+			// Stryker disable next-line ConditionalExpression: rebuilding a cached field gives the same deterministic slots and pin
 			if (!fields.has(fieldOf(key))) {
 				const record = systems[s];
 				const plans =
 					seen.get(s) ?? liveFields(record, generateContents(record));
+				// Stryker disable next-line CallExpression: without memoization the same seed and system regenerate identical plans
 				seen.set(s, plans);
 				const plan = plans.find((p) => p.id === key.split(":")[1]);
 				if (plan) {

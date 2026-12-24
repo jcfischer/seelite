@@ -599,3 +599,48 @@ describe("node #769 raider pressure strength and cruise lanes", () => {
 		},
 	);
 });
+
+test("the rare signal and the next uncharted belt site share a sweep without reporting every sector", () => {
+	const world = newWorld(47);
+	const subjects = () =>
+		sweepSources(world, 0, 4)
+			.filter((r) => r.kind === "field")
+			.map((r) => r.id);
+	expect(subjects()).toEqual(["sweep:0:4:field-01", "sweep:0:4:field-02"]);
+	world.galaxies[0].fieldDiscoveries = ["4:field-02"];
+	expect(subjects()).toEqual(["sweep:0:4:field-01", "sweep:0:4:field-03"]);
+	const row = sweepSources(world, 0, 4).find((r) =>
+		r.id.endsWith(":field-03"),
+	)!;
+	expect(parseSweepReadings([row], world, SAVE_SCHEMA_VERSION)).toEqual([row]);
+	expect(() =>
+		parseSweepReadings(
+			[{ ...row, id: "sweep:0:4:field-14" }],
+			world,
+			SAVE_SCHEMA_VERSION,
+		),
+	).toThrow("system sweep");
+	expect(() => parseSweepReadings({}, world, SAVE_SCHEMA_VERSION)).toThrow(
+		"system sweep",
+	);
+});
+
+test("the sweep ledger inspects its first entry only within the nine-regions-per-system budget", () => {
+	const world = newWorld(47);
+	const limit =
+		world.galaxies.length * generateGalaxy(world.seed, 0).systems.length * 9;
+	for (const length of [limit, limit + 1]) {
+		const rows = Array(length).fill(null);
+		let inspected = false;
+		Object.defineProperty(rows, 0, {
+			get() {
+				inspected = true;
+				return null;
+			},
+		});
+		expect(() => parseSweepReadings(rows, world, SAVE_SCHEMA_VERSION)).toThrow(
+			"system sweep",
+		);
+		expect(inspected).toBe(length === limit);
+	}
+});
