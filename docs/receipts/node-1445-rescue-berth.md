@@ -38,3 +38,52 @@ The outfitting hardware run passed **55/55 checks, 1/1 selected gating probes**,
 The supervisor owns Sage review and the reviewed-head smoke gate after creating the PR; this worker is forbidden to open or comment on a PR. Visual approval and approval of the changelog sentence remain with the principal.
 
 Final code-head confirmation (`fe6903e6`): outfitting passed **55/55 checks, 1/1 selected gating probes**, in 127.2 s, peak load 5.0, on ANGLE Metal / Apple M5 Pro. All node-specific controls passed again: fit, transfer, one-tonne gain, repeat refusal, reload, occupied-removal disclosure, disembarkation and empty-berth removal. Logs are `/tmp/berth-probe-final.log` and `/tmp/berth-outfitting-final-output.log`; captures are `/tmp/node-1445-outfitting-final`. The other 138 probes were not run. This receipt-only commit leaves the verified code unchanged.
+
+## Sage round 1 follow-up
+
+All seven findings were accepted (the helper-placement nit was duplicated).
+Onboard transfers now say "Survivor moved to the rescue berth." or "Survivor
+returned to the sealed pod." Docked handovers keep their report message.
+The transfer contract requires a station port for every non-berth step; the
+refusal query still accepts an unavailable port so it can explain why a control
+is unavailable. Both port assertions were removed. Death restoration computes
+its commander once, the Equipment preview computes carried mass once, and the
+removal-label helper follows the imports. The persistent-world spec now defines
+the optional berth field as a commander loadout slot key and states the
+reconciliation obligation for future slot changes.
+
+Default: Say which occupied place the survivor moved to, because an onboard
+transfer does not change a station report.
+
+The new regression uses the production holdings reducer in flight without a
+station port and checks both displayed messages and occupied slots. Before the
+fix, `bun test tests/rescue-berth.test.ts` exited 1 (13 pass, 1 fail):
+
+```text
+Expected: "Survivor moved to the rescue berth."
+Received: "Handover saved. The report records the outcome."
+```
+
+After the fix, the focused rescue, handoff, passage and outfitting run passed
+93 tests / 527 assertions. Typecheck, build, formatting and ESLint passed.
+The required full command ran once in this finish pass: `npm test` passed
+9,848 tests across 587 files, zero failures, in 785.02 s; then
+`MUTATION_CONCURRENCY=4 npm run test:mutation:changed` passed 15 files with
+221 variants, zero survivors, in 701.67 s. The reports contain 219 killed and
+the two previously documented ignored variants. Logs are
+`/tmp/node-1445-red.log`, `/tmp/node-1445-review-focused.log`,
+`/tmp/node-1445-review-full.log`, `/tmp/node-1445-review-mutation.log`,
+`/tmp/node-1445-review-build.log`, `/tmp/node-1445-review-format.log` and
+`/tmp/node-1445-review-lint.log`.
+
+Selection was inspected before the probe and again at code commit
+`14f03e9e`; the full selector selects 139 because the branch adds a shared
+probe fixture. Following the worker's bounded-probe instruction,
+`npm run probe:one -- outfitting` passed 1/1 selected gating probes in
+180.2 s on ANGLE Metal / Apple M5 Pro (peak load 7.5); the other 138 were not
+run. It uses the seed-47/system-2 saved-station fixture described above,
+including purchase, transfer, occupied removal, reload and disembarkation.
+The first sandboxed invocation could not read the process table; the host-access
+rerun passed. Logs: `/tmp/node-1445-review-probe.log` and
+`/tmp/node-1445-review-selection.log`. The supervisor still owns the final
+reviewed-head smoke gate and the principal retains the visual judgement.
