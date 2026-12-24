@@ -65,10 +65,19 @@ which the principal approved with this spec.
 *call* is someone else asking for one, and the pilot may answer or ignore it. A
 *transmission* is a line that expects no answer.
 
-**T2. Who can be hailed.** Any selected ship or station within 10,000 km. That is
-the range at which clearance already works and at which traffic appears as a
-contact (`TRAFFIC_MATERIALIZE_KM`). It has its own constant, because the reasons
-differ.
+**T2. Who can be hailed.** Any selected ship or station within 1,000,000 km. The
+principal raised this from 10,000 km on 2026-12-24 (#1575): a radio that carries
+no farther than a docking request is not believable, and a million kilometres is
+3.3 light seconds one way, a delay that no player would notice missing. The game
+does not simulate the delay.
+
+- A station can be hailed over the whole range. Clearance still works only inside
+  `VICINITY_KM`, 10,000 km. Farther out, `Request docking` is answered with a line
+  that says so, and no clearance starts.
+- A ship can be hailed only while it is a contact, because only then can the pilot
+  select it. Contacts appear at 10,000 km and leave at 12,000 km
+  (`TRAFFIC_MATERIALIZE_KM`, `TRAFFIC_DEMATERIALIZE_KM`), and that has not changed.
+- Cruise does not close the radio.
 
 **T3. A hail always gets an answer in words.** The table is read from the top, and
 the first row that applies wins.
@@ -77,14 +86,15 @@ the first row that applies wins.
 | --- | --- |
 | Nothing selected | `Select a ship or station to hail.` |
 | Not crewed: a body, a rock, a canister, a wreck, a relay | `No one aboard to answer.` |
-| Farther than 10,000 km | `Out of radio range. Close to 10,000 km.` |
+| Farther than 1,000,000 km | `Out of radio range. Close to 1 million km.` |
 | The pilot is docked, or in a dock traversal, a launch or witchspace | `Radio is closed until you are in flight.` |
 | Someone the pilot is shooting at, or was charged for attacking in this incident | A refusal in that speaker's words |
 | Someone in a fight, or inside a station's transit lane | A refusal that gives the reason |
 | Anyone else | The conversation opens |
 
 The first four lines come from the ship, not from a person. They use the prompt
-line and leave no conversation behind. A refusal is spoken by the other party and
+line and leave no conversation behind. Such a line leaves when it has been read,
+when a call arrives, when a hail opens or when the pilot selects something else. A refusal is spoken by the other party and
 is kept in that party's conversation. A hostile station still answers, because
 the pilot needs to hear why it is closed to them.
 
@@ -93,11 +103,12 @@ calling, what they do, how far away they are and how long they will wait. The ti
 runs wherever the pilot is looking, in chase view as well. If the pilot ignores
 the call or the time runs out, it is recorded as missed. A missed call costs
 nothing: no trust, no legal heat and no lost job. The pilot can hail the caller
-back while they are in range.
+back while T2 allows it.
 
-**T5. A call can arrive from outside hailing range.** A distress call carries
-`DISTRESS_RANGE_KM`, as the struck carrier's transmission does today. If the
-caller is not a contact, the screen says `beyond scanner range` in place of a
+**T5. A call can arrive from someone the pilot cannot hail.** A distress call
+carries `DISTRESS_RANGE_KM`, 60,000 km, as the struck carrier's transmission does
+today. That is inside radio range since 2026-12-24, but a ship that far away is not a
+contact, so the pilot cannot select it and cannot call it back. If the caller is not a contact, the screen says `beyond scanner range` in place of a
 distance. The name is what the caller says it is. A call never creates a contact,
 a scan record or a knowledge row, and it never names an attacker that the caller
 has not identified.
@@ -118,13 +129,15 @@ effect is applied.
 | The pilot answers another call | The speaker's own goodbye |
 | A raider's demand arrives | `Call ended.` |
 | The speaker ends it | The speaker's own last line |
-| Distance passes 12,000 km, or the call's own reach if that is longer | `Signal lost.` |
+| Distance passes 1,200,000 km, or the call's own reach if that is longer | `Signal lost.` |
+| A ship the pilot is talking to stops being a contact, at 12,000 km | `Signal lost.` |
 | The speaker is destroyed | `The signal stopped.` |
 | The pilot docks, jumps or ejects | `Call ended.` |
 | The pilot fires on the speaker | `<name> has cut the call.` |
 
-The 2,000 km between opening and losing a call stops it from dropping and
-returning at the edge. Traffic contacts use the same pair of distances.
+The 200,000 km between opening and losing a call stops it from dropping and
+returning at the edge. For ships the 2,000 km between gaining and losing a contact
+do the same.
 
 ## 3. What can be said
 
@@ -637,9 +650,10 @@ rest as recommended, all on 2026-12-24.
   list is showing. Recommended, because `A` does nothing in open flight today.
 - **D3. Mouse.** The middle button talks, and the wheel walks. Recommended, because
   the left button fires.
-- **D4. Reach and patience.** Hails work to 10,000 km, and a caller waits 45
-  seconds. Recommended: the first matches docking requests, and the second is the
-  mock-up's figure.
+- **D4. Reach and patience.** Hails work to 1,000,000 km, and a caller waits 45
+  seconds. The first was 10,000 km, to match docking requests, until the principal
+  raised it on 2026-12-24 because the longer reach is believable and its delay of 3.3
+  seconds would not be missed. The second is the mock-up's figure.
 - **D5. Names.** Ordinary pilots go by their ship's name and trade. Recommended,
   because a personal name would have to be invented for every ship and would then be
   forgotten.
@@ -673,8 +687,8 @@ too many. It is judged in flight under #1575.
 They live together in the conversation module. The names are proposals.
 
 ```ts
-HAIL_RANGE_KM = 10_000;
-CALL_LOST_KM = 12_000;
+HAIL_RANGE_KM = 1_000_000;
+CALL_LOST_KM = 1_200_000;
 CALL_WAIT_S = 45;
 CALLS_WAITING = 3;
 REPLIES_SHOWN = 5;

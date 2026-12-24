@@ -13783,6 +13783,7 @@ class Game {
 		missileIncoming: () =>
 			this.missileCombat.missiles.some((m) => m.targetId === "player"),
 		who: (partyId) => this.commsPresence(partyId),
+		targetId: () => this.targetId,
 		target: () => this.hailTarget(this.targetId),
 		facts: () => NOTHING_KNOWN,
 		requestDocking: (key) => this.dockingAnswer(key),

@@ -3,9 +3,9 @@ import { targetAgeLabel } from "./display-contact";
 import { seededRand } from "./rng";
 
 /** How far a hail carries, km. `docs/specs/communications.md` T2; the values below are its §13. */
-export const HAIL_RANGE_KM = 10_000;
+export const HAIL_RANGE_KM = 1_000_000;
 /** Beyond this an open conversation is lost, km (T7). */
-export const CALL_LOST_KM = 12_000;
+export const CALL_LOST_KM = 1_200_000;
 /** How long a caller waits, game seconds (T4). */
 export const CALL_WAIT_S = 45;
 /** How many calls wait at once (T6). */
@@ -481,7 +481,7 @@ export function hail(
 	if (target.distanceKm > HAIL_RANGE_KM)
 		return only(
 			shipAnswer(
-				`Out of radio range. Close to ${HAIL_RANGE_KM.toLocaleString("en-US")} km.`,
+				`Out of radio range. Close to ${HAIL_RANGE_KM / 1e6} million km.`,
 			),
 		);
 	if (!inFlight)

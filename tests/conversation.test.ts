@@ -123,14 +123,17 @@ describe("hailing (T2, T3)", () => {
 		expect(r.ended).toBeNull();
 	});
 
-	test("out of range beats a closed radio, and 10,000 km is still in range", () => {
-		const far = answer(target(speaker("a"), { distanceKm: 10_000.1 }), false);
+	test("out of range beats a closed radio, and a million km is still in range", () => {
+		const far = answer(
+			target(speaker("a"), { distanceKm: 1_000_000.1 }),
+			false,
+		);
 		expect(far.answer).toEqual({
 			kind: "ship",
-			text: "Out of radio range. Close to 10,000 km.",
+			text: "Out of radio range. Close to 1 million km.",
 		});
 		expect(far.ended).toBeNull();
-		const edge = answer(target(speaker("a"), { distanceKm: 10_000 }));
+		const edge = answer(target(speaker("a"), { distanceKm: 1_000_000 }));
 		expect(edge.answer).toEqual({ kind: "open" });
 	});
 
@@ -794,7 +797,7 @@ describe("how a conversation ends (T7)", () => {
 	});
 
 	test.each<[string, Partial<World>, talk.EndReason, string]>([
-		["passes 12,000 km", at(12_000.1), "out-of-range", "Signal lost."],
+		["passes 1,200,000 km", at(1_200_000.1), "out-of-range", "Signal lost."],
 		[
 			"is no longer there",
 			{ who: () => "gone" },
@@ -827,21 +830,24 @@ describe("how a conversation ends (T7)", () => {
 
 	test("the end is noticed while a warning holds the conversation", () => {
 		const warning = { sounded: true, missile: false };
-		const r = talk.step(open(comms(rows)), world({ warning, ...at(13_000) }));
+		const r = talk.step(
+			open(comms(rows)),
+			world({ warning, ...at(1_300_000) }),
+		);
 		expect(r.ended?.reason).toBe("out-of-range");
 	});
 
-	test("it lasts to 12,000 km, or to the call's own reach", () => {
+	test("it lasts to 1,200,000 km, or to the call's own reach", () => {
 		const c = open(comms(rows));
-		expect(talk.step(c, world(at(12_000))).ended).toBeNull();
+		expect(talk.step(c, world(at(1_200_000))).ended).toBeNull();
 		const distress = talk.ring(
 			comms(rows),
-			{ speaker: speaker("a"), reachKm: 50_000 },
+			{ speaker: speaker("a"), reachKm: 5_000_000 },
 			world(),
 		);
 		const far = talk.answer(distress.comms, "a").comms;
-		expect(talk.step(far, world(at(50_000))).ended).toBeNull();
-		expect(talk.step(far, world(at(50_001))).ended?.reason).toBe(
+		expect(talk.step(far, world(at(5_000_000))).ended).toBeNull();
+		expect(talk.step(far, world(at(5_000_001))).ended?.reason).toBe(
 			"out-of-range",
 		);
 	});

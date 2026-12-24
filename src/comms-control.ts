@@ -45,6 +45,7 @@ export interface CommsHost {
 	onScreen(): boolean;
 	missileIncoming(): boolean;
 	who(partyId: string): Presence;
+	targetId(): string | null;
 	target(): HailTarget | null;
 	facts(party: Party): SpeakerFacts;
 	requestDocking(stationId: string): string;
@@ -91,6 +92,12 @@ interface Row {
 	readonly pick: () => Turn;
 }
 
+interface ShipNote {
+	readonly text: string;
+	readonly targetId: string | null;
+	readonly leftS: number;
+}
+
 const passing = (party: Party, line: Line): Passing => ({
 	party,
 	line,
@@ -109,7 +116,7 @@ export class CommsControl {
 	private last: Passing | null = null;
 	private station: Passing | null = null;
 	private warned = false;
-	private note: { text: string; leftS: number } | null = null;
+	private note: ShipNote | null = null;
 
 	constructor(
 		private readonly host: CommsHost,
@@ -139,7 +146,7 @@ export class CommsControl {
 		this.warned = false;
 		if (this.note)
 			this.note =
-				this.note.leftS > readS
+				this.note.leftS > readS && this.note.targetId === this.host.targetId()
 					? { ...this.note, leftS: this.note.leftS - readS }
 					: null;
 		if (!this.flying()) {
@@ -161,6 +168,7 @@ export class CommsControl {
 		const { comms, rang } = ring(this.comms, caller, this.world(0));
 		this.comms = comms;
 		if (!rang) return false;
+		this.note = null;
 		if (!comms.talk && comms.calls.length === 1) this.marked = null;
 		this.host.tone();
 		return true;
@@ -304,7 +312,8 @@ export class CommsControl {
 		this.absorb(turn);
 		if (turn.answer.kind !== "ship") return;
 		const { text } = turn.answer;
-		this.note = { text, leftS: lineReadS(text) };
+		const targetId = this.host.targetId();
+		this.note = { text, targetId, leftS: lineReadS(text) };
 		this.host.shipSays(text);
 	}
 

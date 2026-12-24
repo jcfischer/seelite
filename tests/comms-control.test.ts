@@ -51,6 +51,7 @@ let fitted: boolean;
 let onScreen: boolean;
 let missile: boolean;
 let selected: HailTarget | null;
+let selectedId: string | null;
 let where: Record<string, Presence>;
 let said: string[];
 let tones: number;
@@ -64,6 +65,7 @@ const host: CommsHost = {
 	onScreen: () => onScreen,
 	missileIncoming: () => missile,
 	who: (id) => where[id] ?? near,
+	targetId: () => selectedId,
 	target: () => selected,
 	facts: () => ({ own: {}, record: {}, reports: [], found: new Set() }),
 	requestDocking: (id) => {
@@ -103,6 +105,7 @@ beforeEach(() => {
 	onScreen = true;
 	missile = false;
 	selected = null;
+	selectedId = null;
 	where = {};
 	said = [];
 	tones = 0;
@@ -718,5 +721,49 @@ describe("talk leaves what it may not answer", () => {
 		expect(radio.radio.talk).toBeNull();
 		onScreen = true;
 		expect(radio.screen()?.state).toBe("station");
+	});
+});
+
+describe("the ship's own answer", () => {
+	const far = "Out of radio range. Close to 1 million km.";
+
+	beforeEach(() => {
+		selected = target(RAANAR, { distanceKm: 1_000_001 });
+		selectedId = "raanar";
+		radio.talk();
+		expect(radio.shipNote).toBe(far);
+	});
+
+	test("leaves by itself when it has been read", () => {
+		run(lineReadS(far) - 0.1, 0.1);
+		expect(radio.shipNote).toBe(far);
+		run(0.3, 0.1);
+		expect(radio.shipNote).toBeNull();
+	});
+
+	test("leaves when somebody calls", () => {
+		calls(OTHER);
+		expect(radio.shipNote).toBeNull();
+	});
+
+	test("stays when a call cannot ring", () => {
+		where.other = "gone";
+		expect(calls(OTHER)).toBe(false);
+		expect(radio.shipNote).toBe(far);
+	});
+
+	test("leaves when the pilot selects something else", () => {
+		run(0.1, 0.1);
+		expect(radio.shipNote).toBe(far);
+		selectedId = "other";
+		run(0.1, 0.1);
+		expect(radio.shipNote).toBeNull();
+	});
+
+	test("leaves when the pilot is close enough and hails again", () => {
+		selected = target(RAANAR);
+		radio.talk();
+		expect(radio.shipNote).toBeNull();
+		expect(radio.screen()?.state).toBe("talk");
 	});
 });

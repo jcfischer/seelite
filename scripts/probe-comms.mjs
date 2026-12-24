@@ -304,8 +304,9 @@ try {
 		JSON.stringify({ before: unhailed.target, after: gone.target }),
 	);
 
-	const everyone = await page.evaluate(() => {
+	const everyone = await page.evaluate(async () => {
 		const g = window.__seelite;
+		const { HAIL_RANGE_KM } = await import("/src/conversation.ts");
 		const hail = (id, km) => {
 			g.comms.leaveFlight();
 			window.__comms.beside(id, km);
@@ -326,7 +327,7 @@ try {
 		const busy = hail(first, 6);
 		if (fought) g.trafficEngagements.set(first, fought);
 		else g.trafficEngagements.delete(first);
-		const far = hail(first, 20_000);
+		const far = hail(first, HAIL_RANGE_KM + 1);
 		window.__comms.beside(first, 6);
 		g.comms.leaveFlight();
 		return { ships, struck, busy, far };
@@ -358,10 +359,12 @@ try {
 	};
 	const call = await ringFor();
 	check(
-		"a call names the caller, the distance and the wait",
+		"a call names the caller, the distance and the wait, and clears the ship's last refusal",
 		call.rang &&
 			call.state === "call" &&
 			call.name === ship.name &&
+			call.note === null &&
+			everyone.far.note !== null &&
 			/^[\d.]+ km$/.test(call.far) &&
 			/^is calling · waits \d+ s$/.test(call.line) &&
 			call.rows.length === 2,
@@ -498,7 +501,7 @@ try {
 				partyId: "nobody",
 				name: "ARTEQUGE",
 				does: "approach control",
-				distance: 12,
+				distance: 987_654.3,
 				waitS: null,
 				line: { by: "speaker", text: line },
 				rows: says.map((say, i) => ({
@@ -535,6 +538,10 @@ try {
 					...parts.map((e) => parseFloat(getComputedStyle(e).fontSize)),
 				),
 				berth: set.querySelector(".berth")?.textContent ?? null,
+				gap:
+					set.querySelector(".far").offsetLeft -
+					set.querySelector(".name").offsetLeft -
+					set.querySelector(".name").offsetWidth,
 				count: set.querySelector(".at").textContent,
 			};
 		};
@@ -548,7 +555,7 @@ try {
 		return { seen, line: line.length, says: says[0].length, ROWS_SHOWN };
 	});
 	check(
-		"ninety characters, a berth and three of six replies fit, also without Arial Narrow",
+		"ninety characters, a berth, 987654.3 km and three of six replies fit, also without Arial Narrow",
 		longest.line === 90 &&
 			longest.says === 40 &&
 			longest.seen.every(
@@ -560,7 +567,8 @@ try {
 					s.rowLines.every((lines) => lines === 1) &&
 					s.hintLines === 1 &&
 					s.berth?.startsWith("Berth ") &&
-					s.smallest >= 17,
+					s.smallest >= 17 &&
+					s.gap >= 8,
 			) &&
 			longest.seen[0].count === "1/6" &&
 			longest.seen[1].count === "6/6" &&
@@ -836,6 +844,169 @@ try {
 			JSON.stringify(struck.tones) === '[["message","hail"]]' &&
 			struck.block === null,
 		JSON.stringify(struck),
+	);
+
+	const lostAt = await page.evaluate(async (stationId) => {
+		const g = window.__seelite;
+		const { TRAFFIC_DEMATERIALIZE_KM } = await import(
+			"/src/station-traffic.ts"
+		);
+		window.__comms.beside(stationId, 6);
+		for (let i = 0; i < 4000 && !window.__comms.talker(); i++) {
+			g.step(g.units.MAX_DT);
+			if (i % 50 === 0) g.render(g.units.MAX_DT);
+		}
+		const id = window.__comms.talker();
+		const at = async (km) => {
+			window.__comms.beside(id, km);
+			g.render(g.units.MAX_DT);
+			g.step(g.units.MAX_DT);
+			await window.__frames(4);
+			const screen = g.comms.screen();
+			return {
+				state: screen?.state ?? null,
+				line: screen?.line?.text ?? null,
+				contact: g.trafficContacts.has(id),
+			};
+		};
+		g.comms.leaveFlight();
+		await at(6);
+		g.command("comms.talk");
+		return {
+			near: await at(TRAFFIC_DEMATERIALIZE_KM - 100),
+			gone: await at(TRAFFIC_DEMATERIALIZE_KM + 100),
+		};
+	}, station.id);
+	check(
+		"a ship that stops being a contact ends the talk with Signal lost",
+		lostAt.near.state === "talk" &&
+			lostAt.near.contact &&
+			!lostAt.gone.contact &&
+			lostAt.gone.state === "ended" &&
+			lostAt.gone.line === "Signal lost.",
+		JSON.stringify(lostAt),
+	);
+
+	const goFar = (km) =>
+		page.evaluate(
+			({ id, km }) => {
+				const g = window.__seelite;
+				g.comms.leaveFlight();
+				g.dockingStates.delete(id);
+				g.leg.throttle = 0;
+				window.__comms.beside(id, km);
+			},
+			{ id: station.id, km },
+		);
+	const { HAIL, LOST, TOO_FAR } = await page.evaluate(async () => {
+		const talk = await import("/src/conversation.ts");
+		const lines = await import("/src/pilot-lines.ts");
+		return {
+			HAIL: talk.HAIL_RANGE_KM,
+			LOST: talk.CALL_LOST_KM,
+			TOO_FAR: lines.TOO_FAR_TO_DOCK,
+		};
+	});
+	for (const lens of ["normal", "wide"]) {
+		await page.evaluate(
+			(fov) => window.__seelite.settings.set("cockpitFov", fov),
+			lens,
+		);
+		await goFar(987_654);
+		await frames();
+		const opened = await talkTo();
+		const dockingBefore = await page.evaluate(
+			(id) => JSON.stringify(window.__seelite.dockingStateOf(id)),
+			station.id,
+		);
+		await press("o");
+		const told = await read();
+		const dockingAfter = await page.evaluate(
+			(id) => JSON.stringify(window.__seelite.dockingStateOf(id)),
+			station.id,
+		);
+		check(
+			`${lens} lens: a station a million km away answers, and refuses docking without starting a clearance`,
+			opened.state === "talk" &&
+				/^98\d{4}\.\d km$/.test(opened.far) &&
+				opened.marked === "Request docking" &&
+				told.line === TOO_FAR &&
+				told.berth === null &&
+				told.clearance === "none" &&
+				dockingAfter === dockingBefore,
+			JSON.stringify({ opened, told, dockingBefore, dockingAfter }),
+		);
+		await shot(`far-station-${lens}`);
+		await closeAll();
+	}
+	await page.evaluate(() =>
+		window.__seelite.settings.set("cockpitFov", "normal"),
+	);
+
+	await goFar(HAIL + 1000);
+	await press("o");
+	const refused = await read();
+	const clockAt = Date.now();
+	const quiet = await until((r) => r.note === null, 600);
+	check(
+		"past a million km the ship says so, and the line leaves by itself",
+		/Close to 1 million km\.$/.test(refused.note ?? "") &&
+			refused.talking === null &&
+			quiet.note === null,
+		JSON.stringify({ refused, waitedMs: Date.now() - clockAt }),
+	);
+	await press("o");
+	const again = await read();
+	await page.evaluate(() => {
+		window.__seelite.targetId = null;
+	});
+	await frames(3);
+	const reselected = await read();
+	check(
+		"and it leaves when the pilot selects something else",
+		again.note !== null &&
+			reselected.note === null &&
+			reselected.gameTime - again.gameTime < 2,
+		JSON.stringify({ again, reselected }),
+	);
+
+	await goFar(HAIL - 10_000);
+	await page.evaluate(() => window.__seelite.engageCruise());
+	await page.waitForFunction(() => window.__seelite.regime === "cruise", null, {
+		timeout: 60_000,
+	});
+	await press("o");
+	const inCruise = await read();
+	const regime = await page.evaluate(() => window.__seelite.regime);
+	check(
+		"a station can be hailed in cruise",
+		regime === "cruise" &&
+			inCruise.talking === station.name &&
+			inCruise.state === "talk",
+		JSON.stringify({ regime, inCruise }),
+	);
+	await page.evaluate(() => window.__seelite.dropOut("probe"));
+	await goFar(HAIL - 10_000);
+	await press("o");
+	const edge = await page.evaluate(
+		async ({ id, limit }) => {
+			const g = window.__seelite;
+			const at = async (km) => {
+				window.__comms.beside(id, km);
+				await window.__frames(4);
+				return g.comms.screen()?.line?.text ?? null;
+			};
+			return {
+				inside: await at(limit - 1000),
+				outside: await at(limit + 1000),
+			};
+		},
+		{ id: station.id, limit: LOST },
+	);
+	check(
+		"an open talk outlasts the hailing range and is lost past its own limit",
+		edge.inside !== "Signal lost." && edge.outside === "Signal lost.",
+		JSON.stringify(edge),
 	);
 } finally {
 	await browser.close();
