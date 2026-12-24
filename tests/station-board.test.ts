@@ -291,16 +291,16 @@ describe("a pursuit's step on the Board", () => {
 
 	test("is bound again when a second pursuit's lead points here", () => {
 		const { read } = visit(dock);
-		const first = read();
 		const second = "second-opening";
 		const { [PURSUIT]: arc } = dock.requests.arcsById;
 		const { [PURSUIT]: opening } = dock.requests.byId;
+		const requests = {
+			...dock.requests,
+			byId: { [PURSUIT]: opening, [second]: opening },
+		};
+		const first = read({ requests });
 		const both = read({
-			requests: {
-				...dock.requests,
-				arcsById: { [PURSUIT]: arc, [second]: arc },
-				byId: { [PURSUIT]: opening, [second]: opening },
-			},
+			requests: { ...requests, arcsById: { [PURSUIT]: arc, [second]: arc } },
 		});
 		expect(step(both.offers, both.questionByOfferId)).not.toBe(
 			step(first.offers, first.questionByOfferId),
