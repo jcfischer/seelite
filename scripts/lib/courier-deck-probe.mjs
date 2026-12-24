@@ -6,17 +6,11 @@ import { bootBudgetMs } from "../probe-guard.mjs";
  * (https://github.com/jcfischer/seelite/issues/1547).
  */
 export async function courierDeckDrawn(page) {
-	await page.waitForFunction(
-		() => {
-			const g = window.__seelite;
-			return (
-				!!g.mfd?.dashboard.mesh.visible &&
-				!document.getElementById("mfd-frame")?.hidden
-			);
-		},
-		null,
-		{ timeout: bootBudgetMs(page) },
-	);
+	if (!(await page.evaluate(() => !!window.__deckStatus)))
+		await installDeckStatusProbe(page);
+	await page.waitForFunction(() => window.__deckStatus.drawn(), null, {
+		timeout: bootBudgetMs(page),
+	});
 }
 
 /**
