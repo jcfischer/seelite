@@ -197,3 +197,26 @@ for (const [name, run] of Object.entries(SCENARIOS))
 	test(`${name} reads as recorded: the ordinary offers from before the Board left Game (node #1620), the pursuit steps since node #1629`, async () => {
 		expect(await run()).toEqual(pinned[name]);
 	});
+
+test("a docking posts the step it announces when only the clock moved since the last one (node #1629)", async () => {
+	const dock = pursuitDock(11);
+	const game = await dockedGame(dock);
+	const posted = () => {
+		const { offers, arcOffers } = game.requestsView();
+		return offers
+			.filter((o: JobOffer) => arcOffers[o.id])
+			.map((o: JobOffer) => o.title);
+	};
+	expect(posted()).toEqual(["Supply order"]);
+	game.dock = { phase: "flying", stationId: null };
+	game.world.gameTime += 3_600;
+	const arrival = await liveGame("bankLadders", { ...game });
+	arrival.bankLadders(stationKeyAt(dock), dock.station.id);
+	const { holdings, signals } = game.outcome;
+	game.requests = holdings.requests;
+	game.dock = { phase: "docked", stationId: dock.station.id };
+	expect(signals.message).toContain(
+		"Urgent delivery is on this station's Board",
+	);
+	expect(posted()).toEqual(["Urgent delivery"]);
+});
