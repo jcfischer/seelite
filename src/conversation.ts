@@ -128,6 +128,12 @@ export interface TopicBook {
 const OPERAND = /\{(\w+)\}/g;
 const literalLength = (line: string) => line.replace(OPERAND, "").length;
 
+const rowTexts = (row: TopicRow) => [
+	row.say,
+	...row.answer,
+	...(row.again ?? []),
+];
+
 function rowFault(row: TopicRow, ids: ReadonlySet<string>): string | null {
 	const lines = [...row.answer, ...(row.again ?? [])];
 	if (literalLength(row.say) > SAY_MAX) return `say is over ${SAY_MAX}`;
@@ -137,11 +143,7 @@ function rowFault(row: TopicRow, ids: ReadonlySet<string>): string | null {
 		return "nothing would be said";
 	if (row.about !== undefined && !row.say.startsWith(ASK_ABOUT))
 		return `say must start with ${ASK_ABOUT}`;
-	if (
-		[row.say, ...lines].some(
-			(l) => l.includes("{source}") !== l.includes("{age}"),
-		)
-	)
+	if (rowTexts(row).some((l) => l.includes("{source}") !== l.includes("{age}")))
 		return "news needs both {source} and {age}";
 	const unknown = row.unlocks?.find((id) => !ids.has(id));
 	return unknown === undefined ? null : `unlocks unknown topic ${unknown}`;
@@ -639,8 +641,7 @@ interface Offer {
 }
 
 const isNews = (line: string) => line.includes("{source}");
-const tellsNews = (row: TopicRow) =>
-	[row.say, ...row.answer, ...(row.again ?? [])].some(isNews);
+const tellsNews = (row: TopicRow) => rowTexts(row).some(isNews);
 
 function offerOf(
 	row: TopicRow,
@@ -658,7 +659,7 @@ function offerOf(
 	const usable = facts.reports.filter(
 		(r) => row.about === undefined || r.about === row.about,
 	);
-	const [bound] = (tellsNews(row) ? usable : [null]).flatMap(bind);
+	const [bound] = [...(tellsNews(row) ? usable : []), null].flatMap(bind);
 	if (!bound) return null;
 	const { news, say, full, report } = bound;
 	const offer = { row, say: say.text, facts: full.facts, report };

@@ -503,6 +503,16 @@ describe("what a speaker knows (T14 to T18)", () => {
 		expect(said.effect?.report).toBeNull();
 	});
 
+	test("a plain first answer needs no report, though its second is news", () => {
+		const later = row("later", { again: ["TEST {source}, {age} ago"] });
+		const c = open(comms([later]));
+		expect(topics(c)).toEqual(["later"]);
+		const asked = listen(talk.choose(c, "later", facts()).comms);
+		const back = open(talk.hangUp(asked).comms);
+		expect(topics(back)).toEqual([]);
+		expect(topics(back, facts({ reports: [report] }))).toEqual(["later"]);
+	});
+
 	test("a report's words cannot be said without its source and age", () => {
 		const bare = row("bare", { answer: ["TEST {good}"] });
 		const c = open(comms([bare]));
