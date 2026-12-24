@@ -1,12 +1,11 @@
-import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
+import { flyFreighter, freighterManifest } from "./freighter-voyages";
+import { generateGalaxy } from "./galaxy";
+import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
 import {
 	INCIDENT_INTERVENTION_S,
 	settledByExpiry,
 	wreckDueS,
 } from "./incident-time";
-import { parseIncidentMemory, type IncidentMemory } from "./incident-memory";
-import { flyFreighter, freighterManifest } from "./freighter-voyages";
-import { generateGalaxy } from "./galaxy";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import {
 	lossPoint,
@@ -14,6 +13,7 @@ import {
 	type MissingShipment,
 	missingShipmentCargo,
 } from "./missing-shipment";
+import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
 
@@ -58,7 +58,7 @@ export interface MissingShipmentRow {
 	observations: ShipmentObservation[];
 	identifiedAtS?: number;
 	items: {
-		pod: { name: string; sealed: true; state: RecoveryState };
+		pod: { name: string; sealed: true; berth?: string; state: RecoveryState };
 		cargo: { tonnes: 1; state: RecoveryState };
 		recorder: { partial: true; state: RecoveryState };
 	};
@@ -109,7 +109,7 @@ function parseLossPosition(
 }
 
 const ITEM_FIELDS = {
-	pod: ["state", "name", "sealed"],
+	pod: ["state", "name", "sealed", "berth"],
 	cargo: ["state", "tonnes"],
 	recorder: ["state", "partial"],
 };
@@ -360,6 +360,11 @@ export function parseMissingShipment(
 		items.recorder.partial !== true
 	)
 		return fail();
+	if (
+		items.pod.berth !== undefined &&
+		(!named(items.pod.berth) || items.pod.state !== "held")
+	)
+		return fail();
 	if (r.claim !== undefined) {
 		const { rewardCr } = object(r.claim, ["rewardCr"]);
 		if (!(Number.isFinite(rewardCr) && rewardCr > 0)) return fail();
@@ -408,6 +413,9 @@ export function restoreMissingShipmentCustody(
 					if (items[key].state === "handed-over") continue;
 					items[key].state = saved ? saved.items[key].state : "wreck";
 				}
+				delete items.pod.berth;
+				if (items.pod.state === "held")
+					items.pod.berth = saved!.items.pod.berth;
 				return settledByExpiry({ ...row, items });
 			});
 			return { ...env, missingShipments };

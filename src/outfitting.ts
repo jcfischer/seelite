@@ -1,33 +1,33 @@
 /** The cockpit's view of the same atomic transactions that commit a purchase. */
 import { HULL_SPECS } from "./hull";
+import { fittedDps, killCredit } from "./kill-credit";
+import { TOP_RUNGS } from "./ladder";
 import {
 	type FittedModule,
-	moduleFits,
-	moduleRow,
-	makeModule,
 	fittedCapacity,
 	fittingSaleValue,
 	LEGACY_MODULES,
+	makeModule,
+	moduleFits,
+	moduleRow,
 } from "./loadout";
-import { moduleStock, moduleKey, moduleLocked } from "./module-stock";
-import { TOP_RUNGS } from "./ladder";
-import { flightPerformance } from "./sim";
-import { fittedDps, killCredit } from "./kill-credit";
-import {
-	type ConsoleInput,
-	type CommanderState,
-	type StationAction,
-	transactAtStation,
-	recoveredModule,
-	recoveredLocked,
-	commanderHold,
-	flownMassT,
-	commanderJumpRangeLy,
-	commanderFuelCapacityLy,
-} from "./station-commerce";
-import type { ModuleKind } from "./module-catalog";
 import { marketEpoch } from "./market";
 import { fittedEcm } from "./missiles";
+import type { ModuleKind } from "./module-catalog";
+import { moduleKey, moduleLocked, moduleStock } from "./module-stock";
+import { flightPerformance } from "./sim";
+import {
+	type CommanderState,
+	type ConsoleInput,
+	commanderFuelCapacityLy,
+	commanderHold,
+	commanderJumpRangeLy,
+	flownMassT,
+	recoveredLocked,
+	recoveredModule,
+	type StationAction,
+	transactAtStation,
+} from "./station-commerce";
 
 export const MODULE_LABELS: Record<ModuleKind, string> = {
 	"pulse-laser": "Pulse laser",
@@ -41,6 +41,7 @@ export const MODULE_LABELS: Record<ModuleKind, string> = {
 	"escape-pod": "Escape pod",
 	"shield-booster": "Shield booster",
 	"fuel-scoop": "Fuel scoop",
+	"rescue-berth": "Rescue berth",
 	"cargo-scoop": "Cargo scoop",
 	"long-range-scanner": "Long-range scanner",
 	"extra-energy-unit": "Extra energy unit",
@@ -99,6 +100,9 @@ export function fitReadout(commander: CommanderState, entrustedT: number) {
 		podCargoPct: capacity.podCargoShare * 100,
 		podCapsuleT: capacity.podCapsuleT,
 		podCarriedModules: capacity.podCarriedModules,
+		rescueSeats: Object.values(commander.loadout).filter(
+			(m) => m.module === "rescue-berth",
+		).length,
 		credit: killCredit(ship, "raider"),
 	};
 }
@@ -116,6 +120,7 @@ const FIT_DELTA_ROWS: readonly {
 	always?: true;
 	noneAtZero?: true;
 }[] = [
+	{ key: "rescueSeats", label: "RESCUE BERTHS", unit: "person", digits: 0 },
 	{ key: "accel", label: "ACCEL", unit: "km/s²", digits: 3, always: true },
 	{ key: "integrity", label: "HULL", unit: "pts", digits: 1 },
 	{ key: "shieldPool", label: "SHIELD", unit: "pts / pool", digits: 1 },
@@ -276,6 +281,7 @@ export function outfittingScreen(
 				action,
 			})
 		: null;
+	const carriedT = input.entrustedT + (input.occupiedRescueBerths?.length ?? 0);
 	return {
 		epoch: marketEpoch(input.station.phaseMin, input.gameTimeMin),
 		slot,
@@ -292,9 +298,9 @@ export function outfittingScreen(
 		candidate: candidate ?? null,
 		action,
 		offer,
-		before: fitReadout(input.commander, input.entrustedT),
+		before: fitReadout(input.commander, carriedT),
 		after: hypothetical?.accepted
-			? fitReadout(hypothetical.commander, input.entrustedT)
+			? fitReadout(hypothetical.commander, carriedT)
 			: null,
 		moved:
 			candidate && input.commander.loadout[slot]
