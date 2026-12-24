@@ -91,9 +91,13 @@ describe("the count", () => {
 		).map((c) => c.jumpsLeft);
 		expect(new Set(drawn)).toEqual(new Set([5, 6, 7, 8, 9]));
 		expect([SHIPMENT_JUMPS_MIN, SHIPMENT_JUMPS_MAX]).toEqual([5, 9]);
-		expect(drawShipmentCadence(SEED + 1, 0, 1)).toEqual(
-			drawShipmentCadence(SEED + 1, 0, 1),
-		);
+		const sequence = (seed: number, galaxy: number) =>
+			Array.from(
+				{ length: 60 },
+				(_, i) => drawShipmentCadence(seed, galaxy, i + 1).jumpsLeft,
+			);
+		expect(sequence(SEED + 1, 0)).not.toEqual(sequence(SEED, 0));
+		expect(sequence(SEED, 1)).not.toEqual(sequence(SEED, 0));
 	});
 
 	test("an identification with no clue before it is a first hearing", () => {
