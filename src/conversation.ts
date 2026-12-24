@@ -131,11 +131,12 @@ const literalLength = (line: string) => line.replace(OPERAND, "").length;
 const rowTexts = (row: TopicRow) => [
 	row.say,
 	...row.answer,
+	// Stryker disable next-line ArrayDeclaration: a short word with no operand passes every check on a row's text
 	...(row.again ?? []),
 ];
 
 function rowFault(row: TopicRow, ids: ReadonlySet<string>): string | null {
-	const lines = [...row.answer, ...(row.again ?? [])];
+	const [, ...lines] = rowTexts(row);
 	if (literalLength(row.say) > SAY_MAX) return `say is over ${SAY_MAX}`;
 	if (lines.some((line) => literalLength(line) > LINE_MAX))
 		return `a line is over ${LINE_MAX}`;
@@ -161,6 +162,7 @@ export function topicBook(rows: readonly TopicRow[]): TopicBook {
 		if (fault) throw new Error(`topic ${row.id}: ${fault}`);
 	}
 	return {
+		// Stryker disable next-line EqualityOperator: ids are unique, so two rows never tie on id
 		rows: [...rows].sort((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : 1)),
 		locked: new Set(rows.flatMap((row) => row.unlocks ?? [])),
 	};
@@ -324,6 +326,7 @@ export function cargoNamed(
 	instanceSeed: number,
 ): string | null {
 	if (manifest.some((line) => isContraband(line.good))) return null;
+	// Stryker disable next-line EqualityOperator: a draw of exactly the share is one value in 2^32
 	if (seededRand(instanceSeed)() < CARGO_DECLINE_SHARE) return null;
 	const main = manifest.reduce<(typeof manifest)[number] | null>(
 		(most, line) => (most && most.tonnes >= line.tonnes ? most : line),
@@ -350,6 +353,7 @@ export const isHeld = (comms: Comms): boolean =>
 
 const shownLineS = (talk: Talk): number => {
 	const line = talk.heard.at(-1);
+	// Stryker disable next-line OptionalChaining: a conversation opens with a line, so heard is never empty
 	return line?.by === "speaker" ? lineReadS(line.text) : 0;
 };
 const finished = (talk: Talk): boolean =>
@@ -501,13 +505,14 @@ export function hail(
 
 function cutBy(
 	world: World,
-	{ speaker, reachKm }: Caller,
+	speaker: Speaker,
+	limitKm: number,
 ): { reason: EndReason; text: string } | null {
 	if (!world.inFlight) return { reason: "left-flight", text: "Call ended." };
 	const at = world.who(speaker.party.id);
 	if (at === "destroyed")
 		return { reason: "destroyed", text: "The signal stopped." };
-	if (at === "gone" || at.distanceKm > Math.max(CALL_LOST_KM, reachKm))
+	if (at === "gone" || at.distanceKm > limitKm)
 		return { reason: "out-of-range", text: "Signal lost." };
 	if (at.firedOn)
 		return {
@@ -517,6 +522,9 @@ function cutBy(
 	return null;
 }
 
+const lost = (world: World, { speaker, reachKm }: Caller) =>
+	cutBy(world, speaker, Math.max(CALL_LOST_KM, reachKm));
+
 /** Someone calls the pilot (T4 to T6). `rang` is false, and nothing is recorded, when the call cannot be shown. */
 export function ring(
 	comms: Comms,
@@ -524,15 +532,12 @@ export function ring(
 	world: World,
 ): { readonly comms: Comms; readonly rang: boolean } {
 	const { id } = speaker.party;
-	const at = world.who(id);
 	const known = [comms.talk, ...comms.calls].some(
 		(c) => c?.speaker.party.id === id,
 	);
-	const heard = typeof at !== "string" && at.distanceKm <= reachKm;
 	if (
 		known ||
-		!heard ||
-		cutBy(world, { speaker, reachKm }) ||
+		cutBy(world, speaker, reachKm) ||
 		comms.calls.length >= CALLS_WAITING
 	)
 		return { comms, rang: false };
@@ -607,15 +612,18 @@ function bindLine(
 	news: Operands,
 ): BoundLine | null {
 	const operands = isNews(line) ? news : plain;
-	const used = [...line.matchAll(OPERAND)].map(
-		([, name = ""]) => [name, operands[name]] as const,
-	);
-	const facts = used.flatMap(([name, value]) =>
-		value ? [[name, value.fact] as const] : [],
-	);
-	if (facts.length < used.length) return null;
-	const text = line.replace(OPERAND, (_, name) => operands[name]?.text ?? "");
-	return { text, facts };
+	const facts = new Map<string, string | number>();
+	let whole = true;
+	const text = line.replace(OPERAND, (raw, name: string) => {
+		const value = operands[name];
+		if (!value) {
+			whole = false;
+			return raw;
+		}
+		facts.set(name, value.fact);
+		return value.text;
+	});
+	return whole ? { text, facts: [...facts] } : null;
 }
 
 function bindLines(
@@ -679,13 +687,9 @@ function offers(comms: Comms, facts: SpeakerFacts): Offer[] {
 	const { talk, book, nowS } = comms;
 	if (!talk || !awaitsReply(comms)) return [];
 	const { party, kind } = talk.speaker;
-	const opened = new Set(
-		book.rows.flatMap((row) =>
-			talk.asked.has(row.id) || talk.earlier.has(row.id)
-				? (row.unlocks ?? [])
-				: [],
-		),
-	);
+	const wasAsked = (id: string) => talk.asked.has(id) || talk.earlier.has(id);
+	const isOpened = (id: string) =>
+		book.rows.some((row) => wasAsked(row.id) && row.unlocks?.includes(id));
 	const speaks = ({ speaker }: TopicRow) =>
 		typeof speaker === "string"
 			? speaker === kind
@@ -695,7 +699,7 @@ function offers(comms: Comms, facts: SpeakerFacts): Offer[] {
 			(row) =>
 				speaks(row) &&
 				!talk.asked.has(row.id) &&
-				(!book.locked.has(row.id) || opened.has(row.id)) &&
+				(!book.locked.has(row.id) || isOpened(row.id)) &&
 				(row.about === undefined || facts.found.has(row.about)) &&
 				(row.when?.(facts) ?? true),
 		)
@@ -759,10 +763,10 @@ export function step(before: Comms, world: World): Turn {
 		: comms.calls.map((c) => ({ ...c, waitS: c.waitS - dt }));
 	const { comms: rung, missed } = miss(
 		{ ...comms, calls },
-		calls.filter((c) => c.waitS <= 0 || cutBy(world, c)),
+		calls.filter((c) => c.waitS <= 0 || lost(world, c)),
 	);
 	if (!rung.talk) return turn(rung, { missed });
-	const cut = cutBy(world, rung.talk);
+	const cut = lost(world, rung.talk);
 	if (cut)
 		return {
 			...finish(rung, cut.reason, { by: "ship", text: cut.text }),

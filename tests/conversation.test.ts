@@ -14,6 +14,7 @@ import type {
 	TopicRow,
 	World,
 } from "../src/conversation";
+import { mix } from "../src/rng";
 import { codeOf } from "./lib/source-scan";
 
 const party = (
@@ -312,6 +313,12 @@ describe("authored rows are checked when they are gathered (T8, T12, T15)", () =
 		expect(() => talk.topicBook([row("a", { say, answer })])).not.toThrow();
 	});
 
+	test("only a topic that another unlocks starts locked", () => {
+		expect(talk.topicBook([row("a")]).locked.size).toBe(0);
+		const book = talk.topicBook([row("a", { unlocks: ["b"] }), row("b")]);
+		expect([...book.locked]).toEqual(["b"]);
+	});
+
 	test("an effect may stand in for the answer", () => {
 		const effect = { kind: "request-docking" } as const;
 		expect(() =>
@@ -338,6 +345,8 @@ describe("one choice (T10, T11)", () => {
 			"TEST 1",
 			"TEST 2",
 		]);
+		expect(first.comms.talk?.heard[1]?.by).toBe("pilot");
+		expect(talk.isSpeaking(comms())).toBe(false);
 		for (const pressed of [first.comms, listen(first.comms)]) {
 			const second = talk.choose(pressed, "a", facts());
 			expect(second.effect).toBeNull();
@@ -465,7 +474,7 @@ describe("what a speaker knows (T14 to T18)", () => {
 	const report: Report = {
 		id: "r1",
 		source: "TEST dock",
-		atS: 100,
+		atS: 3600,
 		operands: { good: { text: "TEST food", fact: "food" } },
 	};
 	const news = row("news", {
@@ -474,7 +483,7 @@ describe("what a speaker knows (T14 to T18)", () => {
 	});
 
 	test("news carries its source and its own age, and the report goes with the effect", () => {
-		const c = talk.step(open(comms([news])), world({ nowS: 7300 })).comms;
+		const c = talk.step(open(comms([news])), world({ nowS: 10_800 })).comms;
 		const f = facts({ reports: [report] });
 		const said = talk.choose(c, "news", f);
 		expect(heard(said.comms).at(-1)).toBe("TEST TEST dock: TEST food, 2h ago");
@@ -511,6 +520,11 @@ describe("what a speaker knows (T14 to T18)", () => {
 		const back = open(talk.hangUp(asked).comms);
 		expect(topics(back)).toEqual([]);
 		expect(topics(back, facts({ reports: [report] }))).toEqual(["later"]);
+	});
+
+	test("a general question is answered with news of any subject", () => {
+		const f = facts({ reports: [{ ...report, about: "alloy" }] });
+		expect(topics(open(comms([news])), f)).toEqual(["news"]);
 	});
 
 	test("a report's words cannot be said without its source and age", () => {
@@ -570,8 +584,19 @@ describe("what a speaker knows (T14 to T18)", () => {
 	});
 
 	test("an empty hold names nothing", () => {
-		for (let seed = 0; seed < 20; seed++)
-			expect(talk.cargoNamed([], () => false, seed)).toBeNull();
+		for (let n = 0; n < 20; n++)
+			expect(talk.cargoNamed([], () => false, mix(n, 1))).toBeNull();
+	});
+
+	test("of two equal goods the first in the manifest is named", () => {
+		const even = [
+			{ good: "TEST a", tonnes: 4 },
+			{ good: "TEST b", tonnes: 4 },
+		];
+		const named = Array.from({ length: 20 }, (_, n) =>
+			talk.cargoNamed(even, () => false, mix(n, 1)),
+		);
+		expect(new Set(named)).toEqual(new Set(["TEST a", null]));
 	});
 
 	test("a speaker is introduced by name and trade", () => {
@@ -608,6 +633,8 @@ describe("calls (T4 to T6)", () => {
 		expect(ignored.effect).toBeNull();
 		expect(names(ignored.comms)).toEqual(["b"]);
 		expect(missed(open(ignored.comms))).toEqual([]);
+		const both = talk.ignore(ignored.comms, "b").comms;
+		expect(missed(open(both))).toEqual(["b"]);
 		expect(talk.ignore(ignored.comms, "a").comms).toBe(ignored.comms);
 	});
 
@@ -647,6 +674,7 @@ describe("calls (T4 to T6)", () => {
 	test("time runs for a call that waits behind a conversation", () => {
 		const c = ring(open(comms(), speaker("z")), "a").comms;
 		const late = talk.step(c, world({ nowS: 45 }));
+		expect(late.missed).toEqual([{ party: party("a"), atS: 45 }]);
 		expect(missed(late.comms)).toEqual(["a"]);
 		expect(late.comms.talk?.speaker.party.id).toBe("z");
 	});
@@ -821,6 +849,10 @@ describe("reading time (T39's figures, on the wall clock)", () => {
 	test("lines follow each other, however the time is cut up", () => {
 		const who = speaker("a", { opening: ["TEST 1", "TEST 2", "TEST 3"] });
 		const c = talk.hail(comms(), target(who), true).comms;
+		const early = talk.step(c, world({ readS: 2.9 })).comms;
+		expect(heard(early)).toEqual(["TEST 1"]);
+		const next = talk.step(early, world({ readS: 0.1 })).comms;
+		expect(heard(next)).toEqual(["TEST 1", "TEST 2"]);
 		const once = talk.step(c, world({ readS: 6.5 })).comms;
 		let many = c;
 		for (let n = 0; n < 13; n++)
@@ -903,7 +935,16 @@ describe("who is heard first (T27, T28)", () => {
 		const told = talk.step(open(comms()), world({ warning: missile })).comms;
 		const waits = talk.tell(told, "a", "TEST told");
 		expect(heard(waits)).not.toContain("TEST told");
+		expect(talk.isSpeaking(waits)).toBe(true);
 		expect(heard(talk.step(waits, world()).comms).at(-1)).toBe("TEST told");
+	});
+
+	test("a caller lost during a warning is still reported as missed", () => {
+		const c = ring(open(comms(), speaker("z")), "a").comms;
+		const who = (id: string): Presence => (id === "a" ? "destroyed" : near);
+		const r = talk.step(c, world({ warning: missile, who }));
+		expect(r.missed).toEqual([{ party: party("a"), atS: 0 }]);
+		expect(r.comms.talk).not.toBeNull();
 	});
 
 	test("a missile holds until it is gone, and no longer", () => {
