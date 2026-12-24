@@ -1,6 +1,6 @@
 ---
 name: verify-save-restore
-description: Model-check Seelite's save, checkpoint and death-restore path. Use before merging any change to src/save-store.ts (flush, markDirty, run, commit, adoption, read-back, revertToLastDocked, checkpointFor), src/death-checkpoint.ts, holdingsAfterDeath or commanderAfterDeath in src/holdings.ts, or the Game's dock, launch, refinery commit or death wiring in src/main.ts; and when tests/save-restore-model.test.ts goes red.
+description: Model-check Seelite's save, checkpoint and death-restore path. Use before merging any change to src/save-store.ts (flush, markDirty, run, commit, adoption, read-back, revertToLastDocked, checkpointFor), src/death-checkpoint.ts, holdingsAfterDeath or commanderAfterDeath in src/holdings.ts, src/station-commit.ts, or the Game's dock, launch, refinery commit or death wiring in src/main.ts; and when tests/save-restore-model.test.ts goes red.
 ---
 
 # Verify the save and death-restore path
@@ -37,7 +37,7 @@ The profiles and their bounds are `UNIT_PROFILES` and `DEEP_PROFILES` in `tests/
 | `buy` | asks the real `transactAtStation` with `commitPending` as the Game passes it; when it accepts, debits credits (`changeCash` when it exists), `markDirty` | a market purchase, `transactStation` over `consoleInput` |
 | `settle` | asks the real `requestCommitRefusal` with the commit-pending answer as the Game passes it; when it lets the press through, credits the pay, `markDirty` | a Requests report, `actOnRequest` |
 | `commit` | `store.commit` with a fee op, `checkpoint` from `dockedAt`, adopting the committed commander state and `txSeq` | `collectRefinery` / refinery submission |
-| `undock` | `markDirty`, `flush("undock")` with `dockedAt` still set | `launch()`; blocked while a commit can still adopt, as `stationCommitPending` blocks it |
+| `undock` | `markDirty`, `flush("undock")` with `dockedAt` still set | `launch()`; blocked while a commit can still adopt, as `StationCommits.pending` blocks it |
 | `cross` | clears `dockedAt`, `markDirty` | the outward crossing after launch |
 | `debounce-fire`, `commit-timeout` | fire the scheduler's `SAVE_DEBOUNCE_MS` or `SAVE_COMMIT_TIMEOUT_MS` timer | the injected `Scheduler` |
 | `write-ok`, `write-fail`, `write-lands-ack-lost` | settle the oldest pending `writeMany`; the last stores the rows and keeps the promise pending | an IndexedDB transaction |
@@ -105,9 +105,9 @@ Known reds: `52493831` (before #1597: a request's pay earned after a refinery co
 | `never-docked-checkpoint`, `death-restores-launch` | `src/death-checkpoint.ts`: `firstCheckpoint`, `hasDocked`; `src/holdings.ts`: `holdingsAfterDeath`, `commanderAfterDeath` |
 | `purchase-kept` | `src/station-commerce.ts`: `transactAtStation`'s `commit-pending` refusal |
 | `settlement-kept` | `src/station-console.ts`: `requestCommitRefusal` |
-| event guards | `src/main.ts`: `saveFlush`, `stationCommitPending` as `launch`, `consoleInput` and `actOnRequest` read it, `collectRefinery` and refinery submission's `store.commit`, `game.onDeath` |
+| event guards | `src/station-commit.ts`: `StationCommits.pending` and `run`, which the refinery desk and the handover queue commit through; `src/main.ts`: `saveFlush`, `launch`, `consoleInput` and `actOnRequest` where they read `StationCommits.pending`, `game.onDeath` |
 
-**Sync commit: 52493831** The model was last confirmed to describe the covered code at that commit, with #1597's guards in `src/main.ts` on top. When `git log 52493831..HEAD -- src/save-store.ts src/death-checkpoint.ts src/holdings.ts` lists commits, or `src/main.ts` changes the guards above, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
+**Sync commit: 52493831** The model was last confirmed to describe the covered code at that commit, with #1597's guards and their move to `src/station-commit.ts` (#1598) on top. When `git log 52493831..HEAD -- src/save-store.ts src/station-commit.ts src/death-checkpoint.ts src/holdings.ts` lists commits, or `src/main.ts` changes the guards above, re-read them against the events table, run the deep profiles, and only then move this commit forward. `/maintain-formal-verification-skill` walks that.
 
 ## Missing-shipment custody (node #1430)
 

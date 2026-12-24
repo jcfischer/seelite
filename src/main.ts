@@ -226,6 +226,7 @@ import {
 } from "./rock-target";
 import { cockpitDrillView, cockpitHullSource } from "./ship-mesh";
 import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
+import { StationCommits } from "./station-commit";
 import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
@@ -3132,18 +3133,16 @@ class Game {
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
 	private stationServicesKey = "";
-	private txSeq = 0;
-	private readonly refinery = new RefineryDesk({
+	private readonly stationCommits = new StationCommits({
+		saveStore: () => this.saveStore,
+		docked: () => this.commanderRecord().dockedAt !== null,
+	});
+	private readonly refinery = new RefineryDesk(this.stationCommits, {
 		dock: () => this.dockedStationContext(),
 		world: () => this.commerceWorld,
 		gameTime: () => this.world.gameTime,
 		cargo: () => this.commander.cargo,
 		commanderRecord: () => this.commanderRecord(),
-		saveStore: () => this.saveStore,
-		txSeq: () => this.txSeq,
-		setTxSeq: (txSeq) => {
-			this.txSeq = txSeq;
-		},
 		adopt: (world, commander) =>
 			this.adopt(
 				"refinery",
@@ -3160,13 +3159,6 @@ class Game {
 	}
 	get refinerySaving(): boolean {
 		return this.refinery.saving;
-	}
-	private get stationCommitPending(): boolean {
-		return (
-			this.refinerySaving ||
-			this.shipmentHandovers.saving ||
-			this.saveStore?.commitUnsettled === true
-		);
 	}
 	get refineryNotice(): string | null {
 		return this.refinery.notice;
@@ -4603,7 +4595,7 @@ class Game {
 			this.scoopNotice = save.commander.scoopNotice;
 			this.musicFirsts = save.commander.musicFirsts;
 			this.ladders = save.commander.ladders;
-			this.txSeq = save.commander.txSeq;
+			this.stationCommits.txSeq = save.commander.txSeq;
 			// Explicit, though a restore builds a fresh `Game` and it is empty
 			// already: a death reloads the page into the last dock's commander,
 			// and credit earned before it must not ride into the dock it restores
@@ -7855,7 +7847,7 @@ class Game {
 		this.consoleNotify("message", "hail");
 	}
 
-	private shipmentHandovers = new ShipmentHandoverQueue();
+	private shipmentHandovers = new ShipmentHandoverQueue(this.stationCommits);
 
 	private shipmentPort(): ShipmentPort | null {
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
@@ -7913,31 +7905,24 @@ class Game {
 	}
 
 	private async commitShipmentHandover(transfer: ShipmentTransfer) {
-		const store = this.saveStore;
-		if (!store) {
+		const saved = this.shipmentHandovers.write(transfer, {
+			apply: (envelope) => handOverEnvelope(envelope, transfer),
+			adopt: (committed) =>
+				this.adoptHoldings(
+					applyHoldEvent(this.holdings(), this.worldAtClock(), {
+						kind: "shipment",
+						transfer,
+						at: committed.world.gameTime,
+					}),
+				),
+		});
+		if (!saved) {
 			this.sayShipmentHandover(
 				"Saving is unavailable here; nothing was handed over.",
 			);
 			return;
 		}
 		try {
-			const saved = this.shipmentHandovers.write(transfer, () =>
-				store.commit({
-					txSeq: this.txSeq,
-					checkpoint: this.commanderRecord().dockedAt !== null,
-					apply: (envelope) => handOverEnvelope(envelope, transfer),
-					adopt: (committed) => {
-						this.txSeq = committed.commander.txSeq;
-						this.adoptHoldings(
-							applyHoldEvent(this.holdings(), this.worldAtClock(), {
-								kind: "shipment",
-								transfer,
-								at: committed.world.gameTime,
-							}),
-						);
-					},
-				}),
-			);
 			this.sayShipmentHandover("Saving the handover…");
 			const outcome = await saved;
 			if (outcome !== "committed")
@@ -14916,7 +14901,7 @@ class Game {
 	 */
 	launch(): boolean {
 		this.dismissRungNotice();
-		if (this.stationCommitPending) {
+		if (this.stationCommits.pending) {
 			this.stationConsoleMessage = COMMIT_PENDING_SENTENCE;
 			return false;
 		}
@@ -21213,7 +21198,7 @@ class Game {
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
 		this.advanceShipmentClock();
-		const wait = requestCommitRefusal(action, this.stationCommitPending);
+		const wait = requestCommitRefusal(action, this.stationCommits.pending);
 		if (wait) {
 			this.requestMessage = wait;
 			this.requestRevision += 1;
@@ -21649,7 +21634,7 @@ class Game {
 			state: this.commander,
 			requests: this.requests,
 			sweepReadings: this.sweepReadings,
-			txSeq: this.txSeq,
+			txSeq: this.stationCommits.txSeq,
 			galaxyIndex: this.world.system.record.galaxy,
 			systemIndex: this.world.system.record.index,
 			dockedAt: station ? this.stationKey(station) : null,
@@ -22691,7 +22676,7 @@ class Game {
 			entrustedT: custodyTonnesAboard(this.requests, this.commerceWorld),
 			rungs: this.rungs(),
 			hullReach: this.hullReachHere,
-			commitPending: this.stationCommitPending,
+			commitPending: this.stationCommits.pending,
 			services: stationServices(
 				this.worldAtClock(),
 				context.galaxyIndex,
