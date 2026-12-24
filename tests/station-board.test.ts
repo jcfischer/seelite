@@ -136,6 +136,23 @@ describe("when the ordinary offers are bound again", () => {
 		}
 	});
 
+	test("the order the journal lists settled jobs in rebinds nothing", () => {
+		const { read } = visit(dock);
+		const settled = read().offers.map((terms) => [
+			terms.id,
+			{ status: "completed", settledAt: 150, terms },
+		]);
+		expect(settled.length).toBeGreaterThan(1);
+		const listed = (jobs: typeof settled) =>
+			read({
+				requests: {
+					...dock.requests,
+					byId: Object.fromEntries(jobs),
+				} as RequestsState,
+			}).offers;
+		expect(listed([...settled].reverse())).toBe(listed(settled));
+	});
+
 	test("each station of a system posts its own offers and none delivers to itself", () => {
 		const { read } = visit(dock);
 		const stations = dock.system.contents.stations.filter(canPostJobs);
@@ -234,6 +251,14 @@ describe("a pursuit's step on the Board", () => {
 		expect(step(again.offers, again.questionByOfferId)).not.toBe(
 			step(first.offers, first.questionByOfferId),
 		);
+	});
+
+	test("is the one bound before when a pursuit goes dormant and wakes at the same lead", () => {
+		const { read } = visit(dock);
+		const { offers } = read();
+		const requests = withLead(dock, () => ({ status: "dormant" }));
+		expect(read({ requests }).offers).not.toBe(offers);
+		expect(read().offers).toBe(offers);
 	});
 
 	test("is not posted for a dormant pursuit or at another station", () => {

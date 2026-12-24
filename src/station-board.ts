@@ -58,17 +58,14 @@ const settledHere = (facts: BoardFacts) =>
 	});
 
 const jobsKey = (facts: BoardFacts): string =>
-	[
+	JSON.stringify([
 		facts.system.record.galaxy,
 		stationKeyOf(facts),
-		Object.entries(settledHere(facts))
-			.sort(([a], [b]) => (a < b ? -1 : 1))
-			.map(([post, n]) => `${post}=${n}`)
-			.join(","),
+		Object.entries(settledHere(facts)).sort(),
 		facts.relayLive,
 		facts.consoleRevision,
 		salvageBoardKey(facts.commerceWorld, facts.system, facts.gameTimeS),
-	].join("|");
+	]);
 
 const neighbourhoodKey = ({ system, jumpRangeLy }: BoardFacts): string =>
 	`${system.record.galaxy}:${system.record.index}:${jumpRangeLy}`;
@@ -80,10 +77,10 @@ const pursuitKey = (
 	facts: BoardFacts,
 	leads: ReturnType<typeof leadsAt>,
 ): string =>
-	[
+	JSON.stringify([
 		stationKeyOf(facts),
-		...leads.map(([id, arc]) => `${id}@${arc.current.observedAt}`),
-	].join("|");
+		leads.map(([id, arc]) => [id, arc.current.observedAt]),
+	]);
 
 const NO_STEPS: ArcStepOffer[] = [];
 
@@ -102,10 +99,8 @@ export class StationBoard {
 	read(facts: BoardFacts): BoardOffers {
 		const steps = this.stepsAt(facts);
 		const questionByOfferId: Record<string, string> = {};
-		for (const { arcId, offer } of steps) {
-			const question = facts.requests.arcsById[arcId]?.question;
-			if (question) questionByOfferId[offer.id] = question;
-		}
+		for (const { arcId, offer } of steps)
+			questionByOfferId[offer.id] = facts.requests.arcsById[arcId].question;
 		return { offers: this.merge(this.jobsAt(facts), steps), questionByOfferId };
 	}
 
