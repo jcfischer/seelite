@@ -1,3 +1,4 @@
+import { liveFields } from "../src/live-fields";
 import { expect, test } from "bun:test";
 import {
 	fieldCentre,
@@ -153,7 +154,9 @@ test("each generated field is selectable at its current centre, never a body or 
 	for (const record of systems) {
 		const g = subjectAt(record.index);
 		const before = [...g.world.system.bodies];
-		const plans = systemFields(record, g.world.system.contents);
+		const plans = liveFields(record, g.world.system.contents).filter(
+			(p) => !p.hidden && p.kind !== "belt-site",
+		);
 		const selected = g.selectable();
 		const contacts = selected.filter(
 			(c: { kind: string }) => c.kind === "field",
@@ -167,7 +170,9 @@ test("each generated field is selectable at its current centre, never a body or 
 			expect(g.selectable()).toBe(selected);
 			for (const plan of plans) {
 				const c = contacts.find((c: { id: string }) => c.id === plan.id);
-				expect(c.pos).toEqual(fieldCentre(plan, time));
+				expect(c.pos).toEqual(
+					add(fieldCentre(plan, time), plan.arrivalOffsetKm ?? v3()),
+				);
 				expect(c.velocity).toEqual(fieldCentreVelocity(plan, time));
 				expect(c.radiusKm).toBe(0);
 				expect(targetDesignation(c)).toBe("FIELD");

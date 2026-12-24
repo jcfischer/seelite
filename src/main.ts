@@ -1,9 +1,7 @@
 import {
 	type FieldPlan,
 	fieldCentreVelocity,
-	fieldRocks,
 	rockPose,
-	systemFields,
 } from "./asteroid-field";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
 import {
@@ -27,6 +25,8 @@ import { poseLongwallDrill } from "./drill-pose";
 import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
 import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
 import type { FieldDiscoveryMotion } from "./field-discovery";
+import { liveFields, liveRocks, fieldInWindow } from "./live-fields";
+import { ringHeightfield } from "./ring-ice";
 import { FieldDraw } from "./field-draw";
 import { pxPerRadianFor, rockArchetype } from "./field-lod";
 import { ArmedFireGroup, fireGroups } from "./fire-group";
@@ -1139,6 +1139,7 @@ import {
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
 import { generateContents, type Station, type SystemContents } from "./system";
 import {
+	recordBeltSweep,
 	beginSweep,
 	replaceSystemReadings,
 	type SweepCharge,
@@ -7149,8 +7150,7 @@ class Game {
 		if (id === "asteroids") await this.refreshFields();
 	}
 
-	/** One draw per field of the current system, built with the system and
-	 *  disposed with it (node #968). Shapes arrive later, in `refreshFields`. */
+	private fieldPlans: FieldPlan[] = [];
 	private fieldDraws: FieldDraw[] = [];
 	/** The current system's field draws, for probes. */
 	get fields(): readonly FieldDraw[] {
@@ -7167,16 +7167,38 @@ class Game {
 	private buildFields(): void {
 		this.disposeFields();
 		const { record, contents } = this.world.system;
-		for (const plan of systemFields(record, contents)) {
-			const draw = new FieldDraw(plan, fieldRocks(record, plan));
+		this.fieldPlans = liveFields(record, contents);
+		this.syncFieldWindow();
+	}
+	private syncFieldWindow(): boolean {
+		const { ship, system, gameTime } = this.world;
+		let changed = false;
+		for (let i = this.fieldDraws.length - 1; i >= 0; i--) {
+			const draw = this.fieldDraws[i];
+			if (fieldInWindow(draw.plan, ship.pos, gameTime, true)) continue;
+			draw.dispose();
+			this.fieldDraws.splice(i, 1);
+			changed = true;
+		}
+		for (const plan of this.fieldPlans) {
+			if (
+				!fieldInWindow(plan, ship.pos, gameTime, false) ||
+				this.fieldDraws.some((d) => d.plan === plan)
+			)
+				continue;
+			const draw = new FieldDraw(plan, liveRocks(system.record, plan));
+			changed = true;
 			this.nearScene.add(draw.root);
 			this.fieldDraws.push(draw);
 		}
+		if (changed) this.fieldDraws.sort((a, b) => a.plan.slot - b.plan.slot);
+		return changed;
 	}
 	private disposeFields(): void {
 		this.fieldEpoch++;
 		for (const draw of this.fieldDraws) draw.dispose();
 		this.fieldDraws = [];
+		this.fieldPlans = [];
 	}
 	/** Give every field without meshes the shapes its model state allows:
 	 *  authored once the GLB is installed, the plain stand-in once it failed,
@@ -7213,22 +7235,24 @@ class Game {
 				shapes = await runInteriorSlices(buildStandInRocks(), { live });
 			}
 			if (!shapes) continue;
-			for (const draw of this.fieldDraws) {
+			for (const draw of [...this.fieldDraws]) {
 				if (!live()) break;
+				if (draw.meshesInstalled || !this.fieldDraws.includes(draw)) continue;
+				const current = () => live() && this.fieldDraws.includes(draw);
 				try {
-					await draw.install(shapes, kind, nextInteriorFrame, live, (mesh) =>
-						this.warmFieldBatch(mesh, shapes, live),
+					await draw.install(shapes, kind, nextInteriorFrame, current, (mesh) =>
+						this.warmFieldBatch(mesh, shapes, current),
 					);
 				} catch (error) {
 					// The authored batch would not build or compile here: draw the
 					// plain rocks instead, never points alone.
 					console.warn("asteroids: batch install failed; plain rocks", error);
+					if (!current()) continue;
+					if (kind === "standin") return;
 					this.fieldShapesFailed = true;
 					break;
 				}
 			}
-			if (this.fieldShapesFailed && kind === "authored") continue;
-			if (live() && this.fieldDraws.some((d) => !d.meshesInstalled)) return;
 		}
 	}
 	/** Compile the batch's program and upload its maps while it is hidden, one
@@ -7267,6 +7291,7 @@ class Game {
 	}
 
 	private updateFields(camPos: Vec3): void {
+		if (this.syncFieldWindow()) void this.refreshFields();
 		if (!this.fieldDraws.length) return;
 		const quality = this.settings.value.quality;
 		const pxPerRadian = pxPerRadianFor(
@@ -9613,7 +9638,16 @@ class Game {
 			index,
 		);
 		this.adoptWorld(
-			recordBeaconSweep(this.commerceWorld, galaxy, index, this.world.gameTime),
+			recordBeltSweep(
+				recordBeaconSweep(
+					this.commerceWorld,
+					galaxy,
+					index,
+					this.world.gameTime,
+				),
+				galaxy,
+				index,
+			),
 		);
 		this.sweepStatus = sweepCompletion(found.length);
 		this.saveDirty();
@@ -9924,7 +9958,10 @@ class Game {
 	}
 
 	private rockShape(ref: RockRef): RockShape {
-		const field = ROCK_ASSETS.heightfields.fields[rockArchetype(ref.rock)];
+		const field =
+			ref.plan.kind === "ring-ice"
+				? ringHeightfield(ref.rock)
+				: ROCK_ASSETS.heightfields.fields[rockArchetype(ref.rock)];
 		const t = this.world.gameTime;
 		return {
 			toLocal: (v) => rockLocalVector(ref, v, t),

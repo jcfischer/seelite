@@ -5,12 +5,8 @@
  * (https://github.com/jcfischer/seelite/issues/923): 10 t/h per rock and a
  * 24 h reading.
  */
-import {
-	FIELD_GENERATOR_VERSION,
-	fieldFingerprintRow,
-	fieldRocks,
-	systemFields,
-} from "./asteroid-field";
+import { FIELD_GENERATOR_VERSION, fieldFingerprintRow } from "./asteroid-field";
+import { liveFields, liveRocks } from "./live-fields";
 import { generateGalaxy } from "./galaxy";
 import { fnv1a } from "./rng";
 import { generateContents } from "./system";
@@ -117,7 +113,7 @@ export const compactDeposits = (d: DepositState, t: number): DepositState => ({
 /** Only touched systems are generated; repeated rocks in one field share a pin. */
 function catalog(seed: number, galaxy: number) {
 	const systems = generateGalaxy(seed, galaxy).systems;
-	const seen = new Set<number>();
+	const seen = new Map<number, ReturnType<typeof liveFields>>();
 	const fields = new Map<
 		FieldKey,
 		{ fingerprint: number; slots: Set<number> }
@@ -126,11 +122,14 @@ function catalog(seed: number, galaxy: number) {
 		systemCount: systems.length,
 		field(key: DepositKey) {
 			const s = Number(key.split(":")[0]);
-			if (!seen.has(s)) {
-				seen.add(s);
+			if (!fields.has(fieldOf(key))) {
 				const record = systems[s];
-				for (const plan of systemFields(record, generateContents(record))) {
-					const rocks = fieldRocks(record, plan);
+				const plans =
+					seen.get(s) ?? liveFields(record, generateContents(record));
+				seen.set(s, plans);
+				const plan = plans.find((p) => p.id === key.split(":")[1]);
+				if (plan) {
+					const rocks = liveRocks(record, plan);
 					fields.set(`${s}:${plan.id}` as FieldKey, {
 						fingerprint: fnv1a(
 							rocks.map((r) => fieldFingerprintRow(s, plan, r)).join("\n"),
