@@ -67,7 +67,10 @@ import {
 import { raySourcePasses } from "./lib/airless-ray-source.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
-import { courierDeckLoaded } from "./lib/courier-deck-probe.mjs";
+import {
+	courierDeckLoaded,
+	installDeckStatusProbe,
+} from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -2435,6 +2438,7 @@ if (airless) {
 	await halfPage.goto(URL, { waitUntil: "domcontentloaded" });
 	await bootedGame(halfPage);
 	await courierDeckLoaded(halfPage);
+	await installDeckStatusProbe(halfPage);
 	const subject = await halfPage.evaluate(
 		() =>
 			window.__seelite.world.system.bodies.find(
@@ -2575,7 +2579,7 @@ if (airless) {
 				fullStep,
 				halfStep,
 				extraStep,
-				deckDrawn: !!game.mfd?.dashboard.mesh.visible,
+				deckDrawn: window.__deckStatus.drawn(),
 			};
 		}, subject);
 		check(

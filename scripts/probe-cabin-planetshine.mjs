@@ -5,7 +5,10 @@ import {
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
-import { courierDeckLoaded } from "./lib/courier-deck-probe.mjs";
+import {
+	courierDeckLoaded,
+	installDeckStatusProbe,
+} from "./lib/courier-deck-probe.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://localhost:5173";
 await guardedOrigin(origin);
@@ -17,6 +20,7 @@ try {
 	await page.goto(gameUrl(origin, { seed: 42, system: 4, "no-save": true }));
 	await bootedGame(page);
 	await courierDeckLoaded(page);
+	await installDeckStatusProbe(page);
 	const facts = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { dot, frameAcross, normalizeOr, scale, sub, add, v3 } = await import(
@@ -87,7 +91,7 @@ try {
 			return changed;
 		};
 		const forwardPixels = renderedResponse();
-		const deckDrawn = !!g.mfd?.dashboard.mesh.visible;
+		const deckDrawn = window.__deckStatus.drawn();
 		const settled = () => new Promise((done) => setTimeout(done, 700));
 		const forwardView = g.cabinCamera.quaternion.clone();
 		g.mfd.open("right");
