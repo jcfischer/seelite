@@ -102,7 +102,5 @@ export function noticeLine({ state, line, name }: RadioScreen): string {
 	if (state === "call") return `${name} ${RADIO_WORDS.calling}`;
 	if (!line || state === "talk" || state === "station")
 		return `${name} ${RADIO_WORDS.onRadio}`;
-	return state === "ended" && line.by === "speaker"
-		? `${name}: ${line.text}`
-		: line.text;
+	return line.by === "speaker" ? `${name}: ${line.text}` : line.text;
 }
