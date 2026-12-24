@@ -187,6 +187,7 @@ without a renderer.
   about five roadside encounters and plenty of quiet (§10). **Done** (#1568): the
   principal flew it on 2026-12-23 and judged that the idea would work (§11).
 - **A2** Build the 64k galaxy: settlement flag, routing, chart, save migration.
+  It waits for #1449 (Q22).
 - **A3** Record each discovery from the start as who, what and when, so that M1
   can be added without another migration.
 - **A4** Decide on M1 once the single-player frontier is fun.
@@ -205,10 +206,16 @@ map #1.
   is answered in §10.4.)
 - **Q4** What becomes of the Galactic Hyperdrive, which exists to change galaxy?
   Answered on 2026-12-23: it is removed, and a long-range tank takes its place on
-  rung 5 of the exploration ladder.
+  rung 5 of the exploration ladder. What the tank does is Q23.
 - **Q5** Which finds make a wild system worth stopping in? §10 is the working
   answer. A1 supports the travel and the finding, and shows that an encounter
   needs something to do (§11).
+- **Q22** Should the 64k galaxy wait for the freight records of #1449? Answered on
+  2026-12-24: yes, so that saves are migrated once (§14, G5).
+- **Q23** What does the long-range tank do? Answered on 2026-12-24: it is good for
+  two to three jumps without scooping. It adds fuel and does not lengthen a single
+  jump. Ordinary tanks can already do this by filling every slot that takes one, so
+  the proposal is that this one does it from a single slot (#1579).
 
 ## 10. What makes a pilot stop
 
@@ -534,7 +541,8 @@ this proposal. These are findings and recommendations, not decisions.
   chains make a cut-off island poorer in ways a pilot can see, which §10.6 and
   §10.7 need. Freight does not cross between islands.
 - **G5: Order.** A2 changes every saved address, and Stage 3 adds saved records
-  through #1449. Doing A2 after #1449 means one migration covers both. Stage 2,
+  through #1449. Doing A2 after #1449 means one migration covers both. **Agreed**
+  on 2026-12-24 (Q22). Stage 2,
   the conversations of §13 and the first step out of §12.2 do not wait for A2 to
   be designed.
 - **G6: Long absences.** Incidents run on game time (#1438), so cases at home can
