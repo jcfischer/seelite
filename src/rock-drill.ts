@@ -440,6 +440,19 @@ export function anchorAllowed(a: {
 	return "OK";
 }
 
+/** The rock the struts would hold, and how many feet stand on it: the rock under the cutter, else the one most feet are on. */
+export function footing(
+	feet: readonly { onRock: boolean; rockId: string | null }[],
+	cutRockId: string | null,
+): { rockId: string | null; feet: number } {
+	const stood = feet.filter((f) => f.onRock).map((f) => f.rockId);
+	const on = (id: string | null) => stood.filter((s) => s === id).length;
+	const rockId =
+		cutRockId ??
+		stood.reduce((best, id) => (on(id) > on(best) ? id : best), null);
+	return { rockId, feet: on(rockId) };
+}
+
 /** The seated ship: nose into the surface at `point`, cutter face `gapKm` off it, up kept as near as it can be. */
 export function seatPose(
 	point: Vec3,

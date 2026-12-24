@@ -2,7 +2,6 @@ import {
 	type FieldPlan,
 	fieldCentreVelocity,
 	fieldRocks,
-	rockPose,
 	systemFields,
 } from "./asteroid-field";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
@@ -15,20 +14,14 @@ import {
 import { cockpitHullBlocker } from "./cockpit-hull-rays";
 import { COCKPIT_OCCLUSION, cockpitSeenParts } from "./cockpit-occlusion-table";
 import { accountOf, withAccount } from "./commodity-pools";
-import {
-	type DepositKey,
-	type DepositRow,
-	debitAt,
-	depositKey,
-	SURVEY_LIFETIME_H,
-} from "./deposit-state";
+import { type DepositRow, SURVEY_LIFETIME_H } from "./deposit-state";
 import { DrillCameraScreen } from "./drill-camera-screen";
 import { poseLongwallDrill } from "./drill-pose";
 import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
 import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
 import type { FieldDiscoveryMotion } from "./field-discovery";
 import { FieldDraw } from "./field-draw";
-import { pxPerRadianFor, rockArchetype } from "./field-lod";
+import { pxPerRadianFor } from "./field-lod";
 import { ArmedFireGroup, fireGroups } from "./fire-group";
 import {
 	type FlightLeg,
@@ -68,7 +61,6 @@ import {
 	stockLoadout,
 } from "./loadout";
 import {
-	fineFigures,
 	MINER_FACE_SCREENS,
 	MINER_FACE_TITLES,
 	type MinerFaceScreen,
@@ -146,63 +138,46 @@ import {
 	npcFittingDrop,
 	npcLoadout,
 } from "./npc-loadout";
-import { GRADE_NAME, oreCargoName, oreTonnes } from "./ore-goods";
+import { GRADE_NAME, oreTonnes } from "./ore-goods";
 import { outfittingScreen } from "./outfitting";
 import { selectRaiderFit } from "./raider-strength-match";
 import { dropFittingCanister } from "./raider-wreck";
 import { getRockHeightfields, ROCK_ASSETS } from "./rock-assets";
 import {
-	ANCHOR,
-	anchorAllowed,
-	beginDrillCut,
-	DRILL,
+	type DrillFacts,
+	type HeldPose,
+	type MiningBeam,
+	MiningRig,
+	SPARK_LIFE_S,
+} from "./mining-rig";
+import {
+	rockBeamTargets,
+	rockInReach,
+	rockShapeAt,
+	type RockSite,
+	siteContents,
+	siteDepositKey,
+	siteDepositRow,
+} from "./rock-site";
+import {
 	DRILL_RATES,
-	type DrillContact,
-	type DrillStop,
-	debitDeep,
-	drillContact,
-	drillFaceKm,
 	FINE,
 	FINE_STICK,
 	fineDemand,
-	fineReadout,
-	longwallFrame,
 	rescaleThrottle,
-	seatBlend,
-	seatPose,
-	shipFrameM,
-	shipPointKm,
-	stepDrillCut,
-	stepDrillSurface,
-	stepFeed,
-	stepSpin,
-	strutReach,
 } from "./rock-drill";
 import {
 	type Anchor,
-	beamHit,
-	beginCut,
-	type Cut,
-	debitSurface,
-	FRAGMENT_REFUSAL_NOTICE,
 	type Fragment,
-	firstHitExtraction,
 	fragmentAt,
-	oreShare,
 	prototypeMiningLaserSlot,
-	pullFragment,
 	type RockShape,
-	releaseFragment,
-	stepCut,
-	stepFragments,
 } from "./rock-extraction";
-import { radiusAt } from "./rock-heightfields";
 import { rockPiecesThread } from "./rock-pieces-thread";
 import {
 	beginSurveyHold,
 	type OreFamily,
 	type RockContents,
-	rockContents,
 	SURVEY,
 	type SurveyHold,
 	stepSurveyHold,
@@ -212,17 +187,14 @@ import {
 } from "./rock-survey";
 import {
 	edgeAngleOff,
-	type FieldRocks,
 	frontRock,
 	isRockTargetId,
 	nearRocks,
 	ROCK_CYCLE_MAX,
 	ROCK_DROP_KM,
 	type RockRef,
-	resolveRock,
 	rockContact,
 	rockDirectionNow,
-	rockLocalVector,
 } from "./rock-target";
 import { cockpitDrillView, cockpitHullSource } from "./ship-mesh";
 import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
@@ -746,7 +718,6 @@ import {
 import {
 	HULL_IDS,
 	HULL_SPECS,
-	type HullCutter,
 	type HullEnvelope,
 	type HullId,
 	purchasableHullNamed,
@@ -1608,9 +1579,6 @@ const COCKPIT_SEEN_PARTS = new Map(
 		row.poses.map((pose) => [pose.seen, new Set(pose.seen)] as const),
 	),
 );
-const SPARK_RATE_PER_S = 70;
-const SPARK_KMS = 0.12;
-const SPARK_LIFE_S = 0.6;
 const SPARK_TRAIL_S = 0.05;
 const HEAT_GLOW_S = 4;
 const FRAGMENT_CSS: Readonly<Record<OreFamily, string>> = {
@@ -9690,24 +9658,28 @@ class Game {
 		this.commander = { ...this.commander, loadout };
 	}
 
-	private fieldRockSets(): FieldRocks[] {
-		return this.fieldDraws.map((d) => ({ plan: d.plan, rocks: d.rocks }));
+	private rockSite(): RockSite {
+		const { record } = this.world.system;
+		return {
+			fields: this.fieldDraws,
+			system: record,
+			rows: this.commerceWorld.galaxies[record.galaxy].deposits.rows,
+		};
 	}
 
 	private rockRef(id: string): RockRef | null {
-		const ref = resolveRock(
-			this.fieldRockSets(),
+		return rockInReach(
+			this.rockSite(),
 			id,
 			this.world.ship.pos,
 			this.world.gameTime,
 		);
-		return ref && ref.distKm <= ROCK_DROP_KM ? ref : null;
 	}
 
 	private cycleRockTarget(): boolean {
 		const front = frontRock(
 			nearRocks(
-				this.fieldRockSets(),
+				this.fieldDraws,
 				this.world.ship.pos,
 				this.world.gameTime,
 				ROCK_DROP_KM,
@@ -9735,28 +9707,12 @@ class Game {
 		return best;
 	}
 
-	private rockDepositKey(ref: RockRef): DepositKey {
-		return depositKey(
-			this.world.system.record.index,
-			ref.plan.id,
-			ref.rock.slot,
-		);
-	}
-
 	private rockDepositRow(ref: RockRef): DepositRow | undefined {
-		const galaxy = this.world.system.record.galaxy;
-		return this.commerceWorld.galaxies[galaxy].deposits.rows[
-			this.rockDepositKey(ref)
-		];
+		return siteDepositRow(this.rockSite(), ref);
 	}
 
 	private rockContentsOf(ref: RockRef): RockContents {
-		return rockContents(
-			this.world.system.record.seed,
-			ref.plan.slot,
-			ref.plan.profile,
-			ref.rock,
-		);
+		return siteContents(this.rockSite(), ref);
 	}
 
 	private surveyBlock(ref: RockRef | null): string | null {
@@ -9791,37 +9747,15 @@ class Game {
 	}
 
 	private gunFiredNow = false;
-	miningBeam: {
-		hit: { rockId: string; offset: Vec3 } | null;
-		distKm: number;
-		rays: {
-			muzzleIndex: number;
-			hit: { rockId: string; offset: Vec3 } | null;
-		}[];
-	} | null = null;
-	private sparks: {
-		rockId: string;
-		offset: Vec3;
-		vel: Vec3;
-		bornAt: number;
-	}[] = [];
-	private sparkDebt = 0;
-	private heatSpots = new Map<string, { offset: Vec3; at: number }>();
+	readonly miningRig = new MiningRig(() => ROCK_ASSETS.heightfields);
+	readonly drill = this.miningRig.drill;
+	readonly miningLog = this.miningRig.log;
+	get miningBeam(): MiningBeam | null {
+		return this.miningRig.beam;
+	}
 	chaseMiningRender = 0;
 	impactRender: { x: number; y: number; r: number; sparks: number } | null =
 		null;
-	private cut: Cut = beginCut();
-	fragments: Fragment[] = [];
-	private fragmentSeq = 0;
-	private miningNotice = { text: "", left: 0 };
-	miningLog = {
-		cutRockId: null as string | null,
-		released: 0,
-		waste: 0,
-		taken: 0,
-		lost: 0,
-		refused: 0,
-	};
 
 	private minedHold(): { usedT: number; capacityT: number } {
 		return (
@@ -9845,10 +9779,6 @@ class Game {
 				tonnes,
 			}),
 		);
-	}
-
-	private sayMining(text: string) {
-		this.miningNotice = { text, left: 3 };
 	}
 
 	private miningRays() {
@@ -9881,7 +9811,7 @@ class Game {
 		this.commerceWorld = setDepositRow(
 			this.commerceWorld,
 			this.world.system.record.galaxy,
-			this.rockDepositKey(ref),
+			siteDepositKey(this.rockSite(), ref),
 			row,
 			this.world.gameTime,
 		);
@@ -9889,154 +9819,27 @@ class Game {
 	}
 
 	private rockShape(ref: RockRef): RockShape {
-		const field = ROCK_ASSETS.heightfields.fields[rockArchetype(ref.rock)];
-		const t = this.world.gameTime;
-		return {
-			toLocal: (v) => rockLocalVector(ref, v, t),
-			toWorld: (v) => rockDirectionNow(ref, v, t),
-			radiusAt: (d) => radiusAt(field, [d.x, d.y, d.z]),
-		};
+		return rockShapeAt(ref, this.world.gameTime, ROCK_ASSETS.heightfields);
 	}
 
 	private stepExtraction(dt: number) {
-		const now = this.world.gameTime;
-		this.miningNotice.left = Math.max(0, this.miningNotice.left - dt);
-		const fired = this.gunFiredNow ? this.miningRays() : [];
-		this.miningLog.cutRockId = null;
-		this.miningBeam = null;
-		this.sparks = this.sparks.filter((k) => now - k.bornAt < SPARK_LIFE_S);
-		if (fired.length > 0) {
-			const near = nearRocks(
-				this.fieldRockSets(),
-				this.world.ship.pos,
-				now,
-				PLAYER_LASER_RANGE_KM,
-			);
-			const targets = near.map((r) => ({
-				id: r.id,
-				pos: r.pos,
-				vel: r.vel,
-				radiusKm: r.rock.radiusKm,
-				shape: this.rockShape(r),
-			}));
-			const rays = fired.map((ray) => ({
-				...ray,
-				met: beamHit(ray.origin, ray.aim, targets, PLAYER_LASER_RANGE_KM),
-			}));
-			const { hit, cutting } = firstHitExtraction(rays);
-			const ref = hit && near.find((r) => r.id === hit.id);
-			this.miningBeam = {
-				hit: null,
-				distKm: PLAYER_LASER_RANGE_KM,
-				rays: rays.map((r) => {
-					const rock = r.met && near.find((n) => n.id === r.met?.id);
-					return {
-						muzzleIndex: r.muzzleIndex,
-						hit:
-							r.met && rock
-								? { rockId: rock.id, offset: sub(r.met.point, rock.pos) }
-								: null,
-					};
-				}),
-			};
-			if (hit && ref) {
-				this.miningLog.cutRockId = ref.id;
-				const offset = sub(hit.point, ref.pos);
-				this.miningBeam = {
-					...this.miningBeam,
-					hit: { rockId: ref.id, offset },
-					distKm: hit.distKm,
-				};
-				this.heatSpots.set(ref.id, { offset, at: now });
-				this.sparkDebt += SPARK_RATE_PER_S * dt;
-				for (; this.sparkDebt >= 1; this.sparkDebt--) {
-					const n = hit.normal;
-					const r = () => Math.random() * 2 - 1;
-					const dir = normalizeOr(
-						{ x: n.x + r() * 0.8, y: n.y + r() * 0.8, z: n.z + r() * 0.8 },
-						n,
-					);
-					this.sparks.push({
-						rockId: ref.id,
-						offset,
-						vel: scale(dir, SPARK_KMS * (0.4 + Math.random() * 0.6)),
-						bornAt: now,
-					});
-				}
-				const contents = this.rockContentsOf(ref);
-				const row = this.rockDepositRow(ref);
-				const taken =
-					row?.surface === undefined
-						? 0
-						: debitAt(row.surface, row.at ?? 0, now);
-				const step = stepCut(
-					this.cut,
-					ref.id,
-					cutting.rate,
-					oreShare(cutting.grade),
-					dt,
-					contents.surfaceT - taken,
-				);
-				this.cut = step.cut;
-				if (step.depleted) this.sayMining("ROCK DEPLETED · WASTE ONLY");
-				if (step.ore > 0)
-					this.putDepositRow(ref, debitSurface(row, now, step.ore));
-				const ore = { family: contents.family, grade: contents.grade };
-				for (let i = 0; i < step.ore + step.waste; i++) {
-					const n = this.fragmentSeq++;
-					this.fragments.push(
-						releaseFragment(
-							`frag:${n}`,
-							n,
-							i < step.ore ? ore : null,
-							hit,
-							ref.pos,
-							now,
-						),
-					);
-				}
-				this.miningLog.released += step.ore;
-				this.miningLog.waste += step.waste;
-			}
-		}
-		if (this.fragments.length === 0) return;
-		this.fragments = this.fragments.map((f) => {
-			const rock = this.fragmentRock(f.rockId);
-			return rock ? pullFragment(f, rock, this.world.ship, now, dt) : f;
+		const { deposit, scoopedNames } = this.miningRig.stepLaser(dt, {
+			now: this.world.gameTime,
+			ship: this.world.ship,
+			site: this.rockSite(),
+			fired: this.gunFiredNow ? this.miningRays() : [],
+			hold: this.minedHold(),
+			gear: this.flownCapacity(),
+			energyE: this.condition.energy,
 		});
-		const scooped = stepFragments(
-			this.fragments,
-			this.world.ship,
-			now,
-			(f) => this.fragmentRock(f.rockId),
-			this.flownCapacity(),
-			() => this.condition.energy,
-			(f) => {
-				if (!f.ore) throw new Error("mining: scoop callback requires ore");
-				const hold = this.minedHold();
-				if (hold.usedT + 1 > hold.capacityT) return "hold-full";
-				this.spendScoopCharge();
-				const name = oreCargoName(f.ore.family, f.ore.grade);
-				this.takeMinedOre(name, 1);
-				return "taken";
-			},
-		);
-		this.fragments = scooped.kept;
-		this.miningLog.taken += scooped.taken.length;
-		this.miningLog.lost += scooped.lost.length;
-		this.miningLog.refused += scooped.refused.length;
-		for (const f of scooped.taken)
-			if (f.ore)
-				this.sayMining(
-					`SCOOPED 1 T ${oreCargoName(f.ore.family, f.ore.grade).toUpperCase()} · -${CANISTER_SCOOP_CHARGE_E} E`,
-				);
-		for (const { verdict } of scooped.refused)
-			this.sayMining(FRAGMENT_REFUSAL_NOTICE[verdict]);
-		if (scooped.lost.length)
-			this.sayMining(`${scooped.lost.length} T LOST · FRAGMENT EXPIRED`);
+		if (deposit) this.putDepositRow(deposit.rock, deposit.row);
+		for (const name of scoopedNames) {
+			this.spendScoopCharge();
+			this.takeMinedOre(name, 1);
+		}
 	}
 
-	private miningBeamSegments(beam: NonNullable<Game["miningBeam"]>) {
+	private miningBeamSegments(beam: MiningBeam) {
 		const all = this.miningMuzzlesWorld();
 		const nose = this.nose();
 		return beam.rays.flatMap((ray) => {
@@ -10050,67 +9853,8 @@ class Game {
 			return [{ muzzle, end, hit: ray.hit !== null }];
 		});
 	}
-
-	drill = {
-		extension: 0,
-		spin: 0,
-		rotorRad: 0,
-		powered: false,
-		cut: beginDrillCut(),
-		surfaceCut: { key: null as string | null, oreT: 0, wasteT: 0 },
-		contact: null as DrillContact | null,
-		rockId: null as string | null,
-		stop: null as DrillStop | null,
-		delivered: 0,
-		face: null as Vec3 | null,
-		contactPoint: null as Vec3 | null,
-		feet: [] as {
-			onRock: boolean;
-			rockId: string | null;
-			rockM: number | null;
-			reachM: number;
-			target: [number, number, number];
-		}[],
-		anchorWhy: "DEPLOYING" as ReturnType<typeof anchorAllowed>,
-		holdRockId: null as string | null,
-		grip: false,
-		held: null as {
-			rockId: string;
-			from: { pos: Vec3; nose: Vec3; up: Vec3 };
-			to: { pos: Vec3; nose: Vec3; up: Vec3 };
-			at: number;
-		} | null,
-		fine: null as ReturnType<typeof fineReadout> | null,
-	};
 	drillLineRender: { line: string; readout: string | null } | null = null;
 	private fineWas = false;
-	private drillRocksCache: {
-		t: number;
-		pos: Vec3;
-		rocks: readonly RockRef[];
-	} | null = null;
-
-	private nearDrillRocks(): readonly RockRef[] {
-		const t = this.world.gameTime;
-		const pos = this.world.ship.pos;
-		const cache = this.drillRocksCache;
-		if (
-			cache &&
-			cache.t === t &&
-			cache.pos.x === pos.x &&
-			cache.pos.y === pos.y &&
-			cache.pos.z === pos.z
-		)
-			return cache.rocks;
-		const rocks = nearRocks(this.fieldRockSets(), pos, t, FINE.rangeKm);
-		this.drillRocksCache = { t, pos: { ...pos }, rocks };
-		return rocks;
-	}
-
-	private fineCache: {
-		t: number;
-		value: ReturnType<Game["computeFineFrame"]>;
-	} | null = null;
 
 	private drillCutter() {
 		return HULL_SPECS[this.flownHull].cutter ?? null;
@@ -10123,78 +9867,31 @@ class Game {
 		);
 	}
 
-	private drillTriggerHeld(): boolean {
-		return this.drillArmed() && this.drill.extension >= 1 && this.triggerHeld();
+	rockTargets(near: readonly RockRef[]) {
+		return rockBeamTargets(near, this.world.gameTime, ROCK_ASSETS.heightfields);
 	}
 
-	private rockTargets(near: readonly RockRef[]) {
-		return near.map((r) => ({
-			id: r.id,
-			pos: r.pos,
-			vel: r.vel,
-			radiusKm: r.rock.radiusKm,
-			shape: this.rockShape(r),
-		}));
-	}
-
-	private surfaceVelocityAt(ref: RockRef, local: Vec3, t: number): Vec3 {
-		const h = 0.05;
-		return add(
-			rockPose(ref.plan, ref.rock, t).vel,
-			scale(
-				sub(
-					rockDirectionNow(ref, local, t + h),
-					rockDirectionNow(ref, local, t - h),
-				),
-				1 / (2 * h),
-			),
+	private drillFacts(): DrillFacts | null {
+		const cutter = this.drillCutter();
+		return (
+			cutter && {
+				now: this.world.gameTime,
+				ship: this.world.ship,
+				site: this.rockSite(),
+				cutter,
+				nose: this.nose(),
+				up: this.shipUp(),
+				armed: this.drillArmed(),
+				flying:
+					flightLive(this.dock.phase) && !collisionExempt(this.dock.phase),
+				cruising: this.leg.regime === "cruise",
+			}
 		);
 	}
 
 	private fineFrame() {
-		const t = this.world.gameTime;
-		if (this.fineCache?.t !== t)
-			this.fineCache = { t, value: this.computeFineFrame() };
-		return this.fineCache.value;
-	}
-
-	private computeFineFrame(): {
-		frameId: string;
-		label: string;
-		velocityAt: (gameTime: number) => Vec3;
-		rangeKm: number | null;
-	} | null {
-		const cutter = this.drillCutter();
-		if (
-			!cutter ||
-			!this.drillArmed() ||
-			this.leg.regime === "cruise" ||
-			this.drill.held
-		)
-			return null;
-		const t = this.world.gameTime;
-		const ship = this.world.ship;
-		const near = this.nearDrillRocks();
-		if (near.length === 0) return null;
-		const nose = this.nose();
-		const face = drillFaceKm(
-			ship.pos,
-			nose,
-			this.shipUp(),
-			cutter,
-			this.drill.extension,
-		);
-		const hit = beamHit(face, nose, this.rockTargets(near), FINE.rangeKm);
-		const ref = (hit && near.find((r) => r.id === hit.id)) || near[0];
-		const local = hit ? rockLocalVector(ref, sub(hit.point, ref.pos), t) : null;
-		return {
-			frameId: ref.id,
-			label: local ? "ROCK SURFACE FRAME" : "ROCK FRAME",
-			velocityAt: local
-				? (gt) => this.surfaceVelocityAt(ref, local, gt)
-				: (gt) => rockPose(ref.plan, ref.rock, gt).vel,
-			rangeKm: hit && hit.id === ref.id ? hit.distKm : null,
-		};
+		const facts = this.drillFacts();
+		return facts && this.miningRig.fineFrame(facts);
 	}
 
 	private syncFineThrottle(): boolean {
@@ -10209,453 +9906,37 @@ class Game {
 	}
 
 	toggleDrillHold() {
-		const cutter = this.drillCutter();
-		if (!cutter) return;
-		if (this.drill.held) {
-			this.drill.held = null;
-			this.sayMining("STRUTS RELEASED");
-			return;
-		}
-		const ref = this.drill.holdRockId
-			? this.rockRef(this.drill.holdRockId)
-			: null;
-		if (this.drill.anchorWhy !== "OK" || !ref) {
-			this.sayMining(`STRUTS CANNOT ANCHOR · ${this.drill.anchorWhy}`);
-			return;
-		}
-		const t = this.world.gameTime;
-		const ship = this.world.ship;
-		const local = (p: { pos: Vec3; nose: Vec3; up: Vec3 }) => ({
-			pos: rockLocalVector(ref, sub(p.pos, ref.pos), t),
-			nose: rockLocalVector(ref, p.nose, t),
-			up: rockLocalVector(ref, p.up, t),
-		});
-		const from = local({ pos: ship.pos, nose: this.nose(), up: this.shipUp() });
-		const seat = this.seatTarget(ref, cutter);
-		this.drill.held = {
-			rockId: ref.id,
-			from,
-			to: seat ? local(seat) : from,
-			at: t,
-		};
-		this.sayMining(
-			seat ? "STRUTS ANCHORING · DRAWING IN" : "STRUTS ANCHORED · HOLDING",
-		);
+		const facts = this.drillFacts();
+		if (facts) this.miningRig.toggleHold(facts);
 	}
 
-	private seatTarget(ref: RockRef, cutter: HullCutter) {
-		const ship = this.world.ship;
-		const nose = this.nose();
-		const up = this.shipUp();
-		const face = drillFaceKm(ship.pos, nose, up, cutter, 1);
-		const target = this.rockTargets([ref]);
-		const hit =
-			beamHit(face, nose, target, ANCHOR.reachKm * 2) ??
-			beamHit(
-				face,
-				normalizeOr(sub(ref.pos, face), nose),
-				target,
-				length(sub(ref.pos, face)),
-			);
-		return hit ? seatPose(hit.point, hit.normal, up, cutter) : null;
-	}
-
-	private applyDrillHold(flying: boolean) {
-		const held = this.drill.held;
-		if (!held) return;
-		const ref = this.rockRef(held.rockId);
-		if (!ref || !flying || !this.drillArmed()) {
-			this.drill.held = null;
-			this.sayMining("STRUTS RELEASED");
-			return;
-		}
-		const t = this.world.gameTime;
-		const s = seatBlend((t - held.at) / ANCHOR.seatS);
-		const mix = (a: Vec3, b: Vec3) => add(scale(a, 1 - s), scale(b, s));
-		const pos = mix(held.from.pos, held.to.pos);
-		this.world.ship.pos = add(ref.pos, rockDirectionNow(ref, pos, t));
-		this.world.ship.vel = this.surfaceVelocityAt(ref, pos, t);
-		this.setAttitude(
-			rockDirectionNow(ref, mix(held.from.nose, held.to.nose), t),
-			rockDirectionNow(ref, mix(held.from.up, held.to.up), t),
-		);
+	private holdAnchoredShip(pose: HeldPose) {
+		this.world.ship.pos = pose.pos;
+		this.world.ship.vel = pose.vel;
+		this.setAttitude(pose.nose, pose.up);
 		this.leg.rates = { pitch: 0, yaw: 0, roll: 0 };
 		this.leg.throttle = 0;
 	}
 
-	private drillSeating(): number | null {
-		const held = this.drill.held;
-		if (!held || held.from === held.to) return null;
-		const s = (this.world.gameTime - held.at) / ANCHOR.seatS;
-		return s < 1 ? s : null;
-	}
-
 	private stepDrill(dt: number) {
-		const cutter = this.drillCutter();
-		if (!cutter) return;
-		const now = this.world.gameTime;
-		const ship = this.world.ship;
-		const flying =
-			flightLive(this.dock.phase) && !collisionExempt(this.dock.phase);
-		const armed = this.drillArmed();
-		if (
-			!armed &&
-			this.drill.extension <= 0 &&
-			this.drill.spin <= 0 &&
-			!this.drill.held
-		) {
-			this.audio.drill(0, 0);
-			return;
-		}
-		this.applyDrillHold(flying);
-		const nose = this.nose();
-		const up = this.shipUp();
-		const near = this.nearDrillRocks();
-		const targets = this.rockTargets(near);
-		const room = beamHit(
-			drillFaceKm(ship.pos, nose, up, cutter, 0),
-			nose,
-			targets,
-			cutter.feedTravelKm + 0.01,
-		);
-		this.drill.extension = stepFeed(
-			this.drill.extension,
-			flying && armed,
-			dt,
-			room?.distKm ?? Number.POSITIVE_INFINITY,
-			cutter,
-		);
-		this.drill.spin = stepSpin(this.drill.spin, this.drill.powered, dt);
-		this.drill.rotorRad =
-			(this.drill.rotorRad + DRILL.rotorRadPerS * this.drill.spin * dt) %
-			(2 * Math.PI);
-		const face = drillFaceKm(ship.pos, nose, up, cutter, this.drill.extension);
-		this.drill.face = face;
-		const hit =
-			this.drill.extension > 0 ? beamHit(face, nose, targets, 0.05) : null;
-		const ref = hit ? (near.find((r) => r.id === hit.id) ?? null) : null;
-		let surfaceVel = ship.vel;
-		let deepMouth: Vec3 | null = null;
-		if (ref && hit) {
-			surfaceVel = this.surfaceVelocityAt(
-				ref,
-				rockLocalVector(ref, sub(hit.point, ref.pos), now),
-				now,
-			);
-			const dir = this.rockContentsOf(ref).deepDir;
-			deepMouth = dir ? rockDirectionNow(ref, dir, now) : null;
-		}
-		this.stepStruts(
-			cutter,
-			near,
-			targets,
-			ref,
-			surfaceVel,
-			hit?.distKm ?? null,
-		);
-		const fine = this.fineFrame();
-		this.drill.fine = fine
-			? fineReadout(nose, ship.vel, fine.velocityAt(now), fine.rangeKm)
-			: null;
-		const contact = drillContact({
-			extension: this.drill.extension,
-			nose,
-			faceVel: this.drill.held ? surfaceVel : ship.vel,
-			hit: hit && { point: hit.point, normal: hit.normal, distKm: hit.distKm },
-			surfaceVel,
-			rockCentre: ref?.pos ?? ship.pos,
-			deepMouth,
+		const arrived = this.drillFacts();
+		if (!arrived) return;
+		const pose = this.miningRig.holdPose(arrived);
+		if (pose) this.holdAnchoredShip(pose);
+		const { deposit, ore, sound } = this.miningRig.stepDrill(dt, {
+			...(this.drillFacts() ?? arrived),
+			hold: this.minedHold(),
+			triggerHeld: this.triggerHeld(),
+			heatLocked: this.condition.heatLocked,
 		});
-		this.drill.contact = contact;
-		this.drill.rockId = ref?.id ?? null;
-		this.drill.contactPoint = hit?.point ?? null;
-		const triggered = this.drillTriggerHeld();
-		const touching = contact.block === null ? ref : null;
-		this.drill.stop = null;
-		if (!touching || !hit) {
-			this.drill.cut = beginDrillCut();
-			this.drill.surfaceCut = { key: null, oreT: 0, wasteT: 0 };
-			this.audio.drill(this.drill.spin, 0);
-			return;
-		}
-		const contents = this.rockContentsOf(touching);
-		const name = oreCargoName(contents.family, contents.grade);
-		const { tonnes, waste, stop } = this.drillExtract(touching, contact, dt);
-		this.drill.stop = triggered ? stop : null;
-		if (tonnes > 0) {
-			this.takeMinedOre(name, tonnes);
-			this.drill.delivered += tonnes;
-			this.sayMining(
-				`DRILLED ${tonnes} T ${name.toUpperCase()} · ${contact.deposit === "deep" ? "DEEP" : "SURFACE"}`,
-			);
-		}
-		for (let i = 0; i < waste; i++) {
-			const n = this.fragmentSeq++;
-			this.fragments.push(
-				releaseFragment(
-					`frag:${n}`,
-					n,
-					null,
-					{
-						id: touching.id,
-						point: hit.point,
-						normal: hit.normal,
-						distKm: hit.distKm,
-					},
-					touching.pos,
-					now,
-				),
-			);
-		}
-		if (this.drill.stop === "HOLD FULL")
-			this.sayMining("HOLD FULL · DRILL STOPPED");
-		else if (this.drill.stop === "DEPLETED")
-			this.sayMining(
-				contact.deposit === "deep"
-					? "DEEP DEPOSIT EXHAUSTED · DRILL STOPPED"
-					: "SURFACE ORE EXHAUSTED · WASTE ONLY",
-			);
-		else if (this.drill.stop === "NO POWER")
-			this.sayMining(
-				this.condition.heatLocked ? "DRILL HEAT LOCKED" : "DRILL · NO ENERGY",
-			);
-		const cutting =
-			this.drill.powered &&
-			this.drill.spin > 0 &&
-			stop !== "HOLD FULL" &&
-			stop !== "NO POWER";
-		this.audio.drill(this.drill.spin, cutting ? this.drill.spin : 0);
-		if (!cutting) return;
-		this.emitDrillSparks(touching, hit, surfaceVel, dt);
+		if (deposit) this.putDepositRow(deposit.rock, deposit.row);
+		if (ore) this.takeMinedOre(ore.name, ore.tonnes);
+		this.audio.drill(sound.spin, sound.cut);
 	}
 
-	private drillExtract(touching: RockRef, contact: DrillContact, dt: number) {
-		const now = this.world.gameTime;
-		const row = this.rockDepositRow(touching);
-		const hold = this.minedHold();
-		const holdFreeT = hold.capacityT - hold.usedT;
-		const powered = this.drill.powered;
-		let tonnes = 0;
-		let waste = 0;
-		let stop: DrillStop | null;
-		if (contact.deposit === "deep") {
-			this.drill.surfaceCut = { key: null, oreT: 0, wasteT: 0 };
-			const step = stepDrillCut(this.drill.cut, {
-				key: touching.id,
-				powered,
-				spin: this.drill.spin,
-				rateTPerS: DRILL.rateTPerS,
-				dt,
-				holdFreeT,
-				reserveLeftT: this.reserveLeftT(touching, "deep"),
-			});
-			this.drill.cut = step.cut;
-			stop = step.stop;
-			tonnes = step.tonnes;
-			if (tonnes > 0) this.putDepositRow(touching, debitDeep(row, now, tonnes));
-		} else {
-			this.drill.cut = beginDrillCut();
-			const step = stepDrillSurface(this.drill.surfaceCut, {
-				key: touching.id,
-				powered,
-				spin: this.drill.spin,
-				rateTPerS: DRILL.rateTPerS,
-				dt,
-				holdFreeT,
-				reserveLeftT: this.reserveLeftT(touching, "surface"),
-			});
-			this.drill.surfaceCut = step.cut;
-			stop = step.stop;
-			tonnes = step.ore;
-			waste = step.waste;
-			if (tonnes > 0)
-				this.putDepositRow(touching, debitSurface(row, now, tonnes));
-		}
-		return { tonnes, waste, stop };
-	}
-
-	private emitDrillSparks(
-		touching: RockRef,
-		hit: NonNullable<ReturnType<typeof beamHit>>,
-		surfaceVel: Vec3,
-		dt: number,
-	) {
-		const now = this.world.gameTime;
-		const offset = sub(hit.point, touching.pos);
-		this.heatSpots.set(touching.id, { offset, at: now });
-		this.sparkDebt += SPARK_RATE_PER_S * this.drill.spin * dt;
-		for (; this.sparkDebt >= 1; this.sparkDebt--) {
-			const n = hit.normal;
-			const r = () => Math.random() * 2 - 1;
-			const dir = normalizeOr(
-				{ x: n.x + r() * 1.2, y: n.y + r() * 1.2, z: n.z + r() * 1.2 },
-				n,
-			);
-			this.sparks.push({
-				rockId: touching.id,
-				offset,
-				vel: add(
-					sub(surfaceVel, touching.vel),
-					scale(dir, SPARK_KMS * 0.3 * (0.4 + Math.random() * 0.6)),
-				),
-				bornAt: now,
-			});
-		}
-	}
-
-	private stepStruts(
-		cutter: HullCutter,
-		near: readonly RockRef[],
-		targets: ReturnType<Game["rockTargets"]>,
-		cutRock: RockRef | null,
-		cutSurfaceVel: Vec3,
-		faceGapKm: number | null,
-	) {
-		const ship = this.world.ship;
-		const nose = this.nose();
-		const up = this.shipUp();
-		const frame = longwallFrame(cutter);
-		const nearest = cutRock ?? near[0] ?? null;
-		const grip =
-			nearest !== null && nearest.rock.radiusKm <= ANCHOR.gripRadiusKm
-				? nearest
-				: null;
-		this.drill.grip = grip !== null;
-		this.drill.feet = [0, 1, 2, 3].map((i) => {
-			const reach = strutReach(i);
-			const base = shipPointKm(ship.pos, nose, up, frame.toShip(reach.base));
-			const study = shipPointKm(ship.pos, nose, up, frame.toShip(reach.foot));
-			const column = shipPointKm(
-				ship.pos,
-				nose,
-				up,
-				frame.toShip([reach.foot[0], reach.foot[1], reach.base[2]]),
-			);
-			const seen =
-				this.drill.extension <= 0
-					? null
-					: grip
-						? beamHit(
-								study,
-								normalizeOr(sub(grip.pos, study), nose),
-								this.rockTargets([grip]),
-								length(sub(grip.pos, study)),
-							)
-						: beamHit(column, nose, targets, (reach.reachM * 2) / 1000);
-			const seenM = seen ? length(sub(seen.point, base)) * 1000 : null;
-			const met = seen && seenM !== null && seenM <= reach.reachM ? seen : null;
-			return {
-				onRock: met !== null && this.drill.extension >= 1,
-				rockId: met?.id ?? null,
-				rockM: seenM,
-				reachM: reach.reachM,
-				target: met
-					? frame.toExport(shipFrameM(ship.pos, nose, up, met.point))
-					: reach.foot,
-			};
-		});
-		const counts = new Map<string, number>();
-		for (const f of this.drill.feet)
-			if (f.onRock && f.rockId)
-				counts.set(f.rockId, (counts.get(f.rockId) ?? 0) + 1);
-		const rockId =
-			cutRock?.id ?? [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-		const rock = rockId ? (near.find((r) => r.id === rockId) ?? null) : null;
-		this.drill.holdRockId = rock?.id ?? null;
-		const frameVel = !rock
-			? ship.vel
-			: rock.id === cutRock?.id
-				? cutSurfaceVel
-				: this.surfaceVelocityAt(
-						rock,
-						rockLocalVector(rock, sub(ship.pos, rock.pos), this.world.gameTime),
-						this.world.gameTime,
-					);
-		this.drill.anchorWhy = this.drill.held
-			? "OK"
-			: anchorAllowed({
-					extension: this.drill.extension,
-					faceGapKm: rock && rock.id === cutRock?.id ? faceGapKm : null,
-					feetOnRock: rockId ? (counts.get(rockId) ?? 0) : 0,
-					relKms: length(sub(ship.vel, frameVel)),
-				});
-	}
-
-	private reserveLeftT(ref: RockRef, kind: "deep" | "surface"): number {
-		const contents = this.rockContentsOf(ref);
-		const row = this.rockDepositRow(ref);
-		const debit = row?.[kind];
-		return (
-			(kind === "deep" ? contents.deepT : contents.surfaceT) -
-			(debit === undefined
-				? 0
-				: debitAt(debit, row?.at ?? 0, this.world.gameTime))
-		);
-	}
-
-	drillLine(): { line: string; readout: string | null; ok: boolean } {
-		const d = this.drill;
-		const c = d.contact;
-		const pct = Math.round(d.extension * 100);
-		const m = (km: number | null) =>
-			km === null ? "-" : (km * 1000).toFixed(1);
-		const feet = d.feet.filter((f) => f.onRock).length;
-		const seating = this.drillSeating();
-		const struts = d.held
-			? seating !== null
-				? `STRUTS DRAWING IN ${Math.round(seating * 100)}%`
-				: "ANCHORED · PRESS 4 TO RELEASE"
-			: d.extension >= 1
-				? `${d.grip ? "GRIP" : "FEET"} ${feet}/4 · ${d.anchorWhy === "OK" ? "PRESS 4 TO ANCHOR" : d.anchorWhy}`
-				: "";
-		let fine: string | null = null;
-		if (this.view === "chase" && d.fine) {
-			const figures = fineFigures(d.fine);
-			fine = `FINE${figures.range === null ? "" : ` · RANGE ${figures.range} M`} · CLOSE ${figures.close} · SLIDE ${figures.slide} M/S`;
-		}
-		const contactFigures =
-			c && c.gapKm !== null
-				? `GAP ${m(c.gapKm)} M · ${Math.round(c.alignDeg ?? 0)}°${c.mouthDeg === null ? "" : ` · MOUTH ${Math.round(c.mouthDeg)}°`}`
-				: null;
-		const readout =
-			[fine, contactFigures, struts].filter(Boolean).join(" · ") || null;
-		if (d.extension <= 0)
-			return {
-				line: !this.drillArmed()
-					? "DRILL STOWED · ARM BUILT-IN DRILL"
-					: "DRILL STOWED · NO ROOM AHEAD",
-				readout,
-				ok: false,
-			};
-		if (d.extension < 1)
-			return { line: `DRILL DEPLOYING ${pct}%`, readout, ok: false };
-		if (!c || c.block !== null) {
-			const why = c?.block ?? "NO ROCK";
-			const figure =
-				why === "OUT OF REACH"
-					? ` ${m(c?.gapKm ?? null)} M`
-					: why === "ALIGN"
-						? ` ${Math.round(c?.alignDeg ?? 0)}°`
-						: why === "CLOSING"
-							? ` ${m(c?.closingKms ?? null)} M/S`
-							: why === "SLIDING"
-								? ` ${m(c?.slideKms ?? null)} M/S`
-								: "";
-			return { line: `DRILL DEPLOYED · ${why}${figure}`, readout, ok: false };
-		}
-		const ref = d.rockId ? this.rockRef(d.rockId) : null;
-		const deep = c.deposit === "deep";
-		const left = ref ? this.reserveLeftT(ref, deep ? "deep" : "surface") : 0;
-		const state = d.stop
-			? d.stop
-			: d.powered
-				? `CUTTING ${(DRILL.rateTPerS * d.spin).toFixed(2)} T/S`
-				: "HOLD TRIGGER";
-		return {
-			line: `DRILL CONTACT ${deep ? "DEEP" : "SURFACE"} · ${state} · ${left} T LEFT · ${d.delivered} T DRILLED`,
-			readout,
-			ok: true,
-		};
+	drillLine() {
+		const facts = this.drillFacts();
+		return facts && this.miningRig.line(facts, this.view === "chase");
 	}
 
 	private drawDrill(
@@ -10665,8 +9946,9 @@ class Game {
 		w: number,
 		h: number,
 	) {
-		if (!this.drillCutter()) return;
-		const { line, readout, ok } = this.drillLine();
+		const status = this.drillLine();
+		if (!status) return;
+		const { line, readout, ok } = status;
 		ctx.save();
 		ctx.textAlign = "center";
 		const y = h * 0.38;
@@ -10732,10 +10014,10 @@ class Game {
 		};
 		ctx.save();
 		ctx.globalCompositeOperation = "lighter";
-		for (const [rockId, spot] of this.heatSpots) {
+		for (const [rockId, spot] of this.miningRig.heatSpots) {
 			const age = now - spot.at;
 			if (age > HEAT_GLOW_S) {
-				this.heatSpots.delete(rockId);
+				this.miningRig.heatSpots.delete(rockId);
 				continue;
 			}
 			const p = at(rockId, spot.offset);
@@ -10753,7 +10035,7 @@ class Game {
 		let drawn = 0;
 		ctx.lineCap = "round";
 		const hullSource =
-			this.view === "cockpit" && this.sparks.length > 0
+			this.view === "cockpit" && this.miningRig.sparks.length > 0
 				? cockpitHullSource(this.shipMesh)
 				: null;
 		let occlusion = null;
@@ -10771,7 +10053,7 @@ class Game {
 				local,
 			};
 		}
-		for (const k of this.sparks) {
+		for (const k of this.miningRig.sparks) {
 			const age = now - k.bornAt;
 			const rock = anchorOf(k.rockId);
 			if (!rock) continue;
@@ -10864,7 +10146,7 @@ class Game {
 		const now = this.world.gameTime;
 		const rocks = new Map<string, Anchor | null>();
 		const out: (Fragment & Anchor)[] = [];
-		for (const f of this.fragments) {
+		for (const f of this.miningRig.fragments) {
 			if (!rocks.has(f.rockId))
 				rocks.set(f.rockId, this.fragmentRock(f.rockId));
 			const rock = rocks.get(f.rockId);
@@ -10927,13 +10209,14 @@ class Game {
 		const line = this.oreLine();
 		if (this.view !== "cockpit") {
 			ctx.fillText(line, w / 2, h * 0.7);
-			if (this.miningNotice.left > 0)
-				ctx.fillText(this.miningNotice.text, w / 2, h * 0.7 - 16);
+			if (this.miningRig.notice.left > 0)
+				ctx.fillText(this.miningRig.notice.text, w / 2, h * 0.7 - 16);
 		}
 		ctx.restore();
 		this.miningLineRender = {
 			line,
-			notice: this.miningNotice.left > 0 ? this.miningNotice.text : null,
+			notice:
+				this.miningRig.notice.left > 0 ? this.miningRig.notice.text : null,
 		};
 	}
 
@@ -11022,11 +10305,7 @@ class Game {
 			designation: ref ? this.surveyDesignation(ref.id) : null,
 			contents: ref ? this.rockContentsOf(ref) : null,
 			row: ref ? (this.rockDepositRow(ref) ?? null) : null,
-			near: nearRocks(
-				this.fieldRockSets(),
-				this.world.ship.pos,
-				this.world.gameTime,
-			)
+			near: nearRocks(this.fieldDraws, this.world.ship.pos, this.world.gameTime)
 				.slice(0, ROCK_CYCLE_MAX)
 				.map((r) => ({ id: r.id, distKm: r.distKm })),
 		};
@@ -14046,7 +13325,7 @@ class Game {
 		ctx: CanvasRenderingContext2D,
 		w: number,
 		h: number,
-		beam: NonNullable<Game["miningBeam"]>,
+		beam: MiningBeam,
 	) {
 		const strokes = mountBeamStrokes(
 			this.miningBeamSegments(beam),
@@ -18106,7 +17385,9 @@ class Game {
 		const powered = stepCondition(
 			this.condition,
 			dt,
-			drilling ? this.drillTriggerHeld() : this.laserTriggerHeld(),
+			drilling
+				? this.drill.extension >= 1 && this.triggerHeld()
+				: this.laserTriggerHeld(),
 			drilling
 				? DRILL_RATES
 				: groupLaserRates(this.commander.loadout, armedGroup),
@@ -19974,7 +19255,7 @@ class Game {
 		if (this.courierDeckActive)
 			this.mfd!.status(
 				this.cockpit.text.readings,
-				this.minedT > 0 || this.fragments.some((f) => f.ore),
+				this.minedT > 0 || this.miningRig.fragments.some((f) => f.ore),
 			);
 		else this.cockpit.text.flush();
 		this.frames++;
@@ -22812,9 +22093,7 @@ class Game {
 	private navigationTargets(): NavBody[] {
 		const ordinary = this.selectable();
 		const rocks = nearRocks(
-			this.fieldRockSets().filter(
-				({ plan }) => plan.id === this.frameField?.id,
-			),
+			this.fieldDraws.filter(({ plan }) => plan.id === this.frameField?.id),
 			this.world.ship.pos,
 			this.world.gameTime,
 			Infinity,
@@ -23698,7 +22977,7 @@ class Game {
 
 	private oreLine() {
 		const hold = this.minedHold();
-		const ore = this.fragments.filter((f) => f.ore).length;
+		const ore = this.miningRig.fragments.filter((f) => f.ore).length;
 		return `ORE ${this.minedT} T ABOARD · ${ore} FRAGMENTS · ${oreCapacityLabel(this.flownHull)} ${Math.round(hold.usedT)}/${hold.capacityT} T`;
 	}
 
@@ -23770,8 +23049,8 @@ class Game {
 				this.cockpit.text.write("survey", [
 					{ text: this.surveyDesignation(this.targetId), fill: "#ffd28c" },
 				]);
-			if (this.miningNotice.left > 0)
-				notices.push({ text: this.miningNotice.text, fill: "#ffd28c" });
+			if (this.miningRig.notice.left > 0)
+				notices.push({ text: this.miningRig.notice.text, fill: "#ffd28c" });
 		}
 		this.cockpit.text.write("notices", notices);
 		this.drawFirstDayControls(ctx, w, h);

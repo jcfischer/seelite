@@ -347,6 +347,23 @@ describe("production contract ownership", () => {
 			expect(selected).toContain(probe);
 		expect(selected).toHaveLength(SMOKE_PROBES.length + 3);
 	});
+	test("the mining rig, moved out of Game, selects exactly the mining and drill contracts and smoke (node #1604)", () => {
+		for (const file of ["src/mining-rig.ts", "src/rock-site.ts"]) {
+			const selected = impact([file]).probes!;
+			for (const probe of [
+				...SMOKE_PROBES,
+				"probe-fire-groups.mjs",
+				"probe-miner-cockpit.mjs",
+				"probe-mining-drill.mjs",
+				"probe-mining-goods.mjs",
+				"probe-mining-mounts.mjs",
+				"probe-mining-release.mjs",
+				"probe-mining-survey.mjs",
+			])
+				expect(selected).toContain(probe);
+			expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
+		}
+	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;
 		expect(selected).toContain("probe-requests.mjs");

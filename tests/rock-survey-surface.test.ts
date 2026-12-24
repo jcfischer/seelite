@@ -22,6 +22,7 @@ import {
 	rockTargetId,
 	type RockRef,
 } from "../src/rock-target";
+import { rockShapeAt } from "../src/rock-site";
 import { generateContents } from "../src/system";
 import { range } from "../src/units";
 import { add, length, normalizeOr, scale, sub, v3 } from "../src/vec3";
@@ -52,10 +53,8 @@ const ctx = {
 };
 const bindings = {
 	ROCK_ASSETS: { heightfields },
-	rockArchetype,
-	radiusAt,
+	rockShapeAt,
 	rockDirectionNow,
-	rockLocalVector,
 	rockContents,
 	surveyReading,
 	SURVEY_LIFETIME_H,

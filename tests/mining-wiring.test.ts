@@ -1,16 +1,12 @@
-import { expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import * as THREE from "three";
-import * as asteroidField from "../src/asteroid-field";
 import * as chaseView from "../src/chase-view";
-import * as depositState from "../src/deposit-state";
 import { acquire, emptyAccount, withAccount } from "../src/commodity-pools";
 import { orthonormalise } from "../src/docking";
-import * as fieldLod from "../src/field-lod";
 import { applyHoldEvent } from "../src/holdings";
 import { HULL_SPECS } from "../src/hull";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
-import { PLAYER_LASER_RANGE_KM } from "../src/laser";
 import * as laserModules from "../src/laser-modules";
 import {
 	fittedCapacity,
@@ -18,19 +14,16 @@ import {
 	moduleRow,
 	stockLoadout,
 } from "../src/loadout";
-import * as minerFaces from "../src/miner-faces";
+import { MiningRig } from "../src/mining-rig";
 import { custodyTonnesAboard } from "../src/missing-shipment-hold";
-import * as oreGoods from "../src/ore-goods";
+import { oreTonnes } from "../src/ore-goods";
 import { emptyRequests } from "../src/requests";
-import * as rockDrill from "../src/rock-drill";
 import * as rockExtraction from "../src/rock-extraction";
-import { radiusAt } from "../src/rock-heightfields";
-import { rockContents } from "../src/rock-survey";
+import * as rockSite from "../src/rock-site";
 import * as rockTarget from "../src/rock-target";
 import { newCommanderRecord } from "../src/save-envelope";
 import { CANISTER_SCOOP_CHARGE_E } from "../src/scoop-window";
 import { shipMuzzlesKm } from "../src/ship-mesh";
-import { ASSIST_CAP_KMS } from "../src/sim";
 import {
 	type CommanderState,
 	commanderHold,
@@ -40,51 +33,39 @@ import * as vec3 from "../src/vec3";
 import { newWorld, setDepositRow } from "../src/world-state";
 import { gameMethods, mainFunction } from "./lib/game-methods";
 import {
+	expectRecorded,
 	plan,
 	record,
 	refAt,
 	type RigRun,
+	rigSnapshot,
 	rocks,
 	runRigScenario,
 } from "./lib/mining-rig-scenario";
 import { rockHeightfields } from "./setup/rock-shapes";
 
-const GOLDEN = "tests/fixtures/mining-rig-pin.json";
-
 const METHODS = [
+	"rockSite",
 	"rockRef",
-	"fieldRockSets",
-	"rockDepositKey",
 	"rockDepositRow",
 	"rockContentsOf",
-	"rockShape",
 	"rockTargets",
 	"minedHold",
 	"minedT",
 	"takeMinedOre",
 	"holdings",
-	"sayMining",
 	"miningRays",
 	"miningMuzzlesWorld",
 	"putDepositRow",
 	"stepExtraction",
 	"fragmentRock",
-	"nearDrillRocks",
 	"drillCutter",
 	"drillArmed",
-	"drillTriggerHeld",
-	"surfaceVelocityAt",
+	"drillFacts",
 	"fineFrame",
-	"computeFineFrame",
 	"toggleDrillHold",
-	"seatTarget",
-	"applyDrillHold",
-	"drillSeating",
+	"holdAnchoredShip",
 	"stepDrill",
-	"drillExtract",
-	"emitDrillSparks",
-	"stepStruts",
-	"reserveLeftT",
 	"drillLine",
 	"spendScoopCharge",
 	"nose",
@@ -94,25 +75,16 @@ const METHODS = [
 
 const bindings = {
 	...vec3,
-	...asteroidField,
 	...chaseView,
-	...depositState,
-	...fieldLod,
 	...laserModules,
-	...minerFaces,
-	...oreGoods,
-	...rockDrill,
+	oreTonnes,
 	...rockExtraction,
+	...rockSite,
 	...rockTarget,
 	THREE,
-	ASSIST_CAP_KMS,
 	CANISTER_SCOOP_CHARGE_E,
 	HULL_SPECS,
-	PLAYER_LASER_RANGE_KM,
 	ROCK_ASSETS: { heightfields: rockHeightfields() },
-	SPARK_RATE_PER_S: 70,
-	SPARK_KMS: 0.12,
-	SPARK_LIFE_S: 0.6,
 	applyHoldEvent,
 	collisionExempt: (phase: string) => phase !== "flying",
 	commanderHold,
@@ -122,63 +94,9 @@ const bindings = {
 	forwardOf: mainFunction("forwardOf", { THREE, v3: vec3.v3 }),
 	moduleRow,
 	orthonormalise,
-	radiusAt,
-	rockContents,
 	setDepositRow,
 	shipMuzzlesKm,
 };
-
-const rigState = () => ({
-	gunFiredNow: false,
-	miningBeam: null,
-	sparks: [],
-	sparkDebt: 0,
-	heatSpots: new Map(),
-	cut: rockExtraction.beginCut(),
-	fragments: [],
-	fragmentSeq: 0,
-	miningNotice: { text: "", left: 0 },
-	miningLog: {
-		cutRockId: null,
-		released: 0,
-		waste: 0,
-		taken: 0,
-		lost: 0,
-		refused: 0,
-	},
-	drill: {
-		extension: 0,
-		spin: 0,
-		rotorRad: 0,
-		powered: false,
-		cut: rockDrill.beginDrillCut(),
-		surfaceCut: { key: null, oreT: 0, wasteT: 0 },
-		contact: null,
-		rockId: null,
-		stop: null,
-		delivered: 0,
-		face: null,
-		contactPoint: null,
-		feet: [],
-		anchorWhy: "DEPLOYING",
-		holdRockId: null,
-		grip: false,
-		held: null,
-		fine: null,
-	},
-	drillRocksCache: null,
-	fineCache: null,
-});
-
-const rigOf = (game: any) => ({
-	sparks: game.sparks,
-	heatSpots: game.heatSpots,
-	fragments: game.fragments,
-	notice: game.miningNotice,
-	log: game.miningLog,
-	beam: game.miningBeam,
-	drill: game.drill,
-});
 
 bindings.shipMuzzlesKm("miner", HULL_SPECS.miner.variant);
 
@@ -194,8 +112,11 @@ const carrying = (commander: CommanderState, cargo: Record<string, number>) =>
 function newGame() {
 	const commander = newCommanderRecord("miner").state;
 	const log: unknown[] = [];
+	const miningRig = new MiningRig(rockHeightfields);
 	const game = Object.assign(Object.create(gameMethods(METHODS, bindings)), {
-		...rigState(),
+		gunFiredNow: false,
+		miningRig,
+		drill: miningRig.drill,
 		world: {
 			gameTime: 1000,
 			ship: { pos: vec3.v3(), vel: vec3.v3() },
@@ -257,7 +178,6 @@ function newGame() {
 function gameRun(): RigRun {
 	const { game, log } = newGame();
 	const ship = game.world.ship;
-	const rel = (p: vec3.Vec3 | null) => p && vec3.sub(p, ship.pos);
 	return {
 		now: () => game.world.gameTime,
 		advance: (dt) => {
@@ -290,9 +210,9 @@ function gameRun(): RigRun {
 		},
 		setRow: (slot, row) =>
 			game.putDepositRow(refAt(slot, game.world.gameTime), row),
-		fragments: () => rigOf(game).fragments,
+		fragments: () => game.miningRig.fragments,
 		fragmentAt: (id) => {
-			const f = rigOf(game).fragments.find(
+			const f = game.miningRig.fragments.find(
 				(f: rockExtraction.Fragment) => f.id === id,
 			);
 			const rock = f && game.fragmentRock(f.rockId);
@@ -301,76 +221,27 @@ function gameRun(): RigRun {
 				: null;
 		},
 		shipPose: () => ({ ...ship, nose: game.nose(), up: game.shipUp() }),
-		snapshot: () => {
-			const s = rigOf(game);
-			const fine = game.fineFrame();
-			const { face, contactPoint, held, ...drill } = s.drill;
-			const near = refAt(21, game.world.gameTime);
-			return structuredClone({
-				ship: {
-					off: vec3.sub(ship.pos, near.pos),
-					vel: vec3.sub(ship.vel, near.vel),
-				},
+		snapshot: () =>
+			rigSnapshot(game.miningRig, {
+				ship,
 				nose: game.nose(),
 				up: game.shipUp(),
-				leg: { throttle: game.leg.throttle, rates: game.leg.rates },
+				now: game.world.gameTime,
+				leg: game.leg,
 				energy: game.condition.energy,
 				cargo: game.commander.cargo,
-				rows: Object.entries(
-					game.commerceWorld.galaxies[record.galaxy].deposits.rows,
-				),
+				rows: game.commerceWorld.galaxies[record.galaxy].deposits.rows,
 				sound: game.sound,
-				beam: s.beam,
-				sparks: { n: s.sparks.length, last: s.sparks.at(-1) },
-				heat: [...s.heatSpots],
-				fragments: { n: s.fragments.length, last: s.fragments.at(-1) },
-				notice: s.notice,
-				log: s.log,
-				drill: {
-					...drill,
-					face: rel(face),
-					contactPoint: rel(contactPoint),
-					held,
-				},
 				line: game.drillLine(),
-				fine: fine && {
-					frameId: fine.frameId,
-					label: fine.label,
-					rangeKm: fine.rangeKm,
-					vel: vec3.sub(fine.velocityAt(game.world.gameTime), near.vel),
-				},
-			});
-		},
+				fine: game.fineFrame(),
+			}),
 		log: () => log,
 	};
 }
 
-function near(actual: any, golden: any, path = "") {
-	if (typeof golden === "number") {
-		if (Math.abs(actual - golden) > 1e-5 || typeof actual !== "number")
-			throw new Error(`${path}: ${actual} is not ${golden}`);
-	} else if (golden && typeof golden === "object") {
-		expect(Object.keys(actual ?? {}), path).toEqual(Object.keys(golden));
-		for (const key of Object.keys(golden))
-			near(actual[key], golden[key], `${path}.${key}`);
-	} else expect(actual, path).toBe(golden);
-}
-
-test("the laser, the drill and the struts leave the recorded state in every phase (node #1604)", () => {
-	const { phases, log, frames } = runRigScenario(gameRun());
+test("Game feeds the rig and applies its effects as its own steps did before the move (node #1604)", () => {
+	const run = runRigScenario(gameRun());
 	const trace = process.env.MINING_RIG_TRACE;
-	if (trace) writeFileSync(trace, JSON.stringify(frames));
-	const rounded = (state: unknown) =>
-		JSON.stringify(state, (_, v) =>
-			typeof v === "number" ? Number(v.toFixed(8)) : v,
-		);
-	const record = Object.fromEntries(
-		Object.entries({ ...phases, log }).map(([k, v]) => [k, rounded(v)]),
-	);
-	if (process.env.MINING_RIG_RECORD)
-		writeFileSync(GOLDEN, `${JSON.stringify(record, null, "\t")}\n`);
-	const golden = JSON.parse(readFileSync(GOLDEN, "utf8"));
-	expect(Object.keys(record)).toEqual(Object.keys(golden));
-	for (const phase of Object.keys(golden))
-		near(JSON.parse(record[phase]), JSON.parse(golden[phase]), phase);
+	if (trace) writeFileSync(trace, JSON.stringify(run.frames));
+	expectRecorded(run);
 });

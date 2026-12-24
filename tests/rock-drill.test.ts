@@ -9,6 +9,7 @@ import {
 	type DrillContactInput,
 	drillContact,
 	drillFaceKm,
+	footing,
 	stepDrillCut,
 	stepFeed,
 	stepSpin,
@@ -284,5 +285,35 @@ describe("energy and heat", () => {
 	test("an empty bank leaves the drill unpowered", () => {
 		const c = { ...fullCondition("miner"), energy: 0 };
 		expect(stepCondition(c, 1, true, DRILL_RATES).fired).toBe(false);
+	});
+});
+
+describe("footing", () => {
+	const foot = (rockId: string | null, onRock = true) => ({ onRock, rockId });
+
+	test("the rock most feet stand on is held, the first on a tie", () => {
+		expect(footing([foot("a"), foot("b"), foot("b")], null)).toEqual({
+			rockId: "b",
+			feet: 2,
+		});
+		expect(footing([foot("a"), foot("b")], null)).toEqual({
+			rockId: "a",
+			feet: 1,
+		});
+	});
+
+	test("the rock under the cutter wins, with its own feet counted", () => {
+		expect(footing([foot("a"), foot("b"), foot("b")], "a")).toEqual({
+			rockId: "a",
+			feet: 1,
+		});
+		expect(footing([foot("b")], "a")).toEqual({ rockId: "a", feet: 0 });
+	});
+
+	test("a foot not yet on its rock holds nothing", () => {
+		expect(footing([foot("a", false), foot(null, false)], null)).toEqual({
+			rockId: null,
+			feet: 0,
+		});
 	});
 });

@@ -1,9 +1,12 @@
+import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
 import { fieldRocks, rockPose, systemFields } from "../../src/asteroid-field";
 import type { DepositRow } from "../../src/deposit-state";
 import { rockArchetype } from "../../src/field-lod";
 import { generateGalaxy } from "../../src/galaxy";
 import { HULL_SPECS } from "../../src/hull";
 import { oreCargoName } from "../../src/ore-goods";
+import type { FineFrame, MiningRig } from "../../src/mining-rig";
 import { ANCHOR, seatPose } from "../../src/rock-drill";
 import { beamHit, type Fragment } from "../../src/rock-extraction";
 import { radiusAt } from "../../src/rock-heightfields";
@@ -284,4 +287,82 @@ export function runRigScenario(run: RigRun) {
 	} finally {
 		Math.random = random;
 	}
+}
+
+const GOLDEN = "tests/fixtures/mining-rig-pin.json";
+
+export function rigSnapshot(
+	rig: MiningRig,
+	host: {
+		ship: { pos: Vec3; vel: Vec3 };
+		nose: Vec3;
+		up: Vec3;
+		now: number;
+		leg: { throttle: number; rates: unknown };
+		energy: number;
+		cargo: Record<string, number>;
+		rows: Record<string, DepositRow>;
+		sound: number[];
+		line: unknown;
+		fine: FineFrame | null;
+	},
+): Record<string, unknown> {
+	const { ship, fine, now } = host;
+	const rel = (p: Vec3 | null) => p && sub(p, ship.pos);
+	const { face, contactPoint, held, ...drill } = rig.drill;
+	const beside = refAt(DEEP, now);
+	return structuredClone({
+		ship: {
+			off: sub(ship.pos, beside.pos),
+			vel: sub(ship.vel, beside.vel),
+		},
+		nose: host.nose,
+		up: host.up,
+		leg: { throttle: host.leg.throttle, rates: host.leg.rates },
+		energy: host.energy,
+		cargo: host.cargo,
+		rows: Object.entries(host.rows),
+		sound: host.sound,
+		beam: rig.beam,
+		sparks: { n: rig.sparks.length, last: rig.sparks.at(-1) },
+		heat: [...rig.heatSpots],
+		fragments: { n: rig.fragments.length, last: rig.fragments.at(-1) },
+		notice: rig.notice,
+		log: rig.log,
+		drill: {
+			...drill,
+			face: rel(face),
+			contactPoint: rel(contactPoint),
+			held,
+		},
+		line: host.line,
+		fine: fine && {
+			frameId: fine.frameId,
+			label: fine.label,
+			rangeKm: fine.rangeKm,
+			vel: sub(fine.velocityAt(now), beside.vel),
+		},
+	});
+}
+
+function near(actual: any, golden: any, path: string) {
+	if (typeof golden === "number") {
+		if (!(Math.abs(actual - golden) <= 1e-5))
+			throw new Error(`${path}: ${actual} is not ${golden}`);
+	} else if (golden && typeof golden === "object") {
+		expect(Object.keys(actual ?? {}), path).toEqual(Object.keys(golden));
+		for (const key of Object.keys(golden))
+			near(actual[key], golden[key], `${path}.${key}`);
+	} else expect(actual, path).toBe(golden);
+}
+
+/** Compares a run with the state `Game`'s own steps left in each phase before the rig moved out. */
+export function expectRecorded(run: ReturnType<typeof runRigScenario>) {
+	const golden: Record<string, string> = JSON.parse(
+		readFileSync(GOLDEN, "utf8"),
+	);
+	const actual: Record<string, unknown> = { ...run.phases, log: run.log };
+	expect(Object.keys(actual)).toEqual(Object.keys(golden));
+	for (const [phase, state] of Object.entries(golden))
+		near(JSON.parse(JSON.stringify(actual[phase])), JSON.parse(state), phase);
 }
