@@ -21,6 +21,7 @@ import {
 	type SaveCommitOp,
 	SaveStore,
 } from "../../src/save-store";
+import { StationCommits } from "../../src/station-commit";
 import * as stationConsole from "../../src/station-console";
 import { generateContents } from "../../src/system";
 import { stationServices, type WorldState } from "../../src/world-state";
@@ -54,8 +55,7 @@ const MEMBERS = [
 	"refinerySaving",
 	"sayShipmentHandover",
 	"shipmentHandovers",
-	"stationCommitPending",
-	"txSeq",
+	"stationCommits",
 ];
 
 /**
@@ -76,6 +76,7 @@ export function dockedStation(options: {
 		...stationConsole,
 		RefineryDesk,
 		ShipmentHandoverQueue,
+		StationCommits,
 		adoptEffects,
 		applyHoldEvent,
 		handOverEnvelope,
@@ -91,9 +92,9 @@ export function dockedStation(options: {
 			game.shipmentHandovers.saving && "handover",
 		].filter(Boolean);
 		return [
-			`tx ${game.txSeq}`,
+			`tx ${game.stationCommits.txSeq}`,
 			`saving ${saving.join("+") || "nothing"}`,
-			game.stationCommitPending ? "pending" : "settled",
+			game.stationCommits.pending ? "pending" : "settled",
 			`refinery: ${game.refinery.notice}`,
 			`requests: ${game.requestMessage}`,
 		].join(" | ");
@@ -141,7 +142,7 @@ export function dockedStation(options: {
 			state: game.commander,
 			requests: game.requests,
 			ladders: game.ladders,
-			txSeq: game.txSeq,
+			txSeq: game.stationCommits.txSeq,
 		}),
 	});
 	const backend = memorySaveBackend();
@@ -175,7 +176,7 @@ export function dockedStation(options: {
 		store,
 		backend,
 		trace,
-		txSeq: (): number => game.txSeq,
+		txSeq: (): number => game.stationCommits.txSeq,
 		quote(tonnes: number) {
 			desk.good = ORE;
 			desk.tonnes = tonnes;

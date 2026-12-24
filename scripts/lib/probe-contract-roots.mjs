@@ -13,6 +13,7 @@ const OWNERS = Object.freeze({
 		"src/missing-shipment-careers.ts",
 		"src/missing-shipment-wreck.ts",
 		"src/missing-shipment-pickup.ts",
+		"src/station-commit.ts",
 		"src/missing-shipment-handoff.ts",
 		"src/missing-shipment-hold.ts",
 		"src/deficits.ts",
@@ -74,6 +75,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-jobs.mjs": [
 		"scripts/probe-refinery-jobs.mjs",
+		"src/station-commit.ts",
 		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
@@ -92,6 +94,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-refinery-collection.mjs": [
 		"scripts/probe-refinery-collection.mjs",
+		"src/station-commit.ts",
 		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/refinery.ts",
@@ -150,6 +153,7 @@ const OWNERS = Object.freeze({
 	"probe-mining-release.mjs": [
 		"scripts/probe-mining-release.mjs",
 		"src/drill-camera-screen.ts",
+		"src/station-commit.ts",
 		"src/refinery-desk.ts",
 		"scripts/lib/commander-fixture.ts",
 		"src/loadout.ts",
@@ -696,6 +700,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-requests.mjs": [
 		"scripts/probe-requests.mjs",
+		"src/station-commit.ts",
 		"src/requests.ts",
 		"src/requests-view.ts",
 		"src/jobs.ts",
