@@ -105,6 +105,7 @@ export function fitLampsToCeiling(
 	const lamps = [...materials];
 	const divisor = Math.max(
 		1,
+		// Stryker disable next-line ArithmeticOperator: EMISSIVE_CEILING is 1, so dividing by it and multiplying by it agree
 		...lamps.map((m) => m.emissiveIntensity / EMISSIVE_CEILING),
 	);
 	for (const m of lamps) m.emissiveIntensity /= divisor;
