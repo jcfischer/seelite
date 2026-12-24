@@ -21,8 +21,8 @@ The principal settled these points on 2026-12-23
   [mock-up](https://github.com/jcfischer/seelite/blob/prototype/comms-screen/spikes/comms-screen/index.html)
   sets the tone.
 
-The T numbers below are rules. The D numbers in §12 are defaults that the
-principal has not decided.
+The T numbers below are rules. The D numbers in §12 are choices the principal has
+decided, or defaults where no decision is recorded.
 
 ## What this spec does not own
 
@@ -266,7 +266,7 @@ adds no new kind of promise.
 **T22. Ordinary, unnamed pilots are never saved.** Their conversations last for the
 session. A station gets a row only once there is a remark to keep.
 
-**T23. Limits.** A galaxy's list holds 16 people, and a person holds 8 remarks. The
+**T23. Limits.** A galaxy's list holds 64 people, and a person holds 8 remarks. The
 incident limits stay as they are. When the list is full, the station that was met
 longest ago goes first. After the stations, the person met longest ago goes, if
 all their promises are settled and any introduction has been used. A person with an
@@ -330,9 +330,9 @@ present jobs. A reply has no number, on the glass or on the Comms screen.
 
 | | Keyboard | Pad, in flight | Mouse, steering | Mouse, free pointer |
 | --- | --- | --- | --- | --- |
-| Talk | `H` | `A` | Middle button | Click the call or the reply |
-| Next | `R` | d-pad down | Wheel down | |
-| Previous | `Y` | d-pad up | Wheel up | |
+| Talk | `O` | `A` | Middle button | Click the call or the reply |
+| Next | `P` | d-pad down | Wheel down | |
+| Previous | `I` | d-pad up | Wheel up | |
 
 *Talk* hails the selected target when nothing is open. When a call or a
 conversation is on the glass, it chooses the marked row. While someone is still
@@ -348,9 +348,11 @@ and view, anchor the drill and save a postcard. `9` and `0` open the Commander
 screen and reset the cruise dials. A reply on `1` would take the port console away
 from a pilot who is talking, or would answer when the pilot meant to look left.
 
-**T32. What the three keys share.** `H`, `R` and `Y` are the letters that no flight
-command uses. The `?perf` panel uses them for atmosphere, relief and clouds, and it
-keeps them while it is open. `b` already works this way (#892).
+**T32. What the three keys share.** `I`, `O` and `P` lie side by side on the right
+of the keyboard, away from the flight and target keys, and in the same place on US
+and Swiss layouts. No flight command uses them. The `?perf` panel uses them for
+restore, craters and class, and it keeps them while it is open. `b` already works
+this way (#892).
 `tests/perf-panel-keys.test.ts` allows only `b`, so #1575 has to extend that list
 (D1).
 
@@ -600,10 +602,12 @@ The two docking answers are the lines that `src/comms.ts` already speaks.
 
 ## 12. Decisions for the principal
 
-Each is a default that the build nodes follow unless the principal says otherwise.
+Where no decision is recorded, the row is a default that the build nodes follow
+unless the principal says otherwise.
 
-- **D1. Keys.** Talk on `H`, next on `R`, previous on `Y`, shared with the `?perf`
-  panel. Recommended, because they are the free letters nearest the flight hand.
+- **D1. Keys. Decided 2026-12-24:** the right side of the keyboard. That gives
+  previous on `I`, talk on `O` and next on `P`, shared with the `?perf` panel. The
+  cursor keys already strafe, and `L` already tunes the docking approach.
 - **D2. Pad.** `A` talks in flight, and d-pad up and down walk the replies while a
   list is showing. Recommended, because `A` does nothing in open flight today.
 - **D3. Mouse.** The middle button talks, and the wheel walks. Recommended, because
@@ -614,23 +618,24 @@ Each is a default that the build nodes follow unless the principal says otherwis
 - **D5. Names.** Ordinary pilots go by their ship's name and trade. Recommended,
   because a personal name would have to be invented for every ship and would then be
   forgotten.
-- **D6. Cargo by asking.** A pilot without a scanner may learn a ship's main good by
+- **D6. Cargo by asking. Agreed 2026-12-24.** A pilot without a scanner may learn a ship's main good by
   asking, and one honest ship in four declines. A ship that answers is therefore not
-  smuggling. Recommended, because it gives a reason to talk. The scanner is still
+  smuggling. It gives a reason to talk. The scanner is still
   needed to see standing, tonnage and what a silent ship carries.
-- **D7. Raider demands.** Half of the raiders ask first and hold their attack for 12
-  seconds. Recommended, because without the wait there is no time to read the
+- **D7. Raider demands. Agreed 2026-12-24.** Half of the raiders ask first and hold
+  their attack for 12 seconds, because without the wait there is no time to read the
   demand.
-- **D8. Giving up cargo.** The tonnes go straight to the raider and cannot be scooped
-  back. Recommended, because a canister that no raider can collect would make every
+- **D8. Giving up cargo. Agreed 2026-12-24.** The tonnes go straight to the raider
+  and cannot be scooped back, because a canister that no raider can collect would make every
   surrender free.
 - **D9. The survivor's name.** Show `Survivor of the <ship>` for now. Recommended,
   because every survivor is saved with the same words. Real names would need a list
   that the principal approves, and would apply to new incidents only.
 - **D10. Events.** A second view on the Comms page, called Events. Recommended,
   because the Courier has no free key and already uses `LOG`.
-- **D11. Memory.** 16 people for each galaxy and 8 remarks for each person.
-  Recommended, because the incident memory already uses 16.
+- **D11. Memory. Decided 2026-12-24:** 64 people for each galaxy. Each person keeps 8
+  remarks, which is the recommended default. The limit of 16 on each list inside one
+  incident does not change. #1578 reports the size of a save with a full list.
 - **D12. Place on the glass.** One block, upper left. Recommended until it is seen
   in the canonical views.
 
@@ -655,7 +660,7 @@ CARGO_DECLINE_SHARE = 0.25;
 RAIDER_DEMAND_SHARE = 0.5;
 RAIDER_DEMAND_WAIT_S = 12;
 RAIDER_DEMAND_MIN_T = 5;
-PEOPLE_KEPT = 16;
+PEOPLE_KEPT = 64;
 REMARKS_KEPT = 8;
 ```
 
