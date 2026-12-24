@@ -685,6 +685,174 @@ try {
 	);
 	await closeAll();
 
+	const refuse = async () => {
+		const heard = await page.evaluate((id) => {
+			const g = window.__seelite;
+			window.__comms.beside(id, 6);
+			const fought = g.trafficEngagements.get(id);
+			g.trafficEngagements.set(id, { ...fought, struckOnce: false });
+			for (const type of ["keydown", "keyup"])
+				window.dispatchEvent(
+					new KeyboardEvent(type, { key: "o", code: "KeyO" }),
+				);
+			if (fought) g.trafficEngagements.set(id, fought);
+			else g.trafficEngagements.delete(id);
+			const screen = g.comms.screen();
+			return screen && { state: screen.state, text: screen.line?.text };
+		}, ship.id);
+		for (const key of ["o", "p", "i"]) await press(key);
+		await pad("a");
+		return heard;
+	};
+	const unopened = (r) =>
+		r.talking === null && r.name === null && r.strip === null;
+	const refusedWords = `${ship.name}: ${everyone.busy.words}`;
+	await press("v");
+	const chaseHeard = await refuse();
+	const chaseRefusal = await painted();
+	await shot("chase-refusal");
+	await page.waitForFunction(
+		() => window.__seelite.comms.screen() === null,
+		null,
+		{ timeout: 30_000 },
+	);
+	const chaseAfter = await painted();
+	const plateOf = (texts, words) => texts.find(({ text }) => text === words);
+	const refusalAt = plateOf(chaseRefusal, refusedWords);
+	check(
+		"in chase view a refusal is read in the line, with the name, and leaves by itself",
+		chaseHeard?.state === "ended" &&
+			!!refusalAt &&
+			chaseRefusal.every(
+				(t) => t.text === refusedWords || !meets(t, refusalAt),
+			) &&
+			!plateOf(chaseAfter, refusedWords),
+		JSON.stringify({ chaseHeard, chaseRefusal, chaseAfter }),
+	);
+
+	const widest = await page.evaluate(async () => {
+		const { PILOT_VOICES } = await import("/src/pilot-lines.ts");
+		const { systemName } = await import("/src/names.ts");
+		const { seededRand } = await import("/src/rng.ts");
+		const { RELAY_TENDER_NAME } = await import("/src/relay-tender.ts");
+		const longer = (a, b) => (b.length > a.length ? b : a);
+		const drawn = Array.from({ length: 20_000 }, (_, i) =>
+			systemName(seededRand(i)),
+		);
+		return {
+			name: [...drawn, RELAY_TENDER_NAME.toUpperCase()].reduce(longer),
+			text: Object.values(PILOT_VOICES)
+				.flatMap((v) => [v.attacked, v.fight, v.transit])
+				.reduce(longer),
+		};
+	});
+	const fakeRefusal = (on) =>
+		page.evaluate(
+			({ on, widest }) => {
+				const g = window.__seelite;
+				if (!on) {
+					delete g.comms.screen;
+					return;
+				}
+				g.comms.screen = () => ({
+					state: "ended",
+					partyId: "nobody",
+					name: widest.name,
+					does: null,
+					distance: null,
+					waitS: null,
+					line: { by: "speaker", text: widest.text },
+					rows: [],
+					calling: [],
+					talk: "close",
+				});
+			},
+			{ on, widest },
+		);
+	const widestWords = `${widest.name}: ${widest.text}`;
+	const size = page.viewportSize();
+	const fits = [];
+	for (const width of [size.width, 1024]) {
+		await page.setViewportSize({ width, height: size.height });
+		await fakeRefusal(true);
+		await frames(12);
+		const texts = await painted();
+		const at = plateOf(texts, widestWords);
+		fits.push({
+			place: "chase",
+			width,
+			at,
+			fits:
+				!!at &&
+				at.left >= 0 &&
+				at.right <= width &&
+				texts.every((t) => t.text === widestWords || !meets(t, at)),
+		});
+		await press("v");
+		for (const key of ["3", "8"]) {
+			await aside(key);
+			const strip = await page.evaluate(() => {
+				const cells = [...document.querySelectorAll("#mfd-alerts > div")].map(
+					(e) => {
+						const { left, top, right, bottom } = e.getBoundingClientRect();
+						const text = e.textContent;
+						return { text, left, top, right, bottom, source: e.dataset.source };
+					},
+				);
+				return cells;
+			});
+			const cell = strip.find(({ source }) => source === "radio");
+			fits.push({
+				place: key,
+				width,
+				cell,
+				fits:
+					cell?.text === widestWords &&
+					cell.left >= 0 &&
+					cell.right <= width &&
+					cell.bottom - cell.top < 40 &&
+					strip.every((c) => c === cell || !meets(c, cell)),
+			});
+			await shot(`widest-refusal-${key}-${width}`);
+			await aside("2");
+		}
+		await press("v");
+		await fakeRefusal(false);
+	}
+	await page.setViewportSize(size);
+	await press("v");
+	await frames(12);
+	check(
+		"the longest name with the longest refusal fits on one line in both places",
+		fits.every((f) => f.fits),
+		JSON.stringify({ widest, fits }),
+	);
+
+	for (const [place, key] of [
+		["the right console", "3"],
+		["the left console", "1"],
+		["the radar", "8"],
+	]) {
+		await aside(key);
+		const heard = await refuse();
+		const during = await read();
+		await page.waitForFunction(
+			() => window.__seelite.comms.screen() === null,
+			null,
+			{ timeout: 30_000 },
+		);
+		await frames();
+		const after = await read();
+		check(
+			`at ${place} the strip reads the refusal, and it leaves by itself`,
+			heard?.state === "ended" &&
+				during.strip === refusedWords &&
+				unopened(after),
+			JSON.stringify({ heard, during, after }),
+		);
+		await aside("2");
+	}
+
 	const other = await page.evaluate(
 		async ({ stationId, shipId }) => {
 			const g = window.__seelite;

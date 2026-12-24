@@ -96,11 +96,13 @@ export function radioMarkup(
 /**
  * The one line for a pilot who cannot see the screen: in chase view, and in the
  * alert strip while they look at a side console or the radar. The replies are on
- * the screen only.
+ * the screen only. A refusal, and any other last words, are the line itself.
  */
 export function noticeLine({ state, line, name }: RadioScreen): string {
 	if (state === "call") return `${name} ${RADIO_WORDS.calling}`;
-	return state === "hold" && line
-		? line.text
-		: `${name} ${RADIO_WORDS.onRadio}`;
+	if (!line || state === "talk" || state === "station")
+		return `${name} ${RADIO_WORDS.onRadio}`;
+	return state === "ended" && line.by === "speaker"
+		? `${name}: ${line.text}`
+		: line.text;
 }

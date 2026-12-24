@@ -152,9 +152,23 @@ describe("the forward right screen on the radio", () => {
 			"ARAN is calling",
 		);
 		expect(noticeLine(talk(2, 0))).toBe("ARAN is on the radio");
-		expect(noticeLine({ ...talk(0, 0), state: "ended" })).toBe(
+		expect(noticeLine({ ...talk(0, 0), state: "station" })).toBe(
 			"ARAN is on the radio",
 		);
+		expect(noticeLine({ ...talk(0, 0), line: null })).toBe(
+			"ARAN is on the radio",
+		);
+	});
+
+	test("a refusal is read in that line, with the name of who refused", () => {
+		const text = "Not now. I'm in the station's lane.";
+		const ended = { ...talk(0, 0), state: "ended" as const };
+		expect(noticeLine({ ...ended, line: { by: "speaker", text } })).toBe(
+			"ARAN: Not now. I'm in the station's lane.",
+		);
+		expect(
+			noticeLine({ ...ended, line: { by: "ship", text: "Signal lost." } }),
+		).toBe("Signal lost.");
 	});
 
 	test("that line stands in the alert strip, below the clearance", () => {

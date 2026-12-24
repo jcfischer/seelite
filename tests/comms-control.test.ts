@@ -767,3 +767,20 @@ describe("the ship's own answer", () => {
 		expect(radio.screen()?.state).toBe("talk");
 	});
 });
+
+test("a refusal to a pilot who cannot see the screen stays for its reading time, and nothing closes it sooner", () => {
+	onScreen = false;
+	selected = target(RAANAR, { busy: "transit" });
+	const text = "Not now. I'm in the station's lane.";
+	radio.talk();
+	const shown = () => radio.screen()?.line?.text;
+	expect(shown()).toBe(text);
+	radio.talk();
+	radio.walk(1);
+	radio.walk(-1);
+	run(lineReadS(text) - 0.1, 0.1);
+	expect(shown()).toBe(text);
+	run(0.3, 0.1);
+	expect(radio.screen()).toBeNull();
+	expect(radio.radio.talk).toBeNull();
+});

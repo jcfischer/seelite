@@ -480,9 +480,13 @@ removed.
   clearance and its time, the docking ring, the corridor and the target's distance
   stay on the glass and the alert strip.
 - A pilot who cannot see the screen gets one short line and no replies: `<name> is
-  calling`, `<name> is on the radio` or `<name>, on hold`. In chase view it is
-  under the prompt. While the pilot looks at a side console or the radar, it is in
-  the alert strip. Calls, lines and their times go on meanwhile.
+  calling`, `<name> is on the radio` or `<name>, on hold`. A refused hail is read
+  there in full, with the name first, as in `ARAN: Not now. I'm in the station's
+  lane.` It stays for its reading time. Other last words are shown the same way, and
+  a line of the pilot's own ship, such as `Signal lost.`, has no name. The principal
+  decided on the refusal on 2026-12-24. In chase view the line is under the
+  prompt. While the pilot looks at a side console or the radar, it is in the alert
+  strip. Calls, lines and their times go on meanwhile.
 - It is hidden when docked, in Photo mode and during the opening.
 - A line stays for at least three seconds, or 60 ms for each character if that is
   longer. The last line stays until the conversation moves on.
