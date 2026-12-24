@@ -250,6 +250,7 @@ const dockedPilot = () => {
 		holdings: () => null,
 		adoptHoldings() {},
 		clearStationRefusal() {},
+		stationCommits: { pending: false },
 		legalStanding: () => "clean",
 	});
 	return { game, seen, commander };

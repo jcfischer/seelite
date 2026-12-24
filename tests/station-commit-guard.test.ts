@@ -1,53 +1,33 @@
 import { describe, expect, test } from "bun:test";
-import { carrierKey } from "../src/carrier-key";
 import { emptyAccount } from "../src/commodity-pools";
-import { generateGalaxy, systemAt } from "../src/galaxy";
-import { adoptEffects, applyHoldEvent } from "../src/holdings";
-import { canPostJobs } from "../src/jobs";
-import { emptyLadderRecord, emptyPending } from "../src/ladder";
-import { RefineryDesk } from "../src/refinery-desk";
-import { emptyRequests } from "../src/requests";
-import { newCommanderRecord } from "../src/save-envelope";
-import {
-	memorySaveBackend,
-	memorySlotLocks,
-	SAVE_COMMIT_TIMEOUT_MS,
-	SaveStore,
-} from "../src/save-store";
+import { generateGalaxy } from "../src/galaxy";
 import { newCommander, scoopCargo } from "../src/station-commerce";
-import * as stationConsole from "../src/station-console";
-import { generateContents } from "../src/system";
-import { newWorld, stationServices } from "../src/world-state";
+import { newWorld } from "../src/world-state";
+import {
+	type DockedStation,
+	dockedStation,
+	ORE,
+} from "./helpers/docked-station";
 import { firstProcurementOffer } from "./helpers/job-board";
-import { gameMethods } from "./lib/game-methods";
 
 const SEED = 0x5ee11e;
-const ORE = "Silicate ore STD";
-const WAITING =
-	"A refinery transaction is still saving; the station trades again once it settles.";
-
-const refineryKey = () => {
-	for (let system = 0; system < 256; system++) {
-		const station = generateContents(systemAt(SEED, 0, system)).stations.find(
-			(s) => s.type === "refinery" && canPostJobs(s),
-		);
-		if (!station) continue;
-		const key = carrierKey(system, station.localCarrierId);
-		if (Object.values(stationServices(newWorld(SEED), 0, key)).every(Boolean))
-			return key;
-	}
-	throw new Error("the seed has no working refinery that posts jobs");
-};
-
-const KEY = refineryKey();
 const { offers, offer } = firstProcurementOffer(
 	generateGalaxy(SEED, 0).systems,
 	"Food",
 	0,
 );
+const WAITING =
+	"A refinery transaction is still saving; the station trades again once it settles.";
 const JOB = offer.id;
 if (offer.operand.kind !== "cargo") throw new Error("the job carries no cargo");
 const TONNES = offer.operand.tonnes;
+
+const NO_SHIPMENT = {
+	galaxy: 0,
+	incidentId: "none",
+	item: "recorder",
+	port: { galaxy: 0, system: 0, stationId: "none", hostile: false },
+} as const;
 
 const pilot = () => {
 	const start = {
@@ -58,127 +38,22 @@ const pilot = () => {
 	return scoopCargo(ore, "Food", TONNES, 0).commander;
 };
 
-const dockedAtRefinery = () => {
-	const methods = gameMethods(
-		[
-			"actOnRequest",
-			"adopt",
-			"adoptHoldings",
-			"holdings",
-			"launch",
-			"refinerySaving",
-			"stationCommitPending",
-		],
-		{
-			...stationConsole,
-			adoptEffects,
-			applyHoldEvent,
-			investigateShipment: () => true,
-			pressLaunch: () => {
-				game.launchPresses += 1;
-				return { kind: "held", hold: {} };
-			},
-		},
-	);
-	const board = {
-		docked: {
-			galaxyIndex: offer.requester.galaxyIndex,
-			carrierKey: offer.requester.carrierKey,
-		},
-		offers,
-		hold: { capacityT: 99 },
-	};
-	const timers: (() => void)[] = [];
-	const game = Object.assign(Object.create(methods), {
+const dockedAtRefinery = () =>
+	dockedStation({
+		world: newWorld(SEED),
 		commander: pilot(),
-		requests: emptyRequests(),
-		ladders: emptyLadderRecord(),
-		ladderPending: emptyPending(),
-		commerceWorld: newWorld(SEED),
-		world: { gameTime: 0, system: { record: { galaxy: 0 } } },
-		dock: { phase: "docked", stationId: "refinery" },
-		shipmentHandovers: { saving: false },
-		shipmentSelections: new Map<string, string[]>(),
-		armedFireGroup: { reset() {} },
-		flownHull: "none",
-		stationConsoleRevision: 0,
-		requestRevision: 0,
-		requestMessage: "",
-		stationConsoleMessage: null as string | null,
-		requestSelectedId: null as string | null,
-		txSeq: 0,
-		launchPresses: 0,
-		advanceShipmentClock() {},
-		dismissRungNotice() {},
-		dockedStationContext: () => null,
-		requestsView: () => board,
-		legalStanding: () => "clean",
-		shipmentInput: () => ({}),
-		shipmentPort: () => null,
-		markRungs() {},
-		consoleNotify() {},
-		updateCockpit() {},
-		saveDirty() {},
-	});
-	const commander = () => ({
-		...newCommanderRecord("courier"),
-		state: game.commander,
-		requests: game.requests,
-		ladders: game.ladders,
-		txSeq: game.txSeq,
-	});
-	const backend = memorySaveBackend();
-	const store = new SaveStore({
-		backend,
-		locks: memorySlotLocks(),
-		schedule: (fn, ms) => {
-			if (ms === SAVE_COMMIT_TIMEOUT_MS) timers.push(fn);
-			return () => {};
+		board: {
+			docked: {
+				galaxyIndex: offer.requester.galaxyIndex,
+				carrierKey: offer.requester.carrierKey,
+			},
+			offers,
+			hold: { capacityT: 99 },
 		},
-		current: () => ({ world: game.commerceWorld, commander: commander() }),
 	});
-	const desk = new RefineryDesk({
-		dock: () => ({
-			station: { type: "refinery" },
-			galaxyIndex: 0,
-			stationKey: KEY,
-		}),
-		world: () => game.commerceWorld,
-		gameTime: () => 0,
-		cargo: () => game.commander.cargo,
-		commanderRecord: commander,
-		saveStore: () => store,
-		txSeq: () => game.txSeq,
-		setTxSeq: (txSeq) => {
-			game.txSeq = txSeq;
-		},
-		adopt: (world, state) =>
-			game.adopt(
-				"refinery",
-				{ holdings: { ...game.holdings(), commander: state }, world },
-				null,
-			),
-		refresh() {},
-	});
-	game.saveStore = store;
-	game.refinery = desk;
-	return {
-		game,
-		backend,
-		store,
-		desk,
-		expireCommit: () => {
-			for (const fire of timers.splice(0)) fire();
-		},
-	};
-};
 
-type Docked = ReturnType<typeof dockedAtRefinery>;
-
-const holdSubmission = async (docked: Docked) => {
-	docked.desk.good = ORE;
-	docked.desk.tonnes = 2;
-	docked.desk.reviewQuote();
+const holdSubmission = async (docked: DockedStation) => {
+	docked.quote(2);
 	docked.backend.hangNextWrite();
 	const done = docked.desk.submit();
 	await Bun.sleep(0);
@@ -187,7 +62,7 @@ const holdSubmission = async (docked: Docked) => {
 };
 
 const answerWithoutSettling = async (
-	docked: Docked,
+	docked: DockedStation,
 	outcome: "failed" | "uncertain",
 ) => {
 	const { done } = await holdSubmission(docked);
@@ -227,11 +102,15 @@ describe("a request pressed while a station commit is unsettled", () => {
 		);
 	});
 
-	test("a report is refused while a shipment handover is saving", () => {
-		const { game } = readyToReport();
-		game.shipmentHandovers.saving = true;
+	test("a report is refused while a shipment handover is saving", async () => {
+		const { game, backend } = readyToReport();
+		backend.hangNextWrite();
+		const saved = game.commitShipmentHandover(NO_SHIPMENT);
+		expect(game.shipmentHandovers.saving).toBe(true);
 		expect(game.actOnRequest("report", JOB)).toBe(false);
-		game.shipmentHandovers.saving = false;
+		backend.release();
+		await saved;
+		expect(game.shipmentHandovers.saving).toBe(false);
 		expect(game.actOnRequest("report", JOB)).toBe(true);
 	});
 
@@ -269,7 +148,7 @@ describe("a request pressed while a station commit is unsettled", () => {
 			docked.backend.release();
 			await docked.store.settled();
 			expect(docked.store.commitUnsettled).toBe(false);
-			expect(docked.game.txSeq).toBe(1);
+			expect(docked.txSeq()).toBe(1);
 			const landed = docked.game.commander.credits;
 			expect(docked.game.actOnRequest("report", JOB)).toBe(true);
 			expect(docked.game.commander.credits - landed).toBeCloseTo(
