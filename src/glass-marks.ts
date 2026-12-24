@@ -160,32 +160,89 @@ export interface BodyMarksInput {
 	gameTime: number;
 }
 
+/** Text on the glass, with the point its baseline starts at. */
+export interface GlassLabel {
+	text: string;
+	x: number;
+	y: number;
+}
+
 export type BodyMark =
-	| { kind: "context"; x: number; y: number; label: string | null }
+	| { kind: "context"; x: number; y: number; label: GlassLabel | null }
 	| {
 			kind: "selected";
 			id: string;
 			x: number;
 			y: number;
-			label: string;
+			label: GlassLabel;
 			onTarget: boolean;
-			condition: { text: string; tone: FloorTone; x: number; y: number } | null;
+			condition: (GlassLabel & { tone: FloorTone }) | null;
 	  }
 	| {
 			kind: "edge";
 			x: number;
 			y: number;
 			angleRad: number;
-			label: string;
-			labelX: number;
-			labelY: number;
+			label: GlassLabel;
 	  };
+type MarkOf<K extends BodyMark["kind"]> = Extract<BodyMark, { kind: K }>;
 
 /** What the glass says about the bodies in view, ready to paint. */
 export interface BodyMarks {
 	marks: BodyMark[];
 	selectedFill: string;
-	core: { x: number; y: number; labelled: boolean } | null;
+	core: { x: number; y: number; label: GlassLabel | null } | null;
+}
+
+const labelBeside = (
+	at: { x: number; y: number },
+	radiusPx: number,
+	text: string,
+): GlassLabel => ({ text, x: at.x + radiusPx + 6, y: at.y + 4 });
+
+const carriesName = (kind: BodyKind) =>
+	kind === "station" || kind === "ship" || kind === "relay";
+
+function selectedMark(
+	{ body, km, onTarget, condition, divertCue }: SelectedTarget,
+	at: GlassPoint,
+): MarkOf<"selected"> {
+	const text = `${body.name}  ${range(km)}${onTarget ? "  ON TARGET" : ""}${divertCue ? `  ${divertCue}` : ""}`;
+	return {
+		kind: "selected",
+		id: body.id,
+		x: at.x,
+		y: at.y,
+		label: labelBeside(at, SELECTED_RADIUS_PX, text),
+		onTarget,
+		condition: condition && {
+			...targetConditionLine(condition),
+			x: at.x + TARGET_CONDITION_DX,
+			y: at.y + TARGET_CONDITION_DY,
+		},
+	};
+}
+
+function edgeMark(
+	{ w, h }: GlassView,
+	ship: BodyMarksInput["ship"],
+	name: string,
+	dir: Vec3,
+): MarkOf<"edge"> {
+	const edge = edgeOf(dir, ship.rotation, EDGE_MARGIN);
+	const { x, y } = ndcToPx(edge, w, h);
+	const offDeg = (angleOffNose(dir, ship.nose) * 180) / Math.PI;
+	return {
+		kind: "edge",
+		x,
+		y,
+		angleRad: edge.angleRad,
+		label: {
+			text: `${name}  ${offDeg.toFixed(0)}° off`,
+			x: Math.min(w - 120, Math.max(10, x - 48)),
+			y: Math.min(h - 10, Math.max(20, y + 22)),
+		},
+	};
 }
 
 /**
@@ -201,98 +258,60 @@ export function bodyMarks(
 	measure: (text: string) => number,
 ): BodyMarks {
 	const { selected, gameTime } = input;
-	const { w, h } = view;
-	const selectedFill = selected?.tone
-		? FLOOR_TONE_FILL[selected.tone]
-		: SELECTED_FILL;
-	const boundsOf = (x: number, y: number, text: string): MarkerLabelBounds => ({
+	const occupied: MarkerLabelBounds[] = [];
+	const boundsOf = (
+		{ x, y, text }: GlassLabel,
+		widest = text,
+	): MarkerLabelBounds => ({
 		left: x - 3,
 		top: y - 12,
-		right: x + measure(text) + 3,
+		right: x + measure(widest) + 3,
 		bottom: y + 5,
 	});
-	const occupied: MarkerLabelBounds[] = [];
-	const claim = (id: string, bounds: MarkerLabelBounds) =>
-		bounds.right <= w &&
-		bounds.top >= 0 &&
-		bounds.bottom <= h &&
-		labels.claim(id, bounds, occupied, gameTime);
+	const admitted = (id: string, label: GlassLabel): GlassLabel | null => {
+		const bounds = boundsOf(label);
+		const fits =
+			bounds.right <= view.w && bounds.top >= 0 && bounds.bottom <= view.h;
+		return fits && labels.claim(id, bounds, occupied, gameTime) ? label : null;
+	};
 
 	labels.beginFrame(gameTime);
 	if (input.reserved) occupied.push(input.reserved);
 	const selectedDir = selected && directionTo(view.camPos, selected.body.pos);
 	const selectedAt = selectedDir && placeOnGlass(view, selectedDir);
-	const selectedLabel = selected
-		? `${selected.body.name}  ${range(selected.km)}${selected.onTarget ? "  ON TARGET" : ""}${
-				selected.divertCue ? `  ${selected.divertCue}` : ""
-			}`
-		: "";
-	if (selected && selectedAt?.on) {
-		occupied.push(boundsOf(selectedAt.x + 20, selectedAt.y + 4, selectedLabel));
-		if (selected.condition)
-			occupied.push(
-				boundsOf(
-					selectedAt.x + TARGET_CONDITION_DX,
-					selectedAt.y + TARGET_CONDITION_DY,
-					TARGET_CONDITION_WIDEST,
-				),
-			);
-	}
+	const target =
+		selected && selectedAt?.on ? selectedMark(selected, selectedAt) : null;
+	if (target) occupied.push(boundsOf(target.label));
+	if (target?.condition)
+		occupied.push(boundsOf(target.condition, TARGET_CONDITION_WIDEST));
 
 	const marks: BodyMark[] = [];
 	let edgeLabel: MarkerLabelBounds | null = null;
 	for (const body of input.bodies) {
-		const isSelected = body.id === selected?.body.id;
-		if (body.kind === "cargo" && !isSelected) continue;
-		const dir = directionTo(view.camPos, body.pos);
-		if (!dir) continue;
-		const at = placeOnGlass(view, dir);
-		if (at?.on) {
-			const { x, y } = at;
-			if (isSelected) {
-				marks.push({
-					kind: "selected",
-					id: body.id,
-					x,
-					y,
-					label: selectedLabel,
-					onTarget: selected.onTarget,
-					condition: selected.condition && {
-						...targetConditionLine(selected.condition),
-						x: x + TARGET_CONDITION_DX,
-						y: y + TARGET_CONDITION_DY,
-					},
-				});
-				continue;
+		if (body.id === selected?.body.id) {
+			if (target) marks.push(target);
+			else if (selectedDir) {
+				const edge = edgeMark(view, input.ship, body.name, selectedDir);
+				marks.push(edge);
+				edgeLabel = boundsOf(edge.label, `${body.name}  180° off`);
 			}
-			let label: string | null = null;
-			if (
-				body.kind === "station" ||
-				body.kind === "ship" ||
-				body.kind === "relay"
-			) {
-				const text = `${body.name}  ${range(length(sub(body.pos, view.camPos)))}`;
-				if (claim(body.id, boundsOf(x + CONTEXT_RADIUS_PX + 6, y + 4, text)))
-					label = text;
-			}
-			marks.push({ kind: "context", x, y, label });
 			continue;
 		}
-		if (!isSelected) continue;
-		const edge = edgeOf(dir, input.ship.rotation, EDGE_MARGIN);
-		const p = ndcToPx(edge, w, h);
-		const labelX = Math.min(w - 120, Math.max(10, p.x - 48));
-		const labelY = Math.min(h - 10, Math.max(20, p.y + 22));
-		marks.push({
-			kind: "edge",
-			x: p.x,
-			y: p.y,
-			angleRad: edge.angleRad,
-			label: `${body.name}  ${((angleOffNose(dir, input.ship.nose) * 180) / Math.PI).toFixed(0)}° off`,
-			labelX,
-			labelY,
-		});
-		edgeLabel = boundsOf(labelX, labelY, `${body.name}  180° off`);
+		if (body.kind === "cargo") continue;
+		const dir = directionTo(view.camPos, body.pos);
+		const at = dir && placeOnGlass(view, dir);
+		if (!at?.on) continue;
+		const label = carriesName(body.kind)
+			? admitted(
+					body.id,
+					labelBeside(
+						at,
+						CONTEXT_RADIUS_PX,
+						`${body.name}  ${range(length(sub(body.pos, view.camPos)))}`,
+					),
+				)
+			: null;
+		marks.push({ kind: "context", x: at.x, y: at.y, label });
 	}
 	if (edgeLabel) occupied.push(edgeLabel);
 
@@ -301,16 +320,15 @@ export function bodyMarks(
 		? {
 				x: coreAt.x,
 				y: coreAt.y,
-				labelled: claim(
+				label: admitted(
 					CORE_MARK_LABEL_ID,
-					boundsOf(
-						coreAt.x + CORE_MARK_RADIUS_PX + 6,
-						coreAt.y + 4,
-						CORE_MARK_LABEL,
-					),
+					labelBeside(coreAt, CORE_MARK_RADIUS_PX, CORE_MARK_LABEL),
 				),
 			}
 		: null;
+	const selectedFill = selected?.tone
+		? FLOOR_TONE_FILL[selected.tone]
+		: SELECTED_FILL;
 	return { marks, selectedFill, core };
 }
 
@@ -327,7 +345,10 @@ export function paintBodyMarks(
 	if (core) paintCoreMark(ctx, core);
 }
 
-type MarkOf<K extends BodyMark["kind"]> = Extract<BodyMark, { kind: K }>;
+const paintLabel = (
+	ctx: CanvasRenderingContext2D,
+	{ text, x, y }: GlassLabel,
+) => ctx.fillText(text, x, y);
 
 function paintContextMark(
 	ctx: CanvasRenderingContext2D,
@@ -343,9 +364,9 @@ function paintContextMark(
 		ctx.lineTo(x + sx * r - sx * (r * 0.45), y + sy * r);
 		ctx.stroke();
 	}
-	if (label === null) return;
+	if (!label) return;
 	ctx.fillStyle = "rgba(140, 190, 220, 0.55)";
-	ctx.fillText(label, x + r + 6, y + 4);
+	paintLabel(ctx, label);
 }
 
 function paintSelectedMark(
@@ -365,10 +386,10 @@ function paintSelectedMark(
 		ctx.arc(x, y, 4, 0, Math.PI * 2);
 		ctx.fill();
 	}
-	ctx.fillText(mark.label, x + SELECTED_RADIUS_PX + 6, y + 4);
+	paintLabel(ctx, mark.label);
 	if (!condition) return;
 	ctx.fillStyle = FLOOR_TONE_FILL[condition.tone];
-	ctx.fillText(condition.text, condition.x, condition.y);
+	paintLabel(ctx, condition);
 	ctx.fillStyle = fill;
 }
 
@@ -389,12 +410,12 @@ function paintEdgeMark(
 	ctx.fill();
 	ctx.restore();
 	ctx.fillStyle = "rgba(255, 214, 120, 0.8)";
-	ctx.fillText(mark.label, mark.labelX, mark.labelY);
+	paintLabel(ctx, mark.label);
 }
 
 function paintCoreMark(
 	ctx: CanvasRenderingContext2D,
-	{ x, y, labelled }: NonNullable<BodyMarks["core"]>,
+	{ x, y, label }: NonNullable<BodyMarks["core"]>,
 ) {
 	const r = CORE_MARK_RADIUS_PX;
 	ctx.strokeStyle = CORE_MARK_STROKE;
@@ -411,5 +432,5 @@ function paintCoreMark(
 	ctx.beginPath();
 	ctx.arc(x, y, 1.5, 0, Math.PI * 2);
 	ctx.fill();
-	if (labelled) ctx.fillText(CORE_MARK_LABEL, x + r + 6, y + 4);
+	if (label) paintLabel(ctx, label);
 }

@@ -122,7 +122,7 @@ describe("body marks", () => {
 		});
 		expect(result.marks).toMatchObject([
 			{ kind: "context", label: null },
-			{ kind: "selected", label: "target  100.0 km" },
+			{ kind: "selected", label: { text: "target  100.0 km" } },
 		]);
 	});
 
@@ -137,7 +137,10 @@ describe("body marks", () => {
 			}),
 		});
 		expect(result.marks).toMatchObject([
-			{ label: "target  4.2 km  ON TARGET  DIVERTING", onTarget: true },
+			{
+				label: { text: "target  4.2 km  ON TARGET  DIVERTING" },
+				onTarget: true,
+			},
 		]);
 	});
 
@@ -216,26 +219,24 @@ describe("body marks", () => {
 		expect(arrow).toMatchObject({
 			kind: "edge",
 			angleRad: 0,
-			label: "abeam  90° off",
-			labelX: 1480,
-			labelY: 522,
+			label: { text: "abeam  90° off", x: 1480, y: 522 },
 		});
 	});
 
 	test("the Core's name gives way to a body's and to the edge arrow's", () => {
 		const core = v3(-1, 0, -1);
-		expect(plan({ core }).core?.labelled).toBe(true);
+		expect(plan({ core }).core?.label?.text).toBe("CORE");
 		expect(plan({ core, bodies: [body("ship", 300, 500)] })).toMatchObject({
-			marks: [{ label: "ship  141.4 km" }],
-			core: { labelled: false },
+			marks: [{ label: { text: "ship  141.4 km" } }],
+			core: { label: null },
 		});
 		const below: GlassBody = { ...body("below", 0, 0), pos: v3(0, -100, 1) };
 		const underEdge = v3(0, -0.96, -1);
-		expect(plan({ core: underEdge }).core?.labelled).toBe(true);
+		expect(plan({ core: underEdge }).core?.label).toBeTruthy();
 		expect(
 			plan({ core: underEdge, bodies: [below], selected: select(below) }).core
-				?.labelled,
-		).toBe(false);
+				?.label,
+		).toBeNull();
 		expect(plan({ core: v3(0, 0, 1) }).core).toBeNull();
 	});
 });

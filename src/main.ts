@@ -24414,7 +24414,7 @@ class Game {
 			if (mark.kind === "selected")
 				this.selectedRender = {
 					id: mark.id,
-					text: mark.label,
+					text: mark.label.text,
 					onTarget: mark.onTarget,
 					conditionLine: mark.condition?.text ?? null,
 					conditionPaint: mark.condition && {
@@ -24424,7 +24424,7 @@ class Game {
 				};
 		this.coreRender = plan.core && {
 			at: { x: plan.core.x, y: plan.core.y },
-			labelled: plan.core.labelled,
+			labelled: plan.core.label !== null,
 		};
 	}
 
