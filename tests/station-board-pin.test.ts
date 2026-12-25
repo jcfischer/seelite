@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { messageText } from "../src/arc-play";
 import { escapeHtml } from "../src/escape-html";
 import {
 	canPostJobs,
@@ -217,7 +218,7 @@ test("a docking posts the step it announces when only the clock moved since the 
 	const { holdings, signals } = game.outcome;
 	game.requests = holdings.requests;
 	game.dock = { phase: "docked", stationId: dock.station.id };
-	expect(signals.message).toContain(
+	expect(messageText(signals.message)).toContain(
 		"Urgent delivery is on this station's Board",
 	);
 	expect(posted()).toEqual(["Urgent delivery"]);

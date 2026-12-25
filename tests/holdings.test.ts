@@ -879,7 +879,11 @@ describe("a dock", () => {
 		});
 		expect(out.signals).toEqual({
 			...quiet.signals,
-			message: 'The trail for "Why is the route short of supplies?" went cold.',
+			message: [
+				{
+					text: 'The trail for "Why is the route short of supplies?" went cold.',
+				},
+			],
 		});
 		expect(out.holdings.requests.arcsById.origin.status).toBe("dropped");
 	});

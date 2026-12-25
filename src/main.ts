@@ -299,7 +299,7 @@ import {
 	nearestRung,
 	RENDER_SCALE_LADDER,
 } from "./adaptive-resolution";
-import type { ArcPlay } from "./arc-play";
+import { type ArcPlay, messageText, type RequestMessage } from "./arc-play";
 import {
 	berthCentre,
 	LAUNCH_CLEAR_HULL_LENGTHS,
@@ -2691,7 +2691,7 @@ class Game {
 	private sweepCharge: SweepCharge | null = null;
 	private sweepStatus = SWEEP_IDLE;
 	private requestSelectedId: string | null = null;
-	private requestMessage = "";
+	private requestMessage: RequestMessage = "";
 	private requestRevision = 0;
 	private readonly board = new StationBoard();
 	/**
@@ -19499,14 +19499,14 @@ class Game {
 		context = this.dockedStationContext(),
 		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
-		const { offers, questionByOfferId, arcIdsWithStep } = context
+		const { offers, questionByOfferId, steps } = context
 			? this.board.read(this.boardFacts(context.station, hold.capacityT))
-			: { offers: [], questionByOfferId: {}, arcIdsWithStep: [] };
+			: { offers: [], questionByOfferId: {}, steps: [] };
 		return {
 			state: this.requests,
 			offers,
 			arcOffers: questionByOfferId,
-			arcIdsWithStep,
+			arcIdsWithStep: steps.map(({ arcId }) => arcId),
 			shipments: this.currentShipmentReports(),
 			handoffs: shipmentHandoffs(
 				this.commerceWorld,
@@ -19515,7 +19515,10 @@ class Game {
 				this.passagePilot(),
 			),
 			selectedId: this.requestSelectedId,
-			message: this.requestMessage,
+			message: messageText(
+				this.requestMessage,
+				this.dock.phase === "arriving" ? undefined : steps,
+			),
 			revision: this.requestRevision,
 			now: this.world.gameTime,
 			// #443's projection (#446). The other readers landed there and in
