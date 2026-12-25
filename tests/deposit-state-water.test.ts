@@ -72,4 +72,16 @@ describe("water debits in a deposit row", () => {
 			).toStrictEqual(row);
 		}
 	});
+
+	test("a water debit with no time is refused by name", () => {
+		const { key } = fixture();
+		const canonical = canonicalDeposits(
+			{ ...emptyDeposits(), rows: { [key]: { water: 3, at: 10 } } },
+			1,
+			0,
+		);
+		expect(() =>
+			parseDeposits({ ...canonical, rows: { [key]: { water: 3 } } }, 1, 0, 10),
+		).toThrow(`${key}.at`);
+	});
 });

@@ -97,7 +97,7 @@ export function rebasedRow(
 	const next: DepositRow = {
 		...(surface !== undefined && surface > 0 ? { surface } : {}),
 		...(deep !== undefined && deep > 0 ? { deep } : {}),
-		...(water !== undefined && water > 0 ? { water } : {}),
+		...((water ?? 0) > 0 ? { water } : {}),
 		...(surveyedAt === undefined ? {} : { surveyedAt }),
 	};
 	if (hasDebit(next)) next.at = t;

@@ -161,5 +161,10 @@ describe("scooping water", () => {
 			"ore",
 			"ore",
 		]);
+		expect(scoop(["ore", "ore", "water"], room(3), room(1))).toEqual([
+			"ore",
+			"ore",
+			"water",
+		]);
 	});
 });
