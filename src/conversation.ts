@@ -316,6 +316,10 @@ export const shipPartyId = (
 	voyageOrdinal: number,
 ): string => `${key}#${instanceOrdinal}/${voyageOrdinal}`;
 
+/** Who a party is across voyages: a ship keeps its name and its place in the list on the next one. */
+export const personOf = (partyId: string): string =>
+	partyId.replace(/(#\d+)\/\d+$/, "$1");
+
 /** How a speaker is introduced (T18). */
 export const introduction = (party: Party): string =>
 	party.does === null ? party.name : `${party.name}, ${party.does}`;

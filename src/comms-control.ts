@@ -22,6 +22,7 @@ import {
 	type MissedCall,
 	nextLine,
 	type Party,
+	personOf,
 	type Presence,
 	replies,
 	ring,
@@ -177,9 +178,14 @@ export class CommsControl {
 
 	saidWith(partyId: string): readonly TalkPart[] {
 		const { talk } = this.comms;
-		const talks = this.past.filter(({ party }) => party.id === partyId);
+		const person = personOf(partyId);
+		const talks = this.past.filter(
+			({ party }) => personOf(party.id) === person,
+		);
 		const now =
-			talk?.speaker.party.id === partyId ? [talk.heard.slice(-LINES_KEPT)] : [];
+			talk && personOf(talk.speaker.party.id) === person
+				? [talk.heard.slice(-LINES_KEPT)]
+				: [];
 		return [...talks.map(({ lines }) => lines), ...now].map((lines) => ({
 			atS: lines[0].atS,
 			lines,

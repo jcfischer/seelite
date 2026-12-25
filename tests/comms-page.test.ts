@@ -5,8 +5,10 @@ import {
 	HAIL_RANGE_KM,
 	type MissedCall,
 	type Party,
+	shipPartyId,
 	type WaitingCall,
 } from "../src/conversation";
+import type { CarrierKey } from "../src/carrier-key";
 import { metPeople } from "../src/people-met";
 import { voiced } from "../src/pilot-lines";
 
@@ -72,6 +74,29 @@ describe("the people of the Comms page", () => {
 				met: [met(ZAON, 1), met(ARAN, 1)],
 			}),
 		).toEqual(["Calling you: ARAN", "In range: ZAON"]);
+	});
+
+	test("a ship on its next voyage is still the same person", () => {
+		const on = (instance: number, voyage: number): Party => ({
+			...ARAN,
+			id: shipPartyId(
+				"58:station-trade/traffic-00" as CarrierKey,
+				instance,
+				voyage,
+			),
+		});
+		const [range, ...rest] = peopleGroups({
+			...nobody,
+			near: [near(on(0, 4), 5)],
+			missed: [missed(on(0, 3), 1), missed(on(0, 2), 2)],
+		});
+		expect(range.rows.map((r) => [r.party.id, r.missed])).toEqual([
+			[on(0, 4).id, true],
+		]);
+		expect(rest).toEqual([]);
+		expect(
+			shape({ near: [near(on(1, 4), 5)], missed: [missed(on(0, 3), 1)] }),
+		).toEqual(["In range: ARAN", "Missed: ARAN"]);
 	});
 
 	test("in range puts stations first and then the nearest ship", () => {

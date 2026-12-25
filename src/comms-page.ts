@@ -3,6 +3,7 @@ import {
 	HAIL_RANGE_KM,
 	type MissedCall,
 	type Party,
+	personOf,
 	RADIO_CLOSED,
 	type WaitingCall,
 } from "./conversation";
@@ -51,13 +52,14 @@ const stationsThenNearest = (a: NearPerson, b: NearPerson) =>
 /** Everyone the page lists, each once, in the first group that fits (T41). */
 export function peopleGroups(people: People): readonly PeopleGroup[] {
 	const { calls, near, missed, met, talking } = people;
-	const missedIds = new Set(missed.map(({ party }) => party.id));
+	const missedIds = new Set(missed.map(({ party }) => personOf(party.id)));
 	const listed = new Set<string>();
 	const group = (title: string, rows: readonly PersonRow[]): PeopleGroup => ({
 		title,
 		rows: rows.filter(({ party }) => {
-			if (listed.has(party.id)) return false;
-			listed.add(party.id);
+			const person = personOf(party.id);
+			if (listed.has(person)) return false;
+			listed.add(person);
 			return true;
 		}),
 	});
@@ -86,7 +88,7 @@ export function peopleGroups(people: People): readonly PeopleGroup[] {
 					party,
 					distance: distanceKm,
 					waitS: null,
-					missed: missedIds.has(party.id),
+					missed: missedIds.has(personOf(party.id)),
 				})),
 		),
 		group(
@@ -182,7 +184,10 @@ export class CommsPage {
 		const near = this.host.near();
 		const groups = peopleGroups({ calls, near, missed, met, talking });
 		const rows = groups.flatMap((group) => group.rows);
-		const find = (id: string | null) => rows.find((r) => r.party.id === id);
+		const find = (id: string | null) =>
+			id === null
+				? undefined
+				: rows.find((r) => personOf(r.party.id) === personOf(id));
 		const row =
 			find(this.chosen) ??
 			find(calls[0]?.speaker.party.id ?? null) ??

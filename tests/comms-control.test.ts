@@ -817,6 +817,19 @@ describe("the radio from the Comms page", () => {
 		expect(radio.radio.calls.map((c) => c.speaker.party.id)).toEqual(["other"]);
 	});
 
+	test("what a ship said on an earlier voyage stays with that ship", () => {
+		const on = (voyage: number) => {
+			const { speaker } = RAANAR;
+			const party = { ...speaker.party, id: `raanar#0/${voyage}` };
+			return target({ ...RAANAR, speaker: { ...speaker, party } });
+		};
+		reachable = { "raanar#0/1": on(1), "raanar#0/2": on(2) };
+		radio.pickOnPage("raanar#0/1", "hail");
+		expect(radio.saidWith("raanar#0/2")).toEqual(radio.saidWith("raanar#0/1"));
+		expect(radio.saidWith("raanar#0/2")).toHaveLength(1);
+		expect(radio.saidWith("raanar#1/2")).toEqual([]);
+	});
+
 	test("a refusal is kept with the person who gave it", () => {
 		reachable = { raanar: target(RAANAR, { busy: "transit" }) };
 		radio.pickOnPage("raanar", "hail");
