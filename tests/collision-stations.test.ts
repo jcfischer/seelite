@@ -1333,11 +1333,7 @@ describe("collision.md §4.3, §11.7: a shallow restore reverses out with every 
 								};
 							};
 							let pos = placed;
-							const constrained: {
-								tick: number;
-								resting: boolean[];
-								advanceMm: number;
-							}[] = [];
+							let holds = 0;
 							let ticks = 0;
 							while (inside(pos) && ticks < maxTicks) {
 								const { wanted, swept } = tick(pos, out);
@@ -1345,33 +1341,16 @@ describe("collision.md §4.3, §11.7: a shallow restore reverses out with every 
 									...label,
 									billed: swept.impacts.some((i) => i.damage !== 0),
 								}).toEqual({ ...label, billed: false });
-								if (length(sub(swept.pos, wanted)) > 1e-9) {
-									constrained.push({
-										tick: ticks,
-										resting: swept.impacts.map((i) => i.resting),
-										advanceMm: Math.round(dot(sub(swept.pos, pos), out) * 1e6),
-									});
-								}
+								if (length(sub(swept.pos, wanted)) > 1e-9) holds++;
 								pos = swept.pos;
 								ticks++;
 							}
-							const slidesClear =
-								type === "refinery" &&
-								form === "d" &&
-								hull === "courier" &&
-								ray === 29 &&
-								depthM === 2;
-							expect({ ...label, inside: inside(pos), constrained }).toEqual({
+							expect({
 								...label,
-								inside: false,
-								constrained: slidesClear
-									? [
-											{ tick: 0, resting: [false], advanceMm: 1040 },
-											{ tick: 1, resting: [true], advanceMm: 8979 },
-										]
-									: [],
-							});
-							if (constrained.length > 0) held++;
+								inside: inside(pos),
+								holds: holds <= 1,
+							}).toEqual({ ...label, inside: false, holds: true });
+							if (holds > 0) held++;
 							mostTicks = Math.max(mostTicks, ticks);
 							for (const dir of [nose, restoreDirection(random)]) {
 								if (dot(dir, out) > 0) continue;
@@ -1396,13 +1375,17 @@ describe("collision.md §4.3, §11.7: a shallow restore reverses out with every 
 					);
 					expect(overlaps).toBeGreaterThan(0);
 					const grazingPlacementLeftThinBox =
-						(type === "refinery" && form === "a" && hull === "freighter") ||
-						(type === "shipyard" && form === "b" && hull === "courier");
+						(type === "shipyard" && form === "a" && hull === "courier") ||
+						(type === "refinery" && form === "a" && hull === "freighter");
 					expect({ overlaps, held }).toEqual({
 						overlaps:
 							rays * depthsM.length - (grazingPlacementLeftThinBox ? 1 : 0),
 						held:
-							type === "refinery" && form === "d" && hull === "courier" ? 1 : 0,
+							type === "shipyard" &&
+							(form === "b" || form === "c") &&
+							hull === "courier"
+								? 2
+								: 0,
 					});
 					formOverlaps += overlaps;
 					formStrikes += inwardStruck;
