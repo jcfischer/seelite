@@ -7553,6 +7553,31 @@ class Game {
 	 * first brought it into a layer (`probe-planet-surfaces`: two programs on
 	 * the walk). Async, into the composer's target, as the relief warm-up is.
 	 */
+	private readonly trafficWarming = new Set<string>();
+	private warmTrafficMesh(key: string, root: THREE.Object3D): void {
+		const shown = new Map<THREE.Object3D, boolean>();
+		root.traverse((o) => {
+			shown.set(o, o.visible);
+			o.visible = true;
+		});
+		const target = this.renderer.getRenderTarget();
+		let compiled: Promise<void>;
+		try {
+			this.renderer.setRenderTarget(this.composer.renderTarget1);
+			compiled = compileWhenReady(
+				this.renderer,
+				root,
+				this.nearCamera,
+				this.nearScene,
+			);
+		} finally {
+			this.renderer.setRenderTarget(target);
+			for (const [o, visible] of shown) o.visible = visible;
+		}
+		this.trafficWarming.add(key);
+		void compiled.then(() => this.trafficWarming.delete(key));
+	}
+
 	private async prewarmStationPrograms(root: THREE.Object3D): Promise<void> {
 		for (const [scene, camera] of [
 			[this.farScene, this.farCamera],
@@ -7832,6 +7857,7 @@ class Game {
 	/** Synchronize contacts and meshes from authority without changing it. */
 	private updateTrafficPresentation(cameraPos: Vec3) {
 		this.trafficExactParked.clear();
+		let built = false;
 		for (const projection of this.trafficRoutes) {
 			const actor = this.trafficActorByKey(projection.key);
 			if (!actor) continue;
@@ -7925,11 +7951,14 @@ class Game {
 			if (contact) contact.standing = this.recordedStanding(actor);
 			let mesh = this.trafficMeshes.get(actor.key);
 			if (!mesh) {
+				if (built) continue;
+				built = true;
 				mesh = buildShipMesh(actor.hullId, actor.variant).root;
 				mesh.name = `traffic-${actor.localCarrierId}`;
 				this.trafficMeshes.set(actor.key, mesh);
+				this.warmTrafficMesh(actor.key, mesh);
+			} else if (!mesh.parent && !this.trafficWarming.has(actor.key))
 				this.nearScene.add(mesh);
-			} else if (!mesh.parent) this.nearScene.add(mesh);
 		}
 
 		for (const projection of this.trafficRoutes) {

@@ -7546,15 +7546,15 @@ export function buildShipMesh(
 
 /** Install the Porter on the shared after-boot path. It keeps its approved full mesh at every range. */
 export function installAuthoredPorter(model: THREE.Object3D | null): void {
-	installAuthoredHull(
-		"freighter",
-		model
-			? (root) => {
-					root.add(model.clone(true));
-					return undefined;
-				}
-			: undefined,
-	);
+	installAuthoredHull("freighter", model ? porterBuilder(model) : undefined);
+}
+
+/** The Porter's builder: a clone of its approved full mesh, at every range. */
+export function porterBuilder(model: THREE.Object3D): AuthoredHullBuilder {
+	return (root) => {
+		root.add(model.clone(true));
+		return undefined;
+	};
 }
 
 let authoredExhaust: THREE.MeshStandardMaterial | undefined;
