@@ -1,3 +1,4 @@
+import { ringDistance } from "./ring-field";
 /** Field centres are contacts, never masses (node #971, #949 D6). */
 import {
 	type FieldPlan,
@@ -95,7 +96,7 @@ export function nearestIndexWithin(
 	return best;
 }
 
-/** The field whose centre is nearest `pos` and closer than `withinKm`, or
+/** The field whose centre or ring plane is nearest `pos` and closer than `withinKm`, or
  *  `null` (#1139). The local frame's field: a frame is a velocity, so a field
  *  can be one and still never be a mass (#949 D6). */
 export function nearestFieldPlan(
@@ -105,12 +106,18 @@ export function nearestFieldPlan(
 	withinKm: number,
 ): FieldPlan | null {
 	const row = rowAt(system, gameTime);
-	const i = nearestIndexWithin(
-		row.plans.map((p, i) =>
-			p.arrivalOffsetKm ? fieldCentre(p, gameTime) : row.contacts[i].pos,
-		),
-		pos,
-		withinKm,
-	);
-	return i < 0 ? null : row.plans[i];
+	let best: FieldPlan | null = null;
+	for (const [i, plan] of row.plans.entries()) {
+		const centre = plan.arrivalOffsetKm
+			? fieldCentre(plan, gameTime)
+			: row.contacts[i].pos;
+		const d = plan.ring
+			? ringDistance(plan, pos, gameTime)
+			: length(sub(centre, pos));
+		if (d < withinKm) {
+			withinKm = d;
+			best = plan;
+		}
+	}
+	return best;
 }

@@ -348,6 +348,25 @@ describe("production contract ownership", () => {
 		];
 		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...observers]));
 	});
+	test("the station visit, moved out of Game, selects the probes that read its state and smoke (node #1622)", () => {
+		const selected = impact(["src/station-visit.ts"]).probes!;
+		const readers = [
+			"probe-docking.mjs",
+			"probe-comms.mjs",
+			"probe-dock-arrival.mjs",
+			"probe-docking-traffic.mjs",
+			"probe-lane-wait.mjs",
+			"probe-station-route-traffic.mjs",
+			"probe-traffic-continuity.mjs",
+			"probe-shipyard.mjs",
+			"probe-miner-cockpit.mjs",
+			"probe-live-cockpit.mjs",
+			"probe-first-day.mjs",
+			"probe-raider-outpost.mjs",
+			"probe-rock-placement.mjs",
+		];
+		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...readers]));
+	});
 	test("the cargo and body marks, moved out of Game, select the probes that read them and smoke (node #1606)", () => {
 		const selected = impact(["src/glass-marks.ts"]).probes!;
 		const readers = [
@@ -400,10 +419,26 @@ describe("production contract ownership", () => {
 				"probe-mining-mounts.mjs",
 				"probe-mining-release.mjs",
 				"probe-mining-survey.mjs",
+				"probe-ring-water.mjs",
 			])
 				expect(selected).toContain(probe);
-			expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
+			expect(selected).toHaveLength(SMOKE_PROBES.length + 8);
 		}
+	});
+	test("the station Board, moved out of Game, selects exactly the probes that read an offer off it and smoke (node #1620)", () => {
+		const selected = impact(["src/station-board.ts"]).probes!;
+		for (const probe of [
+			...SMOKE_PROBES,
+			"probe-arcs.mjs",
+			"probe-bounty.mjs",
+			"probe-first-day.mjs",
+			"probe-hold.mjs",
+			"probe-market-shelf.mjs",
+			"probe-missing-freighter.mjs",
+			"probe-requests.mjs",
+		])
+			expect(selected).toContain(probe);
+		expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
 	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
 		const selected = impact(["src/requests.ts"]).probes!;

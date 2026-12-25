@@ -57,6 +57,7 @@ import {
 } from "./ore-goods";
 import { HULL_SPECS, PLAYER_BASELINE_HULL, requirePositiveHold } from "./hull";
 import { fnv1a, mix, seededRand } from "./rng";
+import { WATER } from "./water";
 
 /** Elite's byte→credits step: a price byte is 0.4 Cr. */
 export const PRICE_STEP_CR = 0.4;
@@ -137,7 +138,15 @@ export const COMMODITIES: readonly Commodity[] = [
 export const CARGO_COMMODITIES: readonly Commodity[] = [
 	...COMMODITIES,
 	...ORE_GOODS.map((ore) => good(ore.name, 0, 0, 0, 0)),
+	good(WATER, 0, 0, 0, 0, { sellOnly: true }),
 ];
+
+/** What each station type asks for a tonne of water before the bid cut: a refinery makes propellant of it, a shipyard sells life support. */
+export const WATER_PRICE_CR: Readonly<Record<StationTypeKey, number>> = {
+	refinery: 8,
+	shipyard: 7,
+	trade: 5,
+};
 
 /**
  * What the retune has to hold, asserted in `tests/market.test.ts` so a later
@@ -850,6 +859,17 @@ export function marketRow(
 		throw new Error(
 			`${station.type} does not list ${commodity.name} (economy-trade.md §4)`,
 		);
+	if (commodity.name === WATER) {
+		const priceCr = WATER_PRICE_CR[station.type];
+		return {
+			commodity,
+			priceCr,
+			unflooredPriceCr: priceCr,
+			quantity: 0,
+			priceOverflowed: false,
+			floorFired: false,
+		};
+	}
 	const epoch = marketEpoch(station.phaseMin, gameTimeMin);
 	const ore = oreGood(commodity.name);
 	if (ore) {

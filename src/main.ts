@@ -15,7 +15,11 @@ import { poseLongwallDrill } from "./drill-pose";
 import { prebuildRockPieces, setRockShapeSource } from "./field-collision";
 import { fieldContactsAt, nearestFieldPlan } from "./field-contact";
 import type { FieldDiscoveryMotion } from "./field-discovery";
+import { ringDistance } from "./ring-field";
 import { liveFields, liveRocks, fieldInWindow } from "./live-fields";
+import { beltCluster } from "./belt-field";
+import { beltGantrySolids } from "./belt-gantry";
+import { BeltHorizon } from "./belt-horizon";
 import { DebrisHorizon } from "./debris-horizon";
 import { FieldDraw } from "./field-draw";
 import { pxPerRadianFor } from "./field-lod";
@@ -72,7 +76,7 @@ import {
 	minerFaceRows,
 } from "./miner-faces";
 import { impactRadiusPx, mountBeamStrokes } from "./mining-beam";
-import { oreCapacityLabel } from "./mining-capacity";
+import { hasOreBay, oreCapacityLabel } from "./mining-capacity";
 import { MissileCombat, missileVisible } from "./missile-combat";
 import {
 	fittedEcm,
@@ -83,6 +87,7 @@ import {
 	stepMissile,
 } from "./missiles";
 import type { ShipmentReport } from "./missing-shipment-careers";
+import { missingShipmentThread } from "./missing-shipment-thread";
 import {
 	recordBeaconSweep,
 	relayLogLines as shipmentRelayLogLines,
@@ -120,7 +125,8 @@ import {
 	npcFittingDrop,
 	npcLoadout,
 } from "./npc-loadout";
-import { GRADE_NAME, oreTonnes } from "./ore-goods";
+import { oreTonnes } from "./ore-goods";
+import { isIceDeposit, WATER } from "./water";
 import { outfittingScreen } from "./outfitting";
 import { selectRaiderFit } from "./raider-strength-match";
 import { dropFittingCanister } from "./raider-wreck";
@@ -165,6 +171,7 @@ import {
 	stepSurveyHold,
 	surveyCompleted,
 	surveyFigures,
+	surveyLine,
 	surveyReading,
 } from "./rock-survey";
 import {
@@ -184,6 +191,7 @@ import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
 } from "./station-commerce";
+import { type BoardFacts, StationBoard } from "./station-board";
 import { StationCommits } from "./station-commit";
 import { refreshStationInteriorKitAsync } from "./station-interior-mesh";
 import type { PassagePilot } from "./survivor-passage";
@@ -280,19 +288,8 @@ import {
 	nearestRung,
 	RENDER_SCALE_LADDER,
 } from "./adaptive-resolution";
-import {
-	type ArcPlay,
-	type ArcStepOffer,
-	arcsOnDock,
-	leadsAt,
-} from "./arc-play";
-import type { ArcWorld } from "./arcs";
-import {
-	berthCentre,
-	LAUNCH_CLEAR_HULL_LENGTHS,
-	LAUNCH_EXIT_KMS,
-	recomposeDirection,
-} from "./arrival";
+import type { ArcPlay } from "./arc-play";
+import { berthCentre, LAUNCH_EXIT_KMS, recomposeDirection } from "./arrival";
 import { ArrivalRift } from "./arrival-rift";
 import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
 import { AudioFX } from "./audio";
@@ -442,6 +439,7 @@ import {
 	type Layout,
 	type LayoutName,
 	type PadAnalog,
+	type PadMoment,
 	rebind,
 	resolveKey,
 	resolvePad,
@@ -450,6 +448,21 @@ import {
 	unboundChordKey,
 	VENT_COMMANDS,
 } from "./commands";
+import { CommsControl, shipOfParty } from "./comms-control";
+import {
+	noticeLine,
+	type RadioReading,
+	type TalkControls,
+} from "./courier-deck/radio";
+import {
+	HAIL_RANGE_KM,
+	type HailTarget,
+	type Presence,
+	type SpeakerFacts,
+	shipPartyId,
+} from "./conversation";
+import { STATION_DOES, TOO_FAR_TO_DOCK, tradeOf, voiced } from "./pilot-lines";
+import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
 	COMMS_LINES,
 	type CommsLineId,
@@ -536,22 +549,17 @@ import {
 import { type EarshotStation, hailText } from "./distress";
 import {
 	berthOf,
-	canSkipTraversal,
 	collisionExempt,
 	type DockPhase,
 	type DockSession,
-	enterArrival,
 	flightLive,
 	interiorOfStation,
 	newDockSession,
-	requestLaunch,
-	skipTraversal,
 	stepDockedWorld,
 } from "./dock-session";
 import {
 	type ApertureFrame,
 	AXIS_TOLERANCE_DEG,
-	attemptEntry,
 	type Clearance,
 	DOCKING_COMPUTER,
 	type DockingState,
@@ -559,16 +567,12 @@ import {
 	type EntryPose,
 	frameAtPhase,
 	grantLive,
-	newDockingState,
 	offAxisKm,
 	orthonormalise,
 	ROLL_TOLERANCE_DEG,
-	releaseBerth,
-	requestClearance,
 	slotBasis,
 	TRAVERSAL_SECONDS_DEEP,
 	TRAVERSAL_SECONDS_NEAR,
-	tickDocking,
 	V_GATE_KMS,
 	VICINITY_KM,
 } from "./docking";
@@ -635,7 +639,8 @@ import {
 	flightSoundArms,
 	QUIET_FLIGHT,
 } from "./flight-sound";
-import { bootHull, deliverHull } from "./flown-hull";
+import { bootHull } from "./flown-hull";
+import { type Admission, StationVisit } from "./station-visit";
 import type {
 	FrameAttribution,
 	FrameAttributionMode,
@@ -665,7 +670,12 @@ import { type Course, courseProgress, setCourse } from "./galaxy-route";
 // The pad, normalised. What any of it *means* is `pollPad` and the panel
 // routing below, and nowhere else — that module was copied in from seekolous
 // and must not learn what a station is.
-import { GamepadSource, type PadButtonName, type PadFrame } from "./gamepad";
+import {
+	GamepadSource,
+	type PadButtonName,
+	type PadFrame,
+	padTouched,
+} from "./gamepad";
 import {
 	angleBetween,
 	clampToCone,
@@ -728,6 +738,7 @@ import {
 import { trafficIdentityRecord } from "./inter-system-traffic";
 import { keyDispatch } from "./key-dispatch";
 import {
+	anyOf,
 	boundNames,
 	cruisePrompt,
 	dialKeys,
@@ -746,13 +757,6 @@ import {
 } from "./kill-explosion-mesh";
 import { gateRefusal } from "./ladder";
 import { PLAYER_LASER_RANGE_KM } from "./laser";
-import {
-	cancelHeldLaunch,
-	heldLaunchStep,
-	type LaunchHold,
-	type PlayerLaneRequest,
-	pressLaunch,
-} from "./launch-hold";
 import { LAYOUT_LABELS, layoutChoiceNote } from "./layout-choice";
 import {
 	collisionNotices,
@@ -877,7 +881,6 @@ import {
 	STRAFE_COMMANDS,
 } from "./pilot-demand";
 import {
-	bountyTargetOf,
 	RELAY_HIT_RADIUS_KM,
 	RELAY_IDENTIFY_RANGE_KM,
 	RELAY_INTEGRITY,
@@ -977,7 +980,6 @@ import {
 	surfacePathFor,
 } from "./relief-bands";
 import { sceneRenderEligible } from "./render-eligibility";
-import { salvageBoardKey, salvageTargetsOf } from "./salvage-jobs";
 import { cueReading, type WreckCue } from "./scanner-view";
 import { COCKPIT_FOV_DEG, SettingsStore, VOLUME_KEY } from "./settings";
 import type { SettingsPanelHandle } from "./settings-panel";
@@ -1088,7 +1090,7 @@ import {
 	stationFinishId,
 } from "./station-visuals";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
-import { generateContents, type Station, type SystemContents } from "./system";
+import { generateContents, type Station } from "./system";
 import {
 	beginSweep,
 	replaceSystemReadings,
@@ -1100,9 +1102,9 @@ import {
 	sweepSources,
 } from "./system-sweep";
 import {
+	beltSweepCompletion,
 	SWEEP_IDLE,
 	SWEEP_INTERRUPTED,
-	sweepCompletion,
 	sweepPanel,
 } from "./system-sweep-view";
 import { PROMPT_FILL, PROMPT_FONT, TextRaster } from "./text-raster";
@@ -1268,13 +1270,7 @@ import {
 	type HoldOutcome,
 	type HoldSignals,
 } from "./holdings";
-import {
-	bindJobs,
-	deliveryCandidates,
-	type JobOffer,
-	LOCAL_RUN_ROW_ID,
-	NO_EXCLUDED_STATION,
-} from "./jobs";
+import { type JobOffer, LOCAL_RUN_ROW_ID } from "./jobs";
 import { NO_KNOWLEDGE } from "./knowledge-labels";
 import {
 	emptyLadderRecord,
@@ -1313,7 +1309,7 @@ import {
 	type PostcardRecipe,
 	type PostcardScene,
 } from "./postcard";
-import { emptyRequests, isRunning, settledAt } from "./requests";
+import { emptyRequests, isRunning } from "./requests";
 import type { RequestsView } from "./requests-view";
 import {
 	type HintedRungs,
@@ -1402,7 +1398,9 @@ import {
 	observeSystemRelay,
 	type Provenance,
 	readKnowledge,
-	reserveMissingShipment,
+	armMissingShipment,
+	departShipmentSystem,
+	shipmentSearch,
 	setDepositRow,
 	stationServices,
 	type TransitionEvent,
@@ -1554,6 +1552,12 @@ const FRAGMENT_CSS: Readonly<Record<OreFamily, string>> = {
 	platinum: "rgba(240, 240, 250, .95)",
 	gem: "rgba(240, 110, 220, .95)",
 };
+const fragmentCss = (ore: Fragment["ore"]): string => {
+	if (ore === null) return "rgba(150, 150, 150, .6)";
+	return ore === "water"
+		? "rgba(110, 220, 255, .95)"
+		: FRAGMENT_CSS[ore.family];
+};
 
 /**
  * The flight sound's arms (#544), from `?flightsound=`: comma-separated
@@ -1698,6 +1702,13 @@ const EMPTY_BERTHS: ReadonlySet<string> = new Set<string>();
  * the port quarter costs more attention than the look is worth.
  */
 const CHASE_ORBIT_RATE = 1.2;
+
+const NOTHING_KNOWN: SpeakerFacts = {
+	own: {},
+	record: {},
+	reports: [],
+	found: new Set(),
+};
 
 /**
  * The controls that still answer in Photo mode (node #691): leaving it, the
@@ -2019,6 +2030,7 @@ const PROMPT_ABOVE_FLOOR_PX = 10;
  * than spaced by eye.
  */
 const CLEARANCE_ABOVE_FLOOR_PX = PROMPT_ABOVE_FLOOR_PX + PROMPT_LINE_HEIGHT_PX;
+const RADIO_BELOW_PROMPT_PX = PROMPT_LINE_HEIGHT_PX + PROMPT_PLATE_PAD_PX;
 
 /**
  * The top of the floor's band stack — above the strip and above §8.3's course
@@ -2689,20 +2701,7 @@ class Game {
 	private requestSelectedId: string | null = null;
 	private requestMessage = "";
 	private requestRevision = 0;
-	private requestOffersCacheKey: string | null = null;
-	private requestOffersCache: JobOffer[] = [];
-	private arcOffersKey: string | null = null;
-	private arcOffersCache: ArcStepOffer[] = [];
-	private arcMergedFrom: JobOffer[] | null = null;
-	private arcMergedWith: ArcStepOffer[] | null = null;
-	private arcMerged: JobOffer[] = [];
-	private readonly arcContents = new Map<number, SystemContents>();
-	/** The delivery candidates for one docked station, kept apart from the
-	 *  board's own cache: a market trade moves the deficit a procurement binder
-	 *  reads, and re-binding for that must not regenerate the contents of every
-	 *  system within a jump. */
-	private requestDestinationsKey: string | null = null;
-	private requestDestinations: ReturnType<typeof deliveryCandidates> = [];
+	private readonly board = new StationBoard();
 	/**
 	 * What `localStorage` had, read once at boot (#381 S3).
 	 *
@@ -2754,9 +2753,6 @@ class Game {
 	 * the new hull and the ship in the berth is still the old one.
 	 */
 	private flownHull: HullId = this.commander.hull;
-
-	/** A hull bought while docked that takes over at the next launch (D10). */
-	private hullOnLaunch: HullId | null = null;
 
 	/** The flown ship's handling, derived once per hull and flown mass (#865):
 	 *  `flightPerformance` is pure, and the mass moves only when something is
@@ -3034,7 +3030,7 @@ class Game {
 				reachKm: HULL_REACH_KM[this.flownHull],
 				nose: this.nose(),
 				up: this.shipUp(),
-				wrecks: this.derelictSolids(0),
+				wrecks: this.additionalSolids(0),
 				fleet,
 				impactBodyId: this.lastCollisionImpact?.bodyId,
 			},
@@ -3129,11 +3125,6 @@ class Game {
 	 * make the cost of a frame a fact the game could not see.
 	 */
 	private navFilter: NavFilter = { kinds: [], query: "" };
-	/** Per-row arrival estimates, refreshed on `ETA_INTERVAL_S`. */
-	private readonly navEtaCache = new Map<string, number | null>();
-	private navEtaAt = Number.NEGATIVE_INFINITY;
-	/** Last rendered Navigation order; tiny range changes do not reshuffle it. */
-	private navOrder: string[] = [];
 	/** The Galaxy Map tab's chart, while that tab is open. */
 	private chart: GalaxyChart | null = null;
 	/** Which mount request is current; see `setChartHost`. */
@@ -3347,9 +3338,9 @@ class Game {
 				this.commerceWorld.galaxies[this.world.system.record.galaxy],
 				atS,
 			).rejoinsAtS,
-		dockingStates: () => this.dockingStates,
-		laneRequests: () => this.playerLaneRequests,
-		dock: () => this.dock,
+		dockingStates: () => this.visit.dockingStates,
+		laneRequests: () => this.visit.laneRequests,
+		dock: () => this.visit.dock,
 	});
 	get trafficSystemIndex(): number {
 		return this.traffic.systemIndex;
@@ -3503,8 +3494,6 @@ class Game {
 		CarrierKey,
 		TrafficProjection
 	>();
-	private readonly playerLaneRequests = new Map<string, PlayerLaneRequest>();
-	private launchHold: LaunchHold | null = null;
 	/**
 	 * The parked review fleet, gated on `?fleet`.
 	 *
@@ -3523,9 +3512,6 @@ class Game {
 		contact: DisplayContact;
 	}[] = [];
 	private fleetAnchored = false;
-	/** The speed law's masses, rebuilt once per clock value. See `masses()`. */
-	private massesCache: Mass[] | null = null;
-	private massesAt = Number.NaN;
 	/** The overlay the markers are drawn on: a 2D canvas over the WebGL one. */
 	private overlay!: HTMLCanvasElement;
 	private overlayCtx!: CanvasRenderingContext2D;
@@ -3541,9 +3527,6 @@ class Game {
 	private readonly legacyHud = new URLSearchParams(window.location.search).has(
 		"legacy-hud",
 	);
-	/** The last time-to-target estimate, and the clock value it was made at. */
-	private etaCache: number | null = null;
-	private etaAt = Number.NEGATIVE_INFINITY;
 	/** Text geometry from the current glass pass, exposed so the visual probe can
 	 * compare the rendered glyphs with the renderer's own placement contract. */
 	readonly cockpitPrompt = new TextRaster();
@@ -3636,6 +3619,7 @@ class Game {
 			this.updateCockpit();
 		},
 		warn: () => {
+			this.comms.warningSounded();
 			this.consoleNotify("bad");
 			this.sayComms(ejectWarningLine(spoken(this.bindings, "fly.eject")));
 		},
@@ -4207,22 +4191,39 @@ class Game {
 		TRAVERSAL_SECONDS_DEEP,
 	});
 
-	/**
-	 * §6's protocol state, one per station, created on first contact.
-	 *
-	 * Keyed by station id and held on the game rather than on the `Station`
-	 * record, because a station record is generated from the seed and a grant is
-	 * something the player did — the same split `station.ts` makes for the
-	 * market's stock deficit.
-	 */
-	private readonly dockingStates = new Map<string, DockingState>();
-
-	/** The player and Traffic berth holds at one station (§13.2). */
-	private occupiedAt(id: string): ReadonlySet<string> {
-		const traffic = this.berthOccupancy.get(id) ?? EMPTY_BERTHS;
-		const playerBerth = this.dockingStates.get(id)?.berthId;
-		if (!playerBerth || traffic.has(playerBerth)) return traffic;
-		return new Set([...traffic, playerBerth]);
+	private readonly visit = new StationVisit({
+		gameTime: () => this.world.gameTime,
+		flownEnvelope: () => this.flownEnvelope,
+		interiorOf: (id) => this.interiorOf(id),
+		frameOf: (id) => this.apertureFrameOf(id),
+		rangeKm: (id) => length(this.entryPoseOf(id).rel),
+		trafficBerths: (id) => this.berthOccupancy.get(id) ?? EMPTY_BERTHS,
+		laneRefusal: (id, readyAt, movement) =>
+			this.trafficLaneRefusal(id, readyAt, movement),
+	});
+	get dock(): DockSession {
+		return this.visit.dock;
+	}
+	set dock(session: DockSession) {
+		this.visit.dock = session;
+	}
+	get dockingStates(): StationVisit["dockingStates"] {
+		return this.visit.dockingStates;
+	}
+	get playerLaneRequests(): StationVisit["laneRequests"] {
+		return this.visit.laneRequests;
+	}
+	get launchHold(): StationVisit["launchHold"] {
+		return this.visit.launchHold;
+	}
+	get hullOnLaunch(): HullId | null {
+		return this.visit.hullOnLaunch;
+	}
+	set hullOnLaunch(hull: HullId | null) {
+		this.visit.hullOnLaunch = hull;
+	}
+	occupiedAt(id: string): ReadonlySet<string> {
+		return this.visit.occupiedAt(id);
 	}
 
 	/**
@@ -4247,17 +4248,6 @@ class Game {
 	/** Whether the fuel scoop filled the tank on the last step (#932): the
 	 *  glass's `SCOOPING` line reads it. `step` is its one writer. */
 	scooping = false;
-
-	/**
-	 * §12's dock state machine — arriving, docked, launching, or flying.
-	 *
-	 * One session rather than a `dockedAt` string, because §12 creates three
-	 * states and a nullable id can only express one of them. The old field is
-	 * kept as a derived getter below: everything that asked "is the ship docked
-	 * at this station" still gets the same answer, and nothing has to learn the
-	 * new vocabulary to keep working.
-	 */
-	dock: DockSession = newDockSession();
 
 	/** Which station the ship is **docked** at, or `null` — the arrival and the
 	 *  launch are not it (§12.3's three states are distinct). */
@@ -4365,7 +4355,7 @@ class Game {
 		const visual = buildBodyVisual(
 			surface ? { ...body.appearance, surface } : body.appearance,
 			surfaceSphere(layer),
-			this.bodyVisualOptions(),
+			this.bodyVisualOptions(body.radiusKm),
 		);
 		visual.group.name = id;
 		this.bodyVisuals.set(id, visual);
@@ -5023,6 +5013,7 @@ class Game {
 						},
 						(id) => this.command(id),
 						(id) => this.selectNavigationTarget(id),
+						(row) => this.comms.choose(row),
 					);
 				})
 				.catch((error) =>
@@ -5103,7 +5094,7 @@ class Game {
 				// earlier in this interval and then never touched again. Cheaper
 				// to drop the whole map on a filter change — which is a keystroke,
 				// not a frame — than to key every entry by its tick.
-				this.navEtaCache.clear();
+				this.leg.navEtaCache.clear();
 				this.updateCockpit();
 			},
 			onSelectTarget: (id) => {
@@ -5373,6 +5364,7 @@ class Game {
 			if (!this.canvasHoldsLock()) this.mouseFiring = false;
 		});
 		this.renderer.domElement.addEventListener("pointerdown", (e) => {
+			this.padInHand = false;
 			// A press made where the mouse is suspended is not a pull of the trigger,
 			// and it does not become one when the head comes back with the button
 			// still down (#378, sage round 1): the next press is what fires.
@@ -5383,6 +5375,15 @@ class Game {
 			) {
 				this.mouseFiring = false;
 				return;
+			}
+			if (
+				e.button === 1 &&
+				!this.photoMode &&
+				this.canvasHoldsLock() &&
+				contextFliesShip(this.padContext())
+			) {
+				e.preventDefault();
+				this.command("comms.talk");
 			}
 			if (e.button === 0 && !this.photoMode)
 				this.mouseFiring = mouseFireHeld(
@@ -5463,7 +5464,11 @@ class Game {
 		this.renderer.domElement.addEventListener(
 			"wheel",
 			(e) => {
-				if (!this.photoMode || !contextFliesShip(this.readPadContext())) return;
+				if (!this.photoMode) {
+					this.walkCommsByWheel(e);
+					return;
+				}
+				if (!contextFliesShip(this.readPadContext())) return;
 				e.preventDefault();
 				const pixels =
 					e.deltaY *
@@ -5819,8 +5824,9 @@ class Game {
 	 *  `redrawBodyAs` builds them too, and a third option added to one call site
 	 *  and not the other is a body drawn under a different star than its
 	 *  neighbours. */
-	private bodyVisualOptions() {
+	private bodyVisualOptions(ringRadiusKm: number) {
 		return {
+			ringRadiusKm,
 			sunColor: this.world.system.contents.star.color,
 			starTint: this.world.system.contents.star.color,
 		};
@@ -5897,7 +5903,7 @@ class Game {
 				const visual = buildBodyVisual(
 					body.appearance,
 					unitSphere,
-					this.bodyVisualOptions(),
+					this.bodyVisualOptions(body.radiusKm),
 				);
 				this.bodyVisuals.set(body.id, visual);
 				mesh = visual.group;
@@ -7085,6 +7091,8 @@ class Game {
 		if (id === "asteroids") await this.refreshFields();
 	}
 
+	private beltHorizon?: BeltHorizon;
+	private beltClusters: FieldPlan[] = [];
 	private debrisHorizon?: DebrisHorizon;
 	private fieldPlans: FieldPlan[] = [];
 	private fieldDraws: FieldDraw[] = [];
@@ -7104,6 +7112,12 @@ class Game {
 		this.disposeFields();
 		const { record, contents } = this.world.system;
 		this.fieldPlans = liveFields(record, contents);
+		this.beltClusters = this.fieldPlans.filter(beltCluster);
+		const clusters = this.beltClusters;
+		if (clusters.length) {
+			this.beltHorizon = new BeltHorizon(record, clusters);
+			this.nearScene.add(this.beltHorizon.root);
+		}
 		const sectors = this.fieldPlans.filter((p) => p.kind === "debris-sector");
 		if (sectors.length) {
 			this.debrisHorizon = new DebrisHorizon(record, sectors);
@@ -7127,7 +7141,9 @@ class Game {
 				this.fieldDraws.some((d) => d.plan === plan)
 			)
 				continue;
-			const draw = new FieldDraw(plan, liveRocks(system.record, plan));
+			const draw = plan.ring
+				? new FieldDraw(plan, [], system.record)
+				: new FieldDraw(plan, liveRocks(system.record, plan));
 			changed = true;
 			this.nearScene.add(draw.root);
 			this.fieldDraws.push(draw);
@@ -7137,6 +7153,9 @@ class Game {
 	}
 	private disposeFields(): void {
 		this.fieldEpoch++;
+		this.beltHorizon?.dispose();
+		this.beltHorizon = undefined;
+		this.beltClusters = [];
 		this.debrisHorizon?.dispose();
 		this.debrisHorizon = undefined;
 		for (const draw of this.fieldDraws) draw.dispose();
@@ -7235,12 +7254,14 @@ class Game {
 
 	private updateFields(camPos: Vec3): void {
 		if (this.syncFieldWindow()) void this.refreshFields();
-		if (!this.fieldDraws.length && !this.debrisHorizon) return;
+		if (!this.fieldDraws.length && !this.debrisHorizon && !this.beltHorizon)
+			return;
 		const quality = this.settings.value.quality;
 		const pxPerRadian = pxPerRadianFor(
 			this.renderer.getDrawingBufferSize(this.fieldBuffer).y,
 			this.nearCamera.fov,
 		);
+		this.beltHorizon?.update(camPos, this.world.gameTime, pxPerRadian);
 		this.debrisHorizon?.update(
 			camPos,
 			this.world.gameTime,
@@ -7550,35 +7571,8 @@ class Game {
 	 */
 	private receiveHull(hull: HullId): void {
 		this.conductor.markFirst("hull-bought");
-		const stationId = this.dock.stationId;
-		const berthId = this.dock.berthId;
-		if (this.dock.phase !== "docked" || !stationId || !berthId) {
-			this.hullOnLaunch = null;
+		if (this.visit.receiveHull(hull, HULL_SPECS[hull].env) === "flown")
 			this.setFlownHull(hull);
-			return;
-		}
-		const delivery = deliverHull(
-			this.interiorOf(stationId),
-			berthId,
-			HULL_SPECS[hull].env,
-			this.occupiedAt(stationId),
-			this.world.gameTime,
-		);
-		if (delivery.kind === "on-launch") {
-			this.hullOnLaunch = hull;
-			return;
-		}
-		if (delivery.berthId !== berthId) {
-			this.dock = { ...this.dock, berthId: delivery.berthId };
-			const state = this.dockingStates.get(stationId);
-			if (state)
-				this.dockingStates.set(stationId, {
-					...state,
-					berthId: delivery.berthId,
-				});
-		}
-		this.hullOnLaunch = null;
-		this.setFlownHull(hull);
 	}
 
 	private disposeTrafficPresentation() {
@@ -7606,8 +7600,7 @@ class Game {
 		this.disposeTrafficPresentation();
 		this.trafficEngagements.clear();
 		this.traffic.clear();
-		this.playerLaneRequests.clear();
-		this.launchHold = null;
+		this.visit.clearLane();
 		this.leg.selectableCache = null;
 		this.markerLabels.reset();
 	}
@@ -7705,18 +7698,37 @@ class Game {
 		return this.freighterIncident.reports(this.leadFacts());
 	}
 
+	shipmentSelection: ReturnType<typeof missingShipmentThread> | null = null;
+
+	private arriveShipmentSystem() {
+		this.shipmentSelection?.close();
+		this.shipmentSelection = null;
+		const record = this.world.system.record;
+		this.adoptWorld(
+			departShipmentSystem(this.worldAtClock(), record.galaxy, record.index),
+		);
+		const search = shipmentSearch(
+			this.commerceWorld,
+			record,
+			this.trafficActors,
+		);
+		if (!search) return;
+		const selection = missingShipmentThread(search);
+		this.shipmentSelection = selection;
+		void selection.found.then((shipment) => {
+			if (this.shipmentSelection !== selection) return;
+			this.shipmentSelection = null;
+			if (this.world.system.record !== record) return;
+			this.adoptWorld(
+				armMissingShipment(this.worldAtClock(), search, shipment),
+			);
+		});
+	}
+
 	private ensureTrafficActors() {
 		if (this.trafficSystemIndex === this.world.system.record.index) return;
 		this.clearTrafficPresentation();
-		this.traffic.enter((homes) =>
-			this.adoptWorld(
-				reserveMissingShipment(
-					this.worldAtClock(),
-					this.world.system.record,
-					homes,
-				),
-			),
-		);
+		this.traffic.enter(() => this.arriveShipmentSystem());
 	}
 
 	/** Advance generated Traffic authority at the simulation boundary. */
@@ -8758,7 +8770,10 @@ class Game {
 				index,
 			),
 		);
-		this.sweepStatus = sweepCompletion(found.length);
+		this.sweepStatus = beltSweepCompletion(
+			found,
+			this.fieldPlans.some((p) => p.kind === "belt-site"),
+		);
 		this.saveDirty();
 	}
 
@@ -8783,6 +8798,15 @@ class Game {
 			galaxyIndex: galaxy,
 			systemIndex: index,
 			visible: this.leftTab === "Sweep",
+			chartedSite: (id) => {
+				const body = this.bodyFor(id);
+				if (!body) return;
+				return {
+					id,
+					name: body.name,
+					range: range(length(sub(body.pos, this.world.ship.pos))),
+				};
+			},
 			charge: this.sweepCharge,
 			status: this.sweepStatus,
 		});
@@ -8968,13 +8992,18 @@ class Game {
 		null;
 
 	private minedHold(): { usedT: number; capacityT: number } {
-		return (
-			commanderOreBay(this.commander) ??
-			commanderHold(
-				this.commander,
-				custodyTonnesAboard(this.requests, this.commerceWorld),
-			)
+		return commanderOreBay(this.commander) ?? this.generalHold();
+	}
+
+	private generalHold(): { usedT: number; capacityT: number } {
+		return commanderHold(
+			this.commander,
+			custodyTonnesAboard(this.requests, this.commerceWorld),
 		);
+	}
+
+	private get waterT(): number {
+		return this.commander.cargo[WATER] ?? 0;
 	}
 
 	private get minedT(): number {
@@ -9039,6 +9068,9 @@ class Game {
 			site: this.rockSite(),
 			fired: this.gunFiredNow ? this.miningRays() : [],
 			hold: this.minedHold(),
+			waterHold: hasOreBay(this.commander.hull)
+				? this.generalHold()
+				: undefined,
 			gear: this.flownCapacity(),
 			energyE: this.condition.energy,
 		});
@@ -9390,9 +9422,7 @@ class Game {
 			const at = place(normalizeOr(to, { x: 0, y: 0, z: -1 }));
 			if (!at?.on) continue;
 			const r = f.ore ? 4 : 2;
-			ctx.fillStyle = f.ore
-				? FRAGMENT_CSS[f.ore.family]
-				: "rgba(150, 150, 150, .6)";
+			ctx.fillStyle = fragmentCss(f.ore);
 			ctx.beginPath();
 			ctx.moveTo(at.x, at.y - r);
 			ctx.lineTo(at.x + r, at.y);
@@ -9411,7 +9441,7 @@ class Game {
 			);
 			if (at?.on) {
 				const closing = length(sub(nearest.f.vel, ship.vel));
-				ctx.strokeStyle = FRAGMENT_CSS[nearest.f.ore?.family ?? "silicate"];
+				ctx.strokeStyle = fragmentCss(nearest.f.ore);
 				ctx.lineWidth = 1.5;
 				ctx.strokeRect(at.x - 8, at.y - 8, 16, 16);
 				ctx.fillStyle = ctx.strokeStyle;
@@ -9500,8 +9530,7 @@ class Game {
 			SURVEY_LIFETIME_H,
 		);
 		if (reading) {
-			const deep = reading.deepDir ? ` · DEEP ${reading.deepLeftT} T` : "";
-			return `${reading.family.toUpperCase()} ${GRADE_NAME[reading.grade]} · ${reading.surfaceLeftT} T${deep}`;
+			return surveyLine(reading, isIceDeposit(ref.plan.kind, reading.family));
 		}
 		const figures = this.surveyFiguresFitted();
 		if (this.surveyHold.key === id && figures && this.surveyHold.chargeS > 0)
@@ -9820,6 +9849,13 @@ class Game {
 	 */
 	private berthClosed(stationId: string): boolean {
 		return !STATION_BERTHS_OPEN[stationOf(this.world.system, stationId).type];
+	}
+
+	private admissionAt(stationId: string): Admission {
+		return {
+			refusedByLaw: this.refusedByLaw(stationId),
+			closed: this.berthClosed(stationId),
+		};
 	}
 
 	private refusedByLaw(stationId: string): boolean {
@@ -10328,6 +10364,7 @@ class Game {
 		return {
 			surveyDesignation: survey.designation || null,
 			minedT: this.minedT,
+			waterT: this.waterT,
 			holdLabel: oreCapacityLabel(this.flownHull),
 			holdUsedT: hold.usedT,
 			holdCapacityT: hold.capacityT,
@@ -10479,9 +10516,9 @@ class Game {
 
 	/** Refresh the shared target estimate at the resolution either HUD can show. */
 	private updateEtaEstimate() {
-		if (this.world.gameTime - this.etaAt < ETA_INTERVAL_S) return;
-		this.etaCache = this.timeToTarget();
-		this.etaAt = this.world.gameTime;
+		if (this.world.gameTime - this.leg.etaAt < ETA_INTERVAL_S) return;
+		this.leg.etaCache = this.timeToTarget();
+		this.leg.etaAt = this.world.gameTime;
 	}
 
 	private displayTargetKm(target: Body | null, centreKm: number): number {
@@ -10511,7 +10548,8 @@ class Game {
 		const targetText = target
 			? `${drawn}  ${range(instrumentKm)}`
 			: "NO TARGET";
-		const eta = this.etaCache === null ? "CALC" : duration(this.etaCache);
+		const eta =
+			this.leg.etaCache === null ? "CALC" : duration(this.leg.etaCache);
 		// REL rides this instrument and not only the left console, which is
 		// hidden unless the pilot turns their head (`hud-and-scanner.md` §3).
 		// **It does add repaints**: it moves with the ship's *or* the target's
@@ -10982,6 +11020,7 @@ class Game {
 			frame.connected && this.padContextThisFrame === "console",
 		);
 		if (!frame.connected) return;
+		if (padTouched(frame)) this.padInHand = true;
 		const context = this.padContextThisFrame;
 		// **The modal is fed before anything else reads the frame, and it is
 		// fed the frame *before* this one too.** `capturedTrigger` takes an
@@ -11008,7 +11047,7 @@ class Game {
 			const caught = capturedTrigger(frame, previous);
 			if (caught) this.captureModal?.offer(caught);
 		}
-		const intents = padIntents(frame, context);
+		const intents = padIntents(frame, context, this.comms.listOnScreen);
 		// **What a press *reaches*, not that one stood for a key.** The old
 		// reading was `intents.keys.length > 0`, and a button is not a key any
 		// more — every unclaimed press is reported now, including the ones the
@@ -11053,6 +11092,7 @@ class Game {
 	}
 
 	private onKey(e: KeyboardEvent, down: boolean) {
+		if (down) this.padInHand = false;
 		// #377's law: `keyDispatch` owns what an event may reach — releases,
 		// the Ctrl and Meta rules, Alt chords on the physical key, and which
 		// defaults the browser keeps — and it is asked first, so the Requests
@@ -11409,6 +11449,15 @@ class Game {
 				// to answer rather than a denial — see `requestClearance`.
 				this.requestDockingClearance();
 				return;
+			case "comms.talk":
+				this.comms.talk();
+				return;
+			case "comms.next":
+				this.comms.walk(1);
+				return;
+			case "comms.previous":
+				this.comms.walk(-1);
+				return;
 			case "dock.computer":
 				this.toggleDockingComputer();
 				return;
@@ -11719,7 +11768,12 @@ class Game {
 		context: PadContext,
 	): CommandId[] {
 		return buttons.flatMap((button) =>
-			resolvePad(this.bindings, { button, context, view: this.view }),
+			resolvePad(this.bindings, {
+				button,
+				context,
+				view: this.view,
+				moment: this.padMoment(),
+			}),
 		);
 	}
 
@@ -12058,8 +12112,8 @@ class Game {
 		// `f(seed, gameTime)` (#6 §7.3), so two calls at the same `gameTime` are
 		// asking about the same world and the second is pure allocation. Both
 		// callers — the cruise step and the ETA integrator — run inside one frame.
-		if (this.massesAt !== this.world.gameTime || !this.massesCache) {
-			this.massesCache = this.world.system.bodies
+		if (this.leg.massesAt !== this.world.gameTime || !this.leg.massesCache) {
+			this.leg.massesCache = this.world.system.bodies
 				.filter((b) => b.kind === "star" || b.kind === "planet")
 				.map((b) => ({
 					id: b.id,
@@ -12069,9 +12123,9 @@ class Game {
 					vel: bodyVelocity(this.world.system, b.id, this.world.gameTime),
 					accelerationBoundKms2: bodyAccelerationBound(this.world.system, b.id),
 				}));
-			this.massesAt = this.world.gameTime;
+			this.leg.massesAt = this.world.gameTime;
 		}
-		return this.massesCache;
+		return this.leg.massesCache;
 	}
 
 	private selectable(): Body[] {
@@ -12205,6 +12259,7 @@ class Game {
 		// jump key that sometimes does nothing is indistinguishable from one that
 		// is not bound, and the MODE cell can only show a window that opened.
 		if (charging(this.jumpCharge) || this.jumpNotice) return this.jumpNotice;
+		if (this.comms.shipNote) return this.comms.shipNote;
 		if (this.leg.spoolLeftS > 0) return "";
 		if (this.leg.detour?.targetId === this.targetId)
 			return `DETOUR AROUND ${this.bodyFor(this.leg.detour.bodyId)?.name ?? this.leg.detour.bodyId}`;
@@ -12667,11 +12722,7 @@ class Game {
 
 	/** §6's state for one station, created on first contact. */
 	dockingStateOf(id: string): DockingState {
-		const held = this.dockingStates.get(id);
-		if (held) return held;
-		const fresh = newDockingState();
-		this.dockingStates.set(id, fresh);
-		return fresh;
+		return this.visit.stateOf(id);
 	}
 
 	/**
@@ -12783,32 +12834,20 @@ class Game {
 		const selected = stations.find((s) => s.id === this.targetId);
 		const chosen = selected ?? stations[0];
 		if (!chosen || chosen.km > VICINITY_KM) return { id: null, state: null };
-		const prev = this.dockingStateOf(chosen.id);
-		const next = requestClearance(prev, {
-			gameTime: this.world.gameTime,
-			rangeKm: chosen.km,
-			// §13.2: a grant reserves a berth, so the protocol needs the catalogue
-			// and the envelope it has to fit.
-			interior: this.interiorOf(chosen.id),
-			hull: this.flownEnvelope,
-			// §6.1: the same live Traffic occupancy map the route projector fills.
-			occupied: this.occupiedAt(chosen.id),
-			// #13 §5.1.1's shipyard scan. The predicate behind it is #8's and
-			// unbuilt, so nothing fails one yet — the *moment* is what this node
-			// owes, and it is here.
-			scanFails: false,
-			// #366: the station saw an offence, or it is a shipyard and the pilot
-			// is Wanted. Read per request rather than latched into the state, so
-			// H5's exit — heat decaying below Wanted — reopens the berth on the
-			// next request with nothing to time out first.
-			refusedByLaw: this.refusedByLaw(chosen.id),
-			// Node #491: a raider outpost's berths admit nobody until it has a
-			// market to dock into, and it says so as its own reason.
-			closed: this.berthClosed(chosen.id),
-			sessionHere:
-				this.dock.stationId === chosen.id && this.dock.phase !== "flying",
-		});
-		this.dockingStates.set(chosen.id, next);
+		const { state, line } = this.askForClearance(chosen);
+		if (line)
+			this.comms.stationSays(
+				this.stationParty(chosen.id),
+				COMMS_LINES[line].text,
+			);
+		return { id: chosen.id, state };
+	}
+
+	private askForClearance(chosen: { id: string; km: number }) {
+		const { prev, next } = this.visit.requestClearance(
+			chosen.id,
+			this.admissionAt(chosen.id),
+		);
 		// A request starts an approach, so the last one's notice is done (#597).
 		this.leg.dockingNotice = null;
 		// Station control answers (#546): on a change of answer only, because
@@ -12827,7 +12866,7 @@ class Game {
 				this.flownEnvelope,
 			);
 		else this.traffic.closePlayerEvent(chosen.id, "clearance");
-		return { id: chosen.id, state: next };
+		return { state: next, line };
 	}
 
 	/**
@@ -12874,7 +12913,7 @@ class Game {
 				// test here only saves the Traffic query; `dockingDirector` owns the
 				// rule that a wait shows under a live grant and no block.
 				laneWait: grantLive(this.dockingStateOf(id), this.world.gameTime)
-					? this.trafficLaneWait(id, this.arrivalReadyAt(id), "arrival")
+					? this.trafficLaneWait(id, this.visit.arrivalReadyAt(id), "arrival")
 					: null,
 			});
 			return directorEngaged(director) ? director : null;
@@ -13061,52 +13100,7 @@ class Game {
 	 */
 	private cancelComputerApproach(how?: DisengageHow) {
 		this.dockingComputer.disengage(how);
-		this.clearPlayerArrivalLaneRequests();
-	}
-
-	/** A cancelled computer approach must not keep an invisible arrival turn. */
-	private clearPlayerArrivalLaneRequests() {
-		// **Only the turns no pilot owns (#521).** A turn under a live grant
-		// inside director range is the pilot's own now, hand-flown or not, and
-		// it is on the glass — so the computer letting go must not send the
-		// pilot to the back of the lane.
-		for (const [stationId, request] of this.playerLaneRequests)
-			if (request.movement === "arrival" && !this.ownsArrivalTurn(stationId))
-				this.playerLaneRequests.delete(stationId);
-	}
-
-	/**
-	 * Whether the pilot owns an arrival turn at a station (#521): flying, a
-	 * live grant there, and inside the director's range. The computer used to
-	 * be the only thing that registered a turn, so a hand-flown ship was asked
-	 * as of *now* on every frame and any carrier that queued after it went
-	 * first — its wait could be overrun without limit. The principal ruled
-	 * that the pilot keeps the turn either way.
-	 */
-	private ownsArrivalTurn(stationId: string): boolean {
-		return (
-			this.dock.phase === "flying" &&
-			grantLive(this.dockingStateOf(stationId), this.world.gameTime) &&
-			length(this.entryPoseOf(stationId).rel) <= DIRECTOR_RANGE_KM
-		);
-	}
-
-	/**
-	 * Register the arrival turn a pilot owns, keeping its first stamp, and
-	 * drop one the pilot no longer holds — a lapsed grant, or a ship that left
-	 * the director's range. A launch request is the held launch's and is
-	 * never touched here.
-	 */
-	private stepArrivalTurns() {
-		this.clearPlayerArrivalLaneRequests();
-		for (const [stationId, state] of this.dockingStates) {
-			if (!state.berthId || this.playerLaneRequests.has(stationId)) continue;
-			if (this.ownsArrivalTurn(stationId))
-				this.playerLaneRequests.set(stationId, {
-					readyAt: this.world.gameTime,
-					movement: "arrival",
-				});
-		}
+		this.visit.dropArrivalTurns();
 	}
 
 	/**
@@ -13122,20 +13116,8 @@ class Game {
 	 * world: the clock advances, and everything driven by it advances with it.
 	 */
 	private stepDockingProtocol() {
-		for (const [id, state] of this.dockingStates) {
-			const next = tickDocking(state, this.world.gameTime, {
-				interior: this.interiorOf(id),
-				hull: this.flownEnvelope,
-				occupied: this.occupiedAt(id),
-				sessionHere: this.dock.stationId === id && this.dock.phase !== "flying",
-			});
-			if (state.clearance.kind === "queued" && next.clearance.kind !== "queued")
-				this.traffic.closePlayerEvent(id, "clearance");
-			// `tickDocking` returns the same reference when nothing fired, which is
-			// most frames of most stations. Writing it back anyway is a map write
-			// per station per frame for a value that did not change.
-			if (next !== state) this.dockingStates.set(id, next);
-		}
+		for (const id of this.visit.stepClearance())
+			this.traffic.closePlayerEvent(id, "clearance");
 	}
 
 	/**
@@ -13152,7 +13134,7 @@ class Game {
 	 */
 	private stepDocking(plane: WorldPlane | null) {
 		this.stepDockingProtocol();
-		this.stepArrivalTurns();
+		this.visit.stepArrivalTurns();
 
 		// **The one-way latch is gone, and so is the block that cleared it.**
 		// #68 shipped an anti-latch here — a range test that dropped `dockedAt`
@@ -13180,29 +13162,7 @@ class Game {
 		frame: ApertureFrame,
 		crossing: EntryPose,
 	) {
-		const arrivalRequest = this.playerLaneRequests.get(id);
-		const outcome = attemptEntry({
-			frame,
-			pose: crossing,
-			state: this.dockingStateOf(id),
-			gameTime: this.world.gameTime,
-			laneAvailable: this.playerWinsTrafficLane(
-				id,
-				this.arrivalReadyAt(id),
-				"arrival",
-			),
-			// The crossing is refused for the same reason a request would be, and
-			// through check 1 rather than as a missing grant: a pilot cleared
-			// before the offence did not barge, and must not be given the flip's
-			// cooldown for someone else's act.
-			refusedByLaw: this.refusedByLaw(id),
-			closed: this.berthClosed(id),
-		});
-		// A dock spends the turn; a bounce keeps it, so a pilot turned back at
-		// the plane is not sent to the back of the lane as well (#521).
-		if (outcome.docked && arrivalRequest?.movement === "arrival")
-			this.playerLaneRequests.delete(id);
-		this.dockingStates.set(id, outcome.state);
+		const outcome = this.visit.cross(id, frame, crossing, this.admissionAt(id));
 		this.lastEntry = outcome;
 		this.leg.dockingNotice = entryNotice(outcome, {
 			stationId: id,
@@ -13239,17 +13199,6 @@ class Game {
 				this.world.gameTime,
 				station.type === "refinery",
 			);
-			// **E2: crossing the plane hands the ship over.** The skill test
-			// ended here, so from this instant the ship is on rails and nothing
-			// can fail — the arrival is a position law, and `stepDockedWorld`
-			// places the ship every frame until it parks.
-			const interior = this.interiorOf(id);
-			// The berth the grant reserved (§13.2). A dock with no reservation is
-			// the protocol and the crossing having disagreed, not a case to paper
-			// over with a default berth — `attemptEntry` cannot return `docked`
-			// without a live grant, and a live grant carries a berth.
-			const reserved = outcome.state.berthId;
-			if (!reserved) throw new Error(`docked at ${id} with no berth reserved`);
 			// A dock ends §8's window: the ship is parked inside a station on a
 			// berth reservation, which is not a place to jump from (#187). The
 			// charge is cancelled rather than frozen, because a frozen one would
@@ -13260,15 +13209,6 @@ class Game {
 			this.leg.encounter = null;
 			this.leg.encounterView = null;
 			this.leg.raiderFiring = false;
-			this.dock = enterArrival(
-				id,
-				frame,
-				interior,
-				berthOf(interior, reserved),
-				crossing.rel,
-				{ nose: crossing.nose, up: crossing.up },
-				this.world.gameTime,
-			);
 			this.traffic.openPlayerEvent(id, "lane", this.world.gameTime, "arrival");
 			// Approach control's welcome as the arrival begins (#600).
 			this.sayComms("welcome", id);
@@ -13322,32 +13262,20 @@ class Game {
 	 * crossing put it would have the ship sliding down the throat sideways.
 	 */
 	private stepDockPhase(dt: number) {
-		const wasAt = this.dock.stationId;
-		const wasLaunching = this.dock.phase === "launching";
-		const wasArriving = this.dock.phase === "arriving";
+		const from = this.dock;
 		const out = stepDockedWorld(
 			this.world,
-			this.dock,
+			from,
 			dt,
-			this.dock.stationId ? this.interiorOf(this.dock.stationId) : undefined,
+			from.stationId ? this.interiorOf(from.stationId) : undefined,
 		);
 		this.advanceShipmentClock();
 		this.dock = out.session;
 		this.stepShipmentClues();
 		this.stepShipmentHandoff();
-		// **§13.2's release, at the one moment the receipt names**: the outward
-		// aperture crossing, which is where the launch law ends. Held through
-		// arrival, docking and the launch itself, so a ship that sat docked for
-		// twenty minutes never lost its berth to a lapsed grant.
-		if (wasLaunching && this.dock.phase === "flying" && wasAt) {
-			const state = this.dockingStates.get(wasAt);
-			if (state) this.dockingStates.set(wasAt, releaseBerth(state));
-			// #556 D10: a hull no berth could take is delivered here, at the
-			// crossing that ends the launch — the ship flew out as the old one.
-			if (this.hullOnLaunch) {
-				this.setFlownHull(this.hullOnLaunch);
-				this.hullOnLaunch = null;
-			}
+		const end = this.visit.endTraversal(from);
+		if (end?.kind === "departed") {
+			if (end.hull) this.setFlownHull(end.hull);
 			if (
 				this.musicFirsts.includes("hull-bought") &&
 				!this.musicFirsts.includes("dvorak-largo")
@@ -13360,18 +13288,13 @@ class Game {
 			// preventing.
 			this.saveDirty();
 		}
-		if (
-			wasAt &&
-			((wasLaunching && this.dock.phase === "flying") ||
-				(wasArriving && this.dock.phase === "docked"))
-		)
-			this.traffic.closePlayerEvent(wasAt, "lane");
+		if (end) this.traffic.closePlayerEvent(end.stationId, "lane");
 		// The clock moved, so §6 moves with it: grants expire and hostility
 		// decays while the player sits docked. This line is the reason the
 		// caller's comment names what runs rather than implying the rest — it
 		// was missing, and nothing failed.
 		this.stepDockingProtocol();
-		if (wasArriving && this.dock.phase === "docked") {
+		if (end?.kind === "parked") {
 			this.faceCourierForward();
 			this.sayScoopNotice();
 		}
@@ -13390,8 +13313,8 @@ class Game {
 		// held the ship there; it is handed over flying out along the axis at
 		// the gate speed instead, with the throttle that keeps it, so it clears
 		// the station until the pilot takes over.
-		if (wasLaunching && this.dock.phase === "flying" && wasAt) {
-			const { axis } = this.poseOfStation(wasAt);
+		if (end?.kind === "departed") {
+			const { axis } = this.poseOfStation(end.stationId);
 			markShipPlaced(this.world);
 			this.world.ship.vel = add(
 				this.world.ship.vel,
@@ -13417,48 +13340,31 @@ class Game {
 			this.stationConsoleMessage = COMMIT_PENDING_SENTENCE;
 			return false;
 		}
-		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
-		const stationId = this.dock.stationId;
-		const press = pressLaunch(
-			this.playerLaneRequests,
-			stationId,
-			this.world.gameTime,
-			(readyAt) => this.trafficLaneRefusal(stationId, readyAt, "launch"),
+		const launch = this.visit.launch();
+		if (launch?.kind !== "launched") return false;
+		this.faceCourierForward();
+		this.armedFireGroup.reset();
+		// The console is gone; its last refusal goes with it, or the next
+		// dock opens on a sentence about a station the ship has left (#443).
+		this.clearStationRefusal();
+		this.traffic.openPlayerEvent(
+			launch.stationId,
+			"lane",
+			launch.readyAt,
+			"launch",
 		);
-		if (press.kind === "held") {
-			this.launchHold = press.hold;
-			return false;
-		}
-		this.launchHold = null;
-		const { readyAt } = press;
-		this.dock = requestLaunch(
-			this.dock,
-			this.apertureFrameOf(this.dock.stationId),
-			this.interiorOf(this.dock.stationId),
-			this.world.gameTime,
-			// Fly clear before letting go (#408): two lengths of the hull flown.
-			LAUNCH_CLEAR_HULL_LENGTHS * this.flownEnvelope.lengthKm,
-		);
-		if (this.dock.phase === "launching") {
-			this.faceCourierForward();
-			this.armedFireGroup.reset();
-			// The console is gone; its last refusal goes with it, or the next
-			// dock opens on a sentence about a station the ship has left (#443).
-			this.clearStationRefusal();
-			this.traffic.openPlayerEvent(stationId, "lane", readyAt, "launch");
-			// D4's undock flush, which since #660 D1 (node #702) also writes
-			// `lastDocked`: a death restores the commander **as it launched**,
-			// with what it bought here. **The record still names the station
-			// here** — `commanderRecord` reads every phase that is not `flying`,
-			// and this runs inside `phase === "launching"` — so the checkpoint
-			// re-docks at this station on a death's reload (node #658's docked
-			// restore), and `live` restores a ship on rails on its way out like
-			// any other non-flying phase. What actually clears `dockedAt` is the
-			// outward crossing below, and that is where the second write is.
-			this.saveDirty();
-			this.saveFlush("undock");
-		}
-		return this.dock.phase === "launching";
+		// D4's undock flush, which since #660 D1 (node #702) also writes
+		// `lastDocked`: a death restores the commander **as it launched**,
+		// with what it bought here. **The record still names the station
+		// here** — `commanderRecord` reads every phase that is not `flying`,
+		// and this runs inside `phase === "launching"` — so the checkpoint
+		// re-docks at this station on a death's reload (node #658's docked
+		// restore), and `live` restores a ship on rails on its way out like
+		// any other non-flying phase. What actually clears `dockedAt` is the
+		// outward crossing below, and that is where the second write is.
+		this.saveDirty();
+		this.saveFlush("undock");
+		return true;
 	}
 
 	/** How long a held launch waits, from the turn it holds (#521). */
@@ -13472,10 +13378,7 @@ class Game {
 
 	/** Give up a held launch (#314). The request goes with it. */
 	cancelLaunch() {
-		const hold = this.launchHold;
-		if (!hold) return;
-		this.launchHold = null;
-		cancelHeldLaunch(this.playerLaneRequests, hold);
+		this.visit.cancelLaunch();
 	}
 
 	/**
@@ -13486,10 +13389,7 @@ class Game {
 	 * Traffic the old delete prevented.
 	 */
 	private stepHeldLaunch() {
-		const hold = this.launchHold;
-		if (!hold) return;
-		if (heldLaunchStep(hold, this.dock) === "cancel") this.cancelLaunch();
-		else this.launch();
+		if (this.visit.retryHeldLaunch()) this.launch();
 	}
 
 	/** A key went up, whatever screen owns it now: the one place
@@ -13549,7 +13449,255 @@ class Game {
 			dt,
 		);
 		this.leg.hullAlarm = step.alarm;
-		if (step.sound) this.play({ kind: "alert" });
+		if (!step.sound) return;
+		this.comms.warningSounded();
+		this.play({ kind: "alert" });
+	}
+
+	private padInHand = false;
+	private wheelTurn = WHEEL_AT_REST;
+
+	readonly comms = new CommsControl({
+		gameTime: () => this.world.gameTime,
+		fitted: () => this.radioFitted,
+		inFlight: () => this.radioOpen(),
+		onScreen: () => this.radioOnScreen(),
+		missileIncoming: () =>
+			this.missileCombat.missiles.some((m) => m.targetId === "player"),
+		who: (partyId) => this.commsPresence(partyId),
+		targetId: () => this.targetId,
+		target: () => this.hailTarget(this.targetId),
+		facts: () => NOTHING_KNOWN,
+		requestDocking: (key) => this.dockingAnswer(key),
+		shipSays: (text) => {
+			if (this.dock.phase !== "docked") return;
+			this.stationConsoleMessage = text;
+			this.updateCockpit();
+		},
+		tone: () => this.consoleNotify("message"),
+	});
+
+	ringFrom(contactId: string): boolean {
+		const target = this.hailTarget(contactId);
+		return (
+			target?.crewed === true &&
+			this.comms.ring({ speaker: target.speaker, reachKm: HAIL_RANGE_KM })
+		);
+	}
+
+	private get radioFitted(): boolean {
+		return !!this.mfd && this.flownHull === "courier";
+	}
+
+	private radioOnScreen(): boolean {
+		return (
+			this.courierDeckActive && this.radioOpen() && this.flightGlassShown()
+		);
+	}
+
+	private radioOpen(): boolean {
+		return (
+			this.radioFitted &&
+			!this.dead &&
+			!this.openingActive &&
+			flightLive(this.dock.phase) &&
+			this.witchspace.kind === "idle"
+		);
+	}
+
+	private padMoment(): PadMoment {
+		if (!this.radioOpen()) return "scripted";
+		return this.comms.listOnScreen ? "list" : "flying";
+	}
+
+	private stationParty(stationId: string) {
+		return {
+			id: this.stationKey(stationOf(this.world.system, stationId)),
+			type: "station" as const,
+			name: this.nameOfStation(stationId),
+			does: STATION_DOES,
+		};
+	}
+
+	private stationOfParty(partyId: string): string | null {
+		return (
+			this.world.system.contents.stations.find(
+				(station) => this.stationKey(station) === partyId,
+			)?.id ?? null
+		);
+	}
+
+	private hailTarget(id: string | null): HailTarget | null {
+		const body = id === null ? null : this.bodyFor(id);
+		if (!id || !body) return null;
+		const at = {
+			crewed: true as const,
+			distanceKm: length(sub(body.pos, this.world.ship.pos)),
+			busy: null,
+		};
+		if (body.kind === "station")
+			return {
+				...at,
+				...voiced("station", this.stationParty(id)),
+				attacked: false,
+			};
+		const ship = { id, type: "ship" as const, name: body.name };
+		if (id === this.raiderContact.id && this.raiderListed)
+			return {
+				...at,
+				...voiced("raider", { ...ship, does: null }),
+				attacked: false,
+				busy: "fight",
+			};
+		if (id === this.tenderContact.id && this.tenderListed)
+			return {
+				...at,
+				...voiced("tender", { ...ship, does: null }),
+				attacked: this.tenderStruck(),
+			};
+		const key = id as CarrierKey;
+		const actor = this.trafficActorByKey(key);
+		if (!actor || !this.trafficContacts.has(key)) return { crewed: false };
+		const { voice, does } = tradeOf(actor.hullId);
+		const phase = this.trafficRouteByKey(key)?.phase;
+		const inLane =
+			phase === "departing" || phase === "arriving" ? "transit" : null;
+		return {
+			...at,
+			...voiced(voice, {
+				...ship,
+				id: this.carrierParty(actor),
+				name: this.drawnName(actor),
+				does,
+			}),
+			attacked: this.carrierStruck(key),
+			busy: this.trafficEngagements.has(key) ? "fight" : inLane,
+		};
+	}
+
+	private carrierParty(actor: TrafficActor): string {
+		return shipPartyId(
+			actor.key,
+			this.carrierCondition(actor.key).instanceOrdinal,
+			this.trafficVoyage(actor),
+		);
+	}
+
+	private carrierStruck(key: CarrierKey): boolean {
+		return (
+			this.trafficEngagements.get(key)?.struckOnce === true ||
+			assaultCharged(this.legalStatus(), key)
+		);
+	}
+
+	private tenderStruck(): boolean {
+		const { fore, aft, shieldMax, hull, hullMax } = this.tenderCondition;
+		return Math.min(fore, aft) < shieldMax || hull < hullMax;
+	}
+
+	private commsPresence(partyId: string): Presence {
+		const contactId = this.contactOfParty(partyId);
+		if (contactId === null) return "destroyed";
+		const seen = this.hailTarget(contactId);
+		return seen?.crewed && seen.speaker.party.id === partyId
+			? {
+					distanceKm: seen.distanceKm,
+					onScanner: true,
+					firedOn: seen.attacked,
+				}
+			: "gone";
+	}
+
+	private contactOfParty(partyId: string): string | null {
+		const station = this.stationOfParty(partyId);
+		if (station) return station;
+		if ([this.raiderContact.id, this.tenderContact.id].includes(partyId))
+			return partyId;
+		const { key, instanceOrdinal } = shipOfParty(partyId);
+		const carrier = this.carrierCondition(key);
+		return carrier.condition === "destroyed" ||
+			carrier.instanceOrdinal !== instanceOrdinal
+			? null
+			: key;
+	}
+
+	private dockingAnswer(partyId: string): string {
+		const id = this.stationOfParty(partyId);
+		const station = this.stationsByRange().find((s) => s.id === id);
+		if (!station || station.km > VICINITY_KM) return TOO_FAR_TO_DOCK;
+		const { clearance } = this.askForClearance(station).state;
+		const line = clearanceLine({ kind: "none" }, clearance);
+		return line ? COMMS_LINES[line].text : TOO_FAR_TO_DOCK;
+	}
+
+	private walkCommsByWheel(e: WheelEvent) {
+		if (!this.canvasHoldsLock() || !contextFliesShip(this.readPadContext()))
+			return;
+		e.preventDefault();
+		const px = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 100;
+		const { turn, step } = wheelStep(
+			this.wheelTurn,
+			e.deltaY * px,
+			e.timeStamp,
+		);
+		this.wheelTurn = turn;
+		this.padInHand = false;
+		if (step !== 0) this.command(step > 0 ? "comms.next" : "comms.previous");
+	}
+
+	private talkControls(): TalkControls {
+		const say = (id: CommandId) => {
+			const pad = boundNames(this.bindings, id, (t) => t.kind === "pad-button");
+			return this.padInHand && pad.length > 0
+				? anyOf(pad)
+				: spoken(this.bindings, id);
+		};
+		return {
+			talk: say("comms.talk"),
+			next: say("comms.next"),
+			previous: say("comms.previous"),
+		};
+	}
+
+	private radioReading(): RadioReading | null {
+		const screen = this.comms.screen();
+		return (
+			screen && {
+				screen,
+				keys: this.talkControls(),
+				berth: this.berthClearedBy(screen.partyId),
+			}
+		);
+	}
+
+	private berthClearedBy(partyId: string): string | null {
+		const id = this.stationOfParty(partyId);
+		if (id === null) return null;
+		const { clearance, berthId } = this.dockingStateOf(id);
+		return clearance.kind === "granted" ? this.heldBerthAt(id, berthId) : null;
+	}
+
+	private drawChaseRadio(ctx: CanvasRenderingContext2D, w: number, h: number) {
+		const screen = this.view === "cockpit" ? null : this.comms.screen();
+		if (!screen) return null;
+		const line = noticeLine(screen);
+		const y = floorTopY(h) - PROMPT_ABOVE_FLOOR_PX + RADIO_BELOW_PROMPT_PX;
+		ctx.font = PROMPT_FONT;
+		ctx.textAlign = "center";
+		const box = ctx.measureText(line);
+		const left = w / 2 - box.width / 2 - PROMPT_PLATE_PAD_PX;
+		const top = y - box.actualBoundingBoxAscent - PROMPT_PLATE_PAD_PX / 2;
+		const width = box.width + 2 * PROMPT_PLATE_PAD_PX;
+		const height =
+			box.actualBoundingBoxAscent +
+			box.actualBoundingBoxDescent +
+			PROMPT_PLATE_PAD_PX;
+		ctx.fillStyle = PROMPT_PLATE_FILL;
+		ctx.fillRect(left, top, width, height);
+		ctx.fillStyle = PROMPT_FILL;
+		ctx.fillText(line, w / 2, y);
+		ctx.textAlign = "left";
+		return { left, top, right: left + width, bottom: top + height };
 	}
 
 	private hullAlarmLine(): string | null {
@@ -13574,18 +13722,6 @@ class Game {
 		);
 	}
 
-	/** The arrival turn the player holds at a station: the turn
-	 *  `stepArrivalTurns` registered keeps its first stamp, computer or
-	 *  hand-flown, and only with no turn held is it asked as of now. Read by the
-	 *  crossing and by the wait on the glass, so the two judge the same turn
-	 *  (#521). */
-	private arrivalReadyAt(stationId: string): number {
-		const request = this.playerLaneRequests.get(stationId);
-		return request?.movement === "arrival"
-			? request.readyAt
-			: this.world.gameTime;
-	}
-
 	/** Traffic's reason and wait for the player's turn at a lane (#521). */
 	private trafficLaneWait(
 		stationId: string,
@@ -13603,12 +13739,12 @@ class Game {
 	}
 
 	/** One arbitration rule for the player's two directions through the lane. */
-	private playerWinsTrafficLane(
+	playerWinsTrafficLane(
 		stationId: string,
 		readyAt: number,
 		movement: "arrival" | "launch",
 	): boolean {
-		return this.trafficLaneRefusal(stationId, readyAt, movement) === null;
+		return this.visit.winsLane(stationId, readyAt, movement);
 	}
 
 	/**
@@ -13640,12 +13776,9 @@ class Game {
 	 *  an arrival's skip completes at the reserved berth, a launch's outside the
 	 *  aperture. E4's per-type novelty flags are retired, not stored. */
 	skipDockTraversal(): boolean {
-		if (!canSkipTraversal(this.dock)) return false;
-		const stationId = this.dock.stationId;
-		this.dock = skipTraversal(this.dock, this.world.gameTime);
-		if (this.dock.phase === "docked") this.faceCourierForward();
-		if (stationId) this.traffic.closePlayerEvent(stationId, "lane");
-		this.sayScoopNotice();
+		const stationId = this.visit.skip();
+		if (!stationId) return false;
+		this.traffic.closePlayerEvent(stationId, "lane");
 		return true;
 	}
 
@@ -13681,18 +13814,7 @@ class Game {
 			// aperture and bouncing. An older non-preemptive movement still
 			// finishes; once it does, Traffic sees this request and later actors
 			// queue behind it.
-			runInHeld: () => {
-				const pending = this.playerLaneRequests.get(nearestId);
-				const readyAt =
-					pending?.movement === "arrival"
-						? pending.readyAt
-						: this.world.gameTime;
-				this.playerLaneRequests.set(nearestId, {
-					readyAt,
-					movement: "arrival",
-				});
-				return !this.playerWinsTrafficLane(nearestId, readyAt, "arrival");
-			},
+			runInHeld: () => this.visit.queueForLane(nearestId),
 		});
 		this.dockingComputer.recordPhase(flight.phase);
 		if (!flight.engaged) {
@@ -13859,7 +13981,7 @@ class Game {
 	 * player ever has, and the probe flying that leg reports a well-formed
 	 * number about the wrong start.
 	 *
-	 * The caches are in the list for a sharper reason than tidiness. They are
+	 * The leg's caches go with it for a sharper reason than tidiness. They are
 	 * stamped with the clock, and this is the only operation in the game that
 	 * moves the clock backwards — a value stamped at t=900 and read at t=0 is
 	 * being asked something a forward-only game never asks it.
@@ -13871,7 +13993,7 @@ class Game {
 	 * Two kinds, and they are here together because they have one lifetime.
 	 * **Per-station protocol state**: a grant is a berth reservation (#147), and
 	 * there is no berth in the new system to honour one at. **Caches**: every one
-	 * below is keyed on a body set or on a clock that has just changed under it.
+	 * below is keyed on ids the new system uses again.
 	 *
 	 * Extracted from `performJump` in sage round 4 — that method had grown to
 	 * hold world movement, renderer rebuild, protocol teardown and cache
@@ -13884,14 +14006,6 @@ class Game {
 		this.interiors.clear();
 		this.stationConsoleCache = null;
 		this.stationConsoleCacheKey = null;
-		this.massesCache = null;
-		this.massesAt = Number.NaN;
-		this.etaCache = null;
-		this.etaAt = Number.NEGATIVE_INFINITY;
-		this.navEtaCache.clear();
-		this.navEtaAt = Number.NEGATIVE_INFINITY;
-		this.navOrder = [];
-		this.leg.selectableCache = null;
 		// #43: the relay is the system's; its plan and its hull go with the system.
 		this.relayPlanSystem = -1;
 		this.relayPlanCache = null;
@@ -13918,9 +14032,8 @@ class Game {
 	 * What is deliberately **not** here is what the two do differently:
 	 * a reset refills the drive charge and clears the jump charge, because a
 	 * boot has both; a jump refills neither, since §7 refills the drive on
-	 * docking and a jump is not a dock. Caches and per-station protocol state
-	 * stay at their call sites for the same reason — a jump has a system's worth
-	 * to drop and a reset has a clock rewind's worth.
+	 * docking and a jump is not a dock. Per-station protocol state stays in
+	 * `clearSystemScopedState`, because only a change of system drops it.
 	 */
 	private clearFlightSession() {
 		this.missileCombat.reset();
@@ -13950,6 +14063,7 @@ class Game {
 		this.dockingComputer.disengage();
 		this.computerFollower.reset();
 		this.dropPointer();
+		this.comms.leaveFlight();
 	}
 
 	resetFlightToStart() {
@@ -14049,15 +14163,6 @@ class Game {
 		// mutation as its own class for exactly this reason.
 		this.faceTheStar();
 		this.keys.clearAll();
-		this.navEtaCache.clear();
-		this.navOrder = [];
-
-		this.massesCache = null;
-		this.massesAt = Number.NaN;
-		this.etaCache = null;
-		this.etaAt = Number.NEGATIVE_INFINITY;
-		this.navEtaAt = Number.NEGATIVE_INFINITY;
-		this.leg.selectableCache = null;
 	}
 
 	// ---- §8's jump (#187) ---------------------------------------------------
@@ -14840,8 +14945,8 @@ class Game {
 			observed: "observed" in w ? w.observed : undefined,
 		};
 	}
-	private derelictSolids(dt: number) {
-		return this.wrecksInScene().map(({ key, pose: start, poseAt }) => {
+	private additionalSolids(dt: number) {
+		const wrecks = this.wrecksInScene().map(({ key, pose: start, poseAt }) => {
 			const end = poseAt(this.world.gameTime + dt);
 			return {
 				id: key,
@@ -14854,6 +14959,14 @@ class Game {
 				},
 			};
 		});
+		if (!this.beltClusters.length) return wrecks;
+		const gantry = beltGantrySolids(
+			this.beltClusters,
+			this.world.ship.pos,
+			this.world.gameTime,
+			dt,
+		);
+		return gantry.length ? [...wrecks, ...gantry] : wrecks;
 	}
 	private spendScoopCharge() {
 		this.condition = {
@@ -16594,6 +16707,7 @@ class Game {
 		// refusal the branch below returned past would be a key doing nothing.
 		this.stepEject(dt);
 		this.stepHullAlarm(dt);
+		this.comms.step(dt);
 		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
@@ -17029,7 +17143,7 @@ class Game {
 			const fromTime = this.world.gameTime;
 			const starts =
 				fleet.length > 0
-					? worldStarts(this.world.system, fromTime, this.derelictSolids(dt))
+					? worldStarts(this.world.system, fromTime, this.additionalSolids(dt))
 					: null;
 			meterFlick(this.turnInCruise(dt, hands));
 			this.stepCruise(dt, contactTargetAtFrameStart);
@@ -17104,7 +17218,7 @@ class Game {
 			this.planesOf(before),
 			// C4b, §6 (node #664): every other ship this step can meet.
 			fleet,
-			this.derelictSolids(dt),
+			this.additionalSolids(dt),
 		);
 		this.advanceShipmentClock();
 		// §3: every surface met lands through the one damage path, so a hull at
@@ -18054,10 +18168,14 @@ class Game {
 			const was = this.layers.get(body.id);
 			const distanceKm = Math.hypot(dx, dy, dz);
 			const massive = isMassive(body.kind);
+			const ring = body.appearance?.hasRings
+				? this.fieldPlans.find((plan) => plan.ring && plan.hostId === body.id)
+				: undefined;
 			const layer = massive
 				? massiveLayerFor(
 						was === "approach" ? "approach" : "far",
 						distanceKm - body.radiusKm,
+						ring ? ringDistance(ring, camPos, this.world.gameTime) : undefined,
 					)
 				: layerFor(was === "near" ? "near" : "far", distanceKm);
 			if (layer !== was) this.setLayer(body, layer);
@@ -18473,7 +18591,9 @@ class Game {
 		if (this.courierDeckActive)
 			this.mfd!.status(
 				this.cockpit.text.readings,
-				this.minedT > 0 || this.miningRig.fragments.some((f) => f.ore),
+				this.minedT > 0 ||
+					this.waterT > 0 ||
+					this.miningRig.fragments.some((f) => f.ore),
 			);
 		else this.cockpit.text.flush();
 		this.frames++;
@@ -19169,7 +19289,8 @@ class Game {
 			const cells = this.floorCells();
 			const scan = this.scanReadout(target);
 			const cue = courseCue(this.courseCueState());
-			const eta = this.etaCache === null ? "CALC" : duration(this.etaCache);
+			const eta =
+				this.leg.etaCache === null ? "CALC" : duration(this.leg.etaCache);
 			const director =
 				this.mfd!.title === "Target" ? this.directorState() : null;
 			const berth =
@@ -19218,6 +19339,7 @@ class Game {
 				heat: duelConsoleReadout(this.condition).heat,
 				weapon: this.armedFireGroup.label(this.fireGroups),
 				signals: this.hailRailValue(),
+				radio: this.radioReading(),
 				name:
 					scan.actor === undefined
 						? (target?.name ?? "NO TARGET")
@@ -19380,132 +19502,13 @@ class Game {
 		context = this.dockedStationContext(),
 		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
-		if (context) {
-			// **Bound once per visit, not per frame.** A binder is pure, so a
-			// board recomputed every frame would be identical and wasted —
-			// `deliveryCandidates` regenerates the contents of every system
-			// within a jump, so this is not a cheap call to repeat. The key is
-			// the station, the requester's settled episodes and the console
-			// revision that a till or a request action bumps — a trade moves
-			// the deficit a procurement binder reads. The **candidates** are
-			// cached on the place alone, because a trade cannot move them and
-			// regenerating a neighbourhood per click is what that would cost.
-			// The clock is deliberately in neither: a board that re-bound every
-			// minute would be the reroll §1 forbids. (The Bounty target in the
-			// key is a world fact the clock can move; see below.)
-			const settled = settledAt(this.requests, {
-				galaxyIndex: context.galaxyIndex,
-				carrierKey: context.stationKey,
-			});
-			// `stationConsoleRevision` is in the key because a **market**
-			// transaction at this same dock moves the deficit a procurement
-			// binder reads, and the till bumps that counter. Without it a pilot
-			// who bought the shelf out while docked kept reading the old board.
-			// **The Bounty target is world state, so it is in the key** (#508).
-			// The relay dies in flight and is replaced on the clock; a board
-			// keyed without it kept posting a Bounty on a wreck to a pilot who
-			// docked after the kill. So one thing on this board *does* move with
-			// the clock: a repair completing while the pilot is docked posts a
-			// Bounty mid-visit. That is procurement's argument rather than the
-			// reroll §1 forbids — the offer's terms do not move, the world fact
-			// that posts it does. The key reads it the cheap way — the plan
-			// cached per system and the slot's condition — and the target is
-			// derived only on a miss; `bountyTargetOf` asks the same two
-			// questions in the same order.
-			const relayKey = relaySlot(this.world.system.record.index).key;
-			const relayLive =
-				this.currentRelayPlan() !== null && this.slotOperational(relayKey);
-			// Every post's settled count, from the record itself: a post added later
-			// is in the key without an edit here (sage, #528 round 3).
-			const settledKey = Object.entries(settled)
-				.sort(([a], [b]) => (a < b ? -1 : 1))
-				.map(([post, n]) => `${post}=${n}`)
-				.join(",");
-			const salvageKey = salvageBoardKey(
-				this.commerceWorld,
-				this.world.system,
-				this.world.gameTime,
-			);
-			const key = `${context.galaxyIndex}:${context.stationKey}:${settledKey}:${relayLive ? relayKey : "-"}:${this.stationConsoleRevision}:${salvageKey}`;
-			if (key !== this.requestOffersCacheKey) {
-				const salvageTargets = salvageTargetsOf(
-					this.commerceWorld,
-					this.world.system,
-					this.world.gameTime,
-				);
-				const bountyTarget = bountyTargetOf(
-					this.world.system.record,
-					this.world.system.contents,
-					context.envelope,
-					this.world.gameTime,
-				);
-				// **Keyed on the system, not the station.** Two stations of one
-				// system differ only by which poster is excluded, and that is a
-				// filter rather than a regeneration — keying on the station made
-				// the second dock in a system pay for the whole neighbourhood
-				// again, inside a cockpit update.
-				// The range is in the key: the neighbourhood is the flown hull's
-				// reach (#554), and a restore can replace the hull.
-				const place = `${context.galaxyIndex}:${this.world.system.record.index}:${this.jumpRangeLy}`;
-				if (place !== this.requestDestinationsKey) {
-					this.requestDestinations = deliveryCandidates(
-						this.world.galaxy.systems,
-						this.world.system.record,
-						(record) => generateContents(record),
-						// No poster to exclude at this level; the filter below is
-						// what removes whichever station is posting.
-						NO_EXCLUDED_STATION,
-						this.jumpRangeLy,
-					);
-					this.requestDestinationsKey = place;
-				}
-				this.requestOffersCache = bindJobs({
-					galaxyIndex: context.galaxyIndex,
-					system: this.world.system.record,
-					station: context.station,
-					destinations: this.requestDestinations.filter(
-						(candidate) =>
-							this.stationKey(candidate.station) !== context.stationKey ||
-							candidate.system.index !== this.world.system.record.index,
-					),
-					deficits: context.envelope.deficits,
-					gameTimeMin: context.gameTimeMin,
-					settled,
-					bountyTarget,
-					salvageTargets,
-					holdT: hold.capacityT,
-				});
-				this.requestOffersCacheKey = key;
-			}
-		}
-		const arcOffers = context
-			? this.arcStepOffers(context, hold.capacityT)
-			: [];
-		// Which pursuit each bound step belongs to (node #1392): the Board names
-		// it on the row, and the arc record still holds the lead it was bound
-		// from.
-		const arcOfferQuestions: Record<string, string> = {};
-		for (const bound of arcOffers) {
-			const question = this.requests.arcsById[bound.arcId]?.question;
-			if (question) arcOfferQuestions[bound.offer.id] = question;
-		}
-		let offers: JobOffer[] = context ? this.requestOffersCache : [];
-		if (arcOffers.length > 0) {
-			if (this.arcMergedFrom !== offers || this.arcMergedWith !== arcOffers) {
-				const ids = new Set(arcOffers.map((a) => a.offer.id));
-				this.arcMerged = [
-					...offers.filter((o) => !ids.has(o.id)),
-					...arcOffers.map((a) => a.offer),
-				];
-				this.arcMergedFrom = offers;
-				this.arcMergedWith = arcOffers;
-			}
-			offers = this.arcMerged;
-		}
+		const { offers, questionByOfferId } = context
+			? this.board.read(this.boardFacts(context.station, hold.capacityT))
+			: { offers: [], questionByOfferId: {} };
 		return {
 			state: this.requests,
 			offers,
-			arcOffers: arcOfferQuestions,
+			arcOffers: questionByOfferId,
 			shipments: this.currentShipmentReports(),
 			handoffs: this.freighterIncident.handoffs({
 				...this.berthFacts(),
@@ -19644,59 +19647,26 @@ class Game {
 		if (effects.redraw) this.updateCockpit();
 	}
 
-	private arcPlay(station: Station, holdT: number): ArcPlay {
-		const record = this.world.system.record;
-		const galaxyIndex = record.galaxy;
-		const envelope = this.commerceWorld.galaxies[galaxyIndex];
-		const contentsOf = (r: SystemRecord): SystemContents => {
-			let c = this.arcContents.get(r.seed);
-			if (!c) {
-				c = generateContents(r);
-				this.arcContents.set(r.seed, c);
-			}
-			return c;
-		};
-		const world: ArcWorld = {
-			galaxyIndex,
-			systems: this.world.galaxy.systems,
-			contentsOf,
-			deficits: envelope.deficits,
-			gameTimeMin: this.world.gameTime / 60,
-			maxJump: this.jumpRangeLy,
+	private boardFacts(station: Station, holdT: number): BoardFacts {
+		const { galaxy, system, gameTime } = this.world;
+		return {
+			systems: galaxy.systems,
+			system,
+			station,
+			commerceWorld: this.commerceWorld,
+			requests: this.requests,
+			gameTimeS: gameTime,
+			jumpRangeLy: this.jumpRangeLy,
 			holdT,
-			bountyTargetOf: (r) =>
-				bountyTargetOf(r, contentsOf(r), envelope, this.world.gameTime),
-			settledAt: (key) =>
-				settledAt(this.requests, {
-					galaxyIndex,
-					carrierKey: key,
-				}),
+			relayLive:
+				this.currentRelayPlan() !== null &&
+				this.slotOperational(relaySlot(system.record.index).key),
+			consoleRevision: this.stationConsoleRevision,
 		};
-		return { world, site: { record, station } };
 	}
 
-	private arcStepOffers(
-		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
-		holdT: number,
-	): ArcStepOffer[] {
-		const leads = leadsAt(
-			this.requests,
-			this.world.galaxy.index,
-			context.stationKey,
-		).map(([id, arc]) => `${id}@${arc.current.observedAt}`);
-		if (leads.length === 0) return [];
-		const key = `${context.stationKey}|${leads.join(",")}`;
-		if (key !== this.arcOffersKey) {
-			const play = this.arcPlay(context.station, holdT);
-			this.arcOffersCache = arcsOnDock(
-				this.requests,
-				play.world,
-				play.site,
-				this.world.gameTime,
-			).offers;
-			this.arcOffersKey = key;
-		}
-		return this.arcOffersCache;
+	private arcPlay(station: Station, holdT: number): ArcPlay {
+		return this.board.play(this.boardFacts(station, holdT));
 	}
 
 	private passagePilot(): PassagePilot {
@@ -19755,21 +19725,22 @@ class Game {
 		// board's cache key reads — a settled job changes what this requester
 		// posts next.
 		const before = this.holdings();
+		const pressed = context
+			? this.board.pressed(
+					this.boardFacts(context.station, view.hold?.capacityT ?? 0),
+					id,
+				)
+			: null;
 		const outcome = applyHoldEvent(before, this.commerceWorld, {
 			kind: "settlement",
 			action,
 			id,
-			offer: view.offers.find((o) => o.id === id) ?? null,
+			offer: pressed?.offer ?? null,
 			arc:
 				context && action === "report"
 					? this.arcPlay(context.station, view.hold?.capacityT ?? 0)
 					: undefined,
-			arcStepFor:
-				context && action === "accept"
-					? this.arcStepOffers(context, view.hold?.capacityT ?? 0).find(
-							(a) => a.offer.id === id,
-						)?.arcId
-					: undefined,
+			arcStepFor: action === "accept" ? pressed?.arcId : undefined,
 			salvagePosting: context
 				? { system: this.world.system.record, station: context.station }
 				: undefined,
@@ -20380,12 +20351,7 @@ class Game {
 		const { axis } = this.poseOfStation(id);
 		const rangeKm = snap.planeKm + FIRST_DAY_STANDOFF_KM;
 		const giveUp = (): false => {
-			const held = this.dockingStateOf(id);
-			if (held.clearance.kind === "granted")
-				this.dockingStates.set(
-					id,
-					releaseBerth({ ...held, clearance: { kind: "none" } }),
-				);
+			this.visit.withdrawGrant(id);
 			this.cancelComputerApproach();
 			this.leg.throttle = 0;
 			return onFail();
@@ -20780,14 +20746,7 @@ class Game {
 		this.leg.detour = null;
 		this.leg.cruiseTrackId = null;
 		const id = this.openingStationId;
-		if (id) {
-			const held = this.dockingStateOf(id);
-			if (held.clearance.kind === "granted")
-				this.dockingStates.set(
-					id,
-					releaseBerth({ ...held, clearance: { kind: "none" } }),
-				);
-		}
+		if (id) this.visit.withdrawGrant(id);
 		this.cancelComputerApproach();
 		this.leg.throttle = 0;
 		console.warn("opening: the flight did not dock; placing at the station");
@@ -21358,10 +21317,10 @@ class Game {
 		// and the estimate is an integration, and re-integrating a dozen legs
 		// sixty times a second to redraw the same rounded minutes is the cost
 		// this cache exists to refuse.
-		const stale = this.world.gameTime - this.navEtaAt >= ETA_INTERVAL_S;
+		const stale = this.world.gameTime - this.leg.navEtaAt >= ETA_INTERVAL_S;
 		if (stale) {
-			this.navEtaCache.clear();
-			this.navEtaAt = this.world.gameTime;
+			this.leg.navEtaCache.clear();
+			this.leg.navEtaAt = this.world.gameTime;
 		}
 		const rows = projectNavTargets(
 			this.world.ship.pos,
@@ -21369,14 +21328,14 @@ class Game {
 			this.targetId,
 			{
 				filter: this.navFilter,
-				previousOrder: this.navOrder,
+				previousOrder: this.leg.navOrder,
 				etaFor: ({ id }) => {
 					if (isRockTargetId(id)) return null;
-					const cached = this.navEtaCache.get(id);
+					const cached = this.leg.navEtaCache.get(id);
 					if (cached !== undefined) return cached;
 					const body = this.bodyFor(id);
 					const eta = body ? this.timeToBody(body) : null;
-					this.navEtaCache.set(id, eta);
+					this.leg.navEtaCache.set(id, eta);
 					return eta;
 				},
 			},
@@ -21385,7 +21344,7 @@ class Game {
 			rows.sort(
 				(a, b) => a.distanceKm - b.distanceKm || a.id.localeCompare(b.id),
 			);
-		this.navOrder = rows.map(({ id }) => id);
+		this.leg.navOrder = rows.map(({ id }) => id);
 		return rows;
 	}
 
@@ -21460,7 +21419,7 @@ class Game {
 		// text really did change.
 		const target = this.targetBody();
 		const targetKm = target ? length(sub(target.pos, ship.pos)) : null;
-		const eta = this.etaCache;
+		const eta = this.leg.etaCache;
 		const p = this.cruiseParams;
 		const state =
 			this.leg.spoolLeftS > 0
@@ -22177,7 +22136,12 @@ class Game {
 	private oreLine() {
 		const hold = this.minedHold();
 		const ore = this.miningRig.fragments.filter((f) => f.ore).length;
-		return `ORE ${this.minedT} T ABOARD · ${ore} FRAGMENTS · ${oreCapacityLabel(this.flownHull)} ${Math.round(hold.usedT)}/${hold.capacityT} T`;
+		const line = `ORE ${this.minedT} T ABOARD · ${ore} FRAGMENTS · ${oreCapacityLabel(this.flownHull)} ${Math.round(hold.usedT)}/${hold.capacityT} T`;
+		if (this.waterT === 0) return line;
+		const water = `${line} · WATER ${this.waterT} T`;
+		if (!hasOreBay(this.commander.hull)) return water;
+		const general = this.generalHold();
+		return `${water} · HOLD ${Math.round(general.usedT)}/${general.capacityT} T`;
 	}
 
 	private presentCockpitReadouts(
@@ -22198,6 +22162,14 @@ class Game {
 				fill: notice ? FLOOR_TONE_FILL[notice.tone] : PROMPT_FILL,
 			},
 		]);
+		const unseen =
+			this.courierDeckActive && !this.radioOnScreen()
+				? this.comms.screen()
+				: null;
+		if (unseen)
+			this.cockpit.text.write("radio", [
+				{ text: noticeLine(unseen), fill: PROMPT_FILL },
+			]);
 		const notices: { text: string; fill: string; alpha?: number }[] = [];
 		const arming = ejectArming(this.ejectHold);
 		for (const [value, lifeS, fill] of [
@@ -22763,6 +22735,7 @@ class Game {
 			this.cockpitPrompt.reset();
 		}
 		this.drawFirstDayControls(ctx, w, h);
+		const radioPlate = this.drawChaseRadio(ctx, w, h);
 		this.combatRig?.drawOverlay(
 			ctx,
 			w,
@@ -22852,7 +22825,7 @@ class Game {
 				},
 				ship: { rotation: this.orientation, nose: this.nose() },
 				core: shipCues ? this.coreDir : null,
-				reserved: noticePlate,
+				reserved: [noticePlate, radioPlate].filter((plate) => plate !== null),
 				gameTime: this.world.gameTime,
 			},
 			this.markerLabels,

@@ -36,6 +36,7 @@ export type MinerFaceRow = readonly [text: string, colour: string];
 export interface MinerFaceState {
 	readonly surveyDesignation: string | null;
 	readonly minedT: number;
+	readonly waterT?: number;
 	readonly holdLabel: string;
 	readonly holdUsedT: number;
 	readonly holdCapacityT: number;
@@ -90,6 +91,7 @@ export function minerFaceRows(
 			: [["NO ROCK TARGETED", QUIET]],
 		ore: [
 			[`ORE ${s.minedT} T`, AMBER],
+			...(s.waterT ? [[`WATER ${s.waterT} T`, AMBER] as MinerFaceRow] : []),
 			[`${s.holdLabel} ${Math.round(s.holdUsedT)}/${s.holdCapacityT} T`, AMBER],
 		],
 		drill: [

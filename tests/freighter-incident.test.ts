@@ -17,6 +17,7 @@ import { newCommander } from "../src/station-commerce";
 import type { StationCommitOp } from "../src/station-commit";
 import type { ConsoleMarketRow } from "../src/station-console";
 import {
+	departShipmentSystem,
 	identifyMissingShipment,
 	newWorld,
 	type WorldState,
@@ -145,6 +146,25 @@ describe("the incident clock", () => {
 		const world = incident.advance(loss({ world: lost, now: later }))!;
 		expect(row(world)?.timeline?.outcome).toBe("lost");
 		expect(incident.advance(loss({ world, now: later }))).toBeNull();
+	});
+
+	test("settles a freed shortage at its missed arrival, with no incident left", () => {
+		const { incident } = incidentWith();
+		const world = departShipmentSystem(
+			incident.advance(loss())!,
+			0,
+			SYSTEM + 1,
+		);
+		expect(world.galaxies[0].missingShipments).toEqual([]);
+		expect(world.galaxies[0].freedShortages).toHaveLength(1);
+		const at = (now: number) => incident.advance(loss({ world, now }));
+		expect(at(INCIDENT.due - 0.1)).toBeNull();
+		const settled = at(INCIDENT.due)!;
+		expect(settled.galaxies[0].freedShortages).toEqual([]);
+		expect(Object.keys(settled.galaxies[0].deficits)).toHaveLength(1);
+		expect(
+			incident.advance(loss({ world: settled, now: INCIDENT.due + 1 })),
+		).toBeNull();
 	});
 
 	test("cancels a loss the pilot could see, and leaves the world it read alone", () => {

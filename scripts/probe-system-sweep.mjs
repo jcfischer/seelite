@@ -21,6 +21,7 @@ try {
 	watch(beaconPage);
 	await beaconPage.goto(gameUrl(origin, { seed: 1 }), { waitUntil: "load" });
 	await bootedGame(beaconPage);
+	await beaconPage.waitForFunction(() => !window.__seelite.shipmentSelection);
 	const lost = await beaconPage.evaluate(async () => {
 		const g = window.__seelite;
 		cancelAnimationFrame(g.animationFrame);

@@ -51,7 +51,8 @@ const code = (text: string) =>
 	text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``;
 
 /** A key or the mouse: the column a keyboard player reads. */
-const atTheDesk = (t: Trigger) => t.kind === "key" || t.kind === "mouse-button";
+const atTheDesk = (t: Trigger) =>
+	t.kind === "key" || t.kind === "mouse-button" || t.kind === "mouse-wheel";
 
 /**
  * One row per pad trigger live in `context`, in the layout's order.

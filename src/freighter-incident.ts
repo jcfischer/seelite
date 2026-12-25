@@ -299,12 +299,14 @@ function quotedCargo(
 }
 
 const incidentDue = ({ world, now }: Clock): boolean =>
-	world.galaxies.some(({ missingShipments }) =>
-		missingShipments.some((row) => {
-			if (row.phase === "scheduled") return row.binding.lossAtS <= now;
-			if (advanceIncident(row, now) !== row) return true;
-			return shortagePending(row) && shortageDueAtS(row.binding) <= now;
-		}),
+	world.galaxies.some(
+		({ missingShipments, freedShortages }) =>
+			freedShortages?.some((o) => shortageDueAtS(o.binding) <= now) ||
+			missingShipments.some((row) => {
+				if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+				if (advanceIncident(row, now) !== row) return true;
+				return shortagePending(row) && shortageDueAtS(row.binding) <= now;
+			}),
 	);
 
 /** Whether a scheduled loss may happen: anywhere the pilot is not, or out of their sight to a carrier whose flown visit is in the loss phase. */

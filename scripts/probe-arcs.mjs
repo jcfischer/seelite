@@ -310,17 +310,12 @@ try {
 		}
 		const step = await page.evaluate(() => {
 			const g = window.__seelite;
-			const found = g.arcStepOffers(g.dockedStationContext(), 40)[0];
-			return found ? found.offer : null;
+			const { offers, arcOffers } = g.requestsView();
+			return offers.find((o) => arcOffers[o.id]) ?? null;
 		});
 		check(
 			"docking at the named requester binds the step",
-			step !== null &&
-				(await page.evaluate(
-					(id) =>
-						window.__seelite.requestsView().offers.some((o) => o.id === id),
-					step?.id,
-				)),
+			step !== null,
 			step ? `${step.family} ${step.id}` : "none",
 		);
 		await page.evaluate(() => window.__seelite.updateCockpit());

@@ -41,6 +41,9 @@ import {
 	sub,
 	v3,
 } from "../src/vec3";
+import { liveFields, liveRocks } from "../src/live-fields";
+import { rockId } from "../src/field-collision";
+import { biggest, fly, placeOnFace } from "./lib/field-rock-fixtures";
 import { gameMethods } from "./lib/game-methods";
 import { newWorld, discoverNearbyFields } from "../src/world-state";
 
@@ -350,5 +353,42 @@ describe("the field frame reaches past the cruise arrival point (#1139, principa
 			expect(g.assistFrame().label).toBe("FIELD FRAME");
 			expect(relativeSpeed(g, plan)).toBeLessThan(ASSIST_IDLE_TOLERANCE_KMS);
 		});
+	}
+});
+
+test("the assist keeps Kiln's velocity across both hidden banks and each bank's rock owns its impact", () => {
+	for (const id of ["field-100", "field-101"]) {
+		const g = subjectAt(0, 0);
+		const { world } = g;
+		const { record, contents } = world.system;
+		const plans = liveFields(record, contents);
+		const kiln = plans.find((p) => p.id === "field-02")!;
+		const bank = plans.find((p) => p.id === id)!;
+		g.commerceWorld.galaxies[0].fieldDiscoveries.push("0:field-02");
+		g.targetId = kiln.id;
+		const centre = fieldCentre(kiln, 0);
+		const travel = sub(fieldCentre(bank, 0), centre);
+		const velocity = fieldCentreVelocity(kiln, 0);
+		for (const f of [0.49, 0.51, 1]) {
+			placedAt(g, add(centre, scale(travel, f)), velocity);
+			expect(g.targetBody()?.id).toBe(kiln.id);
+			expect(g.frameField.id).toBe(f < 0.5 ? kiln.id : bank.id);
+			expect(g.assistFrame().label).toBe("FIELD FRAME");
+			expect(g.assistFrameMotion(MAX_DT)).toEqual({
+				start: velocity,
+				end: fieldCentreVelocity(kiln, MAX_DT),
+			});
+		}
+		idleWithAssistInOwnFrame(g, 1);
+		expect(g.frameField.id).toBe(bank.id);
+		expect(relativeSpeed(g, kiln)).toBeLessThan(ASSIST_IDLE_TOLERANCE_KMS);
+		const rock = biggest(liveRocks(record, bank));
+		placeOnFace(world, bank, rock, 0.15, 0.5);
+		world.rockPlacement = { placed: false, rocks: new Set() };
+		let hit: ReturnType<typeof fly>["impacts"][number] | undefined;
+		for (let i = 0; i < 12 && !hit; i++) hit = fly(world).impacts[0];
+		expect(hit?.bodyId).toBe(rockId(bank, rock));
+		expect(hit!.closingKms).toBeGreaterThan(0.2);
+		expect(hit!.closingKms).toBeLessThan(0.6);
 	}
 });

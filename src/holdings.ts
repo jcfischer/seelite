@@ -57,8 +57,8 @@ import { isPassageStep, passageMessage } from "./survivor-passage";
  * transition other than the player's kill is that case and still changes the
  * world, so `Game` adopts the world whatever the holdings say.
  *
- * The board (`requestsView`, its cache) is `Game`'s: a settlement carries the
- * acted-on offer rather than the board.
+ * The board is `station-board.ts`'s: a settlement carries the acted-on offer
+ * rather than the board.
  */
 
 import type { CarrierKey } from "./carrier-key";
@@ -131,6 +131,7 @@ import {
 	setDeficits,
 	type TransitionEvent,
 	visit,
+	countShipmentJump,
 	type WorldState,
 	withDeathWreck,
 } from "./world-state";
@@ -808,7 +809,10 @@ function arrive(
 			),
 		},
 		// §7's visited flag, per galaxy (`persistent-world-state.md` §7).
-		world: visit(world, galaxyIndex, systemIndex),
+		world: countShipmentJump(
+			visit(world, galaxyIndex, systemIndex),
+			galaxyIndex,
+		),
 		signals: QUIET,
 	};
 }

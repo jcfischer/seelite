@@ -639,21 +639,14 @@ try {
 	await page.locator('[data-live-station-tab="Board"]').click();
 
 	// The board is a function of the world, not of how often the pilot docks.
-	//
-	// **Bind it again rather than reading the memo.** `requestsView` caches on
-	// a key that a re-dock does not move, so comparing two reads of it compares
-	// one array with itself — and an offer's id is a pure function of galaxy,
-	// system, station, family and episode, so even a rerolled good, tonnage,
-	// reward or destination would leave it equal. The cache key is cleared and
-	// every term is compared.
 	const termsOfBoard = () =>
 		page.evaluate(async () => {
 			const g = window.__seelite;
-			g.requestOffersCacheKey = null;
-			// **The operand whole, not two of its fields** (#508). A Bounty's
-			// operand has no `goodName` or `tonnes`, and reading them compared
-			// `undefined` with `undefined` — green for any target at all.
-			return g.requestsView().offers.map((o) => ({
+			const { StationBoard } = await import("/src/station-board.ts");
+			const { station } = g.dockedStationContext();
+			const facts = g.boardFacts(station, g.requestsView().hold.capacityT);
+			const freshlyBound = new StationBoard().read(facts).offers;
+			return freshlyBound.map((o) => ({
 				id: o.id,
 				operand: JSON.stringify(o.operand),
 				rewardCr: o.rewardCr,
@@ -1342,6 +1335,7 @@ try {
 	await installViewFraming(lostPage);
 	await lostPage.goto(gameUrl(origin, { seed: 1 }), { waitUntil: "load" });
 	await bootedGame(lostPage);
+	await lostPage.waitForFunction(() => !window.__seelite.shipmentSelection);
 	await marketInService(lostPage);
 	const binding = await lostPage.evaluate(async () => {
 		const g = window.__seelite;

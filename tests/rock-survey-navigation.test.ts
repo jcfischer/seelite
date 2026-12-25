@@ -4,7 +4,8 @@ import { projectNavTargets } from "../src/cockpit";
 import { type DepositRow, SURVEY_LIFETIME_H } from "../src/deposit-state";
 import { generateGalaxy } from "../src/galaxy";
 import { GRADE_NAME } from "../src/ore-goods";
-import { rockContents, surveyReading } from "../src/rock-survey";
+import { rockContents, surveyLine, surveyReading } from "../src/rock-survey";
+import { isIceDeposit } from "../src/water";
 import {
 	isRockTargetId,
 	nearRocks,
@@ -68,6 +69,8 @@ function subject() {
 					isRockTargetId,
 					ROCK_DROP_KM,
 					surveyReading,
+					surveyLine,
+					isIceDeposit,
 					SURVEY_LIFETIME_H,
 					GRADE_NAME,
 					projectNavTargets,

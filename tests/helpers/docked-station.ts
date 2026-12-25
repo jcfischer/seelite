@@ -6,6 +6,7 @@ import { canPostJobs } from "../../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../../src/ladder";
 import { RefineryDesk } from "../../src/refinery-desk";
 import { emptyRequests } from "../../src/requests";
+import type { RequestsView } from "../../src/requests-view";
 import {
 	type CommanderRecord,
 	newCommanderRecord,
@@ -60,7 +61,7 @@ const MEMBERS = [
 export function dockedStation(options: {
 	world: WorldState;
 	commander: CommanderRecord["state"];
-	board?: unknown;
+	board?: { offers: RequestsView["offers"]; [fact: string]: unknown };
 	dockedAt?: CarrierKey | null;
 }) {
 	const key = workingRefinery(options.world);
@@ -73,10 +74,6 @@ export function dockedStation(options: {
 		StationCommits,
 		adoptEffects,
 		applyHoldEvent,
-		pressLaunch: () => {
-			game.launchPresses += 1;
-			return { kind: "held", hold: {} };
-		},
 	});
 	const snapshot = () => {
 		const saving = [
@@ -101,7 +98,12 @@ export function dockedStation(options: {
 			gameTime: options.world.gameTime,
 			system: { record: { galaxy: 0 } },
 		},
-		dock: { phase: "docked", stationId: "refinery" },
+		visit: {
+			launch: () => {
+				game.launchPresses += 1;
+				return { kind: "held" };
+			},
+		},
 		armedFireGroup: { reset() {} },
 		flownHull: "none",
 		stationConsoleRevision: 0,
@@ -119,8 +121,14 @@ export function dockedStation(options: {
 			stationKey: key,
 		}),
 		arcPlay: () => undefined,
-		arcStepOffers: () => [],
 		requestsView: () => options.board,
+		boardFacts: () => ({}),
+		board: {
+			pressed: (_: unknown, id: string) => ({
+				offer: options.board?.offers.find((o) => o.id === id) ?? null,
+				arcId: undefined,
+			}),
+		},
 		legalStanding: () => "clean",
 		leadFacts: () => ({}),
 		markRungs() {},

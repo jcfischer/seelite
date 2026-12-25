@@ -5,6 +5,7 @@ import { generateContents } from "../../src/system";
 import { memoryIncidentId } from "../../src/missing-shipment-rows";
 import {
 	advanceTo,
+	countShipmentJump,
 	newWorld,
 	reserveMissingShipment,
 	shortageDueAtS,
@@ -30,6 +31,13 @@ export function incident(seed: number, system: number) {
 		stationName: (id: string) =>
 			contents.stations.find((s) => s.id === id)!.name,
 	};
+}
+
+export function countDown(world: WorldState): WorldState {
+	let current = world;
+	while (current.galaxies[0].shipmentCadence?.jumpsLeft)
+		current = countShipmentJump(current, 0);
+	return current;
 }
 
 export const carriers = [

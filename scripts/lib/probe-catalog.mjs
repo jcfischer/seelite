@@ -161,6 +161,11 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-ring-water.mjs",
+			"Surveys a ring ice fragment, lasers and scoops water from it, docks at a refinery, sells a tonne at the page's quoted bid and reloads; checks cargo mass and credits at each step.",
+			["ring ice", "water", "survey", "mining", "cargo mass", "market", "save"],
+		),
+		entry(
 			"probe-rock-placement.mjs",
 			"Runs Game cruise exit, launch, flight restore, refused docked restore and guided fallback, then steps their final poses against a supplied rock to verify unsaved whole-rock ghost state; an unplaced control must impact.",
 			["rock ghost", "placement", "cruise exit", "launch", "restore", "save"],
@@ -387,6 +392,18 @@ export const PROBE_CATALOG = Object.freeze(
 				"hull hit",
 				"damage",
 				"gun heat",
+			],
+		),
+		entry(
+			"probe-comms.mjs",
+			"Hails a station and a ship in flight, asks for docking clearance by conversation and by key, answers and ignores calls by key, gamepad and mouse, holds a conversation through a hull alarm, flies a docking during a call, checks the longest line and six replies fit with a wider typeface, checks that a call goes on in chase view, at a side console and at the radar with its controls off, that another ship's cabin has no radio, and that the target readout and the struck carrier's hail are unchanged.",
+			[
+				"communications",
+				"hail",
+				"incoming call",
+				"docking clearance",
+				"courier deck",
+				"hold",
 			],
 		),
 		entry(
