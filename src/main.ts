@@ -1624,7 +1624,7 @@ if (WITCH_SOUND.unknown.length)
 		`?witchsound: unknown ${WITCH_SOUND.unknown.join(", ")}; playing the defaults for those`,
 	);
 /**
- * Weight in the effects by ear (#577), from `?punch=`: `heavy` or `thin`,
+ * Weight in the effects by ear, from `?punch=`: `full`, `heavy` (#577) or `thin`,
  * the one-shots before #577. `punch-sound.ts` lists them.
  */
 const PUNCH_SOUND = punchArm(

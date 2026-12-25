@@ -24,16 +24,16 @@ import {
 withFakeWindow(beforeEach, afterEach);
 
 describe("the arm", () => {
-	test("heavy is the default and the first of the arm; thin is the sound before #577", () => {
-		expect(PUNCH_ARMS).toEqual(["heavy", "thin"]);
-		expect(DEFAULT_PUNCH).toBe("heavy");
-		expect(punchArm(null)).toEqual({ arm: "heavy", unknown: [] });
-		expect(punchArm("")).toEqual({ arm: "heavy", unknown: [] });
+	test("full is the default and the first of the arm; thin is the sound before #577", () => {
+		expect(PUNCH_ARMS).toEqual(["full", "heavy", "thin"]);
+		expect(DEFAULT_PUNCH).toBe("full");
+		expect(punchArm(null)).toEqual({ arm: "full", unknown: [] });
+		expect(punchArm("")).toEqual({ arm: "full", unknown: [] });
 		expect(punchArm("thin")).toEqual({ arm: "thin", unknown: [] });
 	});
 
 	test("an unknown token is handed back, and the default flies", () => {
-		expect(punchArm("loud")).toEqual({ arm: "heavy", unknown: ["loud"] });
+		expect(punchArm("loud")).toEqual({ arm: "full", unknown: ["loud"] });
 	});
 
 	test("an engine plays the default unless it is told otherwise", () => {

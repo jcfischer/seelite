@@ -5,6 +5,7 @@
  * to band. The plumbing is not.
  */
 import { AudioFX } from "../../src/audio";
+import type { PunchVoice } from "../../src/audio-cue";
 
 export class FakeParam {
 	value = 0;
@@ -101,6 +102,9 @@ export class FakeContext {
 			Q: new FakeParam(),
 		});
 	}
+	createStereoPanner() {
+		return Object.assign(new FakeNode(), { pan: new FakeParam() });
+	}
 	createDelay() {
 		const d = Object.assign(new FakeNode(), { delayTime: new FakeParam() });
 		this.delays.push(d);
@@ -159,7 +163,7 @@ export function reaches(
 	seen = new Set<FakeNode>(),
 ): boolean {
 	if (node === target) return true;
-	if (seen.has(node)) return false;
+	if (seen.has(node) || !node.outputs) return false;
 	seen.add(node);
 	return node.outputs.some((o) => reaches(o, target, seen));
 }
@@ -187,8 +191,8 @@ export function withFakeWindow(
  * every audio test: the buses are found by what they connect to rather than by
  * creation order, so a reorder inside `attach` moves nothing here.
  */
-export function unlocked() {
-	const audio = new AudioFX();
+export function unlocked(punch: PunchVoice = "heavy") {
+	const audio = new AudioFX(punch);
 	audio.ensure();
 	const ctx = FakeContext.made.at(-1) as FakeContext;
 	const limiter = ctx.compressors[0];

@@ -173,6 +173,7 @@ try {
 			entry,
 			sampleRate: SR,
 			seed,
+			stereo: true,
 		});
 		modern ??= r.modern;
 		// Nothing to play on this engine: an entry newer than the ref (#544).
