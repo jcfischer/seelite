@@ -128,6 +128,14 @@ const runs = (): [number, number, number, readonly number[]][] => {
 	return out;
 };
 
+const HALO_FROM_BAR = 13;
+
+const halo = (bar: number, bars: number, pad: readonly number[]) => {
+	if (bar < HALO_FROM_BAR) return [];
+	const vel = Math.min(0.6, 0.35 + (bar - HALO_FROM_BAR) * 0.02);
+	return pad.slice(-2).map((p) => note("halo", bar, 0, bars * 3, p + 12, vel));
+};
+
 const WALTZ: NoteEvent[] = [
 	...THEME.flatMap(([bar, beat, pitch, dur, answer]) => [
 		note("piano", bar, beat, Math.max(dur, 1), pitch, dyn(bar)),
@@ -140,20 +148,7 @@ const WALTZ: NoteEvent[] = [
 	...runs().flatMap(([bar, bars, bass, pad]) => [
 		...pad.map((p) => note("bed", bar, 0, bars * 3, p, 0.45)),
 		note("low", bar, 0, bars * 3, bass, 0.45),
-		...(bar >= 13
-			? pad
-					.slice(-2)
-					.map((p) =>
-						note(
-							"halo",
-							bar,
-							0,
-							bars * 3,
-							p + 12,
-							Math.min(0.6, 0.35 + (bar - 13) * 0.02),
-						),
-					)
-			: []),
+		...halo(bar, bars, pad),
 	]),
 ];
 

@@ -46,8 +46,9 @@ test("the basses play the ostinato's rhythm an octave under the cellos, then low
 });
 
 test("the strings sit left of the timpani and the low brass right", () => {
-	const { basses, melody, low } = MARS.parts;
-	expect(basses.pan).toBeLessThan(0);
-	expect(melody.pan).toBeLessThan(0);
-	expect(low.pan).toBeGreaterThan(0);
+	const { basses, melody, low, timpani } = MARS.parts;
+	const centre = timpani.pan ?? 0;
+	expect(basses.pan).toBeLessThan(centre);
+	expect(melody.pan).toBeLessThan(centre);
+	expect(low.pan).toBeGreaterThan(centre);
 });

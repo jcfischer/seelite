@@ -10,8 +10,8 @@
  * between the kicks, on each bar's root.
  *
  * **The shift changes at the half.** From the theme's *f* a ground press on
- * the root answers each stamp (`press`), the kick doubles into every fourth
- * bar, and the clank ratchets out of each eighth.
+ * the root answers each stamp (`press`). All through, the kick doubles into
+ * every fourth bar and the clank ratchets out of each eighth.
  *
  * In D minor, as the techno version is: every F# an F, every B a B flat, the
  * C# kept. The theme is an octave down on a hard saw lead, and the

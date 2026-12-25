@@ -279,7 +279,7 @@ function pads(): NoteEvent[] {
 	return out;
 }
 
-const TOM_FILLS = [32.5, 62.5];
+const FILL_BEATS = [33, 63];
 
 const WALTZ: NoteEvent[] = [
 	...THEME.flatMap(([bar, beat, pitch, dur, answer]) => [
@@ -302,12 +302,12 @@ const WALTZ: NoteEvent[] = [
 			fromWaltz("low", bar, beat, dur, pitch - 12, dyn(bar)),
 	),
 	...[0, 34, 50].map((t) => at("crash", t, 4, HAT, 0.8)),
-	...TOM_FILLS.flatMap((t) =>
+	...FILL_BEATS.flatMap((t) =>
 		[57, 57, 52, 50, 45, 45].map((p, i) =>
-			at("tom", t + i / 4, 0.25, p, 0.6 + i * 0.06),
+			at("tom", t - 0.5 + i / 4, 0.25, p, 0.6 + i * 0.06),
 		),
 	),
-	...without(kit(0, 16), "snare", [33, 63]),
+	...without(kit(0, 16), "snare", FILL_BEATS),
 ];
 
 // ── The cadence: Strauss's last three bars, then the tonic ringing ────────
