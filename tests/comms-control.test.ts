@@ -848,7 +848,10 @@ describe("the radio from the Comms page", () => {
 		expect(pressed("raanar")).toEqual(["Hail"]);
 		reachable = { raanar: target(RAANAR, { distanceKm: HAIL_RANGE_KM + 1 }) };
 		calls(OTHER);
-		expect(pressed("raanar")).toEqual([]);
+		expect(radio.pageRows("raanar")).toHaveLength(0);
+		inFlight = false;
+		expect(radio.pageRows("other")).toHaveLength(0);
+		inFlight = true;
 		radio.pickOnPage("raanar", "hail");
 		expect(radio.radio.talk).toBeNull();
 	});

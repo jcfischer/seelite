@@ -15,7 +15,6 @@ import {
 	isHeld,
 	isSpeaking,
 	keepTalk,
-	LINES_KEPT,
 	type Line,
 	lineReadS,
 	MISSED_KEPT,
@@ -183,9 +182,7 @@ export class CommsControl {
 			({ party }) => personOf(party.id) === person,
 		);
 		const now =
-			talk && personOf(talk.speaker.party.id) === person
-				? [talk.heard.slice(-LINES_KEPT)]
-				: [];
+			talk && personOf(talk.speaker.party.id) === person ? [talk.heard] : [];
 		return [...talks.map(({ lines }) => lines), ...now].map((lines) => ({
 			atS: lines[0].atS,
 			lines,
@@ -387,8 +384,7 @@ export class CommsControl {
 
 	private absorb({ comms, ended, missed, effect }: Turn): void {
 		this.comms = comms;
-		if (missed.length > 0)
-			this.unanswered = [...this.unanswered, ...missed].slice(-MISSED_KEPT);
+		this.unanswered = [...this.unanswered, ...missed].slice(-MISSED_KEPT);
 		if (ended) this.close(ended);
 		if (effect?.do.kind !== "request-docking") return;
 		const { id } = effect.party;

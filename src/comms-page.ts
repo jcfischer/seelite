@@ -66,10 +66,9 @@ export function peopleGroups(people: People): readonly PeopleGroup[] {
 		}),
 	});
 	const plain = { distance: null, waitS: null, missed: false };
-	const unseen =
-		talking && !near.some(({ party }) => party.id === talking.id)
-			? [{ ...plain, party: talking, distance: BEYOND }]
-			: [];
+	const unseen = talking
+		? [{ ...plain, party: talking, distance: BEYOND }]
+		: [];
 	return [
 		group(
 			PAGE_WORDS.calling,
