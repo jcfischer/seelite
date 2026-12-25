@@ -790,7 +790,7 @@ describe("saved rows", () => {
 			expect(() => parseWorld(saved)).toThrow(/missing shipment|memory/);
 		};
 		const end = lossAtS + INCIDENT_WRECK_S;
-		refuses(adrift, (r) => (r.claim = { rewardCr: 1, quotedAtS: lossAtS }));
+		refuses(adrift, (r) => (r.claim = { rewardCr: 1 }));
 		refuses(adrift, (r) => (r.timeline.intervention = "none"));
 		refuses(adrift, (r) => (r.resolvedAtS = adrift.gameTime));
 		refuses(towed, (r) => delete r.timeline.intervention);

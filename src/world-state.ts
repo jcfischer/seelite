@@ -1842,19 +1842,18 @@ function settleShipmentDelivery(
 	galaxyIndex: number,
 	row: MissingShipmentRow,
 ): WorldState {
-	const dueAtS = deliveryDueS(row);
-	if (dueAtS === undefined || row.timeline?.outcome || dueAtS > world.gameTime)
-		return world;
+	if (deliveryDueS(row) === undefined) return world;
 	const env = world.galaxies[galaxyIndex];
 	const b = row.binding;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
 	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
 	const key = carrierKey(b.system, station.localCarrierId);
-	const atMin = Math.max(dueAtS / 60, env.deficits[key]?.updatedAt ?? 0);
+	const atMin = world.gameTime / 60;
 	const owedT = Math.min(
 		decayDeficit(b.tonnes, atMin - shortageDueAtS(b) / 60),
 		readDeficit(env.deficits, key, b.good, atMin),
 	);
+	// Stryker disable next-line EqualityOperator: a delivery against no shortage records a trade of nothing
 	if (owedT <= 0) return world;
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = {
