@@ -105,7 +105,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
 		dek: "The Far Between is built with care for the people, tools, and games that made a small ship against a large sky feel possible.",
 		content: `<p>Created by Jens-Christian Fischer. Built with TypeScript, Vite, Three.js, and WebAudio.</p>
 			<p>The natural voice is Kokoro-82M by hexgrad, under the Apache License 2.0, run in your browser by Microsoft’s onnxruntime-web, under the MIT License; both licences ship with the voice. Its pronunciations were prepared with eSpeak NG.</p>
-			<p>The grand piano is the <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> by Alexander Holm, under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, shortened and re-encoded for the game. The upright piano is by Gonzalo and Roberto of the FreePats project, and the double bass by D. Smolken, both CC0.</p>
+			<p>The grand piano is the <a href="https://sfzinstruments.github.io/pianos/salamander/">Salamander Grand Piano V3</a> by Alexander Holm, under <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, shortened and re-encoded for the game. The upright piano is by Gonzalo and Roberto of the FreePats project, and the double bass by D. Smolken, both CC0.</p>
 			<p>With gratitude to the classic spaceflight games that taught us a cockpit can be a whole world, and to every pilot who finds a route through the dark.</p>`,
 	},
 ];
