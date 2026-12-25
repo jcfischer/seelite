@@ -39,8 +39,13 @@ not runtime coverage; skipped files and reasons are printed and recorded.
 
 The graph reads imports, re-exports, literal dynamic imports and `require`, not
 comments or arbitrary strings. Same-stem reaching tests are preferred; otherwise
-the nearest tests are chosen, up to eight files. Tests with matching names that
-do not import the source are not selected. `tests/mutation-changed.test.ts`
+the nearest tests are chosen, up to eight files. A test file the change itself
+adds or edits joins the same-stem ones when it reaches the source and its time in
+`tests/timings.json` is at most 5 s. A file with no recorded time, such as a new
+one, always joins, so a slow new test spends the job's budget. No test needs to
+import another to be selected. The hand-listed supplements in `testsFor` run on
+top of the eight. Tests with matching names that do not import the source are not
+selected. `tests/mutation-changed.test.ts`
 exercises the boundary and selection.
 
 The command runner uses `coverageAnalysis: "off"`: each mutant runs that file's

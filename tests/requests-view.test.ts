@@ -93,6 +93,27 @@ const ARC: JournalArc = {
 const arcIn = (arc: JournalArc, extra: Partial<RequestsView> = {}): string =>
 	journalBody(arcViewIn({ 'arc"id': arc }, extra));
 
+test("a pursuit's lead says nothing is here only while docked at the station it names with no step on the Board", () => {
+	const here = COURIER.requester;
+	const NOTHING = "Nothing here for this pursuit right now.";
+	const DOCK = "Dock at Port &lt;North&gt;.";
+	const line = (extra: Partial<RequestsView>) =>
+		arcIn(ARC, extra).match(
+			/Lead from Control &lt;East&gt;, 5s old\. ([^<]*)</,
+		)?.[1];
+	expect(line({ docked: here, arcIdsWithStep: [] })).toBe(NOTHING);
+	expect(line({ docked: here, arcIdsWithStep: ["another"] })).toBe(NOTHING);
+	expect(line({ docked: here, arcIdsWithStep: ['arc"id'] })).toBe(DOCK);
+	expect(line({ docked: null, arcIdsWithStep: [] })).toBe(DOCK);
+	expect(
+		line({
+			docked: { ...here, galaxyIndex: here.galaxyIndex + 1 },
+			arcIdsWithStep: [],
+		}),
+	).toBe(DOCK);
+	expect(line({ docked: here })).toBe(DOCK);
+});
+
 test("a pursuit thread shows the lead's source, age and named destination, and offers to give it up", () => {
 	const html = arcIn(ARC);
 	expect(html).toContain('data-live-arc="arc&quot;id"');

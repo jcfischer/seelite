@@ -45,9 +45,8 @@ try {
 	const shot = async (name) => {
 		if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 	};
-	const talk = async () => {
-		await press("o");
-		return page.evaluate(() => {
+	const onGlass = () =>
+		page.evaluate(() => {
 			const { state, line, rows } = window.__seelite.comms.screen() ?? {};
 			const note = window.__seelite.comms.shipNote;
 			return {
@@ -57,6 +56,43 @@ try {
 				rows: rows?.map((r) => r.say) ?? [],
 			};
 		});
+	const talk = async () => {
+		await press("o");
+		return onGlass();
+	};
+
+	const inRange = () =>
+		page.evaluate(async () => {
+			const { PAGE_WORDS } = await import("/src/pilot-lines.ts");
+			const g = window.__seelite;
+			const hull = window.__causes.hull();
+			const { groups } = g.commsPage.read();
+			const ships = (
+				groups.find(({ title }) => title === PAGE_WORDS.range)?.rows ?? []
+			).filter(({ party }) => party.type === "ship");
+			const { pos } = g.world.ship;
+			return {
+				ships: ships.map(({ party, distance }) => ({
+					id: party.id,
+					name: party.name,
+					distance,
+				})),
+				awayKm: Math.hypot(
+					hull.pose.pos.x - pos.x,
+					hull.pose.pos.y - pos.y,
+					hull.pose.pos.z - pos.z,
+				),
+			};
+		});
+	const listsNoWreck = async (cause) => {
+		const seen = await inRange();
+		check(
+			`the Comms page does not list a freighter lost to ${cause}`,
+			seen.ships.every(
+				({ distance }) => Math.abs(distance - seen.awayKm) > 0.01,
+			),
+			JSON.stringify(seen),
+		);
 	};
 
 	const cases = await page.evaluate(async () => {
@@ -330,6 +366,7 @@ try {
 			shotUp.contact === "Derelict freighter",
 		JSON.stringify(shotUp),
 	);
+	await listsNoWreck("piracy");
 	const crushed = await meet("accident");
 	check(
 		"an accident leaves a derelict with collision marks and three containers",
@@ -339,6 +376,7 @@ try {
 			crushed.containers === 3,
 		JSON.stringify(crushed),
 	);
+	await listsNoWreck("an accident");
 	const wreckCall = await talk();
 	check(
 		"nobody answers a hail from a wreck",
@@ -363,13 +401,47 @@ try {
 		JSON.stringify(stopped),
 	);
 
-	const { OFFER_AID, AID_ANSWERS } = await page.evaluate(async () => {
+	const { OFFER_AID, AID_ANSWERS, HAIL } = await page.evaluate(async () => {
 		const lines = await import("/src/pilot-lines.ts");
 		return {
 			OFFER_AID: { say: lines.OFFER_AID.say },
 			AID_ANSWERS: lines.AID_ANSWERS,
+			HAIL: lines.PAGE_WORDS.hail,
 		};
 	});
+	await page.evaluate(() => window.__causes.beside(0.085, 0.5));
+	const listed = await inRange();
+	const named = listed.ships.filter(({ name }) => name === stopped.contact);
+	check(
+		"the Comms page lists the disabled ship once, at its distance",
+		named.length === 1 && Math.abs(named[0].distance - listed.awayKm) < 0.01,
+		JSON.stringify(listed),
+	);
+	const pressOnPage = (id, say) =>
+		page.evaluate(
+			(wanted) => {
+				const { commsPage } = window.__seelite;
+				commsPage.press("person", wanted.id);
+				const row = commsPage
+					.read()
+					.person?.replies.find((r) => r.say === wanted.say);
+				if (row) commsPage.press("reply", row.id);
+				return !!row;
+			},
+			{ id, say },
+		);
+	const hailed = await pressOnPage(named[0]?.id, HAIL);
+	const talking = await page.evaluate(() => {
+		const { comms } = window.__seelite;
+		const { name } = comms.radio.talk?.speaker.party ?? {};
+		comms.leaveFlight();
+		return name;
+	});
+	check(
+		"a press on the page hails it",
+		hailed && talking === stopped.contact,
+		JSON.stringify({ hailed, talking }),
+	);
 	await page.evaluate(() => window.__causes.beside(5));
 	const answered = await talk();
 	check(
@@ -396,7 +468,8 @@ try {
 		JSON.stringify(near),
 	);
 	await shot("aid-offer");
-	const thanked = await talk();
+	const chosen = await pressOnPage(named[0]?.id, OFFER_AID.say);
+	const thanked = await onGlass();
 	const row = () =>
 		page.evaluate(() => {
 			const g = window.__seelite;
@@ -407,8 +480,9 @@ try {
 		});
 	const helped = await row();
 	check(
-		"choosing it starts the repair, once, and the crew says so",
-		thanked.line === AID_ANSWERS.accepted &&
+		"choosing it on the page starts the repair, once, and the crew says so",
+		chosen &&
+			thanked.line === AID_ANSWERS.accepted &&
 			!thanked.rows.includes(OFFER_AID.say) &&
 			helped.timeline.intervention === "aid" &&
 			helped.timeline.aidAtS > helped.binding.lossAtS,

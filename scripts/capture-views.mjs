@@ -704,6 +704,44 @@ const PLACERS = {
 			throw new Error(`docking-notice placer: no notice for ${shot.notice}`);
 		return `${id} · ${text.text}`;
 	},
+	"comms-people": async (page, shot) => {
+		worldWritten = true;
+		const id = shot.station;
+		await page.evaluate(
+			async (bodyId) =>
+				window.__viewAlongAxis(bodyId, window.__radiusOf(bodyId) * 3, {
+					comoving: true,
+				}),
+			id,
+		);
+		const said = await page.evaluate(async (stationId) => {
+			const g = window.__seelite;
+			if (!g.commsPage) return null;
+			g.targetId = stationId;
+			g.mfd.openPage("right", "Comms");
+			const comms = g.commsPage;
+			comms.read();
+			comms.press("person", g.hailTarget(stationId).speaker.party.id);
+			for (const reply of ["hail", "next", "topic:request-docking", "next"]) {
+				const { replies } = comms.read().person;
+				if (!replies.some((r) => r.id === reply))
+					throw new Error(
+						`comms-people placer: no ${reply} among ${replies.map((r) => r.id)}`,
+					);
+				comms.press("reply", reply);
+			}
+			g.updateCockpit();
+			const { person, groups } = comms.read();
+			return {
+				name: person.party.name,
+				people: groups.flatMap((group) => group.rows).length,
+				lines: person.parts.flatMap((part) => part.lines).length,
+			};
+		}, id);
+		if (!said) return `${id} · this build has no People view`;
+		await page.waitForTimeout(1200);
+		return `${id} · ${said.name} · ${said.lines} lines · ${said.people} people`;
+	},
 	duel: async (page, shot) => {
 		// **The next view boots on a fresh world** (sage #330). A duel leaves the
 		// page changed — an encounter, a kill with a destroyed slot, and for the
@@ -845,6 +883,7 @@ const PLACERS = {
 					if (aftermath === "log") {
 						g.world.gameTime += 601;
 						g.leftTab = "Communications";
+						g.commsPage.press("view", "Events");
 					}
 				}
 				g.setHeadLook(headLook);

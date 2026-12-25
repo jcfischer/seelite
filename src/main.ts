@@ -289,7 +289,7 @@ import {
 	nearestRung,
 	RENDER_SCALE_LADDER,
 } from "./adaptive-resolution";
-import type { ArcPlay } from "./arc-play";
+import { type ArcPlay, messageText, type RequestMessage } from "./arc-play";
 import { berthCentre, LAUNCH_EXIT_KMS, recomposeDirection } from "./arrival";
 import { ArrivalRift } from "./arrival-rift";
 import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
@@ -450,6 +450,8 @@ import {
 	VENT_COMMANDS,
 } from "./commands";
 import { CommsControl, shipOfParty } from "./comms-control";
+import { CommsPage, type NearPerson } from "./comms-page";
+import { metPeople } from "./people-met";
 import {
 	noticeLine,
 	type RadioReading,
@@ -468,7 +470,6 @@ import {
 	tradeOf,
 	voiced,
 } from "./pilot-lines";
-import { offerIncidentAid } from "./incident-aid";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
 import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
@@ -929,13 +930,7 @@ import {
 } from "./pointer";
 import type { PostcardPanelHandle } from "./postcard-panel";
 import { punchArm } from "./punch-sound";
-import {
-	formatRaiderLogLine,
-	type LogEntry,
-	newestFirst,
-	type RaiderLogLine,
-	raiderLog,
-} from "./raider-log";
+import { type LogEntry, type RaiderLogLine, raiderLog } from "./raider-log";
 import {
 	type EncounterBearing,
 	RAIDER_HULL_ID,
@@ -1067,6 +1062,7 @@ import {
 	worldStarts,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
+import { ACTIVITY_RANGE_KM, StationActivity } from "./station-activity";
 import type { StationInterior } from "./station-interior";
 import {
 	buildStationMesh,
@@ -1483,6 +1479,15 @@ const SUN_DIR = new THREE.Vector3();
 /** Where the star is when a system somehow has none. Only the sun direction
  *  reads it, and only to avoid a NaN. */
 const ORIGIN = v3(0, 0, 0);
+
+interface NearbyStation {
+	body: { id: string; pos: Vec3 };
+	station: StationMesh;
+	zero: ReturnType<typeof slotBasis>;
+	axis: Vec3;
+	distanceKm: number;
+	scale: number;
+}
 
 const STATION_AXIS = new THREE.Vector3();
 
@@ -2483,6 +2488,7 @@ class Game {
 	 * lights come from `station-mesh.ts`, driven by the same game clock.
 	 */
 	private readonly stationVisuals = new Map<string, StationMesh>();
+	private readonly stationActivity = new StationActivity();
 	/** The shader surface for every body that is a sphere — star, planet, moon.
 	 *  A station is not in here; `stationVisuals` above is its equivalent. */
 	private readonly bodyVisuals = new Map<string, BodyVisual>();
@@ -2701,7 +2707,7 @@ class Game {
 	private sweepCharge: SweepCharge | null = null;
 	private sweepStatus = SWEEP_IDLE;
 	private requestSelectedId: string | null = null;
-	private requestMessage = "";
+	private requestMessage: RequestMessage = "";
 	private requestRevision = 0;
 	private readonly board = new StationBoard();
 	/**
@@ -3450,7 +3456,7 @@ class Game {
 	 * hail a small loss, and a saved one would be a §7 state domain for a line
 	 * of console text.
 	 */
-	private readonly hails: { line: RaiderLogLine; callsign: string }[] = [];
+	private readonly hails: { line: RaiderLogLine; name: string }[] = [];
 	/**
 	 * The charges for sustained fire this session has been told about, newest last,
 	 * capped the same way (#457).
@@ -4331,6 +4337,57 @@ class Game {
 		return stationPose(this.world.system, id, this.world.gameTime);
 	}
 
+	private updateStationActivity(
+		{ body, station, zero, axis, distanceKm, scale }: NearbyStation,
+		camPos: Vec3,
+	) {
+		const local = (position: Vec3, reachKm: number) => {
+			const delta = sub(position, body.pos);
+			return {
+				pos: {
+					x: dot(delta, zero.across),
+					y: dot(delta, zero.up),
+					z: dot(delta, axis),
+				},
+				reachKm,
+			};
+		};
+		const traffic = [local(this.world.ship.pos, HULL_REACH_KM[this.flownHull])];
+		for (const contact of this.trafficContacts.values())
+			traffic.push(
+				local(
+					contact.pos,
+					contact.shipType ? HULL_REACH_KM[contact.shipType] : contact.radiusKm,
+				),
+			);
+		if (this.raiderListed)
+			traffic.push(
+				local(this.raiderContact.pos, HULL_REACH_KM[RAIDER_HULL_ID]),
+			);
+		const port = stationOf(this.world.system, body.id);
+		const parent = this.world.system.bodies.find((b) => b.id === port.parentId);
+		const deficits =
+			this.commerceWorld.galaxies[this.world.system.record.galaxy].deficits;
+		const key = this.stationKey(port);
+		const shortage = Object.keys(deficits[key]?.goods ?? {}).some(
+			(good) => readDeficit(deficits, key, good, this.world.gameTime / 60) >= 1,
+		);
+		this.stationActivity.update(station.root, {
+			eye: local(camPos, 0).pos,
+			scale,
+			quality: this.settings.value.quality,
+			parent: parent ? local(parent.pos, 0).pos : undefined,
+			threat: this.raiderListed || this.trafficEngagements.size > 0,
+			shortage,
+			type: station.type,
+			seed: port.assemblySeed,
+			time: this.world.gameTime,
+			distanceKm,
+			silhouetteKm: station.silhouetteKm,
+			traffic,
+		});
+	}
+
 	/**
 	 * Redraw one body as a class it is not, or restore it.
 	 *
@@ -5072,6 +5129,10 @@ class Game {
 				);
 				this.rightTab = tab;
 				this.consolePress(true);
+				this.updateCockpit();
+			},
+			onComms: (kind, id) => {
+				this.commsPage.press(kind, id);
 				this.updateCockpit();
 			},
 			onLeftTab: (tab) => {
@@ -7467,6 +7528,7 @@ class Game {
 				built.dispose();
 				continue;
 			}
+			this.stationActivity.detachFrom(previous.root);
 			previous.root.removeFromParent();
 			previous.dispose();
 			this.stationVisuals.set(body.id, built);
@@ -7666,6 +7728,7 @@ class Game {
 			dock: this.dock,
 			inContact: this.trafficContacts,
 			homes: this.trafficActors,
+			nameOf: (actor) => this.drawnName(actor),
 		});
 		if (!heard) return;
 		this.adoptWorld(heard.world);
@@ -7849,6 +7912,7 @@ class Game {
 					this.world.ship.pos,
 				);
 				if (!shown) continue;
+				shown.name = this.drawnName(actor);
 				this.trafficContacts.set(actor.key, shown);
 				this.registerContact(shown);
 				this.leg.selectableCache = null;
@@ -8276,7 +8340,7 @@ class Game {
 	 * where it was made.** It said the rail named the transmitter and `lastExit`
 	 * said what it cost, "the same form the divert and the kill already use".
 	 * The rail's value is the **first hit's** hail, written ~4.9 s earlier by
-	 * `hailTrafficCarrier`, and `hailRailValue` returns a bare callsign rather
+	 * `hailTrafficCarrier`, and `hailRailValue` returns a bare name rather
 	 * than a verdict; `lastExit` goes only to `#hud`, which the page clips to
 	 * `1 px x 1 px`. So the form the divert and the kill "already use" reached no
 	 * pilot either. `lastExit` keeps its line here as probe evidence that a
@@ -8303,7 +8367,7 @@ class Game {
 		);
 		this.adoptWorld(charge.world);
 		const { heat } = charge;
-		const event = { callsign: actor.callsign };
+		const event = { name: this.drawnName(actor) };
 		this.leg.lastExit = chargeExit(event, heat > 0);
 		// **And the pilot is told, which is the whole of #457.** Only a charge
 		// that cost something: a lawful five seconds (F7) leaves no mark on the
@@ -8359,13 +8423,14 @@ class Game {
 		if (guarded.has(actor.key)) return;
 		guarded.add(actor.key);
 		this.hailed.set(record.galaxy, guarded);
+		const name = this.drawnName(actor);
 		this.hails.push({
 			line: {
 				at: this.world.gameTime,
 				key: actor.key,
-				text: hailText(actor.callsign),
+				text: hailText(name),
 			},
-			callsign: actor.callsign,
+			name,
 		});
 		// Bounded by the log's own length: a long session with a trigger held
 		// cannot grow this past a screenful of hails.
@@ -8407,7 +8472,7 @@ class Game {
 	private hailRailValue(): string {
 		for (let i = this.hails.length - 1; i >= 0; i--) {
 			const hail = this.hails[i];
-			if (this.trafficEngagements.has(hail.line.key)) return hail.callsign;
+			if (this.trafficEngagements.has(hail.line.key)) return hail.name;
 		}
 		return "NONE";
 	}
@@ -8627,7 +8692,7 @@ class Game {
 			}),
 			// The hails this session has heard. Session state, so this is the
 			// store and not a derivation of it.
-			hails: this.hails.map((h) => ({ ...h.line, callsign: h.callsign })),
+			hails: this.hails.map((h) => ({ ...h.line, name: h.name })),
 			legal: {
 				...this.legalStatus(),
 				// The stored pair is at its stamp; `heatNow` is decayed to the clock,
@@ -11181,7 +11246,7 @@ class Game {
 		const deck = this.courierDeckActive ? this.mfd : null;
 		const requests =
 			this.view === "cockpit" &&
-			(this.liveCockpit?.requestsSurfaceOpen() ||
+			(this.liveCockpit?.walkedSurfaceOpen() ||
 				(deck?.side && deck.title !== "Galaxy Map"));
 		if (
 			requests &&
@@ -13470,6 +13535,7 @@ class Game {
 		who: (partyId) => this.commsPresence(partyId),
 		targetId: () => this.targetId,
 		target: () => this.hailTarget(this.targetId),
+		reach: (partyId) => this.reachParty(partyId),
 		facts: (party) =>
 			stoppedFreighterFacts(
 				this.commerceWorld,
@@ -13487,6 +13553,66 @@ class Game {
 		},
 		tone: () => this.consoleNotify("message"),
 	});
+
+	private readonly commsPage = new CommsPage(this.comms, {
+		near: () => this.peopleNear(),
+		met: () =>
+			metPeople(
+				this.commerceWorld.galaxies[this.world.system.record.galaxy]
+					.missingShipments,
+				({ key, instance }) =>
+					carrierName(this.trafficHomeRecord({ key }).seed, key, instance),
+			),
+		target: () => {
+			const target = this.hailTarget(this.targetId);
+			return target?.crewed ? target.speaker.party.id : null;
+		},
+		events: () => this.commsEvents(),
+	});
+
+	private peopleNear(): NearPerson[] {
+		const stopped = this.stoppedFreighter();
+		return [
+			...this.world.system.contents.stations.map(({ id }) => id),
+			...this.trafficContacts.keys(),
+			...(this.raiderListed ? [this.raiderContact.id] : []),
+			...(this.tenderListed ? [this.tenderContact.id] : []),
+			...(stopped ? [stopped.contactId] : []),
+		].flatMap((id) => {
+			const at = this.hailTarget(id);
+			return at?.crewed
+				? [{ party: at.speaker.party, distanceKm: at.distanceKm }]
+				: [];
+		});
+	}
+
+	private reachParty(
+		partyId: string,
+	): Extract<HailTarget, { crewed: true }> | null {
+		const target = this.hailTarget(this.contactOfParty(partyId));
+		return target?.crewed && target.speaker.party.id === partyId
+			? target
+			: null;
+	}
+
+	private commsEvents(): LogEntry[] {
+		const { galaxy, index, government } = this.world.system.record;
+		return [
+			...raiderLog(
+				this.commerceWorld.galaxies[galaxy],
+				index,
+				government,
+				this.world.gameTime,
+			),
+			...this.relayLogLines(),
+			...shipmentRelayLogLines(this.commerceWorld, galaxy, index),
+			...this.hails.map((h) => h.line),
+			...this.charges,
+			...this.rungHintLog,
+			...this.firstDayLog,
+			...(this.wakeLog ? [this.wakeLog] : []),
+		];
+	}
 
 	ringFrom(contactId: string): boolean {
 		const target = this.hailTarget(contactId);
@@ -13598,15 +13724,15 @@ class Game {
 	}
 
 	private aidOffered(): string {
-		const offered = offerIncidentAid(
-			this.worldAtClock(),
-			this.world.system,
-			this.world.ship,
-			this.flownCapacity(),
-			this.world.gameTime,
-		);
-		this.adoptWorld(offered.world);
-		return AID_ANSWERS[offered.answer];
+		const outcome = applyHoldEvent(this.holdings(), this.worldAtClock(), {
+			kind: "incident-aid",
+			system: this.world.system,
+			ship: this.world.ship,
+			gear: this.flownCapacity(),
+			at: this.world.gameTime,
+		});
+		this.adoptHoldings(outcome);
+		return AID_ANSWERS[outcome.signals.aid!];
 	}
 
 	private carrierParty(actor: TrafficActor): string {
@@ -13632,8 +13758,8 @@ class Game {
 	private commsPresence(partyId: string): Presence {
 		const contactId = this.contactOfParty(partyId);
 		if (contactId === null) return "destroyed";
-		const seen = this.hailTarget(contactId);
-		return seen?.crewed && seen.speaker.party.id === partyId
+		const seen = this.reachParty(partyId);
+		return seen
 			? {
 					distanceKm: seen.distanceKm,
 					onScanner: true,
@@ -13703,6 +13829,19 @@ class Game {
 				keys: this.talkControls(),
 				berth: this.berthClearedBy(screen.partyId),
 			}
+		);
+	}
+
+	private berthReading(target: Body | null): string {
+		const berth =
+			target?.kind === "station"
+				? this.heldBerthAt(
+						target.id,
+						this.dockingStates.get(target.id)?.berthId ?? null,
+					)
+				: this.dock.berthId;
+		return (
+			berth ?? (this.dock.phase === "flying" ? "NO BERTH" : this.dock.phase)
 		);
 	}
 
@@ -16551,6 +16690,7 @@ class Game {
 		for (const handle of this.interiorPresentations.values())
 			handle.release.forEach((undo) => undo());
 		this.interiorPresentations.clear();
+		this.stationActivity.detach();
 		for (const station of this.stationVisuals.values()) station.dispose();
 		this.meshes.clear();
 		this.bodyVisuals.clear();
@@ -18202,6 +18342,7 @@ class Game {
 		 */
 		let widestId: string | undefined;
 		let widestPx = 0;
+		let nearestStation: NearbyStation | undefined;
 		const halfResSurfaces: BodyVisual["surfaceMesh"][] = [];
 
 		for (const body of this.world.system.bodies) {
@@ -18418,8 +18559,20 @@ class Game {
 				STATION_BASIS.makeBasis(STATION_ACROSS, STATION_UP, STATION_AXIS);
 				mesh.quaternion.setFromRotationMatrix(STATION_BASIS);
 				spinner.rotation.z = pose.phaseRad;
+				if (distanceKm < (nearestStation?.distanceKm ?? ACTIVITY_RANGE_KM)) {
+					nearestStation = {
+						body,
+						station,
+						zero,
+						axis: pose.axis,
+						distanceKm,
+						scale: k,
+					};
+				}
 			}
 		}
+		if (nearestStation) this.updateStationActivity(nearestStation, camPos);
+		else this.stationActivity.detach();
 		// After camera-relative placement and spin. Bounds follow the actual station
 		// parent, including near/far scale, and the current drawing-buffer height.
 		for (const [id, handle] of this.interiorPresentations) {
@@ -19347,13 +19500,6 @@ class Game {
 				this.leg.etaCache === null ? "CALC" : duration(this.leg.etaCache);
 			const director =
 				this.mfd!.title === "Target" ? this.directorState() : null;
-			const berth =
-				target?.kind === "station"
-					? this.heldBerthAt(
-							target.id,
-							this.dockingStates.get(target.id)?.berthId ?? null,
-						)
-					: this.dock.berthId;
 			this.mfd!.draw({
 				docked: this.dock.phase === "docked",
 				held: !!this.launchHold,
@@ -19405,9 +19551,7 @@ class Game {
 				distance: target ? range(targetKm) : "",
 				eta: target ? eta : "—",
 				rel: target ? relativeLabel(this.targetRelativeKms(), "") : "",
-				berth:
-					berth ??
-					(this.dock.phase === "flying" ? "NO BERTH" : this.dock.phase),
+				berth: this.berthReading(target),
 				course: cue?.value ?? this.legalStanding(),
 				cargo: "HOLD " + hold.usedT + " / " + hold.capacityT + " t",
 				fuel: "FUEL " + this.commander.fuelLy.toFixed(1) + " LY",
@@ -19482,47 +19626,8 @@ class Game {
 			// been a static word since `live-cockpit.ts` authored it, and #396
 			// made it carry something for the first time.
 			hails: this.hailRailValue(),
-			// #324 part d: the raider lifecycle on the Communications console,
-			// derived from world state, newest first.
-			// Derived only while that console's tab is open (sage #330).
-			raiderLog:
-				this.leftTab === "Communications"
-					? newestFirst<LogEntry>([
-							...raiderLog(
-								this.commerceWorld.galaxies[this.world.system.record.galaxy],
-								this.world.system.record.index,
-								this.world.system.record.government,
-								this.world.gameTime,
-							),
-							// #43: the relay's lifecycle in the same log, same derivation.
-							// An inactive relay is absent, log included — a save from the
-							// prototype can hold rows for one, and they stay unread (#351).
-							// #351: and its tender's arrival and kill beside it.
-							...this.relayLogLines(),
-							...shipmentRelayLogLines(
-								this.commerceWorld,
-								this.world.system.record.galaxy,
-								this.world.system.record.index,
-							),
-							// #396: the struck carrier's hail. Not a derivation, and
-							// the one line here that is not — see `this.hails`.
-							...this.hails.map((h) => h.line),
-							// #457: the charge for sustained fire, in the law's voice. The
-							// second line here that is not a derivation, and its own
-							// store for the reason `this.charges` gives. The log is the
-							// record and never the voice — it is read by turning away
-							// from the glass — so the sentence the pilot was shown at
-							// the frame it landed is still here after it has faded.
-							...this.charges,
-							...this.rungHintLog,
-							// #408: station control's lines to a guided pilot.
-							...this.firstDayLog,
-							// Node #704: what the last death took.
-							...(this.wakeLog ? [this.wakeLog] : []),
-						])
-							.slice(0, 6)
-							.map(formatRaiderLogLine)
-					: [],
+			comms: this.leftTab === "Communications" ? this.commsPage.read() : null,
+			clearance: this.berthReading(target),
 			relay: this.relayCue(),
 			wreck: this.wreckCue(),
 			tuning: this.tuningSummary(),
@@ -19556,20 +19661,24 @@ class Game {
 		context = this.dockedStationContext(),
 		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
-		const { offers, questionByOfferId } = context
+		const { offers, questionByOfferId, steps } = context
 			? this.board.read(this.boardFacts(context.station, hold.capacityT))
-			: { offers: [], questionByOfferId: {} };
+			: { offers: [], questionByOfferId: {}, steps: [] };
 		return {
 			state: this.requests,
 			offers,
 			arcOffers: questionByOfferId,
+			arcIdsWithStep: steps.map(({ arcId }) => arcId),
 			shipments: this.currentShipmentReports(),
 			handoffs: this.freighterIncident.handoffs({
 				...this.berthFacts(),
 				pilot: this.passagePilot(),
 			}),
 			selectedId: this.requestSelectedId,
-			message: this.requestMessage,
+			message: messageText(
+				this.requestMessage,
+				this.dock.phase === "arriving" ? undefined : steps,
+			),
 			revision: this.requestRevision,
 			now: this.world.gameTime,
 			// #443's projection (#446). The other readers landed there and in

@@ -275,12 +275,12 @@ export interface SystemRecord {
 }
 
 export interface Galaxy {
-	index: number;
+	readonly index: number;
 	/** The attempt that produced a connected layout. Asserted in the suite: a
 	 *  generator change that suddenly needs 40 attempts should show up in a diff
 	 *  rather than as a slow start-up (spec §5). */
-	attempt: number;
-	systems: SystemRecord[];
+	readonly attempt: number;
+	readonly systems: readonly Readonly<SystemRecord>[];
 }
 
 /** Distance in light years between two galaxy-space points. */
@@ -559,6 +559,7 @@ export function isConnected(
  */
 const LAYOUT_CACHE_LIMIT = 16;
 const layoutCache = new Map<string, { positions: Vec3[]; attempt: number }>();
+const galaxyOfLayout = new WeakMap<object, Galaxy>();
 
 export function layoutGalaxy(
 	worldSeed: number,
@@ -571,7 +572,9 @@ export function layoutGalaxy(
 		const positions: Vec3[] = [];
 		for (let n = 0; n < SYSTEMS_PER_GALAXY; n++) {
 			positions.push(
-				systemPosition(systemSeedFor(worldSeed, galaxy, attempt, n)),
+				Object.freeze(
+					systemPosition(systemSeedFor(worldSeed, galaxy, attempt, n)),
+				),
 			);
 		}
 		if (isConnected(positions)) {
@@ -592,7 +595,7 @@ export function layoutGalaxy(
 	);
 }
 
-/** Drop the memoised layouts. Nothing about correctness depends on it — the
+/** Drop the memoised layouts, and the galaxies generated from them. Nothing about correctness depends on it — the
  *  cached value is the value — but a benchmark that means to time a layout has
  *  to be able to say "not from the cache". */
 export const clearLayoutCache = (): void => layoutCache.clear();
@@ -713,13 +716,30 @@ export function systemAt(
 	);
 }
 
-/** A whole galaxy: a connected layout, and a record per system. */
+/**
+ * A whole galaxy: a connected layout, and a record per system.
+ *
+ * Generated once per layout the cache holds and frozen, records included, so
+ * every caller may ask for it where it is needed and none can change it for
+ * the others.
+ */
 export function generateGalaxy(worldSeed: number, galaxy: number): Galaxy {
-	const { positions, attempt } = layoutGalaxy(worldSeed, galaxy);
-	const systems = positions.map((pos, index) =>
-		systemFromPosition(worldSeed, galaxy, attempt, index, pos),
-	);
-	return { index: galaxy, attempt, systems };
+	const layout = layoutGalaxy(worldSeed, galaxy);
+	const cached = galaxyOfLayout.get(layout);
+	if (cached) return cached;
+	const generated = Object.freeze({
+		index: galaxy,
+		attempt: layout.attempt,
+		systems: Object.freeze(
+			layout.positions.map((pos, index) =>
+				Object.freeze(
+					systemFromPosition(worldSeed, galaxy, layout.attempt, index, pos),
+				),
+			),
+		),
+	});
+	galaxyOfLayout.set(layout, generated);
+	return generated;
 }
 
 /**

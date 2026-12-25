@@ -578,10 +578,8 @@ describe("the Game's world writes", () => {
 			if (field === null) return true;
 			const at = m.index ?? -1;
 			const [start] = methodSpan(MAIN.lastIndexOf("\n\t/**", at));
-			return !["chargeOffence", "offerIncidentAid"].some((writer) => {
-				const bound = MAIN.indexOf(`const ${field[1]} = ${writer}(`, start);
-				return bound > start && bound < at;
-			});
+			const bound = MAIN.indexOf(`const ${field[1]} = chargeOffence(`, start);
+			return !(bound > start && bound < at);
 		});
 		expect(stray.map((m) => m[0])).toEqual([]);
 	});
@@ -686,6 +684,7 @@ describe("the Game's world writes", () => {
 			"restoreMissingShipmentCustody",
 			"reconcileRescueBerths",
 			"shipmentHandedOver",
+			"withShipment",
 		];
 		// The other half of the `next.world;` exemption above: `Game`
 		// adopts whatever world the module returns, so the module is where a

@@ -5,7 +5,7 @@ import { freighterCapacityT } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import { COMMODITIES } from "../src/market";
 import { adriftPose } from "../src/incident-adrift";
-import { type AidAnswer, offerIncidentAid } from "../src/incident-aid";
+import type { AidAnswer } from "../src/incident-aid";
 import {
 	causeOf,
 	drawIncidentCause,
@@ -52,6 +52,7 @@ import {
 	type WorldState,
 } from "../src/world-state";
 import { countDown, incident } from "./helpers/shipment-incident";
+import { offerAid } from "./helpers/offer-aid";
 
 const galaxy = generateGalaxy(47, 0);
 const rosterOf = (system: number) =>
@@ -142,7 +143,7 @@ const offer = (
 	world: WorldState,
 	ship: { pos: Vec3; vel: Vec3 } = near(world, failure.system),
 ): { world: WorldState; answer: AidAnswer } =>
-	offerIncidentAid(
+	offerAid(
 		world,
 		systemAt(failure.system, world.gameTime),
 		ship,
@@ -434,7 +435,7 @@ describe("aid", () => {
 			expect(refused.answer).toBe("out-of-reach");
 			expect(refused.world).toBe(adrift);
 		}
-		const bare = offerIncidentAid(
+		const bare = offerAid(
 			adrift,
 			systemAt(failure.system, adrift.gameTime),
 			hull,
@@ -455,7 +456,7 @@ describe("aid", () => {
 		const awayKm = length(sub(pose.pos, ship.pos));
 		const kms = length(sub(pose.vel, ship.vel));
 		const answer = (scoopRadiusKm: number, scoopSpeedKms: number, at = ship) =>
-			offerIncidentAid(
+			offerAid(
 				adrift,
 				systemAt(failure.system, adrift.gameTime),
 				at,
@@ -500,7 +501,7 @@ describe("aid", () => {
 	test("a wreck cannot be helped", () => {
 		const { world, row, system } = caseOf("accident");
 		const lost = identified(advanceTo(world, row.binding.lossAtS + 1), system);
-		const refused = offerIncidentAid(
+		const refused = offerAid(
 			lost,
 			systemAt(system, lost.gameTime),
 			near(lost, system),
@@ -555,7 +556,7 @@ describe("aid", () => {
 		const { binding } = row;
 		const at = binding.lossAtS + 30;
 		const seen = identified(advanceTo(world, at), system);
-		const { world: helped } = offerIncidentAid(
+		const { world: helped } = offerAid(
 			seen,
 			systemAt(system, at),
 			near(seen, system),

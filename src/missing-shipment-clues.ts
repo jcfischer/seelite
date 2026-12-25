@@ -131,7 +131,7 @@ function recordHeardReport(
 		system: number;
 		channel: "report" | "relay";
 		station?: string;
-		carriers?: readonly { key: CarrierKey; callsign: string }[];
+		carriers?: readonly { key: CarrierKey; name: string }[];
 	},
 	at: number,
 ): WorldState {
@@ -148,7 +148,7 @@ function recordHeardReport(
 	if (carriers) {
 		const carrier = carriers.find((c) => c.key !== row.binding.key);
 		if (!carrier) return world;
-		source = `${report}, relayed by ${carrier.callsign}`;
+		source = `${report}, relayed by ${carrier.name}`;
 	}
 	return recordShipmentClue(
 		world,
@@ -183,7 +183,7 @@ export function recordCarrierRelay(
 	heard: {
 		galaxy: number;
 		system: number;
-		carriers: readonly { key: CarrierKey; callsign: string }[];
+		carriers: readonly { key: CarrierKey; name: string }[];
 	},
 	at: number,
 ): WorldState {

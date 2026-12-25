@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import "./missing-shipment-cadence.test";
 import { flyFreighter, freighterManifest } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import {

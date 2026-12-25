@@ -25,6 +25,13 @@ export const SHIPS_KEPT = 16;
 /** How many missed callers are kept, one row for each. */
 export const MISSED_KEPT = 16;
 
+/** How many finished conversations the session keeps (T42). */
+export const TALKS_KEPT = 8;
+/** How many lines of each are kept (T42). */
+export const LINES_KEPT = 60;
+/** What the pilot reads when the radio cannot be used yet (T3). */
+export const RADIO_CLOSED = "Radio is closed until you are in flight.";
+
 const SAY_MAX = 40;
 const LINE_MAX = 90;
 const ASK_ABOUT = "Ask about:";
@@ -235,6 +242,15 @@ export interface Ended {
 	readonly atS: number;
 }
 
+/** The finished conversations with one more, inside the session's limits (T42). */
+export const keepTalk = (
+	past: readonly Ended[],
+	ended: Ended,
+): readonly Ended[] =>
+	[...past, { ...ended, lines: ended.lines.slice(-LINES_KEPT) }].slice(
+		-TALKS_KEPT,
+	);
+
 /** An effect for the game to carry out once. It may answer with `tell`. */
 export interface ChosenEffect {
 	readonly do: ConversationEffect;
@@ -300,6 +316,10 @@ export const shipPartyId = (
 	instanceOrdinal: number,
 	voyageOrdinal: number,
 ): string => `${key}#${instanceOrdinal}/${voyageOrdinal}`;
+
+/** Who a party is across voyages: a ship keeps its name and its place in the list on the next one. */
+export const personOf = (partyId: string): string =>
+	partyId.replace(/(#\d+)\/\d+$/, "$1");
 
 /** How a speaker is introduced (T18). */
 export const introduction = (party: Party): string =>
@@ -482,8 +502,7 @@ export function hail(
 				`Out of radio range. Close to ${HAIL_RANGE_KM / 1e6} million km.`,
 			),
 		);
-	if (!inFlight)
-		return only(shipAnswer("Radio is closed until you are in flight."));
+	if (!inFlight) return only(shipAnswer(RADIO_CLOSED));
 	const { speaker, refusals } = target;
 	const refusal = target.attacked ? "attacked" : target.busy;
 	if (refusal) {

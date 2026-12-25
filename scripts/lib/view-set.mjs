@@ -194,6 +194,7 @@ export const LEVERS = Object.freeze({
 	647: "a turn in cruise drawn as the attitude vents' plumes, like a turn in normal flight",
 	637: "the firing vents drawn on an NPC hull — the duel's raider — from its own firing table",
 	651: "the cabin drawn in its own pass, so no world geometry enters it",
+	1576: "the Comms page's People view: who can be spoken to, and one conversation",
 });
 
 /**
@@ -325,6 +326,7 @@ export const SHOT_KINDS = Object.freeze([
 	"field-discovery",
 	"asteroid-field",
 	"docking-notice",
+	"comms-people",
 	"vents",
 	"miner-vents",
 	"cruise-turn",
@@ -1331,6 +1333,12 @@ export const VIEWS = Object.freeze([
 		what: "Ten minutes after a kill, head turned to the Communications console: the raider log's destroyed and under-repair lines (#324 part d).",
 		shot: { kind: "duel", headLook: "left", aftermath: "log", view: "cockpit" },
 	},
+	{
+		name: "comms-people",
+		covers: [1576],
+		what: "The Courier's COMM page beside the trade station: the People view, with a docking request made on that page and answered by approach control.",
+		shot: { kind: "comms-people", station: "station-trade", view: "cockpit" },
+	},
 	/**
 	 * #597's two notices. Before the witchspace rows, which jump, and after the
 	 * duel, whose placer resets the flight; this placer marks the world written,
@@ -2234,6 +2242,7 @@ const SHOT_REQUIREMENTS = {
 		((typeof s.station === "string" && s.radii === undefined) ||
 			(s.station === undefined && finite(s.radii) && s.radii > 1)),
 	"deep-sky": () => true,
+	"comms-people": (s) => typeof s.station === "string",
 	// The berth is named for the reason `SHOT_KINDS` gives: an unnamed one is a
 	// different room each run. `at`, `headLook` and `launch` are optional and a
 	// missing one is a docked, forward, cockpit frame.

@@ -27,6 +27,7 @@ import {
 	type RequestOffer,
 	type RequestStation,
 	type RequestsState,
+	sameStation,
 	statusLabel,
 } from "./requests";
 
@@ -144,6 +145,7 @@ export interface RequestsView {
 	 * it says so here rather than the Board guessing from the arc's stage.
 	 */
 	arcOffers?: Readonly<Record<string, string>>;
+	arcIdsWithStep?: readonly string[];
 	shipments?: readonly ShipmentLead[];
 	handoffs?: readonly ShipmentHandoff[];
 }
@@ -421,15 +423,21 @@ export interface ArcThread {
 const stepTitle = (state: RequestsState, offerId: string): string =>
 	state.byId[offerId]?.terms.title ?? offerId;
 
+type LeadLineView = Pick<RequestsView, "now" | "stationName"> &
+	Partial<Pick<RequestsView, "docked">>;
+
 const leadLine = (
 	arc: LiveArc,
-	now: number,
-	stationName?: (ref: JobStationRef) => string | null,
+	{ now, stationName, docked = null }: LeadLineView,
+	stepOnBoard?: boolean,
 ): string | null => {
 	if (arc.current.kind !== "lead") return null;
-	const name =
-		arc.current.requesterName ?? stationName?.(arc.current.requester);
-	return `Lead from ${arc.current.source}, ${Math.max(0, Math.floor(now - arc.current.observedAt))}s old. Dock at ${name ?? "the station it names"}.`;
+	const { requester, requesterName, source, observedAt } = arc.current;
+	const nothingHere = stepOnBoard === false && sameStation(docked, requester);
+	const advice = nothingHere
+		? "Nothing here for this pursuit right now."
+		: `Dock at ${requesterName ?? stationName?.(requester) ?? "the station it names"}.`;
+	return `Lead from ${source}, ${Math.max(0, Math.floor(now - observedAt))}s old. ${advice}`;
 };
 
 const PAUSED =
@@ -439,13 +447,15 @@ const statusOrder = (thread: ArcThread): number =>
 	thread.status === "open" ? 0 : 1;
 
 export function arcThreads(
-	view: Pick<RequestsView, "state" | "now" | "stationName">,
+	view: Pick<RequestsView, "state"> &
+		LeadLineView &
+		Partial<Pick<RequestsView, "arcIdsWithStep">>,
 ): ArcThread[] {
 	const out: ArcThread[] = [];
 	for (const [id, arc] of Object.entries(view.state.arcsById)) {
 		if (!isLiveArc(arc)) continue;
 		const finished = arc.finishedStepOfferIds;
-		const lead = leadLine(arc, view.now, view.stationName);
+		const lead = leadLine(arc, view, view.arcIdsWithStep?.includes(id));
 		const step = arc.current.kind === "step" ? arc.current.offerId : null;
 		out.push({
 			id,
@@ -539,7 +549,7 @@ export function trackedSubject(
 	return {
 		kind: "pursuit",
 		question: arc.question,
-		line: leadLine(arc, view.now, view.stationName) ?? PAUSED,
+		line: leadLine(arc, view) ?? PAUSED,
 	};
 }
 

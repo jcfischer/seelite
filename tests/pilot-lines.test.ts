@@ -5,6 +5,7 @@ import {
 	AID_ANSWERS,
 	callingLine,
 	HULL_TRADES,
+	missedCallLine,
 	OFFER_AID,
 	PILOT_VOICES,
 	REQUEST_DOCKING,
@@ -123,6 +124,7 @@ test("Request docking is a sound row, first at a station", () => {
 
 test("a waiting call is one line with the caller's name", () => {
 	expect(callingLine({ name: "ARAN" })).toBe("ARAN is calling");
+	expect(missedCallLine("ARAN")).toBe("Missed call from ARAN");
 });
 
 test("the offer of help is one row, for a disabled ship, and its answers are these", () => {

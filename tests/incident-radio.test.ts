@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CommsControl, type CommsHost } from "../src/comms-control";
 import { carrierName } from "../src/carrier-name";
-import { offerIncidentAid } from "../src/incident-aid";
 import { drawIncidentCause } from "../src/incident-cause";
 import { deliveryDueS } from "../src/incident-time";
 import { stoppedFreighter, stoppedFreighterFacts } from "../src/incident-radio";
@@ -18,6 +17,8 @@ import { v3 } from "../src/vec3";
 import { advanceTo, type WorldState } from "../src/world-state";
 import { laterCase } from "./helpers/later-case";
 import { incident } from "./helpers/shipment-incident";
+import { liveGame } from "./lib/game-methods";
+import { offerAid } from "./helpers/offer-aid";
 
 const SYSTEM = 18;
 const { record, binding, armed, lost, found } = laterCase(SYSTEM);
@@ -72,6 +73,43 @@ test("the contact wears the name its crew gives, and only once it is found", () 
 	).toBeUndefined();
 });
 
+test("the Comms page lists the disabled ship once, at its distance, and no wreck", async () => {
+	const listed = async (world: WorldState, where = record) => {
+		const system = makeSystem(where, world.gameTime);
+		const hull = missingShipmentWreck(world, system, world.gameTime)!;
+		const { pos, vel } = hull.pose;
+		const game = await liveGame("peopleNear", {
+			world: {
+				system,
+				ship: { pos: v3(pos.x + 3, pos.y, pos.z), vel },
+				gameTime: world.gameTime,
+			},
+			commerceWorld: world,
+			trafficContacts: new Map(),
+			raiderContact: { id: "raider" },
+			raiderListed: false,
+			tenderContact: { id: "tender" },
+			tenderListed: false,
+			trafficActorByKey: () => null,
+			bodyFor: (id: string) =>
+				id === hull.key ? { ...hull.pose, id, name: "", kind: "wreck" } : null,
+		});
+		return game.peopleNear();
+	};
+	const { party } = crewOf(found)!.speaker;
+	const people = await listed(found);
+	expect(people.map((p: { party: unknown }) => p.party)).toEqual([party]);
+	expect(people[0].distanceKm).toBeCloseTo(3, 6);
+	expect(await listed(lost)).toEqual([]);
+	const accident = laterCase(24);
+	expect(await listed(accident.found, accident.record)).toEqual([]);
+	const raided = advanceTo(guided.reserved, guided.binding.lossAtS + 1);
+	const system = makeSystem(guided.record, raided.gameTime);
+	const { pos } = missingShipmentWreck(raided, system, raided.gameTime)!.pose;
+	const seen = identifyShipmentWreck(raided, system, pos, [], raided.gameTime);
+	expect(await listed(seen, guided.record)).toEqual([]);
+});
+
 describe("the crew", () => {
 	test("answers only once the pilot has found the ship", () => {
 		expect(crewOf(lost)).toBeNull();
@@ -111,6 +149,7 @@ describe("offering help on the radio", () => {
 		missileIncoming: () => false,
 		who: () => ({ distanceKm: 0.06, onScanner: true, firedOn: false }),
 		targetId: () => crewOf(world)?.contactId ?? null,
+		reach: () => null,
 		target: () => {
 			const crew = crewOf(world);
 			return (
@@ -133,7 +172,7 @@ describe("offering help on the radio", () => {
 			),
 		requestDocking: () => "",
 		offerAid: () => {
-			const offered = offerIncidentAid(
+			const offered = offerAid(
 				world,
 				systemAt(world),
 				ship,
@@ -203,7 +242,7 @@ describe("offering help on the radio", () => {
 	});
 
 	test("the crew's words follow the repair", () => {
-		const { world: helped } = offerIncidentAid(
+		const { world: helped } = offerAid(
 			found,
 			systemAt(found),
 			beside(found),

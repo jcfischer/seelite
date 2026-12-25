@@ -474,6 +474,7 @@ const log = await page.evaluate(() => {
 	const g = window.__seelite;
 	g.setHeadLook("left");
 	g.leftTab = "Communications";
+	g.commsPage.press("view", "Events");
 	g.updateCockpit();
 	return document.querySelector("[data-live-raider-log]")?.textContent ?? "";
 });

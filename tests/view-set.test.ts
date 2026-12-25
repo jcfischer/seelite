@@ -269,7 +269,7 @@ describe("the view set itself", () => {
 	});
 
 	test("declares its views with unique kebab-case names", () => {
-		expect(VIEWS.length).toBe(125);
+		expect(VIEWS.length).toBe(126);
 		const names = VIEWS.map((v) => v.name);
 		expect(new Set(names).size).toBe(names.length);
 		for (const name of names) expect(name).toMatch(/^[a-z]+(-[a-z]+)*$/);

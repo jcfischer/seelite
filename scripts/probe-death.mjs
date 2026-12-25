@@ -565,6 +565,7 @@ const wokeTo = (p) =>
 		const message = document.querySelector("[data-live-station-message]");
 		const text = message?.textContent ?? null;
 		g.leftTab = "Communications";
+		g.commsPage.press("view", "Events");
 		g.updateCockpit();
 		const log = document.querySelector("[data-live-raider-log]")?.textContent;
 		return {

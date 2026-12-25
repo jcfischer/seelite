@@ -54,7 +54,7 @@ export const CHARGE_READ_S = 1.2;
 /** One charge for sustained fire, as the glass and the log both need it. */
 export interface ChargeEvent {
 	/** The carrier the fire was held on: who the act was done to. */
-	callsign: string;
+	name: string;
 }
 
 /** The notice on the glass: its words, and what is left of its time. */
@@ -69,7 +69,7 @@ export interface ChargeNotice {
  * (`distress.ts`), and this is what the pilot has been booked for.
  */
 export const chargeNotice = (event: ChargeEvent): string =>
-	`CHARGED  SUSTAINED FIRE ON ${event.callsign.toUpperCase()}`;
+	`CHARGED  SUSTAINED FIRE ON ${event.name.toUpperCase()}`;
 
 /**
  * The same charge on the Communications log, in the log's own sentence shape
@@ -80,7 +80,7 @@ export const chargeNotice = (event: ChargeEvent): string =>
  * because a record that says something else is a second claim.
  */
 export const chargeLogText = (event: ChargeEvent): string =>
-	`${event.callsign} — sustained fire, charged as an offence`;
+	`${event.name} — sustained fire, charged as an offence`;
 
 /**
  * The same event in the exit line's voice, for `#hud` and anything reading it.
@@ -92,8 +92,8 @@ export const chargeLogText = (event: ChargeEvent): string =>
  */
 export const chargeExit = (event: ChargeEvent, charged: boolean): string =>
 	charged
-		? `${event.callsign} — sustained fire on a citizen, and that is an offence`
-		: `${event.callsign} — sustained fire`;
+		? `${event.name} — sustained fire on a citizen, and that is an offence`
+		: `${event.name} — sustained fire`;
 
 /**
  * The notice after one charge, given whatever is still standing.

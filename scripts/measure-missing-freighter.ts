@@ -1,7 +1,6 @@
 import { type FreighterLeg, flyFreighter } from "../src/freighter-voyages";
 
 import { type Galaxy, generateGalaxy } from "../src/galaxy";
-import { offerIncidentAid } from "../src/incident-aid";
 import {
 	causeOf,
 	type IncidentCause,
@@ -37,6 +36,7 @@ import {
 	shortageDueAtS,
 	type WorldState,
 } from "../src/world-state";
+import { offerAid } from "../tests/helpers/offer-aid";
 
 export type { FreighterLeg } from "../src/freighter-voyages";
 export { flyFreighter, freighterManifest } from "../src/freighter-voyages";
@@ -331,20 +331,14 @@ export function measureIncidentCauses(
 			[],
 			early.gameTime,
 		);
-		const offered = offerIncidentAid(
-			met,
-			system,
-			ship,
-			STOCK_SCOOP,
-			early.gameTime,
-		);
+		const offered = offerAid(met, system, ship, STOCK_SCOOP, early.gameTime);
 		const dueAtS = deliveryDueS(rowAt(offered.world))!;
 		const arrived = advanceTo(offered.world, dueAtS + 1);
 		found.set(cause, {
 			...example,
 			aided: {
 				answer: offered.answer,
-				repeat: offerIncidentAid(
+				repeat: offerAid(
 					offered.world,
 					system,
 					ship,

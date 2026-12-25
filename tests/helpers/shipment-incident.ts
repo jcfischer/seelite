@@ -40,9 +40,7 @@ export function countDown(world: WorldState): WorldState {
 	return current;
 }
 
-export const carriers = [
-	{ key: carrierKey(2, "traffic-99"), callsign: "AD-77" },
-];
+export const carriers = [{ key: carrierKey(2, "traffic-99"), name: "AD-77" }];
 
 export const incidentIdOf = (world: WorldState, galaxy = 0): string => {
 	const row = world.galaxies[galaxy].missingShipments[0];

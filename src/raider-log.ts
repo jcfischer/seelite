@@ -29,8 +29,8 @@
  * saved one would be a fact the world has to stay consistent about forever.
  *
  * It is merged *here* rather than drawn beside the log because it is the same
- * kind of thing on the same rail, in the same order, printed by
- * `formatRaiderLogLine` like the rest — and because a reader of this file should
+ * kind of thing in the same view, in the same order, printed like the rest —
+ * and because a reader of this file should
  * meet the exception rather than infer it from a log that quietly started
  * carrying lines no derivation produced.
  */
@@ -110,10 +110,9 @@ export function raiderLog(
 	return newestFirst(lines);
 }
 
-/** A log line as the console prints it: the game clock as `mm:ss`, then the
- *  text. Minutes are not wrapped at the hour. */
-export function formatRaiderLogLine(line: LogEntry): string {
-	const m = Math.floor(line.at / 60);
-	const s = Math.floor(line.at % 60);
-	return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}  ${line.text}`;
+/** The game clock as the console prints it, `mm:ss`. Minutes are not wrapped at the hour. */
+export function clockLabel(at: number): string {
+	const m = Math.floor(at / 60);
+	const s = Math.floor(at % 60);
+	return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }

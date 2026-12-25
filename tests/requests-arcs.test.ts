@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { arcAfterReport, arcsOnDock, leadsAt } from "../src/arc-play";
+import {
+	arcAfterReport,
+	arcsOnDock,
+	leadsAt,
+	messageText,
+} from "../src/arc-play";
 import type { JournalArc } from "../src/arc-journal";
 import type { ArcWorld } from "../src/arcs";
 import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
@@ -202,6 +207,33 @@ const foundDocked = () => {
 	}
 	throw new Error("no seed bound a step on docking");
 };
+
+test("a docking's message keeps an announcement only while its own pursuit has that step on the Board", () => {
+	const step = (arcId: string, id: string) => ({
+		arcId,
+		offer: { id } as JobOffer,
+	});
+	const message = [
+		{ text: "A is here.", step: { arcId: "a", offerId: "supply" } },
+		{ text: "B went cold." },
+		{ text: "C is here.", step: { arcId: "c", offerId: "bounty" } },
+	];
+	const A = step("a", "supply");
+	const C = step("c", "bounty");
+	expect(messageText(message)).toBe("A is here. B went cold. C is here.");
+	expect(messageText(message, [C, A])).toBe(
+		"A is here. B went cold. C is here.",
+	);
+	expect(messageText(message, [C])).toBe("B went cold. C is here.");
+	expect(messageText(message, [step("a", "courier"), C])).toBe(
+		"B went cold. C is here.",
+	);
+	expect(messageText(message, [step("c", "supply"), C])).toBe(
+		"B went cold. C is here.",
+	);
+	expect(messageText(message, [])).toBe("B went cold.");
+	expect(messageText("Paid 90 Cr.", [])).toBe("Paid 90 Cr.");
+});
 
 describe("arcs in play", () => {
 	test("a lead does not mistake the job named undefined for its current step", () => {
@@ -492,7 +524,7 @@ describe("arcs in play", () => {
 			expect(replacement.current.requester.carrierKey).not.toBe(at);
 			expect(replacement.current.source).toBe(b.siteOf(at).station.name);
 			expect(replacement.current.observedAt).toBe(1000);
-			expect(moved.message).toBe(
+			expect(messageText(moved.message!)).toBe(
 				`Nothing here fits "${arc.question}" any more. Lead from ${b.siteOf(at).station.name}: ${replacement.current.requesterName} may have the next step. Dock there to see it.`,
 			);
 			const invalid = {
@@ -614,7 +646,7 @@ describe("arcs in play", () => {
 		const { b, offer, at, docked, step } = foundDocked();
 		const arc = docked.state.arcsById[offer.id];
 		if (arc.status !== "open" || arc.current.kind !== "lead") throw new Error();
-		expect(docked.message).toBe(
+		expect(messageText(docked.message!)).toBe(
 			`${step.offer.title} is on this station's Board for "${arc.question}".`,
 		);
 		const rows: (JournalArc | undefined)[] = [
@@ -745,7 +777,7 @@ describe("arcs in play", () => {
 				},
 			},
 			offers: [],
-			message: `The trail for "${arc.question}" went cold.`,
+			message: [{ text: `The trail for "${arc.question}" went cold.` }],
 		});
 	});
 
@@ -873,7 +905,7 @@ describe("arcs in play", () => {
 			},
 		};
 		const result = arcsOnDock(multiple, coldWorld, b.siteOf(at), 1000);
-		expect(result.message).toBe(
+		expect(messageText(result.message!)).toBe(
 			`The trail for "${arc.question}" went cold. The trail for "Another trail?" went cold.`,
 		);
 	});
@@ -954,9 +986,11 @@ describe("arcs in play", () => {
 		}
 		const step = docked.offers[0];
 		expect(step.arcId).toBe(offer.id);
-		expect(docked.message).toBe(
-			`${step.offer.title} is on this station's Board for "${arc.question}".`,
-		);
+		const announcement = {
+			text: `${step.offer.title} is on this station's Board for "${arc.question}".`,
+			step: { arcId: offer.id, offerId: step.offer.id },
+		};
+		expect(docked.message).toEqual([announcement]);
 		const taken = act(b, docked.state)(
 			[step.offer],
 			"accept",

@@ -165,6 +165,29 @@ export const RADIO_WORDS = {
 	hail: "hail",
 } as const;
 
+/** The words of the Comms page itself, which nobody says (T41 to T44). */
+export const PAGE_WORDS = {
+	people: "People",
+	events: "Events",
+	calling: "Calling you",
+	range: "In range",
+	missed: "Missed",
+	met: "You have met",
+	hail: "Hail",
+	next: "Next line",
+	missedCall: "missed call",
+	target: "target",
+	you: "You",
+	survivorOf: "Survivor of the",
+	nobody: "Nobody is in range.",
+	noEvents: "No signals",
+	noRadio: "This cabin has no screen for calls.",
+} as const;
+
+/** A missed call as the Events view records it (T44). */
+export const missedCallLine = (name: string): string =>
+	`Missed call from ${name}`;
+
 /** A caller in one line, on the screen's hold bar, in its header and where the screen cannot be seen. */
 export const callingLine = ({ name }: { readonly name: string }): string =>
 	`${name} ${RADIO_WORDS.calling}`;

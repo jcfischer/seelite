@@ -1,5 +1,4 @@
 import { generateGalaxy } from "../../src/galaxy";
-import { offerIncidentAid } from "../../src/incident-aid";
 import { buildHaulerPlans } from "../../src/inter-system-traffic";
 import {
 	identifyShipmentWreck,
@@ -14,6 +13,7 @@ import {
 	reserveMissingShipment,
 	type WorldState,
 } from "../../src/world-state";
+import { offerAid } from "./offer-aid";
 
 /** A later case of seed 47 in a system of the first galaxy, found by the pilot
  *  20 s after the loss. System 18 has a failure and system 24 an accident. */
@@ -48,6 +48,6 @@ export function laterCase(system: 18 | 24) {
 		lost,
 		found,
 		rowOf,
-		aided: () => offerIncidentAid(found, place, ship, STOCK_SCOOP, at).world,
+		aided: () => offerAid(found, place, ship, STOCK_SCOOP, at).world,
 	};
 }

@@ -1,13 +1,15 @@
 import { carrierActor } from "./incident-adrift";
 import { HULL_SPECS } from "./hull";
+import type { CarrierKey } from "./carrier-key";
 import { deliveryDueS } from "./incident-time";
-import { findShipment, withShipment } from "./missing-shipment-rows";
+import { findShipment } from "./missing-shipment-rows";
+import type { MissingShipmentRow } from "./missing-shipment-state";
 import { missingShipmentWreck } from "./missing-shipment-wreck";
 import type { ScoopGear } from "./raider-wreck";
 import type { System } from "./sim";
 import { nextTrafficDepartureAtS } from "./station-traffic";
 import { length, sub, type Vec3 } from "./vec3";
-import { applyTransition, type WorldState } from "./world-state";
+import type { TransitionEvent, WorldState } from "./world-state";
 
 /** `nobody` means that no disabled freighter is here to help. */
 export type AidAnswer = "accepted" | "under-way" | "out-of-reach" | "nobody";
@@ -36,7 +38,10 @@ export function disabledFreighter(
 	world: WorldState,
 	system: System,
 	at: number,
-) {
+): {
+	hull: NonNullable<ReturnType<typeof missingShipmentWreck>>;
+	row: MissingShipmentRow;
+} | null {
 	const hull = missingShipmentWreck(world, system, at);
 	if (!hull?.identified) return null;
 	const { galaxy } = system.record;
@@ -60,28 +65,34 @@ export function aidAnswer(
 		: "out-of-reach";
 }
 
+/** What accepted help writes: the incident's row, and its carrier's repair. */
+export interface AidPlan {
+	readonly row: MissingShipmentRow;
+	readonly key: CarrierKey;
+	readonly repair: TransitionEvent;
+}
+
 /**
- * Offers help to the disabled freighter here. When it is accepted, the repair
- * replaces the ride home: the ship arrives late, and flies its route again from the
- * first departure after it could be home.
+ * What help to the disabled freighter here changes, or null when it is not
+ * accepted. The repair replaces the ride home: the ship arrives late, and flies
+ * its route again from the first departure after it could be home.
  */
-export function offerIncidentAid(
+export function planIncidentAid(
 	world: WorldState,
 	system: System,
 	ship: Helper,
 	gear: ScoopGear,
 	at: number,
-): { world: WorldState; answer: AidAnswer } {
+): { answer: AidAnswer; plan: AidPlan | null } {
 	const answer = aidAnswer(world, system, ship, gear, at);
-	if (answer !== "accepted") return { world, answer };
-	const { galaxy } = system.record;
-	const { row } = disabledFreighter(world, system, at)!;
-	const helped = {
-		...row,
+	if (answer !== "accepted") return { answer, plan: null };
+	const found = disabledFreighter(world, system, at)!.row;
+	const row = {
+		...found,
 		timeline: { intervention: "aid" as const, aidAtS: at },
 	};
 	const { key, arrivalAtS, completedAtS } = row.binding;
-	const repaired = applyTransition(world, galaxy, key, {
+	const repair: TransitionEvent = {
 		kind: "recovery-change",
 		occurredAt: at,
 		cause: {
@@ -91,8 +102,8 @@ export function offerIncidentAid(
 		},
 		completesAt: nextTrafficDepartureAtS(
 			carrierActor(world.seed, row.binding).schedule,
-			deliveryDueS(helped)! + completedAtS - arrivalAtS,
+			deliveryDueS(row)! + completedAtS - arrivalAtS,
 		),
-	});
-	return { world: withShipment(repaired, galaxy, helped), answer };
+	};
+	return { answer, plan: { row, key, repair } };
 }

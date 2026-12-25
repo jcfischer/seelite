@@ -8,7 +8,7 @@ The first lost freighter a pilot hears of in a galaxy stays the guided pirate ca
 
 - `src/incident-cause.ts` owns the weights and the draw. The draw is seeded from the world seed, the system seed, the carrier, its instance and the voyage, in domain `SHIPMENT_CAUSE` (53), which nothing else reads.
 - `src/incident-time.ts` owns the clock: when a repaired ship moves (`underWayAtS`), when it arrives (`deliveryDueS`) and when it leaves for good (`adriftEndS`).
-- `src/incident-aid.ts` is the only writer of help. It uses the existing `recovery-change` transition.
+- `src/incident-aid.ts` plans what help changes, with the existing `recovery-change` transition, and the `incident-aid` hold event in `src/holdings.ts` is the only writer of it.
 - `src/incident-adrift.ts` poses the disabled and the repaired ship. `src/hull-traces.ts` marks the two kinds of wreck.
 - A saved row gains an optional `cause`, and its timeline an optional `aidAtS` and two more outcomes, `recovered` and `towed`. A row without a cause is a pirate attack, as every existing row is. There is no migration.
 
@@ -49,13 +49,13 @@ In each row the loss read 20 s after it happened, read only after its end, and r
 
 - `bun test --timeout=60000 tests/incident-causes.test.ts`: 54 passed. It drives the production interfaces: the later draw and a guided control, the three outcomes, help accepted, refused and repeated, a save between the offer and the arrival, small steps against one long step, and malformed saved rows refused one by one.
 - Every test file that names a changed area, on the head merged with `origin/main`: 7,035 passed, none failed.
-- `MUTATION_CONCURRENCY=6 npm run test:mutation:changed`: 25 production files. Two files kept survivors, `src/missing-shipment-state.ts` one and `src/world-state.ts` six. The one was a test with an invalid claim, corrected and then shown red by the same change made by hand. The six were guards that a delivery cannot reach, and they are gone. The final figures are the `mutation-changed` jobs in CI.
-- `npm run probe:one -- incident-causes`: 11 of 11 checks on ANGLE Metal, Apple M5 Pro. The new probe meets all three hulls in the running game (seed 47, system 4), hails the wreck and the disabled ship, offers help by key, and follows the repaired ship to its dated delivery. It moves the clock and the ship; it does not fly there.
+- `MUTATION_CONCURRENCY=6 npm run test:mutation:changed`: 25 production files. Two files kept survivors, `src/missing-shipment-state.ts` one and `src/world-state.ts` six. The one was a test with an invalid claim, corrected and then shown red by the same change made by hand. The six were guards that a delivery cannot reach, and they are gone. The final figures are the `mutation-changed` jobs in CI. One of those jobs later ran out of time, because the incident tests searched systems whose cause they already had. They now name three systems, and the same job takes 14 minutes here, with 222 mutants and no survivor.
+- `npm run probe:one -- incident-causes`: 15 of 15 checks on ANGLE Metal, Apple M5 Pro. The new probe meets all three hulls in the running game (seed 47, system 4), hails the wreck and the disabled ship, offers help from the Comms page, and follows the repaired ship to its dated delivery. It moves the clock and the ship; it does not fly there.
 - The repaired ship's course was swept over 16 failures of seeds 42 and 47 in 600 steps each. The first course dipped to 3.1 km from one station. It now turns about the station and never comes nearer than its corridor opens, and a test holds that case.
 
-Pictures of the shot holes, the crushed corner, the disabled ship, the offer and the repaired ship were taken from the running game by the same probe (`CAUSES_SHOTS=<directory>`). They are not committed. The crushed corner was redrawn after the principal's first look. Its streaks were scrape paint, on panels that were moved in the shader with their old normals and too few vertices to bend. `src/hull-crush.ts` now splits the panels, crushes and folds them, and turns the normals with them. In the headless test, three quarters of the normals are within 0.07 rad of their folded faces, against 0.40 rad when the normals stay behind. The shot holes, the redrawn corner and all the words are approved. The brighter disabled ship still waits for a yes.
+Pictures of the shot holes, the crushed corner, the disabled ship, the offer and the repaired ship were taken from the running game by the same probe (`CAUSES_SHOTS=<directory>`). They are not committed. The crushed corner was redrawn after the principal's first look. Its streaks were scrape paint, on panels that were moved in the shader with their old normals and too few vertices to bend. `src/hull-crush.ts` now splits the panels, crushes and folds them, and turns the normals with them. In the headless test, three quarters of the normals are within 0.07 rad of their folded faces, against 0.40 rad when the normals stay behind. The shot holes, the redrawn corner, the brighter disabled ship, the repaired ship and all the words are approved.
 
-A disabled ship keeps half of its paint, where a wreck keeps 28%. A repaired ship is the live ship again, with all its paint and its lamps on. Once it is found, the target label and the target panel show the ship's own name, from the same source as the call.
+A disabled ship keeps half of its paint, where a wreck keeps 28%. A repaired ship is the live ship again, with all its paint and its lamps on. Once it is found, the target label and the target panel show the ship's own name, from the same source as the call. The Comms page lists that ship under "In range", once and at its distance. It does not list the two kinds of wreck.
 
 ## Longest frame when a loss happens
 
@@ -69,4 +69,4 @@ Median of the longest frame in ms (largest in brackets), three fresh pages each,
 | Accident | none | 598 (749) | 189 (206) | 1.2 s |
 | Failure | none | 188 (193) | 195 (207) | none needed |
 
-Main has one cause, the guided pirate case. Putting the marks on costs one more frame of 43 to 67 ms.
+Main has one cause, the guided pirate case. Putting the marks on costs one more frame of 43 to 67 ms. Not measured: a real jump into a system that already holds a loss, the production build, and any other machine.

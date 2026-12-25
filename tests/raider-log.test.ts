@@ -3,7 +3,7 @@
  * repair, back in service, derived from world state.
  */
 import { describe, expect, test } from "bun:test";
-import { formatRaiderLogLine, raiderLog } from "../src/raider-log";
+import { clockLabel, raiderLog } from "../src/raider-log";
 import { raiderSlots } from "../src/raider-slots";
 import {
 	RAIDER_REPAIR_S,
@@ -35,15 +35,14 @@ const killed = (): WorldState =>
 const texts = (w: WorldState, t: number) =>
 	raiderLog(w.galaxies[0], SYSTEM, GOV, t).map((l) => l.text);
 
-describe("a printed log line", () => {
-	test("is the game clock as mm:ss, two spaces, then the text", () => {
-		const line = { at: 612.9, key: SLOT.key, text: "Raider 02 under repair" };
-		expect(formatRaiderLogLine(line)).toBe("10:12  Raider 02 under repair");
+describe("a printed time", () => {
+	test("is the game clock as mm:ss", () => {
+		expect(clockLabel(612.9)).toBe("10:12");
+		expect(clockLabel(65)).toBe("01:05");
 	});
 
 	test("does not wrap the minutes at the hour", () => {
-		const line = { at: 3725, key: SLOT.key, text: "x" };
-		expect(formatRaiderLogLine(line)).toBe("62:05  x");
+		expect(clockLabel(3725)).toBe("62:05");
 	});
 });
 
