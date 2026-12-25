@@ -7,11 +7,9 @@ import {
 	makeModule,
 	stockLoadout,
 } from "../../src/loadout";
-import { RELAY_INTEGRITY } from "../../src/pirate-relay";
 import { buildRelayMesh } from "../../src/relay-mesh";
-import { RELAY_TENDER_HULL_ID } from "../../src/relay-slot";
+import { RelayVisit } from "../../src/relay-visit";
 import { emptyRequests } from "../../src/requests";
-import { fullCondition } from "../../src/ship-condition";
 import { makeWorld } from "../../src/sim";
 import { newCommander } from "../../src/station-commerce";
 import { normalizeOr, sub, type Vec3, v3 } from "../../src/vec3";
@@ -34,17 +32,6 @@ export const withScanner = (loadout: Loadout): Loadout => {
 	if (!slot) throw new Error("the courier has no slot for a scanner");
 	return { ...loadout, [slot.key]: scanner };
 };
-
-const relayState = () => ({
-	relayPlanCache: null,
-	relayPlanSystem: -1,
-	relayHull: RELAY_INTEGRITY,
-	relayHullInstance: 0,
-	defenderWatches: {},
-	relayView: null,
-	tenderView: null,
-	tenderCondition: fullCondition(RELAY_TENDER_HULL_ID),
-});
 
 const ENTRIES = [
 	"stepRelay",
@@ -100,7 +87,7 @@ export async function relayGame() {
 			"trafficQuaternion",
 			"updateLocalFrameBody",
 		),
-		...relayState(),
+		pirateRelay: new RelayVisit(),
 		world,
 		commerceWorld: newWorld(RELAY_SEED),
 		commander: {

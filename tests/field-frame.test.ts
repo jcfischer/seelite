@@ -18,6 +18,7 @@ import { isDisplayContact } from "../src/display-contact";
 import { fieldContactsAt, nearestFieldPlan } from "../src/field-contact";
 import { PLAYER_BASELINE_HULL } from "../src/hull";
 import { relayFrameHolds } from "../src/pirate-relay";
+import { RelayVisit } from "../src/relay-visit";
 import { RELAY_LOCAL_CARRIER_ID } from "../src/relay-slot";
 import { isRockTargetId } from "../src/rock-target";
 import {
@@ -75,6 +76,8 @@ const METHODS = [
 	"updateLocalFrameBody",
 	"nearestBody",
 	"assistFrameSource",
+	"relayPlace",
+	"currentRelayPlan",
 	"assistFrame",
 	"assistFrameMotion",
 	"frameMotion",
@@ -130,7 +133,7 @@ function subjectAt(galaxy: number, system: number) {
 			throttle: 1,
 			regime: "cruise",
 			detour: null,
-			relayView: null,
+			pirateRelay: new RelayVisit(),
 			frameBody: null,
 			frameField: null,
 			proximityFrameBodyId: null,

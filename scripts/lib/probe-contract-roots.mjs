@@ -293,6 +293,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-bounty.mjs": [
 		"scripts/probe-bounty.mjs",
+		"src/relay-visit.ts",
 		"src/kill-credit.ts",
 		"src/legal.ts",
 		"src/ladder.ts",
@@ -750,10 +751,12 @@ const OWNERS = Object.freeze({
 	],
 	"probe-relay-defender.mjs": [
 		"scripts/probe-relay-defender.mjs",
+		"src/relay-visit.ts",
 		"src/relay-defender.ts",
 	],
 	"probe-relay.mjs": [
 		"scripts/probe-relay.mjs",
+		"src/relay-visit.ts",
 		"src/glass-marks.ts",
 		"src/pirate-relay.ts",
 		"src/relay-mesh.ts",
@@ -838,6 +841,7 @@ const OWNERS = Object.freeze({
 	"probe-station.mjs": ["scripts/probe-station.mjs", "src/station.ts"],
 	"probe-system-sweep.mjs": [
 		"scripts/probe-system-sweep.mjs",
+		"src/relay-visit.ts",
 		"src/freighter-incident.ts",
 		"src/system-sweep.ts",
 		"src/system-sweep-view.ts",

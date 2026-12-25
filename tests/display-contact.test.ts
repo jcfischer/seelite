@@ -420,6 +420,7 @@ function teardownSubject(ejectHold: EjectHold, ejectDown: boolean) {
 			computerFollower: new AttitudeFollower(),
 			flickMeter: { reset() {} },
 			miningRig: { reset() {} },
+			pirateRelay: { arrive() {} },
 			missileCombat: new MissileCombat(),
 			selectableCache: null,
 			targetId: null as string | null,

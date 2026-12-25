@@ -322,9 +322,10 @@ range, destroyed by the pulse laser, and replaced on the game clock.
 A destroyed relay stays drawn and selectable but is no combat target: the
 gun's aim lets go, there is no on-target mark, and the Target panel reads
 `RELAY · DESTROYED`, then `REPAIRING` (#351 Q12).
-`src/relay-slot.ts` owns its persistence ids and its plan, `src/pirate-relay.ts`
-the rest; `docs/prototypes/relay-codex.md` records the prototype's decisions
-and #351's receipt the production ones.
+`src/relay-slot.ts` owns its persistence ids and its plan, `src/relay-visit.ts`
+what one visit reads of it and does to it, `src/pirate-relay.ts` the rest;
+`docs/prototypes/relay-codex.md` records the prototype's decisions and #351's
+receipt the production ones.
 Not to be confused with the **System relay**, which is an information channel.
 The rescue beacon a pilot broadcasts after a death is a distress signal. <!-- glossary-ignore: beacon -->
 _Avoid_: Pirate base, sensor buoy <!-- glossary-ignore: Pirate base, sensor buoy -->
