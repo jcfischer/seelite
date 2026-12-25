@@ -1,8 +1,18 @@
 import { expect, test } from "bun:test";
-import { Box3, Group, type Mesh, Vector3 } from "three";
-import { OUTPOST_FORM, STATION_GEOMETRY } from "../src/station";
-import { projectActivity, StationActivity } from "../src/station-activity";
-import { buildStationForm } from "../src/station-mesh";
+import { Box3, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
+import {
+	formsInPlay,
+	OUTPOST_FORM,
+	STATION_GEOMETRY,
+	STATION_TYPES,
+} from "../src/station";
+import {
+	type ActivityKind,
+	projectActivity,
+	StationActivity,
+} from "../src/station-activity";
+import { activityModel } from "../src/station-crews";
+import { buildStationForm, stationSilhouetteKm } from "../src/station-mesh";
 
 const approach = {
 	type: "outpost" as const,
@@ -202,5 +212,55 @@ test("the capital uses reduced and outline detail on approach and returns to ful
 		work.update(station, { ...approach, type: "trade", distanceKm });
 		const hull = station.getObjectByName("hull-carrier")!;
 		expect(hull.userData.shipVisual.detail).toBe(level);
+	}
+});
+
+test("the rotating form budget and every moving tool fit their projected clearance", () => {
+	const radii = new Map<ActivityKind, number>();
+	for (const type of STATION_TYPES) {
+		for (const form of formsInPlay(type)) {
+			const silhouetteKm = stationSilhouetteKm(type, form);
+			for (let time = 0; time < 610; time += 0.25) {
+				const input = {
+					...approach,
+					type,
+					silhouetteKm,
+					time,
+					seed: 0,
+					parent: { x: -1, y: -2, z: 3 },
+					threat: time >= 600,
+				};
+				for (const m of projectActivity(input)) {
+					radii.set(m.kind, m.reachKm);
+					if (Math.hypot(m.pos.x, m.pos.y) < silhouetteKm + m.reachKm)
+						throw Error(type + form + m.kind);
+				}
+			}
+		}
+	}
+	const vertex = new Vector3();
+	const transform = new Matrix4();
+	for (const [kind, reach] of radii) {
+		const model = activityModel(kind);
+		let maxSquared = 0;
+		for (const t of [0, 1, 3, 5, 7.89, 9.6, 99]) {
+			model.animate(t, 0.5, "high");
+			model.root.updateMatrixWorld(true);
+			model.root.traverseVisible((part) => {
+				if (!(part instanceof Mesh)) return;
+				const position = part.geometry.attributes.position;
+				const count = part instanceof InstancedMesh ? part.count : 1;
+				for (let i = 0; i < count; i++) {
+					transform.identity();
+					if (part instanceof InstancedMesh) part.getMatrixAt(i, transform);
+					transform.premultiply(part.matrixWorld);
+					for (let j = 0; j < position.count; j++) {
+						vertex.fromBufferAttribute(position, j).applyMatrix4(transform);
+						maxSquared = Math.max(maxSquared, vertex.lengthSq());
+					}
+				}
+			});
+		}
+		expect(Math.sqrt(maxSquared), kind).toBeLessThan(reach);
 	}
 });
