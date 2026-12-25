@@ -45,7 +45,7 @@ Of 7,680 repaired freighters (the first and a later case of every system, help a
 
 ## Approval
 
-The principal approved the look of the beacon and of the repaired ship on 2026-12-25. These new words are **pending** the principal's approval:
+The principal approved the look of the beacon and of the repaired ship on 2026-12-25, and these new words on the same day:
 
 | Text | Where |
 | --- | --- |

@@ -87,8 +87,8 @@ function plotStop(
 		b.lossAtS,
 	);
 	const aidAtS = row.timeline!.aidAtS;
-	// Stryker disable next-line ConditionalExpression: a flight plotted without help has no start and is never read
 	const flown =
+		// Stryker disable next-line ConditionalExpression: a flight plotted without help has no start and is never read
 		aidAtS === undefined ? null : resumedFlight(seed, row, resumesAtS(aidAtS));
 	return (at) => {
 		if (!flown || !isCruising(row, at)) {

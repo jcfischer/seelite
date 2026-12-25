@@ -120,11 +120,19 @@ const leadText = async (page) => {
 	await openJournal(page);
 	return page.locator("[data-live-shipment-lead]").innerText();
 };
-const noTarget = (page) =>
+const onlyBeacon = (page) =>
 	page.evaluate(() => {
 		const g = window.__seelite;
 		const id = `${g.commerceWorld.galaxies[0].missingShipments[0].binding.system}:missing-freighter`;
-		return !g.selectable().some((c) => c.id === id) && g.targetId !== id;
+		return (
+			g
+				.selectable()
+				.every(
+					(c) =>
+						c.id !== id ||
+						(c.kind === "beacon" && c.name === "Distress beacon"),
+				) && g.targetId !== id
+		);
 	});
 
 async function buyScanner(page) {
@@ -532,8 +540,8 @@ async function sweepBeacon(page) {
 		sweep,
 	);
 	requireStep(
-		"all remote leads remain provenance without a target",
-		await noTarget(page),
+		"all remote leads list only the beacon and select nothing",
+		await onlyBeacon(page),
 	);
 }
 
@@ -675,8 +683,8 @@ async function run(leaveRecorder) {
 			corridor,
 		);
 		requireStep(
-			"the report grants no wreck contact or target",
-			await noTarget(page),
+			"the report lists no ship, only a beacon at most, and selects nothing",
+			await onlyBeacon(page),
 		);
 		await ordinarySale(page);
 		await hearRelay(page);

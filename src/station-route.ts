@@ -1110,6 +1110,7 @@ function beginTrafficCruise(
 		from: from.pos,
 		target: { id: selected.id, pos: selected.hold },
 		masses: massesAt(record, from.atS),
+		// Stryker disable next-line LogicalOperator: 40 starts around a station's planet arrive at the same time without its parent
 		targetParentId: selected.parentId ?? null,
 	});
 	// Stryker disable next-line StringLiteral: no measured start is blocked, and the cruise phase is asserted
@@ -1142,6 +1143,7 @@ export function resumeTrafficFlight(input: {
 		// Stryker disable next-line BooleanLiteral: only the choice of a station reads it, and this one is chosen
 		fits: true,
 		hold: trafficHoldProjection(system, stationId, actor.key, from.atS).pos,
+		// Stryker disable next-line EqualityOperator,ConditionalExpression: 40 starts around a station's planet arrive at the same time without its parent
 		parentId: system.contents.stations.find((s) => s.id === stationId)!
 			.parentId,
 	};

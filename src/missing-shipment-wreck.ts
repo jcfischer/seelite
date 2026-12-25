@@ -51,7 +51,7 @@ export function missingShipmentWreck(
 		key: lostFreighterId(index),
 		incidentId: memoryIncidentId(row),
 		identified: row.identifiedAtS !== undefined,
-		beacon: row.identifiedAtS === undefined && heardOf(row),
+		beacon: heardOf(row),
 		solidAt: (t: number) => !isCruising(row, t),
 		damage: LEFT_BY[causeOf(row)] as HullDamage,
 		name:
