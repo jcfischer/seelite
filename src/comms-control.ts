@@ -6,6 +6,7 @@ import {
 	choose,
 	createComms,
 	type Ended,
+	HAIL_RANGE_KM,
 	type HailTarget,
 	hail,
 	hangUp,
@@ -13,8 +14,12 @@ import {
 	ignore,
 	isHeld,
 	isSpeaking,
+	keepTalk,
+	LINES_KEPT,
 	type Line,
 	lineReadS,
+	MISSED_KEPT,
+	type MissedCall,
 	nextLine,
 	type Party,
 	type Presence,
@@ -29,7 +34,12 @@ import {
 	topicBook,
 	type World,
 } from "./conversation";
-import { callingLine, RADIO_WORDS, REQUEST_DOCKING } from "./pilot-lines";
+import {
+	callingLine,
+	PAGE_WORDS,
+	RADIO_WORDS,
+	REQUEST_DOCKING,
+} from "./pilot-lines";
 
 /**
  * What the radio reads off the game, and the few things it asks the game to do.
@@ -46,6 +56,7 @@ export interface CommsHost {
 	who(partyId: string): Presence;
 	targetId(): string | null;
 	target(): HailTarget | null;
+	reach(partyId: string): HailTarget | null;
 	facts(party: Party): SpeakerFacts;
 	requestDocking(stationId: string): string;
 	shipSays(text: string): void;
@@ -77,6 +88,18 @@ export interface RadioScreen {
 	readonly rows: readonly ScreenRow[];
 	readonly calling: readonly string[];
 	readonly talk: string;
+}
+
+/** One conversation with a person: when it began, and what was said. */
+export interface TalkPart {
+	readonly atS: number;
+	readonly lines: readonly Line[];
+}
+
+/** One thing the pilot can press for a person on the Comms page. */
+export interface PageRow {
+	readonly id: string;
+	readonly say: string;
 }
 
 interface Passing {
@@ -116,6 +139,8 @@ export class CommsControl {
 	private station: Passing | null = null;
 	private warned = false;
 	private note: ShipNote | null = null;
+	private past: readonly Ended[] = [];
+	private unanswered: readonly MissedCall[] = [];
 
 	constructor(
 		private readonly host: CommsHost,
@@ -134,6 +159,44 @@ export class CommsControl {
 
 	get listOnScreen(): boolean {
 		return this.host.onScreen() && this.rows().length > 0;
+	}
+
+	get missedCalls(): readonly MissedCall[] {
+		return this.unanswered;
+	}
+
+	get power(): "none" | "closed" | "open" {
+		if (!this.host.fitted()) return "none";
+		return this.host.inFlight() ? "open" : "closed";
+	}
+
+	get onHold(): string | null {
+		const { talk } = this.comms;
+		return talk && isHeld(this.comms) ? holdLine(talk.speaker.party) : null;
+	}
+
+	saidWith(partyId: string): readonly TalkPart[] {
+		const { talk } = this.comms;
+		const talks = this.past.filter(({ party }) => party.id === partyId);
+		const now =
+			talk?.speaker.party.id === partyId ? [talk.heard.slice(-LINES_KEPT)] : [];
+		return [...talks.map(({ lines }) => lines), ...now].map((lines) => ({
+			atS: lines[0].atS,
+			lines,
+		}));
+	}
+
+	pageRows(partyId: string): readonly PageRow[] {
+		return this.rowsWith(partyId).map(({ id, say }) => ({ id, say }));
+	}
+
+	pickOnPage(partyId: string, id: string): void {
+		const row = this.rowsWith(partyId).find((each) => each.id === id);
+		if (!row) return;
+		this.marked = null;
+		this.last = null;
+		this.station = null;
+		this.absorb(row.pick());
 	}
 
 	warningSounded(): void {
@@ -316,15 +379,19 @@ export class CommsControl {
 		this.host.shipSays(text);
 	}
 
-	private absorb({ comms, ended, effect }: Turn): void {
+	private absorb({ comms, ended, missed, effect }: Turn): void {
 		this.comms = comms;
+		if (missed.length > 0)
+			this.unanswered = [...this.unanswered, ...missed].slice(-MISSED_KEPT);
 		if (ended) this.close(ended);
 		if (effect?.do.kind !== "request-docking") return;
 		const { id } = effect.party;
 		this.comms = tell(this.comms, id, this.host.requestDocking(id));
 	}
 
-	private close({ party, lines }: Ended): void {
+	private close(ended: Ended): void {
+		const { party, lines } = ended;
+		this.past = keepTalk(this.past, ended);
 		this.last = passing(party, lines.at(-1) as Line);
 	}
 
@@ -353,31 +420,68 @@ export class CommsControl {
 	private rows(): readonly Row[] {
 		const { talk, calls } = this.comms;
 		if (this.station || isHeld(this.comms)) return [];
-		if (talk) {
-			const facts = this.host.facts(talk.speaker.party);
-			return replies(this.comms, facts).map(({ topic, say }) =>
-				topic === null
-					? { id: "end", say, pick: () => hangUp(this.comms) }
-					: {
-							id: `topic:${topic}`,
-							say,
-							pick: () => choose(this.comms, topic, facts),
-						},
-			);
-		}
+		if (talk) return this.talkRows(talk.speaker.party);
 		if (this.last) return [];
-		return calls.slice(0, 1).flatMap(({ speaker: { party } }) => [
+		return calls
+			.slice(0, 1)
+			.flatMap(({ speaker: { party } }) => this.callRows(party.id));
+	}
+
+	private talkRows(party: Party): readonly Row[] {
+		const facts = this.host.facts(party);
+		return replies(this.comms, facts).map(({ topic, say }) =>
+			topic === null
+				? { id: "end", say, pick: () => hangUp(this.comms) }
+				: {
+						id: `topic:${topic}`,
+						say,
+						pick: () => choose(this.comms, topic, facts),
+					},
+		);
+	}
+
+	private callRows(partyId: string): readonly Row[] {
+		return [
 			{
 				id: "answer",
 				say: RADIO_WORDS.answer,
-				pick: () => answer(this.comms, party.id),
+				pick: () => answer(this.comms, partyId),
 			},
 			{
 				id: "ignore",
 				say: RADIO_WORDS.ignore,
-				pick: () => ignore(this.comms, party.id),
+				pick: () => ignore(this.comms, partyId),
 			},
-		]);
+		];
+	}
+
+	private rowsWith(partyId: string): readonly Row[] {
+		const { talk, calls } = this.comms;
+		if (!this.flying() || isHeld(this.comms)) return [];
+		if (talk?.speaker.party.id === partyId)
+			return isSpeaking(this.comms)
+				? [{ id: "next", say: PAGE_WORDS.next, pick: () => this.skip() }]
+				: this.talkRows(talk.speaker.party);
+		if (calls.some((call) => call.speaker.party.id === partyId))
+			return this.callRows(partyId);
+		const target = talk ? null : this.host.reach(partyId);
+		if (!target?.crewed || target.distanceKm > HAIL_RANGE_KM) return [];
+		return [
+			{
+				id: "hail",
+				say: PAGE_WORDS.hail,
+				pick: () => hail(this.comms, target, true),
+			},
+		];
+	}
+
+	private skip(): Turn {
+		return {
+			comms: nextLine(this.comms),
+			ended: null,
+			missed: [],
+			effect: null,
+		};
 	}
 }
 

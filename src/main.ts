@@ -467,6 +467,8 @@ import {
 	VENT_COMMANDS,
 } from "./commands";
 import { CommsControl, shipOfParty } from "./comms-control";
+import { CommsPage, type NearPerson } from "./comms-page";
+import { metPeople } from "./people-met";
 import {
 	noticeLine,
 	type RadioReading,
@@ -932,13 +934,7 @@ import {
 } from "./pointer";
 import type { PostcardPanelHandle } from "./postcard-panel";
 import { punchArm } from "./punch-sound";
-import {
-	formatRaiderLogLine,
-	type LogEntry,
-	newestFirst,
-	type RaiderLogLine,
-	raiderLog,
-} from "./raider-log";
+import { type LogEntry, type RaiderLogLine, raiderLog } from "./raider-log";
 import {
 	type EncounterBearing,
 	RAIDER_HULL_ID,
@@ -5068,6 +5064,10 @@ class Game {
 				this.consolePress(true);
 				this.updateCockpit();
 			},
+			onComms: (kind, id) => {
+				this.commsPage.press(kind, id);
+				this.updateCockpit();
+			},
 			onLeftTab: (tab) => {
 				if (this.courierDeckActive && tab === "Galaxy Map") {
 					this.mfd!.openPage("right", "Galaxy Map");
@@ -7993,6 +7993,7 @@ class Game {
 					this.world.ship.pos,
 				);
 				if (!shown) continue;
+				shown.name = this.drawnName(actor);
 				this.trafficContacts.set(actor.key, shown);
 				this.registerContact(shown);
 				this.leg.selectableCache = null;
@@ -13614,6 +13615,7 @@ class Game {
 		who: (partyId) => this.commsPresence(partyId),
 		targetId: () => this.targetId,
 		target: () => this.hailTarget(this.targetId),
+		reach: (partyId) => this.reachParty(partyId),
 		facts: () => NOTHING_KNOWN,
 		requestDocking: (key) => this.dockingAnswer(key),
 		shipSays: (text) => {
@@ -13623,6 +13625,62 @@ class Game {
 		},
 		tone: () => this.consoleNotify("message"),
 	});
+
+	private readonly commsPage = new CommsPage(this.comms, {
+		near: () => this.peopleNear(),
+		met: () =>
+			metPeople(
+				this.commerceWorld.galaxies[this.world.system.record.galaxy]
+					.missingShipments,
+				({ key, instance }) =>
+					carrierName(this.trafficHomeRecord({ key }).seed, key, instance),
+			),
+		target: () => {
+			const target = this.hailTarget(this.targetId);
+			return target?.crewed ? target.speaker.party.id : null;
+		},
+		events: () => this.commsEvents(),
+	});
+
+	private peopleNear(): NearPerson[] {
+		return [
+			...this.world.system.contents.stations.map(({ id }) => id),
+			...this.trafficContacts.keys(),
+			...(this.raiderListed ? [this.raiderContact.id] : []),
+			...(this.tenderListed ? [this.tenderContact.id] : []),
+		].flatMap((id) => {
+			const at = this.hailTarget(id);
+			return at?.crewed
+				? [{ party: at.speaker.party, distanceKm: at.distanceKm }]
+				: [];
+		});
+	}
+
+	private reachParty(partyId: string): HailTarget | null {
+		const target = this.hailTarget(this.contactOfParty(partyId));
+		return target?.crewed && target.speaker.party.id === partyId
+			? target
+			: null;
+	}
+
+	private commsEvents(): LogEntry[] {
+		const { galaxy, index, government } = this.world.system.record;
+		return [
+			...raiderLog(
+				this.commerceWorld.galaxies[galaxy],
+				index,
+				government,
+				this.world.gameTime,
+			),
+			...this.relayLogLines(),
+			...shipmentRelayLogLines(this.commerceWorld, galaxy, index),
+			...this.hails.map((h) => h.line),
+			...this.charges,
+			...this.rungHintLog,
+			...this.firstDayLog,
+			...(this.wakeLog ? [this.wakeLog] : []),
+		];
+	}
 
 	ringFrom(contactId: string): boolean {
 		const target = this.hailTarget(contactId);
@@ -13745,8 +13803,8 @@ class Game {
 	private commsPresence(partyId: string): Presence {
 		const contactId = this.contactOfParty(partyId);
 		if (contactId === null) return "destroyed";
-		const seen = this.hailTarget(contactId);
-		return seen?.crewed && seen.speaker.party.id === partyId
+		const seen = this.reachParty(partyId);
+		return seen?.crewed
 			? {
 					distanceKm: seen.distanceKm,
 					onScanner: true,
@@ -13814,6 +13872,19 @@ class Game {
 				keys: this.talkControls(),
 				berth: this.berthClearedBy(screen.partyId),
 			}
+		);
+	}
+
+	private berthReading(target: Body | null): string {
+		const berth =
+			target?.kind === "station"
+				? this.heldBerthAt(
+						target.id,
+						this.dockingStates.get(target.id)?.berthId ?? null,
+					)
+				: this.dock.berthId;
+		return (
+			berth ?? (this.dock.phase === "flying" ? "NO BERTH" : this.dock.phase)
 		);
 	}
 
@@ -19440,13 +19511,6 @@ class Game {
 				this.leg.etaCache === null ? "CALC" : duration(this.leg.etaCache);
 			const director =
 				this.mfd!.title === "Target" ? this.directorState() : null;
-			const berth =
-				target?.kind === "station"
-					? this.heldBerthAt(
-							target.id,
-							this.dockingStates.get(target.id)?.berthId ?? null,
-						)
-					: this.dock.berthId;
 			this.mfd!.draw({
 				docked: this.dock.phase === "docked",
 				held: !!this.launchHold,
@@ -19498,9 +19562,7 @@ class Game {
 				distance: target ? range(targetKm) : "",
 				eta: target ? eta : "—",
 				rel: target ? relativeLabel(this.targetRelativeKms(), "") : "",
-				berth:
-					berth ??
-					(this.dock.phase === "flying" ? "NO BERTH" : this.dock.phase),
+				berth: this.berthReading(target),
 				course: cue?.value ?? this.legalStanding(),
 				cargo: "HOLD " + hold.usedT + " / " + hold.capacityT + " t",
 				fuel: "FUEL " + this.commander.fuelLy.toFixed(1) + " LY",
@@ -19575,47 +19637,8 @@ class Game {
 			// been a static word since `live-cockpit.ts` authored it, and #396
 			// made it carry something for the first time.
 			hails: this.hailRailValue(),
-			// #324 part d: the raider lifecycle on the Communications console,
-			// derived from world state, newest first.
-			// Derived only while that console's tab is open (sage #330).
-			raiderLog:
-				this.leftTab === "Communications"
-					? newestFirst<LogEntry>([
-							...raiderLog(
-								this.commerceWorld.galaxies[this.world.system.record.galaxy],
-								this.world.system.record.index,
-								this.world.system.record.government,
-								this.world.gameTime,
-							),
-							// #43: the relay's lifecycle in the same log, same derivation.
-							// An inactive relay is absent, log included — a save from the
-							// prototype can hold rows for one, and they stay unread (#351).
-							// #351: and its tender's arrival and kill beside it.
-							...this.relayLogLines(),
-							...shipmentRelayLogLines(
-								this.commerceWorld,
-								this.world.system.record.galaxy,
-								this.world.system.record.index,
-							),
-							// #396: the struck carrier's hail. Not a derivation, and
-							// the one line here that is not — see `this.hails`.
-							...this.hails.map((h) => h.line),
-							// #457: the charge for sustained fire, in the law's voice. The
-							// second line here that is not a derivation, and its own
-							// store for the reason `this.charges` gives. The log is the
-							// record and never the voice — it is read by turning away
-							// from the glass — so the sentence the pilot was shown at
-							// the frame it landed is still here after it has faded.
-							...this.charges,
-							...this.rungHintLog,
-							// #408: station control's lines to a guided pilot.
-							...this.firstDayLog,
-							// Node #704: what the last death took.
-							...(this.wakeLog ? [this.wakeLog] : []),
-						])
-							.slice(0, 6)
-							.map(formatRaiderLogLine)
-					: [],
+			comms: this.leftTab === "Communications" ? this.commsPage.read() : null,
+			clearance: this.berthReading(target),
 			relay: this.relayCue(),
 			wreck: this.wreckCue(),
 			tuning: this.tuningSummary(),

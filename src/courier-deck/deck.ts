@@ -498,12 +498,6 @@ export class CourierDeck {
 			meter.max = d.capacity;
 			meter.value = d.used;
 		}
-		if (title === "Comms") {
-			const berth = panel.querySelector("[data-live-berth-label]");
-			const standing = panel.querySelector("[data-live-standing-label]");
-			if (berth) berth.textContent = d.berth;
-			if (standing) standing.textContent = d.legal;
-		}
 		if (
 			title === "Controls" &&
 			panel.matches("[data-live-controls-body]") &&

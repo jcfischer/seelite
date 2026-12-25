@@ -112,8 +112,12 @@ export function raiderLog(
 
 /** A log line as the console prints it: the game clock as `mm:ss`, then the
  *  text. Minutes are not wrapped at the hour. */
-export function formatRaiderLogLine(line: LogEntry): string {
-	const m = Math.floor(line.at / 60);
-	const s = Math.floor(line.at % 60);
-	return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}  ${line.text}`;
+export const formatRaiderLogLine = (line: LogEntry): string =>
+	`${clockLabel(line.at)}  ${line.text}`;
+
+/** The game clock as the console prints it. */
+export function clockLabel(at: number): string {
+	const m = Math.floor(at / 60);
+	const s = Math.floor(at % 60);
+	return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
