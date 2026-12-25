@@ -48,10 +48,10 @@ export function compileWhenReady(
 	}
 	const compiledOf = (material: THREE.Material) =>
 		renderer.properties.get(material) as Compiled;
-	const pending = new Map<Program | undefined, THREE.Material>();
+	const pending = new Map<Program, THREE.Material>();
 	for (const material of renderer.compile(object, camera, scene)) {
 		const { currentProgram, programs } = compiledOf(material);
-		pending.set(currentProgram, material);
+		if (currentProgram) pending.set(currentProgram, material);
 		for (const program of programs?.values() ?? [])
 			pending.set(program, material);
 	}
@@ -60,7 +60,6 @@ export function compileWhenReady(
 			const started = performance.now();
 			for (const [program, material] of pending) {
 				if (
-					program === undefined ||
 					compiledOf(material).currentProgram === undefined ||
 					program.usedTimes === 0
 				) {
