@@ -1,3 +1,9 @@
+import {
+	Mesh,
+	type BufferGeometry,
+	type MeshStandardMaterial,
+	LinearFilter,
+} from "three";
 import { expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { stationForms } from "../src/station-form";
@@ -40,4 +46,56 @@ test("a fixed spine carries two independently turning wheels and a separate trad
 	expect(m.root.getObjectByName("windows")?.children.length).toBeGreaterThan(0);
 	expect(stationProxy("trade", "f", 1, 47)?.static.length).toBeGreaterThan(2);
 	m.dispose();
+});
+
+test("each rotating drum has just one skin at its inner and outer radius", () => {
+	const m = buildStationForm("trade", "f", 0x969696, 1, 47);
+	for (const [side, radius] of [
+		["left", 1480],
+		["right", 870],
+	] as const) {
+		const rotor = m.root
+			.getObjectByName("outward-wheel-" + side)!
+			.getObjectByName("rotor")!;
+		for (const r of [radius, radius - 195]) {
+			let faces = 0;
+			rotor.traverse((mesh) => {
+				if (!(mesh instanceof Mesh)) return;
+				const g = mesh.geometry,
+					pos = g.attributes.position;
+				for (let i = 0; i < g.index.count; i += 3) {
+					const indices = [0, 1, 2].map((j) => g.index.getX(i + j));
+					if (
+						indices.every(
+							(j) => Math.abs(Math.hypot(pos.getX(j), pos.getY(j)) - r) < 0.001,
+						) &&
+						indices.some((j) => pos.getZ(j) < 0) &&
+						indices.some((j) => pos.getZ(j) > 0)
+					)
+						faces++;
+				}
+			});
+			expect(faces).toBe(96);
+		}
+	}
+	m.dispose();
+});
+
+test("the city reuses its own filtered plating and the trade wear map", () => {
+	const city = buildStationForm("trade", "f", 0x969696, 1, 47);
+	const skin = (side: string) => {
+		const rotor = city.root
+			.getObjectByName("outward-wheel-" + side)!
+			.getObjectByName("rotor")!;
+		return (rotor.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>)
+			.material;
+	};
+	const hull = skin("left");
+	expect(hull.map!.name).toBe("metropolis-plating");
+	expect(hull.map).toBe(skin("right").map);
+	expect(hull.map!.magFilter).toBe(LinearFilter);
+	expect(hull.map!.image.width).toBe(hull.roughnessMap!.image.width * 2);
+	expect(hull.metalnessMap).toBe(hull.roughnessMap);
+	expect(hull.normalMap).toBeTruthy();
+	city.dispose();
 });

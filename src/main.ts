@@ -275,6 +275,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { taperBloom } from "./bloom";
 /**
  * Static, unlike `frame-attribution` below.
  *
@@ -4816,6 +4817,7 @@ class Game {
 			EXPOSURE.bloom.radius,
 			EXPOSURE.bloom.threshold,
 		);
+		taperBloom(this.bloomPass);
 		this.buildLights();
 		this.buildShip();
 		this.buildCockpit();
@@ -5805,7 +5807,7 @@ class Game {
 					// exp(-4) alone left it above the discard there, which cut the
 					// brightest halos square.
 					float light = exp(-8.0 * rc * rc) * vIntensity
-						+ vHalo * exp(-4.0 * r * r) * smoothstep(1.0, 0.8, r);
+						+ vHalo * exp(-4.0 * r * r) * (1.0 - smoothstep(0.8, 1.0, r));
 					if (light <= 0.004) discard;
 					// Alpha 1 under the material's additive blending: the light is
 					// added to what is behind it and never covers it.

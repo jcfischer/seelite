@@ -1,7 +1,8 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { EMISSIVE_CEILING } from "./light-rig";
-import { hullLoft } from "./loft";
+import { metropolisPlating } from "./metropolis-plating";
+import { hullLoft, scaleUVs } from "./loft";
 import {
 	createGrowthPlan,
 	type GrowthModule,
@@ -27,7 +28,17 @@ class Parts {
 		s: T.Vector3 = v(1, 1, 1),
 		q = new T.Quaternion(),
 	) {
-		const geo = g.clone().applyMatrix4(new T.Matrix4().compose(p, q, s));
+		const geo = g.clone();
+		if (g === box && this.mats[mat].map) {
+			const uv = geo.getAttribute("uv"),
+				normal = geo.getAttribute("normal");
+			for (let i = 0; i < uv.count; i++) {
+				const width = normal.getX(i) ? s.z : s.x;
+				const height = normal.getY(i) ? s.z : s.y;
+				uv.setXY(i, (uv.getX(i) * width) / 200, (uv.getY(i) * height) / 200);
+			}
+		}
+		geo.applyMatrix4(new T.Matrix4().compose(p, q, s));
 
 		for (const name of Object.keys(geo.attributes))
 			if (!["position", "normal", "uv"].includes(name))
@@ -64,9 +75,7 @@ class Parts {
 	}
 	ring(mat: string, r: number, width: number, depth: number, z = 0) {
 		const g = wheelRimGeometry(r - width, r, z, depth);
-		const uv = g.getAttribute("uv");
-		for (let i = 0; i < uv.count; i++)
-			uv.setXY(i, uv.getX(i) / 200, uv.getY(i) / 200);
+		scaleUVs(g, 1 / 200, 1 / 200);
 		this.add(g, mat);
 		g.dispose();
 	}
@@ -103,9 +112,7 @@ function drum(
 		],
 		{ segments: 24, subdivisions: 1 },
 	);
-	const uv = g.getAttribute("uv");
-	for (let i = 0; i < uv.count; i++)
-		uv.setXY(i, uv.getX(i) / 240, uv.getY(i) / 240);
+	scaleUVs(g, 1 / 200, 1 / 200);
 	parts.add(
 		g,
 		mat,
@@ -295,8 +302,10 @@ function wheel(mats: Materials, r: number) {
 
 	p.ring("skin", r, 195, 350);
 	p.ring("dark", r - 60, 45, 353);
-	p.ring("skin", r, 12, 380);
-	p.ring("bronze", r - 186, 9, 380);
+	for (const z of [-180, 180]) {
+		p.ring("skin", r + 2, 14, 20, z);
+		p.ring("bronze", r - 186, 11, 20, z);
+	}
 	for (let i = 0; i < 96; i++) {
 		const a = (i / 96) * Math.PI * 2,
 			ca = Math.cos(a),
@@ -378,6 +387,7 @@ function wheel(mats: Materials, r: number) {
 		],
 		{ segments: 48, subdivisions: 1 },
 	);
+	scaleUVs(cap, 1 / 200, 1 / 200);
 	p.add(cap, "skin");
 	cap.dispose();
 	p.ring("dark", 105, 55, 14, 172);
@@ -394,37 +404,42 @@ function wheel(mats: Materials, r: number) {
 export function buildMetropolis(
 	seed: number,
 	maps: {
-		albedo: T.Texture | null;
+		albedo: T.DataTexture;
 		wear: T.Texture | null;
 		seams: T.Texture | null;
 	},
 ) {
-	const { albedo: texture, wear: roughness, seams: normal } = maps;
+	const { albedo, wear: roughness, seams: normal } = maps;
+	const texture = metropolisPlating(albedo);
 	const mats: Materials = {
 		skin: new T.MeshStandardMaterial({
 			color: 0xf6f2e9,
 			map: texture,
+			metalnessMap: roughness,
 			normalMap: normal,
-			normalScale: new T.Vector2(0.24, 0.24),
+			normalScale: new T.Vector2(0.7, 0.7),
 			roughnessMap: roughness,
-			roughness: 0.58,
+			roughness: 0.81,
 			metalness: 0.3,
 		}),
 		alloy: new T.MeshStandardMaterial({
 			color: 0xbec6d0,
 			map: texture,
+			metalnessMap: roughness,
 			normalMap: normal,
-			normalScale: new T.Vector2(0.26, 0.26),
+			normalScale: new T.Vector2(0.7, 0.7),
 			roughnessMap: roughness,
-			roughness: 0.46,
+			roughness: 0.76,
 			metalness: 0.4,
 		}),
 		facade: new T.MeshStandardMaterial({
 			color: 0xd7dbe0,
 			map: texture,
+			metalnessMap: roughness,
 			normalMap: normal,
-			normalScale: new T.Vector2(0.22, 0.22),
-			roughness: 0.52,
+			normalScale: new T.Vector2(0.7, 0.7),
+			roughnessMap: roughness,
+			roughness: 0.72,
 			metalness: 0.32,
 		}),
 
