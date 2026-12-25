@@ -1,4 +1,4 @@
-import { type ArcPlay, arcsOnDock } from "./arc-play";
+import { type ArcPlay, arcsOnDock, type RequestMessage } from "./arc-play";
 import {
 	accountOf,
 	CommodityAccountingError,
@@ -417,8 +417,8 @@ export interface HoldSignals {
 	};
 	/** The hull a purchase delivered, for the berth and the mesh. */
 	hullChanged: HullId | null;
-	/** The sentence a Requests press prints, accepted or refused. */
-	message: string | null;
+	/** The sentence a Requests press prints, accepted or refused, or a docking's. */
+	message: RequestMessage | null;
 	/** A request became ready to report (#546). Not every change to the
 	 *  journal: a kill can advance a stage without readying one. */
 	readied: boolean;

@@ -288,7 +288,7 @@ import {
 	nearestRung,
 	RENDER_SCALE_LADDER,
 } from "./adaptive-resolution";
-import type { ArcPlay } from "./arc-play";
+import { type ArcPlay, messageText, type RequestMessage } from "./arc-play";
 import { berthCentre, LAUNCH_EXIT_KMS, recomposeDirection } from "./arrival";
 import { ArrivalRift } from "./arrival-rift";
 import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
@@ -1054,6 +1054,7 @@ import {
 	worldStarts,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
+import { ACTIVITY_RANGE_KM, StationActivity } from "./station-activity";
 import type { StationInterior } from "./station-interior";
 import {
 	buildStationMesh,
@@ -1470,6 +1471,15 @@ const SUN_DIR = new THREE.Vector3();
 /** Where the star is when a system somehow has none. Only the sun direction
  *  reads it, and only to avoid a NaN. */
 const ORIGIN = v3(0, 0, 0);
+
+interface NearbyStation {
+	body: { id: string; pos: Vec3 };
+	station: StationMesh;
+	zero: ReturnType<typeof slotBasis>;
+	axis: Vec3;
+	distanceKm: number;
+	scale: number;
+}
 
 const STATION_AXIS = new THREE.Vector3();
 
@@ -2477,6 +2487,7 @@ class Game {
 	 * lights come from `station-mesh.ts`, driven by the same game clock.
 	 */
 	private readonly stationVisuals = new Map<string, StationMesh>();
+	private readonly stationActivity = new StationActivity();
 	/** The shader surface for every body that is a sphere — star, planet, moon.
 	 *  A station is not in here; `stationVisuals` above is its equivalent. */
 	private readonly bodyVisuals = new Map<string, BodyVisual>();
@@ -2695,7 +2706,7 @@ class Game {
 	private sweepCharge: SweepCharge | null = null;
 	private sweepStatus = SWEEP_IDLE;
 	private requestSelectedId: string | null = null;
-	private requestMessage = "";
+	private requestMessage: RequestMessage = "";
 	private requestRevision = 0;
 	private readonly board = new StationBoard();
 	/**
@@ -4322,6 +4333,57 @@ class Game {
 	 */
 	poseOfStation(id: string) {
 		return stationPose(this.world.system, id, this.world.gameTime);
+	}
+
+	private updateStationActivity(
+		{ body, station, zero, axis, distanceKm, scale }: NearbyStation,
+		camPos: Vec3,
+	) {
+		const local = (position: Vec3, reachKm: number) => {
+			const delta = sub(position, body.pos);
+			return {
+				pos: {
+					x: dot(delta, zero.across),
+					y: dot(delta, zero.up),
+					z: dot(delta, axis),
+				},
+				reachKm,
+			};
+		};
+		const traffic = [local(this.world.ship.pos, HULL_REACH_KM[this.flownHull])];
+		for (const contact of this.trafficContacts.values())
+			traffic.push(
+				local(
+					contact.pos,
+					contact.shipType ? HULL_REACH_KM[contact.shipType] : contact.radiusKm,
+				),
+			);
+		if (this.raiderListed)
+			traffic.push(
+				local(this.raiderContact.pos, HULL_REACH_KM[RAIDER_HULL_ID]),
+			);
+		const port = stationOf(this.world.system, body.id);
+		const parent = this.world.system.bodies.find((b) => b.id === port.parentId);
+		const deficits =
+			this.commerceWorld.galaxies[this.world.system.record.galaxy].deficits;
+		const key = this.stationKey(port);
+		const shortage = Object.keys(deficits[key]?.goods ?? {}).some(
+			(good) => readDeficit(deficits, key, good, this.world.gameTime / 60) >= 1,
+		);
+		this.stationActivity.update(station.root, {
+			eye: local(camPos, 0).pos,
+			scale,
+			quality: this.settings.value.quality,
+			parent: parent ? local(parent.pos, 0).pos : undefined,
+			threat: this.raiderListed || this.trafficEngagements.size > 0,
+			shortage,
+			type: station.type,
+			seed: port.assemblySeed,
+			time: this.world.gameTime,
+			distanceKm,
+			silhouetteKm: station.silhouetteKm,
+			traffic,
+		});
 	}
 
 	/**
@@ -7464,6 +7526,7 @@ class Game {
 				built.dispose();
 				continue;
 			}
+			this.stationActivity.detachFrom(previous.root);
 			previous.root.removeFromParent();
 			previous.dispose();
 			this.stationVisuals.set(body.id, built);
@@ -16570,6 +16633,7 @@ class Game {
 		for (const handle of this.interiorPresentations.values())
 			handle.release.forEach((undo) => undo());
 		this.interiorPresentations.clear();
+		this.stationActivity.detach();
 		for (const station of this.stationVisuals.values()) station.dispose();
 		this.meshes.clear();
 		this.bodyVisuals.clear();
@@ -18221,6 +18285,7 @@ class Game {
 		 */
 		let widestId: string | undefined;
 		let widestPx = 0;
+		let nearestStation: NearbyStation | undefined;
 		const halfResSurfaces: BodyVisual["surfaceMesh"][] = [];
 
 		for (const body of this.world.system.bodies) {
@@ -18437,8 +18502,20 @@ class Game {
 				STATION_BASIS.makeBasis(STATION_ACROSS, STATION_UP, STATION_AXIS);
 				mesh.quaternion.setFromRotationMatrix(STATION_BASIS);
 				spinner.rotation.z = pose.phaseRad;
+				if (distanceKm < (nearestStation?.distanceKm ?? ACTIVITY_RANGE_KM)) {
+					nearestStation = {
+						body,
+						station,
+						zero,
+						axis: pose.axis,
+						distanceKm,
+						scale: k,
+					};
+				}
 			}
 		}
+		if (nearestStation) this.updateStationActivity(nearestStation, camPos);
+		else this.stationActivity.detach();
 		// After camera-relative placement and spin. Bounds follow the actual station
 		// parent, including near/far scale, and the current drawing-buffer height.
 		for (const [id, handle] of this.interiorPresentations) {
@@ -19527,20 +19604,24 @@ class Game {
 		context = this.dockedStationContext(),
 		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
-		const { offers, questionByOfferId } = context
+		const { offers, questionByOfferId, steps } = context
 			? this.board.read(this.boardFacts(context.station, hold.capacityT))
-			: { offers: [], questionByOfferId: {} };
+			: { offers: [], questionByOfferId: {}, steps: [] };
 		return {
 			state: this.requests,
 			offers,
 			arcOffers: questionByOfferId,
+			arcIdsWithStep: steps.map(({ arcId }) => arcId),
 			shipments: this.currentShipmentReports(),
 			handoffs: this.freighterIncident.handoffs({
 				...this.berthFacts(),
 				pilot: this.passagePilot(),
 			}),
 			selectedId: this.requestSelectedId,
-			message: this.requestMessage,
+			message: messageText(
+				this.requestMessage,
+				this.dock.phase === "arriving" ? undefined : steps,
+			),
 			revision: this.requestRevision,
 			now: this.world.gameTime,
 			// #443's projection (#446). The other readers landed there and in
