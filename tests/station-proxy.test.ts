@@ -159,7 +159,21 @@ function intrusions(
 	primitives: readonly ProxyPrimitive[],
 	points: readonly THREE.Vector3[],
 ): THREE.Vector3[] {
-	return points.filter((p) => proxyContains(primitives, p.x, p.y, p.z, -1e-9));
+	const bounds = new THREE.Box3();
+	for (const point of points) bounds.expandByPoint(point);
+	const { min, max } = bounds;
+	const nearby = primitives.filter(
+		(p) =>
+			p.kind !== "box" ||
+			p.axes !== undefined ||
+			(p.cx + p.hx >= min.x &&
+				p.cx - p.hx <= max.x &&
+				p.cy + p.hy >= min.y &&
+				p.cy - p.hy <= max.y &&
+				p.cz + p.hz >= min.z &&
+				p.cz - p.hz <= max.z),
+	);
+	return points.filter((p) => proxyContains(nearby, p.x, p.y, p.z, -1e-9));
 }
 
 const fmt = (v: THREE.Vector3) =>
