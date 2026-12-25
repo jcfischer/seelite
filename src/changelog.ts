@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-25",
+		text: "At rich industrial worlds with tech level 13 or higher, you can dock between the two turning wheels of an Orbital Metropolis.",
+		node: 1676,
+	},
+	{
+		date: "2026-12-25",
 		text: "Freighters can now be lost to pirates, a collision or a failed drive, and in the Courier you can hail a disabled one from close by and offer help with its repair.",
 		node: 1443,
 	},

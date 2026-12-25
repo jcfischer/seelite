@@ -135,7 +135,8 @@ describe("the draw", () => {
 	test("a generated station carries its system's draw, and the same record regenerates the same forms", () => {
 		let stations = 0;
 		forEachSystem(WORLD_SEED, GALAXIES, (record, contents) => {
-			const forms = stationForms(record.seed);
+			const forms = { ...stationForms(record.seed) };
+			if (record.economy === 0 && record.displayTL >= 13) forms.trade = "f";
 			const again = generateContents(record).stations.map((s) => s.formId);
 			expect(contents.stations.map((s) => s.formId)).toEqual(again);
 			for (const station of contents.stations) {

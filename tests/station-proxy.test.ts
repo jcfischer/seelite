@@ -516,6 +516,7 @@ describe("station proxy budget (collision.md §9.1.11)", () => {
 			"trade/c": 0.0008,
 			"trade/d": 0.0008,
 			"trade/e": 0.0008,
+			"trade/f": 0.005,
 			"shipyard/a": 0.0007,
 			"shipyard/b": 0.0007,
 			"shipyard/c": 0.0007,

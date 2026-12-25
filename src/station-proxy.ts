@@ -90,6 +90,7 @@ import {
 } from "./assembly-plan";
 import { ASSEMBLY_PROXIES } from "./assembly-proxies";
 import { type Vec3, cross, v3 } from "./vec3";
+import { createGrowthPlan, SPINE_OFFSET_M, wheels } from "./metropolis-plan";
 
 // ---------------------------------------------------------------------------
 // Primitive types
@@ -869,6 +870,8 @@ export function stationProxy(
 					return authoredTradeProxy(form);
 				case "d":
 					return tradeAssemblyProxy(assemblySeed);
+				case "f":
+					return metropolisProxy(assemblySeed);
 				default:
 					return null;
 			}
@@ -1285,4 +1288,86 @@ export function stationMotions(
 			velEnd: end.vel,
 		});
 	return motions;
+}
+
+function metropolisProxy(seed: number) {
+	const fixed: ProxyBox[] = [];
+	const solid = ([x, y, z]: number[], [w, h, d]: number[]) =>
+		fixed.push({
+			kind: "box",
+			cx: x / 1000,
+			cy: y / 1000,
+			cz: (z + SPINE_OFFSET_M) / 1000,
+			hx: w / 1000,
+			hy: h / 1000,
+			hz: d / 1000,
+		});
+	solid([0, 0, -260], [2610, 175, 175]);
+	solid([0, 0, -170], [1360, 258, 258]);
+	solid([0, 0, -170], [1290, 300, 160]);
+	solid([0, 25, -170], [50, 525, 50]);
+	for (const { x, radius } of wheels) {
+		solid([x - Math.sign(x) * 155, 0, -260], [210, 205, 205]);
+		const r = radius + 10;
+		for (let i = -8; i < 8; i++) {
+			const inner = (Math.min(Math.abs(i), Math.abs(i + 1)) * r) / 8;
+			solid(
+				[x + Math.sign(x) * 35, ((i + 0.5) * r) / 8, -260],
+				[237, r / 16, Math.sqrt(r * r - inner * inner)],
+			);
+		}
+	}
+	for (const x of [-2000, 2020]) solid([x, 0, -65], [16, 16, 55]);
+	for (const x of [-1520, 1500]) {
+		solid([x, 0, -260], [193, 995, 14]);
+		solid([x, 0, -260], [8, 1190, 8]);
+	}
+	for (const side of [-1, 1]) {
+		solid([0, side * 360, -170], [384, 32, 384]);
+		for (const x of [-620, 620]) {
+			const depth = x < 0 ? 480 : -820;
+			solid([x, 0, -170 + (depth + 170) / 2], [50, 50, 325]);
+			solid([x, side * 310, depth], [40, 310, 40]);
+			const r = x * side > 0 ? 310 : 235;
+			solid([x, side * 610, depth], [r, 32, r]);
+			solid([x, side * 800, depth], [190, 180, 180]);
+		}
+	}
+	for (const m of createGrowthPlan(seed).modules) {
+		const r = m.radius * [1, 0.83, 1.08, 0.91][m.tier % 4];
+		const width = r + (m.kind === "utilities" ? 58 : 30);
+		const half = m.height / 2 + 9;
+		solid(
+			[m.x, m.y, m.z],
+			m.angle === 0 ? [width, half, width] : [width, width, half],
+		);
+		if (m.terminal)
+			solid(
+				[
+					m.x,
+					m.y + Math.cos(m.angle) * m.side * 180,
+					m.z + Math.sin(m.angle) * m.side * 180,
+				],
+				[28, m.angle === 0 ? 60 : 4, m.angle === 0 ? 4 : 60],
+			);
+		if (m.kind !== "utilities" && (m.tier % 2 === 0 || m.terminal)) {
+			const x = m.x + (m.tier % 2 === 0 ? 1 : -1) * r * 0.6;
+			solid([x, m.y + 105, m.z + 45 * Math.cos(m.angle)], [82, 120, 82]);
+		}
+	}
+	const { coreRadiusKm, aperturePlaneKm } = STATION_GEOMETRY.trade;
+	const r = coreRadiusKm * 0.34;
+	return proxyOf(
+		[
+			...cutAround(
+				[
+					axial(r, r, -coreRadiusKm * 0.3, aperturePlaneKm),
+					axial(0.11, 0.08, aperturePlaneKm, aperturePlaneKm + 0.024),
+				],
+				bayHoles("trade"),
+			),
+			...bayWalls("trade", 0, false),
+		],
+		fixed,
+	);
 }

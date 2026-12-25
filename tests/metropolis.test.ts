@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import { generateGalaxy } from "../src/galaxy";
+import { stationForms } from "../src/station-form";
+import { buildStationForm, updateStationVisuals } from "../src/station-mesh";
+import { stationProxy } from "../src/station-proxy";
+import { generateContents } from "../src/system";
+
+test("only rich industrial worlds at TL13 and above get the Metropolis", () => {
+	const seen = [];
+	for (const record of generateGalaxy(1, 0).systems) {
+		const trade = generateContents(record).stations.find(
+			(s) => s.type === "trade",
+		);
+		if (!trade) continue;
+		if (trade.formId === "f") seen.push(record.name);
+		else expect(stationForms(record.seed).trade).toBe(trade.formId);
+	}
+	expect(seen.sort()).toEqual(["ALAQU", "ENVEBECE"]);
+});
+
+test("a fixed spine carries two counter-rotating wheels and a separate trade dock", () => {
+	const m = buildStationForm("trade", "f", 0x969696, 1, 47);
+	const wheels = ["left", "right"].map(
+		(side) =>
+			m.root
+				.getObjectByName("outward-wheel-" + side)!
+				.getObjectByName("rotor")!,
+	);
+	updateStationVisuals(m, 10, 2, "high");
+	expect(wheels[0].rotation.z).toBeCloseTo(0.25);
+	expect(wheels[1].rotation.z).toBeCloseTo(-0.35);
+	expect(m.spinner.getObjectByName("fixed-spine")).toBeUndefined();
+	expect(m.root.getObjectByName("district-0-1-5")).toBeDefined();
+	expect(stationProxy("trade", "f", 1, 47)?.static.length).toBeGreaterThan(2);
+	m.dispose();
+});

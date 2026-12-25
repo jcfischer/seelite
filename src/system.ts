@@ -873,7 +873,10 @@ function generateStations(
 		// (`station.ts`), so it consumes nothing from either stream.
 		localCarrierId: LOCAL_CARRIER_ID[type],
 		// Drawn above, per slot, from its own tag (node #717). // glossary-ignore: slot
-		formId: forms[type],
+		formId:
+			type === "trade" && record.economy === 0 && record.displayTL >= 13
+				? "f"
+				: forms[type],
 	});
 
 	/** Station orbits are low and fast (§7.3): a few hundred to a couple of

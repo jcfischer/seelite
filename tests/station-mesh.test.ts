@@ -726,7 +726,7 @@ describe("§13.1 — the opening is a hole, and the lane behind it is clear", ()
 					STATION_GEOMETRY[type].aperture.kind === "slot",
 				]);
 			}
-		expect(bayForms().length).toBe(8);
+		expect(bayForms().length).toBe(9);
 	});
 
 	/**

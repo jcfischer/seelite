@@ -134,7 +134,7 @@ export interface StationGeometry {
  * Three-free module — the collision proxy — can name a form without its
  * dependency arrow pointing at the renderer.
  */
-export type StationFormId = "a" | "b" | "c" | "d" | "e";
+export type StationFormId = "a" | "b" | "c" | "d" | "e" | "f";
 
 /**
  * What a builder or the collision proxy reads off a generated station: its
@@ -227,6 +227,7 @@ export const OUTPOST_FORM: StationFormId = "e";
  * form that cannot be drawn owes none of them (#663's rule).
  */
 export function formsInPlay(type: StationType): readonly StationFormId[] {
+	if (type === "trade") return [...STATION_FORM_POOL.trade, "f"];
 	return type === "outpost" ? [OUTPOST_FORM] : STATION_FORM_POOL[type];
 }
 
