@@ -29,11 +29,11 @@ berths and lights. The backbone stays fixed. Wheel angles are functions of
 the game clock at +0.025 and −0.035 radians per second about the outward axes.
 
 The sim reads the same plan without Three.js. Static boxes enclose the
-districts and the volumes swept by the wheel spokes. Pilots cannot thread
-between spinning spokes. The spinning boxes leave the bay and transit lane
-open. The existing station tests sample the opening and check the drawn
+districts and bearings. Each wheel has a frame turning about its own centre.
+Its segmented rim, hub and eight spokes use the same game clock as the mesh.
+The gaps are open to flight. The dock turns in a separate frame. The existing station tests sample the opening and check the drawn
 vertices against the proxy with the repository's 60 m budget. The measured
-reach at the reference build is 3.469 km against a 3.65 km limit.
+reach at the reference build is 3.478 km against a 3.65 km limit.
 
 ## Verification
 
@@ -73,3 +73,9 @@ at each scale. The shader already normalises by total weight. The outer
 tap falls to about 1.1% of the centre on each axis, with the same fetch
 count, threshold and exposure. The change affects all flight highlights,
 including stars. The star sprite also uses ordered smoothstep edges.
+
+The Courier clears all eight gaps on both wheels in both directions at
+three phases. A route blocked by a spoke opens 22.5 degrees later.
+In seed 66 the world step carries the Courier 800 m at 200 m/s through
+each moving wheel without an impact or overlap recovery. The hub, rim
+and spokes still stop direct crossings.

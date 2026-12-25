@@ -11,6 +11,7 @@ import {
 	type GrowthModule,
 	DISTRICT_PITCH_M,
 	SPINE_OFFSET_M,
+	WHEEL_Z_M,
 	wheels,
 } from "./metropolis-plan";
 import { Pools, truss } from "./station-fixtures";
@@ -500,7 +501,7 @@ export function buildMetropolis(
 
 	const rotors = wheels.map(({ x, radius, rate, side }) => {
 		const { root: mount, rotor } = wheel(mats, radius);
-		mount.position.set(x, 0, -260);
+		mount.position.set(x, 0, WHEEL_Z_M);
 		mount.rotation.y = (Math.sign(x) * Math.PI) / 2;
 		mount.name = "outward-wheel-" + side;
 		root.add(mount);

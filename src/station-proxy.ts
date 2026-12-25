@@ -89,12 +89,13 @@ import {
 	ASSEMBLY_CELL_KM,
 } from "./assembly-plan";
 import { ASSEMBLY_PROXIES } from "./assembly-proxies";
-import { type Vec3, cross, v3 } from "./vec3";
+import { type Vec3, add, scale, cross, rotateAbout, v3 } from "./vec3";
 import {
 	towerRadius,
 	annexOffset,
 	createGrowthPlan,
 	SPINE_OFFSET_M,
+	WHEEL_Z_M,
 	wheels,
 } from "./metropolis-plan";
 
@@ -147,12 +148,13 @@ export type ProxyPrimitive = ProxyBox | ProxySphere | ProxyCapsule;
 /**
  * A station's collision proxy.
  *
- * Both primitive lists are in kilometres. `spinning` is in the spinning
+ * All primitive lists are in kilometres. `spinning` is in the spinning
  * member's frame (rotated by the phase from `slotPhaseRad`). `static` is
  * in the station's non-rotating frame; it is non-empty only for forms
- * with a static structure (the shipyard's yard and the trade Assembly).
+ * with a static structure. The Metropolis also has two independent wheel frames.
  */
 export interface StationProxy {
+	readonly wheels?: readonly WheelProxy[];
 	/** Primitives in the spinning member's frame. */
 	readonly spinning: readonly ProxyPrimitive[];
 	/** Primitives in the static frame (the shipyard's yard or Assembly's cells). */
@@ -278,11 +280,17 @@ function computeThinnest(primitives: readonly ProxyPrimitive[]): number {
 function proxyOf(
 	spinning: readonly ProxyPrimitive[],
 	staticPrims: readonly ProxyPrimitive[] = [],
+	rotors?: readonly WheelProxy[],
 ): StationProxy {
 	return {
 		spinning,
 		static: staticPrims,
-		thinnestKm: computeThinnest([...spinning, ...staticPrims]),
+		...(rotors ? { wheels: rotors } : {}),
+		thinnestKm: computeThinnest([
+			...spinning,
+			...staticPrims,
+			...(rotors ?? []).flatMap((w) => w.atRest),
+		]),
 	};
 }
 
@@ -941,6 +949,7 @@ const reachCache = new WeakMap<StationProxy, number>();
 
 function measureReachKm(proxy: StationProxy): number {
 	let max = 0;
+	for (const wheel of proxy.wheels ?? []) max = Math.max(max, wheel.reachKm);
 	for (const p of [...proxy.spinning, ...proxy.static]) {
 		switch (p.kind) {
 			case "box": {
@@ -1256,6 +1265,7 @@ export function proxyPoses(
 
 /** One end of a station's step: its aperture frame, centre and velocity. */
 export interface StationEnd {
+	gameTime?: number;
 	frame: ApertureFrame;
 	origin: Vec3;
 	vel: Vec3;
@@ -1263,7 +1273,7 @@ export interface StationEnd {
 
 /**
  * A station's proxy across one step, as the solids `sweepShip` meets: the
- * spinning member, and the static keel where the form has one. Both carry the
+ * spinning member, any fixed structure and independent wheels. The first two carry the
  * station's centre and velocity at the step's two ends, and their axes from
  * `proxyPoses`, so the spinning one turns through the step's phase change and
  * a point on it moves at `ω × r` (`collision.md` §3, §4.1).
@@ -1293,7 +1303,101 @@ export function stationMotions(
 			velStart: start.vel,
 			velEnd: end.vel,
 		});
+	for (const wheel of proxy.wheels ?? []) {
+		motions.push({
+			primitives: wheel.solids,
+			start: wheelPose(wheel, from.static, start.gameTime ?? 0),
+			end: wheelPose(wheel, to.static, end.gameTime ?? 0),
+			velStart: start.vel,
+			velEnd: end.vel,
+		});
+	}
 	return motions;
+}
+
+interface WheelProxy {
+	name: string;
+	x: number;
+	z: number;
+	rate: number;
+	atRest: ProxyBox[];
+	solids: Primitive[];
+	reachKm: number;
+}
+
+function wheelPose(w: WheelProxy, base: Pose, time: number): Pose {
+	const origin = add(base.origin, add(scale(base.x, w.x), scale(base.z, w.z)));
+	const y = rotateAbout(base.y, base.x, w.rate * time);
+	return { origin, x: base.x, y, z: cross(base.x, y) };
+}
+
+function wheelProxy({
+	x,
+	radius,
+	rate,
+	side,
+}: (typeof wheels)[number]): WheelProxy {
+	const sign = Math.sign(x);
+	const z = WHEEL_Z_M + SPINE_OFFSET_M;
+	const atRest: ProxyBox[] = [];
+	let reachKm = 0;
+	function sector(
+		angle: number,
+		inner: number,
+		outer: number,
+		halfWidth: number,
+		[back, front]: [number, number],
+	) {
+		const c = Math.cos(angle),
+			s = Math.sin(angle),
+			mid = (inner + outer) / 2;
+		const axial = x + (sign * (back + front)) / 2;
+		const halfDepth = (front - back) / 2;
+		atRest.push({
+			kind: "box",
+			cx: axial / 1000,
+			cy: (c * mid) / 1000,
+			cz: (z + s * mid) / 1000,
+			hx: halfDepth / 1000,
+			hy: (outer - inner) / 2000,
+			hz: halfWidth / 1000,
+			axes: [v3(1, 0, 0), v3(0, c, s), v3(0, -s, c)],
+		});
+		reachKm = Math.max(
+			reachKm,
+			Math.hypot(
+				Math.abs(axial) + halfDepth,
+				Math.abs(z) + Math.hypot(outer, halfWidth),
+			) / 1000,
+		);
+	}
+	for (let i = 0; i < 48; i++) {
+		const a = (i * Math.PI) / 24;
+		sector(
+			a,
+			radius - 206,
+			radius + 10,
+			(radius + 10) * Math.tan(Math.PI / 48),
+			[-204, 204],
+		);
+		if (i % 4 === 0) {
+			sector(a, radius - 153, radius - 31, 46, [204, 270]);
+			sector(a, 0, 250, 250 * Math.tan(Math.PI / 12), [-132, 185]);
+		}
+		if (i % 6 === 0) sector(a, 210, radius - 185, 48, [-35, 43]);
+	}
+	const solids = atRest.map((p) =>
+		resolverPrimitive({ ...p, cx: p.cx - x / 1000, cz: p.cz - z / 1000 }),
+	);
+	return {
+		name: "outward-wheel-" + side,
+		x: x / 1000,
+		z: z / 1000,
+		rate: sign * rate,
+		atRest,
+		solids,
+		reachKm,
+	};
 }
 
 function metropolisProxy(seed: number) {
@@ -1312,17 +1416,8 @@ function metropolisProxy(seed: number) {
 	solid([0, 0, -170], [1360, 258, 258]);
 	solid([0, 0, -170], [1290, 300, 160]);
 	solid([0, 25, -170], [50, 525, 50]);
-	for (const { x, radius } of wheels) {
-		solid([x - Math.sign(x) * 155, 0, -260], [210, 205, 205]);
-		const r = radius + 10;
-		for (let i = -8; i < 8; i++) {
-			const inner = (Math.min(Math.abs(i), Math.abs(i + 1)) * r) / 8;
-			solid(
-				[x + Math.sign(x) * 35, ((i + 0.5) * r) / 8, -260],
-				[237, r / 16, Math.sqrt(r * r - inner * inner)],
-			);
-		}
-	}
+	for (const { x } of wheels)
+		solid([x - Math.sign(x) * 155, 0, WHEEL_Z_M], [210, 205, 205]);
 	for (const x of [-2000, 2020]) solid([x, 0, -65], [16, 16, 55]);
 	for (const x of [-1520, 1500]) {
 		solid([x, 0, -260], [193, 995, 14]);
@@ -1376,5 +1471,6 @@ function metropolisProxy(seed: number) {
 			...bayWalls("trade", 0, false),
 		],
 		fixed,
+		wheels.map(wheelProxy),
 	);
 }

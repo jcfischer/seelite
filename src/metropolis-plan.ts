@@ -95,6 +95,7 @@ function districtRadius(kind: number, col: number) {
 }
 export const DISTRICT_PITCH_M = 430;
 export const SPINE_OFFSET_M = -240;
+export const WHEEL_Z_M = -260;
 export const wheels = [
 	{ x: -2610, radius: 1480, rate: 0.025, side: "left" },
 	{ x: 2460, radius: 870, rate: -0.035, side: "right" },
