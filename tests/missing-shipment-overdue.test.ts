@@ -659,3 +659,120 @@ test("death records leaving the flown system before restoring an earlier dock", 
 	}
 	expect(w.galaxies[0].shipmentDepartures[record.index]).toBe(0);
 });
+
+const bystander = {
+	causeKind: "control",
+	actorId: "other",
+	playerRole: "none",
+} as const;
+
+function repairedAt(completesAt: number) {
+	let w = applyTransition(newWorld(47), 0, actor.key, {
+		kind: "disable",
+		occurredAt: 1,
+		cause: bystander,
+	});
+	w = applyTransition(w, 0, actor.key, {
+		kind: "repair-start",
+		occurredAt: 2,
+		completesAt,
+		consequenceArea: "yard",
+		cause: bystander,
+	});
+	w = advanceTo(w, now);
+	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	return w;
+}
+
+test("arming reads the chosen carrier's own return to service, inclusive of its departure", () => {
+	const search = shipmentSearch(due(), record, actors)!;
+	const other = search.roster.find((r) => r.actor.key !== actor.key)!;
+	const chosenLast = {
+		...search,
+		roster: [other, search.roster.find((r) => r.actor.key === actor.key)!],
+	};
+	const late = repairedAt(overdue.scheduledDepartureAtS + 1);
+	expect(armMissingShipment(late, chosenLast, overdue)).toBe(late);
+	const onTime = repairedAt(overdue.scheduledDepartureAtS);
+	expect(
+		armMissingShipment(onTime, chosenLast, overdue).galaxies[0]
+			.missingShipments,
+	).toHaveLength(1);
+});
+
+test("an event or a sighting at the loss time itself excludes the past loss", () => {
+	const search = shipmentSearch(due(), record, actors)!;
+	let w = advanceTo(newWorld(47), overdue.lossAtS);
+	for (const kind of ["disable", "restore"] as const)
+		w = applyTransition(w, 0, actor.key, {
+			kind,
+			occurredAt: overdue.lossAtS,
+			cause: bystander,
+		});
+	w = advanceTo(w, now);
+	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	expect(armMissingShipment(w, search, overdue)).toBe(w);
+	const seen = due();
+	seen.galaxies[0].knowledge[actor.key] = {
+		observedCondition: "operational",
+		observedAt: overdue.lossAtS,
+		observedInstanceOrdinal: overdue.instance,
+		source: "own sensors",
+	};
+	expect(armMissingShipment(seen, search, overdue)).toBe(seen);
+});
+
+test("a loss on the arrival tick settles as lost at once", () => {
+	const w = advanceTo(newWorld(47), overdue.lossAtS);
+	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	const onTick = {
+		...overdue,
+		arrivalAtS: overdue.lossAtS,
+	};
+	const armed = armMissingShipment(w, query(0, overdue.lossAtS), onTick);
+	expect(armed.galaxies[0].missingShipments[0].phase).toBe("lost");
+});
+
+test("arming a future loss leaves the other galaxies untouched", () => {
+	const w = newWorld(47);
+	const search = shipmentSearch(w, record, [actor])!;
+	const armed = armMissingShipment(w, search, future);
+	expect(armed.galaxies[0].missingShipments[0].phase).toBe("scheduled");
+	expect(armed.galaxies[1]).toBe(w.galaxies[1]);
+});
+
+test("a past loss keeps the carrier's earlier history and every other carrier's", () => {
+	const other = actors.find((a) => a.key !== actor.key)!;
+	let w = newWorld(47);
+	for (const key of [actor.key, other.key])
+		for (const kind of ["disable", "restore"] as const)
+			w = applyTransition(w, 0, key, { kind, occurredAt: 1, cause: bystander });
+	w = advanceTo(w, now);
+	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	w.galaxies[0].objective[actor.key] = {
+		instanceOrdinal: 1,
+		condition: "operational",
+	};
+	const search = shipmentSearch(w, record, [actor])!;
+	const selected = selectMissingShipment(search)!;
+	expect(selected.lossAtS).toBeLessThan(now);
+	const armed = armMissingShipment(w, search, selected);
+	expect(armed.galaxies).toHaveLength(w.galaxies.length);
+	const [before, after] = [w.galaxies[0], armed.galaxies[0]];
+	expect(after.objective[actor.key]).toMatchObject({
+		instanceOrdinal: 1,
+		condition: "destroyed",
+	});
+	expect(after.episodes[actor.key].ordinal).toBe(
+		before.episodes[actor.key].ordinal + 1,
+	);
+	expect(after.objective[other.key]).toEqual(before.objective[other.key]);
+	expect(after.episodes[other.key]).toEqual(before.episodes[other.key]);
+});
+
+test("a save with no unknown visit history gains no history start", () => {
+	const loaded = parseWorld(serializeWorld(newWorld(47)));
+	expect(Object.hasOwn(loaded.galaxies[0], "shipmentHistorySinceS")).toBe(
+		false,
+	);
+});

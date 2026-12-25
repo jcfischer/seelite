@@ -1832,8 +1832,6 @@ function settleShipmentLoss(
 		actorId: "unidentified",
 		playerRole: "none",
 	});
-	if (b.lossAtS === world.gameTime)
-		return applyTransition(lost, galaxyIndex, b.key, event);
 	const isolated = { ...newWorld(world.seed), gameTime: b.lossAtS };
 	isolated.galaxies[galaxyIndex] = {
 		...emptyEnvelope(galaxyIndex),
@@ -1842,7 +1840,7 @@ function settleShipmentLoss(
 	};
 	const destroyed = applyTransition(isolated, galaxyIndex, b.key, event)
 		.galaxies[galaxyIndex];
-	const next = lost.galaxies.slice();
+	const next = [...lost.galaxies];
 	next[galaxyIndex] = {
 		...lost.galaxies[galaxyIndex],
 		objective: { ...env.objective, [b.key]: destroyed.objective[b.key] },
@@ -4141,15 +4139,12 @@ const parseEnvelope = (
 
 	const visited = parseVisited(o.visited, slot);
 	let shipmentHistorySinceS: number | undefined;
-	if (o.shipmentHistorySinceS !== undefined)
+	if (o.shipmentHistorySinceS !== undefined) {
 		shipmentHistorySinceS = num(o, "shipmentHistorySinceS", "shipment history");
-	else if (o.shipmentDepartures === undefined && visited.length)
+		if (shipmentHistorySinceS < 0 || shipmentHistorySinceS > gameTime)
+			fail("invalid shipment history start");
+	} else if (o.shipmentDepartures === undefined && visited.length)
 		shipmentHistorySinceS = gameTime;
-	if (
-		shipmentHistorySinceS !== undefined &&
-		(shipmentHistorySinceS < 0 || shipmentHistorySinceS > gameTime)
-	)
-		fail("invalid shipment history start");
 	const shipmentDepartures = parseShipmentDepartures(
 		o.shipmentDepartures,
 		visited,
