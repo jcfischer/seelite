@@ -1,7 +1,3 @@
-/**
- * The jazz waltz's rhythm section (`src/music-danube-variants/jazz.ts`),
- * which its trio and upright versions play too.
- */
 import { expect, test } from "bun:test";
 import { DANUBE_JAZZ } from "../src/music-danube-variants/jazz";
 
