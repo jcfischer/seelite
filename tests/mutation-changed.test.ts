@@ -159,7 +159,9 @@ describe("changed-line mutation selection", () => {
 			["tests/unrelated.test.ts", "export {};"],
 		]);
 		const select = (...changed: string[]) =>
-			testsFor("src/a.ts", moduleIndex(files), 3, new Set(changed));
+			testsFor("src/a.ts", moduleIndex(files), {
+				changedTests: new Set(changed),
+			});
 		expect(select()).toEqual(["tests/a.test.ts"]);
 		expect(select("tests/voyage.test.ts", "tests/unrelated.test.ts")).toEqual([
 			"tests/a.test.ts",
@@ -206,7 +208,9 @@ describe("changed-line mutation selection", () => {
 		expect(testsFor("src/a.ts", moduleIndex(files))).toEqual(
 			Array.from({ length: 8 }, (_, i) => `tests/test-${i}.test.ts`),
 		);
-		expect(testsFor("src/a.ts", moduleIndex(files), 2)).toEqual([]);
+		expect(testsFor("src/a.ts", moduleIndex(files), { maxDepth: 2 })).toEqual(
+			[],
+		);
 	});
 
 	test("includes tested pure src modules and excludes render, shader, DOM and browser dependencies", () => {

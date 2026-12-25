@@ -191,8 +191,10 @@ export function moduleIndex(files: Map<string, string>): ModuleIndex {
 export function testsFor(
 	source: string,
 	index: ModuleIndex,
-	maxDepth = 3,
-	changedTests: ReadonlySet<string> = new Set(),
+	{
+		maxDepth = 3,
+		changedTests = new Set(),
+	}: { maxDepth?: number; changedTests?: ReadonlySet<string> } = {},
 ): string[] {
 	const seen = new Set([source]);
 	let frontier = [source];
@@ -605,7 +607,7 @@ function mutateFile(
 	},
 ): { record?: MutationRecord; failures: string[]; timedOut?: boolean } {
 	const failures: string[] = [];
-	const tests = testsFor(file, index, undefined, changedTests);
+	const tests = testsFor(file, index, { changedTests });
 	const reportStem = join(outDir, file.replace(/[^a-zA-Z0-9_-]/g, "_"));
 	const configPath = `${reportStem}.config.json`;
 	const fileStarted = performance.now();

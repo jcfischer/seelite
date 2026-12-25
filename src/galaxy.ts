@@ -558,14 +558,13 @@ export function isConnected(
  * preview.
  */
 const LAYOUT_CACHE_LIMIT = 16;
-interface CachedLayout {
-	positions: Vec3[];
-	attempt: number;
-	galaxy?: Galaxy;
-}
-const layoutCache = new Map<string, CachedLayout>();
+const layoutCache = new Map<string, { positions: Vec3[]; attempt: number }>();
+const galaxyOfLayout = new WeakMap<object, Galaxy>();
 
-export function layoutGalaxy(worldSeed: number, galaxy: number): CachedLayout {
+export function layoutGalaxy(
+	worldSeed: number,
+	galaxy: number,
+): { positions: Vec3[]; attempt: number } {
 	const key = `${worldSeed >>> 0}:${galaxy}`;
 	const cached = layoutCache.get(key);
 	if (cached) return cached;
@@ -579,7 +578,7 @@ export function layoutGalaxy(worldSeed: number, galaxy: number): CachedLayout {
 			);
 		}
 		if (isConnected(positions)) {
-			const result: CachedLayout = { positions, attempt };
+			const result = { positions, attempt };
 			if (layoutCache.size >= LAYOUT_CACHE_LIMIT) {
 				// Insertion-ordered, so the first key is the oldest.
 				const oldest = layoutCache.keys().next().value;
@@ -726,7 +725,9 @@ export function systemAt(
  */
 export function generateGalaxy(worldSeed: number, galaxy: number): Galaxy {
 	const layout = layoutGalaxy(worldSeed, galaxy);
-	layout.galaxy ??= Object.freeze({
+	const cached = galaxyOfLayout.get(layout);
+	if (cached) return cached;
+	const generated = Object.freeze({
 		index: galaxy,
 		attempt: layout.attempt,
 		systems: Object.freeze(
@@ -737,7 +738,8 @@ export function generateGalaxy(worldSeed: number, galaxy: number): Galaxy {
 			),
 		),
 	});
-	return layout.galaxy;
+	galaxyOfLayout.set(layout, generated);
+	return generated;
 }
 
 /**

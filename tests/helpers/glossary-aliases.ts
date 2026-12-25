@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { sourceFiles } from "./source-files";
 
 /** One word or phrase a `CONTEXT.md` `_Avoid_` line bans, and its term. */
 export interface Alias {
@@ -37,10 +36,8 @@ export function avoidedAliases(markdown: string): Alias[] {
 
 /** The text of every TypeScript file under `root/src`, in lower case. */
 export function sourceText(root: string): string {
-	return readdirSync(join(root, "src"), { recursive: true })
-		.map(String)
-		.filter((file) => file.endsWith(".ts"))
-		.map((file) => readFileSync(join(root, "src", file), "utf8"))
+	return sourceFiles(root)
+		.map(({ text }) => text)
 		.join("\n")
 		.toLowerCase();
 }

@@ -11,6 +11,7 @@ export const HOLDINGS_ONLY = Object.freeze({
 	"missing-shipment-handoff": ["shipmentHandedOver"],
 	"missing-shipment-state": ["restoreMissingShipmentCustody"],
 	"missing-shipment-wreck": ["identifyShipmentWreck"],
+	"raider-cash": ["awardRaiderKill", "bankRaiderCash"],
 	"world-state": [
 		"applyTransition",
 		"countShipmentJump",
@@ -20,7 +21,12 @@ export const HOLDINGS_ONLY = Object.freeze({
 	],
 });
 
-/** The steps Holdings itself calls to move a pilot's credits. */
+/**
+ * The modules besides Holdings that compute a payment. `raider-cash` is called
+ * by Holdings alone. `station-commerce` stays open: the Shipyard and Outfitting
+ * quote from `hullOffer` and `transactAtStation`, whose result changes nothing
+ * until a hold event adopts it.
+ */
 export const CREDIT_STEPS = ["src/raider-cash.ts", "src/station-commerce.ts"];
 
 const restrict = (modules) => ({
