@@ -59,7 +59,7 @@ export const FULL_CUE_GAIN: Readonly<Partial<Record<CueKind, number>>> = {
 	cruiseDrop: 1.4,
 	witchspaceHum: 1.6,
 	witchspaceSweep: 1.6,
-	witchspaceFlash: 1.35,
+	witchspaceFlash: 1.2,
 	witchspaceRide: 1.5,
 	witchspaceUnfold: 1.8,
 	witchspaceRift: 1.4,
