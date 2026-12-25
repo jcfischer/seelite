@@ -417,14 +417,10 @@ function populateActiveRig(harness: Awaited<ReturnType<typeof makeRigGame>>) {
 	expect(game.miningRig.notice.text).not.toBe("");
 }
 
-function assertRigCleanInArrivedSystem(
-	harness: Awaited<ReturnType<typeof makeRigGame>>,
-	departedRockPos: vec3.Vec3,
-) {
-	const { game, state, scans, resetScans } = harness;
-	const arrivalTime = game.world.gameTime;
-	const freshRig = new MiningRig(rockHeightfields);
+type Harness = Awaited<ReturnType<typeof makeRigGame>>;
 
+function expectRigStateEmpty({ game }: Harness) {
+	const freshRig = new MiningRig(rockHeightfields);
 	expect(game.drill).toBe(game.miningRig.drill);
 	expect(game.miningLog).toBe(game.miningRig.log);
 	expect({
@@ -440,7 +436,12 @@ function assertRigCleanInArrivedSystem(
 	expect(game.miningLog).toEqual(freshRig.log);
 	expect(game.drill).toEqual(freshRig.drill);
 	expect(game.oreLine()).toContain("0 FRAGMENTS");
+}
 
+function expectCachesCold(
+	{ game, state, scans, resetScans }: Harness,
+	departedRockPos: vec3.Vec3,
+) {
 	state.armedKind = "drill";
 	game.world.ship.pos = vec3.v3(1e7, 0, 0);
 	expect(game.fineFrame()).toBeNull();
@@ -449,7 +450,10 @@ function assertRigCleanInArrivedSystem(
 	resetScans();
 	game.stepDrill(0);
 	expect(scans()).toBeGreaterThan(0);
+}
 
+function expectNothingDrawnOrHeld({ game, state }: Harness) {
+	state.armedKind = "drill";
 	const { ref } = faceRockMouth(game, 0.02);
 	expect(ref.id).toBe(SHARED_ROCK_ID);
 	expect(game.fragmentPlaces()).toEqual([]);
@@ -462,11 +466,16 @@ function assertRigCleanInArrivedSystem(
 
 	expect(game.miningRig.holdPose(game.drillFacts())).toBeNull();
 	expect(game.miningRig.notice).toEqual({ text: "", left: 0 });
+}
 
+function expectNothingToScoopOrExpire(
+	{ game, state }: Harness,
+	arrivalTime: number,
+) {
 	state.armedKind = "lasers";
 	state.trigger = false;
 	game.gunFiredNow = false;
-	const { hit } = faceRockMouth(game, 0.15);
+	const { ref, hit } = faceRockMouth(game, 0.15);
 	game.world.ship.pos = hit.point;
 	game.world.ship.vel = ref.vel;
 	game.stepExtraction(1 / 60);
@@ -481,25 +490,32 @@ function assertRigCleanInArrivedSystem(
 	game.stepExtraction(1 / 60);
 	expect(game.miningLog.lost).toBe(0);
 	expect(game.miningRig.notice).toEqual({ text: "", left: 0 });
+}
 
-	const { ref: laterRef } = faceRockMouth(game, 0.15);
+function expectNoCarriedCutProgress({ game, state }: Harness) {
+	state.armedKind = "drill";
+	const { ref } = faceRockMouth(game, 0.15);
 	game.drill.powered = true;
 	game.drill.spin = 1;
 	const deepStep = game.miningRig.extract(
 		0.2 / DRILL.rateTPerS,
 		{ ...game.drillFacts(), hold: game.minedHold() },
-		laterRef,
+		ref,
 		true,
 	);
 	expect(deepStep.tonnes).toBe(0);
 	const surfaceStep = game.miningRig.extract(
 		0.4 / DRILL.rateTPerS,
 		{ ...game.drillFacts(), hold: game.minedHold() },
-		laterRef,
+		ref,
 		false,
 	);
 	expect(surfaceStep.tonnes).toBe(0);
+}
 
+function expectLaserStartsOver({ game, state }: Harness) {
+	state.armedKind = "lasers";
+	faceRockMouth(game, 0.15);
 	game.gunFiredNow = true;
 	game.stepExtraction(0.4 / 70);
 	expect(game.miningRig.sparks).toEqual([]);
@@ -512,6 +528,19 @@ function assertRigCleanInArrivedSystem(
 	game.gunFiredNow = true;
 	game.stepExtraction(1 / ORE_PER_S);
 	expect(game.miningRig.fragments[0]?.id).toBe("frag:0");
+}
+
+function assertRigCleanInArrivedSystem(
+	harness: Harness,
+	departedRockPos: vec3.Vec3,
+) {
+	const arrivalTime = harness.game.world.gameTime;
+	expectRigStateEmpty(harness);
+	expectCachesCold(harness, departedRockPos);
+	expectNothingDrawnOrHeld(harness);
+	expectNothingToScoopOrExpire(harness, arrivalTime);
+	expectNoCarriedCutProgress(harness);
+	expectLaserStartsOver(harness);
 }
 
 describe("mining fragments, heat marks and rock state do not outlive a flight", () => {

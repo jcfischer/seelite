@@ -265,18 +265,11 @@ export class MiningRig {
 	constructor(private readonly shapes: () => RockHeightfields) {}
 
 	reset(): void {
-		Object.assign(this.drill, stowedDrill());
-		Object.assign(this.log, emptyLog());
-		this.beam = null;
-		this.sparks = [];
-		this.heatSpots.clear();
-		this.fragments = [];
-		this.notice = { text: "", left: 0 };
-		this.cut = beginCut();
-		this.sparkDebt = 0;
-		this.fragmentSeq = 0;
-		this.nearCache = null;
-		this.fineCache = null;
+		const { drill, log } = this;
+		Object.assign(this, new MiningRig(this.shapes), {
+			drill: Object.assign(drill, stowedDrill()),
+			log: Object.assign(log, emptyLog()),
+		});
 	}
 
 	stepLaser(dt: number, f: LaserFacts): LaserEffects {
