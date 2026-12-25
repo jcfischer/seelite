@@ -2,9 +2,9 @@
 
 ## Current result
 
-The flight changes through 3a23eed1 attach one bounded pool of display models to the nearest supported station within 16 km. It uses the station's phase-zero frame. No extra actor, berth, collision body, target, scanner return, market event or save field is allocated. No new model fetch, binary or boot dependency was introduced. The principal approved the in-game appearance shown in the twelve flight clips, including the visual-only traffic treatment, on 25 December 2026.
+The flight changes attach one bounded pool of display models to the nearest supported station within 16 km. It uses the station's phase-zero frame. No extra actor, berth, collision body, target, scanner return, market event or save field is allocated. No new model fetch, binary or boot dependency was introduced. The principal approved the in-game appearance shown in the twelve flight clips, including the visual-only traffic treatment, on 25 December 2026.
 
-The second ruling on #1651 approves the exact changelog sentence at c1fdea7d on the same date.
+The second ruling on #1651 approves the exact changelog sentence below on the same date.
 
 > On approach, you can now see shuttles ferry passengers, tugs haul cargo and drones weld hulls in the shipyard.
 
@@ -29,11 +29,11 @@ Seed 47, system 248, trade ring, cockpit, 1280 × 800, Vite development build, C
 | 14.992 | off | 592 | 3,427,670 | 11.5–15.6 | 26.1–26.3 |
 | 14.992 | on | 634 | 3,470,016 | 13.6–14.3 | 15.7–16.1 |
 
-Warm renderer geometry and texture counts were 761 and 71 at the near position, 791 and 71 at the distant position in both arms. The pool remains allocated when detached. The earlier 429541e2 run submitted 5,396,380 triangles at 3.618 km with full capital detail. The revised policy uses reduced detail beyond 1 km and outline beyond 8 km for the capitals. Close work tools draw within 3 km of the yard. Cold installation stalls and a release-build GPU profile remain unmeasured.
+Warm renderer geometry and texture counts were 761 and 71 at the near position, 791 and 71 at the distant position in both arms. The pool remains allocated when detached. The earlier run submitted 5,396,380 triangles at 3.618 km with full capital detail. The revised policy uses reduced detail beyond 1 km and outline beyond 8 km for the capitals. Close work tools draw within 3 km of the yard. Cold installation stalls and a release-build GPU profile remain unmeasured.
 
 ## Verification
 
-The production build including the 25 MiB file-size check, launcher wiring, format, Biome and comment lint, and 193 tests across ten affected files passed. The full selector reported 141 probes. Sage review, the subsequent smoke gate and the principal's merge decision remain pending. The full-suite selector count is not a browser pass.
+The production build including the 25 MiB file-size check, launcher wiring, format, Biome and comment lint, and 193 tests across ten affected files passed. The full selector reported 141 probes. The PR records the subsequent review and smoke results. The full-suite selector count is not a browser pass.
 
 The hardware browser check used the local checkout and the production flight renderer. The seed 42 trade approach used the repository docking profile, manually aligning the ship each step or engaging the computer. Both obtained clearance and docked with zero impacts. Activity was attached for 356 manual and 551 computer render steps. A separate test of normal startup aborted the Bollard, Bastion and Rampart requests. After five jump-world and scene rebuild transitions between systems 248 and 0, all four roles still rendered. The last two passes matched exactly at each stop, with 18 pooled models and respectively 1340/79, 1530/79, 1026/95 and 1031/96 renderer geometries/textures at trade, yard, refinery and outpost. The test used direct jump and rebuild hooks. It did not fly the charging sequence. The forced full-catalogue boot fixture waits on failed downloads and timed out, so it cannot establish background fallback.
 
@@ -41,6 +41,6 @@ The local review includes twelve 1280 × 800 clips of forty frames each. The coc
 
 The canonical capture stopped at the chart hover assertion. Fresh runs of the crowded and isolated views lost the expected labels. A scoped continuation reached a pre-existing call to the missing Game method `stepDeathSequence` in both death placers. Neither the game method nor the placers changed here. The local gallery contains 121 of 125 canonical previews across the stopped runs and the successful 73-view continuation. No complete canonical run or before/after reference pair is claimed.
 
-The major-change entry uses the local date 2026-12-25 provisionally. Confirm the day it reaches main before delivery.
+The major-change entry uses the local date 2026-12-25.
 
 A separate local diagnostic copy used the current death presentation's step method. It produced both death previews on hardware. The canonical script was left unchanged. Waiting for 80 stable chart viewport frames still yielded no hover label for the crowded prediction. The two chart assertions and the two obsolete death placers remain unresolved in the canonical harness.
