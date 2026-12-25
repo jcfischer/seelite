@@ -4,6 +4,7 @@ import {
 	carrierActor,
 	resumedFlight,
 	resumesAtS,
+	stopOnRoute,
 } from "./incident-resume";
 import { INCIDENT_APPROACH_S, underWayAtS } from "./incident-time";
 import { replayMissingShipment } from "./missing-shipment";
@@ -73,18 +74,14 @@ function plotStop(
 	system: System,
 	row: MissingShipmentRow,
 ): (at: number) => DerelictPose {
-	const { binding: b, loss } = row;
-	const starId = system.contents.star.id;
-	const { bodyId, offset } = anchorFor(
-		placeBodies(system.contents, b.lossAtS),
-		loss!.pos,
-		starId,
-	);
-	const { nose, up } = replayMissingShipment(
-		system.record,
-		carrierActor(seed, b),
-		b,
-		b.lossAtS,
+	const { record, contents } = system;
+	const starId = contents.star.id;
+	const actor = carrierActor(seed, row.binding);
+	const { bodyId, offset, nose, up } = stopOnRoute(
+		record,
+		contents,
+		actor,
+		row,
 	);
 	const aidAtS = row.timeline!.aidAtS;
 	const flown =
@@ -95,11 +92,11 @@ function plotStop(
 			const frame = wreckFramePose(system, bodyId, at);
 			const pos = add(frame.pos, offset);
 			const lies = { bodyId, offset, pos, vel: frame.vel };
-			return { ...lies, hull: "freighter", nose: nose!, up: up! };
+			return { ...lies, hull: "freighter", nose, up };
 		}
 		const now = flown(at);
 		return {
-			...anchorFor(placeBodies(system.contents, at), now.pos, starId),
+			...anchorFor(placeBodies(contents, at), now.pos, starId),
 			hull: "freighter",
 			pos: now.pos,
 			vel: now.vel,

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
 	freighterManifest,
 	measureIncidentCauses,
+	measureHelpedArrivals,
 	measureLossPlaces,
 	measureMissingFreighter,
 	summarizeLegs,
@@ -219,4 +220,15 @@ test("every system with a freighter route keeps a loss far from its stations", (
 	expect(places.helpedShipsThatArrive).toBe(places.eligible);
 	expect(places.nearestStationKm.least).toBeGreaterThanOrEqual(100_000);
 	expect(places.restOfRouteS.least).toBeGreaterThan(20);
+});
+
+test("a helped freighter arrives whenever help comes", () => {
+	const { arrived, unfinished, spoolAndRouteS } = measureHelpedArrivals(
+		47,
+		galaxy,
+		[2, 18],
+	);
+	expect(arrived).toBe(2 * 2 * 12);
+	expect(unfinished).toEqual([]);
+	expect(spoolAndRouteS.least).toBeGreaterThan(20);
 });

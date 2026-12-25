@@ -1,5 +1,5 @@
 import { UnfinishedVisitError } from "./freighter-voyages";
-import { generateGalaxy } from "./galaxy";
+import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { JUMP_CHARGE_S } from "./hyperspace";
 import { INCIDENT_REPAIR_S } from "./incident-time";
 import { buildHaulerPlans } from "./inter-system-traffic";
@@ -10,7 +10,8 @@ import {
 	type SystemTrafficProjection,
 	type TrafficCruiseCache,
 } from "./station-route";
-import { generateContents, placeBodies } from "./system";
+import type { TrafficActor } from "./station-traffic";
+import { generateContents, placeBodies, type SystemContents } from "./system";
 import { NEAR_FAR_KM } from "./units";
 import { add, length, sub, type Vec3 } from "./vec3";
 
@@ -48,34 +49,52 @@ export function carrierActor(
 	).find((p) => p.actor.key === key)!.actor;
 }
 
-/** The rest of a freighter's route once it is repaired, flown from rest where it stopped. */
-export function resumedFlight(
-	seed: number,
-	{ binding: b, loss }: Pick<MissingShipmentRow, "binding" | "loss">,
-	startAtS: number,
-): (at: number) => SystemTrafficProjection {
-	const record = generateGalaxy(seed, b.galaxy).systems[b.system];
-	const actor = carrierActor(seed, b);
-	const contents = generateContents(record);
-	const { bodyId, offset } = anchorFor(
-		placeBodies(contents, b.lossAtS),
-		loss!.pos,
-		contents.star.id,
-	);
-	const frame = placeBodies(contents, startAtS).find((p) => p.id === bodyId)!;
+/** What a stop on the route is known by: the voyage, and where it ended. */
+export interface StoppedVoyage {
+	binding: MissingShipmentRow["binding"];
+	loss?: { pos: Vec3 };
+}
+
+/** Where on its route a freighter stopped, against the body it hangs from, and
+ *  how it was flying then. It lies there, and it flies on from there. */
+export function stopOnRoute(
+	record: SystemRecord,
+	contents: SystemContents,
+	actor: TrafficActor,
+	{ binding: b, loss }: StoppedVoyage,
+) {
 	const { nose, up, chargeAu } = replayMissingShipment(
 		record,
 		actor,
 		b,
 		b.lossAtS,
 	);
-	const from = {
-		pos: add(frame.pos, offset),
+	return {
+		...anchorFor(placeBodies(contents, b.lossAtS), loss!.pos, contents.star.id),
 		nose: nose!,
 		up: up!,
 		chargeAu,
-		atS: startAtS,
 	};
+}
+
+/** The rest of a freighter's route once it is repaired, flown from rest where it stopped. */
+export function resumedFlight(
+	seed: number,
+	row: StoppedVoyage,
+	startAtS: number,
+): (at: number) => SystemTrafficProjection {
+	const { binding: b } = row;
+	const record = generateGalaxy(seed, b.galaxy).systems[b.system];
+	const actor = carrierActor(seed, b);
+	const contents = generateContents(record);
+	const { bodyId, offset, ...flying } = stopOnRoute(
+		record,
+		contents,
+		actor,
+		row,
+	);
+	const frame = placeBodies(contents, startAtS).find((p) => p.id === bodyId)!;
+	const from = { ...flying, pos: add(frame.pos, offset), atS: startAtS };
 	const cruiseCache: TrafficCruiseCache = new Map();
 	return (gameTime) =>
 		resumeTrafficFlight({
@@ -98,7 +117,7 @@ const DAY_S = 86_400;
 /** When a freighter lost on its cruise and helped at `aidAtS` reaches its destination. */
 export function resumedArrivalS(
 	seed: number,
-	row: Pick<MissingShipmentRow, "binding" | "loss">,
+	row: StoppedVoyage,
 	aidAtS: number,
 ): number {
 	const startAtS = resumesAtS(aidAtS);

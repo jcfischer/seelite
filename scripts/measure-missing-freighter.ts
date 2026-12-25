@@ -1,4 +1,8 @@
-import { type FreighterLeg, flyFreighter } from "../src/freighter-voyages";
+import {
+	type FreighterLeg,
+	flyFreighter,
+	UnfinishedVisitError,
+} from "../src/freighter-voyages";
 
 import { type Galaxy, generateGalaxy } from "../src/galaxy";
 import {
@@ -230,7 +234,7 @@ export function measureLossPlaces(
 		const aidAtS = binding.lossAtS + 600;
 		const arrivesAtS = resumedArrivalS(
 			seed,
-			{ binding, loss: { damage: "failure", pos: binding.lossPos } as never },
+			{ binding, loss: { pos: binding.lossPos } },
 			aidAtS,
 		);
 		restS.push(arrivesAtS - aidAtS - INCIDENT_REPAIR_S);
@@ -242,6 +246,53 @@ export function measureLossPlaces(
 		nearestStationKm: quantiles(stationKm),
 		helpedShipsThatArrive: restS.length,
 		restOfRouteS: quantiles(restS),
+	};
+}
+
+const HELP_TIMES = 12;
+const FIRST_HELP_S = 20;
+const HELP_EVERY_S = 2_390;
+
+/** Whether a helped freighter always arrives: the first and a later case of
+ *  every system, helped at twelve times over the eight hours it lies there. */
+export function measureHelpedArrivals(
+	seed: number,
+	galaxy: Galaxy,
+	systems = galaxy.systems.map(({ index }) => index),
+) {
+	const get = (index: number) => generateContents(galaxy.systems[index]);
+	const tookS: number[] = [];
+	const unfinished: string[] = [];
+	for (const index of systems) {
+		const roster = buildHaulerPlans(galaxy, index, get)
+			.filter((p) => p.vocation === "local")
+			.map((p) => ({ actor: p.actor, instance: 0 }));
+		for (const later of [undefined, true] as const) {
+			const binding = selectMissingShipment({
+				galaxy: galaxy.index,
+				record: galaxy.systems[index],
+				roster,
+				searchStartAtS: 0,
+				later,
+			});
+			if (!binding) continue;
+			for (let n = 0; n < HELP_TIMES; n++) {
+				const aidAtS = binding.lossAtS + FIRST_HELP_S + n * HELP_EVERY_S;
+				const stop = { binding, loss: { pos: binding.lossPos } };
+				try {
+					const arrivesAtS = resumedArrivalS(seed, stop, aidAtS);
+					tookS.push(arrivesAtS - aidAtS - INCIDENT_REPAIR_S);
+				} catch (error) {
+					if (!(error instanceof UnfinishedVisitError)) throw error;
+					unfinished.push(`${binding.key}@${aidAtS}`);
+				}
+			}
+		}
+	}
+	return {
+		arrived: tookS.length,
+		unfinished,
+		spoolAndRouteS: quantiles(tookS),
 	};
 }
 
@@ -437,6 +488,12 @@ if (import.meta.main) {
 		report = measureShipmentBinding(corpus);
 	} else if (process.argv.includes("--places")) {
 		report = { worldSeed: seed, galaxy: 0, ...measureLossPlaces(seed, corpus) };
+	} else if (process.argv.includes("--arrivals")) {
+		report = {
+			worldSeed: seed,
+			galaxy: 0,
+			...measureHelpedArrivals(seed, corpus),
+		};
 	} else {
 		const first = measureMissingFreighter(corpus);
 		report = {

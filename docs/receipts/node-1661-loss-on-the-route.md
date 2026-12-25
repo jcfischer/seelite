@@ -33,7 +33,7 @@ Default: A repaired ship stands lit and at rest for `JUMP_CHARGE_S`, three secon
 
 The old rule had the same 113, 104 and 103 systems, so none lost its case. A whole freighter cruise takes 69 to 79 s at the median and 230 s at most, so the pilot reaches a loss in a few minutes.
 
-Of 7,680 repaired freighters (the first and a later case of every system, help at twelve times over eight hours), all arrive. The longest takes 195 s from the end of the repair, spool included. Working out one arrival took at most 12 ms.
+`FREIGHTER_SEED=<seed> bun scripts/measure-missing-freighter.ts --arrivals` helps the first and a later case of every system at twelve times over eight hours. Of the 7,680 repaired freighters of the three seeds, all arrive. The longest takes 195 s from the end of the repair, spool included. Working out one arrival took at most 12 ms.
 
 ## Limits
 
