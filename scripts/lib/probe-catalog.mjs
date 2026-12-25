@@ -408,7 +408,7 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-incident-causes.mjs",
-			"Meets a freighter lost to piracy, to a collision and to a failed drive in the running game, reads the marks, containers and contact each one leaves, hails the disabled one out of and in scoop range, offers help by key, and follows the repaired ship under way and to its dated delivery.",
+			"Meets a freighter lost to piracy, to a collision and to a failed drive in the running game, reads the marks, containers and contact each one leaves, finds the disabled one on the Comms page and neither wreck, hails it from the page and by key, offers help from the page, and follows the repaired ship under way and to its dated delivery.",
 			[
 				"missing freighter",
 				"distress",

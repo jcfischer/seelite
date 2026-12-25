@@ -46,9 +46,9 @@ import {
 } from "./missing-shipment-rows";
 import { drawIncidentCause } from "./incident-cause";
 import {
+	adriftEndS,
 	advanceIncident,
 	deliveryDueS,
-	INCIDENT_WRECK_S,
 	retainedIncidents,
 } from "./incident-time";
 import {
@@ -1741,12 +1741,7 @@ function settleShipmentLoss(
 		loss: { pos: pose.pos, ...lossRecord(row.cause) },
 	});
 	if (row.cause === "failure")
-		return trafficBreakdown(
-			b.system,
-			actor,
-			b.lossAtS,
-			b.lossAtS + INCIDENT_WRECK_S,
-		).reduce(
+		return trafficBreakdown(b.system, actor, b.lossAtS, adriftEndS(row)).reduce(
 			(stopped, event) => applyTransition(stopped, galaxyIndex, b.key, event),
 			lost,
 		);
