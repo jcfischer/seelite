@@ -84,11 +84,13 @@ const keyOf = (layer: string, root: number) => `${layer}:${root}`;
 const DEFAULT_RELEASE_S = 0.25;
 const TO_SILENCE = 1.5;
 const MARGIN_S = 0.1;
+const STEP_S = 0.5;
 
 /**
  * How many seconds of each recording of `set` are heard in `song`, by
  * `layer:root`, in the order they are first played: the longest any note
- * reads, at the song's slowest tempo. A `tempo` command only ever quickens a
+ * reads, at the song's slowest tempo, up to the next half second so that songs
+ * near in length share a recording. A `tempo` command only ever quickens a
  * song, so it needs no more.
  */
 export function secondsPlayed(
@@ -114,7 +116,8 @@ export function secondsPlayed(
 					: held;
 			const read = (heard + MARGIN_S) * 2 ** ((e.pitch - zone.root) / 12);
 			const key = keyOf(layer.name, zone.root);
-			out.set(key, Math.max(out.get(key) ?? 0, read));
+			const seconds = Math.ceil(read / STEP_S) * STEP_S;
+			out.set(key, Math.max(out.get(key) ?? 0, seconds));
 		}
 	return out;
 }
@@ -169,7 +172,6 @@ interface SetState {
 	readonly held: Map<string, number>;
 }
 
-const STEP_S = 0.5;
 const PRELOAD = Symbol("preload");
 
 export class SampleLoader {
@@ -253,7 +255,7 @@ export class SampleLoader {
 		const out = new Map<string, number>();
 		for (const song of this.songs.values())
 			for (const [k, s] of this.secondsOf(song, set, m))
-				out.set(k, Math.max(out.get(k) ?? 0, Math.ceil(s / STEP_S) * STEP_S));
+				out.set(k, Math.max(out.get(k) ?? 0, s));
 		return out;
 	}
 
@@ -330,6 +332,21 @@ export class SampleLoader {
 		return state;
 	}
 
+	private letGo(
+		set: string,
+		state: SetState,
+		seconds: ReadonlyMap<string, number>,
+		byKey: ReadonlyMap<string, { li: number; s: { root: number } }>,
+	) {
+		const dropped = [...state.asked.keys()].filter((k) => !seconds.has(k));
+		for (const k of dropped) state.asked.delete(k);
+		const zones = dropped.flatMap((k) => {
+			const found = state.held.delete(k) && byKey.get(k);
+			return found ? [{ layer: found.li, root: found.s.root }] : [];
+		});
+		if (zones.length > 0) this.o.send({ type: "release", set, zones }, []);
+	}
+
 	private async loadSet(set: string): Promise<void> {
 		const state = this.stateOf(set);
 		const m = await state.manifest;
@@ -349,13 +366,7 @@ export class SampleLoader {
 				l.zones.map((z) => [keyOf(l.name, z.root), { li, s: z }] as const),
 			),
 		);
-		const dropped = [...state.asked.keys()].filter((k) => !seconds.has(k));
-		for (const k of dropped) state.asked.delete(k);
-		const zones = dropped.flatMap((k) => {
-			const found = state.held.delete(k) && byKey.get(k);
-			return found ? [{ layer: found.li, root: found.s.root }] : [];
-		});
-		if (zones.length > 0) this.o.send({ type: "release", set, zones }, []);
+		this.letGo(set, state, seconds, byKey);
 		await Promise.all(
 			wanted.map(([k, asked]) =>
 				this.bounded(async () => {
