@@ -1,13 +1,16 @@
 # Spec: Communications
 
-Status: approved by the principal on 2026-12-24. §9 was amended the same day (#1575). The sample lines in §11
-are not approved: the principal reads and edits each line before it ships.
+Status: approved by the principal on 2026-12-24. §9 was amended the same day (#1575).
+The lines that #1575 ships were approved on 2026-12-25 for the first iteration: every
+opening, goodbye and refusal, the ship's own lines, the words of the screen and the
+changelog sentence. The other samples in §11 are not approved yet. The principal
+flies #1575 and judges the number of replies after it is merged.
 Node: [#1573](https://github.com/jcfischer/seelite/issues/1573) on map #460.
 Date: 2026-12-24.
 
 This spec says how a pilot talks to people: how a conversation starts and ends,
 what can be said, who remembers it, and where it is shown. Nodes #1574 to #1578
-build it. Nothing in it is built yet. Sentences about today's game cite the file
+build it, and #1574 and #1575 have. Sentences about today's game cite the file
 that shows it.
 
 The principal settled these points on 2026-12-23
@@ -562,8 +565,10 @@ lives and removes no assertion.
 
 ## 11. Sample lines
 
-These are samples awaiting approval, and none may ship before the principal has
-read and edited it (S6). Words in braces are operands. They follow the script rules
+The principal approved the openings, the goodbyes, the patrol's line under attack and
+the two docking answers on 2026-12-25, for the first iteration (#1575). The other
+lines are samples awaiting approval, and none of them may ship before the principal
+has read and edited it (S6). Words in braces are operands. They follow the script rules
 S1 to S5: say who is speaking, say what is happening first, and let people sound
 different.
 
@@ -684,7 +689,8 @@ rest as recommended, all on 2026-12-24.
   in the normal and the wide lens. Other ships are deferred.
 
 One question stays open by the principal's choice (Q21): whether five replies are
-too many. It is judged in flight under #1575.
+too many. It is judged in flight after #1575 is merged. The Courier's screen shows
+three of them at a time.
 
 ## 13. Values to tune
 
@@ -716,7 +722,7 @@ wall clock.
 | Node | Sections | How it is shown to work |
 | --- | --- | --- |
 | #1574 | §2 to §4, T27 and T28 as rules | Headless, in tests/conversation.test.ts: which topics are offered and in what order, one effect for one choice, unlocking, questions about found things, every row of T7, a missed call, the hold during a warning |
-| #1575 | §2, §6, §7, §9, and T35's first two rows | A new browser probe, in the Courier, that hails, answers, ignores and flies a whole docking during a conversation. It checks that the target readout comes back unchanged, that the controls leave a call alone in chase view, that a call shows and runs while a side console is open, and that a cabin without the screen has no radio. It also checks that `c` still works and that the struck carrier's words, alert and rail value are the same. The principal flies it. Other ships are deferred |
+| #1575 | §2, §6, §7, §9, and T35's first two rows | A new browser probe, in the Courier, that hails, answers, ignores and flies a whole docking during a conversation. It checks that the target readout comes back unchanged, that the controls leave a call alone in chase view, that a call shows and runs while a side console is open, and that a cabin without the screen has no radio. It also checks that `c` still works and that the struck carrier's words, alert and rail value are the same. The principal flies it after the merge. Other ships are deferred |
 | #1576 | §10 | The probes of T46, the canonical view set and the principal's yes |
 | #1577 | §4, T13, T37, §11 | Headless, in tests/pilot-talk.test.ts, with rows bound to a real voyage. The principal approves every line |
 | #1578 | §5 | Headless, in tests/contact-memory.test.ts, the save probe, and the save and restore model check |
