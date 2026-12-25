@@ -1,8 +1,10 @@
 import type { CommsPageReading } from "./comms-page";
 import {
+	COMMS_CONTROLS,
 	COMMS_STYLE,
 	CommsPageView,
 	commsBody,
+	commsControl,
 	commsWalk,
 	scrollStep,
 } from "./comms-page-view";
@@ -357,9 +359,6 @@ interface CockpitElements {
 	arrow: HTMLElement | null;
 	launchNotices: HTMLElement[];
 }
-
-const COMMS_PRESSED =
-	"[data-live-comms-view],[data-live-comms-person],[data-live-comms-reply],[data-live-comms-scroll]";
 
 const STYLE_ID = "seelite-live-cockpit-style";
 
@@ -860,12 +859,11 @@ export class LiveCockpit {
 			if (value && LEFT_TABS.includes(value)) this.callbacks.onLeftTab(value);
 			return;
 		}
-		const comms = element.closest<HTMLElement>(COMMS_PRESSED)?.dataset;
+		const pressed = element.closest<HTMLElement>(COMMS_CONTROLS);
+		const comms = pressed && commsControl(pressed);
 		if (comms) {
-			const { liveCommsView, liveCommsPerson, liveCommsReply } = comms;
-			if (liveCommsView) this.callbacks.onComms?.("view", liveCommsView);
-			if (liveCommsPerson) this.callbacks.onComms?.("person", liveCommsPerson);
-			if (liveCommsReply) this.callbacks.onComms?.("reply", liveCommsReply);
+			if (comms.kind !== "scroll")
+				this.callbacks.onComms?.(comms.kind, comms.id);
 			return;
 		}
 		const chip = element.closest<HTMLElement>("[data-live-nav-kind]");
@@ -882,7 +880,7 @@ export class LiveCockpit {
 	}
 
 	private static readonly OWN_FOCUSABLE = [
-		COMMS_PRESSED,
+		COMMS_CONTROLS,
 		"[data-live-sweep-action]",
 		"[data-live-request-action]",
 		"[data-live-station-action]",
@@ -961,13 +959,8 @@ export class LiveCockpit {
 		if (el.dataset.liveRequestAction)
 			return `request:${el.dataset.liveRequestAction}:${el.dataset.liveRequestId}`;
 		const d = el.dataset;
-		if (d.liveCommsView !== undefined) return `comms-view:${d.liveCommsView}`;
-		if (d.liveCommsPerson !== undefined)
-			return `comms-person:${d.liveCommsPerson}`;
-		if (d.liveCommsReply !== undefined)
-			return `comms-reply:${d.liveCommsReply}`;
-		if (d.liveCommsScroll !== undefined)
-			return `comms-scroll:${d.liveCommsScroll}`;
+		const comms = commsControl(el);
+		if (comms) return `comms-${comms.kind}:${comms.id}`;
 		if (d.outfitSlot !== undefined) return `outfit-slot:${d.outfitSlot}`;
 		if (d.outfitCandidate !== undefined)
 			return `outfit-candidate:${d.outfitCandidate}`;

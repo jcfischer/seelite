@@ -830,6 +830,17 @@ describe("the radio from the Comms page", () => {
 		expect(radio.saidWith("raanar#1/2")).toEqual([]);
 	});
 
+	test("a ship that starts its next voyage during a talk can still be answered", () => {
+		const { speaker } = RAANAR;
+		const party = { ...speaker.party, id: "raanar#0/1" };
+		reachable = {
+			"raanar#0/1": target({ ...RAANAR, speaker: { ...speaker, party } }),
+		};
+		radio.pickOnPage("raanar#0/1", "hail");
+		expect(pressed("raanar#0/2")).toEqual(pressed("raanar#0/1"));
+		expect(pressed("raanar#0/2")).not.toEqual([]);
+	});
+
 	test("a refusal is kept with the person who gave it", () => {
 		reachable = { raanar: target(RAANAR, { busy: "transit" }) };
 		radio.pickOnPage("raanar", "hail");

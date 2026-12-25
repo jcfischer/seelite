@@ -464,7 +464,7 @@ export class CommsControl {
 	private rowsWith(partyId: string): readonly Row[] {
 		const { talk, calls } = this.comms;
 		if (!this.flying() || isHeld(this.comms)) return [];
-		if (talk?.speaker.party.id === partyId)
+		if (talk && personOf(talk.speaker.party.id) === personOf(partyId))
 			return isSpeaking(this.comms)
 				? [{ id: "next", say: PAGE_WORDS.next, pick: () => this.skip() }]
 				: this.talkRows(talk.speaker.party);

@@ -143,11 +143,32 @@ const happened = ({ events }: CommsPageReading): string =>
 		)
 		.join("") || `<li class="lc-comms-empty">${PAGE_WORDS.noEvents}</li>`;
 
-const pressedId = ({ dataset }: HTMLElement): string | null =>
-	dataset.liveCommsView ??
-	dataset.liveCommsPerson ??
-	dataset.liveCommsReply ??
-	null;
+const CONTROLS = {
+	view: "liveCommsView",
+	person: "liveCommsPerson",
+	reply: "liveCommsReply",
+	scroll: "liveCommsScroll",
+} as const;
+type ControlKind = keyof typeof CONTROLS;
+
+/** Everything on the page that a pointer, a key or the pad can land on. */
+export const COMMS_CONTROLS = Object.keys(CONTROLS)
+	.map((kind) => `[data-live-comms-${kind}]`)
+	.join(",");
+
+/** Which of the page's controls an element is, if it is one. */
+export function commsControl(
+	el: HTMLElement,
+): { readonly kind: ControlKind; readonly id: string } | null {
+	for (const kind of Object.keys(CONTROLS) as ControlKind[]) {
+		const id = el.dataset[CONTROLS[kind]];
+		if (id !== undefined) return { kind, id };
+	}
+	return null;
+}
+
+const controlId = (el: HTMLElement): string | null =>
+	commsControl(el)?.id ?? null;
 
 const write = (el: Element | null, text: string) => {
 	if (el && el.textContent !== text) el.textContent = text;
@@ -209,11 +230,11 @@ export class CommsPageView {
 		this.drawn.set(name, markup);
 		const part = this.part(name);
 		const held = document.activeElement;
-		const id = part.contains(held) ? pressedId(held as HTMLElement) : null;
+		const id = part.contains(held) ? controlId(held as HTMLElement) : null;
 		part.innerHTML = markup;
 		if (id !== null) {
 			const buttons = [...part.querySelectorAll("button")];
-			(buttons.find((b) => pressedId(b) === id) ?? buttons[0])?.focus({
+			(buttons.find((b) => controlId(b) === id) ?? buttons[0])?.focus({
 				preventScroll: true,
 			});
 		}

@@ -24,7 +24,7 @@ export interface NearPerson {
 /** One person's row in the list. */
 export interface PersonRow {
 	readonly party: Party;
-	readonly distance: number | "beyond scanner range" | null;
+	readonly distance: number | typeof BEYOND | null;
 	readonly waitS: number | null;
 	readonly missed: boolean;
 }
@@ -39,8 +39,10 @@ interface People {
 	readonly near: readonly NearPerson[];
 	readonly missed: readonly MissedCall[];
 	readonly met: readonly MetPerson[];
-	readonly talking: string | null;
+	readonly talking: Party | null;
 }
+
+const BEYOND = "beyond scanner range" as const;
 
 const latest = <T extends { readonly atS: number }>(rows: readonly T[]): T[] =>
 	[...rows].sort((a, b) => b.atS - a.atS);
@@ -64,24 +66,26 @@ export function peopleGroups(people: People): readonly PeopleGroup[] {
 		}),
 	});
 	const plain = { distance: null, waitS: null, missed: false };
+	const unseen =
+		talking && !near.some(({ party }) => party.id === talking.id)
+			? [{ ...plain, party: talking, distance: BEYOND }]
+			: [];
 	return [
 		group(
 			PAGE_WORDS.calling,
 			calls.map(({ speaker: { party }, waitS }) => ({
 				party,
 				distance:
-					near.find((n) => n.party.id === party.id)?.distanceKm ??
-					"beyond scanner range",
+					near.find((n) => n.party.id === party.id)?.distanceKm ?? BEYOND,
 				waitS,
 				missed: false,
 			})),
 		),
-		group(
-			PAGE_WORDS.range,
-			near
+		group(PAGE_WORDS.range, [
+			...near
 				.filter(
 					({ party, distanceKm }) =>
-						distanceKm <= HAIL_RANGE_KM || party.id === talking,
+						distanceKm <= HAIL_RANGE_KM || party.id === talking?.id,
 				)
 				.sort(stationsThenNearest)
 				.map(({ party, distanceKm }) => ({
@@ -90,7 +94,8 @@ export function peopleGroups(people: People): readonly PeopleGroup[] {
 					waitS: null,
 					missed: missedIds.has(personOf(party.id)),
 				})),
-		),
+			...unseen,
+		]),
 		group(
 			PAGE_WORDS.missed,
 			latest(missed).map(({ party }) => ({ ...plain, party })),
@@ -161,9 +166,8 @@ export class CommsPage {
 
 	read(): CommsPageReading {
 		const { calls, missed, talk } = this.radio.radio;
-		const talking = talk?.speaker.party.id ?? null;
-		if (talking !== null && talking !== this.talking) this.chosen = talking;
-		this.talking = talking;
+		const talking = talk?.speaker.party ?? null;
+		this.followTalk(talking?.id ?? null);
 		const target = this.host.target();
 		const { view } = this;
 		if (view === PAGE_WORDS.events)
@@ -200,6 +204,11 @@ export class CommsPage {
 			target,
 			events: [],
 		};
+	}
+
+	private followTalk(talking: string | null): void {
+		if (talking !== null && talking !== this.talking) this.chosen = talking;
+		this.talking = talking;
 	}
 
 	private person(row: PersonRow, met: readonly MetPerson[]): PersonReading {

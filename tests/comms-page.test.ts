@@ -115,7 +115,7 @@ describe("the people of the Comms page", () => {
 	test("nobody beyond radio range is listed, except the one being spoken to", () => {
 		const far = [near(QUERIOR, HAIL_RANGE_KM + 1), near(ARAN, HAIL_RANGE_KM)];
 		expect(shape({ near: far })).toEqual(["In range: ARAN"]);
-		expect(shape({ near: far, talking: "querior" })).toEqual([
+		expect(shape({ near: far, talking: QUERIOR })).toEqual([
 			"In range: QUERIOR ARAN",
 		]);
 	});
@@ -186,6 +186,17 @@ const pageWith = (over: {
 };
 
 describe("the page", () => {
+	test("a caller the scanner cannot see keeps a row once answered", () => {
+		const { page, radio } = pageWith({ near: [near(LEESTI, 5)] });
+		radio.talk = { speaker: { party: ZAON } };
+		const { person, groups } = page.read();
+		expect(person?.party).toBe(ZAON);
+		expect(person?.distance).toBe("beyond scanner range");
+		expect(groups.map((g) => g.rows.map((r) => r.party.name))).toEqual([
+			["LEESTI", "ZAON"],
+		]);
+	});
+
 	test("choosing a person shows them, and their reply goes to them", () => {
 		const { page, picked } = pageWith({ near: [near(ARAN, 5), near(ZAON, 9)] });
 		expect(page.read().person?.party.name).toBe("ARAN");
