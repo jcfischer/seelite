@@ -1,5 +1,6 @@
 import { UnfinishedVisitError } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
+import { JUMP_CHARGE_S } from "./hyperspace";
 import { INCIDENT_REPAIR_S } from "./incident-time";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import { replayMissingShipment } from "./missing-shipment";
@@ -87,6 +88,11 @@ export function resumedFlight(
 		});
 }
 
+/** When a freighter helped at `aidAtS` cruises off: repaired, then its drive's
+ *  spool, at rest with its lamps on. */
+export const resumesAtS = (aidAtS: number) =>
+	aidAtS + INCIDENT_REPAIR_S + JUMP_CHARGE_S;
+
 const DAY_S = 86_400;
 
 /** When a freighter lost on its cruise and helped at `aidAtS` reaches its destination. */
@@ -95,7 +101,7 @@ export function resumedArrivalS(
 	row: Pick<MissingShipmentRow, "binding" | "loss">,
 	aidAtS: number,
 ): number {
-	const startAtS = aidAtS + INCIDENT_REPAIR_S;
+	const startAtS = resumesAtS(aidAtS);
 	const { arrivalStartedAtS } = resumedFlight(
 		seed,
 		row,
@@ -103,6 +109,7 @@ export function resumedArrivalS(
 	)(startAtS + DAY_S);
 	// Stryker disable next-line ConditionalExpression: no measured flight takes a day
 	if (arrivalStartedAtS === undefined)
+		// Stryker disable next-line CallExpression: no measured flight takes a day
 		throw new UnfinishedVisitError(row.binding.key);
 	return arrivalStartedAtS;
 }

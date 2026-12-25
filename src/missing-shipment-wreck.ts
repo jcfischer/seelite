@@ -1,7 +1,7 @@
 import { carrierKey } from "./carrier-key";
 import { carrierName } from "./carrier-name";
 import { type DerelictPose, deathWreckPose } from "./derelict";
-import { adriftPose, isUnderWay } from "./incident-adrift";
+import { adriftPose, isCruising, isUnderWay } from "./incident-adrift";
 import { anchorFor } from "./incident-resume";
 import { causeOf } from "./incident-cause";
 import {
@@ -52,7 +52,7 @@ export function missingShipmentWreck(
 		incidentId: memoryIncidentId(row),
 		identified: row.identifiedAtS !== undefined,
 		beacon: row.identifiedAtS === undefined && heardOf(row),
-		solid: true,
+		solidAt: (t: number) => !isCruising(row, t),
 		damage: LEFT_BY[causeOf(row)] as HullDamage,
 		name:
 			row.cause === "failure"
@@ -65,7 +65,6 @@ export function missingShipmentWreck(
 		return {
 			...found,
 			region: regionOf(pose),
-			solid: !(row.binding.enRoute && isUnderWay(row, at)),
 			damage: isUnderWay(row, at) ? ("under-way" as const) : found.damage,
 			row: { instanceOrdinal: instance, stored: true, containers: [] },
 			pose,

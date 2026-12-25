@@ -136,7 +136,7 @@ test("the wreck sits at the loss pose in the flight's own anchored frame", () =>
 	expect(nearest.km).toBeGreaterThan(NEAR_FAR_KM);
 	expect(at.pose.bodyId).toBe(system.contents.star.id);
 	expect(at.region).toBe("Far from any station");
-	expect(at.solid).toBe(true);
+	expect(at.solidAt(lossAtS)).toBe(true);
 	expect(at.pose.hull).toBe("freighter");
 });
 

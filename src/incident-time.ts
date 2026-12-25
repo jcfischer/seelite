@@ -49,7 +49,8 @@ export function wreckDueS(
 		: Number.POSITIVE_INFINITY;
 }
 
-/** When a repaired freighter starts to move again, or undefined without help. */
+/** When a helped freighter is repaired, or undefined without help. One on its
+ *  approach moves at once, one on its cruise spools its drive first. */
 export const underWayAtS = (row: Row): number | undefined =>
 	row.timeline?.aidAtS === undefined
 		? undefined

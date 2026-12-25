@@ -15268,11 +15268,12 @@ class Game {
 		};
 	}
 	private additionalSolids(dt: number) {
+		const endAt = this.world.gameTime + dt;
 		const solid = this.wrecksInScene().filter(
-			(wreck) => !("solid" in wreck) || wreck.solid,
+			(wreck) => !("solidAt" in wreck) || wreck.solidAt(endAt),
 		);
 		const wrecks = solid.map(({ key, pose: start, poseAt }) => {
-			const end = poseAt(this.world.gameTime + dt);
+			const end = poseAt(endAt);
 			return {
 				id: key,
 				motion: {

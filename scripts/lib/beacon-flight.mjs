@@ -3,8 +3,8 @@
  * then close at normal speed until the hull is identified.
  * https://github.com/jcfischer/seelite/issues/1661
  */
-export async function flyToFreighter(page) {
-	return page.evaluate(async () => {
+export async function flyToFreighter(page, onDrop) {
+	const cruise = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const dt = g.units.MAX_DT;
 		const { RELAY_IDENTIFY_RANGE_KM } = await import("/src/pirate-relay.ts");
@@ -36,8 +36,26 @@ export async function flyToFreighter(page) {
 					break;
 			}
 		}
-		const droppedKm = km();
-		const exit = g.leg.lastExit;
+		g.setAttitude(away(), g.shipUp());
+		window.__beaconFlight = { contact, away, km };
+		return {
+			found: true,
+			id,
+			startKm,
+			droppedKm: km(),
+			exit: g.leg.lastExit,
+			cruiseS,
+			legs,
+			identifiedAtDrop: contact().identified,
+		};
+	});
+	if (!cruise.found) return cruise;
+	await onDrop?.();
+	const closed = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const dt = g.units.MAX_DT;
+		const { contact, away, km } = window.__beaconFlight;
+		const { RELAY_IDENTIFY_RANGE_KM } = await import("/src/pirate-relay.ts");
 		let closingS = 0;
 		while (closingS < 1200 && !contact()?.identified) {
 			g.setAttitude(away(), g.shipUp());
@@ -50,18 +68,13 @@ export async function flyToFreighter(page) {
 		g.updateCockpit();
 		return {
 			found: contact()?.identified === true,
-			id,
-			startKm,
-			droppedKm,
 			identifiedKm: km(),
 			identifyRangeKm: RELAY_IDENTIFY_RANGE_KM,
-			cruiseS,
 			closingS,
-			legs,
-			exit,
 			target: g.targetId,
 			name: g.targetBody()?.name ?? null,
 			kind: g.targetBody()?.kind ?? null,
 		};
 	});
+	return { ...cruise, ...closed };
 }

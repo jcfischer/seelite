@@ -60,7 +60,7 @@ test("a scheduled loss still happens at its old place", () => {
 	const expected = piracy.lost.galaxies[0].missingShipments![0];
 	expect(rowOf(lost).loss).toEqual(expected.loss as never);
 	expect(hullAt(lost)!.region).toBeUndefined();
-	expect(hullAt(lost)!.solid).toBe(true);
+	expect(hullAt(lost)!.solidAt(lost.gameTime)).toBe(true);
 });
 
 test("its clues still name the final approach", () => {
@@ -120,11 +120,11 @@ describe("a freighter disabled on its approach", () => {
 		for (let at = it.dueAtS - 60; at < it.dueAtS; at++) {
 			const { contents } = makeSystem(galaxy.systems[system], at);
 			const station = placeBodies(contents, at).find((b) => b.id === to)!;
-			const { pose, damage, solid } = hullAt(world, at)!;
+			const { pose, damage, solidAt } = hullAt(world, at)!;
 			expect(length(sub(pose.pos, station.pos))).toBeGreaterThan(
 				TRAFFIC_STATION_EXCLUSION_KM,
 			);
-			expect(solid).toBe(true);
+			expect(solidAt(at)).toBe(true);
 			expect(damage).toBe(at > it.dueAtS - 60 ? "under-way" : "none");
 		}
 	});

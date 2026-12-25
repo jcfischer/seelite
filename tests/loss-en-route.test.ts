@@ -4,6 +4,8 @@ import { flyFreighter } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import { deliveryDueS, INCIDENT_REPAIR_S } from "../src/incident-time";
 import { resumedFlight } from "../src/incident-resume";
+import { stoppedFreighter } from "../src/incident-radio";
+import { JUMP_CHARGE_S } from "../src/hyperspace";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { wreckContact } from "../src/long-range-scanner";
 import {
@@ -26,6 +28,7 @@ import {
 } from "../src/missing-shipment-wreck";
 import { makeSystem } from "../src/sim";
 import { generateContents } from "../src/system";
+import { NEAR_FAR_KM } from "../src/units";
 import { length, sub, type Vec3 } from "../src/vec3";
 import {
 	advanceTo,
@@ -149,6 +152,15 @@ test("a save may only hold a loss that was still to come when it was drawn", () 
 	expect(boundAt(binding.lossAtS)).toThrow("missing shipment");
 });
 
+test("no far-out loss reads as a final approach", () => {
+	expect(NEAR_FAR_KM).toBeLessThan(LOSS_CLEARANCE_KM);
+	const stationIds = makeSystem(failure.record, binding.lossAtS)
+		.bodies.filter((b) => b.kind === "station")
+		.map((b) => b.id);
+	const { pose } = hullAt(failure.lost, binding.lossAtS)!;
+	expect(stationIds).not.toContain(pose.bodyId);
+});
+
 describe("the distress beacon", () => {
 	test("is raised by a clue, not by finding the ship", () => {
 		expect(heardOf(rowOf(failure.found))).toBe(false);
@@ -208,25 +220,47 @@ describe("a repaired freighter", () => {
 	const world = failure.aided();
 	const row = rowOf(world);
 	const due = deliveryDueS(row)!;
-	const restart = row.timeline!.aidAtS! + INCIDENT_REPAIR_S;
+	const repaired = row.timeline!.aidAtS! + INCIDENT_REPAIR_S;
+	const restart = repaired + JUMP_CHARGE_S;
 	const poseAt = (at: number) => hullAt(world, at)!.pose;
 	const stationAt = (at: number) =>
 		makeSystem(failure.record, at).byId.get(binding.to)!.pos;
 
-	test("lies where it stopped until the repair is done", () => {
-		for (const at of [binding.lossAtS, restart - 600, restart]) {
+	test("lies where it stopped until its drive has spooled up", () => {
+		for (const at of [binding.lossAtS, repaired, repaired + 1, restart]) {
 			expect(poseAt(at).pos).toEqual(row.loss!.pos);
 			expect(poseAt(at).vel).toEqual({ x: 0, y: 0, z: 0 });
 		}
-		expect(hullAt(world, restart)).toMatchObject({
-			damage: "none",
-			solid: true,
-			region: "Far from any station",
-		});
-		expect(hullAt(world, restart + 0.1)).toMatchObject({
-			damage: "under-way",
-			solid: false,
-		});
+		const region = "Far from any station";
+		expect(hullAt(world, repaired)).toMatchObject({ damage: "none", region });
+		for (const at of [repaired + 0.1, restart])
+			expect(hullAt(world, at)).toMatchObject({ damage: "under-way", region });
+		expect(apart(poseAt(restart + 0.1).pos, row.loss!.pos)).toBeGreaterThan(
+			1000,
+		);
+	});
+
+	test("is an obstacle until it leaves", () => {
+		const { solidAt } = hullAt(world, repaired + 0.1)!;
+		expect([repaired, repaired + 1, restart].map(solidAt)).toEqual([
+			true,
+			true,
+			true,
+		]);
+		expect(solidAt(restart + 0.02)).toBe(false);
+	});
+
+	test("says that the repair goes well, then greets as any freighter", () => {
+		const opening = (at: number) =>
+			stoppedFreighter(world, makeSystem(failure.record, at), at)!.speaker;
+		expect(opening(repaired)).toEqual(opening(repaired - 600));
+		expect(opening(repaired + 1)).not.toEqual(opening(repaired));
+	});
+
+	test("arrives after its repair, its spool and the rest of its route", () => {
+		const flight = resumedFlight(47, row, restart)(due);
+		expect(flight.arrivalStartedAtS).toBe(due);
+		expect(row.timeline!.arrivesAtS).toBe(due);
 	});
 
 	test("flies the rest of its route without a jump, and reaches its station", () => {
@@ -276,7 +310,7 @@ describe("a repaired freighter", () => {
 		expect(from.pos.y).toBeCloseTo(later.y, 3);
 		const world = failure.aided();
 		rowOf(world).loss = loss;
-		const lying = hullAt(world, restart - 60);
+		const lying = hullAt(world, restart);
 		expect(lying!.pose.bodyId).toBe(id);
 		expect(lying!.region).toBeUndefined();
 	});

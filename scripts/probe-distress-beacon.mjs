@@ -59,6 +59,82 @@ const listed = () =>
 		);
 	}, rowSelector);
 
+const repaired = async () => {
+	const helped = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { row, stand, beside } = window.__beacon;
+		const { STOCK_SCOOP } = await import("/src/raider-wreck.ts");
+		const { planIncidentAid } = await import("/src/incident-aid.ts");
+		const { replaceShipment } = await import("/src/missing-shipment-rows.ts");
+		const { underWayAtS } = await import("/src/incident-time.ts");
+		const { resumesAtS } = await import("/src/incident-resume.ts");
+		const world = g.commerceWorld;
+		const { answer, plan } = planIncidentAid(
+			world,
+			g.world.system,
+			g.world.ship,
+			STOCK_SCOOP,
+			g.world.gameTime,
+		);
+		if (!plan) return { answer };
+		const { galaxy } = g.world.system.record;
+		g.adoptWorld({
+			...world,
+			galaxies: world.galaxies.map((env) =>
+				env.galaxyIndex === galaxy ? replaceShipment(env, plan.row) : env,
+			),
+		});
+		const onS = underWayAtS(row());
+		const goS = resumesAtS(row().timeline.aidAtS);
+		window.__beacon.goS = goS;
+		window.__beacon.read = () => {
+			const hull = g
+				.wreckReadings()
+				.find((w) => w.key.endsWith(":missing-freighter"));
+			const { pos, vel } = hull.pose;
+			const ship = g.world.ship.pos;
+			return {
+				damage: hull.damage,
+				lit: [...g.derelictMeshes.values()].some(
+					(d) => d.damage === "under-way",
+				),
+				speed: Math.hypot(vel.x, vel.y, vel.z),
+				km: Math.hypot(pos.x - ship.x, pos.y - ship.y, pos.z - ship.z),
+				cue: g.wreckCue()?.hull ?? null,
+				leftS: goS - g.world.gameTime,
+			};
+		};
+		stand(g.commerceWorld, onS + 0.05);
+		await beside();
+		return { answer, spoolS: goS - onS, spool: g.spoolSeconds };
+	});
+	await frames(3);
+	const lit = await page.evaluate(() => window.__beacon.read());
+	await shot("failure-6-repaired");
+	check(
+		"failure: once repaired the ship is lit and at rest beside the pilot, for the drive's spool",
+		helped.answer === "accepted" &&
+			Math.abs(helped.spoolS - helped.spool) < 1e-6 &&
+			lit.leftS > 0 &&
+			lit.damage === "under-way" &&
+			lit.lit &&
+			lit.speed === 0 &&
+			lit.km < 0.2 &&
+			lit.cue === "REPAIRED",
+		JSON.stringify({ helped, lit }),
+	);
+	const gone = await page.evaluate(() => {
+		const g = window.__seelite;
+		while (g.world.gameTime <= window.__beacon.goS + 0.1) g.step(0.02);
+		return window.__beacon.read();
+	});
+	check(
+		"failure: then it cruises off",
+		gone.km > 1000 && gone.speed > 1000,
+		JSON.stringify(gone),
+	);
+};
+
 try {
 	for (const [cause, channel, name] of CASES) {
 		await page.goto(gameUrl(origin, { seed: 47, system: 4, raider: "off" }), {
@@ -202,7 +278,10 @@ try {
 		});
 		await frames(20);
 		await shot(`${cause}-2-glass`);
-		const flown = await flyToFreighter(page);
+		const flown = await flyToFreighter(page, async () => {
+			await frames(10);
+			await shot(`${cause}-3-before`);
+		});
 		await frames(20);
 		check(
 			`${cause}: cruise reaches it and the approach identifies the ship`,
@@ -220,32 +299,35 @@ try {
 				(name === null || flown.name === name),
 			JSON.stringify(flown),
 		);
-		await shot(`${cause}-3-identified`);
+		await shot(`${cause}-4-identified`);
 		await page.evaluate(async () => {
 			const g = window.__seelite;
-			const hull = g
-				.wreckReadings()
-				.find((w) => w.key.endsWith(":missing-freighter"));
-			const { pos, vel } = hull.pose;
-			const far = Math.hypot(pos.x, pos.y, pos.z);
-			const { frameAcross } = await import("/src/vec3.ts");
-			const sun = { x: -pos.x / far, y: -pos.y / far, z: -pos.z / far };
-			const side = frameAcross(sun);
-			const from = {
-				x: sun.x * 0.9 + side.x * 0.44,
-				y: sun.y * 0.9 + side.y * 0.44,
-				z: sun.z * 0.9 + side.z * 0.44,
+			window.__beacon.beside = async () => {
+				const hull = g
+					.wreckReadings()
+					.find((w) => w.key.endsWith(":missing-freighter"));
+				const { pos, vel } = hull.pose;
+				const far = Math.hypot(pos.x, pos.y, pos.z);
+				const { frameAcross } = await import("/src/vec3.ts");
+				const sun = { x: -pos.x / far, y: -pos.y / far, z: -pos.z / far };
+				const side = frameAcross(sun);
+				const from = {
+					x: sun.x * 0.9 + side.x * 0.44,
+					y: sun.y * 0.9 + side.y * 0.44,
+					z: sun.z * 0.9 + side.z * 0.44,
+				};
+				g.world.ship.pos = {
+					x: pos.x + from.x * 0.085,
+					y: pos.y + from.y * 0.085,
+					z: pos.z + from.z * 0.085,
+				};
+				g.world.ship.vel = { ...vel };
+				g.assist = true;
+				g.setThrottle(0);
+				g.rates = { pitch: 0, yaw: 0, roll: 0 };
+				g.setAttitude({ x: -from.x, y: -from.y, z: -from.z }, g.shipUp());
 			};
-			g.world.ship.pos = {
-				x: pos.x + from.x * 0.085,
-				y: pos.y + from.y * 0.085,
-				z: pos.z + from.z * 0.085,
-			};
-			g.world.ship.vel = { ...vel };
-			g.assist = true;
-			g.setThrottle(0);
-			g.rates = { pitch: 0, yaw: 0, roll: 0 };
-			g.setAttitude({ x: -from.x, y: -from.y, z: -from.z }, g.shipUp());
+			await window.__beacon.beside();
 		});
 		await frames(30);
 		const still = await page.evaluate(async () => {
@@ -266,7 +348,11 @@ try {
 			Math.abs(still.to - still.from) < 0.001,
 			JSON.stringify(still),
 		);
-		await shot(`${cause}-4-alongside`);
+		await shot(`${cause}-5-alongside`);
+		if (cause === "failure") {
+			await repaired();
+			continue;
+		}
 		const after = await page.evaluate(async () => {
 			const g = window.__seelite;
 			const { row, stand } = window.__beacon;

@@ -1,5 +1,10 @@
 import { type DerelictPose, wreckFramePose } from "./derelict";
-import { anchorFor, carrierActor, resumedFlight } from "./incident-resume";
+import {
+	anchorFor,
+	carrierActor,
+	resumedFlight,
+	resumesAtS,
+} from "./incident-resume";
 import { INCIDENT_APPROACH_S, underWayAtS } from "./incident-time";
 import { replayMissingShipment } from "./missing-shipment";
 import { memoryIncidentId } from "./missing-shipment-rows";
@@ -81,11 +86,11 @@ function plotStop(
 		b,
 		b.lossAtS,
 	);
-	const startAtS = underWayAtS(row);
+	const aidAtS = row.timeline!.aidAtS;
 	const flown =
-		startAtS === undefined ? null : resumedFlight(seed, row, startAtS);
+		aidAtS === undefined ? null : resumedFlight(seed, row, resumesAtS(aidAtS));
 	return (at) => {
-		if (!flown || !isUnderWay(row, at)) {
+		if (!flown || !isCruising(row, at)) {
 			const frame = wreckFramePose(system, bodyId, at);
 			const pos = add(frame.pos, offset);
 			const lies = { bodyId, offset, pos, vel: frame.vel };
@@ -114,7 +119,16 @@ function stopOf(seed: number, system: System, row: MissingShipmentRow) {
 
 const between = (a: Vec3, b: Vec3, t: number) => add(a, scale(sub(b, a), t));
 
-/** Whether a helped freighter has started to move again. */
+/** Whether a freighter lost on its cruise has cruised off again. */
+export const isCruising = (
+	{ binding, timeline }: MissingShipmentRow,
+	at: number,
+): boolean =>
+	!!binding.enRoute &&
+	timeline?.aidAtS !== undefined &&
+	at > resumesAtS(timeline.aidAtS);
+
+/** Whether a helped freighter is repaired, with its lamps on. */
 export const isUnderWay = (row: MissingShipmentRow, at: number): boolean =>
 	// Stryker disable next-line EqualityOperator: at that instant the resting and the moving ship are in one place
 	at > (underWayAtS(row) ?? Number.POSITIVE_INFINITY);
