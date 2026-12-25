@@ -1,11 +1,18 @@
 import type { NoteEvent } from "./music-score";
 
+/** The pitch class of `p`, 0 to 11. */
+export const pitchClass = (p: number) => ((p % 12) + 12) % 12;
+
+/** The lowest pitch of class `pc` at or above `floor`. */
+export const atOrAbove = (pc: number, floor: number) =>
+	floor + pitchClass(pc - floor);
+
 function shapes(pcs: readonly number[], count: number, lo: number): number[][] {
-	const set = [...new Set(pcs.map((p) => ((p % 12) + 12) % 12))];
+	const set = [...new Set(pcs.map(pitchClass))];
 	const out: number[][] = [];
 	for (const first of set) {
 		const v: number[] = [];
-		let p = lo + ((((first - lo) % 12) + 12) % 12);
+		let p = atOrAbove(first, lo);
 		while (v.length < count) {
 			if (set.includes(p % 12)) v.push(p);
 			p++;
@@ -50,7 +57,7 @@ export function ladder(
 	lo: number,
 	count: number,
 ): number[] {
-	const set = new Set(pcs.map((p) => ((p % 12) + 12) % 12));
+	const set = new Set(pcs.map(pitchClass));
 	const out: number[] = [];
 	for (let p = lo; out.length < count; p++) if (set.has(p % 12)) out.push(p);
 	return out;

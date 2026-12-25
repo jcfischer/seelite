@@ -11,6 +11,7 @@
 import { describe, expect, test } from "bun:test";
 import { GYMNOPEDIE_PIANO } from "../src/music-classical/satie-gymnopedie-1-piano";
 import { VARIANT as JAZZ_TRIO } from "../src/music-danube-variants/jazz-trio";
+import { CRUISE_TEMPO } from "../src/music-director";
 import { MusicEngine } from "../src/music-engine";
 import { pianoFlightBed } from "../src/music-generate-piano";
 import { pickLayer, pickZone } from "../src/music-sample-pick";
@@ -794,6 +795,10 @@ describe("holding what the song slots play", () => {
 		r.loader.load(heldFor(0.11, "two"), "b");
 		await r.loader.ready();
 		expect(r.dec.decoded).toBe(1);
+	});
+
+	test("cruise quickens a song, so a recording cut at the song's own tempo is long enough", () => {
+		expect(CRUISE_TEMPO).toBeGreaterThanOrEqual(1);
 	});
 
 	test("a song sounds the same on recordings cut to what it plays as on whole ones", () => {

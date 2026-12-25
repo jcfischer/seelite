@@ -5,7 +5,7 @@ import {
 	pickOf,
 	writer,
 } from "./music-generate";
-import { ladder, lead, sustain, touch } from "./music-piano-hand";
+import { atOrAbove, ladder, lead, sustain, touch } from "./music-piano-hand";
 import { heatAt, type Phrase, PHRASE_BARS } from "./music-school-arrange";
 import type { NoteEvent } from "./music-score";
 import { euclid } from "./music-techno-patterns";
@@ -81,10 +81,7 @@ function tools(s: PianoScene, loose: number) {
 	const heat = (bar: number) => (s.phrases ? heatAt(s.phrases, bar) : s.heat);
 	const chord = (root: number, colour: readonly number[]) =>
 		[0, 2, 4, ...colour].map((k) => deg(0, root + k) % 12);
-	const low = (root: number, floor: number) => {
-		const pc = deg(0, root) % 12;
-		return floor + ((((pc - floor) % 12) + 12) % 12);
-	};
+	const low = (root: number, floor: number) => atOrAbove(deg(0, root), floor);
 	return { w, deg, heat, pcsOf: chord, low, ...touch(w.at, s.rand, loose) };
 }
 
@@ -227,15 +224,16 @@ function ritualKit(t: Tools, m: Module, { i, g, at, h, danced }: Sixteenth) {
 		t.note("hat", at, 0.05, 114, g % m.hat === 0 ? 0.8 : 0.22 + 0.15 * h);
 }
 
+const MODULE_BARS = PHRASE_BARS * 2;
+
 function ritual(s: PianoScene): NoteEvent[] {
 	const t = tools(s, 0.012);
 	const steps = s.beats * 4;
 	const danced = s.level !== "calm";
-	const plan = Array.from({ length: Math.ceil(s.bars / PHRASE_BARS) }, () =>
+	const plan = Array.from({ length: Math.ceil(s.bars / MODULE_BARS) }, () =>
 		drawModule(s.rand),
 	);
-	const moduleAt = (bar: number) =>
-		plan[Math.floor(bar / PHRASE_BARS / 2) % plan.length];
+	const moduleAt = (bar: number) => plan[Math.floor(bar / MODULE_BARS)];
 	const play = (c: Cell, g: number, f: (n: number, loud: number) => void) => {
 		const i = g % c.length;
 		if (!c.hits[i]) return;
@@ -245,7 +243,7 @@ function ritual(s: PianoScene): NoteEvent[] {
 	for (let bar = 0; bar < s.bars; bar++) {
 		const m = moduleAt(bar);
 		const h = t.heat(bar);
-		const first = bar % (PHRASE_BARS * 2) === 0;
+		const first = bar % MODULE_BARS === 0;
 		const from = bar * s.beats;
 		const loud = 0.42 + 0.38 * h;
 		const break_ = bar % PHRASE_BARS === PHRASE_BARS - 1 && h > 0.5;
@@ -324,6 +322,54 @@ function chordPlan(
 	return rootAt;
 }
 
+const TRIPLET = 3;
+
+interface FeltBar {
+	readonly bar: number;
+	readonly from: number;
+	readonly h: number;
+	readonly pcs: readonly number[];
+}
+
+function feltMelody(s: PianoScene, t: Tools, { bar, from, h, pcs }: FeltBar) {
+	const sing = bar % 4;
+	if (h > 0.4 && sing !== 3) {
+		const up = ladder(pcs, 74, 5);
+		const p = up[(sing * 2 + Math.floor(bar / 4)) % up.length];
+		t.note("melody", from, s.beats, p, 0.26 + 0.24 * h);
+		if (h > 0.7)
+			t.note("melody", from + s.beats / 2, 2, up[(sing + 1) % 5], 0.3);
+	}
+}
+
+function feltSequence(
+	s: PianoScene,
+	t: Tools,
+	turn: number,
+	{ bar, from, h, pcs }: FeltBar,
+) {
+	const line = ladder(pcs, 45, turn + 1);
+	for (let k = 0; k < s.beats * TRIPLET; k++) {
+		const g = bar * s.beats * TRIPLET + k;
+		const i = (g * 2) % turn;
+		t.w.at(
+			"juno",
+			from + k / TRIPLET,
+			0.28,
+			line[i] + (h > 0.9 && g % 4 === 3 ? 12 : 0),
+			(h - 0.3) * (g % 5 === 0 ? 1.25 : 0.85),
+		);
+	}
+}
+
+function feltKit(s: PianoScene, t: Tools, { from }: FeltBar) {
+	for (let b = 0; b < s.beats; b++) {
+		if (s.level === "calm" && b % 2 === 0)
+			t.w.at("kick", from + b, 0.5, 30, 0.45);
+		t.note("brush", from + b + 2 / 3, 0.2, 103, b % 2 ? 0.7 : 0.35);
+	}
+}
+
 function felt(s: PianoScene): NoteEvent[] {
 	const t = tools(s, 0.035);
 	const every = tenseLevel(s.level) ? 1 : 2;
@@ -350,50 +396,26 @@ function felt(s: PianoScene): NoteEvent[] {
 		}
 		const steps = ladder(pcs, hand[0], 9);
 		const roll = rolls[Math.floor(bar / 4) % 2];
-		const per = 3;
-		for (let k = 0; k < s.beats * per; k++) {
+		for (let k = 0; k < s.beats * TRIPLET; k++) {
 			const n = roll[k % roll.length];
 			const thin = h < 0.3 && k % 2 === 1;
 			if (thin) continue;
-			const top = k % per === 0 ? 1 : 0.68;
-			t.note("felt", from + k / per, 1, steps[n], (0.15 + 0.3 * h) * top);
+			const top = k % TRIPLET === 0 ? 1 : 0.68;
+			t.note("felt", from + k / TRIPLET, 1, steps[n], (0.15 + 0.3 * h) * top);
 		}
-		const sing = bar % 4;
-		if (h > 0.4 && sing !== 3) {
-			const up = ladder(pcs, 74, 5);
-			const p = up[(sing * 2 + Math.floor(bar / 4)) % up.length];
-			t.note("melody", from, s.beats, p, 0.26 + 0.24 * h);
-			if (h > 0.7)
-				t.note("melody", from + s.beats / 2, 2, up[(sing + 1) % 5], 0.3);
-		}
-		const line = ladder(pcs, 45, turn + 1);
-		if (h > 0.45)
-			for (let k = 0; k < s.beats * per; k++) {
-				const g = bar * s.beats * per + k;
-				const i = (g * 2) % turn;
-				t.w.at(
-					"juno",
-					from + k / per,
-					0.28,
-					line[i] + (h > 0.9 && g % 4 === 3 ? 12 : 0),
-					(h - 0.3) * (g % 5 === 0 ? 1.25 : 0.85),
-				);
-			}
+		const now: FeltBar = { bar, from, h, pcs };
+		feltMelody(s, t, now);
+		if (h > 0.45) feltSequence(s, t, turn, now);
 		if (s.cruise)
-			for (let k = 0; k < s.beats * per; k += 2)
+			for (let k = 0; k < s.beats * TRIPLET; k += 2)
 				t.note(
 					"arp",
-					from + (k + 1) / per,
+					from + (k + 1) / TRIPLET,
 					1,
 					steps[roll[(k + 5) % roll.length]] + 12,
 					0.24,
 				);
-		if (s.beat && h > 0.6)
-			for (let b = 0; b < s.beats; b++) {
-				if (s.level === "calm" && b % 2 === 0)
-					t.w.at("kick", from + b, 0.5, 30, 0.45);
-				t.note("brush", from + b + 2 / 3, 0.2, 103, b % 2 ? 0.7 : 0.35);
-			}
+		if (s.beat && h > 0.6) feltKit(s, t, now);
 	}
 	danger(s, t, rootAt);
 	return pedal(s, t, s.beats * every, 5);
@@ -558,6 +580,55 @@ const SINGS = [
 	[1, 0, 0, 0, 0, 1, 0],
 ] as const;
 
+interface RiverBar {
+	readonly bar: number;
+	readonly from: number;
+	readonly h: number;
+	readonly low: readonly number[];
+	readonly high: readonly number[];
+}
+
+function riverFigure(
+	s: PianoScene,
+	t: Tools,
+	figure: readonly string[],
+	sings: readonly number[],
+	{ bar, from, h, low, high }: RiverBar,
+) {
+	const steps = s.beats * 4;
+	const lift = h > 0.8 && bar % PHRASE_BARS >= 4 ? 12 : 0;
+	for (let i = 0; i < steps; i++) {
+		const g = bar * steps + i;
+		const key = figure[g % figure.length];
+		const left = key[0] === "L";
+		if (left && h < 0.3 && g % 2 === 1) continue;
+		const n = Number(key[1]);
+		const sung = !left && sings[g % sings.length] === 1;
+		const swell = 0.85 + 0.15 * Math.sin((2 * Math.PI * bar) / 4 + i / steps);
+		t.note(
+			left ? "weaveL" : "weaveR",
+			from + i / 4,
+			0.5,
+			left ? low[n] : high[n] + (sung ? lift : 0),
+			(sung ? 0.4 + 0.3 * h : 0.2 + 0.2 * h) * swell,
+		);
+		if (s.cruise && g % 3 === 1)
+			t.note("arp", from + i / 4, 0.8, high[(g * 2) % 4] + 12, 0.2);
+	}
+}
+
+function riverBreath(
+	s: PianoScene,
+	t: Tools,
+	up: readonly number[],
+	root: number,
+	{ bar, from, h }: RiverBar,
+) {
+	const at = (Math.floor(bar / 2) * 2 + root) % 5;
+	t.w.at("breath", from, s.beats + 0.05, up[at], 0.4 + 0.3 * h);
+	t.w.at("breath", from + s.beats, s.beats * 0.8, up[at + 1], 0.35 + 0.3 * h);
+}
+
 function river(s: PianoScene): NoteEvent[] {
 	const t = tools(s, 0.02);
 	const every = tenseLevel(s.level) ? 2 : 4;
@@ -565,7 +636,6 @@ function river(s: PianoScene): NoteEvent[] {
 	const figures = [pickOf(s.rand, FIGURES), pickOf(s.rand, FIGURES)];
 	const sings = pickOf(s.rand, SINGS);
 	const colour = pickOf(s.rand, [[8], [6], [10]]);
-	const steps = s.beats * 4;
 	let low: number[] = [];
 	let high: number[] = [];
 	let pcs: number[] = [];
@@ -590,38 +660,10 @@ function river(s: PianoScene): NoteEvent[] {
 				t.low(root, 33),
 				0.3 + 0.3 * h,
 			);
-		const figure = figures[Math.floor(bar / PHRASE_BARS) % 2];
-		const lift = h > 0.8 && bar % PHRASE_BARS >= 4 ? 12 : 0;
-		for (let i = 0; i < steps; i++) {
-			const g = bar * steps + i;
-			const key = figure[g % figure.length];
-			const left = key[0] === "L";
-			if (left && h < 0.3 && g % 2 === 1) continue;
-			const n = Number(key[1]);
-			const sung = !left && sings[g % sings.length] === 1;
-			const swell = 0.85 + 0.15 * Math.sin((2 * Math.PI * bar) / 4 + i / steps);
-			t.note(
-				left ? "weaveL" : "weaveR",
-				from + i / 4,
-				0.5,
-				left ? low[n] : high[n] + (sung ? lift : 0),
-				(sung ? 0.4 + 0.3 * h : 0.2 + 0.2 * h) * swell,
-			);
-			if (s.cruise && g % 3 === 1)
-				t.note("arp", from + i / 4, 0.8, high[(g * 2) % 4] + 12, 0.2);
-		}
-		if (h > 0.6 && bar % 2 === 0 && bar % PHRASE_BARS < 6) {
-			const up = ladder(pcs, 67, 6);
-			const at = (Math.floor(bar / 2) * 2 + root) % 5;
-			t.w.at("breath", from, s.beats + 0.05, up[at], 0.4 + 0.3 * h);
-			t.w.at(
-				"breath",
-				from + s.beats,
-				s.beats * 0.8,
-				up[at + 1],
-				0.35 + 0.3 * h,
-			);
-		}
+		const now: RiverBar = { bar, from, h, low, high };
+		riverFigure(s, t, figures[Math.floor(bar / PHRASE_BARS) % 2], sings, now);
+		if (h > 0.6 && bar % 2 === 0 && bar % PHRASE_BARS < 6)
+			riverBreath(s, t, ladder(pcs, 67, 6), root, now);
 		if (s.beat && h > 0.7 && s.level === "calm")
 			for (let b = 0; b < s.beats; b++) {
 				t.w.at("kick", from + b, 0.4, 30, b === 0 ? 0.6 : 0.35);

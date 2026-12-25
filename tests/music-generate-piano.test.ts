@@ -237,10 +237,13 @@ describe("the samples a bed holds", () => {
 			}
 			return bytes / 1e6;
 		};
-		for (const seed of SEEDS) {
-			const flights = Object.fromEntries(
+		const beds = (seed: number) =>
+			Object.fromEntries(
 				PIANO_STYLE_NAMES.map((s) => [s, pianoFlightBed(seed, 0, s)]),
 			);
+		for (const [i, seed] of SEEDS.entries()) {
+			const flights = beds(seed);
+			const elsewhere = beds(SEEDS[(i + 1) % SEEDS.length]);
 			for (const style of PIANO_STYLE_NAMES)
 				expect(megabytes([flights[style]]), `${style} ${seed}`).toBeLessThan(
 					80,
@@ -248,14 +251,15 @@ describe("the samples a bed holds", () => {
 			for (const a of PIANO_STYLE_NAMES)
 				for (const b of PIANO_STYLE_NAMES)
 					for (const c of PIANO_STYLE_NAMES)
-						expect(
-							megabytes([
-								flights[a],
-								flights[b],
-								pianoStationBed(seed, "shipyard", 0, c),
-							]),
-							`${seed} ${a} ${b} ${c}`,
-						).toBeLessThan(130);
+						for (const other of [flights, elsewhere])
+							expect(
+								megabytes([
+									flights[a],
+									other[b],
+									pianoStationBed(seed, "shipyard", 0, c),
+								]),
+								`${seed} ${a} ${other === flights ? "" : "elsewhere "}${b} ${c}`,
+							).toBeLessThan(130);
 		}
 	});
 });
