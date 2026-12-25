@@ -16830,12 +16830,12 @@ class Game {
 		// The composer is long up on this path, so the target below is the one the
 		// game renders into.
 		this.heldLayers.clear();
+		this.arrivalWarm = null;
 		if (arriving) {
 			this.heldLayers.add(this.farPass);
 			this.heldLayers.add(this.approachPass);
-		}
-		this.arrivalWarm = arriving ? this.arrivalWarmSteps() : null;
-		if (!arriving) {
+			this.arrivalWarm = this.arrivalWarmSteps();
+		} else {
 			this.prewarmReliefPrograms();
 			void this.prewarmShipyardPrograms();
 		}

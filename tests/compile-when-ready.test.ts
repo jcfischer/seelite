@@ -317,4 +317,34 @@ describe("compileWhenReady with shared programs and concurrent waits", () => {
 			expect(used).toEqual([1, 2]);
 		});
 	});
+
+	test("a slow first use in one wait spends the budget for the next wait in the batch", async () => {
+		await withManualTime(async ({ now, ticks }) => {
+			const used: number[] = [];
+			const program = (id: number) => ({
+				isReady: () => true,
+				usedTimes: 1,
+				getUniforms: () => {
+					now.value += 10;
+					used.push(id);
+				},
+			});
+			void compileWhenReady(
+				oneMaterialPerProgram([program(1)]).renderer,
+				nothing,
+				camera,
+			);
+			void compileWhenReady(
+				oneMaterialPerProgram([program(2)]).renderer,
+				nothing,
+				camera,
+			);
+			now.value += 10;
+			for (const due of ticks.splice(0)) due();
+			expect(used).toEqual([1]);
+			now.value += 10;
+			for (const due of ticks.splice(0)) due();
+			expect(used).toEqual([1, 2]);
+		});
+	});
 });

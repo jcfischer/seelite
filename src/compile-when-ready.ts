@@ -14,10 +14,11 @@ const POLL_MS = 10;
 const FIRST_USE_BUDGET_MS = 4;
 
 let windowStarted = Number.NEGATIVE_INFINITY;
+let lastPollEnded = Number.NEGATIVE_INFINITY;
 
 function firstUseWindow(now: number): number {
-	// Stryker disable next-line EqualityOperator: polls exactly half a poll interval apart are a float tie no timer batch produces, and either window is a valid budget
-	if (now - windowStarted > POLL_MS / 2) windowStarted = now;
+	// Stryker disable next-line EqualityOperator: a poll starting exactly half a poll interval after the last one ended is a float tie no timer batch produces, and either window is a valid budget
+	if (now - lastPollEnded > POLL_MS / 2) windowStarted = now;
 	return windowStarted;
 }
 
@@ -41,7 +42,10 @@ function firstUseWindow(now: number): number {
  * ticks, never in the caller's own frame. Every wait polling in the same batch
  * of timers shares one 4 ms budget, checked before each call, so a tick runs
  * first uses until the budget is spent: one slow program can still take a tick
- * past it, but no draw runs one.
+ * past it. A frame that draws one of these programs before its tick still pays
+ * the check, so a caller that must not stutter holds the draw until the wait
+ * resolves, as the traffic warm-up, the held arrival layers and the nebula
+ * swap do.
  */
 export function compileWhenReady(
 	renderer: CompilingRenderer,
@@ -95,6 +99,7 @@ export function compileWhenReady(
 				program.getUniforms();
 				pending.delete(program);
 			}
+			if (!inCaller) lastPollEnded = performance.now();
 			if (pending.size === 0) resolve();
 			else setTimeout(() => poll(false), POLL_MS);
 		};

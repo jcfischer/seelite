@@ -140,7 +140,17 @@ if (
 )
 	void import("./worklight-tuner").then((m) => m.mountWorkLightTuner());
 
-function replaceLightmap(from: THREE.Texture, to: THREE.Texture): void {
+const streamedCopies = new WeakMap<THREE.Texture, THREE.Texture>();
+
+/**
+ * Swap a yard lightmap drawn whole for its streamed copy: every material that
+ * reads it now, and every yard `applyShipyardLightmap` is handed it for later.
+ */
+export function replaceShipyardLightmap(
+	from: THREE.Texture,
+	to: THREE.Texture,
+): void {
+	streamedCopies.set(from, to);
 	to.channel = from.channel;
 	shared(to);
 	for (const entry of lightmapped) {
@@ -156,8 +166,9 @@ function replaceLightmap(from: THREE.Texture, to: THREE.Texture): void {
  */
 export function applyShipyardLightmap(
 	template: THREE.Object3D,
-	lightmap: THREE.Texture,
+	given: THREE.Texture,
 ): void {
+	const lightmap = streamedCopies.get(given) ?? given;
 	let scale = 1;
 	template.traverse((o) => {
 		if (typeof o.userData.lightmap_scale === "number")
@@ -389,7 +400,7 @@ export async function loadShipyardAssets(
 	const wantsBake = workLightMode() === "baked" || comparing;
 	const lightmap = wantsBake
 		? decodeBitmap(SHIPYARD_LIGHTMAP_URLS[form])
-				.then((bitmap) => gpuTexture(bitmap, replaceLightmap))
+				.then((bitmap) => gpuTexture(bitmap, replaceShipyardLightmap))
 				.catch((error) => {
 					console.warn(`shipyard ${form}: no work-light lightmap`, error);
 					return null;
