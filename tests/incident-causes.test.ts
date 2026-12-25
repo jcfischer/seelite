@@ -88,10 +88,9 @@ const laterIn = (system: number): Case | null => {
 };
 
 const cases = new Map<IncidentCause, Case>();
-for (let system = 3; system < 256 && cases.size < 3; system++) {
-	const found = laterIn(system);
-	if (found && !cases.has(causeOf(found.row)))
-		cases.set(causeOf(found.row), found);
+for (const system of [18, 60, 85]) {
+	const found = laterIn(system)!;
+	cases.set(causeOf(found.row), found);
 }
 const caseOf = (cause: IncidentCause): Case => cases.get(cause)!;
 
@@ -602,15 +601,15 @@ describe("aid", () => {
 	});
 
 	test("two disabled ships keep their own courses", () => {
-		const other = laterIn(39)!;
+		const other = laterIn(46)!;
 		expect(other.row.cause).toBe("failure");
 		const lostThere = advanceTo(other.world, other.row.binding.lossAtS + 1);
 		const poseOf = () => hullOf(adrift, failure.system)!.pose.offset;
 		const first = poseOf();
-		const there = hullOf(lostThere, 39)!.pose;
+		const there = hullOf(lostThere, 46)!.pose;
 		const { lossAtS: stoppedAtS, to } = other.row.binding;
 		const station = placeBodies(
-			systemAt(39, stoppedAtS).contents,
+			systemAt(46, stoppedAtS).contents,
 			stoppedAtS,
 		).find((b) => b.id === to)!;
 		expect(there.offset).toEqual(

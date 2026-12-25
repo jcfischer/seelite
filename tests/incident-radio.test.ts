@@ -61,11 +61,12 @@ test("the contact wears the name its crew gives, and only once it is found", () 
 	expect(wreckContact({ ...read(lost), identified: true })?.name).toBe(
 		"Disabled freighter",
 	);
-	const wreck = laterCase(24).found;
+	const accident = laterCase(24);
+	const wreck = accident.found;
 	expect(
 		missingShipmentWreck(
 			wreck,
-			makeSystem(laterCase(24).record, wreck.gameTime),
+			makeSystem(accident.record, wreck.gameTime),
 			wreck.gameTime,
 		)?.name,
 	).toBeUndefined();
