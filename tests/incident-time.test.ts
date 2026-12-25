@@ -279,8 +279,11 @@ describe("the slot and retention", () => {
 		const rows = next.galaxies[0].missingShipments;
 		expect(rows).toHaveLength(2);
 		expect(rows[0]).toEqual(rowOf(closed));
-		expect(rows[1].phase).toBe("scheduled");
-		expect(rows[1].binding.lossAtS).toBeGreaterThan(expiresAt);
+		expect(rows[1].phase).toBe("lost");
+		expect(rows[1].binding.lossAtS).toBeLessThan(expiresAt);
+		expect(rows[1].binding.lossAtS).toBeGreaterThan(
+			expiresAt - INCIDENT_WRECK_S,
+		);
 		expect(reserveMissingShipment(next, record, roster)).toBe(next);
 	});
 

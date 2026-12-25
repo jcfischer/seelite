@@ -57,6 +57,12 @@ const flown = async (entry: "performJump" | "resetFlightToStart") => {
 		),
 		world,
 		commerceWorld: newWorld(42),
+		worldAtClock() {
+			return this.commerceWorld;
+		},
+		adoptWorld(next: ReturnType<typeof newWorld>) {
+			this.commerceWorld = next;
+		},
 		holdings: () => ({
 			commander: {},
 			ladders: emptyLadderRecord(),
