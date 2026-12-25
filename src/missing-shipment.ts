@@ -23,6 +23,7 @@ export const MISSING_SHIPMENT_ROUND_TRIPS = 8;
 
 export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	galaxy: number;
+	searchStartAtS?: number;
 	good: string;
 	tonnes: number;
 	lossAtS: number;
@@ -44,7 +45,13 @@ export function poseMatchesBinding(
 export interface MissingShipmentInput {
 	galaxy: number;
 	record: SystemRecord;
-	roster: readonly { actor: TrafficActor; instance: number }[];
+	roster: readonly {
+		actor: TrafficActor;
+		instance: number;
+		notBeforeAtS?: number;
+		departureNotBeforeAtS?: number;
+	}[];
+	bindingAtS?: number;
 	searchStartAtS: number;
 }
 
@@ -132,10 +139,21 @@ function flownRoundTrips(
 	instance: number,
 ) {
 	try {
-		return flyFreighter(input.record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
-			instance,
-			searchStartAtS: input.searchStartAtS,
-		});
+		return flyFreighter(
+			input.record,
+			actor,
+			Math.max(
+				MISSING_SHIPMENT_ROUND_TRIPS,
+				Math.ceil(
+					((input.bindingAtS ?? input.searchStartAtS) - input.searchStartAtS) /
+						actor.schedule.cycleS,
+				) + MISSING_SHIPMENT_ROUND_TRIPS,
+			),
+			{
+				instance,
+				searchStartAtS: input.searchStartAtS,
+			},
+		);
 	} catch (error) {
 		if (error instanceof UnfinishedVisitError) return null;
 		throw error;
@@ -157,7 +175,12 @@ export function selectMissingShipment(
 	)
 		return null;
 	const candidates: MissingShipment[] = [];
-	for (const { actor, instance } of input.roster) {
+	for (const {
+		actor,
+		instance,
+		notBeforeAtS,
+		departureNotBeforeAtS,
+	} of input.roster) {
 		if (
 			actor.vocation !== "local" ||
 			actor.hullId !== "freighter" ||
@@ -173,19 +196,64 @@ export function selectMissingShipment(
 		if (!result) continue;
 		for (const leg of result.legs) {
 			if (leg.destinationType !== "refinery") continue;
+			if (
+				input.bindingAtS !== undefined &&
+				leg.scheduledDepartureAtS < (departureNotBeforeAtS ?? 0)
+			)
+				continue;
 			const line = missingShipmentCargo(leg.manifest);
 			if (!line) continue;
-			const loss = lossPoint(input.record, actor, leg, input.searchStartAtS);
+			const loss = lossPoint(
+				input.record,
+				actor,
+				leg,
+				input.bindingAtS === undefined ? input.searchStartAtS : 0,
+			);
+			if (
+				input.bindingAtS !== undefined &&
+				loss &&
+				loss.lossAtS <= input.searchStartAtS
+			)
+				continue;
 			if (!loss) continue;
+			if (
+				input.bindingAtS !== undefined &&
+				lossPoint(input.record, actor, leg, input.searchStartAtS)?.lossAtS !==
+					loss.lossAtS
+			)
+				continue;
+			if (
+				input.bindingAtS !== undefined &&
+				(loss.lossAtS >= input.bindingAtS ||
+					leg.arrivalAtS > input.bindingAtS ||
+					loss.lossAtS <= (notBeforeAtS ?? -1))
+			)
+				continue;
 			const { manifest: _manifest, ...identity } = leg;
 			candidates.push({
 				...identity,
 				galaxy: input.galaxy,
+				...(input.bindingAtS === undefined
+					? {}
+					: { searchStartAtS: input.searchStartAtS }),
 				good: line.good,
 				tonnes: line.tonnes,
 				...loss,
 			});
 		}
+	}
+	if (input.bindingAtS !== undefined) {
+		candidates.sort(
+			(a, b) => b.lossAtS - a.lossAtS || compareCarrierKeys(a.key, b.key),
+		);
+		return (
+			candidates[0] ??
+			selectMissingShipment({
+				...input,
+				bindingAtS: undefined,
+				searchStartAtS: input.bindingAtS,
+			})
+		);
 	}
 	const machinery = candidates.filter((c) => c.good === "Machinery");
 	const eligible = machinery.length ? machinery : candidates;

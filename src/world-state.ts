@@ -1,3 +1,4 @@
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import {
 	displayAmount,
 	emptyAccount,
@@ -607,6 +608,7 @@ export function withDeathWreck(
  */
 export interface GalaxyEnvelope {
 	missingShipments: MissingShipmentRow[];
+	shipmentDepartures?: Record<string, number>;
 	shipmentCadence?: ShipmentCadence;
 	freedShortages?: FreedShortage[];
 	capabilityTime: {
@@ -663,6 +665,7 @@ const ENVELOPE_DOMAINS = [
 	"missingShipments",
 	"shipmentCadence",
 	"freedShortages",
+	"shipmentDepartures",
 ] as const;
 
 /**
@@ -681,6 +684,7 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"missingShipments",
 	"shipmentCadence",
 	"freedShortages",
+	"shipmentDepartures",
 ]);
 
 const WORLD_FIELDS = [
@@ -1464,6 +1468,46 @@ const flyingInstance = (
 		: undefined;
 };
 
+function shipmentSearchStart(
+	world: WorldState,
+	env: GalaxyEnvelope,
+	system: number,
+) {
+	if (!env.shipmentCadence) return world.gameTime;
+	const departure = env.shipmentDepartures?.[system];
+	if (
+		departure === undefined &&
+		env.shipmentDepartures === undefined &&
+		env.visited.includes(system)
+	)
+		return world.gameTime;
+	return Math.max(0, world.gameTime - DERELICT_SALVAGER_S, departure ?? 0);
+}
+
+/** Record leaving a system; retained times bound an unseen past loss. */
+export function recordShipmentDeparture(
+	world: WorldState,
+	galaxy: number,
+	system: number,
+): WorldState {
+	const env = world.galaxies[galaxy];
+	const entries: Record<string, number> = {
+		...env.shipmentDepartures,
+		[system]: world.gameTime,
+	};
+	const shipmentDepartures = Object.fromEntries(
+		Object.entries(entries).filter(
+			([, at]) => at >= world.gameTime - DERELICT_SALVAGER_S,
+		),
+	);
+	return {
+		...world,
+		galaxies: world.galaxies.map((e, i) =>
+			i === galaxy ? { ...e, shipmentDepartures } : e,
+		),
+	};
+}
+
 /** What a selection on arrival searches, or null when no incident is due. */
 export function shipmentSearch(
 	world: WorldState,
@@ -1474,13 +1518,36 @@ export function shipmentSearch(
 	if (!shipmentDue(env, record.index)) return null;
 	const roster = actors.flatMap((actor) => {
 		const instance = flyingInstance(world, env, actor.key);
-		return instance === undefined ? [] : [{ actor, instance }];
+		const known = env.knowledge[actor.key];
+		const seenAlive =
+			known?.observedCondition === "operational" ? known.observedAt : -1;
+		const latest = Math.max(
+			env.episodes[actor.key]?.latest.occurredAt ?? -1,
+			seenAlive,
+		);
+		return instance === undefined
+			? []
+			: [
+					{
+						actor,
+						instance,
+						notBeforeAtS: latest,
+						departureNotBeforeAtS: haulerAvailability(
+							actor,
+							env,
+							world.gameTime,
+						).rejoinsAtS,
+					},
+				];
 	});
 	return {
 		galaxy: record.galaxy,
 		record,
 		roster,
-		searchStartAtS: world.gameTime,
+		searchStartAtS: shipmentSearchStart(world, env, record.index),
+		...(shipmentSearchStart(world, env, record.index) < world.gameTime
+			? { bindingAtS: world.gameTime }
+			: {}),
 	};
 }
 
@@ -1493,11 +1560,22 @@ export function armMissingShipment(
 ): WorldState {
 	const { record, searchStartAtS } = search;
 	const env = world.galaxies[record.galaxy];
+	const actor = search.roster.find((r) => r.actor.key === shipment?.key)?.actor;
 	if (
 		!shipment ||
 		!shipmentDue(env, record.index) ||
 		searchStartAtS > world.gameTime ||
-		shipment.lossAtS <= world.gameTime ||
+		(shipment.lossAtS <= world.gameTime &&
+			(search.bindingAtS === undefined ||
+				(actor &&
+					shipment.scheduledDepartureAtS <
+						haulerAvailability(actor, env, world.gameTime).rejoinsAtS) ||
+				shipment.arrivalAtS > search.bindingAtS ||
+				shipment.lossAtS <= (env.shipmentDepartures?.[record.index] ?? -1) ||
+				(env.episodes[shipment.key]?.latest.occurredAt ?? -1) >=
+					shipment.lossAtS ||
+				(env.knowledge[shipment.key]?.observedCondition === "operational" &&
+					env.knowledge[shipment.key].observedAt >= shipment.lossAtS))) ||
 		flyingInstance(world, env, shipment.key) !== shipment.instance
 	)
 		return world;
@@ -1509,7 +1587,7 @@ export function armMissingShipment(
 			...retainedIncidents(env.missingShipments),
 			{
 				binding,
-				boundAtS: searchStartAtS,
+				boundAtS: search.bindingAtS ?? searchStartAtS,
 				phase: "scheduled",
 				observations: [],
 				timeline: {},
@@ -1521,7 +1599,14 @@ export function armMissingShipment(
 			},
 		],
 	};
-	return { ...world, galaxies };
+	const armed = { ...world, galaxies };
+	if (shipment.lossAtS > world.gameTime) return armed;
+	const lost = settleShipmentLoss(
+		armed,
+		record.galaxy,
+		memoryIncidentId(armed.galaxies[record.galaxy].missingShipments.at(-1)!),
+	);
+	return advanceTo(lost, world.gameTime);
 }
 
 /** `shipmentSearch`, the selection and `armMissingShipment` in one call. */
@@ -1727,16 +1812,28 @@ function settleShipmentLoss(
 			observation: { complete: false, attacker: "unidentified" },
 		},
 	});
-	return applyTransition(
-		lost,
-		galaxyIndex,
-		b.key,
-		trafficDestruction(b.system, actor.homeStationId, b.lossAtS, {
-			causeKind: "pirate-weapons",
-			actorId: "unidentified",
-			playerRole: "none",
-		}),
-	);
+	const event = trafficDestruction(b.system, actor.homeStationId, b.lossAtS, {
+		causeKind: "pirate-weapons",
+		actorId: "unidentified",
+		playerRole: "none",
+	});
+	if (b.lossAtS === world.gameTime)
+		return applyTransition(lost, galaxyIndex, b.key, event);
+	const isolated = { ...newWorld(world.seed), gameTime: b.lossAtS };
+	isolated.galaxies[galaxyIndex] = {
+		...emptyEnvelope(galaxyIndex),
+		objective: env.objective[b.key] ? { [b.key]: env.objective[b.key] } : {},
+		episodes: env.episodes[b.key] ? { [b.key]: env.episodes[b.key] } : {},
+	};
+	const destroyed = applyTransition(isolated, galaxyIndex, b.key, event)
+		.galaxies[galaxyIndex];
+	const next = lost.galaxies.slice();
+	next[galaxyIndex] = {
+		...lost.galaxies[galaxyIndex],
+		objective: { ...env.objective, [b.key]: destroyed.objective[b.key] },
+		episodes: { ...env.episodes, [b.key]: destroyed.episodes[b.key] },
+	};
+	return { ...lost, galaxies: next };
 }
 
 /** The game time a lost shipment is missed: its scheduled arrival. */
@@ -2614,6 +2711,7 @@ export const visit = (
 			: {
 					...env,
 					visited: [...env.visited, systemIndex].sort((a, b) => a - b),
+					shipmentDepartures: env.shipmentDepartures ?? {},
 				},
 	);
 };
@@ -3175,6 +3273,9 @@ const canonicalEnvelope = (
 	gameTime: number,
 ) => ({
 	galaxyIndex: env.galaxyIndex,
+	...(env.shipmentDepartures
+		? { shipmentDepartures: canonicalMap(env.shipmentDepartures, (at) => at) }
+		: {}),
 	...(env.missingShipments.length
 		? { missingShipments: structuredClone(env.missingShipments) }
 		: {}),
@@ -3927,6 +4028,31 @@ function parseCapabilityTimeDomain(
 }
 
 /** One envelope: declared fields, typed domain parsers and shared invariants. */
+function parseShipmentDepartures(
+	raw: unknown,
+	visited: unknown,
+	now: number,
+): Record<string, number> | undefined {
+	if (raw === undefined)
+		return Array.isArray(visited) && visited.length
+			? Object.fromEntries(visited.map((i) => [i, now]))
+			: undefined;
+	if (!raw || typeof raw !== "object" || Array.isArray(raw))
+		return fail("invalid shipment departures");
+	for (const [key, at] of Object.entries(raw)) {
+		if (
+			!/^(0|[1-9][0-9]*)$/.test(key) ||
+			Number(key) > 255 ||
+			typeof at !== "number" ||
+			!Number.isFinite(at) ||
+			at < 0 ||
+			at > now
+		)
+			return fail("invalid shipment departure");
+	}
+	return { ...raw } as Record<string, number>;
+}
+
 const parseEnvelope = (
 	raw: unknown,
 	slot: number,
@@ -4001,9 +4127,15 @@ const parseEnvelope = (
 		missingShipments,
 	);
 
+	const shipmentDepartures = parseShipmentDepartures(
+		o.shipmentDepartures,
+		o.visited,
+		gameTime,
+	);
 	return {
 		galaxyIndex,
 		missingShipments,
+		...(shipmentDepartures ? { shipmentDepartures } : {}),
 		...(shipmentCadence ? { shipmentCadence } : {}),
 		...(freedShortages.length ? { freedShortages } : {}),
 		capabilityTime: legacy

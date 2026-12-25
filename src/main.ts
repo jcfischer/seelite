@@ -1414,6 +1414,7 @@ import {
 	readKnowledge,
 	armMissingShipment,
 	departShipmentSystem,
+	recordShipmentDeparture,
 	shipmentSearch,
 	type ShipmentLossGuard,
 	setDepositRow,
@@ -4552,6 +4553,7 @@ class Game {
 				save.world.gameTime,
 			);
 			this.commerceWorld = save.world;
+			this.shipmentArrivalAllowsPast = false;
 			this.commander = save.commander.state;
 			this.requests = save.commander.requests;
 			this.sweepReadings = save.commander.sweepReadings;
@@ -7845,11 +7847,14 @@ class Game {
 		return leads;
 	}
 
+	private shipmentArrivalAllowsPast = true;
+	private shipmentSeenAlive = new Set<CarrierKey>();
 	shipmentSelection: ReturnType<typeof missingShipmentThread> | null = null;
 
 	private arriveShipmentSystem() {
 		this.shipmentSelection?.close();
 		this.shipmentSelection = null;
+		this.shipmentSeenAlive?.clear();
 		const record = this.world.system.record;
 		this.adoptWorld(
 			departShipmentSystem(this.worldAtClock(), record.galaxy, record.index),
@@ -7859,17 +7864,39 @@ class Game {
 			record,
 			this.trafficActors,
 		);
+		if (search && this.shipmentArrivalAllowsPast === false) {
+			search.searchStartAtS = this.world.gameTime;
+			delete search.bindingAtS;
+		}
+		this.shipmentArrivalAllowsPast = true;
 		if (!search) return;
-		const selection = missingShipmentThread(search);
-		this.shipmentSelection = selection;
-		void selection.found.then((shipment) => {
-			if (this.shipmentSelection !== selection) return;
-			this.shipmentSelection = null;
-			if (this.world.system.record !== record) return;
-			this.adoptWorld(
-				armMissingShipment(this.worldAtClock(), search, shipment),
-			);
-		});
+		const choose = (input: typeof search) => {
+			const selection = missingShipmentThread(input);
+			this.shipmentSelection = selection;
+			void selection.found.then((shipment) => {
+				if (this.shipmentSelection !== selection) return;
+				this.shipmentSelection = null;
+				if (this.world.system.record !== record) return;
+				if (
+					shipment &&
+					shipment.lossAtS < (input.bindingAtS ?? -1) &&
+					(this.shipmentSeenAlive.has(shipment.key) ||
+						this.trafficContacts.has(shipment.key) ||
+						this.trafficEngagements.has(shipment.key))
+				) {
+					choose({
+						...input,
+						bindingAtS: undefined,
+						searchStartAtS: this.world.gameTime,
+					});
+					return;
+				}
+				this.adoptWorld(
+					armMissingShipment(this.worldAtClock(), input, shipment),
+				);
+			});
+		};
+		choose(search);
 	}
 
 	private ensureTrafficActors() {
@@ -7994,6 +8021,7 @@ class Game {
 				);
 				if (!shown) continue;
 				this.trafficContacts.set(actor.key, shown);
+				this.shipmentSeenAlive.add(actor.key);
 				this.registerContact(shown);
 				this.leg.selectableCache = null;
 			}
@@ -16555,6 +16583,13 @@ class Game {
 			this.setWitchspace(abortWitchspace(this.witchspace));
 			return;
 		}
+		this.adoptWorld(
+			recordShipmentDeparture(
+				this.worldAtClock(),
+				this.world.system.record.galaxy,
+				this.world.system.record.index,
+			),
+		);
 		jumpWorldTo(this.world, to);
 		this.rebuildSystem();
 

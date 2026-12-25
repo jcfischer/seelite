@@ -1337,20 +1337,42 @@ try {
 	await bootedGame(lostPage);
 	await lostPage.waitForFunction(() => !window.__seelite.shipmentSelection);
 	await marketInService(lostPage);
-	const binding = await lostPage.evaluate(async () => {
+	await lostPage.evaluate(async () => {
 		const g = window.__seelite;
 		cancelAnimationFrame(g.animationFrame);
+		const ws = await import("/src/world-state.ts");
+		const env = g.commerceWorld.galaxies[g.world.system.record.galaxy];
+		const row = env.missingShipments[0];
+		if (!row) throw new Error("no scheduled voyage for overdue arrival");
+		g.world.gameTime = ws.shortageDueAtS(row.binding) + 61;
+		const arriving = ws.advanceTo(
+			ws.newWorld(g.commerceWorld.seed),
+			g.world.gameTime,
+		);
+		arriving.galaxies[g.world.system.record.galaxy].shipmentCadence = {
+			heard: 1,
+			jumpsLeft: 0,
+		};
+		g.adoptWorld(arriving);
+		g.arriveShipmentSystem();
+	});
+	await lostPage.waitForFunction(() => !window.__seelite.shipmentSelection);
+	const binding = await lostPage.evaluate(async () => {
+		const g = window.__seelite;
 		const ws = await import("/src/world-state.ts");
 		const row =
 			g.commerceWorld.galaxies[g.world.system.record.galaxy]
 				.missingShipments[0];
-		if (!row) return null;
-		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
-		g.advanceShipmentClock();
+		if (!row || row.phase !== "lost" || row.binding.arrivalAtS >= row.boundAtS)
+			return null;
 		g.step(g.units.MAX_DT);
-		return { ...row.binding, dueAtS: ws.shortageDueAtS(row.binding) };
+		return {
+			...row.binding,
+			dueAtS: ws.shortageDueAtS(row.binding),
+			boundAtS: row.boundAtS,
+		};
 	});
-	check("the boot system has a missing shipment", !!binding);
+	check("arrival binds a real freighter already overdue and lost", !!binding);
 	const lead = () =>
 		lostPage.locator(`${LEFT} [data-live-shipment-lead]`).innerText();
 	await openJournal(lostPage);
@@ -1378,6 +1400,27 @@ try {
 			notice.includes(`short of ${binding.good}`),
 		notice,
 	);
+	const reportAge = await lostPage.evaluate(async () => {
+		const g = window.__seelite;
+		const { targetAgeLabel } = await import("/src/display-contact.ts");
+		const row =
+			g.commerceWorld.galaxies[g.world.system.record.galaxy]
+				.missingShipments[0];
+		const report = row.observations.find((o) => o.channel === "report");
+		return {
+			atS: report?.atS,
+			text: targetAgeLabel(report.heardAtS - report.atS),
+		};
+	});
+	check(
+		"the docked report retains its scheduled arrival time and true age",
+		reportAge.atS === binding.dueAtS &&
+			(await lostPage.locator(STATION).innerText()).includes(
+				reportAge.text + " old",
+			),
+		JSON.stringify(reportAge),
+		{ assert: true },
+	);
 	await lostPage.screenshot({ path: `${out}/10-shipment-report.png` });
 	await openJournal(lostPage);
 	const corridor = await lead();
@@ -1385,7 +1428,8 @@ try {
 		"the Journal shows the route corridor with its source and age",
 		corridor.includes("Route corridor") &&
 			corridor.includes("refinery report") &&
-			corridor.includes("s old"),
+			corridor.includes("s old") &&
+			binding.dueAtS < binding.boundAtS,
 		corridor,
 	);
 	await launchToForwardFlight(lostPage);
