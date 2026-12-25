@@ -4,8 +4,7 @@ import type { MissingShipmentRow } from "./missing-shipment-state";
 
 const seconds = (atS: number) => `${Math.round(atS)} s`;
 
-/** What an identified hull shows of how it was lost, and nothing else. */
-export const LOSS_TRACES = {
+const LOSS_TRACES = {
 	piracy: "Lost to incoming fire; attacker unidentified.",
 	accident: "Lost in a collision; no attacker recorded.",
 } as const;

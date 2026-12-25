@@ -53,7 +53,7 @@ export interface IncidentTimeline {
 	aidAtS?: number;
 }
 
-export type LossAttacker = "unidentified" | "none recorded";
+type LossAttacker = "unidentified" | "none recorded";
 
 export interface MissingShipmentRow {
 	memory?: IncidentMemory;
