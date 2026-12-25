@@ -402,6 +402,7 @@ export class AudioFX {
 			if (!live) return undefined;
 			this.live = live;
 			this.attach(this.live);
+			this.prepareReverbs();
 		}
 		if (this.live.state === "suspended") return this.live.resume();
 		return undefined;
@@ -1963,6 +1964,17 @@ export class AudioFX {
 	private sendToReverb(from: AudioNode, bus: CueBus, kind: CueKind) {
 		const amount = REVERB_SEND[kind];
 		if (!this.sends(kind) || !amount || !this.ctx || !this.buses) return;
+		const reverb = this.reverbFor(bus);
+		if (!reverb) return;
+		const send = this.ctx.createGain();
+		send.gain.value =
+			amount * (this.punch === "full" ? (FULL_CUE_GAIN[kind] ?? 1) : 1);
+		from.connect(send);
+		send.connect(reverb);
+	}
+
+	private reverbFor(bus: CueBus): ConvolverNode | undefined {
+		if (!this.ctx || !this.buses) return undefined;
 		let reverb = this.reverbs.get(bus);
 		if (!reverb) {
 			reverb = this.ctx.createConvolver();
@@ -1974,11 +1986,28 @@ export class AudioFX {
 			reverb.connect(this.buses[bus]);
 			this.reverbs.set(bus, reverb);
 		}
-		const send = this.ctx.createGain();
-		send.gain.value =
-			amount * (this.punch === "full" ? (FULL_CUE_GAIN[kind] ?? 1) : 1);
-		from.connect(send);
-		send.connect(reverb);
+		return reverb;
+	}
+
+	private prepareReverbs(): void {
+		const buses = [
+			...new Set(
+				(Object.keys(REVERB_SEND) as CueKind[])
+					.filter((kind) => this.sends(kind))
+					.map((kind) => CUE_BUS[kind]),
+			),
+		];
+		const next = () => {
+			if (!this.ctx) return;
+			if (!this.impulse) this.impulse = reverbImpulse(this.ctx);
+			else {
+				const bus = buses.shift();
+				if (bus === undefined) return;
+				this.reverbFor(bus);
+			}
+			setTimeout(next, PREPARE_STEP_MS);
+		};
+		setTimeout(next, PREPARE_STEP_MS);
 	}
 
 	/** The reverb's impulse (#577), drawn once, on the first send. */
@@ -2756,6 +2785,8 @@ interface FlightGraph {
 	pumpRate: OscillatorNode;
 	fanRate: OscillatorNode;
 }
+
+const PREPARE_STEP_MS = 50;
 
 /** `REVERB`'s impulse, drawn from `Math.random()` like every noise here. */
 function reverbImpulse(ctx: BaseAudioContext): AudioBuffer {
