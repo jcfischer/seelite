@@ -17,6 +17,7 @@ import { buildStationInterior, NAMEPLATE_NAME } from "./station-interior-mesh";
 import {
 	type AuthoredTradeForm,
 	buildCoriolisNavigation,
+	coriolisMounts,
 	installTradeBuilder,
 	setStationDetail,
 	type StationFixture,
@@ -125,6 +126,14 @@ export function createTradeBuilder(
 		o.castShadow = true;
 		o.receiveShadow = true;
 	});
+	const placed = template.clone(true);
+	placed.scale.setScalar(0.001);
+	const navigationMounts = coriolisMounts(placed, {
+		originZ: 0.35,
+		strobeX: 0.15,
+		beaconX: 0.13,
+		beaconY: 0.12,
+	});
 	const build = (berthSeed: number, _color: number): StationMesh => {
 		const exterior = new THREE.Group();
 		exterior.name = AUTHORED_EXTERIOR_NAME;
@@ -139,13 +148,11 @@ export function createTradeBuilder(
 		});
 		exterior.add(model);
 		const fixtures: StationFixture[] = [];
-		const aperture = buildCoriolisNavigation(fixtures, exterior, {
-			originZ: 0.35,
-			strobeX: 0.15,
-			beaconX: 0.13,
-			beaconY: 0.12,
-			nameZ: geometry.aperturePlaneKm,
-		});
+		const aperture = buildCoriolisNavigation(
+			fixtures,
+			navigationMounts,
+			geometry.aperturePlaneKm,
+		);
 		const interior = stationInterior(
 			"trade",
 			geometry.aperturePlaneKm,

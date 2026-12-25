@@ -1014,27 +1014,60 @@ function mouthStrobes(
 	return group;
 }
 
-/** Navigation fittings for the authored Coriolis, in kilometres. */
-export function buildCoriolisNavigation(
-	fixtures: StationFixture[],
+/** Where an authored Coriolis-pattern exterior carries its navigation fittings. */
+export interface CoriolisMountRule {
+	originZ: number;
+	strobeX: number;
+	beaconX: number;
+	beaconY: number;
+}
+
+/** The surface points the navigation fittings stand on, in kilometres. */
+export interface CoriolisMountPoints {
+	strobes: readonly [THREE.Vector3, THREE.Vector3];
+	beacons: readonly [THREE.Vector3, THREE.Vector3];
+}
+
+/**
+ * Cast the navigation fittings onto an exterior placed as a build places it.
+ * A builder calls this once, when its template is installed, because every
+ * build clones that template and the hits cannot differ; the cast against the
+ * authored mesh cost 24 ms of a jump's cut frame
+ * (https://github.com/jcfischer/seelite/issues/1663).
+ */
+export function coriolisMounts(
 	structure: THREE.Object3D,
-	mounts = {
+	rule: CoriolisMountRule = {
 		originZ: 0.4035,
 		strobeX: 0.25,
 		beaconX: 0.18,
 		beaconY: 0.16,
-		nameZ: 0.4035,
 	},
+): CoriolisMountPoints {
+	const cast = castOntoStructure(structure, "trade");
+	const mount = (x: number, y: number) => {
+		const hit = cast(new THREE.Vector3(x, y, rule.originZ), PLUS_Z, 0.15);
+		if (!hit)
+			throw new Error("Coriolis navigation fitting has no mounting surface");
+		return hit.point.clone();
+	};
+	return {
+		strobes: [mount(-rule.strobeX, 0), mount(rule.strobeX, 0)],
+		beacons: [
+			mount(-rule.beaconX, rule.beaconY),
+			mount(rule.beaconX, rule.beaconY),
+		],
+	};
+}
+
+/** Navigation fittings for the authored Coriolis, in kilometres. */
+export function buildCoriolisNavigation(
+	fixtures: StationFixture[],
+	points: CoriolisMountPoints,
+	nameZ = 0.4035,
 ) {
 	const group = new THREE.Group();
 	group.name = "aperture";
-	const cast = castOntoStructure(structure, "trade");
-	const mount = (x: number, y: number) => {
-		const hit = cast(new THREE.Vector3(x, y, mounts.originZ), PLUS_Z, 0.15);
-		if (!hit)
-			throw new Error("Coriolis navigation fitting has no mounting surface");
-		return hit.point;
-	};
 	const { aperture, aperturePlaneKm } = STATION_GEOMETRY.trade;
 	// The authored collar owns the inner 120 x 70 m walls. Step the
 	// lamps out by 1 m and let their fronts stand proud of the metal collar,
@@ -1059,10 +1092,10 @@ export function buildCoriolisNavigation(
 	group.add(
 		mouthStrobes("trade", fixtures, w, h, bar, aperturePlaneKm - bar / 2),
 	);
-	group.add(buildMouthNameplate(aperture, mounts.nameZ));
+	group.add(buildMouthNameplate(aperture, nameZ));
 	group.add(
 		strobePair("trade", fixtures, LAMP_POOL_KM.face, (side, position) => {
-			position.copy(mount(side * mounts.strobeX, 0));
+			position.copy(points.strobes[side < 0 ? 0 : 1]);
 		}),
 	);
 	for (const side of [-1, 1]) {
@@ -1073,7 +1106,7 @@ export function buildCoriolisNavigation(
 				side < 0 ? "beacon-coriolis-a" : "beacon-coriolis-b", // glossary-ignore: beacon
 				side < 0 ? "strobe-a" : "strobe-b",
 				0,
-				mount(side * mounts.beaconX, mounts.beaconY),
+				points.beacons[side < 0 ? 0 : 1],
 				PLUS_Z,
 				null,
 				0.6,
