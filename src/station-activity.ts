@@ -1,7 +1,7 @@
 import { Group, MathUtils, Vector3 } from "three";
 import type { ShipQuality } from "./ship-detail";
 import type { StationType } from "./station";
-import { activityModel, TOW_CYCLE } from "./station-crews";
+import { activityModel, CARGO_CYCLE } from "./station-crews";
 import type { Vec3 } from "./vec3";
 
 interface Approach {
@@ -39,6 +39,7 @@ interface Movement {
 	reachKm: number;
 	clear: boolean;
 }
+const activityClock = (a: Approach) => a.time + (a.seed % 997);
 const turn = Math.PI * 2;
 const vec = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
@@ -52,7 +53,7 @@ export function projectActivity(a: Approach): Movement[] {
 		!traffic
 	)
 		return fleet;
-	const clock = time + (seed % 997);
+	const clock = activityClock(a);
 	const edge = Math.max(0.26, silhouetteKm);
 	function place(kind: ActivityKind, pos: Vector3, direction: Vector3) {
 		const reachKm = reach[kind];
@@ -166,9 +167,9 @@ export function projectActivity(a: Approach): Movement[] {
 		const t =
 			turn *
 			MathUtils.smoothstep(
-				clock % TOW_CYCLE.period,
-				TOW_CYCLE.departS,
-				TOW_CYCLE.arriveS,
+				clock % CARGO_CYCLE.period,
+				CARGO_CYCLE.departS,
+				CARGO_CYCLE.arriveS,
 			);
 		place(
 			"tow",
@@ -226,11 +227,7 @@ export class StationActivity {
 			const distance = eye
 				? Math.hypot(m.pos.x - eye.x, m.pos.y - eye.y, m.pos.z - eye.z)
 				: a.distanceKm;
-			animate(
-				a.time + (a.seed % 997) + index * 0.73,
-				distance,
-				a.quality ?? "high",
-			);
+			animate(activityClock(a) + index * 0.73, distance, a.quality ?? "high");
 		}
 	}
 }

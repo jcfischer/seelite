@@ -53,7 +53,7 @@ function lamp(color: number) {
 	return new MeshBasicMaterial({ color: new Color(color).multiplyScalar(5) });
 }
 
-export const TOW_CYCLE = { period: 102, departS: 6, arriveS: 95 } as const;
+export const CARGO_CYCLE = { period: 102, departS: 6, arriveS: 95 } as const;
 
 function rack(parent: Group, hull: Group) {
 	const cargo = new Group();
@@ -92,9 +92,10 @@ function rack(parent: Group, hull: Group) {
 	}
 	batch(cargo, paint(0xb6b4a6), rails);
 	return (time: number) => {
-		const t = time % TOW_CYCLE.period;
+		const t = time % CARGO_CYCLE.period;
 		const f =
-			smooth(t, 0, 2.75) - smooth(t, TOW_CYCLE.arriveS + 1, TOW_CYCLE.period);
+			smooth(t, 0, 2.75) -
+			smooth(t, CARGO_CYCLE.arriveS + 1, CARGO_CYCLE.period);
 		const noseM = hull.userData.authored ? 28.26 : 28.7;
 		cargo.position.x = noseM - 112.76 + 28.08 - 10 * (1 - f);
 		lock.color
@@ -102,7 +103,7 @@ function rack(parent: Group, hull: Group) {
 			.multiplyScalar(
 				6 *
 					smooth(t, 2.7, 3.6) *
-					(1 - smooth(t, TOW_CYCLE.arriveS, TOW_CYCLE.arriveS + 1)),
+					(1 - smooth(t, CARGO_CYCLE.arriveS, CARGO_CYCLE.arriveS + 1)),
 			);
 		marks.forEach((m, i) =>
 			m.color
@@ -110,7 +111,7 @@ function rack(parent: Group, hull: Group) {
 				.multiplyScalar(
 					5 *
 						smooth(t, 3.6 + i * 0.33, 3.95 + i * 0.33) *
-						(1 - smooth(t, TOW_CYCLE.arriveS, TOW_CYCLE.arriveS + 1)),
+						(1 - smooth(t, CARGO_CYCLE.arriveS, CARGO_CYCLE.arriveS + 1)),
 				),
 		);
 	};
@@ -223,6 +224,9 @@ function buildDrone(
 	return g;
 }
 
+const WELD = { period: 10, startS: 2.42, endS: 7.9 } as const;
+const SEAM_Y = 1.305;
+
 function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
 	const { steel, white, yellow, cyan } = materials;
 	const shop = new Group();
@@ -254,7 +258,7 @@ function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
 	builder.position.set(0, 0, 3.3);
 	const plate = block(shop, white, [4.3, 2.61, 0.18], [0, 0, 0]);
 	const heat = lamp(0xff7023);
-	const bead = block(shop, heat, [1, 0.09, 0.07], [0, 1.305, 0.2]);
+	const bead = block(shop, heat, [1, 0.09, 0.07], [0, SEAM_Y, 0.2]);
 	const arc = block(shop, lamp(0xbbeeff), [0.28, 0.28, 0.28], [0, 0, 0]);
 	const spill = block(
 		shop,
@@ -291,39 +295,42 @@ function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
 	return (time: number, distance: number) => {
 		shop.visible = distance < 3;
 		if (!shop.visible) return;
-		const t = time % 10;
+		const t = time % WELD.period;
 		mite.position.set(
 			-9 + Math.sin(time * 0.74) * 4,
 			Math.sin(time * 1.3) * 2,
 			2.33,
 		);
 		line.rotation.z = fan.rotation.z = 0.6 * Math.sin(time * 2);
-		const lift = 1 - smooth(t, 0.25, 2.22) + smooth(t, 8.4, 10);
+		const lift = 1 - smooth(t, 0.25, 2.22) + smooth(t, 8.4, WELD.period);
 		plate.position.z = 0.093 + 0.93 * lift;
 		left(-1.75, 0, plate.position.z + 0.21);
 		right(1.75, 0, plate.position.z + 0.21);
-		const travel = smooth(t, 2.42, 7.9),
+		const travel = smooth(t, WELD.startS, WELD.endS),
 			x = 4.3 * travel - 2.15;
-		const contact = t >= 2.42 && t < 7.9;
+		const contact = t >= WELD.startS && t < WELD.endS;
 		torch(
 			x,
-			1.305,
-			0.3 + 1.2 * (1 - smooth(t, 0.1, 2.42) + smooth(t, 7.9, 9.68)),
+			SEAM_Y,
+			0.3 +
+				1.2 * (1 - smooth(t, 0.1, WELD.startS) + smooth(t, WELD.endS, 9.68)),
 		);
 		arc.visible = spill.visible = contact;
-		arc.position.set(x, 1.305, 0.21);
+		arc.position.set(x, SEAM_Y, 0.21);
 		spill.position.x = x;
-		spill.position.y = 1.305;
+		spill.position.y = SEAM_Y;
 		arc.scale.setScalar(0.8 + 0.3 * Math.sin(time * 77));
 		bead.scale.x = 4.3 * travel;
 		bead.position.x = -2.15 + 2.15 * travel;
-		heat.color.setHex(0xff7023).multiplyScalar(4 * (1 - smooth(t, 7.9, 10)));
+		heat.color
+			.setHex(0xff7023)
+			.multiplyScalar(4 * (1 - smooth(t, WELD.endS, WELD.period)));
 		sparks.forEach((spark, i) => {
 			const age = (time * 3 + i * 0.37) % 1;
 			spark.visible = contact && age < 0.8;
 			spark.position.set(
 				x + age * Math.sin(i * 8),
-				1.305 + age * Math.cos(i * 8),
+				SEAM_Y + age * Math.cos(i * 8),
 				0.23 + age * 1.1,
 			);
 		});

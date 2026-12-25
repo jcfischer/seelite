@@ -41,8 +41,7 @@ export function utilityShuttle(passenger = false) {
 	drum(13.5, 0.6, 2.06, steel);
 	drum(14, 0.4, 1.86, ivory);
 	drum(14.36, 0.32, 1.45, seal);
-	for (let k = 0; k < 3; k++) {
-		const x = 2.42 - 4.19 * k;
+	function cabinModule(x: number, k: number) {
 		drum(x, 4.08, 3.58, steel);
 		for (let i = 0; i < 12; i++) {
 			const paint = k === 1 || passenger ? ivory : gold;
@@ -72,7 +71,8 @@ export function utilityShuttle(passenger = false) {
 					);
 				}
 		for (const side of [-1, 1]) drum(x + side * 1.88, 0.17, 3.89, steel);
-		const angle = (k * 2 * Math.PI) / 3;
+	}
+	function enginePod(angle: number) {
 		part(
 			new THREE.BoxGeometry(12.92, 0.37, 0.36)
 				.translate(-1.7, 0, 3.917)
@@ -114,6 +114,11 @@ export function utilityShuttle(passenger = false) {
 			0xff750c,
 			beacon,
 		);
+	}
+	for (let k = 0; k < 3; k++) {
+		const x = 2.42 - 4.19 * k;
+		cabinModule(x, k);
+		enginePod((k * 2 * Math.PI) / 3);
 	}
 	for (let i = 0; i < 6; i++) {
 		const angle = (i * Math.PI) / 3;
