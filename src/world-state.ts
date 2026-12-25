@@ -4139,14 +4139,14 @@ const parseEnvelope = (
 		missingShipments,
 	);
 
-	const shipmentHistorySinceS =
-		o.shipmentHistorySinceS === undefined
-			? o.shipmentDepartures === undefined &&
-				Array.isArray(o.visited) &&
-				o.visited.length
-				? gameTime
-				: undefined
-			: o.shipmentHistorySinceS;
+	let shipmentHistorySinceS = o.shipmentHistorySinceS;
+	if (
+		shipmentHistorySinceS === undefined &&
+		o.shipmentDepartures === undefined &&
+		Array.isArray(o.visited) &&
+		o.visited.length
+	)
+		shipmentHistorySinceS = gameTime;
 	if (
 		shipmentHistorySinceS !== undefined &&
 		(typeof shipmentHistorySinceS !== "number" ||
