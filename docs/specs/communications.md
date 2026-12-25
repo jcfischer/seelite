@@ -10,7 +10,7 @@ Date: 2026-12-24.
 
 This spec says how a pilot talks to people: how a conversation starts and ends,
 what can be said, who remembers it, and where it is shown. Nodes #1574 to #1578
-build it, and #1574 and #1575 have. Sentences about today's game cite the file
+build it, and #1574 to #1576 have. Sentences about today's game cite the file
 that shows it.
 
 The principal settled these points on 2026-12-23

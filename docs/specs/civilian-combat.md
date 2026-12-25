@@ -454,8 +454,8 @@ exception and says why it is merged there anyway.
 
 **The hail stays a transmission** (node #1573, `communications.md` T35, not yet built).
 It is not a call: it opens no conversation and waits for no answer. Its words, its
-alert and the rail value stay as this section gives them. Once #1576 ships, the log
-line named here is on the Comms page's Events view. A pilot who then hails the
+alert and the rail value stay as this section gives them. The log line named here is
+on the Comms page's Events view (#1576). A pilot who then hails the
 carrier during the same incident gets a refusal in its own words.
 
 Every shipyard denies docking with the reason `hostile` while heat is

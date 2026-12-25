@@ -258,6 +258,7 @@ await page.evaluate(async () => {
 			g.encounter = null;
 			g.world.gameTime = t;
 			g.leftTab = "Communications";
+			g.commsPage.press("view", "Events");
 			g.setHeadLook("left");
 			frame();
 			return {
@@ -1130,6 +1131,7 @@ const tenderKill = await page.evaluate(async () => {
 	const relayKey = r0.view.key;
 	const after = g.relayReadout();
 	g.leftTab = "Communications";
+	g.commsPage.press("view", "Events");
 	g.setHeadLook("left");
 	frame();
 	const lines = [...document.querySelectorAll("[data-live-raider-log] li")].map(

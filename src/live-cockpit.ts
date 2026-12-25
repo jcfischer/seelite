@@ -1,5 +1,11 @@
 import type { CommsPageReading } from "./comms-page";
-import { COMMS_STYLE, CommsPageView, commsBody } from "./comms-page-view";
+import {
+	COMMS_STYLE,
+	CommsPageView,
+	commsBody,
+	commsWalk,
+	scrollStep,
+} from "./comms-page-view";
 import { range } from "./units";
 import { wreckCueMarkup, WRECK_CUE_STYLE, type WreckCue } from "./scanner-view";
 import {
@@ -353,7 +359,7 @@ interface CockpitElements {
 }
 
 const COMMS_PRESSED =
-	"[data-live-comms-view],[data-live-comms-person],[data-live-comms-reply]";
+	"[data-live-comms-view],[data-live-comms-person],[data-live-comms-reply],[data-live-comms-scroll]";
 
 const STYLE_ID = "seelite-live-cockpit-style";
 
@@ -725,7 +731,8 @@ export class LiveCockpit {
 			);
 			if (row === this.hovered) return;
 			this.hovered = row;
-			if (row) this.callbacks.onHover?.();
+			if (row && !row.matches("[data-live-comms-scroll]"))
+				this.callbacks.onHover?.();
 		});
 		this.root.addEventListener("pointerleave", () => {
 			this.hovered = null;
@@ -927,7 +934,17 @@ export class LiveCockpit {
 		];
 		if (actions[0]?.hasAttribute("data-station-launch"))
 			actions.push(actions.shift()!);
-		return actions;
+		if (!scope.querySelector("[data-live-comms]")) return actions;
+		return commsWalk(
+			actions.filter(
+				(el) =>
+					!el.closest("[data-comms-part][hidden]") &&
+					(el.dataset.liveCommsScroll === undefined ||
+						el.scrollHeight > el.clientHeight + 1),
+			),
+			(el) => el.matches('[data-live-comms-person][aria-current="true"]'),
+			(el) => el.closest('[data-comms-part="talk"]') !== null,
+		);
 	}
 
 	private focusIds(elements: readonly HTMLElement[]): string[] {
@@ -949,6 +966,8 @@ export class LiveCockpit {
 			return `comms-person:${d.liveCommsPerson}`;
 		if (d.liveCommsReply !== undefined)
 			return `comms-reply:${d.liveCommsReply}`;
+		if (d.liveCommsScroll !== undefined)
+			return `comms-scroll:${d.liveCommsScroll}`;
 		if (d.outfitSlot !== undefined) return `outfit-slot:${d.outfitSlot}`;
 		if (d.outfitCandidate !== undefined)
 			return `outfit-candidate:${d.outfitCandidate}`;
@@ -1030,6 +1049,9 @@ export class LiveCockpit {
 	}
 
 	stepFocus(delta: number): boolean {
+		const at = this.focusedElement();
+		if (at?.dataset.liveCommsScroll !== undefined && scrollStep(at, delta))
+			return true;
 		const ids = this.focusIds(this.focusElements()).map((id) => ({ id }));
 		const from = this.focusCursor.id;
 		this.focusCursor = moveFocus(ids, this.focusCursor, delta);

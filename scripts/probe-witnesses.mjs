@@ -790,6 +790,7 @@ try {
 				// than assumed, the way `probe-carrier-scan.mjs` drives the view.
 				g.view = "cockpit";
 				g.leftTab = "Communications";
+				g.commsPage.press("view", "Events");
 				// **`updateCockpit` is called by the rAF loop and not by `render`,**
 				// and this probe runs the loop by hand: `cancelAnimationFrame` is in
 				// the boot block, so a frame built here would leave the glass showing

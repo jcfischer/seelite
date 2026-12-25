@@ -1176,6 +1176,271 @@ try {
 		edge.inside !== "Signal lost." && edge.outside === "Signal lost.",
 		JSON.stringify(edge),
 	);
+
+	const readPage = (on = page) =>
+		on.evaluate(async () => {
+			await window.__frames(3);
+			const root = document.querySelector("[data-live-comms]");
+			const part = (name) => root.querySelector(`[data-comms-part="${name}"]`);
+			const list = part("list");
+			const lines = part("lines");
+			const events = part("events");
+			const replies = part("replies");
+			const ring = root.querySelector("[data-live-focus]")?.dataset ?? {};
+			const box = (el) => el.getBoundingClientRect();
+			const groups = [];
+			for (const el of list.children)
+				if (el.matches("h3")) groups.push({ title: el.textContent, rows: [] });
+				else if (el.dataset.liveCommsPerson)
+					groups.at(-1).rows.push({
+						id: el.dataset.liveCommsPerson,
+						name: el.querySelector("strong").textContent,
+						mark: el.querySelector("i").textContent,
+					});
+			const scroller = (el) => ({
+				top: el.scrollTop,
+				long: el.scrollHeight > el.clientHeight + 1,
+			});
+			return {
+				view: root.querySelector('[data-live-comms-view][aria-pressed="true"]')
+					.dataset.liveCommsView,
+				groups,
+				who: part("who").querySelector("strong")?.textContent ?? null,
+				said: [...lines.querySelectorAll("p")].map((p) => p.textContent),
+				lines: scroller(lines),
+				events: { ...scroller(events), rows: events.children.length },
+				replies: [...replies.querySelectorAll("button")].map(
+					(b) => b.textContent,
+				),
+				repliesInside:
+					replies.checkVisibility() &&
+					box(replies).bottom <= box(root).bottom + 1 &&
+					box(lines).bottom <= box(replies).top + 1,
+				note: replies.querySelector("p")?.textContent ?? null,
+				ring:
+					ring.liveCommsView ??
+					ring.liveCommsPerson ??
+					ring.liveCommsReply ??
+					ring.liveCommsScroll ??
+					null,
+			};
+		});
+	const pressOn = async (kind, id, on = page) => {
+		await on.locator(`[data-live-comms-${kind}="${id}"]`).first().click();
+		return readPage(on);
+	};
+	const walkTo = async (step, id, on = page) => {
+		let at = await readPage(on);
+		const trail = [at.ring];
+		for (let i = 0; i < 60 && at.ring !== id; i++) {
+			await step();
+			at = await readPage(on);
+			trail.push(at.ring);
+		}
+		return { ...at, trail };
+	};
+
+	await closeAll();
+	const cast = await page.evaluate(async (stationId) => {
+		const g = window.__seelite;
+		g.comms.leaveFlight();
+		window.__comms.beside(stationId, 40);
+		const free = () =>
+			window.__comms.ships().filter((id) => {
+				const at = g.hailTarget(id);
+				return !at.attacked && !at.busy;
+			});
+		for (let i = 0; i < 6000 && free().length < 3; i++) {
+			g.step(g.units.MAX_DT);
+			if (i % 50 === 0) g.render(g.units.MAX_DT);
+		}
+		const [caller, missed, target] = free();
+		const party = (id) => g.hailTarget(id).speaker.party;
+		g.ringFrom(missed);
+		g.comms.pickOnPage(party(missed).id, "ignore");
+		g.ringFrom(caller);
+		g.targetId = target;
+		const labels = [];
+		const fill = g.overlayCtx.fillText.bind(g.overlayCtx);
+		g.overlayCtx.fillText = (text, ...rest) => {
+			labels.push(String(text));
+			return fill(text, ...rest);
+		};
+		g.setHeadLook("forward");
+		window.__comms.beside(target, 6);
+		g.drawMarkers(g.world.ship.pos);
+		g.overlayCtx.fillText = fill;
+		await window.__frames(6);
+		g.mfd.last = 0;
+		await window.__frames(3);
+		const name = g.hailTarget(target).speaker.party.name;
+		return {
+			name,
+			glass: labels.filter((l) => l.includes("  ")),
+			console: g.targetBody().name,
+			caller: party(caller),
+			missed: party(missed),
+			target: party(target),
+			callsign: g.trafficActors.find((a) => a.key === target).callsign,
+		};
+	}, station.id);
+	await page.evaluate(() => window.__seelite.mfd.openPage("right", "Comms"));
+	await page.waitForTimeout(900);
+	const people = await readPage();
+	const rowsOf = (title) =>
+		people.groups.find((g) => g.title === title)?.rows ?? [];
+	check(
+		"the Comms page lists the caller first and then who is in range, each once, and marks a missed call",
+		people.view === "People" &&
+			people.groups[0]?.title === "Calling you" &&
+			people.groups[1]?.title === "In range" &&
+			rowsOf("Calling you")[0]?.id === cast.caller.id &&
+			rowsOf("In range")[0]?.name === station.name &&
+			/missed/i.test(
+				rowsOf("In range").find((r) => r.id === cast.missed.id)?.mark ?? "",
+			) &&
+			new Set(people.groups.flatMap((g) => g.rows.map((r) => r.id))).size ===
+				people.groups.flatMap((g) => g.rows).length,
+		JSON.stringify({ cast, groups: people.groups }),
+	);
+	const chosen = await pressOn("person", cast.target.id);
+	check(
+		"a selected ship has one name on the glass, the target line and the Comms page",
+		cast.glass.some((l) => l.startsWith(`${cast.name}  `)) &&
+			!cast.glass.some((l) => l.includes(cast.callsign)) &&
+			cast.console === cast.name &&
+			chosen.who === cast.name,
+		JSON.stringify({ cast, who: chosen.who }),
+	);
+	check(
+		"choosing somebody in range offers Hail, by mouse",
+		chosen.replies.join() === "Hail",
+		JSON.stringify(chosen.replies),
+	);
+	const onPage = await pressOn("reply", "hail");
+	const called = await page.evaluate(
+		() => window.__seelite.comms.radio.talk?.speaker.party.name ?? null,
+	);
+	check(
+		"Hail opens the conversation on the page under the same name",
+		called === cast.name && onPage.who === cast.name && onPage.said.length > 0,
+		JSON.stringify({ called, onPage }),
+	);
+	const rowId = rowsOf("In range")[0].id;
+	let long = await pressOn("person", rowId);
+	for (let i = 0; i < 6 && !long.lines.long; i++) {
+		await pressOn("reply", "hail");
+		await pressOn("reply", "next");
+		await pressOn("reply", "topic:request-docking");
+		await pressOn("reply", "next");
+		long = await pressOn("reply", "end");
+	}
+	check(
+		"a long conversation overflows inside the console, shows its newest line and keeps the replies in view",
+		long.lines.long && long.lines.top === 0 && long.repliesInside,
+		JSON.stringify(long),
+	);
+	await shot("page-long-conversation");
+	for (const [name, down, up, go] of [
+		[
+			"keyboard",
+			() => page.keyboard.press("ArrowDown"),
+			() => page.keyboard.press("ArrowUp"),
+			() => page.keyboard.press("Enter"),
+		],
+		["gamepad", () => pad("down"), () => pad("up"), () => pad("a")],
+	]) {
+		await pressOn("view", "People");
+		await pressOn("person", rowId);
+		const reached = await walkTo(down, "hail");
+		await up();
+		const onLines = await readPage();
+		await up();
+		const back = await readPage();
+		await shot(`page-scrolled-by-${name}`);
+		check(
+			`by ${name}, the replies come straight after the chosen person and the conversation scrolls back`,
+			reached.trail.join() === `${rowId},lines,hail` &&
+				onLines.ring === "lines" &&
+				back.ring === "lines" &&
+				back.lines.top < -10 &&
+				back.repliesInside,
+			JSON.stringify({ trail: reached.trail, onLines, back }),
+		);
+		await walkTo(down, "hail");
+		await go();
+		const opened = await readPage();
+		check(
+			`by ${name}, Hail is pressed and the ring stays on the replies`,
+			opened.replies.length > 0 &&
+				!opened.replies.includes("Hail") &&
+				opened.ring === "next",
+			JSON.stringify(opened),
+		);
+		await walkTo(down, "next");
+		await go();
+		await walkTo(down, "end");
+		await go();
+		await page.evaluate(() => {
+			const g = window.__seelite;
+			while (g.rungHintLog.length < 30)
+				g.rungHintLog.push({ at: g.world.gameTime, text: "A probe's line" });
+		});
+		await walkTo(up, "Events");
+		await go();
+		const events = await readPage();
+		await down();
+		const onEvents = await readPage();
+		await down();
+		const scrolled = await readPage();
+		check(
+			`by ${name}, Events opens, lists the missed call, walks no hidden person and scrolls`,
+			events.view === "Events" &&
+				events.events.long &&
+				onEvents.ring === "events" &&
+				scrolled.ring === "events" &&
+				scrolled.events.top > 10,
+			JSON.stringify({ events: events.events, onEvents, scrolled }),
+		);
+	}
+	const eventLines = await page
+		.locator('[data-comms-part="events"]')
+		.innerText();
+	check(
+		"a missed call is an event, with its time and the caller's name",
+		new RegExp(`\\d\\d:\\d\\d\\s+Missed call from ${cast.missed.name}`).test(
+			eventLines,
+		),
+		eventLines.slice(0, 300),
+	);
+	await pressOn("view", "People");
+
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		g.comms.leaveFlight();
+		g.setFlownHull("patrol");
+		await window.__frames(4);
+		g.leftTab = "Communications";
+		g.setHeadLook("left");
+	});
+	await page.waitForTimeout(700);
+	const older = await readPage();
+	const olderEvents = await pressOn("view", "Events");
+	const walked = await walkTo(() => page.keyboard.press("ArrowUp"), "People");
+	await page.keyboard.press("Enter");
+	const olderPeople = await readPage();
+	check(
+		"an older cabin lists who is in range and its events, and says that it has no screen for calls",
+		older.view === "People" &&
+			older.groups[0]?.title === "In range" &&
+			older.replies.length === 0 &&
+			/no screen for calls/.test(older.note ?? "") &&
+			olderEvents.events.rows > 0 &&
+			walked.ring === "People" &&
+			olderPeople.view === "People",
+		JSON.stringify({ older, olderEvents: olderEvents.events, olderPeople }),
+	);
+	await shot("page-older-cabin");
 } finally {
 	await browser.close();
 }

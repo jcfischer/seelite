@@ -115,8 +115,7 @@ sees, which would make a binder read commander state
   it, the two keys that dock. A far selected station is left to the ordinary
   cruise prompt, which already says what to do.
 - **Record:** each line station control says is also written to the
-  Communications log. It keeps the last three, because the log shows six and a
-  first day says five.
+  Comms page's Events view. It keeps the last three.
 - **Pull:** a **First day** tab on the port console lists the steps and marks
   the one the pilot is on.
 

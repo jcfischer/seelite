@@ -44,7 +44,7 @@ export const COMMS_STYLE = `
 .lc-comms-lines time { display: block; margin: .5em 0 .25em; color: var(--c-dim); font-size: .86em; }
 .lc-comms-lines time:first-child { margin-top: 0; }
 .lc-comms-lines [data-by="pilot"] { color: var(--c-pilot); }
-.lc-comms-lines [data-by="pilot"] b { margin-right: .6em; font-weight: 400; opacity: .8; }
+.lc-comms-lines [data-by="pilot"] b { font-weight: 400; opacity: .8; }
 .lc-comms-lines [data-by="ship"] { color: var(--c-note); }
 .lc-comms-replies { flex: none; border-top: 1px solid var(--c-line); padding-top: .35em; min-height: 4.6em; }
 #live-cockpit .lc-comms .lc-comms-replies button { display: block; width: 100%; padding: .22em .5em; }
@@ -61,7 +61,7 @@ const button = (data: string, id: string, body: string, more = "") =>
 
 /** The page's fixed parts. `CommsPageView` fills them. The lines are laid out from the foot, so zero is the newest. */
 export const commsBody = (): string =>
-	`<div class="lc-panel-body lc-comms" data-live-comms><div class="lc-comms-top"><span><b>CLEARANCE</b><em data-live-clearance></em></span><span><b>HAILS</b><em data-live-hails></em></span><span><b>STANDING</b><em data-live-legal-status></em></span><nav class="lc-comms-views" data-comms-part="views"></nav></div><div class="lc-comms-people" data-comms-part="people"><div class="lc-comms-list" data-comms-part="list"></div><section class="lc-comms-talk" data-comms-part="talk"><div class="lc-comms-who" data-comms-part="who"></div><div class="lc-comms-lines" data-comms-part="lines"></div><div class="lc-comms-replies" data-comms-part="replies"></div></section></div><ul class="lc-comms-events" data-comms-part="events" data-live-raider-log hidden></ul></div>`;
+	`<div class="lc-panel-body lc-comms" data-live-comms><div class="lc-comms-top"><span><b>CLEARANCE</b><em data-live-clearance></em></span><span><b>HAILS</b><em data-live-hails></em></span><span><b>STANDING</b><em data-live-legal-status></em></span><nav class="lc-comms-views" data-comms-part="views"></nav></div><div class="lc-comms-people" data-comms-part="people"><div class="lc-comms-list" data-comms-part="list"></div><section class="lc-comms-talk" data-comms-part="talk"><div class="lc-comms-who" data-comms-part="who"></div><div class="lc-comms-lines" data-comms-part="lines" data-live-comms-scroll="lines"></div><div class="lc-comms-replies" data-comms-part="replies"></div></section></div><ul class="lc-comms-events" data-comms-part="events" data-live-comms-scroll="events" data-live-raider-log hidden></ul></div>`;
 
 const distanceText = ({ distance }: PersonRow): string =>
 	typeof distance === "number" ? range(distance) : (distance ?? "");
@@ -95,14 +95,38 @@ const people = ({ groups, person, target }: CommsPageReading): string =>
 		)
 		.join("") || `<p class="lc-comms-empty">${PAGE_WORDS.nobody}</p>`;
 
-const spoken = ({ by, text }: Line): string =>
-	`<p data-by="${by}">${by === "pilot" ? `<b>${PAGE_WORDS.you}</b>` : ""}${escapeHtml(text)}</p>`;
+/** One line of a conversation, with the pilot's own words labelled. */
+export const spokenLine = ({ by, text }: Line): string =>
+	`<p data-by="${by}">${by === "pilot" ? `<b>${PAGE_WORDS.you}:</b> ` : ""}${escapeHtml(text)}</p>`;
+
+/** The order a keyboard or pad walks the page: the conversation comes straight after the person it is with. */
+export function commsWalk<T>(
+	items: readonly T[],
+	isChosen: (item: T) => boolean,
+	inTalk: (item: T) => boolean,
+): T[] {
+	const at = items.findIndex(isChosen);
+	if (at === -1) return [...items];
+	const rest = items.slice(at + 1);
+	return [
+		...items.slice(0, at + 1),
+		...rest.filter(inTalk),
+		...rest.filter((item) => !inTalk(item)),
+	];
+}
+
+/** Scrolls a long region by one step of the cursor. False at its end, where the cursor moves on. */
+export function scrollStep(region: HTMLElement, delta: number): boolean {
+	const from = region.scrollTop;
+	region.scrollTop = from + Math.sign(delta) * region.clientHeight * 0.6;
+	return Math.abs(region.scrollTop - from) >= 1;
+}
 
 const conversation = (person: PersonReading | null): string =>
 	`<div>${(person?.parts ?? [])
 		.map(
 			({ atS, lines }) =>
-				`<time>${clockLabel(atS)}</time>${lines.map(spoken).join("")}`,
+				`<time>${clockLabel(atS)}</time>${lines.map(spokenLine).join("")}`,
 		)
 		.join("")}</div>`;
 
@@ -118,6 +142,12 @@ const happened = ({ events }: CommsPageReading): string =>
 				`<li><time>${clockLabel(at)}</time><span>  ${escapeHtml(text)}</span></li>`,
 		)
 		.join("") || `<li class="lc-comms-empty">${PAGE_WORDS.noEvents}</li>`;
+
+const pressedId = ({ dataset }: HTMLElement): string | null =>
+	dataset.liveCommsView ??
+	dataset.liveCommsPerson ??
+	dataset.liveCommsReply ??
+	null;
 
 const write = (el: Element | null, text: string) => {
 	if (el && el.textContent !== text) el.textContent = text;
@@ -177,7 +207,16 @@ export class CommsPageView {
 	private put(name: string, markup: string): boolean {
 		if (this.drawn.get(name) === markup) return false;
 		this.drawn.set(name, markup);
-		this.part(name).innerHTML = markup;
+		const part = this.part(name);
+		const held = document.activeElement;
+		const id = part.contains(held) ? pressedId(held as HTMLElement) : null;
+		part.innerHTML = markup;
+		if (id !== null) {
+			const buttons = [...part.querySelectorAll("button")];
+			(buttons.find((b) => pressedId(b) === id) ?? buttons[0])?.focus({
+				preventScroll: true,
+			});
+		}
 		return true;
 	}
 }

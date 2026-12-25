@@ -135,6 +135,7 @@ try {
 
 	await look("left");
 	await click('[data-live-left-tab="Communications"]');
+	await click('[data-live-comms-view="Events"]');
 	await page.locator("[data-live-raider-log] li").first().waitFor();
 	const log = await page.locator("[data-live-raider-log]").innerText();
 	check(

@@ -434,6 +434,9 @@ try {
 						'[data-live-panel="left"] [data-live-request-action],' +
 							'[data-live-panel="left"] [data-live-nav-target],' +
 							'[data-live-panel="left"] [data-live-nav-kind],' +
+							'[data-live-panel="left"] [data-live-comms-view],' +
+							'[data-live-panel="left"] [data-live-comms-person],' +
+							'[data-live-panel="left"] [data-live-comms-reply],' +
 							'[data-live-panel="left"] [data-live-left-tab]:not(.lc-tab),' +
 							'[data-live-panel="left"] [data-map-haze],' +
 							'[data-live-panel="left"] [data-map-course],' +

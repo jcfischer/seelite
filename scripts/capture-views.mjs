@@ -845,6 +845,7 @@ const PLACERS = {
 					if (aftermath === "log") {
 						g.world.gameTime += 601;
 						g.leftTab = "Communications";
+						g.commsPage.press("view", "Events");
 					}
 				}
 				g.setHeadLook(headLook);

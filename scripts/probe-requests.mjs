@@ -1432,6 +1432,7 @@ try {
 	);
 	await lostPage.screenshot({ path: `${out}/11-shipment-relay.png` });
 	await lostPage.locator('[data-live-left-tab="Communications"]').click();
+	await lostPage.locator(`${LEFT} [data-live-comms-view="Events"]`).click();
 	await lostPage.evaluate(() => window.__seelite.updateCockpit());
 	await lostPage
 		.waitForFunction(
