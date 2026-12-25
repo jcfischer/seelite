@@ -14,6 +14,7 @@ import {
 	mutationBudget,
 	mutationConcurrency,
 	mutationShard,
+	quickTests,
 	runWithin,
 	shardFiles,
 	spikeIgnorePatterns,
@@ -148,6 +149,46 @@ describe("changed-line mutation selection", () => {
 			"tests/a.test.ts",
 			"tests/a-extra.test.ts",
 		]);
+	});
+
+	test("a change's own reaching tests join the same-stem ones, without crowding them out", () => {
+		const files = new Map([
+			["src/a.ts", "export const a = 1;"],
+			["tests/a.test.ts", 'import "../src/a";'],
+			["tests/voyage.test.ts", 'import "../src/a";'],
+			["tests/unrelated.test.ts", "export {};"],
+		]);
+		const select = (...changed: string[]) =>
+			testsFor("src/a.ts", moduleIndex(files), 3, new Set(changed));
+		expect(select()).toEqual(["tests/a.test.ts"]);
+		expect(select("tests/voyage.test.ts", "tests/unrelated.test.ts")).toEqual([
+			"tests/a.test.ts",
+			"tests/voyage.test.ts",
+		]);
+		for (let i = 0; i < 9; i++)
+			files.set(`tests/v${i}.test.ts`, 'import "../src/a";');
+		const many = select(...files.keys());
+		expect(many).toHaveLength(8);
+		expect(many[0]).toBe("tests/a.test.ts");
+	});
+
+	test("a changed test runs per mutant only when its recorded time is short", () => {
+		const timings = {
+			"tests/slow.test.ts": 5_001,
+			"tests/fast.test.ts": 5_000,
+		};
+		expect([
+			...quickTests(
+				[
+					"tests/slow.test.ts",
+					"tests/fast.test.ts",
+					"tests/new.test.ts",
+					"tests/lib/x.ts",
+					"",
+				],
+				timings,
+			),
+		]).toEqual(["tests/fast.test.ts", "tests/new.test.ts"]);
 	});
 
 	test("follows runtime imports, exports and dynamic imports, caps at eight, stops at depth three", () => {

@@ -41,3 +41,26 @@ export const probeLint = {
 	plugins: { seelite },
 	rules: { "seelite/probe-reads-page-constants": "error" },
 };
+
+/**
+ * A test file that imports another registers its tests a second time, under a
+ * name that is not theirs.
+ * @type {import("eslint").Linter.Config}
+ */
+export const testLint = {
+	files: ["tests/**/*.{ts,mjs}", "scripts/**/*.test.ts"],
+	rules: {
+		"no-restricted-imports": [
+			"error",
+			{
+				patterns: [
+					{
+						regex: "\\.test(?:\\.ts)?$",
+						message:
+							"Importing a test file runs its tests again under this one. Share a fixture through tests/helpers/. The mutation job selects a changed test by itself; list a lasting pairing in `supplements` (scripts/mutation-changed.ts).",
+					},
+				],
+			},
+		],
+	},
+};

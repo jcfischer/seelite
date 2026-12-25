@@ -5881,11 +5881,6 @@
       "count": 27
     }
   },
-  "tests/world-state-missing-shipment.test.ts": {
-    "seelite/imports-first": {
-      "count": 3
-    }
-  },
   "tests/world-state-wiring.test.ts": {
     "seelite/no-comments": {
       "count": 210
