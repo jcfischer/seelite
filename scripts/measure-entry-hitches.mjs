@@ -125,9 +125,9 @@ await page.addInitScript(() => {
 	};
 });
 
-const cpu = process.argv.includes("--cpu");
-if (cpu)
-	await browser.startTracing(page, {
+const cpu = arg("--cpu");
+const startCpu = () =>
+	browser.startTracing(page, {
 		categories: [
 			"devtools.timeline",
 			"disabled-by-default-devtools.timeline",
@@ -136,6 +136,7 @@ if (cpu)
 			"v8.execute",
 		],
 	});
+if (cpu === "boot") await startCpu();
 
 const frames = () => page.evaluate(() => window.__seelite?.frames ?? 0);
 const waitFrames = async (n) => {
@@ -155,12 +156,14 @@ await page.waitForFunction(() => window.__seelite?.frames > 0, undefined, {
 	timeout: 120_000,
 });
 await page.evaluate(() => window.__hitchMark("first-frame"));
+if (cpu === "newgame") await startCpu();
 await page.keyboard.press("Enter");
 await page.evaluate(() => window.__hitchMark("new-game"));
-await page.waitForTimeout(20_000);
-await bootedGame(page, 120_000);
+await page.waitForTimeout(cpu === "newgame" ? 12_000 : 20_000);
+if (cpu === "newgame") phases.length = 0;
+else await bootedGame(page, 120_000);
 const renderer = await assertPlayersRenderer(page, "measure entry hitches");
-await page.waitForTimeout(4_000);
+if (cpu !== "newgame") await page.waitForTimeout(4_000);
 
 if (phases.includes("jump")) {
 	const plan = await page.evaluate(() => {
@@ -174,11 +177,12 @@ if (phases.includes("jump")) {
 			)
 			.at(-1);
 		if (!to || !g.commitCourseTo(to.index)) return { error: "no course" };
-		window.__hitchMark("jump-charge");
 		if (!g.chargeJump()) return { error: g.jumpNotice };
 		return { from, to: to.index, name: to.name };
 	});
 	if (plan.error) throw new Error(`jump fixture: ${plan.error}`);
+	if (cpu === "jump") await startCpu();
+	await page.evaluate(() => window.__hitchMark("jump-charge"));
 	await page.waitForFunction(
 		(to) => window.__seelite.world.system.record.index === to,
 		plan.to,
@@ -187,7 +191,7 @@ if (phases.includes("jump")) {
 		},
 	);
 	await page.evaluate(() => window.__hitchMark("jump-arrived"));
-	await page.waitForTimeout(12_000);
+	await page.waitForTimeout(cpu === "jump" ? 4_000 : 12_000);
 }
 
 if (phases.includes("flyby")) {
@@ -277,10 +281,11 @@ const trace = traceBuffer
 const events = trace.traceEvents ?? trace;
 
 const markEvent = events.find(
-	(e) => e.name === "hitch:boot" && e.cat?.includes("user_timing"),
+	(e) => e.name?.startsWith("hitch:") && e.cat?.includes("user_timing"),
 );
-const bootMark = marks.find(([n]) => n === "boot")?.[1] ?? 0;
-const offsetUs = markEvent ? markEvent.ts - bootMark * 1000 : null;
+const markAt = marks.find(([n]) => `hitch:${n}` === markEvent?.name)?.[1];
+const offsetUs =
+	markEvent && markAt !== undefined ? markEvent.ts - markAt * 1000 : null;
 
 const profiles = new Map();
 for (const e of events) {

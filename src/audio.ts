@@ -252,6 +252,35 @@ const WITCHSPACE_KIND = {
 	rift: "witchspaceRift",
 } as const satisfies Record<WitchspaceVoice, CueKind>;
 
+function newAudioContext(): AudioContext | null {
+	const AC = window.AudioContext || (window as any).webkitAudioContext;
+	return AC ? (new AC() as AudioContext) : null;
+}
+
+let earlyContext: AudioContext | null = null;
+
+/**
+ * Open the realtime context before any gesture, suspended. The first context
+ * a browser opens starts its audio service, 210-245 ms on the main thread
+ * (docs/receipts/smooth-system-entry.md); opened here during loading, the
+ * gesture that unlocks sound only resumes it. Nothing is attached until
+ * `ensure()`, so every cue stays a no-op until then.
+ */
+export function openAudioEarly(): void {
+	if (earlyContext || typeof window === "undefined") return;
+	try {
+		earlyContext = newAudioContext();
+	} catch {
+		earlyContext = null;
+	}
+}
+
+function takeEarlyAudioContext(): AudioContext | null {
+	const context = earlyContext;
+	earlyContext = null;
+	return context;
+}
+
 export class AudioFX {
 	/**
 	 * How much weight the one-shots carry (#577, `?punch=`): `heavy` gives
@@ -369,9 +398,9 @@ export class AudioFX {
 	 */
 	ensure(): Promise<void> | undefined {
 		if (!this.live) {
-			const AC = window.AudioContext || (window as any).webkitAudioContext;
-			if (!AC) return undefined;
-			this.live = new AC() as AudioContext;
+			const live = takeEarlyAudioContext() ?? newAudioContext();
+			if (!live) return undefined;
+			this.live = live;
 			this.attach(this.live);
 		}
 		if (this.live.state === "suspended") return this.live.resume();

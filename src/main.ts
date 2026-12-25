@@ -292,7 +292,7 @@ import { type ArcPlay, messageText, type RequestMessage } from "./arc-play";
 import { berthCentre, LAUNCH_EXIT_KMS, recomposeDirection } from "./arrival";
 import { ArrivalRift } from "./arrival-rift";
 import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
-import { AudioFX } from "./audio";
+import { AudioFX, openAudioEarly } from "./audio";
 import { BUSES, type Cue, type NotifyTone } from "./audio-cue";
 import { armAudioUnlock } from "./audio-unlock";
 import {
@@ -23658,6 +23658,7 @@ if (postcard) {
 				: null,
 		});
 	};
+	openAudioEarly();
 	const overlay = overlayBeforeModels(plan) ? mountOverlay() : null;
 	if (overlay) loading.moveTo(overlay.loading);
 	const worldSeed = plan.pending?.seed ?? askedSeed ?? randomSeed();
