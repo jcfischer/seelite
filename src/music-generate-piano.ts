@@ -74,7 +74,7 @@ const HEAT: Readonly<Record<MusicLevel, number>> = {
 	calm: 0,
 	wary: 0.5,
 	threat: 0.72,
-	combat: 1,
+	combat: 0.86,
 };
 const STATION_HEAT: Readonly<Record<StationType, number>> = {
 	trade: 0.5,
