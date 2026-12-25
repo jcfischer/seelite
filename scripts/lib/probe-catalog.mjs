@@ -407,6 +407,19 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-incident-causes.mjs",
+			"Meets a freighter lost to piracy, to a collision and to a failed drive in the running game, reads the marks, containers and contact each one leaves, finds the disabled one on the Comms page and neither wreck, hails it from the page and by key, offers help from the page, and follows the repaired ship under way and to its dated delivery.",
+			[
+				"missing freighter",
+				"distress",
+				"disabled ship",
+				"wreck",
+				"hail",
+				"collision",
+				"piracy",
+			],
+		),
+		entry(
 			"probe-console-sound.mjs",
 			"Plays the running game's consoles and reads back which cue each act asks for: a tab or a purchase is a press, a refused purchase a refusal, a cursor move and a hover a tick, a clearance answer one message, and the legacy arm none of them.",
 			[

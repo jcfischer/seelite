@@ -246,6 +246,11 @@ export function shipmentLeads(
 	});
 }
 
+const foundLine = ({ cause }: MissingShipmentRow) =>
+	cause === "failure"
+		? "Disabled freighter found by approach."
+		: "Wreck identified by approach.";
+
 function leadFor(
 	world: WorldState,
 	row: MissingShipmentRow,
@@ -253,6 +258,7 @@ function leadFor(
 ): ShipmentLead | null {
 	// Stryker disable next-line ConditionalExpression: a row without a loss carries no clue to lead with
 	if (!row.loss || row.timeline?.expiredAtS !== undefined) return null;
+	if (row.cause === "failure" && row.resolvedAtS !== undefined) return null;
 	const heard = clues(row);
 	if (!heard.length) return null;
 	const b = row.binding;
@@ -281,10 +287,7 @@ function leadFor(
 		level,
 		title: reported ? `Overdue: ${b.good}` : "Damaged beacon",
 		detail: reported ? route : "A damaged beacon, ship and cargo unknown.",
-		region:
-			row.identifiedAtS !== undefined
-				? "Wreck identified by approach."
-				: region,
+		region: row.identifiedAtS === undefined ? region : foundLine(row),
 		band,
 		sources: heard.map(({ channel, source, atS }) => ({
 			channel,

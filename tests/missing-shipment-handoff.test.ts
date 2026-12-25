@@ -1,4 +1,6 @@
 import { withShipment } from "../src/missing-shipment-rows";
+import { laterCase } from "./helpers/later-case";
+import { deliveryDueS, INCIDENT_WRECK_S } from "../src/incident-time";
 import { incidentIdOf, countDown } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
@@ -21,6 +23,7 @@ import {
 	shipmentHandoffs,
 	shipmentTransferRefusal,
 } from "../src/missing-shipment-handoff";
+import { recordDestinationReport } from "../src/missing-shipment-clues";
 import { custodyTonnesAboard } from "../src/missing-shipment-hold";
 import type { MissingShipmentRow } from "../src/missing-shipment-state";
 import { emptyRequests } from "../src/requests";
@@ -45,6 +48,7 @@ import {
 	reserveMissingShipment,
 	setLegalHeat,
 	setLegalWitnesses,
+	shortageDueAtS,
 	type WorldState,
 } from "../src/world-state";
 
@@ -928,6 +932,7 @@ test("salvaged items and a legacy case each read as what happened", () => {
 		"Salvagers took the unclaimed wreck: pod lost.",
 		"Salvagers took the unclaimed wreck: cargo lost.",
 		"Salvagers took the unclaimed wreck: recorder lost.",
+		`Closed at ${Math.round(LATE)} s: salvagers cleared the wreck. Lost to incoming fire; attacker unidentified.`,
 		"The incident is closed.",
 	]);
 	const legacy = { ...row, timeline: undefined, resolvedAtS: LATE };
@@ -936,4 +941,71 @@ test("salvaged items and a legacy case each read as what happened", () => {
 		"Still at the wreck: recorder.",
 		"All three are handled. The incident is closed.",
 	]);
+});
+
+describe("the Journal on a later case", () => {
+	const linesOf = (world: WorldState) =>
+		shipmentHandoffs(world, null, world.gameTime);
+	const refineryNameOf = (it: ReturnType<typeof laterCase>) =>
+		generateContents(it.record).stations.find((s) => s.id === it.binding.to)!
+			.name;
+	const heardOf = (it: ReturnType<typeof laterCase>, world: WorldState) => {
+		const { system, to, galaxy } = it.binding;
+		const at = Math.max(world.gameTime, shortageDueAtS(it.binding) + 1);
+		return recordDestinationReport(
+			advanceTo(world, at),
+			{ galaxy, system, stationId: to },
+			at,
+		);
+	};
+
+	test("says when help was given, when it is due, and when it arrived", () => {
+		const it = laterCase(18);
+		const world = it.aided();
+		const due = deliveryDueS(it.rowOf(world))!;
+		const open = linesOf(world);
+		expect(open).toHaveLength(1);
+		expect(open[0]).toMatchObject({
+			title: "Disabled freighter.",
+			actions: [],
+		});
+		expect(open[0].lines).toEqual([
+			`You helped the disabled freighter at ${Math.round(world.gameTime)} s. It is due at ENERGE at ${Math.round(due)} s.`,
+		]);
+		expect(linesOf(advanceTo(world, due))[0].lines).toEqual([
+			`Arrived at ${Math.round(due)} s: the freighter you helped delivered 13 t of Food to ENERGE.`,
+		]);
+	});
+
+	test("says nothing of a disabled ship while it waits, then that it was towed", () => {
+		const it = laterCase(18);
+		expect(linesOf(it.found)).toEqual([]);
+		const end = it.binding.lossAtS + INCIDENT_WRECK_S;
+		expect(linesOf(advanceTo(it.lost, end + 1))).toEqual([]);
+		expect(linesOf(advanceTo(it.found, end + 1))[0].lines).toEqual([
+			`Closed at ${Math.round(end)} s: the freighter was found disabled and towed home. Its crew is safe; its cargo was not delivered.`,
+		]);
+	});
+
+	test("a crash recorder names no attacker once it is handed in", () => {
+		const it = laterCase(24);
+		const world = structuredClone(it.found);
+		it.rowOf(world).items.recorder.state = "handed-over";
+		expect(linesOf(heardOf(it, world))[0].lines).toContain(
+			`Flight recorder submitted to ${refineryNameOf(it)}. Observed: lost at ${it.binding.lossAtS.toFixed(0)} s in a collision; identification damaged. No attacker is recorded.`,
+		);
+	});
+
+	test("names a collision only to a pilot who saw the hull", () => {
+		const it = laterCase(24);
+		const end = it.binding.lossAtS + INCIDENT_WRECK_S;
+		const last = (world: WorldState) =>
+			linesOf(advanceTo(heardOf(it, world), end + 1))[0].lines;
+		expect(last(it.found)).toContain(
+			`Closed at ${Math.round(end)} s: salvagers cleared the wreck. Lost in a collision; no attacker recorded.`,
+		);
+		expect(last(it.lost)).toContain(
+			`Closed at ${Math.round(end)} s: the freighter was never found. Cause unknown.`,
+		);
+	});
 });

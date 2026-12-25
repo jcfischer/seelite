@@ -100,6 +100,7 @@ import {
 	occupiedRescueBerths,
 } from "./missing-shipment-hold";
 import {
+	type HullDamage,
 	missingShipmentReading,
 	missingShipmentWreck,
 } from "./missing-shipment-wreck";
@@ -461,10 +462,16 @@ import {
 	HAIL_RANGE_KM,
 	type HailTarget,
 	type Presence,
-	type SpeakerFacts,
 	shipPartyId,
 } from "./conversation";
-import { STATION_DOES, TOO_FAR_TO_DOCK, tradeOf, voiced } from "./pilot-lines";
+import {
+	AID_ANSWERS,
+	STATION_DOES,
+	TOO_FAR_TO_DOCK,
+	tradeOf,
+	voiced,
+} from "./pilot-lines";
+import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
 import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
 	COMMS_LINES,
@@ -533,7 +540,7 @@ import {
 } from "./death-cost";
 import { tetherOffset, tetherPose } from "./derelict";
 import {
-	buildDerelictMesh,
+	buildDerelictInSlices,
 	buildWreckContainer,
 	disposeDerelict,
 	disposeWreckContainer,
@@ -794,6 +801,7 @@ import {
 import {
 	derelictReadings,
 	derelictRegion,
+	hullWord,
 	identifyRangeKm,
 	liveDerelicts,
 	wreckContact,
@@ -1710,13 +1718,6 @@ const EMPTY_BERTHS: ReadonlySet<string> = new Set<string>();
  * the port quarter costs more attention than the look is worth.
  */
 const CHASE_ORBIT_RATE = 1.2;
-
-const NOTHING_KNOWN: SpeakerFacts = {
-	own: {},
-	record: {},
-	reports: [],
-	found: new Set(),
-};
 
 /**
  * The controls that still answer in Photo mode (node #691): leaving it, the
@@ -3586,6 +3587,7 @@ class Game {
 		string,
 		{
 			root: THREE.Group;
+			damage?: HullDamage;
 			containers: Map<number, THREE.Mesh>;
 			layer: "near" | "far";
 		}
@@ -7192,8 +7194,8 @@ class Game {
 		for (const drawn of this.derelictMeshes.values())
 			rebuildAuthoredStandIn(
 				drawn.root,
-				(id) => buildDerelictMesh(id),
-				() => disposeDerelict(drawn.root),
+				(id) => this.buildHull(id, drawn.damage),
+				() => this.disposeHull(drawn),
 			);
 	}
 
@@ -13676,8 +13678,16 @@ class Game {
 		targetId: () => this.targetId,
 		target: () => this.hailTarget(this.targetId),
 		reach: (partyId) => this.reachParty(partyId),
-		facts: () => NOTHING_KNOWN,
+		facts: (party) =>
+			stoppedFreighterFacts(
+				this.commerceWorld,
+				this.world.system,
+				party,
+				{ ship: this.world.ship, gear: this.flownCapacity() },
+				this.world.gameTime,
+			),
 		requestDocking: (key) => this.dockingAnswer(key),
+		offerAid: () => this.aidOffered(),
 		shipSays: (text) => {
 			if (this.dock.phase !== "docked") return;
 			this.stationConsoleMessage = text;
@@ -13703,11 +13713,13 @@ class Game {
 	});
 
 	private peopleNear(): NearPerson[] {
+		const stopped = this.stoppedFreighter();
 		return [
 			...this.world.system.contents.stations.map(({ id }) => id),
 			...this.trafficContacts.keys(),
 			...(this.raiderListed ? [this.raiderContact.id] : []),
 			...(this.tenderListed ? [this.tenderContact.id] : []),
+			...(stopped ? [stopped.contactId] : []),
 		].flatMap((id) => {
 			const at = this.hailTarget(id);
 			return at?.crewed
@@ -13822,6 +13834,9 @@ class Game {
 				...voiced("tender", { ...ship, does: null }),
 				attacked: this.tenderStruck(),
 			};
+		const stopped = this.stoppedFreighter();
+		if (stopped?.contactId === id)
+			return { ...at, ...stopped, attacked: false };
 		const key = id as CarrierKey;
 		const actor = this.trafficActorByKey(key);
 		if (!actor || !this.trafficContacts.has(key)) return { crewed: false };
@@ -13840,6 +13855,26 @@ class Game {
 			attacked: this.carrierStruck(key),
 			busy: this.trafficEngagements.has(key) ? "fight" : inLane,
 		};
+	}
+
+	private stoppedFreighter() {
+		return stoppedFreighter(
+			this.commerceWorld,
+			this.world.system,
+			this.world.gameTime,
+		);
+	}
+
+	private aidOffered(): string {
+		const outcome = applyHoldEvent(this.holdings(), this.worldAtClock(), {
+			kind: "incident-aid",
+			system: this.world.system,
+			ship: this.world.ship,
+			gear: this.flownCapacity(),
+			at: this.world.gameTime,
+		});
+		this.adoptHoldings(outcome);
+		return AID_ANSWERS[outcome.signals.aid!];
 	}
 
 	private carrierParty(actor: TrafficActor): string {
@@ -13880,6 +13915,8 @@ class Game {
 		if (station) return station;
 		if ([this.raiderContact.id, this.tenderContact.id].includes(partyId))
 			return partyId;
+		const stopped = this.stoppedFreighter();
+		if (stopped?.speaker.party.id === partyId) return stopped.contactId;
 		const { key, instanceOrdinal } = shipOfParty(partyId);
 		const carrier = this.carrierCondition(key);
 		return carrier.condition === "destroyed" ||
@@ -15223,6 +15260,7 @@ class Game {
 			region: derelictRegion(this.world.system, w.pose),
 			km: w.identified ? w.km : null,
 			observed: "observed" in w ? w.observed : undefined,
+			hull: hullWord("damage" in w ? w.damage : undefined).toUpperCase(),
 		};
 	}
 	private additionalSolids(dt: number) {
@@ -15291,24 +15329,41 @@ class Game {
 				if (next.cue) this.play(next.cue);
 			}
 	}
+	private buildHull(hull: HullId, damage?: HullDamage): THREE.Group {
+		return damage === "under-way"
+			? buildShipMesh(hull, HULL_SPECS[hull].variant).root
+			: buildDerelictInSlices(hull, damage);
+	}
+	private disposeHull(drawn: { root: THREE.Group; damage?: HullDamage }) {
+		if (drawn.damage === "under-way") drawn.root.removeFromParent();
+		else disposeDerelict(drawn.root);
+	}
 	private disposeDrawnDerelict(drawn: {
 		root: THREE.Group;
+		damage?: HullDamage;
 		containers: Map<number, THREE.Mesh>;
 	}) {
-		disposeDerelict(drawn.root);
+		this.disposeHull(drawn);
 		for (const mesh of drawn.containers.values()) disposeWreckContainer(mesh);
 	}
 	private updateDerelictPresentation(camPos: Vec3) {
 		this.syncWreckContacts();
 		const live = new Set<string>();
-		for (const { key, row, pose } of this.wrecksInScene()) {
-			const id = key + ":" + row.instanceOrdinal;
+		for (const wreck of this.wrecksInScene()) {
+			const { key, row, pose } = wreck;
+			const damage = "damage" in wreck ? wreck.damage : undefined;
+			const id = `${key}:${row.instanceOrdinal}`;
 			live.add(id);
 			let drawn = this.derelictMeshes.get(id);
+			if (drawn && drawn.damage !== damage) {
+				this.disposeDrawnDerelict(drawn);
+				drawn = undefined;
+			}
 			const distance = length(sub(pose.pos, camPos));
 			if (!drawn) {
 				drawn = {
-					root: buildDerelictMesh(pose.hull),
+					root: this.buildHull(pose.hull, damage),
+					damage,
 					containers: new Map(),
 					layer: "far",
 				};

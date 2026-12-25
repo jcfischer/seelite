@@ -1,6 +1,7 @@
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
+import { incidentEndLine, repairLine } from "./incident-history";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
 import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import {
@@ -64,6 +65,7 @@ export interface ShipmentHandoffAction {
 
 export interface ShipmentHandoff {
 	incidentId: string;
+	title?: string;
 	lines: string[];
 	actions: ShipmentHandoffAction[];
 }
@@ -362,8 +364,17 @@ function itemLine(
 	}
 	if (state === "held")
 		return `The flight recorder is aboard. Submit it to ${refinery}.`;
+	if (row.cause === "accident")
+		return `Flight recorder submitted to ${refinery}. Observed: lost at ${b.lossAtS.toFixed(0)} s in a collision; identification damaged. No attacker is recorded.`;
 	return `Flight recorder submitted to ${refinery}. Observed: lost at ${b.lossAtS.toFixed(0)} s to incoming fire; identification damaged. Not recorded: the attacker or the bearing of the attack.`;
 }
+
+const adriftLines = (row: MissingShipmentRow, refinery: string): string[] =>
+	row.observations.length === 0
+		? []
+		: [repairLine(row, refinery), incidentEndLine(row, refinery)].flatMap(
+				(line) => line ?? [],
+			);
 
 /** The report of every incident the pilot has recovered something from. */
 export function shipmentHandoffs(
@@ -374,6 +385,21 @@ export function shipmentHandoffs(
 ): ShipmentHandoff[] {
 	return world.galaxies.flatMap((env, galaxy) =>
 		env.missingShipments.flatMap((row) => {
+			const refineryOf = ({ system, to }: MissingShipmentRow["binding"]) =>
+				stationAt(world.seed, galaxy, system, to).station!.name;
+			if (row.cause === "failure") {
+				const lines = adriftLines(row, refineryOf(row.binding));
+				return lines.length
+					? [
+							{
+								incidentId: memoryIncidentId(row),
+								title: "Disabled freighter.",
+								lines,
+								actions: [],
+							},
+						]
+					: [];
+			}
 			if (
 				!row.memory &&
 				row.timeline?.expiredAtS === undefined &&
@@ -381,8 +407,7 @@ export function shipmentHandoffs(
 			)
 				return [];
 			const b = row.binding;
-			const refinery = stationAt(world.seed, galaxy, b.system, b.to).station!
-				.name;
+			const refinery = refineryOf(b);
 			const incidentId = memoryIncidentId(row);
 			const lines = [
 				...SHIPMENT_ITEM_KEYS.map((item) =>
@@ -391,6 +416,8 @@ export function shipmentHandoffs(
 				...incidentMemoryLines(row),
 				...passageLines(world, row, port, at, pilot),
 			];
+			const history = incidentEndLine(row, refinery);
+			if (history) lines.push(history);
 			if (row.resolvedAtS !== undefined)
 				lines.push(
 					row.timeline?.expiredAtS === undefined

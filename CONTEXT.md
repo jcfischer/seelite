@@ -129,6 +129,8 @@ relay that `src/raider-wreck.ts` and **Relay tender** call a wreck: those are a
 carrier's `destroyed` condition, and their cargo is **Cargo canister**s.
 _Avoid_: Derelict canister
 
+**Scope note, not an _Avoid_ line.** A freighter whose drive failed (node #1443) uses the wreck's place in the sky and its **Display contact** `kind`, and is not a **Wreck**: its crew is aboard and it has no containers. Its displayed condition, `disabled` or `operational`, says how the hull is drawn, while its carrier row reads `repairing`. #1447 owns giving it to local flight.
+
 **Encounter**:
 One hostile approach to the player, by one or more raiders, from its seeded
 draw to its end: inbound, contest, duel, and over — missed, broken, lost,
@@ -269,7 +271,8 @@ purchase basis, and the pending ladder credit. `src/holdings.ts` owns what a
 pilot's act does to them and to the world it writes — a Request settlement, a
 market trade (hull sale included) and a canister scoop since #626, and a
 carrier transition, a jump arrival and a dock since #627, a missing-shipment
-handover since node #1437, and what a death
+handover since node #1437, the help a pilot gives a disabled freighter since
+node #1443, and what a death
 takes, by cause, since node #704 (`commanderAfterDeath`), paired with the
 dying inventory's wreck in the world by node #705 (`holdingsAfterDeath`) — so the
 rule that the purchase basis follows the cargo has one copy, and so does a settlement's mark
@@ -441,6 +444,8 @@ kill, with its replacement schedule. `docs/specs/civilian-combat.md` H3b, H3c an
 H3d own the decision, and `in-system-route-traffic.md` §5 what it does to the
 projection.
 _Avoid_: Recall, tow, recall-to-base, wound
+
+**Scope note, not an _Avoid_ line.** A freighter whose drive fails on its way (node #1443) is not on a diversion. It lies where it stopped until it is helped or towed home, its carrier row reads `absent` and not `parked-home`, and the code and the save say `distress-tow` and `towed`. `src/traffic-engagement.ts` owns it. <!-- glossary-ignore: tow -->
 
 **Held launch**:
 The player's launch request after Traffic refused it, kept with its first

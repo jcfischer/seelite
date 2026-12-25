@@ -36,6 +36,7 @@ import {
 } from "./conversation";
 import {
 	callingLine,
+	OFFER_AID,
 	PAGE_WORDS,
 	RADIO_WORDS,
 	REQUEST_DOCKING,
@@ -59,6 +60,7 @@ export interface CommsHost {
 	reach(partyId: string): HailTarget | null;
 	facts(party: Party): SpeakerFacts;
 	requestDocking(stationId: string): string;
+	offerAid(shipId: string): string;
 	shipSays(text: string): void;
 	tone(): void;
 }
@@ -144,7 +146,7 @@ export class CommsControl {
 
 	constructor(
 		private readonly host: CommsHost,
-		topics: readonly TopicRow[] = [REQUEST_DOCKING],
+		topics: readonly TopicRow[] = [REQUEST_DOCKING, OFFER_AID],
 	) {
 		this.comms = createComms(topicBook(topics), 0);
 	}
@@ -386,9 +388,12 @@ export class CommsControl {
 		this.comms = comms;
 		this.unanswered = [...this.unanswered, ...missed].slice(-MISSED_KEPT);
 		if (ended) this.close(ended);
-		if (effect?.do.kind !== "request-docking") return;
+		if (!effect) return;
 		const { id } = effect.party;
-		this.comms = tell(this.comms, id, this.host.requestDocking(id));
+		if (effect.do.kind === "request-docking")
+			this.comms = tell(this.comms, id, this.host.requestDocking(id));
+		if (effect.do.kind === "offer-aid")
+			this.comms = tell(this.comms, id, this.host.offerAid(id));
 	}
 
 	private close(ended: Ended): void {

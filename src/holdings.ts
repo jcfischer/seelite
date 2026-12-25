@@ -27,7 +27,8 @@ import {
 } from "./missing-shipment-handoff";
 import { custodyTonnesAboard } from "./missing-shipment-hold";
 import { scoopShipmentItem } from "./missing-shipment-pickup";
-import { findShipment } from "./missing-shipment-rows";
+import { type AidAnswer, planIncidentAid } from "./incident-aid";
+import { findShipment, withShipment } from "./missing-shipment-rows";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { reconcileRescueBerths } from "./rescue-berth";
@@ -318,6 +319,13 @@ export type AcceptedTrade = Extract<StationCommerceResult, { accepted: true }>;
 export type HoldEvent =
 	| { kind: "requests-clock"; at: number }
 	| { kind: "derelict-identify"; system: System; shipPos: Vec3; at: number }
+	| {
+			kind: "incident-aid";
+			system: System;
+			ship: { pos: Vec3; vel: Vec3 };
+			gear: ScoopGear;
+			at: number;
+	  }
 	/** A press on the Requests board other than `details`, which is the
 	 *  board's own state. */
 	| {
@@ -404,6 +412,7 @@ export type HoldEvent =
 /** What `Game` has to act on beyond adopting the state. A closed set. */
 export interface HoldSignals {
 	identifiedWreck?: boolean;
+	aid?: AidAnswer;
 	/** The adopted wreck take or its hold refusal. Absent outside the gate or
 	 * when the named instance no longer exists. */
 	wreckScoop?: {
@@ -886,6 +895,19 @@ function applied(
 				},
 				world: next,
 				signals: { ...QUIET, identifiedWreck: true },
+			};
+		}
+		case "incident-aid": {
+			const { system, ship, gear, at } = event;
+			const { answer, plan } = planIncidentAid(world, system, ship, gear, at);
+			const signals = { ...QUIET, aid: answer };
+			if (!plan) return unchanged(holdings, world, signals);
+			const { galaxy } = system.record;
+			const repaired = applyTransition(world, galaxy, plan.key, plan.repair);
+			return {
+				holdings,
+				world: withShipment(repaired, galaxy, plan.row),
+				signals,
 			};
 		}
 		case "settlement":

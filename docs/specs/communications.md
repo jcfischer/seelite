@@ -183,6 +183,7 @@ refusal is the next line.
 | Effect | What carries it out |
 | --- | --- |
 | Request docking | `requestDockingClearance`, for the station being spoken to |
+| Offer help to a disabled freighter | the `incident-aid` hold event, only within scoop range of it (#1443) |
 | Hear a report | The recording step of #1442, with the speaker as its source |
 | Accept or decline a sourced offer | The Journal's existing action (#1456) |
 | Remember a kindness, a refusal or something told | §5, for named people and stations only |

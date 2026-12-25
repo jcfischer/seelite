@@ -684,6 +684,7 @@ describe("the Game's world writes", () => {
 			"restoreMissingShipmentCustody",
 			"reconcileRescueBerths",
 			"shipmentHandedOver",
+			"withShipment",
 		];
 		// The other half of the `next.world;` exemption above: `Game`
 		// adopts whatever world the module returns, so the module is where a

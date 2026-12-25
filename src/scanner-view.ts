@@ -9,6 +9,7 @@ export interface WreckCue {
 	region: string;
 	km: number | null;
 	observed?: readonly string[];
+	hull?: string;
 }
 
 /** The selected wreck while it has something to show, else the nearest reading. */
@@ -40,5 +41,5 @@ export function wreckCueMarkup(cue: WreckCue): string {
 		cue.arrowDeg === null
 			? ""
 			: `<i style="transform: rotate(${Math.round(cue.arrowDeg)}deg)">➤</i>`;
-	return `<small>DERELICT · ${cue.identified ? "IDENTIFIED" : "SCANNER RETURN"}</small><strong>${cue.identified ? `${Math.round(cue.km ?? 0).toLocaleString("en-US")} km` : strengthBars(cue.strength)}</strong>${Math.round(cue.offNoseDeg)}° off nose${arrow}<br>${esc(cue.region)}${cue.observed?.length ? `<br>${esc(cue.observed.join(" · "))}` : ""}`;
+	return `<small>${(cue.identified && cue.hull) || "DERELICT"} · ${cue.identified ? "IDENTIFIED" : "SCANNER RETURN"}</small><strong>${cue.identified ? `${Math.round(cue.km ?? 0).toLocaleString("en-US")} km` : strengthBars(cue.strength)}</strong>${Math.round(cue.offNoseDeg)}° off nose${arrow}<br>${esc(cue.region)}${cue.observed?.length ? `<br>${esc(cue.observed.join(" · "))}` : ""}`;
 }

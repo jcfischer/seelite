@@ -357,6 +357,15 @@ const OWNERS = Object.freeze({
 		"src/station-visit.ts",
 		"src/wheel-steps.ts",
 	],
+	"probe-incident-causes.mjs": [
+		"scripts/probe-incident-causes.mjs",
+		"src/hull-traces.ts",
+		"src/incident-adrift.ts",
+		"src/incident-aid.ts",
+		"src/incident-cause.ts",
+		"src/incident-history.ts",
+		"src/incident-radio.ts",
+	],
 	"probe-console-sound.mjs": [
 		"scripts/probe-console-sound.mjs",
 		"src/console-sound.ts",
