@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readDeficit } from "../src/deficits";
 import { DOMAIN } from "../src/domains";
+import { freighterCapacityT } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
+import { COMMODITIES } from "../src/market";
 import { adriftPose } from "../src/incident-adrift";
 import { type AidAnswer, offerIncidentAid } from "../src/incident-aid";
 import {
@@ -35,8 +37,9 @@ import { STOCK_SCOOP } from "../src/raider-wreck";
 import { makeSystem } from "../src/sim";
 import { generateContents, placeBodies } from "../src/system";
 import { TRAFFIC_STATION_EXCLUSION_KM } from "../src/station-traffic";
+import { nextTrafficDepartureAtS } from "../src/station-traffic";
 import { trafficPresence } from "../src/traffic-engagement";
-import { length, sub, type Vec3, v3 } from "../src/vec3";
+import { dot, length, normalizeOr, sub, type Vec3, v3 } from "../src/vec3";
 import {
 	advanceTo,
 	departShipmentSystem,
@@ -202,9 +205,24 @@ describe("the draw", () => {
 			0,
 		);
 		expect(loaded.piracy).toBe(3);
-		const some = incidentCauseWeights(binding, 7).piracy;
-		expect(some).toBeGreaterThan(1);
-		expect(some).toBeLessThan(2);
+		const holdT = freighterCapacityT(
+			binding.systemSeed,
+			binding.key,
+			binding.instance,
+			"freighter",
+		);
+		const worth = (good: string) =>
+			incidentCauseWeights({ ...binding, good, tonnes: holdT / 2 }, 7).piracy;
+		const price = (good: string) =>
+			COMMODITIES.find((c) => c.name === good)!.basePrice;
+		expect(worth("Luxuries")).toBe(1.5);
+		expect(worth("Food")).toBeCloseTo(
+			1 + price("Food") / price("Luxuries") / 2,
+			10,
+		);
+		for (const { name, unit, illegal } of COMMODITIES)
+			if (unit !== "t" || illegal) expect(worth(name)).toBe(1);
+		expect(worth("no such good")).toBe(1);
 	});
 
 	test("the draw has a seed domain of its own", () => {
@@ -321,7 +339,11 @@ describe("aid", () => {
 		const { key } = failure.row.binding;
 		expect(episodes[key].latest).toMatchObject({
 			kind: "recovery-change",
-			cause: { playerRole: "assisted" },
+			cause: {
+				causeKind: "distress-aid",
+				actorId: "player",
+				playerRole: "assisted",
+			},
 		});
 		expect(knowledge[key]).toBeDefined();
 	});
@@ -380,6 +402,59 @@ describe("aid", () => {
 			adrift.gameTime,
 		);
 		expect(bare.answer).toBe("out-of-reach");
+	});
+
+	test("the reach is the hull's bounding sphere and the scoop, to the metre", () => {
+		const { pose } = hullOf(adrift, failure.system)!;
+		const { beamKm, heightKm, lengthKm } = HULL_SPECS.freighter.env;
+		const hullKm = Math.hypot(beamKm, heightKm, lengthKm) / 2;
+		const ship = {
+			pos: v3(pose.pos.x + 0.125, pose.pos.y, pose.pos.z),
+			vel: v3(pose.vel.x + 0.125, pose.vel.y, pose.vel.z),
+		};
+		const awayKm = length(sub(pose.pos, ship.pos));
+		const kms = length(sub(pose.vel, ship.vel));
+		const answer = (scoopRadiusKm: number, scoopSpeedKms: number, at = ship) =>
+			offerIncidentAid(
+				adrift,
+				systemAt(failure.system, adrift.gameTime),
+				at,
+				{ ...STOCK_SCOOP, scoopRadiusKm, scoopSpeedKms },
+				adrift.gameTime,
+			).answer;
+		const reachKm = awayKm - hullKm;
+		expect(answer(reachKm, kms)).toBe("accepted");
+		expect(answer(reachKm - 1e-3, kms)).toBe("out-of-reach");
+		expect(answer(reachKm, kms - 1e-3)).toBe("out-of-reach");
+		expect(answer(0, 1, { pos: pose.pos, vel: pose.vel })).toBe("out-of-reach");
+	});
+
+	test("nobody answers from a ship not yet found, or where there is none", () => {
+		const unseen = advanceTo(failure.world, lossAtS + 30);
+		expect(offer(unseen, near(unseen, failure.system))).toEqual({
+			world: unseen,
+			answer: "nobody",
+		});
+		const elsewhere = near(unseen, failure.system);
+		expect(offer(failure.world, elsewhere).answer).toBe("nobody");
+	});
+
+	test("it flies its route again at the first departure after it could be home", () => {
+		const { world } = offer(adrift);
+		const { key, arrivalAtS, completedAtS } = failure.row.binding;
+		const actor = rosterOf(failure.system).find((a) => a.key === key)!;
+		const homeAtS =
+			lossAtS +
+			30 +
+			INCIDENT_REPAIR_S +
+			INCIDENT_APPROACH_S +
+			(completedAtS - arrivalAtS);
+		const again = nextTrafficDepartureAtS(actor.schedule, homeAtS);
+		expect(again).toBeGreaterThanOrEqual(homeAtS);
+		const flying = (at: number) =>
+			trafficPresence(carrierOf(advanceTo(world, at), failure.row));
+		expect(flying(again - 1)).toBe("absent");
+		expect(flying(again + 1)).toBe("flying");
 	});
 
 	test("a wreck cannot be helped", () => {
@@ -464,6 +539,41 @@ describe("aid", () => {
 		}
 		expect(away[0]).toBeGreaterThan(40);
 		expect(Math.min(...away)).toBeGreaterThan(TRAFFIC_STATION_EXCLUSION_KM);
+	});
+
+	test("it turns from the way it lay to the way it flies in a quarter minute", () => {
+		const { world } = offer(adrift);
+		const restart = lossAtS + 30 + INCIDENT_REPAIR_S;
+		const { poseAt } = hullOf(advanceTo(world, restart + 1), failure.system)!;
+		const lay = poseAt(restart - 1).nose;
+		const offBy = (a: Vec3, b: Vec3) =>
+			(Math.acos(Math.min(1, dot(a, b))) * 180) / Math.PI;
+		expect(offBy(lay, poseAt(restart + 0.05).nose)).toBeLessThan(2);
+		const [a, b] = [poseAt(restart + 20), poseAt(restart + 20.01)];
+		const flown = normalizeOr(sub(b.offset, a.offset), lay);
+		expect(offBy(a.nose, flown)).toBeLessThan(0.1);
+		expect(offBy(a.nose, lay)).toBeGreaterThan(5);
+	});
+
+	test("two disabled ships keep their own courses", () => {
+		const other = laterIn(39)!;
+		expect(other.row.cause).toBe("failure");
+		const at = adrift.gameTime;
+		const poseOf = () => hullOf(adrift, failure.system)!.pose.offset;
+		const first = poseOf();
+		adriftPose(
+			47,
+			systemAt(39, at),
+			{
+				...other.row,
+				loss: rowIn(
+					advanceTo(other.world, other.row.binding.lossAtS + 1),
+					other.id,
+				).loss,
+			},
+			at,
+		);
+		expect(poseOf()).toEqual(first);
 	});
 
 	test("the answer names how long the repair takes", () => {

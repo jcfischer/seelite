@@ -10,6 +10,7 @@ import {
 	type HailTarget,
 	lineReadS,
 	type Presence,
+	type SpeakerFacts,
 	shipPartyId,
 	type TopicRow,
 	WARNING_HOLD_S,
@@ -56,6 +57,7 @@ let where: Record<string, Presence>;
 let said: string[];
 let tones: number;
 let asked: string[];
+let own: SpeakerFacts["own"];
 let radio: CommsControl;
 
 const host: CommsHost = {
@@ -67,7 +69,7 @@ const host: CommsHost = {
 	who: (id) => where[id] ?? near,
 	targetId: () => selectedId,
 	target: () => selected,
-	facts: () => ({ own: {}, record: {}, reports: [], found: new Set() }),
+	facts: () => ({ own, record: {}, reports: [], found: new Set() }),
 	requestDocking: (id) => {
 		asked.push(id);
 		return "Clearance granted. Proceed to your berth.";
@@ -108,6 +110,7 @@ beforeEach(() => {
 	fitted = true;
 	onScreen = true;
 	missile = false;
+	own = {};
 	selected = null;
 	selectedId = null;
 	where = {};
@@ -285,6 +288,17 @@ describe("the list", () => {
 		radio.talk();
 		expect(rows()).toEqual(["End the call"]);
 		expect(asked).toHaveLength(1);
+	});
+
+	test("help is offered to the ship being spoken to, and its answer is the next line", () => {
+		own = { disabled: { text: "RAANAR", fact: "in reach" } };
+		selected = target(RAANAR);
+		radio.talk();
+		run(20, 1);
+		asked.length = 0;
+		radio.talk();
+		expect(asked).toEqual([`aid ${RAANAR.speaker.party.id}`]);
+		expect(radio.screen()?.line?.text).toBe("Thank you.");
 	});
 
 	test("can be walked only while it is on the screen, with rows", () => {

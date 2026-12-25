@@ -63,6 +63,7 @@ let latest: { id: string; course: Course } | null = null;
 
 function courseOf(seed: number, system: System, row: MissingShipmentRow) {
 	const id = `${seed}:${memoryIncidentId(row)}`;
+	// Stryker disable next-line ConditionalExpression: a course plotted again is the same course
 	if (latest?.id !== id) latest = { id, course: plotCourse(seed, system, row) };
 	return latest.course;
 }
@@ -71,6 +72,7 @@ const between = (a: Vec3, b: Vec3, t: number) => add(a, scale(sub(b, a), t));
 
 /** Whether a helped freighter has started to move again. */
 export const isUnderWay = (row: MissingShipmentRow, at: number): boolean =>
+	// Stryker disable next-line EqualityOperator: at that instant the resting and the moving ship are in one place
 	at > (underWayAtS(row) ?? Number.POSITIVE_INFINITY);
 
 /**
