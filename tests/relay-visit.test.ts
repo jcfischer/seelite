@@ -156,17 +156,19 @@ describe("what is read of the relay", () => {
 		expect(read.vel).toEqual(relayVelocity(PLAN, HERE.contents, 160));
 	});
 
-	test("it names the watched station", () => {
-		const relay = new RelayVisit();
-		relay.step(facts());
-		const { name } = HERE.contents.stations.find(
-			(s) => s.id === PLAN.watchedStationId,
-		)!;
-		expect(relay.relayAt(HERE)).toMatchObject({
-			key: RELAY,
-			watched: name,
-			condition: "operational",
-		});
+	test("it names the watched station, wherever that stands in the list", () => {
+		const { stations } = HERE.contents;
+		const { name } = stations.find((s) => s.id === PLAN.watchedStationId)!;
+		expect(stations.length).toBeGreaterThan(1);
+		for (const listed of [stations, [...stations].reverse()]) {
+			const relay = new RelayVisit();
+			relay.step(facts({ contents: { ...HERE.contents, stations: listed } }));
+			expect(relay.relayAt(HERE)).toMatchObject({
+				key: RELAY,
+				watched: name,
+				condition: "operational",
+			});
+		}
 	});
 });
 
@@ -194,7 +196,10 @@ describe("finding it is the Long-Range Scanner's (#481)", () => {
 	});
 
 	test("identified from the edge of the near range, and reported to be recorded", () => {
-		expect(found(RELAY_IDENTIFY_RANGE_KM * 0.999)).toEqual({
+		expect(
+			length(sub(relayPos(), off(relayPos(), RELAY_IDENTIFY_RANGE_KM))),
+		).toBe(RELAY_IDENTIFY_RANGE_KM);
+		expect(found(RELAY_IDENTIFY_RANGE_KM)).toEqual({
 			found: RELAY,
 			identified: true,
 			signal: true,

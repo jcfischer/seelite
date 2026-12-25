@@ -265,9 +265,8 @@ export class RelayVisit {
 				fired.kill?.target === "relay" ? "destroyed" : carrier.condition,
 			identified,
 			signal,
-			watched:
-				f.contents.stations.find((s) => s.id === plan.watchedStationId)?.name ??
-				plan.watchedStationId,
+			watched: f.contents.stations.find((s) => s.id === plan.watchedStationId)!
+				.name,
 		};
 		return { ...fired, found };
 	}
