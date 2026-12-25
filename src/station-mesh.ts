@@ -1028,6 +1028,10 @@ export interface CoriolisMountPoints {
 	beacons: readonly [THREE.Vector3, THREE.Vector3];
 }
 
+function bySide(pair: readonly [THREE.Vector3, THREE.Vector3], side: number) {
+	return pair[side < 0 ? 0 : 1];
+}
+
 /**
  * Cast the navigation fittings onto an exterior placed as a build places it.
  * A builder calls this once, when its template is installed, because every
@@ -1095,7 +1099,7 @@ export function buildCoriolisNavigation(
 	group.add(buildMouthNameplate(aperture, nameZ));
 	group.add(
 		strobePair("trade", fixtures, LAMP_POOL_KM.face, (side, position) => {
-			position.copy(points.strobes[side < 0 ? 0 : 1]);
+			position.copy(bySide(points.strobes, side));
 		}),
 	);
 	for (const side of [-1, 1]) {
@@ -1106,7 +1110,7 @@ export function buildCoriolisNavigation(
 				side < 0 ? "beacon-coriolis-a" : "beacon-coriolis-b", // glossary-ignore: beacon
 				side < 0 ? "strobe-a" : "strobe-b",
 				0,
-				points.beacons[side < 0 ? 0 : 1],
+				bySide(points.beacons, side),
 				PLUS_Z,
 				null,
 				0.6,
