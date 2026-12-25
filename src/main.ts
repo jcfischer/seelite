@@ -1,5 +1,6 @@
 import { type FieldPlan, fieldCentreVelocity } from "./asteroid-field";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
+import { textureStreamer } from "./texture-stream";
 import {
 	type BridgeSeat,
 	type CabinId,
@@ -1945,7 +1946,6 @@ import {
 	paintCockpitInstrument,
 	routeCockpitSources,
 } from "./cockpit-text";
-import { textureStreamer } from "./texture-stream";
 
 interface Instrument {
 	ctx: CanvasRenderingContext2D;
