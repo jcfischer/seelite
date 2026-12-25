@@ -132,6 +132,30 @@ describe("the charge warms the destination's traffic (#1663)", () => {
 	});
 });
 
+describe("the cut frame draws nothing it first meets there (#1663)", () => {
+	test("a charge compiles the witchspace programs before the wind-up starts", () => {
+		inOrder(
+			methodBody("chargeJump"),
+			"this.jumpCharge = beginCharge(to.index)",
+			"void this.prewarmWitchspace()",
+			"this.setWitchspace(beginWitchspace())",
+		);
+		inOrder(
+			methodBody("prewarmWitchspace"),
+			"this.witchspacePass.warmTarget()",
+			"compileWhenReady(",
+		);
+	});
+
+	test("an interior refresh starts its first slice on a later frame than its caller's", () => {
+		inOrder(
+			methodBody("installInteriorMeshes"),
+			"await nextInteriorFrame()",
+			"refreshStationInteriorKitAsync(",
+		);
+	});
+});
+
 describe("a jump tears down before it builds", () => {
 	const rebuild = methodBody("rebuildSystem");
 

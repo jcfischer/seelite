@@ -6156,6 +6156,14 @@ class Game {
 		target.geometry.dispose();
 	}
 
+	private async prewarmWitchspace(): Promise<void> {
+		const target = this.witchspacePass.warmTarget();
+		await this.withComposerTarget(() =>
+			compileWhenReady(this.renderer, target, this.nearCamera),
+		);
+		(target.children[0] as THREE.Mesh).geometry.dispose();
+	}
+
 	private compileWorld(): Promise<unknown> {
 		return this.withComposerTarget(() =>
 			Promise.all(
@@ -7548,6 +7556,7 @@ class Game {
 		}));
 	}
 	private async installInteriorMeshes(): Promise<void> {
+		await nextInteriorFrame();
 		// Re-read the live map after each slice. A jump never waits for an old
 		// system's assembly and its disposed roots never receive the finished kit.
 		for (const [id, station] of this.stationVisuals) {
@@ -14698,6 +14707,7 @@ class Game {
 		this.trafficWarm = warmInboundBounds(this.world.galaxy, to.index, (index) =>
 			this.traffic.contentsFor(index),
 		);
+		void this.prewarmWitchspace();
 		this.setWitchspace(beginWitchspace());
 		this.jumpNotice = `jumping to ${to.name}`;
 		return true;
