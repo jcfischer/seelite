@@ -28,7 +28,7 @@
  * shared state-variable filter holds stable.
  */
 import { CADENCE_THEME, HARMONY, THEME } from "../music-danube";
-import { weave } from "../music-danube-lines";
+import { strikes, weave } from "../music-danube-lines";
 import { note as n } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -89,7 +89,6 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		open: 0.8,
 		lowCutHz: 90,
 	},
-	// The choir: a string machine, slow in, wide, a little vibrato.
 	seq3: {
 		voice: "analog",
 		level: 0.28,
@@ -126,6 +125,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		spread: 0.3,
 		reverb: 0.1,
 	},
+	// The choir: a string machine, slow in, wide, a little vibrato.
 	choir: {
 		voice: "analog",
 		level: 0.25,
@@ -235,9 +235,21 @@ function sequence(
 }
 
 const ratchet = (bar: number, root: number, vel: number): NoteEvent[] =>
-	[0, 1, 2].map((i) =>
-		n("seq", bar, 2.5 + i / 6, 0.1, low(root) + 12, vel * (0.6 + i * 0.2)),
-	);
+	strikes({
+		part: "seq",
+		bar,
+		beatsPerBar: 3,
+		span: 0.5,
+		hits: 3,
+		pitch: low(root) + 12,
+		vel,
+		soft: 0.6,
+	});
+
+const harmonyAt = (
+	bar: number,
+): readonly [root: number, chord: readonly number[], ...unknown[]] =>
+	HARMONY[bar] ?? [45, [61, 64, 67]];
 
 /** One bar of the second sequence: six eighths, an octave and a fifth up,
  *  starting a sixteenth late so it falls between the first's accents. */
@@ -343,7 +355,7 @@ const WALTZ: NoteEvent[] = [
 			: []),
 	]),
 	...HARMONY.flatMap((h, bar) => {
-		const [root, chord] = h ?? [45, [61, 64, 67]];
+		const [root, chord] = harmonyAt(bar);
 		const vel = dyn(bar) * (h ? 1 : 0.8);
 		const steps = sequence(bar, root, chord, vel);
 		const line =
@@ -361,7 +373,7 @@ const WALTZ: NoteEvent[] = [
 		accents: [1, 0.2, 0.5, 0.1, 0.8, 0.3, 0.4],
 		gates: [0.9, 0.6],
 		pitch: (bar, k) => {
-			const [root, chord] = HARMONY[bar] ?? [45, [61, 64, 67]];
+			const [root, chord] = harmonyAt(bar);
 			const r = low(root) + 12;
 			const [a, b] = tonesOver(r, chord);
 			return [r, a, b, r + 7, r + 12][k];
@@ -377,7 +389,7 @@ const WALTZ: NoteEvent[] = [
 		accents: [1, 0.1, 0.4, 0.7, 0.2],
 		gates: [0.6, 0.9, 0.4],
 		pitch: (bar, k) => {
-			const c = tonesOver(57, (HARMONY[bar] ?? [45, [61, 64, 67]])[1]);
+			const c = tonesOver(57, harmonyAt(bar)[1]);
 			return k === 3 ? c[0] + 12 : c[k];
 		},
 		vel: (bar) => (bar < 16 ? 0 : Math.min(0.85, 0.35 + (bar - 16) * 0.05)),

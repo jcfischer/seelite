@@ -72,7 +72,6 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		sweepOct: 1.3,
 		lowCutHz: 150,
 	},
-	// The tune, an octave down, soft and filtered, half in the echo.
 	haze: {
 		voice: "analog",
 		level: 0.15,
@@ -93,6 +92,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		duck: 0.6,
 		reverb: 0.7,
 	},
+	// The tune, an octave down, soft and filtered, half in the echo.
 	lead: {
 		voice: "analog",
 		level: 0.17,

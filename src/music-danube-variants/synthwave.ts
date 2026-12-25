@@ -273,6 +273,8 @@ function pads(): NoteEvent[] {
 	return out;
 }
 
+const FILL_BEATS = [32.5, 62.5];
+
 const WALTZ: NoteEvent[] = [
 	...THEME.flatMap(([bar, beat, pitch, dur, answer]) => [
 		fromWaltz("lead", bar, beat, dur, pitch, dyn(bar)),
@@ -293,13 +295,14 @@ const WALTZ: NoteEvent[] = [
 		fromWaltz("low", bar, beat, dur, pitch - 12, dyn(bar)),
 	),
 	...[0, 34, 50].map((t) => at("crash", t, 4, HAT, 0.8)),
-	...[32.5, 62.5].flatMap((t) =>
+	...FILL_BEATS.flatMap((t) =>
 		[57, 57, 52, 50, 45, 45].map((p, i) =>
 			at("tom", t + i / 4, 0.25, p, 0.6 + i * 0.06),
 		),
 	),
 	...kit(0, 16).filter(
-		(e) => !(e.part === "snare" && [33, 63].includes(e.bar * 4 + e.beat)),
+		(e) =>
+			!(e.part === "snare" && FILL_BEATS.includes(e.bar * 4 + e.beat - 0.5)),
 	),
 ];
 

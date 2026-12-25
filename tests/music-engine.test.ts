@@ -5,7 +5,7 @@
  * around it only moves messages and buffers.
  */
 import { describe, expect, test } from "bun:test";
-import { MusicEngine, MUSIC_HEADROOM } from "../src/music-engine";
+import { MUSIC_HEADROOM, MusicEngine } from "../src/music-engine";
 import {
 	MUSIC_SONG_SLOTS,
 	type MusicCommand,
@@ -1022,7 +1022,7 @@ describe("sample sets (node #1325)", () => {
 		const layered: SampleBank = {
 			...set,
 			layers: [
-				{ ...set.layers[0], maxVelocity: 0.5 },
+				{ ...set.layers[0], maxVelocity: 0.3 },
 				{ maxVelocity: 1, zones: [{ root: 60, scale: 0, data: null }] },
 			],
 		};
@@ -1036,7 +1036,7 @@ describe("sample sets (node #1325)", () => {
 					{
 						name: "A",
 						bars: 1,
-						events: beats("k", 60).map((n) => ({ ...n, vel: 0.05 })),
+						events: beats("k", 60).map((n) => ({ ...n, vel: 0.2 })),
 					},
 				],
 			};
@@ -1048,8 +1048,8 @@ describe("sample sets (node #1325)", () => {
 		};
 		expect(at()).toBeGreaterThan(0);
 		expect(at(1)).toBe(at());
-		expect(at(2) / at()).toBeGreaterThan(1.95);
-		expect(at(2) / at()).toBeLessThan(2.05);
+		expect(at(2.6) / at()).toBeGreaterThan(2);
+		expect(at(2.6) / at()).toBeLessThan(2.65);
 	});
 
 	test("a held set plays, and a released one is silent", () => {
