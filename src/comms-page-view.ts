@@ -195,9 +195,12 @@ export class CommsPageView {
 		const opened = events && log.hidden;
 		log.hidden = !events;
 		this.part("people").hidden = events;
-		if (events) this.put("events", happened(reading));
+		if (!events) {
+			this.drawPeople(reading);
+			return;
+		}
+		this.put("events", happened(reading));
 		if (opened) log.scrollTop = 0;
-		else this.drawPeople(reading);
 	}
 
 	private drawPeople(reading: CommsPageReading): void {

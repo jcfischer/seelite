@@ -13509,7 +13509,9 @@ class Game {
 		});
 	}
 
-	private reachParty(partyId: string): HailTarget | null {
+	private reachParty(
+		partyId: string,
+	): Extract<HailTarget, { crewed: true }> | null {
 		const target = this.hailTarget(this.contactOfParty(partyId));
 		return target?.crewed && target.speaker.party.id === partyId
 			? target
@@ -13657,7 +13659,7 @@ class Game {
 		const contactId = this.contactOfParty(partyId);
 		if (contactId === null) return "destroyed";
 		const seen = this.reachParty(partyId);
-		return seen?.crewed
+		return seen
 			? {
 					distanceKm: seen.distanceKm,
 					onScanner: true,
