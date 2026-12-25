@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readDeficit } from "../src/deficits";
+import { readDeficit, recordTrade } from "../src/deficits";
 import { DOMAIN } from "../src/domains";
 import { freighterCapacityT } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
@@ -362,6 +362,47 @@ describe("aid", () => {
 		}
 	});
 
+	test("a delivery makes up only what is still missing", () => {
+		const { world, id, binding } = {
+			world: offer(adrift).world,
+			id: failure.id,
+			binding: failure.row.binding,
+		};
+		const due = deliveryDueS(rowIn(world, id))!;
+		const key = `${binding.system}:${
+			generateContents(galaxy.systems[binding.system]).stations.find(
+				(s) => s.id === binding.to,
+			)!.localCarrierId
+		}` as never;
+		const traded = (units: number, at: number) => {
+			const now = advanceTo(world, at);
+			const holdT = 200;
+			const deficits = recordTrade(now.galaxies[0].deficits, key, {
+				goodName: binding.good,
+				units,
+				gameTimeMin: at / 60,
+				holdT,
+			});
+			return {
+				...now,
+				galaxies: now.galaxies.map((env, i) =>
+					i ? env : { ...env, deficits },
+				),
+			};
+		};
+		const filled = traded(-1, due - 10);
+		expect(shortOf(filled, failure.row)).toBeGreaterThan(0);
+		expect(shortOf(advanceTo(filled, due), failure.row)).toBeCloseTo(0, 6);
+		const surplus = traded(-3 * binding.tonnes, due - 10);
+		const over = shortOf(surplus, failure.row);
+		expect(over).toBeLessThan(0);
+		expect(shortOf(advanceTo(surplus, due), failure.row)).toBeCloseTo(over, 0);
+		const others = traded(30, due - 10);
+		const left = shortOf(advanceTo(others, due), failure.row);
+		expect(left).toBeGreaterThan(0);
+		expect(left).toBeLessThan(shortOf(others, failure.row) - 1);
+	});
+
 	test("small steps and one long step agree", () => {
 		const { world } = offer(adrift);
 		const end = deliveryDueS(rowIn(world, failure.id))! + 90;
@@ -476,6 +517,11 @@ describe("aid", () => {
 		const lying = hullOf(advanceTo(world, restart - 0.01), failure.system)!;
 		const going = hullOf(advanceTo(world, restart + 0.01), failure.system)!;
 		expect(lying.damage).toBe("none");
+		expect(lying.row).toEqual({
+			instanceOrdinal: failure.row.binding.instance,
+			stored: true,
+			containers: [],
+		});
 		expect(going.damage).toBe("under-way");
 		const gap = (a: Vec3, b: Vec3) =>
 			Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -558,20 +604,17 @@ describe("aid", () => {
 	test("two disabled ships keep their own courses", () => {
 		const other = laterIn(39)!;
 		expect(other.row.cause).toBe("failure");
-		const at = adrift.gameTime;
+		const lostThere = advanceTo(other.world, other.row.binding.lossAtS + 1);
 		const poseOf = () => hullOf(adrift, failure.system)!.pose.offset;
 		const first = poseOf();
-		adriftPose(
-			47,
-			systemAt(39, at),
-			{
-				...other.row,
-				loss: rowIn(
-					advanceTo(other.world, other.row.binding.lossAtS + 1),
-					other.id,
-				).loss,
-			},
-			at,
+		const there = hullOf(lostThere, 39)!.pose;
+		const { lossAtS: stoppedAtS, to } = other.row.binding;
+		const station = placeBodies(
+			systemAt(39, stoppedAtS).contents,
+			stoppedAtS,
+		).find((b) => b.id === to)!;
+		expect(there.offset).toEqual(
+			sub(rowIn(lostThere, other.id).loss!.pos, station.pos),
 		);
 		expect(poseOf()).toEqual(first);
 	});
@@ -729,6 +772,47 @@ describe("saved rows", () => {
 		],
 	])("%s is refused", (_name, world, change) => {
 		expect(edited(world, failure.id, change)).toThrow("missing shipment");
+	});
+
+	test("a disabled row refuses every ending and claim it cannot have", () => {
+		const refuses = (
+			world: WorldState,
+			change: (row: any) => void,
+			gameTime = world.gameTime,
+		) => {
+			const saved = JSON.parse(JSON.stringify(serializeWorld(world)));
+			saved.gameTime = gameTime;
+			change(
+				saved.galaxies[0].missingShipments.find(
+					(r: MissingShipmentRow) => memoryIncidentId(r) === failure.id,
+				),
+			);
+			expect(() => parseWorld(saved)).toThrow(/missing shipment|memory/);
+		};
+		const end = lossAtS + INCIDENT_WRECK_S;
+		refuses(adrift, (r) => (r.claim = { rewardCr: 1, quotedAtS: lossAtS }));
+		refuses(adrift, (r) => (r.timeline.intervention = "none"));
+		refuses(adrift, (r) => (r.resolvedAtS = adrift.gameTime));
+		refuses(towed, (r) => delete r.timeline.intervention);
+		refuses(towed, (r) => delete r.resolvedAtS);
+		refuses(adrift, (r) => {
+			r.timeline = { intervention: "none", outcome: "towed" };
+			r.resolvedAtS = end;
+		});
+		refuses(adrift, (r) => (r.memory = { extra: 1 }));
+		refuses(adrift, (r) => {
+			r.cause = "sabotage";
+			r.loss.damage = "sabotage";
+		});
+		refuses(failure.world, (r) => (r.cause = "sabotage"));
+		const aidAt = (aidAtS: number) => (r: any) =>
+			(r.timeline = { intervention: "aid", aidAtS });
+		refuses(adrift, aidAt(end), end + 1);
+		refuses(adrift, aidAt(end + 1), end + 1);
+		const saved = JSON.parse(JSON.stringify(serializeWorld(adrift)));
+		saved.gameTime = end;
+		aidAt(end - 1)(saved.galaxies[0].missingShipments.at(-1));
+		expect(() => parseWorld(saved)).toThrow("integrity check failed");
 	});
 
 	test("a pirate row refuses aid and an accident's words", () => {

@@ -163,6 +163,9 @@ test("identified: contact and in-range observations, knowledge kept through relo
 	expect(far.identified).toBe(true);
 	expect(far.observed).toBeUndefined();
 	const contact = wreckContact(far)!;
+	expect(
+		wreckContact({ ...far, key: carrierKey(2, "commander-wreck") })?.name,
+	).toStartWith("Own wreck ");
 	expect(contact).toMatchObject({
 		id: "2:missing-freighter",
 		kind: "wreck",

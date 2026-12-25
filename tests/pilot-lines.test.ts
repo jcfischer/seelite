@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { topicBook } from "../src/conversation";
+import { type SpeakerFacts, topicBook } from "../src/conversation";
 import { VICINITY_KM } from "../src/docking";
 import {
+	AID_ANSWERS,
 	callingLine,
 	HULL_TRADES,
+	OFFER_AID,
 	PILOT_VOICES,
 	REQUEST_DOCKING,
 	STATION_DOES,
@@ -121,4 +123,25 @@ test("Request docking is a sound row, first at a station", () => {
 
 test("a waiting call is one line with the caller's name", () => {
 	expect(callingLine({ name: "ARAN" })).toBe("ARAN is calling");
+});
+
+test("the offer of help is one row, for a disabled ship, and its answers are these", () => {
+	expect(OFFER_AID).toMatchObject({
+		id: "offer-aid",
+		speaker: "freighter",
+		rank: 1,
+		say: "Offer help with the repair",
+		answer: [],
+		effect: { kind: "offer-aid" },
+	});
+	const told = (own: SpeakerFacts["own"]) =>
+		OFFER_AID.when?.({ own, record: {}, reports: [], found: new Set() });
+	expect(told({})).toBe(false);
+	expect(told({ disabled: { text: "RIDIA", fact: "x" } })).toBe(true);
+	expect(AID_ANSWERS).toEqual({
+		accepted: "Thank you. With your help we'll be under way in 20 minutes.",
+		"under-way": "We have what we need. Thank you.",
+		"out-of-reach": "You're too far out. Come alongside and match our speed.",
+		nobody: "We don't need help. Thank you.",
+	});
 });

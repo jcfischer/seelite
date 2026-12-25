@@ -321,10 +321,8 @@ function parseAdrift(
 		fail();
 	const outcomes =
 		t.aidAtS === undefined ? ["none", "towed"] : ["aid", "recovered"];
-	const ended = t.outcome !== undefined;
-	if (ended !== (r.resolvedAtS !== undefined)) fail();
-	if (!ended) {
-		if (t.intervention === "none") fail();
+	if (t.outcome === undefined) {
+		if (t.intervention === "none" || r.resolvedAtS !== undefined) fail();
 		return;
 	}
 	const end = adriftEndS(r as MissingShipmentRow);
