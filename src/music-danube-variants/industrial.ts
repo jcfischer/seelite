@@ -9,6 +9,10 @@
  * hissing on the eighths. The bass is EBM's: a distorted acid line in eighths
  * between the kicks, on each bar's root.
  *
+ * **The shift changes at the half.** From the theme's *f* a ground press on
+ * the root answers each stamp (`press`), the kick doubles into every fourth
+ * bar, and the clank ratchets out of each eighth.
+ *
  * In D minor, as the techno version is: every F# an F, every B a B flat, the
  * C# kept. The theme is an octave down on a hard saw lead, and the
  * woodwinds' answers ring on an inharmonic FM bell, which is metal too.
@@ -30,11 +34,11 @@ const CLANK = 77;
 const STEAM = 108;
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
-	kick: { voice: "kick", level: 0.6, reverb: 0.12 },
+	kick: { voice: "kick", level: 0.68, reverb: 0.12 },
 	// Resonant noise rings at its band's centre: struck metal.
 	anvil: {
 		voice: "noise",
-		level: 0.16,
+		level: 0.15,
 		decayS: 0.35,
 		releaseS: 0.15,
 		resonance: 0.95,
@@ -43,7 +47,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	},
 	clank: {
 		voice: "noise",
-		level: 0.2,
+		level: 0.28,
 		decayS: 0.18,
 		releaseS: 0.08,
 		resonance: 0.9,
@@ -52,7 +56,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	},
 	steam: {
 		voice: "noise",
-		level: 0.05,
+		level: 0.08,
 		decayS: 0.08,
 		releaseS: 0.05,
 		resonance: 0.2,
@@ -83,6 +87,26 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		sweepS: 20,
 		sweepOct: 1.2,
 		reverb: 0.05,
+		sub: 0.4,
+		duck: 0.4,
+		lowCutHz: 30,
+	},
+	press: {
+		voice: "moog",
+		level: 0.24,
+		attackS: 0.01,
+		decayS: 0.5,
+		sustain: 0.5,
+		releaseS: 0.12,
+		cutoffHz: 320,
+		envAmount: 1.8,
+		envDecayS: 0.25,
+		resonance: 0.5,
+		index: 0.3,
+		drive: 0.8,
+		open: 0.8,
+		duck: 0.3,
+		reverb: 0.2,
 	},
 	pad: {
 		voice: "drone",
@@ -93,11 +117,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		drift: 8,
 		spread: 1,
 		reverb: 0.6,
+		duck: 0.5,
+		lowCutHz: 150,
 	},
 	lead: {
 		voice: "analog",
 		level: 0.34,
-		unison: 2,
+		unison: 4,
 		detune: 0.08,
 		spread: 0.5,
 		attackS: 0.005,
@@ -110,6 +136,9 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		resonance: 0.45,
 		reverb: 0.3,
 		echo: 0.2,
+		drive: 0.4,
+		open: 0.8,
+		lowCutHz: 110,
 	},
 	// An inharmonic bell: the modulator off any whole ratio rings as metal.
 	bell: {
@@ -125,6 +154,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.3,
 		reverb: 0.5,
 		echo: 0.3,
+		detune: 0.06,
+		lowCutHz: 250,
 	},
 	// The horn call on the waltz's bowed desk, ground harder.
 	horn: {
@@ -133,6 +164,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		drive: 0.8,
 		rosin: 0.7,
 		reverb: 0.6,
+		lowCutHz: 140,
 	},
 };
 
@@ -210,6 +242,20 @@ const WALTZ: NoteEvent[] = [
 		return [
 			...factory(bar, dyn(bar)),
 			...grind(bar, root, dyn(bar)),
+			...(bar >= 17
+				? [
+						note("press", bar, 0, 0.9, root, dyn(bar)),
+						note("press", bar, 1.5, 0.4, root + 7, dyn(bar) * 0.7),
+					]
+				: []),
+			...(bar % 4 === 0 && bar > 0
+				? [note("kick", bar, 2.5, 0.4, KICK, dyn(bar) * 0.75)]
+				: []),
+			...(bar % 8 === 0 && bar > 0
+				? [0, 1, 2].map((i) =>
+						note("clank", bar, 2.5 + i / 6, 0.1, CLANK, 0.45 + i * 0.15),
+					)
+				: []),
 			...pad.map((p) => note("pad", bar, 0, 3, minor(p), dyn(bar) * 0.6)),
 		];
 	}),
@@ -256,6 +302,7 @@ export const DANUBE_INDUSTRIAL: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 2.8, echoBeats: 0.5, echoFeedback: 0.35 },
+	gain: 1.1,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

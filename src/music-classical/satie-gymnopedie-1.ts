@@ -118,6 +118,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.08,
 		pan: -0.1,
 		reverb: 0.5,
+		lowCutHz: 180,
 	},
 	// The right hand's chords: a muted, dark desk, bowed slowly in.
 	chords: {
@@ -125,12 +126,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.13,
 		attackS: 0.35,
 		releaseS: 1.2,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 850,
 		envAmount: 0.8,
 		vibrato: 0.06,
 		pan: 0.2,
 		reverb: 0.55,
+		lowCutHz: 100,
 	},
 	// The bass: low, soft, long.
 	bass: {
@@ -138,11 +140,12 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.3,
 		attackS: 0.2,
 		releaseS: 1.2,
-		cutoffHz: 520,
+		cutoffHz: 600,
 		envAmount: 0.8,
 		vibrato: 0,
 		pan: -0.05,
-		reverb: 0.4,
+		reverb: 0.3,
+		keyTrack: 0.4,
 	},
 };
 
@@ -163,6 +166,7 @@ export const GYMNOPEDIE: Song = {
 		{ bar: 21, bpm: END_BPM, ramp: true },
 	],
 	space: { reverbS: 4 },
+	gain: 1.35,
 };
 
 /** Bars 1–19 steady, bars 20–21 slowing linearly, the held bar at the end. */

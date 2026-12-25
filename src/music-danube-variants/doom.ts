@@ -12,7 +12,9 @@
  * grit, which is the nearest this synth has to a down-tuned guitar: each
  * bar's root as a power chord (root, fifth, octave), the theme an octave down
  * on a second, smoother desk, a drone under both, a kick on one and a snare
- * on three in a large room, and a cymbal wash at each phrase.
+ * on three in a large room, and a cymbal wash at each phrase. The second half
+ * is heavier: another desk takes the tune an octave lower, and toms roll into
+ * each phrase.
  */
 import { CADENCE_THEME, HARMONY, THEME } from "../music-danube";
 import { minor, note } from "../music-danube-remeter";
@@ -31,7 +33,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	// The guitars: driven, rosined, slow to speak and slow to stop.
 	riff: {
 		voice: "strings",
-		level: 0.07,
+		level: 0.085,
 		unison: 6,
 		detune: 0.14,
 		attackS: 0.12,
@@ -44,12 +46,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		rosin: 0.8,
 		rosinLow: 1,
 		keyTrack: 0.6,
-		reverb: 0.45,
+		reverb: 0.35,
+		lowCutHz: 40,
 	},
 	lead: {
 		voice: "strings",
-		level: 0.115,
-		unison: 4,
+		level: 0.14,
+		unison: 6,
 		detune: 0.08,
 		attackS: 0.2,
 		sustain: 0.95,
@@ -64,6 +67,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.2,
 		reverb: 0.6,
 		echo: 0.15,
+		lowCutHz: 130,
 	},
 	drone: {
 		voice: "drone",
@@ -74,11 +78,50 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		drift: 5,
 		spread: 1,
 		reverb: 0.7,
+		lowCutHz: 35,
 	},
-	kick: { voice: "kick", level: 0.35, reverb: 0.4 },
+	sub: {
+		voice: "moog",
+		level: 0.22,
+		attackS: 0.06,
+		decayS: 2,
+		sustain: 0.85,
+		releaseS: 0.8,
+		cutoffHz: 270,
+		envAmount: 0.8,
+		index: 0.2,
+		drive: 0.6,
+		spread: 0.2,
+	},
+	second: {
+		voice: "strings",
+		level: 0.1,
+		detune: 0.1,
+		attackS: 0.2,
+		sustain: 0.95,
+		releaseS: 1.2,
+		glideS: 0.08,
+		cutoffHz: 1200,
+		envAmount: 1.2,
+		vibrato: 0.12,
+		vibratoHz: 4,
+		drive: 0.6,
+		rosin: 0.4,
+		lowCutHz: 90,
+		pan: 0.35,
+		reverb: 0.5,
+	},
+	tom: {
+		voice: "tone",
+		level: 0.45,
+		decayS: 0.8,
+		ratio: 1.6,
+		reverb: 0.6,
+	},
+	kick: { voice: "kick", level: 0.5, reverb: 0.4, decayS: 0.9 },
 	snare: {
 		voice: "noise",
-		level: 0.12,
+		level: 0.2,
 		decayS: 0.5,
 		releaseS: 0.3,
 		resonance: 0.4,
@@ -86,7 +129,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	},
 	crash: {
 		voice: "noise",
-		level: 0.04,
+		level: 0.06,
 		decayS: 3.5,
 		sustain: 0,
 		releaseS: 2,
@@ -106,6 +149,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 3,
 		indexDecayS: 2,
 		reverb: 0.8,
+		detune: 0.04,
 	},
 };
 
@@ -154,9 +198,22 @@ const WALTZ: NoteEvent[] = [
 			note("lead", bar, beat, dur, minor(pitch) - 12, dyn(bar)),
 		],
 	),
+	...THEME.filter(([bar]) => bar >= 8 && bar < LOOP_BARS).map(
+		([bar, beat, pitch, dur]) =>
+			note("second", bar, beat, dur, minor(pitch) - 24, dyn(bar)),
+	),
 	...HARMONY.slice(0, LOOP_BARS).flatMap((h, bar) => {
 		const root = minor(h ? h[0] : 38);
 		return [
+			note("sub", bar, 0, 2.9, root, dyn(bar)),
+			...(bar % 2 === 0 && bar > 0
+				? [note("kick", bar, 1.5, 0.5, KICK, dyn(bar) * 0.7)]
+				: []),
+			...(bar % 8 === 0
+				? [50, 45, 41, 38].map((p, i) =>
+						note("tom", bar, 2 + i / 4, 0.25, p, 0.6 + i * 0.1),
+					)
+				: []),
 			...power(bar, root, 3, dyn(bar)),
 			...drums(bar, dyn(bar)),
 			...(bar % 4 === 1 ? [note("crash", bar, 0, 1, CRASH, 0.75)] : []),
@@ -177,6 +234,9 @@ const CADENCE: NoteEvent[] = [
 	...power(0, 43, 3, 0.85),
 	...power(1, 45, 3, 0.85),
 	...power(2, 38, 6, 0.9),
+	note("sub", 0, 0, 2.9, 43, 0.85),
+	note("sub", 1, 0, 2.9, 45, 0.85),
+	note("sub", 2, 0, 6, 38, 0.9),
 	...drums(0, 0.85),
 	...drums(1, 0.85),
 	note("kick", 2, 0, 0.5, KICK, 1),

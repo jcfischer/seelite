@@ -29,6 +29,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		cutoffHz: 6500,
 		reverb: 0.5,
 		echo: 0.08,
+		lowCutHz: 250,
 	},
 	teeth: {
 		voice: "pluck",
@@ -38,10 +39,11 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		cutoffHz: 4500,
 		pan: 0.2,
 		reverb: 0.5,
+		lowCutHz: 120,
 	},
 	ghost: {
 		voice: "fm",
-		level: 0.15,
+		level: 0.2,
 		attackS: 0.02,
 		decayS: 2.5,
 		sustain: 0,
@@ -52,6 +54,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		feedback: 0,
 		pan: -0.4,
 		reverb: 0.9,
+		detune: 0.06,
+		lowCutHz: 200,
 	},
 	hum: {
 		voice: "drone",
@@ -62,6 +66,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		drift: 3,
 		spread: 1,
 		reverb: 0.6,
+		lowCutHz: 90,
 	},
 	// The winding key's ratchet.
 	click: {
@@ -195,6 +200,7 @@ const DANUBE_MUSICBOX: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 2.8 },
+	gain: 2.2,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

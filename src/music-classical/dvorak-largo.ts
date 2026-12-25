@@ -51,8 +51,12 @@ import { chord, line } from "./notation";
 /** Score bars 1–18, then the held bar. */
 const BARS = 19;
 
+const LOW_BRASS_TOP = 52;
+const desks = (events: readonly NoteEvent[]): NoteEvent[] =>
+	events.map((e) => (e.pitch < LOW_BRASS_TOP ? { ...e, part: "bed" } : e));
+
 /** Bars 1–4: the chorale, a half note a chord, the tuba's line under it. */
-const CHORALE: NoteEvent[] = [
+const CHORALE: NoteEvent[] = desks([
 	...chord("chorale", 0, 0, [47, 56, 59], 2, 0.3),
 	...chord("chorale", 0, 2, [46, 55, 58], 2, 0.3),
 	...chord("chorale", 1, 0, [47, 56, 59], 2, 0.34),
@@ -82,7 +86,7 @@ const CHORALE: NoteEvent[] = [
 		],
 		(bar) => (bar < 2 ? 0.3 : bar < 3 ? 0.5 : 0.75),
 	),
-];
+]);
 
 /** Bars 5–6: the strings' answer, con sordino. `[bar, beat, dur]`. */
 const ANSWER_RHYTHM = [
@@ -284,24 +288,34 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		...DANUBE_VOICINGS.orchestra.horn,
 		level: 0.24,
 		attackS: 0.35,
-		releaseS: 1.2,
+		releaseS: 0.8,
 		pan: -0.15,
 		reverb: 0.55,
+		rosin: 0.1,
+		rosinLow: 0,
+		drive: 0.15,
+		keyTrack: 0.15,
+		lowCutHz: 130,
 	},
-	// Tuba and bass trombone: a soft held bed.
+	// Tuba and trombones: a clean low desk, drier than the winds over it.
 	bed: {
-		voice: "drone",
-		level: 0.28,
-		attackS: 0.4,
-		releaseS: 1.5,
-		detune: 0.05,
-		drift: 5,
-		reverb: 0.5,
+		voice: "strings",
+		level: 0.36,
+		attackS: 0.3,
+		releaseS: 0.7,
+		cutoffHz: 700,
+		envAmount: 1.2,
+		index: 0,
+		keyTrack: 0.35,
+		vibrato: 0,
+		lowCutHz: 38,
+		pan: 0.12,
+		reverb: 0.28,
 	},
 	// The English horn: the flute voice, darker.
 	eh: {
 		voice: "flute",
-		level: 0.36,
+		level: 0.42,
 		attackS: 0.06,
 		releaseS: 0.6,
 		glideS: 0.03,
@@ -310,6 +324,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.1,
 		pan: 0.2,
 		reverb: 0.5,
+		lowCutHz: 180,
 	},
 	// Violins, con sordino: slow, dark and soft.
 	strings: {
@@ -317,12 +332,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.18,
 		attackS: 0.45,
 		releaseS: 1.2,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1100,
 		envAmount: 1,
 		vibrato: 0.08,
 		pan: -0.2,
 		reverb: 0.55,
+		lowCutHz: 150,
 	},
 	// Cellos and basses.
 	low: {
@@ -330,12 +346,14 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.28,
 		attackS: 0.5,
 		releaseS: 1.4,
-		unison: 3,
-		cutoffHz: 600,
+		unison: 5,
+		cutoffHz: 850,
 		envAmount: 1,
 		vibrato: 0.05,
 		pan: 0.1,
-		reverb: 0.45,
+		reverb: 0.3,
+		keyTrack: 0.3,
+		lowCutHz: 38,
 	},
 };
 

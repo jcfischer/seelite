@@ -507,7 +507,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	// Cellos and basses pizzicato: a plucked stroke on the strings voice.
 	pizz: {
 		voice: "strings",
-		level: 0.34,
+		level: 0.42,
 		attackS: 0.004,
 		decayS: 0.45,
 		sustain: 0,
@@ -564,6 +564,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0,
 		pan: 0,
 		reverb: 0.3,
+		unison: 5,
 	},
 	// Oboes and the coda's woodwinds.
 	winds: {
@@ -576,6 +577,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0,
 		pan: 0.25,
 		reverb: 0.4,
+		lowCutHz: 200,
 	},
 	// The violins: the rising figure, the tune in octaves, the hammer blows.
 	violins: {
@@ -585,13 +587,14 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		decayS: 0.3,
 		sustain: 0.6,
 		releaseS: 0.12,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 2600,
 		envAmount: 1.6,
 		index: 0.35,
 		vibrato: 0.05,
 		pan: -0.25,
 		reverb: 0.4,
+		lowCutHz: 160,
 	},
 	// Horns in E, on the Danube's horn desk (#547 D14/D17).
 	horns: {
@@ -603,7 +606,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	// Trumpets in E: short off-beat stabs.
 	trumpets: {
 		voice: "strings",
-		level: 0.12,
+		level: 0.15,
 		attackS: 0.006,
 		decayS: 0.18,
 		sustain: 0.1,
@@ -614,23 +617,25 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0,
 		pan: 0.3,
 		reverb: 0.35,
+		unison: 3,
+		lowCutHz: 200,
 	},
 	// Timpani in B and F#.
 	timp: {
 		voice: "tone",
-		level: 0.22,
+		level: 0.36,
 		decayS: 0.9,
 		ratio: 1.3,
 		pan: 0.1,
 		reverb: 0.35,
 	},
 	// Gran cassa.
-	drum: { voice: "kick", level: 0.14, pan: 0, reverb: 0.3 },
+	drum: { voice: "kick", level: 0.6, pan: 0, reverb: 0.3, decayS: 1 },
 	// Piatti, sparingly.
 	cymbal: {
 		voice: "noise",
-		level: 0.04,
-		decayS: 0.5,
+		level: 0.07,
+		decayS: 1.4,
 		releaseS: 0.3,
 		pan: 0.2,
 		reverb: 0.4,
