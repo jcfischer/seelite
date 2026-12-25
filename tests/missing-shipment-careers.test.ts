@@ -446,3 +446,20 @@ test("a market comparison alone leaves beacon uncertainty unchanged", () => {
 	expect(after.band).toEqual(before.band);
 	expect(after.region).toBe(before.region);
 });
+
+test("a combat pilot reads a collision and a failed drive as no attack", () => {
+	const readings = (cause: "accident" | "failure") =>
+		JSON.stringify(
+			reportOf({
+				...input(record("combat")),
+				world: withShipment({ cause, identifiedAtS: world.gameTime }),
+				selected: chosen("combat"),
+			}),
+		);
+	expect(readings("accident")).toContain(
+		"No attack to reconstruct: the hull is torn by a collision. No attacker recorded.",
+	);
+	expect(readings("failure")).toContain(
+		"No attack to reconstruct: the hull is whole and its drive has failed.",
+	);
+});

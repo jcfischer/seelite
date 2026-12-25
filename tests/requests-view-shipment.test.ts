@@ -194,3 +194,17 @@ test("each heard incident is one entry and one notice, and none draws nothing", 
 		expect(boardBody(none) + journalBody(none)).not.toContain("Stryker");
 	}
 });
+
+test("a disabled ship's report has its own heading, a wreck's keeps the old one", () => {
+	const heading = (title?: string) =>
+		journalBody({
+			...view(lost),
+			handoffs: [{ incidentId: "x", lines: ["A line."], actions: [], title }],
+		});
+	expect(heading("Disabled freighter.")).toContain(
+		"<strong>Disabled freighter.</strong>",
+	);
+	expect(heading()).toContain(
+		"<strong>Recovered from the lost freighter.</strong>",
+	);
+});

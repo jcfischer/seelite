@@ -45,7 +45,6 @@ function plotCourse(
 	const from = sub(loss!.pos, stationAt(b.lossAtS));
 	const mouth = sub(flownTo(b.arrivalAtS).pos, stationAt(b.arrivalAtS));
 	const { nose, up } = flownTo(b.lossAtS);
-	const facing = nose ?? normalizeOr(scale(from, -1), { x: 0, y: 0, z: -1 });
 	return {
 		from,
 		mouth,
@@ -54,8 +53,8 @@ function plotCourse(
 			frameAcross(normalizeOr(from, mouth)),
 		),
 		turn: Math.atan2(length(cross(from, mouth)), dot(from, mouth)),
-		nose: facing,
-		up: up ?? frameAcross(facing),
+		nose: nose!,
+		up: up!,
 	};
 }
 

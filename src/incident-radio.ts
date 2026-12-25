@@ -53,7 +53,7 @@ export function stoppedFreighterFacts(
 		here === party.id &&
 		aidAnswer(world, system, helper.ship, helper.gear, at) === "accepted";
 	return {
-		own: helps ? { disabled: { text: party.name, fact: "in reach" } } : {},
+		own: helps ? { disabled: { text: party.name, fact: party.id } } : {},
 		record: {},
 		reports: [],
 		found: new Set(),

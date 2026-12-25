@@ -189,6 +189,20 @@ describe("offering help on the radio", () => {
 		expect(host.facts(other).own).toEqual({});
 	});
 
+	test("the crew itself is told that help is in reach, and nothing else", () => {
+		ship = beside(found);
+		world = found;
+		const { party } = crewOf(found)!.speaker;
+		expect(host.facts(party)).toEqual({
+			own: { disabled: { text: party.name, fact: party.id } },
+			record: {},
+			reports: [],
+			found: new Set(),
+		});
+		world = armed;
+		expect(host.facts(party).own).toEqual({});
+	});
+
 	test("the crew's words follow the repair", () => {
 		const { world: helped } = offerIncidentAid(
 			found,
