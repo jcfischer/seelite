@@ -1944,6 +1944,7 @@ import {
 	paintCockpitInstrument,
 	routeCockpitSources,
 } from "./cockpit-text";
+import { textureStreamer } from "./texture-stream";
 
 interface Instrument {
 	ctx: CanvasRenderingContext2D;
@@ -4735,6 +4736,7 @@ class Game {
 			antialias: false,
 			powerPreference: "high-performance",
 		});
+		textureStreamer.attach(this.renderer);
 		this.renderer.setSize(window.innerWidth, window.innerHeight);
 		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 		// The composer is given the same ratio in `onResize`, which is called
