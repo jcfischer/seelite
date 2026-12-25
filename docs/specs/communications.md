@@ -407,7 +407,7 @@ those of the device used last: the keys, or the pad. Both always work.
 
 | Voice | Under this spec |
 | --- | --- |
-| Struck carrier's hail (#396, #429) | Stays a transmission, with the same words and alert. The hail, its log line, the rail value, the charge line and a relayed report give the ship's drawn name (T18), not its registry (principal, 2026-12-25). It opens no conversation |
+| Struck carrier's hail (#396, #429) | Stays a transmission, with the same words and alert. The hail, its line in Events, the rail value, the charge line and a relayed report give the ship's drawn name (T18), not its registry (principal, 2026-12-25). It opens no conversation |
 | Docking request | `Request docking` is the first topic at every station. It gives the same grant, queue place or refusal as `c`, which stays |
 | Relayed report (#1434, #1442) | A transmission. The ship can then be hailed and asked about it |
 | Distress call (#1451) | A call. Answering promises nothing, and ignoring it changes nothing about the incident |

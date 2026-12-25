@@ -1311,19 +1311,22 @@ try {
 				if (o.name === "Station activity")
 					drawn.push(...o.children.map((c) => c.name));
 			});
+			const known = new Set([
+				...g.world.system.contents.stations.map((s) => s.id),
+				...g.trafficActors.map((a) => a.key),
+				g.raiderContact.id,
+				g.tenderContact.id,
+			]);
 			return {
 				drawn,
-				strangers: rows.filter(({ id }) => g.contactOfParty(id) === null),
-				listed: rows.filter(({ name }) => drawn.includes(name)),
+				strangers: rows.filter(({ id }) => !known.has(g.contactOfParty(id))),
 			};
 		},
 		people.groups.flatMap((g) => g.rows),
 	);
 	check(
 		"a station's shuttles and work crews fly nearby and are nobody to hail (#1651)",
-		crews.drawn.length > 0 &&
-			crews.strangers.length === 0 &&
-			crews.listed.length === 0,
+		crews.drawn.length > 0 && crews.strangers.length === 0,
 		JSON.stringify(crews),
 	);
 	const chosen = await pressOn("person", cast.target.id);

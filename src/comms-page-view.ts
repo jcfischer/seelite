@@ -78,7 +78,7 @@ export function personMark(row: PersonRow, target: string | null): string {
 	return row.party.id === target ? PAGE_WORDS.target : "";
 }
 
-const people = ({ groups, person, target }: CommsPageReading): string =>
+const people = ({ groups, person }: CommsPageReading): string =>
 	groups
 		.map(
 			({ title, rows }) =>
@@ -88,7 +88,7 @@ const people = ({ groups, person, target }: CommsPageReading): string =>
 							"person",
 							row.party.id,
 							`<strong>${escapeHtml(row.party.name)}</strong><i></i><small></small>`,
-							` class="lc-comms-person" aria-current="${row.party.id === person?.party.id}"${row.party.id === target ? " data-comms-target" : ""}`,
+							` class="lc-comms-person" aria-current="${row.party.id === person?.party.id}"`,
 						),
 					)
 					.join("")}`,
