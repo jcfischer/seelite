@@ -642,6 +642,17 @@ const BANDS = bandsOf({
 });
 const HEAVY_BANDS = bandsOf(HEAVY);
 
+const FULL_CUES = [
+	...["explosion", "hull-clang", "shield-fore", "landed-hull", "laser-crack"],
+	...["dock", "scoop", "alert", "press", "refuse", "focus", "notify-message"],
+	...["notify-good", "notify-bad", "cruise-engage", "cruise-drop"],
+	...["flight-idle", "flight-burn-thrust", "flight-rcs", "weapons-beam"],
+	...["flight-cruise-shimmer", "witchspace-flash-boom"],
+	...["witchspace-hum", "witchspace-unfold", "witchspace-rift", "jump"],
+];
+const FULL_MIN_LIFT = 1.2;
+const FULL_MAX_PEAK = 0.85;
+
 /** The most of an uncapped burst's ring a capped one may reach. Read at
  *  0.52 on the build that made the pool. */
 const BURST_MAX_OF_UNCAPPED = 0.7;
@@ -782,6 +793,37 @@ try {
 		const order = ["explosion", "hull-clang", "shield-fore", "landed-hull"];
 		check(
 			"on heavy an explosion outweighs a hull hit, which outweighs a shield hit, which outweighs a hit landed",
+			order.every((n, i) => i === 0 || rms(n) < rms(order[i - 1])),
+			order.map((n) => `${n} ${rms(n).toFixed(4)}`).join(" > "),
+		);
+	}
+
+	const fullArm = { punch: "full" };
+	const renderedFull = new Map();
+	for (const name of FULL_CUES) {
+		const on = await render(entryOf.get(name), fullArm);
+		renderedFull.set(name, on);
+		if (PRINT)
+			console.log(JSON.stringify({ name, punch: "full", ...roundStats(on) }));
+		const was =
+			renderedHeavy.get(name) ?? (await render(entryOf.get(name), heavy));
+		const off = await render(entryOf.get(name), {
+			...fullArm,
+			bypassLimiter: true,
+		});
+		check(
+			`${name} is fuller on full than on heavy, and clear of the limiter`,
+			on.rms > was.rms * FULL_MIN_LIFT &&
+				on.peak < FULL_MAX_PEAK &&
+				Math.abs(on.peak / off.peak - 1) <= 0.01,
+			`rms x${(on.rms / was.rms).toFixed(2)} peak ${on.peak.toFixed(3)}`,
+		);
+	}
+	{
+		const rms = (name) => renderedFull.get(name)?.rms ?? Number.NaN;
+		const order = ["explosion", "hull-clang", "shield-fore", "landed-hull"];
+		check(
+			"on full the hits keep heavy's order",
 			order.every((n, i) => i === 0 || rms(n) < rms(order[i - 1])),
 			order.map((n) => `${n} ${rms(n).toFixed(4)}`).join(" > "),
 		);

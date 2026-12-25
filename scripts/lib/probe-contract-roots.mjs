@@ -275,6 +275,9 @@ const OWNERS = Object.freeze({
 		"src/audio.ts",
 		"src/audio-cue.ts",
 		"src/punch-sound.ts",
+		"src/full-sound.ts",
+		"src/drive-voices.ts",
+		"src/sound-kit.ts",
 	],
 	"probe-binding-store.mjs": [
 		"scripts/probe-binding-store.mjs",

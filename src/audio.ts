@@ -45,6 +45,26 @@ import {
 	type VoiceClass,
 	type VoicedCueKind,
 } from "./audio-cue";
+import {
+	FULL_CUE_GAIN,
+	FULL_LOOP_GAIN,
+	FullStage,
+	fullLayers,
+	fullLayersLengthS,
+	keyed,
+} from "./full-sound";
+import {
+	type Played,
+	playCharge,
+	playDrop,
+	playEngage,
+	playRide,
+	playRift,
+	playRise,
+	playShock,
+	playUnfold,
+} from "./drive-voices";
+import { SoundKit } from "./sound-kit";
 import { VoicePool } from "./voice-pool";
 
 /**
@@ -211,15 +231,26 @@ export const REVERB = {
 } as const;
 
 /** How long a pooled cue rings on an arm, s: the pool's end time for it. */
-export const cueLengthS = (kind: VoicedCueKind, punch: PunchVoice): number =>
-	(punch === "heavy" ? HEAVY_CUE_LENGTH_S[kind] : undefined) ??
-	CUE_LENGTH_S[kind];
+export const cueLengthS = (kind: VoicedCueKind, punch: PunchVoice): number => {
+	if (punch === "thin") return CUE_LENGTH_S[kind];
+	const heavy = HEAVY_CUE_LENGTH_S[kind] ?? CUE_LENGTH_S[kind];
+	return punch === "full" ? Math.max(heavy, fullLayersLengthS(kind)) : heavy;
+};
 
 type CueBuses = Record<Exclude<Bus, "master">, GainNode>;
 
 /** The witchspace voices, each behind a gain of its own so a stop reaches it:
  *  #195's two before the cut and #534's four after it. */
 type WitchspaceVoice = "hum" | "sweep" | "flash" | "ride" | "unfold" | "rift";
+
+const WITCHSPACE_KIND = {
+	hum: "witchspaceHum",
+	sweep: "witchspaceSweep",
+	flash: "witchspaceFlash",
+	ride: "witchspaceRide",
+	unfold: "witchspaceUnfold",
+	rift: "witchspaceRift",
+} as const satisfies Record<WitchspaceVoice, CueKind>;
 
 export class AudioFX {
 	/**
@@ -230,8 +261,45 @@ export class AudioFX {
 	 */
 	punch: PunchVoice;
 
-	constructor(punch: PunchVoice = "heavy") {
+	constructor(punch: PunchVoice = "full") {
 		this.punch = punch;
+	}
+
+	private stage: FullStage | null = null;
+	private fullStage(): FullStage | null {
+		const ctx = this.ctx;
+		if (this.punch !== "full" || !ctx || !this.buses) return null;
+		this.stage ??= new FullStage(
+			new SoundKit(ctx, (kind) => noiseLoop(ctx, kind)),
+			this.buses,
+		);
+		return this.stage;
+	}
+	private out(bus: CueBus, gain = 1): AudioNode {
+		return this.fullStage()?.out(bus, gain) ?? (this.buses as CueBuses)[bus];
+	}
+	private tidy(played: Played, finished?: () => void) {
+		played.last.onended = () => {
+			played.root.disconnect();
+			finished?.();
+		};
+	}
+	private addLayers(out: AudioNode, cue: Cue) {
+		if (this.punch !== "full") return;
+		for (const layer of fullLayers(cue)) {
+			if (layer.part === "body") this.impactPunch(out, layer);
+			else if (layer.part === "noise") this.filteredNoise(out, layer);
+			else
+				this.tone(
+					out,
+					layer.hz,
+					layer.dur,
+					"sine",
+					layer.vol,
+					undefined,
+					layer.delayS,
+				);
+		}
 	}
 
 	/** Whatever the cues build into: the realtime context, or an offline one. */
@@ -378,8 +446,12 @@ export class AudioFX {
 		const ctx = this.ctx;
 		const buses = this.buses;
 		if (!ctx || !buses) return null;
-		const buf = ctx.createBuffer(1, samples.length, sampleRate);
-		buf.getChannelData(0).set(samples);
+		const line =
+			this.punch === "full" && bus === "console" && !space
+				? keyed(samples, sampleRate)
+				: samples;
+		const buf = ctx.createBuffer(1, line.length, sampleRate);
+		buf.getChannelData(0).set(line);
 		const src = ctx.createBufferSource();
 		src.buffer = buf;
 		const out = buses[bus];
@@ -590,11 +662,17 @@ export class AudioFX {
 			return;
 		}
 		if (cue.kind === "cruiseEngage") {
-			this.cruiseEngage(this.sending(cue.kind));
+			const out = this.sending(cue.kind);
+			const kit = this.fullStage()?.kit;
+			if (kit) this.tidy(playEngage(kit, out));
+			else this.cruiseEngage(out);
 			return;
 		}
 		if (cue.kind === "cruiseDrop") {
-			this.cruiseDrop(this.sending(cue.kind));
+			const out = this.sending(cue.kind);
+			const kit = this.fullStage()?.kit;
+			if (kit) this.tidy(playDrop(kit, out));
+			else this.cruiseDrop(out);
 			return;
 		}
 		const t = this.ctx.currentTime;
@@ -614,9 +692,10 @@ export class AudioFX {
 		if (!admission.admitted) return;
 		const voice = this.ctx.createGain();
 		voice.gain.value = 1;
-		voice.connect(this.buses[bus]);
+		voice.connect(this.out(bus, FULL_CUE_GAIN[cue.kind]));
 		this.sendToReverb(voice, bus, cue.kind);
 		this.voices.set(admission.id, voice);
+		this.addLayers(voice, cue);
 		switch (cue.kind) {
 			case "laser":
 				return cue.voice === "pew" ? this.laser(voice) : this.crack(voice);
@@ -724,8 +803,12 @@ export class AudioFX {
 		}
 		if (!this.weaponGraph) {
 			if (!loud) return;
-			this.weaponGraph = this.makeWeaponGraph(this.ctx, this.buses.combat);
+			this.weaponGraph = this.makeWeaponGraph(
+				this.ctx,
+				this.out("combat", FULL_LOOP_GAIN.weapons),
+			);
 		}
+		this.fullStage()?.weapons(mix);
 		const g = this.weaponGraph;
 		const w = this.weaponWritten;
 		const moved = (k: keyof WeaponMix) => {
@@ -741,7 +824,11 @@ export class AudioFX {
 		if (moved("beam")) {
 			// Quick in, a little slower out: a beam cut off rings for a moment.
 			g.beam.gain.setTargetAtTime(0.11 * mix.beam, t, mix.beam ? 0.012 : 0.05);
-			if (mix.beam > 0 && !wasFiring) this.discharge(this.buses.combat, 0.6);
+			if (mix.beam > 0 && !wasFiring) {
+				const out = this.out("combat", FULL_CUE_GAIN.laser);
+				this.discharge(out, 0.6);
+				this.addLayers(out, { kind: "laser", voice: "crack" });
+			}
 		}
 		if (moved("heat")) {
 			const h = mix.heat;
@@ -776,7 +863,7 @@ export class AudioFX {
 			if (!loud) return;
 			const ctx = this.ctx;
 			const root = ctx.createGain();
-			root.connect(this.buses.ship);
+			root.connect(this.out("ship", FULL_LOOP_GAIN.drill));
 			const motor = ctx.createOscillator();
 			motor.type = "sawtooth";
 			const motorFilter = ctx.createBiquadFilter();
@@ -834,6 +921,7 @@ export class AudioFX {
 
 	/** Stop every weapon source and let the graph go. */
 	private dropWeaponGraph() {
+		this.stage?.dropWeapons();
 		const g = this.weaponGraph;
 		if (!g) return;
 		for (const src of g.sources) src.stop();
@@ -959,6 +1047,7 @@ export class AudioFX {
 	 * tab in the background — is not made up for in a burst.
 	 */
 	flight(mix: FlightMix) {
+		const ownLoops = this.punch === "full" ? 0 : 1;
 		if (!this.ctx || !this.buses) return;
 		const t = this.ctx.currentTime;
 		const span = this.flightAt < 0 ? 0 : Math.min(0.25, t - this.flightAt);
@@ -974,8 +1063,13 @@ export class AudioFX {
 				mix.clickRate +
 				mix.faintClickRate;
 			if (!(any > 0)) return;
-			this.flightGraph = this.makeFlightGraph(this.ctx, this.buses.ship);
+			this.flightGraph = this.makeFlightGraph(
+				this.ctx,
+				this.out("ship", FULL_LOOP_GAIN.flight),
+			);
 		}
+		this.fullStage()?.flight(mix);
+		const clicks = this.out("ship", FULL_LOOP_GAIN.clicks);
 		const g = this.flightGraph;
 		// **Against what was last written, not last frame** (sage round 1). A
 		// level that moves less than the threshold every frame — cruise speed
@@ -1019,7 +1113,7 @@ export class AudioFX {
 		// it; a sub that grows under it; and a whine that arrives only near the
 		// top.
 		if (moved("spool")) {
-			const s = mix.spool;
+			const s = ownLoops * mix.spool;
 			const lift = s ** 1.5;
 			g.spool.gain.setTargetAtTime(s > 0 ? 0.1 * s ** 0.7 : 0, t, 0.05);
 			g.spoolFilter.frequency.setTargetAtTime(300 + 3200 * lift, t, 0.05);
@@ -1036,7 +1130,8 @@ export class AudioFX {
 		// Cruise follows the speed, and quickly: the first listen heard a bed
 		// that faded in and out on a third of a second whatever the ship did.
 		if (moved("cruise", "cruiseSpeed", "cruiseVoice")) {
-			const on = 0.09 * mix.cruise;
+			const cruise = ownLoops * mix.cruise;
+			const on = 0.09 * cruise;
 			const s = mix.cruiseSpeed;
 			const shimmer = mix.cruiseVoice === "shimmer";
 			g.shimmer.gain.setTargetAtTime(shimmer ? on : 0, t, 0.15);
@@ -1048,10 +1143,10 @@ export class AudioFX {
 			//
 			// The rush under either voice: air that is not there, rising more
 			// than four octaves and gaining weight with the speed.
-			g.rush.gain.setTargetAtTime(0.1 * mix.cruise * (0.3 + s), t, 0.15);
+			g.rush.gain.setTargetAtTime(0.1 * cruise * (0.3 + s), t, 0.15);
 			g.rushBand.frequency.setTargetAtTime(200 * 2 ** (4.3 * s), t, 0.15);
 			// Air above it all, only at the top of the range.
-			g.air.gain.setTargetAtTime(0.07 * mix.cruise * s * s, t, 0.15);
+			g.air.gain.setTargetAtTime(0.07 * cruise * s * s, t, 0.15);
 			// Shimmer: the band climbs four octaves, and the drone rises an
 			// octave and opens from dark to bright.
 			g.band.frequency.setTargetAtTime(300 * 2 ** (4 * s), t, 0.15);
@@ -1068,9 +1163,9 @@ export class AudioFX {
 		// Two layers, on the principal's first listen: loud clicks that react,
 		// over faint ones at a sparse steady rate.
 		if (span > 0 && Math.random() < 1 - Math.exp(-mix.clickRate * span))
-			this.click(this.buses.ship, t + Math.random() * 0.02, 1);
+			this.click(clicks, t + Math.random() * 0.02, 1);
 		if (span > 0 && Math.random() < 1 - Math.exp(-mix.faintClickRate * span))
-			this.click(this.buses.ship, t + Math.random() * 0.02, 0.3);
+			this.click(clicks, t + Math.random() * 0.02, 0.3);
 	}
 
 	/**
@@ -1380,7 +1475,7 @@ export class AudioFX {
 		this.tone(out, 120, 0.5, "triangle", 0.05, 1800);
 		this.noiseBurst(out, 0.45, 0.1, 2500);
 		const boom = 0.45;
-		if (this.punch === "heavy") {
+		if (this.punch !== "thin") {
 			// #577: the boom as an impact — a punch and a sub with a floor
 			// under the same click and air, where the thin boom fell to 35 Hz.
 			this.impactPunch(out, {
@@ -1415,7 +1510,7 @@ export class AudioFX {
 		this.tone(out, 900, 1, "sawtooth", 0.08, 50);
 		this.tone(out, 220, 0.9, "sine", 0.12, 55);
 		this.tone(out, 70, 0.3, "sine", 0.18, 40, 0.8);
-		if (this.punch !== "heavy") return;
+		if (this.punch === "thin") return;
 		// #577: the pop is a hit, and the settle lands.
 		this.snap(out, 0.3, 2500);
 		this.impactPunch(out, {
@@ -1851,7 +1946,8 @@ export class AudioFX {
 			this.reverbs.set(bus, reverb);
 		}
 		const send = this.ctx.createGain();
-		send.gain.value = amount;
+		send.gain.value =
+			amount * (this.punch === "full" ? (FULL_CUE_GAIN[kind] ?? 1) : 1);
 		from.connect(send);
 		send.connect(reverb);
 	}
@@ -1862,14 +1958,14 @@ export class AudioFX {
 	/** Whether a cue of `kind` feeds the reverb: heavy, and named in
 	 *  `REVERB_SEND`. The one copy of that rule. */
 	private sends(kind: CueKind): boolean {
-		return this.punch === "heavy" && (REVERB_SEND[kind] ?? 0) > 0;
+		return this.punch !== "thin" && (REVERB_SEND[kind] ?? 0) > 0;
 	}
 
 	/** Its bus, with a reverb send beside it on the heavy arm, for a cue that
 	 *  plays straight into its bus and has no voice of its own to send from. */
 	private sending(kind: CueKind): AudioNode {
 		const bus = CUE_BUS[kind];
-		const out = (this.buses as CueBuses)[bus];
+		const out = this.out(bus, FULL_CUE_GAIN[kind]);
 		if (!this.sends(kind) || !this.ctx) return out;
 		const g = this.ctx.createGain();
 		g.gain.value = 1;
@@ -1908,7 +2004,7 @@ export class AudioFX {
 		this.bandBurst(out, 0.012, 0.35 * level, 7000, 1.5);
 		this.tone(out, 110, 0.09, "sine", 0.16 * level, 75);
 		this.tone(out, 1650, 0.05, "triangle", 0.03 * level);
-		if (this.punch !== "heavy") return;
+		if (this.punch === "thin") return;
 		// #577: a thump that holds its pitch — a falling one is the *pew* —
 		// and a breath of low noise, so the shot has a body.
 		this.thump(out, 62, 0.07, 0.3 * level, 3);
@@ -1963,7 +2059,7 @@ export class AudioFX {
 				at,
 			);
 		}
-		if (this.punch !== "heavy") return;
+		if (this.punch === "thin") return;
 		// #577: the field taking the blow, heard as a low shove of noise rather
 		// than a tone (#545 heard a tone as a tom). Less of it as the pool empties.
 		this.lowBurst(out, 0.05, 2.5 * (1 - 0.5 * weak), 260, 2);
@@ -1987,7 +2083,7 @@ export class AudioFX {
 			[2011, 0.018, 0.12],
 		] as const)
 			this.tone(out, hz * spread, dur, "sine", vol);
-		if (this.punch !== "heavy") return;
+		if (this.punch === "thin") return;
 		// #577: the hull taking it — a punch, a snap on the strike and a crunch
 		// closing down under the ring, which is still the clang.
 		this.impactPunch(out, {
@@ -2011,7 +2107,7 @@ export class AudioFX {
 		}
 		this.noiseBurst(out, 0.1, 0.14, 500);
 		this.tone(out, 110, 0.1, "sine", 0.07, 80);
-		if (this.punch === "heavy")
+		if (this.punch !== "thin")
 			this.impactPunch(out, {
 				from: 120,
 				to: 60,
@@ -2022,7 +2118,7 @@ export class AudioFX {
 	}
 	/** A ship coming apart. */
 	private explosion(out: AudioNode) {
-		if (this.punch === "heavy") return this.heavyExplosion(out);
+		if (this.punch !== "thin") return this.heavyExplosion(out);
 		this.noiseBurst(out, 0.8, 0.5, 500);
 		this.tone(out, 70, 0.6, "sine", 0.4, 30);
 	}
@@ -2061,7 +2157,7 @@ export class AudioFX {
 	private dock(out: AudioNode) {
 		this.tone(out, 160, 0.18, "sine", 0.25, 240);
 		this.noiseBurst(out, 0.12, 0.18, 600);
-		if (this.punch !== "heavy") return;
+		if (this.punch === "thin") return;
 		// #577: two clamps, each a clunk of metal with a short ring.
 		for (const at of [0, 0.09]) {
 			this.impactPunch(out, {
@@ -2112,6 +2208,8 @@ export class AudioFX {
 	private witchspaceRise(seconds: number, swallow?: SweepSwallow) {
 		const group = this.witchspaceGroup("sweep");
 		if (!group || !this.ctx) return;
+		const kit = this.fullStage()?.kit;
+		if (kit) return this.tidy(playRise(kit, group, seconds, swallow));
 		const ctx = this.ctx;
 		const t = ctx.currentTime;
 		const end = t + Math.max(0.05, seconds);
@@ -2179,7 +2277,9 @@ export class AudioFX {
 			this.bandBurst(out, 0.35, 0.2, 6000, 0.7);
 			return;
 		}
-		if (this.punch === "heavy") {
+		if (this.punch !== "thin") {
+			const kit = this.fullStage()?.kit;
+			if (kit) this.tidy(playShock(kit, out));
 			this.sendToReverb(out, CUE_BUS.witchspaceFlash, "witchspaceFlash");
 			// #577: the world replaced, as an impact — a punch and a sub with a
 			// floor where the thin boom fell to 28 Hz, a snap, a wash closing
@@ -2217,6 +2317,13 @@ export class AudioFX {
 	private witchspaceRide(cue: Extract<Cue, { kind: "witchspaceRide" }>) {
 		const out = this.witchspaceGroup("ride");
 		if (!out || !this.ctx) return;
+		const kit = this.fullStage()?.kit;
+		if (kit && cue.voice === "bed") {
+			const played = playRide(kit, out, cue.seconds, cue.openS);
+			this.rideSources = [...played.sources];
+			this.tidy(played);
+			return;
+		}
 		const ctx = this.ctx;
 		const t = ctx.currentTime;
 		const end = t + cue.seconds;
@@ -2328,6 +2435,8 @@ export class AudioFX {
 	) {
 		const out = spatialOutput ?? this.witchspaceGroup("unfold");
 		if (!out || !this.ctx) return;
+		const kit = this.fullStage()?.kit;
+		if (kit) return this.tidy(playUnfold(kit, out, seconds), finished);
 		const ctx = this.ctx;
 		const t = ctx.currentTime;
 		const end = t + seconds;
@@ -2391,6 +2500,8 @@ export class AudioFX {
 	) {
 		const out = spatialOutput ?? this.witchspaceGroup("rift");
 		if (!out || !this.ctx) return;
+		const kit = this.fullStage()?.kit;
+		if (kit) return this.tidy(playRift(kit, out, seconds), finished);
 		const ctx = this.ctx;
 		const t = ctx.currentTime;
 		const end = t + seconds;
@@ -2445,6 +2556,8 @@ export class AudioFX {
 	private chargeHum(seconds: number) {
 		const out = this.witchspaceGroup("hum");
 		if (!out || !this.ctx) return;
+		const kit = this.fullStage()?.kit;
+		if (kit) return this.tidy(playCharge(kit, out, seconds));
 		const t = this.ctx.currentTime;
 		const env = this.ctx.createGain();
 		env.gain.setValueAtTime(0.0001, t);
@@ -2492,11 +2605,12 @@ export class AudioFX {
 	 * On the **ship** bus (D1), where it once went straight to master.
 	 */
 	private witchspaceGroup(cue: WitchspaceVoice): GainNode | null {
+		const kind = WITCHSPACE_KIND[cue];
 		if (!this.ctx || !this.buses) return null;
 		this.witchspaceGroups.get(cue)?.disconnect();
 		const group = this.ctx.createGain();
 		group.gain.value = 1;
-		group.connect(this.buses.ship);
+		group.connect(this.out("ship", FULL_CUE_GAIN[kind]));
 		this.witchspaceGroups.set(cue, group);
 		return group;
 	}
