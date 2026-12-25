@@ -63,10 +63,11 @@ export function referenceHandling(id: HullId) {
 	const reference = HULL_SPECS[PLAYER_BASELINE_HULL];
 	const thrustKms2 = spec.thrustMN / spec.massT;
 	const referenceThrustKms2 = reference.thrustMN / reference.massT;
+	const preResizeCourierKm = 0.0575;
+	const handlingLength =
+		id === PLAYER_BASELINE_HULL ? preResizeCourierKm : spec.env.lengthKm;
 	const agility =
-		thrustKms2 /
-		spec.env.lengthKm /
-		(referenceThrustKms2 / reference.env.lengthKm);
+		thrustKms2 / handlingLength / (referenceThrustKms2 / preResizeCourierKm);
 	return {
 		thrustKms2,
 		assistLateralTauS:

@@ -105,7 +105,7 @@
 		"618 conductor.cue(\"newHull\") <- flying null/null | states - | turns - | hold - | waiting - | flown courier",
 		"618 saveDirty() <- flying null/null | states - | turns - | hold - | waiting - | flown courier",
 		"618 traffic.close(\"station-trade\", \"lane\")",
-		"626 == step 14 s = \"ship -0.5153 0.2266 0.0119 at -0.08318 0.03638 0.00193 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown courier"
+		"626 == step 14 s = \"ship -0.4743 0.2085 0.0110 at -0.08318 0.03638 0.00193 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown courier"
 	],
 	"a whole visit, skipped both ways": [
 		"0 == skip in flight = false | flying null/null | states - | turns - | hold - | waiting - | flown courier",
@@ -145,7 +145,7 @@
 		"2 advanceShipmentClock() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"2 stepShipmentClues() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"2 stepShipmentHandoff() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
-		"2 == step 1 s = \"ship -0.2055 0.2106 0.0624 at -0.00701 -0.00787 -0.05172 throttle 0\" | launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
+		"2 == step 1 s = \"ship -0.2045 0.2118 0.0654 at -0.00473 -0.00518 -0.04654 throttle 0\" | launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"2 traffic.close(\"station-trade\", \"lane\")",
 		"2 == skip = true | launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"3 advanceShipmentClock() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
@@ -154,7 +154,7 @@
 		"3 conductor.cue(\"newHull\") <- flying null/null | states - | turns - | hold - | waiting - | flown courier",
 		"3 saveDirty() <- flying null/null | states - | turns - | hold - | waiting - | flown courier",
 		"3 traffic.close(\"station-trade\", \"lane\")",
-		"4 == step 2 s = \"ship -0.4341 0.3585 0.0043 at -0.07627 0.06288 0.00076 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown courier"
+		"4 == step 2 s = \"ship -0.3995 0.3300 0.0039 at -0.07627 0.06288 0.00076 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown courier"
 	],
 	"a launch the lane holds, retried, cancelled and flown": [
 		"0 consoleNotify(\"good\") <- flying null/null | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
@@ -251,7 +251,7 @@
 		"16 advanceShipmentClock() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"16 stepShipmentClues() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"16 stepShipmentHandoff() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
-		"16 == step 1 s = \"ship -0.2429 0.1666 -0.0611 at 0.00313 0.00318 0.05259 throttle 0\" | launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
+		"16 == step 1 s = \"ship -0.2436 0.1657 -0.0642 at 0.00127 0.00096 0.04704 throttle 0\" | launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"16 dismissRungNotice() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"16 == launch while launching = false | launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
 		"17 advanceShipmentClock() <- launching station-trade/deck-near | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
@@ -272,7 +272,7 @@
 		"21 conductor.cue(\"newHull\") <- flying null/null | states - | turns - | hold - | waiting - | flown courier",
 		"21 saveDirty() <- flying null/null | states - | turns - | hold - | waiting - | flown courier",
 		"21 traffic.close(\"station-trade\", \"lane\")",
-		"30 == step 14 s = \"ship -0.4363 0.3557 0.0045 at -0.06961 0.05653 0.00072 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown courier"
+		"30 == step 14 s = \"ship -0.4016 0.3274 0.0041 at -0.06961 0.05653 0.00072 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown courier"
 	],
 	"a hold that outlives its dock": [
 		"0 consoleNotify(\"good\") <- flying null/null | states station-trade:granted/deck-near | turns - | hold - | waiting - | flown courier",
@@ -436,15 +436,15 @@
 		"19 conductor.cue(\"newHull\") <- flying null/null | states - | turns - | hold - | waiting - | flown explorer",
 		"19 saveDirty() <- flying null/null | states - | turns - | hold - | waiting - | flown explorer",
 		"19 traffic.close(\"station-trade\", \"lane\")",
-		"27 == step 14 s = \"ship -0.4360 0.3561 0.0044 at -0.07045 0.05731 0.00073 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown explorer"
+		"27 == step 14 s = \"ship -0.4013 0.3278 0.0041 at -0.07045 0.05731 0.00073 throttle 0.05\" | flying null/null | states - | turns - | hold - | waiting - | flown explorer"
 	],
 	"a queue, a promotion and a lapse": [
 		"0 consoleNotify(\"message\") <- flying null/null | states station-trade:queued8/null | turns - | hold - | waiting - | flown courier",
 		"0 sayComms(\"queued\", \"station-trade\") <- flying null/null | states station-trade:queued8/null | turns - | hold - | waiting - | flown courier",
-		"0 traffic.open(\"station-trade\", \"clearance\", 0, -, {\"lengthKm\":0.0575,\"beamKm\":0.0524,\"heightKm\":0.0096})",
+		"0 traffic.open(\"station-trade\", \"clearance\", 0, -, {\"lengthKm\":0.0351,\"beamKm\":0.032,\"heightKm\":0.0059})",
 		"0 comms.stationSays(\"station-trade\", \"queued\") <- flying null/null | states station-trade:queued8/null | turns - | hold - | waiting - | flown courier",
 		"0 == request = {\"id\":\"station-trade\",\"state\":{\"clearance\":{\"kind\":\"queued\",\"position\":8},\"hostile\":false,\"hostileUntilS\":null,\"berthId\":null}} | flying null/null | states station-trade:queued8/null | turns - | hold - | waiting - | flown courier",
-		"0 traffic.open(\"station-trade\", \"clearance\", 0, -, {\"lengthKm\":0.0575,\"beamKm\":0.0524,\"heightKm\":0.0096})",
+		"0 traffic.open(\"station-trade\", \"clearance\", 0, -, {\"lengthKm\":0.0351,\"beamKm\":0.032,\"heightKm\":0.0059})",
 		"0 == request = {\"id\":\"station-trade\",\"state\":{\"clearance\":{\"kind\":\"queued\",\"position\":8},\"hostile\":false,\"hostileUntilS\":null,\"berthId\":null}} | flying null/null | states station-trade:queued8/null | turns - | hold - | waiting - | flown courier",
 		"1 == step 1 s = \"ship -3.8537 3.1855 0.0380 at 0.00089 -0.00073 -0.00001 throttle 0\" | flying null/null | states station-trade:queued8/null | turns - | hold - | waiting - | flown courier",
 		"2 traffic.close(\"station-trade\", \"clearance\")",
