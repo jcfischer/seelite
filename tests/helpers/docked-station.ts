@@ -1,13 +1,9 @@
 import { type CarrierKey, carrierKey } from "../../src/carrier-key";
+import { FreighterIncident } from "../../src/freighter-incident";
 import { systemAt } from "../../src/galaxy";
-import {
-	adoptEffects,
-	applyHoldEvent,
-	handOverEnvelope,
-} from "../../src/holdings";
+import { adoptEffects, applyHoldEvent } from "../../src/holdings";
 import { canPostJobs } from "../../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../../src/ladder";
-import { ShipmentHandoverQueue } from "../../src/missing-shipment-handoff";
 import { RefineryDesk } from "../../src/refinery-desk";
 import { emptyRequests } from "../../src/requests";
 import type { RequestsView } from "../../src/requests-view";
@@ -49,19 +45,17 @@ const MEMBERS = [
 	"actOnRequest",
 	"adopt",
 	"adoptHoldings",
-	"commitShipmentHandover",
+	"freighterIncident",
 	"holdings",
 	"launch",
 	"refinery",
 	"refinerySaving",
-	"sayShipmentHandover",
-	"shipmentHandovers",
 	"stationCommits",
 ];
 
 /**
  * A `Game` parked at a refinery over a real `SaveStore`, with the shipped
- * refinery desk, handover queue, Requests press and launch wired as `main.ts`
+ * refinery desk, freighter incident, Requests press and launch wired as `main.ts`
  * wires them. `trace` records each repaint and each commit asked for.
  */
 export function dockedStation(options: {
@@ -75,18 +69,16 @@ export function dockedStation(options: {
 	const timers: (() => void)[] = [];
 	const game = gameWith(MEMBERS, {
 		...stationConsole,
+		FreighterIncident,
 		RefineryDesk,
-		ShipmentHandoverQueue,
 		StationCommits,
 		adoptEffects,
 		applyHoldEvent,
-		handOverEnvelope,
-		investigateShipment: () => true,
 	});
 	const snapshot = () => {
 		const saving = [
 			game.refinerySaving && "refinery",
-			game.shipmentHandovers.saving && "handover",
+			game.freighterIncident.saving && "handover",
 		].filter(Boolean);
 		return [
 			`tx ${game.stationCommits.txSeq}`,
@@ -112,7 +104,6 @@ export function dockedStation(options: {
 				return { kind: "held" };
 			},
 		},
-		shipmentSelections: new Map<string, string[]>(),
 		armedFireGroup: { reset() {} },
 		flownHull: "none",
 		stationConsoleRevision: 0,
@@ -139,8 +130,7 @@ export function dockedStation(options: {
 			}),
 		},
 		legalStanding: () => "clean",
-		shipmentInput: () => ({}),
-		shipmentPort: () => null,
+		leadFacts: () => ({}),
 		markRungs() {},
 		consoleNotify() {},
 		updateCockpit: () => trace.push(`repaint | ${snapshot()}`),

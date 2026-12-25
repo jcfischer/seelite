@@ -30,6 +30,14 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-25",
+		text: "The ship sounds bigger and heavier: drives, lasers, hits, switches and radio are fuller, and the cruise and jump drives now sound like heavy machinery.",
+	},
+	{
+		date: "2026-12-25",
+		text: "Some systems now play piano music, in four different styles.",
+	},
+	{
+		date: "2026-12-25",
 		text: "The flight music sounds fuller and changes more from system to system.",
 	},
 	{

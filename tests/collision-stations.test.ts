@@ -1375,14 +1375,17 @@ describe("collision.md §4.3, §11.7: a shallow restore reverses out with every 
 					);
 					expect(overlaps).toBeGreaterThan(0);
 					const grazingPlacementLeftThinBox =
-						type === "refinery" &&
-						((form === "a" && hull === "freighter") ||
-							(form === "c" && hull === "courier"));
+						(type === "shipyard" && form === "a" && hull === "courier") ||
+						(type === "refinery" && form === "a" && hull === "freighter");
 					expect({ overlaps, held }).toEqual({
 						overlaps:
 							rays * depthsM.length - (grazingPlacementLeftThinBox ? 1 : 0),
 						held:
-							type === "refinery" && form === "a" && hull === "courier" ? 2 : 0,
+							type === "shipyard" &&
+							(form === "b" || form === "c") &&
+							hull === "courier"
+								? 2
+								: 0,
 					});
 					formOverlaps += overlaps;
 					formStrikes += inwardStruck;

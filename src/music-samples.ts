@@ -11,6 +11,12 @@
  * (layer, root) pairs they land on are what is fetched. A later song that
  * plays the same set adds the pairs it lacks and nothing it already has.
  *
+ * And **only as much of each as is heard**: a recording runs up to 16 s and a
+ * bed's longest note a few, so each is cut where the longest note that plays
+ * it has died away (`secondsPlayed`). A later song that holds one longer has
+ * it decoded again. A recording is held while a song slot plays it: a song
+ * loaded into a slot lets go of what only the slot's last song played.
+ *
  * What reaches the worklet (`samples`, `music-score.ts`): first the set's
  * skeleton — every layer, every root, no recordings — then one merge per
  * recording as it is decoded. Every recording is held as 16-bit integers
@@ -75,28 +81,43 @@ export function manifestLayers(m: SampleManifest) {
 /** One recording's key: its layer's name and its root. */
 const keyOf = (layer: string, root: number) => `${layer}:${root}`;
 
+const DEFAULT_RELEASE_S = 0.25;
+const TO_SILENCE = 1.5;
+const MARGIN_S = 0.1;
+const STEP_S = 0.5;
+
 /**
- * Every recording of `set` that `song` plays: each note of each sampler part
- * on that set, picked by the voice's own rule. Keys are `layer:root`.
+ * How many seconds of each recording of `set` are heard in `song`, by
+ * `layer:root`, in the order they are first played: the longest any note
+ * reads, at the song's slowest tempo, up to the next half second so that songs
+ * near in length share a recording. A `tempo` command only ever quickens a
+ * song, so it needs no more.
  */
-export function zonesPlayed(
+export function secondsPlayed(
 	song: Song,
 	set: string,
 	m: SampleManifest,
-): Set<string> {
-	const parts = new Set(
-		Object.entries(song.parts)
-			.filter(([, p]) => p.voice === "sampler" && p.samples === set)
-			.map(([name]) => name),
-	);
+): Map<string, number> {
 	const layers = manifestLayers(m);
-	const out = new Set<string>();
+	const beatS = 60 / Math.min(...song.tempo.map((t) => t.bpm));
+	const out = new Map<string, number>();
 	for (const section of song.sections)
 		for (const e of section.events) {
-			if (!parts.has(e.part)) continue;
+			const p = song.parts[e.part];
+			if (p.voice !== "sampler" || p.samples !== set) continue;
 			const layer = pickLayer(layers, e.vel);
 			const zone = layer && pickZone(layer.zones, e.pitch);
-			if (layer && zone) out.add(keyOf(layer.name, zone.root));
+			if (!layer || !zone) continue;
+			const held =
+				e.dur * beatS + (p.releaseS ?? DEFAULT_RELEASE_S) * TO_SILENCE;
+			const heard =
+				p.sustain === 0
+					? Math.min(held, (p.attackS ?? 0) + (p.decayS ?? 1) * TO_SILENCE)
+					: held;
+			const read = (heard + MARGIN_S) * 2 ** ((e.pitch - zone.root) / 12);
+			const key = keyOf(layer.name, zone.root);
+			const seconds = Math.ceil(read / STEP_S) * STEP_S;
+			out.set(key, Math.max(out.get(key) ?? 0, seconds));
 		}
 	return out;
 }
@@ -146,17 +167,21 @@ export interface Decoder {
 interface SetState {
 	/** The manifest, or `null` where it could not be had. */
 	readonly manifest: Promise<SampleManifest | null>;
-	/** Recordings sent, or on their way. */
-	readonly asked: Set<string>;
-	readonly held: Set<string>;
+	/** Recordings sent, or on their way, and the seconds asked of each. */
+	readonly asked: Map<string, number>;
+	readonly held: Map<string, number>;
 }
+
+const PRELOAD = Symbol("preload");
 
 export class SampleLoader {
 	private ctx: Decoder | null = null;
 	private readonly sets = new Map<string, SetState>();
-	private readonly preloaded = new Set<string>();
-	/** Songs loaded before there was a context to decode on. */
-	private readonly waiting: Song[] = [];
+	private readonly seconds = new WeakMap<
+		Song,
+		Map<string, Map<string, number>>
+	>();
+	private readonly songs = new Map<string | typeof PRELOAD, Song>();
 	/** The loads still running; each leaves as it settles. */
 	private readonly jobs = new Set<Promise<void>>();
 	private running = 0;
@@ -181,42 +206,58 @@ export class SampleLoader {
 	attach(ctx: Decoder) {
 		if (this.ctx) return;
 		this.ctx = ctx;
-		for (const song of this.waiting.splice(0)) this.load(song);
+		this.update();
 	}
 
-	/** Fetch, decode and send what `song` plays of every set it names. */
-	load(song: Song) {
-		if (!this.ctx) {
-			this.waiting.push(song);
-			return;
-		}
-		for (const set of setsOf(song)) {
-			const job = this.loadSet(set, song);
+	/** Hold what `song` plays while slot `id` has it, in place of the slot's
+	 *  last song. The preloaded song's samples are the preload's to release,
+	 *  whichever slot it is then played from. */
+	load(song: Song, id: string = song.name) {
+		if (this.songs.get(PRELOAD) === song) this.songs.delete(id);
+		else this.songs.set(id, song);
+		this.update();
+	}
+
+	replaceWith(song: Song) {
+		this.songs.set(PRELOAD, song);
+		this.update();
+	}
+
+	releaseAll() {
+		this.songs.delete(PRELOAD);
+		this.update();
+	}
+
+	private update() {
+		if (!this.ctx) return;
+		const wanted = new Set([...this.songs.values()].flatMap(setsOf));
+		for (const set of [...this.sets.keys()])
+			if (!wanted.has(set)) {
+				this.sets.delete(set);
+				this.o.send({ type: "release", set }, []);
+			}
+		for (const set of wanted) {
+			const job = this.loadSet(set);
 			this.jobs.add(job);
+			// Stryker disable next-line ArrowFunction,CallExpression: a settled job left in the set only costs memory
 			job.finally(() => this.jobs.delete(job));
 		}
 	}
 
-	release(set: string) {
-		if (!this.sets.delete(set)) return;
-		this.o.send({ type: "release", set }, []);
+	private secondsOf(song: Song, set: string, m: SampleManifest) {
+		const bySet = this.seconds.get(song) ?? new Map();
+		this.seconds.set(song, bySet);
+		const known = bySet.get(set) ?? secondsPlayed(song, set, m);
+		bySet.set(set, known);
+		return known;
 	}
 
-	releaseAll() {
-		for (const set of [...this.preloaded]) this.release(set);
-		this.preloaded.clear();
-		this.waiting.length = 0;
-	}
-
-	replaceWith(song: Song) {
-		const keep = new Set(setsOf(song));
-		for (const set of [...this.preloaded])
-			if (!keep.has(set)) {
-				this.release(set);
-				this.preloaded.delete(set);
-			}
-		for (const set of keep) if (!this.sets.has(set)) this.preloaded.add(set);
-		this.load(song);
+	private secondsWanted(set: string, m: SampleManifest): Map<string, number> {
+		const out = new Map<string, number>();
+		for (const song of this.songs.values())
+			for (const [k, s] of this.secondsOf(song, set, m))
+				out.set(k, Math.max(out.get(k) ?? 0, s));
+		return out;
 	}
 
 	get heldCount(): number {
@@ -227,6 +268,13 @@ export class SampleLoader {
 
 	get heldSets(): string[] {
 		return [...this.sets].filter(([, s]) => s.held.size > 0).map(([k]) => k);
+	}
+
+	get heldBytes(): number {
+		let n = 0;
+		for (const s of this.sets.values())
+			for (const bytes of s.held.values()) n += bytes;
+		return n;
 	}
 
 	/**
@@ -278,22 +326,38 @@ export class SampleLoader {
 		});
 		const state = {
 			manifest,
-			asked: new Set<string>(),
-			held: new Set<string>(),
+			asked: new Map<string, number>(),
+			held: new Map<string, number>(),
 		};
 		this.sets.set(set, state);
 		return state;
 	}
 
-	private async loadSet(set: string, song: Song): Promise<void> {
+	private letGo(
+		set: string,
+		state: SetState,
+		seconds: ReadonlyMap<string, number>,
+		byKey: ReadonlyMap<string, { li: number; s: { root: number } }>,
+	) {
+		const dropped = [...state.asked.keys()].filter((k) => !seconds.has(k));
+		for (const k of dropped) state.asked.delete(k);
+		const zones = dropped.flatMap((k) => {
+			const found = state.held.delete(k) && byKey.get(k);
+			return found ? [{ layer: found.li, root: found.s.root }] : [];
+		});
+		if (zones.length > 0) this.o.send({ type: "release", set, zones }, []);
+	}
+
+	private async loadSet(set: string): Promise<void> {
 		const state = this.stateOf(set);
 		const m = await state.manifest;
 		if (!m || this.sets.get(set) !== state) return;
 		const layers = manifestLayers(m);
-		const wanted = [...zonesPlayed(song, set, m)].filter(
-			(k) => !state.asked.has(k),
+		const seconds = this.secondsWanted(set, m);
+		const wanted = [...seconds].filter(
+			([k, s]) => (state.asked.get(k) ?? 0) < s,
 		);
-		for (const k of wanted) state.asked.add(k);
+		for (const [k, s] of wanted) state.asked.set(k, s);
 		const rate = (this.ctx as Decoder).sampleRate;
 		const gain = 10 ** (m.gainDb / 20);
 		// Each played key's layer and recording, found once rather than by a
@@ -303,9 +367,13 @@ export class SampleLoader {
 				l.zones.map((z) => [keyOf(l.name, z.root), { li, s: z }] as const),
 			),
 		);
+		this.letGo(set, state, seconds, byKey);
 		await Promise.all(
-			wanted.map((k) =>
+			wanted.map(([k, asked]) =>
 				this.bounded(async () => {
+					const live = () =>
+						this.sets.get(set) === state && state.asked.get(k) === asked;
+					if (!live()) return;
 					const found = byKey.get(k);
 					if (!found) throw new Error(`${set}: no recording for ${k}`);
 					const { li, s } = found;
@@ -313,12 +381,19 @@ export class SampleLoader {
 						`${this.o.base}${set}/`,
 						s.file,
 						s.root,
+						asked,
 					).catch((err: unknown) => {
 						this.fail(set, err, s.file);
 						return null;
 					});
-					if (!zone || this.sets.get(set) !== state) return;
-					state.held.add(k);
+					if (!zone || !live()) return;
+					const channels = [zone.data, zone.right].flatMap((c) =>
+						c ? [c] : [],
+					);
+					state.held.set(
+						k,
+						channels.reduce((n, c) => n + c.byteLength, 0),
+					);
 					// One zone, in its layer's place; the other layers empty.
 					const bank: SampleBank = {
 						rate,
@@ -332,9 +407,7 @@ export class SampleLoader {
 					};
 					this.o.send(
 						{ type: "samples", set, bank },
-						[zone.data, zone.right].flatMap((c) =>
-							c ? [c.buffer as ArrayBuffer] : [],
-						),
+						channels.map((c) => c.buffer as ArrayBuffer),
 					);
 				}),
 			),
@@ -347,6 +420,7 @@ export class SampleLoader {
 		dir: string,
 		file: string,
 		root: number,
+		seconds: number,
 	): Promise<SampleZone> {
 		if (!FILE_NAME.test(file))
 			throw new Error(`manifest: "${file}" is not a file name`);
@@ -358,9 +432,12 @@ export class SampleLoader {
 		// A task of its own: a load in flight then costs a frame a recording's
 		// conversion at most, rather than a batch's.
 		await new Promise<void>((go) => setTimeout(go, 0));
-		const left = audio.getChannelData(0);
+		const frames = Math.ceil(seconds * (this.ctx as Decoder).sampleRate) + 4;
+		const left = audio.getChannelData(0).subarray(0, frames);
 		const right =
-			audio.numberOfChannels > 1 ? audio.getChannelData(1) : undefined;
+			audio.numberOfChannels > 1
+				? audio.getChannelData(1).subarray(0, frames)
+				: undefined;
 		const scale = peakOf(left, right) / 32767;
 		return {
 			root,

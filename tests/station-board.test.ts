@@ -220,26 +220,167 @@ describe("a pursuit's step on the Board", () => {
 		expect(offers).toHaveLength(ordinary.length);
 	});
 
-	test("stays as it was bound when a trade during the visit fills its shortage (today's rule; #1343 does not settle it)", () => {
-		for (const openedIn of [11, 19] as const) {
-			const here = pursuitDock(openedIn);
-			const { board, read } = visit(here);
-			const first = read();
-			const bound = step(first.offers, first.questionByOfferId)!;
-			expect(bound.family).toBe("procurement");
-			const facts = {
-				commerceWorld: tradeAt(here, "Food", -24),
-				consoleRevision: 1,
-			};
-			const after = read(facts);
-			expect(after.offers).not.toBe(first.offers);
-			expect(step(after.offers, after.questionByOfferId)).toBe(bound);
-			expect(board.pressed(factsAt(here, facts), bound.id).offer).toBe(bound);
-			const fresh = new StationBoard().read(factsAt(here, facts));
-			expect(step(fresh.offers, fresh.questionByOfferId)?.id).not.toBe(
-				bound.id,
-			);
-		}
+	const filledBySale = (here: BoardDock) => ({
+		commerceWorld: tradeAt(here, "Food", -24),
+		consoleRevision: 1,
+	});
+
+	test("goes when a sale during the visit fills its shortage, and the job that fits now takes its place", () => {
+		const { read } = visit(dock);
+		const first = read();
+		expect(step(first.offers, first.questionByOfferId)?.family).toBe(
+			"procurement",
+		);
+		const after = read(filledBySale(dock));
+		const next = step(after.offers, after.questionByOfferId)!;
+		expect(next.family).toBe("courier");
+		expect(has(after.offers, "procurement")).toBe(false);
+		expect(after).toEqual(
+			new StationBoard().read(factsAt(dock, filledBySale(dock))),
+		);
+	});
+
+	test("goes and leaves the saved lead alone when nothing here fits any more", () => {
+		const here = pursuitDock(19);
+		const { board, read } = visit(here);
+		const gone = Object.keys(read().questionByOfferId)[0];
+		const journal = structuredClone(here.requests);
+		const facts = filledBySale(here);
+		const after = read(facts);
+		expect(after.questionByOfferId).toEqual({});
+		expect(after.offers.map((o) => o.id)).not.toContain(gone);
+		expect(board.pressed(factsAt(here, facts), gone)).toEqual({
+			offer: null,
+			arcId: undefined,
+		});
+		expect(here.requests).toEqual(journal);
+	});
+
+	test("can still be taken from a copy kept for later once it has gone, as an ordinary job (owner decision, 2026-12-25)", () => {
+		const { board, read } = visit(dock);
+		const { offers, questionByOfferId } = read();
+		const { id, requester } = step(offers, questionByOfferId)!;
+		const press = (
+			requests: RequestsState,
+			posted: JobOffer[],
+			action: string,
+			arcStepFor?: string,
+		) =>
+			requestAction(requests, posted, action, id, {
+				now: DOCKED_AT_S + 60,
+				docked: requester,
+				cargo: {},
+				holdRoomT: HOLD_T,
+				standing: "clean",
+				equipment: [],
+				arcStepFor,
+			});
+		const kept = press(dock.requests, offers, "retain").state;
+		const facts = factsAt(dock, { ...filledBySale(dock), requests: kept });
+		const pressed = board.pressed(facts, id);
+		expect(pressed).toEqual({ offer: null, arcId: undefined });
+		const posted = board.read(facts).offers;
+		const taken = press(kept, posted, "accept", pressed.arcId);
+		expect(taken.ok).toBe(true);
+		expect(taken.state.byId[id].status).toBe("accepted");
+		expect(taken.state.arcsById).toEqual(dock.requests.arcsById);
+		expect(press(dock.requests, posted, "accept").ok).toBe(false);
+	});
+
+	const settledHere = () => {
+		const [terms] = visit(dock).read().offers;
+		return {
+			...dock.requests,
+			byId: {
+				...dock.requests.byId,
+				[terms.id]: { status: "completed", settledAt: 150, terms },
+			},
+		} as RequestsState;
+	};
+
+	test.each<[string, () => Partial<BoardFacts>]>([
+		[
+			"a trade in any good",
+			() => ({ commerceWorld: tradeAt(dock, "Textiles", 6) }),
+		],
+		["a hold of another size", () => ({ holdT: 6 })],
+		["another jump range", () => ({ jumpRangeLy: RANGE_LY + 1 })],
+		[
+			"this system's relay dying",
+			() => ({ commerceWorld: relayKilledAt(dock, DOCKED_AT_S) }),
+		],
+		["a settled job", () => ({ requests: settledHere() })],
+	])("is bound again after %s", (_, change) => {
+		const { read } = visit(dock);
+		const first = read();
+		const after = read(change());
+		const next = step(after.offers, after.questionByOfferId);
+		expect(next).not.toBe(step(first.offers, first.questionByOfferId));
+		const fresh = new StationBoard().read(factsAt(dock, change()));
+		expect(next).toEqual(step(fresh.offers, fresh.questionByOfferId));
+	});
+
+	test("is bound again when a second pursuit's lead points here", () => {
+		const { read } = visit(dock);
+		const second = "second-opening";
+		const { [PURSUIT]: arc } = dock.requests.arcsById;
+		const { [PURSUIT]: opening } = dock.requests.byId;
+		const requests = {
+			...dock.requests,
+			byId: { [PURSUIT]: opening, [second]: opening },
+		};
+		const first = read({ requests });
+		const both = read({
+			requests: { ...requests, arcsById: { [PURSUIT]: arc, [second]: arc } },
+		});
+		expect(step(both.offers, both.questionByOfferId)).not.toBe(
+			step(first.offers, first.questionByOfferId),
+		);
+	});
+
+	test("is kept when the pilot takes another job", () => {
+		const { read } = visit(dock);
+		const first = read();
+		const [terms] = first.offers;
+		const taken = read({
+			requests: {
+				...dock.requests,
+				byId: {
+					...dock.requests.byId,
+					[terms.id]: { status: "accepted", settledAt: null, terms },
+				},
+			} as RequestsState,
+		});
+		expect(step(taken.offers, taken.questionByOfferId)).toBe(
+			step(first.offers, first.questionByOfferId),
+		);
+	});
+
+	test("is bound again at every docking, and the ordinary offers are not", () => {
+		const { board, read } = visit(dock);
+		const requests = { ...dock.requests, arcsById: {} };
+		const later = { gameTimeS: DOCKED_AT_S + 3_600 };
+		const ordinary = read({ requests }).offers;
+		const { offers } = read();
+		expect(read(later).offers).toBe(offers);
+		board.docked();
+		const again = read(later);
+		expect(step(again.offers, again.questionByOfferId)?.family).toBe("courier");
+		expect(read({ ...later, requests }).offers).toBe(ordinary);
+	});
+
+	test("is not rerolled by the clock, or by a console revision that moved nothing it reads", () => {
+		const { read } = visit(dock);
+		const first = read();
+		const later = read({ gameTimeS: DOCKED_AT_S + 86_400 });
+		expect(later.offers).toBe(first.offers);
+		const redrawn = read({
+			gameTimeS: DOCKED_AT_S + 86_400,
+			consoleRevision: 1,
+		});
+		expect(step(redrawn.offers, redrawn.questionByOfferId)).toBe(
+			step(first.offers, first.questionByOfferId),
+		);
 	});
 
 	test("binds again when the lead is replaced by a newer one", () => {

@@ -52,21 +52,19 @@ import {
 	stepAngular,
 } from "../src/sim";
 
-/**
- * #181's handling law, as `flightPerformance` stated it before vents: linear
- * acceleration `thrustMN / massT`, and an angular authority scaled by
- * `acceleration / length` against the baseline hull. Kept here, runnable, as
- * the reference the vent table is solved against and held to.
- */
+const PRE_RESIZE_FLEET_TURN_GAIN_RAD = 0.08625;
+
 export function referenceHandling(id: HullId) {
 	const spec = HULL_SPECS[id];
 	const reference = HULL_SPECS[PLAYER_BASELINE_HULL];
 	const thrustKms2 = spec.thrustMN / spec.massT;
 	const referenceThrustKms2 = reference.thrustMN / reference.massT;
+
 	const agility =
-		thrustKms2 /
-		spec.env.lengthKm /
-		(referenceThrustKms2 / reference.env.lengthKm);
+		id === PLAYER_BASELINE_HULL
+			? 1
+			: ((thrustKms2 / spec.env.lengthKm) * PRE_RESIZE_FLEET_TURN_GAIN_RAD) /
+				REFERENCE_ANGULAR_ACCEL;
 	return {
 		thrustKms2,
 		assistLateralTauS:

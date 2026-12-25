@@ -2896,7 +2896,7 @@
   },
   "src/music-samples.ts": {
     "seelite/no-comments": {
-      "count": 26
+      "count": 25
     }
   },
   "src/music-score.ts": {
@@ -3377,7 +3377,7 @@
       "count": 2
     },
     "seelite/no-comments": {
-      "count": 237
+      "count": 233
     },
     "seelite/no-stacked-docs": {
       "count": 1
@@ -4100,7 +4100,7 @@
   },
   "tests/courier-hull.test.ts": {
     "seelite/no-comments": {
-      "count": 49
+      "count": 45
     }
   },
   "tests/course-cue.test.ts": {

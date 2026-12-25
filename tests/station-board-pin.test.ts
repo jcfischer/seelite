@@ -22,6 +22,7 @@ import {
 	stationKeyAt,
 	tradeAt,
 } from "./helpers/board-dock";
+import { idleIncident } from "./helpers/idle-incident";
 import { liveGame } from "./lib/game-methods";
 import { repoPath } from "./lib/source-scan";
 
@@ -52,13 +53,11 @@ const dockedGame = async (dock: BoardDock) => {
 		slotOperational: (key: never) =>
 			effectiveCarrier(game.commerceWorld.galaxies[0], key, game.world.gameTime)
 				.condition === "operational",
-		shipmentHandovers: { saving: false },
+		freighterIncident: idleIncident(),
 		stationCommits: { pending: false },
 		shipmentPort: () => null,
 		currentShipmentReports: () => [],
 		passagePilot: () => ({}),
-		shipmentInput: () => ({}),
-		commitShipmentHandover() {},
 		advanceShipmentClock() {},
 		legalStanding: () => "clean",
 		updateCockpit() {},
@@ -119,6 +118,7 @@ const pursuitVisit = async (openedIn: 11 | 19) => {
 	game.commerceWorld = tradeAt(dock, "Food", -24);
 	game.stationConsoleRevision += 1;
 	read("the shortage filled");
+	press("accept the order whose shortage is filled", "accept", step);
 	const lead = game.requests.arcsById[PURSUIT];
 	game.requests = {
 		...game.requests,
@@ -193,6 +193,29 @@ if (process.env.SEELITE_WRITE_BOARD_PIN) {
 const pinned: Record<string, string[]> = JSON.parse(readFileSync(PIN, "utf8"));
 
 for (const [name, run] of Object.entries(SCENARIOS))
-	test(`${name} reads as recorded before the Board left Game (node #1620)`, async () => {
+	test(`${name} reads as recorded: the ordinary offers from before the Board left Game (node #1620), the pursuit steps since node #1629`, async () => {
 		expect(await run()).toEqual(pinned[name]);
 	});
+
+test("a docking posts the step it announces when only the clock moved since the last one (node #1629)", async () => {
+	const dock = pursuitDock(11);
+	const game = await dockedGame(dock);
+	const posted = () => {
+		const { offers, arcOffers } = game.requestsView();
+		return offers
+			.filter((o: JobOffer) => arcOffers[o.id])
+			.map((o: JobOffer) => o.title);
+	};
+	expect(posted()).toEqual(["Supply order"]);
+	game.dock = { phase: "flying", stationId: null };
+	game.world.gameTime += 3_600;
+	const arrival = await liveGame("bankLadders", { ...game });
+	arrival.bankLadders(stationKeyAt(dock), dock.station.id);
+	const { holdings, signals } = game.outcome;
+	game.requests = holdings.requests;
+	game.dock = { phase: "docked", stationId: dock.station.id };
+	expect(signals.message).toContain(
+		"Urgent delivery is on this station's Board",
+	);
+	expect(posted()).toEqual(["Urgent delivery"]);
+});

@@ -213,11 +213,8 @@ describe("the study's frame carried into the hull's", () => {
 		expect(z).toBe(x);
 	});
 
-	test("the length is the roster's reference, and the scale is what holds it", () => {
-		// Every hull's turn rate is solved against the courier's length
-		// (`referenceHandling`), so the model fits the declared length rather
-		// than the declaration following the model.
-		expect(HULL_SPECS.courier.env.lengthKm).toBe(0.0575);
+	test("the exterior fits the approved 35.1 m Courier envelope", () => {
+		expect(HULL_SPECS.courier.env.lengthKm).toBe(0.0351);
 		const size = new THREE.Box3()
 			.setFromObject(courier())
 			.getSize(new THREE.Vector3());
@@ -225,6 +222,14 @@ describe("the study's frame carried into the hull's", () => {
 			HULL_SPECS.courier.env.lengthKm - COURIER_LENGTH_INSET_KM,
 			12,
 		);
+	});
+
+	test("the exterior pilot fits the Courier A deck reference height within a centimetre", () => {
+		const pilot = new THREE.Box3();
+		for (const mesh of meshesOf(courier()))
+			if (mesh.name.startsWith("pilot-")) pilot.expandByObject(mesh, true);
+		const seatedM = pilot.getSize(new THREE.Vector3()).y * 1000;
+		expect(Math.abs(seatedM - 1.5464)).toBeLessThan(0.01);
 	});
 
 	test("the box sits on envCentre: the collision box's frame is the old one", () => {
@@ -630,7 +635,7 @@ describe("every Traffic courier is the model, so the detail band switches it (sa
 		// Pinned, because the receipt quotes them and the simplifier is
 		// deterministic: a change to the reduction is a red row rather than a
 		// silent re-weighting of every courier in the game.
-		expect(triangles(reduced)).toBe(92_540);
+		expect(triangles(reduced)).toBe(92_516);
 		expect(triangles(outline)).toBe(6_472);
 		for (const level of [reduced, outline]) {
 			const names: string[] = [];
@@ -660,9 +665,8 @@ describe("every Traffic courier is the model, so the detail band switches it (sa
 			pixelAt(DETAIL_RADII.reduced) / 2,
 			15,
 		);
-		// About 0.46 m and 4.6 m of hull.
-		expect(courierLevelErrorKm("reduced") * 1000).toBeCloseTo(0.462, 3);
-		expect(courierLevelErrorKm("outline") * 1000).toBeCloseTo(4.619, 3);
+		expect(courierLevelErrorKm("reduced") * 1000).toBeCloseTo(0.282, 3);
+		expect(courierLevelErrorKm("outline") * 1000).toBeCloseTo(2.823, 3);
 	});
 
 	test("each level's reported error is inside its target, and not trivially", () => {
