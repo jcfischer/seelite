@@ -209,8 +209,13 @@ export function gpuTexture(
 		.then(() => (uploaded ? null : streamer.stream(bitmap, false)))
 		.then((copy) => {
 			if (!copy) return;
-			if (uploaded) copy.dispose();
-			else replace(whole, copy);
+			if (uploaded) {
+				copy.dispose();
+				return;
+			}
+			replace(whole, copy);
+			whole.dispose();
+			bitmap.close();
 		})
 		.catch((error) => console.warn("texture-stream: no streamed copy", error));
 	return Promise.resolve(whole);

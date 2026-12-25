@@ -7,16 +7,16 @@ the repository, as the stack rules require.
 
 ## Instrument
 
-`scripts/measure-entry-hitches.mjs` logs every animation-frame interval and
+`scripts/measure-entry-hitches.mjs` records every animation-frame interval and
 marks the game start, the jump charge and arrival, a fly-by past the stations,
 each traffic hull joining the scene, and each station LOD band change. It
-names every WebGL call slower than 3 ms. For a slow shader-log call it also
+names every WebGL call slower than 3 ms. For a slow `getProgramInfoLog` call it also
 names the scene and object being drawn, and the cache-key positions in which
 the program differs from the others of the same name. `--cpu <window>`
 records a Chrome CPU trace of one window.
 
 ```bash
-LONG_MS=20 node scripts/measure-entry-hitches.mjs --production --phases boot,jump,flyby,approach --spawns
+LONG_MS=20 node scripts/measure-entry-hitches.mjs --production --phases boot,jump,flyby,approach --hulls
 LONG_MS=20 node scripts/measure-entry-hitches.mjs --production --phases boot,jump --cpu jump --trace /tmp/jump.json
 ```
 
@@ -43,8 +43,10 @@ when it repeated across runs.
    uploaded on their first draw (215-365 ms each). They are now decoded off
    the main thread and uploaded one 32-row strip per frame (512 KB, under
    0.5 ms). A benchmark found strips of 128 rows or more, and whole uploads,
-   stalled for about 30 ms. The streamed pixels are byte-identical to a whole
-   upload at mip levels 0, 6 and 12 for all three yards.
+   stalled for about 30 ms. A one-off scratch check (`eq-check.mjs`, not
+   committed, and no test covers it) read the streamed pixels back as
+   byte-identical to a whole upload at mip levels 0, 6 and 12 for all three
+   yards.
 2. **Audio context** (`e9acf6a6`). The first `AudioContext` in a page costs
    210-245 ms. It is now created, suspended, during loading, and the first key
    press only resumes it.
@@ -61,7 +63,7 @@ when it repeated across runs.
    map before it is swapped in. `compileWhenReady` waits on the programs that
    its compile produced, because a frame drawn meanwhile switches each
    material back to its old program.
-6. **First use** (`4222ac93`). Three defers its shader log check to a
+6. **First use** (`4222ac93`). Three defers its `getProgramInfoLog` check to a
    program's first draw. On ANGLE's Metal backend that check blocks for 5-25 ms,
    even after the link reports complete. `compileWhenReady` now runs it in
    timer ticks, within a 4 ms budget per tick. The shared nav-light material
@@ -91,5 +93,5 @@ when it repeated across runs.
 
 Kept in the session scratchpad and not committed: `base1`, `prod1-4`,
 `fix1`, `fix2`, `fix2cpu`, `ng1-6`, `jw1-2`, `jd1-12`, `lod1-6`, `fu1-7`,
-`rv1-2`, `jt1` (`.txt` logs, `.json` traces), and the benchmark scripts
+`rv1-2`, `jt1` (`.txt` output, `.json` traces), and the benchmark scripts
 `upload-bench.mjs`, `strip-bench*.mjs`, `eq-check.mjs` and `audio-bench.mjs`.

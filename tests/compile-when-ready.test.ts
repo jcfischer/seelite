@@ -150,6 +150,8 @@ interface FakeProgram {
 	getUniforms: () => void;
 }
 
+let clockBase = 1e9;
+
 async function withManualTime(
 	body: (clock: {
 		ticks: (() => void)[];
@@ -160,14 +162,19 @@ async function withManualTime(
 	const realTimeout = globalThis.setTimeout;
 	const realNow = performance.now.bind(performance);
 	const ticks: (() => void)[] = [];
-	const now = { value: 0 };
+	clockBase += 1000;
+	const now = { value: clockBase };
 	globalThis.setTimeout = ((fn: () => void) => {
 		ticks.push(fn);
 		return 0;
 	}) as unknown as typeof setTimeout;
 	performance.now = () => now.value;
 	try {
-		await body({ ticks, now, tick: () => ticks.shift()?.() });
+		const tick = () => {
+			now.value += 10;
+			ticks.shift()?.();
+		};
+		await body({ ticks, now, tick });
 	} finally {
 		globalThis.setTimeout = realTimeout;
 		performance.now = realNow;
@@ -261,5 +268,53 @@ describe("compileWhenReady's ticks", () => {
 
 	test("first uses that fill the budget exactly share one tick", async () => {
 		expect(await budgetCase(4)).toEqual([[1, 2]]);
+	});
+});
+
+describe("compileWhenReady with shared programs and concurrent waits", () => {
+	test("a program shared by two materials keeps its wait when one of them is disposed", async () => {
+		await withManualTime(async ({ tick }) => {
+			const program = { isReady: () => false, usedTimes: 2, getUniforms() {} };
+			const a = { currentProgram: program as object | undefined };
+			const b = { currentProgram: program as object | undefined };
+			const [ma, mb] = [material("a"), material("b")];
+			const renderer: CompilingRenderer = {
+				compile: () => new Set([ma, mb]),
+				properties: { get: (m) => (m === ma ? a : b) },
+			};
+			let done = false;
+			const compiled = compileWhenReady(renderer, nothing, camera).then(() => {
+				done = true;
+			});
+			b.currentProgram = undefined;
+			tick();
+			await Promise.resolve();
+			expect(done).toBe(false);
+			program.isReady = () => true;
+			tick();
+			await compiled;
+			expect(done).toBe(true);
+		});
+	});
+
+	test("two waits polling in one batch of timers share the 4 ms budget", async () => {
+		await withManualTime(async ({ now, ticks }) => {
+			const used: number[] = [];
+			const program = (id: number) => ({
+				isReady: () => true,
+				usedTimes: 1,
+				getUniforms: () => {
+					now.value += 3;
+					used.push(id);
+				},
+			});
+			const first = oneMaterialPerProgram([program(1)]);
+			const second = oneMaterialPerProgram([program(2), program(3)]);
+			void compileWhenReady(first.renderer, nothing, camera);
+			void compileWhenReady(second.renderer, nothing, camera);
+			now.value += 10;
+			for (const due of ticks.splice(0)) due();
+			expect(used).toEqual([1, 2]);
+		});
 	});
 });

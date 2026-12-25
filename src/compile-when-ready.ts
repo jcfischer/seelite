@@ -13,13 +13,21 @@ export interface CompilingRenderer {
 const POLL_MS = 10;
 const FIRST_USE_BUDGET_MS = 4;
 
+let windowStarted = Number.NEGATIVE_INFINITY;
+
+function firstUseWindow(now: number): number {
+	if (now - windowStarted > POLL_MS / 2) windowStarted = now;
+	return windowStarted;
+}
+
 /**
  * `WebGLRenderer.compileAsync`, minus its throw on a material disposed mid-wait.
  *
  * Three r170's poll calls `currentProgram.isReady()` on every material it
  * compiled. A jump that disposes a station while the poll waits leaves that
  * material with no program, and the poll throws an uncaught page error from a
- * timer. A disposed material has nothing left to wait for, so it counts as ready.
+ * timer. A program whose every material was disposed has nothing left to wait
+ * for, so it counts as ready.
  *
  * The wait is on every program `compile` produced, a two-pass transparent
  * material's back-face program included, not on each material's current one:
@@ -27,9 +35,12 @@ const FIRST_USE_BUDGET_MS = 4;
  * material back to a linked program, and that must not end the wait.
  *
  * It also runs each program's first use, which Three defers to the first draw:
- * the shader log check there blocks for 5-25 ms per program on ANGLE's Metal
- * backend even after the link reports complete. A few run per timer tick, never
- * in the caller's own frame, so no draw pays for them.
+ * the `getProgramInfoLog` check there blocks for 5-25 ms per program on ANGLE's
+ * Metal backend even after the link reports complete. First uses run in timer
+ * ticks, never in the caller's own frame. Every wait polling in the same batch
+ * of timers shares one 4 ms budget, checked before each call, so a tick runs
+ * first uses until the budget is spent: one slow program can still take a tick
+ * past it, but no draw runs one.
  */
 export function compileWhenReady(
 	renderer: CompilingRenderer,
@@ -48,22 +59,28 @@ export function compileWhenReady(
 	}
 	const compiledOf = (material: THREE.Material) =>
 		renderer.properties.get(material) as Compiled;
-	const pending = new Map<Program, THREE.Material>();
+	const pending = new Map<Program, Set<THREE.Material>>();
+	const wait = (program: Program, material: THREE.Material) => {
+		const materials = pending.get(program) ?? new Set();
+		materials.add(material);
+		pending.set(program, materials);
+	};
 	for (const material of renderer.compile(object, camera, scene)) {
 		const { currentProgram, programs } = compiledOf(material);
 		// Stryker disable next-line ConditionalExpression: a material with no program is dropped by the caller's own poll, which runs before anything can draw it
-		if (currentProgram) pending.set(currentProgram, material);
-		for (const program of programs?.values() ?? [])
-			pending.set(program, material);
+		if (currentProgram) wait(currentProgram, material);
+		for (const program of programs?.values() ?? []) wait(program, material);
 	}
+	const released = (program: Program, materials: Set<THREE.Material>) =>
+		program.usedTimes === 0 ||
+		[...materials].every((m) => compiledOf(m).currentProgram === undefined);
 	return new Promise((resolve) => {
 		const poll = (inCaller: boolean) => {
-			const started = performance.now();
-			for (const [program, material] of pending) {
-				if (
-					compiledOf(material).currentProgram === undefined ||
-					program.usedTimes === 0
-				) {
+			const started = inCaller
+				? performance.now()
+				: firstUseWindow(performance.now());
+			for (const [program, materials] of pending) {
+				if (released(program, materials)) {
 					pending.delete(program);
 					continue;
 				}

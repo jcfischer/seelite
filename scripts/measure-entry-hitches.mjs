@@ -41,7 +41,7 @@ if (production) {
 const browser = await launchChromium({ headless: false });
 const page = await browser.newPage({ viewport: VIEWPORT });
 
-await page.addInitScript((spawns) => {
+await page.addInitScript((hulls) => {
 	const log = [];
 	const marks = [];
 	window.__hitch = { log, marks };
@@ -64,7 +64,7 @@ await page.addInitScript((spawns) => {
 			if (window.__hitch.detail) marks.push([`lod ${detail}`, t]);
 			window.__hitch.detail = detail;
 		}
-		if (g?.nearScene && spawns) {
+		if (g?.nearScene && hulls) {
 			const names = new Set();
 			for (const a of g.nearScene.children) {
 				if (a.name.startsWith("traffic-")) names.add(`${a.name}#${a.id}`);
@@ -73,7 +73,7 @@ await page.addInitScript((spawns) => {
 			}
 			const seen = window.__hitch.hulls;
 			if (seen)
-				for (const n of names) if (!seen.has(n)) marks.push([`spawn ${n}`, t]);
+				for (const n of names) if (!seen.has(n)) marks.push([`joined ${n}`, t]);
 			window.__hitch.hulls = names;
 		}
 		window.__hitchFly?.(t);
@@ -186,7 +186,7 @@ await page.addInitScript((spawns) => {
 		performance.mark(`hitch:${name}`);
 		marks.push([name, performance.now()]);
 	};
-}, process.argv.includes("--spawns"));
+}, process.argv.includes("--hulls"));
 
 const cpu = arg("--cpu");
 const startCpu = () =>

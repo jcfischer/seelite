@@ -64,3 +64,39 @@ describe("gpuTexture before a renderer is attached", () => {
 		expect(replaced).toEqual([]);
 	});
 });
+
+describe("gpuTexture once its streamed copy replaces the whole texture", () => {
+	test("the bitmap is closed and the whole texture disposed after the swap", async () => {
+		let closed = false;
+		const source = {
+			width: 64,
+			height: 64,
+			close: () => {
+				closed = true;
+			},
+		} as unknown as ImageBitmap;
+		const copy = new THREE.Texture();
+		const streamer = {
+			attached: false,
+			whenAttached: () => Promise.resolve(),
+			stream: () => Promise.resolve(copy),
+		} as unknown as TextureStreamer;
+		const swaps: THREE.Texture[] = [];
+		let disposed = false;
+		const whole = await gpuTexture(
+			source,
+			(_from, to) => {
+				swaps.push(to);
+				expect(closed).toBe(false);
+			},
+			streamer,
+		);
+		whole.addEventListener("dispose", () => {
+			disposed = true;
+		});
+		for (let i = 0; i < 4; i++) await Promise.resolve();
+		expect(swaps).toEqual([copy]);
+		expect(closed).toBe(true);
+		expect(disposed).toBe(true);
+	});
+});

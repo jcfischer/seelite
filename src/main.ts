@@ -6106,43 +6106,43 @@ class Game {
 		for (const dispose of this.departed.splice(0)) dispose();
 	}
 
-	private async prewarmNavLights(): Promise<void> {
-		const target = navLightsWarmTarget();
+	private withComposerTarget<T>(compile: () => T): T {
 		const bound = this.renderer.getRenderTarget();
-		let compiled: Promise<void>;
 		try {
 			this.renderer.setRenderTarget(this.composer.renderTarget1);
-			compiled = compileWhenReady(
-				this.renderer,
-				target,
-				this.nearCamera,
-				this.nearScene,
-			);
+			return compile();
 		} finally {
 			this.renderer.setRenderTarget(bound);
 		}
-		await compiled;
+	}
+
+	private sceneCameras(): [THREE.Scene, THREE.Camera][] {
+		return [
+			[this.farScene, this.farCamera],
+			[this.approachScene, this.approachCamera],
+			[this.nearScene, this.nearCamera],
+			[this.cabinScene, this.cabinCamera],
+		];
+	}
+
+	private async prewarmNavLights(): Promise<void> {
+		const target = navLightsWarmTarget();
+		await this.withComposerTarget(() =>
+			compileWhenReady(this.renderer, target, this.nearCamera, this.nearScene),
+		);
 		target.geometry.dispose();
 	}
 
 	private compileWorld(): Promise<unknown> {
-		const target = this.renderer.getRenderTarget();
-		try {
-			this.renderer.setRenderTarget(this.composer.renderTarget1);
-			return Promise.all(
-				(
-					[
-						[this.farScene, this.farCamera],
-						[this.approachScene, this.approachCamera],
-						[this.nearScene, this.nearCamera],
-					] as const
-				).map(([scene, camera]) =>
-					compileWhenReady(this.renderer, scene, camera, scene),
-				),
-			);
-		} finally {
-			this.renderer.setRenderTarget(target);
-		}
+		return this.withComposerTarget(() =>
+			Promise.all(
+				this.sceneCameras()
+					.filter(([scene]) => scene !== this.cabinScene)
+					.map(([scene, camera]) =>
+						compileWhenReady(this.renderer, scene, camera, scene),
+					),
+			),
+		);
 	}
 
 	private prewarmReliefPrograms() {
@@ -6165,6 +6165,11 @@ class Game {
 		const resume = () => {
 			wasTarget = this.renderer.getRenderTarget();
 			this.renderer.setRenderTarget(this.composer.renderTarget1);
+		};
+		const nextFrame = function* () {
+			pause();
+			yield;
+			resume();
 		};
 		// The roster from the module that owns it. A second exhaustive list here
 		// is how the instrument's copy went stale for a commit (sage, PR #254).
@@ -6218,9 +6223,7 @@ class Game {
 				const was = before.get(id);
 				if (was) visual.applyReliefBand(was);
 			}
-			pause();
-			yield;
-			resume();
+			yield* nextFrame();
 		}
 		/**
 		 * The world currently in view need not contain every planet class. A jump
@@ -6261,9 +6264,7 @@ class Game {
 				}
 				policyVisual.setSurfaceClass(wasClass);
 				policyVisual.applyReliefBand(wasPath);
-				pause();
-				yield;
-				resume();
+				yield* nextFrame();
 			}
 		}
 		/**
@@ -6285,9 +6286,7 @@ class Game {
 		// is the frame the node says must not stall.
 		for (const visual of this.bodyVisuals.values())
 			visual.prewarmBake(this.renderer);
-		pause();
-		yield;
-		resume();
+		yield* nextFrame();
 		const restores: (() => void)[] = [];
 		for (const visual of this.bodyVisuals.values()) {
 			const undo = visual.prewarmBaked();
@@ -6740,27 +6739,12 @@ class Game {
 		});
 	}
 
-	/**
-	 * Apply the lighting row, including bloom — #98's quality gate.
-	 *
-	 * Assignment rather than a rebuild, so the setting is live: the player sees
-	 * the same frame with and without the term, which is the only way to judge
-	 * what it is worth. Rebaking on every change would also make the setting
-	 * cost more than the thing it gates.
-	 */
 	private compileUnderEnvironment(map: THREE.Texture): Promise<unknown> {
 		if (!LIGHT_RIG.quality[this.settings.value.quality].environment)
 			return Promise.resolve();
-		const cameras = new Map<THREE.Scene, THREE.Camera>([
-			[this.farScene, this.farCamera],
-			[this.approachScene, this.approachCamera],
-			[this.nearScene, this.nearCamera],
-			[this.cabinScene, this.cabinCamera],
-		]);
-		const target = this.renderer.getRenderTarget();
-		const compiling: Promise<unknown>[] = [];
-		try {
-			this.renderer.setRenderTarget(this.composer.renderTarget1);
+		const cameras = new Map(this.sceneCameras());
+		return this.withComposerTarget(() => {
+			const compiling: Promise<unknown>[] = [];
 			for (const { scene } of this.layerLights) {
 				const camera = cameras.get(scene);
 				if (!camera) continue;
@@ -6772,12 +6756,18 @@ class Game {
 					scene.environment = shown;
 				}
 			}
-		} finally {
-			this.renderer.setRenderTarget(target);
-		}
-		return Promise.all(compiling);
+			return Promise.all(compiling);
+		});
 	}
 
+	/**
+	 * Apply the lighting row, including bloom — #98's quality gate.
+	 *
+	 * Assignment rather than a rebuild, so the setting is live: the player sees
+	 * the same frame with and without the term, which is the only way to judge
+	 * what it is worth. Rebaking on every change would also make the setting
+	 * cost more than the thing it gates.
+	 */
 	private applyQuality() {
 		const mode = LIGHT_RIG.quality[this.settings.value.quality];
 		if (!mode.environment) {
@@ -7678,18 +7668,12 @@ class Game {
 			shown.set(o, o.visible);
 			o.visible = true;
 		});
-		const target = this.renderer.getRenderTarget();
 		let compiled: Promise<void>;
 		try {
-			this.renderer.setRenderTarget(this.composer.renderTarget1);
-			compiled = compileWhenReady(
-				this.renderer,
-				root,
-				this.nearCamera,
-				this.nearScene,
+			compiled = this.withComposerTarget(() =>
+				compileWhenReady(this.renderer, root, this.nearCamera, this.nearScene),
 			);
 		} finally {
-			this.renderer.setRenderTarget(target);
 			for (const [o, visible] of shown) o.visible = visible;
 		}
 		this.trafficWarming.add(key);
