@@ -7886,8 +7886,11 @@ class Game {
 				) {
 					choose({
 						...input,
-						bindingAtS: undefined,
-						searchStartAtS: this.world.gameTime,
+						roster: input.roster.map((entry) =>
+							entry.actor.key === shipment.key
+								? { ...entry, notBeforeAtS: this.world.gameTime }
+								: entry,
+						),
 					});
 					return;
 				}

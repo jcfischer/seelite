@@ -1,3 +1,4 @@
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { compareCarrierKeys, systemIndexOfKey } from "./carrier-key";
 import type { ManifestLine } from "./carrier-manifest";
 import {
@@ -170,6 +171,10 @@ export function selectMissingShipment(
 		!input.roster ||
 		!Number.isFinite(input.searchStartAtS) ||
 		input.searchStartAtS < 0 ||
+		(input.bindingAtS !== undefined &&
+			(!Number.isFinite(input.bindingAtS) ||
+				input.bindingAtS < input.searchStartAtS ||
+				input.bindingAtS - input.searchStartAtS > DERELICT_SALVAGER_S)) ||
 		!Number.isInteger(input.galaxy) ||
 		input.galaxy < 0
 	)

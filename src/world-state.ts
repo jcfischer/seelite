@@ -3274,7 +3274,7 @@ const canonicalEnvelope = (
 ) => ({
 	galaxyIndex: env.galaxyIndex,
 	...(env.shipmentDepartures
-		? { shipmentDepartures: canonicalMap(env.shipmentDepartures, (at) => at) }
+		? { shipmentDepartures: { ...env.shipmentDepartures } }
 		: {}),
 	...(env.missingShipments.length
 		? { missingShipments: structuredClone(env.missingShipments) }

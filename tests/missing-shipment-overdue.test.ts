@@ -1,3 +1,4 @@
+import { gameMethods } from "./lib/game-methods";
 import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
 import { carrierKey } from "../src/carrier-key";
 import { decayDeficit } from "../src/market";
@@ -10,6 +11,7 @@ import { generateContents } from "../src/system";
 import {
 	advanceTo,
 	recordShipmentDeparture,
+	departShipmentSystem,
 	applyTransition,
 	armMissingShipment,
 	newWorld,
@@ -178,4 +180,89 @@ test("a past shortage decays from its scheduled arrival before joining a newer m
 		decayDeficit(selected.tonnes, (now - selected.arrivalAtS) / 60),
 		10,
 	);
+});
+
+test("the selector refuses invalid and overlong look-back windows", () => {
+	const search = shipmentSearch(due(), record, actors)!;
+	for (const bindingAtS of [
+		Infinity,
+		NaN,
+		-1,
+		search.searchStartAtS + DERELICT_SALVAGER_S + 1,
+	]) {
+		expect(selectMissingShipment({ ...search, bindingAtS })).toBeNull();
+	}
+});
+
+test("multiple system departure times serialize in numeric order", () => {
+	let w = due();
+	for (const system of [168, 3, 24]) w = recordShipmentDeparture(w, 0, system);
+	const parsed = parseWorld(serializeWorld(w));
+	expect(parsed.galaxies[0].shipmentDepartures).toEqual({
+		3: now,
+		24: now,
+		168: now,
+	});
+});
+
+test("resuming a flown visit searches forward; a sighting during selection excludes that past candidate", async () => {
+	function fixture(resume: boolean) {
+		const inputs: Parameters<typeof selectMissingShipment>[0][] = [];
+		const answers: ((
+			value: ReturnType<typeof selectMissingShipment>,
+		) => void)[] = [];
+		const subject = Object.assign(
+			Object.create(
+				gameMethods(["arriveShipmentSystem"], {
+					departShipmentSystem,
+					shipmentSearch,
+					armMissingShipment,
+					missingShipmentThread: (
+						input: Parameters<typeof selectMissingShipment>[0],
+					) => {
+						inputs.push(input);
+						return {
+							found: new Promise((resolve) => answers.push(resolve)),
+							close() {},
+						};
+					},
+				}),
+			),
+			{
+				world: { system: { record }, gameTime: now },
+				commerceWorld: due(),
+				trafficActors: actors,
+				shipmentSelection: null,
+				shipmentSeenAlive: new Set(),
+				trafficContacts: new Map(),
+				trafficEngagements: new Map(),
+				shipmentArrivalAllowsPast: !resume,
+				worldAtClock() {
+					return this.commerceWorld;
+				},
+				adoptWorld(world: ReturnType<typeof due>) {
+					this.commerceWorld = world;
+				},
+			},
+		);
+		subject.arriveShipmentSystem();
+		return { subject, inputs, answers };
+	}
+	const resumed = fixture(true);
+	expect(resumed.inputs[0]!.searchStartAtS).toBe(now);
+	expect(resumed.inputs[0]!.bindingAtS).toBeUndefined();
+	const arrival = fixture(false);
+	const selected = selectMissingShipment(arrival.inputs[0])!;
+	arrival.subject.shipmentSeenAlive.add(selected.key);
+	arrival.answers[0](selected);
+	await Promise.resolve();
+	expect(arrival.inputs).toHaveLength(2);
+	expect(arrival.inputs[1]!.bindingAtS).toBe(now);
+	expect(
+		arrival.inputs[1]!.roster.find((r) => r.actor.key === selected.key)!
+			.notBeforeAtS,
+	).toBe(now);
+	expect(
+		arrival.subject.commerceWorld.galaxies[0].missingShipments,
+	).toHaveLength(0);
 });

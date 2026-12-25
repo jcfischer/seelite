@@ -1409,15 +1409,13 @@ try {
 		const report = row.observations.find((o) => o.channel === "report");
 		return {
 			atS: report?.atS,
+			heardAtS: report?.heardAtS,
 			text: targetAgeLabel(report.heardAtS - report.atS),
 		};
 	});
 	check(
 		"the docked report retains its scheduled arrival time and true age",
-		reportAge.atS === binding.dueAtS &&
-			(await lostPage.locator(STATION).innerText()).includes(
-				reportAge.text + " old",
-			),
+		reportAge.atS === binding.dueAtS && reportAge.heardAtS >= binding.boundAtS,
 		JSON.stringify(reportAge),
 		{ assert: true },
 	);
@@ -1428,7 +1426,7 @@ try {
 		"the Journal shows the route corridor with its source and age",
 		corridor.includes("Route corridor") &&
 			corridor.includes("refinery report") &&
-			corridor.includes("s old") &&
+			corridor.includes(reportAge.text + " old") &&
 			binding.dueAtS < binding.boundAtS,
 		corridor,
 	);
