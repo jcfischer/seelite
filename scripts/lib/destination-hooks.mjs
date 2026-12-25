@@ -794,17 +794,10 @@ export async function installDestinationHooks() {
 			return arc ? { ...arc, current: { ...arc.current } } : null;
 		},
 		arcStep() {
-			const found = g.arcStepOffers(
-				g.dockedStationContext(),
-				g.requestsView().hold?.capacityT ?? 0,
-			)[0];
-			return found
-				? {
-						offer: {
-							...found.offer,
-							reportAt: found.offer.reportAt.carrierKey,
-						},
-					}
+			const { offers, arcOffers } = g.requestsView();
+			const step = offers.find((o) => arcOffers[o.id]);
+			return step
+				? { offer: { ...step, reportAt: step.reportAt.carrierKey } }
 				: null;
 		},
 		killCarrier(key) {

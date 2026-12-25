@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-24",
+		text: "In the Courier, you can now hail any ship or station and ask for docking clearance on the right screen while you fly.",
+		node: 1575,
+	},
+	{
+		date: "2026-12-24",
 		text: "Fit a rescue berth and transfer a survivor out of their sealed pod to free a tonne of cargo space.",
 		node: 1445,
 	},

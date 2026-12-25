@@ -246,6 +246,8 @@ const dockedPilot = () => {
 			hullReach: () => ({ reachable: 1, total: 1 }) as never,
 		}),
 		requestsView: () => ({ offers: [], docked: false }),
+		boardFacts: () => ({}),
+		board: { pressed: () => ({ offer: null, arcId: undefined }) },
 		requests: { byId: {}, leadsById: {} },
 		holdings: () => null,
 		adoptHoldings() {},

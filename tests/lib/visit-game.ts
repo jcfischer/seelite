@@ -42,6 +42,7 @@ const METHODS = [
 	"entryPoseOf",
 	"stationsByRange",
 	"requestDockingClearance",
+	"askForClearance",
 	"engageDockingComputer",
 	"cancelComputerApproach",
 	"stepDockingProtocol",
@@ -173,6 +174,10 @@ export function visitGame(seed: number, systemIndex: number) {
 		missileCombat: { reset: quiet("missileCombat.reset") },
 		armedFireGroup: { reset: effect("armedFireGroup.reset") },
 		markerLabels: { reset() {} },
+		stationParty: (id: string) => id,
+		comms: {
+			stationSays: (id: string) => effect("comms.stationSays")(id),
+		},
 		traffic: {
 			clear: quiet("traffic.clear"),
 			openPlayerEvent: quiet("traffic.open"),

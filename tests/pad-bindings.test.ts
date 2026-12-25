@@ -95,6 +95,15 @@ describe("a press is reported unless the surface claimed it", () => {
 		expect(asked.focusDelta).toBe(0);
 	});
 
+	test("with a list on the glass, down is the ship's own press, except on a console", () => {
+		const asked = padIntents(press("down"), "flight", true);
+		expect(asked.instrument).toBe(false);
+		expect(asked.buttons).toEqual(["down"]);
+		const held = padIntents(press("down"), "console", true);
+		expect(held.focusDelta).toBe(1);
+		expect(held.buttons).toEqual([]);
+	});
+
 	test("nothing else asks for it", () => {
 		for (const name of STANDARD_BUTTONS)
 			if (name !== "down")
@@ -629,6 +638,7 @@ describe("the pointer goes with the mouse, not with the camera (#371)", () => {
 		expect(PAD_FLIGHT_COMMANDS.up).toEqual([
 			"view.headForward",
 			"view.orbitCentre",
+			"comms.previous",
 		]);
 		expect(PAD_FLIGHT_COMMANDS.right).toEqual(["view.headStarboard"]);
 	});

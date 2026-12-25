@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { iceFamilies, iceSurface, ringHeightfield } from "./ring-ice";
 import { radiusAt } from "./rock-heightfields";
+import { RING_FADE_START_KM, RING_FADE_END_KM } from "./ring-field";
 import { RING_RADIUS } from "./ring-frame";
 import type { Vec3 } from "./vec3";
 import { positionOnOrbit } from "./system";
@@ -43,6 +44,7 @@ export function ringGeometry(k: number, level: number) {
 	return mesh;
 }
 
+const meshOverlap = 1.025;
 const vertexShader = `
 #include <batching_pars_vertex>
 attribute float fault;
@@ -51,7 +53,8 @@ varying vec3 localP, worldP, normalW, tint, eye;
 void main(){
  #include <batching_vertex>
  mat4 shape=modelMatrix*batchingMatrix;
- vec4 w=shape*vec4(position,1.);
+ float farFade=1.-smoothstep(${(RING_FADE_START_KM * meshOverlap).toFixed(1)},${(RING_FADE_END_KM * meshOverlap).toFixed(1)},length(shape[3].xyz-cameraPosition));
+ vec4 w=shape*vec4(position*farFade,1.);
  worldP=w.xyz-cameraPosition;
  localP=position;
  cleft=fault;
@@ -160,21 +163,31 @@ export class RingModel {
 	material(near: boolean) {
 		return this.materials[near ? 0 : 1];
 	}
-	update(plan: FieldPlan, time: number) {
-		if (!plan.offsetKm) return;
+	update(plan: FieldPlan, time: number, offset = plan.offsetKm) {
+		if (!offset) return 1;
 		const centre = positionOnOrbit(plan.orbit, time);
 		const sun = this.sun.value.set(-centre.x, -centre.y, -centre.z).normalize();
-		this.sunVisibility.value = ringSunlight(plan.offsetKm, sun);
+		this.sunVisibility.value = ringSunlight(offset, sun, plan.ring?.radiusKm);
+		return this.sunVisibility.value;
 	}
 	dispose() {
 		for (const material of this.materials) material.dispose();
 	}
 }
-export function ringSunlight(offset: Vec3, s: Vec3) {
-	const scale = RING_RADIUS / Math.hypot(offset.x, offset.y, offset.z);
+export function ringSunlight(
+	offset: Vec3,
+	s: Vec3,
+	radiusKm = Math.hypot(offset.x, offset.y, offset.z) / RING_RADIUS,
+) {
+	const scale = 1 / radiusKm;
 	const d = -(offset.x * s.x + offset.y * s.y + offset.z * s.z) * scale;
 	if (d < 0) return 1;
-	const v = Math.sqrt(Math.max(0, RING_RADIUS ** 2 - d ** 2));
+	const v = Math.sqrt(
+		Math.max(
+			0,
+			(Math.hypot(offset.x, offset.y, offset.z) * scale) ** 2 - d ** 2,
+		),
+	);
 	const t = Math.max(0, Math.min(1, (v - 0.98) / 0.04));
 	return t * t * (3 - 2 * t);
 }

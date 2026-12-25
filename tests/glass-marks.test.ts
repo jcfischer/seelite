@@ -52,7 +52,7 @@ const plan = (
 			selected: null,
 			ship: { rotation: VIEW.camRot, nose: v3(0, 0, -1) },
 			core: null,
-			reserved: null,
+			reserved: [],
 			gameTime: 0,
 			...over,
 		},
@@ -172,7 +172,9 @@ describe("body marks", () => {
 		const bodies = [body("ship", 400, 500)];
 		const reserved = { left: 420, top: 490, right: 500, bottom: 510 };
 		expect(contextLabels(plan({ bodies }))).toEqual([true]);
-		expect(contextLabels(plan({ bodies, reserved }))).toEqual([false]);
+		expect(contextLabels(plan({ bodies, reserved: [reserved] }))).toEqual([
+			false,
+		]);
 	});
 
 	test("the earlier body wins, and the loser waits before it returns", () => {

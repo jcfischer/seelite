@@ -691,3 +691,7 @@ export class GamepadSource {
 		}
 	}
 }
+
+/** Whether the pad is being used this frame: a button or a trigger is down, or a stick is off centre. */
+export const padTouched = ({ held, axes }: PadFrame): boolean =>
+	held.size > 0 || Object.values(axes).some((at) => at !== 0);

@@ -233,6 +233,9 @@ describe("the catalogue is complete against the source", () => {
 			"fight.ecm": "this.fireEcm()",
 			"fight.rigIncoming": 'this.combatRig?.command("fight.rigIncoming")',
 			"fight.rigEcm": 'this.combatRig?.command("fight.rigEcm")',
+			"comms.talk": "this.comms.talk()",
+			"comms.next": "this.comms.walk(1)",
+			"comms.previous": "this.comms.walk(-1)",
 			"dock.clearance": "this.requestDockingClearance()",
 			"dock.computer": "this.toggleDockingComputer()",
 			"dock.launch": "this.launch()",
@@ -418,7 +421,7 @@ describe("the catalogue is complete against the source", () => {
 				expect(`${button} → ${id}: ${onRow}`).toBe(`${button} → ${id}: true`);
 				checked++;
 			}
-		expect(checked).toBe(13);
+		expect(checked).toBe(16);
 	});
 
 	test("every pad button is printed somewhere", () => {
@@ -447,6 +450,7 @@ describe("the catalogue is complete against the source", () => {
 			"pad-trigger",
 			"mouse-move",
 			"mouse-button",
+			"mouse-wheel",
 		] as const)
 			expect(`${kind}: ${kinds.has(kind)}`).toBe(`${kind}: true`);
 	});

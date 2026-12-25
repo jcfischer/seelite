@@ -34,7 +34,7 @@ After every event the model runs one frame, in `Game.step`'s order: `retryHeldLa
 
 | Event | What the model does | Mirrors |
 | --- | --- | --- |
-| `request` | `StationVisit.requestClearance`; any phase | `requestDockingClearance`; the `dock.clearance` key has no phase guard, `requestClearance` answers a request in the session with the state it has |
+| `request` | `StationVisit.requestClearance`; any phase | `askForClearance`, which `requestDockingClearance` and the radio's `dockingAnswer` call; the `dock.clearance` key has no phase guard, `requestClearance` answers a request in the session with the state it has |
 | `traffic-fills`, `traffic-frees` | other ships take every berth but the player's, or free one | Traffic's `berthOccupancy` |
 | `wait`, `wait-out-grant` | the clock moves 1 s, or `GRANT_WINDOW_S` | the world clock |
 | `engage-toggle`, `disengage-toggle` | `engage()`, or `disengage({ idle: true })` and `dropArrivalTurns` | `toggleDockingComputer` |

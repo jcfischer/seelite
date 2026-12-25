@@ -26,6 +26,7 @@ const OWNERS = Object.freeze({
 		"src/system-sweep.ts",
 		"src/save-store.ts",
 		"src/requests-view.ts",
+		"src/station-board.ts",
 	],
 	"probe-death-sequence.mjs": [
 		"scripts/probe-death-sequence.mjs",
@@ -283,6 +284,7 @@ const OWNERS = Object.freeze({
 		"src/kill-credit.ts",
 		"src/legal.ts",
 		"src/ladder.ts",
+		"src/station-board.ts",
 	],
 	"probe-cabin-pass.mjs": ["scripts/probe-cabin-pass.mjs", "src/cabin-pass.ts"],
 	"probe-cabin-planetshine.mjs": [
@@ -334,6 +336,14 @@ const OWNERS = Object.freeze({
 		"scripts/probe-commander.mjs",
 		"src/commander-flow.ts",
 		"src/commander-overlay.ts",
+	],
+	"probe-comms.mjs": [
+		"scripts/probe-comms.mjs",
+		"src/comms-control.ts",
+		"src/courier-deck/radio.ts",
+		"src/pilot-lines.ts",
+		"src/station-visit.ts",
+		"src/wheel-steps.ts",
 	],
 	"probe-console-sound.mjs": [
 		"scripts/probe-console-sound.mjs",
@@ -433,6 +443,7 @@ const OWNERS = Object.freeze({
 		"src/first-day.ts",
 		"src/first-day-choice.ts",
 		"src/station-console.ts",
+		"src/station-board.ts",
 	],
 	"probe-flight-sound.mjs": [
 		"scripts/probe-flight-sound.mjs",
@@ -473,6 +484,7 @@ const OWNERS = Object.freeze({
 		"src/hold-view.ts",
 		"src/holdings.ts",
 		"src/station-commerce.ts",
+		"src/station-board.ts",
 	],
 	"probe-horizon-views.mjs": [
 		"scripts/probe-horizon-views.mjs",
@@ -526,6 +538,7 @@ const OWNERS = Object.freeze({
 		"src/market.ts",
 		"src/station-commerce.ts",
 		"src/station-console.ts",
+		"src/station-board.ts",
 	],
 	"probe-model-download.mjs": [
 		"scripts/probe-model-download.mjs",
@@ -728,6 +741,7 @@ const OWNERS = Object.freeze({
 		"src/arc-journal.ts",
 		"src/arcs.ts",
 		"src/requests.ts",
+		"src/station-board.ts",
 	],
 	"probe-requests.mjs": [
 		"scripts/probe-requests.mjs",
@@ -736,6 +750,7 @@ const OWNERS = Object.freeze({
 		"src/requests-view.ts",
 		"src/jobs.ts",
 		"src/station-console.ts",
+		"src/station-board.ts",
 	],
 	"probe-save.mjs": [
 		"scripts/probe-save.mjs",

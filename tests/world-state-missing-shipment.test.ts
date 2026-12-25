@@ -119,6 +119,7 @@ test("an identification keeps the newest observations within the limit", () => {
 
 import "./missing-shipment-loss.test";
 import "./missing-shipment-market.test";
+import "./missing-shipment-cadence.test";
 
 const lostWorld = () => advanceTo(bound(), binding.completedAtS + 10);
 const clue = (

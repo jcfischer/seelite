@@ -266,7 +266,7 @@ export interface JobDestination {
  */
 /**
  * The key a caller passes when no station is posting yet — a neighbourhood
- * cached per system and filtered per station (`main.ts`).
+ * cached per system and filtered per station (`station-board.ts`).
  */
 export const NO_EXCLUDED_STATION = "" as CarrierKey;
 

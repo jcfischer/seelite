@@ -21,6 +21,7 @@ const METHODS = [
 	"worldAtClock",
 	"shipmentLossAllowed",
 	"ensureTrafficActors",
+	"arriveShipmentSystem",
 	"clearTrafficPresentation",
 	"carrierCondition",
 	"dock",
@@ -64,6 +65,13 @@ const bindings = {
 	...worldState,
 	TrafficAuthority,
 	StationVisit,
+	missingShipmentThread: (input: missingShipment.MissingShipmentInput) => ({
+		found: {
+			then: (arm: (s: missingShipment.MissingShipment | null) => void) =>
+				arm(missingShipment.selectMissingShipment(input)),
+		},
+		close() {},
+	}),
 	EMPTY_BERTHS: new Set<string>(),
 };
 const prototype = gameMethods(METHODS, bindings);
@@ -77,6 +85,7 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 	const game = Object.assign(Object.create(prototype), {
 		world,
 		commerceWorld: worldState.newWorld(seed),
+		shipmentSelection: null,
 		trafficEngagements: new Map(),
 		trafficContacts: new Map(),
 		markerLabels: { reset() {} },

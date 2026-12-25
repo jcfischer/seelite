@@ -59,7 +59,14 @@ export const padButton = (button: string): string =>
 const SURFACE_WORDS: Readonly<Record<Surface, string>> = {
 	requests: "Board or Journal",
 	"station-console": "a station console",
+	radio: "a call or a reply",
 };
+
+const MOUSE_PRESS = {
+	hold: "hold left mouse button",
+	click: "click",
+	middle: "middle mouse button",
+} as const;
 
 /** The four ways a signed input is pushed, as a table rather than a tree. */
 const WAY = {
@@ -103,13 +110,15 @@ export function triggerLabel(t: Trigger): string {
 			return t.surface ? `${held} (${SURFACE_WORDS[t.surface]})` : held;
 		}
 		case "mouse-button": {
-			const press = t.action === "hold" ? "hold left mouse button" : "click";
+			const press = MOUSE_PRESS[t.action];
 			return t.surface ? `${press} ${SURFACE_WORDS[t.surface]}` : press;
 		}
 		case "mouse-move":
 			if (t.photoMode)
 				return `move the mouse ${way(t.axis, t.half)} (Photo mode)`;
 			return `move the mouse ${way(t.axis, t.half)}`;
+		case "mouse-wheel":
+			return `mouse wheel ${WAY[`y${t.half}`]}`;
 		case "pad-button":
 			return t.hold ? `hold ${padButton(t.button)}` : padButton(t.button);
 		case "pad-stick":
