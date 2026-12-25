@@ -35,8 +35,9 @@ instead of 23.1 s, leaving just 39 km of margin at the test speed of
 to zero firing time. In a separate tracked duel, firing time falls below
 the 26% minimum at 23.31%.
 
-The same 403 tests passed with the preserved calibration. Seven failed
-with the direct calculation. They cover the Tug’s roll stop, fleet
+Each trial ran 402 shared tests and one calibration-specific check.
+The preserved calibration passed all 403. The direct calculation failed
+seven shared tests. They cover the Tug’s roll stop, fleet
 agility order, three avoidance measurements, the refinery gun run and
 the tracked duel. The latter two expose combat regressions. Changes to
 the recorded measurements alone need not imply worse play.
@@ -65,7 +66,10 @@ draw or pricing.
 Run the following commands from the game checkout. To reproduce the
 rejected case in an isolated checkout, substitute 0.05265 for the fleet
 gain and copy each solved attitude share into the corresponding hull row
-before running the same tests. Use fresh processes so cached vent loads
+before running the tests. In the smaller Courier test in tests/vents.test.ts,
+replace the measured targets with 3 × (thrustMN / massT / lengthKm) /
+(2 / 0.0351) for each hull. Keep the relative tolerance of 0.00001.
+Use fresh processes so cached vent loads
 come from the selected tables.
 
 ```sh
