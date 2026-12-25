@@ -248,7 +248,7 @@ test("Assembly leaves offset mis-rolled entries to the docking plane without an 
 			berthSeed: 1,
 			assemblySeed: seed,
 		});
-		const still = { frame, origin: v3(), vel: v3() };
+		const still = { gameTime: 0, frame, origin: v3(), vel: v3() };
 		const solids = stationMotions(proxy, still, still);
 		for (const side of [-1, 1]) {
 			const at = (axial: number) =>

@@ -410,8 +410,13 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 			},
 			stationMotions(
 				proxy,
-				{ frame: frameAt(gameTime - dt), origin: v3(), vel: v3() },
-				{ frame: nextFrame, origin: v3(), vel: v3() },
+				{
+					gameTime: gameTime - dt,
+					frame: frameAt(gameTime - dt),
+					origin: v3(),
+					vel: v3(),
+				},
+				{ gameTime, frame: nextFrame, origin: v3(), vel: v3() },
 			),
 			dt,
 			{ planeS: found ? found.fraction * dt : null },

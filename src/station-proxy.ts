@@ -1265,7 +1265,7 @@ export function proxyPoses(
 
 /** One end of a station's step: its aperture frame, centre and velocity. */
 export interface StationEnd {
-	gameTime?: number;
+	gameTime: number;
 	frame: ApertureFrame;
 	origin: Vec3;
 	vel: Vec3;
@@ -1306,8 +1306,8 @@ export function stationMotions(
 	for (const wheel of proxy.wheels ?? []) {
 		motions.push({
 			primitives: wheel.solids,
-			start: wheelPose(wheel, from.static, start.gameTime ?? 0),
-			end: wheelPose(wheel, to.static, end.gameTime ?? 0),
+			start: wheelPose(wheel, from.static, start.gameTime),
+			end: wheelPose(wheel, to.static, end.gameTime),
 			velStart: start.vel,
 			velEnd: end.vel,
 		});
