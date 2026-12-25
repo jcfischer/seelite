@@ -203,7 +203,7 @@ its drive glows follow the finish. Its scale is set by the courier's declared
 35.1 m length (#1646). The O4 measures 35.05 × 31.93 × 5.81 m. The
 collision envelope rounds up to 35.1 × 32.0 × 5.9 m. The deck retains its
 own scale. The 60 t mass, 20 t hold and prior handling targets remain in
-place pending the fleet recalculation (#1647). The vent shares account for
+place after the [fleet recalculation](../findings/courier-flight-1647.md). The vent shares account for
 the smaller inertia and shorter arms. Traffic identity retains its original
 dimensions.
 

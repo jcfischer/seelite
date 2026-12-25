@@ -6,6 +6,7 @@
 const OWNERS = Object.freeze({
 	"probe-missing-freighter.mjs": [
 		"scripts/probe-missing-freighter.mjs",
+		"src/freighter-incident.ts",
 		"scripts/lib/destination-run.mjs",
 		"scripts/lib/destination-hooks.mjs",
 		"src/missing-shipment.ts",
@@ -275,6 +276,9 @@ const OWNERS = Object.freeze({
 		"src/audio.ts",
 		"src/audio-cue.ts",
 		"src/punch-sound.ts",
+		"src/full-sound.ts",
+		"src/drive-voices.ts",
+		"src/sound-kit.ts",
 	],
 	"probe-binding-store.mjs": [
 		"scripts/probe-binding-store.mjs",
@@ -529,6 +533,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-ladders.mjs": [
 		"scripts/probe-ladders.mjs",
+		"src/freighter-incident.ts",
 		"src/ladder.ts",
 		"src/ladder-view.ts",
 	],
@@ -552,6 +557,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-market-shelf.mjs": [
 		"scripts/probe-market-shelf.mjs",
+		"src/freighter-incident.ts",
 		"src/market.ts",
 		"src/station-commerce.ts",
 		"src/station-console.ts",
@@ -657,6 +663,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-outfitting.mjs": [
 		"scripts/probe-outfitting.mjs",
+		"src/freighter-incident.ts",
 		"src/outfitting.ts",
 		"src/outfitting-view.ts",
 		"src/station-commerce.ts",
@@ -762,6 +769,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-requests.mjs": [
 		"scripts/probe-requests.mjs",
+		"src/freighter-incident.ts",
 		"src/station-commit.ts",
 		"src/requests.ts",
 		"src/requests-view.ts",
@@ -771,6 +779,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-save.mjs": [
 		"scripts/probe-save.mjs",
+		"src/freighter-incident.ts",
 		"src/save-store.ts",
 		"src/save-envelope.ts",
 	],
@@ -815,6 +824,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-station-route-traffic.mjs": [
 		"scripts/probe-station-route-traffic.mjs",
+		"src/freighter-incident.ts",
 		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/glass-marks.ts",
@@ -828,6 +838,7 @@ const OWNERS = Object.freeze({
 	"probe-station.mjs": ["scripts/probe-station.mjs", "src/station.ts"],
 	"probe-system-sweep.mjs": [
 		"scripts/probe-system-sweep.mjs",
+		"src/freighter-incident.ts",
 		"src/system-sweep.ts",
 		"src/system-sweep-view.ts",
 		"src/station-console.ts",

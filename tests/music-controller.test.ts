@@ -32,6 +32,13 @@ test("only the game reads the audio context, and only to load the synth", () => 
 	);
 });
 
+test("a loaded song's samples are fetched however its load is sent", () => {
+	const code = codeOf("src/music.ts");
+	expect(code).toMatch(
+		/send\(cmd: MusicCommand[^{]*\{\s*if \(cmd\.type === "load"\) this\.samples\.load\(cmd\.song, cmd\.id\);/,
+	);
+});
+
 test("music has its own voice budget, outside the cue pool (#543 D7)", () => {
 	// No voice class of the cue pool is music's, so a cue cannot steal a music
 	// voice, and the music cap is its own figure rather than a class cap.

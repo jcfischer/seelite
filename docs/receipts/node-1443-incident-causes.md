@@ -1,0 +1,54 @@
+# Three causes for a lost freighter — node #1443
+
+The first lost freighter a pilot hears of in a galaxy stays the guided pirate case of #1431. Every later case draws one cause: piracy, an accident or a failed drive. Piracy leaves a wreck with shot holes and an unidentified attacker. An accident leaves a wreck with a crushed, scraped corner and no recorded attacker. A failure leaves one whole ship, dark and still, with its crew aboard and nothing to scoop. A pilot in the Courier can hail that ship and, inside scoop range, offer help with the repair. The ship then flies its last approach, arrives, and only then delivers its cargo. Without help it is towed home at the end of the salvage window. Every ending writes one dated line in the Journal.
+
+## Where it lives
+
+- `src/incident-cause.ts` owns the weights and the draw. The draw is seeded from the world seed, the system seed, the carrier, its instance and the voyage, in domain `SHIPMENT_CAUSE` (53), which nothing else reads.
+- `src/incident-time.ts` owns the clock: when a repaired ship moves (`underWayAtS`), when it arrives (`deliveryDueS`) and when it leaves for good (`adriftEndS`).
+- `src/incident-aid.ts` is the only writer of help. It uses the existing `recovery-change` transition.
+- `src/incident-adrift.ts` poses the disabled and the repaired ship. `src/hull-traces.ts` marks the two kinds of wreck.
+- A saved row gains an optional `cause`, and its timeline an optional `aidAtS` and two more outcomes, `recovered` and `towed`. A row without a cause is a pirate attack, as every existing row is. There is no migration.
+
+## Defaults
+
+Default: The guided case is the first case the pilot hears of in a galaxy, because `shipmentCadence` already records exactly that.
+Default: Take the earliest real arrival for a later case, whatever it carries, because the node asks for the earliest candidate and the guided case alone prefers Machinery.
+Default: Weigh an accident and a failure one each, and piracy one plus route risk plus cargo value, each from 0 to 1, because the node states these weights.
+Default: Offer help only for a failure, because the other two causes leave nobody aboard to answer.
+Default: Measure scoop range from the hull's bounding sphere and require a fitted scoop, because the ship's centre lies deeper inside it than a scoop reaches.
+Default: The repair takes 20 minutes and the last approach 60 seconds, because no existing figure covers a repair with help.
+Default: Help costs nothing and pays nothing, because `docs/specs/communications.md` allows no conversation effect that pays credits.
+Default: Apply the shortage at the scheduled arrival and relieve it at the real one, because a delivery may not be credited before arrival.
+Default: Tow the ship eight hours after the loss or after the shortage starts, whichever the salvage window already uses, because the node ends a failure at the end of that window. A tow delivers no cargo.
+Default: A failure ends in its tow even when nobody heard of it, because its crew is alive and its carrier must fly again.
+Default: Up to three incidents may be open in a galaxy, because the ruling on #1551 replaced this node's assumption of one.
+
+## Limits
+
+- The radio works only in the Courier, so help by hail is not available in another ship.
+- A disabled ship leaves the sky at its tow time even when the pilot is beside it. Handing it to local flight is #1447.
+- A repaired ship leaves the sky at the mouth of its station's corridor and flies again from its next departure.
+- Identifying a disabled ship still counts as a wreck found on the exploration ladder, as every identified hull does.
+
+## Measured voyages
+
+`bun scripts/measure-missing-freighter.ts` (world seed 47, galaxy 0) now prints `incidentCauses`: the first later voyage for each cause.
+
+| Cause | System | Voyage | Lost at | Weights: piracy, accident, failure | Hull | Read late, heard |
+| --- | --- | --- | --- | --- | --- | --- |
+| Piracy | 0 | `0:station-trade/traffic-00`, 0, 4 t of Textiles | 301.6 s | 1.86, 1, 1 | Attack traces, three containers | Lost, closed at 29,102 s |
+| Failure | 18 | `18:station-trade/traffic-00`, 0, 13 t of Food | 674.9 s | 1.59, 1, 1 | Whole, no containers | Towed at 29,475 s |
+| Accident | 24 | `24:station-trade/traffic-00`, 0, 13 t of Textiles | 202.4 s | 2.02, 1, 1 | Collision traces, three containers | Lost, closed at 29,002 s |
+
+In each row the loss read 20 s after it happened, read only after its end, and read by a pilot who never heard of it is the same loss. Arming the voyage again gives the same row, a reload keeps the row, and a save made before the end and played on gives the same whole world as the unbroken run. With help at 695 s the failure arrives at 1,955 s and delivers its 13 t. One second earlier it has no outcome, and a second offer is refused.
+
+## Verification
+
+- `bun test --timeout=60000 tests/incident-causes.test.ts`: 53 passed. It drives the production interfaces: the later draw and a guided control, the three outcomes, help accepted, refused and repeated, a save between the offer and the arrival, small steps against one long step, and 25 malformed saved rows refused.
+- Every test file that names a changed area, on the head merged with `origin/main`: 6,243 passed, none failed.
+- `MUTATION_CONCURRENCY=6 npm run test:mutation:changed`: 21 production files. Two files kept survivors, `src/missing-shipment-state.ts` one and `src/world-state.ts` six. The one was a test with an invalid claim, corrected and then shown red by the same change made by hand. The six were guards that a delivery cannot reach, and they are gone. The final figures are the `mutation-changed` jobs in CI.
+- `npm run probe:one -- incident-causes`: 10 of 10 checks on ANGLE Metal, Apple M5 Pro. The new probe meets all three hulls in the running game (seed 47, system 4), hails the wreck and the disabled ship, offers help by key, and follows the repaired ship to its dated delivery. It moves the clock and the ship; it does not fly there.
+- The repaired ship's course was swept over 16 failures of seeds 42 and 47 in 600 steps each. The first course dipped to 3.1 km from one station. It now turns about the station and never comes nearer than its corridor opens, and a test holds that case.
+
+Pictures of the shot holes, the crushed corner, the disabled ship, the offer and the repaired ship were taken from the running game by the same probe (`CAUSES_SHOTS=<directory>`). They are not committed. The principal's yes to the new look and to the new words is still open.

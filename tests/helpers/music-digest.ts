@@ -2,6 +2,11 @@ import { createHash } from "node:crypto";
 import { STATION_ROLES } from "../../src/music-generate";
 import { berlinFlightBed } from "../../src/music-generate-berlin";
 import {
+	PIANO_STYLE_NAMES,
+	pianoFlightBed,
+	pianoStationBed,
+} from "../../src/music-generate-piano";
+import {
 	CALM_FORM_NAMES,
 	schoolFlightBed,
 	schoolStationBed,
@@ -18,11 +23,17 @@ const SEEDS = [1234, 99, 987654];
 const digest = (songs: readonly Song[]) =>
 	createHash("sha256").update(JSON.stringify(songs)).digest("hex").slice(0, 16);
 
+const rounded = (songs: readonly Song[]): Song[] =>
+	JSON.parse(JSON.stringify(songs), (_, v) =>
+		typeof v === "number" ? Math.round(v * 1e9) / 1e9 : v,
+	);
+
 const byName = <N extends string>(names: readonly N[], bed: (n: N) => Song[]) =>
 	Object.fromEntries(names.map((n) => [n, digest(bed(n))]));
 
 /** The beds as they stood when the principal approved calm by ear, one digest
- *  each: every note, part and tempo point is in it, so none changes unnoticed. */
+ *  each: every note, part and tempo point is in it, so none changes unnoticed. The piano stands as it was merged: the
+ *  four styles approved by ear, then combat lowered a little. */
 export const APPROVED = {
 	berlin: {
 		bed: "d1225e2e02dcd749",
@@ -52,6 +63,18 @@ export const APPROVED = {
 		shipyard: "d01a91d1ddcb03af",
 		outpost: "4cea32dbc5629968",
 	},
+	piano: {
+		ritual: "eca713496b52e0ad",
+		felt: "40d3bef5203a7c39",
+		island: "42c88e52580fa453",
+		river: "6965de95673f1b79",
+	},
+	pianoStations: {
+		ritual: "eac7a64a434fa65f",
+		felt: "7fd9cfd04a7f3ecb",
+		island: "27de52e4d1d985ed",
+		river: "ff5b9bab94332649",
+	},
 };
 
 /** The digests of the beds as they are written now. */
@@ -65,6 +88,18 @@ export const written = {
 	techno: () =>
 		byName(TECHNO_STYLE_NAMES, (style) =>
 			SEEDS.map((seed, v) => technoFlightBed(seed, v, style)),
+		),
+	piano: () =>
+		byName(PIANO_STYLE_NAMES, (style) =>
+			rounded(SEEDS.map((seed, v) => pianoFlightBed(seed, v, style))),
+		),
+	pianoStations: () =>
+		byName(PIANO_STYLE_NAMES, (style) =>
+			rounded(
+				STATION_ROLES.flatMap((role) =>
+					SEEDS.map((seed, v) => pianoStationBed(seed, role, v, style)),
+				),
+			),
 		),
 	stations: () =>
 		byName(STATION_ROLES, (role) =>

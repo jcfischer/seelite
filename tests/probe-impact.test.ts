@@ -334,6 +334,20 @@ describe("production contract ownership", () => {
 		];
 		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...traffic]));
 	});
+	test("the freighter incident, moved out of Game, selects exactly the probes that run it and smoke (node #1623)", () => {
+		const selected = impact(["src/freighter-incident.ts"]).probes!;
+		const observers = [
+			"probe-missing-freighter.mjs",
+			"probe-requests.mjs",
+			"probe-ladders.mjs",
+			"probe-market-shelf.mjs",
+			"probe-station-route-traffic.mjs",
+			"probe-system-sweep.mjs",
+			"probe-outfitting.mjs",
+			"probe-save.mjs",
+		];
+		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...observers]));
+	});
 	test("the station visit, moved out of Game, selects the probes that read its state and smoke (node #1622)", () => {
 		const selected = impact(["src/station-visit.ts"]).probes!;
 		const readers = [

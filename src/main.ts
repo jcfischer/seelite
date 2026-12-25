@@ -32,7 +32,6 @@ import {
 } from "./flight-leg";
 import { fitExterior } from "./hardpoint-exterior";
 import { registerFittingPreview } from "./hardpoint-preview";
-import { advanceIncident } from "./incident-time";
 import {
 	INTERIOR_SLICE_MS,
 	nextInteriorFrame,
@@ -87,35 +86,18 @@ import {
 	missileAmmo,
 	stepMissile,
 } from "./missiles";
-import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
+import type { ShipmentReport } from "./missing-shipment-careers";
 import { missingShipmentThread } from "./missing-shipment-thread";
 import {
-	investigateShipment,
-	type ShipmentInvestigationInput,
-	type ShipmentReport,
-	shipmentReports,
-	type VisitedShipmentQuote,
-} from "./missing-shipment-careers";
-import {
 	recordBeaconSweep,
-	recordCarrierRelay,
-	recordDestinationReport,
 	relayLogLines as shipmentRelayLogLines,
 } from "./missing-shipment-clues";
-import {
-	quoteShipmentClaim,
-	ShipmentHandoverQueue,
-	type ShipmentPort,
-	type ShipmentStep,
-	type ShipmentTransfer,
-	shipmentHandoffs,
-} from "./missing-shipment-handoff";
+import type { ShipmentPort } from "./missing-shipment-handoff";
 import {
 	custodyMassAboard,
 	custodyTonnesAboard,
 	occupiedRescueBerths,
 } from "./missing-shipment-hold";
-import { openShipmentIn } from "./missing-shipment-rows";
 import {
 	type HullDamage,
 	missingShipmentReading,
@@ -672,6 +654,12 @@ import type {
 	FrameAttributionMode,
 	FrameAttributionSnapshot,
 } from "./frame-attribution";
+import {
+	type BerthFacts,
+	FreighterIncident,
+	type LeadFacts,
+	type LossFacts,
+} from "./freighter-incident";
 import {
 	GALAXY_RADIUS_LY,
 	GOVERNMENT_NAMES,
@@ -1290,7 +1278,6 @@ import {
 	type Holdings,
 	type HoldOutcome,
 	type HoldSignals,
-	handOverEnvelope,
 } from "./holdings";
 import { type JobOffer, LOCAL_RUN_ROW_ID } from "./jobs";
 import { NO_KNOWLEDGE } from "./knowledge-labels";
@@ -1409,7 +1396,6 @@ import {
 } from "./vec3";
 import { type WarpField, warpField } from "./warp";
 import {
-	advanceTo,
 	type EffectiveCarrier,
 	effectiveCarrier,
 	haulerAvailability,
@@ -1424,10 +1410,7 @@ import {
 	armMissingShipment,
 	departShipmentSystem,
 	shipmentSearch,
-	type ShipmentLossGuard,
 	setDepositRow,
-	shortageDueAtS,
-	shortagePending,
 	stationServices,
 	type TransitionEvent,
 	visit,
@@ -1633,7 +1616,7 @@ if (WITCH_SOUND.unknown.length)
 		`?witchsound: unknown ${WITCH_SOUND.unknown.join(", ")}; playing the defaults for those`,
 	);
 /**
- * Weight in the effects by ear (#577), from `?punch=`: `heavy` or `thin`,
+ * Weight in the effects by ear, from `?punch=`: `full`, `heavy` (#577) or `thin`,
  * the one-shots before #577. `punch-sound.ts` lists them.
  */
 const PUNCH_SOUND = punchArm(
@@ -3077,6 +3060,26 @@ class Game {
 		saveStore: () => this.saveStore,
 		docked: () => this.commanderRecord().dockedAt !== null,
 	});
+	private readonly freighterIncident = new FreighterIncident(
+		this.stationCommits,
+		{
+			adopt: (transfer, at) =>
+				this.adoptHoldings(
+					applyHoldEvent(this.holdings(), this.worldAtClock(), {
+						kind: "shipment",
+						transfer,
+						at,
+					}),
+				),
+			say: (message) =>
+				this.adopt(
+					"settlement",
+					{ holdings: this.holdings(), world: this.commerceWorld },
+					{ hullChanged: null, message, readied: false },
+				),
+			repaint: () => this.updateCockpit(),
+		},
+	);
 	private readonly refinery = new RefineryDesk(this.stationCommits, {
 		dock: () => this.dockedStationContext(),
 		world: () => this.commerceWorld,
@@ -7615,82 +7618,62 @@ class Game {
 			this.world.system.record,
 		);
 	}
-	private shipmentLossAllowed(
-		...[binding, pos]: Parameters<ShipmentLossGuard>
-	) {
-		if (
-			binding.galaxy !== this.world.system.record.galaxy ||
-			binding.system !== this.world.system.record.index
-		)
-			return true;
-		if (
-			this.trafficEngagements.has(binding.key) ||
-			this.trafficContacts.has(binding.key)
-		)
-			return false;
-		if (length(sub(pos, this.world.ship.pos)) <= TRAFFIC_DEMATERIALIZE_KM)
-			return false;
-		const actor = this.trafficActorByKey(binding.key);
-		if (!actor) return false;
-		const pose = replayMissingShipment(
-			this.world.system.record,
-			actor,
-			binding,
-			binding.lossAtS,
-		);
-		return poseMatchesBinding(pose, binding);
+	private lossFacts(): LossFacts {
+		return {
+			world: this.commerceWorld,
+			now: this.world.gameTime,
+			record: this.world.system.record,
+			shipPos: this.world.ship.pos,
+			engaged: this.trafficEngagements,
+			displayed: this.trafficContacts,
+			actors: this.trafficCandidates(),
+		};
+	}
+
+	private berthFacts(): BerthFacts {
+		return {
+			world: this.commerceWorld,
+			now: this.world.gameTime,
+			port: this.shipmentPort(),
+		};
+	}
+
+	private leadFacts(): LeadFacts {
+		const berth = this.berthFacts();
+		const marketShown =
+			berth.port !== null &&
+			this.stationConsoleTab === "Market" &&
+			this.headLook === "forward";
+		return {
+			...berth,
+			record: this.world.system.record,
+			ladders: this.ladders,
+			marketOnScreen: (marketShown && this.stationConsoleState()?.market) || [],
+		};
 	}
 
 	private worldAtClock(): WorldState {
-		return advanceTo(
-			this.commerceWorld,
-			this.world.gameTime,
-			undefined,
-			(binding, pos) => this.shipmentLossAllowed(binding, pos),
-		);
+		return this.freighterIncident.worldAt(this.lossFacts());
 	}
 
 	private advanceShipmentClock() {
-		const now = this.world.gameTime;
-		const due = this.commerceWorld.galaxies.some(
-			({ missingShipments, freedShortages }) =>
-				freedShortages?.some((o) => shortageDueAtS(o.binding) <= now) ||
-				missingShipments.some((row) => {
-					if (row.phase === "scheduled") return row.binding.lossAtS <= now;
-					if (advanceIncident(row, now) !== row) return true;
-					return shortagePending(row) && shortageDueAtS(row.binding) <= now;
-				}),
-		);
-		if (due) this.adoptWorld(this.worldAtClock());
+		const settled = this.freighterIncident.advance(this.lossFacts());
+		if (settled) this.adoptWorld(settled);
 	}
 
 	private stepShipmentClues() {
-		const { galaxy, index: system } = this.world.system.record;
-		const row = openShipmentIn(this.commerceWorld.galaxies[galaxy], system);
-		if (!row?.loss || row.identifiedAtS !== undefined) return;
-		const at = this.world.gameTime;
-		if (this.dock.phase === "docked" && this.dock.stationId) {
-			const docked = { galaxy, system, stationId: this.dock.stationId };
-			if (!row.observations.some((o) => o.channel === "report"))
-				this.adoptWorld(
-					recordDestinationReport(this.commerceWorld, docked, at),
-				);
-			return;
-		}
-		if (this.dock.phase !== "flying" || this.trafficContacts.size === 0) return;
-		if (row.observations.some((o) => o.channel === "relay")) return;
-		const carriers = this.trafficActors.filter(
-			(a) => a.vocation === "local" && this.trafficContacts.has(a.key),
-		);
-		const before = this.commerceWorld;
-		this.adoptWorld(
-			recordCarrierRelay(before, { galaxy, system, carriers }, at),
-		);
-		if (this.commerceWorld === before) return;
-		this.consoleNotify("message", "hail");
+		const heard = this.freighterIncident.hear({
+			world: this.commerceWorld,
+			now: this.world.gameTime,
+			record: this.world.system.record,
+			dock: this.dock,
+			inContact: this.trafficContacts,
+			homes: this.trafficActors,
+		});
+		if (!heard) return;
+		this.adoptWorld(heard.world);
+		if (heard.hailed) this.consoleNotify("message", "hail");
 	}
-
-	private shipmentHandovers = new ShipmentHandoverQueue(this.stationCommits);
 
 	private shipmentPort(): ShipmentPort | null {
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
@@ -7705,150 +7688,20 @@ class Game {
 		};
 	}
 
-	private shipmentHoldT(): number {
-		return commanderHold(
-			this.commander,
-			custodyTonnesAboard(this.requests, this.commerceWorld),
-		).capacityT;
-	}
-
 	private stepShipmentHandoff() {
-		const port = this.shipmentPort();
-		const at = this.world.gameTime;
-		if (!port) {
-			this.shipmentHandovers.nextRescue(this.commerceWorld, null, at);
-			return;
-		}
-		for (const [galaxy, env] of this.commerceWorld.galaxies.entries()) {
-			if (
-				env.missingShipments.some(
-					(row) => row.items.cargo.state === "held" && !row.claim,
-				)
-			)
-				this.adoptWorld(
-					quoteShipmentClaim(this.commerceWorld, galaxy, port, at, () =>
-						this.shipmentHoldT(),
-					),
-				);
-		}
-		const rescue = this.shipmentHandovers.nextRescue(
-			this.commerceWorld,
-			port,
-			at,
-		);
-		if (rescue) void this.commitShipmentHandover(rescue);
-	}
-
-	private sayShipmentHandover(message: string) {
-		this.adopt(
-			"settlement",
-			{ holdings: this.holdings(), world: this.commerceWorld },
-			{ hullChanged: null, message, readied: false },
-		);
-	}
-
-	private async commitShipmentHandover(transfer: ShipmentTransfer) {
-		const saved = this.shipmentHandovers.write(transfer, {
-			apply: (envelope) => handOverEnvelope(envelope, transfer),
-			adopt: (committed) =>
-				this.adoptHoldings(
-					applyHoldEvent(this.holdings(), this.worldAtClock(), {
-						kind: "shipment",
-						transfer,
-						at: committed.world.gameTime,
-					}),
-				),
+		const { world: quoted, landing } = this.freighterIncident.settle({
+			...this.berthFacts(),
+			holdT: commanderHold(
+				this.commander,
+				custodyTonnesAboard(this.requests, this.commerceWorld),
+			).capacityT,
 		});
-		if (!saved) {
-			this.sayShipmentHandover(
-				"Saving is unavailable here; nothing was handed over.",
-			);
-			return;
-		}
-		try {
-			this.sayShipmentHandover("Saving the handover…");
-			const outcome = await saved;
-			if (outcome !== "committed")
-				this.sayShipmentHandover(
-					outcome === "uncertain"
-						? "The save has not answered yet. Nothing more is written until it does."
-						: "Save failed. Nothing was handed over. Retry when ready.",
-				);
-		} catch (error) {
-			this.sayShipmentHandover(
-				`${error instanceof Error ? error.message : String(error)} Nothing was handed over.`,
-			);
-		} finally {
-			this.updateCockpit();
-		}
+		if (quoted) this.adoptWorld(quoted);
+		if (landing) void this.freighterIncident.handOver(landing);
 	}
 
-	private shipmentQuotes = new Map<string, VisitedShipmentQuote>();
-	private shipmentSelections = new Map<string, Ladder[]>();
-	private shipmentInput(): ShipmentInvestigationInput {
-		const { galaxy, index: system } = this.world.system.record;
-		const stationId = this.dock.phase === "docked" ? this.dock.stationId : null;
-		if (
-			stationId &&
-			this.stationConsoleTab === "Market" &&
-			this.headLook === "forward"
-		) {
-			const screen = this.stationConsoleState();
-			for (const q of screen?.market ?? []) {
-				if (q.listed && q.buyCr !== undefined && q.quantity !== undefined) {
-					const key = JSON.stringify([
-						galaxy,
-						system,
-						stationId,
-						q.commodity.name,
-					]);
-					this.shipmentQuotes.set(key, {
-						galaxy,
-						system,
-						stationId,
-						good: q.commodity.name,
-						buyCr: q.buyCr,
-						stock: q.quantity,
-						source: "own docked market",
-						atS: Math.floor(this.world.gameTime),
-					});
-				}
-			}
-		}
-		return {
-			world: this.commerceWorld,
-			galaxy,
-			system,
-			stationId,
-			ladders: this.ladders,
-			quotes: [...this.shipmentQuotes.values()],
-			selected: this.shipmentSelections,
-		};
-	}
-	private shipmentLeadCache: {
-		world: WorldState;
-		key: string;
-		leads: ShipmentReport[];
-	} | null = null;
 	private currentShipmentReports(): ShipmentReport[] {
-		const { galaxy, index: system } = this.world.system.record;
-		const stationId = this.dock.phase === "docked" ? this.dock.stationId : null;
-		const input = this.shipmentInput();
-		const key = JSON.stringify([
-			galaxy,
-			system,
-			stationId,
-			Math.floor(this.world.gameTime),
-			rungsOf(this.ladders),
-			[...this.shipmentSelections],
-			input.quotes,
-		]);
-		const cached = this.shipmentLeadCache;
-		if (cached?.world === this.commerceWorld && cached.key === key)
-			return cached.leads;
-		const leads = shipmentReports(input);
-		this.shipmentLeadCache = { world: this.commerceWorld, key, leads };
-		return leads;
+		return this.freighterIncident.reports(this.leadFacts());
 	}
 
 	shipmentSelection: ReturnType<typeof missingShipmentThread> | null = null;
@@ -19712,12 +19565,10 @@ class Game {
 			offers,
 			arcOffers: questionByOfferId,
 			shipments: this.currentShipmentReports(),
-			handoffs: shipmentHandoffs(
-				this.commerceWorld,
-				this.shipmentHandovers.saving ? null : this.shipmentPort(),
-				this.world.gameTime,
-				this.passagePilot(),
-			),
+			handoffs: this.freighterIncident.handoffs({
+				...this.berthFacts(),
+				pilot: this.passagePilot(),
+			}),
 			selectedId: this.requestSelectedId,
 			message: this.requestMessage,
 			revision: this.requestRevision,
@@ -19892,41 +19743,16 @@ class Game {
 			this.updateCockpit();
 			return false;
 		}
-		if (action.startsWith("handoff-")) {
-			const item = action.slice("handoff-".length) as ShipmentStep;
-			const port = this.shipmentPort();
-			const offered = shipmentHandoffs(
-				this.commerceWorld,
-				this.shipmentPort(),
-				this.world.gameTime,
-				this.passagePilot(),
-			)
-				.flatMap((h) => h.actions)
-				.find((a) => a.incidentId === id && a.item === item);
-			if (!offered) return false;
-			if (!port) {
-				if (item !== "berth-board" && item !== "berth-pod") return false;
-				void this.commitShipmentHandover({
-					galaxy: offered.galaxy,
-					incidentId: id,
-					item,
-				});
-				return true;
-			}
-			void this.commitShipmentHandover({
-				galaxy: offered.galaxy,
-				incidentId: id,
-				item,
-				port,
-			});
-			return true;
-		}
+		if (action.startsWith("handoff-"))
+			return this.freighterIncident.pressHandoff(
+				action.slice("handoff-".length),
+				id,
+				{ ...this.berthFacts(), pilot: this.passagePilot() },
+			);
 		if (action.startsWith("shipment-")) {
 			const career = action.slice("shipment-".length) as Ladder;
-			const input = this.shipmentInput();
-			if (!investigateShipment(input, career, id)) return false;
-			const selected = this.shipmentSelections.get(id) ?? [];
-			this.shipmentSelections.set(id, [...new Set([...selected, career])]);
+			if (!this.freighterIncident.investigate(career, id, this.leadFacts()))
+				return false;
 			this.updateCockpit();
 			return true;
 		}

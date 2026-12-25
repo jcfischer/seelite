@@ -15,6 +15,7 @@
 import type { PunchVoice } from "./audio-cue";
 
 export const PUNCH_ARMS = [
+	"full",
 	"heavy",
 	"thin",
 ] as const satisfies readonly PunchVoice[];

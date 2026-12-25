@@ -3,7 +3,6 @@ import { systemIndexOfKey } from "../../src/carrier-key";
 import * as carrierKey from "../../src/carrier-key";
 import * as interSystem from "../../src/inter-system-traffic";
 import * as missingShipment from "../../src/missing-shipment";
-import * as incidentTime from "../../src/incident-time";
 import * as sim from "../../src/sim";
 import * as stationRoute from "../../src/station-route";
 import * as stationTraffic from "../../src/station-traffic";
@@ -13,13 +12,14 @@ import { TrafficAuthority } from "../../src/traffic-authority";
 import * as trafficEngagement from "../../src/traffic-engagement";
 import * as vec3 from "../../src/vec3";
 import * as worldState from "../../src/world-state";
+import { idleIncident } from "../helpers/idle-incident";
 import { gameFieldValue, gameMethods } from "./game-methods";
 
 const METHODS = [
 	"updateTrafficAuthority",
 	"advanceShipmentClock",
 	"worldAtClock",
-	"shipmentLossAllowed",
+	"lossFacts",
 	"ensureTrafficActors",
 	"arriveShipmentSystem",
 	"clearTrafficPresentation",
@@ -54,8 +54,6 @@ const METHODS = [
 const bindings = {
 	...carrierKey,
 	...interSystem,
-	...missingShipment,
-	...incidentTime,
 	...sim,
 	...stationRoute,
 	...stationTraffic,
@@ -88,6 +86,7 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 		shipmentSelection: null,
 		trafficEngagements: new Map(),
 		trafficContacts: new Map(),
+		freighterIncident: idleIncident(),
 		markerLabels: { reset() {} },
 		disposeTrafficPresentation() {},
 		adoptWorld(this: { commerceWorld: unknown }, next: unknown) {

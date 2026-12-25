@@ -54,7 +54,7 @@ which the principal approved with this spec.
   plays a spoken line. `hailRailValue` (`src/main.ts:9253`) shows its registry on
   the rail for as long as the fight lasts.
 - A passing ship can relay a refinery's report about a missing freighter
-  (`stepShipmentClues`, `src/main.ts:7862`). The line carries its source and age.
+  (`FreighterIncident.hear`, `src/freighter-incident.ts`). The line carries its source and age.
 - The Communications page is a rail, the selected target and a log
   (`src/live-cockpit.ts:1675`). The log joins eight sources and shows the newest
   six lines (`src/main.ts:20856`). Nothing on the page can be answered.
