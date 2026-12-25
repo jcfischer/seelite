@@ -609,6 +609,7 @@ export function withDeathWreck(
 export interface GalaxyEnvelope {
 	missingShipments: MissingShipmentRow[];
 	shipmentDepartures?: Record<string, number>;
+	shipmentHistorySinceS?: number;
 	shipmentCadence?: ShipmentCadence;
 	freedShortages?: FreedShortage[];
 	capabilityTime: {
@@ -666,6 +667,7 @@ const ENVELOPE_DOMAINS = [
 	"shipmentCadence",
 	"freedShortages",
 	"shipmentDepartures",
+	"shipmentHistorySinceS",
 ] as const;
 
 /**
@@ -685,6 +687,7 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"shipmentCadence",
 	"freedShortages",
 	"shipmentDepartures",
+	"shipmentHistorySinceS",
 ]);
 
 const WORLD_FIELDS = [
@@ -1475,6 +1478,12 @@ function shipmentSearchStart(
 ) {
 	if (!env.shipmentCadence) return world.gameTime;
 	const departure = env.shipmentDepartures?.[system];
+	if (
+		env.shipmentHistorySinceS !== undefined &&
+		departure === env.shipmentHistorySinceS &&
+		world.gameTime < env.shipmentHistorySinceS + DERELICT_SALVAGER_S
+	)
+		return world.gameTime;
 	if (
 		departure === undefined &&
 		env.shipmentDepartures === undefined &&
@@ -3273,6 +3282,9 @@ const canonicalEnvelope = (
 	gameTime: number,
 ) => ({
 	galaxyIndex: env.galaxyIndex,
+	...(env.shipmentHistorySinceS === undefined
+		? {}
+		: { shipmentHistorySinceS: env.shipmentHistorySinceS }),
 	...(env.shipmentDepartures
 		? { shipmentDepartures: { ...env.shipmentDepartures } }
 		: {}),
@@ -4127,6 +4139,22 @@ const parseEnvelope = (
 		missingShipments,
 	);
 
+	const shipmentHistorySinceS =
+		o.shipmentHistorySinceS === undefined
+			? o.shipmentDepartures === undefined &&
+				Array.isArray(o.visited) &&
+				o.visited.length
+				? gameTime
+				: undefined
+			: o.shipmentHistorySinceS;
+	if (
+		shipmentHistorySinceS !== undefined &&
+		(typeof shipmentHistorySinceS !== "number" ||
+			!Number.isFinite(shipmentHistorySinceS) ||
+			shipmentHistorySinceS < 0 ||
+			shipmentHistorySinceS > gameTime)
+	)
+		fail("invalid shipment history start");
 	const shipmentDepartures = parseShipmentDepartures(
 		o.shipmentDepartures,
 		o.visited,
@@ -4136,6 +4164,7 @@ const parseEnvelope = (
 		galaxyIndex,
 		missingShipments,
 		...(shipmentDepartures ? { shipmentDepartures } : {}),
+		...(shipmentHistorySinceS === undefined ? {} : { shipmentHistorySinceS }),
 		...(shipmentCadence ? { shipmentCadence } : {}),
 		...(freedShortages.length ? { freedShortages } : {}),
 		capabilityTime: legacy

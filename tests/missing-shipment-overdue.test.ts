@@ -122,6 +122,8 @@ test("legacy visited systems wait eight hours and departure memory stays bounded
 	w.galaxies[0].visited.push(record.index);
 	const loaded = parseWorld(serializeWorld(w));
 	expect(shipmentSearch(loaded, record, actors)!.searchStartAtS).toBe(now);
+	const midway = advanceTo(loaded, now + DERELICT_SALVAGER_S / 2);
+	expect(shipmentSearch(midway, record, actors)!.bindingAtS).toBeUndefined();
 	const later = advanceTo(loaded, now + DERELICT_SALVAGER_S + 1);
 	expect(shipmentSearch(later, record, actors)!.searchStartAtS).toBeCloseTo(
 		now + 1,
