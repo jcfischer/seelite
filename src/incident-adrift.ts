@@ -1,12 +1,11 @@
 import { type DerelictPose, wreckFramePose } from "./derelict";
-import { generateGalaxy } from "./galaxy";
+import { anchorFor, carrierActor, resumedFlight } from "./incident-resume";
 import { INCIDENT_APPROACH_S, underWayAtS } from "./incident-time";
-import { buildHaulerPlans } from "./inter-system-traffic";
 import { replayMissingShipment } from "./missing-shipment";
 import { memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import type { System } from "./sim";
-import { generateContents, placeBodies } from "./system";
+import { placeBodies } from "./system";
 import {
 	add,
 	cross,
@@ -27,21 +26,6 @@ interface Course {
 	turn: number;
 	nose: Vec3;
 	up: Vec3;
-}
-
-/** The generated carrier that flies `key` in `system`. */
-export function carrierActor(
-	seed: number,
-	{
-		galaxy,
-		system,
-		key,
-	}: Pick<MissingShipmentRow["binding"], "galaxy" | "system" | "key">,
-) {
-	const generated = generateGalaxy(seed, galaxy);
-	return buildHaulerPlans(generated, system, (i) =>
-		generateContents(generated.systems[i]),
-	).find((p) => p.actor.key === key)!.actor;
 }
 
 function plotCourse(
@@ -79,6 +63,55 @@ function courseOf(seed: number, system: System, row: MissingShipmentRow) {
 	return latest.course;
 }
 
+function plotStop(
+	seed: number,
+	system: System,
+	row: MissingShipmentRow,
+): (at: number) => DerelictPose {
+	const { binding: b, loss } = row;
+	const starId = system.contents.star.id;
+	const { bodyId, offset } = anchorFor(
+		placeBodies(system.contents, b.lossAtS),
+		loss!.pos,
+		starId,
+	);
+	const { nose, up } = replayMissingShipment(
+		system.record,
+		carrierActor(seed, b),
+		b,
+		b.lossAtS,
+	);
+	const startAtS = underWayAtS(row);
+	const flown =
+		startAtS === undefined ? null : resumedFlight(seed, row, startAtS);
+	return (at) => {
+		if (!flown || !isUnderWay(row, at)) {
+			const frame = wreckFramePose(system, bodyId, at);
+			const pos = add(frame.pos, offset);
+			const lies = { bodyId, offset, pos, vel: frame.vel };
+			return { ...lies, hull: "freighter", nose: nose!, up: up! };
+		}
+		const now = flown(at);
+		return {
+			...anchorFor(placeBodies(system.contents, at), now.pos, starId),
+			hull: "freighter",
+			pos: now.pos,
+			vel: now.vel,
+			nose: now.nose!,
+			up: now.up!,
+		};
+	};
+}
+
+let stopped: { id: string; poseAt: (at: number) => DerelictPose } | null = null;
+
+function stopOf(seed: number, system: System, row: MissingShipmentRow) {
+	const id = `${seed}:${memoryIncidentId(row)}:${row.timeline?.aidAtS}`;
+	// Stryker disable next-line ConditionalExpression: a stop plotted again is the same stop
+	if (stopped?.id !== id) stopped = { id, poseAt: plotStop(seed, system, row) };
+	return stopped.poseAt;
+}
+
 const between = (a: Vec3, b: Vec3, t: number) => add(a, scale(sub(b, a), t));
 
 /** Whether a helped freighter has started to move again. */
@@ -87,8 +120,9 @@ export const isUnderWay = (row: MissingShipmentRow, at: number): boolean =>
 	at > (underWayAtS(row) ?? Number.POSITIVE_INFINITY);
 
 /**
- * A freighter whose drive failed: still beside its destination where it
- * stopped, then from rest to the mouth of the corridor once it is repaired.
+ * A freighter whose drive failed: still where it stopped, then from rest to
+ * the mouth of its destination's corridor once it is repaired. One that stopped
+ * on its cruise flies the rest of its route.
  */
 export function adriftPose(
 	seed: number,
@@ -96,7 +130,8 @@ export function adriftPose(
 	row: MissingShipmentRow,
 	at: number,
 ): DerelictPose {
-	const { to } = row.binding;
+	const { to, enRoute } = row.binding;
+	if (enRoute) return stopOf(seed, system, row)(at);
 	const frame = wreckFramePose(system, to, at);
 	const { from, mouth, axis, turn, nose, up } = courseOf(seed, system, row);
 	const lies = { bodyId: to, hull: "freighter" as const, up };

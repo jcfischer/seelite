@@ -1,0 +1,254 @@
+import { describe, expect, test } from "bun:test";
+import { targetDesignation } from "../src/display-contact";
+import { flyFreighter } from "../src/freighter-voyages";
+import { generateGalaxy } from "../src/galaxy";
+import { deliveryDueS, INCIDENT_REPAIR_S } from "../src/incident-time";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { wreckContact } from "../src/long-range-scanner";
+import {
+	clearForLoss,
+	LOSS_CLEARANCE_KM,
+	poseMatchesBinding,
+	replayMissingShipment,
+	routeLossPoint,
+	selectMissingShipment,
+} from "../src/missing-shipment";
+import {
+	recordDestinationReport,
+	shipmentLeads,
+} from "../src/missing-shipment-clues";
+import {
+	identifyShipmentWreck,
+	missingShipmentReading,
+	missingShipmentWreck,
+} from "../src/missing-shipment-wreck";
+import { makeSystem } from "../src/sim";
+import { generateContents } from "../src/system";
+import { length, sub, type Vec3 } from "../src/vec3";
+import {
+	advanceTo,
+	parseWorld,
+	serializeWorld,
+	shortageDueAtS,
+	type WorldState,
+} from "../src/world-state";
+import { laterCase } from "./helpers/later-case";
+
+/** https://github.com/jcfischer/seelite/issues/1661 */
+const galaxy = generateGalaxy(47, 0);
+const contentsOf = (i: number) => generateContents(galaxy.systems[i]);
+const inputFor = (system: number, searchStartAtS = 0) => ({
+	galaxy: 0,
+	record: galaxy.systems[system],
+	roster: buildHaulerPlans(galaxy, system, contentsOf)
+		.filter((p) => p.vocation === "local")
+		.map((p) => ({ actor: p.actor, instance: 0 })),
+	searchStartAtS,
+});
+const reload = (world: WorldState) =>
+	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
+const apart = (a: Vec3, b: Vec3) => length(sub(a, b));
+
+describe("where a freighter is lost", () => {
+	test.each([1, 2, 4, 18])("on its cruise, far out: system %d", (system) => {
+		const input = inputFor(system);
+		const found = selectMissingShipment(input)!;
+		expect(found.enRoute).toBe(true);
+		const { actor } = input.roster.find((p) => p.actor.key === found.key)!;
+		const pose = replayMissingShipment(
+			input.record,
+			actor,
+			found,
+			found.lossAtS,
+		);
+		expect(pose.phase).toBe("cruise");
+		expect(pose.pos).toEqual(found.lossPos);
+		expect(poseMatchesBinding(pose, found)).toBe(true);
+		expect(poseMatchesBinding(pose, { ...found, enRoute: undefined })).toBe(
+			false,
+		);
+		const { bodies } = makeSystem(input.record, found.lossAtS);
+		for (const body of bodies) {
+			const keepOut = body.kind === "station" ? LOSS_CLEARANCE_KM : 0;
+			expect(apart(body.pos, found.lossPos)).toBeGreaterThan(
+				Math.max(body.radiusKm, keepOut),
+			);
+		}
+	});
+
+	test("one place a voyage, whenever it is asked for", () => {
+		const input = inputFor(2);
+		const { actor } = input.roster.find(
+			(p) => p.actor.key === "2:station-trade/traffic-00",
+		)!;
+		const { legs } = flyFreighter(input.record, actor, 4);
+		const drawn = legs
+			.filter((leg) => leg.destinationType === "refinery")
+			.map((leg) => ({ leg, loss: routeLossPoint(input.record, actor, leg)! }));
+		const into = drawn.map(({ leg, loss }) => loss.lossAtS - leg.departureAtS);
+		expect(into.map((s) => Math.round(s))).toEqual([131, 125, 142, 99]);
+		const [{ leg, loss }] = drawn;
+		expect(routeLossPoint(input.record, actor, leg)).toEqual(loss);
+		const other = { ...leg, instance: 1 };
+		expect(routeLossPoint(input.record, actor, other)).not.toEqual(loss);
+	});
+
+	test("a voyage that is never far enough out has no loss", () => {
+		const input = inputFor(2);
+		const { actor } = input.roster.find(
+			(p) => p.actor.key === "2:station-trade/traffic-00",
+		)!;
+		const [leg] = flyFreighter(input.record, actor, 1).legs;
+		const near = { ...leg, arrivalAtS: leg.departureAtS + 40 };
+		expect(routeLossPoint(input.record, actor, near)).toBeNull();
+	});
+
+	test("clear means outside every body and far from every station", () => {
+		const at = (x: number) => ({ x, y: 0, z: 0 });
+		const bodies = [
+			{ kind: "station", radiusKm: 1, pos: at(0) },
+			{ kind: "planet", radiusKm: 6000, pos: at(500_000) },
+		];
+		expect(clearForLoss(at(LOSS_CLEARANCE_KM), bodies)).toBe(true);
+		expect(clearForLoss(at(LOSS_CLEARANCE_KM - 1), bodies)).toBe(false);
+		expect(clearForLoss(at(495_000), bodies)).toBe(false);
+		expect(clearForLoss(at(490_000), bodies)).toBe(true);
+	});
+});
+
+const failure = laterCase(18);
+const { binding, rowOf } = failure;
+const hullAt = (world: WorldState, at: number) =>
+	missingShipmentWreck(world, makeSystem(failure.record, at), at);
+const told = (world: WorldState) => {
+	const at = shortageDueAtS(binding) + 1;
+	return recordDestinationReport(
+		advanceTo(world, at),
+		{ galaxy: 0, system: 18, stationId: binding.to },
+		at,
+	);
+};
+const contactAt = (world: WorldState, at = world.gameTime) => {
+	const reading = missingShipmentReading(
+		hullAt(world, at),
+		{ x: 0, y: 0, z: 0 },
+		[],
+	);
+	return reading && wreckContact(reading);
+};
+
+describe("the distress beacon", () => {
+	test("is on no list before the pilot hears of the loss", () => {
+		expect(contactAt(failure.lost)).toBeNull();
+	});
+
+	test("then stands at the ship and says nothing about it", () => {
+		const world = told(failure.lost);
+		const beacon = contactAt(world)!;
+		expect(beacon).toEqual({
+			id: "18:missing-freighter",
+			name: "Distress beacon",
+			kind: "beacon",
+			color: 0xe5aa52,
+			radiusKm: 0.01,
+			standing: null,
+			scannerClass: "unknown",
+			pos: rowOf(world).loss!.pos,
+			velocity: { x: 0, y: 0, z: 0 },
+		});
+		expect(targetDesignation(beacon)).toBe("BEACON");
+		expect(contactAt(reload(world))).toEqual(beacon);
+	});
+
+	test("gives way to the ship once it is found, and is gone after the tow", () => {
+		expect(contactAt(failure.found)).toMatchObject({
+			id: "18:missing-freighter",
+			kind: "wreck",
+			condition: "disabled",
+		});
+		const end = binding.lossAtS + 8 * 3600;
+		const world = told(failure.lost);
+		expect(contactAt(advanceTo(world, end - 1))).not.toBeNull();
+		expect(contactAt(advanceTo(world, end))).toBeNull();
+	});
+
+	test("the lead points at the list only in its own system, until the ship is found", () => {
+		const world = told(failure.lost);
+		const detail = (system: number, from = world) =>
+			shipmentLeads(from, 0, { system, stationId: null }, true)[0].detail;
+		const listed = " Its distress beacon is on the Navigation list.";
+		expect(detail(18)).toEndWith(listed);
+		expect(detail(19)).not.toContain(listed);
+		const at = world.gameTime;
+		const place = makeSystem(failure.record, at);
+		const beside = hullAt(world, at)!.pose.pos;
+		const met = identifyShipmentWreck(world, place, beside, [], at);
+		expect(detail(18, met)).not.toContain(listed);
+	});
+});
+
+describe("a repaired freighter", () => {
+	const world = failure.aided();
+	const row = rowOf(world);
+	const due = deliveryDueS(row)!;
+	const restart = row.timeline!.aidAtS! + INCIDENT_REPAIR_S;
+	const poseAt = (at: number) => hullAt(world, at)!.pose;
+	const stationAt = (at: number) =>
+		makeSystem(failure.record, at).byId.get(binding.to)!.pos;
+
+	test("lies where it stopped until the repair is done", () => {
+		for (const at of [binding.lossAtS, restart - 600, restart]) {
+			expect(poseAt(at).pos).toEqual(row.loss!.pos);
+			expect(poseAt(at).vel).toEqual({ x: 0, y: 0, z: 0 });
+		}
+		expect(hullAt(world, restart)).toMatchObject({
+			damage: "none",
+			solid: true,
+			region: "Far from any station",
+		});
+		expect(hullAt(world, restart + 0.1)).toMatchObject({
+			damage: "under-way",
+			solid: false,
+		});
+	});
+
+	test("flies the rest of its route without a jump, and reaches its station", () => {
+		const whole = apart(row.loss!.pos, stationAt(restart));
+		let last = poseAt(restart).pos;
+		let flown = 0;
+		for (let at = restart + 0.1; at < due; at += 0.1) {
+			const { pos } = poseAt(at);
+			const step = apart(pos, last);
+			expect(step).toBeLessThan(whole / 20);
+			flown += step;
+			last = pos;
+		}
+		expect(flown).toBeGreaterThan(whole * 0.99);
+		expect(flown).toBeLessThan(whole * 1.2);
+		expect(apart(last, stationAt(due))).toBeLessThan(100);
+		expect(hullAt(world, due - 0.1)!.pose.bodyId).toBe(binding.to);
+		expect(hullAt(world, due - 0.1)!.region).toBeUndefined();
+	});
+
+	test("ends the shortage at that arrival and not before", () => {
+		const shortAt = (at: number) => {
+			const { deficits } = advanceTo(world, at).galaxies[0];
+			return Object.values(deficits).some((d) => JSON.stringify(d) !== "{}");
+		};
+		expect(shortAt(due - 1)).toBe(true);
+		const before = rowOf(advanceTo(world, due - 1));
+		expect(before.timeline?.outcome).toBeUndefined();
+		const after = rowOf(advanceTo(reload(world), due));
+		expect(after).toMatchObject({
+			resolvedAtS: due,
+			timeline: { outcome: "recovered" },
+		});
+	});
+
+	test("stays a target while it flies", () => {
+		const going = contactAt(world, restart + 5)!;
+		expect(going).toMatchObject({ kind: "wreck", condition: "operational" });
+		const { vel } = poseAt(restart + 5);
+		expect(length(vel)).toBeGreaterThan(1000);
+	});
+});

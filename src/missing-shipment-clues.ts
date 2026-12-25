@@ -10,7 +10,7 @@ import {
 	type MissingShipmentRow,
 	type ShipmentChannel,
 } from "./missing-shipment-state";
-import { anchorFor } from "./missing-shipment-wreck";
+import { anchorFor } from "./incident-resume";
 import { mix, seededRand } from "./rng";
 import { makeSystem } from "./sim";
 import { length } from "./vec3";
@@ -22,6 +22,9 @@ import {
 
 export const BEACON_SPREAD_KM = DERELICT_VISUAL_FLOOR_KM;
 export const SEGMENT_SPREAD_KM = 3 * BEACON_SPREAD_KM;
+/** The width of the beacon area of a loss far from every body, which is read in millions of km. */
+export const FAR_BEACON_SPREAD_KM = 200_000;
+const MILLION_KM = 1e6;
 
 export type ShipmentRegionLevel = "corridor" | "segment" | "beacon";
 
@@ -64,6 +67,28 @@ interface Places {
 	beacon: ShipmentBand;
 }
 
+type Bands = Pick<Places, "segment" | "beacon">;
+
+function nearBands(km: number, rand: () => number): Bands {
+	const beaconLo = Math.max(0, Math.floor(km - rand() * BEACON_SPREAD_KM));
+	const slack = SEGMENT_SPREAD_KM - BEACON_SPREAD_KM;
+	const segmentLo = Math.max(0, beaconLo - Math.floor(rand() * (slack + 1)));
+	return {
+		beacon: { loKm: beaconLo, hiKm: beaconLo + BEACON_SPREAD_KM + 1 },
+		segment: { loKm: segmentLo, hiKm: segmentLo + SEGMENT_SPREAD_KM + 1 },
+	};
+}
+
+function farBands(km: number, rand: () => number): Bands {
+	const wide = FAR_BEACON_SPREAD_KM;
+	const beaconLo = Math.floor(km / wide) * wide;
+	const segmentLo = Math.max(0, beaconLo - Math.floor(rand() * 3) * wide);
+	return {
+		beacon: { loKm: beaconLo, hiKm: beaconLo + wide },
+		segment: { loKm: segmentLo, hiKm: segmentLo + 3 * wide },
+	};
+}
+
 const knownPlaces = new Map<string, Places>();
 
 function places(world: WorldState, row: MissingShipmentRow): Places {
@@ -80,9 +105,10 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 	const rand = seededRand(
 		mix(mix(b.systemSeed >>> 0, DOMAIN.SHIPMENT_CLUE), b.voyage + 1),
 	);
-	const beaconLo = Math.max(0, Math.floor(km - rand() * BEACON_SPREAD_KM));
-	const slack = SEGMENT_SPREAD_KM - BEACON_SPREAD_KM;
-	const segmentLo = Math.max(0, beaconLo - Math.floor(rand() * (slack + 1)));
+	const bands =
+		b.enRoute && anchored.bodyId === system.contents.star.id
+			? farBands(km, rand)
+			: nearBands(km, rand);
 	const name = (bodyId: string) =>
 		system.bodies.find((body) => body.id === bodyId)!.name;
 	const found = {
@@ -92,8 +118,7 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 		anchor: name(anchored.bodyId),
 		toCarrierId: system.contents.stations.find((st) => st.id === b.to)!
 			.localCarrierId,
-		beacon: { loKm: beaconLo, hiKm: beaconLo + BEACON_SPREAD_KM + 1 },
-		segment: { loKm: segmentLo, hiKm: segmentLo + SEGMENT_SPREAD_KM + 1 },
+		...bands,
 	};
 	// Stryker disable next-line CallExpression: without the memo the places are rebuilt equal
 	knownPlaces.set(id, found);
@@ -105,8 +130,10 @@ function openIncident(world: WorldState, galaxy: number, system: number) {
 	return row?.loss && row.identifiedAtS === undefined ? row : null;
 }
 
-export const bandFrom = (band: ShipmentBand, anchor: string): string =>
-	`${band.loKm}–${band.hiKm} km from ${anchor}`;
+export const bandFrom = ({ loKm, hiKm }: ShipmentBand, anchor: string) =>
+	hiKm >= MILLION_KM
+		? `${(loKm / MILLION_KM).toFixed(1)}–${(hiKm / MILLION_KM).toFixed(1)} million km from ${anchor}`
+		: `${loKm}–${hiKm} km from ${anchor}`;
 
 export interface BeaconArea extends ShipmentBand {
 	anchorId: string;
@@ -246,6 +273,8 @@ export function shipmentLeads(
 	});
 }
 
+const BEACON_LISTED = "Its distress beacon is on the Navigation list.";
+
 const foundLine = ({ cause }: MissingShipmentRow) =>
 	cause === "failure"
 		? "Disabled freighter found by approach."
@@ -282,11 +311,12 @@ function leadFor(
 	const route = `${b.tonnes} t of ${b.good} from ${p.from} never arrived. Last route ${p.from} → ${p.to}.`;
 	const atDestination =
 		here?.system === b.system && here.stationId === b.to && reported;
+	const listed = here?.system === b.system && row.identifiedAtS === undefined;
 	return {
 		system: b.system,
 		level,
 		title: reported ? `Overdue: ${b.good}` : "Damaged beacon",
-		detail: reported ? route : "A damaged beacon, ship and cargo unknown.",
+		detail: `${reported ? route : "A damaged beacon, ship and cargo unknown."}${listed ? ` ${BEACON_LISTED}` : ""}`,
 		region: row.identifiedAtS === undefined ? region : foundLine(row),
 		band,
 		sources: heard.map(({ channel, source, atS }) => ({

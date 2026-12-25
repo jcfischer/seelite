@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
 	freighterManifest,
 	measureIncidentCauses,
+	measureLossPlaces,
 	measureMissingFreighter,
 	summarizeLegs,
 } from "../scripts/measure-missing-freighter";
@@ -208,4 +209,14 @@ test("CLI modes each emit one JSON document and respect an empty corpus", () => 
 		} else
 			expect(report).toMatchObject({ kind: "first-round-trip", systems: 0 });
 	}
+});
+
+test("every system with a freighter route keeps a loss far from its stations", () => {
+	const places = measureLossPlaces(47, galaxy, [0, 1, 2, 3, 4, 5]);
+	expect(places.systems).toBe(6);
+	expect(places.withFreighterAndRefinery).toBeGreaterThan(2);
+	expect(places.eligible).toBe(places.withFreighterAndRefinery);
+	expect(places.helpedShipsThatArrive).toBe(places.eligible);
+	expect(places.nearestStationKm.least).toBeGreaterThanOrEqual(100_000);
+	expect(places.restOfRouteS.least).toBeGreaterThan(20);
 });

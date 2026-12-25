@@ -1,3 +1,4 @@
+import { anchorFor } from "../src/incident-resume";
 import { expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { tetherPose } from "../src/derelict";
@@ -15,7 +16,6 @@ import {
 } from "../src/long-range-scanner";
 import { LONG_RANGE_SCANNER } from "../src/market";
 import {
-	anchorFor,
 	missingShipmentReading,
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
@@ -133,8 +133,10 @@ test("the wreck sits at the loss pose in the flight's own anchored frame", () =>
 	const nearest = placeBodies(system.contents, lossAtS)
 		.map((b) => ({ id: b.id, km: length(sub(b.pos, lossPos)) }))
 		.sort((a, b) => a.km - b.km)[0];
-	expect(nearest.km).toBeLessThan(NEAR_FAR_KM);
-	expect(at.pose.bodyId).toBe(nearest.id);
+	expect(nearest.km).toBeGreaterThan(NEAR_FAR_KM);
+	expect(at.pose.bodyId).toBe(system.contents.star.id);
+	expect(at.region).toBe("Far from any station");
+	expect(at.solid).toBe(true);
 	expect(at.pose.hull).toBe("freighter");
 });
 
@@ -201,7 +203,8 @@ test("the frame holds after time advance, vessel replacement and re-entry", () =
 	expect(
 		length(sub(offset(fresh, laterAt), offset(early, lost.gameTime))),
 	).toBeLessThan(1e-6);
-	expect(fresh.pose.pos).not.toEqual(early.pose.pos);
+	expect(fresh.pose.pos).toEqual(early.pose.pos);
+	expect(fresh.pose.vel).toEqual({ x: 0, y: 0, z: 0 });
 });
 
 test("recovered tethers leave the scene, and the completed wreck is gone", () => {

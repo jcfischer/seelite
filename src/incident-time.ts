@@ -55,11 +55,13 @@ export const underWayAtS = (row: Row): number | undefined =>
 		? undefined
 		: row.timeline.aidAtS + INCIDENT_REPAIR_S;
 
-/** When a helped freighter reaches its destination: the repair, then the last
- *  of its approach. */
+/** When a helped freighter reaches its destination: the repair, then the rest
+ *  of its route, or the last of its approach where that is all that was left. */
 export function deliveryDueS(row: Row): number | undefined {
 	const from = underWayAtS(row);
-	return from === undefined ? undefined : from + INCIDENT_APPROACH_S;
+	return from === undefined
+		? undefined
+		: (row.timeline!.arrivesAtS ?? from + INCIDENT_APPROACH_S);
 }
 
 /** When a disabled freighter leaves the place it stopped at for good. */

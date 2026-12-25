@@ -9,7 +9,7 @@ import {
 } from "./missing-shipment-clues";
 import { causeOf, type IncidentCause } from "./incident-cause";
 import { type MissingShipmentRow } from "./missing-shipment-state";
-import { anchorFor } from "./missing-shipment-wreck";
+import { anchorFor } from "./incident-resume";
 import { makeSystem } from "./sim";
 import { length } from "./vec3";
 import type { WorldState } from "./world-state";

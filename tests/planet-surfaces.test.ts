@@ -104,7 +104,8 @@ test("the renderer's bodies carry the appearance the generator implies", () => {
 			body.kind === "field" ||
 			body.kind === "cargo" ||
 			body.kind === "wreck" ||
-			body.kind === "rock"
+			body.kind === "rock" ||
+			body.kind === "beacon"
 		)
 			throw new Error("Generated bodies contain a display contact");
 		if (body.kind === "station") {

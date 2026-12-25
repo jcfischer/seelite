@@ -12366,6 +12366,7 @@ class Game {
 				wreck: 7,
 				field: 8,
 				rock: 9,
+				beacon: 10,
 			} as const;
 			this.leg.selectableCache = this.world.system.bodies
 				.filter((b) => b.kind !== "moon")
@@ -15225,8 +15226,9 @@ class Game {
 			if (!fresh) continue;
 			live.add(w.key);
 			const contact = this.wreckContacts.get(w.key);
-			if (contact) Object.assign(contact, fresh);
+			if (contact?.kind === fresh.kind) Object.assign(contact, fresh);
 			else {
+				if (contact) this.unregisterContact(contact);
 				this.wreckContacts.set(w.key, fresh);
 				this.registerContact(fresh);
 				this.leg.selectableCache = null;
@@ -15257,14 +15259,19 @@ class Game {
 				w.pose.pos,
 				this.orientation,
 			),
-			region: derelictRegion(this.world.system, w.pose),
+			region:
+				("region" in w && w.region) ||
+				derelictRegion(this.world.system, w.pose),
 			km: w.identified ? w.km : null,
 			observed: "observed" in w ? w.observed : undefined,
 			hull: hullWord("damage" in w ? w.damage : undefined).toUpperCase(),
 		};
 	}
 	private additionalSolids(dt: number) {
-		const wrecks = this.wrecksInScene().map(({ key, pose: start, poseAt }) => {
+		const solid = this.wrecksInScene().filter(
+			(wreck) => !("solid" in wreck) || wreck.solid,
+		);
+		const wrecks = solid.map(({ key, pose: start, poseAt }) => {
 			const end = poseAt(this.world.gameTime + dt);
 			return {
 				id: key,

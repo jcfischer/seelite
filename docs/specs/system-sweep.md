@@ -107,6 +107,12 @@ rules: identification and world changes leave it ageing, and the next completed
 sweep of the system replaces it. The shipment lead records the same sweep as its
 own clue, so identification resolves the lead and not the reading.
 
+Since node #1661 the freighter's own **Distress beacon** is also on the
+Navigation list once the pilot has heard of the loss, by report, relay or this
+sweep. That contact is the ship's, not the sweep reading's: the reading keeps its
+band and stays without a target. A loss on the cruise lies far from every body,
+so its band is measured from the star and is 0.2 million km wide.
+
 Save schema 24 admits the `beacon` kind and its `beacon-area` region. Older
 versions refuse them. A version 23 save with a swept beacon clue gains no reading
 until the next sweep.

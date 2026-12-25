@@ -1,0 +1,1320 @@
+{
+	"piracy": {
+		"revision": "b2cabbd8",
+		"scheduled": {
+			"worldSchemaVersion": 5,
+			"worldGeneratorVersion": 11,
+			"seed": 47,
+			"gameTime": 0,
+			"galaxies": [
+				{
+					"galaxyIndex": 0,
+					"missingShipments": [
+						{
+							"binding": {
+								"system": 2,
+								"systemName": "ISMACERA",
+								"systemSeed": 2210569153,
+								"from": "station-trade",
+								"to": "station-refinery",
+								"destinationType": "refinery",
+								"key": "2:station-trade/traffic-00",
+								"instance": 0,
+								"voyage": 0,
+								"direction": "outbound",
+								"scheduledDepartureAtS": 142.2672187210992,
+								"departureAtS": 142.2672187210992,
+								"arrivalAtS": 327.14721797242476,
+								"completedAtS": 415.46897723261975,
+								"homeBerthId": "deck-near",
+								"galaxy": 0,
+								"good": "Machinery",
+								"tonnes": 12,
+								"lossAtS": 302.2391077655799
+							},
+							"boundAtS": 0,
+							"phase": "scheduled",
+							"observations": [],
+							"timeline": {},
+							"items": {
+								"pod": {
+									"name": "Freighter survivor",
+									"sealed": true,
+									"state": "wreck"
+								},
+								"cargo": { "tonnes": 1, "state": "wreck" },
+								"recorder": { "partial": true, "state": "wreck" }
+							}
+						}
+					],
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 1,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 2,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 3,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 4,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 5,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 6,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 7,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				}
+			],
+			"integrity": 1334178890
+		},
+		"lost": {
+			"worldSchemaVersion": 5,
+			"worldGeneratorVersion": 11,
+			"seed": 47,
+			"gameTime": 328.14721797242476,
+			"galaxies": [
+				{
+					"galaxyIndex": 0,
+					"missingShipments": [
+						{
+							"binding": {
+								"system": 2,
+								"systemName": "ISMACERA",
+								"systemSeed": 2210569153,
+								"from": "station-trade",
+								"to": "station-refinery",
+								"destinationType": "refinery",
+								"key": "2:station-trade/traffic-00",
+								"instance": 0,
+								"voyage": 0,
+								"direction": "outbound",
+								"scheduledDepartureAtS": 142.2672187210992,
+								"departureAtS": 142.2672187210992,
+								"arrivalAtS": 327.14721797242476,
+								"completedAtS": 415.46897723261975,
+								"homeBerthId": "deck-near",
+								"galaxy": 0,
+								"good": "Machinery",
+								"tonnes": 12,
+								"lossAtS": 302.2391077655799
+							},
+							"boundAtS": 0,
+							"phase": "lost",
+							"observations": [
+								{
+									"channel": "report",
+									"source": "ZAERERLE refinery report",
+									"atS": 327.14721797242476,
+									"heardAtS": 328.14721797242476
+								}
+							],
+							"timeline": {},
+							"items": {
+								"pod": {
+									"name": "Freighter survivor",
+									"sealed": true,
+									"state": "wreck"
+								},
+								"cargo": { "tonnes": 1, "state": "wreck" },
+								"recorder": { "partial": true, "state": "wreck" }
+							},
+							"loss": {
+								"pos": {
+									"x": 204904360.8119935,
+									"y": -50595712.396268725,
+									"z": -3369080.355937506
+								},
+								"damage": "pirate",
+								"observation": { "complete": false, "attacker": "unidentified" }
+							},
+							"marketAppliedAtS": 327.14721797242476
+						}
+					],
+					"shipmentCadence": { "heard": 1, "jumpsLeft": 5 },
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {
+						"2:station-trade/traffic-00": {
+							"instanceOrdinal": 0,
+							"condition": "destroyed",
+							"scheduled": {
+								"processId": "2:station-trade/traffic-00#1:replacement",
+								"consequenceArea": "system:2",
+								"startsAt": 902.2391077655799,
+								"completesAt": 2102.23910776558,
+								"initiatedBy": {
+									"causeKind": "traffic-replacement",
+									"actorId": "2:station-trade",
+									"playerRole": "none"
+								}
+							}
+						}
+					},
+					"episodes": {
+						"2:station-trade/traffic-00": {
+							"ordinal": 1,
+							"initiating": {
+								"key": "2:station-trade/traffic-00",
+								"instanceOrdinal": 0,
+								"episodeOrdinal": 1,
+								"kind": "destroy",
+								"occurredAt": 302.2391077655799,
+								"cause": {
+									"causeKind": "pirate-weapons",
+									"actorId": "unidentified",
+									"playerRole": "none"
+								}
+							},
+							"latest": {
+								"key": "2:station-trade/traffic-00",
+								"instanceOrdinal": 0,
+								"episodeOrdinal": 1,
+								"kind": "destroy",
+								"occurredAt": 302.2391077655799,
+								"cause": {
+									"causeKind": "pirate-weapons",
+									"actorId": "unidentified",
+									"playerRole": "none"
+								}
+							},
+							"closed": false
+						}
+					},
+					"knowledge": {},
+					"deficits": {
+						"2:station-refinery": {
+							"goods": { "Machinery": 12 },
+							"updatedAt": 5.452453632873746
+						}
+					},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 1,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 2,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 3,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 4,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 5,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 6,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				},
+				{
+					"galaxyIndex": 7,
+					"capabilityTime": { "genesisAt": 0, "anchors": {} },
+					"objective": {},
+					"episodes": {},
+					"knowledge": {},
+					"deficits": {},
+					"visited": [],
+					"legalStatus": { "heat": 0, "updatedAt": 0 }
+				}
+			],
+			"integrity": 1908877221
+		}
+	},
+	"failure": {
+		"revision": "03b230ad",
+		"system18": {
+			"disabled": {
+				"worldSchemaVersion": 5,
+				"worldGeneratorVersion": 11,
+				"seed": 47,
+				"gameTime": 700.7974538317314,
+				"galaxies": [
+					{
+						"galaxyIndex": 0,
+						"missingShipments": [
+							{
+								"binding": {
+									"system": 18,
+									"systemName": "ONRAZA",
+									"systemSeed": 1732993697,
+									"from": "station-trade",
+									"to": "station-refinery",
+									"destinationType": "refinery",
+									"key": "18:station-trade/traffic-00",
+									"instance": 0,
+									"voyage": 0,
+									"direction": "outbound",
+									"scheduledDepartureAtS": 539.2174538690597,
+									"departureAtS": 539.2174538690597,
+									"arrivalAtS": 699.7974538317314,
+									"completedAtS": 787.3336498699022,
+									"homeBerthId": "deck-near",
+									"galaxy": 0,
+									"good": "Food",
+									"tonnes": 13,
+									"lossAtS": 674.8687261203044
+								},
+								"boundAtS": 0,
+								"phase": "lost",
+								"cause": "failure",
+								"observations": [
+									{
+										"channel": "report",
+										"source": "ENERGE refinery report",
+										"atS": 699.7974538317314,
+										"heardAtS": 700.7974538317314
+									}
+								],
+								"timeline": {},
+								"items": {
+									"pod": {
+										"name": "Freighter survivor",
+										"sealed": true,
+										"state": "wreck"
+									},
+									"cargo": { "tonnes": 1, "state": "wreck" },
+									"recorder": { "partial": true, "state": "wreck" }
+								},
+								"loss": {
+									"pos": {
+										"x": 51686787.66001912,
+										"y": -19391156.839534312,
+										"z": 25201.287580483033
+									},
+									"damage": "failure",
+									"observation": {
+										"complete": false,
+										"attacker": "none recorded"
+									}
+								},
+								"marketAppliedAtS": 699.7974538317314
+							}
+						],
+						"shipmentCadence": { "heard": 2, "jumpsLeft": 9 },
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {
+							"18:station-trade/traffic-00": {
+								"instanceOrdinal": 0,
+								"condition": "repairing",
+								"recovery": {
+									"kind": "repair",
+									"processId": "18:station-trade/traffic-00#1:repair",
+									"consequenceArea": "station:station-trade",
+									"startedAt": 674.8687261203044,
+									"completesAt": 30239.21745386906,
+									"initiatedBy": {
+										"causeKind": "distress-tow",
+										"actorId": "18:station-trade",
+										"playerRole": "none"
+									}
+								}
+							}
+						},
+						"episodes": {
+							"18:station-trade/traffic-00": {
+								"ordinal": 1,
+								"initiating": {
+									"key": "18:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "disable",
+									"occurredAt": 674.8687261203044,
+									"cause": {
+										"causeKind": "mechanical-failure",
+										"actorId": "unrecorded",
+										"playerRole": "none"
+									}
+								},
+								"intervention": {
+									"key": "18:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "repair-start",
+									"occurredAt": 674.8687261203044,
+									"cause": {
+										"causeKind": "distress-tow",
+										"actorId": "18:station-trade",
+										"playerRole": "none"
+									},
+									"processId": "18:station-trade/traffic-00#1:repair"
+								},
+								"latest": {
+									"key": "18:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "repair-start",
+									"occurredAt": 674.8687261203044,
+									"cause": {
+										"causeKind": "distress-tow",
+										"actorId": "18:station-trade",
+										"playerRole": "none"
+									},
+									"processId": "18:station-trade/traffic-00#1:repair"
+								},
+								"closed": false
+							}
+						},
+						"knowledge": {},
+						"deficits": {
+							"18:station-refinery": {
+								"goods": { "Food": 13 },
+								"updatedAt": 11.663290897195525
+							}
+						},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 1,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 2,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 3,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 4,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 5,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 6,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 7,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					}
+				],
+				"integrity": 1020944181
+			},
+			"helped": {
+				"worldSchemaVersion": 5,
+				"worldGeneratorVersion": 11,
+				"seed": 47,
+				"gameTime": 700.7974538317314,
+				"galaxies": [
+					{
+						"galaxyIndex": 0,
+						"missingShipments": [
+							{
+								"binding": {
+									"system": 18,
+									"systemName": "ONRAZA",
+									"systemSeed": 1732993697,
+									"from": "station-trade",
+									"to": "station-refinery",
+									"destinationType": "refinery",
+									"key": "18:station-trade/traffic-00",
+									"instance": 0,
+									"voyage": 0,
+									"direction": "outbound",
+									"scheduledDepartureAtS": 539.2174538690597,
+									"departureAtS": 539.2174538690597,
+									"arrivalAtS": 699.7974538317314,
+									"completedAtS": 787.3336498699022,
+									"homeBerthId": "deck-near",
+									"galaxy": 0,
+									"good": "Food",
+									"tonnes": 13,
+									"lossAtS": 674.8687261203044
+								},
+								"boundAtS": 0,
+								"phase": "lost",
+								"cause": "failure",
+								"observations": [
+									{
+										"channel": "report",
+										"source": "ENERGE refinery report",
+										"atS": 699.7974538317314,
+										"heardAtS": 700.7974538317314
+									},
+									{
+										"source": "visual identification",
+										"atS": 700.7974538317314
+									}
+								],
+								"timeline": {
+									"intervention": "aid",
+									"aidAtS": 700.7974538317314
+								},
+								"items": {
+									"pod": {
+										"name": "Freighter survivor",
+										"sealed": true,
+										"state": "wreck"
+									},
+									"cargo": { "tonnes": 1, "state": "wreck" },
+									"recorder": { "partial": true, "state": "wreck" }
+								},
+								"loss": {
+									"pos": {
+										"x": 51686787.66001912,
+										"y": -19391156.839534312,
+										"z": 25201.287580483033
+									},
+									"damage": "failure",
+									"observation": {
+										"complete": false,
+										"attacker": "none recorded"
+									}
+								},
+								"marketAppliedAtS": 699.7974538317314,
+								"identifiedAtS": 700.7974538317314
+							}
+						],
+						"shipmentCadence": { "heard": 2, "jumpsLeft": 9 },
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {
+							"18:station-trade/traffic-00": {
+								"instanceOrdinal": 0,
+								"condition": "repairing",
+								"recovery": {
+									"kind": "repair",
+									"processId": "18:station-trade/traffic-00#1:repair",
+									"consequenceArea": "station:station-trade",
+									"startedAt": 674.8687261203044,
+									"completesAt": 2339.2174538690597,
+									"initiatedBy": {
+										"causeKind": "distress-tow",
+										"actorId": "18:station-trade",
+										"playerRole": "none"
+									}
+								}
+							}
+						},
+						"episodes": {
+							"18:station-trade/traffic-00": {
+								"ordinal": 1,
+								"initiating": {
+									"key": "18:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "disable",
+									"occurredAt": 674.8687261203044,
+									"cause": {
+										"causeKind": "mechanical-failure",
+										"actorId": "unrecorded",
+										"playerRole": "none"
+									}
+								},
+								"intervention": {
+									"key": "18:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "repair-start",
+									"occurredAt": 674.8687261203044,
+									"cause": {
+										"causeKind": "distress-tow",
+										"actorId": "18:station-trade",
+										"playerRole": "none"
+									},
+									"processId": "18:station-trade/traffic-00#1:repair"
+								},
+								"latest": {
+									"key": "18:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "recovery-change",
+									"occurredAt": 700.7974538317314,
+									"cause": {
+										"causeKind": "distress-aid",
+										"actorId": "player",
+										"playerRole": "assisted"
+									},
+									"processId": "18:station-trade/traffic-00#1:repair"
+								},
+								"closed": false
+							}
+						},
+						"knowledge": {
+							"18:station-trade/traffic-00": {
+								"observedInstanceOrdinal": 0,
+								"observedCondition": "repairing",
+								"observedAt": 700.7974538317314,
+								"source": "intervention",
+								"observedRecovery": {
+									"processId": "18:station-trade/traffic-00#1:repair",
+									"kind": "repair",
+									"consequenceArea": "station:station-trade",
+									"startedAt": 674.8687261203044,
+									"completesAt": 2339.2174538690597
+								}
+							}
+						},
+						"deficits": {
+							"18:station-refinery": {
+								"goods": { "Food": 13 },
+								"updatedAt": 11.663290897195525
+							}
+						},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 1,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 2,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 3,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 4,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 5,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 6,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 7,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					}
+				],
+				"integrity": 2505169672
+			},
+			"dueAtS": 1960.7974538317314,
+			"poses": [
+				{
+					"atS": 700.7974538317314,
+					"pos": {
+						"x": 51687070.058440626,
+						"y": -19390404.10895439,
+						"z": 25188.70341319124
+					}
+				},
+				{
+					"atS": 1899.7974538317314,
+					"pos": {
+						"x": 51700116.789422385,
+						"y": -19355591.74143744,
+						"z": 24606.778726038607
+					}
+				},
+				{
+					"atS": 1901.7974538317314,
+					"pos": {
+						"x": 51700138.593489274,
+						"y": -19355533.64449033,
+						"z": 24605.825464926937
+					}
+				},
+				{
+					"atS": 1930.7974538317314,
+					"pos": {
+						"x": 51700479.017425165,
+						"y": -19354669.3699728,
+						"z": 24596.233068072164
+					}
+				},
+				{
+					"atS": 1959.7974538317314,
+					"pos": {
+						"x": 51700792.17492319,
+						"y": -19353802.67410475,
+						"z": 24576.54358688634
+					}
+				}
+			]
+		},
+		"system55": {
+			"disabled": {
+				"worldSchemaVersion": 5,
+				"worldGeneratorVersion": 11,
+				"seed": 47,
+				"gameTime": 821.2158935887443,
+				"galaxies": [
+					{
+						"galaxyIndex": 0,
+						"missingShipments": [
+							{
+								"binding": {
+									"system": 55,
+									"systemName": "CEOR",
+									"systemSeed": 217135737,
+									"from": "station-trade",
+									"to": "station-refinery",
+									"destinationType": "refinery",
+									"key": "55:station-trade/traffic-00",
+									"instance": 0,
+									"voyage": 0,
+									"direction": "outbound",
+									"scheduledDepartureAtS": 662.235893891193,
+									"departureAtS": 662.235893891193,
+									"arrivalAtS": 820.2158935887443,
+									"completedAtS": 901.4847534729861,
+									"homeBerthId": "deck-near",
+									"galaxy": 0,
+									"good": "Food",
+									"tonnes": 47,
+									"lossAtS": 795.3153643224795
+								},
+								"boundAtS": 0,
+								"phase": "lost",
+								"cause": "failure",
+								"observations": [
+									{
+										"channel": "report",
+										"source": "VEZAMAZA refinery report",
+										"atS": 820.2158935887443,
+										"heardAtS": 821.2158935887443
+									}
+								],
+								"timeline": {},
+								"items": {
+									"pod": {
+										"name": "Freighter survivor",
+										"sealed": true,
+										"state": "wreck"
+									},
+									"cargo": { "tonnes": 1, "state": "wreck" },
+									"recorder": { "partial": true, "state": "wreck" }
+								},
+								"loss": {
+									"pos": {
+										"x": -69659691.49327525,
+										"y": -78218649.36335024,
+										"z": -2497331.0041152053
+									},
+									"damage": "failure",
+									"observation": {
+										"complete": false,
+										"attacker": "none recorded"
+									}
+								},
+								"marketAppliedAtS": 820.2158935887443
+							}
+						],
+						"shipmentCadence": { "heard": 2, "jumpsLeft": 9 },
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {
+							"55:station-trade/traffic-00": {
+								"instanceOrdinal": 0,
+								"condition": "repairing",
+								"recovery": {
+									"kind": "repair",
+									"processId": "55:station-trade/traffic-00#1:repair",
+									"consequenceArea": "station:station-trade",
+									"startedAt": 795.3153643224795,
+									"completesAt": 30362.235893891193,
+									"initiatedBy": {
+										"causeKind": "distress-tow",
+										"actorId": "55:station-trade",
+										"playerRole": "none"
+									}
+								}
+							}
+						},
+						"episodes": {
+							"55:station-trade/traffic-00": {
+								"ordinal": 1,
+								"initiating": {
+									"key": "55:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "disable",
+									"occurredAt": 795.3153643224795,
+									"cause": {
+										"causeKind": "mechanical-failure",
+										"actorId": "unrecorded",
+										"playerRole": "none"
+									}
+								},
+								"intervention": {
+									"key": "55:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "repair-start",
+									"occurredAt": 795.3153643224795,
+									"cause": {
+										"causeKind": "distress-tow",
+										"actorId": "55:station-trade",
+										"playerRole": "none"
+									},
+									"processId": "55:station-trade/traffic-00#1:repair"
+								},
+								"latest": {
+									"key": "55:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "repair-start",
+									"occurredAt": 795.3153643224795,
+									"cause": {
+										"causeKind": "distress-tow",
+										"actorId": "55:station-trade",
+										"playerRole": "none"
+									},
+									"processId": "55:station-trade/traffic-00#1:repair"
+								},
+								"closed": false
+							}
+						},
+						"knowledge": {},
+						"deficits": {
+							"55:station-refinery": {
+								"goods": { "Food": 47 },
+								"updatedAt": 13.670264893145738
+							}
+						},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 1,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 2,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 3,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 4,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 5,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 6,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 7,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					}
+				],
+				"integrity": 2769282463
+			},
+			"helped": {
+				"worldSchemaVersion": 5,
+				"worldGeneratorVersion": 11,
+				"seed": 47,
+				"gameTime": 821.2158935887443,
+				"galaxies": [
+					{
+						"galaxyIndex": 0,
+						"missingShipments": [
+							{
+								"binding": {
+									"system": 55,
+									"systemName": "CEOR",
+									"systemSeed": 217135737,
+									"from": "station-trade",
+									"to": "station-refinery",
+									"destinationType": "refinery",
+									"key": "55:station-trade/traffic-00",
+									"instance": 0,
+									"voyage": 0,
+									"direction": "outbound",
+									"scheduledDepartureAtS": 662.235893891193,
+									"departureAtS": 662.235893891193,
+									"arrivalAtS": 820.2158935887443,
+									"completedAtS": 901.4847534729861,
+									"homeBerthId": "deck-near",
+									"galaxy": 0,
+									"good": "Food",
+									"tonnes": 47,
+									"lossAtS": 795.3153643224795
+								},
+								"boundAtS": 0,
+								"phase": "lost",
+								"cause": "failure",
+								"observations": [
+									{
+										"channel": "report",
+										"source": "VEZAMAZA refinery report",
+										"atS": 820.2158935887443,
+										"heardAtS": 821.2158935887443
+									},
+									{
+										"source": "visual identification",
+										"atS": 821.2158935887443
+									}
+								],
+								"timeline": {
+									"intervention": "aid",
+									"aidAtS": 821.2158935887443
+								},
+								"items": {
+									"pod": {
+										"name": "Freighter survivor",
+										"sealed": true,
+										"state": "wreck"
+									},
+									"cargo": { "tonnes": 1, "state": "wreck" },
+									"recorder": { "partial": true, "state": "wreck" }
+								},
+								"loss": {
+									"pos": {
+										"x": -69659691.49327525,
+										"y": -78218649.36335024,
+										"z": -2497331.0041152053
+									},
+									"damage": "failure",
+									"observation": {
+										"complete": false,
+										"attacker": "none recorded"
+									}
+								},
+								"marketAppliedAtS": 820.2158935887443,
+								"identifiedAtS": 821.2158935887443
+							}
+						],
+						"shipmentCadence": { "heard": 2, "jumpsLeft": 9 },
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {
+							"55:station-trade/traffic-00": {
+								"instanceOrdinal": 0,
+								"condition": "repairing",
+								"recovery": {
+									"kind": "repair",
+									"processId": "55:station-trade/traffic-00#1:repair",
+									"consequenceArea": "station:station-trade",
+									"startedAt": 795.3153643224795,
+									"completesAt": 2462.235893891193,
+									"initiatedBy": {
+										"causeKind": "distress-tow",
+										"actorId": "55:station-trade",
+										"playerRole": "none"
+									}
+								}
+							}
+						},
+						"episodes": {
+							"55:station-trade/traffic-00": {
+								"ordinal": 1,
+								"initiating": {
+									"key": "55:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "disable",
+									"occurredAt": 795.3153643224795,
+									"cause": {
+										"causeKind": "mechanical-failure",
+										"actorId": "unrecorded",
+										"playerRole": "none"
+									}
+								},
+								"intervention": {
+									"key": "55:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "repair-start",
+									"occurredAt": 795.3153643224795,
+									"cause": {
+										"causeKind": "distress-tow",
+										"actorId": "55:station-trade",
+										"playerRole": "none"
+									},
+									"processId": "55:station-trade/traffic-00#1:repair"
+								},
+								"latest": {
+									"key": "55:station-trade/traffic-00",
+									"instanceOrdinal": 0,
+									"episodeOrdinal": 1,
+									"kind": "recovery-change",
+									"occurredAt": 821.2158935887443,
+									"cause": {
+										"causeKind": "distress-aid",
+										"actorId": "player",
+										"playerRole": "assisted"
+									},
+									"processId": "55:station-trade/traffic-00#1:repair"
+								},
+								"closed": false
+							}
+						},
+						"knowledge": {
+							"55:station-trade/traffic-00": {
+								"observedInstanceOrdinal": 0,
+								"observedCondition": "repairing",
+								"observedAt": 821.2158935887443,
+								"source": "intervention",
+								"observedRecovery": {
+									"processId": "55:station-trade/traffic-00#1:repair",
+									"kind": "repair",
+									"consequenceArea": "station:station-trade",
+									"startedAt": 795.3153643224795,
+									"completesAt": 2462.235893891193
+								}
+							}
+						},
+						"deficits": {
+							"55:station-refinery": {
+								"goods": { "Food": 47 },
+								"updatedAt": 13.670264893145738
+							}
+						},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 1,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 2,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 3,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 4,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 5,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 6,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					},
+					{
+						"galaxyIndex": 7,
+						"capabilityTime": { "genesisAt": 0, "anchors": {} },
+						"objective": {},
+						"episodes": {},
+						"knowledge": {},
+						"deficits": {},
+						"visited": [],
+						"legalStatus": { "heat": 0, "updatedAt": 0 }
+					}
+				],
+				"integrity": 3154840263
+			},
+			"dueAtS": 2081.215893588744,
+			"poses": [
+				{
+					"atS": 821.2158935887443,
+					"pos": {
+						"x": -69659116.07784158,
+						"y": -78219162.48629622,
+						"z": -2497309.857795987
+					}
+				},
+				{
+					"atS": 2020.2158935887442,
+					"pos": {
+						"x": -69632474.5328169,
+						"y": -78242911.5849125,
+						"z": -2496330.793898072
+					}
+				},
+				{
+					"atS": 2022.2158935887442,
+					"pos": {
+						"x": -69632430.132432,
+						"y": -78242951.17818919,
+						"z": -2496329.261581044
+					}
+				},
+				{
+					"atS": 2051.215893588744,
+					"pos": {
+						"x": -69631825.83054006,
+						"y": -78243539.84029615,
+						"z": -2496328.219505124
+					}
+				},
+				{
+					"atS": 2080.215893588744,
+					"pos": {
+						"x": -69631183.51165572,
+						"y": -78244124.43980122,
+						"z": -2496282.2050784416
+					}
+				}
+			]
+		}
+	}
+}

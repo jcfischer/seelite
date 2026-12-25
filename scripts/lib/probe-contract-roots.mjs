@@ -357,6 +357,14 @@ const OWNERS = Object.freeze({
 		"src/station-visit.ts",
 		"src/wheel-steps.ts",
 	],
+	"probe-distress-beacon.mjs": [
+		"scripts/probe-distress-beacon.mjs",
+		"scripts/lib/beacon-flight.mjs",
+		"src/long-range-scanner.ts",
+		"src/missing-shipment.ts",
+		"src/missing-shipment-clues.ts",
+		"src/missing-shipment-wreck.ts",
+	],
 	"probe-incident-causes.mjs": [
 		"scripts/probe-incident-causes.mjs",
 		"src/hull-traces.ts",

@@ -88,15 +88,34 @@ const HULL_STATES = {
 export const hullWord = (damage?: HullDamage): string =>
 	HULL_STATES[damage ?? "attack"].word;
 
-/** Identification alone makes a live wreck a presentation contact. */
+const DISTRESS_BEACON = {
+	name: "Distress beacon",
+	kind: "beacon",
+	color: 0xe5aa52,
+	radiusKm: 0.01,
+	standing: null,
+	scannerClass: "unknown",
+} as const;
+
+/** Identification alone makes a live wreck a presentation contact. Before it, a
+ *  loss the pilot has heard of shows its beacon, and nothing about the ship. */
 export function wreckContact(
 	reading: Pick<DerelictReading, "key" | "pose" | "identified"> & {
 		damage?: HullDamage;
 		name?: string;
+		beacon?: boolean;
 	},
 ): DisplayContact | null {
-	if (!reading.identified) return null;
 	const { key, pose, damage, name } = reading;
+	if (!reading.identified)
+		return reading.beacon
+			? {
+					...DISTRESS_BEACON,
+					id: key,
+					pos: { ...pose.pos },
+					velocity: { ...pose.vel },
+				}
+			: null;
 	const env = HULL_SPECS[pose.hull].env;
 	return {
 		id: key,

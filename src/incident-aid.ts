@@ -1,4 +1,4 @@
-import { carrierActor } from "./incident-adrift";
+import { carrierActor, resumedArrivalS } from "./incident-resume";
 import { HULL_SPECS } from "./hull";
 import type { CarrierKey } from "./carrier-key";
 import { deliveryDueS } from "./incident-time";
@@ -89,7 +89,13 @@ export function planIncidentAid(
 	const found = disabledFreighter(world, system, at)!.row;
 	const row = {
 		...found,
-		timeline: { intervention: "aid" as const, aidAtS: at },
+		timeline: {
+			intervention: "aid" as const,
+			aidAtS: at,
+			...(found.binding.enRoute
+				? { arrivesAtS: resumedArrivalS(world.seed, found, at) }
+				: {}),
+		},
 	};
 	const { key, arrivalAtS, completedAtS } = row.binding;
 	const repair: TransitionEvent = {

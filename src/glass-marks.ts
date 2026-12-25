@@ -202,7 +202,10 @@ const labelBeside = (
 ): GlassLabel => ({ text, x: at.x + radiusPx + 6, y: at.y + 4 });
 
 const carriesName = (kind: BodyKind) =>
-	kind === "station" || kind === "ship" || kind === "relay";
+	kind === "station" ||
+	kind === "ship" ||
+	kind === "relay" ||
+	kind === "beacon";
 
 function selectedMark(
 	{ body, km, onTarget, condition, divertCue }: SelectedTarget,

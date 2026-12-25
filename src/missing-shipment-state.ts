@@ -2,6 +2,7 @@ import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
 import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
 import { STORED_CAUSES, type StoredCause } from "./incident-cause";
+import { resumedArrivalS } from "./incident-resume";
 import {
 	adriftEndS,
 	INCIDENT_INTERVENTION_S,
@@ -18,6 +19,7 @@ import {
 import { buildHaulerPlans } from "./inter-system-traffic";
 import {
 	lossPoint,
+	routeLossPoint,
 	MISSING_SHIPMENT_ROUND_TRIPS,
 	type MissingShipment,
 	missingShipmentCargo,
@@ -51,6 +53,7 @@ export interface IncidentTimeline {
 	outcome?: "lost" | "recovered" | "towed";
 	expiredAtS?: number;
 	aidAtS?: number;
+	arrivesAtS?: number;
 }
 
 type LossAttacker = "unidentified" | "none recorded";
@@ -176,6 +179,7 @@ const BINDING_FIELDS = [
 	"good",
 	"tonnes",
 	"lossAtS",
+	"enRoute",
 ];
 
 function checkFlownBinding(
@@ -229,8 +233,12 @@ function checkFlownBinding(
 		tonnes !== b.tonnes
 	)
 		return fail();
-	const loss = lossPoint(record, actor, leg, boundAtS);
-	if (!loss || loss.lossAtS !== b.lossAtS) return fail();
+	if (b.enRoute !== undefined && b.enRoute !== true) return fail();
+	const loss = b.enRoute
+		? routeLossPoint(record, actor, leg)
+		: lossPoint(record, actor, leg, boundAtS);
+	if (!loss || loss.lossAtS !== b.lossAtS || b.lossAtS <= boundAtS)
+		return fail();
 	return loss;
 }
 
@@ -301,11 +309,17 @@ function parseTimeline(
 }
 
 function parseAdrift(
+	seed: number,
 	r: Record<string, any>,
 	lossAtS: number,
 	now: number,
 ): void {
-	const t = object(r.timeline, ["intervention", "outcome", "aidAtS"]);
+	const t = object(r.timeline, [
+		"intervention",
+		"outcome",
+		"aidAtS",
+		"arrivesAtS",
+	]);
 	if (
 		r.claim !== undefined ||
 		Object.values(r.items).some((i: any) => i.state !== "wreck")
@@ -319,6 +333,16 @@ function parseAdrift(
 			!(r.identifiedAtS <= t.aidAtS))
 	)
 		fail();
+	const flown = t.aidAtS !== undefined && r.binding.enRoute === true;
+	if (flown !== (t.arrivesAtS !== undefined)) fail();
+	if (flown)
+		validateOnce(
+			JSON.stringify([seed, r.binding, r.loss, t.aidAtS, t.arrivesAtS]),
+			() => {
+				const row = r as MissingShipmentRow;
+				if (resumedArrivalS(seed, row, t.aidAtS) !== t.arrivesAtS) fail();
+			},
+		);
 	const outcomes =
 		t.aidAtS === undefined ? ["none", "towed"] : ["aid", "recovered"];
 	if (t.outcome === undefined) {
@@ -447,7 +471,7 @@ export function parseMissingShipment(
 			return fail();
 	}
 	if (r.cause === "failure") {
-		parseAdrift(r, b.lossAtS, now);
+		parseAdrift(seed, r, b.lossAtS, now);
 		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
 		return structuredClone(r) as MissingShipmentRow;
 	}

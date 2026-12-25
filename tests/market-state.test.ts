@@ -337,6 +337,7 @@ describe("§5.1 the market is independent of draw order elsewhere", () => {
 			STATION_WALTZ: 51,
 			SHIPMENT_CLUE: 52,
 			SHIPMENT_CAUSE: 53,
+			SHIPMENT_PLACE: 54,
 		});
 		// And a *new* tag is safe only when it is larger than every existing one,
 		// which is the operation this table was designed for.

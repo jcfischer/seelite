@@ -1,5 +1,7 @@
 import { compareCarrierKeys, systemIndexOfKey } from "./carrier-key";
+import { carrierInstanceSeed } from "./carrier-standing";
 import type { ManifestLine } from "./carrier-manifest";
+import { DOMAIN } from "./domains";
 import {
 	type FreighterLeg,
 	flyFreighter,
@@ -7,9 +9,11 @@ import {
 } from "./freighter-voyages";
 import type { SystemRecord } from "./galaxy";
 import { COMMODITIES } from "./market";
+import { mix, seededRand } from "./rng";
 import { makeSystem } from "./sim";
 import {
 	CANONICAL_ROUTE_DT_S,
+	type TrafficCruiseCache,
 	type SystemTrafficProjection,
 	projectSystemTrafficAuthority,
 } from "./station-route";
@@ -20,13 +24,19 @@ import {
 import { length, sub, type Vec3 } from "./vec3";
 
 export const MISSING_SHIPMENT_ROUND_TRIPS = 8;
+/** How far from every station a freighter is lost, at least. https://github.com/jcfischer/seelite/issues/1661 */
+export const LOSS_CLEARANCE_KM = 100_000;
+const LOSS_SAMPLE_S = 1;
 
+/** `enRoute` marks a loss on the cruise. A loss without it lies on the final
+ *  approach, the rule of older saves. */
 export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	galaxy: number;
 	good: string;
 	tonnes: number;
 	lossAtS: number;
 	lossPos: Vec3;
+	enRoute?: true;
 }
 
 export function poseMatchesBinding(
@@ -37,7 +47,7 @@ export function poseMatchesBinding(
 		pose.visitAwayOrdinal === binding.voyage &&
 		pose.visitDepartureAtS === binding.scheduledDepartureAtS &&
 		pose.destinationStationId === binding.to &&
-		pose.phase === "local-approach"
+		pose.phase === (binding.enRoute ? "cruise" : "local-approach")
 	);
 }
 
@@ -55,11 +65,13 @@ export function replayMissingShipment(
 	actor: TrafficActor,
 	leg: Pick<FreighterLeg, "scheduledDepartureAtS" | "voyage" | "homeBerthId">,
 	atS: number,
+	cruiseCache?: TrafficCruiseCache,
 ) {
 	return projectSystemTrafficAuthority({
 		record,
 		actor,
 		gameTime: atS,
+		cruiseCache,
 		activeVisit: {
 			departureAtS: leg.scheduledDepartureAtS,
 			launchReadyAtS: leg.scheduledDepartureAtS,
@@ -81,6 +93,7 @@ export function clearOfBodies(
 	);
 }
 
+/** The loss of a save from before losses lay on the route: the first tick of the final approach. */
 export function lossPoint(
 	record: SystemRecord,
 	actor: TrafficActor,
@@ -112,6 +125,47 @@ export function lossPoint(
 	if (pose.visitAwayOrdinal !== leg.voyage) return null;
 	if (!clearOfBodies(pose.pos, makeSystem(record, lossAtS).bodies)) return null;
 	return { lossAtS, lossPos: pose.pos };
+}
+
+/** Whether a freighter may be lost at `pos`: away from every station and outside every body. */
+export const clearForLoss = (
+	pos: Vec3,
+	bodies: Parameters<typeof clearOfBodies>[1],
+) =>
+	clearOfBodies(pos, bodies) &&
+	bodies.every(
+		(body) =>
+			body.kind !== "station" ||
+			length(sub(pos, body.pos)) >= LOSS_CLEARANCE_KM,
+	);
+
+/** Where this voyage is lost: one draw over the seconds of its cruise that are
+ *  clear, or null when none is. It never depends on when it is asked for. */
+export function routeLossPoint(
+	record: SystemRecord,
+	actor: TrafficActor,
+	leg: FreighterLeg,
+) {
+	const cache: TrafficCruiseCache = new Map();
+	const clear: number[] = [];
+	for (let at = leg.departureAtS; at < leg.arrivalAtS; at += LOSS_SAMPLE_S) {
+		const { phase, pos } = replayMissingShipment(record, actor, leg, at, cache);
+		if (phase === "cruise" && clearForLoss(pos, makeSystem(record, at).bodies))
+			clear.push(at);
+	}
+	if (!clear.length) return null;
+	const ship = carrierInstanceSeed(
+		leg.systemSeed,
+		leg.key,
+		leg.instance,
+		DOMAIN.SHIPMENT_PLACE,
+	);
+	const draw = seededRand(mix(ship, leg.voyage))();
+	const lossAtS = clear[Math.floor(draw * clear.length)];
+	return {
+		lossAtS,
+		lossPos: replayMissingShipment(record, actor, leg, lossAtS).pos,
+	};
 }
 
 /** Select an existing lawful tradable tonne line without altering the manifest. */
@@ -157,7 +211,11 @@ export function selectMissingShipment(
 		input.galaxy < 0
 	)
 		return null;
-	const candidates: MissingShipment[] = [];
+	const candidates: {
+		actor: TrafficActor;
+		leg: FreighterLeg;
+		line: ManifestLine;
+	}[] = [];
 	for (const { actor, instance } of input.roster) {
 		if (
 			actor.vocation !== "local" ||
@@ -176,24 +234,29 @@ export function selectMissingShipment(
 			if (leg.destinationType !== "refinery") continue;
 			const line = missingShipmentCargo(leg.manifest);
 			if (!line) continue;
-			const loss = lossPoint(input.record, actor, leg, input.searchStartAtS);
-			if (!loss) continue;
-			const { manifest: _manifest, ...identity } = leg;
-			candidates.push({
-				...identity,
-				galaxy: input.galaxy,
-				good: line.good,
-				tonnes: line.tonnes,
-				...loss,
-			});
+			candidates.push({ actor, leg, line });
 		}
 	}
-	const machinery = input.later
-		? []
-		: candidates.filter((c) => c.good === "Machinery");
-	const eligible = machinery.length ? machinery : candidates;
-	eligible.sort(
-		(a, b) => a.arrivalAtS - b.arrivalAtS || compareCarrierKeys(a.key, b.key),
+	const wanted = ({ line }: (typeof candidates)[number]) =>
+		Number(!input.later && line.good === "Machinery");
+	candidates.sort(
+		(a, b) =>
+			wanted(b) - wanted(a) ||
+			a.leg.arrivalAtS - b.leg.arrivalAtS ||
+			compareCarrierKeys(a.leg.key, b.leg.key),
 	);
-	return eligible[0] ?? null;
+	for (const { actor, leg, line } of candidates) {
+		const loss = routeLossPoint(input.record, actor, leg);
+		if (!loss || loss.lossAtS <= input.searchStartAtS) continue;
+		const { manifest: _manifest, ...identity } = leg;
+		return {
+			...identity,
+			galaxy: input.galaxy,
+			good: line.good,
+			tonnes: line.tonnes,
+			...loss,
+			enRoute: true,
+		};
+	}
+	return null;
 }
