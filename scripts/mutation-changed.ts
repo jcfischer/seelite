@@ -218,6 +218,10 @@ export function testsFor(
 	const nearest = found.filter(({ depth }) => depth === found[0]?.depth);
 	const supplements: Record<string, string[]> = {
 		"src/hold.ts": ["tests/missing-shipment-pickup.test.ts"],
+		"src/incident-aid.ts": [
+			"tests/incident-causes.test.ts",
+			"tests/incident-radio.test.ts",
+		],
 		"src/missing-shipment-handoff.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-hold.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-state.ts": [
@@ -241,6 +245,7 @@ export function testsFor(
 		"src/module-stock.ts": ["tests/rescue-berth.test.ts"],
 		"src/save-envelope.ts": ["tests/rescue-berth.test.ts"],
 		"src/holdings.ts": [
+			"tests/incident-causes.test.ts",
 			"tests/rescue-berth.test.ts",
 			"tests/missing-shipment-handoff.test.ts",
 			"tests/missing-shipment-pickup.test.ts",
