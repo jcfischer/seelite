@@ -53,6 +53,8 @@ function lamp(color: number) {
 	return new MeshBasicMaterial({ color: new Color(color).multiplyScalar(5) });
 }
 
+export const TOW_CYCLE = { period: 102, departS: 6, arriveS: 95 } as const;
+
 function rack(parent: Group, hull: Group) {
 	const cargo = new Group();
 	cargo.name = "Container rack";
@@ -90,20 +92,25 @@ function rack(parent: Group, hull: Group) {
 	}
 	batch(cargo, paint(0xb6b4a6), rails);
 	return (time: number) => {
-		const t = time % 102;
-		const f = smooth(t, 0, 2.75) - smooth(t, 96, 102);
+		const t = time % TOW_CYCLE.period;
+		const f =
+			smooth(t, 0, 2.75) - smooth(t, TOW_CYCLE.arriveS + 1, TOW_CYCLE.period);
 		const noseM = hull.userData.authored ? 28.26 : 28.7;
 		cargo.position.x = noseM - 112.76 + 28.08 - 10 * (1 - f);
 		lock.color
 			.setHex(0x37ffc4)
-			.multiplyScalar(6 * smooth(t, 2.7, 3.6) * (1 - smooth(t, 95, 96)));
+			.multiplyScalar(
+				6 *
+					smooth(t, 2.7, 3.6) *
+					(1 - smooth(t, TOW_CYCLE.arriveS, TOW_CYCLE.arriveS + 1)),
+			);
 		marks.forEach((m, i) =>
 			m.color
 				.setHex(0xffa322)
 				.multiplyScalar(
 					5 *
 						smooth(t, 3.6 + i * 0.33, 3.95 + i * 0.33) *
-						(1 - smooth(t, 95, 96)),
+						(1 - smooth(t, TOW_CYCLE.arriveS, TOW_CYCLE.arriveS + 1)),
 				),
 		);
 	};
@@ -113,6 +120,20 @@ function service(parent: Group) {
 	const steel = paint(0x405461),
 		white = paint(0xd6d1b9),
 		yellow = paint(0xd68629);
+	const cyan = lamp(0x29eaff);
+	const materials = { steel, white, yellow, cyan };
+	buildGantry(parent, materials);
+	return buildWeldBay(parent, materials);
+}
+
+type WorkshopMaterials = {
+	steel: Material;
+	white: Material;
+	yellow: Material;
+	cyan: Material;
+};
+
+function buildGantry(parent: Group, { steel, yellow }: WorkshopMaterials) {
 	const beams: [Triple, Triple][] = [];
 	const stripes: [Triple, Triple][] = [];
 	for (const s of [-1, 1]) {
@@ -140,6 +161,70 @@ function service(parent: Group) {
 	}
 	batch(parent, steel, beams);
 	batch(parent, yellow, stripes);
+}
+
+function buildDrone(
+	shop: Group,
+	{ steel, white, yellow, cyan }: WorkshopMaterials,
+	name: string,
+	span: number,
+) {
+	const g = new Group();
+	g.name = name;
+	shop.add(g);
+	const unit = new Group();
+	g.add(unit);
+	unit.scale.setScalar(span);
+	const dark = paint(0x182634);
+	block(unit, steel, [0.56, 0.42, 0.22], [0, 0, 0]);
+	block(unit, white, [0.59, 0.41, 0.11], [0, 0, 0.12]);
+	block(
+		unit,
+		name === "Mite 03" ? paint(0x207575) : yellow,
+		[0.17, 0.415, 0.115],
+		[0, 0, 0.12],
+	);
+	block(unit, dark, [0.32, 0.09, 0.075], [0, -0.215, 0.045]);
+	block(unit, cyan, [0.08, 0.026, 0.04], [0, -0.26, 0.045]);
+	const pods: BufferGeometry[] = [],
+		lights: BufferGeometry[] = [],
+		sleeves: BufferGeometry[] = [];
+	const braces: [Triple, Triple][] = [];
+	for (const side of [-1, 1])
+		for (const end of [-1, 1]) {
+			const x = 0.39 * side,
+				y = 0.22 * end;
+			braces.push([
+				[0.2, 0.09, 0.08],
+				[side * 0.29, end * 0.17, 0],
+			]);
+			pods.push(
+				new CylinderGeometry(0.1, 0.11, 0.24, 12)
+					.rotateX(Math.PI / 2)
+					.translate(x, y, 0),
+			);
+			sleeves.push(
+				new CylinderGeometry(0.11, 0.11, 0.07, 12)
+					.rotateX(Math.PI / 2)
+					.translate(x, y, 0.061),
+			);
+			lights.push(
+				new CylinderGeometry(0.052, 0.052, 0.012, 12)
+					.rotateX(Math.PI / 2)
+					.translate(x, y, 0.122),
+			);
+		}
+	batch(unit, steel, braces);
+	unit.add(
+		new Mesh(mergeGeometries(pods), dark),
+		new Mesh(mergeGeometries(sleeves), white),
+		new Mesh(mergeGeometries(lights), cyan),
+	);
+	return g;
+}
+
+function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
+	const { steel, white, yellow, cyan } = materials;
 	const shop = new Group();
 	shop.name = "Plating";
 	parent.add(shop);
@@ -147,62 +232,7 @@ function service(parent: Group) {
 	for (const side of [-1, 1])
 		block(parent, steel, [40, 2, 2], [37 + side * 19, 0, 106]);
 	block(shop, steel, [37, 12, 2], [0, 0, -1]);
-	const cyan = lamp(0x29eaff);
-	function drone(name: string, span: number) {
-		const g = new Group();
-		g.name = name;
-		shop.add(g);
-		const unit = new Group();
-		g.add(unit);
-		unit.scale.setScalar(span);
-		const dark = paint(0x182634);
-		block(unit, steel, [0.56, 0.42, 0.22], [0, 0, 0]);
-		block(unit, white, [0.59, 0.41, 0.11], [0, 0, 0.12]);
-		block(
-			unit,
-			name === "Mite 03" ? paint(0x207575) : yellow,
-			[0.17, 0.415, 0.115],
-			[0, 0, 0.12],
-		);
-		block(unit, dark, [0.32, 0.09, 0.075], [0, -0.215, 0.045]);
-		block(unit, cyan, [0.08, 0.026, 0.04], [0, -0.26, 0.045]);
-		const pods: BufferGeometry[] = [],
-			lights: BufferGeometry[] = [],
-			sleeves: BufferGeometry[] = [];
-		const braces: [Triple, Triple][] = [];
-		for (const side of [-1, 1])
-			for (const end of [-1, 1]) {
-				const x = 0.39 * side,
-					y = 0.22 * end;
-				braces.push([
-					[0.2, 0.09, 0.08],
-					[side * 0.29, end * 0.17, 0],
-				]);
-				pods.push(
-					new CylinderGeometry(0.1, 0.11, 0.24, 12)
-						.rotateX(Math.PI / 2)
-						.translate(x, y, 0),
-				);
-				sleeves.push(
-					new CylinderGeometry(0.11, 0.11, 0.07, 12)
-						.rotateX(Math.PI / 2)
-						.translate(x, y, 0.061),
-				);
-				lights.push(
-					new CylinderGeometry(0.052, 0.052, 0.012, 12)
-						.rotateX(Math.PI / 2)
-						.translate(x, y, 0.122),
-				);
-			}
-		batch(unit, steel, braces);
-		unit.add(
-			new Mesh(mergeGeometries(pods), dark),
-			new Mesh(mergeGeometries(sleeves), white),
-			new Mesh(mergeGeometries(lights), cyan),
-		);
-		return g;
-	}
-	const mite = drone("Mite 03", 3.36);
+	const mite = buildDrone(shop, materials, "Mite 03", 3.36);
 	const fanGeometry = new BufferGeometry();
 	fanGeometry.setAttribute(
 		"position",
@@ -220,7 +250,7 @@ function service(parent: Group) {
 	);
 	mite.add(fan);
 	const line = block(mite, cyan, [2.52, 0.055, 0.04], [0, 0, -2.3]);
-	const builder = drone("Builder 12", 6.72);
+	const builder = buildDrone(shop, materials, "Builder 12", 6.72);
 	builder.position.set(0, 0, 3.3);
 	const plate = block(shop, white, [4.3, 2.61, 0.18], [0, 0, 0]);
 	const heat = lamp(0xff7023);

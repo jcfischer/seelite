@@ -1,7 +1,7 @@
 import { Group, MathUtils, Vector3 } from "three";
 import type { ShipQuality } from "./ship-detail";
 import type { StationType } from "./station";
-import { activityModel } from "./station-crews";
+import { activityModel, TOW_CYCLE } from "./station-crews";
 import type { Vec3 } from "./vec3";
 
 interface Approach {
@@ -80,69 +80,75 @@ export function projectActivity(a: Approach): Movement[] {
 		const angle = turn * (clock / period + start),
 			s = Math.sin(angle),
 			c = Math.cos(angle),
-			r = edge + offset;
+			r = edge + offset,
+			gantryClearance = type === "shipyard" ? 0.42 : 0;
 		place(
 			kind,
-			vec(r * c, r * s, 0.21 + lift * s),
-			vec(-r * s, r * c, lift * c).multiplyScalar(Math.sign(period)),
+			vec(r * c, r * s, 0.21 + lift * s + gantryClearance * c),
+			vec(-r * s, r * c, lift * c - gantryClearance * s).multiplyScalar(
+				Math.sign(period),
+			),
 		);
+	}
+	function escortConvoy() {
+		const t = (turn * clock) / 181;
+		for (const side of [0, -1, 1]) {
+			const r = edge + 0.22 + side * 0.12;
+			place(
+				side === 0 ? "freighter" : "interceptor",
+				vec(r * Math.cos(t), r * Math.sin(t), 0.26 - 0.08 * Math.abs(side)),
+				vec(-Math.sin(t), Math.cos(t), 0),
+			);
+		}
+	}
+	function tradeLanes() {
+		const surface = a.parent && clock % 600 >= 300;
+		const axis = vec(1, 0, 0);
+		if (surface && a.parent) axis.copy(a.parent).normalize();
+		else place("carrier", vec(edge + 0.68, 0, 0.12), vec(0, 1, 0));
+		const outward = vec(axis.x, axis.y, 0);
+		if (outward.lengthSq() < 1e-8) outward.set(1, 0, 0);
+		outward.normalize();
+		const lateral = vec(-outward.y, outward.x, 0);
+		const count = a.shortage ? 2 : 6;
+		for (let i = 0; i < count; i++) {
+			const side = i % 2 === 0 ? 1 : -1;
+			const t = turn * (clock / (57 + 3 * i) + i * 0.367);
+			const span = surface ? 1.9 : 0.36;
+			const track = axis.clone();
+			const pos = outward.clone().multiplyScalar(edge + 0.056);
+			pos.z = 0.12;
+			pos.addScaledVector(lateral, side * (0.053 + 0.056 * Math.floor(i / 2)));
+			pos.addScaledVector(track, span * (1 - Math.cos(t)) * 0.5);
+			const bend = lateral.clone().multiplyScalar(0.007);
+			pos.addScaledVector(bend, Math.sin(t));
+			place(
+				i % 3 === 0 ? "utility" : "orbital",
+				pos,
+				track
+					.multiplyScalar(span * 0.5 * Math.sin(t))
+					.addScaledVector(bend, Math.cos(t)),
+			);
+		}
+		if (!a.shortage) {
+			circuit("utility", 0.13, 151, 0.51, 0.63);
+			circuit("orbital", 0.22, -139, 0.21, 0.28);
+		}
 	}
 	const available = () => fleet.filter((p) => p.clear);
 	if (type === "outpost") circuit("utility", 0.065, 113, 0, 0.18);
 	if (type === "trade") {
 		if (a.threat) {
-			const t = (turn * clock) / 181;
-			for (const side of [0, -1, 1]) {
-				const r = edge + 0.22 + side * 0.12;
-				place(
-					side === 0 ? "freighter" : "interceptor",
-					vec(r * Math.cos(t), r * Math.sin(t), 0.26 - 0.08 * Math.abs(side)),
-					vec(-Math.sin(t), Math.cos(t), 0),
-				);
-			}
+			escortConvoy();
 			if (fleet.some((p) => !p.clear)) return [];
 		} else {
-			const surface = a.parent && clock % 600 >= 300;
-			const axis = vec(1, 0, 0);
-			if (surface && a.parent) axis.copy(a.parent).normalize();
-			else place("carrier", vec(edge + 0.68, 0, 0.12), vec(0, 1, 0));
-			const outward = vec(axis.x, axis.y, 0);
-			if (outward.lengthSq() < 1e-8) outward.set(1, 0, 0);
-			outward.normalize();
-			const lateral = vec(-outward.y, outward.x, 0);
-			const count = a.shortage ? 2 : 6;
-			for (let i = 0; i < count; i++) {
-				const side = i % 2 === 0 ? 1 : -1;
-				const t = turn * (clock / (57 + 3 * i) + i * 0.367);
-				const span = surface ? 1.9 : 0.36;
-				const track = axis.clone();
-				const pos = outward.clone().multiplyScalar(edge + 0.056);
-				pos.z = 0.12;
-				pos.addScaledVector(
-					lateral,
-					side * (0.053 + 0.056 * Math.floor(i / 2)),
-				);
-				pos.addScaledVector(track, span * (1 - Math.cos(t)) * 0.5);
-				const bend = lateral.clone().multiplyScalar(0.007);
-				pos.addScaledVector(bend, Math.sin(t));
-				place(
-					i % 3 === 0 ? "utility" : "orbital",
-					pos,
-					track
-						.multiplyScalar(span * 0.5 * Math.sin(t))
-						.addScaledVector(bend, Math.cos(t)),
-				);
-			}
-			if (!a.shortage) {
-				circuit("utility", 0.13, 151, 0.51, 0.63);
-				circuit("orbital", 0.22, -139, 0.21, 0.28);
-			}
+			tradeLanes();
 		}
 	}
 	if (type === "shipyard") {
 		place("yard", vec(edge + 0.34, 0, 0.05), vec(1, 0, 0));
 		circuit("tug", 0.075, 206, 0.35, 0.09);
-		circuit("tug", 0.16, -236, 0.7, 0.18);
+		circuit("tug", 0.17, -236, 0.7, 0.18);
 		circuit("orbital", 0.26, 128, 0.48, 0.43);
 		if (!a.shortage) circuit("utility", 0.36, 175, 0.17, 0.27);
 	}
@@ -157,7 +163,13 @@ export function projectActivity(a: Approach): Movement[] {
 				),
 				vec(0, -1, -0.6),
 			);
-		const t = turn * MathUtils.smoothstep(clock % 102, 6, 95);
+		const t =
+			turn *
+			MathUtils.smoothstep(
+				clock % TOW_CYCLE.period,
+				TOW_CYCLE.departS,
+				TOW_CYCLE.arriveS,
+			);
 		place(
 			"tow",
 			vec(edge + 0.2, 0.34 * Math.sin(t), 0.16 + 0.17 * Math.cos(t)),

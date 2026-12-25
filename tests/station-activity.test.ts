@@ -264,3 +264,24 @@ test("the rotating form budget and every moving tool fit their projected clearan
 		expect(Math.sqrt(maxSquared), kind).toBeLessThan(reach);
 	}
 });
+
+test("shipyard service craft stay in view for complete circuits in clear space", () => {
+	for (const silhouetteKm of [0.26, 0.43, 0.8]) {
+		for (let time = 0; time <= 236; time += 0.25) {
+			const moves = projectActivity({
+				...approach,
+				seed: 0,
+				type: "shipyard",
+				silhouetteKm,
+				time,
+			});
+			expect(moves.map((m) => m.kind)).toEqual([
+				"yard",
+				"tug",
+				"tug",
+				"orbital",
+				"utility",
+			]);
+		}
+	}
+});
