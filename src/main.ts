@@ -77,7 +77,7 @@ import {
 	minerFaceRows,
 } from "./miner-faces";
 import { impactRadiusPx, mountBeamStrokes } from "./mining-beam";
-import { oreCapacityLabel } from "./mining-capacity";
+import { hasOreBay, oreCapacityLabel } from "./mining-capacity";
 import { MissileCombat, missileVisible } from "./missile-combat";
 import {
 	fittedEcm,
@@ -143,7 +143,8 @@ import {
 	npcFittingDrop,
 	npcLoadout,
 } from "./npc-loadout";
-import { GRADE_NAME, oreTonnes } from "./ore-goods";
+import { oreTonnes } from "./ore-goods";
+import { isIceDeposit, WATER } from "./water";
 import { outfittingScreen } from "./outfitting";
 import { selectRaiderFit } from "./raider-strength-match";
 import { dropFittingCanister } from "./raider-wreck";
@@ -188,6 +189,7 @@ import {
 	stepSurveyHold,
 	surveyCompleted,
 	surveyFigures,
+	surveyLine,
 	surveyReading,
 } from "./rock-survey";
 import {
@@ -1586,6 +1588,12 @@ const FRAGMENT_CSS: Readonly<Record<OreFamily, string>> = {
 	gold: "rgba(255, 214, 80, .95)",
 	platinum: "rgba(240, 240, 250, .95)",
 	gem: "rgba(240, 110, 220, .95)",
+};
+const fragmentCss = (ore: Fragment["ore"]): string => {
+	if (ore === null) return "rgba(150, 150, 150, .6)";
+	return ore === "water"
+		? "rgba(110, 220, 255, .95)"
+		: FRAGMENT_CSS[ore.family];
 };
 
 /**
@@ -9178,13 +9186,18 @@ class Game {
 		null;
 
 	private minedHold(): { usedT: number; capacityT: number } {
-		return (
-			commanderOreBay(this.commander) ??
-			commanderHold(
-				this.commander,
-				custodyTonnesAboard(this.requests, this.commerceWorld),
-			)
+		return commanderOreBay(this.commander) ?? this.generalHold();
+	}
+
+	private generalHold(): { usedT: number; capacityT: number } {
+		return commanderHold(
+			this.commander,
+			custodyTonnesAboard(this.requests, this.commerceWorld),
 		);
+	}
+
+	private get waterT(): number {
+		return this.commander.cargo[WATER] ?? 0;
 	}
 
 	private get minedT(): number {
@@ -9249,6 +9262,9 @@ class Game {
 			site: this.rockSite(),
 			fired: this.gunFiredNow ? this.miningRays() : [],
 			hold: this.minedHold(),
+			waterHold: hasOreBay(this.commander.hull)
+				? this.generalHold()
+				: undefined,
 			gear: this.flownCapacity(),
 			energyE: this.condition.energy,
 		});
@@ -9600,9 +9616,7 @@ class Game {
 			const at = place(normalizeOr(to, { x: 0, y: 0, z: -1 }));
 			if (!at?.on) continue;
 			const r = f.ore ? 4 : 2;
-			ctx.fillStyle = f.ore
-				? FRAGMENT_CSS[f.ore.family]
-				: "rgba(150, 150, 150, .6)";
+			ctx.fillStyle = fragmentCss(f.ore);
 			ctx.beginPath();
 			ctx.moveTo(at.x, at.y - r);
 			ctx.lineTo(at.x + r, at.y);
@@ -9621,7 +9635,7 @@ class Game {
 			);
 			if (at?.on) {
 				const closing = length(sub(nearest.f.vel, ship.vel));
-				ctx.strokeStyle = FRAGMENT_CSS[nearest.f.ore?.family ?? "silicate"];
+				ctx.strokeStyle = fragmentCss(nearest.f.ore);
 				ctx.lineWidth = 1.5;
 				ctx.strokeRect(at.x - 8, at.y - 8, 16, 16);
 				ctx.fillStyle = ctx.strokeStyle;
@@ -9710,8 +9724,7 @@ class Game {
 			SURVEY_LIFETIME_H,
 		);
 		if (reading) {
-			const deep = reading.deepDir ? ` · DEEP ${reading.deepLeftT} T` : "";
-			return `${reading.family.toUpperCase()} ${GRADE_NAME[reading.grade]} · ${reading.surfaceLeftT} T${deep}`;
+			return surveyLine(reading, isIceDeposit(ref.plan.kind, reading.family));
 		}
 		const figures = this.surveyFiguresFitted();
 		if (this.surveyHold.key === id && figures && this.surveyHold.chargeS > 0)
@@ -10538,6 +10551,7 @@ class Game {
 		return {
 			surveyDesignation: survey.designation || null,
 			minedT: this.minedT,
+			waterT: this.waterT,
 			holdLabel: oreCapacityLabel(this.flownHull),
 			holdUsedT: hold.usedT,
 			holdCapacityT: hold.capacityT,
@@ -18955,7 +18969,9 @@ class Game {
 		if (this.courierDeckActive)
 			this.mfd!.status(
 				this.cockpit.text.readings,
-				this.minedT > 0 || this.miningRig.fragments.some((f) => f.ore),
+				this.minedT > 0 ||
+					this.waterT > 0 ||
+					this.miningRig.fragments.some((f) => f.ore),
 			);
 		else this.cockpit.text.flush();
 		this.frames++;
@@ -22537,7 +22553,12 @@ class Game {
 	private oreLine() {
 		const hold = this.minedHold();
 		const ore = this.miningRig.fragments.filter((f) => f.ore).length;
-		return `ORE ${this.minedT} T ABOARD · ${ore} FRAGMENTS · ${oreCapacityLabel(this.flownHull)} ${Math.round(hold.usedT)}/${hold.capacityT} T`;
+		const line = `ORE ${this.minedT} T ABOARD · ${ore} FRAGMENTS · ${oreCapacityLabel(this.flownHull)} ${Math.round(hold.usedT)}/${hold.capacityT} T`;
+		if (this.waterT === 0) return line;
+		const water = `${line} · WATER ${this.waterT} T`;
+		if (!hasOreBay(this.commander.hull)) return water;
+		const general = this.generalHold();
+		return `${water} · HOLD ${Math.round(general.usedT)}/${general.capacityT} T`;
 	}
 
 	private presentCockpitReadouts(

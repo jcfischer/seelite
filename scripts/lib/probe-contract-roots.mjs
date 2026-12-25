@@ -57,6 +57,14 @@ const OWNERS = Object.freeze({
 		"src/hold.ts",
 		"src/hold-view.ts",
 	],
+	"probe-ring-water.mjs": [
+		"scripts/probe-ring-water.mjs",
+		"src/water.ts",
+		"src/mining-rig.ts",
+		"src/rock-survey.ts",
+		"src/station-commerce.ts",
+		"src/commodity-pools.ts",
+	],
 	"probe-accounting.mjs": [
 		"scripts/probe-accounting.mjs",
 		"scripts/lib/accounting-save-cases.ts",

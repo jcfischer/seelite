@@ -386,9 +386,10 @@ describe("production contract ownership", () => {
 				"probe-mining-mounts.mjs",
 				"probe-mining-release.mjs",
 				"probe-mining-survey.mjs",
+				"probe-ring-water.mjs",
 			])
 				expect(selected).toContain(probe);
-			expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
+			expect(selected).toHaveLength(SMOKE_PROBES.length + 8);
 		}
 	});
 	test("the station Board, moved out of Game, selects exactly the probes that read an offer off it and smoke (node #1620)", () => {

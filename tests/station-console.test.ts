@@ -127,8 +127,8 @@ test("obligation 3: the builder calls marketRow only where listsCommodity is tru
 test("obligation 3: a non-fence station is the case that separates the builds", () => {
 	const tradeListed = CARGO_COMMODITIES.filter((c) => listsCommodity(c, TRADE));
 	const fenceListed = CARGO_COMMODITIES.filter((c) => listsCommodity(c, FENCE));
-	expect(tradeListed.length).toBe(29);
-	expect(fenceListed.length).toBe(32);
+	expect(tradeListed.length).toBe(30);
+	expect(fenceListed.length).toBe(33);
 	expect(tradeListed.length).toBeLessThan(fenceListed.length);
 });
 
