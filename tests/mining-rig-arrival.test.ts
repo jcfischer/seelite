@@ -463,23 +463,6 @@ function assertRigCleanInArrivedSystem(
 	expect(game.miningRig.holdPose(game.drillFacts())).toBeNull();
 	expect(game.miningRig.notice).toEqual({ text: "", left: 0 });
 
-	game.drill.powered = true;
-	game.drill.spin = 1;
-	const deepStep = game.miningRig.extract(
-		0.2 / DRILL.rateTPerS,
-		{ ...game.drillFacts(), hold: game.minedHold() },
-		ref,
-		true,
-	);
-	expect(deepStep.tonnes).toBe(0);
-	const surfaceStep = game.miningRig.extract(
-		0.4 / DRILL.rateTPerS,
-		{ ...game.drillFacts(), hold: game.minedHold() },
-		ref,
-		false,
-	);
-	expect(surfaceStep.tonnes).toBe(0);
-
 	state.armedKind = "lasers";
 	state.trigger = false;
 	game.gunFiredNow = false;
@@ -490,7 +473,33 @@ function assertRigCleanInArrivedSystem(
 	expect(game.commander.cargo).toEqual({});
 	expect(game.miningLog.taken).toBe(0);
 
-	faceRockMouth(game, 0.15);
+	game.world.gameTime =
+		Math.max(arrivalTime, DEPARTURE_TIME_S) +
+		rockExtraction.EXTRACTION.lifetimeS +
+		5;
+	faceRockMouth(game, 5);
+	game.stepExtraction(1 / 60);
+	expect(game.miningLog.lost).toBe(0);
+	expect(game.miningRig.notice).toEqual({ text: "", left: 0 });
+
+	const { ref: laterRef } = faceRockMouth(game, 0.15);
+	game.drill.powered = true;
+	game.drill.spin = 1;
+	const deepStep = game.miningRig.extract(
+		0.2 / DRILL.rateTPerS,
+		{ ...game.drillFacts(), hold: game.minedHold() },
+		laterRef,
+		true,
+	);
+	expect(deepStep.tonnes).toBe(0);
+	const surfaceStep = game.miningRig.extract(
+		0.4 / DRILL.rateTPerS,
+		{ ...game.drillFacts(), hold: game.minedHold() },
+		laterRef,
+		false,
+	);
+	expect(surfaceStep.tonnes).toBe(0);
+
 	game.gunFiredNow = true;
 	game.stepExtraction(0.4 / 70);
 	expect(game.miningRig.sparks).toEqual([]);
@@ -498,15 +507,6 @@ function assertRigCleanInArrivedSystem(
 
 	game.stepExtraction(0.2 / ORE_PER_S);
 	expect(game.miningRig.fragments).toEqual([]);
-
-	game.gunFiredNow = false;
-	game.world.gameTime =
-		Math.max(arrivalTime, DEPARTURE_TIME_S) +
-		rockExtraction.EXTRACTION.lifetimeS +
-		5;
-	game.stepExtraction(1 / 60);
-	expect(game.miningLog.lost).toBe(0);
-	expect(game.miningRig.notice).toEqual({ text: "", left: 0 });
 
 	faceRockMouth(game, 0.15);
 	game.gunFiredNow = true;
