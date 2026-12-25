@@ -721,6 +721,7 @@ describe("the history report", () => {
 			return dated[0].replace(`${Math.round(end)}`, "T");
 		};
 		expect(unseen("piracy")).toBe(unseen("accident"));
+		expect(incidentEndLine(caseOf("accident").row, "LAISTI")).toBeNull();
 		expect(unseen("piracy")).toBe(
 			"Closed at T s: the freighter was never found. Cause unknown.",
 		);
