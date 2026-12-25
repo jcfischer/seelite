@@ -275,12 +275,12 @@ export interface SystemRecord {
 }
 
 export interface Galaxy {
-	index: number;
+	readonly index: number;
 	/** The attempt that produced a connected layout. Asserted in the suite: a
 	 *  generator change that suddenly needs 40 attempts should show up in a diff
 	 *  rather than as a slow start-up (spec §5). */
-	attempt: number;
-	systems: SystemRecord[];
+	readonly attempt: number;
+	readonly systems: readonly Readonly<SystemRecord>[];
 }
 
 /** Distance in light years between two galaxy-space points. */
@@ -558,12 +558,14 @@ export function isConnected(
  * preview.
  */
 const LAYOUT_CACHE_LIMIT = 16;
-const layoutCache = new Map<string, { positions: Vec3[]; attempt: number }>();
+interface CachedLayout {
+	positions: Vec3[];
+	attempt: number;
+	galaxy?: Galaxy;
+}
+const layoutCache = new Map<string, CachedLayout>();
 
-export function layoutGalaxy(
-	worldSeed: number,
-	galaxy: number,
-): { positions: Vec3[]; attempt: number } {
+export function layoutGalaxy(worldSeed: number, galaxy: number): CachedLayout {
 	const key = `${worldSeed >>> 0}:${galaxy}`;
 	const cached = layoutCache.get(key);
 	if (cached) return cached;
@@ -571,11 +573,13 @@ export function layoutGalaxy(
 		const positions: Vec3[] = [];
 		for (let n = 0; n < SYSTEMS_PER_GALAXY; n++) {
 			positions.push(
-				systemPosition(systemSeedFor(worldSeed, galaxy, attempt, n)),
+				Object.freeze(
+					systemPosition(systemSeedFor(worldSeed, galaxy, attempt, n)),
+				),
 			);
 		}
 		if (isConnected(positions)) {
-			const result = { positions, attempt };
+			const result: CachedLayout = { positions, attempt };
 			if (layoutCache.size >= LAYOUT_CACHE_LIMIT) {
 				// Insertion-ordered, so the first key is the oldest.
 				const oldest = layoutCache.keys().next().value;
@@ -592,7 +596,7 @@ export function layoutGalaxy(
 	);
 }
 
-/** Drop the memoised layouts. Nothing about correctness depends on it — the
+/** Drop the memoised layouts, and the galaxies generated from them. Nothing about correctness depends on it — the
  *  cached value is the value — but a benchmark that means to time a layout has
  *  to be able to say "not from the cache". */
 export const clearLayoutCache = (): void => layoutCache.clear();
@@ -713,13 +717,27 @@ export function systemAt(
 	);
 }
 
-/** A whole galaxy: a connected layout, and a record per system. */
+/**
+ * A whole galaxy: a connected layout, and a record per system.
+ *
+ * Generated once per layout the cache holds and frozen, records included, so
+ * every caller may ask for it where it is needed and none can change it for
+ * the others.
+ */
 export function generateGalaxy(worldSeed: number, galaxy: number): Galaxy {
-	const { positions, attempt } = layoutGalaxy(worldSeed, galaxy);
-	const systems = positions.map((pos, index) =>
-		systemFromPosition(worldSeed, galaxy, attempt, index, pos),
-	);
-	return { index: galaxy, attempt, systems };
+	const layout = layoutGalaxy(worldSeed, galaxy);
+	layout.galaxy ??= Object.freeze({
+		index: galaxy,
+		attempt: layout.attempt,
+		systems: Object.freeze(
+			layout.positions.map((pos, index) =>
+				Object.freeze(
+					systemFromPosition(worldSeed, galaxy, layout.attempt, index, pos),
+				),
+			),
+		),
+	});
+	return layout.galaxy;
 }
 
 /**

@@ -23,6 +23,7 @@ import {
 	MAX_LAYOUT_ATTEMPTS,
 	SYSTEMS_PER_GALAXY,
 	distanceLy,
+	clearLayoutCache,
 	generateGalaxy,
 	isConnected,
 	layoutGalaxy,
@@ -168,7 +169,9 @@ describe("determinism (§9.1)", () => {
 	test("a second generation of the same seed agrees exactly", () => {
 		// The digest above would pass a generator that hashed a cached result. This
 		// is the half that says the function is a function.
+		clearLayoutCache();
 		const again = generateGalaxy(WORLD, 3);
+		expect(again).not.toBe(GALAXIES[3]);
 		expect(again).toEqual(GALAXIES[3]);
 	});
 
@@ -240,6 +243,15 @@ describe("connectivity (§9.3)", () => {
 		);
 		expect(Math.max(...attempts)).toBeLessThan(40);
 		expect(MAX_LAYOUT_ATTEMPTS).toBeGreaterThan(52 * 2);
+	});
+
+	test("a galaxy is generated once and nothing in it can be changed", () => {
+		const galaxy = generateGalaxy(WORLD, 2);
+		expect(generateGalaxy(WORLD, 2)).toBe(galaxy);
+		expect(generateGalaxy(WORLD, 3)).not.toBe(galaxy);
+		const system = galaxy.systems[0];
+		for (const part of [galaxy, galaxy.systems, system, system.pos])
+			expect(Object.isFrozen(part)).toBe(true);
 	});
 
 	test("a layout is rejected rather than repaired", () => {
