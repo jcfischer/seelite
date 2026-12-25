@@ -1560,7 +1560,7 @@ export function shipmentSearch(
 						actor,
 						instance,
 						notBeforeAtS: latest,
-						...(rejoinsAtS > 0 ? { departureNotBeforeAtS: rejoinsAtS } : {}),
+						departureNotBeforeAtS: rejoinsAtS,
 					},
 				];
 	});
@@ -1592,7 +1592,7 @@ export function armMissingShipment(
 		!shipment ||
 		!shipmentDue(env, record.index) ||
 		searchStartAtS > world.gameTime ||
-		(rejoinsAtS > 0 && shipment.scheduledDepartureAtS < rejoinsAtS) ||
+		shipment.scheduledDepartureAtS < rejoinsAtS ||
 		(shipment.lossAtS <= world.gameTime &&
 			(search.bindingAtS === undefined ||
 				shipment.arrivalAtS > search.bindingAtS ||

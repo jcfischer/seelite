@@ -220,7 +220,7 @@ export function selectMissingShipment(
 				(departureNotBeforeAtS ?? Number.NEGATIVE_INFINITY)
 			)
 				continue;
-			if (input.bindingAtS !== undefined && leg.arrivalAtS > input.bindingAtS)
+			if (leg.arrivalAtS > (input.bindingAtS ?? Number.POSITIVE_INFINITY))
 				continue;
 			const loss = lossPoint(
 				input.record,
@@ -230,11 +230,7 @@ export function selectMissingShipment(
 				input.bindingAtS === undefined,
 			);
 			if (!loss) continue;
-			if (
-				input.bindingAtS !== undefined &&
-				loss.lossAtS <= (notBeforeAtS ?? Number.NEGATIVE_INFINITY)
-			)
-				continue;
+			if (loss.lossAtS <= (notBeforeAtS ?? Number.NEGATIVE_INFINITY)) continue;
 			const { manifest: _manifest, ...identity } = leg;
 			candidates.push({
 				...identity,
