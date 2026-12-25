@@ -4,6 +4,8 @@ import { EMISSIVE_CEILING } from "./light-rig";
 import { metropolisPlating } from "./metropolis-plating";
 import { hullLoft, scaleUVs } from "./loft";
 import {
+	towerRadius,
+	annexOffset,
 	createGrowthPlan,
 	type GrowthModule,
 	DISTRICT_PITCH_M,
@@ -47,19 +49,8 @@ class Parts {
 		list.push(geo);
 		this.pieces.set(mat, list);
 	}
-	box(
-		mat: string,
-		...[x, y, z, w, h, d, q]: [
-			number,
-			number,
-			number,
-			number,
-			number,
-			number,
-			T.Quaternion?,
-		]
-	) {
-		this.add(box, mat, v(x, y, z), v(w, h, d), q);
+	box(mat: string, center: T.Vector3, size: T.Vector3, q?: T.Quaternion) {
+		this.add(box, mat, center, size, q);
 	}
 	bar(mat: string, a: T.Vector3, b: T.Vector3, w: number, d = w) {
 		this.add(
@@ -148,7 +139,7 @@ function tower(m: GrowthModule, mats: Materials) {
 	group.position.set(m.x, m.y, m.z);
 	group.rotation.x = m.angle;
 	const p = new Parts(mats),
-		r = m.radius * [1, 0.83, 1.08, 0.91][m.tier % 4],
+		r = towerRadius(m),
 		h = m.height;
 	drum(p, m.tier % 3 === 0 ? "skin" : "alloy", r, h - 6);
 
@@ -176,12 +167,8 @@ function tower(m: GrowthModule, mats: Materials) {
 			const panelWidth = r * (pattern % 2 === 0 ? 0.39 : 0.52);
 			p.box(
 				pattern % 3 === 0 ? "skin" : "facade",
-				Math.cos(a) * (r + 1),
-				yy,
-				Math.sin(a) * (r + 1),
-				panelWidth,
-				pattern % 2 === 0 ? 43 : 61,
-				3,
+				v(Math.cos(a) * (r + 1), yy, Math.sin(a) * (r + 1)),
+				v(panelWidth, pattern % 2 === 0 ? 43 : 61, 3),
 				facade,
 			);
 			for (const offset of pattern % 3 === 0 ? [-13, 0, 13] : [16]) {
@@ -190,26 +177,13 @@ function tower(m: GrowthModule, mats: Materials) {
 					yy + offset,
 					Math.sin(a) * (r + 3),
 				);
-				p.box(
-					"dark",
-					center.x,
-					center.y,
-					center.z,
-					panelWidth * 0.65,
-					3,
-					2,
-					facade,
-				);
+				p.box("dark", center, v(panelWidth * 0.65, 3, 2), facade);
 			}
 		}
 		p.box(
 			"bronze",
-			Math.cos(a) * (r + 2),
-			0,
-			Math.sin(a) * (r + 2),
-			2,
-			h - 18,
-			3,
+			v(Math.cos(a) * (r + 2), 0, Math.sin(a) * (r + 2)),
+			v(2, h - 18, 3),
 			new T.Quaternion().setFromAxisAngle(v(0, 1, 0), -a),
 		);
 	}
@@ -221,9 +195,9 @@ function tower(m: GrowthModule, mats: Materials) {
 		}
 	} else if (m.kind === "utilities") {
 		for (const side of [-1, 1]) {
-			p.box("dark", side * (r + 32), 0, 0, 48, 230, 75);
+			p.box("dark", v(side * (r + 32), 0, 0), v(48, 230, 75));
 			for (let k = 0; k < 12; k++)
-				p.box("bronze", side * (r + 57), -104 + k * 18, 0, 2, 5, 78);
+				p.box("bronze", v(side * (r + 57), -104 + k * 18, 0), v(2, 5, 78));
 		}
 	} else if (m.kind === "exchange") {
 		drum(p, "skin", r + 25, 35, 0, -h * 0.27);
@@ -231,10 +205,14 @@ function tower(m: GrowthModule, mats: Materials) {
 	}
 	if (m.kind === "habitat" || m.kind === "exchange") {
 		const flank = m.tier % 2 === 0 ? 1 : -1;
-		p.box("skin", flank * r * 0.64, 12, r * 0.7, r * 0.7, 130, 78);
+		p.box("skin", v(flank * r * 0.64, 12, r * 0.7), v(r * 0.7, 130, 78));
 		for (const yy of [-36, -12, 12, 36, 60])
 			for (let k = -2; k <= 2; k++)
-				p.box("light", flank * r * 0.64 + k * 12, yy, r * 0.7 + 40, 5, 4, 2);
+				p.box(
+					"light",
+					v(flank * r * 0.64 + k * 12, yy, r * 0.7 + 40),
+					v(5, 4, 2),
+				);
 	}
 	if (m.terminal) {
 		p.bar(
@@ -253,11 +231,11 @@ function tower(m: GrowthModule, mats: Materials) {
 	}
 	p.finish(group);
 
-	if (m.kind !== "utilities" && (m.tier % 2 === 0 || m.terminal)) {
+	const ax = annexOffset(m);
+	if (ax !== null) {
 		const annex = new T.Group(),
 			a = new Parts(mats);
-		const flank = m.tier % 2 === 0 ? 1 : -1;
-		const ax = flank * r * 0.6;
+
 		drum(a, "skin", 78, 25, ax, 0, 45);
 		drum(a, "dark", 80, 8, ax, -8, 45);
 		windows(a, 81, 0, 44, ax, 45);
@@ -287,9 +265,9 @@ function corridor(p: Parts, a: T.Vector3, b: T.Vector3, width = 44) {
 	p.bar("skin", a, b, width, width);
 	for (let d = 0; d <= length; d += Math.min(100, length)) {
 		const center = a.clone().addScaledVector(delta, d / length);
-		p.box("alloy", center.x, center.y, center.z, width + 9, width + 9, 10, q);
+		p.box("alloy", center, v(width + 9, width + 9, 10), q);
 		const lamp = center.clone().add(v(width / 2 + 5, 0, 0).applyQuaternion(q));
-		p.box("light", lamp.x, lamp.y, lamp.z, 2, 8, 16, q);
+		p.box("light", lamp, v(2, 8, 16), q);
 	}
 }
 
@@ -311,17 +289,17 @@ function wheel(mats: Materials, r: number) {
 			ca = Math.cos(a),
 			sa = Math.sin(a),
 			q = new T.Quaternion().setFromAxisAngle(v(0, 0, 1), a);
-		p.box("skin", ca * (r - 96), sa * (r - 96), 0, 205, 9, 390, q);
+		p.box("skin", v(ca * (r - 96), sa * (r - 96), 0), v(205, 9, 390), q);
 
 		if (i % 4 === 0)
-			p.box("skin", ca * (r - 96), sa * (r - 96), 192, 160, 62, 24, q);
+			p.box("skin", v(ca * (r - 96), sa * (r - 96), 192), v(160, 62, 24), q);
 		if (i % 8 === 0) {
-			p.box("alloy", ca * (r - 92), sa * (r - 92), 224, 115, 85, 70, q);
-			p.box("skin", ca * (r - 92), sa * (r - 92), 264, 90, 60, 12, q);
+			p.box("alloy", v(ca * (r - 92), sa * (r - 92), 224), v(115, 85, 70), q);
+			p.box("skin", v(ca * (r - 92), sa * (r - 92), 264), v(90, 60, 12), q);
 		}
 
 		if (i % 3 !== 0)
-			p.box("alloy", ca * (r + 1), sa * (r + 1), 0, 6, 70, 220, q);
+			p.box("alloy", v(ca * (r + 1), sa * (r + 1), 0), v(6, 70, 220), q);
 		const next = ((i + 1) / 96) * Math.PI * 2;
 		p.bar(
 			"bronze",
@@ -339,7 +317,12 @@ function wheel(mats: Materials, r: number) {
 		for (let k = 0; k < 6; k++) {
 			const aa = a + (k / 96 / 6) * Math.PI * 2;
 			for (const rr of [r - 45, r - 138])
-				p.box("light", Math.cos(aa) * rr, Math.sin(aa) * rr, 193, 3, 5, 1.5, q);
+				p.box(
+					"light",
+					v(Math.cos(aa) * rr, Math.sin(aa) * rr, 193),
+					v(3, 5, 1.5),
+					q,
+				);
 		}
 	}
 	for (let i = 0; i < 8; i++) {
@@ -366,12 +349,8 @@ function wheel(mats: Materials, r: number) {
 				const mid = aa.clone().lerp(bb, (k + 0.5) / 8);
 				p.box(
 					"dark",
-					mid.x,
-					mid.y,
-					39,
-					20,
-					8,
-					2,
+					mid,
+					v(20, 8, 2),
 					new T.Quaternion().setFromAxisAngle(v(0, 0, 1), a),
 				);
 			}
@@ -518,70 +497,21 @@ export function buildMetropolis(
 	barrel.position.z = -170;
 	fixed.add(barrel);
 
-	for (const side of [-1, 1])
-		for (const x of [-620, 0, 620]) {
-			const sideRadius = x * side > 0 ? 305 : 230;
-			const yy = side * (x === 0 ? 360 : 610),
-				rr = x === 0 ? 380 : sideRadius;
-			const deck = new T.Group(),
-				deckParts = new Parts(mats);
-			drum(deckParts, "skin", rr, 42, 0, yy);
-			drum(deckParts, "dark", rr + 2, 14, 0, yy - 8);
-			windows(deckParts, rr + 3, yy - 7, 180);
-			for (let k = 0; k < 24; k++) {
-				const a = (k / 24) * Math.PI * 2;
-				deckParts.box(
-					"skin",
-					Math.cos(a) * (rr - 10),
-					yy + 25,
-					Math.sin(a) * (rr - 10),
-					14,
-					13,
-					18,
-				);
-			}
-			if (x !== 0) lattice(deck, v(0, 0, 0), v(0, yy, 0), 70);
-			corridor(deckParts, v(0, 0, 0), v(0, yy, 0));
-			if (x !== 0) {
-				for (const [dx, dz, height, radius] of [
-					[-95, 25, 330, 72],
-					[65, -80, 210, 92],
-					[95, 100, 140, 58],
-				]) {
-					const center = yy + side * (height / 2 + 24);
-					drum(deckParts, "alloy", radius, height, dx, center, dz);
-					for (let h = 35; h < height; h += 35)
-						windows(deckParts, radius + 2, yy + side * (h + 24), 48, dx, dz);
-					drum(
-						deckParts,
-						"skin",
-						radius + 18,
-						18,
-						dx,
-						yy + side * (height + 24),
-						dz,
-					);
-				}
-			}
-			deckParts.finish(deck);
-			const depth = x === 0 ? -170 : -170 + (x < 0 ? 650 : -650);
-			deck.position.set(x, 0, depth);
-			if (x !== 0) lattice(fixed, v(x, 0, -170), v(x, 0, depth), 85);
-			if (x !== 0 && side === 1)
-				corridor(fixedParts, v(x, 0, -170), v(x, 0, depth));
-			fixed.add(deck);
-		}
-
+	buildDecks(fixed, fixedParts);
 	for (const x of [-1520, 1500])
 		for (const side of [-1, 1]) {
 			const y = side * 640;
 			fixedParts.bar("bronze", v(x, 0, -260), v(x, side * 1190, -260), 16);
 			for (const dx of [-105, 105]) {
-				fixedParts.box("dark", x + dx, y, -265, 166, 700, 14);
+				fixedParts.box("dark", v(x + dx, y, -265), v(166, 700, 14));
 				for (let k = 0; k < 30; k++)
-					fixedParts.box("bronze", x + dx, y - 340 + k * 23, -254, 161, 3, 3);
+					fixedParts.box(
+						"bronze",
+						v(x + dx, y - 340 + k * 23, -254),
+						v(161, 3, 3),
+					);
 				for (const dd of [-82, 82])
-					fixedParts.box("skin", x + dx + dd, y, -254, 5, 706, 8);
+					fixedParts.box("skin", v(x + dx + dd, y, -254), v(5, 706, 8));
 			}
 		}
 	fixedParts.finish(fixed);
@@ -640,8 +570,63 @@ function batchDistricts(fixed: T.Group, result: T.Group, mats: Materials) {
 	for (const source of sources) source.removeFromParent();
 	for (const [material, entries] of batches) {
 		const mesh = new T.Mesh(mergeGeometries(entries), material);
+		mesh.receiveShadow = true;
 		result.add(mesh);
 		for (const g of entries) g.dispose();
 	}
 	return panes;
+}
+
+function buildDecks(fixed: T.Group, fixedParts: Parts) {
+	const mats = fixedParts.mats;
+	for (const side of [-1, 1])
+		for (const x of [-620, 0, 620]) {
+			const sideRadius = x * side > 0 ? 305 : 230;
+			const yy = side * (x === 0 ? 360 : 610),
+				rr = x === 0 ? 380 : sideRadius;
+			const deck = new T.Group(),
+				deckParts = new Parts(mats);
+			drum(deckParts, "skin", rr, 42, 0, yy);
+			drum(deckParts, "dark", rr + 2, 14, 0, yy - 8);
+			windows(deckParts, rr + 3, yy - 7, 180);
+			for (let k = 0; k < 24; k++) {
+				const a = (k / 24) * Math.PI * 2;
+				deckParts.box(
+					"skin",
+					v(Math.cos(a) * (rr - 10), yy + 25, Math.sin(a) * (rr - 10)),
+					v(14, 13, 18),
+				);
+			}
+			if (x !== 0) lattice(deck, v(0, 0, 0), v(0, yy, 0), 70);
+			corridor(deckParts, v(0, 0, 0), v(0, yy, 0));
+			if (x !== 0) {
+				for (const [dx, dz, height, radius] of [
+					[-95, 25, 330, 72],
+					[65, -80, 210, 92],
+					[95, 100, 140, 58],
+				]) {
+					const center = yy + side * (height / 2 + 24);
+					drum(deckParts, "alloy", radius, height, dx, center, dz);
+					for (let h = 35; h < height; h += 35)
+						windows(deckParts, radius + 2, yy + side * (h + 24), 48, dx, dz);
+					drum(
+						deckParts,
+						"skin",
+						radius + 18,
+						18,
+						dx,
+						yy + side * (height + 24),
+						dz,
+					);
+				}
+			}
+			deckParts.finish(deck);
+			const depth = x === 0 ? -170 : -170 + (x < 0 ? 650 : -650);
+			deck.position.set(x, 0, depth);
+			if (x !== 0 && side === 1)
+				lattice(fixed, v(x, 0, -170), v(x, 0, depth), 85);
+			if (x !== 0 && side === 1)
+				corridor(fixedParts, v(x, 0, -170), v(x, 0, depth));
+			fixed.add(deck);
+		}
 }

@@ -28,24 +28,14 @@ const kinds: ModuleKind[] = ["habitat", "exchange", "terrace", "utilities"];
 export function createGrowthPlan(seed: number): GrowthPlan {
 	if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
 		throw Error("seed must be uint32");
+	const horizontal = new Uint32Array([31, 31, 31, 23, 31]);
+	const vertical = new Uint32Array([31, 31, 31, 31, 15]);
 	const allowed: WfcSpec["allowed"] = [
-		new Uint32Array(5),
-		new Uint32Array(5),
-		new Uint32Array(5),
-		new Uint32Array(5),
+		horizontal,
+		horizontal,
+		vertical,
+		vertical,
 	];
-	for (let d = 0; d < 4; d++)
-		for (let a = 1; a <= 4; a++)
-			for (let b = 1; b <= 4; b++) {
-				if (d < 2 && a === 3 && b === 3) continue;
-				if (d >= 2 && a === 4 && b === 4) continue;
-				allowed[d][a] |= BIT(b);
-			}
-	for (let d = 0; d < 4; d++)
-		for (let m = 0; m < 5; m++) {
-			allowed[d][m] |= BIT(0);
-			allowed[d][0] |= BIT(m);
-		}
 	const top = [1, 3, 5, 6, 5, 3, 1],
 		bottom = [1, 3, 3, 4, 3, 3, 1];
 	const spec: WfcSpec = {
@@ -59,7 +49,7 @@ export function createGrowthPlan(seed: number): GrowthPlan {
 		},
 		plants: Array.from({ length: 7 }, (_, x) => ({ i: 42 + x, m: 1 })),
 		weights: new Uint32Array([0, 4, 5, 3, 2]),
-		isMass: (m) => m !== 0,
+		isMass: Boolean,
 		orphanTo: 0,
 		fallbackFill: 1,
 	};
@@ -92,19 +82,13 @@ export function createGrowthPlan(seed: number): GrowthPlan {
 			}
 	return { version: GROWTH_VERSION, seed, modules, fallback: result.fallback };
 }
-export function modulesAt(
-	plan: GrowthPlan,
-	moduleCount: number,
-): GrowthModule[] {
-	if (
-		!Number.isInteger(moduleCount) ||
-		moduleCount < 0 ||
-		moduleCount > plan.modules.length
-	)
-		throw Error(`moduleCount must be 0..${plan.modules.length}`);
-	return plan.modules.slice(0, moduleCount);
+export function towerRadius(m: GrowthModule) {
+	return m.radius * [1, 0.83, 1.08, 0.91][m.tier % 4];
 }
-
+export function annexOffset(m: GrowthModule) {
+	if (m.kind === "utilities" || (!m.terminal && m.tier % 2 !== 0)) return null;
+	return (m.tier % 2 === 0 ? 1 : -1) * towerRadius(m) * 0.6;
+}
 function districtRadius(kind: number, col: number) {
 	if (kind === 3) return 175;
 	return 110 + (kind === 2 ? 25 : 0) + (col === 0 ? 25 : 0);

@@ -90,7 +90,13 @@ import {
 } from "./assembly-plan";
 import { ASSEMBLY_PROXIES } from "./assembly-proxies";
 import { type Vec3, cross, v3 } from "./vec3";
-import { createGrowthPlan, SPINE_OFFSET_M, wheels } from "./metropolis-plan";
+import {
+	towerRadius,
+	annexOffset,
+	createGrowthPlan,
+	SPINE_OFFSET_M,
+	wheels,
+} from "./metropolis-plan";
 
 // ---------------------------------------------------------------------------
 // Primitive types
@@ -1334,7 +1340,7 @@ function metropolisProxy(seed: number) {
 		}
 	}
 	for (const m of createGrowthPlan(seed).modules) {
-		const r = m.radius * [1, 0.83, 1.08, 0.91][m.tier % 4];
+		const r = towerRadius(m);
 		const width = r + (m.kind === "utilities" ? 58 : 30);
 		const half = m.height / 2 + 9;
 		solid(
@@ -1350,9 +1356,10 @@ function metropolisProxy(seed: number) {
 				],
 				[28, m.angle === 0 ? 60 : 4, m.angle === 0 ? 4 : 60],
 			);
-		if (m.kind !== "utilities" && (m.tier % 2 === 0 || m.terminal)) {
-			const x = m.x + (m.tier % 2 === 0 ? 1 : -1) * r * 0.6;
-			solid([x, m.y + 105, m.z + 45 * Math.cos(m.angle)], [82, 120, 82]);
+		const offset = annexOffset(m);
+		if (offset !== null) {
+			const x = m.x + offset;
+			solid([x, m.y + 105, m.z + 45], [82, 120, 82]);
 		}
 	}
 	const { coreRadiusKm, aperturePlaneKm } = STATION_GEOMETRY.trade;

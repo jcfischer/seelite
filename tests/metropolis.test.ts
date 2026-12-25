@@ -1,3 +1,4 @@
+import { createGrowthPlan } from "../src/metropolis-plan";
 import {
 	Mesh,
 	type BufferGeometry,
@@ -37,6 +38,7 @@ test("a fixed spine carries two independently turning wheels and a separate trad
 	expect(wheels[1].rotation.z).toBeCloseTo(-0.35);
 	const spine = m.root.getObjectByName("fixed-spine")!;
 	expect(spine.children.length).toBeGreaterThan(0);
+	expect(spine.children.every((mesh) => mesh.receiveShadow)).toBe(true);
 	m.root.updateMatrixWorld(true);
 	const before = spine.children[0].matrixWorld.clone();
 	m.spinner.rotation.z = 1;
@@ -98,4 +100,24 @@ test("the city reuses its own filtered plating and the trade wear map", () => {
 	expect(hull.metalnessMap).toBe(hull.roughnessMap);
 	expect(hull.normalMap).toBeTruthy();
 	city.dispose();
+});
+
+test("a turned district keeps its upright annex inside the fixed box", () => {
+	const seed = 47;
+	const boxes = stationProxy("trade", "f", 1, seed)!.static;
+	const turned = createGrowthPlan(seed).modules.filter(
+		(m) => m.angle !== 0 && m.tier === 0 && m.kind !== "utilities",
+	);
+	expect(turned.length).toBeGreaterThan(0);
+	for (const m of turned) {
+		expect(boxes).toContainEqual({
+			kind: "box",
+			cx: (m.x + 0.6 * m.radius) / 1000,
+			cy: (m.y + 105) / 1000,
+			cz: (m.z + 45 - 240) / 1000,
+			hx: 0.082,
+			hy: 0.12,
+			hz: 0.082,
+		});
+	}
 });

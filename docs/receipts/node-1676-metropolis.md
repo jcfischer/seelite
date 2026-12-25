@@ -48,3 +48,24 @@ now allow 30 seconds for the larger set of layouts. Their assertions and
 seed sets are intact. Formatting, lint, the comment baseline and build
 passed, including the 25 MiB per-file check. Across the eight galaxies of
 world seed 1, seven of 2,048 trade stations qualified.
+
+## Close flight inspection
+
+A close pass showed the drum skin and two full-depth trim rings sharing
+both cylindrical surfaces. Each edge now carries a short raised lip.
+A geometry test counts one set of side faces across the middle of each
+drum, inside and out. The stationary support lattice is built once per deck
+pair. A turned district's annex stays upright, so its collision box keeps
+the same 45 m offset. The thinnest proxy primitive measures 5 m. That is
+an exact dimension, separate from the 60 m containment check.
+
+The city adds a cached 512 × 512 RGBA colour tile to the worn trade maps.
+Its fasteners, vent slots and painted maintenance strips follow the same
+plate layout as the wear and seam textures. At 200 m per tile the finish
+has a consistent scale on the box fittings, drums and wheel hubs.
+
+Flight bloom uses three standard deviations from centre to last sample
+at each scale. The shader already normalises by total weight. The outer
+tap falls to about 1.1% of the centre on each axis, with the same fetch
+count, threshold and exposure. The change affects all flight highlights,
+including stars. The star sprite also uses ordered smoothstep edges.

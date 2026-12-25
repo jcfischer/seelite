@@ -2,34 +2,30 @@ import { describe, expect, test } from "bun:test";
 import {
 	CAPACITY,
 	createGrowthPlan,
-	modulesAt,
+	SPINE_OFFSET_M,
+	towerRadius,
+	annexOffset,
 	type GrowthModule,
 } from "../src/metropolis-plan";
 
 describe("metropolis expansion", () => {
-	test("each count is an exact connected prefix, independent of visit history", () => {
+	test("each district follows its parent in deterministic construction order", () => {
 		for (let seed = 0; seed < 16; seed++) {
 			const plan = createGrowthPlan(seed);
 			expect(plan.modules).toHaveLength(CAPACITY);
 			expect(plan.fallback).toBe(false);
 			expect(createGrowthPlan(seed)).toEqual(plan);
-			for (let count = 0; count <= CAPACITY; count++) {
-				const built = modulesAt(plan, count);
-				expect(built).toHaveLength(count);
+			const built = plan.modules;
+			const ids = new Set<string>(["spine"]);
+			for (const module of built) {
+				expect(ids.has(module.parentId)).toBe(true);
+				expect(ids.has(module.id)).toBe(false);
+				ids.add(module.id);
+				expect(Math.abs(module.x)).toBeLessThan(1400);
 				expect(
-					modulesAt(plan, Math.min(CAPACITY, count + 1)).slice(0, count),
-				).toEqual(built);
-				const ids = new Set<string>(["spine"]);
-				for (const module of built) {
-					expect(ids.has(module.parentId)).toBe(true);
-					expect(ids.has(module.id)).toBe(false);
-					ids.add(module.id);
-					expect(Math.abs(module.x)).toBeLessThan(1400);
-					expect(
-						Math.abs(module.y) - module.radius > 35 ||
-							Math.abs(module.x) - module.radius > 60,
-					).toBe(true);
-				}
+					Math.abs(module.y) - module.radius > 35 ||
+						Math.abs(module.x) - module.radius > 60,
+				).toBe(true);
 			}
 		}
 	});
@@ -58,12 +54,9 @@ describe("metropolis expansion", () => {
 			ms.map(({ id, x, y, z, parentId }) => ({ id, x, y, z, parentId }));
 		expect(sockets(a.modules)).toEqual(sockets(b.modules));
 	});
-	test("invalid counts and seeds are refused, never silently rerolled or rounded", () => {
-		const p = createGrowthPlan(47);
-		for (const n of [-1, 1.5, NaN, Infinity, CAPACITY + 1])
-			expect(() => modulesAt(p, n)).toThrow();
+	test("invalid seeds are refused, never silently rerolled or rounded", () => {
 		for (const n of [-1, 1.5, NaN, Infinity, 2 ** 32])
-			expect(() => createGrowthPlan(n)).toThrow();
+			expect(() => createGrowthPlan(n)).toThrow("seed must be uint32");
 	});
 });
 
@@ -79,5 +72,38 @@ test("the approved study keeps each seed's district mix and order", () => {
 		expect(plan.seed).toBe(seed);
 		expect(plan.version).toBe(2);
 		expect(plan.modules.map((m) => m.kind[0]).join("")).toBe(expected);
+	}
+});
+
+test("districts follow the study's radial sockets, diameters and end caps", () => {
+	expect(SPINE_OFFSET_M).toBe(-240);
+	for (const seed of [0, 1, 2, 47, 66]) {
+		const { modules } = createGrowthPlan(seed);
+		const parents = new Set(modules.map((m) => m.parentId));
+		for (const m of modules) {
+			const col = m.x / 430;
+			const alongY = Number.isInteger(col / 2);
+			const reach = m.side * (400 + m.tier * 240);
+			expect(m.y).toBeCloseTo(alongY ? reach : 0);
+			expect(m.z).toBeCloseTo(alongY ? -170 : reach - 170);
+			expect(m.id).toBe("district-" + col + "-" + m.side + "-" + m.tier);
+			expect(m.terminal).toBe(!parents.has(m.id));
+			const sizes = {
+				habitat: 110,
+				utilities: 110,
+				exchange: 135,
+				terrace: 175,
+			};
+			const central = col === 0 && m.kind !== "terrace";
+			expect(m.radius).toBe(sizes[m.kind] + (central ? 25 : 0));
+			const radius = m.radius * [1, 0.83, 1.08, 0.91, 1, 0.83][m.tier];
+			expect(towerRadius(m)).toBeCloseTo(radius);
+			if (m.kind === "utilities" || (!m.terminal && m.tier % 2 === 1))
+				expect(annexOffset(m)).toBeNull();
+			else
+				expect(annexOffset(m)).toBeCloseTo(
+					(m.tier % 2 === 1 ? -0.6 : 0.6) * radius,
+				);
+		}
 	}
 });
