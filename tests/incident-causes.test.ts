@@ -721,7 +721,9 @@ describe("the history report", () => {
 			return dated[0].replace(`${Math.round(end)}`, "T");
 		};
 		expect(unseen("piracy")).toBe(unseen("accident"));
-		expect(unseen("piracy")).not.toMatch(/fire|collision|attack/);
+		expect(unseen("piracy")).toBe(
+			"Closed at T s: the freighter was never found. Cause unknown.",
+		);
 	});
 
 	test("a ship brought home is news to everyone who heard it was missing", () => {
