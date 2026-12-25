@@ -110,7 +110,7 @@ def wheel():
  for sx in [-1,1]:
   for sy in [-1,1]:
    c=Vector((sx*17,sy*15,-2));pts=[c,c+X*sx*9+Y*sy*8,c+X*sx*9+Y*sy*8-Z*9,c-Z*9]
-   plate(pts,ivory[1],Z,.3)
+   plate(pts,ivory[1],(pts[1]-c).cross(pts[2]-c).normalized(),.3)
    for j in range(5):tube(c+X*sx*j*1.8+Y*sy*j*1.6,c+X*sx*j*1.8+Y*sy*j*1.6-Z*9,.12,steel,6)
  return info
 
