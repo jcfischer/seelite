@@ -489,7 +489,7 @@ describe("the journal (#508 D4: no save version bump)", () => {
 
 describe("the whole save (#508 D4)", () => {
 	test("carries a bounty through a ready-to-report save", () => {
-		expect(SAVE_SCHEMA_VERSION).toBe(24);
+		expect(SAVE_SCHEMA_VERSION).toBe(25);
 		const world = newWorld(WORLD);
 		world.gameTime = 200;
 		const commander = newCommanderRecord("courier");

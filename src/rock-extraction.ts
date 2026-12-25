@@ -151,6 +151,23 @@ export function debitSurface(
 		row?.deep === undefined ? undefined : debitAt(row.deep, at, t),
 		row?.surveyedAt,
 		t,
+		row?.water === undefined ? undefined : debitAt(row.water, at, t),
+	);
+}
+
+/** A deposit row with `n` more water tonnes taken from its ice at `t`, every debit rebased to `t`. */
+export function debitWater(
+	row: DepositRow | undefined,
+	t: number,
+	n: number,
+): DepositRow {
+	const at = row?.at ?? 0;
+	return rebasedRow(
+		row?.surface === undefined ? undefined : debitAt(row.surface, at, t),
+		row?.deep === undefined ? undefined : debitAt(row.deep, at, t),
+		row?.surveyedAt,
+		t,
+		debitAt(row?.water ?? 0, at, t) + n,
 	);
 }
 
@@ -270,7 +287,7 @@ export function beamHit(
 export interface Fragment {
 	id: string;
 	rockId: string;
-	ore: { family: OreFamily; grade: OreGrade } | null;
+	ore: { family: OreFamily; grade: OreGrade } | "water" | null;
 	offset: Vec3;
 	ejectVel: Vec3;
 	bornAt: number;

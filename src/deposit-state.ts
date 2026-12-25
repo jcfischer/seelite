@@ -19,6 +19,7 @@ export type FieldKey = `${number}:field-${string}`;
 export interface DepositRow {
 	surface?: number;
 	deep?: number;
+	water?: number;
 	at?: number;
 	surveyedAt?: number;
 }
@@ -91,18 +92,25 @@ export function rebasedRow(
 	deep: number | undefined,
 	surveyedAt: number | undefined,
 	t: number,
+	water?: number,
 ): DepositRow {
 	const next: DepositRow = {
 		...(surface !== undefined && surface > 0 ? { surface } : {}),
 		...(deep !== undefined && deep > 0 ? { deep } : {}),
+		...(water !== undefined && water > 0 ? { water } : {}),
 		...(surveyedAt === undefined ? {} : { surveyedAt }),
 	};
-	if (next.surface !== undefined || next.deep !== undefined) next.at = t;
+	if (hasDebit(next)) next.at = t;
 	return next;
 }
+const hasDebit = (row: DepositRow): boolean =>
+	row.surface !== undefined ||
+	row.deep !== undefined ||
+	row.water !== undefined;
 export const isDerivable = (row: DepositRow, t: number): boolean =>
 	debitAt(row.surface ?? 0, row.at ?? 0, t) === 0 &&
 	debitAt(row.deep ?? 0, row.at ?? 0, t) === 0 &&
+	debitAt(row.water ?? 0, row.at ?? 0, t) === 0 &&
 	!surveyLive(row, t);
 export const compactDeposits = (d: DepositState, t: number): DepositState => ({
 	rows: Object.fromEntries(
@@ -175,6 +183,7 @@ export function canonicalDeposits(
 		rows[key] = {
 			...(r.surface === undefined ? {} : { surface: r.surface }),
 			...(r.deep === undefined ? {} : { deep: r.deep }),
+			...(r.water === undefined ? {} : { water: r.water }),
 			...(r.at === undefined ? {} : { at: r.at }),
 			...(r.surveyedAt === undefined ? {} : { surveyedAt: r.surveyedAt }),
 		};
@@ -184,16 +193,15 @@ export function canonicalDeposits(
 
 function parseRow(raw: unknown, key: string, t: number): DepositRow {
 	const o = object(raw, key);
-	declared(o, ["surface", "deep", "at", "surveyedAt"], key);
+	declared(o, ["surface", "deep", "water", "at", "surveyedAt"], key);
 	const row: DepositRow = {};
-	for (const kind of ["surface", "deep"] as const) {
+	for (const kind of ["surface", "deep", "water"] as const) {
 		if (o[kind] === undefined) continue;
 		if (!Number.isSafeInteger(o[kind]) || (o[kind] as number) <= 0)
 			bad(`${key}.${kind} is not positive whole tonnes`);
 		row[kind] = o[kind] as number;
 	}
-	if (row.surface !== undefined || row.deep !== undefined)
-		row.at = time(o.at, `${key}.at`);
+	if (hasDebit(row)) row.at = time(o.at, `${key}.at`);
 	else if (o.at !== undefined) bad(`${key} has a time and no debit`);
 	if (o.surveyedAt !== undefined)
 		row.surveyedAt = time(o.surveyedAt, `${key}.surveyedAt`);

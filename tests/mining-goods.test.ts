@@ -223,7 +223,7 @@ test("losing a ship or ejecting does not teach the same ore lesson again", () =>
 
 test("fifteen whole-tonne cargo identities preserve the current Hold names and grades", () => {
 	expect(ORE_GOODS).toHaveLength(15);
-	expect(CARGO_COMMODITIES).toHaveLength(32);
+	expect(CARGO_COMMODITIES).toHaveLength(33);
 	expect(CARGO_COMMODITIES.slice(0, COMMODITIES.length)).toEqual([
 		...COMMODITIES,
 	]);

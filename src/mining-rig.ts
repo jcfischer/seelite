@@ -40,6 +40,7 @@ import {
 	beginCut,
 	type Cut,
 	debitSurface,
+	debitWater,
 	firstHitExtraction,
 	type Fragment,
 	FRAGMENT_REFUSAL_NOTICE,
@@ -66,6 +67,7 @@ import {
 } from "./rock-target";
 import { CANISTER_SCOOP_CHARGE_E } from "./scoop-window";
 import { add, length, normalizeOr, scale, sub, type Vec3 } from "./vec3";
+import { isIceDeposit, WATER, WATER_PER_ICE } from "./water";
 
 const SPARK_RATE_PER_S = 70;
 const SPARK_KMS = 0.12;
@@ -95,6 +97,7 @@ export interface FiredRay {
 export interface LaserFacts extends Placed {
 	fired: readonly FiredRay[];
 	hold: Hold;
+	waterHold?: Hold;
 	gear: ScoopGear;
 	energyE: number;
 }
@@ -301,17 +304,23 @@ export class MiningRig {
 			drift: null,
 		});
 		const contents = siteContents(site, ref);
+		const ice = isIceDeposit(ref.plan.kind, contents.family);
 		const step = stepCut(
 			this.cut,
 			ref.id,
 			cutting.rate,
-			oreShare(cutting.grade),
+			oreShare(cutting.grade) * (ice ? WATER_PER_ICE : 1),
 			dt,
-			reserveLeftT(site, ref, "surface", now),
+			reserveLeftT(site, ref, ice ? "water" : "surface", now),
 		);
 		this.cut = step.cut;
-		if (step.depleted) this.say("ROCK DEPLETED · WASTE ONLY");
-		const ore = { family: contents.family, grade: contents.grade };
+		if (step.depleted)
+			this.say(
+				ice ? "ICE EXHAUSTED · WASTE ONLY" : "ROCK DEPLETED · WASTE ONLY",
+			);
+		const ore = ice
+			? "water"
+			: { family: contents.family, grade: contents.grade };
 		this.release(step.ore, ore, hit, ref.pos, now);
 		this.release(step.waste, null, hit, ref.pos, now);
 		this.log.released += step.ore;
@@ -319,7 +328,11 @@ export class MiningRig {
 		return step.ore > 0
 			? {
 					rock: ref,
-					row: debitSurface(siteDepositRow(site, ref), now, step.ore),
+					row: (ice ? debitWater : debitSurface)(
+						siteDepositRow(site, ref),
+						now,
+						step.ore,
+					),
 				}
 			: null;
 	}
@@ -342,10 +355,16 @@ export class MiningRig {
 			f.gear,
 			() => energyE,
 			({ ore }) => {
-				if (f.hold.usedT + names.length + 1 > f.hold.capacityT)
-					return "hold-full";
+				const name =
+					ore === "water" ? WATER : oreCargoName(ore!.family, ore!.grade);
+				const own = f.waterHold;
+				const hold = own && name === WATER ? own : f.hold;
+				const taken = own
+					? names.filter((n) => (n === WATER) === (name === WATER)).length
+					: names.length;
+				if (hold.usedT + taken + 1 > hold.capacityT) return "hold-full";
 				energyE = Math.max(0, energyE - CANISTER_SCOOP_CHARGE_E);
-				names.push(oreCargoName(ore!.family, ore!.grade));
+				names.push(name);
 				return "taken";
 			},
 		);

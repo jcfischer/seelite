@@ -1,4 +1,5 @@
 import { oreGood } from "./ore-goods";
+import { WATER } from "./water";
 import { CARGO_COMMODITIES, NATIVE_GRAMS } from "./market";
 import {
 	mass,
@@ -56,6 +57,8 @@ export const COMMODITY_POOL_IDS = [
 	"Gem-Stones",
 	"Alien Items",
 ] as const;
+const LATER_POOL_IDS = [WATER] as const;
+const ALL_POOL_IDS = [...COMMODITY_POOL_IDS, ...LATER_POOL_IDS];
 const knownGood = (good: string) =>
 	CARGO_COMMODITIES.find((g) => g.name === good) ??
 	refuse(`${good} is not a commodity`);
@@ -128,7 +131,7 @@ export function displayAmount(
 
 const EMPTY_POOLS = Object.freeze(
 	Object.fromEntries(
-		COMMODITY_POOL_IDS.map((name) => [name, Object.freeze(emptyPool())]),
+		ALL_POOL_IDS.map((name) => [name, Object.freeze(emptyPool())]),
 	),
 );
 export function emptyAccount(cash = 100): CommodityAccount {
@@ -513,7 +516,14 @@ export function encodeAccount(a: CommodityAccount) {
 		cash: signedMoney.encode(a.cash),
 		bankedTrade: money.encode(a.bankedTrade),
 		pools: Object.fromEntries(
-			COMMODITY_POOL_IDS.map((name) => {
+			ALL_POOL_IDS.filter((name) => {
+				const p = a.pools[name];
+				return (
+					!LATER_POOL_IDS.some((later) => later === name) ||
+					p.totalMass > 0n ||
+					p.unrecoveredCost > 0n
+				);
+			}).map((name) => {
 				const p = a.pools[name];
 				return [
 					name,
@@ -554,11 +564,17 @@ export function parseAccount(raw: unknown): CommodityAccount {
 		bs = object(a.basis);
 	if (Object.keys(bs).length > CARGO_COMMODITIES.length)
 		refuse("basis catalogue mismatch");
-	if (Object.keys(ps).length !== COMMODITY_POOL_IDS.length)
+	const present = ALL_POOL_IDS.filter(
+		(name) =>
+			Object.hasOwn(ps, name) ||
+			!LATER_POOL_IDS.some((later) => later === name),
+	);
+	if (Object.keys(ps).length !== present.length)
 		refuse("pool catalogue mismatch");
 	const pools: Record<string, CommodityPool> = {},
 		basis: Record<string, PhysicalBasis> = {};
-	for (const name of COMMODITY_POOL_IDS) {
+	for (const name of LATER_POOL_IDS) pools[name] = emptyPool();
+	for (const name of present) {
 		const p = object(ps[name]);
 		keys(p, ["totalMass", "unknownMass", "unrecoveredCost"]);
 		const totalMass = mass.parse(p.totalMass),

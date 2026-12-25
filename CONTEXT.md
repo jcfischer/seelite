@@ -237,6 +237,12 @@ projects its `oreBay` for the glass, labelled `RAW ORE`. Ore contributes flown
 mass once. Raw ore sells at any market; a hull change auto-sells it from a
 shared hold, never from a dedicated ore bay.
 
+**Ice** is a deposit, never a cargo item: a silicate-class fragment of a ring.
+**Water** is the one commodity recovered from it, at four whole tonnes for five
+of ice. The Mining Laser melts it; the drill still takes the fragment's silicate
+ore. Water rides the general hold, the Longwall's included. Stations buy it and
+none sells it. `src/water.ts` owns the conversion and which fragments are ice.
+
 It is the *player's* hold and nothing else's. **Manifest** above is what an
 ordinary carrier carries, **Traffic hold** is a place a carrier waits, `ScanHold`
 is a charge, and a **held launch** is Traffic refusing one — four senses the same

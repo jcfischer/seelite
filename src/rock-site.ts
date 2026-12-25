@@ -14,6 +14,7 @@ import {
 	type RockRef,
 } from "./rock-target";
 import type { Vec3 } from "./vec3";
+import { waterYieldT } from "./water";
 
 /** The current system's rocks, and what the pilot has taken from and learned about them. */
 export interface RockSite {
@@ -44,19 +45,21 @@ export const siteDepositRow = (
 export const siteContents = (site: RockSite, ref: RockRef): RockContents =>
 	rockContents(site.system.seed, ref.plan.slot, ref.plan.profile, ref.rock);
 
-/** Tonnes still in one of a rock's two deposits, after what was taken has partly grown back. */
+/** Tonnes still in one of a rock's deposits, after what was taken has partly grown back; `water` is what its ice will still give. */
 export function reserveLeftT(
 	site: RockSite,
 	ref: RockRef,
-	kind: "deep" | "surface",
+	kind: "deep" | "surface" | "water",
 	now: number,
 ): number {
 	const contents = siteContents(site, ref);
 	const { [kind]: debit, at = 0 }: DepositRow = siteDepositRow(site, ref) ?? {};
-	return (
-		(kind === "deep" ? contents.deepT : contents.surfaceT) -
-		(debit === undefined ? 0 : debitAt(debit, at, now))
-	);
+	const stockT = {
+		deep: contents.deepT,
+		surface: contents.surfaceT,
+		water: waterYieldT(contents.surfaceT),
+	}[kind];
+	return stockT - (debit === undefined ? 0 : debitAt(debit, at, now));
 }
 
 /** The drawn surface of a rock at `now`, as a ray meets it. */
