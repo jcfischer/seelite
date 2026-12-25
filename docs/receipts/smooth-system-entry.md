@@ -113,14 +113,29 @@ Branch `perf/jump-cut-frame`, same instrument, machine and seed.
    system within reach (9.5 ms). They are cached per galaxy, and the jump
    charge fills the destination's, one system per frame.
 
-Still in the cut frame: the witchspace sound (5-6 ms), the interior refresh
-(4 ms) and one program's first use (3-5 ms). After arrival, one relief
-warm-up step takes 12 ms. The 483 ms frame in one run starts the CPU trace
-at the `jump-charge` mark and sampled 4.6 ms of work, so it is the
-instrument and not the game.
+5. **Tunnel program.** The witchspace tunnel's program was first drawn on
+   the cut frame (programs 137 to 138 there) and its first use cost 3-5 ms.
+   The charge compiles both of the pass's programs; the cut now creates no
+   program (138 before and after).
+6. **Interior slice.** The interior refresh that the jump starts ran its
+   first 4 ms slice inside `performJump`. It now waits one install frame.
 
-Evidence, not committed: `base1`, `u2-1`, `u4-1`, `u4-2` (`.txt`
-and `.json`), and the attribution script `attr.mjs`.
+Still in the cut frame: the witchspace sound, 5-10 ms (`playShock` builds
+15 metal strikes and `playRide` all the ride's rattles up front, as Web
+Audio nodes). Moving that is a change to the sound engine's scheduling and
+is left for a decision. After arrival, one relief warm-up step takes 12 ms.
+
+One traced run had a 483 ms frame at the `jump-charge` mark, where the
+instrument starts CPU tracing. Two untraced runs of the same head
+(`ctl-1`, `ctl-2`) had none: charge-phase worst 49.8 and 33.2 ms.
+The runs for units 5 and 6 (`u5-1` traced, `u5-2`) ran beside other
+sessions' work at a load average of 12, so their frame intervals (33-50 ms)
+are not comparable with the table; the program counts and the trace
+attribution are.
+
+Evidence, not committed: `base1`, `u2-1`, `u4-1`, `u4-2`, `ctl-1`,
+`ctl-2`, `u5-1`, `u5-2` (`.log`/`.txt` and `.json`), and the
+attribution script `attr.mjs`.
 
 ## Evidence files
 
