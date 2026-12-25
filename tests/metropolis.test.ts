@@ -5,7 +5,7 @@ import { buildStationForm, updateStationVisuals } from "../src/station-mesh";
 import { stationProxy } from "../src/station-proxy";
 import { generateContents } from "../src/system";
 
-test("only rich industrial worlds at TL13 and above get the Metropolis", () => {
+test("only rich industrial Assemblies at TL13 and above become a Metropolis", () => {
 	const seen = [];
 	for (const record of generateGalaxy(1, 0).systems) {
 		const trade = generateContents(record).stations.find(
@@ -15,7 +15,7 @@ test("only rich industrial worlds at TL13 and above get the Metropolis", () => {
 		if (trade.formId === "f") seen.push(record.name);
 		else expect(stationForms(record.seed).trade).toBe(trade.formId);
 	}
-	expect(seen.sort()).toEqual(["ALAQU", "ENVEBECE"]);
+	expect(seen.sort()).toEqual(["ALAQU"]);
 });
 
 test("a fixed spine carries two counter-rotating wheels and a separate trade dock", () => {

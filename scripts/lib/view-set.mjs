@@ -406,7 +406,7 @@ export const CHART_SPOTS = Object.freeze(["crowded", "isolated"]);
 export const VIEWS = Object.freeze([
 	{
 		name: "metropolis-approach",
-		what: "Envebece, looking down the trade dock axis between the two wheels.",
+		what: "Alaqu, looking down the trade dock axis between the two wheels.",
 		covers: [1676],
 		shot: {
 			kind: "station-axis",
@@ -414,12 +414,12 @@ export const VIEWS = Object.freeze([
 			radii: 2,
 			view: "chase",
 			seed: 1,
-			system: 89,
+			system: 141,
 		},
 	},
 	{
 		name: "metropolis-flank",
-		what: "Envebece, the city and the outward wheel bearings in sunlight.",
+		what: "Alaqu, the city and the outward wheel bearings in sunlight.",
 		covers: [1676],
 		shot: {
 			kind: "body-offset",
@@ -428,7 +428,7 @@ export const VIEWS = Object.freeze([
 			sunAngleDeg: 35,
 			view: "chase",
 			seed: 1,
-			system: 89,
+			system: 141,
 		},
 	},
 	{

@@ -874,7 +874,10 @@ function generateStations(
 		localCarrierId: LOCAL_CARRIER_ID[type],
 		// Drawn above, per slot, from its own tag (node #717). // glossary-ignore: slot
 		formId:
-			type === "trade" && record.economy === 0 && record.displayTL >= 13
+			type === "trade" &&
+			forms.trade === "d" &&
+			record.economy === 0 &&
+			record.displayTL >= 13
 				? "f"
 				: forms[type],
 	});
