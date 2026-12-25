@@ -11,6 +11,14 @@ import {
 } from "./music-generate";
 import type { NoteEvent, PartSpec, Song, SongSpace } from "./music-score";
 import {
+	type Heat,
+	heatOf,
+	TECHNO_LINE_PARTS,
+	TECHNO_PADS,
+	type TechnoScene,
+	technoLines,
+} from "./music-techno-lines";
+import {
 	BASS_LINES,
 	bassSteps,
 	BLIP_LENGTHS,
@@ -44,6 +52,9 @@ import type { StationType } from "./station";
  *   hit and a blip on loops of 3, 5, 6, 7 or 9 sixteenths move across the
  *   bar; an acid line changes one step every eight bars and comes home
  *   every fourth; the hats' accents move every sixteen.
+ * - **The style is in front.** In flight every style plays its own lines over
+ *   the groove (`music-techno-lines.ts`), more of them and brighter as a
+ *   track builds, and all of them at the drop.
  * - **Chord memory.** One voicing, moved whole from root to root, as stabs
  *   or as a dub chord into a long echo.
  *
@@ -247,6 +258,7 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.06,
 		ratio: 1.5,
 		index: 3,
+		detune: 0.08,
 		indexDecayS: 0.04,
 		decayS: 0.09,
 		sustain: 0,
@@ -257,7 +269,8 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
 	},
 	bass: {
 		voice: "acid",
-		level: 0.28,
+		level: 0.27,
+		sub: 0.2,
 		cutoffHz: 220,
 		envAmount: 1.6,
 		envDecayS: 0.14,
@@ -297,7 +310,8 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
 	stab: {
 		voice: "analog",
 		level: 0.065,
-		unison: 2,
+		unison: 4,
+		drive: 0.15,
 		detune: 0.08,
 		spread: 0.8,
 		attackS: 0.004,
@@ -314,7 +328,8 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
 	dub: {
 		voice: "analog",
 		level: 0.065,
-		unison: 2,
+		unison: 4,
+		drive: 0.15,
 		detune: 0.1,
 		spread: 0.9,
 		attackS: 0.005,
@@ -344,6 +359,7 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.055,
 		ratio: 2,
 		index: 1.5,
+		detune: 0.08,
 		indexDecayS: 0.1,
 		decayS: 0.15,
 		sustain: 0,
@@ -351,20 +367,6 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.25,
 		reverb: 0.4,
 		echo: 0.5,
-	},
-	chordCalm: {
-		voice: "analog",
-		level: 0.17,
-		unison: 2,
-		detune: 0.1,
-		spread: 0.9,
-		attackS: 0.08,
-		decayS: 0.6,
-		sustain: 0.3,
-		releaseS: 0.4,
-		cutoffHz: 700,
-		reverb: 0.7,
-		echo: 0.3,
 	},
 	arp: {
 		voice: "analog",
@@ -404,12 +406,50 @@ const RAW_PARTS: Readonly<Record<string, PartSpec>> = {
  *  sequence school's: on average over six systems (headless, 2026-10-24),
  *  while three systems' whole calm read 0.89–1.17 of the school's. */
 export const TECHNO_GAIN = 1.45;
-const PARTS: Readonly<Record<string, PartSpec>> = Object.fromEntries(
-	Object.entries(RAW_PARTS).map(([k, p]) => [
-		k,
-		{ ...p, level: p.level * TECHNO_GAIN },
-	]),
-);
+const PARTS: Readonly<Record<string, PartSpec>> = {
+	...Object.fromEntries(
+		Object.entries(RAW_PARTS).map(([k, p]) => [
+			k,
+			{ ...p, level: p.level * TECHNO_GAIN },
+		]),
+	),
+	...TECHNO_LINE_PARTS,
+};
+
+/** How many of its style's lines a level plays. */
+export const LEVEL_LINES: Readonly<Record<MusicLevel, number>> = {
+	calm: 3,
+	wary: 3,
+	threat: 2,
+	combat: 2,
+};
+
+/** How loud those lines are: they step back behind the groove in danger, but
+ *  for the acid style's, which are its groove. */
+export const LINE_LOUDNESS: Readonly<Record<MusicLevel, number>> = {
+	calm: 1,
+	wary: 0.7,
+	threat: 0.55,
+	combat: 0.6,
+};
+
+/** Each phrase's heat: rising through the opening, low and then climbing
+ *  through a breakdown, highest at the drop. */
+export function phraseHeat(plan: readonly Phrase[], lines: number): Heat[] {
+	const sizes = plan.map((p) => p.on.size);
+	const most = Math.max(...sizes);
+	const start = sizes.indexOf(most);
+	return plan.map(({ on, breakdown }, p) => {
+		if (breakdown) return { from: 0.15, to: 0.85, lines, breakdown };
+		if (p < start) {
+			const from = 0.3 + (0.5 * p) / start;
+			const entered = Math.ceil((lines * (p + 1)) / (start + 1));
+			return { from, to: from + 0.5 / start, lines: entered, breakdown };
+		}
+		if (on.size === most) return { from: 1, to: 1, lines, breakdown };
+		return { from: 0.8, to: 0.9, lines: Math.max(1, lines - 1), breakdown };
+	});
+}
 
 /** The bed's room: a short reverb, and the dotted-eighth echo the stabs and
  *  the blip sit in. */
@@ -638,6 +678,7 @@ export function technoSection(
 		arp?: boolean;
 		layers?: readonly Layer[];
 		sparse?: boolean;
+		lines?: number;
 	},
 ): NoteEvent[] {
 	const spec: TechnoStyleSpec = TECHNO_STYLES[tune.style];
@@ -696,13 +737,83 @@ export function technoSection(
 			: tune.bassLine;
 	const eighths = level === "wary";
 	const full = level === "combat";
+	const rootAt = (bar: number, base: number) => {
+		const p = Math.floor(bar / PHRASE);
+		const shift = tune.progression[p % tune.progression.length];
+		return base + shift;
+	};
+	const scene: TechnoScene | null = opts.lines
+		? {
+				style: tune.style,
+				bars,
+				phraseBars: PHRASE,
+				heat: phraseHeat(plan, opts.lines),
+				root: (bar) => rootAt(bar, chordRoot),
+				voicing: tune.voicing,
+				own: { acid: tune.acid.map((a) => a.note), blip: tune.blip },
+			}
+		: null;
+	const flightPads = (bar: number, heat: number) => {
+		const loud = TECHNO_PADS[tune.style];
+		const vel = (0.3 + 0.55 * heat) * loud;
+		for (const v of [7, 12, 15])
+			step("haze", bar, 0, 15, rootAt(bar, chordRoot + 12) + v, vel);
+		// Stryker disable next-line EqualityOperator: a phrase's heat is 1 or at most 0.9 where the pads read it
+		if (heat > 0.95)
+			for (const v of [12, 19])
+				step("glow", bar, 0, 15, rootAt(bar, chordRoot + 24) + v, 0.75 * loud);
+	};
+	const bedLayers = (bar: number, { on, breakdown }: Phrase) => {
+		if (on.has("chords")) {
+			const part = spec.chords === "dub" ? "dub" : "stab";
+			tune.stab.forEach((hit, s) => {
+				if (hit)
+					for (const v of tune.voicing)
+						step(
+							part,
+							bar,
+							s,
+							part === "dub" ? 0.5 : 0.25,
+							rootAt(bar, chordRoot + 12) + v,
+							breakdown ? 0.7 : 0.55,
+						);
+			});
+		}
+		if (on.has("pad") && bar % 2 === 0)
+			for (const v of [0, 7, 15])
+				step(
+					"pad",
+					bar,
+					0,
+					8,
+					rootAt(bar, chordRoot) + v,
+					breakdown ? 0.6 : 0.4,
+				);
+		if (on.has("blip"))
+			for (let s = 0; s < 16; s++) {
+				const g = bar * 16 + s;
+				const n = tune.blip[g % tune.blip.length];
+				if (n !== null)
+					step(
+						"blip",
+						bar,
+						s,
+						0.15,
+						blipRoot + n,
+						g % tune.blip.length === 0 ? 0.75 : 0.5,
+					);
+			}
+	};
+	const openHat = scene
+		? { part: "air", pitch: 112 }
+		: { part: "ohat", pitch: HAT };
+	const bassPart = scene ? "under" : "bass";
 	for (let bar = 0; bar < bars; bar++) {
 		const p = Math.floor(bar / PHRASE);
 		const { on, breakdown } = plan[p];
 		const next = plan[p + 1];
 		const last = bar % PHRASE === PHRASE - 1;
-		const shift = tune.progression[p % tune.progression.length];
-		const root = (base: number) => base + (shift > 6 ? shift - 12 : shift);
+		const root = (base: number) => rootAt(bar, base);
 		if (on.has("kick")) {
 			const kick =
 				last && next?.breakdown
@@ -724,7 +835,8 @@ export function technoSection(
 				breakdown ? 0.5 : 0.8,
 			);
 		if (on.has("ohat"))
-			for (const s of [2, 6, 10, 14]) step("ohat", bar, s, 0.2, HAT, 0.65);
+			for (const s of [2, 6, 10, 14])
+				step(openHat.part, bar, s, 0.2, openHat.pitch, 0.65);
 		if (on.has("ride"))
 			for (let s = 0; s < 16; s += 2)
 				step("ride", bar, s, 0.5, HAT + 8, s % 4 === 2 ? 0.6 : 0.35);
@@ -754,11 +866,11 @@ export function technoSection(
 				if (n !== null) {
 					const sub = bassLine.filter((x) => x !== null).length === 2;
 					step(
-						"bass",
+						bassPart,
 						bar,
 						s,
 						sub ? 1.4 : 0.2,
-						root(bassRoot) + n,
+						(scene && root(bassRoot) > 40 ? -12 : 0) + root(bassRoot) + n,
 						s % 4 === 2 ? 0.85 : 0.65,
 					);
 				}
@@ -780,43 +892,10 @@ export function technoSection(
 				);
 			});
 		}
-		if (on.has("chords")) {
-			const part = opts.sparse
-				? "chordCalm"
-				: spec.chords === "dub"
-					? "dub"
-					: "stab";
-			const first = tune.stab.indexOf(true);
-			tune.stab.forEach((hit, s) => {
-				if (hit && (!opts.sparse || s === first))
-					for (const v of tune.voicing)
-						step(
-							part,
-							bar,
-							s,
-							opts.sparse ? 3.5 : part === "dub" ? 0.5 : 0.25,
-							root(chordRoot + 12) + v,
-							breakdown ? 0.7 : 0.55,
-						);
-			});
-		}
-		if (on.has("pad") && bar % 2 === 0)
-			for (const v of [0, 7, 15])
-				step("pad", bar, 0, 8, root(chordRoot) + v, breakdown ? 0.6 : 0.4);
-		if (on.has("blip"))
-			for (let s = 0; s < 16; s++) {
-				const g = bar * 16 + s;
-				const n = tune.blip[g % tune.blip.length];
-				if (n !== null)
-					step(
-						"blip",
-						bar,
-						s,
-						0.15,
-						blipRoot + n,
-						g % tune.blip.length === 0 ? 0.75 : 0.5,
-					);
-			}
+		if (scene) {
+			if (on.has("pad") && bar % 4 === 0)
+				flightPads(bar, heatOf(scene, bar + 2));
+		} else bedLayers(bar, plan[p]);
 		if (last && breakdown && next && !next.breakdown)
 			for (let s = 0; s < 16; s++)
 				step("riser", bar, s, 0.2, 72 + s * 2.5, 0.3 + s * 0.04);
@@ -837,6 +916,19 @@ export function technoSection(
 				);
 			}
 	}
+	if (scene)
+		technoLines(
+			(part, beat, dur, pitch, vel) => {
+				const off = ((beat * 4) % 2) - 1;
+				// Stryker disable next-line EqualityOperator: no step lands a millionth of a sixteenth off its place
+				const late = Math.abs(off) < 1e-6 ? spec.swing : 0;
+				const back = spec.acidBass ? 1 : LINE_LOUDNESS[level];
+				const loud = energy * back;
+				w.at(part, beat + late, dur, pitch, Math.min(1, vel * loud));
+			},
+			scene,
+			rand,
+		);
 	return w.events;
 }
 
@@ -870,6 +962,7 @@ export function technoFlightBed(
 				breakdowns: level === "calm",
 				arp: level === "calm" || level === "wary",
 				sparse: level === "calm",
+				lines: LEVEL_LINES[level],
 			},
 		),
 	}));

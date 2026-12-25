@@ -8,7 +8,11 @@
  * echo send (`PartSpec.reverb`, `PartSpec.echo`), and this module is where
  * those sends go.
  *
- * - **The reverb** is an eight-line feedback delay network: a Hadamard mix
+ * - **The reverb** takes its send without the lows, which would cloud the
+ *   tail, and smears it through four allpasses a side, so an attack blooms
+ *   rather than repeats. Then an eight-line feedback delay network whose
+ *   lines each drift slowly in length, so no resonance stands still and rings
+ *   like metal: a Hadamard mix
  *   between the lines, a one-pole damping in each loop so the highs die
  *   first, and a gain per line set from its length so the whole decays 60 dB
  *   in `reverbS`. The left send feeds the even lines and the right the odd,
@@ -40,7 +44,15 @@ export const ECHO_MAX_S = 2;
 const LINES_MS = [29.7, 37.1, 41.1, 43.7, 53.3, 59.9, 67.7, 73.1];
 const PRE_DELAY_S = 0.02;
 /** Where each loop's damping starts to eat the highs. */
-const DAMP_HZ = 6500;
+const DAMP_HZ = 8000;
+const LOW_CUT_HZ = 110;
+const DIFFUSE_MS = [
+	[4.77, 3.59, 12.73, 9.31],
+	[6.83, 2.71, 15.17, 7.39],
+];
+const DIFFUSE = 0.6;
+const DRIFT_S = 0.00035;
+const DRIFT_HZ = [0.31, 0.43, 0.53, 0.37, 0.61, 0.47, 0.71, 0.59];
 /** How long a new echo time takes to arrive (#587): the old tap fades out
  *  as the new one fades in, so the move has no step and no pitch bend. */
 const ECHO_GLIDE_S = 0.05;
@@ -62,6 +74,17 @@ export class Space {
 	private readonly damp: Float64Array;
 	private readonly mix = new Float64Array(8);
 	private readonly dampCoef: number;
+	private readonly driftDepth: number;
+	private readonly driftPh = new Float64Array(8);
+	private readonly driftAt = new Float64Array(8);
+	private readonly driftStep = new Float64Array(8);
+	private readonly diffusers: readonly (readonly Float32Array[])[];
+	private readonly diffusePos = [new Int32Array(4), new Int32Array(4)];
+	private readonly lowCoef: number;
+	private lowL = 0;
+	private lowR = 0;
+	private decayS = 0;
+	private readonly ringFrames: number;
 	private readonly pre: Float32Array;
 	private preW = 0;
 	private readonly preLen: number;
@@ -86,15 +109,27 @@ export class Space {
 		private readonly sampleRate: number,
 		spec: SpaceSpec,
 	) {
-		this.lines = LINES_MS.map(
-			(ms) => new Float32Array(Math.round((ms / 1000) * sampleRate)),
+		this.driftDepth = DRIFT_S * sampleRate;
+		const room = Math.ceil(2 * this.driftDepth) + 2;
+		this.len = Int32Array.from(
+			LINES_MS.map((ms) => Math.round((ms / 1000) * sampleRate)),
 		);
-		this.len = Int32Array.from(this.lines.map((l) => l.length));
+		this.lines = Array.from(this.len, (l) => new Float32Array(l + room));
+		this.diffusers = DIFFUSE_MS.map((side) =>
+			side.map((ms) => new Float32Array(Math.round((ms / 1000) * sampleRate))),
+		);
+		this.lowCoef = onePole(LOW_CUT_HZ, sampleRate);
 		this.pos = new Int32Array(8);
 		this.gain = new Float64Array(8);
 		this.damp = new Float64Array(8);
 		this.dampCoef = onePole(DAMP_HZ, sampleRate);
 		this.preLen = Math.round(PRE_DELAY_S * sampleRate);
+		this.ringFrames =
+			this.lines[7].length +
+			this.preLen +
+			Math.max(
+				...this.diffusers.map((side) => side.reduce((t, d) => t + d.length, 0)),
+			);
 		// Two interleaved channels: left at even indices, right at odd.
 		this.pre = new Float32Array(2 * this.preLen);
 		const echoLen = Math.ceil(ECHO_MAX_S * sampleRate) + 1;
@@ -108,11 +143,19 @@ export class Space {
 	/** Change the decay and the echo. The decay and feedback take effect from
 	 *  the next frame; the echo time as `setEcho` moves it. */
 	set(spec: SpaceSpec) {
-		const rt = Math.max(0.1, spec.reverbS);
-		for (let i = 0; i < 8; i++)
-			this.gain[i] = 10 ** ((-3 * this.len[i]) / this.sampleRate / rt);
+		this.setDecay(spec.reverbS);
 		this.setEcho(spec.echoS);
 		this.fb = Math.min(0.95, Math.max(0, spec.echoFeedback));
+	}
+
+	setDecay(reverbS: number) {
+		const rt = Math.max(0.1, reverbS);
+		// Stryker disable next-line ConditionalExpression: it only saves writing the same gains again
+		if (rt === this.decayS) return;
+		this.decayS = rt;
+		// Stryker disable next-line EqualityOperator: a typed array drops a write past its end
+		for (let i = 0; i < 8; i++)
+			this.gain[i] = 10 ** ((-3 * this.len[i]) / this.sampleRate / rt);
 	}
 
 	/**
@@ -169,7 +212,15 @@ export class Space {
 		if (this.isSilent && input === 0) return;
 		this.isSilent = false;
 
-		const { lines, len, pos, gain, damp, mix } = this;
+		const { lines, pos, gain, damp, mix, driftAt, driftStep } = this;
+		// Stryker disable next-line EqualityOperator: a typed array drops a write past its end
+		for (let i = 0; i < 8; i++) {
+			driftAt[i] = this.lineDelay(i);
+			const ph = this.driftPh[i] + (n * DRIFT_HZ[i]) / this.sampleRate;
+			this.driftPh[i] = ph - Math.floor(ph);
+			driftStep[i] = (this.lineDelay(i) - driftAt[i]) / n;
+		}
+		const low = this.lowCoef;
 		const d = this.dampCoef;
 		const ec = this.echoCoef;
 		const eLen = this.echoL.length;
@@ -199,19 +250,29 @@ export class Space {
 
 			// The pre-delay, then into the network.
 			const pw = 2 * this.preW;
-			const inL = this.pre[pw];
-			const inR = this.pre[pw + 1];
+			this.lowL += low * (this.pre[pw] - this.lowL);
+			this.lowR += low * (this.pre[pw + 1] - this.lowR);
+			const inL = this.diffuse(0, this.pre[pw] - this.lowL);
+			const inR = this.diffuse(1, this.pre[pw + 1] - this.lowR);
 			this.pre[pw] = revL[k] + this.echoToReverb * eL;
 			this.pre[pw + 1] = revR[k] + this.echoToReverb * eR;
 			this.preW = this.preW + 1 === this.preLen ? 0 : this.preW + 1;
 
 			for (let i = 0; i < 8; i++) {
-				damp[i] += d * (lines[i][pos[i]] - damp[i]);
+				const line = lines[i];
+				let at = pos[i] - driftAt[i];
+				driftAt[i] += driftStep[i];
+				// Stryker disable next-line EqualityOperator: a drifting tap never lands on 0 exactly
+				if (at < 0) at += line.length;
+				const j = Math.floor(at);
+				const a = line[j];
+				const b = line[j + 1 === line.length ? 0 : j + 1];
+				damp[i] += d * (a + (b - a) * (at - j) - damp[i]);
 				mix[i] = damp[i];
 			}
-			// Each side reads its own lines, alternating in sign.
+			// Each side reads its own lines, signed apart so no low note lines up.
 			const wetL = 0.5 * (mix[0] - mix[2] + mix[4] - mix[6]);
-			const wetR = 0.5 * (mix[1] - mix[3] + mix[5] - mix[7]);
+			const wetR = 0.5 * (mix[1] + mix[3] - mix[5] - mix[7]);
 			// The Hadamard mix, in place, normalised so it loses nothing.
 			for (let h = 1; h < 8; h *= 2)
 				for (let i = 0; i < 8; i += 2 * h)
@@ -224,7 +285,7 @@ export class Space {
 			for (let i = 0; i < 8; i++) {
 				lines[i][pos[i]] =
 					gain[i] * mix[i] * 0.35355339059327373 + (i % 2 === 0 ? inL : inR);
-				pos[i] = pos[i] + 1 === len[i] ? 0 : pos[i] + 1;
+				pos[i] = pos[i] + 1 === lines[i].length ? 0 : pos[i] + 1;
 			}
 			outL[k] += wetL + eL;
 			outR[k] += wetR + eR;
@@ -243,10 +304,33 @@ export class Space {
 			this.quietFrames += n;
 			if (
 				this.quietFrames >
-				Math.max(this.echoD, this.echoNext) + len[7] + this.preLen
+				Math.max(this.echoD, this.echoNext) + this.ringFrames
 			)
 				this.clear();
 		} else this.quietFrames = 0;
+	}
+
+	private lineDelay(i: number): number {
+		return (
+			this.len[i] +
+			this.driftDepth * (1 + Math.sin(2 * Math.PI * this.driftPh[i]))
+		);
+	}
+
+	private diffuse(side: number, x: number): number {
+		const lines = this.diffusers[side];
+		const pos = this.diffusePos[side];
+		let y = x;
+		for (let s = 0; s < 4; s++) {
+			const line = lines[s];
+			const p = pos[s];
+			const held = line[p];
+			const into = y + DIFFUSE * held;
+			line[p] = into;
+			y = held - DIFFUSE * into;
+			pos[s] = p + 1 === line.length ? 0 : p + 1;
+		}
+		return y;
 	}
 
 	/**
@@ -270,6 +354,9 @@ export class Space {
 	clear() {
 		for (const l of this.lines) l.fill(0);
 		this.damp.fill(0);
+		this.driftPh.fill(0);
+		for (const side of this.diffusers) for (const l of side) l.fill(0);
+		this.lowL = this.lowR = 0;
 		this.pre.fill(0);
 		this.echoL.fill(0);
 		this.echoR.fill(0);

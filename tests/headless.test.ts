@@ -422,7 +422,9 @@ test("the music worklet's modules reach only each other and the score", () => {
 	expect(importsIn("music-sample-pick.ts")).toEqual([]);
 	expect(fromsIn("strings-params.ts")).toEqual(["./music-score"]);
 	expect(fromsIn("music-space.ts")).toEqual([]);
+	expect(importsIn("music-finish.ts")).toEqual([]);
 	expect(fromsIn("music-engine.ts")).toEqual([
+		"./music-finish",
 		"./music-score",
 		"./music-sequencer",
 		"./music-space",

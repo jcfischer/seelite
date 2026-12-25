@@ -2867,7 +2867,7 @@
   },
   "src/music-generate-school.ts": {
     "max-params": {
-      "count": 3
+      "count": 2
     },
     "no-nested-ternary": {
       "count": 1
@@ -2878,7 +2878,7 @@
       "count": 3
     },
     "no-nested-ternary": {
-      "count": 6
+      "count": 4
     }
   },
   "src/music-generate.ts": {
@@ -2940,7 +2940,7 @@
       "count": 2
     },
     "seelite/no-comments": {
-      "count": 217
+      "count": 215
     }
   },
   "src/music-worklet.ts": {
