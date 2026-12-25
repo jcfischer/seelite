@@ -6685,14 +6685,21 @@ class Game {
 				this.nebulaFailed = true;
 				return;
 			}
+			const pmrem = new THREE.PMREMGenerator(this.renderer);
+			const next = pmrem.fromEquirectangular(target.texture);
+			pmrem.dispose();
+			await this.compileUnderEnvironment(next.texture);
+			if (this.nebulaJob !== job) {
+				next.dispose();
+				target.dispose();
+				return;
+			}
 			this.nebulaTarget = target;
 			this.environmentSource = target.texture;
 			base.dispose();
 			this.environmentTarget?.dispose();
-			const pmrem = new THREE.PMREMGenerator(this.renderer);
-			this.environmentTarget = pmrem.fromEquirectangular(target.texture);
-			this.environmentMap = this.environmentTarget.texture;
-			pmrem.dispose();
+			this.environmentTarget = next;
+			this.environmentMap = next.texture;
 			this.nebulaBakeStats = {
 				width: target.width,
 				height: target.height,
@@ -6720,6 +6727,36 @@ class Game {
 	 * what it is worth. Rebaking on every change would also make the setting
 	 * cost more than the thing it gates.
 	 */
+	private compileUnderEnvironment(map: THREE.Texture): Promise<unknown> {
+		if (!LIGHT_RIG.quality[this.settings.value.quality].environment)
+			return Promise.resolve();
+		const cameras = new Map<THREE.Scene, THREE.Camera>([
+			[this.farScene, this.farCamera],
+			[this.approachScene, this.approachCamera],
+			[this.nearScene, this.nearCamera],
+			[this.cabinScene, this.cabinCamera],
+		]);
+		const target = this.renderer.getRenderTarget();
+		const compiling: Promise<unknown>[] = [];
+		try {
+			this.renderer.setRenderTarget(this.composer.renderTarget1);
+			for (const { scene } of this.layerLights) {
+				const camera = cameras.get(scene);
+				if (!camera) continue;
+				const shown = scene.environment;
+				scene.environment = map;
+				try {
+					compiling.push(compileWhenReady(this.renderer, scene, camera, scene));
+				} finally {
+					scene.environment = shown;
+				}
+			}
+		} finally {
+			this.renderer.setRenderTarget(target);
+		}
+		return Promise.all(compiling);
+	}
+
 	private applyQuality() {
 		const mode = LIGHT_RIG.quality[this.settings.value.quality];
 		if (!mode.environment) {
@@ -7613,15 +7650,6 @@ class Game {
 			await this.installInteriorMeshes();
 	}
 
-	/**
-	 * An authored shipyard's programs in all three layers, before it is first
-	 * drawn in any (node #818). Its materials are its own variants — a lightmap
-	 * read through a second UV set — and a station is drawn in the far, the
-	 * approach or the near scene, each with its own lights; a scene compiles only
-	 * what is in it, so without this the yard compiled on the band crossing that
-	 * first brought it into a layer (`probe-planet-surfaces`: two programs on
-	 * the walk). Async, into the composer's target, as the relief warm-up is.
-	 */
 	private readonly trafficWarming = new Set<string>();
 	private warmTrafficMesh(key: string, root: THREE.Object3D): void {
 		const shown = new Map<THREE.Object3D, boolean>();
@@ -7647,6 +7675,15 @@ class Game {
 		void compiled.then(() => this.trafficWarming.delete(key));
 	}
 
+	/**
+	 * An authored shipyard's programs in all three layers, before it is first
+	 * drawn in any (node #818). Its materials are its own variants — a lightmap
+	 * read through a second UV set — and a station is drawn in the far, the
+	 * approach or the near scene, each with its own lights; a scene compiles only
+	 * what is in it, so without this the yard compiled on the band crossing that
+	 * first brought it into a layer (`probe-planet-surfaces`: two programs on
+	 * the walk). Async, into the composer's target, as the relief warm-up is.
+	 */
 	private async prewarmStationPrograms(root: THREE.Object3D): Promise<void> {
 		for (const [scene, camera] of [
 			[this.farScene, this.farCamera],

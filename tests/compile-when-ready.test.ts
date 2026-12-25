@@ -58,3 +58,39 @@ describe("compileWhenReady", () => {
 		await expect(compiled).resolves.toBeUndefined();
 	});
 });
+
+describe("compileWhenReady against a frame drawn during the wait", () => {
+	test("a draw that switches the material back to a linked program does not end the wait", async () => {
+		const a = material("a");
+		const compiling = { isReady: () => false, usedTimes: 1 };
+		const linked = { isReady: () => true, usedTimes: 1 };
+		const state = { currentProgram: compiling as object };
+		const renderer: CompilingRenderer = {
+			compile: () => new Set([a]),
+			properties: { get: () => state },
+		};
+		let done = false;
+		const compiled = compileWhenReady(renderer, nothing, camera).then(() => {
+			done = true;
+		});
+		state.currentProgram = linked;
+		await new Promise((r) => setTimeout(r, 30));
+		expect(done).toBe(false);
+		compiling.isReady = () => true;
+		await compiled;
+		expect(done).toBe(true);
+	});
+
+	test("a program released during the wait counts as ready", async () => {
+		const a = material("a");
+		const compiling = { isReady: () => false, usedTimes: 1 };
+		const state = { currentProgram: compiling as object };
+		const renderer: CompilingRenderer = {
+			compile: () => new Set([a]),
+			properties: { get: () => state },
+		};
+		const compiled = compileWhenReady(renderer, nothing, camera);
+		compiling.usedTimes = 0;
+		await expect(compiled).resolves.toBeUndefined();
+	});
+});

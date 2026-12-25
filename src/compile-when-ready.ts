@@ -19,6 +19,10 @@ const POLL_MS = 10;
  * compiled. A jump that disposes a station while the poll waits leaves that
  * material with no program, and the poll throws an uncaught page error from a
  * timer. A disposed material has nothing left to wait for, so it counts as ready.
+ *
+ * The wait is on the programs `compile` produced, not on each material's current
+ * one: a frame drawn meanwhile under the old lights or environment switches the
+ * material back to a linked program, and that must not end the wait.
  */
 export function compileWhenReady(
 	renderer: CompilingRenderer,
@@ -26,16 +30,25 @@ export function compileWhenReady(
 	camera: THREE.Camera,
 	scene?: THREE.Object3D | null,
 ): Promise<void> {
-	const pending = renderer.compile(object, camera, scene);
+	interface Program {
+		isReady(): boolean;
+		usedTimes?: number;
+	}
+	const programOf = (material: THREE.Material) =>
+		(renderer.properties.get(material) as { currentProgram?: Program })
+			.currentProgram;
+	const pending = new Map<THREE.Material, Program | undefined>();
+	for (const material of renderer.compile(object, camera, scene))
+		pending.set(material, programOf(material));
 	return new Promise((resolve) => {
 		const poll = () => {
-			for (const material of pending) {
-				const { currentProgram: program } = renderer.properties.get(
-					material,
-				) as {
-					currentProgram?: { isReady(): boolean };
-				};
-				if (program === undefined || program.isReady())
+			for (const [material, program] of pending) {
+				if (
+					program === undefined ||
+					programOf(material) === undefined ||
+					program.usedTimes === 0 ||
+					program.isReady()
+				)
 					pending.delete(material);
 			}
 			if (pending.size === 0) resolve();

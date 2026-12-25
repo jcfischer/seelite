@@ -92,6 +92,7 @@ await page.addInitScript((spawns) => {
 		"getProgramParameter",
 		"bufferData",
 		"copyTexSubImage2D",
+		"getProgramInfoLog",
 	]) {
 		const original = proto[name];
 		proto[name] = function (...args) {
@@ -100,10 +101,29 @@ await page.addInitScript((spawns) => {
 			const ms = performance.now() - started;
 			if (ms > 3) {
 				const dims = args
-					.map((a) => (typeof a === "number" ? a : a?.byteLength !== undefined ? `${(a.byteLength / 1048576).toFixed(2)}MB` : null))
+					.map((a) => {
+						if (typeof a === "number") return a;
+						if (a?.byteLength === undefined) return null;
+						return `${(a.byteLength / 1048576).toFixed(2)}MB`;
+					})
 					.filter((a) => a !== null)
 					.slice(0, 8)
 					.join(",");
+				const r = window.__seelite?.renderer;
+				if (r && !r.__drawHooked) {
+					r.__drawHooked = true;
+					const direct = r.renderBufferDirect;
+					r.renderBufferDirect = function (...draw) {
+						window.__lastDraw = [draw[1], draw[4]];
+						return direct.apply(this, draw);
+					};
+				}
+				const program =
+					name === "getProgramInfoLog"
+						? window.__seelite?.renderer?.info?.programs?.find(
+								(p) => p.program === args[0],
+							)
+						: null;
 				const src = args.find(
 					(a) => a && typeof a === "object" && "width" in a,
 				);
@@ -120,18 +140,32 @@ await page.addInitScript((spawns) => {
 					.filter((l) => !/three\.module/.test(l))
 					.slice(0, 6)
 					.join(" < ");
-				slow.push([
-					started,
-					ms,
-					name,
-					dims,
-					src ? `${src.width}x${src.height}` : "",
-					stack,
-				]);
+				slow.push([started, ms, name, dims, describe(program, src), stack]);
 			}
 			return out;
 		};
 	}
+	const drawnBy = () => {
+		const [scene, object] = window.__lastDraw ?? [];
+		const chain = [];
+		for (let o = object; o && chain.length < 5; o = o.parent)
+			chain.push(o.name || o.type);
+		const g = window.__seelite;
+		const label =
+			[
+				"backdropScene",
+				"farScene",
+				"approachScene",
+				"nearScene",
+				"cabinScene",
+			].find((k) => g?.[k] === scene) ?? scene?.uuid?.slice(0, 6);
+		return `${label}:${chain.join("<")}`;
+	};
+	const describe = (program, src) => {
+		if (program)
+			return `${program.name} ${String(program.cacheKey).slice(0, 40)} @${drawnBy()}`;
+		return src ? `${src.width}x${src.height}` : "";
+	};
 	window.__hitchMark = (name) => {
 		performance.mark(`hitch:${name}`);
 		marks.push([name, performance.now()]);
