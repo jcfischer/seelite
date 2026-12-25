@@ -11,6 +11,7 @@ export interface CompilingRenderer {
 }
 
 const POLL_MS = 10;
+const FIRST_USE_BUDGET_MS = 4;
 
 /**
  * `WebGLRenderer.compileAsync`, minus its throw on a material disposed mid-wait.
@@ -23,6 +24,11 @@ const POLL_MS = 10;
  * The wait is on the programs `compile` produced, not on each material's current
  * one: a frame drawn meanwhile under the old lights or environment switches the
  * material back to a linked program, and that must not end the wait.
+ *
+ * It also runs each program's first use, which Three defers to the first draw:
+ * the shader log check there blocks for 5-25 ms per program on ANGLE's Metal
+ * backend even after the link reports complete. A few run per timer tick, never
+ * in the caller's own frame, so no draw pays for them.
  */
 export function compileWhenReady(
 	renderer: CompilingRenderer,
@@ -33,6 +39,7 @@ export function compileWhenReady(
 	interface Program {
 		isReady(): boolean;
 		usedTimes?: number;
+		getUniforms?(): unknown;
 	}
 	const programOf = (material: THREE.Material) =>
 		(renderer.properties.get(material) as { currentProgram?: Program })
@@ -41,19 +48,30 @@ export function compileWhenReady(
 	for (const material of renderer.compile(object, camera, scene))
 		pending.set(material, programOf(material));
 	return new Promise((resolve) => {
-		const poll = () => {
+		const poll = (inCaller: boolean) => {
+			const started = performance.now();
 			for (const [material, program] of pending) {
 				if (
 					program === undefined ||
 					programOf(material) === undefined ||
-					program.usedTimes === 0 ||
-					program.isReady()
-				)
+					program.usedTimes === 0
+				) {
 					pending.delete(material);
+					continue;
+				}
+				if (!program.isReady()) continue;
+				if (!program.getUniforms) {
+					pending.delete(material);
+					continue;
+				}
+				if (inCaller || performance.now() - started > FIRST_USE_BUDGET_MS)
+					continue;
+				program.getUniforms();
+				pending.delete(material);
 			}
 			if (pending.size === 0) resolve();
-			else setTimeout(poll, POLL_MS);
+			else setTimeout(() => poll(false), POLL_MS);
 		};
-		poll();
+		poll(true);
 	});
 }

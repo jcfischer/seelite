@@ -1004,6 +1004,7 @@ import {
 	HULL_VARIANTS,
 	isShipLight,
 	measureMuzzles,
+	navLightsWarmTarget,
 	rebuildAuthoredStandIn,
 	shipMuzzlesKm,
 	updateShipVisuals,
@@ -5549,6 +5550,7 @@ class Game {
 		// game will actually use (sage, PR #254).
 		this.prewarmReliefPrograms();
 		void this.prewarmShipyardPrograms();
+		void this.prewarmNavLights();
 
 		this.updatePhotoNotice();
 		this.animate();
@@ -6102,6 +6104,25 @@ class Game {
 
 	private disposeDeparted(): void {
 		for (const dispose of this.departed.splice(0)) dispose();
+	}
+
+	private async prewarmNavLights(): Promise<void> {
+		const target = navLightsWarmTarget();
+		const bound = this.renderer.getRenderTarget();
+		let compiled: Promise<void>;
+		try {
+			this.renderer.setRenderTarget(this.composer.renderTarget1);
+			compiled = compileWhenReady(
+				this.renderer,
+				target,
+				this.nearCamera,
+				this.nearScene,
+			);
+		} finally {
+			this.renderer.setRenderTarget(bound);
+		}
+		await compiled;
+		target.geometry.dispose();
 	}
 
 	private compileWorld(): Promise<unknown> {

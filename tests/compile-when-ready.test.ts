@@ -94,3 +94,24 @@ describe("compileWhenReady against a frame drawn during the wait", () => {
 		await expect(compiled).resolves.toBeUndefined();
 	});
 });
+
+describe("compileWhenReady's first use", () => {
+	test("each compiled program has its first use run before the wait ends", async () => {
+		const used: string[] = [];
+		const program = (name: string) => ({
+			isReady: () => true,
+			usedTimes: 1,
+			getUniforms: () => used.push(name),
+		});
+		const programs = new Map<THREE.Material, object>([
+			[material("a"), program("a")],
+			[material("b"), program("b")],
+		]);
+		const renderer: CompilingRenderer = {
+			compile: () => new Set(programs.keys()),
+			properties: { get: (m) => ({ currentProgram: programs.get(m) }) },
+		};
+		await compileWhenReady(renderer, nothing, camera);
+		expect(used.sort()).toEqual(["a", "b"]);
+	});
+});

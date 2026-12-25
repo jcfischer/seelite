@@ -162,8 +162,24 @@ await page.addInitScript((spawns) => {
 		return `${label}:${chain.join("<")}`;
 	};
 	const describe = (program, src) => {
-		if (program)
-			return `${program.name} ${String(program.cacheKey).slice(0, 40)} @${drawnBy()}`;
+		if (program) {
+			const key = String(program.cacheKey);
+			const mine = key.split(",");
+			let diff = "";
+			let fewest = Number.POSITIVE_INFINITY;
+			for (const other of window.__seelite?.renderer?.info?.programs ?? []) {
+				if (other === program || other.name !== program.name) continue;
+				const theirs = String(other.cacheKey).split(",");
+				const at = [];
+				for (let i = 0; i < Math.max(mine.length, theirs.length); i++)
+					if (mine[i] !== theirs[i]) at.push(`[${i}]${theirs[i]}->${mine[i]}`);
+				if (at.length < fewest) {
+					fewest = at.length;
+					diff = ` key${at.slice(0, 5).join(" ")}`;
+				}
+			}
+			return `${program.name} @${drawnBy()}${diff}`;
+		}
 		return src ? `${src.width}x${src.height}` : "";
 	};
 	window.__hitchMark = (name) => {
