@@ -38,6 +38,7 @@ const texts = (w: WorldState, t: number) =>
 describe("a printed time", () => {
 	test("is the game clock as mm:ss", () => {
 		expect(clockLabel(612.9)).toBe("10:12");
+		expect(clockLabel(65)).toBe("01:05");
 	});
 
 	test("does not wrap the minutes at the hour", () => {

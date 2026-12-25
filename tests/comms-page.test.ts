@@ -5,11 +5,12 @@ import {
 	HAIL_RANGE_KM,
 	type MissedCall,
 	type Party,
+	RADIO_CLOSED,
 	shipPartyId,
 	type WaitingCall,
 } from "../src/conversation";
 import type { CarrierKey } from "../src/carrier-key";
-import { metPeople } from "../src/people-met";
+import { type MetPerson, metPeople } from "../src/people-met";
 import { voiced } from "../src/pilot-lines";
 
 const ship = (name: string): Party => ({
@@ -155,6 +156,9 @@ const pageWith = (over: {
 	near?: NearPerson[];
 	calls?: WaitingCall[];
 	missedCalls?: MissedCall[];
+	met?: MetPerson[];
+	said?: readonly TalkPart[];
+	onHold?: string;
 	power?: "none" | "closed" | "open";
 	target?: string | null;
 	events?: { at: number; text: string }[];
@@ -170,14 +174,14 @@ const pageWith = (over: {
 			radio,
 			missedCalls: over.missedCalls ?? [],
 			power: over.power ?? "open",
-			onHold: null,
-			saidWith: (): readonly TalkPart[] => [],
+			onHold: over.onHold ?? null,
+			saidWith: (): readonly TalkPart[] => over.said ?? [],
 			pageRows: () => [{ id: "hail", say: "Hail" }],
 			pickOnPage: (who, id) => picked.push(`${who} ${id}`),
 		},
 		{
 			near: () => over.near ?? [],
-			met: () => [],
+			met: () => over.met ?? [],
 			target: () => over.target ?? null,
 			events: () => over.events ?? [],
 		},
@@ -186,6 +190,72 @@ const pageWith = (over: {
 };
 
 describe("the page", () => {
+	const part = (text: string): TalkPart => ({
+		atS: 1,
+		lines: [{ by: "ship", text, atS: 1 }],
+	});
+
+	test("a row carries only what is known of the person", () => {
+		const { page } = pageWith({
+			calls: [call(ARAN, 12)],
+			met: [
+				{ party: LEESTI, atS: 2, parts: [part("remembered")] },
+				{ party: ZAON, atS: 1, parts: [part("somebody else")] },
+			],
+			said: [part("said")],
+		});
+		const [calling, met] = page.read().groups;
+		expect(calling.rows).toEqual([
+			{
+				party: ARAN,
+				distance: "beyond scanner range",
+				waitS: 12,
+				missed: false,
+			},
+		]);
+		expect(met.rows[0]).toEqual({
+			party: LEESTI,
+			distance: null,
+			waitS: null,
+			missed: false,
+		});
+		expect(page.read().person).toMatchObject({
+			parts: [part("said")],
+			replies: [{ id: "hail", say: "Hail" }],
+			note: null,
+		});
+		page.press("person", "leesti");
+		expect(page.read().person?.parts).toEqual([
+			part("remembered"),
+			part("said"),
+		]);
+	});
+
+	test("a closed radio and a held call each say why nothing can be pressed", () => {
+		const note = (over: Parameters<typeof pageWith>[0]) =>
+			pageWith({ near: [near(ARAN, 5)], ...over }).page.read().person?.note;
+		expect(note({ power: "closed" })).toBe(RADIO_CLOSED);
+		expect(note({ onHold: "ZAON, on hold" })).toBe("ZAON, on hold");
+	});
+
+	test("another person can be read while a conversation is open", () => {
+		const { page, radio } = pageWith({ near: [near(ARAN, 5), near(ZAON, 9)] });
+		radio.talk = { speaker: { party: ZAON } };
+		page.read();
+		page.press("person", "aran");
+		expect(page.read().person?.party.name).toBe("ARAN");
+		expect(page.read().person?.party.name).toBe("ARAN");
+	});
+
+	test("with nobody there, a reply goes to nobody", () => {
+		const { page, picked } = pageWith({});
+		page.press("reply", "hail");
+		expect(picked).toEqual([]);
+		expect(page.read()).toMatchObject({ groups: [], person: null });
+		page.press("view", "Events");
+		expect(page.read().groups).toEqual([]);
+	});
+
 	test("a caller the scanner cannot see keeps a row once answered", () => {
 		const { page, radio } = pageWith({ near: [near(LEESTI, 5)] });
 		radio.talk = { speaker: { party: ZAON } };
@@ -290,6 +360,24 @@ test("a rescued survivor is met by the ship they came from, with what is remembe
 					atS: 100,
 					status: "settled",
 				},
+				{
+					id: "other-passage",
+					kind: "passage",
+					subject: "Somebody else",
+					beneficiary: "Somebody else",
+					destination: "DISO",
+					atS: 100,
+					status: "open",
+				},
+				{
+					id: "price",
+					kind: "exclusive",
+					subject: "Freighter survivor",
+					beneficiary: "you",
+					destination: "LAVE",
+					atS: 100,
+					status: "open",
+				},
 			],
 			receipts: [],
 		},
@@ -300,6 +388,8 @@ test("a rescued survivor is met by the ship they came from, with what is remembe
 	);
 	expect(people).toHaveLength(1);
 	expect(people[0].party.name).toBe("Survivor of the RAANAR");
+	expect(people[0].party.id).toEndWith("/Freighter survivor");
+	expect(people[0].parts[0].lines[0].by).toBe("ship");
 	expect(people[0].parts.flatMap((p) => p.lines.map((l) => l.text))).toEqual([
 		"Asked for passage home to QUERIOR.",
 		"Passage to QUERIOR: settled.",

@@ -6,6 +6,8 @@ import {
 	shipOfParty,
 } from "../src/comms-control";
 import {
+	HAIL_RANGE_KM,
+	MISSED_KEPT,
 	CALL_WAIT_S,
 	type HailTarget,
 	lineReadS,
@@ -839,6 +841,41 @@ describe("the radio from the Comms page", () => {
 		radio.pickOnPage("raanar#0/1", "hail");
 		expect(pressed("raanar#0/2")).toEqual(pressed("raanar#0/1"));
 		expect(pressed("raanar#0/2")).not.toEqual([]);
+	});
+
+	test("a person outside radio range, or not calling, has nothing to press", () => {
+		reachable = { raanar: target(RAANAR, { distanceKm: HAIL_RANGE_KM }) };
+		expect(pressed("raanar")).toEqual(["Hail"]);
+		reachable = { raanar: target(RAANAR, { distanceKm: HAIL_RANGE_KM + 1 }) };
+		calls(OTHER);
+		expect(pressed("raanar")).toEqual([]);
+		radio.pickOnPage("raanar", "hail");
+		expect(radio.radio.talk).toBeNull();
+	});
+
+	test("what one person said is not shown for another", () => {
+		reachable = { raanar: target(RAANAR), other: target(OTHER) };
+		radio.pickOnPage("raanar", "hail");
+		radio.pickOnPage("raanar", "next");
+		radio.pickOnPage("raanar", "end");
+		expect(radio.saidWith("raanar")).toHaveLength(1);
+		expect(radio.saidWith("other")).toEqual([]);
+	});
+
+	test("the page knows whether the radio is open, and names nobody on hold", () => {
+		expect(radio.power).toBe("open");
+		expect(radio.onHold).toBeNull();
+		reachable = { raanar: target(RAANAR) };
+		radio.pickOnPage("raanar", "hail");
+		expect(radio.onHold).toBeNull();
+	});
+
+	test("the session keeps only its latest missed calls", () => {
+		for (let i = 0; i < MISSED_KEPT + 3; i++) {
+			calls(OTHER);
+			radio.pickOnPage("other", "ignore");
+		}
+		expect(radio.missedCalls).toHaveLength(MISSED_KEPT);
 	});
 
 	test("a refusal is kept with the person who gave it", () => {

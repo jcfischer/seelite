@@ -1326,6 +1326,8 @@ try {
 		called === cast.name && onPage.who === cast.name && onPage.said.length > 0,
 		JSON.stringify({ called, onPage }),
 	);
+	await pressOn("reply", "next");
+	await pressOn("reply", "end");
 	const rowId = rowsOf("In range")[0].id;
 	let long = await pressOn("person", rowId);
 	for (let i = 0; i < 6 && !long.lines.long; i++) {
@@ -1430,6 +1432,11 @@ try {
 		() => page.keyboard.press("ArrowUp"),
 		"People",
 	);
+	const heldBefore = await page.evaluate(() => [
+		document.activeElement?.tagName,
+		document.activeElement?.textContent?.slice(0, 20),
+		window.__seelite.liveCockpit.hasFocusScope(),
+	]);
 	await page.keyboard.press("Enter");
 	const olderPeople = await readPage();
 	check(
@@ -1441,7 +1448,14 @@ try {
 			olderEvents.events.rows > 0 &&
 			olderWalk.ring === "People" &&
 			olderPeople.view === "People",
-		JSON.stringify({ older, olderEvents: olderEvents.events, olderPeople }),
+		JSON.stringify({
+			trail: olderWalk.trail,
+			afterClick: olderEvents.ring,
+			held: heldBefore,
+			older,
+			olderEvents: olderEvents.events,
+			olderPeople,
+		}),
 	);
 	await shot("page-older-cabin");
 } finally {

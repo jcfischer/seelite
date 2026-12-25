@@ -4,6 +4,7 @@ import { VICINITY_KM } from "../src/docking";
 import {
 	callingLine,
 	HULL_TRADES,
+	missedCallLine,
 	PILOT_VOICES,
 	REQUEST_DOCKING,
 	STATION_DOES,
@@ -121,4 +122,5 @@ test("Request docking is a sound row, first at a station", () => {
 
 test("a waiting call is one line with the caller's name", () => {
 	expect(callingLine({ name: "ARAN" })).toBe("ARAN is calling");
+	expect(missedCallLine("ARAN")).toBe("Missed call from ARAN");
 });

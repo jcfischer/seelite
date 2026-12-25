@@ -115,11 +115,11 @@ export function commsWalk<T>(
 	];
 }
 
-/** Scrolls a long region by one step of the cursor. False at its end, where the cursor moves on. */
+/** Scrolls a long region by one step of the cursor. False at its end, where the cursor moves on. A single pixel is rounding. */
 export function scrollStep(region: HTMLElement, delta: number): boolean {
 	const from = region.scrollTop;
 	region.scrollTop = from + Math.sign(delta) * region.clientHeight * 0.6;
-	return Math.abs(region.scrollTop - from) >= 1;
+	return Math.abs(region.scrollTop - from) > 1;
 }
 
 const conversation = (person: PersonReading | null): string =>
@@ -191,9 +191,12 @@ export class CommsPageView {
 			).join(""),
 		);
 		const events = reading.view === PAGE_WORDS.events;
-		this.part("events").hidden = !events;
+		const log = this.part("events");
+		const opened = events && log.hidden;
+		log.hidden = !events;
 		this.part("people").hidden = events;
 		if (events) this.put("events", happened(reading));
+		if (opened) log.scrollTop = 0;
 		else this.drawPeople(reading);
 	}
 
