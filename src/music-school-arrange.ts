@@ -512,8 +512,7 @@ function writeBassAndBeat({ scene, arc, add }: Stage) {
 		} else if (bass === "pulse")
 			for (let q = 0; q < 4; q++)
 				add("deep", b * 4 + q, 0.7, root, (full ? 0.8 : 0.6) - 0.1 * (q % 2));
-		// Stryker disable next-line ConditionalExpression: a bass that neither holds nor pulses is the roll
-		else if (bass === "roll")
+		else
 			for (const k of ROLL) {
 				const up = k === 15 ? 12 : 0;
 				add("deep", b * 4 + k / 4, 0.2, root + up, full ? 0.85 : 0.6);
