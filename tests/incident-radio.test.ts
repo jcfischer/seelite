@@ -5,8 +5,10 @@ import { offerIncidentAid } from "../src/incident-aid";
 import { drawIncidentCause } from "../src/incident-cause";
 import { deliveryDueS } from "../src/incident-time";
 import { stoppedFreighter, stoppedFreighterFacts } from "../src/incident-radio";
+import { hullWord, wreckContact } from "../src/long-range-scanner";
 import {
 	identifyShipmentWreck,
+	missingShipmentReading,
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
 import { AID_ANSWERS, OFFER_AID } from "../src/pilot-lines";
@@ -40,6 +42,33 @@ test("every answer fits one line of the glass", () => {
 	for (const line of Object.values(AID_ANSWERS))
 		expect(line.length).toBeLessThanOrEqual(90);
 	expect(OFFER_AID.say.length).toBeLessThanOrEqual(40);
+});
+
+test("the contact wears the name its crew gives, and only once it is found", () => {
+	const read = (world: WorldState) => {
+		const here = systemAt(world);
+		return missingShipmentReading(
+			missingShipmentWreck(world, here, world.gameTime),
+			beside(world).pos,
+			[],
+		)!;
+	};
+	const { name } = crewOf(found)!.speaker.party;
+	expect(name).toBe(carrierName(record.seed, binding.key, binding.instance));
+	expect(wreckContact(read(found))?.name).toBe(name);
+	expect(hullWord(read(found).damage)).toBe("Disabled");
+	expect(wreckContact(read(lost))).toBeNull();
+	expect(wreckContact({ ...read(lost), identified: true })?.name).toBe(
+		"Disabled freighter",
+	);
+	const wreck = laterCase(24).found;
+	expect(
+		missingShipmentWreck(
+			wreck,
+			makeSystem(laterCase(24).record, wreck.gameTime),
+			wreck.gameTime,
+		)?.name,
+	).toBeUndefined();
 });
 
 describe("the crew", () => {

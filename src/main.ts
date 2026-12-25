@@ -538,7 +538,7 @@ import {
 } from "./death-cost";
 import { tetherOffset, tetherPose } from "./derelict";
 import {
-	buildDerelictMesh,
+	buildDerelictInSlices,
 	buildWreckContainer,
 	disposeDerelict,
 	disposeWreckContainer,
@@ -15051,7 +15051,7 @@ class Game {
 	private buildHull(hull: HullId, damage?: HullDamage): THREE.Group {
 		return damage === "under-way"
 			? buildShipMesh(hull, HULL_SPECS[hull].variant).root
-			: buildDerelictMesh(hull, damage);
+			: buildDerelictInSlices(hull, damage);
 	}
 	private disposeHull(drawn: { root: THREE.Group; damage?: HullDamage }) {
 		if (drawn.damage === "under-way") drawn.root.removeFromParent();

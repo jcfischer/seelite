@@ -53,4 +53,20 @@ In each row the loss read 20 s after it happened, read only after its end, and r
 - `npm run probe:one -- incident-causes`: 11 of 11 checks on ANGLE Metal, Apple M5 Pro. The new probe meets all three hulls in the running game (seed 47, system 4), hails the wreck and the disabled ship, offers help by key, and follows the repaired ship to its dated delivery. It moves the clock and the ship; it does not fly there.
 - The repaired ship's course was swept over 16 failures of seeds 42 and 47 in 600 steps each. The first course dipped to 3.1 km from one station. It now turns about the station and never comes nearer than its corridor opens, and a test holds that case.
 
-Pictures of the shot holes, the crushed corner, the disabled ship, the offer and the repaired ship were taken from the running game by the same probe (`CAUSES_SHOTS=<directory>`). They are not committed. The crushed corner was redrawn after the principal's first look. Its streaks were scrape paint, on panels that were moved in the shader with their old normals and too few vertices to bend. `src/hull-crush.ts` now splits the panels, crushes and folds them, and turns the normals with them. In the headless test, three quarters of the normals are within 0.07 rad of their folded faces, against 0.40 rad when the normals stay behind. The shot holes are approved. The redrawn corner, the disabled ship, the repaired ship and most of the words still wait for a yes.
+Pictures of the shot holes, the crushed corner, the disabled ship, the offer and the repaired ship were taken from the running game by the same probe (`CAUSES_SHOTS=<directory>`). They are not committed. The crushed corner was redrawn after the principal's first look. Its streaks were scrape paint, on panels that were moved in the shader with their old normals and too few vertices to bend. `src/hull-crush.ts` now splits the panels, crushes and folds them, and turns the normals with them. In the headless test, three quarters of the normals are within 0.07 rad of their folded faces, against 0.40 rad when the normals stay behind. The shot holes, the redrawn corner and all the words are approved. The brighter disabled ship still waits for a yes.
+
+A disabled ship keeps half of its paint, where a wreck keeps 28%. A repaired ship is the live ship again, with all its paint and its lamps on. Once it is found, the target label and the target panel show the ship's own name, from the same source as the call.
+
+## Longest frame when a loss happens
+
+The hull is built in the first drawn frame in which the system holds a loss: at the moment of the loss, or on entering the system. Distance plays no part. Finding the shot holes or crushing the corner in that frame froze the game, so the dark hull now stands at once and the marks follow in the 4 ms install slices. The marks and the crushed geometry are the same numbers as before.
+
+Median of the longest frame in ms (largest in brackets), three fresh pages each, ANGLE Metal, Apple M5 Pro, development server, seed 47, system 4. The clock runs through the loss by itself, with the ship far away.
+
+| Cause | origin/main | All in one frame | In slices | Marks ready after |
+| --- | --- | --- | --- | --- |
+| Piracy | 187 (194) | 592 (646) | 180 (184) | 0.4 s |
+| Accident | none | 598 (749) | 189 (206) | 1.2 s |
+| Failure | none | 188 (193) | 195 (207) | none needed |
+
+Main has one cause, the guided pirate case. Putting the marks on costs one more frame of 43 to 67 ms.

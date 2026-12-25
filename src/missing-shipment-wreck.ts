@@ -1,4 +1,5 @@
 import { carrierKey } from "./carrier-key";
+import { carrierName } from "./carrier-name";
 import { type DerelictPose, deathWreckPose } from "./derelict";
 import { adriftPose, isUnderWay } from "./incident-adrift";
 import { causeOf } from "./incident-cause";
@@ -61,6 +62,10 @@ export function missingShipmentWreck(
 		incidentId: memoryIncidentId(row),
 		identified: row.identifiedAtS !== undefined,
 		damage: LEFT_BY[causeOf(row)] as HullDamage,
+		name:
+			row.cause === "failure"
+				? carrierName(system.record.seed, row.binding.key, instance)
+				: undefined,
 	};
 	if (row.cause === "failure") {
 		const poseAt = (t: number) => adriftPose(world.seed, system, row, t);
@@ -108,6 +113,7 @@ export function missingShipmentReading(
 	const km = length(sub(wreck.pose.pos, shipPos));
 	return {
 		...wreck,
+		name: wreck.identified ? wreck.name : undefined,
 		km,
 		signal: relayScannerFitted(modules)
 			? relaySignal(shipPos, wreck.pose.pos, signalRangeKm)

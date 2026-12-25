@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { finishHullWork } from "./hull-install-work";
 
+const STRIDE = 4096;
 const EDGE_KM = 0.0009;
 const PLANE_KM = -0.003;
 const SQUEEZE = 0.25;
@@ -67,13 +69,14 @@ function bendAndReturnWear(p: THREE.Vector3, { at, radiusKm }: Dent): number {
 
 type Corners = [number, number, number];
 
-function split(
+function* split(
 	corners: Corners[],
 	halfway: (a: number, b: number) => number | null,
-): Corners[] {
+): Generator<void, Corners[]> {
 	const done: Corners[] = [];
 	const open = [...corners];
-	while (open.length > 0) {
+	for (let n = 1; open.length > 0; n++) {
+		if (n % STRIDE === 0) yield;
 		const [a, b, c] = open.pop()!;
 		const ab = halfway(a, b);
 		const bc = halfway(b, c);
@@ -94,127 +97,242 @@ function split(
 	return done;
 }
 
-function crushed(
+class Grown {
+	private readonly added: number[] = [];
+	readonly size: number;
+	constructor(
+		private readonly first: Float32Array | Float64Array,
+		size: number,
+	) {
+		this.size = size;
+	}
+	get count() {
+		return (this.first.length + this.added.length) / this.size;
+	}
+	get(i: number): number {
+		const { length } = this.first;
+		return i < length ? this.first[i] : this.added[i - length];
+	}
+	set(i: number, value: number) {
+		const { length } = this.first;
+		if (i < length) this.first[i] = value;
+		else this.added[i - length] = value;
+	}
+	push(value: number) {
+		this.added.push(value);
+	}
+	read(i: number, out: THREE.Vector3) {
+		const k = i * 3;
+		return out.set(this.get(k), this.get(k + 1), this.get(k + 2));
+	}
+	write(i: number, { x, y, z }: THREE.Vector3) {
+		this.set(i * 3, x);
+		this.set(i * 3 + 1, y);
+		this.set(i * 3 + 2, z);
+	}
+	attribute() {
+		const array = new Float32Array(this.first.length + this.added.length);
+		array.set(this.first);
+		array.set(this.added, this.first.length);
+		return new THREE.BufferAttribute(array, this.size);
+	}
+}
+
+type Attribute = THREE.BufferGeometry["attributes"][string];
+
+function copied(from: Attribute): Grown {
+	if (
+		from instanceof THREE.BufferAttribute &&
+		from.array instanceof Float32Array
+	)
+		return new Grown(from.array.slice(), from.itemSize);
+	const array = new Float32Array(from.count * from.itemSize);
+	for (let i = 0; i < array.length; i++)
+		array[i] = from.getComponent(
+			Math.floor(i / from.itemSize),
+			i % from.itemSize,
+		);
+	return new Grown(array, from.itemSize);
+}
+
+function* placed(
+	position: Attribute,
+	toHull: THREE.Matrix4,
+): Generator<void, Grown> {
+	const xyz = new Float64Array(position.count * 3);
+	const v = new THREE.Vector3();
+	for (let i = 0; i < position.count; i++) {
+		if (i % STRIDE === STRIDE - 1) yield;
+		v.fromBufferAttribute(position, i)
+			.applyMatrix4(toHull)
+			.toArray(xyz, i * 3);
+	}
+	return new Grown(xyz, 3);
+}
+
+function* crushed(
 	source: THREE.BufferGeometry,
 	toHull: THREE.Matrix4,
 	dent: Dent,
-): THREE.BufferGeometry | null {
+): Generator<void, THREE.BufferGeometry | null> {
 	const { position } = source.attributes;
 	const fromHull = toHull.clone().invert();
-	const places: THREE.Vector3[] = [];
-	for (let i = 0; i < position.count; i++)
-		places.push(
-			new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(toHull),
-		);
+	const places = yield* placed(position, toHull);
 	const total = source.index?.count ?? position.count;
 	const corner = (i: number) => source.index?.getX(i) ?? i;
 	const index: number[] = [];
 	const struck: Corners[] = [];
 	const nearest = new THREE.Vector3();
 	const face = new THREE.Triangle();
+	const ball = new THREE.Sphere(dent.at, dent.radiusKm);
+	const around = new THREE.Box3();
 	for (let i = 0; i < total; i += 3) {
+		if (i % (3 * STRIDE) === 0) yield;
 		const tri: Corners = [corner(i), corner(i + 1), corner(i + 2)];
-		face.set(places[tri[0]], places[tri[1]], places[tri[2]]);
-		face.closestPointToPoint(dent.at, nearest);
-		if (nearest.distanceTo(dent.at) < dent.radiusKm) struck.push(tri);
+		places.read(tri[0], face.a);
+		places.read(tri[1], face.b);
+		places.read(tri[2], face.c);
+		around
+			.makeEmpty()
+			.expandByPoint(face.a)
+			.expandByPoint(face.b)
+			.expandByPoint(face.c);
+		if (
+			ball.intersectsBox(around) &&
+			face.closestPointToPoint(dent.at, nearest).distanceTo(dent.at) <
+				dent.radiusKm
+		)
+			struck.push(tri);
 		else index.push(...tri);
 	}
 	if (struck.length === 0) return null;
 
 	const names = Object.keys(source.attributes);
-	const values = names.map((name) => {
-		const from = source.attributes[name];
-		const out: number[] = [];
-		for (let i = 0; i < from.count; i++)
-			for (let k = 0; k < from.itemSize; k++) out.push(from.getComponent(i, k));
-		return out;
-	});
-	const sizes = names.map((name) => source.attributes[name].itemSize);
+	const values: Grown[] = [];
+	for (const name of names) {
+		values.push(copied(source.attributes[name]));
+		yield;
+	}
 	const line = new THREE.Line3();
 	const between = new Map<string, number | null>();
 	const halfway = (a: number, b: number) => {
 		const key = a < b ? `${a},${b}` : `${b},${a}`;
 		const known = between.get(key);
 		if (known !== undefined) return known;
-		line.set(places[Math.min(a, b)], places[Math.max(a, b)]);
+		places.read(Math.min(a, b), line.start);
+		places.read(Math.max(a, b), line.end);
 		line.closestPointToPoint(dent.at, true, nearest);
 		let middle: number | null = null;
 		if (
 			line.distance() > EDGE_KM &&
 			nearest.distanceTo(dent.at) < dent.radiusKm
 		) {
-			middle = places.length;
-			places.push(line.getCenter(new THREE.Vector3()));
-			for (const [n, out] of values.entries())
-				for (let k = 0; k < sizes[n]; k++)
-					out.push((out[a * sizes[n] + k] + out[b * sizes[n] + k]) / 2);
+			middle = places.count;
+			for (const v of [places, ...values])
+				for (let k = 0; k < v.size; k++)
+					v.push((v.get(a * v.size + k) + v.get(b * v.size + k)) / 2);
 		}
 		between.set(key, middle);
 		return middle;
 	};
-	for (const tri of split(struck, halfway)) index.push(...tri);
+	for (const tri of yield* split(struck, halfway)) index.push(...tri);
+	yield;
 
-	const placed = values[names.indexOf("position")];
+	const moved = values[names.indexOf("position")];
 	const normals = values[names.indexOf("normal")];
-	const rubbed = new Float32Array(places.length);
+	const rubbed = new Float32Array(places.count);
 	const turn = new THREE.Matrix3().getNormalMatrix(toHull);
 	const back = new THREE.Matrix3().getNormalMatrix(fromHull);
-	const [px, py, pz] = [0, 1, 2].map(() => new THREE.Vector3());
-	const cross = new THREE.Vector3();
-	const normal = new THREE.Vector3();
-	for (const [i, was] of places.entries()) {
-		if (was.distanceTo(dent.at) >= dent.radiusKm) continue;
-		const now = was.clone();
-		rubbed[i] = bendAndReturnWear(now, dent);
+	const [was, now, px, py, pz, cross, normal] = Array.from(
+		{ length: 7 },
+		() => new THREE.Vector3(),
+	);
+	for (let i = 0, bent = 0; i < places.count; i++) {
+		if (i % STRIDE === STRIDE - 1) yield;
+		if (places.read(i, was).distanceTo(dent.at) >= dent.radiusKm) continue;
+		if (++bent % 512 === 0) yield;
+		rubbed[i] = bendAndReturnWear(now.copy(was), dent);
 		for (const [axis, column] of [px, py, pz].entries()) {
 			column.copy(was);
 			column.setComponent(axis, column.getComponent(axis) + PROBE_KM);
 			bendAndReturnWear(column, dent);
 			column.sub(now).divideScalar(PROBE_KM);
 		}
-		cross.fromArray(normals, i * 3).applyMatrix3(turn);
-		const { x, y, z } = cross;
+		const { x, y, z } = normals.read(i, cross).applyMatrix3(turn).clone();
 		normal
 			.set(0, 0, 0)
 			.addScaledVector(cross.crossVectors(py, pz), x)
 			.addScaledVector(cross.crossVectors(pz, px), y)
 			.addScaledVector(cross.crossVectors(px, py), z)
 			.applyMatrix3(back)
-			.normalize()
-			.toArray(normals, i * 3);
-		now.applyMatrix4(fromHull).toArray(placed, i * 3);
+			.normalize();
+		normals.write(i, normal);
+		moved.write(i, now.applyMatrix4(fromHull));
 	}
+	yield;
 	const out = new THREE.BufferGeometry();
-	for (const [n, name] of names.entries())
-		out.setAttribute(
-			name,
-			new THREE.Float32BufferAttribute(values[n], sizes[n]),
-		);
+	for (const [n, name] of names.entries()) {
+		out.setAttribute(name, values[n].attribute());
+		yield;
+	}
 	out.setAttribute("rubbed", new THREE.BufferAttribute(rubbed, 1));
-	out.setIndex(index);
+	out.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
+	yield;
 	out.computeBoundingSphere();
+	yield;
 	out.computeBoundingBox();
 	out.userData.derelictOwned = true;
 	return out;
 }
 
+/** One mesh of a hull, and the way from its frame to the hull's. */
+export interface HullPart {
+	readonly mesh: THREE.Mesh;
+	readonly toHull: THREE.Matrix4;
+}
+
+/** Every mesh of a hull, wherever the hull is drawn and however far it is
+ *  scaled down there. */
+export function hullParts(root: THREE.Object3D): HullPart[] {
+	const parts: HullPart[] = [];
+	const into = (object: THREE.Object3D, toHull: THREE.Matrix4) => {
+		if (object instanceof THREE.Mesh) parts.push({ mesh: object, toHull });
+		for (const child of object.children) {
+			child.updateMatrix();
+			into(child, toHull.clone().multiply(child.matrix));
+		}
+	};
+	into(root, new THREE.Matrix4());
+	return parts;
+}
+
 /**
  * Crushes the part of a built hull around `at`, in the hull's own frame. The
  * panels are split until they can fold, and each normal turns with its metal,
- * so the light shows the dent. Every mesh that is struck gets a geometry of
- * its own, with a `rubbed` attribute that says where the paint is gone.
+ * so the light shows the dent. The result holds a new geometry for every mesh
+ * that is struck, with a `rubbed` attribute that says where the paint is gone.
+ * It is not on the hull yet, so the work can be spread over frames.
  */
+export function* crushWork(
+	parts: readonly HullPart[],
+	at: THREE.Vector3,
+	radiusKm: number,
+): Generator<void, Map<THREE.Mesh, THREE.BufferGeometry>> {
+	const struck = new Map<THREE.Mesh, THREE.BufferGeometry>();
+	for (const { mesh, toHull } of parts) {
+		if (mesh instanceof THREE.InstancedMesh) continue;
+		const geometry = yield* crushed(mesh.geometry, toHull, { at, radiusKm });
+		if (geometry) struck.set(mesh, geometry);
+	}
+	return struck;
+}
+
+/** `crushWork` in one go, applied to the hull. */
 export function crushCorner(
 	root: THREE.Object3D,
 	at: THREE.Vector3,
 	radiusKm: number,
 ): void {
-	root.updateMatrixWorld(true);
-	const toRoot = root.matrixWorld.clone().invert();
-	root.traverse((object) => {
-		if (!(object instanceof THREE.Mesh)) return;
-		const toHull = toRoot.clone().multiply(object.matrixWorld);
-		const geometry = crushed(object.geometry, toHull, { at, radiusKm });
-		if (geometry) object.geometry = geometry;
-	});
+	const struck = finishHullWork(crushWork(hullParts(root), at, radiusKm));
+	for (const [mesh, geometry] of struck) mesh.geometry = geometry;
 }

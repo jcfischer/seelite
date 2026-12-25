@@ -290,7 +290,7 @@ describe("what each cause leaves", () => {
 		expect(hull.poseAt(lossAtS + 4000).nose).toEqual(hull.pose.nose);
 		expect(hull.poseAt(lossAtS + 4000).offset).toEqual(hull.pose.offset);
 		expect(wreckContact(hull)).toMatchObject({
-			name: "Disabled freighter",
+			name: hull.name,
 			condition: "disabled",
 		});
 		const carrier = carrierOf(adrift, failure.row);

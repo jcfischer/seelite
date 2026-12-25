@@ -20,7 +20,11 @@ import { useShippedInterceptorHull } from "./setup/interceptor-hull";
 import { useShippedSevenShips } from "./setup/seven-ships-hull";
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
-import { buildDerelictMesh, disposeDerelict } from "../src/derelict-mesh";
+import {
+	buildDerelictInSlices,
+	buildDerelictMesh,
+	disposeDerelict,
+} from "../src/derelict-mesh";
 import { drawnBoxes, drawnHullBox, tearHull } from "../src/derelict-tear";
 import { HULL_SPECS, type HullId, PURCHASABLE_HULL_IDS } from "../src/hull";
 import { buildShipMesh } from "../src/ship-mesh";
@@ -544,5 +548,48 @@ describe("what a hull shows of how it was lost (node #1443)", () => {
 		expect(geometryHash(whole)).toBe(geometryHash(live(TORN)));
 		expect(whole.userData.derelict).toBe(true);
 		disposeDerelict(whole);
+	});
+
+	test("a disabled ship is darker than a live one and lighter than a wreck", () => {
+		const paint = (root: THREE.Object3D) => {
+			let sum = 0;
+			root.traverse((o) => {
+				if (
+					o instanceof THREE.Mesh &&
+					o.material instanceof THREE.MeshStandardMaterial
+				)
+					sum += o.material.color.r + o.material.color.g + o.material.color.b;
+			});
+			return sum;
+		};
+		const wreck = buildDerelictMesh("freighter", "attack");
+		const disabled = buildDerelictMesh("freighter", "none");
+		expect(paint(disabled)).toBeGreaterThan(paint(wreck) * 1.4);
+		expect(paint(disabled)).toBeLessThan(paint(live("freighter")) * 0.7);
+		disposeDerelict(wreck);
+		disposeDerelict(disabled);
+	});
+
+	test("in the game the hull stands at once and its marks follow", async () => {
+		for (const damage of ["attack", "collision"] as const) {
+			const root = buildDerelictInSlices("freighter", damage);
+			expect(root.userData.traces).toBeUndefined();
+			expect(geometryHash(root)).toBe(geometryHash(live("freighter")));
+			root.position.set(300, -40, 7);
+			root.scale.setScalar(1e-4);
+			while (!root.userData.traces) await Bun.sleep(5);
+			const whole = buildDerelictMesh("freighter", damage);
+			expect(root.userData.traces.marks).toEqual(whole.userData.traces.marks);
+			expect(geometryHash(root)).toBe(geometryHash(whole));
+			disposeDerelict(root);
+			disposeDerelict(whole);
+		}
+	});
+
+	test("a hull taken away before its marks are ready never gets them", async () => {
+		const root = buildDerelictInSlices("freighter", "attack");
+		disposeDerelict(root);
+		await Bun.sleep(600);
+		expect(root.userData.traces).toBeUndefined();
 	});
 });

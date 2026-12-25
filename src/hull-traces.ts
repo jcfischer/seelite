@@ -1,23 +1,65 @@
 import * as THREE from "three";
-import { drawnHullBox } from "./derelict-tear";
-import { crushCorner } from "./hull-crush";
+import { crushWork, type HullPart, hullParts } from "./hull-crush";
 import { makeSplicer } from "./shader-splice";
 
 /** What marks a lost hull carries: shot holes along it, or one crushed corner. */
 export type HullTraces = "attack" | "collision";
 
 const HITS = 16;
+const CHUNK_CORNERS = 3 * 1024;
 const HIT_RADIUS_KM = 0.0013;
 const CRUSH_RADIUS_KM = 0.019;
 const NOWHERE = new THREE.Vector4(0, 0, 0, 0);
 
-function skinAt(
-	root: THREE.Object3D,
+function placements({ mesh, toHull }: HullPart): THREE.Matrix4[] {
+	if (!(mesh instanceof THREE.InstancedMesh)) return [toHull];
+	return Array.from({ length: mesh.count }, (_, i) => {
+		const own = new THREE.Matrix4();
+		mesh.getMatrixAt(i, own);
+		return toHull.clone().multiply(own);
+	});
+}
+
+const HIT_BY_RAYS: readonly unknown[] = [
+	THREE.Mesh.prototype.raycast,
+	THREE.InstancedMesh.prototype.raycast,
+];
+
+function* chunksOf(part: HullPart): Generator<void, THREE.Mesh[]> {
+	const { mesh } = part;
+	if (!HIT_BY_RAYS.includes(mesh.raycast)) return [];
+	const { position } = mesh.geometry.attributes;
+	const index = mesh.geometry.getIndex();
+	const total = index?.count ?? position.count;
+	const v = new THREE.Vector3();
+	const chunks: THREE.Mesh[] = [];
+	for (let start = 0; start < total; start += CHUNK_CORNERS) {
+		const view = new THREE.BufferGeometry();
+		view.setAttribute("position", position);
+		view.setIndex(index);
+		view.setDrawRange(start, CHUNK_CORNERS);
+		const box = new THREE.Box3();
+		for (let i = start; i < Math.min(total, start + CHUNK_CORNERS); i++)
+			box.expandByPoint(v.fromBufferAttribute(position, index?.getX(i) ?? i));
+		view.boundingBox = box;
+		view.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+		for (const place of placements(part)) {
+			const skin = new THREE.Mesh(view, mesh.material);
+			skin.matrixWorld.copy(place);
+			chunks.push(skin);
+		}
+		yield;
+	}
+	return chunks;
+}
+
+function* skinAt(
+	chunks: readonly THREE.Mesh[],
 	box: THREE.Box3,
 	along: number,
 	angle: number,
 	radiusKm: number,
-): THREE.Vector4 {
+): Generator<void, THREE.Vector4> {
 	const centre = box.getCenter(new THREE.Vector3());
 	const size = box.getSize(new THREE.Vector3());
 	const aim = new THREE.Vector3(
@@ -30,15 +72,22 @@ function skinAt(
 		aim.clone().addScaledVector(out, size.length()),
 		out.clone().negate(),
 	);
-	const hit = ray
-		.intersectObject(root, true)
-		.find(({ object }) => object instanceof THREE.Mesh);
+	const hits: THREE.Intersection[] = [];
+	for (const [n, skin] of chunks.entries()) {
+		if (n % 16 === 15) yield;
+		skin.raycast(ray, hits);
+	}
+	const hit = hits.sort((a, b) => a.distance - b.distance)[0];
 	if (!hit) return NOWHERE;
 	return new THREE.Vector4(hit.point.x, hit.point.y, hit.point.z, radiusKm);
 }
 
-function marksOn(root: THREE.Object3D, traces: HullTraces): THREE.Vector4[] {
-	const box = drawnHullBox(root);
+function* marksOn(
+	root: THREE.Object3D,
+	parts: readonly HullPart[],
+	traces: HullTraces,
+): Generator<void, THREE.Vector4[]> {
+	const box = yield* hullBoxWork(root, parts);
 	if (traces === "collision") {
 		const { min, max } = box;
 		const corner = new THREE.Vector4(
@@ -49,17 +98,54 @@ function marksOn(root: THREE.Object3D, traces: HullTraces): THREE.Vector4[] {
 		);
 		return Array.from({ length: HITS }, (_, i) => (i ? NOWHERE : corner));
 	}
-	return Array.from({ length: HITS }, (_, i) => {
+	const chunks: THREE.Mesh[] = [];
+	for (const part of parts) chunks.push(...(yield* chunksOf(part)));
+	const marks: THREE.Vector4[] = [];
+	for (let i = 0; i < HITS; i++) {
 		const burst = i % 2;
 		const step = Math.floor(i / 2);
-		return skinAt(
-			root,
-			box,
-			0.2 + 0.075 * step + 0.02 * burst,
-			(burst ? 3.75 : 0.6) + 0.17 * ((step * 3) % 4),
-			HIT_RADIUS_KM * (1 + 0.35 * ((i * 7) % 3)),
+		marks.push(
+			yield* skinAt(
+				chunks,
+				box,
+				0.2 + 0.075 * step + 0.02 * burst,
+				(burst ? 3.75 : 0.6) + 0.17 * ((step * 3) % 4),
+				HIT_RADIUS_KM * (1 + 0.35 * ((i * 7) % 3)),
+			),
 		);
-	});
+		yield;
+	}
+	return marks;
+}
+
+function drawnUnder(root: THREE.Object3D, mesh: THREE.Object3D): boolean {
+	for (let o: THREE.Object3D | null = mesh; o && o !== root; o = o.parent)
+		if (!o.visible) return false;
+	return true;
+}
+
+function* hullBoxWork(
+	root: THREE.Object3D,
+	parts: readonly HullPart[],
+): Generator<void, THREE.Box3> {
+	const box = new THREE.Box3();
+	const v = new THREE.Vector3();
+	const at = new THREE.Vector3();
+	for (const part of parts) {
+		const { mesh } = part;
+		if (!drawnUnder(root, mesh)) continue;
+		const { position } = mesh.geometry.attributes;
+		const index = mesh.geometry.getIndex();
+		const total = index?.count ?? position.count;
+		const places = placements(part);
+		for (let i = 0; i < total; i++) {
+			if (i % CHUNK_CORNERS === CHUNK_CORNERS - 1) yield;
+			v.fromBufferAttribute(position, index?.getX(i) ?? i);
+			for (const place of places)
+				box.expandByPoint(at.copy(v).applyMatrix4(place));
+		}
+	}
+	return box;
 }
 
 const COMMON = `#include <common>
@@ -111,22 +197,29 @@ const SCRAPE = `#include <color_fragment>
  * Marks a built, darkened wreck with what destroyed it. The marks sit in the
  * hull's own frame, so they work on an authored model as on a lofted one, and
  * they only ever push the skin inward: the envelope does not grow. Every
- * material here must already belong to this wreck.
+ * material here must already belong to this wreck. The search and the crushing
+ * yield as they go. Nothing on the hull changes before the last step, which
+ * puts all of it on at once.
  */
-export function markHull(root: THREE.Group, traces: HullTraces): void {
-	root.updateMatrixWorld(true);
-	const toRoot = root.matrixWorld.clone().invert();
-	const marks = marksOn(root, traces);
-	if (traces === "collision") {
-		const { x, y, z, w } = marks[0];
-		crushCorner(root, new THREE.Vector3(x, y, z), w);
-	}
+export function* markWork(
+	root: THREE.Group,
+	traces: HullTraces,
+): Generator<void, void> {
+	const { userData } = root;
+	const parts = hullParts(root);
+	const marks = yield* marksOn(root, parts, traces);
+	const [{ x, y, z, w }] = marks;
+	const struck =
+		traces === "collision"
+			? yield* crushWork(parts, new THREE.Vector3(x, y, z), w)
+			: null;
+	yield;
 	const { log, splice } = makeSplicer("hull traces");
-	root.traverse((object) => {
-		if (!(object instanceof THREE.Mesh)) return;
-		const uToHull = toRoot.clone().multiply(object.matrixWorld);
+	const plain = new Set<THREE.Material>();
+	for (const { mesh, toHull: uToHull } of parts) {
 		const marked = (source: THREE.Material) => {
 			if (!(source instanceof THREE.MeshStandardMaterial)) return source;
+			plain.add(source);
 			const material = source.clone();
 			material.userData = { ...source.userData, derelictOwned: true };
 			material.onBeforeCompile = (shader, renderer) => {
@@ -162,9 +255,14 @@ export function markHull(root: THREE.Group, traces: HullTraces): void {
 				`${source.customProgramCacheKey()}|traces-${traces}`;
 			return material;
 		};
-		object.material = Array.isArray(object.material)
-			? object.material.map(marked)
-			: marked(object.material);
-	});
-	root.userData.traces = { kind: traces, marks, splices: log };
+		mesh.material = Array.isArray(mesh.material)
+			? mesh.material.map(marked)
+			: marked(mesh.material);
+		const geometry = struck?.get(mesh);
+		if (!geometry) continue;
+		if (mesh.geometry.userData.derelictOwned) mesh.geometry.dispose();
+		mesh.geometry = geometry;
+	}
+	for (const material of plain) material.dispose();
+	userData.traces = { kind: traces, marks, splices: log };
 }

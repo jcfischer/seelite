@@ -153,7 +153,7 @@ try {
 					const off = length(sub(sub(b.pos, pos), scale(sun, along)));
 					return along > 0 && off < b.radiusKm;
 				});
-		window.__causes.sunlit = (cause, face, at, km, turn) => {
+		window.__causes.sunlit = ({ cause, face, at, km, turn }) => {
 			const { binding } =
 				found[cause].galaxies[record.galaxy].missingShipments[0];
 			let best = null;
@@ -200,6 +200,25 @@ try {
 		JSON.stringify(cases),
 	);
 
+	const marked = async () => {
+		await frames(8);
+		await page.waitForFunction(
+			() => {
+				const g = window.__seelite;
+				const hull = window.__causes.hull();
+				const drawn = g.derelictMeshes.get(
+					`${hull.key}:${hull.row.instanceOrdinal}`,
+				);
+				return (
+					!["attack", "collision"].includes(hull.damage) ||
+					!!drawn?.root.userData.traces
+				);
+			},
+			null,
+			{ timeout: 30_000 },
+		);
+		await frames(4);
+	};
 	const meet = async (cause) => {
 		await page.evaluate(() => {
 			const { pos } = window.__seelite.world.ship;
@@ -220,6 +239,7 @@ try {
 			window.__seelite.targetId = window.__causes.hull().key;
 		});
 		await frames(20);
+		await marked();
 		const seen = await page.evaluate(() => {
 			const g = window.__seelite;
 			const hull = window.__causes.hull();
@@ -230,6 +250,7 @@ try {
 			return {
 				damage: hull.damage,
 				contact: g.targetBody()?.name ?? null,
+				cue: g.wreckCue()?.hull ?? null,
 				containers: drawn.containers.size,
 				traces: traces?.kind ?? null,
 				missed: Object.entries(traces?.splices ?? {}).filter(([, ok]) => !ok),
@@ -259,7 +280,7 @@ try {
 					},
 					{ c: cause, later: turnS },
 				);
-				await frames(6);
+				await marked();
 				await shot(`${cause}-close-${i + 1}`);
 			}
 		if (SHOTS)
@@ -271,12 +292,21 @@ try {
 			]) {
 				const { face, at } = LIT[cause];
 				const best = await page.evaluate(
-					(a) => window.__causes.sunlit(a.cause, a.face, a.at, a.km, a.turn),
+					(view) => window.__causes.sunlit(view),
 					{ cause, face, at, km, turn },
 				);
-				await frames(12);
-				console.log(`sunlit ${cause} ${n}: ${JSON.stringify(best)}`);
+				await marked();
+				console.log(`${cause} ${n}: ${JSON.stringify(best)}`);
 				await shot(`${cause}-sunlit-${n}`);
+			}
+		if (SHOTS)
+			for (const [side, turn] of [
+				["star-side", 0.35],
+				["shade", Math.PI - 0.35],
+			]) {
+				await page.evaluate((t) => window.__causes.beside(0.09, t), turn);
+				await marked();
+				await shot(`${cause}-${side}`);
 			}
 		await page.evaluate((c) => {
 			const { found, stand, beside } = window.__causes;
@@ -327,7 +357,9 @@ try {
 			!stopped.torn &&
 			stopped.containers === 0 &&
 			stopped.ships === 0 &&
-			stopped.contact === "Disabled freighter",
+			stopped.contact !== null &&
+			stopped.contact !== "Disabled freighter" &&
+			stopped.cue === "DISABLED",
 		JSON.stringify(stopped),
 	);
 
@@ -341,8 +373,10 @@ try {
 	await page.evaluate(() => window.__causes.beside(5));
 	const answered = await talk();
 	check(
-		"the crew of a disabled ship answers, and the ship does not say nobody is aboard",
-		answered.state !== undefined && answered.note === null,
+		"the crew of a disabled ship answers, and by the name on its target label",
+		answered.state !== undefined &&
+			answered.note === null &&
+			answered.line.startsWith(`${stopped.contact}, `),
 		JSON.stringify(answered),
 	);
 	const far = await talk();
@@ -395,6 +429,7 @@ try {
 		return {
 			damage: hull.damage,
 			contact: g.targetBody()?.name ?? null,
+			cue: g.wreckCue()?.hull ?? null,
 			lit: [...g.derelictMeshes.values()].some((d) => d.damage === "under-way"),
 		};
 	});
@@ -402,10 +437,20 @@ try {
 		"after the repair the same ship is lit and under way",
 		moving.damage === "under-way" &&
 			moving.lit &&
-			moving.contact === "Repaired freighter",
+			moving.contact === stopped.contact &&
+			moving.cue === "REPAIRED",
 		JSON.stringify(moving),
 	);
 	await shot("under-way");
+	if (SHOTS)
+		for (const [name, turn] of [
+			["star-side", 0.35],
+			["shade", Math.PI - 0.35],
+		]) {
+			await page.evaluate((t) => window.__causes.beside(0.09, t), turn);
+			await frames(4);
+			await shot(`repaired-${name}`);
+		}
 
 	const arrived = await page.evaluate(async () => {
 		const g = window.__seelite;

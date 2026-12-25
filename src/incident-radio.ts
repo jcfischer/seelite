@@ -1,4 +1,3 @@
-import { carrierName } from "./carrier-name";
 import { type Party, type SpeakerFacts, shipPartyId } from "./conversation";
 import { aidAnswer, disabledFreighter } from "./incident-aid";
 import { lostFreighterId } from "./missing-shipment-wreck";
@@ -18,7 +17,7 @@ export function stoppedFreighter(
 	const found = disabledFreighter(world, system, at);
 	if (!found) return null;
 	const { hull, row } = found;
-	const { index, seed } = system.record;
+	const { index } = system.record;
 	const { key, instance, voyage } = row.binding;
 	const stopped = row.timeline!.aidAtS === undefined ? "disabled" : "repairing";
 	return {
@@ -26,7 +25,7 @@ export function stoppedFreighter(
 		...voiced(hull.damage === "under-way" ? "freighter" : stopped, {
 			id: shipPartyId(key, instance, voyage),
 			type: "ship",
-			name: carrierName(seed, key, instance),
+			name: hull.name!,
 			does: tradeOf("freighter").does,
 		}),
 	};

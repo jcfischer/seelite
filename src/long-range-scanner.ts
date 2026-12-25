@@ -92,14 +92,17 @@ export const hullWord = (damage?: HullDamage): string =>
 export function wreckContact(
 	reading: Pick<DerelictReading, "key" | "pose" | "identified"> & {
 		damage?: HullDamage;
+		name?: string;
 	},
 ): DisplayContact | null {
 	if (!reading.identified) return null;
-	const { key, pose, damage } = reading;
+	const { key, pose, damage, name } = reading;
 	const env = HULL_SPECS[pose.hull].env;
 	return {
 		id: key,
-		name: `${isDeathWreckKey(key) ? "Own wreck" : hullWord(damage)} ${pose.hull}`,
+		name:
+			name ??
+			`${isDeathWreckKey(key) ? "Own wreck" : hullWord(damage)} ${pose.hull}`,
 		kind: "wreck",
 		color: 0xbfa77c,
 		pos: { ...pose.pos },
