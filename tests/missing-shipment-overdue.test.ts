@@ -380,7 +380,11 @@ test("the search window cannot move an earlier loss forward into itself", () => 
 			.lossAtS,
 	).toBe(overdue.lossAtS);
 	const near = query(overdue.lossAtS - CANONICAL_ROUTE_DT_S / 2);
-	const nearWorld = armMissingShipment(due(), near, selectMissingShipment(near));
+	const nearWorld = armMissingShipment(
+		due(),
+		near,
+		selectMissingShipment(near),
+	);
 	expect(parseWorld(serializeWorld(nearWorld))).toEqual(nearWorld);
 	const approach = overdue.lossAtS - CANONICAL_ROUTE_DT_S;
 	expect(selectMissingShipment(query(approach))!.lossAtS).toBe(overdue.lossAtS);
