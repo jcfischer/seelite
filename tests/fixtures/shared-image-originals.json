@@ -78,10 +78,10 @@
 		"preparedSha256": "996c363439c673921959e0f0c18ea4b2c321b361f38a6e66700490eb45de93b9"
 	},
 	"trade-wheel": {
-		"bytes": 7075896,
-		"attributes": "ea525b37a70695923498d99e4c418d1aae1932582d83ed0cf6e61a86e33cedab",
-		"document": "47e2fcf4943312ab1e21f481e0cd61ed8dd0dbe57c6ed49c0ab2a27215099258",
-		"preparedSha256": "a50aaa5679c529148f079fd39b2b31521380c5482dcba6d453ae5f2cc5fd2c73"
+		"bytes": 7077076,
+		"attributes": "3daaaa69c378d6c24461837385a12887b84103e426cf6588f8777b58efe9a6c1",
+		"document": "c2efc144e4ef67d4c04572d8fbaef538c6b7c89ecd2806dce78d5d6df055ff19",
+		"preparedSha256": "2848eaea379ccffe8dae72f3dec5d70f069c862941f885705831f4a772a5de1d"
 	},
 	"bollard-tug": {
 		"bytes": 17461196,
