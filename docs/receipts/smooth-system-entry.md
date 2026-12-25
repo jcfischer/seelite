@@ -131,10 +131,12 @@ instrument starts CPU tracing. Two untraced runs of the same head
 The runs for units 5 and 6 (`u5-1` traced, `u5-2`) ran beside other
 sessions' work at a load average of 12, so their frame intervals (33-50 ms)
 are not comparable with the table; the program counts and the trace
-attribution are.
+attribution are. Two untraced runs of the final head (`fin-1`, `fin-2`,
+load average 13-17) each had one frame over 25 ms in the whole jump, 33.4
+and 33.3 ms, and every other charge and arrival frame at or under 17.8 ms.
 
 Evidence, not committed: `base1`, `u2-1`, `u4-1`, `u4-2`, `ctl-1`,
-`ctl-2`, `u5-1`, `u5-2` (`.log`/`.txt` and `.json`), and the
+`ctl-2`, `u5-1`, `u5-2`, `fin-1`, `fin-2` (`.log`/`.txt` and `.json`), and the
 attribution script `attr.mjs`.
 
 ## Evidence files
