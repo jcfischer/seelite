@@ -84,7 +84,7 @@ export interface RelayFacts extends RelayPlace {
 	encounterActive: boolean;
 }
 
-/** `watched` is the watched station's display name. */
+/** `watched` is the watched station's name. */
 export interface RelayReading {
 	key: CarrierKey;
 	pos: Vec3;
@@ -253,10 +253,11 @@ export class RelayVisit {
 			visit.hullInstance = carrier.instanceOrdinal;
 			visit.hull = RELAY_INTEGRITY;
 		}
-		const fired =
-			carrier.condition === "operational"
-				? this.fireOnRelay(f, plan, { key, pos, vel }, carrier)
-				: this.stepTender(f, plan, carrier);
+		const operational = carrier.condition === "operational";
+		if (operational) visit.tender = null;
+		const fired = operational
+			? this.fireOnRelay(f, plan, { key, pos, vel }, carrier)
+			: this.stepTender(f, plan, carrier);
 		visit.reading = {
 			key,
 			pos,
@@ -301,7 +302,6 @@ export class RelayVisit {
 	): RelayEffects {
 		const { visit } = this;
 		const { shot } = f;
-		visit.tender = null;
 		if (!shot || !relayInSights(shot.origin, shot.aim, at.pos))
 			return NO_EFFECTS;
 		visit.hull = Math.max(0, visit.hull - shot.damage);
