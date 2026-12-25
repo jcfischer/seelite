@@ -1328,7 +1328,7 @@ try {
 	);
 	await pressOn("reply", "next");
 	await pressOn("reply", "end");
-	const rowId = rowsOf("In range")[0].id;
+	const [{ id: rowId }, { id: otherId }] = rowsOf("In range");
 	let long = await pressOn("person", rowId);
 	for (let i = 0; i < 6 && !long.lines.long; i++) {
 		await pressOn("reply", "hail");
@@ -1353,6 +1353,7 @@ try {
 		["gamepad", () => pad("down"), () => pad("up"), () => pad("a")],
 	]) {
 		await pressOn("view", "People");
+		await pressOn("person", otherId);
 		await pressOn("person", rowId);
 		const reached = await walkTo(down, "hail");
 		await up();
