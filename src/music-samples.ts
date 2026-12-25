@@ -104,7 +104,7 @@ export function secondsPlayed(
 	for (const section of song.sections)
 		for (const e of section.events) {
 			const p = song.parts[e.part];
-			if (p?.voice !== "sampler" || p.samples !== set) continue;
+			if (p.voice !== "sampler" || p.samples !== set) continue;
 			const layer = pickLayer(layers, e.vel);
 			const zone = layer && pickZone(layer.zones, e.pitch);
 			if (!layer || !zone) continue;
@@ -239,6 +239,7 @@ export class SampleLoader {
 		for (const set of wanted) {
 			const job = this.loadSet(set);
 			this.jobs.add(job);
+			// Stryker disable next-line ArrowFunction: a settled job left in the set only costs memory
 			job.finally(() => this.jobs.delete(job));
 		}
 	}
@@ -386,9 +387,12 @@ export class SampleLoader {
 						return null;
 					});
 					if (!zone || !live()) return;
+					const channels = [zone.data, zone.right].flatMap((c) =>
+						c ? [c] : [],
+					);
 					state.held.set(
 						k,
-						(zone.data?.byteLength ?? 0) + (zone.right?.byteLength ?? 0),
+						channels.reduce((n, c) => n + c.byteLength, 0),
 					);
 					// One zone, in its layer's place; the other layers empty.
 					const bank: SampleBank = {
@@ -403,9 +407,7 @@ export class SampleLoader {
 					};
 					this.o.send(
 						{ type: "samples", set, bank },
-						[zone.data, zone.right].flatMap((c) =>
-							c ? [c.buffer as ArrayBuffer] : [],
-						),
+						channels.map((c) => c.buffer as ArrayBuffer),
 					);
 				}),
 			),

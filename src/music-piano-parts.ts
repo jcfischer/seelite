@@ -42,7 +42,7 @@ const bow: PartSpec = {
  *  `ghostR` are the two pianos that answer; `weaveL`, `weaveR` and
  *  `weaveLow` an upright under two crossing hands; `arp` is the line cruise brings
  *  in. */
-export const PIANO_PARTS: Readonly<Record<string, PartSpec>> = {
+export const PIANO_PARTS = {
 	right: grand({ level: 1.5, pan: 0.12 }),
 	left: grand({ level: 1.4, pan: -0.15 }),
 	melody: grand({ level: 1.1, pan: 0.05, reverb: 0.35 }),
@@ -140,4 +140,22 @@ export const PIANO_PARTS: Readonly<Record<string, PartSpec>> = {
 		releaseS: 0.1,
 		reverb: 0.2,
 	},
-};
+} satisfies Readonly<Record<string, PartSpec>>;
+
+const RINGING: readonly (keyof typeof PIANO_PARTS)[] = [
+	"right",
+	"left",
+	"melody",
+	"star",
+	"felt",
+	"feltLow",
+	"ghostL",
+	"ghostR",
+	"arp",
+	"weaveL",
+	"weaveR",
+	"weaveLow",
+];
+
+/** The parts the sustain pedal holds. */
+export const PEDALLED: ReadonlySet<string> = new Set(RINGING);

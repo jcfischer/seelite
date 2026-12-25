@@ -6,6 +6,7 @@ import {
 	writer,
 } from "./music-generate";
 import { atOrAbove, ladder, lead, sustain, touch } from "./music-piano-hand";
+import { PEDALLED } from "./music-piano-parts";
 import { heatAt, type Phrase, PHRASE_BARS } from "./music-school-arrange";
 import type { NoteEvent } from "./music-score";
 import { euclid } from "./music-techno-patterns";
@@ -56,21 +57,6 @@ const PROGRESSIONS: Readonly<
 	],
 };
 
-const TOUCHED = new Set([
-	"right",
-	"left",
-	"melody",
-	"star",
-	"felt",
-	"feltLow",
-	"ghostL",
-	"ghostR",
-	"arp",
-	"weaveL",
-	"weaveR",
-	"weaveLow",
-]);
-
 const tenseLevel = (l: MusicLevel) => l === "threat" || l === "combat";
 
 function tools(s: PianoScene, loose: number) {
@@ -79,10 +65,10 @@ function tools(s: PianoScene, loose: number) {
 	const deg = (base: number, d: number) =>
 		base + s.tonic + mode[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
 	const heat = (bar: number) => (s.phrases ? heatAt(s.phrases, bar) : s.heat);
-	const chord = (root: number, colour: readonly number[]) =>
+	const pcsOf = (root: number, colour: readonly number[]) =>
 		[0, 2, 4, ...colour].map((k) => deg(0, root + k) % 12);
 	const low = (root: number, floor: number) => atOrAbove(deg(0, root), floor);
-	return { w, deg, heat, pcsOf: chord, low, ...touch(w.at, s.rand, loose) };
+	return { w, deg, heat, pcsOf, low, ...touch(w.at, s.rand, loose) };
 }
 
 type Tools = ReturnType<typeof tools>;
@@ -90,7 +76,7 @@ type Tools = ReturnType<typeof tools>;
 const pedal = (s: PianoScene, t: Tools, span: number, most: number) =>
 	sustain(
 		t.w.events,
-		TOUCHED,
+		PEDALLED,
 		s.beats,
 		(b) => (Math.floor(b / span + 1e-6) + 1) * span,
 		most,
