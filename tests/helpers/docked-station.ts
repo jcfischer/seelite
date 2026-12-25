@@ -82,10 +82,6 @@ export function dockedStation(options: {
 		applyHoldEvent,
 		handOverEnvelope,
 		investigateShipment: () => true,
-		pressLaunch: () => {
-			game.launchPresses += 1;
-			return { kind: "held", hold: {} };
-		},
 	});
 	const snapshot = () => {
 		const saving = [
@@ -110,7 +106,12 @@ export function dockedStation(options: {
 			gameTime: options.world.gameTime,
 			system: { record: { galaxy: 0 } },
 		},
-		dock: { phase: "docked", stationId: "refinery" },
+		visit: {
+			launch: () => {
+				game.launchPresses += 1;
+				return { kind: "held" };
+			},
+		},
 		shipmentSelections: new Map<string, string[]>(),
 		armedFireGroup: { reset() {} },
 		flownHull: "none",

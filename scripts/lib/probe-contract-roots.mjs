@@ -127,6 +127,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-miner-cockpit.mjs": [
 		"scripts/probe-miner-cockpit.mjs",
+		"src/station-visit.ts",
 		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
 		"src/cockpit-eye.ts",
@@ -326,6 +327,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-rock-placement.mjs": [
 		"scripts/probe-rock-placement.mjs",
+		"src/station-visit.ts",
 		"src/main.ts",
 		"src/collision.ts",
 		"src/sim.ts",
@@ -348,6 +350,7 @@ const OWNERS = Object.freeze({
 		"src/comms-control.ts",
 		"src/courier-deck/radio.ts",
 		"src/pilot-lines.ts",
+		"src/station-visit.ts",
 		"src/wheel-steps.ts",
 	],
 	"probe-console-sound.mjs": [
@@ -400,12 +403,14 @@ const OWNERS = Object.freeze({
 	],
 	"probe-dock-arrival.mjs": [
 		"scripts/probe-dock-arrival.mjs",
+		"src/station-visit.ts",
 		"src/dock-session.ts",
 		"src/arrival.ts",
 		"src/docking.ts",
 	],
 	"probe-docking-traffic.mjs": [
 		"scripts/probe-docking-traffic.mjs",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/docking-computer.ts",
@@ -413,6 +418,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-docking.mjs": [
 		"scripts/probe-docking.mjs",
+		"src/station-visit.ts",
 		"src/docking.ts",
 		"src/docking-computer.ts",
 		"src/docking-director.ts",
@@ -441,6 +447,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-first-day.mjs": [
 		"scripts/probe-first-day.mjs",
+		"src/station-visit.ts",
 		"src/first-day.ts",
 		"src/first-day-choice.ts",
 		"src/station-console.ts",
@@ -518,6 +525,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-lane-wait.mjs": [
 		"scripts/probe-lane-wait.mjs",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/docking-computer.ts",
@@ -525,6 +533,7 @@ const OWNERS = Object.freeze({
 	"probe-light-rig.mjs": ["scripts/probe-light-rig.mjs", "src/light-rig.ts"],
 	"probe-live-cockpit.mjs": [
 		"scripts/probe-live-cockpit.mjs",
+		"src/station-visit.ts",
 		"scripts/fixtures/cockpit-text-cabin.glb",
 		"scripts/fixtures/cockpit-text-cabin.ts",
 		"src/live-cockpit.ts",
@@ -713,6 +722,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-raider-outpost.mjs": [
 		"scripts/probe-raider-outpost.mjs",
+		"src/station-visit.ts",
 		"src/raider-slots.ts",
 		"src/encounter.ts",
 	],
@@ -763,6 +773,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-shipyard.mjs": [
 		"scripts/probe-shipyard.mjs",
+		"src/station-visit.ts",
 		"src/station-console.ts",
 		"src/station-commerce.ts",
 		"src/hull.ts",
@@ -795,6 +806,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-station-route-traffic.mjs": [
 		"scripts/probe-station-route-traffic.mjs",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/glass-marks.ts",
 		"src/station-route.ts",
@@ -813,6 +825,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-traffic-continuity.mjs": [
 		"scripts/probe-traffic-continuity.mjs",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/inter-system-traffic.ts",

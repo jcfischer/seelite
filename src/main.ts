@@ -307,12 +307,7 @@ import {
 	RENDER_SCALE_LADDER,
 } from "./adaptive-resolution";
 import type { ArcPlay } from "./arc-play";
-import {
-	berthCentre,
-	LAUNCH_CLEAR_HULL_LENGTHS,
-	LAUNCH_EXIT_KMS,
-	recomposeDirection,
-} from "./arrival";
+import { berthCentre, LAUNCH_EXIT_KMS, recomposeDirection } from "./arrival";
 import { ArrivalRift } from "./arrival-rift";
 import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
 import { AudioFX } from "./audio";
@@ -572,22 +567,17 @@ import {
 import { type EarshotStation, hailText } from "./distress";
 import {
 	berthOf,
-	canSkipTraversal,
 	collisionExempt,
 	type DockPhase,
 	type DockSession,
-	enterArrival,
 	flightLive,
 	interiorOfStation,
 	newDockSession,
-	requestLaunch,
-	skipTraversal,
 	stepDockedWorld,
 } from "./dock-session";
 import {
 	type ApertureFrame,
 	AXIS_TOLERANCE_DEG,
-	attemptEntry,
 	type Clearance,
 	DOCKING_COMPUTER,
 	type DockingState,
@@ -595,16 +585,12 @@ import {
 	type EntryPose,
 	frameAtPhase,
 	grantLive,
-	newDockingState,
 	offAxisKm,
 	orthonormalise,
 	ROLL_TOLERANCE_DEG,
-	releaseBerth,
-	requestClearance,
 	slotBasis,
 	TRAVERSAL_SECONDS_DEEP,
 	TRAVERSAL_SECONDS_NEAR,
-	tickDocking,
 	V_GATE_KMS,
 	VICINITY_KM,
 } from "./docking";
@@ -671,7 +657,8 @@ import {
 	flightSoundArms,
 	QUIET_FLIGHT,
 } from "./flight-sound";
-import { bootHull, deliverHull } from "./flown-hull";
+import { bootHull } from "./flown-hull";
+import { type Admission, StationVisit } from "./station-visit";
 import type {
 	FrameAttribution,
 	FrameAttributionMode,
@@ -782,13 +769,6 @@ import {
 } from "./kill-explosion-mesh";
 import { gateRefusal } from "./ladder";
 import { PLAYER_LASER_RANGE_KM } from "./laser";
-import {
-	cancelHeldLaunch,
-	heldLaunchStep,
-	type LaunchHold,
-	type PlayerLaneRequest,
-	pressLaunch,
-} from "./launch-hold";
 import { LAYOUT_LABELS, layoutChoiceNote } from "./layout-choice";
 import {
 	collisionNotices,
@@ -2791,9 +2771,6 @@ class Game {
 	 */
 	private flownHull: HullId = this.commander.hull;
 
-	/** A hull bought while docked that takes over at the next launch (D10). */
-	private hullOnLaunch: HullId | null = null;
-
 	/** The flown ship's handling, derived once per hull and flown mass (#865):
 	 *  `flightPerformance` is pure, and the mass moves only when something is
 	 *  bought, sold, taken aboard or lost. The key is the exact mass rather
@@ -3358,9 +3335,9 @@ class Game {
 				this.commerceWorld.galaxies[this.world.system.record.galaxy],
 				atS,
 			).rejoinsAtS,
-		dockingStates: () => this.dockingStates,
-		laneRequests: () => this.playerLaneRequests,
-		dock: () => this.dock,
+		dockingStates: () => this.visit.dockingStates,
+		laneRequests: () => this.visit.laneRequests,
+		dock: () => this.visit.dock,
 	});
 	get trafficSystemIndex(): number {
 		return this.traffic.systemIndex;
@@ -3514,8 +3491,6 @@ class Game {
 		CarrierKey,
 		TrafficProjection
 	>();
-	private readonly playerLaneRequests = new Map<string, PlayerLaneRequest>();
-	private launchHold: LaunchHold | null = null;
 	/**
 	 * The parked review fleet, gated on `?fleet`.
 	 *
@@ -4213,22 +4188,39 @@ class Game {
 		TRAVERSAL_SECONDS_DEEP,
 	});
 
-	/**
-	 * §6's protocol state, one per station, created on first contact.
-	 *
-	 * Keyed by station id and held on the game rather than on the `Station`
-	 * record, because a station record is generated from the seed and a grant is
-	 * something the player did — the same split `station.ts` makes for the
-	 * market's stock deficit.
-	 */
-	private readonly dockingStates = new Map<string, DockingState>();
-
-	/** The player and Traffic berth holds at one station (§13.2). */
-	private occupiedAt(id: string): ReadonlySet<string> {
-		const traffic = this.berthOccupancy.get(id) ?? EMPTY_BERTHS;
-		const playerBerth = this.dockingStates.get(id)?.berthId;
-		if (!playerBerth || traffic.has(playerBerth)) return traffic;
-		return new Set([...traffic, playerBerth]);
+	private readonly visit = new StationVisit({
+		gameTime: () => this.world.gameTime,
+		flownEnvelope: () => this.flownEnvelope,
+		interiorOf: (id) => this.interiorOf(id),
+		frameOf: (id) => this.apertureFrameOf(id),
+		rangeKm: (id) => length(this.entryPoseOf(id).rel),
+		trafficBerths: (id) => this.berthOccupancy.get(id) ?? EMPTY_BERTHS,
+		laneRefusal: (id, readyAt, movement) =>
+			this.trafficLaneRefusal(id, readyAt, movement),
+	});
+	get dock(): DockSession {
+		return this.visit.dock;
+	}
+	set dock(session: DockSession) {
+		this.visit.dock = session;
+	}
+	get dockingStates(): StationVisit["dockingStates"] {
+		return this.visit.dockingStates;
+	}
+	get playerLaneRequests(): StationVisit["laneRequests"] {
+		return this.visit.laneRequests;
+	}
+	get launchHold(): StationVisit["launchHold"] {
+		return this.visit.launchHold;
+	}
+	get hullOnLaunch(): HullId | null {
+		return this.visit.hullOnLaunch;
+	}
+	set hullOnLaunch(hull: HullId | null) {
+		this.visit.hullOnLaunch = hull;
+	}
+	occupiedAt(id: string): ReadonlySet<string> {
+		return this.visit.occupiedAt(id);
 	}
 
 	/**
@@ -4253,17 +4245,6 @@ class Game {
 	/** Whether the fuel scoop filled the tank on the last step (#932): the
 	 *  glass's `SCOOPING` line reads it. `step` is its one writer. */
 	scooping = false;
-
-	/**
-	 * §12's dock state machine — arriving, docked, launching, or flying.
-	 *
-	 * One session rather than a `dockedAt` string, because §12 creates three
-	 * states and a nullable id can only express one of them. The old field is
-	 * kept as a derived getter below: everything that asked "is the ship docked
-	 * at this station" still gets the same answer, and nothing has to learn the
-	 * new vocabulary to keep working.
-	 */
-	dock: DockSession = newDockSession();
 
 	/** Which station the ship is **docked** at, or `null` — the arrival and the
 	 *  launch are not it (§12.3's three states are distinct). */
@@ -7587,35 +7568,8 @@ class Game {
 	 */
 	private receiveHull(hull: HullId): void {
 		this.conductor.markFirst("hull-bought");
-		const stationId = this.dock.stationId;
-		const berthId = this.dock.berthId;
-		if (this.dock.phase !== "docked" || !stationId || !berthId) {
-			this.hullOnLaunch = null;
+		if (this.visit.receiveHull(hull, HULL_SPECS[hull].env) === "flown")
 			this.setFlownHull(hull);
-			return;
-		}
-		const delivery = deliverHull(
-			this.interiorOf(stationId),
-			berthId,
-			HULL_SPECS[hull].env,
-			this.occupiedAt(stationId),
-			this.world.gameTime,
-		);
-		if (delivery.kind === "on-launch") {
-			this.hullOnLaunch = hull;
-			return;
-		}
-		if (delivery.berthId !== berthId) {
-			this.dock = { ...this.dock, berthId: delivery.berthId };
-			const state = this.dockingStates.get(stationId);
-			if (state)
-				this.dockingStates.set(stationId, {
-					...state,
-					berthId: delivery.berthId,
-				});
-		}
-		this.hullOnLaunch = null;
-		this.setFlownHull(hull);
 	}
 
 	private disposeTrafficPresentation() {
@@ -7643,8 +7597,7 @@ class Game {
 		this.disposeTrafficPresentation();
 		this.trafficEngagements.clear();
 		this.traffic.clear();
-		this.playerLaneRequests.clear();
-		this.launchHold = null;
+		this.visit.clearLane();
 		this.leg.selectableCache = null;
 		this.markerLabels.reset();
 	}
@@ -10043,6 +9996,13 @@ class Game {
 	 */
 	private berthClosed(stationId: string): boolean {
 		return !STATION_BERTHS_OPEN[stationOf(this.world.system, stationId).type];
+	}
+
+	private admissionAt(stationId: string): Admission {
+		return {
+			refusedByLaw: this.refusedByLaw(stationId),
+			closed: this.berthClosed(stationId),
+		};
 	}
 
 	private refusedByLaw(stationId: string): boolean {
@@ -12909,11 +12869,7 @@ class Game {
 
 	/** §6's state for one station, created on first contact. */
 	dockingStateOf(id: string): DockingState {
-		const held = this.dockingStates.get(id);
-		if (held) return held;
-		const fresh = newDockingState();
-		this.dockingStates.set(id, fresh);
-		return fresh;
+		return this.visit.stateOf(id);
 	}
 
 	/**
@@ -13035,32 +12991,10 @@ class Game {
 	}
 
 	private askForClearance(chosen: { id: string; km: number }) {
-		const prev = this.dockingStateOf(chosen.id);
-		const next = requestClearance(prev, {
-			gameTime: this.world.gameTime,
-			rangeKm: chosen.km,
-			// §13.2: a grant reserves a berth, so the protocol needs the catalogue
-			// and the envelope it has to fit.
-			interior: this.interiorOf(chosen.id),
-			hull: this.flownEnvelope,
-			// §6.1: the same live Traffic occupancy map the route projector fills.
-			occupied: this.occupiedAt(chosen.id),
-			// #13 §5.1.1's shipyard scan. The predicate behind it is #8's and
-			// unbuilt, so nothing fails one yet — the *moment* is what this node
-			// owes, and it is here.
-			scanFails: false,
-			// #366: the station saw an offence, or it is a shipyard and the pilot
-			// is Wanted. Read per request rather than latched into the state, so
-			// H5's exit — heat decaying below Wanted — reopens the berth on the
-			// next request with nothing to time out first.
-			refusedByLaw: this.refusedByLaw(chosen.id),
-			// Node #491: a raider outpost's berths admit nobody until it has a
-			// market to dock into, and it says so as its own reason.
-			closed: this.berthClosed(chosen.id),
-			sessionHere:
-				this.dock.stationId === chosen.id && this.dock.phase !== "flying",
-		});
-		this.dockingStates.set(chosen.id, next);
+		const { prev, next } = this.visit.requestClearance(
+			chosen.id,
+			this.admissionAt(chosen.id),
+		);
 		// A request starts an approach, so the last one's notice is done (#597).
 		this.leg.dockingNotice = null;
 		// Station control answers (#546): on a change of answer only, because
@@ -13126,7 +13060,7 @@ class Game {
 				// test here only saves the Traffic query; `dockingDirector` owns the
 				// rule that a wait shows under a live grant and no block.
 				laneWait: grantLive(this.dockingStateOf(id), this.world.gameTime)
-					? this.trafficLaneWait(id, this.arrivalReadyAt(id), "arrival")
+					? this.trafficLaneWait(id, this.visit.arrivalReadyAt(id), "arrival")
 					: null,
 			});
 			return directorEngaged(director) ? director : null;
@@ -13313,52 +13247,7 @@ class Game {
 	 */
 	private cancelComputerApproach(how?: DisengageHow) {
 		this.dockingComputer.disengage(how);
-		this.clearPlayerArrivalLaneRequests();
-	}
-
-	/** A cancelled computer approach must not keep an invisible arrival turn. */
-	private clearPlayerArrivalLaneRequests() {
-		// **Only the turns no pilot owns (#521).** A turn under a live grant
-		// inside director range is the pilot's own now, hand-flown or not, and
-		// it is on the glass — so the computer letting go must not send the
-		// pilot to the back of the lane.
-		for (const [stationId, request] of this.playerLaneRequests)
-			if (request.movement === "arrival" && !this.ownsArrivalTurn(stationId))
-				this.playerLaneRequests.delete(stationId);
-	}
-
-	/**
-	 * Whether the pilot owns an arrival turn at a station (#521): flying, a
-	 * live grant there, and inside the director's range. The computer used to
-	 * be the only thing that registered a turn, so a hand-flown ship was asked
-	 * as of *now* on every frame and any carrier that queued after it went
-	 * first — its wait could be overrun without limit. The principal ruled
-	 * that the pilot keeps the turn either way.
-	 */
-	private ownsArrivalTurn(stationId: string): boolean {
-		return (
-			this.dock.phase === "flying" &&
-			grantLive(this.dockingStateOf(stationId), this.world.gameTime) &&
-			length(this.entryPoseOf(stationId).rel) <= DIRECTOR_RANGE_KM
-		);
-	}
-
-	/**
-	 * Register the arrival turn a pilot owns, keeping its first stamp, and
-	 * drop one the pilot no longer holds — a lapsed grant, or a ship that left
-	 * the director's range. A launch request is the held launch's and is
-	 * never touched here.
-	 */
-	private stepArrivalTurns() {
-		this.clearPlayerArrivalLaneRequests();
-		for (const [stationId, state] of this.dockingStates) {
-			if (!state.berthId || this.playerLaneRequests.has(stationId)) continue;
-			if (this.ownsArrivalTurn(stationId))
-				this.playerLaneRequests.set(stationId, {
-					readyAt: this.world.gameTime,
-					movement: "arrival",
-				});
-		}
+		this.visit.dropArrivalTurns();
 	}
 
 	/**
@@ -13374,20 +13263,8 @@ class Game {
 	 * world: the clock advances, and everything driven by it advances with it.
 	 */
 	private stepDockingProtocol() {
-		for (const [id, state] of this.dockingStates) {
-			const next = tickDocking(state, this.world.gameTime, {
-				interior: this.interiorOf(id),
-				hull: this.flownEnvelope,
-				occupied: this.occupiedAt(id),
-				sessionHere: this.dock.stationId === id && this.dock.phase !== "flying",
-			});
-			if (state.clearance.kind === "queued" && next.clearance.kind !== "queued")
-				this.traffic.closePlayerEvent(id, "clearance");
-			// `tickDocking` returns the same reference when nothing fired, which is
-			// most frames of most stations. Writing it back anyway is a map write
-			// per station per frame for a value that did not change.
-			if (next !== state) this.dockingStates.set(id, next);
-		}
+		for (const id of this.visit.stepClearance())
+			this.traffic.closePlayerEvent(id, "clearance");
 	}
 
 	/**
@@ -13404,7 +13281,7 @@ class Game {
 	 */
 	private stepDocking(plane: WorldPlane | null) {
 		this.stepDockingProtocol();
-		this.stepArrivalTurns();
+		this.visit.stepArrivalTurns();
 
 		// **The one-way latch is gone, and so is the block that cleared it.**
 		// #68 shipped an anti-latch here — a range test that dropped `dockedAt`
@@ -13432,29 +13309,7 @@ class Game {
 		frame: ApertureFrame,
 		crossing: EntryPose,
 	) {
-		const arrivalRequest = this.playerLaneRequests.get(id);
-		const outcome = attemptEntry({
-			frame,
-			pose: crossing,
-			state: this.dockingStateOf(id),
-			gameTime: this.world.gameTime,
-			laneAvailable: this.playerWinsTrafficLane(
-				id,
-				this.arrivalReadyAt(id),
-				"arrival",
-			),
-			// The crossing is refused for the same reason a request would be, and
-			// through check 1 rather than as a missing grant: a pilot cleared
-			// before the offence did not barge, and must not be given the flip's
-			// cooldown for someone else's act.
-			refusedByLaw: this.refusedByLaw(id),
-			closed: this.berthClosed(id),
-		});
-		// A dock spends the turn; a bounce keeps it, so a pilot turned back at
-		// the plane is not sent to the back of the lane as well (#521).
-		if (outcome.docked && arrivalRequest?.movement === "arrival")
-			this.playerLaneRequests.delete(id);
-		this.dockingStates.set(id, outcome.state);
+		const outcome = this.visit.cross(id, frame, crossing, this.admissionAt(id));
 		this.lastEntry = outcome;
 		this.leg.dockingNotice = entryNotice(outcome, {
 			stationId: id,
@@ -13491,17 +13346,6 @@ class Game {
 				this.world.gameTime,
 				station.type === "refinery",
 			);
-			// **E2: crossing the plane hands the ship over.** The skill test
-			// ended here, so from this instant the ship is on rails and nothing
-			// can fail — the arrival is a position law, and `stepDockedWorld`
-			// places the ship every frame until it parks.
-			const interior = this.interiorOf(id);
-			// The berth the grant reserved (§13.2). A dock with no reservation is
-			// the protocol and the crossing having disagreed, not a case to paper
-			// over with a default berth — `attemptEntry` cannot return `docked`
-			// without a live grant, and a live grant carries a berth.
-			const reserved = outcome.state.berthId;
-			if (!reserved) throw new Error(`docked at ${id} with no berth reserved`);
 			// A dock ends §8's window: the ship is parked inside a station on a
 			// berth reservation, which is not a place to jump from (#187). The
 			// charge is cancelled rather than frozen, because a frozen one would
@@ -13512,15 +13356,6 @@ class Game {
 			this.leg.encounter = null;
 			this.leg.encounterView = null;
 			this.leg.raiderFiring = false;
-			this.dock = enterArrival(
-				id,
-				frame,
-				interior,
-				berthOf(interior, reserved),
-				crossing.rel,
-				{ nose: crossing.nose, up: crossing.up },
-				this.world.gameTime,
-			);
 			this.traffic.openPlayerEvent(id, "lane", this.world.gameTime, "arrival");
 			// Approach control's welcome as the arrival begins (#600).
 			this.sayComms("welcome", id);
@@ -13574,32 +13409,20 @@ class Game {
 	 * crossing put it would have the ship sliding down the throat sideways.
 	 */
 	private stepDockPhase(dt: number) {
-		const wasAt = this.dock.stationId;
-		const wasLaunching = this.dock.phase === "launching";
-		const wasArriving = this.dock.phase === "arriving";
+		const from = this.dock;
 		const out = stepDockedWorld(
 			this.world,
-			this.dock,
+			from,
 			dt,
-			this.dock.stationId ? this.interiorOf(this.dock.stationId) : undefined,
+			from.stationId ? this.interiorOf(from.stationId) : undefined,
 		);
 		this.advanceShipmentClock();
 		this.dock = out.session;
 		this.stepShipmentClues();
 		this.stepShipmentHandoff();
-		// **§13.2's release, at the one moment the receipt names**: the outward
-		// aperture crossing, which is where the launch law ends. Held through
-		// arrival, docking and the launch itself, so a ship that sat docked for
-		// twenty minutes never lost its berth to a lapsed grant.
-		if (wasLaunching && this.dock.phase === "flying" && wasAt) {
-			const state = this.dockingStates.get(wasAt);
-			if (state) this.dockingStates.set(wasAt, releaseBerth(state));
-			// #556 D10: a hull no berth could take is delivered here, at the
-			// crossing that ends the launch — the ship flew out as the old one.
-			if (this.hullOnLaunch) {
-				this.setFlownHull(this.hullOnLaunch);
-				this.hullOnLaunch = null;
-			}
+		const end = this.visit.endTraversal(from);
+		if (end?.kind === "departed") {
+			if (end.hull) this.setFlownHull(end.hull);
 			if (
 				this.musicFirsts.includes("hull-bought") &&
 				!this.musicFirsts.includes("dvorak-largo")
@@ -13612,18 +13435,13 @@ class Game {
 			// preventing.
 			this.saveDirty();
 		}
-		if (
-			wasAt &&
-			((wasLaunching && this.dock.phase === "flying") ||
-				(wasArriving && this.dock.phase === "docked"))
-		)
-			this.traffic.closePlayerEvent(wasAt, "lane");
+		if (end) this.traffic.closePlayerEvent(end.stationId, "lane");
 		// The clock moved, so §6 moves with it: grants expire and hostility
 		// decays while the player sits docked. This line is the reason the
 		// caller's comment names what runs rather than implying the rest — it
 		// was missing, and nothing failed.
 		this.stepDockingProtocol();
-		if (wasArriving && this.dock.phase === "docked") {
+		if (end?.kind === "parked") {
 			this.faceCourierForward();
 			this.sayScoopNotice();
 		}
@@ -13642,8 +13460,8 @@ class Game {
 		// held the ship there; it is handed over flying out along the axis at
 		// the gate speed instead, with the throttle that keeps it, so it clears
 		// the station until the pilot takes over.
-		if (wasLaunching && this.dock.phase === "flying" && wasAt) {
-			const { axis } = this.poseOfStation(wasAt);
+		if (end?.kind === "departed") {
+			const { axis } = this.poseOfStation(end.stationId);
 			markShipPlaced(this.world);
 			this.world.ship.vel = add(
 				this.world.ship.vel,
@@ -13669,48 +13487,31 @@ class Game {
 			this.stationConsoleMessage = COMMIT_PENDING_SENTENCE;
 			return false;
 		}
-		if (this.dock.phase !== "docked" || !this.dock.stationId) return false;
-		const stationId = this.dock.stationId;
-		const press = pressLaunch(
-			this.playerLaneRequests,
-			stationId,
-			this.world.gameTime,
-			(readyAt) => this.trafficLaneRefusal(stationId, readyAt, "launch"),
+		const launch = this.visit.launch();
+		if (launch?.kind !== "launched") return false;
+		this.faceCourierForward();
+		this.armedFireGroup.reset();
+		// The console is gone; its last refusal goes with it, or the next
+		// dock opens on a sentence about a station the ship has left (#443).
+		this.clearStationRefusal();
+		this.traffic.openPlayerEvent(
+			launch.stationId,
+			"lane",
+			launch.readyAt,
+			"launch",
 		);
-		if (press.kind === "held") {
-			this.launchHold = press.hold;
-			return false;
-		}
-		this.launchHold = null;
-		const { readyAt } = press;
-		this.dock = requestLaunch(
-			this.dock,
-			this.apertureFrameOf(this.dock.stationId),
-			this.interiorOf(this.dock.stationId),
-			this.world.gameTime,
-			// Fly clear before letting go (#408): two lengths of the hull flown.
-			LAUNCH_CLEAR_HULL_LENGTHS * this.flownEnvelope.lengthKm,
-		);
-		if (this.dock.phase === "launching") {
-			this.faceCourierForward();
-			this.armedFireGroup.reset();
-			// The console is gone; its last refusal goes with it, or the next
-			// dock opens on a sentence about a station the ship has left (#443).
-			this.clearStationRefusal();
-			this.traffic.openPlayerEvent(stationId, "lane", readyAt, "launch");
-			// D4's undock flush, which since #660 D1 (node #702) also writes
-			// `lastDocked`: a death restores the commander **as it launched**,
-			// with what it bought here. **The record still names the station
-			// here** — `commanderRecord` reads every phase that is not `flying`,
-			// and this runs inside `phase === "launching"` — so the checkpoint
-			// re-docks at this station on a death's reload (node #658's docked
-			// restore), and `live` restores a ship on rails on its way out like
-			// any other non-flying phase. What actually clears `dockedAt` is the
-			// outward crossing below, and that is where the second write is.
-			this.saveDirty();
-			this.saveFlush("undock");
-		}
-		return this.dock.phase === "launching";
+		// D4's undock flush, which since #660 D1 (node #702) also writes
+		// `lastDocked`: a death restores the commander **as it launched**,
+		// with what it bought here. **The record still names the station
+		// here** — `commanderRecord` reads every phase that is not `flying`,
+		// and this runs inside `phase === "launching"` — so the checkpoint
+		// re-docks at this station on a death's reload (node #658's docked
+		// restore), and `live` restores a ship on rails on its way out like
+		// any other non-flying phase. What actually clears `dockedAt` is the
+		// outward crossing below, and that is where the second write is.
+		this.saveDirty();
+		this.saveFlush("undock");
+		return true;
 	}
 
 	/** How long a held launch waits, from the turn it holds (#521). */
@@ -13724,10 +13525,7 @@ class Game {
 
 	/** Give up a held launch (#314). The request goes with it. */
 	cancelLaunch() {
-		const hold = this.launchHold;
-		if (!hold) return;
-		this.launchHold = null;
-		cancelHeldLaunch(this.playerLaneRequests, hold);
+		this.visit.cancelLaunch();
 	}
 
 	/**
@@ -13738,10 +13536,7 @@ class Game {
 	 * Traffic the old delete prevented.
 	 */
 	private stepHeldLaunch() {
-		const hold = this.launchHold;
-		if (!hold) return;
-		if (heldLaunchStep(hold, this.dock) === "cancel") this.cancelLaunch();
-		else this.launch();
+		if (this.visit.retryHeldLaunch()) this.launch();
 	}
 
 	/** A key went up, whatever screen owns it now: the one place
@@ -14074,18 +13869,6 @@ class Game {
 		);
 	}
 
-	/** The arrival turn the player holds at a station: the turn
-	 *  `stepArrivalTurns` registered keeps its first stamp, computer or
-	 *  hand-flown, and only with no turn held is it asked as of now. Read by the
-	 *  crossing and by the wait on the glass, so the two judge the same turn
-	 *  (#521). */
-	private arrivalReadyAt(stationId: string): number {
-		const request = this.playerLaneRequests.get(stationId);
-		return request?.movement === "arrival"
-			? request.readyAt
-			: this.world.gameTime;
-	}
-
 	/** Traffic's reason and wait for the player's turn at a lane (#521). */
 	private trafficLaneWait(
 		stationId: string,
@@ -14103,12 +13886,12 @@ class Game {
 	}
 
 	/** One arbitration rule for the player's two directions through the lane. */
-	private playerWinsTrafficLane(
+	playerWinsTrafficLane(
 		stationId: string,
 		readyAt: number,
 		movement: "arrival" | "launch",
 	): boolean {
-		return this.trafficLaneRefusal(stationId, readyAt, movement) === null;
+		return this.visit.winsLane(stationId, readyAt, movement);
 	}
 
 	/**
@@ -14140,12 +13923,9 @@ class Game {
 	 *  an arrival's skip completes at the reserved berth, a launch's outside the
 	 *  aperture. E4's per-type novelty flags are retired, not stored. */
 	skipDockTraversal(): boolean {
-		if (!canSkipTraversal(this.dock)) return false;
-		const stationId = this.dock.stationId;
-		this.dock = skipTraversal(this.dock, this.world.gameTime);
-		if (this.dock.phase === "docked") this.faceCourierForward();
-		if (stationId) this.traffic.closePlayerEvent(stationId, "lane");
-		this.sayScoopNotice();
+		const stationId = this.visit.skip();
+		if (!stationId) return false;
+		this.traffic.closePlayerEvent(stationId, "lane");
 		return true;
 	}
 
@@ -14181,18 +13961,7 @@ class Game {
 			// aperture and bouncing. An older non-preemptive movement still
 			// finishes; once it does, Traffic sees this request and later actors
 			// queue behind it.
-			runInHeld: () => {
-				const pending = this.playerLaneRequests.get(nearestId);
-				const readyAt =
-					pending?.movement === "arrival"
-						? pending.readyAt
-						: this.world.gameTime;
-				this.playerLaneRequests.set(nearestId, {
-					readyAt,
-					movement: "arrival",
-				});
-				return !this.playerWinsTrafficLane(nearestId, readyAt, "arrival");
-			},
+			runInHeld: () => this.visit.queueForLane(nearestId),
 		});
 		this.dockingComputer.recordPhase(flight.phase);
 		if (!flight.engaged) {
@@ -20756,12 +20525,7 @@ class Game {
 		const { axis } = this.poseOfStation(id);
 		const rangeKm = snap.planeKm + FIRST_DAY_STANDOFF_KM;
 		const giveUp = (): false => {
-			const held = this.dockingStateOf(id);
-			if (held.clearance.kind === "granted")
-				this.dockingStates.set(
-					id,
-					releaseBerth({ ...held, clearance: { kind: "none" } }),
-				);
+			this.visit.withdrawGrant(id);
 			this.cancelComputerApproach();
 			this.leg.throttle = 0;
 			return onFail();
@@ -21156,14 +20920,7 @@ class Game {
 		this.leg.detour = null;
 		this.leg.cruiseTrackId = null;
 		const id = this.openingStationId;
-		if (id) {
-			const held = this.dockingStateOf(id);
-			if (held.clearance.kind === "granted")
-				this.dockingStates.set(
-					id,
-					releaseBerth({ ...held, clearance: { kind: "none" } }),
-				);
-		}
+		if (id) this.visit.withdrawGrant(id);
 		this.cancelComputerApproach();
 		this.leg.throttle = 0;
 		console.warn("opening: the flight did not dock; placing at the station");

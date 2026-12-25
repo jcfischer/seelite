@@ -334,6 +334,25 @@ describe("production contract ownership", () => {
 		];
 		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...traffic]));
 	});
+	test("the station visit, moved out of Game, selects the probes that read its state and smoke (node #1622)", () => {
+		const selected = impact(["src/station-visit.ts"]).probes!;
+		const readers = [
+			"probe-docking.mjs",
+			"probe-comms.mjs",
+			"probe-dock-arrival.mjs",
+			"probe-docking-traffic.mjs",
+			"probe-lane-wait.mjs",
+			"probe-station-route-traffic.mjs",
+			"probe-traffic-continuity.mjs",
+			"probe-shipyard.mjs",
+			"probe-miner-cockpit.mjs",
+			"probe-live-cockpit.mjs",
+			"probe-first-day.mjs",
+			"probe-raider-outpost.mjs",
+			"probe-rock-placement.mjs",
+		];
+		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...readers]));
+	});
 	test("the cargo and body marks, moved out of Game, select the probes that read them and smoke (node #1606)", () => {
 		const selected = impact(["src/glass-marks.ts"]).probes!;
 		const readers = [
