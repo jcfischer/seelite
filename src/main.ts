@@ -20058,6 +20058,7 @@ class Game {
 	 * records the capstone if this dock reached it (D8).
 	 */
 	private bankLadders(station: CarrierKey, id: string): void {
+		this.board.docked();
 		this.adoptHoldings(
 			applyHoldEvent(this.holdings(), this.commerceWorld, {
 				kind: "dock",
