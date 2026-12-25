@@ -63,7 +63,7 @@ const recorder = (docked: DockedStation) =>
 type Press = (docked: DockedStation) => Promise<void>;
 const submit: Press = (docked) => docked.desk.submit();
 const handOver: Press = (docked) =>
-	docked.game.commitShipmentHandover(RECORDER);
+	docked.game.freighterIncident.handOver(RECORDER);
 
 const readyToSubmit = (dockedAt?: CarrierKey | null) => {
 	const docked = station(dockedAt);

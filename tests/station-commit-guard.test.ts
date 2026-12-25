@@ -105,12 +105,12 @@ describe("a request pressed while a station commit is unsettled", () => {
 	test("a report is refused while a shipment handover is saving", async () => {
 		const { game, backend } = readyToReport();
 		backend.hangNextWrite();
-		const saved = game.commitShipmentHandover(NO_SHIPMENT);
-		expect(game.shipmentHandovers.saving).toBe(true);
+		const saved = game.freighterIncident.handOver(NO_SHIPMENT);
+		expect(game.freighterIncident.saving).toBe(true);
 		expect(game.actOnRequest("report", JOB)).toBe(false);
 		backend.release();
 		await saved;
-		expect(game.shipmentHandovers.saving).toBe(false);
+		expect(game.freighterIncident.saving).toBe(false);
 		expect(game.actOnRequest("report", JOB)).toBe(true);
 	});
 
@@ -164,8 +164,11 @@ describe("a request pressed while a station commit is unsettled", () => {
 		const { done } = await holdSubmission(docked);
 		expect(game.actOnRequest("details", JOB)).toBe(true);
 		expect(game.requestSelectedId).toBe(JOB);
+		const taken: string[][] = [];
+		game.freighterIncident.investigate = (career: string, id: string) =>
+			taken.push([career, id]) > 0;
 		expect(game.actOnRequest("shipment-trade", "incident")).toBe(true);
-		expect(game.shipmentSelections.get("incident")).toEqual(["trade"]);
+		expect(taken).toEqual([["trade", "incident"]]);
 		backend.release();
 		await done;
 	});
