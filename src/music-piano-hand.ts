@@ -35,13 +35,14 @@ export function lead(
 	count: number,
 	lo: number,
 ): number[] {
+	// Stryker disable next-line ArrayDeclaration: the first voicing always replaces it
 	let best: number[] = [];
 	let least = Number.POSITIVE_INFINITY;
 	for (const at of [lo - 5, lo, lo + 5])
 		for (const v of shapes(pcs, count, at)) {
 			const moved = v.reduce((s, p, i) => s + Math.abs(p - (prev[i] ?? p)), 0);
 			const strayed = Math.abs(v[0] - lo) * 0.6;
-			const semitones = v.filter((p, i) => i > 0 && p - v[i - 1] === 1).length;
+			const semitones = v.filter((p, i) => p - v[i - 1] === 1).length;
 			const cost = moved + strayed + semitones * 3;
 			if (cost < least) {
 				least = cost;

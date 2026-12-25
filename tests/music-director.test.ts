@@ -44,6 +44,16 @@ import {
 } from "../src/music-director";
 import { MusicEngine } from "../src/music-engine";
 import { berlinFlightBed } from "../src/music-generate-berlin";
+import {
+	PIANO_STYLE_NAMES,
+	pianoFlightBed,
+	pianoStationBed,
+} from "../src/music-generate-piano";
+import { CALM_FORM_NAMES, schoolFlightBed } from "../src/music-generate-school";
+import {
+	TECHNO_STYLE_NAMES,
+	technoFlightBed,
+} from "../src/music-generate-techno";
 import type { MusicCommand } from "../src/music-score";
 import { fullCondition } from "../src/ship-condition";
 
@@ -1221,5 +1231,39 @@ describe("the sampled waltz's samples (node #1325)", () => {
 		});
 		const out = run([synth, synth, docked, ...calmFor(2)]);
 		expect(kinds(out).filter((x) => x !== "-")).toEqual([]);
+	});
+});
+
+describe("a bed named with a style", () => {
+	const songOf = (bed: string, docked: boolean) => {
+		const [load] = stepMusic(
+			initialMusicState(),
+			{
+				...QUIET_READING,
+				scene: docked ? "docked" : "flight",
+				systemSeed: 1234,
+				stationRole: "trade",
+			},
+			0.1,
+			musicArms(bed).arms,
+		).commands;
+		if (load.type !== "load") throw new Error(load.type);
+		return load.song;
+	};
+
+	test("plays that style in flight", () => {
+		for (const s of TECHNO_STYLE_NAMES)
+			expect(songOf(`techno-${s}`, false)).toEqual(technoFlightBed(1234, 0, s));
+		for (const f of CALM_FORM_NAMES)
+			expect(songOf(`school-${f}`, false)).toEqual(schoolFlightBed(1234, 0, f));
+		for (const s of PIANO_STYLE_NAMES)
+			expect(songOf(`piano-${s}`, false)).toEqual(pianoFlightBed(1234, 0, s));
+	});
+
+	test("plays the piano's style at a station too", () => {
+		for (const s of PIANO_STYLE_NAMES)
+			expect(songOf(`piano-${s}`, true)).toEqual(
+				pianoStationBed(1234, "trade", 0, s),
+			);
 	});
 });

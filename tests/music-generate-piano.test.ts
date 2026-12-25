@@ -27,9 +27,14 @@ import {
 } from "../src/music-generate-piano";
 import { ladder, lead, sustain } from "../src/music-piano-hand";
 import { PEDALLED, PIANO_PARTS } from "../src/music-piano-parts";
-import { PIANO_WRITERS } from "../src/music-piano-styles";
+import {
+	PIANO_WRITERS,
+	type PianoScene,
+	type PianoStyle,
+} from "../src/music-piano-styles";
 import { MUSIC_VOICE_CAP, type NoteEvent, type Song } from "../src/music-score";
 import { compileSong } from "../src/music-sequencer";
+import { seededRand } from "../src/rng";
 import { APPROVED, written } from "./helpers/music-digest";
 
 test("the beds are the approved ones, note for note", () => {
@@ -61,6 +66,10 @@ describe("the hand", () => {
 		expect(moved).toBeLessThanOrEqual(3);
 	});
 
+	test("a hand an octave up stays where it is when the chord does", () => {
+		expect(lead([72, 76, 79], [0, 4, 7], 3, 60)).toEqual([72, 76, 79]);
+	});
+
 	test("a ladder climbs the chord's own notes", () => {
 		expect(ladder([0, 4, 7], 60, 5)).toEqual([60, 64, 67, 72, 76]);
 	});
@@ -88,6 +97,80 @@ describe("the hand", () => {
 test("every style has a writer, and the pedal holds only parts that exist", () => {
 	expect(Object.keys(PIANO_WRITERS)).toEqual(PIANO_STYLE_NAMES);
 	for (const p of PEDALLED) expect(Object.keys(PIANO_PARTS)).toContain(p);
+});
+
+describe("a writer", () => {
+	const pitches = (
+		style: PianoStyle,
+		part: string,
+		heat: number,
+		over: Partial<PianoScene> = {},
+	) =>
+		PIANO_WRITERS[style]({
+			tonic: 2,
+			mode: "aeolian",
+			beats: 4,
+			bars: 16,
+			level: "calm",
+			phrases: null,
+			heat,
+			beat: true,
+			cruise: false,
+			rand: seededRand(7),
+			...over,
+		})
+			.filter((e) => e.part === part)
+			.map((e) => `${e.bar}:${e.pitch}`)
+			.join(" ");
+
+	test.each([
+		["ritual", "right", 0.22],
+		["ritual", "bass", 0.3],
+		["ritual", "left", 0.4],
+		["ritual", "kick", 0.45],
+		["ritual", "rim", 0.55],
+		["ritual", "star", 0.75],
+		["felt", "sub", 0.3],
+		["felt", "melody", 0.4],
+		["felt", "juno", 0.45],
+		["felt", "juno", 0.9],
+		["island", "left", 0.55],
+		["island", "rim", 0.55],
+		["island", "solo", 0.85],
+		["river", "sub", 0.45],
+		["river", "weaveLow", 0.7],
+		["river", "weaveR", 0.8],
+	] as const)(
+		"%s: %s changes above a heat of %d, not at it",
+		(style, part, heat) => {
+			const at = pitches(style, part, heat);
+			expect(at).toBe(pitches(style, part, heat - 0.001));
+			expect(at).not.toBe(pitches(style, part, heat + 0.001));
+		},
+	);
+
+	test.each([
+		["felt", "felt"],
+		["river", "weaveL"],
+	] as const)(
+		"%s: %s thins out below a heat of 0.3, not at it",
+		(style, part) => {
+			const at = pitches(style, part, 0.3);
+			expect(at).toBe(pitches(style, part, 0.301));
+			expect(at.length).toBeGreaterThan(pitches(style, part, 0.299).length);
+		},
+	);
+
+	test("in three, island's tune leaves out the note that has no beat", () => {
+		for (let seed = 0; seed < 20; seed++) {
+			const bars = pitches("island", "melody", 0.5, {
+				beats: 3,
+				bars: 2,
+				rand: seededRand(seed),
+			});
+			expect(bars).not.toContain("2:");
+		}
+	});
 });
 
 describe("the piano bed", () => {

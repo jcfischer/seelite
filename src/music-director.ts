@@ -336,7 +336,9 @@ const SYSTEM_BED_TAG = 0x62656473;
  *  seed. */
 export const systemBed = (systemSeed: number): keyof typeof BED_SHARES => {
 	const drawn = seededRand(mix(systemSeed >>> 0, SYSTEM_BED_TAG))();
+	// Stryker disable next-line EqualityOperator: a draw is never exactly the bound
 	if (drawn < BED_SHARES.techno) return "techno";
+	// Stryker disable next-line EqualityOperator: a draw is never exactly the bound
 	return drawn < BED_SHARES.techno + BED_SHARES.piano ? "piano" : "school";
 };
 

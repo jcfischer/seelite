@@ -851,6 +851,12 @@ describe("holding what the song slots play", () => {
 		await r.loader.ready();
 		expect(r.errors).toEqual([]);
 		expect(r.loader.heldBytes).toBe(2 * lengthsSent(r.sent)[0]);
+		const last = r.sent[r.sent.length - 1];
+		if (last.type !== "samples") throw new Error(last.type);
+		const data = last.bank.layers.flatMap((l) => l.zones.map((z) => z.data));
+		expect(data).toHaveLength(1);
+		expect(r.transfers[r.sent.length - 1][0] === data[0]?.buffer).toBe(true);
+		expect(r.transfers[r.sent.length - 1]).toHaveLength(1);
 		r.loader.load(at([[84, 0.3]], "two"), "a");
 		await r.loader.ready();
 		const i = r.sent.findIndex((c) => c.type === "release");

@@ -239,7 +239,7 @@ export class SampleLoader {
 		for (const set of wanted) {
 			const job = this.loadSet(set);
 			this.jobs.add(job);
-			// Stryker disable next-line ArrowFunction: a settled job left in the set only costs memory
+			// Stryker disable next-line ArrowFunction,CallExpression: a settled job left in the set only costs memory
 			job.finally(() => this.jobs.delete(job));
 		}
 	}

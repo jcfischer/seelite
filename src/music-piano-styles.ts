@@ -65,7 +65,7 @@ function tools(s: PianoScene, loose: number) {
 	const deg = (base: number, d: number) =>
 		base + s.tonic + mode[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
 	const heat = (bar: number) => (s.phrases ? heatAt(s.phrases, bar) : s.heat);
-	const pcsOf = (root: number, colour: readonly number[]) =>
+	const pcsOf = (root: number, ...colour: readonly number[]) =>
 		[0, 2, 4, ...colour].map((k) => deg(0, root + k) % 12);
 	const low = (root: number, floor: number) => atOrAbove(deg(0, root), floor);
 	return { w, deg, heat, pcsOf, low, ...touch(w.at, s.rand, loose) };
@@ -78,7 +78,7 @@ const pedal = (s: PianoScene, t: Tools, span: number, most: number) =>
 		t.w.events,
 		PEDALLED,
 		s.beats,
-		(b) => (Math.floor(b / span + 1e-6) + 1) * span,
+		(b) => (Math.floor(b / span) + 1) * span,
 		most,
 	);
 
@@ -93,11 +93,13 @@ function danger(s: PianoScene, t: Tools, rootAt: (bar: number) => number) {
 		const low = t.low(rootAt(bar), 33);
 		for (let k = 0; k * step < s.beats; k++) {
 			const loud = HAMMER[k % HAMMER.length];
+			// Stryker disable next-line EqualityOperator: no blow is 0.4
 			if (s.level === "threat" && loud < 0.4) continue;
 			t.note(
 				"thud",
 				from + k * step,
 				0.2,
+				// Stryker disable next-line EqualityOperator: no blow is 0.8
 				low + (loud > 0.8 && k > 0 ? 12 : 0),
 				loud * (full ? 0.82 : 0.72),
 			);
@@ -240,7 +242,7 @@ function ritual(s: PianoScene): NoteEvent[] {
 				"right",
 				from,
 				s.beats * 2,
-				lead([], t.pcsOf(m.root, [8]), 3, 62),
+				lead([], t.pcsOf(m.root, 8), 3, 62),
 				0.5,
 			);
 		}
@@ -364,14 +366,13 @@ function felt(s: PianoScene): NoteEvent[] {
 	const colour = pickOf(s.rand, [[8], [6], [6, 8]]);
 	const turn = pickOf(s.rand, [5, 7, 9]);
 	let hand: number[] = [];
-	let pcs: number[] = [];
 	for (let bar = 0; bar < s.bars; bar++) {
 		const h = t.heat(bar);
 		const from = bar * s.beats;
 		const root = rootAt(bar);
 		const low = t.low(root, 31);
+		const pcs = t.pcsOf(root, ...colour);
 		if (bar % every === 0) {
-			pcs = t.pcsOf(root, colour);
 			hand = lead(hand, pcs, 4, 57);
 			t.note("feltLow", from, s.beats * every, low, 0.3 + 0.2 * h);
 			t.note("feltLow", from + 0.05, s.beats * every, low + 12, 0.2 + 0.15 * h);
@@ -485,9 +486,11 @@ function islandGhosts(
 		const up = ladder(plain, 67, 7);
 		for (let k = Math.ceil(from / g.step - 1e-6); ; k++) {
 			const at = k * g.step;
+			// Stryker disable next-line EqualityOperator: no step lands a millionth before the bar
 			if (at >= from + s.beats - 1e-6) break;
 			const i = k % g.turn;
 			const fade = 1 - 0.55 * ((at - from) / s.beats);
+			// Stryker disable next-line EqualityOperator: a draw is never exactly the bound
 			if (s.rand() > h * 0.95 - (i % 3 === 1 ? 0.35 : 0)) continue;
 			t.note(g.part, at, 0.8, up[(i * 3) % up.length], 0.3 * fade);
 		}
@@ -499,6 +502,7 @@ function islandKit(s: PianoScene, t: Tools, { from, h }: IslandBar) {
 		for (const at of [0, 2.5]) t.note("kick", from + at, 0.5, 30, 0.6);
 	for (let k = 0; k < s.beats * 4; k++) {
 		if (k % 8 === 4) t.note("rim", from + k / 4, 0.05, 88, 0.45);
+		// Stryker disable next-line EqualityOperator: a draw is never exactly the bound
 		if (s.rand() < 0.5 * h) t.note("hat", from + k / 4, 0.05, 112, 0.35);
 	}
 }
@@ -515,8 +519,8 @@ function island(s: PianoScene): NoteEvent[] {
 		const h = t.heat(bar);
 		const from = bar * s.beats;
 		const root = rootAt(bar);
-		const pcs = t.pcsOf(root, bar % 2 ? [] : [8]);
-		const plain = t.pcsOf(root, []);
+		const plain = t.pcsOf(root);
+		const pcs = bar % 2 ? plain : t.pcsOf(root, 8);
 		const low = t.low(root, 33);
 		hand = lead(hand, pcs, 3, 55);
 		bowed = lead(bowed, plain, 3, 60);
@@ -624,13 +628,12 @@ function river(s: PianoScene): NoteEvent[] {
 	const colour = pickOf(s.rand, [[8], [6], [10]]);
 	let low: number[] = [];
 	let high: number[] = [];
-	let pcs: number[] = [];
 	for (let bar = 0; bar < s.bars; bar++) {
 		const h = t.heat(bar);
 		const from = bar * s.beats;
 		const root = rootAt(bar);
+		const pcs = t.pcsOf(root, ...colour);
 		if (bar % every === 0) {
-			pcs = t.pcsOf(root, colour);
 			low = lead(low, pcs, 3, 50);
 			high = lead(high, pcs, 4, 64);
 			for (const p of [...low.slice(1), high[1]])

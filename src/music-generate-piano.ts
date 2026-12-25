@@ -105,8 +105,10 @@ function weighted(
 	let at = rand() * styles.reduce((n, s) => n + weights[s], 0);
 	for (const s of styles) {
 		at -= weights[s];
+		// Stryker disable next-line EqualityOperator: a draw is never exactly the bound
 		if (at < 0) return s;
 	}
+	// Stryker disable next-line ArithmeticOperator: only a rounding error reaches it
 	return styles[styles.length - 1];
 }
 
