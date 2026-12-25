@@ -89,6 +89,56 @@ when it repeated across runs.
   long frames when a model installs in the background after boot.
 - **The first frame after loading** takes 534-817 ms.
 
+## Follow-up: the jump cut frame (#1663)
+
+Branch `perf/jump-cut-frame`, same instrument, machine and seed.
+
+| Moment | Before | After |
+| --- | --- | --- |
+| `performJump` in the CPU trace | 67.3 ms | 17.1-21.8 ms |
+| Jump cut frame | 83.3 ms (66 ms in the runs above) | 17.7 ms, and 33.3 ms in one run |
+| Worst frame after arrival | 167.4 ms | 32.5-33.4 ms |
+
+1. **Navigation mounts.** The six casts that seat a Coriolis-pattern
+   station's strobes and beacons ran on every build, 23.7 ms of the station
+   build. They now run once, when the builder is made at load.
+2. **Arrival sky.** The equirect bake and its PMREM (10.6 ms) run as the
+   first arrival step, behind the dark, before the programs compile.
+   `whenSkyReady` holds until that step.
+3. **Nebula framebuffer check.** `checkFramebufferStatus` ran on every
+   strip of the nebula bake. It is a synchronous round trip to the GPU
+   process, and one call took 145 ms just after an arrival. It now runs
+   once, after the last strip.
+4. **Hauler bounds.** Entering a system recomputed the hauler bounds of every
+   system within reach (9.5 ms). They are cached per galaxy, and the jump
+   charge fills the destination's, one system per frame.
+
+5. **Tunnel program.** The witchspace tunnel's program was first drawn on
+   the cut frame (programs 137 to 138 there) and its first use cost 3-5 ms.
+   The charge compiles both of the pass's programs; the cut now creates no
+   program (138 before and after).
+6. **Interior slice.** The interior refresh that the jump starts ran its
+   first 4 ms slice inside `performJump`. It now waits one install frame.
+
+Still in the cut frame: the witchspace sound, 5-10 ms (`playShock` builds
+15 metal strikes and `playRide` all the ride's rattles up front, as Web
+Audio nodes). Moving that is a change to the sound engine's scheduling and
+is left for a decision. After arrival, one relief warm-up step takes 12 ms.
+
+One traced run had a 483 ms frame at the `jump-charge` mark, where the
+instrument starts CPU tracing. Two untraced runs of the same head
+(`ctl-1`, `ctl-2`) had none: charge-phase worst 49.8 and 33.2 ms.
+The runs for units 5 and 6 (`u5-1` traced, `u5-2`) ran beside other
+sessions' work at a load average of 12, so their frame intervals (33-50 ms)
+are not comparable with the table; the program counts and the trace
+attribution are. Two untraced runs of the final head (`fin-1`, `fin-2`,
+load average 13-17) each had one frame over 25 ms in the whole jump, 33.4
+and 33.3 ms, and every other charge and arrival frame at or under 17.8 ms.
+
+Evidence, not committed: `base1`, `u2-1`, `u4-1`, `u4-2`, `ctl-1`,
+`ctl-2`, `u5-1`, `u5-2`, `fin-1`, `fin-2` (`.log`/`.txt` and `.json`), and the
+attribution script `attr.mjs`.
+
 ## Evidence files
 
 Kept in the session scratchpad and not committed: `base1`, `prod1-4`,

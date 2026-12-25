@@ -238,15 +238,19 @@ export function startNebulaBake(
 			target.scissor.set(0, strip.y, width, strip.height);
 			renderer.setRenderTarget(target);
 			const gl = renderer.getContext();
-			if (
-				gl.isContextLost() ||
-				gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
-			) {
+			if (gl.isContextLost()) {
 				finish(false);
 				return;
 			}
 			renderer.render(scene, camera);
 			stats.strips++;
+			if (
+				stats.strips === strips.length &&
+				gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
+			) {
+				finish(false);
+				return;
+			}
 		} catch (error) {
 			console.warn("nebula bake unavailable; retaining base sky", error);
 			finish(false);

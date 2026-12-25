@@ -12,6 +12,7 @@ import { loadingPanel, loadRequiredModels } from "./model-load-view";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
 import {
 	buildCoriolisNavigation,
+	coriolisMounts,
 	installCoriolisBuilder,
 	setStationDetail,
 	type StationFixture,
@@ -167,6 +168,9 @@ export function createIndustrialCoriolisBuilder(
 			}
 		}
 	});
+	const placed = template.clone(true);
+	placed.scale.setScalar(0.001);
+	const navigationMounts = coriolisMounts(placed);
 	const build = (berthSeed: number, _color: number): StationMesh => {
 		const exterior = template.clone(true);
 		exterior.scale.setScalar(0.001);
@@ -209,7 +213,7 @@ export function createIndustrialCoriolisBuilder(
 			CORIOLIS_FLOOD_GAIN,
 		);
 		const fixtures: StationFixture[] = [];
-		const aperture = buildCoriolisNavigation(fixtures, exterior);
+		const aperture = buildCoriolisNavigation(fixtures, navigationMounts);
 		aperture.add(bay, buildSlotFrames());
 		spinner.add(exterior, aperture);
 		exterior.traverse((o) => {

@@ -745,7 +745,10 @@ import {
 	planJump,
 	stepCharge,
 } from "./hyperspace";
-import { trafficIdentityRecord } from "./inter-system-traffic";
+import {
+	trafficIdentityRecord,
+	warmInboundBounds,
+} from "./inter-system-traffic";
 import { keyDispatch } from "./key-dispatch";
 import {
 	anyOf,
@@ -6083,10 +6086,14 @@ class Game {
 	private farPass!: RenderPass;
 	private approachPass!: RenderPass;
 	private arrivalWarm: Generator<void, void> | null = null;
+	private trafficWarm: Generator<void, void> | null = null;
 
 	private readonly heldLayers = new Set<RenderPass>();
 
 	private *arrivalWarmSteps(): Generator<void, void> {
+		this.buildEnvironment();
+		this.releaseSkyReady();
+		yield;
 		yield* this.reliefWarmSteps();
 		yield;
 		let linked = false;
@@ -6103,6 +6110,20 @@ class Game {
 	}
 
 	private readonly departed: (() => void)[] = [];
+	private skyHeld: (() => void) | null = null;
+
+	private holdSkyReady(): void {
+		this.releaseSkyReady();
+		this.skyReady = new Promise<void>((resolve) => {
+			this.skyHeld = resolve;
+		});
+	}
+
+	private releaseSkyReady(): void {
+		const release = this.skyHeld;
+		this.skyHeld = null;
+		release?.();
+	}
 
 	private disposeDeparted(): void {
 		for (const dispose of this.departed.splice(0)) dispose();
@@ -6133,6 +6154,14 @@ class Game {
 			compileWhenReady(this.renderer, target, this.nearCamera, this.nearScene),
 		);
 		target.geometry.dispose();
+	}
+
+	private async prewarmWitchspace(): Promise<void> {
+		const { target, dispose } = this.witchspacePass.warmTarget();
+		await this.withComposerTarget(() =>
+			compileWhenReady(this.renderer, target, this.nearCamera),
+		);
+		dispose();
 	}
 
 	private compileWorld(): Promise<unknown> {
@@ -7527,6 +7556,7 @@ class Game {
 		}));
 	}
 	private async installInteriorMeshes(): Promise<void> {
+		await nextInteriorFrame();
 		// Re-read the live map after each slice. A jump never waits for an old
 		// system's assembly and its disposed roots never receive the finished kit.
 		for (const [id, station] of this.stationVisuals) {
@@ -14674,6 +14704,10 @@ class Game {
 			return false;
 		}
 		this.jumpCharge = beginCharge(to.index);
+		this.trafficWarm = warmInboundBounds(this.world.galaxy, to.index, (index) =>
+			this.traffic.contentsFor(index),
+		);
+		void this.prewarmWitchspace();
 		this.setWitchspace(beginWitchspace());
 		this.jumpNotice = `jumping to ${to.name}`;
 		return true;
@@ -16832,6 +16866,7 @@ class Game {
 	 * can have are `tests/gpu-teardown.test.ts`'s.
 	 */
 	private rebuildSystem(arriving = false) {
+		this.releaseSkyReady();
 		// The last arrival's rift belongs to the system being left.
 		this.clearArrivalRift();
 		this.disposeFields();
@@ -16875,7 +16910,8 @@ class Game {
 				this.warnInteriorFailure(error),
 			);
 		this.startModelQueue();
-		this.buildEnvironment();
+		if (arriving) this.holdSkyReady();
+		else this.buildEnvironment();
 		// The sky is a picture of *this* system's neighbourhood, so a jump to a
 		// different star draws a different sky (#431). The faint population is
 		// not on this path at all — it is a function of the world seed, and the
@@ -19255,6 +19291,7 @@ class Game {
 		// `reconcilePointerLock`'s to say, and this line is not a second copy.
 		this.reconcilePointerLock();
 		if (this.arrivalWarm?.next().done) this.arrivalWarm = null;
+		if (this.trafficWarm?.next().done) this.trafficWarm = null;
 		const now = performance.now();
 		const dt = this.lastTime
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
