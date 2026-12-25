@@ -169,6 +169,10 @@ export function haulerBoundsCached(galaxy: Galaxy): number {
 	return sharedBounds.get(galaxy)?.size ?? 0;
 }
 
+/**
+ * The haulers `homeIndex` sends out. Bounds come from the page's cache for
+ * `galaxy`; `boundsCache` is there for a test to compare a cold build.
+ */
 export function buildHaulerPlans(
 	galaxy: Galaxy,
 	homeIndex: number,

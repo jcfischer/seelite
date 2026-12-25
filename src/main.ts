@@ -6157,11 +6157,11 @@ class Game {
 	}
 
 	private async prewarmWitchspace(): Promise<void> {
-		const target = this.witchspacePass.warmTarget();
+		const { target, dispose } = this.witchspacePass.warmTarget();
 		await this.withComposerTarget(() =>
 			compileWhenReady(this.renderer, target, this.nearCamera),
 		);
-		(target.children[0] as THREE.Mesh).geometry.dispose();
+		dispose();
 	}
 
 	private compileWorld(): Promise<unknown> {

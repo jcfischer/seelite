@@ -195,7 +195,9 @@ describe("the witchspace pass", () => {
 		const pass = new WitchspacePass("high");
 		const materials = pass
 			.warmTarget()
-			.children.map((child) => (child as Mesh).material as ShaderMaterial);
+			.target.children.map(
+				(child) => (child as Mesh).material as ShaderMaterial,
+			);
 		expect(materials).toContain(pass.material);
 		expect(materials.map((m) => m.fragmentShader)).toEqual(
 			expect.arrayContaining([WITCHSPACE_FRAGMENT, WITCHSPACE_TUNNEL_FRAGMENT]),

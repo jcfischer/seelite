@@ -412,9 +412,10 @@ export class WitchspacePass extends ShaderPass {
 	 * Both of the pass's programs on a full-screen triangle, for a caller to
 	 * compile ahead of the cut: the tunnel's is first drawn there, and its
 	 * first use cost 3-5 ms of the cut frame
-	 * (https://github.com/jcfischer/seelite/issues/1663).
+	 * (https://github.com/jcfischer/seelite/issues/1663). Both meshes share
+	 * one geometry, which `dispose` frees once the compile is done.
 	 */
-	warmTarget(): THREE.Group {
+	warmTarget(): { target: THREE.Group; dispose: () => void } {
 		const triangle = new THREE.BufferGeometry();
 		triangle.setAttribute(
 			"position",
@@ -427,7 +428,7 @@ export class WitchspacePass extends ShaderPass {
 		const target = new THREE.Group();
 		for (const material of [this.tunnelMaterial, this.material])
 			target.add(new THREE.Mesh(triangle, material));
-		return target;
+		return { target, dispose: () => triangle.dispose() };
 	}
 
 	/** The streak sample count the material is built with — what `quality` chose. */
