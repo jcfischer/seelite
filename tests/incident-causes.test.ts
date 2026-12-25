@@ -21,6 +21,7 @@ import {
 	incidentPhaseAt,
 } from "../src/incident-time";
 import { HULL_SPECS } from "../src/hull";
+import { incidentEndLine, repairLine } from "../src/incident-history";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { wreckContact } from "../src/long-range-scanner";
 import { selectMissingShipment } from "../src/missing-shipment";
@@ -693,6 +694,23 @@ describe("the history report", () => {
 				expect(dated).toHaveLength(1);
 				expect(dated[0]).toContain(`${Math.round(end)} s`);
 			}
+	});
+
+	test("the Journal says when a helped ship is due, and only until it arrives", () => {
+		const { world } = offer(adrift);
+		const helped = rowIn(world, failure.id);
+		const due = deliveryDueS(helped)!;
+		expect(repairLine(helped, "LAISTI")).toBe(
+			`You helped the disabled freighter at ${Math.round(lossAtS + 30)} s. It is due at LAISTI at ${Math.round(due)} s.`,
+		);
+		expect(incidentEndLine(helped, "LAISTI")).toBeNull();
+		const arrived = rowIn(advanceTo(world, due + 1), failure.id);
+		expect(repairLine(arrived, "LAISTI")).toBeNull();
+		expect(incidentEndLine(arrived, "LAISTI")).toContain("Arrived at");
+		const waiting = rowIn(adrift, failure.id);
+		expect(repairLine(waiting, "LAISTI")).toBeNull();
+		expect(incidentEndLine(waiting, "LAISTI")).toBeNull();
+		expect(repairLine(failure.row, "LAISTI")).toBeNull();
 	});
 
 	test("how a wreck was lost is named only by a pilot who saw the hull", () => {

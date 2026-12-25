@@ -34,6 +34,12 @@ const beside = (world: WorldState, offKm = 0.06) => {
 };
 const crewOf = (world: WorldState) =>
 	stoppedFreighter(world, systemAt(world), world.gameTime);
+const reading = (world: WorldState) =>
+	missingShipmentReading(
+		missingShipmentWreck(world, systemAt(world), world.gameTime),
+		beside(world).pos,
+		[],
+	)!;
 
 test("the fixture's drawn cause is a mechanical failure", () => {
 	expect(drawIncidentCause(47, binding, record.government)).toBe("failure");
@@ -46,20 +52,12 @@ test("every answer fits one line of the glass", () => {
 });
 
 test("the contact wears the name its crew gives, and only once it is found", () => {
-	const read = (world: WorldState) => {
-		const here = systemAt(world);
-		return missingShipmentReading(
-			missingShipmentWreck(world, here, world.gameTime),
-			beside(world).pos,
-			[],
-		)!;
-	};
 	const { name } = crewOf(found)!.speaker.party;
 	expect(name).toBe(carrierName(record.seed, binding.key, binding.instance));
-	expect(wreckContact(read(found))?.name).toBe(name);
-	expect(hullWord(read(found).damage)).toBe("Disabled");
-	expect(wreckContact(read(lost))).toBeNull();
-	expect(wreckContact({ ...read(lost), identified: true })?.name).toBe(
+	expect(wreckContact(reading(found))?.name).toBe(name);
+	expect(hullWord(reading(found).damage)).toBe("Disabled");
+	expect(wreckContact(reading(lost))).toBeNull();
+	expect(wreckContact({ ...reading(lost), identified: true })?.name).toBe(
 		"Disabled freighter",
 	);
 	const accident = laterCase(24);
@@ -71,6 +69,15 @@ test("the contact wears the name its crew gives, and only once it is found", () 
 			wreck.gameTime,
 		)?.name,
 	).toBeUndefined();
+});
+
+test("a hull with no recorded damage is a derelict", () => {
+	const { damage: _damage, name: _name, ...plain } = reading(lost);
+	expect(hullWord()).toBe("Derelict");
+	expect(wreckContact({ ...plain, identified: true })).toMatchObject({
+		name: "Derelict freighter",
+		condition: "destroyed",
+	});
 });
 
 test("the Comms page lists the disabled ship once, at its distance, and no wreck", async () => {
