@@ -358,8 +358,7 @@ try {
 			const { row, stand } = window.__beacon;
 			const { INCIDENT_WRECK_S } = await import("/src/incident-time.ts");
 			stand(g.commerceWorld, row().binding.lossAtS + INCIDENT_WRECK_S + 1);
-			g.step(g.units.MAX_DT);
-			g.updateCockpit();
+			await window.__frames(4);
 			return {
 				target: g.targetId,
 				body: g.targetBody()?.name ?? null,
