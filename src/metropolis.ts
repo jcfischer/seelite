@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { EMISSIVE_CEILING } from "./light-rig";
 import { hullLoft } from "./loft";
 import {
 	createGrowthPlan,
@@ -401,30 +402,30 @@ export function buildMetropolis(
 	const { albedo: texture, wear: roughness, seams: normal } = maps;
 	const mats: Materials = {
 		skin: new T.MeshStandardMaterial({
-			color: 0x989da6,
+			color: 0xf6f2e9,
 			map: texture,
 			normalMap: normal,
 			normalScale: new T.Vector2(0.24, 0.24),
 			roughnessMap: roughness,
 			roughness: 0.58,
-			metalness: 0.65,
+			metalness: 0.3,
 		}),
 		alloy: new T.MeshStandardMaterial({
-			color: 0x66717e,
+			color: 0xbec6d0,
 			map: texture,
 			normalMap: normal,
 			normalScale: new T.Vector2(0.26, 0.26),
 			roughnessMap: roughness,
 			roughness: 0.46,
-			metalness: 0.72,
+			metalness: 0.4,
 		}),
 		facade: new T.MeshStandardMaterial({
-			color: 0x8995a3,
+			color: 0xd7dbe0,
 			map: texture,
 			normalMap: normal,
 			normalScale: new T.Vector2(0.22, 0.22),
 			roughness: 0.52,
-			metalness: 0.48,
+			metalness: 0.32,
 		}),
 
 		dark: new T.MeshStandardMaterial({
@@ -433,20 +434,20 @@ export function buildMetropolis(
 			metalness: 0.68,
 		}),
 		bronze: new T.MeshStandardMaterial({
-			color: 0x96816a,
+			color: 0xc7a883,
 			roughness: 0.5,
-			metalness: 0.78,
+			metalness: 0.46,
 		}),
 		light: new T.MeshStandardMaterial({
 			color: 0xffdb99,
 			emissive: 0xffc470,
-			emissiveIntensity: 2.8,
+			emissiveIntensity: EMISSIVE_CEILING,
 			roughness: 0.4,
 		}),
 	};
 	const root = new T.Group(),
 		fixed = new T.Group();
-	fixed.name = "fixed-spine";
+
 	root.add(fixed);
 
 	lattice(fixed, v(-2370, 0, -260), v(2220, 0, -260), 200);
@@ -577,7 +578,10 @@ export function buildMetropolis(
 	root.scale.setScalar(0.001);
 	root.position.z = SPINE_OFFSET_M * 0.001;
 	result.add(root);
-	const panes = batchDistricts(fixed, result, mats);
+	const spine = new T.Group();
+	spine.name = "fixed-spine";
+	result.add(spine);
+	const panes = batchDistricts(fixed, spine, mats);
 	fixed.removeFromParent();
 
 	return {

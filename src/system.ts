@@ -67,7 +67,7 @@ import {
 	type StationType,
 	fenceProbability,
 } from "./station";
-import { stationForms } from "./station-form";
+import { stationFormsForSystem } from "./station-form";
 import { stationNames } from "./station-name";
 import { RAIDER_SLOT_MAX, raiderSlotCount } from "./raider-slots";
 import { AU_KM } from "./units";
@@ -828,7 +828,7 @@ function generateStations(
 	const names = stationNames(record.seed, record.name);
 	// Not a stream above: one sub-stream per type slot, drawn for every slot // glossary-ignore: slot
 	// (`station-form.ts`), so it moves no station draw and no station moves it.
-	const forms = stationForms(record.seed);
+	const forms = stationFormsForSystem(record);
 	const stations: Station[] = [];
 	// **No `?? planets[0]` fallback.** It used to be there, and it is what made
 	// the second defect invisible: a system whose primary rung alone was
@@ -873,13 +873,7 @@ function generateStations(
 		// (`station.ts`), so it consumes nothing from either stream.
 		localCarrierId: LOCAL_CARRIER_ID[type],
 		// Drawn above, per slot, from its own tag (node #717). // glossary-ignore: slot
-		formId:
-			type === "trade" &&
-			forms.trade === "d" &&
-			record.economy === 0 &&
-			record.displayTL >= 13
-				? "f"
-				: forms[type],
+		formId: forms[type],
 	});
 
 	/** Station orbits are low and fast (§7.3): a few hundred to a couple of

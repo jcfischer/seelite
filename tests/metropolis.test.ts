@@ -18,7 +18,7 @@ test("only rich industrial Assemblies at TL13 and above become a Metropolis", ()
 	expect(seen.sort()).toEqual(["ALAQU"]);
 });
 
-test("a fixed spine carries two counter-rotating wheels and a separate trade dock", () => {
+test("a fixed spine carries two independently turning wheels and a separate trade dock", () => {
 	const m = buildStationForm("trade", "f", 0x969696, 1, 47);
 	const wheels = ["left", "right"].map(
 		(side) =>
@@ -29,7 +29,14 @@ test("a fixed spine carries two counter-rotating wheels and a separate trade doc
 	updateStationVisuals(m, 10, 2, "high");
 	expect(wheels[0].rotation.z).toBeCloseTo(0.25);
 	expect(wheels[1].rotation.z).toBeCloseTo(-0.35);
-	expect(m.spinner.getObjectByName("fixed-spine")).toBeUndefined();
+	const spine = m.root.getObjectByName("fixed-spine")!;
+	expect(spine.children.length).toBeGreaterThan(0);
+	m.root.updateMatrixWorld(true);
+	const before = spine.children[0].matrixWorld.clone();
+	m.spinner.rotation.z = 1;
+	updateStationVisuals(m, 20, 2, "high");
+	m.root.updateMatrixWorld(true);
+	expect(spine.children[0].matrixWorld.equals(before)).toBe(true);
 	expect(m.root.getObjectByName("windows")?.children.length).toBeGreaterThan(0);
 	expect(stationProxy("trade", "f", 1, 47)?.static.length).toBeGreaterThan(2);
 	m.dispose();
