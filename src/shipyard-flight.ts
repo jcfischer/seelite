@@ -44,6 +44,7 @@ import {
 } from "./station-mesh";
 import { bindStationSteel } from "./station-steel";
 import { AUTHORED_DRUM_NAME } from "./station-visuals";
+import { decodeBitmap, gpuTexture, isStreamedTexture } from "./texture-stream";
 
 export const SHIPYARD_FORMS: readonly ShipyardForm[] = ["a", "b", "c"];
 
@@ -139,23 +140,46 @@ if (
 )
 	void import("./worklight-tuner").then((m) => m.mountWorkLightTuner());
 
+const streamedCopies = new WeakMap<THREE.Texture, THREE.Texture>();
+
+/**
+ * Swap a yard lightmap drawn whole for its streamed copy: every material that
+ * reads it now, and every yard `applyShipyardLightmap` is handed it for later.
+ */
+export function replaceShipyardLightmap(
+	from: THREE.Texture,
+	to: THREE.Texture,
+): void {
+	streamedCopies.set(from, to);
+	to.channel = from.channel;
+	shared(to);
+	for (const entry of lightmapped) {
+		if (entry.map !== from) continue;
+		entry.map = to;
+		if (entry.material.lightMap === from) entry.material.lightMap = to;
+	}
+}
+
 /**
  * Put a yard's baked lightmap on every material of `template`, read through
  * the model's second UV set. Shared by the game and the study viewer.
  */
 export function applyShipyardLightmap(
 	template: THREE.Object3D,
-	lightmap: THREE.Texture,
+	given: THREE.Texture,
 ): void {
+	const lightmap = streamedCopies.get(given) ?? given;
 	let scale = 1;
 	template.traverse((o) => {
 		if (typeof o.userData.lightmap_scale === "number")
 			scale = o.userData.lightmap_scale;
 	});
 	lightmap.channel = 1;
-	lightmap.flipY = false;
-	lightmap.colorSpace = THREE.SRGBColorSpace;
-	lightmap.needsUpdate = true;
+	if (!isStreamedTexture(lightmap)) {
+		lightmap.flipY = false;
+		lightmap.colorSpace = THREE.SRGBColorSpace;
+		lightmap.needsUpdate = true;
+	}
 	template.traverse((o) => {
 		if (!(o instanceof THREE.Mesh) || !o.geometry.getAttribute("uv1")) return;
 		for (const m of Array.isArray(o.material) ? o.material : [o.material])
@@ -375,8 +399,8 @@ export async function loadShipyardAssets(
 	// installs, dark as before.
 	const wantsBake = workLightMode() === "baked" || comparing;
 	const lightmap = wantsBake
-		? new THREE.TextureLoader()
-				.loadAsync(SHIPYARD_LIGHTMAP_URLS[form])
+		? decodeBitmap(SHIPYARD_LIGHTMAP_URLS[form])
+				.then((bitmap) => gpuTexture(bitmap, replaceShipyardLightmap))
 				.catch((error) => {
 					console.warn(`shipyard ${form}: no work-light lightmap`, error);
 					return null;

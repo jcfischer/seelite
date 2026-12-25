@@ -1,5 +1,6 @@
 import { type FieldPlan, fieldCentreVelocity } from "./asteroid-field";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
+import { textureStreamer } from "./texture-stream";
 import {
 	type BridgeSeat,
 	type CabinId,
@@ -292,7 +293,7 @@ import { type ArcPlay, messageText, type RequestMessage } from "./arc-play";
 import { berthCentre, LAUNCH_EXIT_KMS, recomposeDirection } from "./arrival";
 import { ArrivalRift } from "./arrival-rift";
 import { AttitudeFollower, noseTurnStick } from "./attitude-hold";
-import { AudioFX } from "./audio";
+import { AudioFX, openAudioEarly } from "./audio";
 import { BUSES, type Cue, type NotifyTone } from "./audio-cue";
 import { armAudioUnlock } from "./audio-unlock";
 import {
@@ -1004,6 +1005,7 @@ import {
 	HULL_VARIANTS,
 	isShipLight,
 	measureMuzzles,
+	navLightsWarmTarget,
 	rebuildAuthoredStandIn,
 	shipMuzzlesKm,
 	updateShipVisuals,
@@ -4735,6 +4737,7 @@ class Game {
 			antialias: false,
 			powerPreference: "high-performance",
 		});
+		textureStreamer.attach(this.renderer);
 		this.renderer.setSize(window.innerWidth, window.innerHeight);
 		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 		// The composer is given the same ratio in `onResize`, which is called
@@ -4886,6 +4889,7 @@ class Game {
 		);
 		backdropPass.clear = true;
 		const farPass = new RenderPass(this.farScene, this.farCamera);
+		this.farPass = farPass;
 		farPass.clear = false;
 		// **Depth, though — and that is `resolveDepthBuffer: false`'s companion**
 		// (#200). This used to inherit the backdrop's depth buffer, which was
@@ -4899,6 +4903,7 @@ class Game {
 			this.approachScene,
 			this.approachCamera,
 		);
+		this.approachPass = approachPass;
 		approachPass.clear = false;
 		approachPass.clearDepth = true;
 		const nearPass = new RenderPass(this.nearScene, this.nearCamera);
@@ -5545,6 +5550,7 @@ class Game {
 		// game will actually use (sage, PR #254).
 		this.prewarmReliefPrograms();
 		void this.prewarmShipyardPrograms();
+		void this.prewarmNavLights();
 
 		this.updatePhotoNotice();
 		this.animate();
@@ -6072,7 +6078,79 @@ class Game {
 		}
 	}
 
+	private farPass!: RenderPass;
+	private approachPass!: RenderPass;
+	private arrivalWarm: Generator<void, void> | null = null;
+
+	private readonly heldLayers = new Set<RenderPass>();
+
+	private *arrivalWarmSteps(): Generator<void, void> {
+		yield* this.reliefWarmSteps();
+		yield;
+		let linked = false;
+		void this.compileWorld().then(() => {
+			linked = true;
+		});
+		while (!linked) yield;
+		this.disposeDeparted();
+		yield;
+		this.heldLayers.delete(this.farPass);
+		yield;
+		this.heldLayers.delete(this.approachPass);
+		void this.prewarmShipyardPrograms();
+	}
+
+	private readonly departed: (() => void)[] = [];
+
+	private disposeDeparted(): void {
+		for (const dispose of this.departed.splice(0)) dispose();
+	}
+
+	private withComposerTarget<T>(compile: () => T): T {
+		const bound = this.renderer.getRenderTarget();
+		try {
+			this.renderer.setRenderTarget(this.composer.renderTarget1);
+			return compile();
+		} finally {
+			this.renderer.setRenderTarget(bound);
+		}
+	}
+
+	private sceneCameras(): [THREE.Scene, THREE.Camera][] {
+		return [
+			[this.farScene, this.farCamera],
+			[this.approachScene, this.approachCamera],
+			[this.nearScene, this.nearCamera],
+			[this.cabinScene, this.cabinCamera],
+		];
+	}
+
+	private async prewarmNavLights(): Promise<void> {
+		const target = navLightsWarmTarget();
+		await this.withComposerTarget(() =>
+			compileWhenReady(this.renderer, target, this.nearCamera, this.nearScene),
+		);
+		target.geometry.dispose();
+	}
+
+	private compileWorld(): Promise<unknown> {
+		return this.withComposerTarget(() =>
+			Promise.all(
+				this.sceneCameras()
+					.filter(([scene]) => scene !== this.cabinScene)
+					.map(([scene, camera]) =>
+						compileWhenReady(this.renderer, scene, camera, scene),
+					),
+			),
+		);
+	}
+
 	private prewarmReliefPrograms() {
+		const steps = this.reliefWarmSteps();
+		while (!steps.next().done);
+	}
+
+	private *reliefWarmSteps(): Generator<void, void> {
 		// **Bound to the composer's target, because the colour space is in the
 		// program's cache key** (sage, PR #254). `getProgramCacheKeyParameters`
 		// pushes `outputColorSpace`, and `getParameters` derives it as the
@@ -6081,8 +6159,18 @@ class Game {
 		// target, so a warm-up with nothing bound compiles a variant the game
 		// never uses and leaves the real one to compile on the first crossing —
 		// a warm-up that is *entirely* wasted, with a green build behind it.
-		const wasTarget = this.renderer.getRenderTarget();
+		let wasTarget = this.renderer.getRenderTarget();
 		this.renderer.setRenderTarget(this.composer.renderTarget1);
+		const pause = () => this.renderer.setRenderTarget(wasTarget);
+		const resume = () => {
+			wasTarget = this.renderer.getRenderTarget();
+			this.renderer.setRenderTarget(this.composer.renderTarget1);
+		};
+		const nextFrame = function* () {
+			pause();
+			yield;
+			resume();
+		};
 		// The roster from the module that owns it. A second exhaustive list here
 		// is how the instrument's copy went stale for a commit (sage, PR #254).
 		// **The bake off for the relief walk** (#208). `applyReliefBand` swaps the
@@ -6131,10 +6219,11 @@ class Game {
 				);
 				for (const undo of detailRestores) undo();
 			}
-		}
-		for (const [id, visual] of this.bodyVisuals) {
-			const was = before.get(id);
-			if (was) visual.applyReliefBand(was);
+			for (const [id, visual] of this.bodyVisuals) {
+				const was = before.get(id);
+				if (was) visual.applyReliefBand(was);
+			}
+			yield* nextFrame();
 		}
 		/**
 		 * The world currently in view need not contain every planet class. A jump
@@ -6173,9 +6262,10 @@ class Game {
 					);
 					undoDetail();
 				}
+				policyVisual.setSurfaceClass(wasClass);
+				policyVisual.applyReliefBand(wasPath);
+				yield* nextFrame();
 			}
-			policyVisual.setSurfaceClass(wasClass);
-			policyVisual.applyReliefBand(wasPath);
 		}
 		/**
 		 * And the baked programs (#208), which the loop above cannot reach.
@@ -6196,6 +6286,7 @@ class Game {
 		// is the frame the node says must not stall.
 		for (const visual of this.bodyVisuals.values())
 			visual.prewarmBake(this.renderer);
+		yield* nextFrame();
 		const restores: (() => void)[] = [];
 		for (const visual of this.bodyVisuals.values()) {
 			const undo = visual.prewarmBaked();
@@ -6614,14 +6705,21 @@ class Game {
 				this.nebulaFailed = true;
 				return;
 			}
+			const pmrem = new THREE.PMREMGenerator(this.renderer);
+			const next = pmrem.fromEquirectangular(target.texture);
+			pmrem.dispose();
+			await this.compileUnderEnvironment(next.texture);
+			if (this.nebulaJob !== job) {
+				next.dispose();
+				target.dispose();
+				return;
+			}
 			this.nebulaTarget = target;
 			this.environmentSource = target.texture;
 			base.dispose();
 			this.environmentTarget?.dispose();
-			const pmrem = new THREE.PMREMGenerator(this.renderer);
-			this.environmentTarget = pmrem.fromEquirectangular(target.texture);
-			this.environmentMap = this.environmentTarget.texture;
-			pmrem.dispose();
+			this.environmentTarget = next;
+			this.environmentMap = next.texture;
 			this.nebulaBakeStats = {
 				width: target.width,
 				height: target.height,
@@ -6638,6 +6736,27 @@ class Game {
 			} finally {
 				if (this.nebulaJob === job) this.nebulaJob = null;
 			}
+		});
+	}
+
+	private compileUnderEnvironment(map: THREE.Texture): Promise<unknown> {
+		if (!LIGHT_RIG.quality[this.settings.value.quality].environment)
+			return Promise.resolve();
+		const cameras = new Map(this.sceneCameras());
+		return this.withComposerTarget(() => {
+			const compiling: Promise<unknown>[] = [];
+			for (const { scene } of this.layerLights) {
+				const camera = cameras.get(scene);
+				if (!camera) continue;
+				const shown = scene.environment;
+				scene.environment = map;
+				try {
+					compiling.push(compileWhenReady(this.renderer, scene, camera, scene));
+				} finally {
+					scene.environment = shown;
+				}
+			}
+			return Promise.all(compiling);
 		});
 	}
 
@@ -7542,6 +7661,25 @@ class Game {
 			await this.installInteriorMeshes();
 	}
 
+	private readonly trafficWarming = new Set<string>();
+	private warmTrafficMesh(key: string, root: THREE.Object3D): void {
+		const shown = new Map<THREE.Object3D, boolean>();
+		root.traverse((o) => {
+			shown.set(o, o.visible);
+			o.visible = true;
+		});
+		let compiled: Promise<void>;
+		try {
+			compiled = this.withComposerTarget(() =>
+				compileWhenReady(this.renderer, root, this.nearCamera, this.nearScene),
+			);
+		} finally {
+			for (const [o, visible] of shown) o.visible = visible;
+		}
+		this.trafficWarming.add(key);
+		void compiled.then(() => this.trafficWarming.delete(key));
+	}
+
 	/**
 	 * An authored shipyard's programs in all three layers, before it is first
 	 * drawn in any (node #818). Its materials are its own variants — a lightmap
@@ -7830,6 +7968,7 @@ class Game {
 	/** Synchronize contacts and meshes from authority without changing it. */
 	private updateTrafficPresentation(cameraPos: Vec3) {
 		this.trafficExactParked.clear();
+		let built = false;
 		for (const projection of this.trafficRoutes) {
 			const actor = this.trafficActorByKey(projection.key);
 			if (!actor) continue;
@@ -7923,11 +8062,14 @@ class Game {
 			if (contact) contact.standing = this.recordedStanding(actor);
 			let mesh = this.trafficMeshes.get(actor.key);
 			if (!mesh) {
+				if (built) continue;
+				built = true;
 				mesh = buildShipMesh(actor.hullId, actor.variant).root;
 				mesh.name = `traffic-${actor.localCarrierId}`;
 				this.trafficMeshes.set(actor.key, mesh);
+				this.warmTrafficMesh(actor.key, mesh);
+			} else if (!mesh.parent && !this.trafficWarming.has(actor.key))
 				this.nearScene.add(mesh);
-			} else if (!mesh.parent) this.nearScene.add(mesh);
 		}
 
 		for (const projection of this.trafficRoutes) {
@@ -16302,6 +16444,13 @@ class Game {
 	 * pass and the rift draw whatever the state (or a held phase) says.
 	 */
 	private presentWitchspace(dt: number, camPos: Vec3) {
+		const covered =
+			this.witchspace.kind === "exit" &&
+			witchspaceLook(this.witchspace).dark >= 1;
+		this.farPass.enabled = !(covered && this.heldLayers.has(this.farPass));
+		this.approachPass.enabled = !(
+			covered && this.heldLayers.has(this.approachPass)
+		);
 		// #535's prologue draws the rift itself: forming out of nothing over
 		// `formS`, on the opening's own shown clock so a hold draws the frame a
 		// watched run does. The witchspace state is idle until the arrival.
@@ -16547,7 +16696,7 @@ class Game {
 			return;
 		}
 		jumpWorldTo(this.world, to);
-		this.rebuildSystem();
+		this.rebuildSystem(true);
 
 		// What the plan left in the Hyperspace tank, §7's visited flag and a
 		// first arrival's pending kind (#183 D4), in one event. The start
@@ -16626,17 +16775,21 @@ class Game {
 	 * What frees what is `gpu-teardown.ts`'s business, and the two failures it
 	 * can have are `tests/gpu-teardown.test.ts`'s.
 	 */
-	private rebuildSystem() {
+	private rebuildSystem(arriving = false) {
 		// The last arrival's rift belongs to the system being left.
 		this.clearArrivalRift();
 		this.disposeFields();
 		for (const mesh of this.meshes.values()) mesh.removeFromParent();
-		for (const visual of this.bodyVisuals.values()) visual.dispose();
+		this.disposeDeparted();
+		for (const visual of this.bodyVisuals.values())
+			this.departed.push(() => visual.dispose());
 		for (const handle of this.interiorPresentations.values())
 			handle.release.forEach((undo) => undo());
 		this.interiorPresentations.clear();
 		this.stationActivity.detach();
-		for (const station of this.stationVisuals.values()) station.dispose();
+		for (const station of this.stationVisuals.values())
+			this.departed.push(() => station.dispose());
+		if (!arriving) this.disposeDeparted();
 		this.meshes.clear();
 		this.bodyVisuals.clear();
 		this.stationVisuals.clear();
@@ -16676,8 +16829,16 @@ class Game {
 		// #207's programs for the new system's classes, now that its bodies exist.
 		// The composer is long up on this path, so the target below is the one the
 		// game renders into.
-		this.prewarmReliefPrograms();
-		void this.prewarmShipyardPrograms();
+		this.heldLayers.clear();
+		this.arrivalWarm = null;
+		if (arriving) {
+			this.heldLayers.add(this.farPass);
+			this.heldLayers.add(this.approachPass);
+			this.arrivalWarm = this.arrivalWarmSteps();
+		} else {
+			this.prewarmReliefPrograms();
+			void this.prewarmShipyardPrograms();
+		}
 
 		// The scanner's buffer is one entry per body, filled in place every frame
 		// so the projection allocates nothing. A system with more bodies than the
@@ -19037,6 +19198,7 @@ class Game {
 		// taken here and not at the screens that draw a console is
 		// `reconcilePointerLock`'s to say, and this line is not a second copy.
 		this.reconcilePointerLock();
+		if (this.arrivalWarm?.next().done) this.arrivalWarm = null;
 		const now = performance.now();
 		const dt = this.lastTime
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
@@ -23656,6 +23818,7 @@ if (postcard) {
 				: null,
 		});
 	};
+	openAudioEarly();
 	const overlay = overlayBeforeModels(plan) ? mountOverlay() : null;
 	if (overlay) loading.moveTo(overlay.loading);
 	const worldSeed = plan.pending?.seed ?? askedSeed ?? randomSeed();

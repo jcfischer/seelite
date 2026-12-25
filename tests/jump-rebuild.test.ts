@@ -112,7 +112,7 @@ describe("the jump itself", () => {
 
 	test("the world moves before the renderer is rebuilt", () => {
 		// The other way round rebuilds the system the ship is leaving.
-		inOrder(perform, "jumpWorldTo(this.world, to)", "this.rebuildSystem()");
+		inOrder(perform, "jumpWorldTo(this.world, to)", "this.rebuildSystem(true)");
 	});
 
 	test("the destination traffic replaces departed routes before the jump returns", () => {

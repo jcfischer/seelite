@@ -11,6 +11,16 @@ export interface CompilingRenderer {
 }
 
 const POLL_MS = 10;
+const FIRST_USE_BUDGET_MS = 4;
+
+let windowStarted = Number.NEGATIVE_INFINITY;
+let lastPollEnded = Number.NEGATIVE_INFINITY;
+
+function firstUseWindow(now: number): number {
+	// Stryker disable next-line EqualityOperator: a poll starting exactly half a poll interval after the last one ended is a float tie no timer batch produces, and either window is a valid budget
+	if (now - lastPollEnded > POLL_MS / 2) windowStarted = now;
+	return windowStarted;
+}
 
 /**
  * `WebGLRenderer.compileAsync`, minus its throw on a material disposed mid-wait.
@@ -18,7 +28,24 @@ const POLL_MS = 10;
  * Three r170's poll calls `currentProgram.isReady()` on every material it
  * compiled. A jump that disposes a station while the poll waits leaves that
  * material with no program, and the poll throws an uncaught page error from a
- * timer. A disposed material has nothing left to wait for, so it counts as ready.
+ * timer. A program whose every material was disposed has nothing left to wait
+ * for, so it counts as ready.
+ *
+ * The wait is on every program `compile` produced, a two-pass transparent
+ * material's back-face program included, not on each material's current one:
+ * a frame drawn meanwhile under the old lights or environment switches the
+ * material back to a linked program, and that must not end the wait.
+ *
+ * It also runs each program's first use, which Three defers to the first draw:
+ * the `getProgramInfoLog` check there blocks for 5-25 ms per program on ANGLE's
+ * Metal backend even after the link reports complete. First uses run in timer
+ * ticks, never in the caller's own frame. Every wait polling in the same batch
+ * of timers shares one 4 ms budget, checked before each call, so a tick runs
+ * first uses until the budget is spent: one slow program can still take a tick
+ * past it. A frame that draws one of these programs before its tick still pays
+ * the check, so a caller that must not stutter holds the draw until the wait
+ * resolves, as the traffic warm-up, the held arrival layers and the nebula
+ * swap do.
  */
 export function compileWhenReady(
 	renderer: CompilingRenderer,
@@ -26,21 +53,56 @@ export function compileWhenReady(
 	camera: THREE.Camera,
 	scene?: THREE.Object3D | null,
 ): Promise<void> {
-	const pending = renderer.compile(object, camera, scene);
+	interface Program {
+		isReady(): boolean;
+		usedTimes?: number;
+		getUniforms?(): unknown;
+	}
+	interface Compiled {
+		currentProgram?: Program;
+		programs?: Map<string, Program>;
+	}
+	const compiledOf = (material: THREE.Material) =>
+		renderer.properties.get(material) as Compiled;
+	const pending = new Map<Program, Set<THREE.Material>>();
+	const wait = (program: Program, material: THREE.Material) => {
+		const materials = pending.get(program) ?? new Set();
+		materials.add(material);
+		pending.set(program, materials);
+	};
+	for (const material of renderer.compile(object, camera, scene)) {
+		const { currentProgram, programs } = compiledOf(material);
+		// Stryker disable next-line ConditionalExpression: a material with no program is dropped by the caller's own poll, which runs before anything can draw it
+		if (currentProgram) wait(currentProgram, material);
+		for (const program of programs?.values() ?? []) wait(program, material);
+	}
+	const released = (program: Program, materials: Set<THREE.Material>) =>
+		program.usedTimes === 0 ||
+		[...materials].every((m) => compiledOf(m).currentProgram === undefined);
 	return new Promise((resolve) => {
-		const poll = () => {
-			for (const material of pending) {
-				const { currentProgram: program } = renderer.properties.get(
-					material,
-				) as {
-					currentProgram?: { isReady(): boolean };
-				};
-				if (program === undefined || program.isReady())
-					pending.delete(material);
+		const poll = (inCaller: boolean) => {
+			const started = inCaller
+				? performance.now()
+				: firstUseWindow(performance.now());
+			for (const [program, materials] of pending) {
+				if (released(program, materials)) {
+					pending.delete(program);
+					continue;
+				}
+				if (!program.isReady()) continue;
+				if (!program.getUniforms) {
+					pending.delete(program);
+					continue;
+				}
+				if (inCaller || performance.now() - started > FIRST_USE_BUDGET_MS)
+					continue;
+				program.getUniforms();
+				pending.delete(program);
 			}
+			if (!inCaller) lastPollEnded = performance.now();
 			if (pending.size === 0) resolve();
-			else setTimeout(poll, POLL_MS);
+			else setTimeout(() => poll(false), POLL_MS);
 		};
-		poll();
+		poll(true);
 	});
 }
