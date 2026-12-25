@@ -90,6 +90,32 @@ describe("the light rig is built once per Game, not once per system", () => {
 	});
 });
 
+describe("an arrival bakes its sky behind the witchspace dark (#1663)", () => {
+	const rebuild = methodBody("rebuildSystem");
+	const steps = methodBody("\\*arrivalWarmSteps");
+
+	test("the cut frame holds the sky's promise instead of baking", () => {
+		inOrder(
+			rebuild,
+			"if (arriving) this.holdSkyReady()",
+			"this.buildEnvironment()",
+		);
+		expect(rebuild.indexOf("this.buildEnvironment()")).toBe(
+			rebuild.lastIndexOf("this.buildEnvironment()"),
+		);
+	});
+
+	test("a rebuild never leaves an earlier arrival's promise pending", () => {
+		inOrder(rebuild, "this.releaseSkyReady()", "this.buildBodies()");
+	});
+
+	test("the arrival steps bake first, so every program compiles against the new map", () => {
+		inOrder(steps, "this.buildEnvironment()", "this.releaseSkyReady()");
+		inOrder(steps, "this.releaseSkyReady()", "this.reliefWarmSteps()");
+		inOrder(steps, "this.releaseSkyReady()", "this.compileWorld()");
+	});
+});
+
 describe("a jump tears down before it builds", () => {
 	const rebuild = methodBody("rebuildSystem");
 

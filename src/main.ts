@@ -6087,6 +6087,9 @@ class Game {
 	private readonly heldLayers = new Set<RenderPass>();
 
 	private *arrivalWarmSteps(): Generator<void, void> {
+		this.buildEnvironment();
+		this.releaseSkyReady();
+		yield;
 		yield* this.reliefWarmSteps();
 		yield;
 		let linked = false;
@@ -6103,6 +6106,20 @@ class Game {
 	}
 
 	private readonly departed: (() => void)[] = [];
+	private skyHeld: (() => void) | null = null;
+
+	private holdSkyReady(): void {
+		this.releaseSkyReady();
+		this.skyReady = new Promise<void>((resolve) => {
+			this.skyHeld = resolve;
+		});
+	}
+
+	private releaseSkyReady(): void {
+		const release = this.skyHeld;
+		this.skyHeld = null;
+		release?.();
+	}
 
 	private disposeDeparted(): void {
 		for (const dispose of this.departed.splice(0)) dispose();
@@ -16832,6 +16849,7 @@ class Game {
 	 * can have are `tests/gpu-teardown.test.ts`'s.
 	 */
 	private rebuildSystem(arriving = false) {
+		this.releaseSkyReady();
 		// The last arrival's rift belongs to the system being left.
 		this.clearArrivalRift();
 		this.disposeFields();
@@ -16875,7 +16893,8 @@ class Game {
 				this.warnInteriorFailure(error),
 			);
 		this.startModelQueue();
-		this.buildEnvironment();
+		if (arriving) this.holdSkyReady();
+		else this.buildEnvironment();
 		// The sky is a picture of *this* system's neighbourhood, so a jump to a
 		// different star draws a different sky (#431). The faint population is
 		// not on this path at all — it is a function of the world seed, and the
