@@ -1,5 +1,6 @@
 import {
 	BoxGeometry,
+	CylinderGeometry,
 	BufferGeometry,
 	Color,
 	DoubleSide,
@@ -21,6 +22,7 @@ import {
 	updateShipVisuals,
 } from "./ship-mesh";
 import type { ActivityKind } from "./station-activity";
+import { plate as worn } from "./ship-surface";
 import { utilityShuttle } from "./utility-shuttle";
 
 const smooth = MathUtils.smoothstep;
@@ -42,13 +44,15 @@ function batch(parent: Group, material: Material, parts: [Triple, Triple][]) {
 	);
 }
 function paint(color: number) {
-	return new MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.64 });
+	return worn(
+		new MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.64 }),
+	);
 }
 function lamp(color: number) {
 	return new MeshBasicMaterial({ color: new Color(color).multiplyScalar(5) });
 }
 
-function rack(parent: Group) {
+function rack(parent: Group, hull: Group) {
 	const cargo = new Group();
 	cargo.name = "Container rack";
 	parent.add(cargo);
@@ -87,7 +91,8 @@ function rack(parent: Group) {
 	return (time: number) => {
 		const t = time % 102;
 		const f = smooth(t, 0, 2.75) - smooth(t, 96, 102);
-		cargo.position.x = -56.38 - 10 * (1 - f);
+		const noseM = hull.userData.authored ? 28.26 : 28.7;
+		cargo.position.x = noseM - 112.76 + 28.08 - 10 * (1 - f);
 		lock.color
 			.setHex(0x37ffc4)
 			.multiplyScalar(6 * smooth(t, 2.7, 3.6) * (1 - smooth(t, 95, 96)));
@@ -135,29 +140,65 @@ function service(parent: Group) {
 	batch(parent, steel, beams);
 	batch(parent, yellow, stripes);
 	const shop = new Group();
+	shop.name = "Plating";
 	parent.add(shop);
-	shop.position.set(37, 0, 106);
+	shop.position.set(37, 0, 109);
+	for (const side of [-1, 1])
+		block(parent, steel, [40, 2, 2], [37 + side * 19, 0, 106]);
 	block(shop, steel, [37, 12, 2], [0, 0, -1]);
 	const cyan = lamp(0x29eaff);
 	function drone(name: string, span: number) {
 		const g = new Group();
 		g.name = name;
 		shop.add(g);
-		block(g, white, [span * 0.55, span * 0.46, span * 0.23], [0, 0, 0]);
-		for (const s of [-1, 1]) {
-			block(
-				g,
-				yellow,
-				[span * 0.23, span * 0.6, span * 0.29],
-				[s * span * 0.385, 0, 0],
-			);
-			block(
-				g,
-				cyan,
-				[span * 0.16, 0.12, 0.12],
-				[s * span * 0.385, -span * 0.29, span * 0.13],
-			);
-		}
+		const unit = new Group();
+		g.add(unit);
+		unit.scale.setScalar(span);
+		const dark = paint(0x182634);
+		block(unit, steel, [0.56, 0.42, 0.22], [0, 0, 0]);
+		block(unit, white, [0.59, 0.41, 0.11], [0, 0, 0.12]);
+		block(
+			unit,
+			name === "Mite 03" ? paint(0x207575) : yellow,
+			[0.17, 0.415, 0.115],
+			[0, 0, 0.12],
+		);
+		block(unit, dark, [0.32, 0.09, 0.075], [0, -0.215, 0.045]);
+		block(unit, cyan, [0.08, 0.026, 0.04], [0, -0.26, 0.045]);
+		const pods: BufferGeometry[] = [],
+			lights: BufferGeometry[] = [],
+			sleeves: BufferGeometry[] = [];
+		const braces: [Triple, Triple][] = [];
+		for (const side of [-1, 1])
+			for (const end of [-1, 1]) {
+				const x = 0.39 * side,
+					y = 0.22 * end;
+				braces.push([
+					[0.2, 0.09, 0.08],
+					[side * 0.29, end * 0.17, 0],
+				]);
+				pods.push(
+					new CylinderGeometry(0.1, 0.11, 0.24, 12)
+						.rotateX(Math.PI / 2)
+						.translate(x, y, 0),
+				);
+				sleeves.push(
+					new CylinderGeometry(0.11, 0.11, 0.07, 12)
+						.rotateX(Math.PI / 2)
+						.translate(x, y, 0.061),
+				);
+				lights.push(
+					new CylinderGeometry(0.052, 0.052, 0.012, 12)
+						.rotateX(Math.PI / 2)
+						.translate(x, y, 0.122),
+				);
+			}
+		batch(unit, steel, braces);
+		unit.add(
+			new Mesh(mergeGeometries(pods), dark),
+			new Mesh(mergeGeometries(sleeves), white),
+			new Mesh(mergeGeometries(lights), cyan),
+		);
 		return g;
 	}
 	const mite = drone("Mite 03", 3.36);
@@ -284,7 +325,7 @@ export function activityModel(kind: ActivityKind) {
 	root.add(fittings);
 	let effect: ((time: number, distance: number) => void) | undefined;
 	if (kind === "yard") effect = service(fittings);
-	if (kind === "tow") effect = rack(fittings);
+	if (kind === "tow") effect = rack(fittings, hull);
 	return {
 		root,
 		animate(time: number, distance: number, quality: ShipQuality) {

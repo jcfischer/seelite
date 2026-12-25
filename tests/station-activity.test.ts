@@ -152,3 +152,41 @@ test("jumping between roles reuses a bounded set of models and preserves scale",
 		if (pass) expect(roots.size).toBe(before);
 	}
 });
+
+test("model lengths include the visible collars and rack, with a stationary coupling window", () => {
+	const work = new StationActivity();
+	const station = new Group();
+	for (const [type, name, length] of [
+		["trade", "Orbital 07", 0.02953],
+		["refinery", "tow", 0.11276],
+	] as const) {
+		work.update(station, { ...approach, type, seed: 0, time: 6 });
+		const craft = station.getObjectByName(name)!;
+		const start = craft.position.clone();
+		craft.removeFromParent();
+		craft.position.setScalar(0);
+		craft.quaternion.identity();
+		expect(
+			new Box3().setFromObject(craft, true).getSize(new Vector3()).x,
+		).toBeCloseTo(length, 6);
+		if (type === "refinery") {
+			const next = projectActivity({
+				...approach,
+				type,
+				seed: 0,
+				time: 1,
+			}).find((a) => a.kind === "tow")!;
+			expect(start.distanceTo(next.pos)).toBeLessThan(1e-6);
+		}
+	}
+});
+test("surface traffic follows the actual parent, including a negative across direction", () => {
+	const moves = projectActivity({
+		...approach,
+		type: "trade",
+		seed: 0,
+		time: 370,
+		parent: { x: -1, y: 0, z: 0 },
+	});
+	expect(moves.some((m) => m.pos.x < -1)).toBe(true);
+});

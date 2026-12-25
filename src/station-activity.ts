@@ -1,4 +1,5 @@
-import { Group, Vector3 } from "three";
+import { Group, MathUtils, Vector3 } from "three";
+import type { ShipQuality } from "./ship-detail";
 import type { StationType } from "./station";
 import { activityModel } from "./station-crews";
 import type { Vec3 } from "./vec3";
@@ -14,7 +15,7 @@ interface Approach {
 	shortage?: boolean;
 	threat?: boolean;
 	scale?: number;
-	quality?: Parameters<ReturnType<typeof activityModel>["animate"]>[2];
+	quality?: ShipQuality;
 }
 
 export const ACTIVITY_RANGE_KM = 16;
@@ -104,21 +105,24 @@ export function projectActivity(a: Approach): Movement[] {
 			const axis = vec(1, 0, 0);
 			if (surface && a.parent) axis.copy(a.parent).normalize();
 			else place("carrier", vec(edge + 0.68, 0, 0.12), vec(0, 1, 0));
+			const outward = vec(axis.x, axis.y, 0);
+			if (outward.lengthSq() < 1e-8) outward.set(1, 0, 0);
+			outward.normalize();
+			const lateral = vec(-outward.y, outward.x, 0);
 			const count = a.shortage ? 2 : 6;
 			for (let i = 0; i < count; i++) {
 				const side = i % 2 === 0 ? 1 : -1;
 				const t = turn * (clock / (57 + 3 * i) + i * 0.367);
-				const home = vec(
-					edge + 0.056,
-					side * (0.045 + 0.047 * Math.floor(i / 2)),
-					0.12,
-				);
 				const span = surface ? 1.9 : 0.36;
 				const track = axis.clone();
-				if (surface) track.x = Math.abs(track.x);
-				const pos = home.addScaledVector(track, span * (1 - Math.cos(t)) * 0.5);
-				const bend = vec(0, 0, 0.035).cross(track);
-				if (bend.lengthSq() < 0.0001) bend.set(0.035, 0, 0);
+				const pos = outward.clone().multiplyScalar(edge + 0.056);
+				pos.z = 0.12;
+				pos.addScaledVector(
+					lateral,
+					side * (0.053 + 0.056 * Math.floor(i / 2)),
+				);
+				pos.addScaledVector(track, span * (1 - Math.cos(t)) * 0.5);
+				const bend = lateral.clone().multiplyScalar(0.007);
 				pos.addScaledVector(bend, Math.sin(t));
 				place(
 					i % 3 === 0 ? "utility" : "orbital",
@@ -152,7 +156,7 @@ export function projectActivity(a: Approach): Movement[] {
 				),
 				vec(0, -1, -0.6),
 			);
-		const t = (turn * clock) / 102;
+		const t = turn * MathUtils.smoothstep(clock % 102, 6, 95);
 		place(
 			"tow",
 			vec(edge + 0.2, 0.34 * Math.sin(t), 0.16 + 0.17 * Math.cos(t)),
@@ -164,7 +168,6 @@ export function projectActivity(a: Approach): Movement[] {
 	return available();
 }
 
-const forward = vec(1, 0, 0);
 export class StationActivity {
 	private readonly frame = new Group();
 	private readonly pool = new Map<string, ReturnType<typeof activityModel>>();
@@ -199,7 +202,13 @@ export class StationActivity {
 			const { root, animate } = model;
 			root.visible = true;
 			root.position.copy(m.pos);
-			root.quaternion.setFromUnitVectors(forward, m.direction);
+			const { x, y, z } = m.direction;
+			root.rotation.set(
+				0,
+				-Math.atan2(z, Math.hypot(x, y)),
+				Math.atan2(y, x),
+				"ZYX",
+			);
 			const eye = a.traffic[0]?.pos;
 			const distance = eye
 				? Math.hypot(m.pos.x - eye.x, m.pos.y - eye.y, m.pos.z - eye.z)
