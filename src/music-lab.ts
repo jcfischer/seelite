@@ -14,6 +14,7 @@ import { numbersPhrase } from "./comms";
 import { numbersSpace, renderNumbersAhead, sayNumbers } from "./comms-voice";
 import { Music } from "./music";
 import {
+	BED_SHARES,
 	DEFAULT_MUSIC_ARMS,
 	drawnBed,
 	FALL_HOLD_S,
@@ -31,6 +32,7 @@ import {
 	schoolForm,
 	schoolTune,
 } from "./music-generate-school";
+import { PIANO_STYLE_NAMES, pianoStyle } from "./music-generate-piano";
 import { TECHNO_STYLE_NAMES, technoStyle } from "./music-generate-techno";
 import type { StationType } from "./station";
 
@@ -57,7 +59,7 @@ export function mountMusicLab() {
     <select id="role"><option>trade</option><option>refinery</option><option>shipyard</option><option>outpost</option></select></label>
   <label><input type="radio" name="scene" value="witchspace"> Witchspace (music yields)</label>
   <label style="margin-left:12px"><input id="cruise" type="checkbox"> Cruise</label>
-  <label style="margin-left:12px">Bed <select id="bed"><option value="berlin">Berlin (third)</option><option value="system" selected>Each system: Berlin sequences 60 %, techno 40 % (the default)</option><option value="school">Berlin sequences (fourth)</option>${CALM_FORM_NAMES.map((f) => `<option value="school-${f}">Berlin sequences, ${f} form on every system</option>`).join("")}<option value="techno">Techno (spike)</option>${TECHNO_STYLE_NAMES.map((s) => `<option value="techno-${s}">Techno, ${s} on every system</option>`).join("")}<option value="second">second</option><option value="legacy">first (legacy)</option></select></label>
+  <label style="margin-left:12px">Bed <select id="bed"><option value="berlin">Berlin (third)</option><option value="system" selected>Each system: Berlin sequences ${100 * BED_SHARES.school} %, piano ${100 * BED_SHARES.piano} %, techno ${100 * BED_SHARES.techno} % (the default)</option><option value="school">Berlin sequences (fourth)</option>${CALM_FORM_NAMES.map((f) => `<option value="school-${f}">Berlin sequences, ${f} form on every system</option>`).join("")}<option value="techno">Techno (spike)</option>${TECHNO_STYLE_NAMES.map((s) => `<option value="techno-${s}">Techno, ${s} on every system</option>`).join("")}<option value="piano">Piano</option>${PIANO_STYLE_NAMES.map((s) => `<option value="piano-${s}">Piano, ${s} on every system</option>`).join("")}<option value="second">second</option><option value="legacy">first (legacy)</option></select></label>
 </fieldset>
 <fieldset style="border:1px solid #2a323c;margin:0 0 12px"><legend>Danger level</legend>
   ${FLIGHT_LEVELS.map((l, i) => `<label><input type="radio" name="level" value="${l}"${i === 0 ? " checked" : ""}> ${l}</label>`).join(" ")}
@@ -88,6 +90,9 @@ export function mountMusicLab() {
 		if (bed === "techno") return `, techno style ${technoStyle(seed, variant)}`;
 		if (bed.startsWith("techno-"))
 			return `, techno style ${bed.slice("techno-".length)}`;
+		if (bed === "piano") return `, piano style ${pianoStyle(seed, variant)}`;
+		if (bed.startsWith("piano-"))
+			return `, piano style ${bed.slice("piano-".length)}`;
 		return "";
 	};
 	const showTheme = () => {
@@ -147,6 +152,7 @@ export function mountMusicLab() {
 			`level    ${state.level}${state.fallS > 0 ? `  falling in ${(FALL_HOLD_S - state.fallS).toFixed(1)} s` : ""}`,
 			`cruise   ${state.cruise}`,
 			`synth    ${music.ready ? "ready" : "loading"}`,
+			`samples  ${music.heldSamples} held, ${(music.heldSampleBytes / 1e6).toFixed(0)} MB`,
 		].join("\n");
 		$("errors").textContent = music.errors.join("\n");
 	}
