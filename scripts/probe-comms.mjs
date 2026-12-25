@@ -1000,7 +1000,7 @@ try {
 			said: voice.said,
 			tones,
 			store,
-			want: hailText(actor.callsign),
+			want: hailText(g.hailTarget(first).speaker.party.name),
 			ceaseFire: COMMS_LINES.ceaseFire.text,
 			block: g.comms.screen(),
 		};

@@ -3455,7 +3455,7 @@ class Game {
 	 * hail a small loss, and a saved one would be a §7 state domain for a line
 	 * of console text.
 	 */
-	private readonly hails: { line: RaiderLogLine; callsign: string }[] = [];
+	private readonly hails: { line: RaiderLogLine; name: string }[] = [];
 	/**
 	 * The charges for sustained fire this session has been told about, newest last,
 	 * capped the same way (#457).
@@ -7726,6 +7726,7 @@ class Game {
 			dock: this.dock,
 			inContact: this.trafficContacts,
 			homes: this.trafficActors,
+			nameOf: (actor) => this.drawnName(actor),
 		});
 		if (!heard) return;
 		this.adoptWorld(heard.world);
@@ -8337,7 +8338,7 @@ class Game {
 	 * where it was made.** It said the rail named the transmitter and `lastExit`
 	 * said what it cost, "the same form the divert and the kill already use".
 	 * The rail's value is the **first hit's** hail, written ~4.9 s earlier by
-	 * `hailTrafficCarrier`, and `hailRailValue` returns a bare callsign rather
+	 * `hailTrafficCarrier`, and `hailRailValue` returns a bare name rather
 	 * than a verdict; `lastExit` goes only to `#hud`, which the page clips to
 	 * `1 px x 1 px`. So the form the divert and the kill "already use" reached no
 	 * pilot either. `lastExit` keeps its line here as probe evidence that a
@@ -8364,7 +8365,7 @@ class Game {
 		);
 		this.adoptWorld(charge.world);
 		const { heat } = charge;
-		const event = { callsign: actor.callsign };
+		const event = { name: this.drawnName(actor) };
 		this.leg.lastExit = chargeExit(event, heat > 0);
 		// **And the pilot is told, which is the whole of #457.** Only a charge
 		// that cost something: a lawful five seconds (F7) leaves no mark on the
@@ -8420,13 +8421,14 @@ class Game {
 		if (guarded.has(actor.key)) return;
 		guarded.add(actor.key);
 		this.hailed.set(record.galaxy, guarded);
+		const name = this.drawnName(actor);
 		this.hails.push({
 			line: {
 				at: this.world.gameTime,
 				key: actor.key,
-				text: hailText(actor.callsign),
+				text: hailText(name),
 			},
-			callsign: actor.callsign,
+			name,
 		});
 		// Bounded by the log's own length: a long session with a trigger held
 		// cannot grow this past a screenful of hails.
@@ -8468,7 +8470,7 @@ class Game {
 	private hailRailValue(): string {
 		for (let i = this.hails.length - 1; i >= 0; i--) {
 			const hail = this.hails[i];
-			if (this.trafficEngagements.has(hail.line.key)) return hail.callsign;
+			if (this.trafficEngagements.has(hail.line.key)) return hail.name;
 		}
 		return "NONE";
 	}
@@ -8688,7 +8690,7 @@ class Game {
 			}),
 			// The hails this session has heard. Session state, so this is the
 			// store and not a derivation of it.
-			hails: this.hails.map((h) => ({ ...h.line, callsign: h.callsign })),
+			hails: this.hails.map((h) => ({ ...h.line, name: h.name })),
 			legal: {
 				...this.legalStatus(),
 				// The stored pair is at its stamp; `heatNow` is decayed to the clock,

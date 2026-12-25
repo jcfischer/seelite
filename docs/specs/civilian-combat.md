@@ -396,14 +396,14 @@ The left console's readout shows STANDING as Clean, Wanted or Fugitive,
 stepping back as heat decays, on both left tabs. The rail keeps its labels, and **one of them carries a value for the first
 time** (#396): the Signals rail's `HAILS` row has been authored in
 `live-cockpit.ts` since the console was built and has never had anything beside
-it. It now holds the callsign transmitting, or `NONE` — and `NONE` rather than
+it. It now holds the drawn name of the ship transmitting, or `NONE` — and `NONE` rather than
 blank, because a label that shows nothing when nothing has happened is a label a
 pilot cannot tell apart from a console that was never wired, which is what this
 one was for three hundred lines of its life.
 
 **And it goes back to `NONE` when the fight ends.** A carrier is transmitting
 *while it is being shot at*, which is what `trafficEngagements` already knows, so
-the callsign leaves the rail on the frame the pilot breaks off, kills it, or
+the name leaves the rail on the frame the pilot breaks off, kills it, or
 jumps away — and the line stays on the log underneath, which is the history and
 does that job better. A first draft read the newest entry in the session's store
 and so kept the speaker on the glass for the rest of the session, which is a log
@@ -452,9 +452,10 @@ for a line of console text. `raider-log.ts` derives every other line in the log
 from world state and keeps no store, and its header carries this line as the
 exception and says why it is merged there anyway.
 
-**The hail stays a transmission** (node #1573, `communications.md` T35, not yet built).
-It is not a call: it opens no conversation and waits for no answer. Its words, its
-alert and the rail value stay as this section gives them. Its line is
+**The hail stays a transmission** (node #1573, `communications.md` T35).
+It is not a call: it opens no conversation and waits for no answer. Its words and its
+alert stay as this section gives them. The hail, the rail, the charge and a relayed
+report all use the ship's drawn name (T18). Its line is
 on the Comms page's Events view (#1576). A pilot who then hails the
 carrier during the same incident gets a refusal in its own words.
 

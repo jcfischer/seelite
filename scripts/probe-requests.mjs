@@ -1411,7 +1411,7 @@ try {
 			);
 			g.step(g.units.MAX_DT);
 			g.updateCockpit();
-			return firstContact?.callsign ?? null;
+			return firstContact ? g.trafficContacts.get(firstContact.key).name : null;
 		}
 		return null;
 	});
