@@ -356,6 +356,9 @@ test("an older future binding still replays a bounded query at a late game clock
 	]);
 	const row = w.galaxies[0].missingShipments[0];
 	expect(row.phase).toBe("scheduled");
+	const wrongSearch = structuredClone(row);
+	wrongSearch.binding.searchStartAtS = row.boundAtS - 1;
+	expect(() => parseMissingShipment(wrongSearch, 47, 0, w.gameTime)).toThrow();
 	delete row.binding.searchStartAtS;
 	expect(parseWorld(serializeWorld(w))).toEqual(w);
 });
@@ -409,6 +412,10 @@ test("the search window cannot move an earlier loss forward into itself", () => 
 });
 
 test("arrival and recovery boundaries are inclusive and unarrived shipments stay future", () => {
+	const armed = armMissingShipment(due(), query(), overdue);
+	const beforeDue = structuredClone(armed.galaxies[0].missingShipments[0]);
+	beforeDue.boundAtS = overdue.lossAtS + 1;
+	expect(() => parseMissingShipment(beforeDue, 47, 0, now)).toThrow();
 	expect(selectMissingShipment(query(0, overdue.arrivalAtS))!.lossAtS).toBe(
 		overdue.lossAtS,
 	);
