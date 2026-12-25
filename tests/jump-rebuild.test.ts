@@ -134,9 +134,14 @@ describe("the charge warms the destination's traffic (#1663)", () => {
 
 describe("the cut frame draws nothing it first meets there (#1663)", () => {
 	test("a charge compiles the witchspace programs before the wind-up starts", () => {
+		const charge = methodBody("chargeJump");
 		inOrder(
-			methodBody("chargeJump"),
+			charge,
 			"this.jumpCharge = beginCharge(to.index)",
+			"void this.prewarmWitchspace()",
+		);
+		inOrder(
+			charge,
 			"void this.prewarmWitchspace()",
 			"this.setWitchspace(beginWitchspace())",
 		);
