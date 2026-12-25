@@ -8,7 +8,7 @@ const gold = 0xdc922d;
 const ivory = 0xddd8c9;
 const seal = 0x182533;
 
-export function utilityShuttle() {
+export function utilityShuttle(passenger = false) {
 	const hull: THREE.BufferGeometry[] = [];
 	const lamps: THREE.BufferGeometry[] = [];
 	const beacon: THREE.BufferGeometry[] = [];
@@ -45,7 +45,7 @@ export function utilityShuttle() {
 		const x = 2.42 - 4.19 * k;
 		drum(x, 4.08, 3.58, steel);
 		for (let i = 0; i < 12; i++) {
-			const paint = k === 1 ? ivory : gold;
+			const paint = k === 1 || passenger ? ivory : gold;
 			part(
 				new THREE.BoxGeometry(3.83, 1.81, 0.33)
 					.translate(x, 0, 3.53)
@@ -53,6 +53,24 @@ export function utilityShuttle() {
 				k === 0 && i === 3 ? 0x934f37 : paint,
 			);
 		}
+		if (passenger)
+			for (let i = 0; i < 12; i++)
+				for (const dx of [-1, 0, 1]) {
+					const angle = (i * Math.PI) / 6;
+					part(
+						new THREE.BoxGeometry(0.94, 1, 0.19)
+							.translate(x + dx, 0, 3.74)
+							.rotateX(angle),
+						seal,
+					);
+					part(
+						new THREE.BoxGeometry(0.69, 0.59, 0.2)
+							.translate(x + dx, 0, 3.79)
+							.rotateX(angle),
+						i % 4 === k ? 0x604330 : 0xffbf60,
+						lamps,
+					);
+				}
 		for (const side of [-1, 1]) drum(x + side * 1.88, 0.17, 3.89, steel);
 		const angle = (k * 2 * Math.PI) / 3;
 		part(
@@ -114,7 +132,8 @@ export function utilityShuttle() {
 		);
 	}
 	const root = new THREE.Group();
-	root.name = "Utility 04";
+	root.name = passenger ? "Orbital 07" : "Utility 04";
+	if (passenger) root.scale.x = 29.53 / 27.48;
 	const metal = plate(
 		new THREE.MeshStandardMaterial({
 			vertexColors: true,

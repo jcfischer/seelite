@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { Box3, Group, type Mesh, Vector3 } from "three";
 import { OUTPOST_FORM, STATION_GEOMETRY } from "../src/station";
+import { projectActivity, StationActivity } from "../src/station-activity";
 import { buildStationForm } from "../src/station-mesh";
-import { StationActivity } from "../src/station-activity";
 
 const approach = {
 	type: "outpost" as const,
@@ -71,4 +71,84 @@ test("the rendered delivery keeps its size and clears the entire rotating envelo
 	expect(next.getObjectByName(ship.name)).toBe(ship);
 	expect(ship.visible).toBe(true);
 	built.dispose();
+});
+
+test("local conditions change the same port without allocating traffic", () => {
+	const port = {
+		...approach,
+		type: "trade" as const,
+		parent: { x: 0, y: 0, z: -1 },
+		time: 0,
+		seed: 0,
+	};
+	const fleet = (change: Partial<Parameters<typeof projectActivity>[0]>) =>
+		projectActivity({ ...port, ...change }).map((p) => p.kind);
+	expect(fleet({})).toContain("carrier");
+	expect(fleet({ shortage: true }).length).toBeLessThan(fleet({}).length);
+	expect(fleet({ threat: true })).toEqual([
+		"freighter",
+		"interceptor",
+		"interceptor",
+	]);
+	expect(fleet({ time: 360 })).not.toContain("carrier");
+	expect(fleet({ time: 360, parent: undefined })).toContain("carrier");
+	expect(fleet({ type: "shipyard" })).toContain("yard");
+	expect(fleet({ type: "refinery" })).toContain("tow");
+	expect(fleet({ silhouetteKm: NaN })).toEqual([]);
+	expect(port.traffic).toEqual([]);
+});
+test("every station keeps work envelopes clear of each other, the hub and contacts", () => {
+	for (const type of ["trade", "shipyard", "refinery", "outpost"] as const) {
+		for (let time = 0; time < 620; time += 1.37) {
+			const input = { ...approach, type, time, parent: { x: 1, y: 0, z: -1 } };
+			const fleet = projectActivity(input);
+			for (const [i, a] of fleet.entries()) {
+				if (Math.hypot(a.pos.x, a.pos.y) - a.reachKm < input.silhouetteKm)
+					throw Error(a.kind);
+				for (const b of fleet.slice(i + 1))
+					if (a.pos.distanceTo(b.pos) < a.reachKm + b.reachKm)
+						throw Error(a.kind + b.kind);
+			}
+			const contact = fleet[0]!;
+			const blocked = projectActivity({ ...input, traffic: [contact] });
+			expect(
+				blocked.every(
+					(b) => b.pos.distanceTo(contact.pos) > b.reachKm + contact.reachKm,
+				),
+			).toBe(true);
+		}
+	}
+});
+
+test("jumping between roles reuses a bounded set of models and preserves scale", () => {
+	const work = new StationActivity();
+	const roots = new Set();
+	for (let pass = 0; pass < 3; pass++) {
+		const before = roots.size;
+		for (const type of ["trade", "shipyard", "refinery", "outpost"] as const) {
+			const station = new Group();
+			station.scale.setScalar(0.0005);
+			for (const time of [0, 5, 9, 350]) {
+				work.update(station, {
+					...approach,
+					seed: 0,
+					type,
+					time,
+					scale: 0.001,
+				});
+				const group = station.getObjectByName("Station activity")!;
+				expect(group.getWorldScale(new Vector3()).x).toBeCloseTo(0.001, 7);
+				for (const child of group.children) roots.add(child);
+				if (type === "shipyard") {
+					expect(group.getObjectByName("Builder 12")).toBeDefined();
+					expect(group.getObjectByName("Mite 03")).toBeDefined();
+				}
+				if (type === "refinery")
+					expect(group.getObjectByName("Container rack")).toBeDefined();
+			}
+			work.detach();
+			expect(station.children).toHaveLength(0);
+		}
+		if (pass) expect(roots.size).toBe(before);
+	}
 });

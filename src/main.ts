@@ -7466,7 +7466,7 @@ class Game {
 				built.dispose();
 				continue;
 			}
-			if (previous.type === "outpost") this.stationActivity.detach();
+			this.stationActivity.detachFrom(previous.root);
 			previous.root.removeFromParent();
 			previous.dispose();
 			this.stationVisuals.set(body.id, built);
@@ -18152,6 +18152,7 @@ class Game {
 		 */
 		let widestId: string | undefined;
 		let widestPx = 0;
+		let activityDistance = ACTIVITY_RANGE_KM;
 		const halfResSurfaces: BodyVisual["surfaceMesh"][] = [];
 
 		for (const body of this.world.system.bodies) {
@@ -18368,48 +18369,64 @@ class Game {
 				STATION_BASIS.makeBasis(STATION_ACROSS, STATION_UP, STATION_AXIS);
 				mesh.quaternion.setFromRotationMatrix(STATION_BASIS);
 				spinner.rotation.z = pose.phaseRad;
-				if (station.type === "outpost") {
-					if (distanceKm >= ACTIVITY_RANGE_KM) this.stationActivity.detach();
-					else {
-						const local = (position: Vec3, reachKm: number) => {
-							const delta = sub(position, body.pos);
-							return {
-								pos: {
-									x: dot(delta, zero.across),
-									y: dot(delta, zero.up),
-									z: dot(delta, pose.axis),
-								},
-								reachKm,
-							};
+				if (distanceKm < activityDistance) {
+					activityDistance = distanceKm;
+					const local = (position: Vec3, reachKm: number) => {
+						const delta = sub(position, body.pos);
+						return {
+							pos: {
+								x: dot(delta, zero.across),
+								y: dot(delta, zero.up),
+								z: dot(delta, pose.axis),
+							},
+							reachKm,
 						};
-						const traffic = [
-							local(this.world.ship.pos, HULL_REACH_KM[this.flownHull]),
-						];
-						for (const contact of this.trafficContacts.values())
-							traffic.push(
-								local(
-									contact.pos,
-									contact.shipType
-										? HULL_REACH_KM[contact.shipType]
-										: contact.radiusKm,
-								),
-							);
-						if (this.raiderListed)
-							traffic.push(
-								local(this.raiderContact.pos, HULL_REACH_KM[RAIDER_HULL_ID]),
-							);
-						this.stationActivity.update(station.root, {
-							type: station.type,
-							seed: stationOf(this.world.system, body.id).assemblySeed,
-							time: this.world.gameTime,
-							distanceKm,
-							silhouetteKm: station.silhouetteKm,
-							traffic,
-						});
-					}
+					};
+					const traffic = [
+						local(this.world.ship.pos, HULL_REACH_KM[this.flownHull]),
+					];
+					for (const contact of this.trafficContacts.values())
+						traffic.push(
+							local(
+								contact.pos,
+								contact.shipType
+									? HULL_REACH_KM[contact.shipType]
+									: contact.radiusKm,
+							),
+						);
+					if (this.raiderListed)
+						traffic.push(
+							local(this.raiderContact.pos, HULL_REACH_KM[RAIDER_HULL_ID]),
+						);
+					const port = stationOf(this.world.system, body.id);
+					const parent = this.world.system.bodies.find(
+						(b) => b.id === port.parentId,
+					);
+					const deficits =
+						this.commerceWorld.galaxies[this.world.system.record.galaxy]
+							.deficits;
+					const key = this.stationKey(port);
+					const shortage = Object.keys(deficits[key]?.goods ?? {}).some(
+						(good) =>
+							readDeficit(deficits, key, good, this.world.gameTime / 60) >= 1,
+					);
+					this.stationActivity.update(station.root, {
+						scale: k,
+						quality: this.settings.value.quality,
+						parent: parent ? local(parent.pos, 0).pos : undefined,
+						threat: this.raiderListed || this.trafficEngagements.size > 0,
+						shortage,
+						type: station.type,
+						seed: port.assemblySeed,
+						time: this.world.gameTime,
+						distanceKm,
+						silhouetteKm: station.silhouetteKm,
+						traffic,
+					});
 				}
 			}
 		}
+		if (activityDistance === ACTIVITY_RANGE_KM) this.stationActivity.detach();
 		// After camera-relative placement and spin. Bounds follow the actual station
 		// parent, including near/far scale, and the current drawing-buffer height.
 		for (const [id, handle] of this.interiorPresentations) {
