@@ -169,9 +169,8 @@ function checkFlownBinding(
 	const start = b.searchStartAtS === undefined ? boundAtS : b.searchStartAtS;
 	if (!between(start, Math.max(0, boundAtS - DERELICT_SALVAGER_S), boundAtS))
 		return fail("invalid search start");
-	if (b.lossAtS > boundAtS) {
-		if (start !== boundAtS) return fail();
-	} else if (b.arrivalAtS > boundAtS) return fail();
+	const future = start === boundAtS;
+	if (!future && b.arrivalAtS > boundAtS) return fail();
 	const galaxy = generateGalaxy(seed, galaxyIndex);
 	const record = galaxy.systems.find((s) => s.index === b.system);
 	if (!record) return fail();
@@ -222,7 +221,7 @@ function checkFlownBinding(
 		tonnes !== b.tonnes
 	)
 		return fail();
-	const loss = lossPoint(record, actor, leg, start, b.lossAtS > boundAtS);
+	const loss = lossPoint(record, actor, leg, start, future);
 	if (!loss || loss.lossAtS !== b.lossAtS) return fail();
 	return loss;
 }

@@ -58,6 +58,17 @@ const query = (searchStartAtS = 0, bindingAtS = now) => ({
 	bindingAtS,
 });
 
+function corruptHistory(change: (env: Record<string, unknown>) => void) {
+	const raw = serializeWorld(due()) as {
+		galaxies: Record<string, unknown>[];
+		integrity: number;
+	};
+	change(raw.galaxies[0] as Record<string, unknown>);
+	const body: Record<string, unknown> = { ...raw };
+	delete body.integrity;
+	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
+}
+
 test("arrival selects an overdue voyage, settles the real loss and shortage, and replays its save", () => {
 	const w = due();
 	const search = shipmentSearch(w, record, actors)!;
@@ -73,43 +84,6 @@ test("arrival selects an overdue voyage, settles the real loss and shortage, and
 	expect(row.marketAppliedAtS).toBe(selected.arrivalAtS);
 	const loaded = parseWorld(JSON.parse(JSON.stringify(serializeWorld(armed))));
 	expect(advanceTo(loaded, now)).toEqual(armed);
-});
-test("first incident and a pilot present since before the loss stay future", () => {
-	const w = advanceTo(newWorld(47), now);
-	expect(shipmentSearch(w, record, actors)!.bindingAtS).toBeUndefined();
-	expect(
-		selectMissingShipment(shipmentSearch(w, record, actors)!)!.lossAtS,
-	).toBeGreaterThan(now);
-	const d = due();
-	d.galaxies[0].visited.push(record.index);
-	expect(
-		selectMissingShipment(shipmentSearch(d, record, actors)!)!.lossAtS,
-	).toBeGreaterThan(now);
-});
-
-test("selector takes the latest eligible loss and respects departure and live sightings", () => {
-	const w = due();
-	const search = shipmentSearch(w, record, actors)!;
-	const each = search.roster
-		.map((r) => selectMissingShipment({ ...search, roster: [r] }))
-		.filter((r) => r && r.lossAtS < now);
-	const selected = overdue;
-	expect(selected.lossAtS).toBe(Math.max(...each.map((r) => r!.lossAtS)));
-	const only = actors.find((a) => a.key === selected.key)!;
-	for (const blocked of [selected.lossAtS, now]) {
-		const seen = selectMissingShipment({
-			...search,
-			roster: [
-				{ actor: only, instance: selected.instance, notBeforeAtS: blocked },
-			],
-		})!;
-		expect(seen.lossAtS).toBeGreaterThan(now);
-	}
-	w.galaxies[0].shipmentDepartures = { [record.index]: selected.lossAtS };
-	const afterDeparture = selectMissingShipment(
-		shipmentSearch(w, record, [only])!,
-	)!;
-	expect(afterDeparture.lossAtS).toBeGreaterThan(selected.lossAtS);
 });
 
 test("strict replay refuses a search outside the eight-hour binding window", () => {
@@ -129,20 +103,84 @@ test("strict replay refuses a search outside the eight-hour binding window", () 
 	}
 });
 
-test("overdue settlement stays single across fine and coarse clocks and revisit", () => {
+test("departure history checks canonical system keys and finite clock bounds", () => {
+	for (const history of [
+		null,
+		[],
+		1,
+		false,
+		"x",
+		{ "-1": 0 },
+		{ "256": 0 },
+		{ "00": 0 },
+		{ "01": 0 },
+		{ "1x": 0 },
+		{ x1: 0 },
+		{ "1.5": 0 },
+		{ "": 0 },
+		{ "2": -1 },
+		{ "2": now + 1 },
+		{ "2": NaN },
+		{ "2": Infinity },
+		{ "2": "0" },
+		{ "2": null },
+	]) {
+		const raw = corruptHistory((env) => {
+			env.shipmentDepartures = history;
+		});
+		expect(() => parseWorld(raw)).toThrow("shipment departure");
+	}
+	for (const since of [null, [], {}, "0", false, NaN, Infinity, -1, now + 1]) {
+		const raw = corruptHistory((env) => {
+			env.shipmentHistorySinceS = since;
+		});
+		expect(() => parseWorld(raw)).toThrow("shipment history");
+	}
 	const w = due();
-	const search = shipmentSearch(w, record, actors)!;
-	const armed = armMissingShipment(w, search, overdue);
-	const end = now + 1000;
-	let fine = armed;
-	for (let at = now + 1; at < end; at += 10) fine = advanceTo(fine, at);
-	expect(advanceTo(fine, end)).toEqual(advanceTo(armed, end));
-	expect(reserveMissingShipment(armed, record, actors)).toBe(armed);
-	const env = armed.galaxies[0];
-	const row = env.missingShipments[0];
-	expect(env.episodes[row.binding.key].initiating.occurredAt).toBe(
-		row.binding.lossAtS,
+	w.galaxies[0].shipmentDepartures = { 0: 0, 255: now };
+	w.galaxies[0].shipmentHistorySinceS = 0;
+	expect(parseWorld(serializeWorld(w))).toEqual(w);
+	const untouched = serializeWorld(newWorld(47)) as {
+		galaxies: Record<string, unknown>[];
+	};
+	for (const env of untouched.galaxies) {
+		expect(Object.hasOwn(env, "shipmentDepartures")).toBe(false);
+		expect(Object.hasOwn(env, "shipmentHistorySinceS")).toBe(false);
+	}
+});
+
+test("departure retention keeps its exact look-back boundary and leaves other galaxies unchanged", () => {
+	const start = recordShipmentDeparture(visit(newWorld(47), 0, 2), 0, 2);
+	const edge = recordShipmentDeparture(
+		visit(advanceTo(start, DERELICT_SALVAGER_S), 0, 3),
+		0,
+		3,
 	);
+	expect(edge.galaxies[0].shipmentDepartures).toEqual({
+		2: 0,
+		3: DERELICT_SALVAGER_S,
+	});
+	expect(edge.galaxies.slice(1)).toEqual(start.galaxies.slice(1));
+	const after = recordShipmentDeparture(
+		advanceTo(edge, DERELICT_SALVAGER_S + 1),
+		0,
+		4,
+	);
+	expect(after.galaxies[0].shipmentDepartures).toEqual({
+		3: DERELICT_SALVAGER_S,
+		4: DERELICT_SALVAGER_S + 1,
+	});
+});
+
+test("multiple system departure times serialize in numeric order", () => {
+	let w = due();
+	for (const system of [168, 3, 24]) w = recordShipmentDeparture(w, 0, system);
+	const parsed = parseWorld(serializeWorld(w));
+	expect(parsed.galaxies[0].shipmentDepartures).toEqual({
+		3: now,
+		24: now,
+		168: now,
+	});
 });
 
 test("legacy visited systems wait eight hours and departure memory stays bounded and saved", () => {
@@ -182,6 +220,63 @@ test("legacy visited systems wait eight hours and departure memory stays bounded
 	});
 });
 
+test("a first arrival with tracked history can find an overdue loss after visit is recorded", () => {
+	const w = visit(due(), 0, record.index);
+	expect(w.galaxies[0].shipmentDepartures).toEqual({});
+	expect(parseWorld(serializeWorld(w))).toEqual(w);
+	const search = shipmentSearch(w, record, [actor])!;
+	expect(search.bindingAtS).toBe(now);
+	expect(selectMissingShipment(search)!.lossAtS).toBe(overdue.lossAtS);
+});
+
+test("arming rechecks the incident clock, a closed cadence, and operational departure", () => {
+	const w = due();
+	const search = shipmentSearch(w, record, [actor])!;
+	expect(armMissingShipment(w, search, null)).toBe(w);
+	const cooling = structuredClone(w);
+	cooling.galaxies[0].shipmentCadence!.jumpsLeft = 1;
+	expect(armMissingShipment(cooling, search, overdue)).toBe(cooling);
+	const departed = recordShipmentDeparture(w, 0, record.index);
+	expect(armMissingShipment(departed, search, overdue)).toBe(departed);
+	const onLoss = structuredClone(w);
+	onLoss.galaxies[0].shipmentDepartures = { [record.index]: overdue.lossAtS };
+	expect(armMissingShipment(onLoss, search, overdue)).toBe(onLoss);
+	expect(armMissingShipment(w, query(0, overdue.lossAtS + 1), overdue)).toBe(w);
+	const firstSearch = shipmentSearch(newWorld(47), record, [actor])!;
+	const atLoss = advanceTo(newWorld(47), future.lossAtS);
+	expect(armMissingShipment(atLoss, firstSearch, future)).toBe(atLoss);
+	expect(
+		armMissingShipment(advanceTo(newWorld(47), now), firstSearch, future)
+			.galaxies[0].missingShipments,
+	).toHaveLength(0);
+	const cause = {
+		causeKind: "control",
+		actorId: "other",
+		playerRole: "none",
+	} as const;
+	let repaired = applyTransition(newWorld(47), 0, actor.key, {
+		kind: "disable",
+		occurredAt: 1,
+		cause,
+	});
+	repaired = applyTransition(repaired, 0, actor.key, {
+		kind: "repair-start",
+		occurredAt: 2,
+		completesAt: overdue.scheduledDepartureAtS + 1,
+		consequenceArea: "yard",
+		cause,
+	});
+	repaired = advanceTo(repaired, now);
+	repaired.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	expect(effectiveCarrier(repaired.galaxies[0], actor.key, now).condition).toBe(
+		"operational",
+	);
+	expect(
+		repaired.galaxies[0].episodes[actor.key].latest.occurredAt,
+	).toBeLessThan(overdue.lossAtS);
+	expect(armMissingShipment(repaired, search, overdue)).toBe(repaired);
+});
+
 test("late selection refuses a carrier with a new event or a later sighting", () => {
 	const w = due();
 	const search = shipmentSearch(w, record, actors)!;
@@ -205,6 +300,252 @@ test("late selection refuses a carrier with a new event or a later sighting", ()
 		cause: { causeKind: "control", actorId: "other", playerRole: "none" },
 	});
 	expect(armMissingShipment(restored, search, selected)).toBe(restored);
+	expect(
+		selectMissingShipment(shipmentSearch(restored, record, [actor])!)!.lossAtS,
+	).toBeGreaterThan(now);
+});
+
+test("a recorded sighting excludes a past loss in the query as well as at arming", () => {
+	const w = due();
+	w.galaxies[0].knowledge[overdue.key] = {
+		observedAt: now,
+		observedCondition: "operational",
+		observedInstanceOrdinal: overdue.instance,
+		source: "own sensors",
+	};
+	expect(
+		selectMissingShipment(shipmentSearch(w, record, [actor])!)!.lossAtS,
+	).toBeGreaterThan(now);
+	w.galaxies[0].knowledge[overdue.key].observedAt = overdue.lossAtS - 1;
+	expect(
+		selectMissingShipment(shipmentSearch(w, record, [actor])!)!.lossAtS,
+	).toBe(overdue.lossAtS);
+});
+
+test("a known departure before the loss permits a revisit; legacy quarantine covers only unknown visits", () => {
+	const w = visit(due(), 0, record.index);
+	w.galaxies[0].shipmentDepartures = { [record.index]: overdue.lossAtS - 1 };
+	expect(
+		selectMissingShipment(shipmentSearch(w, record, [actor])!)!.lossAtS,
+	).toBe(overdue.lossAtS);
+	const old = due();
+	old.galaxies[0].visited = [1];
+	const loaded = parseWorld(serializeWorld(old));
+	const arrived = visit(advanceTo(loaded, now + 1), 0, record.index);
+	expect(
+		selectMissingShipment(shipmentSearch(arrived, record, [actor])!)!.lossAtS,
+	).toBe(overdue.lossAtS);
+});
+
+test("latest loss wins between two overdue carriers regardless of roster order", () => {
+	const w = advanceTo(newWorld(47), actor.schedule.cycleS * 4);
+	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	const search = shipmentSearch(w, record, actors)!;
+	const candidates = search.roster
+		.map((entry) => selectMissingShipment({ ...search, roster: [entry] }))
+		.filter((binding) => binding && binding.lossAtS < w.gameTime);
+	expect(
+		new Set(candidates.map((binding) => binding!.lossAtS)).size,
+	).toBeGreaterThan(1);
+	const latest = Math.max(...candidates.map((binding) => binding!.lossAtS));
+	expect(selectMissingShipment(search)!.lossAtS).toBe(latest);
+	expect(
+		selectMissingShipment({ ...search, roster: [...search.roster].reverse() })!
+			.lossAtS,
+	).toBe(latest);
+});
+
+test("a full look-back finds the latest real voyage beyond the first eight round trips", () => {
+	const at = 1e9;
+	const w = advanceTo(newWorld(47), at);
+	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	const search = shipmentSearch(w, record, [actor])!;
+	expect(search.searchStartAtS).toBe(at - DERELICT_SALVAGER_S);
+	const selected = selectMissingShipment(search)!;
+	const firstBatch = flyFreighter(record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
+		searchStartAtS: search.searchStartAtS,
+	});
+	expect(selected.voyage).toBeGreaterThan(
+		Math.max(...firstBatch.legs.map((leg) => leg.voyage)),
+	);
+	expect(at - selected.lossAtS).toBeLessThan(actor.schedule.cycleS);
+	expect(selected.arrivalAtS).toBeLessThanOrEqual(at);
+	const armed = armMissingShipment(w, search, selected);
+	expect(armed.galaxies[0].missingShipments[0].phase).toBe("lost");
+	expect(parseWorld(serializeWorld(armed))).toEqual(armed);
+});
+
+test("the optional stored search start is numeric, including on a future binding", () => {
+	const w = reserveMissingShipment(newWorld(47), record, [actor]);
+	const row = w.galaxies[0].missingShipments[0];
+	for (const start of [null, "0", false]) {
+		const bad = { ...row, binding: { ...row.binding, searchStartAtS: start } };
+		expect(() => parseMissingShipment(bad, 47, 0, w.gameTime)).toThrow(
+			"search start",
+		);
+	}
+});
+
+test("the search window cannot move an earlier loss forward into itself", () => {
+	expect(
+		selectMissingShipment(query(overdue.lossAtS))!.lossAtS,
+	).toBeGreaterThan(now);
+	expect(
+		selectMissingShipment(query(overdue.lossAtS - CANONICAL_ROUTE_DT_S / 2))!
+			.lossAtS,
+	).toBe(overdue.lossAtS);
+	const near = query(overdue.lossAtS - CANONICAL_ROUTE_DT_S / 2);
+	const nearWorld = armMissingShipment(
+		due(),
+		near,
+		selectMissingShipment(near),
+	);
+	expect(parseWorld(serializeWorld(nearWorld))).toEqual(nearWorld);
+	const approach = overdue.lossAtS - CANONICAL_ROUTE_DT_S;
+	expect(selectMissingShipment(query(approach))!.lossAtS).toBe(overdue.lossAtS);
+	const w = armMissingShipment(
+		due(),
+		shipmentSearch(due(), record, actors)!,
+		overdue,
+	);
+	const row = structuredClone(w.galaxies[0].missingShipments[0]);
+	const leg = flyFreighter(
+		record,
+		actor,
+		MISSING_SHIPMENT_ROUND_TRIPS,
+	).legs.find(
+		(l) => l.voyage === overdue.voyage && l.direction === overdue.direction,
+	)!;
+	const shifted = lossPoint(record, actor, leg, overdue.lossAtS)!;
+	row.binding.searchStartAtS = overdue.lossAtS;
+	row.binding.lossAtS = shifted.lossAtS;
+	row.loss!.pos = shifted.lossPos;
+	expect(() => parseMissingShipment(row, 47, 0, now)).toThrow();
+});
+
+test("arrival and recovery boundaries are inclusive and unarrived shipments stay future", () => {
+	const armed = armMissingShipment(due(), query(), overdue);
+	const beforeDue = structuredClone(armed.galaxies[0].missingShipments[0]);
+	beforeDue.boundAtS = overdue.lossAtS + 1;
+	expect(() => parseMissingShipment(beforeDue, 47, 0, now)).toThrow();
+	expect(selectMissingShipment(query(0, overdue.arrivalAtS))!.lossAtS).toBe(
+		overdue.lossAtS,
+	);
+	const beforeArrival = overdue.lossAtS + 1;
+	const atArrival = armMissingShipment(
+		due(),
+		query(0, overdue.arrivalAtS),
+		overdue,
+	);
+	expect(atArrival.galaxies[0].missingShipments[0].phase).toBe("lost");
+	expect(parseWorld(serializeWorld(atArrival))).toEqual(atArrival);
+	const waiting = advanceTo(newWorld(47), beforeArrival);
+	waiting.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	const fallback = reserveMissingShipment(waiting, record, [actor]);
+	const fallbackLoss = fallback.galaxies[0].missingShipments[0].binding.lossAtS;
+	expect(fallbackLoss).toBe(beforeArrival + CANONICAL_ROUTE_DT_S);
+	expect(parseWorld(serializeWorld(fallback))).toEqual(fallback);
+	const owed = departShipmentSystem(advanceTo(fallback, fallbackLoss), 0, 3);
+	expect(owed.galaxies[0].freedShortages).toHaveLength(1);
+	delete owed.galaxies[0].freedShortages![0].binding.searchStartAtS;
+	expect(parseWorld(serializeWorld(owed))).toEqual(owed);
+	expect(selectMissingShipment(query(0, beforeArrival))!.lossAtS).toBe(
+		beforeArrival + CANONICAL_ROUTE_DT_S,
+	);
+	expect(selectMissingShipment(query(now, now))!.lossAtS).toBeGreaterThan(now);
+	expect(selectMissingShipment(query(now, now - 1))).toBeNull();
+	const base = query();
+	expect(
+		selectMissingShipment({
+			...base,
+			roster: [
+				{
+					actor,
+					instance: overdue.instance,
+					departureNotBeforeAtS: overdue.scheduledDepartureAtS,
+				},
+			],
+		})!.lossAtS,
+	).toBe(overdue.lossAtS);
+	expect(
+		selectMissingShipment({
+			...base,
+			roster: [
+				{
+					actor,
+					instance: overdue.instance,
+					departureNotBeforeAtS: overdue.scheduledDepartureAtS + 1,
+				},
+			],
+		})!.lossAtS,
+	).toBeGreaterThan(now);
+});
+
+test("an older future binding still replays a bounded query at a late game clock", () => {
+	const w = reserveMissingShipment(advanceTo(newWorld(47), 1e9), record, [
+		actor,
+	]);
+	const row = w.galaxies[0].missingShipments[0];
+	expect(row.phase).toBe("scheduled");
+	const wrongSearch = structuredClone(row);
+	wrongSearch.binding.searchStartAtS = row.boundAtS - 1;
+	expect(() => parseMissingShipment(wrongSearch, 47, 0, w.gameTime)).toThrow();
+	delete row.binding.searchStartAtS;
+	expect(parseWorld(serializeWorld(w))).toEqual(w);
+});
+
+test("first incident and a pilot present since before the loss stay future", () => {
+	const w = advanceTo(newWorld(47), now);
+	expect(shipmentSearch(w, record, actors)!.bindingAtS).toBeUndefined();
+	expect(
+		selectMissingShipment(shipmentSearch(w, record, actors)!)!.lossAtS,
+	).toBeGreaterThan(now);
+	const d = due();
+	d.galaxies[0].visited.push(record.index);
+	expect(
+		selectMissingShipment(shipmentSearch(d, record, actors)!)!.lossAtS,
+	).toBeGreaterThan(now);
+});
+
+test("selector takes the latest eligible loss and respects departure and live sightings", () => {
+	const w = due();
+	const search = shipmentSearch(w, record, actors)!;
+	const each = search.roster
+		.map((r) => selectMissingShipment({ ...search, roster: [r] }))
+		.filter((r) => r && r.lossAtS < now);
+	const selected = overdue;
+	expect(selected.lossAtS).toBe(Math.max(...each.map((r) => r!.lossAtS)));
+	const only = actors.find((a) => a.key === selected.key)!;
+	for (const blocked of [selected.lossAtS, now]) {
+		const seen = selectMissingShipment({
+			...search,
+			roster: [
+				{ actor: only, instance: selected.instance, notBeforeAtS: blocked },
+			],
+		})!;
+		expect(seen.lossAtS).toBeGreaterThan(now);
+	}
+	w.galaxies[0].shipmentDepartures = { [record.index]: selected.lossAtS };
+	const afterDeparture = selectMissingShipment(
+		shipmentSearch(w, record, [only])!,
+	)!;
+	expect(afterDeparture.lossAtS).toBeGreaterThan(selected.lossAtS);
+});
+
+test("overdue settlement stays single across fine and coarse clocks and revisit", () => {
+	const w = due();
+	const search = shipmentSearch(w, record, actors)!;
+	const armed = armMissingShipment(w, search, overdue);
+	const end = now + 1000;
+	let fine = armed;
+	for (let at = now + 1; at < end; at += 10) fine = advanceTo(fine, at);
+	expect(advanceTo(fine, end)).toEqual(advanceTo(armed, end));
+	expect(reserveMissingShipment(armed, record, actors)).toBe(armed);
+	const env = armed.galaxies[0];
+	const row = env.missingShipments[0];
+	expect(env.episodes[row.binding.key].initiating.occurredAt).toBe(
+		row.binding.lossAtS,
+	);
 });
 
 test("a past shortage decays from its scheduled arrival before joining a newer market row", () => {
@@ -230,17 +571,6 @@ test("the selector refuses invalid and overlong look-back windows", () => {
 	]) {
 		expect(selectMissingShipment({ ...search, bindingAtS })).toBeNull();
 	}
-});
-
-test("multiple system departure times serialize in numeric order", () => {
-	let w = due();
-	for (const system of [168, 3, 24]) w = recordShipmentDeparture(w, 0, system);
-	const parsed = parseWorld(serializeWorld(w));
-	expect(parsed.galaxies[0].shipmentDepartures).toEqual({
-		3: now,
-		24: now,
-		168: now,
-	});
 });
 
 test("resuming a flown visit searches forward; a sighting during selection excludes that past candidate", async () => {
@@ -328,286 +658,4 @@ test("death records leaving the flown system before restoring an earlier dock", 
 		expect(selectMissingShipment(search)!.lossAtS).toBeGreaterThan(now);
 	}
 	expect(w.galaxies[0].shipmentDepartures[record.index]).toBe(0);
-});
-
-test("a full look-back finds the latest real voyage beyond the first eight round trips", () => {
-	const at = 1e9;
-	const w = advanceTo(newWorld(47), at);
-	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
-	const search = shipmentSearch(w, record, [actor])!;
-	expect(search.searchStartAtS).toBe(at - DERELICT_SALVAGER_S);
-	const selected = selectMissingShipment(search)!;
-	const firstBatch = flyFreighter(record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
-		searchStartAtS: search.searchStartAtS,
-	});
-	expect(selected.voyage).toBeGreaterThan(
-		Math.max(...firstBatch.legs.map((leg) => leg.voyage)),
-	);
-	expect(at - selected.lossAtS).toBeLessThan(actor.schedule.cycleS);
-	expect(selected.arrivalAtS).toBeLessThanOrEqual(at);
-	const armed = armMissingShipment(w, search, selected);
-	expect(armed.galaxies[0].missingShipments[0].phase).toBe("lost");
-	expect(parseWorld(serializeWorld(armed))).toEqual(armed);
-});
-
-test("an older future binding still replays a bounded query at a late game clock", () => {
-	const w = reserveMissingShipment(advanceTo(newWorld(47), 1e9), record, [
-		actor,
-	]);
-	const row = w.galaxies[0].missingShipments[0];
-	expect(row.phase).toBe("scheduled");
-	const wrongSearch = structuredClone(row);
-	wrongSearch.binding.searchStartAtS = row.boundAtS - 1;
-	expect(() => parseMissingShipment(wrongSearch, 47, 0, w.gameTime)).toThrow();
-	delete row.binding.searchStartAtS;
-	expect(parseWorld(serializeWorld(w))).toEqual(w);
-});
-
-test("the optional stored search start is numeric, including on a future binding", () => {
-	const w = reserveMissingShipment(newWorld(47), record, [actor]);
-	const row = w.galaxies[0].missingShipments[0];
-	for (const start of [null, "0", false]) {
-		const bad = { ...row, binding: { ...row.binding, searchStartAtS: start } };
-		expect(() => parseMissingShipment(bad, 47, 0, w.gameTime)).toThrow(
-			"search start",
-		);
-	}
-});
-
-test("the search window cannot move an earlier loss forward into itself", () => {
-	expect(
-		selectMissingShipment(query(overdue.lossAtS))!.lossAtS,
-	).toBeGreaterThan(now);
-	expect(
-		selectMissingShipment(query(overdue.lossAtS - CANONICAL_ROUTE_DT_S / 2))!
-			.lossAtS,
-	).toBe(overdue.lossAtS);
-	const near = query(overdue.lossAtS - CANONICAL_ROUTE_DT_S / 2);
-	const nearWorld = armMissingShipment(
-		due(),
-		near,
-		selectMissingShipment(near),
-	);
-	expect(parseWorld(serializeWorld(nearWorld))).toEqual(nearWorld);
-	const approach = overdue.lossAtS - CANONICAL_ROUTE_DT_S;
-	expect(selectMissingShipment(query(approach))!.lossAtS).toBe(overdue.lossAtS);
-	const w = armMissingShipment(
-		due(),
-		shipmentSearch(due(), record, actors)!,
-		overdue,
-	);
-	const row = structuredClone(w.galaxies[0].missingShipments[0]);
-	const leg = flyFreighter(
-		record,
-		actor,
-		MISSING_SHIPMENT_ROUND_TRIPS,
-	).legs.find(
-		(l) => l.voyage === overdue.voyage && l.direction === overdue.direction,
-	)!;
-	const shifted = lossPoint(record, actor, leg, overdue.lossAtS)!;
-	row.binding.searchStartAtS = overdue.lossAtS;
-	row.binding.lossAtS = shifted.lossAtS;
-	row.loss!.pos = shifted.lossPos;
-	expect(() => parseMissingShipment(row, 47, 0, now)).toThrow();
-});
-
-test("arrival and recovery boundaries are inclusive and unarrived shipments stay future", () => {
-	const armed = armMissingShipment(due(), query(), overdue);
-	const beforeDue = structuredClone(armed.galaxies[0].missingShipments[0]);
-	beforeDue.boundAtS = overdue.lossAtS + 1;
-	expect(() => parseMissingShipment(beforeDue, 47, 0, now)).toThrow();
-	expect(selectMissingShipment(query(0, overdue.arrivalAtS))!.lossAtS).toBe(
-		overdue.lossAtS,
-	);
-	const beforeArrival = overdue.lossAtS + 1;
-	expect(selectMissingShipment(query(0, beforeArrival))!.lossAtS).toBe(
-		beforeArrival + CANONICAL_ROUTE_DT_S,
-	);
-	expect(selectMissingShipment(query(now, now))!.lossAtS).toBeGreaterThan(now);
-	expect(selectMissingShipment(query(now, now - 1))).toBeNull();
-	const base = query();
-	expect(
-		selectMissingShipment({
-			...base,
-			roster: [
-				{
-					actor,
-					instance: overdue.instance,
-					departureNotBeforeAtS: overdue.scheduledDepartureAtS,
-				},
-			],
-		})!.lossAtS,
-	).toBe(overdue.lossAtS);
-	expect(
-		selectMissingShipment({
-			...base,
-			roster: [
-				{
-					actor,
-					instance: overdue.instance,
-					departureNotBeforeAtS: overdue.scheduledDepartureAtS + 1,
-				},
-			],
-		})!.lossAtS,
-	).toBeGreaterThan(now);
-});
-
-test("a recorded sighting excludes a past loss in the query as well as at arming", () => {
-	const w = due();
-	w.galaxies[0].knowledge[overdue.key] = {
-		observedAt: now,
-		observedCondition: "operational",
-		observedInstanceOrdinal: overdue.instance,
-		source: "own sensors",
-	};
-	expect(
-		selectMissingShipment(shipmentSearch(w, record, [actor])!)!.lossAtS,
-	).toBeGreaterThan(now);
-	w.galaxies[0].knowledge[overdue.key].observedAt = overdue.lossAtS - 1;
-	expect(
-		selectMissingShipment(shipmentSearch(w, record, [actor])!)!.lossAtS,
-	).toBe(overdue.lossAtS);
-});
-
-test("a known departure before the loss permits a revisit; legacy quarantine covers only unknown visits", () => {
-	const w = visit(due(), 0, record.index);
-	w.galaxies[0].shipmentDepartures = { [record.index]: overdue.lossAtS - 1 };
-	expect(
-		selectMissingShipment(shipmentSearch(w, record, [actor])!)!.lossAtS,
-	).toBe(overdue.lossAtS);
-	const old = due();
-	old.galaxies[0].visited = [1];
-	const loaded = parseWorld(serializeWorld(old));
-	const arrived = visit(advanceTo(loaded, now + 1), 0, record.index);
-	expect(
-		selectMissingShipment(shipmentSearch(arrived, record, [actor])!)!.lossAtS,
-	).toBe(overdue.lossAtS);
-});
-
-test("arming rechecks the incident clock, a closed cadence, and operational departure", () => {
-	const w = due();
-	const search = shipmentSearch(w, record, [actor])!;
-	expect(armMissingShipment(w, search, null)).toBe(w);
-	const cooling = structuredClone(w);
-	cooling.galaxies[0].shipmentCadence!.jumpsLeft = 1;
-	expect(armMissingShipment(cooling, search, overdue)).toBe(cooling);
-	const firstSearch = shipmentSearch(newWorld(47), record, [actor])!;
-	expect(
-		armMissingShipment(advanceTo(newWorld(47), now), firstSearch, future)
-			.galaxies[0].missingShipments,
-	).toHaveLength(0);
-	const cause = {
-		causeKind: "control",
-		actorId: "other",
-		playerRole: "none",
-	} as const;
-	let repaired = applyTransition(newWorld(47), 0, actor.key, {
-		kind: "disable",
-		occurredAt: 1,
-		cause,
-	});
-	repaired = applyTransition(repaired, 0, actor.key, {
-		kind: "repair-start",
-		occurredAt: 2,
-		completesAt: overdue.scheduledDepartureAtS + 1,
-		consequenceArea: "yard",
-		cause,
-	});
-	repaired = advanceTo(repaired, now);
-	repaired.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
-	expect(effectiveCarrier(repaired.galaxies[0], actor.key, now).condition).toBe(
-		"operational",
-	);
-	expect(
-		repaired.galaxies[0].episodes[actor.key].latest.occurredAt,
-	).toBeLessThan(overdue.lossAtS);
-	expect(armMissingShipment(repaired, search, overdue)).toBe(repaired);
-});
-
-function corruptHistory(change: (env: Record<string, unknown>) => void) {
-	const raw = serializeWorld(due()) as {
-		galaxies: Record<string, unknown>[];
-		integrity: number;
-	};
-	change(raw.galaxies[0] as Record<string, unknown>);
-	const body: Record<string, unknown> = { ...raw };
-	delete body.integrity;
-	return { ...body, integrity: fnv1a(JSON.stringify(body)) };
-}
-
-test("departure history checks canonical system keys and finite clock bounds", () => {
-	for (const history of [
-		null,
-		[],
-		1,
-		false,
-		"x",
-		{ "-1": 0 },
-		{ "256": 0 },
-		{ "00": 0 },
-		{ "01": 0 },
-		{ "1x": 0 },
-		{ x1: 0 },
-		{ "1.5": 0 },
-		{ "": 0 },
-		{ "2": -1 },
-		{ "2": now + 1 },
-		{ "2": NaN },
-		{ "2": Infinity },
-		{ "2": "0" },
-		{ "2": null },
-	]) {
-		const raw = corruptHistory((env) => {
-			env.shipmentDepartures = history;
-		});
-		expect(() => parseWorld(raw)).toThrow("shipment departure");
-	}
-	for (const since of [null, [], {}, "0", false, NaN, Infinity, -1, now + 1]) {
-		const raw = corruptHistory((env) => {
-			env.shipmentHistorySinceS = since;
-		});
-		expect(() => parseWorld(raw)).toThrow("shipment history");
-	}
-	const w = due();
-	w.galaxies[0].shipmentDepartures = { 0: 0, 255: now };
-	w.galaxies[0].shipmentHistorySinceS = 0;
-	expect(parseWorld(serializeWorld(w))).toEqual(w);
-	const untouched = serializeWorld(newWorld(47)) as {
-		galaxies: Record<string, unknown>[];
-	};
-	for (const env of untouched.galaxies) {
-		expect(Object.hasOwn(env, "shipmentDepartures")).toBe(false);
-		expect(Object.hasOwn(env, "shipmentHistorySinceS")).toBe(false);
-	}
-});
-
-test("departure retention keeps its exact look-back boundary and leaves other galaxies unchanged", () => {
-	const start = recordShipmentDeparture(visit(newWorld(47), 0, 2), 0, 2);
-	const edge = recordShipmentDeparture(
-		visit(advanceTo(start, DERELICT_SALVAGER_S), 0, 3),
-		0,
-		3,
-	);
-	expect(edge.galaxies[0].shipmentDepartures).toEqual({
-		2: 0,
-		3: DERELICT_SALVAGER_S,
-	});
-	expect(edge.galaxies.slice(1)).toEqual(start.galaxies.slice(1));
-	const after = recordShipmentDeparture(
-		advanceTo(edge, DERELICT_SALVAGER_S + 1),
-		0,
-		4,
-	);
-	expect(after.galaxies[0].shipmentDepartures).toEqual({
-		3: DERELICT_SALVAGER_S,
-		4: DERELICT_SALVAGER_S + 1,
-	});
-});
-
-test("a first arrival with tracked history can find an overdue loss after visit is recorded", () => {
-	const w = visit(due(), 0, record.index);
-	expect(w.galaxies[0].shipmentDepartures).toEqual({});
-	const search = shipmentSearch(w, record, [actor])!;
-	expect(search.bindingAtS).toBe(now);
-	expect(selectMissingShipment(search)!.lossAtS).toBe(overdue.lossAtS);
 });
