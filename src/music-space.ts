@@ -150,8 +150,10 @@ export class Space {
 
 	setDecay(reverbS: number) {
 		const rt = Math.max(0.1, reverbS);
+		// Stryker disable next-line ConditionalExpression: it only saves writing the same gains again
 		if (rt === this.decayS) return;
 		this.decayS = rt;
+		// Stryker disable next-line EqualityOperator: a typed array drops a write past its end
 		for (let i = 0; i < 8; i++)
 			this.gain[i] = 10 ** ((-3 * this.len[i]) / this.sampleRate / rt);
 	}
@@ -211,6 +213,7 @@ export class Space {
 		this.isSilent = false;
 
 		const { lines, pos, gain, damp, mix, driftAt, driftStep } = this;
+		// Stryker disable next-line EqualityOperator: a typed array drops a write past its end
 		for (let i = 0; i < 8; i++) {
 			driftAt[i] = this.lineDelay(i);
 			const ph = this.driftPh[i] + (n * DRIFT_HZ[i]) / this.sampleRate;
@@ -259,6 +262,7 @@ export class Space {
 				const line = lines[i];
 				let at = pos[i] - driftAt[i];
 				driftAt[i] += driftStep[i];
+				// Stryker disable next-line EqualityOperator: a drifting tap never lands on 0 exactly
 				if (at < 0) at += line.length;
 				const j = Math.floor(at);
 				const a = line[j];

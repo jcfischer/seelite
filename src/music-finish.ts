@@ -73,8 +73,10 @@ export class Finish {
 			this.airL += airCoef * (l - this.airL);
 			this.airR += airCoef * (r - this.airR);
 			this.power += glueCoef * (0.5 * (l * l + r * r) - this.power);
+			// Stryker disable next-line UpdateOperator: counting down meets the same multiples
 			if (this.tick++ % GLUE_EVERY === 0) {
 				const level = Math.sqrt(this.power);
+				// Stryker disable next-line EqualityOperator: at glueFrom itself the gain is 1 either way
 				this.gainTo = level > glueFrom ? (glueFrom / level) ** glueAmount : 1;
 			}
 			this.gain += gainCoef * (this.gainTo - this.gain);

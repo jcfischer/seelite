@@ -14,6 +14,7 @@ import {
 	type Song,
 } from "../src/music-score";
 import { rms } from "./lib/audio-measure";
+import { expectApproved } from "./lib/audio-trace";
 
 const SR = 48000;
 /** 120 bpm in 4/4: a bar is two seconds. */
@@ -1026,5 +1027,66 @@ describe("sample sets (node #1325)", () => {
 		released.command({ type: "release", set: "s" }, 0);
 		expect(level(kept)).toBeGreaterThan(0.001);
 		expect(level(released)).toBe(0);
+	});
+});
+
+describe("the approved mix", () => {
+	const RATE = 16000;
+	const kick = (beat: number, vel: number) => ({
+		part: "k",
+		bar: 0,
+		beat,
+		dur: 0.5,
+		pitch: 29,
+		vel,
+	});
+	const song = (duck: number, reverbS?: number): Song => ({
+		name: "mix",
+		beatsPerBar: 4,
+		parts: {
+			k: { voice: "kick", level: 0.001 },
+			p: { voice: "flute", level: 0.3, duck, reverb: 0.3, echo: 0.2 },
+		},
+		sections: [
+			{
+				name: "a",
+				bars: 1,
+				reverbS,
+				events: [
+					kick(1, 1),
+					kick(2, 0.5),
+					kick(2.02, 0.9),
+					{ part: "p", bar: 0, beat: 0, dur: 4, pitch: 69, vel: 0.8 },
+				],
+			},
+		],
+		tempo: [{ bar: 0, bpm: 120 }],
+		space: { reverbS: 1, echoBeats: 0.75, echoFeedback: 0.3 },
+	});
+	const mix = (s: Song) => {
+		const e = new MusicEngine(RATE);
+		e.command({ type: "load", id: "s", song: s }, 0);
+		e.command({ type: "play", id: "s", at: "bar" }, 0);
+		const L = new Float32Array(2 * RATE);
+		const right = new Float32Array(2 * RATE);
+		for (let f = 0; f < L.length; f += 128)
+			e.render(L.subarray(f, f + 128), f, right.subarray(f, f + 128));
+		return { L, right };
+	};
+
+	test("a ducked, reverberant bar comes out as approved", () => {
+		const { L, right } = mix(song(0.8, 4));
+		expectApproved("mix left", L);
+		expectApproved("mix right", right);
+	});
+
+	test("a duck is held between none and all of the part", () => {
+		expect(mix(song(1.7)).L).toEqual(mix(song(1)).L);
+		expect(mix(song(-0.5)).L).toEqual(mix(song(0)).L);
+	});
+
+	test("a section without a decay takes the song's", () => {
+		expect(mix(song(0)).L).toEqual(mix(song(0, 1)).L);
+		expect(mix(song(0)).L).not.toEqual(mix(song(0, 4)).L);
 	});
 });

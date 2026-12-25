@@ -20,6 +20,12 @@ import {
 import { MODALS, stepDegree } from "../src/music-school-patterns";
 import { MUSIC_VOICE_CAP, type Song } from "../src/music-score";
 import { compileSong } from "../src/music-sequencer";
+import { APPROVED, written } from "./helpers/music-digest";
+
+test("the beds are the approved ones, note for note", () => {
+	expect(written.calm()).toEqual(APPROVED.calm);
+	expect(written.stations()).toEqual(APPROVED.stations);
+});
 
 const SEEDS = Array.from({ length: 12 }, (_, i) => (i * 2654435761) >>> 0);
 

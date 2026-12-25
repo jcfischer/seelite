@@ -42,7 +42,7 @@ export interface LineSpec {
 	readonly part: string;
 	readonly step: number;
 	readonly floor: number;
-	readonly pools: readonly Line["notes"][];
+	readonly pools?: readonly Line["notes"][];
 	readonly melody?: boolean;
 	readonly rests?: boolean;
 	readonly ratchets?: boolean;
@@ -105,7 +105,7 @@ const TRIPLETS: readonly Line["notes"][] = [
 export const CHARACTERS: Readonly<Record<CalmType, Character>> = {
 	mirage: {
 		lines: [
-			{ part: "mirageLead", step: 1, floor: 48, pools: [], melody: true },
+			{ part: "mirageLead", step: 1, floor: 48, melody: true },
 			{ part: "mirageKeys", step: 1.5, floor: 60, pools: SLOW },
 			{ part: "mirageBell", step: 0.75, floor: 79, pools: SPARSE },
 		],
@@ -118,7 +118,6 @@ export const CHARACTERS: Readonly<Record<CalmType, Character>> = {
 				part: "breathLead",
 				step: 0.5,
 				floor: 48,
-				pools: [],
 				melody: true,
 				ratchets: true,
 			},
@@ -140,7 +139,6 @@ export const CHARACTERS: Readonly<Record<CalmType, Character>> = {
 				part: "canopyLead",
 				step: 0.5,
 				floor: 72,
-				pools: [],
 				melody: true,
 				ratchets: true,
 			},
@@ -156,7 +154,6 @@ export const CHARACTERS: Readonly<Record<CalmType, Character>> = {
 				part: "modalLead",
 				step: 0.25,
 				floor: 48,
-				pools: [],
 				melody: true,
 				rests: true,
 				ratchets: true,
@@ -176,7 +173,7 @@ export const CHARACTERS: Readonly<Record<CalmType, Character>> = {
 	},
 	mantra: {
 		lines: [
-			{ part: "mantraLead", step: 0.5, floor: 72, pools: [], melody: true },
+			{ part: "mantraLead", step: 0.5, floor: 72, melody: true },
 			{
 				part: "mantraRun",
 				step: 0.25,
@@ -266,28 +263,13 @@ const MID: PartSpec = {
 };
 
 const HIGH: PartSpec = {
-	voice: "analog",
+	...MID,
 	level: 0.6,
-	unison: 2,
-	detune: 0.09,
-	spread: 0.8,
-	attackS: 0.004,
-	decayS: 0.35,
-	sustain: 0.12,
-	releaseS: 0.09,
 	cutoffHz: 700,
 	open: 2.08,
-	envAmount: 2.2,
-	envDecayS: 0.16,
-	resonance: 0.45,
-	drive: 0.35,
 	sweepS: 29,
-	sweepOct: 1.4,
 	lowCutHz: 350,
-	duck: 0.1,
 	pan: 0.6,
-	reverb: 0.24,
-	echo: 0.4,
 };
 
 /** Each line's sound. The drive's three are version E's, scored 7.5 by the

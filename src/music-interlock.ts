@@ -97,7 +97,9 @@ export function drawRatchet(
 	const hit = rand();
 	const [span, hits] = drawFrom(rand, RATCHETS);
 	const at = last ? 4 - span : drawFrom(rand, RATCHET_BEATS);
-	return hit < (last ? 0.85 : within) ? { at, span, hits, rising: last } : null;
+	const chance = last ? 0.85 : within;
+	// Stryker disable next-line EqualityOperator: a draw never lands on the chance exactly
+	return hit < chance ? { at, span, hits, rising: last } : null;
 }
 
 export type Strike = (
@@ -134,10 +136,12 @@ export function playBar(
 	const to = ratchet ? from + ratchet.span : 0;
 	for (
 		let g = Math.ceil(start / step - EDGE);
+		// Stryker disable next-line EqualityOperator: no step lands a millionth of a beat before the bar line
 		g * step < start + 4 - EDGE;
 		g++
 	) {
 		const beat = g * step;
+		// Stryker disable next-line EqualityOperator: no step lands a millionth of a beat before a ratchet's edge
 		if (beat > from - EDGE && beat < to - EDGE) continue;
 		const n = notes[g % notes.length];
 		if (n === null) continue;
@@ -151,13 +155,11 @@ export function playBar(
 	}
 	if (!ratchet) return;
 	const at = Math.floor(from / step + EDGE);
-	let held = 0;
-	for (let k = 0; k < notes.length; k++) {
-		const n = notes[(((at - k) % notes.length) + notes.length) % notes.length];
-		if (n === null) continue;
-		held = n;
-		break;
-	}
+	const noteAt = (g: number) =>
+		notes[((g % notes.length) + notes.length) % notes.length];
+	let k = at;
+	while (noteAt(k) === null) k--;
+	const held = noteAt(k) as number;
 	const each = ratchet.span / ratchet.hits;
 	for (let h = 0; h < ratchet.hits; h++) {
 		const t = h / (ratchet.hits - 1);

@@ -3,7 +3,9 @@ import { Finish } from "../src/music-finish";
 import type { PartSpec, VoiceKind } from "../src/music-score";
 import { Space } from "../src/music-space";
 import { resolvePart, VoiceBank } from "../src/music-voices";
+import { seededRand } from "../src/rng";
 import { bandEnergy, rms } from "./lib/audio-measure";
+import { expectApproved } from "./lib/audio-trace";
 
 const SR = 48000;
 const BLOCK = 128;
@@ -175,5 +177,49 @@ describe("the fuller room", () => {
 	test("a held low note does not collapse to the middle", () => {
 		const { L, R } = respond(sine(130, 0.2), 2);
 		expect(correlation(L, R)).toBeLessThan(0.9);
+	});
+});
+
+describe("the approved finish", () => {
+	const RATE = 8000;
+	const passage = () => {
+		const rand = seededRand(5);
+		const loud = (k: number) => [0.5, 0.02, 0.25][Math.floor(k / 2000)];
+		const side = (pan: number) =>
+			Float32Array.from(
+				{ length: 6000 },
+				(_, k) => pan * loud(k) * (2 * rand() - 1),
+			);
+		return { L: side(1), R: side(0.4) };
+	};
+	const through = (f: Finish, { L, R }: ReturnType<typeof passage>) => {
+		for (let k = 0; k < L.length; k += 120)
+			f.process(L.subarray(k, k + 120), R.subarray(k, k + 120));
+		return { L, R };
+	};
+
+	test("a loud, a quiet and a middling passage come out as approved", () => {
+		const { L, R } = through(new Finish(RATE), passage());
+		expectApproved("finish left", L);
+		expectApproved("finish right", R);
+	});
+
+	test("silence forgets what came before it", () => {
+		const f = new Finish(RATE);
+		through(f, passage());
+		f.process(new Float32Array(120), new Float32Array(120));
+		const again = through(f, passage());
+		const fresh = through(new Finish(RATE), passage());
+		expect(again.L).toEqual(fresh.L);
+		expect(again.R).toEqual(fresh.R);
+	});
+
+	test("sound on one side alone is heard", () => {
+		for (const one of [0, 1]) {
+			const sides = [new Float32Array(120), new Float32Array(120)];
+			sides[one][119] = 0.1;
+			new Finish(RATE).process(sides[0], sides[1]);
+			expect(sides[one][119]).not.toBe(Math.fround(0.1));
+		}
 	});
 });

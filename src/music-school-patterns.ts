@@ -98,16 +98,6 @@ export const MIRAGES: readonly Pattern[] = [
 	p(3, null, 1, null, 5, null, 0),
 ];
 
-/** The mirage's second line, a dotted half against its half notes. */
-export const MIRAGE_ECHOES: readonly Pattern[] = [
-	h(4, null, 7, 9, null),
-	h(2, null, 4, 7, null),
-	h(7, null, 9, 4, null),
-	h(9, null, 7, null, 4),
-	p(3, null, 5, 6, null),
-	p(1, null, 3, 5, null),
-];
-
 /** The breathing's upper line, one note a beat. */
 export const BREATHS: readonly Pattern[] = [
 	h(0, 4),
@@ -122,17 +112,6 @@ export const BREATHS: readonly Pattern[] = [
 	p(0, 3, 5, 4, 1),
 ];
 
-/** The breathing's lower line, one note every two beats. */
-export const BREATHS_LOW: readonly Pattern[] = [
-	h(0, 4, 2),
-	h(0, 3, 4),
-	h(0, 4, 5, 4, 3),
-	h(0, -3, 0, 2),
-	h(0, 2, -1),
-	p(0, 3, 1),
-	p(0, -2, 0, 3, 2),
-];
-
 /** The frozen bass under a mantra and a canopy, one note a beat. */
 export const MANTRA_BASSES: readonly Pattern[] = [
 	h(0, 0, 4, 0, 6),
@@ -142,19 +121,6 @@ export const MANTRA_BASSES: readonly Pattern[] = [
 	h(0, 0, 0, 4, 2),
 	p(0, 0, 3, 0, 4),
 	p(0, 3, 0, 5, 1),
-];
-
-/** The fixed run over a mantra, sixteenths. */
-export const RUNS: readonly Pattern[] = [
-	h(0, 2, 4, 2),
-	h(0, 1, 2, 4),
-	h(4, 2, 1, 0),
-	h(0, 4, 2, 4, 1, 4),
-	h(2, 4, 7, 4),
-	h(0, 2, 4, 6, 4, 2, 1),
-	p(0, 1, 2, 3, 2, 1),
-	p(0, 2, 3, 4),
-	p(5, 3, 2, 3, 1),
 ];
 
 /** The cross-current's three. */
@@ -214,24 +180,6 @@ export const DRIVE_PROGRESSIONS: readonly (readonly number[])[] = [
 	[0, 4, 0, 3],
 ];
 
-/** The drive's rooted sequence, semitones over the chord's root, unbroken
- *  sixteenths: five land the root a sixteenth later each time round, three
- *  and seven walk at their own rate. The first is C G c eb Bb. */
-export const DRIVE_SHAPES: readonly (readonly number[])[] = [
-	[0, 7, 12, 15, 10],
-	[0, 12, 10, 7, 15],
-	[0, 7, 15, 12, 10],
-	[0, 12, 7, 10, 15],
-	[0, 3, 7, 12, 10],
-	[0, 5, 7, 12, 10],
-	[0, 7, 12, 15, 12, 10, 7],
-	[0, 12, 0, 10, 0, 7, 15],
-	[0, 7, 10, 12, 15, 19, 12],
-	[0, 3, 5, 7, 10, 12, 15],
-	[0, 12, 7],
-	[0, 7, 12, 7, 15, 10],
-];
-
 const ACCENT: Readonly<Record<string, number>> = {
 	X: 1,
 	x: 0.7,
@@ -254,18 +202,6 @@ export const HAT_ACCENTS: readonly (readonly number[])[] = [
 	hits("o.o.o.o.o.o.X.oX"),
 	hits("X.."),
 	hits("x-o.x-o.X-o.x-.o"),
-];
-
-/** The slow kick, two bars a pattern, one character a sixteenth. */
-export const KICKS: readonly (readonly number[])[] = [
-	hits("X-------x-------X-------x-------"),
-	hits("X-----------x---X---------------"),
-	hits("X--x----------x-X---------------"),
-	hits("X---------------X-----x---------"),
-	hits("X-------------------x---X-------"),
-	hits("X---x-------X-------------------"),
-	hits("X-----x-----x---X-----x-----x---"),
-	hits("X---------------x---------------"),
 ];
 
 /** The minor chord tones a drive step may move to. */

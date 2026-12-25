@@ -479,10 +479,7 @@ export function resolvePart(spec: PartSpec, sampleRate: number): ResolvedPart {
 		phaser: Math.max(0, Math.min(1, d.phaser)),
 		sub: Math.max(0, d.sub),
 		open: d.open,
-		lowCutCoef:
-			d.lowCutHz > 0
-				? 1 - Math.exp((-2 * Math.PI * d.lowCutHz) / sampleRate)
-				: 0,
+		lowCutCoef: 1 - Math.exp((-2 * Math.PI * d.lowCutHz) / sampleRate),
 		phaserInc: d.phaserS > 0 ? 1 / (d.phaserS * sampleRate) : 0,
 		attackS: d.attackS,
 		decayS: d.decayS,
@@ -1318,6 +1315,7 @@ export class VoiceBank {
 				const k = env * amp * gains.gain(owner, pIx, frame + s);
 				let l = x * k * part.panL;
 				let r = (STEREO[kind] ? this.sideR : x) * k * part.panR;
+				// Stryker disable next-line ConditionalExpression,EqualityOperator: a coefficient of 0 passes the sound unchanged
 				if (part.lowCutCoef > 0) {
 					l = this.highpass(4 * i, l, part.lowCutCoef);
 					r = this.highpass(4 * i + 2, r, part.lowCutCoef);
@@ -1430,6 +1428,7 @@ export class VoiceBank {
 				this.ph1[i] = wrap(this.ph1[i] + this.inc1[i]);
 				this.ph2[i] = wrap(this.ph2[i] + this.inc2[i]);
 				this.sideR = c;
+				// Stryker disable next-line ConditionalExpression,EqualityOperator: without a detune both sides are the same sine
 				if (part.detune > 0) {
 					this.sideR = 0.6 * Math.sin(2 * Math.PI * this.lp[i] + idx * m);
 					this.lp[i] = wrap(this.lp[i] + this.slideInc[i]);
@@ -1471,6 +1470,7 @@ export class VoiceBank {
 
 	private tune(i: number, n: number, bend: number) {
 		const base = i * MAX_OPS;
+		// Stryker disable next-line EqualityOperator: the slot past the last is not read
 		for (let k = 0; k < n; k++) {
 			const o = base + k;
 			this.opInc[o] =
@@ -1521,6 +1521,7 @@ export class VoiceBank {
 			);
 		let outR = this.svf2(i, r, part.damp);
 		let outL = this.svf(i, l, part.damp, false);
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a sub of 0 adds nothing
 		if (part.sub > 0) {
 			const low = part.sub * Math.sin(2 * Math.PI * this.ph1[i]);
 			this.ph1[i] = wrap(this.ph1[i] + this.inc1[i] * this.fb[i]);
@@ -1743,6 +1744,7 @@ export class VoiceBank {
 		this.wander(i, part);
 		const d = this.drone;
 		const set = this.thin[i];
+		// Stryker disable next-line UpdateOperator: counting down meets the same multiples
 		if (this.age[i]++ % CUT_EVERY === 0) this.tune(i, n, 0);
 		let l = 0;
 		let r = 0;
@@ -1793,6 +1795,7 @@ export class VoiceBank {
 				sr,
 			);
 		const out = this.ladder(i, 0, l, part);
+		// Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: a centred moog filters the same signal twice
 		this.sideR = n > 1 && part.spread > 0 ? this.ladder(i, 4, r, part) : out;
 		return out;
 	}
@@ -1831,8 +1834,10 @@ export class VoiceBank {
 		if (part.drive > 0)
 			x = softclip(x * (1 + 6 * part.drive)) / (1 + part.drive);
 		x *= (1 + 0.3 * this.accent[i]) * 0.7;
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a sub of 0 adds nothing
 		if (part.sub > 0) {
 			x += part.sub * Math.sin(2 * Math.PI * this.ph2[i]);
+			// Stryker disable next-line ArithmeticOperator: it starts at a cosine's peak, the same either way round
 			this.ph2[i] = wrap(this.ph2[i] + this.inc1[i] * this.fb[i]);
 		}
 		return x;
@@ -2105,16 +2110,20 @@ function saw(ph: number, inc: number): number {
 	return v;
 }
 
+// Stryker disable next-line EqualityOperator: no note's octave is exactly 40 Hz
 const subRatio = (hz: number) => (hz / 2 < SUB_FLOOR_HZ ? 1 : 0.5);
 
 function saturate(x: number): number {
+	// Stryker disable next-line EqualityOperator: the curve meets its limit at 3
 	if (x >= 3) return 1;
+	// Stryker disable next-line EqualityOperator: the curve meets its limit at 3
 	if (x <= -3) return -1;
 	return (x * (27 + x * x)) / (27 + 9 * x * x);
 }
 
 function tap(line: Float32Array, w: number, delay: number): number {
 	let r = w - delay;
+	// Stryker disable next-line EqualityOperator: a fractional delay never lands on 0 exactly
 	if (r < 0) r += line.length;
 	const j = Math.floor(r);
 	const next = j + 1 === line.length ? 0 : j + 1;

@@ -5,7 +5,7 @@ import {
 	playBar,
 	type Strike,
 } from "./music-interlock";
-import { ARRANGE_PARTS, ladderOf } from "./music-school-arrange";
+import { ARRANGE_PARTS, ladderOf, onFloor } from "./music-school-arrange";
 import type { PartSpec } from "./music-score";
 
 /**
@@ -44,7 +44,7 @@ export interface TechnoLine {
 	readonly part: string;
 	readonly step: number;
 	readonly floor: number;
-	readonly pools: readonly Line["notes"][];
+	readonly pools?: readonly Line["notes"][];
 	readonly source?: "acid" | "blip";
 	readonly chord?: boolean;
 	readonly rests?: boolean;
@@ -94,7 +94,7 @@ export const TECHNO_LINES: Readonly<
 			rests: true,
 			ratchets: true,
 		},
-		{ part: "deepBlip", step: 0.25, floor: 72, pools: [], source: "blip" },
+		{ part: "deepBlip", step: 0.25, floor: 72, source: "blip" },
 	],
 	dub: [
 		{ part: "dubChord", step: 0.25, floor: 57, pools: THROWS, chord: true },
@@ -106,7 +106,6 @@ export const TECHNO_LINES: Readonly<
 			part: "acidLead",
 			step: 0.25,
 			floor: 45,
-			pools: [],
 			source: "acid",
 			ratchets: true,
 		},
@@ -121,7 +120,7 @@ export const TECHNO_LINES: Readonly<
 			pools: GAPS,
 			ratchets: true,
 		},
-		{ part: "minWood", step: 0.25, floor: 72, pools: [], source: "blip" },
+		{ part: "minWood", step: 0.25, floor: 72, source: "blip" },
 		{ part: "minTick", step: 0.25, floor: 79, pools: FEW, rests: true },
 	],
 	hypnotic: [
@@ -201,7 +200,6 @@ const BLIP: PartSpec = {
 	sustain: 0,
 	releaseS: 0.1,
 	lowCutHz: 300,
-	pan: -0.35,
 	reverb: 0.35,
 	echo: 0.55,
 };
@@ -379,9 +377,6 @@ export function heatOf(scene: TechnoScene, bar: number): number {
 	return from + ((to - from) * (bar % scene.phraseBars)) / scene.phraseBars;
 }
 
-const onFloor = (pitch: number, floor: number) =>
-	floor + ((((pitch - floor) % 12) + 12) % 12);
-
 /** Write a style's lines through `strike`. New cycles are drawn after every
  *  breakdown, so what comes back at the drop is not what left. */
 export function technoLines(
@@ -397,7 +392,9 @@ export function technoLines(
 	const draw = () =>
 		drawLines(
 			rand,
-			fixedFirst.map((s) => (s.source ? [own[s.source]] : s.pools)),
+			fixedFirst.map(
+				(s) => s.pools ?? [own[s.source as NonNullable<typeof s.source>]],
+			),
 		);
 	let lines = draw();
 	for (let bar = 0; bar < bars; bar++) {
@@ -414,7 +411,7 @@ export function technoLines(
 			const base = onFloor(now, spec.floor);
 			const chord = voicing.map((v) => base + v);
 			const ladder = ladderOf([now, now + 7, ...chord], base);
-			const place = (n: number) => ladder[Math.min(ladder.length - 1, n)];
+			const place = (n: number) => ladder[n];
 			const bend: Strike = spec.chord
 				? (part, beat, dur, pitch, vel) => {
 						for (const c of chord)

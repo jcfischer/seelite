@@ -3,6 +3,7 @@ import {
 	drawRatchet,
 	type Line,
 	playBar,
+	type Strike,
 	STEADY,
 } from "./music-interlock";
 import { type Ear, mutate, type Pattern } from "./music-school-patterns";
@@ -55,20 +56,21 @@ export function calmArc(rand: () => number, bars: number): Phrase[] {
 	const out: Phrase[] = ["dawn", "build"];
 	while (out.length < n) {
 		out.push("full");
-		if (out.length < 4 || rand() < 0.65) out.push("full");
+		// Stryker disable next-line EqualityOperator: a draw never lands on 0.65 exactly
+		if (out.length === 3 || rand() < 0.65) out.push("full");
 		out.push("rest", "build");
 	}
 	out.length = n;
 	out[n - 1] = "dusk";
-	if (out[n - 2] !== "full") out[n - 2] = "full";
+	out[n - 2] = "full";
 	return out;
 }
 
 /** The arc's heat at `bar`, which may be fractional. */
 export function heatAt(arc: readonly Phrase[], bar: number): number {
-	const p = Math.min(arc.length - 1, Math.floor(bar / PHRASE_BARS));
+	const p = Math.floor(bar / PHRASE_BARS);
 	const [from, to] = HEAT[arc[p]];
-	return from + (to - from) * Math.min(1, bar / PHRASE_BARS - p);
+	return from + (to - from) * (bar / PHRASE_BARS - p);
 }
 
 const pad: PartSpec = {
@@ -250,7 +252,7 @@ export interface Scene {
 	readonly colour: (bar: number) => readonly number[];
 	readonly ninth: (bar: number) => boolean;
 	readonly strings: (bar: number) => boolean;
-	readonly types: readonly (readonly CalmType[])[];
+	readonly types: (phrase: number) => readonly CalmType[];
 	readonly melody: Readonly<Partial<Record<CalmType, Pattern>>>;
 	readonly degree: (
 		bar: number,
@@ -334,10 +336,13 @@ const HYMNS: readonly (readonly (readonly [number, number, number])[])[] = [
 	],
 ];
 
-const low = (pitch: number) =>
-	LOW_FLOOR + ((((pitch - LOW_FLOOR) % 12) + 12) % 12);
+/** `pitch` moved by octaves to the first one at or over `floor`. */
+export const onFloor = (pitch: number, floor: number) =>
+	floor + ((((pitch - floor) % 12) + 12) % 12);
+const low = (pitch: number) => onFloor(pitch, LOW_FLOOR);
 
 const LADDER_SPAN = 40;
+const ROLL = [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15];
 const HYMN_FLOOR = 60;
 const PARTS_OF_BED: Readonly<Record<string, string>> = {
 	choir: "halo",
@@ -361,13 +366,13 @@ export function linesIn(
 	bar: number,
 	lines: readonly LineSpec[],
 ): readonly LineSpec[] {
-	const phrase = arc[Math.min(arc.length - 1, Math.floor(bar / PHRASE_BARS))];
+	const p = Math.floor(bar / PHRASE_BARS);
 	const second = bar % PHRASE_BARS >= PHRASE_BARS / 2;
-	switch (phrase) {
+	switch (arc[p]) {
 		case "dawn":
 			return lines.slice(0, second ? 2 : 1);
 		case "build":
-			return bar >= 2 * PHRASE_BARS || second ? lines : lines.slice(0, 2);
+			return p > 1 || second ? lines : lines.slice(0, 2);
 		case "full":
 			return lines;
 		case "rest":
@@ -385,112 +390,84 @@ const earFor = (pattern: Pattern): Ear =>
 
 type Cast = readonly { readonly spec: LineSpec; readonly line: Line }[];
 
-/** Calm's notes arranged: `events` with the arc's dynamics on them, and the
- *  arrangement's own parts among them. */
-export function arrangeCalm(
-	events: readonly NoteEvent[],
-	scene: Scene,
-	rand: () => number,
-): NoteEvent[] {
+interface Stage {
+	readonly scene: Scene;
+	readonly arc: readonly Phrase[];
+	readonly rand: () => number;
+	readonly add: Strike;
+}
+
+const phraseIn = (arc: readonly Phrase[], bar: number) =>
+	arc[Math.floor(bar / PHRASE_BARS)];
+
+function writePads({ scene, arc, rand, add }: Stage) {
 	const { bars } = scene;
-	const arc = calmArc(rand, bars);
-	const phraseAt = (bar: number) => arc[Math.floor(bar / PHRASE_BARS)];
-	const out: NoteEvent[] = [];
-	const add = (
-		part: string,
-		beat: number,
-		dur: number,
-		pitch: number,
-		vel: number,
-	) => {
-		if (beat < 0 || beat >= bars * 4 - 1e-9) return;
-		out.push({
-			part,
-			bar: Math.floor(beat / 4),
-			beat: beat % 4,
-			dur,
-			pitch,
-			vel: Math.min(1, vel),
-		});
-	};
-	const draw = <T>(list: readonly T[]) =>
-		list[Math.floor(rand() * list.length) % list.length];
-
-	for (const e of events) {
-		const part = PARTS_OF_BED[e.part] ?? e.part;
-		const heat = heatAt(arc, e.bar + e.beat / 4);
-		let share = 1;
-		if (e.part === "drone") share = 1 - 0.45 * heat;
-		else if (!e.part.startsWith("wash")) share = 0.4 + 0.62 * heat;
-		out.push({ ...e, part, vel: e.vel * share });
-	}
-
-	const holds = (bar: number, most: number) => {
-		const key = scene.chord(bar).join();
-		let n = 1;
-		while (n < most && bar + n < bars && scene.chord(bar + n).join() === key)
-			n++;
-		return n;
-	};
-	for (let b = 0, len = 0; b < bars; b += len) {
-		len = holds(b, CHORD_BARS - (b % CHORD_BARS));
+	const dur = CHORD_BARS * 4 - 1;
+	for (let b = 0; b < bars; b += CHORD_BARS) {
 		const chord = scene.chord(b);
 		const [root] = chord;
 		const fifth = chord[chord.length - 1];
-		const heat = heatAt(arc, b + len / 2);
+		const heat = heatAt(arc, b + CHORD_BARS / 2);
+		// Stryker disable next-line EqualityOperator: a draw never lands on 0.6 exactly
 		const top = scene.ninth(b) && rand() < 0.6 ? root + 14 : root + 12;
-		const voicing = [fifth, top, chord.length > 2 ? chord[1] + 12 : fifth + 12];
+		const voicing = [fifth, top, chord[1] + 12];
 		for (const p of scene.strings(b) ? voicing.slice(1) : voicing) {
-			add("veil", b * 4, len * 4 - 1, p, 0.25 + 0.6 * heat);
-			if (phraseAt(b) === "full")
-				add("heights", b * 4, len * 4 - 1, p + 12, 0.75);
+			add("veil", b * 4, dur, p, 0.25 + 0.6 * heat);
+			if (phraseIn(arc, b) === "full") add("heights", b * 4, dur, p + 12, 0.75);
 		}
 	}
+}
 
-	const cast = (type: CalmType, again: boolean): Cast => {
-		const { lines, bare, fixed } = CHARACTERS[type];
-		const own = scene.melody[type];
-		const still = fixed || bare || !again || !own;
-		const sung = still ? own?.steps : mutate(own.steps, rand, earFor(own));
-		const drawn = drawLines(
-			rand,
-			lines.map((l) => (l.melody && sung ? [sung] : l.pools)),
-		);
-		return lines.map((spec, i) => ({ spec, line: drawn[i] }));
-	};
-	const pitchIn = (type: CalmType, spec: LineSpec, bar: number) => {
-		const { bare, fixed } = CHARACTERS[type];
-		if (spec.melody)
-			return (n: number) =>
-				scene.degree(bar, spec.floor, n, {
-					pent: scene.melody[type]?.pent,
-					fixed,
-					bare,
-				});
-		const [root] = scene.chord(bar);
-		const tones = bare
-			? BARE.map((k) => root + k)
-			: [...scene.chord(bar), ...scene.colour(bar)];
-		const floor = spec.floor + ((((root - spec.floor) % 12) + 12) % 12);
-		const ladder = ladderOf(tones, floor);
-		return (n: number) => ladder[Math.min(ladder.length - 1, n)];
-	};
+function castOf({ scene, rand }: Stage, type: CalmType, again: boolean): Cast {
+	const { lines, bare, fixed } = CHARACTERS[type];
+	const own = scene.melody[type];
+	const still = fixed || bare || !again || !own;
+	const sung = still ? own?.steps : mutate(own.steps, rand, earFor(own));
+	const drawn = drawLines(
+		rand,
+		lines.map((l) => l.pools ?? [sung as Line["notes"]]),
+	);
+	return lines.map((spec, i) => ({ spec, line: drawn[i] }));
+}
+
+function pitchIn(scene: Scene, type: CalmType, spec: LineSpec, bar: number) {
+	const { bare, fixed } = CHARACTERS[type];
+	if (spec.melody)
+		return (n: number) =>
+			scene.degree(bar, spec.floor, n, {
+				pent: (scene.melody[type] as Pattern).pent,
+				fixed,
+				bare,
+			});
+	const [root] = scene.chord(bar);
+	const tones = bare
+		? // Stryker disable next-line ArithmeticOperator: a fourth down is a fifth up, so the ladder's pitch classes are the same
+			BARE.map((k) => root + k)
+		: [...scene.chord(bar), ...scene.colour(bar)];
+	const ladder = ladderOf(tones, onFloor(root, spec.floor));
+	return (n: number) => ladder[n];
+}
+
+function writeSequences(stage: Stage) {
+	const { scene, arc, rand, add } = stage;
+	const { bars } = scene;
 	const casts = new Map<CalmType, Cast>();
 	for (let b = 0; b < bars; b++) {
 		const p = Math.floor(b / PHRASE_BARS);
-		const here = scene.types[p];
+		const here = scene.types(p);
 		const type = here[here.length - 1];
 		const leaving = here.length > 1 ? here[0] : null;
 		if (b % PHRASE_BARS === 0) {
 			const heard = casts.has(type);
-			if (!heard || arc[p] === "rest") casts.set(type, cast(type, heard));
+			if (!heard || arc[p] === "rest")
+				casts.set(type, castOf(stage, type, heard));
 		}
 		const ratchet = drawRatchet(rand, b, PHRASE_BARS);
 		const loud = 0.72 + 0.28 * heatAt(arc, b);
 		const playing = linesIn(arc, b, CHARACTERS[type].lines);
 		const able = playing.filter((l) => l.ratchets);
 		const struck = able[Math.floor(rand() * able.length)];
-		for (const { spec, line } of casts.get(type) ?? []) {
+		for (const { spec, line } of casts.get(type) as Cast) {
 			if (!playing.includes(spec)) continue;
 			const steady = arc[p] === "dawn" && spec === playing[0];
 			playBar(add, {
@@ -498,45 +475,46 @@ export function arrangeCalm(
 				line: steady ? { ...line, accents: STEADY } : line,
 				bar: b,
 				step: spec.step,
-				pitch: pitchIn(type, spec, b),
+				pitch: pitchIn(scene, type, spec, b),
 				loud,
 				ratchet: spec === struck ? ratchet : null,
 			});
 		}
-		const [last] = leaving ? (casts.get(leaving) ?? []) : [];
-		if (last && leaving)
+		if (leaving) {
+			const [last] = casts.get(leaving) as Cast;
 			playBar(add, {
 				part: last.spec.part,
 				line: last.line,
 				bar: b,
 				step: last.spec.step,
-				pitch: pitchIn(leaving, last.spec, b),
+				pitch: pitchIn(scene, leaving, last.spec, b),
 				loud: loud * 0.75 * (1 - (b % PHRASE_BARS) / PHRASE_BARS),
 				ratchet: null,
 			});
+		}
 	}
+}
 
-	for (let b = 0, held = 0; b < bars; b++) {
-		const phrase = phraseAt(b);
-		if (phrase === "rest" || (phrase === "dawn" && b < 4)) continue;
+function writeBassAndBeat({ scene, arc, add }: Stage) {
+	const { bars } = scene;
+	for (let b = 0; b < bars; b++) {
+		const phrase = phraseIn(arc, b);
+		if (phrase === "rest" || b < 4) continue;
 		const root = low(scene.chord(b)[0]);
 		const full = phrase === "full";
-		const here = scene.types[Math.floor(b / PHRASE_BARS)];
+		const here = scene.types(Math.floor(b / PHRASE_BARS));
 		const { bass, beat } = CHARACTERS[here[here.length - 1]];
 		const thin = !full && phrase !== "build";
 		const beating = full || b % PHRASE_BARS >= PHRASE_BARS / 2;
 		if (thin || bass === "hold") {
-			if (b >= held) {
-				const len = holds(b, LONG_BARS - (b % LONG_BARS));
-				add("deep", b * 4, len * 4 - 0.25, root, full ? 0.8 : 0.6);
-				held = b + len;
-			}
+			if (b % LONG_BARS === 0)
+				add("deep", b * 4, LONG_BARS * 4 - 0.25, root, full ? 0.8 : 0.6);
 		} else if (bass === "pulse")
 			for (let q = 0; q < 4; q++)
 				add("deep", b * 4 + q, 0.7, root, (full ? 0.8 : 0.6) - 0.1 * (q % 2));
-		else
-			for (let k = 0; k < 16; k++) {
-				if (k % 4 === 0) continue;
+		// Stryker disable next-line ConditionalExpression: a bass that neither holds nor pulses is the roll
+		else if (bass === "roll")
+			for (const k of ROLL) {
 				const up = k === 15 ? 12 : 0;
 				add("deep", b * 4 + k / 4, 0.2, root + up, full ? 0.85 : 0.6);
 			}
@@ -549,7 +527,11 @@ export function arrangeCalm(
 		for (const [at, vel] of SHUT_HATS[beat])
 			add("hatShut", b * 4 + at, 0.1, 116, vel);
 	}
+}
 
+function writeHymn({ scene, arc, rand, add }: Stage) {
+	const draw = <T>(list: readonly T[]) =>
+		list[Math.floor(rand() * list.length) % list.length];
 	let sung = 0;
 	const tune = draw(HYMNS);
 	const answer = draw(HYMNS.filter((h) => h !== tune));
@@ -561,11 +543,9 @@ export function arrangeCalm(
 			for (const [at, dur, step] of heard % 2 === 0 ? tune : answer) {
 				const bar = from + Math.floor(at / 4);
 				const ladder = ladderOf(scene.chord(bar), HYMN_FLOOR);
-				const most = (bar + holds(bar, PHRASE_BARS)) * 4 - (start + at);
 				const pitch = ladder[Math.min(ladder.length - 1, step + 1)];
-				add("hymn", start + at, Math.min(dur, most), pitch, 0.62);
-				if (heard > 0)
-					add("hymn", start + at, Math.min(dur, most), pitch - 12, 0.4);
+				add("hymn", start + at, dur, pitch, 0.62);
+				if (heard > 0) add("hymn", start + at, dur, pitch - 12, 0.4);
 			}
 			if (arc[p - 1] !== "full") {
 				add("boom", start, 4, low(scene.chord(from)[0]), 0.8);
@@ -574,5 +554,48 @@ export function arrangeCalm(
 			}
 		}
 	});
+}
+
+/** Calm's notes arranged: `events` with the arc's dynamics on them, and the
+ *  arrangement's own parts among them. */
+export function arrangeCalm(
+	events: readonly NoteEvent[],
+	scene: Scene,
+	rand: () => number,
+): NoteEvent[] {
+	const { bars } = scene;
+	const arc = calmArc(rand, bars);
+	const out: NoteEvent[] = [];
+	const add = (
+		part: string,
+		beat: number,
+		dur: number,
+		pitch: number,
+		vel: number,
+	) => {
+		out.push({
+			part,
+			bar: Math.floor(beat / 4),
+			beat: beat % 4,
+			dur,
+			pitch,
+			vel: Math.min(1, vel),
+		});
+	};
+
+	for (const e of events) {
+		const part = PARTS_OF_BED[e.part] ?? e.part;
+		const heat = heatAt(arc, e.bar);
+		let share = 1;
+		if (e.part === "drone") share = 1 - 0.45 * heat;
+		else if (!e.part.startsWith("wash")) share = 0.4 + 0.62 * heat;
+		out.push({ ...e, part, vel: e.vel * share });
+	}
+
+	const stage: Stage = { scene, arc, rand, add };
+	writePads(stage);
+	writeSequences(stage);
+	writeBassAndBeat(stage);
+	writeHymn(stage);
 	return out;
 }

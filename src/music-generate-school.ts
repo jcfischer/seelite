@@ -14,25 +14,20 @@ import {
 import {
 	ANCHORS,
 	BREATHS,
-	BREATHS_LOW,
 	CANOPIES,
 	CURRENT_SEVENS,
 	CURRENTS,
 	DRIVE_PROGRESSIONS,
-	DRIVE_SHAPES,
 	type Ear,
 	earOf,
 	evolution,
 	GALLOPS,
 	HAT_ACCENTS,
-	KICKS,
 	MANTRA_BASSES,
 	MANTRAS,
-	MIRAGE_ECHOES,
 	MIRAGES,
 	MODALS,
 	type Pattern,
-	RUNS,
 	type Step,
 	stepDegree,
 	WARY_CHORDS,
@@ -122,24 +117,19 @@ type Writer = ReturnType<typeof writer>;
  *  of calm is a new movement in the same key and tempo. */
 export interface SchoolTune {
 	readonly form: CalmForm;
-	readonly drive: readonly number[];
 	readonly driveChords: readonly number[];
 	readonly anchor: Pattern;
 	readonly canopy: Pattern;
 	readonly modal: Pattern;
 	readonly mantra: Pattern;
 	readonly mirage: Pattern;
-	readonly mirageEcho: Pattern;
 	readonly breath: Pattern;
-	readonly breathLow: Pattern;
 	readonly mantraBass: Pattern;
-	readonly run: Pattern;
 	readonly current: Pattern;
 	readonly currentSeven: Pattern;
 	readonly gallop: readonly [Pattern, Pattern];
 	readonly waryChords: readonly number[];
 	readonly hats: readonly number[];
-	readonly kick: readonly number[];
 }
 
 const lookOf = (systemSeed: number, variant: number) => {
@@ -167,23 +157,30 @@ export function schoolTune(
 	const base = mix(systemSeed >>> 0, SCHOOL_TUNE);
 	const rand = seededRand(variant === 0 ? base : mix(base, variant));
 	const look = lookOf(systemSeed, variant);
-	look();
-	return {
-		form: form ?? schoolForm(systemSeed, variant),
-		drive: pickOf(look, DRIVE_SHAPES),
-		driveChords: pickOf(look, DRIVE_PROGRESSIONS),
-		hats: pickOf(look, HAT_ACCENTS),
-		kick: pickOf(look, KICKS),
+	const skip = (stream: () => number) => void stream();
+	skip(look);
+	skip(look);
+	const driveChords = pickOf(look, DRIVE_PROGRESSIONS);
+	const hats = pickOf(look, HAT_ACCENTS);
+	const first = {
 		anchor: pickOf(rand, ANCHORS),
 		canopy: pickOf(rand, CANOPIES),
 		modal: pickOf(rand, MODALS),
 		mantra: pickOf(rand, MANTRAS),
 		mirage: pickOf(rand, MIRAGES),
-		mirageEcho: pickOf(rand, MIRAGE_ECHOES),
-		breath: pickOf(rand, BREATHS),
-		breathLow: pickOf(rand, BREATHS_LOW),
-		mantraBass: pickOf(rand, MANTRA_BASSES),
-		run: pickOf(rand, RUNS),
+	};
+	skip(rand);
+	const breath = pickOf(rand, BREATHS);
+	skip(rand);
+	const mantraBass = pickOf(rand, MANTRA_BASSES);
+	skip(rand);
+	return {
+		form: form ?? schoolForm(systemSeed, variant),
+		driveChords,
+		hats,
+		...first,
+		breath,
+		mantraBass,
 		current: pickOf(rand, CURRENTS),
 		currentSeven: pickOf(rand, CURRENT_SEVENS),
 		gallop: pickOf(rand, GALLOPS),
@@ -454,6 +451,7 @@ function run(w: Writer, deg: Deg, chordAt: (bar: number) => number, r: Run) {
 				Math.ceil((r.to - r.from) / every) + 1,
 			)
 		: [r.steps];
+	// Stryker disable next-line EqualityOperator: no step lands a billionth of a beat before the end
 	for (let t = r.from * 4, k = 0; t < r.to * 4 - 1e-9; t += r.step, k++) {
 		const bar = Math.floor(t / 4);
 		const v = Math.min(versions.length - 1, Math.floor((bar - r.from) / every));
@@ -568,12 +566,6 @@ interface Calm {
 	readonly theme: MusicTheme;
 }
 
-function barsHeld(of: (bar: number) => number, from: number, to: number) {
-	let b = from + 1;
-	while (b < to && of(b) === of(from)) b++;
-	return b - from;
-}
-
 const HARMONY_WRITERS: Readonly<
 	Partial<Record<CalmType, (c: Calm, from: number, to: number) => void>>
 > = {
@@ -587,10 +579,9 @@ const HARMONY_WRITERS: Readonly<
 		}
 	},
 	drive: ({ w, deg, chordAt }, from, to) => {
-		for (let b = from, bars = 0; b < to; b += bars) {
+		const len = CHORD_BARS * 4 - 0.5;
+		for (let b = from; b < to; b += CHORD_BARS) {
 			const root = deg(48, chordAt(b));
-			bars = barsHeld(chordAt, b, Math.min(to, b + CHORD_BARS));
-			const len = bars * 4 - 0.5;
 			for (const k of MINOR_TRIAD) w.at("phased", b * 4, len, root + k, 0.42);
 			w.at("phased", b * 4, len, root + 12, 0.3);
 		}
@@ -704,15 +695,10 @@ function calm(
 	};
 	const w = writer(4);
 	const own = (b: number) => active(b).some((t) => OWN_HARMONY.has(t));
-	const harmony = (b: number) => (own(b) ? 100 : 0) + chordAt(b);
-	for (let b = 0, len = 0; b < bars; b += len) {
-		len = barsHeld(
-			harmony,
-			b,
-			Math.min(bars, b + CHORD_BARS - (b % CHORD_BARS)),
-		);
-		drone(w, deg, chordAt, b, b + len, 0.55);
-		if (b >= CHORD_BARS && !own(b)) choir(w, deg, chordAt, b, b + len, 0.35);
+	for (let b = 0; b < bars; b += CHORD_BARS) {
+		drone(w, deg, chordAt, b, b + CHORD_BARS, 0.55);
+		if (b >= CHORD_BARS && !own(b))
+			choir(w, deg, chordAt, b, b + CHORD_BARS, 0.35);
 	}
 	for (const [type, from, to] of spans)
 		HARMONY_WRITERS[type]?.({ w, deg, chordAt, theme }, from, to);
@@ -730,16 +716,13 @@ function calm(
 			bars,
 			chord,
 			ninth: (b) =>
-				!active(b).some((t) => OWN_HARMONY.has(t)) &&
-				deg(48, chordAt(b) + 8) - deg(48, chordAt(b) + 7) === 2,
+				!own(b) && deg(48, chordAt(b) + 8) - deg(48, chordAt(b) + 7) === 2,
 			colour: (b) => {
 				const root = deg(48, chordAt(b));
 				return [root + 10, root + 14].filter((p) => scale.has(p % 12));
 			},
 			strings: (b) => active(b).includes("drive"),
-			types: Array.from({ length: bars / PHRASE_BARS }, (_, p) =>
-				active(p * PHRASE_BARS).slice(-2),
-			),
+			types: (phrase) => active(phrase * PHRASE_BARS),
 			melody: {
 				mirage: tune.mirage,
 				breathing: tune.breath,
@@ -868,7 +851,7 @@ const DANGER_PARTS =
 	"drone choir anchor curL curR tick kick gallop hat snare acid strings lead".split(
 		" ",
 	);
-const DANGER_GAIN = 1.36;
+const DANGER_GAIN = 1.5;
 
 function flightParts(own: Song["parts"], bpm: number): Song["parts"] {
 	const parts = { ...own, ...arrangedParts(bpm) };

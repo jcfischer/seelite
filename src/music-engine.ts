@@ -373,11 +373,9 @@ export class MusicEngine implements NoteSink, VoiceGain {
 			// The echo keeps the beat: the tempo moves on a bar line, and so
 			// does the room (#587). Timed once, at the first tempo, a faster
 			// section drifted against its own repeats.
-			if (s.player.playing) {
-				const { space } = this.roomOf(i);
-				space.setEcho((s.echoBeats * 60) / s.player.bpm);
-				space.setDecay(s.player.reverbS || s.space.reverbS);
-			}
+			const { space } = this.roomOf(i);
+			space.setEcho((s.echoBeats * 60) / s.player.bpm);
+			space.setDecay(s.player.reverbS || s.space.reverbS);
 		}
 		const whole = n === BLOCK;
 		const L = whole ? this.bufL : this.bufL.subarray(0, n);
@@ -445,7 +443,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 		if (s.kicks[part]) {
 			s.duckFrom = this.ducked(s, frame);
 			s.duckAt = frame;
-			s.duckVel = Math.min(1, Math.max(0, vel));
+			s.duckVel = vel;
 		}
 		this.bank.noteOn(
 			frame,
@@ -465,12 +463,15 @@ export class MusicEngine implements NoteSink, VoiceGain {
 		if (!s) return 0;
 		const g = MUSIC_HEADROOM * s.gain.at(frame) * s.partGain[part].at(frame);
 		const duck = s.duck[part];
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a duck of 0 multiplies by 1 either way
 		return duck > 0 ? g * (1 - duck * this.ducked(s, frame)) : g;
 	}
 
 	private ducked(s: Slot, frame: number): number {
 		const t = (frame - s.duckAt) / this.sampleRate;
+		// Stryker disable next-line EqualityOperator: at 0 the ramp below is at duckFrom too
 		if (t < 0) return s.duckFrom;
+		// Stryker disable next-line EqualityOperator: at its end the ramp is at duckVel, where the fall starts
 		if (t < DUCK_IN_S)
 			return s.duckFrom + ((s.duckVel - s.duckFrom) * t) / DUCK_IN_S;
 		return s.duckVel * Math.exp((DUCK_IN_S - t) / DUCK_OUT_S);

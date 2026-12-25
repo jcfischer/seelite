@@ -20,6 +20,11 @@ import { CHARACTERS } from "../src/music-school-types";
 import type { NoteEvent, PartSpec, Song } from "../src/music-score";
 import { compileSong } from "../src/music-sequencer";
 import { seededRand } from "../src/rng";
+import { APPROVED, written } from "./helpers/music-digest";
+
+test("the beds are the approved ones, note for note", () => {
+	expect(written.calm()).toEqual(APPROVED.calm);
+});
 
 const SR = 48000;
 const SEEDS = Array.from({ length: 12 }, (_, i) => (i * 2654435761) >>> 0);
@@ -289,3 +294,35 @@ describe("calm's arc", () => {
 			expect(part.open).toBeUndefined();
 	});
 });
+
+test("a calm's phrases follow the approved shape at every length", () => {
+	const rand = seededRand(3);
+	const shape = (bars: number) =>
+		calmArc(rand, bars)
+			.map((p) => p[0])
+			.join("");
+	const shapes = [48, 56, 64, 72, 80, 88, 96, 104].map(
+		(bars) => `${shape(bars)} ${Math.floor(rand() * 1000)}`,
+	);
+	expect(shapes).toEqual([
+		"dbfffd 237",
+		"dbffrfd 873",
+		"dbffrbfd 383",
+		"dbffrbffd 636",
+		"dbffrbfffd 33",
+		"dbffrbfrbfd 792",
+		"dbffrbffrbfd 691",
+		"dbffrbfrbfffd 357",
+	]);
+});
+
+test("every note of 200 systems' calm has a pitch and a place", () => {
+	for (let i = 0; i < 200; i++)
+		for (const form of CALM_FORM_NAMES) {
+			const calm = calmOf(schoolFlightBed((i * 2654435761) >>> 0, i % 3, form));
+			const lost = calm.events.filter(
+				(e) => !Number.isFinite(e.pitch) || !(e.bar >= 0 && e.bar < calm.bars),
+			);
+			expect(lost, `${form} ${i}`).toEqual([]);
+		}
+}, 60000);

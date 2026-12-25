@@ -6,6 +6,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { ECHO_MAX_S, Space } from "../src/music-space";
+import { seededRand } from "../src/rng";
+import { expectApproved } from "./lib/audio-trace";
 
 const SR = 48000;
 const BLOCK = 128;
@@ -190,5 +192,81 @@ describe("an echo time that moves (#587)", () => {
 		for (let i = 0; i < L.length && first < 0; i++) if (L[i] !== 0) first = i;
 		expect(first / SR).toBeGreaterThan(1.99);
 		expect(first / SR).toBeLessThanOrEqual(ECHO_MAX_S + 0.01);
+	});
+});
+
+describe("the approved room", () => {
+	const RATE = 16000;
+	const tail = (change?: (s: Space) => void) => {
+		const space = new Space(RATE, {
+			reverbS: 2,
+			echoS: 0.2,
+			echoFeedback: 0.4,
+		});
+		const rand = seededRand(9);
+		const outL = new Float32Array(12800);
+		const outR = new Float32Array(12800);
+		const send = (from: number, scale: number) =>
+			Float32Array.from({ length: 128 }, () =>
+				from < 1280 ? scale * (2 * rand() - 1) : 0,
+			);
+		for (let f = 0; f < outL.length; f += 128) {
+			if (f === 3840) change?.(space);
+			space.process(
+				send(f, 0.5),
+				send(f, 0.3),
+				send(f, 0.4),
+				outL.subarray(f, f + 128),
+				outR.subarray(f, f + 128),
+			);
+		}
+		return { outL, outR };
+	};
+
+	test("a burst's tail is the approved one, a side each", () => {
+		const { outL, outR } = tail();
+		expectApproved("space left", outL);
+		expectApproved("space right", outR);
+	});
+
+	test("a new decay is taken mid-tail", () => {
+		expectApproved("space shorter", tail((s) => s.setDecay(0.5)).outL);
+		expect(tail((s) => s.setDecay(2)).outL).toEqual(tail().outL);
+	});
+
+	const click = (space: Space, blocks: number) => {
+		const none = () => new Float32Array(16);
+		const out = new Float32Array(16 * blocks);
+		let silentAt = -1;
+		for (let i = 0; i < blocks; i++) {
+			const send = none();
+			if (i === 0) send[0] = 0.001;
+			space.process(
+				send,
+				none(),
+				none(),
+				out.subarray(16 * i, 16 * i + 16),
+				none(),
+			);
+			if (silentAt < 0 && space.silent) silentAt = i;
+		}
+		return { out, silentAt };
+	};
+
+	test("a click's room falls silent when all it holds has rung out", () => {
+		const space = new Space(RATE, {
+			reverbS: 0.3,
+			echoS: 0.1,
+			echoFeedback: 0,
+		});
+		expect(click(space, 2000).silentAt).toBe(496);
+	});
+
+	test("a cleared room starts again as new", () => {
+		const spec = { reverbS: 1, echoS: 0.1, echoFeedback: 0.3 };
+		const used = new Space(RATE, spec);
+		click(used, 40);
+		used.clear();
+		expect(click(used, 400).out).toEqual(click(new Space(RATE, spec), 400).out);
 	});
 });

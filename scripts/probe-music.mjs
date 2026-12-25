@@ -111,8 +111,8 @@ const RENDERED = {
 		onset: 467.29,
 	},
 	"music-adaptive-ladder": {
-		rms: 0.02275,
-		peak: 0.16377,
+		rms: 0.02412,
+		peak: 0.17326,
 		hz: 918,
 		onset: 38.54,
 	},

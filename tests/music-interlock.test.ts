@@ -8,8 +8,14 @@ import {
 } from "../src/music-interlock";
 import { CHARACTERS } from "../src/music-school-types";
 import { seededRand } from "../src/rng";
+import { APPROVED, written } from "./helpers/music-digest";
 
-const DRIVE = CHARACTERS.drive.lines.map((l) => l.pools);
+test("the beds are the approved ones, note for note", () => {
+	expect(written.calm()).toEqual(APPROVED.calm);
+	expect(written.techno()).toEqual(APPROVED.techno);
+});
+
+const DRIVE = CHARACTERS.drive.lines.map((l) => l.pools ?? []);
 const SEEDS = Array.from({ length: 200 }, (_, i) => (i * 2654435761) >>> 0);
 const LADDER = [36, 39, 43, 48, 51, 55];
 
