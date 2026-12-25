@@ -6,6 +6,7 @@
  */
 import { flyToFreighter } from "./lib/beacon-flight.mjs";
 import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
+import { installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
 	bootedGame,
@@ -27,6 +28,7 @@ const CASES = [
 
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 watch(page);
+await page.addInitScript(installFakePad);
 const frames = (n = 8) => page.evaluate((count) => window.__frames(count), n);
 const shot = async (name) => {
 	if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });

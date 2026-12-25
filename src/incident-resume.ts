@@ -103,8 +103,6 @@ export function resumedArrivalS(
 	)(startAtS + DAY_S);
 	// Stryker disable next-line ConditionalExpression: no measured flight takes a day
 	if (arrivalStartedAtS === undefined)
-		throw new UnfinishedVisitError(
-			`a repaired freighter did not arrive in a day: ${row.binding.key} voyage ${row.binding.voyage}`,
-		);
+		throw new UnfinishedVisitError(row.binding.key);
 	return arrivalStartedAtS;
 }

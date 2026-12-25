@@ -148,8 +148,10 @@ export function routeLossPoint(
 ) {
 	const cache: TrafficCruiseCache = new Map();
 	const clear: number[] = [];
+	// Stryker disable next-line EqualityOperator: at arrivalAtS the ship is already on its final approach
 	for (let at = leg.departureAtS; at < leg.arrivalAtS; at += LOSS_SAMPLE_S) {
 		const { phase, pos } = replayMissingShipment(record, actor, leg, at, cache);
+		// Stryker disable next-line ConditionalExpression: every other phase of a measured voyage lies beside a station, which the clearance excludes
 		if (phase === "cruise" && clearForLoss(pos, makeSystem(record, at).bodies))
 			clear.push(at);
 	}

@@ -3,6 +3,7 @@ import { targetDesignation } from "../src/display-contact";
 import { flyFreighter } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import { deliveryDueS, INCIDENT_REPAIR_S } from "../src/incident-time";
+import { resumedFlight } from "../src/incident-resume";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { wreckContact } from "../src/long-range-scanner";
 import {
@@ -17,6 +18,7 @@ import {
 	recordDestinationReport,
 	shipmentLeads,
 } from "../src/missing-shipment-clues";
+import { heardOf } from "../src/missing-shipment-rows";
 import {
 	identifyShipmentWreck,
 	missingShipmentReading,
@@ -137,7 +139,22 @@ const contactAt = (world: WorldState, at = world.gameTime) => {
 	return reading && wreckContact(reading);
 };
 
+test("a save may only hold a loss that was still to come when it was drawn", () => {
+	const boundAt = (atS: number) => {
+		const world = structuredClone(failure.lost);
+		rowOf(world).boundAtS = atS;
+		return () => reload(world);
+	};
+	expect(boundAt(binding.lossAtS - 1)).not.toThrow();
+	expect(boundAt(binding.lossAtS)).toThrow("missing shipment");
+});
+
 describe("the distress beacon", () => {
+	test("is raised by a clue, not by finding the ship", () => {
+		expect(heardOf(rowOf(failure.found))).toBe(false);
+		expect(heardOf(rowOf(told(failure.lost)))).toBe(true);
+	});
+
 	test("is on no list before the pilot hears of the loss", () => {
 		expect(contactAt(failure.lost)).toBeNull();
 	});
@@ -243,6 +260,25 @@ describe("a repaired freighter", () => {
 			resolvedAtS: due,
 			timeline: { outcome: "recovered" },
 		});
+	});
+
+	test("a stop beside a planet moves with that planet until the restart", () => {
+		const planetAt = (at: number) =>
+			makeSystem(failure.record, at).bodies.find((b) => b.kind === "planet")!;
+		const { pos, id } = planetAt(binding.lossAtS);
+		const beside = { ...pos, x: pos.x + 19_000 };
+		const loss = { ...row.loss!, pos: beside };
+		const startAtS = binding.lossAtS + 5_000;
+		const from = resumedFlight(47, { binding, loss }, startAtS)(startAtS);
+		const later = planetAt(startAtS).pos;
+		expect(apart(later, pos)).toBeGreaterThan(1000);
+		expect(from.pos.x - later.x).toBeCloseTo(19_000, 3);
+		expect(from.pos.y).toBeCloseTo(later.y, 3);
+		const world = failure.aided();
+		rowOf(world).loss = loss;
+		const lying = hullAt(world, restart - 60);
+		expect(lying!.pose.bodyId).toBe(id);
+		expect(lying!.region).toBeUndefined();
 	});
 
 	test("stays a target while it flies", () => {
