@@ -432,16 +432,75 @@ function motif(rand: () => number) {
 	return { rhythm, shape };
 }
 
+type Motif = ReturnType<typeof motif>;
+
+const drawGhosts = (rand: () => number) => [
+	{ part: "ghostL", step: 0.75, turn: pickOf(rand, [5, 7]) },
+	{ part: "ghostR", step: 1 / 3, turn: pickOf(rand, [8, 11]) },
+];
+
+interface IslandBar {
+	readonly bar: number;
+	readonly from: number;
+	readonly h: number;
+	readonly plain: readonly number[];
+}
+
+function islandMelody(
+	s: PianoScene,
+	t: Tools,
+	m: Motif,
+	{ bar, from, h, plain }: IslandBar,
+) {
+	const half = Math.floor(bar / 2) % 2;
+	const sings = h > 0.15 && bar % 8 !== 7;
+	if (sings) {
+		const rhythm = m.rhythm[bar % 2].filter(([at]) => at < s.beats);
+		rhythm.forEach(([at, dur], i) => {
+			const d = m.shape[(bar % 2) * 3 + i + half * 6];
+			const strong = at === 0 || at === 2;
+			const raw = t.deg(72, d) - (s.tonic > 6 ? 12 : 0);
+			const p = strong ? ladder(plain, raw - 2, 1)[0] : raw;
+			t.note("melody", from + at, dur, p, 0.36 + 0.3 * h);
+			if (h > 0.85) t.w.at("solo", from + at, dur, p, 0.5);
+		});
+	}
+}
+
+function islandGhosts(
+	s: PianoScene,
+	t: Tools,
+	ghosts: ReturnType<typeof drawGhosts>,
+	{ from, h, plain }: IslandBar,
+) {
+	for (const g of ghosts) {
+		const up = ladder(plain, 67, 7);
+		for (let k = Math.ceil(from / g.step - 1e-6); ; k++) {
+			const at = k * g.step;
+			if (at >= from + s.beats - 1e-6) break;
+			const i = k % g.turn;
+			const fade = 1 - 0.55 * ((at - from) / s.beats);
+			if (s.rand() > h * 0.95 - (i % 3 === 1 ? 0.35 : 0)) continue;
+			t.note(g.part, at, 0.8, up[(i * 3) % up.length], 0.3 * fade);
+		}
+	}
+}
+
+function islandKit(s: PianoScene, t: Tools, { from, h }: IslandBar) {
+	if (s.level === "calm")
+		for (const at of [0, 2.5]) t.note("kick", from + at, 0.5, 30, 0.6);
+	for (let k = 0; k < s.beats * 4; k++) {
+		if (k % 8 === 4) t.note("rim", from + k / 4, 0.05, 88, 0.45);
+		if (s.rand() < 0.5 * h) t.note("hat", from + k / 4, 0.05, 112, 0.35);
+	}
+}
+
 function island(s: PianoScene): NoteEvent[] {
 	const t = tools(s, 0.03);
-	const every = 1;
-	const rootAt = chordPlan(s, "island", every);
+	const rootAt = chordPlan(s, "island", 1);
 	const a = motif(s.rand);
 	const b = motif(s.rand);
-	const ghosts = [
-		{ part: "ghostL", step: 0.75, turn: pickOf(s.rand, [5, 7]) },
-		{ part: "ghostR", step: 1 / 3, turn: pickOf(s.rand, [8, 11]) },
-	];
+	const ghosts = drawGhosts(s.rand);
 	let hand: number[] = [];
 	let bowed: number[] = [];
 	for (let bar = 0; bar < s.bars; bar++) {
@@ -465,31 +524,9 @@ function island(s: PianoScene): NoteEvent[] {
 				broken[k % broken.length],
 				(0.2 + 0.2 * h) * (k % 2 ? 0.8 : 1),
 			);
-		const m = Math.floor(bar / 8) % 3 === 2 ? b : a;
-		const half = Math.floor(bar / 2) % 2;
-		const sings = h > 0.15 && bar % 8 !== 7;
-		if (sings) {
-			const rhythm = m.rhythm[bar % 2].filter(([at]) => at < s.beats);
-			rhythm.forEach(([at, dur], i) => {
-				const d = m.shape[(bar % 2) * 3 + i + half * 6];
-				const strong = at === 0 || at === 2;
-				const raw = t.deg(72, d) - (s.tonic > 6 ? 12 : 0);
-				const p = strong ? ladder(plain, raw - 2, 1)[0] : raw;
-				t.note("melody", from + at, dur, p, 0.36 + 0.3 * h);
-				if (h > 0.85) t.w.at("solo", from + at, dur, p, 0.5);
-			});
-		}
-		for (const g of ghosts) {
-			const up = ladder(plain, 67, 7);
-			for (let k = Math.ceil(from / g.step - 1e-6); ; k++) {
-				const at = k * g.step;
-				if (at >= from + s.beats - 1e-6) break;
-				const i = k % g.turn;
-				const fade = 1 - 0.55 * ((at - from) / s.beats);
-				if (s.rand() > h * 0.95 - (i % 3 === 1 ? 0.35 : 0)) continue;
-				t.note(g.part, at, 0.8, up[(i * 3) % up.length], 0.3 * fade);
-			}
-		}
+		const now: IslandBar = { bar, from, h, plain };
+		islandMelody(s, t, Math.floor(bar / 8) % 3 === 2 ? b : a, now);
+		islandGhosts(s, t, ghosts, now);
 		if (h > 0.25) {
 			for (const p of bowed.slice(1))
 				t.w.at("violins", from, s.beats + 0.2, p, 0.25 + 0.6 * h);
@@ -502,14 +539,7 @@ function island(s: PianoScene): NoteEvent[] {
 				if (k % 4 !== 2)
 					t.note("arp", from + k / 4, 0.5, up[(k * 2 + bar) % 5], 0.22);
 			}
-		if (s.beat && h > 0.55) {
-			if (s.level === "calm")
-				for (const at of [0, 2.5]) t.note("kick", from + at, 0.5, 30, 0.6);
-			for (let k = 0; k < s.beats * 4; k++) {
-				if (k % 8 === 4) t.note("rim", from + k / 4, 0.05, 88, 0.45);
-				if (s.rand() < 0.5 * h) t.note("hat", from + k / 4, 0.05, 112, 0.35);
-			}
-		}
+		if (s.beat && h > 0.55) islandKit(s, t, now);
 	}
 	danger(s, t, rootAt);
 	return pedal(s, t, s.beats, 3.5);

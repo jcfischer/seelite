@@ -56,11 +56,8 @@ export const PIANO_STYLES: Readonly<Record<PianoStyle, PianoStyleSpec>> = {
 };
 export const PIANO_STYLE_NAMES = Object.keys(PIANO_STYLES) as PianoStyle[];
 
-/** Calm is at least this long at the cruise lift, so the director's refresh
- *  comes in before it loops. */
-export const PIANO_CALM_S = 196;
-/** Each level's tempo as a multiple of calm's. */
-export const PIANO_LEVEL_TEMPO: Readonly<Record<MusicLevel, number>> = {
+const PIANO_CALM_S = 196;
+const PIANO_LEVEL_TEMPO: Readonly<Record<MusicLevel, number>> = {
 	calm: 1,
 	wary: 1.04,
 	threat: 1.12,
@@ -83,17 +80,17 @@ const STATION_HEAT: Readonly<Record<StationType, number>> = {
 	outpost: 0.24,
 };
 
-/** How often each style plays (the principal, 2026-12-25). */
+/** How often each style plays (the principal, 2026-12-25). The draw after a
+ *  style leaves that one out, and `PIANO_FOLLOWS` weighs the rest: a style's
+ *  share is in proportion to its weight times the sum of the others', and
+ *  1 × 12 to 4 × 9 is 0.1 to 0.3. */
 export const PIANO_SHARES: Readonly<Record<PianoStyle, number>> = {
 	ritual: 0.1,
 	felt: 0.3,
 	island: 0.3,
 	river: 0.3,
 };
-/** What a style weighs in the draw after another one, which leaves out the
- *  last. A style's share is in proportion to its weight times the sum of the
- *  others', so these keep `PIANO_SHARES`: 1 × 12 to 4 × 9 is 0.1 to 0.3. */
-export const PIANO_FOLLOWS: Readonly<Record<PianoStyle, number>> = {
+const PIANO_FOLLOWS: Readonly<Record<PianoStyle, number>> = {
 	ritual: 1,
 	felt: 4,
 	island: 4,
@@ -147,8 +144,7 @@ function drawTune(systemSeed: number, variant: number, forced?: PianoStyle) {
 	};
 }
 
-/** Calm's length in bars: whole phrases, at least `PIANO_CALM_S`. */
-export const pianoCalmBars = (bpm: number, beats: number) =>
+const pianoCalmBars = (bpm: number, beats: number) =>
 	PHRASE_BARS *
 	Math.ceil((PIANO_CALM_S * 1.06 * bpm) / 60 / beats / PHRASE_BARS);
 
