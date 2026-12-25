@@ -1,5 +1,8 @@
+import { installMetropolisSurface } from "../src/metropolis-plating";
+
 import { createGrowthPlan } from "../src/metropolis-plan";
 import {
+	Texture,
 	Mesh,
 	type BufferGeometry,
 	type MeshStandardMaterial,
@@ -119,5 +122,29 @@ test("a turned district keeps its upright annex inside the fixed box", () => {
 			hy: 0.12,
 			hz: 0.082,
 		});
+	}
+});
+
+test("the Blender surface replaces city paint without changing lights or the dock", () => {
+	const industrial = new Texture();
+	installMetropolisSurface(industrial);
+	try {
+		const m = buildStationForm("trade", "f", 0x969696, 1, 47);
+		const left = m.root.getObjectByName("outward-wheel-left")!;
+		const skin = (
+			left.getObjectByName("rotor")!.children[0] as Mesh<
+				BufferGeometry,
+				MeshStandardMaterial
+			>
+		).material;
+		expect(skin.map).toBe(industrial);
+		expect(skin.roughnessMap).toBeTruthy();
+		expect(skin.normalMap).toBeTruthy();
+		m.spinner.traverse((o) => {
+			if (o instanceof Mesh) expect(o.material.map).not.toBe(industrial);
+		});
+		m.dispose();
+	} finally {
+		installMetropolisSurface(null);
 	}
 });

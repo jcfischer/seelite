@@ -1,7 +1,8 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { EMISSIVE_CEILING } from "./light-rig";
-import { metropolisPlating } from "./metropolis-plating";
+
+import { metropolisArmour, metropolisPlating } from "./metropolis-plating";
 import { hullLoft, scaleUVs } from "./loft";
 import {
 	towerRadius,
@@ -298,8 +299,37 @@ function wheel(mats: Materials, r: number) {
 			p.box("skin", v(ca * (r - 92), sa * (r - 92), 264), v(90, 60, 12), q);
 		}
 
-		if (i % 3 !== 0)
-			p.box("alloy", v(ca * (r + 1), sa * (r + 1), 0), v(6, 70, 220), q);
+		const pitch = (Math.PI * r) / 48;
+		const depth = i % 2 === 0 ? r + 1 : r - 1;
+		for (let bay = 0; bay < 5; bay++) {
+			const z = (bay - 2) * 64;
+			const pattern = (i * 7 + bay * 11) % 13;
+			if (pattern === 0) continue;
+			const finish = pattern < 4 ? "alloy" : "skin";
+			p.box(finish, v(ca * depth, sa * depth, z), v(6, pitch - 10, 61), q);
+			if (pattern === 5 || pattern === 9) {
+				p.box(
+					"dark",
+					v(ca * (depth + 3), sa * (depth + 3), z),
+					v(2, pitch * 0.59, 29),
+					q,
+				);
+				for (const dz of [-9, -3, 3, 9])
+					p.box(
+						"alloy",
+						v(ca * (depth + 4), sa * (depth + 4), z + dz),
+						v(2, pitch * 0.55, 2),
+						q,
+					);
+			}
+			if (pattern === 7)
+				p.box(
+					"bronze",
+					v(ca * (depth + 3), sa * (depth + 3), z + 21),
+					v(2, pitch - 14, 6),
+					q,
+				);
+		}
 		const next = ((i + 1) / 96) * Math.PI * 2;
 		p.bar(
 			"bronze",
@@ -389,7 +419,7 @@ export function buildMetropolis(
 	},
 ) {
 	const { albedo, wear: roughness, seams: normal } = maps;
-	const texture = metropolisPlating(albedo);
+	const texture = metropolisArmour(albedo);
 	const mats: Materials = {
 		skin: new T.MeshStandardMaterial({
 			color: 0xf6f2e9,
@@ -413,7 +443,7 @@ export function buildMetropolis(
 		}),
 		facade: new T.MeshStandardMaterial({
 			color: 0xd7dbe0,
-			map: texture,
+			map: metropolisPlating(albedo),
 			metalnessMap: roughness,
 			normalMap: normal,
 			normalScale: new T.Vector2(0.7, 0.7),
@@ -528,7 +558,6 @@ export function buildMetropolis(
 	result.add(spine);
 	const panes = batchDistricts(fixed, spine, mats);
 	fixed.removeFromParent();
-
 	return {
 		root: result,
 		panes,

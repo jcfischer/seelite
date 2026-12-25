@@ -3,8 +3,10 @@
 The approved [finish 15 study](https://github.com/jcfischer/seelite/pull/972)
 at `5c24f683` supplies the four radial districts, spine, enclosed galleries and
 two outward wheels. This integration uses the same station builder in flight
-and in the model viewer. It introduces no runtime file, external request or
-new blocking model. The game generates its own trade plating and window lights.
+and in the model viewer. When it is the home station, boot waits for the same
+industrial surface image as the Blender stations. The existing registry loads
+it once. On later arrivals the generated plating covers the load. The city
+adds no new asset file. The game generates the window lights.
 The study's painted maps, display traffic and dummy docking recess stay out.
 
 ## Where to fly
@@ -59,7 +61,9 @@ pair. A turned district's annex stays upright, so its collision box keeps
 the same 45 m offset. The thinnest proxy primitive measures 5 m. That is
 an exact dimension, separate from the 60 m containment check.
 
-The city adds a cached 512 × 512 RGBA colour tile to the worn trade maps.
+The armour uses the Blender Wheel’s industrial surface over the trade wear
+and normal maps. Raised panels and louvres break up the curved outer wall.
+The service panels use a cached 512 × 512 RGBA colour tile.
 Its fasteners, vent slots and painted maintenance strips follow the same
 plate layout as the wear and seam textures. At 200 m per tile the finish
 has a consistent scale on the box fittings, drums and wheel hubs.

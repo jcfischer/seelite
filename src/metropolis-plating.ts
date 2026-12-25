@@ -50,3 +50,11 @@ export function metropolisPlating(base: T.DataTexture) {
 	finishes.set(base, map);
 	return map;
 }
+
+let industrial: T.Texture | null = null;
+export function installMetropolisSurface(map: T.Texture | null) {
+	industrial = map;
+}
+export function metropolisArmour(base: T.DataTexture) {
+	return industrial ?? metropolisPlating(base);
+}
