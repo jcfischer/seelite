@@ -745,7 +745,10 @@ import {
 	planJump,
 	stepCharge,
 } from "./hyperspace";
-import { trafficIdentityRecord } from "./inter-system-traffic";
+import {
+	trafficIdentityRecord,
+	warmInboundBounds,
+} from "./inter-system-traffic";
 import { keyDispatch } from "./key-dispatch";
 import {
 	anyOf,
@@ -6083,6 +6086,7 @@ class Game {
 	private farPass!: RenderPass;
 	private approachPass!: RenderPass;
 	private arrivalWarm: Generator<void, void> | null = null;
+	private trafficWarm: Generator<void, void> | null = null;
 
 	private readonly heldLayers = new Set<RenderPass>();
 
@@ -14691,6 +14695,9 @@ class Game {
 			return false;
 		}
 		this.jumpCharge = beginCharge(to.index);
+		this.trafficWarm = warmInboundBounds(this.world.galaxy, to.index, (index) =>
+			this.traffic.contentsFor(index),
+		);
 		this.setWitchspace(beginWitchspace());
 		this.jumpNotice = `jumping to ${to.name}`;
 		return true;
@@ -19274,6 +19281,7 @@ class Game {
 		// `reconcilePointerLock`'s to say, and this line is not a second copy.
 		this.reconcilePointerLock();
 		if (this.arrivalWarm?.next().done) this.arrivalWarm = null;
+		if (this.trafficWarm?.next().done) this.trafficWarm = null;
 		const now = performance.now();
 		const dt = this.lastTime
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)

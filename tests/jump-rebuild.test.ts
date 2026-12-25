@@ -116,6 +116,22 @@ describe("an arrival bakes its sky behind the witchspace dark (#1663)", () => {
 	});
 });
 
+describe("the charge warms the destination's traffic (#1663)", () => {
+	test("a charge that begins starts the warm-up for its destination", () => {
+		inOrder(
+			methodBody("chargeJump"),
+			"this.jumpCharge = beginCharge(to.index)",
+			"warmInboundBounds(",
+		);
+	});
+
+	test("each frame steps it once, beside the arrival steps", () => {
+		const at = main.indexOf("private animate = () => {");
+		const frame = main.slice(at, at + 1200);
+		inOrder(frame, "this.trafficWarm?.next()", "const now = performance.now()");
+	});
+});
+
 describe("a jump tears down before it builds", () => {
 	const rebuild = methodBody("rebuildSystem");
 
