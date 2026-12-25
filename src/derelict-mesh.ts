@@ -1,9 +1,15 @@
 import * as THREE from "three";
 import { tearHull } from "./derelict-tear";
 import { HULL_SPECS, type HullId } from "./hull";
+import { type HullTraces, markHull } from "./hull-traces";
 import { buildShipMesh } from "./ship-mesh";
 import { hullFinishId, setHullFinish } from "./ship-surface";
-export function buildDerelictMesh(hull: HullId): THREE.Group {
+/** A dead hull. `damage` says what is known to have killed it; without it the
+ *  hull is torn and scorched and carries no marks of a cause. */
+export function buildDerelictMesh(
+	hull: HullId,
+	damage?: HullTraces | "none",
+): THREE.Group {
 	const previous = hullFinishId();
 	let root: THREE.Group;
 	try {
@@ -14,7 +20,8 @@ export function buildDerelictMesh(hull: HullId): THREE.Group {
 	}
 	// Node #735: torn sections and an exposed frame, inside the built envelope.
 	// Before the dark pass, so what the tear adds goes dark with the rest.
-	const torn = tearHull(root, hull);
+	const torn =
+		damage === "none" ? null : tearHull(root, hull, damage !== "collision");
 	const clones = new Map<THREE.Material, THREE.Material>();
 	root.traverse((object) => {
 		if (object.name === "nav-lights" || object instanceof THREE.Light) {
@@ -46,6 +53,7 @@ export function buildDerelictMesh(hull: HullId): THREE.Group {
 			? object.material.map(dark)
 			: dark(object.material);
 	});
+	if (damage && damage !== "none") markHull(root, damage);
 	root.userData.derelict = true;
 	root.userData.finish = "worn";
 	root.userData.torn = torn

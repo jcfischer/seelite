@@ -526,7 +526,11 @@ export interface TornHull {
  * geometry and material is marked `derelictOwned` for `disposeDerelict`.
  * Returns null for a hull with nothing it can tear, which is left whole.
  */
-export function tearHull(root: THREE.Group, hull: HullId): TornHull | null {
+export function tearHull(
+	root: THREE.Group,
+	hull: HullId,
+	scorched = true,
+): TornHull | null {
 	root.updateMatrixWorld(true);
 	const lofts = tearableParts(root, hull);
 	// Node #831 can replace a procedural wreck with an authored hull. The
@@ -569,7 +573,7 @@ export function tearHull(root: THREE.Group, hull: HullId): TornHull | null {
 			centre: centre.toArray(),
 			outward: centre.clone().sub(loft.axis[patch.ring]).normalize().toArray(),
 		});
-		const geometry = cutSkin(loft, hull, removed, envelope);
+		const geometry = cutSkin(loft, hull, removed, envelope, scorched);
 		loft.mesh.geometry = geometry;
 		loft.mesh.material = scorchedMaterial(loft.mesh.material as THREE.Material);
 		const liner = new THREE.Mesh(geometry, linerMaterial);
@@ -603,6 +607,7 @@ function cutSkin(
 	hull: string,
 	removed: Set<number>,
 	envelope: THREE.Box3,
+	scorched: boolean,
 ) {
 	const source = loft.geometry;
 	const geometry = source.clone();
@@ -651,7 +656,7 @@ function cutSkin(
 	const p = new THREE.Vector3();
 	for (let i = 0; i < position.count; i += 1) {
 		const d = distance(i);
-		if (d < SCORCH.length) {
+		if (scorched && d < SCORCH.length) {
 			const shade = SCORCH[d] * (0.85 + 0.3 * hash01(hull, i, 3));
 			colours.fill(Math.min(1, shade), i * 3, i * 3 + 3);
 		}

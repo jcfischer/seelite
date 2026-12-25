@@ -495,3 +495,54 @@ describe("the broken look goes dark with the rest", () => {
 		disposeDerelict(wreck);
 	});
 });
+
+describe("what a hull shows of how it was lost (node #1443)", () => {
+	const colours = (root: THREE.Object3D) => {
+		let darkest = 1;
+		root.traverse((o) => {
+			if (!(o instanceof THREE.Mesh)) return;
+			const colour = o.geometry.getAttribute("color");
+			if (colour && o.geometry.userData.derelictOwned)
+				for (let i = 0; i < colour.count; i++)
+					darkest = Math.min(darkest, colour.getX(i));
+		});
+		return darkest;
+	};
+	const TORN = TEARABLE[0];
+
+	test("fire scorches the tear, a collision tears without a scorch", () => {
+		const fire = buildDerelictMesh(TORN);
+		const collision = buildDerelictMesh(TORN, "collision");
+		expect(colours(fire)).toBeLessThan(0.3);
+		expect(colours(collision)).toBe(1);
+		expect(collision.userData.torn).toEqual(fire.userData.torn);
+		expect(fire.userData.traces).toBeUndefined();
+		disposeDerelict(fire);
+		disposeDerelict(collision);
+	});
+
+	test("a hull with a known cause is marked, in its own way", () => {
+		for (const hull of ["freighter", TORN] as const) {
+			const shot = buildDerelictMesh(hull, "attack").userData.traces;
+			const hits = shot.marks.filter((m: THREE.Vector4) => m.w > 0);
+			expect([hull, shot.kind]).toEqual([hull, "attack"]);
+			expect(hits.length).toBeGreaterThanOrEqual(6);
+			const box = drawnHullBox(live(hull)).expandByScalar(1e-6);
+			for (const m of hits)
+				expect(box.containsPoint(new THREE.Vector3(m.x, m.y, m.z))).toBe(true);
+			const crushed = buildDerelictMesh(hull, "collision").userData.traces;
+			expect(crushed.kind).toBe("collision");
+			expect(crushed.marks.filter((m: THREE.Vector4) => m.w > 0)).toHaveLength(
+				1,
+			);
+		}
+	});
+
+	test("a disabled hull is whole and dark", () => {
+		const whole = buildDerelictMesh(TORN, "none");
+		expect(whole.userData.torn).toBeNull();
+		expect(geometryHash(whole)).toBe(geometryHash(live(TORN)));
+		expect(whole.userData.derelict).toBe(true);
+		disposeDerelict(whole);
+	});
+});
