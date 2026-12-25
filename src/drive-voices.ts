@@ -1,5 +1,5 @@
 import type { FlightMix, SweepSwallow } from "./audio-cue";
-import type { NoiseKind, SoundKit } from "./sound-kit";
+import { type NoiseKind, ParamAimer, type SoundKit } from "./sound-kit";
 
 const SILENT = 0.0001;
 
@@ -172,6 +172,30 @@ class OneShot {
 		this.until(kit.loop("white", jet, at + 0.4), at + dur + 0.02);
 	}
 
+	scrape(
+		to: AudioNode,
+		side: number,
+		[hz, q]: readonly [number, number],
+		seconds: number,
+		grip: { floor: number; swing: number; gapS: number; jitterS: number },
+	): BiquadFilterNode {
+		const { kit } = this;
+		const drag = kit.gain(kit.pan(to, side), grip.floor);
+		for (
+			let at = 0;
+			at < seconds;
+			at += grip.gapS + Math.random() * grip.jitterS
+		)
+			drag.gain.setTargetAtTime(
+				grip.floor + grip.swing * Math.random() ** 3,
+				kit.ctx.currentTime + at,
+				0.032,
+			);
+		const plate = kit.filter("bandpass", hz, q, drag);
+		this.noise("white", plate, seconds + 0.03);
+		return plate;
+	}
+
 	done(): Played {
 		return {
 			root: this.root,
@@ -187,7 +211,11 @@ export function playCharge(kit: SoundKit, out: AudioNode, seconds: number) {
 	const shot = new OneShot(kit, out);
 	const lastS = seconds - 0.34;
 	let stroke = 0;
-	for (let at = 0.02, gap = 0.42; at < lastS; at += gap, gap *= 0.85) {
+	for (
+		let at = 0.02, gap = 0.42;
+		at < lastS;
+		at += gap, gap = Math.max(0.09, gap * 0.85)
+	) {
 		const share = at / seconds;
 		const side = stroke++ % 2 ? 0.45 : -0.45;
 		shot.thud(at, 104, 42, 0.17, 0.24 + 0.24 * share);
@@ -360,16 +388,13 @@ export function playRide(
 	const { cut, rate } = blades(kit, 74, kit.gain(env, 0.32));
 	shot.until(rate, end);
 	shot.noise("white", kit.filter("bandpass", 1350, 0.7, cut), end);
-	for (const [i, hz] of [388, 913, 1720].entries()) {
-		const grind = kit.gain(kit.pan(env, SIDES[i + 1]), 0.2);
-		for (let at = 0; at < seconds; at += 0.05 + Math.random() * 0.18)
-			grind.gain.setTargetAtTime(
-				0.15 + 1.7 * Math.random() ** 3,
-				kit.ctx.currentTime + at,
-				0.03,
-			);
-		shot.noise("white", kit.filter("bandpass", hz, 16, grind), end);
-	}
+	for (const [i, hz] of [388, 913, 1720].entries())
+		shot.scrape(env, SIDES[i + 1], [hz, 16], seconds, {
+			floor: 0.15,
+			swing: 1.7,
+			gapS: 0.05,
+			jitterS: 0.18,
+		});
 	return shot.done();
 }
 
@@ -408,7 +433,7 @@ export function playUnfold(kit: SoundKit, out: AudioNode, seconds: number) {
 	return shot.done();
 }
 
-/** The wound behind the ship: metal dragged over metal, slower and duller
+/** The rift left behind the ship: metal dragged over metal, slower and duller
  *  until it is gone. */
 export function playRift(kit: SoundKit, out: AudioNode, seconds: number) {
 	const shot = new OneShot(kit, out);
@@ -440,19 +465,16 @@ export function playRift(kit: SoundKit, out: AudioNode, seconds: number) {
 			Math.random() * 1.2 - 0.6,
 		);
 	for (const [i, hz] of [340, 610, 1090].entries()) {
-		const drag = kit.gain(kit.pan(env, SIDES[i + 1]), 0.05);
-		for (let at = 0; at < seconds; at += 0.06 + Math.random() * 0.24)
-			drag.gain.setTargetAtTime(
-				0.08 + 1.3 * Math.random() ** 3,
-				kit.ctx.currentTime + at,
-				0.035,
-			);
-		const plate = kit.filter("bandpass", hz, 13, drag);
+		const plate = shot.scrape(env, SIDES[i + 1], [hz, 13], seconds, {
+			floor: 0.08,
+			swing: 1.3,
+			gapS: 0.06,
+			jitterS: 0.24,
+		});
 		kit.path(plate.frequency, [
 			[0, hz],
 			[seconds, hz * 0.55],
 		]);
-		shot.noise("white", plate, seconds + 0.02);
 	}
 	return shot.done();
 }
@@ -573,7 +595,7 @@ interface Graph {
  *  up, is clutched in, and runs down on its own when let go. */
 export class DriveLoops {
 	private graph: Graph | null = null;
-	private readonly aimed = new Map<AudioParam, number>();
+	private readonly params: ParamAimer;
 	private at = -1;
 	private spooled = 0;
 	private lurch = 0;
@@ -581,7 +603,9 @@ export class DriveLoops {
 	constructor(
 		private readonly kit: SoundKit,
 		private readonly out: AudioNode,
-	) {}
+	) {
+		this.params = new ParamAimer(kit.ctx);
+	}
 
 	set(mix: FlightMix) {
 		const t = this.kit.ctx.currentTime;
@@ -609,28 +633,28 @@ export class DriveLoops {
 		const load =
 			on > 0 ? 0.55 + 0.45 * on : 2.1 * s ** 0.6 * (1 + 0.7 * this.lurch);
 		const calm = on > 0;
-		this.aim(g.growl.gain, (calm ? 0.042 : 0.1) * load, fade);
-		this.aim(g.growlLid.frequency, 200 * 2 ** (2.6 * turn), swing);
+		this.params.aim(g.growl.gain, (calm ? 0.042 : 0.1) * load, fade);
+		this.params.aim(g.growlLid.frequency, 200 * 2 ** (2.6 * turn), swing);
 		for (const [o, hz] of g.shafts)
-			this.aim(
+			this.params.aim(
 				o.frequency,
 				hz * (1 + 1.5 * turn) * (1 - 0.22 * this.lurch),
 				swing,
 			);
-		this.aim(
+		this.params.aim(
 			g.chop.gain,
 			(calm ? 0.135 : 0.29) * load * (0.5 + 0.5 * turn),
 			fade,
 		);
-		this.aim(g.chopRate.frequency, 13 * 2 ** (3.5 * turn), swing);
-		this.aim(g.chopBand.frequency, 330 * 2 ** (3.1 * turn), swing);
-		this.aim(g.bearing.gain, (calm ? 0.12 : 0.5) * load * turn, fade);
+		this.params.aim(g.chopRate.frequency, 13 * 2 ** (3.5 * turn), swing);
+		this.params.aim(g.chopBand.frequency, 330 * 2 ** (3.1 * turn), swing);
+		this.params.aim(g.bearing.gain, (calm ? 0.12 : 0.5) * load * turn, fade);
 		for (const [f, ratio] of g.bearings)
-			this.aim(f.frequency, 360 * ratio * 2 ** (2.8 * turn), swing);
-		this.aim(g.room.gain, 0.2 * on, 0.3);
-		this.aim(g.roomLid.frequency, 170 + 330 * c, 0.3);
-		this.aim(g.draught.gain, 0.08 * on * c, 0.25);
-		this.aim(g.draughtBand.frequency, 700 * 2 ** (2.9 * c), 0.25);
+			this.params.aim(f.frequency, 360 * ratio * 2 ** (2.8 * turn), swing);
+		this.params.aim(g.room.gain, 0.2 * on, 0.3);
+		this.params.aim(g.roomLid.frequency, 170 + 330 * c, 0.3);
+		this.params.aim(g.draught.gain, 0.08 * on * c, 0.25);
+		this.params.aim(g.draughtBand.frequency, 700 * 2 ** (2.9 * c), 0.25);
 
 		if (on > 0 && Math.random() < 1 - Math.exp(-(0.06 + 0.12 * c) * span))
 			this.rattle(c);
@@ -662,14 +686,6 @@ export class DriveLoops {
 				at += 0.035 + Math.random() * 0.07;
 			}
 		});
-	}
-
-	private aim(param: AudioParam, value: number, tau: number) {
-		const had = this.aimed.get(param) ?? 0;
-		if (value === had) return;
-		if (value !== 0 && Math.abs(value - had) < 0.01 * Math.abs(had)) return;
-		this.aimed.set(param, value);
-		param.setTargetAtTime(value, this.kit.ctx.currentTime, tau);
 	}
 
 	private make(): Graph {

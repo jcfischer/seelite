@@ -22,8 +22,16 @@ const onlyModulates = (n: FakeNode): boolean =>
 	n.outputs.every((o) => o instanceof FakeParam || onlyModulates(o));
 
 const SWALLOW = { fromS: 0.2, toS: 1.15 };
+const RIDE: Cue = {
+	kind: "witchspaceRide",
+	voice: "bed",
+	seconds: 4,
+	openS: 0.5,
+	ringHz: 3,
+};
 const TIMED: [string, Cue, number][] = [
 	["charge", { kind: "witchspaceHum", seconds: 2 }, 2],
+	["long charge", { kind: "witchspaceHum", seconds: 6 }, 6],
 	[
 		"swallowed rise",
 		{ kind: "witchspaceSweep", riseS: 1.4, swallow: SWALLOW },
@@ -31,17 +39,7 @@ const TIMED: [string, Cue, number][] = [
 	],
 	["unfold", { kind: "witchspaceUnfold", seconds: 1.6 }, 1.6],
 	["rift", { kind: "witchspaceRift", seconds: 4.5 }, 4.5],
-	[
-		"ride",
-		{
-			kind: "witchspaceRide",
-			voice: "bed",
-			seconds: 4,
-			openS: 0.5,
-			ringHz: 3,
-		},
-		4,
-	],
+	["ride", RIDE, 4],
 ];
 const FLIGHT: FlightMix = {
 	hum: 1,
@@ -113,7 +111,7 @@ describe("the jump's voices", () => {
 
 	test("the ride's close stops every voice of it with the tunnel", () => {
 		const { audio, ctx } = unlocked("full");
-		audio.play(TIMED[4][1]);
+		audio.play(RIDE);
 		audio.play({ kind: "witchspaceRideClose", seconds: 0.7 });
 		for (const s of ctx.sources as Source[])
 			expect(Math.min(...s.stoppedAt)).toBeCloseTo(ctx.currentTime + 0.75, 6);

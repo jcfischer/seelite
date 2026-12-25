@@ -683,7 +683,13 @@ try {
 			seed: SEED,
 			...opts,
 		});
-		return { modern: r.modern, ...cueStats(r.samples, SR) };
+		const stats = cueStats(r.samples, SR);
+		if (r.left)
+			stats.peak = Math.max(
+				cueStats(r.left, SR).peak,
+				cueStats(r.right, SR).peak,
+			);
+		return { modern: r.modern, ...stats };
 	};
 	const first = await render(SOUND_SET[0]);
 	check("the served engine has the offline seam", first.modern === true);
@@ -798,7 +804,7 @@ try {
 		);
 	}
 
-	const fullArm = { punch: "full" };
+	const fullArm = { punch: "full", stereo: true };
 	const renderedFull = new Map();
 	for (const name of FULL_CUES) {
 		const on = await render(entryOf.get(name), fullArm);
@@ -848,6 +854,17 @@ try {
 		if (high) w = w.slice(1).map((v, i) => v - w[i]);
 		return Math.sqrt(w.reduce((sum, v) => sum + v * v, 0) / w.length);
 	};
+	{
+		const SPOOL = [0.8, 3.4];
+		const on = await raw("flight-cruise-shimmer", fullArm);
+		const was = await raw("flight-cruise-shimmer", heavy);
+		const lift = windowRms(on, SPOOL) / windowRms(was, SPOOL);
+		check(
+			"the spool is fuller on full than on heavy",
+			lift > FULL_MIN_LIFT,
+			`rms x${lift.toFixed(2)} over ${SPOOL.join("–")} s`,
+		);
+	}
 	const loopRows = [
 		// [row, loud timeline, window, quiet timeline, window, high-passed?]
 		[

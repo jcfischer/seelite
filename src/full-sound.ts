@@ -7,7 +7,7 @@ import type {
 	WeaponMix,
 } from "./audio-cue";
 import { DriveLoops } from "./drive-voices";
-import { SoundKit } from "./sound-kit";
+import { ParamAimer, SoundKit } from "./sound-kit";
 
 /** One added part of a full voice: a driven low body, a band of noise whose
  *  filter moves, or a sine partial. */
@@ -363,12 +363,14 @@ export class FullStage {
 	private impulse: AudioBuffer | null = null;
 	private flightLayers: FlightLayers | null = null;
 	private weaponLayers: WeaponLayers | null = null;
-	private readonly aimed = new Map<AudioParam, number>();
+	private readonly params: ParamAimer;
 
 	constructor(
 		readonly kit: SoundKit,
 		private readonly buses: Readonly<Record<CueBus, GainNode>>,
-	) {}
+	) {
+		this.params = new ParamAimer(kit.ctx);
+	}
 
 	out(bus: CueBus, gain = 1): GainNode {
 		const key = `${bus}:${gain}`;
@@ -389,14 +391,14 @@ export class FullStage {
 		}
 		const g = this.flightLayers;
 		const d = mix.drive;
-		this.aim(g.roar.gain, 0.5 * d ** 1.6, 0.12);
-		this.aim(g.roarFilter.frequency, 160 + 1300 * d, 0.2);
-		this.aim(g.sub.gain, 0.16 * d ** 1.6, 0.14);
+		this.params.aim(g.roar.gain, 0.5 * d ** 1.6, 0.12);
+		this.params.aim(g.roarFilter.frequency, 160 + 1300 * d, 0.2);
+		this.params.aim(g.sub.gain, 0.16 * d ** 1.6, 0.14);
 		for (const [osc, base] of g.subOscs)
-			this.aim(osc.frequency, base * (1 + 0.25 * d), 0.3);
-		this.aim(g.exhaust.gain, 0.12 * d * d, 0.1);
-		this.aim(g.exhaustBand.frequency, 600 + 1100 * d, 0.2);
-		this.aim(g.gas.gain, 0.42 * mix.rcs, 0.025);
+			this.params.aim(osc.frequency, base * (1 + 0.25 * d), 0.3);
+		this.params.aim(g.exhaust.gain, 0.12 * d * d, 0.1);
+		this.params.aim(g.exhaustBand.frequency, 600 + 1100 * d, 0.2);
+		this.params.aim(g.gas.gain, 0.42 * mix.rcs, 0.025);
 	}
 
 	weapons(mix: WeaponMix) {
@@ -406,10 +408,14 @@ export class FullStage {
 		}
 		const g = this.weaponLayers;
 		const release = mix.beam > 0 ? 0.012 : 0.06;
-		this.aim(g.body.gain, 0.17 * mix.beam, release);
-		this.aim(g.bodyFilter.frequency, 260 + 500 * mix.heat, 0.1);
-		this.aim(g.air.gain, 0.1 * mix.beam, release);
-		this.aim(g.field.gain, 0.4 * Math.max(mix.sizzleFore, mix.sizzleAft), 0.04);
+		this.params.aim(g.body.gain, 0.17 * mix.beam, release);
+		this.params.aim(g.bodyFilter.frequency, 260 + 500 * mix.heat, 0.1);
+		this.params.aim(g.air.gain, 0.1 * mix.beam, release);
+		this.params.aim(
+			g.field.gain,
+			0.4 * Math.max(mix.sizzleFore, mix.sizzleAft),
+			0.04,
+		);
 	}
 
 	dropWeapons() {
@@ -423,16 +429,8 @@ export class FullStage {
 			g.air.gain,
 			g.field.gain,
 		])
-			this.aimed.delete(param);
+			this.params.forget(param);
 		this.weaponLayers = null;
-	}
-
-	private aim(param: AudioParam, value: number, tau: number) {
-		const had = this.aimed.get(param) ?? 0;
-		if (value === had) return;
-		if (value !== 0 && Math.abs(value - had) < 0.01 * Math.abs(had)) return;
-		this.aimed.set(param, value);
-		param.setTargetAtTime(value, this.kit.ctx.currentTime, tau);
 	}
 
 	private input(bus: CueBus): GainNode {

@@ -1,9 +1,30 @@
 export type NoiseKind = "brown" | "white";
 
+/** Steers running params, writing only a change of more than one percent of
+ *  the last value sent, or any change to or from zero. */
+export class ParamAimer {
+	private readonly aimed = new Map<AudioParam, number>();
+
+	constructor(private readonly ctx: BaseAudioContext) {}
+
+	aim(param: AudioParam, value: number, tau: number) {
+		const had = this.aimed.get(param) ?? 0;
+		if (value === had) return;
+		if (value !== 0 && Math.abs(value - had) < 0.01 * Math.abs(had)) return;
+		this.aimed.set(param, value);
+		param.setTargetAtTime(value, this.ctx.currentTime, tau);
+	}
+
+	forget(param: AudioParam) {
+		this.aimed.delete(param);
+	}
+}
+
 /** The node builders the full arm's voices share, on one context. Built nodes
  *  start at once; a one-shot's caller stops them. */
 export class SoundKit {
 	private readonly noise = new Map<NoiseKind, AudioBuffer>();
+	private readonly curves = new Map<number, Float32Array<ArrayBuffer>>();
 
 	constructor(
 		readonly ctx: BaseAudioContext,
@@ -73,9 +94,13 @@ export class SoundKit {
 
 	driven(to: AudioNode, drive: number): WaveShaperNode {
 		const shaper = this.ctx.createWaveShaper();
-		const curve = new Float32Array(1025);
-		for (let i = 0; i < curve.length; i++)
-			curve[i] = Math.tanh(drive * ((i / 1024) * 2 - 1)) / Math.tanh(drive);
+		let curve = this.curves.get(drive);
+		if (!curve) {
+			curve = new Float32Array(1025);
+			for (let i = 0; i < curve.length; i++)
+				curve[i] = Math.tanh(drive * ((i / 1024) * 2 - 1)) / Math.tanh(drive);
+			this.curves.set(drive, curve);
+		}
 		shaper.curve = curve;
 		shaper.oversample = "2x";
 		shaper.connect(to);
