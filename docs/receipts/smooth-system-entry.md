@@ -89,6 +89,39 @@ when it repeated across runs.
   long frames when a model installs in the background after boot.
 - **The first frame after loading** takes 534-817 ms.
 
+## Follow-up: the jump cut frame (#1663)
+
+Branch `perf/jump-cut-frame`, same instrument, machine and seed.
+
+| Moment | Before | After |
+| --- | --- | --- |
+| `performJump` in the CPU trace | 67.3 ms | 17.1-21.8 ms |
+| Jump cut frame | 83.3 ms (66 ms in the runs above) | 17.7 ms, and 33.3 ms in one run |
+| Worst frame after arrival | 167.4 ms | 32.5-33.4 ms |
+
+1. **Navigation mounts.** The six casts that seat a Coriolis-pattern
+   station's strobes and beacons ran on every build, 23.7 ms of the station
+   build. They now run once, when the builder is made at load.
+2. **Arrival sky.** The equirect bake and its PMREM (10.6 ms) run as the
+   first arrival step, behind the dark, before the programs compile.
+   `whenSkyReady` holds until that step.
+3. **Nebula framebuffer check.** `checkFramebufferStatus` ran on every
+   strip of the nebula bake. It is a synchronous round trip to the GPU
+   process, and one call took 145 ms just after an arrival. It now runs
+   once, after the last strip.
+4. **Hauler bounds.** Entering a system recomputed the hauler bounds of every
+   system within reach (9.5 ms). They are cached per galaxy, and the jump
+   charge fills the destination's, one system per frame.
+
+Still in the cut frame: the witchspace sound (5-6 ms), the interior refresh
+(4 ms) and one program's first use (3-5 ms). After arrival, one relief
+warm-up step takes 12 ms. The 483 ms frame in one run starts the CPU trace
+at the `jump-charge` mark and sampled 4.6 ms of work, so it is the
+instrument and not the game.
+
+Evidence, not committed: `base1`, `u2-1`, `u4-1`, `u4-2` (`.txt`
+and `.json`), and the attribution script `attr.mjs`.
+
 ## Evidence files
 
 Kept in the session scratchpad and not committed: `base1`, `prod1-4`,
