@@ -30,7 +30,12 @@
  * horn's call on the metallophone, out of time, then the kotekan speeding
  * in), Waltz No. 1 looping, and a `resolve` to the cadence.
  */
-import { CADENCE_THEME, HARMONY, THEME } from "../music-danube";
+import {
+	CADENCE_THEME,
+	HARMONY,
+	THEME,
+	THEME_FORTE_BAR,
+} from "../music-danube";
 import { note } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -269,8 +274,9 @@ const WALTZ: NoteEvent[] = [
 			(e) => bar < 9 || bar > 15 || e.part === "polos",
 		);
 	}).flat(),
-	...THEME.filter(([bar]) => bar >= 17).map(([bar, beat, pitch, dur]) =>
-		note("suling", bar, beat, dur, pelog(degreeOf(pitch)), dyn(bar) * 0.8),
+	...THEME.filter(([bar]) => bar >= THEME_FORTE_BAR).map(
+		([bar, beat, pitch, dur]) =>
+			note("suling", bar, beat, dur, pelog(degreeOf(pitch)), dyn(bar) * 0.8),
 	),
 	...HARMONY.flatMap((h, bar) =>
 		h

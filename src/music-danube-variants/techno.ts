@@ -31,7 +31,7 @@ import {
 	HARMONY,
 	THEME,
 } from "../music-danube";
-import { phraseFill, weave } from "../music-danube-lines";
+import { phraseFill, weave, without } from "../music-danube-lines";
 import { at, fromWaltz, minor } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -382,9 +382,7 @@ const WALTZ: NoteEvent[] = [
 	at("crash", 0, 4, HAT, 0.7),
 	at("crash", 34, 4, HAT, 0.9),
 	at("crash", 50, 4, HAT, 1),
-	...kit(0, 16, { clap: true }).filter(
-		(e) => !(e.part === "kick" && FILL_BEATS.includes(e.bar * 4 + e.beat)),
-	),
+	...without(kit(0, 16, { clap: true }), "kick", FILL_BEATS),
 	...FILL_BEATS.flatMap((t) =>
 		[0, 0.25, 0.5, 0.75].map((q, i) =>
 			at("clap", t + q, 0.15, CLAP - 4, 0.35 + i * 0.12),
