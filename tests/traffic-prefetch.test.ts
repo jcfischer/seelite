@@ -4,6 +4,7 @@ import {
 	buildHaulerPlans,
 	haulerBoundsCached,
 	inboundCandidates,
+	TRAFFIC_TANK_LY,
 	warmInboundBounds,
 } from "../src/inter-system-traffic";
 import { generateContents } from "../src/system";
@@ -22,8 +23,11 @@ test("warming a destination during the charge leaves its arrival no bounds to co
 	const before = haulerBoundsCached(galaxy);
 	expect(warm(galaxy, 49)).toBeGreaterThan(1);
 	const warmed = haulerBoundsCached(galaxy);
-	expect(warmed).toBeGreaterThan(before);
+	const destinationAlone = new Map();
+	buildHaulerPlans(galaxy, 49, contentsOf(galaxy), destinationAlone);
+	expect(warmed - before).toBeGreaterThan(destinationAlone.size);
 	buildHaulerPlans(galaxy, 49, contentsOf(galaxy));
+	expect(haulerBoundsCached(galaxy)).toBe(warmed);
 	inboundCandidates(galaxy, 49, contentsOf(galaxy));
 	expect(haulerBoundsCached(galaxy)).toBe(warmed);
 });
@@ -37,4 +41,24 @@ test("two worlds whose galaxies share a number keep their own bounds, and plans 
 		expect(buildHaulerPlans(galaxy, 49, contentsOf(galaxy))).toEqual(
 			buildHaulerPlans(galaxy, 49, contentsOf(galaxy), new Map()),
 		);
+});
+
+test("the warm-up visits the destination, then each same-galaxy system within a tank, the tank's edge included", () => {
+	const real = generateGalaxy(91_731, 0);
+	const at = (i: number, x: number, galaxy = real.index) => ({
+		...real.systems[i],
+		galaxy,
+		pos: { x, y: 0, z: 0 },
+	});
+	const fixture: Galaxy = {
+		...real,
+		systems: [
+			at(0, 0),
+			at(1, 1),
+			at(2, TRAFFIC_TANK_LY),
+			at(3, TRAFFIC_TANK_LY + 0.5),
+			at(4, 2, real.index + 1),
+		],
+	};
+	expect(warm(fixture, fixture.systems[0].index)).toBe(3);
 });
