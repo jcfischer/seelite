@@ -495,7 +495,7 @@ describe("the whole save (#508 D4)", () => {
 		const commander = newCommanderRecord("courier");
 		commander.requests = recordKill(accepted(), REF, 100);
 		const saved = serializeSave({ world, commander });
-		expect((saved as { saveSchemaVersion: number }).saveSchemaVersion).toBe(24);
+		expect((saved as { saveSchemaVersion: number }).saveSchemaVersion).toBe(25);
 		expect(parseSave(saved)).toMatchObject({ world, commander });
 	});
 });
