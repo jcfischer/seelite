@@ -386,9 +386,10 @@ describe("production contract ownership", () => {
 				"probe-mining-mounts.mjs",
 				"probe-mining-release.mjs",
 				"probe-mining-survey.mjs",
+				"probe-ring-water.mjs",
 			])
 				expect(selected).toContain(probe);
-			expect(selected).toHaveLength(SMOKE_PROBES.length + 7);
+			expect(selected).toHaveLength(SMOKE_PROBES.length + 8);
 		}
 	});
 	test("a module the shared boot roots import selects its own contracts, not every game probe (node #1473)", () => {
