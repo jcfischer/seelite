@@ -798,6 +798,16 @@ describe("holding what the song slots play", () => {
 
 	test("a song sounds the same on recordings cut to what it plays as on whole ones", () => {
 		const m = RICH;
+		const tones = new Map<number, Int16Array>();
+		const tone = (root: number) => {
+			const known = tones.get(root);
+			if (known) return known;
+			const data = new Int16Array(40 * 8000 + 4);
+			for (let i = 0; i < data.length; i++)
+				data[i] = 9000 * Math.sin(i * 0.3 + root);
+			tones.set(root, data);
+			return data;
+		};
 		for (const song of [JAZZ_TRIO, GYMNOPEDIE_PIANO, pianoFlightBed(1234, 0)]) {
 			const bank = (whole: boolean): SampleBank => {
 				const s = secondsPlayed(song, "piano-grand-rich", m);
@@ -812,10 +822,7 @@ describe("holding what the song slots play", () => {
 								root: z.root,
 								scale: 1 / 32767,
 								data: seconds
-									? Int16Array.from(
-											{ length: Math.ceil(seconds * 8000) + 4 },
-											(_, i) => 9000 * Math.sin(i * 0.3 + z.root),
-										)
+									? tone(z.root).slice(0, Math.ceil(seconds * 8000) + 4)
 									: null,
 							};
 						}),
