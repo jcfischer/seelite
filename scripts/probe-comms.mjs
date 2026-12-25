@@ -1426,7 +1426,10 @@ try {
 	await page.waitForTimeout(700);
 	const older = await readPage();
 	const olderEvents = await pressOn("view", "Events");
-	const walked = await walkTo(() => page.keyboard.press("ArrowUp"), "People");
+	const olderWalk = await walkTo(
+		() => page.keyboard.press("ArrowUp"),
+		"People",
+	);
 	await page.keyboard.press("Enter");
 	const olderPeople = await readPage();
 	check(
@@ -1436,7 +1439,7 @@ try {
 			older.replies.length === 0 &&
 			/no screen for calls/.test(older.note ?? "") &&
 			olderEvents.events.rows > 0 &&
-			walked.ring === "People" &&
+			olderWalk.ring === "People" &&
 			olderPeople.view === "People",
 		JSON.stringify({ older, olderEvents: olderEvents.events, olderPeople }),
 	);
