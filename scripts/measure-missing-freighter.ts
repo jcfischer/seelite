@@ -239,7 +239,11 @@ const same = (a: unknown, b: unknown) =>
 
 /** The first later voyage lost to each cause: read just after the loss, read
  *  only after its end, and replayed from a save made between the two. */
-export function measureIncidentCauses(seed: number, galaxy: Galaxy) {
+export function measureIncidentCauses(
+	seed: number,
+	galaxy: Galaxy,
+	systems = galaxy.systems.map(({ index }) => index),
+) {
 	const get = (index: number) => generateContents(galaxy.systems[index]);
 	const fresh = newWorld(seed);
 	const later: WorldState = {
@@ -256,7 +260,8 @@ export function measureIncidentCauses(seed: number, galaxy: Galaxy) {
 		shipmentHandoffs(world, null, world.gameTime).flatMap(({ lines }) => lines);
 	const found = new Map<IncidentCause, object>();
 	let searched = 0;
-	for (const record of galaxy.systems) {
+	for (const systemIndex of systems) {
+		const record = galaxy.systems[systemIndex];
 		if (found.size === 3) break;
 		searched++;
 		const roster = () =>

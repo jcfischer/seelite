@@ -160,7 +160,10 @@ test("a late search counts skips only between the measured trips", () => {
 });
 
 test("one voyage per cause reads the same early, late, unheard and from a save", () => {
-	const report = measureIncidentCauses(47, galaxy) as Record<string, any>;
+	const report = measureIncidentCauses(47, galaxy, [0, 18, 24]) as Record<
+		string,
+		any
+	>;
 	for (const [cause, damage, containers, outcome] of [
 		["piracy", "attack", 3, "lost"],
 		["accident", "collision", 3, "lost"],

@@ -485,8 +485,8 @@ export interface CarrierConditionRow {
 
 const TOW_CAUSE = "distress-tow";
 
-/** A freighter whose drive failed on its way: disabled where it is, with a tow
- *  home at `towAtS`. It flies again at its next departure. */
+/** A freighter whose drive failed on its way: disabled where it is, and
+ *  brought home at `towAtS`. It flies again at its next departure. */
 export const trafficBreakdown = (
 	systemIndex: number,
 	actor: { schedule: TrafficSchedule; homeStationId: string },

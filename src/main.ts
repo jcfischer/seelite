@@ -7014,10 +7014,7 @@ class Game {
 		for (const drawn of this.derelictMeshes.values())
 			rebuildAuthoredStandIn(
 				drawn.root,
-				(id) =>
-					drawn.damage === "under-way"
-						? buildShipMesh(id, HULL_SPECS[id].variant).root
-						: buildDerelictMesh(id, drawn.damage),
+				(id) => this.buildHull(id, drawn.damage),
 				() => this.disposeHull(drawn),
 			);
 	}
@@ -15051,6 +15048,11 @@ class Game {
 				if (next.cue) this.play(next.cue);
 			}
 	}
+	private buildHull(hull: HullId, damage?: HullDamage): THREE.Group {
+		return damage === "under-way"
+			? buildShipMesh(hull, HULL_SPECS[hull].variant).root
+			: buildDerelictMesh(hull, damage);
+	}
 	private disposeHull(drawn: { root: THREE.Group; damage?: HullDamage }) {
 		if (drawn.damage === "under-way") drawn.root.removeFromParent();
 		else disposeDerelict(drawn.root);
@@ -15079,10 +15081,7 @@ class Game {
 			const distance = length(sub(pose.pos, camPos));
 			if (!drawn) {
 				drawn = {
-					root:
-						damage === "under-way"
-							? buildShipMesh(pose.hull, HULL_SPECS[pose.hull].variant).root
-							: buildDerelictMesh(pose.hull, damage),
+					root: this.buildHull(pose.hull, damage),
 					damage,
 					containers: new Map(),
 					layer: "far",

@@ -695,7 +695,7 @@ describe("the history report", () => {
 			}
 	});
 
-	test("a cause is named only by a pilot who saw the hull", () => {
+	test("how a wreck was lost is named only by a pilot who saw the hull", () => {
 		expect(ended("piracy", true).dated[0]).toContain("incoming fire");
 		expect(ended("accident", true).dated[0]).toContain("collision");
 		const unseen = (cause: IncidentCause) => {
@@ -704,6 +704,12 @@ describe("the history report", () => {
 		};
 		expect(unseen("piracy")).toBe(unseen("accident"));
 		expect(unseen("piracy")).not.toMatch(/fire|collision|attack/);
+	});
+
+	test("a ship brought home is news to everyone who heard it was missing", () => {
+		const { dated } = ended("failure", false);
+		expect(dated).toHaveLength(1);
+		expect(dated[0]).toContain("Its crew is safe");
 	});
 });
 

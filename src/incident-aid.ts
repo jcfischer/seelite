@@ -1,13 +1,11 @@
-import { generateGalaxy } from "./galaxy";
+import { carrierActor } from "./incident-adrift";
 import { HULL_SPECS } from "./hull";
 import { deliveryDueS } from "./incident-time";
-import { buildHaulerPlans } from "./inter-system-traffic";
 import { findShipment, withShipment } from "./missing-shipment-rows";
 import { missingShipmentWreck } from "./missing-shipment-wreck";
 import type { ScoopGear } from "./raider-wreck";
 import type { System } from "./sim";
 import { nextTrafficDepartureAtS } from "./station-traffic";
-import { generateContents } from "./system";
 import { length, sub, type Vec3 } from "./vec3";
 import { applyTransition, type WorldState } from "./world-state";
 
@@ -54,7 +52,7 @@ export function aidAnswer(
 
 /**
  * Offers help to the disabled freighter here. When it is accepted, the repair
- * replaces the tow: the ship arrives late, and flies its route again from the
+ * replaces the ride home: the ship arrives late, and flies its route again from the
  * first departure after it could be home.
  */
 export function offerIncidentAid(
@@ -66,7 +64,7 @@ export function offerIncidentAid(
 ): { world: WorldState; answer: AidAnswer } {
 	const answer = aidAnswer(world, system, ship, gear, at);
 	if (answer !== "accepted") return { world, answer };
-	const { galaxy, index } = system.record;
+	const { galaxy } = system.record;
 	const { incidentId } = missingShipmentWreck(world, system, at)!;
 	const row = findShipment(world.galaxies[galaxy], incidentId)!;
 	const helped = {
@@ -74,10 +72,6 @@ export function offerIncidentAid(
 		timeline: { intervention: "aid" as const, aidAtS: at },
 	};
 	const { key, arrivalAtS, completedAtS } = row.binding;
-	const generated = generateGalaxy(world.seed, galaxy);
-	const { actor } = buildHaulerPlans(generated, index, (i) =>
-		generateContents(generated.systems[i]),
-	).find((p) => p.actor.key === key)!;
 	const repaired = applyTransition(world, galaxy, key, {
 		kind: "recovery-change",
 		occurredAt: at,
@@ -87,7 +81,7 @@ export function offerIncidentAid(
 			playerRole: "assisted",
 		},
 		completesAt: nextTrafficDepartureAtS(
-			actor.schedule,
+			carrierActor(world.seed, row.binding).schedule,
 			deliveryDueS(helped)! + completedAtS - arrivalAtS,
 		),
 	});

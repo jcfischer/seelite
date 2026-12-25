@@ -29,15 +29,27 @@ interface Course {
 	up: Vec3;
 }
 
+/** The generated carrier that flies `key` in `system`. */
+export function carrierActor(
+	seed: number,
+	{
+		galaxy,
+		system,
+		key,
+	}: Pick<MissingShipmentRow["binding"], "galaxy" | "system" | "key">,
+) {
+	const generated = generateGalaxy(seed, galaxy);
+	return buildHaulerPlans(generated, system, (i) =>
+		generateContents(generated.systems[i]),
+	).find((p) => p.actor.key === key)!.actor;
+}
+
 function plotCourse(
 	seed: number,
 	system: System,
 	{ binding: b, loss }: MissingShipmentRow,
 ): Course {
-	const galaxy = generateGalaxy(seed, b.galaxy);
-	const { actor } = buildHaulerPlans(galaxy, b.system, (i) =>
-		generateContents(galaxy.systems[i]),
-	).find((p) => p.actor.key === b.key)!;
+	const actor = carrierActor(seed, b);
 	const stationAt = (at: number) =>
 		placeBodies(system.contents, at).find((s) => s.id === b.to)!.pos;
 	const flownTo = (at: number) =>

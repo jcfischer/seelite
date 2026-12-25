@@ -12,7 +12,7 @@ export const LOSS_TRACES = {
 
 /** How an incident ended when its time ran out or its ship arrived, in one
  *  dated line, or null while it is open or when the pilot recovered it all. */
-export function incidentHistoryLine(
+export function incidentEndLine(
 	row: MissingShipmentRow,
 	refinery: string,
 ): string | null {

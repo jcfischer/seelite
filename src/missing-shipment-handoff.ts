@@ -1,7 +1,7 @@
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
-import { incidentHistoryLine, repairLine } from "./incident-history";
+import { incidentEndLine, repairLine } from "./incident-history";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
 import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import {
@@ -372,7 +372,7 @@ function itemLine(
 const adriftLines = (row: MissingShipmentRow, refinery: string): string[] =>
 	row.observations.length === 0
 		? []
-		: [repairLine(row, refinery), incidentHistoryLine(row, refinery)].flatMap(
+		: [repairLine(row, refinery), incidentEndLine(row, refinery)].flatMap(
 				(line) => line ?? [],
 			);
 
@@ -416,7 +416,7 @@ export function shipmentHandoffs(
 				...incidentMemoryLines(row),
 				...passageLines(world, row, port, at, pilot),
 			];
-			const history = incidentHistoryLine(row, refinery);
+			const history = incidentEndLine(row, refinery);
 			if (history) lines.push(history);
 			if (row.resolvedAtS !== undefined)
 				lines.push(

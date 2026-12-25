@@ -1,6 +1,7 @@
 /**
  * What a lost freighter leaves for each cause, and helping a disabled one by
- * radio, on the running page. A default-layout probe: it presses keys by name.
+ * radio, on the running page. A
+ * default-layout probe (#381 D11), because it presses keys by name.
  * https://github.com/jcfischer/seelite/issues/1443
  */
 import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
