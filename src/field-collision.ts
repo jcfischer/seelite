@@ -1,3 +1,4 @@
+import { ringSweep } from "./ring-field";
 import { liveFields, liveRocks } from "./live-fields";
 import { ringPieces } from "./ring-pieces";
 import {
@@ -256,27 +257,32 @@ export function fieldRockSolids(
 		const grow = ship.reachKm + 2 * RESTING_KM + bend;
 		const a = fieldLocal(plan, ship.start, clock.fromTime);
 		const b = fieldLocal(plan, ship.end, clock.toTime);
-		const reach = (plan.extentKm ?? FIELD_EXTENT_KM[plan.profile]) + grow;
-		if (Math.min(length(a), length(b)) > reach + length(sub(a, b))) continue;
-		let index = indexes.get(plan.id);
-		if (!index) {
-			index = buildIndex(system, plan);
-			indexes.set(plan.id, index);
-		}
-		const [[i0, i1], [j0, j1], [k0, k1]] = bucketRange(
-			index,
-			a,
-			b,
-			grow + index.envelopeKm,
-		);
-		const named: Rock[] = [];
+		let named: Rock[] = [];
 		const localShip = { start: a, end: b, reachKm: grow };
-		for (let i = i0; i <= i1; i++)
-			for (let j = j0; j <= j1; j++)
-				for (let k = k0; k <= k1; k++) {
-					const bucket = index.buckets.get(bucketKey(i, j, k));
-					if (bucket) named.push(...bucket);
-				}
+		if (plan.kind === "ring-ice") {
+			named = ringSweep(system.record, plan, a, b, grow);
+		} else {
+			const reach = (plan.extentKm ?? FIELD_EXTENT_KM[plan.profile]) + grow;
+			if (Math.min(length(a), length(b)) > reach + length(sub(a, b))) continue;
+			let index = indexes.get(plan.id);
+			if (!index) {
+				index = buildIndex(system, plan);
+				indexes.set(plan.id, index);
+			}
+			const [[i0, i1], [j0, j1], [k0, k1]] = bucketRange(
+				index,
+				a,
+				b,
+				grow + index.envelopeKm,
+			);
+
+			for (let i = i0; i <= i1; i++)
+				for (let j = j0; j <= j1; j++)
+					for (let k = k0; k <= k1; k++) {
+						const bucket = index.buckets.get(bucketKey(i, j, k));
+						if (bucket) named.push(...bucket);
+					}
+		}
 		named.sort((p, q) => p.slot - q.slot);
 		for (const rock of named) {
 			if (

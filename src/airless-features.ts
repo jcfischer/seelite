@@ -53,12 +53,13 @@ export function selectBasins(
 	return chosen.map((i) => candidates[i]);
 }
 
-// Float32 approximation of NOISE_GLSL.hash31, used only to select candidate
+// Float32 approximation of NOISE_GLSL.hash31, shared by rings and candidate
 // cells. The GPU reconstructs anchors and rechecks eligibility independently;
 // rounding can reject a selected source. Probe evidence covers sampled seeds,
 // not agreement on every seed or renderer.
 const f = Math.fround;
 const fract = (v: number) => v - Math.floor(v);
+export { hash as planetHash };
 function hash(cell: V3, add = 0): number {
 	const p = cell.map((v) => fract(f(f(v + add) * f(0.1031))));
 	const d = f(
