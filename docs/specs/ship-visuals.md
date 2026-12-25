@@ -200,14 +200,17 @@ O4 hull the principal approved on #795 (`src/courier-hull.ts`, loaded from
 was the first hull here that is not lofted: it carries its own textures and machinery, so the
 finishes, the plating and the greeble zones above do not reach it, and only
 its drive glows follow the finish. Its scale is set by the courier's declared
-57.5 m length, which every hull's turn rate is solved against; its beam and
-height are measured off it, and the courier's envelope and vent placement
-are now the O4's.
+35.1 m length (#1646). The O4 measures 35.05 × 31.93 × 5.81 m. The
+collision envelope rounds up to 35.1 × 32.0 × 5.9 m. The deck retains its
+own scale. The 60 t mass, 20 t hold and prior handling targets remain in
+place after the [fleet recalculation](../findings/courier-flight-1647.md). The vent shares account for
+the smaller inertia and shorter arms. Traffic identity retains its original
+dimensions.
 
-**So the procedural Kestrel is a stand-in, not a courier the game chooses.**
-Built, it is 57.49 × 51.20 × 11.65 m against the declared 57.5 × 52.4 × 9.6 m
-— two metres taller than the collision box — and the courier's vents were
-measured on the O4. Since node #831 a live `Game` is built on it and the
+**The procedural Kestrel stands in during loading.** Its loft, lights and
+details follow the new size. At 35.10 × 31.25 × 7.11 m it remains taller
+than the collision box. Vent positions are measured on the O4. Since node #831 a live `Game`
+starts with the Kestrel and the
 model replaces every courier once it installs
 (`Game.loadAuthoredHullsAfterBoot`, `rebuildAuthoredStandIn`); a failed
 download keeps the Kestrel, warns once and shows no Retry. The postcard and

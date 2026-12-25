@@ -151,6 +151,13 @@ lone or dead vent does, which is §7's. The rejected arm, the courier's shape on
 every hull, would have turned the raider 1.4 to 1.6 times faster and the
 voyager's roll 3 times faster.
 
+The 35.1 m Courier keeps its tuned angular acceleration of 3 rad/s².
+The other eleven hulls retain their measured ratio of angular acceleration
+to linear acceleration per kilometre of hull length, 0.08625. The solver
+uses each hull’s current geometry for inertia and vent arms. See the
+[matched flight trials](../findings/courier-flight-1647.md) for the calibration
+and the combat results of using the smaller hull as the sole reference.
+
 #### 3.4.1 Vents are named by shared slots
 
 There is one fixed slot vocabulary across all hulls, for example

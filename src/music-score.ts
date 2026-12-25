@@ -297,6 +297,10 @@ export interface SongSpace {
  * late. The first entry must be 0, so a bar line stays where the tempo map
  * puts it. A note between two beats is moved by the offsets on either side,
  * in proportion.
+ *
+ * `gain` is the whole song's level, 1 by default: it scales every part and
+ * its sends alike and leaves velocities alone, so a sampler still picks the
+ * layer the page's dynamics ask for (#770).
  */
 export interface Song {
 	readonly name: string;
@@ -308,6 +312,7 @@ export interface Song {
 	readonly resolve?: string;
 	readonly lilt?: readonly number[];
 	readonly space?: SongSpace;
+	readonly gain?: number;
 }
 
 /**
@@ -329,6 +334,12 @@ export const MUSIC_SONG_SLOTS = 6;
  * mean now.
  */
 export type Quantum = "bar" | "section";
+
+/** One recording of a set: its layer's index and its root. */
+export interface SampleKey {
+	readonly layer: number;
+	readonly root: number;
+}
 
 /**
  * What the main thread sends the worklet over its `port` (D5). The music bus
@@ -361,6 +372,8 @@ export type Quantum = "bar" | "section";
  *   carry `data` fill in the held set's, by layer index and root, and the
  *   rest are left as they are. `Music` sends the recordings a loaded song
  *   plays and no others (O27), so a later song adds only what it lacks.
+ * - `release` — moves nothing: the worklet forgets a sample set, or only the
+ *   recordings `zones` names. A note already sounding plays to its end.
  * - `sync` — moves nothing; the worklet answers `synced` with the token once
  *   every command before it has been applied. An offline render needs it: a
  *   message sent while the render is suspended is applied only when the
@@ -415,7 +428,11 @@ export type MusicCommand =
 			readonly set: string;
 			readonly bank: SampleBank;
 	  }
-	| { readonly type: "release"; readonly set: string };
+	| {
+			readonly type: "release";
+			readonly set: string;
+			readonly zones?: readonly SampleKey[];
+	  };
 
 /** The processor's registered name: the worklet registers it and the
  *  controller constructs it, from this one copy. */

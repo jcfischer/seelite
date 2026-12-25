@@ -179,6 +179,7 @@ export const NUAGES: Song = {
 			cutoffHz: 1400,
 			pan: -0.2,
 			reverb: 0.5,
+			lowCutHz: 160,
 		},
 		bassoons: {
 			voice: "flute",
@@ -190,6 +191,7 @@ export const NUAGES: Song = {
 			cutoffHz: 900,
 			pan: 0.2,
 			reverb: 0.5,
+			lowCutHz: 90,
 		},
 		oboe: {
 			voice: "flute",
@@ -231,14 +233,22 @@ export const NUAGES: Song = {
 			level: 0.18,
 			attackS: 1,
 			releaseS: 2,
-			unison: 3,
+			unison: 5,
 			cutoffHz: 1500,
 			envAmount: 0.8,
 			vibrato: 0.05,
 			pan: 0.15,
 			reverb: 0.6,
+			lowCutHz: 250,
 		},
-		timpani: { voice: "tone", level: 0.05, ratio: 1.2, pan: 0.25, reverb: 0.5 },
+		timpani: {
+			voice: "tone",
+			level: 0.11,
+			ratio: 1.2,
+			pan: 0.25,
+			reverb: 0.5,
+			decayS: 1,
+		},
 	},
 	sections: [
 		{ name: "a", bars: 8, events: [...OPENING, ...CALL, ...CHORD] },
@@ -251,6 +261,7 @@ export const NUAGES: Song = {
 		{ bar: 8, bpm: END_BPM, ramp: true },
 	],
 	space: { reverbS: 4.5 },
+	gain: 1.1,
 };
 
 /** Bars 1–7 at `BPM`, bar 8 slowing linearly (in beats) to `END_BPM`, the

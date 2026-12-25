@@ -9,8 +9,17 @@
  * stays in **D major** — the techno version is the minor one — and the
  * intro is the decade's own progression, I–vi–IV–V, before the horn's call
  * leads the band in.
+ *
+ * **It lifts at the half.** From the theme's *f* a second lead doubles the
+ * tune an octave down, tom fills turn each eight bars, and a crash opens them.
  */
-import { CADENCE_THEME, HARMONY, THEME } from "../music-danube";
+import {
+	CADENCE_THEME,
+	HARMONY,
+	THEME,
+	THEME_FORTE_BAR,
+} from "../music-danube";
+import { without } from "../music-danube-lines";
 import { at, fromWaltz } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -21,22 +30,22 @@ const SNARE = 86;
 const HAT = 104;
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
-	kick: { voice: "kick", level: 0.605, reverb: 0.05 },
+	kick: { voice: "kick", level: 0.65, reverb: 0.05 },
 	// The gated snare: a short burst thrown into a big room.
 	snare: {
 		voice: "noise",
-		level: 0.22,
+		level: 0.3,
 		decayS: 0.3,
 		sustain: 0,
 		releaseS: 0.05,
 		resonance: 0.3,
 		reverb: 0.8,
 	},
-	hat: { voice: "noise", level: 0.055, pan: 0.25, reverb: 0.1 },
+	hat: { voice: "noise", level: 0.09, pan: 0.25, reverb: 0.1 },
 	bass: {
 		voice: "analog",
 		level: 0.33,
-		unison: 2,
+		unison: 3,
 		detune: 0.05,
 		spread: 0.2,
 		attackS: 0.003,
@@ -48,11 +57,50 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		envDecayS: 0.12,
 		resonance: 0.2,
 		reverb: 0.05,
+		sub: 0.5,
+		open: 0.6,
+		duck: 0.4,
+		drive: 0.2,
+	},
+	tom: {
+		voice: "tone",
+		level: 0.4,
+		decayS: 0.4,
+		ratio: 1.8,
+		reverb: 0.5,
+	},
+	crash: {
+		voice: "noise",
+		level: 0.055,
+		decayS: 2,
+		releaseS: 1,
+		resonance: 0.1,
+		pan: -0.2,
+		reverb: 0.5,
+	},
+	low: {
+		voice: "analog",
+		level: 0.13,
+		unison: 4,
+		detune: 0.12,
+		spread: 1,
+		attackS: 0.02,
+		decayS: 1,
+		sustain: 0.8,
+		releaseS: 0.3,
+		cutoffHz: 1500,
+		envAmount: 0.8,
+		envDecayS: 0.4,
+		lowCutHz: 130,
+		duck: 0.25,
+		pan: 0.25,
+		reverb: 0.4,
+		echo: 0.2,
 	},
 	pad: {
 		voice: "analog",
-		level: 0.143,
-		unison: 4,
+		level: 0.21,
+		unison: 6,
 		detune: 0.15,
 		drift: 6,
 		spread: 1,
@@ -63,10 +111,14 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		envAmount: 0.6,
 		envDecayS: 2,
 		reverb: 0.6,
+		duck: 0.45,
+		lowCutHz: 150,
+		phaser: 0.25,
+		phaserS: 10,
 	},
 	arp: {
 		voice: "analog",
-		level: 0.099,
+		level: 0.32,
 		unison: 2,
 		detune: 0.04,
 		spread: 0.6,
@@ -81,11 +133,14 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.3,
 		reverb: 0.3,
 		echo: 0.4,
+		open: 0.8,
+		lowCutHz: 260,
+		duck: 0.2,
 	},
 	lead: {
 		voice: "analog",
 		level: 0.22,
-		unison: 3,
+		unison: 5,
 		detune: 0.1,
 		spread: 0.6,
 		attackS: 0.01,
@@ -99,11 +154,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.1,
 		reverb: 0.4,
 		echo: 0.3,
+		open: 0.6,
+		lowCutHz: 180,
 	},
 	// The woodwinds' answers on a DX bell.
 	bell: {
 		voice: "fm",
-		level: 0.099,
+		level: 0.15,
 		ratio: 3.5,
 		index: 2,
 		indexDecayS: 0.5,
@@ -113,6 +170,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.35,
 		reverb: 0.45,
 		echo: 0.4,
+		detune: 0.05,
+		lowCutHz: 300,
 	},
 };
 
@@ -220,6 +279,8 @@ function pads(): NoteEvent[] {
 	return out;
 }
 
+const FILL_BEATS = [33, 63];
+
 const WALTZ: NoteEvent[] = [
 	...THEME.flatMap(([bar, beat, pitch, dur, answer]) => [
 		fromWaltz("lead", bar, beat, dur, pitch, dyn(bar)),
@@ -236,7 +297,17 @@ const WALTZ: NoteEvent[] = [
 			: band(0, 45, [55, 57, 61], dyn(0) * 0.8),
 	),
 	...pads(),
-	...kit(0, 16),
+	...THEME.filter(([bar]) => bar >= THEME_FORTE_BAR).map(
+		([bar, beat, pitch, dur]) =>
+			fromWaltz("low", bar, beat, dur, pitch - 12, dyn(bar)),
+	),
+	...[0, 34, 50].map((t) => at("crash", t, 4, HAT, 0.8)),
+	...FILL_BEATS.flatMap((t) =>
+		[57, 57, 52, 50, 45, 45].map((p, i) =>
+			at("tom", t - 0.5 + i / 4, 0.25, p, 0.6 + i * 0.06),
+		),
+	),
+	...without(kit(0, 16), "snare", FILL_BEATS),
 ];
 
 // ── The cadence: Strauss's last three bars, then the tonic ringing ────────
@@ -259,6 +330,7 @@ const CADENCE: NoteEvent[] = [
 	at("snare", 5, 0.3, SNARE, 0.85),
 	at("kick", 8, 0.5, KICK, 1),
 	at("snare", 8, 0.3, SNARE, 1),
+	at("crash", 8, 4, HAT, 0.9),
 ];
 
 /**
@@ -282,6 +354,7 @@ export const DANUBE_SYNTHWAVE: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 3, echoBeats: 0.75, echoFeedback: 0.4 },
+	gain: 1.2,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

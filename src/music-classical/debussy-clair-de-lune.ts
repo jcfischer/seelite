@@ -33,9 +33,9 @@ import type { NoteEvent, Song } from "../music-score";
 import { line } from "./notation";
 
 /** The opening's pulse, dotted quarters a minute. */
-const BPM = 46;
+const BPM = 43;
 /** Where bar 14 has slowed to, and the held last bar stays. */
-const END_BPM = 38;
+const END_BPM = 35;
 
 /** `[printed bar, eighth (0-based, fractional for duplets), pitch, eighths]`. */
 type Note = readonly [number, number, number, number];
@@ -267,41 +267,45 @@ export const CLAIR_DE_LUNE: Song = {
 			vibratoHz: 4.5,
 			pan: -0.1,
 			reverb: 0.5,
+			lowCutHz: 180,
 		},
 		inner: {
 			voice: "strings",
 			level: 0.16,
 			attackS: 0.3,
 			releaseS: 1.2,
-			unison: 3,
+			unison: 5,
 			cutoffHz: 1100,
 			envAmount: 1,
 			vibrato: 0.06,
 			pan: 0.25,
 			reverb: 0.55,
+			lowCutHz: 130,
 		},
 		lh: {
 			voice: "strings",
 			level: 0.15,
 			attackS: 0.4,
 			releaseS: 1.5,
-			unison: 3,
+			unison: 5,
 			cutoffHz: 900,
 			envAmount: 0.8,
 			vibrato: 0.05,
 			pan: -0.3,
 			reverb: 0.55,
+			lowCutHz: 90,
 		},
 		bass: {
 			voice: "strings",
 			level: 0.24,
 			attackS: 0.35,
 			releaseS: 2,
-			cutoffHz: 600,
+			cutoffHz: 700,
 			envAmount: 0.8,
 			vibrato: 0.04,
 			pan: 0.1,
-			reverb: 0.45,
+			reverb: 0.32,
+			keyTrack: 0.4,
 		},
 	},
 	sections: [
@@ -315,6 +319,7 @@ export const CLAIR_DE_LUNE: Song = {
 		{ bar: 14, bpm: END_BPM, ramp: true },
 	],
 	space: { reverbS: 4 },
+	gain: 1.25,
 };
 
 /** Bars 1–13 at `BPM`; bar 14 slowing linearly (in beats) to `END_BPM`; the

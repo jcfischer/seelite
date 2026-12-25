@@ -1,0 +1,2639 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the freighter incident as Game runs it (node #1623) the clock settles the loss once, then the missed arrival: before the loss 1`] = `
+{
+  "credits": 100,
+  "deficits": {},
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "observations": [],
+    "phase": "scheduled",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) the clock settles the loss once, then the missed arrival: at the loss 1`] = `
+{
+  "credits": 100,
+  "deficits": {},
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world world",
+    "save",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) the clock settles the loss once, then the missed arrival: nothing due 1`] = `
+{
+  "credits": 100,
+  "deficits": {},
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) the clock settles the loss once, then the missed arrival: at the missed arrival 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world world",
+    "save",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) the clock settles the loss once, then the missed arrival: overdue 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier that is engaged is not lost 1`] = `
+{
+  "credits": 100,
+  "deficits": {},
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "trace": [
+    "adopt world world",
+    "save",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier that is a contact is not lost 1`] = `
+{
+  "credits": 100,
+  "deficits": {},
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "trace": [
+    "adopt world world",
+    "save",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier that is unknown is not lost 1`] = `
+{
+  "credits": 100,
+  "deficits": {},
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "trace": [
+    "adopt world world",
+    "save",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier in contact relays the report once, with a hail: nobody in contact 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier in contact relays the report once, with a hail: a stranger in contact 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier in contact relays the report once, with a hail: launching 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier in contact relays the report once, with a hail: relayed 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": false,
+          "label": "Compare supplier markets",
+          "reason": "Requires banked trade rung 1.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires banked exploration rung 1.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": {
+        "hiKm": 67,
+        "loKm": 36,
+      },
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "segment",
+      "region": "Final approach to ZAERERLE, 36–67 km from ZAERERLE",
+      "report": null,
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "relay",
+          "source": "ZAERERLE refinery report, relayed by Longwall RF-01",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "relay",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report, relayed by Longwall RF-01",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world world",
+    "save",
+    "notify message hail",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a carrier in contact relays the report once, with a hail: already relayed 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": false,
+          "label": "Compare supplier markets",
+          "reason": "Requires banked trade rung 1.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires banked exploration rung 1.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": {
+        "hiKm": 67,
+        "loKm": 36,
+      },
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "segment",
+      "region": "Final approach to ZAERERLE, 36–67 km from ZAERERLE",
+      "report": null,
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "relay",
+          "source": "ZAERERLE refinery report, relayed by Longwall RF-01",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "relay",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report, relayed by Longwall RF-01",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) the refinery reports the loss, another station does not: another station 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) the refinery reports the loss, another station does not: the refinery 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": false,
+          "label": "Compare supplier markets",
+          "reason": "Requires banked trade rung 1.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires banked exploration rung 1.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": null,
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "corridor",
+      "region": "Route corridor, SOISED to ZAERERLE",
+      "report": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE. This market is short of Machinery by 12 t.",
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world world",
+    "save",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) the refinery reports the loss, another station does not: already reported 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": false,
+          "label": "Compare supplier markets",
+          "reason": "Requires banked trade rung 1.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires banked exploration rung 1.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": null,
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "corridor",
+      "region": "Route corridor, SOISED to ZAERERLE",
+      "report": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE. This market is short of Machinery by 12 t.",
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) career readings use the visited market and keep their selection: no banked rung 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": false,
+          "label": "Compare supplier markets",
+          "reason": "Requires banked trade rung 1.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires banked exploration rung 1.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": null,
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "corridor",
+      "region": "Route corridor, SOISED to ZAERERLE",
+      "report": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE. This market is short of Machinery by 12 t.",
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world world",
+    "save",
+    "press shipment-trade: false",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) career readings use the visited market and keep their selection: no visited market 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": true,
+          "label": "Compare supplier markets",
+          "reason": "",
+          "text": "Machinery: shipment origin SOISED, source: ZAERERLE refinery report, 60s old. No visited market quote; current stock unknown.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires an unresolved beacon sweep reading.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": null,
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "corridor",
+      "region": "Route corridor, SOISED to ZAERERLE",
+      "report": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE. This market is short of Machinery by 12 t.",
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "repaint """,
+    "press shipment-trade: true",
+    "repaint """,
+    "press shipment-trade: true",
+    "press shipment-trade: false",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) career readings use the visited market and keep their selection: the market is not on screen 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": true,
+          "label": "Compare supplier markets",
+          "reason": "",
+          "text": "Machinery: shipment origin SOISED, source: ZAERERLE refinery report, 60s old. No visited market quote; current stock unknown.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires an unresolved beacon sweep reading.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": null,
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "corridor",
+      "region": "Route corridor, SOISED to ZAERERLE",
+      "report": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE. This market is short of Machinery by 12 t.",
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) career readings use the visited market and keep their selection: the market is on screen 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": true,
+          "label": "Compare supplier markets",
+          "reason": "",
+          "text": "Machinery: shipment origin SOISED (source: ZAERERLE refinery report, 60s old). Last known supplier ZAERERLE: 12 t at 40 Cr, source: own docked market, 0s old. Current stock unknown.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires an unresolved beacon sweep reading.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": null,
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "corridor",
+      "region": "Route corridor, SOISED to ZAERERLE",
+      "report": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE. This market is short of Machinery by 12 t.",
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) career readings use the visited market and keep their selection: the quote is remembered in flight 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": true,
+          "label": "Compare supplier markets",
+          "reason": "",
+          "text": "Machinery: shipment origin SOISED (source: ZAERERLE refinery report, 60s old). Last known supplier ZAERERLE: 12 t at 40 Cr, source: own docked market, 0s old. Current stock unknown.",
+        },
+        {
+          "career": "exploration",
+          "enabled": false,
+          "label": "Interpret damaged beacon",
+          "reason": "Requires an unresolved beacon sweep reading.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": null,
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "corridor",
+      "region": "Route corridor, SOISED to ZAERERLE",
+      "report": null,
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) career readings use the visited market and keep their selection: two readings 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [],
+  "message": "",
+  "reports": [
+    {
+      "actions": [
+        {
+          "career": "trade",
+          "enabled": true,
+          "label": "Compare supplier markets",
+          "reason": "",
+          "text": "Machinery: shipment origin SOISED (source: ZAERERLE refinery report, 90s old). Last known supplier ZAERERLE: 12 t at 40 Cr, source: own docked market, 30s old. Current stock unknown.",
+        },
+        {
+          "career": "exploration",
+          "enabled": true,
+          "label": "Interpret damaged beacon",
+          "reason": "",
+          "text": "Damaged beacon interpreted: sweep uncertainty halved. Fly the area to identify its source.",
+        },
+        {
+          "career": "combat",
+          "enabled": false,
+          "label": "Reconstruct attack direction",
+          "reason": "Requires banked combat rung 1.",
+        },
+      ],
+      "band": {
+        "hiKm": 50,
+        "loKm": 44.5,
+      },
+      "detail": "12 t of Machinery from SOISED never arrived. Last route SOISED → ZAERERLE.",
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "level": "beacon",
+      "region": "Interpreted beacon area, 44.5–50 km from ZAERERLE",
+      "report": null,
+      "sources": [
+        {
+          "atS": 327.147,
+          "channel": "report",
+          "source": "ZAERERLE refinery report",
+        },
+        {
+          "atS": 417.147,
+          "channel": "sweep",
+          "source": "own sensors, damaged beacon",
+        },
+      ],
+      "system": 2,
+      "title": "Overdue: Machinery",
+    },
+  ],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "wreck",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 327.147,
+        "channel": "report",
+        "heardAtS": 387.147,
+        "source": "ZAERERLE refinery report",
+      },
+      {
+        "atS": 417.147,
+        "channel": "sweep",
+        "heardAtS": 417.147,
+        "source": "own sensors, damaged beacon",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "repaint """,
+    "press shipment-exploration: true",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a visit to the refinery quotes the cargo, lands the survivor and takes the rest: in flight 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor is aboard in a sealed pod. Dock at a lawful, operational station to land them.",
+        "1 t of claimed Machinery is aboard. Return it to ZAERERLE.",
+        "The flight recorder is aboard. Submit it to ZAERERLE.",
+      ],
+    },
+  ],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "held",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "held",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "held",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a visit to the refinery quotes the cargo, lands the survivor and takes the rest: the landing is saving 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor is aboard in a sealed pod. Dock at a lawful, operational station to land them.",
+        "1 t of claimed Machinery is aboard. Return it to ZAERERLE. Salvage reward: 95.25 Cr",
+        "The flight recorder is aboard. Submit it to ZAERERLE.",
+      ],
+    },
+  ],
+  "message": "A refinery transaction is still saving; the station trades again once it settles.",
+  "reports": [],
+  "revisions": [
+    2,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "claim": {
+      "rewardCr": 95.25,
+    },
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "held",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "held",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "held",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world world",
+    "save",
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "repaint "A refinery transaction is still saving; the station trades again once it settles."",
+    "press handoff-cargo: false",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a visit to the refinery quotes the cargo, lands the survivor and takes the rest: the survivor landed 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "cargo",
+          "label": "Return claimed Machinery",
+        },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "recorder",
+          "label": "Submit flight recorder",
+        },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "passage-accept",
+          "label": "Offer passage home",
+        },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "passage-decline",
+          "label": "Decline passage",
+        },
+      ],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor arrived safely at ZAERERLE.",
+        "1 t of claimed Machinery is aboard. Return it to ZAERERLE. Salvage reward: 95.25 Cr",
+        "The flight recorder is aboard. Submit it to ZAERERLE.",
+        "Freighter survivor asks for passage home to SOISED, taking 1 t of hold. No fare.",
+      ],
+    },
+  ],
+  "message": "Handover saved. The report records the outcome.",
+  "reports": [],
+  "revisions": [
+    3,
+    1,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "claim": {
+      "rewardCr": 95.25,
+    },
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "held",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "handed-over",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "held",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "rescue": {
+      "galaxy": 0,
+      "stationId": "station-refinery",
+      "system": 2,
+    },
+    "timeline": {},
+  },
+  "trace": [
+    "adopt shipment world "Handover saved. The report records the outcome."",
+    "notify good",
+    "save",
+    "repaint "Handover saved. The report records the outcome."",
+    "repaint "Handover saved. The report records the outcome."",
+  ],
+  "tx": 1,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a visit to the refinery quotes the cargo, lands the survivor and takes the rest: the cargo is returned 1`] = `
+{
+  "credits": 195.25,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 10.591,
+      },
+      "updatedAt": 6.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "recorder",
+          "label": "Submit flight recorder",
+        },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "passage-accept",
+          "label": "Offer passage home",
+        },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "passage-decline",
+          "label": "Decline passage",
+        },
+      ],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor arrived safely at ZAERERLE.",
+        "1 t of Machinery returned to ZAERERLE. Salvage reward: 95.25 Cr, paid.",
+        "The flight recorder is aboard. Submit it to ZAERERLE.",
+        "Freighter survivor asks for passage home to SOISED, taking 1 t of hold. No fare.",
+      ],
+    },
+  ],
+  "message": "Handover saved. The report records the outcome.",
+  "reports": [],
+  "revisions": [
+    5,
+    2,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "claim": {
+      "rewardCr": 95.25,
+    },
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "handed-over",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "handed-over",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "held",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "rescue": {
+      "galaxy": 0,
+      "stationId": "station-refinery",
+      "system": 2,
+    },
+    "timeline": {},
+  },
+  "trace": [
+    "press handoff-pod: false",
+    "press handoff-cargo: false",
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "press handoff-cargo: true",
+    "adopt shipment world commander "Handover saved. The report records the outcome."",
+    "notify good",
+    "save",
+    "repaint "Handover saved. The report records the outcome."",
+    "repaint "Handover saved. The report records the outcome."",
+  ],
+  "tx": 2,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a visit to the refinery quotes the cargo, lands the survivor and takes the rest: all handled, passage offered 1`] = `
+{
+  "credits": 195.25,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 10.591,
+      },
+      "updatedAt": 6.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor arrived safely at ZAERERLE.",
+        "1 t of Machinery returned to ZAERERLE. Salvage reward: 95.25 Cr, paid.",
+        "Flight recorder submitted to ZAERERLE. Observed: lost at 302 s to incoming fire; identification damaged. Not recorded: the attacker or the bearing of the attack.",
+        "Freighter survivor: asked for passage home to SOISED (ZAERERLE, observed 387 s).",
+        "Passage for Freighter survivor to SOISED: pending.",
+        "Freighter survivor is aboard, taking 1 t. Dock at SOISED to take them home.",
+        "All three are handled. The incident is closed.",
+      ],
+    },
+  ],
+  "message": "Freighter survivor is aboard for SOISED.",
+  "reports": [],
+  "revisions": [
+    9,
+    4,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "claim": {
+      "rewardCr": 95.25,
+    },
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "handed-over",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "handed-over",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "handed-over",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "memory": {
+      "contacts": [
+        {
+          "atS": 387.147,
+          "fact": "passage-request",
+          "name": "Freighter survivor",
+        },
+      ],
+      "copies": [],
+      "facts": [
+        {
+          "atS": 387.147,
+          "id": "passage-request",
+          "knower": "Freighter survivor",
+          "source": "ZAERERLE",
+          "subject": "asked for passage home to SOISED",
+        },
+      ],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "promises": [
+        {
+          "atS": 387.147,
+          "beneficiary": "Freighter survivor",
+          "destination": "SOISED",
+          "id": "passage",
+          "kind": "passage",
+          "status": "pending",
+          "subject": "Freighter survivor",
+        },
+      ],
+      "receipts": [],
+    },
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "rescue": {
+      "galaxy": 0,
+      "stationId": "station-refinery",
+      "system": 2,
+    },
+    "resolvedAtS": 387.147,
+    "timeline": {},
+  },
+  "trace": [
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "press handoff-recorder: true",
+    "adopt shipment world "Handover saved. The report records the outcome."",
+    "notify good",
+    "save",
+    "repaint "Handover saved. The report records the outcome."",
+    "repaint "Handover saved. The report records the outcome."",
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "press handoff-passage-accept: true",
+    "adopt shipment world "Freighter survivor is aboard for SOISED."",
+    "notify good",
+    "save",
+    "repaint "Freighter survivor is aboard for SOISED."",
+    "repaint "Freighter survivor is aboard for SOISED."",
+  ],
+  "tx": 4,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a hostile port gets nothing 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor is aboard in a sealed pod. Dock at a lawful, operational station to land them.",
+        "1 t of claimed Machinery is aboard. Return it to ZAERERLE.",
+        "The flight recorder is aboard. Submit it to ZAERERLE.",
+      ],
+    },
+  ],
+  "message": "",
+  "reports": [],
+  "revisions": [
+    0,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "held",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "held",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "held",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt world",
+    "press handoff-recorder: false",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a failed landing is tried again on the next visit only: failed 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "pod",
+          "label": "Transfer survivor",
+        },
+      ],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor is aboard in a sealed pod. Dock at a lawful, operational station to land them.",
+        "Still at the wreck: cargo.",
+        "Still at the wreck: recorder.",
+      ],
+    },
+  ],
+  "message": "Save failed. Nothing was handed over. Retry when ready.",
+  "reports": [],
+  "revisions": [
+    2,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "held",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "adopt settlement "Save failed. Nothing was handed over. Retry when ready."",
+    "repaint "Save failed. Nothing was handed over. Retry when ready."",
+    "repaint "Save failed. Nothing was handed over. Retry when ready."",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a failed landing is tried again on the next visit only: landed on the next visit 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor arrived safely at SOISED.",
+        "Still at the wreck: cargo.",
+        "Still at the wreck: recorder.",
+      ],
+    },
+  ],
+  "message": "Handover saved. The report records the outcome.",
+  "reports": [],
+  "revisions": [
+    4,
+    1,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "handed-over",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "rescue": {
+      "galaxy": 0,
+      "stationId": "station-trade",
+      "system": 2,
+    },
+    "timeline": {},
+  },
+  "trace": [
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "adopt shipment world "Handover saved. The report records the outcome."",
+    "notify good",
+    "save",
+    "repaint "Handover saved. The report records the outcome."",
+    "repaint "Handover saved. The report records the outcome."",
+  ],
+  "tx": 1,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a handover without a save store says so 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "pod",
+          "label": "Transfer survivor",
+        },
+      ],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor is aboard in a sealed pod. Dock at a lawful, operational station to land them.",
+        "Still at the wreck: cargo.",
+        "Still at the wreck: recorder.",
+      ],
+    },
+  ],
+  "message": "Saving is unavailable here; nothing was handed over.",
+  "reports": [],
+  "revisions": [
+    1,
+    0,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "held",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "wreck",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt settlement "Saving is unavailable here; nothing was handed over."",
+    "repaint "Saving is unavailable here; nothing was handed over."",
+  ],
+  "tx": 0,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a survivor moves to a fitted berth and back in flight, and nothing else does: in the berth 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "berth-pod",
+          "label": "Return to sealed pod",
+        },
+      ],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor is aboard in a rescue berth. Dock at a lawful, operational station to land them.",
+        "Still at the wreck: cargo.",
+        "The flight recorder is aboard. Submit it to ZAERERLE.",
+      ],
+    },
+  ],
+  "message": "Survivor moved to the rescue berth.",
+  "reports": [],
+  "revisions": [
+    2,
+    1,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "berth": "u1",
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "held",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "held",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "press handoff-berth-board: false",
+    "press handoff-recorder: false",
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "press handoff-berth-board: true",
+    "adopt shipment world "Survivor moved to the rescue berth."",
+    "notify good",
+    "save",
+    "repaint "Survivor moved to the rescue berth."",
+    "repaint "Survivor moved to the rescue berth."",
+  ],
+  "tx": 1,
+}
+`;
+
+exports[`the freighter incident as Game runs it (node #1623) a survivor moves to a fitted berth and back in flight, and nothing else does: in the pod 1`] = `
+{
+  "credits": 100,
+  "deficits": {
+    "2:station-refinery": {
+      "goods": {
+        "Machinery": 12,
+      },
+      "updatedAt": 5.452,
+    },
+  },
+  "handoffs": [
+    {
+      "actions": [
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "berth-board",
+          "label": "Transfer to rescue berth",
+        },
+      ],
+      "incidentId": "0:2:station-trade/traffic-00:0:0",
+      "lines": [
+        "Freighter survivor is aboard in a sealed pod. Dock at a lawful, operational station to land them.",
+        "Still at the wreck: cargo.",
+        "The flight recorder is aboard. Submit it to ZAERERLE.",
+      ],
+    },
+  ],
+  "message": "Survivor returned to the sealed pod.",
+  "reports": [],
+  "revisions": [
+    4,
+    2,
+  ],
+  "row": {
+    "boundAtS": 0,
+    "identifiedAtS": 387.147,
+    "items": {
+      "cargo": {
+        "state": "wreck",
+        "tonnes": 1,
+      },
+      "pod": {
+        "name": "Freighter survivor",
+        "sealed": true,
+        "state": "held",
+      },
+      "recorder": {
+        "partial": true,
+        "state": "held",
+      },
+    },
+    "loss": {
+      "damage": "pirate",
+      "observation": {
+        "attacker": "unidentified",
+        "complete": false,
+      },
+      "pos": {
+        "x": 204904360.812,
+        "y": -50595712.396,
+        "z": -3369080.356,
+      },
+    },
+    "marketAppliedAtS": 327.147,
+    "observations": [
+      {
+        "atS": 387.147,
+        "source": "visual identification",
+      },
+    ],
+    "phase": "lost",
+    "timeline": {},
+  },
+  "trace": [
+    "adopt settlement "Saving the handover…"",
+    "repaint "Saving the handover…"",
+    "press handoff-berth-pod: true",
+    "adopt shipment world "Survivor returned to the sealed pod."",
+    "notify good",
+    "save",
+    "repaint "Survivor returned to the sealed pod."",
+    "repaint "Survivor returned to the sealed pod."",
+  ],
+  "tx": 2,
+}
+`;

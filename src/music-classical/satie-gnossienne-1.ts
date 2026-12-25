@@ -201,12 +201,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.13,
 		attackS: 0.2,
 		releaseS: 0.8,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 850,
 		envAmount: 0.8,
 		vibrato: 0.05,
 		pan: 0.2,
 		reverb: 0.55,
+		lowCutHz: 100,
 	},
 	// The whole-note bass: low and long.
 	bass: {
@@ -214,11 +215,12 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.3,
 		attackS: 0.15,
 		releaseS: 1,
-		cutoffHz: 500,
+		cutoffHz: 600,
 		envAmount: 0.8,
 		vibrato: 0,
 		pan: -0.05,
-		reverb: 0.4,
+		reverb: 0.3,
+		keyTrack: 0.4,
 	},
 };
 

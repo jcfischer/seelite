@@ -59,6 +59,12 @@ import {
 	technoFlightBed,
 	technoStationBed,
 } from "./music-generate-techno";
+import {
+	PIANO_STYLE_NAMES,
+	type PianoStyle,
+	pianoFlightBed,
+	pianoStationBed,
+} from "./music-generate-piano";
 import { numbersPhrase } from "./comms";
 import {
 	DANUBE_CANCEL_FADE_S,
@@ -317,19 +323,24 @@ export type MusicBed =
 	| `school-${CalmForm}`
 	| "techno"
 	| "system"
-	| `techno-${TechnoStyle}`;
+	| `techno-${TechnoStyle}`
+	| "piano"
+	| `piano-${PianoStyle}`;
 
-/** The share of systems that play techno under the `system` bed, the
- *  sequence school the rest (the principal, 2026-10-24: 60:40). */
-export const TECHNO_SHARE = 0.4;
+/** The share of systems that play each bed under the `system` bed (the
+ *  principal, 2026-12-25). */
+export const BED_SHARES = { techno: 0.25, piano: 0.35, school: 0.4 } as const;
 const SYSTEM_BED_TAG = 0x62656473;
 
 /** The bed a system plays under the `system` arm, drawn once from its
  *  seed. */
-export const systemBed = (systemSeed: number): "school" | "techno" =>
-	seededRand(mix(systemSeed >>> 0, SYSTEM_BED_TAG))() < TECHNO_SHARE
-		? "techno"
-		: "school";
+export const systemBed = (systemSeed: number): keyof typeof BED_SHARES => {
+	const drawn = seededRand(mix(systemSeed >>> 0, SYSTEM_BED_TAG))();
+	// Stryker disable next-line EqualityOperator: a draw is never exactly the bound
+	if (drawn < BED_SHARES.techno) return "techno";
+	// Stryker disable next-line EqualityOperator: a draw is never exactly the bound
+	return drawn < BED_SHARES.techno + BED_SHARES.piano ? "piano" : "school";
+};
 
 /** Each bed's two songs: a system's flight bed and a station's. */
 interface BedSongs {
@@ -337,37 +348,40 @@ interface BedSongs {
 	station: (systemSeed: number, role: StationType, variant: number) => Song;
 }
 
+const styledBeds = <B extends string, S extends string>(
+	bed: B,
+	styles: readonly S[],
+	songs: (style: S) => BedSongs,
+) =>
+	Object.fromEntries(
+		styles.map((style) => [`${bed}-${style}`, songs(style)]),
+	) as Record<`${B}-${S}`, BedSongs>;
+
 const BEDS: Readonly<Record<MusicBed, BedSongs>> = {
 	legacy: { flight: legacyFlightBed, station: legacyStationBed },
 	second: { flight: flightBed, station: stationBed },
 	berlin: { flight: berlinFlightBed, station: berlinStationBed },
 	school: { flight: schoolFlightBed, station: schoolStationBed },
-	...(Object.fromEntries(
-		CALM_FORM_NAMES.map((form) => [
-			`school-${form}`,
-			{
-				flight: (seed: number, variant: number) =>
-					schoolFlightBed(seed, variant, form),
-				station: schoolStationBed,
-			},
-		]),
-	) as Record<`school-${CalmForm}`, BedSongs>),
+	...styledBeds("school", CALM_FORM_NAMES, (form) => ({
+		flight: (seed, variant) => schoolFlightBed(seed, variant, form),
+		station: schoolStationBed,
+	})),
 	techno: { flight: technoFlightBed, station: technoStationBed },
+	...styledBeds("techno", TECHNO_STYLE_NAMES, (style) => ({
+		flight: (seed, variant) => technoFlightBed(seed, variant, style),
+		station: technoStationBed,
+	})),
+	piano: { flight: pianoFlightBed, station: pianoStationBed },
+	...styledBeds("piano", PIANO_STYLE_NAMES, (style) => ({
+		flight: (seed, variant) => pianoFlightBed(seed, variant, style),
+		station: (seed, role, variant) =>
+			pianoStationBed(seed, role, variant, style),
+	})),
 	system: {
 		flight: (seed, variant) => BEDS[systemBed(seed)].flight(seed, variant),
 		station: (seed, role, variant) =>
 			BEDS[systemBed(seed)].station(seed, role, variant),
 	},
-	...(Object.fromEntries(
-		TECHNO_STYLE_NAMES.map((style) => [
-			`techno-${style}`,
-			{
-				flight: (seed: number, variant: number) =>
-					technoFlightBed(seed, variant, style),
-				station: technoStationBed,
-			},
-		]),
-	) as Record<`techno-${TechnoStyle}`, BedSongs>),
 };
 /** Every value the bed arm takes. */
 export const MUSIC_BED_NAMES = Object.keys(BEDS) as MusicBed[];

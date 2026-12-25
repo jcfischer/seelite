@@ -25,7 +25,8 @@
  *   render can isolate a loop.
  * - **docked** — `dockhum`: the hum carries on, lower, in a berth.
  *   `docksilent`: a docked ship is silent.
- * - **cruise** — the sustained bed's voice: `shimmer` or `throb`.
+ * - **cruise** — the sustained bed's voice, on `?punch=heavy` and `thin`: `shimmer` or
+ *   `throb`. `full` has one cruise of its own.
  *
  * `?flightsound=legacy` is the build before #544: the throttle-driven bed and
  * nothing else, so the two can be flown one after the other.

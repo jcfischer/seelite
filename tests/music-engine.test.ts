@@ -5,7 +5,7 @@
  * around it only moves messages and buffers.
  */
 import { describe, expect, test } from "bun:test";
-import { MusicEngine, MUSIC_HEADROOM } from "../src/music-engine";
+import { MUSIC_HEADROOM, MusicEngine } from "../src/music-engine";
 import {
 	MUSIC_SONG_SLOTS,
 	type MusicCommand,
@@ -1018,6 +1018,40 @@ describe("sample sets (node #1325)", () => {
 		for (let f = 0; f < BAR; f += 128) e.render(out.subarray(f, f + 128), f);
 		return rms(out);
 	};
+
+	test("a song's own gain scales it and leaves the sampler's layer choice alone (#770)", () => {
+		const layered: SampleBank = {
+			...set,
+			layers: [
+				{ ...set.layers[0], maxVelocity: 0.3 },
+				{ maxVelocity: 1, zones: [{ root: 60, scale: 0, data: null }] },
+			],
+		};
+		const at = (gain?: number) => {
+			const e = new MusicEngine(SR, 8);
+			e.command({ type: "samples", set: "s", bank: layered }, 0);
+			const soft: Song = {
+				...sampled,
+				gain,
+				sections: [
+					{
+						name: "A",
+						bars: 1,
+						events: beats("k", 60).map((n) => ({ ...n, vel: 0.2 })),
+					},
+				],
+			};
+			e.command({ type: "load", id: "soft", song: soft }, 0);
+			e.command({ type: "play", id: "soft", at: "bar" }, 0);
+			const out = new Float32Array(BAR);
+			for (let f = 0; f < BAR; f += 128) e.render(out.subarray(f, f + 128), f);
+			return rms(out);
+		};
+		expect(at()).toBeGreaterThan(0);
+		expect(at(1)).toBe(at());
+		expect(at(2.6) / at()).toBeGreaterThan(2);
+		expect(at(2.6) / at()).toBeLessThan(2.65);
+	});
 
 	test("a held set plays, and a released one is silent", () => {
 		const kept = new MusicEngine(SR, 8);

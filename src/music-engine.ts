@@ -125,6 +125,7 @@ interface Slot {
 	readonly parts: readonly ResolvedPart[];
 	readonly partGain: readonly Ramp[];
 	readonly gain: Ramp;
+	readonly songGain: number;
 	/** When a fade out has run out: the song is halted and its voices freed. */
 	haltAt: number;
 	/** The room it starts in, with its echo in seconds at its first tempo. */
@@ -325,7 +326,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 				this.bank.addSamples(cmd.set, cmd.bank);
 				return;
 			case "release":
-				this.bank.removeSamples(cmd.set);
+				this.bank.removeSamples(cmd.set, cmd.zones);
 				return;
 		}
 	}
@@ -457,11 +458,15 @@ export class MusicEngine implements NoteSink, VoiceGain {
 		this.onNote?.(s.id, frame, s.player.song.parts[part]);
 	}
 
-	/** `VoiceGain`: the song's fade, the part's stem and the headroom. */
+	/** `VoiceGain`: the song's own gain and fade, the part's stem and the headroom. */
 	gain(owner: number, part: number, frame: number): number {
 		const s = this.slots[owner];
 		if (!s) return 0;
-		const g = MUSIC_HEADROOM * s.gain.at(frame) * s.partGain[part].at(frame);
+		const g =
+			MUSIC_HEADROOM *
+			s.songGain *
+			s.gain.at(frame) *
+			s.partGain[part].at(frame);
 		const duck = s.duck[part];
 		// Stryker disable next-line ConditionalExpression,EqualityOperator: a duck of 0 multiplies by 1 either way
 		return duck > 0 ? g * (1 - duck * this.ducked(s, frame)) : g;
@@ -513,6 +518,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 			parts: compiled.partSpecs.map((p) => resolvePart(p, this.sampleRate)),
 			partGain: compiled.parts.map(() => new Ramp()),
 			gain: new Ramp(),
+			songGain: song.gain ?? 1,
 			haltAt: Infinity,
 			duck: compiled.partSpecs.map((p) =>
 				Math.min(1, Math.max(0, p.duck ?? 0)),

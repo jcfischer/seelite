@@ -16,12 +16,13 @@ const unity = { gain: () => 1 };
  * Printed by `stringsFingerprint()` at 0caa468, before the table and the
  * grit existed: a low note, a chord, a legato pair (each sum of squares and
  * sum). The last figure, the orchestra waltz's first six seconds, is through
- * the engine's room and finish, and was printed again when those changed.
+ * the engine's room and finish and its own mix, and was printed again when
+ * those changed.
  */
 const BEFORE = [
 	10805.313043792608, -2.3023751249580453, 29758.83958776035,
 	-0.4221282423375605, 30572.349482173435, -12.82323937297383,
-	661.9070990797795,
+	643.5556297175822,
 ];
 
 describe("the table", () => {

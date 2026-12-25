@@ -365,7 +365,7 @@ async function careerContracts(page, careers) {
 			investigateShipment,
 		} = await import("/src/missing-shipment-careers.ts");
 		const { emptyLadderRecord, threshold } = await import("/src/ladder.ts");
-		const current = g.shipmentInput();
+		const current = g.freighterIncident.investigation(g.leadFacts());
 		const { memoryIncidentId } = await import("/src/missing-shipment-rows.ts");
 		const id = memoryIncidentId(
 			g.commerceWorld.galaxies[0].missingShipments[0],

@@ -329,17 +329,13 @@ export const HULL_VARIANTS: Record<HullId, readonly HullVariant[]> = {
  * other is the day a berth is allocated by a number that describes a gallery.
  */
 export const HULL_REACH_KM: Readonly<Record<HullId, number>> = {
-	courier: 0.036,
+	courier: 0.022,
 	interceptor: 0.0328,
 	freighter: 0.04,
 	miner: 0.0422,
 	patrol: 0.0327,
 	explorer: 0.044,
 	raider: 0.0347,
-	// A capital hull is roughly seven couriers long. Nothing else in the pool
-	// needs a second glance to work out which of two ships is the bigger; this
-	// one has to answer that at a distance, which is why its detail is many
-	// small repeated parts rather than a few large smooth ones.
 	carrier: 0.2284,
 	// Bollard O4 at 1:1 (node #814): its farthest vertex, 36.03 m, rounded up.
 	tug: 0.0361,
@@ -7522,7 +7518,25 @@ export function buildShipMesh(
 		);
 		return { root };
 	}
-	plan.build(root, makePalette(id));
+	const palette = makePalette(id);
+	plan.build(root, palette);
+	if (id === "courier") {
+		const kestrelLengthKm = 0.0575;
+		const scale = HULL_SPECS.courier.env.lengthKm / kestrelLengthKm;
+		const matrix = new THREE.Matrix4().makeScale(scale, scale, scale);
+		const scaled = new Set<THREE.BufferGeometry>();
+		for (const part of root.children) {
+			part.position.multiplyScalar(scale);
+			if (!(part instanceof THREE.Mesh) || scaled.has(part.geometry)) continue;
+			transform(part.geometry, matrix);
+			scaled.add(part.geometry);
+			if (
+				part.material !== palette.exhaust &&
+				uvUnitsOf(part.geometry) === "plate"
+			)
+				scaleUVs(part.geometry, scale, scale);
+		}
+	}
 	// Last, and it has to be: the lights are placed from the built hull's own
 	// bounding box, so they cannot be added before there is a hull to measure.
 	addNavLights(root);

@@ -11,7 +11,8 @@
  *
  * The band: the tune on a mallet (`fm`), the woodwinds' answers doubled on
  * flute, a piano comping on the beat and the swung "and" of two, an upright
- * bass on the root and walking into the next bar, and brushes with a ride.
+ * bass on the root and walking into the next bar, and brushes with a ride
+ * that skips and drops a kick at each fourth bar.
  * The intro is out of time on the piano, the horn's call on the mallet, then
  * a bar of the drums counting the band in.
  *
@@ -55,6 +56,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		feedback: 0,
 		pan: -0.15,
 		reverb: 0.35,
+		detune: 0.03,
+		lowCutHz: 120,
 	},
 	answer: {
 		voice: "flute",
@@ -62,10 +65,11 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		glideS: 0.02,
 		pan: 0.3,
 		reverb: 0.4,
+		lowCutHz: 300,
 	},
 	piano: {
 		voice: "keys",
-		level: 0.39,
+		level: 0.46,
 		attackS: 0.003,
 		decayS: 1.4,
 		sustain: 0.2,
@@ -74,6 +78,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 0.55,
 		pan: 0.2,
 		reverb: 0.3,
+		lowCutHz: 85,
 	},
 	bass: {
 		voice: "pluck",
@@ -85,12 +90,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	},
 	ride: {
 		voice: "noise",
-		level: 0.15,
+		level: 0.18,
 		decayS: 0.45,
 		releaseS: 0.25,
 		resonance: 0.35,
 		pan: 0.3,
 		reverb: 0.2,
+		lowCutHz: 1500,
 	},
 	chick: {
 		voice: "noise",
@@ -111,7 +117,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.2,
 		reverb: 0.3,
 	},
-	kick: { voice: "kick", level: 0.3, reverb: 0.1 },
+	kick: { voice: "kick", level: 0.38, reverb: 0.1 },
 };
 
 /** A swung eighth: the "and" of a beat moved to its last triplet. */
@@ -151,7 +157,9 @@ function band(
 	const approach = to === root ? root + 7 : to + (to > root ? -1 : 1);
 	if (vel >= 0.7) {
 		out.push(note("bass", bar, 0, 1, root, vel));
-		out.push(note("bass", bar, 1, 1, root + 7, vel * 0.8));
+		out.push(
+			note("bass", bar, 1, 1, bar % 2 === 0 ? root + 7 : root + 12, vel * 0.8),
+		);
 	} else out.push(note("bass", bar, 0, 2, root, vel));
 	out.push(note("bass", bar, 2, 1, approach, vel * 0.85));
 	// Ride: ding, ding-a, ding. The hi-hat's foot on two and three, the
@@ -161,6 +169,12 @@ function band(
 		note("ride", bar, 1, 0.4, RIDE, 0.6),
 		note("ride", bar, 1 + 2 / 3, 0.3, RIDE, 0.45),
 		note("ride", bar, 2, 0.5, RIDE, 0.65),
+		...(bar % 4 === 0
+			? [
+					note("ride", bar, 2 + 2 / 3, 0.3, RIDE, 0.4),
+					note("kick", bar, 1 + 2 / 3, 0.4, KICK, 0.35),
+				]
+			: []),
 		note("chick", bar, 1, 0.1, CHICK, 0.6),
 		note("chick", bar, 2, 0.1, CHICK, 0.5),
 		note("brush", bar, 0, 2.5, BRUSH, 0.4),
@@ -288,6 +302,7 @@ export const DANUBE_JAZZ: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 2.2 },
+	gain: 1.4,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

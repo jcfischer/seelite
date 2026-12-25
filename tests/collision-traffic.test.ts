@@ -349,7 +349,7 @@ describe("collision.md §9.1.13: ship against ship (C4b)", () => {
 		};
 		const from = scale(
 			v3(Math.sin(Math.PI / 6), 0, Math.cos(Math.PI / 6)),
-			0.13,
+			2.26 * HULL_SPECS.courier.env.lengthKm,
 		);
 		const a = flying("courier", from, scale(from, -1 / dt), dt, v3(1, 0, 0));
 		const [hit] = sweepShipPair(a, b, dt).impacts;

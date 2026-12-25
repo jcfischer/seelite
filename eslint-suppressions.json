@@ -2552,7 +2552,7 @@
       "count": 3
     },
     "seelite/no-comments": {
-      "count": 53
+      "count": 43
     }
   },
   "src/music-classical/debussy-clair-de-lune-piano.ts": {
@@ -2591,7 +2591,7 @@
       "count": 5
     },
     "seelite/no-comments": {
-      "count": 42
+      "count": 41
     }
   },
   "src/music-classical/holst-neptune.ts": {
@@ -2664,7 +2664,7 @@
       "count": 2
     },
     "seelite/no-comments": {
-      "count": 30
+      "count": 25
     }
   },
   "src/music-danube-changes.ts": {
@@ -2711,7 +2711,7 @@
       "count": 2
     },
     "seelite/no-comments": {
-      "count": 17
+      "count": 16
     }
   },
   "src/music-danube-variants/berlin.ts": {
@@ -2896,7 +2896,7 @@
   },
   "src/music-samples.ts": {
     "seelite/no-comments": {
-      "count": 26
+      "count": 25
     }
   },
   "src/music-score.ts": {
@@ -3377,7 +3377,7 @@
       "count": 2
     },
     "seelite/no-comments": {
-      "count": 237
+      "count": 233
     },
     "seelite/no-stacked-docs": {
       "count": 1
@@ -4100,7 +4100,7 @@
   },
   "tests/courier-hull.test.ts": {
     "seelite/no-comments": {
-      "count": 49
+      "count": 45
     }
   },
   "tests/course-cue.test.ts": {

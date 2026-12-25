@@ -18,11 +18,9 @@ import {
 	parseWorld,
 	reserveMissingShipment,
 	serializeWorld,
-	shortageDueAtS,
-	shortagePending,
 	type WorldState,
 } from "../src/world-state";
-import { advanceIncident } from "../src/incident-time";
+import { idleIncident } from "./helpers/idle-incident";
 import { gameMethods } from "./lib/game-methods";
 
 const galaxy = generateGalaxy(47, 0);
@@ -202,14 +200,10 @@ const dockedPilot = () => {
 			"transactStation",
 			"actOnRequest",
 			"advanceShipmentClock",
-			"worldAtClock",
+			"lossFacts",
 			"dockedStationContext",
 		],
 		{
-			advanceTo,
-			shortagePending,
-			shortageDueAtS,
-			advanceIncident,
 			marketStationOf,
 			transactAtStation,
 			requestCommitRefusal,
@@ -226,9 +220,13 @@ const dockedPilot = () => {
 			gameTime: due,
 			seed: reserved.seed,
 			system: { record },
+			ship: { pos: { x: 0, y: 0, z: 0 } },
 		},
+		trafficEngagements: new Map(),
+		trafficContacts: new Map(),
+		trafficCandidates: () => roster,
+		freighterIncident: idleIncident(),
 		dock: { phase: "docked", stationId: station.id },
-		shipmentLossAllowed: () => true,
 		adoptWorld(world: WorldState) {
 			this.commerceWorld = world;
 		},
