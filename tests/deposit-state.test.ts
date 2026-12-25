@@ -399,3 +399,80 @@ test("two adjacent debris sectors keep distinct pins and unknown field IDs are r
 		"not a generated rock",
 	);
 });
+
+test("legacy ring surveys keep their original pin alongside regenerated far-side deposits", async () => {
+	const { ringFields, ringRockAt, RingStream, ringPoint } = await import(
+		"../src/ring-field"
+	);
+	const { fieldCameraLocal } = await import("../src/field-lod");
+	const seed = 0x5ee11e;
+	const record = generateGalaxy(seed, 0).systems[3];
+	const plan = ringFields(record, generateContents(record))[0];
+	const prior = { rows: { "3:field-24:5": { surveyedAt: 10 } } };
+	expect(
+		parseDeposits(
+			{
+				...prior,
+				fieldGeneratorVersion: 1,
+				fingerprints: { "3:field-24": 1940298646 },
+			},
+			seed,
+			0,
+			10,
+		),
+	).toEqual(prior);
+	const stream = new RingStream(record, plan);
+	const rock = stream.at(
+		fieldCameraLocal(plan, 0, ringPoint(plan, 0, 0.45, Math.PI)),
+	)[0];
+	const key = depositKey(3, plan.id, rock.slot);
+	const d = { rows: { ...prior.rows, [key]: { surface: 3, at: 9 } } };
+	const saved = canonicalDeposits(d, seed, 0)!;
+	expect(saved.fingerprints["3:field-24"]).toBe(3180467557);
+	expect(parseDeposits(saved, seed, 0, 10)).toEqual(d);
+	expect(
+		parseDeposits(
+			{ ...saved, fieldGeneratorVersion: FIELD_GENERATOR_VERSION + 1 },
+			seed,
+			0,
+			10,
+		),
+	).toEqual(d);
+	expect(
+		parseDeposits(
+			{
+				...saved,
+				fieldGeneratorVersion: FIELD_GENERATOR_VERSION + 1,
+				fingerprints: { "3:field-24": 1940298646 },
+			},
+			seed,
+			0,
+			10,
+		),
+	).toEqual({ rows: {} });
+	let empty = rock.slot;
+	while (ringRockAt(record, plan, empty)) empty++;
+	expect(() =>
+		canonicalDeposits(
+			{ rows: { [depositKey(3, plan.id, empty)]: { surveyedAt: 10 } } },
+			seed,
+			0,
+		),
+	).toThrow("not a generated rock");
+});
+
+test("a same-version survey on an unknown field is rejected as a bad rock key", () => {
+	const key = "3:field-999:5";
+	expect(() =>
+		parseDeposits(
+			{
+				fieldGeneratorVersion: FIELD_GENERATOR_VERSION,
+				fingerprints: { "3:field-999": 1940298646 },
+				rows: { [key]: { surveyedAt: 10 } },
+			},
+			0x5ee11e,
+			0,
+			10,
+		),
+	).toThrow(key + " is not a generated rock");
+});

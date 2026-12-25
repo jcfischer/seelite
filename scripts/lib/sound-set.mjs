@@ -575,6 +575,7 @@ export async function renderInPage({
 	uncapped = false,
 	levelsAt = [],
 	punch = null,
+	stereo = false,
 }) {
 	/**
 	 * #548: step the director through `keys` at a fixed step and return what it
@@ -620,7 +621,7 @@ export async function renderInPage({
 	// Music renders in stereo (the synth's space is, since #548's first
 	// listening); every cue stays mono, as it plays.
 	const ctx = new OfflineAudioContext(
-		entry.music ? 2 : 1,
+		entry.music || stereo ? 2 : 1,
 		Math.round((leadS + seconds + (repeat - 1) * spacingS) * sampleRate),
 		sampleRate,
 	);
@@ -783,6 +784,17 @@ export async function renderInPage({
 		};
 	}
 
+	const heard = (buffer) => {
+		const from = Math.round(leadS * sampleRate);
+		const left = buffer.getChannelData(0).subarray(from);
+		if (!stereo) return { samples: Array.from(left) };
+		const right = buffer.getChannelData(1).subarray(from);
+		return {
+			samples: Array.from(left, (v, i) => 0.5 * (v + right[i])),
+			left: Array.from(left),
+			right: Array.from(right),
+		};
+	};
 	let state = (typeof seed === "number" ? seed : 1) >>> 0 || 1;
 	const seeded = () => {
 		state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -830,9 +842,7 @@ export async function renderInPage({
 			modern,
 			sampleRate,
 			live: null,
-			samples: Array.from(
-				buffer.getChannelData(0).subarray(Math.round(leadS * sampleRate)),
-			),
+			...heard(buffer),
 		};
 	}
 	const playOne = () => {
@@ -912,9 +922,7 @@ export async function renderInPage({
 			modern,
 			sampleRate,
 			live: null,
-			samples: Array.from(
-				buffer.getChannelData(0).subarray(Math.round(leadS * sampleRate)),
-			),
+			...heard(buffer),
 		};
 	};
 	if (entry.weapons) {
@@ -1097,9 +1105,7 @@ export async function renderInPage({
 		modern,
 		sampleRate,
 		live,
-		samples: Array.from(
-			buffer.getChannelData(0).subarray(Math.round(leadS * sampleRate)),
-		),
+		...heard(buffer),
 	};
 }
 
@@ -1124,7 +1130,7 @@ export const CLASSICAL_SET = Object.freeze(
 		["bach-jesu-joy", 71],
 		["debussy-nuages", 57],
 		["debussy-cathedrale", 70],
-		["debussy-clair-de-lune", 66],
+		["debussy-clair-de-lune", 69],
 		["grieg-mountain-king", 68],
 		["borodin-steppes", 63],
 		["rachmaninoff-isle-of-the-dead", 60],
@@ -1132,7 +1138,7 @@ export const CLASSICAL_SET = Object.freeze(
 		// The piano works on the piano (`src/music-classical/piano.ts`).
 		["satie-gymnopedie-1-piano", 70],
 		["satie-gnossienne-1-piano", 95],
-		["debussy-clair-de-lune-piano", 66],
+		["debussy-clair-de-lune-piano", 69],
 		["debussy-cathedrale-piano", 70],
 	]).map(([id, seconds]) => ({
 		name: `classical-${id}`,

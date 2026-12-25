@@ -354,6 +354,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.03,
 		pan: 0.2,
 		reverb: 0.45,
+		lowCutHz: 220,
 	},
 	// Sinistra: the chorale, bowed but steady as an organ reed.
 	cantus: {
@@ -361,12 +362,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.3,
 		attackS: 0.07,
 		releaseS: 0.45,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1500,
 		envAmount: 1.2,
 		vibrato: 0,
 		pan: -0.2,
 		reverb: 0.5,
+		lowCutHz: 90,
 	},
 	// Pedal 16': low bowed strokes, some grit so the octave reads on
 	// small speakers.
@@ -381,7 +383,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		drive: 0.3,
 		keyTrack: 0.5,
 		pan: 0,
-		reverb: 0.35,
+		reverb: 0.28,
 	},
 	// The close's filling: a soft organ-like bed.
 	bed: {
@@ -393,6 +395,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		detune: 0.08,
 		pan: 0.05,
 		reverb: 0.6,
+		lowCutHz: 100,
 	},
 };
 

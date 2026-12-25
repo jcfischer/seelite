@@ -827,6 +827,16 @@ describe("a jump arrival", () => {
 		]);
 	});
 
+	test("an arrival counts the galaxy's incident count down once", () => {
+		const world = newWorld(1);
+		world.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 2 };
+		const out = applyHoldEvent(holdings(), world, arrivalEvent());
+		expect(out.world.galaxies[0].shipmentCadence).toEqual({
+			heard: 1,
+			jumpsLeft: 1,
+		});
+	});
+
 	test("a second arrival is no second kind", () => {
 		const event = arrivalEvent();
 		const once = applyHoldEvent(holdings(), newWorld(1), event);

@@ -29,7 +29,9 @@ const MAIN = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
 
 /** Every writer `world-state.ts` exports that returns a new `WorldState`. */
 const WRITERS = [
-	"reserveMissingShipment",
+	"armMissingShipment",
+	"countShipmentJump",
+	"departShipmentSystem",
 	"recordDestinationReport",
 	"recordCarrierRelay",
 	"recordBeaconSweep",
@@ -261,7 +263,7 @@ describe("the Game's world writes", () => {
 		// file was the first version and it is the wrong shape: it moves when a
 		// fourth *reader* is added — the probe readout is exactly that fourth —
 		// while saying nothing about whether the protocol's three doors are open.
-		const feeds = (call: string) =>
+		const feeds = (call: string, law = "refusedByLaw: this.refusedByLaw(") =>
 			(MAIN.split(call)[1] ?? "")
 				.slice(0, 900)
 				// The value is named, not just the key. Sage's round one caught
@@ -269,9 +271,12 @@ describe("the Game's world writes", () => {
 				// satisfies a key-only check exactly as the real one does, and
 				// that is precisely the regression — H5 and H7 computed by a
 				// helper nobody feeds — this row exists to refuse.
-				.includes("refusedByLaw: this.refusedByLaw(");
-		expect(feeds("const next = requestClearance(")).toBe(true);
-		expect(feeds("const outcome = attemptEntry({")).toBe(true);
+				.includes(law);
+		expect(feeds("private admissionAt(")).toBe(true);
+		expect(feeds("this.visit.requestClearance(", "this.admissionAt(")).toBe(
+			true,
+		);
+		expect(feeds("this.visit.cross(", "this.admissionAt(")).toBe(true);
 		expect(feeds("const director = dockingDirector({")).toBe(true);
 		expect(MAIN).toContain("dockingRefusedByLaw(");
 		// And the helper they feed is the one that asks the law, not a field.
@@ -549,15 +554,20 @@ describe("the Game's world writes", () => {
 		// is the adopt point's. So their writer guarantee is read here, at the
 		// argument (#631; #633 routes the offence charge through the same door).
 		const calls = [...MAIN.matchAll(/this\.adoptWorld\(\s*([^\s(]*)/g)];
+		const fromIncident = (m: RegExpExecArray) => {
+			const name = /^(\w+)(?:\.world)?\);$/.exec(m[1])?.[1];
+			const at = m.index ?? -1;
+			const method = MAIN.slice(MAIN.lastIndexOf("\n\tprivate ", at), at);
+			return new RegExp(
+				`const (?:\\{ world: )?${name}\\b[^=]* = this\\.freighterIncident\\.`,
+			).test(method);
+		};
 		// The three offences and the lazy clear. If this drops, the regex has
 		// drifted.
 		expect(calls.length).toBeGreaterThanOrEqual(4);
 		const stray = calls.filter((m) => {
 			if (WRITERS.includes(m[1])) return false;
-			if (m[1] === "this.worldAtClock") {
-				expect(gameMethodSource("worldAtClock")).toContain("return advanceTo(");
-				return false;
-			}
+			if (fromIncident(m)) return false;
 			// **The one extension, made on purpose (#633).** `chargeOffence`
 			// returns the world beside the heat, so its site adopts
 			// `<name>.world` — accepted only when `<name>` is bound to a
@@ -619,17 +629,53 @@ describe("the Game's world writes", () => {
 		// world it adopted would mark the save dirty on every save. The advance
 		// is the snapshot's; the live world keeps its last event's clock, and
 		// `advanceTo`'s idempotence makes the bytes the same either way.
-		const body = gameMethodSource("worldAtClock");
+		const body = [
+			gameMethodSource("worldAtClock"),
+			gameMethodSource("lossFacts"),
+		].join("\n");
 		expect(methodBody("saveEnvelope(): SaveEnvelope {")).toContain(
 			"this.worldAtClock()",
 		);
-		expect(body).toMatch(
-			/advanceTo\(\s*this\.commerceWorld,\s*this\.world\.gameTime,/,
-		);
-		expect(body).toContain("this.shipmentLossAllowed");
+		expect(body).toContain("freighterIncident.worldAt(this.lossFacts())");
+		expect(body).toContain("world: this.commerceWorld,");
+		expect(body).toContain("now: this.world.gameTime,");
 		expect(body).not.toMatch(/this\.\w+ = /);
 		expect(body).not.toContain("adopt");
 		expect(body).not.toContain("saveDirty(");
+	});
+
+	test("every world the freighter incident hands back is the one it was given or a writer's", async () => {
+		const INCIDENT = await Bun.file(
+			new URL("../src/freighter-incident.ts", import.meta.url),
+		).text();
+		const bound = [
+			...INCIDENT.matchAll(/\b(?:const )?(\w+) = (\w+)\(/g),
+		].flatMap((m) => (WRITERS.includes(m[2]) ? [m[1]] : []));
+		expect(bound.sort()).toEqual(["quoted", "relayed"]);
+		const [helper] = /^function quotedCargo\([\s\S]*?^}/m.exec(INCIDENT)!;
+		const all = (pattern: RegExp) =>
+			[...helper.matchAll(pattern)].map((m) => m[1]);
+		expect(all(/\breturn (.*);/g)).toEqual(["quoted"]);
+		expect(all(/\bquoted\b[^=\n]* = (.*)$/gm)).toEqual([
+			"null;",
+			"quoteShipmentClaim(",
+		]);
+		expect(INCIDENT).toContain("const posted = port && quotedCargo(f, port);");
+		const values = [...INCIDENT.matchAll(/^\s+world: (.*)$/gm)].map((m) =>
+			m[1].trim(),
+		);
+		expect(values).toContain("recordDestinationReport(world, docked, now),");
+		const byHand = values.filter(
+			(v) =>
+				v !== "f.world," &&
+				v !== "posted," &&
+				!v.startsWith("WorldState") &&
+				!bound.some((b) => v === `${b},`) &&
+				!WRITERS.some((w) => v.startsWith(`${w}(`)),
+		);
+		expect(byHand).toEqual([]);
+		expect(INCIDENT).toContain("return advanceTo(f.world, f.now,");
+		expect(INCIDENT).not.toMatch(/\.\.\.(?:f\.)?world\b|galaxies:/);
 	});
 
 	test("every world holdings.ts hands back is the one it was given or a writer's", async () => {

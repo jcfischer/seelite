@@ -171,6 +171,7 @@ export const NEPTUNE: Song = {
 			index: 0.3,
 			pan: -0.2,
 			reverb: 0.55,
+			lowCutHz: 200,
 		},
 		bassFlute: {
 			voice: "flute",
@@ -182,6 +183,7 @@ export const NEPTUNE: Song = {
 			cutoffHz: 900,
 			pan: 0.2,
 			reverb: 0.55,
+			lowCutHz: 130,
 		},
 		high: {
 			voice: "flute",
@@ -191,6 +193,7 @@ export const NEPTUNE: Song = {
 			index: 0.2,
 			pan: 0.1,
 			reverb: 0.6,
+			lowCutHz: 300,
 		},
 		low: {
 			voice: "drone",
@@ -202,10 +205,11 @@ export const NEPTUNE: Song = {
 			spread: 0.8,
 			pan: -0.1,
 			reverb: 0.6,
+			lowCutHz: 80,
 		},
 		harp: {
 			voice: "pad",
-			level: 0.12,
+			level: 0.14,
 			attackS: 0.02,
 			decayS: 0.4,
 			sustain: 0.4,
@@ -213,6 +217,7 @@ export const NEPTUNE: Song = {
 			cutoffHz: 2400,
 			pan: 0.35,
 			reverb: 0.6,
+			lowCutHz: 300,
 		},
 	},
 	sections: [
@@ -226,6 +231,7 @@ export const NEPTUNE: Song = {
 		{ bar: 8, bpm: END_BPM, ramp: true },
 	],
 	space: { reverbS: 5 },
+	gain: 1.3,
 };
 
 /** Seven bars at `BPM`, bar 8 slowing linearly (in beats) to `END_BPM`, and

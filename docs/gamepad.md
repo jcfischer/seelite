@@ -139,6 +139,9 @@ and triggers are analog.
 | B | Request docking clearance | `c` |
 | Start | Docking computer on/off | `u` |
 | A | Launch, or skip the traversal | `Enter` |
+| A | Hail the target, answer, or choose the marked reply | `o or middle mouse button or click a call or a reply` |
+| d-pad ↓ | Mark the next reply | `p or mouse wheel down` |
+| d-pad ↑ | Mark the previous reply | `i or mouse wheel up` |
 | d-pad ← | Head to port console | `1 or Alt + ←` |
 | d-pad ↑ | Head forward | `2 or Alt + ↑` |
 | d-pad → | Head to starboard console | `3 or Alt + →` |

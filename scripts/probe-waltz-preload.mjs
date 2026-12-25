@@ -36,7 +36,12 @@ const page = await browser.newPage({ viewport: { width: 900, height: 620 } });
 watch(page);
 await installViewPlacement(page);
 await page.goto(
-	gameUrl(origin, { seed: SEED, raider: "off", waltz: "jazz-trio" }),
+	gameUrl(origin, {
+		seed: SEED,
+		raider: "off",
+		waltz: "jazz-trio",
+		music: "school",
+	}),
 );
 await bootedGame(page);
 await page.keyboard.press("F8");

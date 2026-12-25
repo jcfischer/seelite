@@ -30,6 +30,7 @@ export const ROCK_FRONT_DEG = 5;
 export interface FieldRocks {
 	plan: FieldPlan;
 	rocks: readonly Rock[];
+	rockAt?(slot: number): Rock | undefined;
 }
 
 export interface RockRef {
@@ -121,7 +122,9 @@ export function resolveRock(
 	const m = /^rock:(.+):(\d+)$/.exec(id);
 	if (!m) return null;
 	const field = fields.find((f) => f.plan.id === m[1]);
-	const rock = field?.rocks.find((r) => r.slot === Number(m[2]));
+	const slot = Number(m[2]);
+	const rock =
+		field?.rocks.find((r) => r.slot === slot) ?? field?.rockAt?.(slot);
 	if (!field || !rock) return null;
 	const pose = rockPose(field.plan, rock, gameTime);
 	return {

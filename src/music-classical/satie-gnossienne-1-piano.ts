@@ -23,6 +23,7 @@ export const GNOSSIENNE_PIANO: Song = onPiano(GNOSSIENNE, {
 	pedalled: ["lh"],
 	parts: { rh: pianoPart(1, -0.05, 0.3), lh: pianoPart(0.69, 0.1, 0.4) },
 	reverbS: 2.4,
+	gain: 1.9,
 });
 
 export { GNOSSIENNE_SECONDS as GNOSSIENNE_PIANO_SECONDS } from "./satie-gnossienne-1";

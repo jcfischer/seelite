@@ -42,8 +42,8 @@ describe("the organic arrangement (#1209)", () => {
 		);
 	});
 
-	test("the generator is version 2, and its output is pinned", () => {
-		expect(FIELD_GENERATOR_VERSION).toBe(2);
+	test("the generator is version 3, and its output is pinned", () => {
+		expect(FIELD_GENERATOR_VERSION).toBe(3);
 		expect(
 			fnv1a(
 				rows
@@ -143,5 +143,34 @@ test("a fixed sector offset moves rocks and pins without changing orbital veloci
 	}
 	expect(fieldFingerprintRow(0, plan, rock)).toContain(
 		"|6.000000|11.000000|17.000000|",
+	);
+});
+test("a streamed rock uses its upper slot bits as well as its lower ones", () => {
+	const sample = (slot: number) => rockDepositStream(824, 24, slot)();
+	expect(sample(49)).toBe(0.987178617157042);
+	expect(sample(2 ** 32 + 49)).toBe(0.5617062670644373);
+	expect(sample(2 ** 32 + 49)).not.toBe(sample(49));
+	expect(sample(2 ** 32 + 49)).not.toBe(sample(2 ** 32 + 50));
+	expect(sample(2 ** 32)).not.toBe(sample(0));
+});
+
+test("a satellite contributes to both instantaneous velocity and saved identity", () => {
+	const {
+		plan: base,
+		rocks: [rock],
+	} = rows[0];
+	const satelliteOrbit = {
+		radiusKm: 1000,
+		periodS: 5000,
+		theta0: 0,
+		inclination: 0,
+		node: 0,
+	};
+	const plan = { ...base, satelliteOrbit };
+	expect(fieldCentreVelocity(plan, 0)).toEqual(
+		add(fieldCentreVelocity(base, 0), v3(0, 1000 * ((2 * Math.PI) / 5000), 0)),
+	);
+	expect(fieldFingerprintRow(0, plan, rock)).toContain(
+		"|1000.000000|5000.000000|0.000000|0.000000|0.000000|",
 	);
 });

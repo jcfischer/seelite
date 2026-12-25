@@ -137,11 +137,11 @@ try {
 			};
 		});
 		check(
-			"real Sweep press records a sourced regional field lead without discovering",
+			"real Sweep press records a sourced regional field lead without discovering that field",
 			lead.fitted &&
 				lead.row?.region.kind === "system-space" &&
 				lead.row.source === "own-sensors" &&
-				lead.known.length === 0 &&
+				!lead.known.includes(`4:${unknown.fieldId}`) &&
 				!lead.ids.includes(unknown.fieldId),
 		);
 		const region = page.locator(`[data-live-sweep-region="${lead.row?.id}"]`);
@@ -251,6 +251,7 @@ try {
 			g.clockHeld = true;
 			Sim.jumpWorldTo(g.world, g.world.galaxy.systems[10]);
 			g.rebuildSystem();
+			g.clearFlightSession();
 			g.clearSystemScopedState();
 			g.adoptWorld(W.visit(g.commerceWorld, 0, 10));
 			g.resetDock();

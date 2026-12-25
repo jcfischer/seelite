@@ -35,8 +35,8 @@ import {
 	setPieceCutFadeS,
 	STRUCK_WINDOW_S,
 	stepMusic,
+	BED_SHARES,
 	systemBed,
-	TECHNO_SHARE,
 	WALTZ_CADENCE_S,
 	WALTZ_DUCK_DB,
 	waltzCadenceS,
@@ -44,6 +44,16 @@ import {
 } from "../src/music-director";
 import { MusicEngine } from "../src/music-engine";
 import { berlinFlightBed } from "../src/music-generate-berlin";
+import {
+	PIANO_STYLE_NAMES,
+	pianoFlightBed,
+	pianoStationBed,
+} from "../src/music-generate-piano";
+import { CALM_FORM_NAMES, schoolFlightBed } from "../src/music-generate-school";
+import {
+	TECHNO_STYLE_NAMES,
+	technoFlightBed,
+} from "../src/music-generate-techno";
 import type { MusicCommand } from "../src/music-score";
 import { fullCondition } from "../src/ship-condition";
 
@@ -322,12 +332,14 @@ describe("the prototype's arms, from ?music=", () => {
 		);
 	});
 
-	test("the default bed draws techno for 40 % of systems, the school for the rest", () => {
+	test("the default bed draws the school for 40 % of systems, the piano for 35 %, techno for 25 %", () => {
 		const N = 4000;
-		let techno = 0;
-		for (let i = 0; i < N; i++)
-			if (systemBed((i * 2654435761) >>> 0) === "techno") techno++;
-		expect(Math.abs(techno / N - TECHNO_SHARE)).toBeLessThan(0.03);
+		const drawn = { techno: 0, piano: 0, school: 0 };
+		for (let i = 0; i < N; i++) drawn[systemBed((i * 2654435761) >>> 0)]++;
+		expect(BED_SHARES).toEqual({ school: 0.4, piano: 0.35, techno: 0.25 });
+		expect(Math.abs(drawn.school / N - 0.4)).toBeLessThan(0.03);
+		expect(Math.abs(drawn.piano / N - 0.35)).toBeLessThan(0.03);
+		expect(Math.abs(drawn.techno / N - 0.25)).toBeLessThan(0.03);
 		expect(systemBed(1234)).toBe(systemBed(1234));
 	});
 
@@ -1219,5 +1231,39 @@ describe("the sampled waltz's samples (node #1325)", () => {
 		});
 		const out = run([synth, synth, docked, ...calmFor(2)]);
 		expect(kinds(out).filter((x) => x !== "-")).toEqual([]);
+	});
+});
+
+describe("a bed named with a style", () => {
+	const songOf = (bed: string, docked: boolean) => {
+		const [load] = stepMusic(
+			initialMusicState(),
+			{
+				...QUIET_READING,
+				scene: docked ? "docked" : "flight",
+				systemSeed: 1234,
+				stationRole: "trade",
+			},
+			0.1,
+			musicArms(bed).arms,
+		).commands;
+		if (load.type !== "load") throw new Error(load.type);
+		return load.song;
+	};
+
+	test("plays that style in flight", () => {
+		for (const s of TECHNO_STYLE_NAMES)
+			expect(songOf(`techno-${s}`, false)).toEqual(technoFlightBed(1234, 0, s));
+		for (const f of CALM_FORM_NAMES)
+			expect(songOf(`school-${f}`, false)).toEqual(schoolFlightBed(1234, 0, f));
+		for (const s of PIANO_STYLE_NAMES)
+			expect(songOf(`piano-${s}`, false)).toEqual(pianoFlightBed(1234, 0, s));
+	});
+
+	test("plays the piano's style at a station too", () => {
+		for (const s of PIANO_STYLE_NAMES)
+			expect(songOf(`piano-${s}`, true)).toEqual(
+				pianoStationBed(1234, "trade", 0, s),
+			);
 	});
 });

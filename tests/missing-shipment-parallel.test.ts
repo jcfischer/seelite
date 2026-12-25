@@ -408,7 +408,7 @@ test("a single row beside a list is refused", () => {
 	);
 });
 
-test("a galaxy in play still gets one incident", () => {
+test("an open incident elsewhere leaves a slot for this system", () => {
 	const galaxy = generateGalaxy(SEED, 0);
 	const roster = buildHaulerPlans(galaxy, second.binding.system, (i) =>
 		generateContents(galaxy.systems[i]),
@@ -422,8 +422,10 @@ test("a galaxy in play still gets one incident", () => {
 	expect(rowsOf(eligible)).toHaveLength(1);
 	expect(rowsOf(eligible)[0].binding).toEqual(second.binding);
 	const again = reserveMissingShipment(first.reserved, second.record, roster);
-	expect(again).toBe(first.reserved);
-	expect(rowsOf(first.reserved)).toHaveLength(1);
+	expect(rowsOf(again).map((r) => r.binding)).toEqual([
+		first.binding,
+		second.binding,
+	]);
 });
 
 for (const channel of ["report", "relay", "sweep"] as const)

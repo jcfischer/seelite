@@ -31,6 +31,7 @@ import {
 } from "../src/station-commerce";
 import * as vec3 from "../src/vec3";
 import { newWorld, setDepositRow } from "../src/world-state";
+import { hasOreBay } from "../src/mining-capacity";
 import { gameMethods, mainFunction } from "./lib/game-methods";
 import {
 	expectRecorded,
@@ -51,6 +52,7 @@ const METHODS = [
 	"rockContentsOf",
 	"rockTargets",
 	"minedHold",
+	"generalHold",
 	"minedT",
 	"takeMinedOre",
 	"holdings",
@@ -91,6 +93,7 @@ const bindings = {
 	commanderHold,
 	commanderOreBay,
 	custodyTonnesAboard,
+	hasOreBay,
 	flightLive: () => true,
 	forwardOf: mainFunction("forwardOf", { THREE, v3: vec3.v3 }),
 	moduleRow,

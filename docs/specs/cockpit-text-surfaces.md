@@ -32,6 +32,7 @@ at another console. Static `label-*` and `key-*` meshes remain equipment labels.
 | `notices` | Scoop, offence, mining and escape-pod messages |
 | `prompt` | Cruise, jump, docking and first-day guidance |
 | `clearance` | Docking clearance or its refusal |
+| `radio` | In the Courier, the one line for a call the pilot cannot see |
 | `missiles` | Missile lock, incoming warning and ECM |
 | `controls` | First-day flight controls |
 | `prototype-combat` | The optional combat study's readings |
@@ -97,12 +98,6 @@ the fallback, the game supplies an opaque emergency console below the forward
 sightline, at `emergencyConsoleFrame()` in cabin coordinates. No missing source
 falls back to the glass.
 
-**One exception is approved: the conversation block** (node #1573,
-`communications.md` §9). An incoming call, the last line spoken and the replies are
-drawn on the glass and have no `screen-<source>` mesh. The principal asked for
-replies on the glass, so that a pilot can talk without looking away from flying. It
-is not a fallback for any source in the table above. #1575 builds it.
-
 The courier GLB, authored in `spikes/courier-cockpit/build_model.py`, has
 one centre display set into the dashboard brow (`screen-fallback`, which
 carries `status` and every source without a screen) and a housing on each
@@ -142,8 +137,8 @@ and the loading fallback keep the original mapping above.
 | --- | --- |
 | Port summary and Flight | Speed, frame, inertial speed, assist, throttle, shield, hull, heat, weapons and hails. Flight separates fore and aft shields and shows energy. |
 | Centre | Scanner contacts, elevation stems, range, mode, spool or jump countdown and charge |
-| Starboard summary and Target | Name, designation, range, estimated arrival time, relative speed, berth, course, cargo and fuel. Target adds registry, standing, manifest and scan age when recorded. A local docking approach shows entry axis, corridor and roll. |
-| Persistent strip | Hull and ejection alarms, notices, missiles, ECM, clearance, combat, scoop, guidance and survey. Ore appears during mining or survey. |
+| Starboard summary and Target | Name, designation, range, estimated arrival time, relative speed, berth, course, cargo and fuel. Target adds registry, standing, manifest and scan age when recorded. A local docking approach shows entry axis, corridor and roll. While a call waits or a conversation is open, the summary shows that instead (`communications.md` §9). |
+| Persistent strip | Hull and ejection alarms, notices, missiles, ECM, clearance, a call that the pilot cannot see, combat, scoop, guidance and survey. Ore appears during mining or survey. |
 | Port → Systems | All active text sources including first-day help, ore, combat and drive state, plus separate shield banks, hull, energy and heat |
 
 The strip stays visible on a focused page. Each update replaces expired

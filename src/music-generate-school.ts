@@ -14,32 +14,33 @@ import {
 import {
 	ANCHORS,
 	BREATHS,
-	BREATHS_LOW,
 	CANOPIES,
 	CURRENT_SEVENS,
 	CURRENTS,
-	DRIVE_LADDER,
 	DRIVE_PROGRESSIONS,
-	DRIVE_SHAPES,
 	type Ear,
 	earOf,
 	evolution,
 	GALLOPS,
 	HAT_ACCENTS,
-	KICKS,
 	MANTRA_BASSES,
 	MANTRAS,
-	MIRAGE_ECHOES,
 	MIRAGES,
 	MODALS,
 	type Pattern,
-	RUNS,
 	type Step,
 	stepDegree,
 	WARY_CHORDS,
 } from "./music-school-patterns";
+import {
+	ARRANGE_PARTS,
+	arrangeCalm,
+	PHASED_BACK,
+	PHRASE_BARS,
+} from "./music-school-arrange";
 import type { NoteEvent, PartSpec, Song, SongSpace } from "./music-score";
 import { mix, seededRand } from "./rng";
+import type { CalmType } from "./music-school-types";
 import type { StationType } from "./station";
 
 /**
@@ -70,12 +71,12 @@ import type { StationType } from "./station";
  *   sixteenth sequence, C G c eb Bb, under minor chords on phased strings.
  *
  * Calm is one of the forms (`CALM_FORMS`), as long as the director's
- * refresh, so it does not loop before the next variant comes in; each
- * variant draws a new form and new patterns (`music-school-patterns.ts`),
- * every sequence but the mantra changes as it plays, and hats, a slow kick
- * and the noise wash come and go over it. Wary is the anchor growing into
- * the cross-current; threat is the gallop over a kick. Combat is the
- * Berlin bed's own, which is already split and stripped of the cruise stem.
+ * refresh, so it does not loop before the next variant comes in. There the
+ * types set the harmony, and the sequences over it are the three interlocking
+ * ones of `music-school-arrange.ts`, drawn anew per variant. The station beds,
+ * wary and threat play the types themselves: wary is the anchor growing into
+ * the cross-current; threat is the gallop over a kick. Combat is the Berlin
+ * bed's own, which is already split and stripped of the cruise stem.
  */
 export const SCHOOL_CALM_S = 196;
 export const SCHOOL_WARY_BARS = 32;
@@ -97,12 +98,14 @@ export const SCHOOL_SPACE: SongSpace = {
 	echoFeedback: 0.55,
 };
 
+/** The calm's own hall, longer than the bed's: its pads fill it. */
+export const SCHOOL_CALM_REVERB_S = 6;
+
 const CHORD_BARS = 4;
 const SCHOOL_TUNE = 0x7363686f;
 const STREAM = { calm: 1, wary: 2, threat: 3, station: 5 } as const;
 const LOOK_STREAM = 6;
 const HAT_PITCH = 104;
-const KICK_PITCH = 33;
 const WASH_BARS = 4;
 const WIND_S = [23, 31] as const;
 
@@ -114,24 +117,19 @@ type Writer = ReturnType<typeof writer>;
  *  of calm is a new movement in the same key and tempo. */
 export interface SchoolTune {
 	readonly form: CalmForm;
-	readonly drive: readonly number[];
 	readonly driveChords: readonly number[];
 	readonly anchor: Pattern;
 	readonly canopy: Pattern;
 	readonly modal: Pattern;
 	readonly mantra: Pattern;
 	readonly mirage: Pattern;
-	readonly mirageEcho: Pattern;
 	readonly breath: Pattern;
-	readonly breathLow: Pattern;
 	readonly mantraBass: Pattern;
-	readonly run: Pattern;
 	readonly current: Pattern;
 	readonly currentSeven: Pattern;
 	readonly gallop: readonly [Pattern, Pattern];
 	readonly waryChords: readonly number[];
 	readonly hats: readonly number[];
-	readonly kick: readonly number[];
 }
 
 const lookOf = (systemSeed: number, variant: number) => {
@@ -159,23 +157,30 @@ export function schoolTune(
 	const base = mix(systemSeed >>> 0, SCHOOL_TUNE);
 	const rand = seededRand(variant === 0 ? base : mix(base, variant));
 	const look = lookOf(systemSeed, variant);
-	look();
-	return {
-		form: form ?? schoolForm(systemSeed, variant),
-		drive: pickOf(look, DRIVE_SHAPES),
-		driveChords: pickOf(look, DRIVE_PROGRESSIONS),
-		hats: pickOf(look, HAT_ACCENTS),
-		kick: pickOf(look, KICKS),
+	const removedDraw = (stream: () => number) => void stream();
+	removedDraw(look);
+	removedDraw(look);
+	const driveChords = pickOf(look, DRIVE_PROGRESSIONS);
+	const hats = pickOf(look, HAT_ACCENTS);
+	const first = {
 		anchor: pickOf(rand, ANCHORS),
 		canopy: pickOf(rand, CANOPIES),
 		modal: pickOf(rand, MODALS),
 		mantra: pickOf(rand, MANTRAS),
 		mirage: pickOf(rand, MIRAGES),
-		mirageEcho: pickOf(rand, MIRAGE_ECHOES),
-		breath: pickOf(rand, BREATHS),
-		breathLow: pickOf(rand, BREATHS_LOW),
-		mantraBass: pickOf(rand, MANTRA_BASSES),
-		run: pickOf(rand, RUNS),
+	};
+	removedDraw(rand);
+	const breath = pickOf(rand, BREATHS);
+	removedDraw(rand);
+	const mantraBass = pickOf(rand, MANTRA_BASSES);
+	removedDraw(rand);
+	return {
+		form: form ?? schoolForm(systemSeed, variant),
+		driveChords,
+		hats,
+		...first,
+		breath,
+		mantraBass,
 		current: pickOf(rand, CURRENTS),
 		currentSeven: pickOf(rand, CURRENT_SEVENS),
 		gallop: pickOf(rand, GALLOPS),
@@ -262,8 +267,10 @@ const washOf = (
 const seqVoice = (o: Partial<PartSpec>): PartSpec => ({
 	voice: "analog",
 	level: 0.26,
-	unison: 2,
-	detune: 0.06,
+	unison: 3,
+	detune: 0.08,
+	spread: 0.8,
+	drive: 0.12,
 	attackS: 0.004,
 	decayS: 0.25,
 	sustain: 0,
@@ -282,7 +289,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 		choir: {
 			voice: "analog",
 			level: 0.18,
-			unison: 4,
+			unison: 7,
+			drive: 0.1,
 			detune: 0.15,
 			spread: 1,
 			attackS: 1.5,
@@ -306,26 +314,6 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			reverb: 0.25,
 			echo: 0.4,
 		},
-		canopy: seqVoice({
-			level: 0.3,
-			attackS: 0.025,
-			decayS: 0.5,
-			cutoffHz: 1500,
-			envAmount: 0.8,
-			resonance: 0.2,
-			sweepS: barsS(12, bpm),
-			sweepOct: 1,
-			pan: 0.25,
-			reverb: 0.45,
-			echo: 0.45,
-		}),
-		modal: seqVoice({
-			level: 0.24,
-			cutoffHz: 350,
-			sweepS: barsS(8, bpm),
-			sweepOct: 1.8,
-			pan: -0.2,
-		}),
 		curL: seqVoice({ level: 0.18, cutoffHz: 600, pan: -0.65, echo: 0.2 }),
 		curR: seqVoice({
 			level: 0.15,
@@ -335,7 +323,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			echo: 0.2,
 		}),
 		gallop: seqVoice({
-			level: 0.26,
+			level: 0.24,
+			sub: 0.2,
 			cutoffHz: 400,
 			envAmount: 2.2,
 			resonance: 0.6,
@@ -355,29 +344,7 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			reverb: 0.25,
 			echo: 0.5,
 		},
-		breathB: {
-			...MOOG_TONES.resonantSweep,
-			level: 0.18,
-			attackS: 0.1,
-			decayS: 1.6,
-			sustain: 0.6,
-			releaseS: 0.7,
-			cutoffHz: 300,
-			sweepS: barsS(11, bpm),
-			sweepOct: 2.2,
-			pan: 0.35,
-			reverb: 0.25,
-			echo: 0.45,
-		},
 		mirage: { ...MOOG_TONES.fatSub, level: 0.08, pan: -0.4 },
-		mirage2: {
-			...MOOG_TONES.fatSub,
-			level: 0.06,
-			index: 0.4,
-			cutoffHz: 800,
-			drive: 0.5,
-			pan: 0.5,
-		},
 		mantra: seqVoice({
 			level: 0.15,
 			attackS: 0.01,
@@ -390,7 +357,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			echo: 0.3,
 		}),
 		mantraBass: seqVoice({
-			level: 0.26,
+			level: 0.24,
+			sub: 0.35,
 			decayS: 0.5,
 			sustain: 0.2,
 			cutoffHz: 160,
@@ -401,7 +369,8 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 		phased: {
 			voice: "analog",
 			level: 0.17,
-			unison: 4,
+			unison: 6,
+			drive: 0.1,
 			detune: 0.12,
 			drift: 4,
 			spread: 1,
@@ -417,39 +386,6 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			reverb: 0.6,
 			echo: 0.15,
 		},
-		drive: {
-			...MOOG_TONES.filterPluck,
-			level: 0.26,
-			decayS: 0.22,
-			sustain: 0.1,
-			releaseS: 0.06,
-			sweepS: barsS(16, bpm),
-			sweepOct: 2.4,
-			pan: -0.08,
-			reverb: 0.2,
-			echo: 0.6,
-		},
-		drive2: seqVoice({
-			level: 0.11,
-			detune: 0.08,
-			spread: 0.7,
-			cutoffHz: 420,
-			envAmount: 1.6,
-			resonance: 0.4,
-			sweepS: barsS(11, bpm),
-			sweepOct: 1.8,
-			pan: 0.4,
-			reverb: 0.4,
-			echo: 0.5,
-		}),
-		run: seqVoice({
-			level: 0.13,
-			decayS: 0.12,
-			cutoffHz: 900,
-			envAmount: 1.2,
-			pan: 0.45,
-			echo: 0.15,
-		}),
 		tick: {
 			voice: "noise",
 			level: 0.07,
@@ -462,19 +398,17 @@ function schoolParts(bpm: number): Record<string, PartSpec> {
 			reverb: 0.15,
 			echo: 0.3,
 		},
-		thud: { voice: "kick", level: 0.42, reverb: 0.1, echo: 0.1 },
 		washL: washOf(0.045, WIND_S[0], 3.2, -0.6),
 		washR: washOf(0.04, WIND_S[1], 2.8, 0.6),
-		rise: {
-			voice: "noise",
-			level: 0.07,
-			attackS: 0.12,
-			sustain: 1,
-			releaseS: 0.35,
-			resonance: 0.7,
-			reverb: 0.6,
-			echo: 0.3,
-		},
+	};
+}
+
+function arrangedParts(bpm: number): Record<string, PartSpec> {
+	const parts = schoolParts(bpm);
+	return {
+		...parts,
+		...ARRANGE_PARTS,
+		phased: { ...parts.phased, ...PHASED_BACK },
 	};
 }
 
@@ -487,8 +421,7 @@ export interface Evolve {
 }
 
 /** A step sequence on `part` over bars `[from, to)`, its phase continuous
- *  across bar lines, transposed with the chord unless `fixed`; with
- *  `semitones` its steps are semitones over the chord root, not degrees. */
+ *  across bar lines, transposed with the chord unless `fixed`. */
 export interface Run {
 	readonly part: string;
 	readonly steps: readonly Step[];
@@ -503,9 +436,6 @@ export interface Run {
 	readonly octave?: boolean;
 	readonly ratchetEvery?: number;
 	readonly evolve?: Evolve;
-	readonly semitones?: boolean;
-	readonly offset?: number;
-	readonly soft?: number;
 }
 
 function run(w: Writer, deg: Deg, chordAt: (bar: number) => number, r: Run) {
@@ -521,21 +451,15 @@ function run(w: Writer, deg: Deg, chordAt: (bar: number) => number, r: Run) {
 				Math.ceil((r.to - r.from) / every) + 1,
 			)
 		: [r.steps];
-	const soft = r.soft ?? 0.75;
-	for (
-		let t = r.from * 4 + (r.offset ?? 0), k = 0;
-		t < r.to * 4 - 1e-9;
-		t += r.step, k++
-	) {
+	// Stryker disable next-line EqualityOperator: no step lands a billionth of a beat before the end
+	for (let t = r.from * 4, k = 0; t < r.to * 4 - 1e-9; t += r.step, k++) {
 		const bar = Math.floor(t / 4);
 		const v = Math.min(versions.length - 1, Math.floor((bar - r.from) / every));
 		const d = versions[v][k % n];
 		if (d === null) continue;
 		const root = r.fixed ? 0 : chordAt(bar);
-		const pitch = r.semitones
-			? deg(r.register, root) + d
-			: deg(r.register, stepDegree(deg, r.pent, root, d));
-		const loud = k % n === 0 ? vel : vel * soft;
+		const pitch = deg(r.register, stepDegree(deg, r.pent, root, d));
+		const loud = k % n === 0 ? vel : vel * 0.75;
 		if (r.ratchetEvery && k % r.ratchetEvery === r.ratchetEvery - 1) {
 			w.at(r.part, t, r.step / 2.2, pitch, loud);
 			w.at(r.part, t + r.step / 2, r.step / 2.2, pitch, loud * 0.8);
@@ -618,20 +542,6 @@ function hats(
 	}
 }
 
-function kicks(
-	w: Writer,
-	pattern: readonly number[],
-	from: number,
-	to: number,
-	vel: number,
-) {
-	const n = pattern.length;
-	for (let t = from * 4, k = 0; t < to * 4 - 1e-9; t += 0.25, k++) {
-		const a = pattern[k % n];
-		if (a > 0) w.at("thud", t, 0.5, KICK_PITCH, vel * a);
-	}
-}
-
 function wash(w: Writer, from: number, to: number, base: number, vel: number) {
 	for (let b = from; b < to; b += WASH_BARS) {
 		const len = Math.min(WASH_BARS, to - b) * 4;
@@ -640,123 +550,26 @@ function wash(w: Writer, from: number, to: number, base: number, vel: number) {
 	}
 }
 
-function riser(w: Writer, at: number, bars: number, base: number) {
-	const steps = bars * 8;
-	const from = at - bars;
-	for (let k = 0; k < steps; k++)
-		w.at(
-			"rise",
-			from * 4 + k / 2,
-			0.75,
-			base + (18 * k) / steps,
-			0.2 + (0.4 * k) / steps,
-		);
-}
-
 const streamOf = (systemSeed: number, variant: number, section: number) =>
 	seededRand(mix(mix(systemSeed >>> 0, SCHOOL_TUNE + section), variant + 1));
 
-type CalmType =
-	| "mirage"
-	| "breathing"
-	| "canopy"
-	| "modal"
-	| "mantra"
-	| "drive";
 type Span = readonly [CalmType, number, number];
 
 const PEDAL: ReadonlySet<CalmType> = new Set(["mirage", "modal", "mantra"]);
 const OWN_HARMONY: ReadonlySet<CalmType> = new Set(["modal", "drive"]);
 const MINOR_TRIAD = [0, 3, 7] as const;
 const DRIVE_CHORD_BARS = 8;
-const MODAL_EAR: Ear = { octave: 7, ladder: [0, 3, 4, 7, 10, 11] };
-const DRIVE_EAR: Ear = { octave: 12, ladder: DRIVE_LADDER };
-
 interface Calm {
 	readonly w: Writer;
 	readonly deg: Deg;
 	readonly chordAt: (bar: number) => number;
-	readonly tune: SchoolTune;
 	readonly theme: MusicTheme;
-	readonly evolve: (every?: number, ear?: Ear) => Evolve;
 }
 
-const CALM_WRITERS: Readonly<
-	Record<CalmType, (c: Calm, from: number, to: number) => void>
+const HARMONY_WRITERS: Readonly<
+	Partial<Record<CalmType, (c: Calm, from: number, to: number) => void>>
 > = {
-	mirage: ({ w, deg, chordAt, tune, evolve }, from, to) => {
-		run(w, deg, chordAt, {
-			part: "mirage",
-			...tune.mirage,
-			step: 2,
-			from,
-			to,
-			register: 60,
-			len: 0.9,
-			vel: 0.6,
-			octave: true,
-			evolve: evolve(),
-		});
-		run(w, deg, chordAt, {
-			part: "mirage2",
-			...tune.mirageEcho,
-			step: 3,
-			from: from + 2,
-			to,
-			register: 60,
-			len: 0.6,
-			vel: 0.5,
-			evolve: evolve(),
-		});
-	},
-	breathing: ({ w, deg, chordAt, tune, evolve }, from, to) => {
-		run(w, deg, chordAt, {
-			part: "breathA",
-			...tune.breath,
-			step: 1,
-			from,
-			to,
-			register: 48,
-			len: 0.9,
-			vel: 0.65,
-			evolve: evolve(),
-		});
-		run(w, deg, chordAt, {
-			part: "breathB",
-			...tune.breathLow,
-			step: 2,
-			from: from + 4,
-			to,
-			register: 36,
-			len: 0.9,
-			vel: 0.55,
-			evolve: evolve(16),
-		});
-	},
-	canopy: ({ w, deg, chordAt, tune, evolve }, from, to) => {
-		run(w, deg, chordAt, {
-			part: "canopy",
-			...tune.canopy,
-			step: 0.5,
-			from,
-			to,
-			register: 72,
-			len: 0.7,
-			vel: 0.6,
-			evolve: evolve(),
-		});
-		run(w, deg, chordAt, {
-			part: "mantraBass",
-			steps: [0],
-			step: 1,
-			from: from + 4,
-			to,
-			register: 36,
-			len: 0.5,
-			vel: 0.55,
-		});
-	},
-	modal: ({ w, theme, tune, evolve }, from, to) => {
+	modal: ({ w, theme }, from, to) => {
 		const major = inMode(theme, MODES.ionian);
 		const minor = inMode(theme, MODES.aeolian);
 		for (let b = from; b < to; b += CHORD_BARS) {
@@ -764,85 +577,14 @@ const CALM_WRITERS: Readonly<
 			const len = Math.min(CHORD_BARS, to - b) * 4 - 1.5;
 			for (const k of [0, 2, 4]) w.at("choir", b * 4, len, third(48, k), 0.35);
 		}
-		run(w, minor, () => 0, {
-			part: "modal",
-			steps: tune.modal.steps,
-			step: 0.25,
-			from,
-			to,
-			register: 48,
-			len: 0.8,
-			vel: 0.65,
-			fixed: true,
-			evolve: evolve(EVOLVE_BARS, MODAL_EAR),
-		});
 	},
-	mantra: ({ w, deg, chordAt, tune, evolve }, from, to) => {
-		run(w, deg, chordAt, {
-			part: "mantra",
-			...tune.mantra,
-			step: 0.5,
-			from,
-			to,
-			register: 72,
-			len: 0.6,
-			vel: 0.6,
-			fixed: true,
-		});
-		run(w, deg, chordAt, {
-			part: "mantraBass",
-			...tune.mantraBass,
-			step: 1,
-			from: from + 2,
-			to,
-			register: 36,
-			len: 0.5,
-			vel: 0.55,
-			evolve: evolve(16),
-		});
-		run(w, deg, chordAt, {
-			part: "run",
-			...tune.run,
-			step: 0.25,
-			from: from + 8,
-			to,
-			register: 60,
-			len: 0.5,
-			vel: 0.5,
-			fixed: true,
-			evolve: evolve(),
-		});
-	},
-	drive: ({ w, deg, chordAt, tune, evolve }, from, to) => {
+	drive: ({ w, deg, chordAt }, from, to) => {
+		const len = CHORD_BARS * 4 - 0.5;
 		for (let b = from; b < to; b += CHORD_BARS) {
 			const root = deg(48, chordAt(b));
-			const len = Math.min(CHORD_BARS, to - b) * 4 - 0.5;
 			for (const k of MINOR_TRIAD) w.at("phased", b * 4, len, root + k, 0.42);
 			w.at("phased", b * 4, len, root + 12, 0.3);
 		}
-		const line = (
-			part: string,
-			step: number,
-			register: number,
-			start: number,
-			vel: number,
-			offset: number,
-		) =>
-			run(w, deg, chordAt, {
-				part,
-				steps: tune.drive,
-				semitones: true,
-				step,
-				from: start,
-				to,
-				register,
-				vel,
-				soft: 0.68,
-				offset,
-				evolve: evolve(EVOLVE_BARS, DRIVE_EAR),
-			});
-		line("drive", 0.25, 36, from + 2, 0.85, 0);
-		if (to - from >= 16) line("drive2", 0.5, 48, from + 12, 0.55, 0.25);
 	},
 };
 
@@ -899,51 +641,30 @@ export const CALM_FORMS = {
 export type CalmForm = keyof typeof CALM_FORMS;
 export const CALM_FORM_NAMES = Object.keys(CALM_FORMS) as CalmForm[];
 
-/** A form's spans in bars of a calm `bars` long. */
+/** A form's spans in bars of a calm `bars` long, each on the phrases'
+ *  lines, so a type arrives with a phrase. */
 export const calmSpans = (form: CalmForm, bars: number): readonly Span[] =>
 	CALM_FORMS[form].map(
 		([t, from, to]) =>
 			[
 				t,
-				Math.round((from * bars) / 64),
-				Math.round((to * bars) / 64),
+				PHRASE_BARS * Math.round((from * bars) / 64 / PHRASE_BARS),
+				PHRASE_BARS * Math.round((to * bars) / 64 / PHRASE_BARS),
 			] as const,
 	);
 
-/** Where calm's rhythm and noise play: windows drawn per variant, so hats,
- *  the kick and the wash come and go at other bars each time. */
-export interface CalmTexture {
-	readonly hats: readonly (readonly [number, number])[];
-	readonly kick: readonly (readonly [number, number])[];
-	readonly wash: readonly (readonly [number, number])[];
-	readonly risers: readonly number[];
-}
-
-export function calmTexture(rand: () => number, bars: number): CalmTexture {
+/** Where calm's noise wash plays: windows drawn per variant. */
+export function calmWash(
+	rand: () => number,
+	bars: number,
+): (readonly [number, number])[] {
 	const at = (lo: number, hi: number) =>
 		4 * Math.round((bars * (lo + rand() * (hi - lo))) / 4);
-	const hats: [number, number][] = [];
-	const kick: [number, number][] = [];
-	const first = at(0.15, 0.4);
-	const firstEnd = Math.min(bars, first + at(0.2, 0.35));
-	hats.push([first, firstEnd]);
-	if (rand() < 0.7 && firstEnd - first >= 16)
-		kick.push([first + 8, firstEnd - 4]);
-	if (rand() < 0.6) {
-		const second = Math.min(bars - 8, firstEnd + at(0.1, 0.2));
-		if (second < bars - 8) {
-			hats.push([second, bars]);
-			if (rand() < 0.5) kick.push([second + 4, bars]);
-		}
-	}
-	const wash: [number, number][] = [];
+	const wash: (readonly [number, number])[] = [];
 	if (rand() < 0.6) wash.push([0, at(0.15, 0.3)]);
 	const late = at(0.5, 0.75);
 	if (rand() < 0.7) wash.push([late, Math.min(bars, late + at(0.12, 0.25))]);
-	const risers = hats
-		.map(([from]) => from)
-		.filter((b) => b >= 4 && rand() < 0.6);
-	return { hats, kick, wash, risers };
+	return wash;
 }
 
 function calm(
@@ -973,23 +694,50 @@ function calm(
 		return chords[Math.floor(b / CHORD_BARS) % chords.length];
 	};
 	const w = writer(4);
-	drone(w, deg, chordAt, 0, bars, 0.55);
-	for (let b = 4; b < bars; b += CHORD_BARS)
-		if (!active(b).some((t) => OWN_HARMONY.has(t)))
-			choir(w, deg, chordAt, b, Math.min(bars, b + CHORD_BARS), 0.35);
-	const evolve = (every = EVOLVE_BARS, ear?: Ear): Evolve => ({
+	const own = (b: number) => active(b).some((t) => OWN_HARMONY.has(t));
+	for (let b = 0; b < bars; b += CHORD_BARS) {
+		drone(w, deg, chordAt, b, b + CHORD_BARS, 0.55);
+		if (b >= CHORD_BARS && !own(b))
+			choir(w, deg, chordAt, b, b + CHORD_BARS, 0.35);
+	}
+	for (const [type, from, to] of spans)
+		HARMONY_WRITERS[type]?.({ w, deg, chordAt, theme }, from, to);
+	for (const [from, to] of calmWash(rand, bars)) wash(w, from, to, 76, 0.7);
+	const scale = new Set([0, 1, 2, 3, 4, 5, 6].map((d) => deg(48, d) % 12));
+	const chord = (b: number) => {
+		const root = deg(48, chordAt(b));
+		if (active(b).includes("drive")) return MINOR_TRIAD.map((k) => root + k);
+		if (active(b).includes("modal")) return [root, root + 7];
+		return [0, 2, 4].map((k) => deg(48, chordAt(b) + k));
+	};
+	return arrangeCalm(
+		w.events,
+		{
+			bars,
+			chord,
+			ninth: (b) =>
+				!own(b) && deg(48, chordAt(b) + 8) - deg(48, chordAt(b) + 7) === 2,
+			colour: (b) => {
+				const root = deg(48, chordAt(b));
+				return [root + 10, root + 14].filter((p) => scale.has(p % 12));
+			},
+			strings: (b) => active(b).includes("drive"),
+			types: (phrase) => active(phrase * PHRASE_BARS),
+			melody: {
+				mirage: tune.mirage,
+				breathing: tune.breath,
+				canopy: tune.canopy,
+				modal: tune.modal,
+				mantra: tune.mantra,
+			},
+			degree: (b, register, d, { pent, fixed, bare }) => {
+				const root = fixed ? 0 : chordAt(b);
+				const own = bare ? inMode(theme, MODES.aeolian) : deg;
+				return own(register, stepDegree(own, pent, root, d));
+			},
+		},
 		rand,
-		every,
-		ear,
-	});
-	const c: Calm = { w, deg, chordAt, tune, theme, evolve };
-	for (const [type, from, to] of spans) CALM_WRITERS[type](c, from, to);
-	const texture = calmTexture(rand, bars);
-	for (const [from, to] of texture.hats) hats(w, tune.hats, from, to, 0.32);
-	for (const [from, to] of texture.kick) kicks(w, tune.kick, from, to, 0.5);
-	for (const [from, to] of texture.wash) wash(w, from, to, 76, 0.7);
-	for (const b of texture.risers) riser(w, b, 2, 70);
-	return w.events;
+	);
 }
 
 function wary(
@@ -1099,6 +847,25 @@ function threat(
 	return w.events;
 }
 
+const DANGER_PARTS =
+	"drone choir anchor curL curR tick kick gallop hat snare acid strings lead".split(
+		" ",
+	);
+const DANGER_GAIN = 1.5;
+
+function flightParts(own: Song["parts"], bpm: number): Song["parts"] {
+	const parts = { ...own, ...arrangedParts(bpm) };
+	return {
+		...parts,
+		...Object.fromEntries(
+			DANGER_PARTS.map((p) => [
+				p,
+				{ ...parts[p], level: parts[p].level * DANGER_GAIN },
+			]),
+		),
+	};
+}
+
 /** A system's flight bed, fourth form: calm, wary and threat from the eight
  *  types, combat the Berlin bed's. Each variant is a new movement: its own
  *  form, patterns and texture. */
@@ -1118,6 +885,7 @@ export function schoolFlightBed(
 		{
 			name: "calm",
 			bars: calmBars,
+			reverbS: SCHOOL_CALM_REVERB_S,
 			events: calm(
 				theme,
 				tune,
@@ -1154,7 +922,7 @@ export function schoolFlightBed(
 	return {
 		name: `school ${systemSeed >>> 0}/${variant}`,
 		beatsPerBar: 4,
-		parts: { ...berlin.parts, ...schoolParts(bpm) },
+		parts: flightParts(berlin.parts, bpm),
 		sections,
 		tempo,
 		space: SCHOOL_SPACE,

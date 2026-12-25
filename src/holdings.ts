@@ -131,6 +131,7 @@ import {
 	setDeficits,
 	type TransitionEvent,
 	visit,
+	countShipmentJump,
 	type WorldState,
 	withDeathWreck,
 } from "./world-state";
@@ -808,7 +809,10 @@ function arrive(
 			),
 		},
 		// §7's visited flag, per galaxy (`persistent-world-state.md` §7).
-		world: visit(world, galaxyIndex, systemIndex),
+		world: countShipmentJump(
+			visit(world, galaxyIndex, systemIndex),
+			galaxyIndex,
+		),
 		signals: QUIET,
 	};
 }

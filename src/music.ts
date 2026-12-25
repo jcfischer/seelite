@@ -124,6 +124,7 @@ export class Music {
 
 	/** Send a command, or hold it until the worklet is ready (D8). */
 	send(cmd: MusicCommand, transfer: Transferable[] = []) {
+		if (cmd.type === "load") this.samples.load(cmd.song, cmd.id);
 		if (this.node) this.node.port.postMessage(cmd, transfer);
 		else this.held.push([cmd, transfer]);
 	}
@@ -146,7 +147,6 @@ export class Music {
 
 	load(id: string, song: Song) {
 		this.send({ type: "load", id, song });
-		this.samples.load(song);
 	}
 
 	preload(song: Song) {
@@ -159,6 +159,10 @@ export class Music {
 
 	get heldSamples(): number {
 		return this.samples.heldCount;
+	}
+
+	get heldSampleBytes(): number {
+		return this.samples.heldBytes;
 	}
 
 	get heldSampleSets(): string[] {

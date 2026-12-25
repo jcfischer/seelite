@@ -413,3 +413,24 @@ describe("compiling refuses a malformed score", () => {
 	test("a tempo that is not positive", () =>
 		bad({ tempo: [{ bar: 0, bpm: 0 }] }, /tempo/));
 });
+
+describe("a section's own room", () => {
+	const song = (reverbS?: number): Song => ({
+		name: "room",
+		beatsPerBar: 4,
+		parts: { p: { voice: "tone", level: 1 } },
+		sections: [{ name: "a", bars: 1, reverbS, events: [] }],
+		tempo: [{ bar: 0, bpm: 120 }],
+	});
+
+	test("its decay is compiled, and 0 where it has none", () => {
+		expect(compileSong(song(3)).sections[0].reverbS).toBe(3);
+		expect(compileSong(song()).sections[0].reverbS).toBe(0);
+		expect(new Player(compileSong(song(3)), SR).reverbS).toBe(3);
+	});
+
+	test("a decay that is not above 0 is refused, by name", () => {
+		for (const bad of [0, -1, Number.NaN])
+			expect(() => compileSong(song(bad))).toThrow(`section a: reverbS ${bad}`);
+	});
+});

@@ -230,10 +230,16 @@ describe("what a rebind may move onto", () => {
 				button: "home",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["fly.cruise"]);
 		expect(
-			resolvePad(layout, { button: "y", context: "flight", view: "cockpit" }),
+			resolvePad(layout, {
+				button: "y",
+				context: "flight",
+				view: "cockpit",
+				moment: "scripted",
+			}),
 		).toEqual([]);
 	});
 
@@ -251,6 +257,7 @@ describe("what a rebind may move onto", () => {
 				button: "home",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["fly.assist"]);
 		// And the key it came off no longer reaches it.
@@ -269,7 +276,12 @@ describe("what a rebind may move onto", () => {
 			"fly.cruise",
 		]);
 		expect(
-			resolvePad(layout, { button: "y", context: "flight", view: "cockpit" }),
+			resolvePad(layout, {
+				button: "y",
+				context: "flight",
+				view: "cockpit",
+				moment: "scripted",
+			}),
 		).toEqual([]);
 	});
 
@@ -373,6 +385,7 @@ describe("a pad move survives the trip to disk and back", () => {
 				button: "home",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["fly.cruise"]);
 		expect(
@@ -380,6 +393,7 @@ describe("a pad move survives the trip to disk and back", () => {
 				button: "y",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual([]);
 	});
@@ -411,14 +425,16 @@ describe("a pad move survives the trip to disk and back", () => {
 				],
 			}),
 		);
-		expect(read.notices.length).toBe(1);
-		const warned = read.notices[0];
-		expect(warned?.kind).toBe("collision");
-		if (warned?.kind === "collision")
-			expect(warned.collision.commands.slice().sort()).toEqual([
-				"dock.launch",
-				"fly.cruise",
-			]);
+		expect(
+			read.notices.map((notice) =>
+				notice.kind === "collision"
+					? [...notice.collision.commands].sort()
+					: [],
+			),
+		).toEqual([
+			["dock.launch", "fly.cruise"],
+			["comms.talk", "fly.cruise"],
+		]);
 		const row = read.layout.find(
 			(b) => b.command === "fly.cruise" && b.trigger.kind === "pad-button",
 		);
@@ -432,6 +448,7 @@ describe("a pad move survives the trip to disk and back", () => {
 				button: "a",
 				context: "console",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual([]);
 		// And in flight both run, which is what the band says the game does.
@@ -440,6 +457,7 @@ describe("a pad move survives the trip to disk and back", () => {
 				button: "a",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}).sort(),
 		).toEqual(["dock.launch", "fly.cruise"]);
 	});
@@ -473,6 +491,7 @@ describe("a pad move survives the trip to disk and back", () => {
 				button: "y",
 				context: "flight",
 				view: "cockpit",
+				moment: "scripted",
 			}),
 		).toEqual(["fly.cruise"]);
 	});

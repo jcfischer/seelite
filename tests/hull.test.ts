@@ -323,6 +323,10 @@ describe("handling derives from mass and thrust, and nothing else", () => {
 		const PINNED: Partial<
 			Record<HullId, { massT: number; env: HullEnvelope }>
 		> = {
+			courier: {
+				massT: 60,
+				env: { lengthKm: 0.0351, beamKm: 0.032, heightKm: 0.0059 },
+			},
 			miner: {
 				massT: 215,
 				env: { lengthKm: 0.0845, beamKm: 0.0341, heightKm: 0.0188 },
@@ -349,7 +353,7 @@ describe("handling derives from mass and thrust, and nothing else", () => {
 			const pinned = PINNED[id];
 			if (pinned) {
 				// https://github.com/jcfischer/seelite/issues/815
-				// Four authored boxes keep their approved masses: https://github.com/jcfischer/seelite/issues/1035
+				// https://github.com/jcfischer/seelite/issues/1035
 				expect({ massT: HULL_SPECS[id].massT, env }).toEqual(pinned);
 				console.log(
 					`${id.padEnd(12)} ${density.toFixed(2)} t per 1000 m³ (pinned, an authored box)`,
@@ -621,15 +625,15 @@ describe("what a hull costs (#182, #26's D4 and D7)", () => {
 
 	test("the live roster's densest hold would derive another ceiling, and that is the principal's call", () => {
 		const live = rosterCeiling();
-		expect(live.densestHull).toBe("freighter");
-		expect(Math.round(live.m3PerT)).toBe(698);
-		expect(live.holdT).toBe(299);
+		expect(live.densestHull).toBe("courier");
+		expect(Math.round(live.m3PerT)).toBe(331);
+		expect(live.holdT).toBe(630);
 		expect(live.holdT).toBeGreaterThan(HULL_CEILING_HOLD_T);
 		const priced = HULL_IDS.filter(
 			(id) =>
 				HULL_SPECS[id].priceCr === null && HULL_SPECS[id].holdT <= live.holdT,
 		);
-		expect(priced).toEqual(["dreadnought", "voyager"]);
+		expect(priced).toEqual(["carrier", "dreadnought", "voyager"]);
 		console.log(
 			`ceiling: ${HULL_CEILING_HOLD_T} t on the reference, ${live.holdT} t on the live ` +
 				`roster (${live.densestHull} ${live.m3PerT.toFixed(0)} m³/t); adopting it prices ${priced.join(", ")}`,

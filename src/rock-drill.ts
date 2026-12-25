@@ -249,6 +249,7 @@ export function debitDeep(
 		debitAt(row?.deep ?? 0, at, t) + n,
 		row?.surveyedAt,
 		t,
+		row?.water === undefined ? undefined : debitAt(row.water, at, t),
 	);
 }
 

@@ -23,6 +23,11 @@ import {
 	schoolStationBed,
 } from "../src/music-generate-school";
 import {
+	PIANO_STYLE_NAMES,
+	pianoFlightBed,
+	pianoStationBed,
+} from "../src/music-generate-piano";
+import {
 	TECHNO_STYLE_NAMES,
 	technoFlightBed,
 	technoStationBed,
@@ -89,6 +94,11 @@ const GENERATORS: [string, Song, Song][] = [
 	["legacy", legacyFlightBed(1234, 0), legacyStationBed(1234, "trade", 0)],
 	["school", schoolFlightBed(1234, 0), schoolStationBed(1234, "refinery", 0)],
 	["berlin", berlinFlightBed(99, 0), berlinStationBed(99, "shipyard", 0)],
+	...PIANO_STYLE_NAMES.map((s): [string, Song, Song] => [
+		`piano ${s}`,
+		pianoFlightBed(1234, 0, s),
+		pianoStationBed(1234, "trade", 0, s),
+	]),
 	...TECHNO_STYLE_NAMES.map((s): [string, Song, Song] => [
 		`techno ${s}`,
 		technoFlightBed(1234, 0, s),

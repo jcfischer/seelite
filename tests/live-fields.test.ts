@@ -38,6 +38,36 @@ test("live plans preserve the legacy fields and save touched slots independently
 	const saved = canonicalDeposits(deposits, seed, 0);
 	expect(parseDeposits(saved, seed, 0, 20)).toEqual(deposits);
 });
+
+test("Kiln's flanks stream and save without adding survey sites or contacts", () => {
+	const r = records[37],
+		s = makeSystem(r, 0);
+	const plans = liveFields(r, s.contents).filter((p) => p.kind === "belt-site");
+	expect(plans.filter((p) => p.profile === "rare")).toHaveLength(12);
+	const kiln = plans[0];
+	const mounted = plans.filter((p) =>
+		fieldInWindow(p, fieldCentre(kiln, 0), 0, false),
+	);
+	expect(mounted.map((p) => p.id)).toEqual([
+		"field-02",
+		"field-100",
+		"field-101",
+	]);
+	const contacts = fieldContactsAt(s, 0, []);
+	const deposits = emptyDeposits();
+	for (const p of mounted.slice(1)) {
+		expect(contacts.some((c) => c.id === p.id)).toBe(false);
+		const rock = liveRocks(r, p)[0];
+		deposits.rows[depositKey(r.index, p.id, rock.slot)] = {
+			surface: 1,
+			at: 20,
+		};
+	}
+	expect(
+		parseDeposits(canonicalDeposits(deposits, seed, 0), seed, 0, 20),
+	).toEqual(deposits);
+});
+
 test("one safe debris entry leads into a bounded moving window", () => {
 	for (const r of records) {
 		const s = makeSystem(r, 0);
@@ -123,4 +153,50 @@ test("specialized fields select the ice generator and lone giant instead of ordi
 		if (seen.size === 2) return;
 	}
 	throw Error("missing site");
+});
+
+test("a ring mounts above the far-side plane before the last horizon layer enters view", async () => {
+	const { ringPoint } = await import("../src/ring-field");
+	const r = records[3];
+	const p = liveFields(r, generateContents(r)).find((q) => q.ring)!;
+	for (const mounted of [false, true]) {
+		const edge = mounted ? 4000 : 3600;
+		const flat = { ...p, rotation: { x: 0, y: 0, z: 0, w: 1 } };
+		expect(
+			fieldInWindow(flat, add(fieldCentre(flat, 0), v3(0, edge)), 0, mounted),
+		).toBeTrue();
+		expect(
+			fieldInWindow(p, ringPoint(p, 0, 0.45, Math.PI, edge - 0.01), 0, mounted),
+		).toBeTrue();
+		expect(
+			fieldInWindow(p, ringPoint(p, 0, 0.45, Math.PI, edge + 0.01), 0, mounted),
+		).toBeFalse();
+	}
+});
+
+test("only the disrupted source gets the extended 400 km rendering window and its release buffer", () => {
+	const r = records[37];
+	const [head, next] = liveFields(r, generateContents(r)).filter(
+		(p) => p.kind === "debris-sector",
+	);
+	for (const mounted of [false, true]) {
+		const edge = mounted ? 412 : 400;
+		const at = add(fieldCentre(head, 0), v3(0, 0, -edge));
+		expect(fieldInWindow(head, at, 0, mounted)).toBe(true);
+		expect(fieldInWindow(head, add(at, v3(0, 0, -0.001)), 0, mounted)).toBe(
+			false,
+		);
+		expect(fieldInWindow(next, at, 0, mounted)).toBe(false);
+		expect(
+			fieldInWindow(
+				{ ...head, satelliteOrbit: undefined },
+				add(
+					fieldCentre({ ...head, satelliteOrbit: undefined }, 0),
+					v3(0, 0, -edge),
+				),
+				0,
+				mounted,
+			),
+		).toBe(false);
+	}
 });

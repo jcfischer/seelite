@@ -22,7 +22,7 @@ import {
 	type WorldState,
 } from "../../src/world-state";
 
-export const BOARD_SEED = 0x5ee11e;
+const BOARD_SEED = 0x5ee11e;
 export const DOCKED_AT_S = 200;
 export const HOLD_T = 20;
 export const RANGE_LY = 7;
@@ -55,7 +55,7 @@ const dockIn = (systemIndex: number, stationKey?: CarrierKey): BoardDock => {
 export const stationKeyAt = (dock: BoardDock): CarrierKey =>
 	carrierKey(dock.system.record.index, dock.station.localCarrierId);
 
-export const withDeficits = (
+const withDeficits = (
 	world: WorldState,
 	deficits: WorldState["galaxies"][number]["deficits"],
 ): WorldState => ({

@@ -25,6 +25,7 @@ import {
 	stationKeyAt,
 	tradeAt,
 } from "./helpers/board-dock";
+import { idleIncident } from "./helpers/idle-incident";
 import { liveGame } from "./lib/game-methods";
 import { repoPath } from "./lib/source-scan";
 
@@ -55,13 +56,11 @@ const dockedGame = async (dock: BoardDock) => {
 		slotOperational: (key: never) =>
 			effectiveCarrier(game.commerceWorld.galaxies[0], key, game.world.gameTime)
 				.condition === "operational",
-		shipmentHandovers: { saving: false },
+		freighterIncident: idleIncident(),
 		stationCommits: { pending: false },
 		shipmentPort: () => null,
 		currentShipmentReports: () => [],
 		passagePilot: () => ({}),
-		shipmentInput: () => ({}),
-		commitShipmentHandover() {},
 		advanceShipmentClock() {},
 		legalStanding: () => "clean",
 		updateCockpit() {},

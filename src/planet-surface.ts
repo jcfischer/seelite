@@ -170,6 +170,7 @@ export const DEFAULT_SUN_DIRECTION = new THREE.Vector3(
 export const DEFAULT_SUN_ANGULAR_RADIUS = 696_340 / 149_597_871;
 
 export interface BodyVisualOptions {
+	ringRadiusKm?: number;
 	/** Unit vector from the body towards its star. Defaults to
 	 *  `DEFAULT_SUN_DIRECTION`; the live renderer updates it every frame,
 	 *  because bodies orbit. */
@@ -523,6 +524,7 @@ export function buildBodyVisual(
 		// an airless body does not carry it at all.
 		wrapAmount: { value: look.atmosphere * 0.32 },
 		seedOffset: { value: planetSeedOffset(look.seed) },
+		ringRadiusKm: { value: opts.ringRadiusKm ?? 0 },
 		basinCount: { value: 0 },
 		basins: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
 		rayCount: { value: 0 },

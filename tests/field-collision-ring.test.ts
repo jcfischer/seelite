@@ -1,3 +1,4 @@
+import * as ring from "../src/ring-field";
 import { expect, spyOn, test } from "bun:test";
 import { fieldCentre, rockPose, rotateByQuat } from "../src/asteroid-field";
 import * as collision from "../src/collision";
@@ -16,23 +17,10 @@ const contents = generateContents(record);
 const plan = ringFields(record, contents)[0];
 const clock = { fromTime: 0, toTime: 0 };
 
-test("the broad phase opens an ice site only inside its own extent plus the ship's reach", () => {
-	const plans = spyOn(fields, "liveFields").mockReturnValue([plan]);
-	const rocks = spyOn(fields, "liveRocks").mockReturnValue([]);
-	try {
-		const system = { record, contents } as System;
-		const visit = (x: number) => {
-			const start = add(fieldCentre(plan, 0), v3(x));
-			fieldRockSolids(system, { start, end: start, reachKm: 0.05 }, clock);
-		};
-		visit(plan.extentKm! + 0.1);
-		expect(rocks).not.toHaveBeenCalled();
-		visit(plan.extentKm! + 0.025);
-		expect(rocks).toHaveBeenCalledTimes(1);
-	} finally {
-		plans.mockRestore();
-		rocks.mockRestore();
-	}
+test("no ice is generated above the layer even at the original waypoint", () => {
+	const start = v3(0, 1, 0);
+	expect(ring.ringSweep(record, plan, start, start, 0.05)).toEqual([]);
+	expect(ring.ringSweep(record, plan, v3(1, -1), v3(20, -5), 0.05)).toEqual([]);
 });
 
 test("a co-bucket miss never requests ice geometry, but drift and inflation are in the local reach", () => {
@@ -49,7 +37,7 @@ test("a co-bucket miss never requests ice geometry, but drift and inflation are 
 		r: new Float32Array(600).fill(0.65),
 	});
 	const plans = spyOn(fields, "liveFields").mockReturnValue([plan]);
-	const rocks = spyOn(fields, "liveRocks").mockReturnValue([hit, miss]);
+	const rocks = spyOn(ring, "ringSweep").mockReturnValue([hit, miss]);
 	const pieces = spyOn(ice, "ringPieces").mockReturnValue(sample);
 	const meet = spyOn(collision, "mayMeet");
 	try {
@@ -109,5 +97,39 @@ test("ordinary rocks do not use the ring-only prefilter", () => {
 		shape.mockRestore();
 		rocks.mockRestore();
 		plans.mockRestore();
+	}
+});
+
+test("the ordinary broad phase includes exact extent, ship reach and travel, then keeps its index", () => {
+	const ordinary = {
+		...plan,
+		kind: "refinery-orbit" as const,
+		ring: undefined,
+		offsetKm: undefined,
+		arrivalOffsetKm: undefined,
+		rotation: { x: 0, y: 0, z: 0, w: 1 },
+		orbit: { ...plan.orbit, radiusKm: 0 },
+		extentKm: 21,
+	};
+	const plans = spyOn(fields, "liveFields").mockReturnValue([ordinary]);
+	const rocks = spyOn(fields, "liveRocks").mockReturnValue([]);
+	try {
+		const system = { record, contents } as System;
+		const query = (x: number, y: number) => {
+			fieldRockSolids(
+				system,
+				{ start: v3(x), end: v3(y), reachKm: 1 - 2 * collision.RESTING_KM },
+				clock,
+			);
+		};
+		query(23.001, 24.001);
+		expect(rocks).not.toHaveBeenCalled();
+		query(23, 24);
+		expect(rocks).toHaveBeenCalledTimes(1);
+		query(0, 0);
+		expect(rocks).toHaveBeenCalledTimes(1);
+	} finally {
+		plans.mockRestore();
+		rocks.mockRestore();
 	}
 });

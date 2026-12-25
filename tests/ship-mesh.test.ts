@@ -476,6 +476,14 @@ describe("procedural ship visual language", () => {
 			}
 		}
 	});
+	test("the loading Courier matches the flight length within 0.1 m", () => {
+		const built = bounds("courier", HULL_SPECS.courier.variant);
+		const length = built.getSize(new THREE.Vector3()).z;
+		expect(Math.abs(length - HULL_SPECS.courier.env.lengthKm)).toBeLessThan(
+			0.0001,
+		);
+	});
+
 	/**
 	 * The lights are a legibility fixture, and the two things that would make
 	 * them a lie are both checked here: a convention flipped end for end, and a
