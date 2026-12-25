@@ -92,6 +92,12 @@ const bindings = {
 
 const prototype = gameMethods(METHODS, bindings);
 
+const lineSpoken = (text: string) =>
+	Object.entries(comms.COMMS_LINES)
+		.filter(([, line]) => line.text === text)
+		.map(([id]) => id)
+		.join("|") || `no line says ${text}`;
+
 /** A logged value, its numbers short enough to agree between machines. */
 export const shown = (value: unknown): string =>
 	JSON.stringify(value, (_, v) =>
@@ -176,7 +182,8 @@ export function visitGame(seed: number, systemIndex: number) {
 		markerLabels: { reset() {} },
 		stationParty: (id: string) => id,
 		comms: {
-			stationSays: (id: string) => effect("comms.stationSays")(id),
+			stationSays: (id: string, text: string) =>
+				effect("comms.stationSays")(id, lineSpoken(text)),
 		},
 		traffic: {
 			clear: quiet("traffic.clear"),
