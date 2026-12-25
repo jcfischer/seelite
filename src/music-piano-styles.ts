@@ -109,11 +109,11 @@ function danger(
 				from + k * step,
 				0.2,
 				low + (loud > 0.8 && k > 0 ? 12 : 0),
-				loud * (full ? 0.95 : 0.75),
+				loud * (full ? 0.82 : 0.72),
 			);
 		}
 		for (let b = 0; b < s.beats; b++) {
-			if (full || b % 2 === 0) t.w.at("kick", from + b, 0.5, 31, 0.9);
+			if (full || b % 2 === 0) t.w.at("kick", from + b, 0.5, 31, full ? 0.72 : 0.85);
 			if (tenseLevel(s.level))
 				t.note("tom", from + b + 0.75, 0.3, 45 - (b % 3) * 4, 0.55);
 			if (full)
