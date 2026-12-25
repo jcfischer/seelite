@@ -100,7 +100,8 @@ await page.addInitScript((spawns) => {
 			const ms = performance.now() - started;
 			if (ms > 3) {
 				const dims = args
-					.filter((a) => typeof a === "number")
+					.map((a) => (typeof a === "number" ? a : a?.byteLength !== undefined ? `${(a.byteLength / 1048576).toFixed(2)}MB` : null))
+					.filter((a) => a !== null)
 					.slice(0, 8)
 					.join(",");
 				const src = args.find(

@@ -4888,6 +4888,7 @@ class Game {
 		);
 		backdropPass.clear = true;
 		const farPass = new RenderPass(this.farScene, this.farCamera);
+		this.farPass = farPass;
 		farPass.clear = false;
 		// **Depth, though — and that is `resolveDepthBuffer: false`'s companion**
 		// (#200). This used to inherit the backdrop's depth buffer, which was
@@ -4901,6 +4902,7 @@ class Game {
 			this.approachScene,
 			this.approachCamera,
 		);
+		this.approachPass = approachPass;
 		approachPass.clear = false;
 		approachPass.clearDepth = true;
 		const nearPass = new RenderPass(this.nearScene, this.nearCamera);
@@ -6074,7 +6076,60 @@ class Game {
 		}
 	}
 
+	private farPass!: RenderPass;
+	private approachPass!: RenderPass;
+	private arrivalWarm: Generator<void, void> | null = null;
+
+	private readonly heldLayers = new Set<RenderPass>();
+
+	private *arrivalWarmSteps(): Generator<void, void> {
+		yield* this.reliefWarmSteps();
+		yield;
+		let linked = false;
+		void this.compileWorld().then(() => {
+			linked = true;
+		});
+		while (!linked) yield;
+		this.disposeDeparted();
+		yield;
+		this.heldLayers.delete(this.farPass);
+		yield;
+		this.heldLayers.delete(this.approachPass);
+		void this.prewarmShipyardPrograms();
+	}
+
+	private readonly departed: (() => void)[] = [];
+
+	private disposeDeparted(): void {
+		for (const dispose of this.departed.splice(0)) dispose();
+	}
+
+	private compileWorld(): Promise<unknown> {
+		const target = this.renderer.getRenderTarget();
+		try {
+			this.renderer.setRenderTarget(this.composer.renderTarget1);
+			return Promise.all(
+				(
+					[
+						[this.farScene, this.farCamera],
+						[this.approachScene, this.approachCamera],
+						[this.nearScene, this.nearCamera],
+					] as const
+				).map(([scene, camera]) =>
+					compileWhenReady(this.renderer, scene, camera, scene),
+				),
+			);
+		} finally {
+			this.renderer.setRenderTarget(target);
+		}
+	}
+
 	private prewarmReliefPrograms() {
+		const steps = this.reliefWarmSteps();
+		while (!steps.next().done);
+	}
+
+	private *reliefWarmSteps(): Generator<void, void> {
 		// **Bound to the composer's target, because the colour space is in the
 		// program's cache key** (sage, PR #254). `getProgramCacheKeyParameters`
 		// pushes `outputColorSpace`, and `getParameters` derives it as the
@@ -6083,8 +6138,13 @@ class Game {
 		// target, so a warm-up with nothing bound compiles a variant the game
 		// never uses and leaves the real one to compile on the first crossing —
 		// a warm-up that is *entirely* wasted, with a green build behind it.
-		const wasTarget = this.renderer.getRenderTarget();
+		let wasTarget = this.renderer.getRenderTarget();
 		this.renderer.setRenderTarget(this.composer.renderTarget1);
+		const pause = () => this.renderer.setRenderTarget(wasTarget);
+		const resume = () => {
+			wasTarget = this.renderer.getRenderTarget();
+			this.renderer.setRenderTarget(this.composer.renderTarget1);
+		};
 		// The roster from the module that owns it. A second exhaustive list here
 		// is how the instrument's copy went stale for a commit (sage, PR #254).
 		// **The bake off for the relief walk** (#208). `applyReliefBand` swaps the
@@ -6133,10 +6193,13 @@ class Game {
 				);
 				for (const undo of detailRestores) undo();
 			}
-		}
-		for (const [id, visual] of this.bodyVisuals) {
-			const was = before.get(id);
-			if (was) visual.applyReliefBand(was);
+			for (const [id, visual] of this.bodyVisuals) {
+				const was = before.get(id);
+				if (was) visual.applyReliefBand(was);
+			}
+			pause();
+			yield;
+			resume();
 		}
 		/**
 		 * The world currently in view need not contain every planet class. A jump
@@ -6175,9 +6238,12 @@ class Game {
 					);
 					undoDetail();
 				}
+				policyVisual.setSurfaceClass(wasClass);
+				policyVisual.applyReliefBand(wasPath);
+				pause();
+				yield;
+				resume();
 			}
-			policyVisual.setSurfaceClass(wasClass);
-			policyVisual.applyReliefBand(wasPath);
 		}
 		/**
 		 * And the baked programs (#208), which the loop above cannot reach.
@@ -6198,6 +6264,9 @@ class Game {
 		// is the frame the node says must not stall.
 		for (const visual of this.bodyVisuals.values())
 			visual.prewarmBake(this.renderer);
+		pause();
+		yield;
+		resume();
 		const restores: (() => void)[] = [];
 		for (const visual of this.bodyVisuals.values()) {
 			const undo = visual.prewarmBaked();
@@ -16333,6 +16402,13 @@ class Game {
 	 * pass and the rift draw whatever the state (or a held phase) says.
 	 */
 	private presentWitchspace(dt: number, camPos: Vec3) {
+		const covered =
+			this.witchspace.kind === "exit" &&
+			witchspaceLook(this.witchspace).dark >= 1;
+		this.farPass.enabled = !(covered && this.heldLayers.has(this.farPass));
+		this.approachPass.enabled = !(
+			covered && this.heldLayers.has(this.approachPass)
+		);
 		// #535's prologue draws the rift itself: forming out of nothing over
 		// `formS`, on the opening's own shown clock so a hold draws the frame a
 		// watched run does. The witchspace state is idle until the arrival.
@@ -16578,7 +16654,7 @@ class Game {
 			return;
 		}
 		jumpWorldTo(this.world, to);
-		this.rebuildSystem();
+		this.rebuildSystem(true);
 
 		// What the plan left in the Hyperspace tank, §7's visited flag and a
 		// first arrival's pending kind (#183 D4), in one event. The start
@@ -16657,17 +16733,21 @@ class Game {
 	 * What frees what is `gpu-teardown.ts`'s business, and the two failures it
 	 * can have are `tests/gpu-teardown.test.ts`'s.
 	 */
-	private rebuildSystem() {
+	private rebuildSystem(arriving = false) {
 		// The last arrival's rift belongs to the system being left.
 		this.clearArrivalRift();
 		this.disposeFields();
 		for (const mesh of this.meshes.values()) mesh.removeFromParent();
-		for (const visual of this.bodyVisuals.values()) visual.dispose();
+		this.disposeDeparted();
+		for (const visual of this.bodyVisuals.values())
+			this.departed.push(() => visual.dispose());
 		for (const handle of this.interiorPresentations.values())
 			handle.release.forEach((undo) => undo());
 		this.interiorPresentations.clear();
 		this.stationActivity.detach();
-		for (const station of this.stationVisuals.values()) station.dispose();
+		for (const station of this.stationVisuals.values())
+			this.departed.push(() => station.dispose());
+		if (!arriving) this.disposeDeparted();
 		this.meshes.clear();
 		this.bodyVisuals.clear();
 		this.stationVisuals.clear();
@@ -16707,8 +16787,16 @@ class Game {
 		// #207's programs for the new system's classes, now that its bodies exist.
 		// The composer is long up on this path, so the target below is the one the
 		// game renders into.
-		this.prewarmReliefPrograms();
-		void this.prewarmShipyardPrograms();
+		this.heldLayers.clear();
+		if (arriving) {
+			this.heldLayers.add(this.farPass);
+			this.heldLayers.add(this.approachPass);
+		}
+		this.arrivalWarm = arriving ? this.arrivalWarmSteps() : null;
+		if (!arriving) {
+			this.prewarmReliefPrograms();
+			void this.prewarmShipyardPrograms();
+		}
 
 		// The scanner's buffer is one entry per body, filled in place every frame
 		// so the projection allocates nothing. A system with more bodies than the
@@ -19068,6 +19156,7 @@ class Game {
 		// taken here and not at the screens that draw a console is
 		// `reconcilePointerLock`'s to say, and this line is not a second copy.
 		this.reconcilePointerLock();
+		if (this.arrivalWarm?.next().done) this.arrivalWarm = null;
 		const now = performance.now();
 		const dt = this.lastTime
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
