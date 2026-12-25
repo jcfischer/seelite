@@ -1,3 +1,4 @@
+import "./missing-shipment-overdue.test";
 import { incident, incidentIdOf } from "./helpers/shipment-incident";
 import { expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
