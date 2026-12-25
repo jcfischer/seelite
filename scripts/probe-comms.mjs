@@ -1432,11 +1432,6 @@ try {
 		() => page.keyboard.press("ArrowUp"),
 		"People",
 	);
-	const heldBefore = await page.evaluate(() => [
-		document.activeElement?.tagName,
-		document.activeElement?.textContent?.slice(0, 20),
-		window.__seelite.liveCockpit.hasFocusScope(),
-	]);
 	await page.keyboard.press("Enter");
 	const olderPeople = await readPage();
 	check(
@@ -1451,7 +1446,6 @@ try {
 		JSON.stringify({
 			trail: olderWalk.trail,
 			afterClick: olderEvents.ring,
-			held: heldBefore,
 			older,
 			olderEvents: olderEvents.events,
 			olderPeople,
