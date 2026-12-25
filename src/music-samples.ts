@@ -81,18 +81,6 @@ export function manifestLayers(m: SampleManifest) {
 /** One recording's key: its layer's name and its root. */
 const keyOf = (layer: string, root: number) => `${layer}:${root}`;
 
-/**
- * Every recording of `set` that `song` plays: each note of each sampler part
- * on that set, picked by the voice's own rule. Keys are `layer:root`.
- */
-export function zonesPlayed(
-	song: Song,
-	set: string,
-	m: SampleManifest,
-): Set<string> {
-	return new Set(secondsPlayed(song, set, m).keys());
-}
-
 const DEFAULT_RELEASE_S = 0.25;
 const TO_SILENCE = 1.5;
 const MARGIN_S = 0.1;
@@ -181,11 +169,16 @@ interface SetState {
 	readonly held: Map<string, number>;
 }
 
+const STEP_S = 0.5;
 const PRELOAD = Symbol("preload");
 
 export class SampleLoader {
 	private ctx: Decoder | null = null;
 	private readonly sets = new Map<string, SetState>();
+	private readonly seconds = new WeakMap<
+		Song,
+		Map<string, Map<string, number>>
+	>();
 	private readonly songs = new Map<string | typeof PRELOAD, Song>();
 	/** The loads still running; each leaves as it settles. */
 	private readonly jobs = new Set<Promise<void>>();
@@ -248,11 +241,19 @@ export class SampleLoader {
 		}
 	}
 
+	private secondsOf(song: Song, set: string, m: SampleManifest) {
+		const bySet = this.seconds.get(song) ?? new Map();
+		this.seconds.set(song, bySet);
+		const known = bySet.get(set) ?? secondsPlayed(song, set, m);
+		bySet.set(set, known);
+		return known;
+	}
+
 	private secondsWanted(set: string, m: SampleManifest): Map<string, number> {
 		const out = new Map<string, number>();
 		for (const song of this.songs.values())
-			for (const [k, s] of secondsPlayed(song, set, m))
-				out.set(k, Math.max(out.get(k) ?? 0, s));
+			for (const [k, s] of this.secondsOf(song, set, m))
+				out.set(k, Math.max(out.get(k) ?? 0, Math.ceil(s / STEP_S) * STEP_S));
 		return out;
 	}
 

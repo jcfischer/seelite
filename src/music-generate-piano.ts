@@ -90,7 +90,10 @@ export const PIANO_SHARES: Readonly<Record<PianoStyle, number>> = {
 	island: 0.3,
 	river: 0.3,
 };
-const FOLLOWS: Readonly<Record<PianoStyle, number>> = {
+/** What a style weighs in the draw after another one, which leaves out the
+ *  last. A style's share is in proportion to its weight times the sum of the
+ *  others', so these keep `PIANO_SHARES`: 1 × 12 to 4 × 9 is 0.1 to 0.3. */
+export const PIANO_FOLLOWS: Readonly<Record<PianoStyle, number>> = {
 	ritual: 1,
 	felt: 4,
 	island: 4,
@@ -124,7 +127,7 @@ export function pianoStyle(systemSeed: number, variant: number): PianoStyle {
 	);
 	for (let v = 1; v <= variant; v++) {
 		const others = PIANO_STYLE_NAMES.filter((s) => s !== style);
-		style = weighted(streamOf(systemSeed, v, 0), others, FOLLOWS);
+		style = weighted(streamOf(systemSeed, v, 0), others, PIANO_FOLLOWS);
 	}
 	return style;
 }
@@ -179,7 +182,7 @@ export function pianoFlightBed(
 				mode: calm ? tune.mode : LEVEL_MODE[level],
 				bars,
 				level,
-				arc: calm ? calmArc(rand, bars) : null,
+				phrases: calm ? calmArc(rand, bars) : null,
 				heat: HEAT[level],
 				beat: true,
 				cruise: calm || level === "wary",
@@ -222,7 +225,7 @@ export function pianoStationBed(
 				...tune,
 				bars: STATION_BARS,
 				level: "calm",
-				arc: null,
+				phrases: null,
 				heat: STATION_HEAT[role],
 				beat: false,
 				cruise: false,

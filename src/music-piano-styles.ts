@@ -17,15 +17,15 @@ import { euclid } from "./music-techno-patterns";
  *  accents sing, the harmony moving one note at a time. */
 export type PianoStyle = "ritual" | "felt" | "island" | "river";
 
-/** One section to write. `heat` runs `0`..`1`; with an `arc` it follows its
- *  phrases, without one it holds. */
+/** One section to write. `heat` runs `0`..`1`; with `phrases` it follows
+ *  them, without one it holds. */
 export interface PianoScene {
 	readonly tonic: number;
 	readonly mode: ModeName;
 	readonly beats: number;
 	readonly bars: number;
 	readonly level: MusicLevel;
-	readonly arc: readonly Phrase[] | null;
+	readonly phrases: readonly Phrase[] | null;
 	readonly heat: number;
 	readonly beat: boolean;
 	readonly cruise: boolean;
@@ -78,7 +78,7 @@ function tools(s: PianoScene, loose: number) {
 	const mode = MODES[s.mode];
 	const deg = (base: number, d: number) =>
 		base + s.tonic + mode[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
-	const heat = (bar: number) => (s.arc ? heatAt(s.arc, bar) : s.heat);
+	const heat = (bar: number) => (s.phrases ? heatAt(s.phrases, bar) : s.heat);
 	const chord = (root: number, colour: readonly number[]) =>
 		[0, 2, 4, ...colour].map((k) => deg(0, root + k) % 12);
 	const low = (root: number, floor: number) => {
@@ -88,13 +88,20 @@ function tools(s: PianoScene, loose: number) {
 	return { w, deg, heat, pcsOf: chord, low, ...touch(w.at, s.rand, loose) };
 }
 
+type Tools = ReturnType<typeof tools>;
+
+const pedal = (s: PianoScene, t: Tools, span: number, most: number) =>
+	sustain(
+		t.w.events,
+		TOUCHED,
+		s.beats,
+		(b) => (Math.floor(b / span + 1e-6) + 1) * span,
+		most,
+	);
+
 const HAMMER = [1, 0.35, 0.45, 0.85, 0.35, 0.45, 0.9, 0.5];
 
-function danger(
-	s: PianoScene,
-	t: ReturnType<typeof tools>,
-	rootAt: (bar: number) => number,
-) {
+function danger(s: PianoScene, t: Tools, rootAt: (bar: number) => number) {
 	if (s.level === "calm") return;
 	const full = s.level === "combat";
 	const step = s.level === "wary" ? 0.5 : 0.25;
@@ -169,25 +176,64 @@ const WALKS = [
 
 const WALK_STEP: Readonly<Record<string, number>> = { r: 0, f: 4, "7": 6 };
 
+function drawModule(rand: () => number) {
+	const hand = pickOf(rand, HANDS);
+	return {
+		root: pickOf(rand, [0, 0, 0, 3, 5, 6]),
+		right: cell(rand, [7, 9, 11], 0.55, hand),
+		left: cell(rand, [5, 10, 13], 0.4, [0, 4, 0, 7]),
+		muted: cell(rand, [3, 5, 8], 0.6, [0, 0, 4, 0]),
+		high: cell(rand, [9, 13], 0.35, [4, 8, 7, 11]),
+		kick: pickOf(rand, KICKS),
+		rim: pickOf(rand, RIMS),
+		walk: pickOf(rand, WALKS),
+		hat: pickOf(rand, [3, 5, 7]),
+	};
+}
+type Module = ReturnType<typeof drawModule>;
+
+interface Sixteenth {
+	readonly i: number;
+	readonly g: number;
+	readonly at: number;
+	readonly h: number;
+	readonly danced: boolean;
+}
+
+const place = (pattern: string, i: number) => pattern[i % pattern.length];
+
+function ritualBass(t: Tools, m: Module, { i, at, h }: Sixteenth) {
+	const c = place(m.walk, i);
+	if (h <= 0.3 || c === "-") return;
+	const above = t.deg(0, m.root + (WALK_STEP[c] ?? 0)) - t.deg(0, m.root);
+	const root = c === "r";
+	t.note(
+		"bass",
+		at,
+		root ? 1.1 : 0.45,
+		t.low(m.root, 28) + above,
+		root ? 0.85 : 0.6,
+	);
+}
+
+function ritualKit(t: Tools, m: Module, { i, g, at, h, danced }: Sixteenth) {
+	const kick = place(m.kick, i);
+	if (h > 0.45 && !danced && kick !== "-")
+		t.note("kick", at, 0.4, 31, kick === "X" ? 0.85 : 0.55);
+	const rim = place(m.rim, i);
+	if (h > 0.55 && rim !== "-")
+		t.note("rim", at, 0.05, 91, rim === "x" ? 0.85 : 0.35);
+	if (h > 0.35)
+		t.note("hat", at, 0.05, 114, g % m.hat === 0 ? 0.8 : 0.22 + 0.15 * h);
+}
+
 function ritual(s: PianoScene): NoteEvent[] {
 	const t = tools(s, 0.012);
 	const steps = s.beats * 4;
 	const danced = s.level !== "calm";
-	const draw = () => {
-		const hand = pickOf(s.rand, HANDS);
-		return {
-			root: pickOf(s.rand, [0, 0, 0, 3, 5, 6]),
-			right: cell(s.rand, [7, 9, 11], 0.55, hand),
-			left: cell(s.rand, [5, 10, 13], 0.4, [0, 4, 0, 7]),
-			muted: cell(s.rand, [3, 5, 8], 0.6, [0, 0, 4, 0]),
-			high: cell(s.rand, [9, 13], 0.35, [4, 8, 7, 11]),
-			kick: pickOf(s.rand, KICKS),
-			rim: pickOf(s.rand, RIMS),
-			walk: pickOf(s.rand, WALKS),
-			hat: pickOf(s.rand, [3, 5, 7]),
-		};
-	};
-	const plan = Array.from({ length: Math.ceil(s.bars / PHRASE_BARS) }, draw);
+	const plan = Array.from({ length: Math.ceil(s.bars / PHRASE_BARS) }, () =>
+		drawModule(s.rand),
+	);
 	const moduleAt = (bar: number) =>
 		plan[Math.floor(bar / PHRASE_BARS / 2) % plan.length];
 	const play = (c: Cell, g: number, f: (n: number, loud: number) => void) => {
@@ -203,7 +249,6 @@ function ritual(s: PianoScene): NoteEvent[] {
 		const from = bar * s.beats;
 		const loud = 0.42 + 0.38 * h;
 		const break_ = bar % PHRASE_BARS === PHRASE_BARS - 1 && h > 0.5;
-		const place = (c: string, i: number) => c[i % c.length];
 		if (first || (h < 0.35 && bar % 4 === 0)) {
 			const root = t.low(m.root, 28);
 			t.chord("left", from, s.beats * 2, [root, root + 12], 0.7);
@@ -239,30 +284,9 @@ function ritual(s: PianoScene): NoteEvent[] {
 				play(m.high, g + 3, (n, a) => {
 					t.note("arp", at, 0.6, t.deg(72, m.root + n), a * 0.36);
 				});
-			if (h > 0.3) {
-				const c = place(m.walk, i);
-				if (c !== "-")
-					t.note(
-						"bass",
-						at,
-						c === "r" ? 1.1 : 0.45,
-						t.low(m.root, 28) +
-							t.deg(0, m.root + (WALK_STEP[c] ?? 0)) -
-							t.deg(0, m.root),
-						c === "r" ? 0.85 : 0.6,
-					);
-			}
-			if (!s.beat) continue;
-			if (h > 0.45 && !danced) {
-				const c = place(m.kick, i);
-				if (c !== "-") t.note("kick", at, 0.4, 31, c === "X" ? 0.85 : 0.55);
-			}
-			if (h > 0.55) {
-				const c = place(m.rim, i);
-				if (c !== "-") t.note("rim", at, 0.05, 91, c === "x" ? 0.85 : 0.35);
-			}
-			if (h > 0.35)
-				t.note("hat", at, 0.05, 114, g % m.hat === 0 ? 0.8 : 0.22 + 0.15 * h);
+			const now: Sixteenth = { i, g, at, h, danced };
+			ritualBass(t, m, now);
+			if (s.beat) ritualKit(t, m, now);
 		}
 	}
 	danger(s, t, (bar) => moduleAt(bar).root);
@@ -372,14 +396,7 @@ function felt(s: PianoScene): NoteEvent[] {
 			}
 	}
 	danger(s, t, rootAt);
-	const span = s.beats * every;
-	return sustain(
-		t.w.events,
-		TOUCHED,
-		s.beats,
-		(b) => (Math.floor(b / span + 1e-6) + 1) * span,
-		5,
-	);
+	return pedal(s, t, s.beats * every, 5);
 }
 
 const TUNES = [
@@ -495,13 +512,7 @@ function island(s: PianoScene): NoteEvent[] {
 		}
 	}
 	danger(s, t, rootAt);
-	return sustain(
-		t.w.events,
-		TOUCHED,
-		s.beats,
-		(x) => (Math.floor(x / s.beats + 1e-6) + 1) * s.beats,
-		3.5,
-	);
+	return pedal(s, t, s.beats, 3.5);
 }
 
 const FIGURES = [
@@ -542,7 +553,13 @@ function river(s: PianoScene): NoteEvent[] {
 				t.w.at("sub", from, s.beats * every - 0.1, t.low(root, 31), 0.65 * h);
 		}
 		if (bar % 2 === 0 || h > 0.7)
-			t.note("weaveLow", from, s.beats * 2, t.low(root, 33), 0.3 + 0.3 * h);
+			t.note(
+				"weaveLow",
+				from,
+				s.beats * (bar % 2 === 0 ? 2 : 1),
+				t.low(root, 33),
+				0.3 + 0.3 * h,
+			);
 		const figure = figures[Math.floor(bar / PHRASE_BARS) % 2];
 		const lift = h > 0.8 && bar % PHRASE_BARS >= 4 ? 12 : 0;
 		for (let i = 0; i < steps; i++) {
@@ -582,14 +599,7 @@ function river(s: PianoScene): NoteEvent[] {
 			}
 	}
 	danger(s, t, rootAt);
-	const span = s.beats * every;
-	return sustain(
-		t.w.events,
-		TOUCHED,
-		s.beats,
-		(b) => (Math.floor(b / span + 1e-6) + 1) * span,
-		3,
-	);
+	return pedal(s, t, s.beats * every, 3);
 }
 
 /** Each style's writer. */

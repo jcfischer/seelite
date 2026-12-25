@@ -23,7 +23,6 @@ import {
 	type SampleManifest,
 	secondsPlayed,
 	setsOf,
-	zonesPlayed,
 } from "../src/music-samples";
 import type {
 	MusicCommand,
@@ -35,6 +34,9 @@ import { resolvePart, VoiceBank } from "../src/music-voices";
 import { rms } from "./lib/audio-measure";
 
 const SR = 48000;
+
+const zonesPlayed = (song: Song, set: string, m: SampleManifest) =>
+	new Set(secondsPlayed(song, set, m).keys());
 
 /** A manifest as the fetch script writes one: `layers` soft to loud, a
  *  recording per root of each. */
@@ -265,7 +267,10 @@ function site(sets: Readonly<Record<string, SampleManifest | null>>) {
 /** A decoder that hands back a sine at the recording's root, in stereo at
  *  half and quarter scale, counting how many it decodes at once. `fail`
  *  refuses every recording, or those whose root it names. */
-function decoder(fail: boolean | ((root: number) => boolean) = false) {
+function decoder(
+	fail: boolean | ((root: number) => boolean) = false,
+	seconds = 0.25,
+) {
 	const d = {
 		atOnce: 0,
 		most: 0,
@@ -283,7 +288,7 @@ function decoder(fail: boolean | ((root: number) => boolean) = false) {
 			const hz = 440 * 2 ** ((root - 69) / 12);
 			const ch = (amp: number) =>
 				Float32Array.from(
-					{ length: SR / 4 },
+					{ length: SR * seconds },
 					(_, i) => amp * Math.sin((2 * Math.PI * hz * i) / SR),
 				);
 			const L = ch(0.5);
@@ -301,6 +306,7 @@ function decoder(fail: boolean | ((root: number) => boolean) = false) {
 function rig(
 	sets: Readonly<Record<string, SampleManifest | null>>,
 	fail: boolean | ((root: number) => boolean) = false,
+	seconds = 0.25,
 ) {
 	const { fetch, fetched } = site(sets);
 	const engine = new MusicEngine(SR, 24);
@@ -317,7 +323,7 @@ function rig(
 		},
 		errors,
 	});
-	const dec = decoder(fail);
+	const dec = decoder(fail, seconds);
 	return { loader, engine, errors, sent, transfers, fetched, dec };
 }
 
@@ -734,27 +740,60 @@ describe("holding what the song slots play", () => {
 		expect(r.loader.heldCount).toBe(0);
 	});
 
-	test("a recording asked for longer is decoded again, and the shorter one still in flight is dropped", async () => {
-		const r = rig({ rich: RICH });
-		r.loader.attach(r.dec);
-		const long = (dur: number, name: string): Song => {
-			const s = at([[60, 0.3]], name);
-			return {
-				...s,
-				parts: { k: { ...s.parts.k, releaseS: 0.01 } },
-				sections: s.sections.map((x) => ({
-					...x,
-					events: x.events.map((e) => ({ ...e, dur })),
-				})),
-			};
+	const heldFor = (beats: number, name: string): Song => {
+		const s = at([[60, 0.3]], name);
+		return {
+			...s,
+			sections: s.sections.map((x) => ({
+				...x,
+				events: x.events.map((e) => ({ ...e, dur: beats })),
+			})),
 		};
-		r.loader.load(long(0.01, "short"), "a");
+	};
+	const lengthsSent = (sent: readonly MusicCommand[]) =>
+		sent.flatMap((c) =>
+			c.type === "samples"
+				? c.bank.layers.flatMap((l) =>
+						l.zones.flatMap((z) => (z.data ? [z.data.length] : [])),
+					)
+				: [],
+		);
+
+	test("a recording a later song holds longer is decoded again, longer", async () => {
+		const r = rig({ rich: RICH }, false, 4);
+		r.loader.attach(r.dec);
+		r.loader.load(heldFor(0.1, "short"), "a");
 		await r.loader.ready();
-		const short = r.loader.heldBytes;
-		r.loader.load(long(0.2, "long"), "b");
+		r.loader.load(heldFor(4, "long"), "b");
 		await r.loader.ready();
+		const [short, long] = lengthsSent(r.sent);
+		expect(short / SR).toBeCloseTo(1, 1);
+		expect(long / SR).toBeCloseTo(2.5, 1);
 		expect(r.loader.heldCount).toBe(1);
-		expect(r.loader.heldBytes).toBeGreaterThan(short);
+		expect(r.loader.heldBytes).toBe(2 * 2 * long);
+	});
+
+	test("a recording asked for longer while the shorter one decodes is sent once, long", async () => {
+		const r = rig({ rich: RICH }, false, 4);
+		r.loader.attach(r.dec);
+		r.loader.load(heldFor(0.1, "short"), "a");
+		while (r.dec.atOnce === 0) await new Promise((go) => setTimeout(go, 0));
+		r.loader.load(heldFor(4, "long"), "b");
+		await r.loader.ready();
+		expect(r.dec.decoded).toBe(2);
+		expect(lengthsSent(r.sent).map((n) => Math.round((10 * n) / SR))).toEqual([
+			25,
+		]);
+	});
+
+	test("a song that holds a recording a few milliseconds longer reuses it", async () => {
+		const r = rig({ rich: RICH }, false, 4);
+		r.loader.attach(r.dec);
+		r.loader.load(heldFor(0.1, "one"), "a");
+		await r.loader.ready();
+		r.loader.load(heldFor(0.11, "two"), "b");
+		await r.loader.ready();
+		expect(r.dec.decoded).toBe(1);
 	});
 
 	test("a song sounds the same on recordings cut to what it plays as on whole ones", () => {
