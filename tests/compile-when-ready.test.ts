@@ -347,4 +347,29 @@ describe("compileWhenReady with shared programs and concurrent waits", () => {
 			expect(used).toEqual([1, 2]);
 		});
 	});
+
+	test("a caller's own poll just before a timer batch leaves that batch its budget", async () => {
+		await withManualTime(async ({ now, ticks }) => {
+			const used: number[] = [];
+			const program = (id: number, ready = true) => ({
+				isReady: () => ready,
+				usedTimes: 1,
+				getUniforms: () => used.push(id),
+			});
+			void compileWhenReady(
+				oneMaterialPerProgram([program(1)]).renderer,
+				nothing,
+				camera,
+			);
+			now.value += 100;
+			void compileWhenReady(
+				oneMaterialPerProgram([program(2, false)]).renderer,
+				nothing,
+				camera,
+			);
+			now.value += 1;
+			ticks.shift()?.();
+			expect(used).toEqual([1]);
+		});
+	});
 });
