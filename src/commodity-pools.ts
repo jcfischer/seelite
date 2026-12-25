@@ -59,6 +59,7 @@ export const COMMODITY_POOL_IDS = [
 ] as const;
 const LATER_POOL_IDS = [WATER] as const;
 const ALL_POOL_IDS = [...COMMODITY_POOL_IDS, ...LATER_POOL_IDS];
+const LATER = new Set<string>(LATER_POOL_IDS);
 const knownGood = (good: string) =>
 	CARGO_COMMODITIES.find((g) => g.name === good) ??
 	refuse(`${good} is not a commodity`);
@@ -518,11 +519,7 @@ export function encodeAccount(a: CommodityAccount) {
 		pools: Object.fromEntries(
 			ALL_POOL_IDS.filter((name) => {
 				const p = a.pools[name];
-				return (
-					!LATER_POOL_IDS.some((later) => later === name) ||
-					p.totalMass > 0n ||
-					p.unrecoveredCost > 0n
-				);
+				return !LATER.has(name) || p.totalMass > 0n || p.unrecoveredCost > 0n;
 			}).map((name) => {
 				const p = a.pools[name];
 				return [
@@ -565,9 +562,7 @@ export function parseAccount(raw: unknown): CommodityAccount {
 	if (Object.keys(bs).length > CARGO_COMMODITIES.length)
 		refuse("basis catalogue mismatch");
 	const present = ALL_POOL_IDS.filter(
-		(name) =>
-			Object.hasOwn(ps, name) ||
-			!LATER_POOL_IDS.some((later) => later === name),
+		(name) => Object.hasOwn(ps, name) || !LATER.has(name),
 	);
 	if (Object.keys(ps).length !== present.length)
 		refuse("pool catalogue mismatch");
