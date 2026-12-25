@@ -8,21 +8,6 @@
  * model is turned a half-turn about Y and scaled — uniformly, which is what
  * keeps the approved silhouette.
  *
- * **The scale is set by the courier's length and nothing else, and that is a
- * decision about the roster rather than about this hull.** Every hull's turn
- * rate is solved against the courier's: `referenceHandling` in
- * `scripts/measure-vent-shares.ts` scales each row's agility by
- * `thrust / length` *over the courier's*, so a courier drawn at the study's
- * own 61.0 m would retune the angular figures of all twelve hulls. The model
- * is scaled to land inside the declared 57.5 m instead; its beam and height
- * are then what the mesh measures, and `HULL_SPECS.courier.env` carries them
- * (`tests/hull.test.ts` holds every declared box to its built one, and the
- * test preload installs this model, so the courier's row measures it).
- *
- * **Its box sits where the old one did**: centred on `envCentre`, so the
- * collision box, the station proxies' reach and a wreck's box keep the frame
- * they were written in.
- *
  * The study's four `interior-screen-*` faces carried fixture navigation and
  * flight values in its viewer. Those are not the ship's, and the exterior's
  * cabin is never the one a pilot reads (the cabin pass draws that), so here

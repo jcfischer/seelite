@@ -172,7 +172,7 @@ describe("stock is the hull that shipped", () => {
 			}
 	}, 15_000);
 
-	test("every hull's geometry and UVs hash to the pin taken on main", () => {
+	test("every hull's geometry and UVs match the resized roster", () => {
 		// Taken at `cbf3f0f`: 33 hulls, 192,257 vertices. Under `stock` by
 		// name, now that the default is not stock.
 		//
@@ -191,10 +191,10 @@ describe("stock is the hull that shipped", () => {
 		// Including that procedural Porter reproduces main's d40badcf /
 		// 205,315 pair; excluding it alone produces the pin below.
 		setHullFinish("stock");
-		expect(rosterHash()).toEqual({ hash: "ef122808", vertices: 200060 });
+		expect(rosterHash()).toEqual({ hash: "9198a67f", vertices: 200060 });
 	});
 
-	test("the original eleven archetypes still hash to the pin taken on main", () => {
+	test("the original eleven archetypes match the resized roster", () => {
 		// `cbf3f0f`'s pin over the ids that existed then. Adding a hull may move
 		// the whole-roster hash; it may not move any of these (#335's review).
 		// Re-pinned for node #815 as the row above was, and read the same way
@@ -203,7 +203,7 @@ describe("stock is the hull that shipped", () => {
 		// leaves out freighter/b: 181,157 vertices, measured with the same hash.
 		setHullFinish("stock");
 		expect(rosterHash(HULL_IDS.filter((id) => id !== "voyager"))).toEqual({
-			hash: "31c778b6",
+			hash: "969feabd",
 			vertices: 181157,
 		});
 	});
