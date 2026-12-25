@@ -753,6 +753,7 @@ export async function installDestinationHooks() {
 		chargeVoice() {
 			g.view = "cockpit";
 			g.leftTab = "Communications";
+			g.commsPage.press("view", "Events");
 			g.render(dt);
 			g.updateCockpit();
 			const log = document.querySelector("[data-live-raider-log]");

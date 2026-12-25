@@ -88,6 +88,7 @@ const clue = (over: Partial<ClueFacts> = {}): ClueFacts => ({
 	dock: { phase: "flying", stationId: null },
 	inContact: new Set([relay.key]),
 	homes,
+	nameOf: (actor) => `NAMED ${actor.key}`,
 	...over,
 });
 
@@ -193,7 +194,9 @@ describe("who tells the pilot", () => {
 	test("a local carrier in contact, once and only in flight", () => {
 		const heard = incident.hear(clue())!;
 		expect(heard.hailed).toBe(true);
-		expect(row(heard.world)?.observations[0].source).toContain(relay.callsign);
+		expect(row(heard.world)?.observations[0].source).toEndWith(
+			`refinery report, relayed by NAMED ${relay.key}`,
+		);
 		expect(incident.hear(clue({ world: heard.world }))).toBeNull();
 		for (const phase of ["arriving", "launching"] as const)
 			expect(

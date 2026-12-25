@@ -80,5 +80,4 @@ export const stationsInEarshot = (
  * who reads an accusation here that has not been made yet is being told the
  * wrong thing by the one surface that is honest about the moment.
  */
-export const hailText = (callsign: string): string =>
-	`${callsign} to you: cease fire!`;
+export const hailText = (name: string): string => `${name} to you: cease fire!`;

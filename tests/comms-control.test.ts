@@ -6,6 +6,8 @@ import {
 	shipOfParty,
 } from "../src/comms-control";
 import {
+	HAIL_RANGE_KM,
+	MISSED_KEPT,
 	CALL_WAIT_S,
 	type HailTarget,
 	lineReadS,
@@ -53,6 +55,7 @@ let missile: boolean;
 let selected: HailTarget | null;
 let selectedId: string | null;
 let where: Record<string, Presence>;
+let reachable: Record<string, HailTarget>;
 let said: string[];
 let tones: number;
 let asked: string[];
@@ -67,6 +70,7 @@ const host: CommsHost = {
 	who: (id) => where[id] ?? near,
 	targetId: () => selectedId,
 	target: () => selected,
+	reach: (id) => reachable[id] ?? null,
 	facts: () => ({ own: {}, record: {}, reports: [], found: new Set() }),
 	requestDocking: (id) => {
 		asked.push(id);
@@ -107,6 +111,7 @@ beforeEach(() => {
 	selected = null;
 	selectedId = null;
 	where = {};
+	reachable = {};
 	said = [];
 	tones = 0;
 	asked = [];
@@ -783,4 +788,133 @@ test("a refusal to a pilot who cannot see the screen stays for its reading time,
 	run(0.3, 0.1);
 	expect(radio.screen()).toBeNull();
 	expect(radio.radio.talk).toBeNull();
+});
+
+describe("the radio from the Comms page", () => {
+	const pressed = (id: string) => radio.pageRows(id).map((row) => row.say);
+
+	test("a person in range is hailed from their own row, with the right screen out of view", () => {
+		onScreen = false;
+		reachable = { raanar: target(RAANAR) };
+		expect(pressed("raanar")).toEqual(["Hail"]);
+		radio.pickOnPage("raanar", "hail");
+		expect(radio.radio.talk?.speaker.party.id).toBe("raanar");
+		expect(pressed("raanar")).toEqual(["Next line"]);
+		radio.pickOnPage("raanar", "next");
+		expect(pressed("raanar")).toEqual(["End the call"]);
+		expect(pressed("other")).toEqual([]);
+	});
+
+	test("any waiting call can be answered, and that ends the open talk politely", () => {
+		reachable = { raanar: target(RAANAR) };
+		radio.pickOnPage("raanar", "hail");
+		calls(OTHER);
+		calls(THIRD);
+		expect(pressed("third")).toEqual(["Answer", "Ignore"]);
+		radio.pickOnPage("third", "answer");
+		expect(radio.radio.talk?.speaker.party.id).toBe("third");
+		expect(radio.saidWith("raanar")[0].lines.at(-1)?.text).toBe(
+			RAANAR.speaker.goodbye,
+		);
+		expect(radio.radio.calls.map((c) => c.speaker.party.id)).toEqual(["other"]);
+	});
+
+	test("what a ship said on an earlier voyage stays with that ship", () => {
+		const on = (voyage: number) => {
+			const { speaker } = RAANAR;
+			const party = { ...speaker.party, id: `raanar#0/${voyage}` };
+			return target({ ...RAANAR, speaker: { ...speaker, party } });
+		};
+		reachable = { "raanar#0/1": on(1), "raanar#0/2": on(2) };
+		radio.pickOnPage("raanar#0/1", "hail");
+		expect(radio.saidWith("raanar#0/2")).toEqual(radio.saidWith("raanar#0/1"));
+		expect(radio.saidWith("raanar#0/2")).toHaveLength(1);
+		expect(radio.saidWith("raanar#1/2")).toEqual([]);
+	});
+
+	test("a ship that starts its next voyage during a talk can still be answered", () => {
+		const { speaker } = RAANAR;
+		const party = { ...speaker.party, id: "raanar#0/1" };
+		reachable = {
+			"raanar#0/1": target({ ...RAANAR, speaker: { ...speaker, party } }),
+		};
+		radio.pickOnPage("raanar#0/1", "hail");
+		expect(pressed("raanar#0/2")).toEqual(pressed("raanar#0/1"));
+		expect(pressed("raanar#0/2")).not.toEqual([]);
+	});
+
+	test("a person outside radio range, or not calling, has nothing to press", () => {
+		reachable = { raanar: target(RAANAR, { distanceKm: HAIL_RANGE_KM }) };
+		expect(pressed("raanar")).toEqual(["Hail"]);
+		reachable = { raanar: target(RAANAR, { distanceKm: HAIL_RANGE_KM + 1 }) };
+		calls(OTHER);
+		expect(radio.pageRows("raanar")).toHaveLength(0);
+		inFlight = false;
+		expect(radio.pageRows("other")).toHaveLength(0);
+		inFlight = true;
+		radio.pickOnPage("raanar", "hail");
+		expect(radio.radio.talk).toBeNull();
+	});
+
+	test("what one person said is not shown for another", () => {
+		reachable = { raanar: target(RAANAR), other: target(OTHER) };
+		radio.pickOnPage("raanar", "hail");
+		radio.pickOnPage("raanar", "next");
+		radio.pickOnPage("raanar", "end");
+		expect(radio.saidWith("raanar")).toHaveLength(1);
+		expect(radio.saidWith("other")).toEqual([]);
+	});
+
+	test("the page knows whether the radio is open, and names nobody on hold", () => {
+		expect(radio.power).toBe("open");
+		expect(radio.onHold).toBeNull();
+		reachable = { raanar: target(RAANAR) };
+		radio.pickOnPage("raanar", "hail");
+		expect(radio.onHold).toBeNull();
+	});
+
+	test("the session keeps only its latest missed calls", () => {
+		for (let i = 0; i < MISSED_KEPT + 3; i++) {
+			calls(OTHER);
+			radio.pickOnPage("other", "ignore");
+		}
+		expect(radio.missedCalls).toHaveLength(MISSED_KEPT);
+	});
+
+	test("a refusal is kept with the person who gave it", () => {
+		reachable = { raanar: target(RAANAR, { busy: "transit" }) };
+		radio.pickOnPage("raanar", "hail");
+		expect(radio.saidWith("raanar").map((p) => p.lines[0].text)).toEqual([
+			RAANAR.refusals.transit,
+		]);
+	});
+
+	test("the session keeps eight conversations, and a missed call outlasts a later talk", () => {
+		reachable = { raanar: target(RAANAR) };
+		for (let i = 0; i < 10; i++) {
+			radio.pickOnPage("raanar", "hail");
+			radio.pickOnPage("raanar", "next");
+			radio.pickOnPage("raanar", "end");
+		}
+		expect(radio.saidWith("raanar")).toHaveLength(8);
+		calls(RAANAR);
+		radio.pickOnPage("raanar", "ignore");
+		radio.pickOnPage("raanar", "hail");
+		expect(radio.radio.missed).toEqual([]);
+		expect(radio.missedCalls.map((m) => m.party.name)).toEqual(["RAANAR"]);
+	});
+
+	test("nothing can be pressed without a radio, out of flight or during a warning", () => {
+		reachable = { raanar: target(RAANAR) };
+		fitted = false;
+		expect([radio.power, pressed("raanar")]).toEqual(["none", []]);
+		fitted = true;
+		inFlight = false;
+		expect([radio.power, pressed("raanar")]).toEqual(["closed", []]);
+		inFlight = true;
+		radio.pickOnPage("raanar", "hail");
+		missile = true;
+		radio.step(0);
+		expect([radio.onHold, pressed("raanar")]).toEqual(["RAANAR, on hold", []]);
+	});
 });

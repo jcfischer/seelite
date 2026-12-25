@@ -443,7 +443,7 @@ try {
 					frame: -1,
 					comms: null,
 					landedFireS: null,
-					callsign: null,
+					name: null,
 				};
 				const charge = {
 					frame: -1,
@@ -492,7 +492,7 @@ try {
 						hail.comms = p.comms();
 						hail.landedFireS =
 							g.trafficEngagements.get(key)?.landedFireS ?? null;
-						hail.callsign = g.trafficReadout().hails.at(-1)?.callsign ?? null;
+						hail.name = g.trafficReadout().hails.at(-1)?.name ?? null;
 					}
 					// **And the charge**, on the frame its clock crossed. The flight report
 					// was that nothing was said at that moment, so this records what is said
@@ -790,6 +790,7 @@ try {
 				// than assumed, the way `probe-carrier-scan.mjs` drives the view.
 				g.view = "cockpit";
 				g.leftTab = "Communications";
+				g.commsPage.press("view", "Events");
 				// **`updateCockpit` is called by the rAF loop and not by `render`,**
 				// and this probe runs the loop by hand: `cancelAnimationFrame` is in
 				// the boot block, so a frame built here would leave the glass showing
@@ -1105,7 +1106,7 @@ try {
 	check(
 		"a Clean carrier hit for the first time hails: the rail names it, the log carries it, and the hail sounds (#396 §3, #546)",
 		struck.strike?.hail?.frame >= 0 &&
-			struck.strike?.hail?.comms?.rail === struck.strike?.hail?.callsign &&
+			struck.strike?.hail?.comms?.rail === struck.strike?.hail?.name &&
 			struck.strike?.hail?.comms?.logLines?.some((l) =>
 				l.includes("cease fire"),
 			) === true &&
@@ -1216,7 +1217,7 @@ try {
 		"the hail is one line per carrier, not one per hit (#396: the rail says who, not how often)",
 		struck.strike?.commsAfter?.store.length === 1 &&
 			struck.strike?.commsAfter?.hailSounds === 1 &&
-			struck.strike?.commsAfter?.rail === struck.strike?.hail?.callsign,
+			struck.strike?.commsAfter?.rail === struck.strike?.hail?.name,
 		JSON.stringify({ commsAfter: struck.strike?.commsAfter }),
 	);
 	check(
