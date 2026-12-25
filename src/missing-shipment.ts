@@ -22,6 +22,15 @@ import { length, sub, type Vec3 } from "./vec3";
 
 export const MISSING_SHIPMENT_ROUND_TRIPS = 8;
 
+/** The bounded replay budget shared by selection and save validation. */
+export function missingShipmentRoundTrips(
+	start: number,
+	bound: number,
+	cycleS: number,
+) {
+	return MISSING_SHIPMENT_ROUND_TRIPS + Math.ceil((bound - start) / cycleS);
+}
+
 export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	galaxy: number;
 	searchStartAtS?: number;
@@ -93,6 +102,7 @@ export function lossPoint(
 	actor: TrafficActor,
 	leg: FreighterLeg,
 	searchStartAtS: number,
+	clampToSearchStart = true,
 ) {
 	let lo = leg.departureAtS;
 	let hi = leg.arrivalAtS;
@@ -103,7 +113,10 @@ export function lossPoint(
 		if (pose.phase === "local-approach") hi = mid;
 		else lo = mid;
 	}
-	const lossAtS = Math.max(hi, searchStartAtS) + CANONICAL_ROUTE_DT_S;
+	const lossAtS =
+		(clampToSearchStart ? Math.max(hi, searchStartAtS) : hi) +
+		CANONICAL_ROUTE_DT_S;
+	if (!clampToSearchStart && lossAtS <= searchStartAtS) return null;
 	const before = replayMissingShipment(
 		record,
 		actor,
@@ -143,12 +156,10 @@ function flownRoundTrips(
 		return flyFreighter(
 			input.record,
 			actor,
-			Math.max(
-				MISSING_SHIPMENT_ROUND_TRIPS,
-				Math.ceil(
-					((input.bindingAtS ?? input.searchStartAtS) - input.searchStartAtS) /
-						actor.schedule.cycleS,
-				) + MISSING_SHIPMENT_ROUND_TRIPS,
+			missingShipmentRoundTrips(
+				input.searchStartAtS,
+				input.bindingAtS ?? input.searchStartAtS,
+				actor.schedule.cycleS,
 			),
 			{
 				instance,
@@ -201,46 +212,31 @@ export function selectMissingShipment(
 		if (!result) continue;
 		for (const leg of result.legs) {
 			if (leg.destinationType !== "refinery") continue;
-			if (
-				input.bindingAtS !== undefined &&
-				leg.scheduledDepartureAtS < (departureNotBeforeAtS ?? 0)
-			)
-				continue;
 			const line = missingShipmentCargo(leg.manifest);
 			if (!line) continue;
 			const loss = lossPoint(
 				input.record,
 				actor,
 				leg,
-				input.bindingAtS === undefined ? input.searchStartAtS : 0,
+				input.searchStartAtS,
+				input.bindingAtS === undefined,
 			);
-			if (
-				input.bindingAtS !== undefined &&
-				loss &&
-				loss.lossAtS <= input.searchStartAtS
-			)
-				continue;
 			if (!loss) continue;
 			if (
 				input.bindingAtS !== undefined &&
-				lossPoint(input.record, actor, leg, input.searchStartAtS)?.lossAtS !==
-					loss.lossAtS
-			)
-				continue;
-			if (
-				input.bindingAtS !== undefined &&
-				(loss.lossAtS >= input.bindingAtS ||
-					leg.arrivalAtS > input.bindingAtS ||
-					loss.lossAtS <= (notBeforeAtS ?? -1))
+				!(
+					leg.arrivalAtS <= input.bindingAtS &&
+					leg.scheduledDepartureAtS >=
+						(departureNotBeforeAtS ?? Number.NEGATIVE_INFINITY) &&
+					loss.lossAtS > (notBeforeAtS ?? Number.NEGATIVE_INFINITY)
+				)
 			)
 				continue;
 			const { manifest: _manifest, ...identity } = leg;
 			candidates.push({
 				...identity,
 				galaxy: input.galaxy,
-				...(input.bindingAtS === undefined
-					? {}
-					: { searchStartAtS: input.searchStartAtS }),
+				searchStartAtS: input.searchStartAtS,
 				good: line.good,
 				tonnes: line.tonnes,
 				...loss,

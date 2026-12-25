@@ -1471,6 +1471,13 @@ const flyingInstance = (
 		: undefined;
 };
 
+const operationalSightingAtS = (env: GalaxyEnvelope, key: CarrierKey) => {
+	const known = env.knowledge[key];
+	return known?.observedCondition === "operational"
+		? known.observedAt
+		: Number.NEGATIVE_INFINITY;
+};
+
 function shipmentSearchStart(
 	world: WorldState,
 	env: GalaxyEnvelope,
@@ -1478,19 +1485,21 @@ function shipmentSearchStart(
 ) {
 	if (!env.shipmentCadence) return world.gameTime;
 	const departure = env.shipmentDepartures?.[system];
+	const earliest = Math.max(
+		0,
+		world.gameTime - DERELICT_SALVAGER_S,
+		departure ?? 0,
+	);
 	if (
 		env.shipmentHistorySinceS !== undefined &&
-		departure === env.shipmentHistorySinceS &&
-		world.gameTime < env.shipmentHistorySinceS + DERELICT_SALVAGER_S
+		departure === env.shipmentHistorySinceS
 	)
+		return world.gameTime < env.shipmentHistorySinceS + DERELICT_SALVAGER_S
+			? world.gameTime
+			: earliest;
+	if (env.shipmentDepartures === undefined && env.visited.includes(system))
 		return world.gameTime;
-	if (
-		departure === undefined &&
-		env.shipmentDepartures === undefined &&
-		env.visited.includes(system)
-	)
-		return world.gameTime;
-	return Math.max(0, world.gameTime - DERELICT_SALVAGER_S, departure ?? 0);
+	return earliest;
 }
 
 /** Record leaving a system; retained times bound an unseen past loss. */
@@ -1527,12 +1536,9 @@ export function shipmentSearch(
 	if (!shipmentDue(env, record.index)) return null;
 	const roster = actors.flatMap((actor) => {
 		const instance = flyingInstance(world, env, actor.key);
-		const known = env.knowledge[actor.key];
-		const seenAlive =
-			known?.observedCondition === "operational" ? known.observedAt : -1;
 		const latest = Math.max(
-			env.episodes[actor.key]?.latest.occurredAt ?? -1,
-			seenAlive,
+			env.episodes[actor.key]?.latest.occurredAt ?? Number.NEGATIVE_INFINITY,
+			operationalSightingAtS(env, actor.key),
 		);
 		return instance === undefined
 			? []
@@ -1549,14 +1555,13 @@ export function shipmentSearch(
 					},
 				];
 	});
+	const start = shipmentSearchStart(world, env, record.index);
 	return {
 		galaxy: record.galaxy,
 		record,
 		roster,
-		searchStartAtS: shipmentSearchStart(world, env, record.index),
-		...(shipmentSearchStart(world, env, record.index) < world.gameTime
-			? { bindingAtS: world.gameTime }
-			: {}),
+		searchStartAtS: start,
+		...(start < world.gameTime ? { bindingAtS: world.gameTime } : {}),
 	};
 }
 
@@ -1580,11 +1585,12 @@ export function armMissingShipment(
 					shipment.scheduledDepartureAtS <
 						haulerAvailability(actor, env, world.gameTime).rejoinsAtS) ||
 				shipment.arrivalAtS > search.bindingAtS ||
-				shipment.lossAtS <= (env.shipmentDepartures?.[record.index] ?? -1) ||
-				(env.episodes[shipment.key]?.latest.occurredAt ?? -1) >=
-					shipment.lossAtS ||
-				(env.knowledge[shipment.key]?.observedCondition === "operational" &&
-					env.knowledge[shipment.key].observedAt >= shipment.lossAtS))) ||
+				shipment.lossAtS <=
+					(env.shipmentDepartures?.[record.index] ??
+						Number.NEGATIVE_INFINITY) ||
+				(env.episodes[shipment.key]?.latest.occurredAt ??
+					Number.NEGATIVE_INFINITY) >= shipment.lossAtS ||
+				operationalSightingAtS(env, shipment.key) >= shipment.lossAtS)) ||
 		flyingInstance(world, env, shipment.key) !== shipment.instance
 	)
 		return world;
@@ -2103,10 +2109,7 @@ function assertCarrierKey(key: CarrierKey): void {
  * corruption then surfaced a long way from its cause, inside a canonicaliser
  * or as "expected eight galaxy envelopes" on the next load.
  */
-/** §7's visited domain range, in one place: `visit` applies it at the write,
- *  `parseVisited` at the load, and `save-envelope.ts` on the commander's own
- *  system index — three readers of one range, which is why it is exported
- *  rather than restated. */
+/** Whether a value names one of a galaxy's system indices. */
 export const isSystemIndex = (v: unknown): boolean =>
 	typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 255;
 
@@ -4039,32 +4042,29 @@ function parseCapabilityTimeDomain(
 	return { genesisAt, anchors };
 }
 
-/** One envelope: declared fields, typed domain parsers and shared invariants. */
 function parseShipmentDepartures(
 	raw: unknown,
-	visited: unknown,
+	visited: readonly number[],
 	now: number,
 ): Record<string, number> | undefined {
 	if (raw === undefined)
-		return Array.isArray(visited) && visited.length
+		return visited.length
 			? Object.fromEntries(visited.map((i) => [i, now]))
 			: undefined;
-	if (!raw || typeof raw !== "object" || Array.isArray(raw))
-		return fail("invalid shipment departures");
-	for (const [key, at] of Object.entries(raw)) {
-		if (
-			!/^(0|[1-9][0-9]*)$/.test(key) ||
-			Number(key) > 255 ||
-			typeof at !== "number" ||
-			!Number.isFinite(at) ||
-			at < 0 ||
-			at > now
-		)
-			return fail("invalid shipment departure");
+	const values = asObject(raw, "shipment departures");
+	const parsed: Record<string, number> = {};
+	for (const key of Object.keys(values)) {
+		const system = Number(key);
+		if (!isSystemIndex(system) || String(system) !== key)
+			fail("invalid shipment departure");
+		const at = num(values, key, "shipment departure");
+		if (at < 0 || at > now) fail("invalid shipment departure");
+		parsed[key] = at;
 	}
-	return { ...raw } as Record<string, number>;
+	return parsed;
 }
 
+/** One envelope: declared fields, typed domain parsers and shared invariants. */
 const parseEnvelope = (
 	raw: unknown,
 	slot: number,
@@ -4139,25 +4139,20 @@ const parseEnvelope = (
 		missingShipments,
 	);
 
-	let shipmentHistorySinceS = o.shipmentHistorySinceS;
-	if (
-		shipmentHistorySinceS === undefined &&
-		o.shipmentDepartures === undefined &&
-		Array.isArray(o.visited) &&
-		o.visited.length
-	)
+	const visited = parseVisited(o.visited, slot);
+	let shipmentHistorySinceS: number | undefined;
+	if (o.shipmentHistorySinceS !== undefined)
+		shipmentHistorySinceS = num(o, "shipmentHistorySinceS", "shipment history");
+	else if (o.shipmentDepartures === undefined && visited.length)
 		shipmentHistorySinceS = gameTime;
 	if (
 		shipmentHistorySinceS !== undefined &&
-		(typeof shipmentHistorySinceS !== "number" ||
-			!Number.isFinite(shipmentHistorySinceS) ||
-			shipmentHistorySinceS < 0 ||
-			shipmentHistorySinceS > gameTime)
+		(shipmentHistorySinceS < 0 || shipmentHistorySinceS > gameTime)
 	)
 		fail("invalid shipment history start");
 	const shipmentDepartures = parseShipmentDepartures(
 		o.shipmentDepartures,
-		o.visited,
+		visited,
 		gameTime,
 	);
 	return {
@@ -4179,7 +4174,7 @@ const parseEnvelope = (
 		episodes,
 		knowledge,
 		deficits: parseDeficits(o.deficits),
-		visited: parseVisited(o.visited, slot),
+		visited,
 		legalStatus: {
 			heat: num(legal, "heat", `galaxy ${slot}`),
 			updatedAt: num(legal, "updatedAt", `galaxy ${slot}`),

@@ -16,7 +16,7 @@ import {
 import { buildHaulerPlans } from "./inter-system-traffic";
 import {
 	lossPoint,
-	MISSING_SHIPMENT_ROUND_TRIPS,
+	missingShipmentRoundTrips,
 	type MissingShipment,
 	missingShipmentCargo,
 } from "./missing-shipment";
@@ -166,7 +166,7 @@ function checkFlownBinding(
 	galaxyIndex: number,
 	boundAtS: number,
 ) {
-	const start = b.searchStartAtS ?? boundAtS;
+	const start = b.searchStartAtS === undefined ? boundAtS : b.searchStartAtS;
 	if (!between(start, Math.max(0, boundAtS - DERELICT_SALVAGER_S), boundAtS))
 		return fail("invalid search start");
 	const galaxy = generateGalaxy(seed, galaxyIndex);
@@ -179,11 +179,7 @@ function checkFlownBinding(
 	const leg = flyFreighter(
 		record,
 		actor,
-		Math.max(
-			MISSING_SHIPMENT_ROUND_TRIPS,
-			Math.ceil((boundAtS - start) / actor.schedule.cycleS) +
-				MISSING_SHIPMENT_ROUND_TRIPS,
-		),
+		missingShipmentRoundTrips(start, boundAtS, actor.schedule.cycleS),
 		{
 			instance: b.instance,
 			searchStartAtS: start,
@@ -223,7 +219,7 @@ function checkFlownBinding(
 		tonnes !== b.tonnes
 	)
 		return fail();
-	const loss = lossPoint(record, actor, leg, start);
+	const loss = lossPoint(record, actor, leg, start, b.lossAtS > boundAtS);
 	if (!loss || loss.lossAtS !== b.lossAtS) return fail();
 	return loss;
 }

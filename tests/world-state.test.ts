@@ -1,3 +1,4 @@
+import "./missing-shipment-overdue.test";
 /**
  * `docs/specs/persistent-world-state.md` §9 — the nine headless obligations the
  * implementation node ([#46](https://github.com/jcfischer/seelite/issues/46))
