@@ -129,7 +129,7 @@ relay that `src/raider-wreck.ts` and **Relay tender** call a wreck: those are a
 carrier's `destroyed` condition, and their cargo is **Cargo canister**s.
 _Avoid_: Derelict canister
 
-**Scope note, not an _Avoid_ line.** A freighter whose drive failed (node #1443) uses the wreck's place in the sky and its contact `kind`, and is not a **Wreck**: its crew is aboard and it has no containers. Its contact's condition, `disabled` or `operational`, says how the hull is drawn, while its carrier row reads `repairing`. #1447 owns giving it to local flight.
+**Scope note, not an _Avoid_ line.** A freighter whose drive failed (node #1443) uses the wreck's place in the sky and its **Display contact** `kind`, and is not a **Wreck**: its crew is aboard and it has no containers. Its displayed condition, `disabled` or `operational`, says how the hull is drawn, while its carrier row reads `repairing`. #1447 owns giving it to local flight.
 
 **Encounter**:
 One hostile approach to the player, by one or more raiders, from its seeded
@@ -285,8 +285,10 @@ returns the same holdings beside a new world. Since #631 the module also owns
 `adoptEffects`, the rule for what `Game` does once it adopts an outcome at its
 one adopt point: the save, the two console revisions and the repaint, derived
 from which references changed. That rule also takes a world write made outside
-Holdings (the cause `"world"`: an offence and its lazy clear), so its reach is
-wider again than what a pilot owns.
+Holdings (the cause `"world"`: an offence and its lazy clear, and the help a pilot gives a disabled
+freighter, `offerIncidentAid` of node #1443, which must change the carrier and its
+incident row together and moves no holding), so its reach is wider again than
+what a pilot owns.
 _Avoid_: purse (`ladder.ts`'s local credits and cargo), ledger (an
 **Incident**'s record of offences)
 

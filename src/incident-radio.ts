@@ -1,11 +1,7 @@
 import { carrierName } from "./carrier-name";
 import { type Party, type SpeakerFacts, shipPartyId } from "./conversation";
-import { aidAnswer } from "./incident-aid";
-import { findShipment } from "./missing-shipment-rows";
-import {
-	lostFreighterId,
-	missingShipmentWreck,
-} from "./missing-shipment-wreck";
+import { aidAnswer, disabledFreighter } from "./incident-aid";
+import { lostFreighterId } from "./missing-shipment-wreck";
 import { tradeOf, voiced } from "./pilot-lines";
 import type { ScoopGear } from "./raider-wreck";
 import type { System } from "./sim";
@@ -19,11 +15,10 @@ export function stoppedFreighter(
 	system: System,
 	at: number,
 ) {
-	const hull = missingShipmentWreck(world, system, at);
-	if (!hull?.identified) return null;
-	const { galaxy, index, seed } = system.record;
-	const row = findShipment(world.galaxies[galaxy], hull.incidentId)!;
-	if (row.cause !== "failure") return null;
+	const found = disabledFreighter(world, system, at);
+	if (!found) return null;
+	const { hull, row } = found;
+	const { index, seed } = system.record;
 	const { key, instance, voyage } = row.binding;
 	const stopped = row.timeline!.aidAtS === undefined ? "disabled" : "repairing";
 	return {

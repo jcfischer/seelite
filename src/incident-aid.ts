@@ -31,6 +31,19 @@ function inScoopRange(
 	);
 }
 
+/** The freighter lying disabled here, once the pilot has found it, and its row. */
+export function disabledFreighter(
+	world: WorldState,
+	system: System,
+	at: number,
+) {
+	const hull = missingShipmentWreck(world, system, at);
+	if (!hull?.identified) return null;
+	const { galaxy } = system.record;
+	const row = findShipment(world.galaxies[galaxy], hull.incidentId)!;
+	return row.cause === "failure" ? { hull, row } : null;
+}
+
 /** What the disabled freighter here says to an offer of help now. */
 export function aidAnswer(
 	world: WorldState,
@@ -39,15 +52,12 @@ export function aidAnswer(
 	gear: ScoopGear,
 	at: number,
 ): AidAnswer {
-	const hull = missingShipmentWreck(world, system, at);
-	if (!hull?.identified) return "nobody";
-	const row = findShipment(
-		world.galaxies[system.record.galaxy],
-		hull.incidentId,
-	)!;
-	if (row.cause !== "failure") return "nobody";
-	if (row.timeline!.aidAtS !== undefined) return "under-way";
-	return inScoopRange(hull.pose, ship, gear) ? "accepted" : "out-of-reach";
+	const found = disabledFreighter(world, system, at);
+	if (!found) return "nobody";
+	if (found.row.timeline!.aidAtS !== undefined) return "under-way";
+	return inScoopRange(found.hull.pose, ship, gear)
+		? "accepted"
+		: "out-of-reach";
 }
 
 /**
@@ -65,8 +75,7 @@ export function offerIncidentAid(
 	const answer = aidAnswer(world, system, ship, gear, at);
 	if (answer !== "accepted") return { world, answer };
 	const { galaxy } = system.record;
-	const { incidentId } = missingShipmentWreck(world, system, at)!;
-	const row = findShipment(world.galaxies[galaxy], incidentId)!;
+	const { row } = disabledFreighter(world, system, at)!;
 	const helped = {
 		...row,
 		timeline: { intervention: "aid" as const, aidAtS: at },

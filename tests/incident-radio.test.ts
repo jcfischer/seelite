@@ -1,13 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { CommsControl, type CommsHost } from "../src/comms-control";
 import { carrierName } from "../src/carrier-name";
-import { generateGalaxy } from "../src/galaxy";
 import { offerIncidentAid } from "../src/incident-aid";
 import { drawIncidentCause } from "../src/incident-cause";
 import { deliveryDueS } from "../src/incident-time";
 import { stoppedFreighter, stoppedFreighterFacts } from "../src/incident-radio";
-import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { recordDestinationReport } from "../src/missing-shipment-clues";
 import {
 	identifyShipmentWreck,
 	missingShipmentWreck,
@@ -15,35 +12,14 @@ import {
 import { AID_ANSWERS, OFFER_AID } from "../src/pilot-lines";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 import { makeSystem } from "../src/sim";
-import { generateContents } from "../src/system";
 import { v3 } from "../src/vec3";
-import {
-	advanceTo,
-	reserveMissingShipment,
-	type WorldState,
-} from "../src/world-state";
-import { countDown, incident } from "./helpers/shipment-incident";
+import { advanceTo, type WorldState } from "../src/world-state";
+import { laterCase } from "./helpers/later-case";
+import { incident } from "./helpers/shipment-incident";
 
 const SYSTEM = 18;
-const record = generateGalaxy(47, 0).systems[SYSTEM];
+const { record, binding, armed, lost, found } = laterCase(SYSTEM);
 const guided = incident(47, 2);
-const armed = reserveMissingShipment(
-	countDown(
-		recordDestinationReport(
-			advanceTo(guided.reserved, guided.due + 1),
-			{ galaxy: 0, system: 2, stationId: guided.binding.to },
-			guided.due + 1,
-		),
-	),
-	record,
-	buildHaulerPlans(generateGalaxy(47, 0), SYSTEM, (i) =>
-		generateContents(generateGalaxy(47, 0).systems[i]),
-	).map((p) => p.actor),
-);
-const row = armed.galaxies[0].missingShipments.find(
-	(r) => r.binding.system === SYSTEM,
-)!;
-const lost = advanceTo(armed, row.binding.lossAtS + 20);
 const systemAt = (world: WorldState) => makeSystem(record, world.gameTime);
 const beside = (world: WorldState, offKm = 0.06) => {
 	const { pos, vel } = missingShipmentWreck(
@@ -53,18 +29,11 @@ const beside = (world: WorldState, offKm = 0.06) => {
 	)!.pose;
 	return { pos: v3(pos.x + offKm, pos.y, pos.z), vel };
 };
-const found = identifyShipmentWreck(
-	lost,
-	systemAt(lost),
-	beside(lost).pos,
-	[],
-	lost.gameTime,
-);
 const crewOf = (world: WorldState) =>
 	stoppedFreighter(world, systemAt(world), world.gameTime);
 
 test("the fixture's drawn cause is a mechanical failure", () => {
-	expect(drawIncidentCause(47, row.binding, record.government)).toBe("failure");
+	expect(drawIncidentCause(47, binding, record.government)).toBe("failure");
 });
 
 test("every answer fits one line of the glass", () => {
@@ -77,7 +46,7 @@ describe("the crew", () => {
 	test("answers only once the pilot has found the ship", () => {
 		expect(crewOf(lost)).toBeNull();
 		const crew = crewOf(found)!;
-		const { key, instance, voyage } = row.binding;
+		const { key, instance, voyage } = binding;
 		expect(crew.contactId).toBe(`${SYSTEM}:missing-freighter` as never);
 		expect(crew.speaker.party).toEqual({
 			id: `${key}#${instance}/${voyage}`,

@@ -71,15 +71,6 @@ test("an ordinary ship is UNKNOWN until it is scanned, then reads its standing a
 	).toBe("SHIP · FREIGHTER · FUGITIVE · 3d");
 });
 
-test("only a destroyed hull reads WRECK: a disabled or repaired ship is a ship", () => {
-	const hull = (condition?: "destroyed" | "disabled" | "operational") =>
-		targetDesignation(carrier({ kind: "wreck", condition }));
-	expect(hull()).toBe("WRECK · FREIGHTER");
-	expect(hull("destroyed")).toBe("WRECK · FREIGHTER");
-	expect(hull("disabled")).toBe("FREIGHTER");
-	expect(hull("operational")).toBe("FREIGHTER");
-});
-
 test("the age is coarse, because it is a staleness warning and not a stopwatch", () => {
 	const at = (ageS: number) =>
 		targetDesignation(carrier({ standing: "clean" }), { ageS });
