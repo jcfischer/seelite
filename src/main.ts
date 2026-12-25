@@ -18411,6 +18411,7 @@ class Game {
 							readDeficit(deficits, key, good, this.world.gameTime / 60) >= 1,
 					);
 					this.stationActivity.update(station.root, {
+						eye: local(camPos, 0).pos,
 						scale: k,
 						quality: this.settings.value.quality,
 						parent: parent ? local(parent.pos, 0).pos : undefined,

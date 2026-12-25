@@ -11,6 +11,7 @@ interface Approach {
 	distanceKm: number;
 	silhouetteKm: number;
 	traffic: readonly { pos: Vec3; reachKm: number }[];
+	eye?: Vec3;
 	parent?: Vec3;
 	shortage?: boolean;
 	threat?: boolean;
@@ -209,7 +210,7 @@ export class StationActivity {
 				Math.atan2(y, x),
 				"ZYX",
 			);
-			const eye = a.traffic[0]?.pos;
+			const eye = a.eye;
 			const distance = eye
 				? Math.hypot(m.pos.x - eye.x, m.pos.y - eye.y, m.pos.z - eye.z)
 				: a.distanceKm;

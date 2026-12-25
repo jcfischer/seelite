@@ -15,8 +15,9 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HULL_SPECS } from "./hull";
-import type { ShipQuality } from "./ship-detail";
+import { setShipDetail, type ShipQuality } from "./ship-detail";
 import {
+	advanceAuthoredHabitat,
 	buildShipMesh,
 	rebuildAuthoredStandIn,
 	updateShipVisuals,
@@ -331,6 +332,11 @@ export function activityModel(kind: ActivityKind) {
 		animate(time: number, distance: number, quality: ShipQuality) {
 			rebuildAuthoredStandIn(hull);
 			updateShipVisuals(hull, distance, quality);
+			if (kind === "carrier" || kind === "yard") {
+				if (distance > 8) setShipDetail(hull, "outline");
+				else if (distance > 1) setShipDetail(hull, "reduced");
+			}
+			advanceAuthoredHabitat(hull, time);
 			effect?.(time, distance);
 		},
 	};

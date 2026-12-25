@@ -190,3 +190,17 @@ test("surface traffic follows the actual parent, including a negative across dir
 	});
 	expect(moves.some((m) => m.pos.x < -1)).toBe(true);
 });
+
+test("the capital uses reduced and outline detail on approach and returns to full nearby", () => {
+	const station = new Group();
+	const work = new StationActivity();
+	for (const [distanceKm, level] of [
+		[3, "reduced"],
+		[15, "outline"],
+		[0.75, "full"],
+	] as const) {
+		work.update(station, { ...approach, type: "trade", distanceKm });
+		const hull = station.getObjectByName("hull-carrier")!;
+		expect(hull.userData.shipVisual.detail).toBe(level);
+	}
+});
