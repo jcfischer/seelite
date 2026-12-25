@@ -267,6 +267,7 @@ try {
 				[1, 0.045, 0.05],
 				[2, 0.032, 0.45],
 				[3, 0.09, 0.7],
+				[4, 0.034, -0.5],
 			]) {
 				const { face, at } = LIT[cause];
 				const best = await page.evaluate(
