@@ -16,7 +16,7 @@ const box = new T.BoxGeometry(1, 1, 1);
 type Materials = Record<string, T.MeshStandardMaterial>;
 
 class Parts {
-	panes = new Map<string, T.Matrix4[]>();
+	panes: T.Matrix4[] = [];
 	pieces = new Map<string, T.BufferGeometry[]>();
 	constructor(public mats: Materials) {}
 	add(
@@ -69,18 +69,8 @@ class Parts {
 		this.add(g, mat);
 		g.dispose();
 	}
-	pane(mat: string, pos: T.Vector3, q: T.Quaternion) {
-		const list = this.panes.get(mat) ?? [];
-		list.push(new T.Matrix4().compose(pos, q, v(5.2, 4.5, 1.3)));
-		this.panes.set(mat, list);
-	}
 	finish(group: T.Group) {
-		for (const [mat, list] of this.panes) {
-			const mesh = new T.InstancedMesh(box, this.mats[mat], list.length);
-			list.forEach((m, i) => mesh.setMatrixAt(i, m));
-			mesh.name = "windows";
-			group.add(mesh);
-		}
+		if (this.panes.length) group.userData.metropolisPanes = this.panes;
 		for (const [mat, gs] of this.pieces) {
 			const merged = mergeGeometries(gs);
 			if (!merged)
@@ -136,10 +126,12 @@ function windows(
 		const q = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), Math.PI / 2 - a);
 
 		const occupancy = (i + Math.abs(Math.round(y / 17 + x / 31 + z / 23))) % 13;
-		let material = "light";
-		if (occupancy > 9) material = "dark";
-		else if (occupancy > 6) material = "windowDim";
-		parts.pane(material, v(x + Math.cos(a) * r, y, z + Math.sin(a) * r), q);
+		if (occupancy < 3)
+			parts.panes.push(
+				new T.Matrix4()
+					.makeRotationFromQuaternion(q)
+					.setPosition(x + Math.cos(a) * r, y, z + Math.sin(a) * r),
+			);
 	}
 }
 function tower(m: GrowthModule, mats: Materials) {
@@ -434,12 +426,7 @@ export function buildMetropolis(
 			roughness: 0.52,
 			metalness: 0.48,
 		}),
-		windowDim: new T.MeshStandardMaterial({
-			color: 0xe0c5a3,
-			emissive: 0xe7a25d,
-			emissiveIntensity: 0.65,
-			roughness: 0.35,
-		}),
+
 		dark: new T.MeshStandardMaterial({
 			color: 0x25292e,
 			roughness: 0.58,
@@ -590,10 +577,12 @@ export function buildMetropolis(
 	root.scale.setScalar(0.001);
 	root.position.z = SPINE_OFFSET_M * 0.001;
 	result.add(root);
-	batchDistricts(fixed, result, mats);
+	const panes = batchDistricts(fixed, result, mats);
+	fixed.removeFromParent();
 
 	return {
 		root: result,
+		panes,
 		animate: (time: number) => {
 			for (const { rotor, rate } of rotors) rotor.rotation.z = time * rate;
 		},
@@ -602,28 +591,26 @@ export function buildMetropolis(
 
 function batchDistricts(fixed: T.Group, result: T.Group, mats: Materials) {
 	fixed.updateWorldMatrix(true, true);
-	const panes = new Map<T.Material, T.Matrix4[]>();
+	const panes: T.Matrix4[] = [];
 	const batches = new Map<T.Material, T.BufferGeometry[]>();
 	const sources: T.Mesh[] = [];
 	fixed.traverse((o) => {
+		for (const local of o.userData.metropolisPanes ?? []) {
+			const matrix = local.premultiply(o.matrixWorld);
+			if (v().setFromMatrixPosition(matrix).length() > 0.25) panes.push(matrix);
+		}
 		if (!(o instanceof T.Mesh)) return;
 		sources.push(o);
 		const material = o.material as T.Material;
 		if (o instanceof T.InstancedMesh) {
-			const isPane = o.name === "windows";
-			const list = panes.get(material) ?? [];
 			const beams = batches.get(mats.alloy) ?? [];
 			for (let i = 0; i < o.count; i++) {
 				const matrix = new T.Matrix4();
 				o.getMatrixAt(i, matrix);
 				matrix.premultiply(o.matrixWorld);
-				if (isPane) {
-					if (v().setFromMatrixPosition(matrix).length() > 0.25)
-						list.push(matrix);
-				} else beams.push(box.clone().applyMatrix4(matrix));
+				beams.push(box.clone().applyMatrix4(matrix));
 			}
-			if (isPane) panes.set(material, list);
-			else batches.set(mats.alloy, beams);
+			batches.set(mats.alloy, beams);
 			o.dispose();
 			return;
 		}
@@ -637,11 +624,5 @@ function batchDistricts(fixed: T.Group, result: T.Group, mats: Materials) {
 		result.add(mesh);
 		for (const g of entries) g.dispose();
 	}
-	for (const [material, list] of panes) {
-		const mesh = new T.InstancedMesh(box.clone(), material, list.length);
-		mesh.name = "windows";
-		mesh.userData.minDetail = "full";
-		list.forEach((m, i) => mesh.setMatrixAt(i, m));
-		result.add(mesh);
-	}
+	return panes;
 }

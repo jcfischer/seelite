@@ -4574,31 +4574,7 @@ function buildTradeModular(
 		}),
 	);
 	// Clutter on the hub's own flank, between the ports of its docked tubes.
-	spun.add(
-		greebleRun(
-			"trade",
-			"trade-d",
-			[
-				{
-					count: 16,
-					sizeKm: hubR * 0.09,
-					reliefKm: hubR * 0.08,
-					place: (i, count, position, normal) => {
-						const { theta } = ringAt(i, count);
-						normal.set(Math.cos(theta), Math.sin(theta), 0);
-						// Two bands above the docking collars, which sit at z = 0 and
-						// stand proud of the drum: a piece snapped onto a collar's
-						// rim has no drum under it within its own height.
-						position
-							.copy(normal)
-							.multiplyScalar(hubR)
-							.setZ(r * 0.14 + (i % 2) * r * 0.2);
-					},
-				},
-			],
-			spun,
-		),
-	);
+	fitTradeDock(spun, "trade-d");
 	return { group, fixtures, spinner: spun };
 }
 
@@ -7070,7 +7046,45 @@ function buildTradeMetropolis(
 	const group = new THREE.Group();
 	const fixtures: StationFixture[] = [];
 	const spinner = tradeDock(color, berthSeed, group, fixtures, true);
+	fitTradeDock(spinner, "trade-f");
 	const city = buildMetropolis(seed, mapsFor("trade"));
-	group.add(city.root);
+	const windows = buildWindowGrid(
+		"trade",
+		city.panes.length,
+		(i, _count, position, normal, tangent) => {
+			const m = city.panes[i];
+			position.setFromMatrixPosition(m);
+			normal.setFromMatrixColumn(m, 2).normalize();
+			tangent.setFromMatrixColumn(m, 0).normalize();
+		},
+	);
+	group.add(city.root, windows);
 	return { group, fixtures, spinner, animate: city.animate };
+}
+
+function fitTradeDock(spun: THREE.Group, tag: string) {
+	const r = STATION_GEOMETRY.trade.coreRadiusKm;
+	const hubR = r * 0.34;
+	spun.add(
+		greebleRun(
+			"trade",
+			tag,
+			[
+				{
+					count: 16,
+					sizeKm: hubR * 0.09,
+					reliefKm: hubR * 0.08,
+					place: (i, count, position, normal) => {
+						const { theta } = ringAt(i, count);
+						normal.set(Math.cos(theta), Math.sin(theta), 0);
+						position
+							.copy(normal)
+							.multiplyScalar(hubR)
+							.setZ(r * 0.14 + (i % 2) * r * 0.2);
+					},
+				},
+			],
+			spun,
+		),
+	);
 }

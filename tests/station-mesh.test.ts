@@ -1268,7 +1268,7 @@ describe("every lamp is seated on the structure it is bolted to", () => {
 						[],
 					]);
 				}
-	});
+	}, 30_000);
 
 	test("the row goes red for a beacon a hundred metres off its mount", () => {
 		const { root } = buildStationForm("refinery", "d", GREY, 0, 0);

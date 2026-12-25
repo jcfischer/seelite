@@ -30,7 +30,7 @@ test("a fixed spine carries two counter-rotating wheels and a separate trade doc
 	expect(wheels[0].rotation.z).toBeCloseTo(0.25);
 	expect(wheels[1].rotation.z).toBeCloseTo(-0.35);
 	expect(m.spinner.getObjectByName("fixed-spine")).toBeUndefined();
-	expect(m.root.getObjectByName("district-0-1-5")).toBeDefined();
+	expect(m.root.getObjectByName("windows")?.children.length).toBeGreaterThan(0);
 	expect(stationProxy("trade", "f", 1, 47)?.static.length).toBeGreaterThan(2);
 	m.dispose();
 });
