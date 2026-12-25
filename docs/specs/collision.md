@@ -473,8 +473,8 @@ heading may meet the next box of the same structure, which is struck and
 billed by §3. The way out can be held for **one step, unbilled**, by a neighbour
 the ship passed inside the contact distance (principal's ruling, 2026-10-15).
 Node #963's full-proxy row in `tests/collision-stations.test.ts`, “a shallow
-restore reverses out with every neighbour present”, measures **2 of 1,678
-overlapping placements held**, each for one step, with no reverse impact
+restore reverses out with every neighbour present”, measures **1 of 1,678
+overlapping placements held** for one step, with no reverse impact
 billed and every placement clear within five `MAX_DT` ticks. It marches 40
 seeded rays per hull (courier, freighter) on each authored shipyard a–c and
 refinery a–d in a still frame, at 0.5 m a step to first overlap, bisects the
@@ -851,8 +851,11 @@ rules for every combat ship.
    a march of 0.5 m, boundary bisected to 1 cm, depths 0.1 / 0.5 / 2 m,
    reverse flight at 100 m/s over consecutive `MAX_DT` steps. Of 1,680 depth
    placements, **1,678 overlap**; all escape unbilled within five ticks, with
-   **2 held for one step, unbilled** by a neighbour passed inside the contact
-   distance. The row pins and prints those counts, rejects a longer hold or
+   **1 held for one step, unbilled** by a neighbour. On refinery D, ray 29
+   places the Courier 2 m inside. It advances 1.04 m before contact, then
+   slides 8.98 m along the reverse axis on the next tick and clears the
+   station. That second tick still has resting contact as it clears.
+   The row pins and prints those counts, rejects a longer hold or
    billed reverse contact, and requires a billed inward strike from inside
    on every form as its control.
 
