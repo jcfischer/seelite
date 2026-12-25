@@ -346,49 +346,40 @@ interface BedSongs {
 	station: (systemSeed: number, role: StationType, variant: number) => Song;
 }
 
+const styledBeds = <B extends string, S extends string>(
+	bed: B,
+	styles: readonly S[],
+	songs: (style: S) => BedSongs,
+) =>
+	Object.fromEntries(
+		styles.map((style) => [`${bed}-${style}`, songs(style)]),
+	) as Record<`${B}-${S}`, BedSongs>;
+
 const BEDS: Readonly<Record<MusicBed, BedSongs>> = {
 	legacy: { flight: legacyFlightBed, station: legacyStationBed },
 	second: { flight: flightBed, station: stationBed },
 	berlin: { flight: berlinFlightBed, station: berlinStationBed },
 	school: { flight: schoolFlightBed, station: schoolStationBed },
-	...(Object.fromEntries(
-		CALM_FORM_NAMES.map((form) => [
-			`school-${form}`,
-			{
-				flight: (seed: number, variant: number) =>
-					schoolFlightBed(seed, variant, form),
-				station: schoolStationBed,
-			},
-		]),
-	) as Record<`school-${CalmForm}`, BedSongs>),
+	...styledBeds("school", CALM_FORM_NAMES, (form) => ({
+		flight: (seed, variant) => schoolFlightBed(seed, variant, form),
+		station: schoolStationBed,
+	})),
 	techno: { flight: technoFlightBed, station: technoStationBed },
+	...styledBeds("techno", TECHNO_STYLE_NAMES, (style) => ({
+		flight: (seed, variant) => technoFlightBed(seed, variant, style),
+		station: technoStationBed,
+	})),
+	piano: { flight: pianoFlightBed, station: pianoStationBed },
+	...styledBeds("piano", PIANO_STYLE_NAMES, (style) => ({
+		flight: (seed, variant) => pianoFlightBed(seed, variant, style),
+		station: (seed, role, variant) =>
+			pianoStationBed(seed, role, variant, style),
+	})),
 	system: {
 		flight: (seed, variant) => BEDS[systemBed(seed)].flight(seed, variant),
 		station: (seed, role, variant) =>
 			BEDS[systemBed(seed)].station(seed, role, variant),
 	},
-	...(Object.fromEntries(
-		TECHNO_STYLE_NAMES.map((style) => [
-			`techno-${style}`,
-			{
-				flight: (seed: number, variant: number) =>
-					technoFlightBed(seed, variant, style),
-				station: technoStationBed,
-			},
-		]),
-	) as Record<`techno-${TechnoStyle}`, BedSongs>),
-	piano: { flight: pianoFlightBed, station: pianoStationBed },
-	...(Object.fromEntries(
-		PIANO_STYLE_NAMES.map((style) => [
-			`piano-${style}`,
-			{
-				flight: (seed: number, variant: number) =>
-					pianoFlightBed(seed, variant, style),
-				station: (seed: number, role: StationType, variant: number) =>
-					pianoStationBed(seed, role, variant, style),
-			},
-		]),
-	) as Record<`piano-${PianoStyle}`, BedSongs>),
 };
 /** Every value the bed arm takes. */
 export const MUSIC_BED_NAMES = Object.keys(BEDS) as MusicBed[];

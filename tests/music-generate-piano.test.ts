@@ -215,7 +215,7 @@ describe("the director", () => {
 });
 
 describe("the samples a bed holds", () => {
-	test("four slots of the heaviest beds stay under 160 MB", async () => {
+	test("any two flight beds and any station's stay under 130 MB", async () => {
 		const sets = new Map<string, SampleManifest & { bytesPerS: number }>();
 		for (const set of ["piano-grand-rich", "piano-upright", "bass-pizz"]) {
 			const m = await Bun.file(
@@ -238,20 +238,24 @@ describe("the samples a bed holds", () => {
 			return bytes / 1e6;
 		};
 		for (const seed of SEEDS) {
+			const flights = Object.fromEntries(
+				PIANO_STYLE_NAMES.map((s) => [s, pianoFlightBed(seed, 0, s)]),
+			);
 			for (const style of PIANO_STYLE_NAMES)
-				expect(
-					megabytes([pianoFlightBed(seed, 0, style)]),
-					`${style} ${seed}`,
-				).toBeLessThan(80);
-			expect(
-				megabytes([
-					...PIANO_STYLE_NAMES.slice(0, 3).map((s) =>
-						pianoFlightBed(seed, 0, s),
-					),
-					pianoStationBed(seed, "trade", 0),
-				]),
-				String(seed),
-			).toBeLessThan(160);
+				expect(megabytes([flights[style]]), `${style} ${seed}`).toBeLessThan(
+					80,
+				);
+			for (const a of PIANO_STYLE_NAMES)
+				for (const b of PIANO_STYLE_NAMES)
+					for (const c of PIANO_STYLE_NAMES)
+						expect(
+							megabytes([
+								flights[a],
+								flights[b],
+								pianoStationBed(seed, "shipyard", 0, c),
+							]),
+							`${seed} ${a} ${b} ${c}`,
+						).toBeLessThan(130);
 		}
 	});
 });
