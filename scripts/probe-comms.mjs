@@ -1303,6 +1303,29 @@ try {
 				people.groups.flatMap((g) => g.rows).length,
 		JSON.stringify({ cast, groups: people.groups }),
 	);
+	const crews = await page.evaluate(
+		(rows) => {
+			const g = window.__seelite;
+			const drawn = [];
+			g.nearScene.traverse((o) => {
+				if (o.name === "Station activity")
+					drawn.push(...o.children.map((c) => c.name));
+			});
+			return {
+				drawn,
+				strangers: rows.filter(({ id }) => g.contactOfParty(id) === null),
+				listed: rows.filter(({ name }) => drawn.includes(name)),
+			};
+		},
+		people.groups.flatMap((g) => g.rows),
+	);
+	check(
+		"a station's shuttles and work crews fly nearby and are nobody to hail (#1651)",
+		crews.drawn.length > 0 &&
+			crews.strangers.length === 0 &&
+			crews.listed.length === 0,
+		JSON.stringify(crews),
+	);
 	const chosen = await pressOn("person", cast.target.id);
 	check(
 		"a selected ship has one name on the glass, the target line and the Comms page",
