@@ -1,8 +1,15 @@
 import { type FreighterLeg, flyFreighter } from "../src/freighter-voyages";
 
 import { type Galaxy, generateGalaxy } from "../src/galaxy";
+import { offerIncidentAid } from "../src/incident-aid";
+import {
+	causeOf,
+	type IncidentCause,
+	incidentCauseWeights,
+} from "../src/incident-cause";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import {
+	deliveryDueS,
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_WRECK_S,
 	incidentPhaseAt,
@@ -13,11 +20,20 @@ import {
 	selectMissingShipment,
 } from "../src/missing-shipment";
 import { recordDestinationReport } from "../src/missing-shipment-clues";
+import { shipmentHandoffs } from "../src/missing-shipment-handoff";
+import {
+	identifyShipmentWreck,
+	missingShipmentWreck,
+} from "../src/missing-shipment-wreck";
+import { STOCK_SCOOP } from "../src/raider-wreck";
+import { makeSystem } from "../src/sim";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
 	newWorld,
+	parseWorld,
 	reserveMissingShipment,
+	serializeWorld,
 	shortageDueAtS,
 	type WorldState,
 } from "../src/world-state";
@@ -216,6 +232,132 @@ export function measureIncidentTimeline(seed: number, galaxy: Galaxy) {
 	return null;
 }
 
+const reloaded = (world: WorldState) =>
+	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
+const same = (a: unknown, b: unknown) =>
+	JSON.stringify(a) === JSON.stringify(b);
+
+/** The first later voyage lost to each cause: read just after the loss, read
+ *  only after its end, and replayed from a save made between the two. */
+export function measureIncidentCauses(seed: number, galaxy: Galaxy) {
+	const get = (index: number) => generateContents(galaxy.systems[index]);
+	const fresh = newWorld(seed);
+	const later: WorldState = {
+		...fresh,
+		galaxies: fresh.galaxies.map((env) =>
+			env.galaxyIndex === galaxy.index
+				? { ...env, shipmentCadence: { heard: 1, jumpsLeft: 0 } }
+				: env,
+		),
+	};
+	const rowAt = (world: WorldState) =>
+		world.galaxies[galaxy.index].missingShipments[0];
+	const reportAt = (world: WorldState) =>
+		shipmentHandoffs(world, null, world.gameTime).flatMap(({ lines }) => lines);
+	const found = new Map<IncidentCause, object>();
+	let searched = 0;
+	for (const record of galaxy.systems) {
+		if (found.size === 3) break;
+		searched++;
+		const roster = () =>
+			buildHaulerPlans(galaxy, record.index, get).map((p) => p.actor);
+		const armed = reserveMissingShipment(later, record, roster());
+		const row = rowAt(armed);
+		if (!row || found.has(causeOf(row))) continue;
+		const { binding } = row;
+		const cause = causeOf(row);
+		const early = advanceTo(armed, binding.lossAtS + 20);
+		const endAtS =
+			Math.max(shortageDueAtS(binding), binding.lossAtS) + INCIDENT_WRECK_S + 1;
+		const hull = missingShipmentWreck(
+			early,
+			makeSystem(record, early.gameTime),
+			early.gameTime,
+		);
+		const read = (world: WorldState) => ({
+			atS: world.gameTime,
+			phase: incidentPhaseAt(rowAt(world), world.gameTime),
+			loss: rowAt(world).loss?.damage ?? null,
+			outcome: rowAt(world).timeline?.outcome ?? null,
+			report: reportAt(world),
+		});
+		const heardAtS = shortageDueAtS(binding) + 1;
+		const heard = recordDestinationReport(
+			advanceTo(early, heardAtS),
+			{ galaxy: galaxy.index, system: record.index, stationId: binding.to },
+			heardAtS,
+		);
+		const end = advanceTo(heard, endAtS);
+		const example = {
+			system: record.index,
+			key: binding.key,
+			voyage: binding.voyage,
+			good: binding.good,
+			tonnes: binding.tonnes,
+			lossAtS: binding.lossAtS,
+			weights: incidentCauseWeights(binding, record.government),
+			hull: { damage: hull?.damage, containers: hull?.row.containers.length },
+			early: read(early),
+			lateHeard: read(end),
+			lateUnheard: read(advanceTo(armed, endAtS)),
+			sameDrawAgain: same(
+				rowAt(reserveMissingShipment(later, record, roster())),
+				row,
+			),
+			reloadKeepsRow: same(rowAt(reloaded(armed)), row),
+			replayMatches: same(
+				serializeWorld(advanceTo(reloaded(heard), endAtS)),
+				serializeWorld(end),
+			),
+		};
+		if (cause !== "failure" || !hull) {
+			found.set(cause, example);
+			continue;
+		}
+		const system = makeSystem(record, early.gameTime);
+		const ship = {
+			pos: { ...hull.pose.pos, x: hull.pose.pos.x + 0.06 },
+			vel: { ...hull.pose.vel },
+		};
+		const met = identifyShipmentWreck(
+			early,
+			system,
+			ship.pos,
+			[],
+			early.gameTime,
+		);
+		const offered = offerIncidentAid(
+			met,
+			system,
+			ship,
+			STOCK_SCOOP,
+			early.gameTime,
+		);
+		const dueAtS = deliveryDueS(rowAt(offered.world))!;
+		const arrived = advanceTo(offered.world, dueAtS + 1);
+		found.set(cause, {
+			...example,
+			aided: {
+				answer: offered.answer,
+				repeat: offerIncidentAid(
+					offered.world,
+					system,
+					ship,
+					STOCK_SCOOP,
+					early.gameTime,
+				).answer,
+				beforeArrival: read(advanceTo(offered.world, dueAtS - 1)),
+				arrived: read(arrived),
+				replayMatches: same(
+					serializeWorld(advanceTo(reloaded(offered.world), dueAtS + 1)),
+					serializeWorld(arrived),
+				),
+			},
+		});
+	}
+	return { searchedSystems: searched, ...Object.fromEntries(found) };
+}
+
 if (import.meta.main) {
 	const seed = Number(process.env.FREIGHTER_SEED ?? 47);
 	if (!Number.isInteger(seed)) throw new Error("invalid world seed");
@@ -238,6 +380,7 @@ if (import.meta.main) {
 				? { eightRoundTrips: measureMissingFreighter(corpus, 8) }
 				: {}),
 			incidentTimeline: measureIncidentTimeline(seed, corpus),
+			incidentCauses: measureIncidentCauses(seed, corpus),
 		};
 	}
 	console.log(JSON.stringify(report));

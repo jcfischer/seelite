@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	freighterManifest,
+	measureIncidentCauses,
 	measureMissingFreighter,
 	summarizeLegs,
 } from "../scripts/measure-missing-freighter";
@@ -157,6 +158,35 @@ test("a late search counts skips only between the measured trips", () => {
 	expect(voyages).toHaveLength(3);
 	expect(result.skippedIntervals).toBe(voyages[2] - voyages[0] - 2);
 });
+
+test("one voyage per cause reads the same early, late, unheard and from a save", () => {
+	const report = measureIncidentCauses(47, galaxy) as Record<string, any>;
+	for (const [cause, damage, containers, outcome] of [
+		["piracy", "attack", 3, "lost"],
+		["accident", "collision", 3, "lost"],
+		["failure", "none", 0, "towed"],
+	] as const) {
+		const found = report[cause];
+		expect(found).toMatchObject({
+			hull: { damage, containers },
+			lateHeard: { outcome },
+			lateUnheard: { outcome },
+			sameDrawAgain: true,
+			reloadKeepsRow: true,
+			replayMatches: true,
+		});
+		expect(found.lateHeard.loss).toBe(found.early.loss);
+	}
+	expect(report.failure.aided).toMatchObject({
+		answer: "accepted",
+		repeat: "under-way",
+		beforeArrival: { outcome: null },
+		arrived: { outcome: "recovered" },
+		replayMatches: true,
+	});
+	expect(report.failure.aided.beforeArrival.report).toHaveLength(1);
+	expect(report.failure.aided.arrived.report[0]).toStartWith("Arrived at");
+}, 60000);
 
 test("CLI modes each emit one JSON document and respect an empty corpus", () => {
 	for (const flags of [[], ["--binding"]]) {
