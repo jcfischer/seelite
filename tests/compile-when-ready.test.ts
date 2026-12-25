@@ -143,3 +143,124 @@ describe("compileWhenReady and a material with two programs", () => {
 		expect(used.sort()).toEqual(["back", "front"]);
 	});
 });
+
+interface FakeProgram {
+	isReady: () => boolean;
+	usedTimes: number;
+	getUniforms: () => void;
+}
+
+/** Runs `body` with timers queued by hand and a clock the test moves. */
+async function withManualTime(
+	body: (clock: {
+		ticks: (() => void)[];
+		now: { value: number };
+		tick: () => void;
+	}) => Promise<void>,
+) {
+	const realTimeout = globalThis.setTimeout;
+	const realNow = performance.now.bind(performance);
+	const ticks: (() => void)[] = [];
+	const now = { value: 0 };
+	globalThis.setTimeout = ((fn: () => void) => {
+		ticks.push(fn);
+		return 0;
+	}) as unknown as typeof setTimeout;
+	performance.now = () => now.value;
+	try {
+		await body({ ticks, now, tick: () => ticks.shift()?.() });
+	} finally {
+		globalThis.setTimeout = realTimeout;
+		performance.now = realNow;
+	}
+}
+
+function oneMaterialPerProgram(programs: FakeProgram[]) {
+	const byMaterial = new Map<THREE.Material, { currentProgram?: object }>();
+	programs.forEach((p, i) =>
+		byMaterial.set(material(`m${i}`), { currentProgram: p }),
+	);
+	const renderer: CompilingRenderer = {
+		compile: () => new Set(byMaterial.keys()),
+		properties: { get: (m) => byMaterial.get(m) ?? {} },
+	};
+	return { renderer, byMaterial };
+}
+
+describe("compileWhenReady's ticks", () => {
+	test("a material compiled without a program is not waited on, whatever it draws with later", async () => {
+		const a = material("a");
+		const state: { currentProgram?: object } = {};
+		const renderer: CompilingRenderer = {
+			compile: () => new Set([a]),
+			properties: { get: () => state },
+		};
+		const compiled = compileWhenReady(renderer, nothing, camera);
+		state.currentProgram = { isReady: () => false, usedTimes: 1 };
+		await expect(compiled).resolves.toBeUndefined();
+	});
+
+	test("a material disposed during the wait ends its wait", async () => {
+		await withManualTime(async ({ tick }) => {
+			const program = { isReady: () => false, usedTimes: 1, getUniforms() {} };
+			const { renderer, byMaterial } = oneMaterialPerProgram([program]);
+			let done = false;
+			const compiled = compileWhenReady(renderer, nothing, camera).then(() => {
+				done = true;
+			});
+			for (const entry of byMaterial.values()) delete entry.currentProgram;
+			tick();
+			await compiled;
+			expect(done).toBe(true);
+		});
+	});
+
+	test("no first use runs inside the caller's own call", async () => {
+		await withManualTime(async ({ ticks, tick }) => {
+			const used: number[] = [];
+			const program = {
+				isReady: () => true,
+				usedTimes: 1,
+				getUniforms: () => used.push(1),
+			};
+			const { renderer } = oneMaterialPerProgram([program]);
+			const compiled = compileWhenReady(renderer, nothing, camera);
+			expect(used).toEqual([]);
+			expect(ticks).toHaveLength(1);
+			tick();
+			await compiled;
+			expect(used).toEqual([1]);
+		});
+	});
+
+	async function budgetCase(costMs: number): Promise<number[][]> {
+		const perTick: number[][] = [];
+		await withManualTime(async ({ now, tick }) => {
+			let tickIndex = 0;
+			const program = (id: number) => ({
+				isReady: () => true,
+				usedTimes: 1,
+				getUniforms: () => {
+					now.value += costMs;
+					perTick[tickIndex] ??= [];
+					perTick[tickIndex].push(id);
+				},
+			});
+			const { renderer } = oneMaterialPerProgram([program(1), program(2)]);
+			const compiled = compileWhenReady(renderer, nothing, camera);
+			tick();
+			tickIndex = 1;
+			tick();
+			await compiled;
+		});
+		return perTick;
+	}
+
+	test("first uses that overrun the 4 ms budget wait for the next tick", async () => {
+		expect(await budgetCase(5)).toEqual([[1], [2]]);
+	});
+
+	test("first uses that fill the budget exactly share one tick", async () => {
+		expect(await budgetCase(4)).toEqual([[1, 2]]);
+	});
+});
