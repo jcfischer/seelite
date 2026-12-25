@@ -1416,7 +1416,7 @@
   },
   "scripts/probe-requests.mjs": {
     "seelite/no-comments": {
-      "count": 162
+      "count": 152
     }
   },
   "scripts/probe-save.mjs": {
@@ -2432,7 +2432,7 @@
       "count": 19
     },
     "seelite/no-comments": {
-      "count": 3912
+      "count": 3870
     },
     "seelite/no-stacked-docs": {
       "count": 17

@@ -10,6 +10,7 @@ import { emptyLadderRecord, emptyPending } from "../../src/ladder";
 import { ShipmentHandoverQueue } from "../../src/missing-shipment-handoff";
 import { RefineryDesk } from "../../src/refinery-desk";
 import { emptyRequests } from "../../src/requests";
+import type { RequestsView } from "../../src/requests-view";
 import {
 	type CommanderRecord,
 	newCommanderRecord,
@@ -66,7 +67,7 @@ const MEMBERS = [
 export function dockedStation(options: {
 	world: WorldState;
 	commander: CommanderRecord["state"];
-	board?: unknown;
+	board?: { offers: RequestsView["offers"]; [fact: string]: unknown };
 	dockedAt?: CarrierKey | null;
 }) {
 	const key = workingRefinery(options.world);
@@ -128,8 +129,14 @@ export function dockedStation(options: {
 			stationKey: key,
 		}),
 		arcPlay: () => undefined,
-		arcStepOffers: () => [],
 		requestsView: () => options.board,
+		boardFacts: () => ({}),
+		board: {
+			pressed: (_: unknown, id: string) => ({
+				offer: options.board?.offers.find((o) => o.id === id) ?? null,
+				arcId: undefined,
+			}),
+		},
 		legalStanding: () => "clean",
 		shipmentInput: () => ({}),
 		shipmentPort: () => null,

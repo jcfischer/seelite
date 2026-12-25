@@ -207,6 +207,7 @@ import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
 } from "./station-commerce";
+import { type BoardFacts, StationBoard } from "./station-board";
 import { StationCommits } from "./station-commit";
 import { refreshStationInteriorKitAsync } from "./station-interior-mesh";
 import type { PassagePilot } from "./survivor-passage";
@@ -303,13 +304,7 @@ import {
 	nearestRung,
 	RENDER_SCALE_LADDER,
 } from "./adaptive-resolution";
-import {
-	type ArcPlay,
-	type ArcStepOffer,
-	arcsOnDock,
-	leadsAt,
-} from "./arc-play";
-import type { ArcWorld } from "./arcs";
+import type { ArcPlay } from "./arc-play";
 import {
 	berthCentre,
 	LAUNCH_CLEAR_HULL_LENGTHS,
@@ -916,7 +911,6 @@ import {
 	STRAFE_COMMANDS,
 } from "./pilot-demand";
 import {
-	bountyTargetOf,
 	RELAY_HIT_RADIUS_KM,
 	RELAY_IDENTIFY_RANGE_KM,
 	RELAY_INTEGRITY,
@@ -1016,7 +1010,6 @@ import {
 	surfacePathFor,
 } from "./relief-bands";
 import { sceneRenderEligible } from "./render-eligibility";
-import { salvageBoardKey, salvageTargetsOf } from "./salvage-jobs";
 import { cueReading, type WreckCue } from "./scanner-view";
 import { COCKPIT_FOV_DEG, SettingsStore, VOLUME_KEY } from "./settings";
 import type { SettingsPanelHandle } from "./settings-panel";
@@ -1127,7 +1120,7 @@ import {
 	stationFinishId,
 } from "./station-visuals";
 import { stationWaltz, WALTZ_VERSIONS } from "./station-waltz";
-import { generateContents, type Station, type SystemContents } from "./system";
+import { generateContents, type Station } from "./system";
 import {
 	beginSweep,
 	replaceSystemReadings,
@@ -1308,13 +1301,7 @@ import {
 	type HoldSignals,
 	handOverEnvelope,
 } from "./holdings";
-import {
-	bindJobs,
-	deliveryCandidates,
-	type JobOffer,
-	LOCAL_RUN_ROW_ID,
-	NO_EXCLUDED_STATION,
-} from "./jobs";
+import { type JobOffer, LOCAL_RUN_ROW_ID } from "./jobs";
 import { NO_KNOWLEDGE } from "./knowledge-labels";
 import {
 	emptyLadderRecord,
@@ -1353,7 +1340,7 @@ import {
 	type PostcardRecipe,
 	type PostcardScene,
 } from "./postcard";
-import { emptyRequests, isRunning, settledAt } from "./requests";
+import { emptyRequests, isRunning } from "./requests";
 import type { RequestsView } from "./requests-view";
 import {
 	type HintedRungs,
@@ -2743,20 +2730,7 @@ class Game {
 	private requestSelectedId: string | null = null;
 	private requestMessage = "";
 	private requestRevision = 0;
-	private requestOffersCacheKey: string | null = null;
-	private requestOffersCache: JobOffer[] = [];
-	private arcOffersKey: string | null = null;
-	private arcOffersCache: ArcStepOffer[] = [];
-	private arcMergedFrom: JobOffer[] | null = null;
-	private arcMergedWith: ArcStepOffer[] | null = null;
-	private arcMerged: JobOffer[] = [];
-	private readonly arcContents = new Map<number, SystemContents>();
-	/** The delivery candidates for one docked station, kept apart from the
-	 *  board's own cache: a market trade moves the deficit a procurement binder
-	 *  reads, and re-binding for that must not regenerate the contents of every
-	 *  system within a jump. */
-	private requestDestinationsKey: string | null = null;
-	private requestDestinations: ReturnType<typeof deliveryCandidates> = [];
+	private readonly board = new StationBoard();
 	/**
 	 * What `localStorage` had, read once at boot (#381 S3).
 	 *
@@ -19890,132 +19864,13 @@ class Game {
 		context = this.dockedStationContext(),
 		hold = holdSummary(this.commander, this.requests, this.commerceWorld),
 	): RequestsView {
-		if (context) {
-			// **Bound once per visit, not per frame.** A binder is pure, so a
-			// board recomputed every frame would be identical and wasted —
-			// `deliveryCandidates` regenerates the contents of every system
-			// within a jump, so this is not a cheap call to repeat. The key is
-			// the station, the requester's settled episodes and the console
-			// revision that a till or a request action bumps — a trade moves
-			// the deficit a procurement binder reads. The **candidates** are
-			// cached on the place alone, because a trade cannot move them and
-			// regenerating a neighbourhood per click is what that would cost.
-			// The clock is deliberately in neither: a board that re-bound every
-			// minute would be the reroll §1 forbids. (The Bounty target in the
-			// key is a world fact the clock can move; see below.)
-			const settled = settledAt(this.requests, {
-				galaxyIndex: context.galaxyIndex,
-				carrierKey: context.stationKey,
-			});
-			// `stationConsoleRevision` is in the key because a **market**
-			// transaction at this same dock moves the deficit a procurement
-			// binder reads, and the till bumps that counter. Without it a pilot
-			// who bought the shelf out while docked kept reading the old board.
-			// **The Bounty target is world state, so it is in the key** (#508).
-			// The relay dies in flight and is replaced on the clock; a board
-			// keyed without it kept posting a Bounty on a wreck to a pilot who
-			// docked after the kill. So one thing on this board *does* move with
-			// the clock: a repair completing while the pilot is docked posts a
-			// Bounty mid-visit. That is procurement's argument rather than the
-			// reroll §1 forbids — the offer's terms do not move, the world fact
-			// that posts it does. The key reads it the cheap way — the plan
-			// cached per system and the slot's condition — and the target is
-			// derived only on a miss; `bountyTargetOf` asks the same two
-			// questions in the same order.
-			const relayKey = relaySlot(this.world.system.record.index).key;
-			const relayLive =
-				this.currentRelayPlan() !== null && this.slotOperational(relayKey);
-			// Every post's settled count, from the record itself: a post added later
-			// is in the key without an edit here (sage, #528 round 3).
-			const settledKey = Object.entries(settled)
-				.sort(([a], [b]) => (a < b ? -1 : 1))
-				.map(([post, n]) => `${post}=${n}`)
-				.join(",");
-			const salvageKey = salvageBoardKey(
-				this.commerceWorld,
-				this.world.system,
-				this.world.gameTime,
-			);
-			const key = `${context.galaxyIndex}:${context.stationKey}:${settledKey}:${relayLive ? relayKey : "-"}:${this.stationConsoleRevision}:${salvageKey}`;
-			if (key !== this.requestOffersCacheKey) {
-				const salvageTargets = salvageTargetsOf(
-					this.commerceWorld,
-					this.world.system,
-					this.world.gameTime,
-				);
-				const bountyTarget = bountyTargetOf(
-					this.world.system.record,
-					this.world.system.contents,
-					context.envelope,
-					this.world.gameTime,
-				);
-				// **Keyed on the system, not the station.** Two stations of one
-				// system differ only by which poster is excluded, and that is a
-				// filter rather than a regeneration — keying on the station made
-				// the second dock in a system pay for the whole neighbourhood
-				// again, inside a cockpit update.
-				// The range is in the key: the neighbourhood is the flown hull's
-				// reach (#554), and a restore can replace the hull.
-				const place = `${context.galaxyIndex}:${this.world.system.record.index}:${this.jumpRangeLy}`;
-				if (place !== this.requestDestinationsKey) {
-					this.requestDestinations = deliveryCandidates(
-						this.world.galaxy.systems,
-						this.world.system.record,
-						(record) => generateContents(record),
-						// No poster to exclude at this level; the filter below is
-						// what removes whichever station is posting.
-						NO_EXCLUDED_STATION,
-						this.jumpRangeLy,
-					);
-					this.requestDestinationsKey = place;
-				}
-				this.requestOffersCache = bindJobs({
-					galaxyIndex: context.galaxyIndex,
-					system: this.world.system.record,
-					station: context.station,
-					destinations: this.requestDestinations.filter(
-						(candidate) =>
-							this.stationKey(candidate.station) !== context.stationKey ||
-							candidate.system.index !== this.world.system.record.index,
-					),
-					deficits: context.envelope.deficits,
-					gameTimeMin: context.gameTimeMin,
-					settled,
-					bountyTarget,
-					salvageTargets,
-					holdT: hold.capacityT,
-				});
-				this.requestOffersCacheKey = key;
-			}
-		}
-		const arcOffers = context
-			? this.arcStepOffers(context, hold.capacityT)
-			: [];
-		// Which pursuit each bound step belongs to (node #1392): the Board names
-		// it on the row, and the arc record still holds the lead it was bound
-		// from.
-		const arcOfferQuestions: Record<string, string> = {};
-		for (const bound of arcOffers) {
-			const question = this.requests.arcsById[bound.arcId]?.question;
-			if (question) arcOfferQuestions[bound.offer.id] = question;
-		}
-		let offers: JobOffer[] = context ? this.requestOffersCache : [];
-		if (arcOffers.length > 0) {
-			if (this.arcMergedFrom !== offers || this.arcMergedWith !== arcOffers) {
-				const ids = new Set(arcOffers.map((a) => a.offer.id));
-				this.arcMerged = [
-					...offers.filter((o) => !ids.has(o.id)),
-					...arcOffers.map((a) => a.offer),
-				];
-				this.arcMergedFrom = offers;
-				this.arcMergedWith = arcOffers;
-			}
-			offers = this.arcMerged;
-		}
+		const { offers, questionByOfferId } = context
+			? this.board.read(this.boardFacts(context.station, hold.capacityT))
+			: { offers: [], questionByOfferId: {} };
 		return {
 			state: this.requests,
 			offers,
-			arcOffers: arcOfferQuestions,
+			arcOffers: questionByOfferId,
 			shipments: this.currentShipmentReports(),
 			handoffs: shipmentHandoffs(
 				this.commerceWorld,
@@ -20156,59 +20011,26 @@ class Game {
 		if (effects.redraw) this.updateCockpit();
 	}
 
-	private arcPlay(station: Station, holdT: number): ArcPlay {
-		const record = this.world.system.record;
-		const galaxyIndex = record.galaxy;
-		const envelope = this.commerceWorld.galaxies[galaxyIndex];
-		const contentsOf = (r: SystemRecord): SystemContents => {
-			let c = this.arcContents.get(r.seed);
-			if (!c) {
-				c = generateContents(r);
-				this.arcContents.set(r.seed, c);
-			}
-			return c;
-		};
-		const world: ArcWorld = {
-			galaxyIndex,
-			systems: this.world.galaxy.systems,
-			contentsOf,
-			deficits: envelope.deficits,
-			gameTimeMin: this.world.gameTime / 60,
-			maxJump: this.jumpRangeLy,
+	private boardFacts(station: Station, holdT: number): BoardFacts {
+		const { galaxy, system, gameTime } = this.world;
+		return {
+			systems: galaxy.systems,
+			system,
+			station,
+			commerceWorld: this.commerceWorld,
+			requests: this.requests,
+			gameTimeS: gameTime,
+			jumpRangeLy: this.jumpRangeLy,
 			holdT,
-			bountyTargetOf: (r) =>
-				bountyTargetOf(r, contentsOf(r), envelope, this.world.gameTime),
-			settledAt: (key) =>
-				settledAt(this.requests, {
-					galaxyIndex,
-					carrierKey: key,
-				}),
+			relayLive:
+				this.currentRelayPlan() !== null &&
+				this.slotOperational(relaySlot(system.record.index).key),
+			consoleRevision: this.stationConsoleRevision,
 		};
-		return { world, site: { record, station } };
 	}
 
-	private arcStepOffers(
-		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
-		holdT: number,
-	): ArcStepOffer[] {
-		const leads = leadsAt(
-			this.requests,
-			this.world.galaxy.index,
-			context.stationKey,
-		).map(([id, arc]) => `${id}@${arc.current.observedAt}`);
-		if (leads.length === 0) return [];
-		const key = `${context.stationKey}|${leads.join(",")}`;
-		if (key !== this.arcOffersKey) {
-			const play = this.arcPlay(context.station, holdT);
-			this.arcOffersCache = arcsOnDock(
-				this.requests,
-				play.world,
-				play.site,
-				this.world.gameTime,
-			).offers;
-			this.arcOffersKey = key;
-		}
-		return this.arcOffersCache;
+	private arcPlay(station: Station, holdT: number): ArcPlay {
+		return this.board.play(this.boardFacts(station, holdT));
 	}
 
 	private passagePilot(): PassagePilot {
@@ -20292,21 +20114,22 @@ class Game {
 		// board's cache key reads — a settled job changes what this requester
 		// posts next.
 		const before = this.holdings();
+		const pressed = context
+			? this.board.pressed(
+					this.boardFacts(context.station, view.hold?.capacityT ?? 0),
+					id,
+				)
+			: null;
 		const outcome = applyHoldEvent(before, this.commerceWorld, {
 			kind: "settlement",
 			action,
 			id,
-			offer: view.offers.find((o) => o.id === id) ?? null,
+			offer: pressed?.offer ?? null,
 			arc:
 				context && action === "report"
 					? this.arcPlay(context.station, view.hold?.capacityT ?? 0)
 					: undefined,
-			arcStepFor:
-				context && action === "accept"
-					? this.arcStepOffers(context, view.hold?.capacityT ?? 0).find(
-							(a) => a.offer.id === id,
-						)?.arcId
-					: undefined,
+			arcStepFor: action === "accept" ? pressed?.arcId : undefined,
 			salvagePosting: context
 				? { system: this.world.system.record, station: context.station }
 				: undefined,
