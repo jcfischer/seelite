@@ -1,7 +1,7 @@
 /**
  * What a lost freighter leaves for each cause, and helping a disabled one by
- * radio, on the running page. A
- * default-layout probe (#381 D11), because it presses keys by name.
+ * radio, on the running page. A default-layout probe (#381 D11), because it
+ * presses keys by name.
  * https://github.com/jcfischer/seelite/issues/1443
  */
 import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
@@ -20,6 +20,11 @@ const origin = await guardedOrigin(
 const { check, watch, exit } = tally();
 const browser = await launchChromium();
 const SHOTS = process.env.CAUSES_SHOTS;
+const LIT = {
+	piracy: { face: [0.8, 0.55, 0], at: [0.012, 0.004, 0] },
+	accident: { face: [0.68, 0.25, -0.7], at: [0.013, -0.001, -0.022] },
+	failure: { face: [0.8, 0.55, -0.2], at: [0.012, 0.004, 0] },
+};
 
 try {
 	const page = await browser.newPage({
@@ -44,7 +49,13 @@ try {
 		await press("o");
 		return page.evaluate(() => {
 			const { state, line, rows } = window.__seelite.comms.screen() ?? {};
-			return { state, line: line?.text, rows: rows?.map((r) => r.say) ?? [] };
+			const note = window.__seelite.comms.shipNote;
+			return {
+				state,
+				note,
+				line: line?.text,
+				rows: rows?.map((r) => r.say) ?? [],
+			};
 		});
 	};
 
@@ -121,6 +132,66 @@ try {
 				g.setAttitude({ x: -away.x, y: -away.y, z: -away.z }, g.shipUp());
 			},
 		};
+		const { missingShipmentWreck } = await import(
+			"/src/missing-shipment-wreck.ts"
+		);
+		const { placeBodies } = await import("/src/system.ts");
+		const { add, scale, cross, dot, length, normalizeOr, sub } = await import(
+			"/src/vec3.ts"
+		);
+		const normalize = (v) => normalizeOr(v, v);
+		const world = ({ nose, up }, [x, y, z]) =>
+			normalize(
+				add(add(scale(cross(nose, up), x), scale(up, y)), scale(nose, -z)),
+			);
+		const shaded = (pos, at) =>
+			placeBodies(g.world.system.contents, at)
+				.filter((b) => b.kind === "planet" || b.kind === "moon")
+				.some((b) => {
+					const sun = normalize(scale(pos, -1));
+					const along = dot(sub(b.pos, pos), sun);
+					const off = length(sub(sub(b.pos, pos), scale(sun, along)));
+					return along > 0 && off < b.radiusKm;
+				});
+		window.__causes.sunlit = (cause, face, at, km, turn) => {
+			const { binding } =
+				found[cause].galaxies[record.galaxy].missingShipments[0];
+			let best = null;
+			for (let t = 10; t < 28_000; t += 20) {
+				const when = binding.lossAtS + t;
+				advanceSystem(g.world.system, when);
+				const wreck = missingShipmentWreck(
+					ws.advanceTo(found[cause], when),
+					g.world.system,
+					when,
+				);
+				if (!wreck || shaded(wreck.pose.pos, when)) continue;
+				const sun = normalize(scale(wreck.pose.pos, -1));
+				const lit = dot(world(wreck.pose, face), sun);
+				if (!best || lit > best.lit) best = { lit, when };
+				if (lit > 0.9) break;
+			}
+			if (!best) return null;
+			window.__causes.stand(found[cause], best.when);
+			const { pose } = window.__causes.hull();
+			const out = world(pose, face);
+			const side = normalize(cross(out, pose.up));
+			const from = normalize(
+				add(scale(out, Math.cos(turn)), scale(side, Math.sin(turn))),
+			);
+			const mark = add(
+				pose.pos,
+				add(
+					add(scale(cross(pose.nose, pose.up), at[0]), scale(pose.up, at[1])),
+					scale(pose.nose, -at[2]),
+				),
+			);
+			g.world.ship.pos = add(mark, scale(from, km));
+			g.world.ship.vel = { ...pose.vel };
+			g.proximityFrameBodyId = pose.bodyId;
+			g.setAttitude(scale(from, -1), pose.up);
+			return best;
+		};
 		return Object.keys(found).sort();
 	});
 	check(
@@ -191,7 +262,29 @@ try {
 				await frames(6);
 				await shot(`${cause}-close-${i + 1}`);
 			}
-		await page.evaluate(() => window.__causes.beside(0.085, 0.5));
+		if (SHOTS)
+			for (const [n, km, turn] of [
+				[1, 0.045, 0.05],
+				[2, 0.032, 0.45],
+				[3, 0.09, 0.7],
+			]) {
+				const { face, at } = LIT[cause];
+				const best = await page.evaluate(
+					(a) => window.__causes.sunlit(a.cause, a.face, a.at, a.km, a.turn),
+					{ cause, face, at, km, turn },
+				);
+				await frames(12);
+				console.log(`sunlit ${cause} ${n}: ${JSON.stringify(best)}`);
+				await shot(`${cause}-sunlit-${n}`);
+			}
+		await page.evaluate((c) => {
+			const { found, stand, beside } = window.__causes;
+			const g = window.__seelite;
+			const { binding } =
+				found[c].galaxies[g.world.system.record.galaxy].missingShipments[0];
+			stand(found[c], binding.lossAtS + 5);
+			beside(0.085, 0.5);
+		}, cause);
 		await frames(10);
 		return seen;
 	};
@@ -218,8 +311,13 @@ try {
 	const wreckCall = await talk();
 	check(
 		"nobody answers a hail from a wreck",
-		wreckCall.state === undefined,
+		wreckCall.state === undefined && wreckCall.note !== null,
 		JSON.stringify(wreckCall),
+	);
+	await page.waitForFunction(
+		() => window.__seelite.comms.shipNote === null,
+		null,
+		{ timeout: 30_000 },
 	);
 	const stopped = await meet("failure");
 	check(
@@ -240,7 +338,12 @@ try {
 		};
 	});
 	await page.evaluate(() => window.__causes.beside(5));
-	await talk();
+	const answered = await talk();
+	check(
+		"the crew of a disabled ship answers, and the ship does not say nobody is aboard",
+		answered.state !== undefined && answered.note === null,
+		JSON.stringify(answered),
+	);
 	const far = await talk();
 	check(
 		"out of scoop range the crew talks and the offer is absent",

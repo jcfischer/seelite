@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { drawnHullBox } from "./derelict-tear";
+import { crushCorner } from "./hull-crush";
 import { makeSplicer } from "./shader-splice";
 
 /** What marks a lost hull carries: shot holes along it, or one crushed corner. */
@@ -8,7 +9,6 @@ export type HullTraces = "attack" | "collision";
 const HITS = 16;
 const HIT_RADIUS_KM = 0.0013;
 const CRUSH_RADIUS_KM = 0.019;
-const CRUSH_DEPTH_KM = 0.0045;
 const NOWHERE = new THREE.Vector4(0, 0, 0, 0);
 
 function skinAt(
@@ -64,6 +64,7 @@ function marksOn(root: THREE.Object3D, traces: HullTraces): THREE.Vector4[] {
 
 const COMMON = `#include <common>
 varying vec3 vHullKm;
+varying float vRubbed;
 uniform vec4 uMarks[${HITS}];
 float traceNoise(vec3 p) {
 	vec3 i = floor(p);
@@ -76,16 +77,14 @@ float traceNoise(vec3 p) {
 }`;
 
 const PLACE = `#include <begin_vertex>
-vHullKm = (uToHull * vec4(transformed, 1.0)).xyz;`;
+vHullKm = (uToHull * vec4(transformed, 1.0)).xyz;
+vRubbed = 0.0;`;
 
-const CRUSH = `${PLACE}
-{
-	vec4 mark = uMarks[0];
-	float near = 1.0 - smoothstep(0.35, 1.0, distance(vHullKm, mark.xyz) / mark.w);
-	float bent = near * (0.45 + 0.9 * traceNoise(vHullKm * 420.0));
-	vec3 inward = -normalize(vec3(mark.x, mark.y * 0.3, mark.z));
-	transformed += (uFromHull * vec4(inward * bent * ${CRUSH_DEPTH_KM.toFixed(4)}, 0.0)).xyz;
-}`;
+const VERTEX = `attribute float rubbed;
+uniform mat4 uToHull;`;
+
+const RUBBED = `${PLACE}
+vRubbed = rubbed;`;
 
 const SHOT = `#include <color_fragment>
 for (int i = 0; i < ${HITS}; i++) {
@@ -101,14 +100,11 @@ for (int i = 0; i < ${HITS}; i++) {
 
 const SCRAPE = `#include <color_fragment>
 {
-	vec4 mark = uMarks[0];
-	vec3 from = vHullKm - mark.xyz;
-	float d = length(vec3(from.xy, from.z > 0.0 ? from.z * 0.45 : from.z)) / mark.w;
-	float inside = 1.0 - smoothstep(0.55, 1.05, d);
-	float grooves = traceNoise(vec3(vHullKm.xy * 2600.0, vHullKm.z * 130.0));
-	float bare = smoothstep(0.5, 0.72, grooves) * inside;
-	diffuseColor.rgb *= 1.0 - 0.45 * inside * traceNoise(vHullKm * 420.0);
-	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.58, 0.57, 0.55), bare);
+	float scratch = traceNoise(vec3(vHullKm.xy * 9000.0, vHullKm.z * 900.0));
+	float grain = traceNoise(vHullKm * 700.0);
+	float worn = smoothstep(0.05, 0.4, vRubbed) * (0.75 + 0.25 * grain);
+	vec3 bare = vec3(0.1, 0.097, 0.092) * (0.25 + 0.75 * smoothstep(0.2, 0.8, vRubbed)) * (0.7 + 0.35 * grain + 0.8 * smoothstep(0.62, 0.85, scratch));
+	diffuseColor.rgb = mix(diffuseColor.rgb, bare, worn);
 }`;
 
 /**
@@ -121,11 +117,14 @@ export function markHull(root: THREE.Group, traces: HullTraces): void {
 	root.updateMatrixWorld(true);
 	const toRoot = root.matrixWorld.clone().invert();
 	const marks = marksOn(root, traces);
+	if (traces === "collision") {
+		const { x, y, z, w } = marks[0];
+		crushCorner(root, new THREE.Vector3(x, y, z), w);
+	}
 	const { log, splice } = makeSplicer("hull traces");
 	root.traverse((object) => {
 		if (!(object instanceof THREE.Mesh)) return;
 		const uToHull = toRoot.clone().multiply(object.matrixWorld);
-		const uFromHull = uToHull.clone().invert();
 		const marked = (source: THREE.Material) => {
 			if (!(source instanceof THREE.MeshStandardMaterial)) return source;
 			const material = source.clone();
@@ -134,7 +133,6 @@ export function markHull(root: THREE.Group, traces: HullTraces): void {
 				source.onBeforeCompile(shader, renderer);
 				Object.assign(shader.uniforms, {
 					uToHull: { value: uToHull },
-					uFromHull: { value: uFromHull },
 					uMarks: { value: marks },
 				});
 				shader.vertexShader = splice(
@@ -143,10 +141,10 @@ export function markHull(root: THREE.Group, traces: HullTraces): void {
 						"vertex",
 						shader.vertexShader,
 						"#include <common>",
-						`${COMMON}\nuniform mat4 uToHull;\nuniform mat4 uFromHull;`,
+						`${COMMON}\n${VERTEX}`,
 					),
 					"#include <begin_vertex>",
-					traces === "collision" ? CRUSH : PLACE,
+					traces === "collision" ? RUBBED : PLACE,
 				);
 				shader.fragmentShader = splice(
 					"fragment",
