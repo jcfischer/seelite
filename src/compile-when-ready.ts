@@ -51,6 +51,7 @@ export function compileWhenReady(
 	const pending = new Map<Program, THREE.Material>();
 	for (const material of renderer.compile(object, camera, scene)) {
 		const { currentProgram, programs } = compiledOf(material);
+		// Stryker disable next-line ConditionalExpression: a material with no program is dropped by the caller's own poll, which runs before anything can draw it
 		if (currentProgram) pending.set(currentProgram, material);
 		for (const program of programs?.values() ?? [])
 			pending.set(program, material);
