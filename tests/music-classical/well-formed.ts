@@ -8,6 +8,7 @@ import { expect, test } from "bun:test";
 import { MusicEngine } from "../../src/music-engine";
 import { MUSIC_VOICE_CAP, type Song } from "../../src/music-score";
 import { compileSong } from "../../src/music-sequencer";
+import { resolvePart } from "../../src/music-voices";
 
 /** Voices left free for release tails: a note's body may use the rest. */
 export const TAIL_HEADROOM = 4;
@@ -76,6 +77,10 @@ export function wellFormed(song: Song) {
 	});
 	test(`${song.name}: its release tails never fill the synth`, () => {
 		expect(peakVoices(song)).toBeLessThan(MUSIC_VOICE_CAP);
+	});
+	test(`${song.name}: every part names a voice the synth has`, () => {
+		for (const p of Object.values(song.parts))
+			expect(resolvePart(p, LISTEN_SR).kind).toBeDefined();
 	});
 	test(`${song.name}: no brass, which the principal heard as bad (#547 D14)`, () => {
 		for (const p of Object.values(song.parts))
