@@ -59,6 +59,12 @@ import {
 	technoFlightBed,
 	technoStationBed,
 } from "./music-generate-techno";
+import {
+	PIANO_STYLE_NAMES,
+	type PianoStyle,
+	pianoFlightBed,
+	pianoStationBed,
+} from "./music-generate-piano";
 import { numbersPhrase } from "./comms";
 import {
 	DANUBE_CANCEL_FADE_S,
@@ -317,19 +323,22 @@ export type MusicBed =
 	| `school-${CalmForm}`
 	| "techno"
 	| "system"
-	| `techno-${TechnoStyle}`;
+	| `techno-${TechnoStyle}`
+	| "piano"
+	| `piano-${PianoStyle}`;
 
-/** The share of systems that play techno under the `system` bed, the
- *  sequence school the rest (the principal, 2026-10-24: 60:40). */
-export const TECHNO_SHARE = 0.4;
+/** The share of systems that play each bed under the `system` bed (the
+ *  principal, 2026-12-25). */
+export const BED_SHARES = { techno: 0.25, piano: 0.35, school: 0.4 } as const;
 const SYSTEM_BED_TAG = 0x62656473;
 
 /** The bed a system plays under the `system` arm, drawn once from its
  *  seed. */
-export const systemBed = (systemSeed: number): "school" | "techno" =>
-	seededRand(mix(systemSeed >>> 0, SYSTEM_BED_TAG))() < TECHNO_SHARE
-		? "techno"
-		: "school";
+export const systemBed = (systemSeed: number): keyof typeof BED_SHARES => {
+	const drawn = seededRand(mix(systemSeed >>> 0, SYSTEM_BED_TAG))();
+	if (drawn < BED_SHARES.techno) return "techno";
+	return drawn < BED_SHARES.techno + BED_SHARES.piano ? "piano" : "school";
+};
 
 /** Each bed's two songs: a system's flight bed and a station's. */
 interface BedSongs {
@@ -368,6 +377,18 @@ const BEDS: Readonly<Record<MusicBed, BedSongs>> = {
 			},
 		]),
 	) as Record<`techno-${TechnoStyle}`, BedSongs>),
+	piano: { flight: pianoFlightBed, station: pianoStationBed },
+	...(Object.fromEntries(
+		PIANO_STYLE_NAMES.map((style) => [
+			`piano-${style}`,
+			{
+				flight: (seed: number, variant: number) =>
+					pianoFlightBed(seed, variant, style),
+				station: (seed: number, role: StationType, variant: number) =>
+					pianoStationBed(seed, role, variant, style),
+			},
+		]),
+	) as Record<`piano-${PianoStyle}`, BedSongs>),
 };
 /** Every value the bed arm takes. */
 export const MUSIC_BED_NAMES = Object.keys(BEDS) as MusicBed[];

@@ -12,6 +12,7 @@ import { describe, expect, test } from "bun:test";
 import { GYMNOPEDIE_PIANO } from "../src/music-classical/satie-gymnopedie-1-piano";
 import { VARIANT as JAZZ_TRIO } from "../src/music-danube-variants/jazz-trio";
 import { MusicEngine } from "../src/music-engine";
+import { pianoFlightBed } from "../src/music-generate-piano";
 import { pickLayer, pickZone } from "../src/music-sample-pick";
 import {
 	DECODE_AT_ONCE,
@@ -20,6 +21,7 @@ import {
 	manifestLayers,
 	SampleLoader,
 	type SampleManifest,
+	secondsPlayed,
 	setsOf,
 	zonesPlayed,
 } from "../src/music-samples";
@@ -660,4 +662,147 @@ describe("holding one version's samples (node #1325)", () => {
 		r.loader.releaseAll();
 		expect(r.loader.heldSets).toEqual(["rich"]);
 	});
+});
+
+describe("holding what the song slots play", () => {
+	const at = (notes: readonly (readonly [number, number])[], name: string) => ({
+		...songOn("rich", notes),
+		name,
+	});
+
+	test("a song loaded into a slot lets go of what only its last song played", async () => {
+		const r = rig({ rich: RICH });
+		r.loader.attach(r.dec);
+		r.loader.load(
+			at(
+				[
+					[60, 0.3],
+					[72, 0.3],
+				],
+				"one",
+			),
+			"flight-a",
+		);
+		r.loader.load(at([[84, 0.3]], "two"), "flight-b");
+		await r.loader.ready();
+		expect(r.loader.heldCount).toBe(3);
+		const next = at([[72, 0.3]], "three");
+		r.loader.load(next, "flight-a");
+		await r.loader.ready();
+		expect(r.sent.filter((c) => c.type === "release")).toEqual([
+			{ type: "release", set: "rich", zones: [{ layer: 1, root: 60 }] },
+		]);
+		expect(r.loader.heldCount).toBe(2);
+		expect(play(r.engine, next)).toBeGreaterThan(0.01);
+		expect(play(r.engine, at([[60, 0.3]], "gone"))).toBe(0);
+	});
+
+	test("a bed with no samples in the last slot that played a set lets the set go", async () => {
+		const r = rig({ rich: RICH });
+		r.loader.attach(r.dec);
+		r.loader.load(at([[60, 0.3]], "piano"), "flight-a");
+		await r.loader.ready();
+		r.loader.load({ ...at([], "techno"), parts: {} }, "flight-a");
+		await r.loader.ready();
+		expect(r.loader.heldBytes).toBe(0);
+		expect(r.loader.heldSets).toEqual([]);
+	});
+
+	test("a hundred refreshes hold no more than two songs' recordings", async () => {
+		const r = rig({ rich: RICH });
+		r.loader.attach(r.dec);
+		for (let i = 0; i < 100; i++) {
+			const root = 21 + 3 * (i % 30);
+			r.loader.load(
+				at([[root, 0.3]], `v${i}`),
+				i % 2 ? "flight-a" : "flight-b",
+			);
+			await r.loader.ready();
+			expect(r.loader.heldCount).toBeLessThanOrEqual(2);
+		}
+	}, 20000);
+
+	test("the waltz's samples go on undocking though its slot still holds the song", async () => {
+		const r = rig({ rich: RICH });
+		r.loader.attach(r.dec);
+		const waltz = at([[60, 0.3]], "waltz");
+		r.loader.replaceWith(waltz);
+		r.loader.load(waltz, "danube");
+		await r.loader.ready();
+		expect(r.loader.heldCount).toBe(1);
+		r.loader.releaseAll();
+		expect(r.loader.heldCount).toBe(0);
+	});
+
+	test("a recording asked for longer is decoded again, and the shorter one still in flight is dropped", async () => {
+		const r = rig({ rich: RICH });
+		r.loader.attach(r.dec);
+		const long = (dur: number, name: string): Song => {
+			const s = at([[60, 0.3]], name);
+			return {
+				...s,
+				parts: { k: { ...s.parts.k, releaseS: 0.01 } },
+				sections: s.sections.map((x) => ({
+					...x,
+					events: x.events.map((e) => ({ ...e, dur })),
+				})),
+			};
+		};
+		r.loader.load(long(0.01, "short"), "a");
+		await r.loader.ready();
+		const short = r.loader.heldBytes;
+		r.loader.load(long(0.2, "long"), "b");
+		await r.loader.ready();
+		expect(r.loader.heldCount).toBe(1);
+		expect(r.loader.heldBytes).toBeGreaterThan(short);
+	});
+
+	test("a song sounds the same on recordings cut to what it plays as on whole ones", () => {
+		const m = RICH;
+		for (const song of [JAZZ_TRIO, GYMNOPEDIE_PIANO, pianoFlightBed(1234, 0)]) {
+			const bank = (whole: boolean): SampleBank => {
+				const s = secondsPlayed(song, "piano-grand-rich", m);
+				return {
+					rate: 8000,
+					gain: 1,
+					layers: manifestLayers(m).map((l) => ({
+						maxVelocity: l.maxVelocity,
+						zones: l.zones.map((z) => {
+							const seconds = whole ? 40 : s.get(`${l.name}:${z.root}`);
+							return {
+								root: z.root,
+								scale: 1 / 32767,
+								data: seconds
+									? Int16Array.from(
+											{ length: Math.ceil(seconds * 8000) + 4 },
+											(_, i) => 9000 * Math.sin(i * 0.3 + z.root),
+										)
+									: null,
+							};
+						}),
+					})),
+				};
+			};
+			const render = (whole: boolean) => {
+				const e = new MusicEngine(8000, 44);
+				e.command(
+					{ type: "samples", set: "piano-grand-rich", bank: bank(whole) },
+					0,
+				);
+				e.command({ type: "load", id: "s", song }, 0);
+				e.command({ type: "play", id: "s", at: "bar" }, 0);
+				const out = new Float32Array(8000 * 40);
+				for (let f = 0; f < out.length; f += 128)
+					e.render(out.subarray(f, f + 128), f);
+				return out;
+			};
+			const a = render(true);
+			const b = render(false);
+			let worst = 0;
+			for (let i = 0; i < a.length; i++)
+				worst = Math.max(worst, Math.abs(a[i] - b[i]));
+			expect(rms(a), song.name).toBeGreaterThan(0.001);
+			expect(worst, song.name).toBeLessThan(1e-4);
+		}
+	}, 60000);
 });

@@ -13,6 +13,7 @@ import {
 	schoolFlightBed,
 	schoolStationBed,
 } from "../src/music-generate-school";
+import { pianoFlightBed, pianoStationBed } from "../src/music-generate-piano";
 import {
 	technoFlightBed,
 	technoStationBed,
@@ -28,6 +29,7 @@ const BEDS = {
 	berlin: [berlinFlightBed, berlinStationBed],
 	school: [schoolFlightBed, schoolStationBed],
 	techno: [technoFlightBed, technoStationBed],
+	piano: [pianoFlightBed, pianoStationBed],
 } as const;
 
 const peakOf = (

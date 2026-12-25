@@ -35,8 +35,8 @@ import {
 	setPieceCutFadeS,
 	STRUCK_WINDOW_S,
 	stepMusic,
+	BED_SHARES,
 	systemBed,
-	TECHNO_SHARE,
 	WALTZ_CADENCE_S,
 	WALTZ_DUCK_DB,
 	waltzCadenceS,
@@ -322,12 +322,14 @@ describe("the prototype's arms, from ?music=", () => {
 		);
 	});
 
-	test("the default bed draws techno for 40 % of systems, the school for the rest", () => {
+	test("the default bed draws the school for 40 % of systems, the piano for 35 %, techno for 25 %", () => {
 		const N = 4000;
-		let techno = 0;
-		for (let i = 0; i < N; i++)
-			if (systemBed((i * 2654435761) >>> 0) === "techno") techno++;
-		expect(Math.abs(techno / N - TECHNO_SHARE)).toBeLessThan(0.03);
+		const drawn = { techno: 0, piano: 0, school: 0 };
+		for (let i = 0; i < N; i++) drawn[systemBed((i * 2654435761) >>> 0)]++;
+		expect(BED_SHARES).toEqual({ school: 0.4, piano: 0.35, techno: 0.25 });
+		expect(Math.abs(drawn.school / N - 0.4)).toBeLessThan(0.03);
+		expect(Math.abs(drawn.piano / N - 0.35)).toBeLessThan(0.03);
+		expect(Math.abs(drawn.techno / N - 0.25)).toBeLessThan(0.03);
 		expect(systemBed(1234)).toBe(systemBed(1234));
 	});
 
