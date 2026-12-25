@@ -19,8 +19,10 @@ The prior tuning yields a common gain of 3 × 0.0575 / 2 = 0.08625 for
 angular acceleration divided by linear acceleration per unit length.
 The preserved solver treats that historical measurement as the fleet
 calibration. The Courier is the pilot reference at 3 rad/s². Its geometry
-enters the vent solve through inertia and arm length. No former envelope
-is used in the calculation. All twelve sets of shares match at six
+enters the vent solve through inertia and arm length. The constant
+`PRE_RESIZE_FLEET_TURN_GAIN_RAD` retains the old 57.5 m calibration for the
+other eleven ships. A future resize of the Courier will no longer rescale
+their targets. All twelve sets of shares match at six
 significant figures. The game, traffic identifiers and save format stay
 unchanged.
 
@@ -64,8 +66,8 @@ draw or pricing.
 ## Reproduction
 
 Run the following commands from the game checkout. To reproduce the
-rejected case in an isolated checkout, substitute 0.05265 for the fleet
-gain and copy each solved attitude share into the corresponding hull row
+rejected case in an isolated checkout, substitute 0.05265 for
+`PRE_RESIZE_FLEET_TURN_GAIN_RAD` and copy each solved attitude share into the corresponding hull row
 before running the tests. In the smaller Courier test in tests/vents.test.ts,
 replace the measured targets with 3 × (thrustMN / massT / lengthKm) /
 (2 / 0.0351) for each hull. Keep the relative tolerance of 0.00001.

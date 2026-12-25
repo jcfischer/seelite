@@ -52,17 +52,18 @@ import {
 	stepAngular,
 } from "../src/sim";
 
+const PRE_RESIZE_FLEET_TURN_GAIN_RAD = 0.08625;
+
 export function referenceHandling(id: HullId) {
 	const spec = HULL_SPECS[id];
 	const reference = HULL_SPECS[PLAYER_BASELINE_HULL];
 	const thrustKms2 = spec.thrustMN / spec.massT;
 	const referenceThrustKms2 = reference.thrustMN / reference.massT;
-	const fleetTurnGain = 0.08625;
 
 	const agility =
 		id === PLAYER_BASELINE_HULL
 			? 1
-			: ((thrustKms2 / spec.env.lengthKm) * fleetTurnGain) /
+			: ((thrustKms2 / spec.env.lengthKm) * PRE_RESIZE_FLEET_TURN_GAIN_RAD) /
 				REFERENCE_ANGULAR_ACCEL;
 	return {
 		thrustKms2,
