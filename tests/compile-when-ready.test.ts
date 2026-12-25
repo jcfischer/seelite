@@ -150,7 +150,6 @@ interface FakeProgram {
 	getUniforms: () => void;
 }
 
-/** Runs `body` with timers queued by hand and a clock the test moves. */
 async function withManualTime(
 	body: (clock: {
 		ticks: (() => void)[];
