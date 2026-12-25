@@ -1112,8 +1112,10 @@ export class LiveCockpit {
 		this.applyFocusRing(true);
 	}
 
-	requestsSurfaceOpen(): boolean {
-		return !!this.focusScope()?.querySelector("[data-live-requests]");
+	walkedSurfaceOpen(): boolean {
+		return !!this.focusScope()?.querySelector(
+			"[data-live-requests],[data-live-comms]",
+		);
 	}
 
 	activateKeyboardFocus(target: EventTarget | null): void {

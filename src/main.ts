@@ -11179,7 +11179,7 @@ class Game {
 		const deck = this.courierDeckActive ? this.mfd : null;
 		const requests =
 			this.view === "cockpit" &&
-			(this.liveCockpit?.requestsSurfaceOpen() ||
+			(this.liveCockpit?.walkedSurfaceOpen() ||
 				(deck?.side && deck.title !== "Galaxy Map"));
 		if (
 			requests &&
