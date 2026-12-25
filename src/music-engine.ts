@@ -18,6 +18,8 @@
  * when a `port` message arrives, between two calls to `process()`; `render`
  * is `process()`.
  */
+
+import { Finish } from "./music-finish";
 import {
 	MUSIC_SONG_SLOTS,
 	MUSIC_VOICE_CAP,
@@ -52,6 +54,11 @@ export const DEFAULT_SONG_SPACE: Required<SongSpace> = {
 	echoBeats: 0.75,
 	echoFeedback: 0.4,
 };
+
+/** The duck under a kick: how fast a part drops, and the time constant it
+ *  comes back on. */
+export const DUCK_IN_S = 0.006;
+export const DUCK_OUT_S = 0.16;
 
 /** The block the engine renders in. The worklet's quantum is 128; a longer
  *  `render` is cut into these. */
@@ -118,10 +125,16 @@ interface Slot {
 	readonly parts: readonly ResolvedPart[];
 	readonly partGain: readonly Ramp[];
 	readonly gain: Ramp;
+	readonly songGain: number;
 	/** When a fade out has run out: the song is halted and its voices freed. */
 	haltAt: number;
 	/** The room it starts in, with its echo in seconds at its first tempo. */
 	readonly space: SpaceSpec;
+	readonly duck: readonly number[];
+	readonly kicks: readonly boolean[];
+	duckAt: number;
+	duckVel: number;
+	duckFrom: number;
 	/** Its echo in beats: `render` retimes the room to the tempo (#587). */
 	readonly echoBeats: number;
 }
@@ -137,6 +150,7 @@ interface Room {
 
 export class MusicEngine implements NoteSink, VoiceGain {
 	private readonly bank: VoiceBank;
+	private readonly finish: Finish;
 	private readonly countOnly: boolean;
 	private readonly slots: (Slot | null)[] = new Array(MUSIC_SONG_SLOTS).fill(
 		null,
@@ -187,6 +201,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 		mode: RenderMode = {},
 	) {
 		this.bank = new VoiceBank(cap, sampleRate, mode);
+		this.finish = new Finish(sampleRate);
 		this.countOnly = mode.countOnly ?? false;
 	}
 
@@ -334,7 +349,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 
 	/** One block of at most `BLOCK` frames, written to `out` (and `outR`)
 	 *  from `off`. Notes first, so a note due inside the block joins it on its
-	 *  frame; then the voices, dry and sent; then the room.
+	 *  frame; then the voices, dry and sent; then the room; then the finish.
 	 *
 	 *  **A whole block takes no view** (sage round 8): it renders into the
 	 *  engine's own buffers as they are, and writes `out` by index. Only a
@@ -359,8 +374,9 @@ export class MusicEngine implements NoteSink, VoiceGain {
 			// The echo keeps the beat: the tempo moves on a bar line, and so
 			// does the room (#587). Timed once, at the first tempo, a faster
 			// section drifted against its own repeats.
-			if (s.player.playing)
-				this.roomOf(i).space.setEcho((s.echoBeats * 60) / s.player.bpm);
+			const { space } = this.roomOf(i);
+			space.setEcho((s.echoBeats * 60) / s.player.bpm);
+			space.setDecay(s.player.reverbS || s.space.reverbS);
 		}
 		const whole = n === BLOCK;
 		const L = whole ? this.bufL : this.bufL.subarray(0, n);
@@ -413,6 +429,7 @@ export class MusicEngine implements NoteSink, VoiceGain {
 				R[k] += wetR[k] * gk;
 			}
 		}
+		this.finish.process(L, R);
 		for (let k = 0; k < n; k++) {
 			if (outR) {
 				out[off + k] = L[k];
@@ -424,6 +441,11 @@ export class MusicEngine implements NoteSink, VoiceGain {
 	/** `NoteSink`: a note from the slot being rendered. */
 	note(frame: number, part: number, pitch: number, vel: number, dur: number) {
 		const s = this.slots[this.rendering] as Slot;
+		if (s.kicks[part]) {
+			s.duckFrom = this.ducked(s, frame);
+			s.duckAt = frame;
+			s.duckVel = vel;
+		}
 		this.bank.noteOn(
 			frame,
 			s.parts[part],
@@ -436,11 +458,28 @@ export class MusicEngine implements NoteSink, VoiceGain {
 		this.onNote?.(s.id, frame, s.player.song.parts[part]);
 	}
 
-	/** `VoiceGain`: the song's fade, the part's stem and the headroom. */
+	/** `VoiceGain`: the song's own gain and fade, the part's stem and the headroom. */
 	gain(owner: number, part: number, frame: number): number {
 		const s = this.slots[owner];
 		if (!s) return 0;
-		return MUSIC_HEADROOM * s.gain.at(frame) * s.partGain[part].at(frame);
+		const g =
+			MUSIC_HEADROOM *
+			s.songGain *
+			s.gain.at(frame) *
+			s.partGain[part].at(frame);
+		const duck = s.duck[part];
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a duck of 0 multiplies by 1 either way
+		return duck > 0 ? g * (1 - duck * this.ducked(s, frame)) : g;
+	}
+
+	private ducked(s: Slot, frame: number): number {
+		const t = (frame - s.duckAt) / this.sampleRate;
+		// Stryker disable next-line EqualityOperator: at 0 the ramp below is at duckFrom too
+		if (t < 0) return s.duckFrom;
+		// Stryker disable next-line EqualityOperator: at its end the ramp is at duckVel, where the fall starts
+		if (t < DUCK_IN_S)
+			return s.duckFrom + ((s.duckVel - s.duckFrom) * t) / DUCK_IN_S;
+		return s.duckVel * Math.exp((DUCK_IN_S - t) / DUCK_OUT_S);
 	}
 
 	private load(id: string, song: Song) {
@@ -479,7 +518,15 @@ export class MusicEngine implements NoteSink, VoiceGain {
 			parts: compiled.partSpecs.map((p) => resolvePart(p, this.sampleRate)),
 			partGain: compiled.parts.map(() => new Ramp()),
 			gain: new Ramp(),
+			songGain: song.gain ?? 1,
 			haltAt: Infinity,
+			duck: compiled.partSpecs.map((p) =>
+				Math.min(1, Math.max(0, p.duck ?? 0)),
+			),
+			kicks: compiled.partSpecs.map((p) => p.voice === "kick"),
+			duckAt: Infinity,
+			duckVel: 0,
+			duckFrom: 0,
 			space: spaceOf(song),
 			echoBeats: song.space?.echoBeats ?? DEFAULT_SONG_SPACE.echoBeats,
 		};

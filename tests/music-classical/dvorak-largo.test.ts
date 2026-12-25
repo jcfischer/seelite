@@ -43,3 +43,13 @@ test("the excerpt runs between 40 and 100 seconds", () => {
 	expect(DVORAK_LARGO_SECONDS).toBeGreaterThan(40);
 	expect(DVORAK_LARGO_SECONDS).toBeLessThan(100);
 });
+
+test("the chorale's notes below E3 are on the clean low desk, E3 and up on the winds", () => {
+	const bar2 = (part: string) =>
+		events
+			.filter((e) => e.bar === 2 && e.beat === 0 && e.part === part)
+			.map((e) => e.pitch)
+			.sort((a, b) => a - b);
+	expect(bar2("bed")).toEqual([45, 49]);
+	expect(bar2("chorale")).toEqual([52, 61]);
+});

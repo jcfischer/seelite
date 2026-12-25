@@ -62,11 +62,13 @@ export interface NoteEvent {
 	readonly vel: number;
 }
 
-/** A named run of bars: intro, A, B, coda. */
+/** A named run of bars: intro, A, B, coda. `reverbS` is the room's 60 dB fall
+ *  while it plays, in place of the song's own (`SongSpace.reverbS`). */
 export interface Section {
 	readonly name: string;
 	readonly bars: number;
 	readonly events: readonly NoteEvent[];
+	readonly reverbS?: number;
 }
 
 /**
@@ -104,16 +106,19 @@ export interface TempoPoint {
  *   clock, so a bell darkens while it rings. 0, the default, keeps the index
  *   on the amplitude envelope.
  * - `feedback` — FM only: the modulator fed back into itself, in radians.
+ *   FM reads `detune` too: above 0, a carrier a side, that far apart.
  * - `unison` — analog, drone: oscillators per note, 1..8.
  * - `detune` — analog, drone: how far they spread in pitch, semitones.
  * - `drift` — analog, drone: how often, per second, each takes a new small
  *   random detune, glided into: the analog wander.
- * - `spread` — analog, drone: how wide across the field they sit, `0`..`1`.
+ * - `spread` — analog, drone, moog: how wide across the field they sit, `0`..`1`.
  * - `envAmount`, `envDecayS` — analog, acid: the filter envelope, in octaves
  *   above `cutoffHz` at its peak, and its 60 dB fall.
  * - `resonance` — analog, acid, noise: the filter's peak at its cutoff, `0`..`1`.
- * - `drive` — acid: saturation, `0`..`1`. Strings: the same after the
- *   lowpass, its level kept — the grit (#547 D16).
+ * - `drive` — acid: saturation, `0`..`1`. Strings, analog: the same after
+ *   the lowpass, its level kept — the grit (#547 D16).
+ * - `sub` — analog, acid: a sine under the note after its filter, an octave
+ *   down, or on the note where that octave is too low for a speaker.
  * - `glideS` — acid: a note that overlaps the next slides to it, on this
  *   time constant, without a new attack. Strings, brass: the same, and it is
  *   what makes a part **legato** — 0, the default, bows every note anew.
@@ -153,6 +158,12 @@ export interface TempoPoint {
  *   the string machine's swirl. `phaser` is its depth, `0`..`1` (0, the
  *   default, is off); `phaserS` one sweep of its notches, s. Its phase is the
  *   part's, on the synth's clock, so every note of a chord swirls as one.
+ * - `open` — analog, moog: how many octaves further the filter opens at full
+ *   velocity, so a part written louder is brighter too. 0 by default.
+ * - `duck` — how far the part drops under each kick of its own song, its
+ *   sends with it, `0`..`1`. 0 by default.
+ * - `lowCutHz` — a two-pole highpass on the part and its sends, so a pad
+ *   leaves the lows to the bass. 0, the default, is off.
  * - `pan` — `-1` left .. `1` right; 0, the centre, is the default.
  * - `reverb`, `echo` — the part's sends into the song's space
  *   (`music-space.ts`), `0`..`1`. **Both default to 0**: a part is dry
@@ -187,6 +198,10 @@ export interface PartSpec {
 	readonly echo?: number;
 	readonly phaser?: number;
 	readonly phaserS?: number;
+	readonly sub?: number;
+	readonly open?: number;
+	readonly duck?: number;
+	readonly lowCutHz?: number;
 	/** Strings, brass, flute: the vibrato's rate, when it starts into a note,
 	 *  and how long it takes to reach its depth (#547 D15). */
 	readonly vibratoHz?: number;
@@ -282,6 +297,10 @@ export interface SongSpace {
  * late. The first entry must be 0, so a bar line stays where the tempo map
  * puts it. A note between two beats is moved by the offsets on either side,
  * in proportion.
+ *
+ * `gain` is the whole song's level, 1 by default: it scales every part and
+ * its sends alike and leaves velocities alone, so a sampler still picks the
+ * layer the page's dynamics ask for (#770).
  */
 export interface Song {
 	readonly name: string;
@@ -293,6 +312,7 @@ export interface Song {
 	readonly resolve?: string;
 	readonly lilt?: readonly number[];
 	readonly space?: SongSpace;
+	readonly gain?: number;
 }
 
 /**
@@ -303,7 +323,7 @@ export interface Song {
  *
  * **A placeholder**: the figure is set by ear in #547 and #548.
  */
-export const MUSIC_VOICE_CAP = 24;
+export const MUSIC_VOICE_CAP = 44;
 
 /** The most songs loaded at once. A crossfade needs two. */
 export const MUSIC_SONG_SLOTS = 6;

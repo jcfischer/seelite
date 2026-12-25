@@ -2,12 +2,26 @@ import { describe, expect, test } from "bun:test";
 import {
 	ANCHORS,
 	CANOPIES,
-	DRIVE_SHAPES,
 	earOf,
 	evolution,
 	mutate,
 } from "../src/music-school-patterns";
 import { seededRand } from "../src/rng";
+
+const DRIVE_SHAPES: readonly (readonly number[])[] = [
+	[0, 7, 12, 15, 10],
+	[0, 12, 10, 7, 15],
+	[0, 7, 15, 12, 10],
+	[0, 12, 7, 10, 15],
+	[0, 3, 7, 12, 10],
+	[0, 5, 7, 12, 10],
+	[0, 7, 12, 15, 12, 10, 7],
+	[0, 12, 0, 10, 0, 7, 15],
+	[0, 7, 10, 12, 15, 19, 12],
+	[0, 3, 5, 7, 10, 12, 15],
+	[0, 12, 7],
+	[0, 7, 12, 7, 15, 10],
+];
 
 describe("an evolving pattern", () => {
 	test("a change keeps the pattern's length, so its walk across the bar holds", () => {

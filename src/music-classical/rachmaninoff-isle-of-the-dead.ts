@@ -363,7 +363,7 @@ const STROKE: PartSpec = {
 };
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
-	harp: { ...STROKE, pan: 0.3 },
+	harp: { ...STROKE, pan: 0.3, lowCutHz: 45 },
 	pizz: { ...STROKE, level: 0.24, cutoffHz: 700, releaseS: 0.35, pan: -0.2 },
 	// The cellos: the line, legato and dark, muted.
 	cellos: {
@@ -372,12 +372,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		attackS: 0.12,
 		releaseS: 0.6,
 		glideS: 0.02,
-		unison: 3,
-		cutoffHz: 850,
+		unison: 5,
+		cutoffHz: 1000,
 		envAmount: 1,
 		vibrato: 0.08,
 		pan: -0.25,
 		reverb: 0.5,
+		lowCutHz: 55,
 	},
 	violas: {
 		voice: "strings",
@@ -385,24 +386,26 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		attackS: 0.12,
 		releaseS: 0.6,
 		glideS: 0.02,
-		unison: 3,
-		cutoffHz: 1000,
+		unison: 5,
+		cutoffHz: 1200,
 		envAmount: 1,
 		vibrato: 0.08,
 		pan: 0.15,
 		reverb: 0.5,
+		lowCutHz: 110,
 	},
 	basses: {
 		voice: "strings",
 		level: 0.34,
 		attackS: 0.4,
 		releaseS: 1,
-		unison: 3,
-		cutoffHz: 500,
+		unison: 5,
+		cutoffHz: 620,
 		envAmount: 0.8,
 		vibrato: 0.04,
 		pan: -0.1,
-		reverb: 0.45,
+		reverb: 0.3,
+		keyTrack: 0.4,
 	},
 	// Horns V–VI and the contrabassoon: a soft organ-like bed.
 	winds: {
@@ -415,9 +418,10 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		spread: 0.6,
 		pan: 0.05,
 		reverb: 0.5,
+		lowCutHz: 45,
 	},
 	// The timpani: a low sine that drops into its pitch.
-	timpani: { voice: "tone", level: 0.28, pan: 0, reverb: 0.4 },
+	timpani: { voice: "tone", level: 0.55, pan: 0, reverb: 0.4, decayS: 0.8 },
 };
 
 export const ISLE_OF_THE_DEAD: Song = {

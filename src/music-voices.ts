@@ -73,7 +73,18 @@ const KIND: Record<VoiceKind, number> = {
 const STEREO = new Uint8Array(Object.keys(KIND).length);
 // The sampler is two signals whether its set is or not: a mono recording
 // reads the same frame to both sides.
-for (const k of [PAD, ANALOG, DRONE, KEYS, STRINGS, SOFTSAW, SAMPLER])
+for (const k of [
+	PAD,
+	PLUCK,
+	FM,
+	ANALOG,
+	DRONE,
+	KEYS,
+	STRINGS,
+	SOFTSAW,
+	SAMPLER,
+	MOOG,
+])
 	STEREO[k] = 1;
 /** The voices that can play legato, and carry their own weight to do it. */
 const LEGATO = new Uint8Array(Object.keys(KIND).length);
@@ -124,6 +135,9 @@ export interface ResolvedPart {
 	readonly sweepOct: number;
 	readonly phaser: number;
 	readonly phaserInc: number;
+	readonly sub: number;
+	readonly open: number;
+	readonly lowCutCoef: number;
 	readonly attackS: number;
 	readonly decayS: number;
 	readonly vibratoHz: number;
@@ -150,7 +164,7 @@ export interface ResolvedPart {
  * their own parts need.
  */
 type VoiceDefaults = Required<
-	Omit<PartSpec, "voice" | "level" | "samples" | "fallback">
+	Omit<PartSpec, "voice" | "level" | "samples" | "fallback" | "duck">
 >;
 
 /** What no voice before #548's references had: off, or neutral, unless a
@@ -190,6 +204,9 @@ const BASE: VoiceDefaults = {
 	sweepOct: 0,
 	phaser: 0,
 	phaserS: 9,
+	sub: 0,
+	open: 0,
+	lowCutHz: 0,
 	width: 0.5,
 	pwmHz: 0,
 	pwmDepth: 0,
@@ -412,6 +429,7 @@ const DEFAULTS: Record<VoiceKind, VoiceDefaults> = {
 		unison: 3,
 		detune: 0.07,
 		drift: 0.3,
+		spread: 0.6,
 		envAmount: 2,
 		envDecayS: 0.6,
 		resonance: 0.35,
@@ -459,6 +477,9 @@ export function resolvePart(spec: PartSpec, sampleRate: number): ResolvedPart {
 			d.sweepS > 0 && d.sweepOct !== 0 ? 1 / (d.sweepS * sampleRate) : 0,
 		sweepOct: d.sweepS > 0 ? d.sweepOct : 0,
 		phaser: Math.max(0, Math.min(1, d.phaser)),
+		sub: Math.max(0, d.sub),
+		open: d.open,
+		lowCutCoef: 1 - Math.exp((-2 * Math.PI * d.lowCutHz) / sampleRate),
 		phaserInc: d.phaserS > 0 ? 1 / (d.phaserS * sampleRate) : 0,
 		attackS: d.attackS,
 		decayS: d.decayS,
@@ -525,8 +546,13 @@ export interface VoiceGain {
 const SILENT = 1e-4;
 /** The lowest pluck the delay lines are sized for, Hz. */
 const PLUCK_FLOOR_HZ = 20;
-/** Pad detune, each saw, in cents either side. */
-const PAD_DETUNE_CENTS = 5;
+/** Pad detune, each saw, in cents: three a side. */
+const PAD_CENTS = [-7, 1.5, 6, -6, -1.5, 7];
+const PAD_GAIN = 0.5;
+const PLUCK_CENTS = 1.5;
+const PLUCK_SHARED = 0.8;
+const PLUCK_OWN = 0.6;
+const SUB_FLOOR_HZ = 40;
 /** The tone voice's pitch glide: a time constant, s. */
 const TONE_GLIDE_S = 0.012;
 /** The most oscillators one note of a unison voice runs. */
@@ -667,6 +693,7 @@ export class VoiceBank {
 	private readonly accent: Uint8Array;
 	/** The strings' and brass's bow weight, and where a legato note takes it. */
 	private readonly vel: Float64Array;
+	private readonly cutLow: Float64Array;
 	private readonly velTo: Float64Array;
 	/** The drone's table set per slot: 0 full, 1 thin. */
 	private readonly thin: Uint8Array;
@@ -686,6 +713,8 @@ export class VoiceBank {
 	private readonly apCoef: Float64Array;
 	/** The pluck's delay line: one per slot, sized once for the floor. */
 	private readonly line: Float32Array[];
+	private readonly line2: Float32Array[];
+	private readonly opInc: Float64Array;
 	private readonly lineW: Int32Array;
 	private readonly lineD: Float64Array;
 	private readonly parts: (ResolvedPart | null)[];
@@ -733,6 +762,7 @@ export class VoiceBank {
 		const ops = () => new Float64Array(cap * MAX_OPS);
 		this.opPh = ops();
 		this.opOff = ops();
+		this.opInc = ops();
 		this.opJit = ops();
 		this.opJitTo = ops();
 		this.opL = new Float32Array(cap * MAX_OPS);
@@ -746,6 +776,7 @@ export class VoiceBank {
 		this.slideAt = f64();
 		this.accent = new Uint8Array(cap);
 		this.vel = f64();
+		this.cutLow = new Float64Array(4 * cap);
 		this.velTo = f64();
 		this.thin = new Uint8Array(cap);
 		const partials = () => new Float64Array(cap * PARTIALS);
@@ -764,6 +795,7 @@ export class VoiceBank {
 		this.apCoef = new Float64Array(cap * 2);
 		const lineLen = Math.ceil(sampleRate / PLUCK_FLOOR_HZ) + 4;
 		this.line = Array.from({ length: cap }, () => new Float32Array(lineLen));
+		this.line2 = Array.from({ length: cap }, () => new Float32Array(lineLen));
 		this.lineW = new Int32Array(cap);
 		this.lineD = f64();
 		this.parts = new Array(cap).fill(null);
@@ -973,6 +1005,7 @@ export class VoiceBank {
 		const weighted = LEGATO[part.kind] === 1;
 		this.amp[i] = weighted ? part.level : vel * part.level;
 		this.vel[i] = vel;
+		this.cutLow.fill(0, 4 * i, 4 * i + 4);
 		this.velTo[i] = vel;
 		if (!taken) this.env[i] = 0;
 		this.ph1[i] = 0;
@@ -987,18 +1020,21 @@ export class VoiceBank {
 		this.idxEnv[i] = 1;
 		this.age[i] = 0;
 		this.slideAt[i] = Number.POSITIVE_INFINITY;
-		const cents = PAD_DETUNE_CENTS / 1200;
 		switch (part.kind) {
-			case PAD: // two saws either side of the pitch, into a lowpass
-				this.inc1[i] = (f * 2 ** cents) / sr;
-				this.inc2[i] = (f * 2 ** -cents) / sr;
+			case PAD: // three saws a side around the pitch, into a lowpass each
+				for (let k = 0; k < PAD_CENTS.length; k++) {
+					this.opInc[i * MAX_OPS + k] = (f * 2 ** (PAD_CENTS[k] / 1200)) / sr;
+					this.opPh[i * MAX_OPS + k] = 0.5 * (this.noise() + 1);
+				}
 				this.g[i] = svfCoef(part.cutoffHz, sr);
 				break;
 			case PLUCK: // a burst of noise into a tuned delay line
 				this.pluck(i, f, part.cutoffHz);
 				break;
 			case FM: // carrier and modulator
-				this.inc1[i] = f / sr;
+				this.inc1[i] = (f * semis(-0.5 * part.detune)) / sr;
+				this.slideInc[i] = (f * semis(0.5 * part.detune)) / sr;
+				this.lp[i] = 0;
 				this.inc2[i] = (f * part.ratio) / sr;
 				break;
 			case NOISE: // a band of it, centred on the pitch
@@ -1012,6 +1048,7 @@ export class VoiceBank {
 			case ANALOG:
 			case DRONE:
 				this.inc1[i] = f / sr;
+				this.fb[i] = subRatio(f);
 				this.unisonOn(i, part);
 				this.thin[i] = f * DRONE_H > 0.4 * sr ? 1 : 0;
 				this.g[i] = svfCoef(part.cutoffHz, sr);
@@ -1021,6 +1058,7 @@ export class VoiceBank {
 				this.glideTo[i] = f / sr;
 				this.fenv[i] = 1;
 				this.accent[i] = vel > 0.8 ? 1 : 0;
+				this.fb[i] = subRatio(f);
 				this.g[i] = svfCoef(part.cutoffHz, sr);
 				break;
 			case KEYS:
@@ -1186,22 +1224,31 @@ export class VoiceBank {
 	 *  `brightHz`, and tune the delay to the pitch. */
 	private pluck(i: number, f: number, brightHz: number) {
 		const line = this.line[i];
+		const right = this.line2[i];
 		const a = 1 - Math.exp((-2 * Math.PI * brightHz) / this.sampleRate);
 		// The loop's averaging filter delays half a frame; the line makes up
 		// the rest, fractionally, so a high note is not sharp.
-		const D = Math.min(line.length - 2, this.sampleRate / f - 0.5);
+		const apart = 2 ** (PLUCK_CENTS / 1200);
+		const D = Math.min(line.length - 2, (this.sampleRate / f) * apart - 0.5);
+		const DR = Math.min(line.length - 2, this.sampleRate / f / apart - 0.5);
 		// Only the period the read head reaches, not the whole line sized for
 		// 20 Hz (sage round 1: a C6 filled 50 times what it read). Writing starts
 		// after it, so the head trails into fresh burst and then into the loop.
 		const n = Math.min(line.length, Math.ceil(D) + 2);
 		let y = 0;
+		let z = 0;
 		for (let k = 0; k < n; k++) {
-			y += a * (this.noise() - y);
+			const both = PLUCK_SHARED * this.noise();
+			y += a * (both + PLUCK_OWN * this.noise() - y);
+			z += a * (both + PLUCK_OWN * this.noise() - z);
 			line[k] = y;
+			right[k] = z;
 		}
 		this.lineW[i] = n % line.length;
 		this.lineD[i] = D;
+		this.bp[i] = DR;
 		this.fb[i] = 0;
+		this.lp[i] = 0;
 	}
 
 	/**
@@ -1266,8 +1313,13 @@ export class VoiceBank {
 				}
 				if (this.countOnly) continue;
 				const k = env * amp * gains.gain(owner, pIx, frame + s);
-				const l = x * k * part.panL;
-				const r = (STEREO[kind] ? this.sideR : x) * k * part.panR;
+				let l = x * k * part.panL;
+				let r = (STEREO[kind] ? this.sideR : x) * k * part.panR;
+				// Stryker disable next-line ConditionalExpression,EqualityOperator: a coefficient of 0 passes the sound unchanged
+				if (part.lowCutCoef > 0) {
+					l = this.highpass(4 * i, l, part.lowCutCoef);
+					r = this.highpass(4 * i + 2, r, part.lowCutCoef);
+				}
 				if (stereo) {
 					out[s] += l;
 					stereo.right[s] += r;
@@ -1283,6 +1335,14 @@ export class VoiceBank {
 			this.env[i] = env;
 			this.stage[i] = stage;
 		}
+	}
+
+	private highpass(at: number, x: number, coef: number): number {
+		const s = this.cutLow;
+		s[at] += coef * (x - s[at]);
+		const y = x - s[at];
+		s[at + 1] += coef * (y - s[at + 1]);
+		return y - s[at + 1];
 	}
 
 	/** One frame of voice `i`'s oscillator, before its envelope. */
@@ -1324,24 +1384,28 @@ export class VoiceBank {
 			case MOOG:
 				return this.moog(i, part, at);
 			case PAD: {
-				const a = saw(this.ph1[i], this.inc1[i]);
-				const b = saw(this.ph2[i], this.inc2[i]);
-				this.ph1[i] = wrap(this.ph1[i] + this.inc1[i]);
-				this.ph2[i] = wrap(this.ph2[i] + this.inc2[i]);
-				// One saw a side, each through its own filter: the width. Folded
-				// down, (f(a) + f(b)) / 2 is f((a + b) / 2), the mono pad exactly.
-				this.sideR = this.svf2(i, b, 1.1);
-				return this.svf(i, a, 1.1, false);
+				let a = 0;
+				let b = 0;
+				for (let k = 0; k < PAD_CENTS.length; k++) {
+					const o = i * MAX_OPS + k;
+					const v = saw(this.opPh[o], this.opInc[o]);
+					this.opPh[o] = wrap(this.opPh[o] + this.opInc[o]);
+					if (k < 3) a += v;
+					else b += v;
+				}
+				this.sideR = this.svf2(i, PAD_GAIN * b, 1.1);
+				return this.svf(i, PAD_GAIN * a, 1.1, false);
 			}
 			case PLUCK: {
 				const line = this.line[i];
 				const L = line.length;
 				const w = this.lineW[i];
-				let r = w - this.lineD[i];
-				if (r < 0) r += L;
-				const r0 = Math.floor(r);
-				const frac = r - r0;
-				const y = line[r0] + (line[(r0 + 1) % L] - line[r0]) * frac;
+				const y = tap(line, w, this.lineD[i]);
+				const right = this.line2[i];
+				const z = tap(right, w, this.bp[i]);
+				right[w] = 0.5 * (z + this.lp[i]) * 0.998;
+				this.lp[i] = z;
+				this.sideR = z;
 				// The averaging filter: the string's loss, which rings the
 				// highs away first.
 				line[w] = 0.5 * (y + this.fb[i]) * 0.998;
@@ -1360,10 +1424,16 @@ export class VoiceBank {
 					idx = part.index * this.idxEnv[i];
 					this.idxEnv[i] *= part.indexDecayCoef;
 				}
-				const c = Math.sin(2 * Math.PI * this.ph1[i] + idx * m);
+				const c = 0.6 * Math.sin(2 * Math.PI * this.ph1[i] + idx * m);
 				this.ph1[i] = wrap(this.ph1[i] + this.inc1[i]);
 				this.ph2[i] = wrap(this.ph2[i] + this.inc2[i]);
-				return c * 0.6;
+				this.sideR = c;
+				// Stryker disable next-line ConditionalExpression,EqualityOperator: without a detune both sides are the same sine
+				if (part.detune > 0) {
+					this.sideR = 0.6 * Math.sin(2 * Math.PI * this.lp[i] + idx * m);
+					this.lp[i] = wrap(this.lp[i] + this.slideInc[i]);
+				}
+				return c;
 			}
 			case NOISE:
 				if (part.sweepInc > 0 && this.age[i]++ % CUT_EVERY === 0)
@@ -1398,6 +1468,16 @@ export class VoiceBank {
 				DRIFT_GLIDE * (this.opJitTo[base + k] - this.opJit[base + k]);
 	}
 
+	private tune(i: number, n: number, bend: number) {
+		const base = i * MAX_OPS;
+		// Stryker disable next-line EqualityOperator: the slot past the last is not read
+		for (let k = 0; k < n; k++) {
+			const o = base + k;
+			this.opInc[o] =
+				this.inc1[i] * semis(this.opOff[o] + this.opJit[o] + bend);
+		}
+	}
+
 	/** Analog unison: `unison` saws, each detuned and drifting and placed in
 	 *  the field, through a lowpass a side whose cutoff rides an envelope. */
 	private analog(i: number, part: ResolvedPart, at: number) {
@@ -1415,12 +1495,12 @@ export class VoiceBank {
 			bend = 1 + 0.5 * part.index * Math.sin(2 * Math.PI * this.ph2[i]);
 			this.ph2[i] = wrap(this.ph2[i] + this.inc1[i] * part.ratio);
 		}
+		if (this.age[i] % CUT_EVERY === 1) this.tune(i, n, vib);
 		let l = 0;
 		let r = 0;
 		for (let k = 0; k < n; k++) {
 			const o = base + k;
-			const inc =
-				this.inc1[i] * semis(this.opOff[o] + this.opJit[o] + vib) * bend;
+			const inc = this.opInc[o] * bend;
 			const v = saw(this.opPh[o], inc);
 			this.opPh[o] = wrap(this.opPh[o] + inc);
 			l += v * this.opL[o];
@@ -1434,11 +1514,24 @@ export class VoiceBank {
 		else this.fenv[i] *= part.envDecayCoef;
 		if (this.age[i] % CUT_EVERY === 1)
 			this.g[i] = svfCoef(
-				part.cutoffHz * 2 ** (part.envAmount * this.fenv[i]) * sweep(part, at),
+				part.cutoffHz *
+					2 ** (part.envAmount * this.fenv[i] + part.open * this.vel[i]) *
+					sweep(part, at),
 				sr,
 			);
-		const outR = this.svf2(i, r, part.damp);
-		const outL = this.svf(i, l, part.damp, false);
+		let outR = this.svf2(i, r, part.damp);
+		let outL = this.svf(i, l, part.damp, false);
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a sub of 0 adds nothing
+		if (part.sub > 0) {
+			const low = part.sub * Math.sin(2 * Math.PI * this.ph1[i]);
+			this.ph1[i] = wrap(this.ph1[i] + this.inc1[i] * this.fb[i]);
+			outL += low;
+			outR += low;
+		}
+		if (part.drive > 0) {
+			outL = saturate(part.driveK * outL) * part.driveNorm;
+			outR = saturate(part.driveK * outR) * part.driveNorm;
+		}
 		if (part.phaser === 0) {
 			this.sideR = outR;
 			return outL;
@@ -1651,11 +1744,13 @@ export class VoiceBank {
 		this.wander(i, part);
 		const d = this.drone;
 		const set = this.thin[i];
+		// Stryker disable next-line UpdateOperator: counting down meets the same multiples
+		if (this.age[i]++ % CUT_EVERY === 0) this.tune(i, n, 0);
 		let l = 0;
 		let r = 0;
 		for (let k = 0; k < n; k++) {
 			const o = base + k;
-			const inc = this.inc1[i] * semis(this.opOff[o] + this.opJit[o]);
+			const inc = this.opInc[o];
 			const v = d.read(set, this.opPh[o]);
 			this.opPh[o] = wrap(this.opPh[o] + inc);
 			l += v * this.opL[o];
@@ -1671,18 +1766,22 @@ export class VoiceBank {
 		const base = i * MAX_OPS;
 		const t = this.age[i]++ / sr;
 		this.wander(i, part);
-		let x = 0;
+		if (this.age[i] % CUT_EVERY === 1) this.tune(i, n, 0);
+		let l = 0;
+		let r = 0;
 		for (let k = 0; k < n; k++) {
 			const o = base + k;
-			const inc = this.inc1[i] * semis(this.opOff[o] + this.opJit[o]);
-			x += saw(this.opPh[o], inc);
-			this.opPh[o] = wrap(this.opPh[o] + inc);
+			const v = saw(this.opPh[o], this.opInc[o]);
+			this.opPh[o] = wrap(this.opPh[o] + this.opInc[o]);
+			l += v * this.opL[o];
+			r += v * this.opR[o];
 		}
-		x /= Math.sqrt(n);
 		if (part.index > 0) {
 			const inc = this.inc1[i] / 2;
 			const p = this.ph2[i];
-			x += part.index * (saw(p, inc) - saw(wrap(p + 0.5), inc));
+			const low = part.index * (saw(p, inc) - saw(wrap(p + 0.5), inc));
+			l += low;
+			r += low;
 			this.ph2[i] = wrap(p + inc);
 		}
 		if (t < part.attackS) this.fenv[i] = t / part.attackS;
@@ -1690,21 +1789,28 @@ export class VoiceBank {
 		else this.fenv[i] *= part.envDecayCoef;
 		if (this.age[i] % CUT_EVERY === 1)
 			this.g[i] = ladderCoef(
-				part.cutoffHz * 2 ** (part.envAmount * this.fenv[i]) * sweep(part, at),
+				part.cutoffHz *
+					2 ** (part.envAmount * this.fenv[i] + part.open * this.vel[i]) *
+					sweep(part, at),
 				sr,
 			);
+		const out = this.ladder(i, 0, l, part);
+		// Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: a centred moog filters the same signal twice
+		this.sideR = n > 1 && part.spread > 0 ? this.ladder(i, 4, r, part) : out;
+		return out;
+	}
+
+	private ladder(i: number, side: number, x: number, part: ResolvedPart) {
+		const s = this.apState;
+		const o = i * PHASER_SLOT + side;
 		const k = part.ladderK;
 		const g = this.g[i];
-		const u = Math.tanh((1 + 3 * part.drive) * 0.5 * x - k * this.bp2[i]);
-		const a = this.lp[i] + g * (u - Math.tanh(this.lp[i]));
-		const b = this.bp[i] + g * (Math.tanh(a) - Math.tanh(this.bp[i]));
-		const c = this.lp2[i] + g * (Math.tanh(b) - Math.tanh(this.lp2[i]));
-		const d = this.bp2[i] + g * (Math.tanh(c) - Math.tanh(this.bp2[i]));
-		this.lp[i] = a;
-		this.bp[i] = b;
-		this.lp2[i] = c;
-		this.bp2[i] = d;
-		return d * (1 + 0.5 * k) * 1.6;
+		let y = saturate((1 + 3 * part.drive) * 0.5 * x - k * s[o + 3]);
+		for (let p = o; p < o + 4; p++) {
+			s[p] += g * (y - saturate(s[p]));
+			y = saturate(s[p]);
+		}
+		return s[o + 3] * (1 + 0.5 * k) * 1.6;
 	}
 
 	/** The acid: a saw into two resonant stages; an envelope that snaps the
@@ -1727,7 +1833,14 @@ export class VoiceBank {
 		x = this.svf2(i, x, part.damp);
 		if (part.drive > 0)
 			x = softclip(x * (1 + 6 * part.drive)) / (1 + part.drive);
-		return x * (1 + 0.3 * this.accent[i]) * 0.7;
+		x *= (1 + 0.3 * this.accent[i]) * 0.7;
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a sub of 0 adds nothing
+		if (part.sub > 0) {
+			x += part.sub * Math.sin(2 * Math.PI * this.ph2[i]);
+			// Stryker disable next-line ArithmeticOperator: it starts at a cosine's peak, the same either way round
+			this.ph2[i] = wrap(this.ph2[i] + this.inc1[i] * this.fb[i]);
+		}
+		return x;
 	}
 
 	/** The keys: each partial one step of its damped-sine recurrence. */
@@ -1995,6 +2108,26 @@ function saw(ph: number, inc: number): number {
 		v -= t * t + t + t + 1;
 	}
 	return v;
+}
+
+// Stryker disable next-line EqualityOperator: no note's octave is exactly 40 Hz
+const subRatio = (hz: number) => (hz / 2 < SUB_FLOOR_HZ ? 1 : 0.5);
+
+function saturate(x: number): number {
+	// Stryker disable next-line EqualityOperator: the curve meets its limit at 3
+	if (x >= 3) return 1;
+	// Stryker disable next-line EqualityOperator: the curve meets its limit at 3
+	if (x <= -3) return -1;
+	return (x * (27 + x * x)) / (27 + 9 * x * x);
+}
+
+function tap(line: Float32Array, w: number, delay: number): number {
+	let r = w - delay;
+	// Stryker disable next-line EqualityOperator: a fractional delay never lands on 0 exactly
+	if (r < 0) r += line.length;
+	const j = Math.floor(r);
+	const next = j + 1 === line.length ? 0 : j + 1;
+	return line[j] + (line[next] - line[j]) * (r - j);
 }
 
 /** A pitch offset in semitones as a frequency multiple. */
