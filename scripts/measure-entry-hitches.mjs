@@ -220,6 +220,9 @@ await page.waitForFunction(() => window.__seelite?.frames > 0, undefined, {
 });
 await page.evaluate(() => window.__hitchMark("first-frame"));
 if (cpu === "newgame") await startCpu();
+console.log(
+	"default-layout probe (#381 D11): Enter starts the game in the shipped layout",
+);
 await page.keyboard.press("Enter");
 await page.evaluate(() => window.__hitchMark("new-game"));
 await page.waitForTimeout(cpu === "newgame" ? 12_000 : 20_000);
