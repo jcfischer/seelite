@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { topicBook } from "../src/conversation";
 import { VICINITY_KM } from "../src/docking";
 import {
+	callingLine,
 	HULL_TRADES,
 	PILOT_VOICES,
 	REQUEST_DOCKING,
@@ -116,4 +117,8 @@ test("Request docking is a sound row, first at a station", () => {
 		effect: { kind: "request-docking" },
 	});
 	expect(TOO_FAR_TO_DOCK).toContain(VICINITY_KM.toLocaleString("en-US"));
+});
+
+test("a waiting call is one line with the caller's name", () => {
+	expect(callingLine({ name: "ARAN" })).toBe("ARAN is calling");
 });
