@@ -1,6 +1,8 @@
 import type { Speaker, SpeakerKind, TopicRow } from "./conversation";
 import { VICINITY_KM } from "./docking";
 import type { HullId } from "./hull";
+import type { AidAnswer } from "./incident-aid";
+import { INCIDENT_REPAIR_S } from "./incident-time";
 
 /** What one kind of speaker says before and after its topics. `{name}` and `{does}` come from the speaker. */
 export interface PilotVoice {
@@ -23,6 +25,22 @@ export const PILOT_VOICES = {
 	freighter: {
 		kind: "freighter",
 		opening: "{name}, {does}. I'm on a schedule, so be quick.",
+		goodbye: "Right. {name} out.",
+		attacked: "You shot at me. I'm not talking to you.",
+		fight: "Not now. I have to get clear first.",
+		transit: "Not now. I'm in the station's lane.",
+	},
+	disabled: {
+		kind: "freighter",
+		opening: "{name}, {does}. Our drive has failed. Can you come alongside?",
+		goodbye: "We'll be here. {name} out.",
+		attacked: "You shot at me. I'm not talking to you.",
+		fight: "Not now. I have to get clear first.",
+		transit: "Not now. I'm in the station's lane.",
+	},
+	repairing: {
+		kind: "freighter",
+		opening: "{name}, {does}. The repair is going well. Thank you again.",
 		goodbye: "Right. {name} out.",
 		attacked: "You shot at me. I'm not talking to you.",
 		fight: "Not now. I have to get clear first.",
@@ -108,6 +126,25 @@ export const REQUEST_DOCKING: TopicRow = {
 	say: "Request docking",
 	answer: [],
 	effect: { kind: "request-docking" },
+};
+
+/** The offer to a disabled freighter, made only inside scoop range. */
+export const OFFER_AID: TopicRow = {
+	id: "offer-aid",
+	speaker: "freighter",
+	rank: 1,
+	say: "Offer help with the repair",
+	answer: [],
+	when: ({ own }) => own.disabled !== undefined,
+	effect: { kind: "offer-aid" },
+};
+
+/** What the freighter says to the offer. */
+export const AID_ANSWERS: Readonly<Record<AidAnswer, string>> = {
+	accepted: `Thank you. With your help we'll be under way in ${INCIDENT_REPAIR_S / 60} minutes.`,
+	"under-way": "We have what we need. Thank you.",
+	"out-of-reach": "You're too far out. Come alongside and match our speed.",
+	nobody: "We don't need help. Thank you.",
 };
 
 /** The answer to `Request docking` where no clearance is given, because `c` says nothing there. */

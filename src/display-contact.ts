@@ -135,10 +135,13 @@ export function targetDesignation(
 	scan: DesignationScan = {},
 ): string {
 	if (!body) return "";
-	if (body.kind === "wreck")
-		return isDisplayContact(body) && body.shipType
-			? `WRECK · ${body.shipType.toUpperCase()}`
-			: "WRECK";
+	if (body.kind === "wreck") {
+		if (!isDisplayContact(body) || !body.shipType) return "WRECK";
+		const type = body.shipType.toUpperCase();
+		return (body.condition ?? "destroyed") === "destroyed"
+			? `WRECK · ${type}`
+			: type;
+	}
 	if (body.kind === "station")
 		return body.stationType
 			? `STATION · ${body.stationType.toUpperCase()}`

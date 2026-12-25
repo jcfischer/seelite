@@ -90,6 +90,7 @@ export interface SpeakerFacts {
 /** The closed list of what a choice can do (T11). A row ends the call with `ends`. */
 export type ConversationEffect =
 	| { readonly kind: "request-docking" }
+	| { readonly kind: "offer-aid" }
 	| { readonly kind: "hear-report" }
 	| { readonly kind: "answer-offer"; readonly accept: boolean }
 	| {

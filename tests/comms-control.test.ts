@@ -72,6 +72,10 @@ const host: CommsHost = {
 		asked.push(id);
 		return "Clearance granted. Proceed to your berth.";
 	},
+	offerAid: (id) => {
+		asked.push(`aid ${id}`);
+		return "Thank you.";
+	},
 	shipSays: (text) => said.push(text),
 	tone: () => {
 		tones += 1;

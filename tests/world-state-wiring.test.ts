@@ -573,8 +573,10 @@ describe("the Game's world writes", () => {
 			if (field === null) return true;
 			const at = m.index ?? -1;
 			const [start] = methodSpan(MAIN.lastIndexOf("\n\t/**", at));
-			const bound = MAIN.indexOf(`const ${field[1]} = chargeOffence(`, start);
-			return !(bound > start && bound < at);
+			return !["chargeOffence", "offerIncidentAid"].some((writer) => {
+				const bound = MAIN.indexOf(`const ${field[1]} = ${writer}(`, start);
+				return bound > start && bound < at;
+			});
 		});
 		expect(stray.map((m) => m[0])).toEqual([]);
 	});

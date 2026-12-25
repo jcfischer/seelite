@@ -3,6 +3,7 @@
 import type { DisplayContact } from "./display-contact";
 import { HULL_SPECS } from "./hull";
 import type { CarrierKey } from "./carrier-key";
+import type { HullDamage } from "./missing-shipment-wreck";
 import { derelictSlots } from "./derelict-slots"; // glossary-ignore: slot
 import { derelictPose, deathWreckPose } from "./derelict";
 import { systemIndexOfKey } from "./carrier-key";
@@ -75,16 +76,30 @@ export function derelictReadings(
 
 export type DerelictReading = ReturnType<typeof derelictReadings>[number];
 
+const DERELICT = { word: "Derelict", condition: "destroyed" } as const;
+const HULL_STATES = {
+	attack: DERELICT,
+	collision: DERELICT,
+	none: { word: "Disabled", condition: "disabled" },
+	"under-way": { word: "Repaired", condition: "operational" },
+} as const satisfies Record<HullDamage, object>;
+
+/** What the scanner calls a hull in this state. */
+export const hullWord = (damage?: HullDamage): string =>
+	HULL_STATES[damage ?? "attack"].word;
+
 /** Identification alone makes a live wreck a presentation contact. */
 export function wreckContact(
-	reading: Pick<DerelictReading, "key" | "pose" | "identified">,
+	reading: Pick<DerelictReading, "key" | "pose" | "identified"> & {
+		damage?: HullDamage;
+	},
 ): DisplayContact | null {
 	if (!reading.identified) return null;
-	const { key, pose } = reading;
+	const { key, pose, damage } = reading;
 	const env = HULL_SPECS[pose.hull].env;
 	return {
 		id: key,
-		name: `${isDeathWreckKey(key) ? "Own wreck" : "Derelict"} ${pose.hull}`,
+		name: `${isDeathWreckKey(key) ? "Own wreck" : hullWord(damage)} ${pose.hull}`,
 		kind: "wreck",
 		color: 0xbfa77c,
 		pos: { ...pose.pos },
@@ -92,7 +107,7 @@ export function wreckContact(
 		radiusKm: Math.hypot(env.beamKm, env.heightKm, env.lengthKm) / 2,
 		standing: null,
 		scannerClass: "unknown",
-		condition: "destroyed",
+		condition: HULL_STATES[damage ?? "attack"].condition,
 		shipType: pose.hull,
 	};
 }

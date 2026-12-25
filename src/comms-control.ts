@@ -29,7 +29,12 @@ import {
 	topicBook,
 	type World,
 } from "./conversation";
-import { callingLine, RADIO_WORDS, REQUEST_DOCKING } from "./pilot-lines";
+import {
+	callingLine,
+	OFFER_AID,
+	RADIO_WORDS,
+	REQUEST_DOCKING,
+} from "./pilot-lines";
 
 /**
  * What the radio reads off the game, and the few things it asks the game to do.
@@ -48,6 +53,7 @@ export interface CommsHost {
 	target(): HailTarget | null;
 	facts(party: Party): SpeakerFacts;
 	requestDocking(stationId: string): string;
+	offerAid(shipId: string): string;
 	shipSays(text: string): void;
 	tone(): void;
 }
@@ -119,7 +125,7 @@ export class CommsControl {
 
 	constructor(
 		private readonly host: CommsHost,
-		topics: readonly TopicRow[] = [REQUEST_DOCKING],
+		topics: readonly TopicRow[] = [REQUEST_DOCKING, OFFER_AID],
 	) {
 		this.comms = createComms(topicBook(topics), 0);
 	}
@@ -319,9 +325,12 @@ export class CommsControl {
 	private absorb({ comms, ended, effect }: Turn): void {
 		this.comms = comms;
 		if (ended) this.close(ended);
-		if (effect?.do.kind !== "request-docking") return;
+		if (!effect) return;
 		const { id } = effect.party;
-		this.comms = tell(this.comms, id, this.host.requestDocking(id));
+		if (effect.do.kind === "request-docking")
+			this.comms = tell(this.comms, id, this.host.requestDocking(id));
+		if (effect.do.kind === "offer-aid")
+			this.comms = tell(this.comms, id, this.host.offerAid(id));
 	}
 
 	private close({ party, lines }: Ended): void {
