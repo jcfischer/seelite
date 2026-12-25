@@ -200,6 +200,15 @@ const stowedDrill = () => ({
 	fine: null as ReturnType<typeof fineReadout> | null,
 });
 
+const emptyLog = () => ({
+	cutRockId: null as string | null,
+	released: 0,
+	waste: 0,
+	taken: 0,
+	lost: 0,
+	refused: 0,
+});
+
 function surfaceVelocityAt(ref: RockRef, local: Vec3, t: number): Vec3 {
 	const h = 0.05;
 	return add(
@@ -237,14 +246,7 @@ function blockText(block: DrillBlock, c: DrillContact): string {
 /** The Mining Laser's cut and the Longwall drill, with the fragments, sparks, heat marks and notice they share. Each step takes the frame's facts and returns what the ship gains. Apply the pose from `holdPose` before calling `stepDrill`, which reads the ship as it then stands. */
 export class MiningRig {
 	readonly drill = stowedDrill();
-	readonly log = {
-		cutRockId: null as string | null,
-		released: 0,
-		waste: 0,
-		taken: 0,
-		lost: 0,
-		refused: 0,
-	};
+	readonly log = emptyLog();
 	beam: MiningBeam | null = null;
 	sparks: Spark[] = [];
 	heatSpots = new Map<string, { offset: Vec3; at: number }>();
@@ -261,6 +263,14 @@ export class MiningRig {
 	private fineCache: { t: number; value: FineFrame | null } | null = null;
 
 	constructor(private readonly shapes: () => RockHeightfields) {}
+
+	reset(): void {
+		const { drill, log } = this;
+		Object.assign(this, new MiningRig(this.shapes), {
+			drill: Object.assign(drill, stowedDrill()),
+			log: Object.assign(log, emptyLog()),
+		});
+	}
 
 	stepLaser(dt: number, f: LaserFacts): LaserEffects {
 		this.notice.left = Math.max(0, this.notice.left - dt);

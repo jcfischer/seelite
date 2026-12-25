@@ -419,6 +419,7 @@ function teardownSubject(ejectHold: EjectHold, ejectDown: boolean) {
 			dockingComputer: new DockingComputer(),
 			computerFollower: new AttitudeFollower(),
 			flickMeter: { reset() {} },
+			miningRig: { reset() {} },
 			missileCombat: new MissileCombat(),
 			selectableCache: null,
 			targetId: null as string | null,

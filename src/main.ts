@@ -14354,6 +14354,7 @@ class Game {
 	 */
 	private clearFlightSession() {
 		this.missileCombat.reset();
+		this.miningRig.reset();
 		this.leg = newFlightLeg();
 		this.abortSystemSweep();
 		for (const drawn of this.derelictMeshes.values())
