@@ -2,7 +2,7 @@
  * Interlocking sequences, the Berlin school's way with a step sequencer: the
  * notes, the accents and the gate lengths of one line each run on a cycle of
  * their own, so an accent lands on another note every time round, and three
- * lines of different lengths do not meet again within a movement.
+ * lines of different lengths take many bars to line up again.
  *
  * An accent is loud and, through `PartSpec.open`, bright. A line's steps are
  * counted from the first bar of the piece, each `step` beats long, so lines on

@@ -157,9 +157,9 @@ export function schoolTune(
 	const base = mix(systemSeed >>> 0, SCHOOL_TUNE);
 	const rand = seededRand(variant === 0 ? base : mix(base, variant));
 	const look = lookOf(systemSeed, variant);
-	const skip = (stream: () => number) => void stream();
-	skip(look);
-	skip(look);
+	const removedDraw = (stream: () => number) => void stream();
+	removedDraw(look);
+	removedDraw(look);
 	const driveChords = pickOf(look, DRIVE_PROGRESSIONS);
 	const hats = pickOf(look, HAT_ACCENTS);
 	const first = {
@@ -169,11 +169,11 @@ export function schoolTune(
 		mantra: pickOf(rand, MANTRAS),
 		mirage: pickOf(rand, MIRAGES),
 	};
-	skip(rand);
+	removedDraw(rand);
 	const breath = pickOf(rand, BREATHS);
-	skip(rand);
+	removedDraw(rand);
 	const mantraBass = pickOf(rand, MANTRA_BASSES);
-	skip(rand);
+	removedDraw(rand);
 	return {
 		form: form ?? schoolForm(systemSeed, variant),
 		driveChords,

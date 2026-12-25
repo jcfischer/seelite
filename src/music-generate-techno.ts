@@ -737,25 +737,22 @@ export function technoSection(
 			: tune.bassLine;
 	const eighths = level === "wary";
 	const full = level === "combat";
+	const rootAt = (bar: number, base: number) => {
+		const p = Math.floor(bar / PHRASE);
+		const shift = tune.progression[p % tune.progression.length];
+		return base + shift;
+	};
 	const scene: TechnoScene | null = opts.lines
 		? {
 				style: tune.style,
 				bars,
 				phraseBars: PHRASE,
 				heat: phraseHeat(plan, opts.lines),
-				root: (bar) => {
-					const p = Math.floor(bar / PHRASE);
-					return chordRoot + tune.progression[p % tune.progression.length];
-				},
+				root: (bar) => rootAt(bar, chordRoot),
 				voicing: tune.voicing,
 				own: { acid: tune.acid.map((a) => a.note), blip: tune.blip },
 			}
 		: null;
-	const rootAt = (bar: number, base: number) => {
-		const p = Math.floor(bar / PHRASE);
-		const shift = tune.progression[p % tune.progression.length];
-		return base + shift;
-	};
 	const flightPads = (bar: number, heat: number) => {
 		const loud = TECHNO_PADS[tune.style];
 		const vel = (0.3 + 0.55 * heat) * loud;
