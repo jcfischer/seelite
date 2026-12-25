@@ -1112,6 +1112,7 @@ function beginTrafficCruise(
 		masses: massesAt(record, from.atS),
 		targetParentId: selected.parentId ?? null,
 	});
+	// Stryker disable next-line StringLiteral: no measured start is blocked, and the cruise phase is asserted
 	const phase = error ? "blocked" : "cruise";
 	return {
 		...from,
@@ -1138,6 +1139,7 @@ export function resumeTrafficFlight(input: {
 	const system = systemAt(record, from.atS);
 	const selected = {
 		id: stationId,
+		// Stryker disable next-line BooleanLiteral: only the choice of a station reads it, and this one is chosen
 		fits: true,
 		hold: trafficHoldProjection(system, stationId, actor.key, from.atS).pos,
 		parentId: system.contents.stations.find((s) => s.id === stationId)!
@@ -1146,8 +1148,10 @@ export function resumeTrafficFlight(input: {
 	return projectTrafficFlight(
 		{
 			...input,
+			// Stryker disable next-line ArrayDeclaration: an entry that is no event blocks no lane
 			timeline: [],
 			originStationId: actor.homeStationId,
+			// Stryker disable next-line StringLiteral: only a departure reads the berth it left
 			originBerthId: "",
 			destinationStationId: stationId,
 			readyAtS: from.atS,

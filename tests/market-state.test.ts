@@ -343,7 +343,7 @@ describe("§5.1 the market is independent of draw order elsewhere", () => {
 		// which is the operation this table was designed for.
 		const tags: number[] = Object.values(DOMAIN);
 		expect(tags.length).toBe(new Set(tags).size);
-		expect(DOMAIN.SHIPMENT_CAUSE as number).toBe(Math.max(...tags));
+		expect(DOMAIN.SHIPMENT_PLACE as number).toBe(Math.max(...tags));
 	});
 
 	test("the market seed is a function of the system seed alone", () => {

@@ -39,12 +39,25 @@ Of 7,680 repaired freighters (the first and a later case of every system, help a
 
 - A cruise to the beacon has no detour, as a cruise to any contact that is not a station. A planet in the way ends it, and the pilot flies around.
 - After its spool the repaired ship is at cruise speed at once, as all traffic is, so it is out of sight in the next frame. There is no visible turn or slow start.
-- The beacon has no sound. The hail that already plays when a passing ship relays a report is unchanged.
+- The beacon has no sound, by the principal's decision. #1451 adds it. The hail that already plays when a passing ship relays a report is unchanged.
 - A saved arrival is checked by flying the route again, so a later change to the cruise law or to `JUMP_CHARGE_S` would refuse a save with a helped freighter under way. The flown voyage in every binding already has that property.
 - Distress calls during an attack are #1451. Handing the ship to local flight is #1447.
+
+## Approval
+
+The principal approved the look of the beacon and of the repaired ship on 2026-12-25. These new words are **pending** the principal's approval:
+
+| Text | Where |
+| --- | --- |
+| Distress beacon | Navigation list, label on the glass, target display |
+| BEACON | Kind on the Navigation list and the target display |
+| Its distress beacon is on the Navigation list. | Journal, after the lead's text, in the system of the loss |
+| 193.4–193.6 million km from ISMACERA | Journal and sweep region (figures and star vary) |
+| Far from any station | Panel beside a wreck or disabled ship, for its place |
+| Freighters are now lost far out on their routes, and once you hear of a loss its distress beacon is on the Navigation list, so you can select it and fly there. | Public changelog |
 
 ## Verification
 
 - `tests/loss-en-route.test.ts` drives the production interfaces: the place and its clearance, one draw per voyage, the beacon before and after hearing, finding and the tow, the spool, the flight, the arrival and the shortage.
 - `tests/loss-on-approach-saves.test.ts` loads saves written by the real code of `b2cabbd8` and `03b230ad`: a scheduled and a finished pirate loss, and two disabled freighters before and after help. They load and save unchanged, keep their place and can be finished.
-- `npm run probe:one -- distress-beacon` on ANGLE Metal, Apple M5 Pro (seed 47, system 4). The probe moves the clock and records the report itself. It then selects the beacon by its row, cruises, and closes until the ship is identified, for a wreck and for a disabled freighter. The cruises took 60 s, and the last 50 km 196 s.
+- `npm run probe:one -- distress-beacon` on ANGLE Metal, Apple M5 Pro (seed 47, system 4). The probe moves the clock and records the report itself. It then selects the beacon by its row, cruises, and closes until the ship is identified, for a wreck and for a disabled freighter. The cruises took 60 s, and the last 50 km 196 s. 17 of 17 checks passed.

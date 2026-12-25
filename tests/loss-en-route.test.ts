@@ -3,7 +3,7 @@ import { targetDesignation } from "../src/display-contact";
 import { flyFreighter } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import { deliveryDueS, INCIDENT_REPAIR_S } from "../src/incident-time";
-import { resumedFlight } from "../src/incident-resume";
+import { carrierActor, resumedFlight } from "../src/incident-resume";
 import { stoppedFreighter } from "../src/incident-radio";
 import { JUMP_CHARGE_S } from "../src/hyperspace";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
@@ -27,9 +27,10 @@ import {
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
 import { makeSystem } from "../src/sim";
+import { resumeTrafficFlight } from "../src/station-route";
 import { generateContents } from "../src/system";
 import { NEAR_FAR_KM } from "../src/units";
-import { length, sub, type Vec3 } from "../src/vec3";
+import { add, length, normalizeOr, scale, sub, type Vec3 } from "../src/vec3";
 import {
 	advanceTo,
 	parseWorld,
@@ -310,9 +311,46 @@ describe("a repaired freighter", () => {
 		expect(from.pos.y).toBeCloseTo(later.y, 3);
 		const world = failure.aided();
 		rowOf(world).loss = loss;
+		for (const at of [repaired, restart]) {
+			const { pose } = hullAt(world, at)!;
+			expect(pose.pos.x - planetAt(at).pos.x).toBeCloseTo(19_000, 3);
+		}
 		const lying = hullAt(world, restart);
 		expect(lying!.pose.bodyId).toBe(id);
 		expect(lying!.region).toBeUndefined();
+	});
+
+	test("flies around the planet that hides its station, and docks", () => {
+		const { record } = failure;
+		const place = makeSystem(record, restart);
+		const planet = place.byId.get("planet-1")!;
+		const station = place.byId.get("station-trade")!;
+		const beyond = normalizeOr(sub(planet.pos, station.pos), planet.pos);
+		const cruiseCache = new Map();
+		const flight = (gameTime: number) =>
+			resumeTrafficFlight({
+				record,
+				actor: carrierActor(47, binding),
+				stationId: station.id,
+				from: {
+					pos: add(planet.pos, scale(beyond, 500_000)),
+					nose: scale(beyond, -1),
+					up: { x: 0, y: 1, z: 0 },
+					chargeAu: 12,
+					atS: restart,
+				},
+				gameTime,
+				cruiseCache,
+			});
+		expect(flight(restart).phase).toBe("cruise");
+		for (let at = restart; at < restart + 60; at += 0.1) {
+			const { pos } = makeSystem(record, at).byId.get(planet.id)!;
+			expect(apart(flight(at).pos, pos)).toBeGreaterThan(planet.radiusKm);
+		}
+		expect(flight(restart + 3_600)).toMatchObject({
+			phase: "docked-away",
+			destinationStationId: station.id,
+		});
 	});
 
 	test("stays a target while it flies", () => {

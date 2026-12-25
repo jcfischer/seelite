@@ -241,6 +241,7 @@ export function testsFor(
 			"tests/rescue-berth.test.ts",
 			"tests/incident-causes.test.ts",
 			"tests/missing-shipment-cadence.test.ts",
+			"tests/loss-en-route.test.ts",
 			"tests/loss-on-approach-saves.test.ts",
 		],
 		"src/missing-shipment.ts": [

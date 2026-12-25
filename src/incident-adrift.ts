@@ -87,6 +87,7 @@ function plotStop(
 		b.lossAtS,
 	);
 	const aidAtS = row.timeline!.aidAtS;
+	// Stryker disable next-line ConditionalExpression: a flight plotted without help has no start and is never read
 	const flown =
 		aidAtS === undefined ? null : resumedFlight(seed, row, resumesAtS(aidAtS));
 	return (at) => {
@@ -111,7 +112,7 @@ function plotStop(
 let stopped: { id: string; poseAt: (at: number) => DerelictPose } | null = null;
 
 function stopOf(seed: number, system: System, row: MissingShipmentRow) {
-	const id = `${seed}:${memoryIncidentId(row)}:${row.timeline?.aidAtS}`;
+	const id = `${seed}:${memoryIncidentId(row)}:${row.timeline!.aidAtS}`;
 	// Stryker disable next-line ConditionalExpression: a stop plotted again is the same stop
 	if (stopped?.id !== id) stopped = { id, poseAt: plotStop(seed, system, row) };
 	return stopped.poseAt;
@@ -125,8 +126,7 @@ export const isCruising = (
 	at: number,
 ): boolean =>
 	!!binding.enRoute &&
-	timeline?.aidAtS !== undefined &&
-	at > resumesAtS(timeline.aidAtS);
+	at > resumesAtS(timeline!.aidAtS ?? Number.POSITIVE_INFINITY);
 
 /** Whether a helped freighter is repaired, with its lamps on. */
 export const isUnderWay = (row: MissingShipmentRow, at: number): boolean =>

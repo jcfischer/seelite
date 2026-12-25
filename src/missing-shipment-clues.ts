@@ -106,7 +106,7 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 		mix(mix(b.systemSeed >>> 0, DOMAIN.SHIPMENT_CLUE), b.voyage + 1),
 	);
 	const bands =
-		b.enRoute && anchored.bodyId === system.contents.star.id
+		anchored.bodyId === system.contents.star.id
 			? farBands(km, rand)
 			: nearBands(km, rand);
 	const name = (bodyId: string) =>

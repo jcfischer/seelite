@@ -7,6 +7,7 @@ import { applyHoldEvent } from "../src/holdings";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { wreckContact } from "../src/long-range-scanner";
 import {
+	bandFrom,
 	BEACON_SPREAD_KM,
 	beaconArea,
 	recordBeaconSweep,
@@ -320,6 +321,12 @@ const bandAt = (seed: number, system: number, channel: "sweep" | "relay") => {
 			: recordCarrierRelay(it.lost, { galaxy: 0, system, carriers }, at);
 	return (shipmentLeads(world, 0)[0] ?? null)!.band;
 };
+
+test("a band is read in millions of km once it reaches one", () => {
+	const read = (loKm: number, hiKm: number) => bandFrom({ loKm, hiKm }, "X");
+	expect(read(800_000, 1_000_000)).toBe("0.8–1.0 million km from X");
+	expect(read(400_000, 999_999)).toBe("400000–999999 km from X");
+});
 
 test("each incident keeps its own pinned offset", () => {
 	for (const [seed, system, beacon, segment] of [

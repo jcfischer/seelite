@@ -46,7 +46,7 @@ export function missingShipmentWreck(
 	const { lossAtS, instance, good } = row.binding;
 	const starId = system.contents.star.id;
 	const regionOf = ({ bodyId }: DerelictPose) =>
-		row.binding.enRoute && bodyId === starId ? FAR_REGION : undefined;
+		bodyId === starId ? FAR_REGION : undefined;
 	const found = {
 		key: lostFreighterId(index),
 		incidentId: memoryIncidentId(row),
