@@ -115,3 +115,31 @@ describe("compileWhenReady's first use", () => {
 		expect(used.sort()).toEqual(["a", "b"]);
 	});
 });
+
+describe("compileWhenReady and a material with two programs", () => {
+	test("the back-face program of a two-pass material has its first use run too", async () => {
+		const used: string[] = [];
+		const program = (name: string) => ({
+			isReady: () => true,
+			usedTimes: 1,
+			getUniforms: () => used.push(name),
+		});
+		const front = program("front");
+		const back = program("back");
+		const glass = material("glass");
+		const renderer: CompilingRenderer = {
+			compile: () => new Set([glass]),
+			properties: {
+				get: () => ({
+					currentProgram: front,
+					programs: new Map([
+						["back", back],
+						["front", front],
+					]),
+				}),
+			},
+		};
+		await compileWhenReady(renderer, nothing, camera);
+		expect(used.sort()).toEqual(["back", "front"]);
+	});
+});

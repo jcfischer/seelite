@@ -21,8 +21,9 @@ const FIRST_USE_BUDGET_MS = 4;
  * material with no program, and the poll throws an uncaught page error from a
  * timer. A disposed material has nothing left to wait for, so it counts as ready.
  *
- * The wait is on the programs `compile` produced, not on each material's current
- * one: a frame drawn meanwhile under the old lights or environment switches the
+ * The wait is on every program `compile` produced, a two-pass transparent
+ * material's back-face program included, not on each material's current one:
+ * a frame drawn meanwhile under the old lights or environment switches the
  * material back to a linked program, and that must not end the wait.
  *
  * It also runs each program's first use, which Three defers to the first draw:
@@ -41,33 +42,40 @@ export function compileWhenReady(
 		usedTimes?: number;
 		getUniforms?(): unknown;
 	}
-	const programOf = (material: THREE.Material) =>
-		(renderer.properties.get(material) as { currentProgram?: Program })
-			.currentProgram;
-	const pending = new Map<THREE.Material, Program | undefined>();
-	for (const material of renderer.compile(object, camera, scene))
-		pending.set(material, programOf(material));
+	interface Compiled {
+		currentProgram?: Program;
+		programs?: Map<string, Program>;
+	}
+	const compiledOf = (material: THREE.Material) =>
+		renderer.properties.get(material) as Compiled;
+	const pending = new Map<Program | undefined, THREE.Material>();
+	for (const material of renderer.compile(object, camera, scene)) {
+		const { currentProgram, programs } = compiledOf(material);
+		pending.set(currentProgram, material);
+		for (const program of programs?.values() ?? [])
+			pending.set(program, material);
+	}
 	return new Promise((resolve) => {
 		const poll = (inCaller: boolean) => {
 			const started = performance.now();
-			for (const [material, program] of pending) {
+			for (const [program, material] of pending) {
 				if (
 					program === undefined ||
-					programOf(material) === undefined ||
+					compiledOf(material).currentProgram === undefined ||
 					program.usedTimes === 0
 				) {
-					pending.delete(material);
+					pending.delete(program);
 					continue;
 				}
 				if (!program.isReady()) continue;
 				if (!program.getUniforms) {
-					pending.delete(material);
+					pending.delete(program);
 					continue;
 				}
 				if (inCaller || performance.now() - started > FIRST_USE_BUDGET_MS)
 					continue;
 				program.getUniforms();
-				pending.delete(material);
+				pending.delete(program);
 			}
 			if (pending.size === 0) resolve();
 			else setTimeout(() => poll(false), POLL_MS);
