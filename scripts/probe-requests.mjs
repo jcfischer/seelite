@@ -1426,10 +1426,24 @@ try {
 		"the Journal shows the route corridor with its source and age",
 		corridor.includes("Route corridor") &&
 			corridor.includes("refinery report") &&
-			corridor.includes(reportAge.text + " old") &&
+			corridor.includes("s old") &&
 			binding.dueAtS < binding.boundAtS,
 		corridor,
 	);
+	const journalAge = await lostPage.evaluate((dueAtS) => {
+		const age = document.querySelector(
+			"[data-live-shipment-source] [data-live-request-age]",
+		);
+		const atS = Number(age?.getAttribute("data-live-request-age"));
+		const now = window.__seelite.requestsView().now;
+		return (
+			atS === dueAtS &&
+			age?.textContent === Math.max(0, Math.floor(now - atS)) + "s old"
+		);
+	}, binding.dueAtS);
+	check("the Journal paints the true elapsed report age", journalAge, "", {
+		assert: true,
+	});
 	await launchToForwardFlight(lostPage);
 	const relayed = await lostPage.evaluate(() => {
 		const g = window.__seelite;
