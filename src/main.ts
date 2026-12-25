@@ -1058,6 +1058,7 @@ import {
 	worldStarts,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
+import { ACTIVITY_RANGE_KM, StationActivity } from "./station-activity";
 import type { StationInterior } from "./station-interior";
 import {
 	buildStationMesh,
@@ -2481,6 +2482,7 @@ class Game {
 	 * lights come from `station-mesh.ts`, driven by the same game clock.
 	 */
 	private readonly stationVisuals = new Map<string, StationMesh>();
+	private readonly stationActivity = new StationActivity();
 	/** The shader surface for every body that is a sphere — star, planet, moon.
 	 *  A station is not in here; `stationVisuals` above is its equivalent. */
 	private readonly bodyVisuals = new Map<string, BodyVisual>();
@@ -7464,6 +7466,7 @@ class Game {
 				built.dispose();
 				continue;
 			}
+			if (previous.type === "outpost") this.stationActivity.detach();
 			previous.root.removeFromParent();
 			previous.dispose();
 			this.stationVisuals.set(body.id, built);
@@ -16497,6 +16500,7 @@ class Game {
 		for (const handle of this.interiorPresentations.values())
 			handle.release.forEach((undo) => undo());
 		this.interiorPresentations.clear();
+		this.stationActivity.detach();
 		for (const station of this.stationVisuals.values()) station.dispose();
 		this.meshes.clear();
 		this.bodyVisuals.clear();
@@ -18364,6 +18368,46 @@ class Game {
 				STATION_BASIS.makeBasis(STATION_ACROSS, STATION_UP, STATION_AXIS);
 				mesh.quaternion.setFromRotationMatrix(STATION_BASIS);
 				spinner.rotation.z = pose.phaseRad;
+				if (station.type === "outpost") {
+					if (distanceKm >= ACTIVITY_RANGE_KM) this.stationActivity.detach();
+					else {
+						const local = (position: Vec3, reachKm: number) => {
+							const delta = sub(position, body.pos);
+							return {
+								pos: {
+									x: dot(delta, zero.across),
+									y: dot(delta, zero.up),
+									z: dot(delta, pose.axis),
+								},
+								reachKm,
+							};
+						};
+						const traffic = [
+							local(this.world.ship.pos, HULL_REACH_KM[this.flownHull]),
+						];
+						for (const contact of this.trafficContacts.values())
+							traffic.push(
+								local(
+									contact.pos,
+									contact.shipType
+										? HULL_REACH_KM[contact.shipType]
+										: contact.radiusKm,
+								),
+							);
+						if (this.raiderListed)
+							traffic.push(
+								local(this.raiderContact.pos, HULL_REACH_KM[RAIDER_HULL_ID]),
+							);
+						this.stationActivity.update(station.root, {
+							type: station.type,
+							seed: stationOf(this.world.system, body.id).assemblySeed,
+							time: this.world.gameTime,
+							distanceKm,
+							silhouetteKm: station.silhouetteKm,
+							traffic,
+						});
+					}
+				}
 			}
 		}
 		// After camera-relative placement and spin. Bounds follow the actual station
