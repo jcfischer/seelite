@@ -16,6 +16,7 @@ import {
 	applyRadialDeadzone,
 	GamepadSource,
 	type PadButtonName,
+	padTouched,
 	type RawPad,
 	readPad,
 	STANDARD_BUTTONS,
@@ -494,5 +495,16 @@ describe("the source", () => {
 			if (before) Object.defineProperty(globalThis, "navigator", before);
 			else delete (globalThis as { navigator?: unknown }).navigator;
 		}
+	});
+});
+
+describe("whether the pad is in use", () => {
+	test("a button, a trigger or a stick says so, and a pad at rest does not", () => {
+		const touched = (raw: RawPad) => padTouched(readPad(raw, NOTHING));
+		expect(touched(pad())).toBe(false);
+		expect(touched(pad({ axes: [0.05, 0, 0, -0.05] }))).toBe(false);
+		expect(touched(withButton("a"))).toBe(true);
+		expect(touched(withButton("r2"))).toBe(true);
+		expect(touched(pad({ axes: [0, 0, 0, -0.6] }))).toBe(true);
 	});
 });

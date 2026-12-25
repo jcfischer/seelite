@@ -530,7 +530,7 @@ The voice that speaks to a guided pilot on the docked station console and in the
 _Avoid_: Dockmaster, tutorial prompt
 
 **Approach control**:
-A station's voice on the radio in flight: it answers each change of a docking clearance and welcomes an arrival. Spoken through the ship's radio in the **Natural voice** when the player has it, else the synthesised voice (#600); `src/comms.ts` owns what it says and when. Not **Station control**, which is the first day's voice on the docked console.
+A station's voice on the radio in flight: it answers each change of a docking clearance and welcomes an arrival. Spoken through the ship's radio in the **Natural voice** when the player has it, else the synthesised voice (#600); `src/comms.ts` owns its clearance and arrival lines and when they are said, and `src/pilot-lines.ts` its other lines in a **Conversation** (#1575). Not **Station control**, which is the first day's voice on the docked console.
 _Avoid_: tower
 
 **Hail**:

@@ -61,7 +61,7 @@ describe("the perf panel stays out of the flight controls", () => {
 		expect(bound).toContain("w"); // an axis half: pitch
 	});
 
-	test("the one diagnostic key a flight command shares is b, by ruling", () => {
+	test("the diagnostic keys a flight command shares are b and the three that talk, by ruling", () => {
 		// **`b` left the partition in #892, on #385 D6:** the fire-group
 		// cycle is `b`, and bloom keeps it only while the panel is open. That
 		// is one ruled exception, not a relaxed rule — a flight binding on any
@@ -77,7 +77,7 @@ describe("the perf panel stays out of the flight controls", () => {
 		// key, which is this file's subject.
 		const bound = flightKeys();
 		const shared = [...PERF_KEYS, RESTORE_KEY].filter((key) => bound.has(key));
-		expect(shared).toEqual(["b"]);
+		expect(shared).toEqual(["b", "o", "p", "i"]);
 	});
 
 	test("the rows scoped to the panel are exactly the panel's keys, all diagnostics", () => {

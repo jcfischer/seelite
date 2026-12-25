@@ -465,6 +465,7 @@ import {
 	type Layout,
 	type LayoutName,
 	type PadAnalog,
+	type PadMoment,
 	rebind,
 	resolveKey,
 	resolvePad,
@@ -473,6 +474,21 @@ import {
 	unboundChordKey,
 	VENT_COMMANDS,
 } from "./commands";
+import { CommsControl, shipOfParty } from "./comms-control";
+import {
+	noticeLine,
+	type RadioReading,
+	type TalkControls,
+} from "./courier-deck/radio";
+import {
+	HAIL_RANGE_KM,
+	type HailTarget,
+	type Presence,
+	type SpeakerFacts,
+	shipPartyId,
+} from "./conversation";
+import { STATION_DOES, TOO_FAR_TO_DOCK, tradeOf, voiced } from "./pilot-lines";
+import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
 	COMMS_LINES,
 	type CommsLineId,
@@ -682,7 +698,12 @@ import { type Course, courseProgress, setCourse } from "./galaxy-route";
 // The pad, normalised. What any of it *means* is `pollPad` and the panel
 // routing below, and nowhere else — that module was copied in from seekolous
 // and must not learn what a station is.
-import { GamepadSource, type PadButtonName, type PadFrame } from "./gamepad";
+import {
+	GamepadSource,
+	type PadButtonName,
+	type PadFrame,
+	padTouched,
+} from "./gamepad";
 import {
 	angleBetween,
 	clampToCone,
@@ -745,6 +766,7 @@ import {
 import { trafficIdentityRecord } from "./inter-system-traffic";
 import { keyDispatch } from "./key-dispatch";
 import {
+	anyOf,
 	boundNames,
 	cruisePrompt,
 	dialKeys,
@@ -1723,6 +1745,13 @@ const EMPTY_BERTHS: ReadonlySet<string> = new Set<string>();
  */
 const CHASE_ORBIT_RATE = 1.2;
 
+const NOTHING_KNOWN: SpeakerFacts = {
+	own: {},
+	record: {},
+	reports: [],
+	found: new Set(),
+};
+
 /**
  * The controls that still answer in Photo mode (node #691): leaving it, the
  * recentre, the Postcard screen and Settings. The world is paused, so every
@@ -2043,6 +2072,7 @@ const PROMPT_ABOVE_FLOOR_PX = 10;
  * than spaced by eye.
  */
 const CLEARANCE_ABOVE_FLOOR_PX = PROMPT_ABOVE_FLOOR_PX + PROMPT_LINE_HEIGHT_PX;
+const RADIO_BELOW_PROMPT_PX = PROMPT_LINE_HEIGHT_PX + PROMPT_PLATE_PAD_PX;
 
 /**
  * The top of the floor's band stack — above the strip and above §8.3's course
@@ -3629,6 +3659,7 @@ class Game {
 			this.updateCockpit();
 		},
 		warn: () => {
+			this.comms.warningSounded();
 			this.consoleNotify("bad");
 			this.sayComms(ejectWarningLine(spoken(this.bindings, "fly.eject")));
 		},
@@ -5016,6 +5047,7 @@ class Game {
 						},
 						(id) => this.command(id),
 						(id) => this.selectNavigationTarget(id),
+						(row) => this.comms.choose(row),
 					);
 				})
 				.catch((error) =>
@@ -5366,6 +5398,7 @@ class Game {
 			if (!this.canvasHoldsLock()) this.mouseFiring = false;
 		});
 		this.renderer.domElement.addEventListener("pointerdown", (e) => {
+			this.padInHand = false;
 			// A press made where the mouse is suspended is not a pull of the trigger,
 			// and it does not become one when the head comes back with the button
 			// still down (#378, sage round 1): the next press is what fires.
@@ -5376,6 +5409,15 @@ class Game {
 			) {
 				this.mouseFiring = false;
 				return;
+			}
+			if (
+				e.button === 1 &&
+				!this.photoMode &&
+				this.canvasHoldsLock() &&
+				contextFliesShip(this.padContext())
+			) {
+				e.preventDefault();
+				this.command("comms.talk");
 			}
 			if (e.button === 0 && !this.photoMode)
 				this.mouseFiring = mouseFireHeld(
@@ -5456,7 +5498,11 @@ class Game {
 		this.renderer.domElement.addEventListener(
 			"wheel",
 			(e) => {
-				if (!this.photoMode || !contextFliesShip(this.readPadContext())) return;
+				if (!this.photoMode) {
+					this.walkCommsByWheel(e);
+					return;
+				}
+				if (!contextFliesShip(this.readPadContext())) return;
 				e.preventDefault();
 				const pixels =
 					e.deltaY *
@@ -11173,6 +11219,7 @@ class Game {
 			frame.connected && this.padContextThisFrame === "console",
 		);
 		if (!frame.connected) return;
+		if (padTouched(frame)) this.padInHand = true;
 		const context = this.padContextThisFrame;
 		// **The modal is fed before anything else reads the frame, and it is
 		// fed the frame *before* this one too.** `capturedTrigger` takes an
@@ -11199,7 +11246,7 @@ class Game {
 			const caught = capturedTrigger(frame, previous);
 			if (caught) this.captureModal?.offer(caught);
 		}
-		const intents = padIntents(frame, context);
+		const intents = padIntents(frame, context, this.comms.listOnScreen);
 		// **What a press *reaches*, not that one stood for a key.** The old
 		// reading was `intents.keys.length > 0`, and a button is not a key any
 		// more — every unclaimed press is reported now, including the ones the
@@ -11244,6 +11291,7 @@ class Game {
 	}
 
 	private onKey(e: KeyboardEvent, down: boolean) {
+		if (down) this.padInHand = false;
 		// #377's law: `keyDispatch` owns what an event may reach — releases,
 		// the Ctrl and Meta rules, Alt chords on the physical key, and which
 		// defaults the browser keeps — and it is asked first, so the Requests
@@ -11600,6 +11648,15 @@ class Game {
 				// to answer rather than a denial — see `requestClearance`.
 				this.requestDockingClearance();
 				return;
+			case "comms.talk":
+				this.comms.talk();
+				return;
+			case "comms.next":
+				this.comms.walk(1);
+				return;
+			case "comms.previous":
+				this.comms.walk(-1);
+				return;
 			case "dock.computer":
 				this.toggleDockingComputer();
 				return;
@@ -11910,7 +11967,12 @@ class Game {
 		context: PadContext,
 	): CommandId[] {
 		return buttons.flatMap((button) =>
-			resolvePad(this.bindings, { button, context, view: this.view }),
+			resolvePad(this.bindings, {
+				button,
+				context,
+				view: this.view,
+				moment: this.padMoment(),
+			}),
 		);
 	}
 
@@ -12396,6 +12458,7 @@ class Game {
 		// jump key that sometimes does nothing is indistinguishable from one that
 		// is not bound, and the MODE cell can only show a window that opened.
 		if (charging(this.jumpCharge) || this.jumpNotice) return this.jumpNotice;
+		if (this.comms.shipNote) return this.comms.shipNote;
 		if (this.leg.spoolLeftS > 0) return "";
 		if (this.leg.detour?.targetId === this.targetId)
 			return `DETOUR AROUND ${this.bodyFor(this.leg.detour.bodyId)?.name ?? this.leg.detour.bodyId}`;
@@ -12974,6 +13037,16 @@ class Game {
 		const selected = stations.find((s) => s.id === this.targetId);
 		const chosen = selected ?? stations[0];
 		if (!chosen || chosen.km > VICINITY_KM) return { id: null, state: null };
+		const { state, line } = this.askForClearance(chosen);
+		if (line)
+			this.comms.stationSays(
+				this.stationParty(chosen.id),
+				COMMS_LINES[line].text,
+			);
+		return { id: chosen.id, state };
+	}
+
+	private askForClearance(chosen: { id: string; km: number }) {
 		const prev = this.dockingStateOf(chosen.id);
 		const next = requestClearance(prev, {
 			gameTime: this.world.gameTime,
@@ -13018,7 +13091,7 @@ class Game {
 				this.flownEnvelope,
 			);
 		else this.traffic.closePlayerEvent(chosen.id, "clearance");
-		return { id: chosen.id, state: next };
+		return { state: next, line };
 	}
 
 	/**
@@ -13740,7 +13813,255 @@ class Game {
 			dt,
 		);
 		this.leg.hullAlarm = step.alarm;
-		if (step.sound) this.play({ kind: "alert" });
+		if (!step.sound) return;
+		this.comms.warningSounded();
+		this.play({ kind: "alert" });
+	}
+
+	private padInHand = false;
+	private wheelTurn = WHEEL_AT_REST;
+
+	readonly comms = new CommsControl({
+		gameTime: () => this.world.gameTime,
+		fitted: () => this.radioFitted,
+		inFlight: () => this.radioOpen(),
+		onScreen: () => this.radioOnScreen(),
+		missileIncoming: () =>
+			this.missileCombat.missiles.some((m) => m.targetId === "player"),
+		who: (partyId) => this.commsPresence(partyId),
+		targetId: () => this.targetId,
+		target: () => this.hailTarget(this.targetId),
+		facts: () => NOTHING_KNOWN,
+		requestDocking: (key) => this.dockingAnswer(key),
+		shipSays: (text) => {
+			if (this.dock.phase !== "docked") return;
+			this.stationConsoleMessage = text;
+			this.updateCockpit();
+		},
+		tone: () => this.consoleNotify("message"),
+	});
+
+	ringFrom(contactId: string): boolean {
+		const target = this.hailTarget(contactId);
+		return (
+			target?.crewed === true &&
+			this.comms.ring({ speaker: target.speaker, reachKm: HAIL_RANGE_KM })
+		);
+	}
+
+	private get radioFitted(): boolean {
+		return !!this.mfd && this.flownHull === "courier";
+	}
+
+	private radioOnScreen(): boolean {
+		return (
+			this.courierDeckActive && this.radioOpen() && this.flightGlassShown()
+		);
+	}
+
+	private radioOpen(): boolean {
+		return (
+			this.radioFitted &&
+			!this.dead &&
+			!this.openingActive &&
+			flightLive(this.dock.phase) &&
+			this.witchspace.kind === "idle"
+		);
+	}
+
+	private padMoment(): PadMoment {
+		if (!this.radioOpen()) return "scripted";
+		return this.comms.listOnScreen ? "list" : "flying";
+	}
+
+	private stationParty(stationId: string) {
+		return {
+			id: this.stationKey(stationOf(this.world.system, stationId)),
+			type: "station" as const,
+			name: this.nameOfStation(stationId),
+			does: STATION_DOES,
+		};
+	}
+
+	private stationOfParty(partyId: string): string | null {
+		return (
+			this.world.system.contents.stations.find(
+				(station) => this.stationKey(station) === partyId,
+			)?.id ?? null
+		);
+	}
+
+	private hailTarget(id: string | null): HailTarget | null {
+		const body = id === null ? null : this.bodyFor(id);
+		if (!id || !body) return null;
+		const at = {
+			crewed: true as const,
+			distanceKm: length(sub(body.pos, this.world.ship.pos)),
+			busy: null,
+		};
+		if (body.kind === "station")
+			return {
+				...at,
+				...voiced("station", this.stationParty(id)),
+				attacked: false,
+			};
+		const ship = { id, type: "ship" as const, name: body.name };
+		if (id === this.raiderContact.id && this.raiderListed)
+			return {
+				...at,
+				...voiced("raider", { ...ship, does: null }),
+				attacked: false,
+				busy: "fight",
+			};
+		if (id === this.tenderContact.id && this.tenderListed)
+			return {
+				...at,
+				...voiced("tender", { ...ship, does: null }),
+				attacked: this.tenderStruck(),
+			};
+		const key = id as CarrierKey;
+		const actor = this.trafficActorByKey(key);
+		if (!actor || !this.trafficContacts.has(key)) return { crewed: false };
+		const { voice, does } = tradeOf(actor.hullId);
+		const phase = this.trafficRouteByKey(key)?.phase;
+		const inLane =
+			phase === "departing" || phase === "arriving" ? "transit" : null;
+		return {
+			...at,
+			...voiced(voice, {
+				...ship,
+				id: this.carrierParty(actor),
+				name: this.drawnName(actor),
+				does,
+			}),
+			attacked: this.carrierStruck(key),
+			busy: this.trafficEngagements.has(key) ? "fight" : inLane,
+		};
+	}
+
+	private carrierParty(actor: TrafficActor): string {
+		return shipPartyId(
+			actor.key,
+			this.carrierCondition(actor.key).instanceOrdinal,
+			this.trafficVoyage(actor),
+		);
+	}
+
+	private carrierStruck(key: CarrierKey): boolean {
+		return (
+			this.trafficEngagements.get(key)?.struckOnce === true ||
+			assaultCharged(this.legalStatus(), key)
+		);
+	}
+
+	private tenderStruck(): boolean {
+		const { fore, aft, shieldMax, hull, hullMax } = this.tenderCondition;
+		return Math.min(fore, aft) < shieldMax || hull < hullMax;
+	}
+
+	private commsPresence(partyId: string): Presence {
+		const contactId = this.contactOfParty(partyId);
+		if (contactId === null) return "destroyed";
+		const seen = this.hailTarget(contactId);
+		return seen?.crewed && seen.speaker.party.id === partyId
+			? {
+					distanceKm: seen.distanceKm,
+					onScanner: true,
+					firedOn: seen.attacked,
+				}
+			: "gone";
+	}
+
+	private contactOfParty(partyId: string): string | null {
+		const station = this.stationOfParty(partyId);
+		if (station) return station;
+		if ([this.raiderContact.id, this.tenderContact.id].includes(partyId))
+			return partyId;
+		const { key, instanceOrdinal } = shipOfParty(partyId);
+		const carrier = this.carrierCondition(key);
+		return carrier.condition === "destroyed" ||
+			carrier.instanceOrdinal !== instanceOrdinal
+			? null
+			: key;
+	}
+
+	private dockingAnswer(partyId: string): string {
+		const id = this.stationOfParty(partyId);
+		const station = this.stationsByRange().find((s) => s.id === id);
+		if (!station || station.km > VICINITY_KM) return TOO_FAR_TO_DOCK;
+		const { clearance } = this.askForClearance(station).state;
+		const line = clearanceLine({ kind: "none" }, clearance);
+		return line ? COMMS_LINES[line].text : TOO_FAR_TO_DOCK;
+	}
+
+	private walkCommsByWheel(e: WheelEvent) {
+		if (!this.canvasHoldsLock() || !contextFliesShip(this.readPadContext()))
+			return;
+		e.preventDefault();
+		const px = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 100;
+		const { turn, step } = wheelStep(
+			this.wheelTurn,
+			e.deltaY * px,
+			e.timeStamp,
+		);
+		this.wheelTurn = turn;
+		this.padInHand = false;
+		if (step !== 0) this.command(step > 0 ? "comms.next" : "comms.previous");
+	}
+
+	private talkControls(): TalkControls {
+		const say = (id: CommandId) => {
+			const pad = boundNames(this.bindings, id, (t) => t.kind === "pad-button");
+			return this.padInHand && pad.length > 0
+				? anyOf(pad)
+				: spoken(this.bindings, id);
+		};
+		return {
+			talk: say("comms.talk"),
+			next: say("comms.next"),
+			previous: say("comms.previous"),
+		};
+	}
+
+	private radioReading(): RadioReading | null {
+		const screen = this.comms.screen();
+		return (
+			screen && {
+				screen,
+				keys: this.talkControls(),
+				berth: this.berthClearedBy(screen.partyId),
+			}
+		);
+	}
+
+	private berthClearedBy(partyId: string): string | null {
+		const id = this.stationOfParty(partyId);
+		if (id === null) return null;
+		const { clearance, berthId } = this.dockingStateOf(id);
+		return clearance.kind === "granted" ? this.heldBerthAt(id, berthId) : null;
+	}
+
+	private drawChaseRadio(ctx: CanvasRenderingContext2D, w: number, h: number) {
+		const screen = this.view === "cockpit" ? null : this.comms.screen();
+		if (!screen) return null;
+		const line = noticeLine(screen);
+		const y = floorTopY(h) - PROMPT_ABOVE_FLOOR_PX + RADIO_BELOW_PROMPT_PX;
+		ctx.font = PROMPT_FONT;
+		ctx.textAlign = "center";
+		const box = ctx.measureText(line);
+		const left = w / 2 - box.width / 2 - PROMPT_PLATE_PAD_PX;
+		const top = y - box.actualBoundingBoxAscent - PROMPT_PLATE_PAD_PX / 2;
+		const width = box.width + 2 * PROMPT_PLATE_PAD_PX;
+		const height =
+			box.actualBoundingBoxAscent +
+			box.actualBoundingBoxDescent +
+			PROMPT_PLATE_PAD_PX;
+		ctx.fillStyle = PROMPT_PLATE_FILL;
+		ctx.fillRect(left, top, width, height);
+		ctx.fillStyle = PROMPT_FILL;
+		ctx.fillText(line, w / 2, y);
+		ctx.textAlign = "left";
+		return { left, top, right: left + width, bottom: top + height };
 	}
 
 	private hullAlarmLine(): string | null {
@@ -14132,6 +14453,7 @@ class Game {
 		this.dockingComputer.disengage();
 		this.computerFollower.reset();
 		this.dropPointer();
+		this.comms.leaveFlight();
 	}
 
 	resetFlightToStart() {
@@ -16775,6 +17097,7 @@ class Game {
 		// refusal the branch below returned past would be a key doing nothing.
 		this.stepEject(dt);
 		this.stepHullAlarm(dt);
+		this.comms.step(dt);
 		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's
@@ -19404,6 +19727,7 @@ class Game {
 				heat: duelConsoleReadout(this.condition).heat,
 				weapon: this.armedFireGroup.label(this.fireGroups),
 				signals: this.hailRailValue(),
+				radio: this.radioReading(),
 				name:
 					scan.actor === undefined
 						? (target?.name ?? "NO TARGET")
@@ -22411,6 +22735,14 @@ class Game {
 				fill: notice ? FLOOR_TONE_FILL[notice.tone] : PROMPT_FILL,
 			},
 		]);
+		const unseen =
+			this.courierDeckActive && !this.radioOnScreen()
+				? this.comms.screen()
+				: null;
+		if (unseen)
+			this.cockpit.text.write("radio", [
+				{ text: noticeLine(unseen), fill: PROMPT_FILL },
+			]);
 		const notices: { text: string; fill: string; alpha?: number }[] = [];
 		const arming = ejectArming(this.ejectHold);
 		for (const [value, lifeS, fill] of [
@@ -22976,6 +23308,7 @@ class Game {
 			this.cockpitPrompt.reset();
 		}
 		this.drawFirstDayControls(ctx, w, h);
+		const radioPlate = this.drawChaseRadio(ctx, w, h);
 		this.combatRig?.drawOverlay(
 			ctx,
 			w,
@@ -23065,7 +23398,7 @@ class Game {
 				},
 				ship: { rotation: this.orientation, nose: this.nose() },
 				core: shipCues ? this.coreDir : null,
-				reserved: noticePlate,
+				reserved: [noticePlate, radioPlate].filter((plate) => plate !== null),
 				gameTime: this.world.gameTime,
 			},
 			this.markerLabels,

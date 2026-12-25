@@ -17,6 +17,12 @@ import type { Dashboard } from "./model";
 import style from "./deck.css?inline";
 import { COCKPIT_FOV_DEG } from "../settings";
 import { pages, pageSize, step } from "./layout";
+import {
+	narrowing,
+	type RadioReading,
+	radioMarkup,
+	TYPE_SAMPLE,
+} from "./radio";
 import { Radar, radarKeys, type RadarData } from "./radar";
 import type { ShipCondition } from "../ship-condition";
 import { intoCameraFrame, type Quat } from "../hud";
@@ -55,6 +61,7 @@ type Reading = RadarData & {
 	fuel: string;
 	course: string;
 
+	radio: RadioReading | null;
 	sweep: boolean;
 	direction: Vec3 | null;
 	orientation: Quat;
@@ -76,6 +83,11 @@ export class CourierDeck {
 	readonly motion: DeckMotion;
 	private last = 0;
 	private rendered = "";
+	private radioDrawn = "";
+	private typeface = { family: "", narrow: 1 };
+	private readonly pen = document
+		.createElement("canvas")
+		.getContext("2d") as CanvasRenderingContext2D;
 	private select: (page: (typeof pages.left)[number] | null) => void;
 	private yaw = 0.44;
 	private part = 0;
@@ -148,6 +160,7 @@ export class CourierDeck {
 		select: CourierDeck["select"],
 		command: (id: CommandId) => void,
 		pick: (id: string) => void,
+		reply: (rowId: string) => void,
 	) {
 		this.select = select;
 		document.body.style.setProperty("--page-width", pageSize.width + "px");
@@ -232,6 +245,11 @@ export class CourierDeck {
 		};
 		html("port").onclick = () => this.open("left");
 		html("starboard").onclick = () => this.open("right");
+		html("radio").onpointerdown = (e) => {
+			if (e.button !== 0) return;
+			const row = (e.target as HTMLElement).closest("button");
+			if (row) reply(row.dataset.commsRow ?? "");
+		};
 		window.addEventListener("resize", () => this.pose(true));
 		this.pose();
 	}
@@ -291,6 +309,7 @@ export class CourierDeck {
 				id === "scope" ? 456 : 449,
 				id === "scope" ? 266 : 272,
 			);
+		this.dashboard.place(html("radio"), "starboard", 449, 272);
 		if (this.side)
 			this.dashboard.place(
 				document.body,
@@ -416,7 +435,29 @@ export class CourierDeck {
 					].join(" · ")
 				: "SELECT A CONTACT";
 		}
+		this.drawRadio(d.radio, d.keys[2]);
 		this.detail(d, values);
+	}
+
+	private typeNarrowing(face: HTMLElement): number {
+		const { fontFamily } = getComputedStyle(face);
+		if (fontFamily !== this.typeface.family) {
+			this.pen.font = `100px ${fontFamily}`;
+			const ems = this.pen.measureText(TYPE_SAMPLE).width / 100;
+			this.typeface = { family: fontFamily, narrow: narrowing(ems) };
+		}
+		return this.typeface.narrow;
+	}
+
+	private drawRadio(radio: RadioReading | null, screenKey: string) {
+		const face = html("radio");
+		face.hidden = radio === null;
+		const markup = radio ? radioMarkup(radio, screenKey) : "";
+		if (markup === this.radioDrawn) return;
+		this.radioDrawn = markup;
+		face.innerHTML = `<div class="set">${markup}</div>`;
+		face.dataset.state = radio?.screen.state ?? "";
+		face.style.setProperty("--narrow", String(this.typeNarrowing(face)));
 	}
 
 	private decorate(title: string, d: Reading) {

@@ -69,6 +69,7 @@ const flown = async (entry: "performJump" | "resetFlightToStart") => {
 		ejectHold: { heldS: 0, spent: false },
 		jumpDecision: () => ({ ok: true, plan: { fuelLeftLy: 1 } }),
 		armedFireGroup: { reset: nothing },
+		comms: { leaveFlight: nothing },
 		computerFollower: { reset: nothing },
 		dockingComputer: { disengage: nothing },
 		keys: { clearAll: nothing },

@@ -12,10 +12,11 @@ course and duel bands, stationary notices, and their glass-fit rules below.
 Those older placement derivations remain as history. Bearings, target labels
 and docking geometry keep their spatial projections.
 
-**Communications amendment, node #1573 (2026-12-24), approved and not yet built.**
+**Communications amendment, node #1573 (2026-12-24), approved.**
 [communications.md](communications.md) owns hails, calls and conversations. It
-changes three things here once its build nodes ship. A conversation block joins the
-glass, in the upper left below §5.3's badge (#1575). The Comms page becomes people
+changes three things here once its build nodes ship. A call or a
+conversation takes the place of the target readout on the Courier's forward right
+screen (#1575). The Comms page becomes people
 and conversations, with today's log on a second view called Events (#1576). Between
 §4's blocking danger and passive information, the order of voices is stations,
 calls, then chatter. Until those nodes ship, the text below describes the game.

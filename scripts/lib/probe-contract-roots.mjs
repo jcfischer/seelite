@@ -333,6 +333,13 @@ const OWNERS = Object.freeze({
 		"src/commander-flow.ts",
 		"src/commander-overlay.ts",
 	],
+	"probe-comms.mjs": [
+		"scripts/probe-comms.mjs",
+		"src/comms-control.ts",
+		"src/courier-deck/radio.ts",
+		"src/pilot-lines.ts",
+		"src/wheel-steps.ts",
+	],
 	"probe-console-sound.mjs": [
 		"scripts/probe-console-sound.mjs",
 		"src/console-sound.ts",

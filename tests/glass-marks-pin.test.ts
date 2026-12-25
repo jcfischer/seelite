@@ -80,6 +80,7 @@ async function drawn(
 		drawDockingDirector: nothing,
 		drawMissileHud: nothing,
 		drawFirstDayControls: nothing,
+		drawChaseRadio: () => null,
 	});
 	return times.map(([gameTime, move]) => {
 		move?.();
