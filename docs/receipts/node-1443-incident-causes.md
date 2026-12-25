@@ -45,9 +45,9 @@ In each row the loss read 20 s after it happened, read only after its end, and r
 
 ## Verification
 
-- `bun test --timeout=60000 tests/incident-causes.test.ts`: 53 passed. It drives the production interfaces: the later draw and a guided control, the three outcomes, help accepted, refused and repeated, a save between the offer and the arrival, small steps against one long step, and 25 malformed saved rows refused.
+- `bun test --timeout=60000 tests/incident-causes.test.ts`: 53 passed. It drives the production interfaces: the later draw and a guided control, the three outcomes, help accepted, refused and repeated, a save between the offer and the arrival, small steps against one long step, and malformed saved rows refused one by one.
 - Every test file that names a changed area, on the head merged with `origin/main`: 6,243 passed, none failed.
-- `MUTATION_CONCURRENCY=6 npm run test:mutation:changed`: 21 production files. Two files kept survivors, `src/missing-shipment-state.ts` one and `src/world-state.ts` six. The one was a test with an invalid claim, corrected and then shown red by the same change made by hand. The six were guards that a delivery cannot reach, and they are gone. The final figures are the `mutation-changed` jobs in CI.
+- `MUTATION_CONCURRENCY=6 npm run test:mutation:changed`: 25 production files. Two files kept survivors, `src/missing-shipment-state.ts` one and `src/world-state.ts` six. The one was a test with an invalid claim, corrected and then shown red by the same change made by hand. The six were guards that a delivery cannot reach, and they are gone. The final figures are the `mutation-changed` jobs in CI.
 - `npm run probe:one -- incident-causes`: 10 of 10 checks on ANGLE Metal, Apple M5 Pro. The new probe meets all three hulls in the running game (seed 47, system 4), hails the wreck and the disabled ship, offers help by key, and follows the repaired ship to its dated delivery. It moves the clock and the ship; it does not fly there.
 - The repaired ship's course was swept over 16 failures of seeds 42 and 47 in 600 steps each. The first course dipped to 3.1 km from one station. It now turns about the station and never comes nearer than its corridor opens, and a test holds that case.
 
