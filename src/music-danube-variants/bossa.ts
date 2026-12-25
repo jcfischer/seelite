@@ -13,7 +13,8 @@
  * mallet an octave under it, an electric piano comping in the bossa pattern
  * (`keys`, one part, so a sampled piano is a one-line swap), an upright
  * bass on the root and fifth, a rim clave, a shaker and a soft kick. The
- * intro is the electric piano alone, then the horn's call on the lead.
+ * intro is the electric piano alone, then the horn's call on the lead. From
+ * the theme's *f* a string section holds each chord's guide tones over it.
  */
 import { CADENCE_THEME, THEME } from "../music-danube";
 import {
@@ -45,12 +46,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		decayS: 2.4,
 		sustain: 0.45,
 		releaseS: 0.35,
-		unison: 6,
+		unison: 8,
 		detune: 0.05,
 		spread: 0.6,
 		pan: -0.1,
 		reverb: 0.35,
 		echo: 0.22,
+		lowCutHz: 180,
 	},
 	// The woodwinds' answers an octave under the tune: a soft mallet.
 	answer: {
@@ -66,6 +68,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		feedback: 0,
 		pan: 0.3,
 		reverb: 0.35,
+		detune: 0.04,
+		lowCutHz: 130,
 	},
 	// The comping: an electric piano, soft and rounded — the body darkened
 	// and the tine's strike held back — in the bossa pattern.
@@ -78,20 +82,33 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		envAmount: 0.6,
 		pan: 0.2,
 		reverb: 0.3,
+		lowCutHz: 90,
 	},
 	// An upright bass on the root and fifth: a low pluck, dark and short.
 	bass: {
 		voice: "pluck",
-		level: 0.85,
+		level: 1,
 		decayS: 1,
 		releaseS: 0.12,
 		cutoffHz: 420,
 		pan: 0.05,
 		reverb: 0.08,
 	},
+	strings: {
+		voice: "strings",
+		level: 0.13,
+		attackS: 0.7,
+		releaseS: 1.2,
+		cutoffHz: 1300,
+		envAmount: 1,
+		vibrato: 0.08,
+		lowCutHz: 200,
+		pan: -0.2,
+		reverb: 0.55,
+	},
 	rim: {
 		voice: "noise",
-		level: 0.135,
+		level: 0.18,
 		decayS: 0.04,
 		releaseS: 0.03,
 		resonance: 0.9,
@@ -100,7 +117,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	},
 	shaker: {
 		voice: "noise",
-		level: 0.075,
+		level: 0.1,
 		attackS: 0.01,
 		decayS: 0.06,
 		releaseS: 0.04,
@@ -207,6 +224,13 @@ const WALTZ: NoteEvent[] = [
 			: []),
 	]),
 	...CHANGES.flatMap((c, bar) => comp(bar * 2, bar, c, dyn(bar))),
+	...CHANGES.flatMap((c, bar) =>
+		bar >= 17
+			? comping(c)
+					.slice(-2)
+					.map((p) => at("strings", bar * 2, 1.95, p + 12, dyn(bar) * 0.8))
+			: [],
+	),
 	...kit(0, 16),
 ];
 
@@ -224,6 +248,7 @@ const CADENCE: NoteEvent[] = [
 	...comping([D, "69"]).map((p, i) => at("keys", 8 + i * 0.1, 3, p, 0.6)),
 	...[62, 66, 69, 74].map((p, i) => at("answer", 8.4 + i * 0.12, 3, p, 0.45)),
 	at("bass", 8, 4, 38, 0.7),
+	...[66, 69, 74].map((p) => at("strings", 8, 5, p, 0.5)),
 	...kit(0, 2),
 	at("rim", 8, 0.05, RIM, 0.8),
 ];
@@ -250,6 +275,7 @@ export const DANUBE_BOSSA: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 2, echoBeats: 0.75, echoFeedback: 0.3 },
+	gain: 1.35,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

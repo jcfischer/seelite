@@ -7,7 +7,8 @@
  * soft decaying piano into a long echo; each answer the woodwinds double is
  * a quiet glass bell an octave up. Under it the harmony is a drone bed: each
  * run of bars that share one chord in `HARMONY` is one held chord, swelling
- * in and out. There is no beat.
+ * in and out. Over the second half a phased string machine opens an octave
+ * above the bed and closes again. There is no beat.
  *
  * The form keeps the waltz's contract: an intro, the waltz looping, and a
  * `resolve` to the cadence on the next bar line.
@@ -45,6 +46,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.35,
 		reverb: 0.9,
 		echo: 0.5,
+		detune: 0.05,
+		lowCutHz: 300,
 	},
 	bed: {
 		voice: "drone",
@@ -55,6 +58,26 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		drift: 5,
 		spread: 1,
 		reverb: 0.7,
+		lowCutHz: 110,
+	},
+	halo: {
+		voice: "analog",
+		level: 0.13,
+		unison: 6,
+		detune: 0.16,
+		drift: 5,
+		spread: 1,
+		attackS: 4,
+		decayS: 6,
+		sustain: 0.9,
+		releaseS: 5,
+		cutoffHz: 1100,
+		envAmount: 0.5,
+		envDecayS: 6,
+		phaser: 0.55,
+		phaserS: 21,
+		lowCutHz: 280,
+		reverb: 0.9,
 	},
 	low: {
 		voice: "pad",
@@ -63,6 +86,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		releaseS: 3,
 		cutoffHz: 400,
 		reverb: 0.5,
+		lowCutHz: 30,
 	},
 };
 
@@ -116,6 +140,20 @@ const WALTZ: NoteEvent[] = [
 	...runs().flatMap(([bar, bars, bass, pad]) => [
 		...pad.map((p) => note("bed", bar, 0, bars * 3, p, 0.45)),
 		note("low", bar, 0, bars * 3, bass, 0.45),
+		...(bar >= 13
+			? pad
+					.slice(-2)
+					.map((p) =>
+						note(
+							"halo",
+							bar,
+							0,
+							bars * 3,
+							p + 12,
+							Math.min(0.6, 0.35 + (bar - 13) * 0.02),
+						),
+					)
+			: []),
 	]),
 ];
 
@@ -156,6 +194,7 @@ const DANUBE_AMBIENT: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 7, echoBeats: 1.5, echoFeedback: 0.45 },
+	gain: 1.25,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

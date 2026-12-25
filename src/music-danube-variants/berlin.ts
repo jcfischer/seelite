@@ -13,6 +13,12 @@
  * up, on a sweep of its own period, drifts against the first. The choir
  * holds each harmony as long as it lasts.
  *
+ * **The lines never line up.** The first sequence's twelve notes are accented
+ * in fives and gated in threes, the second's five notes in sevens, so each bar
+ * leans somewhere else; a third line of sevens, high and to the left, joins at
+ * the theme's loud half. A ratchet of three leads into each eight bars, and a
+ * low held root carries the floor.
+ *
  * The theme (`THEME`, printed octave) is on a slow, singing lead into a
  * dotted-eighth echo; the woodwinds' answers swell on a soft pad an octave
  * below. Nothing is struck: no keys, no pluck, no bell, and no drums. The
@@ -22,6 +28,7 @@
  * shared state-variable filter holds stable.
  */
 import { CADENCE_THEME, HARMONY, THEME } from "../music-danube";
+import { weave } from "../music-danube-lines";
 import { note as n } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -36,7 +43,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	seq: {
 		voice: "analog",
 		level: 0.353,
-		unison: 2,
+		unison: 3,
 		detune: 0.05,
 		drift: 2,
 		spread: 0.4,
@@ -53,14 +60,16 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.12,
 		reverb: 0.2,
 		echo: 0.2,
+		open: 0.9,
+		lowCutHz: 28,
 	},
 	// The second sequence: eighths, an octave and a fifth up, darker and
 	// quieter, on a sweep of eleven bars so the two drift against each
 	// other. Peak: 240 Hz × 2^(0.8 + 2.2) = 1.9 kHz.
 	seq2: {
 		voice: "analog",
-		level: 0.134,
-		unison: 2,
+		level: 0.19,
+		unison: 3,
 		detune: 0.08,
 		drift: 3,
 		spread: 0.8,
@@ -77,12 +86,50 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.3,
 		reverb: 0.45,
 		echo: 0.35,
+		open: 0.8,
+		lowCutHz: 90,
 	},
 	// The choir: a string machine, slow in, wide, a little vibrato.
+	seq3: {
+		voice: "analog",
+		level: 0.28,
+		unison: 3,
+		detune: 0.07,
+		drift: 2,
+		spread: 1,
+		attackS: 0.004,
+		decayS: 0.22,
+		sustain: 0.2,
+		releaseS: 0.1,
+		cutoffHz: 520,
+		envAmount: 1.1,
+		envDecayS: 0.12,
+		resonance: 0.4,
+		open: 1.2,
+		sweepS: 7 * BAR_S,
+		sweepOct: 1.3,
+		lowCutHz: 240,
+		pan: -0.35,
+		reverb: 0.5,
+		echo: 0.4,
+	},
+	ground: {
+		voice: "moog",
+		level: 0.24,
+		attackS: 0.05,
+		decayS: 2,
+		sustain: 0.8,
+		releaseS: 0.3,
+		cutoffHz: 240,
+		envAmount: 0.8,
+		index: 0.2,
+		spread: 0.3,
+		reverb: 0.1,
+	},
 	choir: {
 		voice: "analog",
-		level: 0.168,
-		unison: 4,
+		level: 0.25,
+		unison: 6,
 		detune: 0.16,
 		drift: 5,
 		spread: 1,
@@ -95,12 +142,15 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		envDecayS: 4,
 		vibrato: 0.06,
 		reverb: 0.7,
+		phaser: 0.45,
+		phaserS: 13,
+		lowCutHz: 130,
 	},
 	// The lead: slow to speak, singing, into the echo. Peak 2.1 kHz.
 	lead: {
 		voice: "analog",
-		level: 0.218,
-		unison: 2,
+		level: 0.24,
+		unison: 4,
 		detune: 0.06,
 		drift: 3,
 		spread: 0.3,
@@ -116,12 +166,14 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.05,
 		reverb: 0.5,
 		echo: 0.45,
+		open: 0.5,
+		lowCutHz: 180,
 	},
 	// The woodwinds' answers: a soft pad an octave down, swelling in.
 	answer: {
 		voice: "analog",
-		level: 0.109,
-		unison: 3,
+		level: 0.17,
+		unison: 5,
 		detune: 0.12,
 		drift: 4,
 		spread: 0.9,
@@ -135,6 +187,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.35,
 		reverb: 0.6,
 		echo: 0.3,
+		lowCutHz: 200,
 	},
 };
 
@@ -151,10 +204,13 @@ function tonesOver(r: number, chord: readonly number[]): number[] {
 	return [t[0], t[1] ?? t[0], t[2] ?? t[1] ?? t[0]];
 }
 
+const SEQ_ACCENTS = [1, 0.55, 0.75, 0.5, 0.9];
+const SEQ_GATES = [0.95, 0.6, 0.8];
+
 /**
  * One bar of the sequencer on `root` and `chord`: twelve sixteenths that
- * never leave the octave above the low root, accented on one and on the
- * seventh step, each held almost to the next.
+ * never leave the octave above the low root, accented on one and then in
+ * fives, held long, short and middling in turn.
  */
 function sequence(
 	bar: number,
@@ -165,10 +221,23 @@ function sequence(
 	const r = low(root);
 	const [a, b, c] = tonesOver(r, chord);
 	const steps = [r, r, r + 12, a, r, b, r, r + 12, c, r, b, a];
+	const at = bar * 12;
 	return steps.map((p, i) =>
-		n("seq", bar, i / 4, 0.23, p, vel * (i % 6 === 0 ? 1 : 0.78)),
+		n(
+			"seq",
+			bar,
+			i / 4,
+			0.25 * SEQ_GATES[(at + i) % SEQ_GATES.length],
+			p,
+			vel * (i === 0 ? 1 : SEQ_ACCENTS[(at + i) % SEQ_ACCENTS.length]),
+		),
 	);
 }
+
+const ratchet = (bar: number, root: number, vel: number): NoteEvent[] =>
+	[0, 1, 2].map((i) =>
+		n("seq", bar, 2.5 + i / 6, 0.1, low(root) + 12, vel * (0.6 + i * 0.2)),
+	);
 
 /** One bar of the second sequence: six eighths, an octave and a fifth up,
  *  starting a sixteenth late so it falls between the first's accents. */
@@ -273,14 +342,47 @@ const WALTZ: NoteEvent[] = [
 			? [n("lead", bar, 1.9, 0.1, pitch - 1, dyn(bar) * 0.6)]
 			: []),
 	]),
-	...HARMONY.flatMap((h, bar) =>
-		h
-			? [
-					...sequence(bar, h[0], h[1], dyn(bar)),
-					...sequence2(bar, h[0], h[1], dyn(bar)),
-				]
-			: sequence(bar, 45, [61, 64, 67], dyn(bar) * 0.8),
-	),
+	...HARMONY.flatMap((h, bar) => {
+		const [root, chord] = h ?? [45, [61, 64, 67]];
+		const vel = dyn(bar) * (h ? 1 : 0.8);
+		const steps = sequence(bar, root, chord, vel);
+		const line =
+			bar % 8 === 0 && bar > 0
+				? [...steps.filter((e) => e.beat < 2.5), ...ratchet(bar, root, vel)]
+				: steps;
+		return [...line, n("ground", bar, 0, 2.9, low(root), vel)];
+	}),
+	...weave({
+		part: "seq2",
+		beatsPerBar: 3,
+		bars: 32,
+		step: 0.5,
+		notes: [3, 0, 2, 1, 4],
+		accents: [1, 0.2, 0.5, 0.1, 0.8, 0.3, 0.4],
+		gates: [0.9, 0.6],
+		pitch: (bar, k) => {
+			const [root, chord] = HARMONY[bar] ?? [45, [61, 64, 67]];
+			const r = low(root) + 12;
+			const [a, b] = tonesOver(r, chord);
+			return [r, a, b, r + 7, r + 12][k];
+		},
+		vel: (bar) => (bar === 0 ? 0 : dyn(bar)),
+	}),
+	...weave({
+		part: "seq3",
+		beatsPerBar: 3,
+		bars: 32,
+		step: 0.25,
+		notes: [0, null, 2, 1, null, 2, 3],
+		accents: [1, 0.1, 0.4, 0.7, 0.2],
+		gates: [0.6, 0.9, 0.4],
+		pitch: (bar, k) => {
+			const c = tonesOver(57, (HARMONY[bar] ?? [45, [61, 64, 67]])[1]);
+			return k === 3 ? c[0] + 12 : c[k];
+		},
+		vel: (bar) => (bar < 16 ? 0 : Math.min(0.85, 0.35 + (bar - 16) * 0.05)),
+		fill: (bar) => (bar === 24 || bar === 31 ? { span: 0.5, hits: 3 } : null),
+	}),
 	...choir(),
 ];
 
@@ -298,6 +400,8 @@ const CADENCE: NoteEvent[] = [
 	...sequence2(1, 45, [55, 61, 64], 0.85),
 	// The sequence stops on the low D; the choir holds the tonic.
 	n("seq", 3, 0, 3, 38, 0.8),
+	...[43, 45].map((root, bar) => n("ground", bar, 0, 2.9, low(root), 0.8)),
+	n("ground", 2, 0, 6, low(38), 0.85),
 	...choirChord(0, 43, [55, 59, 62, 67], 3, 0.6),
 	...choirChord(1, 45, [55, 61, 64, 69], 3, 0.6),
 	...choirChord(2, 38, [50, 57, 62, 66], 6, 0.6),

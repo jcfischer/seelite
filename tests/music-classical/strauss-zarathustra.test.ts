@@ -28,7 +28,9 @@ test("the violins' climb from bar 16 to the C7 of bars 19–21", () => {
 });
 
 test("the pedal opens on low C", () => {
-	const first = events.filter((e) => e.bar === 0 && e.beat === 0);
+	const first = events.filter(
+		(e) => e.bar === 0 && e.beat === 0 && e.part !== "rumble",
+	);
 	expect(first.map((e) => e.pitch).sort((a, b) => a - b)).toEqual([24, 36, 36]);
 });
 

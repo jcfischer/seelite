@@ -28,8 +28,8 @@
  * shape for a piece built of held sonorities over a pedal — the principal
  * heard keys as *plinky* — so the held stacks and the pedal are a `drone`
  * bed, the moving chords are bowed `strings`, the chorale is the `analog`
- * string machine, and each pedal's first stroke gets a low `tone` at a tenth
- * of the bed's level, for the bell.
+ * string machine, and each pedal's first stroke gets a low `tone` under it,
+ * for the bell.
  *
  * **Where the arrangement reduces the page.**
  * - Octave signs are applied: the 8va over bar 14's held stack and over bars
@@ -185,13 +185,13 @@ const EMERGE: NoteEvent[] = [
 	...at("pedal", 16, 0, [23], 9),
 	...at("toll", 16, 0, [35], 1),
 	...mistBar(16),
-	// 17–18, p marqué: the held stacks in both hands, G#–C#–F#–G#. Struck
-	// once and held through both bars: the page strikes them again in bar
-	// 18, and that restrike over bar 17's tails passed the synth's cap and
-	// stole the pedal B0.
-	...at("stack", 17, 0, [78, 80, 87, 92], 6, 1.2),
-	...at("stack", 17, 0, [56, 61, 66, 68], 6, 1.2),
-	...[17, 18].flatMap(mistBar),
+	// 17–18, p marqué: the held stacks in both hands, G#–C#–F#–G#, struck
+	// again in bar 18 as the page has them.
+	...[17, 18].flatMap((bar) => [
+		...at("stack", bar, 0, [78, 80, 87, 92], 3, 1.2),
+		...at("stack", bar, 0, [56, 61, 66, 68], 3, 1.2),
+		...mistBar(bar),
+	]),
 ];
 
 // ── 19–21: E-flat, the marqué figure in the tenor (page 39) ────────────────
@@ -340,10 +340,8 @@ const CHORALE: NoteEvent[] = [
 	// The C under the 8ª bassa, held through 30 and the fermata.
 	...at("pedal", 28, 0, [24], 12),
 	...at("toll", 28, 0, [36], 1.5),
-	// The right hand's top note doubles its lowest an octave up and is left
-	// out: eight voices a chord, three chords deep, stole the pedal C.
 	...CHORALE_CHORDS.flatMap(([bar, beat, rh, lh, dur]) => [
-		...at("chorale", bar, beat, rh.length > 3 ? rh.slice(0, 3) : rh, dur),
+		...at("chorale", bar, beat, rh, dur),
 		...at("chorale", bar, beat, lh, dur, 0.9),
 	]),
 ];
@@ -357,36 +355,34 @@ export const CATHEDRALE: Song = {
 			voice: "drone",
 			level: 0.16,
 			attackS: 1.2,
-			// 1, not 3: each bar restrikes the chord, and three seconds of
-			// tail per restrike stole the pedal at the synth's cap.
-			releaseS: 1,
+			releaseS: 3,
 			detune: 0.06,
 			drift: 4,
 			spread: 0.8,
 			pan: 0.2,
 			reverb: 0.6,
+			lowCutHz: 140,
 		},
 		// The moving chords, bowed.
-		// rh and lh at 0.25 s: the quarter chords are detached, and longer
-		// tails overlapped three chords deep and stole the held pedal.
 		rh: {
 			voice: "strings",
 			level: 0.2,
 			attackS: 0.12,
-			releaseS: 0.25,
-			unison: 3,
+			releaseS: 0.6,
+			unison: 5,
 			cutoffHz: 1500,
 			envAmount: 1.2,
 			vibrato: 0.06,
 			pan: 0.15,
 			reverb: 0.55,
+			lowCutHz: 90,
 		},
 		lh: {
 			voice: "strings",
 			level: 0.2,
 			attackS: 0.1,
-			releaseS: 0.25,
-			unison: 3,
+			releaseS: 0.5,
+			unison: 5,
 			cutoffHz: 900,
 			envAmount: 1,
 			vibrato: 0.05,
@@ -419,7 +415,14 @@ export const CATHEDRALE: Song = {
 			reverb: 0.55,
 		},
 		// The bell's stroke on each pedal, low and quiet.
-		toll: { voice: "tone", level: 0.05, ratio: 1.5, pan: 0, reverb: 0.6 },
+		toll: {
+			voice: "tone",
+			level: 0.14,
+			ratio: 1.5,
+			pan: 0,
+			reverb: 0.6,
+			decayS: 2.5,
+		},
 		// The chorale on the string machine.
 		chorale: {
 			voice: "analog",
@@ -431,15 +434,15 @@ export const CATHEDRALE: Song = {
 			attackS: 0.25,
 			decayS: 2,
 			sustain: 0.9,
-			// 0.5, not 2.5: the room carries the ring, and a longer tail held
-			// voices past the synth's cap, which stole the pedal and the stack.
-			releaseS: 0.5,
+			releaseS: 1.8,
 			cutoffHz: 1600,
 			envAmount: 0.6,
 			envDecayS: 2,
 			vibrato: 0.03,
 			pan: 0,
 			reverb: 0.6,
+			open: 0.5,
+			lowCutHz: 60,
 		},
 	},
 	sections: [

@@ -165,6 +165,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.1,
 		pan: 0.2,
 		reverb: 0.55,
+		unison: 6,
 	},
 	// Violins I on the G string: darker than an open violin, and markirt.
 	violins: {
@@ -179,6 +180,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.12,
 		pan: -0.2,
 		reverb: 0.55,
+		unison: 6,
 	},
 	// The Wagner tubas' chorale: the Danube's horn desk, held.
 	tubas: {
@@ -188,6 +190,10 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		releaseS: 1.2,
 		pan: -0.3,
 		reverb: 0.6,
+		rosin: 0.15,
+		rosinLow: 0.2,
+		drive: 0.2,
+		lowCutHz: 60,
 	},
 	// Double basses: slow bows, low and dark.
 	bass: {
@@ -195,12 +201,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.34,
 		attackS: 0.4,
 		releaseS: 1.2,
-		unison: 3,
-		cutoffHz: 600,
+		unison: 5,
+		cutoffHz: 750,
 		envAmount: 1,
 		vibrato: 0.04,
 		pan: 0.05,
-		reverb: 0.45,
+		reverb: 0.3,
+		keyTrack: 0.4,
 	},
 	// Cellos, an octave above them from bar 4.
 	cello: {
@@ -208,12 +215,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.2,
 		attackS: 0.3,
 		releaseS: 1,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 900,
 		envAmount: 1.2,
 		vibrato: 0.08,
 		pan: 0.3,
 		reverb: 0.5,
+		lowCutHz: 50,
 	},
 };
 

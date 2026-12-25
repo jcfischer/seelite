@@ -61,6 +61,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		feedback: 0,
 		pan: -0.55,
 		reverb: 0.12,
+		detune: 0.03,
+		lowCutHz: 120,
 	},
 	phaseB: {
 		voice: "fm",
@@ -75,10 +77,12 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		feedback: 0,
 		pan: 0.55,
 		reverb: 0.12,
+		detune: 0.03,
+		lowCutHz: 120,
 	},
 	pulse: {
 		voice: "keys",
-		level: 0.252,
+		level: 0.9,
 		attackS: 0.004,
 		decayS: 0.25,
 		sustain: 0,
@@ -96,6 +100,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		releaseS: 0.35,
 		reverb: 0.25,
 		echo: 0.15,
+		lowCutHz: 200,
 	},
 };
 
@@ -269,6 +274,7 @@ export const DANUBE_MINIMAL: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 1.6, echoBeats: 1.5, echoFeedback: 0.35 },
+	gain: 1.35,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

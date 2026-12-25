@@ -297,6 +297,10 @@ export interface SongSpace {
  * late. The first entry must be 0, so a bar line stays where the tempo map
  * puts it. A note between two beats is moved by the offsets on either side,
  * in proportion.
+ *
+ * `gain` is the whole song's level, 1 by default: it scales every part and
+ * its sends alike and leaves velocities alone, so a sampler still picks the
+ * layer the page's dynamics ask for (#770).
  */
 export interface Song {
 	readonly name: string;
@@ -308,6 +312,7 @@ export interface Song {
 	readonly resolve?: string;
 	readonly lilt?: readonly number[];
 	readonly space?: SongSpace;
+	readonly gain?: number;
 }
 
 /**
