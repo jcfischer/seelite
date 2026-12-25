@@ -23,6 +23,7 @@ import {
 	HARMONY,
 	THEME,
 } from "../music-danube";
+import { strikes } from "../music-danube-lines";
 import { minor, note } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -252,9 +253,16 @@ const WALTZ: NoteEvent[] = [
 				? [note("kick", bar, 2.5, 0.4, KICK, dyn(bar) * 0.75)]
 				: []),
 			...(bar % 8 === 0 && bar > 0
-				? [0, 1, 2].map((i) =>
-						note("clank", bar, 2.5 + i / 6, 0.1, CLANK, 0.45 + i * 0.15),
-					)
+				? strikes({
+						part: "clank",
+						bar,
+						beatsPerBar: 3,
+						span: 0.5,
+						hits: 3,
+						pitch: CLANK,
+						vel: 0.75,
+						soft: 0.6,
+					})
 				: []),
 			...pad.map((p) => note("pad", bar, 0, 3, minor(p), dyn(bar) * 0.6)),
 		];

@@ -122,7 +122,6 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		reverb: 0.4,
 		detune: 0.05,
 	},
-	// The kempli: a small gong, damped, on every beat.
 	suling: {
 		voice: "flute",
 		level: 0.24,
@@ -137,6 +136,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.15,
 		reverb: 0.45,
 	},
+	// The kempli: a small gong, damped, on every beat.
 	kempli: {
 		voice: "fm",
 		level: 0.16,

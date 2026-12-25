@@ -15,7 +15,7 @@
  * stabs at the printed octave, and the oom-pah-pah is a rolling acid line
  * on each bar's root, between the kicks.
  *
- * **The loop builds.** The groove opens without its kick and takes the clap
+ * **The loop builds.** The groove opens on a softer kick and takes the clap
  * and the open hat at its half; the theme's first eight bars have the kit
  * alone under them, and its loud half adds a line of sixteenths whose notes
  * run in sevens against accents in fives (`weave`), a crash and a ratchet
@@ -328,6 +328,8 @@ const GROOVE: NoteEvent[] = [
 const dyn = (bar: number) =>
 	bar < 16 ? 0.6 : bar < 17 ? 0.66 : bar < 25 ? 0.78 : bar < 29 ? 0.92 : 0.86;
 
+const FILL_BEATS = [33, 63];
+
 const WALTZ: NoteEvent[] = [
 	...THEME.flatMap(([bar, beat, pitch, dur, answer]) => [
 		fromWaltz("lead", bar, beat, dur, minor(pitch) - 12, dyn(bar)),
@@ -381,9 +383,9 @@ const WALTZ: NoteEvent[] = [
 	at("crash", 34, 4, HAT, 0.9),
 	at("crash", 50, 4, HAT, 1),
 	...kit(0, 16, { clap: true }).filter(
-		(e) => !(e.part === "kick" && [33, 63].includes(e.bar * 4 + e.beat)),
+		(e) => !(e.part === "kick" && FILL_BEATS.includes(e.bar * 4 + e.beat)),
 	),
-	...[33, 63].flatMap((t) =>
+	...FILL_BEATS.flatMap((t) =>
 		[0, 0.25, 0.5, 0.75].map((q, i) =>
 			at("clap", t + q, 0.15, CLAP - 4, 0.35 + i * 0.12),
 		),

@@ -6,6 +6,27 @@ export interface Fill {
 	readonly hits: number;
 }
 
+/** A fill's strikes: spaced evenly to the bar line, rising to `vel` from
+ *  `soft` of it. */
+export const strikes = (
+	o: Fill & {
+		readonly part: string;
+		readonly bar: number;
+		readonly beatsPerBar: number;
+		readonly pitch: number;
+		readonly vel: number;
+		readonly soft: number;
+	},
+): NoteEvent[] =>
+	Array.from({ length: o.hits }, (_, h) => ({
+		part: o.part,
+		bar: o.bar,
+		beat: o.beatsPerBar - o.span + (h * o.span) / o.hits,
+		dur: (o.span / o.hits) * 0.6,
+		pitch: o.pitch,
+		vel: o.vel * (o.soft + ((1 - o.soft) * h) / Math.max(1, o.hits - 1)),
+	}));
+
 /** One line over a section. Steps count from the section's first beat, each
  *  `step` beats long; a `null` note is a rest. `pitch` turns a note into what
  *  it sounds as in a bar, and `vel` is the bar's loudness, `0` for silent.
@@ -47,16 +68,17 @@ export function weave(o: WeaveSpec): NoteEvent[] {
 		if (fill && beat > from - EDGE) {
 			if (struck.has(bar)) continue;
 			struck.add(bar);
-			const each = fill.span / fill.hits;
-			for (let h = 0; h < fill.hits; h++)
-				out.push({
+			out.push(
+				...strikes({
+					...fill,
 					part,
 					bar,
-					beat: from + h * each,
-					dur: each * 0.6,
+					beatsPerBar,
 					pitch: o.pitch(bar, held),
-					vel: loud * (0.5 + (0.5 * h) / Math.max(1, fill.hits - 1)),
-				});
+					vel: loud,
+					soft: 0.5,
+				}),
+			);
 			continue;
 		}
 		const n = notes[g % notes.length];
