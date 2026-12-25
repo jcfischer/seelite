@@ -15,6 +15,12 @@
  * stabs at the printed octave, and the oom-pah-pah is a rolling acid line
  * on each bar's root, between the kicks.
  *
+ * **The loop builds.** The groove opens on a softer kick and takes the clap
+ * and the open hat at its half; the theme's first eight bars have the kit
+ * alone under them, and its loud half adds a line of sixteenths whose notes
+ * run in sevens against accents in fives (`weave`), a crash and a ratchet
+ * into each phrase. A low held root swells between the kicks (`under`).
+ *
  * The form keeps the waltz's contract, so the director could play it as it
  * plays the waltz: an intro, a loop (here a groove of eight bars and the
  * theme), and a `resolve` to the cadence on the next bar line.
@@ -25,6 +31,7 @@ import {
 	HARMONY,
 	THEME,
 } from "../music-danube";
+import { phraseFill, weave, without } from "../music-danube-lines";
 import { at, fromWaltz, minor } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -37,18 +44,18 @@ const CLAP = 88;
 const HAT = 104;
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
-	kick: { voice: "kick", level: 0.62, reverb: 0.05 },
+	kick: { voice: "kick", level: 0.7, reverb: 0.05 },
 	clap: {
 		voice: "noise",
-		level: 0.16,
+		level: 0.24,
 		decayS: 0.22,
 		releaseS: 0.1,
 		reverb: 0.45,
 	},
-	hat: { voice: "noise", level: 0.07, pan: 0.25, reverb: 0.12 },
+	hat: { voice: "noise", level: 0.11, pan: 0.25, reverb: 0.12 },
 	tick: {
 		voice: "noise",
-		level: 0.035,
+		level: 0.06,
 		decayS: 0.04,
 		releaseS: 0.03,
 		pan: -0.3,
@@ -78,22 +85,73 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		sweepS: 30,
 		sweepOct: 1.6,
 		reverb: 0.05,
+		sub: 0.55,
+		duck: 0.5,
+		lowCutHz: 30,
+	},
+	under: {
+		voice: "moog",
+		level: 0.3,
+		attackS: 0.01,
+		decayS: 0.4,
+		sustain: 0.7,
+		releaseS: 0.06,
+		cutoffHz: 230,
+		envAmount: 1,
+		index: 0.25,
+		drive: 0.3,
+		spread: 0.2,
+		duck: 0.8,
+	},
+	weave: {
+		voice: "analog",
+		level: 0.42,
+		unison: 3,
+		detune: 0.09,
+		spread: 1,
+		attackS: 0.003,
+		decayS: 0.16,
+		sustain: 0.1,
+		releaseS: 0.06,
+		cutoffHz: 750,
+		envAmount: 1.4,
+		envDecayS: 0.1,
+		resonance: 0.4,
+		open: 1.4,
+		sweepS: 22,
+		sweepOct: 1.4,
+		lowCutHz: 220,
+		duck: 0.3,
+		pan: -0.3,
+		reverb: 0.35,
+		echo: 0.4,
+	},
+	crash: {
+		voice: "noise",
+		level: 0.06,
+		decayS: 2.2,
+		releaseS: 1,
+		resonance: 0.1,
+		pan: 0.2,
+		reverb: 0.5,
 	},
 	pad: {
 		voice: "drone",
-		level: 0.1,
+		level: 0.13,
 		attackS: 1.2,
 		releaseS: 1.5,
 		detune: 0.1,
 		drift: 6,
 		spread: 1,
 		reverb: 0.7,
+		duck: 0.75,
+		lowCutHz: 160,
 	},
 	// The theme, an octave down: a detuned saw, its filter snapping shut.
 	lead: {
 		voice: "analog",
 		level: 0.2,
-		unison: 3,
+		unison: 5,
 		detune: 0.12,
 		spread: 0.7,
 		attackS: 0.008,
@@ -106,12 +164,16 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		resonance: 0.35,
 		reverb: 0.4,
 		echo: 0.35,
+		open: 0.8,
+		drive: 0.25,
+		duck: 0.3,
+		lowCutHz: 110,
 	},
 	// The answers, at the printed octave: dub stabs into the echo.
 	stab: {
 		voice: "analog",
-		level: 0.11,
-		unison: 2,
+		level: 0.22,
+		unison: 4,
 		detune: 0.08,
 		spread: 0.8,
 		attackS: 0.004,
@@ -124,9 +186,17 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.3,
 		reverb: 0.55,
 		echo: 0.55,
+		open: 0.8,
+		lowCutHz: 250,
 	},
 	// The intro's horn call, on the waltz's own bowed desk, darker and wetter.
-	horn: { ...DANUBE_VOICINGS.orchestra.horn, level: 0.22, reverb: 0.7 },
+	horn: {
+		...DANUBE_VOICINGS.orchestra.horn,
+		level: 0.22,
+		reverb: 0.7,
+		duck: 0.35,
+		lowCutHz: 150,
+	},
 };
 
 /** The kit over `bars` bars from `bar`: kick on every beat, the open hat on
@@ -169,6 +239,30 @@ const riser = (bar: number): NoteEvent[] =>
 	Array.from({ length: 16 }, (_, i) =>
 		at("riser", bar * 4 + i / 4, 0.2, 72 + i * 2.5, 0.3 + i * 0.04),
 	);
+
+const under = (beat: number, root: number, beats: number, vel: number) =>
+	at("under", beat, beats, root < 33 ? root + 12 : root, vel);
+
+const thread = (
+	bars: number,
+	chordOf: (bar: number) => readonly number[],
+	vel: (bar: number) => number,
+): NoteEvent[] =>
+	weave({
+		part: "weave",
+		beatsPerBar: 4,
+		bars,
+		step: 0.25,
+		notes: [0, 2, 1, null, 3, 1, 2],
+		accents: [1, 0.1, 0.5, 0.2, 0.8],
+		gates: [0.7, 0.4, 0.9],
+		pitch: (bar, n) => {
+			const c = [...chordOf(bar)].sort((a, b) => a - b);
+			return n === 3 ? c[0] + 12 : c[n];
+		},
+		vel,
+		fill: phraseFill(8, { span: 0.5, hits: 3 }),
+	});
 
 const DM = [50, 57, 62, 65];
 const A = [49, 57, 61, 64];
@@ -214,7 +308,16 @@ const INTRO: NoteEvent[] = [
 const GROOVE: NoteEvent[] = [
 	...chord(0, DM, 16, 0.45),
 	...chord(16, A, 16, 0.45),
-	...kit(0, 8, { clap: true }),
+	at("crash", 0, 4, HAT, 0.8),
+	...kit(0, 4, { hat: false, kickVel: (b) => (b < 2 ? 0.55 : 0.75) }),
+	...kit(4, 4, { clap: true }),
+	under(0, 38, 16, 0.7),
+	under(16, 33, 16, 0.8),
+	...thread(
+		8,
+		(b) => (b < 4 ? DM.slice(1) : A.slice(1)),
+		(b) => (b < 4 ? 0.3 + b * 0.05 : 0.55),
+	),
 	...Array.from({ length: 32 }, (_, q) => roll(q, q < 16 ? 38 : 33)).flat(),
 	...riser(7),
 ];
@@ -224,6 +327,8 @@ const GROOVE: NoteEvent[] = [
 /** Loudness by waltz bar, as the waltz's: p, then f, then ff at bar 25. */
 const dyn = (bar: number) =>
 	bar < 16 ? 0.6 : bar < 17 ? 0.66 : bar < 25 ? 0.78 : bar < 29 ? 0.92 : 0.86;
+
+const FILL_BEATS = [33, 63];
 
 const WALTZ: NoteEvent[] = [
 	...THEME.flatMap(([bar, beat, pitch, dur, answer]) => [
@@ -257,7 +362,32 @@ const WALTZ: NoteEvent[] = [
 		const pad = h ? h[2] : DM;
 		return chord(b * 4, [minor(pad[0]) - 12, ...pad.map(minor)], 4, 0.4);
 	}).flat(),
-	...kit(0, 16, { clap: true }),
+	...HARMONY.flatMap((h, bar) =>
+		bar % 2 === 0
+			? [
+					under(
+						bar * 2,
+						minor((h ?? HARMONY[bar + 1])?.[0] ?? 38),
+						3.9,
+						dyn(bar),
+					),
+				]
+			: [],
+	),
+	...thread(
+		16,
+		(b) => (HARMONY[b * 2] ?? HARMONY[b * 2 + 1])?.[2].map(minor) ?? DM,
+		(b) => (b < 8 ? 0 : 0.5 + (b - 8) * 0.035),
+	),
+	at("crash", 0, 4, HAT, 0.7),
+	at("crash", 34, 4, HAT, 0.9),
+	at("crash", 50, 4, HAT, 1),
+	...without(kit(0, 16, { clap: true }), "kick", FILL_BEATS),
+	...FILL_BEATS.flatMap((t) =>
+		[0, 0.25, 0.5, 0.75].map((q, i) =>
+			at("clap", t + q, 0.15, CLAP - 4, 0.35 + i * 0.12),
+		),
+	),
 ];
 
 // ── The cadence: Strauss's last three bars, then the tonic left to ring ─────
@@ -278,6 +408,8 @@ const CADENCE: NoteEvent[] = [
 	...[4, 5].map((t) => at("kick", t, 0.5, KICK, 0.9)),
 	at("kick", 8, 0.5, KICK, 1),
 	at("clap", 8, 0.25, CLAP, 0.9),
+	at("crash", 8, 4, HAT, 1),
+	under(8, 38, 6, 0.8),
 ];
 
 /**
@@ -303,6 +435,7 @@ export const DANUBE_TECHNO: Song = {
 	loop: { from: "groove", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 4, echoBeats: 0.75, echoFeedback: 0.45 },
+	gain: 1.15,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

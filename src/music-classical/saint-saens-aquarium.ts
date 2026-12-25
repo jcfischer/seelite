@@ -285,6 +285,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 0.35,
 		pan: 0.2,
 		reverb: 0.5,
+		lowCutHz: 250,
 	},
 	// The glass harmonica: a quiet bell.
 	harmonica: {
@@ -299,6 +300,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		indexDecayS: 0.5,
 		pan: 0.35,
 		reverb: 0.6,
+		lowCutHz: 300,
+		detune: 0.06,
 	},
 	flute: {
 		voice: "flute",
@@ -309,6 +312,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 0.15,
 		pan: -0.1,
 		reverb: 0.5,
+		lowCutHz: 250,
 	},
 	// The strings are muted: slow in, dark.
 	violins: {
@@ -317,12 +321,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		attackS: 0.15,
 		releaseS: 0.7,
 		glideS: 0.02,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1500,
 		envAmount: 0.8,
 		vibrato: 0.08,
 		pan: -0.3,
 		reverb: 0.55,
+		lowCutHz: 220,
 	},
 	inner: {
 		voice: "strings",
@@ -330,12 +335,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		attackS: 0.15,
 		releaseS: 0.7,
 		glideS: 0.02,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1200,
 		envAmount: 0.8,
 		vibrato: 0.08,
 		pan: -0.1,
 		reverb: 0.55,
+		lowCutHz: 160,
 	},
 	violas: {
 		voice: "strings",
@@ -343,24 +349,26 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		attackS: 0.15,
 		releaseS: 0.7,
 		glideS: 0.02,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1000,
 		envAmount: 0.8,
 		vibrato: 0.08,
 		pan: 0.1,
 		reverb: 0.55,
+		lowCutHz: 120,
 	},
 	cellos: {
 		voice: "strings",
-		level: 0.3,
+		level: 0.34,
 		attackS: 0.4,
 		releaseS: 1,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 700,
 		envAmount: 0.8,
 		vibrato: 0.05,
 		pan: 0.25,
-		reverb: 0.5,
+		reverb: 0.35,
+		lowCutHz: 45,
 	},
 };
 
@@ -389,6 +397,7 @@ export const AQUARIUM: Song = {
 		{ bar: 12, bpm: END_BPM, ramp: true },
 	],
 	space: { reverbS: 3.5 },
+	gain: 1.35,
 };
 
 /**

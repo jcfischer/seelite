@@ -22,11 +22,20 @@
  * (ombak). A kempli marks every beat; the gong closes each eight-bar cycle
  * and the kempur halves it.
  *
+ * From the theme's *f* a suling, the bamboo flute, takes the tune an octave
+ * over the metallophone, and under the soft second phrase the kotekan thins
+ * to polos alone.
+ *
  * The meter stays 3/4. The form keeps the waltz's contract: an intro (the
  * horn's call on the metallophone, out of time, then the kotekan speeding
  * in), Waltz No. 1 looping, and a `resolve` to the cadence.
  */
-import { CADENCE_THEME, HARMONY, THEME } from "../music-danube";
+import {
+	CADENCE_THEME,
+	HARMONY,
+	THEME,
+	THEME_FORTE_BAR,
+} from "../music-danube";
 import { note } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -69,10 +78,11 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		indexDecayS: 0.25,
 		feedback: 0,
 		reverb: 0.35,
+		detune: 0.05,
 	},
 	polos: {
 		voice: "fm",
-		level: 0.208,
+		level: 0.3,
 		attackS: 0.002,
 		decayS: 0.9,
 		sustain: 0,
@@ -83,10 +93,12 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		feedback: 0,
 		pan: -0.45,
 		reverb: 0.3,
+		detune: 0.04,
+		lowCutHz: 150,
 	},
 	sangsih: {
 		voice: "fm",
-		level: 0.208,
+		level: 0.3,
 		attackS: 0.002,
 		decayS: 0.9,
 		sustain: 0,
@@ -97,6 +109,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		feedback: 0,
 		pan: 0.45,
 		reverb: 0.3,
+		detune: 0.04,
+		lowCutHz: 150,
 	},
 	// The jegogan: low, slow, long.
 	jegogan: {
@@ -111,11 +125,26 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		indexDecayS: 0.5,
 		feedback: 0,
 		reverb: 0.4,
+		detune: 0.05,
+	},
+	suling: {
+		voice: "flute",
+		level: 0.24,
+		attackS: 0.07,
+		releaseS: 0.3,
+		glideS: 0.035,
+		index: 0.6,
+		cutoffHz: 3200,
+		vibrato: 0.2,
+		vibratoHz: 5.5,
+		lowCutHz: 300,
+		pan: -0.15,
+		reverb: 0.45,
 	},
 	// The kempli: a small gong, damped, on every beat.
 	kempli: {
 		voice: "fm",
-		level: 0.117,
+		level: 0.16,
 		attackS: 0.001,
 		decayS: 0.25,
 		sustain: 0,
@@ -139,6 +168,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		indexDecayS: 2.5,
 		feedback: 0.1,
 		reverb: 0.55,
+		detune: 0.04,
 	},
 };
 
@@ -240,8 +270,14 @@ const WALTZ: NoteEvent[] = [
 	...Array.from({ length: 32 * 3 }, (_, i) => {
 		const bar = Math.floor(i / 3);
 		const beat = i % 3;
-		return kotekan(bar, beat, toneAt(bar, beat), dyn(bar));
+		return kotekan(bar, beat, toneAt(bar, beat), dyn(bar)).filter(
+			(e) => bar < 9 || bar > 15 || e.part === "polos",
+		);
 	}).flat(),
+	...THEME.filter(([bar]) => bar >= THEME_FORTE_BAR).map(
+		([bar, beat, pitch, dur]) =>
+			note("suling", bar, beat, dur, pelog(degreeOf(pitch)), dyn(bar) * 0.8),
+	),
 	...HARMONY.flatMap((h, bar) =>
 		h
 			? [note("jegogan", bar, 0, 3, pelog(degreeOf(h[0] + 12) - 7), dyn(bar))]
@@ -302,6 +338,7 @@ export const DANUBE_GAMELAN: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 3 },
+	gain: 1.25,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

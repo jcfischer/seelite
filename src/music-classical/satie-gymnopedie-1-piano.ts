@@ -21,6 +21,7 @@ export const GYMNOPEDIE_PIANO: Song = onPiano(GYMNOPEDIE, {
 	pedalled: ["lh"],
 	parts: { rh: pianoPart(1, -0.05, 0.35), lh: pianoPart(0.69, 0.1, 0.4) },
 	reverbS: 2.4,
+	gain: 2.6,
 });
 
 export { GYMNOPEDIE_SECONDS as GYMNOPEDIE_PIANO_SECONDS } from "./satie-gymnopedie-1";

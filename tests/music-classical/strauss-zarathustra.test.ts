@@ -28,11 +28,60 @@ test("the violins' climb from bar 16 to the C7 of bars 19–21", () => {
 });
 
 test("the pedal opens on low C", () => {
-	const first = events.filter((e) => e.bar === 0 && e.beat === 0);
+	const first = events.filter(
+		(e) => e.bar === 0 && e.beat === 0 && e.part !== "rumble",
+	);
 	expect(first.map((e) => e.pitch).sort((a, b) => a - b)).toEqual([24, 36, 36]);
 });
 
 test("the excerpt runs between 40 and 100 seconds", () => {
 	expect(ZARATHUSTRA_SECONDS).toBeGreaterThan(40);
 	expect(ZARATHUSTRA_SECONDS).toBeLessThan(100);
+});
+
+const strokesOf = (part: string) =>
+	events.filter((e) => e.part === part).map((e) => [e.bar, e.beat, e.vel]);
+
+test("the bass drum lands on each arrival and grows to the last chord", () => {
+	expect(strokesOf("drum")).toEqual([
+		[6, 0, 0.7],
+		[8, 0, 0.7],
+		[10, 0, 0.78],
+		[12, 0, 0.78],
+		[14, 0, 0.85],
+		[15, 0, 0.85],
+		[16, 0, 0.85],
+		[18, 0, 1],
+		[20, 0, 1],
+	]);
+});
+
+test("the rumble opens under the pedal and swells to the close", () => {
+	expect(strokesOf("rumble")).toEqual([
+		[0, 0, 0.4],
+		[7, 0, 0.5],
+		[11, 0, 0.5],
+		[15, 2, 0.9],
+		[18, 0, 0.9],
+		[20, 0.5, 0.35],
+	]);
+});
+
+test("the cymbal marks the last two arrivals", () => {
+	expect(strokesOf("cymbal")).toEqual([
+		[18, 0, 0.9],
+		[20, 0, 0.9],
+	]);
+});
+
+test("the organ closes on its full C major chord", () => {
+	expect(
+		events
+			.filter((e) => e.part === "organ" && e.bar === 18)
+			.map((e) => e.pitch),
+	).toEqual([24, 36, 48, 55, 60, 64, 67, 72]);
+});
+
+test("the trumpets call from the left", () => {
+	expect(ZARATHUSTRA.parts.call.pan).toBeLessThan(0);
 });

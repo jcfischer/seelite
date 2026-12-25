@@ -11,6 +11,10 @@
  * that feeds back for most of a bar. Under it a sine sub on each bar's root,
  * a soft four-on-the-floor kick, hiss on the off-beats and a bed of crackle.
  *
+ * **It moves in the filter**: the stabs' cutoff opens and shuts over 24 s, a
+ * second, softer stab answers a dotted eighth later in every other half bar,
+ * and a phased haze of the harmony ducks under the kick.
+ *
  * The form keeps the waltz's contract: an intro, the waltz looping, and a
  * `resolve` to the cadence on the next bar line.
  */
@@ -25,10 +29,10 @@ const HAT = 106;
 const CRACKLE = 112;
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
-	kick: { voice: "kick", level: 0.5, reverb: 0.05 },
+	kick: { voice: "kick", level: 0.58, reverb: 0.05 },
 	hat: {
 		voice: "noise",
-		level: 0.05,
+		level: 0.075,
 		decayS: 0.08,
 		releaseS: 0.05,
 		pan: 0.25,
@@ -48,8 +52,8 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	// The stab: a dark detuned chord, its filter snapping shut, into the echo.
 	stab: {
 		voice: "analog",
-		level: 0.17,
-		unison: 2,
+		level: 0.36,
+		unison: 4,
 		detune: 0.1,
 		spread: 0.9,
 		attackS: 0.004,
@@ -62,12 +66,37 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		resonance: 0.25,
 		reverb: 0.5,
 		echo: 0.75,
+		drive: 0.3,
+		open: 0.6,
+		sweepS: 24,
+		sweepOct: 1.3,
+		lowCutHz: 150,
+	},
+	haze: {
+		voice: "analog",
+		level: 0.15,
+		unison: 5,
+		detune: 0.16,
+		drift: 5,
+		spread: 1,
+		attackS: 1.5,
+		decayS: 3,
+		sustain: 0.9,
+		releaseS: 2,
+		cutoffHz: 700,
+		envAmount: 0.4,
+		envDecayS: 3,
+		phaser: 0.5,
+		phaserS: 17,
+		lowCutHz: 180,
+		duck: 0.6,
+		reverb: 0.7,
 	},
 	// The tune, an octave down, soft and filtered, half in the echo.
 	lead: {
 		voice: "analog",
-		level: 0.12,
-		unison: 2,
+		level: 0.17,
+		unison: 4,
 		detune: 0.08,
 		spread: 0.5,
 		attackS: 0.02,
@@ -80,16 +109,19 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.15,
 		reverb: 0.45,
 		echo: 0.45,
+		open: 0.5,
+		lowCutHz: 130,
 	},
 	// A sine under each bar's root.
 	sub: {
 		voice: "tone",
-		level: 0.42,
+		level: 0.36,
 		attackS: 0.01,
 		decayS: 1.2,
 		sustain: 0.5,
 		releaseS: 0.12,
 		ratio: 1,
+		duck: 0.5,
 	},
 };
 
@@ -124,6 +156,8 @@ const INTRO: NoteEvent[] = [
 	).flat(),
 	...[4, 5].map((b) => at("sub", b * 4, 4, 38, 0.8)),
 	...[6, 7].map((b) => at("sub", b * 4, 4, 33, 0.8)),
+	...DM.map((p) => at("haze", 0, 16, p, 0.5)),
+	...A.map((p) => at("haze", 16, 16, p, 0.55)),
 ];
 
 // ── Waltz No. 1, re-metred: the stabs carry the harmony ────────────────────
@@ -142,6 +176,9 @@ const WALTZ: NoteEvent[] = [
 		const t = bar * 2;
 		return [
 			...stab(t + 0.5, pad.map(minor), dyn(bar)),
+			...(bar % 2 === 1
+				? stab(t + 1.25, pad.map(minor), dyn(bar) * 0.45)
+				: pad.map((p) => at("haze", t, 4, minor(p), dyn(bar) * 0.8))),
 			at("sub", t, 2, root, 0.8),
 		];
 	}),
@@ -159,6 +196,7 @@ const CADENCE: NoteEvent[] = [
 	...stab(2.5, [55, 61, 64], 0.8),
 	...stab(4.5, DM, 0.8),
 	...stab(8.5, DM, 0.9),
+	...DM.map((p) => at("haze", 4, 10, p, 0.6)),
 	at("sub", 0, 2, 43, 0.8),
 	at("sub", 2, 2, 33, 0.8),
 	at("sub", 4, 6, 38, 0.8),
@@ -188,6 +226,7 @@ const DANUBE_DUB: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 3.5, echoBeats: 0.75, echoFeedback: 0.62 },
+	gain: 1.3,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

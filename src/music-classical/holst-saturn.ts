@@ -114,6 +114,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 0.2,
 		pan: 0.25,
 		reverb: 0.5,
+		lowCutHz: 200,
 	},
 	// The bass flute: the chord's lowest note, a little darker.
 	bassFlute: {
@@ -125,32 +126,35 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		cutoffHz: 1400,
 		pan: -0.15,
 		reverb: 0.5,
+		lowCutHz: 130,
 	},
 	// Double basses: slow bows, low and dark.
 	basses: {
 		voice: "strings",
-		level: 0.4,
+		level: 0.44,
 		attackS: 0.5,
 		releaseS: 1.2,
-		unison: 3,
-		cutoffHz: 700,
+		unison: 5,
+		cutoffHz: 800,
 		envAmount: 1,
 		vibrato: 0.05,
 		pan: -0.1,
-		reverb: 0.45,
+		reverb: 0.3,
+		keyTrack: 0.4,
 	},
 	// Violins and violas in unison: a slow swell.
 	strings: {
 		voice: "strings",
-		level: 0.3,
+		level: 0.36,
 		attackS: 0.9,
 		releaseS: 1.5,
-		unison: 4,
+		unison: 6,
 		cutoffHz: 1300,
 		envAmount: 1.4,
 		vibrato: 0.08,
 		pan: 0.1,
 		reverb: 0.55,
+		lowCutHz: 150,
 	},
 	// Oboe I: the flute voice, its own desk to the right.
 	oboe: {
@@ -162,6 +166,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 0.15,
 		pan: 0.35,
 		reverb: 0.5,
+		lowCutHz: 250,
 	},
 };
 
@@ -186,6 +191,7 @@ export const SATURN: Song = {
 		{ bar: 17, bpm: END_BPM, ramp: true },
 	],
 	space: { reverbS: 4 },
+	gain: 1.1,
 };
 
 /**

@@ -261,6 +261,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		cutoffHz: 1400,
 		pan: 0.15,
 		reverb: 0.5,
+		lowCutHz: 180,
 	},
 	// Horn I's song: the Danube's bowed horn desk.
 	horn: { ...DANUBE_VOICINGS.orchestra.horn, level: 0.3, reverb: 0.55 },
@@ -273,6 +274,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 0.2,
 		pan: 0.35,
 		reverb: 0.55,
+		lowCutHz: 250,
 	},
 	// The clarinets' held fifths.
 	clarinets: {
@@ -284,6 +286,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		cutoffHz: 1200,
 		pan: 0.2,
 		reverb: 0.5,
+		lowCutHz: 200,
 	},
 	// The horns' held octaves, bowed softly.
 	horns: {
@@ -291,12 +294,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.18,
 		attackS: 0.6,
 		releaseS: 1.2,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 800,
 		envAmount: 0.8,
 		vibrato: 0.04,
 		pan: -0.3,
 		reverb: 0.55,
+		lowCutHz: 60,
 	},
 	cellos: { ...PIZZ, pan: -0.1 },
 	violas: { ...PIZZ, level: 0.24, cutoffHz: 1300, pan: 0.25 },
@@ -323,6 +327,7 @@ export const STEPPES: Song = {
 	],
 	tempo: [{ bar: 0, bpm: BPM }],
 	space: { reverbS: 3.5 },
+	gain: 1.2,
 };
 
 /** Bars 1–43, two quarters each at 92. */

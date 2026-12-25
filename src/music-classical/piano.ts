@@ -64,6 +64,7 @@ export function pedal(
  * A work on the piano: its events re-parted by `map` (a part mapped to
  * `null` is dropped, as the arrangement added it and the page does not
  * print it), the pedal applied to `pedalled`, and `parts` the new parts.
+ * `gain` is the whole work's level, under the samples' velocity layers (#770).
  */
 export function onPiano(
 	song: Song,
@@ -73,6 +74,7 @@ export function onPiano(
 		readonly pedalled: readonly string[];
 		readonly parts: Readonly<Record<string, PartSpec>>;
 		readonly reverbS: number;
+		readonly gain: number;
 	},
 ): Song {
 	const pedalled = new Set(o.pedalled);
@@ -90,5 +92,6 @@ export function onPiano(
 			return { ...s, events: pedal(moved, pedalled, song.beatsPerBar) };
 		}),
 		space: { ...song.space, reverbS: o.reverbS },
+		gain: o.gain,
 	};
 }

@@ -52,6 +52,7 @@ import { chord, line } from "./notation";
  *  reading of it. */
 const BPM = 168;
 
+const G1 = 31;
 const G2 = 43;
 const G3 = 55;
 
@@ -112,7 +113,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.3,
 		attackS: 0.008,
 		releaseS: 0.07,
-		unison: 3,
+		unison: 5,
 		index: 0.9,
 		bowS: 0.03,
 		cutoffHz: 1100,
@@ -121,8 +122,23 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: 0.1,
 		reverb: 0.35,
 	},
+	basses: {
+		voice: "strings",
+		level: 0.3,
+		attackS: 0.008,
+		releaseS: 0.09,
+		index: 0.6,
+		bowS: 0.04,
+		cutoffHz: 600,
+		envAmount: 1,
+		keyTrack: 0.5,
+		drive: 0.3,
+		vibrato: 0,
+		pan: -0.05,
+		reverb: 0.25,
+	},
 	// Timpani, wooden sticks, on the same G and the same rhythm.
-	timpani: { voice: "tone", level: 0.14, ratio: 1.5, reverb: 0.3 },
+	timpani: { voice: "tone", level: 0.55, ratio: 1.5, reverb: 0.3, decayS: 0.5 },
 	// Bassoons and horns V–VI: the call, on the Danube's horn desk.
 	call: { ...ORCH.horn, pan: -0.3, reverb: 0.45 },
 	// The oboes' line over it.
@@ -132,6 +148,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		glideS: 0.02,
 		pan: 0.3,
 		reverb: 0.5,
+		lowCutHz: 200,
 	},
 	// The woodwinds' held chord (bars 14–16).
 	chord: {
@@ -143,23 +160,31 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		drift: 5,
 		spread: 0.8,
 		reverb: 0.55,
+		lowCutHz: 120,
 	},
 	// Trombones, then tubas: the low desk, bowed and gritty.
 	low: { ...ORCH.horn, level: 0.28, cutoffHz: 1300, pan: 0.25, reverb: 0.45 },
 	// Flutes a 2 with the first violins, from bar 28.
-	melody: { ...ORCH.melody, level: 0.3, pan: -0.1, reverb: 0.45 },
+	melody: {
+		...ORCH.melody,
+		level: 0.3,
+		pan: -0.1,
+		reverb: 0.45,
+		lowCutHz: 300,
+	},
 	// The violins' divided chord (bars 34–39).
 	violins: {
 		voice: "strings",
 		level: 0.16,
 		attackS: 0.12,
 		releaseS: 0.4,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1800,
 		envAmount: 1.2,
 		vibrato: 0.1,
 		pan: -0.2,
 		reverb: 0.5,
+		lowCutHz: 250,
 	},
 	// The held wind chord at rehearsal II, bowed.
 	tutti: {
@@ -167,22 +192,23 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.24,
 		attackS: 0.08,
 		releaseS: 2.2,
-		unison: 4,
+		unison: 5,
 		cutoffHz: 1600,
 		envAmount: 1.6,
 		drive: 0.3,
 		vibrato: 0.08,
 		pan: 0.15,
 		reverb: 0.55,
+		lowCutHz: 90,
 	},
 };
 
 // Every bar below is 0-based: score bar n is bar n − 1.
 
 const OPENING: NoteEvent[] = [
-	// Violins, violas on G3; cellos and basses on G2 (the basses sound G1,
-	// written here at the cellos' octave).
+	// Violins, violas on G3; cellos on G2; the basses, sounding G1.
 	...ostinato("ostinato", 0, 39, [G2, G3], dyn),
+	...ostinato("basses", 0, 39, [G1], dyn),
 	...ostinato("timpani", 0, 39, [G2], (b) => dyn(b) * 0.8, 0.5),
 	// Bars 3–7, bassoons I II and horns V VI (sounding): G held, D; D♭, C.
 	// Bars 8–12: G held, D; D♭, then the horns' G♭ into a held G.
@@ -319,7 +345,8 @@ const CLIMAX: NoteEvent[] = [
 	...chord("tutti", 0, 0, [53, 56, 61, 65, 68, 73], 20, 0.9),
 	// The ostinato on C in every string and the low brass: basses and
 	// double bassoon C2, cellos C2–C3, violas C3–C4, violins C5–C6.
-	...ostinato("ostinato", 0, 4, [36, 48, 60, 72], () => 0.9, 0.7),
+	...ostinato("ostinato", 0, 4, [48, 60, 72, 84], () => 0.9, 0.7),
+	...ostinato("basses", 0, 4, [36], () => 0.95, 0.7),
 ];
 
 /** Score bars 1–39, then rehearsal II to the end of the held chord. */

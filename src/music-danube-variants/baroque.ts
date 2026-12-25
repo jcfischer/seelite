@@ -10,7 +10,7 @@
  * **Terraced dynamics**, the baroque's loud and soft in blocks rather than
  * swells: the first phrase forte, its repeat piano as an echo, the third
  * forte with the strings doubling the tune and the organ filling the chord,
- * the last fortissimo. A trill on the cadence's leading note.
+ * the last fortissimo, a second desk moving under it in the chord's thirds. A trill on the cadence's leading note.
  *
  * The intro is a short prelude: the second harpsichord broken over the
  * Andantino's own harmonies, with the horn's call on the first.
@@ -22,25 +22,26 @@ import type { NoteEvent, PartSpec, Song } from "../music-score";
 export const BAROQUE_BPM = 126;
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
-	// The harpsichord: bright, quick to speak, quick to die.
 	harpsi: {
-		voice: "pluck",
-		level: 0.608,
-		decayS: 1.6,
-		releaseS: 0.15,
+		voice: "harpsi",
+		level: 0.5,
+		decayS: 5,
+		releaseS: 0.12,
 		cutoffHz: 6500,
 		pan: -0.15,
 		reverb: 0.3,
+		lowCutHz: 90,
 	},
 	// The second manual, running in eighths.
 	runner: {
-		voice: "pluck",
-		level: 0.418,
-		decayS: 1.1,
+		voice: "harpsi",
+		level: 0.34,
+		decayS: 4,
 		releaseS: 0.1,
 		cutoffHz: 4800,
 		pan: 0.25,
 		reverb: 0.3,
+		lowCutHz: 90,
 	},
 	// The organ's continuo: a held bass, its sixteen-foot octave under it.
 	organ: {
@@ -66,6 +67,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		index: 0.4,
 		pan: 0.1,
 		reverb: 0.5,
+		lowCutHz: 90,
 	},
 	strings: {
 		voice: "strings",
@@ -76,6 +78,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.06,
 		pan: -0.3,
 		reverb: 0.4,
+		lowCutHz: 200,
 	},
 };
 
@@ -179,6 +182,12 @@ const WALTZ: NoteEvent[] = [
 		const t = terrace(bar);
 		const v = VEL[t];
 		return [
+			...(t === "ff"
+				? [
+						note("strings", bar, 0, 1.95, pad[pad.length - 1], v * 0.6),
+						note("strings", bar, 2, 0.95, pad[1], v * 0.6),
+					]
+				: []),
 			...(how === "end" ? [] : broken(bar, chord, v * 0.85)),
 			note("organ", bar, 0, 2.9, bass, v),
 			note("organ", bar, 0, 2.9, bass - 12, v * 0.6),

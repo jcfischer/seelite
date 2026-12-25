@@ -170,18 +170,18 @@ const RENDERED = {
 	...Object.fromEntries(
 		["", "-cancel", "-run-short", "-run-long"].map((s) => [
 			`music-danube${s}`,
-			{ rms: 0.02615, peak: 0.13408, hz: 2169, onset: 17.15 },
+			{ rms: 0.02487, peak: 0.11148, hz: 2125, onset: 19.92 },
 		]),
 	),
 	...Object.fromEntries(
 		["", "-run-short"].flatMap((s) => [
 			[
 				`music-danube-oxygene${s}`,
-				{ rms: 0.02309, peak: 0.12652, hz: 2104, onset: 15.5 },
+				{ rms: 0.02241, peak: 0.1056, hz: 2398, onset: 11.17 },
 			],
 			[
 				`music-danube-hybrid${s}`,
-				{ rms: 0.02321, peak: 0.1062, hz: 2104, onset: 15.5 },
+				{ rms: 0.02224, peak: 0.10191, hz: 2398, onset: 11.17 },
 			],
 		]),
 	),

@@ -1124,7 +1124,7 @@ export const CLASSICAL_SET = Object.freeze(
 		["bach-jesu-joy", 71],
 		["debussy-nuages", 57],
 		["debussy-cathedrale", 70],
-		["debussy-clair-de-lune", 66],
+		["debussy-clair-de-lune", 69],
 		["grieg-mountain-king", 68],
 		["borodin-steppes", 63],
 		["rachmaninoff-isle-of-the-dead", 60],
@@ -1132,7 +1132,7 @@ export const CLASSICAL_SET = Object.freeze(
 		// The piano works on the piano (`src/music-classical/piano.ts`).
 		["satie-gymnopedie-1-piano", 70],
 		["satie-gnossienne-1-piano", 95],
-		["debussy-clair-de-lune-piano", 66],
+		["debussy-clair-de-lune-piano", 69],
 		["debussy-cathedrale-piano", 70],
 	]).map(([id, seconds]) => ({
 		name: `classical-${id}`,
