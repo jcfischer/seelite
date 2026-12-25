@@ -13,8 +13,9 @@ import { HULL_SPECS } from "../src/hull";
 import {
 	authoredPorterReady,
 	buildShipMesh,
-	installAuthoredPorter,
+	installAuthoredHull,
 	isAuthoredHull,
+	porterBuilder,
 	rebuildAuthoredStandIn,
 } from "../src/ship-mesh";
 import { PORTER_KM_PER_M } from "../src/porter-model";
@@ -75,7 +76,7 @@ describe("the Porter is the authored model", () => {
 		const template = (
 			root.getObjectByName("porter-model") as THREE.Object3D
 		).clone(true);
-		installAuthoredPorter(null);
+		installAuthoredHull("freighter", undefined);
 		let standIn: THREE.Group;
 		try {
 			standIn = buildShipMesh("freighter", "b").root;
@@ -84,7 +85,7 @@ describe("the Porter is the authored model", () => {
 			expect(standIn.userData.authored).not.toBe(true);
 			expect(standIn.getObjectByName("freighter-fuselage")).toBeDefined();
 		} finally {
-			installAuthoredPorter(template);
+			installAuthoredHull("freighter", porterBuilder(template));
 		}
 		expect(rebuildAuthoredStandIn(standIn!)).toBe(true);
 		expect(standIn!.userData.authored).toBe(true);
