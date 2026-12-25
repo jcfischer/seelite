@@ -204,9 +204,6 @@ export const HAT_ACCENTS: readonly (readonly number[])[] = [
 	hits("x-o.x-o.X-o.x-.o"),
 ];
 
-/** The minor chord tones a drive step may move to. */
-export const DRIVE_LADDER = [-2, 0, 3, 7, 10, 12, 15, 19, 22, 24] as const;
-
 const MAJOR_PENT = [0, 1, 2, 4, 5] as const;
 const MINOR_PENT = [0, 2, 3, 4, 6] as const;
 

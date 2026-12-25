@@ -21,7 +21,7 @@ import {
 	TECHNO_LINES,
 	type TechnoLineStyle,
 } from "../src/music-techno-lines";
-import { euclid } from "../src/music-techno-patterns";
+import { euclid, PROGRESSIONS } from "../src/music-techno-patterns";
 import { seededRand } from "../src/rng";
 import { APPROVED, written } from "./helpers/music-digest";
 
@@ -288,4 +288,9 @@ describe("the voice cap", () => {
 				MUSIC_VOICE_CAP,
 			);
 	}, 60000);
+});
+
+test("no progression moves a root more than a fourth, so none needs folding", () => {
+	for (const steps of PROGRESSIONS)
+		for (const step of steps) expect(Math.abs(step)).toBeLessThanOrEqual(5);
 });
