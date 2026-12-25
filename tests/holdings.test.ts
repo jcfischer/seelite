@@ -1,3 +1,4 @@
+import "./missing-shipment-overdue.test";
 import { npcLoadout } from "../src/npc-loadout";
 import {
 	opened as openedArc,

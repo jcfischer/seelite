@@ -132,6 +132,7 @@ import {
 	type TransitionEvent,
 	visit,
 	countShipmentJump,
+	recordShipmentDeparture,
 	type WorldState,
 	withDeathWreck,
 } from "./world-state";
@@ -291,7 +292,11 @@ export const holdingsAfterDeath = (
 		world: reconcileRescueBerths(
 			restoreMissingShipmentCustody(
 				withDeathWreck(
-					dying.world,
+					recordShipmentDeparture(
+						dying.world,
+						dying.commander.galaxyIndex,
+						dying.commander.systemIndex,
+					),
 					dying.commander.galaxyIndex,
 					deathWreckRow(dying.world, dying.commander, cause, frameId),
 					dying.world.gameTime,

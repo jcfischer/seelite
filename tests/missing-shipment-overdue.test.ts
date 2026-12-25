@@ -1,3 +1,5 @@
+import { holdingsAfterDeath } from "../src/holdings";
+import { newCommanderRecord } from "../src/save-envelope";
 import { gameMethods } from "./lib/game-methods";
 import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
 import { carrierKey } from "../src/carrier-key";
@@ -267,4 +269,29 @@ test("resuming a flown visit searches forward; a sighting during selection exclu
 	expect(
 		arrival.subject.commerceWorld.galaxies[0].missingShipments,
 	).toHaveLength(0);
+});
+
+test("death records leaving the flown system before restoring an earlier dock", () => {
+	const w = due();
+	w.galaxies[0].shipmentDepartures = { [record.index]: 0 };
+	const checkpoint = newCommanderRecord("courier", { systemIndex: 0 });
+	checkpoint.dockedAt = carrierKey(0, "station-trade");
+	const dying = newCommanderRecord("courier", { systemIndex: record.index });
+	dying.flight.pos = [1e8, 2e8, 3e8];
+	for (const cause of ["destroyed", "eject"] as const) {
+		const restored = holdingsAfterDeath(
+			checkpoint,
+			{ world: w, commander: dying },
+			cause,
+		);
+		expect(restored.commander.systemIndex).toBe(0);
+		expect(restored.world.galaxies[0].shipmentDepartures?.[record.index]).toBe(
+			now,
+		);
+		const loaded = parseWorld(serializeWorld(restored.world));
+		const search = shipmentSearch(loaded, record, actors)!;
+		expect(search.searchStartAtS).toBe(now);
+		expect(selectMissingShipment(search)!.lossAtS).toBeGreaterThan(now);
+	}
+	expect(w.galaxies[0].shipmentDepartures[record.index]).toBe(0);
 });
