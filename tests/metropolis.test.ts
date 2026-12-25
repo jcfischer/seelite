@@ -148,3 +148,16 @@ test("the Blender surface replaces city paint without changing lights or the doc
 		installMetropolisSurface(null);
 	}
 });
+
+test("rim plating crosses the end face in metres and keeps the armour darker than white", () => {
+	const m = buildStationForm("trade", "f", 0x969696, 1, 47);
+	const rotor = m.root
+		.getObjectByName("outward-wheel-left")!
+		.getObjectByName("rotor")!;
+	const skin = rotor.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>;
+	const uv = skin.geometry.getAttribute("uv");
+	expect(uv.getY(49) - uv.getY(0)).toBeCloseTo(195 / 200);
+	expect(uv.getX(48)).toBeCloseTo(uv.getX(97));
+	expect(skin.material.color.r).toBeLessThan(0.45);
+	m.dispose();
+});

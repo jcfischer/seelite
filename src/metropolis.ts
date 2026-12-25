@@ -20,6 +20,25 @@ const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const box = new T.BoxGeometry(1, 1, 1);
 type Materials = Record<string, T.MeshStandardMaterial>;
 
+function wrapPlating(g: T.BufferGeometry, radius: number, rows: number) {
+	const segments = g.userData.ringSize;
+	const stride = segments + 1;
+	const uv = g.getAttribute("uv"),
+		pos = g.getAttribute("position");
+	scaleUVs(g, 1 / 200, 1 / 200);
+	const turns = Math.max(1, Math.round((2 * Math.PI * radius) / 200));
+	let distance = 0;
+	for (let row = 0; row < rows; row++) {
+		const start = row * stride;
+		if (row > 0)
+			distance += v()
+				.fromBufferAttribute(pos, start)
+				.distanceTo(v().fromBufferAttribute(pos, start - stride));
+		for (let j = 0; j <= segments; j++)
+			uv.setXY(start + j, (turns * j) / segments, distance / 200);
+	}
+}
+
 class Parts {
 	panes: T.Matrix4[] = [];
 	pieces = new Map<string, T.BufferGeometry[]>();
@@ -67,7 +86,7 @@ class Parts {
 	}
 	ring(mat: string, r: number, width: number, depth: number, z = 0) {
 		const g = wheelRimGeometry(r - width, r, z, depth);
-		scaleUVs(g, 1 / 200, 1 / 200);
+		wrapPlating(g, r, 5);
 		this.add(g, mat);
 		g.dispose();
 	}
@@ -104,7 +123,7 @@ function drum(
 		],
 		{ segments: 24, subdivisions: 1 },
 	);
-	scaleUVs(g, 1 / 200, 1 / 200);
+	wrapPlating(g, r, 4);
 	parts.add(
 		g,
 		mat,
@@ -396,7 +415,7 @@ function wheel(mats: Materials, r: number) {
 		],
 		{ segments: 48, subdivisions: 1 },
 	);
-	scaleUVs(cap, 1 / 200, 1 / 200);
+	wrapPlating(cap, 190, 2);
 	p.add(cap, "skin");
 	cap.dispose();
 	p.ring("dark", 105, 55, 14, 172);
@@ -422,27 +441,27 @@ export function buildMetropolis(
 	const texture = metropolisArmour(albedo);
 	const mats: Materials = {
 		skin: new T.MeshStandardMaterial({
-			color: 0xf6f2e9,
+			color: 0x979da2,
 			map: texture,
 			metalnessMap: roughness,
 			normalMap: normal,
 			normalScale: new T.Vector2(0.7, 0.7),
 			roughnessMap: roughness,
-			roughness: 0.81,
-			metalness: 0.3,
+			roughness: 0.96,
+			metalness: 0.49,
 		}),
 		alloy: new T.MeshStandardMaterial({
-			color: 0xbec6d0,
-			map: texture,
+			color: 0x546271,
+			map: metropolisPlating(albedo),
 			metalnessMap: roughness,
 			normalMap: normal,
 			normalScale: new T.Vector2(0.7, 0.7),
 			roughnessMap: roughness,
-			roughness: 0.76,
-			metalness: 0.4,
+			roughness: 0.94,
+			metalness: 0.61,
 		}),
 		facade: new T.MeshStandardMaterial({
-			color: 0xd7dbe0,
+			color: 0x868f97,
 			map: metropolisPlating(albedo),
 			metalnessMap: roughness,
 			normalMap: normal,
@@ -458,7 +477,7 @@ export function buildMetropolis(
 			metalness: 0.68,
 		}),
 		bronze: new T.MeshStandardMaterial({
-			color: 0xc7a883,
+			color: 0xc48747,
 			roughness: 0.5,
 			metalness: 0.46,
 		}),
@@ -518,7 +537,7 @@ export function buildMetropolis(
 		bp = new Parts(mats);
 	drum(bp, "alloy", 120, 2720);
 	for (const y of [-1000, -500, 0, 500, 1000]) {
-		drum(bp, "skin", 245, 290, 0, y);
+		drum(bp, "alloy", 245, 290, 0, y);
 		drum(bp, "dark", 251, 30, 0, y + 110);
 		drum(bp, "bronze", 257, 6, 0, y + 130);
 	}
@@ -615,7 +634,7 @@ function buildDecks(fixed: T.Group, fixedParts: Parts) {
 				rr = x === 0 ? 380 : sideRadius;
 			const deck = new T.Group(),
 				deckParts = new Parts(mats);
-			drum(deckParts, "skin", rr, 42, 0, yy);
+			drum(deckParts, "alloy", rr, 42, 0, yy);
 			drum(deckParts, "dark", rr + 2, 14, 0, yy - 8);
 			windows(deckParts, rr + 3, yy - 7, 180);
 			for (let k = 0; k < 24; k++) {
@@ -636,6 +655,11 @@ function buildDecks(fixed: T.Group, fixedParts: Parts) {
 				]) {
 					const center = yy + side * (height / 2 + 24);
 					drum(deckParts, "alloy", radius, height, dx, center, dz);
+					for (const fraction of [0.12, 0.85]) {
+						const band = yy + side * (24 + height * fraction);
+						drum(deckParts, "skin", radius + 2, 12, dx, band, dz);
+						drum(deckParts, "bronze", radius + 3, 2, dx, band + side * 7, dz);
+					}
 					for (let h = 35; h < height; h += 35)
 						windows(deckParts, radius + 2, yy + side * (h + 24), 48, dx, dz);
 					drum(
