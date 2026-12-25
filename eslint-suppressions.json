@@ -2867,7 +2867,7 @@
   },
   "src/music-generate-school.ts": {
     "max-params": {
-      "count": 3
+      "count": 2
     },
     "no-nested-ternary": {
       "count": 1

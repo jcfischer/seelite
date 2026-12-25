@@ -864,6 +864,25 @@ function threat(
 	return w.events;
 }
 
+const DANGER_PARTS =
+	"drone choir anchor curL curR tick kick gallop hat snare acid strings lead".split(
+		" ",
+	);
+const DANGER_GAIN = 1.36;
+
+function flightParts(own: Song["parts"], bpm: number): Song["parts"] {
+	const parts = { ...own, ...arrangedParts(bpm) };
+	return {
+		...parts,
+		...Object.fromEntries(
+			DANGER_PARTS.map((p) => [
+				p,
+				{ ...parts[p], level: parts[p].level * DANGER_GAIN },
+			]),
+		),
+	};
+}
+
 /** A system's flight bed, fourth form: calm, wary and threat from the eight
  *  types, combat the Berlin bed's. Each variant is a new movement: its own
  *  form, patterns and texture. */
@@ -920,7 +939,7 @@ export function schoolFlightBed(
 	return {
 		name: `school ${systemSeed >>> 0}/${variant}`,
 		beatsPerBar: 4,
-		parts: { ...berlin.parts, ...arrangedParts(bpm) },
+		parts: flightParts(berlin.parts, bpm),
 		sections,
 		tempo,
 		space: SCHOOL_SPACE,

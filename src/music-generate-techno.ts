@@ -439,6 +439,14 @@ export const LEVEL_LINES: Readonly<Record<MusicLevel, number>> = {
 	combat: 2,
 };
 
+/** How loud those lines are: they step back behind the groove in danger. */
+export const LINE_LOUDNESS: Readonly<Record<MusicLevel, number>> = {
+	calm: 1,
+	wary: 0.7,
+	threat: 0.55,
+	combat: 0.6,
+};
+
 /** Each phrase's heat: rising through the intro, low and then climbing
  *  through a breakdown, highest at the drop. */
 export function phraseHeat(plan: readonly Phrase[], lines: number): Heat[] {
@@ -922,7 +930,8 @@ export function technoSection(
 			(part, beat, dur, pitch, vel) => {
 				const off = Math.abs((((beat * 4) % 2) + 2) % 2) - 1;
 				const late = Math.abs(off) < 1e-6 ? spec.swing : 0;
-				w.at(part, beat + late, dur, pitch, Math.min(1, vel * energy));
+				const loud = energy * LINE_LOUDNESS[level];
+				w.at(part, beat + late, dur, pitch, Math.min(1, vel * loud));
 			},
 			scene,
 			rand,

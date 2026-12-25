@@ -182,14 +182,20 @@ describe("the sequence-school bed", () => {
 			expect(song.parts[part].voice, part).toBe("moog");
 	});
 
-	test("combat is the Berlin bed's: its notes, voices and tempo", () => {
+	test("combat is the Berlin bed's: its notes, voices and tempo, every part raised alike", () => {
 		for (const seed of [1234, 5, 99]) {
 			const school = schoolFlightBed(seed, 0);
 			const berlin = berlinFlightBed(seed, 0);
 			const combat = section(school, "combat");
 			expect(combat).toEqual(section(berlin, "combat"));
-			for (const part of new Set(combat.events.map((e) => e.part)))
-				expect(school.parts[part], part).toEqual(berlin.parts[part]);
+			const raised = new Set<string>();
+			for (const part of new Set(combat.events.map((e) => e.part))) {
+				const { level, ...sound } = school.parts[part];
+				const { level: was, ...own } = berlin.parts[part];
+				expect(sound, part).toEqual(own);
+				raised.add((level / was).toFixed(3));
+			}
+			expect(raised.size).toBe(1);
 			expect(school.tempo[3].bpm).toBe(berlin.tempo[3].bpm);
 		}
 	});

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CRUISE_TEMPO, musicArms, REFRESH_S } from "../src/music-director";
 import { MusicEngine } from "../src/music-engine";
+import { schoolFlightBed } from "../src/music-generate-school";
 import { STATION_ROLES } from "../src/music-generate";
 import {
 	acidVersions,
@@ -267,6 +268,47 @@ function peakVoices(song: Song, from: string): number {
 	}
 	return peak;
 }
+
+function loudness(song: Song, name: string, from: number, bars: number) {
+	const SR = 48000;
+	const at = song.sections.findIndex((x) => x.name === name);
+	const events = section(song, name)
+		.events.filter((e) => e.bar >= from && e.bar < from + bars)
+		.map((e) => ({ ...e, bar: e.bar - from }));
+	const cut = {
+		...song,
+		sections: song.sections.map((s, i) => (i === at ? { ...s, events } : s)),
+	};
+	const e = new MusicEngine(SR);
+	e.command({ type: "load", id: "s", song: cut }, 0);
+	e.command({ type: "play", id: "s", section: name, at: "bar", hold: true }, 0);
+	const end = ((bars * 240) / song.tempo[at].bpm) * SR;
+	const L = new Float32Array(128);
+	const R = new Float32Array(128);
+	let sum = 0;
+	for (let f = 0; f < end; f += 128) {
+		e.render(L, f, R);
+		for (let i = 0; i < 128; i++) sum += (L[i] ** 2 + R[i] ** 2) / 2;
+	}
+	return sum / end;
+}
+
+describe("the levels' loudness", () => {
+	for (const [bed, make] of [
+		["school", schoolFlightBed],
+		["techno", technoFlightBed],
+	] as const)
+		test(`${bed}: danger is about as loud as calm`, () => {
+			const songs = [1234, 99, 7].map((seed) => make(seed, 0));
+			const mean = (name: string, from: number) =>
+				songs.reduce((sum, s) => sum + loudness(s, name, from, 16), 0);
+			const calm = mean("calm", 32);
+			for (const name of ["wary", "threat", "combat"]) {
+				const db = 10 * Math.log10(mean(name, 0) / calm);
+				expect(Math.abs(db), `${name} ${db.toFixed(1)} dB`).toBeLessThan(3);
+			}
+		}, 120000);
+});
 
 describe("the voice cap", () => {
 	for (const style of TECHNO_STYLE_NAMES)
