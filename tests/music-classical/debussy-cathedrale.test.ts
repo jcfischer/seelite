@@ -42,3 +42,13 @@ test("about a minute", () => {
 	expect(CATHEDRALE_SECONDS).toBeGreaterThan(40);
 	expect(CATHEDRALE_SECONDS).toBeLessThan(100);
 });
+
+test("the marcato stacks are struck, then struck again a bar later, both hands", () => {
+	for (const bar of [3, 4])
+		expect(
+			events
+				.filter((e) => e.part === "stack" && e.bar === bar)
+				.map((e) => e.pitch)
+				.sort((a, b) => a - b),
+		).toEqual([56, 61, 66, 68, 78, 80, 87, 92]);
+});

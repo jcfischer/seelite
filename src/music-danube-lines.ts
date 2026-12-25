@@ -46,6 +46,9 @@ export interface WeaveSpec {
 
 const EDGE = 1e-6;
 
+const stepsInto = (fill: Fill, beat: number, o: WeaveSpec) =>
+	Math.round((beat - (o.beatsPerBar - fill.span)) / o.step);
+
 /** Write a line's events, its bars counted from 0. The notes, the accents and
  *  the gate lengths each run on a cycle of their own, so an accent lands on
  *  another note every time round: `music-interlock.ts`'s way, in any metre.
@@ -63,9 +66,8 @@ export function weave(o: WeaveSpec): NoteEvent[] {
 		const beat = Math.max(0, t - bar * beatsPerBar);
 		const loud = o.vel(bar);
 		if (loud <= 0) continue;
-		const fill = o.fill?.(bar) ?? null;
-		const from = beatsPerBar - (fill?.span ?? 0);
-		if (fill && beat > from - EDGE) {
+		const fill = o.fill?.(bar);
+		if (fill && stepsInto(fill, beat, o) >= 0) {
 			if (struck.has(bar)) continue;
 			struck.add(bar);
 			out.push(
