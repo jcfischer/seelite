@@ -14,7 +14,8 @@ chooses it — once per version where the browser keeps it, at every start in
 a private window — and YouTube's player for the home trailer, loaded only when
 the player presses its poster (click-to-play, 2026-10-03, `src/public-site.ts`)
 — and the music's instrument samples, from this site's own origin: a set's
-manifest and only the recordings a loaded song plays, each once a session
+manifest and only the recordings a loaded song plays, let go when no loaded song plays them
+and read again when one does
 (2026-10-06, `src/music-samples.ts`). The voice is
 the one trained model the game runs and the samples the one recorded asset; the
 map's Constraints ([map-1-constraints.md](map-1-constraints.md)) carry the rulings.

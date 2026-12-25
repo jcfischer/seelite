@@ -297,3 +297,62 @@ describe("the approved voices", () => {
 		expect(later(true)).toEqual(later(false));
 	});
 });
+
+describe("letting recordings go", () => {
+	const layers = [0.5, 1].map((maxVelocity) => ({
+		maxVelocity,
+		zones: [48, 72].map((root) => ({
+			root,
+			scale: 1 / 32767,
+			data: new Int16Array(64).fill(9000),
+		})),
+	}));
+	const held = () => {
+		const b = bank(16);
+		b.addSamples("m", { rate: SR, gain: 1, layers });
+		return b;
+	};
+	const p = part("sampler", { samples: "m" });
+	const sounding = (b: VoiceBank) =>
+		[0.4, 0.9].map((vel) =>
+			[48, 72].map((pitch) => {
+				const before = b.sounding;
+				b.noteOn(0, p, 0, 0, pitch, vel, SR);
+				return b.sounding > before;
+			}),
+		);
+
+	test("only the recordings named fall silent", () => {
+		const b = held();
+		b.removeSamples("m", [{ layer: 1, root: 48 }]);
+		expect(sounding(b)).toEqual([
+			[true, true],
+			[false, true],
+		]);
+	});
+
+	test("several go at once, and one let go can be sent again", () => {
+		const b = held();
+		b.removeSamples("m", [
+			{ layer: 0, root: 72 },
+			{ layer: 1, root: 48 },
+		]);
+		expect(sounding(b)).toEqual([
+			[true, false],
+			[false, true],
+		]);
+		b.addSamples("m", { rate: SR, gain: 1, layers });
+		expect(sounding(b)).toEqual([
+			[true, true],
+			[true, true],
+		]);
+	});
+
+	test("without names the whole set goes, and a set never held is no error", () => {
+		const b = held();
+		b.removeSamples("m");
+		expect(b.hasSamples("m")).toBe(false);
+		b.removeSamples("other", [{ layer: 0, root: 48 }]);
+		expect(b.hasSamples("other")).toBe(false);
+	});
+});

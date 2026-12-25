@@ -21,7 +21,7 @@
  */
 
 import { pickLayer, pickZone } from "./music-sample-pick";
-import type { PartSpec, SampleBank, VoiceKind } from "./music-score";
+import type { PartSpec, SampleBank, SampleKey, VoiceKind } from "./music-score";
 import { stringsDefaults } from "./strings-params";
 
 // Each voice's number in the bank's `kind` array, which is a `Uint8Array`
@@ -830,8 +830,23 @@ export class VoiceBank {
 		});
 	}
 
-	removeSamples(name: string) {
-		this.sets.delete(name);
+	removeSamples(name: string, zones?: readonly SampleKey[]) {
+		const held = this.sets.get(name);
+		if (!held || !zones) {
+			this.sets.delete(name);
+			return;
+		}
+		const gone = (layer: number, root: number) =>
+			zones.some((z) => z.layer === layer && z.root === root);
+		this.sets.set(name, {
+			...held,
+			layers: held.layers.map((l, li) => ({
+				...l,
+				zones: l.zones.map((z) =>
+					gone(li, z.root) ? { root: z.root, scale: 0, data: null } : z,
+				),
+			})),
+		});
 	}
 
 	/** Whether a sample set has arrived. */
