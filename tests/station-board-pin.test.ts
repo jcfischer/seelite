@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { escapeHtml } from "../src/escape-html";
 import {
 	canPostJobs,
 	type JobOffer,
@@ -7,7 +8,7 @@ import {
 } from "../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { RELAY_REPAIR_S, RELAY_WRECK_S } from "../src/pirate-relay";
-import { journalBody } from "../src/requests-view";
+import { boardBody, journalBody } from "../src/requests-view";
 import { StationBoard } from "../src/station-board";
 import { newCommander } from "../src/station-commerce";
 import { effectiveCarrier } from "../src/world-state";
@@ -283,5 +284,148 @@ describe("the Journal's line for a pursuit whose lead names a station (node #163
 		};
 		expect(Object.keys(game.requestsView().arcOffers)).toHaveLength(1);
 		expect(leadLines(game)).toEqual([DOCK_THERE, DOCK_THERE]);
+	});
+});
+
+describe("the message a docking leaves at the top of the Board and the Journal (node #1635)", () => {
+	const crossTheAperture = async (dock: BoardDock) => {
+		const { adoptHoldings: _, ...fields } = await dockedGame(dock);
+		const game = await liveGame("actOnRequest", {
+			...fields,
+			saveDirty() {},
+			markRungs() {},
+			consoleNotify() {},
+		});
+		const crossing = await liveGame("bankLadders", { ...game });
+		crossing.bankLadders(stationKeyAt(dock), dock.station.id);
+		for (const banked of [
+			"requests",
+			"requestMessage",
+			"commander",
+			"ladders",
+			"ladderPending",
+		])
+			game[banked] = crossing[banked];
+		return game;
+	};
+	const message = (game: any): string => {
+		const view = game.requestsView();
+		for (const body of [boardBody(view), journalBody(view)])
+			expect(body).toContain(`role="status">${escapeHtml(view.message)}</p>`);
+		return view.message;
+	};
+	const fillShortage = (game: any, dock: BoardDock) => {
+		game.commerceWorld = tradeAt(dock, "Food", -24);
+		game.stationConsoleRevision += 1;
+	};
+	const questionOf = (dock: BoardDock) =>
+		dock.requests.arcsById[PURSUIT].question;
+	const announced = (dock: BoardDock) =>
+		`Supply order is on this station's Board for "${questionOf(dock)}".`;
+	const stepOf = (game: any) => Object.keys(game.requestsView().arcOffers)[0];
+
+	test("goes when the pursuit has no step here any more, and the read writes nothing", async () => {
+		const dock = pursuitDock(19);
+		const game = await crossTheAperture(dock);
+		expect(message(game)).toBe(announced(dock));
+		fillShortage(game, dock);
+		const { requests, requestMessage } = game;
+		expect(message(game)).toBe("");
+		expect(game.requests).toBe(requests);
+		expect(game.requestMessage).toBe(requestMessage);
+	});
+
+	test("goes when another job replaces the step, and the new one is not announced", async () => {
+		const dock = pursuitDock(11);
+		const game = await crossTheAperture(dock);
+		expect(message(game)).toBe(announced(dock));
+		fillShortage(game, dock);
+		expect(Object.keys(game.requestsView().arcOffers)).toHaveLength(1);
+		expect(message(game)).toBe("");
+	});
+
+	test("keeps what it says about another pursuit", async () => {
+		const dock = pursuitDock(19);
+		const step = stepOf(await dockedGame(dock));
+		const { offers } = (await dockedGame(dock)).requestsView();
+		const terms = offers.find((o: JobOffer) => o.id === step);
+		const { byId, arcsById } = dock.requests;
+		const lead = arcsById[PURSUIT] as any;
+		const game = await crossTheAperture({
+			...dock,
+			requests: {
+				...dock.requests,
+				byId: {
+					...byId,
+					second: byId[PURSUIT],
+					[step]: { ...byId[PURSUIT], offerId: step, terms },
+				},
+				arcsById: {
+					...arcsById,
+					second: {
+						...lead,
+						question: "Another question?",
+						finishedStepOfferIds: [step],
+					},
+				},
+			},
+		});
+		const other =
+			'Nothing here fits "Another question?" any more. Lead from MARELE: ORUSLALE may have the next step. Dock there to see it.';
+		expect(message(game)).toBe(`${announced(dock)} ${other}`);
+		fillShortage(game, dock);
+		expect(message(game)).toBe(other);
+	});
+
+	test("stays while only the clock moves", async () => {
+		const dock = pursuitDock(11);
+		const game = await crossTheAperture(dock);
+		message(game);
+		game.world.gameTime += 3_600;
+		expect(message(game)).toBe(announced(dock));
+	});
+
+	test("stands from the crossing to the berth, and not after the launch", async () => {
+		const dock = pursuitDock(19);
+		const game = await crossTheAperture(dock);
+		game.dock = { phase: "arriving", stationId: dock.station.id };
+		expect(message(game)).toBe(announced(dock));
+		game.dock = { phase: "docked", stationId: dock.station.id };
+		fillShortage(game, dock);
+		expect(message(game)).toBe("");
+		game.dock = { phase: "launching", stationId: dock.station.id };
+		expect(message(game)).toBe("");
+		game.dock = { phase: "flying", stationId: null };
+		expect(message(game)).toBe("");
+	});
+
+	test.each([
+		["a receipt", "accept", stepOf, /^Accepted/],
+		["a refusal", "report", stepOf, /./],
+	] as const)(
+		"%s that replaced it stays when the step goes",
+		async (_, action, idOf, says) => {
+			const dock = pursuitDock(19);
+			const game = await crossTheAperture(dock);
+			game.actOnRequest(action, idOf(game));
+			const said = message(game);
+			expect(said).toMatch(says);
+			expect(said).not.toBe(announced(dock));
+			fillShortage(game, dock);
+			expect(message(game)).toBe(said);
+		},
+	);
+
+	test("a handover sentence that replaced it stays when the step goes", async () => {
+		const dock = pursuitDock(19);
+		const game = await crossTheAperture(dock);
+		game.adoptHoldings({
+			kind: "shipment",
+			holdings: game.holdings(),
+			world: game.commerceWorld,
+			signals: { hullChanged: null, message: "Handed over.", readied: false },
+		});
+		fillShortage(game, dock);
+		expect(message(game)).toBe("Handed over.");
 	});
 });
