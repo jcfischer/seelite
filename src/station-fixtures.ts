@@ -687,10 +687,7 @@ interface DeclarationContext {
  * **Ship scale.** The principal's ruling on the first sheet (2026-09-06): a
  * station is huge beside a ship, and details sized to the station — the
  * Coriolis's first trusses were 47 m wide — hide that, because nothing in
- * the frame says how big anything is. Details sized to a ship say it. A
- * courier is 57.5 m long, 51 m in the beam and 12 m tall (`hull.ts`), so a
- * truss is a ship's height wide, a radiator panel half a ship, a tank a
- * ship's height across and a ship long, a pipe a hatch. Every declaration
+ * the frame says how big anything is. Details sized to a ship say it. Every declaration
  * below and the assembly (`station-mesh.ts`) read from here, in kilometres,
  * and `tests/station-finish.test.ts` reads every member back against the
  * caps. Counts rose as sizes fell: the pools make a member cheap.

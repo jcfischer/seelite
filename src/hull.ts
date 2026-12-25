@@ -881,17 +881,17 @@ const HULL_ROWS: Readonly<Record<HullId, Omit<HullSpec, "vents">>> = {
 	courier: {
 		role: "player-baseline",
 		variant: "a",
-		env: { lengthKm: 0.0575, beamKm: 0.0524, heightKm: 0.0096 },
-		envCentre: { rightKm: 0, upKm: 0.001, foreKm: 0.0018 },
+		env: { lengthKm: 0.0351, beamKm: 0.032, heightKm: 0.0059 },
+		envCentre: { rightKm: 0, upKm: 0.0006, foreKm: 0.0011 },
 		massT: 60,
 		thrustMN: 120,
 		ventShares: {
 			main: 1,
 			retro: 0.5,
 			strafe: 0.416667,
-			pitch: 0.00769567,
-			yaw: 0.0132061,
-			roll: 0.00678681,
+			pitch: 0.00469945,
+			yaw: 0.00806447,
+			roll: 0.00414634,
 		},
 		ventPlacement: {
 			retroX: 0.5,
