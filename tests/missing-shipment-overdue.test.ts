@@ -776,3 +776,26 @@ test("a save with no unknown visit history gains no history start", () => {
 		false,
 	);
 });
+
+test("arming a future loss settles nothing else that is due", () => {
+	const first = reserveMissingShipment(newWorld(47), record, [actor]);
+	const elsewhere = structuredClone(first.galaxies[0].missingShipments[0]);
+	elsewhere.binding.system = record.index + 1;
+	const w = advanceTo(newWorld(47), now);
+	w.galaxies[0].missingShipments = [elsewhere];
+	const search = shipmentSearch(w, record, [actor])!;
+	const selected = selectMissingShipment(search)!;
+	expect(selected.lossAtS).toBeGreaterThan(now);
+	const rows = armMissingShipment(w, search, selected).galaxies[0]
+		.missingShipments;
+	expect(rows).toHaveLength(2);
+	expect(rows[0]).toEqual(elsewhere);
+});
+
+test("a history start on the saved clock itself loads", () => {
+	const w = due();
+	w.galaxies[0].shipmentHistorySinceS = now;
+	expect(parseWorld(serializeWorld(w)).galaxies[0].shipmentHistorySinceS).toBe(
+		now,
+	);
+});
