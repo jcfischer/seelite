@@ -478,8 +478,42 @@ export type TrafficPresence = "flying" | "parked-home" | "absent";
  */
 export interface CarrierConditionRow {
 	condition: OperationalCondition;
-	recovery?: { kind: RecoveryKind } | undefined;
+	recovery?:
+		| { kind: RecoveryKind; initiatedBy?: Pick<Provenance, "causeKind"> }
+		| undefined;
 }
+
+const TOW_CAUSE = "distress-tow";
+
+/** A freighter whose drive failed on its way: disabled where it is, with a tow
+ *  home at `towAtS`. It flies again at its next departure. */
+export const trafficBreakdown = (
+	systemIndex: number,
+	actor: { schedule: TrafficSchedule; homeStationId: string },
+	now: number,
+	towAtS: number,
+): TransitionEvent[] => [
+	{
+		kind: "disable",
+		occurredAt: now,
+		cause: {
+			causeKind: "mechanical-failure",
+			actorId: "unrecorded",
+			playerRole: "none",
+		},
+	},
+	{
+		kind: "repair-start",
+		occurredAt: now,
+		cause: {
+			causeKind: TOW_CAUSE,
+			actorId: `${systemIndex}:${actor.homeStationId}`,
+			playerRole: "none",
+		},
+		consequenceArea: `station:${actor.homeStationId}`,
+		completesAt: nextTrafficDepartureAtS(actor.schedule, towAtS),
+	},
+];
 
 /**
  * The one rule for who flies a route, who sits at home, and who is not there.
@@ -499,6 +533,7 @@ export const trafficPresence = (
 	// disables — but a `disable` with no completion is still a ship at home, and
 	// answering `absent` here would let a half-written divert empty a berth.
 	if (carrier.condition === "disabled") return "parked-home";
+	if (carrier.recovery?.initiatedBy?.causeKind === TOW_CAUSE) return "absent";
 	if (carrier.condition === "repairing" && carrier.recovery?.kind === "repair")
 		return "parked-home";
 	return "absent";
@@ -525,7 +560,9 @@ export const trafficPresence = (
  */
 export const strikeClock = (carrier: {
 	condition: OperationalCondition;
-	recovery?: { kind: RecoveryKind; startedAt: number } | undefined;
+	recovery?:
+		| (NonNullable<CarrierConditionRow["recovery"]> & { startedAt: number })
+		| undefined;
 }): number | null =>
 	trafficPresence(carrier) === "parked-home"
 		? (carrier.recovery?.startedAt ?? null)

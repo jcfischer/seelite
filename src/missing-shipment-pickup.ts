@@ -42,6 +42,7 @@ export function scoopShipmentItem(
 	const key = SHIPMENT_ITEM_KEYS[event.containerIndex];
 	if (
 		!row.loss ||
+		row.cause === "failure" ||
 		row.binding.instance !== event.instanceOrdinal ||
 		row.identifiedAtS === undefined ||
 		event.at < row.binding.lossAtS ||

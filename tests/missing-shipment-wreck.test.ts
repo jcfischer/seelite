@@ -356,6 +356,12 @@ test("the cue lists what is observed and nothing otherwise", () => {
 		km: 1234,
 	};
 	expect(wreckCueMarkup(cue)).toContain("DERELICT · IDENTIFIED</small>");
+	expect(wreckCueMarkup({ ...cue, hull: "DISABLED" })).toContain(
+		"DISABLED · IDENTIFIED</small>",
+	);
+	expect(
+		wreckCueMarkup({ ...cue, hull: "DISABLED", identified: false }),
+	).toContain("DERELICT · SCANNER RETURN</small>");
 	expect(wreckCueMarkup({ ...cue, identified: false })).toContain(
 		"DERELICT · SCANNER RETURN</small>",
 	);

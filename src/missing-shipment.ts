@@ -46,6 +46,7 @@ export interface MissingShipmentInput {
 	record: SystemRecord;
 	roster: readonly { actor: TrafficActor; instance: number }[];
 	searchStartAtS: number;
+	later?: true;
 }
 
 /** Replays the selected visit; no schedule ordinal can replace its flown identity. */
@@ -187,7 +188,9 @@ export function selectMissingShipment(
 			});
 		}
 	}
-	const machinery = candidates.filter((c) => c.good === "Machinery");
+	const machinery = input.later
+		? []
+		: candidates.filter((c) => c.good === "Machinery");
 	const eligible = machinery.length ? machinery : candidates;
 	eligible.sort(
 		(a, b) => a.arrivalAtS - b.arrivalAtS || compareCarrierKeys(a.key, b.key),

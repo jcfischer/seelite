@@ -7,6 +7,7 @@ import {
 	type ShipmentLead,
 	shipmentLeads,
 } from "./missing-shipment-clues";
+import { causeOf, type IncidentCause } from "./incident-cause";
 import { type MissingShipmentRow } from "./missing-shipment-state";
 import { anchorFor } from "./missing-shipment-wreck";
 import { makeSystem } from "./sim";
@@ -47,6 +48,15 @@ const LABELS: Record<Ladder, string> = {
 	combat: "Reconstruct attack direction",
 };
 
+const DAMAGE_READINGS: Record<IncidentCause, string> = {
+	piracy:
+		"Inconclusive: observed damage carries no recorded attack bearings. Attacker unidentified.",
+	accident:
+		"No attack to reconstruct: the hull is torn by a collision. No attacker recorded.",
+	failure:
+		"No attack to reconstruct: the hull is whole and its drive has failed.",
+};
+
 const originObservation = (row: MissingShipmentRow) =>
 	row.observations.find((o) => o.channel === "report" || o.channel === "relay");
 
@@ -81,8 +91,7 @@ function resultText(
 	career: Ladder,
 ): string {
 	const { world, galaxy } = input;
-	if (career === "combat")
-		return "Inconclusive: observed damage carries no recorded attack bearings. Attacker unidentified.";
+	if (career === "combat") return DAMAGE_READINGS[causeOf(row)];
 	if (career === "exploration")
 		return "Damaged beacon interpreted: sweep uncertainty halved. Fly the area to identify its source.";
 	const b = row.binding;

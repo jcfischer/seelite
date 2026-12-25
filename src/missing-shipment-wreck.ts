@@ -1,5 +1,7 @@
 import { carrierKey } from "./carrier-key";
 import { type DerelictPose, deathWreckPose } from "./derelict";
+import { adriftPose, isUnderWay } from "./incident-adrift";
+import { causeOf } from "./incident-cause";
 import { memoryIncidentId, openShipmentIn } from "./missing-shipment-rows";
 import { wreckGone } from "./incident-time";
 import { identifyRangeKm } from "./long-range-scanner";
@@ -11,6 +13,18 @@ import { length, sub, type Vec3 } from "./vec3";
 import { identifyMissingShipment, type WorldState } from "./world-state";
 
 const WRECK_ID = "missing-freighter";
+
+/** What a lost freighter looks like: torn by fire, torn by a collision, whole
+ *  and dark, or whole and flying again. */
+export type HullDamage = "attack" | "collision" | "none" | "under-way";
+
+const LEFT_BY = {
+	piracy: "attack",
+	accident: "collision",
+	failure: "none",
+} as const;
+
+export const lostFreighterId = (system: number) => carrierKey(system, WRECK_ID);
 
 /** The body a loss at `pos` hangs from: the nearest inside flight's near
  *  range, else the star at the origin. */
@@ -42,6 +56,22 @@ export function missingShipmentWreck(
 	const row = openShipmentIn(world.galaxies[galaxy], index);
 	if (!row?.loss || at < row.binding.lossAtS || wreckGone(row, at)) return null;
 	const { lossAtS, instance, good } = row.binding;
+	const found = {
+		key: lostFreighterId(index),
+		incidentId: memoryIncidentId(row),
+		identified: row.identifiedAtS !== undefined,
+		damage: LEFT_BY[causeOf(row)] as HullDamage,
+	};
+	if (row.cause === "failure") {
+		const poseAt = (t: number) => adriftPose(world.seed, system, row, t);
+		return {
+			...found,
+			damage: isUnderWay(row, at) ? ("under-way" as const) : found.damage,
+			row: { instanceOrdinal: instance, stored: true, containers: [] },
+			pose: poseAt(at),
+			poseAt,
+		};
+	}
 	const anchor = anchorFor(
 		placeBodies(system.contents, lossAtS),
 		row.loss.pos,
@@ -59,10 +89,8 @@ export function missingShipmentWreck(
 		{ label: "Flight recorder", item: row.items.recorder },
 	].map(({ label, item }) => ({ label, left: item.state === "wreck" ? 1 : 0 }));
 	return {
-		key: carrierKey(index, WRECK_ID),
-		incidentId: memoryIncidentId(row),
+		...found,
 		row: { instanceOrdinal: instance, stored: true, containers: tethers },
-		identified: row.identifiedAtS !== undefined,
 		pose: poseAt(at),
 		poseAt,
 	};

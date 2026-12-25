@@ -792,7 +792,7 @@ const handoffBlock = (handoffs: readonly ShipmentHandoff[] = []): string =>
 	handoffs
 		.map(
 			(h) =>
-				`<p class="lc-request-arc" data-live-shipment-handoff="${esc(h.incidentId)}"><strong>Recovered from the lost freighter.</strong>${h.lines.map((line) => `<span class="lc-request-trail" data-live-shipment-outcome>${esc(line)}</span>`).join("")}${h.actions.map((a) => `<button class="lc-station-action" type="button" data-live-request-action="handoff-${a.item}" data-live-request-id="${esc(a.incidentId)}">${esc(a.label)}</button>`).join("")}</p>`,
+				`<p class="lc-request-arc" data-live-shipment-handoff="${esc(h.incidentId)}"><strong>${esc(h.title ?? "Recovered from the lost freighter.")}</strong>${h.lines.map((line) => `<span class="lc-request-trail" data-live-shipment-outcome>${esc(line)}</span>`).join("")}${h.actions.map((a) => `<button class="lc-station-action" type="button" data-live-request-action="handoff-${a.item}" data-live-request-id="${esc(a.incidentId)}">${esc(a.label)}</button>`).join("")}</p>`,
 		)
 		.join("");
 

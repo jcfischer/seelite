@@ -28,6 +28,7 @@ import {
 } from "./missing-shipment";
 import {
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
+	lossRecord,
 	type MissingShipmentRow,
 	MISSING_SHIPMENT_OPEN_LIMIT,
 	parseFreedShortages,
@@ -43,14 +44,20 @@ import {
 	withShipment,
 	replaceShipment,
 } from "./missing-shipment-rows";
-import { advanceIncident, retainedIncidents } from "./incident-time";
+import { drawIncidentCause } from "./incident-cause";
+import {
+	advanceIncident,
+	deliveryDueS,
+	INCIDENT_WRECK_S,
+	retainedIncidents,
+} from "./incident-time";
 import {
 	drawShipmentCadence,
 	SHIPMENT_PENDING_LIMIT,
 	type ShipmentCadence,
 } from "./missing-shipment-cadence";
 import { oreGood } from "./ore-goods";
-import { trafficDestruction } from "./traffic-engagement";
+import { trafficBreakdown, trafficDestruction } from "./traffic-engagement";
 
 /**
  * The persistent world state model — `docs/specs/persistent-world-state.md`.
@@ -106,7 +113,12 @@ import {
 	localCarrierIdOfKey,
 	systemIndexOfKey,
 } from "./carrier-key";
-import { type DeficitMap, parseDeficits, recordTrade } from "./deficits";
+import {
+	type DeficitMap,
+	parseDeficits,
+	readDeficit,
+	recordTrade,
+} from "./deficits";
 import {
 	canonicalDeposits,
 	compactDeposits,
@@ -1481,6 +1493,7 @@ export function shipmentSearch(
 		record,
 		roster,
 		searchStartAtS: world.gameTime,
+		...(env.shipmentCadence ? { later: true as const } : {}),
 	};
 }
 
@@ -1502,6 +1515,9 @@ export function armMissingShipment(
 	)
 		return world;
 	const { lossPos: _lossPos, ...binding } = shipment;
+	const cause = search.later
+		? drawIncidentCause(world.seed, binding, record.government)
+		: "piracy";
 	const galaxies = world.galaxies.slice();
 	galaxies[record.galaxy] = {
 		...env,
@@ -1511,6 +1527,7 @@ export function armMissingShipment(
 				binding,
 				boundAtS: searchStartAtS,
 				phase: "scheduled",
+				...(cause === "piracy" ? {} : { cause }),
 				observations: [],
 				timeline: {},
 				items: {
@@ -1721,19 +1738,26 @@ function settleShipmentLoss(
 	const lost = withShipment(world, galaxyIndex, {
 		...row,
 		phase: "lost",
-		loss: {
-			pos: pose.pos,
-			damage: "pirate",
-			observation: { complete: false, attacker: "unidentified" },
-		},
+		loss: { pos: pose.pos, ...lossRecord(row.cause) },
 	});
+	if (row.cause === "failure")
+		return trafficBreakdown(
+			b.system,
+			actor,
+			b.lossAtS,
+			b.lossAtS + INCIDENT_WRECK_S,
+		).reduce(
+			(stopped, event) => applyTransition(stopped, galaxyIndex, b.key, event),
+			lost,
+		);
 	return applyTransition(
 		lost,
 		galaxyIndex,
 		b.key,
 		trafficDestruction(b.system, actor.homeStationId, b.lossAtS, {
-			causeKind: "pirate-weapons",
-			actorId: "unidentified",
+			...(row.cause === "accident"
+				? { causeKind: "collision", actorId: "unrecorded" }
+				: { causeKind: "pirate-weapons", actorId: "unidentified" }),
 			playerRole: "none",
 		}),
 	);
@@ -1813,6 +1837,38 @@ function settleFreedShortages(
 	return current;
 }
 
+function settleShipmentDelivery(
+	world: WorldState,
+	galaxyIndex: number,
+	row: MissingShipmentRow,
+): WorldState {
+	const dueAtS = deliveryDueS(row);
+	if (dueAtS === undefined || row.timeline?.outcome || dueAtS > world.gameTime)
+		return world;
+	const env = world.galaxies[galaxyIndex];
+	const b = row.binding;
+	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
+	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
+	const key = carrierKey(b.system, station.localCarrierId);
+	const atMin = Math.max(dueAtS / 60, env.deficits[key]?.updatedAt ?? 0);
+	const owedT = Math.min(
+		decayDeficit(b.tonnes, atMin - shortageDueAtS(b) / 60),
+		readDeficit(env.deficits, key, b.good, atMin),
+	);
+	if (owedT <= 0) return world;
+	const galaxies = [...world.galaxies];
+	galaxies[galaxyIndex] = {
+		...env,
+		deficits: recordTrade(env.deficits, key, {
+			goodName: b.good,
+			units: -owedT,
+			gameTimeMin: atMin,
+			holdT: freighterCapacityT(record.seed, b.key, b.instance, "freighter"),
+		}),
+	};
+	return { ...world, galaxies };
+}
+
 function settleShipmentTime(
 	world: WorldState,
 	galaxyIndex: number,
@@ -1820,7 +1876,12 @@ function settleShipmentTime(
 ): WorldState {
 	const next = advanceIncident(row, world.gameTime);
 	// Stryker disable next-line ConditionalExpression: writing an unchanged row back gives an equal world
-	return next === row ? world : withShipment(world, galaxyIndex, next);
+	if (next === row) return world;
+	return withShipment(
+		settleShipmentDelivery(world, galaxyIndex, row),
+		galaxyIndex,
+		next,
+	);
 }
 
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
@@ -1842,6 +1903,7 @@ export const advanceTo = (
 		for (const row of env.missingShipments) {
 			// Stryker disable next-line ConditionalExpression: a lost row's loss time is past, and the loop skips past boundaries
 			if (row.phase === "scheduled") boundaries.add(row.binding.lossAtS);
+			boundaries.add(deliveryDueS(row) ?? t);
 		}
 	let current = world;
 	for (const at of [...boundaries].sort((a, b) => a - b)) {

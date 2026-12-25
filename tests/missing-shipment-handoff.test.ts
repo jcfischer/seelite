@@ -928,6 +928,7 @@ test("salvaged items and a legacy case each read as what happened", () => {
 		"Salvagers took the unclaimed wreck: pod lost.",
 		"Salvagers took the unclaimed wreck: cargo lost.",
 		"Salvagers took the unclaimed wreck: recorder lost.",
+		`Closed at ${Math.round(LATE)} s: salvagers cleared the wreck. Lost to incoming fire; attacker unidentified.`,
 		"The incident is closed.",
 	]);
 	const legacy = { ...row, timeline: undefined, resolvedAtS: LATE };

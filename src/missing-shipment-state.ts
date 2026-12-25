@@ -1,8 +1,11 @@
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
 import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
+import { STORED_CAUSES, type StoredCause } from "./incident-cause";
 import {
+	adriftEndS,
 	INCIDENT_INTERVENTION_S,
+	INCIDENT_WRECK_S,
 	settledByExpiry,
 	wreckDueS,
 } from "./incident-time";
@@ -44,10 +47,13 @@ export interface ShipmentObservation {
  *  a row from before the timeline, which never expires. The cause
  *  is the loss's own `damage`. */
 export interface IncidentTimeline {
-	intervention?: "none";
-	outcome?: "lost";
+	intervention?: "none" | "aid";
+	outcome?: "lost" | "recovered" | "towed";
 	expiredAtS?: number;
+	aidAtS?: number;
 }
+
+export type LossAttacker = "unidentified" | "none recorded";
 
 export interface MissingShipmentRow {
 	memory?: IncidentMemory;
@@ -55,10 +61,11 @@ export interface MissingShipmentRow {
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
 	phase: "scheduled" | "lost";
+	cause?: StoredCause;
 	loss?: {
 		pos: { x: number; y: number; z: number };
-		damage: "pirate";
-		observation: { complete: false; attacker: "unidentified" };
+		damage: "pirate" | StoredCause;
+		observation: { complete: false; attacker: LossAttacker };
 	};
 	marketAppliedAtS?: number;
 	observations: ShipmentObservation[];
@@ -96,19 +103,32 @@ const named = (v: unknown) =>
 const between = (v: unknown, from: number, to: number): v is number =>
 	typeof v === "number" && v >= from && v <= to;
 
+/** What a loss of this cause leaves on record. */
+export const lossRecord = (
+	cause: StoredCause | undefined,
+): Omit<NonNullable<MissingShipmentRow["loss"]>, "pos"> => ({
+	damage: cause ?? "pirate",
+	observation: {
+		complete: false,
+		attacker: cause ? "none recorded" : "unidentified",
+	},
+});
+
 function parseLossPosition(
 	raw: unknown,
 	phase: MissingShipmentRow["phase"],
+	cause: StoredCause | undefined,
 ): NonNullable<MissingShipmentRow["loss"]>["pos"] | undefined {
 	if (raw === undefined) return undefined;
 	const loss = object(raw, ["pos", "damage", "observation"]);
 	const pos = object(loss.pos, ["x", "y", "z"]);
 	const observation = object(loss.observation, ["complete", "attacker"]);
+	const expected = lossRecord(cause);
 	if (
 		phase !== "lost" ||
-		loss.damage !== "pirate" ||
+		loss.damage !== expected.damage ||
 		observation.complete !== false ||
-		observation.attacker !== "unidentified"
+		observation.attacker !== expected.observation.attacker
 	)
 		return fail();
 	return { x: pos.x, y: pos.y, z: pos.z };
@@ -280,6 +300,43 @@ function parseTimeline(
 	return t.expiredAtS;
 }
 
+function parseAdrift(
+	r: Record<string, any>,
+	lossAtS: number,
+	now: number,
+): void {
+	const t = object(r.timeline, ["intervention", "outcome", "aidAtS"]);
+	if (
+		r.claim !== undefined ||
+		Object.values(r.items).some((i: any) => i.state !== "wreck")
+	)
+		fail();
+	if ((t.intervention === "aid") !== (t.aidAtS !== undefined)) fail();
+	if (
+		t.aidAtS !== undefined &&
+		(!between(t.aidAtS, lossAtS, now) ||
+			t.aidAtS >= lossAtS + INCIDENT_WRECK_S ||
+			!(r.identifiedAtS <= t.aidAtS))
+	)
+		fail();
+	const outcomes =
+		t.aidAtS === undefined ? ["none", "towed"] : ["aid", "recovered"];
+	const ended = t.outcome !== undefined;
+	if (ended !== (r.resolvedAtS !== undefined)) fail();
+	if (!ended) {
+		if (t.intervention === "none") fail();
+		return;
+	}
+	const end = adriftEndS(r as MissingShipmentRow);
+	if (
+		t.intervention !== outcomes[0] ||
+		t.outcome !== outcomes[1] ||
+		r.resolvedAtS !== end ||
+		end > now
+	)
+		fail();
+}
+
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
 	raw: unknown,
@@ -301,12 +358,14 @@ export function parseMissingShipment(
 		"rescue",
 		"memory",
 		"timeline",
+		"cause",
 	]);
 	const b = object(r.binding, BINDING_FIELDS);
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
 	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
-	const lossPos = parseLossPosition(r.loss, r.phase);
+	if (r.cause !== undefined && !STORED_CAUSES.includes(r.cause)) return fail();
+	const lossPos = parseLossPosition(r.loss, r.phase, r.cause);
 	validateOnce(
 		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss]),
 		() => {
@@ -388,6 +447,11 @@ export function parseMissingShipment(
 			!named(rescue.stationId)
 		)
 			return fail();
+	}
+	if (r.cause === "failure") {
+		parseAdrift(r, b.lossAtS, now);
+		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+		return structuredClone(r) as MissingShipmentRow;
 	}
 	const expiredAtS = parseTimeline(r.timeline, r, b.lossAtS, now);
 	const done = Object.values(items).every(

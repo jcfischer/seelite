@@ -57,7 +57,7 @@ export function shipmentItemLabel(
 		return `Rescue berth — ${row.items.pod.name}`;
 	if (key === "pod") return `Sealed survivor pod — ${row.items.pod.name}`;
 	if (key === "cargo") return `Claimed ${row.binding.good}`;
-	return `Flight recorder — loss ${row.binding.lossAtS.toFixed(0)} s; incoming fire; identification damaged`;
+	return `Flight recorder — loss ${row.binding.lossAtS.toFixed(0)} s; ${row.cause === "accident" ? "collision" : "incoming fire"}; identification damaged`;
 }
 
 /** Non-owned mass aboard, projected from requests and incident custody. */
