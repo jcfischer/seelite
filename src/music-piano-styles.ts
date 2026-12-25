@@ -113,7 +113,8 @@ function danger(
 			);
 		}
 		for (let b = 0; b < s.beats; b++) {
-			if (full || b % 2 === 0) t.w.at("kick", from + b, 0.5, 31, full ? 0.72 : 0.85);
+			if (full || b % 2 === 0)
+				t.w.at("kick", from + b, 0.5, 31, full ? 0.72 : 0.85);
 			if (tenseLevel(s.level))
 				t.note("tom", from + b + 0.75, 0.3, 45 - (b % 3) * 4, 0.55);
 			if (full)
