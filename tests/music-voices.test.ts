@@ -264,4 +264,36 @@ describe("the approved voices", () => {
 		expect(b.sounding).toBe(0);
 		expect(chord(b, 32000)).toEqual(first);
 	});
+
+	test("slots used again under a held note keep nothing of their last low cut", () => {
+		const cut = resolvePart(
+			{
+				voice: "fm",
+				level: 1,
+				detune: 0,
+				lowCutHz: 20,
+				sustain: 0.8,
+				releaseS: 0.01,
+			},
+			RATE,
+		);
+		const later = (chordBefore: boolean) => {
+			const b = new VoiceBank(4, RATE);
+			b.noteOn(0, cut, 0, 0, 40, 1, 64000);
+			const chord = (from: number) => {
+				for (const pitch of [52, 59, 64])
+					b.noteOn(from, cut, 0, 0, pitch, 1, 1600);
+			};
+			if (chordBefore) chord(0);
+			const out = new Float32Array(4096);
+			for (let f = 0; f < 3200; f += 128)
+				b.render(new Float32Array(128), f, unity);
+			expect(b.sounding).toBe(1);
+			chord(3200);
+			for (let f = 0; f < out.length; f += 128)
+				b.render(out.subarray(f, f + 128), 3200 + f, unity);
+			return out;
+		};
+		expect(later(true)).toEqual(later(false));
+	});
 });
