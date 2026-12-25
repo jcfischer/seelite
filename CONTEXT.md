@@ -545,7 +545,8 @@ The pilot opening a **Conversation** with a selected ship or station by radio. `
 
 **Call**:
 A ship, station or known person asking the pilot to talk. It waits a stated time and may be ignored at no cost. `docs/specs/communications.md` §2 owns it (#1573, built by #1575).
-_Avoid_: Incoming hail, message
+_Avoid_: Incoming hail
+**Scope note, not an _Avoid_ line.** A **Call** is not a "message", but the word stays ordinary English for any text the game shows or an error carries.
 
 **Transmission**:
 A radio line that expects no answer: the struck carrier's hail, a relayed report, **Approach control**'s reply. `docs/specs/communications.md` T1 owns the difference from a **Call**.
@@ -559,7 +560,7 @@ One thing the pilot can say in a **Conversation**, with its answer, the conditio
 
 **Remembered person**:
 A named person or a station whose dealings with the pilot are saved. There is one row for each, and `src/incident-memory.ts` is its only owner. An ordinary pilot is never one. `docs/specs/communications.md` §5 owns the rules (#1573, built by #1578).
-_Avoid_: Contact (that is a **Display contact**; the field `contacts` in `IncidentMemory` keeps its name)
+**Scope note, not an _Avoid_ line.** "Contact" is a **Display contact**, not a person. The field `contacts` in `IncidentMemory` keeps its name.
 
 **Events**:
 The second view of the Comms page, which takes over the Communications log's lines when #1576 ships. Until then, entries here that name the Communications log describe the game. `docs/specs/communications.md` T44 owns what it holds.
