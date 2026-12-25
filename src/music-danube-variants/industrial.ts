@@ -22,6 +22,7 @@ import {
 	DANUBE_VOICINGS,
 	HARMONY,
 	THEME,
+	THEME_FORTE_BAR,
 } from "../music-danube";
 import { strikes } from "../music-danube-lines";
 import { minor, note } from "../music-danube-remeter";
@@ -243,7 +244,7 @@ const WALTZ: NoteEvent[] = [
 		return [
 			...factory(bar, dyn(bar)),
 			...grind(bar, root, dyn(bar)),
-			...(bar >= 17
+			...(bar >= THEME_FORTE_BAR
 				? [
 						note("press", bar, 0, 0.9, root, dyn(bar)),
 						note("press", bar, 1.5, 0.4, root + 7, dyn(bar) * 0.7),

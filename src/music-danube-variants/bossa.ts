@@ -16,7 +16,7 @@
  * intro is the electric piano alone, then the horn's call on the lead. From
  * the theme's *f* a string section holds each chord's guide tones over it.
  */
-import { CADENCE_THEME, THEME } from "../music-danube";
+import { CADENCE_THEME, THEME, THEME_FORTE_BAR } from "../music-danube";
 import {
 	A,
 	B,
@@ -225,7 +225,7 @@ const WALTZ: NoteEvent[] = [
 	]),
 	...CHANGES.flatMap((c, bar) => comp(bar * 2, bar, c, dyn(bar))),
 	...CHANGES.flatMap((c, bar) =>
-		bar >= 17
+		bar >= THEME_FORTE_BAR
 			? comping(c)
 					.slice(-2)
 					.map((p) => at("strings", bar * 2, 1.95, p + 12, dyn(bar) * 0.8))

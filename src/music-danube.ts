@@ -559,6 +559,9 @@ export const THEME: readonly (readonly [
 	[31, 2, 74, 1],
 ];
 
+/** The bar where `THEME` turns *f*. */
+export const THEME_FORTE_BAR = 17;
+
 /** Strauss's last three bars of Waltz No. 1 — `THEME`'s bars 29–31 — counted
  *  from bar 0, as `[bar, beat, pitch, dur]`: the tune every version's cadence
  *  plays (`music-danube-variants/`). Derived, so it cannot drift from the

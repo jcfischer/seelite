@@ -96,6 +96,15 @@ export function weave(o: WeaveSpec): NoteEvent[] {
 	return out;
 }
 
+/** `events` without `part`'s strikes on `beats`, counted in 4/4 from the
+ *  section's start. */
+export const without = (
+	events: readonly NoteEvent[],
+	part: string,
+	beats: readonly number[],
+): NoteEvent[] =>
+	events.filter((e) => e.part !== part || !beats.includes(e.bar * 4 + e.beat));
+
 /** A fill in the last bar of every `phrase` bars. */
 export const phraseFill =
 	(phrase: number, fill: Fill) =>

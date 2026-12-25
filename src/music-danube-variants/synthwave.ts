@@ -13,7 +13,13 @@
  * **It lifts at the half.** From the theme's *f* a second lead doubles the
  * tune an octave down, tom fills turn each eight bars, and a crash opens them.
  */
-import { CADENCE_THEME, HARMONY, THEME } from "../music-danube";
+import {
+	CADENCE_THEME,
+	HARMONY,
+	THEME,
+	THEME_FORTE_BAR,
+} from "../music-danube";
+import { without } from "../music-danube-lines";
 import { at, fromWaltz } from "../music-danube-remeter";
 import type { NoteEvent, PartSpec, Song } from "../music-score";
 
@@ -273,7 +279,7 @@ function pads(): NoteEvent[] {
 	return out;
 }
 
-const FILL_BEATS = [32.5, 62.5];
+const TOM_FILLS = [32.5, 62.5];
 
 const WALTZ: NoteEvent[] = [
 	...THEME.flatMap(([bar, beat, pitch, dur, answer]) => [
@@ -291,19 +297,17 @@ const WALTZ: NoteEvent[] = [
 			: band(0, 45, [55, 57, 61], dyn(0) * 0.8),
 	),
 	...pads(),
-	...THEME.filter(([bar]) => bar >= 17).map(([bar, beat, pitch, dur]) =>
-		fromWaltz("low", bar, beat, dur, pitch - 12, dyn(bar)),
+	...THEME.filter(([bar]) => bar >= THEME_FORTE_BAR).map(
+		([bar, beat, pitch, dur]) =>
+			fromWaltz("low", bar, beat, dur, pitch - 12, dyn(bar)),
 	),
 	...[0, 34, 50].map((t) => at("crash", t, 4, HAT, 0.8)),
-	...FILL_BEATS.flatMap((t) =>
+	...TOM_FILLS.flatMap((t) =>
 		[57, 57, 52, 50, 45, 45].map((p, i) =>
 			at("tom", t + i / 4, 0.25, p, 0.6 + i * 0.06),
 		),
 	),
-	...kit(0, 16).filter(
-		(e) =>
-			!(e.part === "snare" && FILL_BEATS.includes(e.bar * 4 + e.beat - 0.5)),
-	),
+	...without(kit(0, 16), "snare", [33, 63]),
 ];
 
 // ── The cadence: Strauss's last three bars, then the tonic ringing ────────
