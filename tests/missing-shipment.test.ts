@@ -1,4 +1,3 @@
-import "./missing-shipment-overdue.test";
 import { expect, test } from "bun:test";
 import { freighterManifest } from "../src/freighter-voyages";
 import { makeSystem } from "../src/sim";

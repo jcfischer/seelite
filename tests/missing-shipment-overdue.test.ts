@@ -816,3 +816,31 @@ test("a future loss skips a voyage that left before its carrier's repair", () =>
 	);
 	expect(armMissingShipment(w, repaired, first)).toBe(w);
 });
+
+test.each([
+	["failure", 0, "repairing"],
+	["accident", 4, "destroyed"],
+] as const)(
+	"an overdue %s settles at its real loss time and replays its save",
+	(cause, system, condition) => {
+		const galaxy = generateGalaxy(47, 0);
+		const roster = buildHaulerPlans(galaxy, system, (i) =>
+			generateContents(galaxy.systems[i]),
+		).map((p) => p.actor);
+		const w = advanceTo(newWorld(47), 3000);
+		w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+		const armed = reserveMissingShipment(w, galaxy.systems[system]!, roster);
+		const row = armed.galaxies[0].missingShipments[0]!;
+		expect(row.phase).toBe("lost");
+		expect(row.cause).toBe(cause);
+		expect(row.binding.lossAtS).toBeLessThan(armed.gameTime);
+		const { key, lossAtS } = row.binding;
+		expect(armed.galaxies[0].episodes[key]!.initiating.occurredAt).toBe(
+			lossAtS,
+		);
+		expect(
+			effectiveCarrier(armed.galaxies[0], key, armed.gameTime).condition,
+		).toBe(condition);
+		expect(parseWorld(serializeWorld(armed))).toEqual(armed);
+	},
+);

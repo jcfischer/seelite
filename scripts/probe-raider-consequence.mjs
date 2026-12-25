@@ -855,6 +855,7 @@ const logAt = async (t) => {
 		g.encounter = null;
 		g.world.gameTime = time;
 		g.leftTab = "Communications";
+		g.commsPage.press("view", "Events");
 		g.setHeadLook("left");
 		g.render(g.units.MAX_DT);
 	}, t);

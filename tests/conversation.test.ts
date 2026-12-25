@@ -984,6 +984,39 @@ describe("who is heard first (T27, T28)", () => {
 	});
 });
 
+test("a ship is one person on every voyage, and a new one in the next instance", () => {
+	const id = (instance: number, voyage: number) =>
+		talk.shipPartyId(carrierKey(58, "station-trade/tr-0"), instance, voyage);
+	expect(talk.personOf(id(12, 345))).toBe(talk.personOf(id(12, 6)));
+	expect(talk.personOf(id(12, 6))).not.toBe(talk.personOf(id(13, 6)));
+	expect(talk.personOf(id(12, 345))).toBe(
+		`${carrierKey(58, "station-trade/tr-0")}#12`,
+	);
+	expect(talk.personOf("58:station-trade")).toBe("58:station-trade");
+	expect(talk.personOf("a#1/2/b")).toBe("a#1/2/b");
+});
+
+test("the last eight finished conversations are kept, with the newest sixty lines of each", () => {
+	const ended = (n: number): talk.Ended => ({
+		party: party(`p${n}`),
+		reason: "refused",
+		atS: n,
+		lines: Array.from({ length: 70 }, (_, i) => ({
+			by: "speaker" as const,
+			text: `${n}-${i}`,
+			atS: i,
+		})),
+	});
+	let past: readonly talk.Ended[] = [];
+	for (let n = 0; n < 11; n++) past = talk.keepTalk(past, ended(n));
+	expect(past.map((p) => p.party.id)).toEqual(
+		[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `p${n}`),
+	);
+	expect(past[0].lines).toHaveLength(60);
+	expect(past[0].lines[0].text).toBe("3-10");
+	expect(past[0].lines.at(-1)?.text).toBe("3-69");
+});
+
 test("the module reaches neither Three.js nor src/main.ts", () => {
 	const seen = new Set<string>();
 	const reach = (file: string) => {

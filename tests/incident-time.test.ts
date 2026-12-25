@@ -1,7 +1,9 @@
 import { countDown } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
 import {
+	adriftEndS,
 	advanceIncident,
+	deliveryDueS,
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_WRECK_S,
 	incidentPhaseAt,
@@ -10,6 +12,7 @@ import {
 	passageOpen,
 	retainedIncidents,
 	settledByExpiry,
+	underWayAtS,
 	wreckExpiresAtS,
 	wreckGone,
 } from "../src/incident-time";
@@ -451,5 +454,65 @@ describe("the rules on a single row", () => {
 		const open = { ...done, resolvedAtS: undefined };
 		expect(retainedIncidents([a, open])).toEqual([a, open]);
 		expect(retainedIncidents([open, a])).toEqual([open, a]);
+	});
+});
+
+describe("a disabled freighter's clock", () => {
+	const row = (timeline: MissingShipmentRow["timeline"]) =>
+		({
+			...rowOf(heard),
+			cause: "failure",
+			timeline,
+			resolvedAtS: undefined,
+		}) as MissingShipmentRow;
+	const waiting = row({});
+	const aidAtS = lossAtS + 30;
+	const helped = row({ intervention: "aid", aidAtS });
+
+	test("help sets it moving after 20 minutes and in after one more", () => {
+		expect(underWayAtS(waiting)).toBeUndefined();
+		expect(deliveryDueS(waiting)).toBeUndefined();
+		expect(underWayAtS(helped)).toBe(aidAtS + 1200);
+		expect(deliveryDueS(helped)).toBe(aidAtS + 1260);
+		expect(adriftEndS(waiting)).toBe(expiresAt);
+		expect(adriftEndS(helped)).toBe(aidAtS + 1260);
+	});
+
+	test("its phases follow that clock", () => {
+		const phases = (r: MissingShipmentRow, end: number) =>
+			[lossAtS - 1, lossAtS, decidedAt, end - 1, end].map((at) =>
+				incidentPhaseAt(r, at),
+			);
+		expect(phases(waiting, expiresAt)).toEqual([
+			"scheduled",
+			"intervention",
+			"adrift",
+			"adrift",
+			"expired",
+		]);
+		expect(phases(helped, aidAtS + 1260)).toEqual([
+			"scheduled",
+			"recovering",
+			"recovering",
+			"recovering",
+			"settled",
+		]);
+		expect(incidentPhaseAt(row(undefined), decidedAt)).toBe("adrift");
+	});
+
+	test("it ends once, towed or recovered, at the time that decided it", () => {
+		for (const [open, end, intervention, outcome] of [
+			[waiting, expiresAt, "none", "towed"],
+			[helped, aidAtS + 1260, "aid", "recovered"],
+		] as const) {
+			expect(advanceIncident(open, end - 1)).toBe(open);
+			const ended = advanceIncident(open, end);
+			expect(ended).toEqual({
+				...open,
+				timeline: { ...open.timeline, intervention, outcome },
+				resolvedAtS: end,
+			});
+			expect(advanceIncident(ended, end + 9999)).toBe(ended);
+		}
 	});
 });

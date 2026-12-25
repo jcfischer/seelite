@@ -200,6 +200,8 @@ export const DOMAIN = {
 	STATION_WALTZ: 51,
 	// https://github.com/jcfischer/seelite/issues/1434 — the stable offset of the lost freighter's search bands.
 	SHIPMENT_CLUE: 52,
+	// https://github.com/jcfischer/seelite/issues/1443 — why a later missing freighter was lost, one draw per voyage.
+	SHIPMENT_CAUSE: 53,
 } as const;
 
 export type DomainName = keyof typeof DOMAIN;

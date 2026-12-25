@@ -129,6 +129,8 @@ relay that `src/raider-wreck.ts` and **Relay tender** call a wreck: those are a
 carrier's `destroyed` condition, and their cargo is **Cargo canister**s.
 _Avoid_: Derelict canister
 
+**Scope note, not an _Avoid_ line.** A freighter whose drive failed (node #1443) uses the wreck's place in the sky and its **Display contact** `kind`, and is not a **Wreck**: its crew is aboard and it has no containers. Its displayed condition, `disabled` or `operational`, says how the hull is drawn, while its carrier row reads `repairing`. #1447 owns giving it to local flight.
+
 **Encounter**:
 One hostile approach to the player, by one or more raiders, from its seeded
 draw to its end: inbound, contest, duel, and over — missed, broken, lost,
@@ -190,7 +192,8 @@ it is, so the same ship is called the same thing in two sessions and a replaced
 hull is called something new. What the cockpit names a target with, and what a
 pilot remembers a ship by. **Display only, entirely**: it keys nothing, saves
 nothing, looks nothing up, and `localCarrierId` remains the identity, which is
-what makes renaming a carrier in a later generator cost nothing. `carrier-name.ts`
+what makes renaming a carrier in a later generator cost nothing. One saved text
+quotes it: a relayed report keeps the name as it was spoken (#1576). `carrier-name.ts`
 owns the **draw** — the domain, the instance seeding, the shape of a name; the
 digram alphabet it draws from is `names.ts`'s, shared with every other name in the
 galaxy. `carrier-identity.md` §1 the rule.
@@ -201,7 +204,8 @@ name), callsign, label
 A carrier's registration designation — `Kestrel TR-03` — composed from its hull
 model, its home station's role code and its roster ordinal. What a filing cites,
 because it says which station a ship belongs to: read today it is the Flight
-console's `REGISTRY` row and the raider log's line, and the kill feed a later node
+console's `REGISTRY` row and a raider's own lines in Events (`Raider 01`). A hail, a
+charge and a relayed report use the **Drawn name** (#1576). The kill feed a later node
 writes will cite this rather than the drawn name.
 The `TrafficActor` field is named `callsign`; the term is Registry because a
 callsign is spoken and a registry is filed. Presentation, like the **Drawn name**,
@@ -267,7 +271,8 @@ purchase basis, and the pending ladder credit. `src/holdings.ts` owns what a
 pilot's act does to them and to the world it writes — a Request settlement, a
 market trade (hull sale included) and a canister scoop since #626, and a
 carrier transition, a jump arrival and a dock since #627, a missing-shipment
-handover since node #1437, and what a death
+handover since node #1437, the help a pilot gives a disabled freighter since
+node #1443, and what a death
 takes, by cause, since node #704 (`commanderAfterDeath`), paired with the
 dying inventory's wreck in the world by node #705 (`holdingsAfterDeath`) — so the
 rule that the purchase basis follows the cargo has one copy, and so does a settlement's mark
@@ -440,6 +445,8 @@ H3d own the decision, and `in-system-route-traffic.md` §5 what it does to the
 projection.
 _Avoid_: Recall, tow, recall-to-base, wound
 
+**Scope note, not an _Avoid_ line.** A freighter whose drive fails on its way (node #1443) is not on a diversion. It lies where it stopped until it is helped or towed home, its carrier row reads `absent` and not `parked-home`, and the code and the save say `distress-tow` and `towed`. `src/traffic-engagement.ts` owns it. <!-- glossary-ignore: tow -->
+
 **Held launch**:
 The player's launch request after Traffic refused it, kept with its first
 `readyAt` so it keeps its place in the Transit lane order (#314). It leaves by
@@ -545,7 +552,8 @@ The pilot opening a **Conversation** with a selected ship or station by radio. `
 
 **Call**:
 A ship, station or known person asking the pilot to talk. It waits a stated time and may be ignored at no cost. `docs/specs/communications.md` §2 owns it (#1573, built by #1575).
-_Avoid_: Incoming hail, message
+_Avoid_: Incoming hail
+**Scope note, not an _Avoid_ line.** A **Call** is not a "message", but the word stays ordinary English for any text the game shows or an error carries.
 
 **Transmission**:
 A radio line that expects no answer: the struck carrier's hail, a relayed report, **Approach control**'s reply. `docs/specs/communications.md` T1 owns the difference from a **Call**.
@@ -559,7 +567,7 @@ One thing the pilot can say in a **Conversation**, with its answer, the conditio
 
 **Remembered person**:
 A named person or a station whose dealings with the pilot are saved. There is one row for each, and `src/incident-memory.ts` is its only owner. An ordinary pilot is never one. `docs/specs/communications.md` §5 owns the rules (#1573, built by #1578).
-_Avoid_: Contact (that is a **Display contact**; the field `contacts` in `IncidentMemory` keeps its name)
+**Scope note, not an _Avoid_ line.** "Contact" is a **Display contact**, not a person. The field `contacts` in `IncidentMemory` keeps its name.
 
 **Events**:
 The second view of the Comms page, which takes over the Communications log's lines when #1576 ships. Until then, entries here that name the Communications log describe the game. `docs/specs/communications.md` T44 owns what it holds.

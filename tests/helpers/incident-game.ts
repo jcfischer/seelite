@@ -1,3 +1,4 @@
+import { carrierName } from "../../src/carrier-name";
 import { FreighterIncident } from "../../src/freighter-incident";
 import { generateGalaxy } from "../../src/galaxy";
 import * as holdModule from "../../src/hold";
@@ -5,6 +6,7 @@ import * as holdingsModule from "../../src/holdings";
 import {
 	buildHaulerPlans,
 	inboundCandidates,
+	trafficIdentityRecord,
 } from "../../src/inter-system-traffic";
 import * as ladder from "../../src/ladder";
 import type { ShipmentHandoff } from "../../src/missing-shipment-handoff";
@@ -55,6 +57,7 @@ const MEMBERS = [
 	"advanceShipmentClock",
 	"berthFacts",
 	"currentShipmentReports",
+	"drawnName",
 	"freighterIncident",
 	"holdings",
 	"leadFacts",
@@ -64,6 +67,7 @@ const MEMBERS = [
 	"stationCommits",
 	"stepShipmentClues",
 	"stepShipmentHandoff",
+	"trafficHomeRecord",
 	"worldAtClock",
 ];
 
@@ -96,6 +100,8 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 		...holdingsModule,
 		FreighterIncident,
 		StationCommits,
+		carrierName,
+		trafficIdentityRecord,
 	});
 	const adopt = game.adopt.bind(game);
 	const backend = memorySaveBackend();
@@ -118,6 +124,7 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 		trafficActors: homes,
 		trafficCandidates: () => roster,
 		berthClosed: () => false,
+		carrierCondition: () => ({ instanceOrdinal: 0 }),
 		portHostile: false,
 		dockingStateOf: () => ({ hostile: game.portHostile }),
 		headLook: "left",

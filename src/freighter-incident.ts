@@ -62,6 +62,7 @@ export interface ClueFacts extends Clock {
 	dock: Pick<DockSession, "phase" | "stationId">;
 	inContact: Carriers;
 	homes: readonly TrafficActor[];
+	nameOf: (actor: TrafficActor) => string;
 }
 
 /** The berth a handover happens at, or null away from one. */
@@ -140,9 +141,9 @@ export class FreighterIncident {
 		}
 		if (dock.phase !== "flying" || f.inContact.size === 0 || heard("relay"))
 			return null;
-		const carriers = f.homes.filter(
-			(a) => a.vocation === "local" && f.inContact.has(a.key),
-		);
+		const carriers = f.homes
+			.filter((a) => a.vocation === "local" && f.inContact.has(a.key))
+			.map((a) => ({ key: a.key, name: f.nameOf(a) }));
 		const relayed = recordCarrierRelay(
 			world,
 			{ galaxy, system, carriers },

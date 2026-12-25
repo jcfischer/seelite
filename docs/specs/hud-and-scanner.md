@@ -289,8 +289,8 @@ log: the latest kill of each raider slot in this system, when its repair began
 and when it came back in service, with game-clock times, derived from world
 state. A slot keeps one causal episode, so killing a replaced raider replaces
 the older lines
-(`combat-model.md` §4.1). `communications.md` §10 moves the log to the page's
-Events view (#1576); clearance and standing stay on the rail in both views. Flight presents speed, throttle, assist, current
+(`combat-model.md` §4.1). These lines are on the page's Events view
+(`communications.md` §10, #1576); clearance and standing stay on the rail in both views. Flight presents speed, throttle, assist, current
 regime, and relative motion. Drive presents cruise charge, range, regeneration,
 and future equipment state. Developer tuning parameters move to a **Tuning tab**
 on the right panel: they are available while tuning the prototype, but never

@@ -216,10 +216,10 @@ describe("leaving the system", () => {
 	});
 });
 
-describe("a choice that comes back late", () => {
-	const search = shipmentSearch(newWorld(SEED), here.record, here.actors)!;
-	const choice = selectMissingShipment(search)!;
+const search = shipmentSearch(newWorld(SEED), here.record, here.actors)!;
+const choice = selectMissingShipment(search)!;
 
+describe("a choice that comes back late", () => {
 	test("arms from the arrival time", () => {
 		const world = advanceTo(newWorld(SEED), 3);
 		const at = armMissingShipment(world, search, choice);
@@ -391,9 +391,6 @@ describe("the arrival path", () => {
 	test("a choice still running when the pilot leaves is dropped", async () => {
 		const { subject, threads } = game(newWorld(SEED));
 		subject.performJump(here.record);
-		const choice = selectMissingShipment(
-			shipmentSearch(newWorld(SEED), here.record, here.actors)!,
-		);
 		subject.performJump(there.record);
 		expect(threads[0]!.closed).toBe(true);
 		await threads[0]!.answer(choice);
@@ -450,8 +447,6 @@ describe("the edges of the count and the slots", () => {
 	});
 
 	test("a choice from the future or for a replaced carrier is dropped", () => {
-		const search = shipmentSearch(newWorld(SEED), here.record, here.actors)!;
-		const choice = selectMissingShipment(search)!;
 		const world = newWorld(SEED);
 		expect(
 			armMissingShipment(world, { ...search, searchStartAtS: 1 }, choice),
@@ -500,7 +495,6 @@ describe("saved counts and freed voyages are checked", () => {
 		retained: Parameters<typeof parseFreedShortages>[4] = [],
 	) => parseFreedShortages(raw, SEED, 0, now, retained);
 	const voyages = (count: number) => {
-		const search = shipmentSearch(newWorld(SEED), here.record, here.actors)!;
 		const found = new Map<string, ReturnType<typeof freed>>();
 		for (let atS = 0; found.size < count; atS += 600) {
 			const chosen = selectMissingShipment({

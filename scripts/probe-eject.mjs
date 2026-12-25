@@ -1012,6 +1012,7 @@ const report = await rescuePage.evaluate(() => {
 	const text = message?.textContent;
 	const box = message?.getBoundingClientRect();
 	g.leftTab = "Communications";
+	g.commsPage.press("view", "Events");
 	g.updateCockpit();
 	return {
 		phase: g.dockPhase,

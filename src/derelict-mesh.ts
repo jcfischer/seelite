@@ -1,9 +1,14 @@
 import * as THREE from "three";
 import { tearHull } from "./derelict-tear";
 import { HULL_SPECS, type HullId } from "./hull";
+import { finishHullWork, runHullSlicesWhile } from "./hull-install-work";
+import { type HullTraces, markWork } from "./hull-traces";
 import { buildShipMesh } from "./ship-mesh";
 import { hullFinishId, setHullFinish } from "./ship-surface";
-export function buildDerelictMesh(hull: HullId): THREE.Group {
+const WRECK_PAINT = 0.28;
+const DISABLED_PAINT = 0.5;
+
+function darkHull(hull: HullId, damage?: HullTraces | "none"): THREE.Group {
 	const previous = hullFinishId();
 	let root: THREE.Group;
 	try {
@@ -14,7 +19,8 @@ export function buildDerelictMesh(hull: HullId): THREE.Group {
 	}
 	// Node #735: torn sections and an exposed frame, inside the built envelope.
 	// Before the dark pass, so what the tear adds goes dark with the rest.
-	const torn = tearHull(root, hull);
+	const torn =
+		damage === "none" ? null : tearHull(root, hull, damage !== "collision");
 	const clones = new Map<THREE.Material, THREE.Material>();
 	root.traverse((object) => {
 		if (object.name === "nav-lights" || object instanceof THREE.Light) {
@@ -33,7 +39,9 @@ export function buildDerelictMesh(hull: HullId): THREE.Group {
 					material.customProgramCacheKey = source.customProgramCacheKey;
 				}
 				if (material instanceof THREE.MeshStandardMaterial) {
-					material.color.multiplyScalar(0.28);
+					material.color.multiplyScalar(
+						damage === "none" ? DISABLED_PAINT : WRECK_PAINT,
+					);
 					material.emissive.set(0);
 					material.emissiveIntensity = 0;
 					material.roughness = Math.max(0.95, material.roughness);
@@ -53,12 +61,40 @@ export function buildDerelictMesh(hull: HullId): THREE.Group {
 		: null;
 	return root;
 }
+
+/** A dead hull. `damage` says what is known to have killed it; without it the
+ *  hull is torn and scorched and carries no marks of a cause. A disabled hull
+ *  (`none`) keeps more of its paint than a wreck does. */
+export function buildDerelictMesh(
+	hull: HullId,
+	damage?: HullTraces | "none",
+): THREE.Group {
+	const root = darkHull(hull, damage);
+	if (damage && damage !== "none") finishHullWork(markWork(root, damage));
+	return root;
+}
+
+/** The same hull for a running game: it is there at once, dark and unmarked,
+ *  and the marks go on when they are ready. Finding them takes far longer than
+ *  a frame, so it is done in slices. Disposing the hull ends the work. */
+export function buildDerelictInSlices(
+	hull: HullId,
+	damage?: HullTraces | "none",
+): THREE.Group {
+	const root = darkHull(hull, damage);
+	const { userData } = root;
+	if (damage && damage !== "none")
+		void runHullSlicesWhile(() => !userData.disposed, markWork(root, damage));
+	return root;
+}
+
 /**
  * Wrecks own their cloned materials and the tear's geometries (marked
  * `derelictOwned`), while the rest of the roster's geometries and textures
  * are shared with every live ship of that hull.
  */
 export function disposeDerelict(root: THREE.Group) {
+	root.userData.disposed = true;
 	const materials = new Set<THREE.Material>();
 	const geometries = new Set<THREE.BufferGeometry>();
 	root.traverse((o) => {

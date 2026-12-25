@@ -107,6 +107,10 @@ let callers = 0;
  */
 const EXEMPT = new Map([
 	[
+		"measure-entry-hitches.mjs",
+		"An instrument that prints frame intervals, slow GL calls and their causes for the receipt in docs/receipts/smooth-system-entry.md; it gates on nothing, and a boot it cannot make stops the run.",
+	],
+	[
 		"measure-station-rock-ao.mjs",
 		"Manual paired timing instrument; page errors and invalid flight/replay states stop the run, while budget gaps are reported for the principal.",
 	],

@@ -163,6 +163,9 @@ test("identified: contact and in-range observations, knowledge kept through relo
 	expect(far.identified).toBe(true);
 	expect(far.observed).toBeUndefined();
 	const contact = wreckContact(far)!;
+	expect(
+		wreckContact({ ...far, key: carrierKey(2, "commander-wreck") })?.name,
+	).toStartWith("Own wreck ");
 	expect(contact).toMatchObject({
 		id: "2:missing-freighter",
 		kind: "wreck",
@@ -356,6 +359,12 @@ test("the cue lists what is observed and nothing otherwise", () => {
 		km: 1234,
 	};
 	expect(wreckCueMarkup(cue)).toContain("DERELICT · IDENTIFIED</small>");
+	expect(wreckCueMarkup({ ...cue, hull: "DISABLED" })).toContain(
+		"DISABLED · IDENTIFIED</small>",
+	);
+	expect(
+		wreckCueMarkup({ ...cue, hull: "DISABLED", identified: false }),
+	).toContain("DERELICT · SCANNER RETURN</small>");
 	expect(wreckCueMarkup({ ...cue, identified: false })).toContain(
 		"DERELICT · SCANNER RETURN</small>",
 	);

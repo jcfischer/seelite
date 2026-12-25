@@ -17,7 +17,7 @@ const CALLSIGN = "Sirius 9";
 
 describe("the charge's own words", () => {
 	test("names the act and the carrier it was done to", () => {
-		const said = chargeNotice({ callsign: CALLSIGN });
+		const said = chargeNotice({ name: CALLSIGN });
 		// Shouted, like the scoop's line, so the carrier is named in the glass's
 		// own case rather than the roster's.
 		expect(said).toContain(CALLSIGN.toUpperCase());
@@ -33,17 +33,15 @@ describe("the charge's own words", () => {
 		// the glass shouts it and the log does not, so one substitution cannot
 		// serve both without silently passing on the arm it does not fit.
 		expect(
-			chargeNotice({ callsign: CALLSIGN })
-				.split(CALLSIGN.toUpperCase())
-				.join(""),
+			chargeNotice({ name: CALLSIGN }).split(CALLSIGN.toUpperCase()).join(""),
 		).not.toMatch(/\d/);
 		expect(
-			chargeLogText({ callsign: CALLSIGN }).split(CALLSIGN).join(""),
+			chargeLogText({ name: CALLSIGN }).split(CALLSIGN).join(""),
 		).not.toMatch(/\d/);
 	});
 
 	test("the log says the same thing as the glass, in the log's sentence shape", () => {
-		const log = chargeLogText({ callsign: CALLSIGN });
+		const log = chargeLogText({ name: CALLSIGN });
 		expect(log).toContain(CALLSIGN);
 		expect(log.toLowerCase()).toContain("sustained fire");
 		// The log is the record, so it may be longer; it may not be a second
@@ -54,14 +52,10 @@ describe("the charge's own words", () => {
 	test("the exit line keeps both arms, and only the charged one is an offence", () => {
 		// `scripts/probe-witnesses.mjs` reads this string; it is evidence a line
 		// was authored, and #447 ruled it is not evidence a pilot was told.
-		expect(chargeExit({ callsign: CALLSIGN }, true)).toContain(
-			"sustained fire",
-		);
-		expect(chargeExit({ callsign: CALLSIGN }, true)).toContain("offence");
-		expect(chargeExit({ callsign: CALLSIGN }, false)).toContain(
-			"sustained fire",
-		);
-		expect(chargeExit({ callsign: CALLSIGN }, false)).not.toContain("offence");
+		expect(chargeExit({ name: CALLSIGN }, true)).toContain("sustained fire");
+		expect(chargeExit({ name: CALLSIGN }, true)).toContain("offence");
+		expect(chargeExit({ name: CALLSIGN }, false)).toContain("sustained fire");
+		expect(chargeExit({ name: CALLSIGN }, false)).not.toContain("offence");
 	});
 });
 
@@ -69,31 +63,31 @@ describe("the notice's window and its re-arm rule", () => {
 	const none = { text: "", left: 0 };
 
 	test("a charge arms the notice for its whole life", () => {
-		const armed = nextChargeNotice(none, { callsign: CALLSIGN });
+		const armed = nextChargeNotice(none, { name: CALLSIGN });
 		expect(armed.left).toBe(CHARGE_NOTICE_S);
-		expect(armed.text).toBe(chargeNotice({ callsign: CALLSIGN }));
+		expect(armed.text).toBe(chargeNotice({ name: CALLSIGN }));
 	});
 
 	test("a second charge does not take a line the pilot has not finished reading", () => {
-		const first = nextChargeNotice(none, { callsign: CALLSIGN });
+		const first = nextChargeNotice(none, { name: CALLSIGN });
 		const barelyRead = { ...first, left: CHARGE_NOTICE_S - CHARGE_READ_S / 2 };
-		const next = nextChargeNotice(barelyRead, { callsign: "LETHARGY ONE" });
+		const next = nextChargeNotice(barelyRead, { name: "LETHARGY ONE" });
 		expect(next).toBe(barelyRead);
 	});
 
 	test("and it does take the glass once that line has been read", () => {
 		const read = {
-			text: chargeNotice({ callsign: CALLSIGN }),
+			text: chargeNotice({ name: CALLSIGN }),
 			left: CHARGE_NOTICE_S - CHARGE_READ_S * 2,
 		};
-		const next = nextChargeNotice(read, { callsign: "LETHARGY ONE" });
+		const next = nextChargeNotice(read, { name: "LETHARGY ONE" });
 		expect(next.text).toContain("LETHARGY ONE");
 		expect(next.left).toBe(CHARGE_NOTICE_S);
 	});
 
 	test("an expired notice is replaced however briefly it stood", () => {
-		const expired = { text: chargeNotice({ callsign: CALLSIGN }), left: 0 };
-		const next = nextChargeNotice(expired, { callsign: "LETHARGY ONE" });
+		const expired = { text: chargeNotice({ name: CALLSIGN }), left: 0 };
+		const next = nextChargeNotice(expired, { name: "LETHARGY ONE" });
 		expect(next.text).toContain("LETHARGY ONE");
 	});
 
@@ -107,21 +101,15 @@ describe("the notice a second charge meets (#546)", () => {
 	// so the identity is the contract: a charge inside the first's reading
 	// time keeps the first on the glass and plays nothing.
 	test("inside the reading time, the standing notice is returned as is", () => {
-		const first = nextChargeNotice(
-			{ text: "", left: 0 },
-			{ callsign: CALLSIGN },
-		);
-		expect(nextChargeNotice(first, { callsign: "Other 2" })).toBe(first);
+		const first = nextChargeNotice({ text: "", left: 0 }, { name: CALLSIGN });
+		expect(nextChargeNotice(first, { name: "Other 2" })).toBe(first);
 	});
 
 	test("after it, a second charge is a new notice", () => {
-		const first = nextChargeNotice(
-			{ text: "", left: 0 },
-			{ callsign: CALLSIGN },
-		);
+		const first = nextChargeNotice({ text: "", left: 0 }, { name: CALLSIGN });
 		// A little past the reading time: subtracting it back out of the notice's
 		// length lands one ulp short of it, which is still inside.
 		const read = { ...first, left: CHARGE_NOTICE_S - CHARGE_READ_S - 0.01 };
-		expect(nextChargeNotice(read, { callsign: "Other 2" })).not.toBe(read);
+		expect(nextChargeNotice(read, { name: "Other 2" })).not.toBe(read);
 	});
 });

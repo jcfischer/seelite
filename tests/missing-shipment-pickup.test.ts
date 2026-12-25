@@ -427,3 +427,36 @@ test("a resolved incident's wreck key admits no pickup", () => {
 		}),
 	).toBeNull();
 });
+
+test("nothing can be scooped off a disabled ship, and a crash recorder says collision", () => {
+	const patched = (cause: "failure" | "accident") => {
+		const world = structuredClone(initial);
+		world.galaxies[0].missingShipments[0]!.cause = cause;
+		return world;
+	};
+	const scoop = (world: typeof initial, index: number) => {
+		const wreck = missingShipmentWreck(initial, system, at)!;
+		const container = tetherPose(wreck.pose, index);
+		return applyHoldEvent(pilot(), world, {
+			kind: "wreck-scoop",
+			key: wreck.key,
+			galaxyIndex: 0,
+			instanceOrdinal: wreck.row.instanceOrdinal,
+			containerIndex: index,
+			at,
+			container,
+			ship: container,
+			gear: STOCK_SCOOP,
+			bankE: 100,
+		});
+	};
+	const adrift = patched("failure");
+	for (const index of [0, 1, 2]) {
+		const refused = scoop(adrift, index);
+		expect(refused.world).toBe(adrift);
+		expect(refused.signals.wreckScoop).toBeFalsy();
+	}
+	expect(scoop(patched("accident"), 2).signals.wreckScoop?.commodity).toContain(
+		"; collision; identification damaged",
+	);
+});

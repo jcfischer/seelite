@@ -7065,6 +7065,24 @@ function navLightsMaterial(): THREE.ShaderMaterial {
 	return navLightMaterial;
 }
 
+/**
+ * A one-point stand-in drawn with the shared nav-light material, for a caller
+ * to compile that program before the first hull carrying lights is drawn. A
+ * hull gains its lights after its own warm-up, so nothing else reaches it.
+ */
+export function navLightsWarmTarget(): THREE.Points {
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute(
+		"position",
+		new THREE.BufferAttribute(new Float32Array(3), 3),
+	);
+	geometry.setAttribute(
+		"lightColor",
+		new THREE.BufferAttribute(new Float32Array(3), 3),
+	);
+	return new THREE.Points(geometry, navLightsMaterial());
+}
+
 /** Place the four lights on a built hull's own surface. */
 function addNavLights(
 	root: THREE.Group,
@@ -7544,17 +7562,12 @@ export function buildShipMesh(
 	return { root };
 }
 
-/** Install the Porter on the shared after-boot path. It keeps its approved full mesh at every range. */
-export function installAuthoredPorter(model: THREE.Object3D | null): void {
-	installAuthoredHull(
-		"freighter",
-		model
-			? (root) => {
-					root.add(model.clone(true));
-					return undefined;
-				}
-			: undefined,
-	);
+/** The Porter's builder: a clone of its approved full mesh, at every range. */
+export function porterBuilder(model: THREE.Object3D): AuthoredHullBuilder {
+	return (root) => {
+		root.add(model.clone(true));
+		return undefined;
+	};
 }
 
 let authoredExhaust: THREE.MeshStandardMaterial | undefined;
@@ -7583,7 +7596,7 @@ export function authoredDriveGlow(name: string, radius: number): THREE.Mesh {
 	return glow;
 }
 
-/** Whether `installAuthoredPorter` has run on this page. */
+/** Whether the Porter's authored builder is installed on this page. */
 export const authoredPorterReady = (): boolean =>
 	authoredHullBuilder("freighter") !== undefined;
 

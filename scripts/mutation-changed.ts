@@ -35,6 +35,8 @@ const SHADER = /(?:shaders?|\.glsl)(?:[./-]|$)/i;
 const BROWSER =
 	/^(?:window|document|navigator|localStorage|sessionStorage|indexedDB|fetch|requestAnimationFrame|cancelAnimationFrame|Image|Worker|Audio|AudioContext|OfflineAudioContext|AudioWorkletProcessor|HTMLElement|Element|HTML\w*Element|Canvas\w*|OffscreenCanvas|WebGL\w*|GPU\w*|BaseAudioContext|Audio\w*Node)$/;
 const MAX_TEST_FILES = 8;
+const QUICK_TEST_MS = 5_000;
+const UNIT_TIMINGS = "tests/timings.json";
 
 function onlyLostComment(removed: string, kept: string): boolean {
 	const code = kept.trimEnd();
@@ -185,11 +187,14 @@ export function moduleIndex(files: Map<string, string>): ModuleIndex {
 	return result;
 }
 
-/** Reaching tests, preferring same-stem files; otherwise nearest importers, at most eight within three edges. */
+/** Reaching tests within three edges: the hand-listed supplements, and at most eight others. Same-stem files come first, then the change's own tests, then the nearest importers when no file shares the stem. */
 export function testsFor(
 	source: string,
 	index: ModuleIndex,
-	maxDepth = 3,
+	{
+		maxDepth = 3,
+		changedTests = new Set(),
+	}: { maxDepth?: number; changedTests?: ReadonlySet<string> } = {},
 ): string[] {
 	const seen = new Set([source]);
 	let frontier = [source];
@@ -213,9 +218,31 @@ export function testsFor(
 	const nearest = found.filter(({ depth }) => depth === found[0]?.depth);
 	const supplements: Record<string, string[]> = {
 		"src/hold.ts": ["tests/missing-shipment-pickup.test.ts"],
+		"src/incident-aid.ts": [
+			"tests/incident-causes.test.ts",
+			"tests/incident-radio.test.ts",
+		],
 		"src/missing-shipment-handoff.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-hold.ts": ["tests/rescue-berth.test.ts"],
-		"src/missing-shipment-state.ts": ["tests/rescue-berth.test.ts"],
+		"src/missing-shipment-state.ts": [
+			"tests/missing-shipment-overdue.test.ts",
+			"tests/rescue-berth.test.ts",
+			"tests/incident-causes.test.ts",
+			"tests/missing-shipment-cadence.test.ts",
+		],
+		"src/missing-shipment.ts": [
+			"tests/incident-causes.test.ts",
+			"tests/missing-shipment-overdue.test.ts",
+		],
+		"src/missing-shipment-wreck.ts": ["tests/incident-causes.test.ts"],
+		"src/traffic-engagement.ts": ["tests/incident-causes.test.ts"],
+		"src/world-state.ts": [
+			"tests/missing-shipment-overdue.test.ts",
+			"tests/incident-causes.test.ts",
+			"tests/missing-shipment-cadence.test.ts",
+			"tests/missing-shipment-loss.test.ts",
+			"tests/missing-shipment-market.test.ts",
+		],
 		"src/station-commerce.ts": ["tests/rescue-berth.test.ts"],
 		"src/outfitting-view.ts": ["tests/rescue-berth.test.ts"],
 		"src/outfitting.ts": ["tests/rescue-berth.test.ts"],
@@ -223,24 +250,40 @@ export function testsFor(
 		"src/module-stock.ts": ["tests/rescue-berth.test.ts"],
 		"src/save-envelope.ts": ["tests/rescue-berth.test.ts"],
 		"src/holdings.ts": [
+			"tests/missing-shipment-overdue.test.ts",
+			"tests/incident-causes.test.ts",
 			"tests/rescue-berth.test.ts",
 			"tests/missing-shipment-handoff.test.ts",
 			"tests/missing-shipment-pickup.test.ts",
 		],
 		"src/requests.ts": ["tests/missing-shipment-pickup.test.ts"],
 	};
-	const extra = found.filter(({ file }) => supplements[source]?.includes(file));
-	return [
-		...new Map(
-			[...extra, ...(colocated.length ? colocated : nearest)].map((entry) => [
-				entry.file,
-				entry,
-			]),
-		).values(),
-	]
-		.map(({ file }) => file)
-		.sort((a, b) => a.length - b.length || a.localeCompare(b))
-		.slice(0, MAX_TEST_FILES);
+	const shortestFirst = (tests: typeof found) =>
+		tests
+			.map(({ file }) => file)
+			.sort((a, b) => a.length - b.length || a.localeCompare(b));
+	const listed = shortestFirst(
+		found.filter(({ file }) => supplements[source]?.includes(file)),
+	);
+	const chosen = new Set([
+		...shortestFirst(colocated),
+		...shortestFirst(found.filter(({ file }) => changedTests.has(file))),
+		...(colocated.length ? [] : shortestFirst(nearest)),
+	]);
+	const others = [...chosen].filter((file) => !listed.includes(file));
+	return [...listed, ...others.slice(0, MAX_TEST_FILES)];
+}
+
+/** The changed test files quick enough to run once per mutant, by the recorded unit timings; one with no timing yet counts as quick. */
+export function quickTests(
+	files: readonly string[],
+	timings: Readonly<Record<string, number>>,
+): Set<string> {
+	return new Set(
+		files.filter(
+			(file) => TEST.test(file) && (timings[file] ?? 0) <= QUICK_TEST_MS,
+		),
+	);
 }
 
 /** Include tested src TypeScript with a headless runtime closure. Exclude shaders, DOM/canvas/audio/browser API references, external runtime packages (including Three), unresolved imports and their importers, even when geometry tests reach them. Type-only package imports are harmless. */
@@ -571,10 +614,16 @@ function mutateFile(
 		outDir,
 		concurrency,
 		remainingMs,
-	}: { outDir: string; concurrency: number; remainingMs: number },
+		changedTests,
+	}: {
+		outDir: string;
+		concurrency: number;
+		remainingMs: number;
+		changedTests: ReadonlySet<string>;
+	},
 ): { record?: MutationRecord; failures: string[]; timedOut?: boolean } {
 	const failures: string[] = [];
-	const tests = testsFor(file, index);
+	const tests = testsFor(file, index, { changedTests });
 	const reportStem = join(outDir, file.replace(/[^a-zA-Z0-9_-]/g, "_"));
 	const configPath = `${reportStem}.config.json`;
 	const fileStarted = performance.now();
@@ -684,6 +733,22 @@ async function main(): Promise<number> {
 		"--",
 		"src",
 	]);
+	const changedTests = quickTests(
+		git([
+			"diff",
+			"--name-only",
+			"-z",
+			"--no-renames",
+			"--diff-filter=AM",
+			mergeBase,
+			headSha,
+			"--",
+			"tests",
+		]).split("\0"),
+		existsSync(UNIT_TIMINGS)
+			? JSON.parse(readFileSync(UNIT_TIMINGS, "utf8")).files
+			: {},
+	);
 	const outDir = "reports/mutation/changed";
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
@@ -721,6 +786,7 @@ async function main(): Promise<number> {
 				outDir,
 				concurrency,
 				remainingMs,
+				changedTests,
 			}),
 	)) {
 		failures.push(...result.failures);

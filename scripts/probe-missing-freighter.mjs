@@ -528,6 +528,7 @@ async function hearRelay(page) {
 		await leadText(page),
 	);
 	await page.locator('[data-live-left-tab="Communications"]').click();
+	await page.locator('[data-live-comms-view="Events"]').click();
 	const named = await page
 		.waitForFunction(
 			() =>

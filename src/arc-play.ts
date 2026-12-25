@@ -184,9 +184,38 @@ export function arcAfterReport(
 		: none;
 }
 
+/** One sentence of a docking's message, and the step it announces, if any. */
+export interface DockSentence {
+	text: string;
+	step?: { arcId: string; offerId: string };
+}
+
+/** A press's sentence, or a docking's, whose announcements can go stale. */
+export type RequestMessage = string | readonly DockSentence[];
+
+/** The message as it reads with these steps on the Board; without a list, all of it. */
+export const messageText = (
+	message: RequestMessage,
+	steps?: readonly ArcStepOffer[],
+): string =>
+	typeof message === "string"
+		? message
+		: message
+				.filter(
+					({ step }) =>
+						!step ||
+						!steps ||
+						steps.some(
+							({ arcId, offer }) =>
+								arcId === step.arcId && offer.id === step.offerId,
+						),
+				)
+				.map(({ text }) => text)
+				.join(" ");
+
 export interface ArcDockResult {
 	state: RequestsState;
-	message: string | null;
+	message: DockSentence[] | null;
 	offers: ArcStepOffer[];
 }
 
@@ -217,7 +246,7 @@ export function arcsOnDock(
 ): ArcDockResult {
 	const here = siteKey(site);
 	const offers: ArcStepOffer[] = [];
-	const messages: string[] = [];
+	const messages: DockSentence[] = [];
 	let current = state;
 	for (const [arcId, journal] of leadsAt(state, world.galaxyIndex, here)) {
 		const arc = arcOf(current, arcId, journal);
@@ -225,9 +254,10 @@ export function arcsOnDock(
 		const next = nextStep(arc, world);
 		if (next.kind === "step" && next.offer.requester.carrierKey === here) {
 			offers.push({ arcId, offer: next.offer });
-			messages.push(
-				`${next.offer.title} is on this station's Board for "${journal.question}".`,
-			);
+			messages.push({
+				text: `${next.offer.title} is on this station's Board for "${journal.question}".`,
+				step: { arcId, offerId: next.offer.id },
+			});
 			continue;
 		}
 		if (next.kind === "step") {
@@ -238,21 +268,23 @@ export function arcsOnDock(
 			});
 			if (moved.ok) {
 				current = moved.state;
-				messages.push(
-					`Nothing here fits "${journal.question}" any more. ${leadSentence(next.offer, site)}`,
-				);
+				messages.push({
+					text: `Nothing here fits "${journal.question}" any more. ${leadSentence(next.offer, site)}`,
+				});
 			}
 			continue;
 		}
 		const dropped = arcAction(current, { kind: "drop", id: arcId });
 		if (dropped.ok) {
 			current = dropped.state;
-			messages.push(`The trail for "${journal.question}" went cold.`);
+			messages.push({
+				text: `The trail for "${journal.question}" went cold.`,
+			});
 		}
 	}
 	return {
 		state: current,
-		message: messages.length > 0 ? messages.join(" ") : null,
+		message: messages.length > 0 ? messages : null,
 		offers,
 	};
 }

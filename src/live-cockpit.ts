@@ -1,3 +1,13 @@
+import type { CommsPageReading } from "./comms-page";
+import {
+	COMMS_CONTROLS,
+	COMMS_STYLE,
+	CommsPageView,
+	commsBody,
+	commsControl,
+	commsWalk,
+	scrollStep,
+} from "./comms-page-view";
 import { range } from "./units";
 import { wreckCueMarkup, WRECK_CUE_STYLE, type WreckCue } from "./scanner-view";
 import {
@@ -211,7 +221,8 @@ export interface LiveCockpitState {
 	hails: string;
 	duel: DuelConsoleReadout | null;
 	scan: ScanConsoleReadout | null;
-	raiderLog: readonly string[];
+	comms: CommsPageReading | null;
+	clearance: string;
 	relay?: RelayCue | null;
 	tuning: string;
 	stationConsole: {
@@ -296,6 +307,7 @@ export interface RefineryConsole {
 
 export interface LiveCockpitCallbacks {
 	onSweep?: () => void;
+	onComms?: (kind: "view" | "person" | "reply", id: string) => void;
 	onRequestAction?: (action: string, id: string) => void;
 	onRightTab: (tab: RightTab) => void;
 	onLeftTab: (tab: LeftTab) => void;
@@ -341,7 +353,6 @@ interface CockpitElements {
 	scanStanding: HTMLElement | null;
 	scanManifest: HTMLElement | null;
 	scanAge: HTMLElement | null;
-	raiderLog: HTMLElement | null;
 	relayCue: HTMLElement | null;
 	navList: HTMLElement | null;
 	navQuery: HTMLInputElement | null;
@@ -359,7 +370,7 @@ function navEta(seconds: number | null) {
 	return `${(seconds / 86_400).toFixed(0)}d`;
 }
 
-const STYLE = `${REQUESTS_STYLE}${HOLD_STYLE}${LADDER_STYLE}${RUNG_NOTICE_STYLE}${RELAY_CUE_STYLE}${WRECK_CUE_STYLE}
+const STYLE = `${REQUESTS_STYLE}${HOLD_STYLE}${LADDER_STYLE}${RUNG_NOTICE_STYLE}${RELAY_CUE_STYLE}${WRECK_CUE_STYLE}${COMMS_STYLE}
 #live-cockpit { position: fixed; inset: 0; z-index: 4; pointer-events: none; color: #c8e7f7; font: 12px/1.35 Menlo, monospace; text-shadow: 0 0 8px rgba(0, 0, 0, .92); }
 #live-cockpit[data-live-active="false"] { display: none; }
 #live-cockpit * { box-sizing: border-box; }
@@ -651,7 +662,7 @@ export class LiveCockpit {
 	private lastKey = "";
 	private lastValueKey = "";
 	private lastNavKey = "";
-	private lastLogKey: string | null = null;
+	private commsView: CommsPageView | null = null;
 	private lastRelayKey = "";
 	private lastWreckKey = "";
 	private lastConsoleLine: string | null | undefined = undefined;
@@ -719,7 +730,8 @@ export class LiveCockpit {
 			);
 			if (row === this.hovered) return;
 			this.hovered = row;
-			if (row) this.callbacks.onHover?.();
+			if (row && !row.matches("[data-live-comms-scroll]"))
+				this.callbacks.onHover?.();
 		});
 		this.root.addEventListener("pointerleave", () => {
 			this.hovered = null;
@@ -847,6 +859,13 @@ export class LiveCockpit {
 			if (value && LEFT_TABS.includes(value)) this.callbacks.onLeftTab(value);
 			return;
 		}
+		const pressed = element.closest<HTMLElement>(COMMS_CONTROLS);
+		const comms = pressed && commsControl(pressed);
+		if (comms) {
+			if (comms.kind !== "scroll")
+				this.callbacks.onComms?.(comms.kind, comms.id);
+			return;
+		}
 		const chip = element.closest<HTMLElement>("[data-live-nav-kind]");
 		if (element.closest("[data-live-sweep-action]")) {
 			this.callbacks.onSweep?.();
@@ -861,6 +880,7 @@ export class LiveCockpit {
 	}
 
 	private static readonly OWN_FOCUSABLE = [
+		COMMS_CONTROLS,
 		"[data-live-sweep-action]",
 		"[data-live-request-action]",
 		"[data-live-station-action]",
@@ -912,7 +932,17 @@ export class LiveCockpit {
 		];
 		if (actions[0]?.hasAttribute("data-station-launch"))
 			actions.push(actions.shift()!);
-		return actions;
+		if (!scope.querySelector("[data-live-comms]")) return actions;
+		return commsWalk(
+			actions.filter(
+				(el) =>
+					!el.closest("[data-comms-part][hidden]") &&
+					(el.dataset.liveCommsScroll === undefined ||
+						el.scrollHeight > el.clientHeight + 1),
+			),
+			(el) => el.matches('[data-live-comms-person][aria-current="true"]'),
+			(el) => el.closest('[data-comms-part="talk"]') !== null,
+		);
 	}
 
 	private focusIds(elements: readonly HTMLElement[]): string[] {
@@ -929,6 +959,8 @@ export class LiveCockpit {
 		if (el.dataset.liveRequestAction)
 			return `request:${el.dataset.liveRequestAction}:${el.dataset.liveRequestId}`;
 		const d = el.dataset;
+		const comms = commsControl(el);
+		if (comms) return `comms-${comms.kind}:${comms.id}`;
 		if (d.outfitSlot !== undefined) return `outfit-slot:${d.outfitSlot}`;
 		if (d.outfitCandidate !== undefined)
 			return `outfit-candidate:${d.outfitCandidate}`;
@@ -1010,6 +1042,9 @@ export class LiveCockpit {
 	}
 
 	stepFocus(delta: number): boolean {
+		const at = this.focusedElement();
+		if (at?.dataset.liveCommsScroll !== undefined && scrollStep(at, delta))
+			return true;
 		const ids = this.focusIds(this.focusElements()).map((id) => ({ id }));
 		const from = this.focusCursor.id;
 		this.focusCursor = moveFocus(ids, this.focusCursor, delta);
@@ -1077,8 +1112,10 @@ export class LiveCockpit {
 		this.applyFocusRing(true);
 	}
 
-	requestsSurfaceOpen(): boolean {
-		return !!this.focusScope()?.querySelector("[data-live-requests]");
+	walkedSurfaceOpen(): boolean {
+		return !!this.focusScope()?.querySelector(
+			"[data-live-requests],[data-live-comms]",
+		);
 	}
 
 	activateKeyboardFocus(target: EventTarget | null): void {
@@ -1134,7 +1171,7 @@ export class LiveCockpit {
 			this.lastKey = key;
 			this.lastValueKey = "";
 			this.lastNavKey = "";
-			this.lastLogKey = null;
+			this.commsView = null;
 			this.lastRelayKey = "";
 			this.lastWreckKey = "";
 			this.lastConsoleLine = undefined;
@@ -1167,7 +1204,6 @@ export class LiveCockpit {
 				scanStanding: find("[data-live-scan-standing]"),
 				scanManifest: find("[data-live-scan-manifest]"),
 				scanAge: find("[data-live-scan-age]"),
-				raiderLog: find("[data-live-raider-log]"),
 				relayCue: find("[data-live-relay-cue]"),
 				navList: find("[data-live-nav-list]"),
 				navQuery: this.root.querySelector<HTMLInputElement>(
@@ -1199,16 +1235,17 @@ export class LiveCockpit {
 		if (elements.navQuery && elements.navQuery.value !== state.navFilter.query)
 			elements.navQuery.value = state.navFilter.query;
 		this.renderNav(state, elements);
+		if (state.comms) {
+			this.commsView ??= new CommsPageView(this.root);
+			this.commsView.draw(state.comms, {
+				clearance: state.clearance,
+				hails: state.hails,
+				standing: state.legalStatus,
+			});
+		}
 		this.applyFocusRing();
 		const duelKey = state.duel ? Object.values(state.duel).join(",") : "";
 		const valueKey = `${state.speed}|${state.mode}|${state.throttle}|${state.assist}|${state.charge}|${duelKey}|${state.target}|${state.rightTab}|${state.tuning}|${state.contacts.length}|${launchHoldText(state.launchHold)}|${state.legalStatus}|${state.hails}`;
-		const logKey = state.raiderLog.join("/");
-		if (elements.raiderLog && logKey !== this.lastLogKey) {
-			this.lastLogKey = logKey;
-			elements.raiderLog.innerHTML = state.raiderLog.length
-				? state.raiderLog.map((line) => `<li>${escapeHtml(line)}</li>`).join("")
-				: "<li>No signals</li>";
-		}
 		if (elements.relayCue) {
 			const relayKey = relayCueKey(state.relay);
 			if (relayKey !== this.lastRelayKey) {
@@ -1676,8 +1713,7 @@ export class LiveCockpit {
 		if (state.leftTab === "Journal") return journalBody(state.requests);
 		if (state.leftTab === "Galaxy Map")
 			return `<div class="lc-panel-body" data-live-chart-body><div class="lc-chart-host" data-live-chart-host></div></div>`;
-		if (state.leftTab === "Communications")
-			return `<div class="lc-panel-body"><div class="lc-rail"><b>SIGNALS</b><span data-live-berth-label>CLEARANCE</span><span>HAILS<em data-live-hails></em></span><span data-live-standing-label>STANDING</span></div><div class="lc-panel-copy"><h3>SELECTED TARGET</h3><p data-live-left-copy></p><h3>LOG</h3><ul class="lc-nav-list" data-live-raider-log></ul>${LEFT_READOUT}</div></div>`;
+		if (state.leftTab === "Communications") return commsBody();
 		const chips = NAV_FILTER_KINDS.map(
 			(kind) =>
 				`<button class="lc-chip" type="button" data-live-nav-kind="${kind}" aria-pressed="${state.navFilter.kinds.includes(kind)}">${kind.toUpperCase()}</button>`,

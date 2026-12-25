@@ -1,0 +1,97 @@
+# Receipt: smooth game start, system entry and LOD changes
+
+Branch `perf/smooth-system-entry`. The principal reported a stutter when the
+game starts, when a jump arrives in a new system, and a smaller one when LOD
+models change. This receipt holds the figures. The evidence files stay outside
+the repository, as the stack rules require.
+
+## Instrument
+
+`scripts/measure-entry-hitches.mjs` records every animation-frame interval and
+marks the game start, the jump charge and arrival, a fly-by past the stations,
+each traffic hull joining the scene, and each station LOD band change. It
+names every WebGL call slower than 3 ms. For a slow `getProgramInfoLog` call it also
+names the scene and object being drawn, and the cache-key positions in which
+the program differs from the others of the same name. `--cpu <window>`
+records a Chrome CPU trace of one window.
+
+```bash
+LONG_MS=20 node scripts/measure-entry-hitches.mjs --production --phases boot,jump,flyby,approach --hulls
+LONG_MS=20 node scripts/measure-entry-hitches.mjs --production --phases boot,jump --cpu jump --trace /tmp/jump.json
+```
+
+All figures come from production builds (unminified, served by `vite
+preview`), Chrome with ANGLE on Metal, an Apple M5 Pro, a 60 Hz display, and
+seed 47. Other agents ran probes and test suites on the same machine during
+most runs, so a single frame of 33 ms is within noise. A figure is counted only
+when it repeated across runs.
+
+## Results
+
+| Moment | Before | After | Change that moved it |
+| --- | --- | --- | --- |
+| Jump cut frame | 466-683 ms | 66 ms | lightmap streaming, arrival behind the dark, early reverbs |
+| Frames after the jump | 32-66 ms | 0-1 frames of 33 ms | arrival behind the dark |
+| First key press (New game) | 183-250 ms | under 20 ms | audio context opened during loading |
+| New-game window (nebula sky) | 50-67 ms | under 20 ms in most runs | environment compiled before the swap, first use off the frame |
+| Traffic hull joining the scene | 217-266 ms | under 20 ms, a 33 ms frame in some runs | one hull a frame, joined once linked; nav lights warmed; back-face programs |
+| Station LOD band change | 33 ms | under 20 ms | first use off the frame |
+
+## What each commit fixed
+
+1. **Shipyard lightmaps** (`ce02d80e`). The three 4096² lightmaps decoded and
+   uploaded on their first draw (215-365 ms each). They are now decoded off
+   the main thread and uploaded one 32-row strip per frame (512 KB, under
+   0.5 ms). A benchmark found strips of 128 rows or more, and whole uploads,
+   stalled for about 30 ms. A one-off scratch check (`eq-check.mjs`, not
+   committed, and no test covers it) read the streamed pixels back as
+   byte-identical to a whole upload at mip levels 0, 6 and 12 for all three
+   yards.
+2. **Audio context** (`e9acf6a6`). The first `AudioContext` in a page costs
+   210-245 ms. It is now created, suspended, during loading, and the first key
+   press only resumes it.
+3. **Traffic** (`e889a459`). Each hull that came into range was built and
+   drawn on the same frame. Now one hull is built per frame, compiled, and
+   added to the scene once its programs have linked.
+4. **Jump arrival** (`421914f4`). While the witchspace exit's dark covers the
+   frame, the far and approach layers are held back. The relief warm-up runs
+   one path per frame, and the new system's programs compile in parallel. The
+   departed system is disposed only once the new one holds its programs, so
+   shared programs are no longer deleted and relinked.
+5. **Nebula sky** (`c5523cc8`). The finished nebula's environment map is part
+   of every lit program's key. The layer scenes now compile against the new
+   map before it is swapped in. `compileWhenReady` waits on the programs that
+   its compile produced, because a frame drawn meanwhile switches each
+   material back to its old program.
+6. **First use** (`4222ac93`). Three defers its `getProgramInfoLog` check to a
+   program's first draw. On ANGLE's Metal backend that check blocks for 5-25 ms,
+   even after the link reports complete. `compileWhenReady` now runs it in
+   timer ticks, within a 4 ms budget per tick. The shared nav-light material
+   is warmed once at construction.
+7. **Back-face programs** (`d0d92f64`). Three draws a transparent,
+   double-sided material in two passes, so it has a second, back-face
+   program. That program now gets its first use too. It was found through the
+   Porter's canopy glass, where the two keys differed only in `flipSided`.
+8. **Reverbs** (`8647a542`). The impulse (10 ms) and each bus's convolver
+   (8 ms) used to be built on the first send, which was the witchspace flash.
+   They are now built in timer ticks once audio starts.
+
+## Not yet addressed
+
+- **The jump cut frame is still 66 ms.** In the CPU trace, `rebuildSystem`
+  takes 58 ms of it. Building the station form takes 27 ms, mostly
+  navigation-light raycasts. The traffic actors entering take 15 ms, and the
+  environment bake 10 ms. Getting under one frame means splitting the rebuild
+  across the tunnel's frames.
+- **The loading screen** runs about 30 s of 100-380 ms frames. Each frame is
+  one LOD reduction step (meshopt simplification and creased normals) on the
+  main thread. A worker would remove them. The same steps cause occasional
+  long frames when a model installs in the background after boot.
+- **The first frame after loading** takes 534-817 ms.
+
+## Evidence files
+
+Kept in the session scratchpad and not committed: `base1`, `prod1-4`,
+`fix1`, `fix2`, `fix2cpu`, `ng1-6`, `jw1-2`, `jd1-12`, `lod1-6`, `fu1-7`,
+`rv1-2`, `jt1` (`.txt` output, `.json` traces), and the benchmark scripts
+`upload-bench.mjs`, `strip-bench*.mjs`, `eq-check.mjs` and `audio-bench.mjs`.

@@ -244,6 +244,9 @@
     }
   },
   "scripts/lib/module-pricing.ts": {
+    "seelite/imports-first": {
+      "count": 2
+    },
     "seelite/no-comments": {
       "count": 1
     }
@@ -718,6 +721,11 @@
       "count": 75
     }
   },
+  "scripts/measure-mining-economy.ts": {
+    "seelite/imports-first": {
+      "count": 1
+    }
+  },
   "scripts/measure-module-pricing.ts": {
     "seelite/no-comments": {
       "count": 1
@@ -794,6 +802,9 @@
     }
   },
   "scripts/measure-save-size.ts": {
+    "seelite/imports-first": {
+      "count": 1
+    },
     "seelite/no-comments": {
       "count": 25
     }
@@ -1890,6 +1901,11 @@
       "count": 8
     }
   },
+  "src/courier-deck/instruments.ts": {
+    "seelite/imports-first": {
+      "count": 3
+    }
+  },
   "src/courier-hull.ts": {
     "seelite/no-comments": {
       "count": 4
@@ -2402,6 +2418,9 @@
     }
   },
   "src/loadout.ts": {
+    "seelite/imports-first": {
+      "count": 1
+    },
     "seelite/no-comments": {
       "count": 4
     }
@@ -2431,8 +2450,11 @@
     "no-nested-ternary": {
       "count": 19
     },
+    "seelite/imports-first": {
+      "count": 41
+    },
     "seelite/no-comments": {
-      "count": 3822
+      "count": 3805
     },
     "seelite/no-stacked-docs": {
       "count": 17
@@ -2974,6 +2996,9 @@
     }
   },
   "src/neural-voice.ts": {
+    "seelite/imports-first": {
+      "count": 1
+    },
     "seelite/no-comments": {
       "count": 42
     }
@@ -3083,6 +3108,9 @@
   },
   "src/planet-appearance.ts": {
     "no-nested-ternary": {
+      "count": 1
+    },
+    "seelite/imports-first": {
       "count": 1
     },
     "seelite/no-comments": {
@@ -3375,6 +3403,9 @@
     },
     "no-nested-ternary": {
       "count": 2
+    },
+    "seelite/imports-first": {
+      "count": 9
     },
     "seelite/no-comments": {
       "count": 233
@@ -4094,6 +4125,9 @@
     }
   },
   "tests/coriolis-flight.test.ts": {
+    "seelite/imports-first": {
+      "count": 9
+    },
     "seelite/no-comments": {
       "count": 5
     }
@@ -4160,6 +4194,9 @@
     }
   },
   "tests/derelict-cockpit.test.ts": {
+    "seelite/imports-first": {
+      "count": 13
+    },
     "seelite/no-comments": {
       "count": 3
     }
@@ -4336,6 +4373,9 @@
     },
     "no-nested-ternary": {
       "count": 2
+    },
+    "seelite/imports-first": {
+      "count": 2
     }
   },
   "tests/fixtures/rock-sweep-956/rock-sweep.ts": {
@@ -4354,6 +4394,9 @@
     }
   },
   "tests/flight-floor.test.ts": {
+    "seelite/imports-first": {
+      "count": 1
+    },
     "seelite/no-comments": {
       "count": 40
     }
@@ -4443,6 +4486,9 @@
     "no-nested-ternary": {
       "count": 1
     },
+    "seelite/imports-first": {
+      "count": 3
+    },
     "seelite/no-comments": {
       "count": 75
     }
@@ -4455,6 +4501,11 @@
   "tests/gun-feedback.test.ts": {
     "seelite/no-comments": {
       "count": 3
+    }
+  },
+  "tests/hardpoint-model.test.ts": {
+    "seelite/imports-first": {
+      "count": 5
     }
   },
   "tests/headless.test.ts": {
@@ -4481,6 +4532,9 @@
     }
   },
   "tests/helpers/fly-the-computer.ts": {
+    "seelite/imports-first": {
+      "count": 4
+    },
     "seelite/no-comments": {
       "count": 43
     }
@@ -4834,6 +4888,9 @@
     }
   },
   "tests/loadout.test.ts": {
+    "seelite/imports-first": {
+      "count": 4
+    },
     "seelite/no-comments": {
       "count": 2
     }
@@ -4856,6 +4913,16 @@
   "tests/market.test.ts": {
     "seelite/no-comments": {
       "count": 366
+    }
+  },
+  "tests/measure-missing-freighter.test.ts": {
+    "seelite/imports-first": {
+      "count": 3
+    }
+  },
+  "tests/missing-shipment-save.test.ts": {
+    "seelite/imports-first": {
+      "count": 2
     }
   },
   "tests/model-progress.test.ts": {
@@ -5342,6 +5409,11 @@
   "tests/requests.test.ts": {
     "seelite/no-comments": {
       "count": 64
+    }
+  },
+  "tests/rescue-berth.test.ts": {
+    "seelite/imports-first": {
+      "count": 10
     }
   },
   "tests/rng.test.ts": {

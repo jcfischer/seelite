@@ -94,7 +94,11 @@ const liveKeys = (world: WorldState, record: SystemRecord, at: number) =>
 
 /** The share of `records` holding a live derelict at `at`: the figure every
  *  share in the tables reads. */
-const shareAt = (world: WorldState, records: SystemRecord[], at: number) =>
+const shareAt = (
+	world: WorldState,
+	records: readonly SystemRecord[],
+	at: number,
+) =>
 	finite(
 		records.filter((r) => liveKeys(world, r, at).length > 0).length /
 			records.length,
@@ -188,7 +192,7 @@ function measure(seed: number): SeedRun {
  *  `RELAY_SIGNAL_RANGE_KM` of it. */
 function measurePassiveCue(
 	world: WorldState,
-	records: SystemRecord[],
+	records: readonly SystemRecord[],
 ): SeedRun["cue"] {
 	const cue = { visits: 0, withWreck: 0, cued: 0 };
 	const systems = new Map<number, System>();

@@ -105,6 +105,16 @@ describe("each channel works first, with its source and observation time", () =>
 		expect(line.text).not.toMatch(/attack|saw|witness/i);
 	});
 
+	test("a report saved under a ship's registry still loads and reads as it did", () => {
+		const world = hear.relay(lost, now);
+		const source = `${stationName(binding.to)} refinery report, relayed by Porter TR-02`;
+		const before = structuredClone(world);
+		before.galaxies[0].missingShipments[0].observations[0].source = source;
+		const old = reload(before);
+		expect(lead(old)?.sources[0].source).toBe(source);
+		expect(relayLogLines(old, 0, binding.system)[0].text).toStartWith(source);
+	});
+
 	test("a sweep detects the beacon before any report, naming no cargo", () => {
 		const early = advanceTo(reserved, binding.lossAtS + 1);
 		const got = lead(hear.sweep(early, early.gameTime))!;
@@ -150,7 +160,7 @@ describe("no channel speaks early or from the wrong place", () => {
 				{
 					galaxy: 0,
 					system: binding.system,
-					carriers: [{ key: binding.key, callsign: "GHOST" }],
+					carriers: [{ key: binding.key, name: "GHOST" }],
 				},
 				now,
 			),
@@ -492,4 +502,25 @@ test("a row from before the timeline still leads, a salvaged one does not", () =
 		timeline: { expiredAtS: now },
 	});
 	expect(lead(salvaged)).toBeNull();
+});
+
+test("a disabled ship leads by its own words until it arrives or is towed", () => {
+	const world = hear.sweep(lost, now);
+	const row = world.galaxies[0].missingShipments[0]!;
+	const leads = (patch: object) =>
+		shipmentLeads(
+			withShipment(world, 0, { ...row, ...patch }),
+			0,
+			null,
+			true,
+		).map(({ region }) => region);
+	const found = { identifiedAtS: now };
+	expect(leads({ ...found, cause: "failure" })).toEqual([
+		"Disabled freighter found by approach.",
+	]);
+	expect(leads({ ...found, cause: "accident" })).toEqual([
+		"Wreck identified by approach.",
+	]);
+	expect(leads({ ...found, cause: "failure", resolvedAtS: now })).toEqual([]);
+	expect(leads({ ...found, resolvedAtS: now })).toHaveLength(1);
 });

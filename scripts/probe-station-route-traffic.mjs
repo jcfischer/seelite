@@ -115,11 +115,12 @@ try {
 			(projection) => g.trafficMeshes.get(projection.key)?.parent,
 		).length;
 		const coldShipNames = coldStationRoutes
-			.map(
-				(projection) =>
-					g.trafficActors.find((actor) => actor.key === projection.key)
-						?.callsign,
-			)
+			.map((projection) => {
+				const actor = g.trafficActors.find(
+					(each) => each.key === projection.key,
+				);
+				return actor && g.drawnName(actor);
+			})
 			.filter(Boolean);
 		const drawnLabelFrames = [];
 		const originalFillText = g.overlayCtx.fillText.bind(g.overlayCtx);
@@ -874,7 +875,7 @@ try {
 			authorityTickSamples,
 			actor: {
 				key: actor.key,
-				name: actor.callsign,
+				name: g.drawnName(actor),
 				hull: actor.hullId,
 				home: actor.homeStationId,
 			},

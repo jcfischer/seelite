@@ -14,7 +14,7 @@
 		"format": "biome format --write src scripts tests index.html",
 		"format:check": "biome format src scripts tests index.html",
 		"lint": "biome lint scripts",
-		"lint:comments": "node scripts/eslint/suppressions-guard.mjs && eslint .",
+		"lint:comments": "node scripts/eslint/suppressions-guard.mjs && node scripts/eslint/displaced-docs.mjs && eslint .",
 		"lint:prune": "eslint . --prune-suppressions",
 		"check:wiring": "node scripts/check-launcher-wiring.mjs",
 		"probe": "npm run probe:gpu",

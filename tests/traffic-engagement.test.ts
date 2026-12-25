@@ -16,6 +16,7 @@ import {
 	strikeClock,
 	type EngagementStep,
 	ASSAULT_FIRE_S,
+	trafficBreakdown,
 	trafficDestruction,
 	trafficDiversion,
 	trafficHitRadiusKm,
@@ -310,6 +311,38 @@ describe("a kill is the carrier's destroy, and the slot is replaced", () => {
 			actorId: "12:station-trade",
 			playerRole: "none",
 		});
+	});
+
+	test("a failed drive is a disable by nobody, then a tow home until the next departure", () => {
+		const { schedule } = DIVERT_ACTOR;
+		const events = trafficBreakdown(
+			12,
+			{ schedule, homeStationId: "station-trade" },
+			500,
+			900,
+		);
+		expect(events).toEqual([
+			{
+				kind: "disable",
+				occurredAt: 500,
+				cause: {
+					causeKind: "mechanical-failure",
+					actorId: "unrecorded",
+					playerRole: "none",
+				},
+			},
+			{
+				kind: "repair-start",
+				occurredAt: 500,
+				cause: {
+					causeKind: "distress-tow",
+					actorId: "12:station-trade",
+					playerRole: "none",
+				},
+				consequenceArea: "station:station-trade",
+				completesAt: nextTrafficDepartureAtS(schedule, 900),
+			},
+		]);
 	});
 
 	test("only an operational carrier flies its projection, and its replacement flies again", () => {

@@ -30,6 +30,21 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-25",
+		text: "Freighters can now be lost to pirates, a collision or a failed drive, and in the Courier you can hail a disabled one from close by and offer help with its repair.",
+		node: 1443,
+	},
+	{
+		date: "2026-12-25",
+		text: "The Comms page now lists the people you can talk to and what was said, and keeps events in a view of their own.",
+		node: 1576,
+	},
+	{
+		date: "2026-12-25",
+		text: "On approach, you can now see shuttles ferry passengers, tugs haul cargo and drones weld hulls in the shipyard.",
+		node: 1651,
+	},
+	{
+		date: "2026-12-25",
 		text: "The ship sounds bigger and heavier: drives, lasers, hits, switches and radio are fuller, and the cruise and jump drives now sound like heavy machinery.",
 	},
 	{

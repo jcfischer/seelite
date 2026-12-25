@@ -10,7 +10,7 @@ Date: 2026-12-24.
 
 This spec says how a pilot talks to people: how a conversation starts and ends,
 what can be said, who remembers it, and where it is shown. Nodes #1574 to #1578
-build it, and #1574 and #1575 have. Sentences about today's game cite the file
+build it, and #1574 to #1576 have. Sentences about today's game cite the file
 that shows it.
 
 The principal settled these points on 2026-12-23
@@ -183,6 +183,7 @@ refusal is the next line.
 | Effect | What carries it out |
 | --- | --- |
 | Request docking | `requestDockingClearance`, for the station being spoken to |
+| Offer help to a disabled freighter | the `incident-aid` hold event, only within scoop range of it (#1443) |
 | Hear a report | The recording step of #1442, with the speaker as its source |
 | Accept or decline a sourced offer | The Journal's existing action (#1456) |
 | Remember a kindness, a refusal or something told | §5, for named people and stations only |
@@ -407,7 +408,7 @@ those of the device used last: the keys, or the pad. Both always work.
 
 | Voice | Under this spec |
 | --- | --- |
-| Struck carrier's hail (#396, #429) | Stays a transmission. The words, the alert, the log line and the rail value do not change. It opens no conversation |
+| Struck carrier's hail (#396, #429) | Stays a transmission, with the same words and alert. The hail, its line in Events, the rail value, the charge line and a relayed report give the ship's drawn name (T18), not its registry (principal, 2026-12-25). It opens no conversation |
 | Docking request | `Request docking` is the first topic at every station. It gives the same grant, queue place or refusal as `c`, which stays |
 | Relayed report (#1434, #1442) | A transmission. The ship can then be hailed and asked about it |
 | Distress call (#1451) | A call. Answering promises nothing, and ignoring it changes nothing about the incident |
@@ -722,7 +723,7 @@ wall clock.
 | Node | Sections | How it is shown to work |
 | --- | --- | --- |
 | #1574 | §2 to §4, T27 and T28 as rules | Headless, in tests/conversation.test.ts: which topics are offered and in what order, one effect for one choice, unlocking, questions about found things, every row of T7, a missed call, the hold during a warning |
-| #1575 | §2, §6, §7, §9, and T35's first two rows | A new browser probe, in the Courier, that hails, answers, ignores and flies a whole docking during a conversation. It checks that the target readout comes back unchanged, that the controls leave a call alone in chase view, that a call shows and runs while a side console is open, and that a cabin without the screen has no radio. It also checks that `c` still works and that the struck carrier's words, alert and rail value are the same. The principal flies it after the merge. Other ships are deferred |
+| #1575 | §2, §6, §7, §9, and T35's first two rows | A new browser probe, in the Courier, that hails, answers, ignores and flies a whole docking during a conversation. It checks that the target readout comes back unchanged, that the controls leave a call alone in chase view, that a call shows and runs while a side console is open, and that a cabin without the screen has no radio. It also checks that `c` still works and that the struck carrier's words and alert are the same, under its drawn name. The principal flies it after the merge. Other ships are deferred |
 | #1576 | §10 | The probes of T46, the canonical view set and the principal's yes |
 | #1577 | §4, T13, T37, §11 | Headless, in tests/pilot-talk.test.ts, with rows bound to a real voyage. The principal approves every line |
 | #1578 | §5 | Headless, in tests/contact-memory.test.ts, the save probe, and the save and restore model check |

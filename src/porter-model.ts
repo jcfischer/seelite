@@ -28,7 +28,8 @@ import { shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import { PORTER_GLB_URL } from "./model-urls";
 import type { ModelProgressListener } from "./model-progress";
-import { authoredDriveGlow, installAuthoredPorter } from "./ship-mesh";
+import { installPreparedAuthoredHull } from "./authored-hull";
+import { authoredDriveGlow, porterBuilder } from "./ship-mesh";
 
 export const PORTER_MODEL_URL = PORTER_GLB_URL;
 
@@ -82,7 +83,7 @@ function addDriveGlows(scene: THREE.Object3D): void {
 }
 
 /** Normalise and share a loaded model once, then install it as `freighter/b`. */
-export function adoptPorterTemplate(scene: THREE.Object3D): void {
+export function adoptPorterTemplate(scene: THREE.Object3D): Promise<void> {
 	const materials = new Set<THREE.MeshStandardMaterial>();
 	scene.traverse((o) => {
 		if (!(o instanceof THREE.Mesh)) return;
@@ -122,7 +123,7 @@ export function adoptPorterTemplate(scene: THREE.Object3D): void {
 	model.quaternion.set(0, 1, 0, 0);
 	model.scale.setScalar(PORTER_KM_PER_M);
 	model.add(scene);
-	installAuthoredPorter(model);
+	return installPreparedAuthoredHull("freighter", porterBuilder(model));
 }
 
 let ready: Promise<void> | undefined;

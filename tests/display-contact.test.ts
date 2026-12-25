@@ -27,6 +27,7 @@ import {
 	DIVERT_LABEL,
 	isDisplayContact,
 	relativeLabel,
+	targetDesignation,
 	trafficDivertCue,
 } from "../src/display-contact";
 import { trafficPresence } from "../src/traffic-engagement";
@@ -418,6 +419,7 @@ function teardownSubject(ejectHold: EjectHold, ejectDown: boolean) {
 			dockingComputer: new DockingComputer(),
 			computerFollower: new AttitudeFollower(),
 			flickMeter: { reset() {} },
+			miningRig: { reset() {} },
 			missileCombat: new MissileCombat(),
 			selectableCache: null,
 			targetId: null as string | null,
@@ -878,4 +880,29 @@ test("keyboard release preserves a spent eject while its controller is still dow
 	pad.held = true; // glossary-ignore: pad
 	release("Backspace");
 	expect(subject.ejectHold).toBe(hold);
+});
+
+test("a hull in the target panel is a WRECK only when it is destroyed", () => {
+	const wreck = {
+		id: "2:missing-freighter",
+		name: "Derelict freighter",
+		kind: "wreck",
+		color: 0,
+		pos: { x: 0, y: 0, z: 0 },
+		velocity: { x: 0, y: 0, z: 0 },
+		radiusKm: 1,
+		standing: null,
+		scannerClass: "unknown",
+		shipType: "freighter",
+	} as DisplayContact;
+	const hull = (over: Partial<DisplayContact>) =>
+		targetDesignation({ ...wreck, ...over });
+	expect(hull({})).toBe("WRECK · FREIGHTER");
+	expect(hull({ condition: "destroyed" })).toBe("WRECK · FREIGHTER");
+	expect(hull({ condition: "disabled" })).toBe("FREIGHTER");
+	expect(hull({ condition: "operational" })).toBe("FREIGHTER");
+	expect(hull({ shipType: undefined })).toBe("WRECK");
+	const { velocity: _, scannerClass: __, ...plain } = wreck;
+	expect(targetDesignation(plain as DisplayContact)).toBe("WRECK");
+	expect(hull({ kind: "planet" })).not.toContain("FREIGHTER");
 });
