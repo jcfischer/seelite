@@ -609,7 +609,7 @@ export function withDeathWreck(
 export interface GalaxyEnvelope {
 	missingShipments: MissingShipmentRow[];
 	shipmentDepartures?: Record<string, number>;
-	shipmentHistorySinceS?: number;
+	shipmentDeparturesSinceS?: number;
 	shipmentCadence?: ShipmentCadence;
 	freedShortages?: FreedShortage[];
 	capabilityTime: {
@@ -667,7 +667,7 @@ const ENVELOPE_DOMAINS = [
 	"shipmentCadence",
 	"freedShortages",
 	"shipmentDepartures",
-	"shipmentHistorySinceS",
+	"shipmentDeparturesSinceS",
 ] as const;
 
 /**
@@ -687,7 +687,7 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"shipmentCadence",
 	"freedShortages",
 	"shipmentDepartures",
-	"shipmentHistorySinceS",
+	"shipmentDeparturesSinceS",
 ]);
 
 const WORLD_FIELDS = [
@@ -1491,10 +1491,10 @@ function shipmentSearchStart(
 		departure ?? 0,
 	);
 	if (
-		env.shipmentHistorySinceS !== undefined &&
-		departure === env.shipmentHistorySinceS
+		env.shipmentDeparturesSinceS !== undefined &&
+		departure === env.shipmentDeparturesSinceS
 	)
-		return world.gameTime < env.shipmentHistorySinceS + DERELICT_SALVAGER_S
+		return world.gameTime < env.shipmentDeparturesSinceS + DERELICT_SALVAGER_S
 			? world.gameTime
 			: earliest;
 	if (env.shipmentDepartures === undefined && env.visited.includes(system))
@@ -1535,6 +1535,7 @@ export function shipmentSearch(
 	const env = world.galaxies[record.galaxy];
 	if (!shipmentDue(env, record.index)) return null;
 	const roster = actors.flatMap((actor) => {
+		const { rejoinsAtS } = haulerAvailability(actor, env, world.gameTime);
 		const instance = flyingInstance(world, env, actor.key);
 		const latest = Math.max(
 			env.episodes[actor.key]?.latest.occurredAt ?? Number.NEGATIVE_INFINITY,
@@ -1547,11 +1548,7 @@ export function shipmentSearch(
 						actor,
 						instance,
 						notBeforeAtS: latest,
-						departureNotBeforeAtS: haulerAvailability(
-							actor,
-							env,
-							world.gameTime,
-						).rejoinsAtS,
+						...(rejoinsAtS > 0 ? { departureNotBeforeAtS: rejoinsAtS } : {}),
 					},
 				];
 	});
@@ -1575,15 +1572,16 @@ export function armMissingShipment(
 	const { record, searchStartAtS } = search;
 	const env = world.galaxies[record.galaxy];
 	const actor = search.roster.find((r) => r.actor.key === shipment?.key)?.actor;
+	const rejoinsAtS = actor
+		? haulerAvailability(actor, env, world.gameTime).rejoinsAtS
+		: 0;
 	if (
 		!shipment ||
 		!shipmentDue(env, record.index) ||
 		searchStartAtS > world.gameTime ||
+		(rejoinsAtS > 0 && shipment.scheduledDepartureAtS < rejoinsAtS) ||
 		(shipment.lossAtS <= world.gameTime &&
 			(search.bindingAtS === undefined ||
-				(actor &&
-					shipment.scheduledDepartureAtS <
-						haulerAvailability(actor, env, world.gameTime).rejoinsAtS) ||
 				shipment.arrivalAtS > search.bindingAtS ||
 				shipment.lossAtS <=
 					(env.shipmentDepartures?.[record.index] ??
@@ -3283,9 +3281,9 @@ const canonicalEnvelope = (
 	gameTime: number,
 ) => ({
 	galaxyIndex: env.galaxyIndex,
-	...(env.shipmentHistorySinceS === undefined
+	...(env.shipmentDeparturesSinceS === undefined
 		? {}
-		: { shipmentHistorySinceS: env.shipmentHistorySinceS }),
+		: { shipmentDeparturesSinceS: env.shipmentDeparturesSinceS }),
 	...(env.shipmentDepartures
 		? { shipmentDepartures: { ...env.shipmentDepartures } }
 		: {}),
@@ -4138,13 +4136,17 @@ const parseEnvelope = (
 	);
 
 	const visited = parseVisited(o.visited, slot);
-	let shipmentHistorySinceS: number | undefined;
-	if (o.shipmentHistorySinceS !== undefined) {
-		shipmentHistorySinceS = num(o, "shipmentHistorySinceS", "shipment history");
-		if (shipmentHistorySinceS < 0 || shipmentHistorySinceS > gameTime)
-			fail("invalid shipment history start");
+	let shipmentDeparturesSinceS: number | undefined;
+	if (o.shipmentDeparturesSinceS !== undefined) {
+		shipmentDeparturesSinceS = num(
+			o,
+			"shipmentDeparturesSinceS",
+			"shipment departures start",
+		);
+		if (shipmentDeparturesSinceS < 0 || shipmentDeparturesSinceS > gameTime)
+			fail("invalid shipment departures start");
 	} else if (o.shipmentDepartures === undefined && visited.length)
-		shipmentHistorySinceS = gameTime;
+		shipmentDeparturesSinceS = gameTime;
 	const shipmentDepartures = parseShipmentDepartures(
 		o.shipmentDepartures,
 		visited,
@@ -4154,7 +4156,9 @@ const parseEnvelope = (
 		galaxyIndex,
 		missingShipments,
 		...(shipmentDepartures ? { shipmentDepartures } : {}),
-		...(shipmentHistorySinceS === undefined ? {} : { shipmentHistorySinceS }),
+		...(shipmentDeparturesSinceS === undefined
+			? {}
+			: { shipmentDeparturesSinceS }),
 		...(shipmentCadence ? { shipmentCadence } : {}),
 		...(freedShortages.length ? { freedShortages } : {}),
 		capabilityTime: legacy

@@ -132,20 +132,20 @@ test("departure history checks canonical system keys and finite clock bounds", (
 	}
 	for (const since of [null, [], {}, "0", false, NaN, Infinity, -1, now + 1]) {
 		const raw = corruptHistory((env) => {
-			env.shipmentHistorySinceS = since;
+			env.shipmentDeparturesSinceS = since;
 		});
-		expect(() => parseWorld(raw)).toThrow("shipment history");
+		expect(() => parseWorld(raw)).toThrow("shipment departures start");
 	}
 	const w = due();
 	w.galaxies[0].shipmentDepartures = { 0: 0, 255: now };
-	w.galaxies[0].shipmentHistorySinceS = 0;
+	w.galaxies[0].shipmentDeparturesSinceS = 0;
 	expect(parseWorld(serializeWorld(w))).toEqual(w);
 	const untouched = serializeWorld(newWorld(47)) as {
 		galaxies: Record<string, unknown>[];
 	};
 	for (const env of untouched.galaxies) {
 		expect(Object.hasOwn(env, "shipmentDepartures")).toBe(false);
-		expect(Object.hasOwn(env, "shipmentHistorySinceS")).toBe(false);
+		expect(Object.hasOwn(env, "shipmentDeparturesSinceS")).toBe(false);
 	}
 });
 
@@ -249,25 +249,7 @@ test("arming rechecks the incident clock, a closed cadence, and operational depa
 		armMissingShipment(advanceTo(newWorld(47), now), firstSearch, future)
 			.galaxies[0].missingShipments,
 	).toHaveLength(0);
-	const cause = {
-		causeKind: "control",
-		actorId: "other",
-		playerRole: "none",
-	} as const;
-	let repaired = applyTransition(newWorld(47), 0, actor.key, {
-		kind: "disable",
-		occurredAt: 1,
-		cause,
-	});
-	repaired = applyTransition(repaired, 0, actor.key, {
-		kind: "repair-start",
-		occurredAt: 2,
-		completesAt: overdue.scheduledDepartureAtS + 1,
-		consequenceArea: "yard",
-		cause,
-	});
-	repaired = advanceTo(repaired, now);
-	repaired.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	const repaired = repairedAt(overdue.scheduledDepartureAtS + 1);
 	expect(effectiveCarrier(repaired.galaxies[0], actor.key, now).condition).toBe(
 		"operational",
 	);
@@ -772,7 +754,7 @@ test("a past loss keeps the carrier's earlier history and every other carrier's"
 
 test("a save with no unknown visit history gains no history start", () => {
 	const loaded = parseWorld(serializeWorld(newWorld(47)));
-	expect(Object.hasOwn(loaded.galaxies[0], "shipmentHistorySinceS")).toBe(
+	expect(Object.hasOwn(loaded.galaxies[0], "shipmentDeparturesSinceS")).toBe(
 		false,
 	);
 });
@@ -794,8 +776,43 @@ test("arming a future loss settles nothing else that is due", () => {
 
 test("a history start on the saved clock itself loads", () => {
 	const w = due();
-	w.galaxies[0].shipmentHistorySinceS = now;
-	expect(parseWorld(serializeWorld(w)).galaxies[0].shipmentHistorySinceS).toBe(
-		now,
+	w.galaxies[0].shipmentDeparturesSinceS = now;
+	expect(
+		parseWorld(serializeWorld(w)).galaxies[0].shipmentDeparturesSinceS,
+	).toBe(now);
+});
+
+test("a future loss skips a voyage that left before its carrier's repair", () => {
+	const search = shipmentSearch(newWorld(47), record, [actor])!;
+	const first = selectMissingShipment(search)!;
+	const late = {
+		...search,
+		roster: [
+			{
+				...search.roster[0]!,
+				departureNotBeforeAtS: first.scheduledDepartureAtS + 1,
+			},
+		],
+	};
+	expect(selectMissingShipment(late)!.scheduledDepartureAtS).toBeGreaterThan(
+		first.scheduledDepartureAtS,
 	);
+	let w = applyTransition(newWorld(47), 0, actor.key, {
+		kind: "disable",
+		occurredAt: 0,
+		cause: bystander,
+	});
+	w = applyTransition(w, 0, actor.key, {
+		kind: "repair-start",
+		occurredAt: 0,
+		completesAt: first.scheduledDepartureAtS + 1,
+		consequenceArea: "yard",
+		cause: bystander,
+	});
+	w = advanceTo(w, first.scheduledDepartureAtS + 1);
+	const repaired = shipmentSearch(w, record, [actor])!;
+	expect(repaired.roster[0]!.departureNotBeforeAtS).toBeGreaterThan(
+		first.scheduledDepartureAtS,
+	);
+	expect(armMissingShipment(w, repaired, first)).toBe(w);
 });

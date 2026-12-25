@@ -214,6 +214,13 @@ export function selectMissingShipment(
 			if (leg.destinationType !== "refinery") continue;
 			const line = missingShipmentCargo(leg.manifest);
 			if (!line) continue;
+			if (
+				leg.scheduledDepartureAtS <
+				(departureNotBeforeAtS ?? Number.NEGATIVE_INFINITY)
+			)
+				continue;
+			if (input.bindingAtS !== undefined && leg.arrivalAtS > input.bindingAtS)
+				continue;
 			const loss = lossPoint(
 				input.record,
 				actor,
@@ -224,12 +231,7 @@ export function selectMissingShipment(
 			if (!loss) continue;
 			if (
 				input.bindingAtS !== undefined &&
-				!(
-					leg.arrivalAtS <= input.bindingAtS &&
-					leg.scheduledDepartureAtS >=
-						(departureNotBeforeAtS ?? Number.NEGATIVE_INFINITY) &&
-					loss.lossAtS > (notBeforeAtS ?? Number.NEGATIVE_INFINITY)
-				)
+				loss.lossAtS <= (notBeforeAtS ?? Number.NEGATIVE_INFINITY)
 			)
 				continue;
 			const { manifest: _manifest, ...identity } = leg;

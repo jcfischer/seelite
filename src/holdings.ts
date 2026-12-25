@@ -393,6 +393,8 @@ export type HoldEvent =
 			kind: "arrival";
 			galaxyIndex: number;
 			systemIndex: number;
+			/** The system the jump left, whose departure time is recorded. */
+			fromSystemIndex: number;
 			/** What the jump plan left in the tank. */
 			fuelLy: number;
 	  }
@@ -801,7 +803,7 @@ function arrive(
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "arrival" }>,
 ): Applied {
-	const { galaxyIndex, systemIndex } = event;
+	const { galaxyIndex, systemIndex, fromSystemIndex } = event;
 	return {
 		holdings: {
 			...holdings,
@@ -815,7 +817,11 @@ function arrive(
 		},
 		// §7's visited flag, per galaxy (`persistent-world-state.md` §7).
 		world: countShipmentJump(
-			visit(world, galaxyIndex, systemIndex),
+			visit(
+				recordShipmentDeparture(world, galaxyIndex, fromSystemIndex),
+				galaxyIndex,
+				systemIndex,
+			),
 			galaxyIndex,
 		),
 		signals: QUIET,

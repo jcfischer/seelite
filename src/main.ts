@@ -1400,7 +1400,6 @@ import {
 	readKnowledge,
 	armMissingShipment,
 	departShipmentSystem,
-	recordShipmentDeparture,
 	shipmentSearch,
 	setDepositRow,
 	stationServices,
@@ -7730,17 +7729,19 @@ class Game {
 				if (this.shipmentSelection !== selection) return;
 				this.shipmentSelection = null;
 				if (this.world.system.record !== record) return;
+				const seen = (key: CarrierKey) =>
+					this.shipmentSeenAlive.has(key) ||
+					this.trafficContacts.has(key) ||
+					this.trafficEngagements.has(key);
 				if (
 					shipment &&
 					shipment.lossAtS < (input.bindingAtS ?? -1) &&
-					(this.shipmentSeenAlive.has(shipment.key) ||
-						this.trafficContacts.has(shipment.key) ||
-						this.trafficEngagements.has(shipment.key))
+					seen(shipment.key)
 				) {
 					choose({
 						...input,
 						roster: input.roster.map((entry) =>
-							entry.actor.key === shipment.key
+							seen(entry.actor.key)
 								? { ...entry, notBeforeAtS: this.world.gameTime }
 								: entry,
 						),
@@ -16439,13 +16440,8 @@ class Game {
 			this.setWitchspace(abortWitchspace(this.witchspace));
 			return;
 		}
-		this.adoptWorld(
-			recordShipmentDeparture(
-				this.worldAtClock(),
-				this.world.system.record.galaxy,
-				this.world.system.record.index,
-			),
-		);
+		const departing = this.worldAtClock();
+		const fromSystemIndex = this.world.system.record.index;
 		jumpWorldTo(this.world, to);
 		this.rebuildSystem();
 
@@ -16454,8 +16450,9 @@ class Game {
 		// system is recorded at boot; this is every system after it. The adopt
 		// point marks the save dirty here (#631); the flush below is #89's.
 		this.adoptHoldings(
-			applyHoldEvent(this.holdings(), this.commerceWorld, {
+			applyHoldEvent(this.holdings(), departing, {
 				kind: "arrival",
+				fromSystemIndex,
 				galaxyIndex: to.galaxy,
 				systemIndex: to.index,
 				fuelLy: decision.plan.fuelLeftLy,

@@ -1400,23 +1400,18 @@ try {
 			notice.includes(`short of ${binding.good}`),
 		notice,
 	);
-	const reportAge = await lostPage.evaluate(async () => {
+	const heard = await lostPage.evaluate(() => {
 		const g = window.__seelite;
-		const { targetAgeLabel } = await import("/src/display-contact.ts");
 		const row =
 			g.commerceWorld.galaxies[g.world.system.record.galaxy]
 				.missingShipments[0];
 		const report = row.observations.find((o) => o.channel === "report");
-		return {
-			atS: report?.atS,
-			heardAtS: report?.heardAtS,
-			text: targetAgeLabel(report.heardAtS - report.atS),
-		};
+		return { atS: report?.atS, heardAtS: report?.heardAtS };
 	});
 	check(
-		"the docked report retains its scheduled arrival time and true age",
-		reportAge.atS === binding.dueAtS && reportAge.heardAtS >= binding.boundAtS,
-		JSON.stringify(reportAge),
+		"docking records the report at once, dated from the scheduled arrival",
+		heard.atS === binding.dueAtS && heard.heardAtS >= binding.boundAtS,
+		JSON.stringify(heard),
 		{ assert: true },
 	);
 	await lostPage.screenshot({ path: `${out}/10-shipment-report.png` });
@@ -1430,20 +1425,19 @@ try {
 			binding.dueAtS < binding.boundAtS,
 		corridor,
 	);
-	const journalAge = await lostPage.evaluate((dueAtS) => {
-		const age = document.querySelector(
+	const painted = await lostPage.evaluate((dueAtS) => {
+		const text = document.querySelector(
 			"[data-live-shipment-source] [data-live-request-age]",
-		);
-		const atS = Number(age?.getAttribute("data-live-request-age"));
+		)?.textContent;
 		const now = window.__seelite.requestsView().now;
-		return (
-			atS === dueAtS &&
-			age?.textContent === Math.max(0, Math.floor(now - atS)) + "s old"
-		);
+		return { text, want: `${Math.floor(now - dueAtS)}s old` };
 	}, binding.dueAtS);
-	check("the Journal paints the true elapsed report age", journalAge, "", {
-		assert: true,
-	});
+	check(
+		"the docked Journal paints the report's age since the scheduled arrival",
+		painted.text === painted.want && painted.want !== "0s old",
+		JSON.stringify(painted),
+		{ assert: true },
+	);
 	await launchToForwardFlight(lostPage);
 	const relayed = await lostPage.evaluate(() => {
 		const g = window.__seelite;
