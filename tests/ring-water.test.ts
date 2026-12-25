@@ -4,7 +4,7 @@ import { accountOf, encodeAccount, parseAccount } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
 import { depositKey, type DepositRow } from "../src/deposit-state";
 import { generateGalaxy } from "../src/galaxy";
-import { commanderAfterDeath } from "../src/holdings";
+import { holdingsAfterDeath } from "../src/holdings";
 import { TOP_RUNGS } from "../src/ladder";
 import { liveFields, liveRocks } from "../src/live-fields";
 import {
@@ -300,17 +300,29 @@ describe("saves", () => {
 	});
 
 	test("death takes the water aboard and leaves the deposit debited", () => {
-		const { commander, rows } = mixed();
-		const after = commanderAfterDeath(
-			newCommanderRecord("miner"),
-			{ ...newCommanderRecord("miner"), state: commander },
-			"destroyed",
-		);
-		expect(after.state.cargo[WATER]).toBeUndefined();
-		const ref = refOf(ring.ice);
-		expect(reserveLeftT(siteWith(rows), ref, "water", T)).toBe(
-			waterYieldT(siteContents(siteWith({}), ref).surfaceT) - 7,
-		);
+		const { commander, rows, world } = mixed();
+		const dying = {
+			world,
+			commander: { ...newCommanderRecord("miner"), state: commander },
+		};
+		for (const cause of ["eject", "destroyed"] as const) {
+			const after = parseSave(
+				serializeSave(
+					holdingsAfterDeath(newCommanderRecord("miner"), dying, cause),
+				),
+			);
+			expect(after.commander.state.cargo[WATER]).toBeUndefined();
+			expect(after.world.galaxies[0].deposits.rows).toEqual(rows);
+			const ref = refOf(ring.ice);
+			expect(
+				reserveLeftT(
+					siteWith(after.world.galaxies[0].deposits.rows),
+					ref,
+					"water",
+					T,
+				),
+			).toBe(waterYieldT(siteContents(siteWith({}), ref).surfaceT) - 7);
+		}
 	});
 });
 
