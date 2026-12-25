@@ -220,10 +220,13 @@ export function isMassive(kind: string): boolean {
 export function massiveLayerFor(
 	current: "approach" | "far" | undefined,
 	surfaceDistanceKm: number,
+	ringDistanceKm = Infinity,
 ): "approach" | "far" {
 	const threshold =
 		current === "approach" ? HANDOFF_KM * HANDOFF_HYSTERESIS : HANDOFF_KM;
-	return surfaceDistanceKm <= threshold ? "approach" : "far";
+	return Math.min(surfaceDistanceKm, ringDistanceKm) <= threshold
+		? "approach"
+		: "far";
 }
 
 /** The one scale factor used when a mesh occupies each render layer. */

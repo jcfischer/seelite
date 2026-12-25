@@ -15,7 +15,9 @@ import type { SlotSize } from "./hull";
 import { type Grade, gradeOutputScale, POLICY } from "./module-catalog";
 import type { Vec3 } from "./vec3";
 
+import { iceLeftT, waterYieldT } from "./water";
 import {
+	GRADE_NAME,
 	ORE_FAMILIES,
 	ORE_GRADES,
 	type OreFamily,
@@ -194,6 +196,8 @@ export interface SurveyReading {
 	surfaceLeftT: number;
 	deepLeftT: number;
 	deepDir: Vec3 | null;
+	iceT: number;
+	waterTakenT: number;
 	ageS: number;
 	expiresInS: number;
 }
@@ -218,7 +222,18 @@ export function surveyReading(
 		surfaceLeftT: Math.max(0, contents.surfaceT - surfaceTaken),
 		deepLeftT: Math.max(0, contents.deepT - deepTaken),
 		deepDir: contents.deepDir,
+		iceT: contents.surfaceT,
+		waterTakenT: row.water === undefined ? 0 : debitAt(row.water, at, t),
 		ageS,
 		expiresInS: Math.max(0, lifetimeH * 3600 - ageS),
 	};
+}
+
+/** A live reading as the cockpit prints it; `ice` adds the fragment's ice and the water it will still give ahead of its ore. */
+export function surveyLine(reading: SurveyReading, ice: boolean): string {
+	const deep = reading.deepDir ? ` · DEEP ${reading.deepLeftT} T` : "";
+	const ore = `${reading.family.toUpperCase()} ${GRADE_NAME[reading.grade]} · ${reading.surfaceLeftT} T${deep}`;
+	if (!ice) return ore;
+	const water = Math.max(0, waterYieldT(reading.iceT) - reading.waterTakenT);
+	return `ICE ${iceLeftT(reading.iceT, reading.waterTakenT)} T → WATER ${water} T · CORE ${ore}`;
 }

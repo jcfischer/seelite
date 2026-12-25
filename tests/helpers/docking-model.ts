@@ -1,21 +1,20 @@
-import { DockingComputer } from "../../src/docking-computer";
+import { newDockSession } from "../../src/dock-session";
+import type { DockSession } from "../../src/dock-session";
 import {
 	type DockingState,
 	GRANT_WINDOW_S,
+	apertureFrame,
 	grantLive,
-	newDockingState,
-	releaseBerth,
-	requestClearance,
-	tickDocking,
 } from "../../src/docking";
+import { DockingComputer } from "../../src/docking-computer";
 import { HULL_SPECS } from "../../src/hull";
-import * as launchHold from "../../src/launch-hold";
-import type { LaunchHold, PlayerLaneRequest } from "../../src/launch-hold";
+import type { LaunchHold } from "../../src/launch-hold";
 import { STATION_GEOMETRY } from "../../src/station";
 import { stationInterior } from "../../src/station-interior";
+import { StationVisit } from "../../src/station-visit";
+import { v3 } from "../../src/vec3";
+import { squareCrossing } from "./square-crossing";
 import { exploreBreadthFirst } from "./model-check";
-
-type Phase = "flying" | "arriving" | "docked" | "launching";
 
 const STATION = "station-trade";
 const INTERIOR = stationInterior(
@@ -23,7 +22,9 @@ const INTERIOR = stationInterior(
 	STATION_GEOMETRY.trade.aperturePlaneKm,
 );
 const HULL = HULL_SPECS.courier.env;
-const RANGE_KM = 500;
+const FRAME = apertureFrame("trade", v3(0, 0, 1), 0, v3(1, 0, 0));
+const RANGE_KM = 5;
+const ADMITTED = { refusedByLaw: false, closed: false };
 const BERTHS = INTERIOR.berths.map((berth) => berth.id);
 
 /** How many of each bounded event one path may take. */
@@ -72,7 +73,8 @@ export type DockingInvariant =
 	| "live-grant-kept"
 	| "engaged-shows-no-refusal"
 	| "refused-launch-keeps-first-ready-at"
-	| "docked-berth-kept";
+	| "docked-berth-kept"
+	| "owned-arrival-turn-kept";
 
 /** One broken promise and the shortest event sequence that breaks it. */
 export interface DockingViolation {
@@ -90,6 +92,8 @@ export interface DockingObserved {
 	heldRetries: number;
 	holdsCancelled: number;
 	requestsInDockAfterLapse: number;
+	crossingsTurnedBack: number;
+	arrivalTurnsKept: number;
 }
 
 /** What a run of the checker saw. */
@@ -120,16 +124,15 @@ class Run {
 		heldRetries: 0,
 		holdsCancelled: 0,
 		requestsInDockAfterLapse: 0,
+		crossingsTurnedBack: 0,
+		arrivalTurnsKept: 0,
 	};
 	t = 0;
-	phase: Phase = "flying";
-	dockBerth: string | null = null;
-	state: DockingState = newDockingState();
 	traffic = new Set<string>();
 	laneBusy = false;
 	computer = new DockingComputer();
-	readonly requests = new Map<string, PlayerLaneRequest>();
-	hold: LaunchHold | null = null;
+	visit = this.newVisit();
+	launchAskedFrom: number | null = null;
 	firstPressAt: number | null = null;
 
 	constructor(readonly bounds: DockingModelBounds) {}
@@ -138,10 +141,31 @@ class Run {
 		this.found.push({ invariant, detail });
 	}
 
+	newVisit() {
+		return new StationVisit({
+			gameTime: () => this.t,
+			flownEnvelope: () => HULL,
+			interiorOf: () => INTERIOR,
+			frameOf: () => FRAME,
+			rangeKm: () => RANGE_KM,
+			trafficBerths: () => this.traffic,
+			laneRefusal: (_, readyAt, movement) => {
+				if (movement === "launch") this.launchAskedFrom = readyAt;
+				return this.laneBusy ? LANE_REFUSAL : null;
+			},
+		});
+	}
+
+	get phase() {
+		return this.visit.dock.phase;
+	}
+
+	get state(): DockingState {
+		return this.visit.stateOf(STATION);
+	}
+
 	occupied(): ReadonlySet<string> {
-		const own = this.state.berthId;
-		if (!own || this.traffic.has(own)) return this.traffic;
-		return new Set([...this.traffic, own]);
+		return this.visit.occupiedAt(STATION);
 	}
 
 	requestClearance() {
@@ -150,17 +174,25 @@ class Run {
 			this.observed.requestsOnFullStation += 1;
 		if (this.phase !== "flying" && !grantLive(this.state, this.t))
 			this.observed.requestsInDockAfterLapse += 1;
-		this.state = requestClearance(this.state, {
-			gameTime: this.t,
-			rangeKm: RANGE_KM,
-			interior: INTERIOR,
-			hull: HULL,
-			occupied: this.occupied(),
-			scanFails: false,
-			refusedByLaw: false,
-			closed: false,
-			sessionHere: this.phase !== "flying",
-		});
+		this.visit.requestClearance(STATION, ADMITTED);
+	}
+
+	cancelApproach(how?: Parameters<DockingComputer["disengage"]>[0]) {
+		this.computer.disengage(how);
+		this.visit.dropArrivalTurns();
+	}
+
+	cross() {
+		const pose = squareCrossing(FRAME);
+		if (!this.visit.cross(STATION, FRAME, pose, ADMITTED).docked)
+			this.observed.crossingsTurnedBack += 1;
+		this.computer.disengage();
+	}
+
+	endTraversal(session: DockSession) {
+		const from = this.visit.dock;
+		this.visit.dock = session;
+		this.visit.endTraversal(from);
 	}
 
 	engage() {
@@ -168,66 +200,44 @@ class Run {
 		this.computer.engage();
 	}
 
-	launch(): boolean {
-		if (this.phase !== "docked") return false;
+	launch() {
+		if (this.phase !== "docked") return;
 		if (this.firstPressAt === null) this.firstPressAt = this.t;
-		let asked: number | null = null;
-		const press = launchHold.pressLaunch(
-			this.requests,
-			STATION,
-			this.t,
-			(readyAt) => {
-				asked = readyAt;
-				return this.laneBusy ? LANE_REFUSAL : null;
-			},
-		);
-		if (asked !== this.firstPressAt)
+		this.launchAskedFrom = null;
+		const launch = this.visit.launch();
+		if (this.launchAskedFrom !== this.firstPressAt)
 			this.violate(
 				"refused-launch-keeps-first-ready-at",
-				`a launch first pressed at t=${this.firstPressAt} asked Traffic for the lane from t=${asked}`,
+				`a launch first pressed at t=${this.firstPressAt} asked Traffic for the lane from t=${this.launchAskedFrom}`,
 			);
-		if (press.kind === "held") {
-			this.hold = press.hold;
-			return false;
-		}
-		this.hold = null;
-		this.firstPressAt = null;
-		this.phase = "launching";
-		return true;
+		if (launch?.kind === "launched") this.firstPressAt = null;
 	}
 
 	cancelLaunch() {
-		const hold = this.hold;
-		if (!hold) return;
-		this.hold = null;
+		this.visit.cancelLaunch();
 		this.firstPressAt = null;
 		this.observed.holdsCancelled += 1;
-		launchHold.cancelHeldLaunch(this.requests, hold);
 	}
 
 	frame() {
-		const hold = this.hold;
-		if (hold) {
-			const dock = {
-				phase: this.phase,
-				stationId: this.phase === "flying" ? null : STATION,
-			};
-			if (launchHold.heldLaunchStep(hold, dock) === "cancel")
-				this.cancelLaunch();
-			else {
-				this.observed.heldRetries += 1;
-				this.launch();
-			}
+		if (this.visit.retryHeldLaunch()) {
+			this.observed.heldRetries += 1;
+			this.launch();
 		}
-		this.state = tickDocking(this.state, this.t, {
-			interior: INTERIOR,
-			hull: HULL,
-			occupied: this.occupied(),
-			sessionHere: this.phase !== "flying",
-		});
+		this.visit.stepClearance();
+		if (this.phase === "flying") this.visit.stepArrivalTurns();
 	}
 
-	check(before: { t: number; state: DockingState }) {
+	ownedTurn(): number | null {
+		const turn = this.visit.laneRequests.get(STATION);
+		return this.phase === "flying" &&
+			turn?.movement === "arrival" &&
+			grantLive(this.state, this.t)
+			? turn.readyAt
+			: null;
+	}
+
+	check(before: { t: number; state: DockingState; turn: number | null }) {
 		if (grantLive(before.state, before.t)) {
 			if (this.state.clearance.kind === "queued")
 				this.violate(
@@ -243,10 +253,24 @@ class Run {
 					`a live grant moved from berth ${before.state.berthId} to ${this.state.berthId}`,
 				);
 		}
-		if (this.phase !== "flying" && this.state.berthId !== this.dockBerth)
+		if (
+			before.turn !== null &&
+			this.phase === "flying" &&
+			this.state.berthId !== null &&
+			grantLive(this.state, this.t)
+		) {
+			this.observed.arrivalTurnsKept += 1;
+			if (this.ownedTurn() !== before.turn)
+				this.violate(
+					"owned-arrival-turn-kept",
+					`an arrival turn held from t=${before.turn} is now held from t=${this.ownedTurn()}`,
+				);
+		}
+		const { berthId } = this.visit.dock;
+		if (this.phase !== "flying" && this.state.berthId !== berthId)
 			this.violate(
 				"docked-berth-kept",
-				`a ship ${this.phase} in berth ${this.dockBerth} holds a reservation for ${this.state.berthId}`,
+				`a ship ${this.phase} in berth ${berthId} holds a reservation for ${this.state.berthId}`,
 			);
 		const { computerEngaged, computerRefusal } = this.computer.snapshot();
 		if (computerEngaged && computerRefusal !== null)
@@ -254,8 +278,9 @@ class Run {
 				"engaged-shows-no-refusal",
 				`the computer is engaged and still shows the refusal "${computerRefusal}"`,
 			);
-		if (this.hold) {
-			const request = this.requests.get(this.hold.stationId);
+		const { launchHold } = this.visit;
+		if (launchHold) {
+			const request = this.visit.laneRequests.get(launchHold.stationId);
 			if (request?.movement !== "launch")
 				this.violate(
 					"refused-launch-keeps-first-ready-at",
@@ -269,14 +294,14 @@ class Run {
 			this.count,
 			this.t,
 			this.phase,
-			this.dockBerth,
+			this.visit.dock.berthId,
 			this.state,
 			[...this.traffic].sort(),
 			this.laneBusy,
 			this.computer.snapshot(),
 			this.computer.phase,
-			[...this.requests],
-			this.hold,
+			[...this.visit.laneRequests],
+			this.visit.launchHold,
 			this.firstPressAt,
 		]);
 	}
@@ -306,7 +331,9 @@ export const EVENTS: readonly Event[] = [
 		enabled: (run) => BERTHS.some((id) => !run.occupied().has(id)),
 		apply: (run) => {
 			run.traffic = new Set(
-				BERTHS.filter((id) => id !== run.state.berthId && id !== run.dockBerth),
+				BERTHS.filter(
+					(id) => id !== run.state.berthId && id !== run.visit.dock.berthId,
+				),
 			);
 		},
 	},
@@ -342,7 +369,7 @@ export const EVENTS: readonly Event[] = [
 	{
 		name: "disengage-toggle",
 		enabled: (run) => run.computer.engaged,
-		apply: (run) => run.computer.disengage({ idle: true }),
+		apply: (run) => run.cancelApproach({ idle: true }),
 	},
 	{
 		name: "engage-dock-by-protocol",
@@ -351,7 +378,8 @@ export const EVENTS: readonly Event[] = [
 			run.count.requests += 1;
 			run.requestClearance();
 			if (run.state.clearance.kind !== "granted") {
-				run.computer.disengage();
+				run.visit.withdrawGrant(STATION);
+				run.cancelApproach();
 				return;
 			}
 			run.engage();
@@ -366,31 +394,26 @@ export const EVENTS: readonly Event[] = [
 		name: "computer-refuses",
 		enabled: (run) => flying(run) && run.computer.engaged,
 		apply: (run) =>
-			run.computer.disengage({
+			run.cancelApproach({
 				refused: grantLive(run.state, run.t) ? "out-of-range" : "no-clearance",
 			}),
 	},
 	{
 		name: "control-input",
 		enabled: (run) => run.computer.engaged,
-		apply: (run) => run.computer.disengage(),
+		apply: (run) => run.cancelApproach(),
 	},
 	{
 		name: "dock",
 		enabled: (run) =>
 			flying(run) && grantLive(run.state, run.t) && run.state.berthId !== null,
-		apply: (run) => {
-			run.phase = "arriving";
-			run.dockBerth = run.state.berthId;
-			run.computer.disengage();
-		},
+		apply: (run) => run.cross(),
 	},
 	{
 		name: "arrive",
 		enabled: (run) => run.phase === "arriving",
-		apply: (run) => {
-			run.phase = "docked";
-		},
+		apply: (run) =>
+			run.endTraversal({ ...run.visit.dock, phase: "docked", law: null }),
 	},
 	{
 		name: "lane-busy",
@@ -417,17 +440,13 @@ export const EVENTS: readonly Event[] = [
 	},
 	{
 		name: "cancel-launch",
-		enabled: (run) => run.hold !== null,
+		enabled: (run) => run.visit.launchHold !== null,
 		apply: (run) => run.cancelLaunch(),
 	},
 	{
 		name: "launch-out",
 		enabled: (run) => run.phase === "launching",
-		apply: (run) => {
-			run.phase = "flying";
-			run.dockBerth = null;
-			run.state = releaseBerth(run.state);
-		},
+		apply: (run) => run.endTraversal(newDockSession()),
 	},
 	{
 		name: "reset",
@@ -443,19 +462,15 @@ export const EVENTS: readonly Event[] = [
 			run.phase !== "docked" && run.count.deaths < run.bounds.deaths,
 		apply: (run) => {
 			run.count.deaths += 1;
-			run.phase = "flying";
-			run.dockBerth = null;
-			run.state = newDockingState();
+			run.visit = run.newVisit();
 			run.computer = new DockingComputer();
-			run.requests.clear();
-			run.hold = null;
 			run.firstPressAt = null;
 		},
 	},
 ];
 
 const step = (run: Run, event: Event) => {
-	const before = { t: run.t, state: run.state };
+	const before = { t: run.t, state: run.state, turn: run.ownedTurn() };
 	event.apply(run);
 	run.frame();
 	run.check(before);
@@ -473,8 +488,7 @@ const replay = (bounds: DockingModelBounds, trace: readonly string[]) => {
 
 /**
  * Breadth-first over every interleaving of EVENTS within the bounds, driving
- * the real `requestClearance`, `tickDocking`, `DockingComputer` and the
- * launch hold of `src/launch-hold.ts`, wired as `Game` wires them.
+ * the shipped `StationVisit` and `DockingComputer`.
  */
 export async function checkDockingModel(
 	bounds: DockingModelBounds,

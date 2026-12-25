@@ -79,6 +79,9 @@ const HEADLESS = [
 	"planet-appearance",
 	"postcard",
 	"punch-sound",
+	"full-sound",
+	"drive-voices",
+	"sound-kit",
 	"quat",
 	"rng",
 	"ship-mesh",
@@ -163,6 +166,9 @@ test("no module has been quietly dropped from the list", () => {
 		"planet-appearance",
 		"postcard",
 		"punch-sound",
+		"full-sound",
+		"drive-voices",
+		"sound-kit",
 		"quat",
 		"rng",
 		"ship-mesh",
@@ -377,7 +383,17 @@ test("src/audio.ts stays free of the rest of the game", () => {
 	const from = [
 		...codeOf("src/audio.ts").matchAll(/\bfrom\s*["'`]([^"'`]+)["'`]/g),
 	].map((m) => m[1]);
-	expect(from.sort()).toEqual(["./audio-cue", "./voice-pool"]);
+	expect(from.sort()).toEqual([
+		"./audio-cue",
+		"./drive-voices",
+		"./full-sound",
+		"./sound-kit",
+		"./voice-pool",
+	]);
+	const audioOnly = ["./audio-cue", "./drive-voices", "./sound-kit"];
+	for (const f of ["full-sound", "drive-voices", "sound-kit"])
+		for (const m of codeOf(`src/${f}.ts`).matchAll(/\bfrom\s*"([^"]+)"/g))
+			expect(audioOnly).toContain(m[1]);
 	expect(codeOf("src/audio.ts").match(/\brequire\s*\(|\bimport\s*\(/g)).toBe(
 		null,
 	);
@@ -422,7 +438,9 @@ test("the music worklet's modules reach only each other and the score", () => {
 	expect(importsIn("music-sample-pick.ts")).toEqual([]);
 	expect(fromsIn("strings-params.ts")).toEqual(["./music-score"]);
 	expect(fromsIn("music-space.ts")).toEqual([]);
+	expect(importsIn("music-finish.ts")).toEqual([]);
 	expect(fromsIn("music-engine.ts")).toEqual([
+		"./music-finish",
 		"./music-score",
 		"./music-sequencer",
 		"./music-space",

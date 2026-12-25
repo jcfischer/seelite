@@ -41,6 +41,15 @@ export const sweepCompletion = (count: number): string =>
 		? "Sweep complete · no signal regions found"
 		: `Sweep complete · ${count} ${count === 1 ? "region" : "regions"} recorded`;
 
+export function beltSweepCompletion(
+	readings: readonly SweepReading[],
+	hasBelt: boolean,
+) {
+	const status = sweepCompletion(readings.length);
+	if (!hasBelt || readings.some(beltRow)) return status;
+	return status + " · All belt sites charted";
+}
+
 export const sweepAge = (
 	row: Pick<SweepReading, "observedAt">,
 	now: number,
@@ -108,9 +117,20 @@ export function sweepPanel(
 		visible: boolean;
 		charge: SweepCharge | null;
 		status: string;
+		chartedSite?: (id: string) => SweepPanel["site"];
 	},
 ): SweepPanel {
 	const remaining = sweepRemainingS(context.charge, now);
+	const local = context.visible
+		? readings.filter(
+				(r) =>
+					r.galaxyIndex === context.galaxyIndex &&
+					r.systemIndex === context.systemIndex,
+			)
+		: [];
+	const belt = local.find(beltRow);
+	const site =
+		belt && context.chartedSite?.(belt.id.slice(belt.id.lastIndexOf(":") + 1));
 	return {
 		fitted: context.fitted,
 		refusal: sweepRefusal(context),
@@ -119,20 +139,15 @@ export function sweepPanel(
 			remaining !== null
 				? `CHARGING · ${remaining}s remaining · runs without holding`
 				: context.status,
-		rows: [
-			// Stryker disable next-line ArrayDeclaration: the filter below drops any stand-in element
-			...(context.visible ? readings : [])
-				.filter(
-					(r) =>
-						r.galaxyIndex === context.galaxyIndex &&
-						r.systemIndex === context.systemIndex,
-				)
-				.map((r) => ({
-					id: r.id,
-					label: sweepRowLabel(r),
-					region: cachedRegionLabel(readings, r, worldSeed),
-					age: sweepAge(r, now),
-				})),
-		],
+		...(site && { site }),
+		rows: local.map((r) => ({
+			id: r.id,
+			label:
+				r === belt && site
+					? "Belt site charted · " + site.name
+					: sweepRowLabel(r),
+			region: cachedRegionLabel(readings, r, worldSeed),
+			age: sweepAge(r, now),
+		})),
 	};
 }

@@ -41,6 +41,7 @@ export const CATHEDRALE_PIANO: Song = onPiano(CATHEDRALE, {
 		bass: pianoPart(0.57, -0.05, 1.2),
 	},
 	reverbS: 2.5,
+	gain: 1.65,
 });
 
 export { CATHEDRALE_SECONDS as CATHEDRALE_PIANO_SECONDS } from "./debussy-cathedrale";

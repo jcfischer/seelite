@@ -58,7 +58,7 @@ const TAU = Math.PI * 2;
  * Independent of `WORLD_GENERATOR_VERSION`: a carrier change rebases no
  * deposit, and a rock retune migrates no world.
  */
-export const FIELD_GENERATOR_VERSION = 2;
+export const FIELD_GENERATOR_VERSION = 3;
 
 /** Fixed field slots (#948 D2). */
 export const FIELD_SLOT = { charted: 0, rare: 1 } as const;
@@ -183,11 +183,13 @@ export interface FieldPlan {
 	kind: PlacementKind | "ring-ice" | "belt-site" | "debris-sector";
 	label?: string;
 	offsetKm?: Vec3;
+	ring?: { radiusKm: number; seedOffset: number; radial: Vec3 };
 	arrivalOffsetKm?: Vec3;
 	extentKm?: number;
 	hidden?: boolean;
 	/** The star-centric orbit the field centre rides. */
 	orbit: Orbit;
+	satelliteOrbit?: Orbit;
 	/** Offset along the orbit's normal, km. */
 	offPlaneKm: number;
 	/** The field frame's orientation, fixed in inertial space. */
@@ -397,7 +399,15 @@ export const rockDepositStream = (
 	fieldSlot: number,
 	rockSlot: number,
 ): (() => number) =>
-	stream(mix(mix(systemSeed, fieldSlot), rockSlot), DOMAIN.ASTEROID_DEPOSIT);
+	stream(
+		mix(
+			mix(systemSeed, fieldSlot),
+			rockSlot >= 2 ** 32
+				? mix(Math.floor(rockSlot / 2 ** 32), rockSlot)
+				: rockSlot,
+		),
+		DOMAIN.ASTEROID_DEPOSIT,
+	);
 
 export function rockSurveyRolls(
 	systemSeed: number,
@@ -746,7 +756,10 @@ export function rotateByQuat(q: Quat, v: Vec3): Vec3 {
 
 /** The field centre at `gameTime`, star-centric km. */
 export function fieldCentre(plan: FieldPlan, gameTime: number): Vec3 {
-	const orbit = positionOnOrbit(plan.orbit, gameTime);
+	const base = positionOnOrbit(plan.orbit, gameTime);
+	const orbit = plan.satelliteOrbit
+		? add(base, positionOnOrbit(plan.satelliteOrbit, gameTime))
+		: base;
 	const p = plan.offsetKm ? add(orbit, plan.offsetKm) : orbit;
 	const n = orbitNormal(plan.orbit);
 	return {
@@ -756,10 +769,13 @@ export function fieldCentre(plan: FieldPlan, gameTime: number): Vec3 {
 	};
 }
 
-/** The field centre's velocity, km/s: the offset is fixed, so it is the
- *  orbit's. */
-export const fieldCentreVelocity = (plan: FieldPlan, gameTime: number): Vec3 =>
-	velocityOnOrbit(plan.orbit, gameTime);
+/** Instantaneous field velocity in the star frame, km/s. */
+export function fieldCentreVelocity(plan: FieldPlan, gameTime: number): Vec3 {
+	const base = velocityOnOrbit(plan.orbit, gameTime);
+	return plan.satelliteOrbit
+		? add(base, velocityOnOrbit(plan.satelliteOrbit, gameTime))
+		: base;
+}
 
 /** A rock's position in the field frame at `gameTime`: anchor + drift. */
 export function rockLocal(rock: Rock, gameTime: number): Vec3 {
@@ -865,6 +881,15 @@ export const fieldFingerprintRow = (
 		plan.orbit.theta0.toFixed(6),
 		plan.orbit.inclination.toFixed(6),
 		plan.orbit.node.toFixed(6),
+		...(plan.satelliteOrbit
+			? [
+					plan.satelliteOrbit.radiusKm,
+					plan.satelliteOrbit.periodS,
+					plan.satelliteOrbit.theta0,
+					plan.satelliteOrbit.inclination,
+					plan.satelliteOrbit.node,
+				].map((n) => n.toFixed(6))
+			: []),
 		plan.offPlaneKm.toFixed(6),
 		...(plan.offsetKm
 			? [plan.offsetKm.x, plan.offsetKm.y, plan.offsetKm.z].map((n) =>

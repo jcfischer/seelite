@@ -437,6 +437,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.05,
 		pan: -0.2,
 		reverb: 0.45,
+		lowCutHz: 220,
 	},
 	// Violin II: the dotted figure, the bow lifted between pairs.
 	second: {
@@ -444,12 +445,13 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.15,
 		attackS: 0.04,
 		releaseS: 0.18,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1800,
 		index: 0.2,
 		vibrato: 0.06,
 		pan: 0.3,
 		reverb: 0.4,
+		lowCutHz: 180,
 	},
 	// The soprano's tune: bowed, joined, above the choir.
 	chorale: {
@@ -463,6 +465,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.1,
 		pan: 0.05,
 		reverb: 0.55,
+		lowCutHz: 180,
 	},
 	// Alto and tenor: a soft held body under it.
 	choir: {
@@ -470,11 +473,12 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		level: 0.14,
 		attackS: 0.2,
 		releaseS: 0.6,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1100,
 		vibrato: 0.08,
 		pan: 0.1,
 		reverb: 0.6,
+		lowCutHz: 110,
 	},
 	// Continuo: cello and bass, detached quarters.
 	continuo: {

@@ -202,6 +202,7 @@ const NO_INTENTS: PadIntents = {
 export function padIntents(
 	frame: PadFrame | null,
 	context: PadContext,
+	listOnScreen = false,
 ): PadIntents {
 	if (!frame?.connected || frame.pressed.size === 0) return NO_INTENTS;
 
@@ -284,7 +285,7 @@ export function padIntents(
 				continue;
 			}
 		}
-		if (name === "down") {
+		if (name === "down" && !listOnScreen) {
 			instrument = true;
 			continue;
 		}

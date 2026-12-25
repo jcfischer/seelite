@@ -109,6 +109,8 @@ const ORCHESTRA: Voicing = {
 		envAmount: 1.4,
 		vibrato: 0.1,
 		reverb: 0.6,
+		unison: 6,
+		lowCutHz: 90,
 	},
 	// The tremolo over it: the chord's top two notes in sixteenths, each a
 	// short stroke of the bow, quietly.
@@ -123,6 +125,7 @@ const ORCHESTRA: Voicing = {
 		cutoffHz: 1600,
 		pan: 0.2,
 		reverb: 0.6,
+		lowCutHz: 350,
 	},
 	// The horns' call (D14), a desk of its own so it stands out of the chord
 	// it rises from: legato through its eighths into the held note, more bow
@@ -168,6 +171,8 @@ const ORCHESTRA: Voicing = {
 		vibrato: 0.12,
 		pan: -0.15,
 		reverb: 0.4,
+		unison: 6,
+		lowCutHz: 200,
 	},
 	// The flutes' and oboes' answers, on the same pitches: a second desk,
 	// brighter and to the other side.
@@ -176,23 +181,25 @@ const ORCHESTRA: Voicing = {
 		level: 0.14,
 		attackS: 0.06,
 		releaseS: 0.35,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 2200,
 		vibrato: 0.1,
 		pan: 0.3,
 		reverb: 0.45,
+		lowCutHz: 280,
 	},
 	// The body under the bar: the inner strings' harmony, held softly.
 	strings: {
 		voice: "strings",
-		level: 0.1,
+		level: 0.13,
 		attackS: 0.3,
 		releaseS: 0.6,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 900,
 		envAmount: 1,
 		vibrato: 0.08,
 		reverb: 0.55,
+		lowCutHz: 130,
 	},
 	// Cellos and basses on the first beat: a short stroke, low.
 	bass: {
@@ -200,11 +207,12 @@ const ORCHESTRA: Voicing = {
 		level: 0.42,
 		attackS: 0.04,
 		releaseS: 0.25,
-		cutoffHz: 650,
+		cutoffHz: 750,
 		envAmount: 1.2,
 		index: 0.25,
 		vibrato: 0,
 		reverb: 0.2,
+		keyTrack: 0.4,
 	},
 	// The oom-pah-pah's "pah": short detached chords, the bow off the string.
 	chords: {
@@ -212,12 +220,13 @@ const ORCHESTRA: Voicing = {
 		level: 0.2,
 		attackS: 0.03,
 		releaseS: 0.12,
-		unison: 3,
+		unison: 4,
 		cutoffHz: 1500,
 		index: 0.2,
 		vibrato: 0,
 		pan: 0.15,
 		reverb: 0.3,
+		lowCutHz: 130,
 	},
 	// A timpani's weight under the first beat, and no more.
 	kick: { voice: "kick", level: 0.1, reverb: 0.1 },
@@ -226,8 +235,8 @@ const ORCHESTRA: Voicing = {
 /**
  * D12's first alternative, after the principal's references (#548 D11): the
  * waltz on a string machine. The `analog` voice is that machine — unison
- * saws that drift apart and back, which is the chorus movement; the synth has
- * no phaser — over a `drone` bed for the harmony, with the woodwinds'
+ * saws that drift apart and back, which is the chorus movement, through the
+ * phaser that made its name — over a `drone` bed for the harmony, with the woodwinds'
  * answers on `flute`. No `pluck`, no `keys`, no `fm`.
  *
  * **The horn call is on the orchestra's bowed desk, not `analog`** (D14). The
@@ -241,8 +250,8 @@ const OXYGENE: Voicing = {
 	// The intro's held chord: a slow machine, wide, drifting.
 	violins: {
 		voice: "analog",
-		level: 0.24,
-		unison: 4,
+		level: 0.32,
+		unison: 6,
 		detune: 0.15,
 		drift: 6,
 		spread: 1,
@@ -256,6 +265,9 @@ const OXYGENE: Voicing = {
 		vibrato: 0.04,
 		reverb: 0.65,
 		echo: 0.15,
+		phaser: 0.55,
+		phaserS: 11,
+		lowCutHz: 110,
 	},
 	// The tremolo: short strokes of the machine, its filter snapping shut.
 	shimmer: {
@@ -273,13 +285,14 @@ const OXYGENE: Voicing = {
 		envDecayS: 0.2,
 		pan: 0.2,
 		reverb: 0.6,
+		lowCutHz: 350,
 	},
 	horn: ORCHESTRA.horn,
 	// The theme: the machine's lead, a slower attack, the drift its chorus.
 	melody: {
 		voice: "analog",
-		level: 0.3,
-		unison: 4,
+		level: 0.36,
+		unison: 5,
 		detune: 0.14,
 		drift: 6,
 		spread: 0.9,
@@ -294,6 +307,10 @@ const OXYGENE: Voicing = {
 		pan: -0.1,
 		reverb: 0.5,
 		echo: 0.2,
+		open: 0.5,
+		phaser: 0.25,
+		phaserS: 7,
+		lowCutHz: 200,
 	},
 	answer: {
 		voice: "flute",
@@ -302,6 +319,7 @@ const OXYGENE: Voicing = {
 		pan: 0.3,
 		reverb: 0.5,
 		echo: 0.25,
+		lowCutHz: 280,
 	},
 	// The harmony under the bar: the drone's morphing tables, held softly,
 	// quick enough in to speak inside a bar.
@@ -314,12 +332,13 @@ const OXYGENE: Voicing = {
 		drift: 8,
 		spread: 1,
 		reverb: 0.6,
+		lowCutHz: 130,
 	},
 	// The first beat: a soft low machine note, dark, closing.
 	bass: {
 		voice: "analog",
 		level: 0.35,
-		unison: 2,
+		unison: 3,
 		detune: 0.04,
 		spread: 0.3,
 		attackS: 0.02,
@@ -330,12 +349,14 @@ const OXYGENE: Voicing = {
 		envAmount: 1.2,
 		envDecayS: 0.25,
 		reverb: 0.15,
+		sub: 0.4,
+		open: 0.5,
 	},
 	// The second and third beats: soft short machine chords.
 	chords: {
 		voice: "analog",
 		level: 0.14,
-		unison: 2,
+		unison: 4,
 		detune: 0.06,
 		spread: 0.5,
 		attackS: 0.015,
@@ -347,6 +368,8 @@ const OXYGENE: Voicing = {
 		envDecayS: 0.15,
 		pan: 0.15,
 		reverb: 0.35,
+		open: 0.4,
+		lowCutHz: 150,
 	},
 	kick: ORCHESTRA.kick,
 };
@@ -535,6 +558,9 @@ export const THEME: readonly (readonly [
 	[31, 1.5, 74, 0.5],
 	[31, 2, 74, 1],
 ];
+
+/** The bar where `THEME` turns *f*. */
+export const THEME_FORTE_BAR = 17;
 
 /** Strauss's last three bars of Waltz No. 1 — `THEME`'s bars 29–31 — counted
  *  from bar 0, as `[bar, beat, pitch, dur]`: the tune every version's cadence

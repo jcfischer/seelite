@@ -26,6 +26,7 @@ export const CLAIR_DE_LUNE_PIANO: Song = onPiano(CLAIR_DE_LUNE, {
 		lh: pianoPart(0.69, 0.1, 0.5),
 	},
 	reverbS: 2.4,
+	gain: 1.95,
 });
 
 export { CLAIR_DE_LUNE_SECONDS as CLAIR_DE_LUNE_PIANO_SECONDS } from "./debussy-clair-de-lune";

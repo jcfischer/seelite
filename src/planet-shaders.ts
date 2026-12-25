@@ -865,11 +865,16 @@ uniform float seedOffset;
 ${RING_GLSL}
 uniform vec3  sunDir;
 uniform float sunAngularRadius;
+uniform float ringRadiusKm;
 void main() {
   float r = length(vRing);
   if (r < innerR || r > outerR) discard;
   float density, grain;
   ringSample(r, density, grain);
+  if (ringRadiusKm > 0.0) {
+    float km = distance(cameraPosition,vWorldP) / vBodyR * ringRadiusKm;
+    density *= smoothstep(70.0,720.0,km);
+  }
 
   // Eclipse: anything whose perpendicular distance from the planet-sun line is
   // under one radius is in shadow.

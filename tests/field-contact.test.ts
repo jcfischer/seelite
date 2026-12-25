@@ -58,7 +58,6 @@ function subjectAt(index: number) {
 					"velocityOf",
 					"targetParentId",
 					"stepCruise",
-					"advanceShipmentClock",
 					"stepFieldDiscovery",
 					"dropOut",
 				],
@@ -99,6 +98,7 @@ function subjectAt(index: number) {
 			proximityFrameBodyId: null,
 			legStartedAtS: 0,
 			stepDetour: () => true,
+			advanceShipmentClock() {},
 			saveDirty: () => {},
 			nose(this: any) {
 				return normalizeOr(
@@ -345,6 +345,7 @@ test("the nearest field plan is the one whose centre is nearest the ship, within
 		const at = add(fieldCentre(plan, time), v3(0, 0, 40));
 		expect(nearestFieldPlan(world.system, at, time, 100)?.id).toBe(plan.id);
 		expect(nearestFieldPlan(world.system, at, time, 30)).toBeNull();
+		expect(nearestFieldPlan(world.system, at, time, 40)).toBeNull();
 	}
 });
 
@@ -359,4 +360,20 @@ test("navigation preserves both legacy field names alongside a charted belt site
 	expect(seen.get("field-00")).toBe("Asteroid field");
 	expect(seen.get("field-01")).toBe("Rare asteroid field");
 	expect(seen.get("field-02")).toBe("Kiln · Belt cluster");
+});
+
+test("the cruise endpoint clears the ring on every bearing while the frame follows the whole annulus", async () => {
+	const { ringPoint } = await import("../src/ring-field");
+	const record = fixture.galaxy.systems[3];
+	const system = makeSystem(record, 0);
+	const plan = liveFields(record, system.contents).find((p) => p.ring)!;
+	expect(length(plan.arrivalOffsetKm!)).toBeGreaterThan(
+		DEFAULT_CRUISE.dropRadiusKm + 1,
+	);
+	expect(
+		nearestFieldPlan(system, ringPoint(plan, 0, 0.45, Math.PI), 0, 1)?.id,
+	).toBe(plan.id);
+	expect(
+		nearestFieldPlan(system, ringPoint(plan, 0, 0.45, Math.PI, 10), 0, 1),
+	).toBeNull();
 });

@@ -30,6 +30,7 @@ import {
 import { CARGO_COMMODITIES, SAVED_EQUIPMENT } from "./market";
 import { type MusicFirst, parseMusicFirsts } from "./music-firsts";
 import { oreGood } from "./ore-goods";
+import { WATER } from "./water";
 import { isPaidKey, type RaiderCash } from "./raider-cash";
 import { emptyRequests, parseRequests, type RequestsState } from "./requests";
 import { reconcileRescueBerths } from "./rescue-berth";
@@ -178,10 +179,13 @@ import {
  * **24 admits a damaged beacon sweep reading (node #1517).** Older versions
  * refuse one; an older clue gains no reading until the next sweep.
  *
+ * **25 admits Water cargo and a ring fragment's `water` debit (node #1619).**
+ * Older versions refuse both.
+ *
  * Schema21 admits whole-tonne raw ore; older envelopes retain their original
  * catalogue.
  */
-export const SAVE_SCHEMA_VERSION = 24;
+export const SAVE_SCHEMA_VERSION = 25;
 /**
  * Versions this parser still reads but no longer writes.
  *
@@ -224,7 +228,7 @@ export const SAVE_SCHEMA_VERSION = 24;
  */
 export const LEGACY_SAVE_SCHEMA_VERSIONS = [
 	2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-	23,
+	23, 24,
 ] as const;
 
 /**
@@ -797,6 +801,8 @@ const parseCommander = (
 			fail(`commander.state.cargo: ${name} is not a commodity`);
 		if (oreGood(name) && (version < 21 || !Number.isSafeInteger(amount)))
 			fail(`commander.state.cargo: ${name} requires whole tonnes in schema 21`);
+		if (name === WATER && (version < 25 || !Number.isSafeInteger(amount)))
+			fail(`commander.state.cargo: ${name} requires whole tonnes in schema 25`);
 		cargo[name] = amount as number;
 	}
 	const recovered = state.recoveredFittings;
@@ -936,6 +942,14 @@ const parseCommander = (
 		Object.keys(accounting.basis).some((name) => oreGood(name))
 	)
 		fail("legacy accounting contains raw ore");
+	const water = accounting.pools[WATER];
+	if (
+		version < 25 &&
+		(accounting.basis[WATER] !== undefined ||
+			water.totalMass > 0n ||
+			water.unrecoveredCost > 0n)
+	)
+		fail("legacy accounting contains water");
 	if (version >= 20) {
 		if (
 			state.credits !== displayAmount(accounting.cash) ||
@@ -1080,6 +1094,15 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		)
 	)
 		fail("legacy world contains raw ore");
+	if (
+		(version as number) < 25 &&
+		world.galaxies.some(
+			(g) =>
+				g.deathWreck?.containers.some((c) => c.id === WATER) ||
+				Object.values(g.deposits.rows).some((row) => row.water !== undefined),
+		)
+	)
+		fail("legacy world contains water");
 	if (
 		(version as number) < 19 &&
 		(asObject(o.world, "world").galaxies as unknown[]).some(

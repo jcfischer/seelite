@@ -642,6 +642,17 @@ const BANDS = bandsOf({
 });
 const HEAVY_BANDS = bandsOf(HEAVY);
 
+const FULL_CUES = [
+	...["explosion", "hull-clang", "shield-fore", "landed-hull", "laser-crack"],
+	...["dock", "scoop", "alert", "press", "refuse", "focus", "notify-message"],
+	...["notify-good", "notify-bad", "cruise-engage", "cruise-drop"],
+	...["flight-idle", "flight-burn-thrust", "flight-rcs", "weapons-beam"],
+	...["flight-cruise-shimmer", "witchspace-flash-boom"],
+	...["witchspace-hum", "witchspace-unfold", "witchspace-rift", "jump"],
+];
+const FULL_MIN_LIFT = 1.2;
+const FULL_MAX_PEAK = 0.85;
+
 /** The most of an uncapped burst's ring a capped one may reach. Read at
  *  0.52 on the build that made the pool. */
 const BURST_MAX_OF_UNCAPPED = 0.7;
@@ -672,7 +683,13 @@ try {
 			seed: SEED,
 			...opts,
 		});
-		return { modern: r.modern, ...cueStats(r.samples, SR) };
+		const stats = cueStats(r.samples, SR);
+		if (r.left)
+			stats.peak = Math.max(
+				cueStats(r.left, SR).peak,
+				cueStats(r.right, SR).peak,
+			);
+		return { modern: r.modern, ...stats };
 	};
 	const first = await render(SOUND_SET[0]);
 	check("the served engine has the offline seam", first.modern === true);
@@ -787,6 +804,37 @@ try {
 		);
 	}
 
+	const fullArm = { punch: "full", stereo: true };
+	const renderedFull = new Map();
+	for (const name of FULL_CUES) {
+		const on = await render(entryOf.get(name), fullArm);
+		renderedFull.set(name, on);
+		if (PRINT)
+			console.log(JSON.stringify({ name, punch: "full", ...roundStats(on) }));
+		const was =
+			renderedHeavy.get(name) ?? (await render(entryOf.get(name), heavy));
+		const off = await render(entryOf.get(name), {
+			...fullArm,
+			bypassLimiter: true,
+		});
+		check(
+			`${name} is fuller on full than on heavy, and clear of the limiter`,
+			on.rms > was.rms * FULL_MIN_LIFT &&
+				on.peak < FULL_MAX_PEAK &&
+				Math.abs(on.peak / off.peak - 1) <= 0.01,
+			`rms x${(on.rms / was.rms).toFixed(2)} peak ${on.peak.toFixed(3)}`,
+		);
+	}
+	{
+		const rms = (name) => renderedFull.get(name)?.rms ?? Number.NaN;
+		const order = ["explosion", "hull-clang", "shield-fore", "landed-hull"];
+		check(
+			"on full the hits keep heavy's order",
+			order.every((n, i) => i === 0 || rms(n) < rms(order[i - 1])),
+			order.map((n) => `${n} ${rms(n).toFixed(4)}`).join(" > "),
+		);
+	}
+
 	// #544's loops, each by a window where it plays against one where it does
 	// not. Whole-timeline figures cannot see one vanish: the hum carries them.
 	const raw = async (name, opts = {}) =>
@@ -806,6 +854,17 @@ try {
 		if (high) w = w.slice(1).map((v, i) => v - w[i]);
 		return Math.sqrt(w.reduce((sum, v) => sum + v * v, 0) / w.length);
 	};
+	{
+		const SPOOL = [0.8, 3.4];
+		const on = await raw("flight-cruise-shimmer", fullArm);
+		const was = await raw("flight-cruise-shimmer", heavy);
+		const lift = windowRms(on, SPOOL) / windowRms(was, SPOOL);
+		check(
+			"the spool is fuller on full than on heavy",
+			lift > FULL_MIN_LIFT,
+			`rms x${lift.toFixed(2)} over ${SPOOL.join("–")} s`,
+		);
+	}
 	const loopRows = [
 		// [row, loud timeline, window, quiet timeline, window, high-passed?]
 		[

@@ -19,6 +19,11 @@ import {
 import { flightBed, STATION_ROLES } from "../src/music-generate";
 import { MUSIC_VOICE_CAP, type Song } from "../src/music-score";
 import { compileSong } from "../src/music-sequencer";
+import { APPROVED, written } from "./helpers/music-digest";
+
+test("the beds are the approved ones, note for note", () => {
+	expect(written.berlin()).toEqual(APPROVED.berlin);
+});
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => (i * 2654435761) >>> 0);
 

@@ -6,6 +6,7 @@
 const OWNERS = Object.freeze({
 	"probe-missing-freighter.mjs": [
 		"scripts/probe-missing-freighter.mjs",
+		"src/freighter-incident.ts",
 		"scripts/lib/destination-run.mjs",
 		"scripts/lib/destination-hooks.mjs",
 		"src/missing-shipment.ts",
@@ -56,6 +57,14 @@ const OWNERS = Object.freeze({
 		"src/save-envelope.ts",
 		"src/hold.ts",
 		"src/hold-view.ts",
+	],
+	"probe-ring-water.mjs": [
+		"scripts/probe-ring-water.mjs",
+		"src/water.ts",
+		"src/mining-rig.ts",
+		"src/rock-survey.ts",
+		"src/station-commerce.ts",
+		"src/commodity-pools.ts",
 	],
 	"probe-accounting.mjs": [
 		"scripts/probe-accounting.mjs",
@@ -119,6 +128,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-miner-cockpit.mjs": [
 		"scripts/probe-miner-cockpit.mjs",
+		"src/station-visit.ts",
 		"src/mining-rig.ts",
 		"src/drill-camera-screen.ts",
 		"src/cockpit-eye.ts",
@@ -266,6 +276,9 @@ const OWNERS = Object.freeze({
 		"src/audio.ts",
 		"src/audio-cue.ts",
 		"src/punch-sound.ts",
+		"src/full-sound.ts",
+		"src/drive-voices.ts",
+		"src/sound-kit.ts",
 	],
 	"probe-binding-store.mjs": [
 		"scripts/probe-binding-store.mjs",
@@ -318,6 +331,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-rock-placement.mjs": [
 		"scripts/probe-rock-placement.mjs",
+		"src/station-visit.ts",
 		"src/main.ts",
 		"src/collision.ts",
 		"src/sim.ts",
@@ -334,6 +348,14 @@ const OWNERS = Object.freeze({
 		"scripts/probe-commander.mjs",
 		"src/commander-flow.ts",
 		"src/commander-overlay.ts",
+	],
+	"probe-comms.mjs": [
+		"scripts/probe-comms.mjs",
+		"src/comms-control.ts",
+		"src/courier-deck/radio.ts",
+		"src/pilot-lines.ts",
+		"src/station-visit.ts",
+		"src/wheel-steps.ts",
 	],
 	"probe-console-sound.mjs": [
 		"scripts/probe-console-sound.mjs",
@@ -385,12 +407,14 @@ const OWNERS = Object.freeze({
 	],
 	"probe-dock-arrival.mjs": [
 		"scripts/probe-dock-arrival.mjs",
+		"src/station-visit.ts",
 		"src/dock-session.ts",
 		"src/arrival.ts",
 		"src/docking.ts",
 	],
 	"probe-docking-traffic.mjs": [
 		"scripts/probe-docking-traffic.mjs",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/docking-computer.ts",
@@ -398,6 +422,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-docking.mjs": [
 		"scripts/probe-docking.mjs",
+		"src/station-visit.ts",
 		"src/docking.ts",
 		"src/docking-computer.ts",
 		"src/docking-director.ts",
@@ -426,6 +451,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-first-day.mjs": [
 		"scripts/probe-first-day.mjs",
+		"src/station-visit.ts",
 		"src/first-day.ts",
 		"src/first-day-choice.ts",
 		"src/station-console.ts",
@@ -498,11 +524,13 @@ const OWNERS = Object.freeze({
 	],
 	"probe-ladders.mjs": [
 		"scripts/probe-ladders.mjs",
+		"src/freighter-incident.ts",
 		"src/ladder.ts",
 		"src/ladder-view.ts",
 	],
 	"probe-lane-wait.mjs": [
 		"scripts/probe-lane-wait.mjs",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/docking-computer.ts",
@@ -510,6 +538,7 @@ const OWNERS = Object.freeze({
 	"probe-light-rig.mjs": ["scripts/probe-light-rig.mjs", "src/light-rig.ts"],
 	"probe-live-cockpit.mjs": [
 		"scripts/probe-live-cockpit.mjs",
+		"src/station-visit.ts",
 		"scripts/fixtures/cockpit-text-cabin.glb",
 		"scripts/fixtures/cockpit-text-cabin.ts",
 		"src/live-cockpit.ts",
@@ -519,6 +548,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-market-shelf.mjs": [
 		"scripts/probe-market-shelf.mjs",
+		"src/freighter-incident.ts",
 		"src/market.ts",
 		"src/station-commerce.ts",
 		"src/station-console.ts",
@@ -624,6 +654,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-outfitting.mjs": [
 		"scripts/probe-outfitting.mjs",
+		"src/freighter-incident.ts",
 		"src/outfitting.ts",
 		"src/outfitting-view.ts",
 		"src/station-commerce.ts",
@@ -698,6 +729,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-raider-outpost.mjs": [
 		"scripts/probe-raider-outpost.mjs",
+		"src/station-visit.ts",
 		"src/raider-slots.ts",
 		"src/encounter.ts",
 	],
@@ -728,6 +760,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-requests.mjs": [
 		"scripts/probe-requests.mjs",
+		"src/freighter-incident.ts",
 		"src/station-commit.ts",
 		"src/requests.ts",
 		"src/requests-view.ts",
@@ -737,6 +770,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-save.mjs": [
 		"scripts/probe-save.mjs",
+		"src/freighter-incident.ts",
 		"src/save-store.ts",
 		"src/save-envelope.ts",
 	],
@@ -748,6 +782,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-shipyard.mjs": [
 		"scripts/probe-shipyard.mjs",
+		"src/station-visit.ts",
 		"src/station-console.ts",
 		"src/station-commerce.ts",
 		"src/hull.ts",
@@ -780,6 +815,8 @@ const OWNERS = Object.freeze({
 	],
 	"probe-station-route-traffic.mjs": [
 		"scripts/probe-station-route-traffic.mjs",
+		"src/freighter-incident.ts",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/glass-marks.ts",
 		"src/station-route.ts",
@@ -792,12 +829,14 @@ const OWNERS = Object.freeze({
 	"probe-station.mjs": ["scripts/probe-station.mjs", "src/station.ts"],
 	"probe-system-sweep.mjs": [
 		"scripts/probe-system-sweep.mjs",
+		"src/freighter-incident.ts",
 		"src/system-sweep.ts",
 		"src/system-sweep-view.ts",
 		"src/station-console.ts",
 	],
 	"probe-traffic-continuity.mjs": [
 		"scripts/probe-traffic-continuity.mjs",
+		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/station-traffic.ts",
 		"src/inter-system-traffic.ts",

@@ -5,12 +5,14 @@ import {
 	fieldRocks,
 	latticeRocks,
 	type Rock,
+	rotateByQuat,
 } from "./asteroid-field";
 import { DOMAIN } from "./domains";
 import { type SystemRecord, stream } from "./galaxy";
 import { mix } from "./rng";
 import { orbitalPeriodS, type SystemContents } from "./system";
 import { AU_KM } from "./units";
+import { v3 } from "./vec3";
 
 const sites = [
 	["Kiln", false],
@@ -64,7 +66,29 @@ export function beltFields(
 	});
 }
 
+export const beltCluster = (plan: FieldPlan): boolean =>
+	plan.kind === "belt-site" && !plan.hidden && !sites[plan.slot - firstSlot][1];
+
+const banks = [v3(-113, 13, -5), v3(154, -17, 8)];
+
+export function beltNeighbours(belt: readonly FieldPlan[]): FieldPlan[] {
+	return belt.filter(beltCluster).flatMap((parent) =>
+		banks.map((offset, index): FieldPlan => {
+			const slot = 100 + 2 * (parent.slot - firstSlot) + index;
+			return {
+				...parent,
+				slot,
+				id: fieldId(slot),
+				profile: "charted",
+				hidden: true,
+				offsetKm: rotateByQuat(parent.rotation, offset),
+			};
+		}),
+	);
+}
+
 export function beltRocks(record: SystemRecord, plan: FieldPlan): Rock[] {
+	if (plan.hidden) return fieldRocks(record, plan, FIELD_PROFILE.charted);
 	const site = sites[plan.slot - firstSlot];
 	if (!site) throw new RangeError("Unknown belt site");
 	const profile = { ...FIELD_PROFILE.rare, occupancy: 1 };

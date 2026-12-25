@@ -95,6 +95,7 @@ const reload = async (page) => {
 	await save(page);
 	await page.reload({ waitUntil: "load" });
 	await bootedGame(page, 120000);
+	await page.waitForFunction(() => !window.__seelite.shipmentSelection);
 	if (
 		await page.evaluate(() => window.__seelite.commanderBoot?.overlay.isOpen())
 	) {
@@ -364,7 +365,7 @@ async function careerContracts(page, careers) {
 			investigateShipment,
 		} = await import("/src/missing-shipment-careers.ts");
 		const { emptyLadderRecord, threshold } = await import("/src/ladder.ts");
-		const current = g.shipmentInput();
+		const current = g.freighterIncident.investigation(g.leadFacts());
 		const { memoryIncidentId } = await import("/src/missing-shipment-rows.ts");
 		const id = memoryIncidentId(
 			g.commerceWorld.galaxies[0].missingShipments[0],
@@ -663,6 +664,7 @@ async function run(leaveRecorder) {
 			name: leaveRecorder ? "Freighter unfinished" : "Freighter novice",
 		});
 		await prepare(page);
+		await page.waitForFunction(() => !window.__seelite.shipmentSelection);
 		requireStep(
 			"a guided game starts docked without a docking computer",
 			boot.firstDay === "guided" &&

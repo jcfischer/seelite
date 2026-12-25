@@ -237,6 +237,12 @@ projects its `oreBay` for the glass, labelled `RAW ORE`. Ore contributes flown
 mass once. Raw ore sells at any market; a hull change auto-sells it from a
 shared hold, never from a dedicated ore bay.
 
+**Ice** is a deposit, never a cargo item: a silicate-class fragment of a ring.
+**Water** is the one commodity recovered from it, at four whole tonnes for five
+of ice. The Mining Laser melts it; the drill still takes the fragment's silicate
+ore. Water rides the general hold, the Longwall's included. Stations buy it and
+none sells it. `src/water.ts` owns the conversion and which fragments are ice.
+
 It is the *player's* hold and nothing else's. **Manifest** above is what an
 ordinary carrier carries, **Traffic hold** is a place a carrier waits, `ScanHold`
 is a charge, and a **held launch** is Traffic refusing one — four senses the same
@@ -504,7 +510,7 @@ _Avoid_: Arc, quest (on the glass; both stay in code and specs)
 
 **Sweep reading**:
 A dated system-scale observation from the pilot's own Long-Range Scanner: generated source identity, a general region and observation time. `docs/specs/system-sweep.md` owns its charge, refresh and age rules; `SweepReading` in `system-sweep.ts` is persisted in `CommanderRecord.sweepReadings`. A completed sweep replaces this system's readings, including absences; between sweeps they age unchanged. Separate from a retained **Lead** in Requests: it has no confirmation action, identified carrier reference or condition snapshot. Neither grants discovery or targeting. Completing a sweep also charts one undiscovered stellar belt site, when available, through `recordBeltSweep`. The per-galaxy knowledge row remains authoritative.
-Scope note: a sweep reading's region is never a **Display contact** or a target; it is never selectable.
+Scope note: a sweep reading's region is never a **Display contact** or a target; it is never selectable. The Sweep tab’s Target button selects the separately charted belt site in Navigation.
 A raider-pressure reading carries a **pressure strength** — light, moderate or heavy, recorded at observation and never a count — and, without a raider outpost, names the system's **cruise lanes**: where the leg law meets a raider. "Cruise lanes" is not the **Transit lane** and not a **Lane point**; write it in full. `docs/specs/system-sweep.md` owns the buckets (node #769).
 
 **Local run**:
@@ -530,7 +536,7 @@ The voice that speaks to a guided pilot on the docked station console and in the
 _Avoid_: Dockmaster, tutorial prompt
 
 **Approach control**:
-A station's voice on the radio in flight: it answers each change of a docking clearance and welcomes an arrival. Spoken through the ship's radio in the **Natural voice** when the player has it, else the synthesised voice (#600); `src/comms.ts` owns what it says and when. Not **Station control**, which is the first day's voice on the docked console.
+A station's voice on the radio in flight: it answers each change of a docking clearance and welcomes an arrival. Spoken through the ship's radio in the **Natural voice** when the player has it, else the synthesised voice (#600); `src/comms.ts` owns its clearance and arrival lines and when they are said, and `src/pilot-lines.ts` its other lines in a **Conversation** (#1575). Not **Station control**, which is the first day's voice on the docked console.
 _Avoid_: tower
 
 **Hail**:

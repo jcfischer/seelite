@@ -146,6 +146,32 @@ describe("§3.1 and §3.2: force and torque are sums over the vents that fire", 
 });
 
 describe("§3.4: the shares reproduce #181's handling on every hull", () => {
+	test("the smaller Courier retains the fleet's measured turn authority", () => {
+		const measured = {
+			courier: 3,
+			interceptor: 3.87019,
+			freighter: 1.54017,
+			miner: 1.02071,
+			patrol: 4.26444,
+			explorer: 1.75659,
+			raider: 4.11442,
+			carrier: 0.127212,
+			tug: 2.13338,
+			prospector: 2.46352,
+			dreadnought: 0.139757,
+			voyager: 0.225785,
+		};
+		for (const id of HULL_IDS) {
+			const target = measured[id];
+			expect(
+				Math.abs(referenceHandling(id).angularAccel / target - 1),
+			).toBeLessThan(1e-5);
+			expect(
+				Math.abs(flightPerformance(id).angularAccel / target - 1),
+			).toBeLessThan(1e-5);
+		}
+	});
+
 	test("the stored shares are the solver's", () => {
 		for (const id of HULL_IDS) {
 			const solved = solveVentShares(id);

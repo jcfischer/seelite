@@ -44,7 +44,12 @@ isHeld(rows, "fly.pitchUp", new Set(["w"]), "cockpit");
 resolveKey(rows, { key: "j", view: "cockpit" });
 
 // @ts-expect-error and so does `resolvePad`.
-resolvePad(rows, { button: "y", context: "flight", view: "cockpit" });
+resolvePad(rows, {
+	button: "y",
+	context: "flight",
+	view: "cockpit",
+	moment: "scripted",
+});
 
 // **The triggers are hoisted so the call fits one line.** A
 // `@ts-expect-error` binds to the line *after* it, and the formatter splits a
@@ -61,7 +66,12 @@ rebind(rows, "fly.cruise", offJ, onFive);
 // And every one of those compiles against a layout.
 isHeld(built, "fly.pitchUp", new Set(["w"]), "cockpit");
 resolveKey(built, { key: "j", view: "cockpit" });
-resolvePad(built, { button: "y", context: "flight", view: "cockpit" });
+resolvePad(built, {
+	button: "y",
+	context: "flight",
+	view: "cockpit",
+	moment: "scripted",
+});
 const moved: Layout = rebind(built, "fly.cruise", offJ, onFive);
 
 export type { Layout };

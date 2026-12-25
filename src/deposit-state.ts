@@ -1,3 +1,4 @@
+import { ringRockAt } from "./ring-field";
 /**
  * Sparse asteroid depletion and survey facts (node #967, #951 D1–D6).
  * Contents remain seed-derived. Times are seconds on the game's clock.
@@ -19,6 +20,7 @@ export type FieldKey = `${number}:field-${string}`;
 export interface DepositRow {
 	surface?: number;
 	deep?: number;
+	water?: number;
 	at?: number;
 	surveyedAt?: number;
 }
@@ -91,18 +93,25 @@ export function rebasedRow(
 	deep: number | undefined,
 	surveyedAt: number | undefined,
 	t: number,
+	water?: number,
 ): DepositRow {
 	const next: DepositRow = {
 		...(surface !== undefined && surface > 0 ? { surface } : {}),
 		...(deep !== undefined && deep > 0 ? { deep } : {}),
+		...((water ?? 0) > 0 ? { water } : {}),
 		...(surveyedAt === undefined ? {} : { surveyedAt }),
 	};
-	if (next.surface !== undefined || next.deep !== undefined) next.at = t;
+	if (hasDebit(next)) next.at = t;
 	return next;
 }
+const hasDebit = (row: DepositRow): boolean =>
+	row.surface !== undefined ||
+	row.deep !== undefined ||
+	row.water !== undefined;
 export const isDerivable = (row: DepositRow, t: number): boolean =>
 	debitAt(row.surface ?? 0, row.at ?? 0, t) === 0 &&
 	debitAt(row.deep ?? 0, row.at ?? 0, t) === 0 &&
+	debitAt(row.water ?? 0, row.at ?? 0, t) === 0 &&
 	!surveyLive(row, t);
 export const compactDeposits = (d: DepositState, t: number): DepositState => ({
 	rows: Object.fromEntries(
@@ -111,12 +120,16 @@ export const compactDeposits = (d: DepositState, t: number): DepositState => ({
 });
 
 /** Only touched systems are generated; repeated rocks in one field share a pin. */
-function catalog(seed: number, galaxy: number) {
+function catalog(
+	seed: number,
+	galaxy: number,
+	version = FIELD_GENERATOR_VERSION,
+) {
 	const systems = generateGalaxy(seed, galaxy).systems;
 	const seen = new Map<number, ReturnType<typeof liveFields>>();
 	const fields = new Map<
 		FieldKey,
-		{ fingerprint: number; slots: Set<number> }
+		{ fingerprint: number; has: (slot: number) => boolean }
 	>();
 	return {
 		systemCount: systems.length,
@@ -132,11 +145,19 @@ function catalog(seed: number, galaxy: number) {
 				const plan = plans.find((p) => p.id === key.split(":")[1]);
 				if (plan) {
 					const rocks = liveRocks(record, plan);
+					const slots = new Set(rocks.map((r) => r.slot));
+					const lines = rocks.map((r) => fieldFingerprintRow(s, plan, r));
+					if (plan.ring && version >= 3) {
+						const { radiusKm, seedOffset } = plan.ring;
+						lines.push(
+							`ring-lattice-v1|${radiusKm}|${seedOffset}|${record.seed}`,
+						);
+					}
 					fields.set(`${s}:${plan.id}` as FieldKey, {
-						fingerprint: fnv1a(
-							rocks.map((r) => fieldFingerprintRow(s, plan, r)).join("\n"),
-						),
-						slots: new Set(rocks.map((r) => r.slot)),
+						fingerprint: fnv1a(lines.join("\n")),
+						has: (slot) =>
+							slots.has(slot) ||
+							!!(plan.ring && ringRockAt(record, plan, slot)),
 					});
 				}
 			}
@@ -168,13 +189,14 @@ export function canonicalDeposits(
 		if (!isDepositKey(key, generated.systemCount))
 			bad(`${key} is not a deposit key`);
 		const field = generated.field(key);
-		if (!field || !field.slots.has(Number(key.split(":")[2])))
+		if (!field || !field.has(Number(key.split(":")[2])))
 			bad(`${key} is not a generated rock`);
 		fingerprints[fieldOf(key)] = field.fingerprint;
 		const r = d.rows[key];
 		rows[key] = {
 			...(r.surface === undefined ? {} : { surface: r.surface }),
 			...(r.deep === undefined ? {} : { deep: r.deep }),
+			...(r.water === undefined ? {} : { water: r.water }),
 			...(r.at === undefined ? {} : { at: r.at }),
 			...(r.surveyedAt === undefined ? {} : { surveyedAt: r.surveyedAt }),
 		};
@@ -184,16 +206,15 @@ export function canonicalDeposits(
 
 function parseRow(raw: unknown, key: string, t: number): DepositRow {
 	const o = object(raw, key);
-	declared(o, ["surface", "deep", "at", "surveyedAt"], key);
+	declared(o, ["surface", "deep", "water", "at", "surveyedAt"], key);
 	const row: DepositRow = {};
-	for (const kind of ["surface", "deep"] as const) {
+	for (const kind of ["surface", "deep", "water"] as const) {
 		if (o[kind] === undefined) continue;
 		if (!Number.isSafeInteger(o[kind]) || (o[kind] as number) <= 0)
 			bad(`${key}.${kind} is not positive whole tonnes`);
 		row[kind] = o[kind] as number;
 	}
-	if (row.surface !== undefined || row.deep !== undefined)
-		row.at = time(o.at, `${key}.at`);
+	if (hasDebit(row)) row.at = time(o.at, `${key}.at`);
 	else if (o.at !== undefined) bad(`${key} has a time and no debit`);
 	if (o.surveyedAt !== undefined)
 		row.surveyedAt = time(o.surveyedAt, `${key}.surveyedAt`);
@@ -220,7 +241,7 @@ export function parseDeposits(
 		bad("invalid fieldGeneratorVersion");
 	const pins = object(o.fingerprints, "fingerprints");
 	const savedRows = object(o.rows, "rows");
-	const generated = catalog(seed, galaxy);
+	const generated = catalog(seed, galaxy, o.fieldGeneratorVersion as number);
 	const out = emptyDeposits();
 	const used = new Set<FieldKey>();
 	for (const [key, rawRow] of Object.entries(savedRows)) {
@@ -246,7 +267,7 @@ export function parseDeposits(
 			continue;
 		// Same-version additions may fill empty rock slots without moving any
 		// existing identity (#948's relabel). Only a version mismatch rebases.
-		if (!field?.slots.has(Number(key.split(":")[2])))
+		if (!field?.has(Number(key.split(":")[2])))
 			bad(`${key} is not a generated rock`);
 		out.rows[key] = row;
 	}

@@ -25,10 +25,10 @@ const SNARE = 88;
 const HAT = 106;
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
-	kick: { voice: "kick", level: 0.55, reverb: 0.04 },
+	kick: { voice: "kick", level: 0.62, reverb: 0.04 },
 	snare: {
 		voice: "noise",
-		level: 0.22,
+		level: 0.34,
 		decayS: 0.2,
 		releaseS: 0.1,
 		resonance: 0.45,
@@ -36,7 +36,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	},
 	hat: {
 		voice: "noise",
-		level: 0.05,
+		level: 0.08,
 		decayS: 0.05,
 		releaseS: 0.03,
 		pan: 0.3,
@@ -48,7 +48,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		unison: 6,
 		detune: 0.28,
 		drift: 2,
-		spread: 0.3,
+		spread: 0.6,
 		attackS: 0.02,
 		decayS: 1,
 		sustain: 0.9,
@@ -60,11 +60,24 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		sweepS: 9,
 		sweepOct: 1,
 		reverb: 0.04,
+		drive: 0.35,
+		sub: 0.45,
+		duck: 0.45,
+		lowCutHz: 28,
+	},
+	crash: {
+		voice: "noise",
+		level: 0.055,
+		decayS: 2,
+		releaseS: 1,
+		resonance: 0.1,
+		pan: -0.25,
+		reverb: 0.5,
 	},
 	pad: {
 		voice: "analog",
-		level: 0.11,
-		unison: 4,
+		level: 0.2,
+		unison: 6,
 		detune: 0.14,
 		drift: 6,
 		spread: 1,
@@ -75,6 +88,10 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		cutoffHz: 1600,
 		envAmount: 0.4,
 		reverb: 0.7,
+		duck: 0.3,
+		lowCutHz: 180,
+		phaser: 0.3,
+		phaserS: 14,
 	},
 	// An electric piano: FM at 1:1, the bark falling fast.
 	lead: {
@@ -91,14 +108,17 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		pan: -0.15,
 		reverb: 0.4,
 		echo: 0.3,
+		detune: 0.05,
+		lowCutHz: 140,
 	},
 	answer: {
 		voice: "flute",
-		level: 0.12,
+		level: 0.16,
 		glideS: 0.02,
 		pan: 0.3,
 		reverb: 0.5,
 		echo: 0.3,
+		lowCutHz: 300,
 	},
 	// The intro's air: a wash of noise with its band moving.
 	air: {
@@ -111,6 +131,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		sweepS: 8,
 		sweepOct: 2.5,
 		reverb: 0.7,
+		lowCutHz: 250,
 	},
 };
 
@@ -134,6 +155,13 @@ const fromWaltzHalfTime = (
 	const len = abs(bar * 3 + beat + dur) - from;
 	return note(part, Math.floor(from / 4), from % 4, len, pitch, vel);
 };
+
+const turn = (bar: number, vel: number): NoteEvent[] => [
+	note("kick", bar, 2.75, 0.4, KICK, vel * 0.7),
+	...[3.25, 3.5, 3.75].map((beat, i) =>
+		note("snare", bar, beat, 0.12, SNARE + 2, vel * (0.45 + i * 0.18)),
+	),
+];
 
 /** One bar of the two-step break. `full` adds the ghosts. */
 function breakbeat(bar: number, vel: number, full = true): NoteEvent[] {
@@ -206,7 +234,11 @@ const WALTZ: NoteEvent[] = [
 		const root = h ? h[0] : 38;
 		const pad = h ? h[2] : PAD_D;
 		return [
-			...breakbeat(bar, dyn(bar)),
+			...breakbeat(bar, dyn(bar), bar % 8 !== 0 || bar === 0),
+			...(bar % 8 === 0 && bar > 0 ? turn(bar, dyn(bar)) : []),
+			...([1, 9, 17, 25].includes(bar)
+				? [note("crash", bar, 0, 4, HAT, dyn(bar))]
+				: []),
 			// The reese on the root, an octave dropping in on the "and" of two.
 			note("reese", bar, 0, 2.4, root - 12 < 26 ? root : root - 12, dyn(bar)),
 			note(
@@ -260,6 +292,7 @@ export const DANUBE_DNB: Song = {
 	loop: { from: "waltz", to: "waltz" },
 	resolve: "cadence",
 	space: { reverbS: 3, echoBeats: 0.75, echoFeedback: 0.4 },
+	gain: 1.2,
 };
 
 /** The loader's name for this version (`music-danube-variants.ts`). */

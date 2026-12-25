@@ -28,8 +28,14 @@
  *
  * **Reduced**: every tutti chord is one held voicing, not the page's
  * doublings across three dozen staves; the tremolos (basses, timpani,
- * strings in bars 19–20) are held notes or a few strokes. The bass drum's
- * tremolo, the cymbals and trumpet II's held C are left out.
+ * strings in bars 19–20) are held notes or a few strokes. Trumpet II's held
+ * C is left out.
+ *
+ * **The drums are this arrangement's**: the page has a bass drum tremolo and
+ * cymbals, and where each stroke falls was not read off it. Here the tremolo
+ * is a low rumble under the pedal, swelling into each *ff*; the bass drum
+ * lands with the chords and the timpani's *ff* eighths; the cymbals crash on
+ * bar 19 and on the last chord; and the rumble alone is under bar 22.
  *
  * **Not read off the page, and said so**: the lower strings of page 4 are
  * torn away from bar 16's third beat, so bar 17's bass is trombone III's
@@ -207,10 +213,7 @@ const LOW: NoteEvent[] = [
 		(bar) => (bar < 4 ? 0.4 : bar < 14 ? 0.5 : bar < 17 ? 0.7 : 0.9),
 	),
 	// Bars 19–22: the organ's full chord, held to the end.
-	// Without the G3, E4 and C5 the tutti holds at the same pitches: eight
-	// organ voices over the tutti's twelve passed the synth's cap and stole
-	// the held C.
-	...chord("organ", 18, 0, [24, 36, 48, 60, 67], 16, 0.7),
+	...chord("organ", 18, 0, [24, 36, 48, 55, 60, 64, 67, 72], 16, 0.7),
 ];
 
 const TIMPANI: NoteEvent[] = [
@@ -224,6 +227,56 @@ const TIMPANI: NoteEvent[] = [
 	...line("timp", [[16, 0, 48, 0.5]], 0.85),
 	...roll(18, 0, 8, 0.7, 0.95),
 	...line("timp", [[20, 0, 48, 0.5]], 1),
+];
+
+const loudnessBy =
+	(...steps: readonly (readonly [fromBar: number, vel: number])[]) =>
+	(bar: number): number =>
+		steps.reduce((v, [from, vel]) => (bar >= from ? vel : v), 0);
+
+const HEADS: NoteEvent[] = TIMPANI.map((e) => ({
+	...e,
+	part: "head",
+	dur: 0.1,
+	pitch: 62,
+}));
+
+const DRUMS: NoteEvent[] = [
+	...line(
+		"rumble",
+		[
+			[0, 0, 33, 24],
+			[7, 0, 33, 12],
+			[11, 0, 33, 12],
+			[15, 2, 33, 10],
+			[18, 0, 33, 8],
+			[20, 0.5, 33, 7],
+		],
+		loudnessBy([0, 0.4], [7, 0.5], [15, 0.9], [20, 0.35]),
+	),
+	...line(
+		"drum",
+		[
+			[6, 0, 31, 1],
+			[8, 0, 31, 1],
+			[10, 0, 31, 1],
+			[12, 0, 31, 1],
+			[14, 0, 31, 1],
+			[15, 0, 31, 1],
+			[16, 0, 31, 1],
+			[18, 0, 31, 2],
+			[20, 0, 31, 2],
+		],
+		loudnessBy([0, 0.7], [10, 0.78], [14, 0.85], [18, 1]),
+	),
+	...line(
+		"cymbal",
+		[
+			[18, 0, 100, 4],
+			[20, 0, 100, 4],
+		],
+		0.9,
+	),
 ];
 
 const PARTS: Readonly<Record<string, PartSpec>> = {
@@ -240,34 +293,39 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 	// Contrabassoon and double basses: the low bowed line.
 	bass: {
 		voice: "strings",
-		level: 0.34,
+		level: 0.36,
 		attackS: 0.6,
 		releaseS: 1.2,
-		unison: 3,
-		cutoffHz: 550,
+		unison: 5,
+		cutoffHz: 700,
 		envAmount: 1,
 		vibrato: 0,
 		pan: -0.1,
-		reverb: 0.4,
+		reverb: 0.3,
+		keyTrack: 0.4,
 	},
 	// Trumpets I, feierlich: the Danube's horn desk (the synth's brass was
 	// heard as bad, #547 D14).
-	call: { ...DANUBE_VOICINGS.orchestra.horn, pan: -0.2, reverb: 0.55 },
+	call: {
+		...DANUBE_VOICINGS.orchestra.horn,
+		pan: -0.2,
+		reverb: 0.55,
+		level: 0.3,
+	},
 	// The tutti: a quick bow for the sixteenth, held for the chord.
 	tutti: {
 		voice: "strings",
 		level: 0.2,
 		attackS: 0.04,
-		// 0.6, not 1: at 1 the tutti's tails filled the synth's cap at the
-		// final chord and stole the organ's held C.
-		releaseS: 0.6,
-		unison: 3,
+		releaseS: 1.3,
+		unison: 5,
 		cutoffHz: 1500,
 		envAmount: 1.6,
 		index: 0.3,
 		vibrato: 0.08,
 		pan: 0.15,
 		reverb: 0.55,
+		lowCutHz: 90,
 	},
 	// Violins I: the climb, legato and bright.
 	melody: {
@@ -281,6 +339,7 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		vibrato: 0.12,
 		pan: -0.15,
 		reverb: 0.5,
+		lowCutHz: 250,
 	},
 	// Violins II, a line below.
 	second: {
@@ -289,19 +348,47 @@ const PARTS: Readonly<Record<string, PartSpec>> = {
 		glideS: 0.02,
 		attackS: 0.06,
 		releaseS: 0.8,
-		unison: 3,
+		unison: 5,
 		cutoffHz: 1800,
 		vibrato: 0.1,
 		pan: 0.3,
 		reverb: 0.5,
+		lowCutHz: 220,
 	},
-	// The timpani: a sine that drops into the note, short.
+	// The timpani: a sine that drops into the note, its stick on `head`.
 	timp: {
 		voice: "tone",
-		level: 0.28,
-		ratio: 1.4,
-		decayS: 0.7,
+		level: 0.62,
+		ratio: 1.25,
+		decayS: 1.3,
 		reverb: 0.4,
+	},
+	head: {
+		voice: "noise",
+		level: 0.3,
+		decayS: 0.07,
+		releaseS: 0.05,
+		resonance: 0.3,
+		reverb: 0.4,
+	},
+	drum: { voice: "kick", level: 0.8, decayS: 1.6, reverb: 0.45 },
+	rumble: {
+		voice: "noise",
+		level: 1,
+		attackS: 1.6,
+		sustain: 1,
+		releaseS: 1.8,
+		resonance: 0.75,
+		reverb: 0.3,
+	},
+	cymbal: {
+		voice: "noise",
+		level: 0.09,
+		decayS: 3.5,
+		releaseS: 2,
+		resonance: 0.1,
+		pan: 0.25,
+		reverb: 0.5,
 	},
 };
 
@@ -317,7 +404,15 @@ export const ZARATHUSTRA: Song = {
 		{
 			name: "sonnenaufgang",
 			bars: BARS,
-			events: [...LOW, ...CALL, ...TUTTI, ...CLIMB, ...TIMPANI],
+			events: [
+				...LOW,
+				...CALL,
+				...TUTTI,
+				...CLIMB,
+				...TIMPANI,
+				...HEADS,
+				...DRUMS,
+			],
 		},
 	],
 	tempo: [

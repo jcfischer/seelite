@@ -157,7 +157,7 @@ export interface BodyMarksInput {
 	selected: SelectedTarget | null;
 	ship: { rotation: Quat; nose: Vec3 };
 	core: Vec3 | null;
-	reserved: MarkerLabelBounds | null;
+	reserved: readonly MarkerLabelBounds[];
 	gameTime: number;
 }
 
@@ -277,7 +277,7 @@ export function bodyMarks(
 	};
 
 	labels.beginFrame(gameTime);
-	if (input.reserved) occupied.push(input.reserved);
+	occupied.push(...input.reserved);
 	const selectedDir = selected && directionTo(view.camPos, selected.body.pos);
 	const selectedAt = selectedDir && placeOnGlass(view, selectedDir);
 	const target =
