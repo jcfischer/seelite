@@ -1,4 +1,5 @@
 import { defineConfig } from "eslint/config";
+import { holdingsLint } from "./scripts/eslint/holdings-only.mjs";
 import { probeLint, seeliteLint } from "./scripts/eslint/seelite.mjs";
 
 export default defineConfig(
@@ -13,4 +14,5 @@ export default defineConfig(
 		...seeliteLint,
 	},
 	probeLint,
+	...holdingsLint,
 );
