@@ -16,6 +16,7 @@ const FIRST_USE_BUDGET_MS = 4;
 let windowStarted = Number.NEGATIVE_INFINITY;
 
 function firstUseWindow(now: number): number {
+	// Stryker disable next-line EqualityOperator: polls exactly half a poll interval apart are a float tie no timer batch produces, and either window is a valid budget
 	if (now - windowStarted > POLL_MS / 2) windowStarted = now;
 	return windowStarted;
 }
