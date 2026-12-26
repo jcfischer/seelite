@@ -25,6 +25,6 @@ export const QUARANTINED = new Map([
 	],
 	[
 		"probe-planet-surfaces.mjs",
-		"#1591 airless baked/four-tap row at 2.5 radii red in most runs with the Courier deck in frame",
+		"#1710 limb rows pick a Courier deck edge at y=178 instead of the planet limb (airless row repaired by #1591)",
 	],
 ]);
