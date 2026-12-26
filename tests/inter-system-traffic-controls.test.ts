@@ -93,6 +93,7 @@ test("late: injected committed home lane delays observed jump but not inbound", 
 	).toBe(true);
 });
 test("crossing: recomputing actual charge eligibility at a delayed outward crossing changes inbound destinations", () => {
+	const galaxy = { ...generateGalaxy(47, 0) };
 	// A distant circular station makes actual-distance eligibility clock-dependent.
 	// Its static bound still rejects it at every clock.
 	const localContents = new Map(contents);
