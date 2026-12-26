@@ -5,10 +5,19 @@ import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
 import { STORED_CAUSES, type StoredCause } from "./incident-cause";
 import { resumedArrivalS } from "./incident-resume";
 import {
+	type IncidentClock,
+	isClock,
+	lostAtS,
+	type ShipmentAttack,
+} from "./incident-attack";
+import { attackedPos } from "./incident-attack-place";
+import { parseAttack } from "./incident-attack-save";
+import {
 	adriftEndS,
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_WRECK_S,
 	settledByExpiry,
+	towDueS,
 	wreckDueS,
 } from "./incident-time";
 import {
@@ -69,7 +78,9 @@ export interface MissingShipmentRow {
 	timeline?: IncidentTimeline;
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
-	phase: "scheduled" | "lost";
+	phase: "scheduled" | "attacked" | "lost" | "freed";
+	attack?: ShipmentAttack;
+	clock?: IncidentClock;
 	cause?: StoredCause;
 	loss?: {
 		pos: { x: number; y: number; z: number };
@@ -92,7 +103,7 @@ export interface MissingShipmentRow {
 export function missingShipmentPhaseAt(
 	lossAtS: number,
 	now: number,
-): MissingShipmentRow["phase"] {
+): "scheduled" | "lost" {
 	return now < lossAtS ? "scheduled" : "lost";
 }
 
@@ -162,7 +173,7 @@ export function rememberPassed(limit: number) {
 
 const validateOnce = rememberPassed(
 	// Stryker disable next-line ArithmeticOperator: every memo size parses a save the same way
-	2 * 8 * (MISSING_SHIPMENT_OPEN_LIMIT + SHIPMENT_PENDING_LIMIT),
+	3 * 8 * (MISSING_SHIPMENT_OPEN_LIMIT + SHIPMENT_PENDING_LIMIT),
 );
 
 const BINDING_FIELDS = [
@@ -358,7 +369,7 @@ function parseAdrift(
 	if (
 		t.aidAtS !== undefined &&
 		(!between(t.aidAtS, lossAtS, now) ||
-			t.aidAtS >= lossAtS + INCIDENT_WRECK_S ||
+			t.aidAtS >= towDueS(r as MissingShipmentRow) ||
 			!(r.identifiedAtS <= t.aidAtS))
 	)
 		fail();
@@ -410,21 +421,37 @@ export function parseMissingShipment(
 		"memory",
 		"timeline",
 		"cause",
+		"attack",
+		"clock",
 	]);
 	const b = object(r.binding, BINDING_FIELDS);
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
-	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
+	if (
+		r.attack === undefined &&
+		r.phase !== missingShipmentPhaseAt(b.lossAtS, now)
+	)
+		return fail();
+	if (
+		r.clock !== undefined &&
+		r.attack === undefined &&
+		(r.cause !== "failure" ||
+			!isClock(r.clock, b.lossAtS, INCIDENT_WRECK_S, now))
+	)
+		return fail();
 	if (r.cause !== undefined && !STORED_CAUSES.includes(r.cause)) return fail();
 	const lossPos = parseLossPosition(r.loss, r.phase, r.cause);
 	validateOnce(
-		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss]),
+		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss, r.attack]),
 		() => {
 			const projected = checkFlownBinding(b, seed, galaxyIndex, r.boundAtS);
+			const expected = r.attack?.endedAtS
+				? attackedPos(seed, r as MissingShipmentRow, r.attack.endedAtS)
+				: projected.lossPos;
 			if (
 				lossPos &&
 				(["x", "y", "z"] as const).some(
-					(axis) => lossPos[axis] !== projected.lossPos[axis],
+					(axis) => lossPos[axis] !== expected[axis],
 				)
 			)
 				return fail();
@@ -500,12 +527,22 @@ export function parseMissingShipment(
 		)
 			return fail();
 	}
+	if (r.attack !== undefined) parseAttack(seed, r, now, validateOnce);
+	if (r.phase === "freed") {
+		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+		return structuredClone(r) as MissingShipmentRow;
+	}
 	if (r.cause === "failure") {
 		parseAdrift(seed, r, b.lossAtS, now);
 		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
 		return structuredClone(r) as MissingShipmentRow;
 	}
-	const expiredAtS = parseTimeline(r.timeline, r, b.lossAtS, now);
+	const expiredAtS = parseTimeline(
+		r.timeline,
+		r,
+		lostAtS(r as MissingShipmentRow),
+		now,
+	);
 	const done = Object.values(items).every(
 		(i) =>
 			i.state === "handed-over" ||

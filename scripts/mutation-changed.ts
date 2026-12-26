@@ -258,6 +258,7 @@ export function testsFor(
 		],
 		"src/traffic-engagement.ts": ["tests/incident-causes.test.ts"],
 		"src/world-state.ts": [
+			"tests/incident-handover.test.ts",
 			"tests/missing-shipment-overdue.test.ts",
 			"tests/incident-causes.test.ts",
 			"tests/missing-shipment-cadence.test.ts",

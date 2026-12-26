@@ -485,6 +485,53 @@ export interface CarrierConditionRow {
 }
 
 const TOW_CAUSE = "distress-tow";
+const ATTACK_CAUSE = "pirate-attack";
+const AWAY_CAUSES: ReadonlySet<string | undefined> = new Set([
+	TOW_CAUSE,
+	ATTACK_CAUSE,
+]);
+
+const INCIDENT_HOLD_S = 365 * 86_400;
+
+/** A freighter pulled out of its cruise by a pirate: it flies no route until
+ *  its incident ends. */
+export const trafficAttack = (
+	raider: CarrierKey,
+	now: number,
+): TransitionEvent[] => [
+	{
+		kind: "disable",
+		occurredAt: now,
+		cause: {
+			causeKind: "pirate-weapons",
+			actorId: raider,
+			playerRole: "none",
+		},
+	},
+	{
+		kind: "repair-start",
+		occurredAt: now,
+		cause: { causeKind: ATTACK_CAUSE, actorId: raider, playerRole: "none" },
+		consequenceArea: "route",
+		completesAt: now + INCIDENT_HOLD_S,
+	},
+];
+
+/** The carrier of an unsettled incident flies its route again at `atS`, or
+ *  waits for as long as the incident is open. */
+export const trafficRejoins = (
+	now: number,
+	atS: number = now + INCIDENT_HOLD_S,
+): TransitionEvent => ({
+	kind: "recovery-change",
+	occurredAt: now,
+	cause: {
+		causeKind: "incident-schedule",
+		actorId: "unrecorded",
+		playerRole: "none",
+	},
+	completesAt: atS,
+});
 
 /** A freighter whose drive failed on its way: disabled where it is, and
  *  brought home at `towAtS`. It flies again at its next departure. */
@@ -534,7 +581,8 @@ export const trafficPresence = (
 	// disables — but a `disable` with no completion is still a ship at home, and
 	// answering `absent` here would let a half-written divert empty a berth.
 	if (carrier.condition === "disabled") return "parked-home";
-	if (carrier.recovery?.initiatedBy?.causeKind === TOW_CAUSE) return "absent";
+	if (AWAY_CAUSES.has(carrier.recovery?.initiatedBy?.causeKind))
+		return "absent";
 	if (carrier.condition === "repairing" && carrier.recovery?.kind === "repair")
 		return "parked-home";
 	return "absent";

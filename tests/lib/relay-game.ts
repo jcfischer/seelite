@@ -47,12 +47,16 @@ const ENTRIES = [
 	"resetFlightToStart",
 ] as const;
 
-const loadGame = async (fake: Record<string, unknown>) => {
+/** `liveGame` for methods whose module constants read the page's address. */
+export const loadGame = async (
+	entries: readonly string[],
+	fake: Record<string, unknown>,
+) => {
 	const had = Object.hasOwn(globalThis, "window");
 	const before = globalThis.window;
 	Object.assign(globalThis, { window: { location: { search: "" } } });
 	try {
-		return await liveGame(ENTRIES, fake);
+		return await liveGame(entries, fake);
 	} finally {
 		if (had) Object.assign(globalThis, { window: before });
 		else Reflect.deleteProperty(globalThis, "window");
@@ -65,9 +69,10 @@ export async function relayGame() {
 	const heard: unknown[] = [];
 	const relayContact = { id: "", kind: "relay", pos: v3(), velocity: v3() };
 	const tenderContact = { id: "", kind: "ship", pos: v3(), velocity: v3() };
-	const game = await loadGame({
+	const game = await loadGame(ENTRIES, {
 		...stubs(
 			"abortSystemSweep",
+			"leaveAttack",
 			"applyOcclusion",
 			"beginArrival",
 			"clearArrivalRift",

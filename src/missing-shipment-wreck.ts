@@ -2,6 +2,8 @@ import { carrierKey } from "./carrier-key";
 import { carrierName } from "./carrier-name";
 import { type DerelictPose, deathWreckPose } from "./derelict";
 import { adriftPose, isCruising, isUnderWay } from "./incident-adrift";
+import { lostAtS } from "./incident-attack";
+import { attackedPose, freedCruising, freedPose } from "./incident-attack-pose";
 import { anchorFor } from "./incident-resume";
 import { causeOf } from "./incident-cause";
 import {
@@ -14,6 +16,7 @@ import { identifyRangeKm } from "./long-range-scanner";
 import { cargoStanding } from "./shipment-claim";
 import { stationAt } from "./shipment-port";
 import { relayScannerFitted, relaySignal } from "./pirate-relay";
+import type { MissingShipmentRow } from "./missing-shipment-state";
 import type { System } from "./sim";
 import { placeBodies } from "./system";
 import { length, sub, type Vec3 } from "./vec3";
@@ -24,8 +27,13 @@ const WRECK_ID = "missing-freighter";
 const FAR_REGION = "Far from any station";
 
 /** What a lost freighter looks like: torn by fire, torn by a collision, whole
- *  and dark, or whole and flying again. */
-export type HullDamage = "attack" | "collision" | "none" | "under-way";
+ *  and dark, or whole and flying again after a repair or an escape. */
+export type HullDamage =
+	| "attack"
+	| "collision"
+	| "none"
+	| "under-way"
+	| "escaped";
 
 const LEFT_BY = {
 	piracy: "attack",
@@ -34,6 +42,34 @@ const LEFT_BY = {
 } as const;
 
 export const lostFreighterId = (system: number) => carrierKey(system, WRECK_ID);
+
+function attackedFreighter(
+	world: WorldState,
+	system: System,
+	row: MissingShipmentRow,
+	at: number,
+) {
+	const { key, instance } = row.binding;
+	const freed = row.phase === "freed";
+	if (row.clock?.local || (freed && at >= row.attack!.arrivesAtS!)) return null;
+	const poseAt = (t: number) =>
+		(freed ? freedPose : attackedPose)(world.seed, system, row, t);
+	const pose = poseAt(at);
+	return {
+		inspection: [] as string[],
+		key: lostFreighterId(system.record.index),
+		incidentId: memoryIncidentId(row),
+		identified: freed,
+		beacon: !freed,
+		solidAt: (t: number) => !freed || !freedCruising(row, t),
+		damage: (freed ? "escaped" : "none") as HullDamage,
+		name: freed ? carrierName(system.record.seed, key, instance) : undefined,
+		region: pose.bodyId === system.contents.star.id ? FAR_REGION : undefined,
+		row: { instanceOrdinal: instance, stored: true, containers: [] },
+		pose,
+		poseAt,
+	};
+}
 
 /** The lost freighter adrift in this system, with a container left only for an
  *  item still aboard. Its pickup writes incident custody, never a derelict slot. */
@@ -44,8 +80,11 @@ export function missingShipmentWreck(
 ) {
 	const { galaxy, index } = system.record;
 	const row = openShipmentIn(world.galaxies[galaxy], index);
+	if (row?.phase === "attacked" || row?.phase === "freed")
+		return attackedFreighter(world, system, row, at);
 	if (!row?.loss || at < row.binding.lossAtS || wreckGone(row, at)) return null;
-	const { lossAtS, instance, good } = row.binding;
+	const { instance, good } = row.binding;
+	const diedAtS = lostAtS(row);
 	const starId = system.contents.star.id;
 	const regionOf = ({ bodyId }: DerelictPose) =>
 		bodyId === starId ? FAR_REGION : undefined;
@@ -56,7 +95,7 @@ export function missingShipmentWreck(
 		key: lostFreighterId(index),
 		incidentId: memoryIncidentId(row),
 		identified: row.identifiedAtS !== undefined,
-		beacon: heardOf(row),
+		beacon: heardOf(row) || row.attack !== undefined,
 		solidAt: (t: number) => !isCruising(row, t),
 		damage: LEFT_BY[causeOf(row)] as HullDamage,
 		name:
@@ -81,14 +120,14 @@ export function missingShipmentWreck(
 		};
 	}
 	const anchor = anchorFor(
-		placeBodies(system.contents, lossAtS),
+		placeBodies(system.contents, diedAtS),
 		row.loss.pos,
 		starId,
 	);
 	const poseAt = (t: number): DerelictPose =>
 		deathWreckPose(
 			system,
-			{ ...anchor, hull: "freighter", lostAt: lossAtS },
+			{ ...anchor, hull: "freighter", lostAt: diedAtS },
 			t,
 		);
 	const tonne = {

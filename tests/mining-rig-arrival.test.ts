@@ -264,6 +264,7 @@ async function makeRigGame(entry: "performJump" | "resetFlightToStart") {
 	const game = await liveGame(entry, {
 		...stub(
 			"abortSystemSweep",
+			"leaveAttack",
 			"applyOcclusion",
 			"beginArrival",
 			"clearArrivalRift",

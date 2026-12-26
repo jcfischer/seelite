@@ -1,4 +1,5 @@
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
+import { lostAtS } from "./incident-attack";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 
 export const CARGO_TITLES = [
@@ -17,7 +18,7 @@ export type CargoStanding = "claimed" | "survivor" | "abandoned";
 /** An unaccepted claim's end. A row from before the timeline never expires. */
 export const claimExpiresAtS = (row: MissingShipmentRow): number =>
 	row.timeline
-		? row.binding.lossAtS + DERELICT_SALVAGER_S / 2
+		? lostAtS(row) + DERELICT_SALVAGER_S / 2
 		: Number.POSITIVE_INFINITY;
 
 const survivorOwed = ({ items, timeline }: MissingShipmentRow) =>

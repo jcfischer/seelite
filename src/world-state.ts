@@ -45,7 +45,7 @@ import {
 	withShipment,
 	replaceShipment,
 } from "./missing-shipment-rows";
-import { drawIncidentCause } from "./incident-cause";
+import { drawAttacker, drawIncidentCause } from "./incident-cause";
 import {
 	adriftEndS,
 	advanceIncident,
@@ -58,7 +58,16 @@ import {
 	type ShipmentCadence,
 } from "./missing-shipment-cadence";
 import { oreGood } from "./ore-goods";
-import { trafficBreakdown, trafficDestruction } from "./traffic-engagement";
+import {
+	trafficAttack,
+	trafficBreakdown,
+	trafficDestruction,
+	trafficKillTransitions,
+	trafficRejoins,
+} from "./traffic-engagement";
+import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
+import { attackedPos, freedArrivalS } from "./incident-attack-place";
+import { carrierActor } from "./incident-resume";
 
 /**
  * The persistent world state model — `docs/specs/persistent-world-state.md`.
@@ -1609,6 +1618,7 @@ export function armMissingShipment(
 	const cause = search.later
 		? drawIncidentCause(world.seed, binding, record.government)
 		: "piracy";
+	const timed = search.later && binding.enRoute && cause === "piracy";
 	const galaxies = world.galaxies.slice();
 	galaxies[record.galaxy] = {
 		...env,
@@ -1619,6 +1629,7 @@ export function armMissingShipment(
 				boundAtS: search.bindingAtS ?? searchStartAtS,
 				phase: "scheduled",
 				...(cause === "piracy" ? {} : { cause }),
+				...(timed ? { attack: {} } : {}),
 				observations: [],
 				timeline: {},
 				items: {
@@ -1665,6 +1676,8 @@ export function departShipmentSystem(
 	const freed = env.missingShipments.filter(
 		(row) =>
 			row.resolvedAtS === undefined &&
+			row.phase !== "attacked" &&
+			row.phase !== "freed" &&
 			row.observations.length === 0 &&
 			row.binding.system !== system,
 	);
@@ -1782,9 +1795,11 @@ export function recordShipmentClue(
 	return withEnvelope(world, galaxyIndex, at, edit);
 }
 
+/** Whether a loss may happen now, and whether `raider` is free to cause it. */
 export type ShipmentLossGuard = (
 	binding: MissingShipmentRow["binding"],
 	pos: Vec3,
+	raider?: CarrierKey,
 ) => boolean;
 
 function boundVoyagePose(
@@ -1812,6 +1827,173 @@ function boundVoyagePose(
 	return { actor, pose };
 }
 
+/** `world` without this incident: its ship flies on, or its end is not one. */
+export function dropShipment(
+	world: WorldState,
+	galaxyIndex: number,
+	incidentId: string,
+): WorldState {
+	const env = world.galaxies[galaxyIndex];
+	const row = findShipment(env, incidentId);
+	const galaxies = [...world.galaxies];
+	galaxies[galaxyIndex] = {
+		...env,
+		missingShipments: env.missingShipments.filter((r) => r !== row),
+	};
+	return { ...world, galaxies };
+}
+
+function attackerOf(
+	world: WorldState,
+	{ binding: b }: MissingShipmentRow,
+	free: (key: CarrierKey) => boolean,
+) {
+	const { government } = generateGalaxy(world.seed, b.galaxy).systems[b.system];
+	const fit = raiderSlots(b.system, government).flatMap(({ key }) => {
+		const raider = effectiveCarrier(
+			world.galaxies[b.galaxy],
+			key,
+			world.gameTime,
+			world,
+		);
+		return raider.condition === "operational" && free(key)
+			? [{ key, instance: raider.instanceOrdinal }]
+			: [];
+	});
+	return fit[Math.floor(drawAttacker(world.seed, b) * fit.length)];
+}
+
+function replayCarrier(
+	world: WorldState,
+	galaxyIndex: number,
+	key: CarrierKey,
+	events: readonly TransitionEvent[],
+): WorldState {
+	const env = world.galaxies[galaxyIndex];
+	const isolated = {
+		...newWorld(world.seed),
+		gameTime: events[0].occurredAt,
+	};
+	isolated.galaxies[galaxyIndex] = {
+		...emptyEnvelope(galaxyIndex),
+		objective: env.objective[key] ? { [key]: env.objective[key] } : {},
+		episodes: env.episodes[key] ? { [key]: env.episodes[key] } : {},
+	};
+	const replayed = events.reduce(
+		(current, event) => applyTransition(current, galaxyIndex, key, event),
+		isolated,
+	).galaxies[galaxyIndex];
+	const galaxies = [...world.galaxies];
+	galaxies[galaxyIndex] = {
+		...env,
+		objective: { ...env.objective, [key]: replayed.objective[key] },
+		episodes: { ...env.episodes, [key]: replayed.episodes[key] },
+	};
+	return { ...world, galaxies };
+}
+
+function beginAttack(
+	world: WorldState,
+	galaxyIndex: number,
+	row: MissingShipmentRow,
+	free: (key: CarrierKey) => boolean,
+): WorldState {
+	const { key, lossAtS } = row.binding;
+	const raider = attackerOf(world, row, free);
+	if (!raider) return dropShipment(world, galaxyIndex, memoryIncidentId(row));
+	return replayCarrier(
+		withShipment(world, galaxyIndex, {
+			...row,
+			phase: "attacked",
+			clock: { sinceS: lossAtS, leftS: INCIDENT_ATTACK_S },
+			attack: { slot: raider.key, instance: raider.instance },
+		}),
+		galaxyIndex,
+		key,
+		trafficAttack(raider.key, lossAtS),
+	);
+}
+
+/** The attacked freighter is destroyed where it is at `atS`. */
+export function loseAttacked(
+	world: WorldState,
+	galaxyIndex: number,
+	{ clock: _over, ...row }: MissingShipmentRow,
+	atS: number,
+): WorldState {
+	const { key, system } = row.binding;
+	const { homeStationId } = carrierActor(world.seed, row.binding);
+	const { condition } = effectiveCarrier(
+		world.galaxies[galaxyIndex],
+		key,
+		atS,
+		world,
+	);
+	const lost = withShipment(world, galaxyIndex, {
+		...row,
+		phase: "lost",
+		attack: { ...row.attack, endedAtS: atS },
+		loss: { pos: attackedPos(world.seed, row, atS), ...lossRecord(undefined) },
+	});
+	return replayCarrier(
+		lost,
+		galaxyIndex,
+		key,
+		trafficKillTransitions(system, { homeStationId }, condition, atS, {
+			causeKind: "pirate-weapons",
+			actorId: row.attack!.slot!,
+			playerRole: "none",
+		}),
+	);
+}
+
+/** The attacked freighter gets away at `atS` and flies the rest of its route. */
+export function freeAttacked(
+	world: WorldState,
+	galaxyIndex: number,
+	{ clock: _over, ...row }: MissingShipmentRow,
+	atS: number,
+): WorldState {
+	const { key, arrivalAtS, completedAtS } = row.binding;
+	const ended = { ...row, attack: { ...row.attack, endedAtS: atS } };
+	const arrivesAtS = freedArrivalS(world.seed, ended);
+	const freed = withShipment(world, galaxyIndex, {
+		...ended,
+		phase: "freed",
+		attack: { ...ended.attack, arrivesAtS },
+	});
+	const departsAtS = nextTrafficDepartureAtS(
+		carrierActor(world.seed, row.binding).schedule,
+		arrivesAtS + completedAtS - arrivalAtS,
+	);
+	return rejoinTraffic(freed, galaxyIndex, key, atS, departsAtS);
+}
+
+/** An incident's carrier flies its schedule again from `departsAtS`, or waits
+ *  while no departure is known. */
+export function rejoinTraffic(
+	world: WorldState,
+	galaxyIndex: number,
+	key: CarrierKey,
+	atS: number,
+	departsAtS?: number,
+): WorldState {
+	const change = trafficRejoins(atS, departsAtS);
+	return applyTransition(world, galaxyIndex, key, change);
+}
+
+function settleShipmentAttack(
+	world: WorldState,
+	galaxyIndex: number,
+	row: MissingShipmentRow,
+): WorldState {
+	if (row.phase !== "attacked") return world;
+	const dueAtS = clockDueS(row.clock!);
+	return dueAtS <= world.gameTime
+		? loseAttacked(world, galaxyIndex, row, dueAtS)
+		: world;
+}
+
 function settleShipmentLoss(
 	world: WorldState,
 	galaxyIndex: number,
@@ -1824,15 +2006,16 @@ function settleShipmentLoss(
 		return world;
 	const b = row.binding;
 	const voyage = boundVoyagePose(world, env, b);
-	const galaxies = [...world.galaxies];
-	if (!voyage || (guard && !guard(b, voyage.pose.pos))) {
-		galaxies[galaxyIndex] = {
-			...env,
-			missingShipments: env.missingShipments.filter((r) => r !== row),
-		};
-		return { ...world, galaxies };
-	}
+	if (!voyage || (guard && !guard(b, voyage.pose.pos)))
+		return dropShipment(world, galaxyIndex, incidentId);
 	const { actor, pose } = voyage;
+	if (row.attack)
+		return beginAttack(
+			world,
+			galaxyIndex,
+			row,
+			(raider) => !guard || guard(b, pose.pos, raider),
+		);
 	const lost = withShipment(world, galaxyIndex, {
 		...row,
 		phase: "lost",
@@ -1851,23 +2034,7 @@ function settleShipmentLoss(
 						playerRole: "none",
 					}),
 				];
-	const isolated = { ...newWorld(world.seed), gameTime: b.lossAtS };
-	isolated.galaxies[galaxyIndex] = {
-		...emptyEnvelope(galaxyIndex),
-		objective: env.objective[b.key] ? { [b.key]: env.objective[b.key] } : {},
-		episodes: env.episodes[b.key] ? { [b.key]: env.episodes[b.key] } : {},
-	};
-	const stopped = events.reduce(
-		(current, event) => applyTransition(current, galaxyIndex, b.key, event),
-		isolated,
-	).galaxies[galaxyIndex];
-	const next = [...lost.galaxies];
-	next[galaxyIndex] = {
-		...lost.galaxies[galaxyIndex],
-		objective: { ...env.objective, [b.key]: stopped.objective[b.key] },
-		episodes: { ...env.episodes, [b.key]: stopped.episodes[b.key] },
-	};
-	return { ...lost, galaxies: next };
+	return replayCarrier(lost, galaxyIndex, b.key, events);
 }
 
 /** The game time a lost shipment is missed: its scheduled arrival. */
@@ -1906,8 +2073,8 @@ function settleShipmentShortage(
 ): WorldState {
 	const env = world.galaxies[galaxyIndex];
 	const row = findShipment(env, incidentId);
-	// Stryker disable next-line ConditionalExpression,OptionalChaining: the loss settles first, so a scheduled row is not yet due, and every id names a row
-	if (row?.phase !== "lost" || !shortagePending(row)) return world;
+	// Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the loss settles first, so a scheduled row is not yet due, and every id names a row
+	if (!row || row.phase === "scheduled" || !shortagePending(row)) return world;
 	const b = row.binding;
 	const dueAtS = shortageDueAtS(b);
 	if (dueAtS > world.gameTime) return world;
@@ -2007,8 +2174,12 @@ export const advanceTo = (
 				if (due > world.gameTime && due <= t) boundaries.add(due);
 	for (const env of world.galaxies)
 		for (const row of env.missingShipments) {
-			// Stryker disable next-line ConditionalExpression: a lost row's loss time is past, and the loop skips past boundaries
-			if (row.phase === "scheduled") boundaries.add(row.binding.lossAtS);
+			// Stryker disable next-line ConditionalExpression: a boundary at which nothing is due changes nothing
+			if (row.phase === "scheduled") {
+				boundaries.add(row.binding.lossAtS);
+				boundaries.add(latestLossAtS(row));
+			}
+			if (row.phase === "attacked") boundaries.add(clockDueS(row.clock!));
 			boundaries.add(deliveryDueS(row) ?? t);
 		}
 	let current = world;
@@ -2044,6 +2215,9 @@ export const advanceTo = (
 					memoryIncidentId(row),
 					lossGuard,
 				);
+		for (const env of current.galaxies)
+			for (const row of env.missingShipments)
+				current = settleShipmentAttack(current, env.galaxyIndex, row);
 		for (const env of current.galaxies)
 			for (const row of env.missingShipments)
 				current = settleShipmentShortage(

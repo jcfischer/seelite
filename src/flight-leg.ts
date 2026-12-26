@@ -1,3 +1,4 @@
+import type { AttackSite } from "./attack-site";
 import type { CarrierReading, ScanHold } from "./carrier-scan";
 import { beginScanHold } from "./carrier-scan";
 import type { ScoopNotice } from "./cargo-notice";
@@ -71,6 +72,8 @@ export interface FlightLeg {
 	scanHold: ScanHold;
 	scanFacts: ScanFrame | null;
 	raiderFiring: boolean;
+	attackSite: AttackSite | null;
+	victimStruck: boolean;
 	gunFeedback: GunFeedback;
 	firedMuzzleIndices: readonly number[];
 	weaponSoundState: WeaponSoundState;
@@ -129,6 +132,8 @@ export const newFlightLeg = (): FlightLeg => ({
 	scanHold: beginScanHold(),
 	scanFacts: null,
 	raiderFiring: false,
+	attackSite: null,
+	victimStruck: false,
 	gunFeedback: QUIET_GUN,
 	firedMuzzleIndices: [],
 	weaponSoundState: QUIET_WEAPONS,

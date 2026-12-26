@@ -82,6 +82,7 @@ const HULL_STATES = {
 	collision: DERELICT,
 	none: { word: "Disabled", condition: "disabled" },
 	"under-way": { word: "Repaired", condition: "operational" },
+	escaped: { word: "Under way", condition: "operational" },
 } as const satisfies Record<HullDamage, object>;
 
 /** What the scanner calls a hull in this state. */
@@ -122,7 +123,10 @@ export function wreckContact(
 		name:
 			name ??
 			`${isDeathWreckKey(key) ? "Own wreck" : hullWord(damage)} ${pose.hull}`,
-		kind: "wreck",
+		kind:
+			HULL_STATES[damage ?? "attack"].condition === "destroyed"
+				? "wreck"
+				: "ship",
 		color: 0xbfa77c,
 		pos: { ...pose.pos },
 		velocity: { ...pose.vel },

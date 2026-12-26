@@ -858,6 +858,12 @@ const OWNERS = Object.freeze({
 	],
 	"probe-traffic-continuity.mjs": [
 		"scripts/probe-traffic-continuity.mjs",
+		"scripts/lib/incident-crossing.mjs",
+		"src/attack-site.ts",
+		"src/incident-attack.ts",
+		"src/incident-attack-place.ts",
+		"src/incident-attack-pose.ts",
+		"src/incident-handover.ts",
 		"src/station-visit.ts",
 		"src/traffic-authority.ts",
 		"src/station-traffic.ts",

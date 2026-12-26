@@ -1,3 +1,4 @@
+import { clockDueS, lostAtS } from "./incident-attack";
 import type {
 	MissingShipmentRow,
 	ShipmentObservation,
@@ -19,6 +20,7 @@ export const PASSAGE_DECLINED = "passage-declined";
 
 export type IncidentPhase =
 	| "scheduled"
+	| "attacked"
 	| "intervention"
 	| "adrift"
 	| "recovering"
@@ -34,7 +36,7 @@ type Row = MissingShipmentRow;
  */
 export function wreckExpiresAtS(row: Row): number {
 	if (!row.timeline) return Number.POSITIVE_INFINITY;
-	return wreckDueS(row.binding.lossAtS, row.observations);
+	return wreckDueS(lostAtS(row), row.observations);
 }
 
 /** The expiry rule itself, shared with the save validator: infinite unless the
@@ -59,15 +61,20 @@ export const underWayAtS = (row: Row): number | undefined =>
 /** When a helped freighter reaches its destination: the repair, then the rest
  *  of its route, or the last of its approach where that is all that was left. */
 export function deliveryDueS(row: Row): number | undefined {
+	if (row.phase === "freed") return row.attack!.arrivesAtS;
 	const from = underWayAtS(row);
 	return from === undefined
 		? undefined
 		: (row.timeline!.arrivesAtS ?? from + INCIDENT_APPROACH_S);
 }
 
+/** When an unhelped disabled freighter is towed: never while a pilot is there. */
+export const towDueS = ({ binding, clock }: Row): number =>
+	clock ? clockDueS(clock) : binding.lossAtS + INCIDENT_WRECK_S;
+
 /** When a disabled freighter leaves the place it stopped at for good. */
 export const adriftEndS = (row: Row): number =>
-	deliveryDueS(row) ?? row.binding.lossAtS + INCIDENT_WRECK_S;
+	deliveryDueS(row) ?? towDueS(row);
 
 const aboard = (row: Row, state: "wreck" | "held") =>
 	Object.values(row.items).some((item) => item.state === state);
@@ -81,13 +88,17 @@ export function wreckGone(row: Row, at: number): boolean {
 
 /** The incident's phase, from the row and game time alone. */
 export function incidentPhaseAt(row: Row, at: number): IncidentPhase {
-	const { lossAtS } = row.binding;
-	if (at < lossAtS) return "scheduled";
+	if (at < row.binding.lossAtS) return "scheduled";
+	if (row.phase === "attacked") return "attacked";
+	if (row.phase === "freed")
+		return row.resolvedAtS === undefined ? "recovering" : "settled";
 	const helped = row.timeline?.aidAtS !== undefined;
 	if (wreckGone(row, at)) return helped ? "settled" : "expired";
 	if (helped) return "recovering";
 	if (row.resolvedAtS !== undefined) return "settled";
-	return at < lossAtS + INCIDENT_INTERVENTION_S ? "intervention" : "adrift";
+	return at < lostAtS(row) + INCIDENT_INTERVENTION_S
+		? "intervention"
+		: "adrift";
 }
 
 /** An expired incident closes once the pilot holds nothing from it. */
@@ -113,16 +124,24 @@ function advanceAdrift(row: Row, at: number): Row {
 	};
 }
 
+function advanceFreed(row: Row, at: number): Row {
+	const { arrivesAtS } = row.attack!;
+	if (row.resolvedAtS !== undefined || at < arrivesAtS!) return row;
+	return {
+		...row,
+		timeline: { intervention: "none", outcome: "recovered" },
+		resolvedAtS: arrivesAtS,
+	};
+}
+
 /** `row` with everything game time has decided by `at`, or `row` itself. Every
  *  stamp is a time derived from the loss, never the time of the call. */
 export function advanceIncident(row: Row, at: number): Row {
+	if (row.phase === "freed") return advanceFreed(row, at);
 	if (row.phase !== "lost" || !row.timeline) return row;
 	if (row.cause === "failure") return advanceAdrift(row, at);
 	let next = row;
-	if (
-		!row.timeline.outcome &&
-		at >= row.binding.lossAtS + INCIDENT_INTERVENTION_S
-	)
+	if (!row.timeline.outcome && at >= lostAtS(row) + INCIDENT_INTERVENTION_S)
 		next = {
 			...next,
 			timeline: { ...next.timeline, intervention: "none", outcome: "lost" },

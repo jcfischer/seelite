@@ -129,10 +129,10 @@ relay that `src/raider-wreck.ts` and **Relay tender** call a wreck: those are a
 carrier's `destroyed` condition, and their cargo is **Cargo canister**s.
 _Avoid_: Derelict canister
 
-**Scope note, not an _Avoid_ line.** A freighter whose drive failed (node #1443) uses the wreck's place in the sky and its **Display contact** `kind`, and is not a **Wreck**: its crew is aboard and it has no containers. Its displayed condition, `disabled` or `operational`, says how the hull is drawn, while its carrier row reads `repairing`. #1447 owns giving it to local flight.
+**Scope note, not an _Avoid_ line.** A freighter whose drive failed (node #1443) uses the wreck's place in the sky and is not a **Wreck**: its crew is aboard, it has no containers, and its **Display contact** `kind` is `ship` (node #1447). Its displayed condition, `disabled` or `operational`, says how the hull is drawn, while its carrier row reads `repairing`.
 
 **Distress beacon**: <!-- glossary-ignore: beacon -->
-The **Display contact** of a lost freighter that the pilot has heard of and not yet identified (node #1661). It can be selected and cruised to from anywhere in the system, and names no ship, cargo or cause. Identifying the ship replaces it with the ship's own contact under the same id, so a selection carries over. It ends with the ship: cleared, towed or under way. <!-- glossary-ignore: beacon, tow -->
+The **Display contact** of a lost freighter that the pilot has heard of and not yet identified (node #1661). It can be selected and cruised to from anywhere in the system, and names no ship, cargo or cause. Identifying the ship replaces it with the ship's own contact under the same id, so a selection carries over. It ends with the ship: cleared, towed or under way. A freighter under attack sends one from the moment its raider stops it, to every pilot in the system, and it gives way to the two ships when local flight takes the attack over (node #1447). <!-- glossary-ignore: beacon, tow -->
 Not the rescue signal of a dead pilot, and not the `beacon` reading of a sweep, which is a dated region and no target. <!-- glossary-ignore: beacon -->
 
 **Encounter**:
@@ -141,7 +141,13 @@ draw to its end: inbound, contest, duel, and over — missed, broken, lost,
 escaped, fled or destroyed. The draw is a cruise leg's, or a **Pirate relay**'s
 call when it or its **Relay tender** is hit (#515): that defender is called in
 normal flight, skips the contest and drops straight into the duel, and
-`src/relay-defender.ts` owns the call rule. `combat-model.md` §3's rung-chosen
+`src/relay-defender.ts` owns the call rule. An attack on a freighter
+(node #1447) is the third source: its raider is already in the duel, with the
+freighter as its opponent, and the pilot is only near it. A pilot who hits that
+raider becomes its opponent, and the encounter counts as provoked. While the
+freighter is still there, entering cruise ends that and the raider turns back to
+it; once the freighter is gone, it lasts until the encounter is over.
+`combat-model.md` §3's rung-chosen
 composition makes it a group; today's only composition is a single raider
 filling one **Raider slot** (#324, #563 owns the rest). It is not saved
 history; what a destroyed raider leaves in the world is the slot's own

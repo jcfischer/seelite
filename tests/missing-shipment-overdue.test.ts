@@ -17,6 +17,9 @@ import {
 	routeLossPoint,
 } from "../src/missing-shipment";
 import { generateContents } from "../src/system";
+import { INCIDENT_ATTACK_S, latestLossAtS } from "../src/incident-attack";
+import { raiderSlots } from "../src/raider-slots";
+import { raiderDestruction } from "../src/raider-wreck";
 import {
 	advanceTo,
 	recordShipmentDeparture,
@@ -78,12 +81,78 @@ test("arrival selects an overdue voyage, settles the real loss and shortage, and
 	expect(selected.arrivalAtS).toBeLessThan(now);
 	const armed = armMissingShipment(w, search, selected);
 	const row = armed.galaxies[0].missingShipments[0];
-	expect(row.phase).toBe("lost");
+	expect(row.phase).toBe("attacked");
 	expect(row.boundAtS).toBe(now);
 	expect(row.binding.searchStartAtS).toBe(search.searchStartAtS);
 	expect(row.marketAppliedAtS).toBe(selected.arrivalAtS);
 	const loaded = parseWorld(JSON.parse(JSON.stringify(serializeWorld(armed))));
 	expect(advanceTo(loaded, now)).toEqual(armed);
+});
+
+test("a pilot who arrives during an overdue attack finds it still running", () => {
+	const w = due();
+	const armed = armMissingShipment(
+		w,
+		shipmentSearch(w, record, actors)!,
+		overdue,
+	);
+	const endsAtS = latestLossAtS({ binding: overdue, attack: {} });
+	expect(now).toBeLessThan(endsAtS);
+	const row = armed.galaxies[0].missingShipments[0];
+	expect(row).toMatchObject({
+		phase: "attacked",
+		clock: { sinceS: overdue.lossAtS, leftS: INCIDENT_ATTACK_S },
+	});
+	expect(armed.gameTime).toBe(now);
+	expect(armed.galaxies[0].episodes[overdue.key].initiating.occurredAt).toBe(
+		overdue.lossAtS,
+	);
+	expect(
+		advanceTo(armed, endsAtS - 1).galaxies[0].missingShipments[0].phase,
+	).toBe("attacked");
+	expect(
+		advanceTo(armed, endsAtS).galaxies[0].missingShipments[0],
+	).toMatchObject({
+		phase: "lost",
+		attack: { endedAtS: endsAtS },
+	});
+});
+
+test("a pilot who arrives after an overdue attack finds what it left", () => {
+	const endsAtS = latestLossAtS({ binding: overdue, attack: {} });
+	const w = advanceTo(newWorld(47), endsAtS + 100);
+	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
+	const armed = armMissingShipment(
+		w,
+		shipmentSearch(w, record, actors)!,
+		overdue,
+	);
+	const env = armed.galaxies[0];
+	const [row] = env.missingShipments;
+	expect(armed.gameTime).toBe(endsAtS + 100);
+	expect(row).toMatchObject({ phase: "lost", attack: { endedAtS: endsAtS } });
+	expect(row.clock).toBeUndefined();
+	expect(row.marketAppliedAtS).toBe(overdue.arrivalAtS);
+	expect(env.objective[overdue.key].condition).toBe("destroyed");
+	expect(env.episodes[overdue.key].latest.occurredAt).toBe(endsAtS);
+	expect(env.capabilityTime).toEqual(w.galaxies[0].capabilityTime);
+	const loaded = parseWorld(JSON.parse(JSON.stringify(serializeWorld(armed))));
+	expect(advanceTo(loaded, armed.gameTime)).toEqual(armed);
+});
+
+test("no overdue attack is invented where every raider is gone", () => {
+	const w = raiderSlots(record.index, record.government).reduce(
+		(world, { key }) =>
+			applyTransition(world, 0, key, raiderDestruction(record.index, now)),
+		due(),
+	);
+	const armed = armMissingShipment(
+		w,
+		shipmentSearch(w, record, actors)!,
+		overdue,
+	);
+	expect(armed.galaxies[0].missingShipments).toEqual([]);
+	expect(armed.galaxies[0].objective[overdue.key]).toBeUndefined();
 });
 
 test("strict replay refuses a search outside the eight-hour binding window", () => {
@@ -721,15 +790,19 @@ test("a past loss keeps the carrier's earlier history and every other carrier's"
 	const search = shipmentSearch(w, record, [actor])!;
 	const selected = selectMissingShipment(search)!;
 	expect(selected.lossAtS).toBeLessThan(now);
-	const armed = armMissingShipment(w, search, selected);
+	const armed = advanceTo(
+		armMissingShipment(w, search, selected),
+		latestLossAtS({ binding: selected, attack: {} }),
+	);
 	expect(armed.galaxies).toHaveLength(w.galaxies.length);
 	const [before, after] = [w.galaxies[0], armed.galaxies[0]];
 	expect(after.objective[actor.key]).toMatchObject({
 		instanceOrdinal: 1,
 		condition: "destroyed",
 	});
+	const stopAndKill = 2;
 	expect(after.episodes[actor.key].ordinal).toBe(
-		before.episodes[actor.key].ordinal + 1,
+		before.episodes[actor.key].ordinal + stopAndKill,
 	);
 	expect(after.objective[other.key]).toEqual(before.objective[other.key]);
 	expect(after.episodes[other.key]).toEqual(before.episodes[other.key]);

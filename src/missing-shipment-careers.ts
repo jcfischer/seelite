@@ -1,3 +1,4 @@
+import { lostAtS } from "./incident-attack";
 import { findShipment } from "./missing-shipment-rows";
 import { generateGalaxy } from "./galaxy";
 import { type Ladder, type LadderRecord, rungsOf } from "./ladder";
@@ -169,7 +170,7 @@ function reportOn(
 	if (band && available.some((a) => a.career === "exploration" && a.text)) {
 		const sys = makeSystem(
 			generateGalaxy(world.seed, galaxy).systems[b.system],
-			b.lossAtS,
+			lostAtS(row),
 		);
 		const anchored = anchorFor(sys.bodies, row.loss!.pos, sys.contents.star.id);
 		const km = length(anchored.offset);

@@ -38,6 +38,8 @@ const flown = (): Loose => ({
 	scanHold: { key: "carrier", chargeS: 4 },
 	scanFacts: { active: true },
 	raiderFiring: true,
+	attackSite: { provoked: true },
+	victimStruck: true,
 	gunFeedback: { heat: 1 },
 	firedMuzzleIndices: [0, 1],
 	weaponSoundState: { loop: true },

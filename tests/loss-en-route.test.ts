@@ -193,7 +193,7 @@ describe("the distress beacon", () => {
 	test("gives way to the ship once it is found, and is gone after the tow", () => {
 		expect(contactAt(failure.found)).toMatchObject({
 			id: "18:missing-freighter",
-			kind: "wreck",
+			kind: "ship",
 			condition: "disabled",
 		});
 		const end = binding.lossAtS + 8 * 3600;
@@ -355,7 +355,7 @@ describe("a repaired freighter", () => {
 
 	test("stays a target while it flies", () => {
 		const going = contactAt(world, restart + 5)!;
-		expect(going).toMatchObject({ kind: "wreck", condition: "operational" });
+		expect(going).toMatchObject({ kind: "ship", condition: "operational" });
 		const { vel } = poseAt(restart + 5);
 		expect(length(vel)).toBeGreaterThan(1000);
 	});

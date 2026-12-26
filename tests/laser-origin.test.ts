@@ -49,6 +49,7 @@ const deps = {
 const prototype = gameMethods(
 	[
 		"drawCockpitBeams",
+		"victimBeamEnds",
 		"playerBeamPx",
 		"playerBeamFrame",
 		"glassFiredIndices",

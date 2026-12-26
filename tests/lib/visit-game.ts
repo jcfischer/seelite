@@ -195,6 +195,7 @@ export function visitGame(seed: number, systemIndex: number) {
 		shipUp: () => vec3.v3(0, 1, 0),
 		setAttitude: () => {},
 		disposeTrafficPresentation() {},
+		leaveAttack() {},
 		cancelJumpCharge: quiet("cancelJumpCharge"),
 		refusedByLaw: () => script.refusedByLaw,
 		berthClosed: () => script.closed,

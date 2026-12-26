@@ -1,3 +1,4 @@
+import { lostAtS } from "./incident-attack";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
@@ -509,8 +510,8 @@ function itemLine(
 	if (state === "held")
 		return `The flight recorder is aboard. Submit it to ${refinery}.`;
 	if (row.cause === "accident")
-		return `Flight recorder submitted to ${refinery}. Observed: lost at ${b.lossAtS.toFixed(0)} s in a collision; identification damaged. No attacker is recorded.`;
-	return `Flight recorder submitted to ${refinery}. Observed: lost at ${b.lossAtS.toFixed(0)} s to incoming fire; identification damaged. Not recorded: the attacker or the bearing of the attack.`;
+		return `Flight recorder submitted to ${refinery}. Observed: lost at ${lostAtS(row).toFixed(0)} s in a collision; identification damaged. No attacker is recorded.`;
+	return `Flight recorder submitted to ${refinery}. Observed: lost at ${lostAtS(row).toFixed(0)} s to incoming fire; identification damaged. Not recorded: the attacker or the bearing of the attack.`;
 }
 
 const adriftLines = (row: MissingShipmentRow, refinery: string): string[] =>

@@ -10,6 +10,7 @@ import {
 	handOverEnvelope,
 	type Holdings,
 } from "../src/holdings";
+import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { INCIDENT_WRECK_S } from "../src/incident-time";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import {
@@ -48,6 +49,7 @@ import {
 	reserveMissingShipment,
 	type WorldState,
 } from "../src/world-state";
+import { laterCase } from "./helpers/later-case";
 import { incident, incidentIdOf } from "./helpers/shipment-incident";
 
 const SEED = 47;
@@ -165,6 +167,14 @@ const later = (envelope: SaveEnvelope, at: number): SaveEnvelope => ({
 describe("the claim's lifetime", () => {
 	test("lasts half the salvager interval from the loss", () => {
 		expect(claimExpiresAtS(rowOf({ world: found(LIVE) }))).toBe(EXPIRES);
+	});
+
+	test("counts from the end of an attack, not from its start", () => {
+		const { armed, binding, rowOf: attacked } = laterCase(2);
+		const lostAt = binding.lossAtS + INCIDENT_ATTACK_S;
+		expect(claimExpiresAtS(attacked(advanceTo(armed, lostAt)))).toBe(
+			lostAt + DERELICT_SALVAGER_S / 2,
+		);
 	});
 
 	test("a tonne taken before expiry stays bound to the refinery after it", () => {

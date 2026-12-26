@@ -319,6 +319,7 @@ function game(commerceWorld: WorldState): { subject: any; threads: Held[] } {
 			commerceWorld,
 			trafficActors: [] as unknown[],
 			shipmentSelection: null,
+			leaveAttack() {},
 			decision: { ok: true, plan: { fuelLeftLy: 1 } },
 			jumpDecision() {
 				return this.decision;

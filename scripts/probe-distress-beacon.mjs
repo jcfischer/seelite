@@ -1,7 +1,8 @@
 /**
- * The distress beacon of a lost freighter on the running page: not listed until
- * the pilot hears of the loss, then a row on the Navigation list that can be
- * selected, cruised to and identified, for a wreck and for a disabled ship.
+ * The distress beacon of a lost freighter on the running page: listed at once
+ * after an attack, and for a failure only when the pilot has heard of it. Its
+ * row on the Navigation list can be selected, cruised to and identified, for a
+ * wreck and for a disabled ship.
  * https://github.com/jcfischer/seelite/issues/1661
  */
 import { flyToFreighter } from "./lib/beacon-flight.mjs";
@@ -168,7 +169,11 @@ try {
 			let world = null;
 			for (let n = 0; n < 60 && !world; n++) {
 				const next = ws.reserveMissingShipment(
-					ws.advanceTo(heard, heard.gameTime + n * 300),
+					ws.recordShipmentDeparture(
+						ws.advanceTo(heard, heard.gameTime + n * 300),
+						record.galaxy,
+						record.index,
+					),
 					record,
 					g.trafficActors,
 				);
@@ -184,7 +189,9 @@ try {
 				g.adoptWorld(ws.advanceTo(w, at));
 			};
 			window.__beacon = { stand, row: () => rowOf(g.commerceWorld) };
-			const at = ws.shortageDueAtS(binding) + 1;
+			const { latestLossAtS } = await import("/src/incident-attack.ts");
+			const at =
+				Math.max(ws.shortageDueAtS(binding), latestLossAtS(rowOf(world))) + 1;
 			const station = g.world.system.byId.get(binding.from);
 			const before = { ...station.pos };
 			stand(world, at);
@@ -215,9 +222,19 @@ try {
 		await page.waitForFunction(
 			() => document.querySelectorAll("[data-live-nav-target]").length > 0,
 		);
+		const unheard = await page.evaluate(
+			() => window.__beacon.row().observations.length === 0,
+		);
+		const early = await listed();
 		check(
-			`${cause}: no beacon is listed before the pilot hears of the loss`,
-			(await listed()) === null,
+			cause === "piracy"
+				? "piracy: a beacon is listed though the pilot has heard nothing"
+				: `${cause}: no beacon is listed before the pilot hears of the loss`,
+			unheard &&
+				(cause === "piracy"
+					? early?.name === "Distress beacon" && early.kind === "BEACON"
+					: early === null),
+			JSON.stringify({ unheard, early }),
 		);
 		await page.evaluate(async (by) => {
 			const g = window.__seelite;
@@ -294,7 +311,7 @@ try {
 		check(
 			`${cause}: the selection carries over from the beacon to the ship`,
 			flown.target === picked.target &&
-				flown.kind === "wreck" &&
+				flown.kind === (cause === "failure" ? "ship" : "wreck") &&
 				flown.name !== "Distress beacon" &&
 				(name === null || flown.name === name),
 			JSON.stringify(flown),
@@ -357,7 +374,8 @@ try {
 			const g = window.__seelite;
 			const { row, stand } = window.__beacon;
 			const { INCIDENT_WRECK_S } = await import("/src/incident-time.ts");
-			stand(g.commerceWorld, row().binding.lossAtS + INCIDENT_WRECK_S + 1);
+			const { lostAtS } = await import("/src/incident-attack.ts");
+			stand(g.commerceWorld, lostAtS(row()) + INCIDENT_WRECK_S + 1);
 			await window.__frames(4);
 			return {
 				target: g.targetId,

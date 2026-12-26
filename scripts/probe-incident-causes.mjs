@@ -123,7 +123,11 @@ try {
 		for (let n = 0; n < 60 && Object.keys(found).length < 3; n++) {
 			const at = heard.gameTime + n * 300;
 			const armed = ws.reserveMissingShipment(
-				ws.advanceTo(heard, at),
+				ws.recordShipmentDeparture(
+					ws.advanceTo(heard, at),
+					record.galaxy,
+					record.index,
+				),
 				record,
 				g.trafficActors,
 			);
@@ -171,6 +175,10 @@ try {
 		const { missingShipmentWreck } = await import(
 			"/src/missing-shipment-wreck.ts"
 		);
+		const { latestLossAtS } = await import("/src/incident-attack.ts");
+		const lostAtS = (w) =>
+			latestLossAtS(w.galaxies[record.galaxy].missingShipments[0]);
+		window.__causes.lostAtS = lostAtS;
 		const { placeBodies } = await import("/src/system.ts");
 		const { add, scale, cross, dot, length, normalizeOr, sub } = await import(
 			"/src/vec3.ts"
@@ -190,11 +198,9 @@ try {
 					return along > 0 && off < b.radiusKm;
 				});
 		window.__causes.sunlit = ({ cause, face, at, km, turn }) => {
-			const { binding } =
-				found[cause].galaxies[record.galaxy].missingShipments[0];
 			let best = null;
 			for (let t = 10; t < 28_000; t += 20) {
-				const when = binding.lossAtS + t;
+				const when = lostAtS(found[cause]) + t;
 				advanceSystem(g.world.system, when);
 				const wreck = missingShipmentWreck(
 					ws.advanceTo(found[cause], when),
@@ -264,9 +270,7 @@ try {
 		await page.evaluate((c) => {
 			const { found, stand, beside } = window.__causes;
 			const g = window.__seelite;
-			const { binding } =
-				found[c].galaxies[g.world.system.record.galaxy].missingShipments[0];
-			stand(found[c], binding.lossAtS + 5);
+			stand(found[c], window.__causes.lostAtS(found[c]) + 5);
 			beside(1);
 		}, cause);
 		await frames(20);
@@ -307,11 +311,11 @@ try {
 					({ c, later }) => {
 						const { found, stand, beside } = window.__causes;
 						const g = window.__seelite;
-						const { binding } =
-							found[c].galaxies[g.world.system.record.galaxy]
-								.missingShipments[0];
 						g.view = "cockpit";
-						stand(g.commerceWorld, binding.lossAtS + 10 + later);
+						stand(
+							g.commerceWorld,
+							window.__causes.lostAtS(found[c]) + 10 + later,
+						);
 						beside(0.075, 0.4);
 					},
 					{ c: cause, later: turnS },
@@ -347,9 +351,7 @@ try {
 		await page.evaluate((c) => {
 			const { found, stand, beside } = window.__causes;
 			const g = window.__seelite;
-			const { binding } =
-				found[c].galaxies[g.world.system.record.galaxy].missingShipments[0];
-			stand(found[c], binding.lossAtS + 5);
+			stand(found[c], window.__causes.lostAtS(found[c]) + 5);
 			beside(0.085, 0.5);
 		}, cause);
 		await frames(10);

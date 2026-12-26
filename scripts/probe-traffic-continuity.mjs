@@ -6,6 +6,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { crossIncident } from "./lib/incident-crossing.mjs";
 
 const origin = process.argv[2] ?? "http://127.0.0.1:5173";
 await guardedOrigin(origin);
@@ -312,6 +313,69 @@ try {
 			result.controlApplied,
 			result,
 		);
+	for (const ending of ["lost", "freed"]) {
+		await page.goto(gameUrl(origin, { seed: 47, system: 4 }), {
+			waitUntil: "load",
+		});
+		await bootedGame(page);
+		const run = await page.evaluate(crossIncident, ending);
+		const log = run?.log ?? [];
+		for (const entry of log) console.log(ending, JSON.stringify(entry));
+		const owners = Object.fromEntries(log.map((l) => [l.step, l.owner]));
+		check(
+			`${ending}: each arrival gives the attack to local flight and each departure gives it back`,
+			owners["the timeline has it"] === "timeline" &&
+				owners["first arrival"] === "local" &&
+				owners["loaded from the save"] === "local" &&
+				owners["first departure"] === "timeline" &&
+				owners["interrupted approach"] === "timeline" &&
+				owners["second arrival"] === "local" &&
+				(ending === "freed" || owners["second departure"] === "timeline"),
+			JSON.stringify(owners),
+		);
+		const fought = log.filter((l) => l.phase === "attacked");
+		check(
+			`${ending}: it is always one freighter and at most its own raider`,
+			fought.length > 0 &&
+				fought.every(
+					(l) =>
+						l.freighterShown === 1 &&
+						l.slot === fought[0].slot &&
+						l.instance === run.instance &&
+						(l.owner === "local"
+							? l.victim === run.key && l.raider === l.slot
+							: l.victim === null && l.raider === null),
+				),
+			JSON.stringify(fought),
+		);
+		const crossed = fought.filter((l) => l.change);
+		const kept = ["movedKm", "turned", "spedKms"];
+		check(
+			`${ending}: no crossing and no load changes place, heading or speed more than a step of the fight does`,
+			crossed.length > 0 &&
+				crossed.every((l) =>
+					kept.every((k) => l.change[k] <= run.ordinary[k] + 1e-6),
+				),
+			JSON.stringify([run?.ordinary, crossed.map((l) => [l.step, l.change])]),
+		);
+		check(
+			`${ending}: a departure and a load keep the freighter's damage`,
+			crossed
+				.filter((l) => /departure|loaded/.test(l.step))
+				.every((l) => l.change.worn <= run.ordinary.worn + 1e-6),
+			JSON.stringify([run?.ordinary, crossed.map((l) => [l.step, l.change])]),
+		);
+		check(
+			`${ending}: the attack ends once and stays ended`,
+			run?.canReload &&
+				run.end.phase === ending &&
+				run.later.phase === ending &&
+				run.later.freighter ===
+					(ending === "lost" ? "destroyed" : run.end.freighter) &&
+				run.raiderAfter === (ending === "lost" ? "operational" : "destroyed"),
+			JSON.stringify([run?.end, run?.later, run?.raiderAfter]),
+		);
+	}
 	await page.close();
 } finally {
 	await browser.close();

@@ -17,7 +17,7 @@ import { offerAid } from "./offer-aid";
 
 /** A later case of seed 47 in a system of the first galaxy, found by the pilot
  *  20 s after the loss. System 18 has a failure and system 24 an accident. */
-export function laterCase(system: 18 | 24) {
+export function laterCase(system: number) {
 	const galaxy = generateGalaxy(47, 0);
 	const record = galaxy.systems[system];
 	const fresh = newWorld(47);

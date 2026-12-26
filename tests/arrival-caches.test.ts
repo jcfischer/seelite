@@ -35,6 +35,7 @@ const flown = async (entry: "performJump" | "resetFlightToStart") => {
 	const game = await liveGame(entry, {
 		...stub(
 			"abortSystemSweep",
+			"leaveAttack",
 			"adoptHoldings",
 			"applyOcclusion",
 			"beginArrival",

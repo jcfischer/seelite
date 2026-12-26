@@ -1,4 +1,13 @@
 import { type FieldPlan, fieldCentreVelocity } from "./asteroid-field";
+import {
+	type AttackSite,
+	asOpponent,
+	attackOrders,
+	attackScene,
+	openAttack,
+	ownedAttack,
+	paceAttack,
+} from "./attack-site";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
 import { textureStreamer } from "./texture-stream";
 import {
@@ -202,6 +211,8 @@ import {
 	systemModelIds,
 	trafficRosterHulls,
 } from "./system-models";
+import type { AttackScene } from "./incident-attack";
+import { lostFreighterId } from "./missing-shipment-wreck";
 import { discoverNearbyFields, recordBeltSweep } from "./world-state";
 /**
  * The renderer: three layers, one camera orientation, camera always at the
@@ -640,6 +651,8 @@ import {
 } from "./eject";
 import { EjectControl } from "./eject-control";
 import {
+	attackEncounter,
+	turnOnPilot,
 	type Encounter,
 	type EncounterEnd,
 	forceEncounter,
@@ -663,6 +676,7 @@ import type {
 	FrameAttributionSnapshot,
 } from "./frame-attribution";
 import {
+	type AttackEnd,
 	type BerthFacts,
 	FreighterIncident,
 	type LeadFacts,
@@ -7797,7 +7811,7 @@ class Game {
 			this.world.system.record,
 		);
 	}
-	private lossFacts(): LossFacts {
+	private lossFacts(encounter?: Encounter): LossFacts {
 		return {
 			world: this.commerceWorld,
 			now: this.world.gameTime,
@@ -7806,7 +7820,190 @@ class Game {
 			engaged: this.trafficEngagements,
 			displayed: this.trafficContacts,
 			actors: this.trafficCandidates(),
+			...this.attackFacts(encounter),
 		};
+	}
+
+	private attackFacts(
+		e: Encounter | null = this.leg.encounter,
+	): Pick<LossFacts, "raider" | "near"> {
+		return {
+			raider: e && e.phase !== "over" ? e.slot.key : null,
+			near: {
+				system: this.world.system,
+				free: this.attackMayFly(),
+				scene: this.liveAttack(e),
+				raiderWhole: (key) =>
+					fullCondition(
+						RAIDER_HULL_ID,
+						fittedCapacity(RAIDER_HULL_ID, this.npcFitFor(RAIDER_HULL_ID, key)),
+					),
+			},
+		};
+	}
+
+	private attackMayFly(): boolean {
+		const phase = this.leg.encounter?.phase ?? "over";
+		return (
+			(phase === "over" || phase === "inbound") &&
+			this.dock.phase === "flying" &&
+			!this.dead &&
+			!this.combatRig &&
+			!RAIDERS_OFF &&
+			!this.openingActive
+		);
+	}
+
+	private liveAttack(encounter: Encounter | null): AttackScene | null {
+		const site = this.leg.attackSite;
+		const victim = site && this.trafficEngagements.get(site.key);
+		if (!site || !victim || !encounter?.raider) return null;
+		return attackScene(
+			this.world.system,
+			site,
+			victim,
+			encounter.raider,
+			this.world.gameTime,
+		);
+	}
+
+	private openAttackSite() {
+		if (this.leg.attackSite || !this.attackMayFly()) return;
+		const { system, gameTime: now } = this.world;
+		const row = ownedAttack(this.commerceWorld, system);
+		const actor = row && this.trafficActorByKey(row.binding.key);
+		if (!row || !actor) return;
+		const seedOf = (key: CarrierKey) =>
+			carrierInstanceSeed(
+				system.record.seed,
+				key,
+				this.carrierCondition(key).instanceOrdinal,
+				DOMAIN.TRAFFIC_ENGAGEMENT,
+			);
+		const slot = row.attack!.slot!;
+		const loadout = this.npcFitFor(RAIDER_HULL_ID, slot);
+		const opened = openAttack(
+			this.commerceWorld,
+			system,
+			{ victim: seedOf(actor.key), raider: seedOf(slot) },
+			{ raider: loadout },
+			now,
+		);
+		if (!opened) return;
+		const { site, victim, raider } = opened;
+		this.leg.attackSite = site;
+		this.leg.encounter = attackEncounter(
+			system.record,
+			slot,
+			raider,
+			loadout,
+			now,
+		);
+		this.trafficEngagements.set(actor.key, victim);
+		this.showVictim(actor, victim);
+		if (this.targetId === lostFreighterId(system.record.index))
+			this.targetId = actor.key;
+		this.syncWreckContacts();
+	}
+
+	private showVictim(actor: TrafficActor, { flight }: Engagement) {
+		const { ship, nose, up } = flight;
+		const contact = materializeTrafficContact(
+			actor,
+			{ key: actor.key, ...ship, nose, up },
+			ship.pos,
+		)!;
+		contact.name = this.drawnName(actor);
+		contact.standing = this.recordedStanding(actor);
+		this.forgetTrafficContact(actor.key);
+		this.trafficContacts.set(actor.key, contact);
+		this.registerContact(contact);
+		this.leg.selectableCache = null;
+		if (this.trafficMeshes.has(actor.key)) return;
+		const mesh = buildShipMesh(actor.hullId, actor.variant).root;
+		mesh.name = `traffic-${actor.localCarrierId}`;
+		this.trafficMeshes.set(actor.key, mesh);
+		this.warmTrafficMesh(actor.key, mesh);
+	}
+
+	private closeAttackSite() {
+		const site = this.leg.attackSite;
+		if (!site) return;
+		this.leg.attackSite = null;
+		this.leg.victimStruck = false;
+		this.trafficEngagements.delete(site.key);
+		this.forgetTrafficContact(site.key);
+		this.trafficMeshes.get(site.key)?.removeFromParent();
+		const selected = this.targetId === site.key;
+		if (selected) this.targetId = null;
+		this.syncWreckContacts();
+		const shown = lostFreighterId(this.world.system.record.index);
+		if (selected && this.wreckContacts.has(shown)) this.targetId = shown;
+	}
+
+	private endAttackFlight() {
+		this.closeAttackSite();
+		if (this.leg.encounter?.origin !== "attack") return;
+		this.leg.encounter = null;
+		this.leg.encounterView = null;
+		this.leg.raiderFiring = false;
+	}
+
+	private leaveAttack() {
+		if (!this.leg.attackSite) return;
+		const world = this.freighterIncident.leave(this.lossFacts());
+		this.adoptWorld(world);
+		this.endAttackFlight();
+	}
+
+	private endAttack(
+		end: AttackEnd,
+		{
+			encounter,
+			beforeClose,
+		}: { encounter?: Encounter; beforeClose?(): void } = {},
+	) {
+		const facts = this.lossFacts(encounter);
+		const world = this.freighterIncident.endAttack(facts, end);
+		this.adoptWorld(world);
+		beforeClose?.();
+		this.closeAttackSite();
+	}
+
+	private victimLost(site: AttackSite, victim: Engagement) {
+		this.endAttack("lost", {
+			beforeClose: () =>
+				this.detonate({
+					key: site.key,
+					pos: victim.flight.ship.pos,
+					vel: victim.flight.ship.vel,
+					reachKm: HULL_REACH_KM.freighter,
+				}),
+		});
+		const e = this.leg.encounter;
+		if (e && site.provoked) this.leg.encounter = turnOnPilot(e);
+	}
+
+	private victimFreed(encounter: Encounter) {
+		if (encounter.origin !== "attack" || !this.leg.attackSite) return;
+		this.endAttack("freed", { encounter });
+	}
+
+	private victimTaken(key: CarrierKey) {
+		if (this.leg.attackSite?.key !== key) return;
+		this.endAttack("taken");
+	}
+
+	private provokeRaider() {
+		const { attackSite: site, encounter } = this.leg;
+		if (site) this.leg.attackSite = { ...site, provoked: true };
+		else if (encounter?.origin === "attack")
+			this.leg.encounter = turnOnPilot(encounter);
+	}
+
+	private raiderHuntsPilot(): boolean {
+		const e = this.leg.encounter;
+		return e?.origin !== "attack" || this.leg.attackSite?.provoked === true;
 	}
 
 	private berthFacts(): BerthFacts {
@@ -7838,6 +8035,11 @@ class Game {
 	private advanceShipmentClock() {
 		const settled = this.freighterIncident.advance(this.lossFacts());
 		if (settled) this.adoptWorld(settled);
+		if (
+			this.leg.attackSite &&
+			!ownedAttack(this.commerceWorld, this.world.system)
+		)
+			this.endAttackFlight();
 	}
 
 	private stepShipmentClues() {
@@ -8393,15 +8595,17 @@ class Game {
 				this.trafficEngagements.delete(key);
 				continue;
 			}
+			const raider = this.leg.encounter?.raider;
+			const attacked = this.leg.attackSite?.key === key;
 			const fight = this.landCarrierHit(actor, engagement, {
 				by: "gun",
-				pilot,
+				pilot: attacked && raider ? asOpponent(pilot, raider) : pilot,
 				shot,
 				dt,
 			});
 			if (!fight) continue;
 			const rangeKm = length(sub(fight.flight.ship.pos, this.world.ship.pos));
-			if (rangeKm > TRAFFIC_DEMATERIALIZE_KM) {
+			if (rangeKm > TRAFFIC_DEMATERIALIZE_KM && !attacked) {
 				this.trafficEngagements.delete(key);
 				// A survivor the pilot merely outran goes back to the projection it
 				// was struck in, and keeps its contact: the next frame draws it at
@@ -8704,6 +8908,7 @@ class Game {
 		// (sage #368).
 		if (this.targetId === actor.key) this.targetId = null;
 		this.trafficMeshes.get(actor.key)?.removeFromParent();
+		this.victimTaken(actor.key);
 	}
 
 	/**
@@ -13341,6 +13546,7 @@ class Game {
 			// resume on launch with a notice from before the dock.
 			this.cancelJumpCharge("docked");
 			this.missileCombat.reset();
+			this.leaveAttack();
 			// A dock ends any encounter: a station is not a place a raider follows.
 			this.leg.encounter = null;
 			this.leg.encounterView = null;
@@ -13955,7 +14161,7 @@ class Game {
 		const raider = this.duelRaider();
 		return Math.max(
 			0,
-			raider && this.leg.encounter
+			raider && this.leg.encounter && this.raiderHuntsPilot()
 				? fittedDps({
 						hull: RAIDER_HULL_ID,
 						loadout: this.encounterFit(this.leg.encounter),
@@ -14303,6 +14509,7 @@ class Game {
 	}
 
 	resetFlightToStart() {
+		this.leaveAttack();
 		// **Asked before the reset, because afterwards the answer is always yes.**
 		// `resetWorldToStart` is total: from another star it rebuilds the start
 		// system rather than refusing. The renderer's meshes and body maps are
@@ -14816,7 +15023,7 @@ class Game {
 			dt,
 		);
 		const e = this.leg.encounter;
-		if (e?.phase === "duel" && e.raider) {
+		if (e?.phase === "duel" && e.raider && this.raiderHuntsPilot()) {
 			control.launchEnemy(
 				{
 					seed: this.npcFitSeedFor(e.slot.key),
@@ -14908,6 +15115,7 @@ class Game {
 			else {
 				this.leg.encounter = landed.encounter;
 				this.leg.encounterView = landed.contact;
+				this.provokeRaider();
 			}
 			return;
 		}
@@ -14933,29 +15141,57 @@ class Game {
 		this.encounterFit(current);
 		const encounter = current;
 		const { name } = encounter;
+		const inCruise = this.leg.regime === "cruise";
+		if (inCruise && this.leg.attackSite?.provoked)
+			this.leg.attackSite = { ...this.leg.attackSite, provoked: false };
+		const site = this.leg.attackSite;
+		const victim = site && this.trafficEngagements.get(site.key);
+		const paced =
+			site && victim && !site.provoked
+				? paceAttack(site, victim.condition, dt)
+				: null;
+		if (paced) this.leg.attackSite = paced;
+		const pilot: DuelPilot = {
+			ship: this.world.ship,
+			nose: this.nose(),
+			aimOrigin: this.weaponOrigin(),
+			// The gimballed beam, not the boresight (#324).
+			aimNose: this.beamAim(),
+			hull: this.condition.hull,
+			// The raider's assist holds speed in the player's frame (#324) —
+			// the frame the player's own assist holds, relay's included (#515),
+			// and shares its acceleration as the player's does (#529).
+			frame: this.assistFrameMotion(dt),
+			// What it steers clear of (node #665), read with the frame.
+			solids,
+		};
 		const step = stepEncounter(encounter, {
 			gameTime: this.world.gameTime,
 			dt,
-			inCruise: this.leg.regime === "cruise",
-			pilot: {
-				ship: this.world.ship,
-				nose: this.nose(),
-				aimOrigin: this.weaponOrigin(),
-				// The gimballed beam, not the boresight (#324).
-				aimNose: this.beamAim(),
-				hull: this.condition.hull,
-				// The raider's assist holds speed in the player's frame (#324) —
-				// the frame the player's own assist holds, relay's included (#515),
-				// and shares its acceleration as the player's does (#529).
-				frame: this.assistFrameMotion(dt),
-				// What it steers clear of (node #665), read with the frame.
-				solids,
-			},
+			inCruise,
+			pilot: paced && victim ? asOpponent(pilot, victim) : pilot,
 			shot,
+			orders:
+				paced && victim && encounter.raider
+					? attackOrders(paced, victim, encounter.raider)
+					: { leave: !this.raiderHuntsPilot() },
 		});
 		this.leg.encounter = step.encounter;
 		this.leg.encounterView = step.contact;
-		this.leg.raiderFiring = step.raiderHit !== null;
+		if (step.playerHit) this.provokeRaider();
+		this.leg.victimStruck = paced !== null && step.raiderHit !== null;
+		this.leg.raiderFiring = paced === null && step.raiderHit !== null;
+		if (paced && victim && step.raiderHit) {
+			const { amount, side } = step.raiderHit;
+			const struck = {
+				...victim,
+				condition: applyDamage(victim.condition, amount, side),
+			};
+			if (isAlive(struck.condition))
+				this.trafficEngagements.set(paced.key, struck);
+			else this.victimLost(this.leg.attackSite!, victim);
+			return;
+		}
 		if (step.raiderHit) this.leg.struckFor = STRUCK_FLASH_S;
 		if (step.drop) this.dropOut(`interdicted by ${name}`);
 		if (step.raiderHit)
@@ -14983,6 +15219,7 @@ class Game {
 		cause: Provenance | undefined,
 	) {
 		const { name } = encounter;
+		this.victimFreed(encounter);
 		if (ended.end === "destroyed" && wreck) {
 			const record = this.world.system.record;
 			const now = this.world.gameTime;
@@ -15221,12 +15458,13 @@ class Game {
 			}
 	}
 	private buildHull(hull: HullId, damage?: HullDamage): THREE.Group {
-		return damage === "under-way"
+		return damage === "under-way" || damage === "escaped"
 			? buildShipMesh(hull, HULL_SPECS[hull].variant).root
 			: buildDerelictInSlices(hull, damage);
 	}
 	private disposeHull(drawn: { root: THREE.Group; damage?: HullDamage }) {
-		if (drawn.damage === "under-way") drawn.root.removeFromParent();
+		if (drawn.damage === "under-way" || drawn.damage === "escaped")
+			drawn.root.removeFromParent();
 		else disposeDerelict(drawn.root);
 	}
 	private disposeDrawnDerelict(drawn: {
@@ -15904,7 +16142,9 @@ class Game {
 		const station = dock.stationId
 			? stationOf(this.world.system, dock.stationId)
 			: null;
-		const phase = this.leg.encounter?.phase ?? "over";
+		const phase = this.raiderHuntsPilot()
+			? (this.leg.encounter?.phase ?? "over")
+			: "over";
 		let engaged = false;
 		for (const e of this.trafficEngagements.values())
 			if (e.intent === "attacker") engaged = true;
@@ -16381,6 +16621,7 @@ class Game {
 			this.setWitchspace(abortWitchspace(this.witchspace));
 			return;
 		}
+		this.leaveAttack();
 		const departing = this.worldAtClock();
 		const fromSystemIndex = this.world.system.record.index;
 		jumpWorldTo(this.world, to);
@@ -16830,6 +17071,7 @@ class Game {
 		this.stepGunGimbal(dt);
 		// The flown ships' poses before their own steps move them: the start of
 		// each one's motion across this step (`collision.md` §4.1, node #664).
+		this.openAttackSite();
 		this.fleetStarts = this.flownFleetPoses();
 		// The solids every fight steers clear of (node #665), at the same clock.
 		const solids = this.fightSolids();
@@ -17549,6 +17791,8 @@ class Game {
 					// `stepRaider` drew the view before the step moved the raider;
 					// the hull and the scanner show where the step left it.
 					this.leg.encounterView = landed.contact;
+					if (step.impacts.some((i) => i.with === PLAYER_SHIP_ID))
+						this.provokeRaider();
 				}
 				return;
 			}
@@ -22006,6 +22250,7 @@ class Game {
 		const any =
 			this.leg.gunFeedback.tracerLeftS > 0 ||
 			raider ||
+			this.leg.victimStruck ||
 			rig.length > 0 ||
 			!!mining;
 		if (!(this.view === "cockpit" && any && this.flightGlassShown())) {
@@ -22038,6 +22283,13 @@ class Game {
 				this.cockpitRaiderBeam = { from: stroke.from, to: stroke.to };
 			}
 		}
+		const attack = this.victimBeamEnds();
+		if (attack) {
+			const from = this.onFrame(directionTo(camPos, attack.from));
+			const to = this.onFrame(directionTo(camPos, attack.to));
+			if (from && to)
+				strokes.push(raiderBeamStroke(from, this.world.gameTime, to));
+		}
 		for (const stroke of rig) strokes.push(stroke);
 		const canvas = this.renderer.domElement;
 		this.beamLayer.draw(
@@ -22054,6 +22306,14 @@ class Game {
 		if (!dir) return null;
 		const m = this.markerNdc(dir);
 		return m.behind || !m.onScreen ? null : ndcToPx(m, 1, 1);
+	}
+
+	private victimBeamEnds(): { from: Vec3; to: Vec3 } | null {
+		const site = this.leg.attackSite;
+		const victim = site && this.trafficEngagements.get(site.key);
+		return this.leg.victimStruck && victim && this.raiderListed
+			? { from: this.raiderContact.pos, to: victim.flight.ship.pos }
+			: null;
 	}
 
 	private oreLine() {
@@ -22436,6 +22696,15 @@ class Game {
 					to,
 				};
 			}
+		}
+		const attack = this.view === "cockpit" ? null : this.victimBeamEnds();
+		if (attack) {
+			const ends = [attack.from, attack.to].map((pos) => {
+				const dir = directionTo(camPos, pos);
+				return dir && place(dir);
+			});
+			if (ends[0]?.on && ends[1]?.on)
+				drawEnemyBeam(ctx, ends[0], ends[1], this.world.gameTime);
 		}
 		const rim = this.leg.struckFor / STRUCK_FLASH_S;
 		drawStruckRim(ctx, w, h, glassBottom, rim);
