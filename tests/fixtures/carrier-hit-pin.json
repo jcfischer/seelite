@@ -1,0 +1,4465 @@
+{
+	"gun on a Clean freighter": {
+		"no shot engages nobody": {
+			"heard": [],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"a shot that misses engages nobody": {
+			"heard": [],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"the first hit hails": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 135.5,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.834
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0.25,
+				"assaultCharged": false,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"a miss holds the clock": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 135.5,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.5,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568.6,
+					"y": 138482421,
+					"z": 557378.681
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0.25,
+				"assaultCharged": false,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"just under the clock": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 108.5,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597569.7,
+					"y": 138482420,
+					"z": 557371.085
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 4.75,
+				"assaultCharged": false,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"the clock crosses": {
+			"heard": [
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — sustained fire on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 107,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597569.7,
+					"y": 138482420,
+					"z": 557370.629
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 5,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"charged once": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 105.5,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597569.7,
+					"y": 138482420,
+					"z": 557370.174
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 5.25,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"the hull gives way": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40006.25,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40006.25,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 14.9974972,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40006.25,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"exit": "Test freighter disabled — running home, and that is an offence"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 0,
+					"aft": 0,
+					"hull": 127.5,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597569.8,
+					"y": 138482420,
+					"z": 557369.722
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 5.5,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"diverted once": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 0,
+					"aft": 0,
+					"hull": 126,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597569.8,
+					"y": 138482420,
+					"z": 557369.271
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 5.75,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"killed on its way home": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 14.9974972,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "interrupt",
+						"occurredAt": 40006.75,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 14.9974972,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40006.75,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597569.9,
+							"y": 138482420,
+							"z": 557368.821
+						},
+						"vel": {
+							"x": -0.178359337,
+							"y": -0.0992934628,
+							"z": -1.80265916
+						},
+						"reachKm": 0.04
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 39.9946099,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40006.75,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test freighter destroyed — an offence"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40006-0",
+					"commodity": "Furs",
+					"tonnes": 35,
+					"pos": {
+						"x": -56597569.9,
+						"y": 138482420,
+						"z": 557368.821
+					},
+					"vel": {
+						"x": 0.0712814066,
+						"y": -0.0891134097,
+						"z": -0.439682204
+					},
+					"frameBodyId": null,
+					"restsAt": 40016.75,
+					"expiresAt": 40306.75
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40006-1",
+					"commodity": "Radioactives",
+					"tonnes": 9,
+					"pos": {
+						"x": -56597569.9,
+						"y": 138482420,
+						"z": 557368.821
+					},
+					"vel": {
+						"x": -0.142625141,
+						"y": 0.0493960246,
+						"z": -0.28138146
+					},
+					"frameBodyId": null,
+					"restsAt": 40016.75,
+					"expiresAt": 40306.75
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"gun kills outright": {
+		"killed by its first hit": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "destroy",
+						"occurredAt": 40000.25,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.834
+						},
+						"vel": {
+							"x": -0.0216649756,
+							"y": 0.0233100427,
+							"z": -0.333225231
+						},
+						"reachKm": 0.04
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 40,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "destroy",
+						"occurredAt": 40000.25,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test freighter destroyed — an offence"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 35,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.834
+					},
+					"vel": {
+						"x": 0.00279481067,
+						"y": 0.0392349323,
+						"z": 0.0791421526
+					},
+					"frameBodyId": null,
+					"restsAt": 40010.25,
+					"expiresAt": 40300.25
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 9,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.834
+					},
+					"vel": {
+						"x": -0.0114608009,
+						"y": -0.0299109152,
+						"z": -0.212432245
+					},
+					"frameBodyId": null,
+					"restsAt": 40010.25,
+					"expiresAt": 40300.25
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"gun crosses the clock and kills in one frame": {
+		"both": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — sustained fire on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "destroy",
+						"occurredAt": 40005,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597573.5,
+							"y": 138482426,
+							"z": 557384.16
+						},
+						"vel": {
+							"x": -0.995982151,
+							"y": 1.07160917,
+							"z": 1.0486599
+						},
+						"reachKm": 0.04
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 40,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "destroy",
+						"occurredAt": 40005,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test freighter destroyed — an offence"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40005-0",
+					"commodity": "Furs",
+					"tonnes": 35,
+					"pos": {
+						"x": -56597573.5,
+						"y": 138482426,
+						"z": 557384.16
+					},
+					"vel": {
+						"x": -0.273483647,
+						"y": 0.186975642,
+						"z": 0.0823208539
+					},
+					"frameBodyId": null,
+					"restsAt": 40015,
+					"expiresAt": 40305
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40005-1",
+					"commodity": "Radioactives",
+					"tonnes": 9,
+					"pos": {
+						"x": -56597573.5,
+						"y": 138482426,
+						"z": 557384.16
+					},
+					"vel": {
+						"x": -0.124909214,
+						"y": 0.241668025,
+						"z": 0.337143108
+					},
+					"frameBodyId": null,
+					"restsAt": 40015,
+					"expiresAt": 40305
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"gun on a Wanted freighter": {
+		"five seconds are free": {
+			"heard": [
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "AENZA — sustained fire"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 107,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568,
+					"y": 138482419,
+					"z": 557371.136
+				},
+				"seed": 713882345,
+				"voyageOrdinal": 7,
+				"landedFireS": 5,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-27",
+			"combatPay": 0
+		},
+		"diverted for nothing": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-27",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40005.25,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-27",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40005.25,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-27#1:repair"
+					}
+				},
+				{
+					"adopt": "world",
+					"wrote": false,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-27",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40005.25,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-27#1:repair"
+					}
+				},
+				{
+					"exit": "Test freighter disabled — running home"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 0,
+					"aft": 0,
+					"hull": 127.5,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568,
+					"y": 138482419,
+					"z": 557370.688
+				},
+				"seed": 713882345,
+				"voyageOrdinal": 7,
+				"landedFireS": 5.25,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-27",
+			"combatPay": 0
+		},
+		"killed for nothing": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-27",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "interrupt",
+						"occurredAt": 40005.5,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						},
+						"processId": "210:station-trade/tr-27#1:repair"
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-27",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40005.5,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-27",
+						"pos": {
+							"x": -56597567.9,
+							"y": 138482419,
+							"z": 557370.24
+						},
+						"vel": {
+							"x": 0.173795753,
+							"y": -0.228983621,
+							"z": -1.78999359
+						},
+						"reachKm": 0.04
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-27"
+				},
+				{
+					"adopt": "world",
+					"wrote": false,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-27",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40005.5,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test freighter destroyed"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-27#canister-40005-0",
+					"commodity": "Luxuries",
+					"tonnes": 13,
+					"pos": {
+						"x": -56597567.9,
+						"y": 138482419,
+						"z": 557370.24
+					},
+					"vel": {
+						"x": 0.125243306,
+						"y": -0.161641441,
+						"z": -0.387875451
+					},
+					"frameBodyId": null,
+					"restsAt": 40015.5,
+					"expiresAt": 40305.5
+				},
+				{
+					"id": "210:station-trade/tr-27#canister-40005-1",
+					"commodity": "Machinery",
+					"tonnes": 8,
+					"pos": {
+						"x": -56597567.9,
+						"y": 138482419,
+						"z": 557370.24
+					},
+					"vel": {
+						"x": 0.0774585734,
+						"y": -0.0495175663,
+						"z": -0.21425271
+					},
+					"frameBodyId": null,
+					"restsAt": 40015.5,
+					"expiresAt": 40305.5
+				},
+				{
+					"id": "210:station-trade/tr-27#canister-40005-2",
+					"commodity": "Textiles",
+					"tonnes": 3,
+					"pos": {
+						"x": -56597567.9,
+						"y": 138482419,
+						"z": 557370.24
+					},
+					"vel": {
+						"x": -0.0557250052,
+						"y": 0.0700479924,
+						"z": -0.328121984
+					},
+					"frameBodyId": null,
+					"restsAt": 40015.5,
+					"expiresAt": 40305.5
+				},
+				{
+					"id": "210:station-trade/tr-27#canister-40005-3",
+					"commodity": "Alloys",
+					"tonnes": 14,
+					"pos": {
+						"x": -56597567.9,
+						"y": 138482419,
+						"z": 557370.24
+					},
+					"vel": {
+						"x": -0.00794027228,
+						"y": -0.0420758821,
+						"z": -0.501744725
+					},
+					"frameBodyId": null,
+					"restsAt": 40015.5,
+					"expiresAt": 40305.5
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"gun on a Clean patrol": {
+		"it fires back": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				},
+				{
+					"takeDamage": [
+						6.75,
+						"fore",
+						"fired on by Test patrol",
+						{
+							"kind": "gunfire",
+							"name": "Test patrol"
+						}
+					]
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 150.5,
+					"aft": 150.5,
+					"hull": 152.5,
+					"hullMax": 152.5,
+					"shieldMax": 150.5,
+					"energy": 62.4375,
+					"energyMax": 120,
+					"energyRegenPerS": 9.6,
+					"boosterDrawPerS": 3,
+					"heat": 96,
+					"heatLocked": true,
+					"sinceStruckS": 20,
+					"hullTemp": 0
+				},
+				"intent": "attacker",
+				"phase": "extend",
+				"pos": {
+					"x": -56597573.3,
+					"y": 138482422,
+					"z": 557372.538
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0.25,
+				"assaultCharged": false,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	},
+	"gun, then out of range": {
+		"an operational one keeps its contact": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"a diverted one loses it": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40000.75,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000.75,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 15,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000.75,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"exit": "Test freighter disabled — running home, and that is an offence"
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": false,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	},
+	"gun, then the carrier leaves the roster": {
+		"the fight ends": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	},
+	"missiles on a clean freighter": {
+		"missile 1": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — missile hit on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 15,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"exit": "Test freighter disabled — running home, and that is an offence"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 0,
+					"hull": 26,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"missile 2": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 15,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "interrupt",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 15,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.917
+						},
+						"vel": {
+							"x": 0,
+							"y": 0,
+							"z": -0.05
+						},
+						"reachKm": 0.04
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 40,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test freighter destroyed — an offence"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 35,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0071278058,
+						"y": 0.0345729238,
+						"z": 0.135787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 9,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0071278058,
+						"y": -0.0345729238,
+						"z": -0.155787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"missiles on a clean carrier": {
+		"missile 1": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — missile hit on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2553,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"missile 2": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2313,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"missile 3": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2073,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"missile 4": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 1833,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	},
+	"missiles on a clean courier": {
+		"missile 1": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — missile hit on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.917
+						},
+						"vel": {
+							"x": 0,
+							"y": 0,
+							"z": -0.05
+						},
+						"reachKm": 0.022
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 40,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test courier destroyed — an offence"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 12,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0071278058,
+						"y": 0.0345729238,
+						"z": 0.135787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 3,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0071278058,
+						"y": -0.0345729238,
+						"z": -0.155787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"missiles on a clean patrol": {
+		"missile 1": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — missile hit on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 15,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"exit": "Test patrol disabled — running home, and that is an offence"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 150.5,
+					"aft": 0,
+					"hull": 63,
+					"hullMax": 152.5,
+					"shieldMax": 150.5,
+					"energy": 120,
+					"energyMax": 120,
+					"energyRegenPerS": 9.6,
+					"boosterDrawPerS": 3,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "attacker",
+				"phase": "acquire",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"missile 2": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 15,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "interrupt",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 15,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.917
+						},
+						"vel": {
+							"x": 0,
+							"y": 0,
+							"z": -0.05
+						},
+						"reachKm": 0.0327
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 40,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test patrol destroyed — an offence"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 3,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0071278058,
+						"y": 0.0345729238,
+						"z": 0.135787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 1,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0071278058,
+						"y": -0.0345729238,
+						"z": -0.155787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#fitting-40000",
+					"commodity": "power plant",
+					"tonnes": 1,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0071278058,
+						"y": 0.0345729238,
+						"z": 0.135787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300,
+					"fitting": {
+						"module": "power-plant",
+						"size": 1,
+						"grade": "D",
+						"purchaseCostCr": 0
+					}
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 1.73749602
+		}
+	},
+	"missiles on a wanted carrier": {
+		"missile 1": {
+			"heard": [
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "AENZA — missile hit"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2553,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 713882345,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-27",
+			"combatPay": 0
+		},
+		"missile 2": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2313,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 713882345,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-27",
+			"combatPay": 0
+		},
+		"missile 3": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2073,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 713882345,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-27",
+			"combatPay": 0
+		},
+		"missile 4": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 1833,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 713882345,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-27",
+			"combatPay": 0
+		}
+	},
+	"missiles on a fugitive freighter": {
+		"missile 1": {
+			"heard": [
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "ORAN — missile hit"
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-50",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-50",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-50#1:repair"
+					}
+				},
+				{
+					"adopt": "world",
+					"wrote": false,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-50",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-50#1:repair"
+					}
+				},
+				{
+					"exit": "Test freighter disabled — running home"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 0,
+					"hull": 26,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 4248109590,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-50",
+			"combatPay": 0
+		},
+		"missile 2": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-50",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "interrupt",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						},
+						"processId": "210:station-trade/tr-50#1:repair"
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-50",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-50",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.917
+						},
+						"vel": {
+							"x": 0,
+							"y": 0,
+							"z": -0.05
+						},
+						"reachKm": 0.04
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-50"
+				},
+				{
+					"adopt": "world",
+					"wrote": false,
+					"law": {
+						"heat": 0,
+						"witnesses": ["210:station-trade"],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-50",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "player-weapons",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"exit": "Test freighter destroyed"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-50#canister-40000-0",
+					"commodity": "Machinery",
+					"tonnes": 18,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0967283648,
+						"y": 0.10317555,
+						"z": 0.0399842918
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-50#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 16,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0967283648,
+						"y": -0.10317555,
+						"z": -0.0599842918
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"missile after sustained fire": {
+		"charged by the gun": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — sustained fire on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2763,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568.6,
+					"y": 138482421,
+					"z": 557372.256
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 5,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"missile": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2523,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568.6,
+					"y": 138482421,
+					"z": 557372.256
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 5,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — sustained fire, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  SUSTAINED FIRE ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	},
+	"missile, then sustained fire": {
+		"missile": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				},
+				{
+					"adopt": "world",
+					"wrote": true,
+					"law": {
+						"heat": 13,
+						"witnesses": ["210:station-trade"],
+						"assaulted": ["210:station-trade/tr-0"]
+					},
+					"condition": "operational",
+					"completesAt": null,
+					"latest": null
+				},
+				{
+					"exit": "XELALE — missile hit on a citizen, and that is an offence"
+				},
+				{
+					"notify": ["bad"]
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2553,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"five seconds of gun": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 2793,
+					"aft": 2523,
+					"hull": 2635,
+					"hullMax": 2635,
+					"shieldMax": 2793,
+					"energy": 225,
+					"energyMax": 225,
+					"energyRegenPerS": 27,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568.6,
+					"y": 138482421,
+					"z": 557372.256
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 5,
+				"assaultCharged": true,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": ["XELALE — missile hit, charged as an offence"],
+			"glass": {
+				"text": "CHARGED  MISSILE HIT ON XELALE",
+				"left": 3.6
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	},
+	"missile at nobody Traffic knows": {
+		"nothing": {
+			"heard": [],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	},
+	"impacts on a projected freighter": {
+		"no meeting engages nobody": {
+			"heard": [],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"shields only": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 117,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": false,
+				"struckOnce": false
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"diverted by the player": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "collision",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"exit": "Test freighter disabled in a collision — running home"
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 0,
+					"aft": 0,
+					"hull": 109,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": false,
+				"struckOnce": false
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"diverted once": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 0,
+					"aft": 0,
+					"hull": 89,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": false,
+				"struckOnce": false
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"killed on its way home, named for the worse meeting": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "interrupt",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "collision",
+							"actorId": "station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "collision",
+							"actorId": "station-trade",
+							"playerRole": "none"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.917
+						},
+						"vel": {
+							"x": 0.02,
+							"y": 0,
+							"z": 0
+						},
+						"reachKm": 0.04
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"exit": "Test freighter destroyed in a collision"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 35,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0111278058,
+						"y": 0.0345729238,
+						"z": 0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 9,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0031278058,
+						"y": -0.0345729238,
+						"z": -0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"an impact with a station": {
+		"runs from nobody": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 150.5,
+					"aft": 120.5,
+					"hull": 152.5,
+					"hullMax": 152.5,
+					"shieldMax": 150.5,
+					"energy": 120,
+					"energyMax": 120,
+					"energyRegenPerS": 9.6,
+					"boosterDrawPerS": 3,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": false,
+				"struckOnce": false
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"moves with no meeting": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 150.5,
+					"aft": 120.5,
+					"hull": 152.5,
+					"hullMax": 152.5,
+					"shieldMax": 150.5,
+					"energy": 120,
+					"energyMax": 120,
+					"energyRegenPerS": 9.6,
+					"boosterDrawPerS": 3,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "flee",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": false,
+				"struckOnce": false
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"the player's ram gives cause": {
+			"heard": [],
+			"fight": {
+				"condition": {
+					"fore": 150.5,
+					"aft": 100.5,
+					"hull": 152.5,
+					"hullMax": 152.5,
+					"shieldMax": 150.5,
+					"energy": 120,
+					"energyMax": 120,
+					"energyRegenPerS": 9.6,
+					"boosterDrawPerS": 3,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "attacker",
+				"phase": "acquire",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": false,
+				"struckOnce": false
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"a dead pilot hears no divert": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "disable",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "collision",
+							"actorId": "station-trade",
+							"playerRole": "none"
+						}
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "repairing",
+					"completesAt": 43300,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "repair-start",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "traffic-repair",
+							"actorId": "210:station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 0,
+					"aft": 0,
+					"hull": 122.5,
+					"hullMax": 152.5,
+					"shieldMax": 150.5,
+					"energy": 120,
+					"energyMax": 120,
+					"energyRegenPerS": 9.6,
+					"boosterDrawPerS": 3,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0,
+					"hullTemp": 0
+				},
+				"intent": "attacker",
+				"phase": "acquire",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.917
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0,
+				"assaultCharged": false,
+				"struckOnce": false
+			},
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		},
+		"killed by the station": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "disabled",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "interrupt",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "collision",
+							"actorId": "station-trade",
+							"playerRole": "none"
+						},
+						"processId": "210:station-trade/tr-0#1:repair"
+					}
+				},
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 2,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "collision",
+							"actorId": "station-trade",
+							"playerRole": "none"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.917
+						},
+						"vel": {
+							"x": 0.02,
+							"y": 0,
+							"z": 0
+						},
+						"reachKm": 0.0327
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"exit": "Test patrol destroyed in a collision"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 3,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0111278058,
+						"y": 0.0345729238,
+						"z": 0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 1,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0031278058,
+						"y": -0.0345729238,
+						"z": -0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#fitting-40000",
+					"commodity": "power plant",
+					"tonnes": 1,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0111278058,
+						"y": 0.0345729238,
+						"z": 0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300,
+					"fitting": {
+						"module": "power-plant",
+						"size": 1,
+						"grade": "D",
+						"purchaseCostCr": 0
+					}
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"an impact kills outright": {
+		"killed": {
+			"heard": [
+				{
+					"adopt": "carrier",
+					"wrote": true,
+					"law": {
+						"heat": 0,
+						"witnesses": [],
+						"assaulted": []
+					},
+					"condition": "destroyed",
+					"completesAt": null,
+					"latest": {
+						"key": "210:station-trade/tr-0",
+						"instanceOrdinal": 0,
+						"episodeOrdinal": 1,
+						"kind": "destroy",
+						"occurredAt": 40000,
+						"cause": {
+							"causeKind": "collision",
+							"actorId": "player",
+							"playerRole": "direct"
+						}
+					}
+				},
+				{
+					"detonate": {
+						"key": "210:station-trade/tr-0",
+						"pos": {
+							"x": -56597568.5,
+							"y": 138482421,
+							"z": 557378.917
+						},
+						"vel": {
+							"x": 0.02,
+							"y": 0,
+							"z": 0
+						},
+						"reachKm": 0.022
+					}
+				},
+				{
+					"unregistered": "210:station-trade/tr-0"
+				},
+				{
+					"exit": "Test courier destroyed in a collision"
+				}
+			],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 12,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0111278058,
+						"y": 0.0345729238,
+						"z": 0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 3,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0031278058,
+						"y": -0.0345729238,
+						"z": -0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		},
+		"a wreck is not engaged": {
+			"heard": [],
+			"fight": null,
+			"rail": "NONE",
+			"hails": [],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [
+				{
+					"id": "210:station-trade/tr-0#canister-40000-0",
+					"commodity": "Furs",
+					"tonnes": 12,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": 0.0111278058,
+						"y": 0.0345729238,
+						"z": 0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				},
+				{
+					"id": "210:station-trade/tr-0#canister-40000-1",
+					"commodity": "Radioactives",
+					"tonnes": 3,
+					"pos": {
+						"x": -56597568.5,
+						"y": 138482421,
+						"z": 557378.917
+					},
+					"vel": {
+						"x": -0.0031278058,
+						"y": -0.0345729238,
+						"z": -0.145787199
+					},
+					"frameBodyId": null,
+					"restsAt": 40010,
+					"expiresAt": 40300
+				}
+			],
+			"contact": false,
+			"drawn": false,
+			"target": null,
+			"combatPay": 0
+		}
+	},
+	"an impact, then the gun": {
+		"the first hit still hails": {
+			"heard": [
+				{
+					"notify": ["message", "hail"]
+				},
+				{
+					"voice": ["ceaseFire", "210:station-trade/tr-0"]
+				}
+			],
+			"fight": {
+				"condition": {
+					"fore": 137,
+					"aft": 105.5,
+					"hull": 129,
+					"hullMax": 129,
+					"shieldMax": 137,
+					"energy": 150,
+					"energyMax": 150,
+					"energyRegenPerS": 18,
+					"boosterDrawPerS": 0,
+					"heat": 0,
+					"heatLocked": false,
+					"sinceStruckS": 0.25,
+					"hullTemp": 0
+				},
+				"intent": "civilian",
+				"phase": "evade",
+				"pos": {
+					"x": -56597568.5,
+					"y": 138482421,
+					"z": 557378.846
+				},
+				"seed": 3384797260,
+				"voyageOrdinal": 7,
+				"landedFireS": 0.25,
+				"assaultCharged": false,
+				"struckOnce": true
+			},
+			"rail": "XELALE",
+			"hails": ["XELALE to you: cease fire!"],
+			"charges": [],
+			"glass": {
+				"text": "",
+				"left": 0
+			},
+			"canisters": [],
+			"contact": true,
+			"drawn": true,
+			"target": "210:station-trade/tr-0",
+			"combatPay": 0
+		}
+	}
+}

@@ -10,6 +10,7 @@ import {
 import { gameUrl } from "./lib/game-url.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { placeDerelict } from "./lib/derelict-state.mjs";
+import { marketInService } from "./lib/market-in-service.mjs";
 // Controlled range placements exercise the live step; they do not fly an approach.
 async function placeNear(
 	page,
@@ -194,8 +195,220 @@ async function lostFreighter() {
 	await context.close();
 }
 
+async function recoverClaimedTonne(page, late) {
+	return page.evaluate(async (late) => {
+		const g = window.__seelite;
+		const { advanceTo, identifyMissingShipment } = await import(
+			"/src/world-state.ts"
+		);
+		const { memoryIncidentId } = await import("/src/missing-shipment-rows.ts");
+		const { claimExpiresAtS } = await import("/src/shipment-claim.ts");
+		const { advanceSystem } = await import("/src/sim.ts");
+		const { tetherPose } = await import("/src/derelict.ts");
+		const { newCommander } = await import("/src/station-commerce.ts");
+		g.clockHeld = true;
+		g.assist = false;
+		g.throttle = 0;
+		const index = g.world.galaxy.index;
+		const rowOf = (world) => world.galaxies[index].missingShipments[0];
+		for (let i = 0; i < 10; i++) g.step(1 / 60);
+		let world = g.commerceWorld;
+		if (!rowOf(world)) throw Error("no shipment reserved");
+		const row = rowOf(world);
+		const at = late ? claimExpiresAtS(row) + 1 : row.binding.lossAtS + 60;
+		world = advanceTo(world, at);
+		world = identifyMissingShipment(
+			world,
+			index,
+			memoryIncidentId(rowOf(world)),
+			at,
+			"visual identification",
+		);
+		g.world.gameTime = at;
+		advanceSystem(g.world.system, at);
+		g.adoptWorld(world);
+		g.commander = newCommander("courier");
+		const start = g.lostWreck().pose;
+		g.world.ship.pos = { ...start.pos, x: start.pos.x + 1 };
+		g.world.ship.vel = { ...start.vel };
+		const seen = g.wreckReadings().find((w) => w.key === g.lostWreck().key);
+		for (const i of [0, 1]) {
+			const c = tetherPose(g.lostWreck().pose, i);
+			const gear = g.flownCapacity();
+			g.world.ship.pos = { ...c.pos, x: c.pos.x + gear.scoopRadiusKm * 1.2 };
+			g.world.ship.vel = { ...c.vel, x: c.vel.x - gear.scoopSpeedKms / 2 };
+			for (let n = 0; n < 180; n++) g.step(1 / 60);
+		}
+		const { to, good } = row.binding;
+		return {
+			inspected: seen.observed ?? [],
+			good,
+			to,
+			elsewhere: g.world.system.contents.stations.find(
+				(s) => s.type === "trade" && s.id !== to,
+			).id,
+			cargo: rowOf(g.commerceWorld).items.cargo,
+		};
+	}, late);
+}
+
+async function claimedTonne(late) {
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	const page = await context.newPage();
+	watch(page);
+	await installViewPlacement(page);
+	await installViewFraming(page);
+	await page.goto(gameUrl(origin, { seed: 2 }));
+	await bootedGame(page);
+	await page.waitForFunction(() => !window.__seelite.shipmentSelection);
+	await marketInService(page);
+	const taken = await recoverClaimedTonne(page, late);
+	const tonne = () =>
+		page.evaluate(() => {
+			const g = window.__seelite;
+			const env = g.commerceWorld.galaxies[g.world.galaxy.index];
+			return {
+				cargo: env.missingShipments[0].items.cargo,
+				own: g.commander.cargo,
+				credits: g.commander.credits,
+			};
+		});
+	const settle = async () => {
+		await page.evaluate(async () => {
+			const g = window.__seelite;
+			g.step(g.units.MAX_DT);
+			await g.saveStore.settled();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			g.step(g.units.MAX_DT);
+			g.updateCockpit();
+		});
+		await page.waitForFunction(
+			() => !window.__seelite.freighterIncident.saving,
+		);
+	};
+	const look = (where) =>
+		page.evaluate((w) => {
+			window.__seelite.setHeadLook(w);
+			window.__seelite.updateCockpit();
+		}, where);
+	const dockAt = async (id) => {
+		await marketInService(page, id);
+		await page.evaluate(async (id) => {
+			const g = window.__seelite;
+			cancelAnimationFrame(g.animationFrame);
+			g.clockHeld = false;
+			g.assist = true;
+			await window.__parkInBerth(id, g.berthIdsOfStation(id)[0]);
+		}, id);
+		await look("forward");
+		await settle();
+	};
+	const left = '[data-live-panel="left"]';
+	const journal = async () => {
+		await look("left");
+		await page.locator('[data-live-left-tab="Journal"]').click();
+		const actions = await page
+			.locator(`${left} [data-live-request-action^="handoff-"]`)
+			.evaluateAll((all) =>
+				all.map((b) => b.dataset.liveRequestAction.slice("handoff-".length)),
+			);
+		const lines = await page
+			.locator(`${left} [data-live-shipment-outcome]`)
+			.allInnerTexts();
+		return { actions, lines: lines.join("\n") };
+	};
+	const press = async (step) => {
+		await page
+			.locator(`${left} [data-live-request-action="handoff-${step}"]`)
+			.click();
+		await settle();
+	};
+	const sell = async () => {
+		await look("forward");
+		await page.locator('[data-live-station-tab="Market"]').click();
+		const button = page.locator(
+			`[data-live-market-row="${taken.good}"] [data-live-station-action="sell-commodity"]`,
+		);
+		const offered = (await button.count()) > 0 && (await button.isEnabled());
+		if (offered) await button.click();
+		await settle();
+		return { ...(await tonne()), offered };
+	};
+	return { context, taken, tonne, dockAt, journal, press, sell };
+}
+
+async function claimLifetime() {
+	const live = await claimedTonne(false);
+	check(
+		"inspection during the claim names the surviving captain and the claimant",
+		live.taken.inspected.some((l) => l.includes("surviving captain")) &&
+			live.taken.inspected.some((l) => l.includes("claimant")) &&
+			live.taken.cargo.state === "held" &&
+			!live.taken.cargo.title,
+		JSON.stringify(live.taken),
+	);
+	await live.dockAt(live.taken.elsewhere);
+	const before = await live.tonne();
+	const rejected = await live.sell();
+	check(
+		"a lawful market sale of the claimed tonne is rejected",
+		rejected.credits === before.credits && rejected.cargo.state === "held",
+		JSON.stringify({ before, rejected }),
+	);
+	const rescued = await live.journal();
+	await live.press("cargo-release");
+	const released = await live.tonne();
+	const sold = await live.sell();
+	const after = await live.journal();
+	check(
+		"the rescued captain's explicit release makes the same tonne sellable once",
+		rescued.actions.includes("cargo-release") &&
+			released.cargo.title === "released" &&
+			released.own[live.taken.good] === 1 &&
+			released.credits === before.credits &&
+			sold.credits > released.credits &&
+			!sold.own[live.taken.good] &&
+			!after.actions.some((a) => a.startsWith("cargo")),
+		JSON.stringify({ rescued, released, sold, after }),
+	);
+	await live.context.close();
+
+	const expired = await claimedTonne(true);
+	check(
+		"after expiry the same tonne is held for the captain, not the claimant",
+		expired.taken.good === live.taken.good &&
+			expired.taken.cargo.title === "lapsed" &&
+			expired.taken.inspected.some((l) => l.includes("until safe transfer")),
+		JSON.stringify(expired.taken),
+	);
+	await expired.dockAt(expired.taken.to);
+	const held = await expired.tonne();
+	const refused = await expired.sell();
+	const abandoned = await expired.journal();
+	check(
+		"the lapsed claim refuses the return and the market sale",
+		refused.credits === held.credits &&
+			refused.cargo.state === "held" &&
+			!abandoned.actions.includes("cargo") &&
+			abandoned.actions.includes("cargo-salvage") &&
+			abandoned.lines.includes("has expired"),
+		JSON.stringify({ held, refused, abandoned }),
+	);
+	await expired.press("cargo-salvage");
+	const kept = await expired.tonne();
+	check(
+		"keeping the abandoned tonne makes it the pilot's cargo",
+		kept.cargo.title === "salvage" && kept.own[expired.taken.good] === 1,
+		JSON.stringify(kept),
+	);
+	await expired.context.close();
+}
+
 try {
 	await lostFreighter();
+	await claimLifetime();
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 	});

@@ -213,7 +213,7 @@ still gets exactly one, this one.
 | --- | --- |
 | Destroyed | 40 |
 | Struck (the H3d hit) | 15 |
-| Sustained fire (`ASSAULT_FIRE_S` of landed fire) | 13 |
+| Assault: sustained fire (`ASSAULT_FIRE_S` of landed fire) or one missile hit | 13 |
 
 **The third rung is #396's, and its figure has somewhere it may not go.** The
 charge's whole legal life is the open interval between `WANTED_HEAT` and the
@@ -226,7 +226,19 @@ assault then reports as costing nothing, having forgotten which of the two it is
 looking at. `tests/legal.test.ts` holds the interval, so a retune that leaves it
 is a red run rather than a quiet change in what the law is.
 
-**Why five seconds.** `ASSAULT_FIRE_S` is 28% of the **17.7 s of landed fire** an
+**A missile hit is assault at once** (principal, 2026-12-25, built by #1681). One
+hit by the pilot's missile on a Clean carrier charges this rung on the frame it
+lands, also when the shields absorb it. A missile does not wait for
+`ASSAULT_FIRE_S`: the five seconds separate a stray shot from a deliberate one,
+and a missile leaves the rack only on a held lock. Before this, a hull whose
+shields could take the hit (the carrier, the dreadnought and the voyager on their
+default fits) hailed and nothing was charged. Everything else is the rung's own:
+its 13, the latch per carrier it shares with the gun, H9's pair rule, H5's
+hearers, and F7's judgement, so a hit on a Wanted or Fugitive carrier is free. A
+missile somebody else fired is not the pilot's act on any rung, whether it
+strikes the hull or kills, and a collision charges nothing (`collision.md` §10).
+
+**Why five seconds, for the gun.** `ASSAULT_FIRE_S` is 28% of the **17.7 s of landed fire** an
 unbroken beam takes to open one facing of a freighter — a figure with an
 instrument behind it rather than a remembered one. `probe-witnesses.mjs` holds
 exactly that beam and carries both durations in its strike row, both read off
@@ -329,7 +341,7 @@ interface LegalStatus {
   heat: number;
   updatedAt: number;
   witnesses: CarrierKey[];   // stations that heard an offence
-  assaulted: CarrierKey[];   // carriers already charged with sustained fire
+  assaulted: CarrierKey[];   // carriers already charged with assault
 }
 ```
 
@@ -418,7 +430,9 @@ stopped, and it does not get to report a crime the pilot is entitled to commit.
 And it says `cease fire` and nothing about a charge, because the hail is on the
 frame the first hit lands and the sustained-fire clock is still running: a victim
 that announces a charge which has not been made tells the pilot the wrong thing
-on the one surface that is honest about the moment.
+on the one surface that is honest about the moment. A missile's charge lands on
+the hail's own frame (#1681). The hail comes first and keeps its words, because
+the charge is the law's to say.
 
 **The charge for sustained fire is said out loud at the frame its clock
 crosses**
@@ -431,7 +445,8 @@ hostile berth, so a charge drawn red would be the same word for the act and for
 its consequence. The same charge goes on the Communications log, which is read
 by turning away from the glass and is therefore the record and never the voice.
 It earns no second `audio.alert()`: the incident spends its one utterance on the
-hail.
+hail. A missile's charge is said the same way and names its own act: `MISSILE HIT`
+where the gun's says `SUSTAINED FIRE` (#1681).
 
 **Only a charge that cost heat is said.** The target's own standing can make
 five seconds of fire lawful (F7), and a lawful act is not a thing the pilot was
@@ -727,6 +742,7 @@ Each is amended in the change that builds it, not ahead of it.
 | The sustained-fire rung is legally alive | Headless: its heat sits inside the 10 … 15 interval, crosses Wanted and stays there for the interval decay gives it | 4 |
 | The ladder cannot tie | Headless: every ordered pair of the three rungs, in both orders, costs the larger rung and no more | 4 |
 | The clock charges at the seconds it declares | Headless: to the frame and not a frame early; holds across the gaps between hits; a stray hit under the threshold charges nothing and files nobody | 4 |
+| A missile hit is assault at once | Headless: one hit on a Clean carrier whose shields absorb it charges 13 and is said on the glass; a second missile, sustained fire after it and a resumed fight add nothing; a strike or a kill in the same hit costs the larger rung; a lawful target, another shooter's missile and a collision charge nothing | #1681 |
 | One charge per carrier per incident | Headless: latched once however long the fight runs; a fight resumed after a reload starts latched and never re-crosses; the mark clears with the heat | 4 |
 | Earshot is the victim's | Headless: a berth past `NEAR_FAR_KM` but inside `DISTRESS_RANGE_KM` is filed; every station in earshot is filed and not the nearest; `[]` is a computed answer | 4 |
 | Both lists survive the save boundary | Headless: `assaulted` round-trips in canonical order, is omitted when empty, and a save predating either list parses to two empty ones | 4 |

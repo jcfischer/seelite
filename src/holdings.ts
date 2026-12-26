@@ -21,6 +21,7 @@ import {
 	withoutModule,
 } from "./loadout";
 import {
+	fencePriceCr,
 	type ShipmentTransfer,
 	shipmentHandedOver,
 	shipmentTransferRefusal,
@@ -619,11 +620,31 @@ function handOver(
 		message,
 		readied: true,
 	};
-	if (transfer.item !== "cargo") return { holdings, world: moved, signals };
-	const { rewardCr } = findShipment(
-		world.galaxies[transfer.galaxy],
-		transfer.incidentId,
-	)!.claim!;
+	const unmoved = { holdings, world: moved, signals };
+	const row = () =>
+		findShipment(world.galaxies[transfer.galaxy], transfer.incidentId)!;
+	let rewardCr: number;
+	switch (transfer.item) {
+		case "cargo":
+			rewardCr = row().claim!.rewardCr;
+			break;
+		case "cargo-fence":
+			rewardCr = fencePriceCr(world, transfer, at, hold.capacityT);
+			unmoved.signals.message = `Sold to the fence as stolen goods for ${rewardCr.toFixed(2)} Cr.`;
+			break;
+		case "cargo-release":
+		case "cargo-salvage": {
+			const took = takeAsOwn(holdings, moved, row().binding.good, 1);
+			return took
+				? { ...unmoved, holdings: took }
+				: unchanged(holdings, world, {
+						...QUIET,
+						message: "Hold full: nothing changed.",
+					});
+		}
+		default:
+			return unmoved;
+	}
 	const commander = changeCash(holdings.commander, rewardCr, rewardCr);
 	const ladders = withCapstone(
 		commander.accounting && holdings.commander.accounting
@@ -701,30 +722,32 @@ function scoop(
 			signals: QUIET,
 		};
 	}
+	const took = takeAsOwn(holdings, world, event.commodity, event.tonnes);
+	return took
+		? { holdings: took, world, signals: QUIET }
+		: unchanged(holdings, world);
+}
+
+function takeAsOwn(
+	holdings: Holdings,
+	world: WorldState,
+	good: string,
+	tonnes: number,
+): Holdings | null {
 	const took = scoopCargo(
 		holdings.commander,
-		event.commodity,
-		event.tonnes,
+		good,
+		tonnes,
 		custodyTonnesAboard(holdings.requests, world),
 	);
-	if (!took.accepted) return unchanged(holdings, world);
+	if (!took.accepted) return null;
 	return {
-		holdings: {
-			...holdings,
-			commander: took.commander,
-			// Scooped goods cost nothing, so their sale is all margin (the
-			// principal's ruling on #564).
-			ladders: {
-				...holdings.ladders,
-				basis: basisAfterScoop(
-					holdings.ladders.basis,
-					event.commodity,
-					took.tonnes,
-				),
-			},
+		...holdings,
+		commander: took.commander,
+		ladders: {
+			...holdings.ladders,
+			basis: basisAfterScoop(holdings.ladders.basis, good, took.tonnes),
 		},
-		world,
-		signals: QUIET,
 	};
 }
 

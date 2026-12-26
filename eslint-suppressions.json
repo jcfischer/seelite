@@ -2241,7 +2241,7 @@
       "count": 1
     },
     "seelite/no-comments": {
-      "count": 45
+      "count": 43
     }
   },
   "src/home-shipyard.ts": {
@@ -2448,13 +2448,13 @@
   },
   "src/main.ts": {
     "no-nested-ternary": {
-      "count": 18
+      "count": 17
     },
     "seelite/imports-first": {
       "count": 41
     },
     "seelite/no-comments": {
-      "count": 3730
+      "count": 3695
     },
     "seelite/no-stacked-docs": {
       "count": 17
@@ -5883,7 +5883,7 @@
   },
   "tests/world-state-wiring.test.ts": {
     "seelite/no-comments": {
-      "count": 209
+      "count": 203
     }
   },
   "tests/world-state.test.ts": {

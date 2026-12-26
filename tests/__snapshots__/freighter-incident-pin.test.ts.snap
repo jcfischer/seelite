@@ -1804,6 +1804,12 @@ exports[`the freighter incident as Game runs it (node #1623) a visit to the refi
         {
           "galaxy": 0,
           "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "cargo-release",
+          "label": "Take Machinery as the captain's payment",
+        },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
           "item": "passage-accept",
           "label": "Offer passage home",
         },

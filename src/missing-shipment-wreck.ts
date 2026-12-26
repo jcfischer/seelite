@@ -11,6 +11,8 @@ import {
 } from "./missing-shipment-rows";
 import { wreckGone } from "./incident-time";
 import { identifyRangeKm } from "./long-range-scanner";
+import { cargoStanding } from "./shipment-claim";
+import { stationAt } from "./shipment-port";
 import { relayScannerFitted, relaySignal } from "./pirate-relay";
 import type { System } from "./sim";
 import { placeBodies } from "./system";
@@ -47,7 +49,10 @@ export function missingShipmentWreck(
 	const starId = system.contents.star.id;
 	const regionOf = ({ bodyId }: DerelictPose) =>
 		bodyId === starId ? FAR_REGION : undefined;
+	const claimant = stationAt(world.seed, galaxy, index, row.binding.to).station!
+		.name;
 	const found = {
+		inspection: [] as string[],
 		key: lostFreighterId(index),
 		incidentId: memoryIncidentId(row),
 		identified: row.identifiedAtS !== undefined,
@@ -64,6 +69,10 @@ export function missingShipmentWreck(
 		const pose = poseAt(at);
 		return {
 			...found,
+			inspection: [
+				"Surviving captain aboard",
+				`Cargo private, consigned to ${claimant}`,
+			],
 			region: regionOf(pose),
 			damage: isUnderWay(row, at) ? ("under-way" as const) : found.damage,
 			row: { instanceOrdinal: instance, stored: true, containers: [] },
@@ -82,9 +91,14 @@ export function missingShipmentWreck(
 			{ ...anchor, hull: "freighter", lostAt: lossAtS },
 			t,
 		);
+	const tonne = {
+		claimed: `1 t claimed ${good} — claimant ${claimant}`,
+		survivor: `1 t ${good} — the captain's until safe transfer`,
+		abandoned: `1 t unclaimed ${good}`,
+	}[cargoStanding(row, at)];
 	const tethers = [
-		{ label: "Sealed survivor pod", item: row.items.pod },
-		{ label: `1 t claimed ${good}`, item: row.items.cargo },
+		{ label: "Sealed survivor pod — surviving captain", item: row.items.pod },
+		{ label: tonne, item: row.items.cargo },
 		{ label: "Flight recorder", item: row.items.recorder },
 	].map(({ label, item }) => ({ label, left: item.state === "wreck" ? 1 : 0 }));
 	const pose = poseAt(at);
@@ -116,7 +130,12 @@ export function missingShipmentReading(
 			: null,
 		observed:
 			wreck.identified && km <= identifyRangeKm(modules)
-				? wreck.row.containers.filter((c) => c.left > 0).map((c) => c.label)
+				? [
+						...wreck.row.containers
+							.filter((c) => c.left > 0)
+							.map((c) => c.label),
+						...wreck.inspection,
+					]
 				: undefined,
 	};
 }
