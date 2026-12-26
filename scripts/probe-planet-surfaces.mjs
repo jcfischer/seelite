@@ -1182,7 +1182,7 @@ await settleBakes();
 						` median off by ${(medianRatio * 100).toFixed(1)}%,` +
 						` worst patch off by ${worst.toFixed(1)} = ${(ratio * 100).toFixed(1)}%` +
 						` against a ${(AGREEMENT * 100).toFixed(0)}% band,` +
-						` support loss ${(withBake.supportLoss * 100).toFixed(2)}%/${(without.supportLoss * 100).toFixed(2)}% against a ${(SUPPORT_LOSS * 100).toFixed(0)}% limit` +
+						` support loss (baked/four-tap pixels absent from peer) ${(withBake.supportLoss * 100).toFixed(2)}%/${(without.supportLoss * 100).toFixed(2)}% against a ${(SUPPORT_LOSS * 100).toFixed(0)}% limit` +
 						`\n           ${pairs.map(([a, b]) => `${luma(a).toFixed(0)}/${luma(b).toFixed(0)}`).join(" ")}`,
 				);
 			}

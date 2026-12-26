@@ -118,3 +118,15 @@ test("a small threshold fringe reports its loss separately from the colours", ()
 	expect(a.supportLoss).toBeCloseTo(24 / 14400, 10);
 	expect(b.supportLoss).toBe(0);
 });
+
+for (const grid of [5, 6])
+	test(`a single capture retains all detected pixels on a non-divisible grid of ${grid}`, () => {
+		const box = surfaceCapture((x, y) => x === 0 || y === 0);
+		box.x0 = 1;
+		box.y0 = 1;
+		const [first, second] = pairedBodySignatures(box, box, grid);
+		expect(first.pixels).toBe(119 * 119);
+		expect(first.supportLoss).toBe(0);
+		expect(first.patches).toEqual(new Array(grid * grid).fill([60, 60, 60]));
+		expect(second).toEqual(first);
+	});
