@@ -10,11 +10,16 @@ const LONGEST_WAIT_S = 10;
 
 type World = ReturnType<typeof approachWorld>;
 
-const until = (world: World, met: () => boolean, limitS = 900) => {
+const until = (
+	world: World,
+	met: () => boolean,
+	limitS = 900,
+	step = world.step,
+) => {
 	const limit = world.now() + limitS;
 	while (!met()) {
 		if (world.now() >= limit) throw new Error(`not met by ${world.now()} s`);
-		world.step();
+		step();
 	}
 };
 const phase = (world: World) => world.visit.dock.phase;
@@ -242,14 +247,7 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 		const fly = (seconds: number) => {
 			for (let i = 0; i < seconds * 10; i++) watch();
 		};
-		const wait = (met: () => boolean) => {
-			const limit = world.now() + 300;
-			while (!met()) {
-				if (world.now() >= limit)
-					throw new Error(`not met by ${world.now()} s`);
-				watch();
-			}
-		};
+		const wait = (met: () => boolean) => until(world, met, 300, watch);
 		wait(() => flyingIn(world).length > 0);
 		const { key } = flyingIn(world)[0];
 		let rounds = 0;

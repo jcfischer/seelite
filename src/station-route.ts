@@ -758,7 +758,6 @@ const blockedUntil = (
 		key: CarrierKey;
 		movement: "arrival" | "launch";
 		notBeforeS?: number;
-		queuedAtS?: number;
 	},
 ): number => {
 	let end = Math.max(readyAt, request?.notBeforeS ?? readyAt);
@@ -803,13 +802,23 @@ const blockedUntil = (
 			}
 			end = Math.max(end, event.toS);
 		}
-	if (request?.queuedAtS === undefined) return end;
-	return blockedUntil(timeline, stationId, kind, readyAt, {
-		...request,
-		notBeforeS: Math.max(end, request.queuedAtS),
-		queuedAtS: undefined,
-	});
+	return end;
 };
+
+const queuedStartAt = (
+	timeline: readonly TrafficArbitrationEvent[],
+	stationId: string,
+	readyAt: number,
+	request: NonNullable<Parameters<typeof blockedUntil>[4]>,
+	nowS: number,
+): number =>
+	blockedUntil(timeline, stationId, "lane", readyAt, {
+		...request,
+		notBeforeS: Math.max(
+			nowS,
+			blockedUntil(timeline, stationId, "lane", readyAt, request),
+		),
+	});
 
 /** Fixed, star-centric endpoint supplied by the cross-system owner. */
 export interface TrafficLanePointEndpoint {
@@ -880,13 +889,12 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 	);
 	if (!originBerth)
 		throw new Error(`no berth ${originBerthId} at ${originStationId}`);
+	const launchTurn = { key: actor.key, movement: "launch" as const };
 	const departureAtS =
 		input.committedDepartureAtS ??
-		blockedUntil(timeline, originStationId, "lane", readyAtS, {
-			key: actor.key,
-			movement: "launch",
-			queuedAtS: input.queuedFor === "launch" ? gameTime : undefined,
-		});
+		(input.queuedFor === "launch"
+			? queuedStartAt(timeline, originStationId, readyAtS, launchTurn, gameTime)
+			: blockedUntil(timeline, originStationId, "lane", readyAtS, launchTurn));
 	const departureCommit = { departureStartedAtS: departureAtS };
 	const homeStart = frameAt(record, originStationId, departureAtS);
 	const launch = beginLaunch(
@@ -1633,13 +1641,16 @@ function projectTrafficFlight(
 	const entryPoint = ({ axis, planeKm }: ApertureFrame) =>
 		// Stryker disable next-line ArithmeticOperator: a millimetre outside the plane or inside it is below every reader's tolerance
 		scale(axis, planeKm + 1e-6);
-	const laneFrom = (notBeforeS?: number) =>
-		blockedUntil(timeline, selected.id, "lane", clearanceAtS, {
+	const laneFrom = (notBeforeS?: number) => {
+		const turn = {
 			key: actor.key,
-			movement: "arrival",
+			movement: "arrival" as const,
 			notBeforeS,
-			queuedAtS: input.queuedFor === "arrival" ? gameTime : undefined,
-		});
+		};
+		return input.queuedFor === "arrival"
+			? queuedStartAt(timeline, selected.id, clearanceAtS, turn, gameTime)
+			: blockedUntil(timeline, selected.id, "lane", clearanceAtS, turn);
+	};
 	const firstApproachAt = (startS: number): HoldApproach => {
 		const { frame, system } = frameAt(record, selected.id, startS);
 		const holdRel = sub(

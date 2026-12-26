@@ -432,7 +432,9 @@ _Avoid_: Departure time (a schedule boundary is not a jump), jump slot (the **Be
 **Traffic hold**:
 A deterministic station-relative point outside the docking cone where a
 Traffic actor waits for a compatible Berth and the Transit lane. Holds are
-off-axis and leave the player's approach corridor clear.
+off-axis and leave the player's approach corridor clear. A carrier that
+gives way to the player waits where it stopped on its line in, at least 1 km from
+the aperture and also off-axis (#1672); that place is not a Traffic hold.
 _Avoid_: Staging point, queue slot, parking berth
 
 **Diversion**:
