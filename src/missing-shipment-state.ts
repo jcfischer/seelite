@@ -194,7 +194,7 @@ function checkFlownBinding(
 	if (!between(start, Math.max(0, boundAtS - DERELICT_SALVAGER_S), boundAtS))
 		return fail("invalid search start");
 	const future = start === boundAtS;
-	if (!future && (b.enRoute !== true || b.arrivalAtS > boundAtS)) return fail();
+	if (!future && b.arrivalAtS > boundAtS) return fail();
 	const galaxy = generateGalaxy(seed, galaxyIndex);
 	const record = galaxy.systems.find((s) => s.index === b.system);
 	if (!record) return fail();

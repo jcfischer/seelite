@@ -254,18 +254,19 @@ function bindLoss(
 
 function latestLoss(input: MissingShipmentInput, candidates: Candidate[]) {
 	let latest: MissingShipment | null = null;
-	const byArrival = candidates
-		.filter((c) => c.leg.arrivalAtS > c.afterAtS)
-		.sort((a, b) => b.leg.arrivalAtS - a.leg.arrivalAtS);
+	// Stryker disable all: the order only spares replays; every later loss is still compared
+	const byArrival = [...candidates].sort(
+		(a, b) =>
+			b.leg.arrivalAtS - a.leg.arrivalAtS ||
+			compareCarrierKeys(a.leg.key, b.leg.key),
+	);
+	// Stryker restore all
 	for (const candidate of byArrival) {
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: only spares replays, since a loss comes before its arrival
 		if (latest && candidate.leg.arrivalAtS <= latest.lossAtS) break;
 		const found = bindLoss(input, candidate);
-		if (!found) continue;
-		const order = latest
-			? found.lossAtS - latest.lossAtS ||
-				compareCarrierKeys(latest.key, found.key)
-			: 1;
-		if (order > 0) latest = found;
+		// Stryker disable next-line EqualityOperator: two voyages are never lost at the same float time
+		if (found && (!latest || found.lossAtS > latest.lossAtS)) latest = found;
 	}
 	return latest;
 }

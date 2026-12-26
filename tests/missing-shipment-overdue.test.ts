@@ -13,6 +13,8 @@ import { buildHaulerPlans } from "../src/inter-system-traffic";
 import {
 	selectMissingShipment,
 	MISSING_SHIPMENT_ROUND_TRIPS,
+	missingShipmentCargo,
+	routeLossPoint,
 } from "../src/missing-shipment";
 import { generateContents } from "../src/system";
 import {
@@ -825,3 +827,35 @@ test.each([
 		expect(parseWorld(serializeWorld(armed))).toEqual(armed);
 	},
 );
+
+test("the look-back takes the latest loss that trying every voyage finds", () => {
+	const galaxy = generateGalaxy(47, 0);
+	const overlapping = galaxy.systems[20]!;
+	const roster = buildHaulerPlans(galaxy, 20, (i) =>
+		generateContents(galaxy.systems[i]),
+	)
+		.filter((p) => p.vocation === "local" && p.actor.hullId === "freighter")
+		.map((p) => ({ actor: p.actor, instance: 0 }));
+	const voyages = roster.flatMap(({ actor: each }) =>
+		flyFreighter(overlapping, each, 8).legs.flatMap((leg) => {
+			if (leg.destinationType !== "refinery") return [];
+			if (!missingShipmentCargo(leg.manifest)) return [];
+			const loss = routeLossPoint(overlapping, each, leg);
+			return loss ? [{ arrivalAtS: leg.arrivalAtS, ...loss }] : [];
+		}),
+	);
+	for (const bindingAtS of [1320, 2260, 3120]) {
+		const passed = voyages.filter((v) => v.arrivalAtS <= bindingAtS);
+		const want = Math.max(...passed.map((v) => v.lossAtS));
+		for (const order of [roster, [...roster].reverse()]) {
+			const got = selectMissingShipment({
+				galaxy: 0,
+				record: overlapping,
+				roster: order,
+				searchStartAtS: 0,
+				bindingAtS,
+			});
+			expect(got!.lossAtS).toBe(want);
+		}
+	}
+});
