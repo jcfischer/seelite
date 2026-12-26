@@ -1,10 +1,11 @@
+import type { ArrivalLaw } from "../../src/arrival";
 import { type DockingState, apertureFrame, grantLive } from "../../src/docking";
 import { START_GALAXY, makeSystem, stationPose } from "../../src/sim";
-import { HULL_SPECS } from "../../src/hull";
+import { HULL_SPECS, type HullId } from "../../src/hull";
 import { newDockSession } from "../../src/dock-session";
 import { STATION_GEOMETRY } from "../../src/station";
 import { stationInterior } from "../../src/station-interior";
-import { playerLaneRefusal } from "../../src/station-traffic";
+import { exitIsBusy, playerLaneRefusal } from "../../src/station-traffic";
 import { StationVisit } from "../../src/station-visit";
 import {
 	type SystemTrafficProjection,
@@ -20,6 +21,7 @@ export function approachWorld(input: {
 	systemIndex: number;
 	stationId: string;
 	atS: number;
+	hull?: HullId;
 }) {
 	const galaxy = generateGalaxy(input.seed, START_GALAXY);
 	const record = galaxy.systems[input.systemIndex];
@@ -36,15 +38,22 @@ export function approachWorld(input: {
 		STATION_GEOMETRY[station.type].aperturePlaneKm,
 		station.berthSeed,
 	);
-	const frame = () => {
-		const pose = stationPose(makeSystem(record, now()), station.id, now());
-		return apertureFrame(
-			station.type,
-			pose.axis,
-			pose.phaseRad,
-			pose.reference,
-		);
+	const at = () => {
+		const placed = makeSystem(record, now());
+		const pose = stationPose(placed, station.id, now());
+		const body = placed.byId.get(station.id);
+		if (!body) throw new Error(`station ${station.id} has no placed body`);
+		return {
+			pos: body.pos,
+			frame: apertureFrame(
+				station.type,
+				pose.axis,
+				pose.phaseRad,
+				pose.reference,
+			),
+		};
 	};
+	const frame = () => at().frame;
 	const traffic: TrafficAuthority = new TrafficAuthority({
 		gameTime: now,
 		galaxy: () => galaxy,
@@ -61,7 +70,7 @@ export function approachWorld(input: {
 	});
 	const visit: StationVisit = new StationVisit({
 		gameTime: now,
-		flownEnvelope: () => HULL_SPECS.courier.env,
+		flownEnvelope: () => HULL_SPECS[input.hull ?? "courier"].env,
 		interiorOf: () => interior,
 		frameOf: frame,
 		rangeKm: () => pilot.rangeKm,
@@ -75,6 +84,7 @@ export function approachWorld(input: {
 				movement,
 				priority: visit.hasPriority(stationId, movement),
 			}),
+		exitBusy: (stationId) => exitIsBusy(traffic.routes, stationId, now()),
 	});
 	traffic.enter(() => {});
 	for (let i = 0; i < 4_000 && !traffic.ready(); i++) traffic.advance();
@@ -85,9 +95,11 @@ export function approachWorld(input: {
 		if (launched?.kind === "launched")
 			traffic.openPlayerEvent(station.id, "lane", launched.readyAt, "launch");
 	};
+	let flownOut: ArrivalLaw | null = null;
 	const stepTraversal = () => {
 		const from = visit.dock;
 		if (!from.law || now() < from.law.startedAtS + from.law.durationS) return;
+		if (from.phase === "launching") flownOut = from.law;
 		visit.dock =
 			from.phase === "arriving"
 				? { ...from, phase: "docked", law: null }
@@ -98,6 +110,7 @@ export function approachWorld(input: {
 		pilot.tick++;
 		traffic.advance();
 		if (visit.retryHeldLaunch()) launch();
+		if (visit.skipHeld) visit.skip();
 		stepTraversal();
 		visit.stepClearance();
 		if (visit.dock.phase === "flying") visit.stepArrivalTurns();
@@ -106,6 +119,8 @@ export function approachWorld(input: {
 		traffic,
 		visit,
 		pilot,
+		station: { id: station.id, interior, at },
+		flownOut: () => flownOut,
 		now,
 		step,
 		request: () =>

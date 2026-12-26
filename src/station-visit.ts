@@ -1,4 +1,4 @@
-import { LAUNCH_CLEAR_HULL_LENGTHS } from "./arrival";
+import { type ArrivalLaw, LAUNCH_CLEAR_HULL_LENGTHS } from "./arrival";
 import {
 	type DockSession,
 	berthOf,
@@ -60,6 +60,7 @@ export interface StationVisitHost {
 		readyAt: number,
 		movement: PlayerLaneRequest["movement"],
 	): LaneRefusal | null;
+	exitBusy(stationId: string): boolean;
 }
 
 /** Whether the law, or the station itself, admits this pilot at all. */
@@ -93,6 +94,7 @@ export class StationVisit {
 	private readonly turns = new Map<string, ArrivalTurn>();
 	launchHold: LaunchHold | null = null;
 	hullOnLaunch: HullId | null = null;
+	private skipHeldFor: ArrivalLaw | null = null;
 
 	constructor(private readonly host: StationVisitHost) {}
 
@@ -279,9 +281,18 @@ export class StationVisit {
 	}
 
 	skip(): string | null {
-		if (!canSkipTraversal(this.dock)) return null;
+		const { phase, stationId, law } = this.dock;
+		if (!stationId || !canSkipTraversal(this.dock)) return null;
+		if (phase === "launching" && this.host.exitBusy(stationId)) {
+			this.skipHeldFor = law;
+			return null;
+		}
 		this.dock = skipTraversal(this.dock, this.host.gameTime());
-		return this.dock.stationId;
+		return stationId;
+	}
+
+	get skipHeld(): boolean {
+		return this.skipHeldFor !== null && this.skipHeldFor === this.dock.law;
 	}
 
 	endTraversal(from: DockSession): TraversalEnd | null {

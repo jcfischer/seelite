@@ -277,8 +277,33 @@ the dock session ends any other way.
   needed one gap as long as its whole approach, and a pilot who docked and
   launched without a pause kept it out for good.
 
-A launch may still start right behind a carrier that has just left, as before:
-the player may start once the ship ahead gives the aperture back.
+**The ship ahead moves away; the player does not wait for it (#1673).** A launch
+may start on the tick the ship ahead gives the aperture back. That ship is let
+go at rest, and used to ease up to speed over its whole 5.5 km, so a player
+released at `LAUNCH_EXIT_KMS` flew into it, and through it: two hulls that
+already overlap when the exemption ends are ghosts to each other
+(`collision.md` §4.3). A departing carrier now reaches that same speed in four
+seconds, holds it for most of the leg, and coasts over the last few hundred
+metres (`src/traffic-departure.ts`). A player who launches next and touches
+nothing draws level with it only at the edge of the station's 5 km. By then it
+stands 0.15 km to the side, so the player flies past it. The two hulls do not
+overlap from the press on, and the ship ahead is solid once the player has
+control. The leg still ends on the axis, 5.5 km out, so a pilot who touches
+nothing for the whole way can meet a carrier there that left about half a minute
+before them. That is an ordinary collision with a solid ship.
+
+The spacing adds nothing to the launch wait. The leg takes as long as before: a
+save with a lost freighter names an arrival that the leg decides, and is refused
+when that moves.
+
+A **skipped** launch would put the player at the release at once, where the ship
+ahead may still be. So a skip pressed while that ship is within its first
+`EXIT_BUSY_S` (5 s) is kept: the launch flies on and skips when the exit is
+clear.
+
+A carrier with nowhere to go (`abstract-away`) comes home to its berth only
+while no one else holds it. It used to come back into a berth the player was
+parked in, and then left through the player's ship.
 
 **A pilot who stops closing does not close the station.** The priority rests
 after `TURN_PATIENCE_S` (120 s) in which the range has not dropped by a fifth.

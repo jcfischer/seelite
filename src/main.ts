@@ -1067,6 +1067,7 @@ import {
 	type LaneRequest,
 	materializeTrafficContact,
 	parkedTrafficProjection,
+	exitIsBusy,
 	playerLaneRefusal,
 	playerLaneWait,
 	TRAFFIC_DEMATERIALIZE_KM,
@@ -4162,6 +4163,7 @@ class Game {
 		trafficBerths: (id) => this.berthOccupancy.get(id) ?? EMPTY_BERTHS,
 		laneRefusal: (id, readyAt, movement) =>
 			this.trafficLaneRefusal(id, readyAt, movement),
+		exitBusy: (id) => exitIsBusy(this.trafficRoutes, id, this.world.gameTime),
 	});
 	get dock(): DockSession {
 		return this.visit.dock;
@@ -13486,6 +13488,7 @@ class Game {
 	 * crossing put it would have the ship sliding down the throat sideways.
 	 */
 	private stepDockPhase(dt: number) {
+		if (this.visit.skipHeld) this.skipDockTraversal();
 		const from = this.dock;
 		const out = stepDockedWorld(
 			this.world,

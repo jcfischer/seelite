@@ -487,6 +487,17 @@ function laneBlockers(input: LaneTurnQuery): {
 	return { refusal, blockers: [...inLane, ...ahead] };
 }
 
+/** Whether a carrier that has just left is still where a skipped launch from `stationId` would put the player (#1673). */
+export const exitIsBusy = (
+	routes: readonly { exitBusy?: { stationId: string; untilS: number } }[],
+	stationId: string,
+	gameTime: number,
+): boolean =>
+	routes.some(
+		({ exitBusy }) =>
+			exitBusy?.stationId === stationId && gameTime < exitBusy.untilS,
+	);
+
 /** Station-owned local traversal laws used by route composition. */
 export const TRAFFIC_STATION_EXCLUSION_KM = 5;
 /** Prevent the first cruise correction from dipping back inside the boundary. */

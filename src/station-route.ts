@@ -61,13 +61,18 @@ import {
 	type StationParticipant,
 	TRAFFIC_MIN_DOCKED_S,
 	TRAFFIC_STATION_EXCLUSION_KM,
-	TRAFFIC_STATION_LOCAL_SPEED_KM_S,
 	TRAFFIC_STATION_RELEASE_MARGIN_KM,
 	type TrafficActor,
 	type TrafficProjection,
 	trafficHoldProjection,
 	trafficScheduleAt,
 } from "./station-traffic";
+import {
+	departureAside,
+	departureAt,
+	departureSeconds,
+	EXIT_BUSY_S,
+} from "./traffic-departure";
 import {
 	type HoldApproach,
 	type LinePlace,
@@ -580,6 +585,7 @@ export interface SystemTrafficProjection extends TrafficProjection {
 	 */
 	laneEndsAtS?: number;
 	apertureBusyUntilS?: number;
+	exitBusy?: { stationId: string; untilS: number };
 	originBerthOccupied: boolean;
 	workTicks: number;
 	berthId: string | null;
@@ -1045,33 +1051,26 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 		crossingFrame.pose.phaseRad,
 	);
 	const releaseRangeKm = length(crossingRel);
-	const localDepartureKm = Math.max(
-		0,
+	const localDepartureKm =
 		TRAFFIC_STATION_EXCLUSION_KM +
-			TRAFFIC_STATION_RELEASE_MARGIN_KM -
-			releaseRangeKm,
-	);
-	// A smoothstep peaks at 1.5 times its average speed. Price the duration on
-	// that peak so the whole visible station-zone leg stays under the same speed
-	// ceiling as a player crossing the aperture.
-	const localDepartureS = Math.max(
-		CANONICAL_ROUTE_DT_S,
-		(1.5 * localDepartureKm) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
-	);
+		TRAFFIC_STATION_RELEASE_MARGIN_KM -
+		releaseRangeKm;
+	const localDepartureS = departureSeconds(localDepartureKm);
 	const spoolEndS =
 		launchEndS + localDepartureS + (input.endLanePoint ? JUMP_CHARGE_S : 0);
-	const departureRelAt = (elapsedS: number) => {
-		const u = smooth(clamp01(elapsedS / localDepartureS));
-		const rangeKm = releaseRangeKm + localDepartureKm * u;
-		return scale(releaseDirection, rangeKm);
-	};
-	const departureRelVelocityAt = (elapsedS: number) => {
-		const u = clamp01(elapsedS / localDepartureS);
-		return scale(
-			releaseDirection,
-			(localDepartureKm * 6 * u * (1 - u)) / localDepartureS,
+	const departureRelAt = (elapsedS: number) =>
+		add(
+			scale(
+				releaseDirection,
+				releaseRangeKm + departureAt(localDepartureKm, elapsedS).km,
+			),
+			scale(releaseAttitude.up, departureAside(localDepartureKm, elapsedS).km),
 		);
-	};
+	const departureRelVelocityAt = (elapsedS: number) =>
+		add(
+			scale(releaseDirection, departureAt(localDepartureKm, elapsedS).kmS),
+			scale(releaseAttitude.up, departureAside(localDepartureKm, elapsedS).kmS),
+		);
 	if (gameTime < spoolEndS) {
 		const dt = gameTime - launchEndS;
 		const current = frameAt(record, originStationId, gameTime);
@@ -1094,6 +1093,10 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 			},
 			{
 				...departureCommit,
+				exitBusy: {
+					stationId: originStationId,
+					untilS: launchEndS + EXIT_BUSY_S,
+				},
 				destinationStationId: selected.id,
 				originBerthOccupied: false,
 				pendingIntent,
@@ -1943,6 +1946,11 @@ function projectTrafficVisit(
 		visitOutboundDepartureAtS: outbound.departureStartedAtS,
 		visitOutboundArrivalAtS: outbound.arrivalStartedAtS,
 	};
+	const homeBerthTaken = input.occupiedByStation
+		?.get(actor.homeStationId)
+		?.has(homeBerth.id);
+	if (outbound.phase === "abstract-away" && homeBerthTaken)
+		return markVisit(outbound, outboundCommitments);
 	if (outbound.phase === "abstract-away" && gameTime >= returnReadyAtS)
 		return markVisit(
 			withRoute(
