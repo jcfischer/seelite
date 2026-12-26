@@ -54,7 +54,11 @@ export function parseAttack(
 		},
 	);
 	const over = r.phase === "lost" || r.phase === "freed";
-	if (over !== (a.endedAtS >= b.lossAtS && a.endedAtS <= now)) fail();
+	const ended =
+		typeof a.endedAtS === "number" &&
+		a.endedAtS >= b.lossAtS &&
+		a.endedAtS <= now;
+	if (over !== ended) fail();
 	if ((r.phase === "freed") !== (a.arrivesAtS !== undefined)) fail();
 	if (r.phase === "lost") {
 		if (r.clock !== undefined) fail();
