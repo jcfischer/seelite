@@ -35,12 +35,7 @@ test("every kill path in Game plays the explosion cue only with the explosion dr
 	const detonate = methodBodyOf(main, "detonate", "src/main.ts");
 	expect(detonate).toContain('kind: "explosion"');
 	expect(detonate).toContain("this.killExplosions.start(");
-	for (const path of [
-		"scrapTrafficCarrier",
-		"endEncounter",
-		"stepRelay",
-		"stepTender",
-	])
+	for (const path of ["scrapTrafficCarrier", "endEncounter", "stepRelay"])
 		expect(methodBodyOf(main, path, "src/main.ts")).toContain("this.detonate(");
 });
 

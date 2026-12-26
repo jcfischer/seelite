@@ -111,6 +111,13 @@ const readMark = new Function(
 	`return function (selectedBody) { ${MARK}\nreturn onTarget; }`,
 )(...Object.values(BINDINGS));
 
+const relayWith = (over: Record<string, unknown> = {}) => ({
+	condition: null,
+	hull: RELAY_INTEGRITY,
+	tenderCondition: fullCondition("courier"),
+	...over,
+});
+
 function read(over: Record<string, unknown>, pos: Vec3 | null = AHEAD) {
 	const subject = Object.assign(Object.create(prototype), {
 		...STUBBED,
@@ -120,11 +127,9 @@ function read(over: Record<string, unknown>, pos: Vec3 | null = AHEAD) {
 		raiderContact: { id: "raider" },
 		relayListed: false,
 		relayContact: { id: "relay" },
-		relayView: null,
-		relayHull: RELAY_INTEGRITY,
+		pirateRelay: relayWith(),
 		tenderListed: false,
 		tenderContact: { id: "tender" },
-		tenderCondition: fullCondition("courier"),
 		trafficContacts: new Map(),
 		trafficEngagements: new Map(),
 		trafficActorByKey: () => undefined,
@@ -168,13 +173,12 @@ const raider = (phase: string, condition: unknown = struck) => ({
 const relay = (condition: string) => ({
 	targetId: "relay",
 	relayListed: true,
-	relayView: { condition },
-	relayHull: 40,
+	pirateRelay: relayWith({ condition, hull: 40 }),
 });
 const tender = {
 	targetId: "tender",
 	tenderListed: true,
-	tenderCondition: struck,
+	pirateRelay: relayWith({ tenderCondition: struck }),
 };
 const carrier = (engaged: boolean, actor = true) => ({
 	targetId: TRAFFIC_KEY,
@@ -232,7 +236,9 @@ test("an operational relay has hull, no shields and no strike clock", () => {
 test("a relay wreck is selectable and is nothing to shoot at", () => {
 	expect(read(relay("destroyed"))).toEqual(NOTHING);
 	expect(read(relay("repairing"))).toEqual(NOTHING);
-	expect(read({ ...relay("operational"), relayView: null })).toEqual(NOTHING);
+	expect(read({ ...relay("operational"), pirateRelay: relayWith() })).toEqual(
+		NOTHING,
+	);
 	expect(read({ ...relay("operational"), relayListed: false })).toEqual(
 		NOTHING,
 	);

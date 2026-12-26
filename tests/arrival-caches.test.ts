@@ -74,6 +74,7 @@ const flown = async (entry: "performJump" | "resetFlightToStart") => {
 		dockingComputer: { disengage: nothing },
 		keys: { clearAll: nothing },
 		miningRig: { reset: nothing },
+		pirateRelay: { arrive: nothing, forgetCalls: nothing },
 		missileCombat: { reset: nothing },
 		berthOccupancy: new Map(),
 		derelictMeshes: new Map(),
