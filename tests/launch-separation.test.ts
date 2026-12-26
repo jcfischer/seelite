@@ -47,6 +47,7 @@ const cases: [string, HullId, number, number, number][] = [
 	[SHIPYARD, "miner", 54, 6, 1_300],
 	[REFINERY, "interceptor", 1984, 24, 1_000],
 	[REFINERY, "explorer", 7, 3, 1_190],
+	[TRADE, "miner", 66, 137, 1_300],
 ];
 
 describe("a launching pilot never meets the ship that left just before (#1673)", () => {
@@ -139,4 +140,49 @@ describe("a ship with nowhere to go comes home only to a free berth (#1673)", ()
 			expect(world.route(home)?.phase).toBe("parked-home");
 		}
 	});
+});
+
+describe("a pilot who loads a docked save (#1675)", () => {
+	const restored = (
+		input: Omit<Parameters<typeof launchWorld>[0], "cold" | "atS">,
+	) => {
+		const world = launchWorld({ ...input, atS: 700, cold: true });
+		world.pilot.rangeKm = 6;
+		expect(world.request()).toBe("granted");
+		const { berthId } = world.visit.stateOf(input.stationId);
+		until(world, () => world.cross());
+		until(world, () => {
+			if (phase(world) === "arriving") world.visit.skip();
+			return phase(world) === "docked";
+		});
+		return { world, berthId };
+	};
+
+	const saves: [string, HullId, number, number][] = [
+		[REFINERY, "explorer", 54, 0],
+		[TRADE, "courier", 1984, 52],
+		[TRADE, "freighter", 66, 137],
+	];
+	for (const [stationId, hull, seed, systemIndex] of saves)
+		test(`${hull} at ${stationId}, seed ${seed}: launches at once, out of a berth no carrier stands in`, () => {
+			const { world, berthId } = restored({
+				seed,
+				systemIndex,
+				stationId,
+				hull,
+			});
+			expect(world.traffic.ready()).toBe(true);
+			expect(world.here().filter((r) => r.berthId === berthId)).toEqual([]);
+			const pressedAt = world.now();
+			world.launch();
+			for (;;) {
+				const { gapKm, rangeKm } = world.nearest();
+				if (rangeKm > TRAFFIC_STATION_EXCLUSION_KM) break;
+				expect(gapKm).toBeGreaterThan(0);
+				expect(world.visit.launchHold?.refusal).not.toBe("traffic-starting");
+				if (phase(world) === "docked")
+					expect(world.now() - pressedAt).toBeLessThanOrEqual(LONGEST_WAIT_S);
+				world.step();
+			}
+		});
 });

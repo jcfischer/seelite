@@ -34,6 +34,7 @@ export function launchWorld(input: {
 	stationId: string;
 	atS: number;
 	hull: HullId;
+	cold?: true;
 }) {
 	const world = approachWorld(input);
 	const { visit, traffic, now, station, flownOut } = world;

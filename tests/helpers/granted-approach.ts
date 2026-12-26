@@ -22,6 +22,7 @@ export function approachWorld(input: {
 	stationId: string;
 	atS: number;
 	hull?: HullId;
+	cold?: true;
 }) {
 	const galaxy = generateGalaxy(input.seed, START_GALAXY);
 	const record = galaxy.systems[input.systemIndex];
@@ -87,9 +88,11 @@ export function approachWorld(input: {
 		exitBusy: (stationId) => exitIsBusy(traffic.routes, stationId, now()),
 	});
 	traffic.enter(() => {});
-	for (let i = 0; i < 4_000 && !traffic.ready(); i++) traffic.advance();
-	if (!traffic.ready()) throw new Error("Traffic never warmed");
-	traffic.advance();
+	if (!input.cold) {
+		for (let i = 0; i < 4_000 && !traffic.ready(); i++) traffic.advance();
+		if (!traffic.ready()) throw new Error("Traffic never warmed");
+		traffic.advance();
+	}
 	const launch = () => {
 		const launched = visit.launch();
 		if (launched?.kind === "launched")
