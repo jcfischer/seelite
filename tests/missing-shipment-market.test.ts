@@ -226,6 +226,7 @@ const dockedPilot = () => {
 		trafficContacts: new Map(),
 		trafficCandidates: () => roster,
 		freighterIncident: idleIncident(),
+		attackFacts: () => ({}),
 		dock: { phase: "docked", stationId: station.id },
 		adoptWorld(world: WorldState) {
 			this.commerceWorld = world;

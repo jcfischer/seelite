@@ -36,6 +36,7 @@ function arrival(now: number) {
 		),
 		{
 			freighterIncident: idleIncident(),
+			attackFacts: () => ({}),
 			commerceWorld: reserved,
 			world: {
 				gameTime: now,

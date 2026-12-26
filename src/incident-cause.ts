@@ -46,22 +46,31 @@ export const incidentCauseWeights = (
 	failure: 1,
 });
 
+const voyageDraw = (
+	seed: number,
+	{ systemSeed, key, instance, voyage }: Binding,
+	domain: number,
+): number =>
+	seededRand(
+		mix(
+			mix(carrierInstanceSeed(systemSeed, key, instance, domain), seed),
+			voyage,
+		),
+	)();
+
+/** Which of the raiders free to fly attacks this voyage, as a unit draw. */
+export const drawAttacker = (seed: number, binding: Binding): number =>
+	voyageDraw(seed, binding, DOMAIN.SHIPMENT_ATTACKER);
+
 /** The one draw of a voyage: the same for every time it is asked for. */
 export function drawIncidentCause(
 	seed: number,
 	binding: Binding,
 	government: number,
 ): IncidentCause {
-	const { systemSeed, key, instance, voyage } = binding;
-	const ship = carrierInstanceSeed(
-		systemSeed,
-		key,
-		instance,
-		DOMAIN.SHIPMENT_CAUSE,
-	);
 	const weights = incidentCauseWeights(binding, government);
 	const total = weights.piracy + weights.accident + weights.failure;
-	const at = seededRand(mix(mix(ship, seed), voyage))() * total;
+	const at = voyageDraw(seed, binding, DOMAIN.SHIPMENT_CAUSE) * total;
 	// Stryker disable next-line EqualityOperator: a draw of exactly the bound is one value in 2^32
 	if (at < weights.accident) return "accident";
 	// Stryker disable next-line EqualityOperator: a draw of exactly the bound is one value in 2^32

@@ -2,6 +2,13 @@ import type { CarrierKey } from "./carrier-key";
 import type { DockSession } from "./dock-session";
 import type { SystemRecord } from "./galaxy";
 import { handOverEnvelope } from "./holdings";
+import { clockDueS } from "./incident-attack";
+import {
+	handOverIncident,
+	leaveIncident,
+	type PilotNear,
+	withLiveScene,
+} from "./incident-handover";
 import { advanceIncident } from "./incident-time";
 import { type Ladder, type LadderRecord, rungsOf } from "./ladder";
 import { poseMatchesBinding, replayMissingShipment } from "./missing-shipment";
@@ -24,7 +31,7 @@ import {
 	type ShipmentTransfer,
 	shipmentHandoffs,
 } from "./missing-shipment-handoff";
-import { openShipmentIn } from "./missing-shipment-rows";
+import { memoryIncidentId, openShipmentIn } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { isBerthStep } from "./rescue-berth";
 import type { StationCommits } from "./station-commit";
@@ -34,6 +41,10 @@ import type { PassagePilot } from "./survivor-passage";
 import { length, sub, type Vec3 } from "./vec3";
 import {
 	advanceTo,
+	dropShipment,
+	freeAttacked,
+	loseAttacked,
+	type ShipmentLossGuard,
 	shortageDueAtS,
 	shortagePending,
 	type WorldState,
@@ -54,7 +65,11 @@ export interface LossFacts extends Clock {
 	/** Carriers on display. https://github.com/jcfischer/seelite/issues/1618 */
 	displayed: Carriers;
 	actors: readonly TrafficActor[];
+	raider?: CarrierKey | null;
+	near?: Omit<PilotNear, "now" | "shipPos">;
 }
+
+export type AttackEnd = "lost" | "freed" | "taken";
 
 /** Who could tell the pilot about a loss. */
 export interface ClueFacts extends Clock {
@@ -115,13 +130,37 @@ export class FreighterIncident {
 	}
 
 	worldAt(f: LossFacts): WorldState {
-		return advanceTo(f.world, f.now, undefined, (binding, pos) =>
-			lossAllowed(f, binding, pos),
-		);
+		const settled = settledTo(f);
+		return f.near
+			? withLiveScene(settled, { ...f.near, now: f.now, shipPos: f.shipPos })
+			: settled;
 	}
 
 	advance(f: LossFacts): WorldState | null {
-		return incidentDue(f) ? this.worldAt(f) : null;
+		const { near, now, shipPos } = f;
+		const handOver = (world: WorldState) =>
+			near ? handOverIncident(world, { ...near, now, shipPos }) : world;
+		return incidentDue(f) || handOver(f.world) !== f.world
+			? handOver(this.worldAt(f))
+			: null;
+	}
+
+	leave(f: LossFacts): WorldState {
+		const { near, now, shipPos } = f;
+		const settled = this.worldAt(f);
+		return near ? leaveIncident(settled, { ...near, now, shipPos }) : settled;
+	}
+
+	endAttack(f: LossFacts, end: AttackEnd): WorldState {
+		const settled = this.worldAt(f);
+		const { galaxy, index } = f.record;
+		const row = openShipmentIn(settled.galaxies[galaxy], index);
+		if (row?.phase !== "attacked") return settled;
+		if (end === "taken")
+			return dropShipment(settled, galaxy, memoryIncidentId(row));
+		return end === "lost"
+			? loseAttacked(settled, galaxy, row, f.now)
+			: freeAttacked(settled, galaxy, row, f.now);
 	}
 
 	hear(f: ClueFacts): { world: WorldState; hailed: boolean } | null {
@@ -299,12 +338,19 @@ function quotedCargo(
 	return quoted;
 }
 
+function settledTo(f: LossFacts): WorldState {
+	const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
+	return advanceTo(f.world, f.now, undefined, allowed);
+}
+
 const incidentDue = ({ world, now }: Clock): boolean =>
 	world.galaxies.some(
 		({ missingShipments, freedShortages }) =>
 			freedShortages?.some((o) => shortageDueAtS(o.binding) <= now) ||
 			missingShipments.some((row) => {
 				if (row.phase === "scheduled") return row.binding.lossAtS <= now;
+				if (row.phase === "attacked" && clockDueS(row.clock!) <= now)
+					return true;
 				if (advanceIncident(row, now) !== row) return true;
 				return shortagePending(row) && shortageDueAtS(row.binding) <= now;
 			}),
@@ -315,8 +361,10 @@ export function lossAllowed(
 	f: LossFacts,
 	binding: MissingShipmentRow["binding"],
 	pos: Vec3,
+	raider?: CarrierKey,
 ): boolean {
 	const { record } = f;
+	if (raider && raider === f.raider) return false;
 	if (binding.galaxy !== record.galaxy || binding.system !== record.index)
 		return true;
 	if (f.engaged.has(binding.key) || f.displayed.has(binding.key)) return false;

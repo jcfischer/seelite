@@ -104,11 +104,16 @@ export function tracerStrokes(
 	}));
 }
 
-/** The raider's beam, from its point on the frame to the pilot. */
-export function raiderBeamStroke(from: FramePoint, t: number): BeamStroke {
+/** The raider's beam, from its point on the frame to the pilot, or to another
+ *  ship it fires on. */
+export function raiderBeamStroke(
+	from: FramePoint,
+	t: number,
+	to: FramePoint = RAIDER_BEAM_END,
+): BeamStroke {
 	return {
 		from,
-		to: RAIDER_BEAM_END,
+		to,
 		widthPx: RAIDER_BEAM_WIDTH_PX,
 		rgb: RAIDER_BEAM_RGB,
 		alpha: RAIDER_BEAM_ALPHA,

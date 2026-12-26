@@ -1,0 +1,151 @@
+import type { CarrierKey } from "./carrier-key";
+import type { MissingShipmentRow } from "./missing-shipment-state";
+import {
+	fullCondition,
+	isCrippled,
+	type ShipCondition,
+} from "./ship-condition";
+import type { Vec3 } from "./vec3";
+
+/** How long an attack on a freighter lasts when nobody interferes.
+ *  https://github.com/jcfischer/seelite/issues/1447 */
+export const INCIDENT_ATTACK_S = 5 * 60;
+
+/** The time an unsettled incident has left. It runs from `sinceS`, and stands
+ *  still while local flight owns the ship. */
+export interface IncidentClock {
+	sinceS: number;
+	leftS: number;
+	local?: true;
+}
+
+/** A ship of the attack against the body it is near. */
+export interface HullScene {
+	offset: Vec3;
+	vel: Vec3;
+	nose: Vec3;
+	up: Vec3;
+	condition: ShipCondition;
+}
+
+/** What local flight last knew of both ships. */
+export interface AttackScene {
+	bodyId: string;
+	freighter: HullScene;
+	raider: HullScene;
+	paceS: number;
+	provoked?: true;
+}
+
+/** An attack that takes time. Empty until it begins. */
+export interface ShipmentAttack {
+	slot?: CarrierKey;
+	instance?: number;
+	scene?: AttackScene;
+	endedAtS?: number;
+	arrivesAtS?: number;
+}
+
+/** When this clock runs out: never while it stands still. */
+export const clockDueS = ({ sinceS, leftS, local }: IncidentClock): number =>
+	local ? Number.POSITIVE_INFINITY : sinceS + leftS;
+
+/** When the freighter was destroyed, or stopped by a failure. */
+export const lostAtS = ({
+	attack,
+	binding,
+}: Pick<MissingShipmentRow, "attack" | "binding">): number =>
+	attack?.endedAtS ?? binding.lossAtS;
+
+/** The least damage that destroys this ship: its weaker shield, then its hull. */
+export const endurance = ({ fore, aft, hull }: ShipCondition): number =>
+	Math.min(fore, aft) + hull;
+
+/** `condition` worn down until its endurance is `points`. */
+export function wornTo(condition: ShipCondition, points: number) {
+	const hull = Math.min(condition.hull, points);
+	const shield = Math.min(condition.fore, condition.aft, points - hull);
+	return { ...condition, hull, fore: shield, aft: shield };
+}
+
+/** A ship that has had time to recharge: its hull stays as it is. */
+export const recharged = (condition: ShipCondition): ShipCondition => ({
+	...condition,
+	...(isCrippled(condition)
+		? {}
+		: { fore: condition.shieldMax, aft: condition.shieldMax }),
+	energy: condition.energyMax,
+	heat: 0,
+	heatLocked: false,
+});
+
+const finite = (v: unknown): v is number =>
+	typeof v === "number" && Number.isFinite(v);
+const keysOf = (raw: unknown, wanted: string[], optional: string[] = []) => {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+	const keys = Object.keys(raw);
+	return (
+		wanted.every((k) => keys.includes(k)) &&
+		keys.every((k) => wanted.includes(k) || optional.includes(k))
+	);
+};
+const isVec = (raw: unknown) =>
+	keysOf(raw, ["x", "y", "z"]) && Object.values(raw as Vec3).every(finite);
+
+function isCondition(raw: unknown): boolean {
+	if (!keysOf(raw, Object.keys(fullCondition("freighter")))) return false;
+	const { heatLocked, ...figures } = raw as ShipCondition;
+	const { fore, aft, shieldMax, hull, hullMax } = figures;
+	return (
+		typeof heatLocked === "boolean" &&
+		Object.values(figures).every((v) => finite(v) && v >= 0) &&
+		fore <= shieldMax &&
+		aft <= shieldMax &&
+		hull > 0 &&
+		hull <= hullMax
+	);
+}
+
+const isHullScene = (raw: unknown) => {
+	if (!keysOf(raw, ["offset", "vel", "nose", "up", "condition"])) return false;
+	const { condition, ...vectors } = raw as HullScene;
+	return Object.values(vectors).every(isVec) && isCondition(condition);
+};
+
+/** Whether a saved scene holds two whole ships beside one of `bodies`. */
+export function isAttackScene(
+	raw: unknown,
+	bodies: readonly string[],
+): raw is AttackScene {
+	if (!keysOf(raw, ["bodyId", "freighter", "raider", "paceS"], ["provoked"]))
+		return false;
+	const { bodyId, freighter, raider, paceS, provoked } = raw as AttackScene;
+	return (
+		bodies.includes(bodyId) &&
+		isHullScene(freighter) &&
+		isHullScene(raider) &&
+		finite(paceS) &&
+		paceS <= INCIDENT_ATTACK_S &&
+		(provoked === undefined || provoked === true)
+	);
+}
+
+/** Whether a saved clock can have been running at `now` since `fromS`. */
+export const isClock = (
+	raw: unknown,
+	fromS: number,
+	longestS: number,
+	now: number,
+): raw is IncidentClock => {
+	if (!keysOf(raw, ["sinceS", "leftS"], ["local"])) return false;
+	const { sinceS, leftS, local } = raw as IncidentClock;
+	return (
+		finite(sinceS) &&
+		sinceS >= fromS &&
+		sinceS <= now &&
+		finite(leftS) &&
+		leftS > 0 &&
+		leftS <= longestS &&
+		(local === undefined || local === true)
+	);
+};

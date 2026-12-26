@@ -107,6 +107,12 @@ export interface Raider {
 	combat?: CombatFit;
 }
 
+/** What a raider with a purpose of its own does this step. */
+export interface RaiderOrders {
+	holdFire?: boolean;
+	leave?: boolean;
+}
+
 /** What the duel reads of the player this step. */
 export interface DuelPilot {
 	ship: Ship;
@@ -114,6 +120,7 @@ export interface DuelPilot {
 	/** The cockpit sightline, which the beam follows (not always the nose). */
 	aimOrigin: Vec3;
 	aimNose: Vec3;
+	shooter?: Vec3;
 	hull: number;
 	/** The player's local frame, which the raider's assist holds its speed in
 	 *  too (#324): one frame for the fight, so both caps are the same speed.
@@ -203,11 +210,13 @@ export function stepDuel(
 	pilot: DuelPilot,
 	shot: PlayerShot,
 	dt: number,
+	orders: RaiderOrders = {},
 ): DuelStep {
 	const step = stepCombatShip(raider, pilot, shot, dt, {
 		hitRadiusKm: RAIDER_HIT_RADIUS_KM,
 		...(raider.combat ?? RAIDER_COMBAT),
-		intent: "attacker",
+		intent: orders.leave ? "civilian" : "attacker",
+		holdFire: orders.holdFire,
 	});
 	return {
 		raider: { ...raider, flight: step.flight, condition: step.condition },
@@ -224,6 +233,7 @@ export interface CombatShipRules {
 	performance: FlightPerformance;
 	intent: EnemyIntent;
 	laserRates?: LaserRates;
+	holdFire?: boolean;
 }
 
 export interface CombatShipStep {
@@ -282,7 +292,10 @@ export function stepCombatShip(
 		condition = applyDamage(
 			condition,
 			shot.damage,
-			sideStruck(ship.flight.nose, sub(pilot.ship.pos, before)),
+			sideStruck(
+				ship.flight.nose,
+				sub(pilot.shooter ?? pilot.ship.pos, before),
+			),
 		);
 
 	// Its own gun, through the same step the player's goes through. A dead ship
@@ -290,7 +303,7 @@ export function stepCombatShip(
 	const gun = stepCondition(
 		condition,
 		dt,
-		isAlive(condition) && flown.enemyFiring,
+		isAlive(condition) && flown.enemyFiring && !rules.holdFire,
 		rules.laserRates,
 	);
 	condition = gun.condition;

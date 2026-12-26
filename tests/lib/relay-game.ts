@@ -68,6 +68,7 @@ export async function relayGame() {
 	const game = await loadGame({
 		...stubs(
 			"abortSystemSweep",
+			"leaveAttack",
 			"applyOcclusion",
 			"beginArrival",
 			"clearArrivalRift",

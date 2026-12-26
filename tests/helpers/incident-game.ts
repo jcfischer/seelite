@@ -123,6 +123,8 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 		trafficContacts: new Map(),
 		trafficActors: homes,
 		trafficCandidates: () => roster,
+		attackFacts: () => ({}),
+		leg: { attackSite: null },
 		berthClosed: () => false,
 		carrierCondition: () => ({ instanceOrdinal: 0 }),
 		portHostile: false,

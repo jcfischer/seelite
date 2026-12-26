@@ -1,3 +1,4 @@
+import { lostAtS } from "./incident-attack";
 import type { ShipmentCareerAction } from "./missing-shipment-careers";
 import { type CarrierKey, carrierKey } from "./carrier-key";
 import { readDeficit } from "./deficits";
@@ -99,7 +100,7 @@ function places(world: WorldState, row: MissingShipmentRow): Places {
 	// Stryker disable next-line ConditionalExpression: a memo hit and a rebuild give equal places
 	if (known) return known;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
-	const system = makeSystem(record, b.lossAtS);
+	const system = makeSystem(record, lostAtS(row));
 	const anchored = anchorFor(system.bodies, pos, system.contents.star.id);
 	const km = length(anchored.offset);
 	const rand = seededRand(

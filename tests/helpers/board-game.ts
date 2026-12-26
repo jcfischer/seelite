@@ -33,6 +33,7 @@ export const dockedGame = async (dock: BoardDock) => {
 			effectiveCarrier(game.commerceWorld.galaxies[0], key, game.world.gameTime)
 				.condition === "operational",
 		freighterIncident: idleIncident(),
+		attackFacts: () => ({}),
 		stationCommits: { pending: false },
 		shipmentPort: () => null,
 		currentShipmentReports: () => [],

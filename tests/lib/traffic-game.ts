@@ -87,6 +87,7 @@ export function trafficGame(seed: number, systemIndex: number | null): any {
 		trafficEngagements: new Map(),
 		trafficContacts: new Map(),
 		freighterIncident: idleIncident(),
+		attackFacts: () => ({}),
 		markerLabels: { reset() {} },
 		disposeTrafficPresentation() {},
 		adoptWorld(this: { commerceWorld: unknown }, next: unknown) {

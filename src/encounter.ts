@@ -32,6 +32,7 @@ import {
 	type DuelPilot,
 	type PlayerShot,
 	type Raider,
+	type RaiderOrders,
 	RAIDER_OUT_OF_BEAM_KM,
 	raiderAtDrop,
 	combatFit,
@@ -89,8 +90,9 @@ export type EncounterEnd =
 	/** The raider's hull reached zero. */
 	| "destroyed";
 
-/** Where an encounter came from: a cruise leg's draw, or a relay's call. */
-export type EncounterOrigin = "leg" | "defender";
+/** Where an encounter came from: a cruise leg's draw, a relay's call, or an
+ *  attack on a freighter. */
+export type EncounterOrigin = "leg" | "defender" | "attack";
 
 export interface Encounter {
 	loadout?: Loadout;
@@ -122,6 +124,7 @@ export interface EncounterFrame {
 	inCruise: boolean;
 	pilot: DuelPilot;
 	shot: PlayerShot;
+	orders?: RaiderOrders;
 }
 
 /** The raider as the renderer and scanner see it. */
@@ -146,6 +149,7 @@ export interface EncounterStep {
 	drop: boolean;
 	/** The raider's fire this frame, for `Game.takeDamage` to land. */
 	raiderHit: { amount: number; side: ShieldSide } | null;
+	playerHit?: boolean;
 	contact: EncounterContact | null;
 	/** Where the raider came apart, on the frame it did (#324 part d): the
 	 *  cargo drops from here. `null` on every other frame. */
@@ -314,6 +318,34 @@ export function defenderEncounter(
 }
 
 /** A frame in which nothing is shown and nothing happens. */
+/** The raider of an attack on a freighter, already in its fight. */
+export function attackEncounter(
+	system: { index: number; government: number },
+	key: CarrierKey,
+	raider: Raider,
+	loadout: Loadout,
+	atS: number,
+): Encounter {
+	const slots = raiderSlots(system.index, system.government);
+	const ordinal = slots.findIndex((slot) => slot.key === key);
+	const { seed } = raider.flight;
+	return {
+		...makeEncounter(
+			"attack",
+			slots[ordinal],
+			ordinal,
+			"ahead",
+			0,
+			0,
+			atS,
+			seed,
+		),
+		phase: "duel",
+		raider,
+		loadout,
+	};
+}
+
 const idle = (e: Encounter): EncounterStep => ({
 	encounter: e,
 	drop: false,
@@ -497,7 +529,7 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 			...over(e, "destroyed"),
 			wreck: { pos: e.raider.flight.ship.pos, vel: e.raider.flight.ship.vel },
 		};
-	if (f.inCruise) return over(e, "escaped");
+	if (f.inCruise && e.origin !== "attack") return over(e, "escaped");
 	const raider: Raider = e.raider ?? {
 		flight: raiderAtDrop(
 			add(pilot.ship.pos, e.offset ?? v3()),
@@ -510,7 +542,7 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 			e.loadout ? fittedCapacity(RAIDER_HULL_ID, e.loadout) : undefined,
 		),
 	};
-	const step = stepDuel(raider, pilot, f.shot, f.dt);
+	const step = stepDuel(raider, pilot, f.shot, f.dt, f.orders);
 	if (step.raiderDestroyed)
 		return {
 			...over(e, "destroyed"),
@@ -534,6 +566,7 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 		encounter: { ...e, raider: step.raider, offset: null },
 		drop: false,
 		raiderHit: step.raiderHit,
+		playerHit: step.playerHit,
 		contact: contactOf(
 			flight.ship.pos,
 			flight.ship.vel,

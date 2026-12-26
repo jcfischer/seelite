@@ -49,10 +49,20 @@ export function carrierActor(
 	).find((p) => p.actor.key === key)!.actor;
 }
 
-/** What a stop on the route is known by: the voyage, and where it ended. */
+/** A ship at rest against the body it hangs from. */
+export interface Rest {
+	bodyId: string;
+	offset: Vec3;
+	nose: Vec3;
+	up: Vec3;
+}
+
+/** What a stop on the route is known by: the voyage, and where it ended. A
+ *  ship that flew on under attack rests somewhere else. */
 export interface StoppedVoyage {
 	binding: MissingShipmentRow["binding"];
 	loss?: { pos: Vec3 };
+	rest?: Rest;
 }
 
 /** Where on its route a freighter stopped, against the body it hangs from, and
@@ -61,16 +71,21 @@ export function stopOnRoute(
 	record: SystemRecord,
 	contents: SystemContents,
 	actor: TrafficActor,
-	{ binding: b, loss }: StoppedVoyage,
+	{ binding: b, loss, rest }: StoppedVoyage,
 ) {
-	const { nose, up, chargeAu } = replayMissingShipment(
+	const { pos, nose, up, chargeAu } = replayMissingShipment(
 		record,
 		actor,
 		b,
 		b.lossAtS,
 	);
+	if (rest) return { ...rest, chargeAu };
 	return {
-		...anchorFor(placeBodies(contents, b.lossAtS), loss!.pos, contents.star.id),
+		...anchorFor(
+			placeBodies(contents, b.lossAtS),
+			loss?.pos ?? pos,
+			contents.star.id,
+		),
 		nose: nose!,
 		up: up!,
 		chargeAu,
@@ -115,12 +130,18 @@ export const resumesAtS = (aidAtS: number) =>
 const DAY_S = 86_400;
 
 /** When a freighter lost on its cruise and helped at `aidAtS` reaches its destination. */
-export function resumedArrivalS(
+export const resumedArrivalS = (
 	seed: number,
 	row: StoppedVoyage,
 	aidAtS: number,
+): number => arrivalFromRestS(seed, row, resumesAtS(aidAtS));
+
+/** When a freighter that cruises off from rest at `startAtS` reaches its destination. */
+export function arrivalFromRestS(
+	seed: number,
+	row: StoppedVoyage,
+	startAtS: number,
 ): number {
-	const startAtS = resumesAtS(aidAtS);
 	const { arrivalStartedAtS } = resumedFlight(
 		seed,
 		row,

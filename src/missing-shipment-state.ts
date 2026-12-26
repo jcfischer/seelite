@@ -4,10 +4,22 @@ import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
 import { STORED_CAUSES, type StoredCause } from "./incident-cause";
 import { resumedArrivalS } from "./incident-resume";
 import {
+	clockDueS,
+	type IncidentClock,
+	INCIDENT_ATTACK_S,
+	isAttackScene,
+	isClock,
+	lostAtS,
+	type ShipmentAttack,
+} from "./incident-attack";
+import { attackedPos, freedArrivalS } from "./incident-attack-place";
+import {
 	adriftEndS,
+	advanceIncident,
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_WRECK_S,
 	settledByExpiry,
+	towDueS,
 	wreckDueS,
 } from "./incident-time";
 import {
@@ -25,7 +37,8 @@ import {
 	missingShipmentCargo,
 } from "./missing-shipment";
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
-import { generateContents } from "./system";
+import { raiderSlots } from "./raider-slots";
+import { generateContents, placeBodies } from "./system";
 import type { WorldState } from "./world-state";
 
 export const MISSING_SHIPMENT_OBSERVATION_LIMIT = 16;
@@ -63,7 +76,9 @@ export interface MissingShipmentRow {
 	timeline?: IncidentTimeline;
 	binding: Omit<MissingShipment, "lossPos">;
 	boundAtS: number;
-	phase: "scheduled" | "lost";
+	phase: "scheduled" | "attacked" | "lost" | "freed";
+	attack?: ShipmentAttack;
+	clock?: IncidentClock;
 	cause?: StoredCause;
 	loss?: {
 		pos: { x: number; y: number; z: number };
@@ -86,7 +101,7 @@ export interface MissingShipmentRow {
 export function missingShipmentPhaseAt(
 	lossAtS: number,
 	now: number,
-): MissingShipmentRow["phase"] {
+): "scheduled" | "lost" {
 	return now < lossAtS ? "scheduled" : "lost";
 }
 
@@ -329,7 +344,7 @@ function parseAdrift(
 	if (
 		t.aidAtS !== undefined &&
 		(!between(t.aidAtS, lossAtS, now) ||
-			t.aidAtS >= lossAtS + INCIDENT_WRECK_S ||
+			t.aidAtS >= towDueS(r as MissingShipmentRow) ||
 			!(r.identifiedAtS <= t.aidAtS))
 	)
 		fail();
@@ -359,6 +374,73 @@ function parseAdrift(
 		fail();
 }
 
+const isEmpty = (raw: unknown) => Object.keys(object(raw, [])).length === 0;
+
+function parseAttack(seed: number, r: Record<string, any>, now: number): void {
+	const b = r.binding as MissingShipmentRow["binding"];
+	if (r.cause !== undefined || b.enRoute !== true) fail();
+	if (now < b.lossAtS) {
+		if (r.phase !== "scheduled" || !isEmpty(r.attack) || r.clock) fail();
+		return;
+	}
+	const a = object(r.attack, [
+		"slot",
+		"instance",
+		"scene",
+		"endedAtS",
+		"arrivesAtS",
+	]);
+	const record = generateGalaxy(seed, b.galaxy).systems[b.system];
+	const contents = generateContents(record);
+	const bodies = placeBodies(contents, now).map((body) => body.id);
+	if (
+		!raiderSlots(b.system, record.government).some((s) => s.key === a.slot) ||
+		!ordinal(a.instance) ||
+		(a.scene !== undefined && !isAttackScene(a.scene, bodies))
+	)
+		fail();
+	const over = r.phase === "lost" || r.phase === "freed";
+	if (over !== between(a.endedAtS, b.lossAtS, now)) fail();
+	if ((r.phase === "freed") !== (a.arrivesAtS !== undefined)) fail();
+	if (r.phase === "lost") {
+		if (r.clock !== undefined) fail();
+		return;
+	}
+	if (
+		r.loss !== undefined ||
+		r.claim !== undefined ||
+		r.identifiedAtS !== undefined ||
+		r.observations.length ||
+		Object.values(r.items).some((i: any) => i.state !== "wreck")
+	)
+		fail();
+	const row = r as MissingShipmentRow;
+	if (r.phase === "attacked") {
+		if (
+			!isClock(r.clock, b.lossAtS, INCIDENT_ATTACK_S, now) ||
+			clockDueS(r.clock) <= now ||
+			(r.clock.local && !a.scene) ||
+			r.resolvedAtS !== undefined ||
+			!isEmpty(r.timeline)
+		)
+			fail();
+		return;
+	}
+	if (r.phase !== "freed" || !a.scene || r.clock !== undefined) fail();
+	validateOnce(JSON.stringify([seed, b, a]), () => {
+		if (freedArrivalS(seed, row) !== a.arrivesAtS) fail();
+	});
+	const arrived = a.arrivesAtS <= now;
+	const settled = { ...row, resolvedAtS: undefined, timeline: {} };
+	if (arrived !== (r.resolvedAtS !== undefined)) fail();
+	const { timeline, resolvedAtS } = advanceIncident(settled, now);
+	if (
+		r.resolvedAtS !== resolvedAtS ||
+		JSON.stringify(r.timeline) !== JSON.stringify(timeline)
+	)
+		fail();
+}
+
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
 	raw: unknown,
@@ -381,21 +463,37 @@ export function parseMissingShipment(
 		"memory",
 		"timeline",
 		"cause",
+		"attack",
+		"clock",
 	]);
 	const b = object(r.binding, BINDING_FIELDS);
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
-	if (r.phase !== missingShipmentPhaseAt(b.lossAtS, now)) return fail();
+	if (
+		r.attack === undefined &&
+		r.phase !== missingShipmentPhaseAt(b.lossAtS, now)
+	)
+		return fail();
+	if (
+		r.clock !== undefined &&
+		r.attack === undefined &&
+		(r.cause !== "failure" ||
+			!isClock(r.clock, b.lossAtS, INCIDENT_WRECK_S, now))
+	)
+		return fail();
 	if (r.cause !== undefined && !STORED_CAUSES.includes(r.cause)) return fail();
 	const lossPos = parseLossPosition(r.loss, r.phase, r.cause);
 	validateOnce(
-		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss]),
+		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss, r.attack]),
 		() => {
 			const projected = checkFlownBinding(b, seed, galaxyIndex, r.boundAtS);
+			const expected = r.attack?.endedAtS
+				? attackedPos(seed, r as MissingShipmentRow, r.attack.endedAtS)
+				: projected.lossPos;
 			if (
 				lossPos &&
 				(["x", "y", "z"] as const).some(
-					(axis) => lossPos[axis] !== projected.lossPos[axis],
+					(axis) => lossPos[axis] !== expected[axis],
 				)
 			)
 				return fail();
@@ -470,12 +568,22 @@ export function parseMissingShipment(
 		)
 			return fail();
 	}
+	if (r.attack !== undefined) parseAttack(seed, r, now);
+	if (r.phase === "attacked" || r.phase === "freed") {
+		if (r.memory !== undefined || r.rescue !== undefined) return fail();
+		return structuredClone(r) as MissingShipmentRow;
+	}
 	if (r.cause === "failure") {
 		parseAdrift(seed, r, b.lossAtS, now);
 		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
 		return structuredClone(r) as MissingShipmentRow;
 	}
-	const expiredAtS = parseTimeline(r.timeline, r, b.lossAtS, now);
+	const expiredAtS = parseTimeline(
+		r.timeline,
+		r,
+		lostAtS(r as MissingShipmentRow),
+		now,
+	);
 	const done = Object.values(items).every(
 		(i) =>
 			i.state === "handed-over" ||
