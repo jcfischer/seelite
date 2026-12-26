@@ -341,6 +341,7 @@ export function createShipyardBuilder(
 			spinner,
 			type: "shipyard",
 			formId: form,
+			authoredYard: form,
 			silhouetteKm: stationSilhouetteKm("shipyard", form),
 			detail: "full",
 			fixtures,

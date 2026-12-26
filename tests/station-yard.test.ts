@@ -18,7 +18,7 @@ import { proxyListDistanceKm, stationProxy } from "../src/station-proxy";
 import { TRAFFIC_HULL_POOLS } from "../src/station-traffic";
 
 type Form = (typeof SHIPYARD_FORMS)[number];
-const WORKING_ROOM_M = { a: 20, b: 9, c: 35 } as const;
+const WORKING_ROOM_M = { a: 23, b: 10, c: 35 } as const;
 const SAMPLE_M = 6;
 const CORE_KM = STATION_GEOMETRY.shipyard.coreRadiusKm;
 const PLANE_KM = STATION_GEOMETRY.shipyard.aperturePlaneKm;

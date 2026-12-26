@@ -5,7 +5,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
-import { type ProbeGrid, sampleProbeGrid } from "../src/ship-work-light";
+import {
+	lightShipsByWorkLights,
+	type ProbeGrid,
+	sampleProbeGrid,
+} from "../src/ship-work-light";
 import { decodeProbeGrid } from "../src/shipyard-flight";
 
 /** A 2 x 2 x 2 grid whose every value is its point's index along x + 10 y + 100 z. */
@@ -67,5 +71,16 @@ describe("node #818: the work-light probe grid", () => {
 		expect(decoded?.data[23]).toBeCloseTo((23 / 8) * 4, 2);
 		expect(decodeProbeGrid(template, half.slice(0, 12).buffer)).toBeNull();
 		expect(decodeProbeGrid(new THREE.Object3D(), half.buffer)).toBeNull();
+	});
+
+	test("a berthed ship can ask for more of the yard's light than one flying past", () => {
+		const yard = { grid: grid(), frame: new THREE.Object3D(), gain: () => 1 };
+		const passing = new THREE.Group();
+		const berthed = new THREE.Group();
+		berthed.userData.workLightGain = 3;
+		for (const ship of [passing, berthed]) ship.position.set(-25, 25, 25);
+		lightShipsByWorkLights([yard], [passing, berthed]);
+		expect(passing.userData.workLit.gain).toBe(1);
+		expect(berthed.userData.workLit.gain).toBe(3);
 	});
 });
