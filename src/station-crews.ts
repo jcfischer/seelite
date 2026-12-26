@@ -22,6 +22,7 @@ import {
 	rebuildAuthoredStandIn,
 	updateShipVisuals,
 } from "./ship-mesh";
+import { WORK_LIGHT_GAIN } from "./shipyard-flight";
 import type { ActivityKind } from "./station-activity";
 import { plate as worn } from "./ship-surface";
 import { utilityShuttle } from "./utility-shuttle";
@@ -122,9 +123,7 @@ function service(parent: Group) {
 		white = paint(0xd6d1b9),
 		yellow = paint(0xd68629);
 	const cyan = lamp(0x29eaff);
-	const materials = { steel, white, yellow, cyan };
-	buildGantry(parent, materials);
-	return buildWeldBay(parent, materials);
+	return buildWeldBay(parent, { steel, white, yellow, cyan });
 }
 
 type WorkshopMaterials = {
@@ -133,36 +132,6 @@ type WorkshopMaterials = {
 	yellow: Material;
 	cyan: Material;
 };
-
-function buildGantry(parent: Group, { steel, yellow }: WorkshopMaterials) {
-	const beams: [Triple, Triple][] = [];
-	const stripes: [Triple, Triple][] = [];
-	for (const s of [-1, 1]) {
-		for (const z of [-105, 105])
-			beams.push([
-				[470, 5, 5],
-				[0, s * 108, z],
-			]);
-		for (let x = -222; x <= 222; x += 74) {
-			beams.push(
-				[
-					[4, 216, 5],
-					[x, 0, s * 105],
-				],
-				[
-					[4, 6, 210],
-					[x, s * 108, 0],
-				],
-			);
-			stripes.push([
-				[7, 8, 9],
-				[x, s * 108, 105],
-			]);
-		}
-	}
-	batch(parent, steel, beams);
-	batch(parent, yellow, stripes);
-}
 
 function buildDrone(
 	shop: Group,
@@ -232,10 +201,21 @@ function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
 	const shop = new Group();
 	shop.name = "Plating";
 	parent.add(shop);
-	shop.position.set(37, 0, 109);
-	for (const side of [-1, 1])
-		block(parent, steel, [40, 2, 2], [37 + side * 19, 0, 106]);
-	block(shop, steel, [37, 12, 2], [0, 0, -1]);
+	shop.rotation.x = -Math.PI / 2;
+	shop.position.set(99.5, 49, 0);
+	const mount: [Triple, Triple][] = [
+		[
+			[37, 12, 2],
+			[0, 0, -1],
+		],
+	];
+	for (const fore of [-16, 16])
+		for (const side of [-5, 5])
+			mount.push([
+				[2, 2, 8],
+				[fore, side, -6],
+			]);
+	batch(shop, steel, mount);
 	const mite = buildDrone(shop, materials, "Mite 03", 3.36);
 	const fanGeometry = new BufferGeometry();
 	fanGeometry.setAttribute(
@@ -362,7 +342,10 @@ export function activityModel(kind: ActivityKind) {
 	fittings.scale.setScalar(0.001);
 	root.add(fittings);
 	let effect: ((time: number, distance: number) => void) | undefined;
-	if (kind === "yard") effect = service(fittings);
+	if (kind === "yard") {
+		effect = service(fittings);
+		root.userData.workLightGain = WORK_LIGHT_GAIN;
+	}
 	if (kind === "tow") effect = rack(fittings, hull);
 	return {
 		root,

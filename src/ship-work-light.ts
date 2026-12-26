@@ -218,7 +218,7 @@ function lightShip(
 		local.copy(at).applyMatrix4(inverse);
 		if (!sampleProbeGrid(yard.grid, local, lit.coeffs)) continue;
 		lit.frame = yard.frame;
-		lit.gain = yard.gain();
+		lit.gain = yard.gain() * (ship.userData.workLightGain ?? 1);
 		const copies = (ship.userData.workLightCopies ??= new Map<
 			THREE.Material,
 			THREE.Material

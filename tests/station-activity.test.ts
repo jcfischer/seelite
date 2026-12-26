@@ -106,7 +106,7 @@ test("local conditions change the same port without allocating traffic", () => {
 	]);
 	expect(fleet({ time: 360 })).not.toContain("carrier");
 	expect(fleet({ time: 360, parent: undefined })).toContain("carrier");
-	expect(fleet({ type: "shipyard" })).toContain("yard");
+	expect(fleet({ type: "shipyard", authoredYard: "a" })).toContain("yard");
 	expect(fleet({ type: "refinery" })).toContain("tow");
 	expect(fleet({ silhouetteKm: NaN })).toEqual([]);
 	expect(port.traffic).toEqual([]);
@@ -147,6 +147,7 @@ test("jumping between roles reuses a bounded set of models and preserves scale",
 					...approach,
 					seed: 0,
 					type,
+					authoredYard: type === "shipyard" ? "a" : undefined,
 					time,
 					scale: 0.001,
 				});
@@ -233,9 +234,12 @@ test("the rotating form budget and every moving tool fit their projected clearan
 					seed: 0,
 					parent: { x: -1, y: -2, z: 3 },
 					threat: time >= 600,
+					authoredYard:
+						type === "shipyard" ? (form as "a" | "b" | "c") : undefined,
 				};
 				for (const m of projectActivity(input)) {
 					radii.set(m.kind, m.reachKm);
+					if (m.berthed) continue;
 					if (Math.hypot(m.pos.x, m.pos.y) < silhouetteKm + m.reachKm)
 						throw Error(type + form + m.kind);
 				}
@@ -276,6 +280,7 @@ test("shipyard service craft stay in view for complete circuits in clear space",
 				...approach,
 				seed: 0,
 				type: "shipyard",
+				authoredYard: "a",
 				silhouetteKm,
 				time,
 			});
@@ -318,7 +323,12 @@ test("a large ship beside a station stays drawn as the player flies up to it, an
 			game.updateStationActivity(
 				{
 					body,
-					station: { root, type, silhouetteKm: 0.43 },
+					station: {
+						root,
+						type,
+						silhouetteKm: 0.43,
+						authoredYard: type === "shipyard" ? "a" : undefined,
+					},
 					zero: { across: v3(1, 0, 0), up: v3(0, 1, 0) },
 					axis: v3(0, 0, 1),
 					distanceKm: 1,
