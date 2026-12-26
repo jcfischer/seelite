@@ -29,6 +29,7 @@ import {
 	compareStationTurns,
 	trafficScheduleAt,
 } from "./station-traffic";
+import { TRAFFIC_TICK_S } from "./traffic-yield";
 import { type SystemContents, generateContents } from "./system";
 import {
 	flyingTrafficActors,
@@ -621,11 +622,11 @@ export class TrafficAuthority {
 	private renewCarrierLanes(atS: number): void {
 		for (const route of this.previousRoutes.values())
 			if ((route.laneEndsAtS ?? atS) > atS)
-				this.recordCarrierLane(route, atS + 0.1);
+				this.recordCarrierLane(route, atS + TRAFFIC_TICK_S);
 	}
 
 	private lanesClaimed(atS: number): TrafficArbitrationEvent[] {
-		const toS = atS + 0.1;
+		const toS = atS + TRAFFIC_TICK_S;
 		const lanes = [
 			...this.playerTimeline.map((event) =>
 				event.priority ? { ...event, toS: Math.min(event.toS, toS) } : event,

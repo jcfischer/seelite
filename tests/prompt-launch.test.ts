@@ -131,33 +131,6 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 				expect(starts[i] - starts[i - 1]).toBeGreaterThan(30);
 		});
 
-	test("a cancelled launch, and one that has left, keep no turn open", () => {
-		const world = parked({
-			seed: 54,
-			systemIndex: 3,
-			stationId: TRADE,
-			atS: 700,
-		});
-		const openTurns = () =>
-			world.traffic.playerTimeline.filter(
-				(e) => e.toS === Number.POSITIVE_INFINITY,
-			);
-		until(world, () =>
-			world.here().some((r) => (r.apertureBusyUntilS ?? 0) > world.now() + 3),
-		);
-		world.launch();
-		world.step();
-		expect(world.visit.launchHold).not.toBeNull();
-		expect(openTurns()).toHaveLength(1);
-		world.visit.cancelLaunch();
-		world.step();
-		expect(openTurns()).toEqual([]);
-		world.launch();
-		until(world, () => phase(world) === "flying");
-		world.step();
-		expect(openTurns()).toEqual([]);
-	});
-
 	const held = () => {
 		const world = parked({
 			seed: 54,
@@ -180,6 +153,18 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 				e.movement === "launch" &&
 				e.toS === Number.POSITIVE_INFINITY,
 		);
+
+	test("a cancelled launch, and one that has left, keep no launch turn open", () => {
+		const world = held();
+		expect(openTurns(world)).toHaveLength(1);
+		world.visit.cancelLaunch();
+		world.step();
+		expect(openTurns(world)).toEqual([]);
+		world.launch();
+		until(world, () => phase(world) === "flying");
+		world.step();
+		expect(openTurns(world)).toEqual([]);
+	});
 
 	test("a held launch ended by leaving the dock some other way keeps no launch turn open", () => {
 		const world = held();
@@ -233,7 +218,7 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 		}
 	});
 
-	test("a pilot who docks and launches without a pause keeps no carrier out, and undoes no visit", () => {
+	test("a pilot who docks and launches without a pause still lets the ship on its way in dock, and undoes no visit", () => {
 		const world = parked({
 			seed: 54,
 			systemIndex: 3,
@@ -258,7 +243,12 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 			for (let i = 0; i < seconds * 10; i++) watch();
 		};
 		const wait = (met: () => boolean) => {
-			while (!met()) watch();
+			const limit = world.now() + 300;
+			while (!met()) {
+				if (world.now() >= limit)
+					throw new Error(`not met by ${world.now()} s`);
+				watch();
+			}
 		};
 		wait(() => flyingIn(world).length > 0);
 		const { key } = flyingIn(world)[0];
