@@ -106,11 +106,6 @@ describe("a granted docking keeps its turn (#1672)", () => {
 				expect(now.phase).toBe("lane-queued");
 				docked = world.cross();
 				expect(docked).toBe(true);
-				world.visit.dock = {
-					...world.visit.dock,
-					phase: "docked",
-					law: null,
-				};
 			}
 			if (now.phase === "docked-away" || now.phase === "parked-home") break;
 		}

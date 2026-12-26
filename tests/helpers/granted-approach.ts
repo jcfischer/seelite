@@ -1,6 +1,7 @@
 import { type DockingState, apertureFrame, grantLive } from "../../src/docking";
 import { START_GALAXY, makeSystem, stationPose } from "../../src/sim";
 import { HULL_SPECS } from "../../src/hull";
+import { newDockSession } from "../../src/dock-session";
 import { STATION_GEOMETRY } from "../../src/station";
 import { stationInterior } from "../../src/station-interior";
 import { playerLaneRefusal } from "../../src/station-traffic";
@@ -79,9 +80,25 @@ export function approachWorld(input: {
 	for (let i = 0; i < 4_000 && !traffic.ready(); i++) traffic.advance();
 	if (!traffic.ready()) throw new Error("Traffic never warmed");
 	traffic.advance();
+	const launch = () => {
+		const launched = visit.launch();
+		if (launched?.kind === "launched")
+			traffic.openPlayerEvent(station.id, "lane", launched.readyAt, "launch");
+	};
+	const stepTraversal = () => {
+		const from = visit.dock;
+		if (!from.law || now() < from.law.startedAtS + from.law.durationS) return;
+		visit.dock =
+			from.phase === "arriving"
+				? { ...from, phase: "docked", law: null }
+				: newDockSession();
+		if (visit.endTraversal(from)) traffic.closePlayerEvent(station.id, "lane");
+	};
 	const step = () => {
 		pilot.tick++;
 		traffic.advance();
+		if (visit.retryHeldLaunch()) launch();
+		stepTraversal();
 		visit.stepClearance();
 		if (visit.dock.phase === "flying") visit.stepArrivalTurns();
 	};
@@ -117,10 +134,13 @@ export function approachWorld(input: {
 			visit.winsLane(station.id, visit.arrivalReadyAt(station.id), "arrival"),
 		cross: () => {
 			const at = frame();
-			return visit.cross(station.id, at, squareCrossing(at), {
+			const { docked } = visit.cross(station.id, at, squareCrossing(at), {
 				refusedByLaw: false,
 				closed: false,
-			}).docked;
+			});
+			if (docked) traffic.openPlayerEvent(station.id, "lane", now(), "arrival");
+			return docked;
 		},
+		launch,
 	};
 }
