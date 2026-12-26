@@ -237,10 +237,9 @@ test("the rotating form budget and every moving tool fit their projected clearan
 					authoredYard:
 						type === "shipyard" ? (form as "a" | "b" | "c") : undefined,
 				};
-				const inYard = input.authoredYard ? 2 : 0;
-				for (const [i, m] of projectActivity(input).entries()) {
+				for (const m of projectActivity(input)) {
 					radii.set(m.kind, m.reachKm);
-					if (i < inYard) continue;
+					if (m.berthed) continue;
 					if (Math.hypot(m.pos.x, m.pos.y) < silhouetteKm + m.reachKm)
 						throw Error(type + form + m.kind);
 				}

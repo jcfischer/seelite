@@ -26,7 +26,7 @@ by as much, but the front crane's arm hides the ship there.
 ## What carries the work
 
 The supplemental gantry is removed. A small deck on the ship's back carries
-the two welding drones, which are unchanged (#1674). One tug circles the
+the two welding drones, which are unchanged (#1674). One tug works close by the
 hull inside the yard.
 
 A yard still drawn as its procedural stand-in stages no megaship.

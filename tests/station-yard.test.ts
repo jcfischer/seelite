@@ -19,6 +19,7 @@ import { TRAFFIC_HULL_POOLS } from "../src/station-traffic";
 
 type Form = (typeof SHIPYARD_FORMS)[number];
 const WORKING_ROOM_M = { a: 23, b: 10, c: 35 } as const;
+const TENDER_RANGE_M = 150;
 const SAMPLE_M = 6;
 const CORE_KM = STATION_GEOMETRY.shipyard.coreRadiusKm;
 const PLANE_KM = STATION_GEOMETRY.shipyard.aperturePlaneKm;
@@ -36,10 +37,31 @@ const input = (form: Form, time: number, authoredYard?: Form) => ({
 	authoredYard,
 });
 
+function sampleTriangle(
+	[a, b, c]: Vector3[],
+	into: Map<string, Vector3>,
+	p = new Vector3(),
+) {
+	const n = Math.max(
+		1,
+		Math.ceil(
+			Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / SAMPLE_M,
+		),
+	);
+	for (let u = 0; u <= n; u++)
+		for (let v = 0; v <= n - u; v++) {
+			p.set(0, 0, 0)
+				.addScaledVector(a, u / n)
+				.addScaledVector(b, v / n)
+				.addScaledVector(c, (n - u - v) / n);
+			const key = `${Math.round(p.x / 3)},${Math.round(p.y / 3)},${Math.round(p.z / 3)}`;
+			if (!into.has(key)) into.set(key, p.clone());
+		}
+}
+
 function surfaceM(root: Object3D, into = new Map<string, Vector3>()) {
 	const m = new Matrix4();
 	const corners = [new Vector3(), new Vector3(), new Vector3()];
-	const p = new Vector3();
 	root.traverseVisible((part) => {
 		if (!(part instanceof Mesh)) return;
 		const { position } = part.geometry.attributes;
@@ -60,23 +82,7 @@ function surfaceM(root: Object3D, into = new Map<string, Vector3>()) {
 						.applyMatrix4(m)
 						.multiplyScalar(1000),
 				);
-				const [a, b, c] = corners;
-				const n = Math.max(
-					1,
-					Math.ceil(
-						Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) /
-							SAMPLE_M,
-					),
-				);
-				for (let u = 0; u <= n; u++)
-					for (let v = 0; v <= n - u; v++) {
-						p.set(0, 0, 0)
-							.addScaledVector(a, u / n)
-							.addScaledVector(b, v / n)
-							.addScaledVector(c, (n - u - v) / n);
-						const key = `${Math.round(p.x / 3)},${Math.round(p.y / 3)},${Math.round(p.z / 3)}`;
-						if (!into.has(key)) into.set(key, p.clone());
-					}
+				sampleTriangle(corners, into);
 			}
 		}
 	});
@@ -142,6 +148,26 @@ describe.each(["authored", "stand-in"] as const)(
 			},
 			60_000,
 		);
+		test.each([...SHIPYARD_FORMS])(
+			"form %s: the tender works close by the hull and touches neither it nor the drawn yard",
+			async (form) => {
+				const grid = new TriangleGrid((await shipyardTriangles(form)).yard);
+				const surface = craftSurface(form);
+				for (let time = 0; time < 240; time += 4) {
+					const tender = projectActivity(input(form, time, form)).find(
+						(m) => m.berthed && m.kind === "tug",
+					)!;
+					const at = tender.pos.clone().multiplyScalar(1000);
+					const reachM = tender.reachKm * 1000;
+					let hullM = Number.POSITIVE_INFINITY;
+					for (const p of surface) hullM = Math.min(hullM, p.distanceTo(at));
+					expect(hullM).toBeGreaterThan(reachM);
+					expect(hullM).toBeLessThan(TENDER_RANGE_M);
+					expect(grid.within(at, reachM)).toBe(false);
+				}
+			},
+			60_000,
+		);
 	},
 );
 
@@ -154,7 +180,7 @@ describe("the craft that work a shipyard", () => {
 	};
 
 	test.each([...SHIPYARD_FORMS])(
-		"form %s: the megaship and its tender are drawn all the time, inside the yard's own reach",
+		"form %s: the megaship and its tender are drawn all the time, the ship inside the yard's own reach",
 		(form) => {
 			const reachKm = stationSilhouetteKm("shipyard", form);
 			for (let time = 0; time < 480; time += 0.5) {
@@ -166,9 +192,8 @@ describe("the craft that work a shipyard", () => {
 					"orbital",
 					"utility",
 				]);
-				const [ship, tender] = fleet;
+				const [ship] = fleet;
 				expect(ship.pos.length() + ship.reachKm).toBeLessThan(reachKm);
-				expect(tender.pos.distanceTo(ship.pos)).toBeLessThan(0.85);
 			}
 		},
 	);

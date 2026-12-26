@@ -39,6 +39,7 @@ interface Movement {
 	pos: Vector3;
 	direction: Vector3;
 	crown?: Vector3;
+	berthed: boolean;
 	reachKm: number;
 	clear: boolean;
 }
@@ -63,9 +64,9 @@ const YARD_WORK = {
 		bow: vec(0, 0, -1),
 		crown: vec(0, 1, 0),
 		tender: {
-			centre: vec(0.235, 0.48, 0.18),
-			along: vec(0.08, 0, 0),
-			across: vec(0, 0.04, 0),
+			centre: vec(0.312, 0.43, -0.54),
+			along: vec(0, 0, 0.15),
+			across: vec(0.018, 0, 0),
 		},
 	},
 	c: {
@@ -97,13 +98,13 @@ export function projectActivity(a: Approach): Movement[] {
 		if (!(Math.hypot(pos.x, pos.y) >= edge + reachKm)) return;
 		if (fleet.some((b) => b.pos.distanceTo(pos) < reachKm + b.reachKm + 0.005))
 			return;
-		add(kind, pos, direction);
+		add(kind, pos, direction, { berthed: false });
 	}
 	function add(
 		kind: ActivityKind,
 		pos: Vector3,
 		direction: Vector3,
-		crown?: Vector3,
+		{ berthed, crown }: Pick<Movement, "berthed" | "crown">,
 	) {
 		const reachKm = reach[kind];
 		if (!Number.isFinite(pos.lengthSq())) return;
@@ -117,6 +118,7 @@ export function projectActivity(a: Approach): Movement[] {
 			pos,
 			direction: direction.normalize(),
 			crown,
+			berthed,
 			reachKm,
 			clear,
 		});
@@ -140,7 +142,7 @@ export function projectActivity(a: Approach): Movement[] {
 	}
 	function yardWork(form: ShipyardForm) {
 		const { pos, bow, crown, tender } = YARD_WORK[form];
-		add("yard", pos.clone(), bow.clone(), crown);
+		add("yard", pos.clone(), bow.clone(), { berthed: true, crown });
 		const t = (turn * clock) / TENDER_PERIOD_S;
 		const { centre, along, across } = tender;
 		add(
@@ -153,6 +155,7 @@ export function projectActivity(a: Approach): Movement[] {
 				.clone()
 				.multiplyScalar(-Math.sin(t))
 				.addScaledVector(across, Math.cos(t)),
+			{ berthed: true },
 		);
 	}
 	function escortConvoy() {
@@ -246,6 +249,7 @@ export function projectActivity(a: Approach): Movement[] {
 	return available();
 }
 
+const poolKey = (kind: ActivityKind, index: number) => `${kind}${index}`;
 const heading = new Matrix4();
 const starboard = new Vector3();
 
@@ -256,7 +260,7 @@ export class StationActivity {
 		this.frame.removeFromParent();
 	}
 	servicedShips(): Group[] {
-		const ship = this.pool.get("yard0")?.root;
+		const ship = this.pool.get(poolKey("yard", 0))?.root;
 		return ship?.visible && this.frame.parent ? [ship] : [];
 	}
 	detachFrom(station: Group) {
@@ -277,7 +281,7 @@ export class StationActivity {
 		for (const m of moves) {
 			const index = counts.get(m.kind) ?? 0;
 			counts.set(m.kind, index + 1);
-			const key = m.kind + index;
+			const key = poolKey(m.kind, index);
 			let model = this.pool.get(key);
 			if (!model) {
 				model = activityModel(m.kind);
