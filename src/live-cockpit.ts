@@ -1005,38 +1005,56 @@ export class LiveCockpit {
 	private static readonly NATIVE_HELD =
 		"[data-live-request-action], [data-live-station-tab], [data-live-left-tab]";
 
-	private holdRequestsPlace(): () => void {
-		const old = this.focusScope();
-		const page = old?.querySelector("[data-live-requests]");
-		if (!old || !page) return () => {};
-		const selector = page.matches("[data-live-board]")
-			? "[data-live-board]"
-			: "[data-live-journal]";
-		const { scrollTop } = page;
+	private requestsPlace() {
+		const scope = this.focusScope();
+		const page = scope?.querySelector("[data-live-requests]");
+		if (!scope || !page) return null;
 		const active = document.activeElement;
-		const held =
-			active instanceof HTMLElement &&
-			old.contains(active) &&
-			active.matches(LiveCockpit.NATIVE_HELD)
-				? LiveCockpit.focusIdOf(active)
-				: null;
-		return () => {
-			const scope = this.focusScope();
-			const redrawn = scope?.querySelector(selector);
-			if (!scope || !redrawn) return;
-			this.focusCursor = keepFocusAmong(
-				this.focusIds(this.focusElements()).map((id) => ({ id })),
-				this.focusCursor,
-				(id) => id.startsWith("request:"),
-			);
-			if (this.pressing) return;
-			redrawn.scrollTop = scrollTop;
-			if (held === null) return;
-			const again = [
-				...scope.querySelectorAll<HTMLElement>(LiveCockpit.NATIVE_HELD),
-			].find((el) => LiveCockpit.focusIdOf(el) === held);
-			(again ?? this.focusedElement())?.focus({ preventScroll: true });
+		return {
+			page: page.matches("[data-live-board]")
+				? "[data-live-board]"
+				: "[data-live-journal]",
+			scrollTop: page.scrollTop,
+			held:
+				active instanceof HTMLElement &&
+				scope.contains(active) &&
+				active.matches(LiveCockpit.NATIVE_HELD)
+					? LiveCockpit.focusIdOf(active)
+					: null,
 		};
+	}
+
+	private restoreRequestsPlace(
+		place: ReturnType<LiveCockpit["requestsPlace"]>,
+	) {
+		const scope = this.focusScope();
+		const page = place && scope?.querySelector(place.page);
+		if (!scope || !page) return;
+		this.keepRingOnRequests();
+		if (this.pressing) return;
+		page.scrollTop = place.scrollTop;
+		if (place.held !== null) this.restoreNativeFocus(scope, place.held);
+	}
+
+	private keepRingOnRequests() {
+		this.focusCursor = keepFocusAmong(
+			this.focusIds(this.focusElements()).map((id) => ({ id })),
+			this.focusCursor,
+			(id) => id.startsWith("request:"),
+		);
+	}
+
+	private restoreNativeFocus(scope: HTMLElement, held: string) {
+		const again = [
+			...scope.querySelectorAll<HTMLElement>(LiveCockpit.NATIVE_HELD),
+		].find((el) => LiveCockpit.focusIdOf(el) === held);
+		const ringed = this.focusedElement();
+		const next =
+			again ??
+			(ringed?.matches("[data-live-request-action]")
+				? ringed
+				: scope.querySelector<HTMLElement>('.lc-tab[aria-selected="true"]'));
+		next?.focus({ preventScroll: true });
 	}
 
 	hasFocusScope(): boolean {
@@ -1235,9 +1253,9 @@ export class LiveCockpit {
 			this.lastConsoleLine = undefined;
 			this.navRowsById.clear();
 			this.releaseChartHost();
-			const restorePlace = this.holdRequestsPlace();
+			const place = this.requestsPlace();
 			this.root.innerHTML = this.markup(state);
-			restorePlace();
+			this.restoreRequestsPlace(place);
 			const find = (selector: string) =>
 				this.root.querySelector<HTMLElement>(selector);
 			this.elements = {

@@ -755,7 +755,7 @@ export function boardBody(view?: RequestsView): string {
 	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${handoffBlock(view.handoffs)}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
 }
 
-/** What the Board or the Journal reads with every age at zero, so a ticking age is not a change. */
+/** What the Board or the Journal reads with every age at zero, so a ticking age is not a change. A station's name is left out because it follows from the lead that names it, and finding it can generate a galaxy. */
 export const requestsPageKey = (
 	page: "Board" | "Journal",
 	view?: RequestsView,
