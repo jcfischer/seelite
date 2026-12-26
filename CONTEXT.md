@@ -454,7 +454,8 @@ _Avoid_: Recall, tow, recall-to-base, wound
 
 **Held launch**:
 The player's launch request after Traffic refused it, kept with its first
-`readyAt` so it keeps its place in the Transit lane order (#314). It leaves by
+`readyAt` (#314). It goes before every carrier outside the aperture, so it waits
+only for a ship already there (#1672). It leaves by
 itself on the first step the lane is the player's. It ends on cancel, on a
 system change, or on any step the ship is not docked at that station. A state
 of a request, not a place: a **Traffic hold** is a place. The code calls it
@@ -726,9 +727,9 @@ _Avoid_: Occupancy count, player queue, NPC queue
 The one-ship path through a Station interior between its aperture and staging
 point. A traversal is non-preemptive; the oldest ready arrival or launch goes
 next, with a simultaneous launch first because it releases a Berth. A Traffic
-arrival reserves it before leaving its Traffic hold. A cleared player goes before
-every carrier outside the aperture, and one already on its way in backs out to
-its hold (#1672).
+arrival reserves it before leaving its Traffic hold. A cleared or launching
+player goes before every carrier outside the aperture, and one already on its
+way in stops and waits (#1672).
 
 **A lane is not a Berth — and this entry no longer lists Berth under _Avoid_.**
 That listing was read as a ban on the word, and a ban on the word forbids the one

@@ -896,7 +896,7 @@ describe("who holds a berth while the turns are dealt", () => {
 });
 
 describe("whose turn a lane is", () => {
-	test("the player's requests, the dock's rails and both timelines reach every carrier", () => {
+	test("the player's requests, the turn a ship on rails holds and both timelines reach every carrier", () => {
 		const game = scripted(() => []);
 		game.traffic.openPlayerEvent(TRADE, "clearance", 1);
 		const player = { kind: "player" } as const;
@@ -912,6 +912,7 @@ describe("whose turn a lane is", () => {
 		const toS = AT_S + 0.1;
 		const expected = (dock: object[]) => [
 			game.traffic.playerTimeline[0],
+			...dock,
 			carried,
 			{
 				stationId: REFINERY,
@@ -921,16 +922,16 @@ describe("whose turn a lane is", () => {
 				participant: player,
 				movement: "launch",
 			},
-			...dock,
 		];
 		const rails = (movement: string) => ({
 			stationId: TRADE,
 			kind: "lane",
-			fromS: 0,
+			fromS: AT_S,
 			toS,
 			participant: player,
 			movement,
 			committed: true,
+			priority: true,
 		});
 		for (const [phase, stationId, dock] of [
 			["flying", TRADE, []],
@@ -940,6 +941,7 @@ describe("whose turn a lane is", () => {
 			["launching", TRADE, [rails("launch")]],
 		] as const) {
 			game.asks.length = 0;
+			game.traffic.playerTimeline.length = 1;
 			game.state.dock = { phase, stationId };
 			game.traffic.tick = Number.NaN;
 			game.tick();
@@ -1031,6 +1033,39 @@ describe("whose turn a lane is", () => {
 			{ stationId: TRADE, fromS: now(5) },
 			{ stationId: REFINERY, fromS: now(6) },
 		]);
+	});
+
+	test("a ship in the lane keeps its claim ahead of every other turn, until its traversal ends", () => {
+		const inLane = (key: CarrierKey, laneEndsAtS: number) =>
+			cruising(key, {
+				phase: "arriving",
+				terminalStationId: TRADE,
+				laneStartedAtS: 480,
+				laneEndsAtS,
+			});
+		const seen = (laneEndsAtS: number) => {
+			const game = scripted(([a]) => [inLane(a, laneEndsAtS)]);
+			game.tick();
+			return game.asks[0].lanes!.map(({ fromS, toS }) => ({ fromS, toS }));
+		};
+		expect(seen(AT_S + 5)).toEqual([{ fromS: 480, toS: AT_S + 0.1 }]);
+		expect(seen(AT_S)).toEqual([]);
+	});
+
+	test("a ship going on after it gave way keeps the start it set out from", () => {
+		const promoted = (over: Partial<Route>) => {
+			const game = scripted(
+				([a]) => [cruising(a, { phase: "lane-queued", ...VISIT, ...over })],
+				() => ({ phase: "arriving" }),
+				1,
+			);
+			game.tick();
+			return game.asks.map((ask) => ask.activeVisit?.outboundArrivalAtS);
+		};
+		expect(promoted({ destinationStationId: "elsewhere" })).toContain(AT_S);
+		expect(
+			promoted({ destinationStationId: "elsewhere", arrivalStartedAtS: 480 }),
+		).not.toContain(AT_S);
 	});
 
 	test("a carrier is dealt as queued only when it stood in a queue a tick ago", () => {

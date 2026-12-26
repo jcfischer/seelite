@@ -13,7 +13,7 @@ describe("docking clearance, the docking computer and the launch hold, every int
 	const reached = new Map<string, number>();
 
 	for (const [name, bounds] of Object.entries(profiles))
-		test(`${name}: no event order demotes a live grant, shows a refusal on an engaged computer, loses a held launch's place or a closing pilot's turn, or moves a docked ship's berth`, async () => {
+		test(`${name}: no event order demotes a live grant, shows a refusal on an engaged computer, loses a held launch's place or a closing pilot's turn, leaves a launch without priority or its turn open, or moves a docked ship's berth`, async () => {
 			const result = await checkDockingModel(bounds);
 			const report = result.violations
 				.map(describeDockingViolation)

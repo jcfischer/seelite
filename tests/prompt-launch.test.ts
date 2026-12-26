@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { length, sub } from "../src/vec3";
+import { newDockSession } from "../src/dock-session";
+import type { SystemTrafficProjection } from "../src/station-route";
 import { approachWorld } from "./helpers/granted-approach";
 
 const TRADE = "station-trade";
@@ -39,6 +41,9 @@ const steadily = (world: World, step: () => void) => {
 	for (const now of world.here()) {
 		const was = before.get(now.key);
 		if (was?.terminalStationId !== now.terminalStationId) continue;
+		const newBerthWhileParked =
+			now.phase === "launch-queued" && now.berthId !== was.berthId;
+		if (newBerthWhileParked) continue;
 		const moved = sub(now.pos, was.pos);
 		const flown = { x: now.vel.x / 10, y: now.vel.y / 10, z: now.vel.z / 10 };
 		expect(length(sub(moved, flown))).toBeLessThan(0.02);
@@ -152,4 +157,136 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 		world.step();
 		expect(openTurns()).toEqual([]);
 	});
+
+	const held = () => {
+		const world = parked({
+			seed: 54,
+			systemIndex: 3,
+			stationId: TRADE,
+			atS: 700,
+		});
+		until(world, () =>
+			world.here().some((r) => (r.apertureBusyUntilS ?? 0) > world.now() + 3),
+		);
+		world.launch();
+		world.step();
+		expect(world.visit.launchHold).not.toBeNull();
+		return world;
+	};
+	const openTurns = (world: World) =>
+		world.traffic.playerTimeline.filter(
+			(e) =>
+				e.priority &&
+				e.movement === "launch" &&
+				e.toS === Number.POSITIVE_INFINITY,
+		);
+
+	test("a held launch ended by leaving the dock some other way keeps no launch turn open", () => {
+		const world = held();
+		world.visit.dock = newDockSession();
+		world.step();
+		world.step();
+		expect(world.visit.launchHold).toBeNull();
+		expect(openTurns(world)).toEqual([]);
+	});
+
+	test("a launch lost on its way out keeps no launch turn open", () => {
+		const world = held();
+		until(world, () => phase(world) === "launching");
+		world.step();
+		expect(openTurns(world)).toHaveLength(1);
+		world.visit.dock = newDockSession();
+		world.step();
+		expect(openTurns(world)).toEqual([]);
+	});
+
+	test("a save restored in the dock, or a new life, starts with no turn", () => {
+		const world = held();
+		world.traffic.clear();
+		world.visit.clearLane();
+		expect(openTurns(world)).toEqual([]);
+		expect(world.visit.hasPriority(TRADE, "launch")).toBe(false);
+	});
+
+	test("a replay puts a ship that gave way to a launch where live Traffic had it", () => {
+		const world = parked({
+			seed: 54,
+			systemIndex: 3,
+			stationId: TRADE,
+			atS: 700,
+		});
+		until(world, () =>
+			flyingIn(world).some((r) => world.now() - r.laneStartedAtS! > 30),
+		);
+		const { key } = flyingIn(world)[0];
+		const flown: [number, SystemTrafficProjection][] = [];
+		world.launch();
+		until(world, () => {
+			flown.push([world.now(), world.route(key)!]);
+			return world.route(key)?.phase === "docked-away";
+		});
+		expect(flown.some(([, r]) => r.phase === "yielding")).toBe(true);
+		for (const [atS, live] of flown.filter((_, n) => n % 25 === 2)) {
+			const again = world.replay(key, atS);
+			expect(again.phase).toBe(live.phase);
+			expect(length(sub(again.pos, live.pos))).toBeLessThan(1e-3);
+		}
+	});
+
+	test("a pilot who docks and launches without a pause starves no carrier", () => {
+		const world = parked({
+			seed: 54,
+			systemIndex: 3,
+			stationId: TRADE,
+			atS: 3_000,
+		});
+		const waitingSince = new Map<string, number>();
+		const last = new Map<string, string>();
+		let docked = 0;
+		let departed = 0;
+		const watch = () => {
+			steadily(world, world.step);
+			for (const { key, phase: now, terminalStationId } of world.traffic
+				.routes) {
+				const was = last.get(key);
+				last.set(key, now);
+				if (terminalStationId !== TRADE || !now.endsWith("-queued"))
+					waitingSince.delete(key);
+				else if (!waitingSince.has(key)) waitingSince.set(key, world.now());
+				if (was === "arriving" && /^(docked-away|parked-home)$/.test(now))
+					docked++;
+				if (was === "launch-queued" && now !== was) {
+					expect(now).toBe("departing");
+					departed++;
+				}
+				if (was === "arriving" && now !== was)
+					expect(now).toMatch(/^(yielding|docked-away|parked-home)$/);
+			}
+		};
+		const fly = (seconds: number) => {
+			for (let i = 0; i < seconds * 10; i++) watch();
+		};
+		const wait = (met: () => boolean) => {
+			while (!met()) watch();
+		};
+		const endS = world.now() + 3_600;
+		while (world.now() < endS) {
+			fly(20);
+			world.launch();
+			wait(() => phase(world) === "flying");
+			fly(30);
+			world.pilot.rangeKm = 6;
+			expect(world.request()).toBe("granted");
+			for (let i = 0; i < 90; i++) {
+				world.pilot.rangeKm -= 0.02;
+				fly(1);
+			}
+			wait(() => world.cross());
+			wait(() => phase(world) === "docked");
+		}
+		expect(docked).toBeGreaterThan(10);
+		expect(departed).toBeGreaterThan(10);
+		for (const since of waitingSince.values())
+			expect(endS - since).toBeLessThan(3_000);
+	}, 120_000);
 });

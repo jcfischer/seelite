@@ -104,7 +104,8 @@ export type DockingInvariant =
 	| "refused-launch-keeps-first-ready-at"
 	| "docked-berth-kept"
 	| "owned-arrival-turn-kept"
-	| "closing-pilot-has-priority";
+	| "closing-pilot-has-priority"
+	| "launch-has-priority";
 
 /** One broken promise and the shortest event sequence that breaks it. */
 export interface DockingViolation {
@@ -127,6 +128,8 @@ export interface DockingObserved {
 	priorityHeld: number;
 	priorityRested: number;
 	priorityRenewed: number;
+	launchesHeldWithPriority: number;
+	turnsEndedWithTheHold: number;
 }
 
 /** What a run of the checker saw. */
@@ -164,6 +167,8 @@ class Run {
 		priorityHeld: 0,
 		priorityRested: 0,
 		priorityRenewed: 0,
+		launchesHeldWithPriority: 0,
+		turnsEndedWithTheHold: 0,
 	};
 	t = 0;
 	rangeKm = RANGE_KM;
@@ -191,7 +196,14 @@ class Run {
 			rangeKm: () => this.rangeKm,
 			trafficBerths: () => this.traffic,
 			laneRefusal: (_, readyAt, movement) => {
-				if (movement === "launch") this.launchAskedFrom = readyAt;
+				if (movement === "launch") {
+					this.launchAskedFrom = readyAt;
+					if (!this.visit.hasPriority(STATION, "launch"))
+						this.violate(
+							"launch-has-priority",
+							`a launch asked for the lane at t=${this.t} without priority`,
+						);
+				}
 				return this.laneBusy ? LANE_REFUSAL : null;
 			},
 		});
@@ -309,7 +321,12 @@ class Run {
 			: null;
 	}
 
-	check(before: { t: number; state: DockingState; turn: number | null }) {
+	check(before: {
+		t: number;
+		state: DockingState;
+		turn: number | null;
+		launchTurn: boolean;
+	}) {
 		if (grantLive(before.state, before.t)) {
 			if (this.state.clearance.kind === "queued")
 				this.violate(
@@ -353,6 +370,16 @@ class Run {
 				`the computer is engaged and still shows the refusal "${computerRefusal}"`,
 			);
 		const { launchHold } = this.visit;
+		const launchTurn = this.visit.hasPriority(STATION, "launch");
+		if (launchTurn !== (launchHold !== null))
+			this.violate(
+				"launch-has-priority",
+				launchTurn
+					? `a launch turn is open at t=${this.t} with no launch held, ${this.phase}`
+					: `a held launch has no priority at t=${this.t}`,
+			);
+		if (launchTurn) this.observed.launchesHeldWithPriority += 1;
+		else if (before.launchTurn) this.observed.turnsEndedWithTheHold += 1;
 		if (launchHold) {
 			const request = this.visit.laneRequests.get(launchHold.stationId);
 			if (request?.movement !== "launch")
@@ -575,7 +602,12 @@ export const EVENTS: readonly Event[] = [
 ];
 
 const step = (run: Run, event: Event) => {
-	const before = { t: run.t, state: run.state, turn: run.ownedTurn() };
+	const before = {
+		t: run.t,
+		state: run.state,
+		turn: run.ownedTurn(),
+		launchTurn: run.visit.hasPriority(STATION, "launch"),
+	};
 	event.apply(run);
 	run.frame();
 	run.check(before);

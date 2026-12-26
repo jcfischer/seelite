@@ -9,7 +9,7 @@ description: Model-check Seelite's docking clearance protocol, docking computer 
 
 State: dock phase (flying, arriving, docked, launching) × grant (none, queued, live, and the berth it holds) × computer (off, engaged, refused) × held launch, plus the other ships' berths, whether Traffic holds the lane, and the clock.
 
-## The six promises
+## The seven promises
 
 | Invariant | Promise | Harm when broken |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ State: dock phase (flying, arriving, docked, launching) × grant (none, queued, 
 | `docked-berth-kept` | While arriving, docked or launching, the reserved berth is the berth the ship is in. | A clearance press after the grant lapsed reserved a second berth while the ship stayed parked in the first (#1371). |
 | `owned-arrival-turn-kept` | While the pilot flies under a live grant, the arrival turn keeps its first stamp, whatever the computer does. | Letting the computer go sent the pilot to the back of the lane (#521). |
 | `closing-pilot-has-priority` | From the grant on, a flying pilot has priority at any range while they last closed within `TURN_PATIENCE_S`, has none after that until they close again, and is placed from the grant throughout. | A ship that started, or was let into a berth, after the grant went first (#1672); or an idle pilot closes the station for the whole grant. |
+| `launch-has-priority` | Every launch asks for the lane with priority, and a launch turn is open exactly while a launch is held. | A launch queued behind every carrier after a docking (#1672); or a cancelled launch keeps the lane closed to Traffic. |
 
 ## Run it
 
@@ -27,7 +28,7 @@ bun test tests/docking-model.test.ts                        # unit profile, abou
 DOCKING_MODEL_DEEP=1 bun test tests/docking-model.test.ts   # wider bounds, a few minutes
 ```
 
-The run also asserts that its paths reached the cases the invariants guard: a request on a live grant, a request at a full station, a request in the dock session after the grant lapsed, an engage after a refusal, a held launch retried, a hold cancelled, a crossing the lane turned back, an arrival turn kept, and a priority held, rested and renewed (`DockingModelResult.observed`). The profiles are counted together. A zero there means a check went quiet, and it fails rather than passing.
+The run also asserts that its paths reached the cases the invariants guard: a request on a live grant, a request at a full station, a request in the dock session after the grant lapsed, an engage after a refusal, a held launch retried, a hold cancelled, a crossing the lane turned back, an arrival turn kept, a priority held, rested and renewed, and a launch held with priority and its turn ended (`DockingModelResult.observed`). The profiles are counted together. A zero there means a check went quiet, and it fails rather than passing.
 
 ## The events, in the code's terms
 
@@ -77,6 +78,7 @@ The model drives `StationVisit`, which commits before node #1622 do not have, so
 | #520 | `src/docking.ts`, `requestClearance`: drop `grantLive(state, req.gameTime)` from the early return | `live-grant-kept` after `request, request` |
 | #1371 | `src/station-visit.ts`, `requestClearance`: `sessionHere: false` | `docked-berth-kept` after `request, dock, wait-out-grant, request` |
 | #314 | `src/launch-hold.ts`, `pressLaunch`: delete the request on a refusal, or stamp a retry with `gameTime` | `refused-launch-keeps-first-ready-at` after `request, dock, arrive, lane-busy, launch` (then `wait`) |
+| #1672 | `src/launch-hold.ts`, `pressLaunch`: drop `priority: true` | `launch-has-priority` after `request, dock, arrive, launch` |
 | #521 | `src/station-visit.ts`, `dropArrivalTurns`: end every turn, owned or not | `owned-arrival-turn-kept` after `request, wait` |
 | #596 | `src/docking-computer.ts`, `engage`: drop `this.#refusal = null` | `engaged-shows-no-refusal` after `engage-toggle, computer-refuses, engage-toggle` |
 
@@ -88,7 +90,7 @@ Writing `this.dockingComputer.engaged = true` in `main.ts`, #596's original shap
 - Geometry: every crossing here is square and in tolerance, so the corridor phases, a barge and a bounce off the gate stay with `tests/station-visit.test.ts` and `tests/docking.test.ts`.
 - Hostility, the law, contraband scans and closed berths: the model asks with all of them false.
 - The computer's own wait (`queueForLane`) is not an event, and the model closes by halves rather than at the exact share that renews a turn; `tests/station-visit.test.ts` holds both by example.
-- What a carrier does when the priority opens: `tests/granted-arrival.test.ts` runs the visit against live `TrafficAuthority`.
+- What a carrier does when the priority opens: `tests/granted-arrival.test.ts` and `tests/prompt-launch.test.ts` run the visit against live `TrafficAuthority`, which also derives the turn of a launch on its rails.
 - More than one station, jumps and `clearSystemScopedState`, hull delivery that moves the berth (`receiveHull`).
 - The order `Game` applies a visit's effects in (saves, sound, notices, the drawn hull): `tests/station-visit-pin.test.ts` records it.
 - A pass covers the bounds of the profile that ran, not every length of play.
@@ -100,6 +102,7 @@ Writing `this.dockingComputer.engaged = true` in `main.ts`, #596's original shap
 | `live-grant-kept` | `src/docking.ts`: `requestClearance`, `tickDocking`, `grantLive`, `releaseBerth`; `src/station-visit.ts`: `requestClearance`, `occupiedAt`, `stepClearance`, `withdrawGrant` |
 | `engaged-shows-no-refusal` | `src/docking-computer.ts`: `DockingComputer.engage`, `disengage`, `snapshot` |
 | `refused-launch-keeps-first-ready-at` | `src/launch-hold.ts`: `pressLaunch`, `cancelHeldLaunch`, `heldLaunchStep`; `src/station-visit.ts`: `launch`, `cancelLaunch`, `retryHeldLaunch` |
+| `launch-has-priority` | `src/launch-hold.ts`: `pressLaunch`, `cancelHeldLaunch`; `src/station-visit.ts`: `launch`, `cancelLaunch`, `retryHeldLaunch`, `hasPriority` |
 | `docked-berth-kept` | `src/docking.ts`: `requestClearance`'s `sessionHere`, `tickDocking`; `src/station-visit.ts`: `cross`, `endTraversal`, `requestClearance`, `stepClearance` |
 | `owned-arrival-turn-kept`, `closing-pilot-has-priority` | `src/station-visit.ts`: `stepArrivalTurns`, `stepArrivalTurn`, `dropArrivalTurns`, `renewTurn`, `endTurn`, `hasPriority` |
 

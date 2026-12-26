@@ -15,7 +15,8 @@
  * second page asks for clearance while a carrier is flying in, engages the
  * docking computer, and counts the ships that go in first.
  * The computer then docks the ship, and the same page runs the clock until a
- * carrier holds the lane again, presses LAUNCH, and times the held launch.
+ * carrier is at the aperture, the only thing that still holds a launch, presses
+ * LAUNCH, and times the held launch.
  *
  * Rendered text, not a state object: the glass line is `directorRender`'s
  * `clearanceText`, the string the draw painted, and the launch notice is read
@@ -271,8 +272,12 @@ try {
 					let found = null;
 					for (let i = 0; i < 12_000 && !found; i++) {
 						g.step(0.1);
-						const wait = g.trafficLaneWait(id, g.world.gameTime, "launch");
-						if (wait && wait.waitS !== null) found = wait;
+						found =
+							g.trafficRoutes.find(
+								(route) =>
+									route.terminalStationId === id &&
+									route.apertureBusyUntilS > g.world.gameTime + 1,
+							) ?? null;
 					}
 					if (!found) return { found: false, why: "no wait" };
 					const t0 = g.world.gameTime;
@@ -413,6 +418,14 @@ try {
 					),
 			),
 		JSON.stringify(seen(launches).map((sample) => sample.notice)),
+	);
+	check(
+		"a held launch waits no longer than a ship at the aperture needs",
+		seen(launches).length > 0 &&
+			seen(launches).every(
+				(sample) => sample.actualS !== null && sample.actualS <= 10,
+			),
+		JSON.stringify(seen(launches).map(({ actualS }) => actualS)),
 	);
 	check(
 		"the held launch leaves no later than its estimate said",

@@ -72,6 +72,9 @@ import {
 	type HoldApproach,
 	type LinePlace,
 	approachAt,
+	TRAFFIC_TICK_S,
+	approachFrom,
+	beginYield,
 	settleApproach,
 	yieldAt,
 	yieldClearsAtS,
@@ -755,56 +758,59 @@ const blockedUntil = (
 		key: CarrierKey;
 		movement: "arrival" | "launch";
 		notBeforeS?: number;
-		queued?: boolean;
+		queuedAtS?: number;
 	},
 ): number => {
-	let end = Math.max(readyAt, request?.notBeforeS ?? readyAt);
-	for (const event of [...timeline].sort(
+	const events = [...timeline].sort(
 		(a, b) => a.fromS - b.fromS || a.toS - b.toS,
-	))
-		if (
-			event.stationId === stationId &&
-			event.kind === kind &&
-			event.fromS <= end &&
-			event.toS > end
-		) {
+	);
+	const openFrom = (fromS: number): number => {
+		let end = fromS;
+		for (const event of events)
 			if (
-				kind === "lane" &&
-				request &&
-				event.participant.kind === "carrier" &&
-				event.participant.key === request.key
-			)
-				continue;
-			if (kind === "lane" && request && event.movement && !event.committed) {
-				const winner = laneWinner([
-					{
-						participant: { kind: "carrier", key: request.key },
-						// Waiting behind a committed traversal does not reset queue age.
-						// Comparing at `end` made an older Carrier look newer after each
-						// delay, so it yielded to the player while the player correctly
-						// yielded to its original ready time: a permanent mutual wait.
-						readyAt,
-						kind: request.movement,
-					},
-					{
-						participant: event.participant,
-						readyAt: event.fromS,
-						kind: event.movement,
-					},
-				]);
+				event.stationId === stationId &&
+				event.kind === kind &&
+				event.fromS <= end &&
+				event.toS > end
+			) {
 				if (
-					winner?.participant.kind === "carrier" &&
-					winner.participant.key === request.key
+					kind === "lane" &&
+					request &&
+					event.participant.kind === "carrier" &&
+					event.participant.key === request.key
 				)
 					continue;
-			}
-			end = Math.max(end, event.toS);
-		}
-	if (request?.queued)
-		for (const event of timeline)
-			if (event.priority && event.stationId === stationId)
+				if (kind === "lane" && request && event.movement && !event.committed) {
+					const winner = laneWinner([
+						{
+							participant: { kind: "carrier", key: request.key },
+							// Waiting behind a committed traversal does not reset queue age.
+							// Comparing at `end` made an older Carrier look newer after each
+							// delay, so it yielded to the player while the player correctly
+							// yielded to its original ready time: a permanent mutual wait.
+							readyAt,
+							kind: request.movement,
+						},
+						{
+							participant: event.participant,
+							readyAt: event.fromS,
+							kind: event.movement,
+						},
+					]);
+					if (
+						winner?.participant.kind === "carrier" &&
+						winner.participant.key === request.key
+					)
+						continue;
+				}
 				end = Math.max(end, event.toS);
-	return end;
+			}
+		return end;
+	};
+	const open = openFrom(Math.max(readyAt, request?.notBeforeS ?? readyAt));
+	return open <= (request?.queuedAtS ?? Number.NEGATIVE_INFINITY)
+		? openFrom(request?.queuedAtS as number)
+		: open;
 };
 
 /** Fixed, star-centric endpoint supplied by the cross-system owner. */
@@ -881,7 +887,7 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 		blockedUntil(timeline, originStationId, "lane", readyAtS, {
 			key: actor.key,
 			movement: "launch",
-			queued: input.queuedFor === "launch",
+			queuedAtS: input.queuedFor === "launch" ? gameTime : undefined,
 		});
 	const departureCommit = { departureStartedAtS: departureAtS };
 	const homeStart = frameAt(record, originStationId, departureAtS);
@@ -1634,23 +1640,28 @@ function projectTrafficFlight(
 			key: actor.key,
 			movement: "arrival",
 			notBeforeS,
-			queued: input.queuedFor === "arrival",
+			queuedAtS: input.queuedFor === "arrival" ? gameTime : undefined,
 		});
-	const approachFrom = (startS: number): HoldApproach => {
+	const firstApproachAt = (startS: number): HoldApproach => {
 		const { frame, system } = frameAt(record, selected.id, startS);
 		const holdRel = sub(
 			trafficHoldProjection(system, selected.id, actor.key, startS).pos,
 			placedBody(system, selected.id).pos,
 		);
-		const km = length(sub(entryPoint(frame), holdRel));
-		const durationS = Math.max(
-			CANONICAL_ROUTE_DT_S,
-			(1.5 * km) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
-		);
-		return { startS, durationS, km };
+		return approachFrom(startS, length(sub(entryPoint(frame), holdRel)), 0);
 	};
+	const resumedAtS = (notBeforeS: number): number | undefined =>
+		timeline.find(
+			(event) =>
+				event.kind === "lane" &&
+				event.stationId === selected.id &&
+				event.participant.kind === "carrier" &&
+				event.participant.key === actor.key &&
+				event.fromS >= notBeforeS,
+		)?.fromS;
+	const firstAtS = input.committedArrivalAtS ?? laneFrom();
 	const { approach, gaveWay } = settleApproach(
-		approachFrom(input.committedArrivalAtS ?? laneFrom()),
+		firstApproachAt(firstAtS),
 		timeline
 			.filter(
 				(event) =>
@@ -1659,11 +1670,13 @@ function projectTrafficFlight(
 					event.fromS <= gameTime,
 			)
 			.map((event) => event.fromS),
-		(notBeforeS) => approachFrom(laneFrom(notBeforeS)),
+		(notBeforeS) => resumedAtS(notBeforeS) ?? laneFrom(notBeforeS),
 	);
+	const approachCommit = { arrivalStartedAtS: firstAtS };
 	const laneAtS = approach.startS;
 	const terminalApproachS = approach.durationS;
 	const entryAtS = laneAtS + terminalApproachS;
+	const nextTurnAtS = gameTime + TRAFFIC_TICK_S;
 	const entryFrame = frameAt(record, selected.id, entryAtS);
 	const entryRel = entryPoint(entryFrame.frame);
 	const arrival = beginArrival(
@@ -1704,16 +1717,17 @@ function projectTrafficFlight(
 		};
 	};
 	if (gameTime < laneAtS) {
-		const backing = gaveWay && gameTime < gaveWay.course.endS ? gaveWay : null;
-		const at = backing && yieldAt(backing.course, gameTime);
-		const pose = at ? onApproach(at) : holdAt(gameTime);
+		const backing = gaveWay !== null && gameTime < gaveWay.endS;
+		const pose = gaveWay
+			? onApproach(yieldAt(gaveWay, gameTime))
+			: holdAt(gameTime);
 		return withRoute(actor, backing ? "yielding" : "lane-queued", pose, {
 			...departureCommit,
-			...(gaveWay ? { arrivalStartedAtS: gaveWay.startS } : {}),
+			...(gaveWay ? approachCommit : {}),
 			...(backing
 				? {
-						laneStartedAtS: backing.startS,
-						apertureBusyUntilS: yieldClearsAtS(backing.course, gameTime),
+						laneStartedAtS: gaveWay.startS,
+						apertureBusyUntilS: yieldClearsAtS(gaveWay, gameTime),
 					}
 				: {}),
 			destinationStationId: selected.id,
@@ -1740,7 +1754,11 @@ function projectTrafficFlight(
 			onApproach(approachAt(approach, gameTime)),
 			{
 				...departureCommit,
-				arrivalStartedAtS: laneAtS,
+				apertureBusyUntilS:
+					nextTurnAtS < entryAtS
+						? yieldClearsAtS(beginYield(approach, nextTurnAtS), nextTurnAtS)
+						: arrivalEndS,
+				...approachCommit,
 				destinationStationId: selected.id,
 				terminalStationId: selected.id,
 				laneStartedAtS: laneAtS,
@@ -1783,7 +1801,7 @@ function projectTrafficFlight(
 			{
 				...departureCommit,
 				apertureBusyUntilS: arrivalEndS,
-				arrivalStartedAtS: laneAtS,
+				...approachCommit,
 				destinationStationId: selected.id,
 				terminalStationId: selected.id,
 				laneStartedAtS: laneAtS,
@@ -1815,7 +1833,7 @@ function projectTrafficFlight(
 		),
 		{
 			...departureCommit,
-			arrivalStartedAtS: laneAtS,
+			...approachCommit,
 			destinationStationId: finalPhase === "docked-away" ? selected.id : null,
 			terminalStationId: selected.id,
 			chargeAu: HULL_SPECS[actor.hullId].chargeAu,
@@ -2340,7 +2358,7 @@ function markVisit(
 			: activeVisit?.outboundDepartureAtS,
 		visitOutboundArrivalAtS: v.home
 			? activeVisit?.outboundArrivalAtS
-			: r.arrivalStartedAtS,
+			: (r.arrivalStartedAtS ?? activeVisit?.outboundArrivalAtS),
 		visitReturnDepartureAtS: v.home
 			? activeVisit?.returnDepartureAtS
 			: r.departureStartedAtS,

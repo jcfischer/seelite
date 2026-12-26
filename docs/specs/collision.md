@@ -508,7 +508,7 @@ launches ever do is measured rather than assumed.
   `docked-away` (parked), `departing` (the launch, which releases twenty
   metres past the plane, so the centre has cleared it), `arriving` (from
   the tick the lane is granted at the hold, through the traversal) and
-  `yielding` (the same line flown back to the hold, #1672). Collidable:
+  `yielding` (braking on the same line, #1672). Collidable:
   `local-departure`, `local-approach`, the two queues' holds, and a hauler's
   `lane-point-hold` and `jump-windup`. `cruise` and `regenerating` are the
   cruise regime and are C5's (derived: the player's two regimes, applied to

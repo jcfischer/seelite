@@ -65,7 +65,7 @@ describe("a granted docking keeps its turn (#1672)", () => {
 			expect(world.cross()).toBe(true);
 		});
 
-	test("a ship on its way in backs out to its hold, keeps its berth, and docks once the pilot has", () => {
+	test("a ship on its way in stops clear of the aperture, keeps its berth, and docks once the pilot has", () => {
 		const world = approachWorld({
 			seed: 47,
 			systemIndex: 2,
@@ -99,7 +99,7 @@ describe("a granted docking keeps its turn (#1672)", () => {
 						z: now.vel.z * 0.1,
 					}),
 				),
-			).toBeLessThan(0.005);
+			).toBeLessThan(0.006);
 			expect(now.berthId).toBe(berthId!);
 			before = now;
 			if (!docked && world.pilot.rangeKm <= GATE_KM) {

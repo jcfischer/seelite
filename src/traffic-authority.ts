@@ -189,6 +189,7 @@ const visitPromotedNow = (
 	if (
 		!prior ||
 		!isArrivalQueue(prior.phase) ||
+		prior.arrivalStartedAtS !== undefined ||
 		isArrivalQueue(projection.phase)
 	)
 		return undefined;
@@ -537,6 +538,7 @@ export class TrafficAuthority {
 		this.routes.length = 0;
 		this.pruneTimelines(atS);
 		this.recordPriorityTurns(atS);
+		this.renewCarrierLanes(atS);
 		const state: TickState = {
 			atS,
 			system: makeSystem(this.host.system().record, atS),
@@ -585,35 +587,41 @@ export class TrafficAuthority {
 		return berths;
 	}
 
+	private priorityTurns(): Map<string, "arrival" | "launch"> {
+		const turns = new Map<string, "arrival" | "launch">();
+		for (const [stationId, { movement, priority }] of this.host.laneRequests())
+			if (priority) turns.set(stationId, movement);
+		const { phase, stationId } = this.host.dock();
+		if (stationId && phase === "arriving") turns.set(stationId, "arrival");
+		if (stationId && phase === "launching") turns.set(stationId, "launch");
+		return turns;
+	}
+
 	private recordPriorityTurns(atS: number): void {
-		const requests = this.host.laneRequests();
-		const open = this.playerTimeline.filter(
-			(event) => event.priority && event.toS === Number.POSITIVE_INFINITY,
-		);
-		for (const event of open) {
-			const request = requests.get(event.stationId);
-			if (!request?.priority || request.movement !== event.movement)
-				event.toS = atS;
+		const turns = this.priorityTurns();
+		for (const event of this.playerTimeline) {
+			if (!event.priority || event.toS !== Number.POSITIVE_INFINITY) continue;
+			if (turns.get(event.stationId) === event.movement)
+				turns.delete(event.stationId);
+			else event.toS = atS;
 		}
-		for (const [stationId, { movement, priority }] of requests)
-			if (
-				priority &&
-				!open.some(
-					(event) =>
-						event.stationId === stationId &&
-						event.toS === Number.POSITIVE_INFINITY,
-				)
-			)
-				this.playerTimeline.push({
-					stationId,
-					kind: "lane",
-					fromS: atS,
-					toS: Number.POSITIVE_INFINITY,
-					participant: { kind: "player" },
-					movement,
-					committed: true,
-					priority,
-				});
+		for (const [stationId, movement] of turns)
+			this.playerTimeline.push({
+				stationId,
+				kind: "lane",
+				fromS: atS,
+				toS: Number.POSITIVE_INFINITY,
+				participant: { kind: "player" },
+				movement,
+				committed: true,
+				priority: true,
+			});
+	}
+
+	private renewCarrierLanes(atS: number): void {
+		for (const route of this.previousRoutes.values())
+			if ((route.laneEndsAtS ?? atS) > atS)
+				this.recordCarrierLane(route, atS + 0.1);
 	}
 
 	private lanesClaimed(atS: number): TrafficArbitrationEvent[] {
@@ -634,17 +642,6 @@ export class TrafficAuthority {
 					participant: { kind: "player" },
 					movement: request.movement,
 				});
-		const { phase, stationId } = this.host.dock();
-		if ((phase === "arriving" || phase === "launching") && stationId)
-			lanes.push({
-				stationId,
-				kind: "lane",
-				fromS: 0,
-				toS,
-				participant: { kind: "player" },
-				movement: phase === "launching" ? "launch" : "arrival",
-				committed: true,
-			});
 		return lanes;
 	}
 

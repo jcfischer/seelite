@@ -1,19 +1,27 @@
 import { TRAFFIC_STATION_LOCAL_SPEED_KM_S } from "./station-traffic";
 
 const TICK_HZ = 10;
-const BRAKE_S = 6;
-const CLEAR_KM = 0.2;
-const BACK_ACCEL_KMS2 = 0.01;
 
-/** A carrier's flight from its hold to the aperture: `km` along a straight line, eased at both ends. */
+/** How long Traffic waits between two arbitrations. */
+export const TRAFFIC_TICK_S = 1 / TICK_HZ;
+
+const BRAKE_S = 6;
+const BRAKE_ACCEL_KMS2 = TRAFFIC_STATION_LOCAL_SPEED_KM_S / BRAKE_S;
+const BACK_ACCEL_KMS2 = 0.01;
+const CLEAR_KM = 0.2;
+const WAIT_KM = 1;
+
+/** A carrier's flight to the aperture along the straight line from its hold, eased at both ends, from rest at `fromU` of that line. */
 export interface HoldApproach {
 	startS: number;
 	durationS: number;
-	km: number;
+	lineKm: number;
+	fromU: number;
 }
 
-/** A carrier giving way on its approach (#1672): it brakes short of the aperture, then backs out to its hold. */
+/** A carrier giving way on its approach (#1672): it brakes, backs off if it stopped too near the aperture, and waits there. */
 export interface TrafficYield {
+	startS: number;
 	fromS: number;
 	brakeS: number;
 	backS: number;
@@ -21,10 +29,9 @@ export interface TrafficYield {
 	fromU: number;
 	speedU: number;
 	restU: number;
-	km: number;
+	waitU: number;
+	lineKm: number;
 }
-
-const smooth = (u: number) => u * u * (3 - 2 * u);
 
 /** A place on that line, 0 at the hold and 1 at the aperture, and how fast it changes. */
 export interface LinePlace {
@@ -32,13 +39,29 @@ export interface LinePlace {
 	perS: number;
 }
 
+const smooth = (u: number) => u * u * (3 - 2 * u);
+
+/** The approach that starts at `startS` from rest at `fromU`. */
+export function approachFrom(
+	startS: number,
+	lineKm: number,
+	fromU: number,
+): HoldApproach {
+	const durationS =
+		(1.5 * lineKm * (1 - fromU)) / TRAFFIC_STATION_LOCAL_SPEED_KM_S;
+	return { startS, durationS, lineKm, fromU };
+}
+
 /** Where an undisturbed ship is on its line. */
 export function approachAt(
-	{ startS, durationS }: HoldApproach,
+	{ startS, durationS, fromU }: HoldApproach,
 	atS: number,
 ): LinePlace {
 	const raw = (atS - startS) / durationS;
-	return { u: smooth(raw), perS: (6 * raw * (1 - raw)) / durationS };
+	return {
+		u: fromU + (1 - fromU) * smooth(raw),
+		perS: ((1 - fromU) * 6 * raw * (1 - raw)) / durationS,
+	};
 }
 
 /** The approach broken off at `fromS`, which must fall inside it. */
@@ -46,46 +69,62 @@ export function beginYield(
 	approach: HoldApproach,
 	fromS: number,
 ): TrafficYield {
-	const { km } = approach;
+	const { startS, lineKm } = approach;
 	const { u: fromU, perS: speedU } = approachAt(approach, fromS);
-	const brakeS = Math.min(BRAKE_S, (1 - fromU) / speedU);
+	const brakeS = Math.min(
+		(speedU * lineKm) / BRAKE_ACCEL_KMS2,
+		(1 - fromU) / speedU,
+	);
 	const restU = fromU + (speedU * brakeS) / 2;
+	const waitU = Math.min(restU, 1 - WAIT_KM / lineKm);
+	const backKm = (restU - waitU) * lineKm;
 	const backS = Math.max(
-		(1.5 * restU * km) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
-		Math.sqrt((6 * restU * km) / BACK_ACCEL_KMS2),
+		(1.5 * backKm) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
+		Math.sqrt((6 * backKm) / BACK_ACCEL_KMS2),
 	);
 	const endS = Math.ceil((fromS + brakeS + backS) * TICK_HZ) / TICK_HZ;
-	return { fromS, brakeS, backS, endS, fromU, speedU, restU, km };
+	return {
+		startS,
+		fromS,
+		brakeS,
+		backS,
+		endS,
+		fromU,
+		speedU,
+		restU,
+		waitU,
+		lineKm,
+	};
 }
 
 /** Where a ship giving way is on its line. */
 export function yieldAt(
-	{ fromS, brakeS, backS, fromU, speedU, restU }: TrafficYield,
+	{ fromS, brakeS, backS, fromU, speedU, restU, waitU }: TrafficYield,
 	atS: number,
 ): LinePlace {
 	const t = atS - fromS;
-	// Stryker disable next-line EqualityOperator: at the end of the brake both laws are at rest on the same point
 	if (t < brakeS)
 		return {
 			u: fromU + speedU * t * (1 - t / (2 * brakeS)),
 			perS: speedU * (1 - t / brakeS),
 		};
-	const raw = Math.min(1, (t - brakeS) / backS);
+	if (t >= brakeS + backS) return { u: waitU, perS: 0 };
+	const raw = (t - brakeS) / backS;
 	return {
-		u: restU * (1 - smooth(raw)),
-		perS: (-6 * restU * raw * (1 - raw)) / backS,
+		u: restU - (restU - waitU) * smooth(raw),
+		perS: (-6 * (restU - waitU) * raw * (1 - raw)) / backS,
 	};
 }
 
 /** When a ship giving way is far enough out for another to cross, or `undefined` once it is. */
 export function yieldClearsAtS(
-	{ fromS, brakeS, backS, restU, km }: TrafficYield,
+	{ fromS, brakeS, backS, restU, waitU, lineKm }: TrafficYield,
 	atS: number,
 ): number | undefined {
-	const clearU = 1 - CLEAR_KM / km;
-	// Stryker disable next-line ConditionalExpression,EqualityOperator: short of the clear point asin has no answer and the last line says undefined too, and a rest exactly on it is a single value no route lands on
+	const clearU = 1 - CLEAR_KM / lineKm;
 	if (restU <= clearU) return undefined;
-	const raw = 0.5 - Math.sin(Math.asin((2 * clearU) / restU - 1) / 3);
+	const share = (restU - clearU) / (restU - waitU);
+	const raw = 0.5 - Math.sin(Math.asin(1 - 2 * share) / 3);
 	const clearsAtS = fromS + brakeS + raw * backS;
 	return atS < clearsAtS ? clearsAtS : undefined;
 }
@@ -94,21 +133,20 @@ export function yieldClearsAtS(
 export function settleApproach(
 	first: HoldApproach,
 	turnsAtS: readonly number[],
-	nextApproach: (notBeforeS: number) => HoldApproach,
+	resumesAtS: (notBeforeS: number) => number,
 ): {
 	approach: HoldApproach;
-	gaveWay: { startS: number; course: TrafficYield } | null;
+	gaveWay: TrafficYield | null;
 } {
 	let approach = first;
-	let gaveWay: { startS: number; course: TrafficYield } | null = null;
+	let gaveWay: TrafficYield | null = null;
 	for (;;) {
-		const { startS, durationS } = approach;
+		const { startS, durationS, lineKm } = approach;
 		const turnAtS = Math.min(
 			...turnsAtS.filter((atS) => atS > startS && atS < startS + durationS),
 		);
 		if (turnAtS === Number.POSITIVE_INFINITY) return { approach, gaveWay };
-		const course = beginYield(approach, turnAtS);
-		gaveWay = { startS, course };
-		approach = nextApproach(course.endS);
+		gaveWay = beginYield(approach, turnAtS);
+		approach = approachFrom(resumesAtS(gaveWay.endS), lineKm, gaveWay.waitU);
 	}
 }

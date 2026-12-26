@@ -14051,11 +14051,9 @@ class Game {
 	 *
 	 * Cold parked projections make berth occupancy truthful, but they do not
 	 * reconstruct an actor already committed to the shared transit lane — so
-	 * an authority still warming refuses. A pre-registered computer/launch
-	 * request is represented in Traffic's authority timeline, but it still
-	 * competes by the same oldest-ready ordering: registration prevents later
-	 * generated turns from overtaking; it does not grant the player priority
-	 * over an older queued Carrier. The order itself is `playerLaneRefusal`'s.
+	 * an authority still warming refuses. A cleared arrival and a launch have
+	 * priority over every carrier outside the aperture (#1672); any other
+	 * request competes by oldest-ready order, which is `playerLaneRefusal`'s.
 	 */
 	private trafficLaneRefusal(
 		stationId: string,
