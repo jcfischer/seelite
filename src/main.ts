@@ -4357,7 +4357,7 @@ class Game {
 				reachKm,
 			};
 		};
-		const traffic = [local(this.world.ship.pos, HULL_REACH_KM[this.flownHull])];
+		const traffic: ReturnType<typeof local>[] = [];
 		for (const contact of this.trafficContacts.values())
 			traffic.push(
 				local(

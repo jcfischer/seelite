@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { Box3, Group, InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
+import { HULL_REACH_KM } from "../src/ship-mesh";
+import { makeWorldAtSystem } from "../src/sim";
 import {
 	formsInPlay,
 	OUTPOST_FORM,
@@ -13,6 +15,8 @@ import {
 } from "../src/station-activity";
 import { activityModel } from "../src/station-crews";
 import { buildStationForm, stationSilhouetteKm } from "../src/station-mesh";
+import { v3 } from "../src/vec3";
+import { liveGame } from "./lib/game-methods";
 
 const approach = {
 	type: "outpost" as const,
@@ -283,5 +287,63 @@ test("shipyard service craft stay in view for complete circuits in clear space",
 				"utility",
 			]);
 		}
+	}
+});
+
+test("a large ship beside a station stays drawn as the player flies up to it, and yields to real Traffic", async () => {
+	const world = makeWorldAtSystem(47, 42);
+	const contacts = new Map();
+	const work = new StationActivity();
+	const game = await liveGame("updateStationActivity", {
+		world,
+		flownHull: "courier",
+		trafficContacts: contacts,
+		trafficEngagements: new Map(),
+		raiderListed: false,
+		commerceWorld: {
+			galaxies: { [world.system.record.galaxy]: { deficits: {} } },
+		},
+		settings: { value: { quality: "high" } },
+		stationActivity: work,
+	});
+	for (const [type, name] of [
+		["trade", "carrier"],
+		["shipyard", "yard"],
+		["refinery", "tow"],
+	] as const) {
+		const port = world.system.contents.stations.find((s) => s.type === type)!;
+		const body = world.system.byId.get(port.id)!;
+		const root = new Group();
+		const drawn = () => {
+			game.updateStationActivity(
+				{
+					body,
+					station: { root, type, silhouetteKm: 0.43 },
+					zero: { across: v3(1, 0, 0), up: v3(0, 1, 0) },
+					axis: v3(0, 0, 1),
+					distanceKm: 1,
+					scale: 1,
+				},
+				world.ship.pos,
+			);
+			return root.getObjectByName(name)?.visible ?? false;
+		};
+		world.ship.pos = v3(body.pos.x, body.pos.y, body.pos.z + 5);
+		expect(drawn(), name).toBe(true);
+		const berth = root.getObjectByName(name)!.position.clone();
+		const beside = (km: number) =>
+			v3(body.pos.x + berth.x + km, body.pos.y + berth.y, body.pos.z + berth.z);
+		for (const km of [2, 1, 0.4, 0.3, 0.2, 0.1, 0.05, 0]) {
+			world.ship.pos = beside(km);
+			expect(drawn(), `${name} at ${km} km`).toBe(true);
+		}
+		contacts.set("carrier", {
+			pos: beside(0.1),
+			shipType: "freighter",
+			radiusKm: HULL_REACH_KM.freighter,
+		});
+		expect(drawn(), `${name} beside Traffic`).toBe(false);
+		contacts.clear();
+		work.detach();
 	}
 });
