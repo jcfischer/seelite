@@ -241,9 +241,6 @@ after it finishes, the oldest ready arrival or launch proceeds. Stable Carrier
 identity breaks ordinary ties. When an arrival and launch become ready at the
 same instant, the launch goes first because it releases a berth. Traffic actors and
 the player's launch use this arbitration; a cleared arrival has priority, below.
-A carrier's place is the time it asked, but it cannot enter the lane before the
-tick it is let in: a ship that waited many minutes for a berth starts from now,
-behind whatever holds the lane (#1672).
 
 **A cleared pilot goes before every carrier outside the aperture (#1672).** The
 principal's playtest replaced #521's rule, which kept the pilot's place in the
@@ -254,7 +251,9 @@ the director's range or a bounce at the plane keeps it.
 
 - A carrier inside the aperture, arriving or launching, finishes. That is the
   only wait left, and it is at most one interior traversal.
-- A carrier in its berth or at its hold stays there.
+- A carrier in its berth or at its hold stays there, however long ago it asked.
+  A ship that waited many minutes for a berth and got one during the pilot's
+  approach used to go first on that old request.
 - A carrier between its hold and the aperture is `yielding`: it brakes, backs
   out along the line it came in on and waits at its hold, with the same berth.
   It docks when the turn ends. It counts as in the way only while it is within

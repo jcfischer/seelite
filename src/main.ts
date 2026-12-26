@@ -13100,9 +13100,11 @@ class Game {
 				// the glass and the bounce at the plane cannot disagree. The grant
 				// test here only saves the Traffic query; `dockingDirector` owns the
 				// rule that a wait shows under a live grant and no block.
-				laneWait: grantLive(this.dockingStateOf(id), this.world.gameTime)
-					? this.trafficLaneWait(id, this.visit.arrivalReadyAt(id), "arrival")
-					: null,
+				laneWait:
+					this.dock.phase === "flying" &&
+					grantLive(this.dockingStateOf(id), this.world.gameTime)
+						? this.trafficLaneWait(id, this.visit.arrivalReadyAt(id), "arrival")
+						: null,
 			});
 			return directorEngaged(director) ? director : null;
 		};

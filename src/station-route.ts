@@ -747,6 +747,7 @@ const blockedUntil = (
 		key: CarrierKey;
 		movement: "arrival" | "launch";
 		notBeforeS?: number;
+		queuedAtS?: number;
 	},
 ): number => {
 	let end = Math.max(readyAt, request?.notBeforeS ?? readyAt);
@@ -791,14 +792,23 @@ const blockedUntil = (
 			}
 			end = Math.max(end, event.toS);
 		}
+	const queuedAtS = request?.queuedAtS ?? Number.NEGATIVE_INFINITY;
+	if (kind === "lane" && end <= queuedAtS)
+		for (const event of timeline)
+			if (
+				event.priority &&
+				event.stationId === stationId &&
+				event.fromS <= queuedAtS
+			)
+				end = Math.max(end, event.toS);
 	return end;
 };
 
-const laneFloorAtS = (
-	{ laneFloor }: Pick<SystemTrafficAuthorityInput, "laneFloor">,
+const queuedLaneAtS = (
+	{ queuedLane }: Pick<SystemTrafficAuthorityInput, "queuedLane">,
 	movement: "arrival" | "launch",
 ): number | undefined =>
-	laneFloor?.movement === movement ? laneFloor.atS : undefined;
+	queuedLane?.movement === movement ? queuedLane.atS : undefined;
 
 const TRAFFIC_TICK_HZ = 1 / CANONICAL_ROUTE_DT_S;
 const YIELD_BRAKE_S = 6;
@@ -896,7 +906,7 @@ interface TrafficLegInput {
 	pendingIntent: SystemTrafficProjection["pendingIntent"];
 	committedDepartureAtS?: number;
 	committedArrivalAtS?: number;
-	laneFloor?: SystemTrafficAuthorityInput["laneFloor"];
+	queuedLane?: SystemTrafficAuthorityInput["queuedLane"];
 	/** Shared across every leg one actor projection may visit. */
 	cruiseBudget?: { remainingTicks: number };
 }
@@ -932,7 +942,7 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 		blockedUntil(timeline, originStationId, "lane", readyAtS, {
 			key: actor.key,
 			movement: "launch",
-			notBeforeS: laneFloorAtS(input, "launch"),
+			queuedAtS: queuedLaneAtS(input, "launch"),
 		});
 	const departureCommit = { departureStartedAtS: departureAtS };
 	const homeStart = frameAt(record, originStationId, departureAtS);
@@ -1677,11 +1687,13 @@ function projectTrafficFlight(
 		});
 	if (!assignedBerth && berth && input.recordBerthAssignments !== false)
 		input.berthCache?.set(berthAssignmentKey, berth.id);
-	const laneFrom = (notBeforeS: number | undefined) =>
+	const queuedAtS = queuedLaneAtS(input, "arrival");
+	const laneFrom = (notBeforeS?: number) =>
 		blockedUntil(timeline, selected.id, "lane", clearanceAtS, {
 			key: actor.key,
 			movement: "arrival",
 			notBeforeS,
+			queuedAtS,
 		});
 	const approachFrom = (startS: number) => {
 		const { frame, system } = frameAt(record, selected.id, startS);
@@ -1696,8 +1708,7 @@ function projectTrafficFlight(
 		);
 		return { startS, durationS, km };
 	};
-	const floorS = laneFloorAtS(input, "arrival");
-	let approach = approachFrom(input.committedArrivalAtS ?? laneFrom(floorS));
+	let approach = approachFrom(input.committedArrivalAtS ?? laneFrom());
 	let gaveWay: { startS: number; km: number; course: Yield } | null = null;
 	for (;;) {
 		const { startS, durationS, km } = approach;
@@ -1716,7 +1727,7 @@ function projectTrafficFlight(
 		if (turnAtS === Number.POSITIVE_INFINITY) break;
 		const course = beginYield(approach, turnAtS);
 		gaveWay = { startS, km, course };
-		approach = approachFrom(laneFrom(Math.max(course.endS, floorS ?? 0)));
+		approach = approachFrom(laneFrom(Math.max(course.endS, queuedAtS ?? 0)));
 	}
 	const laneAtS = approach.startS;
 	const terminalApproachS = approach.durationS;
@@ -1925,7 +1936,7 @@ interface TrafficVisitInput {
 	outboundArrivalAtS?: number;
 	returnDepartureAtS?: number;
 	returnArrivalAtS?: number;
-	laneFloor?: SystemTrafficAuthorityInput["laneFloor"];
+	queuedLane?: SystemTrafficAuthorityInput["queuedLane"];
 	cruiseBudget?: { remainingTicks: number };
 }
 
@@ -1990,7 +2001,7 @@ function projectTrafficVisit(
 		pendingIntent: returnIntent,
 		committedDepartureAtS: input.outboundDepartureAtS,
 		committedArrivalAtS: input.outboundArrivalAtS,
-		laneFloor: input.laneFloor,
+		queuedLane: input.queuedLane,
 		cruiseBudget: input.cruiseBudget,
 	});
 	const outboundCommitments = {
@@ -2058,7 +2069,7 @@ function projectTrafficVisit(
 				: null,
 		committedDepartureAtS: input.returnDepartureAtS,
 		committedArrivalAtS: input.returnArrivalAtS,
-		laneFloor: input.laneFloor,
+		queuedLane: input.queuedLane,
 		cruiseBudget: input.cruiseBudget,
 	});
 	return markVisit(returned, {
@@ -2092,7 +2103,7 @@ export interface SystemTrafficAuthorityInput
 	recordBerthAssignments?: boolean;
 	/** Fixed canonical replay budget used only by incremental cache warm-up. */
 	cruiseTickBudget?: number;
-	laneFloor?: { movement: "arrival" | "launch"; atS: number };
+	queuedLane?: { movement: "arrival" | "launch"; atS: number };
 	/** Continue this already-authoritative visit instead of reselecting by intent. */
 	activeVisit?: {
 		departureAtS: number;

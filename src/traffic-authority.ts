@@ -172,10 +172,10 @@ const isArrivalQueue = (phase: SystemTrafficProjection["phase"]): boolean =>
 	phase === "lane-queued" ||
 	phase === "yielding";
 
-const laneFloorOf = (
+const queuedLaneOf = (
 	prior: SystemTrafficProjection | undefined,
 	atS: number,
-): SystemTrafficAuthorityInput["laneFloor"] => {
+): SystemTrafficAuthorityInput["queuedLane"] => {
 	if (!prior) return undefined;
 	if (prior.phase === "launch-queued") return { movement: "launch", atS };
 	return isArrivalQueue(prior.phase) ? { movement: "arrival", atS } : undefined;
@@ -670,7 +670,7 @@ export class TrafficAuthority {
 			lanePointArrivalCache: this.lanePointArrivalCache,
 			berthCache: this.berthCache,
 			projectionSystem: state.system,
-			laneFloor: laneFloorOf(this.previousRoutes.get(actor.key), state.atS),
+			queuedLane: queuedLaneOf(this.previousRoutes.get(actor.key), state.atS),
 			...claim,
 		});
 	}

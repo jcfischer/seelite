@@ -130,6 +130,34 @@ describe("a granted docking keeps its turn (#1672)", () => {
 		}
 	});
 
+	test("a ship let into a berth after the grant waits, though it asked long before", () => {
+		const REFINERY = "station-refinery";
+		const world = approachWorld({
+			seed: 1984,
+			systemIndex: 0,
+			stationId: REFINERY,
+			atS: 7_000,
+		});
+		const waiting = () =>
+			world.traffic.routes.find(
+				(r) =>
+					r.phase === "clearance-queued" && r.destinationStationId === REFINERY,
+			)?.key;
+		const leaving = () => world.here().some((r) => r.phase === "departing");
+		for (let i = 0; i < 3_000 && !(waiting() && leaving()); i++) world.step();
+		const key = waiting() as string;
+		expect(world.request()).toBe("granted");
+		world.pilot.rangeKm = 30;
+		const phases = new Set<string>();
+		for (let i = 0; i < 600; i++) {
+			world.pilot.rangeKm -= 0.04;
+			world.step();
+			phases.add(world.route(key)?.phase ?? "absent");
+		}
+		expect([...phases]).toEqual(["clearance-queued", "lane-queued"]);
+		expect(world.wins()).toBe(true);
+	});
+
 	test("a pilot who idles far out does not close the station", () => {
 		const world = cleared({
 			seed: 47,
