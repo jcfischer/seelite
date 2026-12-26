@@ -12,6 +12,7 @@ import type { SystemRecord } from "./galaxy";
 import { COMMODITIES } from "./market";
 import { mix, seededRand } from "./rng";
 import { makeSystem } from "./sim";
+import { generateContents, placeBodies } from "./system";
 import {
 	CANONICAL_ROUTE_DT_S,
 	type TrafficCruiseCache,
@@ -164,12 +165,13 @@ export function routeLossPoint(
 	leg: FreighterLeg,
 ) {
 	const cache: TrafficCruiseCache = new Map();
+	const contents = generateContents(record);
 	const clear: number[] = [];
 	// Stryker disable next-line EqualityOperator: at arrivalAtS the ship is already on its final approach
 	for (let at = leg.departureAtS; at < leg.arrivalAtS; at += LOSS_SAMPLE_S) {
 		const { phase, pos } = replayMissingShipment(record, actor, leg, at, cache);
 		// Stryker disable next-line ConditionalExpression: every other phase of a measured voyage lies beside a station, which the clearance excludes
-		if (phase === "cruise" && clearForLoss(pos, makeSystem(record, at).bodies))
+		if (phase === "cruise" && clearForLoss(pos, placeBodies(contents, at)))
 			clear.push(at);
 	}
 	if (!clear.length) return null;

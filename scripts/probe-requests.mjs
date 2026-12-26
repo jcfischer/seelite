@@ -1510,13 +1510,14 @@ try {
 		"no job was taken, and the ship shows only as a beacon that is not the target",
 		await lostPage.evaluate(() => {
 			const g = window.__seelite;
+			g.updateDerelictPresentation(g.world.ship.pos);
+			const freighter = g
+				.selectable()
+				.filter((c) => c.id.endsWith(":missing-freighter"));
 			return (
 				Object.keys(g.requests.byId).length === 0 &&
-				g
-					.selectable()
-					.every(
-						(c) => !c.id.endsWith(":missing-freighter") || c.kind === "beacon",
-					) &&
+				freighter.length > 0 &&
+				freighter.every((c) => c.kind === "beacon") &&
 				!g.targetId?.endsWith(":missing-freighter")
 			);
 		}),
