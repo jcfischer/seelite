@@ -97,16 +97,17 @@ export function arrivalRadiusBoundAu(c: SystemContents): number {
 		),
 	);
 }
+const haulerDistanceAu = (c: SystemContents, s: Station): number =>
+	arrivalRadiusBoundAu(c) +
+	LANE_POINT_ANNULUS_KM[1] / AU_KM +
+	bodyRadiusBoundsKm(c).get(s.id)! / AU_KM;
 export function haulerBounds(
 	record: SystemRecord,
 	c: SystemContents,
 	s: Station,
 	hull: HullId,
 ): HaulerBounds {
-	const distanceAu =
-		arrivalRadiusBoundAu(c) +
-		LANE_POINT_ANNULUS_KM[1] / AU_KM +
-		bodyRadiusBoundsKm(c).get(s.id)! / AU_KM;
+	const distanceAu = haulerDistanceAu(c, s);
 	const interior = stationInterior(
 		s.type,
 		STATION_GEOMETRY[s.type].aperturePlaneKm,
@@ -152,8 +153,12 @@ export function haulerBounds(
 	};
 }
 
-/** Bounds depend on (system, station, hull) only; null where no berth fits. */
-type HaulerBoundsCache = Map<string, HaulerBounds | null>;
+interface CachedBounds {
+	type: Station["type"];
+	distanceAu: number;
+	boundsIfFits: HaulerBounds | null;
+}
+type HaulerBoundsCache = Map<string, CachedBounds>;
 const sharedBounds = new WeakMap<Galaxy, HaulerBoundsCache>();
 function boundsOf(galaxy: Galaxy): HaulerBoundsCache {
 	let cache = sharedBounds.get(galaxy);
@@ -178,7 +183,16 @@ export function buildHaulerPlans(
 	homeIndex: number,
 	contentsFor: ContentsQuery,
 	boundsCache: HaulerBoundsCache = boundsOf(galaxy),
+	distances: Map<Station, number> = new Map(),
 ): HaulerPlan[] {
+	const distanceOf = (c: SystemContents, s: Station): number => {
+		let distanceAu = distances.get(s);
+		if (distanceAu === undefined) {
+			distanceAu = haulerDistanceAu(c, s);
+			distances.set(s, distanceAu);
+		}
+		return distanceAu;
+	};
 	const boundsIfFits = (
 		r: SystemRecord,
 		c: SystemContents,
@@ -186,18 +200,23 @@ export function buildHaulerPlans(
 		hull: HullId,
 	): HaulerBounds | null => {
 		const key = `${r.index}|${s.id}|${hull}`;
-		let bounds = boundsCache.get(key);
-		if (bounds === undefined) {
-			const interior = stationInterior(
-				s.type,
-				STATION_GEOMETRY[s.type].aperturePlaneKm,
-				s.berthSeed,
-			);
-			bounds = fittingTrafficBerths(interior, HULL_SPECS[hull].env).length
-				? haulerBounds(r, c, s, hull)
-				: null;
-			boundsCache.set(key, bounds);
-		}
+		const distanceAu = distanceOf(c, s);
+		const cached = boundsCache.get(key);
+		if (cached?.distanceAu === distanceAu && cached.type === s.type)
+			return cached.boundsIfFits;
+		const interior = stationInterior(
+			s.type,
+			STATION_GEOMETRY[s.type].aperturePlaneKm,
+			s.berthSeed,
+		);
+		const bounds = fittingTrafficBerths(interior, HULL_SPECS[hull].env).length
+			? haulerBounds(r, c, s, hull)
+			: null;
+		boundsCache.set(key, {
+			type: s.type,
+			distanceAu,
+			boundsIfFits: bounds,
+		});
 		return bounds;
 	};
 	const home = galaxy.systems.find((r) => r.index === homeIndex);
@@ -388,8 +407,17 @@ export function inboundCandidates(
 	currentIndex: number,
 	contentsFor: ContentsQuery,
 ): HaulerPlan[] {
+	const distances = new Map<Station, number>();
 	return inboundHomes(galaxy, currentIndex)
-		.flatMap((r) => buildHaulerPlans(galaxy, r.index, contentsFor))
+		.flatMap((r) =>
+			buildHaulerPlans(
+				galaxy,
+				r.index,
+				contentsFor,
+				boundsOf(galaxy),
+				distances,
+			),
+		)
 		.filter(
 			(p) =>
 				p.vocation === "hauler" &&
