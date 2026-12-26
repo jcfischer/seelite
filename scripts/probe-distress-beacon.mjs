@@ -184,7 +184,10 @@ try {
 				g.adoptWorld(ws.advanceTo(w, at));
 			};
 			window.__beacon = { stand, row: () => rowOf(g.commerceWorld) };
-			const at = ws.shortageDueAtS(binding) + 1;
+			const { INCIDENT_ATTACK_S } = await import("/src/incident-attack.ts");
+			const attackS = rowOf(world).attack ? INCIDENT_ATTACK_S : 0;
+			const at =
+				Math.max(ws.shortageDueAtS(binding), binding.lossAtS + attackS) + 1;
 			const station = g.world.system.byId.get(binding.from);
 			const before = { ...station.pos };
 			stand(world, at);
@@ -294,7 +297,7 @@ try {
 		check(
 			`${cause}: the selection carries over from the beacon to the ship`,
 			flown.target === picked.target &&
-				flown.kind === "wreck" &&
+				flown.kind === (cause === "failure" ? "ship" : "wreck") &&
 				flown.name !== "Distress beacon" &&
 				(name === null || flown.name === name),
 			JSON.stringify(flown),

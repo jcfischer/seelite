@@ -1321,8 +1321,14 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-traffic-continuity.mjs",
-			"Checks that live multi-carrier arbitration does not rewrite an existing Traffic trip.",
-			["Traffic", "route continuity", "multi-carrier", "arbitration"],
+			"Checks that live multi-carrier arbitration does not rewrite an existing Traffic trip, and that a freighter under attack passes between the timeline and local flight as the same two ships.",
+			[
+				"Traffic",
+				"route continuity",
+				"multi-carrier",
+				"arbitration",
+				"missing freighter",
+			],
 		),
 		entry(
 			"probe-traffic-engagement.mjs",
