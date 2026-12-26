@@ -274,21 +274,29 @@ describe("a carrier on its way in when a turn with priority opens (#1672)", () =
 		);
 	});
 
+	const queuedAfterStart: Partial<Input> = {
+		queuedFor: "arrival",
+		activeVisit: {
+			departureAtS: launchAtS,
+			launchReadyAtS: launchAtS,
+			awayOrdinal: 0,
+			outboundDepartureAtS: free.departureStartedAtS,
+			outboundArrivalAtS: startS,
+		},
+	};
+
+	test("a ship still braking when the turn is over does not start again before it has stopped", () => {
+		const fromS = startS + 30;
+		const turn = [window(fromS, fromS + 1)];
+		expect(at(fromS + 2, turn, queuedAfterStart).phase).toBe("yielding");
+	});
+
 	test("a ship still waiting after the turn goes on from now, not from when the turn ended", () => {
 		const fromS = startS + 30;
 		const turn = [window(fromS, fromS + 60)];
 		const nowS = fromS + 65;
 		expect(at(nowS, turn).laneStartedAtS).toBe(fromS + 60);
-		const waiting = at(nowS, turn, {
-			queuedFor: "arrival",
-			activeVisit: {
-				departureAtS: launchAtS,
-				launchReadyAtS: launchAtS,
-				awayOrdinal: 0,
-				outboundDepartureAtS: free.departureStartedAtS,
-				outboundArrivalAtS: startS,
-			},
-		});
+		const waiting = at(nowS, turn, queuedAfterStart);
 		expect(waiting.arrivalStartedAtS).toBe(startS);
 		expect(waiting.phase).toBe("arriving");
 		expect(waiting.laneStartedAtS).toBe(nowS);
