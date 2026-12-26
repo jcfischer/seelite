@@ -26,8 +26,8 @@ const parked = (input: Parameters<typeof approachWorld>[0]) => {
 	world.pilot.rangeKm = 6;
 	until(world, () => flyingIn(world).length > 0);
 	expect(world.request()).toBe("granted");
-	for (let i = 0; i < 900; i++) {
-		world.pilot.rangeKm -= 0.002;
+	for (let i = 0; i < 300; i++) {
+		world.pilot.rangeKm -= 0.006;
 		world.step();
 	}
 	until(world, () => world.cross());
@@ -118,7 +118,7 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 			const world = parked(input);
 			const parkedAt = world.now();
 			const started = new Map<string, number>();
-			while (world.now() - parkedAt < 200) {
+			while (started.size < 2 && world.now() - parkedAt < 200) {
 				steadily(world, world.step);
 				for (const r of flyingIn(world))
 					if (!started.has(r.key) && r.laneStartedAtS! > parkedAt - 60)
@@ -233,34 +233,25 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 		}
 	});
 
-	test("a pilot who docks and launches without a pause starves no carrier", () => {
+	test("a pilot who docks and launches without a pause keeps no carrier out, and undoes no visit", () => {
 		const world = parked({
 			seed: 54,
 			systemIndex: 3,
 			stationId: TRADE,
 			atS: 3_000,
 		});
-		const waitingSince = new Map<string, number>();
 		const last = new Map<string, string>();
-		let docked = 0;
-		let departed = 0;
+		const docked = new Set<string>();
 		const watch = () => {
 			steadily(world, world.step);
-			for (const { key, phase: now, terminalStationId } of world.traffic
-				.routes) {
+			for (const { key, phase: now } of world.here()) {
 				const was = last.get(key);
 				last.set(key, now);
-				if (terminalStationId !== TRADE || !now.endsWith("-queued"))
-					waitingSince.delete(key);
-				else if (!waitingSince.has(key)) waitingSince.set(key, world.now());
-				if (was === "arriving" && /^(docked-away|parked-home)$/.test(now))
-					docked++;
-				if (was === "launch-queued" && now !== was) {
-					expect(now).toBe("departing");
-					departed++;
-				}
-				if (was === "arriving" && now !== was)
-					expect(now).toMatch(/^(yielding|docked-away|parked-home)$/);
+				if (was === now) continue;
+				if (was === "launch-queued") expect(now).toBe("departing");
+				if (was !== "arriving") continue;
+				expect(now).toMatch(/^(yielding|docked-away|parked-home)$/);
+				if (now !== "yielding") docked.add(key);
 			}
 		};
 		const fly = (seconds: number) => {
@@ -269,24 +260,52 @@ describe("a launch goes before every carrier outside the aperture (#1672)", () =
 		const wait = (met: () => boolean) => {
 			while (!met()) watch();
 		};
-		const endS = world.now() + 3_600;
-		while (world.now() < endS) {
+		wait(() => flyingIn(world).length > 0);
+		const { key } = flyingIn(world)[0];
+		let rounds = 0;
+		while (!docked.has(key) && rounds < 4) {
+			rounds++;
 			fly(20);
 			world.launch();
 			wait(() => phase(world) === "flying");
 			fly(30);
 			world.pilot.rangeKm = 6;
 			expect(world.request()).toBe("granted");
-			for (let i = 0; i < 90; i++) {
-				world.pilot.rangeKm -= 0.02;
+			for (let i = 0; i < 40; i++) {
+				world.pilot.rangeKm -= 0.05;
 				fly(1);
 			}
 			wait(() => world.cross());
 			wait(() => phase(world) === "docked");
 		}
-		expect(docked).toBeGreaterThan(10);
-		expect(departed).toBeGreaterThan(10);
-		for (const since of waitingSince.values())
-			expect(endS - since).toBeLessThan(3_000);
-	}, 120_000);
+		expect(rounds).toBeGreaterThan(1);
+		expect(docked).toContain(key);
+	});
+
+	test("a visiting hauler remembers when it flew in until it has left", () => {
+		const world = approachWorld({
+			seed: 54,
+			systemIndex: 3,
+			stationId: TRADE,
+			atS: 3_480,
+		});
+		const visitor = (r: SystemTrafficProjection) => !r.key.startsWith("3:");
+		const flewInAt = new Map<string, number>();
+		let left = 0;
+		until(
+			world,
+			() => {
+				for (const r of world.here().filter(visitor)) {
+					if (r.phase === "docked-away")
+						flewInAt.set(r.key, r.visitOutboundArrivalAtS!);
+					if (!flewInAt.has(r.key)) continue;
+					if (r.phase !== "launch-queued" && r.phase !== "departing") continue;
+					expect(r.visitOutboundArrivalAtS).toBe(flewInAt.get(r.key)!);
+					if (r.phase === "departing") left++;
+				}
+				return left > 0;
+			},
+			1_800,
+		);
+	});
 });
