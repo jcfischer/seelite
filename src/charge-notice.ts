@@ -1,6 +1,6 @@
 /**
- * What the cockpit says when the charge for sustained fire lands, and for how
- * long (#457, on #447's ruling).
+ * What the cockpit says when the charge for assault lands, for sustained fire
+ * or a missile hit, and for how long (#457, on #447's ruling).
  *
  * **A charge had no voice a pilot could hear.** `civilian-combat.md` H4's third
  * rung is charged at `ASSAULT_FIRE_S` of landed fire, and until this module the
@@ -51,9 +51,13 @@ export const CHARGE_NOTICE_S = 3.6;
  */
 export const CHARGE_READ_S = 1.2;
 
-/** One charge for sustained fire, as the glass and the log both need it. */
+/** The acts the assault rung is charged for, in the words the pilot reads. */
+export type AssaultAct = "sustained fire" | "missile hit";
+
+/** One charge for assault, as the glass and the log both need it. */
 export interface ChargeEvent {
-	/** The carrier the fire was held on: who the act was done to. */
+	act: AssaultAct;
+	/** The carrier the act was done to. */
 	name: string;
 }
 
@@ -69,7 +73,7 @@ export interface ChargeNotice {
  * (`distress.ts`), and this is what the pilot has been booked for.
  */
 export const chargeNotice = (event: ChargeEvent): string =>
-	`CHARGED  SUSTAINED FIRE ON ${event.name.toUpperCase()}`;
+	`CHARGED  ${event.act.toUpperCase()} ON ${event.name.toUpperCase()}`;
 
 /**
  * The same charge on the Communications log, in the log's own sentence shape
@@ -80,20 +84,20 @@ export const chargeNotice = (event: ChargeEvent): string =>
  * because a record that says something else is a second claim.
  */
 export const chargeLogText = (event: ChargeEvent): string =>
-	`${event.name} — sustained fire, charged as an offence`;
+	`${event.name} — ${event.act}, charged as an offence`;
 
 /**
  * The same event in the exit line's voice, for `#hud` and anything reading it.
  *
  * Here beside the notice rather than inline at the call site, which is where it
  * was when #447 found the claim that it was a voice. `charged` is false for a
- * five seconds the target's own standing made lawful (F7): nothing was charged,
+ * act the target's own standing made lawful (F7): nothing was charged,
  * so nothing is said on the glass, and the exit line still records the act.
  */
 export const chargeExit = (event: ChargeEvent, charged: boolean): string =>
 	charged
-		? `${event.name} — sustained fire on a citizen, and that is an offence`
-		: `${event.name} — sustained fire`;
+		? `${event.name} — ${event.act} on a citizen, and that is an offence`
+		: `${event.name} — ${event.act}`;
 
 /**
  * The notice after one charge, given whatever is still standing.

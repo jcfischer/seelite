@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	type CarrierConsequence,
 	type CarrierHit,
+	type CarrierOffence,
 	hitCarrier,
 	offenceExit,
 } from "../src/carrier-hit";
@@ -73,10 +74,11 @@ const gun = (damage: number, dt = 0.1): CarrierHit => ({
 	dt,
 });
 
-const missile = (damage: number, from = v3()): CarrierHit => ({
+const missile = (damage: number, from = v3(), byPilot = true): CarrierHit => ({
 	by: "missile",
 	from,
 	damage,
+	byPilot,
 });
 
 const impact = (
@@ -220,6 +222,38 @@ describe("a missile", () => {
 		expect(said(ahead.consequences)).not.toContain("hail");
 	});
 
+	test("the pilot's is assault with the first hit, before the loss, and once", () => {
+		const first = land(fightWith(), missile(1));
+		expect(first.consequences).toEqual([
+			{ kind: "hail" },
+			{ kind: "offence", offence: "assault", act: "missile hit" },
+		]);
+		expect(first.fight.assaultCharged).toBe(true);
+		expect(land(first.fight, missile(1)).consequences).toEqual([]);
+		expect(said(land(fightWith(), missile(LETHAL)).consequences)).toEqual([
+			"hail",
+			"assault",
+			"destroy",
+			"wreck",
+			"destroyed",
+		]);
+	});
+
+	test("one the pilot did not fire is no assault, and leaves the latch open", () => {
+		const { fight, consequences } = land(fightWith(), missile(1, v3(), false));
+		expect(said(consequences)).toEqual(["hail"]);
+		expect(fight.assaultCharged).toBe(false);
+	});
+
+	test("leaves a charge already paid latched, whoever fired it", () => {
+		const paid = fightWith("freighter", { assaultCharged: true });
+		for (const byPilot of [true, false]) {
+			const { fight, consequences } = land(paid, missile(1, v3(), byPilot));
+			expect(said(consequences)).toEqual(["hail"]);
+			expect(fight.assaultCharged).toBe(true);
+		}
+	});
+
 	test("turns an armed hull running from someone else's collision on the pilot", () => {
 		const fight = fightWith("patrol", {}, false);
 		expect(fight.intent).toBe("civilian");
@@ -286,13 +320,21 @@ describe("an impact", () => {
 
 test("an offence's exit line says whether it was charged", () => {
 	const carrier = { callsign: "Porter TR-01", name: "Xelale" };
-	const lines = (["assault", "struck", "destroyed"] as const).flatMap((o) => [
+	const done: CarrierOffence[] = [
+		{ kind: "offence", offence: "assault", act: "sustained fire" },
+		{ kind: "offence", offence: "assault", act: "missile hit" },
+		{ kind: "offence", offence: "struck" },
+		{ kind: "offence", offence: "destroyed" },
+	];
+	const lines = done.flatMap((o) => [
 		offenceExit(o, carrier, true),
 		offenceExit(o, carrier, false),
 	]);
 	expect(lines).toEqual([
 		"Xelale — sustained fire on a citizen, and that is an offence",
 		"Xelale — sustained fire",
+		"Xelale — missile hit on a citizen, and that is an offence",
+		"Xelale — missile hit",
 		"Porter TR-01 disabled — running home, and that is an offence",
 		"Porter TR-01 disabled — running home",
 		"Porter TR-01 destroyed — an offence",

@@ -363,6 +363,7 @@ import {
 import {
 	type CarrierConsequence,
 	type CarrierHit,
+	type CarrierOffence,
 	hitCarrier,
 	offenceExit,
 } from "./carrier-hit";
@@ -3409,7 +3410,7 @@ class Game {
 	 */
 	private readonly hails: { line: RaiderLogLine; name: string }[] = [];
 	/**
-	 * The charges for sustained fire this session has been told about, newest last,
+	 * The assault charges this session has been told about, newest last,
 	 * capped the same way (#457).
 	 *
 	 * **Its own list and not the hails'**, for two reasons that agree. A hail is
@@ -8332,7 +8333,7 @@ class Game {
 				this.hailTrafficCarrier(actor);
 				return;
 			case "offence":
-				this.chargeTrafficOffence(consequence.offence, actor, before, fight);
+				this.chargeTrafficOffence(consequence, actor, before, fight);
 				return;
 			case "transition":
 				this.applyCarrierTransition(actor.key, consequence.event, actor.hullId);
@@ -8497,24 +8498,25 @@ class Game {
 	}
 
 	private chargeTrafficOffence(
-		offence: Offence,
+		done: CarrierOffence,
 		actor: TrafficActor,
 		before: EffectiveCarrier,
 		engagement: Engagement,
 	) {
 		const charge = chargeOffence(
 			this.commerceWorld,
-			this.offenceFacts(actor, before, offence, engagement),
+			this.offenceFacts(actor, before, done.offence, engagement),
 		);
 		this.adoptWorld(charge.world);
 		const charged = charge.heat > 0;
-		const event = { name: this.drawnName(actor) };
+		const name = this.drawnName(actor);
 		this.leg.lastExit = offenceExit(
-			offence,
-			{ ...event, callsign: actor.callsign },
+			done,
+			{ name, callsign: actor.callsign },
 			charged,
 		);
-		if (offence !== "assault" || !charged) return;
+		if (done.offence !== "assault" || !charged) return;
+		const event = { name, act: done.act };
 		// Sounded with the notice, not with the charge: a second charge
 		// inside the first's reading time keeps the first on the glass
 		// (`nextChargeNotice`), and a tone with nothing new to read is noise.
@@ -14882,7 +14884,12 @@ class Game {
 			actor,
 			this.trafficEngagements.get(actor.key) ??
 				this.engageAsDrawn(actor, target, this.localFrame()),
-			{ by: "missile", from: missile.pos, damage: MISSILE.damage },
+			{
+				by: "missile",
+				from: missile.pos,
+				damage: MISSILE.damage,
+				byPilot: missile.shooterName === undefined,
+			},
 		);
 	}
 

@@ -1,7 +1,6 @@
 import { systemIndexOfKey } from "./carrier-key";
-import { chargeExit } from "./charge-notice";
+import { type AssaultAct, chargeExit } from "./charge-notice";
 import type { DuelPilot, PlayerShot } from "./duel";
-import type { Offence } from "./legal";
 import { PLAYER_KILL } from "./raider-wreck";
 import { type FleetStep, PLAYER_SHIP_ID } from "./sim";
 import {
@@ -29,7 +28,7 @@ import type {
 /** What reached the carrier. A gun hit is one frame of the fight, landed or not. */
 export type CarrierHit =
 	| { by: "gun"; pilot: DuelPilot; shot: PlayerShot; dt: number }
-	| { by: "missile"; from: Vec3; damage: number }
+	| { by: "missile"; from: Vec3; damage: number; byPilot: boolean }
 	| {
 			by: "impact";
 			step: Pick<FleetStep, "pos" | "vel" | "impacts">;
@@ -47,7 +46,8 @@ export interface StruckCarrier {
 export type CarrierConsequence =
 	| { kind: "return-fire"; amount: number; side: ShieldSide }
 	| { kind: "hail" }
-	| { kind: "offence"; offence: Offence }
+	| { kind: "offence"; offence: "struck" | "destroyed" }
+	| { kind: "offence"; offence: "assault"; act: AssaultAct }
 	| { kind: "transition"; event: TransitionEvent }
 	| { kind: "wreck" }
 	| { kind: "exit"; text: string };
@@ -56,7 +56,7 @@ interface Landed {
 	fight: Engagement;
 	returnFire?: { amount: number; side: ShieldSide } | null;
 	hails: boolean;
-	assaults: boolean;
+	assault: AssaultAct | null;
 	cause?: Provenance;
 	collision?: { pilotDead: boolean };
 }
@@ -74,7 +74,7 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			fight: step.engagement,
 			returnFire: step.returnFire,
 			hails: step.firstHit,
-			assaults: step.assaultCrossed,
+			assault: step.assaultCrossed ? "sustained fire" : null,
 		};
 	}
 	if (hit.by === "missile") {
@@ -82,14 +82,16 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			fight.flight.nose,
 			sub(hit.from, fight.flight.ship.pos),
 		);
+		const assaults = hit.byPilot && !fight.assaultCharged;
 		return {
 			fight: {
 				...provoke(fight),
 				struckOnce: true,
+				assaultCharged: fight.assaultCharged || assaults,
 				condition: hurt(fight.condition, [{ damage: hit.damage, side }]),
 			},
 			hails: !fight.struckOnce,
-			assaults: false,
+			assault: assaults ? "missile hit" : null,
 		};
 	}
 	const { pos, vel, impacts } = hit.step;
@@ -102,7 +104,7 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			condition: hurt(fight.condition, impacts),
 		},
 		hails: false,
-		assaults: false,
+		assault: null,
 		cause: impacts.length ? impactCauseOf(impacts, PLAYER_SHIP_ID) : undefined,
 		collision: { pilotDead: hit.pilotDead },
 	};
@@ -112,7 +114,8 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
  * Land one hit on an engaged carrier: the fight after it, whether the ship was
  * lost, and what follows outside the fight, to be applied in the order given.
  * The victim hails first. An offence comes after the transitions of the same
- * act and is charged against the carrier's row as it stood before them.
+ * act and is charged against the carrier's row as it stood before them. The
+ * assault is latched on the fight, charged or lawful, so it comes once.
  */
 export function hitCarrier(
 	fight: Engagement,
@@ -126,8 +129,12 @@ export function hitCarrier(
 	const consequences: CarrierConsequence[] = [];
 	if (returnFire) consequences.push({ kind: "return-fire", ...returnFire });
 	if (landed.hails) consequences.push({ kind: "hail" });
-	if (landed.assaults)
-		consequences.push({ kind: "offence", offence: "assault" });
+	if (landed.assault)
+		consequences.push({
+			kind: "offence",
+			offence: "assault",
+			act: landed.assault,
+		});
 	for (const event of trafficImpactTransitions(
 		systemIndexOfKey(actor.key),
 		actor,
@@ -158,14 +165,17 @@ export function hitCarrier(
 	return { fight: landed.fight, lost, consequences };
 }
 
+export type CarrierOffence = Extract<CarrierConsequence, { kind: "offence" }>;
+
 /** The exit line of an offence, charged or lawful. */
 export function offenceExit(
-	offence: Offence,
+	done: CarrierOffence,
 	carrier: { callsign: string; name: string },
 	charged: boolean,
 ): string {
-	if (offence === "assault") return chargeExit(carrier, charged);
-	if (offence === "struck")
+	if (done.offence === "assault")
+		return chargeExit({ name: carrier.name, act: done.act }, charged);
+	if (done.offence === "struck")
 		return `${carrier.callsign} disabled — running home${charged ? ", and that is an offence" : ""}`;
 	return `${carrier.callsign} destroyed${charged ? " — an offence" : ""}`;
 }

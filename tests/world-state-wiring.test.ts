@@ -206,7 +206,7 @@ describe("the Game's world writes", () => {
 		const charge = methodBody("private chargeTrafficOffence(");
 		expect(charge).toContain("const charge = chargeOffence(");
 		expect(charge).toContain(
-			"this.offenceFacts(actor, before, offence, engagement)",
+			"this.offenceFacts(actor, before, done.offence, engagement)",
 		);
 		expect(charge).toContain("this.adoptWorld(charge.world);");
 		expect(charge).not.toContain("saveDirty(");

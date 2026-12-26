@@ -60,7 +60,12 @@ describe("a struck carrier has one name (T18, T35)", () => {
 	});
 
 	test("the charge gives it on the glass and in Events", () => {
-		game.chargeTrafficOffence("assault", actor, {}, {});
+		game.chargeTrafficOffence(
+			{ kind: "offence", offence: "assault", act: "sustained fire" },
+			actor,
+			{},
+			{},
+		);
 		expect(game.leg.charged.text).toBe(
 			`CHARGED  SUSTAINED FIRE ON ${NAME.toUpperCase()}`,
 		);
