@@ -77,19 +77,19 @@ export function wornTo(condition: ShipCondition, points: number) {
 /** A ship that nobody has fired on for `forS`, by the law every ship recharges by. */
 export function rested(condition: ShipCondition, forS: number): ShipCondition {
 	let next = condition;
+	// Stryker disable next-line EqualityOperator: a step of no time changes nothing
 	for (let left = forS; left > 0; left--)
 		next = stepCondition(next, Math.min(1, left), false).condition;
 	return next;
 }
 
-const finite = (v: unknown): v is number =>
-	typeof v === "number" && Number.isFinite(v);
-const keysOf = (raw: unknown, wanted: string[], optional: string[] = []) => {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+const finite = (v: unknown): v is number => Number.isFinite(v);
+const keysOf = (raw: unknown, wanted: string[], optional?: string[]) => {
+	if (!raw) return false;
 	const keys = Object.keys(raw);
 	return (
 		wanted.every((k) => keys.includes(k)) &&
-		keys.every((k) => wanted.includes(k) || optional.includes(k))
+		keys.every((k) => wanted.includes(k) || optional?.includes(k))
 	);
 };
 const isVec = (raw: unknown) =>

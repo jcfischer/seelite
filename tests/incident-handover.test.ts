@@ -9,6 +9,7 @@ import {
 	INCIDENT_ATTACK_S,
 	isAttackScene,
 	isClock,
+	lostAtS,
 	rested,
 	wornTo,
 } from "../src/incident-attack";
@@ -20,6 +21,7 @@ import { JUMP_CHARGE_S } from "../src/hyperspace";
 import {
 	deliveryDueS,
 	INCIDENT_WRECK_S,
+	advanceIncident,
 	incidentPhaseAt,
 } from "../src/incident-time";
 import {
@@ -28,14 +30,23 @@ import {
 } from "../src/inter-system-traffic";
 import { wreckContact } from "../src/long-range-scanner";
 import { withShipment } from "../src/missing-shipment-rows";
-import type { MissingShipmentRow } from "../src/missing-shipment-state";
 import {
+	type MissingShipmentRow,
+	parseMissingShipment,
+} from "../src/missing-shipment-state";
+import { wreckFramePose } from "../src/derelict";
+import {
+	type HullDamage,
 	missingShipmentReading,
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
 import { raiderSlots } from "../src/raider-slots";
 import { raiderDestruction } from "../src/raider-wreck";
-import { fullCondition } from "../src/ship-condition";
+import {
+	fullCondition,
+	type ShipCondition,
+	stepCondition,
+} from "../src/ship-condition";
 import { makeSystem } from "../src/sim";
 import {
 	nextTrafficDepartureAtS,
@@ -48,7 +59,7 @@ import {
 	trafficPresence,
 	trafficRejoins,
 } from "../src/traffic-engagement";
-import { length, sub, type Vec3 } from "../src/vec3";
+import { add, length, sub, type Vec3 } from "../src/vec3";
 import {
 	advanceTo,
 	applyTransition,
@@ -574,6 +585,94 @@ describe("a freighter that got away", () => {
 	});
 });
 
+describe("what the pilot can find of an attacked freighter", () => {
+	const at = onset + 100;
+	const taken = step(begun, at, near);
+	const { slot } = rowOf(begun).attack!;
+	const starId = makeSystem(record, at).contents.star.id;
+	const planetId = generateContents(record).planets[0].id;
+	const beside = (bodyId: string) => {
+		const scene = { ...hurt(sceneOf(taken), 50), bodyId };
+		return incident.endAttack(facts(taken, at, { km: 1, scene }), "freed");
+	};
+	const find = (world: WorldState, now: number) =>
+		missingShipmentWreck(world, makeSystem(record, now), now);
+
+	test("it is a beacon while attacked, and a named ship once free", () => {
+		const victim = find(begun, onset)!;
+		expect(victim).toMatchObject({
+			identified: false,
+			beacon: true,
+			damage: "none",
+			row: { instanceOrdinal: binding.instance, stored: true, containers: [] },
+		});
+		expect(victim.row.containers).toEqual([]);
+		expect(victim.pose.hull).toBe("freighter");
+		expect(victim.solidAt(due)).toBe(true);
+		expect(slot).toBeDefined();
+		const ship = find(beside(starId), at)!;
+		expect(ship).toMatchObject({
+			identified: true,
+			beacon: false,
+			damage: "escaped",
+		});
+		expect(ship.solidAt(at + JUMP_CHARGE_S)).toBe(true);
+		expect(ship.solidAt(at + JUMP_CHARGE_S + 1)).toBe(false);
+	});
+
+	test("only one beside the star is far out", () => {
+		expect(find(beside(starId), at)!.region).toBe("Far from any station");
+		expect(find(beside(planetId), at)!.region).toBeUndefined();
+	});
+
+	test("its place is counted from the body it is beside", () => {
+		const row = rowOf(beside(planetId));
+		const { pos } = wreckFramePose(makeSystem(record, at), planetId, at);
+		const { offset } = row.attack!.scene!.freighter;
+		expect(attackedPos(47, row, at)).toEqual(add(pos, offset));
+	});
+
+	test("it crosses the system and is gone when it arrives", () => {
+		const freed = beside(starId);
+		const row = rowOf(freed);
+		const { arrivesAtS } = row.attack!;
+		const poseAt = (t: number) => freedPose(47, makeSystem(record, t), row, t);
+		const travelled = length(
+			sub(poseAt(arrivesAtS! - 1).pos, poseAt(at + JUMP_CHARGE_S).pos),
+		);
+		expect(travelled).toBeGreaterThan(TRAFFIC_DEMATERIALIZE_KM);
+		expect(find(freed, arrivesAtS! - 1)).not.toBeNull();
+		expect(find(freed, arrivesAtS!)).toBeNull();
+	});
+
+	test("once home, its record is left alone", () => {
+		const freed = beside(starId);
+		const { arrivesAtS } = rowOf(freed).attack!;
+		const home = rowOf(advanceTo(freed, arrivesAtS!));
+		expect(advanceIncident(home, arrivesAtS! + 50)).toBe(home);
+	});
+
+	test("a destroyed hull is a wreck, and any other a ship", () => {
+		const reading = { ...find(begun, onset)!, identified: true };
+		const kindOf = (damage?: HullDamage) =>
+			wreckContact({ ...reading, damage })!.kind;
+		expect(kindOf("attack")).toBe("wreck");
+		expect(kindOf()).toBe("wreck");
+		expect(kindOf("none")).toBe("ship");
+		expect(kindOf("escaped")).toBe("ship");
+	});
+
+	test("the ship that replaces a lost one comes from its home station", () => {
+		const { homeStationId } = rosters[SYSTEM].find(
+			(a) => a.key === binding.key,
+		)!;
+		const { scheduled } = advanceTo(begun, due).galaxies[0].objective[
+			binding.key
+		];
+		expect(scheduled!.initiatedBy!.actorId).toBe(`${SYSTEM}:${homeStationId}`);
+	});
+});
+
 describe("other losses the pilot is beside", () => {
 	test("an accident stays with the timeline", () => {
 		const { lost, binding: b } = laterCase(24);
@@ -691,8 +790,123 @@ describe("a saved attack", () => {
 		expect(broken(world, edit)).toThrow();
 	});
 
+	const lost = advanceTo(begun, due + 5);
+	const freed = incident.endAttack(
+		facts(taken, at, { km: 1, scene: sceneOf(taken) }),
+		"freed",
+	);
+	const { arrivesAtS } = rowOf(freed).attack!;
+	const home = advanceTo(freed, arrivesAtS! + 5);
+	const other = laterCase(24);
+	const crashed = { rowOf: other.rowOf, world: other.lost };
+	const read = (
+		row: MissingShipmentRow,
+		now: number,
+		edit?: (row: Record<string, any>) => void,
+	) => {
+		const raw = JSON.parse(JSON.stringify(row));
+		edit?.(raw);
+		return parseMissingShipment(raw, 47, 0, now);
+	};
+
+	test("is read back as it was, at every stage", () => {
+		for (const world of [armed, begun, taken, lost, freed, home, failure.found])
+			expect(
+				read(world.galaxies[0].missingShipments[0], world.gameTime),
+			).toEqual(world.galaxies[0].missingShipments[0]);
+		expect(read(rowOf(freed), arrivesAtS! - 1)).toEqual(rowOf(freed));
+		expect(read(rowOf(advanceTo(freed, arrivesAtS!)), arrivesAtS!)).toEqual(
+			rowOf(advanceTo(freed, arrivesAtS!)),
+		);
+	});
+
+	const memory = { incidentId: "x" };
+	const seen = [{ source: "2:station-trade", atS: onset }];
+	test.each<[string, WorldState, (row: Record<string, any>) => void]>([
+		["scheduled, with a raider", armed, (r) => (r.attack.slot = "2:raider-00")],
+		["scheduled, but attacked", armed, (r) => (r.phase = "attacked")],
+		["scheduled, with a clock", armed, (r) => (r.clock = rowOf(begun).clock)],
+		["scheduled, on a final approach", armed, (r) => delete r.binding.enRoute],
+		["scheduled, with a cause", armed, (r) => (r.cause = "accident")],
+		[
+			"attacked, by nobody known",
+			begun,
+			(r) => (r.attack.slot = "2:raider-99"),
+		],
+		["attacked, by half a raider", begun, (r) => (r.attack.instance = 0.5)],
+		["attacked, by no instance", begun, (r) => delete r.attack.instance],
+		["attacked, beside no body", taken, (r) => (r.attack.scene.bodyId = "x")],
+		["attacked, and ended", begun, (r) => (r.attack.endedAtS = onset)],
+		["attacked, with an arrival", begun, (r) => (r.attack.arrivesAtS = due)],
+		["attacked, with a claim", begun, (r) => (r.claim = { rewardCr: 5 })],
+		["attacked, and seen", begun, (r) => (r.observations = seen)],
+		["attacked, with an outcome", begun, (r) => (r.timeline.outcome = "lost")],
+		["attacked, and settled", begun, (r) => (r.resolvedAtS = onset)],
+		["attacked, with a memory", begun, (r) => (r.memory = memory)],
+		["attacked, without a clock", begun, (r) => delete r.clock],
+		["attacked, here but nowhere", taken, (r) => delete r.attack.scene],
+		[
+			"attacked for good",
+			begun,
+			(r) => (r.clock.leftS = INCIDENT_ATTACK_S + 1),
+		],
+		["lost, but not ended", lost, (r) => delete r.attack.endedAtS],
+		["lost, before it began", lost, (r) => (r.attack.endedAtS = onset - 1)],
+		["lost, with an arrival", lost, (r) => (r.attack.arrivesAtS = due + 1)],
+		["lost, with a clock", lost, (r) => (r.clock = rowOf(begun).clock)],
+		["free, but not ended", freed, (r) => delete r.attack.endedAtS],
+		["free, without an arrival", freed, (r) => delete r.attack.arrivesAtS],
+		["free, with another arrival", freed, (r) => (r.attack.arrivesAtS += 1)],
+		["free, without its ships", freed, (r) => delete r.attack.scene],
+		["free, with a clock", freed, (r) => (r.clock = rowOf(begun).clock)],
+		["free, with a claim", freed, (r) => (r.claim = { rewardCr: 5 })],
+		["free, and seen", freed, (r) => (r.observations = seen)],
+		["free, with a memory", freed, (r) => (r.memory = memory)],
+		["free, and settled too soon", freed, (r) => (r.resolvedAtS = at)],
+		[
+			"free, with an outcome too soon",
+			freed,
+			(r) => {
+				r.timeline = rowOf(home).timeline;
+			},
+		],
+		["home, but unsettled", home, (r) => delete r.resolvedAtS],
+		["home, settled late", home, (r) => (r.resolvedAtS += 1)],
+		["home, but towed", home, (r) => (r.timeline.outcome = "towed")],
+		["of no phase", freed, (r) => (r.phase = "scheduled")],
+	])("is refused when %s", (_, world, edit) => {
+		const row = rowOf(world);
+		expect(read(row, world.gameTime)).toEqual(row);
+		expect(() => read(row, world.gameTime, edit)).toThrow("inconsistent");
+	});
+
+	test("is refused at the instant its clock runs out, and not before", () => {
+		const left = (leftS: number) => () =>
+			read(rowOf(begun), onset + 50, (r) => (r.clock.leftS = leftS));
+		expect(left(50)).toThrow("inconsistent");
+		expect(left(51)).not.toThrow();
+	});
+
+	test("only a disabled freighter or an attack has a clock", () => {
+		const clock = { sinceS: other.binding.lossAtS, leftS: 5, local: true };
+		const { gameTime } = crashed.world;
+		const row = crashed.rowOf(crashed.world);
+		expect(read(row, gameTime)).toEqual(row);
+		expect(() => read(row, gameTime, (r) => (r.clock = clock))).toThrow();
+		const { found, binding: b } = failure;
+		const adrift = failure.rowOf(found);
+		const timed = (leftS: number) => () =>
+			read(
+				adrift,
+				found.gameTime,
+				(r) => (r.clock = { sinceS: b.lossAtS, leftS, local: true }),
+			);
+		expect(timed(INCIDENT_WRECK_S)).not.toThrow();
+		expect(timed(INCIDENT_WRECK_S + 1)).toThrow("inconsistent");
+		expect(timed(0)).toThrow("inconsistent");
+	});
+
 	test("a loss elsewhere is refused", () => {
-		const lost = advanceTo(begun, due + 5);
 		expect(broken(lost, (r) => (r.loss.pos.x += 1))).toThrow();
 		expect(broken(lost, (r) => (r.attack.endedAtS -= 1))).toThrow();
 	});
@@ -714,6 +928,64 @@ describe("the figures of a fight", () => {
 		const worn = wornTo(struck, endurance(struck) - 3);
 		expect([worn.fore, worn.aft]).toEqual([struck.fore - 3, struck.aft - 3]);
 		expect(endurance(worn)).toBe(endurance(struck) - 3);
+	});
+
+	test("a rest is counted in whole and part seconds", () => {
+		const bare = wornTo(whole, whole.hull);
+		const once = (from: ShipCondition, s: number) =>
+			stepCondition(from, s, false).condition;
+		expect(rested(bare, 2)).toEqual(once(once(bare, 1), 1));
+		expect(rested(bare, 1.5)).toEqual(once(once(bare, 1), 0.5));
+	});
+
+	test("a loss is dated by its end, or by its start where it was instant", () => {
+		expect(lostAtS({ binding, attack: { endedAtS: due } })).toBe(due);
+		expect(lostAtS({ binding, attack: {} })).toBe(onset);
+		expect(lostAtS({ binding })).toBe(onset);
+	});
+
+	const sample = sceneOf(step(begun, onset + 1, near));
+	test.each<[string, (scene: any) => unknown]>([
+		["nothing", () => null],
+		["a list", () => []],
+		["a missing ship", (s) => (delete s.raider, s)],
+		["an unknown field", (s) => ({ ...s, boss: 1 })],
+		["no ship", (s) => ({ ...s, raider: null })],
+		["a ship without a heading", (s) => (delete s.raider.nose, s)],
+		["a ship with a name", (s) => ((s.freighter.name = "x"), s)],
+		["a flat vector", (s) => (delete s.freighter.vel.z, s)],
+		["a fourth axis", (s) => ((s.freighter.vel.w = 1), s)],
+		["a vector in words", (s) => ((s.freighter.vel.x = "1"), s)],
+		["half a condition", (s) => (delete s.raider.condition.heat, s)],
+		["too much condition", (s) => ((s.raider.condition.luck = 1), s)],
+		["a lock in words", (s) => ((s.raider.condition.heatLocked = "no"), s)],
+		["a figure in words", (s) => ((s.raider.condition.energy = "5"), s)],
+		["a figure below nothing", (s) => ((s.raider.condition.energy = -1), s)],
+		["too strong a fore shield", (s) => ((s.raider.condition.fore = 1e6), s)],
+		["too strong an aft shield", (s) => ((s.raider.condition.aft = 1e6), s)],
+		["too strong a hull", (s) => ((s.raider.condition.hull = 1e6), s)],
+		["a dead ship", (s) => ((s.raider.condition.hull = 0), s)],
+		["less than no time", (s) => ({ ...s, paceS: -1 })],
+		["too much time", (s) => ({ ...s, paceS: INCIDENT_ATTACK_S + 1 })],
+	])("a scene with %s is refused", (_, edit) => {
+		const bodies = [sample.bodyId];
+		expect(isAttackScene(sample, bodies)).toBe(true);
+		expect(isAttackScene(edit(structuredClone(sample)), bodies)).toBe(false);
+	});
+
+	test("a scene may be at the first and the last instant", () => {
+		for (const paceS of [0, INCIDENT_ATTACK_S])
+			expect(isAttackScene({ ...sample, paceS }, [sample.bodyId])).toBe(true);
+	});
+
+	test.each<[string, unknown]>([
+		["nothing", null],
+		["no start", { leftS: 5 }],
+		["a mark", { sinceS: 5, leftS: 5, by: 1 }],
+		["no time", { sinceS: 5, leftS: 0 }],
+	])("a clock with %s is refused", (_, clock) => {
+		expect(isClock({ sinceS: 5, leftS: 5 }, 0, 10, 5)).toBe(true);
+		expect(isClock(clock, 0, 10, 5)).toBe(false);
 	});
 
 	test("a rest refills the shields in its own time, of a hull that still can", () => {

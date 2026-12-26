@@ -374,13 +374,12 @@ function parseAdrift(
 		fail();
 }
 
-const isEmpty = (raw: unknown) => Object.keys(object(raw, [])).length === 0;
-
 function parseAttack(seed: number, r: Record<string, any>, now: number): void {
 	const b = r.binding as MissingShipmentRow["binding"];
 	if (r.cause !== undefined || b.enRoute !== true) fail();
 	if (now < b.lossAtS) {
-		if (r.phase !== "scheduled" || !isEmpty(r.attack) || r.clock) fail();
+		object(r.attack, []);
+		if (r.phase !== "scheduled" || r.clock) fail();
 		return;
 	}
 	const a = object(r.attack, [
@@ -406,22 +405,15 @@ function parseAttack(seed: number, r: Record<string, any>, now: number): void {
 		if (r.clock !== undefined) fail();
 		return;
 	}
-	if (
-		r.loss !== undefined ||
-		r.claim !== undefined ||
-		r.identifiedAtS !== undefined ||
-		r.observations.length ||
-		Object.values(r.items).some((i: any) => i.state !== "wreck")
-	)
-		fail();
+	if (r.claim !== undefined || r.observations.length) fail();
 	const row = r as MissingShipmentRow;
 	if (r.phase === "attacked") {
+		object(r.timeline, []);
 		if (
 			!isClock(r.clock, b.lossAtS, INCIDENT_ATTACK_S, now) ||
 			clockDueS(r.clock) <= now ||
 			(r.clock.local && !a.scene) ||
-			r.resolvedAtS !== undefined ||
-			!isEmpty(r.timeline)
+			r.resolvedAtS !== undefined
 		)
 			fail();
 		return;
@@ -430,9 +422,7 @@ function parseAttack(seed: number, r: Record<string, any>, now: number): void {
 	validateOnce(JSON.stringify([seed, b, a]), () => {
 		if (freedArrivalS(seed, row) !== a.arrivesAtS) fail();
 	});
-	const arrived = a.arrivesAtS <= now;
 	const settled = { ...row, resolvedAtS: undefined, timeline: {} };
-	if (arrived !== (r.resolvedAtS !== undefined)) fail();
 	const { timeline, resolvedAtS } = advanceIncident(settled, now);
 	if (
 		r.resolvedAtS !== resolvedAtS ||
@@ -569,8 +559,8 @@ export function parseMissingShipment(
 			return fail();
 	}
 	if (r.attack !== undefined) parseAttack(seed, r, now);
-	if (r.phase === "attacked" || r.phase === "freed") {
-		if (r.memory !== undefined || r.rescue !== undefined) return fail();
+	if (r.phase === "freed") {
+		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
 		return structuredClone(r) as MissingShipmentRow;
 	}
 	if (r.cause === "failure") {

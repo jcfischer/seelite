@@ -295,6 +295,23 @@ describe("an attack flown locally", () => {
 			).toMatchObject({ slot: { key: slot.key } });
 	});
 
+	test("a freighter just as worn as it should be is not shot", () => {
+		const { site, victim } = open(world, at);
+		const paced = paceAttack({ ...site, firing: true }, victim.condition, 0);
+		expect(paced.firing).toBe(false);
+	});
+
+	test("a raider turned on the pilot starts its attack anew", () => {
+		const { encounter } = open(world, at);
+		const { raider } = encounter;
+		const flight = { ...raider!.flight, phase: "flee" as const };
+		const turned = turnOnPilot({
+			...encounter,
+			raider: { ...raider!, flight },
+		});
+		expect(turned.raider!.flight).toEqual({ ...flight, phase: "acquire" });
+	});
+
 	test("the raider gives up only when its time is up and its guns do not reach", () => {
 		const { site, victim, raider } = open(world, at);
 		const apart = (km: number) => {

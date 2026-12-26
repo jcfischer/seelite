@@ -76,7 +76,11 @@ export function openAttack(
 	const victim = engage(
 		{ key, hullId: "freighter", pos, vel, nose, up, voyageOrdinal: voyage },
 		seeds.victim,
-		{ assaultAlreadyCharged: false, byPilot: false },
+		{
+			assaultAlreadyCharged: false,
+			// Stryker disable next-line BooleanLiteral: a freighter is unarmed, so it runs whoever shot it
+			byPilot: false,
+		},
 	);
 	const hunter = flown(system, bodyId, raider, at);
 	const flight: CombatEnemyState = {
