@@ -8320,38 +8320,30 @@ class Game {
 		before: EffectiveCarrier,
 		fight: Engagement,
 	) {
-		switch (consequence.kind) {
-			case "return-fire":
-				this.takeDamage(
-					consequence.amount,
-					consequence.side,
-					`fired on by ${actor.callsign}`,
-					{ kind: "gunfire", name: actor.callsign },
-				);
-				return;
-			case "hail":
-				this.hailTrafficCarrier(actor);
-				return;
-			case "offence":
-				this.chargeTrafficOffence(consequence, actor, before, fight);
-				return;
-			case "transition":
-				this.applyCarrierTransition(actor.key, consequence.event, actor.hullId);
-				return;
-			case "wreck":
-				this.scrapTrafficCarrier(
+		const { kind } = consequence;
+		if (kind === "return-fire")
+			this.takeDamage(
+				consequence.amount,
+				consequence.side,
+				`fired on by ${actor.callsign}`,
+				{ kind: "gunfire", name: actor.callsign },
+			);
+		else if (kind === "hail") this.hailTrafficCarrier(actor);
+		else if (kind === "offence")
+			this.chargeTrafficOffence(consequence, actor, before, fight);
+		else if (kind === "transition")
+			this.applyCarrierTransition(actor.key, consequence.event, actor.hullId);
+		else if (kind === "wreck")
+			this.scrapTrafficCarrier(
+				actor,
+				fight,
+				this.trafficManifest(
 					actor,
-					fight,
-					this.trafficManifest(
-						actor,
-						before.instanceOrdinal,
-						fight.voyageOrdinal,
-					),
-				);
-				return;
-			case "exit":
-				this.leg.lastExit = consequence.text;
-		}
+					before.instanceOrdinal,
+					fight.voyageOrdinal,
+				),
+			);
+		else this.leg.lastExit = consequence.text;
 	}
 
 	/** Step the engaged carriers: return fire, a kill, a divert, or out of range
