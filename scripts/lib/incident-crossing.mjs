@@ -53,7 +53,11 @@ export async function crossIncident(ending) {
 	const beacon = () =>
 		g.wreckReadings().find((w) => w.key.endsWith(":missing-freighter"));
 	const local = () => g.trafficContacts.get(binding.key);
-	const at = () => local()?.pos ?? beacon()?.pose.pos ?? null;
+	const at = () =>
+		g.trafficEngagements.get(binding.key)?.flight.ship.pos ??
+		local()?.pos ??
+		beacon()?.pose.pos ??
+		null;
 	const { bodyId } = attackedPose(
 		armed.seed,
 		g.world.system,

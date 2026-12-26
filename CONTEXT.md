@@ -144,7 +144,10 @@ normal flight, skips the contest and drops straight into the duel, and
 `src/relay-defender.ts` owns the call rule. An attack on a freighter
 (node #1447) is the third source: its raider is already in the duel, with the
 freighter as its opponent, and the pilot is only near it. A pilot who hits that
-raider becomes its opponent, and the encounter counts as provoked from then on. `combat-model.md` §3's rung-chosen
+raider becomes its opponent, and the encounter counts as provoked. While the
+freighter is still there, entering cruise ends that and the raider turns back to
+it; once the freighter is gone, it lasts until the encounter is over.
+`combat-model.md` §3's rung-chosen
 composition makes it a group; today's only composition is a single raider
 filling one **Raider slot** (#324, #563 owns the rest). It is not saved
 history; what a destroyed raider leaves in the world is the slot's own

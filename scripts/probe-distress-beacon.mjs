@@ -1,7 +1,8 @@
 /**
- * The distress beacon of a lost freighter on the running page: not listed until
- * the pilot hears of the loss, then a row on the Navigation list that can be
- * selected, cruised to and identified, for a wreck and for a disabled ship.
+ * The distress beacon of a lost freighter on the running page: listed at once
+ * after an attack, and for a failure only when the pilot has heard of it. Its
+ * row on the Navigation list can be selected, cruised to and identified, for a
+ * wreck and for a disabled ship.
  * https://github.com/jcfischer/seelite/issues/1661
  */
 import { flyToFreighter } from "./lib/beacon-flight.mjs";
@@ -221,9 +222,19 @@ try {
 		await page.waitForFunction(
 			() => document.querySelectorAll("[data-live-nav-target]").length > 0,
 		);
+		const unheard = await page.evaluate(
+			() => window.__beacon.row().observations.length === 0,
+		);
+		const early = await listed();
 		check(
-			`${cause}: no beacon is listed before the pilot hears of the loss`,
-			(await listed()) === null,
+			cause === "piracy"
+				? "piracy: a beacon is listed though the pilot has heard nothing"
+				: `${cause}: no beacon is listed before the pilot hears of the loss`,
+			unheard &&
+				(cause === "piracy"
+					? early?.name === "Distress beacon" && early.kind === "BEACON"
+					: early === null),
+			JSON.stringify({ unheard, early }),
 		);
 		await page.evaluate(async (by) => {
 			const g = window.__seelite;
