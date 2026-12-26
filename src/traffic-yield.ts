@@ -78,10 +78,7 @@ export function beginYield(
 	const restU = fromU + (speedU * brakeS) / 2;
 	const waitU = Math.min(restU, 1 - WAIT_KM / lineKm);
 	const backKm = (restU - waitU) * lineKm;
-	const backS = Math.max(
-		(1.5 * backKm) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
-		Math.sqrt((6 * backKm) / BACK_ACCEL_KMS2),
-	);
+	const backS = Math.sqrt((6 * backKm) / BACK_ACCEL_KMS2);
 	const endS = Math.ceil((fromS + brakeS + backS) * TICK_HZ) / TICK_HZ;
 	return {
 		startS,
@@ -103,6 +100,7 @@ export function yieldAt(
 	atS: number,
 ): LinePlace {
 	const t = atS - fromS;
+	// Stryker disable next-line EqualityOperator: at the end of the brake both laws are at rest on the same point
 	if (t < brakeS)
 		return {
 			u: fromU + speedU * t * (1 - t / (2 * brakeS)),
@@ -122,6 +120,7 @@ export function yieldClearsAtS(
 	atS: number,
 ): number | undefined {
 	const clearU = 1 - CLEAR_KM / lineKm;
+	// Stryker disable next-line ConditionalExpression,EqualityOperator: short of the clear point asin has no answer and the last line says undefined too, and a rest exactly on it is a single value no route lands on
 	if (restU <= clearU) return undefined;
 	const share = (restU - clearU) / (restU - waitU);
 	const raw = 0.5 - Math.sin(Math.asin(1 - 2 * share) / 3);

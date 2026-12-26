@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
-import { buildHaulerPlans } from "../src/inter-system-traffic";
+import {
+	buildHaulerPlans,
+	haulerVoyage,
+	inboundCandidates,
+	routeVoyages,
+} from "../src/inter-system-traffic";
 import {
 	START_GALAXY,
 	bodyVelocity,
@@ -324,4 +329,31 @@ describe("a carrier on its way in when a turn with priority opens (#1672)", () =
 		expect(queued(undefined, [before, rival(nowS)])).toBe("arriving");
 		expect(launching(undefined)).toBe("departing");
 	});
+});
+
+test("a visiting hauler on its way out still says when it flew in (#1672)", () => {
+	const contentsFor = (index: number) =>
+		generateContents(galaxy.systems[index]);
+	const plan = inboundCandidates(galaxy, 2, contentsFor)[0];
+	const voyage = haulerVoyage(plan, 0);
+	const leavesFromS = voyage.parkedBoundaryS;
+	const visiting = (gameTime: number, activeVisit?: Input["activeVisit"]) =>
+		projectSystemTrafficAuthority({
+			record,
+			actor: plan.actor,
+			gameTime,
+			cruiseCache,
+			haulerVoyages: routeVoyages(galaxy, plan, 2, gameTime, contentsFor, 0),
+			activeVisit,
+		});
+	const flewInAtS = visiting(leavesFromS - 1).arrivalStartedAtS as number;
+	const visit = {
+		departureAtS: voyage.awayBoundaryS,
+		launchReadyAtS: voyage.awayBoundaryS,
+		awayOrdinal: 0,
+		outboundArrivalAtS: flewInAtS,
+	};
+	let atS = leavesFromS;
+	while (visiting(atS, visit).phase !== "departing") atS += 1;
+	expect(visiting(atS, visit).visitOutboundArrivalAtS).toBe(flewInAtS);
 });

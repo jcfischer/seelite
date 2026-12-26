@@ -28,7 +28,7 @@ describe("a carrier that gives way on its approach (#1672)", () => {
 		}
 	});
 
-	for (const fromU of [0, 0.5])
+	for (const fromU of [0, 0.5, 0.8])
 		for (const raw of [0.001, 0.05, 0.5, 0.93, 0.999])
 			test(`from ${fromU} of its line, turned ${raw * 100}% of the way in time, it slows without a jump and keeps what it flew`, () => {
 				const approach = approachFrom(100, LINE_KM, fromU);
@@ -75,15 +75,6 @@ describe("a carrier that gives way on its approach (#1672)", () => {
 			hardest = Math.max(hardest, Math.abs(speed(t) - speed(t - 0.01)) / 0.01);
 		expect(hardest).toBeGreaterThan(0.0095);
 		expect(hardest).toBeLessThanOrEqual(0.01 + 1e-9);
-	});
-
-	test("a long way back is flown at the station's local speed", () => {
-		const long = beginYield(approachFrom(0, 40, 0), 590);
-		const backing = { ...long, waitU: 0, backS: (1.5 * long.restU * 40) / 0.1 };
-		let fastest = 0;
-		for (let t = 590; t < 590 + backing.brakeS + backing.backS; t += 0.5)
-			fastest = Math.max(fastest, -yieldAt(backing, t).perS * 40);
-		expect(fastest).toBeCloseTo(TRAFFIC_STATION_LOCAL_SPEED_KM_S, 3);
 	});
 
 	test("wherever it is turned it is out of the way within ten seconds, and never in it if it did not come near", () => {

@@ -327,6 +327,7 @@
 		"tests/probe-selection.test.ts": 3065,
 		"tests/probe-settings-key.test.ts": 338,
 		"tests/probe-ship-surface-fixture.test.ts": 1,
+		"tests/prompt-launch.test.ts": 93000,
 		"tests/public-site.test.ts": 783,
 		"tests/punch-sound.test.ts": 201,
 		"tests/quality-bloom.test.ts": 7,
