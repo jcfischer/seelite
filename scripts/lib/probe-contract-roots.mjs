@@ -208,6 +208,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-variants-loadouts.mjs": [
 		"scripts/probe-variants-loadouts.mjs",
+		"src/carrier-hit.ts",
 		"src/module-variants.ts",
 		"src/npc-loadout.ts",
 		"src/loadout.ts",
@@ -870,6 +871,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-traffic-engagement.mjs": [
 		"scripts/probe-traffic-engagement.mjs",
+		"src/carrier-hit.ts",
 		"src/traffic-authority.ts",
 		"src/glass-marks.ts",
 		"src/traffic-engagement.ts",
@@ -910,6 +912,7 @@ const OWNERS = Object.freeze({
 	"probe-witchspace.mjs": ["scripts/probe-witchspace.mjs", "src/witchspace.ts"],
 	"probe-witnesses.mjs": [
 		"scripts/probe-witnesses.mjs",
+		"src/carrier-hit.ts",
 		"src/glass-marks.ts",
 		"src/legal.ts",
 		"src/encounter.ts",

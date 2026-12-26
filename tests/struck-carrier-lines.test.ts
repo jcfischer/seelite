@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { carrierName } from "../src/carrier-name";
 import * as standing from "../src/carrier-standing";
+import { offenceExit } from "../src/carrier-hit";
 import * as charge from "../src/charge-notice";
 import * as distress from "../src/distress";
 import { gameWith } from "./lib/game-methods";
@@ -18,7 +19,7 @@ let game: any;
 beforeEach(() => {
 	game = gameWith(
 		[
-			"assaultTrafficCarrier",
+			"chargeTrafficOffence",
 			"drawnName",
 			"hailTrafficCarrier",
 			"hailRailValue",
@@ -28,6 +29,7 @@ beforeEach(() => {
 			...distress,
 			...standing,
 			carrierName,
+			offenceExit,
 			carrierStanding: () => "clean",
 			chargeOffence: (world: unknown) => ({ world, heat: 13 }),
 			CHARGE_LOG_KEEP: 8,
@@ -58,7 +60,12 @@ describe("a struck carrier has one name (T18, T35)", () => {
 	});
 
 	test("the charge gives it on the glass and in Events", () => {
-		game.assaultTrafficCarrier(actor, {});
+		game.chargeTrafficOffence(
+			{ kind: "offence", offence: "assault", act: "sustained fire" },
+			actor,
+			{},
+			{},
+		);
 		expect(game.leg.charged.text).toBe(
 			`CHARGED  SUSTAINED FIRE ON ${NAME.toUpperCase()}`,
 		);

@@ -157,8 +157,9 @@ export interface Engagement {
 	 */
 	landedFireS: number;
 	/**
-	 * Whether this carrier's sustained-fire clock has been drawn on this carrier,
-	 * **for the life of this fight**. It is the latch, and inside a fight it is
+	 * Whether the assault rung has been drawn on this carrier, by the
+	 * sustained-fire clock or by a missile hit (`carrier-hit.ts`), **for the life
+	 * of this fight**. It is the latch, and inside a fight it is
 	 * authoritative: the world's copy (`legal.ts`'s `assaultCharged`) exists only
 	 * to seed this one at `engage`, and it can be cleared underneath a live
 	 * engagement by the settle on a later read — which is right, because that

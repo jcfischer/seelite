@@ -35,6 +35,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-26",
+		text: "A recovered tonne of freight can now be returned, taken as a rescued captain's payment, kept once its claim lapses, or sold to a fence.",
+		node: 1448,
+	},
+	{
+		date: "2026-12-26",
 		text: "At some of the richest industrial worlds, you can dock between the two turning wheels of an Orbital Metropolis.",
 		node: 1676,
 	},

@@ -324,7 +324,8 @@ function quotedCargo(
 	let quoted: WorldState | null = null;
 	for (const [galaxy, env] of world.galaxies.entries()) {
 		const unquoted = env.missingShipments.some(
-			(row) => row.items.cargo.state === "held" && !row.claim,
+			({ items, claim }) =>
+				items.cargo.state === "held" && !claim && !items.cargo.title,
 		);
 		if (unquoted)
 			quoted = quoteShipmentClaim(

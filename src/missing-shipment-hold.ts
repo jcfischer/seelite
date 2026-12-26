@@ -1,5 +1,6 @@
 import { lostAtS } from "./incident-attack";
 import type { MissingShipmentRow } from "./missing-shipment-state";
+import { cargoStanding } from "./shipment-claim";
 import { entrustedTonnesAboard, type RequestsState } from "./requests";
 import type { WorldState } from "./world-state";
 
@@ -12,7 +13,7 @@ export function shipmentHeldItems(world?: WorldState) {
 			const items = SHIPMENT_ITEM_KEYS.filter(
 				(key) => r.items[key].state === "held",
 			).map((key) => ({
-				label: shipmentItemLabel(r, key),
+				label: shipmentItemLabel(r, key, world!.gameTime),
 				tonnes:
 					key === "pod" && r.items.pod.berth
 						? 0
@@ -50,14 +51,22 @@ export const shipmentHeldTonnes = (world?: WorldState) =>
 export const SHIPMENT_ITEM_KEYS = ["pod", "cargo", "recorder"] as const;
 export const SHIPMENT_ITEM_TONNES = { pod: 1, cargo: 1, recorder: 0 } as const;
 
+const CARGO_PREFIX = {
+	claimed: "Claimed",
+	survivor: "Captain's",
+	abandoned: "Unclaimed",
+} as const;
+
 export function shipmentItemLabel(
 	row: MissingShipmentRow,
 	key: (typeof SHIPMENT_ITEM_KEYS)[number],
+	at: number,
 ): string {
 	if (key === "pod" && row.items.pod.berth)
 		return `Rescue berth — ${row.items.pod.name}`;
 	if (key === "pod") return `Sealed survivor pod — ${row.items.pod.name}`;
-	if (key === "cargo") return `Claimed ${row.binding.good}`;
+	if (key === "cargo")
+		return `${CARGO_PREFIX[cargoStanding(row, at)]} ${row.binding.good}`;
 	return `Flight recorder — loss ${lostAtS(row).toFixed(0)} s; ${row.cause === "accident" ? "collision" : "incoming fire"}; identification damaged`;
 }
 

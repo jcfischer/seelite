@@ -28,6 +28,11 @@ import {
 } from "./missing-shipment-cadence";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import {
+	CARGO_TITLES,
+	type CargoTitle,
+	claimExpiresAtS,
+} from "./shipment-claim";
+import {
 	lossPoint,
 	routeLossPoint,
 	missingShipmentRoundTrips,
@@ -87,7 +92,7 @@ export interface MissingShipmentRow {
 	identifiedAtS?: number;
 	items: {
 		pod: { name: string; sealed: true; berth?: string; state: RecoveryState };
-		cargo: { tonnes: 1; state: RecoveryState };
+		cargo: { tonnes: 1; state: RecoveryState; title?: CargoTitle };
 		recorder: { partial: true; state: RecoveryState };
 	};
 	resolvedAtS?: number;
@@ -151,7 +156,7 @@ function parseLossPosition(
 
 const ITEM_FIELDS = {
 	pod: ["state", "name", "sealed", "berth"],
-	cargo: ["state", "tonnes"],
+	cargo: ["state", "tonnes", "title"],
 	recorder: ["state", "partial"],
 };
 
@@ -301,6 +306,19 @@ export function parseMissingShipments(
 		systems.add(binding.system);
 	}
 	return rows;
+}
+
+function checkCargoTitle(row: MissingShipmentRow, now: number): void {
+	const { title, state } = row.items.cargo;
+	if (title === undefined) return;
+	if (
+		!CARGO_TITLES.includes(title) ||
+		state !== (title === "lapsed" ? "held" : "handed-over") ||
+		(title === "released" && row.rescue === undefined) ||
+		(title === "lapsed" &&
+			(row.claim !== undefined || now < claimExpiresAtS(row)))
+	)
+		return fail("inconsistent cargo title");
 }
 
 function parseTimeline(
@@ -489,6 +507,7 @@ export function parseMissingShipment(
 		items.recorder.partial !== true
 	)
 		return fail();
+	checkCargoTitle(r as MissingShipmentRow, now);
 	if (
 		items.pod.berth !== undefined &&
 		(!named(items.pod.berth) || items.pod.state !== "held")
@@ -610,6 +629,11 @@ export function restoreMissingShipmentCustody(
 				for (const key of ["pod", "cargo", "recorder"] as const) {
 					if (items[key].state === "handed-over") continue;
 					items[key].state = saved ? saved.items[key].state : "wreck";
+				}
+				if (items.cargo.state !== "handed-over") {
+					delete items.cargo.title;
+					const title = saved?.items.cargo.title;
+					if (title) items.cargo.title = title;
 				}
 				delete items.pod.berth;
 				if (items.pod.state === "held")
