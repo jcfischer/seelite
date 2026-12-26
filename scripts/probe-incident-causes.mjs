@@ -123,7 +123,11 @@ try {
 		for (let n = 0; n < 60 && Object.keys(found).length < 3; n++) {
 			const at = heard.gameTime + n * 300;
 			const armed = ws.reserveMissingShipment(
-				ws.advanceTo(heard, at),
+				ws.recordShipmentDeparture(
+					ws.advanceTo(heard, at),
+					record.galaxy,
+					record.index,
+				),
 				record,
 				g.trafficActors,
 			);
@@ -171,11 +175,9 @@ try {
 		const { missingShipmentWreck } = await import(
 			"/src/missing-shipment-wreck.ts"
 		);
-		const { INCIDENT_ATTACK_S } = await import("/src/incident-attack.ts");
-		const lostAtS = (w) => {
-			const { attack, binding } = w.galaxies[record.galaxy].missingShipments[0];
-			return binding.lossAtS + (attack ? INCIDENT_ATTACK_S : 0);
-		};
+		const { latestLossAtS } = await import("/src/incident-attack.ts");
+		const lostAtS = (w) =>
+			latestLossAtS(w.galaxies[record.galaxy].missingShipments[0]);
 		window.__causes.lostAtS = lostAtS;
 		const { placeBodies } = await import("/src/system.ts");
 		const { add, scale, cross, dot, length, normalizeOr, sub } = await import(

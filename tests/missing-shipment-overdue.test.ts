@@ -17,7 +17,7 @@ import {
 	routeLossPoint,
 } from "../src/missing-shipment";
 import { generateContents } from "../src/system";
-import { INCIDENT_ATTACK_S } from "../src/incident-attack";
+import { INCIDENT_ATTACK_S, latestLossAtS } from "../src/incident-attack";
 import { raiderSlots } from "../src/raider-slots";
 import { raiderDestruction } from "../src/raider-wreck";
 import {
@@ -96,7 +96,7 @@ test("a pilot who arrives during an overdue attack finds it still running", () =
 		shipmentSearch(w, record, actors)!,
 		overdue,
 	);
-	const endsAtS = overdue.lossAtS + INCIDENT_ATTACK_S;
+	const endsAtS = latestLossAtS({ binding: overdue, attack: {} });
 	expect(now).toBeLessThan(endsAtS);
 	const row = armed.galaxies[0].missingShipments[0];
 	expect(row).toMatchObject({
@@ -119,7 +119,7 @@ test("a pilot who arrives during an overdue attack finds it still running", () =
 });
 
 test("a pilot who arrives after an overdue attack finds what it left", () => {
-	const endsAtS = overdue.lossAtS + INCIDENT_ATTACK_S;
+	const endsAtS = latestLossAtS({ binding: overdue, attack: {} });
 	const w = advanceTo(newWorld(47), endsAtS + 100);
 	w.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
 	const armed = armMissingShipment(
@@ -792,7 +792,7 @@ test("a past loss keeps the carrier's earlier history and every other carrier's"
 	expect(selected.lossAtS).toBeLessThan(now);
 	const armed = advanceTo(
 		armMissingShipment(w, search, selected),
-		selected.lossAtS + INCIDENT_ATTACK_S,
+		latestLossAtS({ binding: selected, attack: {} }),
 	);
 	expect(armed.galaxies).toHaveLength(w.galaxies.length);
 	const [before, after] = [w.galaxies[0], armed.galaxies[0]];

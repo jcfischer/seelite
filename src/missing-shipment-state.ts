@@ -39,7 +39,7 @@ import {
 } from "./missing-shipment";
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { raiderSlots } from "./raider-slots";
-import { generateContents, placeBodies } from "./system";
+import { generateContents, bodyIds } from "./system";
 import type { WorldState } from "./world-state";
 
 export const MISSING_SHIPMENT_OBSERVATION_LIMIT = 16;
@@ -172,7 +172,7 @@ export function rememberPassed(limit: number) {
 
 const validateOnce = rememberPassed(
 	// Stryker disable next-line ArithmeticOperator: every memo size parses a save the same way
-	2 * 8 * (MISSING_SHIPMENT_OPEN_LIMIT + SHIPMENT_PENDING_LIMIT),
+	3 * 8 * (MISSING_SHIPMENT_OPEN_LIMIT + SHIPMENT_PENDING_LIMIT),
 );
 
 const BINDING_FIELDS = [
@@ -401,15 +401,21 @@ function parseAttack(seed: number, r: Record<string, any>, now: number): void {
 		"endedAtS",
 		"arrivesAtS",
 	]);
-	const record = generateGalaxy(seed, b.galaxy).systems[b.system];
-	const contents = generateContents(record);
-	const bodies = placeBodies(contents, now).map((body) => body.id);
-	if (
-		!raiderSlots(b.system, record.government).some((s) => s.key === a.slot) ||
-		!ordinal(a.instance) ||
-		(a.scene !== undefined && !isAttackScene(a.scene, bodies))
-	)
-		fail();
+	const { galaxy, system } = b;
+	const { slot, instance, scene } = a;
+	validateOnce(
+		JSON.stringify([seed, galaxy, system, { slot, instance, scene }]),
+		() => {
+			const record = generateGalaxy(seed, galaxy).systems[system];
+			if (
+				!raiderSlots(system, record.government).some((s) => s.key === slot) ||
+				!ordinal(instance) ||
+				(scene !== undefined &&
+					!isAttackScene(scene, bodyIds(generateContents(record))))
+			)
+				fail();
+		},
+	);
 	const over = r.phase === "lost" || r.phase === "freed";
 	if (over !== between(a.endedAtS, b.lossAtS, now)) fail();
 	if ((r.phase === "freed") !== (a.arrivesAtS !== undefined)) fail();

@@ -670,6 +670,7 @@ import type {
 	FrameAttributionSnapshot,
 } from "./frame-attribution";
 import {
+	type AttackEnd,
 	type BerthFacts,
 	FreighterIncident,
 	type LeadFacts,
@@ -7955,35 +7956,42 @@ class Game {
 		this.endAttackFlight();
 	}
 
-	private victimLost(site: AttackSite, victim: Engagement) {
-		const world = this.freighterIncident.endAttack(this.lossFacts(), "lost");
+	private endAttack(
+		end: AttackEnd,
+		{
+			encounter,
+			beforeClose,
+		}: { encounter?: Encounter; beforeClose?(): void } = {},
+	) {
+		const facts = this.lossFacts(encounter);
+		const world = this.freighterIncident.endAttack(facts, end);
 		this.adoptWorld(world);
-		this.detonate({
-			key: site.key,
-			pos: victim.flight.ship.pos,
-			vel: victim.flight.ship.vel,
-			reachKm: HULL_REACH_KM.freighter,
-		});
+		beforeClose?.();
 		this.closeAttackSite();
+	}
+
+	private victimLost(site: AttackSite, victim: Engagement) {
+		this.endAttack("lost", {
+			beforeClose: () =>
+				this.detonate({
+					key: site.key,
+					pos: victim.flight.ship.pos,
+					vel: victim.flight.ship.vel,
+					reachKm: HULL_REACH_KM.freighter,
+				}),
+		});
 		const e = this.leg.encounter;
 		if (e && site.provoked) this.leg.encounter = turnOnPilot(e);
 	}
 
 	private victimFreed(encounter: Encounter) {
 		if (encounter.origin !== "attack" || !this.leg.attackSite) return;
-		const world = this.freighterIncident.endAttack(
-			this.lossFacts(encounter),
-			"freed",
-		);
-		this.adoptWorld(world);
-		this.closeAttackSite();
+		this.endAttack("freed", { encounter });
 	}
 
 	private victimTaken(key: CarrierKey) {
 		if (this.leg.attackSite?.key !== key) return;
-		const world = this.freighterIncident.endAttack(this.lossFacts(), "taken");
-		this.adoptWorld(world);
-		this.closeAttackSite();
+		this.endAttack("taken");
 	}
 
 	private provokeRaider() {

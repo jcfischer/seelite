@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 import type { CarrierKey } from "../src/carrier-key";
+import { FLEE_HULL_FRACTION } from "../src/combat-enemy";
 import type { DuelPilot } from "../src/duel";
 import { newFlightLeg } from "../src/flight-leg";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
@@ -231,6 +232,34 @@ describe("the raider once its freighter is gone", () => {
 		expect(game.raiderHuntsPilot()).toBe(true);
 		fly(120, () => heard.includes("pilot hit"));
 		expect(heard).toContain("pilot hit");
+	});
+});
+
+describe("a raider beaten before its time is up", () => {
+	const beaten = async (from: (flown: Flown) => void) => {
+		const flown = await attackedGame();
+		const { game } = flown;
+		from(flown);
+		const { raider } = game.leg.encounter;
+		const hull = (raider.condition.hullMax * FLEE_HULL_FRACTION) / 2;
+		game.leg.encounter = {
+			...game.leg.encounter,
+			raider: { ...raider, condition: { ...raider.condition, hull } },
+		};
+		flown.fly(game.leg.attackSite.paceS - 5, () => !game.leg.encounter);
+		return flown;
+	};
+	type Flown = Awaited<ReturnType<typeof attackedGame>>;
+
+	test.each<[string, (flown: Flown) => void]>([
+		["from a pilot who stays near", ({ hitRaider }) => hitRaider()],
+		["from the freighter alone", () => {}],
+	])("flees %s, and the freighter goes free", async (_, from) => {
+		const { game, row, heard } = await beaten(from);
+		expect(row().phase).toBe("freed");
+		expect(game.leg.encounter).toBeNull();
+		expect(game.leg.attackSite).toBeNull();
+		expect(heard).not.toContain(binding.key);
 	});
 });
 

@@ -6,7 +6,7 @@ import { generateGalaxy } from "../src/galaxy";
 import { COMMODITIES } from "../src/market";
 import { resumedArrivalS } from "../src/incident-resume";
 import type { AidAnswer } from "../src/incident-aid";
-import { INCIDENT_ATTACK_S } from "../src/incident-attack";
+import { latestLossAtS } from "../src/incident-attack";
 import {
 	causeOf,
 	drawIncidentCause,
@@ -95,9 +95,6 @@ for (const system of [18, 60, 85]) {
 	cases.set(causeOf(found.row), found);
 }
 const caseOf = (cause: IncidentCause): Case => cases.get(cause)!;
-
-const goneAtS = ({ attack, binding }: MissingShipmentRow) =>
-	binding.lossAtS + (attack ? INCIDENT_ATTACK_S : 0);
 
 const reload = (world: WorldState) =>
 	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
@@ -279,7 +276,7 @@ describe("what each cause leaves", () => {
 
 	test("piracy leaves attack traces", () => {
 		const { world, id, row, system } = caseOf("piracy");
-		const lost = advanceTo(world, goneAtS(row) + 1);
+		const lost = advanceTo(world, latestLossAtS(row) + 1);
 		expect(rowIn(lost, id).loss).toMatchObject({
 			damage: "pirate",
 			observation: { attacker: "unidentified" },
@@ -578,13 +575,13 @@ describe("without aid", () => {
 describe("the history report", () => {
 	const ended = (cause: IncidentCause, seen: boolean) => {
 		const { world, id, row, system } = caseOf(cause);
-		const at = Math.max(shortageDueAtS(row.binding), goneAtS(row)) + 1;
+		const at = Math.max(shortageDueAtS(row.binding), latestLossAtS(row)) + 1;
 		const told = recordDestinationReport(
 			advanceTo(world, at),
 			{ galaxy: 0, system, stationId: row.binding.to },
 			at,
 		);
-		const end = goneAtS(row) + INCIDENT_WRECK_S;
+		const end = latestLossAtS(row) + INCIDENT_WRECK_S;
 		const world2 = seen ? identified(told, system) : told;
 		const lines = reportOf(advanceTo(world2, end + 10), id);
 		return { end, dated: lines.filter((l) => l.startsWith("Closed at")) };
@@ -758,10 +755,10 @@ describe("saved rows", () => {
 
 	test("a pirate row refuses aid and an accident's words", () => {
 		const { world, id, row } = caseOf("piracy");
-		const lost = advanceTo(world, goneAtS(row) + 200);
+		const lost = advanceTo(world, latestLossAtS(row) + 200);
 		expect(
 			edited(lost, id, (r) => {
-				r.timeline = { intervention: "aid", aidAtS: goneAtS(row) + 5 };
+				r.timeline = { intervention: "aid", aidAtS: latestLossAtS(row) + 5 };
 			}),
 		).toThrow("missing shipment");
 		expect(

@@ -9,6 +9,7 @@ import {
 	INCIDENT_ATTACK_S,
 	isAttackScene,
 	isClock,
+	latestLossAtS,
 	lostAtS,
 	rested,
 	wornTo,
@@ -53,7 +54,7 @@ import {
 	TRAFFIC_DEMATERIALIZE_KM,
 	TRAFFIC_MATERIALIZE_KM,
 } from "../src/station-traffic";
-import { generateContents } from "../src/system";
+import { bodyIds, generateContents, placeBodies } from "../src/system";
 import {
 	trafficAttack,
 	trafficPresence,
@@ -975,6 +976,18 @@ describe("the figures of a fight", () => {
 			stepCondition(from, s, false).condition;
 		expect(rested(bare, 2)).toEqual(once(once(bare, 1), 1));
 		expect(rested(bare, 1.5)).toEqual(once(once(bare, 1), 0.5));
+	});
+
+	test("a loss is due after its attack, or at once where there is none", () => {
+		expect(latestLossAtS({ binding, attack: {} })).toBe(due);
+		expect(latestLossAtS({ binding })).toBe(onset);
+	});
+
+	test("a scene can name any body of its system", () => {
+		const contents = generateContents(record);
+		expect(bodyIds(contents)).toEqual(
+			placeBodies(contents, onset).map(({ id }) => id),
+		);
 	});
 
 	test("a loss is dated by its end, or by its start where it was instant", () => {

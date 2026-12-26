@@ -133,6 +133,8 @@ The initiating operational transition that opens a causal episode allocates the 
 
 Recovery is derived lazily from the authoritative `gameTime`. There is no ticking countdown and no continuous simulation of unvisited systems. Reading or serializing at or after `completesAt` materializes the deterministic completion before applying a new event at that same timestamp. Completions sharing a timestamp materialize in canonical `CarrierKey` order before any new explicit event at that timestamp. The completion's `occurredAt` is exactly `completesAt`; access or serialization time is never persisted and cannot alter process identity, provenance, episode ordinal, or canonical output. Interruption or assistance changes the schedule through another explicit transition.
 
+**A carrier held by an open incident has no known completion** ([#1447](https://github.com/jcfischer/seelite/issues/1447)). A freighter under attack, and a disabled one that a pilot is beside, are repairing with a `completesAt` that is only a placeholder, set far past any possible end of the incident. No reader may show it or plan with it. The end of the incident replaces it: through a recovery change to the freighter's next departure, or through its destruction.
+
 Because the process is named, later flight can expose a convoy, repair ship, construction stage, or equivalent target. A timestamp without an interruptible process does not satisfy the operational-consequence doctrine.
 
 ## 5. Provenance and attribution

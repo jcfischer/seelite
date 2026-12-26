@@ -35,7 +35,11 @@ export async function crossIncident(ending) {
 	let armed = null;
 	for (let n = 0; n < 60 && !armed; n++) {
 		const next = ws.reserveMissingShipment(
-			ws.advanceTo(heard, heard.gameTime + n * 300),
+			ws.recordShipmentDeparture(
+				ws.advanceTo(heard, heard.gameTime + n * 300),
+				record.galaxy,
+				record.index,
+			),
 			record,
 			g.trafficActors,
 		);

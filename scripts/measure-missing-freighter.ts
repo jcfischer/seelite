@@ -48,7 +48,7 @@ import {
 } from "../src/world-state";
 import { openAttack } from "../src/attack-site";
 import { attackEncounter } from "../src/encounter";
-import { INCIDENT_ATTACK_S } from "../src/incident-attack";
+import { INCIDENT_ATTACK_S, latestLossAtS } from "../src/incident-attack";
 import { handOverIncident } from "../src/incident-handover";
 import { fight } from "../tests/helpers/attack-fight";
 import { offerAid } from "../tests/helpers/offer-aid";
@@ -398,7 +398,7 @@ export function measureIncidentCauses(
 		if (!row || found.has(causeOf(row))) continue;
 		const { binding } = row;
 		const cause = causeOf(row);
-		const goneAtS = binding.lossAtS + (row.attack ? INCIDENT_ATTACK_S : 0);
+		const goneAtS = latestLossAtS(row);
 		const early = advanceTo(armed, goneAtS + 20);
 		const endAtS =
 			Math.max(shortageDueAtS(binding), goneAtS) + INCIDENT_WRECK_S + 1;

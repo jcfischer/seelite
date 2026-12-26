@@ -90,9 +90,9 @@ export type EncounterEnd =
 	/** The raider's hull reached zero. */
 	| "destroyed";
 
-/** Where an encounter came from: a cruise leg's draw, a relay's call, or an
- *  attack on a freighter. */
-export type EncounterOrigin = "leg" | "defender" | "attack";
+/** Where an encounter came from: a cruise leg's draw, a relay's call, an attack
+ *  on a freighter, or such an attack that the pilot drew onto themselves. */
+export type EncounterOrigin = "leg" | "defender" | "attack" | "provoked";
 
 export interface Encounter {
 	loadout?: Loadout;
@@ -345,13 +345,13 @@ export function attackEncounter(
 	};
 }
 
-/** The raider of an attack fights the pilot from now on, as a defender does,
- *  even when it was already on its way out. */
+/** The raider of an attack fights the pilot from now on, even when it was
+ *  already on its way out. */
 export function turnOnPilot(e: Encounter): Encounter {
 	const { raider } = e;
 	return {
 		...e,
-		origin: "defender",
+		origin: "provoked",
 		raider: raider && {
 			...raider,
 			flight: { ...raider.flight, phase: "acquire" },

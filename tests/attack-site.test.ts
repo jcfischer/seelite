@@ -12,6 +12,7 @@ import {
 	type AttackScene,
 	endurance,
 	INCIDENT_ATTACK_S,
+	latestLossAtS,
 	wornTo,
 } from "../src/incident-attack";
 import { npcLoadout } from "../src/npc-loadout";
@@ -228,7 +229,7 @@ describe("an attack flown locally", () => {
 			orders: { leave: true },
 		}).encounter;
 		const turned = turnOnPilot(leaving);
-		expect(turned).toMatchObject({ origin: "defender", phase: "duel" });
+		expect(turned).toMatchObject({ origin: "provoked", phase: "duel" });
 		const next = stepEncounter(turned, { ...frame, shot: NO_SHOT, orders: {} });
 		expect(next.encounter.raider!.flight.phase).not.toBe("flee");
 	});
@@ -240,7 +241,7 @@ describe("an attack flown locally", () => {
 			galaxies: world.galaxies.map((env) => ({ ...env, missingShipments: [] })),
 		};
 		expect(ownedAttack(none, system)).toBeNull();
-		const over = advanceTo(armed, binding.lossAtS + INCIDENT_ATTACK_S);
+		const over = advanceTo(armed, latestLossAtS(rowOf(armed)));
 		expect(rowOf(over).phase).toBe("lost");
 		expect(ownedAttack(over, system)).toBeNull();
 		expect(ownedAttack(world, system)).toBe(rowOf(world));

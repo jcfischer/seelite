@@ -168,7 +168,11 @@ try {
 			let world = null;
 			for (let n = 0; n < 60 && !world; n++) {
 				const next = ws.reserveMissingShipment(
-					ws.advanceTo(heard, heard.gameTime + n * 300),
+					ws.recordShipmentDeparture(
+						ws.advanceTo(heard, heard.gameTime + n * 300),
+						record.galaxy,
+						record.index,
+					),
 					record,
 					g.trafficActors,
 				);
@@ -184,10 +188,9 @@ try {
 				g.adoptWorld(ws.advanceTo(w, at));
 			};
 			window.__beacon = { stand, row: () => rowOf(g.commerceWorld) };
-			const { INCIDENT_ATTACK_S } = await import("/src/incident-attack.ts");
-			const attackS = rowOf(world).attack ? INCIDENT_ATTACK_S : 0;
+			const { latestLossAtS } = await import("/src/incident-attack.ts");
 			const at =
-				Math.max(ws.shortageDueAtS(binding), binding.lossAtS + attackS) + 1;
+				Math.max(ws.shortageDueAtS(binding), latestLossAtS(rowOf(world))) + 1;
 			const station = g.world.system.byId.get(binding.from);
 			const before = { ...station.pos };
 			stand(world, at);
@@ -360,7 +363,8 @@ try {
 			const g = window.__seelite;
 			const { row, stand } = window.__beacon;
 			const { INCIDENT_WRECK_S } = await import("/src/incident-time.ts");
-			stand(g.commerceWorld, row().binding.lossAtS + INCIDENT_WRECK_S + 1);
+			const { lostAtS } = await import("/src/incident-attack.ts");
+			stand(g.commerceWorld, lostAtS(row()) + INCIDENT_WRECK_S + 1);
 			await window.__frames(4);
 			return {
 				target: g.targetId,

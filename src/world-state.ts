@@ -65,7 +65,7 @@ import {
 	trafficKillTransitions,
 	trafficRejoins,
 } from "./traffic-engagement";
-import { clockDueS, INCIDENT_ATTACK_S } from "./incident-attack";
+import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
 import { attackedPos, freedArrivalS } from "./incident-attack-place";
 import { carrierActor } from "./incident-resume";
 
@@ -2174,11 +2174,11 @@ export const advanceTo = (
 				if (due > world.gameTime && due <= t) boundaries.add(due);
 	for (const env of world.galaxies)
 		for (const row of env.missingShipments) {
-			// Stryker disable next-line ConditionalExpression: a lost row's loss time is past, and the loop skips past boundaries
-			if (row.phase === "scheduled") boundaries.add(row.binding.lossAtS);
-			// Stryker disable next-line ConditionalExpression,LogicalOperator: one more boundary changes nothing
-			if (row.phase === "scheduled" && row.attack)
-				boundaries.add(row.binding.lossAtS + INCIDENT_ATTACK_S);
+			// Stryker disable next-line ConditionalExpression: a boundary at which nothing is due changes nothing
+			if (row.phase === "scheduled") {
+				boundaries.add(row.binding.lossAtS);
+				boundaries.add(latestLossAtS(row));
+			}
 			if (row.phase === "attacked") boundaries.add(clockDueS(row.clock!));
 			boundaries.add(deliveryDueS(row) ?? t);
 		}

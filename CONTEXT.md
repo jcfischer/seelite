@@ -141,7 +141,10 @@ draw to its end: inbound, contest, duel, and over — missed, broken, lost,
 escaped, fled or destroyed. The draw is a cruise leg's, or a **Pirate relay**'s
 call when it or its **Relay tender** is hit (#515): that defender is called in
 normal flight, skips the contest and drops straight into the duel, and
-`src/relay-defender.ts` owns the call rule. `combat-model.md` §3's rung-chosen
+`src/relay-defender.ts` owns the call rule. An attack on a freighter
+(node #1447) is the third source: its raider is already in the duel, with the
+freighter as its opponent, and the pilot is only near it. A pilot who hits that
+raider becomes its opponent, and the encounter counts as provoked from then on. `combat-model.md` §3's rung-chosen
 composition makes it a group; today's only composition is a single raider
 filling one **Raider slot** (#324, #563 owns the rest). It is not saved
 history; what a destroyed raider leaves in the world is the slot's own

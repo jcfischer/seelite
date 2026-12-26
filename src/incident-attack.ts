@@ -57,6 +57,13 @@ export const lostAtS = ({
 }: Pick<MissingShipmentRow, "attack" | "binding">): number =>
 	attack?.endedAtS ?? binding.lossAtS;
 
+/** When this freighter is lost if no pilot comes near. */
+export const latestLossAtS = ({
+	attack,
+	binding,
+}: Pick<MissingShipmentRow, "attack" | "binding">): number =>
+	binding.lossAtS + (attack ? INCIDENT_ATTACK_S : 0);
+
 /** The least damage that destroys this ship: its weaker shield, then its hull. */
 export const endurance = ({ fore, aft, hull }: ShipCondition): number =>
 	Math.min(fore, aft) + hull;
