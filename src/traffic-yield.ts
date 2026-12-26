@@ -50,6 +50,7 @@ export function yieldAt(
 	atS: number,
 ): { u: number; perS: number } {
 	const t = atS - fromS;
+	// Stryker disable next-line EqualityOperator: at the end of the brake both laws are at rest on the same point
 	if (t < brakeS)
 		return {
 			u: fromU + speedU * t * (1 - t / (2 * brakeS)),
@@ -68,6 +69,7 @@ export function yieldClearsAtS(
 	atS: number,
 ): number | undefined {
 	const clearU = 1 - CLEAR_KM / km;
+	// Stryker disable next-line ConditionalExpression,EqualityOperator: short of the clear point asin has no answer and the last line says undefined too, and a rest exactly on it is a single value no route lands on
 	if (restU <= clearU) return undefined;
 	const raw = 0.5 - Math.sin(Math.asin((2 * clearU) / restU - 1) / 3);
 	const clearsAtS = fromS + brakeS + raw * backS;

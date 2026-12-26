@@ -1,15 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { START_GALAXY, bodyVelocity, makeSystem } from "../src/sim";
+import {
+	START_GALAXY,
+	bodyVelocity,
+	makeSystem,
+	stationOf,
+	stationPose,
+} from "../src/sim";
 import {
 	type TrafficArbitrationEvent,
 	projectSystemTrafficAuthority,
-	trafficCollides,
+	trafficCollisionClass,
 } from "../src/station-route";
-import { trafficHoldProjection } from "../src/station-traffic";
+import {
+	TRAFFIC_STATION_LOCAL_SPEED_KM_S,
+	trafficHoldProjection,
+} from "../src/station-traffic";
+import { apertureFrame, slotBasis } from "../src/docking";
+import { beginYield } from "../src/traffic-yield";
 import { generateContents } from "../src/system";
-import { type Vec3, dot, length, sub } from "../src/vec3";
+import { type Vec3, dot, length, scale, sub } from "../src/vec3";
 
 const galaxy = generateGalaxy(47, START_GALAXY);
 const record = galaxy.systems[2];
@@ -82,7 +93,7 @@ describe("a carrier on its way in when a turn with priority opens (#1672)", () =
 		const turn = [window(fromS, fromS + 300)];
 		const opened = at(fromS, turn);
 		expect(opened.phase).toBe("yielding");
-		expect(trafficCollides(opened.phase)).toBe(false);
+		expect(trafficCollisionClass(opened.phase)).toBe("exempt");
 		expect(opened.berthId).toBe(free.berthId);
 		expect(opened.arrivalStartedAtS).toBeCloseTo(startS, 6);
 		expect(opened.laneStartedAtS).toBeCloseTo(startS, 6);
@@ -116,6 +127,75 @@ describe("a carrier on its way in when a turn with priority opens (#1672)", () =
 		const docked = at((again.laneEndsAtS as number) + 1, turn);
 		expect(docked.phase).toBe("docked-away");
 		expect(docked.berthId).toBe(free.berthId);
+	});
+
+	test("at a turning station it leaves its hold level with the hold and rolls to the slot on the way", () => {
+		const bound = buildHaulerPlans(galaxy, 2, (index) =>
+			generateContents(galaxy.systems[index]),
+		).find((plan) => plan.actor.key === "2:station-refinery/traffic-00")!.actor;
+		const cache = new Map();
+		const route = (gameTime: number) =>
+			at(gameTime, [], { actor: bound, cruiseCache: cache });
+		let t = bound.schedule.departureAtS;
+		while (route(t).phase !== "arriving") t += 5;
+		const leftS = (route(t).arrivalStartedAtS as number) + 0.1;
+		const system = makeSystem(record, leftS);
+		expect(route(leftS).terminalStationId).toBe(HOME);
+		const hold = trafficHoldProjection(system, HOME, bound.key, leftS);
+		const pose = stationPose(system, HOME, leftS);
+		const slot = slotBasis(
+			apertureFrame(
+				stationOf(system, HOME).type,
+				pose.axis,
+				pose.phaseRad,
+				pose.reference,
+			),
+		);
+		expect(dot(slot.up, hold.up!)).toBeLessThan(0.99);
+		expect(dot(route(leftS).up!, hold.up!)).toBeGreaterThan(0.99999);
+	});
+
+	test("the hour of the turn decides at its edges", () => {
+		const enterS = Math.ceil(startS);
+		const system = makeSystem(record, enterS);
+		const pose = stationPose(system, there, enterS);
+		const { axis, planeKm } = apertureFrame(
+			stationOf(system, there).type,
+			pose.axis,
+			pose.phaseRad,
+			pose.reference,
+		);
+		const hold = trafficHoldProjection(system, there, actor.key, enterS);
+		const km = length(
+			sub(
+				scale(axis, planeKm + 1e-6),
+				sub(hold.pos, system.byId.get(there)!.pos),
+			),
+		);
+		const approach = {
+			startS: enterS,
+			durationS: (1.5 * km) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
+			km,
+		};
+		const gateS = enterS + approach.durationS;
+		const committed = {
+			activeVisit: {
+				departureAtS: launchAtS,
+				launchReadyAtS: launchAtS,
+				awayOrdinal: 0,
+				outboundDepartureAtS: free.departureStartedAtS,
+				outboundArrivalAtS: enterS,
+			},
+		};
+		const phase = (gameTime: number, fromS: number) =>
+			at(gameTime, [window(fromS, gateS + 300)], committed).phase;
+		expect(phase(enterS + 5, enterS)).toBe("arriving");
+		expect(phase(enterS + 5, enterS + 1)).toBe("yielding");
+		expect(phase(gateS + 1, gateS)).toBe("arriving");
+		expect(phase(gateS + 1, gateS - 0.01)).toBe("yielding");
+		const { endS: restS } = beginYield(approach, enterS + 40);
+		expect(phase(restS - 0.01, enterS + 40)).toBe("yielding");
+		expect(phase(restS, enterS + 40)).toBe("lane-queued");
 	});
 
 	test("near the aperture it is in the way for a few seconds; further out it never is", () => {

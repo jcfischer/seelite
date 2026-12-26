@@ -26,7 +26,7 @@ import {
 	type CruiseGuidanceState,
 	stepCruiseGuidance,
 } from "./cruise-guidance";
-import { apertureFrame, slotBasis } from "./docking";
+import { type ApertureFrame, apertureFrame, slotBasis } from "./docking";
 import type { SystemRecord } from "./galaxy";
 import type { HullEnvelope, HullId } from "./hull";
 import { HULL_SPECS } from "./hull";
@@ -1625,6 +1625,9 @@ function projectTrafficFlight(
 		});
 	if (!assignedBerth && berth && input.recordBerthAssignments !== false)
 		input.berthCache?.set(berthAssignmentKey, berth.id);
+	const entryPoint = ({ axis, planeKm }: ApertureFrame) =>
+		// Stryker disable next-line ArithmeticOperator: a millimetre outside the plane or inside it is below every reader's tolerance
+		scale(axis, planeKm + 1e-6);
 	const laneFrom = (notBeforeS?: number) =>
 		blockedUntil(timeline, selected.id, "lane", clearanceAtS, {
 			key: actor.key,
@@ -1638,7 +1641,7 @@ function projectTrafficFlight(
 			trafficHoldProjection(system, selected.id, actor.key, startS).pos,
 			placedBody(system, selected.id).pos,
 		);
-		const km = length(sub(scale(frame.axis, frame.planeKm + 1e-6), holdRel));
+		const km = length(sub(entryPoint(frame), holdRel));
 		const durationS = Math.max(
 			CANONICAL_ROUTE_DT_S,
 			(1.5 * km) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
@@ -1670,10 +1673,7 @@ function projectTrafficFlight(
 	const terminalApproachS = approach.durationS;
 	const entryAtS = laneAtS + terminalApproachS;
 	const entryFrame = frameAt(record, selected.id, entryAtS);
-	const entryRel = scale(
-		entryFrame.frame.axis,
-		entryFrame.frame.planeKm + 1e-6,
-	);
+	const entryRel = entryPoint(entryFrame.frame);
 	const arrival = beginArrival(
 		entryFrame.frame,
 		destinationInterior,
@@ -1690,7 +1690,7 @@ function projectTrafficFlight(
 	const onApproach = (u: number, perS: number): TrafficProjection => {
 		const current = frameAt(record, selected.id, gameTime);
 		const body = placedBody(current.system, selected.id);
-		const entryRel = scale(current.frame.axis, current.frame.planeKm + 1e-6);
+		const entryRel = entryPoint(current.frame);
 		const hold = holdAt(gameTime);
 		const holdRel = sub(hold.pos, body.pos);
 		const entryAttitude = {
@@ -1705,10 +1705,7 @@ function projectTrafficFlight(
 				scale(sub(entryRel, holdRel), perS),
 			),
 			...slerpAttitude(
-				{
-					nose: hold.nose ?? entryAttitude.nose,
-					up: hold.up ?? entryAttitude.up,
-				},
+				{ ...entryAttitude, up: hold.up ?? entryAttitude.up },
 				entryAttitude,
 				u,
 			),

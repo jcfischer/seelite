@@ -1018,6 +1018,19 @@ describe("whose turn a lane is", () => {
 				.lanes!.map((e) => e.toS)
 				.sort(),
 		).toEqual([now(2), now(3), now(3), now(4) + 0.1]);
+		const turn = { readyAt: 9, movement: "arrival", priority: true } as const;
+		state.requests.set(TRADE, turn);
+		game.at(TICK + 5);
+		state.requests.set(REFINERY, turn);
+		game.at(TICK + 6);
+		expect(
+			traffic.playerTimeline
+				.slice(3)
+				.map(({ stationId, fromS }) => ({ stationId, fromS })),
+		).toEqual([
+			{ stationId: TRADE, fromS: now(5) },
+			{ stationId: REFINERY, fromS: now(6) },
+		]);
 	});
 
 	test("a carrier is dealt as queued only when it stood in a queue a tick ago", () => {
