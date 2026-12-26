@@ -1,0 +1,385 @@
+import { describe, expect, test } from "bun:test";
+import { carrierKey } from "../src/carrier-key";
+import { readDeficit } from "../src/deficits";
+import { tetherPose } from "../src/derelict";
+import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
+import { generateGalaxy } from "../src/galaxy";
+import { holdSummary } from "../src/hold";
+import {
+	applyHoldEvent,
+	handOverEnvelope,
+	type Holdings,
+} from "../src/holdings";
+import { INCIDENT_WRECK_S } from "../src/incident-time";
+import { emptyLadderRecord, emptyPending } from "../src/ladder";
+import {
+	shipmentHandoffs,
+	shipmentTransferRefusal,
+	type ShipmentPort,
+	type ShipmentStep,
+} from "../src/missing-shipment-handoff";
+import {
+	missingShipmentReading,
+	missingShipmentWreck,
+} from "../src/missing-shipment-wreck";
+import {
+	restoreMissingShipmentCustody,
+	type MissingShipmentRow,
+} from "../src/missing-shipment-state";
+import { withShipment } from "../src/missing-shipment-rows";
+import { STOCK_SCOOP } from "../src/raider-wreck";
+import { emptyRequests } from "../src/requests";
+import {
+	newCommanderRecord,
+	parseSave,
+	type SaveEnvelope,
+	serializeSave,
+} from "../src/save-envelope";
+import { claimExpiresAtS } from "../src/shipment-claim";
+import { makeSystem } from "../src/sim";
+import { newCommander } from "../src/station-commerce";
+import { generateContents } from "../src/system";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import {
+	advanceTo,
+	identifyMissingShipment,
+	newWorld,
+	reserveMissingShipment,
+	type WorldState,
+} from "../src/world-state";
+import { incident, incidentIdOf } from "./helpers/shipment-incident";
+
+const SEED = 47;
+const { record, binding, reserved, stationName } = incident(SEED, 2);
+const contents = generateContents(record);
+const EXPIRES = binding.lossAtS + DERELICT_SALVAGER_S / 2;
+const LIVE = binding.lossAtS + 60;
+
+const port = (stationId: string, system = record.index): ShipmentPort => ({
+	galaxy: 0,
+	system,
+	stationId,
+	hostile: false,
+});
+const refinery = port(binding.to);
+const lawful = port(
+	contents.stations.find((s) => s.type !== "outpost" && s.id !== binding.to)!
+		.id,
+);
+const fence = generateGalaxy(SEED, 0)
+	.systems.flatMap((s) =>
+		generateContents(s).stations.map((station) => ({ s, station })),
+	)
+	.find(({ station }) => station.type === "refinery" && station.blackMarket)!;
+const fencePort = port(fence.station.id, fence.s.index);
+
+function found(at: number): WorldState {
+	const lost = advanceTo(reserved, at);
+	return identifyMissingShipment(
+		lost,
+		0,
+		incidentIdOf(lost),
+		at,
+		"visual identification",
+	);
+}
+const pilot = (food = 0): Holdings => ({
+	commander: { ...newCommander("courier"), cargo: { Food: food } },
+	requests: emptyRequests(),
+	ladders: emptyLadderRecord(),
+	ladderPending: emptyPending(),
+});
+function scoop(world: WorldState, index: number, at: number, h = pilot()) {
+	const system = makeSystem(record, at);
+	const wreck = missingShipmentWreck(world, system, at)!;
+	const container = tetherPose(wreck.pose, index);
+	return applyHoldEvent(h, world, {
+		kind: "wreck-scoop",
+		key: wreck.key,
+		galaxyIndex: 0,
+		instanceOrdinal: wreck.row.instanceOrdinal,
+		containerIndex: index,
+		at,
+		container,
+		ship: container,
+		gear: STOCK_SCOOP,
+		bankE: 100,
+	});
+}
+const save = (world: WorldState): SaveEnvelope => ({
+	world,
+	commander: {
+		...newCommanderRecord("courier", { systemIndex: record.index }),
+		dockedAt: carrierKey(record.index, "station-1"),
+	},
+});
+const reload = (envelope: SaveEnvelope) =>
+	parseSave(JSON.parse(JSON.stringify(serializeSave(envelope))));
+const give = (envelope: SaveEnvelope, item: ShipmentStep, at: ShipmentPort) =>
+	handOverEnvelope(envelope, {
+		galaxy: 0,
+		incidentId: incidentIdOf(envelope.world),
+		item,
+		port: at,
+	} as Parameters<typeof handOverEnvelope>[1]);
+const rowOf = (envelope: { world: WorldState }): MissingShipmentRow =>
+	envelope.world.galaxies[0].missingShipments[0]!;
+const offered = (envelope: SaveEnvelope, at: ShipmentPort) =>
+	shipmentHandoffs(envelope.world, at, envelope.world.gameTime)[0].actions.map(
+		(a) => a.item,
+	);
+const lines = (envelope: SaveEnvelope, at: ShipmentPort | null = null) =>
+	shipmentHandoffs(envelope.world, at, envelope.world.gameTime)[0].lines.join(
+		"\n",
+	);
+const refused = (envelope: SaveEnvelope, item: ShipmentStep, at = lawful) =>
+	shipmentTransferRefusal(
+		envelope.world,
+		{ galaxy: 0, incidentId: incidentIdOf(envelope.world), item, port: at },
+		envelope.world.gameTime,
+	);
+
+function aboard(at: number, indices = [0, 1]): SaveEnvelope {
+	let world = found(at);
+	for (const index of indices) world = scoop(world, index, at).world;
+	return save(world);
+}
+const later = (envelope: SaveEnvelope, at: number): SaveEnvelope => ({
+	...envelope,
+	world: advanceTo(envelope.world, at),
+});
+
+describe("the claim's lifetime", () => {
+	test("lasts half the salvager interval from the loss", () => {
+		expect(claimExpiresAtS(rowOf({ world: found(LIVE) }))).toBe(EXPIRES);
+	});
+
+	test("a tonne taken before expiry stays bound to the refinery after it", () => {
+		const envelope = later(aboard(EXPIRES - 1), EXPIRES + INCIDENT_WRECK_S);
+		expect(rowOf(envelope).items.cargo).toEqual({ tonnes: 1, state: "held" });
+		const rescued = give(envelope, "pod", lawful);
+		expect(refused(rescued, "cargo-salvage")).not.toBeNull();
+		expect(lines(rescued)).toContain("claimed");
+	});
+
+	test("a tonne taken at expiry is no longer the refinery's", () => {
+		const envelope = aboard(EXPIRES);
+		expect(rowOf(envelope).items.cargo).toEqual({
+			tonnes: 1,
+			state: "held",
+			title: "lapsed",
+		});
+		expect(refused(envelope, "cargo", refinery)).toBe(
+			"The refinery's claim on this tonne has expired.",
+		);
+		expect(give(envelope, "cargo", refinery)).toBe(envelope);
+		expect(reload(envelope).world).toEqual(envelope.world);
+	});
+
+	test("survivor rights outrank expiry until safe transfer", () => {
+		let envelope = aboard(EXPIRES);
+		expect(refused(envelope, "cargo-salvage")).toBe(
+			"The survivor's rights stand until they are safely transferred.",
+		);
+		expect(lines(envelope)).toContain("survivor's rights");
+		envelope = give(envelope, "pod", lawful);
+		expect(offered(envelope, lawful)).toContain("cargo-salvage");
+		const owned = reload(give(envelope, "cargo-salvage", lawful));
+		expect(rowOf(owned).items.cargo).toEqual({
+			tonnes: 1,
+			state: "handed-over",
+			title: "salvage",
+		});
+		expect(owned.commander.state.cargo).toEqual({ [binding.good]: 1 });
+		expect(owned.commander.state.credits).toBe(
+			envelope.commander.state.credits,
+		);
+		expect(lines(owned)).toContain("kept as salvage");
+		for (const item of ["cargo", "cargo-salvage", "cargo-fence"] as const)
+			expect(give(owned, item, refinery)).toBe(owned);
+	});
+
+	test("a survivor the salvagers took holds no rights", () => {
+		const at = EXPIRES;
+		let envelope = save(scoop(found(at), 1, at).world);
+		envelope = later(envelope, binding.lossAtS + INCIDENT_WRECK_S);
+		expect(offered(envelope, lawful)).toContain("cargo-salvage");
+		expect(lines(envelope)).toContain("No claimant remains.");
+	});
+
+	test("a tonne still tethered reads by its standing at inspection", () => {
+		const read = (at: number) => {
+			const system = makeSystem(record, at);
+			const world = found(at);
+			const wreck = missingShipmentWreck(world, system, at)!;
+			return missingShipmentReading(wreck, wreck.pose.pos, [])!.observed!;
+		};
+		const claimant = stationName(binding.to);
+		expect(read(LIVE)[0]).toContain("surviving captain");
+		expect(read(LIVE)[1]).toBe(
+			`1 t claimed ${binding.good} — claimant ${claimant}`,
+		);
+		expect(read(EXPIRES)[1]).toBe(
+			`1 t ${binding.good} — the captain's until safe transfer`,
+		);
+	});
+
+	test("a posted reward binds the tonne even back at the wreck", () => {
+		const world = found(EXPIRES);
+		const row = rowOf({ world });
+		const posted = withShipment(world, 0, {
+			...row,
+			claim: { rewardCr: 10 },
+		});
+		const taken = scoop(posted, 1, EXPIRES).world;
+		expect(rowOf({ world: taken }).items.cargo).toEqual({
+			tonnes: 1,
+			state: "held",
+		});
+	});
+
+	test("a failed scoop never changes title", () => {
+		const world = found(EXPIRES);
+		const full = scoop(world, 1, EXPIRES, pilot(20));
+		expect(full.world).toBe(world);
+		expect(rowOf(full).items.cargo).toEqual({ tonnes: 1, state: "wreck" });
+	});
+
+	test("a death returns a lapsed tonne to the wreck without its marker", () => {
+		const envelope = aboard(EXPIRES);
+		const restored = restoreMissingShipmentCustody(envelope.world);
+		expect(rowOf({ world: restored }).items.cargo).toEqual({
+			tonnes: 1,
+			state: "wreck",
+		});
+		expect(reload(save(restored)).world).toEqual(restored);
+		const checkpoint = restoreMissingShipmentCustody(
+			envelope.world,
+			envelope.world,
+		);
+		expect(rowOf({ world: checkpoint }).items.cargo.title).toBe("lapsed");
+	});
+});
+
+describe("the captain's release", () => {
+	test("needs the rescue first", () => {
+		const envelope = aboard(LIVE);
+		expect(refused(envelope, "cargo-release")).toBe(
+			"The captain has not been safely transferred.",
+		);
+		expect(give(envelope, "cargo-release", lawful)).toBe(envelope);
+	});
+
+	test("makes the tonne the pilot's once, with no reward beside it", () => {
+		const rescued = give(aboard(LIVE), "pod", lawful);
+		expect(offered(rescued, lawful)).toContain("cargo-release");
+		const owned = reload(give(rescued, "cargo-release", lawful));
+		expect(rowOf(owned).items.cargo).toEqual({
+			tonnes: 1,
+			state: "handed-over",
+			title: "released",
+		});
+		expect(owned.commander.state.cargo).toEqual({ [binding.good]: 1 });
+		expect(owned.commander.state.credits).toBe(rescued.commander.state.credits);
+		const hold = holdSummary(
+			owned.commander.state,
+			owned.commander.requests,
+			owned.world,
+		);
+		expect(hold.lines.map((l) => [l.goodName, l.owner])).toEqual([
+			[binding.good, "pilot"],
+		]);
+		expect(lines(owned)).toContain("released 1 t");
+		for (const item of ["cargo", "cargo-release", "cargo-fence"] as const)
+			expect(give(owned, item, refinery)).toBe(owned);
+	});
+
+	test("is not offered after the tonne went back to the refinery", () => {
+		let envelope = give(aboard(LIVE), "pod", lawful);
+		const row = rowOf(envelope);
+		envelope = {
+			...envelope,
+			world: withShipment(envelope.world, 0, {
+				...row,
+				claim: { rewardCr: 10 },
+			}),
+		};
+		envelope = give(envelope, "cargo", refinery);
+		expect(rowOf(envelope).items.cargo.title).toBeUndefined();
+		expect(give(envelope, "cargo-release", lawful)).toBe(envelope);
+		expect(envelope.commander.state.cargo).toEqual({});
+	});
+});
+
+describe("taking protected goods", () => {
+	test("a lawful market cannot sell them: they are not the pilot's cargo", () => {
+		const envelope = aboard(LIVE);
+		expect(envelope.commander.state.cargo).toEqual({});
+		expect(refused(envelope, "cargo-fence", lawful)).toBe(
+			"No lawful market buys claimed cargo.",
+		);
+		expect(give(envelope, "cargo-fence", lawful)).toBe(envelope);
+		expect(offered(envelope, lawful)).not.toContain("cargo-fence");
+	});
+
+	test("a fence buys them once under a stolen marker", () => {
+		const envelope = aboard(LIVE);
+		expect(offered(envelope, fencePort)).toContain("cargo-fence");
+		const sold = reload(give(envelope, "cargo-fence", fencePort));
+		expect(rowOf(sold).items.cargo).toEqual({
+			tonnes: 1,
+			state: "handed-over",
+			title: "stolen",
+		});
+		expect(sold.commander.state.credits).toBeGreaterThan(
+			envelope.commander.state.credits,
+		);
+		expect(sold.commander.state.cargo).toEqual({});
+		expect(sold.world.galaxies[0].legalStatus).toEqual(
+			envelope.world.galaxies[0].legalStatus,
+		);
+		const key = carrierKey(fence.s.index, fence.station.localCarrierId);
+		expect(sold.world.galaxies[0].deficits[key]).toBeDefined();
+		expect(
+			readDeficit(
+				sold.world.galaxies[0].deficits,
+				key,
+				binding.good,
+				sold.world.gameTime / 60,
+			),
+		).toBeLessThan(0);
+		expect(lines(sold)).toContain("stolen goods");
+		for (const item of ["cargo", "cargo-release", "cargo-fence"] as const)
+			expect(give(sold, item, fencePort)).toBe(sold);
+	});
+});
+
+describe("a disabled carrier", () => {
+	const galaxy = generateGalaxy(SEED, 0);
+	const roster = buildHaulerPlans(galaxy, record.index, (i) =>
+		generateContents(galaxy.systems[i]),
+	).map((p) => p.actor);
+	const base = reserveMissingShipment(newWorld(SEED), record, roster);
+	const scheduled = base.galaxies[0].missingShipments[0]!;
+	const disabled = withShipment(base, 0, { ...scheduled, cause: "failure" });
+
+	test("keeps its cargo private and its captain visible", () => {
+		const system = makeSystem(record, LIVE);
+		const lost = advanceTo(disabled, LIVE);
+		const world = identifyMissingShipment(
+			lost,
+			0,
+			incidentIdOf(lost),
+			LIVE,
+			"visual identification",
+		);
+		const wreck = missingShipmentWreck(world, system, LIVE)!;
+		expect(wreck.row.containers).toEqual([]);
+		expect(missingShipmentReading(wreck, wreck.pose.pos, [])!.observed).toEqual(
+			[
+				"Surviving captain aboard",
+				`Cargo private, consigned to ${stationName(binding.to)}`,
+			],
+		);
+	});
+});

@@ -16,6 +16,8 @@ import {
 	freeRescueBerth,
 	isBerthStep,
 } from "./rescue-berth";
+import { marketStationOf } from "./market";
+import { type CargoTitle, cargoStanding } from "./shipment-claim";
 import type { SaveCommitOutcome } from "./save-store";
 import {
 	type ShipmentPort,
@@ -38,7 +40,12 @@ export type { ShipmentPort } from "./shipment-port";
 export { shipmentPortRefusal } from "./shipment-port";
 
 export type ShipmentItem = (typeof SHIPMENT_ITEM_KEYS)[number];
-export type ShipmentStep = ShipmentItem | PassageStep | BerthStep;
+const TITLE_STEPS = ["cargo-release", "cargo-salvage", "cargo-fence"] as const;
+export type TitleStep = (typeof TITLE_STEPS)[number];
+export type ShipmentStep = ShipmentItem | PassageStep | BerthStep | TitleStep;
+
+const isTitleStep = (step: ShipmentStep): step is TitleStep =>
+	(TITLE_STEPS as readonly ShipmentStep[]).includes(step);
 
 interface ShipmentTransferAttempt {
 	galaxy: number;
@@ -100,14 +107,124 @@ export function shipmentTransferRefusal(
 	if (isPassageStep(item))
 		return passageRefusal(world, { galaxy, incidentId, item, port }, at, pilot);
 	const row = findShipment(world.galaxies[galaxy], incidentId);
+	if (isTitleStep(item)) return titleRefusal(world, row, item, port, at);
 	if (row?.items[item].state !== "held") return "That item is not aboard.";
 	if (item !== "pod" && !isRequester(row, port))
 		return "Only the refinery that reported the loss can take this.";
 	const refusal = shipmentPortRefusal(world, port, at);
 	if (refusal) return refusal;
+	if (item === "cargo" && row.items.cargo.title === "lapsed")
+		return "The refinery's claim on this tonne has expired.";
 	if (item === "cargo" && !row.claim)
 		return "The refinery has not posted its salvage reward yet.";
 	return null;
+}
+
+function titleRefusal(
+	world: WorldState,
+	row: MissingShipmentRow | undefined,
+	step: TitleStep,
+	port: ShipmentPort,
+	at: number,
+): string | null {
+	if (row?.items.cargo.state !== "held") return "That item is not aboard.";
+	const refusal = shipmentPortRefusal(world, port, at);
+	if (refusal) return refusal;
+	const standing = cargoStanding(row, at);
+	if (step === "cargo-release") {
+		if (!row.rescue) return "The captain has not been safely transferred.";
+		return standing === "claimed"
+			? null
+			: "No claim is left for the captain to release.";
+	}
+	if (step === "cargo-salvage") {
+		if (standing === "claimed") return "The refinery's claim still stands.";
+		return standing === "survivor"
+			? "The survivor's rights stand until they are safely transferred."
+			: null;
+	}
+	if (standing === "abandoned") return "Keep it as salvage and sell it openly.";
+	if (isRequester(row, port)) return "No lawful market buys claimed cargo.";
+	const { record, station } = stationAt(
+		world.seed,
+		port.galaxy,
+		port.system,
+		port.stationId,
+	);
+	return marketStationOf(station!, record.seed).blackMarket
+		? null
+		: "No lawful market buys claimed cargo.";
+}
+
+function tonnePriceCr(
+	world: WorldState,
+	row: MissingShipmentRow,
+	port: ShipmentPort,
+	at: number,
+	holdT: number,
+): number {
+	const { record, station } = stationAt(
+		world.seed,
+		port.galaxy,
+		port.system,
+		port.stationId,
+	);
+	return salvageItemPrice(
+		{
+			station: station!,
+			system: record,
+			deficits: world.galaxies[port.galaxy].deficits,
+			gameTimeMin: at / 60,
+			holdT,
+		},
+		// Stryker disable next-line StringLiteral: every kind but "fitting" is priced as a good
+		{ kind: "good", id: row.binding.good, tonnes: 1 },
+	);
+}
+
+/** What the fence pays for the tonne, or 0 where it will not take it. */
+export function fencePriceCr(
+	world: WorldState,
+	transfer: ShipmentTransfer,
+	at: number,
+	holdT: number,
+): number {
+	if (
+		transfer.item !== "cargo-fence" ||
+		shipmentTransferRefusal(world, transfer, at)
+	)
+		return 0;
+	const { galaxy, incidentId, port } = transfer;
+	const row = findShipment(world.galaxies[galaxy], incidentId)!;
+	return tonnePriceCr(world, row, port, at, holdT);
+}
+
+function supplyFence(
+	world: WorldState,
+	row: MissingShipmentRow,
+	port: ShipmentPort,
+	at: number,
+	holdT: number,
+): WorldState {
+	const { station } = stationAt(
+		world.seed,
+		port.galaxy,
+		port.system,
+		port.stationId,
+	);
+	const key = carrierKey(port.system, station!.localCarrierId);
+	const env = world.galaxies[port.galaxy];
+	const galaxies = [...world.galaxies];
+	galaxies[port.galaxy] = {
+		...env,
+		deficits: recordTrade(env.deficits, key, {
+			goodName: row.binding.good,
+			units: -1,
+			gameTimeMin: Math.max(at / 60, env.deficits[key]?.updatedAt ?? 0),
+			holdT,
+		}),
+	};
+	return { ...world, galaxies };
 }
 
 /**
@@ -137,6 +254,7 @@ function quoteClaim(
 ): WorldState {
 	if (
 		row.items.cargo.state !== "held" ||
+		row.items.cargo.title ||
 		row.claim ||
 		!isRequester(row, port) ||
 		shipmentPortRefusal(world, port, at)
@@ -289,10 +407,13 @@ export function shipmentHandedOver(
 	const { item, port } = transfer;
 	if (isPassageStep(item))
 		return passageTaken(world, { galaxy, incidentId, item, port }, at);
+	const key = isTitleStep(item) ? "cargo" : item;
 	const items = {
 		...row.items,
-		[item]: { ...row.items[item], state: "handed-over" as const },
+		[key]: { ...row.items[key], state: "handed-over" as const },
 	};
+	if (isTitleStep(item))
+		items.cargo = { ...items.cargo, title: TITLE_OF[item] };
 	if (item === "pod") delete items.pod.berth;
 	const done = SHIPMENT_ITEM_KEYS.every(
 		(key) => items[key].state === "handed-over",
@@ -311,13 +432,21 @@ export function shipmentHandedOver(
 			: {}),
 		...(done ? { resolvedAtS: at } : {}),
 	});
+	if (item === "cargo-fence") return supplyFence(moved, row, port, at, holdT);
 	return item === "cargo"
 		? relieveShortage(moved, galaxy, row, at, holdT)
 		: moved;
 }
 
+const TITLE_OF = {
+	"cargo-release": "released",
+	"cargo-salvage": "salvage",
+	"cargo-fence": "stolen",
+} as const satisfies Record<TitleStep, CargoTitle>;
+
 const STEPS = [
 	...SHIPMENT_ITEM_KEYS,
+	...TITLE_STEPS,
 	...PASSAGE_CHOICES,
 	...BERTH_STEPS,
 ] as const;
@@ -329,6 +458,9 @@ const BUTTONS: Record<(typeof STEPS)[number], (good: string) => string> = {
 	"berth-board": () => "Transfer to rescue berth",
 	"berth-pod": () => "Return to sealed pod",
 	pod: () => "Transfer survivor",
+	"cargo-release": (good) => `Take ${good} as the captain's payment`,
+	"cargo-salvage": (good) => `Keep ${good} as salvage`,
+	"cargo-fence": (good) => `Sell ${good} to the fence as stolen goods`,
 	cargo: (good) => `Return claimed ${good}`,
 	recorder: () => "Submit flight recorder",
 };
@@ -338,6 +470,7 @@ function itemLine(
 	row: MissingShipmentRow,
 	item: ShipmentItem,
 	refinery: string,
+	at: number,
 ): string {
 	const b = row.binding;
 	const { state } = row.items[item];
@@ -355,6 +488,19 @@ function itemLine(
 		return `${name} arrived safely${station ? ` at ${station.name}` : ""}.`;
 	}
 	if (item === "cargo") {
+		const { title } = row.items.cargo;
+		if (title === "released")
+			return `The captain released 1 t of ${b.good} to you as payment. It is your cargo.`;
+		if (title === "salvage")
+			return `1 t of unclaimed ${b.good} kept as salvage. It is your cargo.`;
+		if (title === "stolen")
+			return `1 t of claimed ${b.good} sold to a fence as stolen goods. No reward is paid.`;
+		if (title === "lapsed")
+			return `1 t of ${b.good} is aboard. The claim of ${refinery} has expired. ${
+				cargoStanding(row, at) === "survivor"
+					? "The survivor's rights in it stand until safe transfer."
+					: "No claimant remains."
+			}`;
 		const reward = row.claim
 			? ` Salvage reward: ${row.claim.rewardCr.toFixed(2)} Cr`
 			: "";
@@ -411,7 +557,7 @@ export function shipmentHandoffs(
 			const incidentId = memoryIncidentId(row);
 			const lines = [
 				...SHIPMENT_ITEM_KEYS.map((item) =>
-					itemLine(world, row, item, refinery),
+					itemLine(world, row, item, refinery, at),
 				),
 				...incidentMemoryLines(row),
 				...passageLines(world, row, port, at, pilot),

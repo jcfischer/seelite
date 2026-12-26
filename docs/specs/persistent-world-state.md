@@ -703,3 +703,24 @@ survivor to the sealed pod. Any future operation that changes an occupied slot
 key must either preserve that key or reconcile custody with the resulting
 loadout. Occupied fitting removal, replacement and hull exchange currently
 refuse; safe arrival clears the actual occupied place.
+
+### Claimed tonne title
+
+A missing shipment's `items.cargo` may carry an optional `title`. An absent field
+means the refinery's claim stands, which is how every earlier save reads.
+`src/shipment-claim.ts` owns the rule.
+
+An unaccepted claim ends half of `DERELICT_SALVAGER_S` after the loss. A row
+without a timeline never expires. Picking the tonne up before that, or a posted
+reward, binds it to the claim until it is settled. While the survivor is aboard
+or still at the wreck, their rights in a lapsed tonne come first.
+
+| `title` | Meaning |
+| --- | --- |
+| `lapsed` | Aboard, taken after the claim expired. No return, no reward. |
+| `released` | The rescued captain gave it as payment. It is the pilot's cargo. |
+| `salvage` | Abandoned and kept. It is the pilot's cargo. |
+| `stolen` | Sold to a fence while protected. No reward and no shortage relief. |
+
+A protected tonne never enters the commander's cargo, so no ordinary market can
+sell it. Taking it charges no heat: the game has no offence for theft.

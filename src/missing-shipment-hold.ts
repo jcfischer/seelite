@@ -56,7 +56,8 @@ export function shipmentItemLabel(
 	if (key === "pod" && row.items.pod.berth)
 		return `Rescue berth — ${row.items.pod.name}`;
 	if (key === "pod") return `Sealed survivor pod — ${row.items.pod.name}`;
-	if (key === "cargo") return `Claimed ${row.binding.good}`;
+	if (key === "cargo")
+		return `${row.items.cargo.title === "lapsed" ? "Unclaimed" : "Claimed"} ${row.binding.good}`;
 	return `Flight recorder — loss ${row.binding.lossAtS.toFixed(0)} s; ${row.cause === "accident" ? "collision" : "incoming fire"}; identification damaged`;
 }
 
