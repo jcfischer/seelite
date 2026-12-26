@@ -16,6 +16,7 @@ import {
 	requestCue,
 	type RequestsView,
 	journalBody,
+	requestsPageKey,
 } from "./requests-view";
 import {
 	RELAY_CUE_STYLE,
@@ -77,6 +78,7 @@ import {
 	type FocusCursor,
 	NO_FOCUS,
 	focusedItem,
+	keepFocusAmong,
 	moveFocus,
 	refreshFocus,
 	setFocus,
@@ -602,9 +604,17 @@ function installStyle() {
 	document.head.append(style);
 }
 
+const shownRequestsKey = (state: LiveCockpitState): string => {
+	if (state.headLook === "forward" && state.stationConsole?.tab === "Board")
+		return requestsPageKey("Board", state.requests);
+	return state.headLook === "left" && state.leftTab === "Journal"
+		? requestsPageKey("Journal", state.requests)
+		: "";
+};
+
 /** What the cockpit's markup is built from; a change rebuilds it, anything else is patched in place. */
 export function cockpitStructureKey(state: LiveCockpitState): string {
-	return `${state.rightTab === "Hold" ? JSON.stringify(state.hold) : ""}|${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${!!state.courier}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${JSON.stringify(state.requests?.shipments ?? null)}|${JSON.stringify(state.requests?.handoffs ?? null)}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}|${state.ladders?.unseen}|${state.rungNotice ? JSON.stringify(state.rungNotice) : ""}`;
+	return `${shownRequestsKey(state)}|${state.rightTab === "Hold" ? JSON.stringify(state.hold) : ""}|${state.stationConsole?.outfitting?.epoch}|${state.sweep?.fitted}|${state.leftTab === "Sweep" ? JSON.stringify(state.sweep) : ""}|${state.visible}|${state.dockPhase}|${!!state.courier}|${state.headLook}|${state.leftTab}|${state.rightTab}|${state.stationConsole?.label ?? ""}|${state.stationConsole?.tab ?? ""}|${state.stationConsole?.revision ?? 0}|${state.stationConsole?.message ?? ""}|${state.launchHold ? "held" : ""}|${!!state.requests}|${state.requests?.revision ?? 0}|${JSON.stringify(state.requests?.shipments ?? null)}|${JSON.stringify(state.requests?.handoffs ?? null)}|${state.firstDay?.current ?? ""}|${state.firstDay?.text ?? ""}|${state.firstDay?.stationLine ?? ""}|${state.firstDay?.controls.keyboard ?? ""}|${state.firstDay?.controls.controller ?? ""}|${state.firstDay?.eject ?? ""}|${state.rightTab === "Commander" ? ladderViewKey(state.ladders) : ""}|${JSON.stringify(state.stationConsole?.refinery ?? null)}|${state.ladders?.unseen}|${state.rungNotice ? JSON.stringify(state.rungNotice) : ""}`;
 }
 
 /** The hold line above the station console's rows. */
@@ -745,7 +755,18 @@ export class LiveCockpit {
 		document.body.append(this.root);
 	}
 
+	private pressing = false;
+
 	private handleClick(element: HTMLElement) {
+		this.pressing = true;
+		try {
+			this.dispatchClick(element);
+		} finally {
+			this.pressing = false;
+		}
+	}
+
+	private dispatchClick(element: HTMLElement) {
 		if (element.closest("button")) this.callbacks.onConsolePress?.();
 		const outfit = element.closest<HTMLElement>(
 			"[data-outfit-slot], [data-outfit-candidate]",
@@ -981,6 +1002,61 @@ export class LiveCockpit {
 		return LiveCockpit.foreignFocusId(el);
 	}
 
+	private static readonly NATIVE_HELD =
+		"[data-live-request-action], [data-live-station-tab], [data-live-left-tab]";
+
+	private requestsPlace() {
+		const scope = this.focusScope();
+		const page = scope?.querySelector("[data-live-requests]");
+		if (!scope || !page) return null;
+		const active = document.activeElement;
+		return {
+			page: page.matches("[data-live-board]")
+				? "[data-live-board]"
+				: "[data-live-journal]",
+			scrollTop: page.scrollTop,
+			held:
+				active instanceof HTMLElement &&
+				scope.contains(active) &&
+				active.matches(LiveCockpit.NATIVE_HELD)
+					? LiveCockpit.focusIdOf(active)
+					: null,
+		};
+	}
+
+	private restoreRequestsPlace(
+		place: ReturnType<LiveCockpit["requestsPlace"]>,
+	) {
+		const scope = this.focusScope();
+		const page = place && scope?.querySelector(place.page);
+		if (!scope || !page) return;
+		this.keepRingOnRequests();
+		if (this.pressing) return;
+		page.scrollTop = place.scrollTop;
+		if (place.held !== null) this.restoreNativeFocus(scope, place.held);
+	}
+
+	private keepRingOnRequests() {
+		this.focusCursor = keepFocusAmong(
+			this.focusIds(this.focusElements()).map((id) => ({ id })),
+			this.focusCursor,
+			(id) => id.startsWith("request:"),
+		);
+	}
+
+	private restoreNativeFocus(scope: HTMLElement, held: string) {
+		const again = [
+			...scope.querySelectorAll<HTMLElement>(LiveCockpit.NATIVE_HELD),
+		].find((el) => LiveCockpit.focusIdOf(el) === held);
+		const ringed = this.focusedElement();
+		const next =
+			again ??
+			(ringed?.matches("[data-live-request-action]")
+				? ringed
+				: scope.querySelector<HTMLElement>('.lc-tab[aria-selected="true"]'));
+		next?.focus({ preventScroll: true });
+	}
+
 	hasFocusScope(): boolean {
 		return this.focusScope() !== null;
 	}
@@ -1177,7 +1253,9 @@ export class LiveCockpit {
 			this.lastConsoleLine = undefined;
 			this.navRowsById.clear();
 			this.releaseChartHost();
+			const place = this.requestsPlace();
 			this.root.innerHTML = this.markup(state);
+			this.restoreRequestsPlace(place);
 			const find = (selector: string) =>
 				this.root.querySelector<HTMLElement>(selector);
 			this.elements = {
