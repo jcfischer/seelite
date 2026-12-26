@@ -727,7 +727,7 @@ export class TrafficAuthority {
 			berth = claimedBerth(projection, actor.homeStationId);
 		}
 		this.routes.push(projection);
-		const lane = this.recordCarrierLane(projection, atS + 0.1);
+		const lane = this.recordCarrierLane(projection, atS + TRAFFIC_TICK_S);
 		if (lane && !state.lanes.includes(lane)) state.lanes.push(lane);
 		if (berth) berths.hold(berth);
 	}
