@@ -68,6 +68,7 @@ import {
 	trafficScheduleAt,
 } from "./station-traffic";
 import {
+	departureAside,
 	departureAt,
 	departureSeconds,
 	EXIT_BUSY_S,
@@ -1058,12 +1059,18 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 	const spoolEndS =
 		launchEndS + localDepartureS + (input.endLanePoint ? JUMP_CHARGE_S : 0);
 	const departureRelAt = (elapsedS: number) =>
-		scale(
-			releaseDirection,
-			releaseRangeKm + departureAt(localDepartureKm, elapsedS).km,
+		add(
+			scale(
+				releaseDirection,
+				releaseRangeKm + departureAt(localDepartureKm, elapsedS).km,
+			),
+			scale(releaseAttitude.up, departureAside(localDepartureKm, elapsedS).km),
 		);
 	const departureRelVelocityAt = (elapsedS: number) =>
-		scale(releaseDirection, departureAt(localDepartureKm, elapsedS).kmS);
+		add(
+			scale(releaseDirection, departureAt(localDepartureKm, elapsedS).kmS),
+			scale(releaseAttitude.up, departureAside(localDepartureKm, elapsedS).kmS),
+		);
 	if (gameTime < spoolEndS) {
 		const dt = gameTime - launchEndS;
 		const current = frameAt(record, originStationId, gameTime);

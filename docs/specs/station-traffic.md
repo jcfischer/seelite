@@ -285,9 +285,9 @@ already overlap when the exemption ends are ghosts to each other
 (`collision.md` §4.3). A departing carrier now reaches that same speed in four
 seconds, holds it for most of the leg, and coasts over the last few hundred
 metres (`src/traffic-departure.ts`). A player who launches next and touches
-nothing does not reach it before the edge of the station's 5 km, and the hulls
-never overlap from the press on. Out there it is a slower ship on the same line,
-and solid.
+nothing draws level with it only at the edge of the station's 5 km. By then it
+stands 0.15 km to the side, so the player flies past it, and the hulls never
+overlap from the press on. It is solid throughout.
 The spacing adds nothing to the launch wait. The leg takes as long as before: a
 save with a lost freighter names an arrival that the leg decides, and is refused
 when that moves.

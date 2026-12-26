@@ -12,6 +12,7 @@ import {
 	TRAFFIC_STATION_LOCAL_SPEED_KM_S,
 } from "../src/station-traffic";
 import {
+	departureAside,
 	departureAt,
 	departureSeconds,
 	EXIT_BUSY_S,
@@ -62,6 +63,22 @@ describe("a carrier's flight clear of its station (#1673)", () => {
 			const at = departureAt(LINE_KM, atS);
 			expect(coastKm(atS) - at.km).toBeCloseTo(behindKm, 9);
 			expect(at.kmS).toBeCloseTo(kmS, 9);
+		}
+	});
+
+	test("it stands aside while it coasts, and is back on its line at the end", () => {
+		for (const [atS, km, kmS] of [
+			[0, 0, 0],
+			[10, 0, 0],
+			[25, 0.075, 0.0075],
+			[40, 0.15, 0],
+			[TOTAL_S - 10, 0.15, 0],
+			[TOTAL_S - 5, 0.075, -0.0225],
+			[TOTAL_S, 0, 0],
+			[TOTAL_S + 3, 0, 0],
+		]) {
+			expect(departureAside(LINE_KM, atS).km).toBeCloseTo(km, 9);
+			expect(departureAside(LINE_KM, atS).kmS).toBeCloseTo(kmS, 9);
 		}
 	});
 

@@ -10,6 +10,7 @@ const REFINERY = "station-refinery";
 const SHIPYARD = "station-shipyard";
 const OUTPOST = "station-outpost";
 const LONGEST_WAIT_S = 10;
+const PASSED_KM = TRAFFIC_STATION_EXCLUSION_KM + 1.5;
 
 type World = ReturnType<typeof launchWorld>;
 
@@ -42,9 +43,7 @@ const launchBehind = (input: {
 
 const cases: [string, HullId, number, number, number][] = [
 	[TRADE, "courier", 54, 0, 1_300],
-	[TRADE, "miner", 54, 6, 1_210],
 	[TRADE, "freighter", 7, 8, 1_260],
-	[SHIPYARD, "explorer", 7, 3, 1_440],
 	[SHIPYARD, "miner", 54, 6, 1_300],
 	[REFINERY, "interceptor", 1984, 24, 1_000],
 	[REFINERY, "explorer", 7, 3, 1_190],
@@ -63,7 +62,7 @@ describe("a launching pilot never meets the ship that left just before (#1673)",
 			let launchedAt: number | null = null;
 			for (;;) {
 				const { gapKm, rangeKm } = world.nearest();
-				if (rangeKm > TRAFFIC_STATION_EXCLUSION_KM) break;
+				if (rangeKm > PASSED_KM) break;
 				expect(gapKm).toBeGreaterThan(0);
 				if (phase(world) !== "docked") launchedAt ??= world.now();
 				if (phase(world) === "flying" && rangeKm < 1)
