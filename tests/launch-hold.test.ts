@@ -25,7 +25,11 @@ describe("pressLaunch", () => {
 			kind: "held",
 			hold: { stationId: STATION, refusal: "carrier-in-lane" },
 		});
-		expect(requests.get(STATION)).toEqual({ readyAt: 5, movement: "launch" });
+		expect(requests.get(STATION)).toEqual({
+			readyAt: 5,
+			movement: "launch",
+			priority: true,
+		});
 	});
 
 	test("a retry asks Traffic from the first press's time (#314)", () => {
@@ -45,7 +49,11 @@ describe("pressLaunch", () => {
 			[STATION, { readyAt: 1, movement: "arrival" }],
 		]);
 		pressLaunch(requests, STATION, 5, refused);
-		expect(requests.get(STATION)).toEqual({ readyAt: 5, movement: "launch" });
+		expect(requests.get(STATION)).toEqual({
+			readyAt: 5,
+			movement: "launch",
+			priority: true,
+		});
 	});
 });
 

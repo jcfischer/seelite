@@ -10,6 +10,7 @@ import {
 	laneWinner,
 	playerLaneRefusal,
 	playerLaneWait,
+	type LaneRouteView,
 	playerWinsLane,
 	materializeTrafficContact,
 	stationTrafficRoster,
@@ -387,6 +388,46 @@ describe("shared station arbitration", () => {
 					route(2, "launch-queued", undefined, { readyAt: 9, kind: "launch" }),
 				]),
 			).toEqual({ refusal: "carrier-in-lane", waitS: null });
+		});
+
+		test("a turn with priority waits only for a ship in the way at the aperture (#1672)", () => {
+			const cleared = (routes: LaneRouteView[], authorityReady = true) =>
+				playerLaneWait({
+					authorityReady,
+					routes,
+					stationId: STATION,
+					readyAt: 10,
+					movement: "arrival",
+					priority: true,
+					gameTime: 12,
+				});
+			const older = { readyAt: 9, kind: "arrival" } as const;
+			const outside = [
+				route(1, "arriving", 90, older),
+				route(2, "lane-queued", 180, older),
+				route(3, "launch-queued", 20, { readyAt: 9, kind: "launch" }),
+				route(4, "yielding", 180, older),
+			];
+			expect(cleared(outside)).toBeNull();
+			expect(wait(outside)).toEqual({
+				refusal: "carrier-in-lane",
+				waitS: 168,
+			});
+			expect(wait([outside[3]])).toEqual({
+				refusal: "carrier-queued-ahead",
+				waitS: 168,
+			});
+			expect(wait([route(6, "docked-away", 90, older)])).toBeNull();
+			expect(
+				cleared([
+					...outside,
+					{ ...route(5, "departing", 40), apertureBusyUntilS: 18 },
+				]),
+			).toEqual({ refusal: "carrier-in-lane", waitS: 6 });
+			expect(cleared([], false)).toEqual({
+				refusal: "traffic-starting",
+				waitS: null,
+			});
 		});
 
 		test("a warming authority cannot see the lane, so it gives no figure", () => {

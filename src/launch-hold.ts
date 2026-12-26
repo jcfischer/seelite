@@ -4,6 +4,7 @@ import type { LaneRefusal } from "./station-traffic";
 export interface PlayerLaneRequest {
 	readyAt: number;
 	movement: "arrival" | "launch";
+	priority?: true;
 }
 
 /** A launch Traffic refused, waiting for the lane (#314). */
@@ -23,11 +24,11 @@ export type LaunchPress =
  * (#314).
  *
  * A press while a launch request is pending keeps that request's first
- * `readyAt`, its place in `playerWinsLane`'s order. A refused press is held,
- * not dropped: the request stays, so the retry `heldLaunchStep` asks for keeps
- * the place. Dropping it, or stamping a retry with the time of the retry, sent
- * the pilot to the back of the queue on every press. A press the lane admits removes the request, because the launch
- * it starts is Traffic's lane event from then on.
+ * `readyAt`. It has priority, so it waits only for a ship in the way at the
+ * aperture (#1672). A refused press is held, not dropped: the request stays, so
+ * the turn stays open until the retry `heldLaunchStep` asks for goes. A press
+ * the lane admits removes the request, because the dock session holds the turn
+ * from then on.
  */
 export function pressLaunch(
 	requests: Map<string, PlayerLaneRequest>,
@@ -37,7 +38,7 @@ export function pressLaunch(
 ): LaunchPress {
 	const pending = requests.get(stationId);
 	const readyAt = pending?.movement === "launch" ? pending.readyAt : gameTime;
-	requests.set(stationId, { readyAt, movement: "launch" });
+	requests.set(stationId, { readyAt, movement: "launch", priority: true });
 	const refusal = refuse(readyAt);
 	if (refusal) return { kind: "held", hold: { stationId, refusal } };
 	requests.delete(stationId);

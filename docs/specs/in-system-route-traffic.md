@@ -89,6 +89,7 @@ The route composes the existing laws in this order:
 | `local-approach` | Cruise drops into the destination frame; normal-flight guidance reaches the exact Traffic hold with zero station-relative velocity. |
 | `clearance-queued` | Only after reaching the hold does the actor request a fitting destination Berth through the shared Clearance queue. |
 | `lane-queued` | A promoted request reserves its Berth and waits at the hold for the shared Transit lane. The grant window has not started. |
+| `yielding` | A player turn with priority opened while the actor was between its hold and the aperture (`station-traffic.md` §5). It brakes, backs off to 1 km if it stopped nearer the aperture than that, and is `lane-queued` where it stopped, its Berth still reserved. It goes on from there. |
 | `arriving` | Lane award covers the Traffic hold-to-aperture docking tunnel at no more than the player's 0.10 km/s aperture gate, followed by the existing three-leg arrival traversal. |
 | `docked-away` | The actor occupies the destination Berth and refills its drive charge for at least thirty visible seconds. Desired `parked` then creates the mirrored return-home intent. |
 
