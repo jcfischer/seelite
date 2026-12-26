@@ -13,6 +13,7 @@ import {
 	type FocusItem,
 	NO_FOCUS,
 	focusedItem,
+	keepFocusAmong,
 	moveFocus,
 	refreshFocus,
 	resolveFocus,
@@ -190,5 +191,47 @@ describe("refreshFocus makes 'the index it was last drawn at' true", () => {
 		const three = items("a", "b", "c");
 		const cursor = at("b", 1);
 		expect(refreshFocus(three, cursor)).toEqual(cursor);
+	});
+});
+
+describe("a redraw that removes the focused item (node #1644)", () => {
+	const isKin = (id: string) => id.startsWith("request:");
+	const after = (ids: string[], id: string, index: number) => {
+		const items = ids.map((each) => ({ id: each }));
+		return keepFocusAmong(items, { id, index }, isKin).id;
+	};
+
+	test("an item still drawn keeps the cursor wherever it moved", () => {
+		expect(after(["request:b", "request:a", "launch"], "request:a", 0)).toBe(
+			"request:a",
+		);
+	});
+
+	test("the item now at the old place takes it", () => {
+		expect(after(["request:a", "request:c", "request:d"], "request:b", 1)).toBe(
+			"request:c",
+		);
+	});
+
+	test("the last request control takes it before a switch that launches", () => {
+		const left = ["request:a", "request:c", "launch"];
+		expect(after(left, "request:accept", 2)).toBe("request:c");
+		expect(after(left, "request:accept", 9)).toBe("request:c");
+	});
+
+	test("a request control further on takes it when none is before", () => {
+		expect(after(["chip", "launch", "request:a"], "request:b", 1)).toBe(
+			"request:a",
+		);
+	});
+
+	test("a cursor on something else, on nothing, or with no kin left is not moved", () => {
+		const cursor = (id: string | null) => ({ id, index: 1 });
+		const items = [{ id: "request:a" }, { id: "launch" }];
+		for (const id of ["chip", null])
+			expect(keepFocusAmong(items, cursor(id), isKin)).toEqual(cursor(id));
+		expect(
+			keepFocusAmong([{ id: "launch" }], cursor("request:a"), isKin),
+		).toEqual(cursor("request:a"));
 	});
 });
