@@ -42,6 +42,8 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { apertureFrame } from "../src/docking";
+import { v3 } from "../src/vec3";
 import * as THREE from "three";
 import {
 	STATION_TYPES,
@@ -61,6 +63,7 @@ import {
 	proxyDistanceKm,
 	proxyListDistanceKm,
 	proxyReachKm,
+	stationMotions,
 	shipyardProxyBoxes,
 	stationProxy,
 } from "../src/station-proxy";
@@ -243,25 +246,141 @@ function pointsAroundSurfaces(
 	return out;
 }
 
+test("Metropolis dock, spine and district collision limits in metres", () => {
+	const proxy = stationProxy("trade", "f", 1, 47)!;
+	const bounds = (p: ProxyPrimitive) => {
+		if (p.kind !== "box") throw Error("expected box");
+		return [
+			p.cx - p.hx,
+			p.cx + p.hx,
+			p.cy - p.hy,
+			p.cy + p.hy,
+			p.cz - p.hz,
+			p.cz + p.hz,
+		].map((x) => Math.round(x * 10000) / 10 || 0);
+	};
+	const dock = proxy.spinning.map(bounds);
+	expect(dock).toHaveLength(14);
+	expect(dock).toContainEqual([-204, -140, -204, 204, -180, 428]);
+	expect(dock).toContainEqual([-110, -60, -80, 80, 428, 452]);
+	const fixed = proxy.static.map(bounds);
+	expect(fixed).toHaveLength(109);
+	for (const limit of [
+		[-1360, 1360, -258, 258, -668, -152],
+		[-1290, 1290, -300, 300, -570, -250],
+		[-50, 50, -500, 550, -460, -360],
+		[-2016, -1984, -16, 16, -360, -250],
+		[-1713, -1327, -995, 995, -514, -486],
+		[-1528, -1512, -1190, 1190, -508, -492],
+		[-888, -832, 1000, 1120, -414, -406],
+		[-2610, 2610, -175, 175, -675, -325],
+		[-2665, -2245, -205, 205, -705, -295],
+		[2095, 2515, -205, 205, -705, -295],
+		[-384, 384, -392, -328, -794, -26],
+		[-670, -570, -50, 50, -410, 240],
+		[580, 660, -620, 0, -1100, -1020],
+		[-930, -310, -642, -578, -70, 550],
+		[385, 855, -642, -578, -1295, -825],
+		[430, 810, 620, 980, -1240, -880],
+		[-190, 190, 271, 529, -600, -220],
+		[14, 178, 385, 625, -447, -283],
+		[-598, -262, -168, 168, -939, -681],
+		[-1318, -1262, -4, 4, 110, 230],
+		[-1318, -1262, -4, 4, -1050, -930],
+	])
+		expect(fixed).toContainEqual(limit);
+	expect(proxy.thinnestKm).toBeCloseTo(0.005, 9);
+});
+
+test("Metropolis rotating collision frames match their hubs and swept limits", () => {
+	const proxy = stationProxy("trade", "f", 1, 47)!;
+	const end = (gameTime: number) => ({
+		frame: apertureFrame("trade", v3(0, 0, 1), 1.13, v3(1, 0, 0)),
+		gameTime,
+		origin: v3(3, 4, 5),
+		vel: v3(0, 1, 0),
+	});
+	const ordinary = stationProxy("trade", "e", 0, 0)!;
+	expect(stationMotions(ordinary, end(0), end(10))).toHaveLength(1);
+	expect(Number.isFinite(proxyReachKm(ordinary))).toBe(true);
+	const motions = stationMotions(proxy, end(0), end(10));
+	expect(motions).toHaveLength(4);
+	expect(proxyReachKm(proxy)).toBeCloseTo(3.47790842, 7);
+	for (const [i, name, x, r, rate, reach] of [
+		[0, "left", -2.61, 1.48, -0.025, 3.47790842],
+		[1, "right", 2.46, 0.87, -0.035, 3.04124926],
+	] as const) {
+		const wheel = proxy.wheels![i];
+		expect(wheel.name).toBe("outward-wheel-" + name);
+		expect(wheel.reachKm).toBeCloseTo(reach, 7);
+		const motion = motions[i + 2];
+		expect(motion.start.origin).toEqual(v3(3 + x, 4, 4.5));
+		expect(motion.start.y).toEqual(v3(0, 1, 0));
+		expect(motion.end.y.z).toBeCloseTo(Math.sin(10 * rate), 8);
+		expect(motion.end.z.y).toBeCloseTo(-Math.sin(10 * rate), 8);
+		expect(motion.primitives).toHaveLength(48 + 12 + 12 + 8);
+		let rimCount = 0;
+		for (const [j, p] of motion.primitives.entries()) {
+			if (p.kind !== "box") throw Error("expected wheel sector");
+			const box = wheel.atRest[j];
+			expect(p.centre.x + x).toBeCloseTo(box.cx, 9);
+			expect(p.centre.z - 0.5).toBeCloseTo(box.cz, 9);
+			const [a, b, c] = p.axes;
+			expect(a).toEqual(v3(1, 0, 0));
+			expect(b.y).toBeCloseTo(c.z, 9);
+			expect(b.z).toBeCloseTo(-c.y, 9);
+			const radial = Math.hypot(p.centre.y, p.centre.z);
+			expect(p.centre.y).toBeCloseTo(b.y * radial, 9);
+			expect(p.centre.z).toBeCloseTo(b.z * radial, 9);
+			const [depth, height, width] = p.half;
+			if (depth === 0.204) {
+				const angle = (rimCount++ * Math.PI) / 24;
+				expect(b.y).toBeCloseTo(Math.cos(angle), 8);
+				expect(b.z).toBeCloseTo(Math.sin(angle), 8);
+			}
+			const profile = [
+				p.centre.x * Math.sign(x),
+				depth,
+				radial - height,
+				radial + height,
+				width,
+			].map((n) => Math.round(n * 1e6) / 1000 || 0);
+			expect([
+				[
+					0,
+					204,
+					r * 1000 - 206,
+					r * 1000 + 10,
+					Math.round((r + 0.01) * Math.tan(Math.PI / 48) * 1e6) / 1000,
+				],
+				[237, 33, r * 1000 - 153, r * 1000 - 31, 46],
+				[26.5, 158.5, 0, 250, 66.987],
+				[4, 39, 210, r * 1000 - 185, 48],
+			]).toContainEqual(profile);
+		}
+		expect(rimCount).toBe(48);
+	}
+});
+
 // The shipyards', refineries' and outpost's proxies are the authored models'
 // (nodes #818, #819, #1031), which the sim collides with whatever is drawn, so
 // the rows here measure the meshes the game draws once their models install.
 // Removed after, because bun runs every test file in one process and the next
 // file may measure the stand-ins.
-beforeAll(async () => {
-	await installShippedShipyards();
-	await installShippedRefineries();
-	await installShippedOutposts();
-	await installShippedTrades();
-});
-afterAll(() => {
-	uninstallShipyards();
-	uninstallRefineries();
-	uninstallOutposts();
-	uninstallTrades();
-});
-
 describe("station proxy budget (collision.md §9.1.11)", () => {
+	beforeAll(async () => {
+		await installShippedShipyards();
+		await installShippedRefineries();
+		await installShippedOutposts();
+		await installShippedTrades();
+	});
+	afterAll(() => {
+		uninstallShipyards();
+		uninstallRefineries();
+		uninstallOutposts();
+		uninstallTrades();
+	});
+
 	test("the Wheel turns both rims and its spokes, leaving the gaps between them open", () => {
 		const proxy = stationProxy("trade", "e", 0, 0)!;
 		expect(proxy).not.toBeNull();

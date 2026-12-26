@@ -1425,11 +1425,13 @@ function metropolisProxy(seed: number) {
 	}
 	for (const side of [-1, 1]) {
 		solid([0, side * 360, -170], [384, 32, 384]);
-		for (const x of [-620, 620]) {
-			const depth = x < 0 ? 480 : -820;
+		for (const [x, depth] of [
+			[-620, 480],
+			[620, -820],
+		]) {
 			solid([x, 0, -170 + (depth + 170) / 2], [50, 50, 325]);
 			solid([x, side * 310, depth], [40, 310, 40]);
-			const r = x * side > 0 ? 310 : 235;
+			const r = Math.sign(x) === side ? 310 : 235;
 			solid([x, side * 610, depth], [r, 32, r]);
 			solid([x, side * 800, depth], [190, 180, 180]);
 		}
@@ -1446,8 +1448,8 @@ function metropolisProxy(seed: number) {
 			solid(
 				[
 					m.x,
-					m.y + Math.cos(m.angle) * m.side * 180,
-					m.z + Math.sin(m.angle) * m.side * 180,
+					m.y + m.side * 180 * Math.cos(m.angle),
+					m.z + m.side * 180 * Math.sin(m.angle),
 				],
 				[28, m.angle === 0 ? 60 : 4, m.angle === 0 ? 4 : 60],
 			);

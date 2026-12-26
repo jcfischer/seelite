@@ -45,7 +45,8 @@ export function createGrowthPlan(seed: number): GrowthPlan {
 		gd: 13,
 		freeMask: (i) => {
 			const row = Math.floor(i / 7) - 6;
-			return Math.abs(row) > (row > 0 ? top : bottom)[i % 7] ? BIT(0) : 30;
+			const col = i % 7;
+			return row > top[col] || row < -bottom[col] ? BIT(0) : 30;
 		},
 		plants: Array.from({ length: 7 }, (_, x) => ({ i: 42 + x, m: 1 })),
 		weights: new Uint32Array([0, 4, 5, 3, 2]),
@@ -56,10 +57,11 @@ export function createGrowthPlan(seed: number): GrowthPlan {
 	const result = solvePlan(seed, spec);
 	const modules: GrowthModule[] = [];
 
-	for (let tier = 0; tier < 6; tier++)
+	for (const tier of [0, 1, 2, 3, 4, 5])
 		for (const col of [0, -1, 1, -2, 2, -3, 3])
 			for (const side of [1, -1]) {
-				if (tier >= (side > 0 ? top : bottom)[col + 3]) continue;
+				const height = (side === 1 ? top : bottom)[col + 3];
+				if (tier >= height) continue;
 				const m = result.plan[(6 + side * (tier + 1)) * 7 + 3 + col];
 
 				const angle = col % 2 === 0 ? 0 : Math.PI / 2;
@@ -77,7 +79,7 @@ export function createGrowthPlan(seed: number): GrowthPlan {
 					tier,
 					side,
 					angle,
-					terminal: tier === (side > 0 ? top : bottom)[col + 3] - 1,
+					terminal: tier === height - 1,
 				});
 			}
 	return { version: GROWTH_VERSION, seed, modules, fallback: result.fallback };
