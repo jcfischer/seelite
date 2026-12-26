@@ -31,6 +31,17 @@ Default: No Journal line is written for a freighter that was saved.
 - Raider and freighter fly at the same top speed, so a raider that was drawn out of gun range does not catch the freighter again. The break-off rule ends that fight, but only once the raider's time is up.
 - The crossing probe loads its save by parsing it into the running page. It does not reload the page, which is how a player loads.
 
+## Approval
+
+The principal approved the changelog sentence and these labels on 2026-12-26. The pictures are not approved yet.
+
+| Ship | Target line | Navigation list |
+| --- | --- | --- |
+| Disabled freighter, found | SHIP · FREIGHTER · DISABLED | SHIP |
+| Repaired freighter | SHIP · FREIGHTER · UNKNOWN | SHIP |
+| Freighter that got away | SHIP · FREIGHTER · UNKNOWN, cue UNDER WAY | SHIP |
+| Freighter under attack, from far away | BEACON | Distress beacon, BEACON |
+
 ## Verification
 
 - `tests/incident-handover.test.ts`: both directions twice with a save each way, an approach broken off by a jump, one loss, one raider, refusals and old rows.
