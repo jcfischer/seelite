@@ -5,6 +5,7 @@ import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
 import { STORED_CAUSES, type StoredCause } from "./incident-cause";
 import { resumedArrivalS } from "./incident-resume";
 import {
+	bodyIds,
 	clockDueS,
 	type IncidentClock,
 	INCIDENT_ATTACK_S,
@@ -39,7 +40,7 @@ import {
 } from "./missing-shipment";
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { raiderSlots } from "./raider-slots";
-import { generateContents, bodyIds } from "./system";
+import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
 
 export const MISSING_SHIPMENT_OBSERVATION_LIMIT = 16;

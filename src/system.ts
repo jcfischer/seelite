@@ -1066,16 +1066,6 @@ export function placeBodies(
 	return placed;
 }
 
-export const bodyIds = ({
-	star,
-	planets,
-	stations,
-}: SystemContents): string[] => [
-	star.id,
-	...planets.flatMap(({ id, moons }) => [id, ...moons.map((m) => m.id)]),
-	...stations.map(({ id }) => id),
-];
-
 const norm = (v: Vec3): Vec3 => {
 	const len = Math.sqrt(lengthSq(v));
 	return len === 0

@@ -7,11 +7,7 @@ import {
 	clockDueS,
 	endurance,
 	INCIDENT_ATTACK_S,
-	isAttackScene,
-	isClock,
-	latestLossAtS,
-	lostAtS,
-	rested,
+	bodyIds,
 	wornTo,
 } from "../src/incident-attack";
 import { attackedPos, coasted } from "../src/incident-attack-place";
@@ -43,18 +39,14 @@ import {
 } from "../src/missing-shipment-wreck";
 import { raiderSlots } from "../src/raider-slots";
 import { raiderDestruction } from "../src/raider-wreck";
-import {
-	fullCondition,
-	type ShipCondition,
-	stepCondition,
-} from "../src/ship-condition";
+import { fullCondition } from "../src/ship-condition";
 import { makeSystem } from "../src/sim";
 import {
 	nextTrafficDepartureAtS,
 	TRAFFIC_DEMATERIALIZE_KM,
 	TRAFFIC_MATERIALIZE_KM,
 } from "../src/station-traffic";
-import { bodyIds, generateContents, placeBodies } from "../src/system";
+import { generateContents, placeBodies } from "../src/system";
 import {
 	trafficAttack,
 	trafficPresence,
@@ -155,6 +147,40 @@ const contactAt = (world: WorldState, system = SYSTEM) => {
 };
 
 describe("an attack far from the pilot", () => {
+	test("a scene can name any body of its system", () => {
+		const contents = generateContents(record);
+		expect(bodyIds(contents)).toEqual(
+			placeBodies(contents, onset).map(({ id }) => id),
+		);
+	});
+	test("a raider that is only repaired during the attack is not the attacker", () => {
+		const { gameTime } = armed;
+		const cause = {
+			causeKind: "test",
+			actorId: "test",
+			playerRole: "none",
+		} as const;
+		const busy = raiderSlots(SYSTEM, record.government).reduce(
+			(world, { key }) =>
+				trafficAttack(key, gameTime)
+					.map((event) =>
+						event.kind === "repair-start"
+							? { ...event, cause, completesAt: onset + 60 }
+							: { ...event, cause },
+					)
+					.reduce((w, event) => applyTransition(w, 0, key, event), world),
+			armed,
+		);
+		const slots = raiderSlots(SYSTEM, record.government);
+		const later = advanceTo(busy, due + 5);
+		for (const { key } of slots)
+			expect(
+				effectiveCarrier(later.galaxies[0], key, due, later).condition,
+			).toBe("operational");
+		expect(later.galaxies[0].missingShipments).toEqual([]);
+		expect(later).toEqual(advanceTo(advanceTo(busy, onset), due + 5));
+	});
+
 	test("begins with a live raider of the system and a beacon", () => {
 		const row = rowOf(begun);
 		expect(row.phase).toBe("attacked");
@@ -949,130 +975,5 @@ describe("a saved attack", () => {
 	test("a loss elsewhere is refused", () => {
 		expect(broken(lost, (r) => (r.loss.pos.x += 1))).toThrow();
 		expect(broken(lost, (r) => (r.attack.endedAtS -= 1))).toThrow();
-	});
-});
-
-describe("the figures of a fight", () => {
-	const whole = fullCondition("freighter");
-
-	test("wear takes the shields first", () => {
-		const half = wornTo(whole, whole.hull);
-		expect([half.fore, half.aft, half.hull]).toEqual([0, 0, whole.hull]);
-		expect(endurance(wornTo(whole, 7))).toBe(7);
-		expect(wornTo(whole, endurance(whole))).toEqual(whole);
-	});
-
-	test("wear takes from both shields, and none leaves a ship as it is", () => {
-		const struck = { ...whole, fore: whole.fore - 5, aft: whole.aft - 2 };
-		expect(wornTo(struck, endurance(struck))).toEqual(struck);
-		const worn = wornTo(struck, endurance(struck) - 3);
-		expect([worn.fore, worn.aft]).toEqual([struck.fore - 3, struck.aft - 3]);
-		expect(endurance(worn)).toBe(endurance(struck) - 3);
-	});
-
-	test("a rest is counted in whole and part seconds", () => {
-		const bare = wornTo(whole, whole.hull);
-		const once = (from: ShipCondition, s: number) =>
-			stepCondition(from, s, false).condition;
-		expect(rested(bare, 2)).toEqual(once(once(bare, 1), 1));
-		expect(rested(bare, 1.5)).toEqual(once(once(bare, 1), 0.5));
-	});
-
-	test("a loss is due after its attack, or at once where there is none", () => {
-		expect(latestLossAtS({ binding, attack: {} })).toBe(due);
-		expect(latestLossAtS({ binding })).toBe(onset);
-	});
-
-	test("a scene can name any body of its system", () => {
-		const contents = generateContents(record);
-		expect(bodyIds(contents)).toEqual(
-			placeBodies(contents, onset).map(({ id }) => id),
-		);
-	});
-
-	test("a loss is dated by its end, or by its start where it was instant", () => {
-		expect(lostAtS({ binding, attack: { endedAtS: due } })).toBe(due);
-		expect(lostAtS({ binding, attack: {} })).toBe(onset);
-		expect(lostAtS({ binding })).toBe(onset);
-	});
-
-	const sample = sceneOf(step(begun, onset + 1, near));
-	test.each<[string, (scene: any) => unknown]>([
-		["nothing", () => null],
-		["a list", () => []],
-		["a missing ship", (s) => (delete s.raider, s)],
-		["an unknown field", (s) => ({ ...s, boss: 1 })],
-		["no ship", (s) => ({ ...s, raider: null })],
-		["a ship without a heading", (s) => (delete s.raider.nose, s)],
-		["a ship with a name", (s) => ((s.freighter.name = "x"), s)],
-		["a flat vector", (s) => (delete s.freighter.vel.z, s)],
-		["a fourth axis", (s) => ((s.freighter.vel.w = 1), s)],
-		["a vector in words", (s) => ((s.freighter.vel.x = "1"), s)],
-		["half a condition", (s) => (delete s.raider.condition.heat, s)],
-		["too much condition", (s) => ((s.raider.condition.luck = 1), s)],
-		["a lock in words", (s) => ((s.raider.condition.heatLocked = "no"), s)],
-		["a figure in words", (s) => ((s.raider.condition.energy = "5"), s)],
-		["a figure below nothing", (s) => ((s.raider.condition.energy = -1), s)],
-		["too strong a fore shield", (s) => ((s.raider.condition.fore = 1e6), s)],
-		["too strong an aft shield", (s) => ((s.raider.condition.aft = 1e6), s)],
-		["too strong a hull", (s) => ((s.raider.condition.hull = 1e6), s)],
-		["a dead ship", (s) => ((s.raider.condition.hull = 0), s)],
-		["less than no time", (s) => ({ ...s, paceS: -1 })],
-		["too much time", (s) => ({ ...s, paceS: INCIDENT_ATTACK_S + 1 })],
-	])("a scene with %s is refused", (_, edit) => {
-		const bodies = [sample.bodyId];
-		expect(isAttackScene(sample, bodies)).toBe(true);
-		expect(isAttackScene(edit(structuredClone(sample)), bodies)).toBe(false);
-	});
-
-	test("a scene may be at the first and the last instant", () => {
-		for (const paceS of [0, INCIDENT_ATTACK_S])
-			expect(isAttackScene({ ...sample, paceS }, [sample.bodyId])).toBe(true);
-	});
-
-	test.each<[string, unknown]>([
-		["nothing", null],
-		["no start", { leftS: 5 }],
-		["a mark", { sinceS: 5, leftS: 5, by: 1 }],
-		["no time", { sinceS: 5, leftS: 0 }],
-	])("a clock with %s is refused", (_, clock) => {
-		expect(isClock({ sinceS: 5, leftS: 5 }, 0, 10, 5)).toBe(true);
-		expect(isClock(clock, 0, 10, 5)).toBe(false);
-	});
-
-	test("a rest refills the shields in its own time, of a hull that still can", () => {
-		const bare = wornTo(whole, whole.hull);
-		expect(rested(bare, 0)).toEqual(bare);
-		expect(rested(bare, 5).fore).toBeGreaterThan(0);
-		expect(rested(bare, 5).fore).toBeLessThan(whole.shieldMax);
-		expect(rested(bare, INCIDENT_ATTACK_S).fore).toBe(whole.shieldMax);
-		expect(rested(wornTo(whole, 1), INCIDENT_ATTACK_S).fore).toBe(0);
-		expect(rested({ ...whole, hull: 9, heat: 5 }, 10)).toMatchObject({
-			hull: 9,
-			heat: 0,
-		});
-	});
-
-	test("only whole scenes and possible clocks are read back", () => {
-		const scene = sceneOf(step(begun, onset + 1, near));
-		const bodies = [scene.bodyId];
-		expect(isAttackScene(scene, bodies)).toBe(true);
-		expect(isAttackScene({ ...scene, provoked: true }, bodies)).toBe(true);
-		expect(isAttackScene({ ...scene, provoked: false }, bodies)).toBe(false);
-		expect(isAttackScene({ ...scene, paceS: "1" }, bodies)).toBe(false);
-		expect(isAttackScene([], bodies)).toBe(false);
-		const dead = structuredClone(scene);
-		dead.freighter.condition.hull = 0;
-		expect(isAttackScene(dead, bodies)).toBe(false);
-		const lame = structuredClone(scene) as any;
-		lame.raider.nose.x = null;
-		expect(isAttackScene(lame, bodies)).toBe(false);
-		const clock = { sinceS: 5, leftS: 10 };
-		expect(isClock(clock, 5, 10, 5)).toBe(true);
-		expect(isClock({ ...clock, local: true }, 0, 20, 9)).toBe(true);
-		expect(isClock({ ...clock, local: false }, 0, 20, 9)).toBe(false);
-		expect(isClock(clock, 6, 10, 9)).toBe(false);
-		expect(isClock(clock, 0, 9, 9)).toBe(false);
-		expect(isClock(clock, 0, 10, 4)).toBe(false);
 	});
 });

@@ -5,6 +5,7 @@ import {
 	stepCondition,
 	type ShipCondition,
 } from "./ship-condition";
+import type { SystemContents } from "./system";
 import type { Vec3 } from "./vec3";
 
 /** How long an attack on a freighter lasts when nobody interferes.
@@ -121,6 +122,16 @@ const isHullScene = (raw: unknown) => {
 	const { condition, ...vectors } = raw as HullScene;
 	return Object.values(vectors).every(isVec) && isCondition(condition);
 };
+
+export const bodyIds = ({
+	star,
+	planets,
+	stations,
+}: SystemContents): string[] => [
+	star.id,
+	...planets.flatMap(({ id, moons }) => [id, ...moons.map((m) => m.id)]),
+	...stations.map(({ id }) => id),
+];
 
 /** Whether a saved scene holds two whole ships beside one of `bodies`. */
 export function isAttackScene(
