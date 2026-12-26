@@ -59,6 +59,7 @@ import {
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
+import { pairedBodySignatures } from "./lib/paired-body-signatures.mjs";
 import { bandMetrics } from "./lib/band-tones.mjs";
 import {
 	airlessContrastPasses,
@@ -68,6 +69,7 @@ import { raySourcePasses } from "./lib/airless-ray-source.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
+	courierDeckDrawn,
 	courierDeckLoaded,
 	installDeckStatusProbe,
 } from "./lib/courier-deck-probe.mjs";
@@ -124,8 +126,11 @@ const LONGITUDES = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4);
  *  point rather than four straddling it. */
 const GRID = 5;
 
-const installHelpers = (page) =>
-	page.addInitScript(() => {
+const installHelpers = async (page) => {
+	await page.addInitScript(
+		`window.__pairedBodySignatures = ${pairedBodySignatures.toString()};`,
+	);
+	await page.addInitScript(() => {
 		/** Unit vector, and the cross product. One spelling each: the same
 		 *  normalisation was written out three times in this file. */
 		const norm = (v) => {
@@ -351,34 +356,7 @@ const installHelpers = (page) =>
 		 */
 		window.__bodySignature = (bodyId, grid) => {
 			const box = window.__discBox(bodyId);
-			if (box.changed === 0) return { pixels: 0, patches: [] };
-			const patches = [];
-			const cw = (box.x1 - box.x0 + 1) / grid;
-			const ch = (box.y1 - box.y0 + 1) / grid;
-			for (let gy = 0; gy < grid; gy++) {
-				for (let gx = 0; gx < grid; gx++) {
-					let r = 0;
-					let gg = 0;
-					let b = 0;
-					let n = 0;
-					const px0 = Math.floor(box.x0 + gx * cw);
-					const px1 = Math.floor(box.x0 + (gx + 1) * cw);
-					const py0 = Math.floor(box.y0 + gy * ch);
-					const py1 = Math.floor(box.y0 + (gy + 1) * ch);
-					for (let y = py0; y < py1; y++) {
-						for (let x = px0; x < px1; x++) {
-							const i = (y * box.W + x) * 4;
-							if (!box.moved(i)) continue;
-							r += box.shown[i];
-							gg += box.shown[i + 1];
-							b += box.shown[i + 2];
-							n++;
-						}
-					}
-					patches.push(n < 8 ? null : [r / n, gg / n, b / n]);
-				}
-			}
-			return { pixels: box.changed, patches };
+			return window.__pairedBodySignatures(box, box, grid)[0];
 		};
 
 		/**
@@ -649,6 +627,7 @@ const installHelpers = (page) =>
 			}
 		};
 	});
+};
 
 await guardedOrigin(ORIGIN);
 const browser = await launchChromium();
@@ -1031,6 +1010,7 @@ await settleBakes();
 		 * order of magnitude from either side.
 		 */
 		const AGREEMENT = 0.12;
+		const SUPPORT_LOSS = 0.01;
 		/**
 		 * **The shells come off and the clock is re-pinned**, or this measures the
 		 * weather.
@@ -1056,6 +1036,7 @@ await settleBakes();
 				);
 			}, on);
 		await setShells(false);
+		await courierDeckDrawn(page);
 		/**
 		 * **Both arms are pinned**, and the procedural one to `four-tap` by name.
 		 *
@@ -1094,33 +1075,32 @@ await settleBakes();
 				[baker, radii],
 			);
 			await settleBakes();
-			const capture = async (allowed) => {
-				await page.evaluate(
-					(pin) => window.__seelite.setSurfacePin(pin),
-					allowed ? "baked" : "four-tap",
-				);
-				await page.evaluate(() => {
-					window.__seelite.render(0);
-					window.__seelite.render(0);
-				});
-				// Read back rather than assumed: a pin is refused on a body with no
-				// complete cube, and a refused arm would print as agreement.
-				const drawnWith = await page.evaluate(
-					(id) => window.__seelite.bodyVisuals.get(id).surfacePath(),
-					baker,
-				);
-				const wanted = allowed ? "baked" : "four-tap";
-				if (drawnWith !== wanted)
-					throw new Error(
-						`the agreement check asked for "${wanted}" at ${radii} radii and ` +
-							`${baker} is drawn with "${drawnWith}"`,
-					);
-				return page.evaluate(
-					([id, grid]) => window.__bodySignature(id, grid),
-					[baker, 6],
-				);
-			};
-			return [await capture(true), await capture(false)];
+			return page.evaluate(
+				([id, radii]) => {
+					const game = window.__seelite;
+					const captures = [];
+					const decks = [];
+					for (const pin of ["baked", "four-tap"]) {
+						game.setSurfacePin(pin);
+						game.render(0);
+						game.render(0);
+						const drawnWith = game.bodyVisuals.get(id).surfacePath();
+						if (drawnWith !== pin)
+							throw new Error(
+								`the agreement check asked for "${pin}" at ${radii} radii and ${id} is drawn with "${drawnWith}"`,
+							);
+						captures.push(window.__discBox(id));
+						decks.push(window.__deckStatus.drawn());
+					}
+					return window
+						.__pairedBodySignatures(captures[0], captures[1], 6)
+						.map((signature, index) => ({
+							...signature,
+							deckDrawn: decks[index],
+						}));
+				},
+				[baker, radii],
+			);
 		};
 		/**
 		 * **Four radii and two and a half, and deliberately not eight.**
@@ -1192,11 +1172,17 @@ await settleBakes();
 				const medianRatio = median / Math.max(discMean, 1);
 				check(
 					`${surface} agrees with its own cube on the lit face at ${radii} radii`,
-					pairs.length >= 8 && ratio <= AGREEMENT,
-					`${pairs.length} comparable patches, disc mean luma ${discMean.toFixed(1)},` +
+					pairs.length >= 8 &&
+						withBake.deckDrawn &&
+						without.deckDrawn &&
+						withBake.supportLoss <= SUPPORT_LOSS &&
+						without.supportLoss <= SUPPORT_LOSS &&
+						ratio <= AGREEMENT,
+					`${pairs.length} comparable patches, deck drawn ${withBake.deckDrawn}/${without.deckDrawn}, disc mean luma ${discMean.toFixed(1)},` +
 						` median off by ${(medianRatio * 100).toFixed(1)}%,` +
 						` worst patch off by ${worst.toFixed(1)} = ${(ratio * 100).toFixed(1)}%` +
-						` against a ${(AGREEMENT * 100).toFixed(0)}% band` +
+						` against a ${(AGREEMENT * 100).toFixed(0)}% band,` +
+						` support loss (baked/four-tap pixels absent from peer) ${(withBake.supportLoss * 100).toFixed(2)}%/${(without.supportLoss * 100).toFixed(2)}% against a ${(SUPPORT_LOSS * 100).toFixed(0)}% limit` +
 						`\n           ${pairs.map(([a, b]) => `${luma(a).toFixed(0)}/${luma(b).toFixed(0)}`).join(" ")}`,
 				);
 			}
