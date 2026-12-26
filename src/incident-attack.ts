@@ -45,9 +45,7 @@ export interface ShipmentAttack {
 	scene?: AttackScene;
 	endedAtS?: number;
 	arrivesAtS?: number;
-	/** The pilot destroyed the freighter, during the attack or before it. */
 	byPilot?: true;
-	/** The crew has called the pilot. */
 	called?: true;
 }
 

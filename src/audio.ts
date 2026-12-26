@@ -176,6 +176,7 @@ export const CUE_LENGTH_S: Readonly<Record<VoicedCueKind, number>> = {
 	ui: 0.11,
 	// #546's console voices: each tone's last start plus its ring.
 	notify: 0.45,
+	distress: 0.9,
 	press: 0.08,
 	refuse: 0.25,
 	focus: 0.07,
@@ -749,6 +750,8 @@ export class AudioFX {
 				return this.ui(voice);
 			case "notify":
 				return this.notify(voice, cue.tone);
+			case "distress":
+				return this.distress(voice);
 			case "press":
 				return this.press(voice);
 			case "refuse":
@@ -2715,6 +2718,10 @@ export class AudioFX {
 			this.tone(out, 880, 0.14, "sine", 0.11);
 			this.tone(out, 1319, 0.24, "sine", 0.09, undefined, 0.09);
 		}
+	}
+	private distress(out: AudioNode) {
+		for (const [n, hz] of [988, 659, 988, 659].entries())
+			this.tone(out, hz, 0.24, "triangle", 0.15, undefined, 0.2 * n);
 	}
 	/** A console press that did what it said (#546): short and high. */
 	private press(out: AudioNode) {

@@ -71,6 +71,7 @@ export const SOUND_SET = Object.freeze([
 	},
 	{ name: "notify-good", seconds: 0.6, cue: { kind: "notify", tone: "good" } },
 	{ name: "notify-bad", seconds: 0.6, cue: { kind: "notify", tone: "bad" } },
+	{ name: "distress", seconds: 1.2, cue: { kind: "distress" } },
 	{ name: "press", seconds: 0.3, cue: { kind: "press" } },
 	{ name: "refuse", seconds: 0.4, cue: { kind: "refuse" } },
 	{ name: "focus", seconds: 0.3, cue: { kind: "focus" } },

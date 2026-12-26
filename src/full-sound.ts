@@ -52,6 +52,7 @@ export const FULL_CUE_GAIN: Readonly<Partial<Record<CueKind, number>>> = {
 	alert: 1.6,
 	ui: 1.8,
 	notify: 2.2,
+	distress: 2.2,
 	press: 2,
 	refuse: 2.4,
 	focus: 2.2,

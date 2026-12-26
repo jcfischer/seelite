@@ -40,6 +40,7 @@ import {
 	PAGE_WORDS,
 	RADIO_WORDS,
 	REQUEST_DOCKING,
+	spokenLine,
 } from "./pilot-lines";
 
 /**
@@ -62,7 +63,7 @@ export interface CommsHost {
 	requestDocking(stationId: string): string;
 	offerAid(shipId: string): string;
 	shipSays(text: string): void;
-	tone(): void;
+	tone(sound?: "distress"): void;
 }
 
 /** One line of the screen, and whose it is. */
@@ -118,7 +119,7 @@ interface Row {
 
 interface ShipNote {
 	readonly text: string;
-	readonly targetId: string | null;
+	readonly targetId?: string | null;
 	readonly leftS: number;
 }
 
@@ -213,7 +214,9 @@ export class CommsControl {
 		this.warned = false;
 		if (this.note)
 			this.note =
-				this.note.leftS > readS && this.note.targetId === this.host.targetId()
+				this.note.leftS > readS &&
+				(this.note.targetId === undefined ||
+					this.note.targetId === this.host.targetId())
 					? { ...this.note, leftS: this.note.leftS - readS }
 					: null;
 		if (!this.flying()) {
@@ -231,14 +234,46 @@ export class CommsControl {
 		this.station = null;
 	}
 
-	ring(caller: Caller): boolean {
+	ring(caller: Caller, sound?: "distress"): boolean {
 		const { comms, rang } = ring(this.comms, caller, this.world(0));
 		this.comms = comms;
 		if (!rang) return false;
 		this.note = null;
 		if (!comms.talk && comms.calls.length === 1) this.marked = null;
-		this.host.tone();
+		this.host.tone(sound);
 		return true;
+	}
+
+	distress(caller: Caller, text: string): boolean {
+		if (this.host.fitted()) return this.ring(caller, "distress");
+		this.noteSaid(caller.speaker.party, text);
+		this.host.tone("distress");
+		return true;
+	}
+
+	transmit(party: Party, text: string): void {
+		this.host.tone();
+		if (!this.host.fitted()) {
+			this.noteSaid(party, text);
+			return;
+		}
+		const { talk, nowS } = this.comms;
+		if (talk?.speaker.party.id === party.id) {
+			this.comms = tell(this.comms, party.id, text);
+			return;
+		}
+		const calls = this.comms.calls.filter(
+			(call) => call.speaker.party.id !== party.id,
+		);
+		this.comms = { ...this.comms, calls };
+		const line = passing(party, { by: "speaker", text, atS: nowS });
+		if (talk || calls.length > 0) this.station = line;
+		else this.last = line;
+	}
+
+	private noteSaid({ name }: Party, said: string): void {
+		const text = spokenLine(name, said);
+		this.note = { text, leftS: lineReadS(text) };
 	}
 
 	talk(): void {

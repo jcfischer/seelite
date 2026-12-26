@@ -212,7 +212,18 @@ import {
 	trafficRosterHulls,
 } from "./system-models";
 import type { AttackScene } from "./incident-attack";
+import { openShipmentIn } from "./missing-shipment-rows";
+import type { MissingShipmentRow } from "./missing-shipment-state";
 import { lostFreighterId } from "./missing-shipment-wreck";
+import {
+	beaconCrew,
+	beaconDue,
+	callDue,
+	called,
+	distressCaller,
+	distressPresence,
+	isDistressCall,
+} from "./distress-call";
 import { withoutWreckTonne } from "./shot-freighter";
 import { discoverNearbyFields, recordBeltSweep } from "./world-state";
 /**
@@ -485,6 +496,8 @@ import {
 } from "./conversation";
 import {
 	AID_ANSWERS,
+	DISTRESS_LINES,
+	spokenLine,
 	STATION_DOES,
 	TOO_FAR_TO_DOCK,
 	tradeOf,
@@ -2662,6 +2675,7 @@ class Game {
 	headLook: HeadLook = "forward";
 	private showCanopy?: (active: boolean) => void;
 	private mfd?: import("./courier-deck/deck").CourierDeck;
+	private deckSettled = false;
 	private get courierDeckActive() {
 		return (
 			!!this.mfd &&
@@ -5053,7 +5067,10 @@ class Game {
 				})
 				.catch((error) =>
 					console.warn("Using the original Courier instruments", error),
-				);
+				)
+				.finally(() => {
+					this.deckSettled = true;
+				});
 		}
 		this.liveCockpit = new LiveCockpit({
 			/**
@@ -7986,8 +8003,61 @@ class Game {
 	}
 
 	private victimFreed(encounter: Encounter) {
-		if (encounter.origin !== "attack" || !this.leg.attackSite) return;
+		const site = this.leg.attackSite;
+		if (encounter.origin !== "attack" || !site) return;
+		const { galaxy, index } = this.world.system.record;
+		const row = openShipmentIn(this.commerceWorld.galaxies[galaxy], index);
+		const thanks = row?.attack?.called && !this.carrierStruck(site.key);
 		this.endAttack("freed", { encounter });
+		if (thanks) this.crewSays(row, DISTRESS_LINES.safe);
+	}
+
+	private crewSays(row: MissingShipmentRow, text: string) {
+		this.comms.transmit(distressCaller(row).speaker.party, text);
+		this.logDistress(text);
+	}
+
+	private keepHail(hail: { line: RaiderLogLine; name: string }) {
+		this.hails.push(hail);
+		if (this.hails.length > HAIL_LOG_KEEP) this.hails.shift();
+	}
+
+	private logDistress(said: string) {
+		const { name } = DISTRESS_LINES;
+		this.keepHail({
+			line: {
+				at: this.world.gameTime,
+				key: lostFreighterId(this.world.system.record.index),
+				text: spokenLine(name, said),
+			},
+			name,
+		});
+	}
+
+	private distressHeardAtS = Number.NEGATIVE_INFINITY;
+
+	private soundDistress() {
+		this.distressHeardAtS = this.world.gameTime;
+		this.play({ kind: "distress" });
+	}
+
+	private stepDistress() {
+		if (!this.inOpenFlight()) return;
+		const row = callDue(this.commerceWorld, this.world.system.record);
+		const deckLoading = this.flownHull === "courier" && !this.deckSettled;
+		if (
+			row &&
+			!deckLoading &&
+			!this.carrierStruck(row.binding.key) &&
+			this.comms.distress(distressCaller(row), DISTRESS_LINES.mayday)
+		) {
+			this.adoptWorld(called(this.commerceWorld, row));
+			this.logDistress(DISTRESS_LINES.mayday);
+		}
+		const target = this.wreckContacts.get(this.targetId as CarrierKey);
+		const { gameTime } = this.world;
+		if (beaconDue(this.distressHeardAtS, gameTime, target?.kind === "beacon"))
+			this.soundDistress();
 	}
 
 	private leaveWreck(key: CarrierKey, pos: Vec3): string | null {
@@ -8807,7 +8877,7 @@ class Game {
 		guarded.add(actor.key);
 		this.hailed.set(record.galaxy, guarded);
 		const name = this.drawnName(actor);
-		this.hails.push({
+		this.keepHail({
 			line: {
 				at: this.world.gameTime,
 				key: actor.key,
@@ -8815,18 +8885,6 @@ class Game {
 			},
 			name,
 		});
-		// Bounded by the log's own length: a long session with a trigger held
-		// cannot grow this past a screenful of hails.
-		//
-		// **Flat, where the guard above is bucketed by galaxy, and the two are
-		// different questions.** The guard asks "has this carrier already been
-		// heard from", and a `CarrierKey` only means something inside a galaxy, so
-		// its scope has to be one. This asks "what has the pilot been told this
-		// session, most recent last" — a history the Communications log draws as
-		// one list, and the bound that keeps it a screenful is the count itself.
-		// Bucketing it would keep a screenful *per galaxy* and make the rail's
-		// history a different length depending on how many systems were flown.
-		if (this.hails.length > HAIL_LOG_KEEP) this.hails.shift();
 		// A message, which played `alert` before #546 and still does on
 		// `?consolesound=legacy`.
 		this.consoleNotify("message", "hail");
@@ -13834,7 +13892,10 @@ class Game {
 			this.stationConsoleMessage = text;
 			this.updateCockpit();
 		},
-		tone: () => this.consoleNotify("message"),
+		tone: (sound) =>
+			sound === "distress"
+				? this.soundDistress()
+				: this.consoleNotify("message"),
 	});
 
 	private readonly commsPage = new CommsPage(this.comms, {
@@ -13916,8 +13977,11 @@ class Game {
 	}
 
 	private radioOpen(): boolean {
+		return this.radioFitted && this.inOpenFlight();
+	}
+
+	private inOpenFlight(): boolean {
 		return (
-			this.radioFitted &&
 			!this.dead &&
 			!this.openingActive &&
 			flightLive(this.dock.phase) &&
@@ -13978,6 +14042,12 @@ class Game {
 		const stopped = this.stoppedFreighter();
 		if (stopped?.contactId === id)
 			return { ...at, ...stopped, attacked: false };
+		const calling = beaconCrew(
+			this.commerceWorld,
+			this.world.system.record,
+			id,
+		);
+		if (calling) return { ...at, ...calling };
 		const key = id as CarrierKey;
 		const actor = this.trafficActorByKey(key);
 		if (!actor || !this.trafficContacts.has(key)) return { crewed: false };
@@ -14039,7 +14109,21 @@ class Game {
 		return Math.min(fore, aft) < shieldMax || hull < hullMax;
 	}
 
+	private callerPresence(partyId: string): Presence {
+		const { galaxy } = this.world.system.record;
+		const site = this.leg.attackSite;
+		const fight = site && this.trafficEngagements.get(site.key);
+		const wreck = this.lostWreck();
+		const pos = fight?.flight.ship.pos ?? wreck?.pose.pos;
+		return distressPresence(this.commerceWorld.galaxies[galaxy], partyId, {
+			km: pos ? length(sub(pos, this.world.ship.pos)) : 0,
+			inSight: !!fight || wreck?.identified === true,
+			struck: !!site && this.carrierStruck(site.key),
+		});
+	}
+
 	private commsPresence(partyId: string): Presence {
+		if (isDistressCall(partyId)) return this.callerPresence(partyId);
 		const contactId = this.contactOfParty(partyId);
 		if (contactId === null) return "destroyed";
 		const seen = this.reachParty(partyId);
@@ -14059,6 +14143,8 @@ class Game {
 			return partyId;
 		const stopped = this.stoppedFreighter();
 		if (stopped?.speaker.party.id === partyId) return stopped.contactId;
+		if (isDistressCall(partyId))
+			return lostFreighterId(this.world.system.record.index);
 		const { key, instanceOrdinal } = shipOfParty(partyId);
 		const carrier = this.carrierCondition(key);
 		return carrier.condition === "destroyed" ||
@@ -16948,6 +17034,7 @@ class Game {
 		this.stepEject(dt);
 		this.stepHullAlarm(dt);
 		this.comms.step(dt);
+		this.stepDistress();
 		if (this.dead) return;
 		// Every phase, docked included: energy regenerates and shields recharge
 		// on the sim clock wherever the ship is. The trigger is the pilot's

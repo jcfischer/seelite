@@ -56,6 +56,7 @@ export async function attackedGame(
 			"resetFlightToStart",
 			"saveEnvelope",
 			"noticeDestroyed",
+			"leaveAttack",
 			...(more.entries ?? []),
 		],
 		{

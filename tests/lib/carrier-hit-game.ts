@@ -129,7 +129,8 @@ export async function carrierHitGame(actor: TrafficActor) {
 			weaponOrigin: () => world.ship.pos,
 			localFrame: () => v3(),
 			localFrameMotion: () => ({ start: v3(), end: v3() }),
-			victimTaken() {},
+			leaveWreck: () => null,
+			closeAttackSite() {},
 			victimFreed() {},
 			unregisterContact: (contact: { id: string }) =>
 				heard.push({ unregistered: contact.id }),

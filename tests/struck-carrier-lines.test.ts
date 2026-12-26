@@ -22,6 +22,7 @@ beforeEach(() => {
 			"chargeTrafficOffence",
 			"drawnName",
 			"hailTrafficCarrier",
+			"keepHail",
 			"hailRailValue",
 		],
 		{

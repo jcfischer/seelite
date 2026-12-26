@@ -1829,7 +1829,6 @@ function boundVoyagePose(
 	return { actor, pose };
 }
 
-/** `world` without this incident: its ship flies on, or its end is not one. */
 function dropShipment(
 	world: WorldState,
 	galaxyIndex: number,
