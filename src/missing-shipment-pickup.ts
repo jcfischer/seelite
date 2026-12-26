@@ -4,6 +4,7 @@ import { scoopAttempt } from "./raider-wreck";
 import { SCOOP_REFUSAL_TEXT } from "./cargo-notice";
 import { commanderHold } from "./station-commerce";
 import { withShipment } from "./missing-shipment-rows";
+import { cargoStanding } from "./shipment-claim";
 import { wreckGone } from "./incident-time";
 import {
 	SHIPMENT_ITEM_KEYS,
@@ -66,20 +67,24 @@ export function scoopShipmentItem(
 		custodyTonnesAboard(holdings.requests, world),
 	);
 	const freeT = hold.capacityT - hold.usedT;
-	const label = shipmentItemLabel(row, key);
+	const label = shipmentItemLabel(row, key, event.at);
 	if (freeT < tonnes)
 		return unchanged(
 			`Hold full: ${freeT} t free; ${tonnes} t ${label} must be recovered whole.`,
 		);
+	const items = {
+		...row.items,
+		[key]: { ...row.items[key], state: "held" as const },
+	};
+	if (key === "cargo" && cargoStanding(row, event.at) !== "claimed")
+		items.cargo = { ...items.cargo, title: "lapsed" };
+	const taken = { ...row, items };
 	return {
 		holdings,
-		world: withShipment(world, event.galaxyIndex, {
-			...row,
-			items: { ...row.items, [key]: { ...row.items[key], state: "held" } },
-		}),
+		world: withShipment(world, event.galaxyIndex, taken),
 		signals: {
 			wreckScoop: {
-				commodity: label,
+				commodity: shipmentItemLabel(taken, key, event.at),
 				tonnes,
 				data: key === "recorder",
 				leftT: 0,

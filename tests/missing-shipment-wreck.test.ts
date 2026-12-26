@@ -177,8 +177,8 @@ test("identified: contact and in-range observations, knowledge kept through relo
 	expect(contact.id).not.toBe(vessel);
 	const good = loaded.galaxies[0].missingShipments[0]!.binding.good;
 	expect(reading(loaded, 9.9).observed).toEqual([
-		"Sealed survivor pod",
-		`1 t claimed ${good}`,
+		"Sealed survivor pod — surviving captain",
+		expect.stringContaining(`1 t claimed ${good} — claimant `),
 		"Flight recorder",
 	]);
 });
@@ -227,7 +227,7 @@ test("recovered tethers leave the scene, and the completed wreck is gone", () =>
 	const held = withItems("held", "wreck");
 	expect(wreck(held)!.row.containers.map((c) => c.left)).toEqual([1, 0, 1]);
 	expect(reading(held, 5).observed).toEqual([
-		"Sealed survivor pod",
+		"Sealed survivor pod — surviving captain",
 		"Flight recorder",
 	]);
 	expect(wreck(withItems("handed-over", "handed-over", true))).toBeNull();
