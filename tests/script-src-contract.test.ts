@@ -197,25 +197,32 @@ const isPageHandle = (e: ts.Expression) => {
 	return ts.isPropertyAccessExpression(b) && b.name.text === "__seelite";
 };
 
-type HandleUse = { script: string; line: number; member: string };
+const scopeOf = (n: ts.Node) => {
+	let p = n.parent;
+	while (
+		!ts.isBlock(p) &&
+		!ts.isSourceFile(p) &&
+		!ts.isFunctionLike(p) &&
+		!ts.isForStatement(p) &&
+		!ts.isForOfStatement(p)
+	)
+		p = p.parent;
+	return p;
+};
 
-/** Every member a script names on `window.__seelite`, directly or through a local. */
-export function handleUses(script: string, text: string): HandleUse[] {
-	const uses: HandleUse[] = [];
-	if (!text.includes("__seelite")) return uses;
-	const sf = parse(script, text);
+function handleResolver(sf: ts.SourceFile): (e: ts.Expression) => boolean {
 	const scopes = new Map<ts.Node, Map<string, boolean>>();
-	const scopeOf = (n: ts.Node) => {
-		let p = n.parent;
-		while (
-			!ts.isBlock(p) &&
-			!ts.isSourceFile(p) &&
-			!ts.isFunctionLike(p) &&
-			!ts.isForStatement(p) &&
-			!ts.isForOfStatement(p)
-		)
-			p = p.parent;
-		return p;
+	const scopeHolding = (n: ts.Identifier) => {
+		for (let p: ts.Node | undefined = n; p; p = p.parent)
+			if (scopes.get(p)?.has(n.text)) return scopes.get(p);
+		return undefined;
+	};
+	const isHandle = (e: ts.Expression): boolean => {
+		const b = bare(e);
+		return (
+			isPageHandle(b) ||
+			(ts.isIdentifier(b) && scopeHolding(b)?.get(b.text) === true)
+		);
 	};
 	const bindAll = (n: ts.Node) => {
 		if (
@@ -223,24 +230,30 @@ export function handleUses(script: string, text: string): HandleUse[] {
 			ts.isIdentifier(n.name)
 		) {
 			const scope = scopeOf(n);
+			const held = !!n.initializer && isHandle(n.initializer);
 			if (!scopes.has(scope)) scopes.set(scope, new Map());
-			scopes
-				.get(scope)!
-				.set(n.name.text, !!n.initializer && isPageHandle(n.initializer));
-		}
+			scopes.get(scope)!.set(n.name.text, held);
+		} else if (
+			ts.isBinaryExpression(n) &&
+			n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			ts.isIdentifier(n.left) &&
+			isHandle(n.right)
+		)
+			scopeHolding(n.left)?.set(n.left.text, true);
 		ts.forEachChild(n, bindAll);
 	};
 	bindAll(sf);
-	const isHandle = (e: ts.Expression) => {
-		const b = bare(e);
-		if (isPageHandle(b)) return true;
-		if (!ts.isIdentifier(b)) return false;
-		for (let p: ts.Node | undefined = b; p; p = p.parent) {
-			const bound = scopes.get(p)?.get(b.text);
-			if (bound !== undefined) return bound;
-		}
-		return false;
-	};
+	return isHandle;
+}
+
+type HandleUse = { script: string; line: number; member: string };
+
+/** Every member a script names on `window.__seelite`, directly or through a local. */
+export function handleUses(script: string, text: string): HandleUse[] {
+	const uses: HandleUse[] = [];
+	if (!text.includes("__seelite")) return uses;
+	const sf = parse(script, text);
+	const isHandle = handleResolver(sf);
 	const add = (n: ts.Node, member: string) =>
 		uses.push({ script, line: lineOf(n), member });
 	const visit = (n: ts.Node) => {
@@ -448,10 +461,12 @@ describe("what a script reads off the page handle", () => {
 			"g.gone = () => {};",
 			"((g) => g.notTheHandle)(1);",
 			"{ const g = 1; g.notTheHandle; }",
+			"const h = g; h.gone;",
+			"let late; late = window.__seelite; late.gone;",
 		].join("\n");
 		const reported = missingFrom(names, handleUses("scripts/x.mjs", script));
 		expect(reported.map((line) => line.split(" ")[0])).toEqual(
-			[1, 2, 3, 4, 5].map((line) => `scripts/x.mjs:${line}`),
+			[1, 2, 3, 4, 5, 8, 9].map((line) => `scripts/x.mjs:${line}`),
 		);
 		expect(reported[0]).toBe(
 			"scripts/x.mjs:1 window.__seelite has no member gone: read it where it lives now, or keep a forwarding member on Game",
