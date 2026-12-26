@@ -109,6 +109,12 @@ describe("a saved attack", () => {
 			(r) => (r.attack.slot = "2:raider-99"),
 		],
 		["attacked, by half a raider", begun, (r) => (r.attack.instance = 0.5)],
+		[
+			"attacked, by a negative instance",
+			begun,
+			(r) => (r.attack.instance = -1),
+		],
+		["attacked, by a boss", begun, (r) => (r.attack.boss = true)],
 		["attacked, by no instance", begun, (r) => delete r.attack.instance],
 		["attacked, beside no body", taken, (r) => (r.attack.scene.bodyId = "x")],
 		["attacked, and ended", begun, (r) => (r.attack.endedAtS = onset)],
@@ -217,6 +223,11 @@ describe("a saved attack", () => {
 		expect(timed(INCIDENT_WRECK_S)).not.toThrow();
 		expect(timed(INCIDENT_WRECK_S + 1)).toThrow("inconsistent");
 		expect(timed(0)).toThrow("inconsistent");
+	});
+
+	test("is refused when its freighter got away later than now", () => {
+		expect(read(rowOf(freed), at)).toEqual(rowOf(freed));
+		expect(() => read(rowOf(freed), at - 1)).toThrow("inconsistent");
 	});
 
 	test("a loss elsewhere is refused", () => {
