@@ -260,9 +260,12 @@ the director's range or a bounce at the plane keeps it.
   0.2 km of the aperture.
 
 **A pilot who stops closing does not close the station.** The priority rests
-after `TURN_PATIENCE_S` (120 s) in which the range has not dropped by a fifth,
-which is the pace that arrives within the 600 s grant. While it rests, carriers
-use the lane in their own order. Closing by a fifth again, holding at the gate
+after `TURN_PATIENCE_S` (120 s) in which the range has not dropped by a fifth.
+Each fifth is taken off the range last closed to, so the pace asked for eases as
+the ship nears the gate, where a pilot slows down. It is not a pace that
+guarantees a docking: at the slowest one that keeps the priority, about a third
+of the range is left when the 600 s grant lapses, and the priority ends with it.
+While it rests, carriers use the lane in their own order. Closing by a fifth again, holding at the gate
 under the docking computer, or trying the aperture brings the priority back, and
 the grant and its berth are untouched throughout.
 

@@ -26,14 +26,28 @@ export interface TrafficYield {
 
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
+/** A place on that line, 0 at the hold and 1 at the aperture, and how fast it changes. */
+export interface LinePlace {
+	u: number;
+	perS: number;
+}
+
+/** Where an undisturbed ship is on its line. */
+export function approachAt(
+	{ startS, durationS }: HoldApproach,
+	atS: number,
+): LinePlace {
+	const raw = (atS - startS) / durationS;
+	return { u: smooth(raw), perS: (6 * raw * (1 - raw)) / durationS };
+}
+
 /** The approach broken off at `fromS`, which must fall inside it. */
 export function beginYield(
-	{ startS, durationS, km }: HoldApproach,
+	approach: HoldApproach,
 	fromS: number,
 ): TrafficYield {
-	const raw = (fromS - startS) / durationS;
-	const fromU = smooth(raw);
-	const speedU = (6 * raw * (1 - raw)) / durationS;
+	const { km } = approach;
+	const { u: fromU, perS: speedU } = approachAt(approach, fromS);
 	const brakeS = Math.min(BRAKE_S, (1 - fromU) / speedU);
 	const restU = fromU + (speedU * brakeS) / 2;
 	const backS = Math.max(
@@ -44,11 +58,11 @@ export function beginYield(
 	return { fromS, brakeS, backS, endS, fromU, speedU, restU, km };
 }
 
-/** Where the ship is on its line, 0 at the hold and 1 at the aperture, and how fast that changes. */
+/** Where a ship giving way is on its line. */
 export function yieldAt(
 	{ fromS, brakeS, backS, fromU, speedU, restU }: TrafficYield,
 	atS: number,
-): { u: number; perS: number } {
+): LinePlace {
 	const t = atS - fromS;
 	// Stryker disable next-line EqualityOperator: at the end of the brake both laws are at rest on the same point
 	if (t < brakeS)
@@ -74,4 +88,27 @@ export function yieldClearsAtS(
 	const raw = 0.5 - Math.sin(Math.asin((2 * clearU) / restU - 1) / 3);
 	const clearsAtS = fromS + brakeS + raw * backS;
 	return atS < clearsAtS ? clearsAtS : undefined;
+}
+
+/** The approach a ship ends up flying, after giving way to every turn that opened while it was on its line. */
+export function settleApproach(
+	first: HoldApproach,
+	turnsAtS: readonly number[],
+	nextApproach: (notBeforeS: number) => HoldApproach,
+): {
+	approach: HoldApproach;
+	gaveWay: { startS: number; course: TrafficYield } | null;
+} {
+	let approach = first;
+	let gaveWay: { startS: number; course: TrafficYield } | null = null;
+	for (;;) {
+		const { startS, durationS } = approach;
+		const turnAtS = Math.min(
+			...turnsAtS.filter((atS) => atS > startS && atS < startS + durationS),
+		);
+		if (turnAtS === Number.POSITIVE_INFINITY) return { approach, gaveWay };
+		const course = beginYield(approach, turnAtS);
+		gaveWay = { startS, course };
+		approach = nextApproach(course.endS);
+	}
 }

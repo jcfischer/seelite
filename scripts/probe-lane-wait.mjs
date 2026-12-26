@@ -45,6 +45,47 @@ const turns = [];
 const arrivals = [];
 const launches = [];
 
+const prepareApproach = async ({ startAtS, beyondKm }) => {
+	const g = window.__seelite;
+	cancelAnimationFrame(g.animationFrame);
+	const sim = await import("/src/sim.ts");
+	g.clearTrafficPresentation();
+	g.trafficSystemIndex = -1;
+	g.trafficActors = [];
+	g.world.gameTime = startAtS;
+	sim.advanceSystem(g.world.system, startAtS);
+	let warm = 0;
+	do {
+		g.trafficTick = Number.NaN;
+		g.updateTrafficAuthority();
+		warm++;
+	} while (!g.trafficAuthorityReady() && warm < 2_000);
+	const id = "station-trade";
+	const pin = () => {
+		const snap = g.dockingSnapshot(id);
+		const body = g.world.system.byId.get(id);
+		const outKm = snap.planeKm + beyondKm;
+		g.world.ship.pos = {
+			x: body.pos.x + snap.axis.x * outKm,
+			y: body.pos.y + snap.axis.y * outKm,
+			z: body.pos.z + snap.axis.z * outKm,
+		};
+		g.world.ship.vel = { ...g.stationVelocity(id) };
+		g.setAttitude(
+			{ x: -snap.axis.x, y: -snap.axis.y, z: -snap.axis.z },
+			snap.basis.up,
+		);
+	};
+	g.regime = "normal";
+	g.spoolLeftS = 0;
+	g.resetDock();
+	g.setThrottle(0);
+	g.rates = { pitch: 0, yaw: 0, roll: 0 };
+	g.targetId = id;
+	pin();
+	window.__approach = { g, id, pin };
+};
+
 try {
 	for (const startAtS of STARTS) {
 		const turnPage = await browser.newPage({
@@ -53,46 +94,12 @@ try {
 		watch(turnPage);
 		await turnPage.goto(gameUrl(origin, { seed: 54 }), { waitUntil: "load" });
 		await bootedGame(turnPage);
+		await turnPage.evaluate(prepareApproach, { startAtS, beyondKm: 6 });
 		const asked = await turnPage.evaluate(async (startAtS) => {
-			const g = window.__seelite;
-			cancelAnimationFrame(g.animationFrame);
-			const sim = await import("/src/sim.ts");
+			const { g, id, pin } = window.__approach;
 			const { migrateEquipment, equipmentNames } = await import(
 				"/src/loadout.ts"
 			);
-			g.clearTrafficPresentation();
-			g.trafficSystemIndex = -1;
-			g.trafficActors = [];
-			g.world.gameTime = startAtS;
-			sim.advanceSystem(g.world.system, startAtS);
-			let warm = 0;
-			do {
-				g.trafficTick = Number.NaN;
-				g.updateTrafficAuthority();
-				warm++;
-			} while (!g.trafficAuthorityReady() && warm < 2_000);
-			const id = "station-trade";
-			const pin = () => {
-				const snap = g.dockingSnapshot(id);
-				const body = g.world.system.byId.get(id);
-				const outKm = snap.planeKm + 6;
-				g.world.ship.pos = {
-					x: body.pos.x + snap.axis.x * outKm,
-					y: body.pos.y + snap.axis.y * outKm,
-					z: body.pos.z + snap.axis.z * outKm,
-				};
-				g.world.ship.vel = { ...g.stationVelocity(id) };
-				g.setAttitude(
-					{ x: -snap.axis.x, y: -snap.axis.y, z: -snap.axis.z },
-					snap.basis.up,
-				);
-			};
-			g.regime = "normal";
-			g.spoolLeftS = 0;
-			g.resetDock();
-			g.setThrottle(0);
-			g.rates = { pitch: 0, yaw: 0, roll: 0 };
-			g.targetId = id;
 			if (!g.hasDockingComputer)
 				g.commander = {
 					...g.commander,
@@ -173,46 +180,11 @@ try {
 		watch(page);
 		await page.goto(gameUrl(origin, { seed: 54 }), { waitUntil: "load" });
 		await bootedGame(page);
+		await page.evaluate(prepareApproach, { startAtS, beyondKm: 3.2 });
 		const arrival = await page.evaluate(async (startAtS) => {
-			const g = window.__seelite;
-			cancelAnimationFrame(g.animationFrame);
-			const sim = await import("/src/sim.ts");
+			const { g, id, pin } = window.__approach;
 			// Read off the page, not restated: the turn latency the figure covers.
 			const { LANE_TURN_LATENCY_S } = await import("/src/docking-director.ts");
-			g.clearTrafficPresentation();
-			g.trafficSystemIndex = -1;
-			g.trafficActors = [];
-			g.world.gameTime = startAtS;
-			sim.advanceSystem(g.world.system, startAtS);
-			let warm = 0;
-			do {
-				g.trafficTick = Number.NaN;
-				g.updateTrafficAuthority();
-				warm++;
-			} while (!g.trafficAuthorityReady() && warm < 2_000);
-			const id = "station-trade";
-			const pin = () => {
-				const snap = g.dockingSnapshot(id);
-				const body = g.world.system.byId.get(id);
-				const outKm = snap.planeKm + 3.2;
-				g.world.ship.pos = {
-					x: body.pos.x + snap.axis.x * outKm,
-					y: body.pos.y + snap.axis.y * outKm,
-					z: body.pos.z + snap.axis.z * outKm,
-				};
-				g.world.ship.vel = { ...g.stationVelocity(id) };
-				g.setAttitude(
-					{ x: -snap.axis.x, y: -snap.axis.y, z: -snap.axis.z },
-					snap.basis.up,
-				);
-			};
-			g.regime = "normal";
-			g.spoolLeftS = 0;
-			g.resetDock();
-			g.setThrottle(0);
-			g.rates = { pitch: 0, yaw: 0, roll: 0 };
-			g.targetId = id;
-			pin();
 			let found = null;
 			for (let i = 0; i < 12_000 && !found; i++) {
 				g.step(0.1);

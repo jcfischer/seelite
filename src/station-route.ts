@@ -70,8 +70,9 @@ import {
 } from "./station-traffic";
 import {
 	type HoldApproach,
-	type TrafficYield,
-	beginYield,
+	type LinePlace,
+	approachAt,
+	settleApproach,
 	yieldAt,
 	yieldClearsAtS,
 } from "./traffic-yield";
@@ -1648,27 +1649,18 @@ function projectTrafficFlight(
 		);
 		return { startS, durationS, km };
 	};
-	let approach = approachFrom(input.committedArrivalAtS ?? laneFrom());
-	let gaveWay: { startS: number; course: TrafficYield } | null = null;
-	for (;;) {
-		const { startS, durationS } = approach;
-		const turnAtS = Math.min(
-			...timeline
-				.filter(
-					(event) =>
-						event.priority &&
-						event.stationId === selected.id &&
-						event.fromS > startS &&
-						event.fromS < startS + durationS &&
-						event.fromS <= gameTime,
-				)
-				.map((event) => event.fromS),
-		);
-		if (turnAtS === Number.POSITIVE_INFINITY) break;
-		const course = beginYield(approach, turnAtS);
-		gaveWay = { startS, course };
-		approach = approachFrom(laneFrom(course.endS));
-	}
+	const { approach, gaveWay } = settleApproach(
+		approachFrom(input.committedArrivalAtS ?? laneFrom()),
+		timeline
+			.filter(
+				(event) =>
+					event.priority &&
+					event.stationId === selected.id &&
+					event.fromS <= gameTime,
+			)
+			.map((event) => event.fromS),
+		(notBeforeS) => approachFrom(laneFrom(notBeforeS)),
+	);
 	const laneAtS = approach.startS;
 	const terminalApproachS = approach.durationS;
 	const entryAtS = laneAtS + terminalApproachS;
@@ -1687,7 +1679,7 @@ function projectTrafficFlight(
 	);
 	const arrivalEndS = entryAtS + arrival.durationS;
 
-	const onApproach = (u: number, perS: number): TrafficProjection => {
+	const onApproach = ({ u, perS }: LinePlace): TrafficProjection => {
 		const current = frameAt(record, selected.id, gameTime);
 		const body = placedBody(current.system, selected.id);
 		const entryRel = entryPoint(current.frame);
@@ -1714,7 +1706,7 @@ function projectTrafficFlight(
 	if (gameTime < laneAtS) {
 		const backing = gaveWay && gameTime < gaveWay.course.endS ? gaveWay : null;
 		const at = backing && yieldAt(backing.course, gameTime);
-		const pose = at ? onApproach(at.u, at.perS) : holdAt(gameTime);
+		const pose = at ? onApproach(at) : holdAt(gameTime);
 		return withRoute(actor, backing ? "yielding" : "lane-queued", pose, {
 			...departureCommit,
 			...(gaveWay ? { arrivalStartedAtS: gaveWay.startS } : {}),
@@ -1742,11 +1734,10 @@ function projectTrafficFlight(
 	}
 
 	if (gameTime < entryAtS) {
-		const rawU = clamp01((gameTime - laneAtS) / terminalApproachS);
 		return withRoute(
 			actor,
 			"arriving",
-			onApproach(smooth(rawU), (6 * rawU * (1 - rawU)) / terminalApproachS),
+			onApproach(approachAt(approach, gameTime)),
 			{
 				...departureCommit,
 				arrivalStartedAtS: laneAtS,

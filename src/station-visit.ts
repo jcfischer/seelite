@@ -15,7 +15,6 @@ import {
 	type EntryOutcome,
 	type EntryPose,
 	attemptEntry,
-	GRANT_WINDOW_S,
 	grantLive,
 	newDockingState,
 	releaseBerth,
@@ -36,11 +35,11 @@ import type { LaneRefusal } from "./station-traffic";
 
 /**
  * How long a cleared pilot may stop closing before carriers go ahead again
- * (#1672). Closing `CLOSING_SHARE` of the range in that time is the pace that
- * arrives within the grant's own window.
+ * (#1672). Closing is taking `CLOSING_SHARE` off the range last closed to, so
+ * the pace it asks for eases as the ship nears the gate.
  */
 export const TURN_PATIENCE_S = 120;
-const CLOSING_SHARE = TURN_PATIENCE_S / GRANT_WINDOW_S;
+const CLOSING_SHARE = 0.2;
 
 interface ArrivalTurn {
 	readyAt: number;
@@ -162,11 +161,7 @@ export class StationVisit {
 
 	queueForLane(stationId: string): boolean {
 		const { readyAt } = this.renewTurn(stationId);
-		this.laneRequests.set(stationId, {
-			readyAt,
-			movement: "arrival",
-			priority: true,
-		});
+		this.requestArrivalLane(stationId, readyAt);
 		return !this.winsLane(stationId, readyAt, "arrival");
 	}
 
@@ -355,6 +350,14 @@ export class StationVisit {
 		this.dropArrivalRequest(stationId);
 	}
 
+	private requestArrivalLane(stationId: string, readyAt: number): void {
+		this.laneRequests.set(stationId, {
+			readyAt,
+			movement: "arrival",
+			priority: true,
+		});
+	}
+
 	private dropArrivalRequest(stationId: string): void {
 		if (this.laneRequests.get(stationId)?.movement === "arrival")
 			this.laneRequests.delete(stationId);
@@ -370,10 +373,6 @@ export class StationVisit {
 		if (this.host.gameTime() - turn.closedAtS > TURN_PATIENCE_S)
 			this.dropArrivalRequest(stationId);
 		else if (!this.laneRequests.has(stationId))
-			this.laneRequests.set(stationId, {
-				readyAt: turn.readyAt,
-				movement: "arrival",
-				priority: true,
-			});
+			this.requestArrivalLane(stationId, turn.readyAt);
 	}
 }
