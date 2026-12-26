@@ -187,6 +187,7 @@ export interface NamedVertex {
 	name: string;
 	/** Drawn under the spinning member, so it turns with the station. */
 	spun: boolean;
+	wheel?: string;
 }
 
 /**
@@ -204,17 +205,22 @@ export function forEachVertex(
 	let current: THREE.Object3D | null = null;
 	let name = "";
 	let spun = false;
+	let wheel: string | undefined;
 	forEachWorldVertex(root, (v, object) => {
 		if (object !== current) {
 			current = object;
 			name = object.name || object.type;
 			spun = false;
-			for (let a: THREE.Object3D | null = object; a; a = a.parent)
+			wheel = undefined;
+			for (let a: THREE.Object3D | null = object; a; a = a.parent) {
 				if (a === spinner) spun = true;
+				if (a.name === "rotor" && a.parent?.name.startsWith("outward-wheel-"))
+					wheel = a.parent.name;
+			}
 		}
 		// The root is normalised to core radii — convert back to km
 		v.multiplyScalar(core);
-		visit({ v, name, spun });
+		visit({ v, name, spun, wheel });
 	});
 }
 
@@ -235,8 +241,8 @@ function extractOnce(
 	type: StationType,
 ): NamedVertex[] {
 	const out: NamedVertex[] = [];
-	forEachVertex(built, type, ({ v, name, spun }) =>
-		out.push({ v: v.clone(), name, spun }),
+	forEachVertex(built, type, ({ v, name, spun, wheel }) =>
+		out.push({ v: v.clone(), name, spun, wheel }),
 	);
 	return out;
 }
@@ -254,6 +260,7 @@ export function framePrimitives(
 	proxy: StationProxy,
 	type: StationType,
 	spun: boolean,
+	wheel?: string,
 ): readonly ProxyPrimitive[] {
 	if (!STATION_GEOMETRY[type].spins) {
 		// One list per proxy, not one per vertex: `proxyContains` indexes a
@@ -267,6 +274,7 @@ export function framePrimitives(
 		}
 		return both;
 	}
+	if (wheel) return proxy.wheels?.find((w) => w.name === wheel)?.atRest ?? [];
 	return spun ? proxy.spinning : proxy.static;
 }
 const whole = new WeakMap<StationProxy, readonly ProxyPrimitive[]>();
@@ -280,9 +288,9 @@ export function vertexInsideProxy(
 ): boolean {
 	// Only "within the tolerance" is asked, so the indexed early exit
 	// (`proxyContains`) answers it; the exact figure is `vertexOvershootKm`'s.
-	const { v, spun } = vertex;
+	const { v, spun, wheel } = vertex;
 	return proxyContains(
-		framePrimitives(proxy, type, spun),
+		framePrimitives(proxy, type, spun, wheel),
 		v.x,
 		v.y,
 		v.z,
@@ -298,10 +306,10 @@ export function vertexInsideProxy(
 export function vertexOvershootKm(
 	proxy: StationProxy,
 	type: StationType,
-	{ v, spun }: NamedVertex,
+	{ v, spun, wheel }: NamedVertex,
 ): number {
 	const d = proxyListDistanceKm(
-		framePrimitives(proxy, type, spun),
+		framePrimitives(proxy, type, spun, wheel),
 		v.x,
 		v.y,
 		v.z,
@@ -327,7 +335,7 @@ export function verticesOutsideProxy(
 	const seen = new Set<string>();
 	return extractVertices(built, type).filter((vertex) => {
 		const { v } = vertex;
-		const key = `${vertex.spun ? 1 : 0},${v.x},${v.y},${v.z}`;
+		const key = `${vertex.wheel ?? ""},${vertex.spun ? 1 : 0},${v.x},${v.y},${v.z}`;
 		if (seen.has(key)) return false;
 		seen.add(key);
 		return (

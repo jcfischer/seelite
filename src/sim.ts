@@ -2844,6 +2844,7 @@ export function stationEndAt(
 	gameTime: number,
 ): StationEnd {
 	return {
+		gameTime,
 		frame: stationApertureFrame(system, id, gameTime),
 		origin: { ...bodyOf(system, id).pos },
 		vel: bodyVelocity(system, id, gameTime),
@@ -3024,6 +3025,7 @@ export function worldSolids(
 			{
 				frame,
 				origin,
+				gameTime: clock.fromTime,
 				vel: bodyVelocity(system, station.id, clock.fromTime),
 			},
 			stationEndAt(system, station.id, clock.toTime),

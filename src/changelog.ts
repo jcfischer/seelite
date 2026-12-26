@@ -34,6 +34,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		node: 1447,
 	},
 	{
+		date: "2026-12-26",
+		text: "At some of the richest industrial worlds, you can dock between the two turning wheels of an Orbital Metropolis.",
+		node: 1676,
+	},
+	{
 		date: "2026-12-25",
 		text: "Freighters are now lost far out on their routes, and once you hear of a loss its distress beacon is on the Navigation list, so you can select it and fly there.",
 		node: 1661,

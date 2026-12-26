@@ -134,7 +134,7 @@ export interface StationGeometry {
  * Three-free module — the collision proxy — can name a form without its
  * dependency arrow pointing at the renderer.
  */
-export type StationFormId = "a" | "b" | "c" | "d" | "e";
+export type StationFormId = "a" | "b" | "c" | "d" | "e" | "f";
 
 /**
  * What a builder or the collision proxy reads off a generated station: its
@@ -163,8 +163,8 @@ export interface StationPlan {
  * stations of one role may now differ, so a per-type answer about a form's
  * reach, proxy or mesh is wrong the moment a pool holds two.
  *
- * Node #744 (https://github.com/jcfischer/seelite/issues/744) admits every
- * built form to its pool, uniformly drawn in form-id order (2026-10-07).
+ * Node #744 (https://github.com/jcfischer/seelite/issues/744) sets the base pools.
+ * The Metropolis replaces a qualifying Assembly after the uniform draw.
  * The trade pool holds Coriolis, Ring, Drum, Assembly and Wheel (nodes
  * #747–#748). The refinery holds Warren, Collar, Spar and
  * Works (node #745), and the shipyard Gantry, Hangar and Slipway (node #746). // glossary-ignore: Hangar
@@ -222,11 +222,12 @@ export const OUTPOST_FORM: StationFormId = "e";
 
 /**
  * Every form a station of this role can be built in by a running game — its
- * pool, or the outpost's one form. What every per-form row iterates: a
+ * pool, the promoted Assembly or the outpost's one form. What every per-form row iterates: a
  * form that can be drawn owes a reach, a proxy and a mesh that agree, and a
  * form that cannot be drawn owes none of them (#663's rule).
  */
 export function formsInPlay(type: StationType): readonly StationFormId[] {
+	if (type === "trade") return [...STATION_FORM_POOL.trade, "f"];
 	return type === "outpost" ? [OUTPOST_FORM] : STATION_FORM_POOL[type];
 }
 

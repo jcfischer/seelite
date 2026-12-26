@@ -286,6 +286,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { taperBloom } from "./bloom";
 /**
  * Static, unlike `frame-attribution` below.
  *
@@ -4779,6 +4780,7 @@ class Game {
 			EXPOSURE.bloom.radius,
 			EXPOSURE.bloom.threshold,
 		);
+		taperBloom(this.bloomPass);
 		this.buildLights();
 		this.buildShip();
 		this.buildCockpit();
@@ -5768,7 +5770,7 @@ class Game {
 					// exp(-4) alone left it above the discard there, which cut the
 					// brightest halos square.
 					float light = exp(-8.0 * rc * rc) * vIntensity
-						+ vHalo * exp(-4.0 * r * r) * smoothstep(1.0, 0.8, r);
+						+ vHalo * exp(-4.0 * r * r) * (1.0 - smoothstep(0.8, 1.0, r));
 					if (light <= 0.004) discard;
 					// Alpha 1 under the material's additive blending: the light is
 					// added to what is behind it and never covers it.
@@ -13302,9 +13304,11 @@ class Game {
 				// the glass and the bounce at the plane cannot disagree. The grant
 				// test here only saves the Traffic query; `dockingDirector` owns the
 				// rule that a wait shows under a live grant and no block.
-				laneWait: grantLive(this.dockingStateOf(id), this.world.gameTime)
-					? this.trafficLaneWait(id, this.visit.arrivalReadyAt(id), "arrival")
-					: null,
+				laneWait:
+					this.dock.phase === "flying" &&
+					grantLive(this.dockingStateOf(id), this.world.gameTime)
+						? this.trafficLaneWait(id, this.visit.arrivalReadyAt(id), "arrival")
+						: null,
 			});
 			return directorEngaged(director) ? director : null;
 		};
@@ -14233,6 +14237,7 @@ class Game {
 			stationId,
 			readyAt,
 			movement,
+			priority: this.visit.hasPriority(stationId, movement),
 			gameTime: this.world.gameTime,
 		});
 	}
@@ -14251,11 +14256,9 @@ class Game {
 	 *
 	 * Cold parked projections make berth occupancy truthful, but they do not
 	 * reconstruct an actor already committed to the shared transit lane — so
-	 * an authority still warming refuses. A pre-registered computer/launch
-	 * request is represented in Traffic's authority timeline, but it still
-	 * competes by the same oldest-ready ordering: registration prevents later
-	 * generated turns from overtaking; it does not grant the player priority
-	 * over an older queued Carrier. The order itself is `playerLaneRefusal`'s.
+	 * an authority still warming refuses. A cleared arrival and a launch have
+	 * priority over every carrier outside the aperture (#1672); any other
+	 * request competes by oldest-ready order, which is `playerLaneRefusal`'s.
 	 */
 	private trafficLaneRefusal(
 		stationId: string,
@@ -14268,6 +14271,7 @@ class Game {
 			stationId,
 			readyAt,
 			movement,
+			priority: this.visit.hasPriority(stationId, movement),
 		});
 	}
 

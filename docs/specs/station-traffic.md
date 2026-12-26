@@ -226,7 +226,8 @@ The docking director reports the player's live one-based place as
 `HOLD · CLEARANCE QUEUE · POSITION n`. Once a berth is reserved, waiting for the
 Transit lane is reported under the live grant as `WAIT · <reason> · ~Ns` (#521):
 the reason is `playerLaneWait`'s, and the figure is the time until the last
-route ahead gives the lane back, read off each route's own `laneEndsAtS`, plus
+route ahead gives the lane back, read off each route's own `laneEndsAtS` (for a
+cleared arrival or a held launch, `apertureBusyUntilS`, #1672), plus
 the time the turn takes to land (`LANE_TURN_LATENCY_S`, two authority ticks and
 one of margin), rounded
 up to 5 s. It is an estimate — a collision can interrupt a route — and
@@ -238,17 +239,66 @@ figure after its reason.
 The **Transit lane** admits one ship at a time. A traversal is non-preemptive;
 after it finishes, the oldest ready arrival or launch proceeds. Stable Carrier
 identity breaks ordinary ties. When an arrival and launch become ready at the
-same instant, the launch goes first because it releases a berth. Player and
-Traffic actors use the same arbitration.
+same instant, the launch goes first because it releases a berth. That is the
+order among Traffic actors; the player's two turns have priority, below.
 
-**The player's arrival turn keeps its first stamp from the moment it is owed
-(#521).** Under
-a live grant and inside the director's range, the game registers the pilot's
-arrival turn and keeps its first stamp — hand-flown or on the docking computer
-— so a carrier that becomes ready later queues behind it. It ends on a dock, a
-lapsed grant, or leaving that range; a bounce at the plane keeps it. Before
-#521 only the computer registered a turn, a hand-flown ship was asked as of the
-current frame every frame, and any later carrier went first.
+**Waiting ships start one at a time, and never in the past.** A ship that is
+promoted out of a queue starts at the current tick, and only if no other claim
+holds the lane at that tick. A ship in the lane keeps its claim until its own
+traversal ends, whatever older request is dealt before it in the same tick.
+Without both rules every ship held back by one turn was let in on the same tick.
+
+**The player goes before every carrier outside the aperture, arriving and
+launching (#1672).** The principal's playtest replaced #521's
+rule for the arrival, which kept the pilot's place in the queue but let older
+requests, and any ship already flying in from its hold, go first. The launch
+follows #1675's recorded default, the same priority on launch as on arrival. It
+replaces #314's rule that a held launch waits in the queue at its first
+`readyAt`. What stays of #314 is that a refused press is kept, retried and
+leaves by itself.
+
+An arrival's turn starts with the grant, at any range, hand-flown or on the
+docking computer. It ends on a dock, a lapsed grant or a withdrawn one; leaving
+the director's range or a bounce at the plane keeps it. A launch's turn starts
+with the press and ends when the ship is out, or when the launch is cancelled or
+the dock session ends any other way.
+
+- A carrier inside the aperture, arriving or launching, finishes. That is the
+  only wait left, and it is at most one interior traversal.
+- A carrier in its berth or at its hold stays there, however long ago it asked.
+  A ship that waited many minutes for a berth and got one during the pilot's
+  approach used to go first on that old request.
+- A carrier between its hold and the aperture is `yielding`: it brakes and waits
+  where it stopped, with the same berth. If it stopped within 1 km of the
+  aperture it first backs off to 1 km. It counts as in the way only while it is
+  within 0.2 km of the aperture.
+- When the turn ends it goes on from where it waited, so every gap between the
+  player's turns takes it further in. A ship sent back to its hold each time
+  needed one gap as long as its whole approach, and a pilot who docked and
+  launched without a pause kept it out for good.
+
+A launch may still start right behind a carrier that has just left, as before:
+the player may start once the ship ahead gives the aperture back.
+
+**A pilot who stops closing does not close the station.** The priority rests
+after `TURN_PATIENCE_S` (120 s) in which the range has not dropped by a fifth.
+Each fifth is taken off the farthest range since the last one, so the pace asked
+for eases as the ship nears the gate, where a pilot slows down. A pilot who flies
+out and comes back by a fifth has closed again, so one who weaves keeps the
+priority until the grant lapses; the rule is for a ship that stands off. It is not a pace that
+guarantees a docking: at the slowest one that keeps the priority, about a third
+of the range is left when the 600 s grant lapses, and the priority ends with it.
+While it rests, carriers use the lane in their own order. Closing by a fifth again, holding at the gate
+under the docking computer, or trying the aperture brings the priority back, and
+the grant and its berth are untouched throughout.
+
+The priority is a property of a lane request (`PlayerLaneRequest.priority`).
+`TrafficAuthority` derives the open turns each tick from those requests and the
+dock session, and keeps each one on the player's timeline as a window. A turn
+that no longer has a request or a session behind it is closed on the next tick.
+A carrier's route is a function of that timeline and of its own lane starts, so
+a replay gives way, and goes on, at the same instants. A reload starts Traffic with an empty timeline, as it
+did before.
 
 Transit-lane occupancy remains separate from berth occupancy and from the
 external approach corridor.

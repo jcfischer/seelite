@@ -130,6 +130,7 @@ export const FIXTURE = Object.freeze({
  */
 /** @type {Readonly<Record<number, string>>} */
 export const LEVERS = Object.freeze({
+	1676: "Orbital Metropolis trade approach and outward wheels",
 	1414: "the whole unlit ship receding from an ejected pilot",
 	1413: "the pilot's lost hull exploding from outside before the dark frame",
 	1090: "the explosion a kill in combat ends in",
@@ -403,6 +404,33 @@ export const CHART_SPOTS = Object.freeze(["crowded", "isolated"]);
  * the one who notices.
  */
 export const VIEWS = Object.freeze([
+	{
+		name: "metropolis-approach",
+		what: "Alaqu, looking down the trade dock axis between the two wheels.",
+		covers: [1676],
+		shot: {
+			kind: "station-axis",
+			station: "trade",
+			radii: 2,
+			view: "chase",
+			seed: 1,
+			system: 141,
+		},
+	},
+	{
+		name: "metropolis-flank",
+		what: "Alaqu, the city and the outward wheel bearings in sunlight.",
+		covers: [1676],
+		shot: {
+			kind: "body-offset",
+			body: "station-trade",
+			radii: 2,
+			sunAngleDeg: 35,
+			view: "chase",
+			seed: 1,
+			system: 141,
+		},
+	},
 	{
 		name: "assembly-approach",
 		what: "Assembly docking hub on its approach axis; world seed 42, system 5.",

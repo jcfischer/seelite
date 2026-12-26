@@ -406,7 +406,7 @@ describe("the prepared shipping models", () => {
 });
 
 test("a fresh pilot's boot always needs a model that uses the image", () => {
-	const usesTheImage = /^(coriolis|trade\/[bcde])$/;
+	const usesTheImage = /^(coriolis|trade\/[bcdef])$/;
 	for (let index = 0; index < 256; index++) {
 		const { system } = restoreWorld(42, 0, index, 0);
 		const exterior = bootModelIds(system, null).filter(
