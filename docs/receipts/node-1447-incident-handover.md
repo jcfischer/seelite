@@ -49,4 +49,4 @@ The principal approved the changelog sentence and these labels on 2026-12-26. Th
 - `tests/incident-handover.test.ts`: both directions twice with a save each way, an approach broken off by a jump, one loss, one raider, refusals and old rows.
 - `tests/attack-site.test.ts`: place, heading, speed and condition of both ships across a departure and a return, and the paced fight.
 - `tests/attack-flight.test.ts`: `Game`'s own methods for a reset and a death during an attack, a raider that is shot after the kill, and the three outcomes of the break-off rule.
-- `npm run probe:one -- traffic-continuity`: not run yet.
+- `traffic-continuity` passed on d5727158, as one of the 6 of 6 probes that `npm run probe:smoke -- --base origin/main --head HEAD` ran there.
