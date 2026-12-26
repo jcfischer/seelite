@@ -13,6 +13,7 @@ import { length, sub } from "../src/vec3";
 import { AU_KM } from "../src/units";
 import {
 	buildHaulerPlans,
+	haulerBoundsCached,
 	haulerVoyage,
 	inboundHaulers,
 	routeVoyages,
@@ -109,9 +110,11 @@ test("crossing: recomputing actual charge eligibility at a delayed outward cross
 			node: 0,
 		};
 	}
+	const cachedBefore = haulerBoundsCached(galaxy);
+	const isolated = { ...galaxy };
 	let witness: { normal: string; delayed: string; static: string } | undefined;
 	for (const record of galaxy.systems) {
-		for (const p of buildHaulerPlans(galaxy, record.index, get).filter(
+		for (const p of buildHaulerPlans(isolated, record.index, get).filter(
 			(p) => p.vocation === "hauler",
 		)) {
 			const selectedAt = (time: number) => {
@@ -182,7 +185,7 @@ test("crossing: recomputing actual charge eligibility at a delayed outward cross
 					actor: p.actor,
 					gameTime: lateAt + 0.01,
 					haulerVoyages: routeVoyages(
-						galaxy,
+						isolated,
 						p,
 						record.index,
 						lateAt + 0.01,
@@ -209,7 +212,7 @@ test("crossing: recomputing actual charge eligibility at a delayed outward cross
 				expect(observed.departureStartedAtS).toBe(lateAt);
 				const destinationAt = (atS: number) => {
 					const inbound = inboundHaulers(
-						galaxy,
+						isolated,
 						v.destinationSystemIndex,
 						atS,
 						get,
@@ -235,4 +238,5 @@ test("crossing: recomputing actual charge eligibility at a delayed outward cross
 	}
 	expect(witness).toBeDefined();
 	expect(witness!.normal).not.toBe(witness!.delayed);
+	expect(haulerBoundsCached(galaxy)).toBe(cachedBefore);
 });
