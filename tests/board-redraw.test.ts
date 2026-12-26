@@ -147,6 +147,15 @@ describe("the Journal redraws with no input when a fact it shares with the Board
 		expect(redrawn).toBe(true);
 	});
 
+	test("a pursuit's step leaves the Board, which only the Journal's lead line says", async () => {
+		const view: RequestsView = (
+			await dockedGame(pursuitDock(19))
+		).requestsView();
+		const gone = { ...view, arcIdsWithStep: [] };
+		expect(keyOf(gone, "Journal")).not.toBe(keyOf(view, "Journal"));
+		expect(keyOf(gone, "Board")).toBe(keyOf(view, "Board"));
+	});
+
 	test("the message above the page changes", async () => {
 		const view: RequestsView = (await dockedGame(relayDock())).requestsView();
 		for (const page of ["Board", "Journal"] as const)

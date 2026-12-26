@@ -208,7 +208,7 @@ describe("a redraw that removes the focused item (node #1644)", () => {
 	});
 
 	test("the item now at the old place takes it", () => {
-		expect(after(["request:a", "request:c", "launch"], "request:b", 1)).toBe(
+		expect(after(["request:a", "request:c", "request:d"], "request:b", 1)).toBe(
 			"request:c",
 		);
 	});
