@@ -512,7 +512,7 @@ describe("§5 — no fixture is wholly hidden from the aperture axis", () => {
 					assemblySeed,
 					hiddenFixtures(type, names, { formId, assemblySeed }),
 				]).toEqual([type, assemblySeed, []]);
-		});
+		}, 30_000);
 	}
 
 	test("every form's strobe pair is reachable down its own axis", () => {

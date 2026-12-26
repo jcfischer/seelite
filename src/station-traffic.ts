@@ -360,6 +360,7 @@ export interface LaneTurnQuery {
 	stationId: string;
 	readyAt: number;
 	movement: LaneRequest["kind"];
+	priority?: boolean;
 }
 
 /** Why Traffic will not give the player the lane yet (#314). */
@@ -380,6 +381,7 @@ export interface LaneRouteView {
 	laneRequest?: Pick<LaneRequest, "readyAt" | "kind"> | null;
 	/** When the route gives the lane back (#521); `station-route.ts` owns it. */
 	laneEndsAtS?: number;
+	apertureBusyUntilS?: number;
 }
 
 /**
@@ -392,7 +394,8 @@ export function playerLaneRefusal(input: LaneTurnQuery): LaneRefusal | null {
 }
 
 /**
- * Why the lane is not the player's yet, and how long until it is (#521).
+ * Why the lane is not the player's yet, and how long until it is (#521). Under
+ * a turn with `priority` the end read is `apertureBusyUntilS` instead (#1672).
  *
  * `null` is the lane. `waitS` is the time until the **last** route the
  * player waits behind gives the lane back — the one in it, and every older
@@ -410,8 +413,11 @@ export function playerLaneWait(
 	if (refusal === "traffic-starting") return { refusal, waitS: null };
 	let releaseAtS = input.gameTime;
 	for (const route of blockers) {
-		if (route.laneEndsAtS === undefined) return { refusal, waitS: null };
-		releaseAtS = Math.max(releaseAtS, route.laneEndsAtS);
+		const endsAtS = input.priority
+			? route.apertureBusyUntilS
+			: route.laneEndsAtS;
+		if (endsAtS === undefined) return { refusal, waitS: null };
+		releaseAtS = Math.max(releaseAtS, endsAtS);
 	}
 	return { refusal, waitS: releaseAtS - input.gameTime };
 }
@@ -423,7 +429,8 @@ export function playerLaneWait(
  * the lane, a carrier moving through it is non-preemptive, and otherwise the
  * oldest ready request wins by `playerWinsLane`'s total order. **A refused
  * request that keeps its `readyAt` keeps its place** in that order, which is
- * what a held launch is.
+ * what a held launch is. A turn with `priority` waits only for a ship in the
+ * way at the aperture (#1672).
  */
 function laneBlockers(input: LaneTurnQuery): {
 	refusal: LaneRefusal | null;
@@ -434,13 +441,24 @@ function laneBlockers(input: LaneTurnQuery): {
 	const here = input.routes.filter(
 		(route) => route.terminalStationId === input.stationId,
 	);
+	if (input.priority) {
+		const blockers = here.filter(
+			(route) => route.apertureBusyUntilS !== undefined,
+		);
+		return {
+			refusal: blockers.length > 0 ? "carrier-in-lane" : null,
+			blockers,
+		};
+	}
 	const inLane = here.filter(
 		(route) => route.phase === "departing" || route.phase === "arriving",
 	);
 	const queued = here.filter(
 		(route) =>
 			route.laneRequest &&
-			(route.phase === "launch-queued" || route.phase === "lane-queued"),
+			(route.phase === "launch-queued" ||
+				route.phase === "lane-queued" ||
+				route.phase === "yielding"),
 	);
 	const player: StationTurn = {
 		participant: { kind: "player" },
@@ -468,6 +486,17 @@ function laneBlockers(input: LaneTurnQuery): {
 				: null;
 	return { refusal, blockers: [...inLane, ...ahead] };
 }
+
+/** Whether a carrier that has just left is still where a skipped launch from `stationId` would put the player (#1673). */
+export const exitIsBusy = (
+	routes: readonly { exitBusy?: { stationId: string; untilS: number } }[],
+	stationId: string,
+	gameTime: number,
+): boolean =>
+	routes.some(
+		({ exitBusy }) =>
+			exitBusy?.stationId === stationId && gameTime < exitBusy.untilS,
+	);
 
 /** Station-owned local traversal laws used by route composition. */
 export const TRAFFIC_STATION_EXCLUSION_KM = 5;

@@ -16,7 +16,7 @@ import { HULL_SPECS } from "../src/hull";
 import { STATION_GEOMETRY } from "../src/station";
 import { stationInterior } from "../src/station-interior";
 import type { LaneRefusal } from "../src/station-traffic";
-import { StationVisit } from "../src/station-visit";
+import { StationVisit, TURN_PATIENCE_S } from "../src/station-visit";
 import { scale, v3 } from "../src/vec3";
 import { lowInterior } from "./helpers/low-interior";
 import { squareCrossing } from "./helpers/square-crossing";
@@ -41,6 +41,7 @@ function station() {
 		rangeKm: { [HERE]: 5, [THERE]: 5 } as Record<string, number>,
 		traffic: new Set<string>() as ReadonlySet<string>,
 		lane: null as LaneRefusal | null,
+		exitBusy: null as string | null,
 		interior: FULL_SIZE,
 		asked: [] as string[],
 	};
@@ -55,6 +56,7 @@ function station() {
 			world.asked.push(`${movement} at ${id} from ${readyAt}`);
 			return world.lane;
 		},
+		exitBusy: (id) => id === world.exitBusy,
 	});
 	const cross = (overrides = {}, admission = ADMITTED) =>
 		visit.cross(HERE, FRAME, squareCrossing(FRAME, overrides), admission);
@@ -182,33 +184,89 @@ describe("clearance", () => {
 describe("the arrival turn (#521)", () => {
 	const turns = (visit: StationVisit) => Object.fromEntries(visit.laneRequests);
 
-	test("a cleared pilot in the director's range holds one from its first step", () => {
+	const HELD = { movement: "arrival", priority: true } as const;
+
+	test("a pilot holds one from the grant, at any range, and leaving the director's range keeps it (#1672)", () => {
 		const { world, visit } = station();
-		visit.requestClearance(HERE, ADMITTED);
-		world.rangeKm[HERE] = DIRECTOR_RANGE_KM + 1;
-		visit.stepArrivalTurns();
-		expect(turns(visit)).toEqual({});
-		world.rangeKm[HERE] = DIRECTOR_RANGE_KM;
+		world.rangeKm[HERE] = VICINITY_KM;
 		world.t = 3;
-		visit.stepArrivalTurns();
-		world.t = 9;
-		visit.stepArrivalTurns();
-		expect(turns(visit)).toEqual({
-			[HERE]: { readyAt: 3, movement: "arrival" },
-		});
+		visit.requestClearance(HERE, ADMITTED);
+		expect(turns(visit)).toEqual({ [HERE]: { readyAt: 3, ...HELD } });
+		for (const km of [DIRECTOR_RANGE_KM - 1, DIRECTOR_RANGE_KM + 1, 5]) {
+			world.t += 60;
+			world.rangeKm[HERE] = km;
+			visit.stepArrivalTurns();
+			expect(turns(visit)).toEqual({ [HERE]: { readyAt: 3, ...HELD } });
+		}
+		expect(visit.hasPriority(HERE, "arrival")).toBe(true);
+		expect(visit.hasPriority(HERE, "launch")).toBe(false);
+		expect(visit.hasPriority(THERE, "arrival")).toBe(false);
 		expect(visit.arrivalReadyAt(HERE)).toBe(3);
-		expect(visit.arrivalReadyAt(THERE)).toBe(9);
+		expect(visit.arrivalReadyAt(THERE)).toBe(world.t);
 	});
 
-	test("the computer letting go drops only a turn the pilot does not own", () => {
+	test("a pilot who stops closing lets carriers ahead, and closing again takes the same place back", () => {
 		const { world, visit } = station();
+		world.rangeKm[HERE] = 1_000;
+		visit.requestClearance(HERE, ADMITTED);
+		const at = (t: number, km: number) => {
+			world.t = t;
+			world.rangeKm[HERE] = km;
+			visit.stepArrivalTurns();
+			return visit.laneRequests.get(HERE) ?? null;
+		};
+		expect(at(TURN_PATIENCE_S, 801)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(TURN_PATIENCE_S + 1, 801)).toBeNull();
+		expect(visit.arrivalReadyAt(HERE)).toBe(0);
+		expect(at(TURN_PATIENCE_S + 2, 800)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(TURN_PATIENCE_S + 100, 900)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(2 * TURN_PATIENCE_S + 2, 721)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(2 * TURN_PATIENCE_S + 3, 721)).toBeNull();
+		expect(at(2 * TURN_PATIENCE_S + 4, 720)).toEqual({ readyAt: 0, ...HELD });
+	});
+
+	test("the computer at the gate and a crossing turned back both count as closing", () => {
+		const { world, visit, cross } = station();
+		visit.requestClearance(HERE, ADMITTED);
+		world.lane = "carrier-in-lane";
+		for (const attempt of [() => visit.queueForLane(HERE), () => cross()]) {
+			world.t += TURN_PATIENCE_S + 1;
+			visit.stepArrivalTurns();
+			expect(visit.hasPriority(HERE, "arrival")).toBe(false);
+			attempt();
+			visit.stepArrivalTurns();
+			expect(visit.hasPriority(HERE, "arrival")).toBe(true);
+			expect(visit.arrivalReadyAt(HERE)).toBe(0);
+		}
+	});
+
+	test("the computer at the gate has its priority back in the same step it asks for the lane", () => {
+		const { world, visit } = station();
+		visit.requestClearance(HERE, ADMITTED);
+		world.t = TURN_PATIENCE_S + 1;
+		visit.stepArrivalTurns();
+		expect(visit.hasPriority(HERE, "arrival")).toBe(false);
+		visit.queueForLane(HERE);
+		expect(visit.hasPriority(HERE, "arrival")).toBe(true);
+	});
+
+	test("the computer letting go keeps the turn while the grant lives", () => {
+		const { visit } = station();
 		visit.requestClearance(HERE, ADMITTED);
 		visit.stepArrivalTurns();
 		visit.dropArrivalTurns();
 		expect(visit.laneRequests.has(HERE)).toBe(true);
-		world.rangeKm[HERE] = DIRECTOR_RANGE_KM + 1;
+		visit.withdrawGrant(HERE);
 		visit.dropArrivalTurns();
 		expect(visit.laneRequests.has(HERE)).toBe(false);
+	});
+
+	test("a cleared lane keeps no place", () => {
+		const { world, visit } = station();
+		visit.requestClearance(HERE, ADMITTED);
+		visit.clearLane();
+		world.t = 50;
+		expect(visit.arrivalReadyAt(HERE)).toBe(50);
 	});
 
 	test("a lapsed grant gives the turn up", () => {
@@ -261,6 +319,11 @@ describe("the arrival turn (#521)", () => {
 		expect(visit.arrivalReadyAt(HERE)).toBe(4);
 		visit.dropArrivalTurns();
 		expect(visit.laneRequests.has(HERE)).toBe(true);
+		expect(visit.hasPriority(HERE, "launch")).toBe(false);
+		visit.requestClearance(HERE, ADMITTED);
+		expect(turns(visit)).toEqual({
+			[HERE]: { readyAt: 1, movement: "launch" },
+		});
 	});
 });
 
@@ -308,14 +371,17 @@ describe("the crossing", () => {
 	});
 
 	test("a barge turns the station hostile; a pilot refused by law after clearance did not barge", () => {
-		const { visit, cross } = station();
+		const { world, visit, cross } = station();
 		visit.requestClearance(HERE, ADMITTED);
 		const refused = cross({}, { refusedByLaw: true, closed: false });
 		expect(refused).toMatchObject({ docked: false, barged: false });
 		expect(visit.stateOf(HERE).hostile).toBe(false);
 		visit.withdrawGrant(HERE);
+		visit.dropArrivalTurns();
 		expect(cross()).toMatchObject({ docked: false, barged: true });
 		expect(visit.stateOf(HERE).hostile).toBe(true);
+		world.t = 5;
+		expect(visit.arrivalReadyAt(HERE)).toBe(5);
 	});
 
 	test("a dock with no berth reserved is refused out loud", () => {
@@ -442,6 +508,38 @@ describe("the traversal", () => {
 		launched.visit.launch();
 		expect(launched.visit.skip()).toBe(HERE);
 		expect(launched.visit.dock.phase).toBe("launching");
+	});
+
+	test("a launch skipped behind a ship still at the release skips once it has gone (#1673)", () => {
+		const { world, visit, park } = station();
+		expect(visit.skipHeld).toBe(false);
+		park();
+		visit.launch();
+		const { law } = visit.dock;
+		world.exitBusy = HERE;
+		expect(visit.skipHeld).toBe(false);
+		expect(visit.skip()).toBeNull();
+		expect(visit.dock.law).toBe(law);
+		expect(visit.skipHeld).toBe(true);
+		world.t = 2;
+		world.exitBusy = THERE;
+		expect(visit.skip()).toBe(HERE);
+		expect(visit.dock.law?.startedAtS).toBeCloseTo(2 - (law?.durationS ?? 0));
+		expect(visit.skipHeld).toBe(false);
+	});
+
+	test("a held skip ends with its launch, and an arrival's never waits (#1673)", () => {
+		const { world, visit, cross, park } = station();
+		park();
+		visit.launch();
+		world.exitBusy = HERE;
+		visit.skip();
+		visit.dock = newDockSession();
+		expect(visit.skipHeld).toBe(false);
+		visit.requestClearance(HERE, ADMITTED);
+		cross();
+		expect(visit.skipHeld).toBe(false);
+		expect(visit.skip()).toBe(HERE);
 	});
 
 	test("it ends once: parked on arrival, departed on launch, with the berth released only then", () => {

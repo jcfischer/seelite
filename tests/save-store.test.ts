@@ -121,6 +121,7 @@ const harness = (
 				world: { ...world, gameTime: world.gameTime + seconds },
 				commander: {
 					...state.commander,
+					systemIndex,
 					ladders: {
 						...state.commander.ladders,
 						playedS: state.commander.ladders.playedS + seconds,
@@ -388,10 +389,12 @@ describe("#654 — a death keeps the world and reverts only the commander", () =
 		const h = harness();
 		await fatalLeg(h);
 		const dying = h.world;
+		const departed = structuredClone(dying);
+		departed.galaxies[0].shipmentDepartures![9] = dying.gameTime;
 		const restored = await h.store.revertToLastDocked(h.commander, "destroyed");
 		const live = await h.store.load("default");
 		for (const save of [restored, live]) {
-			expect(save!.world).toEqual(dying);
+			expect(save!.world).toEqual(departed);
 			expect(save?.world.galaxies[0].visited).toContain(9);
 		}
 		expect(
@@ -404,9 +407,11 @@ describe("#654 — a death keeps the world and reverts only the commander", () =
 		await fatalLeg(h);
 		h.leg(11, 30);
 		const dying = h.world;
+		const departed = structuredClone(dying);
+		departed.galaxies[0].shipmentDepartures![11] = dying.gameTime;
 		await h.store.revertToLastDocked(h.commander, "destroyed");
 		const savedWorld = (await h.store.load("default")).world;
-		expect(savedWorld).toEqual(dying);
+		expect(savedWorld).toEqual(departed);
 	});
 
 	test("the time flown before the death stays in the play log (#581)", async () => {
@@ -670,6 +675,8 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 		await h.store.flush("jump");
 		expect(await h.backend.has("default", "lastDocked")).toBe(false);
 		const dying = h.commander;
+		const departed = structuredClone(h.world);
+		departed.galaxies[0].shipmentDepartures![9] = h.world.gameTime;
 		const restored = await h.store.revertToLastDocked(dying, "destroyed");
 		const live = await h.store.load("default");
 		const galaxy = generateGalaxy(SEED, START_GALAXY);
@@ -696,7 +703,7 @@ describe("#660 D1, D10 — a death restores the launch, and a first death wakes 
 			expect({
 				...save?.world,
 				galaxies: save?.world.galaxies.map(withoutDeathWreck),
-			}).toEqual(h.world);
+			}).toEqual(departed);
 			expect(save?.world.galaxies[dying.galaxyIndex].deathWreck).toEqual(
 				deathWreckRow(h.world, dying, "destroyed"),
 			);

@@ -22,7 +22,11 @@ import type {
 	GLTFParser,
 } from "three/addons/loaders/GLTFLoader.js";
 import { shared } from "./gpu-teardown";
-import { SHARED_IMAGES, type SharedImage } from "./model-urls";
+import {
+	INDUSTRIAL_SURFACE_ID,
+	SHARED_IMAGES,
+	type SharedImage,
+} from "./model-urls";
 
 /** The texture extension a prepared GLB carries; the script holds the same
  *  spelling and `tests/shared-image.test.ts` asserts they agree. */
@@ -118,3 +122,13 @@ export const sharedImagePlugin =
 			return registry.texture(sha256, owner, parser.textureLoader);
 		},
 	});
+
+export async function industrialSurface() {
+	const texture = await sharedImages.texture(
+		INDUSTRIAL_SURFACE_ID,
+		undefined,
+		new THREE.TextureLoader(),
+	);
+	texture.colorSpace = THREE.SRGBColorSpace;
+	return texture;
+}

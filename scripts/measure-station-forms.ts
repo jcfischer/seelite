@@ -23,7 +23,7 @@
  */
 
 import { GALAXY_COUNT, generateGalaxy } from "../src/galaxy";
-import { makeWorld } from "../src/sim";
+import { makeWorld, makeWorldAtSystem } from "../src/sim";
 import {
 	DRAWN_STATION_TYPES,
 	type DrawnStationType,
@@ -32,7 +32,7 @@ import {
 	type StationFormId,
 	type StationType,
 } from "../src/station";
-import { stationForms } from "../src/station-form";
+import { stationFormsForSystem } from "../src/station-form";
 import { STATION_FORMS } from "../src/station-mesh";
 import { generateContents } from "../src/system";
 import { SEED, VIEWS } from "./lib/view-set.mjs";
@@ -105,7 +105,10 @@ for (const view of VIEWS as readonly {
 		continue;
 	}
 	const seed = typeof view.shot.seed === "number" ? view.shot.seed : SEED;
-	const world = makeWorld(seed);
+	const world =
+		typeof view.shot.system === "number"
+			? makeWorldAtSystem(seed, view.shot.system)
+			: makeWorld(seed);
 	const station = world.system.contents.stations.find((s) => s.type === type);
 	if (!station) throw new Error(`${view.name}: seed ${seed} has no ${type}`);
 	framed++;
@@ -113,7 +116,7 @@ for (const view of VIEWS as readonly {
 	const then =
 		type === "outpost"
 			? now
-			: stationForms(world.system.record.seed, proposed)[type];
+			: stationFormsForSystem(world.system.record, proposed)[type];
 	const mark = now === then ? " " : "*";
 	if (now !== then) moved++;
 	console.log(
@@ -130,7 +133,7 @@ const counts = new Map<string, number>();
 const totals = new Map<DrawnStationType, number>();
 for (let g = 0; g < GALAXY_COUNT; g++)
 	for (const record of generateGalaxy(SEED, g).systems) {
-		const forms = stationForms(record.seed, proposed);
+		const forms = stationFormsForSystem(record, proposed);
 		for (const station of generateContents(record).stations) {
 			if (station.type === "outpost") continue;
 			const key = `${station.type}/${forms[station.type]}`;
@@ -141,7 +144,10 @@ for (let g = 0; g < GALAXY_COUNT; g++)
 for (const type of DRAWN_STATION_TYPES) {
 	const total = totals.get(type) ?? 0;
 	if (total === 0) throw new Error(`no ${type} in ${GALAXY_COUNT} galaxies`);
-	const row = proposed[type]
+	const ids = [...proposed[type]];
+	if (type === "trade" && ids.includes("d") && !ids.includes("f"))
+		ids.push("f");
+	const row = ids
 		.map((id) => {
 			const n = counts.get(`${type}/${id}`) ?? 0;
 			return `${formName(type, id)} ${n} (${((100 * n) / total).toFixed(1)}%)`;

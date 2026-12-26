@@ -26,7 +26,7 @@ import {
 	type CruiseGuidanceState,
 	stepCruiseGuidance,
 } from "./cruise-guidance";
-import { apertureFrame, slotBasis } from "./docking";
+import { type ApertureFrame, apertureFrame, slotBasis } from "./docking";
 import type { SystemRecord } from "./galaxy";
 import type { HullEnvelope, HullId } from "./hull";
 import { HULL_SPECS } from "./hull";
@@ -61,13 +61,29 @@ import {
 	type StationParticipant,
 	TRAFFIC_MIN_DOCKED_S,
 	TRAFFIC_STATION_EXCLUSION_KM,
-	TRAFFIC_STATION_LOCAL_SPEED_KM_S,
 	TRAFFIC_STATION_RELEASE_MARGIN_KM,
 	type TrafficActor,
 	type TrafficProjection,
 	trafficHoldProjection,
 	trafficScheduleAt,
 } from "./station-traffic";
+import {
+	departureAside,
+	departureAt,
+	departureSeconds,
+	EXIT_BUSY_S,
+} from "./traffic-departure";
+import {
+	type HoldApproach,
+	type LinePlace,
+	approachAt,
+	TRAFFIC_TICK_S,
+	approachFrom,
+	beginYield,
+	settleApproach,
+	yieldAt,
+	yieldClearsAtS,
+} from "./traffic-yield";
 import { JUMP_CHARGE_S } from "./hyperspace";
 import { AU_KM } from "./units";
 import { add, dot, length, scale, sub, v3, type Vec3 } from "./vec3";
@@ -463,6 +479,7 @@ export type TrafficRoutePhase =
 	| "local-approach"
 	| "clearance-queued"
 	| "lane-queued"
+	| "yielding"
 	| "arriving"
 	| "docked-away"
 	| "abstract-away"
@@ -482,7 +499,8 @@ export type TrafficRoutePhase =
  *   past the plane — `beginLaunch`'s release with Traffic's `clearKm` of 0, so
  *   the centre has cleared the plane outward as §12.3 asks) and the scripted
  *   hold-to-plane and traversal (`arriving`, which starts the tick the lane is
- *   granted at the hold). A position law with a known start and end, inside a
+ *   granted at the hold), or stops on that line
+ *   when a player turn with priority opens (`yielding`, #1672). A position law with a known start and end, inside a
  *   lane the clearance protocol keeps clear.
  * - **`cruise`** — `cruise` and `regenerating` are the cruise regime, and C5
  *   evaluates collision in normal flight only (derived for Traffic: the same
@@ -509,6 +527,7 @@ const TRAFFIC_COLLISION: Readonly<Record<TrafficRoutePhase, TrafficCollision>> =
 		"local-approach": "collides",
 		"clearance-queued": "collides",
 		"lane-queued": "collides",
+		yielding: "exempt",
 		"lane-point-hold": "collides",
 		"jump-windup": "collides",
 	};
@@ -531,6 +550,7 @@ export interface TrafficArbitrationEvent {
 	movement?: "arrival" | "launch";
 	/** A movement already in the shared lane is non-preemptive. */
 	committed?: boolean;
+	priority?: true;
 	/** Required for a shared Clearance queue contender. */
 	hull?: HullEnvelope;
 }
@@ -564,6 +584,8 @@ export interface SystemTrafficProjection extends TrafficProjection {
 	 * from traversal constants beside it.
 	 */
 	laneEndsAtS?: number;
+	apertureBusyUntilS?: number;
+	exitBusy?: { stationId: string; untilS: number };
 	originBerthOccupied: boolean;
 	workTicks: number;
 	berthId: string | null;
@@ -738,9 +760,13 @@ const blockedUntil = (
 	stationId: string,
 	kind: TrafficArbitrationEvent["kind"],
 	readyAt: number,
-	request?: { key: CarrierKey; movement: "arrival" | "launch" },
+	request?: {
+		key: CarrierKey;
+		movement: "arrival" | "launch";
+		notBeforeS?: number;
+	},
 ): number => {
-	let end = readyAt;
+	let end = Math.max(readyAt, request?.notBeforeS ?? readyAt);
 	for (const event of [...timeline].sort(
 		(a, b) => a.fromS - b.fromS || a.toS - b.toS,
 	))
@@ -823,6 +849,7 @@ interface TrafficLegInput {
 	pendingIntent: SystemTrafficProjection["pendingIntent"];
 	committedDepartureAtS?: number;
 	committedArrivalAtS?: number;
+	queuedFor?: SystemTrafficAuthorityInput["queuedFor"];
 	/** Shared across every leg one actor projection may visit. */
 	cruiseBudget?: { remainingTicks: number };
 }
@@ -858,6 +885,7 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 		blockedUntil(timeline, originStationId, "lane", readyAtS, {
 			key: actor.key,
 			movement: "launch",
+			notBeforeS: input.queuedFor === "launch" ? gameTime : undefined,
 		});
 	const departureCommit = { departureStartedAtS: departureAtS };
 	const homeStart = frameAt(record, originStationId, departureAtS);
@@ -926,6 +954,7 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 				terminalStationId: originStationId,
 				laneStartedAtS: departureAtS,
 				laneEndsAtS: launchEndS,
+				apertureBusyUntilS: launchEndS,
 				laneRequest: {
 					participant: { kind: "carrier", key: actor.key },
 					readyAt: readyAtS,
@@ -1022,33 +1051,26 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 		crossingFrame.pose.phaseRad,
 	);
 	const releaseRangeKm = length(crossingRel);
-	const localDepartureKm = Math.max(
-		0,
+	const localDepartureKm =
 		TRAFFIC_STATION_EXCLUSION_KM +
-			TRAFFIC_STATION_RELEASE_MARGIN_KM -
-			releaseRangeKm,
-	);
-	// A smoothstep peaks at 1.5 times its average speed. Price the duration on
-	// that peak so the whole visible station-zone leg stays under the same speed
-	// ceiling as a player crossing the aperture.
-	const localDepartureS = Math.max(
-		CANONICAL_ROUTE_DT_S,
-		(1.5 * localDepartureKm) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
-	);
+		TRAFFIC_STATION_RELEASE_MARGIN_KM -
+		releaseRangeKm;
+	const localDepartureS = departureSeconds(localDepartureKm);
 	const spoolEndS =
 		launchEndS + localDepartureS + (input.endLanePoint ? JUMP_CHARGE_S : 0);
-	const departureRelAt = (elapsedS: number) => {
-		const u = smooth(clamp01(elapsedS / localDepartureS));
-		const rangeKm = releaseRangeKm + localDepartureKm * u;
-		return scale(releaseDirection, rangeKm);
-	};
-	const departureRelVelocityAt = (elapsedS: number) => {
-		const u = clamp01(elapsedS / localDepartureS);
-		return scale(
-			releaseDirection,
-			(localDepartureKm * 6 * u * (1 - u)) / localDepartureS,
+	const departureRelAt = (elapsedS: number) =>
+		add(
+			scale(
+				releaseDirection,
+				releaseRangeKm + departureAt(localDepartureKm, elapsedS).km,
+			),
+			scale(releaseAttitude.up, departureAside(localDepartureKm, elapsedS).km),
 		);
-	};
+	const departureRelVelocityAt = (elapsedS: number) =>
+		add(
+			scale(releaseDirection, departureAt(localDepartureKm, elapsedS).kmS),
+			scale(releaseAttitude.up, departureAside(localDepartureKm, elapsedS).kmS),
+		);
 	if (gameTime < spoolEndS) {
 		const dt = gameTime - launchEndS;
 		const current = frameAt(record, originStationId, gameTime);
@@ -1071,6 +1093,10 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 			},
 			{
 				...departureCommit,
+				exitBusy: {
+					stationId: originStationId,
+					untilS: launchEndS + EXIT_BUSY_S,
+				},
 				destinationStationId: selected.id,
 				originBerthOccupied: false,
 				pendingIntent,
@@ -1601,34 +1627,56 @@ function projectTrafficFlight(
 		});
 	if (!assignedBerth && berth && input.recordBerthAssignments !== false)
 		input.berthCache?.set(berthAssignmentKey, berth.id);
-	const laneAtS =
-		input.committedArrivalAtS ??
+	const entryPoint = ({ axis, planeKm }: ApertureFrame) =>
+		// Stryker disable next-line ArithmeticOperator: a millimetre outside the plane or inside it is below every reader's tolerance
+		scale(axis, planeKm + 1e-6);
+	const laneFrom = (notBeforeS?: number) =>
 		blockedUntil(timeline, selected.id, "lane", clearanceAtS, {
 			key: actor.key,
 			movement: "arrival",
+			notBeforeS:
+				input.queuedFor === "arrival"
+					? Math.max(gameTime, notBeforeS ?? gameTime)
+					: notBeforeS,
 		});
-	const laneFrame = frameAt(record, selected.id, laneAtS);
-	const laneBody = placedBody(laneFrame.system, selected.id);
-	const laneHoldRel = sub(
-		trafficHoldProjection(laneFrame.system, selected.id, actor.key, laneAtS)
-			.pos,
-		laneBody.pos,
+	const firstApproachAt = (startS: number): HoldApproach => {
+		const { frame, system } = frameAt(record, selected.id, startS);
+		const holdRel = sub(
+			trafficHoldProjection(system, selected.id, actor.key, startS).pos,
+			placedBody(system, selected.id).pos,
+		);
+		return approachFrom(startS, length(sub(entryPoint(frame), holdRel)), 0);
+	};
+	const resumedAtS = (notBeforeS: number): number | undefined =>
+		timeline.find(
+			(event) =>
+				event.kind === "lane" &&
+				event.stationId === selected.id &&
+				// Stryker disable next-line ConditionalExpression: the player has no key to match
+				event.participant.kind === "carrier" &&
+				event.participant.key === actor.key &&
+				event.fromS >= notBeforeS,
+		)?.fromS;
+	const firstAtS = input.committedArrivalAtS ?? laneFrom();
+	const { approach, gaveWay } = settleApproach(
+		firstApproachAt(firstAtS),
+		timeline
+			.filter(
+				(event) =>
+					event.priority &&
+					event.stationId === selected.id &&
+					event.fromS <= gameTime,
+			)
+			.map((event) => event.fromS),
+		(notBeforeS) => resumedAtS(notBeforeS) ?? laneFrom(notBeforeS),
 	);
-	const laneEntryRel = scale(
-		laneFrame.frame.axis,
-		laneFrame.frame.planeKm + 1e-6,
-	);
-	const terminalApproachKm = length(sub(laneEntryRel, laneHoldRel));
-	const terminalApproachS = Math.max(
-		CANONICAL_ROUTE_DT_S,
-		(1.5 * terminalApproachKm) / TRAFFIC_STATION_LOCAL_SPEED_KM_S,
-	);
+	const approachCommit = { arrivalStartedAtS: firstAtS };
+	const laneAtS = approach.startS;
+	const terminalApproachS = approach.durationS;
 	const entryAtS = laneAtS + terminalApproachS;
+	const nextTurnAtS = gameTime + TRAFFIC_TICK_S;
 	const entryFrame = frameAt(record, selected.id, entryAtS);
-	const entryRel = scale(
-		entryFrame.frame.axis,
-		entryFrame.frame.planeKm + 1e-6,
-	);
+	const entryRel = entryPoint(entryFrame.frame);
 	const arrival = beginArrival(
 		entryFrame.frame,
 		destinationInterior,
@@ -1642,9 +1690,44 @@ function projectTrafficFlight(
 	);
 	const arrivalEndS = entryAtS + arrival.durationS;
 
-	if (gameTime < laneAtS)
-		return withRoute(actor, "lane-queued", holdAt(gameTime), {
+	const onApproach = ({ u, perS }: LinePlace): TrafficProjection => {
+		const current = frameAt(record, selected.id, gameTime);
+		const body = placedBody(current.system, selected.id);
+		const entryRel = entryPoint(current.frame);
+		const hold = holdAt(gameTime);
+		const holdRel = sub(hold.pos, body.pos);
+		const entryAttitude = {
+			nose: scale(current.frame.axis, -1),
+			up: slotBasis(current.frame).up,
+		};
+		return {
+			key: actor.key,
+			pos: add(body.pos, interpolate(holdRel, entryRel, u)),
+			vel: add(
+				bodyVelocity(current.system, selected.id, gameTime),
+				scale(sub(entryRel, holdRel), perS),
+			),
+			...slerpAttitude(
+				{ ...entryAttitude, up: hold.up ?? entryAttitude.up },
+				entryAttitude,
+				u,
+			),
+		};
+	};
+	if (gameTime < laneAtS) {
+		const backing = gaveWay !== null && gameTime < gaveWay.endS;
+		const pose = gaveWay
+			? onApproach(yieldAt(gaveWay, gameTime))
+			: holdAt(gameTime);
+		return withRoute(actor, backing ? "yielding" : "lane-queued", pose, {
 			...departureCommit,
+			...(gaveWay ? approachCommit : {}),
+			...(backing
+				? {
+						laneStartedAtS: gaveWay.startS,
+						apertureBusyUntilS: yieldClearsAtS(gaveWay, gameTime),
+					}
+				: {}),
 			destinationStationId: selected.id,
 			terminalStationId: selected.id,
 			laneEndsAtS: arrivalEndS,
@@ -1660,45 +1743,21 @@ function projectTrafficFlight(
 			workTicks: drop.workTicks,
 			berthId: berth.id,
 		});
+	}
 
 	if (gameTime < entryAtS) {
-		const current = frameAt(record, selected.id, gameTime);
-		const body = placedBody(current.system, selected.id);
-		const entryRel = scale(current.frame.axis, current.frame.planeKm + 1e-6);
-		const rawU = clamp01((gameTime - laneAtS) / terminalApproachS);
-		const u = smooth(rawU);
-		const hold = holdAt(gameTime);
-		const holdRel = sub(hold.pos, body.pos);
-		const entryAttitude = {
-			nose: scale(current.frame.axis, -1),
-			up: slotBasis(current.frame).up,
-		};
-		const approachAttitude = slerpAttitude(
-			{
-				nose: hold.nose ?? entryAttitude.nose,
-				up: hold.up ?? entryAttitude.up,
-			},
-			entryAttitude,
-			u,
-		);
 		return withRoute(
 			actor,
 			"arriving",
-			{
-				key: actor.key,
-				pos: add(body.pos, interpolate(holdRel, entryRel, u)),
-				vel: add(
-					bodyVelocity(current.system, selected.id, gameTime),
-					scale(
-						sub(entryRel, holdRel),
-						(6 * rawU * (1 - rawU)) / terminalApproachS,
-					),
-				),
-				...approachAttitude,
-			},
+			onApproach(approachAt(approach, gameTime)),
 			{
 				...departureCommit,
-				arrivalStartedAtS: laneAtS,
+				apertureBusyUntilS:
+					// Stryker disable next-line EqualityOperator: a turn on the very instant of the crossing is a float tie
+					nextTurnAtS < entryAtS
+						? yieldClearsAtS(beginYield(approach, nextTurnAtS), nextTurnAtS)
+						: arrivalEndS,
+				...approachCommit,
 				destinationStationId: selected.id,
 				terminalStationId: selected.id,
 				laneStartedAtS: laneAtS,
@@ -1740,7 +1799,8 @@ function projectTrafficFlight(
 			},
 			{
 				...departureCommit,
-				arrivalStartedAtS: laneAtS,
+				apertureBusyUntilS: arrivalEndS,
+				...approachCommit,
 				destinationStationId: selected.id,
 				terminalStationId: selected.id,
 				laneStartedAtS: laneAtS,
@@ -1772,7 +1832,7 @@ function projectTrafficFlight(
 		),
 		{
 			...departureCommit,
-			arrivalStartedAtS: laneAtS,
+			...approachCommit,
 			destinationStationId: finalPhase === "docked-away" ? selected.id : null,
 			terminalStationId: selected.id,
 			chargeAu: HULL_SPECS[actor.hullId].chargeAu,
@@ -1814,6 +1874,7 @@ interface TrafficVisitInput {
 	outboundArrivalAtS?: number;
 	returnDepartureAtS?: number;
 	returnArrivalAtS?: number;
+	queuedFor?: SystemTrafficAuthorityInput["queuedFor"];
 	cruiseBudget?: { remainingTicks: number };
 }
 
@@ -1878,12 +1939,18 @@ function projectTrafficVisit(
 		pendingIntent: returnIntent,
 		committedDepartureAtS: input.outboundDepartureAtS,
 		committedArrivalAtS: input.outboundArrivalAtS,
+		queuedFor: input.queuedFor,
 		cruiseBudget: input.cruiseBudget,
 	});
 	const outboundCommitments = {
 		visitOutboundDepartureAtS: outbound.departureStartedAtS,
 		visitOutboundArrivalAtS: outbound.arrivalStartedAtS,
 	};
+	const homeBerthTaken = input.occupiedByStation
+		?.get(actor.homeStationId)
+		?.has(homeBerth.id);
+	if (outbound.phase === "abstract-away" && homeBerthTaken)
+		return markVisit(outbound, outboundCommitments);
 	if (outbound.phase === "abstract-away" && gameTime >= returnReadyAtS)
 		return markVisit(
 			withRoute(
@@ -1945,6 +2012,7 @@ function projectTrafficVisit(
 				: null,
 		committedDepartureAtS: input.returnDepartureAtS,
 		committedArrivalAtS: input.returnArrivalAtS,
+		queuedFor: input.queuedFor,
 		cruiseBudget: input.cruiseBudget,
 	});
 	return markVisit(returned, {
@@ -1978,6 +2046,7 @@ export interface SystemTrafficAuthorityInput
 	recordBerthAssignments?: boolean;
 	/** Fixed canonical replay budget used only by incremental cache warm-up. */
 	cruiseTickBudget?: number;
+	queuedFor?: "arrival" | "launch";
 	/** Continue this already-authoritative visit instead of reselecting by intent. */
 	activeVisit?: {
 		departureAtS: number;
@@ -2293,7 +2362,7 @@ function markVisit(
 			: activeVisit?.outboundDepartureAtS,
 		visitOutboundArrivalAtS: v.home
 			? activeVisit?.outboundArrivalAtS
-			: r.arrivalStartedAtS,
+			: (r.arrivalStartedAtS ?? activeVisit?.outboundArrivalAtS),
 		visitReturnDepartureAtS: v.home
 			? activeVisit?.returnDepartureAtS
 			: r.departureStartedAtS,

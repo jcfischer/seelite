@@ -89,6 +89,20 @@ The billed meetings, one per line:
 | cruise | 3 | `3:station-trade/traffic-04` | `other` | `station-trade` | 31.502 km/s | 937.5 s, on cruise's first step |
 | cruise | 17 | `14:station-trade/traffic-01` | `other` | `station-trade` | 21.350 km/s | 1,670.5 s, on cruise's first step |
 
+## The row again, for #1673
+
+The first command above, run on 2026-12-26 on main at `27e97e3c` and on #1673's
+branch: 952 actors on both.
+
+| Class | Main | Branch |
+|---|---|---|
+| `release-point` | 13 | 0 |
+| `approach-through` | 2 | 2 |
+| Cruise, not judged | 3 | 3 |
+
+The 13 closed at up to 0.028 km/s and none was billed. The `launch-aperture`
+and `other` meetings of the first run were already gone on main.
+
 ## The classes, and what each one is in the route law
 
 1. **`launch-aperture`: the hull is released in a spinning bay.** Traffic's
@@ -107,7 +121,9 @@ The billed meetings, one per line:
    one lane traversal behind on the same smoothstep, reaches the point while
    the hauler is still charging. Measured at system 6: the hauler holds at
    5.500 km from 457.5 s to 460.5 s, and the next carrier closes from 5.42 km.
-   The meeting closes at under 0.03 km/s, which is a touch.
+   The meeting closes at under 0.03 km/s, which is a touch. #1673 changed
+   the leg: it coasts to that point, off the axis until its last seconds, in
+   the same time. The class is gone from the row (below).
 3. **`approach-through`: the approach's straight line runs through its
    station.** `local-approach` interpolates from the cruise drop to the hold
    in a straight line. Where the drop is on the far side of the destination,
@@ -142,8 +158,8 @@ without it. The gated test holds one pad-role case of this (system 0, 600 s). <!
 change that moves a route, mends a class or opens a new one turns it red.
 
 - **System 9, 1,800 s:** one `approach-through` at more than 8.9 km/s.
-- **System 0, 1,800 s:** one `release-point`, under `V_SCRAPE`, and nothing in
-  cruise. Three `launch-aperture` touches stood here too until node #815: all
+- **System 0, 1,800 s:** nothing since #1673, which removed its one
+  `release-point`, and nothing in cruise. Three `launch-aperture` touches stood here too until node #815: all
   three were miners, and they went with the loft miner. Longwall B is narrower
   in section (34.1 x 18.8 m against the loft's 51.9 x 33.2 m) and also turns
   and damps differently, with its vents moved (`spikes/longwall-miner/HANDOFF.md`
@@ -151,7 +167,8 @@ change that moves a route, mends a class or opens a new one turns it red.
   run as this finding took it and were not re-measured for that change.
 - **The red build, system 0, 1,800 s:** an exempt phase meets the refinery.
   It ran over 600 s until node #815, after which the green run it is compared
-  against met nothing in that window.
+  against met nothing in that window. Since #1673 the comparison with a green
+  run is made on system 9, because system 0's green run meets nothing.
 
 ## Owed, and not built here
 

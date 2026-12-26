@@ -1746,7 +1746,7 @@
   },
   "src/changelog.ts": {
     "seelite/no-comments": {
-      "count": 40
+      "count": 5
     }
   },
   "src/charge-notice.ts": {
@@ -3551,7 +3551,7 @@
       "count": 2
     },
     "seelite/no-comments": {
-      "count": 1075
+      "count": 1066
     },
     "seelite/no-stacked-docs": {
       "count": 3
@@ -3590,7 +3590,7 @@
       "count": 6
     },
     "seelite/no-comments": {
-      "count": 75
+      "count": 72
     }
   },
   "src/station-surface.ts": {

@@ -558,7 +558,7 @@ silently retunes both. Same value, two reasons, two constants.
 |---|---|---|
 | **granted** | a fitting berth is reserved and the Transit lane is awarded | a **600 s** window. Expiry returns to `none`; re-request is free |
 | **queued (n)** | no fitting berth is free | promoted when compatible capacity frees; `n` is the live one-based queue position |
-| **granted, lane wait** | a fitting berth is reserved and the grant is live, but Traffic has not given the Transit lane | the 600 s window runs from the grant (#521). The director writes `WAIT · <reason> · ~Ns` in amber; a crossing now is repelled without damage or hostility |
+| **granted, lane wait** | a fitting berth is reserved and the grant is live, but a ship is inside the aperture; a carrier outside it gives way (#1672) | the 600 s window runs from the grant (#521). The director writes `WAIT · <reason> · ~Ns` in amber; a crossing now is repelled without damage or hostility |
 | **denied** | station already hostile, or #13 §5.1.1's shipyard contraband scan fails | no window; the reason is #8's to compute |
 
 **600 s, because a shorter window expires before the approach can be flown.**
@@ -1699,14 +1699,12 @@ Transit lane free, reservation and grant remain one operation as before. When
 the lane is busy the grant is given all the same, and its 600-second window
 starts with it. #148 wrote a lane-queued state whose window started only at the
 lane award; it was never built, and #521 ruled that the grant stands instead,
-because a lane wait is one route or a few, each one launch or arrival long.
-`probe-lane-wait` prints the waits it meets against live Traffic: single waits
-from seconds to about a minute and a half, inside the window but not far inside
-it once several routes queue. What waiting costs is therefore bounded by the routes queued
-at one station and not by the window — and if a wait did outlast it, the grant
-would lapse, the docking computer would disengage and its lane request would go
-with it. That case is accepted rather than engineered around; how often queues stack
-that deep in play is not measured. A capacity-queued reply's `position` is the live one-based
+because a lane wait was one route or a few. The principal's playtest of
+2026-12-25 made the wait itself the defect, so #1672 gives a cleared pilot
+priority over every carrier outside the aperture
+(`station-traffic.md` §5). What is left is the ship already inside, at most one
+interior traversal; `probe-lane-wait` prints the waits it meets against live
+Traffic. A capacity-queued reply's `position` is the live one-based
 place in the real station-local queue, replacing the injected occupancy count.
 Among candidates the allocator chooses the least spare envelope, preserving
 larger capacity; equal fits use a deterministic station-local order rotated by
@@ -1760,7 +1758,8 @@ with one depth band has no spread and every route takes the near figure.
 
 **Both traversals are unconditionally skippable.** An arrival's skip completes
 at the reserved berth; a launch's completes outside the aperture and releases
-the reservation. This retires E4's per-type novelty gate and its persisted seen
+the reservation. A launch's skip is kept for up to five seconds while a carrier
+that has just left is still at the release (#1673, `station-traffic.md` §5). This retires E4's per-type novelty gate and its persisted seen
 flags, and supersedes the open follow-up that was to bound their storage
 ([#125](https://github.com/jcfischer/seelite/issues/125)).
 

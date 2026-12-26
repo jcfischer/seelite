@@ -222,6 +222,8 @@ describe("the view set itself", () => {
 			(v) => (v.shot as { seed?: number }).seed !== undefined,
 		).map((v) => [v.name, (v.shot as { seed?: number }).seed]);
 		expect(declared).toEqual([
+			["metropolis-approach", 1],
+			["metropolis-flank", 1],
 			["assembly-approach", 42],
 			["assembly-flank", 42],
 			["assembly-second-layout", 42],
@@ -269,7 +271,7 @@ describe("the view set itself", () => {
 	});
 
 	test("declares its views with unique kebab-case names", () => {
-		expect(VIEWS.length).toBe(126);
+		expect(VIEWS.length).toBe(128);
 		const names = VIEWS.map((v) => v.name);
 		expect(new Set(names).size).toBe(names.length);
 		for (const name of names) expect(name).toMatch(/^[a-z]+(-[a-z]+)*$/);
@@ -1165,6 +1167,8 @@ describe("the rim look row #480 added", () => {
 			(v) => (v.shot as { system?: number }).system !== undefined,
 		);
 		expect(declaring.map((v) => v.name)).toEqual([
+			"metropolis-approach",
+			"metropolis-flank",
 			"assembly-approach",
 			"assembly-flank",
 			"assembly-second-layout",

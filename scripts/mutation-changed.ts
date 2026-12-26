@@ -238,6 +238,7 @@ export function testsFor(
 		"src/missing-shipment-handoff.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-hold.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-state.ts": [
+			"tests/missing-shipment-overdue.test.ts",
 			"tests/rescue-berth.test.ts",
 			"tests/incident-causes.test.ts",
 			"tests/missing-shipment-cadence.test.ts",
@@ -246,6 +247,7 @@ export function testsFor(
 		],
 		"src/missing-shipment.ts": [
 			"tests/incident-causes.test.ts",
+			"tests/missing-shipment-overdue.test.ts",
 			"tests/loss-en-route.test.ts",
 			"tests/loss-on-approach-saves.test.ts",
 		],
@@ -256,6 +258,7 @@ export function testsFor(
 		],
 		"src/traffic-engagement.ts": ["tests/incident-causes.test.ts"],
 		"src/world-state.ts": [
+			"tests/missing-shipment-overdue.test.ts",
 			"tests/incident-causes.test.ts",
 			"tests/missing-shipment-cadence.test.ts",
 			"tests/missing-shipment-loss.test.ts",
@@ -268,6 +271,7 @@ export function testsFor(
 		"src/module-stock.ts": ["tests/rescue-berth.test.ts"],
 		"src/save-envelope.ts": ["tests/rescue-berth.test.ts"],
 		"src/holdings.ts": [
+			"tests/missing-shipment-overdue.test.ts",
 			"tests/incident-causes.test.ts",
 			"tests/rescue-berth.test.ts",
 			"tests/missing-shipment-handoff.test.ts",

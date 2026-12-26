@@ -1033,6 +1033,26 @@ const DECLARATIONS: Partial<
 			);
 		}
 	},
+	"trade/f": ({ group, pools, beaconAt }) => {
+		const S = SHIP_SCALE;
+		for (const side of [-1, 1]) {
+			const x = side < 0 ? -2 : 2.02;
+			truss(
+				pools,
+				V(x, 0, -0.5),
+				V(side * 2.15, 0, -0.5),
+				S.trussKm,
+				V(0, 1, 0),
+			);
+			const top = mast(pools, group, {
+				base: V(x, 0, -0.35),
+				up: V(0, 0, 1),
+				heightKm: S.mastHeightKm,
+				widthKm: S.mastKm,
+			});
+			beaconAt(top.clone().add(V(0, 0, S.beaconKm * 0.6)), S.beaconKm);
+		}
+	},
 
 	/** Assembly's planted spine is present on every solved plan. Its service
 	 * rails and tip masts stay on that static structure, clear of the hub. */

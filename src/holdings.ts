@@ -133,6 +133,7 @@ import {
 	type TransitionEvent,
 	visit,
 	countShipmentJump,
+	recordShipmentDeparture,
 	type WorldState,
 	withDeathWreck,
 } from "./world-state";
@@ -292,7 +293,11 @@ export const holdingsAfterDeath = (
 		world: reconcileRescueBerths(
 			restoreMissingShipmentCustody(
 				withDeathWreck(
-					dying.world,
+					recordShipmentDeparture(
+						dying.world,
+						dying.commander.galaxyIndex,
+						dying.commander.systemIndex,
+					),
 					dying.commander.galaxyIndex,
 					deathWreckRow(dying.world, dying.commander, cause, frameId),
 					dying.world.gameTime,
@@ -396,6 +401,7 @@ export type HoldEvent =
 			kind: "arrival";
 			galaxyIndex: number;
 			systemIndex: number;
+			fromSystemIndex: number;
 			/** What the jump plan left in the tank. */
 			fuelLy: number;
 	  }
@@ -805,7 +811,7 @@ function arrive(
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "arrival" }>,
 ): Applied {
-	const { galaxyIndex, systemIndex } = event;
+	const { galaxyIndex, systemIndex, fromSystemIndex } = event;
 	return {
 		holdings: {
 			...holdings,
@@ -819,7 +825,11 @@ function arrive(
 		},
 		// §7's visited flag, per galaxy (`persistent-world-state.md` §7).
 		world: countShipmentJump(
-			visit(world, galaxyIndex, systemIndex),
+			visit(
+				recordShipmentDeparture(world, galaxyIndex, fromSystemIndex),
+				galaxyIndex,
+				systemIndex,
+			),
 			galaxyIndex,
 		),
 		signals: QUIET,

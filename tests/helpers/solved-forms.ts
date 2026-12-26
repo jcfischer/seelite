@@ -9,6 +9,7 @@ import type { StationFormId } from "../../src/station-mesh";
  */
 export const SOLVED_FORMS: readonly [StationType, StationFormId][] = [
 	["trade", "d"],
+	["trade", "f"],
 	["refinery", "d"],
 	["outpost", "d"],
 	["outpost", "e"],

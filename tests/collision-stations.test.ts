@@ -118,6 +118,7 @@ const frameAt = (type: StationType, rpm: number, t: number): ApertureFrame =>
 	apertureFrame(type, FIXTURE_AXIS, slotPhaseRad(rpm, t), FIXTURE_REFERENCE);
 
 const still = (frame: ApertureFrame): StationEnd => ({
+	gameTime: 0,
 	frame,
 	origin: v3(),
 	vel: v3(),

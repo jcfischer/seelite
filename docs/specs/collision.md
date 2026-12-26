@@ -506,8 +506,9 @@ launches ever do is measured rather than assumed.
 - **As Traffic's route phases** (node #664, `trafficCollisionClass` in
   `src/station-route.ts`). Exempt: `parked-home`, `launch-queued` and
   `docked-away` (parked), `departing` (the launch, which releases twenty
-  metres past the plane, so the centre has cleared it) and `arriving` (from
-  the tick the lane is granted at the hold, through the traversal). Collidable:
+  metres past the plane, so the centre has cleared it), `arriving` (from
+  the tick the lane is granted at the hold, through the traversal) and
+  `yielding` (braking on the same line, #1672). Collidable:
   `local-departure`, `local-approach`, the two queues' holds, and a hauler's
   `lane-point-hold` and `jump-windup`. `cruise` and `regenerating` are the
   cruise regime and are C5's (derived: the player's two regimes, applied to
@@ -550,7 +551,8 @@ line.
    **The row is red** (node #664, `docs/findings/traffic-collision-corpus.md`).
    Over 40 systems of seed 47 it finds a local approach whose straight line
    runs through a trade station at up to 8.96 km/s, and touches under
-   `V_SCRAPE` at a launch's aperture and at the shared release point. The
+   `V_SCRAPE` at a launch's aperture and at the shared release point. Both
+   kinds of touch are gone since (#1673 has the later run). The
    avoidance is owed by a node below #664, not built past it. Until then a
    projected route is not swept against the world at runtime — it is met only
    by the ships that are flown — so the defect costs Traffic nothing it can

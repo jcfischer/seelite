@@ -1,4 +1,4 @@
-import { LAUNCH_CLEAR_HULL_LENGTHS } from "./arrival";
+import { type ArrivalLaw, LAUNCH_CLEAR_HULL_LENGTHS } from "./arrival";
 import {
 	type DockSession,
 	berthOf,
@@ -21,7 +21,6 @@ import {
 	requestClearance,
 	tickDocking,
 } from "./docking";
-import { DIRECTOR_RANGE_KM } from "./docking-director";
 import { deliverHull } from "./flown-hull";
 import type { HullEnvelope, HullId } from "./hull";
 import {
@@ -33,6 +32,20 @@ import {
 } from "./launch-hold";
 import type { StationInterior } from "./station-interior";
 import type { LaneRefusal } from "./station-traffic";
+
+/**
+ * How long a cleared pilot may stop closing before carriers go ahead again
+ * (#1672). Closing is taking `CLOSING_SHARE` off the farthest range since the
+ * last time, so the pace it asks for eases as the ship nears the gate.
+ */
+export const TURN_PATIENCE_S = 120;
+const CLOSING_SHARE = 0.2;
+
+interface ArrivalTurn {
+	readyAt: number;
+	fromKm: number;
+	closedAtS: number;
+}
 
 /** What a visit reads of the ship, the station and Traffic. */
 export interface StationVisitHost {
@@ -47,6 +60,7 @@ export interface StationVisitHost {
 		readyAt: number,
 		movement: PlayerLaneRequest["movement"],
 	): LaneRefusal | null;
+	exitBusy(stationId: string): boolean;
 }
 
 /** Whether the law, or the station itself, admits this pilot at all. */
@@ -77,8 +91,10 @@ export class StationVisit {
 	dock: DockSession = newDockSession();
 	readonly dockingStates = new Map<string, DockingState>();
 	readonly laneRequests = new Map<string, PlayerLaneRequest>();
+	private readonly turns = new Map<string, ArrivalTurn>();
 	launchHold: LaunchHold | null = null;
 	hullOnLaunch: HullId | null = null;
+	private skipHeldFor: ArrivalLaw | null = null;
 
 	constructor(private readonly host: StationVisitHost) {}
 
@@ -112,6 +128,7 @@ export class StationVisit {
 			...admission,
 		});
 		this.dockingStates.set(stationId, next);
+		this.stepArrivalTurn(stationId);
 		return { prev, next };
 	}
 
@@ -141,16 +158,21 @@ export class StationVisit {
 	}
 
 	arrivalReadyAt(stationId: string): number {
-		const request = this.laneRequests.get(stationId);
-		return request?.movement === "arrival"
-			? request.readyAt
-			: this.host.gameTime();
+		return this.turns.get(stationId)?.readyAt ?? this.host.gameTime();
 	}
 
 	queueForLane(stationId: string): boolean {
-		const readyAt = this.arrivalReadyAt(stationId);
-		this.laneRequests.set(stationId, { readyAt, movement: "arrival" });
+		const { readyAt } = this.renewTurn(stationId);
+		this.requestArrivalLane(stationId, readyAt);
 		return !this.winsLane(stationId, readyAt, "arrival");
+	}
+
+	hasPriority(
+		stationId: string,
+		movement: PlayerLaneRequest["movement"],
+	): boolean {
+		const request = this.laneRequests.get(stationId);
+		return request?.movement === movement && request.priority === true;
 	}
 
 	winsLane(
@@ -162,21 +184,14 @@ export class StationVisit {
 	}
 
 	dropArrivalTurns(): void {
-		for (const [stationId, request] of this.laneRequests)
-			if (request.movement === "arrival" && !this.ownsArrivalTurn(stationId))
-				this.laneRequests.delete(stationId);
+		for (const stationId of this.turns.keys())
+			if (!this.ownsArrivalTurn(stationId)) this.endTurn(stationId);
 	}
 
 	stepArrivalTurns(): void {
 		this.dropArrivalTurns();
-		for (const [stationId, state] of this.dockingStates) {
-			if (!state.berthId || this.laneRequests.has(stationId)) continue;
-			if (this.ownsArrivalTurn(stationId))
-				this.laneRequests.set(stationId, {
-					readyAt: this.host.gameTime(),
-					movement: "arrival",
-				});
-		}
+		for (const stationId of this.dockingStates.keys())
+			this.stepArrivalTurn(stationId);
 	}
 
 	cross(
@@ -198,9 +213,11 @@ export class StationVisit {
 			...admission,
 		});
 		this.dockingStates.set(stationId, outcome.state);
-		if (!outcome.docked) return outcome;
-		if (this.laneRequests.get(stationId)?.movement === "arrival")
-			this.laneRequests.delete(stationId);
+		if (!outcome.docked) {
+			if (this.turns.has(stationId)) this.renewTurn(stationId);
+			return outcome;
+		}
+		this.endTurn(stationId);
 		const reserved = outcome.state.berthId;
 		if (!reserved)
 			throw new Error(`docked at ${stationId} with no berth reserved`);
@@ -259,13 +276,23 @@ export class StationVisit {
 
 	clearLane(): void {
 		this.laneRequests.clear();
+		this.turns.clear();
 		this.launchHold = null;
 	}
 
 	skip(): string | null {
-		if (!canSkipTraversal(this.dock)) return null;
+		const { phase, stationId, law } = this.dock;
+		if (!stationId || !canSkipTraversal(this.dock)) return null;
+		if (phase === "launching" && this.host.exitBusy(stationId)) {
+			this.skipHeldFor = law;
+			return null;
+		}
 		this.dock = skipTraversal(this.dock, this.host.gameTime());
-		return this.dock.stationId;
+		return stationId;
+	}
+
+	get skipHeld(): boolean {
+		return this.skipHeldFor !== null && this.skipHeldFor === this.dock.law;
 	}
 
 	endTraversal(from: DockSession): TraversalEnd | null {
@@ -314,8 +341,49 @@ export class StationVisit {
 	private ownsArrivalTurn(stationId: string): boolean {
 		return (
 			this.dock.phase === "flying" &&
-			grantLive(this.stateOf(stationId), this.host.gameTime()) &&
-			this.host.rangeKm(stationId) <= DIRECTOR_RANGE_KM
+			grantLive(this.stateOf(stationId), this.host.gameTime())
 		);
+	}
+
+	private renewTurn(stationId: string): ArrivalTurn {
+		const closedAtS = this.host.gameTime();
+		const turn = {
+			readyAt: this.arrivalReadyAt(stationId),
+			fromKm: this.host.rangeKm(stationId),
+			closedAtS,
+		};
+		this.turns.set(stationId, turn);
+		return turn;
+	}
+
+	private endTurn(stationId: string): void {
+		this.turns.delete(stationId);
+		this.dropArrivalRequest(stationId);
+	}
+
+	private requestArrivalLane(stationId: string, readyAt: number): void {
+		this.laneRequests.set(stationId, {
+			readyAt,
+			movement: "arrival",
+			priority: true,
+		});
+	}
+
+	private dropArrivalRequest(stationId: string): void {
+		if (this.laneRequests.get(stationId)?.movement === "arrival")
+			this.laneRequests.delete(stationId);
+	}
+
+	private stepArrivalTurn(stationId: string): void {
+		if (!this.ownsArrivalTurn(stationId)) return;
+		const rangeKm = this.host.rangeKm(stationId);
+		let turn = this.turns.get(stationId);
+		if (!turn || rangeKm <= turn.fromKm * (1 - CLOSING_SHARE))
+			turn = this.renewTurn(stationId);
+		turn.fromKm = Math.max(turn.fromKm, rangeKm);
+		if (this.host.gameTime() - turn.closedAtS > TURN_PATIENCE_S)
+			this.dropArrivalRequest(stationId);
+		else if (!this.laneRequests.has(stationId))
+			this.requestArrivalLane(stationId, turn.readyAt);
 	}
 }

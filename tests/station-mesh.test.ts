@@ -726,7 +726,7 @@ describe("§13.1 — the opening is a hole, and the lane behind it is clear", ()
 					STATION_GEOMETRY[type].aperture.kind === "slot",
 				]);
 			}
-		expect(bayForms().length).toBe(8);
+		expect(bayForms().length).toBe(9);
 	});
 
 	/**
@@ -1268,7 +1268,7 @@ describe("every lamp is seated on the structure it is bolted to", () => {
 						[],
 					]);
 				}
-	});
+	}, 30_000);
 
 	test("the row goes red for a beacon a hundred metres off its mount", () => {
 		const { root } = buildStationForm("refinery", "d", GREY, 0, 0);

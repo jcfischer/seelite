@@ -616,7 +616,7 @@ describe("#129 — the windows are dense enough to read as inhabited", () => {
 			// `d` is the modular assembly (#202) and `e` the Wheel (#332); both
 			// post-date #36, so their floor is the honest one, that they carry
 			// panes at all.
-			trade: { a: 28, b: 28, c: 28, d: 0, e: 0 },
+			trade: { a: 28, b: 28, c: 28, d: 0, e: 0, f: 0 },
 			shipyard: { a: 16, b: 16, c: 12 },
 			// The two solved pad forms (#257) post-date #36 for the same reason.
 			refinery: { a: 12, b: 12, c: 10, d: 0 },

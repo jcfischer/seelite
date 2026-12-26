@@ -81,7 +81,7 @@ export function clearsAperture(
 ): boolean {
 	const frame = apertureFrame(type, FIXTURE_AXIS, 0, FIXTURE_REFERENCE);
 	const { proxy } = flightStation({ type, stationPlan: plan });
-	const still = { frame, origin: v3(), vel: v3() };
+	const still = { gameTime: 0, frame, origin: v3(), vel: v3() };
 	const solids = stationMotions(proxy, still, still);
 	const box = hullSolid(hull);
 	const { nose, up } = entryAttitude(type, angles);

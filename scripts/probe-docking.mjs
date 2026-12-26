@@ -1663,6 +1663,7 @@ const stationFixtures = [
 	["trade", 21, "c"],
 	["trade", 12, "d"],
 	["trade", 1, "e"],
+	["trade", 66, "f"],
 	["refinery", 1, "a"],
 	["refinery", 28, "b"],
 	["refinery", 2, "c"],

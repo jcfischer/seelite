@@ -23,6 +23,7 @@
  * renderer.
  */
 
+import type { SystemRecord } from "./galaxy";
 import { DOMAIN } from "./domains";
 import { mix, seededRand } from "./rng";
 import {
@@ -70,5 +71,15 @@ export function stationForms(
 			seededRand(mix(root, STATION_FORM_SLOT[type])),
 			pools[type],
 		);
+	return forms;
+}
+
+export function stationFormsForSystem(
+	record: Pick<SystemRecord, "seed" | "economy" | "displayTL">,
+	pools = STATION_FORM_POOL,
+): ReturnType<typeof stationForms> {
+	const forms = stationForms(record.seed, pools);
+	if (forms.trade === "d" && record.economy === 0 && record.displayTL >= 13)
+		return { ...forms, trade: "f" };
 	return forms;
 }
