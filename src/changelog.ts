@@ -137,7 +137,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-16",
-		text: "After you lose a ship, the screen now stays dark and tells you why until you wake up at a dock.",
+		text: "After you lose a ship, the screen now stays dark and tells you why until you wake up at a dock, or until you open Commander if nobody comes to rescue you.",
 		node: 1412,
 	},
 	{
