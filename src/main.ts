@@ -4335,6 +4335,7 @@ class Game {
 			threat: this.raiderListed || this.trafficEngagements.size > 0,
 			shortage,
 			type: station.type,
+			authoredYard: station.authoredYard,
 			seed: port.assemblySeed,
 			time: this.world.gameTime,
 			distanceKm,
@@ -18476,7 +18477,12 @@ class Game {
 		for (const station of this.stationVisuals.values())
 			if (station.root.userData.workLight)
 				yards.push(station.root.userData.workLight);
-		lightShipsByWorkLights(yards, [this.shipMesh], this.trafficMeshes.values());
+		lightShipsByWorkLights(
+			yards,
+			[this.shipMesh],
+			this.trafficMeshes.values(),
+			this.stationActivity.servicedShips(),
+		);
 
 		// **#241's gate, then #201's shadow camera** — in that order, because the
 		// gate decides whether there is a shadow to fit at all and

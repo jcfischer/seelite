@@ -1,7 +1,8 @@
-import { Group, MathUtils, Vector3 } from "three";
+import { Group, MathUtils, Matrix4, Vector3 } from "three";
 import type { ShipQuality } from "./ship-detail";
 import type { StationType } from "./station";
 import { activityModel, CARGO_CYCLE } from "./station-crews";
+import type { ShipyardForm } from "./station-mesh";
 import type { Vec3 } from "./vec3";
 
 interface Approach {
@@ -17,6 +18,7 @@ interface Approach {
 	threat?: boolean;
 	scale?: number;
 	quality?: ShipQuality;
+	authoredYard?: ShipyardForm;
 }
 
 export const ACTIVITY_RANGE_KM = 16;
@@ -24,7 +26,7 @@ const reach = {
 	utility: 0.019,
 	orbital: 0.02,
 	carrier: 0.24,
-	yard: 0.32,
+	yard: 0.26,
 	tug: 0.041,
 	miner: 0.048,
 	freighter: 0.046,
@@ -36,12 +38,48 @@ interface Movement {
 	kind: ActivityKind;
 	pos: Vector3;
 	direction: Vector3;
+	crown?: Vector3;
+	berthed: boolean;
 	reachKm: number;
 	clear: boolean;
 }
 const activityClock = (a: Approach) => a.time + (a.seed % 997);
 const turn = Math.PI * 2;
 const vec = (x: number, y: number, z: number) => new Vector3(x, y, z);
+
+export const TENDER_PERIOD_S = 240;
+const YARD_WORK = {
+	a: {
+		pos: vec(0.076, 0.138, -0.624),
+		bow: vec(0, 0, -1),
+		crown: vec(0, 1, 0),
+		tender: {
+			centre: vec(0.076, 0.31, -0.65),
+			along: vec(0, 0, 0.07),
+			across: vec(0.09, 0, 0),
+		},
+	},
+	b: {
+		pos: vec(0.152, 0.4345, -0.49),
+		bow: vec(0, 0, -1),
+		crown: vec(0, 1, 0),
+		tender: {
+			centre: vec(0.312, 0.43, -0.54),
+			along: vec(0, 0, 0.15),
+			across: vec(0.018, 0, 0),
+		},
+	},
+	c: {
+		pos: vec(0, -0.535, -0.273),
+		bow: vec(0, -1, 0),
+		crown: vec(0, 0, 1),
+		tender: {
+			centre: vec(0, -0.62, -0.273),
+			along: vec(0.16, 0, 0),
+			across: vec(0, 0, 0.16),
+		},
+	},
+} as const satisfies Record<ShipyardForm, unknown>;
 
 export function projectActivity(a: Approach): Movement[] {
 	const { time, seed, type, silhouetteKm, traffic } = a;
@@ -57,19 +95,33 @@ export function projectActivity(a: Approach): Movement[] {
 	const edge = Math.max(0.26, silhouetteKm);
 	function place(kind: ActivityKind, pos: Vector3, direction: Vector3) {
 		const reachKm = reach[kind];
-		if (
-			!(Math.hypot(pos.x, pos.y) >= edge + reachKm) ||
-			!Number.isFinite(pos.lengthSq())
-		)
-			return;
+		if (!(Math.hypot(pos.x, pos.y) >= edge + reachKm)) return;
 		if (fleet.some((b) => b.pos.distanceTo(pos) < reachKm + b.reachKm + 0.005))
 			return;
+		add(kind, pos, direction, { berthed: false });
+	}
+	function add(
+		kind: ActivityKind,
+		pos: Vector3,
+		direction: Vector3,
+		{ berthed, crown }: Pick<Movement, "berthed" | "crown">,
+	) {
+		const reachKm = reach[kind];
+		if (!Number.isFinite(pos.lengthSq())) return;
 		const clear = traffic.every(
 			(b) =>
 				Math.hypot(pos.x - b.pos.x, pos.y - b.pos.y, pos.z - b.pos.z) >
 				reachKm + b.reachKm + 0.035,
 		);
-		fleet.push({ kind, pos, direction: direction.normalize(), reachKm, clear });
+		fleet.push({
+			kind,
+			pos,
+			direction: direction.normalize(),
+			crown,
+			berthed,
+			reachKm,
+			clear,
+		});
 	}
 	function circuit(
 		kind: ActivityKind,
@@ -81,14 +133,29 @@ export function projectActivity(a: Approach): Movement[] {
 		const angle = turn * (clock / period + start),
 			s = Math.sin(angle),
 			c = Math.cos(angle),
-			r = edge + offset,
-			gantryClearance = type === "shipyard" ? 0.42 : 0;
+			r = edge + offset;
 		place(
 			kind,
-			vec(r * c, r * s, 0.21 + lift * s + gantryClearance * c),
-			vec(-r * s, r * c, lift * c - gantryClearance * s).multiplyScalar(
-				Math.sign(period),
-			),
+			vec(r * c, r * s, 0.21 + lift * s),
+			vec(-r * s, r * c, lift * c).multiplyScalar(Math.sign(period)),
+		);
+	}
+	function yardWork(form: ShipyardForm) {
+		const { pos, bow, crown, tender } = YARD_WORK[form];
+		add("yard", pos.clone(), bow.clone(), { berthed: true, crown });
+		const t = (turn * clock) / TENDER_PERIOD_S;
+		const { centre, along, across } = tender;
+		add(
+			"tug",
+			centre
+				.clone()
+				.addScaledVector(along, Math.cos(t))
+				.addScaledVector(across, Math.sin(t)),
+			along
+				.clone()
+				.multiplyScalar(-Math.sin(t))
+				.addScaledVector(across, Math.cos(t)),
+			{ berthed: true },
 		);
 	}
 	function escortConvoy() {
@@ -147,8 +214,8 @@ export function projectActivity(a: Approach): Movement[] {
 		}
 	}
 	if (type === "shipyard") {
-		place("yard", vec(edge + 0.34, 0, 0.05), vec(1, 0, 0));
-		circuit("tug", 0.075, 206, 0.35, 0.09);
+		if (a.authoredYard) yardWork(a.authoredYard);
+		else circuit("tug", 0.075, 206, 0.35, 0.09);
 		circuit("tug", 0.17, -236, 0.7, 0.18);
 		circuit("orbital", 0.26, 128, 0.48, 0.43);
 		if (!a.shortage) circuit("utility", 0.36, 175, 0.17, 0.27);
@@ -182,11 +249,19 @@ export function projectActivity(a: Approach): Movement[] {
 	return available();
 }
 
+const poolKey = (kind: ActivityKind, index: number) => `${kind}${index}`;
+const heading = new Matrix4();
+const starboard = new Vector3();
+
 export class StationActivity {
 	private readonly frame = new Group();
 	private readonly pool = new Map<string, ReturnType<typeof activityModel>>();
 	detach() {
 		this.frame.removeFromParent();
+	}
+	servicedShips(): Group[] {
+		const ship = this.pool.get(poolKey("yard", 0))?.root;
+		return ship?.visible && this.frame.parent ? [ship] : [];
 	}
 	detachFrom(station: Group) {
 		if (this.frame.parent === station) this.detach();
@@ -206,7 +281,7 @@ export class StationActivity {
 		for (const m of moves) {
 			const index = counts.get(m.kind) ?? 0;
 			counts.set(m.kind, index + 1);
-			const key = m.kind + index;
+			const key = poolKey(m.kind, index);
 			let model = this.pool.get(key);
 			if (!model) {
 				model = activityModel(m.kind);
@@ -216,13 +291,19 @@ export class StationActivity {
 			const { root, animate } = model;
 			root.visible = true;
 			root.position.copy(m.pos);
-			const { x, y, z } = m.direction;
-			root.rotation.set(
-				0,
-				-Math.atan2(z, Math.hypot(x, y)),
-				Math.atan2(y, x),
-				"ZYX",
-			);
+			if (m.crown) {
+				starboard.crossVectors(m.direction, m.crown);
+				heading.makeBasis(m.direction, m.crown, starboard);
+				root.quaternion.setFromRotationMatrix(heading);
+			} else {
+				const { x, y, z } = m.direction;
+				root.rotation.set(
+					0,
+					-Math.atan2(z, Math.hypot(x, y)),
+					Math.atan2(y, x),
+					"ZYX",
+				);
+			}
 			const eye = a.eye;
 			const distance = eye
 				? Math.hypot(m.pos.x - eye.x, m.pos.y - eye.y, m.pos.z - eye.z)

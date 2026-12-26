@@ -206,6 +206,7 @@ export interface StationMesh {
 	/** Which form built it — the station's own `formId` (node #717), never a
 	 *  per-type default. */
 	formId: StationFormId;
+	authoredYard?: ShipyardForm;
 	/** How far this station's drawn object reaches, kilometres:
 	 *  `stationSilhouetteKm` of its own form, read once at build. The detail
 	 *  band measures range in this, so two stations of one role in different
