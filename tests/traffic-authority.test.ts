@@ -640,7 +640,11 @@ describe("a carrier's visit across a tick", () => {
 	});
 
 	test("a carrier promoted out of a queue arrives now, on the leg it was queued for", () => {
-		for (const phase of ["clearance-queued", "lane-queued"] as const) {
+		for (const phase of [
+			"clearance-queued",
+			"lane-queued",
+			"yielding",
+		] as const) {
 			const out = { ...VISIT, phase, destinationStationId: "station-far" };
 			expect(leaving(out, {})).toEqual([
 				VISITING,
@@ -651,7 +655,11 @@ describe("a carrier's visit across a tick", () => {
 				{ ...VISITING, outboundArrivalAtS: AT_S },
 			]);
 			expect(leaving({ phase }, {})).toEqual([undefined]);
-			for (const still of ["clearance-queued", "lane-queued"] as const)
+			for (const still of [
+				"clearance-queued",
+				"lane-queued",
+				"yielding",
+			] as const)
 				expect(leaving(out, { phase: still })).toHaveLength(1);
 		}
 		const game = scripted(
@@ -941,6 +949,97 @@ describe("whose turn a lane is", () => {
 		}
 	});
 
+	test("a turn with priority is one window on the timeline, open while the request stands (#1672)", () => {
+		const game = scripted(() => []);
+		const { traffic, state } = game;
+		const window = (fromS: number, toS: number, over = {}) => ({
+			stationId: TRADE,
+			kind: "lane",
+			fromS,
+			toS,
+			participant: { kind: "player" },
+			movement: "arrival",
+			committed: true,
+			priority: true,
+			...over,
+		});
+		const now = (n: number) => (TICK + n) / 10;
+		state.requests.set(TRADE, {
+			readyAt: 7,
+			movement: "arrival",
+			priority: true,
+		});
+		game.tick();
+		for (const ask of game.asks)
+			expect(ask.lanes).toStrictEqual([window(AT_S, AT_S + 0.1)] as any);
+		game.at(TICK + 1);
+		expect(traffic.playerTimeline).toStrictEqual([
+			window(AT_S, Number.POSITIVE_INFINITY),
+		] as any);
+		traffic.openPlayerEvent(TRADE, "lane", now(1), "arrival");
+		expect(traffic.playerTimeline).toHaveLength(2);
+		traffic.closePlayerEvent(TRADE, "lane");
+		expect(traffic.playerTimeline.map((e) => e.toS)).toEqual([
+			Number.POSITIVE_INFINITY,
+			now(1),
+		]);
+		traffic.playerTimeline.pop();
+
+		state.requests.set(REFINERY, {
+			readyAt: 8,
+			movement: "arrival",
+			priority: true,
+		});
+		state.requests.set(TRADE, {
+			readyAt: 9,
+			movement: "launch",
+			priority: true,
+		});
+		game.at(TICK + 2);
+		const swapped = [
+			window(AT_S, now(2)),
+			window(now(2), Number.POSITIVE_INFINITY, { movement: "launch" }),
+			window(now(2), Number.POSITIVE_INFINITY, { stationId: REFINERY }),
+		];
+		expect(new Set(traffic.playerTimeline)).toEqual(new Set(swapped) as any);
+		state.requests.set(TRADE, { readyAt: 9, movement: "launch" });
+		state.requests.delete(REFINERY);
+		game.at(TICK + 3);
+		expect(traffic.playerTimeline.map((e) => e.toS).sort()).toEqual([
+			now(2),
+			now(3),
+			now(3),
+		]);
+		game.at(TICK + 4);
+		expect(traffic.playerTimeline).toHaveLength(3);
+		expect(
+			game.asks
+				.at(-1)!
+				.lanes!.map((e) => e.toS)
+				.sort(),
+		).toEqual([now(2), now(3), now(3), now(4) + 0.1]);
+	});
+
+	test("a carrier is dealt as queued only when it stood in a queue a tick ago", () => {
+		const queuedFor = (phase: Route["phase"]) => {
+			const game = scripted(([a]) => [cruising(a, { phase })], undefined, 1);
+			game.tick();
+			return game.live()[0].queuedFor;
+		};
+		expect(queuedFor("launch-queued")).toBe("launch");
+		for (const phase of [
+			"clearance-queued",
+			"lane-queued",
+			"yielding",
+		] as const)
+			expect(queuedFor(phase)).toBe("arrival");
+		for (const phase of ["cruise", "arriving", "parked-home"] as const)
+			expect(queuedFor(phase)).toBeUndefined();
+		const fresh = scripted(() => []);
+		fresh.tick();
+		expect(fresh.live()[0].queuedFor).toBeUndefined();
+	});
+
 	test("turns go to the longest waiting, a lane by its request and a queue by its readiness", () => {
 		const lane = (key: CarrierKey, readyAt: number): Partial<Route> => ({
 			laneRequest: {
@@ -1029,6 +1128,12 @@ describe("whose turn a lane is", () => {
 			expect(timeline).toHaveLength(2);
 		}
 		expect(timeline[1].movement).toBe("launch");
+		timeline.length = 0;
+		answer = (ask) =>
+			ask.actor.key === a ? moving({ phase: "yielding" }) : {};
+		game.traffic.tick = Number.NaN;
+		game.tick();
+		expect(timeline).toStrictEqual([row(a)] as any);
 		for (const over of [
 			{ terminalStationId: null },
 			{ laneStartedAtS: null },

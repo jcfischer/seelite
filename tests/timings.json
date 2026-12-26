@@ -150,6 +150,7 @@
 		"tests/gamepad.test.ts": 4,
 		"tests/gimbal.test.ts": 29,
 		"tests/gpu-teardown.test.ts": 3123,
+		"tests/granted-arrival.test.ts": 30000,
 		"tests/greedy-trader-observer.test.ts": 73,
 		"tests/gun-feedback.test.ts": 5,
 		"tests/headless.test.ts": 3333,

@@ -249,6 +249,14 @@ describe("the arrival turn (#521)", () => {
 		expect(visit.laneRequests.has(HERE)).toBe(false);
 	});
 
+	test("a cleared lane keeps no place", () => {
+		const { world, visit } = station();
+		visit.requestClearance(HERE, ADMITTED);
+		visit.clearLane();
+		world.t = 50;
+		expect(visit.arrivalReadyAt(HERE)).toBe(50);
+	});
+
 	test("a lapsed grant gives the turn up", () => {
 		const { world, visit } = station();
 		visit.requestClearance(HERE, ADMITTED);
@@ -299,6 +307,11 @@ describe("the arrival turn (#521)", () => {
 		expect(visit.arrivalReadyAt(HERE)).toBe(4);
 		visit.dropArrivalTurns();
 		expect(visit.laneRequests.has(HERE)).toBe(true);
+		expect(visit.hasPriority(HERE, "launch")).toBe(false);
+		visit.requestClearance(HERE, ADMITTED);
+		expect(turns(visit)).toEqual({
+			[HERE]: { readyAt: 1, movement: "launch" },
+		});
 	});
 });
 
@@ -346,14 +359,17 @@ describe("the crossing", () => {
 	});
 
 	test("a barge turns the station hostile; a pilot refused by law after clearance did not barge", () => {
-		const { visit, cross } = station();
+		const { world, visit, cross } = station();
 		visit.requestClearance(HERE, ADMITTED);
 		const refused = cross({}, { refusedByLaw: true, closed: false });
 		expect(refused).toMatchObject({ docked: false, barged: false });
 		expect(visit.stateOf(HERE).hostile).toBe(false);
 		visit.withdrawGrant(HERE);
+		visit.dropArrivalTurns();
 		expect(cross()).toMatchObject({ docked: false, barged: true });
 		expect(visit.stateOf(HERE).hostile).toBe(true);
+		world.t = 5;
+		expect(visit.arrivalReadyAt(HERE)).toBe(5);
 	});
 
 	test("a dock with no berth reserved is refused out loud", () => {

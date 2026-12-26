@@ -413,6 +413,11 @@ describe("shared station arbitration", () => {
 				refusal: "carrier-in-lane",
 				waitS: 168,
 			});
+			expect(wait([outside[3]])).toEqual({
+				refusal: "carrier-queued-ahead",
+				waitS: 168,
+			});
+			expect(wait([route(6, "docked-away", 90, older)])).toBeNull();
 			expect(
 				cleared([
 					...outside,
