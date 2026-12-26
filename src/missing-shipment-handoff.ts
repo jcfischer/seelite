@@ -182,19 +182,17 @@ function tonnePriceCr(
 	);
 }
 
-/** What the fence pays for the tonne, or 0 where it will not take it. */
+/** What the fence pays for a tonne it has accepted, on the stock before it. */
 export function fencePriceCr(
 	world: WorldState,
-	transfer: ShipmentTransfer,
+	{
+		galaxy,
+		incidentId,
+		port,
+	}: { galaxy: number; incidentId: string; port: ShipmentPort },
 	at: number,
 	holdT: number,
 ): number {
-	if (
-		transfer.item !== "cargo-fence" ||
-		shipmentTransferRefusal(world, transfer, at)
-	)
-		return 0;
-	const { galaxy, incidentId, port } = transfer;
 	const row = findShipment(world.galaxies[galaxy], incidentId)!;
 	return tonnePriceCr(world, row, port, at, holdT);
 }

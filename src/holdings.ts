@@ -598,7 +598,6 @@ function handOver(
 		jumpRangeLy: commanderJumpRangeLy(holdings.commander),
 		loadout: holdings.commander.loadout,
 	};
-	const fencedCr = fencePriceCr(world, transfer, at, hold.capacityT);
 	const moved = shipmentHandedOver(world, transfer, at, hold.capacityT, pilot);
 	if (moved === world)
 		return unchanged(holdings, world, {
@@ -616,8 +615,6 @@ function handOver(
 			item: transfer.item,
 			port: transfer.port,
 		});
-	if (transfer.item === "cargo-fence")
-		message = `Sold to the fence as stolen goods for ${fencedCr.toFixed(2)} Cr.`;
 	const signals = {
 		...QUIET,
 		message,
@@ -632,7 +629,8 @@ function handOver(
 			rewardCr = row().claim!.rewardCr;
 			break;
 		case "cargo-fence":
-			rewardCr = fencedCr;
+			rewardCr = fencePriceCr(world, transfer, at, hold.capacityT);
+			unmoved.signals.message = `Sold to the fence as stolen goods for ${rewardCr.toFixed(2)} Cr.`;
 			break;
 		case "cargo-release":
 		case "cargo-salvage": {

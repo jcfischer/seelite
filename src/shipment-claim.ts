@@ -22,7 +22,9 @@ export const claimExpiresAtS = (row: MissingShipmentRow): number =>
 
 const survivorOwed = ({ items, timeline }: MissingShipmentRow) =>
 	items.pod.state === "held" ||
-	(items.pod.state === "wreck" && timeline?.expiredAtS === undefined);
+	(items.pod.state === "wreck" &&
+		// Stryker disable next-line OptionalChaining: only a row with a timeline has a claim that expires
+		timeline?.expiredAtS === undefined);
 
 /** A tonne taken while the claim stood stays bound to it until settled. */
 export function cargoStanding(
