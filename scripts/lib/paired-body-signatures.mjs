@@ -1,9 +1,9 @@
 /**
- * Compare two body captures on one grid using only pixels visible in both.
- * @returns {{ pixels: number, patches: (number[] | null)[] }[]}
+ * Compare two body captures on one grid using shared pixels; report each arm’s excluded fraction.
+ * @returns {{ pixels: number, supportLoss: number, patches: (number[] | null)[] }[]}
  */
 export function pairedBodySignatures(first, second, grid) {
-	const empty = () => ({ pixels: 0, patches: [] });
+	const empty = () => ({ pixels: 0, supportLoss: 1, patches: [] });
 	if (!first.changed || !second.changed) return [empty(), empty()];
 	const x0 = Math.min(first.x0, second.x0);
 	const y0 = Math.min(first.y0, second.y0);
@@ -40,6 +40,10 @@ export function pairedBodySignatures(first, second, grid) {
 				);
 			}
 		}
+	}
+	for (const [arm, capture] of [first, second].entries()) {
+		signatures[arm].supportLoss =
+			(capture.changed - signatures[arm].pixels) / capture.changed;
 	}
 	return signatures;
 }
