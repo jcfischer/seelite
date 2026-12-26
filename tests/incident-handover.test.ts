@@ -12,10 +12,16 @@ import {
 	rested,
 	wornTo,
 } from "../src/incident-attack";
-import { attackedPos } from "../src/incident-attack-place";
-import { freedPose } from "../src/incident-attack-pose";
+import { attackedPos, coasted } from "../src/incident-attack-place";
+import { freedCruising, freedPose } from "../src/incident-attack-pose";
+import { drawAttacker } from "../src/incident-cause";
+import { handOverIncident } from "../src/incident-handover";
 import { JUMP_CHARGE_S } from "../src/hyperspace";
-import { INCIDENT_WRECK_S, incidentPhaseAt } from "../src/incident-time";
+import {
+	deliveryDueS,
+	INCIDENT_WRECK_S,
+	incidentPhaseAt,
+} from "../src/incident-time";
 import {
 	buildHaulerPlans,
 	inboundCandidates,
@@ -32,11 +38,16 @@ import { raiderDestruction } from "../src/raider-wreck";
 import { fullCondition } from "../src/ship-condition";
 import { makeSystem } from "../src/sim";
 import {
+	nextTrafficDepartureAtS,
 	TRAFFIC_DEMATERIALIZE_KM,
 	TRAFFIC_MATERIALIZE_KM,
 } from "../src/station-traffic";
 import { generateContents } from "../src/system";
-import { trafficPresence } from "../src/traffic-engagement";
+import {
+	trafficAttack,
+	trafficPresence,
+	trafficRejoins,
+} from "../src/traffic-engagement";
 import { length, sub, type Vec3 } from "../src/vec3";
 import {
 	advanceTo,
@@ -208,6 +219,48 @@ describe("an attack far from the pilot", () => {
 		expect(rowOf(departShipmentSystem(begun, 0, 9))).toEqual(rowOf(begun));
 	});
 
+	test("its raider is drawn among those free to fly", () => {
+		for (const system of [0, 1, 2, 4, 6, 8]) {
+			const other = laterCase(system);
+			const b = other.binding;
+			const { attack: got } = other.rowOf(advanceTo(other.armed, b.lossAtS));
+			const slots = raiderSlots(system, other.record.government);
+			expect(got).toEqual({
+				slot: slots[Math.floor(drawAttacker(47, b) * slots.length)].key,
+				instance: 0,
+			});
+		}
+	});
+
+	test("the carrier's record names the raider, for the stop and for the kill", () => {
+		const slot = rowOf(begun).attack!.slot!;
+		const by = (causeKind: string) => ({
+			causeKind,
+			actorId: slot,
+			playerRole: "none" as const,
+		});
+		expect(trafficAttack(slot, onset).map(({ cause }) => cause)).toEqual([
+			by("pirate-weapons"),
+			by("pirate-attack"),
+		]);
+		expect(begun.galaxies[0].objective[binding.key].recovery).toMatchObject({
+			consequenceArea: "route",
+			initiatedBy: by("pirate-attack"),
+		});
+		expect(trafficRejoins(onset, due)).toEqual({
+			kind: "recovery-change",
+			occurredAt: onset,
+			cause: {
+				causeKind: "incident-schedule",
+				actorId: "unrecorded",
+				playerRole: "none",
+			},
+			completesAt: due,
+		});
+		const killed = JSON.stringify(advanceTo(begun, due).galaxies[0].episodes);
+		expect(killed).toContain(JSON.stringify(by("pirate-weapons")).slice(1, -1));
+	});
+
 	test("a row without the mark is lost at once, as before", () => {
 		const { attack: _none, ...old } = rowOf(armed);
 		const saved = reload(withShipment(armed, 0, old as MissingShipmentRow));
@@ -247,6 +300,24 @@ describe("one owner at a time", () => {
 		expect(rowOf(later).phase).toBe("attacked");
 		expect(clockDueS(rowOf(later).clock!)).toBe(Number.POSITIVE_INFINITY);
 		expect(carrier(later).condition).toBe("repairing");
+	});
+
+	test("a pilot who is far away changes nothing", () => {
+		expect(step(waiting, at, away)).toBe(waiting);
+	});
+
+	test("the fight here goes on although the pilot is busy with it", () => {
+		const scene = sceneOf(taken);
+		const busy = { km: 1, free: false, scene };
+		expect(step(taken, at + 5, busy)).toBe(taken);
+	});
+
+	test("a release leaves the carrier waiting, with the last ships it knew", () => {
+		const gone = { ...away, shipPos: FAR };
+		const left = step(taken, at + 5, gone);
+		expect(rowOf(left).clock!.local).toBeUndefined();
+		expect(sceneOf(left)).toEqual(sceneOf(taken));
+		expect(left.galaxies[0].objective).toEqual(taken.galaxies[0].objective);
 	});
 
 	test("nothing changes hands between the two distances", () => {
@@ -389,6 +460,141 @@ describe("how local flight ends an attack", () => {
 	});
 });
 
+describe("what local flight reports", () => {
+	const at = onset + 100;
+	const taken = step(begun, at, near);
+	const scene = hurt(sceneOf(taken), 50);
+	const now = at + 40;
+	const end = (world: WorldState, how: "lost" | "freed" | "taken") =>
+		incident.endAttack(facts(world, now, { km: 1, scene }), how);
+
+	test("ends the attack as it is now", () => {
+		const lost = end(taken, "lost");
+		expect(rowOf(lost)).toMatchObject({
+			phase: "lost",
+			attack: { endedAtS: now, scene },
+		});
+		const freed = end(taken, "freed");
+		expect(rowOf(freed)).toMatchObject({
+			phase: "freed",
+			attack: { endedAtS: now, scene },
+		});
+		expect(end(taken, "taken").galaxies[0].missingShipments).toEqual([]);
+	});
+
+	test("changes nothing once the attack is over, or where there is none", () => {
+		for (const how of ["lost", "freed", "taken"] as const) {
+			const over = advanceTo(begun, due);
+			const late = { ...facts(over, due), now: due };
+			expect(incident.endAttack(late, how)).toEqual(over);
+			const empty = { ...over, galaxies: end(taken, "taken").galaxies };
+			const none = { ...facts(begun, due), world: empty };
+			expect(incident.endAttack(none, how).galaxies).toEqual(empty.galaxies);
+		}
+	});
+});
+
+describe("a freighter that got away", () => {
+	const at = onset + 100;
+	const taken = step(begun, at, near);
+	const scene = hurt(sceneOf(taken), 50);
+	const freed = incident.endAttack(facts(taken, at, { km: 1, scene }), "freed");
+	const row = rowOf(freed);
+	const { arrivesAtS } = row.attack!;
+
+	test("is recovering until it arrives, and then settled for good", () => {
+		expect(deliveryDueS(row)).toBe(arrivesAtS);
+		expect(incidentPhaseAt(row, arrivesAtS! - 1)).toBe("recovering");
+		expect(rowOf(advanceTo(freed, arrivesAtS! - 1)).resolvedAtS).toBe(
+			undefined,
+		);
+		const home = advanceTo(freed, arrivesAtS!);
+		expect(rowOf(home)).toMatchObject({
+			resolvedAtS: arrivesAtS,
+			timeline: { intervention: "none", outcome: "recovered" },
+		});
+		expect(incidentPhaseAt(rowOf(home), arrivesAtS!)).toBe("settled");
+		expect(rowOf(advanceTo(home, arrivesAtS! + 50))).toEqual(rowOf(home));
+	});
+
+	test("is kept while it flies when the pilot jumps away", () => {
+		expect(rowOf(departShipmentSystem(freed, 0, 9))).toEqual(row);
+	});
+
+	test("its carrier flies its first departure after the visit it makes up", () => {
+		const { schedule } = rosters[SYSTEM].find((a) => a.key === binding.key)!;
+		const visitS = binding.completedAtS - binding.arrivalAtS;
+		const departs = nextTrafficDepartureAtS(schedule, arrivesAtS! + visitS);
+		const conditionAt = (t: number) => carrier(advanceTo(freed, t)).condition;
+		expect(conditionAt(departs - 1)).toBe("repairing");
+		expect(conditionAt(departs + 1)).toBe("operational");
+	});
+
+	test("coasts to a stop while its drive spools, and is solid until it cruises", () => {
+		const { offset, vel } = scene.freighter;
+		const start = coasted(row, 0);
+		expect(start.offset).toEqual(offset);
+		expect(start.vel).toEqual(vel);
+		const half = coasted(row, JUMP_CHARGE_S / 2);
+		expect(half.vel.y).toBeCloseTo(vel.y / 2);
+		expect(half.offset.y - offset.y).toBeCloseTo(vel.y * JUMP_CHARGE_S * 0.375);
+		const rest = coasted(row, JUMP_CHARGE_S);
+		expect(rest.vel.y).toBeCloseTo(0);
+		expect(rest.offset.y - offset.y).toBeCloseTo((vel.y * JUMP_CHARGE_S) / 2);
+		const goes = at + JUMP_CHARGE_S;
+		expect(freedCruising(row, goes)).toBe(false);
+		expect(freedCruising(row, goes + 0.1)).toBe(true);
+	});
+
+	test("two of them are not mixed up", () => {
+		const other = laterCase(4);
+		const start = other.binding.lossAtS;
+		const attacked = advanceTo(other.armed, start);
+		const placeOf = () => attackedPos(47, other.rowOf(attacked), start);
+		const alone = placeOf();
+		attackedPos(47, rowOf(begun), onset);
+		expect(placeOf()).toEqual(alone);
+		expect(attackedPos(47, rowOf(begun), onset)).not.toEqual(alone);
+		const wreck = missingShipmentWreck(
+			attacked,
+			makeSystem(other.record, start),
+			start,
+		)!;
+		expect(length(sub(wreck.pose.pos, alone))).toBeLessThan(1e-6);
+		const cruise = at + JUMP_CHARGE_S + 5;
+		const system = makeSystem(record, cruise);
+		const one = freedPose(47, system, row, cruise);
+		const later = { ...row, attack: { ...row.attack, endedAtS: at + 2 } };
+		expect(freedPose(47, system, later, cruise).pos).not.toEqual(one.pos);
+		expect(freedPose(47, system, row, cruise)).toEqual(one);
+		expect(one.hull).toBe("freighter");
+		expect(freedPose(47, makeSystem(record, at), row, at).hull).toBe(
+			"freighter",
+		);
+	});
+});
+
+describe("other losses the pilot is beside", () => {
+	test("an accident stays with the timeline", () => {
+		const { lost, binding: b } = laterCase(24);
+		const now = lost.gameTime;
+		const system = makeSystem(galaxy.systems[24], now);
+		const { pos } = missingShipmentWreck(lost, system, now)!.pose;
+		const beside24 = { system, shipPos: pos, now, free: true, scene: null };
+		expect(b.system).toBe(24);
+		expect(handOverIncident(lost, beside24)).toBe(lost);
+	});
+
+	test("one that has not happened yet does too", () => {
+		const { armed: early, binding: b } = failure;
+		const now = b.lossAtS - 1;
+		const before = advanceTo(early, now);
+		const system = makeSystem(galaxy.systems[18], now);
+		const pilot = { system, shipPos: FAR, now, free: true, scene: null };
+		expect(handOverIncident(before, pilot)).toBe(before);
+	});
+});
+
 describe("a disabled freighter the pilot is beside", () => {
 	const { lost, found, binding: b } = failure;
 	const rowIn = failure.rowOf;
@@ -422,6 +628,15 @@ describe("a disabled freighter the pilot is beside", () => {
 			timeline: { outcome: "towed" },
 		});
 		expect(rowIn(reload(towed))).toEqual(rowIn(towed));
+	});
+
+	test("stays with a pilot who is busy, and flies again after its tow", () => {
+		const held = go(found, at + 1, 10);
+		expect(step(held, at + 5, { km: 10, system: 18, free: false })).toBe(held);
+		const left = go(held, at + 9, TRAFFIC_DEMATERIALIZE_KM + 1);
+		const towAt = at + 9 + rowIn(held).clock!.leftS;
+		expect(ship(advanceTo(left, towAt - 1)).condition).toBe("repairing");
+		expect(ship(advanceTo(left, towAt + 86_400)).condition).toBe("operational");
 	});
 
 	test("a pilot who only hears of it changes nothing", () => {

@@ -1944,7 +1944,7 @@ function settleShipmentShortage(
 ): WorldState {
 	const env = world.galaxies[galaxyIndex];
 	const row = findShipment(env, incidentId);
-	// Stryker disable next-line ConditionalExpression,OptionalChaining: the loss settles first, so a scheduled row is not yet due, and every id names a row
+	// Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the loss settles first, so a scheduled row is not yet due, and every id names a row
 	if (!row || row.phase === "scheduled" || !shortagePending(row)) return world;
 	const b = row.binding;
 	const dueAtS = shortageDueAtS(b);
@@ -2047,6 +2047,7 @@ export const advanceTo = (
 		for (const row of env.missingShipments) {
 			// Stryker disable next-line ConditionalExpression: a lost row's loss time is past, and the loop skips past boundaries
 			if (row.phase === "scheduled") boundaries.add(row.binding.lossAtS);
+			// Stryker disable next-line ConditionalExpression,LogicalOperator: one more boundary changes nothing
 			if (row.phase === "scheduled" && row.attack)
 				boundaries.add(row.binding.lossAtS + INCIDENT_ATTACK_S);
 			if (row.phase === "attacked") boundaries.add(clockDueS(row.clock!));

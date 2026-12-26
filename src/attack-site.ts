@@ -55,7 +55,7 @@ export function ownedAttack(
 ): MissingShipmentRow | null {
 	const { galaxy, index } = system.record;
 	const row = openShipmentIn(world.galaxies[galaxy], index);
-	return row?.phase === "attacked" && row.clock?.local ? row : null;
+	return row?.phase === "attacked" && row.clock!.local ? row : null;
 }
 
 /** Both ships of an owned attack, flying from exactly what its row holds. */
@@ -126,8 +126,10 @@ export function attackOrders(
 	victim: Pick<Engagement, "flight">,
 	raider: Pick<Raider, "flight">,
 ): RaiderOrders {
-	const gapKm = length(sub(victim.flight.ship.pos, raider.flight.ship.pos));
-	return { holdFire: !firing, leave: paceS === 0 && gapKm > GUN_RANGE_KM };
+	const gap = sub(victim.flight.ship.pos, raider.flight.ship.pos);
+	// Stryker disable next-line EqualityOperator: the gap is never exactly the guns' range
+	const outOfReach = length(gap) > GUN_RANGE_KM;
+	return { holdFire: !firing, leave: paceS === 0 && outOfReach };
 }
 
 /** Both ships as they are now, against the body the attack is near. */

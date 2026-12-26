@@ -398,9 +398,10 @@ export function measureIncidentCauses(
 		if (!row || found.has(causeOf(row))) continue;
 		const { binding } = row;
 		const cause = causeOf(row);
-		const early = advanceTo(armed, binding.lossAtS + 20);
+		const goneAtS = binding.lossAtS + (row.attack ? INCIDENT_ATTACK_S : 0);
+		const early = advanceTo(armed, goneAtS + 20);
 		const endAtS =
-			Math.max(shortageDueAtS(binding), binding.lossAtS) + INCIDENT_WRECK_S + 1;
+			Math.max(shortageDueAtS(binding), goneAtS) + INCIDENT_WRECK_S + 1;
 		const hull = missingShipmentWreck(
 			early,
 			makeSystem(record, early.gameTime),
@@ -413,7 +414,7 @@ export function measureIncidentCauses(
 			outcome: rowAt(world).timeline?.outcome ?? null,
 			report: reportAt(world),
 		});
-		const heardAtS = shortageDueAtS(binding) + 1;
+		const heardAtS = Math.max(shortageDueAtS(binding) + 1, early.gameTime);
 		const heard = recordDestinationReport(
 			advanceTo(early, heardAtS),
 			{ galaxy: galaxy.index, system: record.index, stationId: binding.to },

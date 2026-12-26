@@ -128,6 +128,7 @@ export function isAttackScene(
 		isHullScene(freighter) &&
 		isHullScene(raider) &&
 		finite(paceS) &&
+		paceS >= 0 &&
 		paceS <= INCIDENT_ATTACK_S &&
 		(provoked === undefined || provoked === true)
 	);

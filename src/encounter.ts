@@ -349,11 +349,13 @@ export function attackEncounter(
  *  even when it was already on its way out. */
 export function turnOnPilot(e: Encounter): Encounter {
 	const { raider } = e;
-	const flight = raider && { ...raider.flight, phase: "acquire" as const };
 	return {
 		...e,
 		origin: "defender",
-		raider: raider && flight && { ...raider, flight },
+		raider: raider && {
+			...raider,
+			flight: { ...raider.flight, phase: "acquire" },
+		},
 	};
 }
 

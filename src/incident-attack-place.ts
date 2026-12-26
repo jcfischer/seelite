@@ -31,7 +31,7 @@ export function attackedRest(
 	seed: number,
 	{ binding, attack }: AttackedRow,
 ): Rest {
-	const scene = attack?.scene;
+	const { scene } = attack!;
 	if (scene) {
 		const { offset, nose, up } = scene.freighter;
 		return { bodyId: scene.bodyId, offset, nose, up };

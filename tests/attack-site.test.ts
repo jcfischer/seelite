@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+	attackOrders,
 	attackScene,
 	openAttack,
 	ownedAttack,
@@ -15,7 +16,10 @@ import {
 } from "../src/incident-attack";
 import { npcLoadout } from "../src/npc-loadout";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
-import { RAIDER_HULL_ID } from "../src/raider-slots";
+import { GUN_RANGE_KM } from "../src/combat-enemy";
+import { withShipment } from "../src/missing-shipment-rows";
+import { RAIDER_HULL_ID, raiderSlots } from "../src/raider-slots";
+import { engage } from "../src/traffic-engagement";
 import { isAlive } from "../src/ship-condition";
 import { makeSystem } from "../src/sim";
 import { TRAFFIC_MATERIALIZE_KM } from "../src/station-traffic";
@@ -227,5 +231,84 @@ describe("an attack flown locally", () => {
 		expect(turned).toMatchObject({ origin: "defender", phase: "duel" });
 		const next = stepEncounter(turned, { ...frame, shot: NO_SHOT, orders: {} });
 		expect(next.encounter.raider!.flight.phase).not.toBe("flee");
+	});
+
+	test("only the attack itself is flown, not a loss or an empty system", () => {
+		const system = makeSystem(record, at);
+		const none = {
+			...world,
+			galaxies: world.galaxies.map((env) => ({ ...env, missingShipments: [] })),
+		};
+		expect(ownedAttack(none, system)).toBeNull();
+		const over = advanceTo(armed, binding.lossAtS + INCIDENT_ATTACK_S);
+		expect(rowOf(over).phase).toBe("lost");
+		expect(ownedAttack(over, system)).toBeNull();
+		expect(ownedAttack(world, system)).toBe(rowOf(world));
+	});
+
+	test("opens with no offence of the pilot's and keeps a raider provoked", () => {
+		const { site, victim, raider, encounter } = open(world, at);
+		expect(victim).toMatchObject({ assaultCharged: false, struckOnce: false });
+		const fresh = engage(
+			{
+				key: binding.key,
+				hullId: "freighter",
+				...victim.flight.ship,
+				nose: victim.flight.nose,
+				up: victim.flight.up,
+				voyageOrdinal: binding.voyage,
+			},
+			11,
+			{ assaultAlreadyCharged: false, byPilot: false },
+		);
+		expect(victim).toEqual({ ...fresh, condition: victim.condition });
+		expect(encounter).toMatchObject({
+			origin: "attack",
+			phase: "duel",
+			bearing: "ahead",
+			slot: { key: site.raider },
+		});
+		const system = makeSystem(record, at);
+		expect(attackScene(system, site, victim, raider, at)).not.toHaveProperty(
+			"provoked",
+		);
+		const scene = attackScene(
+			system,
+			{ ...site, provoked: true },
+			victim,
+			raider,
+			at,
+		);
+		expect(scene.provoked).toBe(true);
+		const angry = withShipment(world, 0, {
+			...rowOf(world),
+			attack: { ...rowOf(world).attack, scene },
+		});
+		expect(open(angry, at).site.provoked).toBe(true);
+	});
+
+	test("any slot of the system can be the attacker", () => {
+		const { raider } = open(world, at);
+		for (const slot of raiderSlots(record.index, record.government))
+			expect(
+				attackEncounter(record, slot.key, raider, loadout, at),
+			).toMatchObject({ slot: { key: slot.key } });
+	});
+
+	test("the raider gives up only when its time is up and its guns do not reach", () => {
+		const { site, victim, raider } = open(world, at);
+		const apart = (km: number) => {
+			const { ship } = raider.flight;
+			const pos = add(victim.flight.ship.pos, v3(km, 0, 0));
+			return { flight: { ...raider.flight, ship: { ...ship, pos } } };
+		};
+		const leaves = (paceS: number, km: number) =>
+			attackOrders({ ...site, paceS }, victim, apart(km)).leave;
+		expect(leaves(0, GUN_RANGE_KM + 1)).toBe(true);
+		expect(leaves(0, GUN_RANGE_KM - 1)).toBe(false);
+		expect(leaves(1, GUN_RANGE_KM + 1)).toBe(false);
+		expect(attackOrders(site, victim, raider).holdFire).toBe(true);
+		const firing = { ...site, firing: true };
+		expect(attackOrders(firing, victim, raider).holdFire).toBe(false);
 	});
 });

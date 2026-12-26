@@ -42,7 +42,7 @@ const heldRow = (row: MissingShipmentRow) =>
 	row.phase === "attacked" ||
 	(row.phase === "lost" &&
 		row.cause === "failure" &&
-		row.timeline?.aidAtS === undefined);
+		row.timeline!.aidAtS === undefined);
 
 function sceneAt(
 	seed: number,
@@ -146,10 +146,14 @@ function withScene(
 	row: MissingShipmentRow,
 	scene: AttackScene | null,
 ): { world: WorldState; row: MissingShipmentRow } {
-	if (!scene || row.phase !== "attacked") return { world, row };
+	if (!scene) return { world, row };
 	const seen = { ...row, attack: { ...row.attack, scene } };
 	return { world: withShipment(world, row.binding.galaxy, seen), row: seen };
 }
+
+const farther = (a: Vec3, b: Vec3, km: number): boolean =>
+	// Stryker disable next-line EqualityOperator: no pilot is at exactly this distance
+	length(sub(a, b)) > km;
 
 function releaseElsewhere(
 	world: WorldState,
@@ -165,15 +169,11 @@ function releaseElsewhere(
 }
 
 /** The pilot leaves for good: a jump, or a berth. */
-export function leaveIncident(world: WorldState, pilot: PilotNear): WorldState {
-	const { galaxy, index } = pilot.system.record;
-	const row = openShipmentIn(world.galaxies[galaxy], index);
-	const seen =
-		row?.clock?.local && row.phase === "attacked"
-			? withScene(world, row, pilot.scene).world
-			: world;
-	return releaseElsewhere(seen, pilot.now, undefined);
-}
+export const leaveIncident = (
+	world: WorldState,
+	pilot: PilotNear,
+): WorldState =>
+	releaseElsewhere(withLiveScene(world, pilot), pilot.now, undefined);
 
 /**
  * One owner at a time for an unsettled incident. Local flight takes it when the
@@ -193,20 +193,18 @@ export function handOverIncident(
 	const attacked = row.phase === "attacked";
 	if (row.clock?.local) {
 		const last = scene ?? row.attack?.scene;
-		const pos =
-			attacked && last
-				? placeOf(system, last, now)
-				: missingShipmentWreck(next, system, now)!.pose.pos;
+		const pos = last
+			? placeOf(system, last, now)
+			: missingShipmentWreck(next, system, now)!.pose.pos;
 		const stays =
-			length(sub(pos, shipPos)) <= TRAFFIC_DEMATERIALIZE_KM &&
+			!farther(pos, shipPos, TRAFFIC_DEMATERIALIZE_KM) &&
 			(!attacked || scene !== null || free);
 		if (stays) return next;
 		const seen = withScene(next, row, scene);
 		return release(seen.world, seen.row, now);
 	}
 	const { pos } = missingShipmentWreck(next, system, now)!.pose;
-	return length(sub(pos, shipPos)) <= TRAFFIC_MATERIALIZE_KM &&
-		(!attacked || free)
+	return !farther(pos, shipPos, TRAFFIC_MATERIALIZE_KM) && (!attacked || free)
 		? take(next, row, pilot)
 		: next;
 }
