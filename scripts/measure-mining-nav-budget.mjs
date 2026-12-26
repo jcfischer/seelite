@@ -208,7 +208,7 @@ const SETUP = async ({ kind, aa, worldSeed, systemIndex }) => {
 			fieldVisible: draw.root.visible,
 			fieldMeshes: draw.meshesInstalled,
 			gameTime: g.world.gameTime,
-			renderScale: g.settings.value.resolution,
+			renderScale: g.settings.value.renderScale,
 		};
 	};
 	window.__frames = (count) =>

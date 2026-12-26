@@ -16,6 +16,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import ts from "typescript";
+import { newFlightLeg } from "../src/flight-leg";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -184,6 +185,127 @@ export function commanderUses(script: string, text: string) {
 	return uses;
 }
 
+const bare = (e: ts.Expression): ts.Expression =>
+	ts.isParenthesizedExpression(e) ||
+	ts.isAsExpression(e) ||
+	ts.isNonNullExpression(e)
+		? bare(e.expression)
+		: e;
+
+const isPageHandle = (e: ts.Expression) => {
+	const b = bare(e);
+	return ts.isPropertyAccessExpression(b) && b.name.text === "__seelite";
+};
+
+const scopeOf = (n: ts.Node) => {
+	let p = n.parent;
+	while (
+		!ts.isBlock(p) &&
+		!ts.isSourceFile(p) &&
+		!ts.isFunctionLike(p) &&
+		!ts.isForStatement(p) &&
+		!ts.isForOfStatement(p)
+	)
+		p = p.parent;
+	return p;
+};
+
+function handleResolver(sf: ts.SourceFile): (e: ts.Expression) => boolean {
+	const scopes = new Map<ts.Node, Map<string, boolean>>();
+	const scopeHolding = (n: ts.Identifier) => {
+		for (let p: ts.Node | undefined = n; p; p = p.parent)
+			if (scopes.get(p)?.has(n.text)) return scopes.get(p);
+		return undefined;
+	};
+	const isHandle = (e: ts.Expression): boolean => {
+		const b = bare(e);
+		return (
+			isPageHandle(b) ||
+			(ts.isIdentifier(b) && scopeHolding(b)?.get(b.text) === true)
+		);
+	};
+	const bindAll = (n: ts.Node) => {
+		if (
+			(ts.isVariableDeclaration(n) || ts.isParameter(n)) &&
+			ts.isIdentifier(n.name)
+		) {
+			const scope = scopeOf(n);
+			const held = !!n.initializer && isHandle(n.initializer);
+			if (!scopes.has(scope)) scopes.set(scope, new Map());
+			scopes.get(scope)!.set(n.name.text, held);
+		} else if (
+			ts.isBinaryExpression(n) &&
+			n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			ts.isIdentifier(n.left) &&
+			isHandle(n.right)
+		)
+			scopeHolding(n.left)?.set(n.left.text, true);
+		ts.forEachChild(n, bindAll);
+	};
+	bindAll(sf);
+	return isHandle;
+}
+
+type HandleUse = { script: string; line: number; member: string };
+
+/** Every member a script names on `window.__seelite`, directly or through a local. */
+export function handleUses(script: string, text: string): HandleUse[] {
+	const uses: HandleUse[] = [];
+	if (!text.includes("__seelite")) return uses;
+	const sf = parse(script, text);
+	const isHandle = handleResolver(sf);
+	const add = (n: ts.Node, member: string) =>
+		uses.push({ script, line: lineOf(n), member });
+	const visit = (n: ts.Node) => {
+		if (ts.isPropertyAccessExpression(n) && isHandle(n.expression))
+			add(n.name, n.name.text);
+		else if (
+			ts.isElementAccessExpression(n) &&
+			ts.isStringLiteralLike(n.argumentExpression) &&
+			isHandle(n.expression)
+		)
+			add(n, n.argumentExpression.text);
+		else if (
+			ts.isVariableDeclaration(n) &&
+			n.initializer &&
+			ts.isObjectBindingPattern(n.name) &&
+			isHandle(n.initializer)
+		)
+			for (const el of n.name.elements) {
+				const key = el.propertyName ?? el.name;
+				if (!el.dotDotDotToken && ts.isIdentifier(key)) add(el, key.text);
+			}
+		ts.forEachChild(n, visit);
+	};
+	visit(sf);
+	return uses;
+}
+
+/** The members `class Game` declares, and the names a source assigns onto the page handle. */
+export function handleMembers(file: string, text: string): Set<string> {
+	const names = new Set<string>();
+	const visit = (n: ts.Node) => {
+		if (ts.isClassDeclaration(n) && n.name?.text === "Game")
+			for (const m of n.members) {
+				if (ts.isConstructorDeclaration(m)) {
+					for (const p of m.parameters)
+						if (ts.isParameterPropertyDeclaration(p, m))
+							names.add(p.name.getText());
+				} else if (m.name) names.add(m.name.getText());
+			}
+		if (
+			ts.isBinaryExpression(n) &&
+			n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+			ts.isPropertyAccessExpression(n.left) &&
+			isPageHandle(n.left.expression)
+		)
+			names.add(n.left.name.text);
+		ts.forEachChild(n, visit);
+	};
+	visit(parse(file, text));
+	return names;
+}
+
 const read = (file: string) => {
 	const path = resolve(root, file);
 	return existsSync(path) ? readFileSync(path, "utf8") : undefined;
@@ -274,5 +396,80 @@ describe("what a script reads off the commander", () => {
 				.filter((u) => !fields.has(u.field))
 				.map((u) => `${u.script}:${u.line} commander has no field ${u.field}`),
 		).toEqual([]);
+	});
+});
+
+describe("what a script reads off the page handle", () => {
+	const PROBE_OWNED = ["__cues", "__hoverCalls", "hailSoundCount"];
+	const filesUnder = (dir: string, extension: RegExp) =>
+		readdirSync(resolve(root, dir), { recursive: true, encoding: "utf8" })
+			.filter((f) => extension.test(f))
+			.map((f) => `${dir}/${f}`);
+	const uses = filesUnder("scripts", /\.(mjs|js|ts)$/).flatMap((s) =>
+		handleUses(s, read(s)!),
+	);
+	const declared = filesUnder("src", /\.ts$/).flatMap((f) => {
+		const text = read(f)!;
+		return text.includes("__seelite") ? [...handleMembers(f, text)] : [];
+	});
+	const forwarded = /^forwardFlightLeg\(Game\.prototype\);$/m.test(
+		read("src/main.ts")!,
+	)
+		? Object.keys(newFlightLeg())
+		: [];
+	const members = new Set([...declared, ...forwarded, "constructor"]);
+
+	const missingFrom = (names: Set<string>, found: HandleUse[]) =>
+		found
+			.filter((u) => !names.has(u.member))
+			.map(
+				(u) =>
+					`${u.script}:${u.line} window.__seelite has no member ${u.member}: read it where it lives now, or keep a forwarding member on Game`,
+			);
+
+	test("finds the members and the reads", () => {
+		expect(uses.length).toBeGreaterThan(5000);
+		expect(uses.some((u) => u.script.startsWith("scripts/lib/"))).toBe(true);
+		for (const member of ["world", "throttle", "save", "postcardViewState"])
+			expect(members).toContain(member);
+	});
+
+	test("every member a script names is on the handle", () => {
+		expect(missingFrom(new Set([...members, ...PROBE_OWNED]), uses)).toEqual(
+			[],
+		);
+	});
+
+	test("the probe-owned names are in use and none of them is the game's", () => {
+		const named = new Set(uses.map((u) => u.member));
+		expect(PROBE_OWNED.filter((n) => members.has(n) || !named.has(n))).toEqual(
+			[],
+		);
+	});
+
+	test("a removed member is reported, by every binding form", () => {
+		const names = handleMembers(
+			"src/main.ts",
+			"class Game { kept = 1; constructor(private world: W, seed: number) {} }\n(window as unknown as H).__seelite.hook = {};",
+		);
+		expect([...names].sort()).toEqual(["hook", "kept", "world"]);
+		const script = [
+			"const g = window.__seelite; g.kept; g.gone;",
+			"window.__seelite?.gone;",
+			'g["gone"];',
+			"const { gone: x, kept } = window.__seelite;",
+			"g.gone = () => {};",
+			"((g) => g.notTheHandle)(1);",
+			"{ const g = 1; g.notTheHandle; }",
+			"const h = g; h.gone;",
+			"let late; late = window.__seelite; late.gone;",
+		].join("\n");
+		const reported = missingFrom(names, handleUses("scripts/x.mjs", script));
+		expect(reported.map((line) => line.split(" ")[0])).toEqual(
+			[1, 2, 3, 4, 5, 8, 9].map((line) => `scripts/x.mjs:${line}`),
+		);
+		expect(reported[0]).toBe(
+			"scripts/x.mjs:1 window.__seelite has no member gone: read it where it lives now, or keep a forwarding member on Game",
+		);
 	});
 });

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { type SolidMotion, shipPose } from "../src/collision";
-import { lostShipCamera } from "../src/death-presentation";
-import { deathCamera, ejectCamera } from "../src/death-sequence";
+import { deathFrameView } from "../src/death-frame-view";
+import { DeathPresentation, lostShipCamera } from "../src/death-presentation";
+import { DEATH_TIMING, deathCamera, ejectCamera } from "../src/death-sequence";
 import { generateGalaxy } from "../src/galaxy";
 import { explosionCloudKm } from "../src/kill-explosion";
 import { makeSystem } from "../src/sim";
@@ -87,5 +88,53 @@ describe("the lost ship's outside camera", () => {
 			{ kind: "gunfire", name: "Raider" },
 		);
 		expect(camera).toEqual(deathCamera(scene));
+	});
+});
+
+describe("the explosion flag probe-eject reads and the step capture-views drives", () => {
+	const lostRun = (cause: "destroyed" | "eject") => {
+		const real = globalThis.document;
+		const element = () => ({ dataset: {}, style: {}, remove() {} });
+		globalThis.document = {
+			createElement: element,
+			body: { append() {} },
+		} as unknown as Document;
+		try {
+			const cues: string[] = [];
+			const run = new DeathPresentation({
+				attach() {},
+				blackOutCabin() {},
+				play: (cue) => cues.push(cue.kind),
+				reconcilePointerLock() {},
+				showOutside() {},
+				ship: () => ({ pos, reachKm }),
+				goDark() {},
+			});
+			void run.begin(lostShipCamera(lost(), undefined, cause), cause);
+			run.writeSettled = true;
+			const before = run["exploded"];
+			run["step"](DEATH_TIMING.powerLossS);
+			run["step"](DEATH_TIMING.hullS + 0.4);
+			return { before, after: run["exploded"], cues };
+		} finally {
+			globalThis.document = real;
+			deathFrameView.sequenceInput(null);
+		}
+	};
+
+	test("a destroyed ship sets it", () => {
+		expect(lostRun("destroyed")).toEqual({
+			before: false,
+			after: true,
+			cues: ["explosion"],
+		});
+	});
+
+	test("an eject leaves it false", () => {
+		expect(lostRun("eject")).toEqual({
+			before: false,
+			after: false,
+			cues: ["cruiseDrop"],
+		});
 	});
 });
