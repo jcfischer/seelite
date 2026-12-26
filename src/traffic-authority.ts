@@ -11,6 +11,8 @@ import {
 } from "./inter-system-traffic";
 import type { PlayerLaneRequest } from "./launch-hold";
 import { type System, makeSystem } from "./sim";
+import { STATION_GEOMETRY } from "./station";
+import { stationInterior, trafficBerths } from "./station-interior";
 import {
 	type SystemTrafficAuthorityInput,
 	type SystemTrafficProjection,
@@ -30,7 +32,7 @@ import {
 	trafficScheduleAt,
 } from "./station-traffic";
 import { TRAFFIC_TICK_S } from "./traffic-yield";
-import { type SystemContents, generateContents } from "./system";
+import { type Station, type SystemContents, generateContents } from "./system";
 import {
 	flyingTrafficActors,
 	parkedHomeTrafficActors,
@@ -87,6 +89,13 @@ const holdIn = (
 ): void => {
 	held.set(stationId, (held.get(stationId) ?? new Set<string>()).add(berthId));
 };
+
+const everyTrafficBerth = ({ type, berthSeed }: Station): Set<string> =>
+	new Set(
+		trafficBerths(
+			stationInterior(type, STATION_GEOMETRY[type].aperturePlaneKm, berthSeed),
+		).map((berth) => berth.id),
+	);
 
 const visitOf = (
 	route: SystemTrafficProjection | undefined,
@@ -509,12 +518,11 @@ export class TrafficAuthority {
 		this.previousRoutes.clear();
 		this.previousProjectionAtS = Number.NaN;
 		this.projectedAtS = atS;
-		const held = new Map<string, Set<string>>();
 		const cold = this.flying().filter((actor) => this.cold.has(actor.key));
 		for (const actor of [...this.diverted(), ...cold])
-			holdIn(held, this.park(actor, atS, system));
-		for (const [stationId, berths] of held)
-			this.heldBerths.set(stationId, berths);
+			this.park(actor, atS, system);
+		for (const station of system.contents.stations)
+			this.heldBerths.set(station.id, everyTrafficBerth(station));
 	}
 
 	private park(
