@@ -282,6 +282,68 @@ try {
 	);
 	await page.screenshot({ path: `${out}/01-details.png` });
 
+	await offerRow.focus();
+	const shortage = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { recordTrade } = await import("/src/deficits.ts");
+		const board = () => document.querySelector("[data-live-board]");
+		const held = () => ({
+			native: document.activeElement?.dataset.liveRequestId,
+			ring: g.liveCockpit.focusedElement()?.dataset.liveRequestId,
+		});
+		const revisions = () => [g.stationConsoleRevision, g.requestRevision];
+		const was = g.commerceWorld;
+		const { stationKey, gameTimeMin } = g.dockedStationContext();
+		const { galaxy } = g.world.system.record;
+		const good = g
+			.stationConsoleState()
+			.market.find(
+				({ listed, commodity }) =>
+					listed && commodity.unit === "t" && !commodity.illegal,
+			).commodity.name;
+		const before = { page: board(), text: board().innerText, held: held() };
+		const counted = revisions();
+		g.updateCockpit();
+		const still = board() === before.page;
+		const env = was.galaxies[galaxy];
+		const deficits = recordTrade(env.deficits, stationKey, {
+			goodName: good,
+			units: 12,
+			gameTimeMin,
+			holdT: 20,
+		});
+		g.commerceWorld = {
+			...was,
+			galaxies: was.galaxies.map((e, i) =>
+				i === galaxy ? { ...e, deficits } : e,
+			),
+		};
+		g.updateCockpit();
+		const after = { text: board().innerText, held: held() };
+		const quiet = revisions().join() === counted.join();
+		g.commerceWorld = was;
+		g.updateCockpit();
+		return {
+			still,
+			quiet,
+			redrawn: after.text !== before.text,
+			before: before.held,
+			after: after.held,
+		};
+	});
+	check(
+		"a shortage that arrives on its own redraws the Board, and an unchanged Board is not rebuilt (#1644)",
+		shortage.still && shortage.quiet && shortage.redrawn,
+		JSON.stringify(shortage),
+	);
+	check(
+		"that redraw keeps the keyboard and the ring on the same row (#1644)",
+		shortage.before.native === id &&
+			shortage.after.native === id &&
+			shortage.after.ring === id,
+		JSON.stringify(shortage),
+	);
+
 	const click = (action) =>
 		page
 			.locator(

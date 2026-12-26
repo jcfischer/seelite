@@ -755,6 +755,15 @@ export function boardBody(view?: RequestsView): string {
 	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${handoffBlock(view.handoffs)}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
 }
 
+/** What the Board or the Journal reads with every age at zero, so a ticking age is not a change. */
+export const requestsPageKey = (
+	page: "Board" | "Journal",
+	view?: RequestsView,
+): string => {
+	const still = view && { ...view, now: 0, stationName: undefined };
+	return page === "Board" ? boardBody(still) : journalBody(still);
+};
+
 const trailLine = (thread: ArcThread): string =>
 	thread.trail.length > 0
 		? `<span class="lc-request-trail" data-live-arc-trail>Done: ${thread.earlier > 0 ? `${thread.earlier} earlier, ` : ""}${thread.trail.map((title) => `<span data-live-arc-done>${esc(title)}</span>`).join(" → ")}.</span>`
