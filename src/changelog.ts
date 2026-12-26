@@ -105,12 +105,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "Asteroid fields now have different kinds of rock, and the metallic-looking ones are more likely to give a rich survey.",
 		node: 1555,
 	},
-	// https://github.com/jcfischer/seelite/pull/1549 — sentence approved by the principal, 2026-12-22.
+	// https://github.com/jcfischer/seelite/pull/1549
 	{
 		date: "2026-12-22",
 		text: "Combat lasers now glow and pulse, and flare where they hit.",
 	},
-	// https://github.com/jcfischer/seelite/pull/1542 — sentence approved by the principal, 2026-12-22.
+	// https://github.com/jcfischer/seelite/pull/1542
 	{
 		date: "2026-12-22",
 		text: "Your ship now warns you when half its hull is gone, and sounds an alarm if you are still being shot at.",
@@ -140,13 +140,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "After you lose a ship, the screen now stays dark and tells you why until you wake up at a dock.",
 		node: 1412,
 	},
-	// https://github.com/jcfischer/seelite/issues/771 — sentence approved by the principal, 2026-11-27.
 	{
 		date: "2026-11-27",
 		text: "Classical music now plays at the big moments, from Also sprach Zarathustra when you start to Holst's Mars in your first fight.",
 		node: 771,
 	},
-	// https://github.com/jcfischer/seelite/issues/1197 — sentence approved by the principal, 2026-11-07.
 	{
 		date: "2026-11-16",
 		text: "You can now mine asteroids with Mining Lasers or the Longwall's drill, then sell the ore raw or have a refinery process it.",
@@ -185,13 +183,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "Rare asteroid fields now show up once you are within 1,000 km of them, and the Long-Range Scanner can point you to the right region.",
 		node: 1191,
 	},
-	// https://github.com/jcfischer/seelite/issues/1152 — sentence approved by the principal, 2026-11-06.
 	{
 		date: "2026-11-06",
 		text: "Drum stations show more detail, and the gaps between hull plates on Ring, Drum and Wheel stations are gone.",
 		node: 1152,
 	},
-	// https://github.com/jcfischer/seelite/issues/1155 — sentence approved by the principal, 2026-11-02.
 	{
 		date: "2026-11-02",
 		text: "You can now choose a normal or a wide cockpit view, and the game remembers your choice.",
@@ -203,7 +199,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "Coriolis stations show more details.",
 		node: 1142,
 	},
-	// https://github.com/jcfischer/seelite/issues/1151 — sentence approved by the principal, 2026-10-30.
 	{
 		date: "2026-10-30",
 		text: "Cockpit text is now on the cabin's screens instead of over the windscreen.",
@@ -221,37 +216,31 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "New 3d model: The Interceptor.",
 		node: 1034,
 	},
-	// https://github.com/jcfischer/seelite/issues/1073 — proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-23",
 		text: "Assembly stations are now built from detailed habitat, truss and service modules around a rotating docking hub.",
 		node: 1073,
 	},
-	// https://github.com/jcfischer/seelite/issues/875 — proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-22",
 		text: "Salvaged modules can now have a special trait with a downside, and armed ships carry different gear that you can take from their wrecks.",
 		node: 875,
 	},
-	// https://github.com/jcfischer/seelite/issues/1033 — proposed copy; principal approval required before merge.
 	{
 		date: "2026-10-20",
 		text: "Ring, Drum and Wheel stations have new exteriors, and you dock inside the hub.",
 		node: 1033,
 	},
-	// Node #968: sentence approved by the principal, 2026-10-19.
 	{
 		date: "2026-10-19",
 		text: "You can now see the rocks in an asteroid field drift and turn, and from far away the field is a scatter of points.",
 		node: 968,
 	},
-	// Node #1031: sentence approved by the principal, 2026-10-19.
 	{
 		date: "2026-10-19",
 		text: "Salvage outposts have a new exterior: a freighter section welded to cargo pods, with a ship's bow, a dish and a lit landing deck.",
 		node: 1031,
 	},
-	// Node #748: proposed sentence for the principal's approval before merge.
 	{
 		date: "2026-10-18",
 		text: "You can now dock at a new kind of trade station, the twin-rim Wheel.",
@@ -263,19 +252,16 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "You can target asteroid fields and cruise to a safe distance from their centre.",
 		node: 971,
 	},
-	// Node #747: proposed sentence for the principal's approval before merge.
 	{
 		date: "2026-10-16",
 		text: "Trade stations now differ from system to system: you may dock at a Coriolis, a Ring, a Drum or an Assembly.",
 		node: 747,
 	},
-	// Node #977: sentence approved by the principal, 2026-10-14.
 	{
 		date: "2026-10-14",
 		text: "Better scanners now reach farther and scan faster, and a better escape pod saves part of your cargo when you eject.",
 		node: 977,
 	},
-	// Node #927: sentence approved by the principal, 2026-10-14.
 	{
 		date: "2026-10-14",
 		text: "Armour plating and shield boosters now work, and the Equipment tab shows what a module changes before you buy it.",
@@ -286,43 +272,36 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "The sky now has rose and blue nebulae that change as you jump, and nearby clouds light up your hull.",
 		node: 685,
 	},
-	// Node #819: sentence approved by the principal, 2026-10-13.
 	{
 		date: "2026-10-13",
 		text: "The four refineries, Warren, Collar, Spar and Works, each have a new exterior with a landing pad set into the rock.",
 		node: 819,
 	},
-	// Node #818: sentence approved by the principal, 2026-10-12.
 	{
 		date: "2026-10-12",
 		text: "The three shipyards, Gantry Works, Foundry Hangar and Crescent Slipway, each have a new exterior.", // glossary-ignore: Hangar
 		node: 818,
 	},
-	// Node #932: sentence approved by the principal, 2026-10-12.
 	{
 		date: "2026-10-12",
 		text: "Fuel scoops now work: cruise close past a star to refill your hyperspace tank, faster the closer you get.",
 		node: 932,
 	},
-	// Node #926: sentence approved by the principal, 2026-10-12.
 	{
 		date: "2026-10-12",
 		text: "Extra fuel tanks now let you make more jumps before you refuel, but your longest single jump still depends on the ship.",
 		node: 926,
 	},
-	// Node #931: sentence approved by the principal, 2026-10-12.
 	{
 		date: "2026-10-12",
 		text: "Stars now heat your hull, so watch the TEMP gauge when you fly close, because a hull that stays too hot starts to fail.",
 		node: 931,
 	},
-	// Node #925: sentence approved by the principal, 2026-10-12.
 	{
 		date: "2026-10-12",
 		text: "A better power plant or an Extra Energy Unit now gives you more energy, and a better plant also recharges it faster.",
 		node: 925,
 	},
-	// Node #814: approved by the principal on 2026-10-11 with the merge.
 	{
 		date: "2026-10-11",
 		text: "The salvage tug is now the Bollard, a 57-metre open-frame tug with twin drives, a towing collar and a winch.",
@@ -338,127 +317,106 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		text: "Press B to switch fire groups and see which weapon or scanner your trigger will use.",
 		node: 893,
 	},
-	// Node #869: sentence approved by the principal, 2026-10-11.
 	{
 		date: "2026-10-11",
 		text: "You can now fit out your ship slot by slot, compare modules before you buy, and keep or sell the ones you take out.",
 		node: 869,
 	},
-	// Node #876: sentence approved by the principal, 2026-10-10.
 	{
 		date: "2026-10-10",
 		text: "Modules now have weight and change how your ship handles, and your spare ones stay in the hold when you change ships.",
 		node: 876,
 	},
-	// Node #865: approved by the principal on 2026-10-10; main date pending.
 	{
 		date: "2026-10-10",
 		text: "Cargo now has weight, so a full hold makes your ship slower to speed up and turn.",
 		node: 865,
 	},
-	// Node #815: approved by the principal on 2026-10-09; main date pending.
 	{
 		date: "2026-10-09",
 		text: "The miner is now the Longwall, an 84-metre ship with a two-seat bridge, three ore cassettes, folding asteroid anchors and a cutter on a boom.",
 		node: 815,
 	},
-	// Node #812: approved by the principal on 2026-10-09; main date pending.
 	{
 		date: "2026-10-09",
 		text: "The courier has a new hull: a long, tapered body between two drives, with the pilot visible under the canopy.",
 		node: 812,
 	},
-	// Node #792: approved by the principal on 2026-10-08.
 	{
 		date: "2026-10-08",
 		text: "The cockpit is rebuilt, with a low industrial dashboard and worn instrument screens under a tapered canopy.",
 		node: 792,
 	},
-	// Node #790: proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-08",
 		text: "Coriolis stations now look weathered and crowded with machinery, with lights around their docking bays.",
 		node: 790,
 	},
-	// Node #705: approved by the principal on 2026-10-08.
 	{
 		date: "2026-10-08",
 		text: "When you die, your wreck may now stay where it happened, so you can fly back and scoop up what survived.",
 		node: 705,
 	},
-	// Node #746: proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-08",
-		text: "Shipyards now look different from system to system.", // glossary-ignore: Hangar
+		text: "Shipyards now look different from system to system.",
 		node: 746,
 	},
-	// Node #734: proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-08",
 		text: "Stations that lose a ship can now post a Salvage job that pays 1.5 times the value of the container you bring home.",
 		node: 734,
 	},
-	// Node #733: proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-07",
 		text: "You can now find derelicts by sweeping with a Long-Range Scanner and following the signal, or fly within 10 km of a wreck to identify it.",
 		node: 733,
 	},
-	// Node #482: proposed copy; principal approval and the main date are pending.
 	{
 		date: "2026-10-07",
 		text: "The Long-Range Scanner now has its own console tab, where you can sweep a system and keep a list of regions to search.",
 		node: 482,
 	},
-	// Node #732: proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-07",
 		text: "Dark derelicts now have salvage tied to them, so you can scoop up the cargo and take fittings to sell or use.",
 		node: 732,
 	},
-	// Node #745: proposed copy; principal approval and the main date are pending.
 	{
 		date: "2026-10-07",
 		text: "Refineries now look different from system to system.",
 		node: 745,
 	},
-	// Node #719: copy approved by the principal on 2026-10-07.
 	{
 		date: "2026-10-07",
 		text: "Stars are now small and sharp, and the ones you can fly to are a little brighter.",
 		node: 719,
 	},
-	// Node #728: copy approved by the principal on 2026-10-06 (#231's rig B).
 	{
 		date: "2026-10-06",
 		text: "Starlight is stronger now, so ships and stations cast real shadows.",
 		node: 728,
 	},
-	// Node #691: proposed copy; principal approval and the main date are pending.
 	{
 		date: "2026-10-06",
 		text: "Photo mode now pauses the game so you can look around your ship, zoom, and save the view as a postcard.",
 		node: 691,
 	},
-	// Node #664: proposed copy; principal approval and the main date are pending.
 	{
 		date: "2026-10-05",
 		text: "Ships are now solid: ram one and you both take the hit, and the lighter ship gets thrown further.",
 		node: 664,
 	},
-	// Node #478: proposed copy; principal approval and the main date are pending.
 	{
 		date: "2026-10-05",
 		text: "A faint CORE mark on the cockpit glass now shows the way to the centre of the star cluster.",
 		node: 478,
 	},
-	// Node #491: proposed copy; principal approval and the main date are pending.
 	{
 		date: "2026-10-04",
 		text: "The most lawless systems now have a raider outpost, but you cannot dock there yet.",
 		node: 491,
 	},
-	// Node #213: proposed copy; principal approval and the main date are pending.
 	{
 		date: "2026-10-04",
 		text: "Airless moons now have dark basins and bright rays around young craters.",
