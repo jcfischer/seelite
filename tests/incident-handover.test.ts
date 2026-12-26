@@ -189,6 +189,15 @@ describe("an attack far from the pilot", () => {
 		expect(carrier(next).condition).toBe("operational");
 	});
 
+	test("one that would start beside the pilot is cancelled", () => {
+		const place = attackedPos(47, rowOf(begun), onset);
+		const beginsAt = (km: number) =>
+			step(armed, onset, { shipPos: beside(place, km) }).galaxies[0]
+				.missingShipments;
+		expect(beginsAt(TRAFFIC_DEMATERIALIZE_KM - 1)).toEqual([]);
+		expect(beginsAt(TRAFFIC_DEMATERIALIZE_KM + 1)).toHaveLength(1);
+	});
+
 	test("a raider that is busy with the pilot is not the attacker", () => {
 		const slot = rowOf(begun).attack!.slot!;
 		const other = rowOf(step(armed, onset, { raider: slot }));
