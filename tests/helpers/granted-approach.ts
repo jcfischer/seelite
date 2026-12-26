@@ -1,0 +1,110 @@
+import { type DockingState, apertureFrame, grantLive } from "../../src/docking";
+import { START_GALAXY, makeSystem, stationPose } from "../../src/sim";
+import { HULL_SPECS } from "../../src/hull";
+import { STATION_GEOMETRY } from "../../src/station";
+import { stationInterior } from "../../src/station-interior";
+import { playerLaneRefusal } from "../../src/station-traffic";
+import { StationVisit } from "../../src/station-visit";
+import type { SystemTrafficProjection } from "../../src/station-route";
+import { TrafficAuthority } from "../../src/traffic-authority";
+import { generateGalaxy } from "../../src/galaxy";
+import { squareCrossing } from "./square-crossing";
+
+/** Live Traffic and the shipped `StationVisit` over one clock, with the pilot's range set by the test. */
+export function approachWorld(input: {
+	seed: number;
+	systemIndex: number;
+	stationId: string;
+	atS: number;
+}) {
+	const galaxy = generateGalaxy(input.seed, START_GALAXY);
+	const record = galaxy.systems[input.systemIndex];
+	const start = Math.round(input.atS * 10);
+	const pilot = { tick: start, rangeKm: 1_000 };
+	const now = () => pilot.tick / 10;
+	const system = makeSystem(record, input.atS);
+	const station = system.contents.stations.find(
+		(candidate) => candidate.id === input.stationId,
+	);
+	if (!station) throw new Error(`no ${input.stationId} in ${record.index}`);
+	const interior = stationInterior(
+		station.type,
+		STATION_GEOMETRY[station.type].aperturePlaneKm,
+		station.berthSeed,
+	);
+	const frame = () => {
+		const pose = stationPose(makeSystem(record, now()), station.id, now());
+		return apertureFrame(
+			station.type,
+			pose.axis,
+			pose.phaseRad,
+			pose.reference,
+		);
+	};
+	const traffic: TrafficAuthority = new TrafficAuthority({
+		gameTime: now,
+		galaxy: () => galaxy,
+		system: () => system,
+		condition: () => ({
+			instanceOrdinal: 0,
+			condition: "operational",
+			recovery: undefined,
+		}),
+		rejoinsAtS: () => 0,
+		dockingStates: () => visit.dockingStates as Map<string, DockingState>,
+		laneRequests: () => visit.laneRequests,
+		dock: () => visit.dock,
+	});
+	const visit: StationVisit = new StationVisit({
+		gameTime: now,
+		flownEnvelope: () => HULL_SPECS.courier.env,
+		interiorOf: () => interior,
+		frameOf: frame,
+		rangeKm: () => pilot.rangeKm,
+		trafficBerths: (id) => traffic.heldBerths.get(id) ?? new Set(),
+		laneRefusal: (stationId, readyAt, movement) =>
+			playerLaneRefusal({
+				authorityReady: traffic.ready(),
+				routes: traffic.routes,
+				stationId,
+				readyAt,
+				movement,
+			}),
+	});
+	traffic.enter(() => {});
+	for (let i = 0; i < 4_000 && !traffic.ready(); i++) traffic.advance();
+	if (!traffic.ready()) throw new Error("Traffic never warmed");
+	traffic.advance();
+	const step = () => {
+		pilot.tick++;
+		traffic.advance();
+		visit.stepClearance();
+		if (visit.dock.phase === "flying") visit.stepArrivalTurns();
+	};
+	return {
+		traffic,
+		visit,
+		pilot,
+		now,
+		step,
+		request: () =>
+			visit.requestClearance(station.id, {
+				refusedByLaw: false,
+				closed: false,
+			}).next.clearance.kind,
+		live: () => grantLive(visit.stateOf(station.id), now()),
+		here: () =>
+			traffic.routes.filter((r) => r.terminalStationId === station.id),
+		route: (key: string): SystemTrafficProjection | undefined =>
+			traffic.routes.find((r) => r.key === key),
+		wins: () =>
+			visit.winsLane(station.id, visit.arrivalReadyAt(station.id), "arrival"),
+		cross: () => {
+			const at = frame();
+			return visit.cross(station.id, at, squareCrossing(at), {
+				refusedByLaw: false,
+				closed: false,
+			}).docked;
+		},
+	};
+}
