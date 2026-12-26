@@ -8,7 +8,9 @@ export const USAGE = `Seelite daily full probe run on origin/main (O15, A2, O44,
 Usage: bun scripts/daily-probes/run.ts send|preview [options]
   send                 file fix nodes and send the mail
   preview              everything except filing and mailing; both are printed
-  --budget-min N       stop, mail NOT FINISHED and exit 2 after N minutes (default 285)
+  --budget-min N       the whole run ends within N minutes (default 285): narrowing stops
+                       up to 10 minutes before, filing and the mail use the rest;
+                       a run that cannot finish mails NOT FINISHED and exits 2
   --mail-to ADDR       recipient of the one-line result (required for send)
   --mail-account NAME  account of the email CLI that sends it (required for send)
   --full-log PATH      skip the full suite and read its FAILED line from this log
@@ -27,6 +29,8 @@ export const PARENT = "460";
 /** The label every fix node carries, and that dedupe reads. */
 export const LABEL = "daily-probes";
 export const LOCK_EXIT = 75;
+/** The end of the budget held back from narrowing, so filing and the mail finish inside it. */
+export const FILING_RESERVE_MS = 10 * 60_000;
 const PROBE_FILE = /^[\w.-]+\.m?js$/;
 
 export type Commit = { sha: string; subject: string };
@@ -46,7 +50,58 @@ export type Verdict =
 	| { kind: "green"; head: string }
 	| { kind: "not-run"; head: string; why: string }
 	| { kind: "flake"; head: string; flaky: string[] }
-	| { kind: "red"; head: string; flaky: string[]; groups: Group[] };
+	| {
+			kind: "red";
+			head: string;
+			flaky: string[];
+			stillRed: string[];
+			causes: number;
+			filed: Filed[];
+			tracked: Tracked[];
+	  };
+/** A group's node: filed by this run, or an open one that already names its culprit. */
+export type Filed = { group: Group; node: string; already: boolean };
+/** A still-red probe an open daily-probes node already lists. */
+export type Tracked = { probe: string; node: string };
+
+/** "#N" for an issue URL; anything else, such as a dry run's note, as it is. */
+export function nodeRef(node: string): string {
+	const n = /\/issues\/(\d+)$/.exec(node)?.[1];
+	return n ? `#${n}` : node;
+}
+
+function causeText(g: Group): string {
+	const at = g.sha.slice(0, 8);
+	switch (g.kind) {
+		case "culprit":
+			return `culprit ${at}`;
+		case "before-window":
+			return `red before ${at}`;
+		case "no-merges":
+			return `red at ${at}, no merge`;
+	}
+}
+
+function filedText(f: Filed): string {
+	return `${nodeRef(f.node)} (${f.group.probes.join(", ")}; ${causeText(f.group)})`;
+}
+
+/** The mail's lines under the result: each node with its URL, probes and culprit, and each tracked probe. */
+export function mailDetail(v: Verdict): string {
+	if (v.kind !== "red") return "";
+	return [
+		...v.filed.map((f) => {
+			const ref = nodeRef(f.node);
+			const url = ref === f.node ? "" : ` ${f.node}`;
+			const subject = f.group.subject ? ` (${f.group.subject})` : "";
+			const open = f.already ? "; already open" : "";
+			return `- ${ref}${url}: ${f.group.probes.join(", ")}; ${causeText(f.group)}${subject}${open}`;
+		}),
+		...v.tracked.map(
+			(t) => `- ${t.probe}: already tracked by ${nodeRef(t.node)} ${t.node}`,
+		),
+	].join("\n");
+}
 
 /** Work stopped before it could finish: the deadline, the probe lock, or a kill. */
 export class NotFinished extends Error {
@@ -164,6 +219,32 @@ export function existingNode(
 	return open.find((issue) => covers(issue.body))?.url;
 }
 
+/**
+ * The open daily-probes node whose probe list names this probe, whatever its culprit:
+ * a probe already tracked is neither narrowed nor filed again.
+ */
+export function trackedBy(
+	open: readonly { url: string; body: string }[],
+	probe: string,
+): string | undefined {
+	return open.find((issue) =>
+		issue.body.split("\n").some((l) => l.trim() === `- ${probe}`),
+	)?.url;
+}
+
+/** The budget's end, and the earlier end of narrowing that leaves the reserve for filing and the mail. */
+export function budgetDeadlines(
+	started: number,
+	budgetMin: number,
+): { deadline: number; probeDeadline: number } {
+	const budget = budgetMin * 60_000;
+	const deadline = started + budget;
+	return {
+		deadline,
+		probeDeadline: deadline - Math.min(FILING_RESERVE_MS, budget / 4),
+	};
+}
+
 export type Progress = {
 	head: string;
 	suiteDone: boolean;
@@ -172,7 +253,7 @@ export type Progress = {
 };
 
 /** The one line the principal gets for a finished run. */
-export function summary(v: Verdict, nodes: string[] = []): string {
+export function summary(v: Verdict): string {
 	const at = v.head.slice(0, 8);
 	switch (v.kind) {
 		case "green":
@@ -183,8 +264,20 @@ export function summary(v: Verdict, nodes: string[] = []): string {
 			return `seelite daily probes: flake at ${at}, green on re-run: ${v.flaky.join(", ")}`;
 		case "red": {
 			const flake = v.flaky.length ? `; flake: ${v.flaky.join(", ")}` : "";
-			const probes = v.groups.flatMap((g) => g.probes).length;
-			return `seelite daily probes: RED at ${at}, ${probes} probe(s) from ${v.groups.length} cause(s): ${nodes.join(", ") || "(none filed)"}${flake}`;
+			const tracked = v.tracked
+				.map((t) => `${t.probe} by ${nodeRef(t.node)}`)
+				.join(", ");
+			const n = `RED at ${at}, ${v.stillRed.length} probe(s)`;
+			if (v.tracked.length === v.stillRed.length)
+				return `seelite daily probes: ${n}, all already tracked: ${tracked}${flake}`;
+			const fresh = v.filed.filter((f) => !f.already).map(filedText);
+			const open = v.filed.filter((f) => f.already).map(filedText);
+			const parts = [
+				fresh.length ? `filed ${fresh.join(", ")}` : "",
+				open.length ? `already open ${open.join(", ")}` : "",
+				tracked ? `already tracked: ${tracked}` : "",
+			].filter(Boolean);
+			return `seelite daily probes: ${n} from ${v.causes} cause(s): ${parts.join("; ") || "(none filed)"}${flake}`;
 		}
 	}
 }
@@ -304,15 +397,25 @@ export function addArgv(
 	];
 }
 
+/** The issue URL of the node a `soma graph add --json` printed: a URL in its output, or its "node" number. */
+export function addedNode(out: string): string | undefined {
+	const url = /https:\/\/github\.com\/[^\s"]+\/issues\/\d+/.exec(out)?.[0];
+	if (url) return url;
+	const n = /"node":\s*"?(\d+)"?/.exec(out)?.[1];
+	return n ? `https://github.com/${REPO}/issues/${n}` : undefined;
+}
+
 export type Deps = {
 	now: () => number;
 	deadline: number;
+	probeDeadline: number;
+	openNodes: () => Promise<{ url: string; body: string }[]>;
 	head: () => Promise<string>;
 	suite: (head: string) => Promise<{ code: number; log: string }>;
 	rerun: RunBatch;
 	window: (head: string) => Promise<Commit[]>;
 	file: (g: Group) => Promise<string>;
-	mail: (line: string) => Promise<void>;
+	mail: (line: string, detail: string) => Promise<void>;
 	saveGreen: (head: string) => void;
 };
 
@@ -324,10 +427,25 @@ export async function daily(
 	d: Deps,
 ): Promise<{ line: string; exitCode: number }> {
 	const p: Progress = { head: "", suiteDone: false, suiteReds: [] };
+	let lastRun = 0;
 	const check = () => {
-		if (d.now() >= d.deadline) throw new NotFinished("the time budget ran out");
+		if (d.now() >= d.probeDeadline)
+			throw new NotFinished("the time budget ran out");
+		if (d.now() + lastRun > d.probeDeadline)
+			throw new NotFinished(
+				"the time budget left no room for another narrowing round",
+			);
+	};
+	const rerun: RunBatch = async (sha, probes) => {
+		const t0 = d.now();
+		try {
+			return await d.rerun(sha, probes);
+		} finally {
+			lastRun = d.now() - t0;
+		}
 	};
 	let line: string;
+	let detail = "";
 	let exitCode = 0;
 	try {
 		p.head = await d.head();
@@ -353,35 +471,65 @@ export async function daily(
 				line = summary({ kind: "green", head: p.head });
 			} else {
 				check();
-				const red = new Set(await d.rerun(p.head, reds));
-				p.stillRed = reds.filter((r) => red.has(r));
+				const red = new Set(await rerun(p.head, reds));
+				const stillRed = reds.filter((r) => red.has(r));
+				p.stillRed = stillRed;
 				const flaky = reds.filter((r) => !red.has(r));
-				if (p.stillRed.length === 0)
+				if (stillRed.length === 0)
 					line = summary({ kind: "flake", head: p.head, flaky });
 				else {
-					const groups = groupNarrowed(
-						await bisect(p.stillRed, await d.window(p.head), d.rerun, check),
+					const open = await d.openNodes();
+					const tracked: Tracked[] = stillRed.flatMap((probe) => {
+						const node = trackedBy(open, probe);
+						return node ? [{ probe, node }] : [];
+					});
+					const untracked = stillRed.filter(
+						(r) => !tracked.some((t) => t.probe === r),
 					);
-					const nodes: string[] = [];
+					const groups = untracked.length
+						? groupNarrowed(
+								await bisect(untracked, await d.window(p.head), rerun, check),
+							)
+						: [];
+					const filed: Filed[] = [];
 					const failed: string[] = [];
 					for (const g of groups) {
+						const already = existingNode(open, g);
+						if (already) {
+							filed.push({ group: g, node: already, already: true });
+							continue;
+						}
+						if (d.now() >= d.deadline) {
+							failed.push(
+								`${g.sha.slice(0, 8)} (the time budget ran out before filing)`,
+							);
+							exitCode = 2;
+							continue;
+						}
 						try {
-							nodes.push(await d.file(g));
+							filed.push({ group: g, node: await d.file(g), already: false });
 						} catch (e) {
-							if (e instanceof NotFinished) throw e;
 							failed.push(
 								`${g.sha.slice(0, 8)} (${e instanceof Error ? e.message : String(e)})`.slice(
 									0,
 									200,
 								),
 							);
+							exitCode = e instanceof NotFinished ? 2 : exitCode || 1;
 						}
 					}
-					line = summary({ kind: "red", head: p.head, flaky, groups }, nodes);
-					if (failed.length) {
-						line = `${line}; NOT FILED: ${failed.join("; ")}`;
-						exitCode = 1;
-					}
+					const verdict: Verdict = {
+						kind: "red",
+						head: p.head,
+						flaky,
+						stillRed,
+						causes: groups.length,
+						filed,
+						tracked,
+					};
+					line = summary(verdict);
+					detail = mailDetail(verdict);
+					if (failed.length) line = `${line}; NOT FILED: ${failed.join("; ")}`;
 				}
 			}
 		}
@@ -399,7 +547,7 @@ export async function daily(
 		exitCode = finished ? 2 : 1;
 	}
 	try {
-		await d.mail(line);
+		await d.mail(line, detail);
 	} catch (e) {
 		line = `${line} (mail failed: ${e instanceof Error ? e.message : String(e)})`;
 		exitCode = exitCode || 1;
@@ -410,7 +558,7 @@ export async function daily(
 type Run = { code: number; out: string; stdout: string };
 let child: ReturnType<typeof Bun.spawn> | null = null;
 let stopReason: string | null = null;
-let deadlineAt = Number.POSITIVE_INFINITY;
+let probeDeadlineAt = Number.POSITIVE_INFINITY;
 
 function stop(reason: string) {
 	stopReason ??= reason;
@@ -426,6 +574,7 @@ async function sh(
 	cwd: string,
 	logFile?: string,
 	env: Record<string, string> = {},
+	killAt = probeDeadlineAt,
 ): Promise<Run> {
 	if (stopReason) throw new NotFinished(stopReason);
 	const proc = Bun.spawn(argv, {
@@ -435,7 +584,7 @@ async function sh(
 		env: { ...process.env, ...env },
 	});
 	child = proc;
-	const left = deadlineAt - Date.now();
+	const left = killAt - Date.now();
 	const timer = Number.isFinite(left)
 		? setTimeout(() => stop("the time budget ran out"), Math.max(0, left))
 		: null;
@@ -519,7 +668,8 @@ if (import.meta.main) {
 	const SOMA = process.env.SOMA_BIN ?? join(HOME, ".local/bin/soma");
 	const EMAIL = process.env.EMAIL_BIN ?? join(HOME, ".local/bin/email");
 	const started = Date.now();
-	deadlineAt = started + budgetMin * 60_000;
+	const { deadline, probeDeadline } = budgetDeadlines(started, budgetMin);
+	probeDeadlineAt = probeDeadline;
 	const date = new Date(started).toISOString().slice(0, 10);
 	const dir = join(STATE_DIR, "runs", `${date}-${started}`);
 	mkdirSync(dir, { recursive: true });
@@ -662,7 +812,9 @@ if (import.meta.main) {
 
 	const { line, exitCode } = await daily({
 		now: () => Date.now(),
-		deadline: deadlineAt,
+		deadline,
+		probeDeadline,
+		openNodes,
 		head: async () => {
 			await must(["git", "fetch", "-q", "origin", "main"], SEELITE, logs.setup);
 			return (await must(["git", "rev-parse", "origin/main"], SEELITE)).trim();
@@ -680,35 +832,45 @@ if (import.meta.main) {
 		rerun,
 		window,
 		file: async (g) => {
-			const already = existingNode(await openNodes(), g);
-			if (already) return `${already} (already open)`;
 			const bodyFile = join(dir, `node-${g.sha.slice(0, 8)}.md`);
 			writeFileSync(bodyFile, nodeBody(g, logs, date));
 			const argv = addArgv(SOMA, g, bodyFile, date);
 			const fileLog = join(dir, "file.log");
+			const unkillable = Number.POSITIVE_INFINITY;
 			if (preview) {
-				const r = await sh([...argv, "--dry-run"], SEELITE, fileLog);
-				return `(dry run, exit ${r.code}: ${nodeTitle(g)})`;
+				const r = await sh(
+					[...argv, "--dry-run"],
+					SEELITE,
+					fileLog,
+					{},
+					unkillable,
+				);
+				return `(dry run, exit ${r.code})`;
 			}
-			const r = await sh(argv, SEELITE, fileLog);
-			const urlOf = (s: string) =>
-				/https:\/\/github\.com\/[^\s"]+\/issues\/\d+/.exec(s)?.[0];
-			if (r.code === 0) return urlOf(r.out) ?? `(filed; see ${fileLog})`;
-			const check = await sh([...argv, "--dry-run"], SEELITE, fileLog);
-			const url = urlOf(check.out);
+			const r = await sh(argv, SEELITE, fileLog, {}, unkillable);
+			if (r.code === 0) return addedNode(r.out) ?? `(filed; see ${fileLog})`;
+			const check = await sh(
+				[...argv, "--dry-run"],
+				SEELITE,
+				fileLog,
+				{},
+				unkillable,
+			);
+			const url = addedNode(check.out);
 			if (!/"found":\s*true/.test(check.out) || url === undefined)
 				throw new Error(
 					`soma graph add exited ${r.code}: ${r.out.slice(-300)}`,
 				);
 			return url;
 		},
-		mail: async (text) => {
+		mail: async (text, detail) => {
 			const body = join(dir, "mail.md");
 			writeFileSync(
 				body,
 				[
 					text,
 					"",
+					...(detail ? [detail, ""] : []),
 					`Logs: ${dir}`,
 					"",
 					"Sent by the seelite-daily-probes job (scripts/daily-probes/run.ts).",

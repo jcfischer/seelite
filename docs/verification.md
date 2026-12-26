@@ -64,13 +64,16 @@ probe lock like any suite; exit 75 with `NOT RUN` is reported as a run that did
 not happen. The reds are re-run together, two at a time; a probe green there is
 reported as a machine flake and files nothing. The probes still red are bisected
 over the merges since the last green day, and grouped by the merge that turned
-them red. The job files one fix node per culprit merge under map #460 (#1 is at
-GitHub's sub-issue limit), with autonomy `propose` and the label
+them red. A probe that an open `daily-probes` node already lists is
+reported as tracked by that node and is neither narrowed nor filed again,
+whatever its culprit. The job files one fix node per culprit merge under map
+#460 (#1 is at GitHub's sub-issue limit), with autonomy `propose` and the label
 `daily-probes`, naming its probes, the merge and the log paths, unless an open
-`daily-probes` node already names that merge (or, for a red with no culprit in
-the window, already lists all of its probes). It mails the principal one
-line: green, flake, the filed nodes, or NOT FINISHED with the reds so far when
-its time budget runs out. The runner is `scripts/daily-probes/run.ts`, run from
+`daily-probes` node already names that merge. Narrowing stops early enough to
+leave the last part of the time budget for filing and the mail, and no filing
+command is killed at the deadline. It mails the principal one line: green,
+flake, each node by number with its probes and culprit, the probes already
+tracked, or NOT FINISHED with the reds so far when the time budget runs out. The runner is `scripts/daily-probes/run.ts`, run from
 a worktree reset to `origin/main`; its schedule, recipient and credentials live
 outside this public repository, with the machine's other scheduled jobs.
 
