@@ -141,6 +141,17 @@ const refused = (envelope: SaveEnvelope, item: ShipmentStep, at = lawful) =>
 		envelope.world.gameTime,
 	);
 
+function expectSettled(envelope: SaveEnvelope) {
+	for (const at of [lawful, refinery, fencePort])
+		for (const item of [
+			"cargo",
+			"cargo-release",
+			"cargo-salvage",
+			"cargo-fence",
+		] as const)
+			expect(give(envelope, item, at)).toBe(envelope);
+}
+
 function aboard(at: number, indices = [0, 1]): SaveEnvelope {
 	let world = found(at);
 	for (const index of indices) world = scoop(world, index, at).world;
@@ -197,8 +208,7 @@ describe("the claim's lifetime", () => {
 			envelope.commander.state.credits,
 		);
 		expect(lines(owned)).toContain("kept as salvage");
-		for (const item of ["cargo", "cargo-salvage", "cargo-fence"] as const)
-			expect(give(owned, item, refinery)).toBe(owned);
+		expectSettled(owned);
 	});
 
 	test("a survivor the salvagers took holds no rights", () => {
@@ -250,8 +260,11 @@ describe("the claim's lifetime", () => {
 
 	test("a failed scoop never changes title", () => {
 		const world = found(EXPIRES);
-		const full = scoop(world, 1, EXPIRES, pilot(20));
+		const full = scoop(world, 1, EXPIRES, pilot(newCommanderHoldT));
 		expect(full.world).toBe(world);
+		expect(full.signals.wreckScoop?.refusal).toContain(
+			`1 t Captain's ${binding.good} must be recovered whole.`,
+		);
 		expect(rowOf(full).items.cargo).toEqual({ tonnes: 1, state: "wreck" });
 	});
 
@@ -300,8 +313,7 @@ describe("the captain's release", () => {
 			[binding.good, "pilot"],
 		]);
 		expect(lines(owned)).toContain("released 1 t");
-		for (const item of ["cargo", "cargo-release", "cargo-fence"] as const)
-			expect(give(owned, item, refinery)).toBe(owned);
+		expectSettled(owned);
 	});
 
 	test("is not offered after the tonne went back to the refinery", () => {
@@ -359,8 +371,7 @@ describe("taking protected goods", () => {
 			),
 		).toBeLessThan(0);
 		expect(lines(sold)).toContain("stolen goods");
-		for (const item of ["cargo", "cargo-release", "cargo-fence"] as const)
-			expect(give(sold, item, fencePort)).toBe(sold);
+		expectSettled(sold);
 	});
 });
 
@@ -490,7 +501,7 @@ describe("what each step says", () => {
 		expect(full.signals.message).toBe("Hold full: nothing changed.");
 	});
 
-	test("lists a lapsed tonne as unclaimed and a bound one as claimed", () => {
+	test("lists the tonne aboard by whose it still is", () => {
 		const names = (envelope: SaveEnvelope) =>
 			holdSummary(
 				newCommander("courier"),
@@ -498,7 +509,11 @@ describe("what each step says", () => {
 				envelope.world,
 			).lines.map((l) => l.goodName);
 		expect(names(aboard(LIVE, [1]))).toEqual([`Claimed ${good}`]);
-		expect(names(aboard(EXPIRES, [1]))).toEqual([`Unclaimed ${good}`]);
+		const protectedTonne = aboard(EXPIRES);
+		expect(names(protectedTonne)).toContain(`Captain's ${good}`);
+		expect(names(give(protectedTonne, "pod", lawful))).toContain(
+			`Unclaimed ${good}`,
+		);
 	});
 
 	test("reads an abandoned tonne at the wreck as unclaimed", () => {
@@ -543,6 +558,19 @@ describe("the saved title", () => {
 				delete row.rescue;
 			}),
 		).not.toThrow();
+	});
+
+	test("is not lapsed before the claim has ended", () => {
+		const message = "missing shipment: inconsistent cargo title";
+		expect(tampered(aboard(LIVE), titled("lapsed"))).toThrow(message);
+		const lapsed = aboard(EXPIRES);
+		expect(tampered(lapsed, (row) => delete row.timeline)).toThrow(message);
+		expect(
+			tampered(lapsed, (row) => {
+				row.claim = { rewardCr: 10 };
+			}),
+		).toThrow(message);
+		expect(tampered(lapsed, () => {})).not.toThrow();
 	});
 
 	test("survives a death once the tonne was handed over", () => {

@@ -18,7 +18,11 @@ import {
 	type ShipmentCadence,
 } from "./missing-shipment-cadence";
 import { buildHaulerPlans } from "./inter-system-traffic";
-import { CARGO_TITLES, type CargoTitle } from "./shipment-claim";
+import {
+	CARGO_TITLES,
+	type CargoTitle,
+	claimExpiresAtS,
+} from "./shipment-claim";
 import {
 	lossPoint,
 	routeLossPoint,
@@ -293,15 +297,15 @@ export function parseMissingShipments(
 	return rows;
 }
 
-function checkCargoTitle(
-	{ title, state }: MissingShipmentRow["items"]["cargo"],
-	rescue: unknown,
-): void {
+function checkCargoTitle(row: MissingShipmentRow, now: number): void {
+	const { title, state } = row.items.cargo;
 	if (title === undefined) return;
 	if (
 		!CARGO_TITLES.includes(title) ||
 		state !== (title === "lapsed" ? "held" : "handed-over") ||
-		(title === "released" && rescue === undefined)
+		(title === "released" && row.rescue === undefined) ||
+		(title === "lapsed" &&
+			(row.claim !== undefined || now < claimExpiresAtS(row)))
 	)
 		return fail("inconsistent cargo title");
 }
@@ -476,7 +480,7 @@ export function parseMissingShipment(
 		items.recorder.partial !== true
 	)
 		return fail();
-	checkCargoTitle(items.cargo, r.rescue);
+	checkCargoTitle(r as MissingShipmentRow, now);
 	if (
 		items.pod.berth !== undefined &&
 		(!named(items.pod.berth) || items.pod.state !== "held")

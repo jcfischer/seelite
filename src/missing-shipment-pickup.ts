@@ -67,7 +67,7 @@ export function scoopShipmentItem(
 		custodyTonnesAboard(holdings.requests, world),
 	);
 	const freeT = hold.capacityT - hold.usedT;
-	const label = shipmentItemLabel(row, key);
+	const label = shipmentItemLabel(row, key, event.at);
 	if (freeT < tonnes)
 		return unchanged(
 			`Hold full: ${freeT} t free; ${tonnes} t ${label} must be recovered whole.`,
@@ -84,7 +84,7 @@ export function scoopShipmentItem(
 		world: withShipment(world, event.galaxyIndex, taken),
 		signals: {
 			wreckScoop: {
-				commodity: shipmentItemLabel(taken, key),
+				commodity: shipmentItemLabel(taken, key, event.at),
 				tonnes,
 				data: key === "recorder",
 				leftT: 0,
