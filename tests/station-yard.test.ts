@@ -12,7 +12,11 @@ import {
 import { HULL_REACH_KM, installAuthoredHull } from "../src/ship-mesh";
 import { SHIPYARD_FORMS } from "../src/shipyard-flight";
 import { STATION_GEOMETRY } from "../src/station";
-import { projectActivity, StationActivity } from "../src/station-activity";
+import {
+	projectActivity,
+	StationActivity,
+	TENDER_PERIOD_S,
+} from "../src/station-activity";
 import { buildStationForm, stationSilhouetteKm } from "../src/station-mesh";
 import { proxyListDistanceKm, stationProxy } from "../src/station-proxy";
 import { TRAFFIC_HULL_POOLS } from "../src/station-traffic";
@@ -153,7 +157,7 @@ describe.each(["authored", "stand-in"] as const)(
 			async (form) => {
 				const grid = new TriangleGrid((await shipyardTriangles(form)).yard);
 				const surface = craftSurface(form);
-				for (let time = 0; time < 240; time += 4) {
+				for (let time = 0; time < TENDER_PERIOD_S; time += 4) {
 					const tender = projectActivity(input(form, time, form)).find(
 						(m) => m.berthed && m.kind === "tug",
 					)!;

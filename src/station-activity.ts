@@ -47,7 +47,7 @@ const activityClock = (a: Approach) => a.time + (a.seed % 997);
 const turn = Math.PI * 2;
 const vec = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
-const TENDER_PERIOD_S = 240;
+export const TENDER_PERIOD_S = 240;
 const YARD_WORK = {
 	a: {
 		pos: vec(0.076, 0.138, -0.624),
