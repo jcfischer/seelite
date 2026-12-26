@@ -484,7 +484,7 @@ export interface LegalStatus {
 	/** The stations that heard an offence, in `compareCarrierKeys` order. */
 	witnesses: CarrierKey[];
 	/**
-	 * The ordinary carriers whose **sustained-fire charge** this pilot has
+	 * The ordinary carriers whose **assault charge** this pilot has
 	 * already paid, in `compareCarrierKeys` order (#396, `legal.ts`).
 	 *
 	 * The fourth member, arriving by the same door as the third and for the same

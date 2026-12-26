@@ -358,6 +358,15 @@ describe("production contract ownership", () => {
 		];
 		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...readers]));
 	});
+	test("the carrier hit, moved out of Game, selects exactly the probes that hit a carrier and smoke (node #1681)", () => {
+		const selected = impact(["src/carrier-hit.ts"]).probes!;
+		const hitters = [
+			"probe-traffic-engagement.mjs",
+			"probe-witnesses.mjs",
+			"probe-variants-loadouts.mjs",
+		];
+		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...hitters]));
+	});
 	test("the station visit, moved out of Game, selects the probes that read its state and smoke (node #1622)", () => {
 		const selected = impact(["src/station-visit.ts"]).probes!;
 		const readers = [

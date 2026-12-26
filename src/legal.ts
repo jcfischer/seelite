@@ -45,7 +45,7 @@
  * struck carrier is standing in its home berth, and that is what tells a kill it
  * is superseding a strike. **An assault has no such fact to read.** A traffic
  * carrier under fire receives exactly one transition from the player, H3c's
- * `disable`, and it is the hull strike that writes it; the sustained-fire charge
+ * `disable`, and it is the hull strike that writes it; the assault charge
  * lands *before* the first hull point is spent, while the target is still an
  * operational Clean ship with nothing on its row saying anything happened to it.
  * A field on that row would have to describe a state the row's own enumeration
