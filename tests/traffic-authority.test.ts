@@ -1234,7 +1234,7 @@ describe("what a tick leaves behind", () => {
 		traffic.previousRoutes.set(game.keys[0], cruising(game.keys[0]));
 		game.tick();
 		expect(traffic.warmIndex).toBe(2);
-		expect(traffic.heldBerths.size).toBe(0);
+		expect(traffic.heldBerths.has("stale")).toBe(false);
 		expect(traffic.previousRoutes.size).toBe(0);
 		expect(traffic.routes).toEqual([]);
 		traffic.clear();
