@@ -408,9 +408,9 @@ const PLACERS = {
 			g.clockHeld = true;
 			void g.beginDeathSequence(undefined, "eject");
 			g.deathWriteSettled = true;
-			g.stepDeathSequence(DEATH_TIMING.powerLossS);
-			g.stepDeathSequence(DEATH_TIMING.ejectOutsideS * 0.45);
-			g.stepDeathSequence = () => {};
+			g.death.step(DEATH_TIMING.powerLossS);
+			g.death.step(DEATH_TIMING.ejectOutsideS * 0.45);
+			g.death.step = () => {};
 			g.render();
 		});
 		return "ejected courier · whole and unlit";
@@ -426,9 +426,9 @@ const PLACERS = {
 			g.takeDamage(1e6, "fore", "view", { kind: "gunfire", name: "a raider" });
 			void g.beginDeathSequence();
 			g.deathWriteSettled = true;
-			g.stepDeathSequence(DEATH_TIMING.powerLossS);
-			g.stepDeathSequence(DEATH_TIMING.hullS + 0.4);
-			g.stepDeathSequence = () => {};
+			g.death.step(DEATH_TIMING.powerLossS);
+			g.death.step(DEATH_TIMING.hullS + 0.4);
+			g.death.step = () => {};
 			g.render();
 		});
 		return "lost courier · explosion at 0.4 s";

@@ -846,7 +846,7 @@ await page.evaluate(async () => {
 				fade: run.fade,
 				hull: g.shipMesh.visible,
 				exploding: run.exploding,
-				exploded: g.deathExploded,
+				exploded: g.death.exploded,
 				lights,
 				camera: run.camera?.pos,
 				clip: g.shipMesh.position.clone().project(g.nearCamera),
@@ -922,7 +922,7 @@ check(
 check(
 	"no frame starts an explosion and no explosion cue plays",
 	sequence.cues === 0 &&
-		sequence.samples.every((s) => !s.exploding && !s.exploded),
+		sequence.samples.every((s) => !s.exploding && s.exploded === false),
 	JSON.stringify({ cues: sequence.cues }),
 );
 await inspectReload(["You ejected.", "Your beacon is transmitting."]);
@@ -1125,7 +1125,7 @@ for (const mode of ["failed", "permadeath", "enclosed"]) {
 	check(
 		mode + ": eject reaches its dark frame without an explosion",
 		text.includes("You ejected.") &&
-			(await p.evaluate(() => !window.__seelite.deathExploded)),
+			(await p.evaluate(() => window.__seelite.death.exploded === false)),
 	);
 	if (mode === "failed")
 		check(

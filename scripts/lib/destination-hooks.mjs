@@ -762,7 +762,6 @@ export async function installDestinationHooks() {
 				: [];
 			return {
 				charged: g.chargedRender ? { ...g.chargedRender } : null,
-				standing: g.chargeNotice ?? null,
 				lines,
 			};
 		},
