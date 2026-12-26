@@ -9,6 +9,7 @@ import {
 	shipyardTriangles,
 	TriangleGrid,
 } from "../scripts/lib/shipyard-proxies";
+import { HABITAT_ROTOR_NAME } from "../src/ship-detail";
 import { HULL_REACH_KM, installAuthoredHull } from "../src/ship-mesh";
 import { SHIPYARD_FORMS } from "../src/shipyard-flight";
 import { STATION_GEOMETRY } from "../src/station";
@@ -93,15 +94,22 @@ function surfaceM(root: Object3D, into = new Map<string, Vector3>()) {
 	return into;
 }
 
+const MOVING_PARTS = [HABITAT_ROTOR_NAME, "Plating"];
+
 function craftSurface(form: Form) {
 	const built = buildStationForm("shipyard", form, 0x888888, 0, 0);
 	built.root.scale.setScalar(CORE_KM);
 	const work = new StationActivity();
 	const points = new Map<string, Vector3>();
-	for (const time of [0.1, 2.5, 5, 7.8, 9.6]) {
+	for (const [i, time] of [0.1, 2.5, 5, 7.8, 9.6].entries()) {
 		work.update(built.root, input(form, time, form));
 		built.root.updateMatrixWorld(true);
-		surfaceM(built.root.getObjectByName("yard")!, points);
+		const ship = built.root.getObjectByName("yard")!;
+		if (i === 0) surfaceM(ship, points);
+		else
+			ship.traverseVisible((part) => {
+				if (MOVING_PARTS.includes(part.name)) surfaceM(part, points);
+			});
 	}
 	work.detach();
 	built.dispose();
@@ -111,28 +119,40 @@ function craftSurface(form: Form) {
 describe.each(["authored", "stand-in"] as const)(
 	"the megaship in the shipyard, %s hull",
 	(hull) => {
+		const staged = new Map<Form, ReturnType<typeof stage>>();
+		async function stage(form: Form) {
+			const { yard, drum } = await shipyardTriangles(form);
+			return {
+				grid: new TriangleGrid(yard),
+				drum: drum.flat(),
+				surface: craftSurface(form),
+			};
+		}
+		function stagedYard(form: Form) {
+			if (!staged.has(form)) staged.set(form, stage(form));
+			return staged.get(form)!;
+		}
 		beforeAll(async () => {
 			await installShippedShipyards();
 			if (hull === "authored") await installShippedSevenShip("dreadnought");
 		});
 		afterAll(() => {
+			staged.clear();
 			installAuthoredHull("dreadnought", undefined);
 			uninstallShipyards();
 		});
 		test.each([...SHIPYARD_FORMS])(
 			"form %s: hull and moving tools keep working room from the drawn yard, its solid and the drum",
 			async (form) => {
-				const { yard, drum } = await shipyardTriangles(form);
-				const grid = new TriangleGrid(yard);
+				const { grid, drum, surface: points } = await stagedYard(form);
 				const solid = stationProxy("shipyard", form, 0, 0)!.static;
 				const room = WORKING_ROOM_M[form];
 				let drumRadiusM = 0;
 				let drumRearM = Number.POSITIVE_INFINITY;
-				for (const v of drum.flat()) {
+				for (const v of drum) {
 					drumRadiusM = Math.max(drumRadiusM, Math.hypot(v.x, v.y));
 					drumRearM = Math.min(drumRearM, v.z);
 				}
-				const points = craftSurface(form);
 				expect(points.length).toBeGreaterThan(5_000);
 				for (const p of points) {
 					const at = `${form} ${p.toArray().map(Math.round)}`;
@@ -155,8 +175,7 @@ describe.each(["authored", "stand-in"] as const)(
 		test.each([...SHIPYARD_FORMS])(
 			"form %s: the tender works close by the hull and touches neither it nor the drawn yard",
 			async (form) => {
-				const grid = new TriangleGrid((await shipyardTriangles(form)).yard);
-				const surface = craftSurface(form);
+				const { grid, surface } = await stagedYard(form);
 				for (let time = 0; time < TENDER_PERIOD_S; time += 4) {
 					const tender = projectActivity(input(form, time, form)).find(
 						(m) => m.berthed && m.kind === "tug",
