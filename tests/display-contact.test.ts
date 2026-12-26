@@ -900,8 +900,10 @@ test("a hull in the target panel is a WRECK only when it is destroyed", () => {
 		targetDesignation({ ...wreck, ...over });
 	expect(hull({})).toBe("WRECK · FREIGHTER");
 	expect(hull({ condition: "destroyed" })).toBe("WRECK · FREIGHTER");
-	expect(hull({ condition: "disabled" })).toBe("FREIGHTER");
-	expect(hull({ condition: "operational" })).toBe("FREIGHTER");
+	const ship = (condition: DisplayContact["condition"]) =>
+		hull({ kind: "ship", condition });
+	expect(ship("disabled")).toBe("SHIP · FREIGHTER · DISABLED");
+	expect(ship("operational")).toBe("SHIP · FREIGHTER · UNKNOWN");
 	expect(hull({ shipType: undefined })).toBe("WRECK");
 	const { velocity: _, scannerClass: __, ...plain } = wreck;
 	expect(targetDesignation(plain as DisplayContact)).toBe("WRECK");

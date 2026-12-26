@@ -1,5 +1,6 @@
 import {
 	asOpponent,
+	attackOrders,
 	type OpenedAttack,
 	paceAttack,
 } from "../../src/attack-site";
@@ -43,7 +44,7 @@ export function fight(
 			inCruise: true,
 			pilot: asOpponent(pilot, victim),
 			shot: NO_SHOT,
-			orders: { holdFire: paced && !site.firing },
+			orders: paced ? attackOrders(site, victim, encounter.raider) : {},
 		});
 		encounter = step.encounter;
 		if (step.raiderHit) {

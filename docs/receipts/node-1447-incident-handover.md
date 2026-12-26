@@ -18,6 +18,7 @@ Default: An attack that would start with the pilot inside `TRAFFIC_DEMATERIALIZE
 Default: While nobody is near, both ships rest beside the body they were near. Their speed is kept and they have it again when a pilot returns.
 Default: Time away wears the freighter by the share of the time that passed, and the raider recharges by the law every ship recharges by.
 Default: A raider that the pilot hits turns on the pilot, also after its freighter is gone. It returns to the freighter when the pilot goes into cruise.
+Default: A raider whose time is up breaks off when the freighter is out of its gun range, and the freighter goes free. The principal decided this on 2026-12-26. In gun range it keeps firing and can still win. A pilot who leaves before that gives the time that was left back to the timeline.
 Default: A freighter that someone other than its raider destroys is not a loss to pirates.
 Default: No Journal line is written for a freighter that was saved.
 
@@ -27,12 +28,12 @@ Default: No Journal line is written for a freighter that was saved.
 
 ## Limits
 
-- Raider and freighter fly at the same top speed. A raider that a pilot has drawn out of gun range and then left by cruising does not catch the freighter again, so that local fight does not end while the pilot stays near.
+- Raider and freighter fly at the same top speed, so a raider that was drawn out of gun range does not catch the freighter again. The break-off rule ends that fight, but only once the raider's time is up.
 - The crossing probe loads its save by parsing it into the running page. It does not reload the page, which is how a player loads.
 
 ## Verification
 
 - `tests/incident-handover.test.ts`: both directions twice with a save each way, an approach broken off by a jump, one loss, one raider, refusals and old rows.
 - `tests/attack-site.test.ts`: place, heading, speed and condition of both ships across a departure and a return, and the paced fight.
-- `tests/attack-flight.test.ts`: `Game`'s own methods for a reset and a death during an attack, and a raider that is shot after the kill.
+- `tests/attack-flight.test.ts`: `Game`'s own methods for a reset and a death during an attack, a raider that is shot after the kill, and the three outcomes of the break-off rule.
 - `npm run probe:one -- traffic-continuity`: not run yet.

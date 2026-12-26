@@ -1,7 +1,13 @@
 import type { CarrierKey } from "./carrier-key";
-import type { CombatEnemyState } from "./combat-enemy";
+import { type CombatEnemyState, GUN_RANGE_KM } from "./combat-enemy";
 import { wreckFramePose } from "./derelict";
-import { combatFit, type DuelPilot, type Raider, raiderAtDrop } from "./duel";
+import {
+	combatFit,
+	type DuelPilot,
+	type Raider,
+	type RaiderOrders,
+	raiderAtDrop,
+} from "./duel";
 import { type AttackScene, endurance, type HullScene } from "./incident-attack";
 import type { Loadout } from "./loadout";
 import { openShipmentIn } from "./missing-shipment-rows";
@@ -10,7 +16,7 @@ import { RAIDER_HULL_ID } from "./raider-slots";
 import { fullCondition, type ShipCondition } from "./ship-condition";
 import type { System } from "./sim";
 import { type Engagement, engage } from "./traffic-engagement";
-import { add, sub } from "./vec3";
+import { add, length, sub } from "./vec3";
 import type { WorldState } from "./world-state";
 
 const PASS_SHARE = 0.08;
@@ -111,6 +117,17 @@ export function paceAttack(
 	const pass = PASS_SHARE * endurance(fullCondition("freighter"));
 	const firing = paceS === 0 || above > (site.firing ? 0 : pass);
 	return { ...site, paceS, firing };
+}
+
+/** What the raider does about its victim this step. Once its time is up it
+ *  breaks off from a freighter that its guns do not reach. */
+export function attackOrders(
+	{ paceS, firing }: AttackSite,
+	victim: Pick<Engagement, "flight">,
+	raider: Pick<Raider, "flight">,
+): RaiderOrders {
+	const gapKm = length(sub(victim.flight.ship.pos, raider.flight.ship.pos));
+	return { holdFire: !firing, leave: paceS === 0 && gapKm > GUN_RANGE_KM };
 }
 
 /** Both ships as they are now, against the body the attack is near. */

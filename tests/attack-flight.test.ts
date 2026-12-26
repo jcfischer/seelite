@@ -7,7 +7,10 @@ import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { fullCondition } from "../src/ship-condition";
 import { makeSystem, makeWorld, steadyFrame } from "../src/sim";
-import { TRAFFIC_MATERIALIZE_KM } from "../src/station-traffic";
+import {
+	TRAFFIC_DEMATERIALIZE_KM,
+	TRAFFIC_MATERIALIZE_KM,
+} from "../src/station-traffic";
 import { generateContents } from "../src/system";
 import { add, length, normalizeOr, sub, v3 } from "../src/vec3";
 import { idleWitchspace } from "../src/witchspace";
@@ -246,5 +249,62 @@ describe("a raider the pilot has provoked", () => {
 		expect(gap()).toBeLessThan(before);
 		expect(row().phase).toBe("attacked");
 		expect(game.leg.encounter.phase).toBe("duel");
+	});
+
+	const lured = async () => {
+		const flown = await attackedGame();
+		flown.hitRaider();
+		flown.beside(60);
+		flown.fly(40);
+		flown.game.leg.regime = "cruise";
+		flown.fly(1);
+		expect(flown.game.leg.attackSite.provoked).toBe(false);
+		return flown;
+	};
+
+	test("lured away and left by a cruise, breaks off when its time is up", async () => {
+		const { game, row, fly, heard } = await lured();
+		let freed = 0;
+		const adopt = game.adoptWorld;
+		game.adoptWorld = (next: WorldState) => {
+			if (row().phase === "attacked" && rowOf(next).phase === "freed") freed++;
+			adopt(next);
+		};
+		fly(game.leg.attackSite.paceS - 5);
+		expect(row().phase).toBe("attacked");
+		fly(120);
+		expect(freed).toBe(1);
+		expect(row().phase).toBe("freed");
+		expect(heard).not.toContain(binding.key);
+		expect(game.leg.encounter).toBeNull();
+		expect(game.leg.attackSite).toBeNull();
+		expect(game.commerceWorld.galaxies[0].missingShipments).toHaveLength(1);
+	});
+
+	test("lured away, still leaves the time that was left to the timeline", async () => {
+		const { game, row, victim } = await lured();
+		const { leftS } = row().clock!;
+		game.world.ship.pos = add(
+			victim().flight.ship.pos,
+			v3(TRAFFIC_DEMATERIALIZE_KM + 1, 0, 0),
+		);
+		game.advanceShipmentClock();
+		expect(row()).toMatchObject({
+			phase: "attacked",
+			clock: { sinceS: game.world.gameTime, leftS },
+		});
+		expect(game.leg.attackSite).toBeNull();
+		const due = game.world.gameTime + leftS;
+		expect(rowOf(advanceTo(game.commerceWorld, due)).phase).toBe("lost");
+	});
+
+	test("in gun range when its time is up, goes on firing and can win", async () => {
+		const { game, row, fly } = await attackedGame();
+		fly(game.leg.attackSite.paceS - 10);
+		game.leg.attackSite = { ...game.leg.attackSite, paceS: 0 };
+		fly(DT);
+		expect(row().phase).toBe("attacked");
+		fly(INCIDENT_ATTACK_S, () => row().phase !== "attacked");
+		expect(row().phase).toBe("lost");
 	});
 });

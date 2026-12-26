@@ -2,6 +2,7 @@ import { type FieldPlan, fieldCentreVelocity } from "./asteroid-field";
 import {
 	type AttackSite,
 	asOpponent,
+	attackOrders,
 	attackScene,
 	openAttack,
 	ownedAttack,
@@ -15257,9 +15258,10 @@ class Game {
 			inCruise,
 			pilot: paced && victim ? asOpponent(pilot, victim) : pilot,
 			shot,
-			orders: paced
-				? { holdFire: !paced.firing }
-				: { leave: !this.raiderHuntsPilot() },
+			orders:
+				paced && victim && encounter.raider
+					? attackOrders(paced, victim, encounter.raider)
+					: { leave: !this.raiderHuntsPilot() },
 		});
 		this.leg.encounter = step.encounter;
 		this.leg.encounterView = step.contact;
