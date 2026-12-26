@@ -239,18 +239,39 @@ describe("a missile", () => {
 		]);
 	});
 
-	test("one the pilot did not fire is no assault, and leaves the latch open", () => {
-		const { fight, consequences } = land(fightWith(), missile(1, v3(), false));
-		expect(said(consequences)).toEqual(["hail"]);
-		expect(fight.assaultCharged).toBe(false);
+	test("one the pilot did not fire is nobody's offence, on any rung", () => {
+		const absorbed = land(
+			fightWith("patrol", {}, false),
+			missile(1, v3(), false),
+		);
+		expect(absorbed.consequences).toEqual([]);
+		expect(absorbed.fight).toMatchObject({
+			assaultCharged: false,
+			struckOnce: false,
+			intent: "civilian",
+		});
+		const other = {
+			causeKind: "missile",
+			actorId: "unrecorded",
+			playerRole: "none",
+		} as const;
+		const struck = land(bared(fightWith()), missile(1, v3(), false));
+		expect(said(struck.consequences)).toEqual(["disable", "repair-start"]);
+		expect(causes(struck.consequences)).toEqual([other]);
+		const killed = land(fightWith(), missile(LETHAL, v3(), false));
+		expect(said(killed.consequences)).toEqual(["destroy", "wreck"]);
+		expect(causes(killed.consequences)).toEqual([other]);
 	});
 
 	test("leaves a charge already paid latched, whoever fired it", () => {
-		const paid = fightWith("freighter", { assaultCharged: true });
+		const paid = fightWith("freighter", {
+			assaultCharged: true,
+			struckOnce: true,
+		});
 		for (const byPilot of [true, false]) {
 			const { fight, consequences } = land(paid, missile(1, v3(), byPilot));
-			expect(said(consequences)).toEqual(["hail"]);
-			expect(fight.assaultCharged).toBe(true);
+			expect(consequences).toEqual([]);
+			expect(fight).toMatchObject({ assaultCharged: true, struckOnce: true });
 		}
 	});
 

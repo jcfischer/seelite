@@ -235,8 +235,8 @@ shields could take the hit (the carrier, the dreadnought and the voyager on thei
 default fits) hailed and nothing was charged. Everything else is the rung's own:
 its 13, the latch per carrier it shares with the gun, H9's pair rule, H5's
 hearers, and F7's judgement, so a hit on a Wanted or Fugitive carrier is free. A
-missile somebody else fired is not the pilot's assault, and a collision charges
-nothing (`collision.md` §10).
+missile somebody else fired is not the pilot's act on any rung, whether it
+strikes the hull or kills, and a collision charges nothing (`collision.md` §10).
 
 **Why five seconds, for the gun.** `ASSAULT_FIRE_S` is 28% of the **17.7 s of landed fire** an
 unbroken beam takes to open one facing of a freighter — a figure with an

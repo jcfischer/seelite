@@ -108,17 +108,19 @@ describe("what a missile does not charge", () => {
 			expect(run.game.leg.charged.text).toBe("");
 		});
 
-	test("one the pilot did not fire is nobody's assault", async () => {
-		const run = await at("carrier");
-		run.missile({ shooterName: "Lethargy One" });
-		expect(law(run)).toEqual({
-			heat: 0,
-			updatedAt: law(run).updatedAt,
-			witnesses: [],
-			assaulted: [],
+	for (const hull of ["carrier", "freighter", "courier"] as const)
+		test(`one the pilot did not fire at a ${hull} is not theirs`, async () => {
+			const run = await at(hull);
+			run.missile({ shooterName: "Lethargy One" });
+			expect(law(run)).toEqual({
+				heat: 0,
+				updatedAt: law(run).updatedAt,
+				witnesses: [],
+				assaulted: [],
+			});
+			expect(run.game.charges).toEqual([]);
+			expect(run.game.hails).toEqual([]);
 		});
-		expect(run.game.charges).toEqual([]);
-	});
 
 	test("a collision with the pilot stays free", async () => {
 		const run = await at("carrier");

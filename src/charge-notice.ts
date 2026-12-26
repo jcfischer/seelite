@@ -54,7 +54,7 @@ export const CHARGE_READ_S = 1.2;
 /** The acts the assault rung is charged for, in the words the pilot reads. */
 export type AssaultAct = "sustained fire" | "missile hit";
 
-/** One charge for assault, as the glass and the log both need it. */
+/** One charge for assault, as the glass and Events both need it. */
 export interface ChargeEvent {
 	act: AssaultAct;
 	/** The carrier the act was done to. */

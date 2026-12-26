@@ -52,12 +52,19 @@ export type CarrierConsequence =
 	| { kind: "wreck" }
 	| { kind: "exit"; text: string };
 
+const OTHER_MISSILE: Provenance = {
+	causeKind: "missile",
+	actorId: "unrecorded",
+	playerRole: "none",
+};
+
 interface Landed {
 	fight: Engagement;
 	returnFire?: { amount: number; side: ShieldSide } | null;
 	hails: boolean;
 	assault: AssaultAct | null;
-	cause?: Provenance;
+	cause: Provenance;
+	offends: boolean;
 	collision?: { pilotDead: boolean };
 }
 
@@ -75,6 +82,8 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			returnFire: step.returnFire,
 			hails: step.firstHit,
 			assault: step.assaultCrossed ? "sustained fire" : null,
+			cause: PLAYER_KILL,
+			offends: true,
 		};
 	}
 	if (hit.by === "missile") {
@@ -82,16 +91,19 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 			fight.flight.nose,
 			sub(hit.from, fight.flight.ship.pos),
 		);
-		const assaults = hit.byPilot && !fight.assaultCharged;
+		const { byPilot } = hit;
+		const assaults = byPilot && !fight.assaultCharged;
 		return {
 			fight: {
-				...provoke(fight),
-				struckOnce: true,
+				...(byPilot ? provoke(fight) : fight),
+				struckOnce: fight.struckOnce || byPilot,
 				assaultCharged: fight.assaultCharged || assaults,
 				condition: hurt(fight.condition, [{ damage: hit.damage, side }]),
 			},
-			hails: !fight.struckOnce,
+			hails: byPilot && !fight.struckOnce,
 			assault: assaults ? "missile hit" : null,
+			cause: byPilot ? PLAYER_KILL : OTHER_MISSILE,
+			offends: byPilot,
 		};
 	}
 	const { pos, vel, impacts } = hit.step;
@@ -105,7 +117,10 @@ function land(fight: Engagement, hit: CarrierHit): Landed {
 		},
 		hails: false,
 		assault: null,
-		cause: impacts.length ? impactCauseOf(impacts, PLAYER_SHIP_ID) : undefined,
+		cause: impacts.length
+			? impactCauseOf(impacts, PLAYER_SHIP_ID)
+			: PLAYER_KILL,
+		offends: false,
 		collision: { pilotDead: hit.pilotDead },
 	};
 }
@@ -123,7 +138,7 @@ export function hitCarrier(
 	{ actor, condition: from, now }: StruckCarrier,
 ): { fight: Engagement; lost: boolean; consequences: CarrierConsequence[] } {
 	const landed = land(fight, hit);
-	const { collision, cause = PLAYER_KILL, returnFire } = landed;
+	const { collision, cause, offends, returnFire } = landed;
 	const outcome = impactOutcome(fight.condition, landed.fight.condition, from);
 	const lost = outcome === "kill";
 	const consequences: CarrierConsequence[] = [];
@@ -146,17 +161,17 @@ export function hitCarrier(
 		consequences.push({ kind: "transition", event });
 	if (lost) consequences.push({ kind: "wreck" });
 	if (lost || outcome === "divert") {
-		if (!collision)
+		if (offends)
 			consequences.push({
 				kind: "offence",
 				offence: lost ? "destroyed" : "struck",
 			});
-		else if (lost)
+		else if (collision && lost)
 			consequences.push({
 				kind: "exit",
 				text: `${actor.callsign} destroyed in a collision`,
 			});
-		else if (!collision.pilotDead)
+		else if (collision && !collision.pilotDead)
 			consequences.push({
 				kind: "exit",
 				text: `${actor.callsign} disabled in a collision — running home`,

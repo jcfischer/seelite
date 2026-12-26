@@ -8248,6 +8248,7 @@ class Game {
 					actor,
 					{ pos: contact.pos, vel: contact.velocity },
 					pilot.frame.start,
+					true,
 				),
 			);
 		}
@@ -8257,6 +8258,7 @@ class Game {
 		actor: TrafficActor,
 		ship: { pos: Vec3; vel: Vec3 },
 		frameVel: Vec3,
+		byPilot: boolean,
 	): Engagement {
 		const route = this.trafficRouteByKey(actor.key);
 		return this.engageCarrier(
@@ -8266,7 +8268,7 @@ class Game {
 				nose: route?.nose ?? normalizeOr(sub(ship.vel, frameVel), v3(0, 0, -1)),
 				up: route?.up ?? null,
 			},
-			true,
+			byPilot,
 		);
 	}
 
@@ -8521,7 +8523,7 @@ class Game {
 			text: chargeLogText(event),
 		});
 		// Bounded like the hails, and for the same reason: a screenful is what
-		// the log can show, and a held trigger may not grow this past one.
+		// Events can show, and a held trigger may not grow this past one.
 		if (this.charges.length > CHARGE_LOG_KEEP) this.charges.shift();
 	}
 
@@ -14872,16 +14874,12 @@ class Game {
 		}
 		const actor = this.trafficActorByKey(target.id as CarrierKey);
 		if (!actor) return;
+		const byPilot = missile.shooterName === undefined;
 		this.landCarrierHit(
 			actor,
 			this.trafficEngagements.get(actor.key) ??
-				this.engageAsDrawn(actor, target, this.localFrame()),
-			{
-				by: "missile",
-				from: missile.pos,
-				damage: MISSILE.damage,
-				byPilot: missile.shooterName === undefined,
-			},
+				this.engageAsDrawn(actor, target, this.localFrame(), byPilot),
+			{ by: "missile", from: missile.pos, damage: MISSILE.damage, byPilot },
 		);
 	}
 
