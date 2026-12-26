@@ -68,6 +68,7 @@ import { raySourcePasses } from "./lib/airless-ray-source.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
+	courierDeckDrawn,
 	courierDeckLoaded,
 	installDeckStatusProbe,
 } from "./lib/courier-deck-probe.mjs";
@@ -1056,6 +1057,7 @@ await settleBakes();
 				);
 			}, on);
 		await setShells(false);
+		await courierDeckDrawn(page);
 		/**
 		 * **Both arms are pinned**, and the procedural one to `four-tap` by name.
 		 *
@@ -1094,33 +1096,29 @@ await settleBakes();
 				[baker, radii],
 			);
 			await settleBakes();
-			const capture = async (allowed) => {
-				await page.evaluate(
-					(pin) => window.__seelite.setSurfacePin(pin),
-					allowed ? "baked" : "four-tap",
+			return page.evaluate(async (id) => {
+				const { pairedBodySignatures } = await import(
+					"/scripts/lib/paired-body-signatures.mjs"
 				);
-				await page.evaluate(() => {
-					window.__seelite.render(0);
-					window.__seelite.render(0);
-				});
-				// Read back rather than assumed: a pin is refused on a body with no
-				// complete cube, and a refused arm would print as agreement.
-				const drawnWith = await page.evaluate(
-					(id) => window.__seelite.bodyVisuals.get(id).surfacePath(),
-					baker,
+				const game = window.__seelite;
+				const captures = [];
+				const decks = [];
+				for (const pin of ["baked", "four-tap"]) {
+					game.setSurfacePin(pin);
+					game.render(0);
+					game.render(0);
+					const drawnWith = game.bodyVisuals.get(id).surfacePath();
+					if (drawnWith !== pin)
+						throw new Error(
+							`the agreement check asked for "${pin}" and ${id} is drawn with "${drawnWith}"`,
+						);
+					captures.push(window.__discBox(id));
+					decks.push(window.__deckStatus.drawn());
+				}
+				return pairedBodySignatures(captures[0], captures[1], 6).map(
+					(signature, index) => ({ ...signature, deckDrawn: decks[index] }),
 				);
-				const wanted = allowed ? "baked" : "four-tap";
-				if (drawnWith !== wanted)
-					throw new Error(
-						`the agreement check asked for "${wanted}" at ${radii} radii and ` +
-							`${baker} is drawn with "${drawnWith}"`,
-					);
-				return page.evaluate(
-					([id, grid]) => window.__bodySignature(id, grid),
-					[baker, 6],
-				);
-			};
-			return [await capture(true), await capture(false)];
+			}, baker);
 		};
 		/**
 		 * **Four radii and two and a half, and deliberately not eight.**
@@ -1192,8 +1190,11 @@ await settleBakes();
 				const medianRatio = median / Math.max(discMean, 1);
 				check(
 					`${surface} agrees with its own cube on the lit face at ${radii} radii`,
-					pairs.length >= 8 && ratio <= AGREEMENT,
-					`${pairs.length} comparable patches, disc mean luma ${discMean.toFixed(1)},` +
+					pairs.length >= 8 &&
+						withBake.deckDrawn &&
+						without.deckDrawn &&
+						ratio <= AGREEMENT,
+					`${pairs.length} comparable patches, deck drawn ${withBake.deckDrawn}/${without.deckDrawn}, disc mean luma ${discMean.toFixed(1)},` +
 						` median off by ${(medianRatio * 100).toFixed(1)}%,` +
 						` worst patch off by ${worst.toFixed(1)} = ${(ratio * 100).toFixed(1)}%` +
 						` against a ${(AGREEMENT * 100).toFixed(0)}% band` +

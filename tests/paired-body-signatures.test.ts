@@ -1,0 +1,64 @@
+import { expect, test } from "bun:test";
+import { pairedBodySignatures } from "../scripts/lib/paired-body-signatures.mjs";
+
+const capture = (left: number, value: (x: number) => number) => {
+	const width = 12;
+	const shown = new Uint8Array(width * 4 * 4);
+	for (let y = 0; y < 4; y++)
+		for (let x = 0; x < width; x++)
+			for (let channel = 0; channel < 3; channel++)
+				shown[(y * width + x) * 4 + channel] = value(x);
+	return {
+		W: width,
+		H: 4,
+		x0: left,
+		y0: 0,
+		x1: width - 1,
+		y1: 3,
+		changed: (width - left) * 4,
+		shown,
+		moved: (i: number) => (i / 4) % width >= left,
+	};
+};
+
+test("a threshold crossing does not move a comparison across a cabin edge", () => {
+	const edge = (x: number) => (x < 6 ? 120 : 10);
+	const first = capture(0, edge);
+	const second = capture(2, edge);
+	const [a, b] = pairedBodySignatures(first, second, 2);
+	expect(a.patches).toEqual([
+		[120, 120, 120],
+		[10, 10, 10],
+		[120, 120, 120],
+		[10, 10, 10],
+	]);
+	expect(b).toEqual(a);
+	expect(a.pixels).toBe(40);
+	expect(pairedBodySignatures(second, first, 2)).toEqual([b, a]);
+});
+
+test("different surface colours remain different on the shared support", () => {
+	const [a, b] = pairedBodySignatures(
+		capture(0, () => 40),
+		capture(1, () => 80),
+		2,
+	);
+	expect(a.patches).toEqual(new Array(4).fill([40, 40, 40]));
+	expect(b.patches).toEqual(new Array(4).fill([80, 80, 80]));
+	expect(a.pixels).toBe(b.pixels);
+});
+
+test("a missing body or too little shared surface cannot supply patches", () => {
+	const first = capture(0, () => 40);
+	const second = capture(9, () => 40);
+	const signatures = pairedBodySignatures(first, second, 2);
+	for (const signature of signatures) {
+		expect(signature.patches).toEqual([null, null, null, null]);
+		expect(signature.pixels).toBe(12);
+	}
+	second.changed = 0;
+	expect(pairedBodySignatures(first, second, 2)).toEqual([
+		{ pixels: 0, patches: [] },
+		{ pixels: 0, patches: [] },
+	]);
+});
