@@ -49,6 +49,22 @@ describe("a carrier's flight clear of its station (#1673)", () => {
 		expect(TRAFFIC_STATION_LOCAL_SPEED_KM_S).toBe(LAUNCH_EXIT_KMS);
 	});
 
+	test("it brakes onto the coast at the rate it sped up at", () => {
+		const coastFromS = 4.4525 / 0.085;
+		const coastKm = (atS: number) => LINE_KM - 0.015 * (TOTAL_S - atS);
+		for (const [beforeS, behindKm, kmS] of [
+			[3.4, 0.1445, 0.1],
+			[2, 0.05, 0.065],
+			[1, 0.0125, 0.04],
+			[0, 0, 0.015],
+		]) {
+			const atS = coastFromS - beforeS;
+			const at = departureAt(LINE_KM, atS);
+			expect(coastKm(atS) - at.km).toBeCloseTo(behindKm, 9);
+			expect(at.kmS).toBeCloseTo(kmS, 9);
+		}
+	});
+
 	test("the next carrier out stays more than a hull behind it", () => {
 		for (let atS = TRAVERSAL_SECONDS_NEAR; atS <= TOTAL_S; atS += 0.5)
 			expect(

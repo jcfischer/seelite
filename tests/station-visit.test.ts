@@ -512,6 +512,7 @@ describe("the traversal", () => {
 
 	test("a launch skipped behind a ship still at the release skips once it has gone (#1673)", () => {
 		const { world, visit, park } = station();
+		expect(visit.skipHeld).toBe(false);
 		park();
 		visit.launch();
 		const { law } = visit.dock;

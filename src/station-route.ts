@@ -1942,11 +1942,9 @@ function projectTrafficVisit(
 	const homeBerthTaken = input.occupiedByStation
 		?.get(actor.homeStationId)
 		?.has(homeBerth.id);
-	if (
-		outbound.phase === "abstract-away" &&
-		gameTime >= returnReadyAtS &&
-		!homeBerthTaken
-	)
+	if (outbound.phase === "abstract-away" && homeBerthTaken)
+		return markVisit(outbound, outboundCommitments);
+	if (outbound.phase === "abstract-away" && gameTime >= returnReadyAtS)
 		return markVisit(
 			withRoute(
 				actor,

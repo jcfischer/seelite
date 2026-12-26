@@ -30,6 +30,7 @@ export function departureAt(
 ): { km: number; kmS: number } {
 	const totalS = departureSeconds(lineKm);
 	if (elapsedS >= totalS) return { km: lineKm, kmS: 0 };
+	// Stryker disable next-line EqualityOperator: at the end of the ramp both laws give the same place and speed
 	if (elapsedS < RAMP_S)
 		return { km: rampKm(elapsedS), kmS: ACCEL_KMS2 * elapsedS };
 	const coastKm = lineKm - COAST_KM_S * (totalS - elapsedS);
@@ -38,6 +39,7 @@ export function departureAt(
 	const untilCoastS =
 		(coastKm - fastKm) / (TRAFFIC_STATION_LOCAL_SPEED_KM_S - COAST_KM_S) +
 		BRAKE_S / 2;
+	// Stryker disable next-line EqualityOperator: at the start of the brake both laws give the same place and speed
 	if (untilCoastS > BRAKE_S)
 		return { km: fastKm, kmS: TRAFFIC_STATION_LOCAL_SPEED_KM_S };
 	const brakingS = Math.max(0, untilCoastS);
