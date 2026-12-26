@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	freighterManifest,
+	measureCallers,
 	measureIncidentCauses,
 	measureHelpedArrivals,
 	measureLossPlaces,
@@ -231,4 +232,12 @@ test("a helped freighter arrives whenever help comes", () => {
 	expect(arrived).toBe(2 * 2 * 12);
 	expect(unfinished).toEqual([]);
 	expect(spoolAndRouteS.least).toBeGreaterThan(20);
+});
+
+test("a caller out on its route is beyond every station's earshot and within a cruise", () => {
+	const { callers, withAStationInDistressRange, fromArrivalPoint } =
+		measureCallers(47, galaxy, [2, 18]);
+	expect(callers).toBe(1);
+	expect(withAStationInDistressRange).toBe(0);
+	expect(fromArrivalPoint).toMatchObject({ places: 1, insideAttackTime: 1 });
 });
