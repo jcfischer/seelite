@@ -6,7 +6,7 @@ A later pirate loss is no longer instant. A live raider of the system stops the 
 
 ## Where it lives
 
-- `src/incident-attack.ts` owns the time, the figures of a fight and the checks a save must pass. `src/incident-attack-place.ts` and `src/incident-attack-pose.ts` own where the freighter is while nobody is near.
+- `src/incident-attack.ts` owns the time and the figures of a fight. `src/incident-attack-save.ts` checks a saved attack. `src/incident-attack-place.ts` and `src/incident-attack-pose.ts` own where the freighter is while nobody is near.
 - `src/incident-handover.ts` owns who has the incident. Local flight takes it within `TRAFFIC_MATERIALIZE_KM` and the timeline takes it back beyond `TRAFFIC_DEMATERIALIZE_KM`. A disabled freighter uses the same two owners.
 - `src/attack-site.ts` opens the fight from the row, paces it and writes it back. `Game` flies it with the existing encounter and traffic engagement.
 - The row gains the optional marks `attack` and `clock`. A row without them behaves as before. There is no migration.
