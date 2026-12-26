@@ -5,7 +5,7 @@ import {
 	clockDueS,
 	endurance,
 	INCIDENT_ATTACK_S,
-	recharged,
+	rested,
 	wornTo,
 } from "./incident-attack";
 import { attackedPose } from "./incident-attack-pose";
@@ -65,7 +65,10 @@ function sceneAt(
 					endurance(freighter.condition) * share,
 				),
 			},
-			raider: { ...raider, condition: recharged(raider.condition) },
+			raider: {
+				...raider,
+				condition: rested(raider.condition, now - row.clock!.sinceS),
+			},
 		};
 	}
 	const { bodyId, offset, nose, up } = attackedPose(seed, system, row, now);

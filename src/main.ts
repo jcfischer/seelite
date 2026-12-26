@@ -644,6 +644,7 @@ import {
 import { EjectControl } from "./eject-control";
 import {
 	attackEncounter,
+	turnOnPilot,
 	type Encounter,
 	type EncounterEnd,
 	forceEncounter,
@@ -7959,7 +7960,7 @@ class Game {
 		});
 		this.closeAttackSite();
 		const e = this.leg.encounter;
-		if (e && site.provoked) this.leg.encounter = { ...e, origin: "defender" };
+		if (e && site.provoked) this.leg.encounter = turnOnPilot(e);
 	}
 
 	private victimFreed(encounter: Encounter) {
@@ -7980,9 +7981,10 @@ class Game {
 	}
 
 	private provokeRaider() {
-		const site = this.leg.attackSite;
-		if (site && !site.provoked)
-			this.leg.attackSite = { ...site, provoked: true };
+		const { attackSite: site, encounter } = this.leg;
+		if (site) this.leg.attackSite = { ...site, provoked: true };
+		else if (encounter?.origin === "attack")
+			this.leg.encounter = turnOnPilot(encounter);
 	}
 
 	private raiderHuntsPilot(): boolean {
@@ -14554,6 +14556,7 @@ class Game {
 	}
 
 	resetFlightToStart() {
+		this.leaveAttack();
 		// **Asked before the reset, because afterwards the answer is always yes.**
 		// `resetWorldToStart` is total: from another star it rebuilds the start
 		// system rather than refusing. The renderer's meshes and body maps are
@@ -15154,12 +15157,12 @@ class Game {
 				this.leg.encounterView,
 			);
 			if (!landed) return;
-			this.provokeRaider();
 			if (landed.wreck)
 				this.endEncounter(e, landed.encounter, landed.wreck, undefined);
 			else {
 				this.leg.encounter = landed.encounter;
 				this.leg.encounterView = landed.contact;
+				this.provokeRaider();
 			}
 			return;
 		}
@@ -17858,8 +17861,6 @@ class Game {
 					this.leg.encounterView,
 				);
 				if (!landed) return;
-				if (step.impacts.some((i) => i.with === PLAYER_SHIP_ID))
-					this.provokeRaider();
 				if (landed.wreck)
 					this.endEncounter(
 						encounter,
@@ -17872,6 +17873,8 @@ class Game {
 					// `stepRaider` drew the view before the step moved the raider;
 					// the hull and the scanner show where the step left it.
 					this.leg.encounterView = landed.contact;
+					if (step.impacts.some((i) => i.with === PLAYER_SHIP_ID))
+						this.provokeRaider();
 				}
 				return;
 			}

@@ -1,35 +1,33 @@
 import { describe, expect, test } from "bun:test";
 import {
-	asOpponent,
 	attackScene,
 	openAttack,
 	ownedAttack,
 	paceAttack,
 } from "../src/attack-site";
+import { attackEncounter, stepEncounter, turnOnPilot } from "../src/encounter";
+import type { CarrierKey } from "../src/carrier-key";
 import {
-	attackEncounter,
-	type Encounter,
-	stepEncounter,
-} from "../src/encounter";
-import type { DuelPilot } from "../src/duel";
-import { endurance, INCIDENT_ATTACK_S, wornTo } from "../src/incident-attack";
+	type AttackScene,
+	endurance,
+	INCIDENT_ATTACK_S,
+	wornTo,
+} from "../src/incident-attack";
 import { npcLoadout } from "../src/npc-loadout";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
 import { RAIDER_HULL_ID } from "../src/raider-slots";
-import { applyDamage, isAlive } from "../src/ship-condition";
-import { makeSystem, steadyFrame } from "../src/sim";
+import { isAlive } from "../src/ship-condition";
+import { makeSystem } from "../src/sim";
 import { TRAFFIC_MATERIALIZE_KM } from "../src/station-traffic";
-import { stepEngagement } from "../src/traffic-engagement";
 import { add, length, scale, sub, v3 } from "../src/vec3";
 import { advanceTo, type WorldState } from "../src/world-state";
+import { FIGHT_DT, farPilot, fight, NO_SHOT } from "./helpers/attack-fight";
 import { idleIncident } from "./helpers/idle-incident";
 import { laterCase } from "./helpers/later-case";
 
 /** https://github.com/jcfischer/seelite/issues/1447 */
 const { armed, binding, record, rowOf } = laterCase(2);
 const incident = idleIncident();
-const DT = 1 / 20;
-const NO_SHOT = { fired: false, damage: 0 };
 
 function takenAt(at: number): WorldState {
 	const world = advanceTo(armed, at);
@@ -71,54 +69,13 @@ function open(world: WorldState, at: number) {
 	return { ...opened, encounter };
 }
 
-const farPilot = (pos = v3(1e9, 0, 0)): DuelPilot => ({
-	ship: { pos, vel: v3() },
-	nose: v3(0, 0, -1),
-	aimOrigin: pos,
-	aimNose: v3(0, 0, -1),
-	hull: 100,
-	frame: steadyFrame(v3()),
-	solids: [],
-});
-
-function fight(from: ReturnType<typeof open>, forS: number) {
-	let { site, victim } = from;
-	let encounter: Encounter = from.encounter;
-	const pilot = farPilot();
-	let flownS = 0;
-	let hits = 0;
-	while (flownS < forS && isAlive(victim.condition) && encounter.raider) {
-		site = paceAttack(site, victim.condition, DT);
-		const step = stepEncounter(encounter, {
-			gameTime: flownS,
-			dt: DT,
-			inCruise: true,
-			pilot: asOpponent(pilot, victim),
-			shot: NO_SHOT,
-			orders: { holdFire: !site.firing },
-		});
-		encounter = step.encounter;
-		if (step.raiderHit) {
-			hits++;
-			victim = {
-				...victim,
-				condition: applyDamage(
-					victim.condition,
-					step.raiderHit.amount,
-					step.raiderHit.side,
-				),
-			};
-		}
-		if (encounter.raider)
-			victim = stepEngagement(
-				victim,
-				asOpponent(pilot, encounter.raider),
-				NO_SHOT,
-				DT,
-			).engagement;
-		flownS += DT;
+function sameScene(got: AttackScene, want: AttackScene) {
+	for (const ship of ["freighter", "raider"] as const) {
+		for (const part of ["offset", "vel", "nose", "up"] as const)
+			expect(length(sub(got[ship][part], want[ship][part]))).toBeLessThan(1e-6);
+		expect(got[ship].condition).toEqual(want[ship].condition);
 	}
-	return { site, victim, encounter, flownS, hits };
+	expect(got.paceS).toBe(want.paceS);
 }
 
 describe("an attack flown locally", () => {
@@ -142,11 +99,37 @@ describe("an attack flown locally", () => {
 		).toBeLessThan(1e-6);
 		const system = makeSystem(record, at);
 		const scene = attackScene(system, site, victim, raider, at);
-		const saved = row.attack!.scene!;
-		expect(scene.freighter.condition).toEqual(saved.freighter.condition);
-		expect(length(sub(scene.raider.offset, saved.raider.offset))).toBeLessThan(
-			1e-6,
+		sameScene(scene, row.attack!.scene!);
+	});
+
+	test("leaves and comes back in the same pose, speed and state", () => {
+		const { encounter, site, victim } = fight(open(world, at), 100);
+		const then = at + 100;
+		const system = makeSystem(record, then);
+		const live = attackScene(system, site, victim, encounter.raider!, then);
+		const pos = add(freighterPos(advanceTo(armed, at), at), v3(1e6, 0, 0));
+		const facts = (km: number, seen: AttackScene | null, w: WorldState) => ({
+			world: w,
+			now: then,
+			record,
+			shipPos: add(victim.flight.ship.pos, v3(km, 0, 0)),
+			engaged: new Set<CarrierKey>(),
+			displayed: new Set<CarrierKey>(),
+			actors: [],
+			near: { system, free: true, scene: seen },
+		});
+		const left = incident.advance(facts(length(pos), live, world))!;
+		expect(rowOf(left).attack!.scene).toEqual(live);
+		const back = incident.advance(facts(1, null, left))!;
+		const again = open(back, then);
+		const scene = attackScene(
+			system,
+			again.site,
+			again.victim,
+			again.raider,
+			then,
 		);
+		sameScene(scene, { ...live, paceS: scene.paceS });
 	});
 
 	test("nobody else has one", () => {
@@ -204,11 +187,11 @@ describe("an attack flown locally", () => {
 	test("the raider fires in passes, and freely once its time is up", () => {
 		const { site, victim } = open(world, at);
 		const whole = endurance(victim.condition);
-		expect(paceAttack(site, victim.condition, DT).firing).toBe(false);
+		expect(paceAttack(site, victim.condition, FIGHT_DT).firing).toBe(false);
 		const later = paceAttack(site, victim.condition, site.paceS / 2);
 		expect(later.firing).toBe(true);
 		const worn = wornTo(victim.condition, whole / 4);
-		expect(paceAttack(later, worn, DT).firing).toBe(false);
+		expect(paceAttack(later, worn, FIGHT_DT).firing).toBe(false);
 		const last = paceAttack(later, wornTo(victim.condition, 1), site.paceS);
 		expect(last).toMatchObject({ firing: true, paceS: 0 });
 	});
@@ -219,7 +202,7 @@ describe("an attack flown locally", () => {
 		const pilot = farPilot(add(pos, scale(encounter.raider!.flight.nose, 3)));
 		const step = stepEncounter(encounter, {
 			gameTime: at,
-			dt: DT,
+			dt: FIGHT_DT,
 			inCruise: false,
 			pilot,
 			shot: NO_SHOT,
@@ -227,5 +210,22 @@ describe("an attack flown locally", () => {
 		});
 		expect(step.raiderHit).toBeNull();
 		expect(step.encounter.raider!.flight.phase).toBe("flee");
+	});
+
+	test("a raider on its way out comes back for a pilot who turns it", () => {
+		const { encounter } = open(world, at);
+		const { raider } = encounter;
+		const { pos } = raider!.flight.ship;
+		const pilot = farPilot(add(pos, scale(raider!.flight.nose, 3)));
+		const frame = { gameTime: at, dt: FIGHT_DT, inCruise: false, pilot };
+		const leaving = stepEncounter(encounter, {
+			...frame,
+			shot: NO_SHOT,
+			orders: { leave: true },
+		}).encounter;
+		const turned = turnOnPilot(leaving);
+		expect(turned).toMatchObject({ origin: "defender", phase: "duel" });
+		const next = stepEncounter(turned, { ...frame, shot: NO_SHOT, orders: {} });
+		expect(next.encounter.raider!.flight.phase).not.toBe("flee");
 	});
 });

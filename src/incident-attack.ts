@@ -2,7 +2,7 @@ import type { CarrierKey } from "./carrier-key";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import {
 	fullCondition,
-	isCrippled,
+	stepCondition,
 	type ShipCondition,
 } from "./ship-condition";
 import type { Vec3 } from "./vec3";
@@ -64,20 +64,23 @@ export const endurance = ({ fore, aft, hull }: ShipCondition): number =>
 /** `condition` worn down until its endurance is `points`. */
 export function wornTo(condition: ShipCondition, points: number) {
 	const hull = Math.min(condition.hull, points);
-	const shield = Math.min(condition.fore, condition.aft, points - hull);
-	return { ...condition, hull, fore: shield, aft: shield };
+	const wear = Math.max(0, endurance(condition) - Math.max(points, hull));
+	const worn = (shield: number) => Math.max(0, shield - wear);
+	return {
+		...condition,
+		hull,
+		fore: worn(condition.fore),
+		aft: worn(condition.aft),
+	};
 }
 
-/** A ship that has had time to recharge: its hull stays as it is. */
-export const recharged = (condition: ShipCondition): ShipCondition => ({
-	...condition,
-	...(isCrippled(condition)
-		? {}
-		: { fore: condition.shieldMax, aft: condition.shieldMax }),
-	energy: condition.energyMax,
-	heat: 0,
-	heatLocked: false,
-});
+/** A ship that nobody has fired on for `forS`, by the law every ship recharges by. */
+export function rested(condition: ShipCondition, forS: number): ShipCondition {
+	let next = condition;
+	for (let left = forS; left > 0; left--)
+		next = stepCondition(next, Math.min(1, left), false).condition;
+	return next;
+}
 
 const finite = (v: unknown): v is number =>
 	typeof v === "number" && Number.isFinite(v);

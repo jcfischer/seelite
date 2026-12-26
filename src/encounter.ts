@@ -317,7 +317,6 @@ export function defenderEncounter(
 	);
 }
 
-/** A frame in which nothing is shown and nothing happens. */
 /** The raider of an attack on a freighter, already in its fight. */
 export function attackEncounter(
 	system: { index: number; government: number },
@@ -346,6 +345,19 @@ export function attackEncounter(
 	};
 }
 
+/** The raider of an attack fights the pilot from now on, as a defender does,
+ *  even when it was already on its way out. */
+export function turnOnPilot(e: Encounter): Encounter {
+	const { raider } = e;
+	const flight = raider && { ...raider.flight, phase: "acquire" as const };
+	return {
+		...e,
+		origin: "defender",
+		raider: raider && flight && { ...raider, flight },
+	};
+}
+
+/** A frame in which nothing is shown and nothing happens. */
 const idle = (e: Encounter): EncounterStep => ({
 	encounter: e,
 	drop: false,

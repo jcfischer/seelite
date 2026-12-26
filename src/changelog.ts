@@ -29,6 +29,11 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
+		date: "2026-12-26",
+		text: "A pirate attack on a freighter now takes time: its distress beacon appears as the attack begins, and if you reach the two ships before it ends you can drive the raider off and save the freighter.",
+		node: 1447,
+	},
+	{
 		date: "2026-12-25",
 		text: "Freighters are now lost far out on their routes, and once you hear of a loss its distress beacon is on the Navigation list, so you can select it and fly there.",
 		node: 1661,

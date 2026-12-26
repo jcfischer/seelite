@@ -9,7 +9,7 @@ import {
 	INCIDENT_ATTACK_S,
 	isAttackScene,
 	isClock,
-	recharged,
+	rested,
 	wornTo,
 } from "../src/incident-attack";
 import { attackedPos } from "../src/incident-attack-place";
@@ -484,10 +484,22 @@ describe("the figures of a fight", () => {
 		expect(wornTo(whole, endurance(whole))).toEqual(whole);
 	});
 
-	test("a rest refills the shields of a hull that still can", () => {
-		expect(recharged(wornTo(whole, whole.hull)).fore).toBe(whole.shieldMax);
-		expect(recharged(wornTo(whole, 1)).fore).toBe(0);
-		expect(recharged({ ...whole, hull: 9, heat: 5 })).toMatchObject({
+	test("wear takes from both shields, and none leaves a ship as it is", () => {
+		const struck = { ...whole, fore: whole.fore - 5, aft: whole.aft - 2 };
+		expect(wornTo(struck, endurance(struck))).toEqual(struck);
+		const worn = wornTo(struck, endurance(struck) - 3);
+		expect([worn.fore, worn.aft]).toEqual([struck.fore - 3, struck.aft - 3]);
+		expect(endurance(worn)).toBe(endurance(struck) - 3);
+	});
+
+	test("a rest refills the shields in its own time, of a hull that still can", () => {
+		const bare = wornTo(whole, whole.hull);
+		expect(rested(bare, 0)).toEqual(bare);
+		expect(rested(bare, 5).fore).toBeGreaterThan(0);
+		expect(rested(bare, 5).fore).toBeLessThan(whole.shieldMax);
+		expect(rested(bare, INCIDENT_ATTACK_S).fore).toBe(whole.shieldMax);
+		expect(rested(wornTo(whole, 1), INCIDENT_ATTACK_S).fore).toBe(0);
+		expect(rested({ ...whole, hull: 9, heat: 5 }, 10)).toMatchObject({
 			hull: 9,
 			heat: 0,
 		});
