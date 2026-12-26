@@ -377,7 +377,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	// Node #790: proposed copy; principal approval and main date pending.
 	{
 		date: "2026-10-08",
-		text: "Coriolis stations now look weathered and crowded with machinery, with lights around the docking bay.",
+		text: "Coriolis stations now look weathered and crowded with machinery, with lights around their docking bays.",
 		node: 790,
 	},
 	// Node #705: approved by the principal on 2026-10-08.
