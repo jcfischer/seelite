@@ -41,6 +41,7 @@ function station() {
 		rangeKm: { [HERE]: 5, [THERE]: 5 } as Record<string, number>,
 		traffic: new Set<string>() as ReadonlySet<string>,
 		lane: null as LaneRefusal | null,
+		exitBusy: null as string | null,
 		interior: FULL_SIZE,
 		asked: [] as string[],
 	};
@@ -55,6 +56,7 @@ function station() {
 			world.asked.push(`${movement} at ${id} from ${readyAt}`);
 			return world.lane;
 		},
+		exitBusy: (id) => id === world.exitBusy,
 	});
 	const cross = (overrides = {}, admission = ADMITTED) =>
 		visit.cross(HERE, FRAME, squareCrossing(FRAME, overrides), admission);
@@ -506,6 +508,37 @@ describe("the traversal", () => {
 		launched.visit.launch();
 		expect(launched.visit.skip()).toBe(HERE);
 		expect(launched.visit.dock.phase).toBe("launching");
+	});
+
+	test("a launch skipped behind a ship still at the release skips once it has gone (#1673)", () => {
+		const { world, visit, park } = station();
+		park();
+		visit.launch();
+		const { law } = visit.dock;
+		world.exitBusy = HERE;
+		expect(visit.skipHeld).toBe(false);
+		expect(visit.skip()).toBeNull();
+		expect(visit.dock.law).toBe(law);
+		expect(visit.skipHeld).toBe(true);
+		world.t = 2;
+		world.exitBusy = THERE;
+		expect(visit.skip()).toBe(HERE);
+		expect(visit.dock.law?.startedAtS).toBeCloseTo(2 - (law?.durationS ?? 0));
+		expect(visit.skipHeld).toBe(false);
+	});
+
+	test("a held skip ends with its launch, and an arrival's never waits (#1673)", () => {
+		const { world, visit, cross, park } = station();
+		park();
+		visit.launch();
+		world.exitBusy = HERE;
+		visit.skip();
+		visit.dock = newDockSession();
+		expect(visit.skipHeld).toBe(false);
+		visit.requestClearance(HERE, ADMITTED);
+		cross();
+		expect(visit.skipHeld).toBe(false);
+		expect(visit.skip()).toBe(HERE);
 	});
 
 	test("it ends once: parked on arrival, departed on launch, with the berth released only then", () => {

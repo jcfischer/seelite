@@ -1,4 +1,5 @@
 import {
+	type ArrivalLaw,
 	arrivalAttitude,
 	arrivalProgress,
 	arrivalRel,
@@ -18,7 +19,7 @@ import type { ApertureFrame } from "../../src/docking";
 import { HULL_SPECS, type HullId } from "../../src/hull";
 import type { SystemTrafficProjection } from "../../src/station-route";
 import { chooseBerth } from "../../src/station-interior";
-import { dot, length, scale, sub } from "../../src/vec3";
+import { length, scale, sub } from "../../src/vec3";
 import { approachWorld } from "./granted-approach";
 
 const NEAR_KM = 8;
@@ -35,7 +36,7 @@ export function launchWorld(input: {
 	hull: HullId;
 }) {
 	const world = approachWorld(input);
-	const { visit, traffic, now, station } = world;
+	const { visit, traffic, now, station, flownOut } = world;
 	const park = () => {
 		const berth = chooseBerth(
 			station.interior,
@@ -56,7 +57,11 @@ export function launchWorld(input: {
 			berthId: berth.id,
 		});
 	};
-	let released: { atS: number; axialKm: number; pose: Pose } | null = null;
+	const onRoute = (law: ArrivalLaw, u: number, frame: ApertureFrame): Pose => {
+		const { nose, up } = arrivalAttitude(law, u, frame.phaseRad);
+		return shipPose(arrivalRel(law, u, frame.phaseRad), nose, up);
+	};
+	let released: { law: ArrivalLaw; pose: Pose } | null = null;
 	const pose = (frame: ApertureFrame): Pose => {
 		const { phase, law, berthId } = visit.dock;
 		if (phase === "docked") {
@@ -71,24 +76,18 @@ export function launchWorld(input: {
 				up,
 			);
 		}
-		if (law) {
-			const u = arrivalProgress(law, now());
-			const rel = arrivalRel(law, u, frame.phaseRad);
-			const { nose, up } = arrivalAttitude(law, u, frame.phaseRad);
-			const flown = shipPose(rel, nose, up);
-			const out = arrivalRel(law, 1, frame.phaseRad);
-			released = {
-				atS: law.startedAtS + law.durationS,
-				axialKm: dot(out, frame.axis),
-				pose: flown,
-			};
-			return flown;
-		}
-		if (!released) throw new Error("the pilot is flying and never launched");
-		const { atS, axialKm } = released;
+		if (law) return onRoute(law, arrivalProgress(law, now()), frame);
+		const out = flownOut();
+		if (!out) throw new Error("the pilot is flying and never launched");
+		if (released?.law !== out)
+			released = { law: out, pose: onRoute(out, 1, frame) };
+		const flownS = now() - out.startedAtS - out.durationS;
 		return {
 			...released.pose,
-			origin: scale(frame.axis, axialKm + LAUNCH_EXIT_KMS * (now() - atS)),
+			origin: scale(
+				frame.axis,
+				out.path[out.path.length - 1].axial + LAUNCH_EXIT_KMS * flownS,
+			),
 		};
 	};
 	const nearest = () => {

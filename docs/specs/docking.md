@@ -1758,7 +1758,8 @@ with one depth band has no spread and every route takes the near figure.
 
 **Both traversals are unconditionally skippable.** An arrival's skip completes
 at the reserved berth; a launch's completes outside the aperture and releases
-the reservation. This retires E4's per-type novelty gate and its persisted seen
+the reservation. A launch's skip is kept for up to five seconds while a carrier
+that has just left is still at the release (#1673, `station-traffic.md` §5). This retires E4's per-type novelty gate and its persisted seen
 flags, and supersedes the open follow-up that was to bound their storage
 ([#125](https://github.com/jcfischer/seelite/issues/125)).
 

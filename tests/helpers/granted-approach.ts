@@ -1,10 +1,11 @@
+import type { ArrivalLaw } from "../../src/arrival";
 import { type DockingState, apertureFrame, grantLive } from "../../src/docking";
 import { START_GALAXY, makeSystem, stationPose } from "../../src/sim";
 import { HULL_SPECS, type HullId } from "../../src/hull";
 import { newDockSession } from "../../src/dock-session";
 import { STATION_GEOMETRY } from "../../src/station";
 import { stationInterior } from "../../src/station-interior";
-import { playerLaneRefusal } from "../../src/station-traffic";
+import { exitIsBusy, playerLaneRefusal } from "../../src/station-traffic";
 import { StationVisit } from "../../src/station-visit";
 import {
 	type SystemTrafficProjection,
@@ -83,6 +84,7 @@ export function approachWorld(input: {
 				movement,
 				priority: visit.hasPriority(stationId, movement),
 			}),
+		exitBusy: (stationId) => exitIsBusy(traffic.routes, stationId, now()),
 	});
 	traffic.enter(() => {});
 	for (let i = 0; i < 4_000 && !traffic.ready(); i++) traffic.advance();
@@ -93,9 +95,11 @@ export function approachWorld(input: {
 		if (launched?.kind === "launched")
 			traffic.openPlayerEvent(station.id, "lane", launched.readyAt, "launch");
 	};
+	let flownOut: ArrivalLaw | null = null;
 	const stepTraversal = () => {
 		const from = visit.dock;
 		if (!from.law || now() < from.law.startedAtS + from.law.durationS) return;
+		if (from.phase === "launching") flownOut = from.law;
 		visit.dock =
 			from.phase === "arriving"
 				? { ...from, phase: "docked", law: null }
@@ -106,6 +110,7 @@ export function approachWorld(input: {
 		pilot.tick++;
 		traffic.advance();
 		if (visit.retryHeldLaunch()) launch();
+		if (visit.skipHeld) visit.skip();
 		stepTraversal();
 		visit.stepClearance();
 		if (visit.dock.phase === "flying") visit.stepArrivalTurns();
@@ -115,6 +120,7 @@ export function approachWorld(input: {
 		visit,
 		pilot,
 		station: { id: station.id, interior, at },
+		flownOut: () => flownOut,
 		now,
 		step,
 		request: () =>

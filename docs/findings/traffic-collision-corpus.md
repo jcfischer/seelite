@@ -107,7 +107,8 @@ The billed meetings, one per line:
    one lane traversal behind on the same smoothstep, reaches the point while
    the hauler is still charging. Measured at system 6: the hauler holds at
    5.500 km from 457.5 s to 460.5 s, and the next carrier closes from 5.42 km.
-   The meeting closes at under 0.03 km/s, which is a touch.
+   The meeting closes at under 0.03 km/s, which is a touch. Since #1673 the
+   leg coasts to that point instead of easing to rest, in the same time.
 3. **`approach-through`: the approach's straight line runs through its
    station.** `local-approach` interpolates from the cruise drop to the hold
    in a straight line. Where the drop is on the far side of the destination,

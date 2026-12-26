@@ -73,6 +73,28 @@ describe("a launching pilot never meets the ship that left just before (#1673)",
 			expect(launchedAt! - pressedAt).toBeLessThanOrEqual(LONGEST_WAIT_S);
 		});
 
+	test("skipping the launch waits until the ship ahead has gone, and no longer", () => {
+		const { world, ahead } = launchBehind({
+			seed: 54,
+			systemIndex: 6,
+			stationId: REFINERY,
+			atS: 1_000,
+			hull: "miner",
+		});
+		until(world, () => phase(world) === "launching");
+		const launchedAt = world.now();
+		for (let i = 0; i < 15; i++) world.step();
+		expect(world.visit.skip()).toBeNull();
+		while (phase(world) !== "flying" || world.nearest().rangeKm < 1) {
+			const { gapKm } = world.nearest();
+			expect(gapKm).toBeGreaterThan(0);
+			if (phase(world) === "launching")
+				expect(world.now() - launchedAt).toBeLessThan(5.2);
+			world.step();
+		}
+		expect(world.route(ahead)?.phase).toBe("local-departure");
+	});
+
 	test("a replay puts the ship ahead where live Traffic had it", () => {
 		const { world, ahead } = launchBehind({
 			seed: 54,
