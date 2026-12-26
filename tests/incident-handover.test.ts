@@ -73,6 +73,7 @@ import {
 } from "../src/world-state";
 import { idleIncident } from "./helpers/idle-incident";
 import { laterCase } from "./helpers/later-case";
+import { incident as shipmentIncident } from "./helpers/shipment-incident";
 
 /** https://github.com/jcfischer/seelite/issues/1447 */
 const SYSTEM = 2;
@@ -873,11 +874,38 @@ describe("a saved attack", () => {
 		["home, but unsettled", home, (r) => delete r.resolvedAtS],
 		["home, settled late", home, (r) => (r.resolvedAtS += 1)],
 		["home, but towed", home, (r) => (r.timeline.outcome = "towed")],
+		[
+			"scheduled after its attack began",
+			taken,
+			(r) => {
+				r.phase = "scheduled";
+				delete r.clock;
+			},
+		],
+		[
+			"of a phase nobody knows",
+			taken,
+			(r) => {
+				r.phase = "gone";
+				delete r.clock;
+			},
+		],
+		["scheduled, with a list for its attack", armed, (r) => (r.attack = [])],
 		["of no phase", freed, (r) => (r.phase = "scheduled")],
 	])("is refused when %s", (_, world, edit) => {
 		const row = rowOf(world);
 		expect(read(row, world.gameTime)).toEqual(row);
 		expect(() => read(row, world.gameTime, edit)).toThrow("inconsistent");
+	});
+
+	test("is refused for a loss on the final approach, which is instant", () => {
+		const { reserved: world, binding: b } = shipmentIncident(47, SYSTEM);
+		const row = world.galaxies[0].missingShipments[0];
+		expect(b.enRoute).toBeUndefined();
+		expect(read(row, world.gameTime)).toEqual(row);
+		expect(() => read(row, world.gameTime, (r) => (r.attack = {}))).toThrow(
+			"inconsistent",
+		);
 	});
 
 	test("is refused at the instant its clock runs out, and not before", () => {

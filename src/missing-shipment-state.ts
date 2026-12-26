@@ -374,12 +374,13 @@ function parseAdrift(
 		fail();
 }
 
+const isEmpty = (raw: unknown) => JSON.stringify(raw) === "{}";
+
 function parseAttack(seed: number, r: Record<string, any>, now: number): void {
 	const b = r.binding as MissingShipmentRow["binding"];
 	if (r.cause !== undefined || b.enRoute !== true) fail();
 	if (now < b.lossAtS) {
-		object(r.attack, []);
-		if (r.phase !== "scheduled" || r.clock) fail();
+		if (r.phase !== "scheduled" || !isEmpty(r.attack) || r.clock) fail();
 		return;
 	}
 	const a = object(r.attack, [
@@ -408,12 +409,11 @@ function parseAttack(seed: number, r: Record<string, any>, now: number): void {
 	if (r.claim !== undefined || r.observations.length) fail();
 	const row = r as MissingShipmentRow;
 	if (r.phase === "attacked") {
-		object(r.timeline, []);
 		if (
 			!isClock(r.clock, b.lossAtS, INCIDENT_ATTACK_S, now) ||
 			clockDueS(r.clock) <= now ||
 			(r.clock.local && !a.scene) ||
-			r.resolvedAtS !== undefined
+			!isEmpty(r.timeline)
 		)
 			fail();
 		return;
