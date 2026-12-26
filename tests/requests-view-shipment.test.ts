@@ -38,7 +38,8 @@ const view = (world: WorldState, stationId?: string): RequestsView => ({
 
 test("the Journal shows source, age and region, with nothing to accept", () => {
 	const world = relay(recordDestinationReport(lost, dock, now), now);
-	const lead = shipmentLeads(world, 0)[0]!;
+	const here = { system: binding.system, stationId: null };
+	const lead = shipmentLeads(world, 0, here)[0]!;
 	const to = stationName(binding.to);
 	const age = `<span data-live-request-age="${due}">${Math.floor(now - due)}s old</span>`;
 	const html = journalBody(view(world));
