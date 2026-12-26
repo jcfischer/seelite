@@ -261,8 +261,10 @@ the director's range or a bounce at the plane keeps it.
 
 **A pilot who stops closing does not close the station.** The priority rests
 after `TURN_PATIENCE_S` (120 s) in which the range has not dropped by a fifth.
-Each fifth is taken off the range last closed to, so the pace asked for eases as
-the ship nears the gate, where a pilot slows down. It is not a pace that
+Each fifth is taken off the farthest range since the last one, so the pace asked
+for eases as the ship nears the gate, where a pilot slows down. A pilot who flies
+out and comes back by a fifth has closed again, so one who weaves keeps the
+priority until the grant lapses; the rule is for a ship that stands off. It is not a pace that
 guarantees a docking: at the slowest one that keeps the priority, about a third
 of the range is left when the 600 s grant lapses, and the priority ends with it.
 While it rests, carriers use the lane in their own order. Closing by a fifth again, holding at the gate

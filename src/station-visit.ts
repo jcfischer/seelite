@@ -35,8 +35,8 @@ import type { LaneRefusal } from "./station-traffic";
 
 /**
  * How long a cleared pilot may stop closing before carriers go ahead again
- * (#1672). Closing is taking `CLOSING_SHARE` off the range last closed to, so
- * the pace it asks for eases as the ship nears the gate.
+ * (#1672). Closing is taking `CLOSING_SHARE` off the farthest range since the
+ * last time, so the pace it asks for eases as the ship nears the gate.
  */
 export const TURN_PATIENCE_S = 120;
 const CLOSING_SHARE = 0.2;
