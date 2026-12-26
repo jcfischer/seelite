@@ -238,6 +238,16 @@ describe("the arrival turn (#521)", () => {
 		}
 	});
 
+	test("the computer at the gate has its priority back in the same step it asks for the lane", () => {
+		const { world, visit } = station();
+		visit.requestClearance(HERE, ADMITTED);
+		world.t = TURN_PATIENCE_S + 1;
+		visit.stepArrivalTurns();
+		expect(visit.hasPriority(HERE, "arrival")).toBe(false);
+		visit.queueForLane(HERE);
+		expect(visit.hasPriority(HERE, "arrival")).toBe(true);
+	});
+
 	test("the computer letting go keeps the turn while the grant lives", () => {
 		const { visit } = station();
 		visit.requestClearance(HERE, ADMITTED);
