@@ -8,6 +8,7 @@ import {
 	warmInboundBounds,
 } from "../src/inter-system-traffic";
 import { generateContents } from "../src/system";
+import { AU_KM } from "../src/units";
 
 const contentsOf = (galaxy: Galaxy) => (index: number) =>
 	generateContents(galaxy.systems.find((r) => r.index === index)!);
@@ -40,6 +41,23 @@ test("two worlds whose galaxies share a number keep their own bounds, and plans 
 	for (const galaxy of [ours, theirs])
 		expect(buildHaulerPlans(galaxy, 49, contentsOf(galaxy))).toEqual(
 			buildHaulerPlans(galaxy, 49, contentsOf(galaxy), new Map()),
+		);
+});
+
+test("bounds answer for the contents they were asked about, whichever were asked about first", () => {
+	const galaxy = generateGalaxy(47, 0);
+	const generated = contentsOf(galaxy);
+	const distant = (index: number) => {
+		const contents = generated(index);
+		for (const station of contents.stations) {
+			station.parentId = null;
+			station.orbit.radiusKm = 9 * AU_KM;
+		}
+		return contents;
+	};
+	for (const contentsFor of [distant, generated, distant])
+		expect(buildHaulerPlans(galaxy, 49, contentsFor)).toEqual(
+			buildHaulerPlans(galaxy, 49, contentsFor, new Map()),
 		);
 });
 
