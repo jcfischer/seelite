@@ -976,7 +976,8 @@ async function clauseDeath() {
 				clockHeld: g.clockHeld,
 				overlay: g.commanderOverlay?.isOpen?.() ?? null,
 				fault: g.saveFault ?? null,
-				notice: g.deathNotice ?? null,
+				notice:
+					document.querySelector("[data-death-frame]")?.textContent ?? null,
 			};
 		});
 		throw new StepFailure(
