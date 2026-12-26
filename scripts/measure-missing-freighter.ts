@@ -1,4 +1,8 @@
-import { type FreighterLeg, flyFreighter } from "../src/freighter-voyages";
+import {
+	type FreighterLeg,
+	flyFreighter,
+	UnfinishedVisitError,
+} from "../src/freighter-voyages";
 
 import { type Galaxy, generateGalaxy } from "../src/galaxy";
 import {
@@ -6,10 +10,12 @@ import {
 	type IncidentCause,
 	incidentCauseWeights,
 } from "../src/incident-cause";
+import { resumedArrivalS } from "../src/incident-resume";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import {
 	deliveryDueS,
 	INCIDENT_INTERVENTION_S,
+	INCIDENT_REPAIR_S,
 	INCIDENT_WRECK_S,
 	incidentPhaseAt,
 } from "../src/incident-time";
@@ -27,6 +33,7 @@ import {
 import { STOCK_SCOOP } from "../src/raider-wreck";
 import { makeSystem } from "../src/sim";
 import { generateContents } from "../src/system";
+import { length, sub } from "../src/vec3";
 import {
 	advanceTo,
 	newWorld,
@@ -145,7 +152,7 @@ export function measureShipmentBinding(galaxy: Galaxy) {
 		return {
 			kind: "shipment-binding",
 			failedPredicate:
-				"No lawful tradable tonne refinery arrival with a future flown final-approach pose outside all body and station exclusions in eight round trips per local freighter slot",
+				"No lawful tradable tonne refinery arrival with a future cruise pose outside every body and far from every station in eight round trips per local freighter slot",
 		};
 	const candidate = match.candidate;
 	const actor = match.input.roster.find(
@@ -162,7 +169,7 @@ export function measureShipmentBinding(galaxy: Galaxy) {
 	const matchingPose =
 		JSON.stringify(replay.pos) === JSON.stringify(candidate.lossPos) &&
 		replay.visitAwayOrdinal === candidate.voyage &&
-		replay.phase === "local-approach";
+		replay.phase === "cruise";
 	if (!stableIdentity || !matchingPose || noMatch === undefined)
 		throw new Error("shipment binding replay or no-match contract failed");
 	return {
@@ -174,6 +181,118 @@ export function measureShipmentBinding(galaxy: Galaxy) {
 		noMatchCandidate: null,
 		noMatchPredicate:
 			"destination-refinery: generated system has no refinery station",
+	};
+}
+
+const quantiles = (values: readonly number[]) => {
+	const sorted = [...values].sort((a, b) => a - b);
+	const at = (q: number) => sorted[Math.floor(q * (sorted.length - 1))] ?? null;
+	return {
+		least: at(0),
+		tenth: at(0.1),
+		median: at(0.5),
+		ninth: at(0.9),
+		most: at(1),
+	};
+};
+
+/** How far the lost freighter of every system lies from its nearest station,
+ *  and whether each one a pilot helps reaches its own.
+ *  https://github.com/jcfischer/seelite/issues/1661 */
+export function measureLossPlaces(
+	seed: number,
+	galaxy: Galaxy,
+	systems = galaxy.systems.map(({ index }) => index),
+) {
+	const get = (index: number) => generateContents(galaxy.systems[index]);
+	const stationKm: number[] = [];
+	const restS: number[] = [];
+	let withRoute = 0;
+	for (const index of systems) {
+		const record = galaxy.systems[index];
+		const roster = buildHaulerPlans(galaxy, index, get)
+			.filter((p) => p.vocation === "local")
+			.map((p) => ({ actor: p.actor, instance: 0 }));
+		const flies =
+			roster.some(({ actor }) => actor.hullId === "freighter") &&
+			get(index).stations.some(({ type }) => type === "refinery");
+		if (flies) withRoute++;
+		const binding = selectMissingShipment({
+			galaxy: galaxy.index,
+			record,
+			roster,
+			searchStartAtS: 0,
+		});
+		if (!binding) continue;
+		stationKm.push(
+			Math.min(
+				...makeSystem(record, binding.lossAtS)
+					.bodies.filter((b) => b.kind === "station")
+					.map((b) => length(sub(b.pos, binding.lossPos))),
+			),
+		);
+		const aidAtS = binding.lossAtS + 600;
+		const arrivesAtS = resumedArrivalS(
+			seed,
+			{ binding, loss: { pos: binding.lossPos } },
+			aidAtS,
+		);
+		restS.push(arrivesAtS - aidAtS - INCIDENT_REPAIR_S);
+	}
+	return {
+		systems: systems.length,
+		withFreighterAndRefinery: withRoute,
+		eligible: stationKm.length,
+		nearestStationKm: quantiles(stationKm),
+		helpedShipsThatArrive: restS.length,
+		restOfRouteS: quantiles(restS),
+	};
+}
+
+const HELP_TIMES = 12;
+const FIRST_HELP_S = 20;
+const HELP_EVERY_S = 2_390;
+
+/** Whether a helped freighter always arrives: the first and a later case of
+ *  every system, helped at twelve times over the eight hours it lies there. */
+export function measureHelpedArrivals(
+	seed: number,
+	galaxy: Galaxy,
+	systems = galaxy.systems.map(({ index }) => index),
+) {
+	const get = (index: number) => generateContents(galaxy.systems[index]);
+	const tookS: number[] = [];
+	const unfinished: string[] = [];
+	for (const index of systems) {
+		const roster = buildHaulerPlans(galaxy, index, get)
+			.filter((p) => p.vocation === "local")
+			.map((p) => ({ actor: p.actor, instance: 0 }));
+		for (const later of [undefined, true] as const) {
+			const binding = selectMissingShipment({
+				galaxy: galaxy.index,
+				record: galaxy.systems[index],
+				roster,
+				searchStartAtS: 0,
+				later,
+			});
+			if (!binding) continue;
+			for (let n = 0; n < HELP_TIMES; n++) {
+				const aidAtS = binding.lossAtS + FIRST_HELP_S + n * HELP_EVERY_S;
+				const stop = { binding, loss: { pos: binding.lossPos } };
+				try {
+					const arrivesAtS = resumedArrivalS(seed, stop, aidAtS);
+					tookS.push(arrivesAtS - aidAtS - INCIDENT_REPAIR_S);
+				} catch (error) {
+					if (!(error instanceof UnfinishedVisitError)) throw error;
+					unfinished.push(`${binding.key}@${aidAtS}`);
+				}
+			}
+		}
+	}
+	return {
+		arrived: tookS.length,
+		unfinished,
+		spoolAndRouteS: quantiles(tookS),
 	};
 }
 
@@ -367,6 +486,14 @@ if (import.meta.main) {
 	let report;
 	if (process.argv.includes("--binding")) {
 		report = measureShipmentBinding(corpus);
+	} else if (process.argv.includes("--places")) {
+		report = { worldSeed: seed, galaxy: 0, ...measureLossPlaces(seed, corpus) };
+	} else if (process.argv.includes("--arrivals")) {
+		report = {
+			worldSeed: seed,
+			galaxy: 0,
+			...measureHelpedArrivals(seed, corpus),
+		};
 	} else {
 		const first = measureMissingFreighter(corpus);
 		report = {

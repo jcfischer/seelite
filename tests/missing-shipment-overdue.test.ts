@@ -1,4 +1,3 @@
-import { CANONICAL_ROUTE_DT_S } from "../src/station-route";
 import { flyFreighter } from "../src/freighter-voyages";
 import { fnv1a } from "../src/rng";
 import { holdingsAfterDeath } from "../src/holdings";
@@ -13,7 +12,6 @@ import { parseMissingShipment } from "../src/missing-shipment-state";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import {
 	selectMissingShipment,
-	lossPoint,
 	MISSING_SHIPMENT_ROUND_TRIPS,
 } from "../src/missing-shipment";
 import { generateContents } from "../src/system";
@@ -368,41 +366,23 @@ test("the optional stored search start is numeric, including on a future binding
 	}
 });
 
-test("the search window cannot move an earlier loss forward into itself", () => {
+test("only an en-route loss after the search start is inside the window", () => {
 	expect(
 		selectMissingShipment(query(overdue.lossAtS))!.lossAtS,
 	).toBeGreaterThan(now);
-	expect(
-		selectMissingShipment(query(overdue.lossAtS - CANONICAL_ROUTE_DT_S / 2))!
-			.lossAtS,
-	).toBe(overdue.lossAtS);
-	const near = query(overdue.lossAtS - CANONICAL_ROUTE_DT_S / 2);
-	const nearWorld = armMissingShipment(
-		due(),
-		near,
-		selectMissingShipment(near),
-	);
-	expect(parseWorld(serializeWorld(nearWorld))).toEqual(nearWorld);
-	const approach = overdue.lossAtS - CANONICAL_ROUTE_DT_S;
-	expect(selectMissingShipment(query(approach))!.lossAtS).toBe(overdue.lossAtS);
-	const w = armMissingShipment(
-		due(),
-		shipmentSearch(due(), record, actors)!,
-		overdue,
-	);
-	const row = structuredClone(w.galaxies[0].missingShipments[0]);
-	const leg = flyFreighter(
-		record,
-		actor,
-		MISSING_SHIPMENT_ROUND_TRIPS,
-	).legs.find(
-		(l) => l.voyage === overdue.voyage && l.direction === overdue.direction,
-	)!;
-	const shifted = lossPoint(record, actor, leg, overdue.lossAtS)!;
-	row.binding.searchStartAtS = overdue.lossAtS;
-	row.binding.lossAtS = shifted.lossAtS;
-	row.loss!.pos = shifted.lossPos;
-	expect(() => parseMissingShipment(row, 47, 0, now)).toThrow();
+	const near = query(overdue.lossAtS - 1);
+	const selected = selectMissingShipment(near)!;
+	expect(selected.lossAtS).toBe(overdue.lossAtS);
+	expect(selected.enRoute).toBe(true);
+	const w = armMissingShipment(due(), near, selected);
+	expect(parseWorld(serializeWorld(w))).toEqual(w);
+	const row = w.galaxies[0].missingShipments[0];
+	const onTheLoss = structuredClone(row);
+	onTheLoss.binding.searchStartAtS = overdue.lossAtS;
+	expect(() => parseMissingShipment(onTheLoss, 47, 0, now)).toThrow();
+	const onApproach = structuredClone(row);
+	delete onApproach.binding.enRoute;
+	expect(() => parseMissingShipment(onApproach, 47, 0, now)).toThrow();
 });
 
 test("arrival and recovery boundaries are inclusive and unarrived shipments stay future", () => {
@@ -424,16 +404,17 @@ test("arrival and recovery boundaries are inclusive and unarrived shipments stay
 	const waiting = advanceTo(newWorld(47), beforeArrival);
 	waiting.galaxies[0].shipmentCadence = { heard: 1, jumpsLeft: 0 };
 	const fallback = reserveMissingShipment(waiting, record, [actor]);
-	const fallbackLoss = fallback.galaxies[0].missingShipments[0].binding.lossAtS;
-	expect(fallbackLoss).toBe(beforeArrival + CANONICAL_ROUTE_DT_S);
+	const { binding } = fallback.galaxies[0].missingShipments[0];
+	const fallbackLoss = binding.lossAtS;
+	expect(fallbackLoss).toBeGreaterThan(beforeArrival);
+	expect(Object.hasOwn(binding, "searchStartAtS")).toBe(false);
 	expect(parseWorld(serializeWorld(fallback))).toEqual(fallback);
 	const owed = departShipmentSystem(advanceTo(fallback, fallbackLoss), 0, 3);
 	expect(owed.galaxies[0].freedShortages).toHaveLength(1);
-	delete owed.galaxies[0].freedShortages![0].binding.searchStartAtS;
 	expect(parseWorld(serializeWorld(owed))).toEqual(owed);
-	expect(selectMissingShipment(query(0, beforeArrival))!.lossAtS).toBe(
-		beforeArrival + CANONICAL_ROUTE_DT_S,
-	);
+	expect(
+		selectMissingShipment(query(0, beforeArrival))!.lossAtS,
+	).toBeGreaterThan(beforeArrival);
 	expect(selectMissingShipment(query(now, now))!.lossAtS).toBeGreaterThan(now);
 	expect(selectMissingShipment(query(now, now - 1))).toBeNull();
 	const base = query();

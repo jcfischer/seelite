@@ -103,3 +103,27 @@ describe("trade flight exports, node #1033", () => {
 		});
 	}
 });
+
+test("wheel hub fins have solid armour above their backing on all four diagonals", async () => {
+	const root = await decodeShippedGlb("src/models/trade-wheel.glb");
+	root.updateMatrixWorld(true);
+	const armour = root.getObjectByName("staticcladding-armour-1")!;
+	const backing = root.getObjectByName("staticplate-backing")!;
+	for (const x of [-1, 1]) {
+		for (const y of [-1, 1]) {
+			const outward = new THREE.Vector3(-8 * y, 9 * x, 0).normalize();
+			const centre = new THREE.Vector3(215 * x, 190 * y, 160);
+			const ray = new THREE.Raycaster(
+				centre.addScaledVector(outward, 10),
+				outward.negate(),
+				0,
+				12,
+			);
+			const [skin] = ray.intersectObject(armour);
+			const [base] = ray.intersectObject(backing);
+			expect(skin).toBeDefined();
+			expect(base).toBeDefined();
+			expect(base.distance - skin.distance).toBeCloseTo(2.9, 2);
+		}
+	}
+});

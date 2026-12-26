@@ -222,6 +222,19 @@ export function testsFor(
 			"tests/incident-causes.test.ts",
 			"tests/incident-radio.test.ts",
 		],
+		"src/incident-adrift.ts": [
+			"tests/loss-en-route.test.ts",
+			"tests/loss-on-approach-saves.test.ts",
+		],
+		"src/incident-resume.ts": [
+			"tests/loss-en-route.test.ts",
+			"tests/loss-on-approach-saves.test.ts",
+		],
+		"src/station-route.ts": ["tests/loss-en-route.test.ts"],
+		"src/missing-shipment-clues.ts": [
+			"tests/loss-en-route.test.ts",
+			"tests/loss-on-approach-saves.test.ts",
+		],
 		"src/missing-shipment-handoff.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-hold.ts": ["tests/rescue-berth.test.ts"],
 		"src/missing-shipment-state.ts": [
@@ -229,12 +242,20 @@ export function testsFor(
 			"tests/rescue-berth.test.ts",
 			"tests/incident-causes.test.ts",
 			"tests/missing-shipment-cadence.test.ts",
+			"tests/loss-en-route.test.ts",
+			"tests/loss-on-approach-saves.test.ts",
 		],
 		"src/missing-shipment.ts": [
 			"tests/incident-causes.test.ts",
 			"tests/missing-shipment-overdue.test.ts",
+			"tests/loss-en-route.test.ts",
+			"tests/loss-on-approach-saves.test.ts",
 		],
-		"src/missing-shipment-wreck.ts": ["tests/incident-causes.test.ts"],
+		"src/missing-shipment-wreck.ts": [
+			"tests/incident-causes.test.ts",
+			"tests/loss-en-route.test.ts",
+			"tests/loss-on-approach-saves.test.ts",
+		],
 		"src/traffic-engagement.ts": ["tests/incident-causes.test.ts"],
 		"src/world-state.ts": [
 			"tests/missing-shipment-overdue.test.ts",

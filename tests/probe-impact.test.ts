@@ -348,6 +348,16 @@ describe("production contract ownership", () => {
 		];
 		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...observers]));
 	});
+	test("the relay visit, moved out of Game, selects exactly the probes that read the relay and smoke (nodes #1655, #1657)", () => {
+		const selected = impact(["src/relay-visit.ts"]).probes!;
+		const readers = [
+			"probe-bounty.mjs",
+			"probe-relay-defender.mjs",
+			"probe-relay.mjs",
+			"probe-system-sweep.mjs",
+		];
+		expect(new Set(selected)).toEqual(new Set([...SMOKE_PROBES, ...readers]));
+	});
 	test("the station visit, moved out of Game, selects the probes that read its state and smoke (node #1622)", () => {
 		const selected = impact(["src/station-visit.ts"]).probes!;
 		const readers = [

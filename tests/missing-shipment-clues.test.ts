@@ -1,3 +1,4 @@
+import { anchorFor } from "../src/incident-resume";
 import { withShipment } from "../src/missing-shipment-rows";
 import { incidentIdOf } from "./helpers/shipment-incident";
 import { describe, expect, test } from "bun:test";
@@ -6,6 +7,7 @@ import { applyHoldEvent } from "../src/holdings";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { wreckContact } from "../src/long-range-scanner";
 import {
+	bandFrom,
 	BEACON_SPREAD_KM,
 	beaconArea,
 	recordBeaconSweep,
@@ -15,7 +17,6 @@ import {
 	shipmentLeads,
 } from "../src/missing-shipment-clues";
 import {
-	anchorFor,
 	missingShipmentReading,
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
@@ -280,7 +281,11 @@ test("a novice with no scanner finds the wreck without accepting anything", () =
 		add(wreck.pose.pos, v3(BEACON_SPREAD_KM * 2, 0, 0)),
 		[],
 	)!;
-	expect(wreckContact(far)).toBeNull();
+	expect(wreckContact(far)).toMatchObject({
+		name: "Distress beacon",
+		kind: "beacon",
+		pos: wreck.pose.pos,
+	});
 	expect(far.signal).toBeNull();
 	const found = identified(world);
 	expect(found.holdings.requests).toEqual(emptyRequests());
@@ -317,20 +322,26 @@ const bandAt = (seed: number, system: number, channel: "sweep" | "relay") => {
 	return (shipmentLeads(world, 0)[0] ?? null)!.band;
 };
 
+test("a band is read in millions of km once it reaches one", () => {
+	const read = (loKm: number, hiKm: number) => bandFrom({ loKm, hiKm }, "X");
+	expect(read(800_000, 1_000_000)).toBe("0.8–1.0 million km from X");
+	expect(read(400_000, 999_999)).toBe("400000–999999 km from X");
+});
+
 test("each incident keeps its own pinned offset", () => {
 	for (const [seed, system, beacon, segment] of [
-		[47, 2, [39, 50], [36, 67]],
-		[56, 1, [44, 55], [29, 60]],
-		[1, 0, [48, 59], [47, 78]],
-		[2, 2, [34, 45], [25, 56]],
+		[47, 2, [193.4, 193.6], [193.2, 193.8]],
+		[56, 1, [182.2, 182.4], [182, 182.6]],
+		[1, 0, [100.4, 100.6], [100, 100.6]],
+		[2, 2, [83.6, 83.8], [83.2, 83.8]],
 	] as const) {
 		expect(bandAt(seed, system, "sweep")).toEqual({
-			loKm: beacon[0],
-			hiKm: beacon[1],
+			loKm: beacon[0] * 1e6,
+			hiKm: beacon[1] * 1e6,
 		});
 		expect(bandAt(seed, system, "relay")).toEqual({
-			loKm: segment[0],
-			hiKm: segment[1],
+			loKm: segment[0] * 1e6,
+			hiKm: segment[1] * 1e6,
 		});
 	}
 });
@@ -338,14 +349,17 @@ test("each incident keeps its own pinned offset", () => {
 test("each level reads as its own sentence", () => {
 	const from = stationName(binding.from);
 	const to = stationName(binding.to);
+	const star = contents.star.name;
 	expect(lead(hear.report(lost, now))!.region).toBe(
 		`Route corridor, ${from} to ${to}`,
 	);
 	expect(lead(hear.relay(lost, now))!.region).toBe(
-		`Final approach to ${to}, 36–67 km from ${to}`,
+		`Route segment, 193.2–193.8 million km from ${star}`,
 	);
 	const swept = lead(hear.sweep(lost, now))!;
-	expect(swept.region).toBe(`Damaged beacon area, 39–50 km from ${to}`);
+	expect(swept.region).toBe(
+		`Damaged beacon area, 193.4–193.6 million km from ${star}`,
+	);
 	expect(swept.detail).toBe("A damaged beacon, ship and cargo unknown.");
 	const both = lead(hear.report(hear.sweep(lost, now), now))!;
 	expect(both.title).toBe(`Overdue: ${binding.good}`);

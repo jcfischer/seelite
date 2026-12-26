@@ -407,6 +407,18 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-distress-beacon.mjs",
+			"Hears of a freighter lost far out on its route, finds its distress beacon on the Navigation list, selects it, cruises to it and identifies the ship, for a wreck and for a disabled freighter, then sees the contact and the target go when the ship is taken away.",
+			[
+				"missing freighter",
+				"distress beacon",
+				"navigation list",
+				"cruise",
+				"wreck",
+				"disabled ship",
+			],
+		),
+		entry(
 			"probe-incident-causes.mjs",
 			"Meets a freighter lost to piracy, to a collision and to a failed drive in the running game, reads the marks, containers and contact each one leaves, finds the disabled one on the Comms page and neither wreck, hails it from the page and by key, offers help from the page, and follows the repaired ship under way and to its dated delivery.",
 			[

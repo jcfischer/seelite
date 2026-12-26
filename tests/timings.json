@@ -207,6 +207,8 @@
 		"tests/loadout.test.ts": 35,
 		"tests/local-run.test.ts": 6,
 		"tests/longwall-mesh.test.ts": 12586,
+		"tests/loss-en-route.test.ts": 11000,
+		"tests/loss-on-approach-saves.test.ts": 12000,
 		"tests/market-state.test.ts": 698,
 		"tests/market.test.ts": 4184,
 		"tests/measure-generator.test.ts": 3,

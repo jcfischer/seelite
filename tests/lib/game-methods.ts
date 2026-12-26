@@ -227,12 +227,12 @@ const gameMethodNames = new Set(
 );
 
 /**
- * One of `Game`'s methods with everything it reaches: the methods it calls on
+ * One or more of `Game`'s methods with everything they reach: the methods called on
  * `this`, `main.ts`'s own top-level names and the real imported modules. `fake`
  * is the instance's state, and a method it supplies replaces the shipped one.
  */
 export async function liveGame(
-	entry: string,
+	entry: string | readonly string[],
 	fake: Record<string, unknown>,
 ): Promise<any> {
 	const methods = new Set<string>();
@@ -281,7 +281,7 @@ export async function liveGame(
 		visit(statement.getText(source));
 		statements.add(statement);
 	};
-	reachMethod(entry);
+	for (const name of [entry].flat()) reachMethod(name);
 	for (const name of imports.keys()) {
 		const { from, name: exported } = importedNames.get(name)!;
 		const module = await import(

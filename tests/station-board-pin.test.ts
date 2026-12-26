@@ -9,6 +9,7 @@ import {
 } from "../src/jobs";
 import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { RELAY_REPAIR_S, RELAY_WRECK_S } from "../src/pirate-relay";
+import { RelayVisit } from "../src/relay-visit";
 import { boardBody, journalBody } from "../src/requests-view";
 import { StationBoard } from "../src/station-board";
 import { newCommander } from "../src/station-commerce";
@@ -51,8 +52,7 @@ const dockedGame = async (dock: BoardDock) => {
 		requestRevision: 0,
 		requestSelectedId: null,
 		requestMessage: "",
-		relayPlanSystem: null,
-		relayPlanCache: null,
+		pirateRelay: new RelayVisit(),
 		slotOperational: (key: never) =>
 			effectiveCarrier(game.commerceWorld.galaxies[0], key, game.world.gameTime)
 				.condition === "operational",

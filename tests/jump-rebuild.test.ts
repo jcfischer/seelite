@@ -90,6 +90,77 @@ describe("the light rig is built once per Game, not once per system", () => {
 	});
 });
 
+describe("an arrival bakes its sky behind the witchspace dark (#1663)", () => {
+	const rebuild = methodBody("rebuildSystem");
+	const steps = methodBody("\\*arrivalWarmSteps");
+
+	test("the cut frame holds the sky's promise instead of baking", () => {
+		inOrder(
+			rebuild,
+			"if (arriving) this.holdSkyReady()",
+			"this.buildEnvironment()",
+		);
+		expect(rebuild.indexOf("this.buildEnvironment()")).toBe(
+			rebuild.lastIndexOf("this.buildEnvironment()"),
+		);
+	});
+
+	test("a rebuild never leaves an earlier arrival's promise pending", () => {
+		inOrder(rebuild, "this.releaseSkyReady()", "this.buildBodies()");
+	});
+
+	test("the arrival steps bake first, so every program compiles against the new map", () => {
+		inOrder(steps, "this.buildEnvironment()", "this.releaseSkyReady()");
+		inOrder(steps, "this.releaseSkyReady()", "this.reliefWarmSteps()");
+		inOrder(steps, "this.releaseSkyReady()", "this.compileWorld()");
+	});
+});
+
+describe("the charge warms the destination's traffic (#1663)", () => {
+	test("a charge that begins starts the warm-up for its destination", () => {
+		inOrder(
+			methodBody("chargeJump"),
+			"this.jumpCharge = beginCharge(to.index)",
+			"warmInboundBounds(",
+		);
+	});
+
+	test("each frame steps it once, beside the arrival steps", () => {
+		const at = main.indexOf("private animate = () => {");
+		const frame = main.slice(at, at + 1200);
+		inOrder(frame, "this.trafficWarm?.next()", "const now = performance.now()");
+	});
+});
+
+describe("the cut frame draws nothing it first meets there (#1663)", () => {
+	test("a charge compiles the witchspace programs before the wind-up starts", () => {
+		const charge = methodBody("chargeJump");
+		inOrder(
+			charge,
+			"this.jumpCharge = beginCharge(to.index)",
+			"void this.prewarmWitchspace()",
+		);
+		inOrder(
+			charge,
+			"void this.prewarmWitchspace()",
+			"this.setWitchspace(beginWitchspace())",
+		);
+		inOrder(
+			methodBody("prewarmWitchspace"),
+			"this.witchspacePass.warmTarget()",
+			"compileWhenReady(",
+		);
+	});
+
+	test("an interior refresh starts its first slice on a later frame than its caller's", () => {
+		inOrder(
+			methodBody("installInteriorMeshes"),
+			"await nextInteriorFrame()",
+			"refreshStationInteriorKitAsync(",
+		);
+	});
+});
+
 describe("a jump tears down before it builds", () => {
 	const rebuild = methodBody("rebuildSystem");
 

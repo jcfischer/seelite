@@ -154,12 +154,30 @@ export function haulerBounds(
 
 /** Bounds depend on (system, station, hull) only; null where no berth fits. */
 type HaulerBoundsCache = Map<string, HaulerBounds | null>;
+const sharedBounds = new WeakMap<Galaxy, HaulerBoundsCache>();
+function boundsOf(galaxy: Galaxy): HaulerBoundsCache {
+	let cache = sharedBounds.get(galaxy);
+	if (!cache) {
+		cache = new Map();
+		sharedBounds.set(galaxy, cache);
+	}
+	return cache;
+}
 
+/** How many (system, station, hull) bounds this page holds for `galaxy`. */
+export function haulerBoundsCached(galaxy: Galaxy): number {
+	return sharedBounds.get(galaxy)?.size ?? 0;
+}
+
+/**
+ * The haulers `homeIndex` sends out. Bounds come from the page's cache for
+ * `galaxy`; `boundsCache` is there for a test to compare a cold build.
+ */
 export function buildHaulerPlans(
 	galaxy: Galaxy,
 	homeIndex: number,
 	contentsFor: ContentsQuery,
-	boundsCache: HaulerBoundsCache = new Map(),
+	boundsCache: HaulerBoundsCache = boundsOf(galaxy),
 ): HaulerPlan[] {
 	const boundsIfFits = (
 		r: SystemRecord,
@@ -335,22 +353,43 @@ export function lanePoint(
 		nose: scale(bearing, -1),
 	};
 }
+function inboundHomes(galaxy: Galaxy, currentIndex: number): SystemRecord[] {
+	const current = galaxy.systems.find((r) => r.index === currentIndex)!;
+	return galaxy.systems.filter(
+		(r) =>
+			r.galaxy === current.galaxy &&
+			r.index !== currentIndex &&
+			distanceLy(r.pos, current.pos) <= TRAFFIC_TANK_LY,
+	);
+}
+
+/**
+ * Fill the page's hauler bounds for an arrival at `currentIndex`, one home
+ * system per step, so a jump's cut frame finds them computed
+ * (https://github.com/jcfischer/seelite/issues/1663).
+ */
+export function* warmInboundBounds(
+	galaxy: Galaxy,
+	currentIndex: number,
+	contentsFor: ContentsQuery,
+): Generator<void, void> {
+	for (const home of [
+		...galaxy.systems.filter((r) => r.index === currentIndex),
+		...inboundHomes(galaxy, currentIndex),
+	]) {
+		buildHaulerPlans(galaxy, home.index, contentsFor);
+		yield;
+	}
+}
+
 /** Candidate generation is two hops, bounded by reach, never by clock age. */
 export function inboundCandidates(
 	galaxy: Galaxy,
 	currentIndex: number,
 	contentsFor: ContentsQuery,
 ): HaulerPlan[] {
-	const current = galaxy.systems.find((r) => r.index === currentIndex)!;
-	const boundsCache: HaulerBoundsCache = new Map();
-	return galaxy.systems
-		.filter(
-			(r) =>
-				r.galaxy === current.galaxy &&
-				r.index !== currentIndex &&
-				distanceLy(r.pos, current.pos) <= TRAFFIC_TANK_LY,
-		)
-		.flatMap((r) => buildHaulerPlans(galaxy, r.index, contentsFor, boundsCache))
+	return inboundHomes(galaxy, currentIndex)
+		.flatMap((r) => buildHaulerPlans(galaxy, r.index, contentsFor))
 		.filter(
 			(p) =>
 				p.vocation === "hauler" &&

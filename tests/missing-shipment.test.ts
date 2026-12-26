@@ -137,7 +137,7 @@ test("replays loss pose and manifest on a future visit from local entry", () => 
 	expect(result).not.toBeNull();
 	const actor = roster.find((p) => p.actor.key === result.key)!.actor;
 	const pose = replayMissingShipment(record, actor, result, result.lossAtS);
-	expect(pose.phase).toBe("local-approach");
+	expect(pose.phase).toBe("cruise");
 	expect(pose.pos).toEqual(result.lossPos);
 	expect(pose.visitAwayOrdinal).toBe(result.voyage);
 	expect(result.lossAtS).toBeGreaterThan(start);
@@ -168,15 +168,12 @@ test("roster enumeration order does not choose the shipment", () => {
 	).toEqual(result);
 	expect(result.voyage).toBeGreaterThanOrEqual(0);
 	expect(result.voyage).toBeLessThan(8);
-	const duringApproach = selectMissingShipment({
-		...input,
-		searchStartAtS: result.lossAtS + 1,
-	})!;
-	expect(duringApproach).toMatchObject({
-		key: result.key,
-		voyage: result.voyage,
-	});
-	expect(duringApproach.lossAtS).toBeGreaterThan(result.lossAtS + 1);
+	const from = (searchStartAtS: number) =>
+		selectMissingShipment({ ...input, searchStartAtS })!;
+	expect(from(result.lossAtS - 1)).toEqual(result);
+	const next = from(result.lossAtS);
+	expect([next.key, next.voyage]).not.toEqual([result.key, result.voyage]);
+	expect(next.lossAtS).toBeGreaterThan(result.lossAtS);
 });
 
 const approach = () => {

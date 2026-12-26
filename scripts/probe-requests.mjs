@@ -1470,7 +1470,7 @@ try {
 	const segment = await lead();
 	check(
 		"the relay narrows the region and keeps the report's own time",
-		segment.includes("Final approach") &&
+		segment.includes("Route segment") &&
 			segment.includes(`relayed by ${relayed}`) &&
 			(await lostPage
 				.locator(
@@ -1507,12 +1507,17 @@ try {
 		{ assert: true },
 	);
 	check(
-		"no job was taken and the wreck is not a contact or target",
+		"no job was taken, and the ship shows only as a beacon that is not the target",
 		await lostPage.evaluate(() => {
 			const g = window.__seelite;
 			return (
 				Object.keys(g.requests.byId).length === 0 &&
-				!g.selectable().some((c) => c.id.endsWith(":missing-freighter"))
+				g
+					.selectable()
+					.every(
+						(c) => !c.id.endsWith(":missing-freighter") || c.kind === "beacon",
+					) &&
+				!g.targetId?.endsWith(":missing-freighter")
 			);
 		}),
 		"",

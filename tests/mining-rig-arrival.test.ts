@@ -305,6 +305,7 @@ async function makeRigGame(entry: "performJump" | "resetFlightToStart") {
 		condition: { energy: 100, energyMax: 100, heat: 0, heatLocked: false },
 		gunFiredNow: false,
 		miningRig,
+		pirateRelay: { arrive() {}, forgetCalls() {} },
 		drill: miningRig.drill,
 		miningLog: miningRig.log,
 		witchspace: idleWitchspace(),

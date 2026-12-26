@@ -141,6 +141,7 @@ export type BodyKind =
 	| "field"
 	| "rock"
 	| "wreck"
+	| "beacon"
 	| "cargo";
 
 export interface Body {

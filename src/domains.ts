@@ -202,6 +202,8 @@ export const DOMAIN = {
 	SHIPMENT_CLUE: 52,
 	// https://github.com/jcfischer/seelite/issues/1443 — why a later missing freighter was lost, one draw per voyage.
 	SHIPMENT_CAUSE: 53,
+	// https://github.com/jcfischer/seelite/issues/1661 — where on its route a freighter is lost, one draw per voyage.
+	SHIPMENT_PLACE: 54,
 } as const;
 
 export type DomainName = keyof typeof DOMAIN;
