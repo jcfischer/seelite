@@ -4,6 +4,7 @@ import type { LaneRefusal } from "./station-traffic";
 export interface PlayerLaneRequest {
 	readyAt: number;
 	movement: "arrival" | "launch";
+	priority?: true;
 }
 
 /** A launch Traffic refused, waiting for the lane (#314). */

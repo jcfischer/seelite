@@ -6,11 +6,14 @@
  *
  * Live Traffic, not a fixture. The ship is pinned on the trade station's axis
  * and hand-flown — no docking computer — and the clock runs until a carrier
- * holds the lane. Clearance is then requested, and the game itself must
- * register the pilot's arrival turn and keep its first stamp (the principal's
- * ruling on #521: a hand-flown turn is held, so later carriers queue behind
- * it). The estimate read at that instant is checked against the moment the
- * lane is actually the player's.
+ * is inside the aperture. Clearance is then requested, and the game itself must
+ * register the pilot's arrival turn and keep its first stamp. The estimate read
+ * at that instant is checked against the moment the lane is actually the
+ * player's.
+ *
+ * #1672: a grant puts the pilot ahead of every carrier outside the aperture. A
+ * second page asks for clearance while a carrier is flying in, engages the
+ * docking computer, and counts the ships that go in first.
  * The computer then docks the ship, and the same page runs the clock until a
  * carrier holds the lane again, presses LAUNCH, and times the held launch.
  *
@@ -38,11 +41,132 @@ const { check, watch, exit } = tally();
 
 // Start times spread over a Traffic cycle, so the waits found are not one.
 const STARTS = [120, 700, 1_500, 2_600];
+const turns = [];
 const arrivals = [];
 const launches = [];
 
 try {
 	for (const startAtS of STARTS) {
+		const turnPage = await browser.newPage({
+			viewport: { width: 1280, height: 800 },
+		});
+		watch(turnPage);
+		await turnPage.goto(gameUrl(origin, { seed: 54 }), { waitUntil: "load" });
+		await bootedGame(turnPage);
+		const asked = await turnPage.evaluate(async (startAtS) => {
+			const g = window.__seelite;
+			cancelAnimationFrame(g.animationFrame);
+			const sim = await import("/src/sim.ts");
+			const { migrateEquipment, equipmentNames } = await import(
+				"/src/loadout.ts"
+			);
+			g.clearTrafficPresentation();
+			g.trafficSystemIndex = -1;
+			g.trafficActors = [];
+			g.world.gameTime = startAtS;
+			sim.advanceSystem(g.world.system, startAtS);
+			let warm = 0;
+			do {
+				g.trafficTick = Number.NaN;
+				g.updateTrafficAuthority();
+				warm++;
+			} while (!g.trafficAuthorityReady() && warm < 2_000);
+			const id = "station-trade";
+			const pin = () => {
+				const snap = g.dockingSnapshot(id);
+				const body = g.world.system.byId.get(id);
+				const outKm = snap.planeKm + 6;
+				g.world.ship.pos = {
+					x: body.pos.x + snap.axis.x * outKm,
+					y: body.pos.y + snap.axis.y * outKm,
+					z: body.pos.z + snap.axis.z * outKm,
+				};
+				g.world.ship.vel = { ...g.stationVelocity(id) };
+				g.setAttitude(
+					{ x: -snap.axis.x, y: -snap.axis.y, z: -snap.axis.z },
+					snap.basis.up,
+				);
+			};
+			g.regime = "normal";
+			g.spoolLeftS = 0;
+			g.resetDock();
+			g.setThrottle(0);
+			g.rates = { pitch: 0, yaw: 0, roll: 0 };
+			g.targetId = id;
+			if (!g.hasDockingComputer)
+				g.commander = {
+					...g.commander,
+					loadout: migrateEquipment(g.commander.hull, [
+						...equipmentNames(g.commander.loadout ?? {}),
+						g.dockingComputerName,
+					]).loadout,
+				};
+			const here = () =>
+				g.trafficRoutes.filter((route) => route.terminalStationId === id);
+			const kmOf = (route) => {
+				const { pos } = g.world.system.byId.get(id);
+				const lateS = g.world.gameTime - g.traffic.projectionAtS;
+				const off = (axis) =>
+					route.pos[axis] + route.vel[axis] * lateS - pos[axis];
+				return Math.hypot(off("x"), off("y"), off("z"));
+			};
+			let ship = null;
+			for (let i = 0; i < 12_000 && !ship; i++) {
+				g.step(0.1);
+				pin();
+				ship =
+					here().find(
+						(route) => route.phase === "arriving" && kmOf(route) < 2.5,
+					) ?? null;
+			}
+			if (!ship) return { startAtS, found: false };
+			const clearance = g.requestDockingClearance().state?.clearance?.kind;
+			const grantedAtS = g.world.gameTime;
+			g.toggleDockingComputer();
+			const inLane = new Set(
+				here()
+					.filter((route) => route.phase === "departing")
+					.map((route) => route.key),
+			);
+			const ahead = new Set();
+			const nearKm = [];
+			let waitedS = 0;
+			let text = null;
+			for (let i = 0; i < 6_000 && g.dockPhase === "flying"; i++) {
+				g.step(0.1);
+				for (const route of here())
+					if (
+						!inLane.has(route.key) &&
+						(route.phase === "departing" ||
+							(route.phase === "arriving" && kmOf(route) < 0.45))
+					)
+						ahead.add(route.key);
+				if (g.directorState()?.laneWait) waitedS += 0.1;
+				if (i % 100 === 0) {
+					const route = g.trafficRoutes.find((r) => r.key === ship.key);
+					if (route) nearKm.push(Number(kmOf(route).toFixed(2)));
+				}
+				if (i === 20) {
+					g.render(1 / 60);
+					text = g.directorRender?.clearanceText ?? null;
+				}
+			}
+			return {
+				startAtS,
+				found: true,
+				clearance,
+				dockPhase: g.dockPhase,
+				tookS: g.world.gameTime - grantedAtS,
+				waitedS,
+				ahead: ahead.size,
+				text,
+				nearKm,
+			};
+		}, startAtS);
+		turns.push(asked);
+		if (asked.found && turns.filter((t) => t.found).length === 1)
+			await turnPage.screenshot({ path: `${out}/granted-turn.png` });
+		await turnPage.close();
 		const page = await browser.newPage({
 			viewport: { width: 1280, height: 800 },
 		});
@@ -93,8 +217,12 @@ try {
 			for (let i = 0; i < 12_000 && !found; i++) {
 				g.step(0.1);
 				pin();
-				const wait = g.trafficLaneWait(id, g.world.gameTime, "arrival");
-				if (wait && wait.waitS !== null) found = wait;
+				found =
+					g.trafficRoutes.find(
+						(route) =>
+							route.terminalStationId === id &&
+							route.apertureBusyUntilS !== undefined,
+					) ?? null;
 			}
 			if (!found) return { startAtS, found: false };
 			const clearance = g.requestDockingClearance().state?.clearance?.kind;
@@ -214,7 +342,7 @@ try {
 		await page.close();
 	}
 
-	console.log(JSON.stringify({ arrivals, launches }));
+	console.log(JSON.stringify({ turns, arrivals, launches }));
 	const seen = (samples) => samples.filter((sample) => sample.found);
 	// Both the raw estimate, within the page's own turn latency, and the rounded
 	// figure the pilot reads, with no slack at all: that figure already carries
@@ -227,6 +355,31 @@ try {
 		sample.actualS <= sample.estimateS + sample.latencyS &&
 		sample.actualS <= shownS(sample);
 
+	check(
+		"live Traffic had a ship flying in when the pilot was cleared, at two or more start times",
+		seen(turns).length >= 2 &&
+			seen(turns).every((turn) => turn.clearance === "granted"),
+		`${seen(turns).length} of ${STARTS.length}`,
+	);
+	check(
+		"no ship goes ahead of the cleared pilot, and the approach ends in the dock",
+		seen(turns).length > 0 &&
+			seen(turns).every(
+				(turn) => turn.ahead === 0 && turn.dockPhase === "arriving",
+			),
+		JSON.stringify(
+			seen(turns).map(({ ahead, dockPhase, tookS }) => ({
+				ahead,
+				dockPhase,
+				tookS,
+			})),
+		),
+	);
+	check(
+		"the cleared pilot waits no longer than a ship already inside needs",
+		seen(turns).length > 0 && seen(turns).every((turn) => turn.waitedS <= 10),
+		JSON.stringify(seen(turns).map(({ waitedS, text }) => ({ waitedS, text }))),
+	);
 	check(
 		"live Traffic produced an arrival wait at two or more start times",
 		seen(arrivals).length >= 2,

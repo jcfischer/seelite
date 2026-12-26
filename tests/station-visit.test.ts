@@ -16,7 +16,7 @@ import { HULL_SPECS } from "../src/hull";
 import { STATION_GEOMETRY } from "../src/station";
 import { stationInterior } from "../src/station-interior";
 import type { LaneRefusal } from "../src/station-traffic";
-import { StationVisit } from "../src/station-visit";
+import { StationVisit, TURN_PATIENCE_S } from "../src/station-visit";
 import { scale, v3 } from "../src/vec3";
 import { lowInterior } from "./helpers/low-interior";
 import { squareCrossing } from "./helpers/square-crossing";
@@ -182,31 +182,69 @@ describe("clearance", () => {
 describe("the arrival turn (#521)", () => {
 	const turns = (visit: StationVisit) => Object.fromEntries(visit.laneRequests);
 
-	test("a cleared pilot in the director's range holds one from its first step", () => {
+	const HELD = { movement: "arrival", priority: true } as const;
+
+	test("a pilot holds one from the grant, at any range, and leaving the director's range keeps it (#1672)", () => {
 		const { world, visit } = station();
-		visit.requestClearance(HERE, ADMITTED);
-		world.rangeKm[HERE] = DIRECTOR_RANGE_KM + 1;
-		visit.stepArrivalTurns();
-		expect(turns(visit)).toEqual({});
-		world.rangeKm[HERE] = DIRECTOR_RANGE_KM;
+		world.rangeKm[HERE] = VICINITY_KM;
 		world.t = 3;
-		visit.stepArrivalTurns();
-		world.t = 9;
-		visit.stepArrivalTurns();
-		expect(turns(visit)).toEqual({
-			[HERE]: { readyAt: 3, movement: "arrival" },
-		});
+		visit.requestClearance(HERE, ADMITTED);
+		expect(turns(visit)).toEqual({ [HERE]: { readyAt: 3, ...HELD } });
+		for (const km of [DIRECTOR_RANGE_KM - 1, DIRECTOR_RANGE_KM + 1, 5]) {
+			world.t += 60;
+			world.rangeKm[HERE] = km;
+			visit.stepArrivalTurns();
+			expect(turns(visit)).toEqual({ [HERE]: { readyAt: 3, ...HELD } });
+		}
+		expect(visit.hasPriority(HERE, "arrival")).toBe(true);
+		expect(visit.hasPriority(HERE, "launch")).toBe(false);
+		expect(visit.hasPriority(THERE, "arrival")).toBe(false);
 		expect(visit.arrivalReadyAt(HERE)).toBe(3);
-		expect(visit.arrivalReadyAt(THERE)).toBe(9);
+		expect(visit.arrivalReadyAt(THERE)).toBe(world.t);
 	});
 
-	test("the computer letting go drops only a turn the pilot does not own", () => {
+	test("a pilot who stops closing lets carriers ahead, and closing again takes the same place back", () => {
 		const { world, visit } = station();
+		world.rangeKm[HERE] = 1_000;
+		visit.requestClearance(HERE, ADMITTED);
+		const at = (t: number, km: number) => {
+			world.t = t;
+			world.rangeKm[HERE] = km;
+			visit.stepArrivalTurns();
+			return visit.laneRequests.get(HERE) ?? null;
+		};
+		expect(at(TURN_PATIENCE_S, 801)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(TURN_PATIENCE_S + 1, 801)).toBeNull();
+		expect(visit.arrivalReadyAt(HERE)).toBe(0);
+		expect(at(TURN_PATIENCE_S + 2, 800)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(TURN_PATIENCE_S + 100, 900)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(2 * TURN_PATIENCE_S + 2, 721)).toEqual({ readyAt: 0, ...HELD });
+		expect(at(2 * TURN_PATIENCE_S + 3, 721)).toBeNull();
+		expect(at(2 * TURN_PATIENCE_S + 4, 720)).toEqual({ readyAt: 0, ...HELD });
+	});
+
+	test("the computer at the gate and a crossing turned back both count as closing", () => {
+		const { world, visit, cross } = station();
+		visit.requestClearance(HERE, ADMITTED);
+		world.lane = "carrier-in-lane";
+		for (const attempt of [() => visit.queueForLane(HERE), () => cross()]) {
+			world.t += TURN_PATIENCE_S + 1;
+			visit.stepArrivalTurns();
+			expect(visit.hasPriority(HERE, "arrival")).toBe(false);
+			attempt();
+			visit.stepArrivalTurns();
+			expect(visit.hasPriority(HERE, "arrival")).toBe(true);
+			expect(visit.arrivalReadyAt(HERE)).toBe(0);
+		}
+	});
+
+	test("the computer letting go keeps the turn while the grant lives", () => {
+		const { visit } = station();
 		visit.requestClearance(HERE, ADMITTED);
 		visit.stepArrivalTurns();
 		visit.dropArrivalTurns();
 		expect(visit.laneRequests.has(HERE)).toBe(true);
-		world.rangeKm[HERE] = DIRECTOR_RANGE_KM + 1;
+		visit.withdrawGrant(HERE);
 		visit.dropArrivalTurns();
 		expect(visit.laneRequests.has(HERE)).toBe(false);
 	});

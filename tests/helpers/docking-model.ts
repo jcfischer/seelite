@@ -11,7 +11,8 @@ import { HULL_SPECS } from "../../src/hull";
 import type { LaunchHold } from "../../src/launch-hold";
 import { STATION_GEOMETRY } from "../../src/station";
 import { stationInterior } from "../../src/station-interior";
-import { StationVisit } from "../../src/station-visit";
+import { DIRECTOR_RANGE_KM } from "../../src/docking-director";
+import { StationVisit, TURN_PATIENCE_S } from "../../src/station-visit";
 import { v3 } from "../../src/vec3";
 import { squareCrossing } from "./square-crossing";
 import { exploreBreadthFirst } from "./model-check";
@@ -35,6 +36,8 @@ export interface DockingModelBounds {
 	readonly launches: number;
 	readonly resets: number;
 	readonly deaths: number;
+	readonly moves: number;
+	readonly idles: number;
 }
 
 /** The bounds `bun test` runs. */
@@ -46,6 +49,18 @@ export const UNIT_PROFILES: Readonly<Record<string, DockingModelBounds>> = {
 		launches: 2,
 		resets: 1,
 		deaths: 1,
+		moves: 0,
+		idles: 0,
+	},
+	"a pilot who closes, leaves and idles": {
+		requests: 2,
+		waits: 1,
+		grantWaits: 0,
+		launches: 0,
+		resets: 0,
+		deaths: 0,
+		moves: 2,
+		idles: 1,
 	},
 };
 
@@ -58,6 +73,8 @@ export const DEEP_PROFILES: Readonly<Record<string, DockingModelBounds>> = {
 		launches: 2,
 		resets: 1,
 		deaths: 1,
+		moves: 0,
+		idles: 0,
 	},
 	"four requests, two grant windows": {
 		requests: 4,
@@ -66,6 +83,18 @@ export const DEEP_PROFILES: Readonly<Record<string, DockingModelBounds>> = {
 		launches: 2,
 		resets: 1,
 		deaths: 1,
+		moves: 0,
+		idles: 0,
+	},
+	"a pilot who closes, leaves and idles twice": {
+		requests: 2,
+		waits: 1,
+		grantWaits: 1,
+		launches: 1,
+		resets: 0,
+		deaths: 1,
+		moves: 2,
+		idles: 2,
 	},
 };
 
@@ -74,7 +103,8 @@ export type DockingInvariant =
 	| "engaged-shows-no-refusal"
 	| "refused-launch-keeps-first-ready-at"
 	| "docked-berth-kept"
-	| "owned-arrival-turn-kept";
+	| "owned-arrival-turn-kept"
+	| "closing-pilot-has-priority";
 
 /** One broken promise and the shortest event sequence that breaks it. */
 export interface DockingViolation {
@@ -94,6 +124,9 @@ export interface DockingObserved {
 	requestsInDockAfterLapse: number;
 	crossingsTurnedBack: number;
 	arrivalTurnsKept: number;
+	priorityHeld: number;
+	priorityRested: number;
+	priorityRenewed: number;
 }
 
 /** What a run of the checker saw. */
@@ -115,6 +148,8 @@ class Run {
 		launches: 0,
 		resets: 0,
 		deaths: 0,
+		moves: 0,
+		idles: 0,
 	};
 	readonly found: { invariant: DockingInvariant; detail: string }[] = [];
 	readonly observed: DockingObserved = {
@@ -126,8 +161,14 @@ class Run {
 		requestsInDockAfterLapse: 0,
 		crossingsTurnedBack: 0,
 		arrivalTurnsKept: 0,
+		priorityHeld: 0,
+		priorityRested: 0,
+		priorityRenewed: 0,
 	};
 	t = 0;
+	rangeKm = RANGE_KM;
+	approach: { grantedAt: number; closedAt: number; rested: boolean } | null =
+		null;
 	traffic = new Set<string>();
 	laneBusy = false;
 	computer = new DockingComputer();
@@ -147,7 +188,7 @@ class Run {
 			flownEnvelope: () => HULL,
 			interiorOf: () => INTERIOR,
 			frameOf: () => FRAME,
-			rangeKm: () => RANGE_KM,
+			rangeKm: () => this.rangeKm,
 			trafficBerths: () => this.traffic,
 			laneRefusal: (_, readyAt, movement) => {
 				if (movement === "launch") this.launchAskedFrom = readyAt;
@@ -184,9 +225,43 @@ class Run {
 
 	cross() {
 		const pose = squareCrossing(FRAME);
-		if (!this.visit.cross(STATION, FRAME, pose, ADMITTED).docked)
+		if (!this.visit.cross(STATION, FRAME, pose, ADMITTED).docked) {
 			this.observed.crossingsTurnedBack += 1;
+			this.closesIn();
+		}
 		this.computer.disengage();
+	}
+
+	closesIn() {
+		if (this.approach) this.approach.closedAt = this.t;
+	}
+
+	trackApproach() {
+		if (this.phase !== "flying" || !grantLive(this.state, this.t))
+			this.approach = null;
+		else
+			this.approach ??= { grantedAt: this.t, closedAt: this.t, rested: false };
+	}
+
+	checkPriority() {
+		const { approach } = this;
+		if (!approach) return;
+		const closing = this.t - approach.closedAt <= TURN_PATIENCE_S;
+		const priority = this.visit.hasPriority(STATION, "arrival");
+		if (priority !== closing)
+			this.violate(
+				"closing-pilot-has-priority",
+				`a pilot cleared at t=${approach.grantedAt} who last closed at t=${approach.closedAt} ${priority ? "holds" : "has no"} priority at t=${this.t}`,
+			);
+		if (this.visit.arrivalReadyAt(STATION) !== approach.grantedAt)
+			this.violate(
+				"closing-pilot-has-priority",
+				`a pilot cleared at t=${approach.grantedAt} is placed from t=${this.visit.arrivalReadyAt(STATION)}`,
+			);
+		if (!closing) this.observed.priorityRested += 1;
+		else if (approach.rested) this.observed.priorityRenewed += 1;
+		else this.observed.priorityHeld += 1;
+		approach.rested = !closing;
 	}
 
 	endTraversal(session: DockSession) {
@@ -229,11 +304,8 @@ class Run {
 	}
 
 	ownedTurn(): number | null {
-		const turn = this.visit.laneRequests.get(STATION);
-		return this.phase === "flying" &&
-			turn?.movement === "arrival" &&
-			grantLive(this.state, this.t)
-			? turn.readyAt
+		return this.phase === "flying" && grantLive(this.state, this.t)
+			? this.visit.arrivalReadyAt(STATION)
 			: null;
 	}
 
@@ -266,6 +338,8 @@ class Run {
 					`an arrival turn held from t=${before.turn} is now held from t=${this.ownedTurn()}`,
 				);
 		}
+		this.trackApproach();
+		this.checkPriority();
 		const { berthId } = this.visit.dock;
 		if (this.phase !== "flying" && this.state.berthId !== berthId)
 			this.violate(
@@ -301,6 +375,8 @@ class Run {
 			this.computer.snapshot(),
 			this.computer.phase,
 			[...this.visit.laneRequests],
+			this.rangeKm,
+			this.approach,
 			this.visit.launchHold,
 			this.firstPressAt,
 		]);
@@ -359,6 +435,34 @@ export const EVENTS: readonly Event[] = [
 		apply: (run) => {
 			run.count.grantWaits += 1;
 			run.t += GRANT_WINDOW_S;
+		},
+	},
+	{
+		name: "close-in",
+		enabled: (run) => flying(run) && run.count.moves < run.bounds.moves,
+		apply: (run) => {
+			run.count.moves += 1;
+			run.rangeKm /= 2;
+			run.closesIn();
+		},
+	},
+	{
+		name: "leave-director-range",
+		enabled: (run) =>
+			flying(run) &&
+			run.count.moves < run.bounds.moves &&
+			run.rangeKm < DIRECTOR_RANGE_KM,
+		apply: (run) => {
+			run.count.moves += 1;
+			run.rangeKm = 2 * DIRECTOR_RANGE_KM;
+		},
+	},
+	{
+		name: "idle",
+		enabled: (run) => flying(run) && run.count.idles < run.bounds.idles,
+		apply: (run) => {
+			run.count.idles += 1;
+			run.t += TURN_PATIENCE_S + 1;
 		},
 	},
 	{
@@ -463,6 +567,7 @@ export const EVENTS: readonly Event[] = [
 		apply: (run) => {
 			run.count.deaths += 1;
 			run.visit = run.newVisit();
+			run.approach = null;
 			run.computer = new DockingComputer();
 			run.firstPressAt = null;
 		},

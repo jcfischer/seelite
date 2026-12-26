@@ -5,7 +5,10 @@ import { STATION_GEOMETRY } from "../../src/station";
 import { stationInterior } from "../../src/station-interior";
 import { playerLaneRefusal } from "../../src/station-traffic";
 import { StationVisit } from "../../src/station-visit";
-import type { SystemTrafficProjection } from "../../src/station-route";
+import {
+	type SystemTrafficProjection,
+	projectSystemTrafficAuthority,
+} from "../../src/station-route";
 import { TrafficAuthority } from "../../src/traffic-authority";
 import { generateGalaxy } from "../../src/galaxy";
 import { squareCrossing } from "./square-crossing";
@@ -69,6 +72,7 @@ export function approachWorld(input: {
 				stationId,
 				readyAt,
 				movement,
+				priority: visit.hasPriority(stationId, movement),
 			}),
 	});
 	traffic.enter(() => {});
@@ -97,6 +101,18 @@ export function approachWorld(input: {
 			traffic.routes.filter((r) => r.terminalStationId === station.id),
 		route: (key: string): SystemTrafficProjection | undefined =>
 			traffic.routes.find((r) => r.key === key),
+		replay: (key: string, atS: number) => {
+			const actor = traffic.candidates().find((a) => a.key === key);
+			if (!actor) throw new Error(`no ${key}`);
+			return projectSystemTrafficAuthority({
+				record,
+				actor,
+				gameTime: atS,
+				haulerVoyages: traffic.voyages(actor, atS),
+				playerTimeline: [...traffic.playerTimeline, ...traffic.carrierTimeline],
+				berthCache: traffic.berthCache,
+			});
+		},
 		wins: () =>
 			visit.winsLane(station.id, visit.arrivalReadyAt(station.id), "arrival"),
 		cross: () => {

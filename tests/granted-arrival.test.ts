@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { SystemTrafficProjection } from "../src/station-route";
 import { length, sub } from "../src/vec3";
 import { approachWorld } from "./helpers/granted-approach";
 
@@ -82,12 +83,14 @@ describe("a granted docking keeps its turn (#1672)", () => {
 		world.pilot.rangeKm = 30;
 		let before = world.route(key)!;
 		let docked = false;
+		const flown: SystemTrafficProjection[] = [];
 		const phases = new Set<string>();
 		for (let i = 0; i < 4_000; i++) {
 			world.pilot.rangeKm = Math.max(GATE_KM, world.pilot.rangeKm - 0.02);
 			world.step();
 			const now = world.route(key)!;
 			phases.add(now.phase);
+			if (i % 50 === 0) flown.push({ ...now, atS: world.now() } as never);
 			expect(
 				length(
 					sub(sub(now.pos, before.pos), {
@@ -118,6 +121,13 @@ describe("a granted docking keeps its turn (#1672)", () => {
 			"arriving",
 		]);
 		expect(["docked-away", "parked-home"]).toContain(before.phase);
+		for (const then of flown as (SystemTrafficProjection & {
+			atS: number;
+		})[]) {
+			const again = world.replay(key, then.atS);
+			expect(again.phase).toBe(then.phase);
+			expect(length(sub(again.pos, then.pos))).toBeLessThan(1e-3);
+		}
 	});
 
 	test("a pilot who idles far out does not close the station", () => {

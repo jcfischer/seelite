@@ -168,7 +168,18 @@ const visitLeavingNow = (
 };
 
 const isArrivalQueue = (phase: SystemTrafficProjection["phase"]): boolean =>
-	phase === "clearance-queued" || phase === "lane-queued";
+	phase === "clearance-queued" ||
+	phase === "lane-queued" ||
+	phase === "yielding";
+
+const laneFloorOf = (
+	prior: SystemTrafficProjection | undefined,
+	atS: number,
+): SystemTrafficAuthorityInput["laneFloor"] => {
+	if (!prior) return undefined;
+	if (prior.phase === "launch-queued") return { movement: "launch", atS };
+	return isArrivalQueue(prior.phase) ? { movement: "arrival", atS } : undefined;
+};
 
 const visitPromotedNow = (
 	prior: SystemTrafficProjection | undefined,
@@ -461,6 +472,7 @@ export class TrafficAuthority {
 				(event) =>
 					event.stationId === stationId &&
 					event.kind === kind &&
+					!event.priority &&
 					event.toS === Number.POSITIVE_INFINITY,
 			)
 			.at(-1);
@@ -526,6 +538,7 @@ export class TrafficAuthority {
 		this.projectedAtS = atS;
 		this.routes.length = 0;
 		this.pruneTimelines(atS);
+		this.recordPriorityTurns(atS);
 		const state: TickState = {
 			atS,
 			system: makeSystem(this.host.system().record, atS),
@@ -574,18 +587,55 @@ export class TrafficAuthority {
 		return berths;
 	}
 
+	private recordPriorityTurns(atS: number): void {
+		const requests = this.host.laneRequests();
+		const open = this.playerTimeline.filter(
+			(event) => event.priority && event.toS === Number.POSITIVE_INFINITY,
+		);
+		for (const event of open) {
+			const request = requests.get(event.stationId);
+			if (!request?.priority || request.movement !== event.movement)
+				event.toS = atS;
+		}
+		for (const [stationId, { movement, priority }] of requests)
+			if (
+				priority &&
+				!open.some(
+					(event) =>
+						event.stationId === stationId &&
+						event.toS === Number.POSITIVE_INFINITY,
+				)
+			)
+				this.playerTimeline.push({
+					stationId,
+					kind: "lane",
+					fromS: atS,
+					toS: Number.POSITIVE_INFINITY,
+					participant: { kind: "player" },
+					movement,
+					committed: true,
+					priority,
+				});
+	}
+
 	private lanesClaimed(atS: number): TrafficArbitrationEvent[] {
-		const lanes = [...this.playerTimeline, ...this.carrierTimeline];
 		const toS = atS + 0.1;
+		const lanes = [
+			...this.playerTimeline.map((event) =>
+				event.priority ? { ...event, toS: Math.min(event.toS, toS) } : event,
+			),
+			...this.carrierTimeline,
+		];
 		for (const [stationId, request] of this.host.laneRequests())
-			lanes.push({
-				stationId,
-				kind: "lane",
-				fromS: request.readyAt,
-				toS,
-				participant: { kind: "player" },
-				movement: request.movement,
-			});
+			if (!request.priority)
+				lanes.push({
+					stationId,
+					kind: "lane",
+					fromS: request.readyAt,
+					toS,
+					participant: { kind: "player" },
+					movement: request.movement,
+				});
 		const { phase, stationId } = this.host.dock();
 		if ((phase === "arriving" || phase === "launching") && stationId)
 			lanes.push({
@@ -620,6 +670,7 @@ export class TrafficAuthority {
 			lanePointArrivalCache: this.lanePointArrivalCache,
 			berthCache: this.berthCache,
 			projectionSystem: state.system,
+			laneFloor: laneFloorOf(this.previousRoutes.get(actor.key), state.atS),
 			...claim,
 		});
 	}
@@ -716,7 +767,7 @@ export class TrafficAuthority {
 		if (
 			!terminalStationId ||
 			laneStartedAtS === null ||
-			(phase !== "departing" && phase !== "arriving")
+			(phase !== "departing" && phase !== "arriving" && phase !== "yielding")
 		)
 			return null;
 		const movement = phase === "departing" ? "launch" : "arrival";

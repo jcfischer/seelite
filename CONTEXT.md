@@ -726,7 +726,9 @@ _Avoid_: Occupancy count, player queue, NPC queue
 The one-ship path through a Station interior between its aperture and staging
 point. A traversal is non-preemptive; the oldest ready arrival or launch goes
 next, with a simultaneous launch first because it releases a Berth. A Traffic
-arrival reserves it before leaving its Traffic hold.
+arrival reserves it before leaving its Traffic hold. A cleared player goes before
+every carrier outside the aperture, and one already on its way in backs out to
+its hold (#1672).
 
 **A lane is not a Berth — and this entry no longer lists Berth under _Avoid_.**
 That listing was read as a ban on the word, and a ban on the word forbids the one

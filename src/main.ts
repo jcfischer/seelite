@@ -14030,6 +14030,7 @@ class Game {
 			stationId,
 			readyAt,
 			movement,
+			priority: this.visit.hasPriority(stationId, movement),
 			gameTime: this.world.gameTime,
 		});
 	}
@@ -14065,6 +14066,7 @@ class Game {
 			stationId,
 			readyAt,
 			movement,
+			priority: this.visit.hasPriority(stationId, movement),
 		});
 	}
 
