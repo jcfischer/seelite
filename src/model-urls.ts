@@ -89,6 +89,8 @@ export interface SharedImage {
 /** Approved sampler value shared by courier paint, industrial surfaces and interior owners: https://github.com/jcfischer/seelite/issues/1230 */
 export const EXTERIOR_MAP_ANISOTROPY = 8;
 
+export const INDUSTRIAL_SURFACE_ID =
+	"10d4d0776274448b52fc3191941d09dc0a74f1967854f23f86406188bf1eedd7";
 export const SHARED_IMAGES: Readonly<Record<string, SharedImage>> = {
 	"54aabd254dce4e6a9c78e5beb6320c14e7c4506dc39f2329a6c34f11bbfafc1d": {
 		url: new URL("./models/paint-wear.webp", import.meta.url).href,
@@ -98,7 +100,7 @@ export const SHARED_IMAGES: Readonly<Record<string, SharedImage>> = {
 		url: new URL("./models/rock-albedo.webp", import.meta.url).href,
 		name: "rock-albedo",
 	},
-	"10d4d0776274448b52fc3191941d09dc0a74f1967854f23f86406188bf1eedd7": {
+	[INDUSTRIAL_SURFACE_ID]: {
 		url: new URL("./models/industrial-surface.webp", import.meta.url).href,
 		name: "industrial-surface",
 		anisotropy: EXTERIOR_MAP_ANISOTROPY,

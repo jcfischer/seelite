@@ -1,6 +1,8 @@
 /** Bundle models, one loader per install. Only the cockpit is always needed
  * at boot; every other loader stays lazy. */
 import { prepareCockpitModel } from "./cockpit-model";
+import { installMetropolisSurface } from "./metropolis-plating";
+import { industrialSurface } from "./shared-image";
 import type { ModelLoader } from "./model-progress";
 import type { HullId } from "./hull";
 import { OUTPOST_FORM } from "./station";
@@ -25,6 +27,7 @@ export const modelLoaders = {
 	"trade/d": async (p?: Parameters<ModelLoader>[0]) =>
 		(await import("./assembly-flight")).prepareAssemblyModel(p),
 	"trade/e": tradeLoader("e"),
+	"trade/f": async () => installMetropolisSurface(await industrialSurface()),
 	courier: async (p?: Parameters<ModelLoader>[0]) =>
 		(await import("./courier-hull")).prepareCourierHullModel(p),
 	tug: async (p?: Parameters<ModelLoader>[0]) =>

@@ -149,6 +149,8 @@ import {
 } from "./station-interior-mesh";
 import { stationInterior } from "./station-interior";
 import { disposeSubtree, isShared, shared } from "./gpu-teardown";
+import { buildMetropolis } from "./metropolis";
+import { wheelRimGeometry } from "./station-rim";
 
 /**
  * How far one form's *drawn* object reaches, kilometres — its own declared
@@ -190,6 +192,7 @@ export function stationSilhouetteKm(
 /** What the renderer gets back: a root oriented to the aperture axis, and the
  *  part of it that spins. */
 export interface StationMesh {
+	animate?: (time: number) => void;
 	/** Local **+Z is the aperture axis**, and the object is one core radius
 	 *  across — the caller aims this and scales it by `radiusKm × layerFactor`,
 	 *  the same way it scales the unit sphere. */
@@ -509,6 +512,7 @@ export const STATION_EMISSIVE_INTENSITIES = {
  *  owns — an out-parameter let the return type say a builder produced no lights
  *  while it produced most of them. */
 interface BuiltPart {
+	animate?: (time: number) => void;
 	group: THREE.Group;
 	fixtures: StationFixture[];
 	/**
@@ -1326,7 +1330,7 @@ export interface StationForm {
 }
 
 export type { StationFormId };
-export const STATION_FORM_IDS: StationFormId[] = ["a", "b", "c", "d", "e"];
+export const STATION_FORM_IDS: StationFormId[] = ["a", "b", "c", "d", "e", "f"];
 
 /** One flat-shaded clone per base material, kept. */
 const flatClones = new WeakMap<THREE.Material, THREE.Material>();
@@ -4381,40 +4385,12 @@ function buildTradeModular(
 	const fixtures: StationFixture[] = [];
 	const { placements } = modularPlacements(assemblySeed);
 	const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-	const plane = STATION_GEOMETRY.trade.aperturePlaneKm;
+	const hubR = r * 0.34;
 	const structure = plainMaterial(0x6f7d88, 0.78, 0.42);
 
 	// The hub, and it spins: a twelve-sided drum with the slot cut into its
 	// +Z cap, 0.34·r across — the smallest drum the bay fits in with a wall.
-	const hubR = r * 0.34;
-	const spun = new THREE.Group();
-	spun.name = "spun";
-	if (!assemblyBlocks)
-		spun.add(
-			shell(
-				[
-					{ z: -r * 0.3, w: hubR * 0.78, h: hubR * 0.78, e: 2 },
-					{ z: -r * 0.2, w: hubR, h: hubR, e: 2, hard: true },
-					{ z: r * 0.6, w: hubR, h: hubR, e: 2, hard: true },
-					{ z: plane, w: hubR * 0.92, h: hubR * 0.92, e: 2 },
-				],
-				hullMaterial(color, "trade"),
-				"core",
-				12,
-				true,
-				apertureCut("trade"),
-			),
-		);
-	spun.add(buildAperture("trade", fixtures, plane, berthSeed));
-	// The strobe pair on the hub's front cap, above and below the slot (§5,
-	// #300's review): the hub is what turns, and the spine's longerons the
-	// pair stood on do not.
-	spun.add(
-		strobePair("trade", fixtures, LAMP_POOL_KM.face, (side, position) => {
-			position.set(0, side * hubR * 0.62, plane);
-		}),
-	);
-	group.add(spun);
+	const spun = tradeDock(color, berthSeed, group, fixtures, !assemblyBlocks);
 	if (assemblyBlocks) {
 		assemblyBlocks(placements, group, spun);
 		return { group, fixtures, spinner: spun };
@@ -4635,31 +4611,7 @@ function buildTradeModular(
 		}),
 	);
 	// Clutter on the hub's own flank, between the ports of its docked tubes.
-	spun.add(
-		greebleRun(
-			"trade",
-			"trade-d",
-			[
-				{
-					count: 16,
-					sizeKm: hubR * 0.09,
-					reliefKm: hubR * 0.08,
-					place: (i, count, position, normal) => {
-						const { theta } = ringAt(i, count);
-						normal.set(Math.cos(theta), Math.sin(theta), 0);
-						// Two bands above the docking collars, which sit at z = 0 and
-						// stand proud of the drum: a piece snapped onto a collar's
-						// rim has no drum under it within its own height.
-						position
-							.copy(normal)
-							.multiplyScalar(hubR)
-							.setZ(r * 0.14 + (i % 2) * r * 0.2);
-					},
-				},
-			],
-			spun,
-		),
-	);
+	fitTradeDock(spun, "trade-d");
 	return { group, fixtures, spinner: spun };
 }
 
@@ -5933,28 +5885,7 @@ function wheelRim(
 	z: number,
 	widthKm: number,
 ) {
-	const station = (radius: number, at: number): Ring => ({
-		z: at,
-		w: radius,
-		h: radius,
-		e: 2,
-		hard: true,
-	});
-	const half = widthKm / 2;
-	// `ship-mesh.ts`'s collar construction: out across the aft face, along the
-	// outer face, in across the fore face and home along the bore, `open` so no
-	// fan is drawn across either end.
-	const geometry = hullLoft(
-		[
-			station(innerKm, z - half),
-			station(outerKm, z - half),
-			station(outerKm, z + half),
-			station(innerKm, z + half),
-			station(innerKm, z - half),
-		],
-		{ segments: 48, subdivisions: 1, open: true },
-	);
-	return panelUVs(geometry);
+	return panelUVs(wheelRimGeometry(innerKm, outerKm, z, widthKm));
 }
 
 /** A thin square member between two points, for the unfinished rim's lattice. */
@@ -6465,6 +6396,13 @@ export const STATION_FORMS: Record<StationType, StationForm[]> = {
 			reachKm: 0.98,
 			build: buildTradeWheel,
 		},
+		{
+			id: "f",
+			name: "Orbital Metropolis",
+			thesis: "A city of connected districts between two outward-facing wheels",
+			reachKm: 3.65,
+			build: buildTradeMetropolis,
+		},
 	],
 	shipyard: [
 		{
@@ -6953,6 +6891,7 @@ export function buildStationForm(
 			greebles.push(instanced);
 	});
 	const mesh: StationMesh = {
+		animate: built.animate,
 		root,
 		spinner,
 		type,
@@ -7043,6 +6982,7 @@ export function updateStationVisuals(
 	 */
 	quality: StationQuality,
 ): void {
+	mesh.animate?.(gameTime);
 	const level = detailLevel(mesh.detail, distanceKm / mesh.silhouetteKm);
 	if (level !== mesh.detail) setStationDetail(mesh, level);
 	if (level !== "outline") mesh.lateDetail?.request();
@@ -7096,4 +7036,92 @@ export function stationVisualSnapshot(mesh: StationMesh) {
 			intensity: fixture.material.emissiveIntensity,
 		})),
 	};
+}
+
+function tradeDock(
+	color: number,
+	berthSeed: number,
+	group: THREE.Group,
+	fixtures: StationFixture[],
+	drawShell: boolean,
+) {
+	const { coreRadiusKm: r, aperturePlaneKm: plane } = STATION_GEOMETRY.trade;
+	const hubR = r * 0.34;
+	const spun = new THREE.Group();
+	spun.name = "spun";
+	if (drawShell)
+		spun.add(
+			shell(
+				[
+					{ z: -r * 0.3, w: hubR * 0.78, h: hubR * 0.78, e: 2 },
+					{ z: -r * 0.2, w: hubR, h: hubR, e: 2, hard: true },
+					{ z: r * 0.6, w: hubR, h: hubR, e: 2, hard: true },
+					{ z: plane, w: hubR * 0.92, h: hubR * 0.92, e: 2 },
+				],
+				hullMaterial(color, "trade"),
+				"core",
+				12,
+				true,
+				apertureCut("trade"),
+			),
+		);
+	spun.add(buildAperture("trade", fixtures, plane, berthSeed));
+
+	spun.add(
+		strobePair("trade", fixtures, LAMP_POOL_KM.face, (side, position) => {
+			position.set(0, side * hubR * 0.62, plane);
+		}),
+	);
+	group.add(spun);
+	return spun;
+}
+function buildTradeMetropolis(
+	color: number,
+	berthSeed: number,
+	seed: number,
+): BuiltPart {
+	const group = new THREE.Group();
+	const fixtures: StationFixture[] = [];
+	const spinner = tradeDock(color, berthSeed, group, fixtures, true);
+	fitTradeDock(spinner, "trade-f");
+	const city = buildMetropolis(seed, mapsFor("trade"));
+	const windows = buildWindowGrid(
+		"trade",
+		city.panes.length,
+		(i, _count, position, normal, tangent) => {
+			const m = city.panes[i];
+			position.setFromMatrixPosition(m);
+			normal.setFromMatrixColumn(m, 2).normalize();
+			tangent.setFromMatrixColumn(m, 0).normalize();
+		},
+	);
+	group.add(city.root, windows);
+	return { group, fixtures, spinner, animate: city.animate };
+}
+
+function fitTradeDock(spun: THREE.Group, tag: string) {
+	const r = STATION_GEOMETRY.trade.coreRadiusKm;
+	const hubR = r * 0.34;
+	spun.add(
+		greebleRun(
+			"trade",
+			tag,
+			[
+				{
+					count: 16,
+					sizeKm: hubR * 0.09,
+					reliefKm: hubR * 0.08,
+					place: (i, count, position, normal) => {
+						const { theta } = ringAt(i, count);
+						normal.set(Math.cos(theta), Math.sin(theta), 0);
+						position
+							.copy(normal)
+							.multiplyScalar(hubR)
+							.setZ(r * 0.14 + (i % 2) * r * 0.2);
+					},
+				},
+			],
+			spun,
+		),
+	);
 }

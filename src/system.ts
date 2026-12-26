@@ -67,7 +67,7 @@ import {
 	type StationType,
 	fenceProbability,
 } from "./station";
-import { stationForms } from "./station-form";
+import { stationFormsForSystem } from "./station-form";
 import { stationNames } from "./station-name";
 import { RAIDER_SLOT_MAX, raiderSlotCount } from "./raider-slots";
 import { AU_KM } from "./units";
@@ -828,7 +828,7 @@ function generateStations(
 	const names = stationNames(record.seed, record.name);
 	// Not a stream above: one sub-stream per type slot, drawn for every slot // glossary-ignore: slot
 	// (`station-form.ts`), so it moves no station draw and no station moves it.
-	const forms = stationForms(record.seed);
+	const forms = stationFormsForSystem(record);
 	const stations: Station[] = [];
 	// **No `?? planets[0]` fallback.** It used to be there, and it is what made
 	// the second defect invisible: a system whose primary rung alone was

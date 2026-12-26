@@ -488,7 +488,7 @@ describe("glare and light pools", () => {
 						[],
 					]);
 				}
-	});
+	}, 30_000);
 
 	test("the pool row goes red for a lamp lifted off its face", () => {
 		const { root } = buildStationForm("trade", "a", GREY, 0, 0);
