@@ -286,8 +286,12 @@ already overlap when the exemption ends are ghosts to each other
 seconds, holds it for most of the leg, and coasts over the last few hundred
 metres (`src/traffic-departure.ts`). A player who launches next and touches
 nothing draws level with it only at the edge of the station's 5 km. By then it
-stands 0.15 km to the side, so the player flies past it, and the hulls never
-overlap from the press on. It is solid throughout.
+stands 0.15 km to the side, so the player flies past it. The two hulls do not
+overlap from the press on, and the ship ahead is solid once the player has
+control. The leg still ends on the axis, 5.5 km out, so a pilot who touches
+nothing for the whole way can meet a carrier there that left about half a minute
+before them. That is an ordinary collision with a solid ship.
+
 The spacing adds nothing to the launch wait. The leg takes as long as before: a
 save with a lost freighter names an arrival that the leg decides, and is refused
 when that moves.

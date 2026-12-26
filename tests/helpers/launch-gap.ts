@@ -19,7 +19,7 @@ import type { ApertureFrame } from "../../src/docking";
 import { HULL_SPECS, type HullId } from "../../src/hull";
 import type { SystemTrafficProjection } from "../../src/station-route";
 import { chooseBerth } from "../../src/station-interior";
-import { length, scale, sub } from "../../src/vec3";
+import { type Vec3, add, length, scale, sub } from "../../src/vec3";
 import { approachWorld } from "./granted-approach";
 
 const NEAR_KM = 8;
@@ -61,7 +61,7 @@ export function launchWorld(input: {
 		const { nose, up } = arrivalAttitude(law, u, frame.phaseRad);
 		return shipPose(arrivalRel(law, u, frame.phaseRad), nose, up);
 	};
-	let released: { law: ArrivalLaw; pose: Pose } | null = null;
+	let released: { law: ArrivalLaw; pose: Pose; axis: Vec3 } | null = null;
 	const pose = (frame: ApertureFrame): Pose => {
 		const { phase, law, berthId } = visit.dock;
 		if (phase === "docked") {
@@ -80,13 +80,17 @@ export function launchWorld(input: {
 		const out = flownOut();
 		if (!out) throw new Error("the pilot is flying and never launched");
 		if (released?.law !== out)
-			released = { law: out, pose: onRoute(out, 1, frame) };
+			released = {
+				law: out,
+				pose: onRoute(out, 1, frame),
+				axis: frame.axis,
+			};
 		const flownS = now() - out.startedAtS - out.durationS;
 		return {
 			...released.pose,
-			origin: scale(
-				frame.axis,
-				out.path[out.path.length - 1].axial + LAUNCH_EXIT_KMS * flownS,
+			origin: add(
+				released.pose.origin,
+				scale(released.axis, LAUNCH_EXIT_KMS * flownS),
 			),
 		};
 	};
