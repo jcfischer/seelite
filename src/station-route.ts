@@ -805,21 +805,6 @@ const blockedUntil = (
 	return end;
 };
 
-const queuedStartAt = (
-	timeline: readonly TrafficArbitrationEvent[],
-	stationId: string,
-	readyAt: number,
-	request: NonNullable<Parameters<typeof blockedUntil>[4]>,
-	nowS: number,
-): number =>
-	blockedUntil(timeline, stationId, "lane", readyAt, {
-		...request,
-		notBeforeS: Math.max(
-			nowS,
-			blockedUntil(timeline, stationId, "lane", readyAt, request),
-		),
-	});
-
 /** Fixed, star-centric endpoint supplied by the cross-system owner. */
 export interface TrafficLanePointEndpoint {
 	pos: Vec3;
@@ -889,12 +874,13 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 	);
 	if (!originBerth)
 		throw new Error(`no berth ${originBerthId} at ${originStationId}`);
-	const launchTurn = { key: actor.key, movement: "launch" as const };
 	const departureAtS =
 		input.committedDepartureAtS ??
-		(input.queuedFor === "launch"
-			? queuedStartAt(timeline, originStationId, readyAtS, launchTurn, gameTime)
-			: blockedUntil(timeline, originStationId, "lane", readyAtS, launchTurn));
+		blockedUntil(timeline, originStationId, "lane", readyAtS, {
+			key: actor.key,
+			movement: "launch",
+			notBeforeS: input.queuedFor === "launch" ? gameTime : undefined,
+		});
 	const departureCommit = { departureStartedAtS: departureAtS };
 	const homeStart = frameAt(record, originStationId, departureAtS);
 	const launch = beginLaunch(
@@ -1641,16 +1627,15 @@ function projectTrafficFlight(
 	const entryPoint = ({ axis, planeKm }: ApertureFrame) =>
 		// Stryker disable next-line ArithmeticOperator: a millimetre outside the plane or inside it is below every reader's tolerance
 		scale(axis, planeKm + 1e-6);
-	const laneFrom = (notBeforeS?: number) => {
-		const turn = {
+	const laneFrom = (notBeforeS?: number) =>
+		blockedUntil(timeline, selected.id, "lane", clearanceAtS, {
 			key: actor.key,
-			movement: "arrival" as const,
-			notBeforeS,
-		};
-		return input.queuedFor === "arrival"
-			? queuedStartAt(timeline, selected.id, clearanceAtS, turn, gameTime)
-			: blockedUntil(timeline, selected.id, "lane", clearanceAtS, turn);
-	};
+			movement: "arrival",
+			notBeforeS:
+				input.queuedFor === "arrival"
+					? Math.max(gameTime, notBeforeS ?? gameTime)
+					: notBeforeS,
+		});
 	const firstApproachAt = (startS: number): HoldApproach => {
 		const { frame, system } = frameAt(record, selected.id, startS);
 		const holdRel = sub(

@@ -274,6 +274,26 @@ describe("a carrier on its way in when a turn with priority opens (#1672)", () =
 		);
 	});
 
+	test("a ship still waiting after the turn goes on from now, not from when the turn ended", () => {
+		const fromS = startS + 30;
+		const turn = [window(fromS, fromS + 60)];
+		const nowS = fromS + 65;
+		expect(at(nowS, turn).laneStartedAtS).toBe(fromS + 60);
+		const waiting = at(nowS, turn, {
+			queuedFor: "arrival",
+			activeVisit: {
+				departureAtS: launchAtS,
+				launchReadyAtS: launchAtS,
+				awayOrdinal: 0,
+				outboundDepartureAtS: free.departureStartedAtS,
+				outboundArrivalAtS: startS,
+			},
+		});
+		expect(waiting.arrivalStartedAtS).toBe(startS);
+		expect(waiting.phase).toBe("arriving");
+		expect(waiting.laneStartedAtS).toBe(nowS);
+	});
+
 	test("a second turn turns it round a second time", () => {
 		const first = window(startS + 30, startS + 200);
 		const second = window(startS + 230, startS + 500);
