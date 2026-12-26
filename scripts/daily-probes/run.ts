@@ -66,6 +66,7 @@ export type Verdict =
 			filed: Filed[];
 			tracked: Tracked[];
 			unnarrowed: Unnarrowed[];
+			lookupError?: string;
 	  };
 /** A group's node: filed by this run, or an open one that already names its culprit. */
 export type Filed = { group: Group; node: string; already: boolean };
@@ -118,6 +119,11 @@ export function mailDetail(v: Verdict): string {
 function rangeText(u: Unnarrowed): string {
 	const red = `red at ${u.redAt.slice(0, 8)}`;
 	return u.greenAt ? `green at ${u.greenAt.slice(0, 8)}, ${red}` : red;
+}
+
+/** The message of a thrown value, whatever was thrown. */
+export function errorText(e: unknown): string {
+	return e instanceof Error ? e.message : String(e);
 }
 
 /** Work stopped before it could finish: the deadline, the probe lock, or a kill. */
@@ -307,6 +313,9 @@ export function summary(v: Verdict): string {
 				unnarrowed
 					? `not narrowed before the time budget ran out: ${unnarrowed}`
 					: "",
+				v.lookupError
+					? `the open daily-probes nodes could not be read (${v.lookupError})`
+					: "",
 			].filter(Boolean);
 			return `seelite daily probes: RED at ${at}, ${v.stillRed.length} probe(s)${causes}${parts.length ? `: ${parts.join("; ")}` : ""}${flake}`;
 		}
@@ -445,10 +454,59 @@ async function openNodesOrError(d: Deps): Promise<Lookup> {
 			return { open: await d.openNodes() };
 		} catch (e) {
 			if (e instanceof NotFinished && !(e instanceof OutOfTime)) throw e;
-			error = e instanceof Error ? e.message : String(e);
+			error = errorText(e);
 		}
 	}
 	return { error };
+}
+
+async function redResult(
+	d: Deps,
+	run: { head: string; stillRed: string[]; flaky: string[] },
+	rerun: RunBatch,
+	check: () => void,
+): Promise<{ line: string; detail: string; exitCode: number }> {
+	const { head, stillRed, flaky } = run;
+	const lookup = await openNodesOrError(d);
+	const open = "error" in lookup ? [] : lookup.open;
+	const tracked: Tracked[] = stillRed.flatMap((probe) => {
+		const node = trackedBy(open, probe);
+		return node ? [{ probe, node }] : [];
+	});
+	const untracked = stillRed.filter((r) => !tracked.some((t) => t.probe === r));
+	const narrowed = untracked.length
+		? await bisect(untracked, await d.window(head), rerun, check)
+		: [];
+	const unnarrowed = narrowed.filter(
+		(n): n is Unnarrowed => n.kind === "unnarrowed",
+	);
+	const groups = groupNarrowed(
+		narrowed.filter((n): n is Narrowed => n.kind !== "unnarrowed"),
+	);
+	const filing = await fileGroups(d, groups, lookup);
+	const verdict: Verdict = {
+		kind: "red",
+		head,
+		flaky,
+		stillRed,
+		causes: groups.length,
+		filed: filing.filed,
+		tracked,
+		unnarrowed,
+		...("error" in lookup ? { lookupError: lookup.error } : {}),
+	};
+	let line = summary(verdict);
+	if (filing.failed.length)
+		line = `${line}; NOT FILED: ${filing.failed.join("; ")}`;
+	return {
+		line,
+		detail: mailDetail(verdict),
+		exitCode: Math.max(
+			filing.exitCode,
+			"error" in lookup ? 1 : 0,
+			unnarrowed.length ? 2 : 0,
+		),
+	};
 }
 
 async function fileGroups(
@@ -465,11 +523,7 @@ async function fileGroups(
 	};
 	for (const g of groups) {
 		if ("error" in lookup) {
-			fail(
-				g,
-				`the open daily-probes nodes could not be read: ${lookup.error}`,
-				1,
-			);
+			fail(g, "the open daily-probes nodes could not be read", 1);
 			continue;
 		}
 		const already = existingNode(lookup.open, g);
@@ -484,11 +538,7 @@ async function fileGroups(
 		try {
 			filed.push({ group: g, node: await d.file(g), already: false });
 		} catch (e) {
-			fail(
-				g,
-				e instanceof Error ? e.message : String(e),
-				e instanceof NotFinished ? 2 : 1,
-			);
+			fail(g, errorText(e), e instanceof NotFinished ? 2 : 1);
 		}
 	}
 	return { filed, failed, exitCode };
@@ -567,52 +617,19 @@ export async function daily(
 				if (stillRed.length === 0)
 					line = summary({ kind: "flake", head: p.head, flaky });
 				else {
-					const lookup = await openNodesOrError(d);
-					const open = "error" in lookup ? [] : lookup.open;
-					const tracked: Tracked[] = stillRed.flatMap((probe) => {
-						const node = trackedBy(open, probe);
-						return node ? [{ probe, node }] : [];
-					});
-					const untracked = stillRed.filter(
-						(r) => !tracked.some((t) => t.probe === r),
-					);
-					const narrowed = untracked.length
-						? await bisect(untracked, await d.window(p.head), rerun, check)
-						: [];
-					const unnarrowed = narrowed.filter(
-						(n): n is Unnarrowed => n.kind === "unnarrowed",
-					);
-					const groups = groupNarrowed(
-						narrowed.filter((n): n is Narrowed => n.kind !== "unnarrowed"),
-					);
-					const filing = await fileGroups(d, groups, lookup);
-					const failed = filing.failed;
-					exitCode = Math.max(filing.exitCode, unnarrowed.length ? 2 : 0);
-					const verdict: Verdict = {
-						kind: "red",
-						head: p.head,
-						flaky,
-						stillRed,
-						causes: groups.length,
-						filed: filing.filed,
-						tracked,
-						unnarrowed,
-					};
-					line = summary(verdict);
-					detail = mailDetail(verdict);
-					if (failed.length) line = `${line}; NOT FILED: ${failed.join("; ")}`;
+					({ line, detail, exitCode } = await redResult(
+						d,
+						{ head: p.head, stillRed, flaky },
+						rerun,
+						check,
+					));
 				}
 			}
 		}
 	} catch (e) {
 		const finished = e instanceof NotFinished;
 		line = notFinishedLine(
-			finished
-				? e.reason
-				: `the run failed: ${e instanceof Error ? e.message : String(e)}`.slice(
-						0,
-						300,
-					),
+			finished ? e.reason : `the run failed: ${errorText(e)}`.slice(0, 300),
 			p,
 		);
 		exitCode = finished ? 2 : 1;
@@ -620,7 +637,7 @@ export async function daily(
 	try {
 		await d.mail(line, detail);
 	} catch (e) {
-		line = `${line} (mail failed: ${e instanceof Error ? e.message : String(e)})`;
+		line = `${line} (mail failed: ${errorText(e)})`;
 		exitCode = exitCode || 1;
 	}
 	return { line, exitCode };

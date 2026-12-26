@@ -642,7 +642,23 @@ describe("the open nodes cannot be read", () => {
 		expect(t.filed).toEqual([]);
 		expect(r.exitCode).toBe(1);
 		expect(r.line).toBe(
-			"seelite daily probes: RED at 99999999, 1 probe(s) from 1 cause(s); NOT FILED: cccccccc (the open daily-probes nodes could not be read: gh: timeout)",
+			"seelite daily probes: RED at 99999999, 1 probe(s) from 1 cause(s): the open daily-probes nodes could not be read (gh: timeout); NOT FILED: cccccccc (the open daily-probes nodes could not be read)",
 		);
 	});
+});
+
+test("a failed lookup is named even when nothing was narrowed", async () => {
+	const t = deps({
+		...redSuite,
+		rerun: async (sha) =>
+			sha === head ? ["probe-x.mjs"] : Promise.reject(new OutOfTime("late")),
+		openNodes: async () => {
+			throw new Error("gh: timeout");
+		},
+	});
+	const r = await daily(t.d);
+	expect(r.exitCode).toBe(2);
+	expect(r.line).toBe(
+		"seelite daily probes: RED at 99999999, 1 probe(s): not narrowed before the time budget ran out: probe-x.mjs (red at 99999999); the open daily-probes nodes could not be read (gh: timeout); flake: probe-y.mjs, probe-z.mjs",
+	);
 });
