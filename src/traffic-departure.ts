@@ -61,6 +61,7 @@ export function departureAside(
 	const out = (elapsedS - ASIDE_FROM_S) / ASIDE_OUT_S;
 	const back = (departureSeconds(lineKm) - elapsedS) / ASIDE_BACK_S;
 	const share = Math.max(0, Math.min(1, out, back));
+	// Stryker disable next-line EqualityOperator: the two shares are only equal while the carrier stands fully aside, where its sideways speed is zero
 	const perS = back < out ? -1 / ASIDE_BACK_S : 1 / ASIDE_OUT_S;
 	return {
 		km: ASIDE_KM * share * share * (3 - 2 * share),
