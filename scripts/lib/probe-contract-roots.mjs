@@ -695,6 +695,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-planet-surfaces.mjs": [
 		"scripts/probe-planet-surfaces.mjs",
+		"scripts/lib/paired-body-signatures.mjs",
 		"src/planet-surface.ts",
 		"src/planet-appearance.ts",
 	],
