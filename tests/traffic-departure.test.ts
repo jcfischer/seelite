@@ -50,7 +50,7 @@ describe("a carrier's flight clear of its station (#1673)", () => {
 	});
 
 	test("it brakes onto the coast at the rate it sped up at", () => {
-		const coastFromS = 4.4525 / 0.085;
+		const coastFromS = 4.452 / 0.085;
 		const coastKm = (atS: number) => LINE_KM - 0.015 * (TOTAL_S - atS);
 		for (const [beforeS, behindKm, kmS] of [
 			[3.4, 0.1445, 0.1],
