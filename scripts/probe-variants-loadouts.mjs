@@ -230,7 +230,11 @@ try {
 				{ hull, loadout: fit },
 			);
 			const expectedFitting = npcFittingDrop(fit, fitSeed);
-			g.destroyTrafficCarrier(actor, engagement);
+			g.landCarrierHit(
+				actor,
+				{ ...engagement, struckOnce: true, assaultCharged: true },
+				{ by: "missile", from: engagement.flight.ship.pos, damage: 1e6 },
+			);
 			const fittings = g.canisters.filter((c) => c.fitting);
 			trafficKills.push({
 				hull,

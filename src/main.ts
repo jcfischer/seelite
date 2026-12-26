@@ -357,10 +357,15 @@ import {
 } from "./carrier-standing";
 import {
 	CHARGE_NOTICE_S,
-	chargeExit,
 	chargeLogText,
 	nextChargeNotice,
 } from "./charge-notice";
+import {
+	type CarrierConsequence,
+	type CarrierHit,
+	hitCarrier,
+	offenceExit,
+} from "./carrier-hit";
 import {
 	clampElevation,
 	clampZoom,
@@ -1107,14 +1112,8 @@ import {
 	fliesItsRoute,
 	flownVoyageOrdinal,
 	impactCauseOf,
-	impactOutcome,
-	provoke,
-	stepEngagement,
 	strikeClock,
-	trafficDiversion,
-	trafficImpactTransitions,
 	trafficInSights,
-	trafficKillTransitions,
 	trafficPresence,
 } from "./traffic-engagement";
 import {
@@ -8242,40 +8241,115 @@ class Game {
 				)
 			)
 				continue;
-			const route = this.trafficRouteByKey(key);
-			// Its drawn attitude, or failing that the way it is moving.
-			const nose =
-				route?.nose ??
-				normalizeOr(sub(contact.velocity, pilot.frame.start), v3(0, 0, -1));
 			this.trafficEngagements.set(
 				key,
-				engage(
-					{
-						key,
-						hullId: actor.hullId,
-						pos: contact.pos,
-						vel: contact.velocity,
-						nose,
-						up: route?.up ?? null,
-						voyageOrdinal: this.trafficVoyage(actor),
-						loadout: this.npcFitFor(actor.hullId, actor.key),
-					},
-					carrierInstanceSeed(
-						this.trafficHomeRecord({ key }).seed,
-						key,
-						this.carrierCondition(key).instanceOrdinal,
-						DOMAIN.TRAFFIC_ENGAGEMENT,
-					),
-					// The clock starts where the **world** left it, not at zero: a
-					// fight resumed after a reload is the same incident, and a fresh
-					// engagement would otherwise be a fresh five seconds. The pilot's
-					// own fire put it here, so an armed hull closes on them.
-					{
-						assaultAlreadyCharged: assaultCharged(this.legalStatus(), key),
-						byPilot: true,
-					},
+				this.engageAsDrawn(
+					actor,
+					{ pos: contact.pos, vel: contact.velocity },
+					pilot.frame.start,
 				),
 			);
+		}
+	}
+
+	private engageAsDrawn(
+		actor: TrafficActor,
+		ship: { pos: Vec3; vel: Vec3 },
+		frameVel: Vec3,
+	): Engagement {
+		const route = this.trafficRouteByKey(actor.key);
+		return this.engageCarrier(
+			actor,
+			{
+				...ship,
+				nose: route?.nose ?? normalizeOr(sub(ship.vel, frameVel), v3(0, 0, -1)),
+				up: route?.up ?? null,
+			},
+			true,
+		);
+	}
+
+	private engageCarrier(
+		actor: TrafficActor,
+		pose: { pos: Vec3; vel: Vec3; nose: Vec3; up: Vec3 | null },
+		byPilot: boolean,
+	): Engagement {
+		return engage(
+			{
+				key: actor.key,
+				hullId: actor.hullId,
+				...pose,
+				voyageOrdinal: this.trafficVoyage(actor),
+				loadout: this.npcFitFor(actor.hullId, actor.key),
+			},
+			carrierInstanceSeed(
+				this.trafficHomeRecord(actor).seed,
+				actor.key,
+				this.carrierCondition(actor.key).instanceOrdinal,
+				DOMAIN.TRAFFIC_ENGAGEMENT,
+			),
+			{
+				assaultAlreadyCharged: assaultCharged(this.legalStatus(), actor.key),
+				byPilot,
+			},
+		);
+	}
+
+	private landCarrierHit(
+		actor: TrafficActor,
+		engagement: Engagement,
+		hit: CarrierHit,
+	): Engagement | null {
+		const carrier = this.carrierCondition(actor.key);
+		const { fight, lost, consequences } = hitCarrier(engagement, hit, {
+			actor,
+			condition: carrier.condition,
+			now: this.world.gameTime,
+		});
+		for (const consequence of consequences)
+			this.applyCarrierConsequence(consequence, actor, carrier, fight);
+		if (lost) return null;
+		this.trafficEngagements.set(actor.key, fight);
+		return fight;
+	}
+
+	private applyCarrierConsequence(
+		consequence: CarrierConsequence,
+		actor: TrafficActor,
+		before: EffectiveCarrier,
+		fight: Engagement,
+	) {
+		switch (consequence.kind) {
+			case "return-fire":
+				this.takeDamage(
+					consequence.amount,
+					consequence.side,
+					`fired on by ${actor.callsign}`,
+					{ kind: "gunfire", name: actor.callsign },
+				);
+				return;
+			case "hail":
+				this.hailTrafficCarrier(actor);
+				return;
+			case "offence":
+				this.chargeTrafficOffence(consequence.offence, actor, before, fight);
+				return;
+			case "transition":
+				this.applyCarrierTransition(actor.key, consequence.event, actor.hullId);
+				return;
+			case "wreck":
+				this.scrapTrafficCarrier(
+					actor,
+					fight,
+					this.trafficManifest(
+						actor,
+						before.instanceOrdinal,
+						fight.voyageOrdinal,
+					),
+				);
+				return;
+			case "exit":
+				this.leg.lastExit = consequence.text;
 		}
 	}
 
@@ -8288,33 +8362,14 @@ class Game {
 				this.trafficEngagements.delete(key);
 				continue;
 			}
-			const step = stepEngagement(engagement, pilot, shot, dt);
-			if (step.returnFire)
-				this.takeDamage(
-					step.returnFire.amount,
-					step.returnFire.side,
-					`fired on by ${actor.callsign}`,
-					{ kind: "gunfire", name: actor.callsign },
-				);
-			// **The hail first, and before anything is written.** The victim
-			// transmits on the frame the first hit lands, and it does so whether
-			// or not the frame also ends the fight — a carrier that dies inside
-			// five seconds of fire still said it, and #396's legibility rule is
-			// about the pilot being told, not about the charge landing.
-			if (step.firstHit) this.hailTrafficCarrier(actor);
-			if (step.assaultCrossed)
-				this.assaultTrafficCarrier(actor, step.engagement);
-			if (step.destroyed) {
-				this.destroyTrafficCarrier(actor, step.engagement);
-				continue;
-			}
-			// The strike is written the frame the hull gives way, and the fight
-			// carries on: H3's intent does not stop because the world has decided
-			// where this ship sleeps tonight.
-			if (step.hullStruck) this.divertTrafficCarrier(actor, step.engagement);
-			const rangeKm = length(
-				sub(step.engagement.flight.ship.pos, this.world.ship.pos),
-			);
+			const fight = this.landCarrierHit(actor, engagement, {
+				by: "gun",
+				pilot,
+				shot,
+				dt,
+			});
+			if (!fight) continue;
+			const rangeKm = length(sub(fight.flight.ship.pos, this.world.ship.pos));
 			if (rangeKm > TRAFFIC_DEMATERIALIZE_KM) {
 				this.trafficEngagements.delete(key);
 				// A survivor the pilot merely outran goes back to the projection it
@@ -8324,9 +8379,7 @@ class Game {
 				// the pilot is standing. Leaving the contact alive would snap the
 				// ship from the sky onto its berth the frame the fight ends.
 				if (!this.trafficOperational(key)) this.forgetTrafficContact(key);
-				continue;
 			}
-			this.trafficEngagements.set(key, step.engagement);
 		}
 	}
 
@@ -8443,71 +8496,39 @@ class Game {
 		};
 	}
 
-	/**
-	 * The sustained-fire charge (`civilian-control.md` H4's third rung, #396): the
-	 * pilot's fire has landed on this ordinary carrier for `ASSAULT_FIRE_S`, and
-	 * that is an offence before a single hull point has been spent.
-	 *
-	 * **This is the frame the flight report was about.** A pilot who held a beam
-	 * on a Clean miner reached the divert — and therefore Wanted, and therefore a
-	 * closed berth — with nothing said at any point in between. Here the clock
-	 * crosses while the shields are still two-thirds up, and the pilot is told:
-	 * one sentence on the glass (`charge-notice.ts`, drawn with the scoop's
-	 * notice) and one line on the Communications log.
-	 *
-	 * **The claim this comment used to make was false, and #447 corrected it
-	 * where it was made.** It said the rail named the transmitter and `lastExit`
-	 * said what it cost, "the same form the divert and the kill already use".
-	 * The rail's value is the **first hit's** hail, written ~4.9 s earlier by
-	 * `hailTrafficCarrier`, and `hailRailValue` returns a bare name rather
-	 * than a verdict; `lastExit` goes only to `#hud`, which the page clips to
-	 * `1 px x 1 px`. So the form the divert and the kill "already use" reached no
-	 * pilot either. `lastExit` keeps its line here as probe evidence that a
-	 * string was authored, and it is not the voice.
-	 *
-	 * **A charge that cost nothing is not recorded.** The target's true standing
-	 * can make the five seconds lawful (F7), and a lawful act has no mark to
-	 * leave: the fight's own latch still lands, so the clock cannot cross twice
-	 * inside it, but the world keeps no record that would later discount a strike
-	 * the pilot was never billed 13 for.
-	 */
-	private assaultTrafficCarrier(actor: TrafficActor, engagement: Engagement) {
-		const now = this.world.gameTime;
-		const carrier = this.carrierCondition(actor.key);
-		// **One event, one write** (#633): the heat, the hearers and the mark
-		// that this carrier's assault is paid. The mark is written only when the
-		// charge cost anything — a mark for a lawful five seconds would discount
-		// a later strike against a carrier whose rotation has since turned it
-		// Clean — and the law owns that rule, not this site. Saved only when it
-		// wrote (#631).
+	private chargeTrafficOffence(
+		offence: Offence,
+		actor: TrafficActor,
+		before: EffectiveCarrier,
+		engagement: Engagement,
+	) {
 		const charge = chargeOffence(
 			this.commerceWorld,
-			this.offenceFacts(actor, carrier, "assault", engagement),
+			this.offenceFacts(actor, before, offence, engagement),
 		);
 		this.adoptWorld(charge.world);
-		const { heat } = charge;
+		const charged = charge.heat > 0;
 		const event = { name: this.drawnName(actor) };
-		this.leg.lastExit = chargeExit(event, heat > 0);
-		// **And the pilot is told, which is the whole of #457.** Only a charge
-		// that cost something: a lawful five seconds (F7) leaves no mark on the
-		// world and is not a thing the pilot was booked for, so saying so on the
-		// glass would be the console accusing them of something the law did not.
-		if (heat > 0) {
-			// Sounded with the notice, not with the charge: a second charge
-			// inside the first's reading time keeps the first on the glass
-			// (`nextChargeNotice`), and a tone with nothing new to read is noise.
-			const notice = nextChargeNotice(this.leg.charged, event);
-			if (notice !== this.leg.charged) this.consoleNotify("bad");
-			this.leg.charged = notice;
-			this.charges.push({
-				at: now,
-				key: actor.key,
-				text: chargeLogText(event),
-			});
-			// Bounded like the hails, and for the same reason: a screenful is what
-			// the log can show, and a held trigger may not grow this past one.
-			if (this.charges.length > CHARGE_LOG_KEEP) this.charges.shift();
-		}
+		this.leg.lastExit = offenceExit(
+			offence,
+			{ ...event, callsign: actor.callsign },
+			charged,
+		);
+		if (offence !== "assault" || !charged) return;
+		// Sounded with the notice, not with the charge: a second charge
+		// inside the first's reading time keeps the first on the glass
+		// (`nextChargeNotice`), and a tone with nothing new to read is noise.
+		const notice = nextChargeNotice(this.leg.charged, event);
+		if (notice !== this.leg.charged) this.consoleNotify("bad");
+		this.leg.charged = notice;
+		this.charges.push({
+			at: this.world.gameTime,
+			key: actor.key,
+			text: chargeLogText(event),
+		});
+		// Bounded like the hails, and for the same reason: a screenful is what
+		// the log can show, and a held trigger may not grow this past one.
+		if (this.charges.length > CHARGE_LOG_KEEP) this.charges.shift();
 	}
 
 	/**
@@ -8594,113 +8615,6 @@ class Game {
 			if (this.trafficEngagements.has(hail.line.key)) return hail.name;
 		}
 		return "NONE";
-	}
-
-	/**
-	 * A hull strike (`civilian-control.md` H3b, H3c, H3d): the carrier is disabled
-	 * by the player's own fire and booked into its home berth in the same tick,
-	 * and the strike is an offence.
-	 *
-	 * **Gated on `operational`, and the gate is load-bearing.** `disable` is
-	 * legal from an `operational` carrier only — `world-state.ts` throws rather
-	 * than no-oping — and a fight lasts dozens of frames after the hull gives
-	 * way. The gate reads the world rather than a flag on the engagement,
-	 * because the divert outlives the session that caused it: reload into a
-	 * fight with a carrier already heading home and no engagement remembers
-	 * having struck it.
-	 *
-	 * **Nothing here ends the fight.** The ship that survives keeps fleeing on
-	 * its own hull (H3), and the pilot keeps the lock: what changes is where the
-	 * world says it will be afterwards.
-	 */
-	private divertTrafficCarrier(actor: TrafficActor, engagement: Engagement) {
-		const now = this.world.gameTime;
-		const carrier = this.carrierCondition(actor.key);
-		if (carrier.condition !== "operational") return;
-		for (const event of trafficDiversion(
-			systemIndexOfKey(actor.key),
-			actor,
-			now,
-		))
-			this.applyCarrierTransition(actor.key, event, actor.hullId);
-		// Charged against the row read before the transition above (#633).
-		const charge = chargeOffence(
-			this.commerceWorld,
-			this.offenceFacts(actor, carrier, "struck", engagement),
-		);
-		this.adoptWorld(charge.world);
-		const { heat } = charge;
-		this.leg.lastExit =
-			heat > 0
-				? `${actor.callsign} disabled — running home, and that is an offence`
-				: `${actor.callsign} disabled — running home`;
-	}
-
-	/**
-	 * A kill (`civilian-control.md` H1, H4, H9, H11): the carrier's destroy with
-	 * its scheduled replacement, the manifest a scan would have shown dropped as
-	 * canisters, and the offence judged on its true standing and written.
-	 */
-	private destroyTrafficCarrier(actor: TrafficActor, engagement: Engagement) {
-		const now = this.world.gameTime;
-		// Read once, before anything is written: the instance that is about to
-		// die, the condition the kill has to be legal from, and — if the pilot
-		// finished off a carrier they had already struck — the offence this
-		// episode has already cost them (H9).
-		const carrier = this.carrierCondition(actor.key);
-		const manifest = this.trafficManifest(
-			actor,
-			carrier.instanceOrdinal,
-			engagement.voyageOrdinal,
-		);
-		for (const event of trafficKillTransitions(
-			systemIndexOfKey(actor.key),
-			actor,
-			carrier.condition,
-			now,
-		))
-			this.applyCarrierTransition(actor.key, event, actor.hullId);
-		this.scrapTrafficCarrier(actor, engagement, manifest);
-		// Charged against the row read before the transition above (#633).
-		const charge = chargeOffence(
-			this.commerceWorld,
-			this.offenceFacts(actor, carrier, "destroyed", engagement),
-		);
-		this.adoptWorld(charge.world);
-		const { heat } = charge;
-		this.leg.lastExit =
-			heat > 0
-				? `${actor.callsign} destroyed — an offence`
-				: `${actor.callsign} destroyed`;
-	}
-
-	/**
-	 * A kill by impact (`collision.md` §3, §6; node #664): the kill's
-	 * transitions, named for the impact rather than the gun, and the wreck a
-	 * kill by fire leaves — and **no charge**, because an impact is not yet an
-	 * offence (`collision.md` §10; #675 builds that).
-	 */
-	private impactKillTrafficCarrier(
-		actor: TrafficActor,
-		engagement: Engagement,
-		cause: Provenance,
-	) {
-		const carrier = this.carrierCondition(actor.key);
-		const manifest = this.trafficManifest(
-			actor,
-			carrier.instanceOrdinal,
-			engagement.voyageOrdinal,
-		);
-		for (const event of trafficKillTransitions(
-			systemIndexOfKey(actor.key),
-			actor,
-			carrier.condition,
-			this.world.gameTime,
-			cause,
-		))
-			this.applyCarrierTransition(actor.key, event, actor.hullId);
-		this.scrapTrafficCarrier(actor, engagement, manifest);
-		this.leg.lastExit = `${actor.callsign} destroyed in a collision`;
 	}
 
 	/**
@@ -14964,52 +14878,12 @@ class Game {
 		}
 		const actor = this.trafficActorByKey(target.id as CarrierKey);
 		if (!actor) return;
-		let engagement = this.trafficEngagements.get(actor.key);
-		if (!engagement) {
-			const route = this.trafficRouteByKey(actor.key);
-			engagement = engage(
-				{
-					key: actor.key,
-					hullId: actor.hullId,
-					pos: target.pos,
-					vel: target.vel,
-					nose:
-						route?.nose ??
-						normalizeOr(sub(target.vel, this.localFrame()), v3(0, 0, -1)),
-					up: route?.up ?? null,
-					voyageOrdinal: this.trafficVoyage(actor),
-					loadout: this.npcFitFor(actor.hullId, actor.key),
-				},
-				carrierInstanceSeed(
-					this.trafficHomeRecord(actor).seed,
-					actor.key,
-					this.carrierCondition(actor.key).instanceOrdinal,
-					DOMAIN.TRAFFIC_ENGAGEMENT,
-				),
-				{
-					assaultAlreadyCharged: assaultCharged(this.legalStatus(), actor.key),
-					byPilot: true,
-				},
-			);
-		}
-		if (!engagement.struckOnce) this.hailTrafficCarrier(actor);
-		const before = engagement.condition;
-		engagement = {
-			...provoke(engagement),
-			struckOnce: true,
-			condition: applyDamage(
-				before,
-				MISSILE.damage,
-				sideStruck(engagement.flight.nose, sub(missile.pos, target.pos)),
-			),
-		};
-		if (!isAlive(engagement.condition))
-			this.destroyTrafficCarrier(actor, engagement);
-		else {
-			if (engagement.condition.hull < before.hull)
-				this.divertTrafficCarrier(actor, engagement);
-			this.trafficEngagements.set(actor.key, engagement);
-		}
+		this.landCarrierHit(
+			actor,
+			this.trafficEngagements.get(actor.key) ??
+				this.engageAsDrawn(actor, target, this.localFrame()),
+			{ by: "missile", from: missile.pos, damage: MISSILE.damage },
+		);
 	}
 
 	/** Step the encounter, land return fire, and record its end. */
@@ -17643,44 +17517,15 @@ class Game {
 			const key = step.id as CarrierKey;
 			const actor = this.trafficActorByKey(key);
 			if (!actor) return;
-			const engaged = this.trafficEngagements.get(key);
-			// The pilot's own hull meeting an engaged carrier is cause, as their
-			// fire landing is (`provoke`).
-			const flying = engaged
-				? step.impacts.some((i) => i.with === PLAYER_SHIP_ID)
-					? provoke(engaged)
-					: engaged
-				: this.engageByImpact(actor, ship, step);
-			if (!flying) return;
-			const before = flying.condition;
-			let after = before;
-			for (const impact of step.impacts)
-				after = applyDamage(after, impact.damage, impact.side);
-			const engagement: Engagement = {
-				...flying,
-				flight: { ...flying.flight, ship: { pos: step.pos, vel: step.vel } },
-				condition: after,
-			};
-			this.trafficEngagements.set(key, engagement);
-			if (step.impacts.length === 0) return;
-			const from = this.carrierCondition(key).condition;
-			const outcome = impactOutcome(before, after, from);
-			const cause = impactCauseOf(step.impacts, PLAYER_SHIP_ID);
-			if (outcome === "kill") {
-				this.impactKillTrafficCarrier(actor, engagement, cause);
-				return;
-			}
-			for (const event of trafficImpactTransitions(
-				systemIndexOfKey(key),
-				actor,
-				outcome,
-				from,
-				this.world.gameTime,
-				cause,
-			))
-				this.applyCarrierTransition(key, event, actor.hullId);
-			if (outcome === "divert" && !this.dead)
-				this.leg.lastExit = `${actor.callsign} disabled in a collision — running home`;
+			const engagement =
+				this.trafficEngagements.get(key) ??
+				this.engageByImpact(actor, ship, step);
+			if (engagement)
+				this.landCarrierHit(actor, engagement, {
+					by: "impact",
+					step,
+					pilotDead: this.dead,
+				});
 		});
 	}
 
@@ -17699,33 +17544,19 @@ class Game {
 		step: FleetStep,
 	): Engagement | null {
 		if (!this.trafficOperational(actor.key)) return null;
-		const engagement = engage(
+		return this.engageCarrier(
+			actor,
 			{
-				key: actor.key,
-				hullId: actor.hullId,
 				pos: step.pos,
 				vel: step.vel,
 				nose: ship.motion.end.z,
 				up: ship.motion.end.y,
-				voyageOrdinal: this.trafficVoyage(actor),
-				loadout: this.npcFitFor(actor.hullId, actor.key),
 			},
-			carrierInstanceSeed(
-				this.trafficHomeRecord({ key: actor.key }).seed,
-				actor.key,
-				this.carrierCondition(actor.key).instanceOrdinal,
-				DOMAIN.TRAFFIC_ENGAGEMENT,
-			),
-			{
-				assaultAlreadyCharged: assaultCharged(this.legalStatus(), actor.key),
-				// Cause only when the pilot was a party to the meeting — any of
-				// them, not the worst: a raider's ram does not turn a patrol on
-				// a pilot who was nowhere in it.
-				byPilot: step.impacts.some((i) => i.with === PLAYER_SHIP_ID),
-			},
+			// Cause only when the pilot was a party to the meeting — any of
+			// them, not the worst: a raider's ram does not turn a patrol on
+			// a pilot who was nowhere in it.
+			step.impacts.some((i) => i.with === PLAYER_SHIP_ID),
 		);
-		this.trafficEngagements.set(actor.key, engagement);
-		return engagement;
 	}
 
 	/** The planes a step watches (`collision.md` §4.2): every approach in

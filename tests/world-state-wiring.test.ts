@@ -142,7 +142,7 @@ describe("the Game's world writes", () => {
 	test.each([
 		// The anchor names the site, and the call follows it. The relay and its
 		// tender are one site: `RelayVisit.step` reports which of them died.
-		["traffic", "private destroyTrafficCarrier(", "actor.hullId"],
+		["traffic", "private applyCarrierConsequence(", "actor.hullId"],
 		["raider", 'ended.end === "destroyed"', "RAIDER_HULL_ID"],
 		["relay or tender", "this.pirateRelay.step(", "hull"],
 	])("the %s kill pays through the one carrier event", (_, head, hull) => {
@@ -202,43 +202,22 @@ describe("the Game's world writes", () => {
 		expect(facts).toContain("instanceOrdinal: before.instanceOrdinal,");
 		expect(facts).toContain("struckAt: strikeClock(before),");
 
-		// **Three sites, one call each, one door** (#633 D1, D3). Each reads the
-		// carrier's row, applies its own transition through Holdings if it has
-		// one, then charges against the row it read — the order H9 needs, since
-		// a row read after the divert already describes the strike. And no site
-		// saves by hand: the result goes through `adoptWorld`, which saves on a
-		// change in reference (#631), so an assault is one write and not two.
-		expect(MAIN.match(/\bchargeOffence\(/g) ?? []).toHaveLength(3);
-		for (const [head, offence, transition] of [
-			["private assaultTrafficCarrier(", "assault", null],
-			[
-				"private divertTrafficCarrier(",
-				"struck",
-				"this.applyCarrierTransition(",
-			],
-			[
-				"private destroyTrafficCarrier(",
-				"destroyed",
-				"this.applyCarrierTransition(",
-			],
-		] as const) {
-			const body = methodBody(head);
-			const read = body.indexOf("const carrier = this.carrierCondition(");
-			const call = body.indexOf("const charge = chargeOffence(");
-			expect(read).toBeGreaterThan(-1);
-			expect(call).toBeGreaterThan(read);
-			expect(body.match(/\bchargeOffence\(/g) ?? []).toHaveLength(1);
-			expect(body.slice(call, call + 200)).toContain(
-				`this.offenceFacts(actor, carrier, "${offence}", engagement)`,
-			);
-			expect(body.slice(call)).toContain("this.adoptWorld(charge.world);");
-			expect(body).not.toContain("saveDirty(");
-			if (transition !== null) {
-				const at = body.indexOf(transition);
-				expect(at).toBeGreaterThan(read);
-				expect(at).toBeLessThan(call);
-			}
-		}
+		expect(MAIN.match(/\bchargeOffence\(/g) ?? []).toHaveLength(1);
+		const charge = methodBody("private chargeTrafficOffence(");
+		expect(charge).toContain("const charge = chargeOffence(");
+		expect(charge).toContain(
+			"this.offenceFacts(actor, before, offence, engagement)",
+		);
+		expect(charge).toContain("this.adoptWorld(charge.world);");
+		expect(charge).not.toContain("saveDirty(");
+		const landing = methodBody("private landCarrierHit(");
+		const read = landing.indexOf("const carrier = this.carrierCondition(");
+		expect(read).toBeGreaterThan(-1);
+		expect(landing.indexOf("hitCarrier(")).toBeGreaterThan(read);
+		expect(landing).toContain(
+			"this.applyCarrierConsequence(consequence, actor, carrier, fight)",
+		);
+		expect(landing.match(/carrierCondition\(/g)).toHaveLength(1);
 		// **And `Game` composes none of it.** The four functions the charge used
 		// to be assembled from are `legal.ts`'s own now (#633 D5); a name
 		// reappearing here — even in a comment, which is where a stale claim
