@@ -30,7 +30,10 @@ import {
 	identifyShipmentWreck,
 	missingShipmentWreck,
 } from "../src/missing-shipment-wreck";
+import { npcLoadout } from "../src/npc-loadout";
+import { RAIDER_HULL_ID } from "../src/raider-slots";
 import { STOCK_SCOOP } from "../src/raider-wreck";
+import { isAlive } from "../src/ship-condition";
 import { makeSystem } from "../src/sim";
 import { generateContents } from "../src/system";
 import { length, sub } from "../src/vec3";
@@ -43,6 +46,11 @@ import {
 	shortageDueAtS,
 	type WorldState,
 } from "../src/world-state";
+import { openAttack } from "../src/attack-site";
+import { attackEncounter } from "../src/encounter";
+import { INCIDENT_ATTACK_S } from "../src/incident-attack";
+import { handOverIncident } from "../src/incident-handover";
+import { fight } from "../tests/helpers/attack-fight";
 import { offerAid } from "../tests/helpers/offer-aid";
 
 export type { FreighterLeg } from "../src/freighter-voyages";
@@ -476,6 +484,75 @@ export function measureIncidentCauses(
 	return { searchedSystems: searched, ...Object.fromEntries(found) };
 }
 
+/** Every later pirate case of a galaxy: whether a raider is free to attack, how
+ *  soon after the attack begins the freighter was due, how long the fight lasts
+ *  when local flight owns all of it, and how many of the freighters die when the
+ *  raider fires whenever it can. */
+export function measureAttacks(seed: number, galaxy: Galaxy) {
+	const get = (index: number) => generateContents(galaxy.systems[index]);
+	const fresh = newWorld(seed);
+	const later: WorldState = {
+		...fresh,
+		galaxies: fresh.galaxies.map((env) =>
+			env.galaxyIndex === galaxy.index
+				? { ...env, shipmentCadence: { heard: 1, jumpsLeft: 0 } }
+				: env,
+		),
+	};
+	const rowAt = (world: WorldState) =>
+		world.galaxies[galaxy.index].missingShipments[0];
+	const dueInS: number[] = [];
+	const pacedS: number[] = [];
+	let killedUnpaced = 0;
+	let cases = 0;
+	for (const record of galaxy.systems) {
+		const roster = buildHaulerPlans(galaxy, record.index, get).map(
+			(p) => p.actor,
+		);
+		const armed = reserveMissingShipment(later, record, roster);
+		const scheduled = rowAt(armed);
+		if (!scheduled?.attack) continue;
+		cases++;
+		const { binding } = scheduled;
+		const at = binding.lossAtS;
+		const world = advanceTo(armed, at);
+		if (rowAt(world)?.phase !== "attacked") continue;
+		dueInS.push(binding.arrivalAtS - at);
+		const system = makeSystem(record, at);
+		const taken = handOverIncident(world, {
+			system,
+			shipPos: missingShipmentWreck(world, system, at)!.pose.pos,
+			now: at,
+			free: true,
+			scene: null,
+		});
+		const loadout = npcLoadout(RAIDER_HULL_ID, record.seed);
+		const opened = openAttack(
+			taken,
+			system,
+			{ victim: record.seed, raider: record.seed + 1 },
+			{ raider: loadout },
+			at,
+		)!;
+		const { raider, site } = opened;
+		const encounter = attackEncounter(record, site.raider, raider, loadout, at);
+		const flown = (paced: boolean) =>
+			fight({ ...opened, encounter }, 3 * INCIDENT_ATTACK_S, paced);
+		const shipped = flown(true);
+		if (!isAlive(shipped.victim.condition)) pacedS.push(shipped.flownS);
+		if (!isAlive(flown(false).victim.condition)) killedUnpaced++;
+	}
+	return {
+		pirateCases: cases,
+		withAFreeRaider: dueInS.length,
+		attackS: INCIDENT_ATTACK_S,
+		scheduledArrivalAfterOnsetS: quantiles(dueInS),
+		killedInLocalFight: pacedS.length,
+		localFightS: quantiles(pacedS),
+		killedWithoutPacing: killedUnpaced,
+	};
+}
+
 if (import.meta.main) {
 	const seed = Number(process.env.FREIGHTER_SEED ?? 47);
 	if (!Number.isInteger(seed)) throw new Error("invalid world seed");
@@ -488,6 +565,8 @@ if (import.meta.main) {
 		report = measureShipmentBinding(corpus);
 	} else if (process.argv.includes("--places")) {
 		report = { worldSeed: seed, galaxy: 0, ...measureLossPlaces(seed, corpus) };
+	} else if (process.argv.includes("--attacks")) {
+		report = { worldSeed: seed, galaxy: 0, ...measureAttacks(seed, corpus) };
 	} else if (process.argv.includes("--arrivals")) {
 		report = {
 			worldSeed: seed,

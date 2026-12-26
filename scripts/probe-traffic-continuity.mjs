@@ -348,10 +348,22 @@ try {
 				),
 			JSON.stringify(fought),
 		);
+		const crossed = fought.filter((l) => l.change);
+		const kept = ["movedKm", "turned", "spedKms"];
 		check(
-			`${ending}: no crossing and no load moves the freighter`,
-			fought.every((l) => l.movedKm < 1),
-			JSON.stringify(fought.map((l) => [l.step, l.movedKm])),
+			`${ending}: no crossing and no load changes place, heading or speed more than a step of the fight does`,
+			crossed.length > 0 &&
+				crossed.every((l) =>
+					kept.every((k) => l.change[k] <= run.ordinary[k] + 1e-6),
+				),
+			JSON.stringify([run?.ordinary, crossed.map((l) => [l.step, l.change])]),
+		);
+		check(
+			`${ending}: a departure and a load keep the freighter's damage`,
+			crossed
+				.filter((l) => /departure|loaded/.test(l.step))
+				.every((l) => l.change.worn <= run.ordinary.worn + 1e-6),
+			JSON.stringify([run?.ordinary, crossed.map((l) => [l.step, l.change])]),
 		);
 		check(
 			`${ending}: the attack ends once and stays ended`,
