@@ -1925,14 +1925,12 @@ describe("collision.md §9.1.14: §6 item 1's corpus row, pinned red: a change t
 		expect(through.closingKms).toBeGreaterThan(V_SCRAPE_KMS);
 	}, 30_000);
 
-	test("RED, pinned: system 0's launches touch at the release point, under V_SCRAPE", () => {
+	test("system 0's launches no longer touch at the release point (#1673)", () => {
 		const result = run(0, 1800);
 		expectSweptMoreThan(result, "local-departure", 4000);
 		expectSweptMoreThan(result, "lane-queued", 1000);
 		expect(result.pairSteps).toBeGreaterThan(0);
-		expect(classes(result)).toEqual({ "release-point": 1 });
-		for (const m of distinctMeetings(result.meetings))
-			expect(m.closingKms).toBeLessThan(V_SCRAPE_KMS);
+		expect(classes(result)).toEqual({});
 		expect(result.cruiseMeetings).toEqual([]);
 	}, 60_000);
 
@@ -1947,16 +1945,15 @@ describe("collision.md §9.1.14: §6 item 1's corpus row, pinned red: a change t
 			),
 		).toBe(true);
 		expect(met.length).toBeGreaterThan(20);
-		const green = run(0, 1800).meetings;
+		const green = run(9, 1800).meetings;
+		const swept = run(9, 1800, true).meetings;
 		expect(green.length).toBeGreaterThan(0);
 		const same = (a: Meeting, b: Meeting) =>
 			a.key === b.key &&
 			a.met === b.met &&
 			a.phase === b.phase &&
 			a.atS === b.atS;
-		const missing = green.filter(
-			(g) => !result.meetings.some((r) => same(g, r)),
-		);
+		const missing = green.filter((g) => !swept.some((r) => same(g, r)));
 		expect(missing).toEqual([]);
 	}, 120_000);
 });

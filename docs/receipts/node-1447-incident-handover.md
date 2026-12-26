@@ -33,6 +33,8 @@ Default: No Journal line is written for a freighter that was saved.
 
 ## Approval
 
+A pilot who arrives when a freighter is already overdue (#1556) finds the same timed attack. If the attack time has not run out, the attack is still going on; if it has, the freighter was lost at the moment it ran out. `tests/missing-shipment-overdue.test.ts` covers both, and the case without an operational raider.
+
 The principal approved the changelog sentence and these labels on 2026-12-26. The pictures are not approved yet.
 
 | Ship | Target line | Navigation list |

@@ -84,7 +84,7 @@ The route composes the existing laws in this order:
 | `parked-home` | The actor occupies its home Berth. Desired `away` creates a launch intent with the schedule boundary as `readyAt`. |
 | `launch-queued` | The shared station Transit-lane arbitration orders the launch with player and Traffic arrivals and launches. |
 | `departing` | `arrival.ts` runs the reserved Berth's three-leg traversal in reverse. The home Berth remains occupied until the outward aperture crossing, where the reservation and grant are spent. |
-| `local-departure` | In normal flight, the actor follows the aperture axis through a 5 km exclusion bubble in the translating station frame. Its smooth speed profile never exceeds the player's 0.10 km/s aperture gate and carries it another 0.5 km clear before cruise can take over. |
+| `local-departure` | In normal flight, the actor follows the aperture axis through a 5 km exclusion bubble in the translating station frame. It reaches the player's 0.10 km/s aperture gate in four seconds, never exceeds it, and coasts over the last stretch 0.15 km to the side of the axis. It is back on the axis at the end, 0.5 km clear of the bubble, before cruise can take over (#1673). |
 | `cruise` | The pure Traffic guidance controller flies the existing cruise, detour, guard and charge laws toward the moving destination hold. |
 | `local-approach` | Cruise drops into the destination frame; normal-flight guidance reaches the exact Traffic hold with zero station-relative velocity. |
 | `clearance-queued` | Only after reaching the hold does the actor request a fitting destination Berth through the shared Clearance queue. |

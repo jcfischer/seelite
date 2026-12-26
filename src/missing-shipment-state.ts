@@ -1,3 +1,4 @@
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
 import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
@@ -32,7 +33,7 @@ import { buildHaulerPlans } from "./inter-system-traffic";
 import {
 	lossPoint,
 	routeLossPoint,
-	MISSING_SHIPMENT_ROUND_TRIPS,
+	missingShipmentRoundTrips,
 	type MissingShipment,
 	missingShipmentCargo,
 } from "./missing-shipment";
@@ -194,6 +195,7 @@ const BINDING_FIELDS = [
 	"good",
 	"tonnes",
 	"lossAtS",
+	"searchStartAtS",
 	"enRoute",
 ];
 
@@ -203,6 +205,11 @@ function checkFlownBinding(
 	galaxyIndex: number,
 	boundAtS: number,
 ) {
+	const start = b.searchStartAtS === undefined ? boundAtS : b.searchStartAtS;
+	if (!between(start, Math.max(0, boundAtS - DERELICT_SALVAGER_S), boundAtS))
+		return fail("invalid search start");
+	const future = start === boundAtS;
+	if (!future && b.arrivalAtS > boundAtS) return fail();
 	const galaxy = generateGalaxy(seed, galaxyIndex);
 	const record = galaxy.systems.find((s) => s.index === b.system);
 	if (!record) return fail();
@@ -210,10 +217,15 @@ function checkFlownBinding(
 		generateContents(galaxy.systems[i]),
 	).find((p) => p.vocation === "local" && p.actor.key === b.key)?.actor;
 	if (actor?.hullId !== "freighter") return fail();
-	const leg = flyFreighter(record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
-		instance: b.instance,
-		searchStartAtS: boundAtS,
-	}).legs.find(
+	const leg = flyFreighter(
+		record,
+		actor,
+		missingShipmentRoundTrips(start, boundAtS, actor.schedule.cycleS),
+		{
+			instance: b.instance,
+			searchStartAtS: start,
+		},
+	).legs.find(
 		(candidate) =>
 			candidate.voyage === b.voyage && candidate.direction === b.direction,
 	);
@@ -252,8 +264,7 @@ function checkFlownBinding(
 	const loss = b.enRoute
 		? routeLossPoint(record, actor, leg)
 		: lossPoint(record, actor, leg, boundAtS);
-	if (!loss || loss.lossAtS !== b.lossAtS || b.lossAtS <= boundAtS)
-		return fail();
+	if (!loss || loss.lossAtS !== b.lossAtS || b.lossAtS <= start) return fail();
 	return loss;
 }
 
@@ -609,7 +620,7 @@ export function parseFreedShortages(
 			b.galaxy !== galaxyIndex ||
 			!ordinal(b.instance) ||
 			!between(r.boundAtS, 0, now) ||
-			!between(b.lossAtS, r.boundAtS, now)
+			!between(b.lossAtS, b.searchStartAtS ?? r.boundAtS, now)
 		)
 			return fail();
 		validateOnce(

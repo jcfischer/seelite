@@ -78,6 +78,7 @@ const bindings = {
 	...vec3,
 	StationVisit,
 	EMPTY_BERTHS: new Set<string>(),
+	exitIsBusy: () => false,
 	FIRST_DAY_STANDOFF_KM: 4.5,
 	FIRST_DAY_DOCK_STEPS: 3,
 	THREE: { Vector3: class {} },

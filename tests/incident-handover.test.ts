@@ -71,9 +71,9 @@ import {
 	serializeWorld,
 	type WorldState,
 } from "../src/world-state";
+import oldSaves from "./fixtures/loss-on-approach-saves.json";
 import { idleIncident } from "./helpers/idle-incident";
 import { laterCase } from "./helpers/later-case";
-import { incident as shipmentIncident } from "./helpers/shipment-incident";
 
 /** https://github.com/jcfischer/seelite/issues/1447 */
 const SYSTEM = 2;
@@ -899,13 +899,24 @@ describe("a saved attack", () => {
 	});
 
 	test("is refused for a loss on the final approach, which is instant", () => {
-		const { reserved: world, binding: b } = shipmentIncident(47, SYSTEM);
+		const world = parseWorld(structuredClone(oldSaves.piracy.scheduled));
 		const row = world.galaxies[0].missingShipments[0];
-		expect(b.enRoute).toBeUndefined();
+		expect(row.binding.enRoute).toBeUndefined();
 		expect(read(row, world.gameTime)).toEqual(row);
 		expect(() => read(row, world.gameTime, (r) => (r.attack = {}))).toThrow(
 			"inconsistent",
 		);
+	});
+
+	test("is refused with an outcome, however long the pilot has stayed", () => {
+		const late = onset + INCIDENT_WRECK_S;
+		const held = rowOf(advanceTo(taken, late));
+		expect(read(held, late)).toEqual(held);
+		expect(() =>
+			read(held, late, (r) => {
+				r.timeline = { intervention: "none", outcome: "lost" };
+			}),
+		).toThrow("inconsistent");
 	});
 
 	test("is refused at the instant its clock runs out, and not before", () => {

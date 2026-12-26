@@ -1,3 +1,4 @@
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { compareCarrierKeys, systemIndexOfKey } from "./carrier-key";
 import { carrierInstanceSeed } from "./carrier-standing";
 import type { ManifestLine } from "./carrier-manifest";
@@ -11,6 +12,7 @@ import type { SystemRecord } from "./galaxy";
 import { COMMODITIES } from "./market";
 import { mix, seededRand } from "./rng";
 import { makeSystem } from "./sim";
+import { generateContents, placeBodies } from "./system";
 import {
 	CANONICAL_ROUTE_DT_S,
 	type TrafficCruiseCache,
@@ -28,10 +30,20 @@ export const MISSING_SHIPMENT_ROUND_TRIPS = 8;
 export const LOSS_CLEARANCE_KM = 100_000;
 const LOSS_SAMPLE_S = 1;
 
+/** The bounded replay budget shared by selection and save validation. */
+export function missingShipmentRoundTrips(
+	start: number,
+	bound: number,
+	cycleS: number,
+) {
+	return MISSING_SHIPMENT_ROUND_TRIPS + Math.ceil((bound - start) / cycleS);
+}
+
 /** `enRoute` marks a loss on the cruise. A loss without it lies on the final
  *  approach, the rule of older saves. */
 export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	galaxy: number;
+	searchStartAtS?: number;
 	good: string;
 	tonnes: number;
 	lossAtS: number;
@@ -54,7 +66,13 @@ export function poseMatchesBinding(
 export interface MissingShipmentInput {
 	galaxy: number;
 	record: SystemRecord;
-	roster: readonly { actor: TrafficActor; instance: number }[];
+	roster: readonly {
+		actor: TrafficActor;
+		instance: number;
+		notBeforeAtS?: number;
+		departureNotBeforeAtS?: number;
+	}[];
+	bindingAtS?: number;
 	searchStartAtS: number;
 	later?: true;
 }
@@ -147,12 +165,13 @@ export function routeLossPoint(
 	leg: FreighterLeg,
 ) {
 	const cache: TrafficCruiseCache = new Map();
+	const contents = generateContents(record);
 	const clear: number[] = [];
 	// Stryker disable next-line EqualityOperator: at arrivalAtS the ship is already on its final approach
 	for (let at = leg.departureAtS; at < leg.arrivalAtS; at += LOSS_SAMPLE_S) {
 		const { phase, pos } = replayMissingShipment(record, actor, leg, at, cache);
 		// Stryker disable next-line ConditionalExpression: every other phase of a measured voyage lies beside a station, which the clearance excludes
-		if (phase === "cruise" && clearForLoss(pos, makeSystem(record, at).bodies))
+		if (phase === "cruise" && clearForLoss(pos, placeBodies(contents, at)))
 			clear.push(at);
 	}
 	if (!clear.length) return null;
@@ -189,14 +208,67 @@ function flownRoundTrips(
 	instance: number,
 ) {
 	try {
-		return flyFreighter(input.record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
-			instance,
-			searchStartAtS: input.searchStartAtS,
-		});
+		return flyFreighter(
+			input.record,
+			actor,
+			missingShipmentRoundTrips(
+				input.searchStartAtS,
+				input.bindingAtS ?? input.searchStartAtS,
+				actor.schedule.cycleS,
+			),
+			{
+				instance,
+				searchStartAtS: input.searchStartAtS,
+			},
+		);
 	} catch (error) {
 		if (error instanceof UnfinishedVisitError) return null;
 		throw error;
 	}
+}
+
+interface Candidate {
+	actor: TrafficActor;
+	leg: FreighterLeg;
+	line: ManifestLine;
+	afterAtS: number;
+}
+
+function bindLoss(
+	input: MissingShipmentInput,
+	{ actor, leg, line, afterAtS }: Candidate,
+): MissingShipment | null {
+	const loss = routeLossPoint(input.record, actor, leg);
+	if (!loss || loss.lossAtS <= afterAtS) return null;
+	const { manifest: _manifest, ...identity } = leg;
+	return {
+		...identity,
+		galaxy: input.galaxy,
+		...(input.bindingAtS === undefined
+			? {}
+			: { searchStartAtS: input.searchStartAtS }),
+		good: line.good,
+		tonnes: line.tonnes,
+		...loss,
+		enRoute: true,
+	};
+}
+
+function latestLoss(input: MissingShipmentInput, candidates: Candidate[]) {
+	let latest: MissingShipment | null = null;
+	// Stryker disable next-line MethodExpression: the order only spares replays
+	candidates.sort(
+		// Stryker disable next-line ArrowFunction,ArithmeticOperator: the order only spares replays
+		(a, b) => b.leg.arrivalAtS - a.leg.arrivalAtS,
+	);
+	for (const candidate of candidates) {
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: only spares replays, since a loss comes before its arrival
+		if (latest && candidate.leg.arrivalAtS <= latest.lossAtS) break;
+		const found = bindLoss(input, candidate);
+		// Stryker disable next-line EqualityOperator: two voyages are never lost at the same float time
+		if (found && (!latest || found.lossAtS > latest.lossAtS)) latest = found;
+	}
+	return latest;
 }
 
 /** Bounded local-entry query over supplied live roster instances, never a galaxy scan. */
@@ -209,16 +281,21 @@ export function selectMissingShipment(
 		!input.roster ||
 		!Number.isFinite(input.searchStartAtS) ||
 		input.searchStartAtS < 0 ||
+		(input.bindingAtS !== undefined &&
+			(!Number.isFinite(input.bindingAtS) ||
+				input.bindingAtS < input.searchStartAtS ||
+				input.bindingAtS - input.searchStartAtS > DERELICT_SALVAGER_S)) ||
 		!Number.isInteger(input.galaxy) ||
 		input.galaxy < 0
 	)
 		return null;
-	const candidates: {
-		actor: TrafficActor;
-		leg: FreighterLeg;
-		line: ManifestLine;
-	}[] = [];
-	for (const { actor, instance } of input.roster) {
+	const candidates: Candidate[] = [];
+	for (const {
+		actor,
+		instance,
+		notBeforeAtS,
+		departureNotBeforeAtS,
+	} of input.roster) {
 		if (
 			actor.vocation !== "local" ||
 			actor.hullId !== "freighter" ||
@@ -236,10 +313,34 @@ export function selectMissingShipment(
 			if (leg.destinationType !== "refinery") continue;
 			const line = missingShipmentCargo(leg.manifest);
 			if (!line) continue;
-			candidates.push({ actor, leg, line });
+			if (
+				leg.scheduledDepartureAtS <
+				(departureNotBeforeAtS ?? Number.NEGATIVE_INFINITY)
+			)
+				continue;
+			if (leg.arrivalAtS > (input.bindingAtS ?? Number.POSITIVE_INFINITY))
+				continue;
+			candidates.push({
+				actor,
+				leg,
+				line,
+				afterAtS: Math.max(
+					input.searchStartAtS,
+					notBeforeAtS ?? Number.NEGATIVE_INFINITY,
+				),
+			});
 		}
 	}
-	const wanted = ({ line }: (typeof candidates)[number]) =>
+	if (input.bindingAtS !== undefined)
+		return (
+			latestLoss(input, candidates) ??
+			selectMissingShipment({
+				...input,
+				bindingAtS: undefined,
+				searchStartAtS: input.bindingAtS,
+			})
+		);
+	const wanted = ({ line }: Candidate) =>
 		Number(!input.later && line.good === "Machinery");
 	candidates.sort(
 		(a, b) =>
@@ -247,18 +348,9 @@ export function selectMissingShipment(
 			a.leg.arrivalAtS - b.leg.arrivalAtS ||
 			compareCarrierKeys(a.leg.key, b.leg.key),
 	);
-	for (const { actor, leg, line } of candidates) {
-		const loss = routeLossPoint(input.record, actor, leg);
-		if (!loss || loss.lossAtS <= input.searchStartAtS) continue;
-		const { manifest: _manifest, ...identity } = leg;
-		return {
-			...identity,
-			galaxy: input.galaxy,
-			good: line.good,
-			tonnes: line.tonnes,
-			...loss,
-			enRoute: true,
-		};
+	for (const candidate of candidates) {
+		const shipment = bindLoss(input, candidate);
+		if (shipment) return shipment;
 	}
 	return null;
 }

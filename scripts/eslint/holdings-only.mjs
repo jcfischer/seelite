@@ -15,6 +15,7 @@ export const HOLDINGS_ONLY = Object.freeze({
 	"world-state": [
 		"applyTransition",
 		"countShipmentJump",
+		"recordShipmentDeparture",
 		"scoopDerelict",
 		"setDeficits",
 		"withDeathWreck",

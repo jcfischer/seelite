@@ -206,6 +206,7 @@ class Run {
 				}
 				return this.laneBusy ? LANE_REFUSAL : null;
 			},
+			exitBusy: () => false,
 		});
 	}
 

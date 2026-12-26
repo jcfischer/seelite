@@ -1416,20 +1416,42 @@ try {
 	await bootedGame(lostPage);
 	await lostPage.waitForFunction(() => !window.__seelite.shipmentSelection);
 	await marketInService(lostPage);
-	const binding = await lostPage.evaluate(async () => {
+	await lostPage.evaluate(async () => {
 		const g = window.__seelite;
 		cancelAnimationFrame(g.animationFrame);
+		const ws = await import("/src/world-state.ts");
+		const env = g.commerceWorld.galaxies[g.world.system.record.galaxy];
+		const row = env.missingShipments[0];
+		if (!row) throw new Error("no scheduled voyage for overdue arrival");
+		g.world.gameTime = ws.shortageDueAtS(row.binding) + 61;
+		const arriving = ws.advanceTo(
+			ws.newWorld(g.commerceWorld.seed),
+			g.world.gameTime,
+		);
+		arriving.galaxies[g.world.system.record.galaxy].shipmentCadence = {
+			heard: 1,
+			jumpsLeft: 0,
+		};
+		g.adoptWorld(arriving);
+		g.arriveShipmentSystem();
+	});
+	await lostPage.waitForFunction(() => !window.__seelite.shipmentSelection);
+	const binding = await lostPage.evaluate(async () => {
+		const g = window.__seelite;
 		const ws = await import("/src/world-state.ts");
 		const row =
 			g.commerceWorld.galaxies[g.world.system.record.galaxy]
 				.missingShipments[0];
-		if (!row) return null;
-		g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
-		g.advanceShipmentClock();
+		if (!row || row.phase !== "lost" || row.binding.arrivalAtS >= row.boundAtS)
+			return null;
 		g.step(g.units.MAX_DT);
-		return { ...row.binding, dueAtS: ws.shortageDueAtS(row.binding) };
+		return {
+			...row.binding,
+			dueAtS: ws.shortageDueAtS(row.binding),
+			boundAtS: row.boundAtS,
+		};
 	});
-	check("the boot system has a missing shipment", !!binding);
+	check("arrival binds a real freighter already overdue and lost", !!binding);
 	const lead = () =>
 		lostPage.locator(`${LEFT} [data-live-shipment-lead]`).innerText();
 	await openJournal(lostPage);
@@ -1457,6 +1479,20 @@ try {
 			notice.includes(`short of ${binding.good}`),
 		notice,
 	);
+	const heard = await lostPage.evaluate(() => {
+		const g = window.__seelite;
+		const row =
+			g.commerceWorld.galaxies[g.world.system.record.galaxy]
+				.missingShipments[0];
+		const report = row.observations.find((o) => o.channel === "report");
+		return { atS: report?.atS, heardAtS: report?.heardAtS };
+	});
+	check(
+		"docking records the report at once, dated from the scheduled arrival",
+		heard.atS === binding.dueAtS && heard.heardAtS >= binding.boundAtS,
+		JSON.stringify(heard),
+		{ assert: true },
+	);
 	await lostPage.screenshot({ path: `${out}/10-shipment-report.png` });
 	await openJournal(lostPage);
 	const corridor = await lead();
@@ -1464,8 +1500,22 @@ try {
 		"the Journal shows the route corridor with its source and age",
 		corridor.includes("Route corridor") &&
 			corridor.includes("refinery report") &&
-			corridor.includes("s old"),
+			corridor.includes("s old") &&
+			binding.dueAtS < binding.boundAtS,
 		corridor,
+	);
+	const painted = await lostPage.evaluate((dueAtS) => {
+		const text = document.querySelector(
+			"[data-live-shipment-source] [data-live-request-age]",
+		)?.textContent;
+		const now = window.__seelite.requestsView().now;
+		return { text, want: `${Math.floor(now - dueAtS)}s old` };
+	}, binding.dueAtS);
+	check(
+		"the docked Journal paints the report's age since the scheduled arrival",
+		painted.text === painted.want && painted.want !== "0s old",
+		JSON.stringify(painted),
+		{ assert: true },
 	);
 	await launchToForwardFlight(lostPage);
 	const relayed = await lostPage.evaluate(() => {
@@ -1539,13 +1589,14 @@ try {
 		"no job was taken, and the ship shows only as a beacon that is not the target",
 		await lostPage.evaluate(() => {
 			const g = window.__seelite;
+			g.updateDerelictPresentation(g.world.ship.pos);
+			const freighter = g
+				.selectable()
+				.filter((c) => c.id.endsWith(":missing-freighter"));
 			return (
 				Object.keys(g.requests.byId).length === 0 &&
-				g
-					.selectable()
-					.every(
-						(c) => !c.id.endsWith(":missing-freighter") || c.kind === "beacon",
-					) &&
+				freighter.length > 0 &&
+				freighter.every((c) => c.kind === "beacon") &&
 				!g.targetId?.endsWith(":missing-freighter")
 			);
 		}),
