@@ -9,7 +9,7 @@ Usage: bun scripts/daily-probes/run.ts send|preview [options]
   send                 file fix nodes and send the mail
   preview              everything except filing and mailing; both are printed
   --budget-min N       the whole run ends within N minutes (default 285): narrowing stops
-                       up to 10 minutes before, filing and the mail use the rest;
+                       up to 5 minutes before, filing and the mail use the rest;
                        a run that cannot finish mails NOT FINISHED and exits 2
   --mail-to ADDR       recipient of the one-line result (required for send)
   --mail-account NAME  account of the email CLI that sends it (required for send)
@@ -30,7 +30,7 @@ export const PARENT = "460";
 export const LABEL = "daily-probes";
 export const LOCK_EXIT = 75;
 /** The end of the budget held back from narrowing, so filing and the mail finish inside it. */
-export const FILING_RESERVE_MS = 10 * 60_000;
+export const FILING_RESERVE_MS = 5 * 60_000;
 const PROBE_FILE = /^[\w.-]+\.m?js$/;
 
 export type Commit = { sha: string; subject: string };
@@ -38,6 +38,13 @@ export type Narrowed =
 	| { kind: "culprit"; probe: string; culprit: Commit; greenAt: string }
 	| { kind: "before-window"; probe: string; base: string }
 	| { kind: "no-merges"; probe: string; head: string };
+/** A probe the narrowing ran out of time on: red at redAt, green at greenAt when a run showed it. */
+export type Unnarrowed = {
+	kind: "unnarrowed";
+	probe: string;
+	redAt: string;
+	greenAt?: string;
+};
 /** Probes the narrowing pins to one cause: one culprit merge, one window base, or one head with no merges. */
 export type Group = {
 	kind: Narrowed["kind"];
@@ -58,6 +65,7 @@ export type Verdict =
 			causes: number;
 			filed: Filed[];
 			tracked: Tracked[];
+			unnarrowed: Unnarrowed[];
 	  };
 /** A group's node: filed by this run, or an open one that already names its culprit. */
 export type Filed = { group: Group; node: string; already: boolean };
@@ -100,7 +108,16 @@ export function mailDetail(v: Verdict): string {
 		...v.tracked.map(
 			(t) => `- ${t.probe}: already tracked by ${nodeRef(t.node)} ${t.node}`,
 		),
+		...v.unnarrowed.map(
+			(u) =>
+				`- ${u.probe}: not narrowed before the time budget ran out; ${rangeText(u)}`,
+		),
 	].join("\n");
+}
+
+function rangeText(u: Unnarrowed): string {
+	const red = `red at ${u.redAt.slice(0, 8)}`;
+	return u.greenAt ? `green at ${u.greenAt.slice(0, 8)}, ${red}` : red;
 }
 
 /** Work stopped before it could finish: the deadline, the probe lock, or a kill. */
@@ -109,6 +126,9 @@ export class NotFinished extends Error {
 		super(reason);
 	}
 }
+
+/** The narrowing's share of the budget ran out: what is narrowed so far is still filed. */
+export class OutOfTime extends NotFinished {}
 
 /** Probe files named on the suite's last "FAILED: a · b" line. */
 export function failedProbes(log: string): string[] {
@@ -125,14 +145,15 @@ export type RunBatch = (sha: string, probes: string[]) => Promise<string[]>;
 /**
  * Bisect each probe over commits [base, m1, ..., head]; every probe is red at head.
  * Each round tests the midpoint of the widest open interval with every probe whose
- * interval contains it, so probes with one cause share their runs.
+ * interval contains it, so probes with one cause share their runs. An OutOfTime from
+ * beforeRound or a run ends the bisection: the probes still open come back unnarrowed.
  */
 export async function bisect(
 	probes: string[],
 	commits: Commit[],
 	run: RunBatch,
 	beforeRound: () => void = () => {},
-): Promise<Narrowed[]> {
+): Promise<(Narrowed | Unnarrowed)[]> {
 	const n = commits.length - 1;
 	if (n <= 0)
 		return probes.map((probe) => ({
@@ -144,20 +165,35 @@ export async function bisect(
 	const hi = new Map(probes.map((p) => [p, n]));
 	const width = (p: string) => (hi.get(p) as number) - (lo.get(p) as number);
 	const open = () => probes.filter((p) => width(p) > 1);
+	let outOfTime = false;
 	while (open().length) {
-		beforeRound();
-		const widest = open().sort((a, b) => width(b) - width(a))[0];
-		const mid = Math.floor(
-			((lo.get(widest) as number) + (hi.get(widest) as number)) / 2,
-		);
-		const batch = open().filter(
-			(p) => (lo.get(p) as number) < mid && mid < (hi.get(p) as number),
-		);
-		const red = new Set(await run(commits[mid].sha, batch));
-		for (const p of batch) (red.has(p) ? hi : lo).set(p, mid);
+		try {
+			beforeRound();
+			const widest = open().sort((a, b) => width(b) - width(a))[0];
+			const mid = Math.floor(
+				((lo.get(widest) as number) + (hi.get(widest) as number)) / 2,
+			);
+			const batch = open().filter(
+				(p) => (lo.get(p) as number) < mid && mid < (hi.get(p) as number),
+			);
+			const red = new Set(await run(commits[mid].sha, batch));
+			for (const p of batch) (red.has(p) ? hi : lo).set(p, mid);
+		} catch (e) {
+			if (!(e instanceof OutOfTime)) throw e;
+			outOfTime = true;
+			break;
+		}
 	}
-	return probes.map((probe): Narrowed => {
+	return probes.map((probe): Narrowed | Unnarrowed => {
 		const h = hi.get(probe) as number;
+		const l = lo.get(probe) as number;
+		if (outOfTime && h - l > 1)
+			return {
+				kind: "unnarrowed",
+				probe,
+				redAt: commits[h].sha,
+				...(l >= 0 ? { greenAt: commits[l].sha } : {}),
+			};
 		if (h === 0) return { kind: "before-window", probe, base: commits[0].sha };
 		return {
 			kind: "culprit",
@@ -201,22 +237,13 @@ export function groupNarrowed(narrowed: Narrowed[]): Group[] {
 	}));
 }
 
-/**
- * The open daily-probes node that already covers this group, manual ones included:
- * one naming the culprit sha, or, for a red with no culprit in the window, one
- * listing every probe of the group (its window base moves from day to day).
- */
+/** The open daily-probes node, manual ones included, that names this group's culprit merge. */
 export function existingNode(
 	open: readonly { url: string; body: string }[],
-	g: Pick<Group, "kind" | "sha" | "probes">,
+	g: Pick<Group, "kind" | "sha">,
 ): string | undefined {
-	const covers = (body: string) =>
-		g.kind === "culprit"
-			? body.includes(g.sha)
-			: g.probes.every((p) =>
-					body.split("\n").some((l) => l.trim() === `- ${p}`),
-				);
-	return open.find((issue) => covers(issue.body))?.url;
+	if (g.kind !== "culprit") return undefined;
+	return open.find((issue) => issue.body.includes(g.sha))?.url;
 }
 
 /**
@@ -267,17 +294,21 @@ export function summary(v: Verdict): string {
 			const tracked = v.tracked
 				.map((t) => `${t.probe} by ${nodeRef(t.node)}`)
 				.join(", ");
-			const n = `RED at ${at}, ${v.stillRed.length} probe(s)`;
-			if (v.tracked.length === v.stillRed.length)
-				return `seelite daily probes: ${n}, all already tracked: ${tracked}${flake}`;
+			const causes = v.causes ? ` from ${v.causes} cause(s)` : "";
+			const unnarrowed = v.unnarrowed
+				.map((u) => `${u.probe} (${rangeText(u)})`)
+				.join(", ");
 			const fresh = v.filed.filter((f) => !f.already).map(filedText);
 			const open = v.filed.filter((f) => f.already).map(filedText);
 			const parts = [
 				fresh.length ? `filed ${fresh.join(", ")}` : "",
 				open.length ? `already open ${open.join(", ")}` : "",
 				tracked ? `already tracked: ${tracked}` : "",
+				unnarrowed
+					? `not narrowed before the time budget ran out: ${unnarrowed}`
+					: "",
 			].filter(Boolean);
-			return `seelite daily probes: ${n} from ${v.causes} cause(s): ${parts.join("; ") || "(none filed)"}${flake}`;
+			return `seelite daily probes: RED at ${at}, ${v.stillRed.length} probe(s)${causes}${parts.length ? `: ${parts.join("; ")}` : ""}${flake}`;
 		}
 	}
 }
@@ -405,6 +436,64 @@ export function addedNode(out: string): string | undefined {
 	return n ? `https://github.com/${REPO}/issues/${n}` : undefined;
 }
 
+type Lookup = { open: { url: string; body: string }[] } | { error: string };
+
+async function openNodesOrError(d: Deps): Promise<Lookup> {
+	let error = "";
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			return { open: await d.openNodes() };
+		} catch (e) {
+			if (e instanceof NotFinished && !(e instanceof OutOfTime)) throw e;
+			error = e instanceof Error ? e.message : String(e);
+		}
+	}
+	return { error };
+}
+
+async function fileGroups(
+	d: Deps,
+	groups: Group[],
+	lookup: Lookup,
+): Promise<{ filed: Filed[]; failed: string[]; exitCode: number }> {
+	const filed: Filed[] = [];
+	const failed: string[] = [];
+	let exitCode = 0;
+	const fail = (g: Group, why: string, code: number) => {
+		failed.push(`${g.sha.slice(0, 8)} (${why})`.slice(0, 200));
+		exitCode = Math.max(exitCode, code);
+	};
+	for (const g of groups) {
+		if ("error" in lookup) {
+			fail(
+				g,
+				`the open daily-probes nodes could not be read: ${lookup.error}`,
+				1,
+			);
+			continue;
+		}
+		const already = existingNode(lookup.open, g);
+		if (already) {
+			filed.push({ group: g, node: already, already: true });
+			continue;
+		}
+		if (d.now() >= d.deadline) {
+			fail(g, "the time budget ran out before filing", 2);
+			continue;
+		}
+		try {
+			filed.push({ group: g, node: await d.file(g), already: false });
+		} catch (e) {
+			fail(
+				g,
+				e instanceof Error ? e.message : String(e),
+				e instanceof NotFinished ? 2 : 1,
+			);
+		}
+	}
+	return { filed, failed, exitCode };
+}
+
 export type Deps = {
 	now: () => number;
 	deadline: number;
@@ -430,9 +519,9 @@ export async function daily(
 	let lastRun = 0;
 	const check = () => {
 		if (d.now() >= d.probeDeadline)
-			throw new NotFinished("the time budget ran out");
+			throw new OutOfTime("the time budget ran out");
 		if (d.now() + lastRun > d.probeDeadline)
-			throw new NotFinished(
+			throw new OutOfTime(
 				"the time budget left no room for another narrowing round",
 			);
 	};
@@ -478,7 +567,8 @@ export async function daily(
 				if (stillRed.length === 0)
 					line = summary({ kind: "flake", head: p.head, flaky });
 				else {
-					const open = await d.openNodes();
+					const lookup = await openNodesOrError(d);
+					const open = "error" in lookup ? [] : lookup.open;
 					const tracked: Tracked[] = stillRed.flatMap((probe) => {
 						const node = trackedBy(open, probe);
 						return node ? [{ probe, node }] : [];
@@ -486,46 +576,27 @@ export async function daily(
 					const untracked = stillRed.filter(
 						(r) => !tracked.some((t) => t.probe === r),
 					);
-					const groups = untracked.length
-						? groupNarrowed(
-								await bisect(untracked, await d.window(p.head), rerun, check),
-							)
+					const narrowed = untracked.length
+						? await bisect(untracked, await d.window(p.head), rerun, check)
 						: [];
-					const filed: Filed[] = [];
-					const failed: string[] = [];
-					for (const g of groups) {
-						const already = existingNode(open, g);
-						if (already) {
-							filed.push({ group: g, node: already, already: true });
-							continue;
-						}
-						if (d.now() >= d.deadline) {
-							failed.push(
-								`${g.sha.slice(0, 8)} (the time budget ran out before filing)`,
-							);
-							exitCode = 2;
-							continue;
-						}
-						try {
-							filed.push({ group: g, node: await d.file(g), already: false });
-						} catch (e) {
-							failed.push(
-								`${g.sha.slice(0, 8)} (${e instanceof Error ? e.message : String(e)})`.slice(
-									0,
-									200,
-								),
-							);
-							exitCode = e instanceof NotFinished ? 2 : exitCode || 1;
-						}
-					}
+					const unnarrowed = narrowed.filter(
+						(n): n is Unnarrowed => n.kind === "unnarrowed",
+					);
+					const groups = groupNarrowed(
+						narrowed.filter((n): n is Narrowed => n.kind !== "unnarrowed"),
+					);
+					const filing = await fileGroups(d, groups, lookup);
+					const failed = filing.failed;
+					exitCode = Math.max(filing.exitCode, unnarrowed.length ? 2 : 0);
 					const verdict: Verdict = {
 						kind: "red",
 						head: p.head,
 						flaky,
 						stillRed,
 						causes: groups.length,
-						filed,
+						filed: filing.filed,
 						tracked,
+						unnarrowed,
 					};
 					line = summary(verdict);
 					detail = mailDetail(verdict);
@@ -585,8 +656,16 @@ async function sh(
 	});
 	child = proc;
 	const left = killAt - Date.now();
+	let outOfTime = false;
 	const timer = Number.isFinite(left)
-		? setTimeout(() => stop("the time budget ran out"), Math.max(0, left))
+		? setTimeout(
+				() => {
+					outOfTime = true;
+					proc.kill("SIGTERM");
+					setTimeout(() => proc.kill("SIGKILL"), 60_000).unref?.();
+				},
+				Math.max(0, left),
+			)
 		: null;
 	try {
 		const [out, err, code] = await Promise.all([
@@ -596,10 +675,10 @@ async function sh(
 		]);
 		const all = out + (err ? `\n${err}` : "");
 		if (logFile) writeFileSync(logFile, all, { flag: "a" });
-		if (stopReason)
-			throw new NotFinished(
-				`${stopReason} during ${argv.slice(0, 3).join(" ")}`,
-			);
+		const during = argv.slice(0, 3).join(" ");
+		if (stopReason) throw new NotFinished(`${stopReason} during ${during}`);
+		if (outOfTime)
+			throw new OutOfTime(`the time budget ran out during ${during}`);
 		return { code, out: all, stdout: out };
 	} finally {
 		if (timer) clearTimeout(timer);
@@ -836,26 +915,15 @@ if (import.meta.main) {
 			writeFileSync(bodyFile, nodeBody(g, logs, date));
 			const argv = addArgv(SOMA, g, bodyFile, date);
 			const fileLog = join(dir, "file.log");
-			const unkillable = Number.POSITIVE_INFINITY;
+			const soma = (a: string[]) =>
+				sh(a, SEELITE, fileLog, {}, Number.POSITIVE_INFINITY);
 			if (preview) {
-				const r = await sh(
-					[...argv, "--dry-run"],
-					SEELITE,
-					fileLog,
-					{},
-					unkillable,
-				);
+				const r = await soma([...argv, "--dry-run"]);
 				return `(dry run, exit ${r.code})`;
 			}
-			const r = await sh(argv, SEELITE, fileLog, {}, unkillable);
+			const r = await soma(argv);
 			if (r.code === 0) return addedNode(r.out) ?? `(filed; see ${fileLog})`;
-			const check = await sh(
-				[...argv, "--dry-run"],
-				SEELITE,
-				fileLog,
-				{},
-				unkillable,
-			);
+			const check = await soma([...argv, "--dry-run"]);
 			const url = addedNode(check.out);
 			if (!/"found":\s*true/.test(check.out) || url === undefined)
 				throw new Error(

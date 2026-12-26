@@ -71,7 +71,9 @@ whatever its culprit. The job files one fix node per culprit merge under map
 `daily-probes`, naming its probes, the merge and the log paths, unless an open
 `daily-probes` node already names that merge. Narrowing stops early enough to
 leave the last part of the time budget for filing and the mail, and no filing
-command is killed at the deadline. It mails the principal one line: green,
+command is killed at the deadline. When narrowing runs out of time, the groups
+it did narrow are still filed, and the probes it did not narrow are named with
+the commits they are green and red at. It mails the principal one line: green,
 flake, each node by number with its probes and culprit, the probes already
 tracked, or NOT FINISHED with the reds so far when the time budget runs out. The runner is `scripts/daily-probes/run.ts`, run from
 a worktree reset to `origin/main`; its schedule, recipient and credentials live
