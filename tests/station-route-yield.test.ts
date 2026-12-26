@@ -91,7 +91,13 @@ describe("a carrier on its way in when a turn with priority opens (#1672)", () =
 		expect(at(gateS).apertureBusyUntilS).toBeCloseTo(turnedS, 6);
 		expect(turnedS - gateS).toBeLessThan(10);
 		expect(at(startS + 40).apertureBusyUntilS).toBeUndefined();
-		expect(at(entryS - 0.05).apertureBusyUntilS).toBe(endS);
+		let lastTickS = entryS - 1;
+		while (Math.abs(at(lastTickS).apertureBusyUntilS! - endS) > 1e-6)
+			lastTickS += 0.01;
+		const crossingS = lastTickS + 0.05;
+		expect(at(crossingS, [window(crossingS, crossingS + 300)]).phase).toBe(
+			"yielding",
+		);
 		expect(at(entryS).apertureBusyUntilS).toBe(endS);
 		expect(at(endS + 1).phase).toBe("docked-away");
 	});
@@ -255,6 +261,14 @@ describe("a carrier on its way in when a turn with priority opens (#1672)", () =
 			{ ...own, fromS: startS, toS: fromS + 5 },
 		];
 		expect(at(fromS + 65, [turn]).laneStartedAtS).toBe(fromS + 20);
+		const stopped = window(fromS, fromS + 1);
+		let restS = fromS;
+		while (at(restS, [stopped]).phase === "yielding") restS += 0.1;
+		const startsAtS = at(restS, [stopped]).laneStartedAtS as number;
+		expect(
+			at(fromS + 65, [stopped, { ...own, fromS: startsAtS }, own])
+				.laneStartedAtS,
+		).toBe(startsAtS);
 		expect(at(fromS + 65, [turn, ...others, own]).laneStartedAtS).toBe(
 			fromS + 60,
 		);

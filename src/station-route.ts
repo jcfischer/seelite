@@ -494,7 +494,7 @@ export type TrafficRoutePhase =
  *   past the plane — `beginLaunch`'s release with Traffic's `clearKm` of 0, so
  *   the centre has cleared the plane outward as §12.3 asks) and the scripted
  *   hold-to-plane and traversal (`arriving`, which starts the tick the lane is
- *   granted at the hold), or backs out to it again
+ *   granted at the hold), or stops on that line
  *   when a player turn with priority opens (`yielding`, #1672). A position law with a known start and end, inside a
  *   lane the clearance protocol keeps clear.
  * - **`cruise`** — `cruise` and `regenerating` are the cruise regime, and C5
@@ -761,56 +761,54 @@ const blockedUntil = (
 		queuedAtS?: number;
 	},
 ): number => {
-	const events = [...timeline].sort(
+	let end = Math.max(readyAt, request?.notBeforeS ?? readyAt);
+	for (const event of [...timeline].sort(
 		(a, b) => a.fromS - b.fromS || a.toS - b.toS,
-	);
-	const openFrom = (fromS: number): number => {
-		let end = fromS;
-		for (const event of events)
+	))
+		if (
+			event.stationId === stationId &&
+			event.kind === kind &&
+			event.fromS <= end &&
+			event.toS > end
+		) {
 			if (
-				event.stationId === stationId &&
-				event.kind === kind &&
-				event.fromS <= end &&
-				event.toS > end
-			) {
+				kind === "lane" &&
+				request &&
+				event.participant.kind === "carrier" &&
+				event.participant.key === request.key
+			)
+				continue;
+			if (kind === "lane" && request && event.movement && !event.committed) {
+				const winner = laneWinner([
+					{
+						participant: { kind: "carrier", key: request.key },
+						// Waiting behind a committed traversal does not reset queue age.
+						// Comparing at `end` made an older Carrier look newer after each
+						// delay, so it yielded to the player while the player correctly
+						// yielded to its original ready time: a permanent mutual wait.
+						readyAt,
+						kind: request.movement,
+					},
+					{
+						participant: event.participant,
+						readyAt: event.fromS,
+						kind: event.movement,
+					},
+				]);
 				if (
-					kind === "lane" &&
-					request &&
-					event.participant.kind === "carrier" &&
-					event.participant.key === request.key
+					winner?.participant.kind === "carrier" &&
+					winner.participant.key === request.key
 				)
 					continue;
-				if (kind === "lane" && request && event.movement && !event.committed) {
-					const winner = laneWinner([
-						{
-							participant: { kind: "carrier", key: request.key },
-							// Waiting behind a committed traversal does not reset queue age.
-							// Comparing at `end` made an older Carrier look newer after each
-							// delay, so it yielded to the player while the player correctly
-							// yielded to its original ready time: a permanent mutual wait.
-							readyAt,
-							kind: request.movement,
-						},
-						{
-							participant: event.participant,
-							readyAt: event.fromS,
-							kind: event.movement,
-						},
-					]);
-					if (
-						winner?.participant.kind === "carrier" &&
-						winner.participant.key === request.key
-					)
-						continue;
-				}
-				end = Math.max(end, event.toS);
 			}
-		return end;
-	};
-	const open = openFrom(Math.max(readyAt, request?.notBeforeS ?? readyAt));
-	return open <= (request?.queuedAtS ?? Number.NEGATIVE_INFINITY)
-		? openFrom(request?.queuedAtS as number)
-		: open;
+			end = Math.max(end, event.toS);
+		}
+	if (request?.queuedAtS === undefined) return end;
+	return blockedUntil(timeline, stationId, kind, readyAt, {
+		...request,
+		notBeforeS: Math.max(end, request.queuedAtS),
+		queuedAtS: undefined,
+	});
 };
 
 /** Fixed, star-centric endpoint supplied by the cross-system owner. */
@@ -1655,6 +1653,7 @@ function projectTrafficFlight(
 			(event) =>
 				event.kind === "lane" &&
 				event.stationId === selected.id &&
+				// Stryker disable next-line ConditionalExpression: the player has no key to match
 				event.participant.kind === "carrier" &&
 				event.participant.key === actor.key &&
 				event.fromS >= notBeforeS,
@@ -1755,6 +1754,7 @@ function projectTrafficFlight(
 			{
 				...departureCommit,
 				apertureBusyUntilS:
+					// Stryker disable next-line EqualityOperator: a turn on the very instant of the crossing is a float tie
 					nextTurnAtS < entryAtS
 						? yieldClearsAtS(beginYield(approach, nextTurnAtS), nextTurnAtS)
 						: arrivalEndS,
