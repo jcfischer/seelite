@@ -195,19 +195,8 @@ async function lostFreighter() {
 	await context.close();
 }
 
-async function claimedTonne(late) {
-	const context = await browser.newContext({
-		viewport: { width: 1440, height: 900 },
-	});
-	const page = await context.newPage();
-	watch(page);
-	await installViewPlacement(page);
-	await installViewFraming(page);
-	await page.goto(gameUrl(origin, { seed: 2 }));
-	await bootedGame(page);
-	await page.waitForFunction(() => !window.__seelite.shipmentSelection);
-	await marketInService(page);
-	const taken = await page.evaluate(async (late) => {
+async function recoverClaimedTonne(page, late) {
+	return page.evaluate(async (late) => {
 		const g = window.__seelite;
 		const { advanceTo, identifyMissingShipment } = await import(
 			"/src/world-state.ts"
@@ -261,6 +250,21 @@ async function claimedTonne(late) {
 			cargo: rowOf(g.commerceWorld).items.cargo,
 		};
 	}, late);
+}
+
+async function claimedTonne(late) {
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	const page = await context.newPage();
+	watch(page);
+	await installViewPlacement(page);
+	await installViewFraming(page);
+	await page.goto(gameUrl(origin, { seed: 2 }));
+	await bootedGame(page);
+	await page.waitForFunction(() => !window.__seelite.shipmentSelection);
+	await marketInService(page);
+	const taken = await recoverClaimedTonne(page, late);
 	const tonne = () =>
 		page.evaluate(() => {
 			const g = window.__seelite;
