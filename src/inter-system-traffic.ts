@@ -187,8 +187,10 @@ export function buildHaulerPlans(
 ): HaulerPlan[] {
 	const distanceOf = (c: SystemContents, s: Station): number => {
 		let distanceAu = distances.get(s);
+		// Stryker disable next-line ConditionalExpression: the memo saves work only; a miss computes the same distance
 		if (distanceAu === undefined) {
 			distanceAu = haulerDistanceAu(c, s);
+			// Stryker disable next-line CallExpression: a miss that files nothing computes the same distance
 			distances.set(s, distanceAu);
 		}
 		return distanceAu;

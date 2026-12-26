@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 import { type Galaxy, generateGalaxy } from "../src/galaxy";
 import {
+	arrivalRadiusBoundAu,
+	bodyRadiusBoundsKm,
 	buildHaulerPlans,
 	haulerBoundsCached,
 	inboundCandidates,
+	LANE_POINT_ANNULUS_KM,
 	TRAFFIC_TANK_LY,
 	warmInboundBounds,
 } from "../src/inter-system-traffic";
@@ -70,6 +73,30 @@ test("bounds answer for the contents they were asked about, whichever were asked
 	for (const plans of cold.slice(1)) expect(plans).not.toEqual(cold[0]);
 	for (const at of [1, 0, 2, 0, 3, 0])
 		expect(buildHaulerPlans(galaxy, 49, queries[at])).toEqual(cold[at]);
+});
+
+test("a bound is computed once and handed to every later build of the same contents", () => {
+	const galaxy = generateGalaxy(47, 0);
+	const bounds = () =>
+		buildHaulerPlans(galaxy, 49, contentsOf(galaxy)).map((p) => p.homeBounds);
+	const first = bounds();
+	expect(first.length).toBeGreaterThan(0);
+	for (const [i, again] of bounds().entries()) expect(again).toBe(first[i]);
+});
+
+test("a bound reaches the lane's far edge, beyond the arrival point and the station's orbit", () => {
+	const galaxy = generateGalaxy(47, 0);
+	const contents = contentsOf(galaxy)(49);
+	const radii = bodyRadiusBoundsKm(contents);
+	for (const { actor, homeBounds } of buildHaulerPlans(
+		galaxy,
+		49,
+		contentsOf(galaxy),
+	))
+		expect(
+			(homeBounds.distanceAu - arrivalRadiusBoundAu(contents)) * AU_KM -
+				radii.get(actor.homeStationId)!,
+		).toBeCloseTo(LANE_POINT_ANNULUS_KM[1], 3);
 });
 
 test("the warm-up visits the destination, then each same-galaxy system within a tank, the tank's edge included", () => {
