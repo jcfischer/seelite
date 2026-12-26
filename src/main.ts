@@ -634,7 +634,6 @@ import {
 } from "./eject";
 import { EjectControl } from "./eject-control";
 import {
-	defenderEncounter,
 	type Encounter,
 	type EncounterEnd,
 	forceEncounter,
@@ -746,7 +745,10 @@ import {
 	planJump,
 	stepCharge,
 } from "./hyperspace";
-import { trafficIdentityRecord } from "./inter-system-traffic";
+import {
+	trafficIdentityRecord,
+	warmInboundBounds,
+} from "./inter-system-traffic";
 import { keyDispatch } from "./key-dispatch";
 import {
 	anyOf,
@@ -894,20 +896,13 @@ import {
 } from "./pilot-demand";
 import {
 	RELAY_HIT_RADIUS_KM,
-	RELAY_IDENTIFY_RANGE_KM,
 	RELAY_INTEGRITY,
 	RELAY_NAME,
-	type RelaySignal,
-	relayActive,
-	relayDestruction,
 	relayDetection,
 	relayFrameHolds,
-	relayIdentified,
 	relayInSights,
 	relayLog,
-	relayPosition,
 	relayScannerFitted,
-	relaySignal,
 	relayVelocity,
 } from "./pirate-relay";
 import type { SurfaceClass } from "./planet-appearance";
@@ -952,30 +947,20 @@ import {
 } from "./raider-wreck";
 import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
-import {
-	answerHit,
-	type DefenderWatches,
-	tenderVisitInstance,
-} from "./relay-defender";
 import { buildRelayMesh } from "./relay-mesh";
 import {
 	RELAY_LOCAL_CARRIER_ID,
 	RELAY_TENDER_HULL_ID,
 	type RelayPlan,
-	relayPlan,
 	relaySlot,
-	relayTenderSlot,
 } from "./relay-slot";
 import {
 	RELAY_TENDER_HIT_RADIUS_KM,
 	RELAY_TENDER_NAME,
-	tenderEntry,
 	tenderInSights,
-	tenderKill,
 	tenderLog,
-	tenderOffset,
-	tenderPresentSince,
 } from "./relay-tender";
+import { type RelayPlace, RelayVisit } from "./relay-visit";
 import {
 	BAKE_FACE_SIZES,
 	bakeFacePxFor,
@@ -1399,7 +1384,6 @@ import {
 	effectiveCarrier,
 	haulerAvailability,
 	newWorld as newPersistentWorld,
-	type OperationalCondition,
 	observe,
 	observeDocking,
 	observeScan,
@@ -1677,17 +1661,6 @@ interface GunTarget {
 	inSights(origin: Vec3, aim: Vec3, pos: Vec3): boolean;
 }
 
-/** What one frame read of the relay (#43), for the renderer and the glass. */
-interface RelayView {
-	key: CarrierKey;
-	pos: Vec3;
-	vel: Vec3;
-	condition: OperationalCondition;
-	identified: boolean;
-	signal: RelaySignal | null;
-	/** The watched station's display name. */
-	watched: string;
-}
 const PLAYTEST_BEARINGS: readonly EncounterBearing[] = [
 	"behind",
 	"alongside",
@@ -3280,21 +3253,7 @@ class Game {
 		standing: null,
 		scannerClass: "hostile",
 	};
-	/** #43: the pirate relay's plan for the system the ship is in, cached by
-	 *  system index. Pure in the system, so never saved. */
-	private relayPlanCache: RelayPlan | null = null;
-	private relayPlanSystem = -1;
-	/** Hull points left on the relay this visit. Flight state: not saved, and
-	 *  a jump leaves it behind (`clearSystemScopedState`). */
-	relayHull = RELAY_INTEGRITY;
-	/** The instance the hull belongs to: a replacement starts whole (sage
-	 *  #350 — the replacement inherited the wreck's zero and died on one pulse). */
-	private relayHullInstance = 0;
-	/** #515: what each relay and tender has called this session. Keyed by
-	 *  carrier key, which carries the system, so a jump keeps it; a reset to the
-	 *  start clears it, and a reload starts it empty and re-draws from ordinal
-	 *  zero rather than re-rolling. */
-	private defenderWatches: DefenderWatches = {};
+	readonly pirateRelay = new RelayVisit();
 	private relayListed = false;
 	private readonly relayContact: DisplayContact = {
 		id: "",
@@ -3308,15 +3267,6 @@ class Game {
 		scannerClass: "hostile",
 	};
 	private readonly relayMesh = buildRelayMesh();
-	/** What this frame read of the relay, for the renderer and the glass. */
-	private relayView: RelayView | null = null;
-	/** #351: the relay's repair tender, while it is there. Its hull is flight
-	 *  state like the relay's; its kill is the world's. */
-	private tenderView: { key: CarrierKey; since: number; entry: Vec3 } | null =
-		null;
-	/** The tug's shields and hull this visit (#351 Q13: ship shields, like any
-	 *  ship in a fight). Flight state like the relay's hull. */
-	private tenderCondition: ShipCondition = fullCondition(RELAY_TENDER_HULL_ID);
 	private tenderListed = false;
 	private readonly tenderContact: DisplayContact = {
 		id: "",
@@ -4355,7 +4305,7 @@ class Game {
 				reachKm,
 			};
 		};
-		const traffic = [local(this.world.ship.pos, HULL_REACH_KM[this.flownHull])];
+		const traffic: ReturnType<typeof local>[] = [];
 		for (const contact of this.trafficContacts.values())
 			traffic.push(
 				local(
@@ -6085,10 +6035,14 @@ class Game {
 	private farPass!: RenderPass;
 	private approachPass!: RenderPass;
 	private arrivalWarm: Generator<void, void> | null = null;
+	private trafficWarm: Generator<void, void> | null = null;
 
 	private readonly heldLayers = new Set<RenderPass>();
 
 	private *arrivalWarmSteps(): Generator<void, void> {
+		this.buildEnvironment();
+		this.releaseSkyReady();
+		yield;
 		yield* this.reliefWarmSteps();
 		yield;
 		let linked = false;
@@ -6105,6 +6059,20 @@ class Game {
 	}
 
 	private readonly departed: (() => void)[] = [];
+	private skyHeld: (() => void) | null = null;
+
+	private holdSkyReady(): void {
+		this.releaseSkyReady();
+		this.skyReady = new Promise<void>((resolve) => {
+			this.skyHeld = resolve;
+		});
+	}
+
+	private releaseSkyReady(): void {
+		const release = this.skyHeld;
+		this.skyHeld = null;
+		release?.();
+	}
 
 	private disposeDeparted(): void {
 		for (const dispose of this.departed.splice(0)) dispose();
@@ -6135,6 +6103,14 @@ class Game {
 			compileWhenReady(this.renderer, target, this.nearCamera, this.nearScene),
 		);
 		target.geometry.dispose();
+	}
+
+	private async prewarmWitchspace(): Promise<void> {
+		const { target, dispose } = this.witchspacePass.warmTarget();
+		await this.withComposerTarget(() =>
+			compileWhenReady(this.renderer, target, this.nearCamera),
+		);
+		dispose();
 	}
 
 	private compileWorld(): Promise<unknown> {
@@ -7529,6 +7505,7 @@ class Game {
 		}));
 	}
 	private async installInteriorMeshes(): Promise<void> {
+		await nextInteriorFrame();
 		// Re-read the live map after each slice. A jump never waits for an old
 		// system's assembly and its disposed roots never receive the finished kit.
 		for (const [id, station] of this.stationVisuals) {
@@ -12368,6 +12345,7 @@ class Game {
 				wreck: 7,
 				field: 8,
 				rock: 9,
+				beacon: 10,
 			} as const;
 			this.leg.selectableCache = this.world.system.bodies
 				.filter((b) => b.kind !== "moon")
@@ -12635,19 +12613,19 @@ class Game {
 	} {
 		const fine = this.fineFrame();
 		if (fine) return fine;
-		const view = this.relayView;
-		if (view && this.leg.proximityFrameBodyId === null) {
-			const { pos } = this.relayNow(view);
+		const relay = this.pirateRelay.relayAt(this.relayPlace());
+		const plan = this.currentRelayPlan();
+		if (relay && plan && this.leg.proximityFrameBodyId === null) {
 			if (
 				relayFrameHolds(
 					this.relaySelected() || this.tenderSelected(),
-					length(sub(pos, this.world.ship.pos)),
+					length(sub(relay.pos, this.world.ship.pos)),
 				)
 			)
 				return {
 					frameId: RELAY_LOCAL_CARRIER_ID,
 					label: "RELAY FRAME",
-					velocityAt: (t) => this.relayVelocityAt(view, t),
+					velocityAt: (t) => relayVelocity(plan, this.world.system.contents, t),
 				};
 		}
 		const field = this.frameField;
@@ -13895,7 +13873,8 @@ class Game {
 	}
 
 	private tenderStruck(): boolean {
-		const { fore, aft, shieldMax, hull, hullMax } = this.tenderCondition;
+		const { fore, aft, shieldMax, hull, hullMax } =
+			this.pirateRelay.tenderCondition;
 		return Math.min(fore, aft) < shieldMax || hull < hullMax;
 	}
 
@@ -14325,17 +14304,6 @@ class Game {
 		this.interiors.clear();
 		this.stationConsoleCache = null;
 		this.stationConsoleCacheKey = null;
-		// #43: the relay is the system's; its plan and its hull go with the system.
-		this.relayPlanSystem = -1;
-		this.relayPlanCache = null;
-		this.relayHull = RELAY_INTEGRITY;
-		this.relayHullInstance = 0;
-		// Not `defenderWatches` (#515, sage round 2): its keys carry the system,
-		// and clearing it on a jump replayed ordinal 0 on return — which redraws
-		// the slot whose defender the pilot killed, sends nobody and spends the
-		// instance, so a jump away and back bought a quiet relay.
-		this.tenderCondition = fullCondition(RELAY_TENDER_HULL_ID);
-		this.tenderView = null;
 	}
 
 	/**
@@ -14357,6 +14325,7 @@ class Game {
 	private clearFlightSession() {
 		this.missileCombat.reset();
 		this.miningRig.reset();
+		this.pirateRelay.arrive();
 		this.leg = newFlightLeg();
 		this.abortSystemSweep();
 		for (const drawn of this.derelictMeshes.values())
@@ -14398,7 +14367,7 @@ class Game {
 		resetWorldToStart(this.world);
 		this.gunFiredNow = false;
 		// A reset is a new start, and its clock runs from zero again (#515).
-		this.defenderWatches = {};
+		this.pirateRelay.forgetCalls();
 		if (replacesSystem) {
 			this.rebuildSystem();
 			// **And the state held *about* that system.** Round 3 rebuilt the
@@ -14676,6 +14645,10 @@ class Game {
 			return false;
 		}
 		this.jumpCharge = beginCharge(to.index);
+		this.trafficWarm = warmInboundBounds(this.world.galaxy, to.index, (index) =>
+			this.traffic.contentsFor(index),
+		);
+		void this.prewarmWitchspace();
 		this.setWitchspace(beginWitchspace());
 		this.jumpNotice = `jumping to ${to.name}`;
 		return true;
@@ -15228,8 +15201,9 @@ class Game {
 			if (!fresh) continue;
 			live.add(w.key);
 			const contact = this.wreckContacts.get(w.key);
-			if (contact) Object.assign(contact, fresh);
+			if (contact?.kind === fresh.kind) Object.assign(contact, fresh);
 			else {
+				if (contact) this.unregisterContact(contact);
 				this.wreckContacts.set(w.key, fresh);
 				this.registerContact(fresh);
 				this.leg.selectableCache = null;
@@ -15260,15 +15234,21 @@ class Game {
 				w.pose.pos,
 				this.orientation,
 			),
-			region: derelictRegion(this.world.system, w.pose),
+			region:
+				("region" in w && w.region) ||
+				derelictRegion(this.world.system, w.pose),
 			km: w.identified ? w.km : null,
 			observed: "observed" in w ? w.observed : undefined,
 			hull: hullWord("damage" in w ? w.damage : undefined).toUpperCase(),
 		};
 	}
 	private additionalSolids(dt: number) {
-		const wrecks = this.wrecksInScene().map(({ key, pose: start, poseAt }) => {
-			const end = poseAt(this.world.gameTime + dt);
+		const endAt = this.world.gameTime + dt;
+		const solid = this.wrecksInScene().filter(
+			(wreck) => !("solidAt" in wreck) || wreck.solidAt(endAt),
+		);
+		const wrecks = solid.map(({ key, pose: start, poseAt }) => {
+			const end = poseAt(endAt);
 			return {
 				id: key,
 				motion: {
@@ -15623,259 +15603,70 @@ class Game {
 		this.trafficQuaternion(view, this.raiderMesh.quaternion);
 	}
 
-	/** #43: the relay's plan for the system the ship is in, cached by system. */
-	private currentRelayPlan(): RelayPlan | null {
+	private relayPlace(): RelayPlace {
 		const { record, contents } = this.world.system;
-		if (this.relayPlanSystem !== record.index) {
-			this.relayPlanSystem = record.index;
-			// #351: an inactive relay is absent — no plan, so nothing below draws,
-			// reads or dials it.
-			this.relayPlanCache = relayActive(record)
-				? relayPlan(contents, record.seed)
-				: null;
-		}
-		return this.relayPlanCache;
+		return { record, contents, now: this.world.gameTime };
 	}
 
-	/**
-	 * #43: read the relay this frame, identify it inside its range, and land
-	 * the player's shot on it.
-	 *
-	 * Identification is a knowledge write through `observe`, so the row rides
-	 * the save the way a docking report does. The shot is the beam test the
-	 * duel uses (`playerLaserHit`) against the relay's own hull sphere, from
-	 * the gimballed aim the duel fires along. The kill is the slot's `destroy`
-	 * through `applyCarrierTransition`, the one writer every carrier
-	 * transition in the game goes through.
-	 */
+	private currentRelayPlan(): RelayPlan | null {
+		return this.pirateRelay.planIn(this.world.system);
+	}
+
 	private stepRelay(shot: PlayerShot, dt: number) {
-		const plan = this.currentRelayPlan();
-		if (!plan) {
-			this.relayView = null;
-			this.tenderView = null;
-			return;
-		}
-		const { record, contents } = this.world.system;
-		const now = this.world.gameTime;
-		const key = relaySlot(record.index).key;
-		const pos = relayPosition(plan, contents, now);
-		const vel = relayVelocity(plan, contents, now);
-		// **#481: reading a relay at all is the bought module's, and the gate is
-		// on the *reading* rather than on the cue.** `relayScannerFitted` is the
-		// rule and `pirate-relay.ts` states it once; this is where it is applied.
-		//
-		// **It takes two reads because a relay can be known already.**
-		// Nulling the signal alone stops the cue and stops the identification
-		// write below — but `identified` also comes out of the knowledge
-		// envelope, and a commander who identified a relay under the free
-		// regime this node ends would keep the contact and the target with no
-		// module and no cue. `relayIdentified` is that gated read, and it lives
-		// in the relay's module so the Galaxy Map's station card inherits it
-		// rather than re-deriving it. The row itself is never unwritten: the
-		// relay goes dark and what was found is found again when the module is
-		// back.
-		//
-		// What stays ungated is everything the relay *does*: its mesh, the shot
-		// that can destroy it, and `relayDetectionNow`'s dial on the watched
-		// route.
-		const owned = equipmentNames(this.commander.loadout);
-		const signal = relayScannerFitted(owned)
-			? relaySignal(
-					this.world.ship.pos,
-					pos,
-					this.scannerFigures().signalRangeKm,
-				)
-			: null;
-		let identified = relayIdentified(
-			owned,
-			readKnowledge(this.commerceWorld.galaxies[record.galaxy], key),
-		);
-		if (!identified && signal && signal.km <= RELAY_IDENTIFY_RANGE_KM) {
+		const { found, defender, kill } = this.pirateRelay.step({
+			...this.relayPlace(),
+			world: this.commerceWorld,
+			dt,
+			shipPos: this.world.ship.pos,
+			hull: this.commander.hull,
+			loadout: this.commander.loadout,
+			shot:
+				shot.fired && shot.damage > 0
+					? {
+							damage: shot.damage,
+							origin: this.weaponOrigin(),
+							aim: this.beamAim(),
+							eye: this.cameraPos(),
+						}
+					: null,
+			raidersFly: !this.combatRig && !RAIDERS_OFF && !this.openingActive,
+			encounterActive:
+				this.leg.encounter !== null && this.leg.encounter.phase !== "over",
+		});
+		if (found) {
 			this.commerceWorld = observe(
 				this.commerceWorld,
-				record.galaxy,
-				key,
-				now,
+				this.world.system.record.galaxy,
+				found,
+				this.world.gameTime,
 				"identification",
 			);
 			this.saveDirty();
-			identified = true;
 			this.leg.lastExit = "pirate relay identified";
 		}
-		const carrier = this.carrierCondition(key);
-		if (carrier.instanceOrdinal !== this.relayHullInstance) {
-			this.relayHullInstance = carrier.instanceOrdinal;
-			this.relayHull = RELAY_INTEGRITY;
-		}
-		if (
-			carrier.condition === "operational" &&
-			shot.fired &&
-			shot.damage > 0 &&
-			relayInSights(this.weaponOrigin(), this.beamAim(), pos)
-		) {
-			this.relayHull = Math.max(0, this.relayHull - shot.damage);
-			this.callDefender(key, carrier.instanceOrdinal);
-			if (this.relayHull === 0) {
-				// No hull row and no gun: it pays in the Bounty, not on the Ladder.
-				this.applyCarrierTransition(
-					key,
-					relayDestruction(record.index, now, plan.watchedStationId),
-					null,
-				);
-				this.detonate({ key, pos, vel, reachKm: RELAY_HIT_RADIUS_KM });
-				this.leg.lastExit = "pirate relay destroyed";
-			}
-		}
-		this.relayView = {
+		if (defender) this.leg.encounter = defender;
+		if (!kill) return;
+		const { target, key, pos, vel, transitions } = kill;
+		const hull = target === "tender" ? RELAY_TENDER_HULL_ID : null;
+		for (const t of transitions)
+			this.applyCarrierTransition(t.key, t.event, hull);
+		this.detonate({
 			key,
 			pos,
 			vel,
-			condition: this.carrierCondition(key).condition,
-			identified,
-			signal,
-			watched:
-				this.world.system.byId.get(plan.watchedStationId)?.name ??
-				plan.watchedStationId,
-		};
-		this.stepTender(shot, plan, carrier, dt);
-	}
-
-	/**
-	 * #351: the relay's repair tender — there while the relay is being replaced
-	 * and the tender's own slot is operational, flown in from its entry point
-	 * and parked at the wreck. The shot is the relay's beam test against the
-	 * tug's hull sphere; the kill is the tender's `destroy` and the relay's
-	 * set-back, both through `applyCarrierTransition`, so both are saved.
-	 *
-	 * **Not gated on the long-range scanner.** The tender is a ship, found the
-	 * way ships are — by the scanner every hull carries — and #479's gate is on
-	 * *reading the relay*, which the tender does not need.
-	 * The counter-case is that a parked tender marks where the wreck is for a
-	 * pilot with no module. It exists only while a destroyed relay is being
-	 * repaired, and in the game only the player destroys a relay. The shot is
-	 * ungated, but an unfitted pilot has no cue, contact or marker to find an
-	 * 83 m object by, so the pilot a tender would inform has in practice
-	 * already found the relay — and what it reveals is a wreck, not a working
-	 * relay.
-	 */
-	private stepTender(
-		shot: PlayerShot,
-		plan: RelayPlan,
-		/** The relay's condition as `stepRelay` read it this frame. */
-		relay: EffectiveCarrier,
-		dt: number,
-	) {
-		const { record } = this.world.system;
-		const now = this.world.gameTime;
-		const key = relayTenderSlot(record.index).key;
-		const tender = this.carrierCondition(key);
-		const since = tenderPresentSince(relay, tender, now);
-		if (since === null) {
-			this.tenderView = null;
-			return;
-		}
-		// A new arrival is a new visit, and a new visit starts whole: a tender that
-		// left when the last repair completed keeps its slot's ordinal, so the
-		// ordinal cannot say so (sage #507 round 2). The entry direction is the
-		// system's, so neither is rebuilt per frame.
-		let view = this.tenderView;
-		if (!view || view.key !== key || view.since !== since) {
-			view = { key, since, entry: tenderEntry(record.seed) };
-			this.tenderCondition = fullCondition(RELAY_TENDER_HULL_ID);
-		}
-		this.tenderView = view;
-		// Its shields recharge on the duel's rule: the tug never fires, so the
-		// step is recovery only, and a pause in the pilot's fire lets them back.
-		this.tenderCondition = stepCondition(
-			this.tenderCondition,
-			dt,
-			false,
-		).condition;
-		const { pos, vel } = this.tenderNow(view, plan);
-		if (
-			shot.fired &&
-			shot.damage > 0 &&
-			tenderInSights(this.weaponOrigin(), this.beamAim(), pos)
-		) {
-			// The pool the shot meets is the side it comes from, as a raider's: the
-			// tug faces the wreck, nose along `-entry`.
-			this.tenderCondition = applyDamage(
-				this.tenderCondition,
-				shot.damage,
-				sideStruck(scale(view.entry, -1), sub(this.cameraPos(), pos)),
-			);
-			// #511 D5: the tender calls on the relay's rule. A visit is its own
-			// target instance, for the reason a visit starts whole above.
-			this.callDefender(
-				key,
-				tenderVisitInstance(tender.instanceOrdinal, since),
-			);
-			if (!isAlive(this.tenderCondition)) {
-				// Unarmed, so it pays 0 (#562 D4); priced rather than skipped so
-				// every kill path reads the same. The relay's set-back rides the
-				// same hull, which only a player's destroy reads.
-				for (const t of tenderKill(record.index, now, plan.watchedStationId))
-					this.applyCarrierTransition(t.key, t.event, RELAY_TENDER_HULL_ID);
-				this.detonate({
-					key,
-					pos,
-					vel,
-					reachKm: HULL_REACH_KM[RELAY_TENDER_HULL_ID],
-				});
-				this.leg.lastExit = "relay tender destroyed";
-				this.tenderView = null;
-			}
-		}
-	}
-
-	/**
-	 * #515: a hit on the relay or its tender calls a raider (#511), unless one
-	 * is already called, the last call sent nobody, or any encounter is live —
-	 * `answerHit` owns that rule. Called here, after `stepRaider` has run
-	 * for the frame, so the new encounter is first stepped on the next one.
-	 */
-	private callDefender(target: CarrierKey, instance: number) {
-		if (this.combatRig || RAIDERS_OFF || this.openingActive) return;
-		const record = this.world.system.record;
-		const now = this.world.gameTime;
-		const answer = answerHit(
-			this.defenderWatches,
-			{ target, instance },
-			this.leg.encounter !== null && this.leg.encounter.phase !== "over",
-			(ordinal) =>
-				defenderEncounter(this.slotOperational, record.index, record, {
-					target,
-					instance,
-					ordinal,
-					calledAtS: now,
-				}),
-		);
-		this.defenderWatches = answer.watches;
-		if (answer.encounter) this.leg.encounter = answer.encounter;
-	}
-
-	/** The tender where the clock stands now, for `relayNow`'s reason: it rides
-	 *  the relay's frame, which moves tens of kilometres a second. */
-	private tenderNow(
-		v: { since: number; entry: Vec3 },
-		plan: RelayPlan,
-	): { pos: Vec3; vel: Vec3 } {
-		const { contents } = this.world.system;
-		const now = this.world.gameTime;
-		const { offset, vel } = tenderOffset(v.entry, now - v.since);
-		return {
-			pos: add(relayPosition(plan, contents, now), offset),
-			vel: add(relayVelocity(plan, contents, now), vel),
-		};
+			reachKm: hull ? HULL_REACH_KM[hull] : RELAY_HIT_RADIUS_KM,
+		});
+		this.leg.lastExit = hull
+			? "relay tender destroyed"
+			: "pirate relay destroyed";
 	}
 
 	/** #351: place the tender's mesh and contact, or take them away. A ship,
 	 *  listed whenever it is there, nose toward the wreck. */
 	private updateTenderPresentation(cameraPos: Vec3) {
-		const v = this.tenderView;
-		const plan = this.currentRelayPlan();
+		const tender = this.pirateRelay.tenderAt(this.relayPlace());
 		const contact = this.tenderContact;
-		if (!v || !plan) {
+		if (!tender) {
 			if (this.tenderListed) {
 				this.unregisterContact(contact);
 				this.tenderListed = false;
@@ -15885,8 +15676,8 @@ class Game {
 			this.tenderMesh.removeFromParent();
 			return;
 		}
-		const { pos, vel } = this.tenderNow(v, plan);
-		contact.id = v.key;
+		const { key, nose, pos, vel } = tender;
+		contact.id = key;
 		contact.pos.x = pos.x;
 		contact.pos.y = pos.y;
 		contact.pos.z = pos.z;
@@ -15905,7 +15696,7 @@ class Game {
 			pos.y - cameraPos.y,
 			pos.z - cameraPos.z,
 		);
-		this.trafficQuaternion({ nose: scale(v.entry, -1) }, root.quaternion);
+		this.trafficQuaternion({ nose }, root.quaternion);
 	}
 
 	/** #43, #351: the relay's and its tender's Communications lines, or none
@@ -15918,47 +15709,20 @@ class Game {
 		return [...relayLog(env, index, now), ...tenderLog(env, index, now)];
 	}
 
-	/** #43: what the glass shows of the relay, or null with nothing to show. */
 	private relayCue(): RelayCue | null {
-		const v = this.relayView;
-		// Inside the signal's range only, identified or not: an identified relay a
-		// system away is the Navigation list's to find, not a cue to carry.
-		if (!v?.signal) return null;
-		// **Not while docked** (#508 F3): the station console is the whole view
-		// then, and the cue drew over its corner and hid the station's name.
 		if (this.dock.phase === "docked") return null;
-		// At the clock as it stands, for `relayNow`'s reason: the cue is what
-		// the pilot steers by, and read from the frame start it put the relay
-		// 0.9 km off at 4.9 km in one capture.
-		const { pos } = this.relayNow(v);
-		const dir = directionTo(this.world.ship.pos, pos);
-		const offNoseDeg = dir
-			? (angleOffNose(dir, this.nose()) * 180) / Math.PI
-			: 0;
-		return {
-			phase: !v.identified
-				? "signal"
-				: v.condition === "operational"
-					? "identified"
-					: "down",
-			strength: v.signal?.strength ?? 0,
-			offNoseDeg,
-			arrowDeg: targetArrowBearingDeg(
-				this.world.ship.pos,
-				pos,
-				this.orientation,
-			),
-			watched: v.watched,
-			km: v.identified ? length(sub(pos, this.world.ship.pos)) : null,
-			condition: v.condition,
-		};
+		return this.pirateRelay.cue(this.relayPlace(), {
+			pos: this.world.ship.pos,
+			nose: this.nose(),
+			orientation: this.orientation,
+		});
 	}
 
 	/** #43: place the relay's mesh and contact, or take them away. The contact
 	 *  is listed only once identified; the mesh is drawn whenever the relay is
 	 *  read, because it is a physical thing whether or not it has been found. */
 	private updateRelayPresentation(cameraPos: Vec3) {
-		const v = this.relayView;
+		const v = this.pirateRelay.relayAt(this.relayPlace());
 		const contact = this.relayContact;
 		const delist = () => {
 			if (!this.relayListed) return;
@@ -15973,13 +15737,7 @@ class Game {
 			return;
 		}
 		if (!v.identified || contact.id !== v.key) delist();
-		// **At the clock as it stands now, not at the frame's start.** The step
-		// read the relay before the flight advanced the ship, and a relay on a
-		// station's orbit moves tens of kilometres a second — so a contact and
-		// a mesh placed from that reading sit kilometres behind the relay
-		// beside a ship that has moved on. Bodies are placed the same way, from
-		// the clock, by `advanceSystem`.
-		const { pos, vel } = this.relayNow(v);
+		const { pos, vel } = v;
 		contact.id = v.key;
 		// The Target panel names a wreck's condition rather than HOSTILE (Q12).
 		contact.condition = v.condition;
@@ -16005,69 +15763,31 @@ class Game {
 		);
 	}
 
-	/** The relay where the clock stands now, or the frame-start reading when
-	 *  the plan is gone (a jump between the step and the render). */
-	private relayNow(v: RelayView): { pos: Vec3; vel: Vec3 } {
-		const plan = this.currentRelayPlan();
-		if (!plan) return { pos: v.pos, vel: v.vel };
-		const { contents } = this.world.system;
-		const now = this.world.gameTime;
-		return {
-			pos: relayPosition(plan, contents, now),
-			vel: relayVelocity(plan, contents, now),
-		};
-	}
-
-	/**
-	 * The relay's velocity at `gameTime`, for a frame stepped across it (#529);
-	 * the frame-start reading when the plan is gone, as `relayNow`'s is.
-	 *
-	 * **Its acceleration is an orbit's, so it is a frame a ship may share with
-	 * the assist off.** `relayPosition` composes the parent planet's orbit and
-	 * the relay's own around it exactly as `placeBodies` composes a station's,
-	 * and its off-plane offset is a constant, which accelerates nothing. So the
-	 * relay's change of velocity is the same gravity a station's is, and
-	 * `FrameMotion`'s argument for sharing it holds unchanged.
-	 */
-	private relayVelocityAt(v: RelayView, gameTime: number): Vec3 {
-		const plan = this.currentRelayPlan();
-		return plan
-			? relayVelocity(plan, this.world.system.contents, gameTime)
-			: v.vel;
-	}
-
 	/** #43: the relay as a probe reads it. */
 	relayReadout() {
 		const plan = this.currentRelayPlan();
+		const place = this.relayPlace();
+		const { calls, hull, tenderCondition } = this.pirateRelay;
+		const tender = this.pirateRelay.tenderAt(place);
 		return {
 			active: plan !== null,
 			plan,
-			// The relay where the clock stands, for the same reason the
-			// presentation reads it there: a probe aiming at the frame-start
-			// reading aims kilometres behind it.
-			view: this.relayView && {
-				...this.relayView,
-				...this.relayNow(this.relayView),
-			},
-			hull: this.relayHull,
+			view: this.pirateRelay.relayAt(place),
+			hull,
 			listed: this.relayListed,
 			detection: this.relayDetectionNow(),
-			// #515: what the relay and its tender have called this visit.
-			defenderWatches: this.defenderWatches,
-			// #351: the repair tender, where the clock stands, while it is there.
-			tender:
-				this.tenderView && plan
-					? {
-							key: this.tenderView.key,
-							since: this.tenderView.since,
-							...this.tenderNow(this.tenderView, plan),
-							hull: this.tenderCondition.hull,
-							fore: this.tenderCondition.fore,
-							aft: this.tenderCondition.aft,
-							listed: this.tenderListed,
-							drawn: this.tenderMesh.parent !== null,
-						}
-					: null,
+			defenderWatches: calls,
+			tender: tender && {
+				key: tender.key,
+				since: tender.since,
+				pos: tender.pos,
+				vel: tender.vel,
+				hull: tenderCondition.hull,
+				fore: tenderCondition.fore,
+				aft: tenderCondition.aft,
+				listed: this.tenderListed,
+				drawn: this.tenderMesh.parent !== null,
+			},
 		};
 	}
 
@@ -16834,6 +16554,7 @@ class Game {
 	 * can have are `tests/gpu-teardown.test.ts`'s.
 	 */
 	private rebuildSystem(arriving = false) {
+		this.releaseSkyReady();
 		// The last arrival's rift belongs to the system being left.
 		this.clearArrivalRift();
 		this.disposeFields();
@@ -16877,7 +16598,8 @@ class Game {
 				this.warnInteriorFailure(error),
 			);
 		this.startModelQueue();
-		this.buildEnvironment();
+		if (arriving) this.holdSkyReady();
+		else this.buildEnvironment();
 		// The sky is a picture of *this* system's neighbourhood, so a jump to a
 		// different star draws a different sky (#431). The faint population is
 		// not on this path at all — it is a function of the world seed, and the
@@ -19257,6 +18979,7 @@ class Game {
 		// `reconcilePointerLock`'s to say, and this line is not a second copy.
 		this.reconcilePointerLock();
 		if (this.arrivalWarm?.next().done) this.arrivalWarm = null;
+		if (this.trafficWarm?.next().done) this.trafficWarm = null;
 		const now = performance.now();
 		const dt = this.lastTime
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
@@ -22029,13 +21752,13 @@ class Game {
 			};
 		}
 		if (this.relaySelected()) {
-			if (this.relayView?.condition !== "operational") return null;
+			if (this.pirateRelay.condition !== "operational") return null;
 			return {
 				condition: {
 					fore: 0,
 					aft: 0,
 					shieldMax: 0,
-					hull: this.relayHull,
+					hull: this.pirateRelay.hull,
 					hullMax: RELAY_INTEGRITY,
 					sinceStruckS: null,
 				},
@@ -22043,7 +21766,10 @@ class Game {
 			};
 		}
 		if (this.tenderSelected())
-			return { condition: this.tenderCondition, inSights: tenderInSights };
+			return {
+				condition: this.pirateRelay.tenderCondition,
+				inSights: tenderInSights,
+			};
 		if (this.trafficSelected()) {
 			const key = this.targetId as CarrierKey;
 			return {

@@ -282,6 +282,85 @@ try {
 	);
 	await page.screenshot({ path: `${out}/01-details.png` });
 
+	await offerRow.focus();
+	const shortage = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { recordTrade } = await import("/src/deficits.ts");
+		const board = () => document.querySelector("[data-live-board]");
+		const held = () => ({
+			native: document.activeElement?.dataset.liveRequestId,
+			ring: g.liveCockpit.focusedElement()?.dataset.liveRequestId,
+		});
+		const revisions = () => [g.stationConsoleRevision, g.requestRevision];
+		const was = g.commerceWorld;
+		const { stationKey, gameTimeMin } = g.dockedStationContext();
+		const { galaxy } = g.world.system.record;
+		const good = g
+			.stationConsoleState()
+			.market.find(
+				({ listed, commodity }) =>
+					listed && commodity.unit === "t" && !commodity.illegal,
+			).commodity.name;
+		const squeeze = document.createElement("style");
+		squeeze.textContent = ".lc-requests { max-height: 120px; }";
+		document.head.append(squeeze);
+		board().scrollTop = 40;
+		const before = {
+			page: board(),
+			text: board().innerText,
+			held: held(),
+			scroll: board().scrollTop,
+		};
+		const counted = revisions();
+		g.updateCockpit();
+		const still = board() === before.page;
+		const env = was.galaxies[galaxy];
+		const deficits = recordTrade(env.deficits, stationKey, {
+			goodName: good,
+			units: 12,
+			gameTimeMin,
+			holdT: 20,
+		});
+		g.commerceWorld = {
+			...was,
+			galaxies: was.galaxies.map((e, i) =>
+				i === galaxy ? { ...e, deficits } : e,
+			),
+		};
+		g.updateCockpit();
+		const after = {
+			text: board().innerText,
+			held: held(),
+			scroll: board().scrollTop,
+		};
+		squeeze.remove();
+		const quiet = revisions().join() === counted.join();
+		g.commerceWorld = was;
+		g.updateCockpit();
+		return {
+			still,
+			quiet,
+			redrawn: after.text !== before.text,
+			before: before.held,
+			after: after.held,
+			scroll: [before.scroll, after.scroll],
+		};
+	});
+	check(
+		"a shortage that arrives on its own redraws the Board, and an unchanged Board is not rebuilt (#1644)",
+		shortage.still && shortage.quiet && shortage.redrawn,
+		JSON.stringify(shortage),
+	);
+	check(
+		"that redraw keeps the keyboard and the ring on the same row, and the page where it was scrolled (#1644)",
+		shortage.before.native === id &&
+			shortage.after.native === id &&
+			shortage.after.ring === id &&
+			shortage.scroll[0] > 0 &&
+			shortage.scroll[1] === shortage.scroll[0],
+		JSON.stringify(shortage),
+	);
+
 	const click = (action) =>
 		page
 			.locator(
@@ -1420,7 +1499,7 @@ try {
 	const segment = await lead();
 	check(
 		"the relay narrows the region and keeps the report's own time",
-		segment.includes("Final approach") &&
+		segment.includes("Route segment") &&
 			segment.includes(`relayed by ${relayed}`) &&
 			(await lostPage
 				.locator(
@@ -1457,12 +1536,17 @@ try {
 		{ assert: true },
 	);
 	check(
-		"no job was taken and the wreck is not a contact or target",
+		"no job was taken, and the ship shows only as a beacon that is not the target",
 		await lostPage.evaluate(() => {
 			const g = window.__seelite;
 			return (
 				Object.keys(g.requests.byId).length === 0 &&
-				!g.selectable().some((c) => c.id.endsWith(":missing-freighter"))
+				g
+					.selectable()
+					.every(
+						(c) => !c.id.endsWith(":missing-freighter") || c.kind === "beacon",
+					) &&
+				!g.targetId?.endsWith(":missing-freighter")
 			);
 		}),
 		"",

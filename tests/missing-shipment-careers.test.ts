@@ -19,7 +19,7 @@ import {
 	recordCarrierRelay,
 	recordDestinationReport,
 } from "../src/missing-shipment-clues";
-import { anchorFor } from "../src/missing-shipment-wreck";
+import { anchorFor } from "../src/incident-resume";
 import { makeSystem } from "../src/sim";
 import { length } from "../src/vec3";
 import { carriers, incident } from "./helpers/shipment-incident";
@@ -434,7 +434,7 @@ for (const [seed, systemIndex] of [
 		expect(km).toBeGreaterThanOrEqual(report.band!.loKm);
 		expect(km).toBeLessThanOrEqual(report.band!.hiKm);
 		expect(report.region).toBe(
-			`Interpreted beacon area, ${report.band!.loKm}–${report.band!.hiKm} km from ${sys.bodies.find((b) => b.id === anchor.bodyId)!.name}`,
+			`Interpreted beacon area, ${(report.band!.loKm / 1e6).toFixed(1)}–${(report.band!.hiKm / 1e6).toFixed(1)} million km from ${sys.bodies.find((b) => b.id === anchor.bodyId)!.name}`,
 		);
 	});
 }

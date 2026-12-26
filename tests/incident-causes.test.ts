@@ -4,7 +4,7 @@ import { DOMAIN } from "../src/domains";
 import { freighterCapacityT } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import { COMMODITIES } from "../src/market";
-import { adriftPose } from "../src/incident-adrift";
+import { resumedArrivalS } from "../src/incident-resume";
 import type { AidAnswer } from "../src/incident-aid";
 import {
 	causeOf,
@@ -14,7 +14,6 @@ import {
 } from "../src/incident-cause";
 import {
 	deliveryDueS,
-	INCIDENT_APPROACH_S,
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_REPAIR_S,
 	INCIDENT_WRECK_S,
@@ -36,11 +35,10 @@ import {
 import { AID_ANSWERS } from "../src/pilot-lines";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 import { makeSystem } from "../src/sim";
-import { generateContents, placeBodies } from "../src/system";
-import { TRAFFIC_STATION_EXCLUSION_KM } from "../src/station-traffic";
+import { generateContents } from "../src/system";
 import { nextTrafficDepartureAtS } from "../src/station-traffic";
 import { trafficPresence } from "../src/traffic-engagement";
-import { dot, length, normalizeOr, sub, type Vec3, v3 } from "../src/vec3";
+import { length, sub, type Vec3, v3 } from "../src/vec3";
 import {
 	advanceTo,
 	departShipmentSystem,
@@ -312,12 +310,13 @@ describe("aid", () => {
 		expect(row.timeline).toEqual({
 			intervention: "aid",
 			aidAtS: lossAtS + 30,
+			arrivesAtS: expect.any(Number),
 		});
 		const due = deliveryDueS(row)!;
-		expect(due).toBeCloseTo(
-			lossAtS + 30 + INCIDENT_REPAIR_S + INCIDENT_APPROACH_S,
-			6,
-		);
+		expect(due).toBe(row.timeline!.arrivesAtS!);
+		const { arrivalAtS } = row.binding;
+		const flown = due - (lossAtS + 30 + INCIDENT_REPAIR_S);
+		expect(Math.abs(flown - (arrivalAtS - lossAtS))).toBeLessThan(20);
 		expect(incidentPhaseAt(row, due - 1)).toBe("recovering");
 
 		const before = advanceTo(aided.world, due - 1);
@@ -486,11 +485,7 @@ describe("aid", () => {
 		const { key, arrivalAtS, completedAtS } = failure.row.binding;
 		const actor = rosterOf(failure.system).find((a) => a.key === key)!;
 		const homeAtS =
-			lossAtS +
-			30 +
-			INCIDENT_REPAIR_S +
-			INCIDENT_APPROACH_S +
-			(completedAtS - arrivalAtS);
+			deliveryDueS(rowIn(world, failure.id))! + completedAtS - arrivalAtS;
 		const again = nextTrafficDepartureAtS(actor.schedule, homeAtS);
 		expect(again).toBeGreaterThanOrEqual(homeAtS);
 		const flying = (at: number) =>
@@ -512,96 +507,6 @@ describe("aid", () => {
 		expect(refused).toEqual({ world: lost, answer: "nobody" });
 	});
 
-	test("the repaired ship flies its own approach from where it lay", () => {
-		const { world } = offer(adrift);
-		const restart = lossAtS + 30 + INCIDENT_REPAIR_S;
-		const lying = hullOf(advanceTo(world, restart - 0.01), failure.system)!;
-		const going = hullOf(advanceTo(world, restart + 0.01), failure.system)!;
-		expect(lying.damage).toBe("none");
-		expect(lying.row).toEqual({
-			instanceOrdinal: failure.row.binding.instance,
-			stored: true,
-			containers: [],
-		});
-		expect(going.damage).toBe("under-way");
-		const gap = (a: Vec3, b: Vec3) =>
-			Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-		expect(gap(lying.pose.offset, going.pose.offset)).toBeLessThan(0.1);
-		const engines = HULL_SPECS.freighter.thrustMN / HULL_SPECS.freighter.massT;
-		const second = hullOf(advanceTo(world, restart + 1), failure.system)!;
-		const base = hullOf(advanceTo(world, restart), failure.system)!.pose.vel;
-		expect(gap(second.pose.vel, base)).toBeGreaterThan(0);
-		expect(gap(second.pose.vel, base)).toBeLessThan(engines);
-		const later = hullOf(advanceTo(world, restart + 30), failure.system)!;
-		const range = (o: Vec3) => Math.hypot(o.x, o.y, o.z);
-		expect(range(later.pose.offset)).toBeLessThan(range(going.pose.offset) - 1);
-		const clearKm = Math.min(
-			...Array.from({ length: 60 }, (_, s) =>
-				range(later.poseAt(restart + s).offset),
-			),
-		);
-		expect(clearKm).toBeGreaterThan(TRAFFIC_STATION_EXCLUSION_KM);
-		const [t0, t1] = [restart + 30, restart + 30.1];
-		const [p0, p1] = [later.poseAt(t0), later.poseAt(t1)];
-		expect(gap(p0.pos, p1.pos) / (t1 - t0)).toBeCloseTo(
-			Math.hypot(p0.vel.x, p0.vel.y, p0.vel.z),
-			1,
-		);
-		expect(wreckContact(later)?.condition).toBe("operational");
-	});
-
-	test("the course never comes nearer the station than its corridor opens", () => {
-		const system = 55;
-		const { world, row } = laterIn(system)!;
-		expect(row.cause).toBe("failure");
-		const { binding } = row;
-		const at = binding.lossAtS + 30;
-		const seen = identified(advanceTo(world, at), system);
-		const { world: helped } = offerAid(
-			seen,
-			systemAt(system, at),
-			near(seen, system),
-			STOCK_SCOOP,
-			at,
-		);
-		const away = [];
-		for (let s = 0; s <= INCIDENT_APPROACH_S; s++) {
-			const now = at + INCIDENT_REPAIR_S + s;
-			const place = systemAt(system, now);
-			const { pos } = adriftPose(
-				helped.seed,
-				place,
-				rowIn(helped, memoryIncidentId(row)),
-				now,
-			);
-			away.push(
-				length(
-					sub(
-						pos,
-						placeBodies(place.contents, now).find((b) => b.id === binding.to)!
-							.pos,
-					),
-				),
-			);
-		}
-		expect(away[0]).toBeGreaterThan(40);
-		expect(Math.min(...away)).toBeGreaterThan(TRAFFIC_STATION_EXCLUSION_KM);
-	});
-
-	test("it turns from the way it lay to the way it flies in a quarter minute", () => {
-		const { world } = offer(adrift);
-		const restart = lossAtS + 30 + INCIDENT_REPAIR_S;
-		const { poseAt } = hullOf(advanceTo(world, restart + 1), failure.system)!;
-		const lay = poseAt(restart - 1).nose;
-		const offBy = (a: Vec3, b: Vec3) =>
-			(Math.acos(Math.min(1, dot(a, b))) * 180) / Math.PI;
-		expect(offBy(lay, poseAt(restart + 0.05).nose)).toBeLessThan(2);
-		const [a, b] = [poseAt(restart + 20), poseAt(restart + 20.01)];
-		const flown = normalizeOr(sub(b.offset, a.offset), lay);
-		expect(offBy(a.nose, flown)).toBeLessThan(0.1);
-		expect(offBy(a.nose, lay)).toBeGreaterThan(5);
-	});
-
 	test("two disabled ships keep their own courses", () => {
 		const other = laterIn(46)!;
 		expect(other.row.cause).toBe("failure");
@@ -609,14 +514,7 @@ describe("aid", () => {
 		const poseOf = () => hullOf(adrift, failure.system)!.pose.offset;
 		const first = poseOf();
 		const there = hullOf(lostThere, 46)!.pose;
-		const { lossAtS: stoppedAtS, to } = other.row.binding;
-		const station = placeBodies(
-			systemAt(46, stoppedAtS).contents,
-			stoppedAtS,
-		).find((b) => b.id === to)!;
-		expect(there.offset).toEqual(
-			sub(rowIn(lostThere, other.id).loss!.pos, station.pos),
-		);
+		expect(there.pos).toEqual(rowIn(lostThere, other.id).loss!.pos);
 		expect(poseOf()).toEqual(first);
 	});
 
@@ -775,6 +673,13 @@ describe("saved rows", () => {
 		["aid still to come", aided, (r) => (r.timeline.aidAtS += 1)],
 		["aid with no time", aided, (r) => delete r.timeline.aidAtS],
 		["aid nobody gave", aided, (r) => (r.timeline.intervention = "none")],
+		["an arrival nobody flew", aided, (r) => (r.timeline.arrivesAtS += 1)],
+		["no arrival", aided, (r) => delete r.timeline.arrivesAtS],
+		[
+			"an arrival without help",
+			adrift,
+			(r) => (r.timeline.arrivesAtS = lossAtS + 9_000),
+		],
 		[
 			"an arrival still to come",
 			aided,
@@ -833,7 +738,11 @@ describe("saved rows", () => {
 		});
 		refuses(failure.world, (r) => (r.cause = "sabotage"));
 		const aidAt = (aidAtS: number) => (r: any) =>
-			(r.timeline = { intervention: "aid", aidAtS });
+			(r.timeline = {
+				intervention: "aid",
+				aidAtS,
+				arrivesAtS: resumedArrivalS(47, r, aidAtS),
+			});
 		refuses(adrift, aidAt(end), end + 1);
 		refuses(adrift, aidAt(end + 1), end + 1);
 		const saved = JSON.parse(JSON.stringify(serializeWorld(adrift)));

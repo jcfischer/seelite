@@ -35,6 +35,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-25",
+		text: "Freighters are now lost far out on their routes, and once you hear of a loss its distress beacon is on the Navigation list, so you can select it and fly there.",
+		node: 1661,
+	},
+	{
+		date: "2026-12-25",
 		text: "Freighters can now be lost to pirates, a collision or a failed drive, and in the Courier you can hail a disabled one from close by and offer help with its repair.",
 		node: 1443,
 	},

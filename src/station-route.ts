@@ -70,7 +70,7 @@ import {
 } from "./station-traffic";
 import { JUMP_CHARGE_S } from "./hyperspace";
 import { AU_KM } from "./units";
-import { add, dot, length, scale, sub, type Vec3 } from "./vec3";
+import { add, dot, length, scale, sub, v3, type Vec3 } from "./vec3";
 
 export const CANONICAL_ROUTE_DT_S = 0.1;
 
@@ -1084,14 +1084,7 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 		cruiseStartBody.pos,
 		departureRelAt(localDepartureS),
 	);
-	const initialGuidance = beginCruiseGuidance({
-		from: cruiseStartPos,
-		target: { id: selected.id, pos: selected.hold },
-		masses: massesAt(record, spoolEndS),
-		targetParentId: selected.parentId ?? null,
-	});
-	const cruiseInitial: TrafficCruiseState = {
-		phase: initialGuidance.error ? "blocked" : "cruise",
+	const cruiseInitial = beginTrafficCruise(record, selected, {
 		pos: cruiseStartPos,
 		vel: add(
 			bodyVelocity(cruiseStartFrame.system, originStationId, spoolEndS),
@@ -1100,15 +1093,78 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 		nose: releaseDirection,
 		up: releaseAttitude.up,
 		chargeAu: HULL_SPECS[actor.hullId].chargeAu,
-		startedAtS: spoolEndS,
 		atS: spoolEndS,
-		workTicks: 0,
-		guidance: initialGuidance.guidance,
-		initialPhase: initialGuidance.error ? "blocked" : "cruise",
-		initialBlockedById: initialGuidance.error?.blockerId,
-		blockedById: initialGuidance.error?.blockerId,
-	};
+	});
 	return projectTrafficFlight(input, selected, cruiseInitial, departureCommit);
+}
+
+function beginTrafficCruise(
+	record: SystemRecord,
+	selected: RouteDestinationCandidate,
+	from: Pick<
+		TrafficCruiseState,
+		"pos" | "vel" | "nose" | "up" | "chargeAu" | "atS"
+	>,
+): TrafficCruiseState {
+	const { guidance, error } = beginCruiseGuidance({
+		from: from.pos,
+		target: { id: selected.id, pos: selected.hold },
+		masses: massesAt(record, from.atS),
+		// Stryker disable next-line LogicalOperator: 40 starts around a station's planet arrive at the same time without its parent
+		targetParentId: selected.parentId ?? null,
+	});
+	// Stryker disable next-line StringLiteral: no measured start is blocked, and the cruise phase is asserted
+	const phase = error ? "blocked" : "cruise";
+	return {
+		...from,
+		phase,
+		startedAtS: from.atS,
+		workTicks: 0,
+		guidance,
+		initialPhase: phase,
+		initialBlockedById: error?.blockerId,
+		blockedById: error?.blockerId,
+	};
+}
+
+/** A carrier that stopped on its cruise and flies on to its station, from rest. */
+export function resumeTrafficFlight(input: {
+	record: SystemRecord;
+	actor: TrafficActor;
+	stationId: string;
+	from: Pick<TrafficCruiseState, "pos" | "nose" | "up" | "chargeAu" | "atS">;
+	gameTime: number;
+	cruiseCache: TrafficCruiseCache;
+}): SystemTrafficProjection {
+	const { record, actor, stationId, from } = input;
+	const system = systemAt(record, from.atS);
+	const selected = {
+		id: stationId,
+		// Stryker disable next-line BooleanLiteral: only the choice of a station reads it, and this one is chosen
+		fits: true,
+		hold: trafficHoldProjection(system, stationId, actor.key, from.atS).pos,
+		// Stryker disable next-line EqualityOperator,ConditionalExpression: 40 starts around a station's planet arrive at the same time without its parent
+		parentId: system.contents.stations.find((s) => s.id === stationId)!
+			.parentId,
+	};
+	return projectTrafficFlight(
+		{
+			...input,
+			// Stryker disable next-line ArrayDeclaration: an entry that is no event blocks no lane
+			timeline: [],
+			originStationId: actor.homeStationId,
+			// Stryker disable next-line StringLiteral: only a departure reads the berth it left
+			originBerthId: "",
+			destinationStationId: stationId,
+			readyAtS: from.atS,
+			awayOrdinal: 0,
+			finalPhase: "docked-away",
+			pendingIntent: null,
+		},
+		selected,
+		beginTrafficCruise(record, selected, { ...from, vel: v3() }),
+		{},
+	);
 }
 
 const movingTrafficSystem = (record: SystemRecord, atS: number) => {

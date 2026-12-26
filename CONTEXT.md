@@ -131,6 +131,10 @@ _Avoid_: Derelict canister
 
 **Scope note, not an _Avoid_ line.** A freighter whose drive failed (node #1443) uses the wreck's place in the sky and its **Display contact** `kind`, and is not a **Wreck**: its crew is aboard and it has no containers. Its displayed condition, `disabled` or `operational`, says how the hull is drawn, while its carrier row reads `repairing`. #1447 owns giving it to local flight.
 
+**Distress beacon**: <!-- glossary-ignore: beacon -->
+The **Display contact** of a lost freighter that the pilot has heard of and not yet identified (node #1661). It can be selected and cruised to from anywhere in the system, and names no ship, cargo or cause. Identifying the ship replaces it with the ship's own contact under the same id, so a selection carries over. It ends with the ship: cleared, towed or under way. <!-- glossary-ignore: beacon, tow -->
+Not the rescue signal of a dead pilot, and not the `beacon` reading of a sweep, which is a dated region and no target. <!-- glossary-ignore: beacon -->
+
 **Encounter**:
 One hostile approach to the player, by one or more raiders, from its seeded
 draw to its end: inbound, contest, duel, and over — missed, broken, lost,
@@ -322,9 +326,10 @@ range, destroyed by the pulse laser, and replaced on the game clock.
 A destroyed relay stays drawn and selectable but is no combat target: the
 gun's aim lets go, there is no on-target mark, and the Target panel reads
 `RELAY · DESTROYED`, then `REPAIRING` (#351 Q12).
-`src/relay-slot.ts` owns its persistence ids and its plan, `src/pirate-relay.ts`
-the rest; `docs/prototypes/relay-codex.md` records the prototype's decisions
-and #351's receipt the production ones.
+`src/relay-slot.ts` owns its persistence ids and its plan, `src/relay-visit.ts`
+what one visit reads of it and does to it, `src/pirate-relay.ts` the rest;
+`docs/prototypes/relay-codex.md` records the prototype's decisions and #351's
+receipt the production ones.
 Not to be confused with the **System relay**, which is an information channel.
 The rescue beacon a pilot broadcasts after a death is a distress signal. <!-- glossary-ignore: beacon -->
 _Avoid_: Pirate base, sensor buoy <!-- glossary-ignore: Pirate base, sensor buoy -->

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { flyToFreighter } from "./lib/beacon-flight.mjs";
 import { installDestinationHooks } from "./lib/destination-hooks.mjs";
 import {
 	acceptFromBoard,
@@ -119,11 +120,19 @@ const leadText = async (page) => {
 	await openJournal(page);
 	return page.locator("[data-live-shipment-lead]").innerText();
 };
-const noTarget = (page) =>
+const onlyBeacon = (page) =>
 	page.evaluate(() => {
 		const g = window.__seelite;
 		const id = `${g.commerceWorld.galaxies[0].missingShipments[0].binding.system}:missing-freighter`;
-		return !g.selectable().some((c) => c.id === id) && g.targetId !== id;
+		return (
+			g
+				.selectable()
+				.every(
+					(c) =>
+						c.id !== id ||
+						(c.kind === "beacon" && c.name === "Distress beacon"),
+				) && g.targetId !== id
+		);
 	});
 
 async function buyScanner(page) {
@@ -196,64 +205,16 @@ async function approach(page, stationId) {
 		"search has not identified the wreck remotely",
 		start.identified === undefined,
 	);
-	const flown = await page.evaluate(async (id) => {
-		const g = window.__seelite;
-		const { RELAY_IDENTIFY_RANGE_KM } = await import("/src/pirate-relay.ts");
-		const { cueReading } = await import("/src/scanner-view.ts");
-		const body = g.world.system.byId.get(id);
-		const stand =
-			RELAY_IDENTIFY_RANGE_KM +
-			g.currentShipmentReports()[0].band.hiKm +
-			g.assistCapKms;
-		const axis = g.dockingSnapshot(id).axis;
-		g.world.ship.pos = {
-			x: body.pos.x + axis.x * stand,
-			y: body.pos.y + axis.y * stand,
-			z: body.pos.z + axis.z * stand,
-		};
-		g.world.ship.vel = { ...g.stationVelocity(id) };
-		g.regime = "normal";
-		g.setThrottle(0);
-		g.step(g.units.MAX_DT);
-		g.updateCockpit();
-		if (!g.wreckCue()) return { found: false };
-		let steps = 0;
-		const from = { ...g.world.ship.pos };
-		while (steps++ < 60000) {
-			const cue = g.wreckCue();
-			if (cue?.identified) break;
-			if (!cue) return { found: false, steps };
-			const reading = cueReading(g.wreckReadings(), g.targetId);
-			g.setAttitude(
-				{
-					x: reading.pose.pos.x - g.world.ship.pos.x,
-					y: reading.pose.pos.y - g.world.ship.pos.y,
-					z: reading.pose.pos.z - g.world.ship.pos.z,
-				},
-				g.shipUp(),
-			);
-			g.setThrottle(0.6);
-			g.step(g.units.MAX_DT);
-		}
-		g.setThrottle(0);
-		g.updateCockpit();
-		return {
-			found: g.wreckCue()?.identified,
-			steps,
-			travelledKm: Math.hypot(
-				g.world.ship.pos.x - from.x,
-				g.world.ship.pos.y - from.y,
-				g.world.ship.pos.z - from.z,
-			),
-			cue: g.wreckCue(),
-		};
-	}, stationId);
-	console.log(
-		"HOOK placed the ship outside identification range near the reported destination; steered along the received scanner bearing",
-	);
+	const beacon = page.locator('[data-live-nav-target$=":missing-freighter"]');
+	await page.evaluate(() => window.__seelite.setHeadLook("left"));
+	const row = await beacon.textContent();
+	await beacon.click();
+	await page.evaluate(() => window.__seelite.setHeadLook("forward"));
+	const flown = await flyToFreighter(page);
+	console.log(`BEACON ${row}`);
 	requireStep(
-		"flight down the scanner bearing identifies the wreck",
-		flown.found && flown.travelledKm > 0,
+		"a cruise to the listed beacon identifies the wreck",
+		row.startsWith("Distress beacon") && flown.found && flown.cruiseS > 0,
 		JSON.stringify(flown),
 	);
 }
@@ -579,8 +540,8 @@ async function sweepBeacon(page) {
 		sweep,
 	);
 	requireStep(
-		"all remote leads remain provenance without a target",
-		await noTarget(page),
+		"all remote leads list only the beacon and select nothing",
+		await onlyBeacon(page),
 	);
 }
 
@@ -722,8 +683,8 @@ async function run(leaveRecorder) {
 			corridor,
 		);
 		requireStep(
-			"the report grants no wreck contact or target",
-			await noTarget(page),
+			"the report lists no ship, only a beacon at most, and selects nothing",
+			await onlyBeacon(page),
 		);
 		await ordinarySale(page);
 		await hearRelay(page);

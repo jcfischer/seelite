@@ -65,6 +65,7 @@ const jobsKey = (facts: BoardFacts): string =>
 		settledHere(facts),
 		facts.relayLive,
 		facts.consoleRevision,
+		envelopeOf(facts).deficits[stationKeyOf(facts)],
 		salvageBoardKey(facts.commerceWorld, facts.system, facts.gameTimeS),
 	]);
 

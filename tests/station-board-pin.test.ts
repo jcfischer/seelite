@@ -7,69 +7,23 @@ import {
 	type JobOffer,
 	SALVAGE_OFFER_WINDOW_S,
 } from "../src/jobs";
-import { emptyLadderRecord, emptyPending } from "../src/ladder";
 import { RELAY_REPAIR_S, RELAY_WRECK_S } from "../src/pirate-relay";
 import { boardBody, journalBody } from "../src/requests-view";
-import { StationBoard } from "../src/station-board";
-import { newCommander } from "../src/station-commerce";
-import { effectiveCarrier } from "../src/world-state";
 import {
 	type BoardDock,
-	DOCKED_AT_S,
 	PURSUIT,
 	pursuitDock,
-	RANGE_LY,
 	relayDock,
 	relayKilledAt,
 	shipLostAt,
 	stationKeyAt,
 	tradeAt,
 } from "./helpers/board-dock";
-import { idleIncident } from "./helpers/idle-incident";
+import { dockedGame } from "./helpers/board-game";
 import { liveGame } from "./lib/game-methods";
 import { repoPath } from "./lib/source-scan";
 
 const PIN = repoPath("tests/fixtures/station-board-pin.json");
-
-const dockedGame = async (dock: BoardDock) => {
-	const game = await liveGame("actOnRequest", {
-		board: new StationBoard(),
-		commerceWorld: dock.commerceWorld,
-		requests: dock.requests,
-		commander: newCommander("courier"),
-		ladders: emptyLadderRecord(),
-		ladderPending: emptyPending(),
-		world: {
-			seed: dock.commerceWorld.seed,
-			gameTime: DOCKED_AT_S,
-			galaxy: dock.galaxy,
-			system: dock.system,
-		},
-		dock: { phase: "docked", stationId: dock.station.id },
-		jumpRangeLy: RANGE_LY,
-		stationConsoleRevision: 0,
-		requestRevision: 0,
-		requestSelectedId: null,
-		requestMessage: "",
-		relayPlanSystem: null,
-		relayPlanCache: null,
-		slotOperational: (key: never) =>
-			effectiveCarrier(game.commerceWorld.galaxies[0], key, game.world.gameTime)
-				.condition === "operational",
-		freighterIncident: idleIncident(),
-		stationCommits: { pending: false },
-		shipmentPort: () => null,
-		currentShipmentReports: () => [],
-		passagePilot: () => ({}),
-		advanceShipmentClock() {},
-		legalStanding: () => "clean",
-		updateCockpit() {},
-		adoptHoldings(outcome: unknown) {
-			game.outcome = outcome;
-		},
-	});
-	return game;
-};
 
 const row = (offer: JobOffer) =>
 	`${offer.id} | ${offer.title} | ${JSON.stringify(offer.operand)} | ${offer.rewardCr} Cr | ${offer.reportAt.carrierKey}`;

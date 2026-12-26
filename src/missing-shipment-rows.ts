@@ -19,6 +19,10 @@ export const openShipmentIn = (env: Incidents, system: number) =>
 		(row) => row.binding.system === system && row.resolvedAtS === undefined,
 	);
 
+/** Whether the pilot has been told of this loss, by report, relay or sweep. */
+export const heardOf = (row: Pick<MissingShipmentRow, "observations">) =>
+	row.observations.some((o) => o.channel !== undefined);
+
 /** The envelope with the incident matching row's identity replaced. */
 export function replaceShipment<T extends Incidents>(
 	env: T,

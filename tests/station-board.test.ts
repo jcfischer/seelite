@@ -91,6 +91,15 @@ describe("when the ordinary offers are bound again", () => {
 		expect(has(traded.offers, "procurement")).toBe(true);
 	});
 
+	test("a shortage that arrives here on its own rebinds them, and one elsewhere does not (node #1644)", () => {
+		const { read } = visit(dock);
+		const { offers } = read();
+		const elsewhere = tradeAt(pursuitDock(11), "Food", 12);
+		expect(read({ commerceWorld: elsewhere }).offers).toBe(offers);
+		const short = read({ commerceWorld: tradeAt(dock, "Food", 12) });
+		expect(has(short.offers, "procurement")).toBe(true);
+	});
+
 	test("a relay killed takes its Bounty down, and its repair posts one during the visit", () => {
 		const { read } = visit(dock);
 		const commerceWorld = relayKilledAt(dock, DOCKED_AT_S);

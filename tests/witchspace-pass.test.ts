@@ -4,6 +4,7 @@
  * Whether it *looks* right is the strip's and the principal's.
  */
 import { describe, expect, test } from "bun:test";
+import type { Mesh, ShaderMaterial } from "three";
 import {
 	WITCHSPACE_FRAGMENT,
 	WITCHSPACE_PASS_QUALITY,
@@ -188,5 +189,21 @@ describe("the witchspace pass", () => {
 		pass.setQuality("low");
 		expect(pass.scale).toBe(WITCHSPACE_PASS_QUALITY.low.scale);
 		expect(pass.layers).toBe(WITCHSPACE_PASS_QUALITY.low.layers);
+	});
+
+	test("its warm-up target carries both programs it draws at the cut", () => {
+		const pass = new WitchspacePass("high");
+		const materials = pass
+			.warmTarget()
+			.target.children.map(
+				(child) => (child as Mesh).material as ShaderMaterial,
+			);
+		expect(materials).toContain(pass.material);
+		expect(materials.map((m) => m.fragmentShader)).toEqual(
+			expect.arrayContaining([WITCHSPACE_FRAGMENT, WITCHSPACE_TUNNEL_FRAGMENT]),
+		);
+		expect(new Set(materials.map((m) => m.defines.LAYERS))).toEqual(
+			new Set([pass.layers]),
+		);
 	});
 });

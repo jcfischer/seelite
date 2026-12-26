@@ -1,0 +1,2737 @@
+{
+	"out of the signal's range": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": false,
+				"signal": null,
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": false,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": null,
+		"log": [],
+		"listed": [],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "",
+		"encounter": null,
+		"heard": []
+	},
+	"in the signal's range without the scanner": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": false,
+				"signal": null,
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": false,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": null,
+		"log": [],
+		"listed": [],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "",
+		"encounter": null,
+		"heard": []
+	},
+	"in the signal's range with the scanner": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": false,
+				"signal": {
+					"km": 1000,
+					"strength": 0.638297872
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": false,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": {
+			"phase": "signal",
+			"strength": 0.638297872,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": null,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "",
+		"encounter": null,
+		"heard": []
+	},
+	"beside it without the scanner": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": false,
+				"signal": null,
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": false,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": null,
+		"log": [],
+		"listed": [],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "",
+		"encounter": null,
+		"heard": []
+	},
+	"identified": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 100,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 100,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": null,
+		"heard": ["save"]
+	},
+	"no cue while docked": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 100,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": null,
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": null,
+		"heard": []
+	},
+	"identified once": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 100,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 100,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": null,
+		"heard": []
+	},
+	"a shot that misses": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 180,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": {
+			"fore": 0,
+			"aft": 0,
+			"shieldMax": 0,
+			"hull": 60,
+			"hullMax": 60,
+			"sinceStruckS": null
+		},
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -28.7611812,
+			"y": -17.111886,
+			"z": 0.118393434
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": null,
+		"heard": []
+	},
+	"a hit under the opening calls nobody": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 35,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": {
+			"fore": 0,
+			"aft": 0,
+			"shieldMax": 0,
+			"hull": 35,
+			"hullMax": 60,
+			"sinceStruckS": null
+		},
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -28.7611812,
+			"y": -17.111886,
+			"z": 0.118393434
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": null,
+		"heard": []
+	},
+	"a hit calls a defender": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 30,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": {
+			"fore": 0,
+			"aft": 0,
+			"shieldMax": 0,
+			"hull": 30,
+			"hullMax": 60,
+			"sinceStruckS": null
+		},
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -28.7611812,
+			"y": -17.111886,
+			"z": 0.118393434
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 1383928460,
+			"appearsAtS": 4.07483149
+		},
+		"heard": []
+	},
+	"a hit with a fight on calls nobody": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 25,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": {
+			"fore": 0,
+			"aft": 0,
+			"shieldMax": 0,
+			"hull": 25,
+			"hullMax": 60,
+			"sinceStruckS": null
+		},
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -28.7611812,
+			"y": -17.111886,
+			"z": 0.118393434
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 1383928460,
+			"appearsAtS": 4.07483149
+		},
+		"heard": []
+	},
+	"a hit after the fight calls again": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 20,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "operational"
+		},
+		"log": [],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": {
+			"fore": 0,
+			"aft": 0,
+			"shieldMax": 0,
+			"hull": 20,
+			"hullMax": 60,
+			"sinceStruckS": null
+		},
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -28.7611812,
+			"y": -17.111886,
+			"z": 0.118393434
+		},
+		"lastExit": "pirate relay identified",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 4096118030,
+			"appearsAtS": 3.5291641
+		},
+		"heard": []
+	},
+	"the relay dies": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "destroyed",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "destroyed"
+		},
+		"log": ["Pirate relay destroyed"],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "destroyed"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -28.7611812,
+			"y": -17.111886,
+			"z": 0.118393434
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 4096118030,
+			"appearsAtS": 3.5291641
+		},
+		"heard": [
+			{
+				"transition": "210:relay-00",
+				"kind": "destroy",
+				"hull": null
+			},
+			{
+				"detonate": {
+					"key": "210:relay-00",
+					"pos": {
+						"x": -56597980.1,
+						"y": 138482907,
+						"z": 557501.371
+					},
+					"vel": {
+						"x": -28.7789837,
+						"y": -17.1082093,
+						"z": 0.118493604
+					},
+					"reachKm": 0.0833681594
+				}
+			}
+		]
+	},
+	"a shot at the wreck": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"vel": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "destroyed",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "destroyed"
+		},
+		"log": ["Pirate relay destroyed"],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56597980.1,
+					"y": 138482907,
+					"z": 557501.371
+				},
+				"velocity": {
+					"x": -28.7789837,
+					"y": -17.1082093,
+					"z": 0.118493604
+				},
+				"condition": "destroyed"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -28.7611812,
+			"y": -17.111886,
+			"z": 0.118393434
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 4096118030,
+			"appearsAtS": 3.5291641
+		},
+		"heard": []
+	},
+	"the tender arrives": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56629938.6,
+					"y": 138462474,
+					"z": 557630.253
+				},
+				"vel": {
+					"x": -24.5693436,
+					"y": -16.4290577,
+					"z": 0.0977251901
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": null,
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				}
+			},
+			"tender": {
+				"key": "210:relay-00/tender",
+				"since": 1200,
+				"pos": {
+					"x": -56582596.4,
+					"y": 138474663,
+					"z": 568124.977
+				},
+				"vel": {
+					"x": -497.988832,
+					"y": -138.32112,
+					"z": -104.84899
+				},
+				"hull": 152,
+				"fore": 161,
+				"aft": 161,
+				"listed": true,
+				"drawn": true
+			}
+		},
+		"cue": null,
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender inbound"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56629938.6,
+					"y": 138462474,
+					"z": 557630.253
+				},
+				"velocity": {
+					"x": -24.5693436,
+					"y": -16.4290577,
+					"z": 0.0977251901
+				},
+				"condition": "repairing"
+			},
+			{
+				"id": "210:relay-00/tender",
+				"kind": "ship",
+				"pos": {
+					"x": -56582596.4,
+					"y": 138474663,
+					"z": 568124.977
+				},
+				"velocity": {
+					"x": -497.988832,
+					"y": -138.32112,
+					"z": -104.84899
+				}
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": true
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": null,
+		"heard": []
+	},
+	"the tender on its way in": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56633589.3,
+					"y": 138460031,
+					"z": 557644.771
+				},
+				"vel": {
+					"x": -24.111236,
+					"y": -16.1347408,
+					"z": 0.0958804227
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": null,
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				}
+			},
+			"tender": {
+				"key": "210:relay-00/tender",
+				"since": 1200,
+				"pos": {
+					"x": -56627671.3,
+					"y": 138461555,
+					"z": 558956.657
+				},
+				"vel": {
+					"x": -142.466108,
+					"y": -46.6077563,
+					"z": -26.1407983
+				},
+				"hull": 152,
+				"fore": 161,
+				"aft": 161,
+				"listed": true,
+				"drawn": true
+			}
+		},
+		"cue": null,
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender inbound"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56633589.3,
+					"y": 138460031,
+					"z": 557644.771
+				},
+				"velocity": {
+					"x": -24.111236,
+					"y": -16.1347408,
+					"z": 0.0958804227
+				},
+				"condition": "repairing"
+			},
+			{
+				"id": "210:relay-00/tender",
+				"kind": "ship",
+				"pos": {
+					"x": -56627671.3,
+					"y": 138461555,
+					"z": 558956.657
+				},
+				"velocity": {
+					"x": -142.466108,
+					"y": -46.6077563,
+					"z": -26.1407983
+				}
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": true
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": null,
+		"heard": []
+	},
+	"the tender parked": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56640695.5,
+					"y": 138455293,
+					"z": 557673.062
+				},
+				"vel": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": {
+					"km": 0.741087667,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				}
+			},
+			"tender": {
+				"key": "210:relay-00/tender",
+				"since": 1200,
+				"pos": {
+					"x": -56640695.3,
+					"y": 138455293,
+					"z": 557673.114
+				},
+				"vel": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				},
+				"hull": 152,
+				"fore": 161,
+				"aft": 161,
+				"listed": true,
+				"drawn": true
+			}
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 6.23005815,
+			"arrowDeg": -175.270825,
+			"watched": "ISTIGELE",
+			"km": 0.741087667,
+			"condition": "repairing"
+		},
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender inbound"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56640695.5,
+					"y": 138455293,
+					"z": 557673.062
+				},
+				"velocity": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				},
+				"condition": "repairing"
+			},
+			{
+				"id": "210:relay-00/tender",
+				"kind": "ship",
+				"pos": {
+					"x": -56640695.3,
+					"y": 138455293,
+					"z": 557673.114
+				},
+				"velocity": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				}
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": true
+		},
+		"gun": {
+			"fore": 161,
+			"aft": 161,
+			"hull": 152,
+			"hullMax": 152,
+			"shieldMax": 161,
+			"energy": 150,
+			"energyMax": 150,
+			"energyRegenPerS": 18,
+			"boosterDrawPerS": 0,
+			"heat": 0,
+			"heatLocked": false,
+			"sinceStruckS": 1653,
+			"hullTemp": 0
+		},
+		"tenderStruck": false,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -23.2724628,
+			"y": -15.4142838,
+			"z": 0.0928448914
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": null,
+		"heard": []
+	},
+	"a hit on the tender calls a defender": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56640695.5,
+					"y": 138455293,
+					"z": 557673.062
+				},
+				"vel": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": {
+					"km": 0.741087667,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 832350388,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": {
+				"key": "210:relay-00/tender",
+				"since": 1200,
+				"pos": {
+					"x": -56640695.3,
+					"y": 138455293,
+					"z": 557673.114
+				},
+				"vel": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				},
+				"hull": 152,
+				"fore": 161,
+				"aft": 136,
+				"listed": true,
+				"drawn": true
+			}
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 6.23005815,
+			"arrowDeg": -175.270825,
+			"watched": "ISTIGELE",
+			"km": 0.741087667,
+			"condition": "repairing"
+		},
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender inbound"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56640695.5,
+					"y": 138455293,
+					"z": 557673.062
+				},
+				"velocity": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				},
+				"condition": "repairing"
+			},
+			{
+				"id": "210:relay-00/tender",
+				"kind": "ship",
+				"pos": {
+					"x": -56640695.3,
+					"y": 138455293,
+					"z": 557673.114
+				},
+				"velocity": {
+					"x": -23.2850941,
+					"y": -15.4273173,
+					"z": 0.092886489
+				}
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": true
+		},
+		"gun": {
+			"fore": 161,
+			"aft": 136,
+			"hull": 152,
+			"hullMax": 152,
+			"shieldMax": 161,
+			"energy": 150,
+			"energyMax": 150,
+			"energyRegenPerS": 18,
+			"boosterDrawPerS": 0,
+			"heat": 0,
+			"heatLocked": false,
+			"sinceStruckS": 0,
+			"hullTemp": 0
+		},
+		"tenderStruck": true,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -23.2724628,
+			"y": -15.4142838,
+			"z": 0.0928448914
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 3576068200,
+			"appearsAtS": 1653.28988
+		},
+		"heard": []
+	},
+	"its shields recharge": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"vel": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": {
+					"km": 307.687335,
+					"strength": 0.932899006
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 832350388,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": {
+				"key": "210:relay-00/tender",
+				"since": 1200,
+				"pos": {
+					"x": -56640951.2,
+					"y": 138455124,
+					"z": 557674.136
+				},
+				"vel": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"hull": 152,
+				"fore": 161,
+				"aft": 138,
+				"listed": true,
+				"drawn": true
+			}
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 0.932899006,
+			"offNoseDeg": 33.4514149,
+			"arrowDeg": -146.549015,
+			"watched": "ISTIGELE",
+			"km": 307.687335,
+			"condition": "repairing"
+		},
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender inbound"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"velocity": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing"
+			},
+			{
+				"id": "210:relay-00/tender",
+				"kind": "ship",
+				"pos": {
+					"x": -56640951.2,
+					"y": 138455124,
+					"z": 557674.136
+				},
+				"velocity": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				}
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": true
+		},
+		"gun": {
+			"fore": 161,
+			"aft": 138,
+			"hull": 152,
+			"hullMax": 152,
+			"shieldMax": 161,
+			"energy": 150,
+			"energyMax": 150,
+			"energyRegenPerS": 18,
+			"boosterDrawPerS": 0,
+			"heat": 0,
+			"heatLocked": false,
+			"sinceStruckS": 11,
+			"hullTemp": 0
+		},
+		"tenderStruck": true,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 3576068200,
+			"appearsAtS": 1653.28988
+		},
+		"heard": []
+	},
+	"a shot that misses the tender": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"vel": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": {
+					"km": 0.741087667,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 832350388,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": {
+				"key": "210:relay-00/tender",
+				"since": 1200,
+				"pos": {
+					"x": -56640951.2,
+					"y": 138455124,
+					"z": 557674.136
+				},
+				"vel": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"hull": 152,
+				"fore": 161,
+				"aft": 138,
+				"listed": true,
+				"drawn": true
+			}
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 173.769942,
+			"arrowDeg": -175.270825,
+			"watched": "ISTIGELE",
+			"km": 0.741087667,
+			"condition": "repairing"
+		},
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender inbound"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"velocity": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing"
+			},
+			{
+				"id": "210:relay-00/tender",
+				"kind": "ship",
+				"pos": {
+					"x": -56640951.2,
+					"y": 138455124,
+					"z": 557674.136
+				},
+				"velocity": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				}
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": true
+		},
+		"gun": {
+			"fore": 161,
+			"aft": 138,
+			"hull": 152,
+			"hullMax": 152,
+			"shieldMax": 161,
+			"energy": 150,
+			"energyMax": 150,
+			"energyRegenPerS": 18,
+			"boosterDrawPerS": 0,
+			"heat": 0,
+			"heatLocked": false,
+			"sinceStruckS": 11,
+			"hullTemp": 0
+		},
+		"tenderStruck": true,
+		"frame": "RELAY FRAME",
+		"frameVel": {
+			"x": -23.2448143,
+			"y": -15.3854752,
+			"z": 0.0927543661
+		},
+		"lastExit": "pirate relay destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 3576068200,
+			"appearsAtS": 1653.28988
+		},
+		"heard": []
+	},
+	"the tender dies": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"vel": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": {
+					"km": 0.741087667,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 832350388,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 6.23005815,
+			"arrowDeg": -175.270825,
+			"watched": "ISTIGELE",
+			"km": 0.741087667,
+			"condition": "repairing"
+		},
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender destroyed · relay repair set back"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"velocity": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": true,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "relay tender destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 3576068200,
+			"appearsAtS": 1653.28988
+		},
+		"heard": [
+			{
+				"transition": "210:relay-00/tender",
+				"kind": "destroy",
+				"hull": "tug"
+			},
+			{
+				"transition": "210:relay-00",
+				"kind": "recovery-change",
+				"hull": "tug"
+			},
+			{
+				"detonate": {
+					"key": "210:relay-00/tender",
+					"pos": {
+						"x": -56640951.2,
+						"y": 138455124,
+						"z": 557674.136
+					},
+					"vel": {
+						"x": -23.2573578,
+						"y": -15.398593,
+						"z": 0.0927953451
+					},
+					"reachKm": 0.0361
+				}
+			}
+		]
+	},
+	"a shot where the tender was": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"vel": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": {
+					"km": 0.741087667,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 832350388,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 6.23005815,
+			"arrowDeg": -175.270825,
+			"watched": "ISTIGELE",
+			"km": 0.741087667,
+			"condition": "repairing"
+		},
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender destroyed · relay repair set back"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56640951.5,
+					"y": 138455124,
+					"z": 557674.083
+				},
+				"velocity": {
+					"x": -23.2573578,
+					"y": -15.398593,
+					"z": 0.0927953451
+				},
+				"condition": "repairing"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": true,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "relay tender destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 3576068200,
+			"appearsAtS": 1653.28988
+		},
+		"heard": []
+	},
+	"the next tender is hit": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56674064.3,
+					"y": 138435598,
+					"z": 557810.72
+				},
+				"vel": {
+					"x": -21.6675754,
+					"y": -10.3906001,
+					"z": 0.093905496
+				},
+				"condition": "repairing",
+				"identified": true,
+				"signal": {
+					"km": 0.741087667,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 0,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 62986946,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": {
+				"key": "210:relay-00/tender",
+				"since": 2861,
+				"pos": {
+					"x": -56674064,
+					"y": 138435598,
+					"z": 557810.773
+				},
+				"vel": {
+					"x": -21.6675754,
+					"y": -10.3906001,
+					"z": 0.093905496
+				},
+				"hull": 152,
+				"fore": 161,
+				"aft": 136,
+				"listed": true,
+				"drawn": true
+			}
+		},
+		"cue": {
+			"phase": "down",
+			"strength": 1,
+			"offNoseDeg": 6.23005815,
+			"arrowDeg": -175.270825,
+			"watched": "ISTIGELE",
+			"km": 0.741087667,
+			"condition": "repairing"
+		},
+		"log": [
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender inbound",
+			"Relay tender destroyed · relay repair set back"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56674064.3,
+					"y": 138435598,
+					"z": 557810.72
+				},
+				"velocity": {
+					"x": -21.6675754,
+					"y": -10.3906001,
+					"z": 0.093905496
+				},
+				"condition": "repairing"
+			},
+			{
+				"id": "210:relay-00/tender",
+				"kind": "ship",
+				"pos": {
+					"x": -56674064,
+					"y": 138435598,
+					"z": 557810.773
+				},
+				"velocity": {
+					"x": -21.6675754,
+					"y": -10.3906001,
+					"z": 0.093905496
+				}
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": true
+		},
+		"gun": null,
+		"tenderStruck": true,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "relay tender destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 4229022030,
+			"appearsAtS": 3165.24017
+		},
+		"heard": []
+	},
+	"the relay is replaced, whole": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56731895.4,
+					"y": 138418586,
+					"z": 558081.558
+				},
+				"vel": {
+					"x": -27.8052851,
+					"y": -5.33847673,
+					"z": 0.135571853
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": null,
+				"watched": "ISTIGELE"
+			},
+			"hull": 60,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 0,
+					"calls": 2,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 62986946,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": null,
+		"log": [
+			"Pirate relay back in service",
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender destroyed · relay repair set back"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56731895.4,
+					"y": 138418586,
+					"z": 558081.558
+				},
+				"velocity": {
+					"x": -27.8052851,
+					"y": -5.33847673,
+					"z": 0.135571853
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": true,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "relay tender destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 4229022030,
+			"appearsAtS": 3165.24017
+		},
+		"heard": []
+	},
+	"the replacement is hit": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-0",
+				"orbit": {
+					"radiusKm": 9793.60058,
+					"periodS": 10317.0246,
+					"theta0": 1.71231842,
+					"inclination": 0.00556613657,
+					"node": 1.22544133
+				},
+				"leadKm": -494.053904,
+				"offPlaneKm": 120
+			},
+			"view": {
+				"key": "210:relay-00",
+				"pos": {
+					"x": -56731895.4,
+					"y": 138418586,
+					"z": 558081.558
+				},
+				"vel": {
+					"x": -27.8052851,
+					"y": -5.33847673,
+					"z": 0.135571853
+				},
+				"condition": "operational",
+				"identified": true,
+				"signal": {
+					"km": 1,
+					"strength": 1
+				},
+				"watched": "ISTIGELE"
+			},
+			"hull": 35,
+			"listed": true,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 1,
+					"calls": 1,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 62986946,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": {
+			"phase": "identified",
+			"strength": 1,
+			"offNoseDeg": 0,
+			"arrowDeg": 180,
+			"watched": "ISTIGELE",
+			"km": 1,
+			"condition": "operational"
+		},
+		"log": [
+			"Pirate relay back in service",
+			"Pirate relay under repair",
+			"Pirate relay destroyed",
+			"Relay tender destroyed · relay repair set back"
+		],
+		"listed": [
+			{
+				"id": "210:relay-00",
+				"kind": "relay",
+				"pos": {
+					"x": -56731895.4,
+					"y": 138418586,
+					"z": 558081.558
+				},
+				"velocity": {
+					"x": -27.8052851,
+					"y": -5.33847673,
+					"z": 0.135571853
+				},
+				"condition": "operational"
+			}
+		],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": true,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "relay tender destroyed",
+		"encounter": {
+			"origin": "defender",
+			"slot": "210:raider-00",
+			"seed": 3133125680,
+			"appearsAtS": 5565.84626
+		},
+		"heard": []
+	},
+	"a system with no relay": {
+		"readout": {
+			"active": false,
+			"plan": null,
+			"view": null,
+			"hull": 60,
+			"listed": false,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 1,
+					"calls": 1,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 62986946,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": null,
+		"log": [],
+		"listed": [],
+		"drawn": {
+			"relay": false,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "",
+		"encounter": null,
+		"heard": ["save"]
+	},
+	"another system's relay on its first step": {
+		"readout": {
+			"active": true,
+			"plan": {
+				"watchedStationId": "station-trade",
+				"watchedLocalCarrierId": "station-trade",
+				"parentId": "planet-2",
+				"orbit": {
+					"radiusKm": 3813.29164,
+					"periodS": 9126.03741,
+					"theta0": 3.02616798,
+					"inclination": 0.0517385793,
+					"node": 0.707550378
+				},
+				"leadKm": -546.602276,
+				"offPlaneKm": -120
+			},
+			"view": {
+				"key": "1:relay-00",
+				"pos": {
+					"x": -33140582,
+					"y": 30177859.5,
+					"z": 2302976.29
+				},
+				"vel": {
+					"x": -25.6749372,
+					"y": -24.6708301,
+					"z": -0.106713408
+				},
+				"condition": "operational",
+				"identified": false,
+				"signal": null,
+				"watched": "XEEDTI"
+			},
+			"hull": 60,
+			"listed": false,
+			"detection": "law",
+			"defenderWatches": {
+				"210:relay-00": {
+					"instance": 1,
+					"calls": 1,
+					"spent": false
+				},
+				"210:relay-00/tender": {
+					"instance": 62986946,
+					"calls": 1,
+					"spent": false
+				}
+			},
+			"tender": null
+		},
+		"cue": null,
+		"log": [],
+		"listed": [],
+		"drawn": {
+			"relay": true,
+			"tender": false
+		},
+		"gun": null,
+		"tenderStruck": false,
+		"frame": "STAR FRAME",
+		"frameVel": {
+			"x": 0,
+			"y": 0,
+			"z": 0
+		},
+		"lastExit": "",
+		"encounter": null,
+		"heard": ["save"]
+	}
+}

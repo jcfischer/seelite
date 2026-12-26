@@ -62,7 +62,7 @@ try {
 		/damaged beacon/i.test(beaconText) &&
 			beaconText.includes("OWN SENSORS") &&
 			beaconText.includes("ago") &&
-			/\d+–\d+ km from/.test(beaconText),
+			/[\d.]+–[\d.]+ million km from/.test(beaconText),
 		beaconText,
 	);
 	await beaconPage.locator('[data-live-left-tab="Journal"]').click();
@@ -76,13 +76,20 @@ try {
 		beaconLead,
 	);
 	check(
-		"the beacon gives no contact or target before identification",
-		await beaconPage.evaluate(
-			() =>
-				!window.__seelite
-					.selectable()
-					.some((c) => c.id.endsWith(":missing-freighter")),
-		),
+		"the sweep lists an unnamed distress beacon and selects nothing",
+		await beaconPage.evaluate(() => {
+			const g = window.__seelite;
+			g.render(0);
+			const listed = g
+				.selectable()
+				.filter((c) => c.id.endsWith(":missing-freighter"));
+			return (
+				listed.length === 1 &&
+				listed[0].kind === "beacon" &&
+				listed[0].name === "Distress beacon" &&
+				g.targetId !== listed[0].id
+			);
+		}),
 	);
 	await beaconPage.screenshot({ path: "/tmp/node1434-beacon.png" });
 	await beaconContext.close();

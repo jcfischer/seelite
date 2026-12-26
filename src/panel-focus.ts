@@ -143,6 +143,20 @@ export function refreshFocus(
 	return { id: items[index]?.id ?? null, index };
 }
 
+/** After a redraw, a cursor whose item has gone stays among its kin, at its old place or the nearest one before it. */
+export function keepFocusAmong(
+	items: readonly FocusItem[],
+	cursor: FocusCursor,
+	isKin: (id: string) => boolean,
+): FocusCursor {
+	const { id } = cursor;
+	if (id === null || !isKin(id) || items.some((item) => item.id === id))
+		return cursor;
+	const before = items.slice(0, cursor.index + 1).reverse();
+	const kin = [...before, ...items].find((item) => isKin(item.id));
+	return kin ? setFocus(items, cursor, kin.id) : cursor;
+}
+
 /**
  * Put the cursor on a named row — how a pointer and a pad stay one cursor.
  *

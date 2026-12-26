@@ -140,34 +140,26 @@ describe("the Game's world writes", () => {
 	 * nothing checked — is gone, so no site can pay one half of a kill.
 	 */
 	test.each([
-		// The anchor names the site; the call follows it (the traffic, raider
-		// and tender sites open on their anchor) or encloses it (the relay site
-		// names its transition inside the call).
-		["traffic", "private destroyTrafficCarrier(", "after", "actor.hullId"],
-		["raider", 'ended.end === "destroyed"', "after", "RAIDER_HULL_ID"],
-		["relay", "relayDestruction(record.index, now", "before", "null"],
-		["tender", "tenderKill(record.index, now", "after", "RELAY_TENDER_HULL_ID"],
-	])(
-		"the %s kill pays through the one carrier event",
-		(_, head, side, hull) => {
-			/** A kill site is one method's span; a call farther than this from its
-			 *  anchor belongs to some other site. */
-			const SITE_CHARS = 1600;
-			const start = MAIN.indexOf(head);
-			expect(start).toBeGreaterThan(-1);
-			const at =
-				side === "after"
-					? MAIN.indexOf("this.applyCarrierTransition(", start)
-					: MAIN.lastIndexOf("this.applyCarrierTransition(", start);
-			expect(at).toBeGreaterThan(-1);
-			expect(Math.abs(at - start)).toBeLessThan(SITE_CHARS);
-			const call = MAIN.slice(at, MAIN.indexOf(");", at));
-			// The hull is the call's last argument.
-			expect(call.trimEnd().replace(/,$/, "").trimEnd().endsWith(hull)).toBe(
-				true,
-			);
-		},
-	);
+		// The anchor names the site, and the call follows it. The relay and its
+		// tender are one site: `RelayVisit.step` reports which of them died.
+		["traffic", "private destroyTrafficCarrier(", "actor.hullId"],
+		["raider", 'ended.end === "destroyed"', "RAIDER_HULL_ID"],
+		["relay or tender", "this.pirateRelay.step(", "hull"],
+	])("the %s kill pays through the one carrier event", (_, head, hull) => {
+		/** A kill site is one method's span; a call farther than this from its
+		 *  anchor belongs to some other site. */
+		const SITE_CHARS = 1600;
+		const start = MAIN.indexOf(head);
+		expect(start).toBeGreaterThan(-1);
+		const at = MAIN.indexOf("this.applyCarrierTransition(", start);
+		expect(at).toBeGreaterThan(-1);
+		expect(at - start).toBeLessThan(SITE_CHARS);
+		const call = MAIN.slice(at, MAIN.indexOf(");", at));
+		// The hull is the call's last argument.
+		expect(call.trimEnd().replace(/,$/, "").trimEnd().endsWith(hull)).toBe(
+			true,
+		);
+	});
 
 	test("creditKill is gone, so no site can pay one half of a kill", () => {
 		expect(MAIN).not.toContain("creditKill");

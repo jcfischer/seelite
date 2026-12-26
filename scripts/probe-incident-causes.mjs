@@ -492,9 +492,9 @@ try {
 
 	const moving = await page.evaluate(async () => {
 		const g = window.__seelite;
-		const { underWayAtS } = await import("/src/incident-time.ts");
+		const { deliveryDueS } = await import("/src/incident-time.ts");
 		const env = g.commerceWorld.galaxies[g.world.system.record.galaxy];
-		const at = underWayAtS(env.missingShipments[0]) + 4;
+		const at = deliveryDueS(env.missingShipments[0]) - 25;
 		g.comms.leaveFlight();
 		window.__causes.stand(g.commerceWorld, at);
 		window.__causes.beside(0.12, 0.5);
@@ -508,7 +508,7 @@ try {
 		};
 	});
 	check(
-		"after the repair the same ship is lit and under way",
+		"after the repair the same ship is lit and flies in to its station",
 		moving.damage === "under-way" &&
 			moving.lit &&
 			moving.contact === stopped.contact &&
