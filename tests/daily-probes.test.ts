@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
 	addArgv,
+	addedNode,
 	bisect,
 	type Commit,
 	type Deps,
 	daily,
+	budgetDeadlines,
 	existingNode,
+	FILING_RESERVE_MS,
 	failedProbes,
 	groupNarrowed,
 	type Group,
@@ -13,8 +16,10 @@ import {
 	nodeBody,
 	nodeTitle,
 	notFinishedLine,
+	OutOfTime,
 	onceMarker,
 	PARENT,
+	trackedBy,
 } from "../scripts/daily-probes/run.ts";
 
 const c = (x: string): Commit => ({ sha: x.repeat(40), subject: `merge ${x}` });
@@ -160,7 +165,7 @@ describe("one node per culprit merge", () => {
 			"2 probes broken by cccccccc (merge c) pass again",
 		);
 	});
-	test("an open daily-probes node naming the sha, manual ones included, dedupes the filing", () => {
+	test("an open daily-probes node naming the culprit sha, manual ones included, dedupes the filing", () => {
 		const open = [
 			{
 				url: "https://github.com/jcfischer/seelite/issues/1582",
@@ -168,7 +173,7 @@ describe("one node per culprit merge", () => {
 			},
 			{
 				url: "https://github.com/jcfischer/seelite/issues/1583",
-				body: "Probes (2):\n- probe-b.mjs\n- probe-q.mjs\n",
+				body: `Probes (1):\n- probe-b.mjs\nred at ${commits[0].sha}`,
 			},
 		];
 		const [byC, byF, before] = groupNarrowed(narrowed);
@@ -176,18 +181,7 @@ describe("one node per culprit merge", () => {
 			"https://github.com/jcfischer/seelite/issues/1582",
 		);
 		expect(existingNode(open, byF)).toBeUndefined();
-		expect(existingNode(open, before)).toBe(
-			"https://github.com/jcfischer/seelite/issues/1583",
-		);
-		expect(existingNode(open, { ...before, sha: "1".repeat(40) })).toBe(
-			"https://github.com/jcfischer/seelite/issues/1583",
-		);
-		expect(
-			existingNode(open, {
-				...before,
-				probes: ["probe-b.mjs", "probe-new.mjs"],
-			}),
-		).toBeUndefined();
+		expect(existingNode(open, before)).toBeUndefined();
 	});
 });
 
@@ -202,11 +196,14 @@ const head = commits[7].sha;
 function deps(over: Partial<Deps> & { clock?: { t: number } } = {}) {
 	const clock = over.clock ?? { t: 0 };
 	const mails: string[] = [];
+	const details: string[] = [];
 	const filed: Group[] = [];
 	const greens: string[] = [];
 	const d: Deps = {
 		now: () => clock.t,
 		deadline: 100,
+		probeDeadline: 100,
+		openNodes: async () => [],
 		head: async () => head,
 		suite: async () => ({ code: 0, log: "137/137 gating probes passed" }),
 		rerun: async () => [],
@@ -215,11 +212,14 @@ function deps(over: Partial<Deps> & { clock?: { t: number } } = {}) {
 			filed.push(g);
 			return `https://github.com/jcfischer/seelite/issues/${2000 + filed.length}`;
 		},
-		mail: async (l) => void mails.push(l),
+		mail: async (l, detail) => {
+			mails.push(l);
+			details.push(detail);
+		},
 		saveGreen: (h) => void greens.push(h),
 		...over,
 	};
-	return { d, mails, filed, greens, clock };
+	return { d, mails, details, filed, greens, clock };
 }
 const redSuite = {
 	suite: async () => ({
@@ -264,7 +264,13 @@ describe("daily", () => {
 			["f", ["probe-y.mjs"]],
 		]);
 		expect(r.line).toBe(
-			"seelite daily probes: RED at 99999999, 3 probe(s) from 2 cause(s): https://github.com/jcfischer/seelite/issues/2001, https://github.com/jcfischer/seelite/issues/2002",
+			"seelite daily probes: RED at 99999999, 3 probe(s) from 2 cause(s): filed #2001 (probe-x.mjs, probe-z.mjs; culprit cccccccc), #2002 (probe-y.mjs; culprit ffffffff)",
+		);
+		expect(t.details[0]).toContain(
+			"- #2001 https://github.com/jcfischer/seelite/issues/2001: probe-x.mjs, probe-z.mjs; culprit cccccccc (merge c)",
+		);
+		expect(t.details[0]).toContain(
+			"- #2002 https://github.com/jcfischer/seelite/issues/2002: probe-y.mjs; culprit ffffffff (merge f)",
 		);
 	});
 	test("a group that cannot be filed is named, the others are still filed, and the run exits 1", async () => {
@@ -287,11 +293,11 @@ describe("daily", () => {
 		expect(r.exitCode).toBe(1);
 		expect(filed).toEqual([commits[6].sha]);
 		expect(r.line).toBe(
-			"seelite daily probes: RED at 99999999, 3 probe(s) from 2 cause(s): https://github.com/jcfischer/seelite/issues/2001; NOT FILED: cccccccc (soma graph add exited 1)",
+			"seelite daily probes: RED at 99999999, 3 probe(s) from 2 cause(s): filed #2001 (probe-y.mjs; culprit ffffffff); NOT FILED: cccccccc (soma graph add exited 1)",
 		);
 		expect(t.mails).toEqual([r.line]);
 	});
-	test("the budget running out during the bisection mails NOT FINISHED with the reds so far and exits 2", async () => {
+	test("the budget running out before any narrowing round reports every still-red probe unnarrowed and exits 2", async () => {
 		const clock = { t: 0 };
 		const t = deps({
 			clock,
@@ -303,7 +309,7 @@ describe("daily", () => {
 		const r = await daily(t.d);
 		expect(r.exitCode).toBe(2);
 		expect(r.line).toBe(
-			"seelite daily probes: NOT FINISHED at 99999999, the time budget ran out; reds so far: probe-x.mjs, probe-y.mjs, probe-z.mjs; still red on re-run: probe-x.mjs, probe-y.mjs",
+			"seelite daily probes: RED at 99999999, 2 probe(s): not narrowed before the time budget ran out: probe-x.mjs (red at 99999999), probe-y.mjs (red at 99999999); flake: probe-z.mjs",
 		);
 		expect(t.mails).toEqual([r.line]);
 		expect(t.filed).toEqual([]);
@@ -374,5 +380,285 @@ test("notFinishedLine before the head is known", () => {
 		notFinishedLine("x", { head: "", suiteDone: false, suiteReds: [] }),
 	).toBe(
 		"seelite daily probes: NOT FINISHED at ?, x; reds so far: unknown (the suite did not finish)",
+	);
+});
+
+const issue = (n: number) => `https://github.com/jcfischer/seelite/issues/${n}`;
+const tracking = [
+	{ url: issue(1641), body: "Probes (1):\n- probe-x.mjs\n" },
+	{ url: issue(1642), body: "Probes (2):\n- probe-y.mjs\n- probe-q.mjs\n" },
+];
+
+describe("probes an open daily-probes node already lists (F1)", () => {
+	test("trackedBy names the open node that lists a probe, whatever its culprit", () => {
+		expect(trackedBy(tracking, "probe-x.mjs")).toBe(issue(1641));
+		expect(trackedBy(tracking, "probe-q.mjs")).toBe(issue(1642));
+		expect(trackedBy(tracking, "probe-z.mjs")).toBeUndefined();
+		expect(
+			trackedBy([{ url: issue(1), body: "- probe-x.mjsx" }], "probe-x.mjs"),
+		).toBeUndefined();
+	});
+	test("tracked probes are neither narrowed nor filed, and the line names their nodes", async () => {
+		const r1 = redFrom({
+			"probe-x.mjs": "0",
+			"probe-y.mjs": "0",
+			"probe-z.mjs": "c",
+		});
+		const t = deps({
+			...redSuite,
+			openNodes: async () => tracking,
+			rerun: (sha, probes) => r1.run(sha, probes),
+		});
+		const r = await daily(t.d);
+		expect(r.exitCode).toBe(0);
+		expect(t.filed.map((g) => g.probes)).toEqual([["probe-z.mjs"]]);
+		expect(
+			r1.runs.slice(1).every((x) => x.probes.join() === "probe-z.mjs"),
+		).toBe(true);
+		expect(r.line).toBe(
+			"seelite daily probes: RED at 99999999, 3 probe(s) from 1 cause(s): filed #2001 (probe-z.mjs; culprit cccccccc); already tracked: probe-x.mjs by #1641, probe-y.mjs by #1642",
+		);
+		expect(t.details[0]).toContain(
+			`- probe-x.mjs: already tracked by #1641 ${issue(1641)}`,
+		);
+	});
+	test("when every still-red probe is tracked, nothing is narrowed or filed", async () => {
+		const runs: string[] = [];
+		const t = deps({
+			suite: async () => ({
+				code: 1,
+				log: "FAILED: probe-x.mjs · probe-y.mjs",
+			}),
+			openNodes: async () => tracking,
+			rerun: async (sha, probes) => (runs.push(sha), probes),
+			window: async () => {
+				throw new Error("the window is not needed");
+			},
+		});
+		const r = await daily(t.d);
+		expect(r).toEqual({
+			line: "seelite daily probes: RED at 99999999, 2 probe(s): already tracked: probe-x.mjs by #1641, probe-y.mjs by #1642",
+			exitCode: 0,
+		});
+		expect(runs).toEqual([head]);
+		expect(t.filed).toEqual([]);
+	});
+	test("a group whose culprit an open node names is reported as that node, not filed again", async () => {
+		const r1 = redFrom({ "probe-z.mjs": "c" });
+		const t = deps({
+			suite: async () => ({ code: 1, log: "FAILED: probe-z.mjs" }),
+			openNodes: async () => [
+				{ url: issue(1582), body: `The culprit merge is ${commits[3].sha}` },
+			],
+			rerun: (sha, probes) => r1.run(sha, probes),
+		});
+		const r = await daily(t.d);
+		expect(t.filed).toEqual([]);
+		expect(r.line).toBe(
+			"seelite daily probes: RED at 99999999, 1 probe(s) from 1 cause(s): already open #1582 (probe-z.mjs; culprit cccccccc)",
+		);
+	});
+});
+
+describe("the time budget leaves room to file and mail (F2)", () => {
+	test("narrowing stops at a reserve before the budget, which never exceeds it", () => {
+		expect(budgetDeadlines(1000, 285)).toEqual({
+			deadline: 1000 + 285 * 60_000,
+			probeDeadline: 1000 + 285 * 60_000 - FILING_RESERVE_MS,
+		});
+		const short = budgetDeadlines(0, 4);
+		expect(short.deadline).toBe(240_000);
+		expect(short.probeDeadline).toBeGreaterThan(0);
+		expect(short.probeDeadline).toBeLessThan(short.deadline);
+	});
+	test("filing after the narrowing deadline but inside the budget is a verdict, not NOT FINISHED", async () => {
+		const clock = { t: 0 };
+		const r1 = redFrom({ "probe-x.mjs": "c" });
+		const t = deps({
+			clock,
+			deadline: 100,
+			probeDeadline: 60,
+			suite: async () => ({ code: 1, log: "FAILED: probe-x.mjs" }),
+			rerun: async (sha, probes) => ((clock.t += 5), r1.run(sha, probes)),
+			file: async (g) => {
+				clock.t = 90;
+				t.filed.push(g);
+				return issue(2001);
+			},
+		});
+		const r = await daily(t.d);
+		expect(r).toEqual({
+			line: "seelite daily probes: RED at 99999999, 1 probe(s) from 1 cause(s): filed #2001 (probe-x.mjs; culprit cccccccc)",
+			exitCode: 0,
+		});
+	});
+	test("a narrowing round that would overrun the narrowing deadline is not started", async () => {
+		const clock = { t: 0 };
+		const shas: string[] = [];
+		const t = deps({
+			clock,
+			deadline: 100,
+			probeDeadline: 50,
+			suite: async () => ({ code: 1, log: "FAILED: probe-x.mjs" }),
+			rerun: async (sha, probes) => {
+				shas.push(sha);
+				clock.t += 20;
+				return probes;
+			},
+		});
+		const r = await daily(t.d);
+		expect(shas.length).toBe(2);
+		expect(clock.t).toBe(40);
+		expect(r.exitCode).toBe(2);
+		expect(r.line).toBe(
+			`seelite daily probes: RED at 99999999, 1 probe(s): not narrowed before the time budget ran out: probe-x.mjs (red at ${commits[3].sha.slice(0, 8)})`,
+		);
+		expect(t.mails).toEqual([r.line]);
+	});
+	test("a group not yet filed when the whole budget is spent is named NOT FILED, and the run exits 2", async () => {
+		const clock = { t: 0 };
+		const r1 = redFrom({ "probe-x.mjs": "c", "probe-y.mjs": "f" });
+		const t = deps({
+			clock,
+			deadline: 100,
+			probeDeadline: 60,
+			suite: async () => ({
+				code: 1,
+				log: "FAILED: probe-x.mjs · probe-y.mjs",
+			}),
+			rerun: (sha, probes) => r1.run(sha, probes),
+			file: async (g) => {
+				clock.t = 100;
+				t.filed.push(g);
+				return issue(2001);
+			},
+		});
+		const r = await daily(t.d);
+		expect(t.filed.length).toBe(1);
+		expect(r.exitCode).toBe(2);
+		expect(r.line).toBe(
+			"seelite daily probes: RED at 99999999, 2 probe(s) from 2 cause(s): filed #2001 (probe-x.mjs; culprit cccccccc); NOT FILED: ffffffff (the time budget ran out before filing)",
+		);
+		expect(t.mails).toEqual([r.line]);
+	});
+});
+
+test("addedNode reads the node soma graph add --json printed (F3)", () => {
+	const out = JSON.stringify(
+		{ repo: "jcfischer/seelite", node: "1695", parent: "460", existing: false },
+		null,
+		2,
+	);
+	expect(addedNode(out)).toBe(issue(1695));
+	expect(addedNode(`created ${issue(1700)}`)).toBe(issue(1700));
+	expect(addedNode("nothing here")).toBeUndefined();
+});
+
+describe("narrowing cut short by the budget still files what it narrowed (F2)", () => {
+	test("bisect returns the probes still open as unnarrowed on OutOfTime, with their green and red ends", async () => {
+		const r = redFrom({ "probe-x.mjs": "a", "probe-y.mjs": "e" });
+		let rounds = 0;
+		const out = await bisect(
+			["probe-x.mjs", "probe-y.mjs"],
+			commits,
+			r.run,
+			() => {
+				if (++rounds > 4) throw new OutOfTime("the time budget ran out");
+			},
+		);
+		expect(out).toEqual([
+			{
+				kind: "culprit",
+				probe: "probe-x.mjs",
+				culprit: commits[1],
+				greenAt: commits[0].sha,
+			},
+			{
+				kind: "unnarrowed",
+				probe: "probe-y.mjs",
+				redAt: commits[5].sha,
+				greenAt: commits[3].sha,
+			},
+		]);
+	});
+	test("a run killed by the budget mid-round leaves its probes unnarrowed", async () => {
+		const out = await bisect(["probe-x.mjs"], commits, async () => {
+			throw new OutOfTime("the time budget ran out during npm run probe");
+		});
+		expect(out).toEqual([
+			{ kind: "unnarrowed", probe: "probe-x.mjs", redAt: commits[7].sha },
+		]);
+	});
+	test("daily files the narrowed groups, names the unnarrowed probes and exits 2", async () => {
+		const clock = { t: 0 };
+		const r1 = redFrom({ "probe-x.mjs": "a", "probe-y.mjs": "e" });
+		const t = deps({
+			clock,
+			deadline: 1000,
+			probeDeadline: 50,
+			suite: async () => ({
+				code: 1,
+				log: "FAILED: probe-x.mjs · probe-y.mjs",
+			}),
+			rerun: async (sha, probes) => ((clock.t += 10), r1.run(sha, probes)),
+		});
+		const r = await daily(t.d);
+		expect(r.exitCode).toBe(2);
+		expect(t.filed.map((g) => g.probes)).toEqual([["probe-x.mjs"]]);
+		expect(r.line).toBe(
+			"seelite daily probes: RED at 99999999, 2 probe(s) from 1 cause(s): filed #2001 (probe-x.mjs; culprit aaaaaaaa); not narrowed before the time budget ran out: probe-y.mjs (green at cccccccc, red at eeeeeeee)",
+		);
+		expect(t.details[0]).toContain(
+			"- probe-y.mjs: not narrowed before the time budget ran out; green at cccccccc, red at eeeeeeee",
+		);
+	});
+});
+
+describe("the open nodes cannot be read", () => {
+	test("one failed lookup is retried", async () => {
+		let calls = 0;
+		const t = deps({
+			suite: async () => ({ code: 1, log: "FAILED: probe-x.mjs" }),
+			rerun: async (_sha, probes) => probes,
+			openNodes: async () => {
+				if (++calls === 1) throw new Error("gh: timeout");
+				return tracking;
+			},
+		});
+		const r = await daily(t.d);
+		expect(calls).toBe(2);
+		expect(r.line).toContain("probe-x.mjs by #1641");
+	});
+	test("two failed lookups still narrow, and name every group NOT FILED with the error", async () => {
+		const r1 = redFrom({ "probe-x.mjs": "c" });
+		const t = deps({
+			suite: async () => ({ code: 1, log: "FAILED: probe-x.mjs" }),
+			rerun: (sha, probes) => r1.run(sha, probes),
+			openNodes: async () => {
+				throw new Error("gh: timeout");
+			},
+		});
+		const r = await daily(t.d);
+		expect(t.filed).toEqual([]);
+		expect(r.exitCode).toBe(1);
+		expect(r.line).toBe(
+			"seelite daily probes: RED at 99999999, 1 probe(s) from 1 cause(s): the open daily-probes nodes could not be read (gh: timeout); NOT FILED: cccccccc (the open daily-probes nodes could not be read)",
+		);
+	});
+});
+
+test("a failed lookup is named even when nothing was narrowed", async () => {
+	const t = deps({
+		...redSuite,
+		rerun: async (sha) =>
+			sha === head ? ["probe-x.mjs"] : Promise.reject(new OutOfTime("late")),
+		openNodes: async () => {
+			throw new Error("gh: timeout");
+		},
+	});
+	const r = await daily(t.d);
+	expect(r.exitCode).toBe(2);
+	expect(r.line).toBe(
+		"seelite daily probes: RED at 99999999, 1 probe(s): not narrowed before the time budget ran out: probe-x.mjs (red at 99999999); the open daily-probes nodes could not be read (gh: timeout); flake: probe-y.mjs, probe-z.mjs",
 	);
 });
