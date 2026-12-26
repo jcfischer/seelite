@@ -4568,6 +4568,7 @@ class Game {
 				save.world.gameTime,
 			);
 			this.commerceWorld = save.world;
+			this.shipmentArrivalAllowsPast = false;
 			this.commander = save.commander.state;
 			this.requests = save.commander.requests;
 			this.sweepReadings = save.commander.sweepReadings;
@@ -7881,11 +7882,14 @@ class Game {
 		return this.freighterIncident.reports(this.leadFacts());
 	}
 
+	private shipmentArrivalAllowsPast = true;
+	private shipmentSeenAlive = new Set<CarrierKey>();
 	shipmentSelection: ReturnType<typeof missingShipmentThread> | null = null;
 
 	private arriveShipmentSystem() {
 		this.shipmentSelection?.close();
 		this.shipmentSelection = null;
+		this.shipmentSeenAlive?.clear();
 		const record = this.world.system.record;
 		this.adoptWorld(
 			departShipmentSystem(this.worldAtClock(), record.galaxy, record.index),
@@ -7895,17 +7899,44 @@ class Game {
 			record,
 			this.trafficActors,
 		);
+		if (search && this.shipmentArrivalAllowsPast === false) {
+			search.searchStartAtS = this.world.gameTime;
+			delete search.bindingAtS;
+		}
+		this.shipmentArrivalAllowsPast = true;
 		if (!search) return;
-		const selection = missingShipmentThread(search);
-		this.shipmentSelection = selection;
-		void selection.found.then((shipment) => {
-			if (this.shipmentSelection !== selection) return;
-			this.shipmentSelection = null;
-			if (this.world.system.record !== record) return;
-			this.adoptWorld(
-				armMissingShipment(this.worldAtClock(), search, shipment),
-			);
-		});
+		const choose = (input: typeof search) => {
+			const selection = missingShipmentThread(input);
+			this.shipmentSelection = selection;
+			void selection.found.then((shipment) => {
+				if (this.shipmentSelection !== selection) return;
+				this.shipmentSelection = null;
+				if (this.world.system.record !== record) return;
+				const seen = (key: CarrierKey) =>
+					this.shipmentSeenAlive.has(key) ||
+					this.trafficContacts.has(key) ||
+					this.trafficEngagements.has(key);
+				if (
+					shipment &&
+					shipment.lossAtS < (input.bindingAtS ?? -1) &&
+					seen(shipment.key)
+				) {
+					choose({
+						...input,
+						roster: input.roster.map((entry) =>
+							seen(entry.actor.key)
+								? { ...entry, notBeforeAtS: this.world.gameTime }
+								: entry,
+						),
+					});
+					return;
+				}
+				this.adoptWorld(
+					armMissingShipment(this.worldAtClock(), input, shipment),
+				);
+			});
+		};
+		choose(search);
 	}
 
 	private ensureTrafficActors() {
@@ -8032,6 +8063,7 @@ class Game {
 				if (!shown) continue;
 				shown.name = this.drawnName(actor);
 				this.trafficContacts.set(actor.key, shown);
+				this.shipmentSeenAlive.add(actor.key);
 				this.registerContact(shown);
 				this.leg.selectableCache = null;
 			}
@@ -16475,6 +16507,8 @@ class Game {
 			this.setWitchspace(abortWitchspace(this.witchspace));
 			return;
 		}
+		const departing = this.worldAtClock();
+		const fromSystemIndex = this.world.system.record.index;
 		jumpWorldTo(this.world, to);
 		this.rebuildSystem(true);
 
@@ -16483,8 +16517,9 @@ class Game {
 		// system is recorded at boot; this is every system after it. The adopt
 		// point marks the save dirty here (#631); the flush below is #89's.
 		this.adoptHoldings(
-			applyHoldEvent(this.holdings(), this.commerceWorld, {
+			applyHoldEvent(this.holdings(), departing, {
 				kind: "arrival",
+				fromSystemIndex,
 				galaxyIndex: to.galaxy,
 				systemIndex: to.index,
 				fuelLy: decision.plan.fuelLeftLy,

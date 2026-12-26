@@ -20,6 +20,7 @@ import {
 	armMissingShipment,
 	countShipmentJump,
 	departShipmentSystem,
+	recordShipmentDeparture,
 	identifyMissingShipment,
 	newWorld,
 	parseWorld,
@@ -286,6 +287,7 @@ function game(commerceWorld: WorldState): { subject: any; threads: Held[] } {
 	const subject = Object.assign(
 		Object.create(
 			gameMethods(["performJump", "arriveShipmentSystem"], {
+				recordShipmentDeparture,
 				departShipmentSystem,
 				shipmentSearch,
 				armMissingShipment,

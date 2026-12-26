@@ -283,6 +283,9 @@ async function makeRigGame(entry: "performJump" | "resetFlightToStart") {
 		),
 		world,
 		commerceWorld: newWorld(SEED),
+		worldAtClock(this: any) {
+			return this.commerceWorld;
+		},
 		commander: {
 			...commander,
 			cargo: {},

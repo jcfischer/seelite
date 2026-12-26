@@ -149,6 +149,15 @@ test("loss facts retain the projected position and incomplete pirate observation
 	expect(() => parse(scheduled, 0)).toThrow(REFUSED);
 });
 
+test("a save bound while the freighter was on approach keeps its clamped loss", () => {
+	const boundAtS = lossAtS + 1;
+	const clamped = bind(FREIGHTER, { boundAtS });
+	expect(clamped.voyage).toBe(binding.voyage);
+	expect(clamped.lossAtS).toBeGreaterThan(boundAtS);
+	const saved = row(clamped, boundAtS);
+	expect(parse(saved, clamped.completedAtS + 10)).toEqual(saved);
+});
+
 test("a passed check is remembered for the last keys only", () => {
 	const once = rememberPassed(2);
 	const ran: string[] = [];

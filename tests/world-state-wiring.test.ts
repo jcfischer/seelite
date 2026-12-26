@@ -32,6 +32,7 @@ const WRITERS = [
 	"armMissingShipment",
 	"countShipmentJump",
 	"departShipmentSystem",
+	"recordShipmentDeparture",
 	"recordDestinationReport",
 	"recordCarrierRelay",
 	"recordBeaconSweep",

@@ -122,6 +122,9 @@ export async function relayGame() {
 		},
 		detonate: (kill: unknown) => heard.push({ detonate: kill }),
 		saveDirty: () => heard.push("save"),
+		worldAtClock(this: any) {
+			return this.commerceWorld;
+		},
 		slotOperational: (key: any) =>
 			effectiveCarrier(
 				game.commerceWorld.galaxies[0],

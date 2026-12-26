@@ -89,6 +89,7 @@ import {
 	reserveMissingShipment,
 	applyTransition,
 	newWorld,
+	recordShipmentDeparture,
 	setDeficits,
 	visit,
 } from "../src/world-state";
@@ -811,6 +812,7 @@ const arrivalEvent = (systemIndex = SYSTEM, fuelLy = 2.5): HoldEvent => ({
 	kind: "arrival",
 	galaxyIndex: 0,
 	systemIndex,
+	fromSystemIndex: 1,
 	fuelLy,
 });
 
@@ -819,7 +821,12 @@ describe("a jump arrival", () => {
 		const start = holdings();
 		const world = newWorld(1);
 		const out = applyHoldEvent(start, world, arrivalEvent());
-		expect(out.world).toEqual(visit(world, 0, SYSTEM));
+		expect(out.world).toEqual(
+			visit(recordShipmentDeparture(world, 0, 1), 0, SYSTEM),
+		);
+		expect(out.world.galaxies[0].shipmentDepartures).toEqual({
+			1: world.gameTime,
+		});
 		expect(out.world.galaxies[0].visited).toContain(SYSTEM);
 		expect(out.holdings.commander.fuelLy).toBe(2.5);
 		expect(out.holdings.ladderPending.systems).toEqual([

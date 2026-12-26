@@ -44,6 +44,7 @@ import {
 	departShipmentSystem,
 	effectiveCarrier,
 	parseWorld,
+	recordShipmentDeparture,
 	reserveMissingShipment,
 	serializeWorld,
 	shipmentSearch,
@@ -77,7 +78,7 @@ interface Case {
 
 const laterIn = (system: number): Case | null => {
 	const world = reserveMissingShipment(
-		heardFirst,
+		recordShipmentDeparture(heardFirst, 0, system),
 		galaxy.systems[system],
 		rosterOf(system),
 	);
