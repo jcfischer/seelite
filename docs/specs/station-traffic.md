@@ -331,7 +331,8 @@ wait falls on the docking: the aperture turns the ship back until Traffic is
 ready, so a ship that is docked has a ready authority, and a docked save docks
 again before the clock runs for the pilot. A warming authority does not know
 which berths its carriers stand in either, so it reports every Traffic berth as
-held and a pilot cleared then gets the visitor berth. It used to report only the
+held and a pilot cleared then gets the visitor berth, which fits every hull the
+station's other berths fit (`tests/visitor-berth.test.ts`). It used to report only the
 carriers that had never left. A save loaded early in a game could then put the
 pilot in the berth of a carrier waiting to launch.
 

@@ -175,14 +175,14 @@ describe("a pilot who loads a docked save (#1675)", () => {
 			expect(world.here().filter((r) => r.berthId === berthId)).toEqual([]);
 			const pressedAt = world.now();
 			world.launch();
-			for (;;) {
+			until(world, () => {
 				const { gapKm, rangeKm } = world.nearest();
-				if (rangeKm > TRAFFIC_STATION_EXCLUSION_KM) break;
+				if (rangeKm > TRAFFIC_STATION_EXCLUSION_KM) return true;
 				expect(gapKm).toBeGreaterThan(0);
 				expect(world.visit.launchHold?.refusal).not.toBe("traffic-starting");
 				if (phase(world) === "docked")
 					expect(world.now() - pressedAt).toBeLessThanOrEqual(LONGEST_WAIT_S);
-				world.step();
-			}
+				return false;
+			});
 		});
 });
