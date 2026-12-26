@@ -5,19 +5,15 @@ import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
 import { STORED_CAUSES, type StoredCause } from "./incident-cause";
 import { resumedArrivalS } from "./incident-resume";
 import {
-	bodyIds,
-	clockDueS,
 	type IncidentClock,
-	INCIDENT_ATTACK_S,
-	isAttackScene,
 	isClock,
 	lostAtS,
 	type ShipmentAttack,
 } from "./incident-attack";
-import { attackedPos, freedArrivalS } from "./incident-attack-place";
+import { attackedPos } from "./incident-attack-place";
+import { parseAttack } from "./incident-attack-save";
 import {
 	adriftEndS,
-	advanceIncident,
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_WRECK_S,
 	settledByExpiry,
@@ -39,7 +35,6 @@ import {
 	missingShipmentCargo,
 } from "./missing-shipment";
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
-import { raiderSlots } from "./raider-slots";
 import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
 
@@ -386,69 +381,6 @@ function parseAdrift(
 		fail();
 }
 
-const isEmpty = (raw: unknown) => JSON.stringify(raw) === "{}";
-
-function parseAttack(seed: number, r: Record<string, any>, now: number): void {
-	const b = r.binding as MissingShipmentRow["binding"];
-	if (r.cause !== undefined || b.enRoute !== true) fail();
-	if (now < b.lossAtS) {
-		if (r.phase !== "scheduled" || !isEmpty(r.attack) || r.clock) fail();
-		return;
-	}
-	const a = object(r.attack, [
-		"slot",
-		"instance",
-		"scene",
-		"endedAtS",
-		"arrivesAtS",
-	]);
-	const { galaxy, system } = b;
-	const { slot, instance, scene } = a;
-	validateOnce(
-		JSON.stringify([seed, galaxy, system, { slot, instance, scene }]),
-		() => {
-			const record = generateGalaxy(seed, galaxy).systems[system];
-			if (
-				!raiderSlots(system, record.government).some((s) => s.key === slot) ||
-				!ordinal(instance) ||
-				(scene !== undefined &&
-					!isAttackScene(scene, bodyIds(generateContents(record))))
-			)
-				fail();
-		},
-	);
-	const over = r.phase === "lost" || r.phase === "freed";
-	if (over !== between(a.endedAtS, b.lossAtS, now)) fail();
-	if ((r.phase === "freed") !== (a.arrivesAtS !== undefined)) fail();
-	if (r.phase === "lost") {
-		if (r.clock !== undefined) fail();
-		return;
-	}
-	if (r.claim !== undefined || r.observations.length) fail();
-	const row = r as MissingShipmentRow;
-	if (r.phase === "attacked") {
-		if (
-			!isClock(r.clock, b.lossAtS, INCIDENT_ATTACK_S, now) ||
-			clockDueS(r.clock) <= now ||
-			(r.clock.local && !a.scene) ||
-			!isEmpty(r.timeline)
-		)
-			fail();
-		return;
-	}
-	if (r.phase !== "freed" || !a.scene || r.clock !== undefined) fail();
-	validateOnce(JSON.stringify([seed, b, a]), () => {
-		if (freedArrivalS(seed, row) !== a.arrivesAtS) fail();
-	});
-	const settled = { ...row, resolvedAtS: undefined, timeline: {} };
-	const { timeline, resolvedAtS } = advanceIncident(settled, now);
-	if (
-		r.resolvedAtS !== resolvedAtS ||
-		JSON.stringify(r.timeline) !== JSON.stringify(timeline)
-	)
-		fail();
-}
-
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
 	raw: unknown,
@@ -576,7 +508,7 @@ export function parseMissingShipment(
 		)
 			return fail();
 	}
-	if (r.attack !== undefined) parseAttack(seed, r, now);
+	if (r.attack !== undefined) parseAttack(seed, r, now, validateOnce);
 	if (r.phase === "freed") {
 		parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
 		return structuredClone(r) as MissingShipmentRow;

@@ -92,7 +92,12 @@ export function rested(condition: ShipCondition, forS: number): ShipCondition {
 }
 
 const finite = (v: unknown): v is number => Number.isFinite(v);
-const keysOf = (raw: unknown, wanted: string[], optional?: string[]) => {
+/** Whether `raw` holds every wanted field, and beyond them only optional ones. */
+export const hasKeys = (
+	raw: unknown,
+	wanted: string[],
+	optional?: string[],
+) => {
 	if (!raw) return false;
 	const keys = Object.keys(raw);
 	return (
@@ -101,10 +106,10 @@ const keysOf = (raw: unknown, wanted: string[], optional?: string[]) => {
 	);
 };
 const isVec = (raw: unknown) =>
-	keysOf(raw, ["x", "y", "z"]) && Object.values(raw as Vec3).every(finite);
+	hasKeys(raw, ["x", "y", "z"]) && Object.values(raw as Vec3).every(finite);
 
 function isCondition(raw: unknown): boolean {
-	if (!keysOf(raw, Object.keys(fullCondition("freighter")))) return false;
+	if (!hasKeys(raw, Object.keys(fullCondition("freighter")))) return false;
 	const { heatLocked, ...figures } = raw as ShipCondition;
 	const { fore, aft, shieldMax, hull, hullMax } = figures;
 	return (
@@ -118,7 +123,7 @@ function isCondition(raw: unknown): boolean {
 }
 
 const isHullScene = (raw: unknown) => {
-	if (!keysOf(raw, ["offset", "vel", "nose", "up", "condition"])) return false;
+	if (!hasKeys(raw, ["offset", "vel", "nose", "up", "condition"])) return false;
 	const { condition, ...vectors } = raw as HullScene;
 	return Object.values(vectors).every(isVec) && isCondition(condition);
 };
@@ -138,7 +143,7 @@ export function isAttackScene(
 	raw: unknown,
 	bodies: readonly string[],
 ): raw is AttackScene {
-	if (!keysOf(raw, ["bodyId", "freighter", "raider", "paceS"], ["provoked"]))
+	if (!hasKeys(raw, ["bodyId", "freighter", "raider", "paceS"], ["provoked"]))
 		return false;
 	const { bodyId, freighter, raider, paceS, provoked } = raw as AttackScene;
 	return (
@@ -159,7 +164,7 @@ export const isClock = (
 	longestS: number,
 	now: number,
 ): raw is IncidentClock => {
-	if (!keysOf(raw, ["sinceS", "leftS"], ["local"])) return false;
+	if (!hasKeys(raw, ["sinceS", "leftS"], ["local"])) return false;
 	const { sinceS, leftS, local } = raw as IncidentClock;
 	return (
 		finite(sinceS) &&
