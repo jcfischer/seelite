@@ -872,7 +872,10 @@ const OWNERS = Object.freeze({
 	],
 	"probe-traffic-engagement.mjs": [
 		"scripts/probe-traffic-engagement.mjs",
+		"scripts/lib/freighter-intercept.mjs",
 		"src/carrier-hit.ts",
+		"src/distress-call.ts",
+		"src/shot-freighter.ts",
 		"src/traffic-authority.ts",
 		"src/glass-marks.ts",
 		"src/traffic-engagement.ts",

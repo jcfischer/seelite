@@ -34,6 +34,7 @@ import {
 import { openShipmentIn } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { isBerthStep } from "./rescue-berth";
+import { called } from "./distress-call";
 import { type Shot, shotDown } from "./shot-freighter";
 import type { StationCommits } from "./station-commit";
 import type { ConsoleMarketRow } from "./station-console";
@@ -159,6 +160,10 @@ export class FreighterIncident {
 		return end === "lost"
 			? loseAttacked(settled, galaxy, row, f.now)
 			: freeAttacked(settled, galaxy, row, f.now);
+	}
+
+	called(world: WorldState, row: MissingShipmentRow): WorldState {
+		return called(world, row);
 	}
 
 	shotDown(f: LossFacts, shot: Shot): ReturnType<typeof shotDown> {

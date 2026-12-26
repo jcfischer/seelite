@@ -219,7 +219,6 @@ import {
 	beaconCrew,
 	beaconDue,
 	callDue,
-	called,
 	distressCaller,
 	distressPresence,
 	isDistressCall,
@@ -8051,7 +8050,8 @@ class Game {
 			!this.carrierStruck(row.binding.key) &&
 			this.comms.distress(distressCaller(row), DISTRESS_LINES.mayday)
 		) {
-			this.adoptWorld(called(this.commerceWorld, row));
+			const world = this.freighterIncident.called(this.commerceWorld, row);
+			this.adoptWorld(world);
 			this.logDistress(DISTRESS_LINES.mayday);
 		}
 		const target = this.wreckContacts.get(this.targetId as CarrierKey);
@@ -8062,13 +8062,13 @@ class Game {
 
 	private leaveWreck(key: CarrierKey, pos: Vec3): string | null {
 		const { instanceOrdinal: instance } = this.carrierCondition(key);
-		const { world, good } = this.freighterIncident.shotDown(this.lossFacts(), {
+		const shot = this.freighterIncident.shotDown(this.lossFacts(), {
 			key,
 			instance,
 			pos,
 		});
-		if (good !== null) this.adoptWorld(world);
-		return good;
+		if (shot.good !== null) this.adoptWorld(shot.world);
+		return shot.good;
 	}
 
 	private provokeRaider() {
