@@ -32,10 +32,11 @@ export async function attackedGame(
 		entries?: readonly string[];
 		state?: Record<string, unknown>;
 		shipped?: readonly string[];
+		from?: number;
 	} = {},
 ) {
 	const world = makeWorld(47);
-	const at = binding.lossAtS + 60;
+	const at = more.from ?? binding.lossAtS + 60;
 	world.gameTime = at;
 	world.system = makeSystem(record, at);
 	const actor = buildHaulerPlans(world.galaxy, record.index, (i) =>
@@ -135,12 +136,9 @@ export async function attackedGame(
 	const { missingShipmentWreck } = await import(
 		"../../src/missing-shipment-wreck"
 	);
-	const { pos } = missingShipmentWreck(
-		game.commerceWorld,
-		world.system,
-		at,
-	)!.pose;
-	world.ship.pos = add(pos, v3(TRAFFIC_MATERIALIZE_KM / 2, 0, 0));
+	const pos = missingShipmentWreck(game.commerceWorld, world.system, at)?.pose
+		.pos;
+	world.ship.pos = add(pos ?? v3(), v3(TRAFFIC_MATERIALIZE_KM / 2, 0, 0));
 	world.ship.vel = v3();
 	game.advanceShipmentClock();
 	game.openAttackSite();

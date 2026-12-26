@@ -1,3 +1,4 @@
+import { stoppedAtS } from "./incident-attack";
 import type { Holdings, HoldEvent } from "./holdings";
 import type { WorldState } from "./world-state";
 import { scoopAttempt } from "./raider-wreck";
@@ -46,7 +47,7 @@ export function scoopShipmentItem(
 		row.cause === "failure" ||
 		row.binding.instance !== event.instanceOrdinal ||
 		row.identifiedAtS === undefined ||
-		event.at < row.binding.lossAtS ||
+		event.at < stoppedAtS(row) ||
 		wreckGone(row, event.at) ||
 		!key ||
 		row.items[key].state !== "wreck"

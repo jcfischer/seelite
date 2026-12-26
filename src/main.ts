@@ -213,6 +213,7 @@ import {
 } from "./system-models";
 import type { AttackScene } from "./incident-attack";
 import { lostFreighterId } from "./missing-shipment-wreck";
+import { withoutWreckTonne } from "./shot-freighter";
 import { discoverNearbyFields, recordBeltSweep } from "./world-state";
 /**
  * The renderer: three layers, one camera orientation, camera always at the
@@ -7989,9 +7990,15 @@ class Game {
 		this.endAttack("freed", { encounter });
 	}
 
-	private victimTaken(key: CarrierKey) {
-		if (this.leg.attackSite?.key !== key) return;
-		this.endAttack("taken");
+	private leaveWreck(key: CarrierKey, pos: Vec3): string | null {
+		const { instanceOrdinal: instance } = this.carrierCondition(key);
+		const { world, good } = this.freighterIncident.shotDown(this.lossFacts(), {
+			key,
+			instance,
+			pos,
+		});
+		if (good !== null) this.adoptWorld(world);
+		return good;
 	}
 
 	private provokeRaider() {
@@ -8863,12 +8870,13 @@ class Game {
 		engagement: Engagement,
 		manifest: ReturnType<Game["trafficManifest"]>,
 	) {
+		const tethered = this.leaveWreck(actor.key, engagement.flight.ship.pos);
 		this.leg.canisters = [
 			...this.leg.canisters,
 			...dropManifestCanisters({
 				systemSeed: this.trafficHomeRecord(actor).seed,
 				key: actor.key,
-				manifest,
+				manifest: withoutWreckTonne(manifest, tethered),
 				killedAt: this.world.gameTime,
 				pos: engagement.flight.ship.pos,
 				vel: engagement.flight.ship.vel,
@@ -8900,6 +8908,7 @@ class Game {
 			vel: engagement.flight.ship.vel,
 			reachKm: HULL_REACH_KM[actor.hullId],
 		});
+		if (this.leg.attackSite?.key === actor.key) this.closeAttackSite();
 		this.trafficEngagements.delete(actor.key);
 		this.forgetTrafficContact(actor.key);
 		// The lock goes with the ship, as the raider's, relay's and canister's
@@ -8908,7 +8917,6 @@ class Game {
 		// (sage #368).
 		if (this.targetId === actor.key) this.targetId = null;
 		this.trafficMeshes.get(actor.key)?.removeFromParent();
-		this.victimTaken(actor.key);
 	}
 
 	/**

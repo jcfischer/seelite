@@ -134,6 +134,7 @@ function titleRefusal(
 	const standing = cargoStanding(row, at);
 	if (step === "cargo-release") {
 		if (!row.rescue) return "The captain has not been safely transferred.";
+		if (row.attack?.byPilot) return "The captain owes you no payment.";
 		return standing === "claimed"
 			? null
 			: "No claim is left for the captain to release.";

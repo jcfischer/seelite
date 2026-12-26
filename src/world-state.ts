@@ -1665,7 +1665,8 @@ export function reserveMissingShipment(
 /**
  * The pilot is in `system`: every incident elsewhere that they never heard of
  * gives up its slot. The clock must already be advanced, so a loss that was due
- * has happened and keeps its shortage; one that was not never happens.
+ * has happened and keeps its shortage; one that was not never happens. A ship
+ * the pilot destroyed on its way there stays until that time.
  */
 export function departShipmentSystem(
 	world: WorldState,
@@ -1679,7 +1680,8 @@ export function departShipmentSystem(
 			row.phase !== "attacked" &&
 			row.phase !== "freed" &&
 			row.observations.length === 0 &&
-			row.binding.system !== system,
+			row.binding.system !== system &&
+			(row.phase === "scheduled" || row.binding.lossAtS <= world.gameTime),
 	);
 	if (!freed.length) return world;
 	const owed = freed
@@ -1828,7 +1830,7 @@ function boundVoyagePose(
 }
 
 /** `world` without this incident: its ship flies on, or its end is not one. */
-export function dropShipment(
+function dropShipment(
 	world: WorldState,
 	galaxyIndex: number,
 	incidentId: string,

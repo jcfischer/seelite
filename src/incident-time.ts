@@ -1,4 +1,4 @@
-import { clockDueS, lostAtS } from "./incident-attack";
+import { clockDueS, lostAtS, stoppedAtS } from "./incident-attack";
 import type {
 	MissingShipmentRow,
 	ShipmentObservation,
@@ -88,7 +88,7 @@ export function wreckGone(row: Row, at: number): boolean {
 
 /** The incident's phase, from the row and game time alone. */
 export function incidentPhaseAt(row: Row, at: number): IncidentPhase {
-	if (at < row.binding.lossAtS) return "scheduled";
+	if (at < stoppedAtS(row)) return "scheduled";
 	if (row.phase === "attacked") return "attacked";
 	if (row.phase === "freed")
 		return row.resolvedAtS === undefined ? "recovering" : "settled";

@@ -2,7 +2,7 @@ import { carrierKey } from "./carrier-key";
 import { carrierName } from "./carrier-name";
 import { type DerelictPose, deathWreckPose } from "./derelict";
 import { adriftPose, isCruising, isUnderWay } from "./incident-adrift";
-import { lostAtS } from "./incident-attack";
+import { lostAtS, stoppedAtS } from "./incident-attack";
 import { attackedPose, freedCruising, freedPose } from "./incident-attack-pose";
 import { anchorFor } from "./incident-resume";
 import { causeOf } from "./incident-cause";
@@ -82,7 +82,7 @@ export function missingShipmentWreck(
 	const row = openShipmentIn(world.galaxies[galaxy], index);
 	if (row?.phase === "attacked" || row?.phase === "freed")
 		return attackedFreighter(world, system, row, at);
-	if (!row?.loss || at < row.binding.lossAtS || wreckGone(row, at)) return null;
+	if (!row?.loss || at < stoppedAtS(row) || wreckGone(row, at)) return null;
 	const { instance, good } = row.binding;
 	const diedAtS = lostAtS(row);
 	const starId = system.contents.star.id;

@@ -9,6 +9,12 @@ import { heatAt, OFFENCE_HEAT } from "../src/legal";
 import { emptyRequests } from "../src/requests";
 import { stationOf } from "../src/sim";
 import { newCommander } from "../src/station-commerce";
+import { recordDestinationReport } from "../src/missing-shipment-clues";
+import {
+	shipmentHandedOver,
+	shipmentHandoffs,
+} from "../src/missing-shipment-handoff";
+import { memoryIncidentId, withShipment } from "../src/missing-shipment-rows";
 import { TRAFFIC_DEMATERIALIZE_KM } from "../src/station-traffic";
 import { generateContents } from "../src/system";
 import { add, normalizeOr, sub, v3 } from "../src/vec3";
@@ -16,6 +22,7 @@ import {
 	advanceTo,
 	parseWorld,
 	serializeWorld,
+	shortageDueAtS,
 	type WorldState,
 } from "../src/world-state";
 import { attackedGame, binding, DT, record, rowOf } from "./lib/attack-game";
@@ -36,8 +43,18 @@ const shortOf = (world: WorldState) =>
 const reload = (world: WorldState) =>
 	parseWorld(JSON.parse(JSON.stringify(serializeWorld(world))));
 
-async function intercept() {
+const reported = (world: WorldState) =>
+	recordDestinationReport(
+		world,
+		{ galaxy: 0, system: binding.system, stationId: binding.to },
+		world.gameTime,
+	);
+const NOT_HOSTILE = { hostile: false, galaxy: 0, system: binding.system };
+
+async function intercept(from?: number) {
 	const flown = await attackedGame({
+		from,
+		entries: ["engageCarrier"],
 		shipped: ["applyCarrierTransition", "hailTrafficCarrier"],
 		state: {
 			commander: newCommander("courier"),
@@ -187,7 +204,7 @@ describe("a pilot who fires on the attacked freighter", () => {
 		expect(game.charges).toHaveLength(1);
 	});
 
-	test("pays for the kill as for any other ship and gets its cargo once", async () => {
+	test("pays for the kill as for any other ship and leaves its cargo once", async () => {
 		const flown = await intercept();
 		const { game, heat, latest, victim } = flown;
 		const manifest = game.trafficManifest(
@@ -206,10 +223,12 @@ describe("a pilot who fires on the attacked freighter", () => {
 		expect(cargoOf(flown)).toEqual(
 			manifest.map(
 				(line: { good: string; tonnes: number }) =>
-					`${line.tonnes} ${line.good}`,
+					`${line.tonnes - (line.good === binding.good ? 1 : 0)} ${line.good}`,
 			),
 		);
-		expect(cargoOf(flown)).toContain(`${binding.tonnes} ${binding.good}`);
+		expect(cargoOf(flown)).toContain(`${binding.tonnes - 1} ${binding.good}`);
+		expect(flown.row().items.cargo).toEqual({ tonnes: 1, state: "wreck" });
+		expect(game.leg.attackSite).toBeNull();
 		expect(victim()).toBeUndefined();
 		expect(game.leg.lastExit).toContain("an offence");
 	});
@@ -243,4 +262,107 @@ describe("a pilot who fires on the attacked freighter", () => {
 		expect(game.ladderPending).toEqual(emptyPending());
 		expect(heat()).toBe(OFFENCE_HEAT.assault);
 	});
+});
+
+describe("the wreck of a freighter the pilot destroyed", () => {
+	const early = (binding.departureAtS + binding.lossAtS) / 2;
+	const killed = {
+		"during the attack": async () => {
+			const flown = await intercept();
+			flown.shootFreighter(LETHAL);
+			return flown;
+		},
+		"before the pirates came": async () => {
+			const flown = await intercept(early);
+			const { game } = flown;
+			const actor = game.trafficActorByKey(binding.key);
+			const ship = { pos: v3(9e6, 1e6, -2e6), vel: v3() };
+			game.trafficEngagements.set(
+				binding.key,
+				game.engageCarrier(
+					actor,
+					{ ...ship, nose: v3(0, 0, -1), up: null },
+					true,
+				),
+			);
+			flown.shootFreighter(LETHAL);
+			return flown;
+		},
+	};
+
+	test.each(Object.entries(killed))(
+		"%s keeps the shortage and the report, also from a save",
+		async (_, kill) => {
+			const flown = await kill();
+			const { row, world, latest } = flown;
+			expect(row().phase).toBe("lost");
+			expect(row().attack!.byPilot).toBe(true);
+			expect(latest().cause.actorId).toBe("player");
+			expect(Object.values(row().items).map((i) => i.state)).toEqual([
+				"wreck",
+				"wreck",
+				"wreck",
+			]);
+			expect(cargoOf(flown)).toContain(`${binding.tonnes - 1} ${binding.good}`);
+			const dueAtS = shortageDueAtS(binding);
+			for (const from of [world(), reload(world())]) {
+				if (from.gameTime < dueAtS) {
+					const soon = advanceTo(from, dueAtS - 1);
+					expect(shortOf(soon)).toBe(0);
+					expect(reported(soon)).toBe(soon);
+				}
+				const late = advanceTo(from, dueAtS);
+				expect(shortOf(late)).toBeGreaterThan(binding.tonnes / 2);
+				const [clue] = rowOf(reported(late)).observations;
+				expect(clue.channel).toBe("report");
+				const again = advanceTo(reload(late), dueAtS + 1);
+				expect(shortOf(again)).toBeLessThanOrEqual(shortOf(late));
+			}
+		},
+	);
+
+	test.each(Object.entries(killed))(
+		"%s gives up a captain who does not pay",
+		async (_, kill) => {
+			const { world, row } = await kill();
+			const now = world().gameTime + 60;
+			const held = (byPilot: boolean) => {
+				const { attack, items } = row();
+				return withShipment({ ...world(), gameTime: now }, 0, {
+					...row(),
+					attack: byPilot ? attack : { ...attack, byPilot: undefined },
+					identifiedAtS: now,
+					observations: [{ source: "scanner identification", atS: now }],
+					items: {
+						...items,
+						pod: { ...items.pod, state: "held" },
+						cargo: { ...items.cargo, state: "held" },
+					},
+				});
+			};
+			const port = { ...NOT_HOSTILE, stationId: binding.from };
+			const incidentId = memoryIncidentId(row());
+			const at = { galaxy: 0, incidentId, port };
+			for (const byPilot of [true, false]) {
+				const landed = shipmentHandedOver(
+					held(byPilot),
+					{ ...at, item: "pod" },
+					now,
+					20,
+				);
+				expect(rowOf(landed).rescue).toBeDefined();
+				const offers = shipmentHandoffs(landed, port, now)
+					.flatMap((h) => h.actions)
+					.map((a) => a.item);
+				expect(offers.includes("cargo-release")).toBe(!byPilot);
+				const paid = { ...at, item: "cargo-release" as const };
+				const after = shipmentHandedOver(landed, paid, now, 20);
+				expect(after === landed).toBe(byPilot);
+				if (byPilot) continue;
+				const forged = structuredClone(rowOf(after));
+				forged.attack!.byPilot = true;
+				expect(() => reload(withShipment(after, 0, forged))).toThrow();
+			}
+		},
+	);
 });
