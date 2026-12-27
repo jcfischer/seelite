@@ -191,3 +191,9 @@ principal's rulings, listed in [docs/stack-and-assets.md](docs/stack-and-assets.
 - **On a branch that adds or changes a sample or a study binary, run
   `git lfs push origin <branch>` before `git push`.** The reason and the CI check
   are in the same file.
+
+## Deployment and secrets
+
+- This repository is public. Push only its own work, never secrets or personal data.
+- A push to `main` deploys to Cloudflare Pages through `.github/workflows/ci.yml`.
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are GitHub Actions secrets for that workflow only.
