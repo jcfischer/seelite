@@ -4382,7 +4382,12 @@ const parseEnvelope = (
 		missingShipments,
 	);
 
-	const incidentReports = parseIncidentReports(o.incidentReports, gameTime);
+	const incidentReports = parseIncidentReports(
+		o.incidentReports,
+		gameTime,
+		seed,
+		slot,
+	);
 
 	const visited = parseVisited(o.visited, slot);
 	let shipmentDeparturesSinceS: number | undefined;

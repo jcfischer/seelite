@@ -69,6 +69,7 @@ import { deathWreckRow } from "./death-wreck";
 import { recordTrade } from "./deficits";
 import { scoopWreckContainer } from "./derelict-salvage";
 import { HULL_SPECS, type HullId, PLAYER_BASELINE_HULL } from "./hull";
+import { loseRecording } from "./incident-reports";
 import { matchesSalvageItem } from "./jobs";
 import { killCredit } from "./kill-credit";
 import {
@@ -295,7 +296,7 @@ export const holdingsAfterDeath = (
 			restoreMissingShipmentCustody(
 				withDeathWreck(
 					recordShipmentDeparture(
-						dying.world,
+						loseRecording(dying.world),
 						dying.commander.galaxyIndex,
 						dying.commander.systemIndex,
 					),

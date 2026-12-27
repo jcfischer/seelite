@@ -27,6 +27,7 @@ const OUTSIDE_HOLDINGS = [
 	"identifyMissingShipment",
 	"leaveIncident",
 	"loseAttacked",
+	"loseRecording",
 	"rejoinTraffic",
 	"materializeDerelict",
 	"newWorld",

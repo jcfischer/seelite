@@ -16,6 +16,8 @@ A freighter's Mayday is now something each station has heard or has not. The pil
 - Only pirate attacks are called. An accident, a failed drive and a freighter the pilot destroys before the pirates arrive are not.
 - A call is unanswered when the incident's outcome is `lost`, dated `INCIDENT_INTERVENTION_S` after the loss.
 - The identified messenger is the pilot's ship. It carries only what the station it last docked at heard for itself, and only one dock onward.
+- A lost ship, destroyed or ejected from, loses what it was carrying. Stations keep what they hold.
+- A save that names a source or holder which is no lawful station is refused.
 - A galaxy keeps 48 reports and drops the oldest. A report outlives its incident row.
 - Passing ships and personal contacts keep their existing channels: the relayed refinery report and the Comms people list. No passing ship carries a station's report.
 - The changelog sentence needs the principal's approval.

@@ -217,35 +217,43 @@ describe("the pilot's ship as messenger", () => {
 		expect(notices(roundTrip(dropped).world, outOfRange)).toHaveLength(1);
 	});
 
-	test("a death loses the pilot's recording, not what stations were told or charged", () => {
-		const charged: WorldState = {
-			...delivered,
-			galaxies: delivered.galaxies.map((env, i) =>
-				i
-					? env
-					: {
-							...env,
-							legalStatus: {
-								heat: 40,
-								updatedAt: delivered.gameTime,
-								witnesses: [keyOf(hearing)],
-								assaulted: [],
+	test.each(["destroyed", "eject"] as const)(
+		"a ship lost (%s) loses its recording, not what stations were told or charged",
+		(cause) => {
+			const charged: WorldState = {
+				...visited,
+				galaxies: visited.galaxies.map((env, i) =>
+					i
+						? env
+						: {
+								...env,
+								legalStatus: {
+									heat: 40,
+									updatedAt: visited.gameTime,
+									witnesses: [keyOf(hearing)],
+									assaulted: [],
+								},
 							},
-						},
-			),
-		};
-		const after = holdingsAfterDeath(
-			newCommanderRecord("courier"),
-			{ world: charged, commander: newCommanderRecord("courier") },
-			"destroyed",
-			undefined,
-			early,
-		);
-		expect(reportsOf(after.world)).toEqual(reportsOf(charged));
-		expect(after.world.galaxies[0].legalStatus).toEqual(
-			charged.galaxies[0].legalStatus,
-		);
-	});
+				),
+			};
+			const after = holdingsAfterDeath(
+				newCommanderRecord("courier"),
+				{ world: charged, commander: newCommanderRecord("courier") },
+				cause,
+				undefined,
+				early,
+			);
+			const kept = reportsOf(charged).filter((r) => r.holder !== COURIER);
+			expect(kept).toHaveLength(reportsOf(charged).length - 1);
+			expect(reportsOf(after.world)).toEqual(kept);
+			expect(notices(after.world, hearing)).toEqual(notices(charged, hearing));
+			expect(after.world.galaxies[0].legalStatus).toEqual(
+				charged.galaxies[0].legalStatus,
+			);
+			const next = visitStation(after.world, berth(outOfRange));
+			expect(notices(next, outOfRange)).toEqual([]);
+		},
+	);
 });
 
 describe("through the game's docking step", () => {
@@ -410,9 +418,7 @@ describe("the Board", () => {
 			now: unansweredAtS,
 			notices: [...notices(later, hearing), ...notices(later, hearing)],
 		} as never);
-		expect(two).toContain(
-			'</small></p><p class="lc-request-owed" data-live-station-report>',
-		);
+		expect(two.match(/data-live-station-report/g)).toHaveLength(2);
 	});
 });
 
@@ -572,6 +578,8 @@ describe("who holds what", () => {
 });
 
 describe("the store", () => {
+	const parse = (raw: unknown, now: number) =>
+		parseIncidentReports(raw, now, 47, 0);
 	const report = (n: number): IncidentReport => ({
 		incidentId: `i${n}`,
 		system: 1,
@@ -593,7 +601,7 @@ describe("the store", () => {
 	});
 
 	test("reads an absent list as a save from before it", () => {
-		expect(parseIncidentReports(undefined, 0)).toBeUndefined();
+		expect(parse(undefined, 0)).toBeUndefined();
 		expect(roundTrip(voyage.reserved).world.galaxies[0]).not.toHaveProperty(
 			"incidentReports",
 		);
@@ -604,8 +612,28 @@ describe("the store", () => {
 			{ ...report(1), atS: 0, system: 0, incidentId: "a".repeat(128) },
 			{ ...report(100), system: 255, holder: "courier" },
 		];
-		expect(parseIncidentReports(edges, 100)).toEqual(edges as never);
-		expect(parseIncidentReports(full, 100)).toHaveLength(INCIDENT_REPORT_LIMIT);
+		expect(parse(edges, 100)).toEqual(edges as never);
+		expect(parse(full, 100)).toHaveLength(INCIDENT_REPORT_LIMIT);
+	});
+
+	test("a save naming a station that does not exist is refused whole", () => {
+		const forged: WorldState = {
+			...early,
+			galaxies: early.galaxies.map((env, i) =>
+				i
+					? env
+					: {
+							...env,
+							incidentReports: [
+								{
+									...reportsOf(early)[0],
+									source: `${system}:nowhere` as never,
+								},
+							],
+						},
+			),
+		};
+		expect(() => roundTrip(forged)).toThrow("incident reports");
 	});
 
 	test.each([
@@ -618,6 +646,13 @@ describe("the store", () => {
 		["an unknown kind", [{ ...report(5), kind: "rumour" }]],
 		["no source", [{ ...report(5), source: "someone" }]],
 		["no holder", [{ ...report(5), holder: "someone" }]],
+		[
+			"a source that is no station",
+			[{ ...report(5), source: `${system}:nowhere` }],
+		],
+		["a source off the chart", [{ ...report(5), source: "999:nowhere" }]],
+		["a holder that is no station", [{ ...report(5), holder: "1:nowhere" }]],
+		["an unlawful source", [{ ...report(5), source: keyOf(outpost) }]],
 		["no incident", [{ ...report(5), incidentId: "" }]],
 		["a system off the chart", [{ ...report(5), system: 256 }]],
 		["an empty row", [null]],
@@ -626,6 +661,6 @@ describe("the store", () => {
 		["one good row and one bad", [report(5), null]],
 		["a time that is not a number", [{ ...report(5), atS: "5" }]],
 	])("refuses a saved list that is %s", (_, raw) => {
-		expect(() => parseIncidentReports(raw, 100)).toThrow("incident reports");
+		expect(() => parse(raw, 100)).toThrow("incident reports");
 	});
 });

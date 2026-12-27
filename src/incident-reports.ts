@@ -195,6 +195,18 @@ export function visitStation(
 	return withReports(world, galaxy, picked);
 }
 
+/** `world` without what the pilot's ship was carrying, for a ship that is lost. */
+export function loseRecording(world: WorldState): WorldState {
+	let next = world;
+	for (const env of world.galaxies) {
+		const reports = reportsOf(env);
+		const kept = reports.filter((r) => r.holder !== COURIER);
+		if (kept.length < reports.length)
+			next = withReports(next, env.galaxyIndex, kept);
+	}
+	return next;
+}
+
 export interface Alert {
 	incidentId: string;
 	system: number;
@@ -301,6 +313,20 @@ const within = (v: unknown, from: number, to: number) =>
 
 const FIELDS = ["incidentId", "system", "source", "holder", "kind", "atS"];
 
+function namesStation(seed: number, galaxy: number, key: CarrierKey) {
+	const system = systemIndexOfKey(key);
+	const station =
+		system < generateGalaxy(seed, galaxy).systems.length
+			? stationAt(
+					seed,
+					galaxy,
+					system,
+					(s) => carrierKey(system, s.localCarrierId) === key,
+				)
+			: undefined;
+	return station !== undefined && STATION_LAWFUL[station.type];
+}
+
 function isReport(raw: unknown, now: number): raw is IncidentReport {
 	if (!raw) return false;
 	if (Object.keys(raw).some((k) => !FIELDS.includes(k))) return false;
@@ -321,13 +347,20 @@ function isReport(raw: unknown, now: number): raw is IncidentReport {
 export function parseIncidentReports(
 	raw: unknown,
 	now: number,
+	seed: number,
+	galaxy: number,
 ): IncidentReport[] | undefined {
 	if (raw === undefined) return undefined;
 	if (
 		!Array.isArray(raw) ||
 		raw.length > INCIDENT_REPORT_LIMIT ||
 		!raw.every((r) => isReport(r, now)) ||
-		new Set(raw.map(slot)).size !== raw.length
+		new Set(raw.map(slot)).size !== raw.length ||
+		!raw
+			.flatMap((r) =>
+				r.holder === COURIER ? [r.source] : [r.source, r.holder],
+			)
+			.every((key) => namesStation(seed, galaxy, key))
 	)
 		throw new Error("incident reports: inconsistent record");
 	return structuredClone(raw);
