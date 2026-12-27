@@ -9,7 +9,9 @@ export async function startCall(lure) {
 	const { selectMissingShipment } = await import("/src/missing-shipment.ts");
 	const { advanceSystem } = await import("/src/sim.ts");
 	const { attackedPose } = await import("/src/incident-attack-pose.ts");
-	const { INCIDENT_ATTACK_S } = await import("/src/incident-attack.ts");
+	const { clockDueS, INCIDENT_ATTACK_S } = await import(
+		"/src/incident-attack.ts"
+	);
 	const traffic = await import("/src/station-traffic.ts");
 	const dt = g.units.MAX_DT;
 	cancelAnimationFrame(g.animationFrame);
@@ -35,7 +37,7 @@ export async function startCall(lure) {
 	const from = heard.gameTime + AWAY_S;
 	let armed = null;
 	for (let n = 0; n < 400 && !armed; n++) {
-		const at = from + n * (INCIDENT_ATTACK_S / 2);
+		const at = from + n * (INCIDENT_ATTACK_S / 4);
 		const left = ws.recordShipmentDeparture(
 			{ ...heard, gameTime: Math.max(0, at - AWAY_S) },
 			record.galaxy,
@@ -47,7 +49,9 @@ export async function startCall(lure) {
 		if (!voyage) continue;
 		const arm = (allowed) =>
 			ws.armMissingShipment(world, search, voyage, allowed);
-		if (rowOf(arm(true))?.attack?.trap) armed = arm(lure);
+		const row = rowOf(arm(true));
+		if (row?.attack?.trap && clockDueS(row.clock) - at > INCIDENT_ATTACK_S / 2)
+			armed = arm(lure);
 	}
 	if (!armed) return null;
 	const start = armed.gameTime;
@@ -124,8 +128,9 @@ export async function declineCall() {
 		.wreckReadings()
 		.find((w) => w.key.endsWith(":missing-freighter")).key;
 	for (let i = 0; i < 2; i++) {
-		if (g.comms.screen()?.state === "talk")
-			g.comms.choose(g.comms.screen().rows[0].id);
+		run(BEACON_REPEAT_S);
+		const end = g.comms.screen()?.rows?.[0];
+		if (end) g.comms.choose(end.id);
 		run(BEACON_REPEAT_S);
 		g.comms.talk();
 		run(1);

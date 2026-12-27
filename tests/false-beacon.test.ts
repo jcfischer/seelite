@@ -243,8 +243,14 @@ describe("a saved false call", () => {
 		["a lost freighter", lost],
 		["a freed freighter", freed],
 	])("is refused on %s", (_, world) => {
-		expect(read(world, () => {})).not.toThrow();
-		expect(read(world, (row) => (row.attack.trap = true))).toThrow(refused);
+		const unpaid = (row: any) => delete row.marketAppliedAtS;
+		expect(read(world, unpaid)).not.toThrow();
+		expect(
+			read(world, (row) => {
+				unpaid(row);
+				row.attack.trap = true;
+			}),
+		).toThrow(refused);
 	});
 
 	test("is refused before it starts and with a shortage", () => {
