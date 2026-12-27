@@ -40,6 +40,7 @@ import {
 } from "../src/station-mesh";
 import { FORMS_IN_PLAY } from "./helpers/forms-in-play";
 import { berthCentre } from "../src/arrival";
+import { castRaysByBlock } from "./helpers/block-rays";
 import {
 	bayBand,
 	collarSurfaces,
@@ -1243,6 +1244,7 @@ describe("§13.5 row 3 — every berth is inside its own drawn interior", () => 
 describe("every lamp is seated on the structure it is bolted to", () => {
 	const floating = (root: THREE.Object3D) => {
 		root.updateMatrixWorld(true);
+		castRaysByBlock(root);
 		const out: string[] = [];
 		root.traverse((o) => {
 			if (!LAMP_NAMES.has(o.name) || o.userData.glow) return;
