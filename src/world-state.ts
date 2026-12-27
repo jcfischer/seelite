@@ -1594,12 +1594,14 @@ export function shipmentSearch(
 }
 
 /** Start the chosen incident. A choice that is no longer good is dropped, and
- *  the incident stays due. `lure` allows a false call instead of an attack. */
+ *  the incident stays due. `lure` is whether a false call may come to this
+ *  pilot now: one that is drawn and may not come is no attack either. Without
+ *  it every attack is real. */
 export function armMissingShipment(
 	world: WorldState,
 	search: MissingShipmentInput,
 	shipment: MissingShipment | null,
-	lure = false,
+	lure?: boolean,
 ): WorldState {
 	const { record, searchStartAtS } = search;
 	const env = world.galaxies[record.galaxy];
@@ -1629,7 +1631,11 @@ export function armMissingShipment(
 		? drawIncidentCause(world.seed, binding, record.government)
 		: "piracy";
 	const timed = search.later && binding.enRoute && cause === "piracy";
-	const trap = timed && lure && drawTrap(world.seed, binding, world.gameTime);
+	const trap =
+		timed &&
+		lure !== undefined &&
+		drawTrap(world.seed, binding, world.gameTime);
+	if (trap && !lure) return world;
 	const galaxies = world.galaxies.slice();
 	galaxies[record.galaxy] = {
 		...env,

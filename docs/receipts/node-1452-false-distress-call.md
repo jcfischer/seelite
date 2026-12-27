@@ -15,25 +15,33 @@ The false call carries no clue. "The whole event list with all freighters is too
 
 - `src/false-beacon.ts` owns the rate and the draw. `drawTrap` holds the start rule: the attack must be running at that moment. The draw has its own seed domain, `SHIPMENT_TRAP`.
 - The false call is an ordinary attacked row of `missingShipments` with the mark `attack.trap`. The call, the hail, the beacon, Events, the stations' Mayday and the clock therefore run the code of a real attack.
-- `armMissingShipment` sets the mark, and only when the game says that the pilot is in flight. `endTrap` ends it and restarts the wait for the next incident.
+- `armMissingShipment` sets the mark, and only when the game says that the pilot is free to meet it. `endTrap` ends it and restarts the wait for the next incident.
 - `Game.springTrap` opens the fight. `stepEncounter` lets the raider wait while the pilot is in cruise or beyond `INTERDICTION_RANGE_KM`, and then turns it on them.
 - A save without the mark reads as before. There is no migration.
 
-## Open: when a false call starts
+## When a false call starts
 
-The approved rule was to start with the next freighter voyage. `FREIGHTER_SEED=<seed> bun scripts/measure-false-beacon.ts` showed that this gives the trap away. Over seeds 47, 1 and 1234 together, 67 of 68 real calls were already running when the pilot arrived, and a call from the next voyage came minutes later. The build therefore uses the attack that is already running on arrival, which keeps its start and the time it has left. This is a proposal and waits for the principal's yes.
+Decided by the principal on 2026-12-27: a trap takes the place of an attack that is already running when the pilot arrives, at one in four. It keeps that attack's place, start and time left. The attack does not happen: the freighter flies on and there is no shortage. This replaces a start with the next freighter voyage, which would have given the trap away by ringing minutes after arrival.
+
+- An attack that has yet to start when the pilot arrives stays real. `bun scripts/measure-false-beacon.ts` finds 1 such call in 68 over seeds 47, 1 and 1234, and it starts 1755 seconds after arrival. A pilot who hears a call begin that long after arriving can know that it is real.
+- The draw belongs to the voyage and is made once. A trap that is drawn for a pilot who is docked or in a fight does not come, and no attack comes in its place. The case stays due.
+- No case exists before the pilot arrives, so no station report and no galactic news can speak of it. What the pilot carries from older cases is unchanged.
+
+## How often a call is heard
+
+The same script prints jumps per call for a pilot who arrives once in each system on the first day: 11 when a case is due at every arrival, and 43 when every case costs the full wait before the next. By seed that is 12 to 44 (47), 9 to 36 (1) and 15 to 53 (1234). Play lies between the two, because a case that nobody hears of does not restart the wait. The principal wants calls to come more often; that is a separate node.
 
 ## What differs, and cannot be made the same
 
 - After five minutes without help, a real freighter leaves a wreck. Its beacon stays, the station later files the call as unanswered, and the refinery reports the shortage. A false call's beacon goes out and nothing follows.
 - The attacked freighter is missing from its route. The one whose voyage a false call borrows flies on, so a pilot who watches its berth would see it arrive. The call names no ship, so nothing points to it.
-- A real cargo is missed at its scheduled arrival, which can fall inside the five minutes. The refinery's price moves then, and does not for a false call.
+- An attack that is running when the pilot arrives has already passed the freighter's scheduled arrival. The refinery is therefore short of the cargo from the start, and is not for a false call. The call names neither the cargo nor the refinery.
 - Inside local flight there is no freighter, and nobody says thanks.
 
 ## Defaults
 
 Default: The first guided loss, and a loss with another cause, is never a trap. Without a free raider there is no call at all, as before.
-Default: When the pilot is not in flight on arrival, or is already in a fight, the attack is real.
+Default: A pilot who loads a save from before the arrival and then arrives after the five minutes finds a real wreck, also when the voyage had drawn a trap. Only a running attack can be one.
 Default: The raider keeps the slot it was given when the call started. If it was destroyed since, the beacon goes out and nobody is there.
 Default: A target set on the beacon moves to the raider, as it moves to the freighter of a real attack.
 Default: Flying past beyond `TRAFFIC_DEMATERIALIZE_KM` ends the encounter as an escape.

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
+import type { MissingShipmentRow } from "../src/missing-shipment-state";
 import type { missingShipmentThread } from "../src/missing-shipment-thread";
 import { makeSystem } from "../src/sim";
 import { generateContents } from "../src/system";
@@ -98,7 +99,7 @@ test("an answer in time starts the new system's incident", async () => {
 test.each([
 	["in open flight", true],
 	["docked or in a fight", false],
-])("a pilot %s: the false call is allowed: %p", async (_, free) => {
+])("a pilot %s: the false call comes: %p", async (_, free) => {
 	const world = expecting(null);
 	const at = {
 		record: galaxy.systems[2],
@@ -114,7 +115,9 @@ test.each([
 	};
 	const { game, answer } = arrival(world.gameTime, at);
 	await answer();
-	const [row] = game.commerceWorld.galaxies[0].missingShipments;
-	expect(row.phase).toBe("attacked");
-	expect(row.attack.trap === true).toBe(free);
+	expect(
+		game.commerceWorld.galaxies[0].missingShipments.map(
+			({ phase, attack }: MissingShipmentRow) => [phase, attack!.trap],
+		),
+	).toEqual(free ? [["attacked", true]] : []);
 });

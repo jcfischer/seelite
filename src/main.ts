@@ -8260,7 +8260,7 @@ class Game {
 						this.worldAtClock(),
 						input,
 						shipment,
-						this.lossFacts().near?.free,
+						this.lossFacts().near?.free ?? false,
 					),
 				);
 			});

@@ -51,7 +51,7 @@ export async function startCall(lure) {
 			ws.armMissingShipment(world, search, voyage, allowed);
 		const row = rowOf(arm(true));
 		if (row?.attack?.trap && clockDueS(row.clock) - at > INCIDENT_ATTACK_S / 2)
-			armed = arm(lure);
+			armed = arm(lure || undefined);
 	}
 	if (!armed) return null;
 	const start = armed.gameTime;

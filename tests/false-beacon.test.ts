@@ -6,14 +6,19 @@ import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { voyageDraw } from "../src/incident-cause";
 import { hearIncidents, stationNotices } from "../src/incident-reports";
 import { emptyLadderRecord } from "../src/ladder";
+import { selectMissingShipment } from "../src/missing-shipment";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
 import { parseMissingShipment } from "../src/missing-shipment-state";
 import { raiderSlots } from "../src/raider-slots";
 import { shotDown } from "../src/shot-freighter";
 import { makeSystem } from "../src/sim";
+import { generateContents } from "../src/system";
 import {
 	advanceTo,
+	armMissingShipment,
 	departShipmentSystem,
+	recordShipmentDeparture,
+	shipmentSearch,
 	type WorldState,
 } from "../src/world-state";
 import {
@@ -24,11 +29,13 @@ import {
 	contactAt,
 	due,
 	facts,
+	galaxy,
 	incident,
 	near,
 	onset,
 	record,
 	reload,
+	rosters,
 	rowOf,
 	sceneOf,
 	step,
@@ -65,7 +72,10 @@ describe("a false call", () => {
 		expect(drawTrap(47, binding, due)).toBe(false);
 	});
 
-	test("is set up for a pilot in flight, and the attack is real otherwise", () => {
+	test("comes to a pilot in flight; to a busy one comes neither it nor an attack", () => {
+		const busy = arrival("busy");
+		expect(rows(busy)).toEqual([]);
+		expect(shipmentSearch(busy, record, rosters[SYSTEM])).not.toBeNull();
 		expect(rowOf(trap).attack!.trap).toBe(true);
 		expect(rowOf(real).attack).toEqual({
 			slot: rowOf(trap).attack!.slot,
@@ -138,6 +148,66 @@ describe("a false call", () => {
 		expect(reload(over).galaxies[0]).toEqual(over.galaxies[0]);
 	});
 
+	test("is the same draw whenever the pilot arrives while it runs", () => {
+		const { arrivalAtS } = rowOf(trap).binding;
+		for (const afterS of [arrivalAtS - now, 0, 100, due - now - 1])
+			expect(rowOf(arrival(true, { afterS }))).toMatchObject({
+				binding: { key: binding.key, voyage: rowOf(trap).binding.voyage },
+				attack: { trap: true },
+			});
+	});
+
+	test.each<[string, WorldState]>([
+		["a trap", trap],
+		["a real attack", real],
+	])(
+		"%s stays what it is when the pilot leaves and comes back, or reloads",
+		(_, world) => {
+			const left = departShipmentSystem(
+				recordShipmentDeparture(world, 0, SYSTEM),
+				0,
+				SYSTEM + 1,
+			);
+			const back = departShipmentSystem(
+				advanceTo(reload(left), now + 100),
+				0,
+				SYSTEM,
+			);
+			expect(rowOf(back)).toEqual(rowOf(world));
+			expect(shipmentSearch(back, record, rosters[SYSTEM])).toBeNull();
+		},
+	);
+
+	test("never comes back as a real loss once it is over", () => {
+		const over = recordShipmentDeparture(step(trap, due), 0, SYSTEM);
+		const waited = {
+			...over,
+			galaxies: over.galaxies.map((env, i) =>
+				i ? env : { ...env, shipmentCadence: { heard: 2, jumpsLeft: 0 } },
+			),
+		};
+		for (const later of [1, 600, 3_600]) {
+			const world = advanceTo(waited, due + later);
+			const search = shipmentSearch(world, record, rosters[SYSTEM])!;
+			const found = selectMissingShipment(search)!;
+			expect(found.lossAtS).toBeGreaterThan(due);
+		}
+	});
+
+	test("never replaces an attack that has yet to start", () => {
+		const world = arrival(null, { afterS: -160 });
+		const { bindingAtS: _, ...search } = {
+			...shipmentSearch(world, record, rosters[SYSTEM])!,
+			searchStartAtS: world.gameTime,
+		};
+		const found = { ...binding, lossPos: { x: 0, y: 0, z: 0 } };
+		const ahead = armMissingShipment(world, search, found, true);
+		expect(rowOf(ahead)).toMatchObject({ phase: "scheduled", attack: {} });
+		const running = rowOf(advanceTo(reload(ahead), now));
+		expect(running.phase).toBe("attacked");
+		expect(running.attack!.trap).toBeUndefined();
+	});
+
 	test("ends the same way after the pilot has left the system", () => {
 		const away = departShipmentSystem(trap, 0, SYSTEM + 1);
 		expect(rows(away)).toEqual(rows(trap));
@@ -198,6 +268,28 @@ describe("before the pilot is near, a real and a false call", () => {
 		};
 		expect(filed({ trap: true })).toEqual(filed({}));
 		expect(filed({ trap: true })).toMatchObject([{ kind: "mayday" }]);
+	});
+
+	test("leave what the pilot heard before arriving as it was", () => {
+		const { reserved, binding: b } = guided(47, 1);
+		const { incidentReports } = advanceTo(reserved, b.lossAtS + 1).galaxies[0];
+		expect(incidentReports).not.toBeEmpty();
+		const edit = (world: WorldState): WorldState => ({
+			...world,
+			galaxies: world.galaxies.map((env, i) =>
+				i ? env : { ...env, incidentReports },
+			),
+		});
+		const word = (world: WorldState) =>
+			[SYSTEM, b.system].flatMap((system) =>
+				generateContents(galaxy.systems[system]).stations.map(({ id }) =>
+					stationNotices(world, { galaxy: 0, system, stationId: id }),
+				),
+			);
+		const before = arrival(null, { edit });
+		expect(word(before).flat()).not.toBeEmpty();
+		for (const lure of [true, false])
+			expect(word(arrival(lure, { edit }))).toEqual(word(before));
 	});
 
 	test("differ once it was ignored: only a real one leaves a wreck", () => {
