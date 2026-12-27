@@ -330,7 +330,7 @@ describe("the Journal's handovers", () => {
 	test("are offered at the berth, but not while one is saving", () => {
 		const { incident, state } = incidentWith();
 		const at = berth(holding("pod", "recorder"));
-		expect(steps(incident, at)).toEqual(["pod", "recorder"]);
+		expect(steps(incident, at)).toEqual(["pod", "recorder", "recording-copy"]);
 		state.saving = true;
 		expect(steps(incident, at)).toEqual([]);
 	});
