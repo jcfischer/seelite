@@ -13,6 +13,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HULL_SPECS } from "./hull";
+import { markOcclusion } from "./occlusion-mesh";
 import { setShipDetail, type ShipQuality } from "./ship-detail";
 import {
 	advanceAuthoredHabitat,
@@ -23,6 +24,7 @@ import {
 import { WORK_LIGHT_GAIN } from "./shipyard-flight";
 import type { ActivityKind } from "./station-activity";
 import { plate as worn } from "./ship-surface";
+import { buildDeck } from "./yard-deck";
 import {
 	buildBuilder,
 	buildMite,
@@ -127,8 +129,7 @@ const SEAM_Y = 1.305;
 const seamX = (done: number) => 4.3 * done - 2.15;
 
 function buildWeldBay(parent: Group) {
-	const steel = paint(0x405461),
-		primer = paint(0x9b9d96);
+	const primer = paint(0x9b9d96);
 	const cyan = lamp(0x29eaff);
 	const materials = droneMaterials();
 	const shop = new Group();
@@ -136,19 +137,7 @@ function buildWeldBay(parent: Group) {
 	parent.add(shop);
 	shop.rotation.x = -Math.PI / 2;
 	shop.position.set(99.5, 49, 0);
-	const mount: [Triple, Triple][] = [
-		[
-			[37, 12, 2],
-			[0, 0, -1],
-		],
-	];
-	for (const fore of [-16, 16])
-		for (const side of [-5, 5])
-			mount.push([
-				[2, 2, 8],
-				[fore, side, -6],
-			]);
-	batch(shop, steel, mount);
+	shop.add(buildDeck());
 	const { drone: mite, head } = buildMite(materials);
 	shop.add(mite);
 	const fanGeometry = new BufferGeometry();
@@ -191,6 +180,7 @@ function buildWeldBay(parent: Group) {
 	const sparks = Array.from({ length: 9 }, () =>
 		block(shop, lamp(0xff9b30), [0.045, 0.045, 0.15], [0, 0, 0]),
 	);
+	markOcclusion(shop);
 	return (time: number, distance: number) => {
 		shop.visible = distance < 3;
 		if (!shop.visible) return;

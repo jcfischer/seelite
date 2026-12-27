@@ -18,7 +18,7 @@ const DRONES = { "Mite 03": 3.36, "Builder 12": 6.72 } as const;
 const ARMS = ["Port clamp arm", "Starboard clamp arm", "Welding boom"] as const;
 const LINKS = ["Upper link", "Forearm", "Tool", "Barrel", "Rod"] as const;
 const CALLS_BEFORE = 40;
-const TRIANGLE_BUDGET = 24_000;
+const TRIANGLE_BUDGET = 26_000;
 
 const { root, animate } = activityModel("yard");
 const shop = root.getObjectByName("Plating") as Group;
