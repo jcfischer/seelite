@@ -364,7 +364,9 @@ describe("one owner at a time", () => {
 	test("a raider that turned on the pilot goes back to its victim", () => {
 		const scene = { ...sceneOf(taken), provoked: true as const };
 		const left = step(taken, at + 10, { ...away, scene });
-		expect(sceneOf(step(left, at + 20, near)).provoked).toBeUndefined();
+		const back = sceneOf(step(left, at + 20, near));
+		expect(back.provoked).toBeUndefined();
+		expect(back.struck).toBe(true);
 	});
 });
 

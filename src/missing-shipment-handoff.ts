@@ -1,4 +1,4 @@
-import { lostAtS } from "./incident-attack";
+import { lostAtS, pilotStruck } from "./incident-attack";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
@@ -541,6 +541,105 @@ function passageRequest(
 		: [arrivedLine(world, row), passageOffer(world, row)];
 }
 
+interface ShipmentReader {
+	port: ShipmentPort | null;
+	at: number;
+	pilot?: PassagePilot;
+}
+
+const pastHandoff = (
+	row: MissingShipmentRow,
+	refinery: string,
+	at: number,
+): ShipmentHandoff => ({
+	incidentId: memoryIncidentId(row),
+	closedAtS: row.resolvedAtS,
+	lines: [incidentPastLine(row, refinery, at)],
+	actions: [],
+});
+
+function disabledHandoff(
+	row: MissingShipmentRow,
+	refinery: string,
+	at: number,
+): ShipmentHandoff | null {
+	if (!row.observations.length) return null;
+	if (row.resolvedAtS !== undefined) return pastHandoff(row, refinery, at);
+	const line = repairLine(row, refinery);
+	if (!line) return null;
+	return {
+		incidentId: memoryIncidentId(row),
+		title: "Disabled freighter.",
+		lines: [line],
+		actions: [],
+	};
+}
+
+function wreckHandoff(
+	world: WorldState,
+	row: MissingShipmentRow,
+	refinery: string,
+	{ port, at, pilot }: ShipmentReader,
+): ShipmentHandoff | null {
+	if (
+		!row.memory &&
+		row.timeline?.expiredAtS === undefined &&
+		SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
+	)
+		return null;
+	const closed = row.resolvedAtS !== undefined;
+	if (closed && !pendingPassage(row) && !passageAsked(world, row, at, pilot))
+		return pastHandoff(row, refinery, at);
+	const { galaxy, good } = row.binding;
+	const incidentId = memoryIncidentId(row);
+	const actions = STEPS.filter(
+		(item) =>
+			!shipmentTransferRefusal(
+				world,
+				{ galaxy, incidentId, item, port },
+				at,
+				pilot,
+			),
+	).map((item) => ({
+		item,
+		galaxy,
+		incidentId,
+		label: BUTTONS[item](good),
+	}));
+	if (closed)
+		return {
+			incidentId,
+			title: "Passage home.",
+			lines: passageRequest(world, row, port, at, pilot),
+			actions,
+		};
+	const lines = [
+		...SHIPMENT_ITEM_KEYS.map((item) =>
+			itemLine(world, row, item, refinery, at),
+		),
+		...incidentMemoryLines(row),
+		...passageLines(world, row, port, at, pilot),
+		...[incidentEndLine(row, refinery) ?? []].flat(),
+	];
+	return { incidentId, lines, actions };
+}
+
+function handoffOf(
+	world: WorldState,
+	row: MissingShipmentRow,
+	reader: ShipmentReader,
+): ShipmentHandoff | null {
+	const { galaxy, system, to } = row.binding;
+	const refinery = stationAt(world.seed, galaxy, system, to).station!.name;
+	if (row.phase === "freed")
+		return row.resolvedAtS !== undefined && pilotStruck(row.attack!.scene!)
+			? pastHandoff(row, refinery, reader.at)
+			: null;
+	return row.cause === "failure"
+		? disabledHandoff(row, refinery, reader.at)
+		: wreckHandoff(world, row, refinery, reader);
+}
+
 /** The report of every incident the pilot has recovered something from: whole
  *  while it is open, then the passage alone, then one line. */
 export function shipmentHandoffs(
@@ -549,65 +648,9 @@ export function shipmentHandoffs(
 	at: number,
 	pilot?: PassagePilot,
 ): ShipmentHandoff[] {
-	return world.galaxies.flatMap((env, galaxy) =>
-		env.missingShipments.flatMap((row) => {
-			const refineryOf = ({ system, to }: MissingShipmentRow["binding"]) =>
-				stationAt(world.seed, galaxy, system, to).station!.name;
-			const b = row.binding;
-			const incidentId = memoryIncidentId(row);
-			const past = () => ({
-				incidentId,
-				closedAtS: row.resolvedAtS,
-				lines: [incidentPastLine(row, refineryOf(b), at)],
-				actions: [],
-			});
-			if (row.cause === "failure") {
-				if (!row.observations.length) return [];
-				if (row.resolvedAtS !== undefined) return [past()];
-				const line = repairLine(row, refineryOf(b));
-				const title = "Disabled freighter.";
-				return line ? [{ incidentId, title, lines: [line], actions: [] }] : [];
-			}
-			if (
-				!row.memory &&
-				row.timeline?.expiredAtS === undefined &&
-				SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
-			)
-				return [];
-			const closed = row.resolvedAtS !== undefined;
-			if (
-				closed &&
-				!pendingPassage(row) &&
-				!passageAsked(world, row, at, pilot)
-			)
-				return [past()];
-			const refinery = refineryOf(b);
-			const report = () => [
-				...SHIPMENT_ITEM_KEYS.map((item) =>
-					itemLine(world, row, item, refinery, at),
-				),
-				...incidentMemoryLines(row),
-				...passageLines(world, row, port, at, pilot),
-				...[incidentEndLine(row, refinery) ?? []].flat(),
-			];
-			const actions = STEPS.filter(
-				(item) =>
-					!shipmentTransferRefusal(
-						world,
-						{ galaxy, incidentId, item, port },
-						at,
-						pilot,
-					),
-			).map((item) => ({
-				item,
-				galaxy,
-				incidentId,
-				label: BUTTONS[item](b.good),
-			}));
-			if (!closed) return [{ incidentId, lines: report(), actions }];
-			const title = "Passage home.";
-			const lines = passageRequest(world, row, port, at, pilot);
-			return [{ incidentId, title, lines, actions }];
-		}),
+	return world.galaxies.flatMap(({ missingShipments }) =>
+		missingShipments.flatMap(
+			(row) => handoffOf(world, row, { port, at, pilot }) ?? [],
+		),
 	);
 }

@@ -3,8 +3,10 @@ import { CommsControl } from "../src/comms-control";
 import type { Presence } from "../src/conversation";
 import { BEACON_REPEAT_S } from "../src/distress-call";
 import { type Encounter, stepEncounter } from "../src/encounter";
+import type { TrapMode } from "../src/false-beacon";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { INTERDICTION_RANGE_KM } from "../src/interdiction";
+import { shipmentHandoffs } from "../src/missing-shipment-handoff";
 import { lostFreighterId } from "../src/missing-shipment-wreck";
 import { DISTRESS_LINES } from "../src/pilot-lines";
 import {
@@ -12,7 +14,7 @@ import {
 	TRAFFIC_MATERIALIZE_KM,
 } from "../src/station-traffic";
 import { add, length, sub, v3 } from "../src/vec3";
-import { parseWorld, serializeWorld } from "../src/world-state";
+import { advanceTo, parseWorld, serializeWorld } from "../src/world-state";
 import { arrival } from "./helpers/trap-case";
 import { attackedGame, binding, DT, record } from "./lib/attack-game";
 
@@ -20,8 +22,8 @@ import { attackedGame, binding, DT, record } from "./lib/attack-game";
 const beacon = lostFreighterId(record.index);
 const logged = (text: string) => `${DISTRESS_LINES.name}: ${text}`;
 
-async function flight(lure: boolean, state: Record<string, unknown> = {}) {
-	const armed = arrival(lure);
+async function flight(mode: TrapMode, state: Record<string, unknown> = {}) {
+	const armed = arrival(mode);
 	const played: string[] = [];
 	const flown = await attackedGame({
 		armed,
@@ -95,10 +97,10 @@ async function flight(lure: boolean, state: Record<string, unknown> = {}) {
 	return { ...flown, game, played, steps, log };
 }
 
-async function far(lure: boolean, state?: Record<string, unknown>) {
-	const flown = await flight(lure, state);
+async function far(mode: TrapMode, state?: Record<string, unknown>) {
+	const flown = await flight(mode, state);
 	const { game } = flown;
-	game.commerceWorld = arrival(lure);
+	game.commerceWorld = arrival(mode);
 	game.leg.attackSite = null;
 	game.leg.encounter = null;
 	game.leg.encounterView = null;
@@ -122,7 +124,10 @@ describe("a real and a false call sound the same", () => {
 		played: [...played],
 	});
 	const pair = async (state?: Record<string, unknown>) => {
-		const flights = [await far(true, state), await far(false, state)];
+		const flights = [
+			await far("trap-may-come", state),
+			await far("always-real", state),
+		];
 		return {
 			flights,
 			both: (act: (flown: Far) => void) => {
@@ -189,8 +194,8 @@ describe("a real and a false call sound the same", () => {
 });
 
 describe("a pilot who comes to help", () => {
-	const near = async (lure = true) => {
-		const flown = await far(lure);
+	const near = async (mode: TrapMode = "trap-may-come") => {
+		const flown = await far(mode);
 		const { game, steps } = flown;
 		steps(1);
 		game.targetId = beacon;
@@ -295,6 +300,47 @@ describe("a pilot who comes to help", () => {
 		expect(game.leg.encounter.origin).toBe("provoked");
 	});
 
+	describe("leaves no line in the Journal when the call was false", () => {
+		type Near = Awaited<ReturnType<typeof near>>;
+		const hit = ({ game, hitRaider }: Near) => {
+			hitRaider();
+			expect(game.leg.encounter.origin).toBe("provoked");
+		};
+		const destroy = (flown: Near) => {
+			const { encounter } = flown.game.leg;
+			const { raider } = encounter;
+			const condition = { ...raider.condition, fore: 0, aft: 0, hull: 0.5 };
+			flown.game.leg.encounter = {
+				...encounter,
+				raider: { ...raider, condition },
+			};
+			flown.hitRaider();
+			expect(flown.game.leg.encounter).toBeNull();
+		};
+		const linesAfter = async (mode: TrapMode, act: (flown: Near) => void) => {
+			const flown = await near(mode);
+			const { game, arrive } = flown;
+			arrive(TRAFFIC_MATERIALIZE_KM - 100);
+			game.leg.regime = "normal";
+			act(flown);
+			const now = game.world.gameTime + 3 * 86_400;
+			const saved = parseWorld(
+				JSON.parse(JSON.stringify(serializeWorld(game.commerceWorld))),
+			);
+			return shipmentHandoffs(advanceTo(saved, now), null, now);
+		};
+
+		test("and the pilot hit its raider", async () => {
+			expect(await linesAfter("trap-may-come", hit)).toEqual([]);
+		});
+
+		test("and the pilot destroyed its raider, unlike a real one", async () => {
+			expect(await linesAfter("trap-may-come", destroy)).toEqual([]);
+			const [saved] = await linesAfter("always-real", destroy);
+			expect(saved.lines[0]).toEndWith("You fought off its attacker.");
+		});
+	});
+
 	test("finds no second raider after a save", async () => {
 		const { game, steps, row } = await sprung();
 		game.commerceWorld = parseWorld(
@@ -307,7 +353,7 @@ describe("a pilot who comes to help", () => {
 	});
 
 	test("meets a fighting freighter at a real one", async () => {
-		const { game, arrive, victim } = await near(false);
+		const { game, arrive, victim } = await near("always-real");
 		arrive(TRAFFIC_MATERIALIZE_KM - 100);
 		expect(game.leg.encounter.origin).toBe("attack");
 		expect(victim()).toBeDefined();
@@ -317,7 +363,7 @@ describe("a pilot who comes to help", () => {
 
 describe("a waiting raider", () => {
 	const waiting = async () => {
-		const { game, pilot } = await flight(true);
+		const { game, pilot } = await flight("trap-may-come");
 		const encounter: Encounter = game.leg.encounter;
 		const flightOf = encounter.raider!.flight;
 		const ship = { pos: v3(), vel: v3(1, 2, 3) };

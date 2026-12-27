@@ -56,8 +56,8 @@ import { incident as guided } from "./helpers/shipment-incident";
 import { arrival } from "./helpers/trap-case";
 
 /** https://github.com/jcfischer/seelite/issues/1452 */
-const real = arrival(false);
-const trap = arrival(true);
+const real = arrival("always-real");
+const trap = arrival("trap-may-come");
 const rows = (world: WorldState) => world.galaxies[0].missingShipments;
 const now = trap.gameTime;
 
@@ -84,7 +84,7 @@ describe("a false call", () => {
 	});
 
 	test("comes to a pilot in flight; to a busy one comes neither it nor an attack", () => {
-		const busy = arrival("busy");
+		const busy = arrival("trap-dropped");
 		expect(rows(busy)).toEqual([]);
 		expect(shipmentSearch(busy, record, rosters[SYSTEM])).not.toBeNull();
 		expect(rowOf(trap).attack!.trap).toBe(true);
@@ -95,7 +95,7 @@ describe("a false call", () => {
 	});
 
 	test("comes instead of an attack that is still running, never one that is over", () => {
-		const late = arrival(true, { afterS: INCIDENT_ATTACK_S });
+		const late = arrival("trap-may-come", { afterS: INCIDENT_ATTACK_S });
 		expect(rows(late).some((row) => row.attack?.trap)).toBe(false);
 	});
 
@@ -105,8 +105,8 @@ describe("a false call", () => {
 			galaxies: world.galaxies.map(({ shipmentCadence: _, ...env }) => env),
 		});
 		for (const world of [
-			arrival(true, { edit: first }),
-			arrival(true, { system: 18 }),
+			arrival("trap-may-come", { edit: first }),
+			arrival("trap-may-come", { system: 18 }),
 		])
 			for (const row of rows(world)) expect(row.attack?.trap).toBeUndefined();
 	});
@@ -130,7 +130,7 @@ describe("a false call", () => {
 				),
 			};
 		};
-		expect(rows(arrival(true, { edit: grounded }))).toEqual([]);
+		expect(rows(arrival("trap-may-come", { edit: grounded }))).toEqual([]);
 	});
 
 	test("leaves the freighter flying its route", () => {
@@ -162,7 +162,7 @@ describe("a false call", () => {
 	test("is the same draw whenever the pilot arrives while it runs", () => {
 		const { arrivalAtS } = rowOf(trap).binding;
 		for (const afterS of [arrivalAtS - now, 0, 100, due - now - 1])
-			expect(rowOf(arrival(true, { afterS }))).toMatchObject({
+			expect(rowOf(arrival("trap-may-come", { afterS }))).toMatchObject({
 				binding: { key: binding.key, voyage: rowOf(trap).binding.voyage },
 				attack: { trap: true },
 			});
@@ -212,7 +212,7 @@ describe("a false call", () => {
 			searchStartAtS: world.gameTime,
 		};
 		const found = { ...binding, lossPos: { x: 0, y: 0, z: 0 } };
-		const ahead = armMissingShipment(world, search, found, true);
+		const ahead = armMissingShipment(world, search, found, "trap-may-come");
 		expect(rowOf(ahead)).toMatchObject({ phase: "scheduled", attack: {} });
 		const running = rowOf(advanceTo(reload(ahead), now));
 		expect(running.phase).toBe("attacked");
@@ -333,8 +333,8 @@ describe("before the pilot is near, a real and a false call", () => {
 			);
 		const before = arrival(null, { edit });
 		expect(word(before).flat()).not.toBeEmpty();
-		for (const lure of [true, false])
-			expect(word(arrival(lure, { edit }))).toEqual(word(before));
+		for (const mode of ["trap-may-come", "always-real"] as const)
+			expect(word(arrival(mode, { edit }))).toEqual(word(before));
 	});
 
 	test("differ once it was ignored: only a real one leaves a wreck", () => {

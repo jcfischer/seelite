@@ -599,6 +599,7 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 	if (step.raiderDestroyed)
 		return {
 			...over(e, "destroyed"),
+			playerHit: step.playerHit,
 			wreck: {
 				pos: step.raider.flight.ship.pos,
 				vel: step.raider.flight.ship.vel,

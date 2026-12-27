@@ -47,11 +47,11 @@ export async function startCall(lure) {
 		const search = ws.shipmentSearch(world, record, g.trafficActors);
 		const voyage = search && selectMissingShipment(search);
 		if (!voyage) continue;
-		const arm = (allowed) =>
-			ws.armMissingShipment(world, search, voyage, allowed);
-		const row = rowOf(arm(true));
+		const arm = (trapMode) =>
+			ws.armMissingShipment(world, search, voyage, trapMode);
+		const row = rowOf(arm("trap-may-come"));
 		if (row?.attack?.trap && clockDueS(row.clock) - at > INCIDENT_ATTACK_S / 2)
-			armed = arm(lure || undefined);
+			armed = arm(lure ? "trap-may-come" : "always-real");
 	}
 	if (!armed) return null;
 	const start = armed.gameTime;

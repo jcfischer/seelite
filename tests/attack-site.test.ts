@@ -283,17 +283,20 @@ describe("an attack flown locally", () => {
 		);
 		const scene = attackScene(
 			system,
-			{ ...site, provoked: true },
+			{ ...site, provoked: true, struck: true },
 			victim,
 			raider,
 			at,
 		);
-		expect(scene.provoked).toBe(true);
+		expect(scene).toMatchObject({ provoked: true, struck: true });
 		const angry = withShipment(world, 0, {
 			...rowOf(world),
 			attack: { ...rowOf(world).attack, scene },
 		});
-		expect(open(angry, at).site.provoked).toBe(true);
+		expect(open(angry, at).site).toMatchObject({
+			provoked: true,
+			struck: true,
+		});
 	});
 
 	test("any slot of the system can be the attacker", () => {

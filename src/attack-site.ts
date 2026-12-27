@@ -8,7 +8,12 @@ import {
 	type RaiderOrders,
 	raiderAtDrop,
 } from "./duel";
-import { type AttackScene, endurance, type HullScene } from "./incident-attack";
+import {
+	type AttackScene,
+	endurance,
+	type HullScene,
+	pilotStruck,
+} from "./incident-attack";
 import type { Loadout } from "./loadout";
 import { openShipmentIn } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
@@ -30,6 +35,7 @@ export interface AttackSite {
 	readonly from: { readonly paceS: number; readonly points: number };
 	readonly firing: boolean;
 	readonly provoked: boolean;
+	readonly struck: boolean;
 }
 
 export interface OpenedAttack {
@@ -121,6 +127,7 @@ export function openAttack(
 			from: { paceS, points: endurance(freighter.condition) },
 			firing: false,
 			provoked: provoked === true,
+			struck: pilotStruck(scene!),
 		},
 		victim: { ...victim, condition: freighter.condition },
 		raider: hunterOf(
@@ -186,6 +193,7 @@ export function attackScene(
 		raider: hull(raider),
 		paceS: site.paceS,
 		...(site.provoked ? { provoked: true as const } : {}),
+		...(site.struck ? { struck: true as const } : {}),
 	};
 }
 

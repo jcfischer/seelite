@@ -1,6 +1,7 @@
 import { causeOf } from "./incident-cause";
 import { deliveryDueS } from "./incident-time";
 import type { MissingShipmentRow } from "./missing-shipment-state";
+import type { CargoTitle } from "./shipment-claim";
 
 const seconds = (atS: number) => `${Math.round(atS)} s`;
 const atSeconds = (atS: number) => `at ${seconds(atS)}`;
@@ -45,11 +46,12 @@ export function incidentEndLine(
 	return `Closed ${when(expiredAtS)}: ${seen ? `salvagers cleared the wreck. ${LOSS_TRACES[cause]}` : "the freighter was never found. Cause unknown."}`;
 }
 
-const TONNE = {
-	returned: (tonne: string) => `returned ${tonne}`,
-	released: (tonne: string) => `took ${tonne} as the captain's payment`,
-	salvage: (tonne: string) => `kept ${tonne} as salvage`,
-	stolen: (tonne: string) => `sold ${tonne} to a fence`,
+const returned = (tonne: string) => `returned ${tonne}`;
+const TONNE: Record<CargoTitle, typeof returned> = {
+	lapsed: returned,
+	released: (tonne) => `took ${tonne} as the captain's payment`,
+	salvage: (tonne) => `kept ${tonne} as salvage`,
+	stolen: (tonne) => `sold ${tonne} to a fence`,
 };
 
 /** A closed incident in the one line it keeps among the past jobs, with its
@@ -60,11 +62,13 @@ export function incidentPastLine(
 	nowS: number,
 ): string {
 	const when = (atS: number) => agoWords(nowS - atS);
+	if (row.phase === "freed")
+		return `Closed ${when(row.resolvedAtS!)}: the freighter got away. You fought off its attacker.`;
 	const { pod, cargo, recorder } = row.items;
-	const title = (cargo.title ?? "returned") as keyof typeof TONNE;
+	const settled = cargo.title ? TONNE[cargo.title] : returned;
 	const done = [
 		pod.state === "handed-over" && "brought the survivor to safety",
-		cargo.state === "handed-over" && TONNE[title](`1 t of ${row.binding.good}`),
+		cargo.state === "handed-over" && settled(`1 t of ${row.binding.good}`),
 		recorder.state === "handed-over" && "handed in the flight recorder",
 	].filter((act) => act !== false);
 	if (!done.length) return incidentEndLine(row, refinery, when)!;
