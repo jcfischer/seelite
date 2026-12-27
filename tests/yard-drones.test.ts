@@ -4,6 +4,7 @@ import {
 	type BufferGeometry,
 	type Group,
 	Mesh,
+	MeshStandardMaterial,
 	type Object3D,
 	Vector3,
 } from "three";
@@ -260,4 +261,30 @@ test("the work bay draws no more calls than the plain drones did", () => {
 	});
 	expect(calls).toBeLessThanOrEqual(CALLS_BEFORE);
 	expect(triangles).toBeLessThan(TRIANGLE_BUDGET);
+});
+
+test("the bay hides the hull under it from the occlusion pass, and its lights do not", () => {
+	pose(5);
+	const lit: string[] = [];
+	shop.traverse((mesh) => {
+		if (!(mesh instanceof Mesh)) return;
+		const solid =
+			mesh.material instanceof MeshStandardMaterial &&
+			!mesh.material.transparent;
+		if (solid) lit.push(mesh.name);
+		expect([mesh.name, mesh.castShadow, mesh.receiveShadow]).toEqual([
+			mesh.name,
+			solid,
+			solid,
+		]);
+	});
+	expect(lit).toContain("Work deck");
+	expect(lit).toContain("Hull plate");
+});
+
+test("the deck keeps its footprint and working height", () => {
+	const deck = new Box3().setFromPoints(inShop(arm("Work deck")));
+	expect(deck.max.z).toBeCloseTo(0, 6);
+	expect(deck.getSize(new Vector3()).x).toBeCloseTo(37, 6);
+	expect(deck.getSize(new Vector3()).y).toBeCloseTo(12, 6);
 });
