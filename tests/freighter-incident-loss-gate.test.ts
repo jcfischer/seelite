@@ -29,7 +29,6 @@ const facts = (over: Partial<LossFacts> = {}): LossFacts => ({
 	record,
 	shipPos: origin,
 	engaged: new Set(),
-	displayed: new Set(),
 	actors: [actor],
 	...over,
 });
@@ -60,7 +59,6 @@ test("the live gate still defers to what the pilot can see", () => {
 	expect(lossAllowed(facts(), binding, far)).toBe(true);
 	const seen = [
 		facts({ engaged: new Set([binding.key]) }),
-		facts({ displayed: new Set([binding.key]) }),
 		facts({ actors: actors.filter((a) => a !== actor) }),
 	];
 	for (const subject of seen)

@@ -274,25 +274,6 @@ exports[`the freighter incident as Game runs it (node #1623) a carrier that is e
 }
 `;
 
-exports[`the freighter incident as Game runs it (node #1623) a carrier that is a contact is not lost 1`] = `
-{
-  "credits": 100,
-  "deficits": {},
-  "handoffs": [],
-  "message": "",
-  "reports": [],
-  "revisions": [
-    0,
-    0,
-  ],
-  "trace": [
-    "adopt world world",
-    "save",
-  ],
-  "tx": 0,
-}
-`;
-
 exports[`the freighter incident as Game runs it (node #1623) a carrier that is unknown is not lost 1`] = `
 {
   "credits": 100,

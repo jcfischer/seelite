@@ -76,7 +76,6 @@ const loss = (over: Partial<LossFacts> = {}): LossFacts => ({
 	record,
 	shipPos: FAR,
 	engaged: new Set(),
-	displayed: new Set(),
 	actors: roster,
 	...over,
 });
@@ -171,11 +170,7 @@ describe("the incident clock", () => {
 	test("cancels a loss the pilot could see, and leaves the world it read alone", () => {
 		const { incident } = incidentWith();
 		const before = structuredClone(reserved);
-		for (const over of [
-			{ engaged: new Set([binding.key]) },
-			{ displayed: new Set([binding.key]) },
-			{ actors: [] },
-		])
+		for (const over of [{ engaged: new Set([binding.key]) }, { actors: [] }])
 			expect(row(incident.worldAt(loss(over)))).toBeUndefined();
 		expect(row(incident.worldAt(loss()))?.phase).toBe("lost");
 		expect(reserved).toEqual(before);

@@ -7846,7 +7846,6 @@ class Game {
 			record: this.world.system.record,
 			shipPos: this.world.ship.pos,
 			engaged: this.trafficEngagements,
-			displayed: this.trafficContacts,
 			actors: this.trafficCandidates(),
 			...this.attackFacts(encounter),
 		};

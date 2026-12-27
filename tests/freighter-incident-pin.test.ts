@@ -72,7 +72,6 @@ describe("the freighter incident as Game runs it (node #1623)", () => {
 
 	test.each([
 		["engaged", (g: any) => g.trafficEngagements.set(binding.key, {})],
-		["a contact", (g: any) => g.trafficContacts.set(binding.key, {})],
 		["unknown", (g: any) => (g.trafficActorByKey = () => undefined)],
 	] as const)("a carrier that is %s is not lost", (_, hold) => {
 		const run = incidentGame();

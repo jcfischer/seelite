@@ -44,7 +44,6 @@ function takenAt(at: number): WorldState {
 		record,
 		shipPos: add(freighterPos(world, at), v3(TRAFFIC_MATERIALIZE_KM - 1, 0, 0)),
 		engaged: new Set(),
-		displayed: new Set(),
 		actors: [],
 		near: { system, free: true, scene: null },
 	});
@@ -127,7 +126,6 @@ describe("an attack flown locally", () => {
 			record,
 			shipPos: add(victim.flight.ship.pos, v3(km, 0, 0)),
 			engaged: new Set<CarrierKey>(),
-			displayed: new Set<CarrierKey>(),
 			actors: [],
 			near: { system, free: true, scene: seen },
 		});
