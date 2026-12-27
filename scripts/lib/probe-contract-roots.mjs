@@ -851,6 +851,11 @@ const OWNERS = Object.freeze({
 	"probe-station.mjs": ["scripts/probe-station.mjs", "src/station.ts"],
 	"probe-system-sweep.mjs": [
 		"scripts/probe-system-sweep.mjs",
+		"scripts/lib/false-beacon-flight.mjs",
+		"src/attack-site.ts",
+		"src/distress-call.ts",
+		"src/encounter.ts",
+		"src/false-beacon.ts",
 		"src/relay-visit.ts",
 		"src/freighter-incident.ts",
 		"src/system-sweep.ts",
