@@ -1,8 +1,10 @@
 import {
+	AdditiveBlending,
 	BoxGeometry,
 	BufferAttribute,
 	type BufferGeometry,
 	CatmullRomCurve3,
+	CircleGeometry,
 	Color,
 	CylinderGeometry,
 	Euler,
@@ -61,7 +63,7 @@ function grime({ x, y, z }: Vector3) {
 		Math.sin(x * 5.1 + y * 2.3) +
 		Math.sin(y * 6.7 - z * 3.9) +
 		Math.sin(z * 7.3 + x * 3.1);
-	return 0.8 + 0.085 * blotch;
+	return 0.78 + 0.12 * blotch;
 }
 
 class Assembly {
@@ -384,11 +386,11 @@ function buildMiteBody(materials: Materials) {
 	const kit = new Assembly();
 	for (const side of [-1, 1]) {
 		const y = side * 0.36;
-		kit.box([2.3, 0.07, 0.09], [0, y, 0.5], PAINT.frame);
-		kit.box([2.3, 0.07, 0.09], [0, y, 0.12], PAINT.frame);
+		kit.box([2.3, 0.07, 0.09], [0, y, 0.5], PAINT.ivory);
+		kit.box([2.3, 0.07, 0.09], [0, y, 0.12], PAINT.ivory);
 		for (let i = 0; i < 6; i++) {
 			const x = -1.1 + i * 0.44;
-			kit.box([0.05, 0.05, 0.36], [x, y, 0.31], PAINT.frame);
+			kit.box([0.05, 0.05, 0.36], [x, y, 0.31], PAINT.ivory);
 			if (i < 5)
 				kit.rod(
 					[x, y, i % 2 ? 0.48 : 0.14],
@@ -551,8 +553,8 @@ function buildMiteBody(materials: Materials) {
 			const x = end * 1.4;
 			const y = side * 0.86;
 			const inner = end * 1.12;
-			kit.rod([inner, side * 0.36, 0.5], [x, y, 0.42], 0.04, PAINT.frame);
-			kit.rod([inner, side * 0.36, 0.12], [x, y, 0.24], 0.04, PAINT.frame);
+			kit.rod([inner, side * 0.36, 0.5], [x, y, 0.42], 0.045, PAINT.steel);
+			kit.rod([inner, side * 0.36, 0.12], [x, y, 0.24], 0.045, PAINT.steel);
 			kit.rod(
 				[end * 0.68, side * 0.36, 0.5],
 				[x, y, 0.36],
@@ -573,7 +575,7 @@ function buildMiteBody(materials: Materials) {
 			const knee: Triple = [end * 0.84, side * 0.86, -0.12];
 			const foot: Triple = [end * 0.74, side * 0.98, -0.72];
 			kit.rod(hip, knee, 0.045, PAINT.ivory);
-			kit.rod(knee, foot, 0.036, PAINT.frame);
+			kit.rod(knee, foot, 0.04, PAINT.steel);
 			kit.rod(
 				[knee[0], knee[1] - side * 0.07, knee[2]],
 				[knee[0], knee[1] + side * 0.07, knee[2]],
@@ -596,6 +598,8 @@ function buildMiteBody(materials: Materials) {
 				{ sides: 12, tip: 0.16 },
 			);
 		}
+	for (const end of [-1, 1])
+		kit.lamp([0.08, 0.08, 0.05], [end * 1.12, 0, 0.56], LAMP.work);
 	return kit.build("Mite 03", materials);
 }
 
@@ -738,6 +742,8 @@ function buildBuilderBody(materials: Materials) {
 				sides: 5,
 			});
 		}
+		kit.rod([x, 0, 0.8], [x, 0, 0.92], 0.09, PAINT.dark);
+		kit.lamp([0.13, 0.13, 0.1], [x, 0, 0.96], LAMP.amber);
 		kit.casting([0.44, 0.5, 0.5], [side * 1.5, 0, -0.5], PAINT.frame, 0.04);
 		floodlight(kit, [side * 0.98, 0.98, -0.16], 0.32, 0.18);
 	}
@@ -1024,6 +1030,25 @@ export function buildBuilder(materials: Materials) {
 		rigging.position.copy(at).negate();
 	}
 	return { drone, stand, clamps: [arms[0], arms[1]] as const, torch: arms[2] };
+}
+
+export function floodPool([x, y]: readonly [number, number], radius: number) {
+	const shape = new CircleGeometry(radius, 28).scale(1, 0.72, 1);
+	const colors = new Float32Array(shape.attributes.position.count * 3);
+	new Color(LAMP.work).multiplyScalar(0.42).toArray(colors);
+	shape.setAttribute("color", new BufferAttribute(colors, 3));
+	const pool = new Mesh(
+		shape,
+		new MeshBasicMaterial({
+			vertexColors: true,
+			transparent: true,
+			blending: AdditiveBlending,
+			depthWrite: false,
+		}),
+	);
+	pool.name = "Flood pool";
+	pool.position.set(x, y, 0.03);
+	return pool;
 }
 
 export { droneMaterials };

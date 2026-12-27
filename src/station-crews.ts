@@ -24,7 +24,12 @@ import {
 import { WORK_LIGHT_GAIN } from "./shipyard-flight";
 import type { ActivityKind } from "./station-activity";
 import { plate as worn } from "./ship-surface";
-import { buildBuilder, buildMite, droneMaterials } from "./yard-drones";
+import {
+	buildBuilder,
+	buildMite,
+	droneMaterials,
+	floodPool,
+} from "./yard-drones";
 import { utilityShuttle } from "./utility-shuttle";
 
 const smooth = MathUtils.smoothstep;
@@ -166,7 +171,7 @@ function buildWeldBay(parent: Group) {
 	line.name = "Inspection line";
 	const builder = buildBuilder(materials);
 	builder.stand(new Vector3(0, 0, 3.3));
-	shop.add(builder.drone);
+	shop.add(builder.drone, floodPool([0, 0.7], 4.6));
 	const plate = block(shop, primer, [4.3, 2.61, 0.18], [0, 0, 0]);
 	plate.name = "Hull plate";
 	const heat = lamp(0xff7023);
