@@ -636,6 +636,7 @@ describe("the report's exact words", () => {
 					["pod", "Transfer survivor"],
 					["cargo", `Return claimed ${good}`],
 					["recorder", "Submit flight recorder"],
+					["recording-copy", "Copy flight recording"],
 				] as const
 			).map(([item, label]) => ({
 				item,

@@ -205,7 +205,12 @@ test("leaving ends the request while other items are still aboard", () => {
 	const left = jump(act(all, "pod"));
 	expect(rowOf(left).rescue?.unanswered).toBe(true);
 	expect(report(left)[0].lines.join()).not.toContain("asks for passage");
-	expect(items(left)).toEqual(["cargo", "recorder", "cargo-release"]);
+	expect(items(left)).toEqual([
+		"cargo",
+		"recorder",
+		"cargo-release",
+		"recording-copy",
+	]);
 	expect(report(act(act(left, "cargo"), "recorder"))).toEqual(past);
 });
 
@@ -245,7 +250,7 @@ describe("an incident whose items were never all recovered", () => {
 	test("stays open while the pilot still holds something from it", () => {
 		const held = later(aboard(["recorder"]), gone);
 		expect(report(held)[0].closedAtS).toBeUndefined();
-		expect(items(held)).toEqual(["recorder"]);
+		expect(items(held)).toEqual(["recorder", "recording-copy"]);
 		const done = act(held, "recorder");
 		expect(report(done)[0].lines).toEqual([
 			`${closed} You handed in the flight recorder. Salvagers took the rest.`,

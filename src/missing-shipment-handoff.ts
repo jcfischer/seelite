@@ -1,3 +1,11 @@
+import {
+	RECORDING_STEPS,
+	isRecordingStep,
+	recordingLines,
+	recordingOffer,
+	hasRecording,
+	type RecordingStep,
+} from "./recording-market";
 import { lostAtS, pilotStruck } from "./incident-attack";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
@@ -50,7 +58,12 @@ export { shipmentPortRefusal } from "./shipment-port";
 export type ShipmentItem = (typeof SHIPMENT_ITEM_KEYS)[number];
 const TITLE_STEPS = ["cargo-release", "cargo-salvage", "cargo-fence"] as const;
 export type TitleStep = (typeof TITLE_STEPS)[number];
-export type ShipmentStep = ShipmentItem | PassageStep | BerthStep | TitleStep;
+export type ShipmentStep =
+	| ShipmentItem
+	| PassageStep
+	| BerthStep
+	| TitleStep
+	| RecordingStep;
 
 const isTitleStep = (step: ShipmentStep): step is TitleStep =>
 	(TITLE_STEPS as readonly ShipmentStep[]).includes(step);
@@ -116,6 +129,14 @@ export function shipmentTransferRefusal(
 	if (isPassageStep(item))
 		return passageRefusal(world, { galaxy, incidentId, item, port }, at, pilot);
 	const row = findShipment(world.galaxies[galaxy], incidentId);
+	if (isRecordingStep(item)) {
+		if (!row || !isRequester(row, port))
+			return "Visit the requesting refinery.";
+		return (
+			shipmentPortRefusal(world, port, at) ??
+			(recordingOffer(row, item, at) ? null : "No recording offer available.")
+		);
+	}
 	if (isTitleStep(item)) return titleRefusal(world, row, item, port, at);
 	if (row?.items[item].state !== "held") return "That item is not aboard.";
 	if (item !== "pod" && !isRequester(row, port))
@@ -166,7 +187,7 @@ function titleRefusal(
 		: "No lawful market buys claimed cargo.";
 }
 
-function tonnePriceCr(
+export function tonnePriceCr(
 	world: WorldState,
 	row: MissingShipmentRow,
 	port: ShipmentPort,
@@ -415,6 +436,7 @@ export function shipmentHandedOver(
 	const { item, port } = transfer;
 	if (isPassageStep(item))
 		return passageTaken(world, { galaxy, incidentId, item, port }, at);
+	if (isRecordingStep(item)) return world;
 	const key = isTitleStep(item) ? "cargo" : item;
 	const items = {
 		...row.items,
@@ -588,25 +610,34 @@ function wreckHandoff(
 	)
 		return null;
 	const closed = row.resolvedAtS !== undefined;
-	if (closed && !pendingPassage(row) && !passageAsked(world, row, at, pilot))
+	if (
+		closed &&
+		!hasRecording(row) &&
+		!pendingPassage(row) &&
+		!passageAsked(world, row, at, pilot)
+	)
 		return pastHandoff(row, refinery, at);
 	const { galaxy, good } = row.binding;
 	const incidentId = memoryIncidentId(row);
-	const actions = STEPS.filter(
-		(item) =>
-			!shipmentTransferRefusal(
-				world,
-				{ galaxy, incidentId, item, port },
-				at,
-				pilot,
-			),
-	).map((item) => ({
-		item,
-		galaxy,
-		incidentId,
-		label: BUTTONS[item](good),
-	}));
-	if (closed)
+	const actions: ShipmentHandoffAction[] = [...STEPS, ...RECORDING_STEPS]
+		.filter(
+			(item) =>
+				!shipmentTransferRefusal(
+					world,
+					{ galaxy, incidentId, item, port },
+					at,
+					pilot,
+				),
+		)
+		.map((item) => ({
+			item,
+			galaxy,
+			incidentId,
+			label: isRecordingStep(item)
+				? recordingOffer(row, item, at)!.label
+				: BUTTONS[item](good),
+		}));
+	if (closed && !hasRecording(row))
 		return {
 			incidentId,
 			title: "Passage home.",
@@ -618,6 +649,7 @@ function wreckHandoff(
 			itemLine(world, row, item, refinery, at),
 		),
 		...incidentMemoryLines(row),
+		...recordingLines(row),
 		...passageLines(world, row, port, at, pilot),
 		...[incidentEndLine(row, refinery) ?? []].flat(),
 	];

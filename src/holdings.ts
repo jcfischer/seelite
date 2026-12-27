@@ -1,3 +1,10 @@
+import { rememberIncident, transferIncidentCopy } from "./incident-memory";
+import {
+	type RecordingStep,
+	localRecording,
+	recordingOffer,
+	isRecordingStep,
+} from "./recording-market";
 import { type ArcPlay, arcsOnDock, type RequestMessage } from "./arc-play";
 import {
 	accountOf,
@@ -22,6 +29,7 @@ import {
 } from "./loadout";
 import {
 	fencePriceCr,
+	tonnePriceCr,
 	type ShipmentTransfer,
 	shipmentHandedOver,
 	shipmentTransferRefusal,
@@ -592,6 +600,49 @@ function settle(
 	};
 }
 
+function handOverRecording(
+	holdings: Holdings,
+	world: WorldState,
+	transfer: Extract<ShipmentTransfer, { item: RecordingStep }>,
+	at: number,
+	holdT: number,
+): Applied {
+	const reason = shipmentTransferRefusal(world, transfer, at);
+	if (reason) return unchanged(holdings, world, { ...QUIET, message: reason });
+	const { galaxy, incidentId, port } = transfer;
+	const row = findShipment(world.galaxies[galaxy], incidentId)!;
+	const { receipt, label } = recordingOffer(row, transfer.item, at)!;
+	const signals = { ...QUIET, message: label, readied: true };
+	if (receipt) {
+		const filed = transferIncidentCopy(world, {
+			galaxy,
+			incidentId,
+			...receipt,
+		});
+		if (filed === world) return unchanged(holdings, world, QUIET);
+		return {
+			holdings: rewardHandover(holdings, receipt.paidCr, at),
+			world: filed,
+			signals,
+		};
+	}
+	const memory =
+		transfer.item === "recording-copy"
+			? localRecording(
+					row,
+					row.memory?.recordingCr ?? tonnePriceCr(world, row, port, at, holdT),
+				)
+			: {
+					...row.memory!,
+					copies: row.memory!.copies.filter((id) => id !== "recording"),
+				};
+	return {
+		holdings,
+		world: rememberIncident(world, galaxy, incidentId, memory),
+		signals,
+	};
+}
+
 function handOver(
 	holdings: Holdings,
 	world: WorldState,
@@ -603,6 +654,14 @@ function handOver(
 		jumpRangeLy: commanderJumpRangeLy(holdings.commander),
 		loadout: holdings.commander.loadout,
 	};
+	if (isRecordingStep(transfer.item))
+		return handOverRecording(
+			holdings,
+			world,
+			{ ...transfer, item: transfer.item, port: transfer.port! },
+			at,
+			hold.capacityT,
+		);
 	const moved = shipmentHandedOver(world, transfer, at, hold.capacityT, pilot);
 	if (moved === world)
 		return unchanged(holdings, world, {
@@ -650,6 +709,14 @@ function handOver(
 		default:
 			return unmoved;
 	}
+	return { ...unmoved, holdings: rewardHandover(holdings, rewardCr, at) };
+}
+function rewardHandover(
+	holdings: Holdings,
+	rewardCr: number,
+	at: number,
+): Holdings {
+	if (!rewardCr) return holdings;
 	const commander = changeCash(holdings.commander, rewardCr, rewardCr);
 	const ladders = withCapstone(
 		commander.accounting && holdings.commander.accounting
@@ -657,11 +724,7 @@ function handOver(
 			: ladderAfterSettlement(holdings.ladders, rewardCr, commander.cargo),
 		at,
 	);
-	return {
-		holdings: { ...holdings, commander, ladders },
-		world: moved,
-		signals,
-	};
+	return { ...holdings, commander, ladders };
 }
 
 function trade(

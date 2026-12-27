@@ -1,4 +1,4 @@
-import { stoppedAtS } from "./incident-attack";
+import { lostAtS, stoppedAtS } from "./incident-attack";
 import {
 	findShipment,
 	memoryIncidentId,
@@ -15,6 +15,13 @@ export interface IncidentFact {
 	knower: string;
 	subject: string;
 }
+export const recordingFact = (row: MissingShipmentRow): IncidentFact => ({
+	id: "recording",
+	source: "Flight recorder",
+	subject: row.cause === "accident" ? "collision" : "incoming fire",
+	atS: lostAtS(row),
+	knower: "Pilot",
+});
 export interface IncidentPromise {
 	id: string;
 	kind: "passage" | "exclusive";
@@ -27,6 +34,7 @@ export interface IncidentPromise {
 export interface IncidentMemory {
 	incidentId: string;
 	facts: IncidentFact[];
+	recordingCr?: number;
 	copies: string[];
 	contacts: { name: string; fact: string; atS: number }[];
 	promises: IncidentPromise[];
@@ -98,6 +106,7 @@ export function parseIncidentMemory(
 	const m = object(raw, [
 		"incidentId",
 		"facts",
+		"recordingCr",
 		"copies",
 		"contacts",
 		"promises",
@@ -116,6 +125,22 @@ export function parseIncidentMemory(
 	}
 	unique(facts.map((f) => f.id));
 	const fact = (id: unknown) => facts.find((f) => f.id === id);
+	if (m.recordingCr !== undefined) {
+		const expected = recordingFact(row);
+		const observed = fact(expected.id);
+		if (
+			!Number.isFinite(m.recordingCr) ||
+			!Number.isSafeInteger(m.recordingCr * 10) ||
+			m.recordingCr <= 0 ||
+			row.items.recorder.state === "wreck" ||
+			!observed ||
+			observed.source !== expected.source ||
+			observed.knower !== expected.knower ||
+			observed.subject !== expected.subject ||
+			observed.atS !== expected.atS
+		)
+			fail();
+	}
 	const copies = rows(m.copies);
 	unique(copies);
 	if (!copies.every((id) => named(id) && fact(id))) fail();
@@ -205,7 +230,9 @@ export function rememberIncident(
 	const previous = row.memory;
 	if (
 		previous &&
-		(!kept(previous.facts, parsed.facts) ||
+		((previous.recordingCr !== undefined &&
+			parsed.recordingCr !== previous.recordingCr) ||
+			!kept(previous.facts, parsed.facts) ||
 			!kept(previous.contacts, parsed.contacts) ||
 			!kept(previous.receipts, parsed.receipts) ||
 			!keptPromises(previous.promises, parsed.promises))
