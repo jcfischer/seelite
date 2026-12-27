@@ -53,6 +53,7 @@ export interface ShipmentAttack {
 	arrivesAtS?: number;
 	byPilot?: true;
 	called?: true;
+	trap?: true;
 }
 
 /** When this clock runs out: never while it stands still. */

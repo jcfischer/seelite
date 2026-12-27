@@ -33,6 +33,7 @@ export async function attackedGame(
 		state?: Record<string, unknown>;
 		shipped?: readonly string[];
 		from?: number;
+		armed?: WorldState;
 	} = {},
 ) {
 	const world = makeWorld(47);
@@ -85,7 +86,7 @@ export async function attackedGame(
 				].filter((name) => !more.shipped?.includes(name)),
 			),
 			world,
-			commerceWorld: advanceTo(armed, at),
+			commerceWorld: advanceTo(more.armed ?? armed, at),
 			leg: newFlightLeg(),
 			dock: { phase: "flying" },
 			dead: false,

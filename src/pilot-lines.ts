@@ -155,6 +155,7 @@ export const DISTRESS_LINES = {
 	mayday:
 		"Mayday. We're a freighter, and someone's shooting at us. Can anyone help?",
 	follow: "Follow our beacon. Please hurry.",
+	again: "We're still here. Please hurry.",
 	safe: "They're gone. Thank you. We can make port from here.",
 } as const;
 

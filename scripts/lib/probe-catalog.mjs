@@ -19,6 +19,11 @@ const entry = (file, contract, evidence) =>
 export const PROBE_CATALOG = Object.freeze(
 	[
 		entry(
+			"probe-star-glow.mjs",
+			"Measures the reported bright star's halo at equal radii in the held lost-ship view, restores the vendor kernel to reproduce its square, and switches bloom off to identify the stage.",
+			["star glow", "bloom", "square halo", "stage comparison"],
+		),
+		entry(
 			"probe-missing-freighter.mjs",
 			"Starts a guided commander, follows the overdue shipment through its market, request, radio and sweep leads, approaches and scoops its independent recoveries, and reloads before and after settlement; a second flight leaves evidence unresolved.",
 			[

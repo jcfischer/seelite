@@ -130,6 +130,7 @@ export const FIXTURE = Object.freeze({
  */
 /** @type {Readonly<Record<number, string>>} */
 export const LEVERS = Object.freeze({
+	1704: "bright stars whose glow fades without a square",
 	1676: "Orbital Metropolis trade approach and outward wheels",
 	1414: "the whole unlit ship receding from an ejected pilot",
 	1413: "the pilot's lost hull exploding from outside before the dark frame",
@@ -1345,14 +1346,14 @@ export const VIEWS = Object.freeze([
 	},
 	{
 		name: "eject-receding-ship",
-		covers: [1414],
-		what: "The whole unlit courier receding below the pilot in the escape pod.",
+		covers: [1414, 1704],
+		what: "The whole unlit courier receding below the pilot in the escape pod. The bright background stars show the glow around their cores.",
 		shot: { kind: "eject-ship", view: "chase" },
 	},
 	{
 		name: "lost-ship-explosion",
-		covers: [1413],
-		what: "The pilot's own courier exploding from outside, with the world held and the cabin dark.",
+		covers: [1413, 1704],
+		what: "The pilot's own courier exploding from outside, with the world held and the cabin dark. The bright background stars show the glow around their cores.",
 		shot: { kind: "lost-ship", view: "chase" },
 	},
 	{

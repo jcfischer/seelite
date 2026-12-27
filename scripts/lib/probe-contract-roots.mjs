@@ -4,6 +4,11 @@
  * An unmapped source or new probe expands to the full suite.
  */
 const OWNERS = Object.freeze({
+	"probe-star-glow.mjs": [
+		"scripts/probe-star-glow.mjs",
+		"src/bloom.ts",
+		"src/backdrop.ts",
+	],
 	"probe-missing-freighter.mjs": [
 		"scripts/probe-missing-freighter.mjs",
 		"src/freighter-incident.ts",
@@ -851,6 +856,11 @@ const OWNERS = Object.freeze({
 	"probe-station.mjs": ["scripts/probe-station.mjs", "src/station.ts"],
 	"probe-system-sweep.mjs": [
 		"scripts/probe-system-sweep.mjs",
+		"scripts/lib/false-beacon-flight.mjs",
+		"src/attack-site.ts",
+		"src/distress-call.ts",
+		"src/encounter.ts",
+		"src/false-beacon.ts",
 		"src/relay-visit.ts",
 		"src/freighter-incident.ts",
 		"src/system-sweep.ts",
@@ -975,6 +985,7 @@ export const LIVE_ROOTS = Object.freeze([
 	"src/settings.ts",
 	"src/sim.ts",
 	"src/output-stage.ts",
+	"src/bloom.ts",
 	"src/light-rig.ts",
 	"src/backdrop.ts",
 	"src/ship-mesh.ts",

@@ -19,7 +19,7 @@ import { openShipmentIn } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { RAIDER_HULL_ID } from "./raider-slots";
 import { fullCondition, type ShipCondition } from "./ship-condition";
-import type { System } from "./sim";
+import type { Ship, System } from "./sim";
 import { type Engagement, engage } from "./traffic-engagement";
 import { add, length, sub } from "./vec3";
 import type { WorldState } from "./world-state";
@@ -64,6 +64,36 @@ export function ownedAttack(
 	return row?.phase === "attacked" && row.clock!.local ? row : null;
 }
 
+const hunterOf = (
+	ship: Ship,
+	{ nose, up, condition }: HullScene,
+	prey: Ship,
+	seed: number,
+	fit: Loadout,
+): Raider => {
+	const flight: CombatEnemyState = {
+		...raiderAtDrop(ship.pos, prey, seed),
+		ship,
+		nose,
+		up,
+	};
+	return { flight, condition, combat: combatFit(RAIDER_HULL_ID, fit) };
+};
+
+/** The raider of an owned trap, waiting where its false call came from. */
+export function openTrap(
+	system: System,
+	row: MissingShipmentRow,
+	seed: number,
+	fit: Loadout,
+	at: number,
+): Raider {
+	const { bodyId, freighter, raider } = row.attack!.scene!;
+	const ship = flown(system, bodyId, raider, at);
+	const bait = flown(system, bodyId, freighter, at);
+	return hunterOf(ship, raider, bait, seed, fit);
+}
+
 /** Both ships of an owned attack, flying from exactly what its row holds. */
 export function openAttack(
 	world: WorldState,
@@ -88,13 +118,6 @@ export function openAttack(
 			byPilot: false,
 		},
 	);
-	const hunter = flown(system, bodyId, raider, at);
-	const flight: CombatEnemyState = {
-		...raiderAtDrop(hunter.pos, { pos, vel }, seeds.raider),
-		ship: hunter,
-		nose: raider.nose,
-		up: raider.up,
-	};
 	return {
 		site: {
 			key,
@@ -107,11 +130,13 @@ export function openAttack(
 			struck: pilotStruck(scene!),
 		},
 		victim: { ...victim, condition: freighter.condition },
-		raider: {
-			flight,
-			condition: raider.condition,
-			combat: combatFit(RAIDER_HULL_ID, fit.raider),
-		},
+		raider: hunterOf(
+			flown(system, bodyId, raider, at),
+			raider,
+			{ pos, vel },
+			seeds.raider,
+			fit.raider,
+		),
 	};
 }
 

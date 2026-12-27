@@ -326,7 +326,7 @@
 		"tests/miner-mounts-save.test.ts": 15,
 		"tests/mining-beam.test.ts": 1,
 		"tests/mining-capacity.test.ts": 1,
-		"tests/mining-comparison.test.ts": 30461,
+		"tests/mining-comparison.test.ts": 16623,
 		"tests/mining-economy.test.ts": 133,
 		"tests/mining-goods.test.ts": 140,
 		"tests/mining-mount-beam.test.ts": 57,

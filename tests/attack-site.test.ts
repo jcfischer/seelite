@@ -3,6 +3,7 @@ import {
 	attackOrders,
 	attackScene,
 	openAttack,
+	openTrap,
 	ownedAttack,
 	paceAttack,
 } from "../src/attack-site";
@@ -105,6 +106,13 @@ describe("an attack flown locally", () => {
 		const system = makeSystem(record, at);
 		const scene = attackScene(system, site, victim, raider, at);
 		sameScene(scene, row.attack!.scene!);
+	});
+
+	test("a trap's raider waits just where an attack's raider flies", () => {
+		const system = makeSystem(record, at);
+		expect(openTrap(system, rowOf(world), 12, loadout, at)).toEqual(
+			open(world, at).raider,
+		);
 	});
 
 	test("leaves and comes back in the same pose, speed and state", () => {

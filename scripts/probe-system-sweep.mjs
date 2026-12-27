@@ -6,6 +6,13 @@ import {
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
+import {
+	afterTrap,
+	answerFalseCall,
+	declineCall,
+	startCall,
+} from "./lib/false-beacon-flight.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 
 const origin = await guardedOrigin(
@@ -487,6 +494,124 @@ try {
 	);
 	await anarchyPage.screenshot({ path: "/tmp/node769-anarchy-sweep.png" });
 	await anarchyContext.close();
+
+	const CALL_SEED = 3;
+	const shots = process.env.FALSE_BEACON_SHOTS;
+	const boot = async (target, options) => {
+		await target.goto(gameUrl(origin, options), { waitUntil: "load" });
+		await bootedGame(target);
+		await courierDeckDrawn(target);
+	};
+	const callPage = async () => {
+		const callContext = await browser.newContext({
+			viewport: { width: 1440, height: 900 },
+		});
+		const opened = await callContext.newPage();
+		watch(opened);
+		await boot(opened, { seed: CALL_SEED });
+		return opened;
+	};
+	const calls = {};
+	for (const kind of ["real", "false"]) {
+		const opened = await callPage();
+		const started = await opened.evaluate(startCall, kind === "false");
+		calls[kind] = { started, ...(await opened.evaluate(declineCall)) };
+		if (shots)
+			await opened.screenshot({ path: `${shots}/declined-${kind}.png` });
+		await opened.context().close();
+	}
+	const { real: realCall, false: falseCall } = calls;
+	console.log(
+		"calls",
+		JSON.stringify({
+			started: falseCall.started,
+			first: falseCall.moments[0],
+			again: falseCall.again,
+			after: { real: realCall.after, false: falseCall.after },
+		}),
+	);
+	check(
+		"one voyage starts a real call or a false one",
+		falseCall.started.trap &&
+			!realCall.started.trap &&
+			falseCall.started.key === realCall.started.key &&
+			falseCall.started.leftS === realCall.started.leftS,
+	);
+	const unlike = falseCall.moments.findIndex(
+		(moment, i) =>
+			JSON.stringify(moment) !== JSON.stringify(realCall.moments[i]),
+	);
+	check(
+		"until its time is up a false call looks and sounds like a real one",
+		unlike === -1 &&
+			falseCall.moments.length === realCall.moments.length &&
+			falseCall.moments[0].radio !== null &&
+			falseCall.moments.every((m) => m.beacon && m.hostiles === 0),
+		unlike === -1
+			? `${falseCall.moments.length} moments`
+			: JSON.stringify([falseCall.moments[unlike], realCall.moments[unlike]]),
+	);
+	check(
+		"both crews say they are still there when they are hailed again",
+		falseCall.again !== null && falseCall.again === realCall.again,
+		falseCall.again,
+	);
+	check(
+		"a false call that is ignored ends with no wreck, shortage or raider",
+		falseCall.after.phase === null &&
+			!falseCall.after.beacon &&
+			falseCall.after.hostiles === 0 &&
+			falseCall.after.shortages === 0 &&
+			falseCall.after.jumpsLeft > 0 &&
+			realCall.after.phase === "lost" &&
+			realCall.after.beacon,
+		JSON.stringify([falseCall.after, realCall.after]),
+	);
+	const lured = await callPage();
+	const lure = await lured.evaluate(startCall, true);
+	const saveCall = () =>
+		lured.evaluate(async () => {
+			const g = window.__seelite;
+			g.saveFlush("quit");
+			await g.saveStore?.settled();
+			return g.world.gameTime;
+		});
+	await lured.evaluate(() => window.__call.run(5));
+	await saveCall();
+	await boot(lured);
+	const met = await lured.evaluate(answerFalseCall);
+	if (shots) await lured.screenshot({ path: `${shots}/sprung.png` });
+	console.log("answered", JSON.stringify({ lure, met }));
+	check(
+		"a reload keeps the false call as made, and does not repeat it",
+		met.kept?.called === true && met.said === 0,
+		JSON.stringify(met.kept),
+	);
+	check(
+		"inside local flight the beacon gives way to its one raider and no freighter",
+		met.sprungKm <= met.reachKm &&
+			met.raider === met.kept?.slot &&
+			!met.beacon &&
+			met.site === null &&
+			!met.freighterFights &&
+			met.rows === 0 &&
+			met.origins.filter((o) => o === "trap").length === 1,
+		JSON.stringify(met),
+	);
+	check(
+		"the raider attacks the pilot who dropped out beside it",
+		met.origins.at(-1) === "provoked" && met.hurt,
+		JSON.stringify(met.origins),
+	);
+	await saveCall();
+	await boot(lured);
+	const ended = await lured.evaluate(afterTrap);
+	check(
+		"another reload brings back neither the call nor a second raider",
+		ended.traps === 0 && !ended.fighting && ended.jumpsLeft > 0,
+		JSON.stringify(ended),
+	);
+	await lured.context().close();
 } finally {
 	await browser.close();
 }

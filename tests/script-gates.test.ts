@@ -473,6 +473,27 @@ test("every bun the CI workflow installs is the pinned release the shard flags e
 	expect(writtenVersions).toEqual(setups.map(() => PINNED_BUN));
 });
 
+test("the timing entry check judges every shard and cannot hold back a deploy", () => {
+	const { jobs, steps } = ciWorkflow();
+	const job = jobs.find((j) => j.name === "timings");
+	expect(job?.needs).toEqual(["unit"]);
+	expect(job?.condition).toBe(
+		"${{ !cancelled() && needs.unit.result != 'skipped' }}",
+	);
+	expect(job?.continueOnError).toBe(
+		"${{ github.event_name != 'pull_request' }}",
+	);
+	expect(waitsOn("deploy").has("timings")).toBe(false);
+	const own = steps.filter((s) => s.job === "timings");
+	expect(own.map((s) => s.condition)).toEqual(own.map(() => undefined));
+	expect(own.map((s) => letsFailurePass(s.continueOnError))).toEqual(
+		own.map(() => false),
+	);
+	expect(own.at(-1)?.run).toBe(
+		"node scripts/check-unit-timings.mjs unit-timings",
+	);
+});
+
 test("the timings file the shards balance on is one bun reads", () => {
 	const timings = JSON.parse(
 		readFileSync(repoPath("tests/timings.json"), "utf8"),
