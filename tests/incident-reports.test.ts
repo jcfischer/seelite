@@ -18,7 +18,6 @@ import {
 	visitStation,
 } from "../src/incident-reports";
 import { INCIDENT_INTERVENTION_S } from "../src/incident-time";
-import { STATION_REPORTS } from "../src/pilot-lines";
 import { boardBody } from "../src/requests-view";
 import { emptyRequests } from "../src/requests";
 import {
@@ -30,7 +29,12 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { makeWorldAtSystem } from "../src/sim";
 import { generateContents } from "../src/system";
-import { advanceTo, type WorldState } from "../src/world-state";
+import {
+	advanceTo,
+	newWorld,
+	reserveMissingShipment,
+	type WorldState,
+} from "../src/world-state";
 import { idleIncident } from "./helpers/idle-incident";
 import { incidentGame } from "./helpers/incident-game";
 import { incident } from "./helpers/shipment-incident";
@@ -368,7 +372,7 @@ describe("the station radio", () => {
 
 	test("answers with what it heard, who heard it and how old it is", () => {
 		const { radio, rows } = hail(later, hearing);
-		expect(rows()).toContain(STATION_REPORTS.say);
+		expect(rows()).toContain("Any distress calls?");
 		radio.walk(1);
 		expect(radio.screen()?.rows.find((r) => r.marked)?.id).toBe(
 			"topic:distress-calls",
@@ -381,7 +385,7 @@ describe("the station radio", () => {
 	});
 
 	test("a station that heard nothing is not asked", () => {
-		expect(hail(later, outOfRange).rows()).not.toContain(STATION_REPORTS.say);
+		expect(hail(later, outOfRange).rows()).not.toContain("Any distress calls?");
 	});
 });
 
@@ -407,7 +411,7 @@ describe("the Board", () => {
 			notices: [...notices(later, hearing), ...notices(later, hearing)],
 		} as never);
 		expect(two).toContain(
-			'</p><p class="lc-request-owed" data-live-station-report>',
+			'</small></p><p class="lc-request-owed" data-live-station-report>',
 		);
 	});
 });
@@ -471,26 +475,28 @@ describe("which attacks call", () => {
 	});
 
 	test("an attack still being fought is heard from where it began", () => {
-		const fought = incident(47, 36);
+		const record = galaxy.systems[36];
+		const reserved = reserveMissingShipment(
+			newWorld(47),
+			record,
+			buildHaulerPlans(galaxy, 36, (i) =>
+				generateContents(galaxy.systems[i]),
+			).map((p) => p.actor),
+		);
+		const [row] = reserved.galaxies[0].missingShipments;
 		const world: WorldState = {
-			...fought.reserved,
-			galaxies: fought.reserved.galaxies.map((env, i) =>
+			...reserved,
+			galaxies: reserved.galaxies.map((env, i) =>
 				i
 					? env
 					: {
 							...env,
-							missingShipments: [
-								{
-									...env.missingShipments[0],
-									phase: "attacked",
-									attack: {},
-								},
-							],
+							missingShipments: [{ ...row, phase: "attacked", attack: {} }],
 						},
 			),
 		};
 		expect(
-			reportsOf(hearIncidents(world, fought.binding.lossAtS + 1)),
+			reportsOf(hearIncidents(world, row.binding.lossAtS + 1)),
 		).toHaveLength(1);
 	});
 
@@ -618,6 +624,7 @@ describe("the store", () => {
 		["an identity that is not text", [{ ...report(5), incidentId: ["a"] }]],
 		["an identity too long", [{ ...report(5), incidentId: "a".repeat(129) }]],
 		["one good row and one bad", [report(5), null]],
+		["a time that is not a number", [{ ...report(5), atS: "5" }]],
 	])("refuses a saved list that is %s", (_, raw) => {
 		expect(() => parseIncidentReports(raw, 100)).toThrow("incident reports");
 	});

@@ -111,8 +111,8 @@ function observed(
 	const unanswered =
 		row.timeline?.outcome === "lost" && !row.attack?.byPilot
 			? lostAtS(row) + INCIDENT_INTERVENTION_S
-			: undefined;
-	const silent = unanswered !== undefined && unanswered <= at;
+			: Number.POSITIVE_INFINITY;
+	const silent = unanswered <= at;
 	const atS = silent ? unanswered : row.binding.lossAtS;
 	return hearers(seed, row).map((station) => ({
 		incidentId: memoryIncidentId(row),
