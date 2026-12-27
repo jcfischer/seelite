@@ -190,7 +190,7 @@ describe("on the radio", () => {
 		requestDocking: () => "",
 		offerAid: () => "",
 		shipSays: () => {},
-		tone: (sound = "message") => tones.push(sound),
+		tone: (sound) => tones.push(sound ?? "message"),
 	};
 	const run = (seconds: number) => {
 		for (let t = 0; t < seconds; t += 0.5) {
