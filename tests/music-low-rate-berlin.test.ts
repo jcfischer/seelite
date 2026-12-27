@@ -5,6 +5,6 @@ import {
 } from "../src/music-generate-berlin";
 import { staysInScale } from "./helpers/music-rates";
 
-describe("the sequenced beds at the rates a device may run", () => {
+describe("the Berlin bed at the rates a device may run", () => {
 	staysInScale("berlin", berlinFlightBed, berlinStationBed);
 });

@@ -5,7 +5,7 @@ import {
 } from "../src/music-generate-school";
 import { peakOf, staysInScale } from "./helpers/music-rates";
 
-describe("the sequenced beds at the rates a device may run", () => {
+describe("the school bed at the rates a device may run", () => {
 	staysInScale("school", schoolFlightBed, schoolStationBed);
 
 	for (const seed of [1234, 987654, 42, 7, 31337, 2024])

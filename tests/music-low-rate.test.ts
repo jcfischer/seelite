@@ -6,7 +6,7 @@ import {
 } from "../src/music-generate-legacy";
 import { staysInScale } from "./helpers/music-rates";
 
-describe("the sequenced beds at the rates a device may run", () => {
+describe("the legacy and second beds at the rates a device may run", () => {
 	staysInScale("legacy", legacyFlightBed, legacyStationBed);
 	staysInScale("second", flightBed, stationBed);
 });
