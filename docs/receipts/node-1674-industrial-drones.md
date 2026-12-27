@@ -20,6 +20,16 @@ each frame to the plate and seam targets the old arms used.
 - The centre of the inspection sweep moved 0.6 m away from the plate. The two
   spans overlapped by 4 cm at the end of the old sweep.
 
+## Deck
+
+The deck under the drones is dark steel in seven staggered plates
+(`src/yard-deck.ts`), with the wear painted per vertex. It has no texture: every
+shared plating map carries streaks, and at this size they read as planks.
+
+The work bay is now marked for the ambient occlusion and shadow passes. It was
+not before, so the occlusion pass saw the ship under the deck and drew the
+ship's seams on it, and on the drones.
+
 ## Cost
 
 Whole work bay, counted from the scene graph. It draws within 3 km, as before.
@@ -27,7 +37,16 @@ Whole work bay, counted from the scene graph. It draws within 3 km, as before.
 | | Draw calls | Triangles |
 |---|---:|---:|
 | Before | 40 | 1,669 |
-| After | 38 | 23,347 |
+| After | 38 | 25,467 |
+
+Whole frame against main, one camera per view in each yard:
+
+| View | Draw calls | Triangles | Of which shadow pass |
+|---|---:|---:|---|
+| Cockpit | +18 to +22 | +48,496 to +48,544 | none |
+| Chase | +36 to +38 | +73,170 to +73,194 | 20 calls, 24,698 triangles |
+
+Frame time was not measured.
 
 ## Clearance
 
