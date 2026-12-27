@@ -398,6 +398,7 @@
 		"tests/music-generate-techno.test.ts": 2986,
 		"tests/music-generate.test.ts": 62,
 		"tests/music-interlock.test.ts": 80,
+		"tests/music-loudness.test.ts": 42445,
 		"tests/music-low-rate-berlin.test.ts": 35451,
 		"tests/music-low-rate-piano.test.ts": 60855,
 		"tests/music-low-rate-school.test.ts": 57655,
