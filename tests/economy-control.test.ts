@@ -69,22 +69,21 @@ test("each arm requires its own complete census, finite quotes and both pilot hi
 	).toThrow();
 });
 
-test("freight and manufacture can be exercised independently on the production clock", () => {
+test("the production clock dispatches only selected industry steps, with no economic effects", () => {
 	const world = newWorld(1);
 	const live = advanceTo(world, 1);
-	for (const policy of [
-		undefined,
-		{ freight: true, manufacture: false },
-		{ freight: false, manufacture: true },
-	]) {
+	for (const [policy, steps] of [
+		[undefined, ["clock"]],
+		[{ freight: true, manufacture: false }, ["clock", "freight"]],
+		[{ freight: false, manufacture: true }, ["clock", "manufacture"]],
+		[{ freight: true, manufacture: true }, ["clock", "freight", "manufacture"]],
+	] as const) {
 		const seen: unknown[] = [];
 		const result = advanceTo(world, 1, undefined, undefined, {
 			policy,
-			onBoundary: (time, active) => seen.push([time, active]),
+			onStep: (time, step) => seen.push([time, step]),
 		});
-		expect(seen).toEqual([
-			[1, policy ?? { freight: false, manufacture: false }],
-		]);
+		expect(seen).toEqual(steps.map((step) => [1, step]));
 		expect(result).toEqual(live);
 	}
 });

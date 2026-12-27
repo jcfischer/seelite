@@ -296,7 +296,7 @@ function tradeDay(
 	const profit =
 		accountOf(save.commander.state).cash -
 		accountOf(start.commander.state).cash;
-	return { trades, profitPerGameHourCr: displayAmount(profit) / 8, saves };
+	return { trades, profitCr: displayAmount(profit), saves };
 }
 
 type Plan = ReturnType<typeof route>;
@@ -324,18 +324,13 @@ function run(
 	loss: ReturnType<typeof incident>,
 	prior: string,
 ) {
-	let boundaries = 0;
+	const work = { clock: 0, freight: 0, manufacture: 0 };
 	const advance: Advance = (world, at) =>
 		advanceTo(world, at, undefined, undefined, {
 			policy,
-			onBoundary: (time, active) => {
-				if (
-					!Number.isFinite(time) ||
-					active.freight !== (policy?.freight ?? false) ||
-					active.manufacture !== (policy?.manufacture ?? false)
-				)
-					throw new Error("wrong simulation policy");
-				boundaries++;
+			onStep: (time, step) => {
+				if (!Number.isFinite(time)) throw new Error("invalid clock");
+				work[step]++;
 			},
 		});
 	const day = tradeDay(plan, advance, false);
@@ -347,13 +342,25 @@ function run(
 		advance,
 		true,
 	);
+	const shortage = shortageRun(loss, advance);
+	if (
+		work.freight !== (policy?.freight ? work.clock : 0) ||
+		work.manufacture !== (policy?.manufacture ? work.clock : 0)
+	)
+		throw new Error("wrong simulation steps");
+	const hours = plan.stops.at(-1)?.hour;
+	if (!hours || hours < 0) throw new Error("empty trading day");
+	const rate = (pilot: typeof day) => ({
+		...pilot,
+		profitPerGameHourCr: pilot.profitCr / hours,
+	});
 	return {
 		seed,
 		...census(seed),
-		...day,
-		existing,
-		...shortageRun(loss, advance),
-		boundaries,
+		...rate(day),
+		existing: rate(existing),
+		...shortage,
+		boundaries: work.clock,
 	};
 }
 
@@ -372,11 +379,11 @@ export function verifyIndustry(
 	for (const [i, seed] of seeds.entries()) {
 		let expectedStations = 0,
 			expectedQuotes = 0;
-		forEachSystem(seed, ALL_GALAXIES, (_record, contents) => {
+		forEachSystem(seed, ALL_GALAXIES, (record, contents) => {
 			for (const station of contents.stations.filter(hasMarket)) {
 				expectedStations++;
 				expectedQuotes += stationCommodities(
-					marketStationOf(station, _record.seed),
+					marketStationOf(station, record.seed),
 				).length;
 			}
 		});

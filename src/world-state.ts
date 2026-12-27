@@ -2203,7 +2203,10 @@ export interface IndustryPolicy {
 
 interface IndustryRun {
 	readonly policy?: IndustryPolicy;
-	readonly onBoundary?: (at: number, policy: IndustryPolicy) => void;
+	readonly onStep: (
+		at: number,
+		step: "clock" | "freight" | "manufacture",
+	) => void;
 }
 
 const LIVE_INDUSTRY: IndustryPolicy = { freight: false, manufacture: false };
@@ -2283,7 +2286,12 @@ export const advanceTo = (
 			for (const row of env.missingShipments)
 				current = settleShipmentTime(current, env.galaxyIndex, row);
 		current = hearIncidents(current, at);
-		industry?.onBoundary?.(at, industry.policy ?? LIVE_INDUSTRY);
+		if (industry) {
+			const { policy = LIVE_INDUSTRY, onStep } = industry;
+			onStep(at, "clock");
+			if (policy.freight) onStep(at, "freight");
+			if (policy.manufacture) onStep(at, "manufacture");
+		}
 	}
 	return current;
 };
