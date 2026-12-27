@@ -4,6 +4,7 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
 import {
+	lossRecord,
 	missingShipmentPhaseAt,
 	type MissingShipmentRow,
 } from "../src/missing-shipment-state";
@@ -24,7 +25,7 @@ const roster = buildHaulerPlans(galaxy, 2, (i) =>
 )
 	.filter((p) => p.vocation === "local")
 	.map((p) => ({ actor: p.actor, instance: 0 }));
-const { lossPos: _pos, ...binding } = selectMissingShipment({
+const { lossPos, ...binding } = selectMissingShipment({
 	galaxy: 0,
 	record,
 	roster,
@@ -165,6 +166,7 @@ import {
 const lost = () => {
 	const incident = row();
 	incident.phase = "lost";
+	incident.loss = { pos: { ...lossPos }, ...lossRecord(undefined) };
 	incident.observations = [{ source: "scan", atS: binding.lossAtS }];
 	incident.identifiedAtS = binding.lossAtS;
 	return incident;
@@ -387,7 +389,7 @@ test("clock advancement and parsing agree immediately before, at and after loss"
 			offset < 0
 				? undefined
 				: {
-						pos: _pos,
+						pos: lossPos,
 						damage: "pirate",
 						observation: { complete: false, attacker: "unidentified" },
 					},
@@ -447,17 +449,17 @@ test("saved loss facts require their full shape and the projected wreck position
 			observation: { complete: false, attacker: "unidentified" },
 		},
 		{
-			pos: _pos,
+			pos: lossPos,
 			damage: "collision",
 			observation: { complete: false, attacker: "unidentified" },
 		},
 		{
-			pos: _pos,
+			pos: lossPos,
 			damage: "pirate",
 			observation: { complete: true, attacker: "unidentified" },
 		},
 		{
-			pos: { ..._pos, x: _pos.x + 1 },
+			pos: { ...lossPos, x: lossPos.x + 1 },
 			damage: "pirate",
 			observation: { complete: false, attacker: "unidentified" },
 		},
