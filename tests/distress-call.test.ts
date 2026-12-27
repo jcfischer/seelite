@@ -165,7 +165,7 @@ test("the beacon sounds again only while it is the target", () => {
 describe("on the radio", () => {
 	let now: number;
 	let fitted: boolean;
-	let tones: (string | undefined)[];
+	let tones: string[];
 	let selected: string | null;
 	let gone: boolean;
 	let radio: CommsControl;
@@ -190,7 +190,7 @@ describe("on the radio", () => {
 		requestDocking: () => "",
 		offerAid: () => "",
 		shipSays: () => {},
-		tone: (sound) => tones.push(sound),
+		tone: (sound = "message") => tones.push(sound),
 	};
 	const run = (seconds: number) => {
 		for (let t = 0; t < seconds; t += 0.5) {
@@ -257,7 +257,7 @@ describe("on the radio", () => {
 				reachKm: Number.POSITIVE_INFINITY,
 			});
 		expect(radio.distress(caller, DISTRESS_LINES.mayday)).toBe(false);
-		expect(tones).toEqual([undefined, undefined, undefined]);
+		expect(tones).toEqual(["message", "message", "message"]);
 	});
 
 	describe("the last word", () => {
@@ -289,7 +289,7 @@ describe("on the radio", () => {
 			radio.distress(caller, DISTRESS_LINES.mayday);
 			radio.ring({ speaker: other, reachKm: Number.POSITIVE_INFINITY });
 			radio.transmit(party, safe);
-			expect(tones).toEqual(["distress", undefined, undefined]);
+			expect(tones).toEqual(["distress", "message", "message"]);
 			expect(radio.screen()).toMatchObject({
 				state: "station",
 				line: { by: "speaker", text: safe },
