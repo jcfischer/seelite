@@ -47,7 +47,7 @@ const LAMP = {
 	lens: 0x29eaff,
 };
 const BARE_METAL = new Color(0x8f918d);
-const PLATE_TILE_M = 2.6;
+const PLATE_TILE_M = 7.5;
 const SEGMENTS: Record<string, readonly number[]> = {
 	0: [0, 1, 2, 3, 4, 5],
 	1: [1, 2],
@@ -63,7 +63,7 @@ function grime({ x, y, z }: Vector3) {
 		Math.sin(x * 5.1 + y * 2.3) +
 		Math.sin(y * 6.7 - z * 3.9) +
 		Math.sin(z * 7.3 + x * 3.1);
-	return 0.78 + 0.12 * blotch;
+	return 0.76 + 0.15 * blotch;
 }
 
 class Assembly {
@@ -82,7 +82,7 @@ class Assembly {
 			tint.setHex(paint);
 			if (!lit) {
 				if (worn?.has(i)) {
-					tint.lerp(BARE_METAL, 0.5);
+					tint.lerp(BARE_METAL, 0.78);
 					crease[i] = 1;
 				}
 				tint.multiplyScalar(grime(p.fromBufferAttribute(at, i)));
