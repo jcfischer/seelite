@@ -48,4 +48,5 @@ The line and the changelog sentence need the principal's approval, and so does t
 - `tests/attack-credit.test.ts` runs the shipped flight methods for every row of the table that has a fight, and a save made during it. `tests/saved-freighter-line.test.ts` covers the line before and after the arrival, its age, a save and reload, older saves, a departure and return, and refused marks.
 - `npm run test:mutation:changed` on `fb1dedd3`, in two shards: 79 + 60 = 139 mutants, no survivors.
 - The affected headless tests, format, lint, comment lint, launcher wiring and build pass on `83574df3` or `fb1dedd3`.
-- Browser: `probe:one -- requests` has not run yet.
+- `npm run probe:one -- requests` on `6e106725`, GPU: 97/97. It flies an attack, hits the raider until it is gone, and reads the Journal while the freighter is under way, after its arrival and after a page reload, and the Board once docked. An earlier run on `65553838` crashed in the probe itself: a page booted with `?system=` has no save store.
+- Picture, outside the repository: `17-saved-freighter-journal.png`.
