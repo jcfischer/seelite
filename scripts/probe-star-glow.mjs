@@ -63,7 +63,10 @@ try {
 	});
 	t.check(
 		"the reported star is measured at default High with bloom on",
-		fixture.quality === "high" && fixture.bloom,
+		fixture.quality === "high" &&
+			fixture.bloom &&
+			fixture.width === VIEWPORT.width &&
+			fixture.height === VIEWPORT.height,
 		JSON.stringify(fixture),
 	);
 
@@ -121,6 +124,7 @@ try {
 					data: Array.from(crop.data),
 					center,
 					gameTime: g.world.gameTime,
+					camera: g.backdropCamera.matrixWorld.toArray(),
 				};
 			},
 			{ kernel, bloom, stars, target: STAR_GLOW },
@@ -170,7 +174,8 @@ try {
 			(image) =>
 				image.gameTime === shipped.gameTime &&
 				image.center.x === shipped.center.x &&
-				image.center.y === shipped.center.y,
+				image.center.y === shipped.center.y &&
+				image.camera.every((value, i) => value === shipped.camera[i]),
 		),
 		JSON.stringify({ center: shipped.center, gameTime: shipped.gameTime }),
 	);

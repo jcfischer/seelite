@@ -475,6 +475,14 @@ describe("production contract ownership", () => {
 		for (const probe of live) expect(selected).toContain(probe);
 		expect(selected).not.toContain("probe-music.mjs");
 	});
+	test("the bloom kernel keeps coverage of every game scene, beyond the star probe", () => {
+		const live = inventory.filter((probe) =>
+			contractRoots(probe, []).includes("src/save-store.ts"),
+		);
+		const selected = impact(["src/bloom.ts"]).probes!;
+		for (const probe of live) expect(selected).toContain(probe);
+		expect(selected).not.toContain("probe-music.mjs");
+	});
 	test("new ownerless sources and catalog drift expand coverage", () => {
 		expect(impact(["src/unknown.ts"]).probes).toBeUndefined();
 		expect(

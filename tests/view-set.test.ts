@@ -79,7 +79,7 @@ const fullRun = (
 describe("the view set itself", () => {
 	test("the ejected pilot sees a receding ship in the canonical set", () => {
 		expect(VIEWS.find((v) => v.name === "eject-receding-ship")).toMatchObject({
-			covers: [1414],
+			covers: [1414, 1704],
 			shot: { kind: "eject-ship", view: "chase" },
 		});
 	});
@@ -87,7 +87,7 @@ describe("the view set itself", () => {
 		expect(
 			VIEWS.find((view) => view.name === "lost-ship-explosion"),
 		).toMatchObject({
-			covers: [1413],
+			covers: [1413, 1704],
 			shot: { kind: "lost-ship", view: "chase" },
 		});
 	});

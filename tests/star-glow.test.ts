@@ -39,10 +39,11 @@ test("the reported square plateau fails at equal distances from the core", () =>
 	expect(hasRoundStarGlow(reading)).toBe(false);
 });
 
-test("a hidden star, disabled bloom or a uniform patch cannot pass", () => {
+test("a missing bright core, disabled bloom or a uniform patch cannot pass", () => {
 	for (const star of [
 		background,
 		frame(core),
+		frame((x, y) => 50 * Math.exp(-(x * x + y * y) / 60)),
 		frame((x, y) => core(x, y) + 28),
 	])
 		expect(hasRoundStarGlow(measureStarGlow(star, background))).toBe(false);

@@ -980,6 +980,7 @@ export const LIVE_ROOTS = Object.freeze([
 	"src/settings.ts",
 	"src/sim.ts",
 	"src/output-stage.ts",
+	"src/bloom.ts",
 	"src/light-rig.ts",
 	"src/backdrop.ts",
 	"src/ship-mesh.ts",
