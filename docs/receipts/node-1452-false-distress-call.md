@@ -33,7 +33,7 @@ The approved rule was to start with the next freighter voyage. `scripts/measure-
 ## Defaults
 
 Default: The first guided loss, and a loss with another cause, is never a trap. Without a free raider there is no call at all, as before.
-Default: When the pilot is not in flight on arrival, the attack is real.
+Default: When the pilot is not in flight on arrival, or is already in a fight, the attack is real.
 Default: The raider keeps the slot it was given when the call started. If it was destroyed since, the beacon goes out and nobody is there.
 Default: A target set on the beacon moves to the raider, as it moves to the freighter of a real attack.
 Default: Flying past beyond `TRAFFIC_DEMATERIALIZE_KM` ends the encounter as an escape.

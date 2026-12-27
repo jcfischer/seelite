@@ -495,7 +495,7 @@ try {
 	await anarchyPage.screenshot({ path: "/tmp/node769-anarchy-sweep.png" });
 	await anarchyContext.close();
 
-	const CALL_SEED = 47;
+	const CALL_SEED = 19;
 	const shots = process.env.FALSE_BEACON_SHOTS;
 	const boot = async (target, url) => {
 		await target.goto(url, { waitUntil: "load" });

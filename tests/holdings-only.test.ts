@@ -20,6 +20,7 @@ const OUTSIDE_HOLDINGS = [
 	"compactWorld",
 	"departShipmentSystem",
 	"discoverNearbyFields",
+	"endTrap",
 	"freeAttacked",
 	"handOverIncident",
 	"hearIncidents",

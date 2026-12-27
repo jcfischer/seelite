@@ -3,21 +3,26 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
 import type { missingShipmentThread } from "../src/missing-shipment-thread";
+import { makeSystem } from "../src/sim";
 import { generateContents } from "../src/system";
 import * as worldState from "../src/world-state";
 import { idleIncident } from "./helpers/idle-incident";
 import { binding, INCIDENT, reserved } from "./helpers/incident-game";
+import { arrival as expecting } from "./helpers/trap-case";
 import { gameMethods } from "./lib/game-methods";
 
 const galaxy = generateGalaxy(47, 0);
 const record = galaxy.systems[8];
-const actors = buildHaulerPlans(galaxy, 8, (i) =>
-	generateContents(galaxy.systems[i]),
-).map((p) => p.actor);
+const actorsOf = (system: number) =>
+	buildHaulerPlans(galaxy, system, (i) =>
+		generateContents(galaxy.systems[i]),
+	).map((p) => p.actor);
+const elsewhere = { record, actors: actorsOf(8), world: reserved, facts: {} };
 
 type Search = Parameters<typeof missingShipmentThread>[0];
 
-function arrival(now: number) {
+function arrival(now: number, at: typeof elsewhere = elsewhere) {
+	const { record, actors, world, facts } = at;
 	const answers: (() => Promise<void>)[] = [];
 	const game = Object.assign(
 		Object.create(
@@ -36,8 +41,8 @@ function arrival(now: number) {
 		),
 		{
 			freighterIncident: idleIncident(),
-			attackFacts: () => ({}),
-			commerceWorld: reserved,
+			attackFacts: () => facts,
+			commerceWorld: world,
 			world: {
 				gameTime: now,
 				system: { record },
@@ -48,6 +53,7 @@ function arrival(now: number) {
 			trafficActors: actors,
 			trafficCandidates: () => actors,
 			shipmentSelection: null,
+			shipmentSeenAlive: new Set(),
 			adoptWorld(world: worldState.WorldState) {
 				this.commerceWorld = world;
 			},
@@ -87,4 +93,28 @@ test("an answer in time starts the new system's incident", async () => {
 	const [row] = game.commerceWorld.galaxies[0].missingShipments;
 	expect(row.phase).toBe("scheduled");
 	expect(row.binding.system).toBe(8);
+});
+
+test.each([
+	["in open flight", true],
+	["docked or in a fight", false],
+])("a pilot %s: the false call is allowed: %p", async (_, free) => {
+	const world = expecting(null);
+	const at = {
+		record: galaxy.systems[2],
+		actors: actorsOf(2),
+		world,
+		facts: {
+			near: {
+				system: makeSystem(galaxy.systems[2], world.gameTime),
+				free,
+				scene: null,
+			},
+		},
+	};
+	const { game, answer } = arrival(world.gameTime, at);
+	await answer();
+	const [row] = game.commerceWorld.galaxies[0].missingShipments;
+	expect(row.phase).toBe("attacked");
+	expect(row.attack.trap === true).toBe(free);
 });

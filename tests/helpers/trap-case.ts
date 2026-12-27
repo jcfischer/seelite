@@ -10,10 +10,11 @@ import { galaxy, onset, rosters, SYSTEM } from "./attack-steps";
 const NOW = onset + 60;
 
 /** A pilot who arrives while the attack of `attack-steps` runs, or `afterS`
- *  later. This voyage draws a false call where one is allowed.
+ *  later. This voyage draws a false call where one is allowed. With no `lure`
+ *  given, nothing is chosen yet.
  *  https://github.com/jcfischer/seelite/issues/1452 */
 export function arrival(
-	lure: boolean,
+	lure: boolean | null,
 	{
 		afterS = 0,
 		system = SYSTEM as 2 | 18,
@@ -28,6 +29,7 @@ export function arrival(
 			i ? env : { ...env, shipmentCadence: { heard: 1, jumpsLeft: 0 } },
 		),
 	});
+	if (lure === null) return world;
 	const search = shipmentSearch(
 		world,
 		galaxy.systems[system],

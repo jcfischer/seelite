@@ -31,10 +31,17 @@ export async function startCall(lure) {
 				: env,
 		),
 	};
-	const from = Math.ceil(heard.gameTime / 100) * 100;
+	const AWAY_S = 4 * INCIDENT_ATTACK_S;
+	const from = heard.gameTime + AWAY_S;
 	let armed = null;
 	for (let n = 0; n < 400 && !armed; n++) {
-		const world = ws.advanceTo(heard, from + n * (INCIDENT_ATTACK_S / 2));
+		const at = from + n * (INCIDENT_ATTACK_S / 2);
+		const left = ws.recordShipmentDeparture(
+			{ ...heard, gameTime: Math.max(0, at - AWAY_S) },
+			record.galaxy,
+			record.index,
+		);
+		const world = ws.advanceTo(left, at);
 		const search = ws.shipmentSearch(world, record, g.trafficActors);
 		const voyage = search && selectMissingShipment(search);
 		if (!voyage) continue;

@@ -7871,11 +7871,8 @@ class Game {
 
 	private attackMayFly(): boolean {
 		const phase = this.leg.encounter?.phase ?? "over";
-		return (phase === "over" || phase === "inbound") && this.fightsMayFly();
-	}
-
-	private fightsMayFly(): boolean {
 		return (
+			(phase === "over" || phase === "inbound") &&
 			this.dock.phase === "flying" &&
 			!this.dead &&
 			!this.combatRig &&
@@ -7942,7 +7939,8 @@ class Game {
 	private springTrap(row: MissingShipmentRow) {
 		const { system, gameTime: now } = this.world;
 		const slot = row.attack!.slot!;
-		this.adoptWorld(this.freighterIncident.endTrap(this.commerceWorld, row));
+		const world = this.freighterIncident.endTrap(this.commerceWorld, row);
+		this.adoptWorld(world);
 		if (this.slotOperational(slot)) {
 			const loadout = this.npcFitFor(RAIDER_HULL_ID, slot);
 			const raider = openTrap(system, row, this.fightSeed(slot), loadout, now);
@@ -8266,7 +8264,7 @@ class Game {
 						this.worldAtClock(),
 						input,
 						shipment,
-						this.fightsMayFly(),
+						this.lossFacts().near?.free,
 					),
 				);
 			});
