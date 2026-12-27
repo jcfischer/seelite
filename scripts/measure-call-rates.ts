@@ -1,12 +1,18 @@
 import { DEFAULT_CRUISE, legSeconds } from "../src/cruise";
+import { DOMAIN } from "../src/domains";
 import { drawTrap, TRAP_SHARE } from "../src/false-beacon";
 import { type Galaxy, generateGalaxy, type SystemRecord } from "../src/galaxy";
 import { JUMP_CHARGE_S } from "../src/hyperspace";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
-import { drawIncidentCause } from "../src/incident-cause";
+import { drawIncidentCause, voyageDraw } from "../src/incident-cause";
 import { anchorFor } from "../src/incident-resume";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { attackOver, chooseShipment, lateLossPos } from "../src/late-departure";
+import {
+	attackOver,
+	chooseShipment,
+	LATE_SHARE,
+	lateLossPos,
+} from "../src/late-departure";
 import {
 	type MissingShipment,
 	selectMissingShipment,
@@ -32,6 +38,7 @@ interface Attack {
 interface Case {
 	sinceDueS: number;
 	lateS: number | null;
+	drewLate: boolean;
 	trapDrawn: boolean;
 	scheduledPhase: string;
 	before: Attack | null;
@@ -136,6 +143,7 @@ export function measureCallRates(seed: number, galaxy: Galaxy): Measured {
 		total.cases.push({
 			sinceDueS: now - scheduled.arrivalAtS,
 			lateS: chosen.lateS ?? null,
+			drewLate: voyageDraw(seed, scheduled, DOMAIN.SHIPMENT_LATE) < LATE_SHARE,
 			trapDrawn: drawTrap(seed, scheduled, scheduled.lossAtS),
 			scheduledPhase: projectSystemTrafficAuthority({
 				record,
@@ -220,6 +228,7 @@ function print(seeds: string, m: Total) {
 			pirateStartsAfterArrival: m.later,
 			sinceDueAtRefineryS: spread(m.cases.map((c) => c.sinceDueS)),
 			overOnArrival: over.length,
+			drewLateDeparture: over.filter((c) => c.drewLate).length,
 			leftLate: late.length,
 			lateS: spread(late.map((c) => c.lateS!)),
 			borrowedFreighterOnSchedule: phases(m.cases.filter((c) => c.before)),
