@@ -85,8 +85,8 @@ export function accountingSaveCases(): { name: string; save: SaveEnvelope }[] {
 		cash: signedMoney.fromTicks(money.maxTicks),
 		bankedTrade: money.fromTicks(money.maxTicks),
 		pools: Object.fromEntries(
-			COMMODITIES.map((g) => [
-				g.name,
+			Object.keys(emptyAccount().pools).map((name) => [
+				name,
 				{
 					totalMass: mass.fromTicks(mass.maxTicks),
 					unknownMass: mass.fromTicks(mass.maxTicks),
