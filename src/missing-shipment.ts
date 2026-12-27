@@ -65,6 +65,8 @@ export function poseMatchesBinding(
 	);
 }
 
+/** What a search for an incident reads. `late` is there when a freighter may
+ *  have left late: the world's seed, and when the pilot last left this system. */
 export interface MissingShipmentInput {
 	galaxy: number;
 	record: SystemRecord;
@@ -77,8 +79,6 @@ export interface MissingShipmentInput {
 	bindingAtS?: number;
 	searchStartAtS: number;
 	later?: true;
-	/** Set when a freighter may have left late: the world's seed, and when the
-	 *  pilot last left this system. */
 	late?: { seed: number; leftAtS?: number };
 }
 
