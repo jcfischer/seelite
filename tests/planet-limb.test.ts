@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { planetLimbEdge } from "../scripts/lib/planet-limb.mjs";
 
-test("dark clouds inside the disc do not replace the outer limb", () => {
+test("dark interior pixels do not replace the outer limb", () => {
 	const row = Array(451).fill(0);
 	row.fill(64, 246);
 	row.splice(293, 3, 9, 7, 8);

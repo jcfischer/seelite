@@ -60,6 +60,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { pairedBodySignatures } from "./lib/paired-body-signatures.mjs";
+import { planetLimbEdge } from "./lib/planet-limb.mjs";
 import { bandMetrics } from "./lib/band-tones.mjs";
 import {
 	airlessContrastPasses,
@@ -129,6 +130,9 @@ const GRID = 5;
 const installHelpers = async (page) => {
 	await page.addInitScript(
 		`window.__pairedBodySignatures = ${pairedBodySignatures.toString()};`,
+	);
+	await page.addInitScript(
+		`window.__planetLimbEdge = ${planetLimbEdge.toString()};`,
 	);
 	await page.addInitScript(() => {
 		/** Unit vector, and the cross product. One spelling each: the same
@@ -2440,13 +2444,7 @@ if (airless) {
 	if (subject) {
 		const result = await halfPage.evaluate(async (id) => {
 			const game = window.__seelite;
-			// **The cabin stays in the frame (node #806).** #794 hid it here
-			// because the spike's dash rose into the lowest row this reads: at that
-			// placement the row at y=518 found its edge at x=451, on the dash,
-			// where the limb is at 117. With the cabin lowered it finds 117 with
-			// the cabin drawn, so a cabin raised back over the view turns this
-			// red.
-			// Courier A's crossbar and supports cover the limb below -0.5 radii: https://github.com/jcfischer/seelite/issues/1582
+			// Keep the Courier deck drawn: https://github.com/jcfischer/seelite/issues/1710
 			game.settings.set("quality", "high");
 			await window.__sunOffset(id, 2.5, 60);
 			const fullSize = [
@@ -2477,6 +2475,16 @@ if (airless) {
 			group.visible = false;
 			const background = frame();
 			group.visible = true;
+			const surface = game.bodyVisuals.get(id).surfaceMesh;
+			game.setPlanetHalfResAllowed(false);
+			let surfaceBackground;
+			try {
+				surface.visible = false;
+				surfaceBackground = frame();
+			} finally {
+				surface.visible = true;
+				game.setPlanetHalfResAllowed(true);
+			}
 			const w = fullSize[0];
 			const cx = Math.floor(w / 2);
 			const cy = Math.floor(fullSize[1] / 2);
@@ -2491,12 +2499,12 @@ if (airless) {
 			const radius =
 				(focal * body.radiusKm) /
 				Math.sqrt(distance * distance - body.radiusKm * body.radiusKm);
-			const contrast = (x, y) => {
+			const contrast = (x, y, reference = background) => {
 				const i = (y * w + x) * 4;
 				return (
-					Math.abs(full[i] - background[i]) +
-					Math.abs(full[i + 1] - background[i + 1]) +
-					Math.abs(full[i + 2] - background[i + 2])
+					Math.abs(full[i] - reference[i]) +
+					Math.abs(full[i + 1] - reference[i + 1]) +
+					Math.abs(full[i + 2] - reference[i + 2])
 				);
 			};
 			let changedInterior = 0;
@@ -2520,30 +2528,27 @@ if (airless) {
 				const expectedEdge = Math.round(
 					cx - Math.sqrt(radius * radius - (y - cy) * (y - cy)),
 				);
-				let edge = -1;
-				// Walk out from the planet interior; isolated background stars
-				// cannot masquerade as the first visible atmosphere pixel.
-				for (let x = cx; x >= 3; x--) {
-					if (
-						contrast(x, y) < 10 &&
-						contrast(x - 1, y) < 10 &&
-						contrast(x - 2, y) < 10
-					) {
-						edge = x + 1;
-						break;
-					}
-				}
+				// Read the solid surface from outside; dark interior pixels and atmospheric glow are not its limb: https://github.com/jcfischer/seelite/issues/1710
+				const edge = window.__planetLimbEdge(
+					Array.from({ length: cx + 1 }, (_, x) =>
+						contrast(x, y, surfaceBackground),
+					),
+				);
+				const atmosphereEdge = window.__planetLimbEdge(
+					Array.from({ length: cx + 1 }, (_, x) => contrast(x, y)),
+				);
 				rows.push({
 					y,
 					expectedEdge,
 					edge,
+					atmosphereEdge,
 					centerContrast: contrast(cx, y),
 					offLimbPx: Math.abs(Math.hypot(cx - edge, y - cy) - radius),
 				});
-				if (edge < 8) continue;
+				if (edge < 8 || atmosphereEdge < 8) continue;
 				// Cover the atmosphere's first visible edge through the solid
 				// sphere's limb, then compare the same channel at the same pixel.
-				for (let x = edge - 8; x <= edge + 80; x++) {
+				for (let x = Math.min(edge, atmosphereEdge) - 8; x <= edge + 80; x++) {
 					const a = (y * w + x) * 4;
 					const b = a + 4;
 					for (let channel = 0; channel < 3; channel++) {
@@ -2590,7 +2595,10 @@ if (airless) {
 			"the full-size limb adds no step above 32 display codes per channel",
 			result.centerContrast > 100 &&
 				result.rows.length === 5 &&
-				result.rows.every((row) => row.edge > 8 && row.centerContrast > 30) &&
+				result.rows.every(
+					(row) =>
+						row.edge > 8 && row.atmosphereEdge > 8 && row.centerContrast > 30,
+				) &&
 				result.extraStep <= 32,
 			`center contrast ${result.centerContrast}, rows ${JSON.stringify(result.rows)}, full ${result.fullStep}, half ${result.halfStep}, extra ${result.extraStep} (max channel code)`,
 		);
