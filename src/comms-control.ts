@@ -40,6 +40,7 @@ import {
 	PAGE_WORDS,
 	RADIO_WORDS,
 	REQUEST_DOCKING,
+	STATION_REPORTS,
 	spokenLine,
 } from "./pilot-lines";
 
@@ -147,7 +148,7 @@ export class CommsControl {
 
 	constructor(
 		private readonly host: CommsHost,
-		topics: readonly TopicRow[] = [REQUEST_DOCKING, OFFER_AID],
+		topics: readonly TopicRow[] = [REQUEST_DOCKING, STATION_REPORTS, OFFER_AID],
 	) {
 		this.comms = createComms(topicBook(topics), 0);
 	}

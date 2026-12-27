@@ -1,6 +1,7 @@
 import type { CarrierKey } from "./carrier-key";
 import type { DockSession } from "./dock-session";
 import type { SystemRecord } from "./galaxy";
+import { visitStation } from "./incident-reports";
 import { handOverEnvelope } from "./holdings";
 import { clockDueS } from "./incident-attack";
 import {
@@ -171,6 +172,20 @@ export class FreighterIncident {
 	}
 
 	hear(f: ClueFacts): { world: WorldState; hailed: boolean } | null {
+		const { world, dock } = f;
+		const { galaxy, index: system } = f.record;
+		const visited =
+			dock.phase === "docked" && dock.stationId
+				? visitStation(world, { galaxy, system, stationId: dock.stationId })
+				: world;
+		const clue = this.hearClue({ ...f, world: visited });
+		if (clue) return clue;
+		return visited === world ? null : { world: visited, hailed: false };
+	}
+
+	private hearClue(
+		f: ClueFacts,
+	): { world: WorldState; hailed: boolean } | null {
 		const { world, now, dock } = f;
 		const { galaxy, index: system } = f.record;
 		const row = openShipmentIn(world.galaxies[galaxy], system);

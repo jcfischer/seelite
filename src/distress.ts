@@ -63,11 +63,11 @@ export interface EarshotStation {
 export const stationsInEarshot = (
 	stations: readonly EarshotStation[],
 	from: Vec3,
+	rangeKm = DISTRESS_RANGE_KM,
 ): CarrierKey[] =>
 	stations
 		.filter(
-			(s) =>
-				STATION_LAWFUL[s.type] && length(sub(s.pos, from)) <= DISTRESS_RANGE_KM,
+			(s) => STATION_LAWFUL[s.type] && length(sub(s.pos, from)) <= rangeKm,
 		)
 		.map((s) => s.key);
 

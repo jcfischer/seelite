@@ -705,6 +705,9 @@ The gun's way onto the third rung of an offence against a Clean carrier — `ASS
 A lawful station (any but a **Raider outpost**, which hears nothing: #490 D10) that was within earshot when an offence was committed against a carrier — `DISTRESS_RANGE_KM` in a straight line from the **victim**, never from the pilot, which is #396's amendment of the frame-body reach `civilian-combat.md` H5 had inherited. `src/distress.ts`'s `stationsInEarshot` computes the set, inside `legal.ts`'s `chargeOffence`, which takes every station in the system as a required fact (#633), so an empty set is the answer "nobody heard it" and not the absence of having looked. **It is the physics, not the verdict.** Being heard is what puts a berth in `LegalStatus.witnesses`, and the refusal H5 names needs the heat the same act filed as well — which is why `distress.ts` returns keys and no judgement, and why the two words are not interchangeable in either direction.
 _Avoid_: Bystander, neighbour (both say "near" where the rule is "heard")
 
+**Incident report**:
+What one station has heard of an attack on a freighter, kept apart from what happened: the station that heard it, the time it heard it, and whoever holds that copy now. `src/incident-reports.ts` owns it. A station hears a **Mayday** within `HAIL_RANGE_KM` of where the attack began, which is radio reach and not the earshot of a **Hearer**: a hearer is within `DISTRESS_RANGE_KM` and may convict, a report names no ship and no attacker. The pilot's ship carries a report to its next dock. Galactic news needs two stations that each heard it for themselves.
+
 **Causal-episode ordinal**:
 The stable sequence number distinguishing successive causal episodes at one carrier slot. `docs/specs/persistent-world-state.md` §4 owns allocation; §5 owns retention and compaction.
 
