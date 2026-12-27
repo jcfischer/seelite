@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { InstancedMesh, Matrix4, Mesh, type Object3D, Vector3 } from "three";
+import {
+	InstancedMesh,
+	Matrix4,
+	Mesh,
+	type Object3D,
+	Sphere,
+	Vector3,
+} from "three";
 import { installShippedSevenShip } from "../scripts/lib/shipped-seven-ships";
 import {
 	installShippedShipyards,
@@ -19,7 +26,11 @@ import {
 	TENDER_PERIOD_S,
 } from "../src/station-activity";
 import { buildStationForm, stationSilhouetteKm } from "../src/station-mesh";
-import { proxyListDistanceKm, stationProxy } from "../src/station-proxy";
+import {
+	proxyDistanceKm,
+	proxyListDistanceKm,
+	stationProxy,
+} from "../src/station-proxy";
 import { TRAFFIC_HULL_POOLS } from "../src/station-traffic";
 
 type Form = (typeof SHIPYARD_FORMS)[number];
@@ -123,7 +134,7 @@ describe.each(["authored", "stand-in"] as const)(
 		async function stage(form: Form) {
 			const { yard, drum } = await shipyardTriangles(form);
 			return {
-				grid: new TriangleGrid(yard),
+				grid: new TriangleGrid(yard, WORKING_ROOM_M[form]),
 				drum: drum.flat(),
 				surface: craftSurface(form),
 			};
@@ -145,8 +156,13 @@ describe.each(["authored", "stand-in"] as const)(
 			"form %s: hull and moving tools keep working room from the drawn yard, its solid and the drum",
 			async (form) => {
 				const { grid, drum, surface: points } = await stagedYard(form);
-				const solid = stationProxy("shipyard", form, 0, 0)!.static;
 				const room = WORKING_ROOM_M[form];
+				const { center, radius } = new Sphere().setFromPoints(points);
+				const [x, y, z] = center.clone().divideScalar(1000).toArray();
+				const solid = stationProxy("shipyard", form, 0, 0)!.static.filter(
+					(p) => proxyDistanceKm(p, x, y, z) * 1000 <= radius + 2 * room,
+				);
+				expect(solid.length).toBeGreaterThan(0);
 				let drumRadiusM = 0;
 				let drumRearM = Number.POSITIVE_INFINITY;
 				for (const v of drum) {
@@ -155,19 +171,19 @@ describe.each(["authored", "stand-in"] as const)(
 				}
 				expect(points.length).toBeGreaterThan(5_000);
 				for (const p of points) {
-					const at = `${form} ${p.toArray().map(Math.round)}`;
-					if (grid.within(p, room)) throw Error(`drawn yard ${at}`);
+					const at = () => `${form} ${p.toArray().map(Math.round)}`;
+					if (grid.within(p, room)) throw Error(`drawn yard ${at()}`);
 					if (
 						proxyListDistanceKm(solid, p.x / 1000, p.y / 1000, p.z / 1000) *
 							1000 <
 						room - 1
 					)
-						throw Error(`yard solid ${at}`);
+						throw Error(`yard solid ${at()}`);
 					if (
 						p.z > drumRearM - room &&
 						Math.hypot(p.x, p.y) < drumRadiusM + room
 					)
-						throw Error(`drum ${at}`);
+						throw Error(`drum ${at()}`);
 				}
 			},
 			60_000,

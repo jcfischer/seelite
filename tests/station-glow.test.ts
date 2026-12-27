@@ -31,6 +31,7 @@ import {
 	updateStationVisuals,
 } from "../src/station-mesh";
 import { SPEC_FIXTURE_NAMES } from "../src/station-visuals";
+import { castRaysByBlock } from "./helpers/block-rays";
 import { FORMS_IN_PLAY, formLabel } from "./helpers/forms-in-play";
 import { PLAN_SEEDS, isSolvedForm } from "./helpers/solved-forms";
 import { poolOverhang } from "./helpers/structure-rays";
@@ -474,7 +475,7 @@ describe("glare and light pools", () => {
 			for (const form of STATION_FORMS[type])
 				for (const seed of isSolvedForm(type, form.id) ? PLAN_SEEDS : [0]) {
 					const { root } = buildStationForm(type, form.id, GREY, 0, seed);
-					root.updateMatrixWorld(true);
+					castRaysByBlock(root).updateMatrixWorld(true);
 					const bare: string[] = [];
 					root.traverse((o) => {
 						if (!o.userData.pool) return;
