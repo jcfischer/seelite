@@ -2209,8 +2209,6 @@ interface IndustryRun {
 	) => void;
 }
 
-const LIVE_INDUSTRY: IndustryPolicy = { freight: false, manufacture: false };
-
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
  *  Idempotent: running it twice, or late, gives the same snapshot. */
 export const advanceTo = (
@@ -2287,10 +2285,10 @@ export const advanceTo = (
 				current = settleShipmentTime(current, env.galaxyIndex, row);
 		current = hearIncidents(current, at);
 		if (industry) {
-			const { policy = LIVE_INDUSTRY, onStep } = industry;
+			const { policy, onStep } = industry;
 			onStep(at, "clock");
-			if (policy.freight) onStep(at, "freight");
-			if (policy.manufacture) onStep(at, "manufacture");
+			if (policy?.freight) onStep(at, "freight");
+			if (policy?.manufacture) onStep(at, "manufacture");
 		}
 	}
 	return current;
