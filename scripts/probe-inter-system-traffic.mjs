@@ -285,31 +285,49 @@ try {
 	);
 	const spatial = await page.evaluate(async (cues) => {
 		const { AudioFX } = await import("/src/audio.ts");
-		const render = async () => {
+		const render = async (punch, pan) => {
 			const ctx = new OfflineAudioContext(2, 48000, 48000),
-				fx = new AudioFX();
+				fx = new AudioFX(punch);
 			fx.attach(ctx);
-			for (const cue of cues) fx.play({ ...cue, seconds: 0.8 });
+			for (const cue of cues)
+				fx.play({
+					...cue,
+					seconds: 0.8,
+					spatial: { ...cue.spatial, pan: pan ?? cue.spatial.pan },
+				});
 			const b = await ctx.startRendering();
 			return [0, 1].map((c) =>
 				b.getChannelData(c).reduce((sum, x) => sum + x * x, 0),
 			);
 		};
 		return {
-			energy: await render(),
+			energy: await render("thin"),
+			full: await render("full"),
+			hardLeft: await render("full", -1),
+			hardRight: await render("full", 1),
 			pan: cues[0].spatial.pan,
 			gain: cues[0].spatial.gain,
 		};
 	}, arrivalCues.cues);
+	const audible = ([left, right]) => left + right > 0.01;
 	check(
 		"Game-emitted arrival cues are audible through AudioFX with spatial pan",
-		spatial.energy[0] + spatial.energy[1] > 0.01 &&
+		audible(spatial.energy) &&
 			Math.abs(
 				Math.sqrt(spatial.energy[0] / spatial.energy[1]) -
 					Math.cos(((spatial.pan + 1) * Math.PI) / 4) /
 						Math.sin(((spatial.pan + 1) * Math.PI) / 4),
 			) < 0.02 &&
 			spatial.gain > 0,
+		JSON.stringify(spatial),
+	);
+	check(
+		"the default stereo-wide voices are audible and follow a hard pan",
+		audible(spatial.full) &&
+			audible(spatial.hardLeft) &&
+			audible(spatial.hardRight) &&
+			spatial.hardLeft[1] < spatial.hardLeft[0] * 1e-6 &&
+			spatial.hardRight[0] < spatial.hardRight[1] * 1e-6,
 		JSON.stringify(spatial),
 	);
 	console.log(
