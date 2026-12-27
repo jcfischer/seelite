@@ -21,7 +21,7 @@ The false call carries no clue. "The whole event list with all freighters is too
 
 ## Open: when a false call starts
 
-The approved rule was to start with the next freighter voyage. `scripts/measure-false-beacon.ts` showed that this gives the trap away: 67 of 68 real calls were already running when the pilot arrived, and a call from the next voyage came minutes later. The build therefore uses the attack that is already running on arrival, which keeps its start and the time it has left. This is a proposal and waits for the principal's yes.
+The approved rule was to start with the next freighter voyage. `FREIGHTER_SEED=<seed> bun scripts/measure-false-beacon.ts` showed that this gives the trap away. Over seeds 47, 1 and 1234 together, 67 of 68 real calls were already running when the pilot arrived, and a call from the next voyage came minutes later. The build therefore uses the attack that is already running on arrival, which keeps its start and the time it has left. This is a proposal and waits for the principal's yes.
 
 ## What differs, and cannot be made the same
 
