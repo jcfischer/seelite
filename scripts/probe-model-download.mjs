@@ -33,6 +33,7 @@
 // A default-layout probe (#381 D11): it presses keys by name, as the shipped
 // layout binds them, and a moved default turns it red for that reason.
 import { gameUrl } from "./lib/game-url.mjs";
+import { installTrafficSettle } from "./lib/traffic-meshes.mjs";
 import {
 	bootedGame,
 	guardedOrigin,
@@ -371,6 +372,7 @@ try {
 		for (const outcome of ["release", "refuse"]) {
 			const page = await context.newPage();
 			watch(page);
+			await installTrafficSettle(page);
 			let held;
 			const hullRequest = page.waitForRequest(hull.file, {
 				timeout: 60000,
@@ -400,7 +402,7 @@ try {
 			);
 			await bootedGame(page, 30000);
 			await hullRequest;
-			const before = await page.evaluate((id) => {
+			const before = await page.evaluate(async (id) => {
 				const g = window.__seelite;
 				g.clockHeld = true;
 				// Materialise the real cold roster at one of the hull's home stations.
@@ -411,6 +413,7 @@ try {
 					(b) => b.id === actor.homeStationId,
 				);
 				g.world.ship.pos = { ...station.pos };
+				await window.__settleTrafficMeshes();
 				g.render(0);
 				const traffic = [...g.trafficMeshes.values()].filter(
 					(m) => m.userData.hullId === id,
