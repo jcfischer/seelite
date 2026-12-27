@@ -77,7 +77,7 @@ export function measureFalseBeacon(seed: number, galaxy: Galaxy): Tally {
 		if (drawIncidentCause(seed, binding, record.government) !== "piracy")
 			continue;
 		tally.pirate++;
-		const armed = armMissingShipment(world, search, chosen, true);
+		const armed = armMissingShipment(world, search, chosen, "trap-may-come");
 		const [row] = armed.galaxies[galaxy.index].missingShipments;
 		if (chosen.lossAtS > now)
 			tally.startAfterArrivalInS.push(Math.round(chosen.lossAtS - now));

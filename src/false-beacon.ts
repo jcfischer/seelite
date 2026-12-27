@@ -7,6 +7,11 @@ import type { MissingShipmentRow } from "./missing-shipment-state";
  *  https://github.com/jcfischer/seelite/issues/1452 */
 export const TRAP_SHARE = 1 / 4;
 
+/** What a drawn trap does to a new incident: every attack is real and no trap
+ *  is drawn, a drawn trap comes, or a drawn trap is dropped and no attack comes
+ *  in its place. */
+export type TrapMode = "always-real" | "trap-may-come" | "trap-dropped";
+
 /** Whether the distress call of this voyage is false. Only an attack that is
  *  under way at `now` can be: a lure starts while the pilot is there. */
 export const drawTrap = (

@@ -146,7 +146,11 @@ normal flight, skips the contest and drops straight into the duel, and
 freighter as its opponent, and the pilot is only near it. A pilot who hits that
 raider becomes its opponent, and the encounter counts as provoked. While the
 freighter is still there, entering cruise ends that and the raider turns back to
-it; once the freighter is gone, it lasts until the encounter is over.
+it; once the freighter is gone, it lasts until the encounter is over. A false
+distress call (node #1452) is the fourth source: there is no freighter, and its
+raider waits with no opponent until the pilot is out of cruise and within
+interdiction range, or hits it. It then turns on them, and the encounter counts
+as provoked. A pilot who leaves local flight before that has escaped it.
 `combat-model.md` §3's rung-chosen
 composition makes it a group; today's only composition is a single raider
 filling one **Raider slot** (#324, #563 owns the rest). It is not saved

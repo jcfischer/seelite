@@ -18,7 +18,7 @@ import {
 	type FieldDiscoveryInput,
 	parseFieldDiscoveries,
 } from "./field-discovery";
-import { drawTrap, isTrap } from "./false-beacon";
+import { drawTrap, isTrap, type TrapMode } from "./false-beacon";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import { carriedModule, type FittedModule, parseModule } from "./loadout";
 import {
@@ -1594,14 +1594,12 @@ export function shipmentSearch(
 }
 
 /** Start the chosen incident. A choice that is no longer good is dropped, and
- *  the incident stays due. `lure` is whether a false call may come to this
- *  pilot now: one that is drawn and may not come is no attack either. Without
- *  it every attack is real. */
+ *  the incident stays due. */
 export function armMissingShipment(
 	world: WorldState,
 	search: MissingShipmentInput,
 	shipment: MissingShipment | null,
-	lure?: boolean,
+	trapMode: TrapMode = "always-real",
 ): WorldState {
 	const { record, searchStartAtS } = search;
 	const env = world.galaxies[record.galaxy];
@@ -1633,9 +1631,9 @@ export function armMissingShipment(
 	const timed = search.later && binding.enRoute && cause === "piracy";
 	const trap =
 		timed &&
-		lure !== undefined &&
+		trapMode !== "always-real" &&
 		drawTrap(world.seed, binding, world.gameTime);
-	if (trap && !lure) return world;
+	if (trap && trapMode === "trap-dropped") return world;
 	const galaxies = world.galaxies.slice();
 	galaxies[record.galaxy] = {
 		...env,

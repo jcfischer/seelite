@@ -1,3 +1,4 @@
+import type { TrapMode } from "../../src/false-beacon";
 import { selectMissingShipment } from "../../src/missing-shipment";
 import {
 	armMissingShipment,
@@ -10,12 +11,11 @@ import { galaxy, onset, rosters, SYSTEM } from "./attack-steps";
 const NOW = onset + 60;
 
 /** A pilot who arrives while the attack of `attack-steps` runs, or `afterS`
- *  later. This voyage draws a false call: `true` lets it come, `"busy"` is a
- *  pilot it cannot come to, `false` is the same voyage as a real attack, and
- *  with `null` nothing is chosen yet.
+ *  later. This voyage draws a false call, and with `null` nothing is chosen
+ *  yet.
  *  https://github.com/jcfischer/seelite/issues/1452 */
 export function arrival(
-	lure: boolean | "busy" | null,
+	mode: TrapMode | null,
 	{
 		afterS = 0,
 		system = SYSTEM as 2 | 18,
@@ -30,16 +30,11 @@ export function arrival(
 			i ? env : { ...env, shipmentCadence: { heard: 1, jumpsLeft: 0 } },
 		),
 	});
-	if (lure === null) return world;
+	if (mode === null) return world;
 	const search = shipmentSearch(
 		world,
 		galaxy.systems[system],
 		rosters[system],
 	)!;
-	return armMissingShipment(
-		world,
-		search,
-		selectMissingShipment(search),
-		lure === "busy" ? false : lure || undefined,
-	);
+	return armMissingShipment(world, search, selectMissingShipment(search), mode);
 }
