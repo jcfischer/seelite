@@ -27,6 +27,7 @@ import {
 	stationMapSize,
 	surfaceTexels,
 } from "../src/station-visuals";
+import { castRaysByBlock } from "./helpers/block-rays";
 import { FORMS_IN_PLAY, formLabel } from "./helpers/forms-in-play";
 import { HANDOFF_HYSTERESIS, HANDOFF_KM } from "../src/units";
 import { instanceBoxes } from "./helpers/instance-boxes";
@@ -477,6 +478,7 @@ describe("§5 — no fixture is wholly hidden from the aperture axis", () => {
 			assemblySeed,
 		);
 		move?.(root);
+		castRaysByBlock(root);
 		const eyeRangeInCoreRadii =
 			(stationSilhouetteKm(station, formId) * PROBE_CLOSE_RADII) /
 			STATION_GEOMETRY[station].coreRadiusKm;
