@@ -259,7 +259,7 @@ class Assembly {
 
 type Materials = { metal: Material; glow: Material };
 
-function droneMaterials(): Materials {
+export function droneMaterials(): Materials {
 	const glow = new MeshBasicMaterial({ vertexColors: true });
 	glow.color.multiplyScalar(3.2);
 	return {
@@ -846,7 +846,7 @@ function linkGeometry(
 		);
 }
 
-export type ArmSpec = {
+type ArmSpec = {
 	name: string;
 	shoulder: Vector3;
 	pole: Vector3;
@@ -877,7 +877,7 @@ function aim(link: Group, start: Vector3, end: Vector3, across: Vector3) {
 	link.updateMatrix();
 }
 
-export function buildArm(spec: ArmSpec, materials: Materials) {
+function buildArm(spec: ArmSpec, materials: Materials) {
 	const { shoulder, pole, anchor, ram, wristM } = spec;
 	const arm = new Group();
 	arm.name = spec.name;
@@ -888,24 +888,23 @@ export function buildArm(spec: ArmSpec, materials: Materials) {
 		arm.add(part);
 		return part;
 	}
-	const upper = piece("Upper link", (kit) => {
-		linkGeometry(kit, spec.upper, -1);
-		kit.rod(
-			[-spec.upper.width * 0.5, 0, anchor.upperM],
-			[spec.upper.width * 0.5, 0, anchor.upperM],
-			ram.radius * 0.8,
-			PAINT.steel,
-		);
-	});
-	const fore = piece("Forearm", (kit) => {
-		linkGeometry(kit, spec.fore, 1);
-		kit.rod(
-			[-spec.fore.width * 0.5, 0, anchor.foreM],
-			[spec.fore.width * 0.5, 0, anchor.foreM],
-			ram.radius * 0.8,
-			PAINT.steel,
-		);
-	});
+	const linkPiece = (
+		name: string,
+		link: LinkSpec,
+		pinM: number,
+		inner: 1 | -1,
+	) =>
+		piece(name, (kit) => {
+			linkGeometry(kit, link, inner);
+			kit.rod(
+				[-link.width * 0.5, 0, pinM],
+				[link.width * 0.5, 0, pinM],
+				ram.radius * 0.8,
+				PAINT.steel,
+			);
+		});
+	const upper = linkPiece("Upper link", spec.upper, anchor.upperM, -1);
+	const fore = linkPiece("Forearm", spec.fore, anchor.foreM, 1);
 	const tool = piece("Tool", spec.tool);
 	const barrel = piece("Barrel", (kit) => {
 		kit.rod([0, 0, 0], [0, 0, ram.barrelM], ram.radius, PAINT.dark, {
@@ -1072,5 +1071,3 @@ export function floodPool([x, y]: readonly [number, number], radius: number) {
 	pool.position.set(x, y, 0.03);
 	return pool;
 }
-
-export { droneMaterials };
