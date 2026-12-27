@@ -234,21 +234,18 @@ test("the tools keep out of the deck and inside the bay's working box", () => {
 	}
 });
 
-test("the two drones never touch while the inspection sweep passes", () => {
-	const CELL_M = 0.15;
-	const builder = arm("Builder 12");
-	const cell = (p: Vector3) =>
-		p
-			.toArray()
-			.map((v) => Math.floor(v / CELL_M))
-			.join();
-	for (let time = 0; time < 60; time += 0.4) {
+test("the two drones keep clear air between them for the whole inspection sweep", () => {
+	const reach = (name: string) => new Box3().setFromPoints(inShop(arm(name)));
+	let nearest = Number.POSITIVE_INFINITY;
+	for (let time = 0; time < 60; time += 0.2) {
 		pose(time);
-		const mite = inShop(arm("Mite 03")).filter((p) => p.x > -3.6);
-		if (!mite.length) continue;
-		const near = new Set(inShop(builder).map(cell));
-		if (mite.some((p) => near.has(cell(p)))) throw Error(`touch at ${time}`);
+		nearest = Math.min(
+			nearest,
+			reach("Builder 12").min.x - reach("Mite 03").max.x,
+		);
 	}
+	expect(nearest).toBeGreaterThan(0.5);
+	expect(nearest).toBeLessThan(1);
 });
 
 test("the work bay draws no more calls than the plain drones did", () => {

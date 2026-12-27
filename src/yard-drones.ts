@@ -66,6 +66,12 @@ function grime({ x, y, z }: Vector3) {
 	return 0.76 + 0.15 * blotch;
 }
 
+function slab(size: Triple, at: Triple, turn: Triple = [0, 0, 0]) {
+	return new BoxGeometry(...size)
+		.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...turn)))
+		.translate(...at);
+}
+
 class Assembly {
 	private readonly metal: BufferGeometry[] = [];
 	private readonly lamps: BufferGeometry[] = [];
@@ -96,14 +102,12 @@ class Assembly {
 		(lit ? this.lamps : this.metal).push(solid);
 	}
 
-	box(size: Triple, at: Triple, paint: number, turn: Triple = [0, 0, 0]) {
-		this.add(
-			new BoxGeometry(...size)
-				.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...turn)))
-				.translate(...at),
-			paint,
-			false,
-		);
+	box(size: Triple, at: Triple, paint: number, turn?: Triple) {
+		this.add(slab(size, at, turn), paint, false);
+	}
+
+	lamp(size: Triple, at: Triple, paint: number, turn?: Triple) {
+		this.add(slab(size, at, turn), paint, true);
 	}
 
 	casting(size: Triple, at: Triple, paint: number, bevel = 0.05) {
@@ -133,20 +137,15 @@ class Assembly {
 		to: Triple,
 		radius: number,
 		paint: number,
-		{ sides = 8, tip = radius, open = false, lit = false } = {},
+		{ sides = 8, tip = radius, lit = false } = {},
 	) {
 		const a = vec(from);
 		const b = vec(to);
 		const along = b.clone().sub(a);
 		const length = along.length();
-		const shape = new CylinderGeometry(
-			tip,
-			radius,
-			length,
-			sides,
-			1,
-			open,
-		).rotateX(Math.PI / 2);
+		const shape = new CylinderGeometry(tip, radius, length, sides).rotateX(
+			Math.PI / 2,
+		);
 		shape.applyQuaternion(
 			new Quaternion().setFromUnitVectors(UP, along.divideScalar(length)),
 		);
@@ -196,16 +195,6 @@ class Assembly {
 			),
 			paint,
 			false,
-		);
-	}
-
-	lamp(size: Triple, at: Triple, paint: number, turn: Triple = [0, 0, 0]) {
-		this.add(
-			new BoxGeometry(...size)
-				.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(...turn)))
-				.translate(...at),
-			paint,
-			true,
 		);
 	}
 
@@ -355,18 +344,12 @@ function guardedFan(
 	);
 }
 
-function floodlight(
-	kit: Assembly,
-	at: Triple,
-	size: number,
-	tilt: number,
-	paint = PAINT.dark,
-) {
+function floodlight(kit: Assembly, at: Triple, size: number, tilt: number) {
 	const [x, y, z] = at;
 	const turn: Triple = [tilt, 0, 0];
 	const facing = new Vector3(0, 0, -1).applyEuler(new Euler(...turn));
 	const front = vec(at).addScaledVector(facing, size * 0.32);
-	kit.box([size, size * 0.8, size * 0.6], at, paint, turn);
+	kit.box([size, size * 0.8, size * 0.6], at, PAINT.dark, turn);
 	kit.lamp(
 		[size * 0.8, size * 0.6, size * 0.06],
 		[front.x, front.y, front.z],
@@ -382,8 +365,7 @@ function floodlight(
 		);
 }
 
-function buildMiteBody(materials: Materials) {
-	const kit = new Assembly();
+function miteTruss(kit: Assembly) {
 	for (const side of [-1, 1]) {
 		const y = side * 0.36;
 		kit.box([2.3, 0.07, 0.09], [0, y, 0.5], PAINT.ivory);
@@ -405,7 +387,9 @@ function buildMiteBody(materials: Materials) {
 		kit.box([0.07, 0.72, 0.07], [x, 0, 0.12], PAINT.frame);
 		kit.box([0.07, 0.72, 0.07], [x, 0, 0.5], PAINT.frame);
 	}
+}
 
+function miteCore(kit: Assembly) {
 	kit.casting([0.78, 0.56, 0.44], [0.02, 0, 0.42], PAINT.ivory, 0.045);
 	kit.box([0.16, 0.565, 0.445], [0.16, 0, 0.42], PAINT.teal);
 	for (let i = 0; i < 6; i++)
@@ -420,7 +404,9 @@ function buildMiteBody(materials: Materials) {
 			0.05,
 			PAINT.red,
 		);
+}
 
+function cableReel(kit: Assembly) {
 	const reelX = -0.86;
 	const reelZ = 0.72;
 	for (const side of [-1, 1]) {
@@ -490,7 +476,9 @@ function buildMiteBody(materials: Materials) {
 		0.028,
 		PAINT.cable,
 	);
+}
 
+function sensorMast(kit: Assembly) {
 	const mastX = 0.86;
 	kit.casting([0.34, 0.4, 0.2], [mastX, 0, 0.62], PAINT.yellow, 0.03);
 	kit.hazard([0.32, 0.18, 0.012], [mastX, 0.11, 0.722], 3);
@@ -547,7 +535,38 @@ function buildMiteBody(materials: Materials) {
 	);
 	kit.lamp([0.07, 0.07, 0.07], [mastX - 0.06, 0.24, 1.84], LAMP.amber);
 	floodlight(kit, [mastX + 0.26, 0, 0.56], 0.2, 0);
+}
 
+function miteLeg(kit: Assembly, end: number, side: number) {
+	const hip: Triple = [end * 0.62, side * 0.4, 0.1];
+	const knee: Triple = [end * 0.84, side * 0.86, -0.12];
+	const foot: Triple = [end * 0.74, side * 0.98, -0.72];
+	kit.rod(hip, knee, 0.045, PAINT.ivory);
+	kit.rod(knee, foot, 0.04, PAINT.steel);
+	kit.rod(
+		[knee[0], knee[1] - side * 0.07, knee[2]],
+		[knee[0], knee[1] + side * 0.07, knee[2]],
+		0.075,
+		PAINT.dark,
+		{ sides: 10 },
+	);
+	kit.rod(
+		[end * 0.66, side * 0.52, -0.06],
+		[end * 0.79, side * 0.9, -0.42],
+		0.022,
+		PAINT.steel,
+		{ sides: 6 },
+	);
+	kit.rod(
+		[foot[0], foot[1], foot[2]],
+		[foot[0], foot[1], foot[2] - 0.08],
+		0.14,
+		PAINT.dark,
+		{ sides: 12, tip: 0.16 },
+	);
+}
+
+function miteOutriggers(kit: Assembly) {
 	for (const end of [-1, 1])
 		for (const side of [-1, 1]) {
 			const x = end * 1.4;
@@ -571,35 +590,19 @@ function buildMiteBody(materials: Materials) {
 				bars: 3,
 			});
 
-			const hip: Triple = [end * 0.62, side * 0.4, 0.1];
-			const knee: Triple = [end * 0.84, side * 0.86, -0.12];
-			const foot: Triple = [end * 0.74, side * 0.98, -0.72];
-			kit.rod(hip, knee, 0.045, PAINT.ivory);
-			kit.rod(knee, foot, 0.04, PAINT.steel);
-			kit.rod(
-				[knee[0], knee[1] - side * 0.07, knee[2]],
-				[knee[0], knee[1] + side * 0.07, knee[2]],
-				0.075,
-				PAINT.dark,
-				{ sides: 10 },
-			);
-			kit.rod(
-				[end * 0.66, side * 0.52, -0.06],
-				[end * 0.79, side * 0.9, -0.42],
-				0.022,
-				PAINT.steel,
-				{ sides: 6 },
-			);
-			kit.rod(
-				[foot[0], foot[1], foot[2]],
-				[foot[0], foot[1], foot[2] - 0.08],
-				0.14,
-				PAINT.dark,
-				{ sides: 12, tip: 0.16 },
-			);
+			miteLeg(kit, end, side);
 		}
 	for (const end of [-1, 1])
 		kit.lamp([0.08, 0.08, 0.05], [end * 1.12, 0, 0.56], LAMP.work);
+}
+
+function buildMiteBody(materials: Materials) {
+	const kit = new Assembly();
+	miteTruss(kit);
+	miteCore(kit);
+	cableReel(kit);
+	sensorMast(kit);
+	miteOutriggers(kit);
 	return kit.build("Mite 03", materials);
 }
 
@@ -630,8 +633,7 @@ export function buildMite(materials: Materials) {
 	return { drone, head };
 }
 
-function buildBuilderBody(materials: Materials) {
-	const kit = new Assembly();
+function girderChassis(kit: Assembly) {
 	for (const side of [-1, 1]) {
 		const y = side * 0.72;
 		kit.box([4.1, 0.34, 0.07], [0, y, 0.04], PAINT.yellow);
@@ -651,7 +653,9 @@ function buildBuilderBody(materials: Materials) {
 	}
 	for (const x of [-1.95, -1.15, 1.15, 1.95])
 		kit.box([0.16, 1.5, 0.3], [x, 0, -0.2], PAINT.frame);
+}
 
+function powerPack(kit: Assembly) {
 	kit.casting([2.1, 1.16, 0.84], [0, -0.18, 0.5], PAINT.yellow, 0.07);
 	kit.casting([1.5, 0.8, 0.16], [0, -0.2, 0.98], PAINT.dark, 0.03);
 	for (let i = 0; i < 11; i++)
@@ -674,7 +678,9 @@ function buildBuilderBody(materials: Materials) {
 			{ sides: 10 },
 		);
 	}
+}
 
+function counterweight(kit: Assembly) {
 	kit.casting([2.9, 0.62, 0.92], [0, -1.42, 0.16], PAINT.frame, 0.09);
 	for (const side of [-1, 1]) {
 		kit.box([0.82, 0.03, 0.62], [side * 0.88, -1.735, 0.16], PAINT.yellow);
@@ -691,7 +697,9 @@ function buildBuilderBody(materials: Materials) {
 	kit.hazard([2.5, 0.32, 0.034], [0, -1.42, 0.632], 9);
 	for (const x of [-1.25, 1.25])
 		kit.rod([x, -1.42, 0.62], [x, -1.42, 0.8], 0.09, PAINT.steel);
+}
 
+function accumulators(kit: Assembly) {
 	for (const [x, paint] of [
 		[-1.36, PAINT.red],
 		[1.36, PAINT.ivory],
@@ -711,7 +719,9 @@ function buildBuilderBody(materials: Materials) {
 			0.045,
 		);
 	}
+}
 
+function liftFans(kit: Assembly) {
 	for (const side of [-1, 1]) {
 		const x = side * 2.62;
 		guardedFan(kit, [x, 0, 0.16], {
@@ -747,7 +757,9 @@ function buildBuilderBody(materials: Materials) {
 		kit.casting([0.44, 0.5, 0.5], [side * 1.5, 0, -0.5], PAINT.frame, 0.04);
 		floodlight(kit, [side * 0.98, 0.98, -0.16], 0.32, 0.18);
 	}
+}
 
+function boomTurret(kit: Assembly) {
 	kit.casting([0.86, 0.72, 0.62], [0, 0.72, 0.36], PAINT.frame, 0.05);
 	kit.rod([0, 0.95, 0.6], [0, 0.95, 0.72], 0.42, PAINT.steel, { sides: 18 });
 	kit.rod([0, 0.95, 0.72], [0, 0.95, 0.78], 0.36, PAINT.dark, { sides: 18 });
@@ -763,6 +775,16 @@ function buildBuilderBody(materials: Materials) {
 	});
 	kit.rod([-0.7, -0.5, 0.92], [-0.7, -0.5, 1.3], 0.03, PAINT.frame);
 	kit.lamp([0.14, 0.14, 0.12], [-0.7, -0.5, 1.34], LAMP.amber);
+}
+
+function buildBuilderBody(materials: Materials) {
+	const kit = new Assembly();
+	girderChassis(kit);
+	powerPack(kit);
+	counterweight(kit);
+	accumulators(kit);
+	liftFans(kit);
+	boomTurret(kit);
 	return kit.build("Builder 12", materials);
 }
 

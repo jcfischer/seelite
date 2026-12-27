@@ -52,5 +52,4 @@ on the deck. The pool is a blended disc, not a light.
 ## Range
 
 The near camera cuts off at 10 m, so a pilot sees the drones from no closer
-than that. The close captures stand 14 m away. The detail captures use the same
-stand with a longer lens.
+than that. The close captures stand 12 to 15 m away and use a longer lens.

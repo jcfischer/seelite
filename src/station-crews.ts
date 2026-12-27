@@ -125,6 +125,7 @@ function rack(parent: Group, hull: Group) {
 
 const WELD = { period: 10, startS: 2.42, endS: 7.9 } as const;
 const SEAM_Y = 1.305;
+const seamX = (done: number) => 4.3 * done - 2.15;
 
 function buildWeldBay(parent: Group) {
 	const steel = paint(0x405461),
@@ -211,12 +212,12 @@ function buildWeldBay(parent: Group) {
 			clamp(i ? 1.75 : -1.75, 0, plate.position.z + 0.21),
 		);
 		const travel = smooth(t, WELD.startS, WELD.endS),
-			x = 4.3 * travel - 2.15;
+			x = seamX(travel);
 		const contact = t >= WELD.startS && t < WELD.endS;
 		const idleS = (t - WELD.endS + WELD.period) % WELD.period;
 		const back = smooth(idleS, 0.7, 3.5);
 		builder.torch(
-			t < WELD.startS || t >= WELD.endS ? 2.15 - 4.3 * back : x,
+			contact ? x : seamX(1 - back),
 			SEAM_Y,
 			0.3 +
 				1.2 * (1 - smooth(t, 0.1, WELD.startS) + smooth(t, WELD.endS, 9.68)),
