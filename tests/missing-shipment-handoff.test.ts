@@ -916,6 +916,19 @@ describe("the passage home through the handover seam", () => {
 	});
 });
 
+test("a recovered wreck shows the passage request alone", () => {
+	const items: ShipmentItem[] = ["cargo", "recorder", "pod"];
+	const { world } = items.reduce(
+		(envelope, item) => give(envelope, item),
+		quoted(save(holding(LATE))),
+	);
+	const pilot = { freeT: 5, jumpRangeLy: 7 };
+	expect(shipmentHandoffs(world, refinery, LATE, pilot)[0]).toMatchObject({
+		title: "Passage home.",
+		lines: [expect.stringContaining("asks for passage home")],
+	});
+});
+
 test("salvaged items read as lost while another is still aboard", () => {
 	const envelope = save(holding(LATE, ["pod"]));
 	const lines = (row: MissingShipmentRow) =>
