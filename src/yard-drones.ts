@@ -956,13 +956,16 @@ function buildArm(spec: ArmSpec, materials: Materials) {
 	return { arm, reach };
 }
 
+const BUILDER_STAND = new Vector3(0, 0, 3.3);
+const onBuilder = (x: number, y: number, z: number) =>
+	new Vector3(x, y, z).add(BUILDER_STAND);
 const CLAMP_LINK_M = 1.25;
 
 function clampArm(end: -1 | 1): ArmSpec {
 	const link = { width: 0.3, depth: 0.24, paint: PAINT.yellow };
 	return {
 		name: end < 0 ? "Port clamp arm" : "Starboard clamp arm",
-		shoulder: new Vector3(end * 1.5, 0, 2.75),
+		shoulder: onBuilder(end * 1.5, 0, -0.55),
 		pole: new Vector3(end, 0, 0),
 		upper: { ...link, length: CLAMP_LINK_M },
 		fore: { ...link, length: CLAMP_LINK_M, width: 0.22, depth: 0.2 },
@@ -1001,7 +1004,7 @@ function clampArm(end: -1 | 1): ArmSpec {
 
 const BOOM: ArmSpec = {
 	name: "Welding boom",
-	shoulder: new Vector3(0, 0.95, 4.2),
+	shoulder: onBuilder(0, 0.95, 0.9),
 	pole: new Vector3(0, 1, 0.25),
 	upper: { length: 2, width: 0.42, depth: 0.36, paint: PAINT.yellow },
 	fore: { length: 3.2, width: 0.32, depth: 0.27, paint: PAINT.yellow },
@@ -1039,18 +1042,16 @@ const BOOM: ArmSpec = {
 
 export function buildBuilder(materials: Materials) {
 	const drone = buildBuilderBody(materials);
+	drone.position.copy(BUILDER_STAND);
 	const rigging = new Group();
+	rigging.position.copy(BUILDER_STAND).negate();
 	drone.add(rigging);
 	const arms = [clampArm(-1), clampArm(1), BOOM].map((spec) => {
 		const built = buildArm(spec, materials);
 		rigging.add(built.arm);
 		return built.reach;
 	});
-	function stand(at: Vector3) {
-		drone.position.copy(at);
-		rigging.position.copy(at).negate();
-	}
-	return { drone, stand, clamps: [arms[0], arms[1]] as const, torch: arms[2] };
+	return { drone, clamps: [arms[0], arms[1]] as const, torch: arms[2] };
 }
 
 export function floodPool([x, y]: readonly [number, number], radius: number) {

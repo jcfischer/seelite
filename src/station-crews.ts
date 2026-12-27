@@ -10,7 +10,6 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	MeshStandardMaterial,
-	Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HULL_SPECS } from "./hull";
@@ -171,7 +170,6 @@ function buildWeldBay(parent: Group) {
 	const line = block(mite, cyan, [2.52, 0.055, 0.04], [0, 0, -2.3]);
 	line.name = "Inspection line";
 	const builder = buildBuilder(materials);
-	builder.stand(new Vector3(0, 0, 3.3));
 	shop.add(builder.drone, floodPool([0, 0.7], 4.6));
 	const plate = block(shop, primer, [4.3, 2.61, 0.18], [0, 0, 0]);
 	plate.name = "Hull plate";
