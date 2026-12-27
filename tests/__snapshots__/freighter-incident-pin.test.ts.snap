@@ -2024,7 +2024,7 @@ exports[`the freighter incident as Game runs it (node #1623) a visit to the refi
       "lines": [
         "Freighter survivor is aboard, taking 1 t. Dock at SOISED to take them home.",
       ],
-      "title": "Freighter survivor.",
+      "title": "Passage home.",
     },
   ],
   "message": "Freighter survivor is aboard for SOISED.",

@@ -817,15 +817,15 @@ const noticeBlock = (notices: readonly Notice[] = [], now: number): string =>
 		)
 		.join("");
 
-const pastShipments = (handoffs: readonly ShipmentHandoff[] = []): string =>
+const pastShipments = (handoffs?: readonly ShipmentHandoff[]): string =>
 	handoffs
-		.filter((h) => h.closedAtS !== undefined)
+		?.filter((h) => h.closedAtS !== undefined)
 		.sort((a, b) => a.closedAtS! - b.closedAtS!)
 		.map(
 			(h) =>
-				`<p class="lc-request-past-arc" data-live-shipment-past="${esc(h.incidentId)}">${esc(h.lines.join(" "))}</p>`,
+				`<p class="lc-request-past-arc" data-live-shipment-past="${esc(h.incidentId)}">${esc(h.lines[0])}</p>`,
 		)
-		.join("");
+		.join("") ?? "";
 
 const handoffBlock = (handoffs: readonly ShipmentHandoff[] = []): string =>
 	handoffs

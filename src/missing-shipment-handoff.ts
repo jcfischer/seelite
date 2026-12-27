@@ -474,6 +474,13 @@ const BUTTONS: Record<(typeof STEPS)[number], (good: string) => string> = {
 	recorder: () => "Submit flight recorder",
 };
 
+function arrivedLine(world: WorldState, row: MissingShipmentRow): string {
+	const at = row.rescue;
+	const station =
+		at && stationAt(world.seed, at.galaxy, at.system, at.stationId).station;
+	return `${row.items.pod.name} arrived safely${station ? ` at ${station.name}` : ""}.`;
+}
+
 function itemLine(
 	world: WorldState,
 	row: MissingShipmentRow,
@@ -491,10 +498,7 @@ function itemLine(
 		const name = row.items.pod.name;
 		if (state === "held")
 			return `${name} is aboard in ${row.items.pod.berth ? "a rescue berth" : "a sealed pod"}. Dock at a lawful, operational station to land them.`;
-		const at = row.rescue;
-		const station =
-			at && stationAt(world.seed, at.galaxy, at.system, at.stationId).station;
-		return `${name} arrived safely${station ? ` at ${station.name}` : ""}.`;
+		return arrivedLine(world, row);
 	}
 	if (item === "cargo") {
 		const { title } = row.items.cargo;
@@ -534,7 +538,7 @@ function passageRequest(
 	const lines = passageLines(world, row, port, at, pilot);
 	return lines.length
 		? lines
-		: [itemLine(world, row, "pod", "", at), passageOffer(world, row)];
+		: [arrivedLine(world, row), passageOffer(world, row)];
 }
 
 /** The report of every incident the pilot has recovered something from: whole
@@ -601,7 +605,7 @@ export function shipmentHandoffs(
 				label: BUTTONS[item](b.good),
 			}));
 			if (!closed) return [{ incidentId, lines: report(), actions }];
-			const title = `${row.items.pod.name}.`;
+			const title = "Passage home.";
 			const lines = passageRequest(world, row, port, at, pilot);
 			return [{ incidentId, title, lines, actions }];
 		}),

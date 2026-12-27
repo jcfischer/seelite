@@ -131,7 +131,7 @@ describe("a rescue with everything handed over", () => {
 		expect(report(asked)).toEqual([
 			{
 				incidentId: incidentIdOf(reserved),
-				title: `${name}.`,
+				title: "Passage home.",
 				lines: [offer],
 				actions: [
 					expect.objectContaining({ item: "passage-accept" }),
@@ -173,7 +173,7 @@ describe("a rescue with everything handed over", () => {
 		const carried = jump(act(asked, "passage-accept"));
 		expect(rowOf(carried).rescue?.unanswered).toBeUndefined();
 		expect(report(carried, null)[0]).toMatchObject({
-			title: `${name}.`,
+			title: "Passage home.",
 			lines: [
 				`${name} is aboard, taking 1 t. Dock at ${HOME} to take them home.`,
 			],
@@ -276,6 +276,11 @@ describe("the past line's words for the tonne", () => {
 		expect(handed(title)).toBe(
 			`Closed at ${Math.round(LATE)} s: the freighter was lost. You brought the survivor to safety, ${words} and handed in the flight recorder.`,
 		);
+	});
+
+	test("a rescue from before the timeline reads the same", () => {
+		const { timeline: _none, ...old } = rowOf(asked);
+		expect(incidentPastLine(old, "ENERGE")).toBe(past[0].lines[0]);
 	});
 
 	test("two outcomes are joined without a comma", () => {
