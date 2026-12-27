@@ -1,4 +1,5 @@
 import { DOMAIN } from "./domains";
+import type { SystemRecord } from "./galaxy";
 import { INCIDENT_ATTACK_S } from "./incident-attack";
 import { drawIncidentCause, voyageDraw } from "./incident-cause";
 import {
@@ -9,7 +10,6 @@ import {
 	replayMissingShipment,
 	selectMissingShipment,
 } from "./missing-shipment";
-import type { SystemRecord } from "./galaxy";
 import type { TrafficActor } from "./station-traffic";
 import { generateContents, placeBodies } from "./system";
 import type { Vec3 } from "./vec3";
@@ -61,17 +61,22 @@ export const attackOver = (lossAtS: number, now: number): boolean =>
 	lossAtS + INCIDENT_ATTACK_S <= now;
 
 function leftLate(
-	{ record, roster, bindingAtS: now, late }: MissingShipmentInput,
+	{
+		record,
+		roster,
+		bindingAtS: now = Number.NEGATIVE_INFINITY,
+		late,
+	}: MissingShipmentInput,
 	found: MissingShipment,
 ): MissingShipment | null {
-	if (!late || now === undefined || !attackOver(found.lossAtS, now))
-		return null;
+	if (!late || !attackOver(found.lossAtS, now)) return null;
 	const { actor, notBeforeAtS = Number.NEGATIVE_INFINITY } = roster.find(
 		(entry) => entry.actor.key === found.key,
 	)!;
 	const { seed, leftAtS = Number.NEGATIVE_INFINITY } = late;
 	if (
 		Math.max(notBeforeAtS, leftAtS) >= found.scheduledDepartureAtS ||
+		// Stryker disable next-line EqualityOperator: a draw of exactly the share is one value among all a draw can take
 		voyageDraw(seed, found, DOMAIN.SHIPMENT_LATE) >= LATE_SHARE ||
 		drawIncidentCause(seed, found, record.government) !== "piracy"
 	)

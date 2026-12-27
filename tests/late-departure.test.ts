@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { DOMAIN } from "../src/domains";
-import { generateGalaxy } from "../src/galaxy";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { attackedPos } from "../src/incident-attack-place";
 import { drawIncidentCause, voyageDraw } from "../src/incident-cause";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import {
+	attackOver,
 	chooseShipment,
 	LATE_SHARE,
 	LEAST_LEFT_S,
@@ -213,29 +213,37 @@ describe("a case stays as it is", () => {
 		).toMatchObject({ cause: "failure" });
 	});
 
+	test("when the search does not allow a late departure", () => {
+		expect(chooseShipment({ ...search, late: undefined })).toEqual(onTime);
+	});
+
+	const searchIn = (system: number, gameTime: number) =>
+		shipmentSearch(
+			{ ...waiting, gameTime },
+			galaxy.systems[system],
+			buildHaulerPlans(galaxy, system, (i) =>
+				generateContents(galaxy.systems[i]),
+			).map((p) => p.actor),
+		)!;
+	const causeIn = (system: number, found: MissingShipment) =>
+		drawIncidentCause(47, found, galaxy.systems[system].government);
+
 	test("when its freighter drew no late departure", () => {
-		const found = unmoved(searchOf(arrival(null, { afterS: 720 })));
-		expect(voyageDraw(47, found, DOMAIN.SHIPMENT_LATE)).toBeGreaterThanOrEqual(
+		const input = searchIn(6, 900);
+		const found = unmoved(input);
+		expect(causeIn(6, found)).toBe("piracy");
+		expect(attackOver(found.lossAtS, 900)).toBe(true);
+		expect(voyageDraw(47, found, DOMAIN.SHIPMENT_LATE)).toBeGreaterThan(
 			LATE_SHARE,
 		);
 	});
 
-	const fifty = generateGalaxy(47, 0).systems[50];
-	const roster = buildHaulerPlans(galaxy, 50, (i) =>
-		generateContents(galaxy.systems[i]),
-	).map((p) => p.actor);
-
 	test("when the later voyage has no clear place there", () => {
-		const input = shipmentSearch(
-			{ ...waiting, gameTime: 1_094 },
-			fifty,
-			roster,
-		)!;
-		const found = unmoved(input);
+		const found = unmoved(searchIn(50, 1_094));
 		expect(voyageDraw(47, found, DOMAIN.SHIPMENT_LATE)).toBeLessThan(
 			LATE_SHARE,
 		);
-		expect(drawIncidentCause(47, found, fifty.government)).toBe("piracy");
+		expect(causeIn(50, found)).toBe("piracy");
 	});
 
 	test("on its final approach a late freighter is never stopped", () => {
@@ -295,6 +303,7 @@ describe("a pilot who saw the freighter", () => {
 			armMissingShipment(sighted(atS)(waiting), search, late).galaxies[0]
 				.missingShipments;
 		expect(arm(planned - 1)).toHaveLength(1);
+		expect(arm(late.scheduledDepartureAtS - late.lateS!)).toEqual([]);
 		expect(arm(planned + 1)).toEqual([]);
 		expect(arm(now)).toEqual([]);
 	});
@@ -434,6 +443,17 @@ describe("a saved late departure", () => {
 				moveBy(r.binding, 10);
 			}),
 		).toThrow("inconsistent delay");
+	});
+
+	test("starts its attack no later than the pilot arrived", () => {
+		const world = arrival("always-real", { afterS: INCIDENT_ATTACK_S + 40 });
+		const { lossAtS } = rowOf(world).binding;
+		const boundAt = (atS: number) =>
+			read(world, (r) => {
+				r.boundAtS = atS;
+			});
+		expect(boundAt(lossAtS)).not.toThrow();
+		expect(boundAt(lossAtS - 1)).toThrow("inconsistent delay");
 	});
 
 	test("is kept while a shortage is owed for it", () => {

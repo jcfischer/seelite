@@ -1,9 +1,6 @@
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { flyFreighter, freighterManifest } from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
-import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
-import { STORED_CAUSES, type StoredCause } from "./incident-cause";
-import { resumedArrivalS } from "./incident-resume";
 import {
 	type IncidentClock,
 	isClock,
@@ -11,9 +8,11 @@ import {
 	type ShipmentAttack,
 	stoppedAtS,
 } from "./incident-attack";
-import { attackOver, delayedLeg, lateLossPos } from "./late-departure";
 import { attackedPos } from "./incident-attack-place";
 import { isShotEarly, parseAttack } from "./incident-attack-save";
+import { STORED_CAUSES, type StoredCause } from "./incident-cause";
+import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
+import { resumedArrivalS } from "./incident-resume";
 import {
 	adriftEndS,
 	INCIDENT_INTERVENTION_S,
@@ -23,26 +22,27 @@ import {
 	towDueS,
 	wreckDueS,
 } from "./incident-time";
+import { buildHaulerPlans } from "./inter-system-traffic";
+import { attackOver, delayedLeg, lateLossPos } from "./late-departure";
+import {
+	lossPoint,
+	type MissingShipment,
+	missingShipmentCargo,
+	missingShipmentRoundTrips,
+	routeLossPoint,
+} from "./missing-shipment";
 import {
 	drawShipmentCadence,
 	SHIPMENT_JUMPS_MAX,
 	SHIPMENT_PENDING_LIMIT,
 	type ShipmentCadence,
 } from "./missing-shipment-cadence";
-import { buildHaulerPlans } from "./inter-system-traffic";
+import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import {
 	CARGO_TITLES,
 	type CargoTitle,
 	claimExpiresAtS,
 } from "./shipment-claim";
-import {
-	lossPoint,
-	routeLossPoint,
-	missingShipmentRoundTrips,
-	type MissingShipment,
-	missingShipmentCargo,
-} from "./missing-shipment";
-import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
 
@@ -279,7 +279,7 @@ function checkFlownBinding(
 		: lossPoint(record, actor, leg, boundAtS);
 	if (!loss || loss.lossAtS <= start) return fail();
 	if (loss.lossAtS + (b.lateS ?? 0) !== b.lossAtS) return fail();
-	if (b.lateS === undefined) return loss;
+	if (b.lateS === undefined) return loss.lossPos;
 	const lossPos = lateLossPos(
 		record,
 		actor,
@@ -292,7 +292,7 @@ function checkFlownBinding(
 		attackOver(b.lossAtS, boundAtS)
 	)
 		return fail("inconsistent delay");
-	return { lossAtS: b.lossAtS, lossPos };
+	return lossPos;
 }
 
 /**
@@ -481,7 +481,7 @@ export function parseMissingShipment(
 				return;
 			const expected = r.attack?.endedAtS
 				? attackedPos(seed, r as MissingShipmentRow, r.attack.endedAtS)
-				: projected.lossPos;
+				: projected;
 			if (
 				lossPos &&
 				(["x", "y", "z"] as const).some(
