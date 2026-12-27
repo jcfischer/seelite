@@ -54,6 +54,10 @@ server gives **4/5**, with the glow assertion red and an outer range of 18.
 Restoring the call gives **5/5**, with a range of 2. These were isolated,
 hardware-lane, one-probe runs. The branch keeps the call unchanged.
 
+The final replay on `3e1c15f1` also passed **5/5**, including the camera-matrix
+and drawing-buffer checks. It reproduced every reading in the table above.
+It ran only `probe-star-glow.mjs`, not the full browser suite.
+
 The probe also reads the backdrop camera's world matrix in every arm. The
 comparison checks those matrices and the world clock, as well as sampling the
 same pixels. Bloom is registered as a shared renderer root: adding the star
@@ -124,6 +128,14 @@ was held throughout the run.
 
 ## Evidence and review
 
+On the clean implementation head `3e1c15f1`, the one full host run passed
+**11,701 tests across 701 files**, with zero failures, 222 snapshots and
+20,292,065 expectations (2,051.71 seconds). The changed-code mutation run
+completed with zero eligible files, zero mutants and zero survivors; this
+branch changes no production module. Build, formatting, lint and comment lint
+also passed. Build checked the TypeScript project and the 25 MiB asset limit.
+The final receipt update changes prose only.
+
 The complete canonical capture was attempted. It stopped at
 `chart-hover-crowded`: the placed pointer was at x ≈ 3,221 on a 1,440-pixel
 viewport and the required hover label was absent. A separate run of the
@@ -141,11 +153,39 @@ views; it preserves the assertions and refuses a full-set manifest when any
 view is missing. A partial comparison is not a full canonical pass, and this
 acceptance criterion remains open until the unavailable chart captures pass.
 
+The completed comparison contains **126 of 128 canonical views**, with both
+kernels captured in each available view, including both reported star frames.
+Every one of the 252 PNGs decodes at 1440 × 900. The only missing views are
+`chart-hover-crowded` and `chart-hover-isolated`; the latter failed its
+post-shutter hover assertion in the continuation. `canonical/index.html` is
+explicitly marked partial, names those gaps and links the available pairs.
+Only `partial-manifest.json` files are written: the capture exits 1 rather
+than issuing a full-set manifest with missing views.
+
+One continuation lost its browser during the next asteroid-field boot. The
+fresh-browser retry passed that boot and all remaining field views; the
+closure's cause is unknown. A later stop was in the external measurement
+wrapper: it required a zero stored RAF handle, while the NPC fixture cancels
+that handle without clearing its value. The wrapper now checks stable actual
+render counts, its frame counter and the world clock before the pair, and
+refuses any extra render during either shutter. All eight NPC pairs pass that
+check. None of these instrument changes edits the game's
+renderer or the repository's canonical capture script.
+
+The comparison preserves the first capture's `07f4ad95-dirty` provenance.
+Application rendering files, assets and build inputs are identical between
+that commit and the tested implementation head `3e1c15f1`; the later branch
+changes are probe checks, view metadata, tests and this receipt. The vendor
+reference changes only the kernel at the shutter in each held scene.
+
 Evidence stays outside the repository at
 `/Users/fischer/work/evidence/node-1704/`:
 
 - `probe-without-taper-restarted.log`: the 4/5 regression replay.
 - `probe-shipped.log`: the restored 5/5 run.
+- `probe-shipped-final.log`: the final 5/5 replay on `3e1c15f1`.
+- `star-comparison.html`: the three stage images, magnified without changing
+  their source pixels, with links to the full frames and raw readings.
 - `probe/`: six stage screenshots and the raw RGBA crops in `readings.json`.
 - `kernel-diagnostic/`: the initial vendor, shipped, bloom-off and stars-hidden
   images and scanlines.
@@ -153,11 +193,17 @@ Evidence stays outside the repository at
 - `canonical.log` and `canonical-resumed.log`: the broad capture attempt and
   continuation, with every completed pair recorded in
   `canonical/shipped-taper/capture-progress.json`.
+- `canonical-final.log` and `canonical-npc.log`: fresh-browser continuations
+  and the measurement wrapper's RAF-handle correction.
+- `canonical/index.html`: the validated 126/128 paired review sheet;
+  `canonical/*/partial-manifest.json` lists the available and unavailable views.
 - `cost/results.json`: every timing block, configuration, error count and CPU
   profile summary; `cost/*-profile.json` contains the full profiles.
 - `cost/glow-regions.json`: the composited-region measurements above.
 - `cost/paired-statistics.json`: paired timing differences and the exact
   sign-flip results.
+- `build.log`, `format.log`, `lint.log`, `comments.log`, `unit.log` and
+  `mutation.log`: the completed host checks.
 - `measure-star-glow.mjs`: the cost and supplementary image instrument, run
   from this checkout with `PROBE_ORIGIN=http://127.0.0.1:5174` and
   `SEELITE_PROBE_RENDERER=hardware`.
@@ -166,3 +212,8 @@ The worker does not approve the look. Principal approval and the
 `star-glow-not-square` close gate remain with the supervisor and principal.
 There is no major changelog entry: this branch adds verification of an existing
 internal rendering correction.
+
+The worker stopped its Vite server (PID 18883) after the captures. No additional
+worktree was created. The assigned worktree stays for the supervisor's required
+verification and branch handoff; the captures and measurement output are
+already outside it.
