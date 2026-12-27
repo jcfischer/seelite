@@ -1,5 +1,6 @@
 import type { CarrierKey } from "./carrier-key";
 import type { SystemRecord } from "./galaxy";
+import { isTrap } from "./false-beacon";
 import { attackedPos } from "./incident-attack-place";
 import { openShipmentIn, withShipment } from "./missing-shipment-rows";
 import { lossRecord } from "./missing-shipment-state";
@@ -26,6 +27,7 @@ export function shotDown(
 	const found = openShipmentIn(world.galaxies[galaxy], index);
 	const flown =
 		found?.attack &&
+		!isTrap(found) &&
 		found.binding.key === key &&
 		found.binding.instance === instance &&
 		(found.phase === "attacked" ||

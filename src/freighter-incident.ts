@@ -44,6 +44,7 @@ import type { PassagePilot } from "./survivor-passage";
 import { length, sub, type Vec3 } from "./vec3";
 import {
 	advanceTo,
+	endTrap,
 	freeAttacked,
 	loseAttacked,
 	type ShipmentLossGuard,
@@ -165,6 +166,10 @@ export class FreighterIncident {
 
 	called(world: WorldState, row: MissingShipmentRow): WorldState {
 		return called(world, row);
+	}
+
+	endTrap(world: WorldState, row: MissingShipmentRow): WorldState {
+		return endTrap(world, row.binding.galaxy, row);
 	}
 
 	shotDown(f: LossFacts, shot: Shot): ReturnType<typeof shotDown> {

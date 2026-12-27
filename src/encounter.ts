@@ -57,6 +57,7 @@ import {
 } from "./raider-slots";
 import { defenderDraw } from "./relay-defender";
 import type { RaiderFitSelection } from "./raider-strength-match";
+import { TRAFFIC_DEMATERIALIZE_KM } from "./station-traffic";
 import { mix } from "./rng";
 import type { ShieldSide } from "./ship-condition";
 import { applyDamage, fullCondition, isAlive } from "./ship-condition";
@@ -92,7 +93,12 @@ export type EncounterEnd =
 
 /** Where an encounter came from: a cruise leg's draw, a relay's call, an attack
  *  on a freighter, or such an attack that the pilot drew onto themselves. */
-export type EncounterOrigin = "leg" | "defender" | "attack" | "provoked";
+export type EncounterOrigin =
+	| "leg"
+	| "defender"
+	| "attack"
+	| "trap"
+	| "provoked";
 
 export interface Encounter {
 	loadout?: Loadout;
@@ -317,28 +323,21 @@ export function defenderEncounter(
 	);
 }
 
-/** The raider of an attack on a freighter, already in its fight. */
+/** The raider of an attack on a freighter, already in its fight, or of a
+ *  `trap`, waiting where its false call came from. */
 export function attackEncounter(
 	system: { index: number; government: number },
 	key: CarrierKey,
 	raider: Raider,
 	loadout: Loadout,
 	atS: number,
+	origin: "attack" | "trap" = "attack",
 ): Encounter {
 	const slots = raiderSlots(system.index, system.government);
 	const ordinal = slots.findIndex((slot) => slot.key === key);
 	const { seed } = raider.flight;
 	return {
-		...makeEncounter(
-			"attack",
-			slots[ordinal],
-			ordinal,
-			"ahead",
-			0,
-			0,
-			atS,
-			seed,
-		),
+		...makeEncounter(origin, slots[ordinal], ordinal, "ahead", 0, 0, atS, seed),
 		phase: "duel",
 		raider,
 		loadout,
@@ -357,6 +356,23 @@ export function turnOnPilot(e: Encounter): Encounter {
 			flight: { ...raider.flight, phase: "acquire" },
 		},
 	};
+}
+
+const waitingAt = (e: Encounter, pos: Vec3): Encounter => {
+	const raider = e.raider!;
+	const { flight } = raider;
+	const ship = { ...flight.ship, pos };
+	return { ...e, raider: { ...raider, flight: { ...flight, ship } } };
+};
+
+/** A raider that waits in its trap, as the scanner and the glass show it. */
+export function waitingContact({
+	slot,
+	name,
+	raider,
+}: Encounter): EncounterContact {
+	const { ship, nose, up } = raider!.flight;
+	return { key: slot.key, name, ...ship, nose, up, firing: {} };
 }
 
 /** A frame in which nothing is shown and nothing happens. */
@@ -441,6 +457,16 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 		up,
 		firing,
 	});
+	if (e.origin === "trap" && e.phase === "duel") {
+		const { ship } = e.raider!.flight;
+		const km = length(sub(ship.pos, pilot.ship.pos));
+		if (km > TRAFFIC_DEMATERIALIZE_KM) return over(e, "escaped");
+		if (!f.inCruise && km <= INTERDICTION_RANGE_KM)
+			return stepEncounter(turnOnPilot(e), f);
+		const pos = add(ship.pos, scale(ship.vel, f.dt));
+		const waiting = waitingAt(e, pos);
+		return { ...idle(waiting), contact: waitingContact(waiting) };
+	}
 
 	if (e.phase === "over") return idle(e);
 

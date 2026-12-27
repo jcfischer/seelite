@@ -206,6 +206,8 @@ export const DOMAIN = {
 	SHIPMENT_PLACE: 54,
 	// https://github.com/jcfischer/seelite/issues/1447 — which raider attacks a later missing freighter, one draw per voyage.
 	SHIPMENT_ATTACKER: 55,
+	// https://github.com/jcfischer/seelite/issues/1452 — whether a running attack is a pirate's lure, one draw per voyage.
+	SHIPMENT_TRAP: 56,
 } as const;
 
 export type DomainName = keyof typeof DOMAIN;

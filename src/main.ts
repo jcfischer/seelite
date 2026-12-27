@@ -5,6 +5,7 @@ import {
 	attackOrders,
 	attackScene,
 	openAttack,
+	openTrap,
 	ownedAttack,
 	paceAttack,
 } from "./attack-site";
@@ -672,13 +673,16 @@ import {
 	attackEncounter,
 	turnOnPilot,
 	type Encounter,
+	type EncounterContact,
 	type EncounterEnd,
 	forceEncounter,
 	landRaiderImpacts,
 	RAIDER_CONTACT_RADIUS_KM,
 	scheduleEncounter,
 	stepEncounter,
+	waitingContact,
 } from "./encounter";
+import { isTrap } from "./false-beacon";
 import {
 	cruiseSpeedShare,
 	type FlightSoundState,
@@ -7867,8 +7871,11 @@ class Game {
 
 	private attackMayFly(): boolean {
 		const phase = this.leg.encounter?.phase ?? "over";
+		return (phase === "over" || phase === "inbound") && this.fightsMayFly();
+	}
+
+	private fightsMayFly(): boolean {
 		return (
-			(phase === "over" || phase === "inbound") &&
 			this.dock.phase === "flying" &&
 			!this.dead &&
 			!this.combatRig &&
@@ -7894,21 +7901,15 @@ class Game {
 		if (this.leg.attackSite || !this.attackMayFly()) return;
 		const { system, gameTime: now } = this.world;
 		const row = ownedAttack(this.commerceWorld, system);
+		if (row && isTrap(row)) return this.springTrap(row);
 		const actor = row && this.trafficActorByKey(row.binding.key);
 		if (!row || !actor) return;
-		const seedOf = (key: CarrierKey) =>
-			carrierInstanceSeed(
-				system.record.seed,
-				key,
-				this.carrierCondition(key).instanceOrdinal,
-				DOMAIN.TRAFFIC_ENGAGEMENT,
-			);
 		const slot = row.attack!.slot!;
 		const loadout = this.npcFitFor(RAIDER_HULL_ID, slot);
 		const opened = openAttack(
 			this.commerceWorld,
 			system,
-			{ victim: seedOf(actor.key), raider: seedOf(slot) },
+			{ victim: this.fightSeed(actor.key), raider: this.fightSeed(slot) },
 			{ raider: loadout },
 			now,
 		);
@@ -7926,6 +7927,38 @@ class Game {
 		this.showVictim(actor, victim);
 		if (this.targetId === lostFreighterId(system.record.index))
 			this.targetId = actor.key;
+		this.syncWreckContacts();
+	}
+
+	private fightSeed(key: CarrierKey): number {
+		return carrierInstanceSeed(
+			this.world.system.record.seed,
+			key,
+			this.carrierCondition(key).instanceOrdinal,
+			DOMAIN.TRAFFIC_ENGAGEMENT,
+		);
+	}
+
+	private springTrap(row: MissingShipmentRow) {
+		const { system, gameTime: now } = this.world;
+		const slot = row.attack!.slot!;
+		this.adoptWorld(this.freighterIncident.endTrap(this.commerceWorld, row));
+		if (this.slotOperational(slot)) {
+			const loadout = this.npcFitFor(RAIDER_HULL_ID, slot);
+			const raider = openTrap(system, row, this.fightSeed(slot), loadout, now);
+			this.leg.encounter = attackEncounter(
+				system.record,
+				slot,
+				raider,
+				loadout,
+				now,
+				"trap",
+			);
+			this.leg.encounterView = waitingContact(this.leg.encounter);
+			this.listRaider(this.leg.encounterView);
+			if (this.targetId === lostFreighterId(system.record.index))
+				this.targetId = slot;
+		}
 		this.syncWreckContacts();
 	}
 
@@ -8080,7 +8113,7 @@ class Game {
 	private provokeRaider() {
 		const { attackSite: site, encounter } = this.leg;
 		if (site) this.leg.attackSite = { ...site, provoked: true };
-		else if (encounter?.origin === "attack")
+		else if (encounter?.origin === "attack" || encounter?.origin === "trap")
 			this.leg.encounter = turnOnPilot(encounter);
 	}
 
@@ -8229,7 +8262,12 @@ class Game {
 					return;
 				}
 				this.adoptWorld(
-					armMissingShipment(this.worldAtClock(), input, shipment),
+					armMissingShipment(
+						this.worldAtClock(),
+						input,
+						shipment,
+						this.fightsMayFly(),
+					),
 				);
 			});
 		};
@@ -14068,6 +14106,7 @@ class Game {
 			this.commerceWorld,
 			this.world.system.record,
 			id,
+			(partyId) => this.comms.radio.ships.has(partyId),
 		);
 		if (calling) return { ...at, speaker: calling, attacked: false };
 		const key = id as CarrierKey;
@@ -15843,6 +15882,18 @@ class Game {
 			this.raiderMesh.removeFromParent();
 			return;
 		}
+		this.listRaider(view);
+		if (!this.raiderMesh.parent) this.nearScene.add(this.raiderMesh);
+		this.raiderMesh.position.set(
+			view.pos.x - cameraPos.x,
+			view.pos.y - cameraPos.y,
+			view.pos.z - cameraPos.z,
+		);
+		this.trafficQuaternion(view, this.raiderMesh.quaternion);
+	}
+
+	private listRaider(view: EncounterContact) {
+		const contact = this.raiderContact;
 		contact.id = view.key;
 		contact.name = view.name;
 		contact.pos.x = view.pos.x;
@@ -15856,13 +15907,6 @@ class Game {
 			this.raiderListed = true;
 			this.leg.selectableCache = null;
 		}
-		if (!this.raiderMesh.parent) this.nearScene.add(this.raiderMesh);
-		this.raiderMesh.position.set(
-			view.pos.x - cameraPos.x,
-			view.pos.y - cameraPos.y,
-			view.pos.z - cameraPos.z,
-		);
-		this.trafficQuaternion(view, this.raiderMesh.quaternion);
 	}
 
 	private relayPlace(): RelayPlace {

@@ -61,16 +61,21 @@ export function distressCaller(row: MissingShipmentRow): Caller {
 	};
 }
 
-/** What the pilot hails when it hails the beacon of a freighter under attack. */
+/** What the pilot hails when it hails the beacon of a freighter under attack.
+ *  A crew it has already spoken with says only that it is still there. */
 export function beaconCrew(
 	world: WorldState,
 	{ galaxy, index }: Pick<SystemRecord, "galaxy" | "index">,
 	contactId: string,
+	spokenWith: (partyId: string) => boolean,
 ): Speaker | null {
 	const row = openShipmentIn(world.galaxies[galaxy], index);
 	if (row?.phase !== "attacked" || contactId !== lostFreighterId(index))
 		return null;
-	return distressCaller(row).speaker;
+	const { speaker } = distressCaller(row);
+	return spokenWith(speaker.party.id)
+		? { ...speaker, opening: [DISTRESS_LINES.again] }
+		: speaker;
 }
 
 /** Where a caller is now, from its incident and what the pilot can see of it. */
@@ -80,8 +85,8 @@ export function distressPresence(
 	{ km, inSight, struck }: { km: number; inSight: boolean; struck: boolean },
 ): Presence {
 	const row = missingShipments.find((r) => distressId(r) === partyId);
-	if (!row || row.phase === "scheduled") return "gone";
-	if (row.phase === "lost") return "destroyed";
+	if (row?.phase === "scheduled") return "gone";
+	if (!row || row.phase === "lost") return "destroyed";
 	return { distanceKm: km, onScanner: inSight, firedOn: struck };
 }
 

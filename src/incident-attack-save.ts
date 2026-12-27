@@ -21,6 +21,7 @@ const ATTACK_FIELDS = [
 	"arrivesAtS",
 	"byPilot",
 	"called",
+	"trap",
 ];
 
 const isMark = (raw: unknown) => raw === undefined || raw === true;
@@ -84,7 +85,9 @@ export function parseAttack(
 				fail();
 		},
 	);
-	if (!isMark(a.byPilot) || !isMark(a.called)) fail();
+	if (!isMark(a.byPilot) || !isMark(a.called) || !isMark(a.trap)) fail();
+	if (a.trap && (r.phase !== "attacked" || r.marketAppliedAtS !== undefined))
+		fail();
 	if (a.byPilot && r.phase !== "lost") fail();
 	const over = r.phase === "lost" || r.phase === "freed";
 	const ended =

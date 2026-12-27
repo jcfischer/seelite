@@ -46,7 +46,8 @@ export const incidentCauseWeights = (
 	failure: 1,
 });
 
-const voyageDraw = (
+/** A voyage's own unit draw in one seed domain. */
+export const voyageDraw = (
 	seed: number,
 	{ systemSeed, key, instance, voyage }: Binding,
 	domain: number,
