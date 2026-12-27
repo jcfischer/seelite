@@ -16,8 +16,8 @@ export const SHIPYARD_COLLISION_PERCHES = [
 		formId: "b",
 		what: "the Foundry Hangar's yard",
 		perch: {
-			axialKm: -0.461,
-			acrossKm: -0.236,
+			axialKm: 0.3633,
+			acrossKm: 0.4689,
 			upKm: 0.48,
 			label: "over a hall's forward face",
 		},

@@ -20,7 +20,8 @@ for (const { system, formId, what, perch } of SHIPYARD_COLLISION_PERCHES) {
 		const world = makeWorldAtSystem(42, system);
 		const id = "station-shipyard";
 		const station = world.system.contents.stations.find((s) => s.id === id);
-		expect(station?.formId).toBe(formId);
+		if (!station) throw new Error(`no ${id} in system ${system}`);
+		expect(formId).toBe(station.formId);
 		const frame = stationApertureFrame(world.system, id, world.gameTime);
 		const projected = sub(
 			frame.reference,
