@@ -6,6 +6,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { installTrafficSettle } from "./lib/traffic-meshes.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -18,6 +19,7 @@ try {
 		viewport: { width: 1440, height: 900 },
 	});
 	watch(page);
+	await installTrafficSettle(page);
 	await page.goto(gameUrl(ORIGIN, { seed: 54 }), { waitUntil: "load" });
 	await bootedGame(page);
 	const result = await page.evaluate(async () => {
@@ -103,7 +105,7 @@ try {
 				z: coldStationBody.pos.z + frame.axis.z * 40,
 			});
 			g.targetId = coldStationId;
-			g.updateTrafficPresentation(g.world.ship.pos);
+			await window.__settleTrafficMeshes();
 			g.view = "cockpit";
 			g.headLook = "forward";
 			g.faceTarget();
@@ -232,7 +234,7 @@ try {
 		let trafficAnchorDriftKm = Number.POSITIVE_INFINITY;
 		let parkedAttitudeStepRatio = Number.POSITIVE_INFINITY;
 		if (warmSettled && coldStationBody) {
-			g.updateTrafficPresentation(g.world.ship.pos);
+			await window.__settleTrafficMeshes();
 			const contact = g.trafficContacts.get(warmSettled.key);
 			const mesh = g.trafficMeshes.get(warmSettled.key);
 			if (contact && mesh) {
@@ -487,7 +489,7 @@ try {
 				z: startProjection.pos.z,
 			};
 			refreshTraffic();
-			g.updateTrafficPresentation(g.world.ship.pos);
+			await window.__settleTrafficMeshes();
 			const contact = g.trafficContacts.get(actor.key);
 			const mesh = g.trafficMeshes.get(actor.key);
 			if (contact && mesh) {
@@ -601,7 +603,7 @@ try {
 			}
 		}
 
-		const present = (
+		const present = async (
 			t,
 			distanceKm,
 			events = [],
@@ -646,6 +648,7 @@ try {
 				};
 				refreshTraffic();
 			}
+			await window.__settleTrafficMeshes();
 			g.render(0);
 			g.updateCockpit();
 			const contact = g.trafficContacts.get(actor.key);
@@ -687,12 +690,12 @@ try {
 		// Tick-aligned so the exact 10,000 km boundary is not perturbed by the
 		// sub-tick prediction error this visibility test is not about.
 		const cruiseAt = Math.ceil(samples.get("cruise").t * 10) / 10;
-		const cruise = present(cruiseAt, 100);
-		const retained = present(cruiseAt, 10_000.01);
-		const outside = present(cruiseAt, 12_000.01);
-		const absentBand = present(cruiseAt, 11_000, [], true);
-		const boundary = present(cruiseAt, 10_000);
-		const insideAgain = present(cruiseAt, 100);
+		const cruise = await present(cruiseAt, 100);
+		const retained = await present(cruiseAt, 10_000.01);
+		const outside = await present(cruiseAt, 12_000.01);
+		const absentBand = await present(cruiseAt, 11_000, [], true);
+		const boundary = await present(cruiseAt, 10_000);
+		const insideAgain = await present(cruiseAt, 100);
 		const arrivingSample = samples.get("arriving");
 		const clearanceEvent = {
 			stationId: destination,
@@ -703,8 +706,14 @@ try {
 			hull: hull.HULL_SPECS.explorer.env,
 		};
 		const arrivalAt = arrivingSample.t + 0.2;
-		const clearance = present(arrivalAt, 100, [clearanceEvent], false, true);
-		const incompatibleClearance = present(
+		const clearance = await present(
+			arrivalAt,
+			100,
+			[clearanceEvent],
+			false,
+			true,
+		);
+		const incompatibleClearance = await present(
 			arrivalAt,
 			100,
 			[{ ...clearanceEvent, hull: hull.HULL_SPECS.carrier.env }],
@@ -719,9 +728,9 @@ try {
 			participant: { kind: "player" },
 			movement: "launch",
 		};
-		const lane = present(arrivalAt, 100, [laneEvent], false, true);
-		const arriving = present(arrivalAt, 100, [], false, true);
-		const docked = present(
+		const lane = await present(arrivalAt, 100, [laneEvent], false, true);
+		const arriving = await present(arrivalAt, 100, [], false, true);
+		const docked = await present(
 			samples.get("docked-away").t + 0.2,
 			100,
 			[],
@@ -745,7 +754,7 @@ try {
 			}
 		}
 		const returnedLive = returned
-			? present(returned.t, 100, [], false, true)
+			? await present(returned.t, 100, [], false, true)
 			: null;
 
 		g.trafficPlayerTimeline.length = 0;
@@ -941,6 +950,7 @@ try {
 					...holdProjection,
 					terminalStationId: stationId,
 					phase: "departing",
+					apertureBusyUntilS: g.world.gameTime + 60,
 				};
 				g.trafficRoutes.length = 0;
 				g.trafficRoutes.push(activeRoute);

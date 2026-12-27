@@ -13,6 +13,8 @@ export interface CompilingRenderer {
 const POLL_MS = 10;
 const FIRST_USE_BUDGET_MS = 4;
 
+const firstUsed = new WeakSet<object>();
+
 let windowStarted = Number.NEGATIVE_INFINITY;
 let lastPollEnded = Number.NEGATIVE_INFINITY;
 
@@ -46,6 +48,10 @@ function firstUseWindow(now: number): number {
  * the check, so a caller that must not stutter holds the draw until the wait
  * resolves, as the traffic warm-up, the held arrival layers and the nebula
  * swap do.
+ *
+ * A program whose first use has run here is not waited on again: a kit warmed
+ * mesh by mesh shares a handful of programs among all its meshes, and a tick
+ * for each mesh held a station's interior back for seconds.
  */
 export function compileWhenReady(
 	renderer: CompilingRenderer,
@@ -90,13 +96,14 @@ export function compileWhenReady(
 					continue;
 				}
 				if (!program.isReady()) continue;
-				if (!program.getUniforms) {
+				if (!program.getUniforms || firstUsed.has(program)) {
 					pending.delete(program);
 					continue;
 				}
 				if (inCaller || performance.now() - started > FIRST_USE_BUDGET_MS)
 					continue;
 				program.getUniforms();
+				firstUsed.add(program);
 				pending.delete(program);
 			}
 			if (!inCaller) lastPollEnded = performance.now();

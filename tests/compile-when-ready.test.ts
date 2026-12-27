@@ -239,6 +239,25 @@ describe("compileWhenReady's ticks", () => {
 		});
 	});
 
+	test("a program whose first use has already run is not waited on again", async () => {
+		await withManualTime(async ({ ticks, tick }) => {
+			const used: number[] = [];
+			const program = {
+				isReady: () => true,
+				usedTimes: 2,
+				getUniforms: () => used.push(1),
+			};
+			const first = oneMaterialPerProgram([program]);
+			const compiled = compileWhenReady(first.renderer, nothing, camera);
+			tick();
+			await compiled;
+			const second = oneMaterialPerProgram([program]);
+			await compileWhenReady(second.renderer, nothing, camera);
+			expect(ticks).toHaveLength(0);
+			expect(used).toEqual([1]);
+		});
+	}, 2000);
+
 	async function budgetCase(costMs: number): Promise<number[][]> {
 		const perTick: number[][] = [];
 		await withManualTime(async ({ now, tick }) => {
