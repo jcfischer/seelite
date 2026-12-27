@@ -463,9 +463,17 @@ function miss(comms: Comms, callers: readonly WaitingCall[]): Turn {
 	return turn(next, { missed });
 }
 
-/** What the pilot has selected when hailing. The refusals are in the speaker's own words. */
+/** What the pilot has selected when hailing. The refusals are in the speaker's own words, and a speaker who cannot refuse has none. */
 export type HailTarget =
 	| { readonly crewed: false }
+	| {
+			readonly crewed: true;
+			readonly speaker: Speaker;
+			readonly distanceKm: number;
+			readonly attacked: false;
+			readonly busy: null;
+			readonly refusals?: undefined;
+	  }
 	| {
 			readonly crewed: true;
 			readonly speaker: Speaker;
@@ -506,7 +514,7 @@ export function hail(
 	const { speaker, refusals } = target;
 	const refusal = target.attacked ? "attacked" : target.busy;
 	if (refusal) {
-		const text = refusals[refusal];
+		const text = refusals![refusal];
 		const atS = comms.nowS;
 		const ended: Ended = {
 			party: speaker.party,

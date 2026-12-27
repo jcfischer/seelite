@@ -4,6 +4,8 @@ import {
 	type MissingShipmentRow,
 	parseMissingShipment,
 } from "../src/missing-shipment-state";
+import { shipmentHandedOver } from "../src/missing-shipment-handoff";
+import { memoryIncidentId, withShipment } from "../src/missing-shipment-rows";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
 import { shotDown, withoutWreckTonne } from "../src/shot-freighter";
 import { makeSystem } from "../src/sim";
@@ -23,6 +25,7 @@ import {
 	sceneOf,
 	step,
 } from "./helpers/attack-steps";
+import { laterCase } from "./helpers/later-case";
 
 /** https://github.com/jcfischer/seelite/issues/1451 */
 const during = onset + 100;
@@ -82,6 +85,22 @@ describe("a freighter the pilot destroys", () => {
 		expect(left).toEqual({ world, good: null });
 	});
 
+	test("at the moment it departs is one of the incident's", () => {
+		const now = binding.departureAtS;
+		const { world } = shotDown(at(armed, now), record, { ...shot, pos: place });
+		expect(rowOf(world).attack).toEqual({ endedAtS: now, byPilot: true });
+		expect(reload(world)).toEqual(world);
+	});
+
+	test("changes nothing in a system without an incident", () => {
+		const world = at(armed, before);
+		const elsewhere = { galaxy: 0, index: binding.system + 1 };
+		expect(shotDown(world, elsewhere, { ...shot, pos: place })).toEqual({
+			world,
+			good: null,
+		});
+	});
+
 	test("is destroyed once", () => {
 		const again = shotDown(early, record, { ...shot, pos: place });
 		expect(again).toEqual({ world: early, good: null });
@@ -108,6 +127,76 @@ test("one tonne of the wreck's good is not afloat as well", () => {
 	]);
 	expect(withoutWreckTonne(manifest, "Alloys")).toEqual([manifest[0]]);
 	expect(withoutWreckTonne(manifest, null)).toEqual(manifest);
+});
+
+describe("a tonne its captain releases", () => {
+	const accident = laterCase(24);
+	const port = {
+		galaxy: 0,
+		system: binding.system,
+		stationId: binding.from,
+		hostile: false,
+	};
+	const rescued = (world: WorldState) => {
+		const row = rowOf(world);
+		const { identifiedAtS = world.gameTime, items, observations } = row;
+		const { galaxy, system, stationId } = port;
+		return withShipment(world, 0, {
+			...row,
+			identifiedAtS,
+			observations: [...observations, { source: "scan", atS: identifiedAtS }],
+			rescue: { galaxy, system, stationId },
+			items: {
+				...items,
+				pod: { ...items.pod, state: "handed-over" },
+				cargo: { ...items.cargo, state: "held" },
+			},
+		});
+	};
+	const settled = (
+		world: WorldState,
+		item: "cargo-release" | "cargo-salvage",
+	) => {
+		const incidentId = memoryIncidentId(rowOf(world));
+		const { gameTime } = world;
+		const transfer = { galaxy: 0, incidentId, item, port };
+		return shipmentHandedOver(world, transfer, gameTime, 20);
+	};
+	const handed = (world: WorldState, title: string) => {
+		const saved = structuredClone(world);
+		Object.assign(rowOf(saved).items.cargo, { state: "handed-over", title });
+		return saved;
+	};
+
+	test("is paid for after an accident, and the save is read back", () => {
+		const paid = settled(rescued(accident.found), "cargo-release");
+		expect(rowOf(paid).items.cargo.title).toBe("released");
+		expect(reload(paid)).toEqual(paid);
+	});
+
+	test("is not released before the captain is safe", () => {
+		const { rescue: _none, ...row } = rowOf(rescued(accident.found));
+		const world = withShipment(accident.found, 0, row);
+		expect(settled(world, "cargo-release")).toBe(world);
+		expect(() => reload(handed(world, "released"))).toThrow("cargo title");
+	});
+
+	test("is not released to the pilot who shot the captain down", () => {
+		const world = rescued(fought);
+		expect(settled(world, "cargo-release")).toBe(world);
+		expect(() => reload(handed(world, "released"))).toThrow("cargo title");
+	});
+
+	test("can be sold as salvage by that pilot, or with no rescue at all", () => {
+		const { rescue: _none, ...row } = rowOf(rescued(accident.found));
+		for (const world of [
+			rescued(fought),
+			withShipment(accident.found, 0, row),
+		]) {
+			const sold = handed(world, "salvage");
+			expect(reload(sold)).toEqual(sold);
+		}
+	});
 });
 
 describe("its saved row", () => {
@@ -163,6 +252,11 @@ describe("its saved row", () => {
 	])("is refused with %s", (_, which, edit) => {
 		const [world, now] = cases[which];
 		expect(() => read(rowOf(world), now, edit)).toThrow();
+	});
+
+	test("is refused when it ended early at the very time of the attack", () => {
+		const edit = (r: Record<string, any>) => (r.attack.endedAtS = onset);
+		expect(() => read(rowOf(early), onset, edit)).toThrow();
 	});
 
 	test("is refused when a freighter under attack names the pilot", () => {

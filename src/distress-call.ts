@@ -1,4 +1,4 @@
-import type { Caller, HailTarget, Party, Presence } from "./conversation";
+import type { Caller, Party, Presence, Speaker } from "./conversation";
 import type { SystemRecord } from "./galaxy";
 import {
 	memoryIncidentId,
@@ -66,18 +66,11 @@ export function beaconCrew(
 	world: WorldState,
 	{ galaxy, index }: Pick<SystemRecord, "galaxy" | "index">,
 	contactId: string,
-): Pick<
-	Extract<HailTarget, { crewed: true }>,
-	"speaker" | "attacked" | "refusals"
-> | null {
+): Speaker | null {
 	const row = openShipmentIn(world.galaxies[galaxy], index);
 	if (row?.phase !== "attacked" || contactId !== lostFreighterId(index))
 		return null;
-	return {
-		speaker: distressCaller(row).speaker,
-		refusals: { attacked: "", fight: "", transit: "" },
-		attacked: false,
-	};
+	return distressCaller(row).speaker;
 }
 
 /** Where a caller is now, from its incident and what the pilot can see of it. */

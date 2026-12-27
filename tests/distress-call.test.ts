@@ -1,6 +1,20 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { CommsControl, type CommsHost } from "../src/comms-control";
-import { CALL_WAIT_S, lineReadS } from "../src/conversation";
+import {
+	answer,
+	CALL_WAIT_S,
+	type Comms,
+	choose,
+	createComms,
+	hangUp,
+	lineReadS,
+	nextLine,
+	replies,
+	ring,
+	type TopicRow,
+	topicBook,
+	type World,
+} from "../src/conversation";
 import {
 	BEACON_REPEAT_S,
 	beaconCrew,
@@ -85,15 +99,39 @@ describe("the crew's call", () => {
 
 test("the beacon of a freighter under attack has a crew to hail", () => {
 	const id = lostFreighterId(record.index);
-	expect(beaconCrew(begun, record, id)).toMatchObject({
-		speaker: caller.speaker,
-		attacked: false,
-	});
+	expect(beaconCrew(begun, record, id)).toEqual(caller.speaker);
 	expect(beaconCrew(begun, record, "2:station-trade")).toBeNull();
 	for (const world of [armed, lost, freed])
 		expect(beaconCrew(world, record, id)).toBeNull();
 	const none = begun.galaxies.map((env) => ({ ...env, missingShipments: [] }));
 	expect(beaconCrew({ ...begun, galaxies: none }, record, id)).toBeNull();
+});
+
+test("the crew is asked what any freighter is, and remembers it", () => {
+	const world: World = {
+		nowS: 0,
+		readS: 0,
+		inFlight: true,
+		warning: { sounded: false, missile: false },
+		who: () => ({ distanceKm: 1, onScanner: true, firedOn: false }),
+	};
+	const facts = { own: {}, record: {}, reports: [], found: new Set<never>() };
+	const row: TopicRow = {
+		id: "cargo",
+		speaker: "freighter",
+		rank: 1,
+		say: "What do you carry?",
+		answer: ["Machinery."],
+	};
+	const heardOut = (comms: Comms) => nextLine(nextLine(nextLine(comms)));
+	const topics = (comms: Comms) =>
+		replies(comms, facts).map(({ topic }) => topic);
+	const talking = (comms: Comms) =>
+		heardOut(answer(ring(comms, caller, world).comms, party.id).comms);
+	const first = talking(createComms(topicBook([row]), 0));
+	expect(topics(first)).toEqual(["cargo", null]);
+	const asked = heardOut(choose(first, "cargo", facts).comms);
+	expect(topics(talking(hangUp(asked).comms))).toEqual([null]);
 });
 
 describe("where the caller is", () => {
@@ -245,6 +283,18 @@ describe("on the radio", () => {
 			run(lineReadS(safe) + 0.5);
 			expect(radio.screen()).toBeNull();
 			expect(radio.missedCalls).toEqual([]);
+		});
+
+		test("leaves the other calls waiting", () => {
+			radio.distress(caller, DISTRESS_LINES.mayday);
+			radio.ring({ speaker: other, reachKm: Number.POSITIVE_INFINITY });
+			radio.transmit(party, safe);
+			expect(tones).toEqual(["distress", undefined, undefined]);
+			expect(radio.screen()).toMatchObject({
+				state: "station",
+				line: { by: "speaker", text: safe },
+			});
+			expect(radio.radio.calls.map((c) => c.speaker)).toEqual([other]);
 		});
 
 		test("passes over a conversation with somebody else", () => {

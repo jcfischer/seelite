@@ -59,7 +59,7 @@ export function parseAttack(
 	const b = r.binding as MissingShipmentRow["binding"];
 	if (r.cause !== undefined || b.enRoute !== true) fail();
 	if (isShotEarly(r.attack, b, now)) {
-		if (r.phase !== "lost" || !r.loss || r.clock !== undefined) fail();
+		if (!r.loss || r.clock !== undefined) fail();
 		return;
 	}
 	if (now < b.lossAtS) {

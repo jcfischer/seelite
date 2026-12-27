@@ -14047,7 +14047,7 @@ class Game {
 			this.world.system.record,
 			id,
 		);
-		if (calling) return { ...at, ...calling };
+		if (calling) return { ...at, speaker: calling, attacked: false };
 		const key = id as CarrierKey;
 		const actor = this.trafficActorByKey(key);
 		if (!actor || !this.trafficContacts.has(key)) return { crewed: false };
