@@ -82,8 +82,12 @@ try {
 			await coldGate;
 			await route.continue();
 		});
+		const coldRequest = cold.waitForRequest("**/*station-interiors*.glb*", {
+			timeout: 60000,
+		});
 		await cold.goto(gameUrl(origin, params));
 		await bootedGame(cold);
+		await coldRequest;
 		if (coldView === "bay") {
 			await cold.evaluate(() => window.__seelite.skipOpening());
 			await cold.evaluate(() =>
