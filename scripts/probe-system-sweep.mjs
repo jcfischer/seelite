@@ -497,8 +497,8 @@ try {
 
 	const CALL_SEED = 3;
 	const shots = process.env.FALSE_BEACON_SHOTS;
-	const boot = async (target, url) => {
-		await target.goto(url, { waitUntil: "load" });
+	const boot = async (target, options) => {
+		await target.goto(gameUrl(origin, options), { waitUntil: "load" });
 		await bootedGame(target);
 		await courierDeckDrawn(target);
 	};
@@ -508,7 +508,7 @@ try {
 		});
 		const opened = await callContext.newPage();
 		watch(opened);
-		await boot(opened, gameUrl(origin, { seed: CALL_SEED }));
+		await boot(opened, { seed: CALL_SEED });
 		return opened;
 	};
 	const calls = {};
@@ -578,7 +578,7 @@ try {
 		});
 	await lured.evaluate(() => window.__call.run(5));
 	await saveCall();
-	await boot(lured, gameUrl(origin));
+	await boot(lured);
 	const met = await lured.evaluate(answerFalseCall);
 	if (shots) await lured.screenshot({ path: `${shots}/sprung.png` });
 	console.log("answered", JSON.stringify({ lure, met }));
@@ -604,7 +604,7 @@ try {
 		JSON.stringify(met.origins),
 	);
 	await saveCall();
-	await boot(lured, gameUrl(origin));
+	await boot(lured);
 	const ended = await lured.evaluate(afterTrap);
 	check(
 		"another reload brings back neither the call nor a second raider",
