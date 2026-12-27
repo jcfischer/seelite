@@ -1160,6 +1160,12 @@ try {
 		);
 	}
 	const { defence, attack, none } = flown;
+	const fits = (read) => read?.cut.length === 0 && read.over <= 0;
+	check(
+		"the caller's name and distance are shown in full, far away and near",
+		fits(none.call.unfit) && fits(defence.end.wordsUnfit),
+		JSON.stringify([none.call.unfit, defence.end.wordsUnfit]),
+	);
 	const cargoOf = (run) =>
 		run.end.canisters
 			.filter(([good]) => good === run.binding.good)

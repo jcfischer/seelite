@@ -72,6 +72,13 @@ export async function flyIntercept(ending) {
 		const radio = document.querySelector("#radio");
 		return radio && !radio.hidden ? radio.textContent : null;
 	};
+	const unfit = () => {
+		const set = document.querySelector("#radio .set");
+		const cut = [...set.querySelectorAll(".who span")]
+			.filter((e) => e.scrollWidth > e.clientWidth + 1)
+			.map((e) => e.textContent);
+		return { cut, over: set.scrollHeight - set.clientHeight };
+	};
 	const run = (seconds, until = () => false) => {
 		for (let s = 0; s < seconds && !until(); s += dt) g.step(dt);
 	};
@@ -87,6 +94,7 @@ export async function flyIntercept(ending) {
 	run(1);
 	const call = {
 		face: face(),
+		unfit: unfit(),
 		state: g.comms.screen()?.state,
 		line: null,
 		follow: null,
@@ -148,11 +156,13 @@ export async function flyIntercept(ending) {
 	} else run(INCIDENT_ATTACK_S);
 	run(1);
 	const words = face();
+	const wordsUnfit = words === null ? null : unfit();
 	const end = {
 		phase: row()?.phase,
 		firedS,
 		dead: g.dead,
 		words,
+		wordsUnfit,
 		thanked: g.hails.some((h) => h.line.text.endsWith(DISTRESS_LINES.safe)),
 		calls: g.hails.filter((h) => h.line.text.endsWith(DISTRESS_LINES.mayday))
 			.length,

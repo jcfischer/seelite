@@ -32,6 +32,7 @@ Default: The crew can be hailed through the beacon while the attack lasts, and s
 Default: `Follow our beacon. Please hurry.` is also what the crew says when the pilot ends the call. No new words were needed.
 Default: The tonne tethered to the wreck comes out of the cargo that drifts free, so the hold is not paid out twice.
 Default: A pilot close enough to shoot the freighter identifies its wreck at once. The refinery then makes no report to them, by the existing rule for a wreck that is already found. The shortage is the same.
+Default: On the Comms screen, the distance moves under the name when both do not fit on one line and there are fewer than three replies. "Unknown freighter" was cut off before.
 Default: No credit is given for the kill of the freighter by a pirate, and no new law was added. The charge is the existing one.
 
 ## Measured
@@ -59,6 +60,6 @@ Default: No credit is given for the kill of the freighter by a pirate, and no ne
 | Refinery short of Machinery, at one common time | 0 t | 9.50 t | 9.50 t |
 | Refinery report | none | none, the wreck is already identified | one |
 
-37 of 37 checks passed on 9a24e48d. The probe also reads the call, the two lines and the thanks off the Courier radio screen, and checks the interval of the beacon.
+38 of 38 checks passed on the change set of this receipt. The probe also reads the call, the two lines and the thanks off the Courier radio screen, and checks the interval of the beacon.
 - `npm run probe:one -- audio-cues` passed on 9a24e48d, with a band for the `distress` cue.
 - `game-distress-call-and-beacon.wav` and `game-distress-call.png` were recorded from the running game and are kept outside the repository.

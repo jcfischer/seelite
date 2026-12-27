@@ -240,6 +240,10 @@ body[data-mfd="right"] #mfd-deck :is(#starboard, #radio) {
 	color: #f5fffe;
 	white-space: nowrap;
 }
+#mfd-deck #radio .set:not(:has(.berth, button:nth-of-type(3))) .who {
+	flex-wrap: wrap;
+	row-gap: 0;
+}
 #mfd-deck #radio .far {
 	flex: none;
 	font-size: 28px;
