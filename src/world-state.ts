@@ -2196,6 +2196,19 @@ function settleShipmentTime(
 	);
 }
 
+export interface IndustryPolicy {
+	readonly freight: boolean;
+	readonly manufacture: boolean;
+}
+
+interface IndustryRun {
+	readonly policy?: IndustryPolicy;
+	readonly onStep: (
+		at: number,
+		step: "clock" | "freight" | "manufacture",
+	) => void;
+}
+
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
  *  Idempotent: running it twice, or late, gives the same snapshot. */
 export const advanceTo = (
@@ -2203,6 +2216,7 @@ export const advanceTo = (
 	gameTime: number,
 	settler?: CapabilitySettler,
 	lossGuard?: ShipmentLossGuard,
+	industry?: IndustryRun,
 ): WorldState => {
 	if (!Number.isFinite(gameTime)) fail("nonfinite world clock");
 	const t = Math.max(world.gameTime, gameTime);
@@ -2270,6 +2284,12 @@ export const advanceTo = (
 			for (const row of env.missingShipments)
 				current = settleShipmentTime(current, env.galaxyIndex, row);
 		current = hearIncidents(current, at);
+		if (industry) {
+			const { policy, onStep } = industry;
+			onStep(at, "clock");
+			if (policy?.freight) onStep(at, "freight");
+			if (policy?.manufacture) onStep(at, "manufacture");
+		}
 	}
 	return current;
 };

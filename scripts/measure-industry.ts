@@ -1,0 +1,470 @@
+import { carrierKey } from "../src/carrier-key";
+import { accountOf, displayAmount } from "../src/commodity-pools";
+import { readDeficit } from "../src/deficits";
+import { flyFreighter } from "../src/freighter-voyages";
+import {
+	type SystemRecord,
+	generateGalaxy,
+	startSystem,
+	neighbours,
+} from "../src/galaxy";
+import { applyHoldEvent } from "../src/holdings";
+import { PLAYER_BASELINE_HULL } from "../src/hull";
+import { hullReachFrom } from "../src/hull-reach";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { emptyPending, rungsOf } from "../src/ladder";
+import {
+	hasMarket,
+	marketStationOf,
+	marketRow,
+	stationCommodities,
+} from "../src/market";
+import {
+	missingShipmentCargo,
+	MISSING_SHIPMENT_ROUND_TRIPS,
+} from "../src/missing-shipment";
+import { custodyTonnesAboard } from "../src/missing-shipment-hold";
+import {
+	newCommanderRecord,
+	serializeSave,
+	parseSave,
+	type SaveEnvelope,
+} from "../src/save-envelope";
+import {
+	commanderHold,
+	commanderJumpRangeLy,
+	transactAtStation,
+	type StationAction,
+	type ConsoleInput,
+} from "../src/station-commerce";
+import { stationMarketScreen } from "../src/station-console";
+import { generateContents, type Station } from "../src/system";
+import {
+	advanceTo,
+	newWorld,
+	parseWorld,
+	serializeWorld,
+	reserveMissingShipment,
+	shortageDueAtS,
+	stationServices,
+	type IndustryPolicy,
+	type WorldState,
+	WORLD_GENERATOR_VERSION,
+} from "../src/world-state";
+import {
+	ALL_GALAXIES,
+	forEachSystem,
+	worldSeeds,
+} from "../tests/helpers/station-rows";
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+const fixtureVersion = 1;
+const encoder = new TextEncoder();
+function checked(value: unknown) {
+	return JSON.stringify(value, (_key, x) => {
+		if (typeof x === "number" && !Number.isFinite(x))
+			throw new Error("non-finite industry sample");
+		return x;
+	});
+}
+function census(seed: number) {
+	let stations = 0,
+		stockouts = 0,
+		quotes = 0;
+	forEachSystem(seed, ALL_GALAXIES, (record, contents) => {
+		for (const station of contents.stations) {
+			if (!hasMarket(station)) continue;
+			const market = marketStationOf(station, record.seed);
+			for (const good of stationCommodities(market)) {
+				const row = marketRow(good, record.economy, market, 0);
+				if (!Number.isFinite(row.priceCr + row.quantity))
+					throw new Error("non-finite market row");
+				if (!good.sellOnly && row.quantity === 0) stockouts++;
+				quotes++;
+			}
+			stations++;
+		}
+	});
+	if (!stations || !quotes) throw new Error("incomplete market corpus");
+	return { stations, stockouts, quotes };
+}
+
+function incident(seed: number) {
+	const galaxy = generateGalaxy(seed, 0);
+	for (const record of galaxy.systems) {
+		const actors = buildHaulerPlans(galaxy, record.index, (i) =>
+			generateContents(galaxy.systems[i]),
+		).map((p) => p.actor);
+		const world = reserveMissingShipment(newWorld(seed), record, actors);
+		const binding = world.galaxies[0].missingShipments[0]?.binding;
+		if (!binding) continue;
+		const station = generateContents(record).stations.find(
+			(s) => s.id === binding.to,
+		);
+		const actor = actors.find((a) => a.key === binding.key);
+		if (!station || !actor) throw new Error("missing shipment endpoint");
+		const { legs } = flyFreighter(record, actor, MISSING_SHIPMENT_ROUND_TRIPS, {
+			instance: binding.instance,
+		});
+		const eligibleVoyages = legs.filter(
+			(l) =>
+				l.destinationType === "refinery" && missingShipmentCargo(l.manifest),
+		).length;
+		if (!eligibleVoyages) throw new Error("no eligible voyages");
+		return {
+			world,
+			binding,
+			key: carrierKey(record.index, station.localCarrierId),
+			eligibleVoyages,
+		};
+	}
+	throw new Error("no lost freighter");
+}
+
+type Advance = (world: WorldState, at: number) => WorldState;
+function shortageRun(fixture: ReturnType<typeof incident>, advance: Advance) {
+	const { binding, key, eligibleVoyages } = fixture;
+	const due = shortageDueAtS(binding);
+	const atLoss = advance(fixture.world, due);
+	let world = atLoss;
+	const deficit = () =>
+		readDeficit(
+			world.galaxies[0].deficits,
+			key,
+			binding.good,
+			world.gameTime / 60,
+		);
+	const shortage = deficit();
+	if (!(shortage > 0)) throw new Error("no shortage");
+	let recoveryMinutes = 0;
+	while (deficit() > 0 && recoveryMinutes < DAY / 60) {
+		recoveryMinutes++;
+		world = advance(world, due + recoveryMinutes * 60);
+	}
+	if (deficit() !== 0) throw new Error("unrecovered shortage");
+	const lossSave = checked(serializeWorld(atLoss));
+	world = advance(parseWorld(JSON.parse(lossSave)), due + 30 * DAY);
+	return {
+		eligibleVoyages,
+		shortage,
+		lossSave,
+		destination: key,
+		lostGood: binding.good,
+		lossSaveBytes: encoder.encode(lossSave).length,
+		recoveryMinutes,
+		afterRevisit: deficit(),
+	};
+}
+
+function consoleAt(
+	save: SaveEnvelope,
+	record: SystemRecord,
+	station: Station,
+): ConsoleInput {
+	const { world, commander } = save;
+	const stationKey = carrierKey(record.index, station.localCarrierId);
+	return {
+		commander: commander.state,
+		stationKey,
+		station: marketStationOf(station, record.seed),
+		economy: record.economy,
+		displayTL: record.displayTL,
+		gameTimeMin: world.gameTime / 60,
+		deficits: world.galaxies[0].deficits,
+		entrustedT: custodyTonnesAboard(commander.requests, world),
+		rungs: rungsOf(commander.ladders),
+		services: stationServices(world, 0, stationKey),
+		hullReach: (h) =>
+			hullReachFrom(generateGalaxy(world.seed, 0).systems, record, h),
+	};
+}
+function rows(input: ConsoleInput) {
+	return stationMarketScreen({
+		...input,
+		holdT: commanderHold(input.commander, input.entrustedT).capacityT,
+		cargo: input.commander.cargo,
+		deficitOf: (name) =>
+			readDeficit(input.deficits, input.stationKey, name, input.gameTimeMin),
+	});
+}
+function route(seed: number) {
+	const galaxy = generateGalaxy(seed, 0);
+	const home = startSystem(galaxy);
+	const commander = newCommanderRecord(PLAYER_BASELINE_HULL, {
+		systemIndex: home.index,
+		firstDay: "guided",
+	});
+	const markets = generateContents(home).stations.filter(hasMarket);
+	const trade = markets.find((s) => s.type === "trade");
+	const local = markets.find((s) => s !== trade);
+	const neighbour = neighbours(
+		galaxy.systems,
+		home,
+		commanderJumpRangeLy(commander.state),
+	)[0];
+	const remote = generateContents(neighbour).stations.find(hasMarket);
+	if (!trade || !local || !remote) throw new Error("missing trade endpoint");
+	const start: SaveEnvelope = { world: newWorld(seed), commander };
+	const offers = rows(
+		consoleAt(
+			{ ...start, world: advanceTo(start.world, HOUR / 2) },
+			home,
+			trade,
+		),
+	);
+	const good = offers.find(
+		(r) =>
+			r.listed &&
+			!r.commodity.illegal &&
+			!r.commodity.sellOnly &&
+			r.quantity! >= 1 &&
+			r.buyCr! <= commander.state.credits,
+	);
+	if (!good) throw new Error("no guided purchase");
+	return {
+		start,
+		commodity: good.commodity.name,
+		stops: [
+			{ record: home, station: trade, hour: 0.5, buy: true },
+			{ record: home, station: local, hour: 3, buy: false },
+			{ record: home, station: trade, hour: 4, buy: true },
+			{ record: neighbour, station: remote, hour: 8, buy: false },
+		],
+	};
+}
+
+function tradeDay(
+	plan: ReturnType<typeof route>,
+	advance: Advance,
+	reload: boolean,
+) {
+	const { start, commodity } = plan;
+	let save: SaveEnvelope = start;
+	const saves: string[] = [];
+	const trades = plan.stops.map(({ record, station, hour, buy }) => {
+		const world = advance(save.world, hour * HOUR);
+		const { commander } = save;
+		const input = consoleAt({ world, commander }, record, station);
+		const action: StationAction = {
+			type: buy ? "buy-commodity" : "sell-commodity",
+			commodity,
+			quantity: 1,
+		};
+		const screen = rows(input).filter((r) => r.listed);
+		const offer = screen.find((r) => r.commodity.name === commodity);
+		if (offer?.buyCr === undefined || offer.sellCr === undefined)
+			throw new Error("missing trade quote");
+		const result = transactAtStation({ ...input, action });
+		if (!result.accepted) throw new Error("trade refused " + result.reason);
+		const out = applyHoldEvent(
+			{
+				...commander,
+				commander: commander.state,
+				ladderPending: emptyPending(),
+			},
+			world,
+			{ kind: "market", action, result, galaxyIndex: 0, at: world.gameTime },
+		);
+		const state = out.holdings.commander;
+		save = {
+			world: out.world,
+			commander: {
+				...commander,
+				state,
+				ladders: out.holdings.ladders,
+				systemIndex: record.index,
+				dockedAt: input.stationKey,
+			},
+		};
+		const wire = checked(serializeSave(save));
+		saves.push(wire);
+		if (reload && buy) save = parseSave(JSON.parse(wire));
+		return {
+			system: record.index,
+			station: input.stationKey,
+			hour,
+			commodity,
+			held: state.cargo[commodity] ?? 0,
+			cashCr: displayAmount(accountOf(state).cash),
+			saveBytes: encoder.encode(wire).length,
+			askCr: offer.buyCr,
+			bidCr: offer.sellCr,
+			prices: screen.map((r) => [r.buyCr, r.sellCr, r.quantity]),
+		};
+	});
+	const profit =
+		accountOf(save.commander.state).cash -
+		accountOf(start.commander.state).cash;
+	return { trades, profitCr: displayAmount(profit), saves };
+}
+
+type Plan = ReturnType<typeof route>;
+function priorSave(plan: Plan) {
+	const { start } = plan;
+	const dock = plan.stops
+		.slice(0, 2)
+		.find(
+			({ record, station }) =>
+				consoleAt(start, record, station).services?.market,
+		);
+	if (!dock) throw new Error("no open start market");
+	const prior = tradeDay(
+		{ ...plan, stops: [{ ...dock, hour: 0, buy: true }] },
+		advanceTo,
+		false,
+	);
+	return prior.saves[0];
+}
+
+function run(
+	seed: number,
+	policy: IndustryPolicy | undefined,
+	plan: Plan,
+	loss: ReturnType<typeof incident>,
+	prior: string,
+) {
+	const work = { clock: 0, freight: 0, manufacture: 0 };
+	const advance: Advance = (world, at) =>
+		advanceTo(world, at, undefined, undefined, {
+			policy,
+			onStep: (time, step) => {
+				if (!Number.isFinite(time)) throw new Error("invalid clock");
+				work[step]++;
+			},
+		});
+	const day = tradeDay(plan, advance, false);
+	const resumed = tradeDay(plan, advance, true);
+	if (checked(day) !== checked(resumed))
+		throw new Error("save replay diverged");
+	const existing = tradeDay(
+		{ ...plan, start: parseSave(JSON.parse(prior)) },
+		advance,
+		true,
+	);
+	const shortage = shortageRun(loss, advance);
+	if (
+		work.freight !== (policy?.freight ? work.clock : 0) ||
+		work.manufacture !== (policy?.manufacture ? work.clock : 0)
+	)
+		throw new Error("wrong simulation steps");
+	const hours = plan.stops.at(-1)?.hour;
+	if (!hours || hours < 0) throw new Error("empty trading day");
+	const rate = (pilot: typeof day) => ({
+		...pilot,
+		profitPerGameHourCr: pilot.profitCr / hours,
+	});
+	return {
+		seed,
+		...census(seed),
+		...rate(day),
+		existing: rate(existing),
+		...shortage,
+		boundaries: work.clock,
+	};
+}
+
+type Sample = ReturnType<typeof run>;
+export function verifyIndustry(
+	seeds: readonly number[],
+	control: readonly Sample[],
+	candidate: readonly Sample[],
+) {
+	if (
+		!seeds.length ||
+		control.length !== seeds.length ||
+		candidate.length !== seeds.length
+	)
+		throw new Error("wrong scenario count");
+	for (const [i, seed] of seeds.entries()) {
+		let expectedStations = 0,
+			expectedQuotes = 0;
+		forEachSystem(seed, ALL_GALAXIES, (record, contents) => {
+			for (const station of contents.stations.filter(hasMarket)) {
+				expectedStations++;
+				expectedQuotes += stationCommodities(
+					marketStationOf(station, record.seed),
+				).length;
+			}
+		});
+		for (const sample of [control[i], candidate[i]]) {
+			if (
+				sample.seed !== seed ||
+				!expectedStations ||
+				sample.stations !== expectedStations ||
+				!(
+					sample.quotes === expectedQuotes &&
+					sample.quotes > 0 &&
+					sample.eligibleVoyages > 0 &&
+					sample.boundaries > 0
+				)
+			)
+				throw new Error("incomplete industry sample");
+			for (const pilot of [sample, sample.existing]) {
+				if (
+					!pilot ||
+					pilot.trades.length !== 4 ||
+					pilot.saves.length !== 4 ||
+					pilot.trades.some((t) => !t.prices.length || !t.saveBytes)
+				)
+					throw new Error("incomplete pilot day");
+			}
+		}
+		if (checked(control[i]) !== checked(candidate[i]))
+			throw new Error("industry comparison diverged");
+	}
+}
+
+export function compareIndustry(seeds: readonly number[]) {
+	if (!seeds.length) throw new Error("empty industry corpus");
+	const control = [],
+		candidate = [];
+	for (const seed of seeds) {
+		const plan = route(seed),
+			loss = incident(seed),
+			prior = priorSave(plan);
+		control.push(run(seed, undefined, plan, loss, prior));
+		candidate.push(
+			run(seed, { freight: true, manufacture: true }, plan, loss, prior),
+		);
+	}
+	verifyIndustry(seeds, control, candidate);
+	return {
+		fixtureVersion,
+		worldGeneratorVersion: WORLD_GENERATOR_VERSION,
+		control,
+		candidate,
+	};
+}
+
+function summarize(samples: Sample[]) {
+	return samples.map(
+		({ saves: _saves, lossSave: _lossSave, trades, existing, ...rest }) => ({
+			...rest,
+			route: trades.map((t) => [t.station, t.hour, t.commodity]),
+			saveBytes: trades.map((t) => t.saveBytes),
+			existingProfitPerGameHourCr: existing.profitPerGameHourCr,
+			existingSaveBytes: existing.trades.map((t) => t.saveBytes),
+		}),
+	);
+}
+if (import.meta.main) {
+	let rejected = false;
+	try {
+		compareIndustry([]);
+	} catch (error) {
+		if (!(error instanceof Error && error.message === "empty industry corpus"))
+			throw error;
+		rejected = true;
+	}
+	if (!rejected) throw new Error("empty corpus accepted");
+	const { control, candidate, ...metadata } = compareIndustry(worldSeeds(8));
+	console.log(
+		checked({
+			...metadata,
+			emptyCorpusRejected: rejected,
+			control: summarize(control),
+			candidate: summarize(candidate),
+		}),
+	);
+}
