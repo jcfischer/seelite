@@ -8,6 +8,7 @@ import {
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { lossPoint, missingShipmentCargo } from "../src/missing-shipment";
 import {
+	lossRecord,
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	type MissingShipmentRow,
 	missingShipmentPhaseAt,
@@ -17,6 +18,7 @@ import {
 	restoreMissingShipmentCustody,
 } from "../src/missing-shipment-state";
 import { generateContents } from "../src/system";
+import type { Vec3 } from "../src/vec3";
 import { newWorld } from "../src/world-state";
 import { incident } from "./helpers/shipment-incident";
 
@@ -26,6 +28,8 @@ const record = galaxy.systems[2];
 const actors = buildHaulerPlans(galaxy, record.index, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
+
+const lossPosOf = new Map<MissingShipmentRow["binding"], Vec3>();
 
 function bind(
 	carrier: string,
@@ -50,13 +54,15 @@ function bind(
 		const loss = lossPoint(record, actor, flown, boundAtS);
 		if (!loss) continue;
 		const { manifest: _manifest, ...identity } = flown;
-		return {
+		const bound = {
 			...identity,
 			galaxy: 0,
 			good: line?.good as string,
 			tonnes: line?.tonnes as number,
 			lossAtS: loss.lossAtS,
 		};
+		lossPosOf.set(bound, loss.lossPos);
+		return bound;
 	}
 	throw new Error(`no leg for ${carrier}`);
 }
@@ -71,6 +77,7 @@ const row = (bound = binding, boundAtS = 0): MissingShipmentRow => ({
 	binding: { ...bound },
 	boundAtS,
 	phase: "lost",
+	loss: { pos: { ...lossPosOf.get(bound)! }, ...lossRecord(undefined) },
 	observations: [{ source: "scan", atS: bound.lossAtS }],
 	identifiedAtS: bound.lossAtS,
 	items: {
@@ -237,12 +244,14 @@ test("the galaxy, the binding time and the phase are checked before any flight",
 		r.boundAtS = 10;
 		r.phase = "scheduled";
 		r.observations = [];
+		delete r.loss;
 		delete r.identifiedAtS;
 	}, 5);
 	accepts((r) => {
 		r.boundAtS = 10;
 		r.phase = "scheduled";
 		r.observations = [];
+		delete r.loss;
 		delete r.identifiedAtS;
 	}, 10);
 });
