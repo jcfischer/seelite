@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { CommsControl } from "../src/comms-control";
 import type { Speaker } from "../src/conversation";
+import { stationsInEarshot } from "../src/distress";
 import { holdingsAfterDeath } from "../src/holdings";
 import {
 	COURIER,
 	fileReports,
 	galacticAlerts,
+	hearIncidents,
 	INCIDENT_REPORT_LIMIT,
 	type IncidentReport,
 	type Notice,
@@ -29,6 +31,7 @@ import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { makeWorldAtSystem } from "../src/sim";
 import { generateContents } from "../src/system";
 import { advanceTo, type WorldState } from "../src/world-state";
+import { idleIncident } from "./helpers/idle-incident";
 import { incidentGame } from "./helpers/incident-game";
 import { incident } from "./helpers/shipment-incident";
 
@@ -159,6 +162,30 @@ describe("the pilot's ship as messenger", () => {
 
 	test("a relayed copy confirms nothing for the galactic news", () => {
 		expect(galacticAlerts(reportsOf(delivered))).toEqual([]);
+	});
+
+	test("only a docked ship is a messenger, and a visit sounds no hail", () => {
+		const hear = (phase: string, world: WorldState) =>
+			idleIncident().hear({
+				world,
+				now: world.gameTime,
+				record: voyage.record,
+				dock: { phase, stationId: hearing.id },
+				inContact: new Map(),
+				homes: [],
+				nameOf: () => "",
+			} as never);
+		const known = visit(later, hearing, lossAtS + 700);
+		const heardAll: WorldState = {
+			...later,
+			galaxies: later.galaxies.map((env, i) =>
+				i ? env : { ...env, missingShipments: [] },
+			),
+		};
+		expect(known).not.toBe(later);
+		expect(hear("docked", heardAll)?.hailed).toBe(false);
+		expect(hear("arriving", heardAll)).toBeNull();
+		expect(hear("flying", heardAll)).toBeNull();
 	});
 
 	test("an unlawful station takes and gives nothing", () => {
@@ -343,6 +370,9 @@ describe("the station radio", () => {
 		const { radio, rows } = hail(later, hearing);
 		expect(rows()).toContain(STATION_REPORTS.say);
 		radio.walk(1);
+		expect(radio.screen()?.rows.find((r) => r.marked)?.id).toBe(
+			"topic:distress-calls",
+		);
 		radio.talk();
 		radio.step(20);
 		expect(radio.screen()?.line?.text).toContain(
@@ -368,6 +398,170 @@ describe("the Board", () => {
 		expect(html).toContain("data-live-station-report");
 		expect(html).toContain(hearing.name);
 		expect(html).toContain("30s old");
+		const two = boardBody({
+			state: emptyRequests(),
+			offers: [],
+			selectedId: null,
+			message: "",
+			now: unansweredAtS,
+			notices: [...notices(later, hearing), ...notices(later, hearing)],
+		} as never);
+		expect(two).toContain(
+			'</p><p class="lc-request-owed" data-live-station-report>',
+		);
+	});
+});
+
+describe("which attacks call", () => {
+	type Row = WorldState["galaxies"][number]["missingShipments"][number];
+	const attackedRow = (change: Partial<Row>): WorldState => ({
+		...early,
+		galaxies: early.galaxies.map((env, i) =>
+			i
+				? env
+				: {
+						...env,
+						incidentReports: undefined,
+						missingShipments: [{ ...env.missingShipments[0], ...change }],
+					},
+		),
+	});
+	const kinds = (change: Partial<Row>, at = unansweredAtS) =>
+		reportsOf(hearIncidents(attackedRow(change), at)).map((r) => r.kind);
+	const lost = { intervention: "none", outcome: "lost" } as const;
+
+	test.each([
+		["nobody yet answering", {}, ["mayday"]],
+		["a loss nobody answered", { timeline: lost }, ["unanswered"]],
+		["a row from before the timeline", { timeline: undefined }, ["mayday"]],
+		[
+			"a freighter that arrived",
+			{ timeline: { intervention: "none", outcome: "recovered" } },
+			["mayday"],
+		],
+		[
+			"the pilot's kill during the attack",
+			{ timeline: lost, attack: { byPilot: true, endedAtS: lossAtS + 1 } },
+			["mayday"],
+		],
+		[
+			"the pilot's kill before it",
+			{ attack: { byPilot: true, endedAtS: lossAtS - 1 } },
+			[],
+		],
+		[
+			"the pilot's kill as it began",
+			{ attack: { byPilot: true, endedAtS: lossAtS } },
+			[],
+		],
+		[
+			"a raider's early kill",
+			{ attack: { endedAtS: lossAtS - 1 } },
+			["mayday"],
+		],
+		["a collision", { cause: "accident" }, []],
+		["a voyage still on its way", { phase: "scheduled" }, []],
+	] as const)("%s", (_, change, expected) => {
+		expect(kinds(change as Partial<Row>)).toEqual([...expected]);
+	});
+
+	test("the call is unanswered from the moment the window closes, not before", () => {
+		expect(kinds({ timeline: lost }, unansweredAtS - 1)).toEqual(["mayday"]);
+		expect(kinds({ timeline: lost }, unansweredAtS)).toEqual(["unanswered"]);
+	});
+
+	test("an attack still being fought is heard from where it began", () => {
+		const fought = incident(47, 36);
+		const world: WorldState = {
+			...fought.reserved,
+			galaxies: fought.reserved.galaxies.map((env, i) =>
+				i
+					? env
+					: {
+							...env,
+							missingShipments: [
+								{
+									...env.missingShipments[0],
+									phase: "attacked",
+									attack: {},
+								},
+							],
+						},
+			),
+		};
+		expect(
+			reportsOf(hearIncidents(world, fought.binding.lossAtS + 1)),
+		).toHaveLength(1);
+	});
+
+	test("a station exactly at the reach hears", () => {
+		const at = (x: number) =>
+			stationsInEarshot(
+				[{ key: keyOf(hearing), type: "refinery", pos: { x, y: 0, z: 0 } }],
+				{ x: 0, y: 0, z: 0 },
+				10,
+			);
+		expect(at(10)).toEqual([keyOf(hearing)]);
+		expect(at(11)).toEqual([]);
+	});
+});
+
+describe("who holds what", () => {
+	const world = (reports: IncidentReport[]): WorldState => ({
+		...early,
+		galaxies: early.galaxies.map((env, i) =>
+			i ? env : { ...env, incidentReports: reports },
+		),
+	});
+	const report = (change: Partial<IncidentReport>): IncidentReport => ({
+		incidentId: "a",
+		system,
+		source: keyOf(hearing),
+		holder: keyOf(hearing),
+		kind: "mayday",
+		atS: 1,
+		...change,
+	});
+
+	test("only a station's own copy of what it heard goes aboard", () => {
+		const elsewhere = world([report({ holder: keyOf(outOfRange) })]);
+		expect(visitStation(elsewhere, berth(hearing))).toBe(elsewhere);
+		expect(
+			reportsOf(visitStation(world([report({})]), berth(hearing))).map(
+				(r) => r.holder,
+			),
+		).toContain("courier");
+	});
+
+	test("notices run newest first, the news among them", () => {
+		const mixed = world([
+			report({ atS: 5 }),
+			report({ incidentId: "b", atS: 9 }),
+			report({ incidentId: "c", atS: 7 }),
+			report({
+				incidentId: "c",
+				source: keyOf(outOfRange),
+				holder: keyOf(outOfRange),
+				atS: 7,
+			}),
+		]);
+		expect(notices(mixed, hearing).map((n) => [n.source, n.atS])).toEqual([
+			[hearing.name, 9],
+			[hearing.name, 7],
+			["Galactic news", 7],
+			[hearing.name, 5],
+		]);
+	});
+
+	test("a station's radio answers only from what it holds", () => {
+		const both = world([
+			report({ atS: 5 }),
+			report({ incidentId: "b", atS: 9 }),
+			report({ incidentId: "c", holder: keyOf(outOfRange) }),
+		]);
+		expect(
+			stationReportFacts(both, 0, keyOf(hearing)).reports.map((r) => r.id),
+		).toEqual([`b|${keyOf(hearing)}|mayday`, `a|${keyOf(hearing)}|mayday`]);
 	});
 });
 
@@ -399,6 +593,15 @@ describe("the store", () => {
 		);
 	});
 
+	test("accepts every value at its bound", () => {
+		const edges = [
+			{ ...report(1), atS: 0, system: 0, incidentId: "a".repeat(128) },
+			{ ...report(100), system: 255, holder: "courier" },
+		];
+		expect(parseIncidentReports(edges, 100)).toEqual(edges as never);
+		expect(parseIncidentReports(full, 100)).toHaveLength(INCIDENT_REPORT_LIMIT);
+	});
+
 	test.each([
 		["not a list", {}],
 		["too long", [...full, report(99)]],
@@ -412,6 +615,9 @@ describe("the store", () => {
 		["no incident", [{ ...report(5), incidentId: "" }]],
 		["a system off the chart", [{ ...report(5), system: 256 }]],
 		["an empty row", [null]],
+		["an identity that is not text", [{ ...report(5), incidentId: ["a"] }]],
+		["an identity too long", [{ ...report(5), incidentId: "a".repeat(129) }]],
+		["one good row and one bad", [report(5), null]],
 	])("refuses a saved list that is %s", (_, raw) => {
 		expect(() => parseIncidentReports(raw, 100)).toThrow("incident reports");
 	});

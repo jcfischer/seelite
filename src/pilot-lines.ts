@@ -135,7 +135,6 @@ export const STATION_REPORTS: TopicRow = {
 	rank: 2,
 	say: "Any distress calls?",
 	answer: ["{heard}. Heard by {source}, {age} ago."],
-	again: ["Nothing newer. {source} heard it {age} ago."],
 };
 
 /** The offer to a disabled freighter, made only inside scoop range. */

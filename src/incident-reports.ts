@@ -51,9 +51,7 @@ export function fileReports(
 		if (!known || report.atS > known.atS) bySlot.set(slot(report), report);
 	}
 	const next = [...bySlot.values()].sort(order).slice(-INCIDENT_REPORT_LIMIT);
-	const same =
-		next.length === reports.length && next.every((r) => reports.includes(r));
-	return same ? reports : next;
+	return next.every((r) => reports.includes(r)) ? reports : next;
 }
 
 function withReports(
@@ -133,12 +131,11 @@ export function hearIncidents(world: WorldState, at: number): WorldState {
 		const incoming = env.missingShipments.flatMap((row) =>
 			observed(world.seed, row, at),
 		);
-		if (incoming.length)
-			next = withReports(
-				next,
-				env.galaxyIndex,
-				fileReports(reportsOf(env), incoming),
-			);
+		next = withReports(
+			next,
+			env.galaxyIndex,
+			fileReports(reportsOf(env), incoming),
+		);
 	}
 	return next;
 }
@@ -169,6 +166,7 @@ export function visitStation(
 	{ galaxy, system, stationId }: Berth,
 ): WorldState {
 	const reports = reportsOf(world.galaxies[galaxy]);
+	// Stryker disable next-line ConditionalExpression: with no reports every step below leaves the world as it is
 	if (!reports.length) return world;
 	const station = stationAt(
 		world.seed,
@@ -256,6 +254,7 @@ export function stationNotices(
 	{ galaxy, system, stationId }: Berth,
 ): Notice[] {
 	const reports = reportsOf(world.galaxies[galaxy]);
+	// Stryker disable next-line ConditionalExpression: with no reports there is no bulletin and no news
 	if (!reports.length) return [];
 	const station = stationAt(
 		world.seed,
@@ -303,7 +302,7 @@ const within = (v: unknown, from: number, to: number) =>
 const FIELDS = ["incidentId", "system", "source", "holder", "kind", "atS"];
 
 function isReport(raw: unknown, now: number): raw is IncidentReport {
-	if (!raw || typeof raw !== "object") return false;
+	if (!raw) return false;
 	if (Object.keys(raw).some((k) => !FIELDS.includes(k))) return false;
 	const r = raw as IncidentReport;
 	return (
