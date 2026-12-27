@@ -154,11 +154,14 @@ export function advanceIncident(row: Row, at: number): Row {
 	return settledByExpiry(next);
 }
 
-/** True from the recorded rescue until the pilot accepts or declines. */
+/** Whether the pilot has accepted or declined the survivor's passage home. */
+export const passageAnswered = ({ memory }: Row): boolean =>
+	!!memory?.promises.some((p) => p.id === PASSAGE_PROMISE) ||
+	!!memory?.facts.some((f) => f.id === PASSAGE_DECLINED);
+
+/** True from the recorded rescue until the pilot answers or leaves the system. */
 export const passageOpen = (row: Row) =>
-	row.rescue !== undefined &&
-	!row.memory?.promises.some((p) => p.id === PASSAGE_PROMISE) &&
-	!row.memory?.facts.some((f) => f.id === PASSAGE_DECLINED);
+	row.rescue !== undefined && !row.rescue.unanswered && !passageAnswered(row);
 
 const owesSomething = (row: Row) =>
 	row.resolvedAtS === undefined ||

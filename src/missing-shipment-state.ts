@@ -17,6 +17,7 @@ import {
 	adriftEndS,
 	INCIDENT_INTERVENTION_S,
 	INCIDENT_WRECK_S,
+	passageAnswered,
 	settledByExpiry,
 	towDueS,
 	wreckDueS,
@@ -98,7 +99,12 @@ export interface MissingShipmentRow {
 	};
 	resolvedAtS?: number;
 	claim?: { rewardCr: number };
-	rescue?: { galaxy: number; system: number; stationId: string };
+	rescue?: {
+		galaxy: number;
+		system: number;
+		stationId: string;
+		unanswered?: true;
+	};
 }
 
 export function missingShipmentPhaseAt(
@@ -524,12 +530,18 @@ export function parseMissingShipment(
 		if (!(Number.isFinite(rewardCr) && rewardCr > 0)) return fail();
 	}
 	if (r.rescue !== undefined) {
-		const rescue = object(r.rescue, ["galaxy", "system", "stationId"]);
+		const rescue = object(r.rescue, [
+			"galaxy",
+			"system",
+			"stationId",
+			"unanswered",
+		]);
 		if (
 			items.pod.state !== "handed-over" ||
 			!indexUpTo(rescue.galaxy, 7) ||
 			!indexUpTo(rescue.system, 255) ||
-			!named(rescue.stationId)
+			!named(rescue.stationId) ||
+			(rescue.unanswered !== undefined && rescue.unanswered !== true)
 		)
 			return fail();
 	}
@@ -560,6 +572,8 @@ export function parseMissingShipment(
 	)
 		return fail();
 	parseIncidentMemory(r.memory, r as MissingShipmentRow, now);
+	if (r.rescue?.unanswered && passageAnswered(r as MissingShipmentRow))
+		return fail();
 	return structuredClone(r) as MissingShipmentRow;
 }
 

@@ -331,7 +331,7 @@ describe("aid", () => {
 		expect(done.resolvedAtS).toBe(due);
 		expect(hullOf(after, failure.system)).toBeNull();
 		expect(reportOf(after, failure.id).join(" ")).toContain(
-			`${Math.round(due)} s`,
+			"Arrived 1 minute ago: ",
 		);
 	});
 
@@ -584,15 +584,15 @@ describe("the history report", () => {
 		const end = latestLossAtS(row) + INCIDENT_WRECK_S;
 		const world2 = seen ? identified(told, system) : told;
 		const lines = reportOf(advanceTo(world2, end + 10), id);
-		return { end, dated: lines.filter((l) => l.startsWith("Closed at")) };
+		return lines.filter((l) => l.startsWith("Closed "));
 	};
 
-	test("each ending writes one dated line", () => {
+	test("each ending writes one line with its age", () => {
 		for (const cause of cases.keys())
 			for (const seen of [true, false]) {
-				const { end, dated } = ended(cause, seen);
-				expect(dated).toHaveLength(1);
-				expect(dated[0]).toContain(`${Math.round(end)} s`);
+				const closed = ended(cause, seen);
+				expect(closed).toHaveLength(1);
+				expect(closed[0]).toStartWith("Closed 1 minute ago: ");
 			}
 	});
 
@@ -614,23 +614,20 @@ describe("the history report", () => {
 	});
 
 	test("how a wreck was lost is named only by a pilot who saw the hull", () => {
-		expect(ended("piracy", true).dated[0]).toContain("incoming fire");
-		expect(ended("accident", true).dated[0]).toContain("collision");
-		const unseen = (cause: IncidentCause) => {
-			const { end, dated } = ended(cause, false);
-			return dated[0].replace(`${Math.round(end)}`, "T");
-		};
+		expect(ended("piracy", true)[0]).toContain("incoming fire");
+		expect(ended("accident", true)[0]).toContain("collision");
+		const unseen = (cause: IncidentCause) => ended(cause, false)[0];
 		expect(unseen("piracy")).toBe(unseen("accident"));
 		expect(incidentEndLine(caseOf("accident").row, "LAISTI")).toBeNull();
 		expect(unseen("piracy")).toBe(
-			"Closed at T s: the freighter was never found. Cause unknown.",
+			"Closed 1 minute ago: the freighter was never found. Cause unknown.",
 		);
 	});
 
 	test("a ship brought home is news to everyone who heard it was missing", () => {
-		const { dated } = ended("failure", false);
-		expect(dated).toHaveLength(1);
-		expect(dated[0]).toContain("Its crew is safe");
+		const closed = ended("failure", false);
+		expect(closed).toHaveLength(1);
+		expect(closed[0]).toContain("Its crew is safe");
 	});
 });
 

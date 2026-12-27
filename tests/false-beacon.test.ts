@@ -5,7 +5,18 @@ import { drawTrap, TRAP_SHARE } from "../src/false-beacon";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { voyageDraw } from "../src/incident-cause";
 import { hearIncidents, stationNotices } from "../src/incident-reports";
+import {
+	INCIDENT_INTERVENTION_S,
+	INCIDENT_WRECK_S,
+} from "../src/incident-time";
 import { emptyLadderRecord } from "../src/ladder";
+import { shipmentHandoffs } from "../src/missing-shipment-handoff";
+import { emptyRequests } from "../src/requests";
+import {
+	boardBody,
+	journalBody,
+	type RequestsView,
+} from "../src/requests-view";
 import { selectMissingShipment } from "../src/missing-shipment";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
 import { parseMissingShipment } from "../src/missing-shipment-state";
@@ -206,6 +217,40 @@ describe("a false call", () => {
 		const running = rowOf(advanceTo(reload(ahead), now));
 		expect(running.phase).toBe("attacked");
 		expect(running.attack!.trap).toBeUndefined();
+	});
+
+	test("puts nothing in the Journal or on the Board, while it runs or after", () => {
+		const pages = (world: WorldState) => {
+			const port = null;
+			const at = { world, now: world.gameTime, record, port };
+			const ladders = emptyLadderRecord();
+			const view: RequestsView = {
+				state: emptyRequests(),
+				offers: [],
+				selectedId: null,
+				message: "",
+				revision: 0,
+				now: world.gameTime,
+				docked: null,
+				hold: null,
+				equipment: [],
+				shipments: incident.reports({ ...at, ladders, marketOnScreen: [] }),
+				handoffs: shipmentHandoffs(world, port, world.gameTime),
+			};
+			return [journalBody(view), boardBody(view)];
+		};
+		const quiet = pages(arrival(null));
+		expect(quiet[0]).toContain('data-live-request-empty="journal"');
+		const over = step(trap, due);
+		const left = departShipmentSystem(over, 0, SYSTEM + 1);
+		for (const world of [
+			trap,
+			called(trap, rowOf(trap)),
+			step(trap, now + 5, near),
+			over,
+			advanceTo(left, due + INCIDENT_INTERVENTION_S + INCIDENT_WRECK_S),
+		])
+			expect(pages(world)).toEqual(quiet);
 	});
 
 	test("ends the same way after the pilot has left the system", () => {

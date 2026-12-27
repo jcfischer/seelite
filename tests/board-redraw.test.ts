@@ -165,6 +165,31 @@ describe("the Journal redraws with no input when a fact it shares with the Board
 	});
 });
 
+describe("a past incident's age (node #1664)", () => {
+	const aged = (view: RequestsView, age: string): RequestsView => ({
+		...view,
+		handoffs: [
+			{
+				incidentId: "past",
+				closedAtS: 0,
+				lines: [`Closed ${age}: the freighter was lost.`],
+				actions: [],
+			},
+		],
+	});
+
+	test("redraws the Journal, and no other page", async () => {
+		const view = (await dockedGame(relayDock())).requestsView();
+		const one = aged(view, "1 minute ago");
+		const two = aged(view, "2 minutes ago");
+		expect(keyOf(two, "Journal")).not.toBe(keyOf(one, "Journal"));
+		expect(keyOf(aged(view, "1 minute ago"), "Journal")).toBe(
+			keyOf(one, "Journal"),
+		);
+		expect(keyOf(two, "Board")).toBe(keyOf(one, "Board"));
+	});
+});
+
 describe("what does not redraw the Board or the Journal (node #1644)", () => {
 	const selectFirst = (game: DockedGame) => {
 		game.requestSelectedId = game.requestsView().offers[0].id;

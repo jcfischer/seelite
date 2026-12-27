@@ -277,8 +277,9 @@ jobs:
   #   40694531268: 65 + 178 + 141 + 48 = all 432, no file twice), and the next
   #   step uploads it, so `npm run test:timings [run-id]` can merge a green
   #   run's four artifacts into the committed file; it refuses two artifacts
-  #   that name one file. Judge a refresh by two CI runs' slowest shard, as
-  #   above, before committing it.
+  #   that name one file. With `-- --missing <run-id>` it adds only the heavy
+  #   files the list lacks, in the list's own scale. Judge a full refresh by
+  #   two CI runs' slowest shard, as above, before committing it.
   #
   # bun is pinned (`bun-version` below, and in `mutation-changed`) because these
   # flags are recent: `latest` ran 1.4.4 on 2026-10-28, and a release that drops
@@ -353,6 +354,37 @@ jobs:
           path: tests/timings.json
           if-no-files-found: warn
           retention-days: 30
+
+  # A test file with no entry in `tests/timings.json` still runs, but bun deals
+  # it to a shard without knowing its cost, and one shard then runs long (node
+  # #1715). This job compares the durations the shards just uploaded with the
+  # committed list (node #1723).
+  #
+  # - Heavy is a share of an average shard's listed work, set in
+  #   `scripts/lib/unit-timings.mjs`. A shard's own listed files give its
+  #   runner's speed, so a slow runner cancels out.
+  # - It fails a pull request that adds or changes a heavy unlisted file,
+  #   because nobody has to read a warning. The message holds the command.
+  # - Everything else warns: a heavy file the pull request did not touch, an
+  #   entry for a deleted file (bun ignores those), and any run on `main`.
+  # - No job needs this one, so it cannot hold back a deploy.
+  timings:
+    needs: unit
+    if: ${{ !cancelled() && needs.unit.result != 'skipped' }}
+    continue-on-error: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: unit-timings-*
+          path: unit-timings
+
+      - run: node scripts/check-unit-timings.mjs unit-timings
 
   # The build belongs to stage 1: `npm run build` is `tsc --noEmit && vite
   # build`, so a type error fails here on every pull request, and

@@ -26,6 +26,7 @@ import { ventLoads } from "../src/sim";
 import { length } from "../src/vec3";
 import { ventThroats } from "../src/vent-plumes";
 import { measureVentPlacement } from "../scripts/measure-vent-placement";
+import { castRaysByBlock } from "./helpers/block-rays";
 
 await useShippedInterceptorHull();
 await useShippedSevenShips();
@@ -34,7 +35,7 @@ const built = new Map<HullId, THREE.Group>();
 const rootOf = (id: HullId) => {
 	let root = built.get(id);
 	if (!root) {
-		root = buildShipMesh(id, HULL_SPECS[id].variant).root;
+		root = castRaysByBlock(buildShipMesh(id, HULL_SPECS[id].variant).root);
 		built.set(id, root);
 	}
 	return root;

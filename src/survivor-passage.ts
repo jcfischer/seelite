@@ -9,7 +9,11 @@ import {
 } from "./incident-time";
 import type { Loadout } from "./loadout";
 import { pendingPassage, SHIPMENT_ITEM_TONNES } from "./missing-shipment-hold";
-import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
+import {
+	findShipment,
+	memoryIncidentId,
+	replaceShipment,
+} from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import {
 	type ShipmentPort,
@@ -60,7 +64,7 @@ const stationName = (world: WorldState, at: Berth) =>
 function homeReachable(
 	world: WorldState,
 	row: MissingShipmentRow,
-	port: ShipmentPort,
+	port: Berth,
 	at: number,
 	jumpRangeLy: number,
 ): boolean {
@@ -113,6 +117,32 @@ export function passageRefusal(
 	if (pilot.freeT < SHIPMENT_ITEM_TONNES.pod)
 		return `Hold full: ${name} needs 1 t of free hold.`;
 	return null;
+}
+
+/** Whether the survivor still waits, at the rescue dock, for a yes or a no. */
+export const passageAsked = (
+	world: WorldState,
+	row: MissingShipmentRow,
+	at: number,
+	pilot?: PassagePilot,
+): boolean =>
+	passageOpen(row) &&
+	!!pilot &&
+	homeReachable(world, row, row.rescue!, at, pilot.jumpRangeLy);
+
+/** `world` once the pilot has left the system: no request waits any longer. */
+export function endOpenPassages(world: WorldState): WorldState {
+	const galaxies = world.galaxies.map((env) =>
+		env.missingShipments.filter(passageOpen).reduce(
+			(next, row) =>
+				replaceShipment(next, {
+					...row,
+					rescue: { ...row.rescue!, unanswered: true },
+				}),
+			env,
+		),
+	);
+	return { ...world, galaxies };
 }
 
 /** The world after a passage step `passageRefusal` allowed. */
@@ -202,6 +232,12 @@ export function passageMessage(
 	}[item];
 }
 
+export const passageOffer = (
+	world: WorldState,
+	row: MissingShipmentRow,
+): string =>
+	`${row.items.pod.name} asks for passage home to ${stationName(world, homeOf(row))}, taking 1 t of hold. No fare.`;
+
 /** What the report says about a passage, beyond what memory records. */
 export function passageLines(
 	world: WorldState,
@@ -221,7 +257,7 @@ export function passageLines(
 	const room = { ...pilot, freeT: SHIPMENT_ITEM_TONNES.pod };
 	const accept = { galaxy, incidentId, item: "passage-accept" as const, port };
 	if (passageRefusal(world, accept, at, room)) return [];
-	const offer = `${name} asks for passage home to ${stationName(world, homeOf(row))}, taking 1 t of hold. No fare.`;
+	const offer = passageOffer(world, row);
 	const full = passageRefusal(world, accept, at, pilot);
 	return full ? [offer, full] : [offer];
 }

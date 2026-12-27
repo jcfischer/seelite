@@ -16,7 +16,7 @@ export const drawTrap = (
 ): boolean =>
 	binding.lossAtS <= now &&
 	now < binding.lossAtS + INCIDENT_ATTACK_S &&
-	// Stryker disable next-line EqualityOperator: a draw of exactly the share is one value in 2^32
+	// Stryker disable next-line EqualityOperator: a draw of exactly the share is one value among all a draw can take
 	voyageDraw(seed, binding, DOMAIN.SHIPMENT_TRAP) < TRAP_SHARE;
 
 /** Whether nobody is under attack behind this row's call. */
