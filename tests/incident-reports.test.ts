@@ -11,6 +11,7 @@ import {
 	hearIncidents,
 	INCIDENT_REPORT_LIMIT,
 	type IncidentReport,
+	loseRecording,
 	type Notice,
 	parseIncidentReports,
 	stationNotices,
@@ -196,6 +197,10 @@ describe("the pilot's ship as messenger", () => {
 		expect(visitStation(visited, berth(outpost))).toBe(visited);
 	});
 
+	test("a ship with no recording aboard loses nothing", () => {
+		expect(loseRecording(delivered)).toBe(delivered);
+	});
+
 	test("a save reload keeps the history and duplicates nothing", () => {
 		const loaded = roundTrip(delivered).world;
 		expect(reportsOf(loaded)).toEqual(reportsOf(delivered));
@@ -220,16 +225,18 @@ describe("the pilot's ship as messenger", () => {
 	test.each(["destroyed", "eject"] as const)(
 		"a ship lost (%s) loses its recording, not what stations were told or charged",
 		(cause) => {
+			const aboard = visit(delivered, hearing, lossAtS + 2000);
 			const charged: WorldState = {
-				...visited,
-				galaxies: visited.galaxies.map((env, i) =>
+				...aboard,
+				galaxies: aboard.galaxies.map((env, i) =>
 					i
 						? env
 						: {
 								...env,
+								missingShipments: [],
 								legalStatus: {
 									heat: 40,
-									updatedAt: visited.gameTime,
+									updatedAt: aboard.gameTime,
 									witnesses: [keyOf(hearing)],
 									assaulted: [],
 								},
@@ -250,8 +257,7 @@ describe("the pilot's ship as messenger", () => {
 			expect(after.world.galaxies[0].legalStatus).toEqual(
 				charged.galaxies[0].legalStatus,
 			);
-			const next = visitStation(after.world, berth(outOfRange));
-			expect(notices(next, outOfRange)).toEqual([]);
+			expect(kept).toHaveLength(2);
 		},
 	);
 });
@@ -419,6 +425,7 @@ describe("the Board", () => {
 			notices: [...notices(later, hearing), ...notices(later, hearing)],
 		} as never);
 		expect(two.match(/data-live-station-report/g)).toHaveLength(2);
+		expect(two).not.toMatch(/<\/p>[^<]+<p/);
 	});
 });
 
@@ -650,7 +657,11 @@ describe("the store", () => {
 			"a source that is no station",
 			[{ ...report(5), source: `${system}:nowhere` }],
 		],
-		["a source off the chart", [{ ...report(5), source: "999:nowhere" }]],
+		["a source one past the chart", [{ ...report(5), source: "256:nowhere" }]],
+		[
+			"a recording from no station",
+			[{ ...report(5), holder: "courier", source: `${system}:nowhere` }],
+		],
 		["a holder that is no station", [{ ...report(5), holder: "1:nowhere" }]],
 		["an unlawful source", [{ ...report(5), source: keyOf(outpost) }]],
 		["no incident", [{ ...report(5), incidentId: "" }]],
