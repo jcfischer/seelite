@@ -2,7 +2,7 @@
 
 <!-- glossary-ignore: beacon, tow, slot -->
 
-A freighter under attack calls the pilot for help, once, anywhere in the system. The pilot can destroy the raider and the freighter flies on, or destroy the freighter and be charged for it. A freighter the pilot destroys leaves the same wreck, shortage and refinery report as one the pirates destroy.
+A freighter under attack calls the pilot for help, once, anywhere in the system. The pilot can destroy the raider and the freighter flies on, or destroy the freighter and be charged for it. A freighter the pilot destroys leaves the same wreck and shortage as one the pirates destroy. The refinery makes no report of it, because a pilot close enough to shoot the freighter identifies its wreck at once.
 
 ## Where it lives
 

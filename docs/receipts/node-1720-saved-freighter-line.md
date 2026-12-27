@@ -37,16 +37,23 @@ Default: A freighter that got away without the pilot's part leaves no line at al
 
 ## With the false distress calls of #1452
 
-A trap never leaves this line. On branch `seelite-1452`, read at `6c8cb08f`, `endTrap` drops the whole row, a trap opens no `attackSite`, and the parser refuses a trap that is not still running. Both branches change `provokeRaider` in `src/main.ts` and `openAttack` in `src/attack-site.ts`: keep `struck: true` in the first and `struck: pilotStruck(scene!)` in the second.
+A trap never leaves this line, also when the pilot hits or destroys its raider. `endTrap` drops the whole row before the fight starts, a trap opens no `attackSite`, and the parser refuses a trap that is not still running. `tests/false-beacon-flight.test.ts` flies both cases, and destroys the raider of a real attack beside them, which does leave the line.
 
-## Not settled
+## Approved
 
-The line and the changelog sentence need the principal's approval, and so does the picture.
+The principal approved these on 2026-12-27:
+
+- the line "Closed 3 days ago: the freighter got away. You fought off its attacker."
+- the changelog sentence "When you fight off a freighter's attacker, your Journal now keeps a line about it."
+- one hit on the raider is enough, also for a pilot who shot at the freighter.
+
+The lead compared the picture with the approved line and it matches. The principal has been told of the picture and given its path, and has not commented on it.
 
 ## Verification
 
 - `tests/attack-credit.test.ts` runs the shipped flight methods for every row of the table that has a fight, and a save made during it. `tests/saved-freighter-line.test.ts` covers the line before and after the arrival, its age, a save and reload, older saves, a departure and return, and refused marks.
-- `npm run test:mutation:changed` on `fb1dedd3`, in two shards: 79 + 60 = 139 mutants, no survivors.
-- The affected headless tests, format, lint, comment lint, launcher wiring and build pass on `83574df3` or `fb1dedd3`.
-- `npm run probe:one -- requests` on `6e106725`, GPU: 97/97. It flies an attack, hits the raider until it is gone, and reads the Journal while the freighter is under way, after its arrival and after a page reload, and the Board once docked. An earlier run on `65553838` crashed in the probe itself: a page booted with `?system=` has no save store.
+- `tests/false-beacon-flight.test.ts` covers a trap whose raider the pilot hits or destroys.
+- `npm run test:mutation:changed` on `16ec295c`, after the merge with `main`, in two shards: 79 + 70 = 149 mutants, no survivors. `src/main.ts` is not mutated by that script.
+- The affected headless tests, `tsc`, format, lint, comment lint and launcher wiring pass on `16ec295c`.
+- `npm run probe:one -- requests` on `6e106725`, before that merge, GPU: 97/97. It flies an attack, hits the raider until it is gone, and reads the Journal while the freighter is under way, after its arrival and after a page reload, and the Board once docked. An earlier run on `65553838` crashed in the probe itself: a page booted with `?system=` has no save store.
 - Picture, outside the repository: `17-saved-freighter-journal.png`.
