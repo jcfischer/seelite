@@ -676,6 +676,7 @@ import {
 	type EncounterContact,
 	type EncounterEnd,
 	forceEncounter,
+	inTrap,
 	landRaiderImpacts,
 	RAIDER_CONTACT_RADIUS_KM,
 	scheduleEncounter,
@@ -7944,13 +7945,8 @@ class Game {
 		if (this.slotOperational(slot)) {
 			const loadout = this.npcFitFor(RAIDER_HULL_ID, slot);
 			const raider = openTrap(system, row, this.fightSeed(slot), loadout, now);
-			this.leg.encounter = attackEncounter(
-				system.record,
-				slot,
-				raider,
-				loadout,
-				now,
-				"trap",
+			this.leg.encounter = inTrap(
+				attackEncounter(system.record, slot, raider, loadout, now),
 			);
 			this.leg.encounterView = waitingContact(this.leg.encounter);
 			this.listRaider(this.leg.encounterView);

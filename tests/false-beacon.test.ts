@@ -7,17 +7,17 @@ import { voyageDraw } from "../src/incident-cause";
 import { hearIncidents, stationNotices } from "../src/incident-reports";
 import { emptyLadderRecord } from "../src/ladder";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
+import { parseMissingShipment } from "../src/missing-shipment-state";
 import { raiderSlots } from "../src/raider-slots";
 import { shotDown } from "../src/shot-freighter";
 import { makeSystem } from "../src/sim";
 import {
 	advanceTo,
 	departShipmentSystem,
-	parseWorld,
-	serializeWorld,
 	type WorldState,
 } from "../src/world-state";
 import {
+	armed,
 	begun,
 	binding,
 	carrier,
@@ -216,11 +216,12 @@ describe("a saved false call", () => {
 		);
 	});
 
-	const broken = (world: WorldState, edit: (row: any) => void) => {
-		const raw = JSON.parse(JSON.stringify(serializeWorld(world)));
-		edit(raw.galaxies[0].missingShipments[0]);
-		return () => parseWorld(raw);
+	const read = (world: WorldState, edit: (row: any) => void) => {
+		const raw = JSON.parse(JSON.stringify(rowOf(world)));
+		edit(raw);
+		return () => parseMissingShipment(raw, 47, 0, world.gameTime);
 	};
+	const refused = "inconsistent attack";
 
 	test.each<[string, unknown]>([
 		["false", false],
@@ -229,7 +230,7 @@ describe("a saved false call", () => {
 		["a text", "true"],
 		["a list", [true]],
 	])("is refused when it is marked with %s", (_, mark) => {
-		expect(broken(trap, (row) => (row.attack.trap = mark))).toThrow();
+		expect(read(trap, (row) => (row.attack.trap = mark))).toThrow(refused);
 	});
 
 	const lost = advanceTo(begun, due);
@@ -242,20 +243,16 @@ describe("a saved false call", () => {
 		["a lost freighter", lost],
 		["a freed freighter", freed],
 	])("is refused on %s", (_, world) => {
-		expect(broken(world, () => {})).not.toThrow();
-		expect(broken(world, (row) => (row.attack.trap = true))).toThrow();
+		expect(read(world, () => {})).not.toThrow();
+		expect(read(world, (row) => (row.attack.trap = true))).toThrow(refused);
 	});
 
 	test("is refused before it starts and with a shortage", () => {
-		const early = broken(trap, (row) => {
-			row.phase = "scheduled";
-			row.attack = { trap: true };
-			delete row.clock;
-		});
-		expect(early).toThrow();
+		expect(read(armed, () => {})).not.toThrow();
+		expect(read(armed, (row) => (row.attack.trap = true))).toThrow(refused);
 		expect(
-			broken(trap, (row) => (row.marketAppliedAtS = binding.arrivalAtS)),
-		).toThrow();
+			read(trap, (row) => (row.marketAppliedAtS = binding.arrivalAtS)),
+		).toThrow(refused);
 		expect(rowOf(real).marketAppliedAtS).toBe(binding.arrivalAtS);
 	});
 });

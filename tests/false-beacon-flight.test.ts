@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CommsControl } from "../src/comms-control";
 import type { Presence } from "../src/conversation";
 import { BEACON_REPEAT_S } from "../src/distress-call";
-import { stepEncounter } from "../src/encounter";
+import { type Encounter, stepEncounter } from "../src/encounter";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { INTERDICTION_RANGE_KM } from "../src/interdiction";
 import { lostFreighterId } from "../src/missing-shipment-wreck";
@@ -95,7 +95,6 @@ async function flight(lure: boolean, state: Record<string, unknown> = {}) {
 	return { ...flown, game, played, steps, log };
 }
 
-/** The pilot far away, before local flight has either ship. */
 async function far(lure: boolean, state?: Record<string, unknown>) {
 	const flown = await flight(lure, state);
 	const { game } = flown;
@@ -316,20 +315,55 @@ describe("a pilot who comes to help", () => {
 	});
 });
 
-test("a waiting raider keeps its course", async () => {
-	const { game } = await flight(true);
-	const { encounter } = game.leg;
-	const { ship } = encounter.raider.flight;
-	const step = stepEncounter(encounter, {
-		gameTime: 0,
-		dt: 2,
-		inCruise: true,
-		pilot: { ship: { pos: ship.pos, vel: v3() } } as never,
-		shot: { fired: true, damage: 100 } as never,
+describe("a waiting raider", () => {
+	const waiting = async () => {
+		const { game, pilot } = await flight(true);
+		const encounter: Encounter = game.leg.encounter;
+		const flightOf = encounter.raider!.flight;
+		const ship = { pos: v3(), vel: v3(1, 2, 3) };
+		const raider = { ...encounter.raider!, flight: { ...flightOf, ship } };
+		const stepped = (km: number, inCruise: boolean, e: Partial<Encounter>) =>
+			stepEncounter(
+				{ ...encounter, raider, ...e },
+				{
+					gameTime: 0,
+					dt: 2,
+					inCruise,
+					pilot: { ...pilot(), ship: { pos: v3(km, 0, 0), vel: v3() } },
+					shot: { fired: true, damage: 100 },
+				},
+			);
+		return { ship, stepped };
+	};
+
+	test("turns on a pilot at the edge of its reach", async () => {
+		const { stepped } = await waiting();
+		const { encounter } = stepped(INTERDICTION_RANGE_KM, false, {});
+		expect(encounter.origin).toBe("provoked");
 	});
-	expect(step.encounter.raider!.flight.ship.pos).toEqual(
-		add(ship.pos, v3(ship.vel.x * 2, ship.vel.y * 2, ship.vel.z * 2)),
-	);
-	expect(step).toMatchObject({ raiderHit: null, drop: false, wreck: null });
-	expect(step.contact!.pos).toEqual(step.encounter.raider!.flight.ship.pos);
+
+	test("waits for a pilot at the edge of local flight", async () => {
+		const { stepped } = await waiting();
+		const { encounter } = stepped(TRAFFIC_DEMATERIALIZE_KM, true, {});
+		expect(encounter.phase).toBe("duel");
+	});
+
+	test("does nothing more once it is over", async () => {
+		const { stepped } = await waiting();
+		const over = { phase: "over" as const, end: "fled" as const, raider: null };
+		const step = stepped(1, false, over);
+		expect(step.encounter).toMatchObject(over);
+		expect(step.contact).toBeNull();
+	});
+
+	test("keeps its course and is not hit", async () => {
+		const { ship, stepped } = await waiting();
+		const step = stepped(0, true, {});
+		expect(step.encounter.raider!.flight.ship).toEqual({
+			pos: v3(2, 4, 6),
+			vel: ship.vel,
+		});
+		expect(step).toMatchObject({ raiderHit: null, drop: false, wreck: null });
+		expect(step.contact!.pos).toEqual(step.encounter.raider!.flight.ship.pos);
+	});
 });

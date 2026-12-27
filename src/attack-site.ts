@@ -59,15 +59,12 @@ export function ownedAttack(
 }
 
 const hunterOf = (
-	system: System,
-	{ bodyId, raider }: AttackScene,
+	ship: Ship,
+	{ nose, up, condition }: HullScene,
 	prey: Ship,
 	seed: number,
 	fit: Loadout,
-	at: number,
 ): Raider => {
-	const ship = flown(system, bodyId, raider, at);
-	const { nose, up, condition } = raider;
 	const flight: CombatEnemyState = {
 		...raiderAtDrop(ship.pos, prey, seed),
 		ship,
@@ -85,9 +82,10 @@ export function openTrap(
 	fit: Loadout,
 	at: number,
 ): Raider {
-	const scene = row.attack!.scene!;
-	const bait = flown(system, scene.bodyId, scene.freighter, at);
-	return hunterOf(system, scene, bait, seed, fit, at);
+	const { bodyId, freighter, raider } = row.attack!.scene!;
+	const ship = flown(system, bodyId, raider, at);
+	const bait = flown(system, bodyId, freighter, at);
+	return hunterOf(ship, raider, bait, seed, fit);
 }
 
 /** Both ships of an owned attack, flying from exactly what its row holds. */
@@ -101,7 +99,7 @@ export function openAttack(
 	const row = ownedAttack(world, system);
 	if (!row) return null;
 	const { slot, scene } = row.attack!;
-	const { bodyId, freighter, paceS, provoked } = scene!;
+	const { bodyId, freighter, raider, paceS, provoked } = scene!;
 	const { key, voyage } = row.binding;
 	const { pos, vel } = flown(system, bodyId, freighter, at);
 	const { nose, up } = freighter;
@@ -126,12 +124,11 @@ export function openAttack(
 		},
 		victim: { ...victim, condition: freighter.condition },
 		raider: hunterOf(
-			system,
-			scene!,
+			flown(system, bodyId, raider, at),
+			raider,
 			{ pos, vel },
 			seeds.raider,
 			fit.raider,
-			at,
 		),
 	};
 }

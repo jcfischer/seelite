@@ -323,21 +323,28 @@ export function defenderEncounter(
 	);
 }
 
-/** The raider of an attack on a freighter, already in its fight, or of a
- *  `trap`, waiting where its false call came from. */
+/** The raider of an attack on a freighter, already in its fight. */
 export function attackEncounter(
 	system: { index: number; government: number },
 	key: CarrierKey,
 	raider: Raider,
 	loadout: Loadout,
 	atS: number,
-	origin: "attack" | "trap" = "attack",
 ): Encounter {
 	const slots = raiderSlots(system.index, system.government);
 	const ordinal = slots.findIndex((slot) => slot.key === key);
 	const { seed } = raider.flight;
 	return {
-		...makeEncounter(origin, slots[ordinal], ordinal, "ahead", 0, 0, atS, seed),
+		...makeEncounter(
+			"attack",
+			slots[ordinal],
+			ordinal,
+			"ahead",
+			0,
+			0,
+			atS,
+			seed,
+		),
 		phase: "duel",
 		raider,
 		loadout,
@@ -364,6 +371,12 @@ const waitingAt = (e: Encounter, pos: Vec3): Encounter => {
 	const ship = { ...flight.ship, pos };
 	return { ...e, raider: { ...raider, flight: { ...flight, ship } } };
 };
+
+/** The raider of an owned trap, which waits where its false call came from. */
+export const inTrap = (attack: Encounter): Encounter => ({
+	...attack,
+	origin: "trap",
+});
 
 /** A raider that waits in its trap, as the scanner and the glass show it. */
 export function waitingContact({
