@@ -1404,6 +1404,7 @@ try {
 		const { generateContents } = await import("/src/system.ts");
 		const { buildHaulerPlans } = await import("/src/inter-system-traffic.ts");
 		const { selectMissingShipment } = await import("/src/missing-shipment.ts");
+		const { lossRecord } = await import("/src/missing-shipment-state.ts");
 		const { parseSave } = await import("/src/save-envelope.ts");
 		const save = g.saveEnvelope();
 		const galaxy = generateGalaxy(save.world.seed, 0);
@@ -1439,10 +1440,11 @@ try {
 			["wreck", "wreck", "wreck"],
 		];
 		save.world.galaxies[0].missingShipments = candidates.map(
-			({ lossPos: _lossPos, ...binding }, i) => ({
+			({ lossPos, ...binding }, i) => ({
 				binding,
 				boundAtS: 0,
 				phase: "lost",
+				loss: { pos: lossPos, ...lossRecord(undefined) },
 				marketAppliedAtS: binding.lossAtS,
 				observations: [{ source: "scan", atS: binding.lossAtS }],
 				identifiedAtS: binding.lossAtS,
