@@ -73,6 +73,7 @@ export type Cue =
 	| { kind: "alert" }
 	| { kind: "ui" }
 	| { kind: "notify"; tone: NotifyTone }
+	| { kind: "distress" }
 	| { kind: "press" }
 	| { kind: "refuse" }
 	| { kind: "focus" }
@@ -133,6 +134,7 @@ export const CUE_BUS: Record<CueKind, CueBus> = {
 	alert: "console",
 	ui: "console",
 	notify: "console",
+	distress: "console",
 	press: "console",
 	refuse: "console",
 	focus: "console",
@@ -198,6 +200,7 @@ export const CUE_VOICE: Record<VoicedCueKind, VoiceClass> = {
 	// click or a weapon before a message. A default, not a ruling: the
 	// principal's listen did not ask it.
 	notify: "alert",
+	distress: "alert",
 	press: "ui",
 	refuse: "ui",
 	focus: "ui",

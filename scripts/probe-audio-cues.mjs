@@ -631,6 +631,10 @@ const bandsOf = (table) =>
 			];
 		}),
 	);
+const SINCE_1451 = {
+	distress: { rms: 0.0081, peak: 0.05849, onsetMs: 12.1, hz: 1815 },
+};
+
 /** Read on `?punch=thin`: the sound every cue had before #577. */
 const BANDS = bandsOf({
 	...MAIN,
@@ -639,6 +643,7 @@ const BANDS = bandsOf({
 	...SINCE_545,
 	...SINCE_534,
 	...SINCE_577,
+	...SINCE_1451,
 });
 const HEAVY_BANDS = bandsOf(HEAVY);
 

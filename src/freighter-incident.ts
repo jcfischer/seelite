@@ -31,9 +31,11 @@ import {
 	type ShipmentTransfer,
 	shipmentHandoffs,
 } from "./missing-shipment-handoff";
-import { memoryIncidentId, openShipmentIn } from "./missing-shipment-rows";
+import { openShipmentIn } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { isBerthStep } from "./rescue-berth";
+import { called } from "./distress-call";
+import { type Shot, shotDown } from "./shot-freighter";
 import type { StationCommits } from "./station-commit";
 import type { ConsoleMarketRow } from "./station-console";
 import { TRAFFIC_DEMATERIALIZE_KM, type TrafficActor } from "./station-traffic";
@@ -41,7 +43,6 @@ import type { PassagePilot } from "./survivor-passage";
 import { length, sub, type Vec3 } from "./vec3";
 import {
 	advanceTo,
-	dropShipment,
 	freeAttacked,
 	loseAttacked,
 	type ShipmentLossGuard,
@@ -69,7 +70,7 @@ export interface LossFacts extends Clock {
 	near?: Omit<PilotNear, "now" | "shipPos">;
 }
 
-export type AttackEnd = "lost" | "freed" | "taken";
+export type AttackEnd = "lost" | "freed";
 
 /** Who could tell the pilot about a loss. */
 export interface ClueFacts extends Clock {
@@ -156,11 +157,17 @@ export class FreighterIncident {
 		const { galaxy, index } = f.record;
 		const row = openShipmentIn(settled.galaxies[galaxy], index);
 		if (row?.phase !== "attacked") return settled;
-		if (end === "taken")
-			return dropShipment(settled, galaxy, memoryIncidentId(row));
 		return end === "lost"
 			? loseAttacked(settled, galaxy, row, f.now)
 			: freeAttacked(settled, galaxy, row, f.now);
+	}
+
+	called(world: WorldState, row: MissingShipmentRow): WorldState {
+		return called(world, row);
+	}
+
+	shotDown(f: LossFacts, shot: Shot): ReturnType<typeof shotDown> {
+		return shotDown(this.worldAt(f), f.record, shot);
 	}
 
 	hear(f: ClueFacts): { world: WorldState; hailed: boolean } | null {

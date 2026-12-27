@@ -436,7 +436,7 @@ describe("what local flight reports", () => {
 	const taken = step(begun, at, near);
 	const scene = hurt(sceneOf(taken), 50);
 	const now = at + 40;
-	const end = (world: WorldState, how: "lost" | "freed" | "taken") =>
+	const end = (world: WorldState, how: "lost" | "freed") =>
 		incident.endAttack(facts(world, now, { km: 1, scene }), how);
 
 	test("ends the attack as it is now", () => {
@@ -450,15 +450,20 @@ describe("what local flight reports", () => {
 			phase: "freed",
 			attack: { endedAtS: now, scene },
 		});
-		expect(end(taken, "taken").galaxies[0].missingShipments).toEqual([]);
 	});
 
 	test("changes nothing once the attack is over, or where there is none", () => {
-		for (const how of ["lost", "freed", "taken"] as const) {
+		for (const how of ["lost", "freed"] as const) {
 			const over = advanceTo(begun, due);
 			const late = { ...facts(over, due), now: due };
 			expect(incident.endAttack(late, how)).toEqual(over);
-			const empty = { ...over, galaxies: end(taken, "taken").galaxies };
+			const empty = {
+				...over,
+				galaxies: over.galaxies.map((env) => ({
+					...env,
+					missingShipments: [],
+				})),
+			};
 			const none = { ...facts(begun, due), world: empty };
 			expect(incident.endAttack(none, how).galaxies).toEqual(empty.galaxies);
 		}

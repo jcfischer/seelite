@@ -9,9 +9,10 @@ import {
 	isClock,
 	lostAtS,
 	type ShipmentAttack,
+	stoppedAtS,
 } from "./incident-attack";
 import { attackedPos } from "./incident-attack-place";
-import { parseAttack } from "./incident-attack-save";
+import { isShotEarly, parseAttack } from "./incident-attack-save";
 import {
 	adriftEndS,
 	INCIDENT_INTERVENTION_S,
@@ -148,7 +149,8 @@ function parseLossPosition(
 		phase !== "lost" ||
 		loss.damage !== expected.damage ||
 		observation.complete !== false ||
-		observation.attacker !== expected.observation.attacker
+		observation.attacker !== expected.observation.attacker ||
+		![pos.x, pos.y, pos.z].every(Number.isFinite)
 	)
 		return fail();
 	return { x: pos.x, y: pos.y, z: pos.z };
@@ -314,7 +316,8 @@ function checkCargoTitle(row: MissingShipmentRow, now: number): void {
 	if (
 		!CARGO_TITLES.includes(title) ||
 		state !== (title === "lapsed" ? "held" : "handed-over") ||
-		(title === "released" && row.rescue === undefined) ||
+		(title === "released" &&
+			(row.rescue === undefined || row.attack?.byPilot)) ||
 		(title === "lapsed" &&
 			(row.claim !== undefined || now < claimExpiresAtS(row)))
 	)
@@ -445,6 +448,8 @@ export function parseMissingShipment(
 		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss, r.attack]),
 		() => {
 			const projected = checkFlownBinding(b, seed, galaxyIndex, r.boundAtS);
+			if (isShotEarly(r.attack, b as MissingShipmentRow["binding"], now))
+				return;
 			const expected = r.attack?.endedAtS
 				? attackedPos(seed, r as MissingShipmentRow, r.attack.endedAtS)
 				: projected.lossPos;
@@ -457,7 +462,8 @@ export function parseMissingShipment(
 				return fail();
 		},
 	);
-	const afterLoss = (v: unknown): v is number => between(v, b.lossAtS, now);
+	const from = stoppedAtS(r as MissingShipmentRow);
+	const afterLoss = (v: unknown): v is number => between(v, from, now);
 	if (r.marketAppliedAtS !== undefined && !afterLoss(r.marketAppliedAtS))
 		return fail();
 	if (

@@ -1,3 +1,4 @@
+import { stoppedAtS } from "./incident-attack";
 import {
 	findShipment,
 	memoryIncidentId,
@@ -104,8 +105,9 @@ export function parseIncidentMemory(
 	]);
 	if (m.incidentId !== memoryIncidentId(row) || row.phase !== "lost")
 		return fail();
+	const from = stoppedAtS(row);
 	const time = (v: unknown): v is number =>
-		typeof v === "number" && v >= row.binding.lossAtS && v <= now;
+		typeof v === "number" && v >= from && v <= now;
 	const facts = rows(m.facts);
 	for (const rawFact of facts) {
 		const f = object(rawFact, ["id", "source", "atS", "knower", "subject"]);

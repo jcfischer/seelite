@@ -103,6 +103,7 @@ test("each entry before #544 names the method the engine before #552 exposed", (
 		"cruiseEngage",
 		"cruiseDrop",
 		"notify",
+		"distress",
 		"press",
 		"refuse",
 		"focus",

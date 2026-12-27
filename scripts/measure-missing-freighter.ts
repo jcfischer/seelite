@@ -35,8 +35,13 @@ import { RAIDER_HULL_ID } from "../src/raider-slots";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 import { isAlive } from "../src/ship-condition";
 import { makeSystem } from "../src/sim";
-import { generateContents } from "../src/system";
-import { length, sub } from "../src/vec3";
+import { arrivalPoint, generateContents } from "../src/system";
+import { AU_KM } from "../src/units";
+import { add, length, scale, sub, type Vec3 } from "../src/vec3";
+import { HAIL_RANGE_KM } from "../src/conversation";
+import { DEFAULT_CRUISE, legSeconds } from "../src/cruise";
+import { DISTRESS_RANGE_KM } from "../src/distress";
+import { TRAFFIC_MATERIALIZE_KM } from "../src/station-traffic";
 import {
 	advanceTo,
 	newWorld,
@@ -485,21 +490,102 @@ export function measureIncidentCauses(
 	return { searchedSystems: searched, ...Object.fromEntries(found) };
 }
 
+const laterWorld = (seed: number, galaxyIndex: number): WorldState => {
+	const fresh = newWorld(seed);
+	return {
+		...fresh,
+		galaxies: fresh.galaxies.map((env) =>
+			env.galaxyIndex === galaxyIndex
+				? { ...env, shipmentCadence: { heard: 1, jumpsLeft: 0 } }
+				: env,
+		),
+	};
+};
+
+/** How far the caller of every later pirate attack is from the places a pilot
+ *  could hear it, how long the cruise there takes, and how much of it is flown
+ *  inside radio range. */
+export function measureCallers(
+	seed: number,
+	galaxy: Galaxy,
+	systems = galaxy.systems.map(({ index }) => index),
+) {
+	const get = (index: number) => generateContents(galaxy.systems[index]);
+	const later = laterWorld(seed, galaxy.index);
+	const heard = () => ({
+		km: [] as number[],
+		cruiseS: [] as number[],
+		legAu: [] as number[],
+		withinDistressRange: 0,
+		withinHailRange: 0,
+		insideAttackTime: 0,
+	});
+	const from = { arrival: heard(), station: heard() };
+	const radioS: number[] = [];
+	let callers = 0;
+	let withAWitness = 0;
+	for (const index of systems) {
+		const record = galaxy.systems[index];
+		const roster = buildHaulerPlans(galaxy, index, get).map((p) => p.actor);
+		const armed = reserveMissingShipment(later, record, roster);
+		const scheduled = armed.galaxies[galaxy.index].missingShipments[0];
+		if (!scheduled?.attack) continue;
+		const at = scheduled.binding.lossAtS;
+		const system = makeSystem(record, at);
+		const caller = missingShipmentWreck(advanceTo(armed, at), system, at);
+		if (!caller) continue;
+		callers++;
+		const { pos, vel } = caller.pose;
+		const masses = system.bodies
+			.filter((b) => b.kind === "star" || b.kind === "planet")
+			.map(({ id, kind, pos, radiusKm }) => ({ id, kind, pos, radiusKm }));
+		const cruise = (start: Vec3) =>
+			legSeconds(start, { pos, radiusKm: 0, vel }, masses, DEFAULT_CRUISE);
+		const arrival = arrivalPoint(record, system.contents, null, at);
+		const stations = system.bodies.filter((b) => b.kind === "station");
+		const toArrival = sub(arrival, pos);
+		const outBy = (km: number) =>
+			cruise(add(pos, scale(toArrival, km / length(toArrival))));
+		radioS.push(outBy(HAIL_RANGE_KM) - outBy(TRAFFIC_MATERIALIZE_KM));
+		const read = (into: ReturnType<typeof heard>, start: Vec3) => {
+			const km = length(sub(start, pos));
+			const cruiseS = cruise(start);
+			into.km.push(km);
+			into.cruiseS.push(cruiseS);
+			into.legAu.push(km / AU_KM);
+			if (km <= DISTRESS_RANGE_KM) into.withinDistressRange++;
+			if (km <= HAIL_RANGE_KM) into.withinHailRange++;
+			if (cruiseS < INCIDENT_ATTACK_S) into.insideAttackTime++;
+		};
+		read(from.arrival, arrival);
+		for (const { pos: berth } of stations) read(from.station, berth);
+		if (stations.some((s) => length(sub(s.pos, pos)) <= DISTRESS_RANGE_KM))
+			withAWitness++;
+	}
+	const summed = ({ km, cruiseS, legAu, ...counts }: typeof from.arrival) => ({
+		places: km.length,
+		km: quantiles(km),
+		legAu: quantiles(legAu),
+		cruiseS: quantiles(cruiseS),
+		...counts,
+	});
+	return {
+		callers,
+		attackS: INCIDENT_ATTACK_S,
+		withAStationInDistressRange: withAWitness,
+		insideHailRangeOnTheWayS: quantiles(radioS),
+		fromArrivalPoint: summed(from.arrival),
+		fromStations: summed(from.station),
+	};
+}
+
 /** Every later pirate case of a galaxy: whether a raider is free to attack, how
  *  soon after the attack begins the freighter was due, how long the fight lasts
  *  when local flight owns all of it, and how many of the freighters die when the
  *  raider fires whenever it can. */
 export function measureAttacks(seed: number, galaxy: Galaxy) {
 	const get = (index: number) => generateContents(galaxy.systems[index]);
-	const fresh = newWorld(seed);
-	const later: WorldState = {
-		...fresh,
-		galaxies: fresh.galaxies.map((env) =>
-			env.galaxyIndex === galaxy.index
-				? { ...env, shipmentCadence: { heard: 1, jumpsLeft: 0 } }
-				: env,
-		),
-	};
+	const later = laterWorld(seed, galaxy.index);
 	const rowAt = (world: WorldState) =>
 		world.galaxies[galaxy.index].missingShipments[0];
 	const dueInS: number[] = [];
@@ -568,6 +654,8 @@ if (import.meta.main) {
 		report = { worldSeed: seed, galaxy: 0, ...measureLossPlaces(seed, corpus) };
 	} else if (process.argv.includes("--attacks")) {
 		report = { worldSeed: seed, galaxy: 0, ...measureAttacks(seed, corpus) };
+	} else if (process.argv.includes("--callers")) {
+		report = { worldSeed: seed, galaxy: 0, ...measureCallers(seed, corpus) };
 	} else if (process.argv.includes("--arrivals")) {
 		report = {
 			worldSeed: seed,

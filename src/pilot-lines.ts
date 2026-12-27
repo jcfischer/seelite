@@ -139,6 +139,20 @@ export const OFFER_AID: TopicRow = {
 	effect: { kind: "offer-aid" },
 };
 
+/** What a freighter under attack says, and what it is called: it names itself
+ *  no further. https://github.com/jcfischer/seelite/issues/1451 */
+export const DISTRESS_LINES = {
+	name: "Unknown freighter",
+	mayday:
+		"Mayday. We're a freighter, and someone's shooting at us. Can anyone help?",
+	follow: "Follow our beacon. Please hurry.",
+	safe: "They're gone. Thank you. We can make port from here.",
+} as const;
+
+/** What one side said, in one line, where no screen shows who is speaking. */
+export const spokenLine = (name: string, text: string): string =>
+	`${name}: ${text}`;
+
 /** What the freighter says to the offer. */
 export const AID_ANSWERS: Readonly<Record<AidAnswer, string>> = {
 	accepted: `Thank you. With your help we'll be under way in ${INCIDENT_REPAIR_S / 60} minutes.`,

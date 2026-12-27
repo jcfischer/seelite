@@ -108,10 +108,12 @@ the call or the time runs out, it is recorded as missed. A missed call costs
 nothing: no trust, no legal heat and no lost job. The pilot can hail the caller
 back while T2 allows it.
 
-**T5. A call can arrive from someone the pilot cannot hail.** A distress call
-carries `DISTRESS_RANGE_KM`, 60,000 km, as the struck carrier's transmission does
-today. That is inside radio range since 2026-12-24, but a ship that far away is not a
-contact, so the pilot cannot select it and cannot call it back. If the caller is not a contact, the screen says `beyond scanner range` in place of a
+**T5. A call can arrive from someone the pilot cannot hail.** The distress call of a
+freighter under attack (#1451) reaches the whole system (principal, 2026-12-26).
+Stations still hear a crime only within `DISTRESS_RANGE_KM`, because a station must see
+who fired. A ship that far away is not a
+contact, so the pilot cannot select it. Its beacon can be selected and hailed while
+the attack lasts. If the caller is not a contact, the screen says `beyond scanner range` in place of a
 distance. The name is what the caller says it is. A call never creates a contact,
 a scan record or a knowledge row, and it never names an attacker that the caller
 has not identified.
@@ -411,7 +413,7 @@ those of the device used last: the keys, or the pad. Both always work.
 | Struck carrier's hail (#396, #429) | Stays a transmission, with the same words and alert. The hail, its line in Events, the rail value, the charge line and a relayed report give the ship's drawn name (T18), not its registry (principal, 2026-12-25). It opens no conversation |
 | Docking request | `Request docking` is the first topic at every station. It gives the same grant, queue place or refusal as `c`, which stays |
 | Relayed report (#1434, #1442) | A transmission. The ship can then be hailed and asked about it |
-| Distress call (#1451) | A call. Answering promises nothing, and ignoring it changes nothing about the incident |
+| Distress call (#1451) | A call from `Unknown freighter`, once in an attack: when it starts, or when the pilot enters the system during it. Answering promises nothing, and ignoring it changes nothing about the incident. When the raider is gone the crew says so in one more line, unless the pilot also shot at the freighter |
 | False distress call (#1452) | The same call with the same controls. Nothing in its layout, sound or waiting time marks it as false |
 | Approach from a known person (#1456) | A call when the pilot is within hailing range of the place where the person is |
 | Station control on the first day | Stays on the docked console. Its record goes to the event log |
@@ -427,7 +429,7 @@ its own rows, so nothing has to be written twice.
 | --- | --- | --- |
 | #1442 | Its reports go to the log, the Journal and the station report | Nothing in the reports. #1577 reads them |
 | #1450 | Price, promise and breach are on the station report | Nothing. #1578 reads trust from it |
-| #1451 | The distress line is a transmission with the alert used for the struck carrier, and a log line | The same line becomes the first line of a call |
+| #1451 | Landed after #1575 | A call in the Courier. A cabin without the screen shows the first line in the prompt line. Both write the line to Events |
 | #1452 | Repeated transmissions with their times in the log | The same lines, at the same times, as calls. The log keeps every repeat, because the repetition is a clue |
 | #1456 | The offer is in the Journal and the station report | A call offers the same row and runs the same accept action. The offer is held once, and only acceptance uses up the introduction |
 
@@ -495,7 +497,8 @@ removed.
 - A line stays for at least three seconds, or 60 ms for each character if that is
   longer. The last line stays until the conversation moves on.
 - Replies appear when the speaker has finished.
-- A call sounds the existing message tone once. It does not repeat.
+- A call sounds the existing message tone once. It does not repeat. A distress call
+  sounds its own signal instead (#1451).
 - Only the last line is shown. A line from the ship itself is labelled `SHIP`.
 
 **Other ships are deferred** (principal, 2026-12-24). Their cabins have no screen

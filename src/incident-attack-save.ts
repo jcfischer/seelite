@@ -13,7 +13,34 @@ import type { MissingShipmentRow } from "./missing-shipment-state";
 import { raiderSlots } from "./raider-slots";
 import { generateContents } from "./system";
 
-const ATTACK_FIELDS = ["slot", "instance", "scene", "endedAtS", "arrivesAtS"];
+const ATTACK_FIELDS = [
+	"slot",
+	"instance",
+	"scene",
+	"endedAtS",
+	"arrivesAtS",
+	"byPilot",
+	"called",
+];
+
+const isMark = (raw: unknown) => raw === undefined || raw === true;
+
+/** Whether a saved freighter was destroyed by the pilot on its way to the attack. */
+export const isShotEarly = (
+	attack: unknown,
+	{ departureAtS, lossAtS }: MissingShipmentRow["binding"],
+	now: number,
+): boolean => {
+	if (!hasKeys(attack, ["endedAtS", "byPilot"])) return false;
+	const { endedAtS, byPilot } = attack as Record<string, unknown>;
+	return (
+		byPilot === true &&
+		typeof endedAtS === "number" &&
+		endedAtS >= departureAtS &&
+		endedAtS < lossAtS &&
+		endedAtS <= now
+	);
+};
 
 const fail = (): never => {
 	throw new Error("missing shipment: inconsistent attack");
@@ -31,6 +58,10 @@ export function parseAttack(
 ): void {
 	const b = r.binding as MissingShipmentRow["binding"];
 	if (r.cause !== undefined || b.enRoute !== true) fail();
+	if (isShotEarly(r.attack, b, now)) {
+		if (!r.loss || r.clock !== undefined) fail();
+		return;
+	}
 	if (now < b.lossAtS) {
 		if (r.phase !== "scheduled" || !isEmpty(r.attack) || r.clock) fail();
 		return;
@@ -53,6 +84,8 @@ export function parseAttack(
 				fail();
 		},
 	);
+	if (!isMark(a.byPilot) || !isMark(a.called)) fail();
+	if (a.byPilot && r.phase !== "lost") fail();
 	const over = r.phase === "lost" || r.phase === "freed";
 	const ended =
 		typeof a.endedAtS === "number" &&
@@ -61,7 +94,7 @@ export function parseAttack(
 	if (over !== ended) fail();
 	if ((r.phase === "freed") !== (a.arrivesAtS !== undefined)) fail();
 	if (r.phase === "lost") {
-		if (r.clock !== undefined) fail();
+		if (r.clock !== undefined || !r.loss) fail();
 		return;
 	}
 	if (r.claim !== undefined || r.observations.length) fail();

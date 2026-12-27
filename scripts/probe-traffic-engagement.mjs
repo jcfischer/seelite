@@ -35,6 +35,8 @@
  * pilot can bring either about — the principal flying a strike and a return is
  * that evidence, and it is this node's third tier.
  */
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
+import { flyIntercept } from "./lib/freighter-intercept.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import {
 	bootedGame,
@@ -1113,6 +1115,115 @@ try {
 		"an armed hull, struck, fires back (H3)",
 		armed.target !== null && armed.returned && armed.impacts === 0,
 		JSON.stringify(armed),
+	);
+
+	const flown = {};
+	for (const ending of ["defence", "attack", "none"]) {
+		await page.goto(gameUrl(origin, { seed: 47, system: 4 }), {
+			waitUntil: "load",
+		});
+		await bootedGame(page);
+		await courierDeckDrawn(page);
+		const run = await page.evaluate(flyIntercept, ending);
+		flown[ending] = run;
+		console.log(ending, JSON.stringify(run));
+		if (process.env.INTERCEPT_SHOTS)
+			await page.screenshot({
+				path: `${process.env.INTERCEPT_SHOTS}/${ending}.png`,
+			});
+		if (!run) throw new Error("no attack to fly");
+		const { call, beacon, lines } = run;
+		check(
+			`${ending}: the crew calls the Courier once, with its own signal`,
+			call.state === "call" &&
+				call.face?.includes(lines.name) &&
+				call.called &&
+				call.signals === 1 &&
+				run.end.calls === 1,
+			JSON.stringify(call),
+		);
+		check(
+			`${ending}: an answered crew speaks its two lines on the screen`,
+			call.line?.includes(lines.mayday) && call.follow?.includes(lines.follow),
+			JSON.stringify(call),
+		);
+		check(
+			`${ending}: the selected beacon sounds at its interval`,
+			beacon.name === "Distress beacon" &&
+				beacon.plays.length >= 2 &&
+				beacon.plays
+					.slice(1)
+					.every(
+						(at, i) => Math.abs(at - beacon.plays[i] - beacon.repeatS) < 0.1,
+					),
+			JSON.stringify(beacon),
+		);
+	}
+	const { defence, attack, none } = flown;
+	const fits = (read) => read?.cut.length === 0 && read.over <= 0;
+	check(
+		"the caller's name and distance are shown in full, far away and near",
+		fits(none.call.unfit) && fits(defence.end.wordsUnfit),
+		JSON.stringify([none.call.unfit, defence.end.wordsUnfit]),
+	);
+	const cargoOf = (run) =>
+		run.end.canisters
+			.filter(([good]) => good === run.binding.good)
+			.reduce((sum, [, tonnes]) => sum + tonnes, 0);
+	check(
+		"a pilot who destroys the raider frees the freighter, is thanked and breaks no law",
+		defence.end.phase === "freed" &&
+			defence.end.thanked &&
+			defence.end.words?.includes(defence.lines.safe) &&
+			defence.end.heat === 0 &&
+			defence.end.charge.length === 0 &&
+			defence.end.slotCause?.actorId === "player" &&
+			defence.end.cause?.playerRole === "none",
+		JSON.stringify(defence.end),
+	);
+	check(
+		"a saved freighter leaves no shortage, no cargo and no report",
+		defence.market.shortTonnes === 0 &&
+			defence.market.reports === 0 &&
+			cargoOf(defence) === 0,
+		JSON.stringify(defence.market),
+	);
+	check(
+		"a pilot who destroys the freighter leaves its wreck, its cargo and its pod, once",
+		attack.end.phase === "lost" &&
+			attack.end.byPilot &&
+			attack.end.cause?.actorId === "player" &&
+			attack.end.items.pod === "wreck" &&
+			attack.end.items.cargo === "wreck" &&
+			cargoOf(attack) === attack.binding.tonnes - 1 &&
+			!attack.end.thanked,
+		JSON.stringify(attack.end),
+	);
+	check(
+		"that pilot is charged, and no station out there witnessed it",
+		attack.end.heat > 0 &&
+			attack.end.charge.length > 0 &&
+			attack.end.witnesses.length === 0,
+		JSON.stringify(attack.end),
+	);
+	check(
+		"a pilot who stays away sees one loss to the pirates, with no charge and no cargo",
+		none.end.phase === "lost" &&
+			!none.end.byPilot &&
+			none.end.cause !== null &&
+			none.end.cause.actorId !== "player" &&
+			none.end.heat === 0 &&
+			none.end.charge.length === 0 &&
+			none.end.canisters.length === 0,
+		JSON.stringify(none.end),
+	);
+	check(
+		"the refinery runs as short of the good whoever destroyed the freighter",
+		attack.market.shortTonnes > 0 &&
+			Math.abs(attack.market.shortTonnes - none.market.shortTonnes) < 1e-6 &&
+			none.market.reports === 1 &&
+			(attack.market.reports === 1 || attack.market.identified),
+		JSON.stringify({ attack: attack.market, none: none.market }),
 	);
 } finally {
 	await browser.close();

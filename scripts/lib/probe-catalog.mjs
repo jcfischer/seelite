@@ -1332,8 +1332,15 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-traffic-engagement.mjs",
-			"Fires on ordinary Traffic and checks visible condition, reaction, diversion, destruction, law, and cargo effects.",
-			["civilian combat", "Traffic", "damage", "legal heat", "manifest"],
+			"Fires on ordinary Traffic and checks visible condition, reaction, diversion, destruction, law, and cargo effects. Flies one attack on a freighter to three endings.",
+			[
+				"civilian combat",
+				"Traffic",
+				"damage",
+				"legal heat",
+				"manifest",
+				"distress call",
+			],
 		),
 		entry(
 			"probe-traffic-mouth.mjs",

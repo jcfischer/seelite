@@ -45,6 +45,8 @@ export interface ShipmentAttack {
 	scene?: AttackScene;
 	endedAtS?: number;
 	arrivesAtS?: number;
+	byPilot?: true;
+	called?: true;
 }
 
 /** When this clock runs out: never while it stands still. */
@@ -57,6 +59,14 @@ export const lostAtS = ({
 	binding,
 }: Pick<MissingShipmentRow, "attack" | "binding">): number =>
 	attack?.endedAtS ?? binding.lossAtS;
+
+/** When this freighter stopped flying its route: a pilot can destroy it before
+ *  its attackers would have reached it. */
+export const stoppedAtS = ({
+	attack,
+	binding,
+}: Pick<MissingShipmentRow, "attack" | "binding">): number =>
+	Math.min(binding.lossAtS, attack?.endedAtS ?? binding.lossAtS);
 
 /** When this freighter is lost if no pilot comes near. */
 export const latestLossAtS = ({

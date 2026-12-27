@@ -198,6 +198,7 @@ test("a cue is a closed union: every kind is listed in CUE_BUS", () => {
 		"alert",
 		"ui",
 		"notify",
+		"distress",
 		"press",
 		"refuse",
 		"focus",
