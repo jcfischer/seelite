@@ -1,4 +1,4 @@
-import { lostAtS } from "./incident-attack";
+import { lostAtS, pilotStruck } from "./incident-attack";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
@@ -624,6 +624,22 @@ function wreckHandoff(
 	return { incidentId, lines, actions };
 }
 
+function handoffOf(
+	world: WorldState,
+	row: MissingShipmentRow,
+	reader: ShipmentReader,
+): ShipmentHandoff | null {
+	const { galaxy, system, to } = row.binding;
+	const refinery = stationAt(world.seed, galaxy, system, to).station!.name;
+	if (row.phase === "freed")
+		return row.resolvedAtS !== undefined && pilotStruck(row.attack!.scene!)
+			? pastHandoff(row, refinery, reader.at)
+			: null;
+	return row.cause === "failure"
+		? disabledHandoff(row, refinery, reader.at)
+		: wreckHandoff(world, row, refinery, reader);
+}
+
 /** The report of every incident the pilot has recovered something from: whole
  *  while it is open, then the passage alone, then one line. */
 export function shipmentHandoffs(
@@ -632,15 +648,9 @@ export function shipmentHandoffs(
 	at: number,
 	pilot?: PassagePilot,
 ): ShipmentHandoff[] {
-	return world.galaxies.flatMap((env, galaxy) =>
-		env.missingShipments.flatMap((row) => {
-			const { system, to } = row.binding;
-			const refinery = stationAt(world.seed, galaxy, system, to).station!.name;
-			return (
-				(row.cause === "failure"
-					? disabledHandoff(row, refinery, at)
-					: wreckHandoff(world, row, refinery, { port, at, pilot })) ?? []
-			);
-		}),
+	return world.galaxies.flatMap(({ missingShipments }) =>
+		missingShipments.flatMap(
+			(row) => handoffOf(world, row, { port, at, pilot }) ?? [],
+		),
 	);
 }

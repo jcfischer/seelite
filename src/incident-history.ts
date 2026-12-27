@@ -62,6 +62,8 @@ export function incidentPastLine(
 	nowS: number,
 ): string {
 	const when = (atS: number) => agoWords(nowS - atS);
+	if (row.phase === "freed")
+		return `Closed ${when(row.resolvedAtS!)}: the freighter got away. You fought off its attacker.`;
 	const { pod, cargo, recorder } = row.items;
 	const settled = cargo.title ? TONNE[cargo.title] : returned;
 	const done = [

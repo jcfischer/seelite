@@ -5,6 +5,7 @@ import {
 	clockDueS,
 	endurance,
 	INCIDENT_ATTACK_S,
+	pilotStruck,
 	rested,
 	wornTo,
 } from "./incident-attack";
@@ -54,9 +55,11 @@ function sceneAt(
 	if (before) {
 		const { freighter, raider } = before;
 		const { provoked: _over, ...scene } = before;
+		const struck = pilotStruck(before);
 		const share = leftS / row.clock!.leftS;
 		return {
 			...scene,
+			...(struck ? { struck } : {}),
 			paceS: leftS,
 			freighter: {
 				...freighter,

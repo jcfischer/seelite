@@ -8079,7 +8079,7 @@ class Game {
 
 	private provokeRaider() {
 		const { attackSite: site, encounter } = this.leg;
-		if (site) this.leg.attackSite = { ...site, provoked: true };
+		if (site) this.leg.attackSite = { ...site, provoked: true, struck: true };
 		else if (encounter?.origin === "attack")
 			this.leg.encounter = turnOnPilot(encounter);
 	}
@@ -15226,9 +15226,10 @@ class Game {
 				this.leg.encounterView,
 			);
 			if (!landed) return;
-			if (landed.wreck)
+			if (landed.wreck) {
+				this.provokeRaider();
 				this.endEncounter(e, landed.encounter, landed.wreck, undefined);
-			else {
+			} else {
 				this.leg.encounter = landed.encounter;
 				this.leg.encounterView = landed.contact;
 				this.provokeRaider();
@@ -17896,20 +17897,21 @@ class Game {
 					this.leg.encounterView,
 				);
 				if (!landed) return;
-				if (landed.wreck)
+				const rammed = step.impacts.some((i) => i.with === PLAYER_SHIP_ID);
+				if (landed.wreck) {
+					if (rammed) this.provokeRaider();
 					this.endEncounter(
 						encounter,
 						landed.encounter,
 						landed.wreck,
 						impactCauseOf(step.impacts, PLAYER_SHIP_ID),
 					);
-				else {
+				} else {
 					this.leg.encounter = landed.encounter;
 					// `stepRaider` drew the view before the step moved the raider;
 					// the hull and the scanner show where the step left it.
 					this.leg.encounterView = landed.contact;
-					if (step.impacts.some((i) => i.with === PLAYER_SHIP_ID))
-						this.provokeRaider();
+					if (rammed) this.provokeRaider();
 				}
 				return;
 			}

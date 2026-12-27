@@ -36,7 +36,13 @@ export interface AttackScene {
 	raider: HullScene;
 	paceS: number;
 	provoked?: true;
+	struck?: true;
 }
+
+/** Whether the pilot has hit the raider of this attack. A raider that fights
+ *  the pilot was hit by them. */
+export const pilotStruck = ({ struck, provoked }: AttackScene): boolean =>
+	struck === true || provoked === true;
 
 /** An attack that takes time. Empty until it begins. */
 export interface ShipmentAttack {
@@ -153,9 +159,16 @@ export function isAttackScene(
 	raw: unknown,
 	bodies: readonly string[],
 ): raw is AttackScene {
-	if (!hasKeys(raw, ["bodyId", "freighter", "raider", "paceS"], ["provoked"]))
+	if (
+		!hasKeys(
+			raw,
+			["bodyId", "freighter", "raider", "paceS"],
+			["provoked", "struck"],
+		)
+	)
 		return false;
-	const { bodyId, freighter, raider, paceS, provoked } = raw as AttackScene;
+	const { bodyId, freighter, raider, paceS, provoked, struck } =
+		raw as AttackScene;
 	return (
 		bodies.includes(bodyId) &&
 		isHullScene(freighter) &&
@@ -163,7 +176,8 @@ export function isAttackScene(
 		finite(paceS) &&
 		paceS >= 0 &&
 		paceS <= INCIDENT_ATTACK_S &&
-		(provoked === undefined || provoked === true)
+		(provoked === undefined || provoked === true) &&
+		(struck === undefined || struck === true)
 	);
 }
 

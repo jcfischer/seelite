@@ -23,6 +23,7 @@ import {
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { installFakePad, STANDARD_INDEX as B } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { crossIncident } from "./lib/incident-crossing.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://127.0.0.1:5343";
@@ -1649,8 +1650,8 @@ try {
 				);
 			}
 		}, indices);
-	const settleDock = async () => {
-		await lostPage.evaluate(async () => {
+	const settleDock = async (target = lostPage) => {
+		await target.evaluate(async () => {
 			const g = window.__seelite;
 			g.step(g.units.MAX_DT);
 			await g.saveStore.settled();
@@ -1658,7 +1659,7 @@ try {
 			g.step(g.units.MAX_DT);
 			g.updateCockpit();
 		});
-		await lostPage.waitForFunction(
+		await target.waitForFunction(
 			() => !window.__seelite.freighterIncident.saving,
 		);
 	};
@@ -1668,26 +1669,26 @@ try {
 			.locator(`${LEFT} [data-live-shipment-outcome]`)
 			.allInnerTexts();
 	};
-	const boardShows = async (name) => {
-		await look(lostPage, "forward");
-		await lostPage.locator('[data-live-station-tab="Board"]').click();
-		await lostPage.screenshot({ path: `${out}/${name}.png` });
+	const boardShows = async (name, target = lostPage) => {
+		await look(target, "forward");
+		await target.locator('[data-live-station-tab="Board"]').click();
+		await target.screenshot({ path: `${out}/${name}.png` });
 		return {
-			blocks: await lostPage
+			blocks: await target
 				.locator(`${STATION} [data-live-shipment-handoff]`)
 				.allInnerTexts(),
-			buttons: await lostPage
+			buttons: await target
 				.locator(`${STATION} [data-live-request-action^="handoff-"]`)
 				.allInnerTexts(),
 		};
 	};
-	const pastRescues = async () => {
-		await openJournal(lostPage);
+	const pastRescues = async (target = lostPage) => {
+		await openJournal(target);
 		return {
-			blocks: await lostPage
+			blocks: await target
 				.locator(`${LEFT} [data-live-shipment-handoff]`)
 				.count(),
-			past: await lostPage
+			past: await target
 				.locator(
 					`${LEFT} [data-live-request-section="past"] [data-live-shipment-past]`,
 				)
@@ -1704,20 +1705,20 @@ try {
 		await journalClick(`handoff-${item}`, lostPage);
 		await settleDock();
 	};
-	const reload = async () => {
-		await lostPage.evaluate(async () => {
+	const reload = async (target = lostPage) => {
+		await target.evaluate(async () => {
 			const g = window.__seelite;
 			g.saveStore.markDirty();
 			g.saveFlush("quit");
 			await g.saveStore.settled();
 		});
-		await lostPage.reload({ waitUntil: "load" });
-		await bootedGame(lostPage);
-		await marketInService(lostPage);
-		await lostPage.evaluate(() => {
+		await target.reload({ waitUntil: "load" });
+		await bootedGame(target);
+		await marketInService(target);
+		await target.evaluate(() => {
 			cancelAnimationFrame(window.__seelite.animationFrame);
 		});
-		await settleDock();
+		await settleDock(target);
 	};
 	const credits = () =>
 		lostPage.evaluate(() => window.__seelite.commander.credits);
@@ -1897,6 +1898,88 @@ try {
 		{ assert: true },
 	);
 	await lostPage.close();
+	const savedPage = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+	});
+	t.watchShaders(savedPage, "requests-saved-freighter");
+	savedPage.on("pageerror", (e) => {
+		throw e;
+	});
+	await installViewPlacement(savedPage);
+	await installViewFraming(savedPage);
+	await savedPage.goto(gameUrl(origin, { seed: 47, system: 4 }), {
+		waitUntil: "load",
+	});
+	await bootedGame(savedPage);
+	await savedPage.waitForFunction(() => !window.__seelite.shipmentSelection);
+	await savedPage.evaluate(() => {
+		cancelAnimationFrame(window.__seelite.animationFrame);
+	});
+	const crossing = await savedPage.evaluate(crossIncident, "freed");
+	const incidentAt = (laterS) =>
+		savedPage.evaluate(async (wait) => {
+			const g = window.__seelite;
+			const ws = await import("/src/world-state.ts");
+			const { advanceSystem } = await import("/src/sim.ts");
+			const row = () =>
+				g.commerceWorld.galaxies[g.world.system.record.galaxy]
+					.missingShipments[0];
+			if (wait !== null) {
+				g.world.gameTime = row().attack.arrivesAtS + wait;
+				advanceSystem(g.world.system, g.world.gameTime);
+				g.adoptWorld(ws.advanceTo(g.commerceWorld, g.world.gameTime));
+			}
+			g.updateCockpit();
+			const { phase, resolvedAtS, attack } = row();
+			return { phase, resolvedAtS, struck: attack.scene.struck };
+		}, laterS);
+	const underWay = {
+		...(await incidentAt(null)),
+		...(await pastRescues(savedPage)),
+	};
+	check(
+		"a freighter saved from an attack has no line while it is still on its way",
+		crossing !== null &&
+			underWay.phase === "freed" &&
+			underWay.struck === true &&
+			underWay.resolvedAtS === undefined &&
+			underWay.blocks === 0 &&
+			underWay.past.length === 0,
+		JSON.stringify(underWay),
+		{ assert: true },
+	);
+	const arrivedAt = await incidentAt(3 * 3600);
+	const savedPast = await pastRescues(savedPage);
+	await savedPage
+		.locator(`${LEFT} [data-live-shipment-past]`)
+		.scrollIntoViewIfNeeded();
+	await savedPage.screenshot({ path: `${out}/17-saved-freighter-journal.png` });
+	check(
+		"once it has arrived it is one past line that credits the pilot",
+		isOnePastLine(savedPast) &&
+			withoutAge(savedPast).includes("You fought off its attacker."),
+		JSON.stringify({ arrivedAt, savedPast }),
+		{ assert: true },
+	);
+	await dockAt(savedPage);
+	await settleDock(savedPage);
+	const savedBoard = await boardShows("18-saved-freighter-board", savedPage);
+	check(
+		"the Board shows nothing of the freighter that was saved",
+		savedBoard.blocks.length === 0 && savedBoard.buttons.length === 0,
+		JSON.stringify(savedBoard),
+		{ assert: true },
+	);
+	await reload(savedPage);
+	const savedAgain = await pastRescues(savedPage);
+	check(
+		"its line keeps its words after a reload",
+		isOnePastLine(savedAgain) &&
+			withoutAge(savedAgain) === withoutAge(savedPast),
+		JSON.stringify(savedAgain),
+		{ assert: true },
+	);
+	await savedPage.close();
 	const newsPage = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 	});
