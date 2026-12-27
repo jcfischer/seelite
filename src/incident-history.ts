@@ -30,6 +30,33 @@ export function incidentEndLine(
 	return `Closed at ${seconds(expiredAtS)}: ${seen ? `salvagers cleared the wreck. ${LOSS_TRACES[cause]}` : "the freighter was never found. Cause unknown."}`;
 }
 
+const TONNE = {
+	returned: (tonne: string) => `returned ${tonne}`,
+	released: (tonne: string) => `took ${tonne} as the captain's payment`,
+	salvage: (tonne: string) => `kept ${tonne} as salvage`,
+	stolen: (tonne: string) => `sold ${tonne} to a fence`,
+};
+
+/** A closed incident in the one dated line it keeps among the past jobs. */
+export function incidentPastLine(
+	row: MissingShipmentRow,
+	refinery: string,
+): string {
+	const { pod, cargo, recorder } = row.items;
+	const title = (cargo.title ?? "returned") as keyof typeof TONNE;
+	const done = [
+		pod.state === "handed-over" && "brought the survivor to safety",
+		cargo.state === "handed-over" && TONNE[title](`1 t of ${row.binding.good}`),
+		recorder.state === "handed-over" && "handed in the flight recorder",
+	].filter((act) => act !== false);
+	if (!done.length) return incidentEndLine(row, refinery)!;
+	const last = done.pop();
+	const acts = done.length ? `${done.join(", ")} and ${last}` : last;
+	const rest =
+		row.timeline?.expiredAtS === undefined ? "" : " Salvagers took the rest.";
+	return `Closed at ${seconds(row.resolvedAtS!)}: the freighter was lost. You ${acts}.${rest}`;
+}
+
 /** The repair the pilot's help started, until the freighter arrives. */
 export function repairLine(
 	row: MissingShipmentRow,

@@ -168,6 +168,30 @@ test("Board and Journal draw each handover line and only the offered actions", (
 	);
 });
 
+test("a closed incident is one line among the past jobs, oldest first, and leaves the Board", () => {
+	const closed = (incidentId: string, closedAtS: number) => ({
+		incidentId,
+		closedAtS,
+		lines: [`Closed <${incidentId}>`],
+		actions: [],
+	});
+	const shown = {
+		...view(lost),
+		shipments: [],
+		handoffs: [closed("b", 20), closed("a", 10)],
+	};
+	const line = (id: string) =>
+		`<p class="lc-request-past-arc" data-live-shipment-past="${id}">Closed &lt;${id}&gt;</p>`;
+	expect(journalBody(shown)).toContain(
+		`<h4>Past</h4>${line("a")}${line("b")}</section>`,
+	);
+	expect(journalBody(shown)).not.toContain("data-live-shipment-handoff");
+	expect(boardBody(shown)).toBe(boardBody({ ...shown, handoffs: [] }));
+	expect(journalBody({ ...shown, handoffs: undefined })).not.toContain(
+		"data-live-shipment-past",
+	);
+});
+
 test("each heard incident is one entry and one notice, and none draws nothing", () => {
 	const world = recordDestinationReport(lost, dock, now);
 	const docked = view(world, binding.to);

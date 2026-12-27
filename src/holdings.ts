@@ -33,7 +33,11 @@ import { findShipment, withShipment } from "./missing-shipment-rows";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { reconcileRescueBerths } from "./rescue-berth";
-import { isPassageStep, passageMessage } from "./survivor-passage";
+import {
+	endOpenPassages,
+	isPassageStep,
+	passageMessage,
+} from "./survivor-passage";
 
 /**
  * What a pilot's act does to their **Holdings** (#626, #627): the commander,
@@ -850,7 +854,11 @@ function arrive(
 		// §7's visited flag, per galaxy (`persistent-world-state.md` §7).
 		world: countShipmentJump(
 			visit(
-				recordShipmentDeparture(world, galaxyIndex, fromSystemIndex),
+				recordShipmentDeparture(
+					endOpenPassages(world),
+					galaxyIndex,
+					fromSystemIndex,
+				),
 				galaxyIndex,
 				systemIndex,
 			),

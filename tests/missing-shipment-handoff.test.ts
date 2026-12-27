@@ -165,7 +165,7 @@ for (const order of [
 		expect(envelope.commander.state.cargo).toEqual({});
 		expect(envelope.commander.requests).toEqual(emptyRequests());
 		expect(report(envelope).actions).toEqual([]);
-		expect(report(envelope).lines.at(-1)).toContain("closed");
+		expect(report(envelope).closedAtS).toBe(LATE);
 		for (const item of items) expect(give(envelope, item)).toBe(envelope);
 		const later = advanceTo(envelope.world, LATE + 86_400);
 		expect(reserveMissingShipment(later, record, roster)).toBe(later);
@@ -649,19 +649,21 @@ describe("the report's exact words", () => {
 		);
 	});
 
-	test("handed items record the outcome", () => {
-		let envelope = quoted(save(holding(LATE)));
-		const reward = rowOf(envelope).claim!.rewardCr.toFixed(2);
-		for (const item of items) envelope = give(envelope, item);
-		expect(report(envelope).lines).toEqual([
+	test("handed items record the outcome while one is left", () => {
+		const start = quoted(save(holding(LATE)));
+		const reward = rowOf(start).claim!.rewardCr.toFixed(2);
+		const handed = give(give(start, "pod"), "cargo");
+		expect(report(handed).lines).toEqual([
 			`${pod()} arrived safely at ${to}.`,
 			`1 t of ${good} returned to ${to}. Salvage reward: ${reward} Cr, paid.`,
-			`Flight recorder submitted to ${to}. ${observed}`,
-			"All three are handled. The incident is closed.",
+			`The flight recorder is aboard. Submit it to ${to}.`,
 		]);
-		delete rowOf(envelope).claim;
-		delete rowOf(envelope).rescue;
-		expect(report(envelope).lines.slice(0, 2)).toEqual([
+		expect(report(give(start, "recorder")).lines[2]).toBe(
+			`Flight recorder submitted to ${to}. ${observed}`,
+		);
+		delete rowOf(handed).claim;
+		delete rowOf(handed).rescue;
+		expect(report(handed).lines.slice(0, 2)).toEqual([
 			`${pod()} arrived safely.`,
 			`1 t of ${good} returned to ${to}.`,
 		]);
@@ -914,7 +916,7 @@ describe("the passage home through the handover seam", () => {
 	});
 });
 
-test("salvaged items and a legacy case each read as what happened", () => {
+test("salvaged items read as lost while another is still aboard", () => {
 	const envelope = save(holding(LATE, ["pod"]));
 	const lines = (row: MissingShipmentRow) =>
 		report({
@@ -922,24 +924,15 @@ test("salvaged items and a legacy case each read as what happened", () => {
 			world: withShipment(envelope.world, 0, row),
 		}).lines;
 	const row = rowOf(envelope);
-	const expired = {
-		...row,
-		timeline: { expiredAtS: LATE },
-		items: { ...row.items, pod: { ...row.items.pod, state: "wreck" as const } },
-		resolvedAtS: LATE,
-	};
-	expect(lines(expired)).toEqual([
-		"Salvagers took the unclaimed wreck: pod lost.",
+	const expired = { ...row, timeline: { expiredAtS: LATE } };
+	expect(lines(expired).slice(1)).toEqual([
 		"Salvagers took the unclaimed wreck: cargo lost.",
 		"Salvagers took the unclaimed wreck: recorder lost.",
 		`Closed at ${Math.round(LATE)} s: salvagers cleared the wreck. Lost to incoming fire; attacker unidentified.`,
-		"The incident is closed.",
 	]);
-	const legacy = { ...row, timeline: undefined, resolvedAtS: LATE };
-	expect(lines(legacy).slice(1)).toEqual([
+	expect(lines({ ...row, timeline: undefined }).slice(1)).toEqual([
 		"Still at the wreck: cargo.",
 		"Still at the wreck: recorder.",
-		"All three are handled. The incident is closed.",
 	]);
 });
 

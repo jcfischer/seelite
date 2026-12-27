@@ -1668,6 +1668,34 @@ try {
 			.locator(`${LEFT} [data-live-shipment-outcome]`)
 			.allInnerTexts();
 	};
+	const boardShows = async (name) => {
+		await look(lostPage, "forward");
+		await lostPage.locator('[data-live-station-tab="Board"]').click();
+		await lostPage.screenshot({ path: `${out}/${name}.png` });
+		return {
+			blocks: await lostPage
+				.locator(`${STATION} [data-live-shipment-handoff]`)
+				.allInnerTexts(),
+			buttons: await lostPage
+				.locator(`${STATION} [data-live-request-action^="handoff-"]`)
+				.allInnerTexts(),
+		};
+	};
+	const pastRescues = async () => {
+		await openJournal(lostPage);
+		return {
+			blocks: await lostPage
+				.locator(`${LEFT} [data-live-shipment-handoff]`)
+				.count(),
+			past: await lostPage
+				.locator(
+					`${LEFT} [data-live-request-section="past"] [data-live-shipment-past]`,
+				)
+				.allInnerTexts(),
+		};
+	};
+	const isOnePastLine = ({ blocks, past }) =>
+		blocks === 0 && past.length === 1 && /^Closed at \d+ s: /.test(past[0]);
 	const handOverItem = async (item) => {
 		await openJournal(lostPage);
 		await journalClick(`handoff-${item}`, lostPage);
@@ -1729,9 +1757,8 @@ try {
 	await settleDock();
 	const complete = await outcomes();
 	check(
-		"the survivor left behind is landed by docking and closes the incident",
-		complete.join(" ").includes("arrived safely") &&
-			complete.join(" ").includes("incident is closed"),
+		"the survivor left behind is landed by docking, and only the passage request stays",
+		complete.length === 1 && complete[0].includes("asks for passage home"),
 		complete.join(" | "),
 		{ assert: true },
 	);
@@ -1740,7 +1767,7 @@ try {
 	await reload();
 	const completeAgain = await outcomes();
 	check(
-		"all three outcomes survive a reload, with nothing left to press or pay",
+		"the lone request survives a reload, with no item left to press or pay",
 		completeAgain.join("|") === complete.join("|") &&
 			(await lostPage
 				.locator(
@@ -1780,6 +1807,16 @@ try {
 	const offer1 = await passageButtons();
 	const offeredState = await passage();
 	await lostPage.screenshot({ path: `${out}/13-passage-offer.png` });
+	const requestBoard = await boardShows("13b-passage-offer-board");
+	check(
+		"the Board shows only the passage request, with its two answers",
+		requestBoard.blocks.length === 1 &&
+			requestBoard.blocks[0].includes("asks for passage home") &&
+			!requestBoard.blocks[0].includes("returned to") &&
+			requestBoard.buttons.length === 2,
+		JSON.stringify(requestBoard),
+		{ assert: true },
+	);
 	await handOverItem("passage-accept");
 	const accepted = await passage();
 	check(
@@ -1806,7 +1843,13 @@ try {
 		JSON.stringify(arrived),
 		{ assert: true },
 	);
-	await openJournal(lostPage);
+	const homePast = await pastRescues();
+	check(
+		"the rescue is one dated line among the past jobs once the survivor is home",
+		isOnePastLine(homePast),
+		JSON.stringify(homePast),
+		{ assert: true },
+	);
 	await lostPage.screenshot({ path: `${out}/14-passage-home.png` });
 	await launchToForwardFlight(lostPage);
 	await settleDock();
@@ -1827,6 +1870,26 @@ try {
 		"the same rescue declined carries nobody and is not offered again",
 		declined.aboardT === 0 && declined.status === null && offer2.length === 0,
 		JSON.stringify({ declined, offer2 }),
+		{ assert: true },
+	);
+	const finished = await pastRescues();
+	await lostPage
+		.locator(`${LEFT} [data-live-shipment-past]`)
+		.scrollIntoViewIfNeeded();
+	await lostPage.screenshot({ path: `${out}/15-finished-journal.png` });
+	const finishedBoard = await boardShows("16-finished-board");
+	check(
+		"a finished rescue leaves the Board and is one past line in the Journal",
+		isOnePastLine(finished) && finishedBoard.blocks.length === 0,
+		JSON.stringify({ finished, finishedBoard }),
+		{ assert: true },
+	);
+	await reload();
+	const finishedAgain = await pastRescues();
+	check(
+		"the past line reads the same after a reload",
+		finishedAgain.past.join() === finished.past.join(),
+		JSON.stringify(finishedAgain),
 		{ assert: true },
 	);
 	await lostPage.close();
