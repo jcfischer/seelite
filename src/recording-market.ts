@@ -130,7 +130,7 @@ export function localRecording(
 	const fact = recordingFact(row);
 	return {
 		...m,
-		recordingCr: row.memory?.recordingCr ?? referenceCr,
+		recordingCr: referenceCr,
 		facts: row.memory?.recordingCr === undefined ? [...m.facts, fact] : m.facts,
 		copies: [...m.copies, fact.id],
 	};

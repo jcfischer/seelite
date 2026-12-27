@@ -619,37 +619,24 @@ function wreckHandoff(
 		return pastHandoff(row, refinery, at);
 	const { galaxy, good } = row.binding;
 	const incidentId = memoryIncidentId(row);
-	const actions: ShipmentHandoffAction[] = STEPS.filter(
-		(item) =>
-			!shipmentTransferRefusal(
-				world,
-				{ galaxy, incidentId, item, port },
-				at,
-				pilot,
-			),
-	).map((item) => ({
-		item,
-		galaxy,
-		incidentId,
-		label: BUTTONS[item](good),
-	}));
-	for (const item of RECORDING_STEPS) {
-		if (
-			!shipmentTransferRefusal(
-				world,
-				{ galaxy, incidentId, item, port },
-				at,
-				pilot,
-			)
-		) {
-			actions.push({
-				galaxy,
-				incidentId,
-				item,
-				label: recordingOffer(row, item, at)!.label,
-			});
-		}
-	}
+	const actions: ShipmentHandoffAction[] = [...STEPS, ...RECORDING_STEPS]
+		.filter(
+			(item) =>
+				!shipmentTransferRefusal(
+					world,
+					{ galaxy, incidentId, item, port },
+					at,
+					pilot,
+				),
+		)
+		.map((item) => ({
+			item,
+			galaxy,
+			incidentId,
+			label: isRecordingStep(item)
+				? recordingOffer(row, item, at)!.label
+				: BUTTONS[item](good),
+		}));
 	if (closed && !hasRecording(row))
 		return {
 			incidentId,

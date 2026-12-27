@@ -91,7 +91,7 @@ test("two buyers pay for the same observed loss once each across a reload", () =
 	const second = reload(press(first, "recording-authority"));
 	const authority = Math.floor((base * 10) / 4) / 10;
 	expect(authority).toBeGreaterThan(0);
-	expect(second.commander.state.accounting!.cash).toBe(
+	expect<bigint>(second.commander.state.accounting!.cash).toBe(
 		signedMoney.fromNumber(credits) +
 			signedMoney.fromNumber(base) +
 			signedMoney.fromNumber(authority),
