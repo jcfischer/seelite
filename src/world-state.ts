@@ -24,10 +24,10 @@ import { carriedModule, type FittedModule, parseModule } from "./loadout";
 import {
 	poseMatchesBinding,
 	replayMissingShipment,
-	selectMissingShipment,
 	type MissingShipment,
 	type MissingShipmentInput,
 } from "./missing-shipment";
+import { chooseShipment } from "./late-departure";
 import {
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	lossRecord,
@@ -1589,7 +1589,15 @@ export function shipmentSearch(
 		roster,
 		searchStartAtS: start,
 		...(start < world.gameTime ? { bindingAtS: world.gameTime } : {}),
-		...(env.shipmentCadence ? { later: true as const } : {}),
+		...(env.shipmentCadence
+			? {
+					later: true as const,
+					late: {
+						seed: world.seed,
+						leftAtS: env.shipmentDepartures?.[record.index],
+					},
+				}
+			: {}),
 	};
 }
 
@@ -1604,6 +1612,12 @@ export function armMissingShipment(
 	const { record, searchStartAtS } = search;
 	const env = world.galaxies[record.galaxy];
 	const actor = search.roster.find((r) => r.actor.key === shipment?.key)?.actor;
+	const lastSeenAtS = (key: CarrierKey) =>
+		Math.max(
+			env.shipmentDepartures?.[record.index] ?? Number.NEGATIVE_INFINITY,
+			env.episodes[key]?.latest.occurredAt ?? Number.NEGATIVE_INFINITY,
+			operationalSightingAtS(env, key),
+		);
 	const rejoinsAtS = actor
 		? haulerAvailability(actor, env, world.gameTime).rejoinsAtS
 		: 0;
@@ -1614,13 +1628,11 @@ export function armMissingShipment(
 		shipment.scheduledDepartureAtS < rejoinsAtS ||
 		(shipment.lossAtS <= world.gameTime &&
 			(search.bindingAtS === undefined ||
-				shipment.arrivalAtS > search.bindingAtS ||
-				shipment.lossAtS <=
-					(env.shipmentDepartures?.[record.index] ??
-						Number.NEGATIVE_INFINITY) ||
-				(env.episodes[shipment.key]?.latest.occurredAt ??
-					Number.NEGATIVE_INFINITY) >= shipment.lossAtS ||
-				operationalSightingAtS(env, shipment.key) >= shipment.lossAtS)) ||
+				(shipment.lateS === undefined
+					? shipment.arrivalAtS > search.bindingAtS ||
+						lastSeenAtS(shipment.key) >= shipment.lossAtS
+					: lastSeenAtS(shipment.key) >=
+						shipment.scheduledDepartureAtS - shipment.lateS))) ||
 		flyingInstance(world, env, shipment.key) !== shipment.instance
 	)
 		return world;
@@ -1665,7 +1677,7 @@ export function armMissingShipment(
 	return advanceTo(lost, world.gameTime);
 }
 
-/** `shipmentSearch`, the selection and `armMissingShipment` in one call. */
+/** `shipmentSearch`, `chooseShipment` and `armMissingShipment` in one call. */
 export function reserveMissingShipment(
 	world: WorldState,
 	record: SystemRecord,
@@ -1673,7 +1685,7 @@ export function reserveMissingShipment(
 ): WorldState {
 	const search = shipmentSearch(world, record, actors);
 	return search
-		? armMissingShipment(world, search, selectMissingShipment(search))
+		? armMissingShipment(world, search, chooseShipment(search))
 		: world;
 }
 

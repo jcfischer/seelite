@@ -40,7 +40,8 @@ export function missingShipmentRoundTrips(
 }
 
 /** `enRoute` marks a loss on the cruise. A loss without it lies on the final
- *  approach, the rule of older saves. */
+ *  approach, the rule of older saves. `lateS` is how long after its schedule a
+ *  late freighter left; every time of the voyage includes it. */
 export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	galaxy: number;
 	searchStartAtS?: number;
@@ -49,6 +50,7 @@ export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	lossAtS: number;
 	lossPos: Vec3;
 	enRoute?: true;
+	lateS?: number;
 }
 
 export function poseMatchesBinding(
@@ -75,6 +77,9 @@ export interface MissingShipmentInput {
 	bindingAtS?: number;
 	searchStartAtS: number;
 	later?: true;
+	/** Set when a freighter may have left late: the world's seed, and when the
+	 *  pilot last left this system. */
+	late?: { seed: number; leftAtS?: number };
 }
 
 /** Replays the selected visit; no schedule ordinal can replace its flown identity. */

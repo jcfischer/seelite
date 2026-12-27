@@ -4,7 +4,7 @@ import { type Galaxy, generateGalaxy } from "../src/galaxy";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { drawIncidentCause } from "../src/incident-cause";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { selectMissingShipment } from "../src/missing-shipment";
+import { chooseShipment } from "../src/late-departure";
 import {
 	SHIPMENT_JUMPS_MAX,
 	SHIPMENT_JUMPS_MIN,
@@ -62,7 +62,7 @@ interface Tally {
 }
 
 /** What a pilot meets who arrives once in each system, on the first day, while
- *  a later incident is due.
+ *  a later incident is due. A freighter may have left late.
  *  https://github.com/jcfischer/seelite/issues/1452 */
 export function measureFalseBeacon(seed: number, galaxy: Galaxy): Tally {
 	const get = (index: number) => generateContents(galaxy.systems[index]);
@@ -81,7 +81,7 @@ export function measureFalseBeacon(seed: number, galaxy: Galaxy): Tally {
 		const now = arrivesAtS(seed, index);
 		const world = dueWorld(seed, galaxy.index, now);
 		const search = shipmentSearch(world, record, actors);
-		const chosen = search && selectMissingShipment(search);
+		const chosen = search && chooseShipment(search);
 		if (!search || !chosen) continue;
 		tally.cases++;
 		const { lossPos: _lossPos, ...binding } = chosen;

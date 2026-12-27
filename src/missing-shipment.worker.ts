@@ -1,8 +1,6 @@
-import {
-	type MissingShipmentInput,
-	selectMissingShipment,
-} from "./missing-shipment";
+import { chooseShipment } from "./late-departure";
+import type { MissingShipmentInput } from "./missing-shipment";
 
 self.onmessage = (e: MessageEvent<MissingShipmentInput>) => {
-	self.postMessage(selectMissingShipment(e.data));
+	self.postMessage(chooseShipment(e.data));
 };

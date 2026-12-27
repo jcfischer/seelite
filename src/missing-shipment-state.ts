@@ -11,6 +11,7 @@ import {
 	type ShipmentAttack,
 	stoppedAtS,
 } from "./incident-attack";
+import { attackOver, delayedLeg, lateLossPos } from "./late-departure";
 import { attackedPos } from "./incident-attack-place";
 import { isShotEarly, parseAttack } from "./incident-attack-save";
 import {
@@ -206,6 +207,7 @@ const BINDING_FIELDS = [
 	"lossAtS",
 	"searchStartAtS",
 	"enRoute",
+	"lateS",
 ];
 
 function checkFlownBinding(
@@ -218,7 +220,8 @@ function checkFlownBinding(
 	if (!between(start, Math.max(0, boundAtS - DERELICT_SALVAGER_S), boundAtS))
 		return fail("invalid search start");
 	const future = start === boundAtS;
-	if (!future && b.arrivalAtS > boundAtS) return fail();
+	if (b.lateS !== undefined && !Number.isFinite(b.lateS))
+		return fail("invalid delay");
 	const galaxy = generateGalaxy(seed, galaxyIndex);
 	const record = galaxy.systems.find((s) => s.index === b.system);
 	if (!record) return fail();
@@ -238,7 +241,8 @@ function checkFlownBinding(
 		(candidate) =>
 			candidate.voyage === b.voyage && candidate.direction === b.direction,
 	);
-	if (!leg) return fail();
+	if (!leg || (!future && leg.arrivalAtS > boundAtS)) return fail();
+	const flown = b.lateS === undefined ? leg : delayedLeg(leg, b.lateS);
 	for (const key of [
 		"system",
 		"systemName",
@@ -256,8 +260,8 @@ function checkFlownBinding(
 		"completedAtS",
 		"homeBerthId",
 	] as const)
-		if (b[key] !== leg[key])
-			return fail(`binding ${key}: expected ${leg[key]}, received ${b[key]}`);
+		if (b[key] !== flown[key])
+			return fail(`binding ${key}: expected ${flown[key]}, received ${b[key]}`);
 	const { good, tonnes } =
 		missingShipmentCargo(
 			freighterManifest(record, actor, b.instance, b.voyage),
@@ -273,8 +277,22 @@ function checkFlownBinding(
 	const loss = b.enRoute
 		? routeLossPoint(record, actor, leg)
 		: lossPoint(record, actor, leg, boundAtS);
-	if (!loss || loss.lossAtS !== b.lossAtS || b.lossAtS <= start) return fail();
-	return loss;
+	if (!loss || loss.lossAtS <= start) return fail();
+	if (loss.lossAtS + (b.lateS ?? 0) !== b.lossAtS) return fail();
+	if (b.lateS === undefined) return loss;
+	const lossPos = lateLossPos(
+		record,
+		actor,
+		b as MissingShipmentRow["binding"],
+	);
+	if (
+		!lossPos ||
+		!attackOver(loss.lossAtS, boundAtS) ||
+		b.lossAtS > boundAtS ||
+		attackOver(b.lossAtS, boundAtS)
+	)
+		return fail("inconsistent delay");
+	return { lossAtS: b.lossAtS, lossPos };
 }
 
 /**
@@ -408,6 +426,9 @@ function parseAdrift(
 		fail();
 }
 
+const isLateAttack = ({ attack, binding }: Record<string, any>, now: number) =>
+	attack !== undefined && !isShotEarly(attack, binding, now);
+
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
 	raw: unknown,
@@ -449,6 +470,8 @@ export function parseMissingShipment(
 	)
 		return fail();
 	if (r.cause !== undefined && !STORED_CAUSES.includes(r.cause)) return fail();
+	if (b.lateS !== undefined && !isLateAttack(r, now))
+		return fail("a delay without a running attack");
 	const lossPos = parseLossPosition(r.loss, r.phase, r.cause);
 	validateOnce(
 		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss, r.attack]),

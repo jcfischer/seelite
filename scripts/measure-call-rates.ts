@@ -1,50 +1,27 @@
 import { DEFAULT_CRUISE, legSeconds } from "../src/cruise";
 import { drawTrap, TRAP_SHARE } from "../src/false-beacon";
-import { flyFreighter, UnfinishedVisitError } from "../src/freighter-voyages";
 import { type Galaxy, generateGalaxy, type SystemRecord } from "../src/galaxy";
 import { JUMP_CHARGE_S } from "../src/hyperspace";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
-import { drawIncidentCause, voyageDraw } from "../src/incident-cause";
+import { drawIncidentCause } from "../src/incident-cause";
 import { anchorFor } from "../src/incident-resume";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { attackOver, chooseShipment, lateLossPos } from "../src/late-departure";
 import {
-	clearForLoss,
 	type MissingShipment,
-	type MissingShipmentInput,
-	missingShipmentCargo,
-	missingShipmentRoundTrips,
-	replayMissingShipment,
-	routeLossPoint,
 	selectMissingShipment,
 } from "../src/missing-shipment";
-import { fnv1a, mix, seededRand } from "../src/rng";
 import { makeSystem } from "../src/sim";
+import { projectSystemTrafficAuthority } from "../src/station-route";
 import { TRAFFIC_MATERIALIZE_KM } from "../src/station-traffic";
 import { arrivalPoint, generateContents, placeBodies } from "../src/system";
-import { add, sub, type Vec3 } from "../src/vec3";
+import { add, sub } from "../src/vec3";
 import { shipmentSearch } from "../src/world-state";
 import { arrivesAtS, dueWorld, GAP, SEEDS } from "./measure-false-beacon";
 
-const LEAST_LEFT_S = 60;
 const LEAVES_LATE_S = 30;
-const LATE = fnv1a("shipment-left-late");
-const LATE_AGE = fnv1a("shipment-left-late-age");
 
-const VARIANTS = {
-	today: { from: "late", share: 0 },
-	"a third left late": { from: "late", share: 1 / 3 },
-	"two thirds left late": { from: "late", share: 2 / 3 },
-	"all left late": { from: "late", share: 1 },
-	"rejected: another freighter on its cruise": { from: "other", share: 1 },
-	"rejected: a voyage lost before it is due": { from: "early", share: 1 },
-} as const;
-type Variant = keyof typeof VARIANTS;
-
-type Actor = MissingShipmentInput["roster"][number]["actor"];
-type Voyage = Pick<
-	MissingShipment,
-	"scheduledDepartureAtS" | "voyage" | "homeBerthId" | "arrivalAtS" | "to"
->;
+type Rule = "before" | "after";
 
 interface Attack {
 	leftS: number;
@@ -53,14 +30,12 @@ interface Attack {
 }
 
 interface Case {
-	ageS: number;
 	sinceDueS: number;
-	draw: number;
+	lateS: number | null;
 	trapDrawn: boolean;
-	today: Attack | null;
-	late: (Attack & { lateS: number; asDrawn: boolean }) | null;
-	other: Attack | null;
-	early: Attack | null;
+	scheduledPhase: string;
+	before: Attack | null;
+	after: Attack | null;
 }
 
 interface Measured {
@@ -68,6 +43,8 @@ interface Measured {
 	arrivals: number;
 	otherCauses: number;
 	later: number;
+	selectionMs: number;
+	lateCheckMs: number;
 	cases: Case[];
 }
 
@@ -76,30 +53,15 @@ interface Arrival {
 	now: number;
 }
 
-function clearCruisePos(
-	{ record }: Arrival,
-	actor: Actor,
-	leg: Voyage,
-	at: number,
-): Vec3 | null {
-	const pose = replayMissingShipment(record, actor, leg, at);
-	const clear =
-		pose.phase === "cruise" &&
-		pose.destinationStationId === leg.to &&
-		clearForLoss(pose.pos, placeBodies(generateContents(record), at));
-	return clear ? pose.pos : null;
-}
-
 function met(
 	{ record, now }: Arrival,
-	{ arrivalAtS }: Pick<Voyage, "arrivalAtS">,
-	lossAtS: number,
-	stoppedAt: Vec3,
-): Attack {
+	{ lossAtS, lossPos, arrivalAtS }: MissingShipment,
+): Attack | null {
+	if (attackOver(lossAtS, now)) return null;
 	const system = makeSystem(record, now);
 	const { bodyId, offset } = anchorFor(
 		placeBodies(system.contents, lossAtS),
-		stoppedAt,
+		lossPos,
 		system.contents.star.id,
 	);
 	const place = (at: number) =>
@@ -124,139 +86,67 @@ function met(
 	};
 }
 
-function leftLate(
-	at: Arrival,
-	actor: Actor,
-	chosen: MissingShipment,
-	drawnAgeS: number,
-): Case["late"] {
-	const lateS = at.now - drawnAgeS - chosen.lossAtS;
-	const leg = {
-		...chosen,
-		scheduledDepartureAtS: chosen.scheduledDepartureAtS + lateS,
-		arrivalAtS: chosen.arrivalAtS + lateS,
-	};
-	const oldest = INCIDENT_ATTACK_S - LEAST_LEFT_S;
-	for (let off = 0; off < oldest; off++)
-		for (const ageS of [drawnAgeS + off, drawnAgeS - off]) {
-			if (ageS < 0 || ageS > oldest) continue;
-			const pos = clearCruisePos(at, actor, leg, at.now - ageS);
-			if (pos)
-				return {
-					...met(at, leg, at.now - ageS, pos),
-					lateS,
-					asDrawn: off === 0,
-				};
-		}
-	return null;
-}
-
-function flownLegs(
-	{ record, searchStartAtS }: MissingShipmentInput,
-	{ actor, instance }: MissingShipmentInput["roster"][number],
-	now: number,
-) {
-	const trips = missingShipmentRoundTrips(
-		searchStartAtS,
-		now,
-		actor.schedule.cycleS,
-	);
-	try {
-		return flyFreighter(record, actor, trips, { instance, searchStartAtS })
-			.legs;
-	} catch (error) {
-		if (error instanceof UnfinishedVisitError) return [];
-		throw error;
-	}
-}
-
-function refineryVoyages(input: MissingShipmentInput, now: number) {
-	return input.roster
-		.filter(
-			({ actor }) => actor.vocation === "local" && actor.hullId === "freighter",
-		)
-		.flatMap((entry) =>
-			flownLegs(input, entry, now)
-				.filter(
-					(leg) =>
-						leg.destinationType === "refinery" &&
-						leg.departureAtS <= now &&
-						leg.arrivalAtS > now - INCIDENT_ATTACK_S &&
-						missingShipmentCargo(leg.manifest),
-				)
-				.map((leg) => ({ actor: entry.actor, leg })),
-		);
-}
-
-function onTheirCruise(
-	at: Arrival,
-	input: MissingShipmentInput,
-	rand: () => number,
-): Pick<Case, "other" | "early"> {
-	const { record, now } = at;
-	const from = Math.max(input.searchStartAtS, now - INCIDENT_ATTACK_S);
-	const found: { leg: Voyage; atS: number; pos: Vec3 }[] = [];
-	let early: Attack | null = null;
-	for (const { actor, leg } of refineryVoyages(input, now)) {
-		const own = routeLossPoint(record, actor, leg);
-		if (own && own.lossAtS > from && own.lossAtS <= now)
-			early = met(at, leg, own.lossAtS, own.lossPos);
-		for (let atS = leg.departureAtS; atS < leg.arrivalAtS; atS++) {
-			if (atS <= from || atS > now) continue;
-			const pos = clearCruisePos(at, actor, leg, atS);
-			if (pos) found.push({ leg, atS, pos });
-		}
-	}
-	const pick = found[Math.floor(rand() * found.length)];
-	return { early, other: pick ? met(at, pick.leg, pick.atS, pick.pos) : null };
-}
-
 /** Every pirate case that a pilot meets who arrives once in each system while a
- *  later incident is due: as it is today, with the same voyage left late so
- *  that its attack is running, and with two rejected ways to find a running one.
+ *  later incident is due: as the schedule holds it, and with the freighters
+ *  that left late.
  *  https://github.com/jcfischer/seelite/issues/1719 */
 export function measureCallRates(seed: number, galaxy: Galaxy): Measured {
 	const get = (index: number) => generateContents(galaxy.systems[index]);
-	const cases: Case[] = [];
-	let otherCauses = 0;
-	let later = 0;
+	const total: Measured = {
+		seed,
+		arrivals: galaxy.systems.length,
+		otherCauses: 0,
+		later: 0,
+		selectionMs: 0,
+		lateCheckMs: 0,
+		cases: [],
+	};
 	for (const record of galaxy.systems) {
 		const { index } = record;
 		const actors = buildHaulerPlans(galaxy, index, get).map((p) => p.actor);
 		const now = arrivesAtS(seed, index);
 		const at = { record, now };
-		const world = dueWorld(seed, galaxy.index, now);
-		const search = shipmentSearch(world, record, actors);
-		const chosen = search && selectMissingShipment(search);
-		if (!search || !chosen) continue;
-		const { lossPos, ...binding } = chosen;
-		if (drawIncidentCause(seed, binding, record.government) !== "piracy") {
-			otherCauses++;
+		const search = shipmentSearch(
+			dueWorld(seed, galaxy.index, now),
+			record,
+			actors,
+		);
+		if (!search) continue;
+		const startedMs = performance.now();
+		const scheduled = selectMissingShipment(search);
+		const selectedMs = performance.now();
+		total.selectionMs = Math.max(total.selectionMs, selectedMs - startedMs);
+		const chosen = chooseShipment(search);
+		if (!scheduled || !chosen) continue;
+		if (drawIncidentCause(seed, scheduled, record.government) !== "piracy") {
+			total.otherCauses++;
 			continue;
 		}
-		if (chosen.lossAtS > now) {
-			later++;
+		if (scheduled.lossAtS > now) {
+			total.later++;
 			continue;
 		}
-		const runs = now < chosen.lossAtS + INCIDENT_ATTACK_S;
 		const actor = actors.find(({ key }) => key === chosen.key)!;
-		const ageS =
-			voyageDraw(seed, binding, LATE_AGE) * (INCIDENT_ATTACK_S - LEAST_LEFT_S);
-		const rand = seededRand(mix(mix(fnv1a("other-freighter"), seed), index));
-		const elsewhere = runs
-			? { other: null, early: null }
-			: onTheirCruise(at, search, rand);
-		cases.push({
-			ageS: now - chosen.lossAtS,
-			sinceDueS: now - chosen.arrivalAtS,
-			draw: voyageDraw(seed, binding, LATE),
-			trapDrawn: drawTrap(seed, binding, chosen.lossAtS),
-			today: runs ? met(at, chosen, chosen.lossAtS, lossPos) : null,
-			late: runs ? null : leftLate(at, actor, chosen, ageS),
-			...elsewhere,
+		const checkedMs = performance.now();
+		lateLossPos(record, actor, chosen);
+		total.lateCheckMs = Math.max(
+			total.lateCheckMs,
+			performance.now() - checkedMs,
+		);
+		total.cases.push({
+			sinceDueS: now - scheduled.arrivalAtS,
+			lateS: chosen.lateS ?? null,
+			trapDrawn: drawTrap(seed, scheduled, scheduled.lossAtS),
+			scheduledPhase: projectSystemTrafficAuthority({
+				record,
+				actor,
+				gameTime: now,
+			}).phase,
+			before: met(at, scheduled),
+			after: met(at, chosen),
 		});
 	}
-	return { seed, arrivals: galaxy.systems.length, otherCauses, later, cases };
+	return total;
 }
 
 type Total = Omit<Measured, "seed">;
@@ -271,12 +161,10 @@ function spread(values: readonly number[]) {
 	return [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1].map(at).join(" ");
 }
 
-function report(m: Total, variant: Variant) {
-	const { from, share } = VARIANTS[variant];
-	const running = m.cases.flatMap((c) => {
-		const attack = c.today ?? (c.draw < share ? c[from] : null);
-		return attack ? [{ ...attack, trapDrawn: c.trapDrawn }] : [];
-	});
+function report(m: Total, rule: Rule) {
+	const running = m.cases.flatMap(({ [rule]: attack, trapDrawn }) =>
+		attack ? [{ ...attack, trapDrawn }] : [],
+	);
 	const n = running.length;
 	const pirate = m.cases.length + m.later;
 	const over = m.cases.length - n;
@@ -290,7 +178,7 @@ function report(m: Total, variant: Variant) {
 			.join(" to ");
 	const due = running.filter((a) => a.dueAtRefinery).length;
 	return {
-		variant,
+		rule,
 		running: `${n} of ${pirate}, ${percent(n, pirate)}`,
 		jumpsPerCall: jumps(n + m.later),
 		jumpsPerTrap: jumps(traps),
@@ -303,6 +191,7 @@ function report(m: Total, variant: Variant) {
 		couldBeSaved: tenth(reached(0) * (1 - TRAP_SHARE)),
 		traps: tenth(traps),
 		trapsDrawn: running.filter((a) => a.trapDrawn).length,
+		trapShare: percent(running.filter((a) => a.trapDrawn).length, n),
 		shortOnArrival: tenth(over + due * (1 - TRAP_SHARE)),
 		wrecksOnArrival: over,
 		startedInLastTenSeconds: running.filter(
@@ -311,9 +200,16 @@ function report(m: Total, variant: Variant) {
 	};
 }
 
+function phases(cases: readonly Case[]) {
+	const count: Record<string, number> = {};
+	for (const { scheduledPhase } of cases)
+		count[scheduledPhase] = (count[scheduledPhase] ?? 0) + 1;
+	return count;
+}
+
 function print(seeds: string, m: Total) {
-	const over = m.cases.filter((c) => !c.today);
-	const late = over.flatMap((c) => c.late ?? []);
+	const over = m.cases.filter((c) => !c.before);
+	const late = over.filter((c) => c.lateS !== null);
 	console.log(
 		JSON.stringify({
 			seeds,
@@ -322,16 +218,18 @@ function print(seeds: string, m: Total) {
 			accidentsAndFailures: m.otherCauses,
 			pirate: m.cases.length + m.later,
 			pirateStartsAfterArrival: m.later,
-			sinceLossS: spread(m.cases.map((c) => c.ageS)),
 			sinceDueAtRefineryS: spread(m.cases.map((c) => c.sinceDueS)),
 			overOnArrival: over.length,
-			overThatCanLeaveLate: late.length,
-			atTheSecondDrawn: late.filter((a) => a.asDrawn).length,
-			lateS: spread(late.map((a) => a.lateS)),
+			leftLate: late.length,
+			lateS: spread(late.map((c) => c.lateS!)),
+			borrowedFreighterOnSchedule: phases(m.cases.filter((c) => c.before)),
+			borrowedFreighterLate: phases(late),
+			longestSelectionMs: Math.round(m.selectionMs),
+			longestLateCheckMs: tenth(m.lateCheckMs),
 		}),
 	);
-	for (const variant of Object.keys(VARIANTS) as Variant[])
-		console.log(JSON.stringify({ seeds, ...report(m, variant) }));
+	for (const rule of ["before", "after"] as const)
+		console.log(JSON.stringify({ seeds, ...report(m, rule) }));
 }
 
 async function measured(seed: number): Promise<Measured> {
@@ -361,6 +259,8 @@ if (import.meta.main) {
 			arrivals: sum((m) => m.arrivals),
 			otherCauses: sum((m) => m.otherCauses),
 			later: sum((m) => m.later),
+			selectionMs: Math.max(...runs.map((m) => m.selectionMs)),
+			lateCheckMs: Math.max(...runs.map((m) => m.lateCheckMs)),
 			cases: runs.flatMap((m) => m.cases),
 		});
 	}
