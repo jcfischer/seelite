@@ -19,10 +19,16 @@ import {
 } from "../src/world-state";
 
 const HOUR_S = 3_600;
-const SEEDS = [47, 1, 1234];
-const GAP = (SHIPMENT_JUMPS_MIN + SHIPMENT_JUMPS_MAX) / 2;
+export const SEEDS = [47, 1, 1234];
+/** The jumps from one incident a pilot hears of to the next, on average. */
+export const GAP = (SHIPMENT_JUMPS_MIN + SHIPMENT_JUMPS_MAX) / 2;
 
-const dueWorld = (seed: number, galaxy: number, now: number): WorldState => {
+/** A galaxy whose next later incident is due wherever the pilot arrives. */
+export const dueWorld = (
+	seed: number,
+	galaxy: number,
+	now: number,
+): WorldState => {
 	const fresh = newWorld(seed);
 	return {
 		...fresh,
@@ -38,6 +44,12 @@ const dueWorld = (seed: number, galaxy: number, now: number): WorldState => {
 		),
 	};
 };
+
+/** When the measured pilot arrives in a system: once, on the first day. */
+export function arrivesAtS(seed: number, index: number) {
+	const day = seededRand(mix(mix(seed, index), DOMAIN.SHIPMENT_CAUSE));
+	return Math.floor((1 + 23 * day()) * HOUR_S);
+}
 
 interface Tally {
 	arrivals: number;
@@ -66,8 +78,7 @@ export function measureFalseBeacon(seed: number, galaxy: Galaxy): Tally {
 	for (const record of galaxy.systems) {
 		const { index } = record;
 		const actors = buildHaulerPlans(galaxy, index, get).map((p) => p.actor);
-		const day = seededRand(mix(mix(seed, index), DOMAIN.SHIPMENT_CAUSE));
-		const now = Math.floor((1 + 23 * day()) * HOUR_S);
+		const now = arrivesAtS(seed, index);
 		const world = dueWorld(seed, galaxy.index, now);
 		const search = shipmentSearch(world, record, actors);
 		const chosen = search && selectMissingShipment(search);
