@@ -79,7 +79,7 @@ describe("a freighter under attack", () => {
 			expect.objectContaining({
 				closedAtS: world.gameTime,
 				lines: [
-					`Closed at ${Math.round(world.gameTime)} s: the freighter was lost. You brought the survivor to safety, returned 1 t of ${binding.good} and handed in the flight recorder.`,
+					`Closed 1 minute ago: the freighter was lost. You brought the survivor to safety, returned 1 t of ${binding.good} and handed in the flight recorder.`,
 				],
 				actions: [],
 			}),

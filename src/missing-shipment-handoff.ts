@@ -558,7 +558,7 @@ export function shipmentHandoffs(
 			const past = () => ({
 				incidentId,
 				closedAtS: row.resolvedAtS,
-				lines: [incidentPastLine(row, refineryOf(b))],
+				lines: [incidentPastLine(row, refineryOf(b), at)],
 				actions: [],
 			});
 			if (row.cause === "failure") {

@@ -182,7 +182,7 @@ describe("unclaimed wreck expiry", () => {
 		expect(rowOf(after).resolvedAtS).toBe(expiresAt);
 		expect(wreckAt(after)).toBeNull();
 		expect(report(after)[0].lines.at(-1)).toBe(
-			`Closed at ${Math.round(expiresAt)} s: the freighter was never found. Cause unknown.`,
+			"Closed 1 minute ago: the freighter was never found. Cause unknown.",
 		);
 		expect(report(after)[0].actions).toEqual([]);
 		expect(after.galaxies[0].deficits).toEqual(before.galaxies[0].deficits);

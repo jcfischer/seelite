@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { applyHoldEvent, handOverEnvelope } from "../src/holdings";
-import { incidentPastLine } from "../src/incident-history";
+import { agoWords, incidentPastLine } from "../src/incident-history";
 import {
 	deliveryDueS,
 	INCIDENT_WRECK_S,
@@ -109,16 +109,17 @@ const recovered = act(act(all, "cargo"), "recorder");
 const asked = act(recovered, "pod");
 const HOME = stationName(binding.from);
 const offer = `${name} asks for passage home to ${HOME}, taking 1 t of hold. No fare.`;
-const past = [
+const pastAfter = (age: string) => [
 	{
 		incidentId: incidentIdOf(reserved),
 		closedAtS: LATE,
 		lines: [
-			`Closed at ${Math.round(LATE)} s: the freighter was lost. You brought the survivor to safety, returned 1 t of ${binding.good} and handed in the flight recorder.`,
+			`Closed ${age}: the freighter was lost. You brought the survivor to safety, returned 1 t of ${binding.good} and handed in the flight recorder.`,
 		],
 		actions: [],
 	},
 ];
+const past = pastAfter("1 minute ago");
 
 describe("a rescue with everything handed over", () => {
 	test("keeps its full block until the last item is handed over", () => {
@@ -146,10 +147,24 @@ describe("a rescue with everything handed over", () => {
 			});
 	});
 
-	test("becomes one dated line when the request is declined", () => {
+	test("becomes one past line when the request is declined", () => {
 		const declined = act(asked, "passage-decline");
 		expect(report(declined)).toEqual(past);
-		expect(report(later(declined, LATE + 30 * 86_400))).toEqual(past);
+	});
+
+	test("the line ages while nothing else in the world changes", () => {
+		const { world } = act(asked, "passage-decline");
+		const seenAt = (at: number) => shipmentHandoffs(world, null, at, pilot);
+		expect(seenAt(LATE + 119)).toEqual(past);
+		expect(seenAt(LATE + 120)).toEqual(pastAfter("2 minutes ago"));
+		expect(seenAt(LATE + 3 * 86_400)).toEqual(pastAfter("3 days ago"));
+	});
+
+	test("the age is not saved: a later reload shows a later one", () => {
+		const declined = act(asked, "passage-decline");
+		const old = later(declined, LATE + 30 * 86_400);
+		expect(rowOf(old)).toEqual(rowOf(declined));
+		expect(report(old)).toEqual(pastAfter("30 days ago"));
 	});
 
 	test("becomes that line when the pilot leaves without an answer", () => {
@@ -212,7 +227,7 @@ test("an ended request no longer keeps the incident in the save", () => {
 
 describe("an incident whose items were never all recovered", () => {
 	const gone = binding.lossAtS + INCIDENT_WRECK_S;
-	const closed = `Closed at ${Math.round(gone)} s: the freighter was lost.`;
+	const closed = "Closed 1 minute ago: the freighter was lost.";
 
 	test("closes when salvagers clear the wreck", () => {
 		const pod = act(aboard(["pod"]), "pod", home);
@@ -242,10 +257,27 @@ describe("an incident whose items were never all recovered", () => {
 		expect(report(later(aboard([]), gone))[0]).toMatchObject({
 			closedAtS: gone,
 			lines: [
-				`Closed at ${Math.round(gone)} s: salvagers cleared the wreck. Lost to incoming fire; attacker unidentified.`,
+				"Closed 1 minute ago: salvagers cleared the wreck. Lost to incoming fire; attacker unidentified.",
 			],
 		});
 	});
+});
+
+test.each([
+	[-5, "1 minute ago"],
+	[0, "1 minute ago"],
+	[119, "1 minute ago"],
+	[120, "2 minutes ago"],
+	[3_599, "59 minutes ago"],
+	[3_600, "1 hour ago"],
+	[7_199, "1 hour ago"],
+	[7_200, "2 hours ago"],
+	[86_399, "23 hours ago"],
+	[86_400, "1 day ago"],
+	[172_799, "1 day ago"],
+	[172_800, "2 days ago"],
+])("an age of %p s reads %p", (ageS, words) => {
+	expect(agoWords(ageS)).toBe(words);
 });
 
 describe("the past line's words for the tonne", () => {
@@ -264,6 +296,7 @@ describe("the past line's words for the tonne", () => {
 				},
 			},
 			"ENERGE",
+			LATE,
 		);
 	};
 	const tonne = `1 t of ${binding.good}`;
@@ -274,13 +307,13 @@ describe("the past line's words for the tonne", () => {
 		["stolen", `sold ${tonne} to a fence`],
 	] as const)("%s", (title, words) => {
 		expect(handed(title)).toBe(
-			`Closed at ${Math.round(LATE)} s: the freighter was lost. You brought the survivor to safety, ${words} and handed in the flight recorder.`,
+			`Closed 1 minute ago: the freighter was lost. You brought the survivor to safety, ${words} and handed in the flight recorder.`,
 		);
 	});
 
 	test("a rescue from before the timeline reads the same", () => {
 		const { timeline: _none, ...old } = rowOf(asked);
-		expect(incidentPastLine(old, "ENERGE")).toBe(past[0].lines[0]);
+		expect(incidentPastLine(old, "ENERGE", LATE)).toBe(past[0].lines[0]);
 	});
 
 	test("two outcomes are joined without a comma", () => {
@@ -304,7 +337,7 @@ describe("a disabled freighter", () => {
 			{
 				incidentId: memoryIncidentId(it.rowOf(helped)),
 				closedAtS: due,
-				lines: [expect.stringContaining("Arrived at")],
+				lines: [expect.stringMatching(/^Arrived 1 minute ago: /)],
 				actions: [],
 			},
 		]);
@@ -314,7 +347,7 @@ describe("a disabled freighter", () => {
 		const end = it.binding.lossAtS + INCIDENT_WRECK_S;
 		expect(at(advanceTo(it.found, end))[0]).toMatchObject({
 			closedAtS: end,
-			lines: [expect.stringContaining("towed home")],
+			lines: [expect.stringMatching(/^Closed 1 minute ago: .*towed home/)],
 		});
 		expect(at(advanceTo(it.lost, end))).toEqual([]);
 	});

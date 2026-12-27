@@ -191,7 +191,9 @@ test("one voyage per cause reads the same early, late, unheard and from a save",
 		replayMatches: true,
 	});
 	expect(report.failure.aided.beforeArrival.report).toHaveLength(1);
-	expect(report.failure.aided.arrived.report[0]).toStartWith("Arrived at");
+	expect(report.failure.aided.arrived.report[0]).toStartWith(
+		"Arrived 1 minute ago: ",
+	);
 }, 60000);
 
 test("CLI modes each emit one JSON document and respect an empty corpus", () => {

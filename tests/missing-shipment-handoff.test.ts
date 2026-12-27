@@ -966,7 +966,7 @@ describe("the Journal on a later case", () => {
 			`You helped the disabled freighter at ${Math.round(world.gameTime)} s. It is due at ENERGE at ${Math.round(due)} s.`,
 		]);
 		expect(linesOf(advanceTo(world, due))[0].lines).toEqual([
-			`Arrived at ${Math.round(due)} s: the freighter you helped delivered 13 t of Food to ENERGE.`,
+			"Arrived 1 minute ago: the freighter you helped delivered 13 t of Food to ENERGE.",
 		]);
 	});
 
@@ -976,7 +976,7 @@ describe("the Journal on a later case", () => {
 		const end = it.binding.lossAtS + INCIDENT_WRECK_S;
 		expect(linesOf(advanceTo(it.lost, end + 1))).toEqual([]);
 		expect(linesOf(advanceTo(it.found, end + 1))[0].lines).toEqual([
-			`Closed at ${Math.round(end)} s: the freighter was found disabled and towed home. Its crew is safe; its cargo was not delivered.`,
+			"Closed 1 minute ago: the freighter was found disabled and towed home. Its crew is safe; its cargo was not delivered.",
 		]);
 	});
 
@@ -995,10 +995,10 @@ describe("the Journal on a later case", () => {
 		const last = (world: WorldState) =>
 			linesOf(advanceTo(heardOf(it, world), end + 1))[0].lines;
 		expect(last(it.found)).toContain(
-			`Closed at ${Math.round(end)} s: salvagers cleared the wreck. Lost in a collision; no attacker recorded.`,
+			"Closed 1 minute ago: salvagers cleared the wreck. Lost in a collision; no attacker recorded.",
 		);
 		expect(last(it.lost)).toContain(
-			`Closed at ${Math.round(end)} s: the freighter was never found. Cause unknown.`,
+			"Closed 1 minute ago: the freighter was never found. Cause unknown.",
 		);
 	});
 });

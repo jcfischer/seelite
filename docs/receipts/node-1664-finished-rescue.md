@@ -1,14 +1,22 @@
 # A finished rescue leaves the Board: node #1664
 
-A closed missing-freighter incident with nothing left to answer is no longer on the Board. In the Journal it is one dated line in Past. A survivor's request for passage home ends when the pilot next jumps out of the system.
+A closed missing-freighter incident with nothing left to answer is no longer on the Board. In the Journal it is one line in Past that says how long ago it closed. A survivor's request for passage home ends when the pilot next jumps out of the system.
 
 ## Where it lives
 
 - `shipmentHandoffs` in `src/missing-shipment-handoff.ts` decides what an incident still shows: the whole report, the passage alone, or one past line, marked by `closedAtS`.
-- `incidentPastLine` in `src/incident-history.ts` owns the words of the past line.
+- `incidentPastLine` in `src/incident-history.ts` owns the words of the past line, and `agoWords` its age.
 - `endOpenPassages` in `src/survivor-passage.ts` ends the requests. The `arrival` hold event in `src/holdings.ts` is its only caller.
 - `src/requests-view.ts` draws the past lines after the past jobs, oldest first.
 - The saved `rescue` gains an optional `unanswered: true`. A save without it reads as before, and the parser refuses any other value and a mark beside an accepted or declined passage. There is no migration.
+
+## The age
+
+Every past line starts with its age: `Closed 3 days ago:` or `Arrived 1 hour ago:`. It is in whole minutes under an hour, whole hours under a day, then whole days, rounded down and never less than `1 minute ago`. It comes from the game clock each time the Journal is drawn, and it is not saved. The existing formats read `3d` or `259200s old`, so neither was reused.
+
+An open Journal redraws when the age changes. `cockpitStructureKey` in `src/live-cockpit.ts` now leaves out closed incidents, so that a changing age does not rebuild any other page.
+
+Other times stay in seconds: the flight recorder, the disabled freighter that is due, and the end line inside a report that is still open because the pilot holds something from the wreck.
 
 ## When an incident is closed
 
@@ -36,9 +44,13 @@ Default: The past line stays neutral when the pilot destroyed the freighter.
 
 - A galaxy keeps the latest closed incident and those that still owe something (#1438). When a later incident begins, an older past line can therefore disappear.
 
+## Approved by the principal, 2026-12-27
+
+The past lines with an age instead of seconds, the heading `Passage home.`, the changelog sentence, the pictures, and the limit above.
+
 ## Not settled
 
-The past lines, the heading `Passage home.` and the changelog sentence need the principal's approval, and so do the pictures.
+A freighter the pilot saved from an attack leaves no past line. That is a separate node.
 
 ## Verification
 

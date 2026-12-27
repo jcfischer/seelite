@@ -1695,7 +1695,10 @@ try {
 		};
 	};
 	const isOnePastLine = ({ blocks, past }) =>
-		blocks === 0 && past.length === 1 && /^Closed at \d+ s: /.test(past[0]);
+		blocks === 0 &&
+		past.length === 1 &&
+		/^Closed \d+ (minute|hour|day)s? ago: /.test(past[0]);
+	const withoutAge = ({ past }) => past[0].replace(/^Closed .*? ago: /, "");
 	const handOverItem = async (item) => {
 		await openJournal(lostPage);
 		await journalClick(`handoff-${item}`, lostPage);
@@ -1845,7 +1848,7 @@ try {
 	);
 	const homePast = await pastRescues();
 	check(
-		"the rescue is one dated line among the past jobs once the survivor is home",
+		"the rescue is one line among the past jobs once the survivor is home",
 		isOnePastLine(homePast),
 		JSON.stringify(homePast),
 		{ assert: true },
@@ -1887,8 +1890,9 @@ try {
 	await reload();
 	const finishedAgain = await pastRescues();
 	check(
-		"the past line reads the same after a reload",
-		finishedAgain.past.join() === finished.past.join(),
+		"the past line keeps its words after a reload",
+		isOnePastLine(finishedAgain) &&
+			withoutAge(finishedAgain) === withoutAge(finished),
 		JSON.stringify(finishedAgain),
 		{ assert: true },
 	);
