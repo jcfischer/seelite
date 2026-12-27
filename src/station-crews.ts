@@ -24,7 +24,7 @@ import {
 import { WORK_LIGHT_GAIN } from "./shipyard-flight";
 import type { ActivityKind } from "./station-activity";
 import { plate as worn } from "./ship-surface";
-import { buildDeck } from "./yard-deck";
+import { buildDeck, FLOOD_AT_M, SWEEP_X_M } from "./yard-deck";
 import {
 	buildBuilder,
 	buildMite,
@@ -159,7 +159,7 @@ function buildWeldBay(parent: Group) {
 	const line = block(mite, cyan, [2.52, 0.055, 0.04], [0, 0, -2.3]);
 	line.name = "Inspection line";
 	const builder = buildBuilder(materials);
-	shop.add(builder.drone, floodPool([0, 0.7], 4.6));
+	shop.add(builder.drone, floodPool(FLOOD_AT_M, 4.6));
 	const plate = block(shop, primer, [4.3, 2.61, 0.18], [0, 0, 0]);
 	plate.name = "Hull plate";
 	const heat = lamp(0xff7023);
@@ -186,7 +186,7 @@ function buildWeldBay(parent: Group) {
 		if (!shop.visible) return;
 		const t = time % WELD.period;
 		mite.position.set(
-			-9.6 + Math.sin(time * 0.74) * 4,
+			SWEEP_X_M + Math.sin(time * 0.74) * 4,
 			Math.sin(time * 1.3) * 2,
 			2.33,
 		);

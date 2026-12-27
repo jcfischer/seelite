@@ -11,6 +11,9 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+export const FLOOD_AT_M = [0, 0.7] as const;
+export const SWEEP_X_M = -9.6;
+
 const LENGTH_M = 37;
 const WIDTH_M = 12;
 const DEPTH_M = 2;
@@ -43,8 +46,8 @@ function paintDeck(at: Vector3Like, rim: number, out: Color) {
 	const patchy = 0.5 + mottle(at);
 	out.copy(STEEL).multiplyScalar(0.9 + 0.2 * patchy);
 	const worked = Math.max(
-		spot(at, [0, 0.7, 4, 2.8]),
-		0.6 * spot(at, [-9.6, 0, 5, 2.4]),
+		spot(at, [...FLOOD_AT_M, 4, 2.8]),
+		0.6 * spot(at, [SWEEP_X_M, 0, 5, 2.4]),
 	);
 	out.lerp(BARE, worked * patchy * 0.6);
 	out.lerp(SCORCH, 0.55 * spot(at, [0, 1.6, 2.6, 0.8]));
