@@ -4,6 +4,11 @@
  * An unmapped source or new probe expands to the full suite.
  */
 const OWNERS = Object.freeze({
+	"probe-star-glow.mjs": [
+		"scripts/probe-star-glow.mjs",
+		"src/bloom.ts",
+		"src/backdrop.ts",
+	],
 	"probe-missing-freighter.mjs": [
 		"scripts/probe-missing-freighter.mjs",
 		"src/freighter-incident.ts",
