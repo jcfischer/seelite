@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import {
 	candidateDefaults,
 	comparison,
+	comparisons,
 	grid,
 	type Candidate,
 	type InstrumentHarness,
@@ -853,8 +854,18 @@ test("recovery no longer binds the shipped reserves: four orders of magnitude gi
 			"utf8",
 		),
 	);
+	const sweptRates = [0.01, 1, 100, 1000];
+	const reports = comparisons(
+		[RECOVERY_T_PER_H, ...sweptRates].map((recoveryTPerH) => ({
+			...ratified,
+			recoveryTPerH,
+		})),
+	);
 	const measure = (recoveryTPerH: number) => {
-		const report = comparison({ ...ratified, recoveryTPerH });
+		const report = reports.find(
+			(r) => r.inputs.recoveryTPerH === recoveryTPerH,
+		);
+		if (!report) throw new Error(`no report at ${recoveryTPerH} t/h`);
 		const summary = report.summaries["miner/3/A/charted/refine"];
 		if (!summary) throw new Error("no charted refined summary");
 		const rows = report.rows.filter(
@@ -869,7 +880,7 @@ test("recovery no longer binds the shipped reserves: four orders of magnitude gi
 	const shipped = measure(RECOVERY_T_PER_H);
 	if (shipped.ratio === null)
 		throw new Error("the shipped rate has no charted refined samples");
-	for (const rate of [0.01, 1, 100, 1000]) {
+	for (const rate of sweptRates) {
 		const swept = measure(rate);
 		if (swept.ratio === null)
 			throw new Error(`${rate} t/h has no charted refined samples`);
@@ -878,6 +889,15 @@ test("recovery no longer binds the shipped reserves: four orders of magnitude gi
 		expect(swept.drainedRocks).toBeGreaterThan(0);
 	}
 }, 120_000);
+
+test("comparing several candidates together gives the reports each gives alone", () => {
+	const candidates = [0, RECOVERY_T_PER_H, 3600].map((recoveryTPerH) =>
+		routeCandidate({ recoveryTPerH, hours: 3 }),
+	);
+	const together = comparisons(candidates);
+	expect(together).toEqual(candidates.map((c) => comparison(c)));
+	expect(together[0].rows).not.toEqual(together[2].rows);
+}, 30_000);
 
 test("rare fields cost their search on the first visit only", () => {
 	const row = comparison(
