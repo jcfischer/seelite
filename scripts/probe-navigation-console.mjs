@@ -164,11 +164,20 @@ const clickTab = async (tab) => {
  * pass on a build with no sort at all.
  */
 const readList = () =>
-	page.evaluate(() => {
+	page.evaluate(async () => {
+		const { fieldContactsAt } = await import("/src/field-contact.ts");
 		const game = window.__seelite;
-		const ship = game.world.ship.pos;
+		const { system, gameTime, ship: player } = game.world;
+		const fields = fieldContactsAt(
+			system,
+			gameTime,
+			game.commerceWorld.galaxies[system.record.galaxy].fieldDiscoveries,
+		);
+		const bodyOf = (id) =>
+			system.byId.get(id) ?? fields.find((field) => field.id === id);
+		const ship = player.pos;
 		const rangeOf = (id) => {
-			const body = game.world.system.byId.get(id);
+			const body = bodyOf(id);
 			if (!body) return null;
 			return Math.hypot(
 				body.pos.x - ship.x,
@@ -179,7 +188,7 @@ const readList = () =>
 		const rows = [...document.querySelectorAll("[data-live-nav-target]")].map(
 			(row) => {
 				const id = row.dataset.liveNavTarget;
-				const body = game.world.system.byId.get(id);
+				const body = bodyOf(id);
 				return {
 					id,
 					name: row.querySelector("span")?.textContent ?? "",
