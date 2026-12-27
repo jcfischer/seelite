@@ -21,9 +21,11 @@ The false call carries no clue. "The whole event list with all freighters is too
 
 ## When a false call starts
 
-Decided by the principal on 2026-12-27: a trap takes the place of an attack that is already running when the pilot arrives, at one in four. It keeps that attack's place, start and time left. The attack does not happen: the freighter flies on and there is no shortage. This replaces a start with the next freighter voyage, which would have given the trap away by ringing minutes after arrival.
+Decided by the principal on 2026-12-27 (S1): a trap takes the place of an attack that is already running when the pilot arrives, at one in four. It keeps that attack's place, start and time left. The attack does not happen: the freighter flies on and there is no shortage. This replaces a start with the next freighter voyage, which would have given the trap away: 67 of 68 real calls are already running when the pilot arrives, and a call from the next voyage would ring later.
 
-- An attack that has yet to start when the pilot arrives stays real. `bun scripts/measure-false-beacon.ts` finds 1 such call in 68 over seeds 47, 1 and 1234, and it starts 1755 seconds after arrival. A pilot who hears a call begin that long after arriving can know that it is real.
+The figures in this section and the next were measured at `e758c0fa` with `bun scripts/measure-false-beacon.ts`, over seeds 47, 1 and 1234.
+
+- An attack that has yet to start when the pilot arrives stays real. That is 1 call in 68, and it starts 1755 seconds after arrival. A pilot who hears a call begin that long after arriving can know that it is real.
 - The draw belongs to the voyage and is made once. A trap that is drawn for a pilot who is docked or in a fight does not come, and no attack comes in its place. The case stays due.
 - No case exists before the pilot arrives, so no station report and no galactic news can speak of it. What the pilot carries from older cases is unchanged.
 
@@ -50,6 +52,6 @@ Default: The pilot counts as having spoken with the crew after answering the cal
 
 ## Verification
 
-- `tests/false-beacon.test.ts`: the draw, the start rule, who gets one, the end, the comparison of everything a real and a false call show, the station's Mayday, and refused saves.
+- `tests/false-beacon.test.ts`: the draw, the start rule, who gets one, the end, an empty Journal and Board, the comparison of everything a real and a false call show, the station's Mayday, and refused saves.
 - `tests/false-beacon-flight.test.ts`: the same comparison through `Game`'s own radio, and the raider's wait, attack and escape.
 - `npm run probe:one -- system-sweep`: both calls side by side in the page, a declined lure, an answered one, and two reloads.
