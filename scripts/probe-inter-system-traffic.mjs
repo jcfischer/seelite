@@ -302,9 +302,9 @@ try {
 		};
 		return {
 			energy: await render("thin"),
-			full: await render("full"),
-			hardLeft: await render("full", -1),
-			hardRight: await render("full", 1),
+			byDefault: await render(),
+			hardLeft: await render(undefined, -1),
+			hardRight: await render(undefined, 1),
 			pan: cues[0].spatial.pan,
 			gain: cues[0].spatial.gain,
 		};
@@ -323,7 +323,7 @@ try {
 	);
 	check(
 		"the default stereo-wide voices are audible and follow a hard pan",
-		audible(spatial.full) &&
+		audible(spatial.byDefault) &&
 			audible(spatial.hardLeft) &&
 			audible(spatial.hardRight) &&
 			spatial.hardLeft[1] < spatial.hardLeft[0] * 1e-6 &&
