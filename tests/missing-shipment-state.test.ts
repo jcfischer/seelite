@@ -29,7 +29,13 @@ const actors = buildHaulerPlans(galaxy, record.index, (i) =>
 	generateContents(galaxy.systems[i]),
 ).map((p) => p.actor);
 
-const lossPosOf = new Map<MissingShipmentRow["binding"], Vec3>();
+const lossPositions = new Map<MissingShipmentRow["binding"], Vec3>();
+function lossPosOf(bound: MissingShipmentRow["binding"]): Vec3 {
+	const pos = lossPositions.get(bound);
+	if (!pos)
+		throw new Error("no loss position: this binding is not from bind()");
+	return { ...pos };
+}
 
 function bind(
 	carrier: string,
@@ -61,7 +67,7 @@ function bind(
 			tonnes: line?.tonnes as number,
 			lossAtS: loss.lossAtS,
 		};
-		lossPosOf.set(bound, loss.lossPos);
+		lossPositions.set(bound, loss.lossPos);
 		return bound;
 	}
 	throw new Error(`no leg for ${carrier}`);
@@ -77,7 +83,7 @@ const row = (bound = binding, boundAtS = 0): MissingShipmentRow => ({
 	binding: { ...bound },
 	boundAtS,
 	phase: "lost",
-	loss: { pos: { ...lossPosOf.get(bound)! }, ...lossRecord(undefined) },
+	loss: { pos: lossPosOf(bound), ...lossRecord(undefined) },
 	observations: [{ source: "scan", atS: bound.lossAtS }],
 	identifiedAtS: bound.lossAtS,
 	items: {
