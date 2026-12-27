@@ -1010,7 +1010,7 @@
   },
   "scripts/probe-collision.mjs": {
     "seelite/no-comments": {
-      "count": 29
+      "count": 19
     }
   },
   "scripts/probe-commander.mjs": {

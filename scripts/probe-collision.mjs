@@ -34,6 +34,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { SHIPYARD_COLLISION_PERCHES } from "./lib/collision-perches.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -224,6 +225,11 @@ const fmt = (km) => (km === null ? "none" : `${(km * 1000).toFixed(1)} m`);
  *  bounced at RESTITUTION, survived, and paid through the damage path. */
 function stopped(what, r) {
 	check(
+		`${what}: the approach met one surface, so the speed and bounce describe the same impact`,
+		r.impacts === 1,
+		JSON.stringify(r),
+	);
+	check(
 		`${what}: the ship met the station, at the closing speed it was flown at`,
 		!r.error &&
 			r.metAtS !== null &&
@@ -278,56 +284,16 @@ for (const [system, formId, where] of [
 	);
 }
 
-// §9.2.2 — a ship stops at a pad berth, and at each shipyard form's static // glossary-ignore: pad
-// frame. Seed 42's systems 7, 8 and 1 build the shipyard in forms a, b and c,
-// and each row checks the form it met. Since node #818 the static frame is
-// the authored yard, and each perch is 0.35 km along the axis above the
-// forward face of one of its largest axis-aligned yard boxes, off the drum,
-// with nothing between (read off `shipyardProxyBoxes`: the box's centre
-// across and up, its top plus 0.35 km), inside
-// `coast`'s 0.6 km of travel. The forms' tops: a −0.143 km, b −0.811 km,
-// c −0.212 km.
 for (const [type, where, what, system, perch, formId] of [
 	["refinery", "berth", "a pad berth", SYSTEM, null, null], // glossary-ignore: pad
-	[
+	...SHIPYARD_COLLISION_PERCHES.map(({ what, system, perch, formId }) => [
 		"shipyard",
 		"static",
-		"the Gantry Works' yard",
-		7,
-		{
-			axialKm: 0.207,
-			acrossKm: 0.38,
-			upKm: 0.02,
-			label: "over a yard housing",
-		},
-		"a",
-	],
-	[
-		"shipyard",
-		"static",
-		"the Foundry Hangar's yard", // glossary-ignore: Hangar
-		8,
-		{
-			axialKm: -0.461,
-			acrossKm: -0.236,
-			upKm: 0.48,
-			label: "over a hall's forward face",
-		},
-		"b",
-	],
-	[
-		"shipyard",
-		"static",
-		"the Crescent Slipway's yard",
-		1,
-		{
-			axialKm: 0.138,
-			acrossKm: -0.415,
-			upKm: -1.731,
-			label: "over the ring's plant",
-		},
-		"c",
-	],
+		what,
+		system,
+		perch,
+		formId,
+	]),
 ]) {
 	console.log(`\n§9.2.2 a ship stops at ${what}:`);
 	const r = await coast({ type, where, gates: 1, system, perch });
