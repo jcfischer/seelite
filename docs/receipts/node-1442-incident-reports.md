@@ -31,4 +31,4 @@ A freighter's Mayday is now something each station has heard or has not. The pil
 - `tests/incident-reports.test.ts`: hearing and out-of-range stations, the visit, a repeat, a save reload, a death, the galactic news, the station radio and refused saves.
 - `npm run probe:one -- requests`, GPU: 89/89. Fixture seed 47, system 1, attack at 2141 s, refinery BITIONAN hearing, trade station out of range. The far station showed nothing, BITIONAN showed the unanswered Mayday, and after the visit the far station showed it as `BITIONAN, carried here by your ship`, with its age.
 - The visual judgement of the Board line is the principal's.
-- On the final code: `npm test` 11,562 pass, 0 fail; `npm run test:mutation:changed` passed with no survivors.
+- After review round 1: `npm test` 11,568 pass, 0 fail; two refusal rows added after that run pass with their file (64/64). `npm run test:mutation:changed`: 366 mutants, no survivors. `npm run probe:one -- requests` passed again, GPU.
