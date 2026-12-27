@@ -5,6 +5,7 @@ import { BEACON_REPEAT_S } from "../src/distress-call";
 import { type Encounter, stepEncounter } from "../src/encounter";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { INTERDICTION_RANGE_KM } from "../src/interdiction";
+import { shipmentHandoffs } from "../src/missing-shipment-handoff";
 import { lostFreighterId } from "../src/missing-shipment-wreck";
 import { DISTRESS_LINES } from "../src/pilot-lines";
 import {
@@ -12,7 +13,7 @@ import {
 	TRAFFIC_MATERIALIZE_KM,
 } from "../src/station-traffic";
 import { add, length, sub, v3 } from "../src/vec3";
-import { parseWorld, serializeWorld } from "../src/world-state";
+import { advanceTo, parseWorld, serializeWorld } from "../src/world-state";
 import { arrival } from "./helpers/trap-case";
 import { attackedGame, binding, DT, record } from "./lib/attack-game";
 
@@ -293,6 +294,47 @@ describe("a pilot who comes to help", () => {
 		const { game } = await sprung();
 		game.provokeRaider();
 		expect(game.leg.encounter.origin).toBe("provoked");
+	});
+
+	describe("leaves no line in the Journal when the call was false", () => {
+		type Near = Awaited<ReturnType<typeof near>>;
+		const hit = ({ game, hitRaider }: Near) => {
+			hitRaider();
+			expect(game.leg.encounter.origin).toBe("provoked");
+		};
+		const destroy = (flown: Near) => {
+			const { encounter } = flown.game.leg;
+			const { raider } = encounter;
+			const condition = { ...raider.condition, fore: 0, aft: 0, hull: 0.5 };
+			flown.game.leg.encounter = {
+				...encounter,
+				raider: { ...raider, condition },
+			};
+			flown.hitRaider();
+			expect(flown.game.leg.encounter).toBeNull();
+		};
+		const linesAfter = async (lure: boolean, act: (flown: Near) => void) => {
+			const flown = await near(lure);
+			const { game, arrive } = flown;
+			arrive(TRAFFIC_MATERIALIZE_KM - 100);
+			game.leg.regime = "normal";
+			act(flown);
+			const now = game.world.gameTime + 3 * 86_400;
+			const saved = parseWorld(
+				JSON.parse(JSON.stringify(serializeWorld(game.commerceWorld))),
+			);
+			return shipmentHandoffs(advanceTo(saved, now), null, now);
+		};
+
+		test("and the pilot hit its raider", async () => {
+			expect(await linesAfter(true, hit)).toEqual([]);
+		});
+
+		test("and the pilot destroyed its raider, unlike a real one", async () => {
+			expect(await linesAfter(true, destroy)).toEqual([]);
+			const [saved] = await linesAfter(false, destroy);
+			expect(saved.lines[0]).toEndWith("You fought off its attacker.");
+		});
 	});
 
 	test("finds no second raider after a save", async () => {
