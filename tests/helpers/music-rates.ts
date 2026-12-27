@@ -50,24 +50,22 @@ const sectionWindow = (song: Song, section: string) => {
 	return Math.max(durationS, sweepS) + tailS;
 };
 
-/** One test per rate a device may run: every section of a bed's flight and
- *  station songs, to the end of its sweeps and tails. */
+/** One test per section of a bed's flight and station songs, at every rate a
+ *  device may run: held to the end of its sweeps and tails. */
 export function staysInScale(
 	bed: string,
 	flight: (seed: number, variant: number) => Song,
 	station: (seed: number, role: StationType, variant: number) => Song,
 ) {
+	const songs = [
+		["flight", flight(1234, 0)],
+		["station", station(1234, "trade", 0)],
+	] as const;
 	for (const sr of RATES)
-		test(`${bed} stays finite and under full scale at ${sr} Hz`, () => {
-			const loud: string[] = [];
-			for (const [kind, song] of [
-				["flight", flight(1234, 0)],
-				["station", station(1234, "trade", 0)],
-			] as const)
-				for (const s of song.sections) {
-					const p = peakOf(song, s.name, sr, 0, sectionWindow(song, s.name));
-					if (!(p < 1)) loud.push(`${kind} ${s.name}: ${p}`);
-				}
-			expect(loud).toEqual([]);
-		}, 300_000);
+		for (const [kind, song] of songs)
+			for (const { name } of song.sections)
+				test(`${bed} ${kind} ${name} stays finite and under full scale at ${sr} Hz`, () => {
+					const toS = sectionWindow(song, name);
+					expect(peakOf(song, name, sr, 0, toS)).toBeLessThan(1);
+				}, 300_000);
 }
