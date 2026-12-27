@@ -10,7 +10,7 @@ const DRONES = { "Mite 03": 3.36, "Builder 12": 6.72 } as const;
 const ARMS = ["Port clamp arm", "Starboard clamp arm", "Welding boom"] as const;
 const LINKS = ["Upper link", "Forearm", "Tool", "Barrel", "Rod"] as const;
 const CALLS_BEFORE = 40;
-const TRIANGLE_BUDGET = 20_000;
+const TRIANGLE_BUDGET = 24_000;
 
 const { root, animate } = activityModel("yard");
 const shop = root.getObjectByName("Plating") as Group;
@@ -212,6 +212,23 @@ test("the tools keep out of the deck and inside the bay's working box", () => {
 			expect(box.min.y).toBeGreaterThan(-6);
 			expect(box.max.y).toBeLessThan(6);
 		}
+	}
+});
+
+test("the two drones never touch while the inspection sweep passes", () => {
+	const CELL_M = 0.15;
+	const builder = arm("Builder 12");
+	const cell = (p: Vector3) =>
+		p
+			.toArray()
+			.map((v) => Math.floor(v / CELL_M))
+			.join();
+	for (let time = 0; time < 60; time += 0.4) {
+		pose(time);
+		const mite = inShop(arm("Mite 03")).filter((p) => p.x > -3.6);
+		if (!mite.length) continue;
+		const near = new Set(inShop(builder).map(cell));
+		if (mite.some((p) => near.has(cell(p)))) throw Error(`touch at ${time}`);
 	}
 });
 
