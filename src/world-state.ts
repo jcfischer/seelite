@@ -18,6 +18,7 @@ import {
 	type FieldDiscoveryInput,
 	parseFieldDiscoveries,
 } from "./field-discovery";
+import { drawTrap, isTrap } from "./false-beacon";
 import { buildHaulerPlans } from "./inter-system-traffic";
 import { carriedModule, type FittedModule, parseModule } from "./loadout";
 import {
@@ -1593,11 +1594,14 @@ export function shipmentSearch(
 }
 
 /** Start the chosen incident. A choice that is no longer good is dropped, and
- *  the incident stays due. */
+ *  the incident stays due. `lure` is whether a false call may come to this
+ *  pilot now: one that is drawn and may not come is no attack either. Without
+ *  it every attack is real. */
 export function armMissingShipment(
 	world: WorldState,
 	search: MissingShipmentInput,
 	shipment: MissingShipment | null,
+	lure?: boolean,
 ): WorldState {
 	const { record, searchStartAtS } = search;
 	const env = world.galaxies[record.galaxy];
@@ -1627,6 +1631,11 @@ export function armMissingShipment(
 		? drawIncidentCause(world.seed, binding, record.government)
 		: "piracy";
 	const timed = search.later && binding.enRoute && cause === "piracy";
+	const trap =
+		timed &&
+		lure !== undefined &&
+		drawTrap(world.seed, binding, world.gameTime);
+	if (trap && !lure) return world;
 	const galaxies = world.galaxies.slice();
 	galaxies[record.galaxy] = {
 		...env,
@@ -1637,7 +1646,7 @@ export function armMissingShipment(
 				boundAtS: search.bindingAtS ?? searchStartAtS,
 				phase: "scheduled",
 				...(cause === "piracy" ? {} : { cause }),
-				...(timed ? { attack: {} } : {}),
+				...(timed ? { attack: trap ? { trap } : {} } : {}),
 				observations: [],
 				timeline: {},
 				items: {
@@ -1726,6 +1735,13 @@ export function countShipmentJump(
 	return { ...world, galaxies };
 }
 
+const nextCadence = (seed: number, env: GalaxyEnvelope) =>
+	drawShipmentCadence(
+		seed,
+		env.galaxyIndex,
+		(env.shipmentCadence?.heard ?? 0) + 1,
+	);
+
 function heardShipment(
 	seed: number,
 	env: GalaxyEnvelope,
@@ -1736,11 +1752,7 @@ function heardShipment(
 	if (row.observations.length) return replaced;
 	return {
 		...replaced,
-		shipmentCadence: drawShipmentCadence(
-			seed,
-			env.galaxyIndex,
-			(env.shipmentCadence?.heard ?? 0) + 1,
-		),
+		shipmentCadence: nextCadence(seed, env),
 	};
 }
 
@@ -1910,17 +1922,36 @@ function beginAttack(
 	const { key, lossAtS } = row.binding;
 	const raider = attackerOf(world, row, free);
 	if (!raider) return dropShipment(world, galaxyIndex, memoryIncidentId(row));
-	return replayCarrier(
-		withShipment(world, galaxyIndex, {
-			...row,
-			phase: "attacked",
-			clock: { sinceS: lossAtS, leftS: INCIDENT_ATTACK_S },
-			attack: { slot: raider.key, instance: raider.instance },
-		}),
-		galaxyIndex,
-		key,
-		trafficAttack(raider.key, lossAtS),
-	);
+	const begun = withShipment(world, galaxyIndex, {
+		...row,
+		phase: "attacked",
+		clock: { sinceS: lossAtS, leftS: INCIDENT_ATTACK_S },
+		attack: { ...row.attack, slot: raider.key, instance: raider.instance },
+	});
+	return isTrap(row)
+		? begun
+		: replayCarrier(
+				begun,
+				galaxyIndex,
+				key,
+				trafficAttack(raider.key, lossAtS),
+			);
+}
+
+/** The false call is over. The wait for the next incident starts again. */
+export function endTrap(
+	world: WorldState,
+	galaxyIndex: number,
+	row: MissingShipmentRow,
+): WorldState {
+	const over = dropShipment(world, galaxyIndex, memoryIncidentId(row));
+	const env = over.galaxies[galaxyIndex];
+	const galaxies = [...over.galaxies];
+	galaxies[galaxyIndex] = {
+		...env,
+		shipmentCadence: nextCadence(world.seed, env),
+	};
+	return { ...over, galaxies };
 }
 
 /** The attacked freighter is destroyed where it is at `atS`. */
@@ -1998,9 +2029,10 @@ function settleShipmentAttack(
 ): WorldState {
 	if (row.phase !== "attacked") return world;
 	const dueAtS = clockDueS(row.clock!);
-	return dueAtS <= world.gameTime
-		? loseAttacked(world, galaxyIndex, row, dueAtS)
-		: world;
+	if (dueAtS > world.gameTime) return world;
+	return isTrap(row)
+		? endTrap(world, galaxyIndex, row)
+		: loseAttacked(world, galaxyIndex, row, dueAtS);
 }
 
 function settleShipmentLoss(
@@ -2052,7 +2084,7 @@ export const shortageDueAtS = (b: MissingShipmentRow["binding"]) =>
 
 /** True while a lost shipment has yet to reach its destination's market. */
 export const shortagePending = (row: MissingShipmentRow) =>
-	row.marketAppliedAtS === undefined;
+	row.marketAppliedAtS === undefined && !isTrap(row);
 
 function applyShortage(
 	world: WorldState,

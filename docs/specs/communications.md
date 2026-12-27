@@ -226,8 +226,8 @@ where it came from and how old it is, in the line itself. Passing it on does not
 make it newer. A speaker with no report says that it has heard nothing.
 
 **T16. A pilot may decline.** A speaker never states a false route or cargo. The
-one exception is an authored deception such as #1452, which must leave clues that
-can be checked. A ship carrying contraband declines to name its cargo. One in four of
+one exception is an authored deception. The false distress call of #1452 gives no
+clue that it is false (principal, 2026-12-27). A ship carrying contraband declines to name its cargo. One in four of
 the other ships also declines, drawn from its carrier instance, so that silence
 proves nothing. Standing plays no part in the choice, so neither an answer nor a
 silence says whether a ship is Wanted.
@@ -414,7 +414,7 @@ those of the device used last: the keys, or the pad. Both always work.
 | Docking request | `Request docking` is the first topic at every station. It gives the same grant, queue place or refusal as `c`, which stays |
 | Relayed report (#1434, #1442) | A transmission. The ship can then be hailed and asked about it |
 | Distress call (#1451) | A call from `Unknown freighter`, once in an attack: when it starts, or when the pilot enters the system during it. Answering promises nothing, and ignoring it changes nothing about the incident. When the raider is gone the crew says so in one more line, unless the pilot also shot at the freighter |
-| False distress call (#1452) | The same call with the same controls. Nothing in its layout, sound or waiting time marks it as false |
+| False distress call (#1452) | The same call with the same controls, once. Nothing in its words, layout, sound or waiting time marks it as false, and nothing the pilot can check does (principal, 2026-12-27). A crew hailed again says `We're still here. Please hurry.`, whether it is real or not |
 | Approach from a known person (#1456) | A call when the pilot is within hailing range of the place where the person is |
 | Station control on the first day | Stays on the docked console. Its record goes to the event log |
 
@@ -430,7 +430,7 @@ its own rows, so nothing has to be written twice.
 | #1442 | Its reports go to the log, the Journal and the station report | Nothing in the reports. #1577 reads them |
 | #1450 | Price, promise and breach are on the station report | Nothing. #1578 reads trust from it |
 | #1451 | Landed after #1575 | A call in the Courier. A cabin without the screen shows the first line in the prompt line. Both write the line to Events |
-| #1452 | Repeated transmissions with their times in the log | The same lines, at the same times, as calls. The log keeps every repeat, because the repetition is a clue |
+| #1452 | Landed after #1575 | The same call as #1451, in both kinds of ship, with the same one line in Events. It is not repeated |
 | #1456 | The offer is in the Journal and the station report | A call offers the same row and runs the same accept action. The offer is held once, and only acceptance uses up the introduction |
 
 These nodes should keep each line as a row with a speaker, a text, a time and a

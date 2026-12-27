@@ -60,6 +60,7 @@ describe("the crew's call", () => {
 			mayday:
 				"Mayday. We're a freighter, and someone's shooting at us. Can anyone help?",
 			follow: "Follow our beacon. Please hurry.",
+			again: "We're still here. Please hurry.",
 			safe: "They're gone. Thank you. We can make port from here.",
 		});
 		expect(party).toMatchObject({ name: "Unknown freighter", does: null });
@@ -99,12 +100,22 @@ describe("the crew's call", () => {
 
 test("the beacon of a freighter under attack has a crew to hail", () => {
 	const id = lostFreighterId(record.index);
-	expect(beaconCrew(begun, record, id)).toEqual(caller.speaker);
-	expect(beaconCrew(begun, record, "2:station-trade")).toBeNull();
-	for (const world of [armed, lost, freed])
-		expect(beaconCrew(world, record, id)).toBeNull();
+	const crew = (world: WorldState, contact: string = id) =>
+		beaconCrew(world, record, contact, () => false);
+	expect(crew(begun)).toEqual(caller.speaker);
+	expect(crew(begun, "2:station-trade")).toBeNull();
+	for (const world of [armed, lost, freed]) expect(crew(world)).toBeNull();
 	const none = begun.galaxies.map((env) => ({ ...env, missingShipments: [] }));
-	expect(beaconCrew({ ...begun, galaxies: none }, record, id)).toBeNull();
+	expect(crew({ ...begun, galaxies: none })).toBeNull();
+});
+
+test("a crew the pilot has spoken with says it is still there", () => {
+	const id = lostFreighterId(record.index);
+	const { again } = DISTRESS_LINES;
+	expect(beaconCrew(begun, record, id, (met) => met === party.id)).toEqual({
+		...caller.speaker,
+		opening: [again],
+	});
 });
 
 test("the crew is asked what any freighter is, and remembers it", () => {
@@ -145,7 +156,7 @@ describe("where the caller is", () => {
 		expect(at(freed)).toEqual(here);
 		expect(at(lost)).toBe("destroyed");
 		expect(at(armed)).toBe("gone");
-		expect(at(begun, `${party.id}9`)).toBe("gone");
+		expect(at(begun, `${party.id}9`)).toBe("destroyed");
 	});
 
 	test("is known by its own kind of id", () => {

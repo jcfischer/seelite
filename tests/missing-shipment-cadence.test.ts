@@ -324,6 +324,7 @@ function game(commerceWorld: WorldState): { subject: any; threads: Held[] } {
 			jumpDecision() {
 				return this.decision;
 			},
+			lossFacts: () => ({}),
 			worldAtClock() {
 				return this.commerceWorld;
 			},
