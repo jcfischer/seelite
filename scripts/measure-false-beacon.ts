@@ -89,14 +89,15 @@ export function measureFalseBeacon(seed: number, galaxy: Galaxy): Tally {
 	return tally;
 }
 
-/** Jumps per call: with a case due at every arrival, and with the full wait
- *  after every case. */
 function rates({ arrivals, cases, running, startAfterArrivalInS }: Tally) {
 	const calls = running + startAfterArrivalInS.length;
-	const jumps = [arrivals, arrivals + GAP * cases];
+	const jumpsPer = (n: number) => ({
+		caseAlwaysDue: Math.round(arrivals / n),
+		fullWaitAfterEachCase: Math.round((arrivals + GAP * cases) / n),
+	});
 	return {
-		jumpsPerCall: jumps.map((n) => Math.round(n / calls)),
-		jumpsPerTrap: jumps.map((n) => Math.round(n / (running * TRAP_SHARE))),
+		jumpsPerCall: jumpsPer(calls),
+		jumpsPerTrap: jumpsPer(running * TRAP_SHARE),
 		callsThatStartAfterArrival: `${startAfterArrivalInS.length} of ${calls}`,
 	};
 }
