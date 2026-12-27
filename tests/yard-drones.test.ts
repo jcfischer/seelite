@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { Box3, type Group, Mesh, type Object3D, Vector3 } from "three";
+import {
+	Box3,
+	type BufferGeometry,
+	type Group,
+	Mesh,
+	type Object3D,
+	Vector3,
+} from "three";
 import { activityModel } from "../src/station-crews";
 
 const PERIOD_S = 10;
@@ -20,23 +27,35 @@ function pose(time: number) {
 	root.updateMatrixWorld(true);
 }
 
-function inShop(object: Object3D, seen = new Set<string>()): Vector3[] {
+const corners = new Map<BufferGeometry, Vector3[]>();
+function cornersOf(geometry: BufferGeometry) {
+	let known = corners.get(geometry);
+	if (known) return known;
+	const at = geometry.attributes.position;
+	const unique = new Map<string, Vector3>();
+	for (let i = 0; i < at.count; i++) {
+		const p = new Vector3().fromBufferAttribute(at, i);
+		unique.set(
+			p
+				.toArray()
+				.map((v) => Math.round(v * 1000))
+				.join(),
+			p,
+		);
+	}
+	known = [...unique.values()];
+	corners.set(geometry, known);
+	return known;
+}
+
+function inShop(object: Object3D): Vector3[] {
 	const points: Vector3[] = [];
 	const toShop = shop.matrixWorld.clone().invert();
 	object.traverseVisible((part) => {
 		if (!(part instanceof Mesh)) return;
-		const at = part.geometry.attributes.position;
 		const matrix = toShop.clone().multiply(part.matrixWorld);
-		for (let i = 0; i < at.count; i++) {
-			const p = new Vector3().fromBufferAttribute(at, i).applyMatrix4(matrix);
-			const key = p
-				.toArray()
-				.map((v) => Math.round(v * 1000))
-				.join();
-			if (seen.has(key)) continue;
-			seen.add(key);
-			points.push(p);
-		}
+		for (const p of cornersOf(part.geometry))
+			points.push(p.clone().applyMatrix4(matrix));
 	});
 	return points;
 }
