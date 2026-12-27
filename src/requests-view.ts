@@ -817,8 +817,19 @@ const noticeBlock = (notices: readonly Notice[] = [], now: number): string =>
 		)
 		.join("");
 
+const pastShipments = (handoffs?: readonly ShipmentHandoff[]): string =>
+	handoffs
+		?.filter((h) => h.closedAtS !== undefined)
+		.sort((a, b) => a.closedAtS! - b.closedAtS!)
+		.map(
+			(h) =>
+				`<p class="lc-request-past-arc" data-live-shipment-past="${esc(h.incidentId)}">${esc(h.lines[0])}</p>`,
+		)
+		.join("") ?? "";
+
 const handoffBlock = (handoffs: readonly ShipmentHandoff[] = []): string =>
 	handoffs
+		.filter((h) => h.closedAtS === undefined)
 		.map(
 			(h) =>
 				`<p class="lc-request-arc" data-live-shipment-handoff="${esc(h.incidentId)}"><strong>${esc(h.title ?? "Recovered from the lost freighter.")}</strong>${h.lines.map((line) => `<span class="lc-request-trail" data-live-shipment-outcome>${esc(line)}</span>`).join("")}${h.actions.map((a) => `<button class="lc-station-action" type="button" data-live-request-action="handoff-${a.item}" data-live-request-id="${esc(a.incidentId)}">${esc(a.label)}</button>`).join("")}</p>`,
@@ -855,8 +866,10 @@ export function journalBody(view?: RequestsView): string {
 	const selected = selectedId ? (drawn.get(selectedId) ?? null) : null;
 	const reports =
 		shipmentBlock(view.shipments ?? [], view.now) + handoffBlock(view.handoffs);
+	const pastIncidents = pastShipments(view.handoffs);
 	const empty =
 		!reports &&
+		!pastIncidents &&
 		sections.pursuits.length === 0 &&
 		sections.inProgress.length === 0 &&
 		sections.kept.length === 0 &&
@@ -878,7 +891,8 @@ export function journalBody(view?: RequestsView): string {
 		sections.pastPursuits.map(pastPursuit).join("") +
 		sections.pastJobs
 			.map((o) => requestRow(view, o, selectedId, trackedId))
-			.join("");
+			.join("") +
+		pastIncidents;
 	const inProgressRows =
 		sections.inProgress.length > 0
 			? sections.inProgress

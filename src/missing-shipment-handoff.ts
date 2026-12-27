@@ -2,9 +2,14 @@ import { lostAtS } from "./incident-attack";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
-import { incidentEndLine, repairLine } from "./incident-history";
+import {
+	incidentEndLine,
+	incidentPastLine,
+	repairLine,
+} from "./incident-history";
+import { settledByExpiry } from "./incident-time";
 import { SALVAGE_PAY_FACTOR, salvageItemPrice } from "./jobs";
-import { SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
+import { pendingPassage, SHIPMENT_ITEM_KEYS } from "./missing-shipment-hold";
 import {
 	findShipment,
 	memoryIncidentId,
@@ -29,9 +34,11 @@ import type { StationCommitOp, StationCommits } from "./station-commit";
 import {
 	isPassageStep,
 	PASSAGE_CHOICES,
+	passageAsked,
 	type PassagePilot,
 	type PassageStep,
 	passageLines,
+	passageOffer,
 	passageRefusal,
 	passageTaken,
 } from "./survivor-passage";
@@ -74,6 +81,7 @@ export interface ShipmentHandoffAction {
 export interface ShipmentHandoff {
 	incidentId: string;
 	title?: string;
+	closedAtS?: number;
 	lines: string[];
 	actions: ShipmentHandoffAction[];
 }
@@ -418,7 +426,7 @@ export function shipmentHandedOver(
 	const done = SHIPMENT_ITEM_KEYS.every(
 		(key) => items[key].state === "handed-over",
 	);
-	const moved = withShipment(world, galaxy, {
+	const settled = settledByExpiry({
 		...row,
 		items,
 		...(item === "pod"
@@ -432,6 +440,7 @@ export function shipmentHandedOver(
 			: {}),
 		...(done ? { resolvedAtS: at } : {}),
 	});
+	const moved = withShipment(world, galaxy, settled);
 	if (item === "cargo-fence") return supplyFence(moved, row, port, at, holdT);
 	return item === "cargo"
 		? relieveShortage(moved, galaxy, row, at, holdT)
@@ -465,6 +474,13 @@ const BUTTONS: Record<(typeof STEPS)[number], (good: string) => string> = {
 	recorder: () => "Submit flight recorder",
 };
 
+function arrivedLine(world: WorldState, row: MissingShipmentRow): string {
+	const at = row.rescue;
+	const station =
+		at && stationAt(world.seed, at.galaxy, at.system, at.stationId).station;
+	return `${row.items.pod.name} arrived safely${station ? ` at ${station.name}` : ""}.`;
+}
+
 function itemLine(
 	world: WorldState,
 	row: MissingShipmentRow,
@@ -482,10 +498,7 @@ function itemLine(
 		const name = row.items.pod.name;
 		if (state === "held")
 			return `${name} is aboard in ${row.items.pod.berth ? "a rescue berth" : "a sealed pod"}. Dock at a lawful, operational station to land them.`;
-		const at = row.rescue;
-		const station =
-			at && stationAt(world.seed, at.galaxy, at.system, at.stationId).station;
-		return `${name} arrived safely${station ? ` at ${station.name}` : ""}.`;
+		return arrivedLine(world, row);
 	}
 	if (item === "cargo") {
 		const { title } = row.items.cargo;
@@ -515,14 +528,21 @@ function itemLine(
 	return `Flight recorder submitted to ${refinery}. Observed: lost at ${lostAtS(row).toFixed(0)} s to incoming fire; identification damaged. Not recorded: the attacker or the bearing of the attack.`;
 }
 
-const adriftLines = (row: MissingShipmentRow, refinery: string): string[] =>
-	row.observations.length === 0
-		? []
-		: [repairLine(row, refinery), incidentEndLine(row, refinery)].flatMap(
-				(line) => line ?? [],
-			);
+function passageRequest(
+	world: WorldState,
+	row: MissingShipmentRow,
+	port: ShipmentPort | null,
+	at: number,
+	pilot: PassagePilot | undefined,
+): string[] {
+	const lines = passageLines(world, row, port, at, pilot);
+	return lines.length
+		? lines
+		: [arrivedLine(world, row), passageOffer(world, row)];
+}
 
-/** The report of every incident the pilot has recovered something from. */
+/** The report of every incident the pilot has recovered something from: whole
+ *  while it is open, then the passage alone, then one line. */
 export function shipmentHandoffs(
 	world: WorldState,
 	port: ShipmentPort | null,
@@ -533,18 +553,20 @@ export function shipmentHandoffs(
 		env.missingShipments.flatMap((row) => {
 			const refineryOf = ({ system, to }: MissingShipmentRow["binding"]) =>
 				stationAt(world.seed, galaxy, system, to).station!.name;
+			const b = row.binding;
+			const incidentId = memoryIncidentId(row);
+			const past = () => ({
+				incidentId,
+				closedAtS: row.resolvedAtS,
+				lines: [incidentPastLine(row, refineryOf(b), at)],
+				actions: [],
+			});
 			if (row.cause === "failure") {
-				const lines = adriftLines(row, refineryOf(row.binding));
-				return lines.length
-					? [
-							{
-								incidentId: memoryIncidentId(row),
-								title: "Disabled freighter.",
-								lines,
-								actions: [],
-							},
-						]
-					: [];
+				if (!row.observations.length) return [];
+				if (row.resolvedAtS !== undefined) return [past()];
+				const line = repairLine(row, refineryOf(b));
+				const title = "Disabled freighter.";
+				return line ? [{ incidentId, title, lines: [line], actions: [] }] : [];
 			}
 			if (
 				!row.memory &&
@@ -552,24 +574,22 @@ export function shipmentHandoffs(
 				SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
 			)
 				return [];
-			const b = row.binding;
+			const closed = row.resolvedAtS !== undefined;
+			if (
+				closed &&
+				!pendingPassage(row) &&
+				!passageAsked(world, row, at, pilot)
+			)
+				return [past()];
 			const refinery = refineryOf(b);
-			const incidentId = memoryIncidentId(row);
-			const lines = [
+			const report = () => [
 				...SHIPMENT_ITEM_KEYS.map((item) =>
 					itemLine(world, row, item, refinery, at),
 				),
 				...incidentMemoryLines(row),
 				...passageLines(world, row, port, at, pilot),
+				...[incidentEndLine(row, refinery) ?? []].flat(),
 			];
-			const history = incidentEndLine(row, refinery);
-			if (history) lines.push(history);
-			if (row.resolvedAtS !== undefined)
-				lines.push(
-					row.timeline?.expiredAtS === undefined
-						? "All three are handled. The incident is closed."
-						: "The incident is closed.",
-				);
 			const actions = STEPS.filter(
 				(item) =>
 					!shipmentTransferRefusal(
@@ -584,7 +604,10 @@ export function shipmentHandoffs(
 				incidentId,
 				label: BUTTONS[item](b.good),
 			}));
-			return [{ incidentId, lines, actions }];
+			if (!closed) return [{ incidentId, lines: report(), actions }];
+			const title = "Passage home.";
+			const lines = passageRequest(world, row, port, at, pilot);
+			return [{ incidentId, title, lines, actions }];
 		}),
 	);
 }

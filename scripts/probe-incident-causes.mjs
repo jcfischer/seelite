@@ -547,11 +547,11 @@ try {
 	});
 	const done = await row();
 	check(
-		"it arrives, leaves the sky, and the Journal dates the delivery",
+		"it arrives, leaves the sky, and the Journal says how long ago it delivered",
 		!arrived.hull &&
 			done.timeline.outcome === "recovered" &&
 			arrived.lines.length === 1 &&
-			arrived.lines[0].startsWith("Arrived at"),
+			arrived.lines[0].startsWith("Arrived 1 minute ago: "),
 		JSON.stringify({ arrived, timeline: done.timeline }),
 	);
 } finally {
