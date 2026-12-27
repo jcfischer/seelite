@@ -1907,9 +1907,7 @@ try {
 	});
 	await installViewPlacement(savedPage);
 	await installViewFraming(savedPage);
-	await savedPage.goto(gameUrl(origin, { seed: 47, system: 4 }), {
-		waitUntil: "load",
-	});
+	await savedPage.goto(gameUrl(origin, { seed: 3 }), { waitUntil: "load" });
 	await bootedGame(savedPage);
 	await savedPage.waitForFunction(() => !window.__seelite.shipmentSelection);
 	await savedPage.evaluate(() => {
