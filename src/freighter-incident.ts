@@ -65,8 +65,6 @@ export interface LossFacts extends Clock {
 	record: SystemRecord;
 	shipPos: Vec3;
 	engaged: Carriers;
-	/** Carriers on display. https://github.com/jcfischer/seelite/issues/1618 */
-	displayed: Carriers;
 	actors: readonly TrafficActor[];
 	raider?: CarrierKey | null;
 	near?: Omit<PilotNear, "now" | "shipPos">;
@@ -395,7 +393,7 @@ export function lossAllowed(
 	if (raider && raider === f.raider) return false;
 	if (binding.galaxy !== record.galaxy || binding.system !== record.index)
 		return true;
-	if (f.engaged.has(binding.key) || f.displayed.has(binding.key)) return false;
+	if (f.engaged.has(binding.key)) return false;
 	if (length(sub(pos, f.shipPos)) <= TRAFFIC_DEMATERIALIZE_KM) return false;
 	const actor = f.actors.find((a) => a.key === binding.key);
 	if (!actor) return false;

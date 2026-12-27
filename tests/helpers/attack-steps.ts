@@ -77,7 +77,6 @@ export function facts(world: WorldState, now: number, at: At = {}): LossFacts {
 		record: galaxy.systems[index],
 		shipPos: at.shipPos ?? (at.km === undefined ? FAR : beside(from(), at.km)),
 		engaged: new Set(),
-		displayed: new Set(),
 		actors: rosters[index as 2 | 18],
 		raider: at.raider ?? null,
 		near: { system, free: at.free ?? true, scene: at.scene ?? null },
