@@ -55,6 +55,6 @@ A freighter the pilot saved from an attack leaves no past line. That is a separa
 ## Verification
 
 - `tests/finished-rescue.test.ts` and `tests/attacked-rescue-ends.test.ts` save and reload after each step: every cargo outcome, partial recovery, the jump, an accepted passage, a disabled freighter, attacks that the pirates or the pilot ended, and refused saves.
-- `npm run test:mutation:changed`, in two shards: 187 mutants, no survivors.
-- `npm run probe:one -- requests`, GPU: 93/93. It reads the Board and Journal with only the request left, after the passage home, after a refusal and after a reload. The jump is covered headless only.
-- The headless suite in two shards: 11,601 pass, 0 fail. Format, lint, comment lint, launcher wiring, typecheck and build pass.
+- `npm run test:mutation:changed`, in two shards: 214 mutants, no survivors.
+- `npm run probe:one -- requests`, GPU: 93/93 on 1e48fede, before the past line got its age. It reads the Board and Journal with only the request left, after the passage home, after a refusal and after a reload. The jump is covered headless only.
+- The headless suite in two shards, also on 1e48fede: 11,601 pass, 0 fail. Format, lint, comment lint, launcher wiring, typecheck and build pass.
