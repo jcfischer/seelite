@@ -103,7 +103,7 @@ test("a slow runner changes neither the verdict nor the figure to commit", () =>
 			{ speeds },
 		);
 		expect(verdict.limitMs).toBeCloseTo(5_000, 6);
-		expect(verdict.heavy.map(({ file }) => file)).toEqual([NEW_HEAVY]);
+		expect(verdict.heavy).toMatchObject([{ file: NEW_HEAVY }]);
 		expect(verdict.heavy[0].listMs).toBeCloseTo(6_000, 6);
 	}
 });

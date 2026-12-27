@@ -418,8 +418,9 @@ const price = (cr: number, units: number, unitG = 1_000_000) =>
 		massFromNative(integer("native units", units), unitG),
 		unitG,
 	);
+const TICKS_PER_CR = money.fromNumber(1);
 const approximate = (ticks: bigint) =>
-	Number((ticks * 1_000_000n) / money.fromNumber(1)) / 1_000_000;
+	Number((ticks * 1_000_000n) / TICKS_PER_CR) / 1_000_000;
 
 /** Explicit proposed market law: product-equivalent generated mid times raw share; shipped spread, shelves and deficits. */
 export function rawQuote(
@@ -761,6 +762,7 @@ function scenario({
 	let purchasedT = 0;
 	let cargo: Cargo[] = [];
 	const jobs: Job[] = [];
+	let openJobs: Job[] = [];
 	let unitsMined = 0,
 		lostT = 0,
 		soldRawT = 0,
@@ -826,14 +828,13 @@ function scenario({
 	function advance(dt: number, active: boolean) {
 		const next = Math.min(elapsedS, t + valid("time step", dt));
 		const basis = approximate(
-			[...cargo, ...jobs].reduce((n, item) => n + item.basis, 0n),
+			[...cargo, ...openJobs].reduce((n, item) => n + item.basis, 0n),
 		);
 		peakBasisCr = Math.max(peakBasisCr, basis);
 		basisCrSeconds += basis * (next - t);
-		for (const p of venues) {
-			const pending = jobs.filter(
-				(j) => j.port.key === p.key && j.workLeftS > 0,
-			);
+		const working = openJobs.filter((j) => j.workLeftS > 0);
+		for (const p of working.length ? venues : []) {
+			const pending = working.filter((j) => j.port.key === p.key);
 			if (!pending.length) continue;
 			let available = services.get(p.key)!(t, next);
 			let cursor = t;
@@ -917,7 +918,7 @@ function scenario({
 	}
 	const heldT = () => cargo.reduce((n, item) => n + item.tonnes, 0);
 	function outstanding() {
-		return jobs.filter(
+		return openJobs.filter(
 			(j) =>
 				j.port.key === venue.key &&
 				(j.workLeftS > 0 ||
@@ -1033,7 +1034,7 @@ function scenario({
 			feeTotal += fee;
 			refineryInputT += item.tonnes;
 			productG += item.tonnes * recipe.yieldGPerT;
-			jobs.push({
+			const job: Job = {
 				...item,
 				basis: money.add(item.basis, fee),
 				startedAt: null,
@@ -1044,13 +1045,15 @@ function scenario({
 				port: venue,
 				submittedAt: t,
 				doneAt: null,
-			});
+			};
+			jobs.push(job);
+			openJobs.push(job);
 			maxOutstandingSlots = Math.max(maxOutstandingSlots, outstanding());
 		}
 		cargo = retained;
 	}
 	function readyOutput() {
-		return jobs.filter(
+		return openJobs.filter(
 			(j) =>
 				j.workLeftS === 0 &&
 				j.port.key === venue.key &&
@@ -1104,6 +1107,7 @@ function scenario({
 				if (recipe.occupiesHold) free -= n;
 			}
 		}
+		openJobs = openJobs.filter((j) => j.productG > j.collectedG);
 	}
 	function settleAtRefineries() {
 		const stations = route
@@ -1124,7 +1128,7 @@ function scenario({
 				}
 				const waiting =
 					cargo.length > 0 ||
-					jobs.some((j) => j.port.key === venue.key && j.workLeftS > 0);
+					openJobs.some((j) => j.port.key === venue.key && j.workLeftS > 0);
 				if (!waiting) break;
 				const before = t;
 				idle(Math.min(60, elapsedS - t), false);
@@ -1318,7 +1322,7 @@ function scenario({
 		if (path === "buy-refine") {
 			unload();
 			if (t >= elapsedS) break;
-			const waiting = jobs.some((j) => j.workLeftS > 0);
+			const waiting = openJobs.some((j) => j.workLeftS > 0);
 			if (waiting) idle(Math.min(c.serviceSPerT * holdT, 60), false);
 			else idle(1, false);
 			continue;
@@ -1859,6 +1863,12 @@ function routeReporting(
 /** Deterministic model predictions, with all candidate inputs distinct from consequences. */
 export function comparison(c: Candidate, harness: InstrumentHarness = {}) {
 	return compare(c, comparisonCache(), false, harness);
+}
+
+/** The same reports as calling `comparison` on each candidate, with the work that does not depend on the difference between them done once. */
+export function comparisons(candidates: readonly Candidate[]) {
+	const cache = comparisonCache();
+	return candidates.map((c) => compare(c, cache));
 }
 function compare(
 	c: Candidate,
