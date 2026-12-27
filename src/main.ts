@@ -503,6 +503,11 @@ import {
 	voiced,
 } from "./pilot-lines";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
+import {
+	type Notice,
+	stationNotices,
+	stationReportFacts,
+} from "./incident-reports";
 import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
 	COMMS_LINES,
@@ -8160,6 +8165,16 @@ class Game {
 		if (landing) void this.freighterIncident.handOver(landing);
 	}
 
+	private stationNotices(): Notice[] {
+		if (this.dock.phase !== "docked" || !this.dock.stationId) return [];
+		const { galaxy, index: system } = this.world.system.record;
+		return stationNotices(this.commerceWorld, {
+			galaxy,
+			system,
+			stationId: this.dock.stationId,
+		});
+	}
+
 	private currentShipmentReports(): ShipmentReport[] {
 		return this.freighterIncident.reports(this.leadFacts());
 	}
@@ -13879,13 +13894,19 @@ class Game {
 		target: () => this.hailTarget(this.targetId),
 		reach: (partyId) => this.reachParty(partyId),
 		facts: (party) =>
-			stoppedFreighterFacts(
-				this.commerceWorld,
-				this.world.system,
-				party,
-				{ ship: this.world.ship, gear: this.flownCapacity() },
-				this.world.gameTime,
-			),
+			party.type === "station"
+				? stationReportFacts(
+						this.commerceWorld,
+						this.world.system.record.galaxy,
+						party.id,
+					)
+				: stoppedFreighterFacts(
+						this.commerceWorld,
+						this.world.system,
+						party,
+						{ ship: this.world.ship, gear: this.flownCapacity() },
+						this.world.gameTime,
+					),
 		requestDocking: (key) => this.dockingAnswer(key),
 		offerAid: () => this.aidOffered(),
 		shipSays: (text) => {
@@ -19771,6 +19792,7 @@ class Game {
 			arcOffers: questionByOfferId,
 			arcIdsWithStep: steps.map(({ arcId }) => arcId),
 			shipments: this.currentShipmentReports(),
+			notices: this.stationNotices(),
 			handoffs: this.freighterIncident.handoffs({
 				...this.berthFacts(),
 				pilot: this.passagePilot(),

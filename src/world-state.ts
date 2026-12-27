@@ -53,6 +53,11 @@ import {
 	retainedIncidents,
 } from "./incident-time";
 import {
+	hearIncidents,
+	type IncidentReport,
+	parseIncidentReports,
+} from "./incident-reports";
+import {
 	drawShipmentCadence,
 	SHIPMENT_PENDING_LIMIT,
 	type ShipmentCadence,
@@ -633,6 +638,7 @@ export interface GalaxyEnvelope {
 	shipmentDeparturesSinceS?: number;
 	shipmentCadence?: ShipmentCadence;
 	freedShortages?: FreedShortage[];
+	incidentReports?: IncidentReport[];
 	capabilityTime: {
 		genesisAt: number;
 		anchors: Record<CarrierKey, CapabilityTimeAnchor>;
@@ -687,6 +693,7 @@ const ENVELOPE_DOMAINS = [
 	"missingShipments",
 	"shipmentCadence",
 	"freedShortages",
+	"incidentReports",
 	"shipmentDepartures",
 	"shipmentDeparturesSinceS",
 ] as const;
@@ -707,6 +714,7 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"missingShipments",
 	"shipmentCadence",
 	"freedShortages",
+	"incidentReports",
 	"shipmentDepartures",
 	"shipmentDeparturesSinceS",
 ]);
@@ -2231,6 +2239,7 @@ export const advanceTo = (
 		for (const env of current.galaxies)
 			for (const row of env.missingShipments)
 				current = settleShipmentTime(current, env.galaxyIndex, row);
+		current = hearIncidents(current, at);
 	}
 	return current;
 };
@@ -3531,6 +3540,9 @@ const canonicalEnvelope = (
 	...(env.freedShortages?.length
 		? { freedShortages: structuredClone(env.freedShortages) }
 		: {}),
+	...(env.incidentReports?.length
+		? { incidentReports: structuredClone(env.incidentReports) }
+		: {}),
 	capabilityTime: {
 		genesisAt: env.capabilityTime.genesisAt,
 		anchors: canonicalMap(env.capabilityTime.anchors, (a) => ({
@@ -4370,6 +4382,13 @@ const parseEnvelope = (
 		missingShipments,
 	);
 
+	const incidentReports = parseIncidentReports(
+		o.incidentReports,
+		gameTime,
+		seed,
+		slot,
+	);
+
 	const visited = parseVisited(o.visited, slot);
 	let shipmentDeparturesSinceS: number | undefined;
 	if (o.shipmentDeparturesSinceS !== undefined) {
@@ -4396,6 +4415,7 @@ const parseEnvelope = (
 			: { shipmentDeparturesSinceS }),
 		...(shipmentCadence ? { shipmentCadence } : {}),
 		...(freedShortages.length ? { freedShortages } : {}),
+		...(incidentReports ? { incidentReports } : {}),
 		capabilityTime: legacy
 			? { genesisAt: gameTime, anchors: {} }
 			: parseCapabilityTimeDomain(o.capabilityTime, gameTime),

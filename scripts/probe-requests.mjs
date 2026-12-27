@@ -1830,6 +1830,87 @@ try {
 		{ assert: true },
 	);
 	await lostPage.close();
+	const newsPage = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+	});
+	t.watchShaders(newsPage, "requests-incident-reports");
+	newsPage.on("pageerror", (e) => {
+		throw e;
+	});
+	await installViewPlacement(newsPage);
+	await installViewFraming(newsPage);
+	await newsPage.goto(gameUrl(origin, { seed: 47, system: 1 }), {
+		waitUntil: "load",
+	});
+	await bootedGame(newsPage);
+	await newsPage.waitForFunction(() => !window.__seelite.shipmentSelection);
+	await marketInService(newsPage);
+	const attack = await newsPage.evaluate(async () => {
+		const g = window.__seelite;
+		cancelAnimationFrame(g.animationFrame);
+		const ws = await import("/src/world-state.ts");
+		const reserved = ws.reserveMissingShipment(
+			ws.newWorld(g.commerceWorld.seed),
+			g.world.system.record,
+			g.trafficActors,
+		);
+		const { binding } = reserved.galaxies[0].missingShipments[0];
+		g.world.gameTime = binding.lossAtS + 600;
+		g.adoptWorld(ws.advanceTo(reserved, g.world.gameTime));
+		g.step(g.units.MAX_DT);
+		const station = (type) =>
+			g.world.system.contents.stations.find((s) => s.type === type).id;
+		return {
+			lossAtS: binding.lossAtS,
+			hearing: station("refinery"),
+			far: station("trade"),
+		};
+	});
+	const boardReports = async (stationId) => {
+		await dockAt(newsPage, stationId);
+		await newsPage.evaluate(() => {
+			const g = window.__seelite;
+			g.step(g.units.MAX_DT);
+			g.updateCockpit();
+		});
+		await newsPage.locator('[data-live-station-tab="Board"]').click();
+		const lines = await newsPage
+			.locator(`${STATION} [data-live-station-report]`)
+			.allInnerTexts();
+		await launchToForwardFlight(newsPage);
+		return lines;
+	};
+	const farBefore = await boardReports(attack.far);
+	const heardThere = await boardReports(attack.hearing);
+	const farAfter = await boardReports(attack.far);
+	const incidentFacts = JSON.stringify({
+		seed: 47,
+		system: 1,
+		...attack,
+		farBefore,
+		heardThere,
+		farAfter,
+	});
+	check(
+		"the station in radio range posts the unanswered Mayday and the far one nothing",
+		farBefore.length === 0 &&
+			heardThere.length === 1 &&
+			heardThere[0].includes("went silent, unanswered") &&
+			!heardThere[0].includes("carried here"),
+		incidentFacts,
+		{ assert: true },
+	);
+	check(
+		"the pilot's visit carries it to the far station with its source and age",
+		farAfter.length === 1 &&
+			farAfter[0].includes("carried here by your ship") &&
+			/\d+s old/.test(farAfter[0]),
+		farAfter.join(" | "),
+		{ assert: true },
+	);
+	await dockAt(newsPage, attack.far);
+	await newsPage.screenshot({ path: `${out}/15-incident-report.png` });
+	await newsPage.close();
 	check("Salvage shaders also compiled", t.failures === 0, "", {
 		assert: true,
 	});

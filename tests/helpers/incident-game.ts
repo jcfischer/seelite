@@ -2,6 +2,7 @@ import { carrierName } from "../../src/carrier-name";
 import { FreighterIncident } from "../../src/freighter-incident";
 import { generateGalaxy } from "../../src/galaxy";
 import * as holdModule from "../../src/hold";
+import * as incidentReports from "../../src/incident-reports";
 import * as holdingsModule from "../../src/holdings";
 import {
 	buildHaulerPlans,
@@ -64,6 +65,7 @@ const MEMBERS = [
 	"lossFacts",
 	"passagePilot",
 	"shipmentPort",
+	"stationNotices",
 	"stationCommits",
 	"stepShipmentClues",
 	"stepShipmentHandoff",
@@ -98,6 +100,7 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 		...shipmentHold,
 		...holdModule,
 		...holdingsModule,
+		...incidentReports,
 		FreighterIncident,
 		StationCommits,
 		carrierName,

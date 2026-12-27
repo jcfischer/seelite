@@ -128,6 +128,15 @@ export const REQUEST_DOCKING: TopicRow = {
 	effect: { kind: "request-docking" },
 };
 
+/** What a station has heard, passed on under the time it was heard. */
+export const STATION_REPORTS: TopicRow = {
+	id: "distress-calls",
+	speaker: "station",
+	rank: 2,
+	say: "Any distress calls?",
+	answer: ["{heard}. Heard by {source}, {age} ago."],
+};
+
 /** The offer to a disabled freighter, made only inside scoop range. */
 export const OFFER_AID: TopicRow = {
 	id: "offer-aid",

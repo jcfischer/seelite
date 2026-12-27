@@ -6,6 +6,7 @@
  * and the distance — and the simulate-a-stage controls are gone, because the
  * stage is satisfied by flying there.
  */
+import type { Notice } from "./incident-reports";
 import { type JournalArc, liveArcNaming, MAX_OPEN_ARCS } from "./arc-journal";
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { escapeHtml as esc } from "./escape-html";
@@ -148,6 +149,7 @@ export interface RequestsView {
 	arcIdsWithStep?: readonly string[];
 	shipments?: readonly ShipmentLead[];
 	handoffs?: readonly ShipmentHandoff[];
+	notices?: readonly Notice[];
 }
 
 /**
@@ -752,7 +754,7 @@ export function boardBody(view?: RequestsView): string {
 				: [],
 		)
 		.join("");
-	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${handoffBlock(view.handoffs)}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
+	return `<div class="lc-requests" data-live-requests data-live-board>${message}${notice}${noticeBlock(view.notices, view.now)}${handoffBlock(view.handoffs)}${shell(`${offers.length} posted · jobs this station offers`, section, details)}</div>`;
 }
 
 /** What the Board or the Journal reads with every age at zero, so a ticking age is not a change. A station's name is left out because it follows from the lead that names it, and finding it can generate a galaxy. */
@@ -806,6 +808,14 @@ const shipmentBlock = (leads: readonly ShipmentLead[], now: number): string =>
 
 const shipmentEntry = (lead: ShipmentLead, now: number): string =>
 	`<p class="lc-request-arc" data-live-shipment-lead><strong>${esc(lead.title)}</strong><span class="lc-request-trail">${esc(lead.detail)}</span><span class="lc-request-trail" data-live-shipment-region>${esc(lead.region)}</span>${(lead.actions ?? []).map((a) => `<button class="lc-station-action" type="button" data-live-request-action="shipment-${a.career}" data-live-request-id="${esc(lead.incidentId!)}" ${a.enabled ? "" : "disabled"}>${esc(a.label)}</button>${a.reason ? `<small class="lc-request-trail">${esc(a.reason)}</small>` : ""}${a.text ? `<span class="lc-request-trail" data-live-shipment-result="${a.career}">${esc(a.text)}</span>` : ""}`).join("")}${lead.sources.map((s) => `<small class="lc-request-trail" data-live-shipment-source>${esc(s.source)} · <span data-live-request-age="${s.atS}">${Math.max(0, Math.floor(now - s.atS))}s old</span></small>`).join("")}</p>`;
+
+const noticeBlock = (notices: readonly Notice[] = [], now: number): string =>
+	notices
+		.map(
+			(n) =>
+				`<p class="lc-request-owed" data-live-station-report><strong>${esc(n.source)}.</strong> ${esc(n.text)} <small class="lc-request-trail"><span data-live-request-age="${n.atS}">${Math.max(0, Math.floor(now - n.atS))}s old</span></small></p>`,
+		)
+		.join("");
 
 const handoffBlock = (handoffs: readonly ShipmentHandoff[] = []): string =>
 	handoffs
