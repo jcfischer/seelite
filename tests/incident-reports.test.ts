@@ -180,15 +180,17 @@ describe("the pilot's ship as messenger", () => {
 				homes: [],
 				nameOf: () => "",
 			} as never);
-		const known = visit(later, hearing, lossAtS + 700);
 		const heardAll: WorldState = {
 			...later,
 			galaxies: later.galaxies.map((env, i) =>
 				i ? env : { ...env, missingShipments: [] },
 			),
 		};
-		expect(known).not.toBe(later);
-		expect(hear("docked", heardAll)?.hailed).toBe(false);
+		const docked = hear("docked", heardAll);
+		expect(docked?.hailed).toBe(false);
+		expect(
+			reportsOf(docked!.world).filter((r) => r.holder === COURIER),
+		).toHaveLength(1);
 		expect(hear("arriving", heardAll)).toBeNull();
 		expect(hear("flying", heardAll)).toBeNull();
 	});
