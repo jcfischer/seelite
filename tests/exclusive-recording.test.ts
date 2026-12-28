@@ -803,6 +803,18 @@ describe("the saved breach", () => {
 			expect(parse(mutate)).not.toThrow();
 	});
 
+	test("a sale breaks the promise until the moment it ends", () => {
+		const until = memoryOf(heard).promises[0].atS + EXCLUSIVE_WINDOW_S;
+		const soldAt = (atS: number) => {
+			const memory = structuredClone(memoryOf(heard));
+			memory.receipts[1].atS = atS;
+			memory.promises[0].breach = { buyer: "authority", atS };
+			return () => parseIncidentMemory(memory, row(heard), until + 1);
+		};
+		expect(soldAt(until - 1)).not.toThrow();
+		expect(soldAt(until)).toThrow("incident memory");
+	});
+
 	const faults: Record<string, (m: any) => void> = {
 		"a sale before the promise": (m) => {
 			m.promises[0].atS += 1;
@@ -869,9 +881,6 @@ describe("the saved breach", () => {
 				atS: breach(m).atS,
 			});
 			m.promises[0].kind = "passage";
-		},
-		"a sale after the promise ended": (m) => {
-			m.promises[0].atS -= EXCLUSIVE_WINDOW_S;
 		},
 	};
 	for (const [name, mutate] of Object.entries(faults))

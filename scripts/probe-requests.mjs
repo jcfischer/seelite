@@ -2120,9 +2120,7 @@ try {
 	});
 	await installViewPlacement(dealPage);
 	await installViewFraming(dealPage);
-	await dealPage.goto(gameUrl(origin, { seed: 47, system: 2 }), {
-		waitUntil: "load",
-	});
+	await dealPage.goto(gameUrl(origin, { seed: 1 }), { waitUntil: "load" });
 	await bootedGame(dealPage);
 	await dealPage.waitForFunction(() => !window.__seelite.shipmentSelection);
 	await marketInService(dealPage);
