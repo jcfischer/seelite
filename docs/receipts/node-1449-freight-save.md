@@ -14,7 +14,7 @@ The rules are in `src/freight-state.ts` and `commitFreight` in
 
 ## Results
 
-`probe-save.mjs`: 45/45 checks, peak load 20.6 on 18 cores.
+`probe-save.mjs`: 45/45 checks in 407.8 s, peak load 4.9 on 18 cores (`--only save`, partial run). The remaining PR smoke probes (`probe-boot.mjs`, `probe-live-cockpit.mjs`, `probe-production-boot.mjs`) passed in 351 s at peak load 4.1.
 
 - With no industry policy the load is refused.
 - The load boots before arrival exactly as committed, and again after its loss
