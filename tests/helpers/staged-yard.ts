@@ -9,7 +9,6 @@ import {
 	speedDemand,
 	stationApertureFrame,
 	stepWorld,
-	type World,
 } from "../../src/sim";
 import type { StationFormId, StationType } from "../../src/station";
 import { StationActivity } from "../../src/station-activity";

@@ -581,6 +581,7 @@ export interface Motion {
  */
 export interface SolidMotion extends Motion {
 	primitives: readonly Primitive[];
+	ghostsWhole?: boolean;
 }
 
 /** A radial rock, in unit-bound pieces, placed and scaled in kilometres. */
@@ -1238,6 +1239,17 @@ function classifyRock(
 		recordStartContact(sweep, pair, gap, result, touching);
 }
 
+function overlapsAtStart({ ship, shipBoxes }: Sweep, solid: SolidMotion) {
+	const ref = solid.start.origin;
+	const shipStart = { ...ship.start, origin: sub(ship.start.origin, ref) };
+	const solidPose = { ...solid.start, origin: v3() };
+	const boxes = shipBoxes.map((box) => placeBox(box, shipStart));
+	return solid.primitives.some((primitive) => {
+		const placed = place(primitive, solidPose);
+		return boxes.some((box) => separation(box, placed).overlap);
+	});
+}
+
 function classifyPairs(
 	sweep: Sweep,
 	result: MotionSweepResult,
@@ -1266,6 +1278,10 @@ function classifyPairs(
 		const shipStart = { ...ship.start, origin: sub(ship.start.origin, ref) };
 		const solidPose = { ...solid.start, origin: v3() };
 		const spin = sweep.spins[index];
+		if (solid.ghostsWhole && overlapsAtStart(sweep, solid)) {
+			result.ghosts.push(index);
+			return;
+		}
 		for (const primitive of nearPrimitives(sweep, solid, spin, reach)) {
 			if (!primitiveMayMeet(sweep, solid, spin, primitive)) continue;
 			const placed = place(primitive, solidPose);

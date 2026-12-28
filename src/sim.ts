@@ -103,6 +103,7 @@ import {
 } from "./docking";
 import {
 	type StationEnd,
+	proxyPoses,
 	proxyReachKm,
 	stationProxyOf,
 	stationMotions,
@@ -2055,7 +2056,7 @@ export function stepWorld(
 	solid?: readonly Primitive[] | null,
 	planes: readonly PlaneWatch[] = [],
 	fleet: readonly FleetShip[] = [],
-	extraSolids: readonly { id: string; motion: Solid }[] = [],
+	extraSolids: readonly ExtraSolid[] = [],
 ): WorldStep {
 	const from = { ...world.ship.pos };
 	const fromVel = { ...world.ship.vel };
@@ -2939,11 +2940,24 @@ function holdPlanetBoundary(
 	world.ship.vel = bodyVelocity(world.system, earliest.body.id, world.gameTime);
 }
 
+/** A local hull posed at both ends of the step by its owner. */
+export interface PosedSolid {
+	id: string;
+	motion: Solid;
+}
+
+/** A hull staged at a station, given in the station's static frame and met as part of it. */
+export interface BerthedSolid {
+	stationId: string;
+	primitives: readonly Primitive[];
+}
+
+export type ExtraSolid = PosedSolid | BerthedSolid;
+
 /** The world at the top of a step: every solid body's place, and every
  *  placed station's place and pose. Snapshot before the clock moves. */
 export interface WorldStarts {
-	/** Persisted local hulls, posed at both ends by their owner. */
-	readonly extraSolids?: readonly { id: string; motion: Solid }[];
+	readonly extraSolids?: readonly ExtraSolid[];
 	bodies: ReadonlyMap<string, Vec3>;
 	stations: readonly StationStart[];
 }
@@ -2952,7 +2966,7 @@ export interface WorldStarts {
 export function worldStarts(
 	system: System,
 	gameTime: number,
-	extraSolids: readonly { id: string; motion: Solid }[] = [],
+	extraSolids: readonly ExtraSolid[] = [],
 ): WorldStarts {
 	return {
 		extraSolids,
@@ -3034,7 +3048,11 @@ export function worldSolids(
 			motions.push(motion);
 		}
 	}
-	for (const { id, motion } of starts.extraSolids ?? []) {
+	for (const extra of starts.extraSolids ?? []) {
+		const posed =
+			"motion" in extra ? extra : berthedMotion(system, extra, starts, clock);
+		if (!posed) continue;
+		const { id, motion } = posed;
 		if (
 			!mayMeet(ship, {
 				start: motion.start.origin,
@@ -3052,6 +3070,28 @@ export function worldSolids(
 		motions.push(...rocks.motions);
 	}
 	return { owner, motions };
+}
+
+function berthedMotion(
+	system: System,
+	{ stationId, primitives }: BerthedSolid,
+	{ stations }: WorldStarts,
+	clock: { fromTime: number; toTime: number },
+): PosedSolid | null {
+	const start = stations.find(({ station }) => station.id === stationId);
+	if (!start || !system.byId.has(stationId)) return null;
+	const end = stationEndAt(system, stationId, clock.toTime);
+	return {
+		id: stationId,
+		motion: {
+			primitives,
+			start: proxyPoses(start.frame, start.origin).static,
+			end: proxyPoses(end.frame, end.origin).static,
+			velStart: bodyVelocity(system, stationId, clock.fromTime),
+			velEnd: end.vel,
+			ghostsWhole: true,
+		},
+	};
 }
 
 /**
