@@ -20,6 +20,7 @@ import {
 	guardedOrigin,
 	installViewPlacement,
 	launchChromium,
+	tally,
 } from "./probe-guard.mjs";
 
 const out = resolve(
@@ -30,6 +31,7 @@ const frames = 60;
 const blocks = 5;
 const orderSeed = 1538;
 const shuffle = seededShuffler(orderSeed);
+const t = tally();
 mkdirSync(out, { recursive: true });
 await build({ logLevel: "error" });
 const release = await holdProbeLockOrExit("node 1538 focused yards");
@@ -180,6 +182,7 @@ try {
 				viewport: { width: 1440, height: 900 },
 				deviceScaleFactor: 1,
 			});
+			t.watchShaders(page, `${name}-${quality}`);
 			await page.route(
 				"https://counterscale.jens-christian-66c.workers.dev/**",
 				(route) =>
@@ -447,7 +450,8 @@ try {
 			);
 			await page.close();
 		}
-	if (report.errors.length) throw Error(report.errors.join("\n"));
+	if (report.errors.length || t.failures)
+		throw Error(report.errors.join("\n") || "Shader tally failed");
 	console.log(
 		"PASS: focused yard captures, motion and cost on both quality presets; no page or WebGL errors.",
 	);

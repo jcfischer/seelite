@@ -194,7 +194,7 @@ for (const form of forms) {
 					expect(mesh.material.map.wrapS).toBe(T.RepeatWrapping);
 					expect(mesh.material.map.wrapT).toBe(T.RepeatWrapping);
 				}
-				if (mesh.material.name !== "service-ochre")
+				if (mesh.name !== "service-ochre")
 					expect(mesh.material.customProgramCacheKey()).toContain(
 						"station-planetshine",
 					);
@@ -243,9 +243,7 @@ for (const form of forms) {
 			for (const child of group.children) {
 				const g = (child as T.Mesh).geometry;
 				const p = g.getAttribute("position");
-				const finish = (
-					child as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
-				).material.name;
+				const finish = child.name;
 				const members = yardStructureMembers(form).filter(
 					(m) => m.finish === finish,
 				);

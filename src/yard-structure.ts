@@ -48,6 +48,7 @@ export function addYardStructure(
 		const material = palette.get(finish)?.clone();
 		if (!material) throw Error("Missing yard finish " + finish);
 		material.lightMap = null;
+		if (finish === "service-ochre") material.name = "yard-structure-ochre";
 		if (material.map) {
 			material.map = material.map.clone();
 			material.map.wrapS = material.map.wrapT = T.RepeatWrapping;
@@ -56,7 +57,9 @@ export function addYardStructure(
 		const blocks = parts.filter((p) => p.finish === finish).map(memberGeometry);
 		const geometry = mergeGeometries(blocks);
 		for (const block of blocks) block.dispose();
-		group.add(new T.Mesh(geometry, material));
+		const mesh = new T.Mesh(geometry, material);
+		mesh.name = finish;
+		group.add(mesh);
 	}
 	template.add(group);
 }
