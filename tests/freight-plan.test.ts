@@ -16,6 +16,7 @@ import { commodity, hasMarket } from "../src/market";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
+	freightStockNow,
 	newWorld,
 	parseWorld,
 	reserveMissingShipment,
@@ -214,6 +215,156 @@ test("a bound voyage keeps its line and reserves it from the others", () => {
 	expect(legacy.manifest).toEqual(voyage().legacy);
 });
 
+const lines = (s: FreightSnapshot, v: FreightVoyage[]) =>
+	planFreight(s, v).map((l) =>
+		l.manifest.map((m) => `${m.good} ${m.tonnes}`).join(", "),
+	);
+const second = "3:station-trade/traffic-01" as CarrierKey;
+
+test("priority goods come first, then the larger shortfall, then the voyage seed", () => {
+	const far = port("refinery", {
+		Food: [0, 3],
+		Textiles: [0, 9],
+		Machinery: [6, 6],
+	});
+	const wide = port("trade", {
+		Machinery: [2, 2],
+		Food: [30, 30],
+		Textiles: [30, 30],
+	});
+	const [load] = planFreight(snapshot(far, wide), [voyage()]);
+	expect(load.manifest.map((l) => l.good)).toEqual([
+		"Machinery",
+		"Textiles",
+		"Food",
+	]);
+	expect(load.planned).toBe(true);
+	expect(load.skipped).toBeUndefined();
+	const firsts = new Set(
+		Array.from(
+			{ length: 24 },
+			(_, n) => goods(wanting("shipyard"), voyage({ voyage: n }))[0],
+		),
+	);
+	expect([...firsts].sort()).toEqual(["Alloys", "Computers"]);
+});
+
+test("a single tonne loads, and contraband counts toward the line limit", () => {
+	const one = port("trade", { Food: [0, 1] });
+	expect(lines(snapshot(one), [voyage()])).toEqual(["Food 1"]);
+	const many = port("trade", {
+		Machinery: [0, 1],
+		Alloys: [0, 1],
+		Computers: [0, 1],
+		Food: [0, 1],
+	});
+	const [load] = planFreight(snapshot(many), [
+		voyage({
+			legacy: [
+				{ good: "Firearms", tonnes: 1 },
+				{ good: "Narcotics", tonnes: 1 },
+			],
+		}),
+	]);
+	expect(load.manifest).toHaveLength(4);
+});
+
+test("the earlier departure loads first, whatever its carrier's key", () => {
+	const short = snapshot(port("trade", { Food: [0, 25] }));
+	expect(
+		lines(short, [
+			voyage({ holdT: 20, departureAtS: 300 }),
+			voyage({ key: second, holdT: 20 }),
+		]),
+	).toEqual(["Food 5", "Food 20"]);
+});
+
+test("a wave counts departures still to come, once for both legs", () => {
+	const snap = snapshot(
+		port("trade", { Food: [0, 25] }),
+		port("trade", { Food: [30, 30] }),
+	);
+	const waves = lines(snap, [
+		voyage({ voyage: 3, holdT: 20, departureAtS: 50 }),
+		voyage({ voyage: 4, holdT: 20 }),
+		voyage({ key: second, voyage: 9, holdT: 20, departureAtS: 210 }),
+		voyage({ voyage: 5, holdT: 20, departureAtS: 900, arrivalAtS: 990 }),
+	]);
+	expect(waves).toEqual(["Furs 5", "Food 20", "Food 5", "Food 20"]);
+	const back = voyage({
+		direction: "return",
+		from: AWAY,
+		to: HOME,
+		departureAtS: 600,
+		arrivalAtS: 700,
+	});
+	const both = snapshot(
+		port("trade", { Food: [30, 30] }),
+		port("trade", { Food: [30, 30] }),
+	);
+	expect(planFreight(both, [voyage(), back]).map((l) => l.skipped)).toEqual([
+		"no-demand",
+		"no-demand",
+	]);
+});
+
+test("a departed bound voyage reserves nothing", () => {
+	const gone = {
+		key: SHIP,
+		instance: 0,
+		voyage: 4,
+		direction: "outbound",
+		good: "Food",
+		tonnes: 25,
+		planned: true,
+	} as const;
+	const snap = snapshot(port("trade", { Food: [0, 25] }), origin, [gone]);
+	const loads = planFreight(snap, [
+		voyage({ departureAtS: 50 }),
+		voyage({ key: second }),
+	]);
+	expect(loads[0].planned).toBe(true);
+	expect(loads[1].manifest).toEqual([{ good: "Food", tonnes: 25 }]);
+});
+
+test("a voyage is bound only by its own key, instance, ordinal and direction", () => {
+	const bound = {
+		key: SHIP,
+		instance: 0,
+		voyage: 4,
+		direction: "outbound",
+		good: "Food",
+		tonnes: 3,
+		planned: true,
+	} as const;
+	for (const patch of [
+		{ key: second },
+		{ instance: 1 },
+		{ voyage: 5 },
+		{ direction: "return" },
+	] as const) {
+		const other = { ...bound, ...patch };
+		const [load] = planFreight(snapshot(wanting("trade"), origin, [other]), [
+			voyage(),
+		]);
+		expect(load.manifest).toEqual([{ good: "Food", tonnes: 12 }]);
+	}
+});
+
+test("a refused voyage and an unknown origin carry nothing", () => {
+	const [load] = planFreight(snapshot(wanting("refinery")), [
+		voyage({
+			key: "3:station-gone/traffic-00" as CarrierKey,
+			from: "3:station-gone" as CarrierKey,
+		}),
+	]);
+	expect(load).toMatchObject({
+		manifest: [],
+		planned: false,
+		skipped: "wrong-port",
+	});
+});
+
 const galaxy = generateGalaxy(47, 0);
 const record = galaxy.systems[2];
 const stations = generateContents(record).stations.filter(hasMarket);
@@ -250,6 +401,60 @@ test("a real snapshot reads each system's own stations and lawful tonne goods", 
 	expect(
 		planFreight(snapshot(wanting("refinery"), closed), [voyage()])[0].skipped,
 	).toBe("no-stock");
+});
+
+test("a snapshot decays the market's memory to its own moment", () => {
+	const key = carrierKey(record.index, stations[0].localCarrierId);
+	const at = (deficits: Parameters<typeof freightSnapshot>[0]["deficits"]) =>
+		freightSnapshot({ records: [record], deficits, atS: 1200 });
+	const rested = at({});
+	expect(rested.frozen).toEqual([]);
+	expect(rested.ports[key].shut).toBeUndefined();
+	const [name, { baseline }] = Object.entries(rested.ports[key].goods).find(
+		([, good]) => good.baseline >= 5,
+	)!;
+	const marked = at({ [key]: { goods: { [name]: 10 }, updatedAt: 0 } });
+	expect(marked.ports[key].goods[name]).toEqual({
+		baseline,
+		stock: baseline - 5,
+	});
+});
+
+test("the production snapshot holds unresolved lines and shut markets", () => {
+	const armed = reserveMissingShipment(newWorld(47), record, actors, policy);
+	const { binding } = armed.galaxies[0].missingShipments[0];
+	const snap = freightStockNow(armed, record);
+	expect(snap.frozen).toEqual([binding]);
+	expect(Object.values(snap.ports).map((p) => Boolean(p.shut))).toEqual([
+		false,
+		true,
+	]);
+	armed.galaxies[0].missingShipments[0].resolvedAtS = 0;
+	expect(freightStockNow(armed, record).frozen).toEqual([]);
+});
+
+test("a saved planned line is held to the voyage that could carry it", () => {
+	const armed = reserveMissingShipment(newWorld(47), record, actors, policy);
+	const wire = JSON.stringify(serializeWorld(armed));
+	const reload = (patch: object) => {
+		const saved = JSON.parse(wire);
+		Object.assign(saved.galaxies[0].missingShipments[0].binding, patch);
+		return () => parseWorld(saved);
+	};
+	const b = armed.galaxies[0].missingShipments[0].binding;
+	const holdT = freighterCapacityT(record.seed, b.key, b.instance, "freighter");
+	expect(reload({ planned: false })).toThrow("invalid planned load");
+	const arrived = JSON.stringify(
+		serializeWorld(advanceTo(armed, b.arrivalAtS + 1)),
+	);
+	expect(() => parseWorld(JSON.parse(arrived))).not.toThrow();
+	const departed = JSON.parse(arrived);
+	const row = departed.galaxies[0].missingShipments[0];
+	row.boundAtS = b.arrivalAtS;
+	row.binding.searchStartAtS = 0;
+	expect(() => parseWorld(departed)).toThrow("invalid planned load");
+	expect(reload({ tonnes: holdT })).toThrow("integrity check failed");
+	expect(reload({ tonnes: holdT + 1 })).toThrow("planned load over the hold");
 });
 
 test("an inter-system haul keeps both systems' ports apart", () => {
@@ -314,11 +519,6 @@ test("a new reservation takes the planned departure line and survives a save", (
 			due / 60,
 		),
 	).toBeCloseTo(b.tonnes);
-
-	const tampered = JSON.parse(wire);
-	const saved = tampered.galaxies[0].missingShipments[0].binding;
-	saved.tonnes = 10_000;
-	expect(() => parseWorld(tampered)).toThrow();
 });
 
 test("an unshipped candidate reserves nothing and leaves no shortage", () => {

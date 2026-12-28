@@ -96,6 +96,13 @@ const PRIORITY: Record<StationTypeKey, (good: string) => boolean> = {
 	trade: () => false,
 };
 
+function portKey(record: SystemRecord, stationId: string) {
+	const station = generateContents(record).stations.find(
+		(s) => s.id === stationId,
+	);
+	return carrierKey(record.index, station!.localCarrierId);
+}
+
 const loadable = (name: string) => {
 	const good = commodity(name);
 	return good.unit === "t" && !good.illegal && !good.sellOnly;
@@ -149,12 +156,6 @@ export function legVoyage(
 	leg: FreighterLeg,
 	holdT: number,
 ): FreightVoyage {
-	const stations = generateContents(record).stations;
-	const port = (id: string) => {
-		const station = stations.find((s) => s.id === id);
-		if (!station) throw new Error(`no station ${id} in system ${record.index}`);
-		return carrierKey(record.index, station.localCarrierId);
-	};
 	return {
 		key: leg.key,
 		instance: leg.instance,
@@ -162,8 +163,8 @@ export function legVoyage(
 		direction: leg.direction,
 		hullId,
 		systemSeed: leg.systemSeed,
-		from: port(leg.from),
-		to: port(leg.to),
+		from: portKey(record, leg.from),
+		to: portKey(record, leg.to),
 		departureAtS: leg.departureAtS,
 		arrivalAtS: leg.arrivalAtS,
 		holdT,
@@ -180,13 +181,8 @@ export function haulerFreightVoyages(
 ): readonly [FreightVoyage, FreightVoyage] {
 	const { actor, homeRecord } = plan;
 	const trip = haulerVoyage(plan, awayOrdinal);
-	const port = (record: SystemRecord, id: string) => {
-		const station = generateContents(record).stations.find((s) => s.id === id);
-		if (!station) throw new Error(`no station ${id} in system ${record.index}`);
-		return carrierKey(record.index, station.localCarrierId);
-	};
-	const home = port(homeRecord, actor.homeStationId);
-	const away = port(
+	const home = portKey(homeRecord, actor.homeStationId);
+	const away = portKey(
 		galaxy.systems[trip.destinationSystemIndex],
 		trip.destinationStationId,
 	);
@@ -233,7 +229,7 @@ const sameVoyage = (
 	a.voyage === b.voyage &&
 	a.direction === b.direction;
 
-const homePortOf = (key: CarrierKey) => key.replace(/\/traffic-\d+$/, "");
+const homePortOf = (key: CarrierKey) => key.slice(0, key.lastIndexOf("/"));
 
 const total = (lines: readonly ManifestLine[]) =>
 	lines.reduce((sum, line) => sum + line.tonnes, 0);
@@ -303,7 +299,7 @@ function choose(
 	const lines: ManifestLine[] = [];
 	const roomAtStart = room;
 	for (const { good, priority, short } of wanted) {
-		if (!room || lines.length + contraband.length >= MANIFEST_LINES.max) break;
+		if (lines.length + contraband.length >= MANIFEST_LINES.max) break;
 		const stock = snapshot.ports[v.from].shut
 			? 0
 			: (ledger.stock.get(slot(v.from, good)) ?? 0);
@@ -341,18 +337,15 @@ function ledgerOf(snapshot: FreightSnapshot): Ledger {
 }
 
 function wavesOf(snapshot: FreightSnapshot, voyages: readonly FreightVoyage[]) {
-	const ordinals = new Map<CarrierKey, number[]>();
-	for (const v of voyages) {
-		if (!(v.departureAtS > snapshot.atS)) continue;
-		const known = ordinals.get(v.key) ?? [];
-		if (!known.includes(v.voyage))
+	const ordinals = new Map<CarrierKey, Set<number>>();
+	for (const v of voyages)
+		if (v.departureAtS > snapshot.atS)
 			ordinals.set(
 				v.key,
-				[...known, v.voyage].sort((a, b) => a - b),
+				(ordinals.get(v.key) ?? new Set<number>()).add(v.voyage),
 			);
-	}
 	return (v: FreightVoyage) =>
-		ordinals.get(v.key)?.indexOf(v.voyage) ?? Number.NEGATIVE_INFINITY;
+		[...ordinals.get(v.key)!].filter((n) => n < v.voyage).length;
 }
 
 const byDeparture = (a: FreightVoyage, b: FreightVoyage) =>

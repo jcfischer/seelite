@@ -1557,12 +1557,11 @@ export function recordShipmentDeparture(
 	};
 }
 
-const freightStockNow = (
-	world: WorldState,
-	env: GalaxyEnvelope,
-	record: SystemRecord,
-) =>
-	freightSnapshot({
+/** The stock a freight plan in `record` reads now, with the lines that
+ *  unresolved incidents hold. */
+export function freightStockNow(world: WorldState, record: SystemRecord) {
+	const env = world.galaxies[record.galaxy];
+	return freightSnapshot({
 		records: [record],
 		deficits: env.deficits,
 		atS: world.gameTime,
@@ -1572,6 +1571,7 @@ const freightStockNow = (
 			.filter((row) => row.resolvedAtS === undefined)
 			.map(({ binding }) => binding),
 	});
+}
 
 /** What a selection on arrival searches, or null when no incident is due. */
 export function shipmentSearch(
@@ -1606,9 +1606,7 @@ export function shipmentSearch(
 		record,
 		roster,
 		searchStartAtS: start,
-		...(policy?.freight
-			? { freight: freightStockNow(world, env, record) }
-			: {}),
+		...(policy?.freight ? { freight: freightStockNow(world, record) } : {}),
 		...(start < world.gameTime ? { bindingAtS: world.gameTime } : {}),
 		...(env.shipmentCadence
 			? {
