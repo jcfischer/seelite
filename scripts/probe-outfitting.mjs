@@ -394,6 +394,87 @@ try {
 			);
 		}),
 	);
+	const manufacture = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const saved = {
+			commander: g.commander,
+			ladders: g.ladders,
+			input: g.consoleInput,
+		};
+		window.__yardProbeSaved = saved;
+		g.consoleInput = function (context) {
+			return { ...saved.input.call(this, context), manufacture: true };
+		};
+		(await import("/scripts/lib/commander-fixture.ts")).setCommanderFixture(g, {
+			credits: 100000,
+			cargo: { Alloys: 1 },
+		});
+		g.selectOutfitting("slot", "h1");
+		g.selectOutfitting("candidate", "stock:pulse-laser/1/E");
+		g.updateCockpit();
+		const screen = g.stationConsoleCache.outfitting;
+		return { terms: screen.offer.manufacture, before: g.commander.credits };
+	});
+	const manufactureButton = page.locator(
+		'[data-live-station-action="buy-module"]',
+	);
+	check(
+		"manufacture button prints the production fee",
+		(await manufactureButton.textContent()).includes(
+			manufacture.terms.payCr.toLocaleString("en-US"),
+		),
+	);
+	const manufactureRow = page.locator(
+		'[data-outfit-candidate="stock:pulse-laser/1/E"]',
+	);
+	check(
+		"manufacture row discloses contribution, missing tonnes, labour and margin",
+		(await manufactureRow.textContent()).includes(
+			"Alloys: 1/1 t supplied, 0 t missing",
+		) &&
+			(await manufactureRow.textContent()).includes(
+				`Labour ${manufacture.terms.labourCr} Cr`,
+			) &&
+			(await manufactureRow.textContent()).includes(
+				`Margin ${manufacture.terms.marginCr} Cr`,
+			),
+	);
+	await page.screenshot({ path: `${out}/manufacture.png` });
+	await manufactureButton.click();
+	const manufactured = await page.evaluate(() => {
+		const g = window.__seelite;
+		g.selectOutfitting("candidate", "stock:pulse-laser/1/E");
+		g.updateCockpit();
+		return {
+			cash: g.commander.credits,
+			alloys: g.commander.cargo.Alloys ?? 0,
+			next: g.stationConsoleCache.outfitting.offer.manufacture,
+		};
+	});
+	check(
+		"manufacture consumes the tonne and charges the displayed fee once",
+		manufactured.alloys === 0 &&
+			manufactured.cash === manufacture.before - manufacture.terms.payCr,
+	);
+	check(
+		"an empty contribution shows missing tonnes and pays list on repeat",
+		manufactured.next.components[0].missingT ===
+			manufactured.next.components[0].tonnes &&
+			manufactured.next.payCr === manufactured.next.listCr &&
+			(await manufactureRow.textContent()).includes(
+				"Alloys: 0/1 t supplied, 1 t missing",
+			),
+	);
+	await page.evaluate(() => {
+		const g = window.__seelite;
+		const saved = window.__yardProbeSaved;
+		g.consoleInput = saved.input;
+		g.commander = saved.commander;
+		g.ladders = saved.ladders;
+		delete window.__yardProbeSaved;
+		g.stationConsoleRevision++;
+		g.updateCockpit();
+	});
 	// #925: the fitted plant and Extra Energy Units set the flown bank, through
 	// the console's own transactions; the expected figures come off the page.
 	const bank = await page.evaluate(async () => {

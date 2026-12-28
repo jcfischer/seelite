@@ -53,6 +53,7 @@ import type { HoldBids, HoldSummary } from "./hold";
 import { escapeHtml } from "./escape-html";
 import { outfittingBody } from "./outfitting-view";
 import type { OutfittingScreen } from "./outfitting";
+import { yardTermsText } from "./yard-terms";
 import { HOLD_STYLE, holdBody } from "./hold-view";
 import {
 	LADDER_STYLE,
@@ -1682,7 +1683,7 @@ export class LiveCockpit {
 							? '<span class="lc-station-locked">LOCKED</span>'
 							: '<span class="lc-station-locked">—</span>';
 			}
-			return `<div class="lc-station-row" data-live-hull-row="${escapeHtml(offer.hull)}" data-live-hull-reason="${offer.reason ?? ""}"><span>${name}</span><span class="lc-station-cell">${offer.listCr > 0 ? `${cr(offer.listCr)} Cr` : "—"}</span><span class="lc-station-cell" data-live-hull-net>${offer.reason === "hull-owned" ? "—" : net}</span><span class="lc-station-cell${offer.accepted ? "" : " lc-station-locked"}" data-live-hull-note>${escapeHtml(note)}</span>${action}</div>`;
+			return `<div class="lc-station-row" data-live-hull-row="${escapeHtml(offer.hull)}" data-live-hull-reason="${offer.reason ?? ""}"><span>${name}${offer.manufacture ? `<small>${escapeHtml(yardTermsText(offer.manufacture))}</small>` : ""}</span><span class="lc-station-cell">${offer.listCr > 0 ? `${cr(offer.listCr)} Cr` : "—"}</span><span class="lc-station-cell" data-live-hull-net>${offer.reason === "hull-owned" ? "—" : net}</span><span class="lc-station-cell${offer.accepted ? "" : " lc-station-locked"}" data-live-hull-note>${escapeHtml(note)}</span>${action}</div>`;
 		};
 		const tradeIn = yard.offers.find((offer) => offer.hull !== yard.flown);
 		const head = tradeIn
@@ -1763,7 +1764,7 @@ export class LiveCockpit {
 					default:
 						action = `<button class="lc-station-action" type="button" data-live-station-action="buy-equipment" data-live-station-name="${name}">BUY</button>`;
 				}
-				return `<div class="lc-station-row" data-live-equipment="available"><span>${name}</span><span class="lc-station-cell">${entry.priceCr} Cr</span><span class="lc-station-cell">${held}</span>${action}</div>`;
+				return `<div class="lc-station-row" data-live-equipment="available"><span>${name}${entry.manufacture ? `<small>${escapeHtml(yardTermsText(entry.manufacture))}</small>` : ""}</span><span class="lc-station-cell">${entry.priceCr} Cr</span><span class="lc-station-cell">${held}</span>${action}</div>`;
 			})
 			.join("");
 		const unavailable = screen.unavailable
