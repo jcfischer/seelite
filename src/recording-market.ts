@@ -2,6 +2,7 @@ import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { PRICE_DISPLAY_STEP_CR } from "./market";
 import { lostAtS } from "./incident-attack";
 import {
+	blocksBuyer,
 	INCIDENT_MEMORY_LIMIT,
 	recordingFact,
 	type IncidentMemory,
@@ -102,6 +103,7 @@ function exclusiveOffer(
 				beneficiary: receipt.buyer,
 				destination: row.binding.to,
 				atS: receipt.atS,
+				untilS: receipt.atS + EXCLUSIVE_WINDOW_S,
 				status: "pending",
 			},
 		],
@@ -164,14 +166,11 @@ export function recordingOffer(
 	if (step === "recording-destroy") return { label: "Destroy local copy" };
 	const buyer = BUYERS[step];
 	const known = recipients(row, m);
-	const promisedElsewhere = m.promises.some(
-		(p) =>
-			p.subject === "recording" && p.beneficiary !== buyer && bindsAt(p, at),
-	);
 	if (
 		known.has(buyer) ||
 		m.receipts.length >= INCIDENT_MEMORY_LIMIT ||
-		promisedElsewhere !== (step === "recording-breach")
+		blocksBuyer(m.promises, "recording", buyer, at) !==
+			(step === "recording-breach")
 	)
 		return null;
 	const intervals = Math.floor((at - lostAtS(row)) / DERELICT_SALVAGER_S);

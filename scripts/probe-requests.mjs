@@ -2200,12 +2200,8 @@ try {
 	};
 	const keepDeal = () =>
 		dealPage.evaluate(async () => {
-			const ws = await import("/src/world-state.ts");
-			const g = window.__seelite;
-			return {
-				world: JSON.stringify(ws.serializeWorld(g.worldAtClock())),
-				commander: JSON.stringify(g.commander),
-			};
+			const { serializeSave } = await import("/src/save-envelope.ts");
+			return serializeSave(window.__seelite.saveEnvelope());
 		});
 	const resumeDeal = (kept, laterS = 0) =>
 		dealPage.evaluate(
@@ -2213,8 +2209,9 @@ try {
 				const g = window.__seelite;
 				const ws = await import("/src/world-state.ts");
 				const { advanceSystem } = await import("/src/sim.ts");
-				const world = ws.parseWorld(JSON.parse(saved.world));
-				g.commander = JSON.parse(saved.commander);
+				const { parseSave } = await import("/src/save-envelope.ts");
+				const { world, commander } = parseSave(saved);
+				g.commander = commander.state;
 				g.world.gameTime = world.gameTime + wait;
 				advanceSystem(g.world.system, g.world.gameTime);
 				g.commerceWorld = world;
@@ -2227,32 +2224,48 @@ try {
 		dealPage.evaluate(async (refinery) => {
 			const g = window.__seelite;
 			const ws = await import("/src/world-state.ts");
+			const { generateGalaxy } = await import("/src/galaxy.ts");
+			const { generateContents } = await import("/src/system.ts");
+			const { buildHaulerPlans } = await import("/src/inter-system-traffic.ts");
 			const { advanceSystem } = await import("/src/sim.ts");
 			const { record } = g.world.system;
-			const world = structuredClone(g.worldAtClock());
-			const env = world.galaxies[record.galaxy];
+			const live = structuredClone(g.worldAtClock());
+			const env = live.galaxies[record.galaxy];
 			for (const row of env.missingShipments) {
 				for (const item of Object.values(row.items)) item.state = "handed-over";
-				row.resolvedAtS ??= world.gameTime;
-				row.marketAppliedAtS ??= world.gameTime;
+				row.resolvedAtS ??= live.gameTime;
+				row.marketAppliedAtS ??= live.gameTime;
 			}
 			env.shipmentCadence = { heard: 1, jumpsLeft: 0 };
+			const galaxy = generateGalaxy(live.seed, record.galaxy);
+			const homes = buildHaulerPlans(galaxy, record.index, (index) =>
+				generateContents(galaxy.systems[index]),
+			).map((plan) => plan.actor);
+			const quiet = ws.advanceTo(ws.newWorld(live.seed), live.gameTime);
+			quiet.galaxies[record.galaxy] = {
+				...quiet.galaxies[record.galaxy],
+				missingShipments: env.missingShipments,
+				shipmentCadence: env.shipmentCadence,
+			};
 			for (let n = 1; n < 60; n++) {
 				const next = ws.reserveMissingShipment(
 					ws.recordShipmentDeparture(
-						ws.advanceTo(world, world.gameTime + n * 60),
+						ws.advanceTo(quiet, live.gameTime + n * 60),
 						record.galaxy,
 						record.index,
 					),
 					record,
-					g.trafficActors,
+					homes,
 				);
 				const row = next.galaxies[record.galaxy].missingShipments.at(-1);
 				if (row.resolvedAtS !== undefined || row.attack) continue;
 				if (row.binding.to !== refinery) continue;
+				env.missingShipments.push(row);
 				g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
 				advanceSystem(g.world.system, g.world.gameTime);
-				g.adoptWorld(ws.advanceTo(next, g.world.gameTime));
+				g.adoptWorld(
+					ws.advanceTo(ws.advanceTo(live, next.gameTime), g.world.gameTime),
+				);
 				return true;
 			}
 			return false;

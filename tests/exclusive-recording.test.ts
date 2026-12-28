@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { promiseLines, tipsWithheldUntilS } from "../src/breach-report";
+import {
+	promiseLines,
+	relayBreaches,
+	tipsWithheldUntilS,
+} from "../src/breach-report";
 import { carrierKey } from "../src/carrier-key";
 import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
 import {
@@ -25,7 +29,11 @@ import {
 } from "../src/missing-shipment-handoff";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
 import { recordingOffer } from "../src/recording-market";
-import { EXCLUSIVE_WINDOW_S } from "../src/recording-promise";
+import {
+	bindsAt,
+	EXCLUSIVE_WINDOW_S,
+	exclusiveUntilS,
+} from "../src/recording-promise";
 import {
 	newCommanderRecord,
 	parseSave,
@@ -56,7 +64,6 @@ const stations = generateContents(record).stations;
 const elsewhere = stations.find(
 	(s) => s.type !== "outpost" && s.id !== binding.to,
 )!;
-const outpost = { id: "unlawful" };
 const port = {
 	galaxy: 0,
 	system: binding.system,
@@ -213,9 +220,9 @@ describe("the exclusive bid", () => {
 			beneficiary: "merchant",
 			destination: binding.to,
 			atS: copy.world.gameTime,
+			untilS: copy.world.gameTime + EXCLUSIVE_WINDOW_S,
 			status: "pending",
 		});
-		expect(EXCLUSIVE_WINDOW_S).toBe(DERELICT_SALVAGER_S);
 		expect(report(sold).lines).toContain(
 			`Exclusive to the merchant at ${stationName(binding.to)} until ${Math.round(copy.world.gameTime + EXCLUSIVE_WINDOW_S)} s.`,
 		);
@@ -497,7 +504,15 @@ describe("how the merchant finds out", () => {
 		const breachAtS = promiseOf(broken).breach!.atS;
 		const stayed = dockedAt(broken, binding.to);
 		expect(stayed.world).toBe(broken.world);
-		expect(dockedAt(broken, outpost.id).world).toBe(broken.world);
+		const relayedAt = (stationId: string) =>
+			relayBreaches(
+				broken.world,
+				{ galaxy: 0, system: 1, stationId },
+				broken.world.gameTime,
+			);
+		expect(relayedAt("station-trade")).not.toBe(broken.world);
+		expect(relayedAt("station-outpost")).toBe(broken.world);
+		expect(relayedAt("nowhere")).toBe(broken.world);
 		const out = reload(dockedAt(broken, elsewhere.id));
 		expect(promiseOf(out).breach).toEqual({
 			buyer: "authority",
@@ -785,6 +800,15 @@ describe("the saved breach", () => {
 		).toBe("broken");
 	});
 
+	test("a promise that ends as it is made is refused", () => {
+		const s = promised();
+		const memory = structuredClone(memoryOf(s));
+		memory.promises[0].untilS = memory.promises[0].atS;
+		expect(() => parseIncidentMemory(memory, row(s), s.world.gameTime)).toThrow(
+			"incident memory",
+		);
+	});
+
 	test("reads back at every bound", () => {
 		for (const mutate of [
 			(m: IncidentMemory) => {
@@ -801,6 +825,46 @@ describe("the saved breach", () => {
 			},
 		])
 			expect(parse(mutate)).not.toThrow();
+	});
+
+	test("the agreed end holds, and a promise without one lasts the usual window", () => {
+		const promise = promiseOf(promised());
+		expect(
+			bindsAt({ ...promise, untilS: promise.atS + 5 }, promise.atS + 4),
+		).toBe(true);
+		expect(
+			bindsAt({ ...promise, untilS: promise.atS + 5 }, promise.atS + 5),
+		).toBe(false);
+		const { untilS, ...old } = promise;
+		expect(exclusiveUntilS(old)).toBe(untilS!);
+		expect(
+			parse((m) => {
+				delete m.promises[0].untilS;
+			}),
+		).not.toThrow();
+	});
+
+	test("a passage has no agreed end", () => {
+		const trip = (untilS?: number) =>
+			parse((m) => {
+				m.contacts.push({
+					name: "Mara",
+					fact: "recording",
+					atS: binding.lossAtS,
+				});
+				m.promises.push({
+					id: "trip",
+					kind: "passage",
+					subject: "Mara",
+					beneficiary: "Mara",
+					destination: "home",
+					atS: binding.lossAtS,
+					status: "pending",
+					...(untilS === undefined ? {} : { untilS }),
+				});
+			});
+		expect(trip()).not.toThrow();
+		expect(trip(1e6)).toThrow("incident memory");
 	});
 
 	test("a sale breaks the promise until the moment it ends", () => {
@@ -825,6 +889,12 @@ describe("the saved breach", () => {
 		},
 		"a kept promise": (m) => {
 			m.promises[0].status = "pending";
+		},
+		"an end before the breach": (m) => {
+			m.promises[0].untilS = breach(m).atS;
+		},
+		"no real end": (m) => {
+			m.promises[0].untilS = Number.POSITIVE_INFINITY;
 		},
 		"a settled promise": (m) => {
 			m.promises[0].status = "settled";
@@ -898,6 +968,9 @@ describe("the saved breach", () => {
 		for (const mutate of [
 			(m: any) => {
 				delete m.promises[0].breach;
+			},
+			(m: any) => {
+				m.promises[0].untilS += 1;
 			},
 			(m: any) => {
 				delete m.promises[0].breach.heardAtS;

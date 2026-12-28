@@ -1,12 +1,13 @@
 import type { IncidentPromise } from "./incident-memory";
 
-/** How long an exclusive promise binds, and how long a merchant withholds tips
- *  after hearing it was broken. Its own figure: saved breaches are checked
- *  against it, so derelict tuning must not move it. */
+/** How long a new exclusive promise binds, and how long a merchant withholds
+ *  tips after hearing it was broken. */
 export const EXCLUSIVE_WINDOW_S = 8 * 60 * 60;
 
+/** When an exclusive promise ends: as agreed, or by today's window for one saved
+ *  without its end. */
 export const exclusiveUntilS = (p: IncidentPromise) =>
-	p.atS + EXCLUSIVE_WINDOW_S;
+	p.untilS ?? p.atS + EXCLUSIVE_WINDOW_S;
 
 /** Whether `p` keeps its recording from everyone but its beneficiary at `at`. */
 export const bindsAt = (p: IncidentPromise, at: number) =>

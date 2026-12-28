@@ -30,6 +30,7 @@ export interface IncidentPromise {
 	beneficiary: string;
 	destination: string;
 	atS: number;
+	untilS?: number;
 	status: "pending" | "settled" | "broken";
 	breach?: PromiseBreach;
 }
@@ -78,7 +79,8 @@ function rows(raw: unknown): any[] {
 function unique(values: unknown[]) {
 	if (new Set(values).size !== values.length) fail();
 }
-const blocksBuyer = (
+/** Whether a promise in force at `at` keeps `fact` from `buyer`. */
+export const blocksBuyer = (
 	promises: IncidentPromise[],
 	fact: string,
 	buyer: string,
@@ -106,6 +108,7 @@ const keptPromises = (previous: IncidentPromise[], next: IncidentPromise[]) =>
 				n.beneficiary === p.beneficiary &&
 				n.destination === p.destination &&
 				n.atS === p.atS &&
+				n.untilS === p.untilS &&
 				(p.status === "pending" || n.status === p.status) &&
 				keptBreach(p, n),
 		),
@@ -205,6 +208,7 @@ export function parseIncidentMemory(
 			"beneficiary",
 			"destination",
 			"atS",
+			"untilS",
 			"status",
 			"breach",
 		]);
@@ -215,10 +219,16 @@ export function parseIncidentMemory(
 		)
 			fail();
 		if (p.kind === "passage") {
-			if (!contacts.some((c) => c.name === p.subject && c.atS <= p.atS)) fail();
+			if (
+				p.untilS !== undefined ||
+				!contacts.some((c) => c.name === p.subject && c.atS <= p.atS)
+			)
+				fail();
 		} else if (p.kind === "exclusive") {
 			const f = fact(p.subject);
-			if (!f || p.atS < f.atS) fail();
+			const until = exclusiveUntilS(p as IncidentPromise);
+			if (!f || p.atS < f.atS || !Number.isFinite(until) || until <= p.atS)
+				fail();
 		} else fail();
 	}
 	unique(promises.map((p) => p.id));
