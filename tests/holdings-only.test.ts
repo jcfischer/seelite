@@ -17,6 +17,7 @@ const OUTSIDE_HOLDINGS = [
 	"armMissingShipment",
 	"called",
 	"chargeOffence",
+	"commitFreight",
 	"compactWorld",
 	"departShipmentSystem",
 	"discoverNearbyFields",
