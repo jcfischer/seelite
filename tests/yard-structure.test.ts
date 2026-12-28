@@ -13,6 +13,7 @@ import {
 } from "../src/shipyard-flight";
 import {
 	proxyContains,
+	type ProxyPrimitive,
 	resolverPrimitive,
 	shipyardProxyBoxes,
 	stationProxy,
@@ -34,7 +35,7 @@ const vector = (v: { x: number; y: number; z: number }) =>
 const forms = ["b", "c"] as const;
 
 for (const form of forms) {
-	test(`${form}: member coordinates, widths and finishes retain the approved 88eb0b37 study`, () => {
+	test(`${form}: member coordinates, widths and finishes retain the study geometry audited by check-yard-study`, () => {
 		const approved = {
 			b: "796630872a162524591c91e92f1f00d6b9b1e91d1cdb89d84b04d9b5b217c8b2",
 			c: "7d3beea57c0b4e96e9dc25b4e7a7018ed91ad438eff3b3ac803d2e148d05a298",
@@ -236,6 +237,10 @@ for (const form of forms) {
 		const boxes = shipyardProxyBoxes(form).yard.slice(
 			-yardStructureMembers(form).length,
 		);
+		const paired = yardStructureMembers(form).map((member, i) => ({
+			member,
+			box: boxes[i],
+		}));
 		let offset = 0;
 		const radius = corridorRadiusKm(STATION_GEOMETRY.shipyard.aperture);
 		try {
@@ -244,14 +249,9 @@ for (const form of forms) {
 				const g = (child as T.Mesh).geometry;
 				const p = g.getAttribute("position");
 				const finish = child.name;
-				const members = yardStructureMembers(form).filter(
-					(m) => m.finish === finish,
-				);
+				const members = paired.filter(({ member }) => member.finish === finish);
 				for (let j = 0; j < members.length; j++) {
-					const index = yardStructureMembers(form).findIndex(
-						(m) => JSON.stringify(m) === JSON.stringify(members[j]),
-					);
-					const box = boxes[index];
+					const { box } = members[j];
 					const points: T.Vector3[] = [];
 					for (let k = 0; k < 24; k++) {
 						const v = new T.Vector3()
@@ -311,25 +311,80 @@ function free(form: YardStructureForm, point: T.Vector3, radius: number) {
 	);
 }
 
-test("Foundry roof bays and Slipway's interrupted arc keep usable gaps", () => {
-	for (const z of [160, -121])
-		for (const x of [-400, -240, 0, 240, 400])
-			expect(free("b", new T.Vector3(x, 390, z), 16)).toBe(true);
-	for (const side of [-1, 1])
-		for (const z of [302, 18, -260]) {
-			expect(free("b", new T.Vector3(side * 240, 470, z), 16)).toBe(true);
-			expect(free("b", new T.Vector3(side * 240, 359, z), 0)).toBe(false);
+function clearPath(
+	primitives: readonly ProxyPrimitive[],
+	path: T.Vector3[],
+	radius: number,
+) {
+	for (let leg = 1; leg < path.length; leg++) {
+		const from = path[leg - 1],
+			to = path[leg];
+		const distance = from.distanceTo(to);
+		const steps = Math.max(1, Math.ceil(distance / 0.001));
+		const coveringRadius = radius + distance / steps / 2;
+		for (let i = 0; i <= steps; i++) {
+			const p = from.clone().lerp(to, i / steps);
+			if (proxyContains(primitives, p.x, p.y, p.z, coveringRadius))
+				return false;
 		}
-	for (const a of [157, 180, 203]) {
-		const radians = (a * Math.PI) / 180;
+	}
+	return true;
+}
+
+function passage(form: YardStructureForm, path: T.Vector3[]) {
+	return clearPath(
+		stationProxy("shipyard", form, 0, 0)!.static,
+		path.map((p) => vector(yardStructurePoint(form, p)).multiplyScalar(0.001)),
+		0.016,
+	);
+}
+
+test("continuous path coverage catches an obstruction between samples and away from the centreline", () => {
+	const path = [new T.Vector3(), new T.Vector3(0.01, 0, 0)];
+	const box: ProxyPrimitive = {
+		kind: "box",
+		cx: 0.0045,
+		cy: 0.0009,
+		cz: 0,
+		hx: 0.00001,
+		hy: 0.00001,
+		hz: 0.00001,
+	};
+	expect(clearPath([], path, 0.001)).toBe(true);
+	expect(clearPath([box], path, 0.001)).toBe(false);
+	expect(clearPath([{ ...box, cy: 0.002 }], path, 0.001)).toBe(true);
+});
+
+test("Foundry roof bays and Slipway's interrupted curve retain continuous 16 m radius routes", () => {
+	for (const [z, y] of [
+		[160, 420],
+		[-121, 390],
+	])
 		expect(
-			free(
-				"c",
-				new T.Vector3(732 * Math.sin(radians), -90, 732 * Math.cos(radians)),
-				16,
+			passage(
+				"b",
+				[-400, 400].map((x) => new T.Vector3(x, y, z)),
 			),
 		).toBe(true);
+	expect(free("b", new T.Vector3(260, 390, 160), 16)).toBe(false);
+	for (const side of [-1, 1])
+		for (const z of [302, 18, -260]) {
+			expect(
+				passage("b", [
+					new T.Vector3(side * 240, 470, z - 70),
+					new T.Vector3(side * 240, 470, z + 70),
+				]),
+			).toBe(true);
+			expect(free("b", new T.Vector3(side * 240, 359, z), 0)).toBe(false);
+		}
+	const slipway = [];
+	for (let a = 157; a <= 203; a++) {
+		const radians = (a * Math.PI) / 180;
+		slipway.push(
+			new T.Vector3(732 * Math.sin(radians), -90, 732 * Math.cos(radians)),
+		);
 	}
+	expect(passage("c", slipway)).toBe(true);
 	for (const a of [42, 88, 272, 318]) {
 		const radians = (a * Math.PI) / 180;
 		expect(

@@ -25,11 +25,16 @@ export type YardMember = {
 	finish: (typeof yardStructureFinishes)[number];
 };
 
-/** Approved roof bridges and outer arc, in the study's export frame (metres). https://github.com/jcfischer/seelite/issues/1536 */
+/** Approved roof bridges and outer curve, in the study's export frame (metres). https://github.com/jcfischer/seelite/issues/1536 */
 export function yardStructureMembers(form: YardStructureForm): YardMember[] {
 	const parts: YardMember[] = [];
-	function link(from: Vec3, to: Vec3, width: number, metal = 0) {
-		parts.push({ from, to, width, finish: yardStructureFinishes[metal] });
+	function link(
+		from: Vec3,
+		to: Vec3,
+		width: number,
+		finish: YardMember["finish"] = "pale-steel-1",
+	) {
+		parts.push({ from, to, width, finish });
 	}
 	function lattice(
 		a: Vec3,
@@ -51,10 +56,15 @@ export function yardStructureMembers(form: YardStructureForm): YardMember[] {
 					node(i, i % 2, s),
 					node(i + 1, 1 - (i % 2), s),
 					thickness * 0.69,
-					3,
+					"machined-alloy",
 				);
 				if (i % 2 === 0)
-					link(node(i, 0, s), node(i, 1, s), thickness * 0.65, 1);
+					link(
+						node(i, 0, s),
+						node(i, 1, s),
+						thickness * 0.65,
+						"dark-structure",
+					);
 			}
 		}
 		for (let i = 0; i <= bays; i++)
@@ -63,16 +73,16 @@ export function yardStructureMembers(form: YardStructureForm): YardMember[] {
 					node(i, h, -2),
 					node(i, h, 2),
 					thickness * 1.42,
-					i % 2 === 0 ? 2 : 1,
+					i % 2 === 0 ? "service-ochre" : "dark-structure",
 				);
-		link(node(0, 0, 0), node(bays, 0, 0), thickness * 2.15, 1);
+		link(node(0, 0, 0), node(bays, 0, 0), thickness * 2.15, "dark-structure");
 	}
 	if (form === "b") {
 		for (const side of [-1, 1]) {
 			for (const z of [302, 18, -260]) {
 				const end = side * 465;
 				for (const x of [side * 12, end])
-					link(v3(x, 265, z), v3(x, 419, z), 15, 1);
+					link(v3(x, 265, z), v3(x, 419, z), 15, "dark-structure");
 				lattice(v3(side * 12, 359, z), v3(end, 359, z), v3(0, 61, 0), 8, 8);
 			}
 			lattice(
@@ -93,8 +103,8 @@ export function yardStructureMembers(form: YardStructureForm): YardMember[] {
 			lattice(point(i, 732, -68), point(i + 1, 732, -68), v3(0, 83, 0), 3, 6);
 			for (const j of [i, i + 1]) {
 				if (j === i + 1 && j !== 7 && j !== 18) continue;
-				link(point(j, 674, 46), point(j, 732, 15), 10, 2);
-				link(point(j, 674, -49), point(j, 732, -68), 10, 1);
+				link(point(j, 674, 46), point(j, 732, 15), 10, "service-ochre");
+				link(point(j, 674, -49), point(j, 732, -68), 10, "dark-structure");
 				link(point(j, 674, -49), point(j, 732, 15), 6);
 			}
 		}

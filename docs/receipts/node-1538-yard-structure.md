@@ -1,8 +1,10 @@
-# Foundry roof bridges and Slipway outer arc: node #1538
+# Foundry roof bridges and Slipway outer curve: node #1538
 
 ## Current result
 
-The production builders add the approved Foundry roof bridges and Slipway outer arc from study `88eb0b3746a5ab7ea16380cebdecc6f8c0aeef9e`. The historical worktree is absent; the study was read from that commit in `/Users/fischer/work/cyphr/spark/seelite` without changing its checkout. A direct comparison found identical endpoints, widths and finishes for all 408 Foundry and 370 Slipway members, with zero endpoint difference.
+The production builders add the approved Foundry roof bridges and Slipway outer curve from study `88eb0b3746a5ab7ea16380cebdecc6f8c0aeef9e`. The historical worktree is absent; the study was read from that commit in `/Users/fischer/work/cyphr/spark/seelite` without changing its checkout. The reproducible comparison below finds identical endpoints, widths and finishes for all 408 Foundry and 370 Slipway members, with zero endpoint difference.
+
+Run `bun scripts/check-yard-study.ts /Users/fischer/work/cyphr/spark/seelite` (or pass any local repository containing the approved commit). The checker reads that commit's original `design.ts` with `git show`, verifies source SHA-256 `d317da3772d896ab1e244632745722548e8c0953d1eb94bfa276cf16b21e4940`, evaluates the original study generator, and compares every member to production. It prints the study-derived hashes pinned by the unit test. This ties those regression hashes to independent study output rather than to an earlier production run. The successful round-one comparison is saved in `/Users/fischer/work/cyphr/spark/seelite-looks/1538/study-comparison-review-1.jsonl`.
 
 The existing GLBs, work-light maps, work-light probe grids, access spines, drum, navigation fixtures and planetary lighting remain in place. New members use four material batches per yard, as in the approved study, and metric UVs at its 22 m tile scale. Like the Gantry integration, the addition happens before the template is shared and split into static yard and spinning drum. The original baked map stays on the original surfaces; new members have no invented bake coordinates. Steel members receive the existing station finish and planet-light binding. Ochre stays the existing service finish, which `bindStationSteel` deliberately excludes from its steel recolouring and planet-light patch; it still receives the normal PBR key and environment lighting, like the original ochre fittings. The lighting test consequently expects the parent-light patch on the three steel finishes.
 
@@ -16,7 +18,11 @@ Each square beam has one matching oriented box in the station's static frame. Re
 
 No flight collision solver, separation distance, contact tolerance, advancement target or iteration limit changes. The new widths exceed the existing 0.7 m minimum extent. A 200 m sweep at `MAX_DT` meets every one of the 778 new members with an impact before the end of the tick and no ghost. The existing all-form arrival, launch, aperture, restore and cruise checks exercise the complete station proxies.
 
-Attachment checks seed members where their ends reach the shipped static yard's triangle surfaces, excluding the rotating drum, then traverse intersecting oriented member boxes. Both structures have no floating component. Gap checks preserve 16 m radius passages above and between the Foundry bridges and below Slipway's interrupted arc, while checking that nearby chords remain solid. The three named pressurised access meshes retain their original geometry in both yards. Slipway's pre-existing access spine still occupies the middle of the omitted arc at its own height; the usable path passes below it. Existing shipyard checks retain the 1.5 m vertex-coverage and 10 m empty-space limits and the swept docking opening.
+Attachment checks seed members where their ends reach the shipped static yard's triangle surfaces, excluding the rotating drum, then traverse intersecting oriented member boxes. Both structures have no floating component. The three named pressurised access meshes retain their original geometry in both yards. Slipway's pre-existing access spine still occupies the middle of the omitted curve at its own height; the checked route passes below it. Existing shipyard checks retain the 1.5 m vertex-coverage and 10 m empty-space limits and the swept docking opening.
+
+Gap tests now cover continuous 16 m radius tubes along explicit polylines against the complete static station proxy. In study metres, Foundry's between-bridge routes run from x = −400 to 400 at (y, z) = (420, 160) and (390, −121). Six over-bridge routes run along z ±70 m about each bridge centre at x = ±240, y = 470. Slipway's route joins one-degree waypoints from 157° through 203°, at radius 732 m and y = −90. Each straight segment is divided into intervals at most 1 m long, and every endpoint is checked with radius 16 m plus half its interval length. Every point on a segment is within that extra radius of a checked endpoint, so these checks cover the entire tube, including above and below its centreline. A synthetic obstruction between samples and off the centreline makes the test fail; nearby chords still test solid. These are clearance proofs for those static routes, not a general flight or manoeuvring claim.
+
+The earlier isolated points did not establish continuous passages. In particular, the front Foundry crossing at y = 390, z = 160 meets existing fittings near x = ±220 and ±260 between the old samples. The revised front route uses y = 420; a negative check retains the obstruction at (260, 390, 160). Geometry and collision tolerances were not changed to clear the test.
 
 ## Asset preflight
 
@@ -91,6 +97,18 @@ Raw timing blocks, build hashes, renderer, errors and clip metadata: `/Users/fis
 
 
 ## Delivery checks and review
+
+### Sage round 1 follow-up
+
+All eight findings are addressed. The instrument separates page boot, yard controls and per-view measurement, with waypoints keyed by form. Reports start with `passed: false`, append thrown failures to `errors`, and set `passed: true` only after the final error check. Two subprocess regressions inject an Error and a thrown string at fixture boot; both reproduced the empty error list before the correction and now assert a failed report, an end time and lock release.
+
+The surface-containment test pairs members with their boxes before filtering by finish. Production member calls name their finishes instead of indexing the finish table. The receipt and source doc use the geometric term “curve”. Study provenance and continuous clearance coverage are described above.
+
+The AST comparison against `2d9cca64` found all seven browser evaluation callbacks unchanged apart from moving the exact two-form waypoint table into the controls argument. Its executable check and output are `/Users/fischer/work/cyphr/spark/seelite-looks/1538/check-yard-extraction-review-1.mjs` and `/Users/fischer/work/cyphr/spark/seelite-looks/1538/extraction-review-1.log`. Existing captures and cost observations above retain their original revision and date; this pass did not recapture them or claim a new browser pass. The supervisor's final browser gate and the principal's appearance verdict remain pending.
+
+Typecheck, formatting, script lint, comment lint, build and its output-size guard pass. The finish-pass full host suite passed all 11,889 tests across 717 files, with zero failures. Its output is retained in `/Users/fischer/work/cyphr/spark/seelite-looks/1538/review-round-1-host-checks.log`. The chained mutation command then refused the uncommitted checkout before running mutants; it requires a clean commit. Mutation is therefore run on the implementation commit, with its result recorded separately.
+
+### Initial implementation checks (historical)
 
 The targeted shipyard, Gantry, station-proxy and collision-stations checks pass. The new structure tests cover attachment, frames, UV scale, lighting preservation, surface containment, gaps and all-member sweeps. Typecheck, formatting, script lint, comment lint and build pass. The full host suite ran once: 11,883 passed and three failed. The failures were this instrument missing its required shader tally and a duplicated service-ochre material name in the two new structures. The corrections are in `67188561`; the original fittings keep their material identity, and the addition uses a dedicated ochre name, as Gantry does. All 48 affected tests across station-steel, script-gates, yard-structure, gantry-truss and shipyard-flight pass on rerun. The whole suite was not repeated, following the worker instruction. The supervisor owns the final full rerun.
 
