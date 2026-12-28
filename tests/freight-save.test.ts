@@ -267,6 +267,16 @@ describe("a lost load", () => {
 		expect(refusal(gone, { kind: "write-off", id: ID })).toBe("unknown-load");
 	});
 
+	test("is picked out from the other rows by its identity", () => {
+		const two = apply(lost(), loadEvent(300, { voyage: 5 }));
+		const id = freightLoadId({ ...LEG, voyage: 5 });
+		expect(refusal(two, { kind: "receive", id: "nothing" })).toBe(
+			"unknown-load",
+		);
+		const received = apply(at(two, 900), { kind: "receive", id });
+		expect(freight(received).loads.map(freightLoadId)).toEqual([ID]);
+	});
+
 	test("still lets the carrier sail again", () => {
 		const world = apply(lost(), loadEvent(300, { voyage: 5 }));
 		expect(freight(reload(world)).loads).toHaveLength(2);
@@ -276,7 +286,7 @@ describe("a lost load", () => {
 		for (const units of [0, -1, 1.5])
 			expect(() =>
 				commitFreight(lost(), 0, ON, recover("Food", units)),
-			).toThrow("freight");
+			).toThrow("freight: a recovery is a positive whole number of units");
 	});
 });
 
@@ -331,6 +341,17 @@ describe("station stock differences and production", () => {
 		});
 	});
 
+	test("keeps a row that only holds its next boundary", () => {
+		const world = apply(
+			at(newWorld(SEED), 50),
+			station({}, { nextEventAtS: 60 }),
+		);
+		expect(freight(reload(world)).stations[FROM]).toEqual({
+			goods: {},
+			nextEventAtS: 60,
+		});
+	});
+
 	test("never takes more than is there", () => {
 		const world = at(newWorld(SEED), 50);
 		expect(refusal(world, station({ Alloys: -10 }))).toBe("short-stock");
@@ -358,6 +379,12 @@ describe("the off-by-default switch", () => {
 			refusal(world, production, { freight: true, manufacture: false }),
 		).toBe("disabled");
 		expect(wire(world)).not.toContain("freight");
+		expect(commitFreight(world, 0, undefined, production).refused).toBe(
+			"disabled",
+		);
+		expect(() => commitFreight(world, 8, ON, loadEvent(100))).toThrow(
+			"galaxy 8",
+		);
 		apply(world, loadEvent(100), { freight: true, manufacture: false });
 		apply(world, production, { freight: false, manufacture: true });
 	});
@@ -429,66 +456,203 @@ describe("the parser", () => {
 	});
 
 	const rows: [string, () => WorldState, (s: any) => void][] = [
-		["negative stock", produced, (s) => (s.stations[OTHER].goods.Food = -64)],
-		["a zero difference", produced, (s) => (s.stations[OTHER].goods.Food = 0)],
 		[
-			"a fractional difference",
+			"Food stock is negative",
+			produced,
+			(s) => (s.stations[OTHER].goods.Food = -64),
+		],
+		[
+			"Food is not a whole difference",
+			produced,
+			(s) => (s.stations[OTHER].goods.Food = 0),
+		],
+		[
+			"Food is not a whole difference",
 			produced,
 			(s) => (s.stations[OTHER].goods.Food = 0.5),
 		],
-		["an unknown good", produced, (s) => (s.stations[OTHER].goods.Tea = 1)],
 		[
-			"a whole remainder",
+			"Tea is not a commodity",
+			produced,
+			(s) => (s.stations[OTHER].goods.Tea = 1),
+		],
+		[
+			"Tea is not a commodity",
+			produced,
+			(s) => (s.stations[OTHER].remainder.Tea = 0.5),
+		],
+		[
+			"Food remainder is not part of a unit",
 			produced,
 			(s) => (s.stations[OTHER].remainder.Food = 1),
 		],
 		[
-			"a negative remainder",
+			"Food remainder is not part of a unit",
 			produced,
-			(s) => (s.stations[OTHER].remainder.Food = -0.1),
+			(s) => (s.stations[OTHER].remainder.Food = 0),
 		],
-		["an empty station row", produced, (s) => (s.stations[TO] = { goods: {} })],
 		[
-			"a bare station id",
+			"Food remainder is not part of a unit",
+			produced,
+			(s) => (s.stations[OTHER].remainder.Food = "0.5"),
+		],
+		[
+			"remainder is not an object",
+			produced,
+			(s) => (s.stations[OTHER].remainder = 1),
+		],
+		[
+			"station goods is not an object",
+			produced,
+			(s) => (s.stations[OTHER].goods = []),
+		],
+		["station is not an object", produced, (s) => (s.stations[OTHER] = null)],
+		[
+			"station: stock is not a declared field",
+			produced,
+			(s) => (s.stations[OTHER].stock = 1),
+		],
+		[
+			"a station row says nothing",
+			produced,
+			(s) => (s.stations[TO] = { goods: {} }),
+		],
+		[
+			"station names no carrier or station in this galaxy",
 			produced,
 			(s) => (s.stations.hub = { goods: { Food: 1 } }),
 		],
 		[
-			"a boundary before activation",
+			"next event is out of order or range",
 			produced,
 			(s) => (s.stations[OTHER].nextEventAtS = 99),
 		],
-		["a wrong unit", loaded, (s) => (s.loads[0].lines[0].unit = "kg")],
-		["no units", loaded, (s) => (s.loads[0].lines[0].units = 0)],
-		["fractional units", loaded, (s) => (s.loads[0].lines[0].units = 1.5)],
-		["no lines", loaded, (s) => (s.loads[0].lines = [])],
+		["stations is not an object", produced, (s) => (s.stations = [])],
 		[
-			"a good twice",
+			"Food is not measured in that unit",
+			loaded,
+			(s) => (s.loads[0].lines[0].unit = "kg"),
+		],
+		[
+			"units is not a whole number of at least 1",
+			loaded,
+			(s) => (s.loads[0].lines[0].units = 0),
+		],
+		[
+			"units is not a whole number of at least 1",
+			loaded,
+			(s) => (s.loads[0].lines[0].units = 1.5),
+		],
+		[
+			"recovered is not a whole number of at least 0",
+			loaded,
+			(s) => (s.loads[0].lines[0].recovered = -1),
+		],
+		[
+			"cargo line: price is not a declared field",
+			loaded,
+			(s) => (s.loads[0].lines[0].price = 1),
+		],
+		[
+			"a load holds nothing outstanding",
+			loaded,
+			(s) => (s.loads[0].lines = []),
+		],
+		[
+			"one good is loaded twice",
 			loaded,
 			(s) => s.loads[0].lines.push({ ...s.loads[0].lines[0] }),
 		],
-		["an arrival at departure", loaded, (s) => (s.loads[0].arrivalAtS = 100)],
-		["a future departure", loaded, (s) => (s.loads[0].departedAtS = 101)],
-		["a future activation", loaded, (s) => (s.activatedAtS = 101)],
-		["a negative activation", loaded, (s) => (s.activatedAtS = -1)],
-		["one place at both ends", loaded, (s) => (s.loads[0].to = FROM)],
-		["a third-party owner", loaded, (s) => (s.loads[0].owner = OTHER)],
-		["a system outside the galaxy", loaded, (s) => (s.loads[0].to = "999:x")],
-		["a negative voyage", loaded, (s) => (s.loads[0].voyage = -1)],
-		["an unknown direction", loaded, (s) => (s.loads[0].direction = "up")],
-		["a duplicate load", loaded, (s) => s.loads.push({ ...s.loads[0] })],
+		["cargo is not a list", loaded, (s) => (s.loads[0].lines = {})],
 		[
-			"two loads in transit for one carrier",
+			"arrival is out of order or range",
+			loaded,
+			(s) => (s.loads[0].arrivalAtS = 100),
+		],
+		[
+			"arrival is out of order or range",
+			loaded,
+			(s) => (s.loads[0].arrivalAtS = 99),
+		],
+		[
+			"departure is out of order or range",
+			loaded,
+			(s) => (s.loads[0].departedAtS = 101),
+		],
+		[
+			"departure is out of order or range",
+			loaded,
+			(s) => (s.loads[0].departedAtS = 99),
+		],
+		[
+			"activation is out of order or range",
+			loaded,
+			(s) => (s.activatedAtS = 101),
+		],
+		[
+			"activation is out of order or range",
+			loaded,
+			(s) => (s.activatedAtS = -1),
+		],
+		[
+			"activation is out of order or range",
+			loaded,
+			(s) => (s.activatedAtS = "100"),
+		],
+		["a load goes somewhere else", loaded, (s) => (s.loads[0].to = FROM)],
+		["a third party holds title", loaded, (s) => (s.loads[0].owner = OTHER)],
+		[
+			"source names no carrier or station in this galaxy",
+			loaded,
+			(s) => (s.loads[0].from = "hub"),
+		],
+		[
+			"destination names no carrier or station in this galaxy",
+			loaded,
+			(s) => (s.loads[0].to = "256:x"),
+		],
+		[
+			"destination names no carrier or station in this galaxy",
+			loaded,
+			(s) => (s.loads[0].to = ["7:x"]),
+		],
+		[
+			"carrier names no carrier or station in this galaxy",
+			loaded,
+			(s) => (s.loads[0].carrier = "hauler"),
+		],
+		[
+			"instance is not a whole number of at least 0",
+			loaded,
+			(s) => (s.loads[0].instance = -1),
+		],
+		[
+			"voyage is not a whole number of at least 0",
+			loaded,
+			(s) => (s.loads[0].voyage = -1),
+		],
+		["unknown direction", loaded, (s) => (s.loads[0].direction = "up")],
+		["duplicate load", loaded, (s) => s.loads.push({ ...s.loads[0] })],
+		[
+			"one carrier holds two loads",
 			loaded,
 			(s) => s.loads.push({ ...s.loads[0], voyage: 5 }),
 		],
 		[
-			"recovery without loss",
+			"too many loads",
+			loaded,
+			(s) => {
+				for (let i = 0; i < FREIGHT_LOAD_LIMIT; i++)
+					s.loads.push({ ...s.loads[0], carrier: `${i}:extra` });
+			},
+		],
+		[
+			"recovery without a loss",
 			loaded,
 			(s) => (s.loads[0].lines[0].recovered = 1),
 		],
 		[
-			"a load in transit behind the cursor",
+			"a load contradicts its carrier's cursor",
 			loaded,
 			(s) =>
 				(s.cursors[CARRIER] = {
@@ -499,37 +663,117 @@ describe("the parser", () => {
 					atS: 100,
 				}),
 		],
-		["a loss with no cursor", lost, (s) => delete s.cursors[CARRIER]],
 		[
-			"a loss ahead of the cursor",
+			"a load contradicts its carrier's cursor",
+			lost,
+			(s) => delete s.cursors[CARRIER],
+		],
+		[
+			"a load contradicts its carrier's cursor",
 			lost,
 			(s) => (s.cursors[CARRIER].voyage = 3),
 		],
-		["a loss before departure", lost, (s) => (s.loads[0].loss.atS = 99)],
-		["a loss in the future", lost, (s) => (s.loads[0].loss.atS = 301)],
-		["a loss with no cause", lost, (s) => delete s.loads[0].loss.cause],
+		["loss is out of order or range", lost, (s) => (s.loads[0].loss.atS = 99)],
+		["loss is out of order or range", lost, (s) => (s.loads[0].loss.atS = 301)],
 		[
-			"a settled row left behind",
+			"loss: by is not a declared field",
+			lost,
+			(s) => (s.loads[0].loss.by = "me"),
+		],
+		["loss is not an object", lost, (s) => (s.loads[0].loss = 1)],
+		[
+			"freight loss cause is not an object",
+			lost,
+			(s) => delete s.loads[0].loss.cause,
+		],
+		[
+			"a load holds nothing outstanding",
 			lost,
 			(s) => {
 				for (const line of s.loads[0].lines) line.recovered = line.units;
 			},
 		],
 		[
-			"more recovered than lost",
+			"more recovered than was loaded",
 			lost,
 			(s) => (s.loads[0].lines[0].recovered = 13),
 		],
-		["an unknown outcome", lost, (s) => (s.cursors[CARRIER].outcome = "sold")],
-		["a future cursor", lost, (s) => (s.cursors[CARRIER].atS = 301)],
-		["an undeclared field", loaded, (s) => (s.extra = 1)],
-		["an undeclared load field", loaded, (s) => (s.loads[0].status = "lost")],
-		["loads that are not a list", loaded, (s) => (s.loads = {})],
+		["unknown outcome", lost, (s) => (s.cursors[CARRIER].outcome = "sold")],
+		[
+			"cursor is out of order or range",
+			lost,
+			(s) => (s.cursors[CARRIER].atS = 301),
+		],
+		[
+			"cursor names no carrier or station in this galaxy",
+			lost,
+			(s) => (s.cursors.hauler = s.cursors[CARRIER]),
+		],
+		[
+			"cursor: note is not a declared field",
+			lost,
+			(s) => (s.cursors[CARRIER].note = 1),
+		],
+		["cursor is not an object", lost, (s) => (s.cursors[CARRIER] = 1)],
+		["cursors is not an object", lost, (s) => (s.cursors = [])],
+		["state: extra is not a declared field", loaded, (s) => (s.extra = 1)],
+		[
+			"load: status is not a declared field",
+			loaded,
+			(s) => (s.loads[0].status = "lost"),
+		],
+		["load is not an object", loaded, (s) => (s.loads[0] = 1)],
+		["loads is not a list", loaded, (s) => (s.loads = {})],
 	];
-	for (const [what, world, edit] of rows)
-		test(`rejects ${what}`, () => {
-			expect(() => parseWorld(rehashedEdit(world(), edit))).toThrow(/freight/);
+	for (const [i, [message, world, edit]] of rows.entries())
+		test(`row ${i} rejects: ${message}`, () => {
+			const from = message.startsWith("freight loss")
+				? "world-state"
+				: "freight";
+			expect(() => parseWorld(rehashedEdit(world(), edit))).toThrow(
+				`${from}: ${message}`,
+			);
 		});
+
+	test("rejects a domain that is not an object", () => {
+		for (const domain of [null, [], "x", 1]) {
+			const body = JSON.parse(JSON.stringify(serializeWorld(loaded())));
+			delete body.integrity;
+			body.galaxies[0].freight = domain;
+			expect(() =>
+				parseWorld({ ...body, integrity: fnv1a(JSON.stringify(body)) }),
+			).toThrow("freight: state is not an object");
+		}
+	});
+
+	test("writes goods, stations and loads in one order", () => {
+		const two = apply(
+			produced(),
+			loadEvent(100, { carrier: carrierKey(3, "a-hauler") }),
+		);
+		const restored = parseWorld(
+			rehashedEdit(two, (s) => {
+				s.loads.reverse();
+				s.loads[0].lines.reverse();
+				s.stations[OTHER].goods = { Gold: 1, Food: 3 };
+			}),
+		);
+		expect(freight(restored).loads.map((l) => l.carrier)).toEqual([
+			carrierKey(3, "a-hauler"),
+			CARRIER,
+		]);
+		for (const load of freight(restored).loads)
+			expect(load.lines.map((l) => l.good)).toEqual(["Food", "Gold"]);
+		expect(Object.keys(freight(restored).stations[OTHER].goods)).toEqual([
+			"Food",
+			"Gold",
+		]);
+	});
+
+	test("accepts title held by the destination", () => {
+		const world = apply(at(newWorld(SEED), 100), loadEvent(100, { owner: TO }));
+		expect(freight(reload(world)).loads[0].owner).toBe(TO);
+	});
 
 	test("allows a shortfall as deep as the market's own cap", () => {
 		const world = parseWorld(

@@ -160,9 +160,8 @@ const short = (
 	available: Readonly<Record<string, number>>,
 	good: string,
 ) =>
-	wanted > 0 &&
-	(wanted > (available[good] ?? 0) ||
-		(state.stations[station]?.goods[good] ?? 0) - wanted < -QUANTITY_CAP);
+	wanted > (available[good] ?? 0) ||
+	(state.stations[station]?.goods[good] ?? 0) - wanted < -QUANTITY_CAP;
 
 function loadCargo(
 	state: FreightState,
