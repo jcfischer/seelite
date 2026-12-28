@@ -31,6 +31,8 @@ The figures in this section and the next were measured at `e758c0fa` with `bun s
 
 ## How often a call is heard
 
+Node #1719 has since made calls more frequent. The rates in this section are those before it; the new ones are in [its receipt](node-1719-more-distress-calls.md).
+
 The same script prints jumps per call for a pilot who arrives once in each system on the first day: 11 when a case is due at every arrival, and 43 when every case costs the full wait before the next. By seed that is 12 to 44 (47), 9 to 36 (1) and 15 to 53 (1234). Play lies between the two, because a case that nobody hears of does not restart the wait. The principal wants calls to come more often; that is a separate node.
 
 ## What differs, and cannot be made the same
@@ -43,7 +45,7 @@ The same script prints jumps per call for a pilot who arrives once in each syste
 ## Defaults
 
 Default: The first guided loss, and a loss with another cause, is never a trap. Without a free raider there is no call at all, as before.
-Default: A pilot who loads a save from before the arrival and then arrives after the five minutes finds a real wreck, also when the voyage had drawn a trap. Only a running attack can be one.
+Default: A pilot who loads a save from before the arrival and then arrives after the five minutes finds a real wreck, also when the voyage had drawn a trap. Only a running attack can be one. Since node #1719 two in three of these attacks still run, and can be traps.
 Default: The raider keeps the slot it was given when the call started. If it was destroyed since, the beacon goes out and nobody is there.
 Default: A target set on the beacon moves to the raider, as it moves to the freighter of a real attack.
 Default: Flying past beyond `TRAFFIC_DEMATERIALIZE_KM` ends the encounter as an escape.
