@@ -156,7 +156,7 @@ import {
 	derelictSlots,
 	derelictTimeline,
 } from "./derelict-slots";
-import { freightSnapshot } from "./freight-plan";
+import { type FreightSnapshot, freightSnapshot } from "./freight-plan";
 import { freighterCapacityT } from "./freighter-voyages";
 import { generateGalaxy, type SystemRecord, systemAt } from "./galaxy";
 import { HULL_IDS, type HullId } from "./hull";
@@ -1559,7 +1559,10 @@ export function recordShipmentDeparture(
 
 /** The stock a freight plan in `record` reads now, with the lines that
  *  unresolved incidents hold. */
-export function freightStockNow(world: WorldState, record: SystemRecord) {
+export function freightStockNow(
+	world: WorldState,
+	record: SystemRecord,
+): FreightSnapshot {
 	const env = world.galaxies[record.galaxy];
 	return freightSnapshot({
 		records: [record],
