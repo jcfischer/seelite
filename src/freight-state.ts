@@ -1,0 +1,477 @@
+import { type CarrierKey, isCarrierKey, systemIndexOfKey } from "./carrier-key";
+import { SYSTEMS_PER_GALAXY } from "./galaxy";
+import { CARGO_COMMODITIES, type Commodity, QUANTITY_CAP } from "./market";
+import type { Provenance } from "./world-state";
+
+/** Rows a galaxy may hold at once: loads in transit plus unrecovered losses. */
+export const FREIGHT_LOAD_LIMIT = 256;
+
+export type FreightDirection = "outbound" | "return";
+
+/** One dated leg of one carrier instance, which is what a load is known by. */
+export interface FreightLeg {
+	carrier: CarrierKey;
+	instance: number;
+	voyage: number;
+	direction: FreightDirection;
+}
+
+export interface FreightCargo {
+	good: string;
+	units: number;
+	unit: Commodity["unit"];
+}
+
+export interface FreightLine extends FreightCargo {
+	recovered: number;
+}
+
+export interface FreightLoad extends FreightLeg {
+	from: CarrierKey;
+	to: CarrierKey;
+	owner: CarrierKey;
+	departedAtS: number;
+	arrivalAtS: number;
+	lines: FreightLine[];
+	loss?: { atS: number; cause: Provenance };
+}
+
+/** The last leg of a carrier that reached a terminal outcome. */
+export interface FreightCursor extends Omit<FreightLeg, "carrier"> {
+	outcome: "delivered" | "lost";
+	atS: number;
+}
+
+/** How one station differs from its generated market. */
+export interface FreightStation {
+	goods: Record<string, number>;
+	remainder?: Record<string, number>;
+	nextEventAtS?: number;
+}
+
+/** One galaxy's freight. Absent from the envelope until the first commit. */
+export interface FreightState {
+	activatedAtS: number;
+	loads: FreightLoad[];
+	cursors: Record<CarrierKey, FreightCursor>;
+	stations: Record<CarrierKey, FreightStation>;
+}
+
+export type FreightEvent =
+	| {
+			kind: "load";
+			load: FreightLeg &
+				Pick<
+					FreightLoad,
+					"from" | "to" | "owner" | "departedAtS" | "arrivalAtS"
+				> & { lines: readonly FreightCargo[] };
+			available: Readonly<Record<string, number>>;
+	  }
+	| { kind: "receive"; id: string }
+	| { kind: "lose"; id: string; cause: Provenance }
+	| {
+			kind: "recover";
+			id: string;
+			good: string;
+			units: number;
+			station: CarrierKey;
+	  }
+	| { kind: "write-off"; id: string }
+	| {
+			kind: "produce";
+			station: CarrierKey;
+			goods: Readonly<Record<string, number>>;
+			available: Readonly<Record<string, number>>;
+			remainder?: Readonly<Record<string, number>>;
+			nextEventAtS?: number | null;
+	  };
+
+export type FreightRefusal =
+	| "duplicate"
+	| "carrier-busy"
+	| "full"
+	| "short-stock"
+	| "unknown-load"
+	| "early"
+	| "lost"
+	| "not-lost"
+	| "excess";
+
+export const freightLoadId = (leg: FreightLeg): string =>
+	`${leg.carrier}#${leg.instance}/${leg.voyage}/${leg.direction}`;
+
+const DIRECTIONS: readonly string[] = ["outbound", "return"];
+
+const compareLegs = (
+	a: Omit<FreightLeg, "carrier">,
+	b: Omit<FreightLeg, "carrier">,
+) =>
+	a.instance - b.instance ||
+	a.voyage - b.voyage ||
+	DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction);
+
+const addGoods = (
+	state: FreightState,
+	station: CarrierKey,
+	deltas: Readonly<Record<string, number>>,
+) => {
+	const row = state.stations[station] ?? { goods: {} };
+	for (const [good, units] of Object.entries(deltas)) {
+		const next = (row.goods[good] ?? 0) + units;
+		if (next === 0) delete row.goods[good];
+		else row.goods[good] = next;
+	}
+	state.stations[station] = row;
+};
+
+const compact = (state: FreightState) => {
+	state.loads = state.loads.filter((l) =>
+		l.lines.some((line) => line.recovered !== line.units),
+	);
+	for (const [key, row] of Object.entries(state.stations)) {
+		if (row.remainder)
+			for (const [good, part] of Object.entries(row.remainder))
+				if (part === 0) delete row.remainder[good];
+		if (row.remainder && !Object.keys(row.remainder).length)
+			delete row.remainder;
+		if (
+			!Object.keys(row.goods).length &&
+			!row.remainder &&
+			row.nextEventAtS === undefined
+		)
+			delete state.stations[key as CarrierKey];
+	}
+};
+
+const terminal = (
+	state: FreightState,
+	load: FreightLoad,
+	outcome: FreightCursor["outcome"],
+	atS: number,
+) => {
+	const { carrier, instance, voyage, direction } = load;
+	state.cursors[carrier] = { instance, voyage, direction, outcome, atS };
+};
+
+const short = (
+	state: FreightState,
+	station: CarrierKey,
+	wanted: number,
+	available: Readonly<Record<string, number>>,
+	good: string,
+) =>
+	wanted > 0 &&
+	(wanted > (available[good] ?? 0) ||
+		(state.stations[station]?.goods[good] ?? 0) - wanted < -QUANTITY_CAP);
+
+function loadCargo(
+	state: FreightState,
+	{ load, available }: Extract<FreightEvent, { kind: "load" }>,
+): FreightRefusal | undefined {
+	const id = freightLoadId(load);
+	const cursor = state.cursors[load.carrier];
+	if (
+		state.loads.some((l) => freightLoadId(l) === id) ||
+		(cursor && compareLegs(load, cursor) <= 0)
+	)
+		return "duplicate";
+	if (state.loads.some((l) => l.carrier === load.carrier && !l.loss))
+		return "carrier-busy";
+	if (state.loads.length >= FREIGHT_LOAD_LIMIT) return "full";
+	if (
+		load.lines.some((l) => short(state, load.from, l.units, available, l.good))
+	)
+		return "short-stock";
+	state.loads.push({
+		...load,
+		lines: load.lines.map((l) => ({ ...l, recovered: 0 })),
+	});
+	addGoods(
+		state,
+		load.from,
+		Object.fromEntries(load.lines.map((l) => [l.good, -l.units])),
+	);
+}
+
+function settleLoad(
+	state: FreightState,
+	event: Extract<FreightEvent, { id: string }>,
+	now: number,
+): FreightRefusal | undefined {
+	const at = state.loads.findIndex((l) => freightLoadId(l) === event.id);
+	const load = state.loads[at];
+	if (!load) return "unknown-load";
+	if (event.kind === "receive" || event.kind === "lose") {
+		if (load.loss) return "lost";
+		if (event.kind === "lose") {
+			load.loss = { atS: now, cause: event.cause };
+			terminal(state, load, "lost", now);
+			return;
+		}
+		if (now < load.arrivalAtS) return "early";
+		addGoods(
+			state,
+			load.to,
+			Object.fromEntries(load.lines.map((l) => [l.good, l.units])),
+		);
+		terminal(state, load, "delivered", now);
+		state.loads.splice(at, 1);
+		return;
+	}
+	if (!load.loss) return "not-lost";
+	if (event.kind === "write-off") {
+		state.loads.splice(at, 1);
+		return;
+	}
+	const line = load.lines.find((l) => l.good === event.good);
+	if (!line || event.units > line.units - line.recovered) return "excess";
+	if (!(Number.isInteger(event.units) && event.units > 0))
+		fail("a recovery is a positive whole number of units");
+	line.recovered += event.units;
+	addGoods(state, event.station, { [event.good]: event.units });
+}
+
+function produce(
+	state: FreightState,
+	event: Extract<FreightEvent, { kind: "produce" }>,
+): FreightRefusal | undefined {
+	const { station, goods, available, remainder, nextEventAtS } = event;
+	if (
+		Object.entries(goods).some(([good, units]) =>
+			short(state, station, -units, available, good),
+		)
+	)
+		return "short-stock";
+	addGoods(state, station, goods);
+	const row = state.stations[station];
+	if (remainder) row.remainder = { ...remainder };
+	if (nextEventAtS === null) delete row.nextEventAtS;
+	else if (nextEventAtS !== undefined) row.nextEventAtS = nextEventAtS;
+}
+
+/** Applies one event to a copy of `state`; a refusal changes nothing. */
+export function reduceFreight(
+	state: FreightState | undefined,
+	event: FreightEvent,
+	now: number,
+): { state: FreightState } | { refused: FreightRefusal } {
+	const next: FreightState = state
+		? structuredClone(state)
+		: { activatedAtS: now, loads: [], cursors: {}, stations: {} };
+	let refused: FreightRefusal | undefined;
+	if (event.kind === "load") refused = loadCargo(next, event);
+	else if (event.kind === "produce") refused = produce(next, event);
+	else refused = settleLoad(next, event, now);
+	if (refused) return { refused };
+	compact(next);
+	return { state: next };
+}
+
+function fail(message: string): never {
+	throw new Error(`freight: ${message}`);
+}
+
+const record = (raw: unknown, what: string): Record<string, unknown> => {
+	if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+		fail(`${what} is not an object`);
+	return raw as Record<string, unknown>;
+};
+
+const fields = (raw: unknown, what: string, allowed: string) => {
+	const o = record(raw, what);
+	const names = allowed.split(" ");
+	for (const name of Object.keys(o))
+		if (!names.includes(name)) fail(`${what}: ${name} is not a declared field`);
+	return o;
+};
+
+const list = (raw: unknown, what: string): unknown[] => {
+	if (!Array.isArray(raw)) fail(`${what} is not a list`);
+	return raw;
+};
+
+const within = (raw: unknown, from: number, to: number, what: string) => {
+	if (typeof raw !== "number" || !(raw >= from && raw <= to))
+		fail(`${what} is out of order or range`);
+	return raw;
+};
+
+const count = (raw: unknown, what: string, min = 0) => {
+	if (!Number.isSafeInteger(raw) || (raw as number) < min)
+		fail(`${what} is not a whole number of at least ${min}`);
+	return raw as number;
+};
+
+const place = (raw: unknown, what: string): CarrierKey => {
+	if (
+		typeof raw !== "string" ||
+		!isCarrierKey(raw) ||
+		systemIndexOfKey(raw as CarrierKey) >= SYSTEMS_PER_GALAXY
+	)
+		fail(`${what} names no carrier or station in this galaxy`);
+	return raw as CarrierKey;
+};
+
+const commodity = (name: unknown): Commodity =>
+	CARGO_COMMODITIES.find((c) => c.name === name) ??
+	fail(`${String(name)} is not a commodity`);
+
+const sorted = <T>(
+	raw: unknown,
+	what: string,
+	each: (value: unknown, key: string) => T,
+): Record<string, T> => {
+	const o = record(raw, what);
+	return Object.fromEntries(
+		Object.keys(o)
+			.sort()
+			.map((key) => [key, each(o[key], key)]),
+	);
+};
+
+const leg = (o: Record<string, unknown>): Omit<FreightLeg, "carrier"> => {
+	if (!DIRECTIONS.includes(o.direction as string)) fail("unknown direction");
+	return {
+		instance: count(o.instance, "instance"),
+		voyage: count(o.voyage, "voyage"),
+		direction: o.direction as FreightDirection,
+	};
+};
+
+const parseLine = (raw: unknown): FreightLine => {
+	const o = fields(raw, "cargo line", "good units unit recovered");
+	const good = commodity(o.good);
+	if (o.unit !== good.unit) fail(`${good.name} is not measured in that unit`);
+	const units = count(o.units, "units", 1);
+	const recovered = count(o.recovered, "recovered");
+	if (recovered > units) fail("more recovered than was loaded");
+	return { good: good.name, units, unit: good.unit, recovered };
+};
+
+type ParseCause = (raw: unknown, what: string) => Provenance;
+
+const parseLoad = (
+	raw: unknown,
+	activatedAtS: number,
+	now: number,
+	parseCause: ParseCause,
+): FreightLoad => {
+	const o = fields(
+		raw,
+		"load",
+		"carrier instance voyage direction from to owner departedAtS arrivalAtS lines loss",
+	);
+	const from = place(o.from, "source");
+	const to = place(o.to, "destination");
+	if (from === to) fail("a load goes somewhere else");
+	if (o.owner !== from && o.owner !== to) fail("a third party holds title");
+	const departedAtS = within(o.departedAtS, activatedAtS, now, "departure");
+	const arrivalAtS = within(o.arrivalAtS, departedAtS, Infinity, "arrival");
+	if (arrivalAtS === departedAtS) fail("arrival is out of order or range");
+	const lines = list(o.lines, "cargo")
+		.map(parseLine)
+		.sort((a, b) => a.good.localeCompare(b.good));
+	if (new Set(lines.map((l) => l.good)).size !== lines.length)
+		fail("one good is loaded twice");
+	if (lines.every((l) => l.recovered === l.units))
+		fail("a load holds nothing outstanding");
+	const load: FreightLoad = {
+		carrier: place(o.carrier, "carrier"),
+		...leg(o),
+		from,
+		to,
+		owner: o.owner as CarrierKey,
+		departedAtS,
+		arrivalAtS,
+		lines,
+	};
+	if (o.loss === undefined) {
+		if (lines.some((l) => l.recovered)) fail("recovery without a loss");
+		return load;
+	}
+	const loss = fields(o.loss, "loss", "atS cause");
+	load.loss = {
+		atS: within(loss.atS, departedAtS, now, "loss"),
+		cause: parseCause(loss.cause, "freight loss"),
+	};
+	return load;
+};
+
+const parseStation = (raw: unknown, activatedAtS: number): FreightStation => {
+	const o = fields(raw, "station", "goods remainder nextEventAtS");
+	const goods = sorted(o.goods, "station goods", (units, name) => {
+		commodity(name);
+		if (!Number.isSafeInteger(units) || !units)
+			fail(`${name} is not a whole difference`);
+		if ((units as number) < -QUANTITY_CAP) fail(`${name} stock is negative`);
+		return units as number;
+	});
+	const row: FreightStation = { goods };
+	if (o.remainder !== undefined)
+		row.remainder = sorted(o.remainder, "remainder", (part, name) => {
+			commodity(name);
+			if (typeof part !== "number" || !(part > 0 && part < 1))
+				fail(`${name} remainder is not part of a unit`);
+			return part;
+		});
+	if (o.nextEventAtS !== undefined)
+		row.nextEventAtS = within(
+			o.nextEventAtS,
+			activatedAtS,
+			Number.MAX_VALUE,
+			"next event",
+		);
+	if (
+		!Object.keys(goods).length &&
+		!row.remainder &&
+		row.nextEventAtS === undefined
+	)
+		fail("a station row says nothing");
+	return row;
+};
+
+/** The save boundary: a canonical copy of a well-formed state, or a throw. */
+export function parseFreight(
+	raw: unknown,
+	now: number,
+	parseCause: ParseCause,
+): FreightState {
+	const o = fields(raw, "state", "activatedAtS loads cursors stations");
+	const activatedAtS = within(o.activatedAtS, 0, now, "activation");
+	const cursors = sorted(o.cursors, "cursors", (value, key) => {
+		place(key, "cursor");
+		const c = fields(value, "cursor", "instance voyage direction outcome atS");
+		if (c.outcome !== "delivered" && c.outcome !== "lost")
+			fail("unknown outcome");
+		return {
+			...leg(c),
+			outcome: c.outcome as FreightCursor["outcome"],
+			atS: within(c.atS, activatedAtS, now, "cursor"),
+		};
+	}) as FreightState["cursors"];
+	const loads = list(o.loads, "loads")
+		.map((value) => parseLoad(value, activatedAtS, now, parseCause))
+		.sort((a, b) => freightLoadId(a).localeCompare(freightLoadId(b)));
+	if (loads.length > FREIGHT_LOAD_LIMIT) fail("too many loads");
+	if (new Set(loads.map(freightLoadId)).size !== loads.length)
+		fail("duplicate load");
+	const sailing = new Set<CarrierKey>();
+	for (const load of loads) {
+		const cursor = cursors[load.carrier];
+		const completed = cursor !== undefined && compareLegs(load, cursor) <= 0;
+		if (completed !== (load.loss !== undefined))
+			fail("a load contradicts its carrier's cursor");
+		if (load.loss) continue;
+		if (sailing.has(load.carrier)) fail("one carrier holds two loads");
+		sailing.add(load.carrier);
+	}
+	return {
+		activatedAtS,
+		loads,
+		cursors,
+		stations: sorted(o.stations, "stations", (value, key) => {
+			place(key, "station");
+			return parseStation(value, activatedAtS);
+		}) as FreightState["stations"],
+	};
+}

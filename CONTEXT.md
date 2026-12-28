@@ -86,6 +86,10 @@ The canonical persisted identity of a carrier slot; a galaxy envelope may store 
 The original or a numbered replacement occupying a carrier slot.
 _Avoid_: Replacement state
 
+**Freight load**:
+The cargo committed to one dated leg of one **Carrier instance**, known by its **CarrierKey**, instance, voyage and direction. It keeps the source, destination and title committed at departure. `docs/specs/persistent-world-state.md` §7 owns the saved form.
+_Avoid_: Shipment row, manifest (the derived hold, which is not committed)
+
 **Traffic actor**:
 A ship in a station's stable **Traffic roster**, continuous across departures,
 arrivals and time outside the player's view. It occupies a **Carrier slot**;
