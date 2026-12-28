@@ -80,7 +80,7 @@ In both cases the ship flies while the call says a freighter is under attack. A 
 
 ### Cost on arrival
 
-The choice runs in the thread of the search, `src/missing-shipment.worker.ts`, and not on the main thread. Checking the later place is one replay: 7.2 ms at worst in the script's run. The search before it is unchanged and took 3.2 s at worst in that run, with three seeds side by side and the mutation check running on the same machine.
+The choice runs in the thread of the search, `src/missing-shipment.worker.ts`, and not on the main thread. Checking the later place is one replay: 8.1 ms at worst in the script's run. The search before it is unchanged and took 4.0 s at worst in that run, with three seeds side by side and the mutation check running on the same machine.
 
 ## Saves
 
