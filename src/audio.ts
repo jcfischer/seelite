@@ -45,14 +45,7 @@ import {
 	type VoiceClass,
 	type VoicedCueKind,
 } from "./audio-cue";
-import {
-	FULL_CUE_GAIN,
-	FULL_LOOP_GAIN,
-	FullStage,
-	fullLayers,
-	fullLayersLengthS,
-	keyed,
-} from "./full-sound";
+import { Pacer } from "./audio-pacer";
 import {
 	type Played,
 	playCharge,
@@ -64,6 +57,14 @@ import {
 	playShock,
 	playUnfold,
 } from "./drive-voices";
+import {
+	FULL_CUE_GAIN,
+	FULL_LOOP_GAIN,
+	FullStage,
+	fullLayers,
+	fullLayersLengthS,
+	keyed,
+} from "./full-sound";
 import { SoundKit } from "./sound-kit";
 import { VoicePool } from "./voice-pool";
 
@@ -309,10 +310,10 @@ export class AudioFX {
 		return this.fullStage()?.out(bus, gain) ?? (this.buses as CueBuses)[bus];
 	}
 	private tidy(played: Played, finished?: () => void) {
-		played.last.onended = () => {
+		played.whenEnded(() => {
 			played.root.disconnect();
 			finished?.();
-		};
+		});
 	}
 	private addLayers(out: AudioNode, cue: Cue) {
 		if (this.punch !== "full") return;
@@ -2340,7 +2341,13 @@ export class AudioFX {
 		}
 		if (this.punch !== "thin") {
 			const kit = this.fullStage()?.kit;
-			if (kit) this.tidy(playShock(kit, out));
+			if (kit)
+				this.tidy(
+					this.paced(
+						"flash",
+						playShock(kit, out, this.pacerOnRealtimeContext()),
+					),
+				);
 			this.sendToReverb(out, CUE_BUS.witchspaceFlash, "witchspaceFlash");
 			// #577: the world replaced, as an impact — a punch and a sub with a
 			// floor where the thin boom fell to 28 Hz, a snap, a wash closing
@@ -2380,8 +2387,17 @@ export class AudioFX {
 		if (!out || !this.ctx) return;
 		const kit = this.fullStage()?.kit;
 		if (kit && cue.voice === "bed") {
-			const played = playRide(kit, out, cue.seconds, cue.openS);
-			this.rideSources = [...played.sources];
+			const played = this.paced(
+				"ride",
+				playRide(
+					kit,
+					out,
+					cue.seconds,
+					cue.openS,
+					this.pacerOnRealtimeContext(),
+				),
+			);
+			this.rideSources = played.sources;
 			this.tidy(played);
 			return;
 		}
@@ -2460,7 +2476,7 @@ export class AudioFX {
 		this.rideSources = stops;
 	}
 	/** The ride's running voices, so its close can stop them. */
-	private rideSources: AudioScheduledSourceNode[] = [];
+	private rideSources: readonly AudioScheduledSourceNode[] = [];
 	/**
 	 * The tunnel closing back into the point (#534): the ride's group taken
 	 * down over `seconds`, and its voices stopped as it reaches silence rather
@@ -2470,6 +2486,7 @@ export class AudioFX {
 	private witchspaceRideClose(seconds: number) {
 		const group = this.witchspaceGroups.get("ride");
 		if (!group || !this.ctx) return;
+		this.unpace("ride");
 		const t = this.ctx.currentTime;
 		group.gain.setValueAtTime(1, t);
 		group.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
@@ -2651,6 +2668,7 @@ export class AudioFX {
 	private stopWitchspace() {
 		if (!this.ctx) return;
 		const t = this.ctx.currentTime;
+		for (const voice of [...this.pacedPlays.keys()]) this.unpace(voice);
 		for (const group of this.witchspaceGroups.values()) {
 			group.gain.setTargetAtTime(0, t, 0.03);
 			// Disconnected once the ramp has settled; the voices in it stop on
@@ -2658,6 +2676,21 @@ export class AudioFX {
 			setTimeout(() => group.disconnect(), 300);
 		}
 		this.witchspaceGroups.clear();
+	}
+	private readonly pacedPlays = new Map<WitchspaceVoice, Played>();
+	private readonly pacing = new Pacer();
+	private pacerOnRealtimeContext(): Pacer | undefined {
+		return this.ctx !== null && this.ctx === this.live
+			? this.pacing
+			: undefined;
+	}
+	private paced(voice: WitchspaceVoice, played: Played): Played {
+		this.pacedPlays.set(voice, played);
+		return played;
+	}
+	private unpace(voice: WitchspaceVoice) {
+		this.pacedPlays.get(voice)?.cancel();
+		this.pacedPlays.delete(voice);
 	}
 	/** The live witchspace cues, each behind its own gain. */
 	private readonly witchspaceGroups = new Map<WitchspaceVoice, GainNode>();
@@ -2668,6 +2701,7 @@ export class AudioFX {
 	private witchspaceGroup(cue: WitchspaceVoice): GainNode | null {
 		const kind = WITCHSPACE_KIND[cue];
 		if (!this.ctx || !this.buses) return null;
+		this.unpace(cue);
 		this.witchspaceGroups.get(cue)?.disconnect();
 		const group = this.ctx.createGain();
 		group.gain.value = 1;
