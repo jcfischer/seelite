@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import * as T from "three";
 import { OBB } from "three/addons/math/OBB.js";
 import { IDENTITY_AXES, sweepShip } from "../src/collision";
@@ -33,6 +34,18 @@ const vector = (v: { x: number; y: number; z: number }) =>
 const forms = ["b", "c"] as const;
 
 for (const form of forms) {
+	test(`${form}: member coordinates, widths and finishes retain the approved 88eb0b37 study`, () => {
+		const approved = {
+			b: "796630872a162524591c91e92f1f00d6b9b1e91d1cdb89d84b04d9b5b217c8b2",
+			c: "7d3beea57c0b4e96e9dc25b4e7a7018ed91ad438eff3b3ac803d2e148d05a298",
+		};
+		expect(
+			createHash("sha256")
+				.update(JSON.stringify(yardStructureMembers(form)))
+				.digest("hex"),
+		).toBe(approved[form]);
+	});
+
 	test(`${form}: a 200 m sweep hits every new member without changing collision tolerances`, () => {
 		const boxes = shipyardProxyBoxes(form).yard.slice(
 			-yardStructureMembers(form).length,
