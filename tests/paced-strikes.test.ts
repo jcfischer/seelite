@@ -208,6 +208,13 @@ describe("paced strikes (#1663)", () => {
 describe("the engine paces only the realtime context", () => {
 	const pacing = (audio: AudioFX) =>
 		(audio as unknown as { pacing: Pacer }).pacing;
+	const drainEngine = (audio: AudioFX) => {
+		const pacer = pacing(audio) as unknown as {
+			jobs: unknown[];
+			run(): void;
+		};
+		while (pacer.jobs.length > 0) pacer.run();
+	};
 
 	test("an offline render gets every strike before it starts", () => {
 		const live = unlocked("full");
@@ -221,7 +228,7 @@ describe("the engine paces only the realtime context", () => {
 			offline.play({ kind: "witchspaceFlash", voice: "boom" }),
 		);
 		expect(ctx.sources.length).toBeGreaterThan(live.ctx.sources.length);
-		steadyRandom(() => pacing(live.audio).run());
+		steadyRandom(() => drainEngine(live.audio));
 		expect(live.ctx.sources.length).toBe(ctx.sources.length);
 	});
 
@@ -239,7 +246,7 @@ describe("the engine paces only the realtime context", () => {
 		});
 		const built = ctx.sources.length;
 		audio.play(cue);
-		pacing(audio).run();
+		drainEngine(audio);
 		expect(ctx.sources.length).toBe(built);
 	});
 
@@ -250,7 +257,7 @@ describe("the engine paces only the realtime context", () => {
 		const one = ctx.sources.length;
 		audio.play(flash);
 		const two = ctx.sources.length;
-		pacing(audio).run();
+		drainEngine(audio);
 		const offline = new FakeContext();
 		const engine = new AudioFX("full");
 		engine.attach(offline as unknown as BaseAudioContext);
