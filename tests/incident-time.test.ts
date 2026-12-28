@@ -324,7 +324,7 @@ describe("the slot and retention", () => {
 		const spent = done(3);
 		const latest = done(4);
 		expect(
-			retainedIncidents([owedShortage, owedPassage, spent, latest]),
+			retainedIncidents([owedShortage, owedPassage, spent, latest], 9),
 		).toEqual([owedShortage, owedPassage, latest]);
 	});
 });
@@ -428,7 +428,7 @@ describe("the rules on a single row", () => {
 	test("each kind of obligation keeps an older case, and nothing else does", () => {
 		const latest = { ...done, resolvedAtS: 9 };
 		const kept = (row: MissingShipmentRow) =>
-			retainedIncidents([row, latest]).includes(row);
+			retainedIncidents([row, latest], 9).includes(row);
 		expect(kept(done)).toBe(false);
 		expect(kept({ ...done, resolvedAtS: undefined })).toBe(true);
 		expect(kept({ ...done, marketAppliedAtS: undefined })).toBe(true);
@@ -450,12 +450,12 @@ describe("the rules on a single row", () => {
 		const a = { ...done, resolvedAtS: 5 };
 		const b = { ...done, resolvedAtS: 5 };
 		const older = { ...done, resolvedAtS: 2 };
-		expect(retainedIncidents([a, b])[0]).toBe(b);
-		expect(retainedIncidents([a, older])).toEqual([a]);
-		expect(retainedIncidents([older, a])).toEqual([a]);
+		expect(retainedIncidents([a, b], 9)[0]).toBe(b);
+		expect(retainedIncidents([a, older], 9)).toEqual([a]);
+		expect(retainedIncidents([older, a], 9)).toEqual([a]);
 		const open = { ...done, resolvedAtS: undefined };
-		expect(retainedIncidents([a, open])).toEqual([a, open]);
-		expect(retainedIncidents([open, a])).toEqual([open, a]);
+		expect(retainedIncidents([a, open], 9)).toEqual([a, open]);
+		expect(retainedIncidents([open, a], 9)).toEqual([open, a]);
 	});
 });
 

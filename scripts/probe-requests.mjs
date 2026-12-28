@@ -2111,6 +2111,273 @@ try {
 	await dockAt(newsPage, attack.far);
 	await newsPage.screenshot({ path: `${out}/15-incident-report.png` });
 	await newsPage.close();
+	const dealPage = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+	});
+	t.watchShaders(dealPage, "requests-exclusive-recording");
+	dealPage.on("pageerror", (e) => {
+		throw e;
+	});
+	await installViewPlacement(dealPage);
+	await installViewFraming(dealPage);
+	await dealPage.goto(gameUrl(origin, { seed: 47, system: 2 }), {
+		waitUntil: "load",
+	});
+	await bootedGame(dealPage);
+	await dealPage.waitForFunction(() => !window.__seelite.shipmentSelection);
+	await marketInService(dealPage);
+	const deal = await dealPage.evaluate(async () => {
+		const g = window.__seelite;
+		cancelAnimationFrame(g.animationFrame);
+		const ws = await import("/src/world-state.ts");
+		const rows = await import("/src/missing-shipment-rows.ts");
+		const { EXCLUSIVE_WINDOW_S } = await import("/src/recording-promise.ts");
+		const { record, contents } = g.world.system;
+		const reserved = ws.reserveMissingShipment(
+			ws.newWorld(g.commerceWorld.seed),
+			record,
+			g.trafficActors,
+		);
+		const { binding } = reserved.galaxies[record.galaxy].missingShipments[0];
+		g.world.gameTime = binding.lossAtS + 60;
+		const lost = ws.advanceTo(reserved, g.world.gameTime);
+		const incidentId = rows.memoryIncidentId({ binding });
+		const found = structuredClone(
+			ws.identifyMissingShipment(
+				lost,
+				record.galaxy,
+				incidentId,
+				g.world.gameTime,
+				"visual identification",
+			),
+		);
+		found.galaxies[record.galaxy].missingShipments[0].items.recorder.state =
+			"held";
+		g.adoptWorld(found);
+		g.step(g.units.MAX_DT);
+		return {
+			incidentId,
+			refinery: binding.to,
+			elsewhere: contents.stations.find(
+				(s) => s.type !== "outpost" && s.id !== binding.to,
+			).id,
+			windowS: EXCLUSIVE_WINDOW_S,
+		};
+	});
+	const dealDock = async (stationId) => {
+		await dockAt(dealPage, stationId);
+		await settleDock(dealPage);
+	};
+	const dealFlight = () => launchToForwardFlight(dealPage);
+	const dealPress = async (action) => {
+		await openJournal(dealPage);
+		await journalClick(`handoff-${action}`, dealPage);
+		await settleDock(dealPage);
+	};
+	const dealText = async () => {
+		await openJournal(dealPage);
+		return dealPage
+			.locator(`${LEFT} [data-live-shipment-handoff="${deal.incidentId}"]`)
+			.innerText();
+	};
+	const dealState = () =>
+		dealPage.evaluate((id) => {
+			const g = window.__seelite;
+			const row = g.commerceWorld.galaxies[
+				g.world.system.record.galaxy
+			].missingShipments.find((r) => r.memory?.incidentId === id);
+			return {
+				credits: g.commander.credits,
+				copies: row.memory.copies,
+				promise: row.memory.promises[0],
+				receipts: row.memory.receipts,
+			};
+		}, deal.incidentId);
+	const dealBoard = async () => {
+		await look(dealPage, "forward");
+		await dealPage.locator('[data-live-station-tab="Board"]').click();
+		return dealPage
+			.locator(`${STATION} [data-live-station-report]`)
+			.allInnerTexts();
+	};
+	const keepDeal = () =>
+		dealPage.evaluate(async () => {
+			const ws = await import("/src/world-state.ts");
+			const g = window.__seelite;
+			return {
+				world: JSON.stringify(ws.serializeWorld(g.worldAtClock())),
+				commander: JSON.stringify(g.commander),
+			};
+		});
+	const resumeDeal = (kept, laterS = 0) =>
+		dealPage.evaluate(
+			async ([saved, wait]) => {
+				const g = window.__seelite;
+				const ws = await import("/src/world-state.ts");
+				const { advanceSystem } = await import("/src/sim.ts");
+				const world = ws.parseWorld(JSON.parse(saved.world));
+				g.commander = JSON.parse(saved.commander);
+				g.world.gameTime = world.gameTime + wait;
+				advanceSystem(g.world.system, g.world.gameTime);
+				g.commerceWorld = world;
+				g.adoptWorld(ws.advanceTo(world, g.world.gameTime));
+				g.updateCockpit();
+			},
+			[kept, laterS],
+		);
+	const nextOverdue = () =>
+		dealPage.evaluate(async (refinery) => {
+			const g = window.__seelite;
+			const ws = await import("/src/world-state.ts");
+			const { advanceSystem } = await import("/src/sim.ts");
+			const { record } = g.world.system;
+			const world = structuredClone(g.worldAtClock());
+			const env = world.galaxies[record.galaxy];
+			for (const row of env.missingShipments) {
+				for (const item of Object.values(row.items)) item.state = "handed-over";
+				row.resolvedAtS ??= world.gameTime;
+				row.marketAppliedAtS ??= world.gameTime;
+			}
+			env.shipmentCadence = { heard: 1, jumpsLeft: 0 };
+			for (let n = 1; n < 60; n++) {
+				const next = ws.reserveMissingShipment(
+					ws.recordShipmentDeparture(
+						ws.advanceTo(world, world.gameTime + n * 60),
+						record.galaxy,
+						record.index,
+					),
+					record,
+					g.trafficActors,
+				);
+				const row = next.galaxies[record.galaxy].missingShipments.at(-1);
+				if (row.resolvedAtS !== undefined || row.attack) continue;
+				if (row.binding.to !== refinery) continue;
+				g.world.gameTime = ws.shortageDueAtS(row.binding) + 1;
+				advanceSystem(g.world.system, g.world.gameTime);
+				g.adoptWorld(ws.advanceTo(next, g.world.gameTime));
+				return true;
+			}
+			return false;
+		}, deal.refinery);
+	const tipAtRefinery = async () => {
+		const armed = await nextOverdue();
+		await dealDock(deal.refinery);
+		const notices = await dealBoard();
+		const tips = await dealPage
+			.locator(`${STATION} [data-live-shipment-report]`)
+			.allInnerTexts();
+		return { armed, notices, tips };
+	};
+	await dealDock(deal.refinery);
+	await dealPress("recording-copy");
+	const beforeDeal = await dealState();
+	await dealPress("ask-recording-exclusive");
+	const terms = await dealText();
+	await dealPage.screenshot({ path: `${out}/19-exclusive-terms.png` });
+	const asking = await dealState();
+	const ordinary = Number(/Ordinary sale: ([\d.]+) Cr/.exec(terms)?.[1]);
+	const exclusive = Number(/Exclusive sale: ([\d.]+) Cr/.exec(terms)?.[1]);
+	check(
+		"both prices, the duration and the recipient are on screen before the pilot confirms",
+		ordinary > 0 &&
+			Math.abs(exclusive - 2 * ordinary) < 1e-8 &&
+			terms.includes("only the merchant at") &&
+			terms.includes(`for ${deal.windowS / 3600} h`) &&
+			asking.credits === beforeDeal.credits &&
+			asking.receipts.length === 0,
+		terms,
+		{ assert: true },
+	);
+	await dealPress("recording-exclusive");
+	const promisedDeal = await dealState();
+	check(
+		"the exclusive sale pays double, keeps the copy and records the promise",
+		Math.abs(promisedDeal.credits - beforeDeal.credits - exclusive) < 1e-8 &&
+			promisedDeal.copies.includes("recording") &&
+			promisedDeal.promise.status === "pending",
+		JSON.stringify(promisedDeal),
+		{ assert: true },
+	);
+	const promiseSave = await keepDeal();
+	await dealPress("ask-recording-breach");
+	const warning = await dealText();
+	await dealPage.screenshot({ path: `${out}/20-breach-warning.png` });
+	await dealPress("recording-breach");
+	const broken = await dealState();
+	const breachPaid = broken.receipts[1]?.paidCr;
+	check(
+		"reselling warns first, then pays the authority's price and stores the breach",
+		warning.includes("This breaks your promise") &&
+			breachPaid > 0 &&
+			Math.abs(broken.credits - promisedDeal.credits - breachPaid) < 1e-8 &&
+			broken.promise.status === "broken" &&
+			broken.promise.breach.heardAtS === undefined,
+		JSON.stringify(broken),
+		{ assert: true },
+	);
+	const breachSave = await keepDeal();
+	await dealFlight();
+	const secretArm = await tipAtRefinery();
+	const secretState = await dealState();
+	check(
+		"a breach nobody has reported leaves the merchant's tips and the cash alone",
+		secretArm.armed &&
+			secretArm.tips.length === 1 &&
+			!secretArm.notices.some((n) => n.includes("exclusive deal")) &&
+			secretState.promise.breach.heardAtS === undefined &&
+			secretState.credits === broken.credits,
+		JSON.stringify({ ...secretArm, credits: secretState.credits }),
+		{ assert: true },
+	);
+	await dealFlight();
+	await resumeDeal(breachSave);
+	await dealDock(deal.elsewhere);
+	const posted = await dealBoard();
+	await dealPage.screenshot({ path: `${out}/21-breach-carried.png` });
+	await reload(dealPage);
+	await dealFlight();
+	const relayedArm = await tipAtRefinery();
+	await dealPage.screenshot({ path: `${out}/22-tips-withheld.png` });
+	await reload(dealPage);
+	const relayedState = await dealState();
+	check(
+		"the authority's record, carried out and back, costs the pilot the merchant's tips and no cash",
+		posted.some((n) => n.includes("carried here by your ship")) &&
+			relayedArm.armed &&
+			relayedArm.tips.length === 0 &&
+			relayedArm.notices.some((n) => n.includes("No private tips for you")) &&
+			relayedState.promise.breach.heardAtS >
+				relayedState.promise.breach.via.atS &&
+			relayedState.credits === broken.credits,
+		JSON.stringify({ posted, ...relayedArm, state: relayedState }),
+		{ assert: true },
+	);
+	await dealFlight();
+	await resumeDeal(promiseSave, deal.windowS);
+	await dealDock(deal.refinery);
+	const beforeOrdinary = await dealState();
+	await dealPress("recording-authority");
+	const ended = await dealState();
+	await dealFlight();
+	await dealDock(deal.elsewhere);
+	await dealFlight();
+	const endedArm = await tipAtRefinery();
+	const endedState = await dealState();
+	check(
+		"once the promise has ended the same sale is ordinary and the tips stay",
+		ended.receipts[1]?.paidCr > 0 &&
+			Math.abs(
+				ended.credits - beforeOrdinary.credits - ended.receipts[1].paidCr,
+			) < 1e-8 &&
+			ended.promise.status === "pending" &&
+			endedState.promise.breach === undefined &&
+			endedArm.armed &&
+			endedArm.tips.length === 1 &&
+			endedState.credits === ended.credits,
+		JSON.stringify({ ...endedArm, state: endedState }),
+		{ assert: true },
+	);
+	await dealPage.close();
 	check("Salvage shaders also compiled", t.failures === 0, "", {
 		assert: true,
 	});

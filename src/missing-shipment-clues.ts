@@ -1,3 +1,4 @@
+import { tipsWithheldUntilS } from "./breach-report";
 import { lostAtS } from "./incident-attack";
 import type { ShipmentCareerAction } from "./missing-shipment-careers";
 import { type CarrierKey, carrierKey } from "./carrier-key";
@@ -187,11 +188,15 @@ function recordHeardReport(
 	);
 }
 
+/** The refinery's merchant tells a docked pilot of an overdue shipment, unless
+ *  the pilot has lost their trust. */
 export function recordDestinationReport(
 	world: WorldState,
 	docked: { galaxy: number; system: number; stationId: string },
 	at: number,
 ): WorldState {
+	if (tipsWithheldUntilS(world.galaxies[docked.galaxy], docked, at) !== null)
+		return world;
 	return recordHeardReport(
 		world,
 		{
@@ -311,7 +316,14 @@ function leadFor(
 	}[level];
 	const route = `${b.tonnes} t of ${b.good} from ${p.from} never arrived. Last route ${p.from} → ${p.to}.`;
 	const atDestination =
-		here?.system === b.system && here.stationId === b.to && reported;
+		here?.system === b.system &&
+		here.stationId === b.to &&
+		reported &&
+		tipsWithheldUntilS(
+			world.galaxies[b.galaxy],
+			{ system: b.system, stationId: b.to },
+			world.gameTime,
+		) === null;
 	const listed = here?.system === b.system && row.identifiedAtS === undefined;
 	return {
 		system: b.system,

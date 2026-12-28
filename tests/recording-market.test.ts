@@ -263,6 +263,7 @@ test("the cockpit offers the exact quote, identifies the buyer and carries no at
 	expect(report(copy).actions.map((a) => a.label)).toEqual([
 		"Submit flight recorder",
 		`Sell copy to merchant · ${m.recordingCr!.toFixed(1)} Cr`,
+		`Confirm exclusive sale to merchant · ${(2 * m.recordingCr!).toFixed(1)} Cr`,
 		`Sell copy to authority · ${(Math.floor(m.recordingCr! * 5) / 10).toFixed(1)} Cr`,
 		"Destroy local copy",
 	]);

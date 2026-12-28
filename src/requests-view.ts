@@ -19,7 +19,7 @@ import {
 	SALVAGE_OFFER_WINDOW_S,
 } from "./jobs";
 import type { ShipmentLead } from "./missing-shipment-clues";
-import type { ShipmentHandoff } from "./missing-shipment-handoff";
+import type { ShownHandoff } from "./freighter-incident";
 import {
 	type AcceptedRequest,
 	acceptableAgain,
@@ -148,7 +148,7 @@ export interface RequestsView {
 	arcOffers?: Readonly<Record<string, string>>;
 	arcIdsWithStep?: readonly string[];
 	shipments?: readonly ShipmentLead[];
-	handoffs?: readonly ShipmentHandoff[];
+	handoffs?: readonly ShownHandoff[];
 	notices?: readonly Notice[];
 }
 
@@ -817,7 +817,7 @@ const noticeBlock = (notices: readonly Notice[] = [], now: number): string =>
 		)
 		.join("");
 
-const pastShipments = (handoffs?: readonly ShipmentHandoff[]): string =>
+const pastShipments = (handoffs?: readonly ShownHandoff[]): string =>
 	handoffs
 		?.filter((h) => h.closedAtS !== undefined)
 		.sort((a, b) => a.closedAtS! - b.closedAtS!)
@@ -827,7 +827,7 @@ const pastShipments = (handoffs?: readonly ShipmentHandoff[]): string =>
 		)
 		.join("") ?? "";
 
-const handoffBlock = (handoffs: readonly ShipmentHandoff[] = []): string =>
+const handoffBlock = (handoffs: readonly ShownHandoff[] = []): string =>
 	handoffs
 		.filter((h) => h.closedAtS === undefined)
 		.map(

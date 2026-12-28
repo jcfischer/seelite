@@ -7,6 +7,7 @@ import {
 	type RecordingStep,
 } from "./recording-market";
 import { lostAtS, pilotStruck } from "./incident-attack";
+import { promiseLines } from "./breach-report";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
@@ -24,6 +25,7 @@ import {
 	withShipment,
 } from "./missing-shipment-rows";
 import { type MissingShipmentRow } from "./missing-shipment-state";
+import { bindsAt, distrustedAt } from "./recording-promise";
 import {
 	BERTH_STEPS,
 	type BerthStep,
@@ -89,6 +91,7 @@ export interface ShipmentHandoffAction {
 	galaxy: number;
 	incidentId: string;
 	label: string;
+	confirm?: { ask: string; terms: string[] };
 }
 
 export interface ShipmentHandoff {
@@ -597,6 +600,31 @@ function disabledHandoff(
 	};
 }
 
+const promiseRunning = (row: MissingShipmentRow, at: number) =>
+	!!row.memory?.promises.some((p) => bindsAt(p, at) || distrustedAt(p, at));
+
+function handoffAction(
+	row: MissingShipmentRow,
+	item: (typeof STEPS)[number] | RecordingStep,
+	refinery: string,
+	at: number,
+): ShipmentHandoffAction {
+	const { galaxy, good } = row.binding;
+	const incidentId = memoryIncidentId(row);
+	if (!isRecordingStep(item))
+		return { item, galaxy, incidentId, label: BUTTONS[item](good) };
+	const { label, confirm } = recordingOffer(row, item, at)!;
+	return {
+		item,
+		galaxy,
+		incidentId,
+		label,
+		...(confirm && {
+			confirm: { ask: confirm.ask, terms: confirm.terms(refinery) },
+		}),
+	};
+}
+
 function wreckHandoff(
 	world: WorldState,
 	row: MissingShipmentRow,
@@ -609,15 +637,13 @@ function wreckHandoff(
 		SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
 	)
 		return null;
-	const closed = row.resolvedAtS !== undefined;
-	if (
-		closed &&
+	const closed =
+		row.resolvedAtS !== undefined &&
 		!hasRecording(row) &&
-		!pendingPassage(row) &&
-		!passageAsked(world, row, at, pilot)
-	)
+		!promiseRunning(row, at);
+	if (closed && !pendingPassage(row) && !passageAsked(world, row, at, pilot))
 		return pastHandoff(row, refinery, at);
-	const { galaxy, good } = row.binding;
+	const { galaxy } = row.binding;
 	const incidentId = memoryIncidentId(row);
 	const actions: ShipmentHandoffAction[] = [...STEPS, ...RECORDING_STEPS]
 		.filter(
@@ -629,15 +655,8 @@ function wreckHandoff(
 					pilot,
 				),
 		)
-		.map((item) => ({
-			item,
-			galaxy,
-			incidentId,
-			label: isRecordingStep(item)
-				? recordingOffer(row, item, at)!.label
-				: BUTTONS[item](good),
-		}));
-	if (closed && !hasRecording(row))
+		.map((item) => handoffAction(row, item, refinery, at));
+	if (closed)
 		return {
 			incidentId,
 			title: "Passage home.",
@@ -650,6 +669,7 @@ function wreckHandoff(
 		),
 		...incidentMemoryLines(row),
 		...recordingLines(row),
+		...promiseLines(world, row),
 		...passageLines(world, row, port, at, pilot),
 		...[incidentEndLine(row, refinery) ?? []].flat(),
 	];

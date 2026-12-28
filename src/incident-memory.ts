@@ -5,6 +5,7 @@ import {
 	withShipment,
 } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
+import { bindsAt } from "./recording-promise";
 import type { WorldState } from "./world-state";
 
 export const INCIDENT_MEMORY_LIMIT = 16;
@@ -30,6 +31,15 @@ export interface IncidentPromise {
 	destination: string;
 	atS: number;
 	status: "pending" | "settled" | "broken";
+	breach?: PromiseBreach;
+}
+/** The transfer that broke an exclusive promise, and how word of it reached
+ *  the buyer who was promised: `via` is the station it was carried through. */
+export interface PromiseBreach {
+	buyer: string;
+	atS: number;
+	via?: { system: number; stationId: string; atS: number };
+	heardAtS?: number;
 }
 export interface IncidentMemory {
 	incidentId: string;
@@ -72,18 +82,20 @@ const blocksBuyer = (
 	promises: IncidentPromise[],
 	fact: string,
 	buyer: string,
+	at: number,
 ) =>
 	promises.some(
-		(p) =>
-			p.kind === "exclusive" &&
-			p.subject === fact &&
-			p.status !== "broken" &&
-			p.beneficiary !== buyer,
+		(p) => p.subject === fact && p.beneficiary !== buyer && bindsAt(p, at),
 	);
 const kept = <T>(previous: T[], next: T[]) =>
 	previous.every((p) =>
 		next.some((n) => JSON.stringify(n) === JSON.stringify(p)),
 	);
+const keptBreach = (p: IncidentPromise, n: IncidentPromise) =>
+	p.status === "pending" ||
+	(p.breach
+		? kept(Object.entries(p.breach), Object.entries(n.breach ?? {}))
+		: !n.breach);
 const keptPromises = (previous: IncidentPromise[], next: IncidentPromise[]) =>
 	previous.every((p) =>
 		next.some(
@@ -94,9 +106,41 @@ const keptPromises = (previous: IncidentPromise[], next: IncidentPromise[]) =>
 				n.beneficiary === p.beneficiary &&
 				n.destination === p.destination &&
 				n.atS === p.atS &&
-				(p.status === "pending" || n.status === p.status),
+				(p.status === "pending" || n.status === p.status) &&
+				keptBreach(p, n),
 		),
 	);
+function checkBreach(
+	p: IncidentPromise,
+	receipts: IncidentMemory["receipts"],
+	time: (v: unknown) => v is number,
+) {
+	const b = object(p.breach, ["buyer", "atS", "via", "heardAtS"]);
+	if (
+		p.status !== "broken" ||
+		b.buyer === p.beneficiary ||
+		!bindsAt({ ...p, status: "pending" }, b.atS) ||
+		!receipts.some(
+			(r) => r.fact === p.subject && r.buyer === b.buyer && r.atS === b.atS,
+		)
+	)
+		fail();
+	if (b.via === undefined) {
+		if (b.heardAtS !== undefined) fail();
+		return;
+	}
+	const via = object(b.via, ["system", "stationId", "atS"]);
+	if (
+		!Number.isInteger(via.system) ||
+		via.system < 0 ||
+		via.system > 255 ||
+		!named(via.stationId) ||
+		!time(via.atS) ||
+		via.atS < b.atS ||
+		(b.heardAtS !== undefined && (!time(b.heardAtS) || b.heardAtS < via.atS))
+	)
+		fail();
+}
 export function parseIncidentMemory(
 	raw: unknown,
 	row: MissingShipmentRow,
@@ -161,6 +205,7 @@ export function parseIncidentMemory(
 			"destination",
 			"atS",
 			"status",
+			"breach",
 		]);
 		if (
 			![p.id, p.subject, p.beneficiary, p.destination].every(named) ||
@@ -209,8 +254,10 @@ export function parseIncidentMemory(
 				receipts.some((other) => other !== r && other.fact === r.fact))
 		)
 			fail();
-		if (blocksBuyer(promises, r.fact, r.buyer)) fail();
+		if (blocksBuyer(promises, r.fact, r.buyer, r.atS)) fail();
 	}
+	for (const p of promises)
+		if (p.breach !== undefined) checkBreach(p, receipts, time);
 	unique(receipts.map((r) => JSON.stringify([r.fact, r.buyer])));
 	return structuredClone(m) as IncidentMemory;
 }
@@ -246,6 +293,7 @@ export function transferIncidentCopy(
 		galaxy: number;
 		incidentId: string;
 	},
+	promised?: IncidentPromise[],
 ): WorldState {
 	const { galaxy, incidentId, ...receipt } = transfer;
 	const memory = findShipment(world.galaxies[galaxy], incidentId)?.memory;
@@ -259,9 +307,12 @@ export function transferIncidentCopy(
 		)
 	)
 		return world;
-	if (blocksBuyer(memory.promises, receipt.fact, receipt.buyer)) return world;
+	const promises = promised ?? memory.promises;
+	if (blocksBuyer(promises, receipt.fact, receipt.buyer, receipt.atS))
+		return world;
 	return rememberIncident(world, galaxy, incidentId, {
 		...memory,
+		promises,
 		copies: memory.copies.filter(
 			(id) => !receipt.exclusive || id !== receipt.fact,
 		),

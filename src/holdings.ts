@@ -611,14 +611,14 @@ function handOverRecording(
 	if (reason) return unchanged(holdings, world, { ...QUIET, message: reason });
 	const { galaxy, incidentId, port } = transfer;
 	const row = findShipment(world.galaxies[galaxy], incidentId)!;
-	const { receipt, label } = recordingOffer(row, transfer.item, at)!;
+	const { receipt, label, promises } = recordingOffer(row, transfer.item, at)!;
 	const signals = { ...QUIET, message: label, readied: true };
 	if (receipt) {
-		const filed = transferIncidentCopy(world, {
-			galaxy,
-			incidentId,
-			...receipt,
-		});
+		const filed = transferIncidentCopy(
+			world,
+			{ galaxy, incidentId, ...receipt },
+			promises,
+		);
 		if (filed === world) return unchanged(holdings, world, QUIET);
 		return {
 			holdings: rewardHandover(holdings, receipt.paidCr, at),
