@@ -63,6 +63,7 @@ import {
 	forEachSystem,
 	worldSeeds,
 } from "../tests/helpers/station-rows";
+import { compareYard } from "./lib/yard-comparison";
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -542,6 +543,7 @@ if (import.meta.main) {
 		checked({
 			...metadata,
 			emptyCorpusRejected: rejected,
+			yard: compareYard(),
 			control: summarize(control),
 			candidate: summarize(candidate),
 			freight: freightReport(worldSeeds(2)),

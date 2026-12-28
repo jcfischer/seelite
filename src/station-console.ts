@@ -39,6 +39,7 @@ import {
 	type CapabilityService,
 } from "./capability-slots";
 import type { DockPhase } from "./dock-session";
+import type { YardQuote } from "./yard-terms";
 import { type GateRefusal, gateRefusal, type Rungs } from "./ladder";
 import {
 	CARGO_COMMODITIES,
@@ -435,6 +436,7 @@ export const signedDelta = (value: number, digits: number): string => {
  * actually stand in.
  */
 export interface ConsoleEquipmentEntry {
+	manufacture?: YardQuote;
 	/** Another hardpoint can carry another copy. */
 	repeatable?: boolean;
 	name: string;
