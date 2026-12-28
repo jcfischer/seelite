@@ -105,7 +105,7 @@ function surfaceM(root: Object3D, into = new Map<string, Vector3>()) {
 	return into;
 }
 
-const MOVING_PARTS = [HABITAT_ROTOR_NAME, "Plating"];
+const MOVING_PARTS = [HABITAT_ROTOR_NAME, "Plating", "yard-inspection"];
 
 function craftSurface(form: Form) {
 	const built = buildStationForm("shipyard", form, 0x888888, 0, 0);

@@ -141,6 +141,7 @@ export const LEVERS = Object.freeze({
 	1094: "the miner drive glow and firing vent plumes on the installed Longwall",
 	1142: "the Coriolis scale detail, warm paint, station key light and blooming beacons",
 	1035: "the Warden, Shiv, Sluice, Bastion and Rampart authored hulls",
+	1688: "the Rampart's armour and service fittings",
 	1034: "the authored Lance interceptor in the game's chase camera",
 	1073: "the Assembly's authored blocks placed by its own seeded plan",
 	909: "the Bollard paint lift beside the courier and miner under the same game lighting",
@@ -943,7 +944,7 @@ export const VIEWS = Object.freeze([
 		{ name: "Rampart", hull: "dreadnought", zoom: 4 },
 	].map(({ name, hull, zoom }) => ({
 		name: `hull-chase-${name.toLowerCase()}`,
-		covers: [1035],
+		covers: hull === "dreadnought" ? [1035, 1688] : [1035],
 		what: `The ${name} in the game's chase camera under the same light and planet framing as the Lance.`,
 		shot: {
 			...LANCE_FRAMING,
