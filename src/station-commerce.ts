@@ -19,6 +19,7 @@ import {
 	changeCash,
 	displayAmount,
 	nativeGrams,
+	remove,
 	sell,
 	walletChange,
 	withAccount,
@@ -78,6 +79,12 @@ import {
 	type ConsoleEquipmentEntry,
 	stationEquipmentScreen,
 } from "./station-console";
+import {
+	type YardItem,
+	type YardQuote,
+	yardBill,
+	yardQuote,
+} from "./yard-terms";
 
 export const FIRST_ORE_NOTICE =
 	"First ore sold. A dedicated mining ship like the Longwall earns far more per hour.";
@@ -243,6 +250,7 @@ export type StationAction =
 	| { type: "buy-hull"; hull: HullId };
 
 export interface StationCommerceInput {
+	manufacture?: boolean;
 	occupiedRescueBerths?: readonly string[];
 	services?: Partial<Record<CapabilityService, boolean>>;
 	commander: CommanderState;
@@ -346,7 +354,7 @@ export type CommerceRefusal =
  * carries a reason and an acceptance carries none, which is what was true all
  * along and is now what the type says.
  */
-export type StationCommerceResult =
+export type StationCommerceResult = (
 	| {
 			accepted: true;
 			reason: null;
@@ -362,7 +370,8 @@ export type StationCommerceResult =
 			reason: CommerceRefusal;
 			commander: CommanderState;
 			deficits: DeficitMap;
-	  };
+	  }
+) & { manufacture?: YardQuote };
 
 const rejected = (
 	input: Pick<StationCommerceInput, "commander" | "deficits">,
@@ -497,16 +506,81 @@ export function recoverWreckCargo(
 	};
 }
 
-const availableEquipment = (
-	input: StationCommerceInput,
-): readonly ConsoleEquipmentEntry[] =>
+const equipmentList = (input: ConsoleInput) =>
 	stationEquipmentScreen({
 		type: input.station.type,
 		hull: input.commander.hull,
 		loadout: input.commander.loadout,
 		displayTL: input.displayTL,
 		rungs: input.rungs,
-	}).available.filter((item) => item.per === "unit");
+	});
+
+const availableEquipment = (
+	input: ConsoleInput,
+): readonly ConsoleEquipmentEntry[] =>
+	equipmentList(input).available.filter((item) => item.per === "unit");
+
+export function equipmentScreen(input: ConsoleInput) {
+	const screen = equipmentList(input);
+	if (!input.manufacture) return screen;
+	return {
+		...screen,
+		available: screen.available.map((entry) => {
+			if (entry.per !== "unit" || !LEGACY_MODULES[entry.name]) return entry;
+			const module = boughtModule(
+				input.commander.hull,
+				input.commander.loadout,
+				entry.name,
+			);
+			const manufacture = manufactureQuote(
+				input,
+				{ module },
+				{
+					listCr: entry.priceCr,
+					resaleCr: fittingSaleValue(carriedModule(module)),
+				},
+			);
+			return manufacture
+				? { ...entry, priceCr: manufacture.payCr, manufacture }
+				: entry;
+		}),
+	};
+}
+
+export function manufactureQuote(
+	input: ConsoleInput,
+	item: YardItem,
+	prices: { listCr: number; resaleCr: number },
+	quote: QuoteFn = marketQuote,
+): YardQuote | undefined {
+	if (!input.manufacture || prices.listCr <= 0) return undefined;
+	const bill = yardBill(item);
+	if (!bill) return undefined;
+	return yardQuote({
+		bill,
+		...prices,
+		cargo: input.commander.cargo,
+		referenceCr: {
+			Alloys: priceAt(input, commodity("Alloys"), quote).q.buyCr,
+			Machinery: priceAt(input, commodity("Machinery"), quote).q.buyCr,
+			Computers: priceAt(input, commodity("Computers"), quote).q.buyCr,
+		},
+	});
+}
+
+function contribute(
+	commander: CommanderState,
+	terms?: YardQuote,
+): CommanderState {
+	if (!terms || !terms.components.some((c) => c.suppliedT > 0))
+		return commander;
+	let account = accountOf(commander);
+	for (const component of terms.components) {
+		if (component.suppliedT > 0)
+			account = remove(account, component.good, component.suppliedT).account;
+	}
+	return withAccount(commander, account);
+}
 
 /** Existing type-scoped modules use exclusive service; unscoped kinds use equipment. */
 export function purchaseService(kind: string): CapabilityService {
@@ -580,23 +654,38 @@ function stationTransaction(
 			...makeModule(row.kind, row.size, row.grade),
 			purchaseCostCr: row.priceCr,
 		};
+		const manufacture = manufactureQuote(
+			input,
+			{ module },
+			{
+				listCr: row.priceCr,
+				resaleCr: fittingSaleValue(carriedModule(module)),
+			},
+			quote,
+		);
+		const priceCr = manufacture?.payCr ?? row.priceCr;
 		if (moduleLocked(module, input.rungs))
 			return rejected(input, "equipment-locked");
 		if (longRangeTankInHold(input.commander, module.module))
 			return rejected(input, "one-per-ship");
 		const damage = damagedPurchase(input, purchaseService(module.module));
 		if (damage) return damage;
-		if (accountOf(input.commander).cash < money.fromNumber(row.priceCr))
+		if (accountOf(input.commander).cash < money.fromNumber(priceCr))
 			return rejected(input, "insufficient-credits");
-		const out = fitModuleAt(input, module, action.slot);
+		const out = fitModuleAt(
+			{ ...input, commander: contribute(input.commander, manufacture) },
+			module,
+			action.slot,
+		);
 		return out.accepted
 			? {
 					...out,
+					...(manufacture ? { manufacture } : {}),
 					commander: {
-						...changeCash(out.commander, -row.priceCr),
+						...changeCash(out.commander, -priceCr),
 					},
 				}
-			: out;
+			: rejected(input, out.reason);
 	}
 	if (action.type === "buy-missiles") {
 		const damage = damagedPurchase(input, "equipment");
@@ -664,6 +753,7 @@ function stationTransaction(
 					reason: null,
 					commander: offer.commander,
 					deficits: offer.deficits,
+					...(offer.manufacture ? { manufacture: offer.manufacture } : {}),
 					sold: offer.sold,
 					...(offer.notice ? { notice: offer.notice } : {}),
 				}
@@ -816,21 +906,32 @@ function stationTransaction(
 			),
 			purchaseCostCr: entry.priceCr,
 		};
+		const manufacture = manufactureQuote(
+			input,
+			{ module },
+			{
+				listCr: entry.priceCr,
+				resaleCr: fittingSaleValue(carriedModule(module)),
+			},
+			quote,
+		);
+		const priceCr = manufacture?.payCr ?? entry.priceCr;
 		if (!slotFor(input.commander, module))
 			return rejected(input, "hull-mounts");
-		const next = fitOne(input.commander, module);
+		const next = fitOne(contribute(input.commander, manufacture), module);
 		if (
 			commanderHold(next, input.entrustedT).usedT >
 			commanderHold(next, input.entrustedT).capacityT
 		)
 			return rejected(input, "hull-hold");
-		if (accountOf(input.commander).cash < money.fromNumber(entry.priceCr))
+		if (accountOf(input.commander).cash < money.fromNumber(priceCr))
 			return rejected(input, "insufficient-credits");
 		return {
 			accepted: true,
 			reason: null,
+			...(manufacture ? { manufacture } : {}),
 			commander: {
-				...changeCash(next, -entry.priceCr),
+				...changeCash(next, -priceCr),
 			},
 			deficits: input.deficits,
 		};
@@ -1013,8 +1114,6 @@ export const flownMassT = (
 // The shipyard's hull sale (#556, #583)
 // ---------------------------------------------------------------------------
 
-/** #556 D5: the flown hull is taken at nine tenths of its list price, so a
- *  swap and back loses a tenth of each hull and no loop earns. */
 export const HULL_TRADE_IN_FRACTION = 0.9;
 
 /** One lot the offer sells to make the cargo fit the new hold (#556 D6). */
@@ -1037,7 +1136,6 @@ export type HullOffer = StationCommerceResult & {
 	listCr: number;
 	/** What the flown hull fetches, `HULL_TRADE_IN_FRACTION` of its list. */
 	tradeInCr: number;
-	/** `listCr − tradeInCr`; negative when the shipyard pays the pilot. */
 	netCr: number;
 	/** How far the hull reaches from here, or `null` when not yet read. */
 	reach: HullReach | null;
@@ -1053,10 +1151,6 @@ export type HullOffer = StationCommerceResult & {
  * over the new hold sold through this till (D6), and the refusal order D9
  * rules — lock, reach, fit, credits, first match wins.
  *
- * **D9's damaged-exclusive-slot step is not here**: station damage is unbuilt
- * (`station-damage.md` §4), so there is no condition to read, and a refusal
- * nothing could produce would be a sentence nobody reads.
- *
  * D6's order, by the principal's rulings on #583: legal tonne goods are sold
  * **cheapest bid first**, in whole tonnes, at the flown hull's `holdT` — the
  * price a manual sale at that moment gets. Contraband is always kept (no
@@ -1071,14 +1165,24 @@ export function hullOffer(
 ): HullOffer {
 	const { commander } = input;
 	const listCr = HULL_SPECS[hull].priceCr ?? 0;
+	const manufacture = manufactureQuote(
+		input,
+		{ hull },
+		{
+			listCr,
+			resaleCr: Math.round(listCr * HULL_TRADE_IN_FRACTION),
+		},
+		quote,
+	);
 	const tradeInCr = Math.round(
 		(HULL_SPECS[commander.hull].priceCr ?? 0) * HULL_TRADE_IN_FRACTION,
 	);
 	const base = {
 		hull,
 		listCr,
+		...(manufacture ? { manufacture } : {}),
 		tradeInCr,
-		netCr: listCr - tradeInCr,
+		netCr: (manufacture?.payCr ?? listCr) - tradeInCr,
 		reach: null as HullReach | null,
 		sold: [] as readonly SoldLot[],
 		saleCr: 0,
@@ -1101,9 +1205,10 @@ export function hullOffer(
 	const reached = { ...base, reach };
 	if (input.occupiedRescueBerths?.length)
 		return { ...rejected(input, "berth-occupied"), ...reached };
+	const contributed = contribute(commander, manufacture);
 	const moved = transferLoadout(commander.loadout, hull);
 	const transferred: CommanderState = {
-		...commander,
+		...contributed,
 		loadout: moved.loadout,
 		recoveredFittings: [
 			...(commander.recoveredFittings ?? []),
@@ -1113,12 +1218,12 @@ export function hullOffer(
 	const hold = commanderHold({ ...transferred, hull }, input.entrustedT);
 	const { capacityT, usedT } = hold;
 	const dedicated = hasOreBay(hull);
-	const rawOreT = oreTonnes(commander.cargo);
+	const rawOreT = oreTonnes(contributed.cargo);
 	const oreHold = miningHold(hull, hold, rawOreT);
 	if (dedicated && oreHold.usedT > oreHold.capacityT)
 		return { ...rejected(input, "hull-hold"), ...reached };
 	let overflowT = Math.ceil(usedT - capacityT);
-	const sellable = Object.entries(commander.cargo)
+	const sellable = Object.entries(contributed.cargo)
 		.map(([name, units]) => ({ good: commodity(name), units }))
 		// Contraband is never auto-sold (the principal's ruling): legal goods go
 		// first, and only if what stays aboard overflows is the sale refused.
@@ -1144,7 +1249,7 @@ export function hullOffer(
 		if (damage) return { ...damage, ...reached };
 	}
 
-	let state = { commander, deficits: input.deficits };
+	let state = { commander: contributed, deficits: input.deficits };
 	let notice: string | undefined;
 	const lots: SoldLot[] = [];
 	for (const lot of sellable) {

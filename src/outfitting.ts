@@ -23,6 +23,7 @@ import {
 	commanderHold,
 	commanderJumpRangeLy,
 	flownMassT,
+	manufactureQuote,
 	recoveredLocked,
 	recoveredModule,
 	type StationAction,
@@ -238,6 +239,14 @@ export function outfittingScreen(
 		.filter((c) => accepts(c.module))
 		.map((c) => ({
 			...c,
+			manufacture: manufactureQuote(
+				input,
+				{ module: c.module },
+				{
+					listCr: c.row.priceCr,
+					resaleCr: c.row.priceCr * 0.9,
+				},
+			),
 			id: `stock:${moduleKey(c.row)}`,
 			locked: moduleLocked(c.module, input.rungs),
 		}));

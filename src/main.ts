@@ -1384,6 +1384,7 @@ import {
 	type ConsoleInput,
 	commanderHold,
 	commanderOreBay,
+	equipmentScreen,
 	flownMassT,
 	newCommander,
 	recoveredModule,
@@ -1397,7 +1398,6 @@ import {
 	refusalSentence,
 	requestCommitRefusal,
 	type StationConsoleTab,
-	stationEquipmentScreen,
 	stationMarketScreen,
 	stationServiceStatus,
 } from "./station-console";
@@ -20132,7 +20132,8 @@ class Game {
 		}
 		const { station, market, envelope, stationKey, economy, gameTimeMin } =
 			context;
-		const services = this.consoleInput(context).services;
+		const consoleInput = this.consoleInput(context);
+		const services = consoleInput.services;
 		const serviceKey = `${stationKey}|${JSON.stringify(services)}|${this.stationCommits.pending}`;
 		if (this.stationConsoleAvailabilityKey !== serviceKey) {
 			this.stationConsoleAvailabilityKey = serviceKey;
@@ -20168,12 +20169,6 @@ class Game {
 				).capacityT,
 				displayTL: this.world.system.record.displayTL,
 			});
-		// Decay is continuous, but the shelf is whole and prices print to
-		// tenths. Sample once per game second while docked. A changed value
-		// always refreshes the market memo, but only redraws the cockpit while
-		// the Market or Hold values are visible. Redrawing the Requests tab on
-		// a market tick detaches its focused keyboard control mid-action.
-		// A trade has already bumped the revision and takes the ordinary path.
 		const sampleS = Math.floor(this.world.gameTime);
 		let freshMarket: ReturnType<typeof readMarket> | undefined;
 		if (
@@ -20189,7 +20184,13 @@ class Game {
 					this.headLook === "forward" && this.stationConsoleTab === "Market";
 				const holdVisible =
 					this.headLook === "right" && this.rightTab === "Hold";
-				if (marketVisible || holdVisible) this.stationConsoleRevision += 1;
+				const manufactureVisible =
+					consoleInput.manufacture &&
+					this.headLook === "forward" &&
+					(this.stationConsoleTab === "Equipment" ||
+						this.stationConsoleTab === "Shipyard");
+				if (marketVisible || holdVisible || manufactureVisible)
+					this.stationConsoleRevision += 1;
 				else {
 					// The screen is hidden. Rebuild its cached rows for the next
 					// visit without changing LiveCockpit's structural key; the bid
@@ -20249,13 +20250,7 @@ class Game {
 					? "Market"
 					: this.stationConsoleTab,
 			market: freshMarket ?? readMarket(),
-			equipment: stationEquipmentScreen({
-				hull: this.commander.hull,
-				loadout: this.commander.loadout,
-				type: market.type,
-				displayTL: this.world.system.record.displayTL,
-				rungs: this.rungs(),
-			}),
+			equipment: equipmentScreen(this.consoleInput(context)),
 			// #556 D1, D8: the Shipyard tab, at shipyards and nowhere else.
 			shipyard:
 				market.type === "shipyard"
