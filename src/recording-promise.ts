@@ -12,16 +12,13 @@ export const exclusiveUntilS = (p: IncidentPromise) =>
 export const bindsAt = (p: IncidentPromise, at: number) =>
 	p.kind === "exclusive" && p.status !== "broken" && at < exclusiveUntilS(p);
 
-/** When the beneficiary forgives a breach, or undefined until they hear of it. */
+/** When the beneficiary forgives a breach: never in the future while they have
+ *  not heard of one. */
 export const forgivenAtS = ({ breach }: IncidentPromise) =>
-	breach?.heardAtS === undefined
-		? undefined
-		: breach.heardAtS + EXCLUSIVE_WINDOW_S;
+	(breach?.heardAtS ?? Number.NEGATIVE_INFINITY) + EXCLUSIVE_WINDOW_S;
 
-export const distrustedAt = (p: IncidentPromise, at: number) => {
-	const until = forgivenAtS(p);
-	return until !== undefined && at < until;
-};
+export const distrustedAt = (p: IncidentPromise, at: number) =>
+	at < forgivenAtS(p);
 
 /** Whether `p` can still bind the pilot or cost them something after `at`. */
 export const outstandingAt = (p: IncidentPromise, at: number) =>

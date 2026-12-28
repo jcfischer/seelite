@@ -84,7 +84,7 @@ function shownHandoff(
 ): ShownHandoff {
 	const open =
 		asked?.incidentId === handoff.incidentId &&
-		handoff.actions.find((a) => a.confirm && a.item === asked.item);
+		handoff.actions.find((a) => a.item === asked.item);
 	if (open) {
 		const { confirm, ...step } = open;
 		return {

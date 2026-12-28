@@ -19,7 +19,7 @@ const madeAt = ({ binding }: MissingShipmentRow, here: Place) =>
 
 const promisesOf = (env: Incidents) =>
 	env.missingShipments.flatMap((row) =>
-		(row.memory?.promises ?? []).map((promise) => ({ row, promise })),
+		row.memory ? row.memory.promises.map((promise) => ({ row, promise })) : [],
 	);
 
 /** Until when the merchant at `here` gives this pilot no private tips, or null
@@ -33,7 +33,7 @@ export function tipsWithheldUntilS(
 		.filter(
 			({ row, promise }) => madeAt(row, here) && distrustedAt(promise, at),
 		)
-		.map(({ promise }) => forgivenAtS(promise)!);
+		.map(({ promise }) => forgivenAtS(promise));
 	return until.length ? Math.max(...until) : null;
 }
 
@@ -66,18 +66,19 @@ export function relayBreaches(
 	{ galaxy, ...here }: Berth,
 	at: number,
 ): WorldState {
+	const { station } = stationAt(
+		world.seed,
+		galaxy,
+		here.system,
+		here.stationId,
+	);
+	if (!station || !STATION_LAWFUL[station.type]) return world;
 	let next = world;
 	for (const row of world.galaxies[galaxy].missingShipments) {
-		if (!row.memory?.promises.some((p) => p.breach)) continue;
-		const { station } = stationAt(
-			world.seed,
-			galaxy,
-			here.system,
-			here.stationId,
-		);
-		if (!station || !STATION_LAWFUL[station.type]) return world;
-		const promises = row.memory.promises.map((p) => carried(row, p, here, at));
-		if (promises.every((p, i) => p === row.memory!.promises[i])) continue;
+		if (!row.memory) continue;
+		const known = row.memory.promises;
+		const promises = known.map((p) => carried(row, p, here, at));
+		if (promises.every((p, i) => p === known[i])) continue;
 		next = rememberIncident(
 			advanceTo(next, at),
 			galaxy,
@@ -96,8 +97,6 @@ const nameAt = (
 	stationAt(world.seed, galaxy, system, stationId).station?.name ??
 	"another station";
 
-const buyerNames: Record<string, string> = { authority: "the authority" };
-
 /** What the Journal says of a recording's exclusive promise. */
 export function promiseLines(
 	world: WorldState,
@@ -105,7 +104,7 @@ export function promiseLines(
 ): string[] {
 	const { galaxy, system, to } = row.binding;
 	const merchant = `the merchant at ${nameAt(world, galaxy, { system, stationId: to })}`;
-	return (row.memory?.promises ?? []).flatMap((promise) => {
+	return promisesOf({ missingShipments: [row] }).flatMap(({ promise }) => {
 		const { breach } = promise;
 		if (promise.kind !== "exclusive") return [];
 		if (!breach)
@@ -114,11 +113,11 @@ export function promiseLines(
 				: [
 						`Exclusive to ${merchant} until ${Math.round(exclusiveUntilS(promise))} s.`,
 					];
-		const broken = `Exclusive promise to ${merchant} broken at ${Math.round(breach.atS)} s: ${buyerNames[breach.buyer] ?? breach.buyer} has the recording.`;
+		const broken = `Exclusive promise to ${merchant} broken at ${Math.round(breach.atS)} s: the ${breach.buyer} has the recording.`;
 		if (breach.heardAtS === undefined) return [broken];
 		return [
 			broken,
-			`Merchant heard of it at ${Math.round(breach.heardAtS)} s, from the authority's record your ship carried by way of ${nameAt(world, galaxy, breach.via!)}. No private tips until ${Math.round(forgivenAtS(promise)!)} s.`,
+			`Merchant heard of it at ${Math.round(breach.heardAtS)} s, from the authority's record your ship carried by way of ${nameAt(world, galaxy, breach.via!)}. No private tips until ${Math.round(forgivenAtS(promise))} s.`,
 		];
 	});
 }
@@ -137,7 +136,7 @@ export function breachNotices(
 			return distrustedAt(promise, at)
 				? [
 						{
-							text: `You broke our exclusive deal on a flight recording. No private tips for you until ${Math.round(forgivenAtS(promise)!)} s.`,
+							text: `You broke our exclusive deal on a flight recording. No private tips for you until ${Math.round(forgivenAtS(promise))} s.`,
 							source: `${refinery} merchant`,
 							atS: breach.heardAtS!,
 						},

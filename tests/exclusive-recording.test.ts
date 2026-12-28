@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { promiseLines, tipsWithheldUntilS } from "../src/breach-report";
+import { carrierKey } from "../src/carrier-key";
 import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
 import {
 	type ClueFacts,
@@ -23,20 +25,19 @@ import {
 } from "../src/missing-shipment-handoff";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
 import { recordingOffer } from "../src/recording-market";
-import { tipsWithheldUntilS } from "../src/breach-report";
 import { EXCLUSIVE_WINDOW_S } from "../src/recording-promise";
 import {
 	newCommanderRecord,
 	parseSave,
-	serializeSave,
 	type SaveEnvelope,
+	serializeSave,
 } from "../src/save-envelope";
-import { newCommander } from "../src/station-commerce";
 import {
 	memorySaveBackend,
 	memorySlotLocks,
 	SaveStore,
 } from "../src/save-store";
+import { newCommander } from "../src/station-commerce";
 import { StationCommits } from "../src/station-commit";
 import { generateContents } from "../src/system";
 import {
@@ -104,7 +105,7 @@ function copied(): SaveEnvelope {
 	return press(save, "recording-copy");
 }
 
-const facade = (answer: () => void = () => {}) =>
+const facade = (answer: () => void = () => {}, repaint = () => {}) =>
 	new FreighterIncident(
 		{
 			isSaving: () => false,
@@ -113,7 +114,7 @@ const facade = (answer: () => void = () => {}) =>
 				return Promise.resolve("committed" as const);
 			},
 		},
-		{ adopt: () => {}, say: () => {}, repaint: () => {} },
+		{ adopt: () => {}, say: () => {}, repaint },
 	);
 
 const berthFacts = (s: SaveEnvelope, docked = true) => ({
@@ -223,9 +224,15 @@ describe("the exclusive bid", () => {
 	test("both prices, the duration and the recipient are shown before anything is paid", () => {
 		const copy = copied();
 		let commits = 0;
-		const game = facade(() => {
-			commits++;
-		});
+		let repaints = 0;
+		const game = facade(
+			() => {
+				commits++;
+			},
+			() => {
+				repaints++;
+			},
+		);
 		const ordinary = memoryOf(copy).recordingCr!;
 		const id = memoryIncidentId(row(copy));
 		const shown = (): ShownHandoff => game.handoffs(berthFacts(copy))[0];
@@ -249,6 +256,13 @@ describe("the exclusive bid", () => {
 			`only the merchant at ${stationName(binding.to)} for 8 h`,
 		);
 		expect(items()).toEqual(["recording-exclusive", "keep-recording"]);
+		expect(shown().actions.map((a) => a.label)).toEqual([
+			`Confirm exclusive sale to merchant · ${(2 * ordinary).toFixed(1)} Cr`,
+			"Go back",
+		]);
+		expect(repaints).toBe(1);
+		game.settle({ ...berthFacts(copy), holdT: 20 });
+		expect(items()).toContain("recording-exclusive");
 		expect(commits).toBe(0);
 		expect(game.pressHandoff("keep-recording", id, berthFacts(copy))).toBe(
 			true,
@@ -305,6 +319,7 @@ describe("the exclusive bid", () => {
 		expect(bid([])).not.toBeNull();
 		expect(bid([spent])).toBeNull();
 		expect(bid([{ ...spent, subject: "other" }])).not.toBeNull();
+		expect(bid([{ ...spent, kind: "passage" }])).not.toBeNull();
 		expect(
 			bid([{ ...spent, subject: "other", id: "recording-exclusive" }]),
 		).toBeNull();
@@ -335,6 +350,8 @@ describe("the exclusive bid", () => {
 		const until = promiseOf(erased).atS + EXCLUSIVE_WINDOW_S;
 		expect(kept(until - 1)).toBe(true);
 		expect(kept(until)).toBe(false);
+		closed.memory!.promises[0].status = "settled";
+		expect(kept(until)).toBe(true);
 	});
 });
 
@@ -350,7 +367,17 @@ describe("breaking the promise", () => {
 			false,
 		);
 		game.pressHandoff("ask-recording-breach", id, berthFacts(sold));
+		const paidLabel = `sell copy to authority · ${(Math.floor((memoryOf(sold).recordingCr! * 10) / 4) / 10).toFixed(1)} Cr`;
+		expect(
+			facade()
+				.handoffs(berthFacts(sold))[0]
+				.actions.map((a) => a.label),
+		).toContain(`Break exclusive promise: ${paidLabel}`);
 		const [asked] = game.handoffs(berthFacts(sold));
+		expect(asked.actions[0].label).toBe(`Confirm: ${paidLabel}`);
+		expect(asked.lines).toContain(
+			"The authority records your ship as the source. If that record reaches the merchant, they give you no private tips for 8 h.",
+		);
 		expect(asked.lines.join(" ")).toContain(
 			`This breaks your promise to the merchant at ${stationName(binding.to)}.`,
 		);
@@ -383,10 +410,32 @@ describe("breaking the promise", () => {
 		const start = copied();
 		memoryOf(start).recordingCr = 0.1;
 		const sold = press(start, "recording-exclusive");
+		expect(report(sold).actions.map((a) => a.label)).toContain(
+			"Confirm: share with authority for free",
+		);
 		const shared = press(sold, "recording-breach");
 		expect(memoryOf(shared).receipts[1].paidCr).toBe(0);
 		expect(shared.commander.state.credits).toBe(sold.commander.state.credits);
 		expect(promiseOf(shared).status).toBe("broken");
+	});
+
+	test("leaves every other promise as it was", () => {
+		const sold = promised();
+		const [promise] = memoryOf(sold).promises;
+		const others: IncidentPromise[] = [
+			{ ...promise, id: "other", subject: "other" },
+			{ ...promise, id: "spent", status: "broken" },
+		];
+		const promises = recordingOffer(
+			{
+				...row(sold),
+				memory: { ...memoryOf(sold), promises: [promise, ...others] },
+			},
+			"recording-breach",
+			sold.world.gameTime,
+		)!.promises!;
+		expect(promises[0].status).toBe("broken");
+		expect(promises.slice(1)).toEqual(others);
 	});
 
 	test("handing the merchant the original is not a breach", () => {
@@ -604,6 +653,120 @@ describe("how the merchant finds out", () => {
 	});
 });
 
+describe("what is said of the promise", () => {
+	const merchant = `the merchant at ${stationName(binding.to)}`;
+	const said = (s: SaveEnvelope) => promiseLines(s.world, row(s));
+	const passage: IncidentPromise = {
+		id: "trip",
+		kind: "passage",
+		subject: "Mara",
+		beneficiary: "Mara",
+		destination: "home",
+		atS: binding.lossAtS,
+		status: "pending",
+	};
+
+	test("each state has its own lines, and other promises have none here", () => {
+		const broken = secret();
+		const first = `Exclusive promise to ${merchant} broken at ${Math.round(promiseOf(broken).breach!.atS)} s: the authority has the recording.`;
+		expect(said(copied())).toEqual([]);
+		expect(said(broken)).toEqual([first]);
+		expect(said(relayed())).toEqual([first, expect.any(String)]);
+		const bare = structuredClone(broken);
+		memoryOf(bare).promises = [
+			passage,
+			{ ...promiseOf(broken), breach: undefined },
+		];
+		expect(said(bare)).toEqual([]);
+		row(bare).memory = undefined;
+		expect(said(bare)).toEqual([]);
+	});
+
+	test("a station the map no longer knows is not named", () => {
+		const heard = relayed();
+		promiseOf(heard).breach!.via!.stationId = "gone";
+		expect(said(heard)[1]).toContain("by way of another station.");
+	});
+
+	test("only the two stations concerned post a notice, and only while it matters", () => {
+		const count = (
+			s: SaveEnvelope,
+			here: ReturnType<typeof berthAt>,
+			now?: number,
+		) =>
+			stationNotices(s.world, here, now).filter((n) =>
+				/exclusive deal|Your ship supplied/.test(n.text),
+			).length;
+		const away = berthAt(elsewhere.id);
+		const home = berthAt(binding.to);
+		for (const s of [promised(), secret()]) {
+			expect(stationNotices(s.world, away)).toEqual([]);
+			expect(count(s, home)).toBe(0);
+		}
+		const out = dockedAt(secret(), elsewhere.id);
+		expect(count(out, away)).toBe(1);
+		expect(count(out, home)).toBe(0);
+		const heard = dockedAt(out, binding.to);
+		const until = promiseOf(heard).breach!.heardAtS! + EXCLUSIVE_WINDOW_S;
+		for (const s of [out, heard]) {
+			expect(count(s, { ...away, system: 3 })).toBe(0);
+			expect(count(s, berthAt("third"))).toBe(0);
+		}
+		expect(count(heard, away, until - 1)).toBe(1);
+		expect(stationNotices(heard.world, away, until)).toEqual([]);
+	});
+
+	test("notices are newest first", () => {
+		const heard = relayed();
+		const { localCarrierId } = stations.find((s) => s.id === binding.to)!;
+		const key = carrierKey(binding.system, localCarrierId);
+		const world = structuredClone(heard.world);
+		world.galaxies[0].incidentReports = [
+			{
+				incidentId: "x",
+				system: binding.system,
+				source: key,
+				holder: key,
+				kind: "mayday",
+				atS: binding.lossAtS,
+			},
+		];
+		const times = stationNotices(world, berthAt(binding.to)).map((n) => n.atS);
+		expect(times).toEqual([
+			promiseOf(heard).breach!.heardAtS!,
+			binding.lossAtS,
+		]);
+	});
+
+	test("the later of two breaches decides when the tips return", () => {
+		const heard = relayed();
+		const later = structuredClone(row(heard));
+		later.memory!.promises[0].breach!.heardAtS! += 100;
+		const until = promiseOf(heard).breach!.heardAtS! + EXCLUSIVE_WINDOW_S;
+		expect(
+			tipsWithheldUntilS(
+				{ missingShipments: [row(heard), later] },
+				berthAt(binding.to),
+				heard.world.gameTime,
+			),
+		).toBe(until + 100);
+	});
+
+	test("a breach is relayed past another promise in the same incident", () => {
+		const broken = secret();
+		const m = memoryOf(broken);
+		m.contacts.push({
+			name: "Mara",
+			fact: "recording",
+			atS: binding.lossAtS,
+		});
+		m.promises.push(passage);
+		const out = dockedAt(broken, elsewhere.id);
+		expect(promiseOf(out).breach!.via).toBeDefined();
+		expect(memoryOf(out).promises[1]).toEqual(passage);
+	});
+});
+
 describe("the saved breach", () => {
 	const heard = relayed();
 	const parse = (mutate: (m: any) => void) => {
@@ -622,9 +785,37 @@ describe("the saved breach", () => {
 		).toBe("broken");
 	});
 
+	test("reads back at every bound", () => {
+		for (const mutate of [
+			(m: IncidentMemory) => {
+				breach(m).via!.system = 0;
+			},
+			(m: IncidentMemory) => {
+				breach(m).via!.system = 255;
+			},
+			(m: IncidentMemory) => {
+				breach(m).via!.atS = breach(m).atS;
+			},
+			(m: IncidentMemory) => {
+				breach(m).heardAtS = breach(m).via!.atS;
+			},
+		])
+			expect(parse(mutate)).not.toThrow();
+	});
+
 	const faults: Record<string, (m: any) => void> = {
+		"a sale before the promise": (m) => {
+			m.promises[0].atS += 1;
+		},
+		"a receipt for something else": (m) => {
+			m.facts.push({ ...m.facts[0], id: "other" });
+			m.receipts[1].fact = "other";
+		},
 		"a kept promise": (m) => {
 			m.promises[0].status = "pending";
+		},
+		"a settled promise": (m) => {
+			m.promises[0].status = "settled";
 		},
 		"no receipt behind it": (m) => {
 			m.receipts.pop();

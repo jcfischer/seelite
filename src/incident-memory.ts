@@ -5,7 +5,7 @@ import {
 	withShipment,
 } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
-import { bindsAt } from "./recording-promise";
+import { bindsAt, exclusiveUntilS } from "./recording-promise";
 import type { WorldState } from "./world-state";
 
 export const INCIDENT_MEMORY_LIMIT = 16;
@@ -117,9 +117,10 @@ function checkBreach(
 ) {
 	const b = object(p.breach, ["buyer", "atS", "via", "heardAtS"]);
 	if (
-		p.status !== "broken" ||
+		p.kind !== "exclusive" ||
 		b.buyer === p.beneficiary ||
-		!bindsAt({ ...p, status: "pending" }, b.atS) ||
+		b.atS < p.atS ||
+		b.atS >= exclusiveUntilS(p) ||
 		!receipts.some(
 			(r) => r.fact === p.subject && r.buyer === b.buyer && r.atS === b.atS,
 		)
