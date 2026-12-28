@@ -60,6 +60,12 @@ export const lateAttackAgeS = (seed: number, voyage: Voyage): number =>
 export const attackOver = (lossAtS: number, now: number): boolean =>
 	lossAtS + INCIDENT_ATTACK_S <= now;
 
+/** Whether the pilot last saw this freighter at or after its planned departure. */
+export const seenSincePlanned = (
+	{ scheduledDepartureAtS, lateS = 0 }: MissingShipment,
+	seenAtS: number,
+): boolean => seenAtS >= scheduledDepartureAtS - lateS;
+
 function leftLate(
 	{
 		record,
@@ -75,7 +81,7 @@ function leftLate(
 	)!;
 	const { seed, leftAtS = Number.NEGATIVE_INFINITY } = late;
 	if (
-		Math.max(notBeforeAtS, leftAtS) >= found.scheduledDepartureAtS ||
+		seenSincePlanned(found, Math.max(notBeforeAtS, leftAtS)) ||
 		// Stryker disable next-line EqualityOperator: a draw of exactly the share is one value among all a draw can take
 		voyageDraw(seed, found, DOMAIN.SHIPMENT_LATE) >= LATE_SHARE ||
 		drawIncidentCause(seed, found, record.government) !== "piracy"

@@ -27,7 +27,7 @@ import {
 	type MissingShipment,
 	type MissingShipmentInput,
 } from "./missing-shipment";
-import { chooseShipment } from "./late-departure";
+import { chooseShipment, seenSincePlanned } from "./late-departure";
 import {
 	MISSING_SHIPMENT_OBSERVATION_LIMIT,
 	lossRecord,
@@ -1631,8 +1631,7 @@ export function armMissingShipment(
 				(shipment.lateS === undefined
 					? shipment.arrivalAtS > search.bindingAtS ||
 						lastSeenAtS(shipment.key) >= shipment.lossAtS
-					: lastSeenAtS(shipment.key) >=
-						shipment.scheduledDepartureAtS - shipment.lateS))) ||
+					: seenSincePlanned(shipment, lastSeenAtS(shipment.key))))) ||
 		flyingInstance(world, env, shipment.key) !== shipment.instance
 	)
 		return world;

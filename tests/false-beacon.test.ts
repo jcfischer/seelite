@@ -276,11 +276,11 @@ const lateReal = arrival("always-real", lateBy);
 const lateTrap = arrival("trap-may-come", lateBy);
 
 describe.each([
-	["on schedule", real, trap],
-	["late", lateReal, lateTrap],
+	["on schedule", real, trap, {}],
+	["late", lateReal, lateTrap, lateBy],
 ])(
 	"before the pilot is near a freighter that left %s, a real and a false call",
-	(when, real, trap) => {
+	(when, real, trap, options) => {
 		const now = trap.gameTime;
 		const due = rowOf(trap).binding.lossAtS + INCIDENT_ATTACK_S;
 		const heard = (world: WorldState) => called(world, rowOf(world));
@@ -359,10 +359,13 @@ describe.each([
 						stationNotices(world, { galaxy: 0, system, stationId: id }),
 					),
 				);
-			const before = arrival(null, { edit });
+			const before = arrival(null, { ...options, edit });
 			expect(word(before).flat()).not.toBeEmpty();
-			for (const mode of ["trap-may-come", "always-real"] as const)
-				expect(word(arrival(mode, { edit }))).toEqual(word(before));
+			for (const mode of ["trap-may-come", "always-real"] as const) {
+				const world = arrival(mode, { ...options, edit });
+				expect(rowOf(world).binding).toEqual(rowOf(trap).binding);
+				expect(word(world)).toEqual(word(before));
+			}
 		});
 
 		test("differ once it was ignored: only a real one leaves a wreck", () => {

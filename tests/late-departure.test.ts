@@ -7,6 +7,7 @@ import { buildHaulerPlans } from "../src/inter-system-traffic";
 import {
 	attackOver,
 	chooseShipment,
+	delayedLeg,
 	LATE_SHARE,
 	LEAST_LEFT_S,
 	lateAttackAgeS,
@@ -239,7 +240,17 @@ describe("a case stays as it is", () => {
 	});
 
 	test("when the later voyage has no clear place there", () => {
-		const found = unmoved(searchIn(50, 1_094));
+		const input = searchIn(50, 1_094);
+		const found = unmoved(input);
+		expect(attackOver(found.lossAtS, 1_094)).toBe(true);
+		const lateS = 1_094 - lateAttackAgeS(47, found) - found.lossAtS;
+		const { actor } = input.roster.find((r) => r.actor.key === found.key)!;
+		const blocked = {
+			...delayedLeg(found, lateS),
+			lossAtS: found.lossAtS + lateS,
+			lateS,
+		};
+		expect(lateLossPos(galaxy.systems[50], actor, blocked)).toBeNull();
 		expect(voyageDraw(47, found, DOMAIN.SHIPMENT_LATE)).toBeLessThan(
 			LATE_SHARE,
 		);
