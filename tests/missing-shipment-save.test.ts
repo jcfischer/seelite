@@ -4,6 +4,7 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { selectMissingShipment } from "../src/missing-shipment";
 import {
+	lossRecord,
 	missingShipmentPhaseAt,
 	type MissingShipmentRow,
 } from "../src/missing-shipment-state";
@@ -41,6 +42,11 @@ const row = (): MissingShipmentRow => ({
 		recorder: { partial: true, state: "wreck" },
 	},
 });
+const lostRow = (): MissingShipmentRow => ({
+	...row(),
+	phase: "lost",
+	loss: { pos: { ..._pos }, ...lossRecord(undefined) },
+});
 const envelope = (incident = row()): SaveEnvelope => {
 	const world = newWorld(47);
 	world.gameTime =
@@ -58,8 +64,7 @@ test("the real envelope retains a bound voyage before discovery without coordina
 });
 
 test("independent custody survives a galaxy switch, partial settlement and all outcomes", () => {
-	const incident = row();
-	incident.phase = "lost";
+	const incident = lostRow();
 	incident.marketAppliedAtS = binding.lossAtS;
 	incident.observations = [{ source: "beacon", atS: binding.lossAtS }];
 	incident.identifiedAtS = binding.lossAtS;
@@ -97,9 +102,8 @@ test("absent optional domain loads empty and unknown versions still refuse", () 
 
 for (const resolved of [false, true])
 	test(`refuses structurally ordered but unflown times (${resolved ? "resolved" : "scheduled"})`, () => {
-		const incident = row();
+		const incident = resolved ? lostRow() : row();
 		if (resolved) {
-			incident.phase = "lost";
 			incident.observations = [{ source: "scan", atS: binding.lossAtS }];
 			incident.identifiedAtS = binding.lossAtS;
 			for (const item of Object.values(incident.items))
@@ -163,12 +167,18 @@ import {
 } from "../src/save-store";
 
 const lost = () => {
-	const incident = row();
-	incident.phase = "lost";
+	const incident = lostRow();
 	incident.observations = [{ source: "scan", atS: binding.lossAtS }];
 	incident.identifiedAtS = binding.lossAtS;
 	return incident;
 };
+
+test("a lost incident is refused without the place it was lost", () => {
+	const save = envelope(lost());
+	expect(roundTrip(save).world.galaxies[0].missingShipments[0]).toEqual(lost());
+	delete save.world.galaxies[0].missingShipments[0].loss;
+	expect(() => roundTrip(save)).toThrow(/missing shipment/i);
+});
 
 test("Holdings restores checkpoint custody and keeps committed handovers for either death cause", () => {
 	const checkpoint = envelope(lost());
