@@ -20,6 +20,7 @@ import {
 } from "../src/save-store";
 import {
 	type ConsoleInput,
+	type StationAction,
 	equipmentScreen,
 	hullOffer,
 	manufactureQuote,
@@ -56,6 +57,41 @@ const input = (): ConsoleInput => ({
 });
 const costs = { Alloys: 30, Machinery: 50, Computers: 100 };
 const bill = () => yardBill({ hull: "courier" })!;
+
+test("an empty contribution preserves the exact legacy purchase state and save", () => {
+	const actions: StationAction[] = [
+		{ type: "buy-module", slot: "h1", module: makeModule("pulse-laser", 1) },
+		{ type: "buy-equipment", equipment: "Docking Computer" },
+		{ type: "buy-hull", hull: "freighter" },
+	];
+	for (const action of actions) {
+		const i = input();
+		const legacy = transactAtStation({ ...i, manufacture: false, action });
+		const quoted = transactAtStation({ ...i, action });
+		expect(legacy.accepted).toBe(true);
+		expect(quoted.accepted).toBe(true);
+		expect(quoted.commander).toEqual(legacy.commander);
+		const record = newCommanderRecord(quoted.commander.hull, {
+			systemIndex: 0,
+		});
+		const world = newWorld(47);
+		expect(
+			JSON.stringify(
+				serializeSave({
+					world,
+					commander: { ...record, state: quoted.commander },
+				}),
+			),
+		).toBe(
+			JSON.stringify(
+				serializeSave({
+					world,
+					commander: { ...record, state: legacy.commander },
+				}),
+			),
+		);
+	}
+});
 
 test("unsupported fittings and nonpositive price sources keep legacy terms", () => {
 	const base = makeModule("pulse-laser", 1);
@@ -98,6 +134,7 @@ test("zero-valued components receive no remainder, and the exact spread boundary
 		[0],
 	]);
 	expect(q.payCr).toBe(1000);
+	expect([q.serviceCr, q.labourCr, q.marginCr]).toEqual([998, 799, 199]);
 	const atQuantum = yardQuote({
 		bill: bill(),
 		listCr: 1000,
