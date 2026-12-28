@@ -86,8 +86,30 @@ describe("the pacer", () => {
 		woken.shift()?.();
 		expect(steps).toBe(2);
 		expect(woken).toHaveLength(1);
+		pacer.add({ step: () => false });
+		expect(woken).toHaveLength(1);
 		drain(woken);
 		expect(steps).toBe(5);
+	});
+});
+
+describe("the pacer on its own clock and timer", () => {
+	test("runs its work on a later task, a budget's worth at a time", async () => {
+		const pacer = new Pacer();
+		let steps = 0;
+		pacer.add({
+			step: () => {
+				const until = performance.now() + PACER_BUDGET_MS / 2 + 0.1;
+				while (performance.now() < until);
+				return ++steps < 4;
+			},
+		});
+		expect(steps).toBe(0);
+		await new Promise((done) => setTimeout(done, 0));
+		expect(steps).toBeGreaterThan(0);
+		expect(steps).toBeLessThan(4);
+		await new Promise((done) => setTimeout(done, 20));
+		expect(steps).toBe(4);
 	});
 });
 
