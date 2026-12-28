@@ -18,14 +18,15 @@ export const RAMPART_LOCK = { y: 14, z: 23.2 } as const;
 /** How far a flank's authored coordinates stand outboard of the hull's own. */
 export const FLANK_OFFSET_M = 8;
 
+const CITADEL = { z: 20, w: 14, citadel: true } as const;
 const SECTIONS = [
-	[127, 13],
-	[107, 10],
-	[62, 28],
-	[20, 14],
-	[-4, 14],
-	[-46, 28],
-] as const;
+	{ z: 127, w: 13 },
+	{ z: 107, w: 10 },
+	{ z: 62, w: 28 },
+	CITADEL,
+	{ z: -4, w: 14 },
+	{ z: -46, w: 28 },
+];
 const RIBS = [116, 80, 44, 8, -28, -64] as const;
 const TRENCHES = [92, 36, -20, -76] as const;
 const PLATE_TONES = [0x48494a, 0x555354, 0x42454a, 0x5b5957] as const;
@@ -234,11 +235,11 @@ function cassettes(
 
 function section(
 	kit: FittingKit,
-	z: number,
-	w: number,
+	at: (typeof SECTIONS)[number],
 	random: Random,
 	index: number,
 ): void {
+	const { z, w } = at;
 	const columns = Math.round(w / 4.5);
 	const width = w / columns;
 	kit.box(PAINT.carbon, [56.43, 20.1, z], [0.41, 18.7, w]);
@@ -292,7 +293,7 @@ function section(
 		);
 		for (const s of [-1, 1])
 			cassettes(kit, z + s * 7, 15, s < 0 ? 1 : 4, random);
-	} else if (index !== 3) {
+	} else if (at !== CITADEL) {
 		shutters(kit, z, 22.38);
 		manifold(kit, 14.06, z);
 		kit.at("fitting", () =>
@@ -428,7 +429,7 @@ function citadelLock(kit: FittingKit, id: string): void {
 		for (const s of [-1, 1])
 			for (const h of [13.4, 15.3]) boltHead(kit, [57.54, h, 14 + s * 0.36]);
 	});
-	shutters(kit, 20, 22.37);
+	shutters(kit, CITADEL.z, 22.37);
 }
 
 function louvrePacks(kit: FittingKit, z: number): void {
@@ -470,8 +471,9 @@ function flank(kit: FittingKit, lockId: string, seed: number): (() => void)[] {
 		() => {
 			for (const z of TRENCHES) conduit(kit, z);
 		},
-		...SECTIONS.map(([z, w], i) => () => {
-			section(kit, z, w, random, i);
+		...SECTIONS.map((at, i) => () => {
+			const { z, w } = at;
+			section(kit, at, random, i);
 			lowerSection(kit, z, w, random, i);
 		}),
 		() => {

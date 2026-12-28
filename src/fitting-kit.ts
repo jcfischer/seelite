@@ -125,7 +125,8 @@ function glyphAtlas(): THREE.DataTexture {
 		const bottom = Math.floor(index / ATLAS_COLUMNS) * CELL_H;
 		for (let y = 0; y < CELL_H; y++)
 			for (let x = 0; x < CELL_W; x++) {
-				const d = Math.min(...strokes.map((s) => segmentDistance(x, y, s)));
+				let d = Number.POSITIVE_INFINITY;
+				for (const s of strokes) d = Math.min(d, segmentDistance(x, y, s));
 				data[4 * ((bottom + y) * width + left + x) + 3] =
 					255 * THREE.MathUtils.clamp(STROKE_PX + 0.5 - d, 0, 1);
 			}

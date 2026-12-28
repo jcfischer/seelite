@@ -52,6 +52,72 @@ const shown = (object: THREE.Object3D) => {
 	return true;
 };
 
+const triangles = (mesh: THREE.Mesh, to: THREE.Matrix4) => {
+	const at = mesh.geometry.getAttribute("position");
+	const index = mesh.geometry.getIndex();
+	const count = index ? index.count : at.count;
+	const out: THREE.Triangle[] = [];
+	for (let i = 0; i < count; i += 3) {
+		const [a, b, c] = [0, 1, 2].map((k) =>
+			new THREE.Vector3()
+				.fromBufferAttribute(at, index ? index.getX(i + k) : i + k)
+				.applyMatrix4(to),
+		);
+		out.push(new THREE.Triangle(a, b, c));
+	}
+	return out;
+};
+
+const clipZ = (points: THREE.Vector3[], keep: 1 | -1, z: number) =>
+	points.flatMap((a, i) => {
+		const b = points[(i + 1) % points.length];
+		const da = keep * (a.z - z);
+		const db = keep * (b.z - z);
+		const kept = da >= 0 ? [a] : [];
+		if (da * db < 0) kept.push(a.clone().lerp(b, da / (da - db)));
+		return kept;
+	});
+
+const axisDistance = (points: THREE.Vector3[]) => {
+	const turns = points.map((a, i) => {
+		const b = points[(i + 1) % points.length];
+		return Math.sign(a.x * b.y - a.y * b.x);
+	});
+	if (turns.every((s) => s > 0) || turns.every((s) => s < 0)) return 0;
+	return Math.min(
+		...points.map((a, i) => {
+			const b = points[(i + 1) % points.length];
+			const dx = b.x - a.x;
+			const dy = b.y - a.y;
+			const length = dx * dx + dy * dy;
+			const t = length
+				? THREE.MathUtils.clamp(-(a.x * dx + a.y * dy) / length, 0, 1)
+				: 0;
+			return Math.hypot(a.x + t * dx, a.y + t * dy);
+		}),
+	);
+};
+
+const ringOf = (points: THREE.Vector3[]) => ({
+	rMin: axisDistance(points),
+	rMax: Math.max(...points.map((p) => Math.hypot(p.x, p.y))),
+	zMin: Math.min(...points.map((p) => p.z)),
+	zMax: Math.max(...points.map((p) => p.z)),
+});
+
+type Ring = ReturnType<typeof ringOf>;
+
+const entersRing = (face: THREE.Triangle, ring: Ring) => {
+	const slab = clipZ(
+		clipZ([face.a, face.b, face.c], 1, ring.zMin),
+		-1,
+		ring.zMax,
+	);
+	if (!slab.length) return false;
+	const { rMin, rMax } = ringOf(slab);
+	return rMin <= ring.rMax && rMax >= ring.rMin;
+};
+
 const seenFrom = (root: THREE.Object3D, km: number) => {
 	const camera = new THREE.PerspectiveCamera();
 	camera.position.set(km, 0, 0);
@@ -112,10 +178,14 @@ describe("the Rampart's fittings (node #1688)", () => {
 		for (const mesh of fittings(root)) {
 			expect(isLevelStandIn(mesh)).toBe(true);
 			const box = new THREE.Box3().setFromObject(mesh);
-			const size = box.getSize(new THREE.Vector3());
-			expect(size.x).toBeLessThan(env.beamKm);
-			expect(size.y).toBeLessThan(env.heightKm);
-			expect(size.z).toBeLessThan(env.lengthKm);
+			const half = new THREE.Vector3(
+				env.beamKm,
+				env.heightKm,
+				env.lengthKm,
+			).multiplyScalar(0.5);
+			expect(new THREE.Box3(half.clone().negate(), half).containsBox(box)).toBe(
+				true,
+			);
 			const ray = new THREE.Raycaster(
 				new THREE.Vector3(1, box.getCenter(new THREE.Vector3()).y, 0),
 				new THREE.Vector3(-1, 0, 0),
@@ -141,52 +211,40 @@ describe("the Rampart's fittings (node #1688)", () => {
 			sevenShipFrameName("dreadnought"),
 		) as THREE.Object3D;
 		const toStudy = frame.matrixWorld.clone().invert();
-		const v = new THREE.Vector3();
-		const swept: { rMin: number; rMax: number; zMin: number; zMax: number }[] =
-			[];
+		const swept: Ring[] = [];
 		level(root, "full")
 			.getObjectByName(HABITAT_ROTOR_NAME)
 			?.traverse((o) => {
 				if (!(o instanceof THREE.Mesh)) return;
-				const m = toStudy.clone().multiply(o.matrixWorld);
-				const at = o.geometry.getAttribute("position");
-				const index = o.geometry.getIndex();
-				const count = index ? index.count : at.count;
-				for (let i = 0; i < count; i += 3) {
-					const radii: number[] = [];
-					const zs: number[] = [];
-					for (let k = 0; k < 3; k++) {
-						v.fromBufferAttribute(
-							at,
-							index ? index.getX(i + k) : i + k,
-						).applyMatrix4(m);
-						radii.push(Math.hypot(v.x, v.y));
-						zs.push(v.z);
-					}
-					swept.push({
-						rMin: Math.min(...radii),
-						rMax: Math.max(...radii),
-						zMin: Math.min(...zs),
-						zMax: Math.max(...zs),
-					});
-				}
+				for (const t of triangles(o, toStudy.clone().multiply(o.matrixWorld)))
+					swept.push(ringOf([t.a, t.b, t.c]));
 			});
 		expect(swept.length).toBeGreaterThan(0);
-		const zMin = Math.min(...swept.map((s) => s.zMin));
-		const zMax = Math.max(...swept.map((s) => s.zMax));
+		const hub = {
+			rMin: Math.min(...swept.map((s) => s.rMin)),
+			rMax: Math.max(...swept.map((s) => s.rMax)),
+			zMin: Math.min(...swept.map((s) => s.zMin)),
+			zMax: Math.max(...swept.map((s) => s.zMax)),
+		};
 		for (const mesh of fittings(level(root, "full"))) {
 			const m = toStudy.clone().multiply(mesh.matrixWorld);
-			const at = mesh.geometry.getAttribute("position");
-			for (let i = 0; i < at.count; i++) {
-				v.fromBufferAttribute(at, i).applyMatrix4(m);
-				if (v.z < zMin || v.z > zMax) continue;
-				const r = Math.hypot(v.x, v.y);
-				const inside = swept.some(
-					(s) => v.z >= s.zMin && v.z <= s.zMax && r >= s.rMin && r <= s.rMax,
-				);
-				if (inside) throw Error(`${mesh.name} at ${v.toArray()}`);
-			}
+			for (const face of triangles(mesh, m))
+				if (entersRing(face, hub) && swept.some((s) => entersRing(face, s)))
+					throw Error(`${mesh.name} at ${face.a.toArray()}`);
 		}
+	});
+
+	test("a face crossing the swept ring counts with every vertex outside it", () => {
+		const ring = { rMin: 4, rMax: 6, zMin: -1, zMax: 1 };
+		const face = (x: number, z: number) =>
+			new THREE.Triangle(
+				new THREE.Vector3(x, -20, z),
+				new THREE.Vector3(x, 20, z),
+				new THREE.Vector3(x + 20, 0, z),
+			);
+		expect(entersRing(face(5, 0), ring)).toBe(true);
+		expect(entersRing(face(7, 0), ring)).toBe(false);
+		expect(entersRing(face(5, 2), ring)).toBe(false);
 	});
 });
 
@@ -229,7 +287,12 @@ describe("the Rampart in the yard (node #1688)", () => {
 		const model = yard();
 		const mite = () =>
 			model.root.getObjectByName("yard-inspection") as THREE.Object3D;
-		const armour = new THREE.Box3();
+		const armour = fittings(model.root).map((mesh) => ({
+			name: mesh.name,
+			box: new THREE.Box3().setFromObject(mesh, true),
+			faces: triangles(mesh, mesh.matrixWorld),
+		}));
+		const reach = new THREE.Box3();
 		const technician = new THREE.Box3();
 		const at = new THREE.Box3();
 		const path = new Set<string>();
@@ -242,24 +305,13 @@ describe("the Rampart in the yard (node #1688)", () => {
 			);
 			at.setFromObject(mite(), true);
 			expect(at.intersectsBox(technician)).toBe(false);
-			for (const mesh of fittings(model.root)) {
-				const positions = mesh.geometry.getAttribute("position");
-				const v = new THREE.Vector3();
-				armour.copy(at).expandByScalar(0.0001);
-				mesh.geometry.computeBoundingBox();
+			reach.copy(at).expandByScalar(0.0001);
+			for (const { name, box, faces } of armour)
 				if (
-					!armour.intersectsBox(
-						(mesh.geometry.boundingBox as THREE.Box3)
-							.clone()
-							.applyMatrix4(mesh.matrixWorld),
-					)
+					reach.intersectsBox(box) &&
+					faces.some((face) => reach.intersectsTriangle(face))
 				)
-					continue;
-				for (let i = 0; i < positions.count; i++) {
-					v.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
-					if (armour.containsPoint(v)) throw Error(`${mesh.name} at ${time}`);
-				}
-			}
+					throw Error(`${name} at ${time}`);
 			path.add(
 				centreOf(mite())
 					.toArray()
