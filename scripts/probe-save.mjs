@@ -1557,8 +1557,14 @@ try {
 			voyage: 1,
 			direction: "outbound",
 		};
+		const apply = (world, event, policy = on) => {
+			const out = commitFreight(world, 0, policy, event);
+			if (out.refused !== undefined)
+				throw new Error(`freight ${event.kind} refused: ${out.refused}`);
+			return out.world;
+		};
 		const load = (world, voyage) =>
-			commitFreight(world, 0, on, {
+			apply(world, {
 				kind: "load",
 				load: {
 					...leg,
@@ -1579,38 +1585,37 @@ try {
 		});
 		const committed = load(save.world, leg.voyage);
 		const produce = (world, station, units) =>
-			commitFreight(
+			apply(
 				world,
-				0,
-				{ freight: true, manufacture: true },
 				{
 					kind: "produce",
 					station,
 					goods: { Food: units },
 					available: { Food: 12 },
 				},
-			).world;
+				{ freight: true, manufacture: true },
+			);
 		const receive = (world, voyage) =>
-			commitFreight({ ...world, gameTime: world.gameTime + 600 }, 0, on, {
-				kind: "receive",
-				id: freightLoadId({ ...leg, voyage }),
-			}).world;
-		let repeated = committed.world;
+			apply(
+				{ ...world, gameTime: world.gameTime + 600 },
+				{ kind: "receive", id: freightLoadId({ ...leg, voyage }) },
+			);
+		let repeated = committed;
 		const sizes = [];
 		for (let voyage = 1; voyage <= 38; voyage++) {
-			if (voyage > 1) repeated = load(repeated, voyage).world;
+			if (voyage > 1) repeated = load(repeated, voyage);
 			repeated = produce(produce(receive(repeated, voyage), from, 12), to, -12);
 			sizes.push(JSON.stringify(serializeWorld(repeated)).length);
 		}
 		const settledFreight = repeated.galaxies[0].freight;
-		const blob = g.save.serialize({ ...save, world: committed.world });
+		const blob = g.save.serialize({ ...save, world: committed });
 		await g.save.backend.write(g.save.defaultSlot, "live", blob);
 		return {
 			disabled: off.refused,
 			id: freightLoadId(leg),
 			from,
-			source: freightStock(committed.world, 0, from, "Food", 20),
-			expected: committed.world.galaxies[0].freight,
+			source: freightStock(committed, 0, from, "Food", 20),
+			expected: committed.galaxies[0].freight,
 			sizes: [Math.min(...sizes), Math.max(...sizes)],
 			settled: {
 				count: sizes.length,
@@ -1651,6 +1656,8 @@ try {
 			id,
 			cause: { causeKind: "probe", actorId: "probe", playerRole: "none" },
 		});
+		if (out.refused !== undefined)
+			throw new Error(`freight lose refused: ${out.refused}`);
 		const blob = g.save.serialize({ ...save, world: out.world });
 		await g.save.backend.write(g.save.defaultSlot, "live", blob);
 		return out.world.galaxies[0].freight;
