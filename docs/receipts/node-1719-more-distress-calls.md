@@ -30,7 +30,7 @@ The same voyage gives the same answer whenever the pilot arrives: late or not, t
 
 ## Figures
 
-Printed by `bun scripts/measure-call-rates.ts` at `HEAD_SHA`, for one arrival in each of the 256 systems, on the first day, with a case due. The script calls the game's own search and choice.
+Printed by `bun scripts/measure-call-rates.ts` at `f75dbf94`, for one arrival in each of the 256 systems, on the first day, with a case due. The script calls the game's own search and choice.
 
 | | Before | After |
 |---|---|---|
@@ -80,7 +80,7 @@ In both cases the ship flies while the call says a freighter is under attack. A 
 
 ### Cost on arrival
 
-The choice runs in the thread of the search, `src/missing-shipment.worker.ts`, and not on the main thread. Checking the later place is one replay: 7.2 ms at worst in the script's run. The search before it is unchanged and took 3.2 s at worst in that run, with three seeds measured side by side.
+The choice runs in the thread of the search, `src/missing-shipment.worker.ts`, and not on the main thread. Checking the later place is one replay: 7.2 ms at worst in the script's run. The search before it is unchanged and took 3.2 s at worst in that run, with three seeds side by side and the mutation check running on the same machine.
 
 ## Saves
 
