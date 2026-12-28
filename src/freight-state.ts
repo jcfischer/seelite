@@ -167,6 +167,8 @@ function loadCargo(
 	state: FreightState,
 	{ load, available }: Extract<FreightEvent, { kind: "load" }>,
 ): FreightRefusal | undefined {
+	if (load.lines.every((l) => l.units === 0))
+		fail("a load holds nothing outstanding");
 	const id = freightLoadId(load);
 	const cursor = state.cursors[load.carrier];
 	if (
@@ -365,7 +367,12 @@ const parseLoad = (
 	if (from === to) fail("a load goes somewhere else");
 	if (o.owner !== from && o.owner !== to) fail("a third party holds title");
 	const departedAtS = within(o.departedAtS, activatedAtS, now, "departure");
-	const arrivalAtS = within(o.arrivalAtS, departedAtS, Infinity, "arrival");
+	const arrivalAtS = within(
+		o.arrivalAtS,
+		departedAtS,
+		Number.MAX_VALUE,
+		"arrival",
+	);
 	if (arrivalAtS === departedAtS) fail("arrival is out of order or range");
 	const lines = list(o.lines, "cargo")
 		.map(parseLine)
@@ -448,17 +455,23 @@ export function parseFreight(
 			atS: within(c.atS, activatedAtS, now, "cursor"),
 		};
 	}) as FreightState["cursors"];
-	const loads = list(o.loads, "loads")
+	const rows = list(o.loads, "loads");
+	if (rows.length > FREIGHT_LOAD_LIMIT) fail("too many loads");
+	const loads = rows
 		.map((value) => parseLoad(value, activatedAtS, now, parseCause))
 		.sort((a, b) => freightLoadId(a).localeCompare(freightLoadId(b)));
-	if (loads.length > FREIGHT_LOAD_LIMIT) fail("too many loads");
 	if (new Set(loads.map(freightLoadId)).size !== loads.length)
 		fail("duplicate load");
 	const sailing = new Set<CarrierKey>();
 	for (const load of loads) {
 		const cursor = cursors[load.carrier];
 		const completed = cursor !== undefined && compareLegs(load, cursor) <= 0;
-		if (completed !== (load.loss !== undefined))
+		const contradicted =
+			load.loss !== undefined &&
+			cursor !== undefined &&
+			compareLegs(load, cursor) === 0 &&
+			(cursor.outcome !== "lost" || cursor.atS !== load.loss.atS);
+		if (completed !== (load.loss !== undefined) || contradicted)
 			fail("a load contradicts its carrier's cursor");
 		if (load.loss) continue;
 		if (sailing.has(load.carrier)) fail("one carrier holds two loads");

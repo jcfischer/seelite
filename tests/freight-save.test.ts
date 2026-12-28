@@ -5,6 +5,7 @@ import {
 	type FreightEvent,
 	freightLoadId,
 } from "../src/freight-state";
+import { QUANTITY_CAP } from "../src/market";
 import { fnv1a } from "../src/rng";
 import {
 	newCommanderRecord,
@@ -204,6 +205,26 @@ describe("a committed load", () => {
 		expect(freightStock(exact, 0, FROM, "Food", 5)).toBe(0);
 	});
 
+	test("refuses an arrival that the save cannot write", () => {
+		const world = at(newWorld(SEED), 100);
+		expect(() =>
+			commitFreight(
+				world,
+				0,
+				ON,
+				loadEvent(100, { arrivalAtS: Number.POSITIVE_INFINITY }),
+			),
+		).toThrow("freight: arrival is out of order or range");
+	});
+
+	test("refuses a load of nothing", () => {
+		const world = at(newWorld(SEED), 100);
+		for (const lines of [[], [{ good: "Food", units: 0, unit: "t" }]])
+			expect(() =>
+				commitFreight(world, 0, ON, loadEvent(100, { lines })),
+			).toThrow("freight: a load holds nothing outstanding");
+	});
+
 	test("is bounded per galaxy", () => {
 		let world = at(newWorld(SEED), 100);
 		for (let i = 0; i < FREIGHT_LOAD_LIMIT; i++)
@@ -355,7 +376,10 @@ describe("station stock differences and production", () => {
 	test("never takes more than is there", () => {
 		const world = at(newWorld(SEED), 50);
 		expect(refusal(world, station({ Alloys: -10 }))).toBe("short-stock");
-		const drawn = apply(world, station({ Alloys: -63 }, {}, { Alloys: 63 }));
+		const drawn = apply(
+			world,
+			station({ Alloys: -QUANTITY_CAP }, {}, { Alloys: QUANTITY_CAP }),
+		);
 		expect(refusal(drawn, station({ Alloys: -1 }))).toBe("short-stock");
 	});
 });
@@ -459,7 +483,7 @@ describe("the parser", () => {
 		[
 			"Food stock is negative",
 			produced,
-			(s) => (s.stations[OTHER].goods.Food = -64),
+			(s) => (s.stations[OTHER].goods.Food = -QUANTITY_CAP - 1),
 		],
 		[
 			"Food is not a whole difference",
@@ -673,6 +697,23 @@ describe("the parser", () => {
 			lost,
 			(s) => (s.cursors[CARRIER].voyage = 3),
 		],
+		[
+			"a load contradicts its carrier's cursor",
+			lost,
+			(s) => (s.cursors[CARRIER].outcome = "delivered"),
+		],
+		[
+			"a load contradicts its carrier's cursor",
+			lost,
+			(s) => (s.cursors[CARRIER].atS = 299),
+		],
+		[
+			"too many loads",
+			loaded,
+			(s) => {
+				s.loads = Array(FREIGHT_LOAD_LIMIT + 1).fill(1);
+			},
+		],
 		["loss is out of order or range", lost, (s) => (s.loads[0].loss.atS = 99)],
 		["loss is out of order or range", lost, (s) => (s.loads[0].loss.atS = 301)],
 		[
@@ -770,6 +811,15 @@ describe("the parser", () => {
 		]);
 	});
 
+	test("accepts a lost load older than its carrier's last delivery", () => {
+		const sailed = apply(lost(), loadEvent(300, { voyage: 5 }));
+		const world = apply(at(sailed, 900), {
+			kind: "receive",
+			id: freightLoadId({ ...LEG, voyage: 5 }),
+		});
+		expect(freight(reload(world)).loads.map(freightLoadId)).toEqual([ID]);
+	});
+
 	test("accepts title held by the destination", () => {
 		const world = apply(at(newWorld(SEED), 100), loadEvent(100, { owner: TO }));
 		expect(freight(reload(world)).loads[0].owner).toBe(TO);
@@ -777,9 +827,12 @@ describe("the parser", () => {
 
 	test("allows a shortfall as deep as the market's own cap", () => {
 		const world = parseWorld(
-			rehashedEdit(produced(), (s) => (s.stations[OTHER].goods.Food = -63)),
+			rehashedEdit(
+				produced(),
+				(s) => (s.stations[OTHER].goods.Food = -QUANTITY_CAP),
+			),
 		);
-		expect(freightStock(world, 0, OTHER, "Food", 63)).toBe(0);
+		expect(freightStock(world, 0, OTHER, "Food", QUANTITY_CAP)).toBe(0);
 	});
 });
 
