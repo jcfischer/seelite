@@ -12,6 +12,7 @@ const CONTEXT = {
 };
 
 function dockedConsole() {
+	const market = { changed: false, priceCr: 30 };
 	const save = { commitUnsettled: false, commit: async () => "committed" };
 	const commits = new StationCommits({
 		saveStore: () => save as never,
@@ -22,10 +23,12 @@ function dockedConsole() {
 		custodyTonnesAboard: () => 0,
 		equipmentNames: () => [],
 		holdSummary: () => ({ lines: [], usedT: 0, capacityT: 20 }),
-		marketDisplayChanged: () => false,
+		marketDisplayChanged: () => market.changed,
 		marketEpoch: () => 0,
 		pilotGoods: () => ({}),
-		stationEquipmentScreen: () => [],
+		equipmentScreen: () => [],
+		outfittingScreen: () => ({ payCr: market.priceCr }),
+		shipyardScreen: () => [{ payCr: market.priceCr }],
 		stationMarketScreen: () => [],
 		stationServiceStatus: (_services: unknown, message: string | null) => ({
 			message,
@@ -47,8 +50,40 @@ function dockedConsole() {
 		stationConsoleTab: "Market",
 		world: { gameTime: 0, system: { record: { displayTL: 1 } } },
 	});
-	return { commits, read: () => game.stationConsoleState(CONTEXT), save };
+	return {
+		commits,
+		game,
+		market,
+		read: (context = CONTEXT) => game.stationConsoleState(context),
+		save,
+	};
 }
+
+test("changing component prices repaint enabled manufacture tabs and preserve the default focus", () => {
+	for (const tab of ["Equipment", "Shipyard"]) {
+		for (const manufacture of [false, true]) {
+			const { game, market, read } = dockedConsole();
+			game.consoleInput = () => ({ manufacture, services: {} });
+			game.headLook = "forward";
+			game.stationConsoleTab = tab;
+			const context = {
+				...CONTEXT,
+				market: { ...CONTEXT.market, type: "shipyard" },
+			};
+			const before = read(context);
+			market.priceCr = 40;
+			market.changed = true;
+			game.world.gameTime = 1;
+			const after = read(context);
+			expect(after.revision - before.revision).toBe(manufacture ? 1 : 0);
+			expect(
+				tab === "Equipment"
+					? after.outfitting.payCr
+					: after.shipyard.offers[0].payCr,
+			).toBe(40);
+		}
+	}
+});
 
 test("the console is rebuilt when only the unsettled commit changes", () => {
 	const { commits, read, save } = dockedConsole();
