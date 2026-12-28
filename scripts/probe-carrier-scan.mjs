@@ -368,6 +368,7 @@ try {
 	// The Longwall keeps the head-look: turning the head moves the sight and
 	// leaves the hull pointing where it was, so a cone on the hull would stay
 	// satisfied here and read nothing.
+	await page.close();
 	const longwall = await bootCabin({ hull: "miner" });
 	if (!(await longwall.evaluate(installScanRig)))
 		throw new Error("no flying carrier for the Longwall");

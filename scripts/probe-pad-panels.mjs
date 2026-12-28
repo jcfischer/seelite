@@ -404,8 +404,17 @@ try {
 			// what is checked here is the weaker, real property that the hint
 			// follows a surface's contents rather than its name.
 			// **Every page of the starboard display**, walked with R1 until the
-			// list comes round again. TGT is left out: it is one of the deck's
-			// instrument pages, which draw no console panel and so no hint.
+			// list comes round again. TGT is walked but its hint is not read: it
+			// is one of the deck's instrument pages, which draw no console panel.
+			const offered = await page.evaluate(() =>
+				[
+					...document.querySelectorAll(
+						'#mfd-keys button[id^="right"]:not([disabled])',
+					),
+				].map((b) => b.getAttribute("aria-label")),
+			);
+			const start = (await deck()).title;
+			const visited = [];
 			const perTab = [];
 			for (let i = 0; i < PAGE_CAP; i++) {
 				// **Settled before it is read.** A page tap repaints the panel and
@@ -466,10 +475,19 @@ try {
 							.join(","),
 					).length,
 				}));
+				visited.push(seen.tab);
 				if (seen.tab !== "Target") perTab.push(seen);
 				await tap(B.r1);
-				if ((await deck()).title === "Contacts") break;
+				if ((await deck()).title === start) break;
 			}
+			const from = offered.indexOf(start);
+			const cycle = [...offered.slice(from), ...offered.slice(0, from)];
+			const returned = (await deck()).title;
+			check(
+				"R1 walks every starboard page in softkey order and comes round",
+				from >= 0 && returned === start && visited.join() === cycle.join(),
+				`from ${start}: visited ${visited.join(", ")}; offered ${cycle.join(", ")}; now ${returned}`,
+			);
 			const empty = perTab.filter((t) => t.walkable === 0);
 			barePage = empty[0]?.tab ?? null;
 			const full = perTab.filter((t) => t.walkable > 0);
