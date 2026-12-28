@@ -42,6 +42,7 @@
 // layout binds them, and a moved default turns it red for that reason.
 import { installFakePad, STANDARD_INDEX } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 import {
 	bootedGame,
 	guardedOrigin,
@@ -84,6 +85,7 @@ async function open(query = {}) {
 		waitUntil: "load",
 	});
 	await bootedGame(page);
+	await courierDeckDrawn(page);
 	const frames = (n = 3) => page.evaluate((k) => window.__frames(k), n);
 	/** The drawn text of `selector`, or `null` when it is not drawn. */
 	const drawn = (selector) =>
@@ -368,7 +370,7 @@ async function promptReaches({
 	// The press that wakes a pad is not a press (`docs/gamepad.md`), so the
 	// unbound button spends it.
 	await tap("home");
-	await tap("right");
+	await tap("left");
 	let onTab = false;
 	for (let i = 0; i < 8 && !onTab; i++) {
 		onTab = (await drawn("[data-live-controls-body]")) !== null;
@@ -388,7 +390,7 @@ async function promptReaches({
 	if (onDoor) await tap("a");
 	const opened = (await drawn("[data-settings-panel]")) !== null;
 	check(
-		"the pad turns the head, steps to the Controls tab and opens settings from its door",
+		"the pad opens the port display, steps to the Controls page and opens settings from its door",
 		onTab && onDoor && opened,
 		`on the tab: ${onTab}; ring on the settings door: ${onDoor}; settings drawn: ${opened}`,
 	);
@@ -406,7 +408,7 @@ async function promptReaches({
 		free: FREE.jump,
 		pattern: /^press (\S+) to jump to \S/,
 		// Head forward, on a key this page has not moved — the pad row left it
-		// on the right console, where the prompt line is not drawn — and a
+		// with a deck page open, where the prompt line is not drawn — and a
 		// course and a full tank, so the line offers the jump. Every system in
 		// a galaxy is routable from every other (`galaxy-generation.md` §5),
 		// which is how `probe-live-cockpit.mjs` sets one too.

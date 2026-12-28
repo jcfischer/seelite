@@ -91,6 +91,7 @@ import {
 } from "./probe-guard.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -125,6 +126,7 @@ try {
 	await page.addInitScript(installFakePad);
 	await page.goto(URL, { waitUntil: "load" });
 	await bootedGame(page);
+	await courierDeckDrawn(page);
 
 	const frames = (n) => page.evaluate((count) => window.__frames(count), n);
 
@@ -184,22 +186,25 @@ try {
 
 	{
 		await tapPad(B.left);
-		const looked = await page.evaluate(() => window.__seelite.headLook);
+		const looked = await page.evaluate(() => window.__seelite.mfd.side);
 		check(
-			"the d-pad turns the head to the port console",
+			"the d-pad opens the port display",
 			looked === "left",
-			`headLook ${looked}`,
+			`deck side ${looked}`,
 		);
 		// **Circle, not d-pad up.** Once a console is open, up and down walk its
 		// cursor — that is the whole of the console context — so the way back to
 		// the forward view is `back`. This check went red written the other way,
 		// which is the design saying so.
 		await tapPad(B.b);
-		const forward = await page.evaluate(() => window.__seelite.headLook);
+		const closed = await page.evaluate(() => ({
+			side: window.__seelite.mfd.side,
+			head: window.__seelite.headLook,
+		}));
 		check(
 			"…and Circle backs out of it, which is what hands the pad back to the ship",
-			forward === "forward",
-			`headLook ${forward}`,
+			closed.side === null && closed.head === "forward",
+			JSON.stringify(closed),
 		);
 	}
 

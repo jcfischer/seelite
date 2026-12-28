@@ -21,6 +21,7 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckDrawn, pressDeckKey } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -45,6 +46,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 watch(page);
 await page.goto(gameUrl(origin, { seed: 42 }), { waitUntil: "load" });
 await bootedGame(page);
+await courierDeckDrawn(page);
 const cdp = await page.context().newCDPSession(page);
 
 /** One real key event. `key`/`code` as the browser reports them. */
@@ -73,6 +75,8 @@ const state = () =>
 	page.evaluate(() => ({
 		head: window.__seelite.headLook,
 		tab: window.__seelite.rightTab,
+		side: window.__seelite.mfd.side,
+		page: window.__seelite.mfd.title,
 		throttle: window.__seelite.throttle,
 		spool: window.__seelite.spoolLeftS,
 		regime: window.__seelite.regime,
@@ -121,7 +125,7 @@ check(
 );
 
 // ---------------------------------------------------------------------------
-// The chord still turns the head, once.
+// The chord still opens the starboard display, once.
 // ---------------------------------------------------------------------------
 await keyEvent("rawKeyDown", "Alt", "AltLeft", ALT);
 await keyEvent("rawKeyDown", "ArrowRight", "ArrowRight", ALT);
@@ -135,9 +139,9 @@ await keyEvent("keyUp", "Alt", "AltLeft", 0);
 await page.keyboard.press("2");
 await settle(page);
 check(
-	"Alt+→ turns the head to the starboard console",
-	chord.head === "right",
-	`head=${chord.head}`,
+	"Alt+→ opens the starboard display",
+	chord.side === "right" && chord.page === "Target",
+	`side=${chord.side} page=${chord.page}`,
 );
 check(
 	"and does not hold the arrow as yaw while the chord is down",
@@ -191,7 +195,7 @@ await page.keyboard.press("j");
 await settle(page);
 
 // ---------------------------------------------------------------------------
-// F1 opens and closes the Controls tab, with no throttle on the way in.
+// F1 opens and closes the Controls page, with no throttle on the way in.
 // ---------------------------------------------------------------------------
 await page.evaluate(() => {
 	window.__f1Prevented = null;
@@ -215,7 +219,9 @@ await pacedPress("F1");
 const openF1 = await state();
 check(
 	"F1 turns the head to starboard and selects Controls",
-	openF1.head === "right" && openF1.tab === "Controls",
+	openF1.head === "right" &&
+		openF1.tab === "Controls" &&
+		openF1.page === "Controls",
 	JSON.stringify(openF1),
 );
 check(
@@ -231,8 +237,8 @@ check(
 await pacedPress("F1");
 const closedF1 = await state();
 check(
-	"F1 again turns the head forward and gives the tab back",
-	closedF1.head === "forward" && closedF1.tab === beforeF1.tab,
+	"F1 again closes the deck to forward",
+	closedF1.head === "forward" && closedF1.page === null,
 	`${JSON.stringify(beforeF1)} -> ${JSON.stringify(closedF1)}`,
 );
 
@@ -240,17 +246,17 @@ check(
 // A word typed into the Navigation filter flies nothing (#380).
 //
 // Read off the simulation, not the field: the target the game holds, the keys
-// it holds, and where the head is turned. `g` in `cargo` is `cycleTarget(-1)`,
-// and `1`/`3` turn the head off the console the field is on.
+// it holds, and which page the deck shows. `g` in `cargo` is `cycleTarget(-1)`,
+// and `1`/`3` open another side of the deck over the page the field is on.
 // ---------------------------------------------------------------------------
-await page.keyboard.press("1");
-await settle(page);
+await pressDeckKey(page, "Contacts");
 const filter = page.locator("[data-live-nav-query]");
 await filter.click();
 const sim = () =>
 	page.evaluate(() => ({
 		target: window.__seelite.targetId,
 		head: window.__seelite.headLook,
+		page: window.__seelite.mfd.title,
 		keys: [...window.__seelite.keys.down],
 	}));
 const beforeTyping = await sim();
@@ -273,9 +279,11 @@ check(
 	`target ${beforeTyping.target} -> ${afterTyping.target}`,
 );
 check(
-	"and the head on the port console, with the field still focused",
-	afterTyping.head === "left" && stillFocused,
-	`head ${afterTyping.head}, focused ${stillFocused}`,
+	"and the deck stays on the Contacts page, with the field still focused",
+	afterTyping.head === "left" &&
+		afterTyping.page === "Contacts" &&
+		stillFocused,
+	`head ${afterTyping.head}, page ${afterTyping.page}, focused ${stillFocused}`,
 );
 check(
 	"and a flight key held in the field is not held by the game",
@@ -313,15 +321,7 @@ await settle(page);
 // round 1): the gate is `isEditable`, not a selector for one field, and this
 // row is what shows it reaches the other.
 // ---------------------------------------------------------------------------
-const leftTab = (name) =>
-	page.evaluate((tab) => {
-		const el = document.querySelector(`[data-live-left-tab="${tab}"]`);
-		if (!(el instanceof HTMLElement)) throw new Error(`no ${tab} tab`);
-		el.click();
-	}, name);
-await page.keyboard.press("1");
-await settle(page);
-await leftTab("Galaxy Map");
+await pressDeckKey(page, "Galaxy Map");
 await page.waitForFunction(() => Boolean(window.__seeliteGalaxyMap));
 const finder = page.locator("[data-map-finder-query]");
 await finder.click();
@@ -331,11 +331,12 @@ await settle(page);
 const afterFinder = await sim();
 const finderValue = await finder.inputValue();
 check(
-	"typing `g 13` into FIND SYSTEM leaves the target and the head where they were",
+	"typing `g 13` into FIND SYSTEM leaves the target and the page where they were",
 	afterFinder.target === beforeFinder.target &&
 		afterFinder.head === "left" &&
+		afterFinder.page === "Galaxy Map" &&
 		afterFinder.keys.length === 0,
-	`target ${beforeFinder.target} -> ${afterFinder.target}, head ${afterFinder.head}, keys [${afterFinder.keys}]`,
+	`target ${beforeFinder.target} -> ${afterFinder.target}, head ${afterFinder.head}, page ${afterFinder.page}, keys [${afterFinder.keys}]`,
 );
 check(
 	"and FIND SYSTEM keeps every character",
@@ -347,9 +348,6 @@ await finder.evaluate((el) => {
 	el.dispatchEvent(new Event("input", { bubbles: true }));
 	el.blur();
 });
-await page.keyboard.press("1");
-await settle(page);
-await leftTab("Navigation");
 await page.keyboard.press("2");
 await settle(page);
 

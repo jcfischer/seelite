@@ -23,6 +23,16 @@ export async function courierDeckLoaded(page) {
 	});
 }
 
+/** Wait until the deck has finished turning, so its softkeys have stopped
+ *  moving and a point read off one still names it. */
+export async function courierDeckAtRest(page) {
+	await page.waitForFunction(
+		() => !window.__seelite.mfd.motion.needsProjection,
+		null,
+		{ timeout: bootBudgetMs(page) },
+	);
+}
+
 /**
  * Open a Courier deck page as a pilot does, by clicking its softkey. A side's
  * softkeys are hidden while the other side is open, so the deck is closed to

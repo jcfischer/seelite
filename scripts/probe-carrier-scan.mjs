@@ -170,7 +170,6 @@ const bootCabin = async (extra) => {
 	return page;
 };
 
-
 try {
 	const page = await bootCabin({});
 	await courierDeckDrawn(page);

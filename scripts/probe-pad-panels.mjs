@@ -65,6 +65,7 @@ import {
 } from "./probe-guard.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
 
 const ORIGIN =
@@ -82,6 +83,8 @@ const B = STANDARD_INDEX;
  * honest shape — and the give-up is a red, not a skip.
  */
 const WALK_CAP = 40;
+/** The same shape for R1: a give-up for a walk over one display's pages. */
+const PAGE_CAP = 10;
 
 await guardedOrigin(ORIGIN);
 const { check, watch, exit } = tally();
@@ -150,6 +153,7 @@ try {
 	await page.addInitScript(installFakePad);
 	await page.goto(gameUrl(ORIGIN, { seed: 42 }), { waitUntil: "load" });
 	await bootedGame(page);
+	await courierDeckDrawn(page);
 	await page.evaluate(installPlaceOnAxis);
 
 	const frames = (n) => page.evaluate((count) => window.__frames(count), n);
@@ -185,17 +189,31 @@ try {
 		return null;
 	};
 
-	// --- 1. the left console: the Navigation list -------------------------
+	const deck = () =>
+		page.evaluate(() => ({
+			side: window.__seelite.mfd.side,
+			title: window.__seelite.mfd.title,
+		}));
+	/** From the forward view: the starboard display, then one page on, which is
+	 *  the Navigation list. */
+	const openNavigation = async () => {
+		await tap(B.right);
+		await tap(B.r1);
+	};
+
+	// --- 1. the Navigation list -------------------------------------------
 
 	await tap(B.left);
 	{
-		const headLook = await page.evaluate(() => window.__seelite.headLook);
+		const { side } = await deck();
 		check(
-			"d-pad left opens the port console",
-			headLook === "left",
-			`headLook ${headLook}`,
+			"d-pad left opens the port display",
+			side === "left",
+			`deck side ${side}`,
 		);
 	}
+	await tap(B.b);
+	await openNavigation();
 
 	{
 		// **Past whatever is already selected.** Asserting that the target
@@ -257,7 +275,7 @@ try {
 		const flying = await page.evaluate(() => window.__seelite.rates.yaw);
 		await page.evaluate(() => window.__pad.rest());
 		await frames(6);
-		await tap(B.left); // and back into the console for the checks below
+		await openNavigation(); // and back to the list for the checks below
 
 		check(
 			"a console suspends the stick, and the forward view gives it back",
@@ -363,6 +381,8 @@ try {
 				: `walked to ${railReached}: ${landedOnRail}`,
 		);
 
+		let barePage = null;
+
 		{
 			// **The same panel, changing what it has.** The block below turns to a
 			// *different* console, so the scope element changes and the hint is
@@ -383,31 +403,28 @@ try {
 			// is kept as cheap insurance and is **unverified by this tier** —
 			// what is checked here is the weaker, real property that the hint
 			// follows a surface's contents rather than its name.
-			// **Every tab, counted off the page, so the walk ends back on Navigation.**
-			// This was a literal 4; #408 added a fifth tab and the loop stopped on it,
-			// which has nothing to walk, and the next check found no landings.
-			const tabCount = await page.evaluate(
-				() =>
-					document.querySelectorAll('[data-live-panel="left"] .lc-tab').length,
-			);
+			// **Every page of the starboard display**, walked with R1 until the
+			// list comes round again. TGT is left out: it is one of the deck's
+			// instrument pages, which draw no console panel and so no hint.
 			const perTab = [];
-			for (let i = 0; i < tabCount; i++) {
-				// **Settled before it is read.** A tab tap repaints the panel and its
-				// hint on later frames, and a read straight after the tap caught a
-				// Galaxy Map with 13 targets and the previous hint under suite load
-				// (#843, also once on #823). Wait for the tab, the hint and the walk
-				// count to hold for three frames, not for the answer the check wants.
+			for (let i = 0; i < PAGE_CAP; i++) {
+				// **Settled before it is read.** A page tap repaints the panel and
+				// its hint on later frames, and a read straight after the tap caught
+				// a Galaxy Map with 13 targets and the previous hint under suite
+				// load (#843, also once on #823). Wait for the page, the hint and
+				// the walk count to hold for three frames, not for the answer the
+				// check wants.
 				await page.evaluate(
 					() =>
 						new Promise((resolve) => {
 							const read = () =>
 								JSON.stringify([
-									document.querySelector("[data-live-cockpit]")?.dataset
-										.liveLeftView,
+									window.__seelite.mfd.title,
 									document.querySelector("[data-live-pad-hint]")?.textContent ??
 										null,
-									document.querySelectorAll('[data-live-panel="left"] *')
-										.length,
+									document.querySelectorAll(
+										'[data-live-panel][data-active="true"] *',
+									).length,
 								]);
 							const until = performance.now() + 3000;
 							let last = read();
@@ -423,33 +440,38 @@ try {
 						}),
 				);
 				const seen = await page.evaluate(() => ({
-					tab: document.querySelector("[data-live-cockpit]").dataset
-						.liveLeftView,
+					tab: window.__seelite.mfd.title,
 					hint:
 						document.querySelector("[data-live-pad-hint]")?.textContent ?? null,
 					// A surface with no rows at all has nothing to walk (#1392).
 					walkable: document.querySelectorAll(
-						'[data-live-panel="left"] [data-live-request-action],' +
-							'[data-live-panel="left"] [data-live-nav-target],' +
-							'[data-live-panel="left"] [data-live-nav-kind],' +
-							'[data-live-panel="left"] [data-live-comms-view],' +
-							'[data-live-panel="left"] [data-live-comms-person],' +
-							'[data-live-panel="left"] [data-live-comms-reply],' +
-							'[data-live-panel="left"] [data-live-left-tab]:not(.lc-tab),' +
-							'[data-live-panel="left"] [data-map-haze],' +
-							'[data-live-panel="left"] [data-map-course],' +
-							'[data-live-panel="left"] [data-map-clear],' +
-							'[data-live-panel="left"] [data-map-finder-economy],' +
-							'[data-live-panel="left"] [data-map-finder-budget-down],' +
-							'[data-live-panel="left"] [data-map-finder-budget-up],' +
-							'[data-live-panel="left"] [data-map-finder-row],' +
-							'[data-live-panel="left"] [data-map-finder-centre]',
+						[
+							"[data-live-request-action]",
+							"[data-live-nav-target]",
+							"[data-live-nav-kind]",
+							"[data-live-comms-view]",
+							"[data-live-comms-person]",
+							"[data-live-comms-reply]",
+							"[data-live-left-tab]:not(.lc-tab)",
+							"[data-map-haze]",
+							"[data-map-course]",
+							"[data-map-clear]",
+							"[data-map-finder-economy]",
+							"[data-map-finder-budget-down]",
+							"[data-map-finder-budget-up]",
+							"[data-map-finder-row]",
+							"[data-map-finder-centre]",
+						]
+							.map((q) => `[data-live-panel][data-active="true"] ${q}`)
+							.join(","),
 					).length,
 				}));
-				perTab.push(seen);
+				if (seen.tab !== "Target") perTab.push(seen);
 				await tap(B.r1);
+				if ((await deck()).title === "Contacts") break;
 			}
 			const empty = perTab.filter((t) => t.walkable === 0);
+			barePage = empty[0]?.tab ?? null;
 			const full = perTab.filter((t) => t.walkable > 0);
 			check(
 				"the hint names what a surface has, not what surface it is",
@@ -472,27 +494,37 @@ try {
 			// just created the empty-walk surfaces by taking the tab rows out of
 			// the cursor — so turning to starboard undocked suspended the sticks
 			// and the mouse with nothing on screen saying why. Sage found it.
-			await tap(B.right);
-			const starboard = await page.evaluate(() => {
+			const bare = barePage;
+			for (let i = 0; i < PAGE_CAP && bare; i++) {
+				if ((await deck()).title === bare) break;
+				await tap(B.r1);
+			}
+			await frames(3);
+			const other = await page.evaluate(() => {
 				const scope = document.querySelector('[data-live-pad-scope="true"]');
 				const hint = document.querySelector("[data-live-pad-hint]");
-				const walkable = document.querySelectorAll(
-					'[data-live-panel][data-active="true"] [data-live-nav-target],' +
-						'[data-live-panel][data-active="true"] [data-live-station-action],' +
-						'[data-live-panel][data-active="true"] [data-live-nav-kind]',
-				).length;
 				return {
+					page: window.__seelite.mfd.title,
 					marked: scope?.getAttribute("data-live-panel") ?? null,
+					active:
+						document
+							.querySelector('[data-live-panel][data-active="true"]')
+							?.getAttribute("data-live-panel") ?? null,
 					hint: hint?.textContent ?? null,
-					walkable,
+					shown: !!hint?.checkVisibility(),
 				};
 			});
-			await tap(B.left);
+			await tap(B.b);
+			await openNavigation();
 			check(
 				"a panel with nothing to walk still says it holds the pad, and drops only the WALK",
-				starboard.marked === "right" &&
-					(starboard.walkable > 0 || !(starboard.hint ?? "").includes("WALK")),
-				`marked ${starboard.marked}, ${starboard.walkable} walkable, hint: ${starboard.hint ?? "none"}`,
+				bare !== null &&
+					other.page === bare &&
+					other.marked !== null &&
+					other.marked === other.active &&
+					other.shown &&
+					!(other.hint ?? "").includes("WALK"),
+				`${other.page}: marked ${other.marked}, active ${other.active}, hint shown ${other.shown}: ${other.hint ?? "none"}`,
 			);
 		}
 
@@ -578,47 +610,34 @@ try {
 		);
 	}
 
-	// --- 2. the left console: its tabs ------------------------------------
+	// --- 2. the display's pages -------------------------------------------
 
 	{
-		const before = await page.evaluate(
-			() => document.querySelector("[data-live-cockpit]").dataset.liveLeftView,
-		);
+		const before = (await deck()).title;
 		await tap(B.r1);
-		const after = await page.evaluate(
-			() => document.querySelector("[data-live-cockpit]").dataset.liveLeftView,
-		);
+		const after = (await deck()).title;
 		check(
-			"R1 changes the console's tab",
+			"R1 changes the display's page",
 			before !== after,
-			`left tab ${before} → ${after}`,
+			`page ${before} → ${after}`,
 		);
-		// **Back to Navigation.** This check leaves the tab on Galaxy Map, which
-		// mounts the chart — and the check below, which exists to show that Cross
-		// on the GALAXY MAP row mounts it, then passed against a chart this one
-		// had already put there. Found by a mutation: the row's dispatch was made
-		// a no-op and that check stayed green.
 		await tap(B.l1);
+		await tap(B.b);
 	}
 
-	// --- 3. the right console ---------------------------------------------
+	// --- 3. the starboard display from forward ----------------------------
 
 	{
 		await tap(B.right);
-		const heading = () =>
-			page.evaluate(
-				() =>
-					document
-						.querySelector('[data-live-panel="right"] h2')
-						?.textContent?.trim() ?? null,
-			);
-		const before = await heading();
+		const before = await deck();
 		await tap(B.r1);
-		const after = await heading();
+		const after = await deck();
 		check(
-			"d-pad right opens the starboard console, and R1 walks its tabs",
-			before !== null && after !== null && before !== after,
-			`right tab ${before} → ${after}`,
+			"d-pad right opens the starboard display, and R1 walks its pages",
+			before.side === "right" &&
+				after.side === "right" &&
+				before.title !== after.title,
+			`${before.side} ${before.title} → ${after.side} ${after.title}`,
 		);
 		await tap(B.b);
 	}
@@ -626,22 +645,14 @@ try {
 	// --- 4. the galaxy chart, and the finder beside it ---------------------
 
 	{
-		// Back to the port console and onto the chart's tab. Through the same
-		// callback a click uses: walk the ring to the tab and press Cross.
-		await tap(B.left);
-		// **R1, not a walk to the tab row.** The cursor no longer walks tabs —
-		// they have the shoulders, and passing through them to reach a list was
-		// the principal's "the cursor order is surprising". So the way onto the
-		// chart is the control a player would use.
+		// Back to the starboard display and onto the chart's page, with R1 as a
+		// player would.
+		await tap(B.right);
 		let tab = null;
-		for (let i = 0; i < 4; i++) {
+		for (let i = 0; i < PAGE_CAP; i++) {
 			await tap(B.r1);
-			const now = await page.evaluate(
-				() =>
-					document.querySelector("[data-live-cockpit]").dataset.liveLeftView,
-			);
-			if (now === "Galaxy Map") {
-				tab = now;
+			if ((await deck()).title === "Galaxy Map") {
+				tab = "Galaxy Map";
 				break;
 			}
 		}
@@ -654,7 +665,7 @@ try {
 			.then(() => true)
 			.catch(() => false);
 		check(
-			"R1 onto the Galaxy Map tab mounts the chart",
+			"R1 onto the Galaxy Map page mounts the chart",
 			tab !== null && mounted,
 			mounted ? "chart handle present" : "no chart after 30s",
 		);
