@@ -3,6 +3,13 @@ import { accountOf, displayAmount } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
 import { flyFreighter } from "../src/freighter-voyages";
 import {
+	freightSnapshot,
+	type FreightVoyage,
+	haulerFreightVoyages,
+	legVoyage,
+	planFreight,
+} from "../src/freight-plan";
+import {
 	type SystemRecord,
 	generateGalaxy,
 	startSystem,
@@ -438,6 +445,78 @@ export function compareIndustry(seeds: readonly number[]) {
 	};
 }
 
+const FREIGHT_AT_S = HOUR / 6;
+
+function freightRoutes(seed: number) {
+	const galaxy = generateGalaxy(seed, 0);
+	for (const record of galaxy.systems) {
+		const contentsFor = (i: number) => generateContents(galaxy.systems[i]);
+		if (!contentsFor(record.index).stations.some((s) => s.type === "refinery"))
+			continue;
+		const voyages: FreightVoyage[] = [];
+		const records = new Set([record]);
+		for (const plan of buildHaulerPlans(galaxy, record.index, contentsFor)) {
+			const { actor } = plan;
+			if (plan.vocation === "hauler") {
+				const ordinal = Math.max(
+					0,
+					Math.ceil(
+						(FREIGHT_AT_S - actor.schedule.departureAtS) /
+							actor.schedule.cycleS,
+					),
+				);
+				const legs = haulerFreightVoyages(galaxy, plan, ordinal, 0);
+				records.add(galaxy.systems[Number(legs[0].to.split(":")[0])]);
+				voyages.push(...legs);
+				continue;
+			}
+			for (const leg of flyFreighter(record, actor, 1, {
+				searchStartAtS: FREIGHT_AT_S,
+			}).legs)
+				voyages.push(legVoyage(record, actor.hullId, leg));
+		}
+		const snapshot = freightSnapshot({
+			records: [...records],
+			deficits: {},
+			atS: FREIGHT_AT_S,
+		});
+		const loads = planFreight(snapshot, voyages);
+		const example = loads.find(
+			(l) =>
+				l.planned &&
+				l.manifest.length &&
+				snapshot.ports[l.voyage.to].type === "refinery",
+		);
+		if (!example) continue;
+		return {
+			seed,
+			system: record.index,
+			atS: FREIGHT_AT_S,
+			routes: loads.map(({ voyage, manifest, planned, skipped }) => ({
+				carrier: voyage.key,
+				voyage: voyage.voyage,
+				origin: voyage.from,
+				destination: voyage.to,
+				holdT: voyage.holdT,
+				allocation: manifest.map((l) => `${l.good} ${l.tonnes}`),
+				planned,
+				skipped: skipped ?? null,
+			})),
+			refineryExample: {
+				origin: example.voyage.from,
+				destination: example.voyage.to,
+				allocation: example.manifest,
+			},
+		};
+	}
+	throw new Error("no refinery freight route");
+}
+
+export function freightReport(seeds: readonly number[]) {
+	if (!seeds.length) throw new Error("empty freight corpus");
+	return seeds.map(freightRoutes);
+}
+
 function summarize(samples: Sample[]) {
 	return samples.map(
 		({ saves: _saves, lossSave: _lossSave, trades, existing, ...rest }) => ({
@@ -467,6 +546,7 @@ if (import.meta.main) {
 			yard: compareYard(),
 			control: summarize(control),
 			candidate: summarize(candidate),
+			freight: freightReport(worldSeeds(2)),
 		}),
 	);
 }

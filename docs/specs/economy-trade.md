@@ -2454,3 +2454,27 @@ settled it.
     §8's time-to-kit, and a unit change costs a recalibration whose size is not
     known — not a proven saving. The node §11 opened owes that measurement before it
     ships anything.
+
+## 12. The freight plan (node #1444, off in play)
+
+`src/freight-plan.ts` plans the lawful cargo of each scheduled voyage of a
+cargo-role hull. It runs only under `IndustryPolicy.freight`, which no player
+setting or URL reaches, until #1428 approves the balance. It reads stock and
+writes none.
+
+- **Snapshot.** Stock and baseline of every legal tonne good at each port, at one
+  moment. A port whose market is out of service loads nothing and keeps its
+  demand.
+- **Demand.** A refinery draws Machinery and metallic ore, a shipyard Alloys and
+  Computers, whether or not its shelf is short. After those, any port draws the
+  goods below baseline, up to the shortfall. A voyage with neither flies empty.
+- **Order.** Priority goods, then the larger shortfall, then a draw from the
+  voyage's manifest seed. At most as many lines as a manifest holds.
+- **Sharing.** The nth departure still to come of every carrier shares one
+  snapshot's stock and shortfall, earliest departure first.
+- **Unchanged.** Contraband the seeded manifest drew stays aboard. A departure
+  already under way, and any hull outside the cargo role, keeps its seeded
+  manifest.
+- **Incidents.** A new missing-shipment reservation takes its line from the
+  plan and saves `planned: true` on the binding; a voyage with no lawful line is
+  not reserved. A saved binding is never replanned.
