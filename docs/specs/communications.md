@@ -266,9 +266,10 @@ it and writes to it. It does not keep a list of its own.
 
 The incident id is needed because every survivor is saved under the same name,
 `Freighter survivor` (`src/world-state.ts:1435`). An evidence buyer is a station
-in a role, so its identity is the station's key and the role. #1446 and #1450 must
-write that identity into `buyer` and `beneficiary`. No code writes a buyer today,
-so no save changes meaning.
+in a role, so its identity is the station's key and the role. #1446 shipped the role
+alone in `buyer`, and #1450 writes the same in `beneficiary`: the station is the
+destination in the incident's own binding, so saves already written keep their
+meaning.
 
 A person who is in an incident is never also in the list. The parser refuses a
 save in which they are. If #1438 drops a settled incident, its contact row *moves*
@@ -312,10 +313,11 @@ the fault. Two parts of today's code need care:
 
 People survive the pilot's death, as the incident's knowledge does today.
 
-**T25. Trust belongs to #1450.** Comms asks one question: does this person trust the
+**T25. Trust belongs to #1450.** It shipped as `tipsWithheldUntilS` in
+`src/breach-report.ts`. Comms asks one question: does this person trust the
 pilot now? If the answer is no, the person opens coldly and their private tips are
 not offered. Their ordinary topics stay. A refusal or a missed call in
-conversation never lowers trust. Until #1450 lands, nobody distrusts the pilot.
+conversation never lowers trust.
 
 **T26. Memory shows in the opening.** A person's first line is chosen in this order:
 a broken promise they know about, an outstanding promise, a kindness, a refusal,

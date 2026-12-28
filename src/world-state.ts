@@ -1659,7 +1659,7 @@ export function armMissingShipment(
 	galaxies[record.galaxy] = {
 		...env,
 		missingShipments: [
-			...retainedIncidents(env.missingShipments),
+			...retainedIncidents(env.missingShipments, world.gameTime),
 			{
 				binding,
 				boundAtS: search.bindingAtS ?? searchStartAtS,

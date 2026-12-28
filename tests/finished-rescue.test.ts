@@ -226,8 +226,10 @@ test("an ended request no longer keeps the incident in the save", () => {
 		marketAppliedAtS: LATE,
 	});
 	const newer = { ...settled(jump(asked)), resolvedAtS: LATE + 1 };
-	expect(retainedIncidents([settled(asked), newer])).toHaveLength(2);
-	expect(retainedIncidents([settled(jump(asked)), newer])).toEqual([newer]);
+	expect(retainedIncidents([settled(asked), newer], 1e6)).toHaveLength(2);
+	expect(retainedIncidents([settled(jump(asked)), newer], 1e6)).toEqual([
+		newer,
+	]);
 });
 
 describe("an incident whose items were never all recovered", () => {
