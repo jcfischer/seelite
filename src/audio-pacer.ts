@@ -26,6 +26,10 @@ export class Pacer {
 
 	add(job: PacedJob) {
 		this.jobs.push(job);
+		this.schedule();
+	}
+
+	private schedule() {
 		if (this.waiting) return;
 		this.waiting = true;
 		this.wake(() => this.run());
@@ -38,8 +42,6 @@ export class Pacer {
 			if (!this.jobs[0].step()) this.jobs.shift();
 			if (this.now() - start >= PACER_BUDGET_MS) break;
 		}
-		if (this.jobs.length === 0 || this.waiting) return;
-		this.waiting = true;
-		this.wake(() => this.run());
+		if (this.jobs.length > 0) this.schedule();
 	}
 }

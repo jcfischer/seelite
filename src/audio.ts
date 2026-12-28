@@ -2484,15 +2484,13 @@ export class AudioFX {
 	 * disconnected, so a later stop has nothing of it to take.
 	 */
 	private witchspaceRideClose(seconds: number) {
-		const group = this.witchspaceGroups.get("ride");
+		const group = this.releaseWitchspace("ride");
 		if (!group || !this.ctx) return;
-		this.unpace("ride");
 		const t = this.ctx.currentTime;
 		group.gain.setValueAtTime(1, t);
 		group.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
 		for (const s of this.rideSources) s.stop(t + seconds + 0.05);
 		this.rideSources = [];
-		this.witchspaceGroups.delete("ride");
 	}
 	/** A two-second noise loop, brown or white, not yet started. */
 	private loopedNoise(kind: "brown" | "white"): AudioBufferSourceNode {
@@ -2668,16 +2666,15 @@ export class AudioFX {
 	private stopWitchspace() {
 		if (!this.ctx) return;
 		const t = this.ctx.currentTime;
-		for (const voice of [...this.pacedPlays.keys()]) this.unpace(voice);
-		for (const group of this.witchspaceGroups.values()) {
+		for (const voice of [...this.witchspaceGroups.keys()]) {
+			const group = this.releaseWitchspace(voice);
+			if (!group) continue;
 			group.gain.setTargetAtTime(0, t, 0.03);
 			// Disconnected once the ramp has settled; the voices in it stop on
 			// their own schedule and have nowhere to go.
 			setTimeout(() => group.disconnect(), 300);
 		}
-		this.witchspaceGroups.clear();
 	}
-	private readonly pacedPlays = new Map<WitchspaceVoice, Played>();
 	private readonly pacing = new Pacer();
 	private pacerOnRealtimeContext(): Pacer | undefined {
 		return this.ctx !== null && this.ctx === this.live
@@ -2685,15 +2682,22 @@ export class AudioFX {
 			: undefined;
 	}
 	private paced(voice: WitchspaceVoice, played: Played): Played {
-		this.pacedPlays.set(voice, played);
+		const live = this.witchspaceGroups.get(voice);
+		if (live) live.played = played;
 		return played;
 	}
-	private unpace(voice: WitchspaceVoice) {
-		this.pacedPlays.get(voice)?.cancel();
-		this.pacedPlays.delete(voice);
+	private releaseWitchspace(voice: WitchspaceVoice): GainNode | undefined {
+		const live = this.witchspaceGroups.get(voice);
+		live?.played?.cancel();
+		this.witchspaceGroups.delete(voice);
+		return live?.group;
 	}
-	/** The live witchspace cues, each behind its own gain. */
-	private readonly witchspaceGroups = new Map<WitchspaceVoice, GainNode>();
+	/** The live witchspace cues, each behind its own gain, with the one-shot
+	 *  whose later strikes are still to be built. */
+	private readonly witchspaceGroups = new Map<
+		WitchspaceVoice,
+		{ readonly group: GainNode; played?: Played }
+	>();
 	/**
 	 * A fresh group for a cue, replacing one still sounding under the same name.
 	 * On the **ship** bus (D1), where it once went straight to master.
@@ -2701,12 +2705,11 @@ export class AudioFX {
 	private witchspaceGroup(cue: WitchspaceVoice): GainNode | null {
 		const kind = WITCHSPACE_KIND[cue];
 		if (!this.ctx || !this.buses) return null;
-		this.unpace(cue);
-		this.witchspaceGroups.get(cue)?.disconnect();
+		this.releaseWitchspace(cue)?.disconnect();
 		const group = this.ctx.createGain();
 		group.gain.value = 1;
 		group.connect(this.out("ship", FULL_CUE_GAIN[kind]));
-		this.witchspaceGroups.set(cue, group);
+		this.witchspaceGroups.set(cue, { group });
 		return group;
 	}
 

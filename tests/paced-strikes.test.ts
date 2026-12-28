@@ -94,24 +94,30 @@ describe("the pacer", () => {
 });
 
 describe("the pacer on its own clock and timer", () => {
-	test("runs its work on a later task, a budget's worth at a time", async () => {
-		const pacer = new Pacer();
+	test("stops a task once the wall clock has passed its budget", () => {
+		const pacer = new Pacer(() => {});
 		let steps = 0;
 		pacer.add({
 			step: () => {
 				const until = performance.now() + PACER_BUDGET_MS / 2 + 0.1;
 				while (performance.now() < until);
-				return ++steps < 4;
+				return ++steps < 40;
 			},
 		});
-		expect(steps).toBe(0);
+		pacer.run();
+		expect(steps).toBeGreaterThan(0);
+		expect(steps).toBeLessThan(40);
+	});
+
+	test("waits about a frame before it runs, then finishes", async () => {
+		const pacer = new Pacer();
+		let steps = 0;
+		pacer.add({ step: () => ++steps < 3 });
 		await new Promise((done) => setTimeout(done, PACER_GAP_MS / 2));
 		expect(steps).toBe(0);
-		await new Promise((done) => setTimeout(done, PACER_GAP_MS));
-		expect(steps).toBeGreaterThan(0);
-		expect(steps).toBeLessThan(4);
-		await new Promise((done) => setTimeout(done, 4 * PACER_GAP_MS));
-		expect(steps).toBe(4);
+		for (let i = 0; i < 100 && steps < 3; i++)
+			await new Promise((done) => setTimeout(done, PACER_GAP_MS));
+		expect(steps).toBe(3);
 	});
 });
 
