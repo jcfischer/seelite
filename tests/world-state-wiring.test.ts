@@ -656,6 +656,8 @@ describe("the Game's world writes", () => {
 			"restoreMissingShipmentCustody",
 			"reconcileRescueBerths",
 			"shipmentHandedOver",
+			"rememberIncident",
+			"transferIncidentCopy",
 			"withShipment",
 		];
 		// The other half of the `next.world;` exemption above: `Game`

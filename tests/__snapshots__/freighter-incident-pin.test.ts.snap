@@ -1800,6 +1800,12 @@ exports[`the freighter incident as Game runs it (node #1623) a visit to the refi
           "item": "passage-decline",
           "label": "Decline passage",
         },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "recording-copy",
+          "label": "Copy flight recording",
+        },
       ],
       "incidentId": "0:2:station-trade/traffic-00:0:0",
       "lines": [
@@ -1906,6 +1912,12 @@ exports[`the freighter incident as Game runs it (node #1623) a visit to the refi
           "incidentId": "0:2:station-trade/traffic-00:0:0",
           "item": "passage-decline",
           "label": "Decline passage",
+        },
+        {
+          "galaxy": 0,
+          "incidentId": "0:2:station-trade/traffic-00:0:0",
+          "item": "recording-copy",
+          "label": "Copy flight recording",
         },
       ],
       "incidentId": "0:2:station-trade/traffic-00:0:0",

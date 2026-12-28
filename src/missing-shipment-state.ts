@@ -147,7 +147,7 @@ function parseLossPosition(
 	phase: MissingShipmentRow["phase"],
 	cause: StoredCause | undefined,
 ): NonNullable<MissingShipmentRow["loss"]>["pos"] | undefined {
-	if (raw === undefined) return undefined;
+	if (raw === undefined) return phase === "lost" ? fail() : undefined;
 	const loss = object(raw, ["pos", "damage", "observation"]);
 	const pos = object(loss.pos, ["x", "y", "z"]);
 	const observation = object(loss.observation, ["complete", "attacker"]);

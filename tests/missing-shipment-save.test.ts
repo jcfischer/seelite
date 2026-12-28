@@ -25,7 +25,7 @@ const roster = buildHaulerPlans(galaxy, 2, (i) =>
 )
 	.filter((p) => p.vocation === "local")
 	.map((p) => ({ actor: p.actor, instance: 0 }));
-const { lossPos, ...binding } = selectMissingShipment({
+const { lossPos: _pos, ...binding } = selectMissingShipment({
 	galaxy: 0,
 	record,
 	roster,
@@ -41,6 +41,11 @@ const row = (): MissingShipmentRow => ({
 		cargo: { tonnes: 1, state: "wreck" },
 		recorder: { partial: true, state: "wreck" },
 	},
+});
+const lostRow = (): MissingShipmentRow => ({
+	...row(),
+	phase: "lost",
+	loss: { pos: { ..._pos }, ...lossRecord(undefined) },
 });
 const envelope = (incident = row()): SaveEnvelope => {
 	const world = newWorld(47);
@@ -59,8 +64,7 @@ test("the real envelope retains a bound voyage before discovery without coordina
 });
 
 test("independent custody survives a galaxy switch, partial settlement and all outcomes", () => {
-	const incident = row();
-	incident.phase = "lost";
+	const incident = lostRow();
 	incident.marketAppliedAtS = binding.lossAtS;
 	incident.observations = [{ source: "beacon", atS: binding.lossAtS }];
 	incident.identifiedAtS = binding.lossAtS;
@@ -98,9 +102,8 @@ test("absent optional domain loads empty and unknown versions still refuse", () 
 
 for (const resolved of [false, true])
 	test(`refuses structurally ordered but unflown times (${resolved ? "resolved" : "scheduled"})`, () => {
-		const incident = row();
+		const incident = resolved ? lostRow() : row();
 		if (resolved) {
-			incident.phase = "lost";
 			incident.observations = [{ source: "scan", atS: binding.lossAtS }];
 			incident.identifiedAtS = binding.lossAtS;
 			for (const item of Object.values(incident.items))
@@ -164,13 +167,18 @@ import {
 } from "../src/save-store";
 
 const lost = () => {
-	const incident = row();
-	incident.phase = "lost";
-	incident.loss = { pos: { ...lossPos }, ...lossRecord(undefined) };
+	const incident = lostRow();
 	incident.observations = [{ source: "scan", atS: binding.lossAtS }];
 	incident.identifiedAtS = binding.lossAtS;
 	return incident;
 };
+
+test("a lost incident is refused without the place it was lost", () => {
+	const save = envelope(lost());
+	expect(roundTrip(save).world.galaxies[0].missingShipments[0]).toEqual(lost());
+	delete save.world.galaxies[0].missingShipments[0].loss;
+	expect(() => roundTrip(save)).toThrow(/missing shipment/i);
+});
 
 test("Holdings restores checkpoint custody and keeps committed handovers for either death cause", () => {
 	const checkpoint = envelope(lost());
@@ -389,7 +397,7 @@ test("clock advancement and parsing agree immediately before, at and after loss"
 			offset < 0
 				? undefined
 				: {
-						pos: lossPos,
+						pos: _pos,
 						damage: "pirate",
 						observation: { complete: false, attacker: "unidentified" },
 					},
@@ -449,17 +457,17 @@ test("saved loss facts require their full shape and the projected wreck position
 			observation: { complete: false, attacker: "unidentified" },
 		},
 		{
-			pos: lossPos,
+			pos: _pos,
 			damage: "collision",
 			observation: { complete: false, attacker: "unidentified" },
 		},
 		{
-			pos: lossPos,
+			pos: _pos,
 			damage: "pirate",
 			observation: { complete: true, attacker: "unidentified" },
 		},
 		{
-			pos: { ...lossPos, x: lossPos.x + 1 },
+			pos: { ..._pos, x: _pos.x + 1 },
 			damage: "pirate",
 			observation: { complete: false, attacker: "unidentified" },
 		},

@@ -1726,6 +1726,58 @@ try {
 	await scoopItems([1, 2]);
 	await dockAt(lostPage, binding.to);
 	await settleDock();
+	const recordingState = () =>
+		lostPage.evaluate(() => {
+			const g = window.__seelite;
+			const row =
+				g.commerceWorld.galaxies[g.world.system.record.galaxy]
+					.missingShipments[0];
+			return { memory: row.memory, credits: g.commander.credits };
+		});
+	const beforeSale = await credits();
+	await handOverItem("recording-copy");
+	const merchantId = await lostPage
+		.locator(`${LEFT} [data-live-request-action="handoff-recording-merchant"]`)
+		.getAttribute("data-live-request-id");
+	await lostPage.screenshot({ path: `${out}/recording-offers.png` });
+	await handOverItem("recording-merchant");
+	await handOverItem("recording-authority");
+	const sold = await recordingState();
+	const [merchant, authority] = sold.memory.receipts;
+	const retry = await lostPage.evaluate(
+		(id) => window.__seelite.actOnRequest("handoff-recording-merchant", id),
+		merchantId,
+	);
+	await settleDock();
+	check(
+		"two independent buyers pay once each and refuse a stale merchant action",
+		merchant?.buyer === "merchant" &&
+			authority?.buyer === "authority" &&
+			merchant.paidCr > 0 &&
+			authority.paidCr > 0 &&
+			merchant.fact === authority.fact &&
+			Math.abs(sold.credits - beforeSale - merchant.paidCr - authority.paidCr) <
+				1e-8 &&
+			!retry &&
+			(await credits()) === sold.credits,
+		JSON.stringify(sold),
+		{ assert: true },
+	);
+	await handOverItem("recording-destroy");
+	await reload();
+	const restored = await recordingState();
+	const received = (await outcomes()).join(" ");
+	check(
+		"destroying the local copy preserves buyer knowledge and credits after reload",
+		restored.memory.copies.length === 0 &&
+			JSON.stringify(restored.memory.receipts) ===
+				JSON.stringify(sold.memory.receipts) &&
+			restored.credits === sold.credits &&
+			received.includes("Merchant received") &&
+			received.includes("Authority received"),
+		received,
+		{ assert: true },
+	);
 	const beforeReturn = await credits();
 	await handOverItem("recorder");
 	await handOverItem("cargo");
