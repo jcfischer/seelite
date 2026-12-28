@@ -45,14 +45,7 @@ import {
 	type VoiceClass,
 	type VoicedCueKind,
 } from "./audio-cue";
-import {
-	FULL_CUE_GAIN,
-	FULL_LOOP_GAIN,
-	FullStage,
-	fullLayers,
-	fullLayersLengthS,
-	keyed,
-} from "./full-sound";
+import { Pacer } from "./audio-pacer";
 import {
 	type Played,
 	playCharge,
@@ -64,6 +57,14 @@ import {
 	playShock,
 	playUnfold,
 } from "./drive-voices";
+import {
+	FULL_CUE_GAIN,
+	FULL_LOOP_GAIN,
+	FullStage,
+	fullLayers,
+	fullLayersLengthS,
+	keyed,
+} from "./full-sound";
 import { SoundKit } from "./sound-kit";
 import { VoicePool } from "./voice-pool";
 
@@ -309,10 +310,10 @@ export class AudioFX {
 		return this.fullStage()?.out(bus, gain) ?? (this.buses as CueBuses)[bus];
 	}
 	private tidy(played: Played, finished?: () => void) {
-		played.last.onended = () => {
+		played.whenEnded(() => {
 			played.root.disconnect();
 			finished?.();
-		};
+		});
 	}
 	private addLayers(out: AudioNode, cue: Cue) {
 		if (this.punch !== "full") return;
@@ -2340,7 +2341,13 @@ export class AudioFX {
 		}
 		if (this.punch !== "thin") {
 			const kit = this.fullStage()?.kit;
-			if (kit) this.tidy(playShock(kit, out));
+			if (kit)
+				this.tidy(
+					this.cancelOnRelease(
+						"flash",
+						playShock(kit, out, this.pacerOnRealtimeContext()),
+					),
+				);
 			this.sendToReverb(out, CUE_BUS.witchspaceFlash, "witchspaceFlash");
 			// #577: the world replaced, as an impact — a punch and a sub with a
 			// floor where the thin boom fell to 28 Hz, a snap, a wash closing
@@ -2380,8 +2387,17 @@ export class AudioFX {
 		if (!out || !this.ctx) return;
 		const kit = this.fullStage()?.kit;
 		if (kit && cue.voice === "bed") {
-			const played = playRide(kit, out, cue.seconds, cue.openS);
-			this.rideSources = [...played.sources];
+			const played = this.cancelOnRelease(
+				"ride",
+				playRide(
+					kit,
+					out,
+					cue.seconds,
+					cue.openS,
+					this.pacerOnRealtimeContext(),
+				),
+			);
+			this.rideSources = played.sources;
 			this.tidy(played);
 			return;
 		}
@@ -2460,7 +2476,7 @@ export class AudioFX {
 		this.rideSources = stops;
 	}
 	/** The ride's running voices, so its close can stop them. */
-	private rideSources: AudioScheduledSourceNode[] = [];
+	private rideSources: readonly AudioScheduledSourceNode[] = [];
 	/**
 	 * The tunnel closing back into the point (#534): the ride's group taken
 	 * down over `seconds`, and its voices stopped as it reaches silence rather
@@ -2468,14 +2484,13 @@ export class AudioFX {
 	 * disconnected, so a later stop has nothing of it to take.
 	 */
 	private witchspaceRideClose(seconds: number) {
-		const group = this.witchspaceGroups.get("ride");
+		const group = this.releaseWitchspace("ride");
 		if (!group || !this.ctx) return;
 		const t = this.ctx.currentTime;
 		group.gain.setValueAtTime(1, t);
 		group.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
 		for (const s of this.rideSources) s.stop(t + seconds + 0.05);
 		this.rideSources = [];
-		this.witchspaceGroups.delete("ride");
 	}
 	/** A two-second noise loop, brown or white, not yet started. */
 	private loopedNoise(kind: "brown" | "white"): AudioBufferSourceNode {
@@ -2651,16 +2666,38 @@ export class AudioFX {
 	private stopWitchspace() {
 		if (!this.ctx) return;
 		const t = this.ctx.currentTime;
-		for (const group of this.witchspaceGroups.values()) {
+		for (const voice of [...this.witchspaceGroups.keys()]) {
+			const group = this.releaseWitchspace(voice);
+			if (!group) continue;
 			group.gain.setTargetAtTime(0, t, 0.03);
 			// Disconnected once the ramp has settled; the voices in it stop on
 			// their own schedule and have nowhere to go.
 			setTimeout(() => group.disconnect(), 300);
 		}
-		this.witchspaceGroups.clear();
 	}
-	/** The live witchspace cues, each behind its own gain. */
-	private readonly witchspaceGroups = new Map<WitchspaceVoice, GainNode>();
+	private readonly pacing = new Pacer();
+	private pacerOnRealtimeContext(): Pacer | undefined {
+		return this.ctx !== null && this.ctx === this.live
+			? this.pacing
+			: undefined;
+	}
+	private cancelOnRelease(voice: WitchspaceVoice, played: Played): Played {
+		const live = this.witchspaceGroups.get(voice);
+		if (live) live.played = played;
+		return played;
+	}
+	private releaseWitchspace(voice: WitchspaceVoice): GainNode | undefined {
+		const live = this.witchspaceGroups.get(voice);
+		live?.played?.cancel();
+		this.witchspaceGroups.delete(voice);
+		return live?.group;
+	}
+	/** The live witchspace cues, each behind its own gain, with the one-shot
+	 *  whose later strikes are still to be built. */
+	private readonly witchspaceGroups = new Map<
+		WitchspaceVoice,
+		{ readonly group: GainNode; played?: Played }
+	>();
 	/**
 	 * A fresh group for a cue, replacing one still sounding under the same name.
 	 * On the **ship** bus (D1), where it once went straight to master.
@@ -2668,11 +2705,11 @@ export class AudioFX {
 	private witchspaceGroup(cue: WitchspaceVoice): GainNode | null {
 		const kind = WITCHSPACE_KIND[cue];
 		if (!this.ctx || !this.buses) return null;
-		this.witchspaceGroups.get(cue)?.disconnect();
+		this.releaseWitchspace(cue)?.disconnect();
 		const group = this.ctx.createGain();
 		group.gain.value = 1;
 		group.connect(this.out("ship", FULL_CUE_GAIN[kind]));
-		this.witchspaceGroups.set(cue, group);
+		this.witchspaceGroups.set(cue, { group });
 		return group;
 	}
 

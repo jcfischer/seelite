@@ -23,29 +23,27 @@ export async function courierDeckLoaded(page) {
 	});
 }
 
+/** Wait until the deck has finished turning, so its softkeys have stopped
+ *  moving and a point read off one still names it. */
+export async function courierDeckAtRest(page) {
+	await page.waitForFunction(
+		() => !window.__seelite.mfd.motion.needsProjection,
+		null,
+		{ timeout: bootBudgetMs(page) },
+	);
+}
+
 /**
- * A stopgap: keep every page this browser opens on the cabin the Courier shows
- * while its deck loads, by holding the deck's model request unanswered. A probe
- * that still drives the old two-console head-look calls this until it is
- * retargeted to the deck; the principal's ruling is to move to the deck
- * (https://github.com/jcfischer/seelite/issues/1582). Do not add callers.
+ * Open a Courier deck page as a pilot does, by clicking its softkey. A side's
+ * softkeys are hidden while the other side is open, so the deck is closed to
+ * forward first.
  */
-export function temporarilyPinOldCourierCabin(browser) {
-	const hold = (target) =>
-		target.route("**/courier-deck.glb*", () => new Promise(() => {}));
-	const newPage = browser.newPage.bind(browser);
-	browser.newPage = async (...args) => {
-		const page = await newPage(...args);
-		await hold(page);
-		return page;
-	};
-	const newContext = browser.newContext.bind(browser);
-	browser.newContext = async (...args) => {
-		const context = await newContext(...args);
-		await hold(context);
-		return context;
-	};
-	return browser;
+export async function pressDeckKey(page, title) {
+	await page.evaluate(() => {
+		window.__seelite.setHeadLook("forward");
+		window.__seelite.updateCockpit();
+	});
+	await page.locator(`#mfd-keys button[aria-label="${title}"]`).click();
 }
 
 /**

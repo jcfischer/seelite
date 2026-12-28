@@ -1,6 +1,5 @@
 import {
 	BoxGeometry,
-	CylinderGeometry,
 	BufferGeometry,
 	Color,
 	DoubleSide,
@@ -11,10 +10,10 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	MeshStandardMaterial,
-	Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { HULL_SPECS } from "./hull";
+import { markOcclusion } from "./occlusion-mesh";
 import { setShipDetail, type ShipQuality } from "./ship-detail";
 import {
 	advanceAuthoredHabitat,
@@ -25,6 +24,13 @@ import {
 import { WORK_LIGHT_GAIN } from "./shipyard-flight";
 import type { ActivityKind } from "./station-activity";
 import { plate as worn } from "./ship-surface";
+import { buildDeck, FLOOD_AT_M, SWEEP_X_M } from "./yard-deck";
+import {
+	buildBuilder,
+	buildMite,
+	droneMaterials,
+	floodPool,
+} from "./yard-drones";
 import { utilityShuttle } from "./utility-shuttle";
 
 const smooth = MathUtils.smoothstep;
@@ -118,105 +124,22 @@ function rack(parent: Group, hull: Group) {
 	};
 }
 
-function service(parent: Group) {
-	const steel = paint(0x405461),
-		white = paint(0xd6d1b9),
-		yellow = paint(0xd68629);
-	const cyan = lamp(0x29eaff);
-	return buildWeldBay(parent, { steel, white, yellow, cyan });
-}
-
-type WorkshopMaterials = {
-	steel: Material;
-	white: Material;
-	yellow: Material;
-	cyan: Material;
-};
-
-function buildDrone(
-	shop: Group,
-	{ steel, white, yellow, cyan }: WorkshopMaterials,
-	name: string,
-	span: number,
-) {
-	const g = new Group();
-	g.name = name;
-	shop.add(g);
-	const unit = new Group();
-	g.add(unit);
-	unit.scale.setScalar(span);
-	const dark = paint(0x182634);
-	block(unit, steel, [0.56, 0.42, 0.22], [0, 0, 0]);
-	block(unit, white, [0.59, 0.41, 0.11], [0, 0, 0.12]);
-	block(
-		unit,
-		name === "Mite 03" ? paint(0x207575) : yellow,
-		[0.17, 0.415, 0.115],
-		[0, 0, 0.12],
-	);
-	block(unit, dark, [0.32, 0.09, 0.075], [0, -0.215, 0.045]);
-	block(unit, cyan, [0.08, 0.026, 0.04], [0, -0.26, 0.045]);
-	const pods: BufferGeometry[] = [],
-		lights: BufferGeometry[] = [],
-		sleeves: BufferGeometry[] = [];
-	const braces: [Triple, Triple][] = [];
-	for (const side of [-1, 1])
-		for (const end of [-1, 1]) {
-			const x = 0.39 * side,
-				y = 0.22 * end;
-			braces.push([
-				[0.2, 0.09, 0.08],
-				[side * 0.29, end * 0.17, 0],
-			]);
-			pods.push(
-				new CylinderGeometry(0.1, 0.11, 0.24, 12)
-					.rotateX(Math.PI / 2)
-					.translate(x, y, 0),
-			);
-			sleeves.push(
-				new CylinderGeometry(0.11, 0.11, 0.07, 12)
-					.rotateX(Math.PI / 2)
-					.translate(x, y, 0.061),
-			);
-			lights.push(
-				new CylinderGeometry(0.052, 0.052, 0.012, 12)
-					.rotateX(Math.PI / 2)
-					.translate(x, y, 0.122),
-			);
-		}
-	batch(unit, steel, braces);
-	unit.add(
-		new Mesh(mergeGeometries(pods), dark),
-		new Mesh(mergeGeometries(sleeves), white),
-		new Mesh(mergeGeometries(lights), cyan),
-	);
-	return g;
-}
-
 const WELD = { period: 10, startS: 2.42, endS: 7.9 } as const;
 const SEAM_Y = 1.305;
+const seamX = (done: number) => 4.3 * done - 2.15;
 
-function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
-	const { steel, white, yellow, cyan } = materials;
+function buildWeldBay(parent: Group) {
+	const primer = paint(0x9b9d96);
+	const cyan = lamp(0x29eaff);
+	const materials = droneMaterials();
 	const shop = new Group();
 	shop.name = "Plating";
 	parent.add(shop);
 	shop.rotation.x = -Math.PI / 2;
 	shop.position.set(99.5, 49, 0);
-	const mount: [Triple, Triple][] = [
-		[
-			[37, 12, 2],
-			[0, 0, -1],
-		],
-	];
-	for (const fore of [-16, 16])
-		for (const side of [-5, 5])
-			mount.push([
-				[2, 2, 8],
-				[fore, side, -6],
-			]);
-	batch(shop, steel, mount);
-	const mite = buildDrone(shop, materials, "Mite 03", 3.36);
+	shop.add(buildDeck());
+	const { drone: mite, head } = buildMite(materials);
+	shop.add(mite);
 	const fanGeometry = new BufferGeometry();
 	fanGeometry.setAttribute(
 		"position",
@@ -234,12 +157,15 @@ function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
 	);
 	mite.add(fan);
 	const line = block(mite, cyan, [2.52, 0.055, 0.04], [0, 0, -2.3]);
-	const builder = buildDrone(shop, materials, "Builder 12", 6.72);
-	builder.position.set(0, 0, 3.3);
-	const plate = block(shop, white, [4.3, 2.61, 0.18], [0, 0, 0]);
+	line.name = "Inspection line";
+	const builder = buildBuilder(materials);
+	shop.add(builder.drone, floodPool(FLOOD_AT_M, 4.6));
+	const plate = block(shop, primer, [4.3, 2.61, 0.18], [0, 0, 0]);
+	plate.name = "Hull plate";
 	const heat = lamp(0xff7023);
 	const bead = block(shop, heat, [1, 0.09, 0.07], [0, SEAM_Y, 0.2]);
 	const arc = block(shop, lamp(0xbbeeff), [0.28, 0.28, 0.28], [0, 0, 0]);
+	arc.name = "Weld arc";
 	const spill = block(
 		shop,
 		new MeshBasicMaterial({
@@ -254,43 +180,32 @@ function buildWeldBay(parent: Group, materials: WorkshopMaterials) {
 	const sparks = Array.from({ length: 9 }, () =>
 		block(shop, lamp(0xff9b30), [0.045, 0.045, 0.15], [0, 0, 0]),
 	);
-	const up = new Vector3(0, 0, 1);
-	function arm(x: number, y: number) {
-		const base = new Vector3(x, y, 3);
-		const shaft = block(shop, steel, [0.17, 0.17, 1], [0, 0, 0]);
-		const grip = block(shop, yellow, [0.35, 0.32, 0.24], [0, 0, 0]);
-		return (tx: number, ty: number, tz: number) => {
-			const tip = grip.position.set(tx, ty, tz);
-			shaft.position.lerpVectors(base, tip, 0.5);
-			shaft.scale.z = base.distanceTo(tip);
-			shaft.quaternion.setFromUnitVectors(
-				up,
-				tip.clone().sub(base).normalize(),
-			);
-		};
-	}
-	const left = arm(-1.55, -0.5),
-		right = arm(1.55, -0.5),
-		torch = arm(0, 0.8);
+	markOcclusion(shop);
 	return (time: number, distance: number) => {
 		shop.visible = distance < 3;
 		if (!shop.visible) return;
 		const t = time % WELD.period;
 		mite.position.set(
-			-9 + Math.sin(time * 0.74) * 4,
+			SWEEP_X_M + Math.sin(time * 0.74) * 4,
 			Math.sin(time * 1.3) * 2,
 			2.33,
 		);
-		line.rotation.z = fan.rotation.z = 0.6 * Math.sin(time * 2);
+		head.rotation.z =
+			line.rotation.z =
+			fan.rotation.z =
+				0.6 * Math.sin(time * 2);
 		const lift = 1 - smooth(t, 0.25, 2.22) + smooth(t, 8.4, WELD.period);
 		plate.position.z = 0.093 + 0.93 * lift;
-		left(-1.75, 0, plate.position.z + 0.21);
-		right(1.75, 0, plate.position.z + 0.21);
+		builder.clamps.forEach((clamp, i) =>
+			clamp(i ? 1.75 : -1.75, 0, plate.position.z + 0.21),
+		);
 		const travel = smooth(t, WELD.startS, WELD.endS),
-			x = 4.3 * travel - 2.15;
+			x = seamX(travel);
 		const contact = t >= WELD.startS && t < WELD.endS;
-		torch(
-			x,
+		const idleS = (t - WELD.endS + WELD.period) % WELD.period;
+		const back = smooth(idleS, 0.7, 3.5);
+		builder.torch(
+			contact ? x : seamX(1 - back),
 			SEAM_Y,
 			0.3 +
 				1.2 * (1 - smooth(t, 0.1, WELD.startS) + smooth(t, WELD.endS, 9.68)),
@@ -343,7 +258,7 @@ export function activityModel(kind: ActivityKind) {
 	root.add(fittings);
 	let effect: ((time: number, distance: number) => void) | undefined;
 	if (kind === "yard") {
-		effect = service(fittings);
+		effect = buildWeldBay(fittings);
 		root.userData.workLightGain = WORK_LIGHT_GAIN;
 	}
 	if (kind === "tow") effect = rack(fittings, hull);

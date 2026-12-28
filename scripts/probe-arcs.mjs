@@ -12,7 +12,7 @@ import {
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
-import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
+import { courierDeckDrawn, pressDeckKey } from "./lib/courier-deck-probe.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://127.0.0.1:5343";
 const out =
@@ -21,7 +21,6 @@ const SEED = Number(process.env.ARCS_SEED ?? 12);
 mkdirSync(out, { recursive: true });
 await guardedOrigin(origin);
 const browser = await launchChromium({ headless: process.env.HEADED !== "1" });
-temporarilyPinOldCourierCabin(browser);
 const t = tally();
 const check = (name, ok, detail = "") => {
 	console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` · ${detail}` : ""}`);
@@ -39,6 +38,7 @@ try {
 	await installViewFraming(page);
 	await page.goto(gameUrl(origin, { seed: SEED }), { waitUntil: "load" });
 	await bootedGame(page);
+	await courierDeckDrawn(page);
 	await marketInService(page);
 
 	const dockAt = (key) =>
@@ -93,13 +93,13 @@ try {
 		);
 	const LEFT = '[data-live-panel="left"]';
 	const STATION = "[data-live-station-console]";
-	const look = (where) =>
-		page.evaluate((w) => {
-			window.__seelite.setHeadLook(w);
+	const forward = () =>
+		page.evaluate(() => {
+			window.__seelite.setHeadLook("forward");
 			window.__seelite.updateCockpit();
-		}, where);
+		});
 	const openBoard = async (id) => {
-		await look("forward");
+		await forward();
 		await page.locator('[data-live-station-tab="Board"]').click();
 		await page
 			.locator(
@@ -107,10 +107,7 @@ try {
 			)
 			.click();
 	};
-	const openJournal = async () => {
-		await look("left");
-		await page.locator('[data-live-left-tab="Journal"]').click();
-	};
+	const openJournal = () => pressDeckKey(page, "Journal");
 	const journalRow = (id) =>
 		page.locator(
 			`${LEFT} [data-live-request-action="details"][data-live-request-id="${id}"]`,
@@ -186,11 +183,7 @@ try {
 		}
 		return null;
 	});
-	await page.evaluate(() => {
-		window.__seelite.setHeadLook("left");
-		window.__seelite.updateCockpit();
-	});
-	await page.locator('[data-live-left-tab="Journal"]').click();
+	await openJournal();
 	await page.screenshot({ path: `${out}/00-journal-empty.png` });
 	check(
 		"an untouched Journal says where work comes from",
@@ -628,10 +621,7 @@ try {
 		g.requestRevision += 1;
 		g.updateCockpit();
 	});
-	await page.evaluate(() => {
-		window.__seelite.setHeadLook("left");
-		window.__seelite.updateCockpit();
-	});
+	await openJournal();
 	await page.screenshot({
 		path: `${out}/04-journal-docked-three-pursuits.png`,
 	});
@@ -640,10 +630,9 @@ try {
 		g.launch();
 		g.skipDockTraversal();
 		for (let i = 0; i < 120; i++) g.step(1 / 60);
-		g.setHeadLook("left");
 		g.updateCockpit();
 	});
-	await page.locator('[data-live-left-tab="Journal"]').click();
+	await openJournal();
 	await page.screenshot({
 		path: `${out}/05-journal-flight-three-pursuits.png`,
 	});

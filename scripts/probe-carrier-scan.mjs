@@ -9,11 +9,11 @@
  * row exists — that the row a scan writes is the row the glass reads — and that
  * every one of those strings fits the instrument it is painted on.
  *
- * **The strings are read off `fillText`, not off a field.** An instrument keeps
- * a key so it can skip repainting; a field holding "what we meant to draw" is a
- * claim, and this probe is about whether the pilot was shown it. Same reason the
- * age is read twice with the world clock moved between: the row's stamp must be
- * what ages, not the number the panel last happened to compute.
+ * **The strings are read off the glass, not off a field.** On the Courier that is
+ * the deck's Target screen and TGT page; on the Longwall, which keeps the
+ * head-look the deck does not have, it is the instrument's `fillText`. The age
+ * is read twice with the world clock moved between: the row's stamp must be what
+ * ages, not the number the panel last happened to compute.
  *
  * **What this cannot check** is that the hold *feels* like a cost, or that the
  * panel is worth reading at a glance in a cockpit. §9 gives both to the
@@ -26,203 +26,91 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
-import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 await guardedOrigin(ORIGIN);
 const browser = await launchChromium();
-temporarilyPinOldCourierCabin(browser);
 const { check, watch, exit } = tally();
 
-try {
-	const page = await browser.newPage({
-		viewport: { width: 1440, height: 900 },
-	});
-	watch(page);
-	await page.goto(gameUrl(ORIGIN, { seed: 54 }), { waitUntil: "load" });
-	await bootedGame(page);
+/**
+ * In-page helpers both cabins fly the scan with: a present carrier to aim at,
+ * the module fitted, the scanner armed, and the refusal cues read in turn.
+ */
+async function installScanRig() {
+	const { migrateEquipment } = await import("/src/loadout.ts");
+	const g = window.__seelite;
+	// Driven by hand from here: the hold is a function of frames flown, and a
+	// loop running in the background would make "how long was the nose on it"
+	// a race with the browser.
+	cancelAnimationFrame(g.animationFrame);
+	const verb = await import("/src/carrier-scan.ts");
+	const market = await import("/src/market.ts");
+	const contacts = await import("/src/display-contact.ts");
 
-	const scan = await page.evaluate(async () => {
-		const { migrateEquipment, equipmentNames } = await import(
-			"/src/loadout.ts"
-		);
-
-		const g = window.__seelite;
-		// Driven by hand from here: the hold is a function of frames flown, and a
-		// loop running in the background would make "how long was the nose on it"
-		// a race with the browser.
-		cancelAnimationFrame(g.animationFrame);
-		const verb = await import("/src/carrier-scan.ts");
-		const naming = await import("/src/carrier-name.ts");
-		const market = await import("/src/market.ts");
-		const contacts = await import("/src/display-contact.ts");
-		const world = await import("/src/world-state.ts");
-
-		/** **What the instrument painted**, by hooking its own canvas and keeping
-		 *  every string with where it was drawn and how wide it was at the font it
-		 *  was drawn with.
-		 *
-		 *  **No slot coordinate is restated here.** The first version matched
-		 *  `y === 78` and `y === 128`, which is a copy of a layout figure the
-		 *  instrument owns — the exact thing the probe rule exists to prevent, and
-		 *  it would have gone falsely red the day the paint moved. Instead the
-		 *  probe asks `display-contact.ts` what the designation should say for the
-		 *  state the game itself reports, and finds that string among the calls. */
-		const painted = (target) => {
-			const ctx = g.cockpit.targetInstrument.ctx;
-			const fillText = ctx.fillText.bind(ctx);
-			const calls = [];
-			ctx.fillText = (text, x, y, ...rest) => {
-				calls.push({
-					text: String(text),
-					x,
-					y,
-					width: ctx.measureText(String(text)).width,
-					// Recorded at the call, because the instrument sets its own font per
-					// slot: this is the font the designation was painted in, read
-					// off the canvas rather than copied into the probe.
-					font: ctx.font,
-				});
-				return fillText(text, x, y, ...rest);
-			};
-			g.cockpit.instrumentKey = "";
-			g.updateInstruments(target, 120, g.velocityReadout());
-			ctx.fillText = fillText;
-			return calls;
-		};
-		/** **Fly the frame, then read the glass.** A contact's standing is written
-		 *  by the traffic pass that materializes it, so painting without it would
-		 *  read the instrument against a stale contact — the same false red as a
-		 *  probe measuring its own assignment. */
-		const paintNow = (target = g.targetBody()) => {
-			place();
-			const body = g.targetBody();
-			const calls = painted(target ?? body);
-			const want = contacts.targetDesignation(
-				target ?? body,
-				g.scanReadout(target ?? body).designation,
-			);
-			const line = calls.find((c) => c.text === want);
-			const named = calls.find(
-				(c) => c !== line && c.text.startsWith(glassName()),
-			);
-			return {
-				designation: line?.text ?? null,
-				named: named?.text ?? null,
-				font: line?.font ?? null,
-				x: line?.x ?? null,
-				// The instrument's own right margin is its business; what the probe
-				// asks is whether the painted string ran off the canvas at all.
-				fits: line === undefined ? false : line.x + line.width <= ctxWidth(),
-				paintedTexts: calls.map((c) => c.text),
-			};
-		};
-		const ctxWidth = () => g.cockpit.targetInstrument.ctx.canvas.width - 8;
-		/** The name the glass is supposed to carry for the selected carrier: the
-		 *  drawn name, from the module that draws it, at the instance live now. */
-		const glassName = () =>
-			g.scanSubject(g.targetBody()) === undefined
-				? (g.targetBody()?.name ?? "")
-				: naming.carrierName(
-						g.world.system.record.seed,
-						key,
-						g.carrierCondition(key).instanceOrdinal,
-					);
-
-		// Traffic authority on, then the first *flying* carrier by key — first by
-		// key, not first found, so two runs cannot pick different subjects and
-		// disagree with each other. A parked one has no position to aim at.
-		for (
-			let attempt = 0;
-			attempt < 2_000 && !g.trafficAuthorityReady();
-			attempt++
+	// Traffic authority on, then the first *flying* carrier by key — first by
+	// key, not first found, so two runs cannot pick different subjects and
+	// disagree with each other. A parked one has no position to aim at.
+	for (
+		let attempt = 0;
+		attempt < 2_000 && !g.trafficAuthorityReady();
+		attempt++
+	)
+		g.updateTrafficAuthority();
+	// Inbound candidate rosters include ships currently outside this system;
+	// their routes say so with `present: false`. This local scanner fixture
+	// selects a present home carrier that is not mid-jump or abstracted.
+	const flying = g.trafficRoutes
+		.filter(
+			(r) =>
+				r.key.startsWith(`${g.world.system.record.index}:`) &&
+				r.present !== false &&
+				r.phase !== "hyperspace-away" &&
+				r.phase !== "abstract-away",
 		)
-			g.updateTrafficAuthority();
-		// Inbound candidate rosters include ships currently outside this system;
-		// their routes say so with `present: false`. This local scanner fixture
-		// selects a present home carrier that is not mid-jump or abstracted.
-		const flying = g.trafficRoutes
-			.filter(
-				(r) =>
-					r.key.startsWith(`${g.world.system.record.index}:`) &&
-					r.present !== false &&
-					r.phase !== "hyperspace-away" &&
-					r.phase !== "abstract-away",
-			)
-			.sort((a, b) => (a.key < b.key ? -1 : 1));
-		const route = flying[0];
-		const actor = g.trafficActors.find(
-			(candidate) => candidate.key === route?.key,
-		);
-		if (!route?.pos || !actor)
-			return { error: "no flying carrier in this system" };
-		const key = actor.key;
-		// **Sit 100 km dead astern of the carrier and look down its line**: inside
-		// the cone at any figure it is tuned to, inside the range ceiling at any
-		// figure above 100 km. Contacts are materialized by
-		// `updateTrafficPresentation`, not by the authority's pass, and a contact
-		// that is not materialized is not selectable.
-		const place = () => {
-			const at = g.trafficRouteByKey(actor.key)?.pos ?? null;
-			if (!at) return null;
-			Object.assign(g.world.ship.pos, { x: at.x, y: at.y, z: at.z + 100 });
-			g.setAttitude({ x: 0, y: 0, z: -1 }, g.shipUp());
-			g.updateTrafficPresentation(g.world.ship.pos);
-			g.targetId = actor.key;
-			return g.targetBody();
-		};
-		const target = place();
-		if (!target) return { error: "the chosen carrier could not be selected" };
+		.sort((a, b) => (a.key < b.key ? -1 : 1));
+	const route = flying[0];
+	const actor = g.trafficActors.find(
+		(candidate) => candidate.key === route?.key,
+	);
+	if (!route?.pos || !actor) return false;
 
-		const galaxy = g.world.system.record.galaxy;
-		const rowOf = () =>
-			world.readKnowledge(g.commerceWorld.galaxies[galaxy], key);
-		const fitted = (own) => {
-			g.commander.loadout = migrateEquipment(
-				g.commander.hull,
-				own ? [market.SCAN_MODULE] : [],
-			).loadout;
-		};
+	// **Sit 100 km dead astern of the carrier and look down its line**: inside
+	// the cone at any figure it is tuned to, inside the range ceiling at any
+	// figure above 100 km. Contacts are materialized by
+	// `updateTrafficPresentation`, not by the authority's pass, and a contact
+	// that is not materialized is not selectable.
+	const place = () => {
+		const at = g.trafficRouteByKey(actor.key)?.pos ?? null;
+		if (!at) return null;
+		Object.assign(g.world.ship.pos, { x: at.x, y: at.y, z: at.z + 100 });
+		g.setAttitude({ x: 0, y: 0, z: -1 }, g.shipUp());
+		g.updateTrafficPresentation(g.world.ship.pos);
+		g.targetId = actor.key;
+		return g.targetBody();
+	};
+	const fitted = (own) => {
+		g.commander.loadout = migrateEquipment(
+			g.commander.hull,
+			own ? [market.SCAN_MODULE] : [],
+		).loadout;
+	};
+	// Arm through the same cycle action as the player.
+	const armScanner = () => {
+		for (let i = 0; i < g.fireGroups.length; i++) {
+			if (g.armedFireGroup.current(g.fireGroups)?.kind === "scanner") return;
+			g.cycleFireGroup();
+		}
+		throw new Error("no scanner group");
+	};
+	const designationOf = (body) =>
+		contacts.targetDesignation(body, g.scanReadout(body).designation);
 
-		// 1. Unequipped, on a carrier the verb would otherwise accept.
-		fitted(false);
-		g.scanHold = verb.beginScanHold();
-		const gate = paintNow();
-
-		// 2. Equipped, never scanned.
-		fitted(true);
-		g.scanHold = verb.beginScanHold();
-		const before = paintNow();
-
-		// Arm through the same cycle action as the player, then hold Space.
-		const armScanner = () => {
-			for (let i = 0; i < g.fireGroups.length; i++) {
-				if (g.armedFireGroup.current(g.fireGroups)?.kind === "scanner") return;
-				g.cycleFireGroup();
-			}
-			throw new Error("no scanner group");
-		};
-		armScanner();
-		g.stepScan(verb.SCAN_CHARGE_S);
-		const lockOnly = { charge: g.scanHold.chargeS, wrote: !!rowOf()?.scan };
-		g.holdKey(" ");
-
-		// 2b. **Why is the scan not holding?** The flight test's whole finding: a
-		//    pilot shown `UNKNOWN` cannot tell too-far from off-sight from broken,
-		//    and reports broken. And the axis the cone is measured on is the
-		//    sightline, not the hull — which the head-look arm can show, because
-		//    turning the head moves the sight and leaves the hull pointing where it
-		//    was. A cone on the hull would stay satisfied here and read nothing.
-		const cell = () => {
-			const body = g.targetBody();
-			const calls = painted(body);
-			const want = contacts.targetDesignation(
-				body,
-				g.scanReadout(body).designation,
-			);
-			return calls.find((c) => c.text === want)?.text ?? calls[1]?.text ?? null;
-		};
+	// **Why is the scan not holding?** The flight test's whole finding: a pilot
+	// shown `UNKNOWN` cannot tell too-far from off-sight from broken, and
+	// reports broken. `lookAway` takes the sightline off the carrier.
+	const readCues = (cell, lookAway, lookBack) => {
 		const cue = { ahead: null, far: null, looked: null, sightMoved: false };
 		place();
 		cue.ahead = cell();
@@ -245,7 +133,7 @@ try {
 		armScanner();
 		place();
 		const sightBefore = g.weaponAim().z;
-		g.headLook = "left";
+		lookAway();
 		g.updateTrafficPresentation(g.world.ship.pos);
 		cue.looked = cell();
 		g.releaseKey(" ");
@@ -255,8 +143,113 @@ try {
 		cue.lookedLaser = cell();
 		armScanner();
 		cue.sightMoved = Math.abs(g.weaponAim().z - sightBefore) > 0.5;
-		g.headLook = "forward";
+		lookBack();
 		place();
+		return cue;
+	};
+	window.__scanRig = {
+		actor,
+		place,
+		fitted,
+		armScanner,
+		designationOf,
+		readCues,
+	};
+	return true;
+}
+
+const bootCabin = async (extra) => {
+	const page = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+	});
+	watch(page);
+	await page.goto(gameUrl(ORIGIN, { seed: 54, ...extra }), {
+		waitUntil: "load",
+	});
+	await bootedGame(page);
+	return page;
+};
+
+try {
+	const page = await bootCabin({});
+	await courierDeckDrawn(page);
+	const present = await page.evaluate(installScanRig);
+
+	const scan = await page.evaluate(async (present) => {
+		if (!present) return { error: "no flying carrier in this system" };
+		const { equipmentNames } = await import("/src/loadout.ts");
+
+		const g = window.__seelite;
+		const { actor, place, fitted, armScanner, designationOf, readCues } =
+			window.__scanRig;
+		const key = actor.key;
+		const verb = await import("/src/carrier-scan.ts");
+		const naming = await import("/src/carrier-name.ts");
+		const world = await import("/src/world-state.ts");
+
+		/** **What the deck's Target screen shows**, redrawn now rather than at
+		 *  its 50 ms cadence: closing the deck to forward marks it due. */
+		const painted = () => {
+			g.mfd.open(null);
+			g.updateCockpit();
+			const read = (id) => {
+				const el = document.getElementById(id);
+				return {
+					text: el.textContent,
+					fits:
+						el.checkVisibility() &&
+						el.clientWidth > 0 &&
+						el.scrollWidth <= el.clientWidth,
+				};
+			};
+			return { kind: read("kind"), destination: read("destination") };
+		};
+		/** **Fly the frame, then read the glass.** A contact's standing is written
+		 *  by the traffic pass that materializes it, so painting without it would
+		 *  read the screen against a stale contact — the same false red as a
+		 *  probe measuring its own assignment. */
+		const paintNow = () => {
+			place();
+			const body = g.targetBody();
+			const face = painted();
+			const want = designationOf(body);
+			return {
+				designation: face.kind.text === want ? want : null,
+				named: face.destination.text,
+				fits: face.kind.fits,
+				paintedTexts: [face.kind.text, face.destination.text],
+			};
+		};
+		if (!place()) return { error: "the chosen carrier could not be selected" };
+
+		const galaxy = g.world.system.record.galaxy;
+		const rowOf = () =>
+			world.readKnowledge(g.commerceWorld.galaxies[galaxy], key);
+
+		// 1. Unequipped, on a carrier the verb would otherwise accept.
+		fitted(false);
+		g.scanHold = verb.beginScanHold();
+		const gate = paintNow();
+
+		// 2. Equipped, never scanned.
+		fitted(true);
+		g.scanHold = verb.beginScanHold();
+		const before = paintNow();
+
+		// Arm the scanner, then hold Space.
+		armScanner();
+		g.stepScan(verb.SCAN_CHARGE_S);
+		const lockOnly = { charge: g.scanHold.chargeS, wrote: !!rowOf()?.scan };
+		g.holdKey(" ");
+
+		// 2b. The refusal cues. The deck has no head-look, so the sightline
+		//    leaves the carrier when the ship yaws off it.
+		const cell = () => painted().kind.text;
+		const cue = readCues(
+			cell,
+			() => g.setAttitude({ x: -1, y: 0, z: 0 }, g.shipUp()),
+			() => {},
+		);
 
 		// 3. A charge part-way through, read as the glass shows it.
 		g.stepScan(verb.SCAN_CHARGE_S * 0.62);
@@ -313,34 +306,28 @@ try {
 		const pirate = g.targetBody();
 		const ownClass = pirate.scannerClass;
 		pirate.scannerClass = "hostile";
-		const pirateCalls = painted(pirate);
-		const pirateLine = pirateCalls.find(
-			(c) =>
-				c.text ===
-				contacts.targetDesignation(pirate, g.scanReadout(pirate).designation),
-		);
-		const hostile = pirateLine?.text ?? null;
-		const hostileFits =
-			pirateLine === undefined
-				? false
-				: pirateLine.x + pirateLine.width <= ctxWidth();
+		const pirateFace = painted().kind;
+		const hostile =
+			pirateFace.text === designationOf(pirate) ? pirateFace.text : null;
+		const hostileFits = hostile !== null && pirateFace.fits;
 		pirate.scannerClass = ownClass;
 
-		// 7. The console's reading block, with both of the name strings.
-		g.headLook = "right";
-		g.view = "cockpit";
+		// 7. The reading block on the deck's TGT page, with both name strings.
+		g.mfd.openPage("right", "Target");
 		g.updateCockpit();
-		const block = document.querySelector("[data-live-scan]");
-		const read = (selector) =>
-			document.querySelector(selector)?.textContent?.trim() ?? "";
+		const block = document.getElementById("scan-data");
+		const [name = "", registry = "", standing = "", held = "", read = ""] = (
+			block?.textContent ?? ""
+		).split(" · ");
 		const console_ = {
-			displayed: block ? block.style.display !== "none" : false,
-			name: read("[data-live-scan-name]"),
-			registry: read("[data-live-scan-registry]"),
-			standing: read("[data-live-scan-standing]"),
-			manifest: read("[data-live-scan-manifest]"),
-			age: read("[data-live-scan-age]"),
+			displayed: !!block?.checkVisibility(),
+			name,
+			registry,
+			standing,
+			manifest: held.replace(/^HELD /, ""),
+			age: read.replace(/^READ /, ""),
 		};
+		g.mfd.open(null);
 		const row = rowOf();
 		const record = row
 			? {
@@ -376,6 +363,47 @@ try {
 			gameTime: g.world.gameTime,
 			frames,
 		};
+	}, present);
+
+	// The Longwall keeps the head-look: turning the head moves the sight and
+	// leaves the hull pointing where it was, so a cone on the hull would stay
+	// satisfied here and read nothing.
+	await page.close();
+	const longwall = await bootCabin({ hull: "miner" });
+	if (!(await longwall.evaluate(installScanRig)))
+		throw new Error("no flying carrier for the Longwall");
+	const headLook = await longwall.evaluate(() => {
+		const g = window.__seelite;
+		const { place, fitted, armScanner, designationOf, readCues } =
+			window.__scanRig;
+		const cell = () => {
+			const body = g.targetBody();
+			const ctx = g.cockpit.targetInstrument.ctx;
+			const fillText = ctx.fillText.bind(ctx);
+			const calls = [];
+			ctx.fillText = (text, ...rest) => {
+				calls.push(String(text));
+				return fillText(text, ...rest);
+			};
+			g.cockpit.instrumentKey = "";
+			g.updateInstruments(body, 120, g.velocityReadout());
+			ctx.fillText = fillText;
+			const want = designationOf(body);
+			return calls.find((c) => c === want) ?? calls[1] ?? null;
+		};
+		place();
+		fitted(true);
+		armScanner();
+		g.holdKey(" ");
+		return readCues(
+			cell,
+			() => {
+				g.headLook = "left";
+			},
+			() => {
+				g.headLook = "forward";
+			},
+		);
 	});
 
 	if (scan.error) {
@@ -401,16 +429,21 @@ try {
 				scan.trigger.cycled === 0,
 			JSON.stringify(scan.trigger),
 		);
-		check(
-			"refusal cues stay quiet when released or lasers armed",
-			[
-				scan.cue.farReleased,
-				scan.cue.farLaser,
-				scan.cue.lookedReleased,
-				scan.cue.lookedLaser,
-			].every(quiet),
-			JSON.stringify(scan.cue),
-		);
+		const cabins = [
+			["Courier", scan.cue],
+			["Longwall", headLook],
+		];
+		for (const [cabin, cue] of cabins)
+			check(
+				`${cabin}: refusal cues stay quiet when released or lasers armed`,
+				[
+					cue.farReleased,
+					cue.farLaser,
+					cue.lookedReleased,
+					cue.lookedLaser,
+				].every(quiet),
+				JSON.stringify(cue),
+			);
 		const standing = "(CLEAN|WANTED|FUGITIVE)";
 		// Named first because every shape check below reads a string this probe
 		// locates rather than restates: if the instrument painted something other
@@ -480,25 +513,26 @@ try {
 				fits: scan.hostileFits,
 			}),
 		);
+		for (const [cabin, cue] of cabins)
+			check(
+				`${cabin}: an unscanned carrier says why the scan is not holding it`,
+				// Dead ahead and in range reads plain `UNKNOWN` with no cue: the cue
+				// is for a scan that is not happening, and this one is.
+				typeof cue.ahead === "string" &&
+					!cue.ahead.includes("TOO FAR") &&
+					!cue.ahead.includes("OFF AXIS") &&
+					typeof cue.far === "string" &&
+					cue.far.endsWith(" · TOO FAR") &&
+					typeof cue.looked === "string" &&
+					cue.looked.endsWith(" · OFF AXIS"),
+				JSON.stringify(cue),
+			);
 		check(
-			"an unscanned carrier says why the scan is not holding it",
-			// Dead ahead and in range reads plain `UNKNOWN` with no cue: the cue is
-			// for a scan that is not happening, and this one is.
-			typeof scan.cue.ahead === "string" &&
-				!scan.cue.ahead.includes("TOO FAR") &&
-				!scan.cue.ahead.includes("OFF AXIS") &&
-				typeof scan.cue.far === "string" &&
-				scan.cue.far.endsWith(" · TOO FAR") &&
-				typeof scan.cue.looked === "string" &&
-				scan.cue.looked.endsWith(" · OFF AXIS"),
-			JSON.stringify(scan.cue),
-		);
-		check(
-			"the cone follows the sightline the pilot aims with, not the hull",
-			scan.cue.sightMoved === true,
+			"Longwall: the cone follows the sightline the pilot aims with, not the hull",
+			headLook.sightMoved === true,
 			// If turning the head did not move `weaponAim`, this row measured
 			// nothing about the axis and must not be read as passing.
-			JSON.stringify(scan.cue),
+			JSON.stringify(headLook),
 		);
 		check(
 			"every designation the panel painted fits the instrument",
@@ -528,7 +562,7 @@ try {
 			}),
 		);
 		check(
-			"the Flight console carries the whole reading, both name strings and the hold",
+			"the TGT page carries the whole reading, both name strings and the hold",
 			scan.console.displayed &&
 				scan.console.name === scan.drawnName &&
 				scan.console.registry === scan.callsign &&

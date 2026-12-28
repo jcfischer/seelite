@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { DOMAIN } from "../src/domains";
 import { callDue, called } from "../src/distress-call";
+import { DOMAIN } from "../src/domains";
 import { drawTrap, TRAP_SHARE } from "../src/false-beacon";
 import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { voyageDraw } from "../src/incident-cause";
@@ -10,17 +10,17 @@ import {
 	INCIDENT_WRECK_S,
 } from "../src/incident-time";
 import { emptyLadderRecord } from "../src/ladder";
+import { selectMissingShipment } from "../src/missing-shipment";
 import { shipmentHandoffs } from "../src/missing-shipment-handoff";
+import { parseMissingShipment } from "../src/missing-shipment-state";
+import { missingShipmentWreck } from "../src/missing-shipment-wreck";
+import { raiderSlots } from "../src/raider-slots";
 import { emptyRequests } from "../src/requests";
 import {
 	boardBody,
 	journalBody,
 	type RequestsView,
 } from "../src/requests-view";
-import { selectMissingShipment } from "../src/missing-shipment";
-import { missingShipmentWreck } from "../src/missing-shipment-wreck";
-import { parseMissingShipment } from "../src/missing-shipment-state";
-import { raiderSlots } from "../src/raider-slots";
 import { shotDown } from "../src/shot-freighter";
 import { makeSystem } from "../src/sim";
 import { generateContents } from "../src/system";
@@ -48,9 +48,9 @@ import {
 	reload,
 	rosters,
 	rowOf,
+	SYSTEM,
 	sceneOf,
 	step,
-	SYSTEM,
 } from "./helpers/attack-steps";
 import { incident as guided } from "./helpers/shipment-incident";
 import { arrival } from "./helpers/trap-case";
@@ -95,8 +95,19 @@ describe("a false call", () => {
 	});
 
 	test("comes instead of an attack that is still running, never one that is over", () => {
-		const late = arrival("trap-may-come", { afterS: INCIDENT_ATTACK_S });
-		expect(rows(late).some((row) => row.attack?.trap)).toBe(false);
+		const world = arrival(null, { afterS: INCIDENT_ATTACK_S });
+		const search = shipmentSearch(world, record, rosters[SYSTEM])!;
+		const over = armMissingShipment(
+			world,
+			search,
+			selectMissingShipment(search),
+			"trap-may-come",
+		);
+		expect(rowOf(over)).toMatchObject({
+			binding: { voyage: rowOf(trap).binding.voyage },
+			phase: "lost",
+		});
+		expect(rowOf(over).attack!.trap).toBeUndefined();
 	});
 
 	test("is never the first case or one with another cause", () => {
@@ -260,88 +271,109 @@ describe("a false call", () => {
 	});
 });
 
-describe("before the pilot is near, a real and a false call", () => {
-	const heard = (world: WorldState) => called(world, rowOf(world));
-	const known = (world: WorldState) => ({
-		call: callDue(world, record)?.binding,
-		contact: contactAt(world),
-		place: JSON.stringify(
-			missingShipmentWreck(
-				world,
-				makeSystem(record, world.gameTime),
-				world.gameTime,
-			),
-		),
-		journal: incident.reports({
-			world,
-			now: world.gameTime,
-			record,
-			port: null,
-			ladders: emptyLadderRecord(),
-			marketOnScreen: [],
-		}),
-		notices: makeSystem(record, now).contents.stations.map(({ id }) =>
-			stationNotices(world, { galaxy: 0, system: SYSTEM, stationId: id }),
-		),
-		reports: world.galaxies[0].incidentReports,
-		clock: rowOf(world).clock,
-	});
+const lateBy = { afterS: INCIDENT_ATTACK_S };
+const lateReal = arrival("always-real", lateBy);
+const lateTrap = arrival("trap-may-come", lateBy);
 
-	test("are the same to everyone at every moment", () => {
-		expect(known(trap)).toEqual(known(real));
-		expect(known(trap).contact).not.toBeNull();
-		for (let atS = now + 1; atS < due; atS += 7) {
-			const seen = known(step(heard(trap), atS));
-			expect(seen).toEqual(known(step(heard(real), atS)));
-		}
-	});
-
-	test("are filed by a station in range as the same Mayday", () => {
-		const { reserved, binding: b } = guided(47, 1);
-		const under = advanceTo(reserved, b.lossAtS + 1);
-		const { cause: _, loss: _pos, ...row } = rowOf(under);
-		const filed = (mark: object) => {
-			const attack = { slot: rowOf(trap).attack!.slot, instance: 0, ...mark };
-			const [env, ...rest] = under.galaxies;
-			const { incidentReports: _heard, ...unheard } = env;
-			const missingShipments = [{ ...row, phase: "attacked" as const, attack }];
-			const world = {
-				...under,
-				galaxies: [{ ...unheard, missingShipments }, ...rest],
-			};
-			return hearIncidents(world, under.gameTime).galaxies[0].incidentReports;
-		};
-		expect(filed({ trap: true })).toEqual(filed({}));
-		expect(filed({ trap: true })).toMatchObject([{ kind: "mayday" }]);
-	});
-
-	test("leave what the pilot heard before arriving as it was", () => {
-		const { reserved, binding: b } = guided(47, 1);
-		const { incidentReports } = advanceTo(reserved, b.lossAtS + 1).galaxies[0];
-		expect(incidentReports).not.toBeEmpty();
-		const edit = (world: WorldState): WorldState => ({
-			...world,
-			galaxies: world.galaxies.map((env, i) =>
-				i ? env : { ...env, incidentReports },
-			),
-		});
-		const word = (world: WorldState) =>
-			[SYSTEM, b.system].flatMap((system) =>
-				generateContents(galaxy.systems[system]).stations.map(({ id }) =>
-					stationNotices(world, { galaxy: 0, system, stationId: id }),
+describe.each([
+	["on schedule", real, trap, {}],
+	["late", lateReal, lateTrap, lateBy],
+])(
+	"before the pilot is near a freighter that left %s, a real and a false call",
+	(when, real, trap, options) => {
+		const now = trap.gameTime;
+		const due = rowOf(trap).binding.lossAtS + INCIDENT_ATTACK_S;
+		const heard = (world: WorldState) => called(world, rowOf(world));
+		const known = (world: WorldState) => ({
+			call: callDue(world, record)?.binding,
+			contact: contactAt(world),
+			place: JSON.stringify(
+				missingShipmentWreck(
+					world,
+					makeSystem(record, world.gameTime),
+					world.gameTime,
 				),
-			);
-		const before = arrival(null, { edit });
-		expect(word(before).flat()).not.toBeEmpty();
-		for (const mode of ["trap-may-come", "always-real"] as const)
-			expect(word(arrival(mode, { edit }))).toEqual(word(before));
-	});
+			),
+			journal: incident.reports({
+				world,
+				now: world.gameTime,
+				record,
+				port: null,
+				ladders: emptyLadderRecord(),
+				marketOnScreen: [],
+			}),
+			notices: makeSystem(record, now).contents.stations.map(({ id }) =>
+				stationNotices(world, { galaxy: 0, system: SYSTEM, stationId: id }),
+			),
+			reports: world.galaxies[0].incidentReports,
+			clock: rowOf(world).clock,
+		});
 
-	test("differ once it was ignored: only a real one leaves a wreck", () => {
-		expect(contactAt(step(trap, due))).toBeNull();
-		expect(contactAt(step(real, due))).not.toBeNull();
-	});
-});
+		test("are the same to everyone at every moment", () => {
+			expect(rowOf(trap).binding).toEqual(rowOf(real).binding);
+			expect(rowOf(trap).binding.lateS !== undefined).toBe(when === "late");
+			expect(rowOf(trap).attack!.trap).toBe(true);
+			expect(known(trap)).toEqual(known(real));
+			expect(known(trap).contact).not.toBeNull();
+			for (let atS = now + 1; atS < due; atS += 7) {
+				const seen = known(step(heard(trap), atS));
+				expect(seen).toEqual(known(step(heard(real), atS)));
+			}
+		});
+
+		test("are filed by a station in range as the same Mayday", () => {
+			const { reserved, binding: b } = guided(47, 1);
+			const under = advanceTo(reserved, b.lossAtS + 1);
+			const { cause: _, loss: _pos, ...row } = rowOf(under);
+			const filed = (mark: object) => {
+				const attack = { slot: rowOf(trap).attack!.slot, instance: 0, ...mark };
+				const [env, ...rest] = under.galaxies;
+				const { incidentReports: _heard, ...unheard } = env;
+				const missingShipments = [
+					{ ...row, phase: "attacked" as const, attack },
+				];
+				const world = {
+					...under,
+					galaxies: [{ ...unheard, missingShipments }, ...rest],
+				};
+				return hearIncidents(world, under.gameTime).galaxies[0].incidentReports;
+			};
+			expect(filed({ trap: true })).toEqual(filed({}));
+			expect(filed({ trap: true })).toMatchObject([{ kind: "mayday" }]);
+		});
+
+		test("leave what the pilot heard before arriving as it was", () => {
+			const { reserved, binding: b } = guided(47, 1);
+			const { incidentReports } = advanceTo(reserved, b.lossAtS + 1)
+				.galaxies[0];
+			expect(incidentReports).not.toBeEmpty();
+			const edit = (world: WorldState): WorldState => ({
+				...world,
+				galaxies: world.galaxies.map((env, i) =>
+					i ? env : { ...env, incidentReports },
+				),
+			});
+			const word = (world: WorldState) =>
+				[SYSTEM, b.system].flatMap((system) =>
+					generateContents(galaxy.systems[system]).stations.map(({ id }) =>
+						stationNotices(world, { galaxy: 0, system, stationId: id }),
+					),
+				);
+			const before = arrival(null, { ...options, edit });
+			expect(word(before).flat()).not.toBeEmpty();
+			for (const mode of ["trap-may-come", "always-real"] as const) {
+				const world = arrival(mode, { ...options, edit });
+				expect(rowOf(world).binding).toEqual(rowOf(trap).binding);
+				expect(word(world)).toEqual(word(before));
+			}
+		});
+
+		test("differ once it was ignored: only a real one leaves a wreck", () => {
+			expect(contactAt(step(trap, due))).toBeNull();
+			expect(contactAt(step(real, due))).not.toBeNull();
+		});
+	},
+);
 
 describe("a saved false call", () => {
 	const spotted = step(trap, now + 5, near);
