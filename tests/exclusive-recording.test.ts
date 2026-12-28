@@ -948,9 +948,10 @@ describe("the saved breach", () => {
 			m.contacts.push({
 				name: "recording",
 				fact: "recording",
-				atS: breach(m).atS,
+				atS: m.promises[0].atS,
 			});
 			m.promises[0].kind = "passage";
+			delete m.promises[0].untilS;
 		},
 	};
 	for (const [name, mutate] of Object.entries(faults))
