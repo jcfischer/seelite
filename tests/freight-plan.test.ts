@@ -12,7 +12,12 @@ import {
 import { flyFreighter, freighterCapacityT } from "../src/freighter-voyages";
 import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
-import { commodity, hasMarket } from "../src/market";
+import {
+	commodity,
+	hasMarket,
+	marketRow,
+	marketStationOf,
+} from "../src/market";
 import { generateContents } from "../src/system";
 import {
 	advanceTo,
@@ -285,7 +290,7 @@ test("a wave counts departures still to come, once for both legs", () => {
 		port("trade", { Food: [30, 30] }),
 	);
 	const waves = lines(snap, [
-		voyage({ voyage: 3, holdT: 20, departureAtS: 50 }),
+		voyage({ voyage: 3, holdT: 20, departureAtS: 100 }),
 		voyage({ voyage: 4, holdT: 20 }),
 		voyage({ key: second, voyage: 9, holdT: 20, departureAtS: 210 }),
 		voyage({ voyage: 5, holdT: 20, departureAtS: 900, arrivalAtS: 990 }),
@@ -320,7 +325,7 @@ test("a departed bound voyage reserves nothing", () => {
 	} as const;
 	const snap = snapshot(port("trade", { Food: [0, 25] }), origin, [gone]);
 	const loads = planFreight(snap, [
-		voyage({ departureAtS: 50 }),
+		voyage({ departureAtS: 100 }),
 		voyage({ key: second }),
 	]);
 	expect(loads[0].planned).toBe(true);
@@ -409,6 +414,16 @@ test("a snapshot decays the market's memory to its own moment", () => {
 		freightSnapshot({ records: [record], deficits, atS: 1200 });
 	const rested = at({});
 	expect(rested.frozen).toEqual([]);
+	const station = stations[0];
+	for (const [good, { baseline }] of Object.entries(rested.ports[key].goods))
+		expect(baseline).toBe(
+			marketRow(
+				commodity(good),
+				record.economy,
+				marketStationOf(station, record.seed),
+				20,
+			).quantity,
+		);
 	expect(rested.ports[key].shut).toBeUndefined();
 	const [name, { baseline }] = Object.entries(rested.ports[key].goods).find(
 		([, good]) => good.baseline >= 5,
@@ -465,6 +480,7 @@ test("an inter-system haul keeps both systems' ports apart", () => {
 	expect(out.from.startsWith(`${record.index}:`)).toBe(true);
 	expect(out.to.startsWith(`${record.index}:`)).toBe(false);
 	expect([back.from, back.to]).toEqual([out.to, out.from]);
+	expect([out.direction, back.direction]).toEqual(["outbound", "return"]);
 	const snap = freightSnapshot({
 		records: [record, galaxy.systems[Number(out.to.split(":")[0])]],
 		deficits: {},

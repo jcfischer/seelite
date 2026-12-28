@@ -93,6 +93,7 @@ const PRIORITY: Record<StationTypeKey, (good: string) => boolean> = {
 	refinery: (good) =>
 		good === "Machinery" || oreGood(good)?.family === "metallic",
 	shipyard: (good) => good === "Alloys" || good === "Computers",
+	// Stryker disable next-line ArrowFunction: an undefined priority sorts and filters as no priority
 	trade: () => false,
 };
 
@@ -345,6 +346,7 @@ function wavesOf(snapshot: FreightSnapshot, voyages: readonly FreightVoyage[]) {
 				(ordinals.get(v.key) ?? new Set<number>()).add(v.voyage),
 			);
 	return (v: FreightVoyage) =>
+		// Stryker disable next-line EqualityOperator: counting the voyage itself shifts every wave number by the same one
 		[...ordinals.get(v.key)!].filter((n) => n < v.voyage).length;
 }
 

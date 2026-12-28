@@ -267,9 +267,9 @@ function checkFlownBinding(
 	] as const)
 		if (b[key] !== flown[key])
 			return fail(`binding ${key}: expected ${flown[key]}, received ${b[key]}`);
-	// Stryker disable next-line EqualityOperator: no replay yields a leg that departs exactly when the search starts
 	if (
 		b.planned !== undefined &&
+		// Stryker disable next-line EqualityOperator: no replay yields a leg that departs exactly when the search starts
 		(b.planned !== true || !(leg.departureAtS > boundAtS))
 	)
 		return fail("invalid planned load");
