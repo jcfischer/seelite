@@ -14,12 +14,12 @@ The rules are in `src/freight-state.ts` and `commitFreight` in
 
 ## Results
 
-`probe-save.mjs`: 45/45 checks, peak load 9.9 on 18 cores.
+`probe-save.mjs`: 45/45 checks, peak load 20.6 on 18 cores.
 
 - With no industry policy the load is refused.
 - The load boots before arrival exactly as committed, and again after its loss
   with provenance, cursor and the source difference of -12 t.
-- Over 38 settled transfers the serialized world stayed between 5540 and 5545
+- Over 38 settled transfers the serialized world stayed between 5541 and 5545
   characters, with no load or station row left.
 
 ## Defaults
