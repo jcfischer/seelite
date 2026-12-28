@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { type CarrierKey, carrierKey } from "../src/carrier-key";
+import { MANIFEST_LINES } from "../src/carrier-manifest";
 import { readDeficit } from "../src/deficits";
 import {
 	type FreightPort,
@@ -119,7 +120,7 @@ test("a plan never exceeds the hold, the stock or the line count, and keeps cont
 	const [wide] = planFreight(snapshot(wanting("refinery")), [
 		voyage({ holdT: 999 }),
 	]);
-	expect(wide.manifest.length).toBeLessThanOrEqual(4);
+	expect(wide.manifest.length).toBeLessThanOrEqual(MANIFEST_LINES.max);
 	const [full] = planFreight(snapshot(wanting("refinery")), [
 		voyage({ legacy: [{ good: "Firearms", tonnes: 40 }] }),
 	]);
@@ -271,6 +272,8 @@ test("a single tonne loads, and contraband counts toward the line limit", () => 
 		Alloys: [0, 1],
 		Computers: [0, 1],
 		Food: [0, 1],
+		Textiles: [0, 1],
+		"Metallic ore STD": [0, 1],
 	});
 	const [load] = planFreight(snapshot(many), [
 		voyage({
@@ -280,7 +283,7 @@ test("a single tonne loads, and contraband counts toward the line limit", () => 
 			],
 		}),
 	]);
-	expect(load.manifest).toHaveLength(4);
+	expect(load.manifest).toHaveLength(MANIFEST_LINES.max);
 });
 
 test("the earlier departure loads first, whatever its carrier's key", () => {
