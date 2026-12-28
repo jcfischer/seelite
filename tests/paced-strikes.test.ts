@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { AudioFX } from "../src/audio";
-import { PACER_BUDGET_MS, Pacer } from "../src/audio-pacer";
+import { PACER_BUDGET_MS, PACER_GAP_MS, Pacer } from "../src/audio-pacer";
 import { PACED_HORIZON_S, playRide, playShock } from "../src/drive-voices";
 import { SoundKit } from "../src/sound-kit";
 import {
@@ -105,10 +105,12 @@ describe("the pacer on its own clock and timer", () => {
 			},
 		});
 		expect(steps).toBe(0);
-		await new Promise((done) => setTimeout(done, 0));
+		await new Promise((done) => setTimeout(done, PACER_GAP_MS / 2));
+		expect(steps).toBe(0);
+		await new Promise((done) => setTimeout(done, PACER_GAP_MS));
 		expect(steps).toBeGreaterThan(0);
 		expect(steps).toBeLessThan(4);
-		await new Promise((done) => setTimeout(done, 20));
+		await new Promise((done) => setTimeout(done, 4 * PACER_GAP_MS));
 		expect(steps).toBe(4);
 	});
 });

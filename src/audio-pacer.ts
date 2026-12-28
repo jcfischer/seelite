@@ -7,6 +7,11 @@ export interface PacedJob {
 /** How long one task may spend on held-back work before it yields. */
 export const PACER_BUDGET_MS = 1.5;
 
+/** How long the pacer waits before each task: about one 60 Hz frame, so the
+ *  work lands after the next frame starts and not in the gap before it, which
+ *  would stretch the frame that queued it. */
+export const PACER_GAP_MS = 17;
+
 /** Runs jobs held back from the frame that queued them, a few units per task,
  *  so building a sound's later voices does not lengthen that frame (#1663). */
 export class Pacer {
@@ -15,7 +20,7 @@ export class Pacer {
 
 	constructor(
 		private readonly wake: (run: () => void) => void = (run) =>
-			setTimeout(run, 0),
+			setTimeout(run, PACER_GAP_MS),
 		private readonly now: () => number = () => performance.now(),
 	) {}
 
