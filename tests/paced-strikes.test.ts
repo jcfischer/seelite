@@ -63,7 +63,9 @@ describe("the pacer", () => {
 		pacer.add({ step: () => --left > 0 });
 		pacer.add({ step: () => false });
 		expect(woken).toHaveLength(1);
+		expect(pacer.idle).toBe(false);
 		drain(woken);
+		expect(pacer.idle).toBe(true);
 		expect(left).toBe(0);
 		expect(woken).toHaveLength(0);
 	});
@@ -209,11 +211,8 @@ describe("the engine paces only the realtime context", () => {
 	const pacing = (audio: AudioFX) =>
 		(audio as unknown as { pacing: Pacer }).pacing;
 	const drainEngine = (audio: AudioFX) => {
-		const pacer = pacing(audio) as unknown as {
-			jobs: unknown[];
-			run(): void;
-		};
-		while (pacer.jobs.length > 0) pacer.run();
+		const pacer = pacing(audio);
+		while (!pacer.idle) pacer.run();
 	};
 
 	test("an offline render gets every strike before it starts", () => {

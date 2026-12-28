@@ -24,6 +24,10 @@ export class Pacer {
 		private readonly now: () => number = () => performance.now(),
 	) {}
 
+	get idle(): boolean {
+		return this.jobs.length === 0;
+	}
+
 	add(job: PacedJob) {
 		this.jobs.push(job);
 		this.schedule();
