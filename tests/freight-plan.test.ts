@@ -212,6 +212,15 @@ test("a bound voyage keeps its line and reserves it from the others", () => {
 	);
 	expect(mine.manifest).toEqual([{ good: "Machinery", tonnes: 25 }]);
 	expect(theirs.manifest.find((l) => l.good === "Machinery")?.tonnes).toBe(5);
+	const smuggled = [{ good: "Firearms", tonnes: 10 }];
+	const [smuggler] = planFreight(
+		snapshot(wanting("refinery"), origin, [bound]),
+		[voyage({ legacy: [...smuggled, { good: "Furs", tonnes: 5 }] })],
+	);
+	expect(smuggler.manifest).toEqual([
+		...smuggled,
+		{ good: "Machinery", tonnes: 25 },
+	]);
 	const { planned: _planned, ...seeded } = bound;
 	const [legacy] = planFreight(
 		snapshot(wanting("refinery"), origin, [seeded]),

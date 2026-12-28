@@ -155,7 +155,6 @@ export function legVoyage(
 	record: SystemRecord,
 	hullId: HullId,
 	leg: FreighterLeg,
-	holdT: number,
 ): FreightVoyage {
 	return {
 		key: leg.key,
@@ -168,7 +167,7 @@ export function legVoyage(
 		to: portKey(record, leg.to),
 		departureAtS: leg.departureAtS,
 		arrivalAtS: leg.arrivalAtS,
-		holdT,
+		holdT: freighterCapacityT(record.seed, leg.key, leg.instance, hullId),
 		legacy: leg.manifest,
 	};
 }
@@ -232,6 +231,9 @@ const sameVoyage = (
 
 const homePortOf = (key: CarrierKey) => key.slice(0, key.lastIndexOf("/"));
 
+const contrabandIn = (lines: readonly ManifestLine[]) =>
+	lines.filter((line) => commodity(line.good).illegal);
+
 const total = (lines: readonly ManifestLine[]) =>
 	lines.reduce((sum, line) => sum + line.tonnes, 0);
 
@@ -274,7 +276,7 @@ function choose(
 	ledger: Ledger,
 	v: FreightVoyage,
 ): FreightLoad {
-	const contraband = v.legacy.filter((line) => commodity(line.good).illegal);
+	const contraband = contrabandIn(v.legacy);
 	let room = Math.max(0, Math.floor(v.holdT) - total(contraband));
 	const destination = snapshot.ports[v.to];
 	const seed = mix(
@@ -384,7 +386,7 @@ export function planFreight(
 			planned: false,
 			skipped,
 		});
-	const bound = new Set<FreightVoyage>();
+	const bound = new Map<FreightVoyage, ManifestLine>();
 	for (const v of [...voyages].sort(byDeparture)) {
 		const refused = refusal(snapshot, v);
 		const frozen = snapshot.frozen.find((f) => sameVoyage(f, v));
@@ -397,20 +399,19 @@ export function planFreight(
 				skipped: refused,
 			});
 		else if (frozen?.planned) {
+			const line = { good: frozen.good, tonnes: frozen.tonnes };
 			loads.set(v, {
 				voyage: v,
-				manifest: [{ good: frozen.good, tonnes: frozen.tonnes }],
+				manifest: [...contrabandIn(v.legacy), line],
 				planned: true,
 			});
-			bound.add(v);
+			bound.set(v, line);
 		} else if (frozen || !(v.departureAtS > snapshot.atS))
 			keep(v, "in-progress");
 		else open.push(v);
 	}
-	for (const v of bound)
-		if (v.departureAtS > snapshot.atS)
-			for (const { good, tonnes } of loads.get(v)!.manifest)
-				take(ledgerFor(v), v, good, tonnes);
+	for (const [v, { good, tonnes }] of bound)
+		if (v.departureAtS > snapshot.atS) take(ledgerFor(v), v, good, tonnes);
 	for (const v of open) loads.set(v, choose(snapshot, ledgerFor(v), v));
 	return voyages.map((v) => loads.get(v)!);
 }

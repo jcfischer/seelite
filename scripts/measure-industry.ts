@@ -1,7 +1,7 @@
 import { carrierKey } from "../src/carrier-key";
 import { accountOf, displayAmount } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
-import { flyFreighter, freighterCapacityT } from "../src/freighter-voyages";
+import { flyFreighter } from "../src/freighter-voyages";
 import {
 	freightSnapshot,
 	type FreightVoyage,
@@ -469,11 +469,10 @@ function freightRoutes(seed: number) {
 				voyages.push(...legs);
 				continue;
 			}
-			const holdT = freighterCapacityT(record.seed, actor.key, 0, actor.hullId);
 			for (const leg of flyFreighter(record, actor, 1, {
 				searchStartAtS: FREIGHT_AT_S,
 			}).legs)
-				voyages.push(legVoyage(record, actor.hullId, leg, holdT));
+				voyages.push(legVoyage(record, actor.hullId, leg));
 		}
 		const snapshot = freightSnapshot({
 			records: [...records],

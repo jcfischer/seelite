@@ -6,7 +6,6 @@ import { DOMAIN } from "./domains";
 import {
 	type FreighterLeg,
 	flyFreighter,
-	freighterCapacityT,
 	UnfinishedVisitError,
 } from "./freighter-voyages";
 import { type FreightSnapshot, legVoyage, planFreight } from "./freight-plan";
@@ -291,12 +290,7 @@ function plannedLoads(
 	const legs = flown.flatMap(({ actor, legs }) =>
 		legs.map((leg) => ({
 			leg,
-			voyage: legVoyage(
-				record,
-				actor.hullId,
-				leg,
-				freighterCapacityT(record.seed, actor.key, leg.instance, actor.hullId),
-			),
+			voyage: legVoyage(record, actor.hullId, leg),
 		})),
 	);
 	planFreight(
