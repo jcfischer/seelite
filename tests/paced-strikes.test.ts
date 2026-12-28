@@ -129,8 +129,16 @@ describe("paced strikes (#1663)", () => {
 		const { ctx: paced } = shockOn(held().pacer);
 		expect(paced.sources.length).toBeGreaterThan(0);
 		expect(paced.sources.length).toBeLessThan(whole.sources.length);
-		for (const t of stops(paced))
-			expect(t - paced.currentTime).toBeLessThanOrEqual(PACED_HORIZON_S + 1);
+		const strikesAt = (ctx: FakeContext) =>
+			ctx.gains.flatMap((g) =>
+				g.gain.events
+					.filter(([kind]) => kind === "set")
+					.map(([, , t]) => t - ctx.currentTime),
+			);
+		expect(strikesAt(paced).length).toBeGreaterThan(0);
+		for (const at of strikesAt(paced))
+			expect(at).toBeLessThanOrEqual(PACED_HORIZON_S);
+		expect(Math.max(...strikesAt(whole))).toBeGreaterThan(PACED_HORIZON_S);
 	});
 
 	test("a later strike sounds at the time it would have, built late", () => {
