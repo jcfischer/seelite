@@ -15,8 +15,8 @@ import { hasMarket, marketStationOf } from "../../src/market";
 import { moduleKey, moduleStock } from "../../src/module-stock";
 import { outfittingScreen } from "../../src/outfitting";
 import {
+	fittingQuote,
 	hullOffer,
-	manufactureQuote,
 	newCommander,
 	transactAtStation,
 	type ConsoleInput,
@@ -24,7 +24,7 @@ import {
 	type StationCommerceResult,
 } from "../../src/station-commerce";
 import { generateContents, type Station } from "../../src/system";
-import { yardBill, type YardItem } from "../../src/yard-terms";
+import { yardBill, type YardItem, type YardQuote } from "../../src/yard-terms";
 
 function requireSafe(ok: unknown, message: string): asserts ok {
 	if (!ok) throw new Error(`unsafe yard comparison: ${message}`);
@@ -34,6 +34,137 @@ function contributionTonnes(supply: string, tonnes: number): number {
 	if (supply === "full") return tonnes;
 	if (supply === "partial") return Math.floor(tonnes / 2);
 	return 0;
+}
+
+function refusedArm({
+	i,
+	item,
+	control,
+	result,
+	supported,
+	supply,
+}: {
+	i: ConsoleInput;
+	item: YardItem;
+	control: StationCommerceResult;
+	result: StationCommerceResult;
+	supported: boolean;
+	supply: string;
+}) {
+	requireSafe(
+		!supported,
+		`supported purchase refused: ${JSON.stringify(item)} ${result.reason}`,
+	);
+	requireSafe(
+		!control.accepted &&
+			control.reason === "module-slot" &&
+			result.reason === "module-slot",
+		`purchase ${JSON.stringify(item)}: ${control.reason}/${result.reason}`,
+	);
+	requireSafe(
+		result.commander === i.commander && result.deficits === i.deficits,
+		"unsupported item changed",
+	);
+	requireSafe("module" in item, "unsupported hull");
+	const row = moduleRows().find(
+		(r) =>
+			moduleKey(r) ===
+			`${item.module.module}/${item.module.size}/${item.module.grade}`,
+	)!;
+	const terms = fittingQuote(i, item.module, row.priceCr)!;
+	return {
+		supply,
+		...terms,
+		tradeInCr: terms.resaleCr,
+		cycleCashDeltaCr: 0,
+		controlPayCr: 0,
+		refusal: result.reason,
+	};
+}
+
+function checkTerms(
+	terms: YardQuote,
+	result: StationCommerceResult,
+	cargo: Record<string, number>,
+) {
+	const referenceCost = terms.components.reduce(
+		(sum, c) =>
+			sum + money.fromNumber(Math.max(0, c.referenceCr)) * BigInt(c.tonnes),
+		0n,
+	);
+	requireSafe(
+		money.fromNumber(terms.allocationCr) <= referenceCost,
+		"reference cost budget",
+	);
+	requireSafe(
+		terms.serviceCr >= 0 && terms.payCr >= terms.resaleCr,
+		"resale floor",
+	);
+	requireSafe(
+		terms.payCr ===
+			terms.serviceCr +
+				terms.components.reduce((sum, c) => sum + c.missingCr, 0),
+		"component sum",
+	);
+	for (const c of terms.components)
+		requireSafe(
+			(result.commander.cargo[c.good] ?? 0) === cargo[c.good] - c.suppliedT,
+			"contribution consumption",
+		);
+}
+
+function resaleCycle(
+	i: ConsoleInput,
+	action: StationAction,
+	result: StationCommerceResult,
+) {
+	const terms = result.manufacture!;
+	if (action.type === "buy-hull") {
+		const offer = hullOffer(i, action.hull);
+		requireSafe(offer.manufacture?.payCr === terms.payCr, "hull display");
+		return {
+			tradeInCr: offer.tradeInCr,
+			cycled: transactAtStation({
+				...i,
+				commander: result.commander,
+				action: { type: "buy-hull", hull: i.commander.hull },
+			}),
+		};
+	}
+	if (action.type === "buy-module") {
+		const screen = outfittingScreen(
+			i,
+			action.slot,
+			`stock:${action.module.module}/${action.module.size}/${action.module.grade}`,
+		);
+		requireSafe(
+			screen.offer?.manufacture?.payCr === terms.payCr,
+			"module display",
+		);
+		const old =
+			result.commander.recoveredFittings?.findIndex(
+				(c) => c.module === "power-plant",
+			) ?? -1;
+		const removed = transactAtStation({
+			...i,
+			commander: result.commander,
+			action:
+				action.slot === "plant"
+					? { type: "fit-recovered", index: old, slot: "plant" }
+					: { type: "remove-module", slot: action.slot },
+		});
+		requireSafe(removed.accepted, "remove fitting");
+		const index = removed.commander.recoveredFittings!.length - 1;
+		return {
+			tradeInCr: terms.resaleCr,
+			cycled: transactAtStation({
+				...i,
+				commander: removed.commander,
+				action: { type: "sell-recovered", index },
+			}),
+		};
+	}
+	return { cycled: result, tradeInCr: terms.resaleCr };
 }
 
 export function compareYard(seed = 47) {
@@ -93,111 +224,13 @@ export function compareYard(seed = 47) {
 				action,
 			});
 			const result = transactAtStation({ ...i, action });
-			if (!result.accepted) {
-				requireSafe(
-					!supported,
-					`supported purchase refused: ${JSON.stringify(item)} ${result.reason}`,
-				);
-				requireSafe(
-					!control.accepted &&
-						control.reason === "module-slot" &&
-						result.reason === "module-slot",
-					`purchase ${JSON.stringify(item)}: ${control.reason}/${result.reason}`,
-				);
-				requireSafe(
-					result.commander === i.commander && result.deficits === i.deficits,
-					"unsupported item changed",
-				);
-				requireSafe("module" in item, "unsupported hull");
-				const row = moduleRows().find(
-					(r) =>
-						moduleKey(r) ===
-						`${item.module.module}/${item.module.size}/${item.module.grade}`,
-				)!;
-				const terms = manufactureQuote(i, item, {
-					listCr: row.priceCr,
-					resaleCr: row.priceCr * 0.9,
-				})!;
-				return {
-					supply,
-					...terms,
-					tradeInCr: terms.resaleCr,
-					cycleCashDeltaCr: 0,
-					controlPayCr: 0,
-					refusal: result.reason,
-				};
-			}
+			if (!result.accepted)
+				return refusedArm({ i, item, control, result, supported, supply });
 			requireSafe(control.accepted, "legacy control refused");
 			const terms = result.manufacture;
 			requireSafe(terms, "missing production quote");
-			const referenceCost = terms.components.reduce(
-				(sum, c) =>
-					sum + money.fromNumber(Math.max(0, c.referenceCr)) * BigInt(c.tonnes),
-				0n,
-			);
-			requireSafe(
-				money.fromNumber(terms.allocationCr) <= referenceCost,
-				"reference cost budget",
-			);
-			requireSafe(
-				terms.serviceCr >= 0 && terms.payCr >= terms.resaleCr,
-				"resale floor",
-			);
-			requireSafe(
-				terms.payCr ===
-					terms.serviceCr +
-						terms.components.reduce((sum, c) => sum + c.missingCr, 0),
-				"component sum",
-			);
-			for (const c of terms.components)
-				requireSafe(
-					(result.commander.cargo[c.good] ?? 0) === cargo[c.good] - c.suppliedT,
-					"contribution consumption",
-				);
-			let cycled: StationCommerceResult = result;
-			let tradeInCr = terms.resaleCr;
-			if (action.type === "buy-hull") {
-				const offer = hullOffer(i, action.hull);
-				requireSafe(offer.manufacture?.payCr === terms.payCr, "hull display");
-				tradeInCr = offer.tradeInCr;
-				cycled = transactAtStation({
-					...i,
-					commander: result.commander,
-					action: { type: "buy-hull", hull: i.commander.hull },
-				});
-			} else if (action.type === "buy-module") {
-				const screen = outfittingScreen(
-					i,
-					action.slot,
-					`stock:${action.module.module}/${action.module.size}/${action.module.grade}`,
-				);
-				requireSafe(
-					screen.offer?.manufacture?.payCr === terms.payCr,
-					"module display",
-				);
-				const removed = transactAtStation({
-					...i,
-					commander: result.commander,
-					action: { type: "remove-module", slot: action.slot },
-				});
-				if (action.slot === "plant") {
-					const old = result.commander.recoveredFittings!.findIndex(
-						(c) => c.module === "power-plant",
-					);
-					cycled = transactAtStation({
-						...i,
-						commander: result.commander,
-						action: { type: "fit-recovered", index: old, slot: "plant" },
-					});
-				} else cycled = removed;
-				requireSafe(cycled.accepted, "remove fitting");
-				const index = cycled.commander.recoveredFittings!.length - 1;
-				cycled = transactAtStation({
-					...i,
-					commander: cycled.commander,
-					action: { type: "sell-recovered", index },
-				});
-			}
+			checkTerms(terms, result, cargo);
+			const { cycled, tradeInCr } = resaleCycle(i, action, result);
 			requireSafe(cycled.accepted, "resale/trade-in refused");
 			const controlNetCr = i.commander.credits - control.commander.credits;
 			const controlSaleCr =

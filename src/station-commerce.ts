@@ -523,19 +523,26 @@ export function equipmentScreen(input: ConsoleInput) {
 				input.commander.loadout,
 				entry.name,
 			);
-			const manufacture = manufactureQuote(
-				input,
-				{ module },
-				{
-					listCr: entry.priceCr,
-					resaleCr: fittingSaleValue(carriedModule(module)),
-				},
-			);
+			const manufacture = fittingQuote(input, module, entry.priceCr);
 			return manufacture
 				? { ...entry, priceCr: manufacture.payCr, manufacture }
 				: entry;
 		}),
 	};
+}
+
+export function fittingQuote(
+	input: ConsoleInput,
+	module: FittedModule,
+	listCr: number,
+	quote: QuoteFn = marketQuote,
+): YardQuote | undefined {
+	return manufactureQuote(
+		input,
+		{ module },
+		{ listCr, resaleCr: fittingSaleValue(carriedModule(module)) },
+		quote,
+	);
 }
 
 export function manufactureQuote(
@@ -643,15 +650,7 @@ function stationTransaction(
 			...makeModule(row.kind, row.size, row.grade),
 			purchaseCostCr: row.priceCr,
 		};
-		const manufacture = manufactureQuote(
-			input,
-			{ module },
-			{
-				listCr: row.priceCr,
-				resaleCr: fittingSaleValue(carriedModule(module)),
-			},
-			quote,
-		);
+		const manufacture = fittingQuote(input, module, row.priceCr, quote);
 		const priceCr = manufacture?.payCr ?? row.priceCr;
 		if (moduleLocked(module, input.rungs))
 			return rejected(input, "equipment-locked");
@@ -895,15 +894,7 @@ function stationTransaction(
 			),
 			purchaseCostCr: entry.priceCr,
 		};
-		const manufacture = manufactureQuote(
-			input,
-			{ module },
-			{
-				listCr: entry.priceCr,
-				resaleCr: fittingSaleValue(carriedModule(module)),
-			},
-			quote,
-		);
+		const manufacture = fittingQuote(input, module, entry.priceCr, quote);
 		const priceCr = manufacture?.payCr ?? entry.priceCr;
 		if (!slotFor(input.commander, module))
 			return rejected(input, "hull-mounts");

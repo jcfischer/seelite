@@ -20250,7 +20250,7 @@ class Game {
 					? "Market"
 					: this.stationConsoleTab,
 			market: freshMarket ?? readMarket(),
-			equipment: equipmentScreen(this.consoleInput(context)),
+			equipment: equipmentScreen(consoleInput),
 			// #556 D1, D8: the Shipyard tab, at shipyards and nowhere else.
 			shipyard:
 				market.type === "shipyard"
