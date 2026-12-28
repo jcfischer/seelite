@@ -1,6 +1,7 @@
 /**
- * The Controls tab (#372): `?` opens it and closes it, a real click folds a
- * group, the pad folds one with `A`, and the tree is legible at 600 px.
+ * The Courier deck's Controls page (#372): `?` opens it and closes it, a real
+ * click folds a group, the pad folds one with `A`, and the tree is legible at
+ * 600 px.
  *
  * The headless tier owns the arithmetic — the law of `?`, the tree, the cursor's
  * hand-off, what prints — in `tests/controls-reference.test.ts`, and the
@@ -33,7 +34,7 @@ import {
 } from "./probe-guard.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
-import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
+import { courierDeckDrawn } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -53,12 +54,13 @@ const settle = (page) =>
 const lockHolder = (page) =>
 	page.evaluate(() => document.pointerLockElement?.tagName ?? null);
 
-/** What the game says about the head and the right console. */
+/** What the game says about the head, the console tab and the deck page. */
 const state = (page) =>
 	page.evaluate(() => ({
 		head: window.__seelite.headLook,
 		tab: window.__seelite.rightTab,
 		view: window.__seelite.view,
+		page: window.__seelite.mfd.title,
 		throttle: window.__seelite.throttle,
 	}));
 
@@ -141,7 +143,6 @@ const browser = await launchChromium({
 	channel: "chromium",
 	probeWindow: PROBE_WINDOW_LOCKABLE,
 });
-temporarilyPinOldCourierCabin(browser);
 
 // ---------------------------------------------------------------------------
 // The key, from a locked forward view.
@@ -151,6 +152,7 @@ watch(page);
 await page.addInitScript(installFakePad);
 await page.goto(gameUrl(origin, { seed: SEED }), { waitUntil: "load" });
 await bootedGame(page);
+await courierDeckDrawn(page);
 
 await clickGlass(page);
 check(
@@ -159,17 +161,17 @@ check(
 	`lock=${await lockHolder(page)}`,
 );
 
-// Put the right console on Drive the way a player would, so the restore has a
-// tab to restore that is not the default.
-await page.keyboard.press("3");
+// Leave the deck on its Drive page the way a player would, so `?` starts from
+// somewhere that is not the default.
+await page.keyboard.press("1");
 await settle(page);
-await clickAt(page, '[data-live-right-tab="Drive"]');
+await page.locator('#mfd-keys button[aria-label="Drive"]').click();
 await page.keyboard.press("2");
 await settle(page);
 const before = await state(page);
 check(
-	"the right console was left on Drive, head forward",
-	before.tab === "Drive" && before.head === "forward",
+	"the deck was left on Drive, head forward",
+	before.tab === "Drive" && before.head === "forward" && before.page === null,
 	JSON.stringify(before),
 );
 
@@ -177,7 +179,9 @@ await pressQuestion(page);
 const opened = await state(page);
 check(
 	"? turns the head to starboard and selects Controls",
-	opened.head === "right" && opened.tab === "Controls",
+	opened.head === "right" &&
+		opened.tab === "Controls" &&
+		opened.page === "Controls",
 	JSON.stringify(opened),
 );
 check(
@@ -215,27 +219,21 @@ check(
 	attribution.state === "authored" && attribution.marks === 0,
 	JSON.stringify(attribution),
 );
-// **This row pins the whole order, and #445 moved it.** The Hold page sits
-// with the other readouts, so Controls is no longer Drive's neighbour — what
-// #370 D1 actually decided is that `Controls` comes immediately before
-// `Tuning`, and that is unchanged. The row failed on the branch that added the
-// tab and passed on `origin/main`, which is the only reason anyone noticed:
-// this probe is red on both trees for an unrelated reason (#441), and a
-// standing red is exactly where a real regression hides. #564 moved it again:
-// the Commander page sits after Hold, beside the other pages about the ship.
-const rightTabOrder = (
-	await page.evaluate(() =>
-		[
-			...document.querySelectorAll(
-				'[data-live-panel="right"] [data-live-right-tab]',
-			),
-		].map((b) => b.dataset.liveRightTab),
-	)
-).join(",");
+// The softkey order as the deck is built, Tuning before Controls: the
+// principal's ruling on https://github.com/jcfischer/seelite/issues/1593
+// retires #370 D1's adjacency for the deck.
+const softkeys = await page.evaluate(() =>
+	["left", "right"].map((side) =>
+		[...document.querySelectorAll(`#mfd-keys button[id^="${side}"]`)]
+			.map((b) => b.getAttribute("aria-label"))
+			.join(","),
+	),
+);
 check(
-	"the right console's tabs are in order, with Controls immediately before Tuning",
-	rightTabOrder === "Flight,Drive,Hold,Commander,Controls,Tuning",
-	rightTabOrder,
+	"the deck's softkeys are in order, with Tuning before Controls",
+	softkeys[0] === "Flight,Systems,Drive,Commander,Tuning,Controls,Guide" &&
+		softkeys[1] === "Target,Contacts,Comms,Sweep,Galaxy Map,Hold,Journal",
+	JSON.stringify(softkeys),
 );
 // #370 R1: `THROTTLE_UP` is Shift, so the chord's modifier is itself a held
 // binding. Reported, not asserted either way: the reading is what #369 and the
@@ -321,13 +319,13 @@ check(
 await clickAt(page, '[data-live-controls-group="fly"]');
 
 // ---------------------------------------------------------------------------
-// Closing restores the tab you were reading.
+// Closing puts the deck away.
 // ---------------------------------------------------------------------------
 await pressQuestion(page);
 const closed = await state(page);
 check(
-	"? again turns the head forward and gives Drive back",
-	closed.head === "forward" && closed.tab === "Drive",
+	"? again closes the deck to forward",
+	closed.head === "forward" && closed.page === null,
 	JSON.stringify(closed),
 );
 check(
@@ -348,7 +346,8 @@ check(
 	"? does nothing in chase view",
 	chase.view === "chase" &&
 		chaseAfter.head === chase.head &&
-		chaseAfter.tab === chase.tab,
+		chaseAfter.tab === chase.tab &&
+		chaseAfter.page === chase.page,
 	`${JSON.stringify(chase)} -> ${JSON.stringify(chaseAfter)}`,
 );
 await page.keyboard.press("v");
@@ -363,6 +362,7 @@ const narrow = await browser.newPage({ viewport: { width: 600, height: 760 } });
 watch(narrow);
 await narrow.goto(gameUrl(origin, { seed: SEED }), { waitUntil: "load" });
 await bootedGame(narrow);
+await courierDeckDrawn(narrow);
 await pressQuestion(narrow);
 const layout = await narrow.evaluate(() => {
 	const panel = document.querySelector('[data-live-panel="right"]');

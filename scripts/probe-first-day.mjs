@@ -24,8 +24,8 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { courierDeckDrawn, pressDeckKey } from "./lib/courier-deck-probe.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
-import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -33,7 +33,6 @@ const out = process.env.FIRST_DAY_EVIDENCE ?? "/tmp/seelite-408-evidence";
 mkdirSync(out, { recursive: true });
 const origin = await guardedOrigin(ORIGIN);
 const browser = await launchChromium();
-temporarilyPinOldCourierCabin(browser);
 const { check, watch, exit } = tally();
 
 /** A seed whose start system has a second station, so the Local run posts.
@@ -62,7 +61,7 @@ const stepOf = (page) =>
 				.firstDayStep ?? null
 		);
 	});
-/** Station control on the port console, when it is drawn and visible. */
+/** Station control on the deck page, when it is drawn and visible. */
 const consoleLine = (page) =>
 	page.evaluate(() => {
 		const line = document.querySelector("[data-live-console-control]");
@@ -104,6 +103,7 @@ await installViewFraming(page);
 // Raiders off: a raider leg would interrupt the cruise this page measures.
 await page.goto(gameUrl(origin, { seed: SEED, guided: true, raider: "off" }));
 await bootedGame(page);
+await courierDeckDrawn(page);
 await page.waitForFunction(() => !window.__seelite.clockHeld);
 
 const boot = await page.evaluate(async () => {
@@ -170,19 +170,13 @@ check(
 );
 await shot(page, "01-guided-boot");
 
-// The First day tab, on the port console.
-await page.evaluate(() => {
-	const g = window.__seelite;
-	g.setHeadLook("left");
-	g.leftTab = "First day";
-	g.updateCockpit();
-});
+// The First day tab, on the deck's Guide page.
+await pressDeckKey(page, "Guide");
 await settle(page);
 check("the tab marks take-work", (await stepOf(page)) === "take-work");
 await shot(page, "02-first-day-tab");
 await page.evaluate(() => {
 	const g = window.__seelite;
-	g.leftTab = "Navigation";
 	g.setHeadLook("forward");
 	g.updateCockpit();
 });
@@ -227,7 +221,7 @@ check(
 );
 await shot(page, "04-accepted");
 
-// Launch as a pilot does: turn to the right console and press LAUNCH. Enter
+// Launch as a pilot does: open the starboard display and press LAUNCH. Enter
 // on the docked console acts on the focused Requests control instead, which in
 // playtest tracked the job rather than launching (2026-09-25).
 const credits0 = await page.evaluate(() => window.__seelite.commander.credits);
@@ -305,15 +299,17 @@ check(
 );
 await shot(page, "05-flying-prompt");
 
-// The playtest's path (2026-09-25): select the delivery station on the port
-// console, face forward, turn toward it, cruise. The console carries the line
-// while the head is turned, because the glass is not drawn there.
+// The playtest's path (2026-09-25): select the delivery station on the
+// Navigation list, face forward, turn toward it, cruise. The page carries the
+// line while it is open, because the glass is not drawn there.
 const destId = local.reportAt.carrierKey.split(":").slice(1).join(":");
-await page.keyboard.press("1");
+await page.keyboard.press("3");
+await settle(page);
+await page.locator('#mfd-keys button[aria-label="Contacts"]').click();
 await settle(page);
 let onConsole = await consoleLine(page);
 check(
-	"on the port console, station control asks for the delivery station",
+	"on the Navigation page, station control asks for the delivery station",
 	onConsole?.includes(`Select ${local.reportName}`) ?? false,
 	onConsole ?? "no line",
 );
@@ -323,7 +319,7 @@ await page
 await settle(page);
 onConsole = await consoleLine(page);
 check(
-	"once it is selected, the console says 2, f, then j",
+	"once it is selected, the page says 2, f, then j",
 	(onConsole?.includes(`${local.reportName} is selected. Press 2`) &&
 		onConsole.includes("then j to cruise")) ??
 		false,
@@ -435,11 +431,7 @@ check(
 );
 await shot(page, "07-at-delivery");
 
-await page.evaluate(() => {
-	window.__seelite.setHeadLook("left");
-	window.__seelite.updateCockpit();
-});
-await page.locator('[data-live-left-tab="Journal"]').click();
+await pressDeckKey(page, "Journal");
 await page
 	.locator(
 		`[data-live-panel="left"] [data-live-request-action="details"][data-live-request-id="${local.id}"]`,
@@ -470,10 +462,9 @@ check(
 await shot(page, "08-paid");
 
 // The log keeps what station control said.
+await pressDeckKey(page, "Comms");
 const log = await page.evaluate(() => {
 	const g = window.__seelite;
-	g.setHeadLook("left");
-	g.leftTab = "Communications";
 	g.commsPage.press("view", "Events");
 	g.updateCockpit();
 	return document.querySelector("[data-live-raider-log]")?.textContent ?? "";
@@ -490,7 +481,6 @@ await shot(page, "09-communications-log");
 await page.evaluate(() => {
 	const g = window.__seelite;
 	g.setHeadLook("forward");
-	g.leftTab = "Navigation";
 	g.launch();
 });
 await untilFlying(page);
@@ -516,6 +506,7 @@ await installViewPlacement(free);
 await installViewFraming(free);
 await free.goto(gameUrl(origin, { seed: SEED, "no-save": true }));
 await bootedGame(free);
+await courierDeckDrawn(free);
 await free.waitForFunction(() => !window.__seelite.clockHeld);
 const freeBoot = await free.evaluate(() => {
 	const g = window.__seelite;
@@ -588,19 +579,14 @@ check(
 		timedOut.phase === "flying",
 	JSON.stringify(timedOut),
 );
-await free.evaluate(() => {
-	const g = window.__seelite;
-	g.setHeadLook("left");
-	g.leftTab = "First day";
-	g.updateCockpit();
-});
+await pressDeckKey(free, "Guide");
 await settle(free);
 check(
 	"a free pilot has the tab too, on find-station",
 	(await stepOf(free)) === "find-station",
 );
 check(
-	"and no station control line on its port console",
+	"and no station control line on its Guide page",
 	(await consoleLine(free)) === null,
 );
 check(
@@ -616,7 +602,6 @@ await free.evaluate(async () => {
 	).id;
 	await window.__parkInBerth(id, g.berthIdsOfStation(id)[0]);
 	g.setHeadLook("forward");
-	g.leftTab = "Navigation";
 	g.updateCockpit();
 });
 await settle(free);

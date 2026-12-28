@@ -980,7 +980,7 @@
   },
   "scripts/probe-carrier-scan.mjs": {
     "seelite/no-comments": {
-      "count": 59
+      "count": 57
     }
   },
   "scripts/probe-chase-orbit.mjs": {
@@ -1025,7 +1025,7 @@
   },
   "scripts/probe-controls-reference.mjs": {
     "seelite/no-comments": {
-      "count": 48
+      "count": 42
     }
   },
   "scripts/probe-cruise-detour.mjs": {
@@ -1331,7 +1331,7 @@
   },
   "scripts/probe-pad-panels.mjs": {
     "seelite/no-comments": {
-      "count": 218
+      "count": 212
     }
   },
   "scripts/probe-planet-footprint.mjs": {

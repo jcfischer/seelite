@@ -88,7 +88,10 @@ import {
 } from "./probe-guard.mjs";
 import { STANDARD_INDEX, installFakePad } from "./lib/fake-pad.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
-import { temporarilyPinOldCourierCabin } from "./lib/courier-deck-probe.mjs";
+import {
+	courierDeckAtRest,
+	courierDeckDrawn,
+} from "./lib/courier-deck-probe.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -126,6 +129,9 @@ const canvasLock = async (page) => (await lockHolder(page)) === "CANVAS";
 const surface = (page) => page.evaluate(() => window.__seelite.padContext());
 
 const headLook = (page) => page.evaluate(() => window.__seelite.headLook);
+const deckSide = (page) => page.evaluate(() => window.__seelite.mfd.side);
+const openTitle = (page) => page.evaluate(() => window.__seelite.mfd.title);
+const softkey = (title) => `#mfd-keys button[aria-label="${title}"]`;
 
 /** A real click at the centre of the first element matching `selector`. Returns
  *  both what the hit test named there and the row or tab that would receive it:
@@ -133,6 +139,7 @@ const headLook = (page) => page.evaluate(() => window.__seelite.headLook);
  *  around it is what answers, and conflating the two is how a click that landed
  *  gets read as one that did not. */
 const clickAt = async (page, selector) => {
+	if (selector.startsWith("#mfd-keys")) await courierDeckAtRest(page);
 	const at = await page.evaluate((css) => {
 		const el = document.querySelector(css);
 		if (!el) return null;
@@ -144,7 +151,9 @@ const clickAt = async (page, selector) => {
 			x,
 			y,
 			hit: hit?.tagName ?? null,
-			control: hit?.closest(".row, .lc-tab")?.className ?? null,
+			control: hit?.closest(".row")
+				? "row"
+				: (hit?.closest("#mfd-keys button")?.id ?? null),
 		};
 	}, selector);
 	if (at) await page.mouse.click(at.x, at.y);
@@ -225,8 +234,8 @@ const turnSurrenders = async (target, door, look, label) => {
 	await door(target);
 	await settle(target);
 	const lock = await lockHolder(target);
-	const head = await headLook(target);
-	check(label, lock === null && head === look, `lock=${lock} headLook=${head}`);
+	const side = await deckSide(target);
+	check(label, lock === null && side === look, `lock=${lock} side=${side}`);
 };
 
 /** Press a gamepad button across a poll, which is the only way the game sees it. */
@@ -244,7 +253,6 @@ const pressPad = async (target, name) => {
 // launch that did not happen.
 const LAUNCH = { channel: "chromium", probeWindow: PROBE_WINDOW_LOCKABLE };
 const browser = await launchChromium(LAUNCH);
-temporarilyPinOldCourierCabin(browser);
 
 // ---------------------------------------------------------------------------
 // The premise, asserted: this harness can hold a pointer lock. Every row after
@@ -310,6 +318,7 @@ await page.addInitScript(() => {
 });
 await page.goto(gameUrl(origin, { seed: SEED }), { waitUntil: "load" });
 await bootedGame(page);
+await courierDeckDrawn(page);
 
 const glass = await clickGlass(page);
 const locked = await canvasLock(page);
@@ -417,15 +426,10 @@ await turnSurrenders(
 	"turning the head right surrenders the lock, read off `document.pointerLockElement`",
 );
 
-const tab = await clickAt(page, '[data-live-right-tab="Tuning"]');
+const tab = await clickAt(page, softkey("Contacts"));
 check(
-	"and the real click the player aims at that console's tab lands on the tab",
-	await page.evaluate(
-		() =>
-			document
-				.querySelector('[data-live-right-tab="Tuning"]')
-				?.getAttribute("aria-selected") === "true",
-	),
+	"and the real click the player aims at that display's softkey lands on it",
+	(await openTitle(page)) === "Contacts",
 	`hit=${tab?.hit} control=${tab?.control} lock=${await lockHolder(page)}`,
 );
 
@@ -553,21 +557,21 @@ check(
 );
 await page.keyboard.press("3");
 await settle(page);
-const tabAt = await page.evaluate(() => {
-	const r = document
-		.querySelector('[data-live-right-tab="Tuning"]')
-		.getBoundingClientRect();
+await courierDeckAtRest(page);
+const tabAt = await page.evaluate((css) => {
+	const r = document.querySelector(css).getBoundingClientRect();
 	return {
 		x: r.left + r.width / 2,
 		y: r.top + r.height / 2,
 		lock: document.pointerLockElement?.tagName ?? null,
 	};
-});
+}, softkey("Contacts"));
 await page.mouse.move(tabAt.x, tabAt.y);
 await page.mouse.up();
 await settle(page);
 const releasedOn = await page.evaluate(
-	({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest(".lc-tab")),
+	({ x, y }) =>
+		Boolean(document.elementFromPoint(x, y)?.closest("#mfd-keys button")),
 	tabAt,
 );
 await page.keyboard.press("2");
@@ -581,7 +585,7 @@ const home = {
 	heat: await heat(page),
 };
 check(
-	"a release made over the console's tab is seen: back in flight the gun is quiet",
+	"a release made over the display's softkey is seen: back in flight the gun is quiet",
 	tabAt.lock === null &&
 		releasedOn &&
 		home.head === "forward" &&
@@ -658,6 +662,7 @@ await inst.goto(gameUrl(origin, { seed: SEED, perf: "1" }), {
 	waitUntil: "load",
 });
 await bootedGame(inst);
+await courierDeckDrawn(inst);
 await clickGlass(inst);
 await pressPad(inst, "down");
 check(
@@ -669,13 +674,13 @@ await inst.keyboard.press("3");
 await settle(inst);
 const over = await inst.evaluate(() => ({
 	ctx: window.__seelite.padContext(),
-	head: window.__seelite.headLook,
+	side: window.__seelite.mfd.side,
 	lock: document.pointerLockElement?.tagName ?? null,
 }));
 check(
 	"and the console drawn under that overlay still owns the pointer",
-	over.lock === null && over.ctx === "instrument" && over.head === "right",
-	`lock=${over.lock} ctx=${over.ctx} head=${over.head}`,
+	over.lock === null && over.ctx === "instrument" && over.side === "right",
+	`lock=${over.lock} ctx=${over.ctx} side=${over.side}`,
 );
 
 await browser.close();
@@ -686,7 +691,6 @@ await browser.close();
 // second Safari tab gets. The game has to treat that as a case it has read.
 // ---------------------------------------------------------------------------
 const shell = await launchChromium();
-temporarilyPinOldCourierCabin(shell);
 const plain = await shell.newPage({ viewport: { width: W, height: H } });
 watch(plain, "refused lock");
 await plain.addInitScript(() => {
