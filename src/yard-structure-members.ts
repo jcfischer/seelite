@@ -1,0 +1,130 @@
+import { rotateBy, shortestArc } from "./quat";
+import { STATION_GEOMETRY } from "./station";
+import {
+	add,
+	cross,
+	length,
+	normalizeOr,
+	scale,
+	sub,
+	type Vec3,
+	v3,
+} from "./vec3";
+
+export type YardStructureForm = "b" | "c";
+export const yardStructureFinishes = [
+	"pale-steel-1",
+	"dark-structure",
+	"service-ochre",
+	"machined-alloy",
+] as const;
+export type YardMember = {
+	from: Vec3;
+	to: Vec3;
+	width: number;
+	finish: (typeof yardStructureFinishes)[number];
+};
+
+/** Approved roof bridges and outer arc, in the study's export frame (metres). https://github.com/jcfischer/seelite/issues/1536 */
+export function yardStructureMembers(form: YardStructureForm): YardMember[] {
+	const parts: YardMember[] = [];
+	function link(from: Vec3, to: Vec3, width: number, metal = 0) {
+		parts.push({ from, to, width, finish: yardStructureFinishes[metal] });
+	}
+	function lattice(
+		a: Vec3,
+		b: Vec3,
+		up: Vec3,
+		bays: number,
+		thickness: number,
+	) {
+		const side = normalizeOr(cross(sub(b, a), up), v3());
+		const node = (i: number, h: number, s: number) =>
+			add(
+				add(add(a, scale(sub(b, a), i / bays)), scale(up, h)),
+				scale(side, s * thickness * 1.6),
+			);
+		for (const s of [-1, 1]) {
+			for (const h of [0, 1]) link(node(0, h, s), node(bays, h, s), thickness);
+			for (let i = 0; i < bays; i++) {
+				link(
+					node(i, i % 2, s),
+					node(i + 1, 1 - (i % 2), s),
+					thickness * 0.69,
+					3,
+				);
+				if (i % 2 === 0)
+					link(node(i, 0, s), node(i, 1, s), thickness * 0.65, 1);
+			}
+		}
+		for (let i = 0; i <= bays; i++)
+			for (const h of [0, 1])
+				link(
+					node(i, h, -2),
+					node(i, h, 2),
+					thickness * 1.42,
+					i % 2 === 0 ? 2 : 1,
+				);
+		link(node(0, 0, 0), node(bays, 0, 0), thickness * 2.15, 1);
+	}
+	if (form === "b") {
+		for (const side of [-1, 1]) {
+			for (const z of [302, 18, -260]) {
+				const end = side * 465;
+				for (const x of [side * 12, end])
+					link(v3(x, 265, z), v3(x, 419, z), 15, 1);
+				lattice(v3(side * 12, 359, z), v3(end, 359, z), v3(0, 61, 0), 8, 8);
+			}
+			lattice(
+				v3(side * 465, 336, -260),
+				v3(side * 465, 336, 302),
+				v3(0, 32, 0),
+				10,
+				5,
+			);
+		}
+	} else {
+		const point = (i: number, r: number, y: number) => {
+			const a = ((42 + (276 * i) / 18) * Math.PI) / 180;
+			return v3(Math.sin(a) * r, y, Math.cos(a) * r);
+		};
+		for (let i = 0; i < 18; i++) {
+			if (i >= 7 && i <= 10) continue;
+			lattice(point(i, 732, -68), point(i + 1, 732, -68), v3(0, 83, 0), 3, 6);
+			for (const j of [i, i + 1]) {
+				if (j === i + 1 && j !== 7 && j !== 18) continue;
+				link(point(j, 674, 46), point(j, 732, 15), 10, 2);
+				link(point(j, 674, -49), point(j, 732, -68), 10, 1);
+				link(point(j, 674, -49), point(j, 732, 15), 6);
+			}
+		}
+	}
+	return parts;
+}
+
+/** A square member's rigid pose, shared by its rendered faces and collision box. */
+export function yardMemberPose(member: YardMember) {
+	const direction = sub(member.to, member.from);
+	const rotation = shortestArc(v3(0, 1, 0), direction)!;
+	return {
+		centre: scale(add(member.from, member.to), 0.5),
+		length: length(direction),
+		rotation,
+		axes: [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)].map((p) =>
+			rotateBy(rotation, p),
+		),
+	};
+}
+
+/** The shipped exports' docking frames; loader-backed tests hold these to their marks within 1 mm. */
+export function yardStructurePoint(form: YardStructureForm, p: Vec3): Vec3 {
+	const plane = STATION_GEOMETRY.shipyard.aperturePlaneKm * 1000;
+	if (form === "b") return v3(p.x, p.y + 370, p.z + plane - 715);
+	return v3(p.x, -p.z - 620, p.y + plane - 645);
+}
+
+/** A direction in the export frame carried onto the station's static frame. */
+export function yardStructureDirection(form: YardStructureForm, p: Vec3): Vec3 {
+	if (form === "b") return p;
+	return v3(p.x, -p.z, p.y);
+}

@@ -71,6 +71,13 @@ import {
 import { OUTPOST_PROXIES, OUTPOST_PROXY_PACK } from "./outpost-proxies";
 import { REFINERY_PROXIES, REFINERY_PROXY_PACK } from "./refinery-proxies";
 import { GANTRY_APERTURE_M, gantryCollisionMembers } from "./gantry-members";
+import {
+	type YardStructureForm,
+	yardMemberPose,
+	yardStructureDirection,
+	yardStructureMembers,
+	yardStructurePoint,
+} from "./yard-structure-members";
 import { SHIPYARD_PROXIES, SHIPYARD_PROXY_PACK } from "./shipyard-proxies";
 import {
 	type Bounds as GridBounds,
@@ -695,6 +702,27 @@ function gantryBoxes(): ProxyBox[] {
 	);
 }
 
+function yardStructureBoxes(form: YardStructureForm): ProxyBox[] {
+	return yardStructureMembers(form).map((member) => {
+		const pose = yardMemberPose(member);
+		const c = scale(yardStructurePoint(form, pose.centre), 0.001);
+		return {
+			kind: "box",
+			cx: c.x,
+			cy: c.y,
+			cz: c.z,
+			hx: member.width / 2000,
+			hy: pose.length / 2000,
+			hz: member.width / 2000,
+			axes: pose.axes.map((a) => yardStructureDirection(form, a)) as [
+				Vec3,
+				Vec3,
+				Vec3,
+			],
+		};
+	});
+}
+
 function authoredShipyardProxy(
 	form: keyof typeof SHIPYARD_PROXIES,
 ): StationProxy {
@@ -715,6 +743,7 @@ export function shipyardProxyBoxes(form: keyof typeof SHIPYARD_PROXIES): {
 	const { drum, yard } = SHIPYARD_PROXIES[form];
 	const fixed = unpack(yard);
 	if (form === "a") fixed.push(...gantryBoxes());
+	else fixed.push(...yardStructureBoxes(form));
 	return { drum: unpack(drum), yard: fixed };
 }
 

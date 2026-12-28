@@ -632,6 +632,7 @@ export async function fitShipyardProxies(): Promise<
 		if (only && !only.includes(form)) continue;
 		const built = buildStationForm("shipyard", form, 0x888888, 0, 0);
 		built.root.getObjectByName("gantry-truss")?.removeFromParent();
+		built.root.getObjectByName("yard-structure")?.removeFromParent();
 		const drumParts = partsOf(built.root, AUTHORED_DRUM_NAME);
 		const yardParts = partsOf(built.root, "shipyard-yard");
 		const plane = STATION_GEOMETRY.shipyard.aperturePlaneKm * 1000;
