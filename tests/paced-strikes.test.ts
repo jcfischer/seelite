@@ -69,7 +69,7 @@ describe("the pacer", () => {
 	});
 
 	test("yields to a later task once a task has spent its budget", () => {
-		let clock = 0;
+		let clock = 1000;
 		const woken: (() => void)[] = [];
 		const pacer = new Pacer(
 			(run) => woken.push(run),
