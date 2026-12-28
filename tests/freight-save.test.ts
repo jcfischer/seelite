@@ -698,12 +698,12 @@ describe("the parser", () => {
 			(s) => (s.cursors[CARRIER].voyage = 3),
 		],
 		[
-			"a load contradicts its carrier's cursor",
+			"a load contradicts its carrier's own loss",
 			lost,
 			(s) => (s.cursors[CARRIER].outcome = "delivered"),
 		],
 		[
-			"a load contradicts its carrier's cursor",
+			"a load contradicts its carrier's own loss",
 			lost,
 			(s) => (s.cursors[CARRIER].atS = 299),
 		],

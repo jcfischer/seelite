@@ -466,14 +466,16 @@ export function parseFreight(
 	for (const load of loads) {
 		const cursor = cursors[load.carrier];
 		const completed = cursor !== undefined && compareLegs(load, cursor) <= 0;
-		const contradicted =
-			load.loss !== undefined &&
-			cursor !== undefined &&
-			compareLegs(load, cursor) === 0 &&
-			(cursor.outcome !== "lost" || cursor.atS !== load.loss.atS);
-		if (completed !== (load.loss !== undefined) || contradicted)
+		if (completed !== (load.loss !== undefined))
 			fail("a load contradicts its carrier's cursor");
-		if (load.loss) continue;
+		if (load.loss) {
+			if (
+				compareLegs(load, cursor) === 0 &&
+				(cursor.outcome !== "lost" || cursor.atS !== load.loss.atS)
+			)
+				fail("a load contradicts its carrier's own loss");
+			continue;
+		}
 		if (sailing.has(load.carrier)) fail("one carrier holds two loads");
 		sailing.add(load.carrier);
 	}
