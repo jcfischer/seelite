@@ -86,6 +86,10 @@ The canonical persisted identity of a carrier slot; a galaxy envelope may store 
 The original or a numbered replacement occupying a carrier slot.
 _Avoid_: Replacement state
 
+**Freight plan**:
+The lawful cargo chosen for scheduled commercial voyages from one reading of station stock, behind the off-by-default freight industry switch. It moves no stock. `docs/specs/economy-trade.md` §12 and `src/freight-plan.ts` own it.
+_Avoid_: Manifest (the manifest is everything aboard, contraband included)
+
 **Traffic actor**:
 A ship in a station's stable **Traffic roster**, continuous across departures,
 arrivals and time outside the player's view. It occupies a **Carrier slot**;

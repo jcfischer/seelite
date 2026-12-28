@@ -156,6 +156,7 @@ import {
 	derelictSlots,
 	derelictTimeline,
 } from "./derelict-slots";
+import { freightSnapshot } from "./freight-plan";
 import { freighterCapacityT } from "./freighter-voyages";
 import { generateGalaxy, type SystemRecord, systemAt } from "./galaxy";
 import { HULL_IDS, type HullId } from "./hull";
@@ -1556,11 +1557,28 @@ export function recordShipmentDeparture(
 	};
 }
 
+const freightStockNow = (
+	world: WorldState,
+	env: GalaxyEnvelope,
+	record: SystemRecord,
+) =>
+	freightSnapshot({
+		records: [record],
+		deficits: env.deficits,
+		atS: world.gameTime,
+		open: (port) =>
+			stationServices(world, env.galaxyIndex, port).market !== false,
+		frozen: env.missingShipments
+			.filter((row) => row.resolvedAtS === undefined)
+			.map(({ binding }) => binding),
+	});
+
 /** What a selection on arrival searches, or null when no incident is due. */
 export function shipmentSearch(
 	world: WorldState,
 	record: SystemRecord,
 	actors: readonly TrafficActor[],
+	policy?: IndustryPolicy,
 ): MissingShipmentInput | null {
 	const env = world.galaxies[record.galaxy];
 	if (!shipmentDue(env, record.index)) return null;
@@ -1588,6 +1606,9 @@ export function shipmentSearch(
 		record,
 		roster,
 		searchStartAtS: start,
+		...(policy?.freight
+			? { freight: freightStockNow(world, env, record) }
+			: {}),
 		...(start < world.gameTime ? { bindingAtS: world.gameTime } : {}),
 		...(env.shipmentCadence
 			? {
@@ -1681,8 +1702,9 @@ export function reserveMissingShipment(
 	world: WorldState,
 	record: SystemRecord,
 	actors: readonly TrafficActor[],
+	policy?: IndustryPolicy,
 ): WorldState {
-	const search = shipmentSearch(world, record, actors);
+	const search = shipmentSearch(world, record, actors, policy);
 	return search
 		? armMissingShipment(world, search, chooseShipment(search))
 		: world;

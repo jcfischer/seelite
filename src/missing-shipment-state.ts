@@ -1,5 +1,9 @@
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
-import { flyFreighter, freighterManifest } from "./freighter-voyages";
+import {
+	flyFreighter,
+	freighterCapacityT,
+	freighterManifest,
+} from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
 import {
 	type IncidentClock,
@@ -208,6 +212,7 @@ const BINDING_FIELDS = [
 	"searchStartAtS",
 	"enRoute",
 	"lateS",
+	"planned",
 ];
 
 function checkFlownBinding(
@@ -262,10 +267,23 @@ function checkFlownBinding(
 	] as const)
 		if (b[key] !== flown[key])
 			return fail(`binding ${key}: expected ${flown[key]}, received ${b[key]}`);
+	if (
+		b.planned !== undefined &&
+		(b.planned !== true || !(leg.departureAtS > boundAtS))
+	)
+		return fail("invalid planned load");
 	const { good, tonnes } =
 		missingShipmentCargo(
-			freighterManifest(record, actor, b.instance, b.voyage),
+			b.planned
+				? [{ good: b.good, tonnes: b.tonnes }]
+				: freighterManifest(record, actor, b.instance, b.voyage),
 		) ?? {};
+	if (
+		b.planned &&
+		b.tonnes >
+			freighterCapacityT(record.seed, actor.key, b.instance, actor.hullId)
+	)
+		return fail("planned load over the hold");
 	if (
 		b.destinationType !== "refinery" ||
 		!good ||
