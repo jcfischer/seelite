@@ -3,6 +3,7 @@ import type {
 	MissingShipmentRow,
 	ShipmentObservation,
 } from "./missing-shipment-state";
+import { outstandingAt } from "./recording-promise";
 
 /** https://github.com/jcfischer/seelite/issues/1438 */
 export const INCIDENT_INTERVENTION_S = 2 * 60;
@@ -163,21 +164,16 @@ export const passageAnswered = ({ memory }: Row): boolean =>
 export const passageOpen = (row: Row) =>
 	row.rescue !== undefined && !row.rescue.unanswered && !passageAnswered(row);
 
-const owesSomething = (row: Row) =>
+const owesSomething = (row: Row, at: number) =>
 	row.resolvedAtS === undefined ||
 	row.marketAppliedAtS === undefined ||
 	passageOpen(row) ||
 	(row.memory?.copies.length ?? 0) > 0 ||
-	(row.memory?.promises.some(
-		(p) =>
-			p.status === "pending" ||
-			(p.kind === "exclusive" && p.status === "settled"),
-	) ??
-		false);
+	(row.memory?.promises.some((p) => outstandingAt(p, at)) ?? false);
 
 /** The incidents a galaxy keeps when it takes a new one: the latest completed
- *  case and every case that still owes something. */
-export function retainedIncidents(rows: readonly Row[]): Row[] {
+ *  case and every case that still owes something at `at`. */
+export function retainedIncidents(rows: readonly Row[], at: number): Row[] {
 	const latest = rows.reduce<Row | undefined>(
 		(best, row) =>
 			row.resolvedAtS !== undefined &&
@@ -186,5 +182,5 @@ export function retainedIncidents(rows: readonly Row[]): Row[] {
 				: best,
 		undefined,
 	);
-	return rows.filter((row) => row === latest || owesSomething(row));
+	return rows.filter((row) => row === latest || owesSomething(row, at));
 }

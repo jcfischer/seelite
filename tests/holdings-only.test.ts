@@ -30,6 +30,7 @@ const OUTSIDE_HOLDINGS = [
 	"loseAttacked",
 	"loseRecording",
 	"rejoinTraffic",
+	"relayBreaches",
 	"materializeDerelict",
 	"newWorld",
 	"observe",

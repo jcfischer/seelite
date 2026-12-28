@@ -504,11 +504,7 @@ import {
 	voiced,
 } from "./pilot-lines";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
-import {
-	type Notice,
-	stationNotices,
-	stationReportFacts,
-} from "./incident-reports";
+import { type Notice, stationReportFacts } from "./incident-reports";
 import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
 	COMMS_LINES,
@@ -8194,11 +8190,10 @@ class Game {
 	private stationNotices(): Notice[] {
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return [];
 		const { galaxy, index: system } = this.world.system.record;
-		return stationNotices(this.commerceWorld, {
-			galaxy,
-			system,
-			stationId: this.dock.stationId,
-		});
+		return this.freighterIncident.notices(
+			{ world: this.commerceWorld, now: this.world.gameTime },
+			{ galaxy, system, stationId: this.dock.stationId },
+		);
 	}
 
 	private currentShipmentReports(): ShipmentReport[] {

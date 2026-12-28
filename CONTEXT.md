@@ -712,6 +712,12 @@ _Avoid_: Bystander, neighbour (both say "near" where the rule is "heard")
 **Incident report**:
 What one station has heard of an attack on a freighter, kept apart from what happened: the station that heard it, the time it heard it, and whoever holds that copy now. `src/incident-reports.ts` owns it. A station hears a **Mayday** within `HAIL_RANGE_KM` of where the attack began, which is radio reach and not the earshot of a **Hearer**: a hearer is within `DISTRESS_RANGE_KM` and may convict, a report names no ship and no attacker. The pilot's ship carries a report to its next dock. Galactic news needs two stations that each heard it for themselves.
 
+**Exclusive promise**:
+The pilot's undertaking to give a flight recording to nobody but the merchant who paid double for it, for `EXCLUSIVE_WINDOW_S`. `src/recording-promise.ts` owns how long it binds. Giving the recording to the authority in that time breaks it.
+
+**Private tip**:
+The overdue-shipment report a refinery's merchant gives a pilot who docks there. A merchant who hears that an **Exclusive promise** to them was broken gives none for `EXCLUSIVE_WINDOW_S`. They hear of it only through the authority's record, which the pilot's ship carries to another lawful station and back. `src/breach-report.ts` owns that and the trust read from it. A carrier's relay, a sweep and a station's **Incident report** are not private tips.
+
 **Causal-episode ordinal**:
 The stable sequence number distinguishing successive causal episodes at one carrier slot. `docs/specs/persistent-world-state.md` §4 owns allocation; §5 owns retention and compaction.
 
