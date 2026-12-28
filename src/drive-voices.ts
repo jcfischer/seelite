@@ -234,7 +234,7 @@ class OneShot {
 
 	private settle() {
 		const ended = this.ended;
-		if (!ended) return;
+		if (this.held.length > 0 || !ended) return;
 		this.ended = null;
 		if (this.last && this.kit.ctx.currentTime < this.endAt)
 			this.last.onended = ended;
@@ -250,7 +250,7 @@ class OneShot {
 			sources: this.sources,
 			whenEnded: (done) => {
 				this.ended = done;
-				if (this.held.length === 0) this.settle();
+				this.settle();
 			},
 			cancel: () => {
 				if (this.held.length === 0) return;

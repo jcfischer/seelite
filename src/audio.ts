@@ -2343,7 +2343,7 @@ export class AudioFX {
 			const kit = this.fullStage()?.kit;
 			if (kit)
 				this.tidy(
-					this.paced(
+					this.cancelOnRelease(
 						"flash",
 						playShock(kit, out, this.pacerOnRealtimeContext()),
 					),
@@ -2387,7 +2387,7 @@ export class AudioFX {
 		if (!out || !this.ctx) return;
 		const kit = this.fullStage()?.kit;
 		if (kit && cue.voice === "bed") {
-			const played = this.paced(
+			const played = this.cancelOnRelease(
 				"ride",
 				playRide(
 					kit,
@@ -2681,7 +2681,7 @@ export class AudioFX {
 			? this.pacing
 			: undefined;
 	}
-	private paced(voice: WitchspaceVoice, played: Played): Played {
+	private cancelOnRelease(voice: WitchspaceVoice, played: Played): Played {
 		const live = this.witchspaceGroups.get(voice);
 		if (live) live.played = played;
 		return played;
