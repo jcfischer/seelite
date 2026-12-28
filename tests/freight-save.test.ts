@@ -753,7 +753,7 @@ describe("the parser", () => {
 		);
 		const restored = parseWorld(
 			rehashedEdit(two, (s) => {
-				s.loads.reverse();
+				s.loads.sort((a: any, b: any) => b.carrier.localeCompare(a.carrier));
 				s.loads[0].lines.reverse();
 				s.stations[OTHER].goods = { Gold: 1, Food: 3 };
 			}),
