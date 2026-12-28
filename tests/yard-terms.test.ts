@@ -4,7 +4,7 @@ import { money } from "../src/exact-amount";
 import { accountOf } from "../src/commodity-pools";
 import { HULL_SPECS, PURCHASABLE_HULL_IDS } from "../src/hull";
 import { TOP_RUNGS } from "../src/ladder";
-import { makeModule, moduleRows } from "../src/loadout";
+import { type FittedModule, makeModule, moduleRows } from "../src/loadout";
 import { marketStationOf } from "../src/market";
 import { outfittingScreen } from "../src/outfitting";
 import { outfittingBody } from "../src/outfitting-view";
@@ -22,11 +22,12 @@ import {
 	type ConsoleInput,
 	equipmentScreen,
 	hullOffer,
+	manufactureQuote,
 	newCommander,
 	transactAtStation,
 } from "../src/station-commerce";
 import { newWorld } from "../src/world-state";
-import { yardBill, yardQuote } from "../src/yard-terms";
+import { yardBill, yardQuote, yardTermsText } from "../src/yard-terms";
 import { compareYard } from "../scripts/lib/yard-comparison";
 
 const input = (): ConsoleInput => ({
@@ -55,6 +56,156 @@ const input = (): ConsoleInput => ({
 });
 const costs = { Alloys: 30, Machinery: 50, Computers: 100 };
 const bill = () => yardBill({ hull: "courier" })!;
+
+test("unsupported fittings and nonpositive price sources keep legacy terms", () => {
+	const base = makeModule("pulse-laser", 1);
+	const unsupported: FittedModule[] = [
+		{ ...base, module: "unlisted" as FittedModule["module"] },
+		{ ...makeModule("long-range-tank", 1), size: 2 },
+		{ ...makeModule("long-range-tank", 1), grade: "A" },
+		{ ...base, variant: "overcharged" },
+	];
+	for (const module of unsupported) {
+		expect(yardBill({ module })).toBeNull();
+		expect(
+			manufactureQuote(input(), { module }, { listCr: 1000, resaleCr: 900 }),
+		).toBeUndefined();
+	}
+	expect(
+		manufactureQuote(
+			input(),
+			{ hull: "voyager" },
+			{ listCr: 1000, resaleCr: 900 },
+		),
+	).toBeUndefined();
+	for (const listCr of [0, -1])
+		expect(
+			manufactureQuote(input(), { module: base }, { listCr, resaleCr: 0 }),
+		).toBeUndefined();
+});
+
+test("zero-valued components receive no remainder, and the exact spread boundary is disclosed", () => {
+	const q = yardQuote({
+		bill: bill(),
+		listCr: 1000,
+		resaleCr: 973,
+		referenceCr: { Alloys: 0, Machinery: 2, Computers: 1 },
+		cargo: { Alloys: 6 },
+	});
+	expect(q.components.map((c) => c.unitCr)).toEqual([
+		[0, 0, 0, 0, 0, 0],
+		[1, 1],
+		[0],
+	]);
+	expect(q.payCr).toBe(1000);
+	const atQuantum = yardQuote({
+		bill: bill(),
+		listCr: 1000,
+		resaleCr: 975,
+		referenceCr: costs,
+		cargo: {},
+	});
+	expect(atQuantum.narrowSpread).toBe(false);
+	const tied = yardQuote({
+		bill: bill(),
+		listCr: 1000,
+		resaleCr: 595,
+		referenceCr: costs,
+		cargo: {},
+	});
+	expect(tied.allocationCr).toBe(380);
+	expect(tied.narrowSpread).toBe(false);
+});
+
+test("the glass prints each allocated tonne, the missing charge and both service parts", () => {
+	const q = yardQuote({
+		bill: bill(),
+		listCr: 1000,
+		resaleCr: 900,
+		referenceCr: costs,
+		cargo: { Alloys: 2, Machinery: 1 },
+	});
+	expect(yardTermsText(q)).toBe(
+		"Alloys: 2/6 t supplied, 4 t missing (6/6/6/6/6/6 Cr/t; 24 Cr) · Machinery: 1/2 t supplied, 1 t missing (10/10 Cr/t; 10 Cr) · Computers: 0/1 t supplied, 1 t missing (19 Cr/t; 19 Cr) · Labour 740 Cr · Margin 185 Cr",
+	);
+	const narrow = yardQuote({
+		bill: bill(),
+		listCr: 10,
+		resaleCr: 9,
+		referenceCr: costs,
+		cargo: {},
+	});
+	expect(yardTermsText(narrow)).toEndWith(
+		" · List price retained: narrow resale spread",
+	);
+});
+
+test("stock controls name the chosen and locked rows and display the shared price", () => {
+	for (const manufacture of [false, true]) {
+		const i = {
+			...input(),
+			manufacture,
+			rungs: { combat: 1, trade: 0, exploration: 0 },
+		};
+		i.commander = { ...i.commander, cargo: { Alloys: 1 } };
+		const screen = outfittingScreen(i, "h1", "stock:pulse-laser/1/E");
+		const html = outfittingBody(
+			screen,
+			{ freeT: 19, capacityT: 20, entrustedT: 0 },
+			{ ly: 7, capacityLy: 7 },
+		);
+		const buttons = html.match(
+			/<button[^>]*class="lc-outfit-pick lc-outfit-stock"[\s\S]*?<\/button>/g,
+		)!;
+		expect(buttons.length).toBe(screen.stock.length);
+		expect(buttons.length).toBeGreaterThan(1);
+		expect(screen.stock.some((c) => c.locked)).toBe(true);
+		for (const c of screen.stock) {
+			const row = buttons.find((b) =>
+				b.includes(`data-outfit-candidate="${c.id}"`),
+			)!;
+			const selected = c.id === "stock:pulse-laser/1/E";
+			expect(row).toContain(`data-selected="${selected}"`);
+			expect(row).toContain(`aria-pressed="${selected}"`);
+			if (c.locked)
+				expect(row).toContain(
+					`LOCKED · ${c.locked.ladder.toUpperCase()} ${c.locked.rung} · ${c.locked.name}`,
+				);
+			if (selected) {
+				const text = row.replace(/<[^>]*>/g, "");
+				const price = (c.manufacture?.payCr ?? c.row.priceCr).toLocaleString(
+					"en-US",
+				);
+				expect(text).toBe(
+					`Pulse laser · 1E${price} Cr${c.row.massT.toFixed(2)} t · ${c.row.drawPerS.toFixed(1)} E/s${c.manufacture ? yardTermsText(c.manufacture) : ""}`,
+				);
+			}
+		}
+	}
+});
+
+test("both fitting purchase interfaces accept exact cash and refuse one credit short", () => {
+	for (const action of [
+		{ type: "buy-module", slot: "h1", module: makeModule("pulse-laser", 1) },
+		{ type: "buy-equipment", equipment: "Docking Computer" },
+	] as const) {
+		const i = input();
+		i.commander = { ...i.commander, cargo: { Alloys: 1 } };
+		const quoted = transactAtStation({ ...i, action });
+		const fee = quoted.manufacture!.payCr;
+		const exact = transactAtStation({
+			...i,
+			commander: { ...i.commander, credits: fee },
+			action,
+		});
+		expect(exact.accepted).toBe(true);
+		expect(exact.commander.credits).toBe(0);
+		const before = { ...i.commander, credits: fee - 1 };
+		const short = transactAtStation({ ...i, commander: before, action });
+		expect(short.reason).toBe("insufficient-credits");
+		expect(short.commander).toBe(before);
+	}
+});
 
 test("allocation never rounds reference costs up across an exact credit boundary", () => {
 	const q = yardQuote({

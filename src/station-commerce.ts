@@ -75,10 +75,7 @@ import { hasOreBay, miningHold } from "./mining-capacity";
 import { moduleLocked, moduleStock } from "./module-stock";
 import { oreGood, oreTonnes } from "./ore-goods";
 import type { RaiderCash } from "./raider-cash";
-import {
-	type ConsoleEquipmentEntry,
-	stationEquipmentScreen,
-} from "./station-console";
+import { stationEquipmentScreen } from "./station-console";
 import {
 	type YardItem,
 	type YardQuote,
@@ -515,18 +512,12 @@ const equipmentList = (input: ConsoleInput) =>
 		rungs: input.rungs,
 	});
 
-const availableEquipment = (
-	input: ConsoleInput,
-): readonly ConsoleEquipmentEntry[] =>
-	equipmentList(input).available.filter((item) => item.per === "unit");
-
 export function equipmentScreen(input: ConsoleInput) {
 	const screen = equipmentList(input);
-	if (!input.manufacture) return screen;
 	return {
 		...screen,
 		available: screen.available.map((entry) => {
-			if (entry.per !== "unit" || !LEGACY_MODULES[entry.name]) return entry;
+			if (!LEGACY_MODULES[entry.name]) return entry;
 			const module = boughtModule(
 				input.commander.hull,
 				input.commander.loadout,
@@ -572,12 +563,10 @@ function contribute(
 	commander: CommanderState,
 	terms?: YardQuote,
 ): CommanderState {
-	if (!terms || !terms.components.some((c) => c.suppliedT > 0))
-		return commander;
+	if (!terms) return commander;
 	let account = accountOf(commander);
-	for (const component of terms.components) {
-		if (component.suppliedT > 0)
-			account = remove(account, component.good, component.suppliedT).account;
+	for (const component of terms.components.filter((c) => c.suppliedT)) {
+		account = remove(account, component.good, component.suppliedT).account;
 	}
 	return withAccount(commander, account);
 }
@@ -873,7 +862,7 @@ function stationTransaction(
 		};
 	}
 	if (action.type === "buy-equipment") {
-		const entry = availableEquipment(input).find(
+		const entry = equipmentList(input).available.find(
 			(item) => item.name === action.equipment,
 		);
 		if (!entry || !LEGACY_MODULES[entry.name])

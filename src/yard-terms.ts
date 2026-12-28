@@ -70,9 +70,12 @@ export function yardQuote(input: {
 		money.fromNumber(Math.max(0, listCr)) -
 		money.fromNumber(Math.max(0, resaleCr)) -
 		money.fromNumber(POLICY.priceQuantumCr);
-	const narrowSpread = listCr <= 0 || room < 0n;
-	const budget = total < room ? total : room;
-	const allocationCr = budget > 0n ? Number(budget / money.fromNumber(1)) : 0;
+	const narrowSpread = room < 0n;
+	const credit = money.fromNumber(1);
+	const allocationCr = Math.max(
+		0,
+		Math.min(Number(total / credit), Number(room / credit)),
+	);
 	const allocations = weights.map((weight) =>
 		total ? Number((BigInt(allocationCr) * weight) / total) : 0,
 	);
