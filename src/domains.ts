@@ -208,6 +208,10 @@ export const DOMAIN = {
 	SHIPMENT_ATTACKER: 55,
 	// https://github.com/jcfischer/seelite/issues/1452 — whether a running attack is a pirate's lure, one draw per voyage.
 	SHIPMENT_TRAP: 56,
+	// https://github.com/jcfischer/seelite/issues/1719 — whether a freighter left late, one draw per voyage.
+	SHIPMENT_LATE: 57,
+	// https://github.com/jcfischer/seelite/issues/1719 — how long a late freighter has been under attack, one draw per voyage.
+	SHIPMENT_LATE_AGE: 58,
 } as const;
 
 export type DomainName = keyof typeof DOMAIN;

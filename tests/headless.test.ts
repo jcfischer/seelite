@@ -385,12 +385,18 @@ test("src/audio.ts stays free of the rest of the game", () => {
 	].map((m) => m[1]);
 	expect(from.sort()).toEqual([
 		"./audio-cue",
+		"./audio-pacer",
 		"./drive-voices",
 		"./full-sound",
 		"./sound-kit",
 		"./voice-pool",
 	]);
-	const audioOnly = ["./audio-cue", "./drive-voices", "./sound-kit"];
+	const audioOnly = [
+		"./audio-cue",
+		"./audio-pacer",
+		"./drive-voices",
+		"./sound-kit",
+	];
 	for (const f of ["full-sound", "drive-voices", "sound-kit"])
 		for (const m of codeOf(`src/${f}.ts`).matchAll(/\bfrom\s*"([^"]+)"/g))
 			expect(audioOnly).toContain(m[1]);
@@ -405,6 +411,7 @@ test("the cue vocabulary and the voice pool are leaves", () => {
 	// layer can play one without reaching the simulation.
 	expect(importsIn("audio-cue.ts")).toEqual([]);
 	expect(importsIn("voice-pool.ts")).toEqual([]);
+	expect(importsIn("audio-pacer.ts")).toEqual([]);
 });
 
 /** The modules a file names with `from`, sorted: static imports and

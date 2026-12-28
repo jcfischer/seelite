@@ -139,6 +139,46 @@ Evidence, not committed: `base1`, `u2-1`, `u4-1`, `u4-2`, `ctl-1`,
 `ctl-2`, `u5-1`, `u5-2`, `fin-1`, `fin-2` (`.log`/`.txt` and `.json`), and the
 attribution script `attr.mjs`.
 
+## Follow-up: the witchspace sound (#1663)
+
+The principal chose to spread the strikes. A paced one-shot (`playShock`,
+`playRide`) builds only the strikes due within `PACED_HORIZON_S` in the
+frame it starts. A `Pacer` (`src/audio-pacer.ts`) builds the rest on later
+tasks, at the times they would have had. A strike whose time has passed
+before it is built is dropped. A stop, the ride's close or a new flash drops
+the strikes not yet built. Only the realtime context is paced: an offline
+render builds every node before it starts, as before.
+
+The pacer's first version ran its first task at once. A trace showed it
+running in the gap between the cut frame's animation frame and the next one,
+which stretches the cut frame's interval. Each task now waits about one
+frame (`PACER_GAP_MS`), and in the trace the strikes land after the next
+frame has started.
+
+| Measure | Main (`47cf5baa`) | This branch |
+| --- | --- | --- |
+| `setWitchspace` inside `performJump`, traced | 5.2 ms | 2.4-2.6 ms |
+| `performJump`, traced | 13.0 ms | 10.0-10.2 ms |
+| Animation frame holding `performJump`, traced | 18.1 ms | 14.7-15.0 ms |
+| Cut frame, untraced, machine free | 18.5-18.7 ms (2 runs) | 18.6-18.7 ms (3 runs) |
+
+The main traced run shared the machine with another session's probe; the
+branch's did not. At frame level both are one vsync with jitter in clean
+runs. The worst frame of the jump on both is now the first arrival frame,
+33.4 ms, which compiles 12 programs (144 to 156). One of the three branch
+runs had no frame over 18.7 ms in the whole jump.
+
+The intermittent 33-50 ms cut frame (no new program, one new texture) was
+seen on main as well as on this branch, and also in `ctl-1` and `u5-2`
+above. It is not explained. Two runs on this branch with the first pacer
+version had it (49.9 and 34.8 ms, load average 11-15); the three runs with
+the frame gap did not.
+
+Evidence, not committed: `c-base-t`, `c-pace-t`, `g-pace-t` (traces),
+`u-base-1`, `u-base-2`, `u-pace-1`, `u-pace-2` (first pacer version),
+`g-pace-1` to `g-pace-3` (`.log`), and the scripts `attr.mjs`,
+`when.mjs` and `spans.mjs`.
+
 ## Evidence files
 
 Kept in the session scratchpad and not committed: `base1`, `prod1-4`,

@@ -1,8 +1,9 @@
 import type { CarrierKey } from "../../src/carrier-key";
-import { systemIndexOfKey } from "../../src/carrier-key";
 import * as carrierKey from "../../src/carrier-key";
+import { systemIndexOfKey } from "../../src/carrier-key";
 import * as interSystem from "../../src/inter-system-traffic";
-import * as missingShipment from "../../src/missing-shipment";
+import { chooseShipment } from "../../src/late-departure";
+import type * as missingShipment from "../../src/missing-shipment";
 import * as sim from "../../src/sim";
 import * as stationRoute from "../../src/station-route";
 import * as stationTraffic from "../../src/station-traffic";
@@ -66,7 +67,7 @@ const bindings = {
 	missingShipmentThread: (input: missingShipment.MissingShipmentInput) => ({
 		found: {
 			then: (arm: (s: missingShipment.MissingShipment | null) => void) =>
-				arm(missingShipment.selectMissingShipment(input)),
+				arm(chooseShipment(input)),
 		},
 		close() {},
 	}),

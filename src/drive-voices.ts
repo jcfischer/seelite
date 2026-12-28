@@ -1,4 +1,5 @@
 import type { FlightMix, SweepSwallow } from "./audio-cue";
+import type { Pacer } from "./audio-pacer";
 import { type NoiseKind, ParamAimer, type SoundKit } from "./sound-kit";
 
 const SILENT = 0.0001;
@@ -42,31 +43,46 @@ function blades(kit: SoundKit, hz: number, to: AudioNode) {
 	return { cut, rate: kit.osc("sawtooth", hz, depth) };
 }
 
-/** A one-shot's running sources, and the one that ends last. */
+/** How far ahead a paced one-shot builds a strike in the frame it starts;
+ *  a later strike is built on a later task, at the same time on the clock. */
+export const PACED_HORIZON_S = 0.1;
+
+/** A one-shot's running sources, which a paced one grows as its later strikes
+ *  are built; `whenEnded` fires once the source that ends last has ended, and
+ *  `cancel` drops the strikes not yet built. */
 export interface Played {
 	readonly root: GainNode;
 	readonly sources: readonly AudioScheduledSourceNode[];
-	readonly last: AudioScheduledSourceNode;
+	whenEnded(done: () => void): void;
+	cancel(): void;
 }
+
+type Strike = readonly [at: number, size: number, level: number, side: number];
 
 class OneShot {
 	readonly root: GainNode;
 	private readonly sources: AudioScheduledSourceNode[] = [];
 	private last: AudioScheduledSourceNode | null = null;
-	private endS = -1;
+	private endAt = Number.NEGATIVE_INFINITY;
+	private readonly startedAt: number;
+	private held: Strike[] = [];
+	private ended: (() => void) | null = null;
 
 	constructor(
 		readonly kit: SoundKit,
 		out: AudioNode,
+		private readonly pacer?: Pacer,
 	) {
 		this.root = kit.gain(out, 1);
+		this.startedAt = kit.ctx.currentTime;
 	}
 
 	until<T extends AudioScheduledSourceNode>(src: T, seconds: number): T {
-		src.stop(this.kit.ctx.currentTime + seconds);
+		const at = this.kit.ctx.currentTime + seconds;
+		src.stop(at);
 		this.sources.push(src);
-		if (seconds > this.endS) {
-			this.endS = seconds;
+		if (at > this.endAt) {
+			this.endAt = at;
 			this.last = src;
 		}
 		return src;
@@ -134,6 +150,14 @@ class OneShot {
 	}
 
 	clank(at: number, size: number, level: number, side = 0) {
+		if (this.pacer && at > PACED_HORIZON_S) {
+			this.held.push([at, size, level, side]);
+			return;
+		}
+		this.strike(at, size, level, side);
+	}
+
+	private strike(at: number, size: number, level: number, side: number) {
 		const { kit } = this;
 		const strike = this.envelope(this.steel(side), [
 			[at, SILENT],
@@ -196,11 +220,43 @@ class OneShot {
 		return plate;
 	}
 
+	private step(): boolean {
+		const next = this.held.shift();
+		if (next) {
+			const [at, size, level, side] = next;
+			const due = at - (this.kit.ctx.currentTime - this.startedAt);
+			if (due > 0) this.strike(due, size, level, side);
+		}
+		if (this.held.length > 0) return true;
+		this.settle();
+		return false;
+	}
+
+	private settle() {
+		const ended = this.ended;
+		if (this.held.length > 0 || !ended) return;
+		this.ended = null;
+		if (this.last && this.kit.ctx.currentTime < this.endAt)
+			this.last.onended = ended;
+		else ended();
+	}
+
 	done(): Played {
+		this.held.sort((a, b) => a[0] - b[0]);
+		const paced = this.held.length > 0;
+		if (paced) this.pacer?.add({ step: () => this.step() });
 		return {
 			root: this.root,
 			sources: this.sources,
-			last: this.last as AudioScheduledSourceNode,
+			whenEnded: (done) => {
+				this.ended = done;
+				this.settle();
+			},
+			cancel: () => {
+				if (this.held.length === 0) return;
+				this.held = [];
+				this.settle();
+			},
 		};
 	}
 }
@@ -338,8 +394,8 @@ export function playRise(
 }
 
 /** The hull struck by the jump: plates ringing dead, and loose metal after. */
-export function playShock(kit: SoundKit, out: AudioNode) {
-	const shot = new OneShot(kit, out);
+export function playShock(kit: SoundKit, out: AudioNode, pacer?: Pacer) {
+	const shot = new OneShot(kit, out, pacer);
 	shot.clank(0, 3.6, 2.2, -0.3);
 	shot.clank(0.035, 2.5, 1.6, 0.4);
 	shot.clank(0.16, 3, 1, 0);
@@ -360,8 +416,9 @@ export function playRide(
 	out: AudioNode,
 	seconds: number,
 	openS: number,
+	pacer?: Pacer,
 ) {
-	const shot = new OneShot(kit, out);
+	const shot = new OneShot(kit, out, pacer);
 	const env = shot.envelope(shot.root, [
 		[0, SILENT],
 		[openS, 1],
@@ -663,8 +720,8 @@ export class DriveLoops {
 	private play(build: (shot: OneShot) => void) {
 		const shot = new OneShot(this.kit, this.out);
 		build(shot);
-		const { last, root } = shot.done();
-		last.onended = () => root.disconnect();
+		const { whenEnded, root } = shot.done();
+		whenEnded(() => root.disconnect());
 	}
 
 	private clunk(size: number, level: number, side: number) {

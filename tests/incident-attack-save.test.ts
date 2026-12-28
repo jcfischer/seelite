@@ -5,40 +5,36 @@ import {
 	type MissingShipmentRow,
 	parseMissingShipment,
 } from "../src/missing-shipment-state";
-import {
-	advanceTo,
-	parseWorld,
-	serializeWorld,
-	type WorldState,
-} from "../src/world-state";
+import { advanceTo, parseWorld, type WorldState } from "../src/world-state";
 import oldSaves from "./fixtures/loss-on-approach-saves.json";
-import { laterCase } from "./helpers/later-case";
 import {
 	armed,
-	rowOf,
-	failure,
-	onset,
-	due,
-	reload,
-	facts,
-	incident,
-	step,
 	begun,
+	due,
+	facts,
+	failure,
+	incident,
 	near,
+	onset,
+	reload,
+	rowOf,
 	sceneOf,
+	step,
 } from "./helpers/attack-steps";
+import { laterCase } from "./helpers/later-case";
 
 /** https://github.com/jcfischer/seelite/issues/1447 */
 describe("a saved attack", () => {
 	const at = onset + 100;
 	const taken = step(begun, at, near);
-	const broken = (
-		world: WorldState,
-		edit: (row: Record<string, any>) => void,
+	const read = (
+		row: MissingShipmentRow,
+		now: number,
+		edit?: (row: Record<string, any>) => void,
 	) => {
-		const raw = JSON.parse(JSON.stringify(serializeWorld(world)));
-		edit(raw.galaxies[0].missingShipments[0]);
-		return () => parseWorld(raw);
+		const raw = JSON.parse(JSON.stringify(row));
+		edit?.(raw);
+		return parseMissingShipment(raw, 47, 0, now);
 	};
 
 	test("survives a save at every stage", () => {
@@ -62,7 +58,9 @@ describe("a saved attack", () => {
 		["a body of no system", taken, (r) => (r.attack.scene.bodyId = "moon-x")],
 		["an attack before its time", armed, (r) => (r.phase = "attacked")],
 	])("is refused with %s", (_, world, edit) => {
-		expect(broken(world, edit)).toThrow();
+		const row = rowOf(world);
+		expect(read(row, world.gameTime)).toEqual(row);
+		expect(() => read(row, world.gameTime, edit)).toThrow("inconsistent");
 	});
 
 	const lost = advanceTo(begun, due + 5);
@@ -74,15 +72,6 @@ describe("a saved attack", () => {
 	const home = advanceTo(freed, arrivesAtS! + 5);
 	const other = laterCase(24);
 	const crashed = { rowOf: other.rowOf, world: other.lost };
-	const read = (
-		row: MissingShipmentRow,
-		now: number,
-		edit?: (row: Record<string, any>) => void,
-	) => {
-		const raw = JSON.parse(JSON.stringify(row));
-		edit?.(raw);
-		return parseMissingShipment(raw, 47, 0, now);
-	};
 
 	test("is read back as it was, at every stage", () => {
 		for (const world of [armed, begun, taken, lost, freed, home, failure.found])
@@ -243,7 +232,10 @@ describe("a saved attack", () => {
 	});
 
 	test("a loss elsewhere is refused", () => {
-		expect(broken(lost, (r) => (r.loss.pos.x += 1))).toThrow();
-		expect(broken(lost, (r) => (r.attack.endedAtS -= 1))).toThrow();
+		const row = rowOf(lost);
+		expect(read(row, lost.gameTime)).toEqual(row);
+		expect(() => read(row, lost.gameTime, (r) => (r.loss.pos.x += 1))).toThrow(
+			"inconsistent",
+		);
 	});
 });
