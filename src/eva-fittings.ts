@@ -212,3 +212,43 @@ export function tetheredTechnician(
 	]);
 	kit.ring(PAINT.alloy, p(ax, ay, az + CREW_AFT_M), [1, 0, 0], 0.09, 0.028);
 }
+
+/** A paired purge and return connection on the service flank. */
+export function manifold(kit: FittingKit, y: number, z: number): void {
+	kit.box(PAINT.seal, [57.05, y, z], [0.34, 1.65, 2.22]);
+	kit.box(PAINT.steel, [57.21, y, z], [0.2, 1.53, 2.08], [0, 0, 0], 0.035);
+	for (const s of [-1, 1]) {
+		const a = z + s * 0.46;
+		kit.at("fitting", () => {
+			for (const [colour, x, radius, depth] of [
+				[PAINT.gun, 57.35, 0.37, 0.16],
+				[PAINT.alloy, 57.47, 0.302, 0.124],
+				[PAINT.seal, 57.55, 0.249, 0.09],
+				[s === 1 ? PAINT.brass : PAINT.iron, 57.62, 0.19, 0.11],
+			] as const)
+				kit.rod(
+					colour,
+					radius,
+					[x - depth / 2, y + 0.14, a],
+					[x + depth / 2, y + 0.14, a],
+					12,
+				);
+			kit.cable(PAINT.seal, 0.019, [
+				[57.67, y + 0.14, a + 0.17],
+				[57.72, y - 0.24, a + 0.24],
+				[57.46, y - 0.47, a + 0.09],
+				[57.35, y - 0.39, a],
+			]);
+		});
+		kit.at("fine", () => {
+			for (const t of [-1, 1])
+				boltHead(kit, [57.32, y + t * 0.64, z + s * 0.91]);
+			kit.stencil(
+				s === 1 ? "N2 / PURGE" : "RETURN",
+				[57.34, y - 0.55, a],
+				{ normal: [1, 0, 0], up: [0, 1, 0] },
+				0.08,
+			);
+		});
+	}
+}
