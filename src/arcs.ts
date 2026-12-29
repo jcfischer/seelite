@@ -532,6 +532,7 @@ export const flownLyOf = (arc: Arc): number =>
 	arc.taken.reduce((sum, s) => sum + s.distanceLy, 0);
 
 const needPlanner = (world: ArcWorld, family: JobFamily): Planner =>
+	// Stryker disable next-line ObjectLiteral,UnaryOperator: a need is read off the boards, so no search asks this scope
 	new Planner(world, family, { key: null, system: -1 });
 
 /** The nearest real offer of `family` posted in another system in reach. */

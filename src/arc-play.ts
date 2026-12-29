@@ -194,9 +194,7 @@ function concluded(
 	const { title, reportName } = state.byId[reportedId].terms;
 	const answer = `Concluded: you reported ${title} at ${reportName}.`;
 	const done = arcAction(state, { kind: "answer", id: arcId, answer });
-	return done.ok
-		? { state: done.state, message: answer, answerCr: 0 }
-		: { state, message: null, answerCr: 0 };
+	return { state: done.state, message: answer, answerCr: 0 };
 }
 
 /** One sentence of a docking's message, and the step it announces, if any. */
@@ -275,13 +273,10 @@ export function arcsOnDock(
 				});
 				continue;
 			}
-			const withdrawn = arcAction(current, { kind: "withdraw", id: arcId });
-			if (withdrawn.ok) {
-				current = withdrawn.state;
-				messages.push({
-					text: `The need here is gone. ${journal.question} No longer true.`,
-				});
-			}
+			current = arcAction(current, { kind: "withdraw", id: arcId }).state;
+			messages.push({
+				text: `The need here is gone. ${journal.question} No longer true.`,
+			});
 			continue;
 		}
 		const arc = arcOf(current, arcId, journal);

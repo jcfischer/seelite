@@ -9,6 +9,7 @@ import type { JournalArc } from "../src/arc-journal";
 import type { ArcWorld } from "../src/arcs";
 import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
 import { recordTrade } from "../src/deficits";
+import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
 import { marketStationOf } from "../src/market";
 import { newCommander, transactAtStation } from "../src/station-commerce";
 import { generateGalaxy } from "../src/galaxy";
@@ -1128,5 +1129,41 @@ describe("arcs in play", () => {
 		);
 		expect(docked.offers.length).toBe(1);
 		expect(onTheSpot.first.message).toContain("offered here");
+	});
+});
+
+describe("accepting a follow-up's job (node #1456)", () => {
+	const b = build(BASE + 1);
+	const offer = b
+		.board(emptyRequests(), b.key)
+		.find((o) => o.family === "courier")!;
+	const accept = (followUp: "courier" | undefined, observedAt: number) => {
+		const lead: JournalArc = {
+			status: "open",
+			...(followUp ? { followUp } : {}),
+			question: "A tip",
+			answerPayoutCr: 0,
+			finishedStepOfferIds: [],
+			current: {
+				kind: "lead",
+				requester: offer.requester,
+				source: "someone",
+				observedAt,
+			},
+		};
+		const state = { ...emptyRequests(), arcsById: { "followup:a": lead } };
+		return requestAction(state, [offer], "accept", offer.id, {
+			...ctxFor(b, state, b.key, { arcStepFor: "followup:a" }),
+			now: DERELICT_SALVAGER_S + 10,
+		});
+	};
+
+	test("a fresh tip and a stale tip is refused, an old ordinary lead is not called one", () => {
+		expect(accept("courier", 11).ok).toBe(true);
+		expect(accept(undefined, 0).message).not.toBe("This tip has gone stale.");
+		expect(accept("courier", 10)).toMatchObject({
+			ok: false,
+			message: "This tip has gone stale.",
+		});
 	});
 });

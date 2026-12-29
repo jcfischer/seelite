@@ -949,29 +949,32 @@ function tips(
 	};
 }
 
+function dockPursuits(
+	requests: RequestsState,
+	world: WorldState,
+	arc: ArcPlay,
+	at: number,
+) {
+	const tipped = followUpsAt(requests, world, arc, at);
+	const arcs = arcsOnDock(tipped.state, arc.world, arc.site, at);
+	return {
+		state: arcs.state,
+		message: [tipped.message, arcs.message].flatMap((m) => m ?? []),
+	};
+}
+
 function dock(
 	holdings: Holdings,
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "dock" }>,
 ): Applied {
-	const tipped = event.arc
-		? followUpsAt(holdings.requests, world, event.arc, event.at)
+	const pursuits = event.arc
+		? dockPursuits(holdings.requests, world, event.arc, event.at)
 		: null;
-	const arcs = event.arc
-		? arcsOnDock(
-				tipped?.state ?? holdings.requests,
-				event.arc.world,
-				event.arc.site,
-				event.at,
-			)
-		: null;
-	const message = [tipped?.message, arcs?.message]
-		.filter((m) => m != null)
-		.flat();
 	return {
 		holdings: {
 			...holdings,
-			requests: arcs?.state ?? holdings.requests,
+			requests: pursuits?.state ?? holdings.requests,
 			ladders: bankOnDock(holdings.ladders, holdings.ladderPending, {
 				galaxyIndex: event.galaxyIndex,
 				station: event.station,
@@ -981,7 +984,9 @@ function dock(
 			commander: bankRaiderCash(holdings.commander),
 		},
 		world,
-		signals: message.length > 0 ? { ...QUIET, message } : QUIET,
+		signals: pursuits?.message.length
+			? { ...QUIET, message: pursuits.message }
+			: QUIET,
 	};
 }
 

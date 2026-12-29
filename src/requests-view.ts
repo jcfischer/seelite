@@ -796,7 +796,9 @@ const pursuitBlock = (
 };
 
 const answeredLine = (answer: string): string =>
-	/^(Answered|Concluded):/.test(answer) ? answer : `Answered: ${answer}`;
+	answer.startsWith("Answered:") || answer.startsWith("Concluded:")
+		? answer
+		: `Answered: ${answer}`;
 
 const pastPursuit = (arc: ExtrasPastArc): string =>
 	arc.status === "answered"

@@ -8,6 +8,7 @@ import type { ArcPlay, DockSentence } from "./arc-play";
 import { needElsewhere } from "./arcs";
 import { systemIndexOfKey } from "./carrier-key";
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
+import { cargoOf } from "./jobs";
 import { memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { distrustedAt } from "./recording-promise";
@@ -32,11 +33,13 @@ function introductions(
 	now: number,
 ): Introduction[] {
 	const m = row.memory;
+	// Stryker disable next-line ArrayDeclaration: an entry that is no introduction has no trust, so it is skipped
 	if (!m) return [];
 	const { galaxy, system, from, to } = row.binding;
 	const stationName = (id: string) =>
 		stationAt(world.seed, galaxy, system, id).station!.name;
 	const prefix = `${FOLLOW_UP_PREFIX}${memoryIncidentId(row)}:`;
+	// Stryker disable next-line ArrayDeclaration: an entry that is no introduction has no trust, so it is skipped
 	const out: Introduction[] = [];
 	const met = m.facts.find((f) => f.id === "introduction");
 	if (met)
@@ -48,14 +51,10 @@ function introductions(
 			family: "procurement",
 			trusted: !row.attack?.byPilot,
 		});
-	const firstHand = m.facts.some(
-		(f) => f.id === "recording" && f.knower === "Pilot",
-	);
 	const distrusts = (buyer: string) =>
 		m.promises.some((p) => p.beneficiary === buyer && distrustedAt(p, now));
-	const receipts = m.receipts.filter((r) => r.fact === "recording");
-	const receipt = receipts.find((r) => !distrusts(r.buyer)) ?? receipts[0];
-	if (firstHand && receipt)
+	const receipt = m.receipts.find((r) => !distrusts(r.buyer)) ?? m.receipts[0];
+	if (receipt)
 		out.push({
 			id: `${prefix}buyer`,
 			from: `the ${receipt.buyer} at ${stationName(to)}`,
@@ -91,20 +90,18 @@ export function followUpsAt(
 	};
 	for (const [id, arc] of Object.entries(state.arcsById))
 		if (
-			arc.status === "open" &&
-			arc.followUp &&
+			"current" in arc &&
 			arc.current.kind === "lead" &&
+			arc.followUp &&
 			followUpStale(arc.current.observedAt, now)
 		)
 			close(id, "Concluded: the tip went stale before you took it.");
 	for (const [galaxy, env] of world.galaxies.entries())
 		for (const row of env.missingShipments)
 			for (const intro of introductions(world, row, now)) {
-				const known = current.arcsById[intro.id];
-				if (known) {
-					if (!intro.trusted && known.status === "open")
-						if (known.current.kind === "lead")
-							close(intro.id, "Concluded: the tip was withdrawn.");
+				if (current.arcsById[intro.id]) {
+					if (!intro.trusted)
+						close(intro.id, "Concluded: the tip was withdrawn.");
 					continue;
 				}
 				if (
@@ -121,8 +118,8 @@ export function followUpsAt(
 					(s) => s.index === systemIndexOfKey(offer.requester.carrierKey),
 				)!;
 				const need =
-					offer.operand.kind === "cargo" && intro.family === "procurement"
-						? `is short of ${offer.operand.goodName}`
+					intro.family === "procurement"
+						? `is short of ${cargoOf(offer)!.goodName}`
 						: "has a delivery waiting";
 				const question = `A tip from ${intro.from}: ${offer.requesterName} in ${system.name} ${need}.`;
 				const opened = arcAction(current, {
