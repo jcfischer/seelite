@@ -372,6 +372,13 @@ describe("§3 the type offset", () => {
 		expect(shelfQuantity(40, -10_000)).toBe(QUANTITY_CAP);
 	});
 
+	test("explicit freight movements follow the capped ordinary shelf and cannot make stock negative", () => {
+		expect(shelfQuantity(40, 10, -7)).toBe(23);
+		expect(shelfQuantity(40, 10, -31)).toBe(0);
+		expect(shelfQuantity(40, -10, 20)).toBe(70);
+		expect(shelfQuantity(40, -10)).toBe(50);
+	});
+
 	test("the shelf is whole units under a decayed deficit (#316)", () => {
 		// Node #777: quantize the signed mark symmetrically, preserving a unit
 		// trade through small clock steps without fractional stock at the till.

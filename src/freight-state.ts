@@ -105,6 +105,26 @@ export type FreightRefusal =
 export const freightLoadId = (leg: FreightLeg): string =>
 	`${leg.carrier}#${leg.instance}/${leg.voyage}/${leg.direction}`;
 
+/** Locate the committed hold shared by both directions of one voyage. */
+export function findLoad(
+	loads: readonly FreightLoad[] | undefined,
+	identity: { key: CarrierKey; instance: number; voyage: number },
+): FreightLoad | undefined {
+	return loads?.find(
+		(l) =>
+			l.carrier === identity.key &&
+			l.instance === identity.instance &&
+			l.voyage === identity.voyage,
+	);
+}
+
+/** Read saved lines, falling back to lawful quantities for an older load. */
+export function loadManifest(load: FreightLoad): readonly ManifestLine[] {
+	return (
+		load.manifest ?? load.lines.map((l) => ({ good: l.good, tonnes: l.units }))
+	);
+}
+
 const DIRECTIONS: readonly string[] = ["outbound", "return"];
 
 const compareLegs = (

@@ -1,4 +1,8 @@
-import type { FreightLoad as CommittedFreightLoad } from "./freight-state";
+import {
+	type FreightLoad as CommittedFreightLoad,
+	findLoad,
+	loadManifest,
+} from "./freight-state";
 import { type CarrierKey, carrierKey, compareCarrierKeys } from "./carrier-key";
 import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
 import { carrierInstanceSeed } from "./carrier-standing";
@@ -392,12 +396,7 @@ export function planFreight(
 	for (const v of [...voyages].sort(byDeparture)) {
 		const refused = refusal(snapshot, v);
 		const frozen = snapshot.frozen.find((f) => sameVoyage(f, v));
-		const committed = snapshot.committed?.find(
-			(l) =>
-				l.carrier === v.key &&
-				l.instance === v.instance &&
-				l.voyage === v.voyage,
-		);
+		const committed = findLoad(snapshot.committed, v);
 		if (HULL_SPECS[v.hullId].role !== "cargo") keep(v, "noncommercial");
 		else if (refused)
 			loads.set(v, {
@@ -409,9 +408,7 @@ export function planFreight(
 		else if (committed) {
 			loads.set(v, {
 				voyage: v,
-				manifest:
-					committed.manifest ??
-					committed.lines.map((l) => ({ good: l.good, tonnes: l.units })),
+				manifest: loadManifest(committed),
 				planned: true,
 			});
 		} else if (frozen?.planned) {

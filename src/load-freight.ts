@@ -11,7 +11,7 @@ import {
 	planFreight,
 } from "./freight-plan";
 import { freighterCapacityT, freighterManifest } from "./freighter-voyages";
-import { freightLoadId } from "./freight-state";
+import { findLoad, loadManifest } from "./freight-state";
 import type { Galaxy, SystemRecord } from "./galaxy";
 import type { HaulerPlan } from "./inter-system-traffic";
 import type { SystemTrafficProjection } from "./station-route";
@@ -21,6 +21,7 @@ import { commodity } from "./market";
 import { missingShipmentCargo } from "./missing-shipment";
 import {
 	commitFreight,
+	loseLoad,
 	freightStockNow,
 	type IndustryPolicy,
 	type Provenance,
@@ -84,10 +85,7 @@ export function committedManifest(
 	galaxy: number,
 	v: Pick<FreightVoyage, "key" | "instance" | "voyage">,
 ): readonly ManifestLine[] | undefined {
-	const load = world.galaxies[galaxy].freight?.loads.find(
-		(l) =>
-			l.carrier === v.key && l.instance === v.instance && l.voyage === v.voyage,
-	);
+	const load = findLoad(world.galaxies[galaxy].freight?.loads, v);
 	if (!load) {
 		const cursor = world.galaxies[galaxy].freight?.cursors[v.key];
 		if (
@@ -98,9 +96,7 @@ export function committedManifest(
 			return [];
 		return;
 	}
-	return (
-		load.manifest ?? load.lines.map((l) => ({ good: l.good, tonnes: l.units }))
-	);
+	return loadManifest(load);
 }
 
 /** Commit only launch transitions supplied by Traffic, ordered before quoting stock. */
@@ -120,24 +116,7 @@ export function dispatchFreight(
 			a.departureAtS - b.departureAtS || compareCarrierKeys(a.key, b.key),
 	)) {
 		if (v.departureAtS > world.gameTime || v.departureAtS < 0) continue;
-		const records = [
-			...new Set([systemIndexOfKey(v.from), systemIndexOfKey(v.to)]),
-		].map((i) => galaxy.systems[i]);
-		const ports: FreightSnapshot["ports"] = Object.assign(
-			{},
-			...records.map(
-				(record) =>
-					freightStockNow({ ...current, gameTime: v.departureAtS }, record)
-						.ports,
-			),
-		);
-		current.galaxies[galaxy.index].freight?.loads.forEach((load) => {
-			if (load.loss || load.to !== v.to) return;
-			for (const line of load.lines) {
-				const row = ports[v.to]?.goods[line.good];
-				if (row) row.baseline = Math.max(0, row.baseline - line.units);
-			}
-		});
+		const ports = portsWithReservedDemand(current, galaxy, v);
 		// Stryker disable next-line ArrayDeclaration: the inserted string has no voyage identity and cannot bind a real departure. https://github.com/jcfischer/seelite/issues/1453
 		const snapshot = { atS: v.departureAtS - 1e-7, ports, frozen: [] };
 		const selected = planFreight(snapshot, [v])[0];
@@ -190,38 +169,15 @@ export function dispatchFreight(
 			},
 			available,
 		});
-		if (out.refused) continue;
-		current = out.world;
-		const env = current.galaxies[galaxy.index];
-		const cargo = missingShipmentCargo(selected.manifest);
-		const missingShipments = env.missingShipments.flatMap((row) => {
-			const b = row.binding;
+		if (out.refused) {
 			if (
-				row.phase !== "scheduled" ||
-				b.key !== v.key ||
-				b.instance !== v.instance ||
-				b.voyage !== v.voyage
+				out.refused !== "disabled" &&
+				!findLoad(current.galaxies[galaxy.index].freight?.loads, v)
 			)
-				return [row];
-			if (!cargo || b.lossAtS <= v.departureAtS) return [];
-			return [
-				{
-					...row,
-					binding: {
-						...b,
-						...cargo,
-						planned: true as const,
-						loadedAtS: v.departureAtS,
-					},
-				},
-			];
-		});
-		current = {
-			...current,
-			galaxies: current.galaxies.map((e, i) =>
-				i === galaxy.index ? { ...e, missingShipments } : e,
-			),
-		};
+				current = bindLoadedIncident(current, galaxy.index, v);
+			continue;
+		}
+		current = bindLoadedIncident(out.world, galaxy.index, v, selected.manifest);
 		committed.push({ voyage: v, manifest: selected.manifest });
 	}
 	return { world: current, committed };
@@ -234,16 +190,77 @@ export function loseFreight(
 	v: Pick<FreightVoyage, "key" | "instance" | "voyage">,
 	cause: Provenance,
 ) {
-	const load = world.galaxies[galaxy].freight?.loads.find(
-		(l) =>
-			l.carrier === v.key && l.instance === v.instance && l.voyage === v.voyage,
-	);
+	const load = findLoad(world.galaxies[galaxy].freight?.loads, v);
 	if (!load) return { world, manifest: committedManifest(world, galaxy, v) };
 	if (load.loss) return { world, manifest: [] };
-	const out = commitFreight(world, galaxy, undefined, {
-		kind: "lose",
-		id: freightLoadId(load),
-		cause,
+	return {
+		world: loseLoad(world, galaxy, v, cause),
+		manifest: loadManifest(load),
+	};
+}
+
+function portsWithReservedDemand(
+	world: WorldState,
+	galaxy: Galaxy,
+	v: FreightVoyage,
+) {
+	const records = [
+		...new Set([systemIndexOfKey(v.from), systemIndexOfKey(v.to)]),
+	].map((i) => galaxy.systems[i]);
+	const ports: FreightSnapshot["ports"] = Object.assign(
+		{},
+		...records.map(
+			(record) =>
+				freightStockNow({ ...world, gameTime: v.departureAtS }, record).ports,
+		),
+	);
+	world.galaxies[galaxy.index].freight?.loads.forEach((load) => {
+		if (load.loss || load.to !== v.to) return;
+		for (const line of load.lines) {
+			const row = ports[v.to]?.goods[line.good];
+			if (row) row.baseline = Math.max(0, row.baseline - line.units);
+		}
 	});
-	return { world: out.world, manifest: committedManifest(world, galaxy, v) };
+	return ports;
+}
+
+function bindLoadedIncident(
+	world: WorldState,
+	galaxyIndex: number,
+	v: FreightVoyage,
+	manifest?: readonly ManifestLine[],
+): WorldState {
+	const env = world.galaxies[galaxyIndex];
+	const cargo = manifest && missingShipmentCargo(manifest);
+	let changed = false;
+	const missingShipments = env.missingShipments.flatMap((row) => {
+		const b = row.binding;
+		if (
+			row.phase !== "scheduled" ||
+			b.key !== v.key ||
+			b.instance !== v.instance ||
+			b.voyage !== v.voyage
+		)
+			return [row];
+		changed = true;
+		if (!cargo || b.lossAtS <= v.departureAtS) return [];
+		return [
+			{
+				...row,
+				binding: {
+					...b,
+					...cargo,
+					planned: true as const,
+					loadedAtS: v.departureAtS,
+				},
+			},
+		];
+	});
+	if (!changed) return world;
+	return {
+		...world,
+		galaxies: world.galaxies.map((e, i) =>
+			i === galaxyIndex ? { ...e, missingShipments } : e,
+		),
+	};
 }

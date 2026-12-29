@@ -92,7 +92,7 @@ The lawful cargo chosen for scheduled commercial voyages from one reading of sta
 
 **Freight load**:
 The cargo committed to one dated leg of one **Carrier instance**, known by its **CarrierKey**, instance, voyage and direction. It keeps the source, destination and title committed at departure. `docs/specs/persistent-world-state.md` §7 owns the saved form.
-This is committed cargo, unlike the derived **Manifest** of an ordinary carrier.
+Its **Manifest** is frozen at departure; an uncommitted carrier’s manifest stays derived.
 
 **Traffic actor**:
 A ship in a station's stable **Traffic roster**, continuous across departures,
@@ -199,7 +199,9 @@ What the player keeps after pointing an Identity Scanner at an ordinary carrier
 and holding it there: the **Standing**, the **Manifest**, and the **Carrier
 instance** and voyage the reading was taken on, stamped with when. A member of
 that carrier's knowledge row, so it is the player's, not the ship's — the
-standing and the manifest themselves stay derived and unsaved. Its increasing age is
+standing stays derived and unsaved. The manifest stays derived unless a
+**Freight load** committed it; a scan of committed cargo saves its lines. Its
+increasing age is
 the point rather than a defect: an old record is an honest record of a ship that
 may since have changed its cargo or its luck. A scan records **no** operational
 condition; nothing about identifying a carrier's hold says anything about whether
@@ -237,9 +239,10 @@ and for the same reason: neither is a persistence key. Composed by
 > **Scope of the `registry` alias** (added by [#486](https://github.com/jcfischer/seelite/pull/486), the same reading as the `Command` note below). The canonical term is a *carrier's* registration designation. `src/commands.ts` calls itself the **binding registry** — the table of `(command, trigger, scope)` #369 D1 ratified — which is a table of inputs and names no carrier. The two never meet in one sentence, and renaming either would make one word mean two things. Where the shorter word could be read as a carrier's, the prose says "the command registry" or names the module.
 
 **Manifest**:
-What an ordinary carrier instance carries on one voyage: one to four lines, each
-a tonne good and its tonnes, derived and never saved. What a scan shows and what
-a kill drops, one **Cargo canister** per line. `carrier-identity.md` §3 owns
+What an ordinary carrier instance carries on one voyage: up to four lines, each
+a tonne good and its tonnes. It is derived unless a **Freight load** committed
+it, in which case the load and any scan of it save the lines. What a scan shows
+and what a kill drops, one **Cargo canister** per line. `carrier-identity.md` §3 owns
 it; `civilian-combat.md` H11 the drop. The Flight console prints this under the
 word `HELD`, which is ordinary speech for what a ship is carrying, while the
 field behind it is named `manifest` — because **Traffic hold** is a place a

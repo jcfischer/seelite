@@ -20,6 +20,7 @@ const OUTSIDE_HOLDINGS = [
 	"commitFreight",
 	"dispatchFreight",
 	"loseFreight",
+	"loseLoad",
 	"compactWorld",
 	"departShipmentSystem",
 	"discoverNearbyFields",

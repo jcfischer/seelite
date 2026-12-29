@@ -570,13 +570,19 @@ export class TrafficAuthority {
 		this.host.departures?.(
 			this.routes.flatMap((route) => {
 				const startedAtS = route.departureStartedAtS ?? Number.NaN;
-				if (
-					route.phase !== "departing" ||
-					!(startedAtS > this.previousProjectionAtS) ||
-					startedAtS > atS
-				)
+				if (!(startedAtS > this.previousProjectionAtS) || startedAtS > atS)
 					return [];
-				return [{ actor: this.actorByKey(route.key)!, route }];
+				const actor = this.actorByKey(route.key)!;
+				const launch =
+					route.phase === "departing"
+						? route
+						: this.project(actor, state, {
+								gameTime: startedAtS,
+								projectionSystem: makeSystem(state.system.record, startedAtS),
+								activeVisit: visitOf(route),
+								recordBerthAssignments: false,
+							});
+				return launch.phase === "departing" ? [{ actor, route: launch }] : [];
 			}),
 		);
 		for (const key of this.berthCache.keys())

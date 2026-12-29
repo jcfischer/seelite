@@ -3360,13 +3360,15 @@ class Game {
 				});
 				return v ? [v] : [];
 			});
+			if (!voyages.length) return;
+			const world = this.worldAtClock();
 			const out = dispatchFreight(
-				this.worldAtClock(),
+				world,
 				this.world.galaxy,
 				this.industryPolicy,
 				voyages,
 			);
-			if (out.committed.length) this.adoptWorld(out.world);
+			if (out.world !== world) this.adoptWorld(out.world);
 		},
 	});
 	get trafficSystemIndex(): number {

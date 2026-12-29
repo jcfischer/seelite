@@ -14,21 +14,46 @@ export async function loadFreightProbe(page, origin, check) {
 		const sim = await import("/src/sim.ts");
 		const { migrateEquipment } = await import("/src/loadout.ts");
 		const { SCAN_MODULE } = await import("/src/market.ts");
-		g.world = sim.makeWorldAtSystem(g.world.seed, 2);
-		g.commerceWorld = W.newWorld(g.world.seed);
-		g.clearTrafficPresentation();
-		g.trafficSystemIndex = -1;
-		g.industryPolicy = undefined;
-		g.updateTrafficAuthority();
-		for (let i = 0; !g.trafficAuthorityReady() && i < 2000; i++)
+		const prepare = () => {
+			g.world = sim.makeWorldAtSystem(g.world.seed, 2);
+			g.commerceWorld = W.newWorld(g.world.seed);
+			g.clearTrafficPresentation();
+			g.trafficSystemIndex = -1;
+			g.industryPolicy = undefined;
 			g.updateTrafficAuthority();
-		const actor = g.trafficActors.find(
-			(a) => a.vocation === "local" && a.hullId === "freighter",
-		);
-		if (!actor) throw new Error("freight fixture has no local freighter");
-		const record = g.world.system.record;
+			for (let i = 0; !g.trafficAuthorityReady() && i < 2000; i++)
+				g.updateTrafficAuthority();
+			const actor = g.trafficActors.find(
+				(a) => a.vocation === "local" && a.hullId === "freighter",
+			);
+			if (!actor) throw new Error("freight fixture has no local freighter");
+			const record = g.world.system.record;
+			return { actor, record };
+		};
+		const { actor, record } = prepare();
+		let offBefore;
+		let offLaunch;
+		for (
+			let tick = 1;
+			tick < Math.ceil((actor.schedule.departureAtS + 30) * 10);
+			tick++
+		) {
+			g.world.gameTime = tick / 10;
+			sim.advanceSystem(g.world.system, g.world.gameTime);
+			offBefore = W.freightStockNow(g.worldAtClock(), record);
+			g.updateTrafficAuthority();
+			const route = g.trafficRouteByKey(actor.key);
+			if (route?.phase === "departing") {
+				offLaunch = route.departureStartedAtS;
+				break;
+			}
+		}
+		const offAfter = W.freightStockNow(g.worldAtClock(), record);
 		const noPolicy =
-			g.commerceWorld.galaxies[record.galaxy].freight === undefined;
+			offLaunch !== undefined &&
+			g.commerceWorld.galaxies[record.galaxy].freight === undefined &&
+			JSON.stringify(offBefore?.ports) === JSON.stringify(offAfter.ports);
+		prepare();
 		g.world.gameTime = Math.max(
 			0,
 			Math.floor(actor.schedule.departureAtS * 10) / 10 - 0.1,
@@ -110,6 +135,7 @@ export async function loadFreightProbe(page, origin, check) {
 				departedAtS: load.departedAtS,
 			},
 			noPolicy,
+			offLaunch,
 			balance,
 			phase: route.phase,
 			manifest: load.manifest,
@@ -120,8 +146,9 @@ export async function loadFreightProbe(page, origin, check) {
 		};
 	});
 	check(
-		"industry-off play leaves freight absent before the real launch",
+		"a real industry-off launch leaves stock unchanged and freight absent",
 		launched.noPolicy,
+		JSON.stringify({ departedAtS: launched.offLaunch }),
 	);
 	check(
 		"one real launch conserves origin plus carrier mass",

@@ -224,6 +224,93 @@ test("a queued launch never loads; a real Traffic launch loads once through the 
 	expect(launchesSeen).toEqual([plan.actor.key]);
 });
 
+test("Traffic reports a real return launch even when its lane traversal ends between projections", () => {
+	let now = 0;
+	let world = newWorld(47);
+	const launchesSeen: SystemTrafficProjection[] = [];
+	const traffic = new TrafficAuthority({
+		gameTime: () => now,
+		galaxy: () => galaxy,
+		system: () => makeSystem(record, now),
+		condition: (key) => ({
+			instanceOrdinal: 0,
+			condition: key === plan.actor.key ? "operational" : "destroyed",
+			recovery: undefined,
+		}),
+		rejoinsAtS: () => 0,
+		dockingStates: () => new Map(),
+		laneRequests: () => new Map(),
+		dock: () => ({ phase: "flying", stationId: null }),
+		departures: (launches) => {
+			for (const { actor, route } of launches) {
+				launchesSeen.push(route);
+				const v = departureVoyage({
+					galaxy,
+					record,
+					actor,
+					route,
+					instance: 0,
+				});
+				if (v)
+					world = dispatchFreight(
+						advanceTo(world, now),
+						galaxy,
+						route.terminalStationId === plan.actor.homeStationId
+							? undefined
+							: ON,
+						[v],
+					).world;
+			}
+		},
+	});
+	traffic.enter(() => {});
+	for (let i = 0; !traffic.ready() && i < 2000; i++) traffic.advance();
+	for (now = 20; now <= 500; now += 20) traffic.advance();
+	expect(traffic.routes.find((r) => r.key === plan.actor.key)?.phase).toBe(
+		"docked-away",
+	);
+	expect(launchesSeen).toHaveLength(1);
+	expect(world.galaxies[0].freight).toBeUndefined();
+	world = setDeficits(
+		advanceTo(world, now),
+		0,
+		{
+			[voyage.from]: { goods: { Food: 8 }, updatedAt: now / 60 },
+		},
+		now,
+	);
+	const before = freightStockNow(world, record).ports[voyage.to].goods.Food
+		.stock;
+	traffic.advance();
+	expect(traffic.routes.find((r) => r.key === plan.actor.key)?.phase).toBe(
+		"local-departure",
+	);
+	expect(launchesSeen).toHaveLength(2);
+	const returned = world.galaxies[0].freight!.loads[0];
+	expect(returned.direction).toBe("return");
+	expect(returned.to).toBe(voyage.from);
+	expect(returned.from).toBe(voyage.to);
+	expect(returned.departedAtS).toBeLessThan(now);
+	expect(returned.lines).toEqual([
+		{ good: "Food", units: 8, unit: "t", recovered: 0 },
+	]);
+	expect(freightStockNow(world, record).ports[voyage.to].goods.Food.stock).toBe(
+		before - 8,
+	);
+	expect(
+		committedManifest(reload(world), 0, {
+			key: returned.carrier,
+			instance: returned.instance,
+			voyage: returned.voyage,
+		}),
+	).toEqual(returned.manifest!);
+	const saved = structuredClone(world.galaxies[0].freight);
+	now += 20;
+	traffic.advance();
+	expect(launchesSeen).toHaveLength(2);
+	expect(world.galaxies[0].freight).toEqual(saved);
+});
+
 test("the visible market and dated scanner read committed cargo without moving stock", async () => {
 	const loaded = dispatchFreight(atDeparture(), galaxy, ON, [voyage]);
 	const manifest = loaded.committed[0].manifest;
@@ -1066,6 +1153,34 @@ test("incident reconciliation changes only the loaded identity and drops an empt
 			]).world.galaxies[0].missingShipments,
 		).toEqual([]);
 	}
+});
+
+test("a refused later load drops its forecast and preserves earlier cargo across reload", () => {
+	const c = cargoCase();
+	const scheduled = advanceTo(c.armed, c.v.departureAtS);
+	expect(dispatchFreight(scheduled, galaxy, undefined, [c.v]).world).toBe(
+		scheduled,
+	);
+	const accepted = reload(dispatchFreight(scheduled, galaxy, ON, [c.v]).world);
+	expect(dispatchFreight(accepted, galaxy, ON, [c.v]).world).toBe(accepted);
+	const earlier = { ...c.v, voyage: c.v.voyage - 1, departureAtS: 0 };
+	expect(earlier.voyage).toBeGreaterThanOrEqual(0);
+	const loaded = dispatchFreight(newWorld(47), galaxy, ON, [earlier]).world;
+	const armed = armMissingShipment(loaded, c.search, c.candidate);
+	expect(armed.galaxies[0].missingShipments).toHaveLength(1);
+	const before = advanceTo(reload(armed), c.v.departureAtS);
+	const out = dispatchFreight(before, galaxy, ON, [c.v]);
+	expect(out.committed).toEqual([]);
+	expect(out.world.galaxies[0].missingShipments).toEqual([]);
+	expect(out.world.galaxies[0].freight).toEqual(before.galaxies[0].freight);
+	const restored = reload(out.world);
+	expect(dispatchFreight(restored, galaxy, ON, [c.v]).world).toBe(restored);
+	const afterLoss = advanceTo(restored, c.b.lossAtS + 1);
+	expect(afterLoss.galaxies[0].missingShipments).toEqual([]);
+	expect(committedManifest(afterLoss, 0, earlier)).toEqual(
+		loaded.galaxies[0].freight!.loads[0].manifest!,
+	);
+	expect(afterLoss.galaxies[0].freight!.loads[0].loss).toBeUndefined();
 });
 
 test("an autonomous incident loss spends its matching cargo and preserves every other load", () => {

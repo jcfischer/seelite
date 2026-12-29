@@ -27,6 +27,8 @@ import {
 	parseFreight,
 	parseFreightManifest,
 	freightLoadId,
+	findLoad,
+	loadManifest,
 	reduceFreight,
 } from "./freight-state";
 import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
@@ -1664,18 +1666,9 @@ export function armMissingShipment(
 		flyingInstance(world, env, shipment.key) !== shipment.instance
 	)
 		return world;
-	const selectedShipment = shipment;
-	const committed = env.freight?.loads.find(
-		(l) =>
-			l.carrier === selectedShipment.key &&
-			l.instance === selectedShipment.instance &&
-			l.voyage === selectedShipment.voyage,
-	);
+	const committed = findLoad(env.freight?.loads, shipment);
 	if (committed) {
-		const cargo = missingShipmentCargo(
-			committed.manifest ??
-				committed.lines.map((l) => ({ good: l.good, tonnes: l.units })),
-		);
+		const cargo = missingShipmentCargo(loadManifest(committed));
 		if (
 			!cargo ||
 			committed.loss ||
@@ -2047,7 +2040,11 @@ export function loseAttacked(
 		loss: { pos: attackedPos(world.seed, row, atS), ...lossRecord(undefined) },
 	});
 	return replayCarrier(
-		loseShipmentFreight(lost, galaxyIndex, row.binding),
+		loseLoad(lost, galaxyIndex, row.binding, {
+			causeKind: "shipment-loss",
+			actorId: row.binding.key,
+			playerRole: "none",
+		}),
 		galaxyIndex,
 		key,
 		trafficKillTransitions(system, { homeStationId }, condition, atS, {
@@ -2106,20 +2103,19 @@ function settleShipmentAttack(
 		: loseAttacked(world, galaxyIndex, row, dueAtS);
 }
 
-function loseShipmentFreight(
+/** Spend a committed hold once, regardless of which loss path observed it. */
+export function loseLoad(
 	world: WorldState,
 	galaxy: number,
-	b: MissingShipmentRow["binding"],
+	identity: { key: CarrierKey; instance: number; voyage: number },
+	cause: Provenance,
 ): WorldState {
-	const load = world.galaxies[galaxy].freight?.loads.find(
-		(l) =>
-			l.carrier === b.key && l.instance === b.instance && l.voyage === b.voyage,
-	);
-	if (!load) return world;
+	const load = findLoad(world.galaxies[galaxy].freight?.loads, identity);
+	if (!load || load.loss) return world;
 	return commitFreight(world, galaxy, undefined, {
 		kind: "lose",
 		id: freightLoadId(load),
-		cause: { causeKind: "shipment-loss", actorId: b.key, playerRole: "none" },
+		cause,
 	}).world;
 }
 
@@ -2164,7 +2160,11 @@ function settleShipmentLoss(
 					}),
 				];
 	return replayCarrier(
-		loseShipmentFreight(lost, galaxyIndex, b),
+		loseLoad(lost, galaxyIndex, b, {
+			causeKind: "shipment-loss",
+			actorId: b.key,
+			playerRole: "none",
+		}),
 		galaxyIndex,
 		b.key,
 		events,
