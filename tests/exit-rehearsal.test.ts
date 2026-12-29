@@ -158,7 +158,7 @@ test.each([
 ])(
 	"a commanded $share of the assist's cap is throttle $throttle",
 	({ share, throttle }) => {
-		const from = flight(FROM, DOWN, []);
+		const from = flight(v3(), v3(0, 0, -1), []);
 		const { nose, up } = from.pose;
 		const command = {
 			engaged: true,
