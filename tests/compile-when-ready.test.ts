@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type * as THREE from "three";
+import { Object3D, PointLight } from "three";
 import {
 	type CompilingRenderer,
 	compileWhenReady,
+	lightFreeRoots,
 } from "../src/compile-when-ready";
 
 const material = (name: string) => ({ name }) as unknown as THREE.Material;
@@ -390,5 +392,34 @@ describe("compileWhenReady with shared programs and concurrent waits", () => {
 			ticks.shift()?.();
 			expect(used).toEqual([1]);
 		});
+	});
+});
+
+describe("lightFreeRoots", () => {
+	const node = (name: string, ...children: THREE.Object3D[]) => {
+		const o = new Object3D();
+		o.name = name;
+		for (const child of children) o.add(child);
+		return o;
+	};
+	const names = (roots: THREE.Object3D[]) => roots.map((r) => r.name);
+
+	test("a subtree with no light is its own root", () => {
+		const tree = node("ship", node("hull"), node("glass"));
+		expect(names(lightFreeRoots(tree))).toEqual(["ship"]);
+	});
+
+	test("a light splits its ancestors into their light-free children", () => {
+		const flood = new PointLight();
+		const tree = node(
+			"scene",
+			node("station", node("dock"), node("hall", flood, node("floor"))),
+			node("planet"),
+		);
+		expect(names(lightFreeRoots(tree))).toEqual(["dock", "floor", "planet"]);
+	});
+
+	test("a light alone yields nothing", () => {
+		expect(lightFreeRoots(new PointLight())).toEqual([]);
 	});
 });

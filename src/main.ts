@@ -1270,7 +1270,7 @@ import {
 	type CommanderOverlayHandle,
 	mountCommanderOverlay,
 } from "./commander-overlay";
-import { compileWhenReady } from "./compile-when-ready";
+import { compileWhenReady, lightFreeRoots } from "./compile-when-ready";
 import {
 	type DeathFrameOutcome,
 	deathFrame,
@@ -6197,7 +6197,7 @@ class Game {
 		let frameStarted = performance.now();
 		for (const [scene, camera] of this.sceneCameras()) {
 			if (scene === this.cabinScene) continue;
-			for (const child of [...scene.children]) {
+			for (const child of lightFreeRoots(scene)) {
 				waits.push(
 					this.withComposerTarget(() =>
 						compileWhenReady(this.renderer, child, camera, scene),
@@ -6261,9 +6261,10 @@ class Game {
 		const compileBodies = (visuals = [...this.bodyVisuals.values()]) => {
 			for (const visual of visuals) {
 				const root = rootOf(visual.group);
-				for (const [scene, camera] of surfaceScenes)
-					if (root === scene)
-						this.renderer.compile(visual.group, camera, scene);
+				const layer = surfaceScenes.find(([scene]) => scene === root);
+				if (!layer) continue;
+				for (const part of lightFreeRoots(visual.group))
+					this.renderer.compile(part, layer[1], layer[0]);
 			}
 		};
 		const before = new Map<string, ReliefPath>();

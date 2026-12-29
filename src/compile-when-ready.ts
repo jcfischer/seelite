@@ -113,3 +113,21 @@ export function compileWhenReady(
 		poll(true);
 	});
 }
+
+/**
+ * The largest subtrees under `object` that hold no light.
+ *
+ * Three's `compile(object, camera, scene)` gathers lights from `scene` and
+ * again from `object` when the two differ, so a subtree compiled against the
+ * scene that holds it must hold no light, or its programs are keyed for too
+ * many lights and compile again on their first draw. A light-holding node is
+ * split into its children; a renderable on such a node is left to its draw.
+ */
+export function lightFreeRoots(object: THREE.Object3D): THREE.Object3D[] {
+	let lit = false;
+	object.traverse((node) => {
+		if ("isLight" in node && node.isLight) lit = true;
+	});
+	if (!lit) return [object];
+	return object.children.flatMap(lightFreeRoots);
+}
