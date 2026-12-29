@@ -187,11 +187,7 @@ interface RockPlacement {
 	berthed?: ReadonlySet<string>;
 }
 
-const placedRocks = (): RockPlacement => ({
-	placed: true,
-	rocks: new Set(),
-	berthed: new Set(),
-});
+const placedRocks = (): RockPlacement => ({ placed: true, rocks: new Set() });
 
 /** Arm transient whole-rock ghosting after placing a ship (collision.md §4.3). */
 export function markShipPlaced(world: World): void {
@@ -2072,6 +2068,7 @@ export function stepWorld(
 	const starts: WorldStarts = solid
 		? worldStarts(world.system, fromTime, extraSolids)
 		: {
+				extraSolids: [],
 				bodies: new Map(
 					world.system.bodies
 						.filter((body) => body.kind === "planet")
@@ -2407,13 +2404,12 @@ const asShipImpact = (impact: WorldImpact): ShipImpact => ({
 	resting: impact.resting,
 });
 
-const startsGhosted = (
-	{ rocks, berthed }: RockPlacement,
-	id: string,
-	solid: Solid,
-) =>
-	rocks.has(id) ||
-	("ghostsWhole" in solid && solid.ghostsWhole === true && !berthed?.has(id));
+const berthedIn = ({ extraSolids }: WorldStarts) =>
+	new Set(
+		extraSolids.flatMap((extra) =>
+			"stationId" in extra ? extra.stationId : [],
+		),
+	);
 
 /**
  * One ship's motion against the world: `worldSolids` from `starts`, swept
@@ -2447,21 +2443,19 @@ function sweepWorld(
 		{ fromTime: clock.fromTime, toTime: world.gameTime },
 		{ rocks: placement !== undefined },
 	);
+	const berthed = berthedIn(starts);
+	const ghosted = new Set(placement?.rocks);
+	if (placement)
+		for (const id of berthed) if (!placement.berthed?.has(id)) ghosted.add(id);
 	const swept = sweepShip(motion, solids, clock.dt, {
 		planeS: cutS,
 		placed: placement?.placed,
-		rockGhosts: owner.flatMap((id, i) =>
-			placement && startsGhosted(placement, id, solids[i]) ? [i] : [],
-		),
+		rockGhosts: owner.flatMap((id, i) => (ghosted.has(id) ? i : [])),
 	});
 	if (placement) {
 		placement.placed = false;
 		placement.rocks = new Set(swept.rockGhosts.map((i) => owner[i]));
-		placement.berthed = new Set(
-			(starts.extraSolids ?? []).flatMap((extra) =>
-				"stationId" in extra ? [extra.stationId] : [],
-			),
-		);
+		placement.berthed = berthed;
 	}
 	return {
 		pos: swept.pos,
@@ -2977,7 +2971,7 @@ export type ExtraSolid = PosedSolid | BerthedSolid;
 /** The world at the top of a step: every solid body's place, and every
  *  placed station's place and pose. Snapshot before the clock moves. */
 export interface WorldStarts {
-	readonly extraSolids?: readonly ExtraSolid[];
+	readonly extraSolids: readonly ExtraSolid[];
 	bodies: ReadonlyMap<string, Vec3>;
 	stations: readonly StationStart[];
 }
@@ -3068,7 +3062,7 @@ export function worldSolids(
 			motions.push(motion);
 		}
 	}
-	for (const extra of starts.extraSolids ?? []) {
+	for (const extra of starts.extraSolids) {
 		const posed =
 			"motion" in extra ? extra : berthedMotion(system, extra, starts, clock);
 		if (!posed) continue;
