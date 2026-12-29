@@ -3080,14 +3080,16 @@ class Game {
 	private readonly freighterIncident = new FreighterIncident(
 		this.stationCommits,
 		{
-			adopt: (transfer, at) =>
+			adopt: (transfer, at) => {
 				this.adoptHoldings(
 					applyHoldEvent(this.holdings(), this.worldAtClock(), {
 						kind: "shipment",
 						transfer,
 						at,
 					}),
-				),
+				);
+				this.offerFollowUps();
+			},
 			say: (message) =>
 				this.adopt(
 					"settlement",
@@ -19941,6 +19943,13 @@ class Game {
 			this.requestMessage = signals?.message ?? "";
 		else if (cause === "dock" && signals?.message)
 			this.requestMessage = signals.message;
+		else if (cause === "tips" && signals?.message)
+			this.requestMessage = [
+				messageText(this.requestMessage),
+				messageText(signals.message),
+			]
+				.filter(Boolean)
+				.join(" ");
 		if (signals?.hullChanged) this.receiveHull(signals.hullChanged);
 		// A refit at a dock moves the bank the ship launches with (#925). A hull
 		// delivered now already took a whole condition. One waiting for the
@@ -19996,6 +20005,23 @@ class Game {
 				.freeT,
 			jumpRangeLy: this.jumpRangeLy,
 		};
+	}
+
+	private offerFollowUps(): void {
+		const context = this.dockedStationContext();
+		if (!context) return;
+		const holdT = holdSummary(
+			this.commander,
+			this.requests,
+			this.commerceWorld,
+		).capacityT;
+		this.adoptHoldings(
+			applyHoldEvent(this.holdings(), this.commerceWorld, {
+				kind: "tips",
+				arc: this.arcPlay(context.station, holdT),
+				at: this.world.gameTime,
+			}),
+		);
 	}
 
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
