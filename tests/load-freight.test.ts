@@ -52,6 +52,7 @@ import {
 	reserveMissingShipment,
 	shipmentSearch,
 	armMissingShipment,
+	loseAttacked,
 	observeScan,
 	parseWorld,
 	serializeWorld,
@@ -1168,19 +1169,73 @@ test("a refused later load drops its forecast and preserves earlier cargo across
 	const loaded = dispatchFreight(newWorld(47), galaxy, ON, [earlier]).world;
 	const armed = armMissingShipment(loaded, c.search, c.candidate);
 	expect(armed.galaxies[0].missingShipments).toHaveLength(1);
-	const before = advanceTo(reload(armed), c.v.departureAtS);
+	const otherRecord = galaxy.systems[8];
+	const crowded = reserveMissingShipment(
+		armed,
+		otherRecord,
+		buildHaulerPlans(galaxy, otherRecord.index, (i) =>
+			generateContents(galaxy.systems[i]),
+		).map((p) => p.actor),
+		ON,
+	);
+	expect(crowded.galaxies[0].missingShipments).toHaveLength(2);
+	const control = crowded.galaxies[0].missingShipments[1];
+	const before = advanceTo(reload(crowded), c.v.departureAtS);
 	const out = dispatchFreight(before, galaxy, ON, [c.v]);
 	expect(out.committed).toEqual([]);
-	expect(out.world.galaxies[0].missingShipments).toEqual([]);
+	expect(out.world.galaxies[0].missingShipments).toEqual([control]);
 	expect(out.world.galaxies[0].freight).toEqual(before.galaxies[0].freight);
 	const restored = reload(out.world);
 	expect(dispatchFreight(restored, galaxy, ON, [c.v]).world).toBe(restored);
 	const afterLoss = advanceTo(restored, c.b.lossAtS + 1);
-	expect(afterLoss.galaxies[0].missingShipments).toEqual([]);
+	expect(afterLoss.galaxies[0].missingShipments).toEqual([control]);
 	expect(committedManifest(afterLoss, 0, earlier)).toEqual(
 		loaded.galaxies[0].freight!.loads[0].manifest!,
 	);
 	expect(afterLoss.galaxies[0].freight!.loads[0].loss).toBeUndefined();
+});
+
+test("losing a real attacked freighter spends its committed hold with saved provenance", () => {
+	const attackRecord = galaxy.systems[8];
+	const fresh = newWorld(47);
+	const later = {
+		...fresh,
+		galaxies: fresh.galaxies.map((env, i) =>
+			i ? env : { ...env, shipmentCadence: { heard: 1, jumpsLeft: 0 } },
+		),
+	};
+	const actors = buildHaulerPlans(galaxy, attackRecord.index, (i) =>
+		generateContents(galaxy.systems[i]),
+	).map((p) => p.actor);
+	const armed = reserveMissingShipment(later, attackRecord, actors, ON);
+	const b = armed.galaxies[0].missingShipments[0].binding;
+	const actor = actors.find((a) => a.key === b.key)!;
+	const leg = flyFreighter(attackRecord, actor, b.voyage + 2).legs.find(
+		(l) => l.voyage === b.voyage && l.direction === b.direction,
+	)!;
+	const v = legVoyage(attackRecord, actor.hullId, leg);
+	const loaded = dispatchFreight(advanceTo(armed, v.departureAtS), galaxy, ON, [
+		v,
+	]).world;
+	expect(loaded.galaxies[0].freight!.loads[0].lines.length).toBeGreaterThan(0);
+	const attacked = advanceTo(loaded, b.lossAtS + 1);
+	const row = attacked.galaxies[0].missingShipments[0];
+	expect(row.phase).toBe("attacked");
+	const lost = loseAttacked(attacked, 0, row, attacked.gameTime);
+	expect(lost.galaxies[0].missingShipments[0].phase).toBe("lost");
+	expect(lost.galaxies[0].freight!.loads[0].loss).toEqual({
+		atS: attacked.gameTime,
+		cause: { causeKind: "shipment-loss", actorId: b.key, playerRole: "none" },
+	});
+	const restored = reload(lost);
+	expect(restored.galaxies[0].freight).toEqual(lost.galaxies[0].freight);
+	const replay = loseFreight(restored, 0, v, {
+		causeKind: "replay",
+		actorId: b.key,
+		playerRole: "none",
+	});
+	expect(replay.world).toBe(restored);
+	expect(replay.manifest).toEqual([]);
 });
 
 test("an autonomous incident loss spends its matching cargo and preserves every other load", () => {

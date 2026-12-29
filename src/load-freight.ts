@@ -172,7 +172,7 @@ export function dispatchFreight(
 		if (out.refused) {
 			if (
 				out.refused !== "disabled" &&
-				!findLoad(current.galaxies[galaxy.index].freight?.loads, v)
+				!findLoad(ready.galaxies[galaxy.index].freight!.loads, v)
 			)
 				current = bindLoadedIncident(current, galaxy.index, v);
 			continue;

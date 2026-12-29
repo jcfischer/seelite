@@ -573,15 +573,11 @@ export class TrafficAuthority {
 				if (!(startedAtS > this.previousProjectionAtS) || startedAtS > atS)
 					return [];
 				const actor = this.actorByKey(route.key)!;
-				const launch =
-					route.phase === "departing"
-						? route
-						: this.project(actor, state, {
-								gameTime: startedAtS,
-								projectionSystem: makeSystem(state.system.record, startedAtS),
-								activeVisit: visitOf(route),
-								recordBerthAssignments: false,
-							});
+				const launch = this.project(actor, state, {
+					gameTime: startedAtS,
+					projectionSystem: makeSystem(state.system.record, startedAtS),
+					activeVisit: visitOf(route),
+				});
 				return launch.phase === "departing" ? [{ actor, route: launch }] : [];
 			}),
 		);
