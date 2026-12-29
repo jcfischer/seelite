@@ -12,11 +12,15 @@ The pose comes from the numbers the drawing is placed by, never from the scene.
 
 | Measured on the drawn hull, the same in all three yards | Largest gap |
 |---|---|
-| Drawn part standing outside the shape | 5.6 m |
+| Drawn part standing outside the shape | 6.0 m |
 | Surface of the shape standing in empty space | 9.7 m |
 
-The welding drones and the plates they carry are left out. They stand about 5 m
-above the work deck, move, and have no solid shape.
+The largest gap is one bracket near the bow. The armour and fittings of node #1688
+stand at most 2.5 m outside.
+
+The welding drones, the plates they carry and the inspection Mite of node #1688
+are left out. They move, stand up to about 7 m outside the hull, and have no solid
+shape.
 
 ## When it exists
 
