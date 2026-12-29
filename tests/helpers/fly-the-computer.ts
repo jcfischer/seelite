@@ -23,7 +23,12 @@
  * supply the station's own seeds, used by its interior and proxy together.
  */
 
-import { type Impact, shipPose, sweepShip } from "../../src/collision";
+import {
+	type Impact,
+	type Primitive,
+	shipPose,
+	sweepShip,
+} from "../../src/collision";
 import { hullSolid } from "./hull-solid";
 import type { StationPlanOfType } from "./station-plan-corpus";
 import {
@@ -52,6 +57,7 @@ import {
 } from "../../src/sim";
 
 const NO_TURN: Angular = Object.freeze({ pitch: 0, yaw: 0, roll: 0 });
+const NOTHING_STAGED: readonly Primitive[] = [];
 import {
 	OUTPOST_FORM,
 	STATION_GEOMETRY,
@@ -65,6 +71,7 @@ import {
 } from "../../src/station-interior";
 import {
 	type StationProxy,
+	proxyPoses,
 	stationProxyOf,
 	stationMotions,
 } from "../../src/station-proxy";
@@ -207,6 +214,9 @@ export interface FlightOptions {
 	 * on purpose.
 	 */
 	proxy?: StationProxy;
+	/** The ships staged at the station, in its static frame, met and flown round
+	 *  as `Game` hands `StationActivity.drawnSolids` over (node #1753). */
+	staged?: readonly Primitive[];
 	/** Explicit plan for seeded collision rows. Historical handling fixtures
 	 * retain berth 1, assembly 0 when omitted, in `HISTORICAL_FORM` — the form
 	 * each role flew when their ceilings were measured — and a row about every
@@ -323,6 +333,19 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	// The station stands at the origin of its own frame, which is the frame
 	// this harness flies in: a proxy at rest, turning with the slot. // glossary-ignore: slot
 	const box = hullSolid(opts.hull);
+	const staged = opts.staged ?? NOTHING_STAGED;
+	const stagedMotion = (from: ApertureFrame, to: ApertureFrame) =>
+		staged.length === 0
+			? []
+			: [
+					{
+						primitives: staged,
+						start: proxyPoses(from, v3()).static,
+						end: proxyPoses(to, v3()).static,
+						velStart: v3(),
+						velEnd: v3(),
+					},
+				];
 	const limitS = opts.limitS ?? GRANT_WINDOW_S;
 	let previousPhase: ComputerPhase = "idle";
 
@@ -416,16 +439,19 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 				velStart: start.vRel,
 				velEnd: ship.vel,
 			},
-			stationMotions(
-				proxy,
-				{
-					gameTime: gameTime - dt,
-					frame: frameAt(gameTime - dt),
-					origin: v3(),
-					vel: v3(),
-				},
-				{ gameTime, frame: nextFrame, origin: v3(), vel: v3() },
-			),
+			[
+				...stationMotions(
+					proxy,
+					{
+						gameTime: gameTime - dt,
+						frame: frameAt(gameTime - dt),
+						origin: v3(),
+						vel: v3(),
+					},
+					{ gameTime, frame: nextFrame, origin: v3(), vel: v3() },
+				),
+				...stagedMotion(frameAt(gameTime - dt), nextFrame),
+			],
 			dt,
 			{ planeS: found ? found.fraction * dt : null },
 		);
