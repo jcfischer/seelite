@@ -1,3 +1,4 @@
+import type { FollowUp } from "./arc-journal";
 import {
 	type CarrierKey,
 	carrierKey,
@@ -21,6 +22,7 @@ import {
 	type JobStationRef,
 	NO_EXCLUDED_STATION,
 	PROCUREMENT_MIN_DEFICIT_T,
+	cargoOf,
 } from "./jobs";
 import { marketStationOf, stationCommodities } from "./market";
 import { RAIDER_LEG_CHANCE, raiderLegChance } from "./raider-slots";
@@ -548,13 +550,18 @@ export const needElsewhere = (
 				offer.family === family && requesterSystem(offer) !== fromSystem,
 		)?.offer ?? null;
 
-/** The offer of `family` this station posts now. */
+/** The job this station posts now that bears out a follow-up, if any. */
 export const needAt = (
 	world: ArcWorld,
 	record: SystemRecord,
 	station: Station,
-	family: JobFamily,
+	tip: FollowUp,
 ): JobOffer | null =>
-	needPlanner(world, family)
+	needPlanner(world, tip.family)
 		.board(record, station)
-		.find((offer) => offer.family === family) ?? null;
+		.find(
+			(offer) =>
+				offer.family === tip.family &&
+				(tip.family !== "procurement" ||
+					cargoOf(offer)?.goodName === tip.goodName),
+		) ?? null;

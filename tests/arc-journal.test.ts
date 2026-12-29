@@ -1098,7 +1098,7 @@ test("dropping an arc whose step vanished from the journal still leaves a receip
 describe("a follow-up record (node #1456)", () => {
 	const tip: JournalArc = {
 		status: "open",
-		followUp: "courier",
+		followUp: { family: "courier", buyer: "merchant" },
 		question: "A tip",
 		answerPayoutCr: 0,
 		finishedStepOfferIds: [],
@@ -1116,9 +1116,23 @@ describe("a follow-up record (node #1456)", () => {
 		});
 		for (const raw of [
 			{ a: tip },
-			{ "followup:a": { ...tip, followUp: "bounty" } },
+			{ "followup:a": { ...tip, followUp: { family: "bounty" } } },
+			{ "followup:a": { ...tip, followUp: { family: "courier", buyer: "" } } },
+			{
+				"followup:a": {
+					...tip,
+					followUp: { family: "procurement", goodName: " " },
+				},
+			},
 		])
 			expect(() => parseArcJournal(raw, {}, 10)).toThrow("unknown follow-up");
+		for (const followUp of [
+			{ family: "courier", goodName: "Food" },
+			{ family: "procurement", goodName: "Food", buyer: "merchant" },
+		])
+			expect(() =>
+				parseArcJournal({ "followup:a": { ...tip, followUp } }, {}, 10),
+			).toThrow("unexpected or missing arc fields");
 	});
 
 	test("only an untaken tip can be withdrawn", () => {

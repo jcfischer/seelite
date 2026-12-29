@@ -1140,7 +1140,9 @@ describe("accepting a follow-up's job (node #1456)", () => {
 	const accept = (followUp: "courier" | undefined, observedAt: number) => {
 		const lead: JournalArc = {
 			status: "open",
-			...(followUp ? { followUp } : {}),
+			...(followUp
+				? { followUp: { family: followUp, buyer: "merchant" } }
+				: {}),
 			question: "A tip",
 			answerPayoutCr: 0,
 			finishedStepOfferIds: [],

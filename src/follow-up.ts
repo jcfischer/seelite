@@ -1,7 +1,7 @@
 import {
 	arcAction,
 	FOLLOW_UP_PREFIX,
-	type FollowUpFamily,
+	type FollowUp,
 	followUpStale,
 } from "./arc-journal";
 import type { ArcPlay, DockSentence } from "./arc-play";
@@ -20,12 +20,21 @@ const HOURS = DERELICT_SALVAGER_S / 3600;
 
 interface Introduction {
 	id: string;
-	from: string;
+	from: () => string;
 	stationId: string;
 	atS: number;
-	family: FollowUpFamily;
+	source: { family: "procurement" } | { family: "courier"; buyer: string };
 	trusted: boolean;
 }
+
+const distrusts = (
+	row: MissingShipmentRow,
+	buyer: string,
+	now: number,
+): boolean =>
+	row.memory!.promises.some(
+		(p) => p.beneficiary === buyer && distrustedAt(p, now),
+	);
 
 function introductions(
 	world: WorldState,
@@ -44,24 +53,23 @@ function introductions(
 	const met = m.facts.find((f) => f.id === "introduction");
 	if (met)
 		out.push({
-			id: `${prefix}contact`,
-			from: `${met.knower} at ${met.source}`,
+			id: `${prefix}captain`,
+			from: () => `${met.knower} at ${met.source}`,
 			stationId: from,
 			atS: met.atS,
-			family: "procurement",
+			source: { family: "procurement" },
 			trusted: !row.attack?.byPilot,
 		});
-	const distrusts = (buyer: string) =>
-		m.promises.some((p) => p.beneficiary === buyer && distrustedAt(p, now));
-	const receipt = m.receipts.find((r) => !distrusts(r.buyer)) ?? m.receipts[0];
+	const receipt =
+		m.receipts.find((r) => !distrusts(row, r.buyer, now)) ?? m.receipts[0];
 	if (receipt)
 		out.push({
 			id: `${prefix}buyer`,
-			from: `the ${receipt.buyer} at ${stationName(to)}`,
+			from: () => `the ${receipt.buyer} at ${stationName(to)}`,
 			stationId: to,
 			atS: receipt.atS,
-			family: "courier",
-			trusted: !distrusts(receipt.buyer),
+			source: { family: "courier", buyer: receipt.buyer },
+			trusted: !distrusts(row, receipt.buyer, now),
 		});
 	return out;
 }
@@ -69,6 +77,66 @@ function introductions(
 export interface FollowUpResult {
 	state: RequestsState;
 	message: DockSentence[] | null;
+}
+
+function withdrawnBySource(
+	state: RequestsState,
+	row: MissingShipmentRow,
+	intro: Introduction,
+	now: number,
+): boolean {
+	const arc = state.arcsById[intro.id];
+	if (!("current" in arc) || arc.current.kind !== "lead") return false;
+	return arc.followUp?.family === "courier"
+		? distrusts(row, arc.followUp.buyer, now)
+		: !intro.trusted;
+}
+
+function openTip(
+	state: RequestsState,
+	{ world, site }: ArcPlay,
+	intro: Introduction,
+): { state: RequestsState; message: DockSentence } | null {
+	const offer = needElsewhere(world, site.record.index, intro.source.family);
+	if (!offer) return null;
+	const system = world.systems.find(
+		(s) => s.index === systemIndexOfKey(offer.requester.carrierKey),
+	)!;
+	const followUp: FollowUp =
+		intro.source.family === "procurement"
+			? { family: "procurement", goodName: cargoOf(offer)!.goodName }
+			: intro.source;
+	const need =
+		followUp.family === "procurement"
+			? `is short of ${followUp.goodName}`
+			: "has a delivery waiting";
+	const from = intro.from();
+	const question = `A tip from ${from}: ${offer.requesterName} in ${system.name} ${need}.`;
+	const opened = arcAction(state, {
+		kind: "open",
+		id: intro.id,
+		question,
+		answerPayoutCr: 0,
+		followUp,
+		current: {
+			kind: "lead",
+			requester: {
+				galaxyIndex: offer.requester.galaxyIndex,
+				carrierKey: offer.requester.carrierKey,
+			},
+			requesterName: `${offer.requesterName} (${system.name})`,
+			source: from,
+			observedAt: intro.atS,
+		},
+	});
+	return {
+		state: opened.state,
+		message: {
+			text: opened.ok
+				? `${question} It is in your Journal for ${HOURS} h and commits you to nothing.`
+				: `A tip from ${from} is waiting. ${opened.message}`,
+		},
+	};
 }
 
 /**
@@ -79,9 +147,10 @@ export interface FollowUpResult {
 export function followUpsAt(
 	state: RequestsState,
 	world: WorldState,
-	{ world: arcWorld, site }: ArcPlay,
+	play: ArcPlay,
 	now: number,
 ): FollowUpResult {
+	const { world: arcWorld, site } = play;
 	let current = state;
 	const messages: DockSentence[] = [];
 	const close = (id: string, answer: string) => {
@@ -97,7 +166,7 @@ export function followUpsAt(
 		for (const row of env.missingShipments)
 			for (const intro of introductions(world, row, now)) {
 				if (current.arcsById[intro.id]) {
-					if (!intro.trusted)
+					if (withdrawnBySource(current, row, intro, now))
 						close(intro.id, "Concluded: the tip was withdrawn.");
 					continue;
 				}
@@ -109,39 +178,10 @@ export function followUpsAt(
 					intro.stationId !== site.station.id
 				)
 					continue;
-				const offer = needElsewhere(arcWorld, site.record.index, intro.family);
-				if (!offer) continue;
-				const system = arcWorld.systems.find(
-					(s) => s.index === systemIndexOfKey(offer.requester.carrierKey),
-				)!;
-				const need =
-					intro.family === "procurement"
-						? `is short of ${cargoOf(offer)!.goodName}`
-						: "has a delivery waiting";
-				const question = `A tip from ${intro.from}: ${offer.requesterName} in ${system.name} ${need}.`;
-				const opened = arcAction(current, {
-					kind: "open",
-					id: intro.id,
-					question,
-					answerPayoutCr: 0,
-					followUp: intro.family,
-					current: {
-						kind: "lead",
-						requester: {
-							galaxyIndex: offer.requester.galaxyIndex,
-							carrierKey: offer.requester.carrierKey,
-						},
-						requesterName: `${offer.requesterName} (${system.name})`,
-						source: intro.from,
-						observedAt: intro.atS,
-					},
-				});
+				const opened = openTip(current, play, intro);
+				if (!opened) continue;
 				current = opened.state;
-				messages.push({
-					text: opened.ok
-						? `${question} It is in your Journal for ${HOURS} h and commits you to nothing.`
-						: `A tip from ${intro.from} is waiting. ${opened.message}`,
-				});
+				messages.push(opened.message);
 			}
 	return {
 		state: current,

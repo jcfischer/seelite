@@ -543,7 +543,7 @@ _Avoid_: Arc, quest (on the glass; both stay in code and specs)
 
 **Personal tip**:
 A one-step **Pursuit** offered by someone the pilot helped: a rescued captain or the buyer of a flight recording. It names one posted job in another system, with its source and age. `docs/specs/missions-and-requests.md` §6 owns its rules and `src/follow-up.ts` implements them (node #1456).
-_Avoid_: Follow-up mission
+_Avoid_: Follow-up mission <!-- glossary-ignore: Mission -->
 
 **Sweep reading**:
 A dated system-scale observation from the pilot's own Long-Range Scanner: generated source identity, a general region and observation time. `docs/specs/system-sweep.md` owns its charge, refresh and age rules; `SweepReading` in `system-sweep.ts` is persisted in `CommanderRecord.sweepReadings`. A completed sweep replaces this system's readings, including absences; between sweeps they age unchanged. Separate from a retained **Lead** in Requests: it has no confirmation action, identified carrier reference or condition snapshot. Neither grants discovery or targeting. Completing a sweep also charts one undiscovered stellar belt site, when available, through `recordBeltSweep`. The per-galaxy knowledge row remains authoritative.

@@ -5,7 +5,7 @@ A rescued captain, or the buyer of a first-hand flight recording, tells the pilo
 ## Where it lives
 
 - `src/follow-up.ts` decides who tips, about what, and when a tip closes.
-- `needElsewhere` and `needAt` in `src/arcs.ts` find the offer through the arc composer.
+- `needElsewhere` and `needAt` in `src/arcs.ts` find the offer in the station boards.
 - The record is an ordinary `arcsById` entry, so capacity, the Journal, the Board line and death restore come from the pursuit code.
 
 ## Defaults
@@ -27,7 +27,7 @@ Default: The save version is not raised. `followUp` is an optional field on a ne
 | Captain home at CEEDAR, recording sold at DIRA | two dated tips, 2 of 3 pursuits |
 | Buyer's tip declined, then reload | stays declined; captain's tip stays open |
 | Jump to the named system and dock | the station posts the Procurement job |
-| Deliver and report | pays 95 Cr, the job's own reward; tip concluded |
+| Deliver and report | pays 95 Cr, the job's own pay; tip concluded |
 | Reload | both tips read in Past |
 
 The screenshots are `06-personal-tips.png` and `07-personal-conclusion.png`. They are not committed.

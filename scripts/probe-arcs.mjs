@@ -97,7 +97,7 @@ async function personalFollowUp() {
 	console.log(
 		`HOOK seed ${FOLLOW_UP_SEED}: ${fixture.key} lost, pod and recorder aboard, Food shortage set one jump out`,
 	);
-	const contact = `followup:${fixture.incident}:contact`;
+	const captain = `followup:${fixture.incident}:captain`;
 	const buyer = `followup:${fixture.incident}:buyer`;
 	const LEFT = '[data-live-panel="left"]';
 	const settle = () =>
@@ -174,7 +174,7 @@ async function personalFollowUp() {
 	await park(fixture.from);
 	await page.waitForFunction(
 		(id) => !!window.__seelite.commanderRecord().requests.arcsById[id],
-		contact,
+		captain,
 		{ timeout: 60000 },
 	);
 	await park(fixture.to);
@@ -190,6 +190,7 @@ async function personalFollowUp() {
 		`${offered} · ${threads.join(" | ")}`,
 	);
 	await page.screenshot({ path: `${out}/06-personal-tips.png` });
+	const declined = (await arc(buyer)).question;
 	await page
 		.locator(
 			`${LEFT} [data-live-request-action="drop-arc"][data-live-request-id="${buyer}"]`,
@@ -200,10 +201,10 @@ async function personalFollowUp() {
 	check(
 		"the declined tip stays declined and the other stays open across a reload",
 		(await arc(buyer))?.status === "dropped" &&
-			(await arc(contact))?.status === "open",
+			(await arc(captain))?.status === "open",
 	);
 
-	const target = (await arc(contact)).current.requester.carrierKey;
+	const target = (await arc(captain)).current.requester.carrierKey;
 	const system = Number(target.split(":")[0]);
 	const flown = await page.evaluate((index) => {
 		const g = window.__seelite;
@@ -265,7 +266,7 @@ async function personalFollowUp() {
 	check(
 		"the report pays the job's own reward once and concludes the tip",
 		Math.abs(paid - step.rewardCr) < 0.01 &&
-			(await arc(contact))?.status === "answered",
+			(await arc(captain))?.status === "answered",
 		`${paid} of ${step.rewardCr} Cr`,
 	);
 	await reload();
@@ -273,9 +274,14 @@ async function personalFollowUp() {
 	const past = await page
 		.locator(`${LEFT} [data-live-request-section="past"]`)
 		.innerText();
+	const declinedRow = await page
+		.locator(`${LEFT} [data-live-arc-past][data-live-arc-outcome="dropped"]`)
+		.allInnerTexts();
 	check(
 		"the conclusion and the declined tip both read in Past after a reload",
 		past.includes("Concluded: you reported") &&
+			declinedRow.length === 1 &&
+			declinedRow[0].includes(declined) &&
 			(await page.locator(`${LEFT} [data-live-arc]`).count()) === 0,
 		past,
 	);

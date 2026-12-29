@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { arcsOnDock, messageText } from "../src/arc-play";
 import { type JournalArc, MAX_OPEN_ARCS } from "../src/arc-journal";
 import { followUpsAt } from "../src/follow-up";
+import { needAt } from "../src/arcs";
 import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
 import { recordTrade } from "../src/deficits";
 import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
@@ -10,7 +11,7 @@ import { generateGalaxy } from "../src/galaxy";
 import { applyHoldEvent, type Holdings } from "../src/holdings";
 import { HULL_SPECS } from "../src/hull";
 import { emptyPending } from "../src/ladder";
-import { canPostJobs } from "../src/jobs";
+import { canPostJobs, cargoOf } from "../src/jobs";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
 import { journalBody, journalSections } from "../src/requests-view";
 import {
@@ -189,7 +190,7 @@ const sold = (g = fresh()): Game =>
 		refinery,
 	);
 
-const CONTACT = `followup:${incidentId}:contact`;
+const CAPTAIN = `followup:${incidentId}:captain`;
 const BUYER = `followup:${incidentId}:buyer`;
 
 const press = (
@@ -249,11 +250,14 @@ const journal = (g: Game) =>
 const memoryOf = (g: Game) => g.world.galaxies[0].missingShipments[0].memory;
 
 describe("a personal follow-up after a rescue (node #1456)", () => {
-	test("the contact offers a sourced, dated tip that commits nothing", () => {
+	test("the captain offers a sourced, dated tip that commits nothing", () => {
 		const g = rescued();
-		const arc = g.holdings.requests.arcsById[CONTACT];
-		expect(arc).toMatchObject({ status: "open", followUp: "procurement" });
-		const site = targetOf(g, CONTACT);
+		const arc = g.holdings.requests.arcsById[CAPTAIN];
+		expect(arc).toMatchObject({
+			status: "open",
+			followUp: { family: "procurement", goodName: "Food" },
+		});
+		const site = targetOf(g, CAPTAIN);
 		expect(site.record.index).not.toBe(rescue.record.index);
 		expect(g.message).toContain("A tip from");
 		expect(g.message).toContain(
@@ -269,7 +273,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 
 	test("followed across a reload, it pays the job once and concludes", () => {
 		let g = reload(rescued());
-		const site = targetOf(g, CONTACT);
+		const site = targetOf(g, CAPTAIN);
 		const bound = arcsOnDock(
 			g.holdings.requests,
 			playAt(g, site).world,
@@ -282,13 +286,13 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		g = dockAt(g, site);
 		const step = stepAt(g, site)!;
 		expect(step.family).toBe("procurement");
-		const question = g.holdings.requests.arcsById[CONTACT].question;
+		const question = g.holdings.requests.arcsById[CAPTAIN].question;
 		expect(g.message).toBe(
 			`${step.title} is on this station's Board. ${question}`,
 		);
 		expect(journal(g)).toContain("Decline tip");
 		g = press(g, site, "accept", step.id);
-		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toMatchObject({
 			current: { kind: "step", offerId: step.id },
 		});
 		const cargo = step.operand as { goodName: string; tonnes: number };
@@ -307,7 +311,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 			world: { ...g.world, gameTime: g.world.gameTime + DERELICT_SALVAGER_S },
 		};
 		expect(
-			dockAt(late, home).holdings.requests.arcsById[CONTACT],
+			dockAt(late, home).holdings.requests.arcsById[CAPTAIN],
 		).toMatchObject({
 			status: "open",
 		});
@@ -315,7 +319,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		const before = g.holdings.commander.credits;
 		g = press(g, site, "report", step.id);
 		expect(g.holdings.commander.credits - before).toBeCloseTo(step.rewardCr);
-		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toMatchObject({
 			status: "answered",
 			stepCount: 1,
 		});
@@ -327,18 +331,18 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		g = press(g, site, "report", step.id);
 		expect(g.holdings.commander.credits).toBe(paid);
 		g = dockAt(g, home);
-		expect(g.holdings.requests.arcsById[CONTACT].status).toBe("answered");
-		expect(Object.keys(g.holdings.requests.arcsById)).toEqual([CONTACT]);
+		expect(g.holdings.requests.arcsById[CAPTAIN].status).toBe("answered");
+		expect(Object.keys(g.holdings.requests.arcsById)).toEqual([CAPTAIN]);
 	});
 
 	test("declining leaves the rescue as it was and is not offered again", () => {
 		let g = rescued();
 		const memory = memoryOf(g);
-		g = press(g, home, "drop-arc", CONTACT);
-		expect(g.holdings.requests.arcsById[CONTACT].status).toBe("dropped");
+		g = press(g, home, "drop-arc", CAPTAIN);
+		expect(g.holdings.requests.arcsById[CAPTAIN].status).toBe("dropped");
 		expect(memoryOf(g)).toEqual(memory);
 		g = dockAt(reload(g), home);
-		expect(g.holdings.requests.arcsById[CONTACT].status).toBe("dropped");
+		expect(g.holdings.requests.arcsById[CAPTAIN].status).toBe("dropped");
 		expect(
 			journalSections({ state: g.holdings.requests, offers: [], now: 0 })
 				.pursuits,
@@ -347,7 +351,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 
 	test("an untaken tip expires after one salvage interval into history", () => {
 		let g = rescued();
-		const site = targetOf(g, CONTACT);
+		const site = targetOf(g, CAPTAIN);
 		g = dockAt(g, site);
 		const step = stepAt(g, site)!;
 		const memory = memoryOf(g);
@@ -357,7 +361,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		});
 		expect(stepAt(g, site)).toBeUndefined();
 		g = dockAt(g, home);
-		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toMatchObject({
 			status: "answered",
 			answer: "Concluded: the tip went stale before you took it.",
 		});
@@ -373,22 +377,44 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		expect(g.holdings.requests.arcsById).toEqual({});
 		expect(g.message).not.toContain("A tip from");
 		g = dockAt({ ...g, world: needy(g.world) }, home);
-		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toMatchObject({
 			status: "open",
 		});
 	});
 
 	test("a need that is gone withdraws the tip without using it up", () => {
 		let g = rescued();
-		const site = targetOf(g, CONTACT);
+		const site = targetOf(g, CAPTAIN);
 		const met = structuredClone(g.world);
 		met.galaxies[0].deficits = {};
 		g = dockAt({ ...g, world: met }, site);
-		expect(g.holdings.requests.arcsById[CONTACT]).toBeUndefined();
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toBeUndefined();
 		expect(g.message).toStartWith("The need here is gone. A tip from ");
 		expect(g.message).toEndWith(" No longer true.");
 		g = dockAt({ ...g, world: needy(g.world) }, home);
-		expect(g.holdings.requests.arcsById[CONTACT]).toBeDefined();
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toBeDefined();
+	});
+
+	test("another shortage does not stand in for the one the tip named", () => {
+		const g = rescued();
+		const site = targetOf(g, CAPTAIN);
+		const world = structuredClone(g.world);
+		world.galaxies[0].deficits = recordTrade({}, shortKey, {
+			goodName: "Machinery",
+			units: 30,
+			gameTimeMin: world.gameTime / 60,
+			holdT: 20,
+		});
+		const other = needAt(
+			playAt({ ...g, world }, site).world,
+			site.record,
+			site.station,
+			{ family: "procurement", goodName: "Machinery" },
+		);
+		expect(cargoOf(other!)!.goodName).toBe("Machinery");
+		const after = dockAt({ ...g, world }, site);
+		expect(after.holdings.requests.arcsById[CAPTAIN]).toBeUndefined();
+		expect(after.message).toStartWith("The need here is gone.");
 	});
 
 	test("a full journal takes no tip until there is room", () => {
@@ -402,7 +428,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 						`followup:other-${i}:contact`,
 						{
 							status: "open" as const,
-							followUp: "courier" as const,
+							followUp: { family: "courier" as const, buyer: "merchant" },
 							question: `Tip ${i}`,
 							answerPayoutCr: 0,
 							finishedStepOfferIds: [],
@@ -418,77 +444,11 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 			},
 		};
 		let g = rescued(full);
-		expect(g.holdings.requests.arcsById[CONTACT]).toBeUndefined();
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toBeUndefined();
 		expect(g.message).toContain("is waiting. You already have");
 		g = press(g, home, "drop-arc", "followup:other-0:contact");
 		g = dockAt(g, home);
-		expect(g.holdings.requests.arcsById[CONTACT]).toBeDefined();
-	});
-});
-
-describe("a personal follow-up from an evidence buyer (node #1456)", () => {
-	test("the buyer of a first-hand recording gives a courier lead elsewhere", () => {
-		let g = sold();
-		expect(g.holdings.requests.arcsById[BUYER]).toMatchObject({
-			status: "open",
-			followUp: "courier",
-		});
-		const site = targetOf(g, BUYER);
-		expect(site.record.index).not.toBe(rescue.record.index);
-		expect(g.holdings.requests.arcsById[BUYER].question).toBe(
-			`A tip from the merchant at ${refinery.station.name}: ${site.station.name} in ${site.record.name} has a delivery waiting.`,
-		);
-		g = dockAt(reload(g), site);
-		expect(stepAt(g, site)!.family).toBe("courier");
-		expect(g.holdings.requests.arcsById[CONTACT]).toBeUndefined();
-	});
-
-	test("a buyer who has heard of a broken promise gives nothing", () => {
-		const g = sold();
-		const world = structuredClone(g.world);
-		const row = world.galaxies[0].missingShipments[0];
-		row.memory!.promises.push({
-			id: "recording-exclusive",
-			kind: "exclusive",
-			subject: "recording",
-			beneficiary: "merchant",
-			destination: rescue.binding.to,
-			atS: world.gameTime,
-			untilS: world.gameTime + 100,
-			status: "broken",
-			breach: {
-				buyer: "authority",
-				atS: world.gameTime,
-				heardAtS: world.gameTime,
-			},
-		});
-		const after = dockAt({ ...g, world }, refinery);
-		expect(after.holdings.requests.arcsById[BUYER]).toMatchObject({
-			status: "answered",
-			answer: "Concluded: the tip was withdrawn.",
-		});
-		const never = dockAt(
-			{
-				...g,
-				world,
-				holdings: {
-					...g.holdings,
-					requests: { ...g.holdings.requests, arcsById: {} },
-				},
-			},
-			refinery,
-		);
-		expect(never.holdings.requests.arcsById).toEqual({});
-	});
-
-	test("an old sale is stale and gives nothing", () => {
-		const g = sold();
-		g.holdings = {
-			...g.holdings,
-			requests: { ...g.holdings.requests, arcsById: {} },
-		};
-		g.world = { ...g.world, gameTime: g.world.gameTime + DERELICT_SALVAGER_S };
-		expect(dockAt(g, refinery).holdings.requests.arcsById).toEqual({});
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toBeDefined();
 	});
 });
 
@@ -503,6 +463,7 @@ const brokenPromise = (
 	g: Game,
 	beneficiary: "merchant" | "authority",
 	heard: boolean,
+	buyer = "other",
 ): Game => {
 	const world = structuredClone(g.world);
 	const at = world.gameTime;
@@ -515,10 +476,68 @@ const brokenPromise = (
 		atS: at,
 		untilS: at + 100,
 		status: heard ? "broken" : "pending",
-		...(heard ? { breach: { buyer: "other", atS: at, heardAtS: at } } : {}),
+		...(heard ? { breach: { buyer, atS: at, heardAtS: at } } : {}),
 	});
 	return { ...g, world };
 };
+
+describe("a personal follow-up from an evidence buyer (node #1456)", () => {
+	test("the buyer of a first-hand recording gives a courier lead elsewhere", () => {
+		let g = sold();
+		expect(g.holdings.requests.arcsById[BUYER]).toMatchObject({
+			status: "open",
+			followUp: { family: "courier", buyer: "merchant" },
+		});
+		const site = targetOf(g, BUYER);
+		expect(site.record.index).not.toBe(rescue.record.index);
+		expect(g.holdings.requests.arcsById[BUYER].question).toBe(
+			`A tip from the merchant at ${refinery.station.name}: ${site.station.name} in ${site.record.name} has a delivery waiting.`,
+		);
+		g = dockAt(reload(g), site);
+		expect(stepAt(g, site)!.family).toBe("courier");
+		expect(g.holdings.requests.arcsById[CAPTAIN]).toBeUndefined();
+	});
+
+	test("a buyer who has heard of a broken promise gives nothing", () => {
+		const broken = brokenPromise(sold(), "merchant", true, "authority");
+		expect(
+			dockAt(broken, refinery).holdings.requests.arcsById[BUYER],
+		).toMatchObject({
+			status: "answered",
+			answer: "Concluded: the tip was withdrawn.",
+		});
+		expect(
+			dockAt(withoutTips(broken), refinery).holdings.requests.arcsById,
+		).toEqual({});
+	});
+
+	test("the buyer who tipped is the one whose trust counts", () => {
+		const both = handOver(sold(), "recording-authority", refinery);
+		const after = dockAt(brokenPromise(both, "merchant", true), refinery);
+		expect(after.holdings.requests.arcsById[BUYER]).toMatchObject({
+			status: "answered",
+			answer: "Concluded: the tip was withdrawn.",
+		});
+	});
+
+	test("lost trust leaves an accepted tip alone", () => {
+		let g = sold();
+		const site = targetOf(g, BUYER);
+		g = dockAt(g, site);
+		g = press(g, site, "accept", stepAt(g, site)!.id);
+		g = dockAt(brokenPromise(g, "merchant", true), refinery);
+		expect(g.holdings.requests.arcsById[BUYER]).toMatchObject({
+			status: "open",
+			current: { kind: "step" },
+		});
+	});
+
+	test("an old sale is stale and gives nothing", () => {
+		const g = withoutTips(sold());
+		g.world = { ...g.world, gameTime: g.world.gameTime + DERELICT_SALVAGER_S };
+		expect(dockAt(g, refinery).holdings.requests.arcsById).toEqual({});
+	});
+});
 
 describe("who is still trusted, and where a tip is given (node #1456)", () => {
 	test("only a heard breach against that buyer costs the tip", () => {
