@@ -1,3 +1,10 @@
+import {
+	committedManifest,
+	departureVoyage,
+	dispatchFreight,
+	loseFreight,
+} from "./load-freight";
+import type { IndustryPolicy } from "./world-state";
 import { type FieldPlan, fieldCentreVelocity } from "./asteroid-field";
 import {
 	type AttackSite,
@@ -3325,6 +3332,7 @@ class Game {
 		root.name = "relay-tender";
 		return root;
 	})();
+	industryPolicy: IndustryPolicy | undefined;
 	private readonly traffic = new TrafficAuthority({
 		gameTime: () => this.world.gameTime,
 		galaxy: () => this.world.galaxy,
@@ -3339,6 +3347,31 @@ class Game {
 		dockingStates: () => this.visit.dockingStates,
 		laneRequests: () => this.visit.laneRequests,
 		dock: () => this.visit.dock,
+		departures: (launches) => {
+			if (!this.industryPolicy?.freight) return;
+			const voyages = launches.flatMap(({ actor, route }) => {
+				const v = departureVoyage({
+					galaxy: this.world.galaxy,
+					record: this.world.system.record,
+					actor,
+					route,
+					instance: this.carrierCondition(actor.key).instanceOrdinal,
+					hauler: [...this.traffic.haulers].find(
+						(p) => p.actor.key === actor.key,
+					),
+				});
+				return v ? [v] : [];
+			});
+			if (!voyages.length) return;
+			const world = this.worldAtClock();
+			const out = dispatchFreight(
+				world,
+				this.world.galaxy,
+				this.industryPolicy,
+				voyages,
+			);
+			if (out.world !== world) this.adoptWorld(out.world);
+		},
 	});
 	get trafficSystemIndex(): number {
 		return this.traffic.systemIndex;
@@ -8219,6 +8252,7 @@ class Game {
 			this.commerceWorld,
 			record,
 			this.trafficActors,
+			this.industryPolicy,
 		);
 		if (search && this.shipmentArrivalAllowsPast === false) {
 			search.searchStartAtS = this.world.gameTime;
@@ -8699,6 +8733,7 @@ class Game {
 			this.scrapTrafficCarrier(
 				actor,
 				fight,
+				before.instanceOrdinal,
 				this.trafficManifest(
 					actor,
 					before.instanceOrdinal,
@@ -8760,6 +8795,14 @@ class Game {
 	private trafficVoyage(actor: TrafficActor): number {
 		return (
 			this.trafficEngagements.get(actor.key)?.voyageOrdinal ??
+			this.commerceWorld.galaxies[
+				this.world.system.record.galaxy
+			].freight?.loads.find(
+				(l) =>
+					l.carrier === actor.key &&
+					l.instance === this.carrierCondition(actor.key).instanceOrdinal &&
+					!l.loss,
+			)?.voyage ??
 			flownVoyageOrdinal(
 				this.trafficRouteByKey(actor.key),
 				trafficScheduleAt(actor, this.world.gameTime).awayOrdinal,
@@ -8775,6 +8818,12 @@ class Game {
 		voyageOrdinal: number,
 	) {
 		const record = this.trafficHomeRecord(actor);
+		const committed = committedManifest(this.commerceWorld, record.galaxy, {
+			key: actor.key,
+			instance: instanceOrdinal,
+			voyage: voyageOrdinal,
+		});
+		if (committed !== undefined) return committed;
 		return carrierManifest(
 			record.seed,
 			actor.key,
@@ -8971,8 +9020,23 @@ class Game {
 	private scrapTrafficCarrier(
 		actor: TrafficActor,
 		engagement: Engagement,
+		instance: number,
 		manifest: ReturnType<Game["trafficManifest"]>,
 	) {
+		const spent = loseFreight(
+			this.commerceWorld,
+			this.world.system.record.galaxy,
+			{
+				key: actor.key,
+				instance,
+				voyage: engagement.voyageOrdinal,
+			},
+			{ causeKind: "destroyed", actorId: actor.key, playerRole: "none" },
+		);
+		if (spent.manifest !== undefined) {
+			manifest = spent.manifest;
+			this.adoptWorld(spent.world);
+		}
 		const tethered = this.leaveWreck(actor.key, engagement.flight.ship.pos);
 		this.leg.canisters = [
 			...this.leg.canisters,
@@ -9315,7 +9379,19 @@ class Game {
 			this.world.system.record.galaxy,
 			actor.key,
 			this.world.gameTime,
-			{ instanceOrdinal, voyageOrdinal: this.trafficVoyage(actor) },
+			{
+				instanceOrdinal,
+				voyageOrdinal: this.trafficVoyage(actor),
+				manifest: committedManifest(
+					this.commerceWorld,
+					this.world.system.record.galaxy,
+					{
+						key: actor.key,
+						instance: instanceOrdinal,
+						voyage: this.trafficVoyage(actor),
+					},
+				),
+			},
 		);
 		this.saveDirty();
 		if (HULL_SPECS[actor.hullId].role === "capital")
@@ -20174,6 +20250,7 @@ class Game {
 		const readMarket = () =>
 			stationMarketScreen({
 				station: market,
+				stockMovements: envelope.freight?.stations[stationKey]?.goods,
 				economy,
 				gameTimeMin,
 				deficitOf: (goodName) =>
@@ -21466,6 +21543,8 @@ class Game {
 			commander: this.commander,
 			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
+			stockMovements:
+				context.envelope.freight?.stations[context.stationKey]?.goods,
 			station: context.market,
 			stationKey: context.stationKey,
 			economy: context.economy,

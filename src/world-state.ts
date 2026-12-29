@@ -1,3 +1,4 @@
+import type { ManifestLine } from "./carrier-manifest";
 import {
 	displayAmount,
 	emptyAccount,
@@ -24,6 +25,10 @@ import {
 	type FreightRefusal,
 	type FreightState,
 	parseFreight,
+	parseFreightManifest,
+	freightLoadId,
+	findLoad,
+	loadManifest,
 	reduceFreight,
 } from "./freight-state";
 import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
@@ -48,6 +53,7 @@ import {
 	type MissingShipment,
 	type MissingShipmentInput,
 	poseMatchesBinding,
+	missingShipmentCargo,
 	replayMissingShipment,
 } from "./missing-shipment";
 import {
@@ -400,28 +406,7 @@ export interface ObservedRecovery {
 	completesAt: number;
 }
 
-/**
- * `carrier-identity.md` §5's scan observation, and nothing else.
- *
- * **What was read is not stored.** Standing and the hold are pure functions, so
- * the reading is re-derived from these four terms at display time — the same
- * idiom `knownPrivateFacts.blackMarket` two lines below is built on, and for the
- * same reason: a stored copy would duplicate derivable state inside a versioned
- * save.
- *
- * **The two ordinals are here because #362 made them unrecoverable.** The
- * instance the reading was taken on, and the voyage it was taken during, are
- * what `carrierStanding` and `carrierManifest` need as arguments; the voyage is
- * `flownVoyageOrdinal`, which depends on the route as it stood at that moment
- * and cannot be recomputed from the clock. A row that stored only the clock
- * would re-derive a *different* hold than the one the pilot was shown, which is
- * the disagreement §5 refuses to ship.
- *
- * **A condition observation is not here, and that is the shape's whole point.**
- * F5 grants a scan its standing and its hold, not its hull condition: writing
- * `operational` because the ship is visibly flying would be knowledge the verb
- * did not earn, shown on the galaxy map as though the pilot had checked.
- */
+/** A dated scan retains committed cargo; absent cargo uses the legacy voyage draw. */
 export interface CarrierScanObservation {
 	observedAt: number;
 	source: string;
@@ -435,6 +420,7 @@ export interface CarrierScanObservation {
 	 *  two answers to one question.
 	 */
 	observedVoyageOrdinal: number;
+	manifest?: readonly ManifestLine[];
 }
 
 /**
@@ -1574,7 +1560,7 @@ export function freightStockNow(
 	record: SystemRecord,
 ): FreightSnapshot {
 	const env = world.galaxies[record.galaxy];
-	return freightSnapshot({
+	const snapshot = freightSnapshot({
 		records: [record],
 		deficits: env.deficits,
 		atS: world.gameTime,
@@ -1584,6 +1570,19 @@ export function freightStockNow(
 			.filter((row) => row.resolvedAtS === undefined)
 			.map(({ binding }) => binding),
 	});
+	for (const [key, port] of Object.entries(snapshot.ports))
+		for (const [good, row] of Object.entries(port.goods))
+			row.stock = freightStock(
+				world,
+				record.galaxy,
+				key as CarrierKey,
+				good,
+				row.stock,
+			);
+	return {
+		...snapshot,
+		...(env.freight ? { committed: env.freight.loads } : {}),
+	};
 }
 
 /** What a selection on arrival searches, or null when no incident is due. */
@@ -1665,6 +1664,29 @@ export function armMissingShipment(
 						lastSeenAtS(shipment.key) >= shipment.lossAtS
 					: seenSincePlanned(shipment, lastSeenAtS(shipment.key))))) ||
 		flyingInstance(world, env, shipment.key) !== shipment.instance
+	)
+		return world;
+	const committed = findLoad(env.freight?.loads, shipment);
+	if (committed) {
+		const cargo = missingShipmentCargo(loadManifest(committed));
+		if (
+			!cargo ||
+			committed.loss ||
+			committed.departedAtS >= shipment.lossAtS ||
+			committed.departedAtS < shipment.scheduledDepartureAtS
+		)
+			return world;
+		shipment = {
+			...shipment,
+			...cargo,
+			planned: true,
+			loadedAtS: committed.departedAtS,
+		};
+	}
+	if (
+		!committed &&
+		shipment.planned &&
+		shipment.departureAtS <= (search.bindingAtS ?? searchStartAtS)
 	)
 		return world;
 	const { lossPos: _lossPos, ...binding } = shipment;
@@ -2018,7 +2040,11 @@ export function loseAttacked(
 		loss: { pos: attackedPos(world.seed, row, atS), ...lossRecord(undefined) },
 	});
 	return replayCarrier(
-		lost,
+		loseLoad(lost, galaxyIndex, row.binding, {
+			causeKind: "shipment-loss",
+			actorId: row.binding.key,
+			playerRole: "none",
+		}),
 		galaxyIndex,
 		key,
 		trafficKillTransitions(system, { homeStationId }, condition, atS, {
@@ -2077,6 +2103,22 @@ function settleShipmentAttack(
 		: loseAttacked(world, galaxyIndex, row, dueAtS);
 }
 
+/** Spend a committed hold once, regardless of which loss path observed it. */
+export function loseLoad(
+	world: WorldState,
+	galaxy: number,
+	identity: { key: CarrierKey; instance: number; voyage: number },
+	cause: Provenance,
+): WorldState {
+	const load = findLoad(world.galaxies[galaxy].freight?.loads, identity);
+	if (!load || load.loss) return world;
+	return commitFreight(world, galaxy, undefined, {
+		kind: "lose",
+		id: freightLoadId(load),
+		cause,
+	}).world;
+}
+
 function settleShipmentLoss(
 	world: WorldState,
 	galaxyIndex: number,
@@ -2117,7 +2159,16 @@ function settleShipmentLoss(
 						playerRole: "none",
 					}),
 				];
-	return replayCarrier(lost, galaxyIndex, b.key, events);
+	return replayCarrier(
+		loseLoad(lost, galaxyIndex, b, {
+			causeKind: "shipment-loss",
+			actorId: b.key,
+			playerRole: "none",
+		}),
+		galaxyIndex,
+		b.key,
+		events,
+	);
 }
 
 /** The game time a lost shipment is missed: its scheduled arrival. */
@@ -3058,7 +3109,11 @@ export const observeScan = (
 	galaxyIndex: number,
 	key: CarrierKey,
 	gameTime: number,
-	reading: { instanceOrdinal: number; voyageOrdinal: number },
+	reading: {
+		instanceOrdinal: number;
+		voyageOrdinal: number;
+		manifest?: readonly ManifestLine[];
+	},
 ): WorldState => {
 	assertCarrierKey(key);
 	return withEnvelope(world, galaxyIndex, gameTime, (env) => {
@@ -3075,6 +3130,9 @@ export const observeScan = (
 				source: SCAN_SOURCE,
 				observedInstanceOrdinal: reading.instanceOrdinal,
 				observedVoyageOrdinal: reading.voyageOrdinal,
+				...(reading.manifest === undefined
+					? {}
+					: { manifest: parseFreightManifest(reading.manifest) }),
 			},
 		});
 	});
@@ -4054,6 +4112,9 @@ const parseScan = (raw: unknown, key: string): CarrierScanObservation => {
 			"observedInstanceOrdinal",
 			`knowledge ${key} scan`,
 		),
+		...(o.manifest === undefined
+			? {}
+			: { manifest: parseFreightManifest(o.manifest) }),
 		observedVoyageOrdinal: voyageOrdinal(
 			o,
 			"observedVoyageOrdinal",
