@@ -4,6 +4,10 @@ import { installViewFraming } from "./view-placement.mjs";
 import { bootedGame, installViewPlacement } from "../probe-guard.mjs";
 
 export async function yardSaveProbe(page, origin, check) {
+	const started = Date.now();
+	const phase = (name) =>
+		console.log(`  yard save: ${name} (${Date.now() - started} ms)`);
+	phase("load legacy fixture");
 	const legacy = JSON.parse(
 		readFileSync(
 			new URL(
@@ -37,6 +41,7 @@ export async function yardSaveProbe(page, origin, check) {
 			old.projects === null,
 		JSON.stringify(old),
 	);
+	phase("prepare funded yard commander");
 	const fixture = await page.evaluate(async () => {
 		const g = window.__seelite;
 		const { generateGalaxy } = await import("/src/galaxy.ts");
@@ -85,26 +90,30 @@ export async function yardSaveProbe(page, origin, check) {
 		);
 		return { home: home.index, station: commander.dockedAt };
 	});
+	phase(`reload yard ${fixture.station}`);
 	await page.reload({ waitUntil: "load" });
 	await bootedGame(page);
-	await page.evaluate(async () => {
+	phase("open shipyard controls");
+	await page.evaluate(async ({ station }) => {
 		const g = window.__seelite;
 		const { TOP_RUNGS } = await import("/src/ladder.ts");
 		g.yardManufacture = true;
 		g.rungs = () => TOP_RUNGS;
-		const id = g.world.system.bodies.find(
-			(b) => b.kind === "station" && b.stationType === "shipyard",
-		).id;
-		await window.__parkInBerth(id, g.berthIdsOfStation(id)[0]);
+		if (
+			g.dockPhase !== "docked" ||
+			g.dockedStationContext()?.stationKey !== station
+		)
+			throw Error(`yard fixture did not restore docked at ${station}`);
 		g.stationConsoleTab = "Shipyard";
 		g.stationConsoleRevision++;
 		g.updateCockpit();
-	});
+	}, fixture);
 	for (const quantity of [1, 0.5]) {
+		phase(`deposit ${quantity} t`);
 		const button = page
 			.locator('[data-live-station-action="yard-deposit"]')
 			.filter({ hasText: `DEPOSIT ${quantity} t Alloys · FREIGHTER` });
-		await button.click();
+		await button.click({ timeout: 30000 });
 		await page.waitForFunction(
 			() => window.__seelite.stationConsoleMessage === "Yard materials saved.",
 		);
@@ -128,8 +137,10 @@ export async function yardSaveProbe(page, origin, check) {
 			partial.projects.length === 1,
 		partial.text,
 	);
+	phase("reload partial project");
 	await page.reload({ waitUntil: "load" });
 	await bootedGame(page);
+	phase("fly return voyage");
 	const voyage = await page.evaluate(async ({ home }) => {
 		const g = window.__seelite;
 		const { encodeYardProjects } = await import("/src/yard-custody.ts");
@@ -137,10 +148,8 @@ export async function yardSaveProbe(page, origin, check) {
 			"/src/commodity-pools.ts"
 		);
 		const { commodity } = await import("/src/market.ts");
-		const id = g.world.system.bodies.find(
-			(b) => b.kind === "station" && b.stationType === "shipyard",
-		).id;
-		await window.__parkInBerth(id, g.berthIdsOfStation(id)[0]);
+		if (g.dockPhase !== "docked")
+			throw Error("partial project did not restore docked");
 		g.launch();
 		for (let n = 0; n < 3600 && g.dockPhase !== "flying"; n++) {
 			g.skipDockTraversal();
@@ -174,6 +183,7 @@ export async function yardSaveProbe(page, origin, check) {
 			unit: commodity("Alloys").unit,
 		};
 	}, fixture);
+	phase("returned to yard");
 	check(
 		"reloaded yard shares and exact acquisition basis survive a system voyage and return",
 		voyage.away !== fixture.home &&
