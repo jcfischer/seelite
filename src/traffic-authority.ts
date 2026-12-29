@@ -569,11 +569,11 @@ export class TrafficAuthority {
 		for (const actor of this.inTurnOrder(state)) this.takeTurn(actor, state);
 		this.host.departures?.(
 			this.routes.flatMap((route) => {
+				const startedAtS = route.departureStartedAtS ?? Number.NaN;
 				if (
 					route.phase !== "departing" ||
-					route.departureStartedAtS === undefined ||
-					!(route.departureStartedAtS > this.previousProjectionAtS) ||
-					route.departureStartedAtS > atS
+					!(startedAtS > this.previousProjectionAtS) ||
+					startedAtS > atS
 				)
 					return [];
 				return [{ actor: this.actorByKey(route.key)!, route }];

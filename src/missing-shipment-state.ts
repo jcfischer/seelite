@@ -220,7 +220,8 @@ function checkLoadedCargo(b: Record<string, any>, now: number): void {
 	if (
 		b.loadedAtS !== undefined &&
 		(b.planned !== true ||
-			!between(b.loadedAtS, b.scheduledDepartureAtS, Math.min(now, b.lossAtS)))
+			!between(b.loadedAtS, b.scheduledDepartureAtS, now) ||
+			b.loadedAtS >= b.lossAtS)
 	)
 		fail("invalid committed cargo departure");
 }

@@ -1679,7 +1679,7 @@ export function armMissingShipment(
 		if (
 			!cargo ||
 			committed.loss ||
-			committed.departedAtS > shipment.lossAtS ||
+			committed.departedAtS >= shipment.lossAtS ||
 			committed.departedAtS < shipment.scheduledDepartureAtS
 		)
 			return world;
@@ -2115,7 +2115,7 @@ function loseShipmentFreight(
 		(l) =>
 			l.carrier === b.key && l.instance === b.instance && l.voyage === b.voyage,
 	);
-	if (!load || load.loss) return world;
+	if (!load) return world;
 	return commitFreight(world, galaxy, undefined, {
 		kind: "lose",
 		id: freightLoadId(load),

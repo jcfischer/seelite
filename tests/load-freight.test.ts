@@ -1,3 +1,14 @@
+import { parkedTrafficProjection } from "../src/station-traffic";
+import { length, sub, scale } from "../src/vec3";
+import { parseMissingShipments } from "../src/missing-shipment-state";
+import { missingShipmentCargo, routeLossPoint } from "../src/missing-shipment";
+import {
+	projectSystemTrafficAuthority,
+	projectParkedTrafficActor,
+	type SystemTrafficProjection,
+} from "../src/station-route";
+import { freighterCapacityT } from "../src/freighter-voyages";
+import { localCarrierIdOfKey } from "../src/carrier-key";
 import { replayMissingShipment } from "../src/missing-shipment";
 import { parseFreedShortages } from "../src/missing-shipment-state";
 import { parseFreightManifest } from "../src/freight-state";
@@ -72,6 +83,7 @@ test("a real local launch debits its origin and freezes the actual scan and drop
 	const before = freightStockNow(world, record);
 	const out = dispatchFreight(world, galaxy, ON, [voyage]);
 	expect(out.committed).toHaveLength(1);
+	expect(out.world.galaxies.slice(1)).toEqual(world.galaxies.slice(1));
 	const load = out.world.galaxies[0].freight!.loads[0];
 	expect(load).toMatchObject({
 		carrier: voyage.key,
@@ -156,6 +168,7 @@ test("competing launches recheck stock in time then canonical actor order", () =
 test("a queued launch never loads; a real Traffic launch loads once through the production hook", () => {
 	let now = 0;
 	let world = newWorld(47);
+	const launchesSeen: string[] = [];
 	const traffic = new TrafficAuthority({
 		gameTime: () => now,
 		galaxy: () => galaxy,
@@ -170,6 +183,7 @@ test("a queued launch never loads; a real Traffic launch loads once through the 
 		laneRequests: () => new Map(),
 		dock: () => ({ phase: "flying", stationId: null }),
 		departures: (launches) => {
+			launchesSeen.push(...launches.map((l) => l.actor.key));
 			const voyages = launches.flatMap(({ actor, route }) => {
 				const v = departureVoyage({
 					galaxy,
@@ -193,6 +207,7 @@ test("a queued launch never loads; a real Traffic launch loads once through the 
 		"launch-queued",
 	);
 	expect(world.galaxies[0].freight).toBeUndefined();
+	expect(launchesSeen).toEqual([]);
 	now += 1;
 	traffic.closePlayerEvent(plan.actor.homeStationId, "lane");
 	traffic.advance();
@@ -206,6 +221,7 @@ test("a queued launch never loads; a real Traffic launch loads once through the 
 	now += 0.1;
 	traffic.advance();
 	expect(world.galaxies[0].freight).toEqual(saved);
+	expect(launchesSeen).toEqual([plan.actor.key]);
 });
 
 test("the visible market and dated scanner read committed cargo without moving stock", async () => {
@@ -507,6 +523,7 @@ test("a real incident keeps its flight binding and adopts only the cargo loaded 
 		NaN,
 		-1,
 		held.scheduledDepartureAtS - 1,
+		held.lossAtS,
 		held.lossAtS + 1,
 		now + 1,
 	])
@@ -596,4 +613,784 @@ test("a stale incident cannot bind cargo that did not depart until after its los
 	expect(armMissingShipment(loaded, search, candidate)).toBe(loaded);
 	expect(loaded.galaxies[0].missingShipments).toEqual([]);
 	expect(() => reload(loaded)).not.toThrow();
+});
+
+const launchRoute = (
+	patch: Partial<SystemTrafficProjection> = {},
+): SystemTrafficProjection => ({
+	...projectParkedTrafficActor({
+		actor: plan.actor,
+		gameTime: voyage.departureAtS,
+		projectionSystem: makeSystem(record, voyage.departureAtS),
+	}),
+	phase: "departing",
+	visitAwayOrdinal: voyage.voyage,
+	departureStartedAtS: voyage.departureAtS,
+	terminalStationId: leg.from,
+	destinationStationId: leg.to,
+	...patch,
+});
+
+test("launch metadata requires a real departing visit and two known stations", () => {
+	const base = { galaxy, record, actor: plan.actor, instance: 0 };
+	for (const patch of [
+		{ phase: "launch-queued" as const },
+		{ departureStartedAtS: undefined },
+		{ visitAwayOrdinal: undefined },
+		{ terminalStationId: null },
+		{ terminalStationId: "unknown-port" },
+		{ destinationStationId: "unknown-port" },
+	])
+		expect(
+			departureVoyage({ ...base, route: launchRoute(patch) }),
+		).toBeUndefined();
+	const outbound = departureVoyage({ ...base, route: launchRoute() })!;
+	expect(outbound).toEqual({
+		...voyage,
+		arrivalAtS: voyage.departureAtS + plan.actor.schedule.awayS,
+	});
+	const back = flyFreighter(record, plan.actor, 1).legs.find(
+		(l) => l.direction === "return",
+	)!;
+	const returned = departureVoyage({
+		...base,
+		route: launchRoute({
+			terminalStationId: back.from,
+			destinationStationId: back.to,
+			departureStartedAtS: back.departureAtS,
+		}),
+	})!;
+	expect(returned).toEqual({
+		...legVoyage(record, plan.actor.hullId, back),
+		arrivalAtS: back.departureAtS + plan.actor.schedule.awayS,
+	});
+});
+
+test("hauler launch identity distinguishes equal station ids in different systems and keeps a late visit", () => {
+	const plans = buildHaulerPlans(galaxy, record.index, (i) =>
+		generateContents(galaxy.systems[i]),
+	);
+	const hauler = plans.find(
+		(p) =>
+			p.vocation === "hauler" &&
+			p.actor.hullId === "freighter" &&
+			localCarrierIdOfKey(haulerFreightVoyages(galaxy, p, 0, 0)[0].to) ===
+				p.actor.homeStationId,
+	)!;
+	expect(hauler).toBeDefined();
+	const pair = haulerFreightVoyages(galaxy, hauler, 0, 0);
+	for (const v of pair) {
+		const fromRecord = galaxy.systems[Number(v.from.split(":")[0])];
+		const route = launchRoute({
+			visitAwayOrdinal: 0,
+			terminalStationId: localCarrierIdOfKey(v.from),
+			departureStartedAtS: v.departureAtS,
+		});
+		const got = departureVoyage({
+			galaxy,
+			record: fromRecord,
+			actor: hauler.actor,
+			instance: 0,
+			hauler,
+			route,
+		})!;
+		expect(got).toEqual(v);
+		const departedAtS = v.arrivalAtS + 10;
+		const late = departureVoyage({
+			galaxy,
+			record: fromRecord,
+			actor: hauler.actor,
+			instance: 0,
+			hauler,
+			route: { ...route, departureStartedAtS: departedAtS },
+		})!;
+		expect(late).toEqual({
+			...v,
+			departureAtS: departedAtS,
+			arrivalAtS: departedAtS + 1,
+		});
+	}
+});
+
+test("reader and loss lookups never take another carrier, instance or voyage", () => {
+	const loaded = dispatchFreight(atDeparture(), galaxy, ON, [voyage]).world;
+	const snapshot = freightStockNow(loaded, record);
+	for (const patch of [
+		{ key: carrierKey(record.index, "station-trade/other") },
+		{ instance: voyage.instance + 1 },
+		{ voyage: voyage.voyage + 1 },
+	]) {
+		const other = {
+			...voyage,
+			...patch,
+			legacy: [{ good: "Food", tonnes: 1 }],
+		};
+		expect(committedManifest(loaded, 0, other)).toBeUndefined();
+		expect(
+			loseFreight(loaded, 0, other, {
+				causeKind: "test",
+				actorId: "other",
+				playerRole: "none",
+			}),
+		).toEqual({ world: loaded, manifest: undefined });
+		const planned = planFreight(snapshot, [other])[0];
+		expect(planned.planned).toBe(false);
+		expect(planned.manifest).toEqual(other.legacy);
+	}
+	const empty = newWorld(47);
+	expect(committedManifest(empty, 0, voyage)).toBeUndefined();
+	expect(
+		loseFreight(empty, 0, voyage, {
+			causeKind: "test",
+			actorId: "none",
+			playerRole: "none",
+		}),
+	).toEqual({ world: empty, manifest: undefined });
+});
+
+test("legacy committed lines remain authoritative without a new manifest field", () => {
+	const first = dispatchFreight(atDeparture(), galaxy, ON, [voyage]).world
+		.galaxies[0].freight!.loads[0];
+	const { manifest: _manifest, ...old } = first;
+	const loaded = commitFreight(atDeparture(), 0, ON, {
+		kind: "load",
+		load: old,
+		available: Object.fromEntries(old.lines.map((l) => [l.good, l.units])),
+	}).world;
+	const expected = old.lines.map((l) => ({ good: l.good, tonnes: l.units }));
+	expect(committedManifest(reload(loaded), 0, voyage)).toEqual(expected);
+	expect(
+		planFreight(freightStockNow(loaded, record), [voyage])[0].manifest,
+	).toEqual(expected);
+});
+
+test("recovery compacts a committed loss while its terminal cursor still prevents replay", () => {
+	let world = dispatchFreight(atDeparture(), galaxy, ON, [voyage]).world;
+	world = loseFreight(world, 0, voyage, {
+		causeKind: "test",
+		actorId: "loss",
+		playerRole: "none",
+	}).world;
+	const load = world.galaxies[0].freight!.loads[0];
+	for (const line of load.lines)
+		world = commitFreight(world, 0, undefined, {
+			kind: "recover",
+			id: freightLoadId(load),
+			good: line.good,
+			units: line.units,
+			station: load.from,
+		}).world;
+	expect(world.galaxies[0].freight!.loads).toEqual([]);
+	expect(committedManifest(reload(world), 0, voyage)).toEqual([]);
+	const next = { ...voyage, instance: 1, holdT: 0, legacy: [] };
+	world = dispatchFreight(world, galaxy, ON, [next]).world;
+	world = loseFreight(world, 0, next, {
+		causeKind: "test",
+		actorId: "loss",
+		playerRole: "none",
+	}).world;
+	expect(
+		committedManifest(world, 0, { ...voyage, voyage: voyage.voyage + 100 }),
+	).toEqual([]);
+	expect(
+		committedManifest(world, 0, { ...next, voyage: next.voyage + 1 }),
+	).toBeUndefined();
+	expect(committedManifest(world, 0, { ...next, instance: 2 })).toBeUndefined();
+});
+
+test("dispatch honors game-time order, zero-time departures and noncommercial refusals", () => {
+	const world = atDeparture();
+	const a = {
+		...voyage,
+		key: carrierKey(record.index, "station-trade/a"),
+		holdT: 1000,
+		legacy: [],
+	};
+	const b = {
+		...a,
+		key: carrierKey(record.index, "station-trade/z"),
+		departureAtS: a.departureAtS - 1,
+	};
+	expect(
+		dispatchFreight(world, galaxy, ON, [a, b]).committed.map(
+			(l) => l.voyage.key,
+		),
+	).toEqual([b.key, a.key]);
+	expect(
+		dispatchFreight(newWorld(47), galaxy, ON, [{ ...voyage, departureAtS: 0 }])
+			.committed,
+	).toHaveLength(1);
+	for (const patch of [
+		{ departureAtS: -1 },
+		{ from: voyage.to, to: voyage.to },
+		{ hullId: "courier" as const },
+		{ from: carrierKey(record.index, "unknown") },
+	])
+		expect(
+			dispatchFreight(world, galaxy, ON, [{ ...voyage, ...patch }]).world,
+		).toBe(world);
+});
+
+test("manifest diagnostics name malformed saved rows", () => {
+	expect(() => parseFreightManifest({})).toThrow("manifest is not a list");
+	expect(() => parseFreightManifest([null])).toThrow(
+		"manifest line is not an object",
+	);
+	const base = dispatchFreight(atDeparture(), galaxy, ON, [voyage]).world
+		.galaxies[0].freight!.loads[0];
+	const available = Object.fromEntries(
+		base.lines.map((l) => [l.good, l.units]),
+	);
+	for (const manifest of [
+		base.manifest!.map((l) => ({ ...l, tonnes: l.tonnes + 1 })),
+		base.manifest!.map((l) => ({ ...l, good: "Food" })),
+	])
+		expect(() =>
+			commitFreight(atDeparture(), 0, ON, {
+				kind: "load",
+				load: { ...base, manifest },
+				available,
+			}),
+		).toThrow();
+	expect(() =>
+		commitFreight(atDeparture(), 0, ON, {
+			kind: "load",
+			load: {
+				...base,
+				lines: [{ good: "Gold", unit: "kg", units: 1 }],
+				manifest: [{ good: "Gold", tonnes: 1 }],
+			},
+			available: { Gold: 1 },
+		}),
+	).toThrow("manifest differs from committed cargo");
+});
+
+const cargoCase = () => {
+	const actors = buildHaulerPlans(galaxy, record.index, (i) =>
+		generateContents(galaxy.systems[i]),
+	).map((p) => p.actor);
+	const search = shipmentSearch(newWorld(47), record, actors, ON)!;
+	const armed = reserveMissingShipment(newWorld(47), record, actors, ON);
+	const row = armed.galaxies[0].missingShipments[0];
+	const b = row.binding;
+	const actor = actors.find((a) => a.key === b.key)!;
+	const leg = flyFreighter(record, actor, 8).legs.find(
+		(l) => l.voyage === b.voyage && l.direction === b.direction,
+	)!;
+	const v = { ...legVoyage(record, actor.hullId, leg), holdT: 1, legacy: [] };
+	const candidate = {
+		...b,
+		lossPos: replayMissingShipment(record, actor, b, b.lossAtS).pos,
+	};
+	return { search, armed, row, b, actor, leg, v, candidate };
+};
+
+test("arming an incident reads the actual committed line and its durable departure witness", () => {
+	const c = cargoCase();
+	const loaded = dispatchFreight(
+		advanceTo(newWorld(47), c.v.departureAtS),
+		galaxy,
+		ON,
+		[c.v],
+	).world;
+	const actual = loaded.galaxies[0].freight!.loads[0];
+	const expected = missingShipmentCargo(actual.manifest!)!;
+	const armed = armMissingShipment(loaded, c.search, c.candidate);
+	expect(armed.galaxies[0].missingShipments).toHaveLength(1);
+	expect(armed.galaxies[0].missingShipments[0].binding).toMatchObject({
+		...expected,
+		planned: true,
+		loadedAtS: actual.departedAtS,
+	});
+	expect(reload(armed).galaxies[0].missingShipments[0].binding).toEqual(
+		armed.galaxies[0].missingShipments[0].binding,
+	);
+	const { manifest: _manifest, ...oldLoad } = actual;
+	const legacy = commitFreight(
+		advanceTo(newWorld(47), c.v.departureAtS),
+		0,
+		ON,
+		{
+			kind: "load",
+			load: oldLoad,
+			available: Object.fromEntries(
+				oldLoad.lines.map((l) => [l.good, l.units]),
+			),
+		},
+	).world;
+	expect(
+		armMissingShipment(legacy, c.search, c.candidate).galaxies[0]
+			.missingShipments[0].binding,
+	).toMatchObject({ ...expected, loadedAtS: actual.departedAtS });
+	for (const patch of [
+		{ key: carrierKey(record.index, "station-trade/other") },
+		{ instance: c.v.instance + 1 },
+		{ voyage: c.v.voyage + 1 },
+	]) {
+		const other = dispatchFreight(
+			advanceTo(newWorld(47), c.v.departureAtS),
+			galaxy,
+			ON,
+			[{ ...c.v, ...patch }],
+		).world;
+		const result = armMissingShipment(other, c.search, c.candidate);
+		expect(
+			result.galaxies[0].missingShipments[0].binding.loadedAtS,
+		).toBeUndefined();
+		expect(result.galaxies[0].missingShipments[0].binding.tonnes).toBe(
+			c.b.tonnes,
+		);
+	}
+	const spent = loseFreight(loaded, 0, c.v, {
+		causeKind: "test",
+		actorId: "loss",
+		playerRole: "none",
+	}).world;
+	expect(armMissingShipment(spent, c.search, c.candidate)).toBe(spent);
+	expect(
+		armMissingShipment(loaded, c.search, {
+			...c.candidate,
+			scheduledDepartureAtS: actual.departedAtS + 1,
+		}),
+	).toBe(loaded);
+	const empty = dispatchFreight(
+		advanceTo(newWorld(47), c.v.departureAtS),
+		galaxy,
+		ON,
+		[{ ...c.v, holdT: 0 }],
+	).world;
+	expect(armMissingShipment(empty, c.search, c.candidate)).toBe(empty);
+	for (const now of [c.b.departureAtS, c.b.arrivalAtS + 1]) {
+		const without = advanceTo(newWorld(47), now);
+		expect(
+			armMissingShipment(
+				without,
+				{ ...c.search, bindingAtS: now },
+				c.candidate,
+			),
+		).toBe(without);
+	}
+});
+
+test("incident reconciliation changes only the loaded identity and drops an empty forecast", () => {
+	const c = cargoCase();
+	for (const patch of [
+		{ key: carrierKey(record.index, "station-trade/other") },
+		{ instance: c.v.instance + 1 },
+		{ voyage: c.v.voyage + 1 },
+	]) {
+		const out = dispatchFreight(
+			advanceTo(c.armed, c.v.departureAtS),
+			galaxy,
+			ON,
+			[
+				{
+					...c.v,
+					...patch,
+					holdT: freighterCapacityT(
+						record.seed,
+						patch.key ?? c.v.key,
+						patch.instance ?? c.v.instance,
+						c.v.hullId,
+					),
+				},
+			],
+		).world;
+		expect(out.galaxies[0].missingShipments[0].binding).toEqual(c.b);
+	}
+	const empty = dispatchFreight(
+		advanceTo(c.armed, c.v.departureAtS),
+		galaxy,
+		ON,
+		[{ ...c.v, holdT: 0 }],
+	).world;
+	expect(empty.galaxies[0].missingShipments).toEqual([]);
+	expect(empty.galaxies[0].freight!.stations).toEqual({});
+	expect(() => reload(empty)).not.toThrow();
+	const closed = structuredClone(c.armed);
+	closed.galaxies[0].missingShipments[0].phase = "lost";
+	const kept = dispatchFreight(
+		{ ...closed, gameTime: c.v.departureAtS },
+		galaxy,
+		ON,
+		[c.v],
+	).world;
+	expect(kept.galaxies[0].missingShipments[0]).toEqual(
+		closed.galaxies[0].missingShipments[0],
+	);
+	for (const lossAtS of [c.v.departureAtS - 1, c.v.departureAtS]) {
+		const stale = structuredClone(c.armed);
+		stale.galaxies[0].missingShipments[0].binding.lossAtS = lossAtS;
+		expect(
+			dispatchFreight({ ...stale, gameTime: c.v.departureAtS }, galaxy, ON, [
+				c.v,
+			]).world.galaxies[0].missingShipments,
+		).toEqual([]);
+	}
+});
+
+test("an autonomous incident loss spends its matching cargo and preserves every other load", () => {
+	for (const contrast of ["carrier", "instance", "voyage"] as const) {
+		const c = cargoCase();
+		const instance = contrast === "instance" ? 1 : c.v.instance;
+		const ordinal = contrast === "voyage" ? c.v.voyage + 1 : c.v.voyage;
+		const leg = flyFreighter(record, c.actor, ordinal + 2, {
+			instance,
+		}).legs.find((l) => l.voyage === ordinal && l.direction === c.v.direction)!;
+		const point = routeLossPoint(record, c.actor, leg)!;
+		const { manifest: _manifest, ...identity } = leg;
+		const binding = {
+			...c.b,
+			...identity,
+			good: c.b.good,
+			tonnes: 1,
+			planned: true as const,
+			searchStartAtS: 0,
+			enRoute: true as const,
+			lossAtS: point.lossAtS,
+		};
+		let world = structuredClone(c.armed);
+		world.galaxies[0].missingShipments[0] = { ...c.row, binding };
+		if (instance)
+			world.galaxies[0].objective[c.b.key] = {
+				instanceOrdinal: instance,
+				condition: "operational",
+			};
+		const otherCarrier =
+			contrast === "carrier"
+				? carrierKey(record.index, "station-trade/aaa")
+				: c.b.key;
+		const other = {
+			carrier: otherCarrier,
+			instance: 0,
+			voyage: c.v.voyage,
+			direction: c.v.direction,
+			from: c.v.from,
+			to: c.v.to,
+			owner: c.v.from,
+			departedAtS: 0,
+			arrivalAtS: point.lossAtS + 1000,
+			lines:
+				contrast === "carrier"
+					? []
+					: [{ good: "Food", unit: "t" as const, units: 1 }],
+			manifest: contrast === "carrier" ? [] : [{ good: "Food", tonnes: 1 }],
+		};
+		world = commitFreight(world, 0, ON, {
+			kind: "load",
+			load: other,
+			available: { Food: 1 },
+		}).world;
+		if (contrast !== "carrier")
+			world = loseFreight(
+				world,
+				0,
+				{ key: otherCarrier, instance: 0, voyage: c.v.voyage },
+				{ causeKind: "old-loss", actorId: "old", playerRole: "none" },
+			).world;
+		const prior = structuredClone(world.galaxies[0].freight!.loads[0]);
+		const v = {
+			...legVoyage(record, c.actor.hullId, leg),
+			holdT: 1,
+			legacy: [],
+		};
+		world = advanceTo(world, v.departureAtS);
+		world = commitFreight(
+			world,
+			0,
+			{ freight: true, manufacture: true },
+			{
+				kind: "produce",
+				station: v.from,
+				goods: { Machinery: 1 },
+				available: {},
+			},
+		).world;
+		const available = freightStockNow(world, record).ports[v.from].goods
+			.Machinery.stock;
+		world = commitFreight(world, 0, ON, {
+			kind: "load",
+			load: {
+				carrier: v.key,
+				instance,
+				voyage: ordinal,
+				direction: v.direction,
+				from: v.from,
+				to: v.to,
+				owner: v.from,
+				departedAtS: v.departureAtS,
+				arrivalAtS: v.arrivalAtS,
+				lines: [{ good: "Machinery", unit: "t", units: 1 }],
+				manifest: [{ good: "Machinery", tonnes: 1 }],
+			},
+			available: { Machinery: available },
+		}).world;
+		world = advanceTo(world, point.lossAtS + 1);
+		const actual = world.galaxies[0].freight!.loads.find(
+			(l) =>
+				l.carrier === v.key && l.instance === instance && l.voyage === ordinal,
+		)!;
+		expect(actual.loss).toEqual({
+			atS: point.lossAtS,
+			cause: { causeKind: "shipment-loss", actorId: v.key, playerRole: "none" },
+		});
+		expect(
+			world.galaxies[0].freight!.loads.find(
+				(l) => freightLoadId(l) === freightLoadId(other),
+			),
+		).toEqual(prior);
+		expect(() => reload(world)).not.toThrow();
+	}
+});
+
+test("both saved incident forms validate cargo witnesses and keep the legacy future-only rule", () => {
+	const c = cargoCase();
+	const loaded = dispatchFreight(
+		advanceTo(c.armed, c.v.departureAtS),
+		galaxy,
+		ON,
+		[c.v],
+	).world;
+	const row = loaded.galaxies[0].missingShipments[0];
+	for (const patch of [
+		{ loadedAtS: -1 },
+		{ loadedAtS: c.v.departureAtS + 1 },
+		{ planned: false },
+	])
+		expect(() =>
+			parseMissingShipments(
+				{
+					list: [{ ...row, binding: { ...row.binding, ...patch } }],
+					single: undefined,
+				},
+				47,
+				0,
+				loaded.gameTime,
+			),
+		).toThrow("invalid committed cargo departure");
+	expect(() =>
+		parseMissingShipments(
+			{
+				list: [{ ...c.row, binding: { ...c.b, planned: false } }],
+				single: undefined,
+			},
+			47,
+			0,
+			c.v.departureAtS,
+		),
+	).toThrow("invalid planned load");
+	const equalLeg = flyFreighter(record, c.actor, 8, {
+		searchStartAtS: c.b.departureAtS,
+	}).legs.find(
+		(l) => l.voyage === c.b.voyage && l.direction === c.b.direction,
+	)!;
+	const { manifest: _manifest, ...equalIdentity } = equalLeg;
+	const equal = {
+		...c.row,
+		boundAtS: equalLeg.departureAtS,
+		binding: {
+			...c.b,
+			...equalIdentity,
+			searchStartAtS: undefined,
+			lossAtS: routeLossPoint(record, c.actor, equalLeg)!.lossAtS,
+		},
+	};
+	expect(() =>
+		parseMissingShipments(
+			{ list: [equal], single: undefined },
+			47,
+			0,
+			c.v.departureAtS,
+		),
+	).toThrow("invalid planned load");
+});
+
+test("incoming freight reserves only the outstanding demand at the same destination", () => {
+	const to = carrierKey(3, "station-trade");
+	const other = carrierKey(4, "station-trade");
+	const world = setDeficits(
+		atDeparture(),
+		0,
+		{
+			[to]: { goods: { Food: 8 }, updatedAt: voyage.departureAtS / 60 },
+			[other]: { goods: { Food: 8 }, updatedAt: voyage.departureAtS / 60 },
+		},
+		voyage.departureAtS,
+	);
+	const a = {
+		...voyage,
+		to,
+		key: carrierKey(record.index, "station-trade/a"),
+		holdT: 3,
+		legacy: [],
+	};
+	const b = {
+		...a,
+		key: carrierKey(record.index, "station-trade/b"),
+		holdT: 100,
+	};
+	const first = dispatchFreight(world, galaxy, ON, [a]);
+	expect(first.committed[0].manifest).toEqual([{ good: "Food", tonnes: 3 }]);
+	expect(
+		dispatchFreight(first.world, galaxy, ON, [b]).committed[0].manifest,
+	).toEqual([{ good: "Food", tonnes: 5 }]);
+	expect(
+		dispatchFreight(first.world, galaxy, ON, [{ ...b, to: other }]).committed[0]
+			.manifest,
+	).toEqual([{ good: "Food", tonnes: 8 }]);
+	const lost = loseFreight(first.world, 0, a, {
+		causeKind: "test",
+		actorId: "loss",
+		playerRole: "none",
+	}).world;
+	expect(dispatchFreight(lost, galaxy, ON, [b]).committed[0].manifest).toEqual([
+		{ good: "Food", tonnes: 8 },
+	]);
+	const unknown = carrierKey(3, "unknown-port");
+	const legacy = commitFreight(world, 0, ON, {
+		kind: "load",
+		load: {
+			carrier: a.key,
+			instance: 0,
+			voyage: 0,
+			direction: "outbound",
+			from: a.from,
+			to: unknown,
+			owner: a.from,
+			departedAtS: world.gameTime,
+			arrivalAtS: world.gameTime + 1000,
+			lines: [{ good: "Gold", unit: "kg", units: 1 }],
+		},
+		available: { Gold: 1 },
+	}).world;
+	expect(
+		dispatchFreight(legacy, galaxy, ON, [{ ...b, to: unknown }]).world,
+	).toBe(legacy);
+	expect(
+		dispatchFreight(legacy, galaxy, ON, [b]).committed[0].manifest,
+	).toEqual([{ good: "Food", tonnes: 8 }]);
+});
+
+test("launch poses start in the real berth, follow their velocities and release only their origin berth", () => {
+	const activeVisit = {
+		departureAtS: leg.scheduledDepartureAtS,
+		launchReadyAtS: leg.scheduledDepartureAtS,
+		awayOrdinal: leg.voyage,
+		homeBerthId: leg.homeBerthId,
+	};
+	const cruiseCache = new Map();
+	const project = (gameTime: number) =>
+		projectSystemTrafficAuthority({
+			record,
+			actor: plan.actor,
+			gameTime,
+			activeVisit,
+			cruiseCache,
+		});
+	const first = project(leg.departureAtS + 1e-7);
+	expect(first.phase).toBe("departing");
+	const parked = parkedTrafficProjection(
+		makeSystem(record, leg.departureAtS),
+		plan.actor.homeStationId,
+		first.berthId!,
+		plan.actor,
+		leg.departureAtS,
+	);
+	expect(length(sub(first.pos, parked.pos))).toBeLessThan(1e-4);
+	const t = leg.departureAtS + 0.5;
+	const current = project(t);
+	const finiteVelocity = scale(
+		sub(project(t + 0.01).pos, project(t - 0.01).pos),
+		50,
+	);
+	expect(length(sub(current.vel, finiteVelocity))).toBeLessThan(1e-4);
+	expect(current.laneRequest).toEqual({
+		participant: { kind: "carrier", key: plan.actor.key },
+		readyAt: current.departureStartedAtS!,
+		kind: "launch",
+	});
+	expect(current.originBerthOccupied).toBe(true);
+	const back = flyFreighter(record, plan.actor, 1).legs.find(
+		(l) => l.direction === "return",
+	)!;
+	const returning = project(back.departureAtS + 0.01);
+	expect(returning.phase).toBe("departing");
+	expect(returning.originBerthOccupied).toBe(false);
+	expect(returning.laneRequest?.kind).toBe("launch");
+	const aloneRecord = galaxy.systems[3];
+	const aloneActor = buildHaulerPlans(galaxy, 3, (i) =>
+		generateContents(galaxy.systems[i]),
+	).find(
+		(p) => p.vocation === "local" && p.actor.hullId === "freighter",
+	)!.actor;
+	const alone = projectSystemTrafficAuthority({
+		record: aloneRecord,
+		actor: aloneActor,
+		gameTime: aloneActor.schedule.departureAtS + 0.01,
+	});
+	expect(alone.phase).toBe("departing");
+	expect(alone.destinationStationId).toBeNull();
+});
+
+test("Traffic's launch notification excludes stale, future and incomplete projections", () => {
+	let now = 0;
+	let projection: Partial<SystemTrafficProjection> = {};
+	const seen: string[] = [];
+	const traffic = new TrafficAuthority(
+		{
+			gameTime: () => now,
+			galaxy: () => galaxy,
+			system: () => makeSystem(record, now),
+			condition: (key) => ({
+				instanceOrdinal: 0,
+				condition: key === plan.actor.key ? "operational" : "destroyed",
+				recovery: undefined,
+			}),
+			rejoinsAtS: () => 0,
+			dockingStates: () => new Map(),
+			laneRequests: () => new Map(),
+			dock: () => ({ phase: "flying", stationId: null }),
+			departures: (rows) => seen.push(...rows.map((r) => r.actor.key)),
+		},
+		(input) => ({
+			...projectParkedTrafficActor({
+				actor: input.actor,
+				gameTime: input.gameTime,
+				projectionSystem: input.projectionSystem!,
+			}),
+			...projection,
+		}),
+	);
+	traffic.enter(() => {});
+	for (let i = 0; !traffic.ready() && i < 2000; i++) traffic.advance();
+	for (const patch of [
+		{ phase: "departing" as const, departureStartedAtS: undefined },
+		{ phase: "local-departure" as const, departureStartedAtS: 0.1 },
+		{ phase: "departing" as const, departureStartedAtS: 10 },
+	]) {
+		now += 0.1;
+		projection = patch;
+		traffic.advance();
+		expect(seen).toEqual([]);
+	}
+	now += 0.1;
+	projection = { phase: "departing", departureStartedAtS: now };
+	traffic.advance();
+	expect(seen).toEqual([plan.actor.key]);
+	now += 0.1;
+	traffic.advance();
+	expect(seen).toEqual([plan.actor.key]);
+});
+
+test("a real loading at the nominal loss instant cannot be rebound to that earlier clock event", () => {
+	const c = cargoCase();
+	const now = c.b.arrivalAtS + 1;
+	const v = { ...c.v, departureAtS: c.b.lossAtS, arrivalAtS: now + 1000 };
+	const loaded = dispatchFreight(advanceTo(newWorld(47), now), galaxy, ON, [
+		v,
+	]).world;
+	expect(loaded.galaxies[0].freight!.loads).toHaveLength(1);
+	expect(
+		armMissingShipment(loaded, { ...c.search, bindingAtS: now }, c.candidate),
+	).toBe(loaded);
 });

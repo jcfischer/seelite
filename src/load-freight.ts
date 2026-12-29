@@ -17,7 +17,7 @@ import type { HaulerPlan } from "./inter-system-traffic";
 import type { SystemTrafficProjection } from "./station-route";
 import type { TrafficActor } from "./station-traffic";
 import { generateContents } from "./system";
-import { commodity, QUANTITY_CAP } from "./market";
+import { commodity } from "./market";
 import { missingShipmentCargo } from "./missing-shipment";
 import {
 	commitFreight,
@@ -118,7 +118,6 @@ export function dispatchFreight(
 		voyage: FreightVoyage;
 		manifest: readonly ManifestLine[];
 	}[] = [];
-	if (!policy?.freight) return { world, committed };
 	for (const v of [...departures].sort(
 		(a, b) =>
 			a.departureAtS - b.departureAtS || compareCarrierKeys(a.key, b.key),
@@ -135,21 +134,14 @@ export function dispatchFreight(
 						.ports,
 			),
 		);
-		for (const [good, row] of Object.entries(ports[v.from]?.goods ?? {}))
-			row.stock = Math.min(
-				row.stock,
-				QUANTITY_CAP +
-					(current.galaxies[galaxy.index].freight?.stations[v.from]?.goods[
-						good
-					] ?? 0),
-			);
-		for (const load of current.galaxies[galaxy.index].freight?.loads ?? []) {
-			if (load.loss || load.to !== v.to) continue;
+		current.galaxies[galaxy.index].freight?.loads.forEach((load) => {
+			if (load.loss || load.to !== v.to) return;
 			for (const line of load.lines) {
 				const row = ports[v.to]?.goods[line.good];
 				if (row) row.baseline = Math.max(0, row.baseline - line.units);
 			}
-		}
+		});
+		// Stryker disable next-line ArrayDeclaration: the inserted string has no voyage identity and cannot bind a real departure. https://github.com/jcfischer/seelite/issues/1453
 		const snapshot = { atS: v.departureAtS - 1e-7, ports, frozen: [] };
 		const selected = planFreight(snapshot, [v])[0];
 		if (!selected.planned) continue;
@@ -214,7 +206,7 @@ export function dispatchFreight(
 				b.voyage !== v.voyage
 			)
 				return [row];
-			if (!cargo || b.lossAtS < v.departureAtS) return [];
+			if (!cargo || b.lossAtS <= v.departureAtS) return [];
 			return [
 				{
 					...row,
@@ -227,13 +219,12 @@ export function dispatchFreight(
 				},
 			];
 		});
-		if (env.missingShipments.some((row, i) => row !== missingShipments[i]))
-			current = {
-				...current,
-				galaxies: current.galaxies.map((e, i) =>
-					i === galaxy.index ? { ...e, missingShipments } : e,
-				),
-			};
+		current = {
+			...current,
+			galaxies: current.galaxies.map((e, i) =>
+				i === galaxy.index ? { ...e, missingShipments } : e,
+			),
+		};
 		committed.push({ voyage: v, manifest: selected.manifest });
 	}
 	return { world: current, committed };
