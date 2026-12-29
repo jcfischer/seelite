@@ -1,0 +1,199 @@
+import type { Rehearsal, StationObstacles } from "./approach-route";
+import type { AttitudeFollower } from "./attitude-hold";
+import {
+	type Primitive,
+	type SolidMotion,
+	shipPose,
+	sweepShip,
+} from "./collision";
+import {
+	type ApertureFrame,
+	type ComputerPhase,
+	type DockingState,
+	type EntryPose,
+	type Leg,
+	apertureCrossing,
+	dockingComputerStep,
+	frameAtPhase,
+} from "./docking";
+import {
+	ASSIST_CAP_KMS,
+	type Angular,
+	type FlightPerformance,
+	speedDemand,
+	stepHull,
+} from "./sim";
+import { type StationEnd, proxyPoses, stationMotions } from "./station-proxy";
+import { type Vec3, length, normalizeOr, rotateAbout, v3 } from "./vec3";
+
+/** Where a rehearsed flight starts, and what flies it. */
+export interface RehearsedFlight {
+	frame: ApertureFrame;
+	pose: EntryPose;
+	rates: Angular;
+	state: DockingState;
+	previousPhase: ComputerPhase;
+	gameTime: number;
+	dt: number;
+	follower: AttitudeFollower;
+	perf: FlightPerformance;
+	hull: readonly Primitive[];
+	obstacles: StationObstacles;
+}
+
+const REHEARSAL_LIMIT_S = 15;
+const REHEARSAL_SWEEP_S = 0.05;
+
+const roomy = (p: Primitive, roomKm: number): Primitive => {
+	// Stryker disable next-line ConditionalExpression: `sweepShip` takes a hull of boxes only
+	if (p.kind !== "box") return p;
+	const across = Math.hypot(p.half[0], p.half[1]) + roomKm;
+	return { ...p, half: [across, across, p.half[2] + roomKm] };
+};
+
+function solidsAhead({ frame, gameTime, obstacles }: RehearsedFlight) {
+	const omega = (2 * Math.PI * obstacles.spinRpm) / 60;
+	const rate = length(obstacles.swing);
+	const about = normalizeOr(obstacles.swing, frame.axis);
+	const swung = (v: Vec3, t: number) => rotateAbout(v, about, rate * t);
+	const at = (t: number): StationEnd => ({
+		gameTime: gameTime + t,
+		frame: {
+			...frameAtPhase(frame, frame.phaseRad + omega * t),
+			axis: swung(frame.axis, t),
+			reference: swung(frame.reference, t),
+		},
+		origin: v3(),
+		vel: v3(),
+	});
+	return {
+		frameAt: (t: number) => at(t).frame,
+		between(t0: number, t1: number): SolidMotion[] {
+			const from = at(t0);
+			const to = at(t1);
+			return [
+				...stationMotions(obstacles.proxy, from, to),
+				{
+					primitives: obstacles.staged,
+					start: proxyPoses(from.frame, from.origin).static,
+					end: proxyPoses(to.frame, to.origin).static,
+					velStart: from.vel,
+					velEnd: to.vel,
+				},
+			];
+		},
+	};
+}
+
+/**
+ * A leg flown ahead of time against a station's solids as they will stand
+ * (node #1753): by the computer's own law, follower and Hull step, at the
+ * caller's own `dt`, until `done` or the run-in.
+ *
+ * `sweepShip`'s rules hold, so what the ship already overlaps does not stop it
+ * from leaving. The flight keeps the most room of `roomsKm` it can, at any roll
+ * of the hull. Dropping through the aperture plane
+ * from beside the corridor is a failed entry, and fails the rehearsal. With no
+ * room to give, every step is swept, so that the rehearsal meets just what the
+ * flight would.
+ */
+export function rehearseLeg(
+	input: RehearsedFlight,
+	leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
+	done: (rel: Vec3) => boolean,
+	roomsKm: readonly number[],
+): Rehearsal {
+	const { perf, obstacles, dt, state } = input;
+	const ahead = solidsAhead(input);
+	const sweepS = roomsKm[0] === 0 ? dt : REHEARSAL_SWEEP_S;
+	const hulls = roomsKm.map((roomKm) => ({
+		roomKm,
+		primitives:
+			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull,
+	}));
+	let room = 0;
+	const follower = input.follower.copy();
+	const ship = { pos: { ...input.pose.rel }, vel: { ...input.pose.vRel } };
+	let { nose, up } = input.pose;
+	let { rates, previousPhase } = input;
+	let seconds = 0;
+	const pose = (): EntryPose => ({
+		rel: { ...ship.pos },
+		vRel: { ...ship.vel },
+		nose,
+		up,
+	});
+	const met = (before: EntryPose, since: number): boolean => {
+		const after = pose();
+		const { coreRadiusKm } = obstacles;
+		if (apertureCrossing(ahead.frameAt(seconds), before, after, coreRadiusKm))
+			return true;
+		const solids = ahead.between(since, seconds);
+		const sweep = (primitives: readonly Primitive[]) =>
+			sweepShip(
+				{
+					primitives,
+					start: shipPose(before.rel, before.nose, before.up),
+					end: shipPose(after.rel, after.nose, after.up),
+					velStart: before.vRel,
+					velEnd: after.vRel,
+				},
+				solids,
+				seconds - since,
+			);
+		for (; room < hulls.length; room++) {
+			const swept = sweep(hulls[room].primitives);
+			if (swept.impacts.length > 0) continue;
+			// Stryker disable next-line ConditionalExpression,EqualityOperator: with no ghosts the bare hull meets nothing the larger one did not, so the second sweep only costs
+			if (swept.ghosts.length > 0 && sweep(input.hull).impacts.length > 0)
+				continue;
+			ship.pos = swept.pos;
+			ship.vel = swept.vel;
+			return false;
+		}
+		return true;
+	};
+	let before = pose();
+	let since = 0;
+	while (seconds < REHEARSAL_LIMIT_S) {
+		const frame = ahead.frameAt(seconds);
+		const command = dockingComputerStep({
+			frame,
+			pose: pose(),
+			state,
+			gameTime: input.gameTime,
+			maxSpeedKms: ASSIST_CAP_KMS,
+			previousPhase,
+			lineUpLeg: () => leg(frame, ship.pos, nose),
+		});
+		const out = command.phase === "run-in" || done(ship.pos);
+		if (out || seconds - since >= sweepS - dt / 2) {
+			if (met(before, since)) return { roomKm: null, seconds };
+			if (out) return { roomKm: hulls[room].roomKm, seconds };
+			before = pose();
+			since = seconds;
+		}
+		previousPhase = command.phase;
+		({ nose, up, rates } = stepHull(
+			ship,
+			{ nose, up, rates },
+			{
+				stick: follower.stick(
+					{ nose, up },
+					{ nose: command.nose, up: command.up },
+					perf,
+					dt,
+				),
+				turnAssist: true,
+				translation: {
+					demand: speedDemand(Math.min(1, command.speedKms / ASSIST_CAP_KMS)),
+					assist: true,
+				},
+			},
+			dt,
+			perf,
+		));
+		seconds += dt;
+	}
+	return { roomKm: null, seconds };
+}

@@ -216,6 +216,8 @@ export interface FlightOptions {
 	 */
 	proxy?: StationProxy;
 	staged?: readonly Primitive[];
+	route?: ApproachRoute;
+	startS?: number;
 	/** Explicit plan for seeded collision rows. Historical handling fixtures
 	 * retain berth 1, assembly 0 when omitted, in `HISTORICAL_FORM` — the form
 	 * each role flew when their ceilings were measured — and a row about every
@@ -347,7 +349,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 				];
 	const limitS = opts.limitS ?? GRANT_WINDOW_S;
 	let previousPhase: ComputerPhase = "idle";
-	const route = new ApproachRoute();
+	const route = opts.route ?? new ApproachRoute();
 	const obstacles = {
 		proxy,
 		staged,

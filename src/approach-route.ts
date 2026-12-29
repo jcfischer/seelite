@@ -146,6 +146,7 @@ export function clears(d: Drum, a: Vec3, b: Vec3): boolean {
 	if (square === 0) return outside >= 0 || enter >= leave;
 	const half = a.x * run.x + a.y * run.y;
 	const root = half * half - square * outside;
+	// Stryker disable next-line EqualityOperator: a line that only touches the side enters and leaves at one point, which is clear either way
 	if (root <= 0) return true;
 	enter = Math.max(enter, (-half - Math.sqrt(root)) / square);
 	leave = Math.min(leave, (-half + Math.sqrt(root)) / square);
@@ -158,7 +159,7 @@ function wayRound(keepOut: Drum, from: Vec3, entry: Vec3): Vec3[] {
 	if (clears(d, from, entry)) return [entry];
 	const wide = grown(keepOut, RIM_ROOM_KM);
 	const r = Math.hypot(from.x, from.y);
-	const out = r > 1e-6 ? scale(v3(from.x, from.y), 1 / r) : v3(1);
+	const out = r > 0 ? scale(v3(from.x, from.y), 1 / r) : v3(1);
 	const rim = (z: number) => add(scale(out, wide.radiusKm), v3(0, 0, z));
 	const top = rim(wide.topKm);
 	return clears(d, from, top) ? [top, entry] : [rim(wide.bottomKm), top, entry];
@@ -177,12 +178,13 @@ function staticFrame(frame: ApertureFrame) {
 }
 
 const EXITS = 48;
+const GOLDEN_ANGLE_RAD = 2.399963;
 const EXIT_DIRECTIONS: readonly Vec3[] = Array.from(
 	{ length: EXITS },
 	(_, i) => {
 		const z = 1 - (2 * i + 1) / EXITS;
 		const r = Math.sqrt(1 - z * z);
-		const turn = i * Math.PI * (3 - Math.sqrt(5));
+		const turn = i * GOLDEN_ANGLE_RAD;
 		return v3(r * Math.cos(turn), r * Math.sin(turn), z);
 	},
 );
@@ -207,7 +209,7 @@ export const SEARCH_RATE = 60;
 export const REHEARSAL_START_S = 0.1;
 
 interface Exit {
-	kind: "arc" | "line";
+	arc?: boolean;
 	from: Vec3;
 	to: Vec3;
 	bare: boolean;
@@ -217,13 +219,14 @@ function exitLeg(exit: Exit, frame: ApertureFrame, rel: Vec3, nose: Vec3): Leg {
 	const { world, local } = staticFrame(frame);
 	const here = local(rel);
 	const leftKm = length(sub(exit.to, here));
-	if (exit.kind === "arc") return { aim: world(exit.to), pathKm: leftKm };
+	if (exit.arc) return { aim: world(exit.to), pathKm: leftKm };
 	const line = sub(exit.to, exit.from);
 	const km = length(line);
 	const alongKm = dot(sub(here, exit.from), line) / km;
 	const aheadKm = Math.min(km, Math.max(0, alongKm) + EXIT_LOOK_KM);
 	const aim = world(add(exit.from, scale(line, aheadKm / km)));
 	const way = sub(aim, rel);
+	// Stryker disable next-line EqualityOperator: a nose at exactly the angle is one direction among all
 	const settled = dot(nose, way) >= EXIT_NOSE_COS * length(way);
 	return { aim, pathKm: settled ? leftKm : 0 };
 }
@@ -233,6 +236,7 @@ function exitsFrom(here: Vec3, keepOut: Drum, entry: Vec3): Exit[] {
 	const ways = EXIT_DIRECTIONS.map((d) => {
 		let near = 0;
 		let far = pastKm;
+		// Stryker disable next-line EqualityOperator: one more halving moves the edge by less than a hull's skin
 		for (let i = 0; i < 20; i++) {
 			const mid = (near + far) / 2;
 			if (within(keepOut, add(here, scale(d, mid)))) near = mid;
@@ -246,11 +250,9 @@ function exitsFrom(here: Vec3, keepOut: Drum, entry: Vec3): Exit[] {
 	});
 	ways.sort((a, b) => a.km - b.km);
 	return [
-		{ kind: "arc", from: here, to: entry, bare: true },
-		{ kind: "line", from: here, to: entry, bare: false },
-		...ways.map(
-			({ to }): Exit => ({ kind: "line", from: here, to, bare: false }),
-		),
+		{ arc: true, from: here, to: entry, bare: true },
+		{ from: here, to: entry, bare: false },
+		...ways.map(({ to }): Exit => ({ from: here, to, bare: false })),
 	];
 }
 

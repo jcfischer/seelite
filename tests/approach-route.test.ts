@@ -109,6 +109,24 @@ describe("stationDrum", () => {
 	});
 });
 
+test("a wheel is held to its rim, whichever way it has turned", () => {
+	const ball: Primitive = {
+		kind: "sphere",
+		centre: v3(1, 0, 2),
+		radiusKm: 0.5,
+	};
+	const proxy = {
+		...NOTHING,
+		wheels: [{ x: 3, z: 6, solids: [ball] }],
+	} as unknown as StationProxy;
+	expectDrum(
+		stationDrum(obstaclesOf({ proxy })),
+		Math.hypot(4.5, 2.5),
+		3.5,
+		8.5,
+	);
+});
+
 describe("clears", () => {
 	const d: Drum = { radiusKm: 2, bottomKm: -1, topKm: 3 };
 
@@ -122,6 +140,8 @@ describe("clears", () => {
 		["just inside its side", v3(-5, 1.9, 0), v3(5, 1.9, 0), false],
 		["along its side", v3(-5, 2, 0), v3(5, 2, 0), true],
 		["stopping short", v3(-5, 0, 0), v3(-2.1, 0, 0), true],
+		["ending on its side", v3(-5, 0, 0), v3(-2, 0, 0), true],
+		["down the axis to its top", v3(0, 0, 9), v3(0, 0, 3), true],
 		["starting past it", v3(2.1, 0, 0), v3(5, 0, 0), true],
 		["down the axis", v3(0, 0, 9), v3(0, 0, -9), false],
 		["down the axis, short", v3(0, 0, 9), v3(0, 0, 3.1), true],
@@ -333,6 +353,11 @@ describe("inside the drum", () => {
 		expect(length(mean)).toBeLessThan(1);
 		for (const [i, a] of ways.entries())
 			for (const b of ways.slice(i + 1)) expect(dot(a, b)).toBeLessThan(0.97);
+		const acrossKm = Math.hypot(2 * KEEP_KM, 2 * KEEP_KM);
+		for (const { to, leg } of log.slice(2))
+			expect(leg(FRAME, world(HERE), world(to)).pathKm).toBeGreaterThan(
+				acrossKm,
+			);
 		const outKm = ways.map((way) => {
 			let km = 0;
 			const drum = { radiusKm: KEEP_KM, bottomKm: -KEEP_KM, topKm: KEEP_KM };
