@@ -8,9 +8,13 @@ import {
 import { AttitudeFollower } from "../src/attitude-hold";
 import { type Primitive, SEPARATION_KM } from "../src/collision";
 import { type DockingState, type Leg, apertureFrame } from "../src/docking";
-import { type RehearsedFlight, rehearseLeg } from "../src/exit-rehearsal";
+import {
+	type RehearsedFlight,
+	rehearseLeg,
+	steer,
+} from "../src/exit-rehearsal";
 import type { HullId } from "../src/hull";
-import { flightPerformance } from "../src/sim";
+import { ASSIST_CAP_KMS, flightPerformance } from "../src/sim";
 import type { StationType } from "../src/station";
 import type { StationProxy } from "../src/station-proxy";
 import { type Vec3, add, dot, scale, v3 } from "../src/vec3";
@@ -146,6 +150,27 @@ describe("an exit rehearsed past a wall", () => {
 		expect(past([box(v3(), HALF)], ahead)).toBeNull();
 	});
 });
+
+test.each([
+	{ share: 0, throttle: 0 },
+	{ share: 0.25, throttle: 0.25 },
+	{ share: 2, throttle: 1 },
+])(
+	"a commanded $share of the assist's cap is throttle $throttle",
+	({ share, throttle }) => {
+		const from = flight(FROM, DOWN, []);
+		const { nose, up } = from.pose;
+		const command = {
+			engaged: true,
+			refused: null,
+			nose,
+			up,
+			speedKms: share * ASSIST_CAP_KMS,
+			phase: "line-up" as const,
+		};
+		expect(steer(command, from).throttle).toBeCloseTo(throttle, 12);
+	},
+);
 
 describe("how a rehearsal ends", () => {
 	const OUT = v3(0, 0, 1);
