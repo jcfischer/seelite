@@ -597,6 +597,7 @@
 		"tests/speech.test.ts": 180,
 		"tests/sphere-grid.test.ts": 475,
 		"tests/spike-binaries-lfs.test.ts": 424,
+		"tests/staged-hulls.test.ts": 14000,
 		"tests/star-colour.test.ts": 293,
 		"tests/station-activity.test.ts": 912,
 		"tests/station-board-pin.test.ts": 953,

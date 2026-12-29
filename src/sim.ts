@@ -184,9 +184,14 @@ export interface Ship {
 interface RockPlacement {
 	placed: boolean;
 	rocks: Set<string>;
+	berthed?: ReadonlySet<string>;
 }
 
-const placedRocks = (): RockPlacement => ({ placed: true, rocks: new Set() });
+const placedRocks = (): RockPlacement => ({
+	placed: true,
+	rocks: new Set(),
+	berthed: new Set(),
+});
 
 /** Arm transient whole-rock ghosting after placing a ship (collision.md §4.3). */
 export function markShipPlaced(world: World): void {
@@ -2402,6 +2407,14 @@ const asShipImpact = (impact: WorldImpact): ShipImpact => ({
 	resting: impact.resting,
 });
 
+const startsGhosted = (
+	{ rocks, berthed }: RockPlacement,
+	id: string,
+	solid: Solid,
+) =>
+	rocks.has(id) ||
+	("ghostsWhole" in solid && solid.ghostsWhole === true && !berthed?.has(id));
+
 /**
  * One ship's motion against the world: `worldSolids` from `starts`, swept
  * with `sweepShip`, cut off at `cutS` (§4.2) — the player's watched plane or
@@ -2437,11 +2450,18 @@ function sweepWorld(
 	const swept = sweepShip(motion, solids, clock.dt, {
 		planeS: cutS,
 		placed: placement?.placed,
-		rockGhosts: owner.flatMap((id, i) => (placement?.rocks.has(id) ? [i] : [])),
+		rockGhosts: owner.flatMap((id, i) =>
+			placement && startsGhosted(placement, id, solids[i]) ? [i] : [],
+		),
 	});
 	if (placement) {
 		placement.placed = false;
 		placement.rocks = new Set(swept.rockGhosts.map((i) => owner[i]));
+		placement.berthed = new Set(
+			(starts.extraSolids ?? []).flatMap((extra) =>
+				"stationId" in extra ? [extra.stationId] : [],
+			),
+		);
 	}
 	return {
 		pos: swept.pos,

@@ -3,9 +3,11 @@ import { installShippedSevenShip } from "../../scripts/lib/shipped-seven-ships";
 import { slotBasis } from "../../src/docking";
 import type { HullId } from "../../src/hull";
 import {
+	type Angular,
 	bodyVelocity,
 	flightPerformance,
 	makeWorld,
+	markShipPlaced,
 	speedDemand,
 	stationApertureFrame,
 	stepWorld,
@@ -100,6 +102,7 @@ export async function stagedPort(
 			bodyVelocity(world.system, id, world.gameTime),
 			turn(velocity),
 		);
+		markShipPlaced(world);
 	};
 	const at = () => local(sub(world.ship.pos, body().pos));
 	return { game, world, id, root, contacts, draw, place, turn, at };
@@ -107,13 +110,21 @@ export async function stagedPort(
 
 export type StagedPort = Awaited<ReturnType<typeof stagedPort>>;
 
-/** Coast from a point in the station's frame and report what the ship met. */
+/** Fly from a point in the station's frame and report what the ship met: coasting to the first contact, or under power for the whole time when `press` steers. */
 export function coast(
 	port: StagedPort,
 	from: Vec3,
 	velocity: Vec3,
 	seconds: number,
-	{ hull = "courier", solid = true }: { hull?: HullId; solid?: boolean } = {},
+	{
+		hull = "courier",
+		solid = true,
+		press,
+	}: {
+		hull?: HullId;
+		solid?: boolean;
+		press?: (seconds: number) => Angular;
+	} = {},
 ) {
 	const { world, id, game } = port;
 	port.place(from, velocity);
@@ -127,18 +138,18 @@ export function coast(
 	const impacts: ReturnType<typeof stepWorld>["impacts"] = [];
 	let ghosts = 0;
 	const track: Vec3[] = [port.at()];
-	for (let t = 0; t < seconds && impacts.length === 0; t += STEP_S) {
+	for (let t = 0; t < seconds && (press || impacts.length === 0); t += STEP_S) {
 		if (solid) port.draw();
 		const start = world.gameTime;
 		const step = stepWorld(
 			world,
 			attitude,
 			{
-				stick: { pitch: 0, yaw: 0, roll: 0 },
+				stick: press?.(t) ?? { pitch: 0, yaw: 0, roll: 0 },
 				turnAssist: true,
 				translation: {
-					demand: speedDemand(0),
-					assist: false,
+					demand: speedDemand(press ? 0.05 : 0),
+					assist: press !== undefined,
 					frame: {
 						start: bodyVelocity(world.system, id, start),
 						end: bodyVelocity(world.system, id, start + STEP_S),

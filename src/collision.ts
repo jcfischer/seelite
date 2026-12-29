@@ -1278,8 +1278,13 @@ function classifyPairs(
 		const shipStart = { ...ship.start, origin: sub(ship.start.origin, ref) };
 		const solidPose = { ...solid.start, origin: v3() };
 		const spin = sweep.spins[index];
-		if (solid.ghostsWhole && overlapsAtStart(sweep, solid)) {
+		if (
+			solid.ghostsWhole &&
+			(sweep.placed || sweep.rockGhosts?.includes(index)) &&
+			overlapsAtStart(sweep, solid)
+		) {
 			result.ghosts.push(index);
+			result.rockGhosts.push(index);
 			return;
 		}
 		for (const primitive of nearPrimitives(sweep, solid, spin, reach)) {
