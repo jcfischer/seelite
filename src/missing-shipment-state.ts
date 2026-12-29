@@ -213,7 +213,18 @@ const BINDING_FIELDS = [
 	"enRoute",
 	"lateS",
 	"planned",
+	"loadedAtS",
 ];
+
+function checkLoadedCargo(b: Record<string, any>, now: number): void {
+	if (
+		b.loadedAtS !== undefined &&
+		(b.planned !== true ||
+			!between(b.loadedAtS, b.scheduledDepartureAtS, now) ||
+			b.loadedAtS >= b.lossAtS)
+	)
+		fail("invalid committed cargo departure");
+}
 
 function checkFlownBinding(
 	b: Record<string, any>,
@@ -270,7 +281,8 @@ function checkFlownBinding(
 	if (
 		b.planned !== undefined &&
 		// Stryker disable next-line EqualityOperator: no replay yields a leg that departs exactly when the search starts
-		(b.planned !== true || !(leg.departureAtS > boundAtS))
+		(b.planned !== true ||
+			(!(leg.departureAtS > boundAtS) && b.loadedAtS === undefined))
 	)
 		return fail("invalid planned load");
 	const { good, tonnes } =
@@ -474,6 +486,7 @@ export function parseMissingShipment(
 		"clock",
 	]);
 	const b = object(r.binding, BINDING_FIELDS);
+	checkLoadedCargo(b, now);
 	if (b.galaxy !== galaxyIndex || !ordinal(b.instance)) return fail();
 	if (!between(r.boundAtS, 0, now)) return fail();
 	if (
@@ -636,6 +649,7 @@ export function parseFreedShortages(
 	return raw.map((entry) => {
 		const r = object(entry, ["binding", "boundAtS"]);
 		const b = object(r.binding, BINDING_FIELDS);
+		checkLoadedCargo(b, now);
 		if (
 			b.galaxy !== galaxyIndex ||
 			!ordinal(b.instance) ||

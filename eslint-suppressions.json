@@ -1713,11 +1713,6 @@
       "count": 1
     }
   },
-  "src/carrier-manifest.ts": {
-    "seelite/no-comments": {
-      "count": 4
-    }
-  },
   "src/carrier-name.ts": {
     "seelite/no-comments": {
       "count": 2
@@ -3443,7 +3438,7 @@
       "count": 4
     },
     "seelite/no-comments": {
-      "count": 223
+      "count": 222
     },
     "seelite/no-stacked-docs": {
       "count": 1

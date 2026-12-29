@@ -49,6 +49,12 @@ export interface TrafficHost {
 	dockingStates(): ReadonlyMap<string, Pick<DockingState, "berthId">>;
 	laneRequests(): ReadonlyMap<string, PlayerLaneRequest>;
 	dock(): Pick<DockSession, "phase" | "stationId">;
+	departures?(
+		launches: readonly {
+			actor: TrafficActor;
+			route: SystemTrafficProjection;
+		}[],
+	): void;
 }
 
 type Visit = NonNullable<SystemTrafficAuthorityInput["activeVisit"]>;
@@ -561,6 +567,20 @@ export class TrafficAuthority {
 		for (const actor of this.diverted())
 			state.berths.claim(actor.key, this.park(actor, atS, state.system));
 		for (const actor of this.inTurnOrder(state)) this.takeTurn(actor, state);
+		this.host.departures?.(
+			this.routes.flatMap((route) => {
+				const startedAtS = route.departureStartedAtS ?? Number.NaN;
+				if (!(startedAtS > this.previousProjectionAtS) || startedAtS > atS)
+					return [];
+				const actor = this.actorByKey(route.key)!;
+				const launch = this.project(actor, state, {
+					gameTime: startedAtS,
+					projectionSystem: makeSystem(state.system.record, startedAtS),
+					activeVisit: visitOf(route),
+				});
+				return launch.phase === "departing" ? [{ actor, route: launch }] : [];
+			}),
+		);
 		for (const key of this.berthCache.keys())
 			if (!state.grantsTouched.has(key)) this.berthCache.delete(key);
 		this.heldBerths.clear();

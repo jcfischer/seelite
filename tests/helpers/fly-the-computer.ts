@@ -184,6 +184,7 @@ export interface FlightOptions {
 	 * At the window, running out of grant *is* the timeout and reads as one.
 	 */
 	limitS?: number;
+	from?: Vec3;
 	/** Seconds per step. 0.05 unless a caller asks for the renderer's cadence. */
 	dt?: number;
 	/**
@@ -298,7 +299,14 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	// the hull-face approach from happening.
 	const start = apertureFrame(type, axis, 0, reference);
 	const basis = slotBasis(start);
-	const ship = { pos: add(scale(axis, 20), scale(basis.up, 12)), vel: v3() };
+	const from = opts.from ?? v3(0, 12, 20);
+	const ship = {
+		pos: add(
+			add(scale(basis.across, from.x), scale(basis.up, from.y)),
+			scale(axis, from.z),
+		),
+		vel: v3(),
+	};
 	let nose = scale(axis, -1);
 	let up = basis.up;
 	let rates: Angular = { ...NO_TURN };
