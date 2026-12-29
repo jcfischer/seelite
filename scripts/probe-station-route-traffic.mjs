@@ -1516,21 +1516,37 @@ try {
 			g[field].set(actor.key, {});
 			sim.advanceWorldClock(g.world, row.binding.lossAtS);
 			g.advanceShipmentClock();
+			const galaxy = g.commerceWorld.galaxies[row.binding.galaxy];
+			const carrier = galaxy.missingShipments.find(
+				(item) => item.binding.key === actor.key,
+			);
 			return {
 				distant: g.world.ship.pos.x - pos.x > radius,
-				cancelled: !g.commerceWorld.galaxies[0].missingShipments[0],
+				phase: carrier?.phase,
+				cancelled: !carrier,
 				operational: g.trafficOperational(actor.key),
-				noEpisode: !g.commerceWorld.galaxies[0].episodes[actor.key],
+				episode: !!galaxy.episodes[actor.key],
 			};
 		}, field);
-		check(
-			`a distant carrier retained in ${field} cancels without a loss`,
-			retained.distant &&
-				retained.cancelled &&
-				retained.operational &&
-				retained.noEpisode,
-			JSON.stringify(retained),
-		);
+		if (field === "trafficEngagements") {
+			check(
+				"a distant engaged carrier cancels the loss and keeps flying",
+				retained.distant &&
+					retained.cancelled &&
+					retained.operational &&
+					!retained.episode,
+				JSON.stringify(retained),
+			);
+		} else {
+			check(
+				"a distant display contact alone does not prevent the scheduled loss",
+				retained.distant &&
+					retained.phase === "lost" &&
+					!retained.operational &&
+					retained.episode,
+				JSON.stringify(retained),
+			);
+		}
 	}
 	await page.close();
 	const freightPage = await browser.newPage({
