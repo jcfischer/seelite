@@ -1,3 +1,4 @@
+import type { FollowUp } from "./arc-journal";
 import {
 	type CarrierKey,
 	carrierKey,
@@ -21,6 +22,7 @@ import {
 	type JobStationRef,
 	NO_EXCLUDED_STATION,
 	PROCUREMENT_MIN_DEFICIT_T,
+	cargoOf,
 } from "./jobs";
 import { marketStationOf, stationCommodities } from "./market";
 import { RAIDER_LEG_CHANCE, raiderLegChance } from "./raider-slots";
@@ -530,3 +532,36 @@ export function nextStep(
 /** Total ly flown over an arc's taken steps. */
 export const flownLyOf = (arc: Arc): number =>
 	arc.taken.reduce((sum, s) => sum + s.distanceLy, 0);
+
+const needPlanner = (world: ArcWorld, family: JobFamily): Planner =>
+	// Stryker disable next-line ObjectLiteral,UnaryOperator: a need is read off the boards, so no search asks this scope
+	new Planner(world, family, { key: null, system: -1 });
+
+/** The nearest real offer of `family` posted in another system in reach. */
+export const needElsewhere = (
+	world: ArcWorld,
+	fromSystem: number,
+	family: JobFamily,
+): JobOffer | null =>
+	needPlanner(world, family)
+		.candidates(fromSystem, new Set())
+		.find(
+			({ offer }) =>
+				offer.family === family && requesterSystem(offer) !== fromSystem,
+		)?.offer ?? null;
+
+/** The job this station posts now that bears out a follow-up, if any. */
+export const needAt = (
+	world: ArcWorld,
+	record: SystemRecord,
+	station: Station,
+	tip: FollowUp,
+): JobOffer | null =>
+	needPlanner(world, tip.family)
+		.board(record, station)
+		.find(
+			(offer) =>
+				offer.family === tip.family &&
+				(tip.family !== "procurement" ||
+					cargoOf(offer)!.goodName === tip.goodName),
+		) ?? null;

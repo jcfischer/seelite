@@ -34,6 +34,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		node: 1712,
 	},
 	{
+		date: "2026-12-29",
+		text: "A captain you rescued, or a buyer of your flight recording, may now tip you off to work in another system.",
+		node: 1456,
+	},
+	{
 		date: "2026-12-28",
 		text: "A merchant will now pay double for a flight recording if you promise not to give it to anyone else.",
 		node: 1450,
