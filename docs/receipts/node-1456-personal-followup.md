@@ -17,6 +17,8 @@ Default: One buyer's tip per incident, from the earliest buyer who still trusts 
 Default: The interval is `DERELICT_SALVAGER_S`, counted from the introduction or the sale.
 Default: A tip takes one of the three pursuit slots.
 Default: The save version is not raised. `followUp` is an optional field on a new id, and records without it read as before.
+Default: A Procurement tip is withdrawn when the station no longer posts the goods it named.
+Default: `followUp` holds the family with those goods, or with the buyer who gave the tip.
 
 ## Live probe
 
