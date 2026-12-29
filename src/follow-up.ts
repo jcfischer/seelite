@@ -8,6 +8,7 @@ import type { ArcPlay, DockSentence } from "./arc-play";
 import { needElsewhere } from "./arcs";
 import { systemIndexOfKey } from "./carrier-key";
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
+import { targetAgeLabel } from "./display-contact";
 import { cargoOf } from "./jobs";
 import { memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
@@ -15,8 +16,6 @@ import { distrustedAt } from "./recording-promise";
 import type { RequestsState } from "./requests";
 import { stationAt } from "./shipment-port";
 import type { WorldState } from "./world-state";
-
-const HOURS = DERELICT_SALVAGER_S / 3600;
 
 interface Introduction {
 	id: string;
@@ -95,6 +94,7 @@ function openTip(
 	state: RequestsState,
 	{ world, site }: ArcPlay,
 	intro: Introduction,
+	now: number,
 ): { state: RequestsState; message: DockSentence } | null {
 	const offer = needElsewhere(world, site.record.index, intro.source.family);
 	if (!offer) return null;
@@ -111,6 +111,7 @@ function openTip(
 			: "has a delivery waiting";
 	const from = intro.from();
 	const question = `A tip from ${from}: ${offer.requesterName} in ${system.name} ${need}.`;
+	const left = targetAgeLabel(DERELICT_SALVAGER_S - (now - intro.atS));
 	const opened = arcAction(state, {
 		kind: "open",
 		id: intro.id,
@@ -132,7 +133,7 @@ function openTip(
 		state: opened.state,
 		message: {
 			text: opened.ok
-				? `${question} It is in your Journal for ${HOURS} h and commits you to nothing.`
+				? `${question} It is in your Journal for ${left} and commits you to nothing.`
 				: `A tip from ${from} is waiting. ${opened.message}`,
 		},
 	};
@@ -177,7 +178,7 @@ export function followUpsAt(
 					intro.stationId !== site.station.id
 				)
 					continue;
-				const opened = openTip(current, play, intro);
+				const opened = openTip(current, play, intro, now);
 				if (!opened) continue;
 				current = opened.state;
 				messages.push(opened.message);

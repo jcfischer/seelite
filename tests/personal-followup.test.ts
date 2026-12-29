@@ -261,7 +261,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		expect(site.record.index).not.toBe(rescue.record.index);
 		expect(g.message).toContain("A tip from");
 		expect(g.message).toContain(
-			`A tip from Freighter survivor at ${home.station.name}: ${site.station.name} in ${site.record.name} is short of Food. It is in your Journal for 8 h and commits you to nothing.`,
+			`A tip from Freighter survivor at ${home.station.name}: ${site.station.name} in ${site.record.name} is short of Food. It is in your Journal for 8h and commits you to nothing.`,
 		);
 		expect(Object.keys(g.holdings.requests.byId)).toHaveLength(0);
 		const shown = journal(g);
@@ -478,9 +478,11 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		let g = rescued(full);
 		expect(g.holdings.requests.arcsById[CAPTAIN]).toBeUndefined();
 		expect(g.message).toContain("is waiting. You already have");
+		g.world.gameTime += 0.5 * 3_600;
 		g = press(g, home, "drop-arc", "followup:other-0:contact");
 		g = dockAt(g, home);
 		expect(g.holdings.requests.arcsById[CAPTAIN]).toBeDefined();
+		expect(g.message).toContain("It is in your Journal for 7h and");
 	});
 });
 
