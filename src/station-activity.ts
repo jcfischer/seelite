@@ -1,8 +1,11 @@
 import { Group, MathUtils, Matrix4, Vector3 } from "three";
+import type { Primitive } from "./collision";
 import type { ShipQuality } from "./ship-detail";
+import type { BerthedSolid } from "./sim";
 import type { StationType } from "./station";
 import { activityModel, CARGO_CYCLE } from "./station-crews";
 import type { ShipyardForm } from "./station-mesh";
+import { STAGED_HULLS, stagedHull } from "./staged-hulls";
 import type { Vec3 } from "./vec3";
 
 interface Approach {
@@ -19,6 +22,7 @@ interface Approach {
 	scale?: number;
 	quality?: ShipQuality;
 	authoredYard?: ShipyardForm;
+	stationId?: string;
 }
 
 export const ACTIVITY_RANGE_KM = 16;
@@ -249,6 +253,13 @@ export function projectActivity(a: Approach): Movement[] {
 	return available();
 }
 
+const isSolid = (kind: ActivityKind): kind is keyof typeof STAGED_HULLS =>
+	kind in STAGED_HULLS;
+const upright = ({ x, y }: Vec3) => {
+	const flat = Math.hypot(x, y);
+	return flat > 0 ? vec(-y / flat, x / flat, 0) : vec(0, 1, 0);
+};
+
 const poolKey = (kind: ActivityKind, index: number) => `${kind}${index}`;
 const heading = new Matrix4();
 const starboard = new Vector3();
@@ -256,6 +267,23 @@ const starboard = new Vector3();
 export class StationActivity {
 	private readonly frame = new Group();
 	private readonly pool = new Map<string, ReturnType<typeof activityModel>>();
+	private readonly berths = new Map<string, readonly Primitive[]>();
+	private solid: BerthedSolid | null = null;
+	drawnSolids(): readonly BerthedSolid[] {
+		return this.solid && this.frame.parent ? [this.solid] : [];
+	}
+	private berthed(
+		kind: keyof typeof STAGED_HULLS,
+		{ pos, direction, crown = upright(direction) }: Movement,
+	) {
+		const key = [kind, ...pos.toArray()].join();
+		let hull = this.berths.get(key);
+		if (!hull) {
+			hull = stagedHull(kind, { pos, bow: direction, crown });
+			this.berths.set(key, hull);
+		}
+		return hull;
+	}
 	detach() {
 		this.frame.removeFromParent();
 	}
@@ -268,6 +296,7 @@ export class StationActivity {
 	}
 	update(station: Group, a: Approach) {
 		const moves = projectActivity(a);
+		this.solid = null;
 		if (!moves.length) {
 			for (const { root } of this.pool.values()) root.visible = false;
 			this.detach();
@@ -288,7 +317,7 @@ export class StationActivity {
 				this.pool.set(key, model);
 				this.frame.add(model.root);
 			}
-			const { root, animate } = model;
+			const { root, animate, authored } = model;
 			root.visible = true;
 			root.position.copy(m.pos);
 			if (m.crown) {
@@ -309,6 +338,11 @@ export class StationActivity {
 				? Math.hypot(m.pos.x - eye.x, m.pos.y - eye.y, m.pos.z - eye.z)
 				: a.distanceKm;
 			animate(activityClock(a) + index * 0.73, distance, a.quality ?? "high");
+			if (a.stationId && isSolid(m.kind) && authored())
+				this.solid = {
+					id: a.stationId,
+					primitives: this.berthed(m.kind, m),
+				};
 		}
 	}
 }

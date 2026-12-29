@@ -238,6 +238,7 @@ export function activityModel(kind: ActivityKind) {
 		const { root, pulse } = utilityShuttle(kind === "orbital");
 		return {
 			root,
+			authored: () => false,
 			animate(time: number) {
 				pulse.color.setScalar(
 					0.5 + 5 * Math.max(0, Math.cos(time * 3.28)) ** 20,
@@ -270,6 +271,7 @@ export function activityModel(kind: ActivityKind) {
 	if (kind === "tow") effect = rack(fittings, hull);
 	return {
 		root,
+		authored: () => hull.userData.authored === true,
 		animate(time: number, distance: number, quality: ShipQuality) {
 			rebuildAuthoredStandIn(hull);
 			updateShipVisuals(hull, distance, quality);

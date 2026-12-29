@@ -4372,6 +4372,7 @@ class Game {
 			shortage,
 			type: station.type,
 			authoredYard: station.authoredYard,
+			stationId: body.id,
 			seed: port.assemblySeed,
 			time: this.world.gameTime,
 			distanceKm,
@@ -15551,14 +15552,15 @@ class Game {
 				},
 			};
 		});
-		if (!this.beltClusters.length) return wrecks;
+		const local = [...wrecks, ...this.stationActivity.drawnSolids()];
+		if (!this.beltClusters.length) return local;
 		const gantry = beltGantrySolids(
 			this.beltClusters,
 			this.world.ship.pos,
 			this.world.gameTime,
 			dt,
 		);
-		return gantry.length ? [...wrecks, ...gantry] : wrecks;
+		return gantry.length ? [...local, ...gantry] : local;
 	}
 	private spendScoopCharge() {
 		this.condition = {
