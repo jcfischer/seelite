@@ -32,6 +32,7 @@ import { generateContents } from "../src/system";
 import { advanceTo, shortageDueAtS } from "../src/world-state";
 import { intercept } from "./helpers/intercept";
 import { laterCase } from "./helpers/later-case";
+import { DT } from "./lib/attack-game";
 
 /** https://github.com/jcfischer/seelite/issues/1464 */
 const voyage = laterCase(2);
@@ -201,12 +202,16 @@ test("the checkpoint is saved before the incident and replays one voyage", () =>
 	expect(reading(first)).toBeNull();
 });
 
-async function defended(): Promise<SaveEnvelope> {
+async function defence() {
 	const from = load(CHECKPOINT);
 	const flown = await intercept({ armed: from.world });
 	flown.shootRaider(1e5);
-	return reload({ world: flown.world(), commander: from.commander });
+	const save = () =>
+		reload({ world: flown.world(), commander: from.commander });
+	return { flown, save };
 }
+
+const defended = async (): Promise<SaveEnvelope> => (await defence()).save();
 
 const unanswered = () => at(load(CHECKPOINT), AFTER_ATTACK_S);
 
@@ -245,11 +250,16 @@ describe("the pilot fights off the attack", () => {
 	});
 
 	test("a second shot or a later load repeats no delivery", async () => {
-		const freed = await defended();
+		const { flown, save } = await defence();
+		const freed = save();
+		flown.game.stepRaider(DT, { fired: true, damage: 1e5 }, []);
+		const again = save();
+		expect(rowOf(again)).toEqual(rowOf(freed));
 		const due = deliveryDueS(rowOf(freed))!;
-		const home = at(freed, due);
+		const home = at(again, due);
+		expect(rowOf(home).timeline!.outcome).toBe("recovered");
 		const later = at(reload(home), due + INCIDENT_WRECK_S);
-		expect(rowOf(later).resolvedAtS).toBe(rowOf(home).resolvedAtS);
+		expect(rowOf(later)).toEqual(rowOf(home));
 		expect(shortOf(later)).toBe(0);
 		expect(later.commander.state.credits).toBe(home.commander.state.credits);
 	});
