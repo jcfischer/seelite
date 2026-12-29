@@ -841,6 +841,24 @@ test("manifest diagnostics name malformed saved rows", () => {
 	const available = Object.fromEntries(
 		base.lines.map((l) => [l.good, l.units]),
 	);
+	const otherGood = CARGO_COMMODITIES.find(
+		(g) =>
+			g.unit === "t" &&
+			!g.illegal &&
+			!base.manifest!.some((l) => l.good === g.name),
+	)!;
+	expect(() =>
+		commitFreight(atDeparture(), 0, ON, {
+			kind: "load",
+			load: {
+				...base,
+				manifest: base.manifest!.map((l) =>
+					l.good === base.lines[0].good ? { ...l, good: otherGood.name } : l,
+				),
+			},
+			available,
+		}),
+	).toThrow("manifest differs from committed cargo");
 	for (const manifest of [
 		base.manifest!.map((l) => ({ ...l, tonnes: l.tonnes + 1 })),
 		base.manifest!.map((l) => ({ ...l, good: "Food" })),
@@ -1365,7 +1383,7 @@ test("Traffic's launch notification excludes stale, future and incomplete projec
 	for (let i = 0; !traffic.ready() && i < 2000; i++) traffic.advance();
 	for (const patch of [
 		{ phase: "departing" as const, departureStartedAtS: undefined },
-		{ phase: "local-departure" as const, departureStartedAtS: 0.1 },
+		{ phase: "local-departure" as const, departureStartedAtS: 0.2 },
 		{ phase: "departing" as const, departureStartedAtS: 10 },
 	]) {
 		now += 0.1;

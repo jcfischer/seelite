@@ -48,10 +48,7 @@ export function departureVoyage(input: {
 		return;
 	if (hauler) {
 		const direction =
-			route.terminalStationId === actor.homeStationId &&
-			record.index === hauler.homeRecord.index
-				? "outbound"
-				: "return";
+			record.index === hauler.homeRecord.index ? "outbound" : "return";
 		const planned = haulerFreightVoyages(galaxy, hauler, voyage, instance).find(
 			(v) => v.direction === direction,
 		)!;

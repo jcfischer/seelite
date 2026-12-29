@@ -131,9 +131,7 @@ const addGoods = (
 
 const compact = (state: FreightState) => {
 	state.loads = state.loads.filter(
-		(l) =>
-			(!l.loss && l.manifest !== undefined) ||
-			l.lines.some((line) => line.recovered !== line.units),
+		(l) => !l.loss || l.lines.some((line) => line.recovered !== line.units),
 	);
 	for (const [key, row] of Object.entries(state.stations)) {
 		if (row.remainder)
