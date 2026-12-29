@@ -25,7 +25,7 @@ import {
 	stepHull,
 } from "./sim";
 import { type StationEnd, stagedMotion, stationMotions } from "./station-proxy";
-import { type Vec3, length, normalizeOr, rotateAbout, v3 } from "./vec3";
+import { type Vec3, length, normalizeOr, rotateAbout, sub, v3 } from "./vec3";
 
 /** Where a rehearsed flight starts, and what flies it. */
 export interface RehearsedFlight {
@@ -114,8 +114,8 @@ function roomKept(
 	solids: SolidMotion[],
 	dt: number,
 ): { hull: RoomyHull; pos: Vec3; vel: Vec3 } | null {
-	const sweep = (primitives: readonly Primitive[]) =>
-		sweepShip(
+	const sweep = (primitives: readonly Primitive[], roomKm: number) => {
+		const swept = sweepShip(
 			{
 				primitives,
 				start: shipPose(before.rel, before.nose, before.up),
@@ -126,11 +126,15 @@ function roomKept(
 			solids,
 			dt,
 		);
+		const held = length(sub(swept.pos, after.rel)) > 0;
+		const touched = swept.impacts.length > 0 || (roomKm > 0 && held);
+		return { ...swept, touched };
+	};
 	for (const hull of hulls) {
-		const { impacts, ghosts, pos, vel } = sweep(hull.primitives);
-		if (impacts.length > 0) continue;
+		const { touched, ghosts, pos, vel } = sweep(hull.primitives, hull.roomKm);
+		if (touched) continue;
 		// Stryker disable next-line ConditionalExpression,EqualityOperator: with no ghosts the bare hull meets nothing the larger one did not, so the second sweep only costs
-		if (ghosts.length > 0 && sweep(bare).impacts.length > 0) continue;
+		if (ghosts.length > 0 && sweep(bare, hull.roomKm).touched) continue;
 		return { hull, pos, vel };
 	}
 	return null;
@@ -143,7 +147,8 @@ function roomKept(
  *
  * `sweepShip`'s rules hold, so what the ship already overlaps does not stop it
  * from leaving. The flight keeps the most room of `roomsKm` it can, at any roll
- * of the hull. Dropping through the aperture plane
+ * of the hull. A touch that only holds the hull back uses that room up; the bare
+ * hull flies on as the sweep leaves it. Dropping through the aperture plane
  * from beside the corridor is a failed entry, and fails the rehearsal. With no
  * room to give, every step is swept, so that the rehearsal meets just what the
  * flight would.

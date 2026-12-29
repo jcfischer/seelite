@@ -6,7 +6,7 @@ import {
 	type RouteAsk,
 } from "../src/approach-route";
 import { AttitudeFollower } from "../src/attitude-hold";
-import type { Primitive } from "../src/collision";
+import { type Primitive, SEPARATION_KM } from "../src/collision";
 import { type DockingState, type Leg, apertureFrame } from "../src/docking";
 import { type RehearsedFlight, rehearseLeg } from "../src/exit-rehearsal";
 import type { HullId } from "../src/hull";
@@ -115,6 +115,23 @@ describe("an exit rehearsed past a wall", () => {
 			).roomKm;
 		expect(reach(0.05)).toBe(0.025);
 		expect(reach(0.015)).toBe(0.01);
+	});
+
+	test("a touch that only holds the hull back uses the room up", () => {
+		const press = (roomKm: number) =>
+			rehearseLeg(
+				flight(FROM, DOWN, [
+					box(
+						v3(3, 0, -0.5 - HALF[2] - roomKm - SEPARATION_KM - 0.1),
+						[1, 1, 0.1],
+					),
+				]),
+				straight(DOWN),
+				(rel) => local(rel).z < -0.5 - 0.001,
+				EXIT_ROOMS_KM,
+			).roomKm;
+		expect(press(0.025)).toBe(0.01);
+		expect(press(0)).toBe(0);
 	});
 
 	test("a wall in the way fails it, and one the hull starts beside does not", () => {

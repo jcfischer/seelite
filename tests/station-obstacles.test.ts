@@ -11,7 +11,13 @@ import {
 	STATION_GEOMETRY,
 	type StationType,
 } from "../src/station";
-import { stationProxyOf } from "../src/station-proxy";
+import {
+	type StationEnd,
+	proxyPoses,
+	stagedMotion,
+	stationProxyOf,
+} from "../src/station-proxy";
+import { apertureFrame } from "../src/docking";
 import { velocityOnOrbit } from "../src/system";
 import { cross, length, scale, sub, v3 } from "../src/vec3";
 
@@ -66,5 +72,24 @@ describe("what the docking computer steers clear of (node #1753)", () => {
 		expect(length(sub(turned, said))).toBeLessThan(1e-3 * length(said));
 		const speed = length(velocityOnOrbit(station.orbit, 1000));
 		expect(length(swing) * station.orbit.radiusKm).toBeCloseTo(speed, 6);
+	});
+});
+
+test("a staged ship is met on the static frame, and left whole once overlapped", () => {
+	const end = (phaseRad: number, x: number): StationEnd => ({
+		gameTime: 0,
+		frame: apertureFrame("trade", v3(0, 0, 1), phaseRad, v3(1, 0, 0)),
+		origin: v3(x),
+		vel: v3(0, x),
+	});
+	const primitives: Primitive[] = [];
+	const [from, to] = [end(0.4, 1), end(0.9, 2)];
+	expect(stagedMotion(primitives, from, to)).toEqual({
+		primitives,
+		start: proxyPoses(from.frame, from.origin).static,
+		end: proxyPoses(to.frame, to.origin).static,
+		velStart: from.vel,
+		velEnd: to.vel,
+		ghostsWhole: true,
 	});
 });
