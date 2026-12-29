@@ -87,11 +87,12 @@ export function followUpsAt(
 	const close = (id: string, answer: string) => {
 		current = arcAction(current, { kind: "answer", id, answer }).state;
 	};
-	for (const [id, arc] of Object.entries(state.arcsById))
+	for (const [id, arc] of Object.entries(state.arcsById)) {
 		// Stryker disable next-line ConditionalExpression: only a follow-up lead reaches the age test, whatever this says
 		if ("current" in arc && arc.current.kind === "lead")
 			if (arc.followUp && followUpStale(arc.current.observedAt, now))
 				close(id, "Concluded: the tip went stale before you took it.");
+	}
 	for (const [galaxy, env] of world.galaxies.entries())
 		for (const row of env.missingShipments)
 			for (const intro of introductions(world, row, now)) {
