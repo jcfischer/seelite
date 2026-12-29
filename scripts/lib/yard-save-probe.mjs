@@ -156,7 +156,6 @@ export async function yardSaveProbe(page, origin, check) {
 		if (!target) throw Error("no round-trip jump from fixture yard");
 		g.performJump(target);
 		const away = g.world.system.record.index;
-		g.commander = { ...g.commander, fuelLy: g.commanderFuelCapacityLy ?? 7 };
 		g.performJump(g.world.galaxy.systems[home]);
 		const returned = g.world.system.record.index;
 		const yardId = g.world.system.bodies.find(
