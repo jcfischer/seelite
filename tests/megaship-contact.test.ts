@@ -288,7 +288,7 @@ describe("the megaship keeps out of the way of ships that dock and launch", () =
 			} as const;
 			const bare = stationProxyOf(stationPlan);
 			const proxy = { ...bare, static: [...bare.static, ...boxes] };
-			let docked = 0;
+			const docked = new Set<string>();
 			for (const hull of HULLS)
 				for (const from of [v3(0, 12, 20), v3(9, -4, 6), v3(-3, -8, 4)]) {
 					const flown = {
@@ -303,9 +303,9 @@ describe("the megaship keeps out of the way of ships that dock and launch", () =
 					const without = flyTheComputer({ ...flown, proxy: bare });
 					const withShip = flyTheComputer({ ...flown, proxy });
 					expect(withShip).toEqual(without);
-					docked += Number(withShip.docked);
+					if (withShip.docked) docked.add(hull);
 				}
-			expect(docked).toBeGreaterThanOrEqual(HULLS.length);
+			expect([...docked]).toEqual([...HULLS]);
 		},
 	);
 

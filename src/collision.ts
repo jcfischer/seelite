@@ -1239,12 +1239,14 @@ function classifyRock(
 		recordStartContact(sweep, pair, gap, result, touching);
 }
 
-function overlapsAtStart({ ship, shipBoxes }: Sweep, solid: SolidMotion) {
-	const ref = solid.start.origin;
-	const shipStart = { ...ship.start, origin: sub(ship.start.origin, ref) };
-	const solidPose = { ...solid.start, origin: v3() };
+function overlapsAtStart(
+	{ shipBoxes }: Sweep,
+	{ primitives }: SolidMotion,
+	shipStart: Pose,
+	solidPose: Pose,
+) {
 	const boxes = shipBoxes.map((box) => placeBox(box, shipStart));
-	return solid.primitives.some((primitive) => {
+	return primitives.some((primitive) => {
 		const placed = place(primitive, solidPose);
 		return boxes.some((box) => separation(box, placed).overlap);
 	});
@@ -1281,7 +1283,7 @@ function classifyPairs(
 		if (
 			solid.ghostsWhole &&
 			(sweep.placed || sweep.rockGhosts?.includes(index)) &&
-			overlapsAtStart(sweep, solid)
+			overlapsAtStart(sweep, solid, shipStart, solidPose)
 		) {
 			result.ghosts.push(index);
 			result.rockGhosts.push(index);

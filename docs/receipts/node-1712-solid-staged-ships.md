@@ -77,7 +77,10 @@ every yard. Tests hold all three.
 | Passenger and freight shuttles | 27 to 30 m | No | Small, and the same |
 
 The trade carrier was tried. Docked runs lost of 2,406, by trade form: a 6, b 6,
-c 6, d 3, e 3, f 0. It stays display-only for now.
+c 6, d 3, e 3, f 0. That is the same kind of loss as the megaship's 4, and not much
+larger. The difference is the ruling: it covers the megaship. Whether the
+carrier becomes solid is a separate decision that nobody has made yet, so it
+stays display-only for now.
 
 ## Cost
 
