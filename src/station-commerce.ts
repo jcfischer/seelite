@@ -248,6 +248,7 @@ export type StationAction =
 
 export interface StationCommerceInput {
 	manufacture?: boolean;
+	stockMovements?: Readonly<Record<string, number>>;
 	occupiedRescueBerths?: readonly string[];
 	services?: Partial<Record<CapabilityService, boolean>>;
 	commander: CommanderState;
@@ -935,7 +936,11 @@ function stationTransaction(
 	// rather than letting each branch read the figure it wants — is what keeps a
 	// sale from being charged the ask by a caller that took the wrong field.
 	const priceCr = action.type === "buy-commodity" ? q.buyCr : q.sellCr;
-	const shelf = shelfQuantity(base.quantity, deficit);
+	const shelf = Math.max(
+		0,
+		shelfQuantity(base.quantity, deficit) +
+			(input.stockMovements?.[good.name] ?? 0),
+	);
 	if (action.type === "buy-commodity") {
 		if (good.sellOnly) return rejected(input, "commodity-sell-only");
 		if (shelf < quantity) return rejected(input, "insufficient-shelf");

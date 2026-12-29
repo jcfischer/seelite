@@ -1,3 +1,4 @@
+import { loadFreightProbe } from "./lib/load-freight-probe.mjs";
 /** #266: one live Traffic Carrier keeps its route and presentation identity. */
 import {
 	bootedGame,
@@ -1532,6 +1533,11 @@ try {
 		);
 	}
 	await page.close();
+	const freightPage = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+	});
+	watch(freightPage);
+	await loadFreightProbe(freightPage, ORIGIN, check);
 } finally {
 	await browser.close();
 }

@@ -1,6 +1,7 @@
 import { type CarrierKey, isCarrierKey, systemIndexOfKey } from "./carrier-key";
 import { SYSTEMS_PER_GALAXY } from "./galaxy";
 import { CARGO_COMMODITIES, type Commodity, QUANTITY_CAP } from "./market";
+import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
 import type { Provenance } from "./world-state";
 
 /** Rows a galaxy may hold at once: loads in transit plus unrecovered losses. */
@@ -33,6 +34,7 @@ export interface FreightLoad extends FreightLeg {
 	departedAtS: number;
 	arrivalAtS: number;
 	lines: FreightLine[];
+	manifest?: readonly ManifestLine[];
 	loss?: { atS: number; cause: Provenance };
 }
 
@@ -64,7 +66,10 @@ export type FreightEvent =
 				Pick<
 					FreightLoad,
 					"from" | "to" | "owner" | "departedAtS" | "arrivalAtS"
-				> & { lines: readonly FreightCargo[] };
+				> & {
+					lines: readonly FreightCargo[];
+					manifest?: readonly ManifestLine[];
+				};
 			available: Readonly<Record<string, number>>;
 	  }
 	| { kind: "receive"; id: string }
@@ -125,8 +130,10 @@ const addGoods = (
 };
 
 const compact = (state: FreightState) => {
-	state.loads = state.loads.filter((l) =>
-		l.lines.some((line) => line.recovered !== line.units),
+	state.loads = state.loads.filter(
+		(l) =>
+			(!l.loss && l.manifest !== undefined) ||
+			l.lines.some((line) => line.recovered !== line.units),
 	);
 	for (const [key, row] of Object.entries(state.stations)) {
 		if (row.remainder)
@@ -167,7 +174,7 @@ function loadCargo(
 	state: FreightState,
 	{ load, available }: Extract<FreightEvent, { kind: "load" }>,
 ): FreightRefusal | undefined {
-	if (load.lines.every((l) => l.units === 0))
+	if (load.manifest === undefined && load.lines.every((l) => l.units === 0))
 		fail("a load holds nothing outstanding");
 	const id = freightLoadId(load);
 	const cursor = state.cursors[load.carrier];
@@ -258,7 +265,12 @@ export function reduceFreight(
 ): { state: FreightState } | { refused: FreightRefusal } {
 	const next: FreightState = state
 		? structuredClone(state)
-		: { activatedAtS: now, loads: [], cursors: {}, stations: {} };
+		: {
+				activatedAtS: now,
+				loads: [],
+				cursors: {},
+				stations: {},
+			};
 	let refused: FreightRefusal | undefined;
 	if (event.kind === "load") refused = loadCargo(next, event);
 	else if (event.kind === "produce") refused = produce(next, event);
@@ -360,7 +372,7 @@ const parseLoad = (
 	const o = fields(
 		raw,
 		"load",
-		"carrier instance voyage direction from to owner departedAtS arrivalAtS lines loss",
+		"carrier instance voyage direction from to owner departedAtS arrivalAtS lines loss manifest",
 	);
 	const from = place(o.from, "source");
 	const to = place(o.to, "destination");
@@ -379,7 +391,7 @@ const parseLoad = (
 		.sort((a, b) => a.good.localeCompare(b.good));
 	if (new Set(lines.map((l) => l.good)).size !== lines.length)
 		fail("one good is loaded twice");
-	if (lines.every((l) => l.recovered === l.units))
+	if (o.manifest === undefined && lines.every((l) => l.recovered === l.units))
 		fail("a load holds nothing outstanding");
 	const load: FreightLoad = {
 		carrier: place(o.carrier, "carrier"),
@@ -390,7 +402,23 @@ const parseLoad = (
 		departedAtS,
 		arrivalAtS,
 		lines,
+		...(o.manifest === undefined
+			? {}
+			: { manifest: parseFreightManifest(o.manifest) }),
 	};
+	if (load.manifest !== undefined) {
+		const legal = load.manifest.filter((l) => !commodity(l.good).illegal);
+		if (
+			legal.length !== lines.length ||
+			legal.some(
+				(m) =>
+					!lines.some(
+						(l) => l.good === m.good && l.unit === "t" && l.units === m.tonnes,
+					),
+			)
+		)
+			fail("manifest differs from committed cargo");
+	}
 	if (o.loss === undefined) {
 		if (lines.some((l) => l.recovered)) fail("recovery without a loss");
 		return load;
@@ -488,4 +516,18 @@ export function parseFreight(
 			return parseStation(value, activatedAtS);
 		}) as FreightState["stations"],
 	};
+}
+
+/** A bounded manifest retained by a committed load or a dated scan. */
+export function parseFreightManifest(raw: unknown): ManifestLine[] {
+	const rows = list(raw, "manifest");
+	if (rows.length > MANIFEST_LINES.max) fail("too many manifest lines");
+	const lines = rows.map((raw) => {
+		const o = fields(raw, "manifest line", "good tonnes");
+		const good = commodity(o.good);
+		return { good: good.name, tonnes: count(o.tonnes, "tonnes", 1) };
+	});
+	if (new Set(lines.map((l) => l.good)).size !== lines.length)
+		fail("duplicate manifest good");
+	return lines;
 }

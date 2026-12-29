@@ -18,6 +18,8 @@ const OUTSIDE_HOLDINGS = [
 	"called",
 	"chargeOffence",
 	"commitFreight",
+	"dispatchFreight",
+	"loseFreight",
 	"compactWorld",
 	"departShipmentSystem",
 	"discoverNearbyFields",

@@ -841,6 +841,7 @@ const OWNERS = Object.freeze({
 		"src/docking-tunnel-mesh.ts",
 	],
 	"probe-station-route-traffic.mjs": [
+		"src/load-freight.ts",
 		"scripts/probe-station-route-traffic.mjs",
 		"src/freighter-incident.ts",
 		"src/station-visit.ts",

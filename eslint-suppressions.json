@@ -1713,11 +1713,6 @@
       "count": 1
     }
   },
-  "src/carrier-manifest.ts": {
-    "seelite/no-comments": {
-      "count": 4
-    }
-  },
   "src/carrier-name.ts": {
     "seelite/no-comments": {
       "count": 2
