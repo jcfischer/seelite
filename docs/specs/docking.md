@@ -745,7 +745,7 @@ the same shapes collision uses, so there is no list of waypoints to keep.
   a stop.
 - **Inside the drum the way out is rehearsed.** The computer flies candidate
   exits ahead of time with its own law, follower and Hull step against the
-  solids as they will stand. The first candidate is the arc the line-up flew
+  solids as they will stand. The first candidate is the curve the line-up flew
   before this node, so a start that docked then docks now. After it come straight
   lines, the shortest way first, and a line with room to spare is preferred to a
   tight one. The ship holds where it is while the search runs over several
@@ -899,10 +899,12 @@ anything rendered or spatial gets a browser probe.
 11. **The docking computer satisfies §3** — a headless run from the vicinity to
    docked that asserts no check was ever violated, plus a run at a hostile
    station that asserts it refuses.
-12. **The docking computer meets nothing solid on the line-up** (node #1753,
-   `tests/computer-avoidance.test.ts`): from starts all round every form in play,
-   with the megaship staged in each shipyard, every run in open space docks. A
-   ship shut in on every side is let go with `"no-route"` and does not move.
+12. **The docking computer flies round what is solid** (node #1753,
+   `tests/computer-avoidance.test.ts`): from 48 directions round every form in
+   play, one hull and one distance to each, with the megaship staged in each
+   shipyard, every start more than 50 m from a solid docks. A ship shut in on
+   every side is let go with `"no-route"` and does not move. The receipt holds
+   the wider count, in which a few starts beside a turning part are struck.
 
 ### 9.2 Browser probe (Playwright)
 

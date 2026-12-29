@@ -24,7 +24,7 @@ import {
 	speedDemand,
 	stepHull,
 } from "./sim";
-import { type StationEnd, proxyPoses, stationMotions } from "./station-proxy";
+import { type StationEnd, stagedMotion, stationMotions } from "./station-proxy";
 import { type Vec3, length, normalizeOr, rotateAbout, v3 } from "./vec3";
 
 /** Where a rehearsed flight starts, and what flies it. */
@@ -96,16 +96,44 @@ function solidsAhead({ frame, gameTime, obstacles }: RehearsedFlight) {
 			const to = at(t1);
 			return [
 				...stationMotions(obstacles.proxy, from, to),
-				{
-					primitives: obstacles.staged,
-					start: proxyPoses(from.frame, from.origin).static,
-					end: proxyPoses(to.frame, to.origin).static,
-					velStart: from.vel,
-					velEnd: to.vel,
-				},
+				stagedMotion(obstacles.staged, from, to),
 			];
 		},
 	};
+}
+
+interface RoomyHull {
+	roomKm: number;
+	primitives: readonly Primitive[];
+}
+
+function roomKept(
+	hulls: readonly RoomyHull[],
+	bare: readonly Primitive[],
+	{ before, after }: { before: EntryPose; after: EntryPose },
+	solids: SolidMotion[],
+	dt: number,
+): { hull: RoomyHull; pos: Vec3; vel: Vec3 } | null {
+	const sweep = (primitives: readonly Primitive[]) =>
+		sweepShip(
+			{
+				primitives,
+				start: shipPose(before.rel, before.nose, before.up),
+				end: shipPose(after.rel, after.nose, after.up),
+				velStart: before.vRel,
+				velEnd: after.vRel,
+			},
+			solids,
+			dt,
+		);
+	for (const hull of hulls) {
+		const { impacts, ghosts, pos, vel } = sweep(hull.primitives);
+		if (impacts.length > 0) continue;
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: with no ghosts the bare hull meets nothing the larger one did not, so the second sweep only costs
+		if (ghosts.length > 0 && sweep(bare).impacts.length > 0) continue;
+		return { hull, pos, vel };
+	}
+	return null;
 }
 
 /**
@@ -130,7 +158,7 @@ export function rehearseLeg(
 	const ahead = solidsAhead(input);
 	// Stryker disable next-line ConditionalExpression: sweeping every step meets the same solids and only costs more
 	const sweepS = roomsKm[0] === 0 ? dt : REHEARSAL_SWEEP_S;
-	const hulls = roomsKm.map((roomKm) => ({
+	const hulls: RoomyHull[] = roomsKm.map((roomKm) => ({
 		roomKm,
 		primitives:
 			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull,
@@ -147,34 +175,22 @@ export function rehearseLeg(
 		nose,
 		up,
 	});
-	const met = (before: EntryPose, since: number): boolean => {
+	const cleared = (before: EntryPose, since: number): boolean => {
 		const after = pose();
 		const { coreRadiusKm } = obstacles;
 		if (apertureCrossing(ahead.frameAt(seconds), before, after, coreRadiusKm))
-			return true;
-		const solids = ahead.between(since, seconds);
-		const sweep = (primitives: readonly Primitive[]) =>
-			sweepShip(
-				{
-					primitives,
-					start: shipPose(before.rel, before.nose, before.up),
-					end: shipPose(after.rel, after.nose, after.up),
-					velStart: before.vRel,
-					velEnd: after.vRel,
-				},
-				solids,
-				seconds - since,
-			);
-		for (; room < hulls.length; room++) {
-			const swept = sweep(hulls[room].primitives);
-			if (swept.impacts.length > 0) continue;
-			// Stryker disable next-line ConditionalExpression,EqualityOperator: with no ghosts the bare hull meets nothing the larger one did not, so the second sweep only costs
-			if (swept.ghosts.length > 0 && sweep(input.hull).impacts.length > 0)
-				continue;
-			ship.pos = swept.pos;
-			ship.vel = swept.vel;
 			return false;
-		}
+		const kept = roomKept(
+			hulls.slice(room),
+			input.hull,
+			{ before, after },
+			ahead.between(since, seconds),
+			seconds - since,
+		);
+		if (!kept) return false;
+		room = hulls.indexOf(kept.hull);
+		ship.pos = kept.pos;
+		ship.vel = kept.vel;
 		return true;
 	};
 	let before = pose();
@@ -198,7 +214,7 @@ export function rehearseLeg(
 		const due = flownS >= sweepS - dt / 2;
 		// Stryker disable next-line ConditionalExpression: how often a flight with room is swept only changes its cost
 		if (out || due) {
-			if (met(before, since)) return { roomKm: null, seconds };
+			if (!cleared(before, since)) return { roomKm: null, seconds };
 			if (out) return { roomKm: hulls[room].roomKm, seconds };
 			before = pose();
 			since = seconds;

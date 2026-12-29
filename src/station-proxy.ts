@@ -1315,6 +1315,23 @@ export function stationMotions(
 	return motions;
 }
 
+/** The ships staged at a station across one step, on its static frame. A ship
+ *  that starts a step overlapping one leaves all of it untested (node #1712). */
+export function stagedMotion(
+	primitives: readonly Primitive[],
+	start: StationEnd,
+	end: StationEnd,
+): SolidMotion {
+	return {
+		primitives,
+		start: proxyPoses(start.frame, start.origin).static,
+		end: proxyPoses(end.frame, end.origin).static,
+		velStart: start.vel,
+		velEnd: end.vel,
+		ghostsWhole: true,
+	};
+}
+
 interface WheelProxy {
 	name: string;
 	x: number;

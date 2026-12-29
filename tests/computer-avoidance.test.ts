@@ -20,6 +20,7 @@ import {
 	proxyListDistanceKm,
 } from "../src/station-proxy";
 import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
+import { direction } from "./helpers/route-fixtures";
 import {
 	type ComputerTraceStep,
 	FASTEST_ORBIT_SWING_RAD_PER_S,
@@ -64,12 +65,6 @@ type Port = (typeof PORTS)[number];
 
 const NEAR_KM = [0.9, 1.4, 2.5, 5, 12];
 const STARTS = 48;
-const direction = (i: number, of: number): Vec3 => {
-	const z = 1 - (2 * i + 1) / of;
-	const r = Math.sqrt(1 - z * z);
-	const turn = i * 2.399963;
-	return v3(r * Math.cos(turn), r * Math.sin(turn), z);
-};
 const spiral = (i: number): Vec3 =>
 	scale(direction(i, STARTS), NEAR_KM[i % NEAR_KM.length]);
 
@@ -155,6 +150,19 @@ describe("the docking computer flies round the station (node #1753)", () => {
 		const dt = (step: number) => [1 / 60, 1 / 60, 1 / 120, 1 / 30][step % 4];
 		expect(failures(port, near, { dt })).toEqual([]);
 	});
+
+	test.each(PORTS)(
+		"$name: and when engaged while closing in at speed",
+		(port) => {
+			const far = ALL_ROUND.filter((i) => NEAR_KM[i % NEAR_KM.length] >= 5);
+			const failed = far.flatMap((i) => {
+				const from = spiral(i);
+				const vel = scale(from, -1 / length(from));
+				return failures(port, [i], { vel });
+			});
+			expect(failed).toEqual([]);
+		},
+	);
 
 	test("an exit with no room to spare is given up when the frame rate shifts it", () => {
 		const port = PORTS.find(({ name }) => name === "refinery/d");

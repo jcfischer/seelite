@@ -201,15 +201,15 @@ export const EXIT_ROOMS_KM = [0.025, 0.01, 0];
 
 /**
  * How many seconds of flight are rehearsed for each second flown, before the
- * search goes on in the next tick. Flight and not wall clock, so a search finds
- * the same exit on any machine.
+ * search goes on in the next tick. Flight and not wall clock, so at one frame
+ * rate a search finds the same exit however fast the machine is.
  */
 export const SEARCH_RATE = 60;
 /** What a rehearsal costs of that budget however soon it ends, s. */
 export const REHEARSAL_START_S = 0.1;
 
 interface Exit {
-	arc?: boolean;
+	curve?: boolean;
 	from: Vec3;
 	to: Vec3;
 	bare: boolean;
@@ -219,7 +219,7 @@ function exitLeg(exit: Exit, frame: ApertureFrame, rel: Vec3, nose: Vec3): Leg {
 	const { world, local } = staticFrame(frame);
 	const here = local(rel);
 	const leftKm = length(sub(exit.to, here));
-	if (exit.arc) return { aim: world(exit.to), pathKm: leftKm };
+	if (exit.curve) return { aim: world(exit.to), pathKm: leftKm };
 	const line = sub(exit.to, exit.from);
 	const km = length(line);
 	const alongKm = dot(sub(here, exit.from), line) / km;
@@ -250,7 +250,7 @@ function exitsFrom(here: Vec3, keepOut: Drum, entry: Vec3): Exit[] {
 	});
 	ways.sort((a, b) => a.km - b.km);
 	return [
-		{ arc: true, from: here, to: entry, bare: true },
+		{ curve: true, from: here, to: entry, bare: true },
 		{ from: here, to: entry, bare: false },
 		...ways.map(({ to }): Exit => ({ from: here, to, bare: false })),
 	];
@@ -320,7 +320,7 @@ const tried = (
  * a nose still coming round may not.
  *
  * **Inside it the way out is rehearsed.** Candidate exits are flown ahead of
- * time against the solids themselves: the arc the line-up would fly anyway,
+ * time against the solids themselves: the curve the line-up would fly anyway,
  * then straight lines, the shortest way first. The first with the most room to
  * spare is flown; exits with less are rehearsed again once all have been tried,
  * because the station has turned since. The ship holds where it is while the
@@ -413,7 +413,7 @@ export class ApproachRoute {
 			const enoughKm = search.again || exit.bare ? 0 : EXIT_ROOMS_KM[0];
 			if (roomKm !== null && roomKm >= enoughKm)
 				return {
-					exit,
+					exit: { ...exit, bare: roomKm === 0 },
 					until: ask.gameTime + seconds + EXIT_SLACK_S,
 					checkAt: ask.gameTime + RECHECK_S,
 				};

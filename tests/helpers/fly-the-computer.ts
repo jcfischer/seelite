@@ -72,7 +72,7 @@ import {
 } from "../../src/station-interior";
 import {
 	type StationProxy,
-	proxyPoses,
+	stagedMotion,
 	stationProxyOf,
 	stationMotions,
 } from "../../src/station-proxy";
@@ -217,7 +217,7 @@ export interface FlightOptions {
 	proxy?: StationProxy;
 	staged?: readonly Primitive[];
 	route?: ApproachRoute;
-	startS?: number;
+	vel?: Vec3;
 	/** Explicit plan for seeded collision rows. Historical handling fixtures
 	 * retain berth 1, assembly 0 when omitted, in `HISTORICAL_FORM` — the form
 	 * each role flew when their ceilings were measured — and a row about every
@@ -311,13 +311,9 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	const start = apertureFrame(type, axis, 0, reference);
 	const basis = slotBasis(start);
 	const from = opts.from ?? v3(0, 12, 20);
-	const ship = {
-		pos: add(
-			add(scale(basis.across, from.x), scale(basis.up, from.y)),
-			scale(axis, from.z),
-		),
-		vel: v3(),
-	};
+	const placed = ({ x, y, z }: Vec3) =>
+		add(add(scale(basis.across, x), scale(basis.up, y)), scale(axis, z));
+	const ship = { pos: placed(from), vel: placed(opts.vel ?? v3()) };
 	let nose = scale(axis, -1);
 	let up = basis.up;
 	let rates: Angular = { ...NO_TURN };
@@ -335,18 +331,6 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	// this harness flies in: a proxy at rest, turning with the slot. // glossary-ignore: slot
 	const box = hullSolid(opts.hull);
 	const staged = opts.staged ?? NOTHING_STAGED;
-	const stagedMotion = (from: ApertureFrame, to: ApertureFrame) =>
-		staged.length === 0
-			? []
-			: [
-					{
-						primitives: staged,
-						start: proxyPoses(from, v3()).static,
-						end: proxyPoses(to, v3()).static,
-						velStart: v3(),
-						velEnd: v3(),
-					},
-				];
 	const limitS = opts.limitS ?? GRANT_WINDOW_S;
 	let previousPhase: ComputerPhase = "idle";
 	const route = opts.route ?? new ApproachRoute();
@@ -437,6 +421,14 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 
 		const after: EntryPose = { rel: ship.pos, vRel: ship.vel, nose, up };
 		const nextFrame = frameAt(gameTime);
+		const standing = (at: number, frame: ApertureFrame) => ({
+			gameTime: at,
+			frame,
+			origin: v3(),
+			vel: v3(),
+		});
+		const startEnd = standing(gameTime - dt, frameAt(gameTime - dt));
+		const nextEnd = standing(gameTime, nextFrame);
 		// `collision.md` §4.2, decided as `stepWorld` decides it: the plane's
 		// time against the earliest impact's, a tie to the impact.
 		const found = apertureCrossing(
@@ -454,17 +446,8 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 				velEnd: ship.vel,
 			},
 			[
-				...stationMotions(
-					proxy,
-					{
-						gameTime: gameTime - dt,
-						frame: frameAt(gameTime - dt),
-						origin: v3(),
-						vel: v3(),
-					},
-					{ gameTime, frame: nextFrame, origin: v3(), vel: v3() },
-				),
-				...stagedMotion(frameAt(gameTime - dt), nextFrame),
+				...stationMotions(proxy, startEnd, nextEnd),
+				...(staged.length ? [stagedMotion(staged, startEnd, nextEnd)] : []),
 			],
 			dt,
 			{ planeS: found ? found.fraction * dt : null },

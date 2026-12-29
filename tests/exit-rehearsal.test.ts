@@ -4,7 +4,6 @@ import {
 	EXIT_ROOMS_KM,
 	type Rehearsal,
 	type RouteAsk,
-	type StationObstacles,
 } from "../src/approach-route";
 import { AttitudeFollower } from "../src/attitude-hold";
 import type { Primitive } from "../src/collision";
@@ -13,8 +12,15 @@ import { type RehearsedFlight, rehearseLeg } from "../src/exit-rehearsal";
 import type { HullId } from "../src/hull";
 import { flightPerformance } from "../src/sim";
 import type { StationType } from "../src/station";
-import { type StationProxy, proxyPoses } from "../src/station-proxy";
+import type { StationProxy } from "../src/station-proxy";
 import { type Vec3, add, dot, scale, v3 } from "../src/vec3";
+import {
+	NOTHING,
+	box,
+	carried,
+	direction,
+	obstaclesOf,
+} from "./helpers/route-fixtures";
 import {
 	type ComputerTraceStep,
 	FIXTURE_AXIS,
@@ -22,29 +28,8 @@ import {
 	flyTheComputer,
 } from "./helpers/fly-the-computer";
 
-const box = (
-	centre: Vec3,
-	half: readonly [number, number, number],
-): Primitive => ({
-	kind: "box",
-	centre,
-	axes: [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)],
-	half,
-});
-const NOTHING = { spinning: [], static: [] } as unknown as StationProxy;
-const obstaclesOf = (more: Partial<StationObstacles>): StationObstacles => ({
-	proxy: NOTHING,
-	staged: [],
-	spinRpm: 0,
-	swing: v3(),
-	coreRadiusKm: 0.5,
-	...more,
-});
 const FRAME = apertureFrame("trade", v3(0, 0, 1), 0, v3(1, 0, 0));
-const POSE = proxyPoses(FRAME, v3()).static;
-const world = ({ x, y, z }: Vec3) =>
-	add(add(scale(POSE.x, x), scale(POSE.y, y)), scale(POSE.z, z));
-const local = (p: Vec3) => v3(dot(p, POSE.x), dot(p, POSE.y), dot(p, POSE.z));
+const { world, local } = carried(FRAME);
 const STATE: DockingState = {
 	clearance: { kind: "granted", expiresAtS: 1e9 },
 	hostile: false,
@@ -240,11 +225,6 @@ describe("a rehearsal says what the flight then does", () => {
 			return to(null, ask.rel);
 		}
 	}
-	const direction = (i: number, of: number): Vec3 => {
-		const z = 1 - (2 * i + 1) / of;
-		const r = Math.sqrt(1 - z * z);
-		return v3(r * Math.cos(i * 2.4), r * Math.sin(i * 2.4), z);
-	};
 	const STATIONS: [StationType, string, HullId, number, number][] = [
 		["trade", "a", "courier", 3, 0],
 		["trade", "b", "tug", 3, 0.05],

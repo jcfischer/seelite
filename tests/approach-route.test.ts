@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { NOTHING, box, carried, obstaclesOf } from "./helpers/route-fixtures";
 import {
 	ApproachRoute,
 	DRUM_CLEARANCE_KM,
@@ -12,7 +13,6 @@ import {
 	type Rehearsal,
 	type RouteAsk,
 	SEARCH_RATE,
-	type StationObstacles,
 	clears,
 	stationDrum,
 	within,
@@ -20,28 +20,10 @@ import {
 import type { Primitive } from "../src/collision";
 import { COMPUTER_STANDOFF_KM, apertureFrame } from "../src/docking";
 import { seededRand } from "../src/rng";
-import { type StationProxy, proxyPoses } from "../src/station-proxy";
+import type { StationProxy } from "../src/station-proxy";
 import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
 
 const unit = (a: Vec3) => scale(a, 1 / length(a));
-const box = (
-	centre: Vec3,
-	half: readonly [number, number, number],
-): Primitive => ({
-	kind: "box",
-	centre,
-	axes: [v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1)],
-	half,
-});
-const NOTHING = { spinning: [], static: [] } as unknown as StationProxy;
-const obstaclesOf = (more: Partial<StationObstacles>): StationObstacles => ({
-	proxy: NOTHING,
-	staged: [],
-	spinRpm: 0,
-	swing: v3(),
-	coreRadiusKm: 1,
-	...more,
-});
 const expectDrum = (
 	got: Drum,
 	radiusKm: number,
@@ -182,10 +164,7 @@ describe("clears", () => {
 
 const FRAME = apertureFrame("trade", v3(1, 2, 3), 0.7, v3(0, 0, 1));
 const PLANE_KM = FRAME.planeKm;
-const POSE = proxyPoses(FRAME, v3()).static;
-const world = ({ x, y, z }: Vec3) =>
-	add(add(scale(POSE.x, x), scale(POSE.y, y)), scale(POSE.z, z));
-const local = (p: Vec3) => v3(dot(p, POSE.x), dot(p, POSE.y), dot(p, POSE.z));
+const { world, local } = carried(FRAME);
 const ENTRY = v3(0, 0, PLANE_KM + COMPUTER_STANDOFF_KM);
 const REACH_KM = 0.1;
 const STATION = obstaclesOf({ staged: [box(v3(), [0.6, 0.8, 1])] });
@@ -301,7 +280,7 @@ const PER_TICK = Math.ceil((SEARCH_RATE * 0.05) / REHEARSAL_START_S - 1e-9);
 describe("inside the drum", () => {
 	const inHere = (more: Partial<RouteAsk> = {}) => askAt(HERE, more);
 
-	test("the line-up's own arc is tried first and flown at once, however tight", () => {
+	test("the line-up's own curve is tried first and flown at once, however tight", () => {
 		const { log, rehearse } = rehearsals(() => ({ roomKm: 0, seconds: 4 }));
 		const leg = new ApproachRoute().leg(inHere({ rehearse }));
 		expect(log.map(({ bare }) => bare)).toEqual([true]);
@@ -336,7 +315,7 @@ describe("inside the drum", () => {
 		expect(log).toHaveLength(3);
 	});
 
-	test("after the arc come the line to the entry and every way round, the shortest first, and then it gives up", () => {
+	test("after the curve come the line to the entry and every way round, the shortest first, and then it gives up", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
 		let ticks = 1;
@@ -388,6 +367,14 @@ describe("inside the drum", () => {
 		expect(length(sub(tight.log[50].to, tight.log[9].to))).toBeLessThan(1e-9);
 		expect(length(sub(tight.log[51].to, tight.log[5].to))).toBeLessThan(1e-9);
 		expect([tight.log[50].bare, tight.log[51].bare]).toEqual([false, true]);
+	});
+
+	test("an exit that keeps no room the second time is rehearsed again in flight", () => {
+		const { log, rehearse } = rehearsals(scripted([9, 0.01, 0], [50, 0, 4]));
+		const route = new ApproachRoute();
+		while (log.length < 51) route.leg(inHere({ rehearse }));
+		route.leg(inHere({ rehearse, gameTime: 100 + RECHECK_S }));
+		expect(log[51].bare).toBe(true);
 	});
 
 	test("the tight exit with the most room is flown on the second pass", () => {

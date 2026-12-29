@@ -107,8 +107,8 @@ showed the text above. Captures are in `seelite-looks/1753/browser/`.
 - **A sphere round the station.** At Trade f the corridor entry lies close to it
   or inside it.
 - **Waypoints written by hand.** They go stale when a station's geometry changes.
-- **Thrusting while the nose still turns.** The arc then depends on the frame
-  rate, and a rehearsal no longer predicts it. Only the old line-up's own arc is
+- **Thrusting while the nose still turns.** The curve then depends on the frame
+  rate, and a rehearsal no longer predicts it. Only the old line-up's own curve is
   flown so, because runs that dock today depend on it.
 - **The whole search in one tick.** It froze a frame for up to 2.8 s.
 

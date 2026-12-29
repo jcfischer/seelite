@@ -105,7 +105,7 @@ import {
 import type { StationObstacles } from "./approach-route";
 import {
 	type StationEnd,
-	proxyPoses,
+	stagedMotion,
 	proxyReachKm,
 	stationProxyOf,
 	stationMotions,
@@ -3116,14 +3116,15 @@ function berthedMotion(
 	const end = stationEndAt(system, id, clock.toTime);
 	return {
 		id,
-		motion: {
+		motion: stagedMotion(
 			primitives,
-			start: proxyPoses(start.frame, start.origin).static,
-			end: proxyPoses(end.frame, end.origin).static,
-			velStart: bodyVelocity(system, id, clock.fromTime),
-			velEnd: end.vel,
-			ghostsWhole: true,
-		},
+			{
+				...start,
+				gameTime: clock.fromTime,
+				vel: bodyVelocity(system, id, clock.fromTime),
+			},
+			end,
+		),
 	};
 }
 
