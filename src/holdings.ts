@@ -6,6 +6,7 @@ import {
 	isRecordingStep,
 } from "./recording-market";
 import { type ArcPlay, arcsOnDock, type RequestMessage } from "./arc-play";
+import { followUpsAt } from "./follow-up";
 import {
 	accountOf,
 	CommodityAccountingError,
@@ -367,6 +368,7 @@ export type HoldEvent =
 			arcStepFor?: string;
 	  }
 	| { kind: "shipment"; transfer: ShipmentTransfer; at: number }
+	| { kind: "tips"; arc: ArcPlay; at: number }
 	/** An accepted till transaction, hull sale included. `Game` prices it
 	 *  through `consoleInput`, the one builder the Shipyard rows share (#583). */
 	| {
@@ -931,14 +933,41 @@ function arrive(
 	};
 }
 
+function tips(
+	holdings: Holdings,
+	world: WorldState,
+	{ arc, at }: Extract<HoldEvent, { kind: "tips" }>,
+): Applied {
+	const found = followUpsAt(holdings.requests, world, arc, at);
+	return {
+		holdings:
+			found.state === holdings.requests
+				? holdings
+				: { ...holdings, requests: found.state },
+		world,
+		signals: found.message ? { ...QUIET, message: found.message } : QUIET,
+	};
+}
+
 function dock(
 	holdings: Holdings,
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "dock" }>,
 ): Applied {
-	const arcs = event.arc
-		? arcsOnDock(holdings.requests, event.arc.world, event.arc.site, event.at)
+	const tipped = event.arc
+		? followUpsAt(holdings.requests, world, event.arc, event.at)
 		: null;
+	const arcs = event.arc
+		? arcsOnDock(
+				tipped?.state ?? holdings.requests,
+				event.arc.world,
+				event.arc.site,
+				event.at,
+			)
+		: null;
+	const message = [tipped?.message, arcs?.message]
+		.filter((m) => m != null)
+		.flat();
 	return {
 		holdings: {
 			...holdings,
@@ -952,7 +981,7 @@ function dock(
 			commander: bankRaiderCash(holdings.commander),
 		},
 		world,
-		signals: arcs?.message ? { ...QUIET, message: arcs.message } : QUIET,
+		signals: message.length > 0 ? { ...QUIET, message } : QUIET,
 	};
 }
 
@@ -1019,6 +1048,8 @@ function applied(
 			return settle(holdings, world, event);
 		case "shipment":
 			return handOver(holdings, world, event);
+		case "tips":
+			return tips(holdings, world, event);
 		case "market":
 			return trade(holdings, world, event);
 		case "wreck-scoop": {

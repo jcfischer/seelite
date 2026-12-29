@@ -109,6 +109,7 @@ export function incidentGame(start: worldState.WorldState = reserved) {
 	const adopt = game.adopt.bind(game);
 	const backend = memorySaveBackend();
 	Object.assign(game, {
+		offerFollowUps: () => {},
 		adopt(cause: string, next: any, signals: any) {
 			trace.push(
 				`adopt ${cause}${next.world === game.commerceWorld ? "" : " world"}${next.holdings.commander === game.commander ? "" : " commander"}${signals?.message ? ` "${signals.message}"` : ""}`,

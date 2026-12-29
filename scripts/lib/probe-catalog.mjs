@@ -1276,8 +1276,15 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-arcs.mjs",
-			"Reports a job, takes the arc lead it offers, docks at the named requester, completes the arc and reads its answer bonus off the credits once.",
-			["arcs", "arc lead", "Requests", "answer bonus", "journal"],
+			"Reports a job, takes the arc lead it offers, docks at the named requester, completes the arc and reads its answer bonus off the credits once; then follows a rescued captain's tip to another system and declines a recording buyer's.",
+			[
+				"arcs",
+				"arc lead",
+				"Requests",
+				"answer bonus",
+				"journal",
+				"follow-up tip",
+			],
 		),
 		entry(
 			"probe-requests.mjs",

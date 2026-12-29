@@ -782,6 +782,7 @@ const OWNERS = Object.freeze({
 		"src/arc-play.ts",
 		"src/arc-journal.ts",
 		"src/arcs.ts",
+		"src/follow-up.ts",
 		"src/requests.ts",
 		"src/station-board.ts",
 	],

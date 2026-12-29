@@ -1,0 +1,458 @@
+import { describe, expect, test } from "bun:test";
+import { messageText } from "../src/arc-play";
+import { MAX_OPEN_ARCS } from "../src/arc-journal";
+import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
+import { recordTrade } from "../src/deficits";
+import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
+import { reachable } from "../src/galaxy-route";
+import { generateGalaxy } from "../src/galaxy";
+import { applyHoldEvent, type Holdings } from "../src/holdings";
+import { HULL_SPECS } from "../src/hull";
+import { emptyPending } from "../src/ladder";
+import { canPostJobs } from "../src/jobs";
+import { memoryIncidentId } from "../src/missing-shipment-rows";
+import { journalBody, journalSections } from "../src/requests-view";
+import {
+	newCommanderRecord,
+	parseSave,
+	type SaveEnvelope,
+	serializeSave,
+} from "../src/save-envelope";
+import { StationBoard, type BoardFacts } from "../src/station-board";
+import { makeSystem } from "../src/sim";
+import { scoopCargo } from "../src/station-commerce";
+import { generateContents } from "../src/system";
+import { identifyMissingShipment, type WorldState } from "../src/world-state";
+import { incident } from "./helpers/shipment-incident";
+
+const rescue = incident(47, 2);
+const galaxy = generateGalaxy(47, 0);
+const jumpLy = HULL_SPECS.courier.tankLy;
+const incidentId = memoryIncidentId(
+	rescue.lost.galaxies[0].missingShipments[0],
+);
+const remote = reachable(galaxy.systems, rescue.record, jumpLy).flatMap(
+	(record) =>
+		generateContents(record)
+			.stations.filter(canPostJobs)
+			.map((station) => ({ record, station })),
+);
+const short = remote[0];
+const shortKey = carrierKey(short.record.index, short.station.localCarrierId);
+
+const siteOf = (stationId: string, record = rescue.record) => ({
+	record,
+	station: generateContents(record).stations.find((s) => s.id === stationId)!,
+});
+const home = siteOf(rescue.binding.from);
+const refinery = siteOf(rescue.binding.to);
+
+interface Game {
+	holdings: Holdings;
+	world: WorldState;
+	message: string;
+}
+
+const needy = (world: WorldState): WorldState => {
+	const w = structuredClone(world);
+	w.galaxies[0].deficits = recordTrade(w.galaxies[0].deficits, shortKey, {
+		goodName: "Food",
+		units: 30,
+		gameTimeMin: w.gameTime / 60,
+		holdT: 20,
+	});
+	return w;
+};
+
+const fresh = (at = rescue.due + 120): Game => {
+	const world = structuredClone(
+		identifyMissingShipment(
+			rescue.lost,
+			0,
+			incidentId,
+			rescue.due + 60,
+			"visual",
+		),
+	);
+	world.gameTime = at;
+	world.galaxies[0].missingShipments[0].items.pod.state = "held";
+	world.galaxies[0].missingShipments[0].items.recorder.state = "held";
+	const commander = newCommanderRecord("courier", { systemIndex: 2 });
+	return {
+		world: needy(world),
+		holdings: {
+			commander: commander.state,
+			requests: commander.requests,
+			ladders: commander.ladders,
+			ladderPending: emptyPending(),
+		},
+		message: "",
+	};
+};
+
+const envelopeOf = (g: Game): SaveEnvelope => {
+	const commander = newCommanderRecord("courier", { systemIndex: 2 });
+	commander.state = g.holdings.commander as typeof commander.state;
+	commander.requests = g.holdings.requests;
+	return { world: g.world, commander };
+};
+const reload = (g: Game): Game => {
+	const e = parseSave(JSON.parse(JSON.stringify(serializeSave(envelopeOf(g)))));
+	return {
+		world: e.world,
+		holdings: {
+			...g.holdings,
+			commander: e.commander.state,
+			requests: e.commander.requests,
+		},
+		message: "",
+	};
+};
+
+const factsAt = (g: Game, site: typeof home): BoardFacts => ({
+	systems: galaxy.systems,
+	system: makeSystem(site.record, g.world.gameTime),
+	station: site.station,
+	commerceWorld: g.world,
+	requests: g.holdings.requests,
+	gameTimeS: g.world.gameTime,
+	jumpRangeLy: jumpLy,
+	holdT: 40,
+	relayLive: false,
+	consoleRevision: 0,
+});
+const playAt = (g: Game, site: typeof home) =>
+	new StationBoard().play(factsAt(g, site));
+
+const apply = (g: Game, event: Parameters<typeof applyHoldEvent>[2]): Game => {
+	const out = applyHoldEvent(g.holdings, g.world, event);
+	return {
+		holdings: out.holdings,
+		world: out.world,
+		message: out.signals.message ? messageText(out.signals.message) : "",
+	};
+};
+const dockAt = (g: Game, site: typeof home) =>
+	apply(g, {
+		kind: "dock",
+		galaxyIndex: 0,
+		station: carrierKey(site.record.index, site.station.localCarrierId),
+		at: g.world.gameTime,
+		arc: playAt(g, site),
+	});
+const handOver = (
+	g: Game,
+	item:
+		| "pod"
+		| "passage-accept"
+		| "passage-arrive"
+		| "recording-copy"
+		| "recording-merchant"
+		| "recording-authority",
+	site: typeof home,
+) => {
+	const moved = apply(g, {
+		kind: "shipment",
+		transfer: {
+			galaxy: 0,
+			incidentId,
+			item,
+			port: {
+				galaxy: 0,
+				system: site.record.index,
+				stationId: site.station.id,
+				hostile: false,
+			},
+		},
+		at: g.world.gameTime,
+	});
+	expect(moved.world).not.toBe(g.world);
+	const tipped = apply(moved, {
+		kind: "tips",
+		arc: playAt(moved, site),
+		at: moved.world.gameTime,
+	});
+	return tipped;
+};
+
+const rescued = (g = fresh()): Game =>
+	handOver(
+		handOver(handOver(g, "pod", refinery), "passage-accept", refinery),
+		"passage-arrive",
+		home,
+	);
+const sold = (g = fresh()): Game =>
+	handOver(
+		handOver(g, "recording-copy", refinery),
+		"recording-merchant",
+		refinery,
+	);
+
+const CONTACT = `followup:${incidentId}:contact`;
+const BUYER = `followup:${incidentId}:buyer`;
+
+const press = (
+	g: Game,
+	site: typeof home,
+	action: string,
+	id: string,
+): Game => {
+	const pressed = new StationBoard().pressed(factsAt(g, site), id);
+	const terms = g.holdings.requests.byId[id]?.terms;
+	return apply(g, {
+		kind: "settlement",
+		action,
+		id,
+		offer: pressed.offer ?? terms ?? null,
+		arc: action === "report" ? playAt(g, site) : undefined,
+		arcStepFor: action === "accept" ? pressed.arcId : undefined,
+		docked: {
+			galaxyIndex: 0,
+			carrierKey: carrierKey(site.record.index, site.station.localCarrierId),
+		},
+		standing: "clean",
+		galaxyIndex: 0,
+		at: g.world.gameTime,
+	});
+};
+
+const targetOf = (g: Game, id: string) => {
+	const arc = g.holdings.requests.arcsById[id];
+	if (!arc || !("current" in arc) || arc.current.kind !== "lead")
+		throw new Error(`${id} holds no lead`);
+	const key = arc.current.requester.carrierKey;
+	const record = galaxy.systems[systemIndexOfKey(key)];
+	return {
+		record,
+		station: generateContents(record).stations.find(
+			(s) => carrierKey(record.index, s.localCarrierId) === key,
+		)!,
+	};
+};
+const stepAt = (g: Game, site: typeof home) => {
+	const read = new StationBoard().read(factsAt(g, site));
+	return read.offers.find((o) => read.questionByOfferId[o.id]);
+};
+const journal = (g: Game) =>
+	journalBody({
+		state: g.holdings.requests,
+		offers: [],
+		selectedId: null,
+		message: "",
+		revision: 0,
+		now: g.world.gameTime,
+		docked: null,
+		equipment: [],
+		hold: { lines: [], usedT: 0, freeT: 40, capacityT: 40 },
+	} as unknown as Parameters<typeof journalBody>[0]);
+const memoryOf = (g: Game) => g.world.galaxies[0].missingShipments[0].memory;
+
+describe("a personal follow-up after a rescue (node #1456)", () => {
+	test("the contact offers a sourced, dated tip that commits nothing", () => {
+		const g = rescued();
+		const arc = g.holdings.requests.arcsById[CONTACT];
+		expect(arc).toMatchObject({ status: "open", followUp: "procurement" });
+		const site = targetOf(g, CONTACT);
+		expect(site.record.index).not.toBe(rescue.record.index);
+		expect(g.message).toContain("A tip from");
+		expect(g.message).toContain("is short of Food");
+		expect(Object.keys(g.holdings.requests.byId)).toHaveLength(0);
+		const shown = journal(g);
+		expect(shown).toContain("A tip from");
+		expect(shown).toContain(home.station.name);
+		expect(shown).toContain("0s old");
+		expect(shown).toContain("Decline tip");
+	});
+
+	test("followed across a reload, it pays the job once and concludes", () => {
+		let g = reload(rescued());
+		const site = targetOf(g, CONTACT);
+		g = dockAt(g, site);
+		const step = stepAt(g, site)!;
+		expect(step.family).toBe("procurement");
+		g = press(g, site, "accept", step.id);
+		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+			current: { kind: "step", offerId: step.id },
+		});
+		const cargo = step.operand as { goodName: string; tonnes: number };
+		const bought = scoopCargo(
+			g.holdings.commander,
+			cargo.goodName,
+			cargo.tonnes,
+			0,
+		);
+		if (!bought.accepted) throw new Error("fixture hold is full");
+		g.holdings = { ...g.holdings, commander: bought.commander };
+		g = reload(g);
+		g = press(g, site, "deliver", step.id);
+		const before = g.holdings.commander.credits;
+		g = press(g, site, "report", step.id);
+		expect(g.holdings.commander.credits - before).toBeCloseTo(step.rewardCr);
+		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+			status: "answered",
+			stepCount: 1,
+		});
+		expect(g.message).toContain("Concluded:");
+		g = reload(g);
+		expect(journal(g)).toContain("Concluded: you reported");
+		const paid = g.holdings.commander.credits;
+		g = press(g, site, "report", step.id);
+		expect(g.holdings.commander.credits).toBe(paid);
+		g = dockAt(g, home);
+		expect(g.holdings.requests.arcsById[CONTACT].status).toBe("answered");
+		expect(Object.keys(g.holdings.requests.arcsById)).toEqual([CONTACT]);
+	});
+
+	test("declining leaves the rescue as it was and is not offered again", () => {
+		let g = rescued();
+		const memory = memoryOf(g);
+		g = press(g, home, "drop-arc", CONTACT);
+		expect(g.holdings.requests.arcsById[CONTACT].status).toBe("dropped");
+		expect(memoryOf(g)).toEqual(memory);
+		g = dockAt(reload(g), home);
+		expect(g.holdings.requests.arcsById[CONTACT].status).toBe("dropped");
+		expect(
+			journalSections({ state: g.holdings.requests, offers: [], now: 0 })
+				.pursuits,
+		).toHaveLength(0);
+	});
+
+	test("an untaken tip expires after one salvage interval into history", () => {
+		let g = rescued();
+		const site = targetOf(g, CONTACT);
+		g = dockAt(g, site);
+		const step = stepAt(g, site)!;
+		const memory = memoryOf(g);
+		g.world = { ...g.world, gameTime: g.world.gameTime + DERELICT_SALVAGER_S };
+		expect(stepAt(g, site)).toBeUndefined();
+		g = dockAt(g, home);
+		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+			status: "answered",
+			answer: "Concluded: the tip went stale before you took it.",
+		});
+		expect(g.holdings.requests.byId[step.id]).toBeUndefined();
+		expect(memoryOf(g)).toEqual(memory);
+		expect(journal(g)).toContain("went stale");
+	});
+
+	test("no need in reach makes no offer and keeps the introduction", () => {
+		const bare = fresh();
+		bare.world.galaxies[0].deficits = {};
+		let g = rescued(bare);
+		expect(g.holdings.requests.arcsById).toEqual({});
+		expect(g.message).not.toContain("A tip from");
+		g = dockAt({ ...g, world: needy(g.world) }, home);
+		expect(g.holdings.requests.arcsById[CONTACT]).toMatchObject({
+			status: "open",
+		});
+	});
+
+	test("a need that is gone withdraws the tip without using it up", () => {
+		let g = rescued();
+		const site = targetOf(g, CONTACT);
+		const met = structuredClone(g.world);
+		met.galaxies[0].deficits = {};
+		g = dockAt({ ...g, world: met }, site);
+		expect(g.holdings.requests.arcsById[CONTACT]).toBeUndefined();
+		expect(g.message).toContain("The need here is gone");
+		g = dockAt({ ...g, world: needy(g.world) }, home);
+		expect(g.holdings.requests.arcsById[CONTACT]).toBeDefined();
+	});
+
+	test("a full journal takes no tip until there is room", () => {
+		const full = fresh();
+		full.holdings = {
+			...full.holdings,
+			requests: {
+				...full.holdings.requests,
+				arcsById: Object.fromEntries(
+					Array.from({ length: MAX_OPEN_ARCS }, (_, i) => [
+						`followup:other-${i}:contact`,
+						{
+							status: "open" as const,
+							followUp: "courier" as const,
+							question: `Tip ${i}`,
+							answerPayoutCr: 0,
+							finishedStepOfferIds: [],
+							current: {
+								kind: "lead" as const,
+								requester: { galaxyIndex: 0, carrierKey: shortKey },
+								source: "test",
+								observedAt: full.world.gameTime,
+							},
+						},
+					]),
+				),
+			},
+		};
+		let g = rescued(full);
+		expect(g.holdings.requests.arcsById[CONTACT]).toBeUndefined();
+		expect(g.message).toContain("is waiting. You already have");
+		g = press(g, home, "drop-arc", "followup:other-0:contact");
+		g = dockAt(g, home);
+		expect(g.holdings.requests.arcsById[CONTACT]).toBeDefined();
+	});
+});
+
+describe("a personal follow-up from an evidence buyer (node #1456)", () => {
+	test("the buyer of a first-hand recording gives a courier lead elsewhere", () => {
+		let g = sold();
+		expect(g.holdings.requests.arcsById[BUYER]).toMatchObject({
+			status: "open",
+			followUp: "courier",
+		});
+		const site = targetOf(g, BUYER);
+		expect(site.record.index).not.toBe(rescue.record.index);
+		g = dockAt(reload(g), site);
+		expect(stepAt(g, site)!.family).toBe("courier");
+		expect(g.holdings.requests.arcsById[CONTACT]).toBeUndefined();
+	});
+
+	test("a buyer who has heard of a broken promise gives nothing", () => {
+		const g = sold();
+		const world = structuredClone(g.world);
+		const row = world.galaxies[0].missingShipments[0];
+		row.memory!.promises.push({
+			id: "recording-exclusive",
+			kind: "exclusive",
+			subject: "recording",
+			beneficiary: "merchant",
+			destination: rescue.binding.to,
+			atS: world.gameTime,
+			untilS: world.gameTime + 100,
+			status: "broken",
+			breach: {
+				buyer: "authority",
+				atS: world.gameTime,
+				heardAtS: world.gameTime,
+			},
+		});
+		const after = dockAt({ ...g, world }, refinery);
+		expect(after.holdings.requests.arcsById[BUYER]).toMatchObject({
+			status: "answered",
+			answer: "Concluded: the tip was withdrawn.",
+		});
+		const never = dockAt(
+			{
+				...g,
+				world,
+				holdings: {
+					...g.holdings,
+					requests: { ...g.holdings.requests, arcsById: {} },
+				},
+			},
+			refinery,
+		);
+		expect(never.holdings.requests.arcsById).toEqual({});
+	});
+
+	test("an old sale is stale and gives nothing", () => {
+		const g = sold();
+		g.holdings = {
+			...g.holdings,
+			requests: { ...g.holdings.requests, arcsById: {} },
+		};
+		g.world = { ...g.world, gameTime: g.world.gameTime + DERELICT_SALVAGER_S };
+		expect(dockAt(g, refinery).holdings.requests.arcsById).toEqual({});
+	});
+});

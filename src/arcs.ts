@@ -530,3 +530,30 @@ export function nextStep(
 /** Total ly flown over an arc's taken steps. */
 export const flownLyOf = (arc: Arc): number =>
 	arc.taken.reduce((sum, s) => sum + s.distanceLy, 0);
+
+const needPlanner = (world: ArcWorld, family: JobFamily): Planner =>
+	new Planner(world, family, { key: null, system: -1 });
+
+/** The nearest real offer of `family` posted in another system in reach. */
+export const needElsewhere = (
+	world: ArcWorld,
+	fromSystem: number,
+	family: JobFamily,
+): JobOffer | null =>
+	needPlanner(world, family)
+		.candidates(fromSystem, new Set())
+		.find(
+			({ offer }) =>
+				offer.family === family && requesterSystem(offer) !== fromSystem,
+		)?.offer ?? null;
+
+/** The offer of `family` this station posts now. */
+export const needAt = (
+	world: ArcWorld,
+	record: SystemRecord,
+	station: Station,
+	family: JobFamily,
+): JobOffer | null =>
+	needPlanner(world, family)
+		.board(record, station)
+		.find((offer) => offer.family === family) ?? null;
