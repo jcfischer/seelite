@@ -222,7 +222,7 @@ export function dispatchFreight(
 						...b,
 						...cargo,
 						planned: true as const,
-						departureAtS: v.departureAtS,
+						loadedAtS: v.departureAtS,
 					},
 				},
 			];

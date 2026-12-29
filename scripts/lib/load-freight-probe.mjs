@@ -3,7 +3,7 @@ import { gameUrl } from "./game-url.mjs";
 
 /** One live launch, its scan, and a real en-route IndexedDB reload. */
 export async function loadFreightProbe(page, origin, check) {
-	await page.goto(gameUrl(origin, { seed: 47, system: 2 }), {
+	await page.goto(gameUrl(origin, { seed: 47 }), {
 		waitUntil: "load",
 	});
 	await bootedGame(page);
@@ -14,7 +14,7 @@ export async function loadFreightProbe(page, origin, check) {
 		const sim = await import("/src/sim.ts");
 		const { migrateEquipment } = await import("/src/loadout.ts");
 		const { SCAN_MODULE } = await import("/src/market.ts");
-		g.world = sim.makeWorldAtSystem(g.world.seed, g.world.system.record.index);
+		g.world = sim.makeWorldAtSystem(g.world.seed, 2);
 		g.commerceWorld = W.newWorld(g.world.seed);
 		g.clearTrafficPresentation();
 		g.trafficSystemIndex = -1;
@@ -29,10 +29,16 @@ export async function loadFreightProbe(page, origin, check) {
 		const record = g.world.system.record;
 		const noPolicy =
 			g.commerceWorld.galaxies[record.galaxy].freight === undefined;
+		g.world.gameTime = Math.max(
+			0,
+			Math.floor(actor.schedule.departureAtS * 10) / 10 - 0.1,
+		);
+		sim.advanceSystem(g.world.system, g.world.gameTime);
+		g.updateTrafficAuthority();
 		g.industryPolicy = { freight: true, manufacture: false };
 		let load, before;
 		for (
-			let tick = 1;
+			let tick = Math.floor(g.world.gameTime * 10) + 1;
 			tick < Math.ceil((actor.schedule.departureAtS + 30) * 10);
 			tick++
 		) {
@@ -135,9 +141,13 @@ export async function loadFreightProbe(page, origin, check) {
 	const restored = await page.evaluate((key) => {
 		const g = window.__seelite;
 		cancelAnimationFrame(g.animationFrame);
+		g.updateTrafficAuthority();
+		for (let i = 0; !g.trafficAuthorityReady() && i < 2000; i++)
+			g.updateTrafficAuthority();
 		const actor = g.trafficActorByKey(key);
 		return {
 			freight: g.commerceWorld.galaxies[g.world.system.record.galaxy].freight,
+			system: g.world.system.record.index,
 			reading: actor && g.recordedReading(actor)?.manifest,
 			fault: g.saveFault,
 			policy: g.industryPolicy,
@@ -146,6 +156,7 @@ export async function loadFreightProbe(page, origin, check) {
 	check(
 		"an en-route reload retains the load and dated scan with the policy off",
 		restored.fault === null &&
+			restored.system === launched.fixture.system &&
 			!restored.policy &&
 			JSON.stringify(restored.freight) === JSON.stringify(launched.freight) &&
 			JSON.stringify(restored.reading) === JSON.stringify(launched.manifest),

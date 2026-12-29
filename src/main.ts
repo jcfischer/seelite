@@ -9019,7 +9019,7 @@ class Game {
 		manifest: ReturnType<Game["trafficManifest"]>,
 	) {
 		const spent = loseFreight(
-			this.worldAtClock(),
+			this.commerceWorld,
 			this.world.system.record.galaxy,
 			{
 				key: actor.key,

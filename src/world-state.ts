@@ -1676,9 +1676,26 @@ export function armMissingShipment(
 			committed.manifest ??
 				committed.lines.map((l) => ({ good: l.good, tonnes: l.units })),
 		);
-		if (!cargo || committed.loss) return world;
-		shipment = { ...shipment, ...cargo, planned: true };
+		if (
+			!cargo ||
+			committed.loss ||
+			committed.departedAtS > shipment.lossAtS ||
+			committed.departedAtS < shipment.scheduledDepartureAtS
+		)
+			return world;
+		shipment = {
+			...shipment,
+			...cargo,
+			planned: true,
+			loadedAtS: committed.departedAtS,
+		};
 	}
+	if (
+		!committed &&
+		shipment.planned &&
+		shipment.departureAtS <= (search.bindingAtS ?? searchStartAtS)
+	)
+		return world;
 	const { lossPos: _lossPos, ...binding } = shipment;
 	const cause = search.later
 		? drawIncidentCause(world.seed, binding, record.government)

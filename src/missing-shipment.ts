@@ -53,6 +53,7 @@ export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	enRoute?: true;
 	lateS?: number;
 	planned?: true;
+	loadedAtS?: number;
 }
 
 export function poseMatchesBinding(
