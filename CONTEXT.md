@@ -86,6 +86,14 @@ The canonical persisted identity of a carrier slot; a galaxy envelope may store 
 The original or a numbered replacement occupying a carrier slot.
 _Avoid_: Replacement state
 
+**Freight plan**:
+The lawful cargo chosen for scheduled commercial voyages from one reading of station stock, behind the off-by-default freight industry switch. It moves no stock. `docs/specs/economy-trade.md` §12 and `src/freight-plan.ts` own it.
+**Scope note, not an _Avoid_ line.** A manifest is everything aboard, contraband included; a freight plan is only the lawful cargo chosen for it.
+
+**Freight load**:
+The cargo committed to one dated leg of one **Carrier instance**, known by its **CarrierKey**, instance, voyage and direction. It keeps the source, destination and title committed at departure. `docs/specs/persistent-world-state.md` §7 owns the saved form.
+This is committed cargo, unlike the derived **Manifest** of an ordinary carrier.
+
 **Traffic actor**:
 A ship in a station's stable **Traffic roster**, continuous across departures,
 arrivals and time outside the player's view. It occupies a **Carrier slot**;
@@ -711,6 +719,12 @@ _Avoid_: Bystander, neighbour (both say "near" where the rule is "heard")
 
 **Incident report**:
 What one station has heard of an attack on a freighter, kept apart from what happened: the station that heard it, the time it heard it, and whoever holds that copy now. `src/incident-reports.ts` owns it. A station hears a **Mayday** within `HAIL_RANGE_KM` of where the attack began, which is radio reach and not the earshot of a **Hearer**: a hearer is within `DISTRESS_RANGE_KM` and may convict, a report names no ship and no attacker. The pilot's ship carries a report to its next dock. Galactic news needs two stations that each heard it for themselves.
+
+**Exclusive promise**:
+The pilot's undertaking to give a flight recording to nobody but the merchant who paid double for it, for `EXCLUSIVE_WINDOW_S`. `src/recording-promise.ts` owns how long it binds. Giving the recording to the authority in that time breaks it.
+
+**Private tip**:
+The overdue-shipment report a refinery's merchant gives a pilot who docks there. A merchant who hears that an **Exclusive promise** to them was broken gives none for `EXCLUSIVE_WINDOW_S`. They hear of it only through the authority's record, which the pilot's ship carries to another lawful station and back. `src/breach-report.ts` owns that and the trust read from it. A carrier's relay, a sweep and a station's **Incident report** are not private tips.
 
 **Causal-episode ordinal**:
 The stable sequence number distinguishing successive causal episodes at one carrier slot. `docs/specs/persistent-world-state.md` §4 owns allocation; §5 owns retention and compaction.

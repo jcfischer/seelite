@@ -1,5 +1,5 @@
 import type { TrapMode } from "../../src/false-beacon";
-import { selectMissingShipment } from "../../src/missing-shipment";
+import { chooseShipment } from "../../src/late-departure";
 import {
 	armMissingShipment,
 	newWorld,
@@ -11,8 +11,8 @@ import { galaxy, onset, rosters, SYSTEM } from "./attack-steps";
 const NOW = onset + 60;
 
 /** A pilot who arrives while the attack of `attack-steps` runs, or `afterS`
- *  later. This voyage draws a false call, and with `null` nothing is chosen
- *  yet.
+ *  later. This voyage draws a false call, and it left late if its attack would
+ *  be over. With `null` nothing is chosen yet.
  *  https://github.com/jcfischer/seelite/issues/1452 */
 export function arrival(
 	mode: TrapMode | null,
@@ -36,5 +36,5 @@ export function arrival(
 		galaxy.systems[system],
 		rosters[system],
 	)!;
-	return armMissingShipment(world, search, selectMissingShipment(search), mode);
+	return armMissingShipment(world, search, chooseShipment(search), mode);
 }

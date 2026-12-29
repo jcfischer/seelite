@@ -36,7 +36,8 @@ export function attackedRest(
 		const { offset, nose, up } = scene.freighter;
 		return { bodyId: scene.bodyId, offset, nose, up };
 	}
-	return keptStop(`${seed}:${memoryIncidentId({ binding })}`, () => {
+	const voyage = `${memoryIncidentId({ binding })}:${binding.lossAtS}`;
+	return keptStop(`${seed}:${voyage}`, () => {
 		const record = generateGalaxy(seed, binding.galaxy).systems[binding.system];
 		const { bodyId, offset, nose, up } = stopOnRoute(
 			record,

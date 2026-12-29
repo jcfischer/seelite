@@ -1,9 +1,10 @@
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
-import { flyFreighter, freighterManifest } from "./freighter-voyages";
+import {
+	flyFreighter,
+	freighterCapacityT,
+	freighterManifest,
+} from "./freighter-voyages";
 import { generateGalaxy } from "./galaxy";
-import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
-import { STORED_CAUSES, type StoredCause } from "./incident-cause";
-import { resumedArrivalS } from "./incident-resume";
 import {
 	type IncidentClock,
 	isClock,
@@ -13,6 +14,9 @@ import {
 } from "./incident-attack";
 import { attackedPos } from "./incident-attack-place";
 import { isShotEarly, parseAttack } from "./incident-attack-save";
+import { STORED_CAUSES, type StoredCause } from "./incident-cause";
+import { type IncidentMemory, parseIncidentMemory } from "./incident-memory";
+import { resumedArrivalS } from "./incident-resume";
 import {
 	adriftEndS,
 	INCIDENT_INTERVENTION_S,
@@ -22,26 +26,27 @@ import {
 	towDueS,
 	wreckDueS,
 } from "./incident-time";
+import { buildHaulerPlans } from "./inter-system-traffic";
+import { attackOver, delayedLeg, lateLossPos } from "./late-departure";
+import {
+	lossPoint,
+	type MissingShipment,
+	missingShipmentCargo,
+	missingShipmentRoundTrips,
+	routeLossPoint,
+} from "./missing-shipment";
 import {
 	drawShipmentCadence,
 	SHIPMENT_JUMPS_MAX,
 	SHIPMENT_PENDING_LIMIT,
 	type ShipmentCadence,
 } from "./missing-shipment-cadence";
-import { buildHaulerPlans } from "./inter-system-traffic";
+import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import {
 	CARGO_TITLES,
 	type CargoTitle,
 	claimExpiresAtS,
 } from "./shipment-claim";
-import {
-	lossPoint,
-	routeLossPoint,
-	missingShipmentRoundTrips,
-	type MissingShipment,
-	missingShipmentCargo,
-} from "./missing-shipment";
-import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import { generateContents } from "./system";
 import type { WorldState } from "./world-state";
 
@@ -206,6 +211,8 @@ const BINDING_FIELDS = [
 	"lossAtS",
 	"searchStartAtS",
 	"enRoute",
+	"lateS",
+	"planned",
 ];
 
 function checkFlownBinding(
@@ -218,7 +225,8 @@ function checkFlownBinding(
 	if (!between(start, Math.max(0, boundAtS - DERELICT_SALVAGER_S), boundAtS))
 		return fail("invalid search start");
 	const future = start === boundAtS;
-	if (!future && b.arrivalAtS > boundAtS) return fail();
+	if (b.lateS !== undefined && !Number.isFinite(b.lateS))
+		return fail("invalid delay");
 	const galaxy = generateGalaxy(seed, galaxyIndex);
 	const record = galaxy.systems.find((s) => s.index === b.system);
 	if (!record) return fail();
@@ -238,7 +246,8 @@ function checkFlownBinding(
 		(candidate) =>
 			candidate.voyage === b.voyage && candidate.direction === b.direction,
 	);
-	if (!leg) return fail();
+	if (!leg || (!future && leg.arrivalAtS > boundAtS)) return fail();
+	const flown = b.lateS === undefined ? leg : delayedLeg(leg, b.lateS);
 	for (const key of [
 		"system",
 		"systemName",
@@ -256,12 +265,26 @@ function checkFlownBinding(
 		"completedAtS",
 		"homeBerthId",
 	] as const)
-		if (b[key] !== leg[key])
-			return fail(`binding ${key}: expected ${leg[key]}, received ${b[key]}`);
+		if (b[key] !== flown[key])
+			return fail(`binding ${key}: expected ${flown[key]}, received ${b[key]}`);
+	if (
+		b.planned !== undefined &&
+		// Stryker disable next-line EqualityOperator: no replay yields a leg that departs exactly when the search starts
+		(b.planned !== true || !(leg.departureAtS > boundAtS))
+	)
+		return fail("invalid planned load");
 	const { good, tonnes } =
 		missingShipmentCargo(
-			freighterManifest(record, actor, b.instance, b.voyage),
+			b.planned
+				? [{ good: b.good, tonnes: b.tonnes }]
+				: freighterManifest(record, actor, b.instance, b.voyage),
 		) ?? {};
+	if (
+		b.planned &&
+		b.tonnes >
+			freighterCapacityT(record.seed, actor.key, b.instance, actor.hullId)
+	)
+		return fail("planned load over the hold");
 	if (
 		b.destinationType !== "refinery" ||
 		!good ||
@@ -273,8 +296,22 @@ function checkFlownBinding(
 	const loss = b.enRoute
 		? routeLossPoint(record, actor, leg)
 		: lossPoint(record, actor, leg, boundAtS);
-	if (!loss || loss.lossAtS !== b.lossAtS || b.lossAtS <= start) return fail();
-	return loss;
+	if (!loss || loss.lossAtS <= start) return fail();
+	if (loss.lossAtS + (b.lateS ?? 0) !== b.lossAtS) return fail();
+	if (b.lateS === undefined) return loss.lossPos;
+	const lossPos = lateLossPos(
+		record,
+		actor,
+		b as MissingShipmentRow["binding"],
+	);
+	if (
+		!lossPos ||
+		!attackOver(loss.lossAtS, boundAtS) ||
+		b.lossAtS > boundAtS ||
+		attackOver(b.lossAtS, boundAtS)
+	)
+		return fail("inconsistent delay");
+	return lossPos;
 }
 
 /**
@@ -408,6 +445,9 @@ function parseAdrift(
 		fail();
 }
 
+const isLateAttack = ({ attack, binding }: Record<string, any>, now: number) =>
+	attack !== undefined && !isShotEarly(attack, binding, now);
+
 /** Validates the saved binding against its generated carrier, flown visit and manifest. */
 export function parseMissingShipment(
 	raw: unknown,
@@ -449,6 +489,8 @@ export function parseMissingShipment(
 	)
 		return fail();
 	if (r.cause !== undefined && !STORED_CAUSES.includes(r.cause)) return fail();
+	if (b.lateS !== undefined && !isLateAttack(r, now))
+		return fail("a delay without a running attack");
 	const lossPos = parseLossPosition(r.loss, r.phase, r.cause);
 	validateOnce(
 		JSON.stringify([seed, galaxyIndex, r.boundAtS, b, r.loss, r.attack]),
@@ -458,7 +500,7 @@ export function parseMissingShipment(
 				return;
 			const expected = r.attack?.endedAtS
 				? attackedPos(seed, r as MissingShipmentRow, r.attack.endedAtS)
-				: projected.lossPos;
+				: projected;
 			if (
 				lossPos &&
 				(["x", "y", "z"] as const).some(

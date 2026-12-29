@@ -2454,7 +2454,7 @@
       "count": 41
     },
     "seelite/no-comments": {
-      "count": 3684
+      "count": 3678
     },
     "seelite/no-stacked-docs": {
       "count": 17
@@ -3490,7 +3490,7 @@
   },
   "src/station-commerce.ts": {
     "seelite/no-comments": {
-      "count": 52
+      "count": 51
     }
   },
   "src/station-console.ts": {

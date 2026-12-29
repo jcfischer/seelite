@@ -1,4 +1,3 @@
-import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import {
 	displayAmount,
 	emptyAccount,
@@ -8,61 +7,72 @@ import {
 	type RecoveryWire,
 	recover,
 } from "./commodity-pools";
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
+import { drawTrap, isTrap, type TrapMode } from "./false-beacon";
 import {
 	canonicalFieldDiscoveries,
 	discoverFieldsWithin,
 	discoveryKey,
-	nextBeltSite,
 	FIELD_DISCOVERY_RADIUS_KM,
 	type FieldDiscoveries,
 	type FieldDiscoveryInput,
+	nextBeltSite,
 	parseFieldDiscoveries,
 } from "./field-discovery";
-import { drawTrap, isTrap, type TrapMode } from "./false-beacon";
-import { buildHaulerPlans } from "./inter-system-traffic";
-import { carriedModule, type FittedModule, parseModule } from "./loadout";
 import {
-	poseMatchesBinding,
-	replayMissingShipment,
-	selectMissingShipment,
-	type MissingShipment,
-	type MissingShipmentInput,
-} from "./missing-shipment";
-import {
-	MISSING_SHIPMENT_OBSERVATION_LIMIT,
-	lossRecord,
-	type MissingShipmentRow,
-	MISSING_SHIPMENT_OPEN_LIMIT,
-	parseFreedShortages,
-	parseMissingShipments,
-	parseShipmentCadence,
-	type FreedShortage,
-	type ShipmentObservation,
-} from "./missing-shipment-state";
-import {
-	findShipment,
-	openShipmentIn,
-	memoryIncidentId,
-	withShipment,
-	replaceShipment,
-} from "./missing-shipment-rows";
+	type FreightEvent,
+	type FreightRefusal,
+	type FreightState,
+	parseFreight,
+	reduceFreight,
+} from "./freight-state";
+import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
+import { attackedPos, freedArrivalS } from "./incident-attack-place";
 import { drawAttacker, drawIncidentCause } from "./incident-cause";
+import {
+	hearIncidents,
+	type IncidentReport,
+	parseIncidentReports,
+} from "./incident-reports";
+import { carrierActor } from "./incident-resume";
 import {
 	adriftEndS,
 	advanceIncident,
 	deliveryDueS,
 	retainedIncidents,
 } from "./incident-time";
+import { buildHaulerPlans } from "./inter-system-traffic";
+import { chooseShipment, seenSincePlanned } from "./late-departure";
+import { carriedModule, type FittedModule, parseModule } from "./loadout";
 import {
-	hearIncidents,
-	type IncidentReport,
-	parseIncidentReports,
-} from "./incident-reports";
+	type MissingShipment,
+	type MissingShipmentInput,
+	poseMatchesBinding,
+	replayMissingShipment,
+} from "./missing-shipment";
 import {
 	drawShipmentCadence,
 	SHIPMENT_PENDING_LIMIT,
 	type ShipmentCadence,
 } from "./missing-shipment-cadence";
+import {
+	findShipment,
+	memoryIncidentId,
+	openShipmentIn,
+	replaceShipment,
+	withShipment,
+} from "./missing-shipment-rows";
+import {
+	type FreedShortage,
+	lossRecord,
+	MISSING_SHIPMENT_OBSERVATION_LIMIT,
+	MISSING_SHIPMENT_OPEN_LIMIT,
+	type MissingShipmentRow,
+	parseFreedShortages,
+	parseMissingShipments,
+	parseShipmentCadence,
+	type ShipmentObservation,
+} from "./missing-shipment-state";
 import { oreGood } from "./ore-goods";
 import {
 	trafficAttack,
@@ -71,9 +81,6 @@ import {
 	trafficKillTransitions,
 	trafficRejoins,
 } from "./traffic-engagement";
-import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
-import { attackedPos, freedArrivalS } from "./incident-attack-place";
-import { carrierActor } from "./incident-resume";
 
 /**
  * The persistent world state model — `docs/specs/persistent-world-state.md`.
@@ -156,6 +163,7 @@ import {
 	derelictSlots,
 	derelictTimeline,
 } from "./derelict-slots";
+import { type FreightSnapshot, freightSnapshot } from "./freight-plan";
 import { freighterCapacityT } from "./freighter-voyages";
 import { generateGalaxy, type SystemRecord, systemAt } from "./galaxy";
 import { HULL_IDS, type HullId } from "./hull";
@@ -165,8 +173,8 @@ import {
 	type CommodityUnit,
 	commodity,
 	decayDeficit,
-	SAVED_EQUIPMENT,
 	ESCAPE_POD,
+	SAVED_EQUIPMENT,
 } from "./market";
 import { RAIDER_HULL_ID, raiderSlots } from "./raider-slots";
 import {
@@ -634,6 +642,7 @@ export function withDeathWreck(
  * `(systemIndex, localCarrierId)` pair and gets its galaxy from the container.
  */
 export interface GalaxyEnvelope {
+	freight?: FreightState;
 	missingShipments: MissingShipmentRow[];
 	shipmentDepartures?: Record<string, number>;
 	shipmentDeparturesSinceS?: number;
@@ -697,6 +706,7 @@ const ENVELOPE_DOMAINS = [
 	"incidentReports",
 	"shipmentDepartures",
 	"shipmentDeparturesSinceS",
+	"freight",
 ] as const;
 
 /**
@@ -718,6 +728,7 @@ const OPTIONAL_ENVELOPE_DOMAINS: ReadonlySet<string> = new Set([
 	"incidentReports",
 	"shipmentDepartures",
 	"shipmentDeparturesSinceS",
+	"freight",
 ]);
 
 const WORLD_FIELDS = [
@@ -1556,11 +1567,31 @@ export function recordShipmentDeparture(
 	};
 }
 
+/** The stock a freight plan in `record` reads now, with the lines that
+ *  unresolved incidents hold. */
+export function freightStockNow(
+	world: WorldState,
+	record: SystemRecord,
+): FreightSnapshot {
+	const env = world.galaxies[record.galaxy];
+	return freightSnapshot({
+		records: [record],
+		deficits: env.deficits,
+		atS: world.gameTime,
+		open: (port) =>
+			stationServices(world, env.galaxyIndex, port).market !== false,
+		frozen: env.missingShipments
+			.filter((row) => row.resolvedAtS === undefined)
+			.map(({ binding }) => binding),
+	});
+}
+
 /** What a selection on arrival searches, or null when no incident is due. */
 export function shipmentSearch(
 	world: WorldState,
 	record: SystemRecord,
 	actors: readonly TrafficActor[],
+	policy?: IndustryPolicy,
 ): MissingShipmentInput | null {
 	const env = world.galaxies[record.galaxy];
 	if (!shipmentDue(env, record.index)) return null;
@@ -1588,8 +1619,17 @@ export function shipmentSearch(
 		record,
 		roster,
 		searchStartAtS: start,
+		...(policy?.freight ? { freight: freightStockNow(world, record) } : {}),
 		...(start < world.gameTime ? { bindingAtS: world.gameTime } : {}),
-		...(env.shipmentCadence ? { later: true as const } : {}),
+		...(env.shipmentCadence
+			? {
+					later: true as const,
+					late: {
+						seed: world.seed,
+						leftAtS: env.shipmentDepartures?.[record.index],
+					},
+				}
+			: {}),
 	};
 }
 
@@ -1604,6 +1644,12 @@ export function armMissingShipment(
 	const { record, searchStartAtS } = search;
 	const env = world.galaxies[record.galaxy];
 	const actor = search.roster.find((r) => r.actor.key === shipment?.key)?.actor;
+	const lastSeenAtS = (key: CarrierKey) =>
+		Math.max(
+			env.shipmentDepartures?.[record.index] ?? Number.NEGATIVE_INFINITY,
+			env.episodes[key]?.latest.occurredAt ?? Number.NEGATIVE_INFINITY,
+			operationalSightingAtS(env, key),
+		);
 	const rejoinsAtS = actor
 		? haulerAvailability(actor, env, world.gameTime).rejoinsAtS
 		: 0;
@@ -1614,13 +1660,10 @@ export function armMissingShipment(
 		shipment.scheduledDepartureAtS < rejoinsAtS ||
 		(shipment.lossAtS <= world.gameTime &&
 			(search.bindingAtS === undefined ||
-				shipment.arrivalAtS > search.bindingAtS ||
-				shipment.lossAtS <=
-					(env.shipmentDepartures?.[record.index] ??
-						Number.NEGATIVE_INFINITY) ||
-				(env.episodes[shipment.key]?.latest.occurredAt ??
-					Number.NEGATIVE_INFINITY) >= shipment.lossAtS ||
-				operationalSightingAtS(env, shipment.key) >= shipment.lossAtS)) ||
+				(shipment.lateS === undefined
+					? shipment.arrivalAtS > search.bindingAtS ||
+						lastSeenAtS(shipment.key) >= shipment.lossAtS
+					: seenSincePlanned(shipment, lastSeenAtS(shipment.key))))) ||
 		flyingInstance(world, env, shipment.key) !== shipment.instance
 	)
 		return world;
@@ -1638,7 +1681,7 @@ export function armMissingShipment(
 	galaxies[record.galaxy] = {
 		...env,
 		missingShipments: [
-			...retainedIncidents(env.missingShipments),
+			...retainedIncidents(env.missingShipments, world.gameTime),
 			{
 				binding,
 				boundAtS: search.bindingAtS ?? searchStartAtS,
@@ -1665,15 +1708,16 @@ export function armMissingShipment(
 	return advanceTo(lost, world.gameTime);
 }
 
-/** `shipmentSearch`, the selection and `armMissingShipment` in one call. */
+/** `shipmentSearch`, `chooseShipment` and `armMissingShipment` in one call. */
 export function reserveMissingShipment(
 	world: WorldState,
 	record: SystemRecord,
 	actors: readonly TrafficActor[],
+	policy?: IndustryPolicy,
 ): WorldState {
-	const search = shipmentSearch(world, record, actors);
+	const search = shipmentSearch(world, record, actors, policy);
 	return search
-		? armMissingShipment(world, search, selectMissingShipment(search))
+		? armMissingShipment(world, search, chooseShipment(search))
 		: world;
 }
 
@@ -2208,6 +2252,46 @@ interface IndustryRun {
 		step: "clock" | "freight" | "manufacture",
 	) => void;
 }
+
+/**
+ * One freight event against a galaxy. New loads and production need their half
+ * of the industry policy; a load already committed settles whatever it says.
+ */
+export function commitFreight(
+	world: WorldState,
+	galaxyIndex: number,
+	policy: IndustryPolicy | undefined,
+	event: FreightEvent,
+): { world: WorldState; refused?: FreightRefusal | "disabled" } {
+	assertGalaxy(galaxyIndex);
+	if (
+		(event.kind === "load" && !policy?.freight) ||
+		(event.kind === "produce" && !policy?.manufacture)
+	)
+		return { world, refused: "disabled" };
+	const env = world.galaxies[galaxyIndex];
+	const out = reduceFreight(env.freight, event, world.gameTime);
+	if ("refused" in out) return { world, refused: out.refused };
+	const freight = parseFreight(out.state, world.gameTime, parseProvenance);
+	const galaxies = [...world.galaxies];
+	galaxies[galaxyIndex] = { ...env, freight };
+	return { world: { ...world, galaxies } };
+}
+
+/** A station's stock of a good: its generated baseline and what freight changed. */
+export const freightStock = (
+	world: WorldState,
+	galaxyIndex: number,
+	station: CarrierKey,
+	good: string,
+	baseline: number,
+): number =>
+	Math.max(
+		0,
+		baseline +
+			(world.galaxies[galaxyIndex].freight?.stations[station]?.goods[good] ??
+				0),
+	);
 
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
  *  Idempotent: running it twice, or late, gives the same snapshot. */
@@ -3708,6 +3792,7 @@ const canonicalEnvelope = (
 		env.galaxyIndex,
 	),
 	fieldDiscoveries: canonicalFieldDiscoveries(env.fieldDiscoveries),
+	...(env.freight ? { freight: structuredClone(env.freight) } : {}),
 });
 
 const canonicalBody = (world: WorldState) => ({
@@ -4490,6 +4575,9 @@ const parseEnvelope = (
 				? {}
 				: parseCarrierMap(o.derelicts, "derelicts", parseDerelictRow),
 		refineries: o.refineries === undefined ? {} : parseRefineries(o.refineries),
+		...(o.freight === undefined
+			? {}
+			: { freight: parseFreight(o.freight, gameTime, parseProvenance) }),
 	};
 };
 
