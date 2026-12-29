@@ -140,7 +140,11 @@ async function personalFollowUp() {
 		)
 			await page.locator('#seelite-commander [data-kind="continue"]').click();
 		await courierDeckDrawn(page);
-		await page.waitForFunction(() => !window.__seelite.shipmentSelection);
+		await page.waitForFunction(
+			() => !window.__seelite.shipmentSelection && !window.__seelite.clockHeld,
+			null,
+			{ timeout: 60000 },
+		);
 	};
 
 	await park(fixture.to);
@@ -203,11 +207,13 @@ async function personalFollowUp() {
 	const system = Number(target.split(":")[0]);
 	const flown = await page.evaluate((index) => {
 		const g = window.__seelite;
-		if (g.dockPhase !== "flying") {
-			g.launch();
+		for (let i = 0; i < 60000 && g.dockPhase !== "flying"; i++) {
+			if (g.dockPhase === "docked") g.launch();
 			g.skipDockTraversal();
-			for (let i = 0; i < 120; i++) g.step(1 / 60);
+			g.step(g.units.MAX_DT);
 		}
+		if (g.dockPhase !== "flying")
+			throw new Error(`Launch ended ${g.dockPhase}`);
 		g.commander = { ...g.commander, fuelLy: 7 };
 		g.performJump(g.world.galaxy.systems.find((s) => s.index === index));
 		for (let i = 0; i < 60; i++) g.step(1 / 60);
