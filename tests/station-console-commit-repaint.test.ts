@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { yardControls } from "../src/yard-controls";
 import { StationCommits } from "../src/station-commit";
 import { gameWith } from "./lib/game-methods";
 
@@ -19,6 +20,7 @@ function dockedConsole() {
 		docked: () => true,
 	});
 	const game = gameWith(["stationConsoleState"], {
+		yardControls,
 		commanderHold: () => ({ capacityT: 20 }),
 		custodyTonnesAboard: () => 0,
 		equipmentNames: () => [],
