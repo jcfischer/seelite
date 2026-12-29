@@ -184,7 +184,7 @@ export interface Ship {
 interface RockPlacement {
 	placed: boolean;
 	rocks: Set<string>;
-	extras?: ReadonlySet<string>;
+	berthed?: ReadonlySet<string>;
 }
 
 const placedRocks = (): RockPlacement => ({ placed: true, rocks: new Set() });
@@ -2436,10 +2436,14 @@ function sweepWorld(
 		{ fromTime: clock.fromTime, toTime: world.gameTime },
 		{ rocks: placement !== undefined },
 	);
-	const extras = new Set(starts.extraSolids.map(({ id }) => id));
+	const berthed = new Set(
+		starts.extraSolids
+			.filter((extra) => !("motion" in extra))
+			.map(({ id }) => id),
+	);
 	const ghosted = new Set(placement?.rocks);
 	if (placement)
-		for (const id of extras) if (!placement.extras?.has(id)) ghosted.add(id);
+		for (const id of berthed) if (!placement.berthed?.has(id)) ghosted.add(id);
 	const swept = sweepShip(motion, solids, clock.dt, {
 		planeS: cutS,
 		placed: placement?.placed,
@@ -2448,7 +2452,7 @@ function sweepWorld(
 	if (placement) {
 		placement.placed = false;
 		placement.rocks = new Set(swept.rockGhosts.map((i) => owner[i]));
-		placement.extras = extras;
+		placement.berthed = berthed;
 	}
 	return {
 		pos: swept.pos,

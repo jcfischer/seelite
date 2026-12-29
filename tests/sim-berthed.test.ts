@@ -5,11 +5,11 @@ import { HULL_SPECS } from "../src/hull";
 import {
 	type BerthedSolid,
 	bodyVelocity,
+	type ExtraSolid,
 	type FleetShip,
 	flightPerformance,
 	makeWorld,
 	markShipPlaced,
-	type PosedSolid,
 	speedDemand,
 	stationApertureFrame,
 	stepWorld,
@@ -53,7 +53,7 @@ function port() {
 			scale(basis().across, speed),
 		);
 	};
-	const fly = (steps: number, extra?: BerthedSolid[]) => {
+	const fly = (steps: number, extra?: ExtraSolid[]) => {
 		const { across, up } = basis();
 		const seen = { impacts: 0, ghosts: 0 };
 		for (let i = 0; i < steps; i++) {
@@ -137,6 +137,22 @@ describe("a hull staged at a station, in the step", () => {
 		expect(fly(stepsFor(0.6), [staged])).toMatchObject({ impacts: 1 });
 	});
 
+	test("a hull its owner poses gets no such leave for appearing", () => {
+		const { world, id, at, put, fly, staged } = port();
+		put(5.5, 0);
+		fly(1);
+		put(6, SPEED_KMS);
+		const { system, gameTime } = world;
+		const [motion] = worldSolids(
+			system,
+			{ start: at(6), end: at(6), reachKm: 0.1 },
+			worldStarts(system, gameTime, [staged]),
+			{ fromTime: gameTime, toTime: gameTime + STEP_S },
+		).motions.slice(-1);
+		expect(fly(1, [{ id, motion }]).ghosts).toBe(1);
+		expect([...world.rockPlacement.rocks]).toEqual([]);
+	});
+
 	test("a hull that goes and comes back lets the ship out again", () => {
 		const { put, fly, staged } = port();
 		put(5.5, 0);
@@ -201,11 +217,7 @@ describe("the solids one step can reach", () => {
 		expect(worldStarts(system, gameTime).extraSolids).toEqual([]);
 	});
 
-	const reach = (
-		world: World,
-		extra: (BerthedSolid | PosedSolid)[],
-		at: Vec3,
-	) => {
+	const reach = (world: World, extra: ExtraSolid[], at: Vec3) => {
 		const { system, gameTime } = world;
 		const starts = worldStarts(system, gameTime, extra);
 		return (centre = at) =>
