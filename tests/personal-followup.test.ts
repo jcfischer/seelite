@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { messageText } from "../src/arc-play";
+import { arcsOnDock, messageText } from "../src/arc-play";
 import { type JournalArc, MAX_OPEN_ARCS } from "../src/arc-journal";
 import { followUpsAt } from "../src/follow-up";
 import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
@@ -270,6 +270,15 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 	test("followed across a reload, it pays the job once and concludes", () => {
 		let g = reload(rescued());
 		const site = targetOf(g, CONTACT);
+		const bound = arcsOnDock(
+			g.holdings.requests,
+			playAt(g, site).world,
+			playAt(g, site).site,
+			g.world.gameTime,
+		);
+		expect(messageText(bound.message!, bound.offers)).toContain(
+			"is on this station's Board.",
+		);
 		g = dockAt(g, site);
 		const step = stepAt(g, site)!;
 		expect(step.family).toBe("procurement");
@@ -313,6 +322,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		expect(g.message).toContain("Concluded:");
 		g = reload(g);
 		expect(journal(g)).toContain("Concluded: you reported");
+		expect(journal(g)).not.toContain("Answered: Concluded:");
 		const paid = g.holdings.commander.credits;
 		g = press(g, site, "report", step.id);
 		expect(g.holdings.commander.credits).toBe(paid);

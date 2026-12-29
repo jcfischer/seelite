@@ -1147,7 +1147,15 @@ describe("a follow-up record (node #1456)", () => {
 				payoutCr: 0,
 			});
 		const gone = arcAction(state, { kind: "withdraw", id: "followup:a" });
-		expect(gone).toMatchObject({ ok: true, payoutCr: 0 });
-		expect(Object.keys(gone.state.arcsById)).not.toContain("followup:a");
+		expect(gone).toMatchObject({
+			ok: true,
+			payoutCr: 0,
+			message: "Tip withdrawn.",
+		});
+		expect(Object.keys(gone.state.arcsById)).toEqual([
+			"plain",
+			"done",
+			"followup:step",
+		]);
 	});
 });

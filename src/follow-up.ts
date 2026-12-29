@@ -85,17 +85,13 @@ export function followUpsAt(
 	let current = state;
 	const messages: DockSentence[] = [];
 	const close = (id: string, answer: string) => {
-		const done = arcAction(current, { kind: "answer", id, answer });
-		if (done.ok) current = done.state;
+		current = arcAction(current, { kind: "answer", id, answer }).state;
 	};
+	// Stryker disable next-line ConditionalExpression: only a lead carries an observation time, so nothing else is ever stale
 	for (const [id, arc] of Object.entries(state.arcsById))
-		if (
-			"current" in arc &&
-			arc.current.kind === "lead" &&
-			arc.followUp &&
-			followUpStale(arc.current.observedAt, now)
-		)
-			close(id, "Concluded: the tip went stale before you took it.");
+		if ("current" in arc && arc.current.kind === "lead")
+			if (arc.followUp && followUpStale(arc.current.observedAt, now))
+				close(id, "Concluded: the tip went stale before you took it.");
 	for (const [galaxy, env] of world.galaxies.entries())
 		for (const row of env.missingShipments)
 			for (const intro of introductions(world, row, now)) {
@@ -139,7 +135,7 @@ export function followUpsAt(
 						observedAt: intro.atS,
 					},
 				});
-				if (opened.ok) current = opened.state;
+				current = opened.state;
 				messages.push({
 					text: opened.ok
 						? `${question} It is in your Journal for ${HOURS} h and commits you to nothing.`
