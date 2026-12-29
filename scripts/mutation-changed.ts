@@ -265,12 +265,18 @@ export function testsFor(
 			"tests/missing-shipment-loss.test.ts",
 			"tests/missing-shipment-market.test.ts",
 		],
-		"src/station-commerce.ts": ["tests/rescue-berth.test.ts"],
+		"src/station-commerce.ts": [
+			"tests/rescue-berth.test.ts",
+			"tests/yard-custody.test.ts",
+		],
 		"src/outfitting-view.ts": ["tests/rescue-berth.test.ts"],
 		"src/outfitting.ts": ["tests/rescue-berth.test.ts"],
 		"src/module-catalog.ts": ["tests/rescue-berth.test.ts"],
 		"src/module-stock.ts": ["tests/rescue-berth.test.ts"],
-		"src/save-envelope.ts": ["tests/rescue-berth.test.ts"],
+		"src/save-envelope.ts": [
+			"tests/rescue-berth.test.ts",
+			"tests/yard-custody.test.ts",
+		],
 		"src/holdings.ts": [
 			"tests/missing-shipment-overdue.test.ts",
 			"tests/incident-causes.test.ts",
