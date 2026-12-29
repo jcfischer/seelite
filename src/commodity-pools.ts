@@ -87,6 +87,7 @@ const emptyBasis = (): PhysicalBasis => ({
 	cost: zeroMoney,
 });
 const minimum = <T extends bigint>(a: T, b: T): T => (a < b ? a : b);
+export { minimum as minimumAmount };
 export class CommodityAccountingError extends Error {
 	constructor(reason: string) {
 		super(`commodity accounting: ${reason}`);

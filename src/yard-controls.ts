@@ -30,7 +30,9 @@ export function yardControls(
 				)
 			)
 				continue;
-			for (const c of offer.manufacture?.components ?? []) {
+			const components = offer.manufacture?.components;
+			if (!components) continue;
+			for (const c of components) {
 				const quantity = Math.min(
 					1,
 					input.commander.cargo[c.good] ?? 0,
@@ -72,7 +74,7 @@ export function yardActionNamed(
 ): StationAction | null {
 	try {
 		const p = JSON.parse(name);
-		if (!p || typeof p !== "object" || p.type !== type) return null;
+		if (p.type !== type) return null;
 		if (type === "yard-cancel") return { type };
 		if (
 			typeof p.good !== "string" ||
@@ -85,8 +87,6 @@ export function yardActionNamed(
 		const hull = purchasableHullNamed(p.hull);
 		if (type === "yard-deposit" && hull)
 			return { type, hull, good: p.good, quantity: p.quantity };
-	} catch {
-		return null;
-	}
+	} catch {}
 	return null;
 }

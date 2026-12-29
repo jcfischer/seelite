@@ -596,7 +596,7 @@ function yardSupply(
 					input.stationKey,
 				)
 			: undefined;
-	if (!p || p.status !== "open" || !("hull" in item) || p.hull !== item.hull)
+	if (!p || !("hull" in item) || p.hull !== item.hull)
 		return input.commander.cargo;
 	const cargo = { ...input.commander.cargo };
 	for (const [g, share] of Object.entries(p.deposited))
@@ -1416,21 +1416,19 @@ function yardTransaction(
 			galaxyIndex: location.galaxyIndex,
 			station: input.stationKey,
 		});
-	} else if (
-		project &&
-		action.type === "yard-cancel" &&
-		project.status === "open"
-	)
-		commander = cancelYard(input.commander, project);
-	else if (project && action.type === "yard-reclaim")
-		commander = reclaimYard(
-			input.commander,
-			project,
-			action.good,
-			action.quantity,
-		);
-	if (!project && action.type !== "yard-deposit")
-		return rejected(input, "yard-project");
+	} else {
+		if (!project) return rejected(input, "yard-project");
+		if (action.type === "yard-cancel") {
+			if (project.status !== "open") return rejected(input, "invalid-quantity");
+			commander = cancelYard(input.commander, project);
+		} else
+			commander = reclaimYard(
+				input.commander,
+				project,
+				action.good,
+				action.quantity,
+			);
+	}
 	if (!commander) return rejected(input, "invalid-quantity");
 	return { accepted: true, reason: null, commander, deficits: input.deficits };
 }

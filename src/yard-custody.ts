@@ -6,6 +6,7 @@ import {
 } from "./carrier-key";
 import {
 	accountOf,
+	minimumAmount,
 	displayAmount,
 	encodeShare,
 	nativeGrams,
@@ -18,6 +19,7 @@ import {
 import { mass, massFromNative, money, transferCost } from "./exact-amount";
 import { GALAXY_COUNT, generateGalaxy, SYSTEMS_PER_GALAXY } from "./galaxy";
 import type { HullId } from "./hull";
+import { NATIVE_GRAMS } from "./market";
 import { oreGood } from "./ore-goods";
 import type { CommanderState } from "./station-commerce";
 import { generateContents } from "./system";
@@ -55,13 +57,9 @@ const split = (
 	share: RemovedShare,
 	amount: ReturnType<typeof mass.fromTicks>,
 ) => {
-	if (amount > share.totalMass) fail();
 	const physicalUnknown = mass.subtract(share.totalMass, share.knownMass);
-	const known = mass.subtract(
-		amount,
-		amount < physicalUnknown ? amount : physicalUnknown,
-	);
-	const unknown = amount < share.unknownMass ? amount : share.unknownMass;
+	const known = mass.subtract(amount, minimumAmount(amount, physicalUnknown));
+	const unknown = minimumAmount(amount, share.unknownMass);
 	const cost = share.knownMass
 		? transferCost(share.cost, known, share.knownMass).moved
 		: money.fromTicks(0n);
@@ -88,8 +86,7 @@ export function realYard(location: YardLocation, station: CarrierKey) {
 	)
 		return null;
 	const index = systemIndexOfKey(station);
-	if (!Number.isInteger(index) || index < 0 || index >= SYSTEMS_PER_GALAXY)
-		return null;
+	if (index >= SYSTEMS_PER_GALAXY) return null;
 	const record = generateGalaxy(location.seed, location.galaxyIndex).systems[
 		index
 	];
@@ -110,7 +107,8 @@ export const yardProjectAt = (
 		(p) => p.galaxyIndex === galaxyIndex && p.station === station,
 	);
 export const yardUnits = (share?: RemovedShare) =>
-	share ? displayAmount(share.totalMass, "mass", nativeGrams("Alloys")) : 0;
+	// Stryker disable next-line StringLiteral: displayAmount uses the mass scale for every non-money selector; the selector is typed.
+	share ? displayAmount(share.totalMass, "mass", NATIVE_GRAMS.t) : 0;
 export const yardProjectText = (p: YardProject): string =>
 	`${p.hull.toUpperCase()} · ${p.status === "open" ? "Project" : "Returns"} · ${GOODS.flatMap(
 		(g) => [
@@ -257,7 +255,7 @@ export function supplyYard(
 		const share = deposited[c.good];
 		if (!share) continue;
 		const asked = massFromNative(c.suppliedT, nativeGrams(c.good));
-		const amount = share.totalMass < asked ? share.totalMass : asked;
+		const amount = minimumAmount(share.totalMass, asked);
 		const { taken, left } = split(share, amount);
 		account = receiveCustody(
 			account,
@@ -297,18 +295,12 @@ export function parseYardProjects(
 	otherCustody: Readonly<Record<string, bigint>> = {},
 ): readonly YardProject[] | undefined {
 	if (raw === undefined) return undefined;
-	if (
-		!Array.isArray(raw) ||
-		raw.length === 0 ||
-		raw.length > GALAXY_COUNT * SYSTEMS_PER_GALAXY
-	)
-		fail();
+	if (!Array.isArray(raw) || raw.length === 0) fail();
 	const seen = new Set<string>();
 	const totals: Record<string, bigint> = {};
 	const projects = (raw as unknown[]).map((value): YardProject => {
 		const p = object(value);
 		if (
-			Object.keys(p).length !== 6 ||
 			Object.keys(p).some(
 				(k) =>
 					![

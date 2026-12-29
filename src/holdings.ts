@@ -238,9 +238,6 @@ export const commanderAfterDeath = (
 			musicFirsts: dying.musicFirsts,
 			state: {
 				...(accounting ? withAccount(dock.state, accounting) : dock.state),
-				...(dying.state.yardProjects
-					? { yardProjects: dying.state.yardProjects }
-					: {}),
 				cargo: kept.cargo,
 				recoveredFittings: kept.carried.length ? kept.carried : undefined,
 				loadout: withoutModule(dock.state.loadout, ESCAPE_POD),
@@ -1296,6 +1293,7 @@ export function adoptYardCommerce(
 		galaxyIndex,
 		at: world.gameTime,
 		result: {
+			// Stryker disable next-line BooleanLiteral: AcceptedTrade is a type discriminant; the hold event consumes an already accepted result.
 			accepted: true,
 			reason: null,
 			commander: committed.commander.state,

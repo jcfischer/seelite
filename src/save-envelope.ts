@@ -184,10 +184,13 @@ import {
  * **25 admits Water cargo and a ring fragment's `water` debit (node #1619).**
  * Older versions refuse both.
  *
+ * 26 admits optional commander yard custody; older writers must refuse it.
+ * Prior commanders load without a yard field or a migration.
+ *
  * Schema21 admits whole-tonne raw ore; older envelopes retain their original
  * catalogue.
  */
-export const SAVE_SCHEMA_VERSION = 25;
+export const SAVE_SCHEMA_VERSION = 26;
 /**
  * Versions this parser still reads but no longer writes.
  *
@@ -230,7 +233,7 @@ export const SAVE_SCHEMA_VERSION = 25;
  */
 export const LEGACY_SAVE_SCHEMA_VERSIONS = [
 	2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-	23, 24,
+	23, 24, 25,
 ] as const;
 
 /**
@@ -1155,25 +1158,22 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		version as number,
 		Object.fromEntries(world.galaxies.map((g, i) => [i, g.visited])),
 	);
-	const yardRaw = asObject(
-		asObject(o.commander, "commander").state,
-		"state",
-	).yardProjects;
-	if ((version as number) < 25 && yardRaw !== undefined)
+	const yardRaw = (o.commander as { state: { yardProjects?: unknown } }).state
+		.yardProjects;
+	if ((version as number) < 26 && yardRaw !== undefined)
 		fail("legacy commander contains yard projects");
 	const otherCustody: Record<string, bigint> = {};
-	if (yardRaw !== undefined)
-		for (const galaxy of world.galaxies)
-			for (const queue of Object.values(galaxy.refineries)) {
-				for (const job of queue.jobs)
-					if (job.unknownMass !== undefined)
-						otherCustody[job.product] =
-							(otherCustody[job.product] ?? 0n) +
-							massFromNative(refineryRemainingGrams(job), 1);
-				for (const [good, balance] of Object.entries(queue.pool ?? {}))
-					otherCustody[good] =
-						(otherCustody[good] ?? 0n) + massFromNative(balance.grams, 1);
-			}
+	for (const galaxy of world.galaxies)
+		for (const queue of Object.values(galaxy.refineries)) {
+			for (const job of queue.jobs)
+				if (job.unknownMass !== undefined)
+					otherCustody[job.product] =
+						(otherCustody[job.product] ?? 0n) +
+						massFromNative(refineryRemainingGrams(job), 1);
+			for (const [good, balance] of Object.entries(queue.pool ?? {}))
+				otherCustody[good] =
+					(otherCustody[good] ?? 0n) + massFromNative(balance.grams, 1);
+		}
 	const yardProjects = parseYardProjects(
 		yardRaw,
 		world.seed,

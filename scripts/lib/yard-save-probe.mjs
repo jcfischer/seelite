@@ -167,6 +167,7 @@ export async function yardSaveProbe(page, origin, check) {
 			away,
 			returned,
 			projects: encodeYardProjects(g.commander.yardProjects),
+			cash: account.cash,
 			basis: account.basis,
 			pools: account.pools,
 			bankedTrade: account.bankedTrade,
@@ -181,6 +182,7 @@ export async function yardSaveProbe(page, origin, check) {
 			JSON.stringify(voyage.basis) === JSON.stringify(partial.account.basis) &&
 			JSON.stringify(voyage.pools) === JSON.stringify(partial.account.pools) &&
 			voyage.bankedTrade === partial.account.bankedTrade &&
+			voyage.cash === partial.account.cash &&
 			voyage.unit === "t",
 		JSON.stringify({
 			home: fixture.home,
