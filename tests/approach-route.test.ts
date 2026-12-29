@@ -390,6 +390,19 @@ describe("inside the drum", () => {
 		expect([tight.log[50].bare, tight.log[51].bare]).toEqual([false, true]);
 	});
 
+	test("the tight exit with the most room is flown on the second pass", () => {
+		const { log, rehearse } = rehearsals(
+			scripted([5, 0, 0], [9, 0.01, 0], [50, 0.01, 0]),
+		);
+		const route = new ApproachRoute();
+		while (log.length < 51) route.leg(inHere({ rehearse }));
+		const flown = route.leg(inHere({ rehearse, gameTime: 101 }));
+		expect(log).toHaveLength(51);
+		expect(
+			length(sub(unit(sub(local(flown?.aim ?? v3()), HERE)), log[9].to)),
+		).toBeLessThan(1e-9);
+	});
+
 	const lineUp = (dtS = 0) => {
 		const { log, rehearse } = rehearsals(scripted([1, 0.025, 4]));
 		const route = new ApproachRoute();

@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { ApproachRoute, type RouteAsk } from "../src/approach-route";
 import { AttitudeFollower } from "../src/attitude-hold";
 import { reachKm } from "../src/collision";
-import { type Leg, type DockingState, apertureFrame } from "../src/docking";
+import {
+	COMPUTER_STANDOFF_KM,
+	type DockingState,
+	type Leg,
+	apertureFrame,
+	dockingComputerStep,
+} from "../src/docking";
 import {
 	type ComputerFlightInput,
 	DockingComputer,
@@ -10,7 +16,7 @@ import {
 } from "../src/docking-computer";
 import { flightPerformance } from "../src/sim";
 import type { StationProxy } from "../src/station-proxy";
-import { add, scale, v3 } from "../src/vec3";
+import { type Vec3, add, length, scale, sub, v3 } from "../src/vec3";
 import { hullSolid } from "./helpers/hull-solid";
 
 class Asked extends ApproachRoute {
@@ -30,6 +36,8 @@ const GRANTED: DockingState = {
 	berthId: "overhead-near",
 };
 const FRAME = apertureFrame("trade", v3(0, 0, 1), 0, v3(1, 0, 0));
+const ENTRY_KM = FRAME.planeKm + COMPUTER_STANDOFF_KM;
+const unit = (a: Vec3) => scale(a, 1 / length(a));
 const input = (
 	answer: (ask: RouteAsk) => Leg | null,
 	state = GRANTED,
@@ -132,6 +140,30 @@ describe("the computer flies the leg its route names (node #1753)", () => {
 			[0],
 		);
 		expect(roomKm).toBe(0);
+	});
+
+	test("at a pad the ship keeps its own way up", () => {
+		const { given } = input(ahead);
+		const pad = apertureFrame("refinery", v3(0, 0, 1), 0, v3(1, 0, 0));
+		const flight = flyComputer({
+			...given,
+			frame: pad,
+			pose: { ...given.pose, up: unit(v3(3, 4, 0)) },
+		});
+		expect(flight.engaged && Math.abs(flight.stick.roll)).toBeLessThan(1e-9);
+	});
+
+	test("with no route at all the law aims at the corridor entry", () => {
+		const { given } = input(ahead);
+		const command = dockingComputerStep({
+			...given,
+			maxSpeedKms: 1,
+			pose: { ...given.pose, nose: unit(v3(-4, 0, ENTRY_KM)) },
+		});
+		expect(length(sub(command.nose, unit(v3(-4, 0, ENTRY_KM))))).toBeLessThan(
+			1e-9,
+		);
+		expect(command.speedKms).toBeGreaterThan(0.1);
 	});
 
 	test("the run-in does not ask", () => {

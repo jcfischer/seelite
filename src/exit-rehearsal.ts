@@ -8,6 +8,7 @@ import {
 } from "./collision";
 import {
 	type ApertureFrame,
+	type ComputerCommand,
 	type ComputerPhase,
 	type DockingState,
 	type EntryPose,
@@ -39,6 +40,28 @@ export interface RehearsedFlight {
 	perf: FlightPerformance;
 	hull: readonly Primitive[];
 	obstacles: StationObstacles;
+}
+
+/** The computer's command as a stick and a throttle: the one turning of it into
+ *  controls, for the flight and for its rehearsal alike (#648). */
+export function steer(
+	{ nose, up, speedKms }: ComputerCommand,
+	{
+		pose,
+		follower,
+		perf,
+		dt,
+	}: Pick<RehearsedFlight, "pose" | "follower" | "perf" | "dt">,
+): { stick: Angular; throttle: number } {
+	return {
+		stick: follower.stick(
+			{ nose: pose.nose, up: pose.up },
+			{ nose, up },
+			perf,
+			dt,
+		),
+		throttle: Math.min(1, speedKms / ASSIST_CAP_KMS),
+	};
 }
 
 const REHEARSAL_LIMIT_S = 15;
@@ -105,6 +128,7 @@ export function rehearseLeg(
 ): Rehearsal {
 	const { perf, obstacles, dt, state } = input;
 	const ahead = solidsAhead(input);
+	// Stryker disable next-line ConditionalExpression: sweeping every step meets the same solids and only costs more
 	const sweepS = roomsKm[0] === 0 ? dt : REHEARSAL_SWEEP_S;
 	const hulls = roomsKm.map((roomKm) => ({
 		roomKm,
@@ -155,6 +179,7 @@ export function rehearseLeg(
 	};
 	let before = pose();
 	let since = 0;
+	// Stryker disable next-line EqualityOperator: one step more or less at the limit is the same answer
 	while (seconds < REHEARSAL_LIMIT_S) {
 		const frame = ahead.frameAt(seconds);
 		const command = dockingComputerStep({
@@ -167,28 +192,29 @@ export function rehearseLeg(
 			lineUpLeg: () => leg(frame, ship.pos, nose),
 		});
 		const out = command.phase === "run-in" || done(ship.pos);
-		if (out || seconds - since >= sweepS - dt / 2) {
+		const flownS = seconds - since;
+		// Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: how often a flight with room is swept only changes its cost
+		const due = flownS >= sweepS - dt / 2;
+		if (out || due) {
 			if (met(before, since)) return { roomKm: null, seconds };
 			if (out) return { roomKm: hulls[room].roomKm, seconds };
 			before = pose();
 			since = seconds;
 		}
 		previousPhase = command.phase;
+		const { stick, throttle } = steer(command, {
+			pose: pose(),
+			follower,
+			perf,
+			dt,
+		});
 		({ nose, up, rates } = stepHull(
 			ship,
 			{ nose, up, rates },
 			{
-				stick: follower.stick(
-					{ nose, up },
-					{ nose: command.nose, up: command.up },
-					perf,
-					dt,
-				),
+				stick,
 				turnAssist: true,
-				translation: {
-					demand: speedDemand(Math.min(1, command.speedKms / ASSIST_CAP_KMS)),
-					assist: true,
-				},
+				translation: { demand: speedDemand(throttle), assist: true },
 			},
 			dt,
 			perf,

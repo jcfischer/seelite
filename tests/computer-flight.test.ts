@@ -77,6 +77,9 @@ describe("no caller flies the computer by hand (#648)", () => {
 	const ALLOWED: Record<string, string> = {
 		"src/docking.ts": "the controller's own definition",
 		"src/docking-computer.ts": "flyComputer, the one place it is flown",
+		"src/exit-rehearsal.ts":
+			"flies a leg ahead of time through the flight's own steer",
+		"tests/docking-computer-route.test.ts": "the law with no route, read alone",
 		"tests/docking.test.ts": "the controller law's own rows",
 		"tests/roll-reference.test.ts": "the commanded roll reference, read alone",
 		"scripts/probe-docking-traffic.mjs":

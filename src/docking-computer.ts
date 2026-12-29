@@ -32,7 +32,7 @@ import {
 	dockingComputerStep,
 } from "./docking";
 import { ASSIST_CAP_KMS, type Angular, type FlightPerformance } from "./sim";
-import { rehearseLeg } from "./exit-rehearsal";
+import { rehearseLeg, steer } from "./exit-rehearsal";
 
 export type ComputerRefusal = ComputerCommand["refused"];
 
@@ -206,19 +206,13 @@ export function flyComputer(input: ComputerFlightInput): ComputerFlight {
 	});
 	if (!command.engaged)
 		return { engaged: false, refused: command.refused, phase: command.phase };
-	const stick = input.follower.stick(
-		{ nose: input.pose.nose, up: input.pose.up },
-		{ nose: command.nose, up: command.up },
-		input.perf,
-		input.dt,
-	);
 	const held =
 		command.phase === "run-in" && (awaitingBerth || input.runInHeld());
-	const speedKms = held ? 0 : command.speedKms;
+	const { stick, throttle } = steer(command, input);
 	return {
 		engaged: true,
 		phase: command.phase,
 		stick,
-		throttle: Math.min(1, speedKms / ASSIST_CAP_KMS),
+		throttle: held ? 0 : throttle,
 	};
 }

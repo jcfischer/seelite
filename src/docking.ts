@@ -1336,6 +1336,11 @@ export function approachSpeed(
 		: Math.min(maxSpeedKms, distKm / COMPUTER_LEAD_S);
 }
 
+type Aim = Pick<Leg, "aim" | "up"> & { pathKm?: number };
+
+const lineUp = ({ lineUpLeg }: ComputerInput, entry: Vec3): Aim | null =>
+	lineUpLeg ? lineUpLeg() : { aim: entry };
+
 export function dockingComputerStep(input: ComputerInput): ComputerCommand {
 	const { frame, pose, state, gameTime } = input;
 	const idle = (refused: ComputerCommand["refused"]): ComputerCommand => ({
@@ -1385,22 +1390,22 @@ export function dockingComputerStep(input: ComputerInput): ComputerCommand {
 		COMPUTER_AIM_INSIDE_KM,
 		COMPUTER_RUN_IN_LOOKAHEAD * (axial - aimKm),
 	);
-	const leg = lined ? null : input.lineUpLeg?.();
-	if (leg === null && !lined) return idle("no-route");
-	const target = lined
-		? scale(frame.axis, Math.max(aimKm, axial - aheadKm))
-		: (leg?.aim ?? scale(frame.axis, corridorAxial));
+	const leg: Aim | null = lined
+		? { aim: scale(frame.axis, Math.max(aimKm, axial - aheadKm)) }
+		: lineUp(input, scale(frame.axis, corridorAxial));
+	if (!leg) return idle("no-route");
 
-	const toTarget = sub(target, pose.rel);
-	const distKm = length(toTarget);
+	const toTarget = sub(leg.aim, pose.rel);
+	const aimDistKm = length(toTarget);
+	const distKm = leg.pathKm ?? aimDistKm;
 	// The run-in's speed still reads the distance to the aim point. The
 	// lookahead point is a direction, and a speed law read off it would crawl.
 	const speedKms = approachSpeed(
-		lined ? Math.max(distKm, axial - aimKm) : (leg?.pathKm ?? distKm),
+		lined ? Math.max(distKm, axial - aimKm) : distKm,
 		lined,
 		input.maxSpeedKms,
 	);
-	const nose = distKm === 0 ? pose.nose : unit(toTarget);
+	const nose = aimDistKm === 0 ? pose.nose : unit(toTarget);
 
 	return {
 		engaged: true,
@@ -1414,7 +1419,7 @@ export function dockingComputerStep(input: ComputerInput): ComputerCommand {
 		// fly at the pose the check accepts or the autopilot is the defect —
 		// #157 was reported as a ship entering the slot at 90°.
 		up:
-			leg?.up ??
+			leg.up ??
 			(frame.aperture.kind === "slot" ? slotBasis(frame).up : pose.up),
 		speedKms: speedKms * thrustAlignment(pose.nose, nose),
 		phase: lined ? "run-in" : "line-up",

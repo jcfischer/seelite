@@ -189,6 +189,32 @@ describe("how a rehearsal ends", () => {
 	});
 });
 
+test("a wheel is met where it will have turned to", () => {
+	const arm = box(v3(0, 0.6, 0), [0.1, 0.4, 0.05]);
+	const proxy = {
+		...NOTHING,
+		wheels: [{ x: 3, z: 0, rate: 0.5, solids: [arm], reachKm: 1 }],
+	} as unknown as StationProxy;
+	const HELD = v3(1, 0, 0);
+	const wait = (gameTime: number) =>
+		rehearseLeg(
+			flight(v3(3, 0, 0.6), HELD, [], {
+				gameTime,
+				obstacles: obstaclesOf({ proxy }),
+			}),
+			(_, rel) => ({
+				aim: add(rel, world(HELD)),
+				pathKm: 0,
+				up: world(v3(1, 0, 0)),
+			}),
+			() => false,
+			[0],
+		).seconds;
+	const quarterS = Math.PI / 2 / 0.5;
+	expect(wait(quarterS - 1.5)).toBeLessThan(1.5);
+	expect(wait(quarterS + 1.5)).toBeGreaterThan(5);
+});
+
 describe("a rehearsal says what the flight then does", () => {
 	class Told extends ApproachRoute {
 		said: Rehearsal | null = null;
