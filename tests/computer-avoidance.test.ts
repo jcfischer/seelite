@@ -3,15 +3,8 @@ import type { Primitive } from "../src/collision";
 import { COMPUTER_STANDOFF_KM } from "../src/docking";
 import { computerNotice } from "../src/docking-notice";
 import type { HullId } from "../src/hull";
-import {
-	advanceSystem,
-	makeWorld,
-	stationApertureFrame,
-	stationSwing,
-} from "../src/sim";
 import { stagedHull } from "../src/staged-hulls";
 import {
-	DRAWN_STATION_TYPES,
 	SPIN_RPM_RANGE,
 	STATION_GEOMETRY,
 	STATION_TYPES,
@@ -26,16 +19,7 @@ import {
 	type StationProxy,
 	proxyListDistanceKm,
 } from "../src/station-proxy";
-import {
-	type Vec3,
-	add,
-	cross,
-	dot,
-	length,
-	scale,
-	sub,
-	v3,
-} from "../src/vec3";
+import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
 import {
 	type ComputerTraceStep,
 	FASTEST_ORBIT_SWING_RAD_PER_S,
@@ -259,35 +243,4 @@ describe("a ship with no way out", () => {
 		const run = fly(port, "courier", 0, { from: HERE, proxy: open });
 		expect(run.docked).toBe(true);
 	});
-});
-
-const placed = (type: StationType) => {
-	for (let seed = 1; ; seed++) {
-		const { system } = makeWorld(seed);
-		const station = system.contents.stations.find(
-			(s) => s.type === type && system.byId.has(s.id),
-		);
-		if (station) return { system, station };
-	}
-};
-
-describe("stationSwing", () => {
-	test.each([...DRAWN_STATION_TYPES])(
-		"%s: turns the axis as the orbit does",
-		(type) => {
-			const { system, station } = placed(type);
-			const at = (t: number) => {
-				advanceSystem(system, t);
-				return stationApertureFrame(system, station.id, t).axis;
-			};
-			const dt = 1;
-			const before = at(1000);
-			const swing = stationSwing(system, station.id, 1000);
-			const after = at(1000 + dt);
-			const turned = scale(sub(after, before), 1 / dt);
-			expect(length(sub(turned, cross(swing, before)))).toBeLessThan(
-				1e-3 * length(turned) + 1e-12,
-			);
-		},
-	);
 });

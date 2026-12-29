@@ -125,10 +125,12 @@ export const DRUM_CLEARANCE_KM = 0.03;
 /** How much wider than that it aims when it rounds the drum's rim, km. */
 export const RIM_ROOM_KM = 0.25;
 
-const inside = (d: Drum, { x, y, z }: Vec3): boolean =>
+/** Whether a point is in the drum. */
+export const within = (d: Drum, { x, y, z }: Vec3): boolean =>
 	Math.hypot(x, y) < d.radiusKm && z > d.bottomKm && z < d.topKm;
 
-function clears(d: Drum, a: Vec3, b: Vec3): boolean {
+/** Whether the straight way from `a` to `b` stays out of the drum. */
+export function clears(d: Drum, a: Vec3, b: Vec3): boolean {
 	const run = sub(b, a);
 	let enter = 0;
 	let leave = 1;
@@ -152,7 +154,7 @@ function clears(d: Drum, a: Vec3, b: Vec3): boolean {
 
 function wayRound(keepOut: Drum, from: Vec3, entry: Vec3): Vec3[] {
 	const roomy = grown(keepOut, RIM_ROOM_KM / 2);
-	const d = inside(roomy, from) ? keepOut : roomy;
+	const d = within(roomy, from) ? keepOut : roomy;
 	if (clears(d, from, entry)) return [entry];
 	const wide = grown(keepOut, RIM_ROOM_KM);
 	const r = Math.hypot(from.x, from.y);
@@ -184,9 +186,11 @@ const EXIT_DIRECTIONS: readonly Vec3[] = Array.from(
 		return v3(r * Math.cos(turn), r * Math.sin(turn), z);
 	},
 );
-const EXIT_SLACK_S = 2;
+/** How long past its rehearsal an exit is flown before it is given up, s. */
+export const EXIT_SLACK_S = 2;
 const EXIT_NOSE_COS = Math.cos((2 * Math.PI) / 180);
-const EXIT_LOOK_KM = 0.3;
+/** How far ahead on the line of an exit the ship aims, km. */
+export const EXIT_LOOK_KM = 0.3;
 
 /** The room an exit is looked for with on every side of the hull, km, the most
  *  first: a flight never lands on its rehearsal exactly, and what turns with
@@ -199,7 +203,8 @@ export const EXIT_ROOMS_KM = [0.025, 0.01, 0];
  * the same exit on any machine.
  */
 export const SEARCH_RATE = 60;
-const REHEARSAL_START_S = 0.1;
+/** What a rehearsal costs of that budget however soon it ends, s. */
+export const REHEARSAL_START_S = 0.1;
 
 interface Exit {
 	kind: "arc" | "line";
@@ -230,7 +235,7 @@ function exitsFrom(here: Vec3, keepOut: Drum, entry: Vec3): Exit[] {
 		let far = pastKm;
 		for (let i = 0; i < 20; i++) {
 			const mid = (near + far) / 2;
-			if (inside(keepOut, add(here, scale(d, mid)))) near = mid;
+			if (within(keepOut, add(here, scale(d, mid)))) near = mid;
 			else far = mid;
 		}
 		const edge = add(here, scale(d, far));
@@ -276,7 +281,9 @@ export interface RouteAsk {
 	) => Rehearsal;
 }
 
-const RECHECK_S = 0.25;
+/** How long an exit with no room to spare is flown before it is rehearsed
+ *  again, seconds. */
+export const RECHECK_S = 0.25;
 
 interface Flown {
 	exit: Exit;
@@ -342,7 +349,7 @@ export class ApproachRoute {
 		const { world, local } = staticFrame(frame);
 		const entry = v3(0, 0, frame.planeKm + COMPUTER_STANDOFF_KM);
 		const here = local(rel);
-		if (!inside(keepOut, here)) {
+		if (!within(keepOut, here)) {
 			this.reset();
 			const way = wayRound(keepOut, here, entry);
 			const reachKm = length(sub(way[0], here));
@@ -359,7 +366,7 @@ export class ApproachRoute {
 		)
 			this.reset();
 		this.#among = obstacles;
-		const among = (p: Vec3) => inside(keepOut, local(p));
+		const among = (p: Vec3) => within(keepOut, local(p));
 		if (this.#exit && !this.#holds(this.#exit, ask, among)) this.#exit = null;
 		if (!this.#exit) {
 			this.#search ??= {

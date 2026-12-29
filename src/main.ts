@@ -14519,7 +14519,6 @@ class Game {
 			obstacles: stationObstacles(
 				this.world.system,
 				nearestId,
-				this.world.gameTime,
 				this.stationActivity.drawnSolids(),
 			),
 			hull: this.flownSolid,
