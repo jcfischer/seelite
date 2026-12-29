@@ -544,6 +544,10 @@ _Avoid_: Mission, confirmed target (for unconfirmed intelligence)
 A chain of jobs the pilot has taken on as one question, opened at a job's report and closed by an answer or by giving it up. It is the glass's word for what the code, the specs and the save still call an **arc** — `arcsById`, `arc-journal.ts`, `MAX_OPEN_ARCS` — and that split is deliberate: the record keeps the structural name, the pilot reads a pursuit. The Journal draws one as a thread apart from the one-off jobs, and the Board names the pursuit an offer would continue. `docs/specs/missions-and-requests.md` §6 owns the Board and Journal split, `src/arc-journal.ts` the record.
 _Avoid_: Arc, quest (on the glass; both stay in code and specs)
 
+**Personal tip**:
+A one-step **Pursuit** offered by someone the pilot helped: a rescued captain or the buyer of a flight recording. It names one posted job in another system, with its source and age. `docs/specs/missions-and-requests.md` §6 owns its rules and `src/follow-up.ts` implements them (node #1456).
+_Avoid_: Follow-up mission <!-- glossary-ignore: Mission -->
+
 **Sweep reading**:
 A dated system-scale observation from the pilot's own Long-Range Scanner: generated source identity, a general region and observation time. `docs/specs/system-sweep.md` owns its charge, refresh and age rules; `SweepReading` in `system-sweep.ts` is persisted in `CommanderRecord.sweepReadings`. A completed sweep replaces this system's readings, including absences; between sweeps they age unchanged. Separate from a retained **Lead** in Requests: it has no confirmation action, identified carrier reference or condition snapshot. Neither grants discovery or targeting. Completing a sweep also charts one undiscovered stellar belt site, when available, through `recordBeltSweep`. The per-galaxy knowledge row remains authoritative.
 Scope note: a sweep reading's region is never a **Display contact** or a target; it is never selectable. The Sweep tab’s Target button selects the separately charted belt site in Navigation.

@@ -420,6 +420,7 @@ export interface ArcThread {
 	/** The offer id of its current stage, when that stage is a step. */
 	step: string | null;
 	reaccept: string | null;
+	tip: boolean;
 }
 
 const stepTitle = (state: RequestsState, offerId: string): string =>
@@ -470,6 +471,7 @@ export function arcThreads(
 			now: lead ?? (arc.status === "dormant" ? PAUSED : ""),
 			step,
 			reaccept: arc.status === "dormant" ? step : null,
+			tip: arc.followUp !== undefined && arc.current.kind === "lead",
 		});
 	}
 	return out;
@@ -789,12 +791,14 @@ const pursuitBlock = (
 	const stage = thread.now
 		? `<span data-live-arc-now>${esc(thread.now)}</span>`
 		: "";
-	const controls = `${thread.reaccept ? button("accept", thread.reaccept, "Reaccept") : ""}${button("drop-arc", thread.id, "Give up pursuit")}`;
+	const controls = `${thread.reaccept ? button("accept", thread.reaccept, "Reaccept") : ""}${button("drop-arc", thread.id, thread.tip ? "Decline tip" : "Give up pursuit")}`;
 	return `<p class="lc-request-arc" data-live-arc="${esc(thread.id)}" data-live-arc-status="${thread.status}"><strong>${esc(thread.question)}</strong> ${trailLine(thread)}${stage}${step ? requestRow(view, step, selectedId, trackedId) : ""}<span class="lc-request-actions">${controls}</span></p>`;
 };
 
 const answeredLine = (answer: string): string =>
-	answer.startsWith("Answered:") ? answer : `Answered: ${answer}`;
+	answer.startsWith("Answered:") || answer.startsWith("Concluded:")
+		? answer
+		: `Answered: ${answer}`;
 
 const pastPursuit = (arc: ExtrasPastArc): string =>
 	arc.status === "answered"

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { authoredHullLoader, createAuthoredHullBuilder } from "./authored-hull";
+import { runHullSlices } from "./hull-install-work";
 import {
 	BASTION_CARRIER_GLB_URL,
 	RAMPART_DREADNOUGHT_GLB_URL,
@@ -7,6 +8,7 @@ import {
 	SLUICE_PROSPECTOR_GLB_URL,
 	WARDEN_PATROL_GLB_URL,
 } from "./model-urls";
+import { rampartArmourSteps } from "./rampart-armour";
 import type { AuthoredHullBuilder } from "./ship-mesh";
 
 const KM_PER_M = 0.001;
@@ -110,7 +112,7 @@ export function createSevenShipBuilder(
 	template: THREE.Object3D,
 ): Promise<AuthoredHullBuilder> {
 	const ship = ships[role];
-	return createAuthoredHullBuilder(template, {
+	const build = createAuthoredHullBuilder(template, {
 		hull: role,
 		frameName: sevenShipFrameName(role),
 		levelNames: sevenShipLevelNames(role),
@@ -118,6 +120,21 @@ export function createSevenShipBuilder(
 		nozzles: ship.nozzles,
 		habitat: ship.habitat,
 	});
+	return role === "dreadnought" ? build.then(armoured) : build;
+}
+
+async function armoured(
+	build: AuthoredHullBuilder,
+): Promise<AuthoredHullBuilder> {
+	const armour = await runHullSlices(rampartArmourSteps());
+	return (root, exhaust) => {
+		const levels = build(root, exhaust);
+		if (!levels) return levels;
+		levels.full.add(armour.near.clone());
+		levels.reduced.add(armour.far.clone());
+		levels.outline.add(armour.far.clone());
+		return levels;
+	};
 }
 
 /** The model queue starts one of these when a hull of that role is drawn or

@@ -1,9 +1,10 @@
-import { arcAction, type JournalArc } from "./arc-journal";
+import { arcAction, followUpStale, type JournalArc } from "./arc-journal";
 import {
 	type ArcProgress,
 	type ArcStep,
 	type ArcWorld,
 	answerFamilyOf,
+	needAt,
 	nextStep,
 	openArc,
 	questionKindOf,
@@ -125,6 +126,7 @@ export function arcAfterReport(
 	});
 	if (step) {
 		const [arcId, journal] = step;
+		if (journal.followUp) return concluded(state, arcId, reportedId);
 		const arc = arcOf(state, arcId, journal);
 		if (!arc) return none;
 		const next = nextStep(arc, world);
@@ -182,6 +184,17 @@ export function arcAfterReport(
 				answerCr: 0,
 			}
 		: none;
+}
+
+function concluded(
+	state: RequestsState,
+	arcId: string,
+	reportedId: string,
+): ArcPlayResult {
+	const { title, reportName } = state.byId[reportedId].terms;
+	const answer = `Concluded: you reported ${title} at ${reportName}.`;
+	const done = arcAction(state, { kind: "answer", id: arcId, answer });
+	return { state: done.state, message: answer, answerCr: 0 };
 }
 
 /** One sentence of a docking's message, and the step it announces, if any. */
@@ -249,6 +262,23 @@ export function arcsOnDock(
 	const messages: DockSentence[] = [];
 	let current = state;
 	for (const [arcId, journal] of leadsAt(state, world.galaxyIndex, here)) {
+		if (journal.followUp) {
+			if (followUpStale(journal.current.observedAt, now)) continue;
+			const offer = needAt(world, site.record, site.station, journal.followUp);
+			if (offer) {
+				offers.push({ arcId, offer });
+				messages.push({
+					text: `${offer.title} is on this station's Board. ${journal.question}`,
+					step: { arcId, offerId: offer.id },
+				});
+				continue;
+			}
+			current = arcAction(current, { kind: "withdraw", id: arcId }).state;
+			messages.push({
+				text: `The need here is gone. ${journal.question} No longer true.`,
+			});
+			continue;
+		}
 		const arc = arcOf(current, arcId, journal);
 		if (!arc) continue;
 		const next = nextStep(arc, world);
