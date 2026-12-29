@@ -30,6 +30,8 @@ import {
 import { CARGO_COMMODITIES, SAVED_EQUIPMENT } from "./market";
 import { type MusicFirst, parseMusicFirsts } from "./music-firsts";
 import { oreGood } from "./ore-goods";
+import { refineryRemainingGrams } from "./refinery";
+import { encodeYardProjects, parseYardProjects } from "./yard-custody";
 import { WATER } from "./water";
 import { isPaidKey, type RaiderCash } from "./raider-cash";
 import { emptyRequests, parseRequests, type RequestsState } from "./requests";
@@ -628,6 +630,9 @@ const canonicalCommander = (record: CommanderRecord) => {
 					}
 				: {}),
 			accounting: encodeAccount(accounting),
+			...(record.state.yardProjects?.length
+				? { yardProjects: encodeYardProjects(record.state.yardProjects) }
+				: {}),
 			cargo,
 			loadout: Object.fromEntries(
 				Object.entries(
@@ -1150,6 +1155,32 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		version as number,
 		Object.fromEntries(world.galaxies.map((g, i) => [i, g.visited])),
 	);
+	const yardRaw = asObject(
+		asObject(o.commander, "commander").state,
+		"state",
+	).yardProjects;
+	if ((version as number) < 25 && yardRaw !== undefined)
+		fail("legacy commander contains yard projects");
+	const otherCustody: Record<string, bigint> = {};
+	if (yardRaw !== undefined)
+		for (const galaxy of world.galaxies)
+			for (const queue of Object.values(galaxy.refineries)) {
+				for (const job of queue.jobs)
+					if (job.unknownMass !== undefined)
+						otherCustody[job.product] =
+							(otherCustody[job.product] ?? 0n) +
+							massFromNative(refineryRemainingGrams(job), 1);
+				for (const [good, balance] of Object.entries(queue.pool ?? {}))
+					otherCustody[good] =
+						(otherCustody[good] ?? 0n) + massFromNative(balance.grams, 1);
+			}
+	const yardProjects = parseYardProjects(
+		yardRaw,
+		world.seed,
+		commander.state.accounting!,
+		otherCustody,
+	);
+	if (yardProjects) commander.state = { ...commander.state, yardProjects };
 	const sweepReadings = asObject(o.commander, "commander").sweepReadings;
 	if ((version as number) >= 11 && sweepReadings === undefined)
 		fail("commander.sweepReadings is missing from saveSchemaVersion 11");

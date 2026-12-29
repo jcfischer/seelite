@@ -75,7 +75,7 @@ import {
  * rather than the board.
  */
 
-import type { CarrierKey } from "./carrier-key";
+import { type CarrierKey, systemIndexOfKey } from "./carrier-key";
 import { type DeathCause, ejectSurvivors } from "./death-cost";
 import { deathWreckRow } from "./death-wreck";
 import { recordTrade } from "./deficits";
@@ -130,6 +130,8 @@ import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
 import type { System } from "./sim";
 import {
 	type CommanderState,
+	type ConsoleInput,
+	transactAtStation,
 	commanderHold,
 	commanderJumpRangeLy,
 	newCommander,
@@ -236,6 +238,9 @@ export const commanderAfterDeath = (
 			musicFirsts: dying.musicFirsts,
 			state: {
 				...(accounting ? withAccount(dock.state, accounting) : dock.state),
+				...(dying.state.yardProjects
+					? { yardProjects: dying.state.yardProjects }
+					: {}),
 				cargo: kept.cargo,
 				recoveredFittings: kept.carried.length ? kept.carried : undefined,
 				loadout: withoutModule(dock.state.loadout, ESCAPE_POD),
@@ -254,6 +259,9 @@ export const commanderAfterDeath = (
 						...newCommander(PLAYER_BASELINE_HULL),
 						credits: dock.state.credits,
 					}),
+			...(dying.state.yardProjects
+				? { yardProjects: dying.state.yardProjects }
+				: {}),
 			...(dock.state.firstOreNoticeSeen
 				? { firstOreNoticeSeen: true as const }
 				: {}),
@@ -1224,5 +1232,78 @@ export function adoptEffects(
 		consoleRevision: press && moved,
 		requestRevision: requests || cause === "settlement" || cause === "shipment",
 		redraw: press,
+	};
+}
+
+export function yardCommerceEnvelope(
+	envelope: SaveEnvelope,
+	input: ConsoleInput,
+	action: StationAction,
+): SaveEnvelope {
+	const galaxyIndex = envelope.commander.galaxyIndex;
+	if (
+		envelope.commander.dockedAt !== input.stationKey ||
+		input.yardLocation?.galaxyIndex !== galaxyIndex ||
+		input.yardLocation.seed !== envelope.world.seed ||
+		systemIndexOfKey(input.stationKey) !== envelope.commander.systemIndex
+	)
+		throw Error("Yard station changed. Nothing committed.");
+	const result = transactAtStation({
+		...input,
+		commander: envelope.commander.state,
+		deficits: envelope.world.galaxies[galaxyIndex].deficits,
+		gameTimeMin: envelope.world.gameTime / 60,
+		commitPending: false,
+		action,
+	});
+	if (!result.accepted) throw Error(result.reason);
+	const out = applyHoldEvent(
+		{
+			commander: envelope.commander.state,
+			requests: envelope.commander.requests,
+			ladders: envelope.commander.ladders,
+			ladderPending: emptyPending(),
+		},
+		envelope.world,
+		{
+			kind: "market",
+			action,
+			result,
+			galaxyIndex,
+			at: envelope.world.gameTime,
+		},
+	);
+	return {
+		world: out.world,
+		commander: {
+			...envelope.commander,
+			state: out.holdings.commander,
+			ladders: out.holdings.ladders,
+		},
+	};
+}
+
+export function adoptYardCommerce(
+	holdings: Holdings,
+	world: WorldState,
+	committed: SaveEnvelope,
+	galaxyIndex: number,
+	action: StationAction,
+): HoldOutcome {
+	const out = applyHoldEvent(holdings, world, {
+		kind: "market",
+		action,
+		galaxyIndex,
+		at: world.gameTime,
+		result: {
+			accepted: true,
+			reason: null,
+			commander: committed.commander.state,
+			deficits: committed.world.galaxies[galaxyIndex].deficits,
+		},
+	});
+	return {
+		...out,
+		holdings: { ...out.holdings, ladders: committed.commander.ladders },
 	};
 }

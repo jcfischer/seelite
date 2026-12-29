@@ -2,7 +2,7 @@ import type { SaveEnvelope } from "./save-envelope";
 import type { SaveCommitOp, SaveCommitOutcome, SaveStore } from "./save-store";
 
 /** Who can hold a station commit open. Each opens one at a time. */
-export type StationCommitter = "refinery" | "handover";
+export type StationCommitter = "refinery" | "handover" | "yard";
 
 /** What the station commits ask of the game they save. A commit made `docked` is also the checkpoint a death restores. */
 export interface StationCommitHost {

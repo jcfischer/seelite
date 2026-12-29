@@ -678,6 +678,9 @@ describe("the Game's world writes", () => {
 		);
 		// A wreck finding outcome carries only observeDerelict's world beside
 		// the identified keys. Accept that field only on a bound invocation.
+		const held = [
+			...HOLDINGS.matchAll(/\bconst (\w+) = applyHoldEvent\(/g),
+		].map((m) => `${m[1]}.world,`);
 		const finding = [
 			...HOLDINGS.matchAll(/\bconst (\w+) = identifyDerelicts\(/g),
 		].map((m) => `${m[1]}.world,`);
@@ -690,6 +693,7 @@ describe("the Game's world writes", () => {
 				v !== "world," &&
 				!bound.some((b) => v === `${b},`) &&
 				!finding.includes(v) &&
+				!held.includes(v) &&
 				// A parameter or field's type, not a value.
 				v !== "WorldState," &&
 				v !== "WorldState;" &&

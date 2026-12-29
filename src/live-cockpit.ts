@@ -237,6 +237,7 @@ export interface LiveCockpitState {
 		shipyard: {
 			flown: HullId;
 			offers: readonly HullOffer[];
+			projectHtml?: string;
 		} | null;
 		credits: number;
 		hold: HoldSummary;
@@ -804,7 +805,10 @@ export class LiveCockpit {
 					action === "fit-recovered" ||
 					action === "sell-recovered" ||
 					action === "buy-fuel" ||
-					action === "buy-hull")
+					action === "buy-hull" ||
+					action === "yard-deposit" ||
+					action === "yard-reclaim" ||
+					action === "yard-cancel")
 			)
 				this.callbacks.onStationAction(action, name);
 			return;
@@ -1655,7 +1659,7 @@ export class LiveCockpit {
 	}
 
 	private shipyard(
-		yard: { flown: HullId; offers: readonly HullOffer[] },
+		yard: { flown: HullId; offers: readonly HullOffer[]; projectHtml?: string },
 		credits: number,
 	) {
 		const cr = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -1689,7 +1693,7 @@ export class LiveCockpit {
 		const head = tradeIn
 			? `<p class="lc-station-hold" data-live-hull-trade-in>TRADE-IN · ${escapeHtml(yard.flown.toUpperCase())} · ${cr(tradeIn.tradeInCr)} Cr</p>`
 			: "";
-		return `<div class="lc-station-shipyard" data-live-station-shipyard>${head}<div class="lc-station-row lc-station-head"><span>HULL</span><span class="lc-station-cell">LIST</span><span class="lc-station-cell">NET</span><span class="lc-station-cell">FROM HERE</span><span>ACTION</span></div>${yard.offers.map(row).join("")}</div>`;
+		return `<div class="lc-station-shipyard" data-live-station-shipyard>${head}${yard.projectHtml ?? ""}<div class="lc-station-row lc-station-head"><span>HULL</span><span class="lc-station-cell">LIST</span><span class="lc-station-cell">NET</span><span class="lc-station-cell">FROM HERE</span><span>ACTION</span></div>${yard.offers.map(row).join("")}</div>`;
 	}
 
 	private equipment(

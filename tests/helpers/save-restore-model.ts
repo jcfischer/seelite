@@ -1,3 +1,4 @@
+import { encodeYardProjects } from "../../src/yard-custody";
 import { carrierKey } from "../../src/carrier-key";
 import {
 	type CommanderRecord,
@@ -224,6 +225,7 @@ type Summary = {
 	txSeq: number;
 	dockedAt: string | null;
 	shipment?: string;
+	yard?: string;
 };
 
 export interface SaveModelScenario {
@@ -272,6 +274,13 @@ type StoreInternals = {
 };
 
 const summarize = (record: SaveEnvelope): Summary => ({
+	...(record.commander.state.yardProjects
+		? {
+				yard: JSON.stringify(
+					encodeYardProjects(record.commander.state.yardProjects),
+				),
+			}
+		: {}),
 	...(record.world.galaxies.some((g) => g.missingShipments?.length)
 		? {
 				shipment: JSON.stringify(

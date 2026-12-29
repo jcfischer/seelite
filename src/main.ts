@@ -984,6 +984,9 @@ import {
 	scoopAttempt,
 	stepCanisters,
 } from "./raider-wreck";
+import { yardActionNamed, yardControls } from "./yard-controls";
+import { yardProjectAt } from "./yard-custody";
+import { adoptYardCommerce, yardCommerceEnvelope } from "./holdings";
 import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import { buildRelayMesh } from "./relay-mesh";
@@ -3073,6 +3076,7 @@ class Game {
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
 	private stationConsoleAvailabilityKey = "";
+	yardManufacture = false;
 	private readonly stationCommits = new StationCommits({
 		saveStore: () => this.saveStore,
 		docked: () => this.commanderRecord().dockedAt !== null,
@@ -5180,6 +5184,15 @@ class Game {
 			onRefineryGood: (good) => this.refinery.chooseGood(good),
 			onRefineryTonnes: (tonnes) => this.refinery.setTonnes(tonnes),
 			onStationAction: (type, name) => {
+				if (
+					type === "yard-deposit" ||
+					type === "yard-reclaim" ||
+					type === "yard-cancel"
+				) {
+					const action = yardActionNamed(type, name);
+					if (action) this.transactStation(action);
+					return;
+				}
 				this.outfittingCandidate = "";
 				if (type === "buy-module") {
 					try {
@@ -20252,6 +20265,10 @@ class Game {
 					? {
 							flown: this.commander.hull,
 							offers: shipyardScreen(this.consoleInput(context)),
+							projectHtml: yardControls(
+								consoleInput,
+								shipyardScreen(consoleInput),
+							),
 						}
 					: null,
 			credits: this.commander.credits,
@@ -21435,6 +21452,8 @@ class Game {
 		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
 	): ConsoleInput {
 		return {
+			manufacture: this.yardManufacture,
+			yardLocation: { seed: this.world.seed, galaxyIndex: context.galaxyIndex },
 			commander: this.commander,
 			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
@@ -21532,6 +21551,20 @@ class Game {
 			this.updateCockpit();
 			return false;
 		}
+		const projectPurchase =
+			action.type === "buy-hull" &&
+			this.yardManufacture &&
+			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
+				action.hull;
+		if (
+			action.type === "yard-deposit" ||
+			action.type === "yard-reclaim" ||
+			action.type === "yard-cancel" ||
+			projectPurchase
+		) {
+			void this.commitYardStation(action, this.consoleInput(context));
+			return true;
+		}
 		this.clearStationRefusal();
 		if (result.notice) this.stationConsoleMessage = result.notice;
 		// The adopt point delivers a bought hull, saves, bumps the console and
@@ -21546,6 +21579,47 @@ class Game {
 			}),
 		);
 		return true;
+	}
+
+	/** Saves the yard footprint before adoption: https://github.com/jcfischer/seelite/issues/1455 */
+	private async commitYardStation(
+		action: StationAction,
+		input: ConsoleInput,
+	): Promise<void> {
+		const saved = this.stationCommits.run("yard", {
+			opened: () => {
+				this.stationConsoleMessage = "Saving yard materials…";
+				this.stationConsoleRevision++;
+				this.updateCockpit();
+			},
+			apply: (envelope) => yardCommerceEnvelope(envelope, input, action),
+			adopt: (committed) =>
+				this.adoptHoldings(
+					adoptYardCommerce(
+						this.holdings(),
+						this.commerceWorld,
+						committed,
+						input.yardLocation!.galaxyIndex,
+						action,
+					),
+				),
+		});
+		try {
+			const outcome = saved ? await saved : "unavailable";
+			if (outcome === "committed")
+				this.stationConsoleMessage = "Yard materials saved.";
+			else if (outcome === "uncertain")
+				this.stationConsoleMessage =
+					"The save is uncertain; reload before retrying.";
+			else
+				this.stationConsoleMessage =
+					"Save failed or changed. Nothing further committed.";
+		} catch (error) {
+			this.stationConsoleMessage =
+				error instanceof Error ? error.message : String(error);
+		}
+		this.stationConsoleRevision++;
+		this.updateCockpit();
 	}
 
 	/** Resolves the live dock session once for rendering and commerce actions. */
