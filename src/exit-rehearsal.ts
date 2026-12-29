@@ -192,9 +192,11 @@ export function rehearseLeg(
 			lineUpLeg: () => leg(frame, ship.pos, nose),
 		});
 		const out = command.phase === "run-in" || done(ship.pos);
+		// Stryker disable next-line ArithmeticOperator: how often a flight with room is swept only changes its cost
 		const flownS = seconds - since;
 		// Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: how often a flight with room is swept only changes its cost
 		const due = flownS >= sweepS - dt / 2;
+		// Stryker disable next-line ConditionalExpression: how often a flight with room is swept only changes its cost
 		if (out || due) {
 			if (met(before, since)) return { roomKm: null, seconds };
 			if (out) return { roomKm: hulls[room].roomKm, seconds };

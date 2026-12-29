@@ -142,6 +142,15 @@ describe("the computer flies the leg its route names (node #1753)", () => {
 		expect(roomKm).toBe(0);
 	});
 
+	test("a ship at the very point it aims for keeps its nose", () => {
+		const { given } = input(({ rel, up }) => ({ aim: rel, pathKm: 0, up }));
+		const flight = flyComputer(given);
+		if (!flight.engaged) throw new Error("it let go");
+		expect(flight.throttle).toBe(0);
+		const { pitch, yaw, roll } = flight.stick;
+		expect(Math.hypot(pitch, yaw, roll)).toBe(0);
+	});
+
 	test("at a pad the ship keeps its own way up", () => {
 		const { given } = input(ahead);
 		const pad = apertureFrame("refinery", v3(0, 0, 1), 0, v3(1, 0, 0));
