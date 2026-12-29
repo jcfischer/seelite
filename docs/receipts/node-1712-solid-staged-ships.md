@@ -90,4 +90,24 @@ One tick of the player's flight, headless, both arms in one process:
 
 ## Browser check
 
-BROWSER_PLACEHOLDER
+Hardware GPU, seed 42, a Courier flying at the berth's centre at 0.1 km/s from
+0.3 km away:
+
+| Yard | System | Before | After |
+|---|---|---|---|
+| Gantry Works | 7 | Passed through the centre, then hit the yard behind it | Stopped 72 m from the centre, 30 damage |
+| Foundry Hangar | 8 | Not shown: the first path met the hall roof | Stopped at the stern, 217 m from the centre, 30 damage |
+| Crescent Slipway | 1 | Passed through the centre | Stopped 72 m from the centre, 30 damage |
+
+The Foundry path after the change comes in from the stern side. The headless test
+flies the same path without the megaship and meets nothing.
+
+Placed at the berth's centre, the Courier flew out of all three with no impact.
+The docking computer docked from 4.5 km out and the ship launched again at every
+yard with no impact, in the same time with and without the megaship: 85.1 s to
+dock, 8.4 s to launch.
+
+Captures and figures are in `seelite-looks/1712/`: `before.json`, `after.json`,
+`dock-and-launch.json` and the pictures beside them. The `dock-and-launch` rows
+in `after.json` are void: that script had left the page in a state in which the
+computer could not fly. The scripts are in `seelite-looks/1712/scripts/`.
