@@ -340,7 +340,7 @@ export class StationActivity {
 			animate(activityClock(a) + index * 0.73, distance, a.quality ?? "high");
 			if (a.stationId && isSolid(m.kind) && authored())
 				this.solid = {
-					stationId: a.stationId,
+					id: a.stationId,
 					primitives: this.berthed(m.kind, m),
 				};
 		}

@@ -107,8 +107,8 @@ describe("the megaship's solid shape", () => {
 		async (form) => {
 			const port = await stagedPort("shipyard", form);
 			port.place(beside(berthOf(form)), atRest);
-			const { primitives, stationId } = boxAt(port);
-			expect(stationId).toBe(port.id);
+			const { primitives, id } = boxAt(port);
+			expect(id).toBe(port.id);
 			const fit = hullFit(port.root.getObjectByName("yard")!, primitives);
 			expect(fit.samples).toBeGreaterThan(10_000);
 			expect(fit.drawnOutsideKm).toBeLessThan(0.006);

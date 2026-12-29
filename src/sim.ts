@@ -184,7 +184,7 @@ export interface Ship {
 interface RockPlacement {
 	placed: boolean;
 	rocks: Set<string>;
-	berthed?: ReadonlySet<string>;
+	extras?: ReadonlySet<string>;
 }
 
 const placedRocks = (): RockPlacement => ({ placed: true, rocks: new Set() });
@@ -2404,13 +2404,6 @@ const asShipImpact = (impact: WorldImpact): ShipImpact => ({
 	resting: impact.resting,
 });
 
-function berthedIn({ extraSolids }: WorldStarts) {
-	const ids = new Set<string>();
-	for (const extra of extraSolids)
-		if ("stationId" in extra) ids.add(extra.stationId);
-	return ids;
-}
-
 /**
  * One ship's motion against the world: `worldSolids` from `starts`, swept
  * with `sweepShip`, cut off at `cutS` (§4.2) — the player's watched plane or
@@ -2443,10 +2436,10 @@ function sweepWorld(
 		{ fromTime: clock.fromTime, toTime: world.gameTime },
 		{ rocks: placement !== undefined },
 	);
-	const berthed = berthedIn(starts);
+	const extras = new Set(starts.extraSolids.map(({ id }) => id));
 	const ghosted = new Set(placement?.rocks);
 	if (placement)
-		for (const id of berthed) if (!placement.berthed?.has(id)) ghosted.add(id);
+		for (const id of extras) if (!placement.extras?.has(id)) ghosted.add(id);
 	const swept = sweepShip(motion, solids, clock.dt, {
 		planeS: cutS,
 		placed: placement?.placed,
@@ -2455,7 +2448,7 @@ function sweepWorld(
 	if (placement) {
 		placement.placed = false;
 		placement.rocks = new Set(swept.rockGhosts.map((i) => owner[i]));
-		placement.berthed = berthed;
+		placement.extras = extras;
 	}
 	return {
 		pos: swept.pos,
@@ -2960,9 +2953,9 @@ export interface PosedSolid {
 	motion: Solid;
 }
 
-/** A hull staged at a station, given in the station's static frame and met as part of it. */
+/** A hull staged at a station, given in the station's static frame and met under the station's id. */
 export interface BerthedSolid {
-	stationId: string;
+	id: string;
 	primitives: readonly Primitive[];
 }
 
@@ -3088,20 +3081,20 @@ export function worldSolids(
 
 function berthedMotion(
 	system: System,
-	{ stationId, primitives }: BerthedSolid,
+	{ id, primitives }: BerthedSolid,
 	{ stations }: WorldStarts,
 	clock: { fromTime: number; toTime: number },
 ): PosedSolid | null {
-	const start = stations.find(({ station }) => station.id === stationId);
-	if (!start || !system.byId.has(stationId)) return null;
-	const end = stationEndAt(system, stationId, clock.toTime);
+	const start = stations.find(({ station }) => station.id === id);
+	if (!start || !system.byId.has(id)) return null;
+	const end = stationEndAt(system, id, clock.toTime);
 	return {
-		id: stationId,
+		id,
 		motion: {
 			primitives,
 			start: proxyPoses(start.frame, start.origin).static,
 			end: proxyPoses(end.frame, end.origin).static,
-			velStart: bodyVelocity(system, stationId, clock.fromTime),
+			velStart: bodyVelocity(system, id, clock.fromTime),
 			velEnd: end.vel,
 			ghostsWhole: true,
 		},

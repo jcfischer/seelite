@@ -39,7 +39,7 @@ function port() {
 	expect(placed.length).toBeGreaterThan(1);
 	const station = placed.at(-1)!;
 	const { id } = station;
-	const staged: BerthedSolid = { stationId: id, primitives: HULL };
+	const staged: BerthedSolid = { id, primitives: HULL };
 	const basis = () => {
 		const frame = stationApertureFrame(world.system, id, world.gameTime);
 		return slotBasis({ ...frame, phaseRad: 0 });
@@ -260,7 +260,7 @@ describe("the solids one step can reach", () => {
 				(m) => "primitives" in m && m.primitives === HULL,
 			).length;
 		expect(held([staged])).toBe(1);
-		expect(held([{ ...staged, stationId: "nowhere" }])).toBe(0);
+		expect(held([{ ...staged, id: "nowhere" }])).toBe(0);
 		expect(held([staged], at(600))).toBe(0);
 
 		const collect = reach(world, [staged], at(6));
