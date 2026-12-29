@@ -33,7 +33,7 @@ The first version ignored the whole hull after any overlap. Pressing and turning
 against the hull could nudge the ship into the next box, and at the Crescent
 Slipway it then flew right through. A test holds this now. With the final rule,
 172 headless runs pressing and turning put the ship's centre inside a hull box
-in 6 cases, at most 24 m deep. The same runs against the yards' own structure
+in 6 cases, at most 22 m deep. The same runs against the yards' own structure
 did so in 40 cases, at most 38 m deep.
 
 ## Docking computer
