@@ -1,0 +1,53 @@
+# Node #1453: freight committed at departure
+
+Traffic's actual launch transition commits lawful commercial freight in game-time, then canonical carrier order. Each accepted load records its origin, actual quantities and frozen manifest. Scanner observations, missing-shipment bindings, legal destruction drops and both ends of inter-system travel read that cargo. Industry stock movements remain separate from the commander's stock deficit, wallet and ladders.
+
+The internal industry policy is absent by default. The tests and browser fixture enable the same production path. Optional fields preserve legacy saves without a migration. No destination credit is applied by this slice.
+
+## Reversible defaults and dependency boundary
+
+- Default: Keep dispatch behind the off-by-default internal industry policy until the balance review on node #1428, because the economics remain unratified.
+- Default: Keep pending outbound cargo authoritative through the return and refuse a second load until the arrival-accounting slice unloads it, because destination credit and terminal accounting belong to the following slice. A projected return alone does not release this custody.
+- Default: Freeze the voyage's existing private contraband with its commercial cargo, because this node introduces no new contraband policy. Only lawful actual quantities debit the station.
+- Default: Persist an authoritative manifest even when no lawful cargo loads; it may be empty or retain private contraband, because a scan must not fall back to a generated hold after refusal.
+- Default: Reserve destination demand against active incoming lawful cargo without crediting its shelves, because competing departures must share the same need.
+- Default: Keep arrival timestamps as route estimates until the arrival slice observes the terminal boundary, because this node performs no arrival accounting.
+- Default: Persist a bounded actual-departure witness on a bound incident, because the frozen incident cargo must remain valid after transient freight rows compact.
+- Default: Require loading strictly before the bound loss, because the game clock resolves the loss before freight at an equal instant.
+
+No new law policy, scanner or visual asset is introduced. The existing human gate remains in force for visual judgement; this receipt makes no subjective visual claim.
+
+## Headless verification
+
+TDD began with the absent dispatch module. Regressions observed failing before correction included duplicate reservation of destination demand, destruction's redundant clock settlement, delayed incident loading and an equal-time incident loss. The tests drive generated voyages, Traffic lane refusal and actual launch, visible market and scanner results, underlying stock and cargo state, both inter-system directions, legal drops and loss replay. SaveStore flush/reload exercises durable effects.
+
+On implementation head `756270cd`:
+
+- `tests/load-freight.test.ts`: 29 passed, 210 assertions (`/tmp/node1453-load-final.log`).
+- Eight affected test files: 266 passed (`/tmp/node1453-mutation-focused-final.log`).
+- Production build, typecheck and distribution size check passed (`/tmp/node1453-build-final.log`).
+- Comments, script lint, format and launcher wiring passed (`/tmp/node1453-lint-final.log`).
+
+Changed-line mutation gate on `fbeba56d`: passed across 12 files, 491 mutations, zero survivors, 977.33 s (`/tmp/node1453-mutation-complete.log`). The report has 487 killed, two timeouts and two reasoned exclusions (one existing, one added here). The automatic mutation selector skips `src/main.ts` because of its browser dependencies; production wiring is exercised by the focused browser contract and the Game destruction harness.
+
+The final production build, including typecheck and the 25 MiB per-file distribution limit, also passed at `fbeba56d` (`/tmp/node1453-build-verified.log`). The standard existing chunk-size warning remains. The ancestor check against `origin/main` and whitespace checks passed.
+
+The one full unit-suite run found 12,126 passed and 14 failed on the first implementation (`/tmp/node1453-full-test.log`). The failures were thirteen cases in `tests/missile-assault.test.ts` and one in `tests/carrier-hit-pin.test.ts`: the liveGame method extractor followed destruction's new worldAtClock call into browser dependencies. The added call was redundant with the preceding carrier transition. Destruction now consumes the world already adopted by its preceding carrier transition. All fourteen cases pass in the subsequent affected runs. The full suite was not repeated, following the worker's once-only instruction; this receipt does not claim a full-suite green.
+
+The first changed-line mutation run exposed missing identity, lifecycle and clock contrasts. The second run at `756270cd` covered 499 mutations and left four survivors (`/tmp/node1453-mutation-final.log`). Follow-up `224998fc` added a same-count, same-quantity distinct-good refusal and a fresh non-departing Traffic notification contrast. Independent review confirmed the other two conditions were redundant on validated state and real projections: every live load retains custody, and a hauler's system determines direction. Those conditions were simplified.
+
+The five affected suites then passed 201 tests and 3,609 assertions; typecheck, comments and format passed (`/tmp/node1453-final-contrasts.log`, `/tmp/node1453-final-comments.log`, `/tmp/node1453-final-format.log`). An intermediate rerun was stopped after its saved-state report exposed one remaining diagnostic contrast (`/tmp/node1453-mutation-verified.log`). Follow-up `fbeba56d` preserves the existing empty-load diagnostic and adds a mixed zero-plus-positive load assertion for the per-line validation error. The freight and save suites then passed 128 tests and 1,038 assertions; typecheck, comments and format passed (`/tmp/node1453-final-parser.log`, `/tmp/node1453-final-parser-comments.log`, `/tmp/node1453-final-parser-format.log`). No economic behavior changed after the browser run.
+
+One independently reviewed equivalent ArrayDeclaration mutation is excluded: an inserted string has no voyage identity and cannot bind an actual departure.
+
+The independent comment review approved removing obsolete always-derived/never-saved prose; four comment suppressions were removed. The final application review approved the saved manifest, cursor and incident witness boundaries and the single equivalent exclusion. The off-by-default change has no player-visible changelog entry. PR, Sage, broad browser gates and merge remain the supervisor's lane.
+
+## Browser contract
+
+Selection at `756270cd` selected 144 contracts because shared roots changed (`/tmp/node1453-selection-verified.log`). Per the worker's explicit scope, only `npm run probe:one -- station-route-traffic` was run. The ordinary launcher and selector include the extended contract. This is a manually filtered focused run; it does not complete the repository-selected PR browser gate or establish a full browser-suite pass.
+
+The hardware run used Chromium with the Apple M5 Pro Metal renderer. Fixture: seed 47, system 2, carrier `2:station-trade/traffic-00`, voyage 0, source `2:station-trade`. At actual launch `142.2672187210992 s`, Metallic ore POOR fell from 56 t to 0 t and the committed hold gained exactly 56 t. The manifest and the real Identity Scanner both showed 4 t Slaves plus 56 t Metallic ore POOR. Scanning left freight state unchanged. An unpinned en-route reload restored system 2, that same saved cargo and the dated scan with the industry policy absent; phase was `local-departure`, fault was null.
+
+All four new freight checks passed. The complete contract was 48/49 on `756270cd` (`/tmp/node1453-station-route-final-probe.log`). The sole red was the existing row “a distant carrier retained in trafficContacts cancels without a loss”: `{distant:true,cancelled:false,operational:false,noEpisode:false}`. The unmodified contract on exact `origin/main` base `4f78a99f` reproduced the same sole failure, 44/45 (`/tmp/node1453-base-probe.log`). That temporary detached base worktree was removed; the implementation worktree remains for supervisor verification and push. The retained-contact fixture expects a render-filled contact to suppress a loss; the existing simulation-state loss guard no longer grants that premise. No unrelated repair or quarantine was added in this node.
+
+The first sandboxed probe attempt stopped at its denied process-table check before Chromium. Subsequent runs used the host lane. Shared GPU acquisitions were separated by at least ten minutes. Mutation reports and raw logs remain outside versioned source; the figures above are the receipt.
