@@ -45,6 +45,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-28",
+		text: "The Rampart now shows its armour, pressure locks and service trenches as you fly past it.",
+		node: 1688,
+	},
+	{
+		date: "2026-12-28",
 		text: "Distress calls now come about twice as often.",
 		node: 1719,
 	},

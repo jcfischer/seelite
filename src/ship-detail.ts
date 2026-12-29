@@ -75,7 +75,7 @@ const windowMaterial = shared(
 interface VisualState {
 	detail: DetailLevel;
 	quality: ShipQuality;
-	greebles: THREE.InstancedMesh[];
+	greebles: THREE.Object3D[];
 	/** An authored hull's own levels (node #812), one drawn at a time. */
 	levels?: ShipLevels;
 	/** The least detail anything but the player's own hull draws this hull
@@ -334,13 +334,21 @@ export function adoptUndetailedShip(
 	const state: VisualState = {
 		detail: "full",
 		quality: "high",
-		greebles: [],
+		greebles: levels ? authoredGreebles(levels.full) : [],
 		levels,
 		nearest,
 	};
 	root.userData.shipVisual = state;
 	root.userData.shipSilhouetteKm = reachKm;
 	applyVisibility(state);
+}
+
+function authoredGreebles(model: THREE.Object3D): THREE.Object3D[] {
+	const out: THREE.Object3D[] = [];
+	model.traverse((object) => {
+		if (object.userData.greeble === true) out.push(object);
+	});
+	return out;
 }
 
 function applyVisibility(state: VisualState) {

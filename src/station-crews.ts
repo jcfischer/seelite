@@ -32,6 +32,7 @@ import {
 	floodPool,
 } from "./yard-drones";
 import { utilityShuttle } from "./utility-shuttle";
+import { yardService } from "./yard-service";
 
 const smooth = MathUtils.smoothstep;
 type Triple = [number, number, number];
@@ -259,7 +260,12 @@ export function activityModel(kind: ActivityKind) {
 	root.add(fittings);
 	let effect: ((time: number, distance: number) => void) | undefined;
 	if (kind === "yard") {
-		effect = buildWeldBay(fittings);
+		const weld = buildWeldBay(fittings);
+		const service = yardService(hull);
+		effect = (time, distance) => {
+			weld(time, distance);
+			service(time, distance);
+		};
 		root.userData.workLightGain = WORK_LIGHT_GAIN;
 	}
 	if (kind === "tow") effect = rack(fittings, hull);
