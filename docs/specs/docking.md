@@ -729,6 +729,37 @@ approach has to end inside is 35 m. A cone is loose where the lag is and tight
 where the aperture is. Whether some intermediate cylinder also works is
 untested.
 
+**The line-up goes round the station and the ships staged there** (node #1753).
+Before it, the line-up was a straight line to the corridor entry and it avoided
+nothing. `src/approach-route.ts` now names the point the line-up aims at. Every
+solid comes from the station's proxy and from `StationActivity.drawnSolids()`,
+the same shapes collision uses, so there is no list of waypoints to keep.
+
+- **Outside the drum the way is arithmetic.** The drum is the cylinder about the
+  docking axis that holds every solid, through any turn of the spinning member
+  and the wheels. The corridor entry stands above it at every form. The computer
+  flies straight to the entry where that line clears the drum. Otherwise it goes
+  past the drum's rim on the ship's own side, by the top edge or by the bottom
+  and then the top. It withholds thrust while the nose would still carry it
+  into the drum. Its speed reads the whole way that is left, so a corner is not
+  a stop.
+- **Inside the drum the way out is rehearsed.** The computer flies candidate
+  exits ahead of time with its own law, follower and Hull step against the
+  solids as they will stand. The first candidate is the arc the line-up flew
+  before this node, so a start that docked then docks now. After it come straight
+  lines, the shortest way first, and a line with room to spare is preferred to a
+  tight one. The ship holds where it is while the search runs over several
+  ticks. An exit with no room to spare is rehearsed again as it is flown, and
+  given up for a new search when a change of frame rate would carry it into
+  something.
+- **With no way out it lets go** with `"no-route"`, and the glass reads
+  "AUTOPILOT OFF · no clear way out · fly clear first".
+
+The run-in, §3's tolerances, the lane queue and the held launch are as they
+were. The route does not avoid moving Traffic. A ship that waits where a
+spinning part is about to pass can be struck before any way out is flown; the
+receipt, `docs/receipts/node-1753-computer-avoidance.md`, lists those starts.
+
 **The run-in aims at the axis ahead of the ship, not at the slot** (#315). A
 ship flying at a point stays on the line to that point, so its angle off the
 axis never closes, and the orbit swings the axis past it for the whole run-in.
@@ -868,6 +899,10 @@ anything rendered or spatial gets a browser probe.
 11. **The docking computer satisfies §3** — a headless run from the vicinity to
    docked that asserts no check was ever violated, plus a run at a hostile
    station that asserts it refuses.
+12. **The docking computer meets nothing solid on the line-up** (node #1753,
+   `tests/computer-avoidance.test.ts`): from starts all round every form in play,
+   with the megaship staged in each shipyard, every run in open space docks. A
+   ship shut in on every side is let go with `"no-route"` and does not move.
 
 ### 9.2 Browser probe (Playwright)
 

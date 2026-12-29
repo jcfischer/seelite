@@ -1,0 +1,416 @@
+import type { Primitive } from "./collision";
+import { type ApertureFrame, COMPUTER_STANDOFF_KM, type Leg } from "./docking";
+import { type StationProxy, proxyPoses, proxySolids } from "./station-proxy";
+import { type Vec3, add, dot, length, scale, sub, v3 } from "./vec3";
+
+/**
+ * What the computer steers clear of at one station: its proxy, and the ships
+ * staged there that are solid now, in the station's static frame. The rest is
+ * how they move and what bounds an aperture crossing: the spin, the docking
+ * axis's turn as the station orbits (a world angular velocity, rad/s), and the
+ * core's radius.
+ */
+export interface StationObstacles {
+	proxy: StationProxy;
+	staged: readonly Primitive[];
+	spinRpm: number;
+	swing: Vec3;
+	coreRadiusKm: number;
+}
+
+/** A cylinder about the docking axis, kilometres. */
+export interface Drum {
+	radiusKm: number;
+	bottomKm: number;
+	topKm: number;
+}
+
+const EMPTY: Drum = {
+	radiusKm: 0,
+	bottomKm: Number.POSITIVE_INFINITY,
+	topKm: Number.NEGATIVE_INFINITY,
+};
+
+const join = (a: Drum, b: Drum): Drum => ({
+	radiusKm: Math.max(a.radiusKm, b.radiusKm),
+	bottomKm: Math.min(a.bottomKm, b.bottomKm),
+	topKm: Math.max(a.topKm, b.topKm),
+});
+
+const grown = (d: Drum, byKm: number): Drum => ({
+	radiusKm: d.radiusKm + byKm,
+	bottomKm: d.bottomKm - byKm,
+	topKm: d.topKm + byKm,
+});
+
+interface Extreme {
+	at: Vec3;
+	reachKm: number;
+}
+
+function extremesOf(p: Primitive): Extreme[] {
+	if (p.kind === "sphere") return [{ at: p.centre, reachKm: p.radiusKm }];
+	if (p.kind === "capsule")
+		return [p.a, p.b].map((at) => ({ at, reachKm: p.radiusKm }));
+	const [x, y, z] = p.axes.map((axis, i) => scale(axis, p.half[i]));
+	return [-1, 1].flatMap((i) =>
+		[-1, 1].flatMap((j) =>
+			[-1, 1].map((k) => ({
+				at: add(add(p.centre, scale(x, i)), add(scale(y, j), scale(z, k))),
+				reachKm: 0,
+			})),
+		),
+	);
+}
+
+const drums = new WeakMap<object, Drum>();
+const once = (key: object, build: () => Drum): Drum => {
+	let drum = drums.get(key);
+	if (!drum) {
+		drum = build();
+		drums.set(key, drum);
+	}
+	return drum;
+};
+
+const drumOfList = (primitives: readonly Primitive[]): Drum =>
+	once(primitives, () =>
+		primitives
+			.flatMap(extremesOf)
+			.map(({ at, reachKm }) => ({
+				radiusKm: Math.hypot(at.x, at.y) + reachKm,
+				bottomKm: at.z - reachKm,
+				topKm: at.z + reachKm,
+			}))
+			.reduce(join, EMPTY),
+	);
+
+const drumOfWheel = (
+	wheel: NonNullable<StationProxy["wheels"]>[number],
+): Drum => {
+	const extremes = wheel.solids.flatMap(extremesOf);
+	const rimKm = Math.max(
+		...extremes.map(({ at, reachKm }) => Math.hypot(at.y, at.z) + reachKm),
+	);
+	const sideKm = Math.max(
+		...extremes.map(({ at, reachKm }) => Math.abs(wheel.x + at.x) + reachKm),
+	);
+	return {
+		radiusKm: Math.hypot(sideKm, rimKm),
+		bottomKm: wheel.z - rimKm,
+		topKm: wheel.z + rimKm,
+	};
+};
+
+const drumOfProxy = (proxy: StationProxy): Drum =>
+	once(proxy, () => {
+		const { spinning, static: still } = proxySolids(proxy);
+		return [
+			drumOfList(spinning),
+			drumOfList(still),
+			...(proxy.wheels ?? []).map(drumOfWheel),
+		].reduce(join, EMPTY);
+	});
+
+/**
+ * The drum round everything solid at a station, through any turn of the
+ * spinning member and the wheels. It has no spin and no angle to it, so a way
+ * round it holds while the station turns.
+ */
+export const stationDrum = ({ proxy, staged }: StationObstacles): Drum =>
+	join(drumOfProxy(proxy), drumOfList(staged));
+
+/** How far past the hull's own reach the ship's centre keeps from the drum, km. */
+export const DRUM_CLEARANCE_KM = 0.03;
+/** How much wider than that it aims when it rounds the drum's rim, km. */
+export const RIM_ROOM_KM = 0.25;
+
+const inside = (d: Drum, { x, y, z }: Vec3): boolean =>
+	Math.hypot(x, y) < d.radiusKm && z > d.bottomKm && z < d.topKm;
+
+function clears(d: Drum, a: Vec3, b: Vec3): boolean {
+	const run = sub(b, a);
+	let enter = 0;
+	let leave = 1;
+	if (run.z === 0) {
+		if (a.z <= d.bottomKm || a.z >= d.topKm) return true;
+	} else {
+		const at = [(d.bottomKm - a.z) / run.z, (d.topKm - a.z) / run.z];
+		enter = Math.max(enter, Math.min(...at));
+		leave = Math.min(leave, Math.max(...at));
+	}
+	const outside = a.x * a.x + a.y * a.y - d.radiusKm * d.radiusKm;
+	const square = run.x * run.x + run.y * run.y;
+	if (square === 0) return outside >= 0 || enter >= leave;
+	const half = a.x * run.x + a.y * run.y;
+	const root = half * half - square * outside;
+	if (root <= 0) return true;
+	enter = Math.max(enter, (-half - Math.sqrt(root)) / square);
+	leave = Math.min(leave, (-half + Math.sqrt(root)) / square);
+	return enter >= leave;
+}
+
+function wayRound(keepOut: Drum, from: Vec3, entry: Vec3): Vec3[] {
+	const roomy = grown(keepOut, RIM_ROOM_KM / 2);
+	const d = inside(roomy, from) ? keepOut : roomy;
+	if (clears(d, from, entry)) return [entry];
+	const wide = grown(keepOut, RIM_ROOM_KM);
+	const r = Math.hypot(from.x, from.y);
+	const out = r > 1e-6 ? scale(v3(from.x, from.y), 1 / r) : v3(1);
+	const rim = (z: number) => add(scale(out, wide.radiusKm), v3(0, 0, z));
+	const top = rim(wide.topKm);
+	return clears(d, from, top) ? [top, entry] : [rim(wide.bottomKm), top, entry];
+}
+
+const lengthOf = (from: Vec3, way: readonly Vec3[]): number =>
+	way.reduce((sum, to, i) => sum + length(sub(to, i ? way[i - 1] : from)), 0);
+
+function staticFrame(frame: ApertureFrame) {
+	const { x, y, z } = proxyPoses(frame, v3()).static;
+	return {
+		world: (p: Vec3): Vec3 =>
+			add(add(scale(x, p.x), scale(y, p.y)), scale(z, p.z)),
+		local: (p: Vec3): Vec3 => v3(dot(p, x), dot(p, y), dot(p, z)),
+	};
+}
+
+const EXITS = 48;
+const EXIT_DIRECTIONS: readonly Vec3[] = Array.from(
+	{ length: EXITS },
+	(_, i) => {
+		const z = 1 - (2 * i + 1) / EXITS;
+		const r = Math.sqrt(1 - z * z);
+		const turn = i * Math.PI * (3 - Math.sqrt(5));
+		return v3(r * Math.cos(turn), r * Math.sin(turn), z);
+	},
+);
+const EXIT_SLACK_S = 2;
+const EXIT_NOSE_COS = Math.cos((2 * Math.PI) / 180);
+const EXIT_LOOK_KM = 0.3;
+
+/** The room an exit is looked for with on every side of the hull, km, the most
+ *  first: a flight never lands on its rehearsal exactly, and what turns with
+ *  the station moves on meanwhile. The bare hull is the last resort. */
+export const EXIT_ROOMS_KM = [0.025, 0.01, 0];
+
+/**
+ * How many seconds of flight are rehearsed for each second flown, before the
+ * search goes on in the next tick. Flight and not wall clock, so a search finds
+ * the same exit on any machine.
+ */
+export const SEARCH_RATE = 60;
+const REHEARSAL_START_S = 0.1;
+
+interface Exit {
+	kind: "arc" | "line";
+	from: Vec3;
+	to: Vec3;
+	bare: boolean;
+}
+
+function exitLeg(exit: Exit, frame: ApertureFrame, rel: Vec3, nose: Vec3): Leg {
+	const { world, local } = staticFrame(frame);
+	const here = local(rel);
+	const leftKm = length(sub(exit.to, here));
+	if (exit.kind === "arc") return { aim: world(exit.to), pathKm: leftKm };
+	const line = sub(exit.to, exit.from);
+	const km = length(line);
+	const alongKm = dot(sub(here, exit.from), line) / km;
+	const aheadKm = Math.min(km, Math.max(0, alongKm) + EXIT_LOOK_KM);
+	const aim = world(add(exit.from, scale(line, aheadKm / km)));
+	const way = sub(aim, rel);
+	const settled = dot(nose, way) >= EXIT_NOSE_COS * length(way);
+	return { aim, pathKm: settled ? leftKm : 0 };
+}
+
+function exitsFrom(here: Vec3, keepOut: Drum, entry: Vec3): Exit[] {
+	const pastKm = 2 * (keepOut.radiusKm + keepOut.topKm - keepOut.bottomKm);
+	const ways = EXIT_DIRECTIONS.map((d) => {
+		let near = 0;
+		let far = pastKm;
+		for (let i = 0; i < 20; i++) {
+			const mid = (near + far) / 2;
+			if (inside(keepOut, add(here, scale(d, mid)))) near = mid;
+			else far = mid;
+		}
+		const edge = add(here, scale(d, far));
+		return {
+			to: add(here, scale(d, pastKm)),
+			km: far + lengthOf(edge, wayRound(keepOut, edge, entry)),
+		};
+	});
+	ways.sort((a, b) => a.km - b.km);
+	return [
+		{ kind: "arc", from: here, to: entry, bare: true },
+		{ kind: "line", from: here, to: entry, bare: false },
+		...ways.map(
+			({ to }): Exit => ({ kind: "line", from: here, to, bare: false }),
+		),
+	];
+}
+
+/** How a rehearsal went: the most room it kept all the way, km, or `null` when
+ *  even the bare hull met something; and how much flight it took. */
+export interface Rehearsal {
+	roomKm: number | null;
+	seconds: number;
+}
+
+/** One step's question of the route. `rehearse` flies a leg ahead of time
+ *  against the solids until `done`, with the most room of `roomsKm` that
+ *  stays clear; `hullReachKm` is the hull's furthest point
+ *  from its centre. */
+export interface RouteAsk {
+	frame: ApertureFrame;
+	rel: Vec3;
+	nose: Vec3;
+	up: Vec3;
+	gameTime: number;
+	dt: number;
+	obstacles: StationObstacles;
+	hullReachKm: number;
+	rehearse: (
+		leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
+		done: (rel: Vec3) => boolean,
+		roomsKm: readonly number[],
+	) => Rehearsal;
+}
+
+const RECHECK_S = 0.25;
+
+interface Flown {
+	exit: Exit;
+	until: number;
+	checkAt: number;
+}
+
+interface Search {
+	untried: Exit[];
+	tight: { exit: Exit; roomKm: number }[];
+	again: boolean;
+}
+
+const tried = (
+	exit: Exit,
+	ask: RouteAsk,
+	among: (rel: Vec3) => boolean,
+): Rehearsal =>
+	ask.rehearse(
+		(frame, rel, nose) => exitLeg(exit, frame, rel, nose),
+		(rel) => !among(rel),
+		exit.bare ? [0] : EXIT_ROOMS_KM,
+	);
+
+/**
+ * How the docking computer gets round a station to the corridor (node #1753,
+ * `docking.md` §7). One per computer, `reset` when it is engaged.
+ *
+ * **Outside the station's drum the way is arithmetic:** straight to the
+ * corridor entry where that line clears the drum, else past the drum's rim on
+ * the ship's own side. It thrusts only along a nose that clears the drum, which
+ * a nose still coming round may not.
+ *
+ * **Inside it the way out is rehearsed.** Candidate exits are flown ahead of
+ * time against the solids themselves: the arc the line-up would fly anyway,
+ * then straight lines, the shortest way first. The first with the most room to
+ * spare is flown; exits with less are rehearsed again once all have been tried,
+ * because the station has turned since. The ship holds where it is while the
+ * search goes on over several ticks. With no way out `leg` is `null`.
+ *
+ * An exit in a straight line waits for the nose to settle on it, and then
+ * follows the line, so that it is the line that was rehearsed at any frame rate.
+ * An exit with no room to spare is rehearsed again as it is flown, because the
+ * frame rate may change under it, and given up for a new search when it no
+ * longer comes out clear.
+ */
+export class ApproachRoute {
+	#exit: Flown | null = null;
+	#search: Search | null = null;
+	#among: StationObstacles | null = null;
+
+	reset(): void {
+		this.#exit = null;
+		this.#search = null;
+	}
+
+	leg(ask: RouteAsk): Leg | null {
+		const { frame, rel, nose, obstacles } = ask;
+		const keepOut = grown(
+			stationDrum(obstacles),
+			ask.hullReachKm + DRUM_CLEARANCE_KM,
+		);
+		const { world, local } = staticFrame(frame);
+		const entry = v3(0, 0, frame.planeKm + COMPUTER_STANDOFF_KM);
+		const here = local(rel);
+		if (!inside(keepOut, here)) {
+			this.reset();
+			const way = wayRound(keepOut, here, entry);
+			const reachKm = length(sub(way[0], here));
+			const ahead = add(here, scale(local(nose), reachKm));
+			return {
+				aim: world(way[0]),
+				pathKm: clears(keepOut, here, ahead) ? lengthOf(here, way) : 0,
+			};
+		}
+
+		if (
+			this.#among?.proxy !== obstacles.proxy ||
+			this.#among.staged !== obstacles.staged
+		)
+			this.reset();
+		this.#among = obstacles;
+		const among = (p: Vec3) => inside(keepOut, local(p));
+		if (this.#exit && !this.#holds(this.#exit, ask, among)) this.#exit = null;
+		if (!this.#exit) {
+			this.#search ??= {
+				untried: exitsFrom(here, keepOut, entry),
+				tight: [],
+				again: false,
+			};
+			const found = this.#look(this.#search, ask, here, among);
+			if (found === "looking")
+				return { aim: add(rel, nose), pathKm: 0, up: ask.up };
+			this.reset();
+			if (!found) return null;
+			this.#exit = found;
+		}
+		return exitLeg(this.#exit.exit, frame, rel, nose);
+	}
+
+	#holds(flown: Flown, ask: RouteAsk, among: (rel: Vec3) => boolean): boolean {
+		if (ask.gameTime > flown.until) return false;
+		if (!flown.exit.bare || ask.gameTime < flown.checkAt) return true;
+		flown.checkAt = ask.gameTime + RECHECK_S;
+		return tried(flown.exit, ask, among).roomKm !== null;
+	}
+
+	#look(
+		search: Search,
+		ask: RouteAsk,
+		here: Vec3,
+		among: (rel: Vec3) => boolean,
+	): Flown | "looking" | null {
+		for (let flownS = 0; flownS < SEARCH_RATE * ask.dt; ) {
+			if (search.untried.length === 0 && !search.again) {
+				search.again = true;
+				search.untried = search.tight
+					.sort((a, b) => b.roomKm - a.roomKm)
+					.map(({ exit, roomKm }) => ({ ...exit, bare: roomKm === 0 }));
+			}
+			const next = search.untried.shift();
+			if (!next) return null;
+			const exit = { ...next, from: here };
+			const { roomKm, seconds } = tried(exit, ask, among);
+			const enoughKm = search.again || exit.bare ? 0 : EXIT_ROOMS_KM[0];
+			if (roomKm !== null && roomKm >= enoughKm)
+				return {
+					exit,
+					until: ask.gameTime + seconds + EXIT_SLACK_S,
+					checkAt: ask.gameTime + RECHECK_S,
+				};
+			if (roomKm !== null) search.tight.push({ exit, roomKm });
+			flownS += REHEARSAL_START_S + seconds;
+		}
+		return "looking";
+	}
+}

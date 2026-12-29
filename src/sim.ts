@@ -101,6 +101,7 @@ import {
 	apertureCrossing,
 	apertureFrame,
 } from "./docking";
+import type { StationObstacles } from "./approach-route";
 import {
 	type StationEnd,
 	proxyPoses,
@@ -1943,6 +1944,52 @@ export interface WorldPlane {
 	timeS: number;
 }
 
+/**
+ * How a station's docking axis turns as it orbits, as a world angular velocity,
+ * rad/s: what the docking computer rehearses an exit with (node #1753). The
+ * axis lies along the station's radius from what it orbits, so this is
+ * `r × v / |r|²` of that radius.
+ */
+export function stationSwing(
+	system: System,
+	stationId: string,
+	gameTime: number,
+): Vec3 {
+	const station = stationOf(system, stationId);
+	const body = system.byId.get(stationId);
+	const parent =
+		STATION_GEOMETRY[station.type].axis === "parent" && station.parentId
+			? system.byId.get(station.parentId)
+			: undefined;
+	if (!body) throw new Error(`station ${stationId} has no placed body`);
+	const radius = parent ? sub(body.pos, parent.pos) : body.pos;
+	const along = parent
+		? velocityOnOrbit(station.orbit, gameTime)
+		: bodyVelocity(system, stationId, gameTime);
+	const square = dot(radius, radius);
+	return square > 0 ? scale(cross(radius, along), 1 / square) : v3();
+}
+
+const NONE_BERTHED: readonly Primitive[] = [];
+
+/** What the docking computer steers clear of at one station: its solids, the
+ *  ships staged there now, and how both move. */
+export function stationObstacles(
+	system: System,
+	stationId: string,
+	gameTime: number,
+	berthed: readonly BerthedSolid[],
+): StationObstacles {
+	const station = stationOf(system, stationId);
+	return {
+		proxy: stationProxyOf(station),
+		staged:
+			berthed.find(({ id }) => id === stationId)?.primitives ?? NONE_BERTHED,
+		spinRpm: station.spinRpm,
+		swing: stationSwing(system, stationId, gameTime),
+		coreRadiusKm: STATION_GEOMETRY[station.type].coreRadiusKm,
+	};
+}
 /**
  * One station's aperture frame at a clock: `stationPose`'s axis, phase and
  * reference, through `docking.ts`'s one builder. The game's

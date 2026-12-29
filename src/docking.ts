@@ -1186,6 +1186,24 @@ export interface ComputerInput {
 	 * would let a caller that forgot silently get the flicker back.
 	 */
 	previousPhase: ComputerPhase;
+	lineUpLeg?: () => Leg | null;
+}
+
+/**
+ * One leg of the line-up (node #1753), which `ComputerInput.lineUpLeg` is asked
+ * for only on a step that lines up. `null` there means no way to the corridor
+ * is clear; with no `lineUpLeg` at all the line-up aims straight at the corridor
+ * entry, which is the law read without a station round it.
+ *
+ * `aim` is the point it aims at. `pathKm` is the distance its speed is read
+ * off: the whole way to the corridor, so a corner is not a stop, and zero while
+ * the ship has to turn before it may thrust. `up` is which way up when it is
+ * not the slot's: a ship waiting among the solids keeps its own.
+ */
+export interface Leg {
+	aim: Vec3;
+	pathKm: number;
+	up?: Vec3;
 }
 
 /** Which leg of §7 the computer is flying. One declaration, read everywhere. */
@@ -1195,7 +1213,7 @@ export interface ComputerCommand {
 	engaged: boolean;
 	/** Why it will not fly, or `null`. It never bypasses a check (§7), so every
 	 *  refusal here is a condition a pilot would also have failed. */
-	refused: "no-clearance" | "hostile" | "out-of-range" | null;
+	refused: "no-clearance" | "hostile" | "out-of-range" | "no-route" | null;
 	/** Where to point, and which way up. Meaningless when not engaged. */
 	nose: Vec3;
 	up: Vec3;
@@ -1367,16 +1385,18 @@ export function dockingComputerStep(input: ComputerInput): ComputerCommand {
 		COMPUTER_AIM_INSIDE_KM,
 		COMPUTER_RUN_IN_LOOKAHEAD * (axial - aimKm),
 	);
+	const leg = lined ? null : input.lineUpLeg?.();
+	if (leg === null && !lined) return idle("no-route");
 	const target = lined
 		? scale(frame.axis, Math.max(aimKm, axial - aheadKm))
-		: scale(frame.axis, corridorAxial);
+		: (leg?.aim ?? scale(frame.axis, corridorAxial));
 
 	const toTarget = sub(target, pose.rel);
 	const distKm = length(toTarget);
 	// The run-in's speed still reads the distance to the aim point. The
 	// lookahead point is a direction, and a speed law read off it would crawl.
 	const speedKms = approachSpeed(
-		lined ? Math.max(distKm, axial - aimKm) : distKm,
+		lined ? Math.max(distKm, axial - aimKm) : (leg?.pathKm ?? distKm),
 		lined,
 		input.maxSpeedKms,
 	);
@@ -1393,7 +1413,9 @@ export function dockingComputerStep(input: ComputerInput): ComputerCommand {
 		// `up`, not `across`: check 4's reference (#158), and the computer has to
 		// fly at the pose the check accepts or the autopilot is the defect —
 		// #157 was reported as a ship entering the slot at 90°.
-		up: frame.aperture.kind === "slot" ? slotBasis(frame).up : pose.up,
+		up:
+			leg?.up ??
+			(frame.aperture.kind === "slot" ? slotBasis(frame).up : pose.up),
 		speedKms: speedKms * thrustAlignment(pose.nose, nose),
 		phase: lined ? "run-in" : "line-up",
 	};

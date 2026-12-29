@@ -47,6 +47,7 @@ import {
 	slotBasis,
 } from "../../src/docking";
 import { HULL_SPECS, type HullId } from "../../src/hull";
+import { ApproachRoute } from "../../src/approach-route";
 import { AttitudeFollower } from "../../src/attitude-hold";
 import { flyComputer } from "../../src/docking-computer";
 import {
@@ -193,7 +194,7 @@ export interface FlightOptions {
 	limitS?: number;
 	from?: Vec3;
 	/** Seconds per step. 0.05 unless a caller asks for the renderer's cadence. */
-	dt?: number;
+	dt?: number | ((step: number) => number);
 	/**
 	 * Hold the run-in at zero speed, the way `main.ts` does while a request is
 	 * queued or the lane is busy (#315). The computer still lines up; it parks
@@ -214,8 +215,6 @@ export interface FlightOptions {
 	 * on purpose.
 	 */
 	proxy?: StationProxy;
-	/** The ships staged at the station, in its static frame, met and flown round
-	 *  as `Game` hands `StationActivity.drawnSolids` over (node #1753). */
 	staged?: readonly Primitive[];
 	/** Explicit plan for seeded collision rows. Historical handling fixtures
 	 * retain berth 1, assembly 0 when omitted, in `HISTORICAL_FORM` — the form
@@ -298,7 +297,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	const { axis, reference } = opts;
 	const perf = flightPerformance(opts.perfHull ?? opts.hull);
 	const envelope = HULL_SPECS[opts.hull].env;
-	const dt = opts.dt ?? 0.05;
+	const cadence = opts.dt ?? 0.05;
 	const swing = opts.axisSwingRadPerS ?? 0;
 	const pivot = cross(axis, reference);
 	const { interior, proxy } = flightStation(opts);
@@ -348,6 +347,14 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 				];
 	const limitS = opts.limitS ?? GRANT_WINDOW_S;
 	let previousPhase: ComputerPhase = "idle";
+	const route = new ApproachRoute();
+	const obstacles = {
+		proxy,
+		staged,
+		spinRpm: opts.spinRpm,
+		swing: scale(pivot, swing / length(pivot)),
+		coreRadiusKm: STATION_GEOMETRY[type].coreRadiusKm,
+	};
 
 	const frameAt = (t: number): ApertureFrame =>
 		apertureFrame(
@@ -358,6 +365,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 		);
 
 	while (gameTime < limitS && !docked) {
+		const dt = typeof cadence === "number" ? cadence : cadence(steps);
 		const frame = frameAt(gameTime);
 		const pose: EntryPose = { rel: ship.pos, vRel: ship.vel, nose, up };
 		// The game's own computer step (#648): the controller, the follower and
@@ -373,6 +381,10 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 			perf,
 			dt,
 			runInHeld: () => opts.holdRunIn === true,
+			route,
+			obstacles,
+			hull: box,
+			rates,
 		});
 		previousPhase = flight.phase;
 		if (!flight.engaged) {

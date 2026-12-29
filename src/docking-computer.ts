@@ -20,16 +20,39 @@
  * alike, so the figures `docking.md` quotes come from the computer the game
  * runs.
  */
+import {
+	ApproachRoute,
+	type Rehearsal,
+	type StationObstacles,
+} from "./approach-route";
 import type { AttitudeFollower } from "./attitude-hold";
+import {
+	type Primitive,
+	type SolidMotion,
+	reachKm,
+	shipPose,
+	sweepShip,
+} from "./collision";
 import {
 	type ApertureFrame,
 	type ComputerCommand,
 	type ComputerPhase,
 	type DockingState,
 	type EntryPose,
+	type Leg,
+	apertureCrossing,
 	dockingComputerStep,
+	frameAtPhase,
 } from "./docking";
-import { ASSIST_CAP_KMS, type Angular, type FlightPerformance } from "./sim";
+import {
+	ASSIST_CAP_KMS,
+	type Angular,
+	type FlightPerformance,
+	speedDemand,
+	stepHull,
+} from "./sim";
+import { type StationEnd, proxyPoses, stationMotions } from "./station-proxy";
+import { type Vec3, length, rotateAbout, scale, sub, v3 } from "./vec3";
 
 export type ComputerRefusal = ComputerCommand["refused"];
 
@@ -43,6 +66,7 @@ export class DockingComputer {
 	#stationId: string | null = null;
 	/** The phase this step started from, kept by `beginStep`. */
 	#taken: ComputerPhase = "idle";
+	readonly route = new ApproachRoute();
 
 	/** Whether it is flying. Any control input cancels it (§7). */
 	get engaged(): boolean {
@@ -73,6 +97,7 @@ export class DockingComputer {
 		this.#engaged = true;
 		this.#refusal = null;
 		this.#phase = "idle";
+		this.route.reset();
 	}
 
 	/**
@@ -143,6 +168,10 @@ export interface ComputerFlightInput {
 	 * to Traffic alone, so this step owns no queue and no allocator.
 	 */
 	runInHeld: () => boolean;
+	route: ApproachRoute;
+	obstacles: StationObstacles;
+	hull: readonly Primitive[];
+	rates: Angular;
 }
 
 /** One step of the computer, flown: refused with its reason, or a stick for
@@ -150,6 +179,159 @@ export interface ComputerFlightInput {
 export type ComputerFlight =
 	| { engaged: false; refused: ComputerRefusal; phase: ComputerPhase }
 	| { engaged: true; phase: ComputerPhase; stick: Angular; throttle: number };
+
+const REHEARSAL_LIMIT_S = 15;
+const REHEARSAL_SWEEP_S = 0.05;
+
+const roomy = (p: Primitive, roomKm: number): Primitive => {
+	if (p.kind !== "box") return { ...p, radiusKm: p.radiusKm + roomKm };
+	const across = Math.hypot(p.half[0], p.half[1]) + roomKm;
+	return { ...p, half: [across, across, p.half[2] + roomKm] };
+};
+
+function solidsAhead({ frame, gameTime, obstacles }: ComputerFlightInput) {
+	const omega = (2 * Math.PI * obstacles.spinRpm) / 60;
+	const rate = length(obstacles.swing);
+	const swung = (v: Vec3, t: number) =>
+		rate > 0 ? rotateAbout(v, scale(obstacles.swing, 1 / rate), rate * t) : v;
+	const at = (t: number): StationEnd => ({
+		gameTime: gameTime + t,
+		frame: {
+			...frameAtPhase(frame, frame.phaseRad + omega * t),
+			axis: swung(frame.axis, t),
+			reference: swung(frame.reference, t),
+		},
+		origin: v3(),
+		vel: v3(),
+	});
+	return {
+		frameAt: (t: number) => at(t).frame,
+		between(t0: number, t1: number): SolidMotion[] {
+			const from = at(t0);
+			const to = at(t1);
+			return [
+				...stationMotions(obstacles.proxy, from, to),
+				{
+					primitives: obstacles.staged,
+					start: proxyPoses(from.frame, from.origin).static,
+					end: proxyPoses(to.frame, to.origin).static,
+					velStart: from.vel,
+					velEnd: to.vel,
+				},
+			];
+		},
+	};
+}
+
+function rehearseLeg(
+	input: ComputerFlightInput,
+	state: DockingState,
+	leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
+	done: (rel: Vec3) => boolean,
+	roomsKm: readonly number[],
+): Rehearsal {
+	const { perf, obstacles, dt } = input;
+	const ahead = solidsAhead(input);
+	const sweepS = roomsKm[0] > 0 ? REHEARSAL_SWEEP_S : dt;
+	const hulls = roomsKm.map((roomKm) => ({
+		roomKm,
+		primitives:
+			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull,
+	}));
+	let room = 0;
+	const follower = input.follower.copy();
+	const ship = { pos: { ...input.pose.rel }, vel: { ...input.pose.vRel } };
+	let { nose, up } = input.pose;
+	let { rates } = input;
+	let seconds = 0;
+	const pose = (): EntryPose => ({
+		rel: { ...ship.pos },
+		vRel: { ...ship.vel },
+		nose,
+		up,
+	});
+	const met = (before: EntryPose, since: number): boolean => {
+		const after = pose();
+		const { coreRadiusKm } = obstacles;
+		if (apertureCrossing(ahead.frameAt(seconds), before, after, coreRadiusKm))
+			return true;
+		const solids = ahead.between(since, seconds);
+		const sweep = (primitives: readonly Primitive[], roomKm: number) => {
+			const swept = sweepShip(
+				{
+					primitives,
+					start: shipPose(before.rel, before.nose, before.up),
+					end: shipPose(after.rel, after.nose, after.up),
+					velStart: before.vRel,
+					velEnd: after.vRel,
+				},
+				solids,
+				seconds - since,
+			);
+			const shifted = length(sub(swept.pos, after.rel)) > 0;
+			const touched = swept.impacts.length > 0 || (roomKm > 0 && shifted);
+			return { ...swept, touched };
+		};
+		for (; room < hulls.length; room++) {
+			const { roomKm, primitives } = hulls[room];
+			const swept = sweep(primitives, roomKm);
+			if (swept.touched) continue;
+			if (
+				roomKm > 0 &&
+				swept.ghosts.length > 0 &&
+				sweep(input.hull, roomKm).touched
+			)
+				continue;
+			ship.pos = swept.pos;
+			ship.vel = swept.vel;
+			return false;
+		}
+		return true;
+	};
+	let before = pose();
+	let since = 0;
+	while (seconds < REHEARSAL_LIMIT_S) {
+		const frame = ahead.frameAt(seconds);
+		const command = dockingComputerStep({
+			frame,
+			pose: pose(),
+			state,
+			gameTime: input.gameTime,
+			maxSpeedKms: ASSIST_CAP_KMS,
+			previousPhase: "line-up",
+			lineUpLeg: () => leg(frame, ship.pos, nose),
+		});
+		const out = command.phase === "run-in" || done(ship.pos);
+		if (out || seconds - since >= sweepS - dt / 2) {
+			if (seconds > since && met(before, since))
+				return { roomKm: null, seconds };
+			if (out) return { roomKm: hulls[room].roomKm, seconds };
+			before = pose();
+			since = seconds;
+		}
+		({ nose, up, rates } = stepHull(
+			ship,
+			{ nose, up, rates },
+			{
+				stick: follower.stick(
+					{ nose, up },
+					{ nose: command.nose, up: command.up },
+					perf,
+					dt,
+				),
+				turnAssist: true,
+				translation: {
+					demand: speedDemand(Math.min(1, command.speedKms / ASSIST_CAP_KMS)),
+					assist: true,
+				},
+			},
+			dt,
+			perf,
+		));
+		seconds += dt;
+	}
+	return { roomKm: null, seconds };
+}
 
 /**
  * The docking computer flown one step (#648, `docking.md` §7, §13.2).
@@ -161,22 +343,48 @@ export type ComputerFlight =
  * - **Through the hull's vents** (#619, `flight-model.md` §3.6): the follower
  *   asks for a stick toward the commanded attitude, on the assist's rate law
  *   whatever the pilot's toggle says, and the Hull step turns the hull by it.
+ * - **The line-up goes round the station** (node #1753): `route`, whose memory
+ *   is the caller's as the follower's is, names the point it aims at, and lets
+ *   the computer go when no way is clear.
+ * - **What `route` rehearses is flown here too:** by the same law, follower and
+ *   Hull step, at the caller's own `dt`, with the hull's solid and its rates,
+ *   against the solids as they will stand. `sweepShip`'s rules hold, so what
+ *   the ship already overlaps does not stop it from leaving. It keeps the most
+ *   room it can, at any roll of the hull. A touch that only holds or shifts the
+ *   hull uses that room up; the bare hull flies on as the sweep leaves it.
+ *   Dropping through the aperture plane from beside the corridor is a failed
+ *   entry, and fails the rehearsal. With no room to give, every step is swept,
+ *   so that the rehearsal meets just what the flight would.
  * - The throttle is the commanded speed over the assist's cap.
  */
 export function flyComputer(input: ComputerFlightInput): ComputerFlight {
 	const awaitingBerth = input.state.clearance.kind === "queued";
+	const state: DockingState = awaitingBerth
+		? {
+				...input.state,
+				clearance: { kind: "granted", expiresAtS: Number.POSITIVE_INFINITY },
+			}
+		: input.state;
 	const command = dockingComputerStep({
 		frame: input.frame,
 		pose: input.pose,
-		state: awaitingBerth
-			? {
-					...input.state,
-					clearance: { kind: "granted", expiresAtS: Number.POSITIVE_INFINITY },
-				}
-			: input.state,
+		state,
 		gameTime: input.gameTime,
 		maxSpeedKms: ASSIST_CAP_KMS,
 		previousPhase: input.previousPhase,
+		lineUpLeg: () =>
+			input.route.leg({
+				frame: input.frame,
+				rel: input.pose.rel,
+				nose: input.pose.nose,
+				up: input.pose.up,
+				gameTime: input.gameTime,
+				dt: input.dt,
+				obstacles: input.obstacles,
+				hullReachKm: reachKm(input.hull),
+				rehearse: (leg, done, roomsKm) =>
+					rehearseLeg(input, state, leg, done, roomsKm),
+			}),
 	});
 	if (!command.engaged)
 		return { engaged: false, refused: command.refused, phase: command.phase };

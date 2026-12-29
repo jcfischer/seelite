@@ -630,6 +630,7 @@ import {
 import {
 	type DisengageHow,
 	DockingComputer,
+	type ComputerRefusal,
 	flyComputer,
 } from "./docking-computer";
 import {
@@ -1087,6 +1088,7 @@ import {
 	restoreWorld,
 	speedDemand,
 	stationApertureFrame,
+	stationObstacles,
 	stationHostIdOf,
 	stationOf,
 	stationPose,
@@ -1922,7 +1924,7 @@ interface DockingSnapshot {
 	grantLive: boolean;
 	hostile: boolean;
 	computerEngaged: boolean;
-	computerRefusal: "no-clearance" | "hostile" | "out-of-range" | null;
+	computerRefusal: ComputerRefusal;
 	dockedAt: string | null;
 	/** §12.3's three exempt states, distinguishable from ordinary flight —
 	 *  obligation 8's checkable half, and what #75 will read. */
@@ -14513,6 +14515,15 @@ class Game {
 			// finishes; once it does, Traffic sees this request and later actors
 			// queue behind it.
 			runInHeld: () => this.visit.queueForLane(nearestId),
+			route: this.dockingComputer.route,
+			obstacles: stationObstacles(
+				this.world.system,
+				nearestId,
+				this.world.gameTime,
+				this.stationActivity.drawnSolids(),
+			),
+			hull: this.flownSolid,
+			rates: this.leg.rates,
 		});
 		this.dockingComputer.recordPhase(flight.phase);
 		if (!flight.engaged) {
