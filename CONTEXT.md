@@ -28,7 +28,8 @@ identified derelicts (`long-range-scanner.ts` owns their contact builder).
 
 **Impact**:
 One collision event: a ship's hull box meeting a body's sphere, a station's
-**Collision proxy** or another ship's box during normal flight. Its closing
+**Collision proxy**, the megaship staged in a shipyard (met under the station's
+id) or another ship's box during normal flight. Its closing
 speed is relative to the surface met, in that body's rotating frame where it
 spins. `docs/specs/collision.md` owns the law (#75, #302); #303 builds it.
 **Scope note, not an _Avoid_ line.** "Contact" is a **Display contact**, a
@@ -47,7 +48,8 @@ and Cluster, which no pool holds yet), no
 vertex of the authored model: the sim collides with that whatever is drawn,
 so the procedural stand-in that draws until it installs is not solid (nodes
 #818, #819, #1031, #1032, #1033, #1073). Its plant or hull is held to 10 m of empty
-space and a refinery's rock to 20 m.
+space and a refinery's rock to 20 m. The megaship staged in a shipyard is not part
+of it: that hull (`src/staged-hulls.ts`) is solid only while it is drawn (#1712).
 `docs/specs/collision.md` §2.2 owns it.
 _Avoid_: hitbox, collision mesh.
 
@@ -92,7 +94,7 @@ The lawful cargo chosen for scheduled commercial voyages from one reading of sta
 
 **Freight load**:
 The cargo committed to one dated leg of one **Carrier instance**, known by its **CarrierKey**, instance, voyage and direction. It keeps the source, destination and title committed at departure. `docs/specs/persistent-world-state.md` §7 owns the saved form.
-This is committed cargo, unlike the derived **Manifest** of an ordinary carrier.
+Its **Manifest** is frozen at departure; an uncommitted carrier’s manifest stays derived.
 
 **Traffic actor**:
 A ship in a station's stable **Traffic roster**, continuous across departures,
@@ -199,7 +201,9 @@ What the player keeps after pointing an Identity Scanner at an ordinary carrier
 and holding it there: the **Standing**, the **Manifest**, and the **Carrier
 instance** and voyage the reading was taken on, stamped with when. A member of
 that carrier's knowledge row, so it is the player's, not the ship's — the
-standing and the manifest themselves stay derived and unsaved. Its increasing age is
+standing stays derived and unsaved. The manifest stays derived unless a
+**Freight load** committed it; a scan of committed cargo saves its lines. Its
+increasing age is
 the point rather than a defect: an old record is an honest record of a ship that
 may since have changed its cargo or its luck. A scan records **no** operational
 condition; nothing about identifying a carrier's hold says anything about whether
@@ -237,9 +241,10 @@ and for the same reason: neither is a persistence key. Composed by
 > **Scope of the `registry` alias** (added by [#486](https://github.com/jcfischer/seelite/pull/486), the same reading as the `Command` note below). The canonical term is a *carrier's* registration designation. `src/commands.ts` calls itself the **binding registry** — the table of `(command, trigger, scope)` #369 D1 ratified — which is a table of inputs and names no carrier. The two never meet in one sentence, and renaming either would make one word mean two things. Where the shorter word could be read as a carrier's, the prose says "the command registry" or names the module.
 
 **Manifest**:
-What an ordinary carrier instance carries on one voyage: one to four lines, each
-a tonne good and its tonnes, derived and never saved. What a scan shows and what
-a kill drops, one **Cargo canister** per line. `carrier-identity.md` §3 owns
+What an ordinary carrier instance carries on one voyage: up to four lines, each
+a tonne good and its tonnes. It is derived unless a **Freight load** committed
+it, in which case the load and any scan of it save the lines. What a scan shows
+and what a kill drops, one **Cargo canister** per line. `carrier-identity.md` §3 owns
 it; `civilian-combat.md` H11 the drop. The Flight console prints this under the
 word `HELD`, which is ordinary speech for what a ship is carrying, while the
 field behind it is named `manifest` — because **Traffic hold** is a place a
@@ -540,6 +545,10 @@ _Avoid_: Mission, confirmed target (for unconfirmed intelligence)
 **Pursuit**:
 A chain of jobs the pilot has taken on as one question, opened at a job's report and closed by an answer or by giving it up. It is the glass's word for what the code, the specs and the save still call an **arc** — `arcsById`, `arc-journal.ts`, `MAX_OPEN_ARCS` — and that split is deliberate: the record keeps the structural name, the pilot reads a pursuit. The Journal draws one as a thread apart from the one-off jobs, and the Board names the pursuit an offer would continue. `docs/specs/missions-and-requests.md` §6 owns the Board and Journal split, `src/arc-journal.ts` the record.
 _Avoid_: Arc, quest (on the glass; both stay in code and specs)
+
+**Personal tip**:
+A one-step **Pursuit** offered by someone the pilot helped: a rescued captain or the buyer of a flight recording. It names one posted job in another system, with its source and age. `docs/specs/missions-and-requests.md` §6 owns its rules and `src/follow-up.ts` implements them (node #1456).
+_Avoid_: Follow-up mission <!-- glossary-ignore: Mission -->
 
 **Sweep reading**:
 A dated system-scale observation from the pilot's own Long-Range Scanner: generated source identity, a general region and observation time. `docs/specs/system-sweep.md` owns its charge, refresh and age rules; `SweepReading` in `system-sweep.ts` is persisted in `CommanderRecord.sweepReadings`. A completed sweep replaces this system's readings, including absences; between sweeps they age unchanged. Separate from a retained **Lead** in Requests: it has no confirmation action, identified carrier reference or condition snapshot. Neither grants discovery or targeting. Completing a sweep also charts one undiscovered stellar belt site, when available, through `recordBeltSweep`. The per-galaxy knowledge row remains authoritative.

@@ -19,7 +19,7 @@ import {
 } from "./death-sequence";
 import { explosionCloudKm } from "./kill-explosion";
 import { buildKillExplosions } from "./kill-explosion-mesh";
-import { type System, worldSolids, worldStarts } from "./sim";
+import { type ExtraSolid, type System, worldSolids, worldStarts } from "./sim";
 import {
 	type Vec3,
 	add,
@@ -39,7 +39,7 @@ export interface LostShip {
 	reachKm: number;
 	nose: Vec3;
 	up: Vec3;
-	wrecks: readonly { id: string; motion: Solid }[];
+	wrecks: readonly ExtraSolid[];
 	fleet: readonly { id: string; motion: SolidMotion }[];
 	impactBodyId?: string;
 }

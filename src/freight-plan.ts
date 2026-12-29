@@ -1,4 +1,9 @@
-import { type CarrierKey, carrierKey } from "./carrier-key";
+import {
+	type FreightLoad as CommittedFreightLoad,
+	findLoad,
+	loadManifest,
+} from "./freight-state";
+import { type CarrierKey, carrierKey, compareCarrierKeys } from "./carrier-key";
 import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
 import { carrierInstanceSeed } from "./carrier-standing";
 import { type DeficitMap, readDeficit } from "./deficits";
@@ -54,6 +59,7 @@ export interface FreightSnapshot {
 	atS: number;
 	ports: Record<CarrierKey, FreightPort>;
 	frozen: readonly FrozenLoad[];
+	committed?: readonly CommittedFreightLoad[];
 }
 
 /** One scheduled Traffic voyage. `voyage` is the flown ordinal. */
@@ -354,7 +360,7 @@ function wavesOf(snapshot: FreightSnapshot, voyages: readonly FreightVoyage[]) {
 
 const byDeparture = (a: FreightVoyage, b: FreightVoyage) =>
 	a.departureAtS - b.departureAtS ||
-	a.key.localeCompare(b.key) ||
+	compareCarrierKeys(a.key, b.key) ||
 	a.direction.localeCompare(b.direction);
 
 /**
@@ -390,6 +396,7 @@ export function planFreight(
 	for (const v of [...voyages].sort(byDeparture)) {
 		const refused = refusal(snapshot, v);
 		const frozen = snapshot.frozen.find((f) => sameVoyage(f, v));
+		const committed = findLoad(snapshot.committed, v);
 		if (HULL_SPECS[v.hullId].role !== "cargo") keep(v, "noncommercial");
 		else if (refused)
 			loads.set(v, {
@@ -398,7 +405,13 @@ export function planFreight(
 				planned: false,
 				skipped: refused,
 			});
-		else if (frozen?.planned) {
+		else if (committed) {
+			loads.set(v, {
+				voyage: v,
+				manifest: loadManifest(committed),
+				planned: true,
+			});
+		} else if (frozen?.planned) {
 			const line = { good: frozen.good, tonnes: frozen.tonnes };
 			loads.set(v, {
 				voyage: v,

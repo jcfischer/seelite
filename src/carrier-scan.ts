@@ -276,13 +276,15 @@ export function carrierReading(args: {
 			scan.observedInstanceOrdinal,
 			scan.observedAt,
 		),
-		manifest: carrierManifest(
-			args.systemSeed,
-			args.key,
-			scan.observedInstanceOrdinal,
-			scan.observedVoyageOrdinal,
-			{ holdT: args.holdT, government: args.government },
-		),
+		manifest:
+			scan.manifest ??
+			carrierManifest(
+				args.systemSeed,
+				args.key,
+				scan.observedInstanceOrdinal,
+				scan.observedVoyageOrdinal,
+				{ holdT: args.holdT, government: args.government },
+			),
 		ageS: Math.max(0, args.gameTime - scan.observedAt),
 		observedAt: scan.observedAt,
 	};

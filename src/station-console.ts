@@ -202,6 +202,7 @@ export type MarketRowFn = (
 ) => MarketRow;
 
 export interface StationMarketScreenInput {
+	stockMovements?: Readonly<Record<string, number>>;
 	station: MarketStation;
 	/** The system's economy, 0…7. */
 	economy: number;
@@ -281,7 +282,11 @@ export function stationMarketScreen(
 		// the #193 defect again: a quote the player reads and a figure the till
 		// charges, drifting apart.
 		const { buyCr, sellCr } = quote(midCr, displayTL);
-		const quantity = shelfQuantity(base.quantity, deficit);
+		const quantity = shelfQuantity(
+			base.quantity,
+			deficit,
+			input.stockMovements?.[commodity.name],
+		);
 		if (deficit === 0)
 			return { commodity, listed: true, buyCr, sellCr, quantity, held };
 		return {

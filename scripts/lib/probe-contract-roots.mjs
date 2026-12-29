@@ -782,6 +782,7 @@ const OWNERS = Object.freeze({
 		"src/arc-play.ts",
 		"src/arc-journal.ts",
 		"src/arcs.ts",
+		"src/follow-up.ts",
 		"src/requests.ts",
 		"src/station-board.ts",
 	],
@@ -843,6 +844,7 @@ const OWNERS = Object.freeze({
 		"src/docking-tunnel-mesh.ts",
 	],
 	"probe-station-route-traffic.mjs": [
+		"src/load-freight.ts",
 		"scripts/probe-station-route-traffic.mjs",
 		"src/freighter-incident.ts",
 		"src/station-visit.ts",

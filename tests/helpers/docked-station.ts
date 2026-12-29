@@ -89,6 +89,7 @@ export function dockedStation(options: {
 		].join(" | ");
 	};
 	Object.assign(game, {
+		offerFollowUps: () => {},
 		commander: options.commander,
 		requests: emptyRequests(),
 		ladders: emptyLadderRecord(),
