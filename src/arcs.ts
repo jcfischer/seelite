@@ -563,5 +563,5 @@ export const needAt = (
 			(offer) =>
 				offer.family === tip.family &&
 				(tip.family !== "procurement" ||
-					cargoOf(offer)?.goodName === tip.goodName),
+					cargoOf(offer)!.goodName === tip.goodName),
 		) ?? null;

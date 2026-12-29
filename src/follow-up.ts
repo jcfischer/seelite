@@ -85,10 +85,9 @@ function withdrawnBySource(
 	intro: Introduction,
 	now: number,
 ): boolean {
-	const arc = state.arcsById[intro.id];
-	if (!("current" in arc) || arc.current.kind !== "lead") return false;
-	return arc.followUp?.family === "courier"
-		? distrusts(row, arc.followUp.buyer, now)
+	const { followUp } = state.arcsById[intro.id] as { followUp?: FollowUp };
+	return followUp?.family === "courier"
+		? distrusts(row, followUp.buyer, now)
 		: !intro.trusted;
 }
 

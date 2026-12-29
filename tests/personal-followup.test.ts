@@ -417,6 +417,38 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		expect(after.message).toStartWith("The need here is gone.");
 	});
 
+	test("a courier run of the same goods does not stand in for a shortage", () => {
+		const g = rescued();
+		const site = targetOf(g, CAPTAIN);
+		const { world } = playAt(g, site);
+		const courier = needAt(world, site.record, site.station, {
+			family: "courier",
+			buyer: "merchant",
+		})!;
+		expect(courier.family).toBe("courier");
+		const { goodName } = cargoOf(courier)!;
+		expect(goodName).not.toBe("Food");
+		expect(
+			needAt(world, site.record, site.station, {
+				family: "procurement",
+				goodName,
+			}),
+		).toBeNull();
+	});
+
+	test("a captain the pilot turns out to have attacked withdraws the tip", () => {
+		const g = rescued();
+		const world = structuredClone(g.world);
+		const row = world.galaxies[0].missingShipments[0];
+		row.attack = { ...row.attack!, byPilot: true };
+		expect(
+			dockAt({ ...g, world }, refinery).holdings.requests.arcsById[CAPTAIN],
+		).toMatchObject({
+			status: "answered",
+			answer: "Concluded: the tip was withdrawn.",
+		});
+	});
+
 	test("a full journal takes no tip until there is room", () => {
 		const full = fresh();
 		full.holdings = {
