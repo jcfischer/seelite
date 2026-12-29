@@ -66,15 +66,18 @@ const flyAt = (port: StagedPort, target: Vec3, from: Vec3, solid: boolean) =>
 		{ solid },
 	);
 
+const openApproaches = (port: StagedPort, berth: Vec3) =>
+	APPROACHES.filter(
+		(from) => flyAt(port, berth, from, false).impacts.length === 0,
+	);
+
 describe("a pilot who flies into the megaship staged in a shipyard", () => {
 	test.each([...SHIPYARD_FORMS])(
 		"form %s: hits its hull, as they hit the station's own structure",
 		async (form) => {
 			const port = await stagedPort("shipyard", form);
 			const berth = berthOf(form);
-			const open = APPROACHES.filter(
-				(from) => flyAt(port, berth, from, false).impacts.length === 0,
-			);
+			const open = openApproaches(port, berth);
 			expect(open.length).toBeGreaterThan(1);
 			for (const from of open) {
 				const { impacts, end } = flyAt(port, berth, from, true);
@@ -199,9 +202,7 @@ describe("a pilot already inside the megaship", () => {
 			const port = await stagedPort("shipyard", form);
 			const berth = berthOf(form);
 			const { primitives } = boxAt(port);
-			const open = APPROACHES.filter(
-				(a) => flyAt(port, berth, a, false).impacts.length === 0,
-			);
+			const open = openApproaches(port, berth);
 			for (const from of open)
 				for (const phase of [0, 1, 2]) {
 					const { impacts, track } = coast(

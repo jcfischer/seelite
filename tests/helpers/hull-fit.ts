@@ -134,7 +134,6 @@ export function hullFit(drawn: Object3D, primitives: readonly Primitive[]) {
 		drawnOutsideKm: largest(drawnOutside),
 		drawnOutsideShare: share(drawnOutside),
 		emptyKm: largest(empty),
-		emptyShare: share(empty),
 	};
 }
 
