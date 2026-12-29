@@ -107,6 +107,10 @@ let callers = 0;
  */
 const EXEMPT = new Map([
 	[
+		"lib/incident-replay.mjs",
+		"Flights of probe-missing-freighter.mjs, which passes its own watch and check in and owns the tally and exit; every page is watched.",
+	],
+	[
 		"measure-entry-hitches.mjs",
 		"An instrument that prints frame intervals, slow GL calls and their causes for the receipt in docs/receipts/smooth-system-entry.md; it gates on nothing, and a boot it cannot make stops the run.",
 	],

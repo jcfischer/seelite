@@ -11,6 +11,12 @@ const OWNERS = Object.freeze({
 	],
 	"probe-missing-freighter.mjs": [
 		"scripts/probe-missing-freighter.mjs",
+		"scripts/lib/incident-replay.mjs",
+		"src/incident-handover.ts",
+		"src/incident-time.ts",
+		"src/attack-site.ts",
+		"src/follow-up.ts",
+		"src/recording-market.ts",
 		"src/freighter-incident.ts",
 		"scripts/lib/destination-run.mjs",
 		"scripts/lib/destination-hooks.mjs",

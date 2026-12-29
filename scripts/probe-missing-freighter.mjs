@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { flyToFreighter } from "./lib/beacon-flight.mjs";
 import { installDestinationHooks } from "./lib/destination-hooks.mjs";
+import { replayIncident } from "./lib/incident-replay.mjs";
 import {
 	acceptFromBoard,
 	bootGuidedNewGame,
@@ -750,11 +751,27 @@ async function run(leaveRecorder) {
 	}
 }
 
+const game = {
+	requireStep,
+	prepare,
+	snapshot,
+	dock,
+	save,
+	reload,
+	launch,
+	recover,
+	handover,
+	flyToFreighter,
+};
+
 try {
-	await run(false);
-	await run(true);
+	if (!process.env.FREIGHTER_REPLAY_ONLY) {
+		await run(false);
+		await run(true);
+	}
+	await replayIncident({ browser, origin, watch, game });
 } catch (error) {
-	t.check("the stage 1 flight reaches its end", false, error.stack);
+	t.check("the freighter flights reach their end", false, error.stack);
 } finally {
 	await browser.close();
 }
