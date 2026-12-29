@@ -4,7 +4,9 @@ import { carrierKey } from "../src/carrier-key";
 import { TOP_RUNGS } from "../src/ladder";
 import { marketStationOf } from "../src/market";
 import {
+	canReserveFor,
 	hullOffer,
+	isYardActionType,
 	newCommander,
 	type ConsoleInput,
 } from "../src/station-commerce";
@@ -176,14 +178,23 @@ test("deposit controls admit the three reservable refusals and omit locked, owne
 		"berth-occupied",
 	] as const) {
 		const held = { ...offer, accepted: false as const, reason };
+		expect(canReserveFor(held)).toBe(true);
 		expect(actions(yardControls(i, [held]))).toEqual([
 			{ type: "yard-deposit", hull: "freighter", good: "Alloys", quantity: 1 },
 		]);
 	}
-	for (const reason of ["hull-locked", "hull-owned"] as const)
-		expect(
-			actions(yardControls(i, [{ ...offer, accepted: false, reason }])),
-		).toEqual([]);
+	expect(canReserveFor(offer)).toBe(true);
+	for (const reason of [
+		"hull-locked",
+		"hull-owned",
+		"no-reach",
+		"hull-mounts",
+		"exclusive-damaged",
+	] as const) {
+		const unreservable = { ...offer, accepted: false as const, reason };
+		expect(canReserveFor(unreservable)).toBe(false);
+		expect(actions(yardControls(i, [unreservable]))).toEqual([]);
+	}
 	expect(
 		actions(
 			yardControls(i, [hullOffer({ ...i, manufacture: false }, "freighter")]),
@@ -213,4 +224,14 @@ test("action type matching is checked before cancel and unsupported actions rema
 	).toBeNull();
 	for (const raw of ["null", "0", '"yard-cancel"', "{", "[]"])
 		expect(yardActionNamed("yard-cancel", raw)).toBeNull();
+	for (const type of ["yard-deposit", "yard-reclaim", "yard-cancel"])
+		expect(isYardActionType(type)).toBe(true);
+	for (const type of [
+		"buy-hull",
+		"buy-commodity",
+		"sell-commodity",
+		"",
+		undefined,
+	])
+		expect(isYardActionType(type)).toBe(false);
 });

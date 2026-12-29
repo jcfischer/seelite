@@ -1,11 +1,18 @@
 import { escapeHtml } from "./escape-html";
 import { purchasableHullNamed } from "./hull";
-import type {
-	ConsoleInput,
-	HullOffer,
-	StationAction,
+import {
+	canReserveFor,
+	isYardActionType,
+	type ConsoleInput,
+	type HullOffer,
+	type StationAction,
 } from "./station-commerce";
-import { yardProjectAt, yardProjectText, yardUnits } from "./yard-custody";
+import {
+	yardDepositUnits,
+	yardProjectAt,
+	yardProjectText,
+	yardUnits,
+} from "./yard-custody";
 
 export function yardControls(
 	input: ConsoleInput,
@@ -23,21 +30,11 @@ export function yardControls(
 	if (!p || p.status === "open")
 		for (const offer of offers) {
 			if (p && p.hull !== offer.hull) continue;
-			if (
-				!offer.accepted &&
-				!["insufficient-credits", "hull-hold", "berth-occupied"].includes(
-					offer.reason,
-				)
-			)
-				continue;
+			if (!canReserveFor(offer)) continue;
 			const components = offer.manufacture?.components;
 			if (!components) continue;
 			for (const c of components) {
-				const quantity = Math.min(
-					1,
-					input.commander.cargo[c.good] ?? 0,
-					c.tonnes - yardUnits(p?.deposited[c.good]),
-				);
+				const quantity = yardDepositUnits(input.commander, p, c.good, c.tonnes);
 				if (quantity > 0)
 					controls.push(
 						button(
@@ -72,6 +69,7 @@ export function yardActionNamed(
 	type: string,
 	name: string,
 ): StationAction | null {
+	if (!isYardActionType(type)) return null;
 	try {
 		const p = JSON.parse(name);
 		if (p.type !== type) return null;
@@ -85,8 +83,7 @@ export function yardActionNamed(
 		if (type === "yard-reclaim")
 			return { type, good: p.good, quantity: p.quantity };
 		const hull = purchasableHullNamed(p.hull);
-		if (type === "yard-deposit" && hull)
-			return { type, hull, good: p.good, quantity: p.quantity };
+		if (hull) return { type, hull, good: p.good, quantity: p.quantity };
 	} catch {}
 	return null;
 }

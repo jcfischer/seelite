@@ -1159,3 +1159,115 @@ test("death waits for an uncertain yard write and keeps its committed material",
 		project(expected).deposited.Alloys!.cost,
 	);
 });
+
+test("rounded deposit buttons complete fractional bills and drain non-binary64 cargo sums without dust", async () => {
+	const { yardActionNamed, yardControls } = await import(
+		"../src/yard-controls"
+	);
+	const press = (
+		i: ConsoleInput,
+		type: "yard-deposit" | "yard-reclaim",
+		good: string,
+	) => {
+		const html = yardControls(i, [hullOffer(i, "freighter")]);
+		const match = [
+			...html.matchAll(
+				/data-live-station-action="([^"]*)" data-live-station-name="([^"]*)"/g,
+			),
+		]
+			.map((m) =>
+				yardActionNamed(
+					m[1],
+					m[2].replaceAll("&quot;", '"').replaceAll("&amp;", "&"),
+				),
+			)
+			.find(
+				(a) =>
+					a?.type === type &&
+					(a.type === "yard-deposit" || a.type === "yard-reclaim") &&
+					a.good === good,
+			);
+		expect(match).toBeDefined();
+		return moved(i, match!);
+	};
+
+	let capCase = input();
+	capCase = {
+		...capCase,
+		commander: withAccount(
+			capCase.commander,
+			acquire(
+				accountOf({ credits: 200000, cargo: {} }),
+				"Computers",
+				1.5,
+				money.fromNumber(30),
+			),
+		),
+	};
+	capCase = moved(capCase, { ...deposit, good: "Computers", quantity: 0.1 });
+	capCase = press(capCase, "yard-deposit", "Computers");
+	expect(project(capCase).deposited.Computers!.totalMass).toBe(
+		massFromNative(1, 1000000),
+	);
+	expect(
+		yardControls(capCase, [hullOffer(capCase, "freighter")]),
+	).not.toContain("Computers · FREIGHTER");
+
+	for (const [firstLot, secondLot] of [
+		[0.3, 0.6],
+		[0.1, 0.2],
+	] as const) {
+		let heldCase = input();
+		let account = accountOf({ credits: 200000, cargo: {} });
+		account = acquire(account, "Alloys", firstLot, money.fromNumber(5.1));
+		account = acquire(account, "Alloys", secondLot, money.fromNumber(6.2));
+		const before = account;
+		heldCase = {
+			...heldCase,
+			commander: withAccount(heldCase.commander, account),
+		};
+		heldCase = press(heldCase, "yard-deposit", "Alloys");
+		expect(heldCase.commander.cargo.Alloys).toBeUndefined();
+		expect(accountOf(heldCase.commander).basis.Alloys.heldMass).toBe(
+			massFromNative(0, 1),
+		);
+		heldCase = moved(heldCase, { type: "yard-cancel" });
+		heldCase = press(heldCase, "yard-reclaim", "Alloys");
+		expect(accountOf(heldCase.commander)).toEqual(before);
+	}
+
+	const pendingOpen = {
+		...capCase,
+		commander: {
+			...capCase.commander,
+			yardProjects: [
+				{
+					...project(capCase),
+					deposited: {
+						Computers: {
+							totalMass: massFromNative(0.5, 1000000),
+							knownMass: massFromNative(0.5, 1000000),
+							unknownMass: massFromNative(0, 1),
+							cost: money.fromNumber(10),
+						},
+					},
+					reclaimable: {
+						Computers: {
+							totalMass: massFromNative(0.25, 1000000),
+							knownMass: massFromNative(0.25, 1000000),
+							unknownMass: massFromNative(0, 1),
+							cost: money.fromNumber(5),
+						},
+					},
+				},
+			],
+		},
+	};
+	expect(
+		act(pendingOpen, { ...deposit, good: "Computers", quantity: 0.5 }).accepted,
+	).toBe(false);
+	const completedPending = press(pendingOpen, "yard-deposit", "Computers");
+	expect(project(completedPending).deposited.Computers!.totalMass).toBe(
+		massFromNative(0.75, 1000000),
+	);
+});

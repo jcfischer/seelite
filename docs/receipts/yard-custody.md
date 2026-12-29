@@ -38,21 +38,18 @@ a yard field. There is no destructive migration.
 `tests/yard-custody.test.ts` drives production commerce, parser, envelope,
 `SaveStore.commit` and the save-restore model. Real generated yards provide the
 positive case and contrasting identities. It checks two distinct yards,
-galaxy changes, partial deliveries, native fractional quantities, exact basis,
-surplus, repeat/refusal, invalid identities, malformed sums, ownership shared
-with raw ore and refinery custody, and failed purchases. Save-boundary traces
-cover retries, uncertain writes, late acknowledgement and death, including a
-death while a durable commit is uncertain. Visible project/control text is
-checked alongside encoded state.
+galaxy changes, partial deliveries, rounded deposit remainders and non-binary64
+cargo sums, native fractional quantities, exact basis, surplus, repeat/refusal,
+invalid identities, malformed sums, ownership shared with raw ore and refinery
+custody, and failed purchases. Save-boundary traces check retries, uncertain
+writes, late acknowledgement and death, including a death while a durable
+commit is uncertain. Visible project/control text and hull-purchase commit
+messages are checked alongside encoded state.
 
-The required full `npm test` run reported 12,144 passes and two failures in
-1,165.38 seconds. Both failures were introduced harness dependencies: the
-console method extraction lacked the new `yardControls` binding, and the
-voyage script read a nonexistent Game fuel member. Both were corrected and
-their test files passed on targeted reruns. The final affected run passed all
-590 tests across 28 files, with 31,411 assertions. The full suite was run once,
-as required by the ranger worker contract; its final rerun belongs to the
-supervisor.
+After the Sage round-1 fixes, the full `npm test` suite passed all 12,168 tests
+with 0 failures across 724 files in 1,513.97 seconds (20,297,181 assertions),
+following the initial 12,144-pass run whose two harness dependencies were
+corrected.
 
 The required changed-mutation command ran once. Its initial survivors drove
 additional boundary cases and simpler code. Focused reruns against the final
@@ -78,18 +75,20 @@ deposits in two real clicks, reloads, visits another system and returns. It
 compares exact encoded shares, physical basis, ownership pools, cash and
 banked trade after returning.
 
-On commit `e73b5d8c`, `npm run probe:one -- save --show-output --log
-/tmp/node1455-probe-save-rerun.log` passed 48/48 checks in 578.6 seconds, peak
-load 12.6 on 18 cores. The verified renderer was ANGLE Metal on Apple M5 Pro.
+<!-- glossary-ignore: Log -->
+After the Sage round-1 fixes, `npm run probe:one -- save --show-output --log /tmp/node1455-probe-save-round1.log`
+passed 48/48 checks in 560.0 seconds, peak load 9.5 on 18 cores (following the
+initial `e73b5d8c` pass of 48/48 checks in 578.6 seconds at peak load 12.6).
+The verified renderer was ANGLE Metal on Apple M5 Pro.
 The legacy fixture booted with `fault: null`, hull courier and no project.
 Real clicks deposited 1 t then 0.5 t into a freighter project at
 `21:station-shipyard`. The visible balance was “Alloys: 1.5 t deposited”.
-After reloading, the ship traveled 21 → 128 → 21 within its fuel budget.
-The returned project, basis, pools, cash and banked trade exactly matched the
-saved partial project. Its encoded Alloys share retained total and known mass
-`b71b@1079`, unknown mass `0`, and cost `41fe8800000000c35@2108`.
-The yard section took 118.165 seconds, of which the two real deposit clicks and
-their durable acknowledgements took 158 ms.
+After reloading, the ship traveled 21 → 128 → 21 within its tank
+budget. The returned project, basis, pools, cash and banked trade exactly
+matched the saved partial project. Its encoded Alloys share retained total and
+known mass `b71b@1079`, unknown mass `0`, and cost `41fe8800000000c35@2108`.
+The yard section took 121.920 seconds, of which the two real deposit clicks and
+their durable acknowledgements took 121 ms.
 
 The earlier hardware attempt reached the legacy fixture check but hit the
 600-second runner limit at peak load 23.1. The rerun reused already-restored
@@ -108,7 +107,8 @@ off-by-default change is not a major public changelog entry under
 
 ## Retained evidence and checkout
 
-Logs and final mutation JSON live outside ignored worktree folders at
-`/Users/fischer/work/evidence/seelite-node-1455/`. The current worktree remains
-needed for the supervisor's required validation and push. No extra worktrees
-were created; the normal probe runner owns its temporary server cleanup.
+Probe outputs and final mutation JSON live outside ignored worktree folders at
+`/Users/fischer/work/evidence/seelite-node-1455/` and `/tmp/node1455-probe-save-round1.log`.
+The current worktree remains needed for the supervisor's required validation
+and push. No extra worktrees were created; the normal probe runner owns its
+temporary server cleanup.

@@ -106,9 +106,33 @@ export const yardProjectAt = (
 	commander.yardProjects?.find(
 		(p) => p.galaxyIndex === galaxyIndex && p.station === station,
 	);
-export const yardUnits = (share?: RemovedShare) =>
+const massUnits = (amount: ReturnType<typeof mass.fromTicks>) =>
 	// Stryker disable next-line StringLiteral: displayAmount uses the mass scale for every non-money selector; the selector is typed.
-	share ? displayAmount(share.totalMass, "mass", NATIVE_GRAMS.t) : 0;
+	displayAmount(amount, "mass", NATIVE_GRAMS.t);
+export const yardUnits = (share?: RemovedShare) =>
+	share ? massUnits(share.totalMass) : 0;
+function depositLimit(
+	commander: CommanderState,
+	project: Pick<YardProject, "deposited" | "reclaimable"> | undefined,
+	good: YardMaterial,
+	tonnes: number,
+) {
+	const cap = massFromNative(tonnes, nativeGrams(good));
+	const used = mass.add(
+		project?.deposited[good]?.totalMass ?? mass.fromTicks(0n),
+		project?.reclaimable[good]?.totalMass ?? mass.fromTicks(0n),
+	);
+	return minimumAmount(
+		accountOf(commander).basis[good]?.heldMass ?? mass.fromTicks(0n),
+		mass.subtract(cap, minimumAmount(cap, used)),
+	);
+}
+export const yardDepositUnits = (
+	commander: CommanderState,
+	project: Pick<YardProject, "deposited" | "reclaimable"> | undefined,
+	good: YardMaterial,
+	tonnes: number,
+) => Math.min(1, massUnits(depositLimit(commander, project, good, tonnes)));
 export const yardProjectText = (p: YardProject): string =>
 	`${p.hull.toUpperCase()} · ${p.status === "open" ? "Project" : "Returns"} · ${GOODS.flatMap(
 		(g) => [
@@ -178,19 +202,19 @@ export function depositYard(
 		deposited: {},
 		reclaimable: {},
 	};
-	const amount = massFromNative(quantity, nativeGrams(good));
 	const share = project.deposited[good] ?? empty();
-	const cap = massFromNative(
+	const limit = depositLimit(
+		commander,
+		project,
+		good,
 		bill.find((r) => r.good === good)!.tonnes,
-		nativeGrams(good),
 	);
-	const account = accountOf(commander);
-	if (
-		amount > (account.basis[good]?.heldMass ?? 0n) ||
-		share.totalMass + amount > cap
-	)
-		return null;
-	const sent = sendToCustody(account, good, amount);
+	const amount =
+		quantity === massUnits(limit)
+			? limit
+			: massFromNative(quantity, nativeGrams(good));
+	if (amount > limit) return null;
+	const sent = sendToCustody(accountOf(commander), good, amount);
 	return replace(withAccount(commander, sent.account), {
 		...project,
 		deposited: setShare(project.deposited, good, add(share, sent.share)),
@@ -210,6 +234,24 @@ export function cancelYard(
 		deposited: {},
 		reclaimable,
 	});
+}
+function releaseShare(
+	account: ReturnType<typeof accountOf>,
+	shares: YardProject["deposited"],
+	good: YardMaterial,
+	amount: ReturnType<typeof mass.fromTicks>,
+) {
+	const { taken, left } = split(shares[good]!, amount);
+	return {
+		account: receiveCustody(
+			account,
+			good,
+			taken.totalMass,
+			mass.subtract(taken.totalMass, taken.knownMass),
+			taken.cost,
+		),
+		shares: setShare(shares, good, left),
+	};
 }
 export function reclaimYard(
 	commander: CommanderState,
@@ -231,17 +273,15 @@ export function reclaimYard(
 			? share.totalMass
 			: massFromNative(quantity, nativeGrams(good));
 	if (amount > share.totalMass) return null;
-	const { taken, left } = split(share, amount);
-	const account = receiveCustody(
+	const released = releaseShare(
 		accountOf(commander),
+		p.reclaimable,
 		good,
-		taken.totalMass,
-		mass.subtract(taken.totalMass, taken.knownMass),
-		taken.cost,
+		amount,
 	);
-	return replace(withAccount(commander, account), {
+	return replace(withAccount(commander, released.account), {
 		...p,
-		reclaimable: setShare(p.reclaimable, good, left),
+		reclaimable: released.shares,
 	});
 }
 export function supplyYard(
@@ -255,16 +295,14 @@ export function supplyYard(
 		const share = deposited[c.good];
 		if (!share) continue;
 		const asked = massFromNative(c.suppliedT, nativeGrams(c.good));
-		const amount = minimumAmount(share.totalMass, asked);
-		const { taken, left } = split(share, amount);
-		account = receiveCustody(
+		const released = releaseShare(
 			account,
+			deposited,
 			c.good,
-			taken.totalMass,
-			mass.subtract(taken.totalMass, taken.knownMass),
-			taken.cost,
+			minimumAmount(share.totalMass, asked),
 		);
-		deposited = setShare(deposited, c.good, left);
+		account = released.account;
+		deposited = released.shares;
 	}
 	return cancelYard(withAccount(commander, account), { ...p, deposited });
 }
@@ -288,75 +326,72 @@ const object = (v: unknown): Record<string, unknown> =>
 	v && typeof v === "object" && !Array.isArray(v)
 		? (v as Record<string, unknown>)
 		: fail();
-export function parseYardProjects(
-	raw: unknown,
-	seed: number,
+function parseShares(rawShares: unknown): YardProject["deposited"] {
+	return Object.fromEntries(
+		Object.entries(object(rawShares)).map(([g, value]) => {
+			if (!GOODS.includes(g as YardMaterial)) fail();
+			const share = parseShare(value, g);
+			if (!share.totalMass || (!share.knownMass && share.cost)) fail();
+			return [g, share];
+		}),
+	);
+}
+function parseYardProject(value: unknown, seed: number): YardProject {
+	const p = object(value);
+	if (
+		Object.keys(p).some(
+			(k) =>
+				![
+					"galaxyIndex",
+					"station",
+					"hull",
+					"status",
+					"deposited",
+					"reclaimable",
+				].includes(k),
+		)
+	)
+		fail();
+	const galaxyIndex = p.galaxyIndex as number,
+		station = p.station as CarrierKey,
+		hull = p.hull as HullId;
+	if (
+		typeof station !== "string" ||
+		!realYard({ seed, galaxyIndex }, station) ||
+		!yardBill({ hull }) ||
+		!["open", "returns"].includes(p.status as string)
+	)
+		fail();
+	const deposited = parseShares(p.deposited),
+		reclaimable = parseShares(p.reclaimable);
+	if (!Object.keys(deposited).length && !Object.keys(reclaimable).length)
+		fail();
+	if (p.status === "returns" && Object.keys(deposited).length) fail();
+	for (const row of yardBill({ hull })!) {
+		const total =
+			(deposited[row.good]?.totalMass ?? 0n) +
+			(reclaimable[row.good]?.totalMass ?? 0n);
+		if (total > massFromNative(row.tonnes, nativeGrams(row.good))) fail();
+	}
+	return {
+		galaxyIndex,
+		station,
+		hull,
+		status: p.status as YardProject["status"],
+		deposited,
+		reclaimable,
+	};
+}
+function assertCustodySums(
+	projects: readonly YardProject[],
 	account: ReturnType<typeof accountOf>,
-	otherCustody: Readonly<Record<string, bigint>> = {},
-): readonly YardProject[] | undefined {
-	if (raw === undefined) return undefined;
-	if (!Array.isArray(raw) || raw.length === 0) fail();
-	const seen = new Set<string>();
+	otherCustody: Readonly<Record<string, bigint>>,
+) {
 	const totals: Record<string, bigint> = {};
-	const projects = (raw as unknown[]).map((value): YardProject => {
-		const p = object(value);
-		if (
-			Object.keys(p).some(
-				(k) =>
-					![
-						"galaxyIndex",
-						"station",
-						"hull",
-						"status",
-						"deposited",
-						"reclaimable",
-					].includes(k),
-			)
-		)
-			fail();
-		const galaxyIndex = p.galaxyIndex as number,
-			station = p.station as CarrierKey,
-			hull = p.hull as HullId;
-		if (
-			typeof station !== "string" ||
-			!realYard({ seed, galaxyIndex }, station) ||
-			!yardBill({ hull }) ||
-			!["open", "returns"].includes(p.status as string)
-		)
-			fail();
-		const key = `${galaxyIndex}/${station}`;
-		if (seen.has(key)) fail();
-		seen.add(key);
-		const read = (rawShares: unknown): YardProject["deposited"] =>
-			Object.fromEntries(
-				Object.entries(object(rawShares)).map(([g, value]) => {
-					if (!GOODS.includes(g as YardMaterial)) fail();
-					const share = parseShare(value, g);
-					if (!share.totalMass || (!share.knownMass && share.cost)) fail();
-					totals[g] = (totals[g] ?? 0n) + share.totalMass;
-					return [g, share];
-				}),
-			);
-		const deposited = read(p.deposited),
-			reclaimable = read(p.reclaimable);
-		if (!Object.keys(deposited).length && !Object.keys(reclaimable).length)
-			fail();
-		if (p.status === "returns" && Object.keys(deposited).length) fail();
-		for (const row of yardBill({ hull })!) {
-			const total =
-				(deposited[row.good]?.totalMass ?? 0n) +
-				(reclaimable[row.good]?.totalMass ?? 0n);
-			if (total > massFromNative(row.tonnes, nativeGrams(row.good))) fail();
-		}
-		return {
-			galaxyIndex,
-			station,
-			hull,
-			status: p.status as YardProject["status"],
-			deposited,
-			reclaimable,
-		};
-	});
+	for (const p of projects)
+		for (const shares of [p.deposited, p.reclaimable])
+			for (const [g, share] of Object.entries(shares))
+				totals[g] = (totals[g] ?? 0n) + share.totalMass;
 	for (const [g, total] of Object.entries(totals)) {
 		let held: bigint = account.basis[g]?.heldMass ?? 0n;
 		for (const [name, b] of Object.entries(account.basis)) {
@@ -369,5 +404,23 @@ export function parseYardProjects(
 		if (held + total + (otherCustody[g] ?? 0n) > account.pools[g].totalMass)
 			fail();
 	}
+}
+export function parseYardProjects(
+	raw: unknown,
+	seed: number,
+	account: ReturnType<typeof accountOf>,
+	otherCustody: Readonly<Record<string, bigint>> = {},
+): readonly YardProject[] | undefined {
+	if (raw === undefined) return undefined;
+	if (!Array.isArray(raw) || raw.length === 0) fail();
+	const seen = new Set<string>();
+	const projects = (raw as unknown[]).map((value) => {
+		const project = parseYardProject(value, seed);
+		const key = `${project.galaxyIndex}/${project.station}`;
+		if (seen.has(key)) fail();
+		seen.add(key);
+		return project;
+	});
+	assertCustodySums(projects, account, otherCustody);
 	return projects;
 }

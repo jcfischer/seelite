@@ -202,6 +202,7 @@ import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
 import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
+	isYardActionType,
 } from "./station-commerce";
 import { type BoardFacts, StationBoard } from "./station-board";
 import { StationCommits } from "./station-commit";
@@ -5184,11 +5185,7 @@ class Game {
 			onRefineryGood: (good) => this.refinery.chooseGood(good),
 			onRefineryTonnes: (tonnes) => this.refinery.setTonnes(tonnes),
 			onStationAction: (type, name) => {
-				if (
-					type === "yard-deposit" ||
-					type === "yard-reclaim" ||
-					type === "yard-cancel"
-				) {
+				if (isYardActionType(type)) {
 					const action = yardActionNamed(type, name);
 					if (action) this.transactStation(action);
 					return;
@@ -20242,6 +20239,8 @@ class Game {
 		this.stationConsoleCacheKey = key;
 		this.stationConsoleCacheStationId = this.dock.stationId;
 		this.stationConsoleMarketSampleS = sampleS;
+		const shipyardOffers =
+			market.type === "shipyard" ? shipyardScreen(consoleInput) : null;
 		this.stationConsoleCache = {
 			outfitting:
 				this.stationConsoleTab === "Equipment"
@@ -20260,17 +20259,13 @@ class Game {
 			market: freshMarket ?? readMarket(),
 			equipment: equipmentScreen(consoleInput),
 			// #556 D1, D8: the Shipyard tab, at shipyards and nowhere else.
-			shipyard:
-				market.type === "shipyard"
-					? {
-							flown: this.commander.hull,
-							offers: shipyardScreen(this.consoleInput(context)),
-							projectHtml: yardControls(
-								consoleInput,
-								shipyardScreen(consoleInput),
-							),
-						}
-					: null,
+			shipyard: shipyardOffers
+				? {
+						flown: this.commander.hull,
+						offers: shipyardOffers,
+						projectHtml: yardControls(consoleInput, shipyardOffers),
+					}
+				: null,
 			credits: this.commander.credits,
 			hold,
 			refinery: this.refinery.console(context, services),
@@ -21556,13 +21551,12 @@ class Game {
 			this.yardManufacture &&
 			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
 				action.hull;
-		if (
-			action.type === "yard-deposit" ||
-			action.type === "yard-reclaim" ||
-			action.type === "yard-cancel" ||
-			projectPurchase
-		) {
-			void this.commitYardStation(action, this.consoleInput(context));
+		if (isYardActionType(action.type) || projectPurchase) {
+			void this.commitYardStation(
+				action,
+				this.consoleInput(context),
+				result.notice,
+			);
 			return true;
 		}
 		this.clearStationRefusal();
@@ -21585,10 +21579,14 @@ class Game {
 	private async commitYardStation(
 		action: StationAction,
 		input: ConsoleInput,
+		notice?: string,
 	): Promise<void> {
+		const hullPurchase = action.type === "buy-hull";
 		const saved = this.stationCommits.run("yard", {
 			opened: () => {
-				this.stationConsoleMessage = "Saving yard materials…";
+				this.stationConsoleMessage = hullPurchase
+					? "Saving hull purchase…"
+					: "Saving yard materials…";
 				this.stationConsoleRevision++;
 				this.updateCockpit();
 			},
@@ -21607,7 +21605,9 @@ class Game {
 		try {
 			const outcome = saved ? await saved : "unavailable";
 			if (outcome === "committed")
-				this.stationConsoleMessage = "Yard materials saved.";
+				this.stationConsoleMessage = hullPurchase
+					? (notice ?? "Hull purchased.")
+					: "Yard materials saved.";
 			else if (outcome === "uncertain")
 				this.stationConsoleMessage =
 					"The save is uncertain; reload before retrying.";

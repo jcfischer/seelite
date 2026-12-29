@@ -47,7 +47,11 @@ import {
 import { padHintFor } from "./key-names";
 import type { ScanConsoleReadout } from "./carrier-scan";
 import type { DuelConsoleReadout } from "./duel-hud";
-import type { HullOffer, StationAction } from "./station-commerce";
+import {
+	isYardActionType,
+	type HullOffer,
+	type StationAction,
+} from "./station-commerce";
 import type { HullId } from "./hull";
 import type { HoldBids, HoldSummary } from "./hold";
 import { escapeHtml } from "./escape-html";
@@ -806,9 +810,7 @@ export class LiveCockpit {
 					action === "sell-recovered" ||
 					action === "buy-fuel" ||
 					action === "buy-hull" ||
-					action === "yard-deposit" ||
-					action === "yard-reclaim" ||
-					action === "yard-cancel")
+					isYardActionType(action))
 			)
 				this.callbacks.onStationAction(action, name);
 			return;

@@ -231,10 +231,25 @@ export const newCommander = (hull: HullId): CommanderState => ({
 	hull,
 });
 
-export type StationAction =
+export type YardAction =
 	| { type: "yard-deposit"; hull: HullId; good: string; quantity: number }
 	| { type: "yard-reclaim"; good: string; quantity: number }
-	| { type: "yard-cancel" }
+	| { type: "yard-cancel" };
+
+const YARD_ACTION_TYPES: ReadonlySet<unknown> = new Set<YardAction["type"]>([
+	"yard-deposit",
+	"yard-reclaim",
+	"yard-cancel",
+]);
+
+export const isYardActionType = (type: unknown): type is YardAction["type"] =>
+	YARD_ACTION_TYPES.has(type);
+
+const isYardAction = (action: StationAction): action is YardAction =>
+	isYardActionType(action.type);
+
+export type StationAction =
+	| YardAction
 	| { type: "buy-module"; slot: string; module: FittedModule }
 	| { type: "buy-missiles"; slot: string }
 	| { type: "remove-module"; slot: string }
@@ -680,12 +695,7 @@ function stationTransaction(
 	quote: QuoteFn,
 ): StationCommerceResult {
 	const { action } = input;
-	if (
-		action.type === "yard-deposit" ||
-		action.type === "yard-reclaim" ||
-		action.type === "yard-cancel"
-	)
-		return yardTransaction(input, action);
+	if (isYardAction(action)) return yardTransaction(input, action);
 	if (action.type === "buy-module") {
 		const row = moduleStock(input).find(
 			(r) =>
@@ -1375,12 +1385,30 @@ export const shipyardScreen = (input: ConsoleInput): readonly HullOffer[] =>
 		? PURCHASABLE_HULL_IDS.map((hull) => hullOffer(input, hull))
 		: [];
 
+type ReservableHullRefusal =
+	| "insufficient-credits"
+	| "hull-hold"
+	| "berth-occupied";
+
+const RESERVABLE_HULL_REFUSALS: ReadonlySet<string> =
+	new Set<ReservableHullRefusal>([
+		"insufficient-credits",
+		"hull-hold",
+		"berth-occupied",
+	]);
+
+export type ReservableHullOffer =
+	| Extract<HullOffer, { accepted: true }>
+	| (Extract<HullOffer, { accepted: false }> & {
+			reason: ReservableHullRefusal;
+	  });
+
+export const canReserveFor = (offer: HullOffer): offer is ReservableHullOffer =>
+	!offer.reason || RESERVABLE_HULL_REFUSALS.has(offer.reason);
+
 function yardTransaction(
 	input: ConsoleInput,
-	action: Extract<
-		StationAction,
-		{ type: "yard-deposit" | "yard-reclaim" | "yard-cancel" }
-	>,
+	action: YardAction,
 ): StationCommerceResult {
 	const location = input.yardLocation;
 	if (!input.manufacture || !location)
@@ -1404,13 +1432,7 @@ function yardTransaction(
 		if (!(PURCHASABLE_HULL_IDS as readonly string[]).includes(action.hull))
 			return rejected(input, "hull-unavailable");
 		const offer = hullOffer(input, action.hull);
-		if (
-			!offer.accepted &&
-			!["insufficient-credits", "hull-hold", "berth-occupied"].includes(
-				offer.reason,
-			)
-		)
-			return rejected(input, offer.reason);
+		if (!canReserveFor(offer)) return rejected(input, offer.reason);
 		commander = depositYard(input.commander, {
 			...action,
 			galaxyIndex: location.galaxyIndex,
