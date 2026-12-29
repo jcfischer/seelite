@@ -832,6 +832,27 @@ test("dispatch honors game-time order, zero-time departures and noncommercial re
 });
 
 test("manifest diagnostics name malformed saved rows", () => {
+	expect(() =>
+		commitFreight(atDeparture(), 0, ON, {
+			kind: "load",
+			load: {
+				carrier: voyage.key,
+				instance: 0,
+				voyage: 0,
+				direction: "outbound",
+				from: voyage.from,
+				to: voyage.to,
+				owner: voyage.from,
+				departedAtS: voyage.departureAtS,
+				arrivalAtS: voyage.arrivalAtS,
+				lines: [
+					{ good: "Food", units: 0, unit: "t" },
+					{ good: "Computers", units: 1, unit: "t" },
+				],
+			},
+			available: { Food: 0, Computers: 1 },
+		}),
+	).toThrow("freight: units is not a whole number of at least 1");
 	expect(() => parseFreightManifest({})).toThrow("manifest is not a list");
 	expect(() => parseFreightManifest([null])).toThrow(
 		"manifest line is not an object",
