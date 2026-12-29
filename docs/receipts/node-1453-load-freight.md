@@ -82,3 +82,16 @@ The final focused browser rerun after that normalization again passed all four f
 The final clean changed-line mutation gate passed on `e71dcb6a`: thirteen files, 458 mutations, zero survivors and no errors in 900.88 seconds. The report contains 454 killed mutations, two timeouts and the two existing exclusions; no new exclusions were introduced in this review round. All 54 world-state mutations were killed, including the attacked-freighter loss-provenance variants (`/tmp/node1453-review-mutation-final.log`, `/tmp/node1453-review-mutation-final-summary.json`). The automatic selector still skips browser-dependent `src/main.ts`; the focused hardware contract exercised the final production launch wiring.
 
 The final arithmetic changes have passing affected tests, build/typecheck and mutation checks, and the required full host unit run was performed once and passed. The focused browser contract has all four freight rows green and only the documented base failure. The implementation worktree remains for supervisor verification and push; this worker made no graph or remote changes.
+
+## Retained contact probe repair
+
+The earlier 48/49 result came from expecting a distant display contact to
+cancel a loss. The loss guard has ignored presentation history since
+0978803b (#1618). The probe now checks the bound carrier in both cases. An
+engagement leaves it flying with no episode. A contact alone leaves it lost,
+out of operation and with a recorded episode. No simulation rule changed.
+
+At 1f07fce1, 34 freight and loss-gate tests passed. After selection against
+origin/main, the focused station-route-traffic GPU rerun passed 49/49 checks
+in 97.9 seconds, including the four freight checks through reload. This run
+covered one of 144 probes. The reviewed-head smoke gate remains separate.
