@@ -1,23 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { type CarrierKey, carrierKey } from "../src/carrier-key";
+import { carrierKey } from "../src/carrier-key";
 import { DISTRESS_RANGE_KM } from "../src/distress";
 import { readDeficit } from "../src/deficits";
-import type { HoldOutcome } from "../src/holdings";
 import { deliveryDueS } from "../src/incident-time";
-import { emptyLadderRecord, emptyPending } from "../src/ladder";
-import { heatAt, OFFENCE_HEAT } from "../src/legal";
-import { emptyRequests } from "../src/requests";
+import { emptyPending } from "../src/ladder";
+import { OFFENCE_HEAT } from "../src/legal";
 import { stationOf } from "../src/sim";
-import { newCommander } from "../src/station-commerce";
 import { recordDestinationReport } from "../src/missing-shipment-clues";
 import {
 	shipmentHandedOver,
 	shipmentHandoffs,
 } from "../src/missing-shipment-handoff";
 import { memoryIncidentId, withShipment } from "../src/missing-shipment-rows";
-import { TRAFFIC_DEMATERIALIZE_KM } from "../src/station-traffic";
 import { generateContents } from "../src/system";
-import { add, normalizeOr, sub, v3 } from "../src/vec3";
+import { add, v3 } from "../src/vec3";
 import {
 	advanceTo,
 	parseWorld,
@@ -25,7 +21,8 @@ import {
 	shortageDueAtS,
 	type WorldState,
 } from "../src/world-state";
-import { attackedGame, binding, DT, record, rowOf } from "./lib/attack-game";
+import { intercept } from "./helpers/intercept";
+import { binding, DT, record, rowOf } from "./lib/attack-game";
 
 /** https://github.com/jcfischer/seelite/issues/1451 */
 const refinery = carrierKey(
@@ -51,65 +48,6 @@ const reported = (world: WorldState) =>
 	);
 const NOT_HOSTILE = { hostile: false, galaxy: 0, system: binding.system };
 
-async function intercept(from?: number) {
-	const flown = await attackedGame({
-		from,
-		entries: ["engageCarrier"],
-		shipped: ["applyCarrierTransition", "hailTrafficCarrier"],
-		state: {
-			commander: newCommander("courier"),
-			requests: emptyRequests(),
-			ladders: emptyLadderRecord(),
-			ladderPending: emptyPending(),
-			hails: [],
-			charges: [],
-			hailed: new Map(),
-			frameBody: null,
-			trafficRoutes: [],
-			legalStatus() {
-				return flown.game.commerceWorld.galaxies[0].legalStatus;
-			},
-			consoleNotify() {},
-			sayComms() {},
-			localFrame: () => v3(),
-			adoptHoldings(outcome: HoldOutcome) {
-				flown.game.commerceWorld = outcome.world;
-				flown.game.ladderPending = outcome.holdings.ladderPending;
-			},
-		},
-	});
-	const { game, victim, pilot, beside } = flown;
-	const world = (): WorldState => game.commerceWorld;
-	return {
-		...flown,
-		world,
-		shootFreighter(damage: number, dt = DT) {
-			const at = victim().flight.ship.pos;
-			game.world.ship.pos = add(at, v3(0, 0, 2));
-			const aim = normalizeOr(sub(at, game.world.ship.pos), v3());
-			const shot = { fired: true, damage };
-			game.stepEngagedTraffic(
-				{ ...pilot(), aimNose: aim, nose: aim },
-				shot,
-				dt,
-			);
-		},
-		shootRaider(damage: number) {
-			beside(3);
-			game.stepRaider(DT, { fired: true, damage }, []);
-		},
-		depart() {
-			game.world.ship.pos = add(
-				victim().flight.ship.pos,
-				v3(TRAFFIC_DEMATERIALIZE_KM + 1, 0, 0),
-			);
-			game.advanceShipmentClock();
-		},
-		heat: () => heatAt(world().galaxies[0].legalStatus, game.world.gameTime),
-		latest: (key: CarrierKey = binding.key) =>
-			world().galaxies[0].episodes[key]!.latest,
-	};
-}
 type Intercept = Awaited<ReturnType<typeof intercept>>;
 
 const LETHAL = 1e5;
@@ -273,7 +211,7 @@ describe("the wreck of a freighter the pilot destroyed", () => {
 			return flown;
 		},
 		"before the pirates came": async () => {
-			const flown = await intercept(early);
+			const flown = await intercept({ from: early });
 			const { game } = flown;
 			const actor = game.trafficActorByKey(binding.key);
 			const ship = { pos: v3(9e6, 1e6, -2e6), vel: v3() };
