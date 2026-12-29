@@ -11,11 +11,12 @@ const both = (x: Span, y: Span, [near, far]: Span): Block[] => [
 	[x, y, [-far, -near]],
 ];
 
+const MIDSHIPS: Span = [-151.6, 177];
 const RAMPART: readonly Block[] = [
-	...both([-197.6, -151], [-32.5, 32.5], [16, 47]),
-	[[-151.6, 177], across(33), across(51)],
-	[[-151.6, 177], across(38), across(46)],
-	[[-151.6, 177], across(43), across(41)],
+	...both([-197.6, 0], [-32.5, 32.5], [16, 47]),
+	[MIDSHIPS, across(33), across(51)],
+	[MIDSHIPS, across(38), across(46)],
+	[MIDSHIPS, across(43), across(41)],
 	[[-105, 170], [-28, 2], across(55.3)],
 	[[177, 189], across(20), across(47)],
 	[[177, 194], across(35), across(42)],

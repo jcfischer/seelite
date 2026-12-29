@@ -2068,7 +2068,7 @@ export function stepWorld(
 	const starts: WorldStarts = solid
 		? worldStarts(world.system, fromTime, extraSolids)
 		: {
-				extraSolids: [],
+				extraSolids,
 				bodies: new Map(
 					world.system.bodies
 						.filter((body) => body.kind === "planet")
@@ -2404,12 +2404,12 @@ const asShipImpact = (impact: WorldImpact): ShipImpact => ({
 	resting: impact.resting,
 });
 
-const berthedIn = ({ extraSolids }: WorldStarts) =>
-	new Set(
-		extraSolids.flatMap((extra) =>
-			"stationId" in extra ? extra.stationId : [],
-		),
-	);
+function berthedIn({ extraSolids }: WorldStarts) {
+	const ids = new Set<string>();
+	for (const extra of extraSolids)
+		if ("stationId" in extra) ids.add(extra.stationId);
+	return ids;
+}
 
 /**
  * One ship's motion against the world: `worldSolids` from `starts`, swept
@@ -2450,7 +2450,7 @@ function sweepWorld(
 	const swept = sweepShip(motion, solids, clock.dt, {
 		planeS: cutS,
 		placed: placement?.placed,
-		rockGhosts: owner.flatMap((id, i) => (ghosted.has(id) ? i : [])),
+		rockGhosts: [...owner.keys()].filter((i) => ghosted.has(owner[i])),
 	});
 	if (placement) {
 		placement.placed = false;

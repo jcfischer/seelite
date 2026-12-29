@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { Primitive } from "../src/collision";
+import { type Primitive, shipPose } from "../src/collision";
 import { apertureFrame, slotBasis } from "../src/docking";
+import { HULL_SPECS } from "../src/hull";
 import {
 	type BerthedSolid,
 	bodyVelocity,
+	type FleetShip,
 	flightPerformance,
 	makeWorld,
 	markShipPlaced,
@@ -31,9 +33,11 @@ const HULL = [block(6), block(6.2)];
 
 function port() {
 	const world = makeWorld(1);
-	const station = world.system.contents.stations.find(({ id }) =>
+	const placed = world.system.contents.stations.filter(({ id }) =>
 		world.system.byId.has(id),
-	)!;
+	);
+	expect(placed.length).toBeGreaterThan(1);
+	const station = placed.at(-1)!;
 	const { id } = station;
 	const staged: BerthedSolid = { stationId: id, primitives: HULL };
 	const basis = () => {
@@ -143,7 +147,60 @@ describe("a hull staged at a station, in the step", () => {
 	});
 });
 
+test("another ship in flight meets a staged hull too", () => {
+	const { world, id, staged, at, put } = port();
+	put(5, 0);
+	const { across, up } = slotBasis({
+		...stationApertureFrame(world.system, id, world.gameTime),
+		phaseRad: 0,
+	});
+	const vel = bodyVelocity(world.system, id, world.gameTime);
+	const drift = scale(vel, STEP_S);
+	const { massT } = HULL_SPECS.courier;
+	const flown = (x: number, speed: number): FleetShip => ({
+		id: "raider",
+		projected: false,
+		motion: {
+			massT,
+			primitives: hullSolid("courier"),
+			start: shipPose(at(x), across, up),
+			end: shipPose(
+				add(add(at(x), drift), scale(across, speed * STEP_S)),
+				across,
+				up,
+			),
+			velStart: add(vel, scale(across, speed)),
+			velEnd: add(vel, scale(across, speed)),
+		},
+	});
+	const { fleet } = stepWorld(
+		world,
+		{ nose: across, up, rates: { pitch: 0, yaw: 0, roll: 0 } },
+		{
+			stick: { pitch: 0, yaw: 0, roll: 0 },
+			turnAssist: true,
+			translation: {
+				demand: speedDemand(0),
+				assist: false,
+				frame: { start: vel, end: vel },
+			},
+		},
+		STEP_S,
+		flightPerformance("courier"),
+		hullSolid("courier"),
+		[],
+		[flown(5.85, 1)],
+		[staged],
+	);
+	expect(fleet[0].impacts.map((impact) => impact.with)).toEqual([id]);
+});
+
 describe("the solids one step can reach", () => {
+	test("hold no staged hull unless one is given", () => {
+		const { system, gameTime } = makeWorld(1);
+		expect(worldStarts(system, gameTime).extraSolids).toEqual([]);
+	});
+
 	const reach = (
 		world: World,
 		extra: (BerthedSolid | PosedSolid)[],

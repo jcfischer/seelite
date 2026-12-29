@@ -106,6 +106,12 @@ function* faces({ centre, axes, half }: Box) {
 	}
 }
 
+const NOTICEABLE_KM = 0.0025;
+const largest = (values: readonly number[]) =>
+	values.reduce((most, value) => Math.max(most, value), 0);
+const share = (values: readonly number[]) =>
+	values.filter((value) => value > NOTICEABLE_KM).length / values.length;
+
 /** How far the drawn hull stands outside its solid shape, and how far that shape's surface stands from anything drawn. Both read the station's static frame. */
 export function hullFit(drawn: Object3D, primitives: readonly Primitive[]) {
 	const boxes = boxesOf(primitives);
@@ -115,18 +121,21 @@ export function hullFit(drawn: Object3D, primitives: readonly Primitive[]) {
 		const mesh = part as Mesh;
 		if (mesh.isMesh && !crewed(mesh)) sampleTriangles(mesh, surface.put);
 	});
-	let drawnOutsideKm = 0;
-	for (const p of surface.points)
-		drawnOutsideKm = Math.max(
-			drawnOutsideKm,
-			Math.min(...boxes.map((box) => outsideKm(box, p))),
-		);
-	let emptyKm = 0;
+	const drawnOutside = surface.points.map((p) =>
+		Math.min(...boxes.map((box) => outsideKm(box, p))),
+	);
+	const empty: number[] = [];
 	for (const box of boxes)
 		for (const p of faces(box))
 			if (!boxes.some((other) => other !== box && outsideKm(other, p) < 0))
-				emptyKm = Math.max(emptyKm, surface.nearestKm(p));
-	return { samples: surface.points.length, drawnOutsideKm, emptyKm };
+				empty.push(surface.nearestKm(p));
+	return {
+		samples: surface.points.length,
+		drawnOutsideKm: largest(drawnOutside),
+		drawnOutsideShare: share(drawnOutside),
+		emptyKm: largest(empty),
+		emptyShare: share(empty),
+	};
 }
 
 /** How deep the deepest of these points lies inside the solid shape; negative when all are outside. */
