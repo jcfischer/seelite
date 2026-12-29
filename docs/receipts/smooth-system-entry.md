@@ -179,6 +179,48 @@ Evidence, not committed: `c-base-t`, `c-pace-t`, `g-pace-t` (traces),
 `g-pace-1` to `g-pace-3` (`.log`), and the scripts `attr.mjs`,
 `when.mjs` and `spans.mjs`.
 
+## Follow-up: the arrival compile frames (#1663)
+
+A trace of main's arrival showed two frames of about 33 ms. In the first,
+programs went from 144 to 156; in the second, from 157 to 166. The relief
+warm-up was most of both: of its 107 ms over the arrival, 103 ms was
+`renderer.compile`, because every step compiled the far, approach and near
+scenes whole. Only the planet surfaces change from one step to the next, but
+a whole-scene compile recomputes the program parameters of every material in
+the scene.
+
+1. **Relief warm-up.** Each step now compiles only the body groups, each
+   against the layer scene that holds it, so the lights and the environment
+   in the program key are the same as before. The class walk compiles only
+   the visual it walks. The relief warm-up fell from 107 ms to 5.2 ms over
+   the arrival.
+2. **World compile.** The programs the warm-up no longer compiled moved to
+   `compileWorld`, which compiled the three scenes in one step: 20 programs
+   in one 34.5 ms frame. It now compiles the scenes' children one at a time
+   and yields once a frame's share (`WORLD_COMPILE_BUDGET_MS`) is spent. In
+   the trace it took four frames, at 1 to 8 ms each, before the far and
+   approach layers were released.
+
+| Measure | Main (`d5caaf87`) | This branch |
+| --- | --- | --- |
+| Relief warm-up over the arrival, traced | 107.1 ms | 5.2 ms |
+| Arrival frames over 20 ms, traced | 2 (33.8, 33.3 ms) | 0 (worst 18.7 ms) |
+| Arrival frames over 20 ms, untraced, 3 runs each | 1 run with one 33.3 ms frame | none (worst 18.7 ms) |
+
+The main traced run shared the machine with another session's probe at a
+load average of 14; the branch's final traced run did not. The untraced runs
+alternated branch and main with the machine free (load average 7-10). Main
+had the frame in only one of three untraced runs, so at frame level on this
+machine the change shows as a 33 ms frame that no longer happens, not as a
+shorter typical frame. Three runs of the instrument timed out at the new-game
+step under load averages of 14-24 (one on main, two on this branch) and gave
+no figures.
+
+Evidence, not committed: `arr-base2` (main, traced), `arr-b1` (relief
+warm-up only, traced), `arr-b2` (both changes, traced), `arr-u-base-1` to
+`arr-u-base-3` and `arr-u-pace-1` to `arr-u-pace-3` (`.log`), `ps.log`
+(`probe-planet-surfaces`).
+
 ## Evidence files
 
 Kept in the session scratchpad and not committed: `base1`, `prod1-4`,
