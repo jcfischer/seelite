@@ -275,6 +275,8 @@ function settleLoad(
 			terminal(state, load, "lost", now);
 			return;
 		}
+		if (load.unload && (event.completedAtS ?? now) < load.unload.completedAtS)
+			return "early";
 		if (load.interruptedAtS !== undefined && !event.station)
 			return "interrupted";
 		if (event.completedAtS === undefined) {

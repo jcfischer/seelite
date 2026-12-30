@@ -954,3 +954,26 @@ test("an unhelped mechanical tow returns the intact cargo to the home berth", ()
 	expect(towed.galaxies[0].freight!.stations[load.from]).toBeUndefined();
 	expect(towed.galaxies[0].freight!.stations[load.to]).toBeUndefined();
 });
+
+test("a saved delayed unload owns its completion even when the unobserved carrier is operational", () => {
+	const f = freightVoyage();
+	const load = f.world.galaxies[0].freight!.loads[0];
+	const completion = f.leg.completedAtS + 600;
+	const booked = commitFreight(f.world, 0, undefined, {
+		kind: "book-unload",
+		id: freightLoadId(load),
+		station: load.to,
+		completedAtS: completion,
+	}).world;
+	const before = reload(advanceTo(booked, f.leg.completedAtS + 1));
+	expect(settleFreightAway(before, f.galaxy.systems[3])).toBe(before);
+	expect(
+		unloadFreight(before, f.record, [{ route: f.route, instance: 0 }]),
+	).toBe(before);
+	const arrived = reload(advanceTo(before, completion));
+	expect(arrived.galaxies[0].freight!.loads).toEqual([]);
+	for (const line of load.lines)
+		expect(
+			arrived.galaxies[0].freight!.stations[load.to].goods[line.good],
+		).toBe(line.units);
+});

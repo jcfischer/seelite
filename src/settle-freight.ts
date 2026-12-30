@@ -25,7 +25,7 @@ export function settleFreightLoad(
 	galaxyIndex: number,
 	load: FreightLoad,
 ): WorldState {
-	if (load.loss) return world;
+	if (load.loss || load.unload) return world;
 	const env = world.galaxies[galaxyIndex];
 	const carrier = effectiveCarrier(env, load.carrier, world.gameTime, world);
 	if (
@@ -41,6 +41,17 @@ export function settleFreightLoad(
 				playerRole: "none",
 			},
 		}).world;
+	if (
+		env.missingShipments.some(
+			(row) =>
+				row.binding.key === load.carrier &&
+				row.binding.instance === load.instance &&
+				row.binding.voyage === load.voyage &&
+				row.binding.direction === load.direction &&
+				row.phase !== "scheduled",
+		)
+	)
+		return world;
 	if (carrier.condition !== "operational" || world.gameTime < load.arrivalAtS)
 		return world;
 	const galaxy = generateGalaxy(world.seed, galaxyIndex);
