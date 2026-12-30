@@ -180,6 +180,7 @@ test("deposit controls admit the three reservable refusals and omit locked, owne
 		const held = { ...offer, accepted: false as const, reason };
 		expect(canReserveFor(held)).toBe(true);
 		expect(actions(yardControls(i, [held]))).toEqual([
+			{ type: "yard-start", hull: "freighter", yard: "0/0:station-shipyard" },
 			{ type: "yard-deposit", hull: "freighter", good: "Alloys", quantity: 1 },
 		]);
 	}

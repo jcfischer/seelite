@@ -818,6 +818,7 @@ const OWNERS = Object.freeze({
 	],
 	"probe-shipyard.mjs": [
 		"scripts/probe-shipyard.mjs",
+		"scripts/lib/yard-deposit-probe.mjs",
 		"src/station-visit.ts",
 		"src/station-console.ts",
 		"src/station-commerce.ts",
