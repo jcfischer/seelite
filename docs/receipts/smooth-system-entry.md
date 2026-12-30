@@ -227,3 +227,34 @@ Kept in the session scratchpad and not committed: `base1`, `prod1-4`,
 `fix1`, `fix2`, `fix2cpu`, `ng1-6`, `jw1-2`, `jd1-12`, `lod1-6`, `fu1-7`,
 `rv1-2`, `jt1` (`.txt` output, `.json` traces), and the benchmark scripts
 `upload-bench.mjs`, `strip-bench*.mjs`, `eq-check.mjs` and `audio-bench.mjs`.
+
+## Follow-up: the frame after the cut (#1663)
+
+The intermittent 33-50 ms frame at the jump is the frame after `performJump`,
+the first arrival step. The instrument still counts it in the charge phase,
+because the `jump-arrived` mark is set after a poll. On main that frame ran
+the first collision step in the new system, which built and measured the
+proxies of stations never seen before (`stationProxyOf`, `proxyReachKm`),
+and the arrival sky bake (`bakeSky`). In a traced main run the frame took
+34.0 ms: the collision step 11.3 ms, the sky bake 11.4 ms, the render 5.5 ms.
+Its script time sits near the frame budget, so whether it drops a vsync
+depends on load. The new texture in that frame comes from the sky bake's
+PMREM, on every jump, slow or not.
+
+The charge now builds and measures each destination station's proxy, one
+per frame (`warmStationProxies`), before it fills the hauler bounds.
+
+| Frame after the cut, untraced, 3 alternating runs each | Main | This branch |
+| --- | --- | --- |
+| Script time | 22.8-24.2 ms | 13.0-17.6 ms |
+| Runs with a frame over 20 ms | 0 | 0 |
+
+Every run shared the machine with the daily probe suite (load average
+6-13). The 33 ms interval appeared in one main run outside this table, so
+the evidence is the drop in script time, not a frame count. The sky bake,
+11-14 ms traced, is what remains in that frame. Charge frames stayed at or
+under 18.8 ms.
+
+Evidence, not committed: `cf-t1`, `cf-fix-t1` (traces), `cf-1`,
+`ab-base1-1` to `ab-base3-1`, `ab-fix1-1` to `ab-fix3-1` (`.log`), and the
+scripts `cut.mjs`, `runab.sh` and `frameattr.mjs`.
