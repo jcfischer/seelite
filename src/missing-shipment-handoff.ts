@@ -53,6 +53,8 @@ import {
 	passageTaken,
 } from "./survivor-passage";
 import type { WorldState } from "./world-state";
+import { commitFreight } from "./world-state";
+import { findLoad, freightLoadId } from "./freight-state";
 
 export type { ShipmentPort } from "./shipment-port";
 export { shipmentPortRefusal } from "./shipment-port";
@@ -235,8 +237,7 @@ function supplyFence(
 	world: WorldState,
 	row: MissingShipmentRow,
 	port: ShipmentPort,
-	at: number,
-	holdT: number,
+	{ at, holdT, stock }: { at: number; holdT: number; stock: boolean },
 ): WorldState {
 	const { station } = stationAt(
 		world.seed,
@@ -256,7 +257,15 @@ function supplyFence(
 			holdT,
 		}),
 	};
-	return { ...world, galaxies };
+	const supplied = { ...world, galaxies };
+	return stock && env.freight?.stockDeficits
+		? commitFreight(supplied, port.galaxy, undefined, {
+				kind: "trade",
+				station: key,
+				good: row.binding.good,
+				units: 1,
+			}).world
+		: supplied;
 }
 
 /**
@@ -329,17 +338,25 @@ function relieveShortage(
 	const key = carrierKey(b.system, station!.localCarrierId);
 	const env = world.galaxies[galaxy];
 	const atMin = Math.max(at / 60, env.deficits[key]?.updatedAt ?? 0);
-	const short = readDeficit(env.deficits, key, b.good, atMin);
-	if (short <= 0) return world;
+	const relieve = (map: typeof env.deficits) => {
+		const short = readDeficit(map, key, b.good, atMin);
+		return short <= 0
+			? map
+			: recordTrade(map, key, {
+					goodName: b.good,
+					units: -Math.min(1, short),
+					gameTimeMin: atMin,
+					holdT,
+				});
+	};
+	const deficits = relieve(env.deficits);
+	const stockDeficits =
+		env.freight?.stockDeficits && relieve(env.freight.stockDeficits);
 	const galaxies = [...world.galaxies];
 	galaxies[galaxy] = {
 		...env,
-		deficits: recordTrade(env.deficits, key, {
-			goodName: b.good,
-			units: -Math.min(1, short),
-			gameTimeMin: atMin,
-			holdT,
-		}),
+		deficits,
+		...(stockDeficits ? { freight: { ...env.freight!, stockDeficits } } : {}),
 	};
 	return { ...world, galaxies };
 }
@@ -466,7 +483,35 @@ export function shipmentHandedOver(
 		...(done ? { resolvedAtS: at } : {}),
 	});
 	const moved = withShipment(world, galaxy, settled);
-	if (item === "cargo-fence") return supplyFence(moved, row, port, at, holdT);
+	if (
+		row.binding.loadedAtS !== undefined &&
+		(item === "cargo" || isTitleStep(item))
+	) {
+		const load = findLoad(world.galaxies[galaxy].freight?.loads, row.binding);
+		if (!load) return world;
+		const station = stationAt(
+			world.seed,
+			port.galaxy,
+			port.system,
+			port.stationId,
+		).station!;
+		const out = commitFreight(moved, galaxy, undefined, {
+			kind: "recover",
+			id: freightLoadId(load),
+			receivingGalaxy: port.galaxy,
+			good: row.binding.good,
+			units: 1,
+			...(item === "cargo" || item === "cargo-fence"
+				? { station: carrierKey(port.system, station.localCarrierId) }
+				: {}),
+		});
+		if (out.refused) return world;
+		return item === "cargo-fence"
+			? supplyFence(out.world, row, port, { at, holdT, stock: false })
+			: out.world;
+	}
+	if (item === "cargo-fence")
+		return supplyFence(moved, row, port, { at, holdT, stock: true });
 	return item === "cargo"
 		? relieveShortage(moved, galaxy, row, at, holdT)
 		: moved;

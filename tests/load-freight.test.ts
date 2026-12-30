@@ -570,6 +570,18 @@ test("a real carrier destruction drops the committed cargo once, including after
 				tonnes: c.tonnes,
 			}));
 	expect(cargo()).toEqual(manifest);
+	for (const canister of g.leg.canisters.filter((c: { commodity: string }) =>
+		manifest.some((l) => l.good === c.commodity),
+	))
+		expect(canister.freight).toEqual({
+			galaxy: 0,
+			id: freightLoadId({
+				carrier: actor.key,
+				instance: 0,
+				voyage: 7,
+				direction: "outbound",
+			}),
+		});
 	expect(g.commerceWorld.galaxies[0].freight.loads[0].loss.atS).toBe(
 		g.world.gameTime,
 	);

@@ -203,6 +203,7 @@ export type MarketRowFn = (
 
 export interface StationMarketScreenInput {
 	stockMovements?: Readonly<Record<string, number>>;
+	stockDeficitOf?: (goodName: string) => number;
 	station: MarketStation;
 	/** The system's economy, 0…7. */
 	economy: number;
@@ -284,7 +285,7 @@ export function stationMarketScreen(
 		const { buyCr, sellCr } = quote(midCr, displayTL);
 		const quantity = shelfQuantity(
 			base.quantity,
-			deficit,
+			input.stockDeficitOf?.(commodity.name) ?? deficit,
 			input.stockMovements?.[commodity.name],
 		);
 		if (deficit === 0)

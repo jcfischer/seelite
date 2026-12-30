@@ -281,6 +281,7 @@ export interface StationCommerceInput {
 	manufacture?: boolean;
 	yardLocation?: YardLocation;
 	stockMovements?: Readonly<Record<string, number>>;
+	stockDeficits?: DeficitMap;
 	occupiedRescueBerths?: readonly string[];
 	services?: Partial<Record<CapabilityService, boolean>>;
 	commander: CommanderState;
@@ -392,6 +393,11 @@ export type StationCommerceResult = (
 			commander: CommanderState;
 			deficits: DeficitMap;
 			notice?: string;
+			stockTrades?: readonly {
+				station: CarrierKey;
+				good: string;
+				units: number;
+			}[];
 			/** A hull purchase's auto-sale (#556 D6), for the ladder to bank;
 			 *  absent on every other action. */
 			sold?: readonly SoldLot[];
@@ -802,6 +808,15 @@ function stationTransaction(
 					deficits: offer.deficits,
 					...(offer.manufacture ? { manufacture: offer.manufacture } : {}),
 					sold: offer.sold,
+					...(input.stockDeficits
+						? {
+								stockTrades: offer.sold.map((lot) => ({
+									station: input.stationKey,
+									good: lot.good,
+									units: lot.units,
+								})),
+							}
+						: {}),
 					...(offer.notice ? { notice: offer.notice } : {}),
 				}
 			: rejected(input, offer.reason);
@@ -996,7 +1011,14 @@ function stationTransaction(
 	const priceCr = action.type === "buy-commodity" ? q.buyCr : q.sellCr;
 	const shelf = shelfQuantity(
 		base.quantity,
-		deficit,
+		input.stockDeficits
+			? readDeficit(
+					input.stockDeficits,
+					input.stationKey,
+					good.name,
+					input.gameTimeMin,
+				)
+			: deficit,
 		input.stockMovements?.[good.name],
 	);
 	if (action.type === "buy-commodity") {
@@ -1032,6 +1054,17 @@ function stationTransaction(
 					),
 				),
 			},
+			...(input.stockDeficits
+				? {
+						stockTrades: [
+							{
+								station: input.stationKey,
+								good: good.name,
+								units: -quantity,
+							},
+						],
+					}
+				: {}),
 			deficits: recordTrade(input.deficits, input.stationKey, {
 				goodName: good.name,
 				units: quantity,
@@ -1069,6 +1102,17 @@ function stationTransaction(
 			),
 			...(firstOreNotice ? { firstOreNoticeSeen: true as const } : {}),
 		},
+		...(input.stockDeficits
+			? {
+					stockTrades: [
+						{
+							station: input.stationKey,
+							good: good.name,
+							units: quantity,
+						},
+					],
+				}
+			: {}),
 		deficits: recordTrade(input.deficits, input.stationKey, {
 			goodName: good.name,
 			units: -quantity,

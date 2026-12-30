@@ -1,3 +1,5 @@
+import { unloadFreight } from "./unload-freight";
+import { findLoad, freightLoadId } from "./freight-state";
 import {
 	committedManifest,
 	departureVoyage,
@@ -3355,6 +3357,22 @@ class Game {
 		dockingStates: () => this.visit.dockingStates,
 		laneRequests: () => this.visit.laneRequests,
 		dock: () => this.visit.dock,
+		arrivals: (routes) => {
+			const { galaxy } = this.world.system.record;
+			if (!this.commerceWorld.galaxies[galaxy].freight?.loads.length) return;
+			const world = this.worldAtClock();
+			const received = unloadFreight(
+				world,
+				this.world.system.record,
+				routes
+					.filter((route) => !this.trafficEngagements.has(route.key))
+					.map((route) => ({
+						route,
+						instance: this.carrierCondition(route.key).instanceOrdinal,
+					})),
+			);
+			if (received !== world) this.adoptWorld(received);
+		},
 		departures: (launches) => {
 			if (!this.industryPolicy?.freight) return;
 			const voyages = launches.flatMap(({ actor, route }) => {
@@ -9065,9 +9083,22 @@ class Game {
 			this.adoptWorld(spent.world);
 		}
 		const tethered = this.leaveWreck(actor.key, engagement.flight.ship.pos);
+		const lostLoad = findLoad(
+			spent.world.galaxies[this.world.system.record.galaxy].freight?.loads,
+			{ key: actor.key, instance, voyage: engagement.voyageOrdinal },
+		);
 		this.leg.canisters = [
 			...this.leg.canisters,
 			...dropManifestCanisters({
+				...(lostLoad
+					? {
+							freight: {
+								galaxy: this.world.system.record.galaxy,
+								id: freightLoadId(lostLoad),
+								goods: lostLoad.lines.map((l) => l.good),
+							},
+						}
+					: {}),
 				systemSeed: this.trafficHomeRecord(actor).seed,
 				key: actor.key,
 				manifest: withoutWreckTonne(manifest, tethered),
@@ -15821,6 +15852,7 @@ class Game {
 					commodity: canister.commodity,
 					tonnes: canister.tonnes,
 					fitting: canister.fitting,
+					freight: canister.freight,
 				});
 				if (outcome.holdings === before) return 0;
 				// The adopt point saves an accepted canister (#631): one dirty
@@ -20286,6 +20318,15 @@ class Game {
 			stationMarketScreen({
 				station: market,
 				stockMovements: envelope.freight?.stations[stationKey]?.goods,
+				stockDeficitOf:
+					envelope.freight?.stockDeficits &&
+					((good) =>
+						readDeficit(
+							envelope.freight!.stockDeficits!,
+							stationKey,
+							good,
+							gameTimeMin,
+						)),
 				economy,
 				gameTimeMin,
 				deficitOf: (goodName) =>
@@ -21582,6 +21623,7 @@ class Game {
 			commander: this.commander,
 			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
+			stockDeficits: context.envelope.freight?.stockDeficits,
 			stockMovements:
 				context.envelope.freight?.stations[context.stationKey]?.goods,
 			station: context.market,

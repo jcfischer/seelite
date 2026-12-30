@@ -154,6 +154,7 @@ export const CANISTER_FADE_S = 10;
 export const CANISTER_KEEP_FRACTION = 0.2;
 
 export interface Canister {
+	freight?: { galaxy: number; id: string };
 	id: string;
 	commodity: string;
 	fitting?: FittedModule;
@@ -273,6 +274,7 @@ function dropStream(kill: {
  * ejection is drawn, on the kill's own stream as a raider's is.
  */
 export function dropManifestCanisters(kill: {
+	freight?: { galaxy: number; id: string; goods: readonly string[] };
 	systemSeed: number;
 	key: CarrierKey;
 	manifest: readonly { good: string; tonnes: number }[];
@@ -284,13 +286,16 @@ export function dropManifestCanisters(kill: {
 }): Canister[] {
 	if (kill.manifest.length === 0) return [];
 	const { second, rand } = dropStream(kill);
-	return ejectionRing(kill, rand, kill.manifest.length).map((vel, i) =>
-		canisterAt(kill, second, i, {
+	return ejectionRing(kill, rand, kill.manifest.length).map((vel, i) => ({
+		...canisterAt(kill, second, i, {
 			commodity: kill.manifest[i].good,
 			tonnes: kill.manifest[i].tonnes,
 			vel,
 		}),
-	);
+		...(kill.freight?.goods.includes(kill.manifest[i].good)
+			? { freight: { galaxy: kill.freight.galaxy, id: kill.freight.id } }
+			: {}),
+	}));
 }
 
 /**

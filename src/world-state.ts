@@ -28,18 +28,24 @@ import {
 	parseFreightManifest,
 	freightLoadId,
 	findLoad,
+	matchesFreightLeg,
 	loadManifest,
 	reduceFreight,
 } from "./freight-state";
 import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
-import { attackedPos, freedArrivalS } from "./incident-attack-place";
+import {
+	attackedPos,
+	cruisesAtS,
+	freedArrivalS,
+	freedVoyage,
+} from "./incident-attack-place";
 import { drawAttacker, drawIncidentCause } from "./incident-cause";
 import {
 	hearIncidents,
 	type IncidentReport,
 	parseIncidentReports,
 } from "./incident-reports";
-import { carrierActor } from "./incident-resume";
+import { carrierActor, resumedFlight, resumesAtS } from "./incident-resume";
 import {
 	adriftEndS,
 	advanceIncident,
@@ -80,6 +86,7 @@ import {
 	type ShipmentObservation,
 } from "./missing-shipment-state";
 import { oreGood } from "./ore-goods";
+import { CANISTER_LIFETIME_S } from "./raider-wreck";
 import {
 	trafficAttack,
 	trafficBreakdown,
@@ -1562,7 +1569,7 @@ export function freightStockNow(
 	const env = world.galaxies[record.galaxy];
 	const snapshot = freightSnapshot({
 		records: [record],
-		deficits: env.deficits,
+		deficits: env.freight?.stockDeficits ?? env.deficits,
 		atS: world.gameTime,
 		open: (port) =>
 			stationServices(world, env.galaxyIndex, port).market !== false,
@@ -2184,15 +2191,16 @@ function applyShortage(
 	galaxyIndex: number,
 	b: MissingShipmentRow["binding"],
 	handedOverT: number,
+	deficits = world.galaxies[galaxyIndex].deficits,
 ): GalaxyEnvelope["deficits"] {
-	const env = world.galaxies[galaxyIndex];
+	if (b.loadedAtS !== undefined) return deficits;
 	const dueAtS = shortageDueAtS(b);
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
 	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
 	const key = carrierKey(b.system, station.localCarrierId);
 	const dueMin = dueAtS / 60;
-	const atMin = Math.max(dueMin, env.deficits[key]?.updatedAt ?? dueMin);
-	return recordTrade(env.deficits, key, {
+	const atMin = Math.max(dueMin, deficits[key]?.updatedAt ?? dueMin);
+	return recordTrade(deficits, key, {
 		goodName: b.good,
 		units: decayDeficit(b.tonnes - handedOverT, atMin - dueMin),
 		gameTimeMin: atMin,
@@ -2219,7 +2227,24 @@ function settleShipmentShortage(
 		row.items.cargo.state === "handed-over" ? 1 : 0,
 	);
 	const galaxies = [...world.galaxies];
-	galaxies[galaxyIndex] = { ...env, deficits };
+	galaxies[galaxyIndex] = {
+		...env,
+		deficits,
+		...(env.freight?.stockDeficits
+			? {
+					freight: {
+						...env.freight,
+						stockDeficits: applyShortage(
+							world,
+							galaxyIndex,
+							b,
+							row.items.cargo.state === "handed-over" ? 1 : 0,
+							env.freight.stockDeficits,
+						),
+					},
+				}
+			: {}),
+	};
 	return withShipment({ ...world, galaxies }, galaxyIndex, {
 		...row,
 		marketAppliedAtS: dueAtS,
@@ -2238,6 +2263,20 @@ function settleFreedShortages(
 		galaxies[galaxyIndex] = {
 			...env,
 			deficits: applyShortage(current, galaxyIndex, owed.binding, 0),
+			...(env.freight?.stockDeficits
+				? {
+						freight: {
+							...env.freight,
+							stockDeficits: applyShortage(
+								current,
+								galaxyIndex,
+								owed.binding,
+								0,
+								env.freight.stockDeficits,
+							),
+						},
+					}
+				: {}),
 			freedShortages: env.freedShortages!.filter((o) => o !== owed),
 		};
 		current = { ...current, galaxies };
@@ -2250,22 +2289,86 @@ function settleShipmentDelivery(
 	galaxyIndex: number,
 	row: MissingShipmentRow,
 ): WorldState {
-	if (deliveryDueS(row) === undefined) return world;
+	const due = deliveryDueS(row);
+	if (world.gameTime < (due ?? adriftEndS(row))) return world;
+	const broughtHome = due === undefined;
 	const env = world.galaxies[galaxyIndex];
 	const b = row.binding;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
 	const station = generateContents(record).stations.find((s) => s.id === b.to)!;
 	const key = carrierKey(b.system, station.localCarrierId);
+	if (b.loadedAtS !== undefined) {
+		const load = findLoad(env.freight?.loads, b);
+
+		if (!load || load.unload) return world;
+		if (row.cause !== "failure" && row.phase !== "freed") return world;
+		const receiving = broughtHome
+			? carrierKey(b.system, carrierActor(world.seed, b).homeStationId)
+			: key;
+		let completedAtS = adriftEndS(row);
+		if (!broughtHome) {
+			const voyage = row.phase === "freed" ? freedVoyage(world.seed, row) : row;
+			const startsAtS =
+				row.phase === "freed"
+					? cruisesAtS(row)
+					: resumesAtS(row.timeline!.aidAtS!);
+			const route = resumedFlight(
+				world.seed,
+				voyage,
+				startsAtS,
+			)(world.gameTime + 86400);
+			// Stryker disable next-line ConditionalExpression: a full day after its recorded approach is beyond the generated docking leg, so valid resumed routes carry completion. https://github.com/jcfischer/seelite/issues/1457
+			if (route.completedAtS === undefined) return world;
+			completedAtS = route.completedAtS;
+		}
+		return commitFreight(world, galaxyIndex, undefined, {
+			kind: "book-unload",
+			id: freightLoadId(load),
+			station: receiving,
+			completedAtS,
+		}).world;
+	}
+	// Stryker disable next-line ConditionalExpression: the legacy shortage has fully decayed by the time it is home eight hours later, so falling through still moves no stock. https://github.com/jcfischer/seelite/issues/1457
+	if (broughtHome) return world;
 	const atMin = world.gameTime / 60;
-	const owedT = Math.min(
-		decayDeficit(b.tonnes, atMin - shortageDueAtS(b) / 60),
-		readDeficit(env.deficits, key, b.good, atMin),
+	const owedT = Math.max(
+		0,
+		Math.min(
+			decayDeficit(b.tonnes, atMin - shortageDueAtS(b) / 60),
+			readDeficit(env.deficits, key, b.good, atMin),
+		),
 	);
-	// Stryker disable next-line EqualityOperator: a delivery against no shortage records a trade of nothing
-	if (owedT <= 0) return world;
+	const physical = env.freight?.stockDeficits;
+	const stockOwed = physical
+		? Math.min(
+				decayDeficit(b.tonnes, atMin - shortageDueAtS(b) / 60),
+				readDeficit(physical, key, b.good, atMin),
+			)
+		: 0;
+	// Stryker disable next-line EqualityOperator,ConditionalExpression: falling through with no owed quantity records a zero trade and changes no stock. https://github.com/jcfischer/seelite/issues/1457
+	if (owedT <= 0 && stockOwed <= 0) return world;
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = {
 		...env,
+		// Stryker disable next-line EqualityOperator: >= at zero only records a zero trade, with the same stock and future decay. https://github.com/jcfischer/seelite/issues/1457
+		...(physical && stockOwed > 0
+			? {
+					freight: {
+						...env.freight!,
+						stockDeficits: recordTrade(physical, key, {
+							goodName: b.good,
+							units: -stockOwed,
+							gameTimeMin: atMin,
+							holdT: freighterCapacityT(
+								record.seed,
+								b.key,
+								b.instance,
+								"freighter",
+							),
+						}),
+					},
+				}
+			: {}),
 		deficits: recordTrade(env.deficits, key, {
 			goodName: b.good,
 			units: -owedT,
@@ -2281,14 +2384,77 @@ function settleShipmentTime(
 	galaxyIndex: number,
 	row: MissingShipmentRow,
 ): WorldState {
+	const delivered =
+		row.binding.loadedAtS === undefined
+			? world
+			: settleShipmentDelivery(world, galaxyIndex, row);
 	const next = advanceIncident(row, world.gameTime);
 	// Stryker disable next-line ConditionalExpression: writing an unchanged row back gives an equal world
-	if (next === row) return world;
+	if (next === row) return delivered;
 	return withShipment(
-		settleShipmentDelivery(world, galaxyIndex, row),
+		settleShipmentDelivery(delivered, galaxyIndex, row),
 		galaxyIndex,
 		next,
 	);
+}
+
+function settleBookedFreight(world: WorldState): WorldState {
+	let current = world;
+	for (const env of world.galaxies) {
+		// Stryker disable next-line ArrayDeclaration: the inserted string has no unload receipt and is skipped. https://github.com/jcfischer/seelite/issues/1457
+		for (const load of env.freight?.loads ?? []) {
+			const receipt = load.unload;
+			if (!receipt || receipt.completedAtS > world.gameTime) continue;
+			if (!load.loss) {
+				current = commitFreight(current, env.galaxyIndex, undefined, {
+					kind: "receive",
+					id: freightLoadId(load),
+					...receipt,
+				}).world;
+				continue;
+			}
+			for (const line of load.lines) {
+				const units = line.units - line.recovered;
+				if (units)
+					current = commitFreight(current, env.galaxyIndex, undefined, {
+						kind: "recover",
+						id: freightLoadId(load),
+						good: line.good,
+						units,
+						station: receipt.station,
+					}).world;
+			}
+		}
+	}
+	return current;
+}
+
+function retireFreightLosses(world: WorldState): WorldState {
+	let current = world;
+	for (const env of world.galaxies) {
+		if (env.freight?.stockDeficits === undefined) continue;
+		for (const load of env.freight.loads) {
+			if (
+				load.unload ||
+				!load.loss ||
+				load.loss.atS + CANISTER_LIFETIME_S > world.gameTime
+			)
+				continue;
+			const pending = env.missingShipments.some(
+				(row) =>
+					matchesFreightLeg(load, row.binding) &&
+					(row.items.cargo.state === "held" ||
+						(row.items.cargo.state === "wreck" &&
+							row.timeline?.expiredAtS === undefined)),
+			);
+			if (pending) continue;
+			current = commitFreight(current, env.galaxyIndex, undefined, {
+				kind: "write-off",
+				id: freightLoadId(load),
+			}).world;
+		}
+	}
+	return current;
 }
 
 export interface IndustryPolicy {
@@ -2321,12 +2487,57 @@ export function commitFreight(
 	)
 		return { world, refused: "disabled" };
 	const env = world.galaxies[galaxyIndex];
-	const out = reduceFreight(env.freight, event, world.gameTime);
+	const receivingGalaxy =
+		// Stryker disable next-line ConditionalExpression: true is equivalent because other event kinds have no receivingGalaxy and fall back to the origin. https://github.com/jcfischer/seelite/issues/1457
+		event.kind === "recover"
+			? (event.receivingGalaxy ?? galaxyIndex)
+			: galaxyIndex;
+	assertGalaxy(receivingGalaxy);
+	const reduction =
+		// Stryker disable next-line ConditionalExpression: true for the type guard is equivalent; only recover can select a different receivingGalaxy. https://github.com/jcfischer/seelite/issues/1457
+		event.kind === "recover" && receivingGalaxy !== galaxyIndex
+			? { ...event, station: undefined }
+			: event;
+	const out = reduceFreight(env.freight, reduction, world.gameTime);
 	if ("refused" in out) return { world, refused: out.refused };
+	if (event.kind === "trade" && !out.state.stockDeficits)
+		out.state.stockDeficits = structuredClone(env.deficits);
 	const freight = parseFreight(out.state, world.gameTime, parseProvenance);
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = { ...env, freight };
-	return { world: { ...world, galaxies } };
+	const settled = { ...world, galaxies };
+	if (
+		// Stryker disable next-line ConditionalExpression: true for the type guard is equivalent; other events keep the origin galaxy. https://github.com/jcfischer/seelite/issues/1457
+		event.kind === "recover" &&
+		receivingGalaxy !== galaxyIndex &&
+		event.station
+	)
+		return commitFreight(settled, receivingGalaxy, undefined, {
+			kind: "trade",
+			station: event.station,
+			good: event.good,
+			units: event.units,
+		});
+	return { world: settled };
+}
+
+/** Commit the till's price mark and physical stock movement at one world clock. */
+export function recordMarketStock(
+	world: WorldState,
+	galaxyIndex: number,
+	event: {
+		deficits: DeficitMap;
+		at: number;
+		movements?: readonly { station: CarrierKey; good: string; units: number }[];
+	},
+): WorldState {
+	let current = setDeficits(world, galaxyIndex, event.deficits, event.at);
+	for (const movement of event.movements ?? [])
+		current = commitFreight(current, galaxyIndex, undefined, {
+			kind: "trade",
+			...movement,
+		}).world;
+	return current;
 }
 
 /** A station's stock of a good: its generated baseline and what freight changed. */
@@ -2419,6 +2630,8 @@ export const advanceTo = (
 			for (const row of env.missingShipments)
 				current = settleShipmentTime(current, env.galaxyIndex, row);
 		current = hearIncidents(current, at);
+		current = settleBookedFreight(current);
+		current = retireFreightLosses(current);
 		if (industry) {
 			const { policy, onStep } = industry;
 			onStep(at, "clock");
@@ -2875,7 +3088,25 @@ export function applyTransition(
 
 	const galaxies = advanced.galaxies.slice();
 	galaxies[galaxyIndex] = envelope;
-	return { ...advanced, gameTime: event.occurredAt, galaxies };
+	const transitioned = { ...advanced, gameTime: event.occurredAt, galaxies };
+	const load = envelope.freight?.loads.find(
+		(l) =>
+			l.carrier === key &&
+			l.instance === current.instanceOrdinal &&
+			(!l.loss || l.unload !== undefined),
+	);
+	if (!load) return transitioned;
+	if (
+		event.kind === "disable" ||
+		event.kind === "destroy" ||
+		event.kind === "interrupt"
+	)
+		return commitFreight(transitioned, galaxyIndex, undefined, {
+			kind: "interrupt",
+			id: freightLoadId(load),
+		}).world;
+
+	return transitioned;
 }
 
 // ---------------------------------------------------------------------------
