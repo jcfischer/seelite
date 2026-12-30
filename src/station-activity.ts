@@ -337,7 +337,12 @@ export class StationActivity {
 			const distance = eye
 				? Math.hypot(m.pos.x - eye.x, m.pos.y - eye.y, m.pos.z - eye.z)
 				: a.distanceKm;
-			animate(activityClock(a) + index * 0.73, distance, a.quality ?? "high");
+			animate(
+				activityClock(a) + index * 0.73,
+				distance,
+				a.quality ?? "high",
+				a.seed,
+			);
 			if (a.stationId && isSolid(m.kind) && authored())
 				this.solid = {
 					id: a.stationId,
