@@ -1,8 +1,10 @@
 import { Group } from "three";
+import { installShippedInterceptorHull } from "../../scripts/lib/shipped-interceptor-hull";
 import { installShippedSevenShip } from "../../scripts/lib/shipped-seven-ships";
 import { slotBasis } from "../../src/docking";
 import type { HullId } from "../../src/hull";
 import {
+	advanceWorldClock,
 	type Angular,
 	bodyVelocity,
 	flightPerformance,
@@ -13,13 +15,50 @@ import {
 	stepWorld,
 } from "../../src/sim";
 import type { StationFormId, StationType } from "../../src/station";
-import { StationActivity } from "../../src/station-activity";
-import { stationSilhouetteKm } from "../../src/station-mesh";
-import { add, dot, scale, sub, type Vec3 } from "../../src/vec3";
+import {
+	type ActivityKind,
+	projectActivity,
+	StationActivity,
+} from "../../src/station-activity";
+import { type ShipyardForm, stationSilhouetteKm } from "../../src/station-mesh";
+import { add, dot, scale, sub, type Vec3, v3 } from "../../src/vec3";
 import { liveGame } from "../lib/game-methods";
 import { hullSolid } from "./hull-solid";
 
 export const STEP_S = 1 / 30;
+
+const STAGED_KIND = {
+	shipyard: "yard",
+	trade: "carrier",
+} as const satisfies Partial<Record<StationType, ActivityKind>>;
+export type StagingType = keyof typeof STAGED_KIND;
+
+const stagesOne = (type: StationType): type is StagingType =>
+	type in STAGED_KIND;
+
+/** The capital ship a port of this form stages at one moment, or undefined while it is away. */
+export const stagedShip = (
+	type: StagingType,
+	form: StationFormId,
+	when: { seed: number; time: number; parent?: Vec3 } = { seed: 0, time: 0 },
+) =>
+	projectActivity({
+		...when,
+		type,
+		distanceKm: 1,
+		silhouetteKm: stationSilhouetteKm(type, form),
+		traffic: [],
+		authoredYard: type === "shipyard" ? (form as ShipyardForm) : undefined,
+	}).find(({ kind }) => kind === STAGED_KIND[type]);
+
+/** Where that ship stands, in the station's static frame. */
+export function berthOf(type: StagingType, form: StationFormId): Vec3 {
+	const ship = stagedShip(type, form);
+	if (!ship) throw new Error(`nothing staged at ${type}/${form}`);
+	return v3(ship.pos.x, ship.pos.y, ship.pos.z);
+}
+
+const STAY_S = 60;
 
 function portWorld(type: StationType, formId: StationFormId) {
 	const wanted = type === "outpost" ? "refinery" : type;
@@ -44,6 +83,7 @@ export async function stagedPort(
 	if (authored) {
 		await installShippedSevenShip("dreadnought");
 		await installShippedSevenShip("carrier");
+		await installShippedInterceptorHull();
 	}
 	const { world, station } = portWorld(type, formId);
 	const { id } = station;
@@ -96,7 +136,19 @@ export async function stagedPort(
 			world.ship.pos,
 		);
 	};
+	const present = (time: number) =>
+		!stagesOne(type) ||
+		stagedShip(type, formId, {
+			seed: station.assemblySeed,
+			time,
+			parent: v3(0, 0, -1),
+		}) !== undefined;
+	const awaitStaged = () => {
+		while (!present(world.gameTime) || !present(world.gameTime + STAY_S))
+			advanceWorldClock(world, STAY_S);
+	};
 	const place = (at: Vec3, velocity: Vec3) => {
+		awaitStaged();
 		world.ship.pos = add(body().pos, turn(at));
 		world.ship.vel = add(
 			bodyVelocity(world.system, id, world.gameTime),
