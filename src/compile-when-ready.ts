@@ -126,7 +126,7 @@ export function compileWhenReady(
 export function lightFreeRoots(object: THREE.Object3D): THREE.Object3D[] {
 	let lit = false;
 	object.traverse((node) => {
-		if ("isLight" in node && node.isLight) lit = true;
+		if ((node as Partial<THREE.Light>).isLight) lit = true;
 	});
 	if (!lit) return [object];
 	return object.children.flatMap(lightFreeRoots);
