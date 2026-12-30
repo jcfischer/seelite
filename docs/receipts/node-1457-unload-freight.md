@@ -64,6 +64,6 @@ probes and claims no suite pass. It makes no visual judgement.
 
 ## Host gates
 
-- `npm test`: 12,517 passed, 0 failed.
-- `npm run test:mutation:changed`: one survivor on the booked-load guard in `src/settle-freight.ts`. A test added after that run fails against the mutant.
+- `npm test`: 12,517 passed, 0 failed, before the last guard test was added. That file then passed alone with 65 tests.
+- `npm run test:mutation:changed`: one survivor on the booked-load guard in `src/settle-freight.ts`. A test added after that run fails against the mutant, and the rerun on the final code left 0 survivors in 753 mutants across 14 files.
 - Typecheck, build, format, script lint, comment lint and launcher wiring passed.
