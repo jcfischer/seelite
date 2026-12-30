@@ -1,3 +1,4 @@
+import { chartedField } from "./asteroid-field";
 import type { CarrierKey } from "./carrier-key";
 import type { ManifestLine } from "./carrier-manifest";
 import type { SpeakerFacts } from "./conversation";
@@ -6,7 +7,6 @@ import { stationReportFacts } from "./incident-reports";
 import type { Standing } from "./legal";
 import {
 	cargoFacts,
-	chartedFieldHost,
 	pilotFacts,
 	stationShortage,
 	withStationFacts,
@@ -66,27 +66,25 @@ export class PilotTalk {
 
 	ship(moment: TalkMoment, ship: TalkingShip): SpeakerFacts {
 		const { world, now, standing } = moment;
-		const { record, actor, route, contentsFor } = ship;
+		const { record, actor, contentsFor } = ship;
 		const { leg, dueAtS } = this.legOf(moment, ship);
 		const inLocalTrade = actor.vocation === "local";
-		const host = chartedFieldHost(record, contentsFor(record.index));
+		const host = chartedField(record, contentsFor(record.index))?.hostId;
 		return pilotFacts({
 			heading: leg && {
 				station: stationName(ship, leg.to.system, leg.to.stationId),
-				dueAtS: dueAtS !== null && dueAtS > now ? dueAtS : null,
+				dueAtS: (dueAtS ?? 0) > now ? dueAtS : null,
 			},
 			cargo: cargoFacts({
 				systemSeed: ship.homeSeed,
 				key: actor.key,
 				instance: ship.instance,
 				voyage: ship.voyage,
-				direction:
-					leg?.direction ??
-					(route.phase === "parked-home" ? "return" : "outbound"),
+				homeward: leg?.direction === "return",
 				manifest: ship.manifest,
 			}),
 			standing,
-			rockNear: host && stationName(ship, record.index, host),
+			rockNear: host ? stationName(ship, record.index, host) : null,
 			reports: inLocalTrade
 				? localOverdue(
 						world,
@@ -111,6 +109,7 @@ export class PilotTalk {
 			route.phase,
 			route.visitReturnDepartureAtS,
 		]);
+		// Stryker disable next-line ConditionalExpression: a memo hit and a rebuild name the same leg and berth time
 		if (this.flown?.id === id) return this.flown;
 		const leg = flownLeg(ship);
 		const dueAtS = leg && legDueAtS(ship, leg, now, cruiseCache);

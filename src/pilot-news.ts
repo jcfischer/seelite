@@ -12,15 +12,18 @@ import type { MissingShipmentRow } from "./missing-shipment-state";
 import { generateContents } from "./system";
 import { shortageDueAtS, type WorldState } from "./world-state";
 
-const ARRIVED = ["recovered", "towed"];
-
-const isOverdue = (row: MissingShipmentRow, now: number): boolean =>
-	row.phase === "lost" &&
-	!isTrap(row) &&
-	row.resolvedAtS === undefined &&
-	row.timeline?.expiredAtS === undefined &&
-	!ARRIVED.includes(row.timeline?.outcome ?? "") &&
-	shortageDueAtS(row.binding) <= now;
+function isOverdue(row: MissingShipmentRow, now: number): boolean {
+	const { expiredAtS, outcome } = row.timeline ?? {};
+	return (
+		row.phase === "lost" &&
+		!isTrap(row) &&
+		row.resolvedAtS === undefined &&
+		expiredAtS === undefined &&
+		outcome !== "recovered" &&
+		outcome !== "towed" &&
+		shortageDueAtS(row.binding) <= now
+	);
+}
 
 function overdueReport(world: WorldState, row: MissingShipmentRow): Report {
 	const { galaxy, system, from, to, good } = row.binding;

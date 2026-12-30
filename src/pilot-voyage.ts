@@ -1,5 +1,3 @@
-import type { CarrierKey } from "./carrier-key";
-import { carrierKey } from "./carrier-key";
 import type { FreightDirection } from "./freight-plan";
 import type { Galaxy, SystemRecord } from "./galaxy";
 import {
@@ -51,7 +49,7 @@ const NOWHERE: readonly TrafficRoutePhase[] = [
 ];
 
 const DUE_STEP_S = TRAFFIC_MIN_DOCKED_S / 2;
-const DUE_LIMIT_S = 86_400;
+const DUE_LIMIT_S = 7_200;
 
 type Visit = NonNullable<SystemTrafficAuthorityInput["activeVisit"]>;
 
@@ -66,13 +64,13 @@ const visitOf = (route: SystemTrafficProjection): Visit => ({
 	returnArrivalAtS: route.visitReturnArrivalAtS,
 });
 
-function outboundStation({ record, actor, route }: MetShip): string | null {
+function outboundStation({ record, actor, route }: MetShip): string {
 	return projectSystemTrafficAuthority({
 		record,
 		actor,
 		gameTime: route.visitOutboundDepartureAtS!,
 		activeVisit: visitOf(route),
-	}).destinationStationId;
+	}).destinationStationId!;
 }
 
 function haulerLeg(ship: MetShip, plan: HaulerPlan): FlownLeg {
@@ -106,7 +104,6 @@ export function flownLeg(ship: MetShip): FlownLeg | null {
 	const port = (stationId: string) => ({ system: record.index, stationId });
 	const home = port(actor.homeStationId);
 	const away = outboundStation(ship);
-	if (!away) return null;
 	return route.visitReturnDepartureAtS === undefined
 		? { direction: "outbound", from: home, to: port(away) }
 		: { direction: "return", from: port(away), to: home };
@@ -136,6 +133,7 @@ export function legDueAtS(
 		);
 	const jumpsInAtS = voyagesAt(now)?.[0]?.arrival.atS ?? now;
 	const from = Math.max(now, jumpsInAtS);
+	// Stryker disable next-line EqualityOperator: no leg ends on the last step of the search
 	for (let atS = from; atS <= from + DUE_LIMIT_S; atS += DUE_STEP_S) {
 		const { phase, completedAtS } = projectSystemTrafficAuthority({
 			record,
@@ -145,52 +143,7 @@ export function legDueAtS(
 			cruiseCache: flown,
 			...(here ? { activeVisit: visitOf(route) } : {}),
 		});
-		if (phase === end && completedAtS !== undefined) return completedAtS;
+		if (phase === end) return completedAtS!;
 	}
 	return null;
-}
-
-/** A station a ship has been to on this voyage, and until when. */
-export interface Call {
-	readonly station: CarrierKey;
-	readonly untilS: number;
-}
-
-/** Where a ship has docked on this voyage: its home, and then the far end. */
-export function voyageCalls(ship: MetShip, now: number): Call[] {
-	const { record, actor, route, plan, contentsFor } = ship;
-	const at = ({ system, stationId }: Port, untilS: number): Call => ({
-		station: carrierKey(
-			system,
-			contentsFor(system).stations.find((s) => s.id === stationId)!
-				.localCarrierId,
-		),
-		untilS,
-	});
-	const here = (stationId: string) => ({ system: record.index, stationId });
-	const homeSystem = plan ? plan.homeRecord.index : record.index;
-	const home = { system: homeSystem, stationId: actor.homeStationId };
-	const trip =
-		plan &&
-		route.visitAwayOrdinal !== undefined &&
-		haulerVoyage(plan, route.visitAwayOrdinal);
-	const leftHomeAtS =
-		route.visitOutboundDepartureAtS ?? (trip ? trip.awayBoundaryS : undefined);
-	if (IN_BERTH.includes(route.phase)) {
-		const berthed = route.terminalStationId;
-		if (!berthed) return [];
-		const isHome = berthed === home.stationId && record.index === home.system;
-		return isHome || leftHomeAtS === undefined
-			? [at(here(berthed), now)]
-			: [at(home, leftHomeAtS), at(here(berthed), now)];
-	}
-	const leg = flownLeg(ship);
-	if (!leg || leftHomeAtS === undefined) return [];
-	const calls = [at(home, leftHomeAtS)];
-	if (leg.direction === "outbound") return calls;
-	const leftAwayAtS =
-		route.visitReturnDepartureAtS ?? (trip ? trip.parkedBoundaryS : undefined);
-	return leftAwayAtS === undefined
-		? calls
-		: [...calls, at(leg.from, leftAwayAtS)];
 }

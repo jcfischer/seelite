@@ -1,7 +1,6 @@
 import { type CarrierKey, carrierKey } from "./carrier-key";
 import type { ManifestLine } from "./carrier-manifest";
 import { carrierInstanceSeed } from "./carrier-standing";
-import { chartedField } from "./asteroid-field";
 import {
 	cargoNamed,
 	type Operand,
@@ -11,12 +10,11 @@ import {
 	spokenSpan,
 } from "./conversation";
 import { DOMAIN } from "./domains";
-import type { FreightDirection } from "./freight-plan";
 import type { SystemRecord } from "./galaxy";
 import type { Standing } from "./legal";
 import { commodity } from "./market";
 import { mix } from "./rng";
-import type { Station, SystemContents } from "./system";
+import type { Station } from "./system";
 import { freightStockNow, type WorldState } from "./world-state";
 
 const yes: Operand = { text: "", fact: 1 };
@@ -38,18 +36,18 @@ export interface CargoAnswer {
 	readonly key: CarrierKey;
 	readonly instance: number;
 	readonly voyage: number;
-	readonly direction: FreightDirection;
+	readonly homeward: boolean;
 	readonly manifest: readonly ManifestLine[];
 }
 
 /** What a ship says it carries: its main good, or nothing when it declines. An
  *  empty hold leaves the question out. */
 export function cargoFacts(ship: CargoAnswer): Operands {
-	const { systemSeed, key, instance, voyage, direction, manifest } = ship;
+	const { systemSeed, key, instance, voyage, homeward, manifest } = ship;
 	if (manifest.length === 0) return {};
 	const seed = mix(
 		carrierInstanceSeed(systemSeed, key, instance, DOMAIN.CARGO_ANSWER),
-		2 * voyage + (direction === "return" ? 1 : 0),
+		2 * voyage + (homeward ? 1 : 0),
 	);
 	const good = cargoNamed(manifest, (name) => commodity(name).illegal, seed);
 	return good === null ? { declines: yes } : { good: goodsWord(good) };
@@ -89,14 +87,6 @@ export function pilotFacts(pilot: {
 	};
 }
 
-/** The station a system's charted field lies beside, which is public. */
-export function chartedFieldHost(
-	record: SystemRecord,
-	contents: SystemContents,
-): string | null {
-	return chartedField(record, contents)?.hostId ?? null;
-}
-
 /** The good a station's own shelves are shortest of, while its market is open. */
 export function stationShortage(
 	world: WorldState,
@@ -110,7 +100,7 @@ export function stationShortage(
 	const missing = Object.entries(port.goods)
 		.map(([good, { baseline, stock }]) => ({ good, short: baseline - stock }))
 		.filter(({ short }) => short >= 1)
-		.sort((a, b) => b.short - a.short || a.good.localeCompare(b.good, "en"));
+		.sort((a, b) => b.short - a.short || a.good.localeCompare(b.good));
 	return missing[0]?.good ?? null;
 }
 

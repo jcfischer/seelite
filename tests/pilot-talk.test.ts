@@ -17,6 +17,7 @@ import {
 	spokenSpan,
 	topicBook,
 } from "../src/conversation";
+import { FreighterIncident } from "../src/freighter-incident";
 import { generateGalaxy } from "../src/galaxy";
 import {
 	buildHaulerPlans,
@@ -25,20 +26,21 @@ import {
 	routeVoyages,
 } from "../src/inter-system-traffic";
 import { commodity } from "../src/market";
-import { cargoFacts, stationShortage } from "../src/pilot-facts";
+import {
+	cargoFacts,
+	pilotFacts,
+	stationShortage,
+	withStationFacts,
+} from "../src/pilot-facts";
+import { memoryIncidentId } from "../src/missing-shipment-rows";
 import { tradeOf, voiced } from "../src/pilot-lines";
 import { hearOverdue, localOverdue, stationOverdue } from "../src/pilot-news";
 import { PilotTalk, type TalkingShip } from "../src/pilot-talk";
 import { PILOT_TOPICS, RADIO_TOPICS } from "../src/pilot-topics";
-import {
-	flownLeg,
-	legDueAtS,
-	type MetShip,
-	voyageCalls,
-} from "../src/pilot-voyage";
+import { flownLeg, legDueAtS, type MetShip } from "../src/pilot-voyage";
 import { projectSystemTrafficAuthority } from "../src/station-route";
 import { generateContents, type SystemContents } from "../src/system";
-import { newWorld, type WorldState } from "../src/world-state";
+import { freightStockNow, newWorld, type WorldState } from "../src/world-state";
 import { incident } from "./helpers/shipment-incident";
 
 const SEED = 47;
@@ -68,9 +70,9 @@ const metAt = (flown: HaulerPlan, now: number): MetShip => {
 	});
 	return { galaxy, record, actor: flown.actor, route, plan, contentsFor };
 };
-const TIMES = [20_000, 20_150, 20_300, 24_000];
+const TIMES = [20_000, 20_150, 20_300, 20_750, 20_900, 21_050];
 const met = TIMES.flatMap((now) =>
-	plans.slice(0, 40).map((plan) => ({ now, ship: metAt(plan, now) })),
+	plans.slice(0, 60).map((plan) => ({ now, ship: metAt(plan, now) })),
 );
 const flying = met.flatMap(({ now, ship }) => {
 	const leg = flownLeg(ship);
@@ -185,6 +187,29 @@ describe("the approved lines", () => {
 	});
 });
 
+test("each speaker's topics come in this order", () => {
+	expect(PILOT_TOPICS.map(({ id }) => id)).toEqual([
+		"freighter-route",
+		"freighter-cargo",
+		"freighter-cargo-declined",
+		"freighter-news",
+		"patrol-record-clean",
+		"patrol-record-wanted",
+		"patrol-trouble",
+		"patrol-route",
+		"miner-route",
+		"miner-cargo",
+		"miner-cargo-declined",
+		"miner-news",
+		"prospector-route",
+		"prospector-rock",
+		"prospector-cargo",
+		"prospector-news",
+		"station-shortage",
+		"station-news",
+	]);
+});
+
 describe("a ship on a real voyage", () => {
 	test("the sample has local ships and haulers, on both legs", () => {
 		const kinds = new Set(
@@ -195,23 +220,86 @@ describe("a ship on a real voyage", () => {
 		expect(kinds).toContain("local outbound");
 		expect(kinds).toContain("local return");
 		expect(kinds).toContain("hauler outbound");
+		expect(kinds).toContain("hauler return");
 	});
 
-	test("names the station it reaches, at the time it said", () => {
+	test("is in the berth it named at the time it said, in this system or the next", () => {
 		for (const { now, ship, leg } of flying) {
-			if (ship.plan) continue;
 			const dueAtS = legDueAtS(ship, leg, now)!;
 			expect(dueAtS).toBeGreaterThan(now);
-			const there = projectSystemTrafficAuthority({
-				record,
-				actor: ship.actor,
-				gameTime: dueAtS + 1,
-			});
+			const { plan, actor, route } = ship;
+			const seen = (atS: number) =>
+				projectSystemTrafficAuthority({
+					record: galaxy.systems[leg.to.system],
+					actor,
+					gameTime: atS,
+					haulerVoyages:
+						plan &&
+						routeVoyages(
+							galaxy,
+							plan,
+							leg.to.system,
+							atS,
+							contentsFor,
+							route.visitAwayOrdinal,
+						),
+				});
+			const there = seen(dueAtS + 1);
 			expect(there.terminalStationId).toBe(leg.to.stationId);
 			expect(["docked-away", "parked-home", "launch-queued"]).toContain(
 				there.phase,
 			);
+			expect(["docked-away", "parked-home"]).not.toContain(
+				seen(dueAtS - 1).phase,
+			);
 		}
+	});
+
+	test("a ship that left late says when it arrives, and not when it should have", () => {
+		const { now, ship } = flying.find(
+			(f) => !f.ship.plan && f.leg.direction === "outbound",
+		)!;
+		const { route, actor } = ship;
+		const late = 40;
+		const activeVisit = {
+			departureAtS: route.visitDepartureAtS!,
+			launchReadyAtS: route.visitLaunchReadyAtS! + late,
+			awayOrdinal: route.visitAwayOrdinal!,
+			homeBerthId: route.visitHomeBerthId,
+			outboundDepartureAtS: route.visitOutboundDepartureAtS! + late,
+		};
+		const project = (gameTime: number) =>
+			projectSystemTrafficAuthority({ record, actor, gameTime, activeVisit });
+		const delayed = { ...ship, route: project(now + late) };
+		const leg = flownLeg(delayed)!;
+		const dueAtS = legDueAtS(delayed, leg, now + late)!;
+		expect(leg).toEqual(flownLeg(ship)!);
+		expect(dueAtS).toBeGreaterThan(legDueAtS(ship, flownLeg(ship)!, now)!);
+		expect(project(dueAtS + 1).phase).toBe("docked-away");
+		expect(project(dueAtS - 1).phase).not.toBe("docked-away");
+	});
+
+	test("a leg that never ends has no arrival", () => {
+		const { ship, leg, now } = flying.find((f) => f.ship.plan)!;
+		const route = { ...ship.route, visitAwayOrdinal: 1_000_000 };
+		expect(legDueAtS({ ...ship, route }, leg, now)).toBeNull();
+	});
+
+	test.each([
+		"parked-home",
+		"launch-queued",
+		"docked-away",
+		"abstract-away",
+		"hyperspace-away",
+	] as const)("a ship that is %s flies no leg", (phase) => {
+		const { ship } = flying[0];
+		expect(flownLeg({ ...ship, route: { ...ship.route, phase } })).toBeNull();
+	});
+
+	test("a ship on no voyage flies no leg", () => {
+		const { ship } = flying.find((f) => f.ship.plan)!;
+		const route = { ...ship.route, visitAwayOrdinal: undefined };
+		expect(flownLeg({ ...ship, route })).toBeNull();
 	});
 
 	test("a hauler that leaves the system names the station it jumps to", () => {
@@ -243,23 +331,6 @@ describe("a ship on a real voyage", () => {
 		const [{ ship }] = flying;
 		const route = { ...ship.route, warmIncomplete: true as const };
 		expect(flownLeg({ ...ship, route })).toBeNull();
-	});
-
-	test("the calls of a voyage are its home and then the far end", () => {
-		for (const { now, ship, leg } of flying) {
-			const calls = voyageCalls(ship, now);
-			expect(calls).toHaveLength(leg.direction === "return" ? 2 : 1);
-			const from = calls.at(-1)!;
-			expect(from.untilS).toBeLessThanOrEqual(now);
-			expect(from.station).toBe(
-				carrierKey(
-					leg.from.system,
-					contentsFor(leg.from.system).stations.find(
-						(s) => s.id === leg.from.stationId,
-					)!.localCarrierId,
-				),
-			);
-		}
 	});
 
 	test("answers the route in its own words, and notices a second question", () => {
@@ -300,7 +371,7 @@ describe("what a ship carries", () => {
 			key: ship.actor.key,
 			instance: 0,
 			voyage,
-			direction: "outbound",
+			homeward: false,
 			manifest,
 		});
 
@@ -326,6 +397,28 @@ describe("what a ship carries", () => {
 		);
 	});
 
+	test("a load keeps its answer for the whole leg, and the draw never moves", () => {
+		const draw = (homeward: boolean) =>
+			Array.from({ length: 24 }, (_, voyage) =>
+				cargoFacts({
+					systemSeed: 1,
+					key: carrierKey(SYSTEM, "traffic-0"),
+					instance: 0,
+					voyage,
+					homeward,
+					manifest: [{ good: "Food", tonnes: 5 }],
+				}).declines
+					? "-"
+					: "+",
+			).join("");
+		expect([draw(false), draw(true)]).toMatchInlineSnapshot(`
+		  [
+		    "+++--+-++++--+-++++++-++",
+		    "++-++++++--+++++++-+++++",
+		  ]
+		`);
+	});
+
 	const FOOD = [{ good: "Food", tonnes: 5 }];
 	const voyages = Array.from({ length: 4000 }, (_, i) => i);
 
@@ -342,7 +435,7 @@ describe("what a ship carries", () => {
 				key: ship.actor.key,
 				instance: 0,
 				voyage,
-				direction: "return",
+				homeward: true,
 				manifest: FOOD,
 			}).declines;
 		expect(voyages.some((v) => !!back(v) !== !!answers(FOOD, v).declines)).toBe(
@@ -422,6 +515,105 @@ describe("the public record", () => {
 	});
 });
 
+describe("what a pilot has to answer from", () => {
+	const YES = { text: "", fact: 1 };
+	const pilot = {
+		heading: { station: "QUERIOR", dueAtS: 1_000 as number | null },
+		cargo: {},
+		standing: "clean" as const,
+		rockNear: null,
+		reports: [],
+		now: 100,
+	};
+
+	test("the time to go is to the nearest minute, and one leg is one fact", () => {
+		expect(pilotFacts(pilot)).toEqual({
+			own: {
+				voyage: YES,
+				destination: { text: "QUERIOR", fact: "QUERIOR" },
+				time: { text: "15 minutes", fact: "QUERIOR" },
+			},
+			record: { clean: YES },
+			reports: [],
+			found: new Set(),
+		});
+		const nearly = pilotFacts({ ...pilot, now: 135 });
+		expect(nearly.own.time?.text).toBe("14 minutes");
+	});
+
+	test("an unknown arrival keeps the destination and leaves the time out", () => {
+		const heading = { station: "QUERIOR", dueAtS: null };
+		const { own } = pilotFacts({ ...pilot, heading });
+		expect(own.destination?.text).toBe("QUERIOR");
+		expect("time" in own).toBe(false);
+	});
+
+	test("a good is written in small letters inside a sentence", () => {
+		const named = Array.from({ length: 40 }, (_, voyage) =>
+			cargoFacts({
+				systemSeed: 1,
+				key: carrierKey(SYSTEM, "traffic-0"),
+				instance: 0,
+				voyage,
+				homeward: false,
+				manifest: [{ good: "Food", tonnes: 5 }],
+			}),
+		);
+		expect(named).toContainEqual({ good: { text: "food", fact: "Food" } });
+		expect(named).toContainEqual({ declines: YES });
+	});
+
+	test("a ship that is late gives its destination and no time", () => {
+		const { ship, now, leg } = flying.find((f) => !f.ship.plan)!;
+		const talk = new PilotTalk();
+		const at = (when: number) =>
+			talk.ship({ world, now: when, standing: "clean" }, talking(ship));
+		const dueAtS = legDueAtS(ship, leg, now)!;
+		expect(at(now).own.time).toBeDefined();
+		expect(at(dueAtS).own.time).toBeUndefined();
+		expect(at(dueAtS).own.destination).toBeDefined();
+	});
+
+	test("a system with no charted field has nothing to point at", () => {
+		const bare = galaxy.systems.find(
+			(r) => !chartedField(r, contentsFor(r.index)),
+		)!;
+		const { ship, now } = met.find(
+			(m) => m.ship.route.phase === "parked-home",
+		)!;
+		expect(
+			"body" in factsOf(talking({ ...ship, record: bare }), now).record,
+		).toBe(false);
+		expect("body" in factsOf(talking(ship), now).record).toBe(true);
+	});
+
+	test("a station adds its shelves and its loads to what it heard", () => {
+		const heard = {
+			id: "h",
+			source: "ORRERE",
+			atS: 1,
+			operands: {},
+		};
+		const own = { ...heard, id: "o" };
+		const base = {
+			own: {},
+			record: {},
+			reports: [heard],
+			found: new Set<string>(),
+		};
+		expect(
+			withStationFacts(base, { shortage: "Food", overdue: [own] }),
+		).toEqual({
+			...base,
+			own: { good: { text: "food", fact: "Food" }, answersNews: YES },
+			reports: [heard, own],
+		});
+		expect(withStationFacts(base, { shortage: null, overdue: null })).toEqual(
+			base,
+		);
+	});
+});
+
 describe("ships that are not on an ordinary voyage", () => {
 	const nothing: SpeakerFacts = {
 		own: {},
@@ -469,6 +661,25 @@ describe("news of an overdue load", () => {
 		);
 	});
 
+	test("a ship in local trade has heard, and a hauler has not", () => {
+		const local = flying.find(({ ship }) => !ship.plan)!.ship;
+		const hauler = flying.find(({ ship }) => ship.plan)!.ship;
+		const told = (ship: MetShip) =>
+			new PilotTalk().ship(
+				{ world: lost, now: at, standing: "clean" },
+				talking(ship),
+			).reports;
+		expect(told(local).map(({ kind }) => kind)).toEqual(["overdue"]);
+		expect(told(hauler)).toEqual([]);
+	});
+
+	test("the report is known by its incident, from the moment it is due", () => {
+		const [report] = localOverdue(lost, place, other, due);
+		expect(report.id).toBe(
+			`${memoryIncidentId(lost.galaxies[0].missingShipments[0])}|overdue`,
+		);
+	});
+
 	test("nobody has heard of it before it was due, or in another system", () => {
 		expect(localOverdue(lost, place, other, due - 1)).toEqual([]);
 		expect(localOverdue(lost, { ...place, system: 3 }, other, at)).toEqual([]);
@@ -483,6 +694,58 @@ describe("news of an overdue load", () => {
 			stationOverdue(lost, { ...place, stationId }, at);
 		expect(ask(binding.to)).toHaveLength(1);
 		expect(ask(binding.from)).toEqual([]);
+	});
+
+	test("the same berth in another system waits for nothing", () => {
+		expect(
+			stationOverdue(lost, { ...place, system: 3, stationId: binding.to }, at),
+		).toEqual([]);
+	});
+
+	test("the newest of several loads is told first", () => {
+		const [row] = lost.galaxies[0].missingShipments;
+		const older = {
+			...row,
+			binding: { ...row.binding, voyage: row.binding.voyage - 1 },
+		};
+		const early = {
+			...older,
+			binding: {
+				...older.binding,
+				arrivalAtS: row.binding.arrivalAtS - 100,
+				lossAtS: row.binding.lossAtS - 100,
+			},
+		};
+		const both: WorldState = {
+			...lost,
+			galaxies: lost.galaxies.map((env, i) =>
+				i === 0 ? { ...env, missingShipments: [early, row] } : env,
+			),
+		};
+		for (const reports of [
+			localOverdue(both, place, other, at),
+			stationOverdue(both, { ...place, stationId: binding.to }, at)!,
+		]) {
+			expect(reports).toHaveLength(2);
+			expect(reports[0].atS).toBeGreaterThan(reports[1].atS);
+		}
+	});
+
+	test("a merchant who does not trust the pilot is not asked for its loads", () => {
+		const promise = {
+			id: "p",
+			kind: "exclusive",
+			subject: "recording",
+			beneficiary: "merchant",
+			destination: binding.to,
+			atS: at - 10,
+			status: "broken",
+			breach: { buyer: "other", atS: at - 8, heardAtS: at - 5 },
+		};
+		const wary = edited({ memory: { promises: [promise] } });
+		const here = { ...place, stationId: binding.to };
+		expect(stationOverdue(wary, here, at)).toBeNull();
+		expect(stationOverdue(wary, here, due - 1)).toEqual([]);
 	});
 
 	const edited = (row: object): WorldState => ({
@@ -500,6 +763,11 @@ describe("news of an overdue load", () => {
 		),
 	});
 
+	test("a load that was never lost is not overdue, and neither is a trap", () => {
+		for (const row of [{ phase: "freed" }, { attack: { trap: true } }])
+			expect(localOverdue(edited(row), place, other, at)).toEqual([]);
+	});
+
 	test("a settled load is no longer overdue", () => {
 		expect(localOverdue(edited({ resolvedAtS: at }), place, other, at)).toEqual(
 			[],
@@ -514,12 +782,17 @@ describe("news of an overdue load", () => {
 	});
 
 	test("hearing it on the radio records the clue once, and a second time changes nothing", () => {
-		const said = hearOverdue(lost, place, { stationId: binding.to }, at);
+		const game = new FreighterIncident(
+			{ isSaving: () => false, run: () => Promise.resolve("committed") },
+			{} as never,
+		);
+		const by = { stationId: binding.to };
+		const said = game.hearOverdue({ world: lost, now: at }, place, by)!;
 		const [row] = said.galaxies[0].missingShipments;
 		expect(row.observations.map((o) => o.channel)).toEqual(["report"]);
-		expect(hearOverdue(said, place, { stationId: binding.to }, at + 5)).toBe(
-			said,
-		);
+		expect(
+			game.hearOverdue({ world: said, now: at + 5 }, place, by),
+		).toBeNull();
 		const passed = hearOverdue(lost, place, { key: other, name: "AD-77" }, at);
 		expect(
 			passed.galaxies[0].missingShipments[0].observations.map((o) => o.source),
@@ -635,6 +908,16 @@ describe("a station's own market", () => {
 			station,
 		);
 		expect(good).toBe("Textiles");
+		const of = (goods: Record<string, number>) =>
+			stationShortage(short(goods), record, station);
+		expect(of({ Textiles: 4, Food: 4 })).toBe("Food");
+		expect(of({ Textiles: 6, Food: 3 })).toBe("Textiles");
+		expect(of({ Food: 1 })).toBe("Food");
+		expect(
+			stationShortage(short({ Food: 9 }), record, {
+				localCarrierId: "nowhere",
+			}),
+		).toBeNull();
 		const facts = {
 			...heard,
 			own: { good: { text: "textiles", fact: "Textiles" } },
@@ -683,6 +966,31 @@ describe("a station's own market", () => {
 		expect(comms.talk).not.toBeNull();
 		expect(comms.stations.size).toBe(0);
 		expect(comms.ships.size).toBe(0);
+	});
+
+	test("a market that is shut wants nothing", () => {
+		const armed = incident(SEED, SYSTEM).reserved;
+		const { ports } = freightStockNow(armed, record);
+		const shut = stations.find(
+			(s) => ports[carrierKey(SYSTEM, s.localCarrierId)].shut,
+		)!;
+		const key = carrierKey(SYSTEM, shut.localCarrierId);
+		const [env, ...rest] = armed.galaxies;
+		const goods = { Food: 6 };
+		const short: WorldState = {
+			...armed,
+			galaxies: [
+				{
+					...env,
+					deficits: {
+						...env.deficits,
+						[key]: { goods, updatedAt: armed.gameTime / 60 },
+					},
+				},
+				...rest,
+			],
+		};
+		expect(stationShortage(short, record, shut)).toBeNull();
 	});
 
 	test("the station's topics come beside the distress calls it heard", () => {
