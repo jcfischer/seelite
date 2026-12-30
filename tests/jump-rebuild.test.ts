@@ -112,7 +112,7 @@ describe("an arrival bakes its sky behind the witchspace dark (#1663)", () => {
 	test("the arrival steps bake first, so every program compiles against the new map", () => {
 		inOrder(steps, "this.buildEnvironment()", "this.releaseSkyReady()");
 		inOrder(steps, "this.releaseSkyReady()", "this.reliefWarmSteps()");
-		inOrder(steps, "this.releaseSkyReady()", "this.compileWorld()");
+		inOrder(steps, "this.releaseSkyReady()", "this.compileWorldSteps()");
 	});
 });
 

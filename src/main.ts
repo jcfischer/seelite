@@ -1216,6 +1216,7 @@ Promise.resolve()
 		console.warn("rock pieces: off-thread build failed, built on first use", e),
 	);
 
+const WORLD_COMPILE_BUDGET_MS = 4;
 const CHASE_FOV_DEG = 60;
 
 /**
@@ -1273,7 +1274,7 @@ import {
 	type CommanderOverlayHandle,
 	mountCommanderOverlay,
 } from "./commander-overlay";
-import { compileWhenReady } from "./compile-when-ready";
+import { compileWhenReady, lightFreeRoots } from "./compile-when-ready";
 import {
 	type DeathFrameOutcome,
 	deathFrame,
@@ -6133,7 +6134,8 @@ class Game {
 		yield* this.reliefWarmSteps();
 		yield;
 		let linked = false;
-		void this.compileWorld().then(() => {
+		const compiled = yield* this.compileWorldSteps();
+		void compiled.then(() => {
 			linked = true;
 		});
 		while (!linked) yield;
@@ -6200,16 +6202,24 @@ class Game {
 		dispose();
 	}
 
-	private compileWorld(): Promise<unknown> {
-		return this.withComposerTarget(() =>
-			Promise.all(
-				this.sceneCameras()
-					.filter(([scene]) => scene !== this.cabinScene)
-					.map(([scene, camera]) =>
-						compileWhenReady(this.renderer, scene, camera, scene),
+	private *compileWorldSteps(): Generator<void, Promise<unknown>> {
+		const waits: Promise<void>[] = [];
+		let frameStarted = performance.now();
+		for (const [scene, camera] of this.sceneCameras()) {
+			if (scene === this.cabinScene) continue;
+			for (const child of lightFreeRoots(scene)) {
+				waits.push(
+					this.withComposerTarget(() =>
+						compileWhenReady(this.renderer, child, camera, scene),
 					),
-			),
-		);
+				);
+				if (performance.now() - frameStarted < WORLD_COMPILE_BUDGET_MS)
+					continue;
+				yield;
+				frameStarted = performance.now();
+			}
+		}
+		return Promise.all(waits);
 	}
 
 	private prewarmReliefPrograms() {
@@ -6253,6 +6263,20 @@ class Game {
 			[this.approachScene, this.approachCamera],
 			[this.nearScene, this.nearCamera],
 		] as const;
+		const rootOf = (object: THREE.Object3D) => {
+			let root = object;
+			while (root.parent) root = root.parent;
+			return root;
+		};
+		const compileBodies = (visuals = [...this.bodyVisuals.values()]) => {
+			for (const visual of visuals) {
+				const root = rootOf(visual.group);
+				const layer = surfaceScenes.find(([scene]) => scene === root);
+				if (!layer) continue;
+				for (const part of lightFreeRoots(visual.group))
+					this.renderer.compile(part, layer[1], layer[0]);
+			}
+		};
 		const before = new Map<string, ReliefPath>();
 		const surfaces = [...this.bodyVisuals.values()].map(
 			(visual) => visual.surfaceMesh,
@@ -6266,8 +6290,7 @@ class Game {
 			for (const visual of this.bodyVisuals.values())
 				if (reliefPathsFor(visual.surfaceClass()).includes(path))
 					visual.applyReliefBand(path);
-			for (const [scene, camera] of surfaceScenes)
-				this.renderer.compile(scene, camera);
+			compileBodies();
 			this.planetHalfRes.prewarmSurfaces(
 				this.renderer,
 				this.approachCamera,
@@ -6277,8 +6300,7 @@ class Game {
 				.map((visual) => visual.prewarmFootprint())
 				.filter((undo) => undo !== null);
 			if (detailRestores.length) {
-				for (const [scene, camera] of surfaceScenes)
-					this.renderer.compile(scene, camera);
+				compileBodies();
 				this.planetHalfRes.prewarmSurfaces(
 					this.renderer,
 					this.approachCamera,
@@ -6312,16 +6334,10 @@ class Game {
 			for (const [surface, path] of Object.entries(PLANET_RELIEF_PATHS)) {
 				policyVisual.setSurfaceClass(surface as SurfaceClass);
 				policyVisual.applyReliefBand(path);
-				for (const [scene, camera] of [
-					[this.farScene, this.farCamera],
-					[this.approachScene, this.approachCamera],
-					[this.nearScene, this.nearCamera],
-				] as const)
-					this.renderer.compile(scene, camera);
+				compileBodies([policyVisual]);
 				const undoDetail = policyVisual.prewarmFootprint();
 				if (undoDetail) {
-					for (const [scene, camera] of surfaceScenes)
-						this.renderer.compile(scene, camera);
+					compileBodies([policyVisual]);
 					this.planetHalfRes.prewarmSurfaces(
 						this.renderer,
 						this.approachCamera,
@@ -6360,8 +6376,7 @@ class Game {
 			if (undo) restores.push(undo);
 		}
 		if (restores.length > 0) {
-			for (const [scene, camera] of surfaceScenes)
-				this.renderer.compile(scene, camera);
+			compileBodies();
 			this.planetHalfRes.prewarmSurfaces(
 				this.renderer,
 				this.approachCamera,
