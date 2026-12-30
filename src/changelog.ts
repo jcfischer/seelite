@@ -29,6 +29,11 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
+		date: "2026-12-30",
+		text: "Fly alongside a parked Bastion and you can spot a Lance on deck and a crew member working outside.",
+		node: 1680,
+	},
+	{
 		date: "2026-12-29",
 		text: "The docking computer now flies around the station and any megaship parked there, and lets go when it finds no clear way out.",
 		node: 1753,

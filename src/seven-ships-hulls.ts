@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { authoredHullLoader, createAuthoredHullBuilder } from "./authored-hull";
+import { bastionFittingSteps } from "./bastion-fittings";
 import { runHullSlices } from "./hull-install-work";
 import {
 	BASTION_CARRIER_GLB_URL,
@@ -120,13 +121,18 @@ export function createSevenShipBuilder(
 		nozzles: ship.nozzles,
 		habitat: ship.habitat,
 	});
-	return role === "dreadnought" ? build.then(armoured) : build;
+	if (role === "carrier")
+		return build.then((builder) => fitted(builder, bastionFittingSteps()));
+	if (role === "dreadnought")
+		return build.then((builder) => fitted(builder, rampartArmourSteps()));
+	return build;
 }
 
-async function armoured(
+async function fitted(
 	build: AuthoredHullBuilder,
+	steps: ReturnType<typeof rampartArmourSteps>,
 ): Promise<AuthoredHullBuilder> {
-	const armour = await runHullSlices(rampartArmourSteps());
+	const armour = await runHullSlices(steps);
 	return (root, exhaust) => {
 		const levels = build(root, exhaust);
 		if (!levels) return levels;
