@@ -48,8 +48,10 @@ and Cluster, which no pool holds yet), no
 vertex of the authored model: the sim collides with that whatever is drawn,
 so the procedural stand-in that draws until it installs is not solid (nodes
 #818, #819, #1031, #1032, #1033, #1073). Its plant or hull is held to 10 m of empty
-space and a refinery's rock to 20 m. The megaship staged in a shipyard is not part
-of it: that hull (`src/staged-hulls.ts`) is solid only while it is drawn (#1712).
+space and a refinery's rock to 20 m. The megaship staged in a shipyard and the
+Bastion staged at a trade station, the trade carrier (not a **Carrier**), are not
+part of it: those hulls (`src/staged-hulls.ts`) are solid only while they are drawn
+(#1712, #1768).
 `docs/specs/collision.md` §2.2 owns it.
 _Avoid_: hitbox, collision mesh.
 

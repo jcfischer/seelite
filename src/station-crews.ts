@@ -24,6 +24,7 @@ import { plate as worn } from "./ship-surface";
 import { utilityShuttle } from "./utility-shuttle";
 import { buildDeck } from "./yard-deck";
 import { markOcclusion } from "./occlusion-mesh";
+import type { StagedHull } from "./staged-hulls";
 import { yardService } from "./yard-service";
 
 const smooth = MathUtils.smoothstep;
@@ -122,7 +123,7 @@ export function activityModel(kind: ActivityKind) {
 		const { root, pulse } = utilityShuttle(kind === "orbital");
 		return {
 			root,
-			authored: () => false,
+			solidHull: () => null,
 			animate(time: number) {
 				pulse.color.setScalar(
 					0.5 + 5 * Math.max(0, Math.cos(time * 3.28)) ** 20,
@@ -145,6 +146,7 @@ export function activityModel(kind: ActivityKind) {
 	let effect:
 		| ((time: number, distance: number, seed: number) => void)
 		| undefined;
+	let laden = false;
 	if (kind === "yard") {
 		const deck = buildDeck();
 		deck.rotation.x = -Math.PI / 2;
@@ -158,11 +160,20 @@ export function activityModel(kind: ActivityKind) {
 		};
 		root.userData.workLightGain = WORK_LIGHT_GAIN;
 	}
-	if (kind === "carrier") effect = yardService(hull, "carrier");
+	if (kind === "carrier") {
+		const service = yardService(hull, "carrier");
+		effect = (time, distance) => {
+			laden = service(time, distance) === true;
+		};
+	}
 	if (kind === "tow") effect = rack(fittings, hull);
 	return {
 		root,
-		authored: () => hull.userData.authored === true,
+		solidHull: (): StagedHull | null => {
+			if (hull.userData.authored !== true) return null;
+			if (kind === "carrier") return laden ? "carrierWithLance" : kind;
+			return kind === "yard" ? kind : null;
+		},
 		animate(time: number, distance: number, quality: ShipQuality, seed = 0) {
 			rebuildAuthoredStandIn(hull);
 			updateShipVisuals(hull, distance, quality);

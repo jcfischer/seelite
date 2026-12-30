@@ -8,12 +8,12 @@ import {
 	SPIN_RPM_RANGE,
 	STATION_GEOMETRY,
 	STATION_TYPES,
+	type StationFormId,
 	type StationType,
 	formsInPlay,
 } from "../src/station";
-import { projectActivity } from "../src/station-activity";
+import { stagedPose } from "../src/station-activity";
 import { admittedHulls } from "../src/station-interior";
-import { stationSilhouetteKm, type ShipyardForm } from "../src/station-mesh";
 import {
 	type ProxyBox,
 	type StationProxy,
@@ -21,6 +21,7 @@ import {
 } from "../src/station-proxy";
 import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
 import { direction } from "./helpers/route-fixtures";
+import { proxyBoxes, stagedShip } from "./helpers/staged-yard";
 import {
 	type ComputerTraceStep,
 	FASTEST_ORBIT_SWING_RAD_PER_S,
@@ -31,22 +32,12 @@ import {
 	flyTheComputer,
 } from "./helpers/fly-the-computer";
 
-const megaship = (form: ShipyardForm) => {
-	const berth = projectActivity({
-		type: "shipyard",
-		seed: 0,
-		time: 0,
-		distanceKm: 1,
-		silhouetteKm: stationSilhouetteKm("shipyard", form),
-		traffic: [],
-		authoredYard: form,
-	}).find(({ kind }) => kind === "yard");
-	if (!berth?.crown) throw new Error(`no megaship berthed at ${form}`);
-	return stagedHull("yard", {
-		pos: berth.pos,
-		bow: berth.direction,
-		crown: berth.crown,
-	});
+const STAGED = { shipyard: "yard", trade: "carrierWithLance" } as const;
+const stagedAt = (type: StationType, form: StationFormId) => {
+	if (type !== "shipyard" && type !== "trade") return undefined;
+	const ship = stagedShip(type, form);
+	if (!ship) throw new Error(`nothing staged at ${type}/${form}`);
+	return stagedHull(STAGED[type], stagedPose(ship));
 };
 
 const PORTS = STATION_TYPES.flatMap((type) =>
@@ -57,7 +48,7 @@ const PORTS = STATION_TYPES.flatMap((type) =>
 			type,
 			plan,
 			proxy: flightStation({ type, stationPlan: plan }).proxy,
-			staged: type === "shipyard" ? megaship(form as ShipyardForm) : undefined,
+			staged: stagedAt(type, form),
 		};
 	}),
 );
@@ -68,31 +59,14 @@ const STARTS = 48;
 const spiral = (i: number): Vec3 =>
 	scale(direction(i, STARTS), NEAR_KM[i % NEAR_KM.length]);
 
-const asProxy = (staged: readonly Primitive[]): ProxyBox[] =>
-	staged.flatMap((p) =>
-		p.kind === "box"
-			? [
-					{
-						kind: "box",
-						cx: p.centre.x,
-						cy: p.centre.y,
-						cz: p.centre.z,
-						hx: p.half[0],
-						hy: p.half[1],
-						hz: p.half[2],
-						axes: p.axes,
-					},
-				]
-			: [],
-	);
 const middleOf = (staged: readonly Primitive[]): Vec3 => {
-	const boxes = asProxy(staged);
+	const boxes = proxyBoxes(staged);
 	const sum = boxes.reduce((at, b) => add(at, v3(b.cx, b.cy, b.cz)), v3());
 	return scale(sum, 1 / boxes.length);
 };
 const clearanceKm = ({ proxy, staged }: Port, { x, y, z }: Vec3) =>
 	Math.min(
-		...[proxy.spinning, proxy.static, asProxy(staged ?? [])].map((list) =>
+		...[proxy.spinning, proxy.static, proxyBoxes(staged ?? [])].map((list) =>
 			proxyListDistanceKm(list, x, y, z),
 		),
 	);
@@ -226,7 +200,7 @@ describe("the docking computer flies round the station (node #1753)", () => {
 	});
 
 	test.each(PORTS.filter(({ staged }) => staged))(
-		"$name: every admitted hull docks from behind the megaship",
+		"$name: every admitted hull docks from behind the ship staged there",
 		(port) => {
 			const berth = middleOf(port.staged ?? []);
 			const failed = admittedHulls(port.type).flatMap((hull) =>
