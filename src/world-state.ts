@@ -2522,6 +2522,25 @@ export function commitFreight(
 	return { world: settled };
 }
 
+/** Commit the till's price mark and physical stock movement at one world clock. */
+export function recordMarketStock(
+	world: WorldState,
+	galaxyIndex: number,
+	event: {
+		deficits: DeficitMap;
+		at: number;
+		movements?: readonly { station: CarrierKey; good: string; units: number }[];
+	},
+): WorldState {
+	let current = setDeficits(world, galaxyIndex, event.deficits, event.at);
+	for (const movement of event.movements ?? [])
+		current = commitFreight(current, galaxyIndex, undefined, {
+			kind: "trade",
+			...movement,
+		}).world;
+	return current;
+}
+
 /** A station's stock of a good: its generated baseline and what freight changed. */
 export const freightStock = (
 	world: WorldState,

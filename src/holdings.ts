@@ -142,6 +142,7 @@ import {
 } from "./station-commerce";
 import type { Vec3 } from "./vec3";
 import {
+	recordMarketStock,
 	commitFreight,
 	applyTransition,
 	effectiveCarrier,
@@ -770,14 +771,11 @@ function trade(
 		holdings: { ...holdings, commander: result.commander, ladders },
 		// Through the module's own writer: `setDeficits` carries the galaxy
 		// bound, the "no write before the clock" refusal and `materializeDue`.
-		world: (result.stockTrades ?? []).reduce(
-			(current, movement) =>
-				commitFreight(current, event.galaxyIndex, undefined, {
-					kind: "trade",
-					...movement,
-				}).world,
-			setDeficits(world, event.galaxyIndex, result.deficits, event.at),
-		),
+		world: recordMarketStock(world, event.galaxyIndex, {
+			deficits: result.deficits,
+			at: event.at,
+			movements: result.stockTrades,
+		}),
 		signals: {
 			...QUIET,
 			hullChanged: action.type === "buy-hull" ? result.commander.hull : null,
