@@ -560,6 +560,13 @@ describe("engaged at speed", () => {
 		near(route.leg(askAt(OUT, askew))?.aim, RIM);
 	});
 
+	test("an exit that was searched for ends at the drum, whatever is in view", () => {
+		const { rehearse } = rehearsals(scripted([1, EXIT_ROOMS_KM[0], 4]));
+		const route = new ApproachRoute();
+		expect(route.leg(askAt(HERE, { rehearse }))).not.toBeNull();
+		near(route.leg(askAt(OUT))?.aim, RIM);
+	});
+
 	test("a curve that is not clear is left for the way round, and not tried again", () => {
 		const { log, rehearse } = rehearsals(() => lost);
 		const route = new ApproachRoute();
