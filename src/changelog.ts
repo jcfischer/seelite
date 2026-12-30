@@ -60,6 +60,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-30",
+		text: "The Bastion parked at a trade station is now solid, so flying into it damages your ship.",
+		node: 1768,
+	},
+	{
+		date: "2026-12-30",
 		text: "Fly alongside the Rampart in a shipyard and you can see two crew members working beside an open section of armour.",
 		node: 1692,
 	},
