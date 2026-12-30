@@ -9,6 +9,8 @@ import { BASTION_LOCK, BASTION_PAD } from "./bastion-fittings";
 import { tetheredTechnician } from "./eva-fittings";
 import { FITTING_PAINT, FittingKit } from "./fitting-kit";
 import { FLANK_OFFSET_M, RAMPART_LOCK } from "./rampart-armour";
+import { refitBay } from "./refit-bay";
+import { openRefit } from "./refit-opening";
 import { sevenShipFrameName } from "./seven-ships-hulls";
 import { authoredHullBuilder } from "./ship-mesh";
 import { buildMite, droneMaterials } from "./yard-drones";
@@ -69,6 +71,7 @@ export function yardService(
 	kind: keyof typeof SERVICE = "yard",
 ) {
 	const { role, lock, offset, miteOut, park } = SERVICE[kind];
+	let refit: ReturnType<typeof refitBay> | undefined;
 	const crew = new Group();
 	crew.name = kind + "-service";
 
@@ -90,7 +93,15 @@ export function yardService(
 	return (time: number, distanceKm: number) => {
 		const frame = hull.getObjectByName(sevenShipFrameName(role));
 		if (!frame) return;
-		if (crew.parent !== frame) frame.add(crew);
+		if (crew.parent !== frame) {
+			if (kind === "yard") {
+				openRefit(frame);
+				refit ??= refitBay();
+				crew.add(refit.crew);
+				frame.add(refit.bay);
+			}
+			frame.add(crew);
+		}
 		crew.visible = distanceKm < SERVICE_RANGE_KM;
 		if (!crew.visible) return;
 		if (park && !lance) lance = park(crew);

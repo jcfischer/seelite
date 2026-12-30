@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
+	BoxGeometry,
 	InstancedMesh,
 	Matrix4,
 	Mesh,
@@ -16,6 +17,7 @@ import {
 	shipyardTriangles,
 	TriangleGrid,
 } from "../scripts/lib/shipyard-proxies";
+import { REFIT } from "../src/refit-bay";
 import { HABITAT_ROTOR_NAME } from "../src/ship-detail";
 import { HULL_REACH_KM, installAuthoredHull } from "../src/ship-mesh";
 import { SHIPYARD_FORMS } from "../src/shipyard-flight";
@@ -116,8 +118,23 @@ function craftSurface(form: Form) {
 		work.update(built.root, input(form, time, form));
 		built.root.updateMatrixWorld(true);
 		const ship = built.root.getObjectByName("yard")!;
-		if (i === 0) surfaceM(ship, points);
-		else
+		if (i === 0) {
+			const panel = ship.getObjectByName("refit-panel");
+			if (panel) {
+				panel.visible = true;
+				const span = REFIT.approach[0] - REFIT.seat[0];
+				const travel = new Mesh(
+					new BoxGeometry(
+						span + 3,
+						REFIT.panelSize[1],
+						REFIT.panelSize[2],
+					).translate(span / 2 + 0.7, 0, 0),
+				);
+				panel.add(travel);
+				panel.updateWorldMatrix(true, true);
+			}
+			surfaceM(ship, points);
+		} else
 			ship.traverseVisible((part) => {
 				if (MOVING_PARTS.includes(part.name)) surfaceM(part, points);
 			});
@@ -157,6 +174,17 @@ describe.each(["authored", "stand-in"] as const)(
 			async (form) => {
 				const { grid, drum, surface: points } = await stagedYard(form);
 				const room = WORKING_ROOM_M[form];
+				const built = buildStationForm("shipyard", form, 0x888888, 0, 0);
+				built.root.scale.setScalar(CORE_KM);
+				built.root.updateMatrixWorld(true);
+				const rack = built.root.getObjectByName("yard-refit-supplies")!;
+				expect(rack).toBeDefined();
+				const mount = rack.getWorldPosition(new Vector3()).multiplyScalar(1000);
+				expect(grid.within(mount, 0.6)).toBe(true);
+				for (const point of surfaceM(rack).values())
+					if (!grid.within(point, 5))
+						throw Error("unsupported rack " + point.toArray());
+				built.dispose();
 				const { center, radius } = new Sphere().setFromPoints(points);
 				const [x, y, z] = center.clone().divideScalar(1000).toArray();
 				const solid = stationProxy("shipyard", form, 0, 0)!.static.filter(

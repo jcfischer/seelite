@@ -22,6 +22,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { fetchBundled } from "./bundle-fetch";
 import { addGantryTruss } from "./gantry-truss";
+import { refitSupplies } from "./refit-supplies";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
@@ -326,7 +327,7 @@ export function createShipyardBuilder(
 		const km = new THREE.Group();
 		km.name = "km";
 		km.scale.setScalar(1 / coreRadiusKm);
-		km.add(yard, spinner);
+		km.add(yard, spinner, refitSupplies(form));
 		const root = new THREE.Group();
 		root.add(km);
 		const nameplates: THREE.Mesh[] = [];
