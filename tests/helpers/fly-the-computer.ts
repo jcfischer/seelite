@@ -23,7 +23,12 @@
  * supply the station's own seeds, used by its interior and proxy together.
  */
 
-import { type Impact, shipPose, sweepShip } from "../../src/collision";
+import {
+	type Impact,
+	type Primitive,
+	shipPose,
+	sweepShip,
+} from "../../src/collision";
 import { hullSolid } from "./hull-solid";
 import type { StationPlanOfType } from "./station-plan-corpus";
 import {
@@ -42,6 +47,7 @@ import {
 	slotBasis,
 } from "../../src/docking";
 import { HULL_SPECS, type HullId } from "../../src/hull";
+import { ApproachRoute } from "../../src/approach-route";
 import { AttitudeFollower } from "../../src/attitude-hold";
 import { flyComputer } from "../../src/docking-computer";
 import {
@@ -52,6 +58,7 @@ import {
 } from "../../src/sim";
 
 const NO_TURN: Angular = Object.freeze({ pitch: 0, yaw: 0, roll: 0 });
+const NOTHING_STAGED: readonly Primitive[] = [];
 import {
 	OUTPOST_FORM,
 	STATION_GEOMETRY,
@@ -65,6 +72,7 @@ import {
 } from "../../src/station-interior";
 import {
 	type StationProxy,
+	stagedMotion,
 	stationProxyOf,
 	stationMotions,
 } from "../../src/station-proxy";
@@ -184,8 +192,9 @@ export interface FlightOptions {
 	 * At the window, running out of grant *is* the timeout and reads as one.
 	 */
 	limitS?: number;
+	from?: Vec3;
 	/** Seconds per step. 0.05 unless a caller asks for the renderer's cadence. */
-	dt?: number;
+	dt?: number | ((step: number) => number);
 	/**
 	 * Hold the run-in at zero speed, the way `main.ts` does while a request is
 	 * queued or the lane is busy (#315). The computer still lines up; it parks
@@ -206,6 +215,9 @@ export interface FlightOptions {
 	 * on purpose.
 	 */
 	proxy?: StationProxy;
+	staged?: readonly Primitive[];
+	route?: ApproachRoute;
+	vel?: Vec3;
 	/** Explicit plan for seeded collision rows. Historical handling fixtures
 	 * retain berth 1, assembly 0 when omitted, in `HISTORICAL_FORM` — the form
 	 * each role flew when their ceilings were measured — and a row about every
@@ -287,7 +299,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	const { axis, reference } = opts;
 	const perf = flightPerformance(opts.perfHull ?? opts.hull);
 	const envelope = HULL_SPECS[opts.hull].env;
-	const dt = opts.dt ?? 0.05;
+	const cadence = opts.dt ?? 0.05;
 	const swing = opts.axisSwingRadPerS ?? 0;
 	const pivot = cross(axis, reference);
 	const { interior, proxy } = flightStation(opts);
@@ -298,7 +310,10 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	// the hull-face approach from happening.
 	const start = apertureFrame(type, axis, 0, reference);
 	const basis = slotBasis(start);
-	const ship = { pos: add(scale(axis, 20), scale(basis.up, 12)), vel: v3() };
+	const from = opts.from ?? v3(0, 12, 20);
+	const placed = ({ x, y, z }: Vec3) =>
+		add(add(scale(basis.across, x), scale(basis.up, y)), scale(axis, z));
+	const ship = { pos: placed(from), vel: placed(opts.vel ?? v3()) };
 	let nose = scale(axis, -1);
 	let up = basis.up;
 	let rates: Angular = { ...NO_TURN };
@@ -315,8 +330,17 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 	// The station stands at the origin of its own frame, which is the frame
 	// this harness flies in: a proxy at rest, turning with the slot. // glossary-ignore: slot
 	const box = hullSolid(opts.hull);
+	const staged = opts.staged ?? NOTHING_STAGED;
 	const limitS = opts.limitS ?? GRANT_WINDOW_S;
 	let previousPhase: ComputerPhase = "idle";
+	const route = opts.route ?? new ApproachRoute();
+	const obstacles = {
+		proxy,
+		staged,
+		spinRpm: opts.spinRpm,
+		swing: scale(pivot, swing / length(pivot)),
+		coreRadiusKm: STATION_GEOMETRY[type].coreRadiusKm,
+	};
 
 	const frameAt = (t: number): ApertureFrame =>
 		apertureFrame(
@@ -327,6 +351,7 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 		);
 
 	while (gameTime < limitS && !docked) {
+		const dt = typeof cadence === "number" ? cadence : cadence(steps);
 		const frame = frameAt(gameTime);
 		const pose: EntryPose = { rel: ship.pos, vRel: ship.vel, nose, up };
 		// The game's own computer step (#648): the controller, the follower and
@@ -342,6 +367,10 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 			perf,
 			dt,
 			runInHeld: () => opts.holdRunIn === true,
+			route,
+			obstacles,
+			hull: box,
+			rates,
 		});
 		previousPhase = flight.phase;
 		if (!flight.engaged) {
@@ -392,6 +421,14 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 
 		const after: EntryPose = { rel: ship.pos, vRel: ship.vel, nose, up };
 		const nextFrame = frameAt(gameTime);
+		const standing = (at: number, frame: ApertureFrame) => ({
+			gameTime: at,
+			frame,
+			origin: v3(),
+			vel: v3(),
+		});
+		const startEnd = standing(gameTime - dt, frameAt(gameTime - dt));
+		const nextEnd = standing(gameTime, nextFrame);
 		// `collision.md` §4.2, decided as `stepWorld` decides it: the plane's
 		// time against the earliest impact's, a tie to the impact.
 		const found = apertureCrossing(
@@ -408,16 +445,10 @@ export function flyTheComputer(opts: FlightOptions): FlightRun {
 				velStart: start.vRel,
 				velEnd: ship.vel,
 			},
-			stationMotions(
-				proxy,
-				{
-					gameTime: gameTime - dt,
-					frame: frameAt(gameTime - dt),
-					origin: v3(),
-					vel: v3(),
-				},
-				{ gameTime, frame: nextFrame, origin: v3(), vel: v3() },
-			),
+			[
+				...stationMotions(proxy, startEnd, nextEnd),
+				...(staged.length ? [stagedMotion(staged, startEnd, nextEnd)] : []),
+			],
 			dt,
 			{ planeS: found ? found.fraction * dt : null },
 		);

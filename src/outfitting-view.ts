@@ -4,6 +4,7 @@ import { EQUIPMENT, FUEL_CR_PER_LY } from "./market";
 import type { ModuleRow } from "./module-catalog";
 import { fitDeltas, moduleLabel, type OutfittingScreen } from "./outfitting";
 import { type RefusalHold, refusalSentence } from "./station-console";
+import { yardTermsText } from "./yard-terms";
 
 const removalLabel = (reason: string | null): string => {
 	if (reason === "core-required") return "REPLACE ONLY";
@@ -55,7 +56,7 @@ export function outfittingBody(
 	const stock = s.stock
 		.map(
 			(c) =>
-				`<button type="button" class="lc-outfit-pick lc-outfit-stock" data-outfit-candidate="${c.id}" data-selected="${s.candidate?.id === c.id}" aria-pressed="${s.candidate?.id === c.id}"><b>${esc(moduleLabel(c.module))}<em>${c.row.priceCr.toLocaleString("en-US")} Cr</em></b><small>${stats(c.row)}</small>${c.locked ? `<small class="lc-station-locked">${locked(c.locked)}</small>` : ""}</button>`,
+				`<button type="button" class="lc-outfit-pick lc-outfit-stock" data-outfit-candidate="${c.id}" data-selected="${s.candidate?.id === c.id}" aria-pressed="${s.candidate?.id === c.id}"><b>${esc(moduleLabel(c.module))}<em>${(c.manufacture?.payCr ?? c.row.priceCr).toLocaleString("en-US")} Cr</em></b><small>${stats(c.row)}</small>${c.manufacture ? `<small>${esc(yardTermsText(c.manufacture))}</small>` : ""}${c.locked ? `<small class="lc-station-locked">${locked(c.locked)}</small>` : ""}</button>`,
 		)
 		.join("");
 	// Every effect the candidate moves, with its signed change (#927).
@@ -81,7 +82,7 @@ export function outfittingBody(
 			s.action.type,
 			name,
 			s.action.type === "buy-module"
-				? `BUY & FIT · ${s.candidate!.row.priceCr.toLocaleString("en-US")} Cr`
+				? `BUY & FIT · ${(s.offer.manufacture?.payCr ?? s.candidate!.row.priceCr).toLocaleString("en-US")} Cr`
 				: "FIT FROM HOLD",
 		);
 	} else if (s.offer && !s.offer.accepted) {

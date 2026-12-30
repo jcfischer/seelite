@@ -112,15 +112,23 @@ describe("an arrival bakes its sky behind the witchspace dark (#1663)", () => {
 	test("the arrival steps bake first, so every program compiles against the new map", () => {
 		inOrder(steps, "this.buildEnvironment()", "this.releaseSkyReady()");
 		inOrder(steps, "this.releaseSkyReady()", "this.reliefWarmSteps()");
-		inOrder(steps, "this.releaseSkyReady()", "this.compileWorld()");
+		inOrder(steps, "this.releaseSkyReady()", "this.compileWorldSteps()");
 	});
 });
 
-describe("the charge warms the destination's traffic (#1663)", () => {
+describe("the charge warms the destination's stations and traffic (#1663)", () => {
 	test("a charge that begins starts the warm-up for its destination", () => {
 		inOrder(
 			methodBody("chargeJump"),
 			"this.jumpCharge = beginCharge(to.index)",
+			"this.chargeWarm = this.chargeWarmSteps(to.index)",
+		);
+	});
+
+	test("the warm-up builds the station proxies and then the hauler bounds", () => {
+		inOrder(
+			methodBody("\\*chargeWarmSteps"),
+			"warmStationProxies(",
 			"warmInboundBounds(",
 		);
 	});
@@ -128,7 +136,7 @@ describe("the charge warms the destination's traffic (#1663)", () => {
 	test("each frame steps it once, beside the arrival steps", () => {
 		const at = main.indexOf("private animate = () => {");
 		const frame = main.slice(at, at + 1200);
-		inOrder(frame, "this.trafficWarm?.next()", "const now = performance.now()");
+		inOrder(frame, "this.chargeWarm?.next()", "const now = performance.now()");
 	});
 });
 

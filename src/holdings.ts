@@ -6,6 +6,7 @@ import {
 	isRecordingStep,
 } from "./recording-market";
 import { type ArcPlay, arcsOnDock, type RequestMessage } from "./arc-play";
+import { followUpsAt } from "./follow-up";
 import {
 	accountOf,
 	CommodityAccountingError,
@@ -75,7 +76,7 @@ import {
  * rather than the board.
  */
 
-import type { CarrierKey } from "./carrier-key";
+import { type CarrierKey, systemIndexOfKey } from "./carrier-key";
 import { type DeathCause, ejectSurvivors } from "./death-cost";
 import { deathWreckRow } from "./death-wreck";
 import { recordTrade } from "./deficits";
@@ -130,6 +131,8 @@ import type { CommanderRecord, SaveEnvelope } from "./save-envelope";
 import type { System } from "./sim";
 import {
 	type CommanderState,
+	type ConsoleInput,
+	transactAtStation,
 	commanderHold,
 	commanderJumpRangeLy,
 	newCommander,
@@ -139,6 +142,8 @@ import {
 } from "./station-commerce";
 import type { Vec3 } from "./vec3";
 import {
+	recordMarketStock,
+	commitFreight,
 	applyTransition,
 	effectiveCarrier,
 	effectiveDerelict,
@@ -254,6 +259,9 @@ export const commanderAfterDeath = (
 						...newCommander(PLAYER_BASELINE_HULL),
 						credits: dock.state.credits,
 					}),
+			...(dying.state.yardProjects
+				? { yardProjects: dying.state.yardProjects }
+				: {}),
 			...(dock.state.firstOreNoticeSeen
 				? { firstOreNoticeSeen: true as const }
 				: {}),
@@ -367,6 +375,7 @@ export type HoldEvent =
 			arcStepFor?: string;
 	  }
 	| { kind: "shipment"; transfer: ShipmentTransfer; at: number }
+	| { kind: "tips"; arc: ArcPlay; at: number }
 	/** An accepted till transaction, hull sale included. `Game` prices it
 	 *  through `consoleInput`, the one builder the Shipyard rows share (#583). */
 	| {
@@ -377,7 +386,13 @@ export type HoldEvent =
 			at: number;
 	  }
 	/** A canister the ship passed close and slow. */
-	| { kind: "scoop"; commodity: string; tonnes: number; fitting?: FittedModule }
+	| {
+			kind: "scoop";
+			commodity: string;
+			tonnes: number;
+			fitting?: FittedModule;
+			freight?: { galaxy: number; id: string };
+	  }
 	| {
 			kind: "wreck-scoop";
 			key: CarrierKey;
@@ -611,14 +626,14 @@ function handOverRecording(
 	if (reason) return unchanged(holdings, world, { ...QUIET, message: reason });
 	const { galaxy, incidentId, port } = transfer;
 	const row = findShipment(world.galaxies[galaxy], incidentId)!;
-	const { receipt, label } = recordingOffer(row, transfer.item, at)!;
+	const { receipt, label, promises } = recordingOffer(row, transfer.item, at)!;
 	const signals = { ...QUIET, message: label, readied: true };
 	if (receipt) {
-		const filed = transferIncidentCopy(world, {
-			galaxy,
-			incidentId,
-			...receipt,
-		});
+		const filed = transferIncidentCopy(
+			world,
+			{ galaxy, incidentId, ...receipt },
+			promises,
+		);
 		if (filed === world) return unchanged(holdings, world, QUIET);
 		return {
 			holdings: rewardHandover(holdings, receipt.paidCr, at),
@@ -756,7 +771,11 @@ function trade(
 		holdings: { ...holdings, commander: result.commander, ladders },
 		// Through the module's own writer: `setDeficits` carries the galaxy
 		// bound, the "no write before the clock" refusal and `materializeDue`.
-		world: setDeficits(world, event.galaxyIndex, result.deficits, event.at),
+		world: recordMarketStock(world, event.galaxyIndex, {
+			deficits: result.deficits,
+			at: event.at,
+			movements: result.stockTrades,
+		}),
 		signals: {
 			...QUIET,
 			hullChanged: action.type === "buy-hull" ? result.commander.hull : null,
@@ -791,6 +810,19 @@ function scoop(
 		};
 	}
 	const took = takeAsOwn(holdings, world, event.commodity, event.tonnes);
+	if (took && event.freight) {
+		const units =
+			(took.commander.cargo[event.commodity] ?? 0) -
+			(holdings.commander.cargo[event.commodity] ?? 0);
+		const recovered = commitFreight(world, event.freight.galaxy, undefined, {
+			kind: "recover",
+			id: event.freight.id,
+			good: event.commodity,
+			units,
+		});
+		if (recovered.refused) return unchanged(holdings, world);
+		return { holdings: took, world: recovered.world, signals: QUIET };
+	}
 	return took
 		? { holdings: took, world, signals: QUIET }
 		: unchanged(holdings, world);
@@ -931,18 +963,48 @@ function arrive(
 	};
 }
 
+function tips(
+	holdings: Holdings,
+	world: WorldState,
+	{ arc, at }: Extract<HoldEvent, { kind: "tips" }>,
+): Applied {
+	const found = followUpsAt(holdings.requests, world, arc, at);
+	return {
+		holdings:
+			found.state === holdings.requests
+				? holdings
+				: { ...holdings, requests: found.state },
+		world,
+		signals: found.message ? { ...QUIET, message: found.message } : QUIET,
+	};
+}
+
+function dockPursuits(
+	requests: RequestsState,
+	world: WorldState,
+	arc: ArcPlay,
+	at: number,
+) {
+	const tipped = followUpsAt(requests, world, arc, at);
+	const arcs = arcsOnDock(tipped.state, arc.world, arc.site, at);
+	return {
+		state: arcs.state,
+		message: [tipped.message, arcs.message].flatMap((m) => m ?? []),
+	};
+}
+
 function dock(
 	holdings: Holdings,
 	world: WorldState,
 	event: Extract<HoldEvent, { kind: "dock" }>,
 ): Applied {
-	const arcs = event.arc
-		? arcsOnDock(holdings.requests, event.arc.world, event.arc.site, event.at)
+	const pursuits = event.arc
+		? dockPursuits(holdings.requests, world, event.arc, event.at)
 		: null;
 	return {
 		holdings: {
 			...holdings,
-			requests: arcs?.state ?? holdings.requests,
+			requests: pursuits?.state ?? holdings.requests,
 			ladders: bankOnDock(holdings.ladders, holdings.ladderPending, {
 				galaxyIndex: event.galaxyIndex,
 				station: event.station,
@@ -952,7 +1014,9 @@ function dock(
 			commander: bankRaiderCash(holdings.commander),
 		},
 		world,
-		signals: arcs?.message ? { ...QUIET, message: arcs.message } : QUIET,
+		signals: pursuits?.message.length
+			? { ...QUIET, message: pursuits.message }
+			: QUIET,
 	};
 }
 
@@ -1019,6 +1083,8 @@ function applied(
 			return settle(holdings, world, event);
 		case "shipment":
 			return handOver(holdings, world, event);
+		case "tips":
+			return tips(holdings, world, event);
 		case "market":
 			return trade(holdings, world, event);
 		case "wreck-scoop": {
@@ -1224,5 +1290,79 @@ export function adoptEffects(
 		consoleRevision: press && moved,
 		requestRevision: requests || cause === "settlement" || cause === "shipment",
 		redraw: press,
+	};
+}
+
+export function yardCommerceEnvelope(
+	envelope: SaveEnvelope,
+	input: ConsoleInput,
+	action: StationAction,
+): SaveEnvelope {
+	const galaxyIndex = envelope.commander.galaxyIndex;
+	if (
+		envelope.commander.dockedAt !== input.stationKey ||
+		input.yardLocation?.galaxyIndex !== galaxyIndex ||
+		input.yardLocation.seed !== envelope.world.seed ||
+		systemIndexOfKey(input.stationKey) !== envelope.commander.systemIndex
+	)
+		throw Error("Yard station changed. Nothing committed.");
+	const result = transactAtStation({
+		...input,
+		commander: envelope.commander.state,
+		deficits: envelope.world.galaxies[galaxyIndex].deficits,
+		gameTimeMin: envelope.world.gameTime / 60,
+		commitPending: false,
+		action,
+	});
+	if (!result.accepted) throw Error(result.reason);
+	const out = applyHoldEvent(
+		{
+			commander: envelope.commander.state,
+			requests: envelope.commander.requests,
+			ladders: envelope.commander.ladders,
+			ladderPending: emptyPending(),
+		},
+		envelope.world,
+		{
+			kind: "market",
+			action,
+			result,
+			galaxyIndex,
+			at: envelope.world.gameTime,
+		},
+	);
+	return {
+		world: out.world,
+		commander: {
+			...envelope.commander,
+			state: out.holdings.commander,
+			ladders: out.holdings.ladders,
+		},
+	};
+}
+
+export function adoptYardCommerce(
+	holdings: Holdings,
+	world: WorldState,
+	committed: SaveEnvelope,
+	galaxyIndex: number,
+	action: StationAction,
+): HoldOutcome {
+	const out = applyHoldEvent(holdings, world, {
+		kind: "market",
+		action,
+		galaxyIndex,
+		at: world.gameTime,
+		result: {
+			// Stryker disable next-line BooleanLiteral: AcceptedTrade is a type discriminant; the hold event consumes an already accepted result.
+			accepted: true,
+			reason: null,
+			commander: committed.commander.state,
+			deficits: committed.world.galaxies[galaxyIndex].deficits,
+		},
+	});
+	return {
+		...out,
+		holdings: { ...out.holdings, ladders: committed.commander.ladders },
 	};
 }

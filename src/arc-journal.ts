@@ -1,5 +1,6 @@
 import type { Arc, QuestionKind } from "./arcs";
 import { carrierKey, isCarrierKey } from "./carrier-key";
+import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { isAcceptedRequest } from "./request-status";
 import type {
 	AcceptedRequest,
@@ -8,6 +9,19 @@ import type {
 } from "./requests";
 
 export const MAX_OPEN_ARCS = 3;
+
+/** The id prefix of a follow-up, a pursuit that no reported job opened. */
+export const FOLLOW_UP_PREFIX = "followup:";
+
+/** What a follow-up's source told the pilot: a shortage of named goods, or a
+ *  delivery from the buyer who is still vouching for them. */
+export type FollowUp =
+	| { family: "procurement"; goodName: string }
+	| { family: "courier"; buyer: string };
+
+/** Whether an untaken follow-up tip is older than one salvage interval. */
+export const followUpStale = (observedAt: number, now: number): boolean =>
+	now - observedAt >= DERELICT_SALVAGER_S;
 
 export type ArcCurrent =
 	| {
@@ -23,6 +37,7 @@ export type JournalArc =
 	| (Pick<Arc, "question" | "answerPayoutCr"> & {
 			status: "open" | "dormant";
 			kind?: QuestionKind;
+			followUp?: FollowUp;
 			finishedStepOfferIds: string[];
 			current: ArcCurrent;
 	  })
@@ -40,16 +55,19 @@ export type ArcAction =
 			id: string;
 			current: ArcCurrent;
 			questionKind?: QuestionKind;
+			followUp?: FollowUp;
 	  } & Pick<Arc, "question" | "answerPayoutCr">)
 	| { kind: "advance"; id: string; current: ArcCurrent }
 	| { kind: "answer"; id: string; answer: string }
-	| { kind: "drop"; id: string };
+	| { kind: "drop"; id: string }
+	| { kind: "withdraw"; id: string };
 
 const ARC_MESSAGES: Readonly<Record<ArcAction["kind"], string>> = {
 	open: "Pursuit opened.",
 	advance: "Pursuit advanced.",
 	answer: "Pursuit answered.",
 	drop: "Pursuit given up.",
+	withdraw: "Tip withdrawn.",
 };
 
 export interface ArcResult {
@@ -140,6 +158,18 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 	const old = Object.hasOwn(state.arcsById, action.id)
 		? state.arcsById[action.id]
 		: undefined;
+	if (action.kind === "withdraw") {
+		if (!old || !isLive(old) || old.current.kind !== "lead" || !old.followUp)
+			return refuse("Only an untaken tip can be withdrawn.");
+		const arcsById = { ...state.arcsById };
+		delete arcsById[action.id];
+		return {
+			state: { ...state, arcsById },
+			ok: true,
+			message: ARC_MESSAGES.withdraw,
+			payoutCr: 0,
+		};
+	}
 	let arc: JournalArc;
 	let payoutCr = 0;
 	if (action.kind === "open") {
@@ -153,6 +183,7 @@ export function arcAction(state: RequestsState, action: ArcAction): ArcResult {
 			question: action.question,
 			answerPayoutCr: action.answerPayoutCr,
 			...(action.questionKind ? { kind: action.questionKind } : {}),
+			...(action.followUp ? { followUp: { ...action.followUp } } : {}),
 			finishedStepOfferIds: [],
 			current: structuredClone(action.current),
 		};
@@ -239,6 +270,19 @@ const keys = (
 		expected.some((key) => !Object.hasOwn(raw, key))
 	)
 		bad("unexpected or missing arc fields");
+};
+const followUpOf = (id: string, raw: unknown): FollowUp => {
+	const tip = object(raw);
+	if (!id.startsWith(FOLLOW_UP_PREFIX)) bad("unknown follow-up");
+	if (tip.family === "procurement") {
+		keys(tip, ["family", "goodName"]);
+		if (!text(tip.goodName)) bad("unknown follow-up");
+		return { family: tip.family, goodName: tip.goodName };
+	}
+	if (tip.family !== "courier") bad("unknown follow-up");
+	keys(tip, ["family", "buyer"]);
+	if (!text(tip.buyer)) bad("unknown follow-up");
+	return { family: tip.family, buyer: tip.buyer };
 };
 const station = (raw: unknown): RequestStation => {
 	const ref = object(raw);
@@ -352,8 +396,10 @@ export function parseArcJournal(
 				"finishedStepOfferIds",
 				"current",
 			],
-			["kind"],
+			["kind", "followUp"],
 		);
+		const followUp =
+			arc.followUp === undefined ? undefined : followUpOf(id, arc.followUp);
 		if (
 			arc.kind !== undefined &&
 			arc.kind !== "raiders-on-route" &&
@@ -362,7 +408,10 @@ export function parseArcJournal(
 			bad("unknown arc question kind");
 		if (++unresolved > MAX_OPEN_ARCS)
 			bad(`more than ${MAX_OPEN_ARCS} unresolved arcs`);
-		if (!Object.hasOwn(byId, id) || byId[id].status !== "completed")
+		if (
+			arc.followUp === undefined &&
+			(!Object.hasOwn(byId, id) || byId[id].status !== "completed")
+		)
 			bad("arc id must name its reported opening job");
 		if (!amount(arc.answerPayoutCr))
 			bad("answer bonus must be finite and nonnegative");
@@ -395,6 +444,7 @@ export function parseArcJournal(
 				question: arc.question,
 				answerPayoutCr: arc.answerPayoutCr,
 				...(arc.kind === undefined ? {} : { kind: arc.kind }),
+				...(followUp ? { followUp } : {}),
 				finishedStepOfferIds: finished,
 				current,
 			},

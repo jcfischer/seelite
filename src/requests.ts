@@ -2,6 +2,7 @@ import { type ArcPlay, arcAfterReport } from "./arc-play";
 import { isAcceptedRequest, isRunning } from "./request-status";
 import {
 	arcAction,
+	followUpStale,
 	type JournalArc,
 	liveArcNames,
 	parseArcJournal,
@@ -454,18 +455,18 @@ export function requestAction(
 		cargoDelta: {},
 		...extra,
 	});
-	const existing = state.byId[id];
-	let offer =
-		existing?.terms ?? offers.find((o) => o.id === id) ?? state.leadsById[id];
-	if (!offer || !Number.isFinite(ctx.now) || ctx.now < offer.observedAt)
-		return refuse("This offer is no longer available.");
-
 	if (action === "drop-arc") {
 		const dropped = arcAction(state, { kind: "drop", id });
 		return dropped.ok
 			? done(dropped.state, "Pursuit given up. Nothing is paid for it.")
 			: refuse(dropped.message);
 	}
+
+	const existing = state.byId[id];
+	let offer =
+		existing?.terms ?? offers.find((o) => o.id === id) ?? state.leadsById[id];
+	if (!offer || !Number.isFinite(ctx.now) || ctx.now < offer.observedAt)
+		return refuse("This offer is no longer available.");
 
 	if (action === "retain")
 		return done(
@@ -560,6 +561,8 @@ export function requestAction(
 				arc.current.requester.carrierKey !== offer.requester.carrierKey
 			)
 				return refuse("This step is no longer on offer.");
+			if (arc.followUp && followUpStale(arc.current.observedAt, ctx.now))
+				return refuse("This tip has gone stale.");
 			const advanced = arcAction(accepted, {
 				kind: "advance",
 				id: ctx.arcStepFor,

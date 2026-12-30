@@ -39,6 +39,7 @@ import {
 	type CapabilityService,
 } from "./capability-slots";
 import type { DockPhase } from "./dock-session";
+import type { YardQuote } from "./yard-terms";
 import { type GateRefusal, gateRefusal, type Rungs } from "./ladder";
 import {
 	CARGO_COMMODITIES,
@@ -201,6 +202,8 @@ export type MarketRowFn = (
 ) => MarketRow;
 
 export interface StationMarketScreenInput {
+	stockMovements?: Readonly<Record<string, number>>;
+	stockDeficitOf?: (goodName: string) => number;
 	station: MarketStation;
 	/** The system's economy, 0…7. */
 	economy: number;
@@ -280,7 +283,11 @@ export function stationMarketScreen(
 		// the #193 defect again: a quote the player reads and a figure the till
 		// charges, drifting apart.
 		const { buyCr, sellCr } = quote(midCr, displayTL);
-		const quantity = shelfQuantity(base.quantity, deficit);
+		const quantity = shelfQuantity(
+			base.quantity,
+			input.stockDeficitOf?.(commodity.name) ?? deficit,
+			input.stockMovements?.[commodity.name],
+		);
 		if (deficit === 0)
 			return { commodity, listed: true, buyCr, sellCr, quantity, held };
 		return {
@@ -435,6 +442,7 @@ export const signedDelta = (value: number, digits: number): string => {
  * actually stand in.
  */
 export interface ConsoleEquipmentEntry {
+	manufacture?: YardQuote;
 	/** Another hardpoint can carry another copy. */
 	repeatable?: boolean;
 	name: string;
@@ -702,6 +710,8 @@ const REFUSAL_SENTENCES: Record<
 		"Transaction exceeds the exact accounting limit; nothing changed.",
 	"insufficient-credits": () => "Not enough credits.",
 	"insufficient-shelf": () => "The shelf is short.",
+	"yard-project": () =>
+		"That yard project or return has changed. Review its materials.",
 	"invalid-quantity": () => "That is not a quantity.",
 	"unknown-commodity": () => "No such good.",
 };

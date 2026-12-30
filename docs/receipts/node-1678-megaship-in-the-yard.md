@@ -39,6 +39,5 @@ probe grid at the gain the yard itself is drawn with.
 
 ## Contact
 
-The hull is display-only, as before. Inside the yard it hides solid deck,
-cranes and arms, so a player who flies into it can hit structure they cannot
-see. Beside the station there was nothing behind it to hit.
+The hull was display-only when this node merged. Node #1712 made it solid: see
+[its receipt](node-1712-solid-staged-ships.md).

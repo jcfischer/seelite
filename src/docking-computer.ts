@@ -20,7 +20,9 @@
  * alike, so the figures `docking.md` quotes come from the computer the game
  * runs.
  */
+import { ApproachRoute, type StationObstacles } from "./approach-route";
 import type { AttitudeFollower } from "./attitude-hold";
+import { type Primitive, reachKm } from "./collision";
 import {
 	type ApertureFrame,
 	type ComputerCommand,
@@ -30,6 +32,7 @@ import {
 	dockingComputerStep,
 } from "./docking";
 import { ASSIST_CAP_KMS, type Angular, type FlightPerformance } from "./sim";
+import { rehearseLeg, steer } from "./exit-rehearsal";
 
 export type ComputerRefusal = ComputerCommand["refused"];
 
@@ -43,6 +46,7 @@ export class DockingComputer {
 	#stationId: string | null = null;
 	/** The phase this step started from, kept by `beginStep`. */
 	#taken: ComputerPhase = "idle";
+	readonly route = new ApproachRoute();
 
 	/** Whether it is flying. Any control input cancels it (§7). */
 	get engaged(): boolean {
@@ -73,6 +77,7 @@ export class DockingComputer {
 		this.#engaged = true;
 		this.#refusal = null;
 		this.#phase = "idle";
+		this.route.reset();
 	}
 
 	/**
@@ -143,6 +148,10 @@ export interface ComputerFlightInput {
 	 * to Traffic alone, so this step owns no queue and no allocator.
 	 */
 	runInHeld: () => boolean;
+	route: ApproachRoute;
+	obstacles: StationObstacles;
+	hull: readonly Primitive[];
+	rates: Angular;
 }
 
 /** One step of the computer, flown: refused with its reason, or a stick for
@@ -161,38 +170,51 @@ export type ComputerFlight =
  * - **Through the hull's vents** (#619, `flight-model.md` §3.6): the follower
  *   asks for a stick toward the commanded attitude, on the assist's rate law
  *   whatever the pilot's toggle says, and the Hull step turns the hull by it.
+ * - **The line-up goes round the station** (node #1753): `route`, whose memory
+ *   is the caller's as the follower's is, names the point it aims at, and lets
+ *   the computer go when no way is clear.
  * - The throttle is the commanded speed over the assist's cap.
  */
 export function flyComputer(input: ComputerFlightInput): ComputerFlight {
 	const awaitingBerth = input.state.clearance.kind === "queued";
+	const state: DockingState = awaitingBerth
+		? {
+				...input.state,
+				clearance: { kind: "granted", expiresAtS: Number.POSITIVE_INFINITY },
+			}
+		: input.state;
 	const command = dockingComputerStep({
 		frame: input.frame,
 		pose: input.pose,
-		state: awaitingBerth
-			? {
-					...input.state,
-					clearance: { kind: "granted", expiresAtS: Number.POSITIVE_INFINITY },
-				}
-			: input.state,
+		state,
 		gameTime: input.gameTime,
 		maxSpeedKms: ASSIST_CAP_KMS,
 		previousPhase: input.previousPhase,
+		lineUpLeg: () =>
+			input.route.leg({
+				frame: input.frame,
+				rel: input.pose.rel,
+				vRel: input.pose.vRel,
+				driftS: input.perf.assistLateralTauS,
+				nose: input.pose.nose,
+				up: input.pose.up,
+				gameTime: input.gameTime,
+				dt: input.dt,
+				obstacles: input.obstacles,
+				hullReachKm: reachKm(input.hull),
+				rehearse: (leg, done, roomsKm) =>
+					rehearseLeg({ ...input, state }, leg, done, roomsKm),
+			}),
 	});
 	if (!command.engaged)
 		return { engaged: false, refused: command.refused, phase: command.phase };
-	const stick = input.follower.stick(
-		{ nose: input.pose.nose, up: input.pose.up },
-		{ nose: command.nose, up: command.up },
-		input.perf,
-		input.dt,
-	);
 	const held =
 		command.phase === "run-in" && (awaitingBerth || input.runInHeld());
-	const speedKms = held ? 0 : command.speedKms;
+	const { stick, throttle } = steer(command, input);
 	return {
 		engaged: true,
 		phase: command.phase,
 		stick,
-		throttle: Math.min(1, speedKms / ASSIST_CAP_KMS),
+		throttle: held ? 0 : throttle,
 	};
 }

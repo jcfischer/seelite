@@ -29,6 +29,8 @@ const MAIN = await Bun.file(new URL("../src/main.ts", import.meta.url)).text();
 
 /** Every writer `world-state.ts` exports that returns a new `WorldState`. */
 const WRITERS = [
+	"recordMarketStock",
+	"settleFreightAway",
 	"armMissingShipment",
 	"countShipmentJump",
 	"departShipmentSystem",
@@ -546,12 +548,17 @@ describe("the Game's world writes", () => {
 			// `chargeOffence(` call earlier in the **same method**. Any other
 			// `.world` — a hand-built object, an outcome from somewhere else —
 			// is still stray.
-			const field = /^(\w+)\.world\)/.exec(m[1]);
+			const field = /^(\w+)(\.world)?\)/.exec(m[1]);
 			if (field === null) return true;
 			const at = m.index ?? -1;
 			const [start] = methodSpan(MAIN.lastIndexOf("\n\t/**", at));
-			const bound = MAIN.indexOf(`const ${field[1]} = chargeOffence(`, start);
-			return !(bound > start && bound < at);
+			const writers = field[2]
+				? ["chargeOffence", "dispatchFreight", "loseFreight"]
+				: ["unloadFreight"];
+			return !writers.some((writer) => {
+				const bound = MAIN.indexOf(`const ${field[1]} = ${writer}(`, start);
+				return bound > start && bound < at;
+			});
 		});
 		expect(stray.map((m) => m[0])).toEqual([]);
 	});
@@ -646,7 +653,9 @@ describe("the Game's world writes", () => {
 				!WRITERS.some((w) => v.startsWith(`${w}(`)),
 		);
 		expect(byHand).toEqual([]);
-		expect(INCIDENT).toContain("return advanceTo(f.world, f.now,");
+		expect(INCIDENT).toMatch(
+			/return settleFreightAway\(\s*advanceTo\(f\.world, f\.now,/,
+		);
 		expect(INCIDENT).not.toMatch(/\.\.\.(?:f\.)?world\b|galaxies:/);
 	});
 
@@ -678,18 +687,25 @@ describe("the Game's world writes", () => {
 		);
 		// A wreck finding outcome carries only observeDerelict's world beside
 		// the identified keys. Accept that field only on a bound invocation.
+		const held = [
+			...HOLDINGS.matchAll(/\bconst (\w+) = applyHoldEvent\(/g),
+		].map((m) => `${m[1]}.world,`);
 		const finding = [
 			...HOLDINGS.matchAll(/\bconst (\w+) = identifyDerelicts\(/g),
 		].map((m) => `${m[1]}.world,`);
 		expect(bound.length).toBeGreaterThanOrEqual(1);
 		// Settlement's mark and the till's deficits: the two writes it makes.
 		// If this drops the regex has drifted and the check below is vacuous.
-		expect(values.filter((v) => v.startsWith("setDeficits(")).length).toBe(2);
+		expect(values.filter((v) => v.startsWith("setDeficits(")).length).toBe(1);
+		expect(
+			values.filter((v) => v.startsWith("recordMarketStock(")).length,
+		).toBe(1);
 		const byHand = values.filter(
 			(v) =>
 				v !== "world," &&
 				!bound.some((b) => v === `${b},`) &&
 				!finding.includes(v) &&
+				!held.includes(v) &&
 				// A parameter or field's type, not a value.
 				v !== "WorldState," &&
 				v !== "WorldState;" &&

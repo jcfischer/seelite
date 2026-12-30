@@ -139,6 +139,7 @@ const COMPUTER_TEXT: Record<
 	"no-clearance": ["AUTOPILOT OFF · no live clearance", "refused"],
 	hostile: ["AUTOPILOT OFF · station hostile", "refused"],
 	"out-of-range": ["AUTOPILOT OFF · out of range", "action"],
+	"no-route": ["AUTOPILOT OFF · no clear way out · fly clear first", "action"],
 };
 
 /** Why the docking computer let go, or `null` when it was not refused. */

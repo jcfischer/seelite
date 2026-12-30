@@ -7,6 +7,7 @@ import {
 	type RecordingStep,
 } from "./recording-market";
 import { lostAtS, pilotStruck } from "./incident-attack";
+import { promiseLines } from "./breach-report";
 import { carrierKey } from "./carrier-key";
 import { readDeficit, recordTrade } from "./deficits";
 import { incidentMemoryLines } from "./incident-memory";
@@ -24,6 +25,7 @@ import {
 	withShipment,
 } from "./missing-shipment-rows";
 import { type MissingShipmentRow } from "./missing-shipment-state";
+import { bindsAt, distrustedAt } from "./recording-promise";
 import {
 	BERTH_STEPS,
 	type BerthStep,
@@ -51,6 +53,8 @@ import {
 	passageTaken,
 } from "./survivor-passage";
 import type { WorldState } from "./world-state";
+import { commitFreight } from "./world-state";
+import { findLoad, freightLoadId } from "./freight-state";
 
 export type { ShipmentPort } from "./shipment-port";
 export { shipmentPortRefusal } from "./shipment-port";
@@ -89,6 +93,7 @@ export interface ShipmentHandoffAction {
 	galaxy: number;
 	incidentId: string;
 	label: string;
+	confirm?: { ask: string; terms: string[] };
 }
 
 export interface ShipmentHandoff {
@@ -232,8 +237,7 @@ function supplyFence(
 	world: WorldState,
 	row: MissingShipmentRow,
 	port: ShipmentPort,
-	at: number,
-	holdT: number,
+	{ at, holdT, stock }: { at: number; holdT: number; stock: boolean },
 ): WorldState {
 	const { station } = stationAt(
 		world.seed,
@@ -253,7 +257,15 @@ function supplyFence(
 			holdT,
 		}),
 	};
-	return { ...world, galaxies };
+	const supplied = { ...world, galaxies };
+	return stock && env.freight?.stockDeficits
+		? commitFreight(supplied, port.galaxy, undefined, {
+				kind: "trade",
+				station: key,
+				good: row.binding.good,
+				units: 1,
+			}).world
+		: supplied;
 }
 
 /**
@@ -326,17 +338,25 @@ function relieveShortage(
 	const key = carrierKey(b.system, station!.localCarrierId);
 	const env = world.galaxies[galaxy];
 	const atMin = Math.max(at / 60, env.deficits[key]?.updatedAt ?? 0);
-	const short = readDeficit(env.deficits, key, b.good, atMin);
-	if (short <= 0) return world;
+	const relieve = (map: typeof env.deficits) => {
+		const short = readDeficit(map, key, b.good, atMin);
+		return short <= 0
+			? map
+			: recordTrade(map, key, {
+					goodName: b.good,
+					units: -Math.min(1, short),
+					gameTimeMin: atMin,
+					holdT,
+				});
+	};
+	const deficits = relieve(env.deficits);
+	const stockDeficits =
+		env.freight?.stockDeficits && relieve(env.freight.stockDeficits);
 	const galaxies = [...world.galaxies];
 	galaxies[galaxy] = {
 		...env,
-		deficits: recordTrade(env.deficits, key, {
-			goodName: b.good,
-			units: -Math.min(1, short),
-			gameTimeMin: atMin,
-			holdT,
-		}),
+		deficits,
+		...(stockDeficits ? { freight: { ...env.freight!, stockDeficits } } : {}),
 	};
 	return { ...world, galaxies };
 }
@@ -463,7 +483,35 @@ export function shipmentHandedOver(
 		...(done ? { resolvedAtS: at } : {}),
 	});
 	const moved = withShipment(world, galaxy, settled);
-	if (item === "cargo-fence") return supplyFence(moved, row, port, at, holdT);
+	if (
+		row.binding.loadedAtS !== undefined &&
+		(item === "cargo" || isTitleStep(item))
+	) {
+		const load = findLoad(world.galaxies[galaxy].freight?.loads, row.binding);
+		if (!load) return world;
+		const station = stationAt(
+			world.seed,
+			port.galaxy,
+			port.system,
+			port.stationId,
+		).station!;
+		const out = commitFreight(moved, galaxy, undefined, {
+			kind: "recover",
+			id: freightLoadId(load),
+			receivingGalaxy: port.galaxy,
+			good: row.binding.good,
+			units: 1,
+			...(item === "cargo" || item === "cargo-fence"
+				? { station: carrierKey(port.system, station.localCarrierId) }
+				: {}),
+		});
+		if (out.refused) return world;
+		return item === "cargo-fence"
+			? supplyFence(out.world, row, port, { at, holdT, stock: false })
+			: out.world;
+	}
+	if (item === "cargo-fence")
+		return supplyFence(moved, row, port, { at, holdT, stock: true });
 	return item === "cargo"
 		? relieveShortage(moved, galaxy, row, at, holdT)
 		: moved;
@@ -597,6 +645,31 @@ function disabledHandoff(
 	};
 }
 
+const promiseRunning = (row: MissingShipmentRow, at: number) =>
+	!!row.memory?.promises.some((p) => bindsAt(p, at) || distrustedAt(p, at));
+
+function handoffAction(
+	row: MissingShipmentRow,
+	item: (typeof STEPS)[number] | RecordingStep,
+	refinery: string,
+	at: number,
+): ShipmentHandoffAction {
+	const { galaxy, good } = row.binding;
+	const incidentId = memoryIncidentId(row);
+	if (!isRecordingStep(item))
+		return { item, galaxy, incidentId, label: BUTTONS[item](good) };
+	const { label, confirm } = recordingOffer(row, item, at)!;
+	return {
+		item,
+		galaxy,
+		incidentId,
+		label,
+		...(confirm && {
+			confirm: { ask: confirm.ask, terms: confirm.terms(refinery) },
+		}),
+	};
+}
+
 function wreckHandoff(
 	world: WorldState,
 	row: MissingShipmentRow,
@@ -609,15 +682,13 @@ function wreckHandoff(
 		SHIPMENT_ITEM_KEYS.every((key) => row.items[key].state === "wreck")
 	)
 		return null;
-	const closed = row.resolvedAtS !== undefined;
-	if (
-		closed &&
+	const closed =
+		row.resolvedAtS !== undefined &&
 		!hasRecording(row) &&
-		!pendingPassage(row) &&
-		!passageAsked(world, row, at, pilot)
-	)
+		!promiseRunning(row, at);
+	if (closed && !pendingPassage(row) && !passageAsked(world, row, at, pilot))
 		return pastHandoff(row, refinery, at);
-	const { galaxy, good } = row.binding;
+	const { galaxy } = row.binding;
 	const incidentId = memoryIncidentId(row);
 	const actions: ShipmentHandoffAction[] = [...STEPS, ...RECORDING_STEPS]
 		.filter(
@@ -629,15 +700,8 @@ function wreckHandoff(
 					pilot,
 				),
 		)
-		.map((item) => ({
-			item,
-			galaxy,
-			incidentId,
-			label: isRecordingStep(item)
-				? recordingOffer(row, item, at)!.label
-				: BUTTONS[item](good),
-		}));
-	if (closed && !hasRecording(row))
+		.map((item) => handoffAction(row, item, refinery, at));
+	if (closed)
 		return {
 			incidentId,
 			title: "Passage home.",
@@ -650,6 +714,7 @@ function wreckHandoff(
 		),
 		...incidentMemoryLines(row),
 		...recordingLines(row),
+		...promiseLines(world, row),
 		...passageLines(world, row, port, at, pilot),
 		...[incidentEndLine(row, refinery) ?? []].flat(),
 	];

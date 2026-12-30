@@ -1,3 +1,12 @@
+import { unloadFreight } from "./unload-freight";
+import { findLoad, freightLoadId } from "./freight-state";
+import {
+	committedManifest,
+	departureVoyage,
+	dispatchFreight,
+	loseFreight,
+} from "./load-freight";
+import type { IndustryPolicy } from "./world-state";
 import { type FieldPlan, fieldCentreVelocity } from "./asteroid-field";
 import {
 	type AttackSite,
@@ -202,6 +211,7 @@ import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
 import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
+	isYardActionType,
 } from "./station-commerce";
 import { type BoardFacts, StationBoard } from "./station-board";
 import { StationCommits } from "./station-commit";
@@ -504,11 +514,7 @@ import {
 	voiced,
 } from "./pilot-lines";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
-import {
-	type Notice,
-	stationNotices,
-	stationReportFacts,
-} from "./incident-reports";
+import { type Notice, stationReportFacts } from "./incident-reports";
 import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
 	COMMS_LINES,
@@ -626,6 +632,7 @@ import {
 import {
 	type DisengageHow,
 	DockingComputer,
+	type ComputerRefusal,
 	flyComputer,
 } from "./docking-computer";
 import {
@@ -988,6 +995,9 @@ import {
 	scoopAttempt,
 	stepCanisters,
 } from "./raider-wreck";
+import { yardActionNamed, yardControls } from "./yard-controls";
+import { yardProjectAt } from "./yard-custody";
+import { adoptYardCommerce, yardCommerceEnvelope } from "./holdings";
 import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import { buildRelayMesh } from "./relay-mesh";
@@ -1080,6 +1090,7 @@ import {
 	restoreWorld,
 	speedDemand,
 	stationApertureFrame,
+	stationObstacles,
 	stationHostIdOf,
 	stationOf,
 	stationPose,
@@ -1093,6 +1104,7 @@ import {
 	worldStarts,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
+import { warmStationProxies } from "./station-proxy";
 import { ACTIVITY_RANGE_KM, StationActivity } from "./station-activity";
 import type { StationInterior } from "./station-interior";
 import {
@@ -1209,6 +1221,7 @@ Promise.resolve()
 		console.warn("rock pieces: off-thread build failed, built on first use", e),
 	);
 
+const WORLD_COMPILE_BUDGET_MS = 4;
 const CHASE_FOV_DEG = 60;
 
 /**
@@ -1266,7 +1279,7 @@ import {
 	type CommanderOverlayHandle,
 	mountCommanderOverlay,
 } from "./commander-overlay";
-import { compileWhenReady } from "./compile-when-ready";
+import { compileWhenReady, lightFreeRoots } from "./compile-when-ready";
 import {
 	type DeathFrameOutcome,
 	deathFrame,
@@ -1384,6 +1397,7 @@ import {
 	type ConsoleInput,
 	commanderHold,
 	commanderOreBay,
+	equipmentScreen,
 	flownMassT,
 	newCommander,
 	recoveredModule,
@@ -1397,7 +1411,6 @@ import {
 	refusalSentence,
 	requestCommitRefusal,
 	type StationConsoleTab,
-	stationEquipmentScreen,
 	stationMarketScreen,
 	stationServiceStatus,
 } from "./station-console";
@@ -1914,7 +1927,7 @@ interface DockingSnapshot {
 	grantLive: boolean;
 	hostile: boolean;
 	computerEngaged: boolean;
-	computerRefusal: "no-clearance" | "hostile" | "out-of-range" | null;
+	computerRefusal: ComputerRefusal;
 	dockedAt: string | null;
 	/** §12.3's three exempt states, distinguishable from ordinary flight —
 	 *  obligation 8's checkable half, and what #75 will read. */
@@ -3077,6 +3090,7 @@ class Game {
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
 	private stationConsoleAvailabilityKey = "";
+	yardManufacture = false;
 	private readonly stationCommits = new StationCommits({
 		saveStore: () => this.saveStore,
 		docked: () => this.commanderRecord().dockedAt !== null,
@@ -3084,14 +3098,16 @@ class Game {
 	private readonly freighterIncident = new FreighterIncident(
 		this.stationCommits,
 		{
-			adopt: (transfer, at) =>
+			adopt: (transfer, at) => {
 				this.adoptHoldings(
 					applyHoldEvent(this.holdings(), this.worldAtClock(), {
 						kind: "shipment",
 						transfer,
 						at,
 					}),
-				),
+				);
+				this.offerFollowUps();
+			},
 			say: (message) =>
 				this.adopt(
 					"settlement",
@@ -3327,6 +3343,7 @@ class Game {
 		root.name = "relay-tender";
 		return root;
 	})();
+	industryPolicy: IndustryPolicy | undefined;
 	private readonly traffic = new TrafficAuthority({
 		gameTime: () => this.world.gameTime,
 		galaxy: () => this.world.galaxy,
@@ -3341,6 +3358,47 @@ class Game {
 		dockingStates: () => this.visit.dockingStates,
 		laneRequests: () => this.visit.laneRequests,
 		dock: () => this.visit.dock,
+		arrivals: (routes) => {
+			const { galaxy } = this.world.system.record;
+			if (!this.commerceWorld.galaxies[galaxy].freight?.loads.length) return;
+			const world = this.worldAtClock();
+			const received = unloadFreight(
+				world,
+				this.world.system.record,
+				routes
+					.filter((route) => !this.trafficEngagements.has(route.key))
+					.map((route) => ({
+						route,
+						instance: this.carrierCondition(route.key).instanceOrdinal,
+					})),
+			);
+			if (received !== world) this.adoptWorld(received);
+		},
+		departures: (launches) => {
+			if (!this.industryPolicy?.freight) return;
+			const voyages = launches.flatMap(({ actor, route }) => {
+				const v = departureVoyage({
+					galaxy: this.world.galaxy,
+					record: this.world.system.record,
+					actor,
+					route,
+					instance: this.carrierCondition(actor.key).instanceOrdinal,
+					hauler: [...this.traffic.haulers].find(
+						(p) => p.actor.key === actor.key,
+					),
+				});
+				return v ? [v] : [];
+			});
+			if (!voyages.length) return;
+			const world = this.worldAtClock();
+			const out = dispatchFreight(
+				world,
+				this.world.galaxy,
+				this.industryPolicy,
+				voyages,
+			);
+			if (out.world !== world) this.adoptWorld(out.world);
+		},
 	});
 	get trafficSystemIndex(): number {
 		return this.traffic.systemIndex;
@@ -4374,6 +4432,7 @@ class Game {
 			shortage,
 			type: station.type,
 			authoredYard: station.authoredYard,
+			stationId: body.id,
 			seed: port.assemblySeed,
 			time: this.world.gameTime,
 			distanceKm,
@@ -5184,6 +5243,11 @@ class Game {
 			onRefineryGood: (good) => this.refinery.chooseGood(good),
 			onRefineryTonnes: (tonnes) => this.refinery.setTonnes(tonnes),
 			onStationAction: (type, name) => {
+				if (isYardActionType(type)) {
+					const action = yardActionNamed(type, name);
+					if (action) this.transactStation(action);
+					return;
+				}
 				this.outfittingCandidate = "";
 				if (type === "buy-module") {
 					try {
@@ -6080,7 +6144,13 @@ class Game {
 	private farPass!: RenderPass;
 	private approachPass!: RenderPass;
 	private arrivalWarm: Generator<void, void> | null = null;
-	private trafficWarm: Generator<void, void> | null = null;
+	private chargeWarm: Generator<void, void> | null = null;
+
+	private *chargeWarmSteps(to: number): Generator<void, void> {
+		const contentsFor = (index: number) => this.traffic.contentsFor(index);
+		for (const _ of warmStationProxies(contentsFor(to).stations)) yield;
+		yield* warmInboundBounds(this.world.galaxy, to, contentsFor);
+	}
 
 	private readonly heldLayers = new Set<RenderPass>();
 
@@ -6091,7 +6161,8 @@ class Game {
 		yield* this.reliefWarmSteps();
 		yield;
 		let linked = false;
-		void this.compileWorld().then(() => {
+		const compiled = yield* this.compileWorldSteps();
+		void compiled.then(() => {
 			linked = true;
 		});
 		while (!linked) yield;
@@ -6158,16 +6229,24 @@ class Game {
 		dispose();
 	}
 
-	private compileWorld(): Promise<unknown> {
-		return this.withComposerTarget(() =>
-			Promise.all(
-				this.sceneCameras()
-					.filter(([scene]) => scene !== this.cabinScene)
-					.map(([scene, camera]) =>
-						compileWhenReady(this.renderer, scene, camera, scene),
+	private *compileWorldSteps(): Generator<void, Promise<unknown>> {
+		const waits: Promise<void>[] = [];
+		let frameStarted = performance.now();
+		for (const [scene, camera] of this.sceneCameras()) {
+			if (scene === this.cabinScene) continue;
+			for (const child of lightFreeRoots(scene)) {
+				waits.push(
+					this.withComposerTarget(() =>
+						compileWhenReady(this.renderer, child, camera, scene),
 					),
-			),
-		);
+				);
+				if (performance.now() - frameStarted < WORLD_COMPILE_BUDGET_MS)
+					continue;
+				yield;
+				frameStarted = performance.now();
+			}
+		}
+		return Promise.all(waits);
 	}
 
 	private prewarmReliefPrograms() {
@@ -6211,6 +6290,20 @@ class Game {
 			[this.approachScene, this.approachCamera],
 			[this.nearScene, this.nearCamera],
 		] as const;
+		const rootOf = (object: THREE.Object3D) => {
+			let root = object;
+			while (root.parent) root = root.parent;
+			return root;
+		};
+		const compileBodies = (visuals = [...this.bodyVisuals.values()]) => {
+			for (const visual of visuals) {
+				const root = rootOf(visual.group);
+				const layer = surfaceScenes.find(([scene]) => scene === root);
+				if (!layer) continue;
+				for (const part of lightFreeRoots(visual.group))
+					this.renderer.compile(part, layer[1], layer[0]);
+			}
+		};
 		const before = new Map<string, ReliefPath>();
 		const surfaces = [...this.bodyVisuals.values()].map(
 			(visual) => visual.surfaceMesh,
@@ -6224,8 +6317,7 @@ class Game {
 			for (const visual of this.bodyVisuals.values())
 				if (reliefPathsFor(visual.surfaceClass()).includes(path))
 					visual.applyReliefBand(path);
-			for (const [scene, camera] of surfaceScenes)
-				this.renderer.compile(scene, camera);
+			compileBodies();
 			this.planetHalfRes.prewarmSurfaces(
 				this.renderer,
 				this.approachCamera,
@@ -6235,8 +6327,7 @@ class Game {
 				.map((visual) => visual.prewarmFootprint())
 				.filter((undo) => undo !== null);
 			if (detailRestores.length) {
-				for (const [scene, camera] of surfaceScenes)
-					this.renderer.compile(scene, camera);
+				compileBodies();
 				this.planetHalfRes.prewarmSurfaces(
 					this.renderer,
 					this.approachCamera,
@@ -6270,16 +6361,10 @@ class Game {
 			for (const [surface, path] of Object.entries(PLANET_RELIEF_PATHS)) {
 				policyVisual.setSurfaceClass(surface as SurfaceClass);
 				policyVisual.applyReliefBand(path);
-				for (const [scene, camera] of [
-					[this.farScene, this.farCamera],
-					[this.approachScene, this.approachCamera],
-					[this.nearScene, this.nearCamera],
-				] as const)
-					this.renderer.compile(scene, camera);
+				compileBodies([policyVisual]);
 				const undoDetail = policyVisual.prewarmFootprint();
 				if (undoDetail) {
-					for (const [scene, camera] of surfaceScenes)
-						this.renderer.compile(scene, camera);
+					compileBodies([policyVisual]);
 					this.planetHalfRes.prewarmSurfaces(
 						this.renderer,
 						this.approachCamera,
@@ -6318,8 +6403,7 @@ class Game {
 			if (undo) restores.push(undo);
 		}
 		if (restores.length > 0) {
-			for (const [scene, camera] of surfaceScenes)
-				this.renderer.compile(scene, camera);
+			compileBodies();
 			this.planetHalfRes.prewarmSurfaces(
 				this.renderer,
 				this.approachCamera,
@@ -8194,11 +8278,10 @@ class Game {
 	private stationNotices(): Notice[] {
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return [];
 		const { galaxy, index: system } = this.world.system.record;
-		return stationNotices(this.commerceWorld, {
-			galaxy,
-			system,
-			stationId: this.dock.stationId,
-		});
+		return this.freighterIncident.notices(
+			{ world: this.commerceWorld, now: this.world.gameTime },
+			{ galaxy, system, stationId: this.dock.stationId },
+		);
 	}
 
 	private currentShipmentReports(): ShipmentReport[] {
@@ -8221,6 +8304,7 @@ class Game {
 			this.commerceWorld,
 			record,
 			this.trafficActors,
+			this.industryPolicy,
 		);
 		if (search && this.shipmentArrivalAllowsPast === false) {
 			search.searchStartAtS = this.world.gameTime;
@@ -8701,6 +8785,7 @@ class Game {
 			this.scrapTrafficCarrier(
 				actor,
 				fight,
+				before.instanceOrdinal,
 				this.trafficManifest(
 					actor,
 					before.instanceOrdinal,
@@ -8762,6 +8847,14 @@ class Game {
 	private trafficVoyage(actor: TrafficActor): number {
 		return (
 			this.trafficEngagements.get(actor.key)?.voyageOrdinal ??
+			this.commerceWorld.galaxies[
+				this.world.system.record.galaxy
+			].freight?.loads.find(
+				(l) =>
+					l.carrier === actor.key &&
+					l.instance === this.carrierCondition(actor.key).instanceOrdinal &&
+					!l.loss,
+			)?.voyage ??
 			flownVoyageOrdinal(
 				this.trafficRouteByKey(actor.key),
 				trafficScheduleAt(actor, this.world.gameTime).awayOrdinal,
@@ -8777,6 +8870,12 @@ class Game {
 		voyageOrdinal: number,
 	) {
 		const record = this.trafficHomeRecord(actor);
+		const committed = committedManifest(this.commerceWorld, record.galaxy, {
+			key: actor.key,
+			instance: instanceOrdinal,
+			voyage: voyageOrdinal,
+		});
+		if (committed !== undefined) return committed;
 		return carrierManifest(
 			record.seed,
 			actor.key,
@@ -8973,12 +9072,40 @@ class Game {
 	private scrapTrafficCarrier(
 		actor: TrafficActor,
 		engagement: Engagement,
+		instance: number,
 		manifest: ReturnType<Game["trafficManifest"]>,
 	) {
+		const spent = loseFreight(
+			this.commerceWorld,
+			this.world.system.record.galaxy,
+			{
+				key: actor.key,
+				instance,
+				voyage: engagement.voyageOrdinal,
+			},
+			{ causeKind: "destroyed", actorId: actor.key, playerRole: "none" },
+		);
+		if (spent.manifest !== undefined) {
+			manifest = spent.manifest;
+			this.adoptWorld(spent.world);
+		}
 		const tethered = this.leaveWreck(actor.key, engagement.flight.ship.pos);
+		const lostLoad = findLoad(
+			spent.world.galaxies[this.world.system.record.galaxy].freight?.loads,
+			{ key: actor.key, instance, voyage: engagement.voyageOrdinal },
+		);
 		this.leg.canisters = [
 			...this.leg.canisters,
 			...dropManifestCanisters({
+				...(lostLoad
+					? {
+							freight: {
+								galaxy: this.world.system.record.galaxy,
+								id: freightLoadId(lostLoad),
+								goods: lostLoad.lines.map((l) => l.good),
+							},
+						}
+					: {}),
 				systemSeed: this.trafficHomeRecord(actor).seed,
 				key: actor.key,
 				manifest: withoutWreckTonne(manifest, tethered),
@@ -9317,7 +9444,19 @@ class Game {
 			this.world.system.record.galaxy,
 			actor.key,
 			this.world.gameTime,
-			{ instanceOrdinal, voyageOrdinal: this.trafficVoyage(actor) },
+			{
+				instanceOrdinal,
+				voyageOrdinal: this.trafficVoyage(actor),
+				manifest: committedManifest(
+					this.commerceWorld,
+					this.world.system.record.galaxy,
+					{
+						key: actor.key,
+						instance: instanceOrdinal,
+						voyage: this.trafficVoyage(actor),
+					},
+				),
+			},
 		);
 		this.saveDirty();
 		if (HULL_SPECS[actor.hullId].role === "capital")
@@ -14414,6 +14553,14 @@ class Game {
 			// finishes; once it does, Traffic sees this request and later actors
 			// queue behind it.
 			runInHeld: () => this.visit.queueForLane(nearestId),
+			route: this.dockingComputer.route,
+			obstacles: stationObstacles(
+				this.world.system,
+				nearestId,
+				this.stationActivity.drawnSolids(),
+			),
+			hull: this.flownSolid,
+			rates: this.leg.rates,
 		});
 		this.dockingComputer.recordPhase(flight.phase);
 		if (!flight.engaged) {
@@ -14947,9 +15094,7 @@ class Game {
 			return false;
 		}
 		this.jumpCharge = beginCharge(to.index);
-		this.trafficWarm = warmInboundBounds(this.world.galaxy, to.index, (index) =>
-			this.traffic.contentsFor(index),
-		);
+		this.chargeWarm = this.chargeWarmSteps(to.index);
 		void this.prewarmWitchspace();
 		this.setWitchspace(beginWitchspace());
 		this.jumpNotice = `jumping to ${to.name}`;
@@ -15554,14 +15699,15 @@ class Game {
 				},
 			};
 		});
-		if (!this.beltClusters.length) return wrecks;
+		const local = [...wrecks, ...this.stationActivity.drawnSolids()];
+		if (!this.beltClusters.length) return local;
 		const gantry = beltGantrySolids(
 			this.beltClusters,
 			this.world.ship.pos,
 			this.world.gameTime,
 			dt,
 		);
-		return gantry.length ? [...wrecks, ...gantry] : wrecks;
+		return gantry.length ? [...local, ...gantry] : local;
 	}
 	private spendScoopCharge() {
 		this.condition = {
@@ -15711,6 +15857,7 @@ class Game {
 					commodity: canister.commodity,
 					tonnes: canister.tonnes,
 					fitting: canister.fitting,
+					freight: canister.freight,
 				});
 				if (outcome.holdings === before) return 0;
 				// The adopt point saves an accepted canister (#631): one dirty
@@ -19252,7 +19399,7 @@ class Game {
 		// `reconcilePointerLock`'s to say, and this line is not a second copy.
 		this.reconcilePointerLock();
 		if (this.arrivalWarm?.next().done) this.arrivalWarm = null;
-		if (this.trafficWarm?.next().done) this.trafficWarm = null;
+		if (this.chargeWarm?.next().done) this.chargeWarm = null;
 		const now = performance.now();
 		const dt = this.lastTime
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)
@@ -19946,6 +20093,13 @@ class Game {
 			this.requestMessage = signals?.message ?? "";
 		else if (cause === "dock" && signals?.message)
 			this.requestMessage = signals.message;
+		else if (cause === "tips" && signals?.message)
+			this.requestMessage = [
+				messageText(this.requestMessage),
+				messageText(signals.message),
+			]
+				.filter(Boolean)
+				.join(" ");
 		if (signals?.hullChanged) this.receiveHull(signals.hullChanged);
 		// A refit at a dock moves the bank the ship launches with (#925). A hull
 		// delivered now already took a whole condition. One waiting for the
@@ -20001,6 +20155,23 @@ class Game {
 				.freeT,
 			jumpRangeLy: this.jumpRangeLy,
 		};
+	}
+
+	private offerFollowUps(): void {
+		const context = this.dockedStationContext();
+		if (!context) return;
+		const holdT = holdSummary(
+			this.commander,
+			this.requests,
+			this.commerceWorld,
+		).capacityT;
+		this.adoptHoldings(
+			applyHoldEvent(this.holdings(), this.commerceWorld, {
+				kind: "tips",
+				arc: this.arcPlay(context.station, holdT),
+				at: this.world.gameTime,
+			}),
+		);
 	}
 
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
@@ -20132,7 +20303,8 @@ class Game {
 		}
 		const { station, market, envelope, stationKey, economy, gameTimeMin } =
 			context;
-		const services = this.consoleInput(context).services;
+		const consoleInput = this.consoleInput(context);
+		const services = consoleInput.services;
 		const serviceKey = `${stationKey}|${JSON.stringify(services)}|${this.stationCommits.pending}`;
 		if (this.stationConsoleAvailabilityKey !== serviceKey) {
 			this.stationConsoleAvailabilityKey = serviceKey;
@@ -20150,6 +20322,16 @@ class Game {
 		const readMarket = () =>
 			stationMarketScreen({
 				station: market,
+				stockMovements: envelope.freight?.stations[stationKey]?.goods,
+				stockDeficitOf:
+					envelope.freight?.stockDeficits &&
+					((good) =>
+						readDeficit(
+							envelope.freight!.stockDeficits!,
+							stationKey,
+							good,
+							gameTimeMin,
+						)),
 				economy,
 				gameTimeMin,
 				deficitOf: (goodName) =>
@@ -20168,12 +20350,6 @@ class Game {
 				).capacityT,
 				displayTL: this.world.system.record.displayTL,
 			});
-		// Decay is continuous, but the shelf is whole and prices print to
-		// tenths. Sample once per game second while docked. A changed value
-		// always refreshes the market memo, but only redraws the cockpit while
-		// the Market or Hold values are visible. Redrawing the Requests tab on
-		// a market tick detaches its focused keyboard control mid-action.
-		// A trade has already bumped the revision and takes the ordinary path.
 		const sampleS = Math.floor(this.world.gameTime);
 		let freshMarket: ReturnType<typeof readMarket> | undefined;
 		if (
@@ -20189,7 +20365,13 @@ class Game {
 					this.headLook === "forward" && this.stationConsoleTab === "Market";
 				const holdVisible =
 					this.headLook === "right" && this.rightTab === "Hold";
-				if (marketVisible || holdVisible) this.stationConsoleRevision += 1;
+				const manufactureVisible =
+					consoleInput.manufacture &&
+					this.headLook === "forward" &&
+					(this.stationConsoleTab === "Equipment" ||
+						this.stationConsoleTab === "Shipyard");
+				if (marketVisible || holdVisible || manufactureVisible)
+					this.stationConsoleRevision += 1;
 				else {
 					// The screen is hidden. Rebuild its cached rows for the next
 					// visit without changing LiveCockpit's structural key; the bid
@@ -20233,6 +20415,8 @@ class Game {
 		this.stationConsoleCacheKey = key;
 		this.stationConsoleCacheStationId = this.dock.stationId;
 		this.stationConsoleMarketSampleS = sampleS;
+		const shipyardOffers =
+			market.type === "shipyard" ? shipyardScreen(consoleInput) : null;
 		this.stationConsoleCache = {
 			outfitting:
 				this.stationConsoleTab === "Equipment"
@@ -20249,21 +20433,15 @@ class Game {
 					? "Market"
 					: this.stationConsoleTab,
 			market: freshMarket ?? readMarket(),
-			equipment: stationEquipmentScreen({
-				hull: this.commander.hull,
-				loadout: this.commander.loadout,
-				type: market.type,
-				displayTL: this.world.system.record.displayTL,
-				rungs: this.rungs(),
-			}),
+			equipment: equipmentScreen(consoleInput),
 			// #556 D1, D8: the Shipyard tab, at shipyards and nowhere else.
-			shipyard:
-				market.type === "shipyard"
-					? {
-							flown: this.commander.hull,
-							offers: shipyardScreen(this.consoleInput(context)),
-						}
-					: null,
+			shipyard: shipyardOffers
+				? {
+						flown: this.commander.hull,
+						offers: shipyardOffers,
+						projectHtml: yardControls(consoleInput, shipyardOffers),
+					}
+				: null,
 			credits: this.commander.credits,
 			hold,
 			refinery: this.refinery.console(context, services),
@@ -21445,9 +21623,14 @@ class Game {
 		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
 	): ConsoleInput {
 		return {
+			manufacture: this.yardManufacture,
+			yardLocation: { seed: this.world.seed, galaxyIndex: context.galaxyIndex },
 			commander: this.commander,
 			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
+			stockDeficits: context.envelope.freight?.stockDeficits,
+			stockMovements:
+				context.envelope.freight?.stations[context.stationKey]?.goods,
 			station: context.market,
 			stationKey: context.stationKey,
 			economy: context.economy,
@@ -21542,6 +21725,19 @@ class Game {
 			this.updateCockpit();
 			return false;
 		}
+		const projectPurchase =
+			action.type === "buy-hull" &&
+			this.yardManufacture &&
+			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
+				action.hull;
+		if (isYardActionType(action.type) || projectPurchase) {
+			void this.commitYardStation(
+				action,
+				this.consoleInput(context),
+				result.notice,
+			);
+			return true;
+		}
 		this.clearStationRefusal();
 		if (result.notice) this.stationConsoleMessage = result.notice;
 		// The adopt point delivers a bought hull, saves, bumps the console and
@@ -21556,6 +21752,53 @@ class Game {
 			}),
 		);
 		return true;
+	}
+
+	/** Saves the yard footprint before adoption: https://github.com/jcfischer/seelite/issues/1455 */
+	private async commitYardStation(
+		action: StationAction,
+		input: ConsoleInput,
+		notice?: string,
+	): Promise<void> {
+		const hullPurchase = action.type === "buy-hull";
+		const saved = this.stationCommits.run("yard", {
+			opened: () => {
+				this.stationConsoleMessage = hullPurchase
+					? "Saving hull purchase…"
+					: "Saving yard materials…";
+				this.stationConsoleRevision++;
+				this.updateCockpit();
+			},
+			apply: (envelope) => yardCommerceEnvelope(envelope, input, action),
+			adopt: (committed) =>
+				this.adoptHoldings(
+					adoptYardCommerce(
+						this.holdings(),
+						this.commerceWorld,
+						committed,
+						input.yardLocation!.galaxyIndex,
+						action,
+					),
+				),
+		});
+		try {
+			const outcome = saved ? await saved : "unavailable";
+			if (outcome === "committed")
+				this.stationConsoleMessage = hullPurchase
+					? (notice ?? "Hull purchased.")
+					: "Yard materials saved.";
+			else if (outcome === "uncertain")
+				this.stationConsoleMessage =
+					"The save is uncertain; reload before retrying.";
+			else
+				this.stationConsoleMessage =
+					"Save failed or changed. Nothing further committed.";
+		} catch (error) {
+			this.stationConsoleMessage =
+				error instanceof Error ? error.message : String(error);
+		}
+		this.stationConsoleRevision++;
+		this.updateCockpit();
 	}
 
 	/** Resolves the live dock session once for rendering and commerce actions. */

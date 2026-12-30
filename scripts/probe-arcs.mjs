@@ -10,10 +10,12 @@ import {
 	tally,
 } from "./probe-guard.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
+import { bootGuidedNewGame } from "./lib/destination-run.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
 import { courierDeckDrawn, pressDeckKey } from "./lib/courier-deck-probe.mjs";
 
+const FOLLOW_UP_SEED = 1;
 const origin = process.env.PROBE_ORIGIN ?? "http://127.0.0.1:5343";
 const out =
 	process.env.ARCS_EVIDENCE ?? mkdtempSync(join(tmpdir(), "seelite-1343-"));
@@ -26,6 +28,267 @@ const check = (name, ok, detail = "") => {
 	console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` · ${detail}` : ""}`);
 	if (!ok) throw new Error(name);
 };
+async function personalFollowUp() {
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	const page = await context.newPage();
+	t.watchShaders(page, "follow-up");
+	page.on("pageerror", (e) => {
+		throw e;
+	});
+	await installViewPlacement(page);
+	await installViewFraming(page);
+	await bootGuidedNewGame(page, origin, {
+		seed: FOLLOW_UP_SEED,
+		name: "Follow-up",
+	});
+	await courierDeckDrawn(page);
+	await page.waitForFunction(() => !window.__seelite.shipmentSelection);
+
+	const fixture = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { advanceWorldClock } = await import("/src/sim.ts");
+		const world = await import("/src/world-state.ts");
+		const rows = await import("/src/missing-shipment-rows.ts");
+		const { recordTrade } = await import("/src/deficits.ts");
+		const { reachable } = await import("/src/galaxy-route.ts");
+		const { generateContents } = await import("/src/system.ts");
+		const { canPostJobs } = await import("/src/jobs.ts");
+		const row = () => g.commerceWorld.galaxies[0].missingShipments[0];
+		advanceWorldClock(
+			g.world,
+			Math.max(0, world.shortageDueAtS(row().binding) - g.world.gameTime) +
+				g.units.MAX_DT,
+		);
+		g.advanceShipmentClock();
+		g.step(g.units.MAX_DT);
+		const id = rows.memoryIncidentId(row());
+		const found = world.identifyMissingShipment(
+			g.commerceWorld,
+			0,
+			id,
+			g.world.gameTime,
+			"visual",
+		);
+		const lost = found.galaxies[0].missingShipments[0];
+		const record = g.world.system.record;
+		const remote = reachable(g.world.galaxy.systems, record, g.jumpRangeLy)
+			.flatMap((r) =>
+				generateContents(r)
+					.stations.filter(canPostJobs)
+					.map((st) => ({ r, st })),
+			)
+			.at(0);
+		const key = `${remote.r.index}:${remote.st.localCarrierId}`;
+		const galaxies = [...found.galaxies];
+		galaxies[0] = {
+			...galaxies[0],
+			deficits: recordTrade(galaxies[0].deficits, key, {
+				goodName: "Food",
+				units: 30,
+				gameTimeMin: g.world.gameTime / 60,
+				holdT: 20,
+			}),
+		};
+		g.commerceWorld = { ...found, galaxies };
+		return { incident: id, ...lost.binding };
+	});
+	console.log(
+		`HOOK seed ${FOLLOW_UP_SEED}: ${fixture.key} lost, pod and recorder aboard, Food shortage set one jump out`,
+	);
+	const captain = `followup:${fixture.incident}:captain`;
+	const buyer = `followup:${fixture.incident}:buyer`;
+	const LEFT = '[data-live-panel="left"]';
+	const settle = () =>
+		page.evaluate(async () => {
+			const g = window.__seelite;
+			await g.saveStore.settled();
+			g.updateCockpit();
+		});
+	const park = (stationId) =>
+		page.evaluate(async (id) => {
+			const g = window.__seelite;
+			await window.__parkInBerth(id, g.berthIdsOfStation(id)[0]);
+			g.setHeadLook("forward");
+			g.updateCockpit();
+		}, stationId);
+	const journal = () => pressDeckKey(page, "Journal");
+	const handover = async (item) => {
+		await journal();
+		await page.locator(`[data-live-request-action="handoff-${item}"]`).click();
+		await settle();
+	};
+	const arc = (id) =>
+		page.evaluate(
+			(i) => window.__seelite.commanderRecord().requests.arcsById[i] ?? null,
+			id,
+		);
+	const reload = async () => {
+		await page.evaluate(async () => {
+			const g = window.__seelite;
+			g.saveStore.markDirty();
+			g.saveFlush("quit");
+			await g.saveStore.settled();
+		});
+		await page.reload({ waitUntil: "load" });
+		await bootedGame(page);
+		if (
+			await page.evaluate(() =>
+				window.__seelite.commanderBoot?.overlay.isOpen(),
+			)
+		)
+			await page.locator('#seelite-commander [data-kind="continue"]').click();
+		await courierDeckDrawn(page);
+		await page.waitForFunction(
+			() => !window.__seelite.shipmentSelection && !window.__seelite.clockHeld,
+			null,
+			{ timeout: 60000 },
+		);
+	};
+
+	await park(fixture.to);
+	await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { withShipment } = await import("/src/missing-shipment-rows.ts");
+		const lost = g.commerceWorld.galaxies[0].missingShipments[0];
+		g.commerceWorld = withShipment(g.commerceWorld, 0, {
+			...lost,
+			items: {
+				...lost.items,
+				pod: { ...lost.items.pod, state: "held" },
+				recorder: { ...lost.items.recorder, state: "held" },
+			},
+		});
+		g.updateCockpit();
+	});
+	await page.waitForFunction(
+		() =>
+			!!window.__seelite.commerceWorld.galaxies[0].missingShipments[0].rescue,
+		null,
+		{ timeout: 60000 },
+	);
+	await handover("recording-copy");
+	await handover("recording-merchant");
+	await handover("passage-accept");
+	await park(fixture.from);
+	await page.waitForFunction(
+		(id) => !!window.__seelite.commanderRecord().requests.arcsById[id],
+		captain,
+		{ timeout: 60000 },
+	);
+	await park(fixture.to);
+	await journal();
+	const offered = await page
+		.locator(`${LEFT} [data-live-pursuits]`)
+		.innerText();
+	const threads = await page.locator(`${LEFT} [data-live-arc]`).allInnerTexts();
+	check(
+		"the rescued captain and the recording buyer each leave one sourced, dated tip",
+		threads.length === 2 &&
+			threads.every((x) => /A tip from [\s\S]*Lead from [\s\S]*s old/.test(x)),
+		`${offered} · ${threads.join(" | ")}`,
+	);
+	await page.screenshot({ path: `${out}/06-personal-tips.png` });
+	const declined = (await arc(buyer)).question;
+	await page
+		.locator(
+			`${LEFT} [data-live-request-action="drop-arc"][data-live-request-id="${buyer}"]`,
+		)
+		.click();
+	await settle();
+	await reload();
+	check(
+		"the declined tip stays declined and the other stays open across a reload",
+		(await arc(buyer))?.status === "dropped" &&
+			(await arc(captain))?.status === "open",
+	);
+
+	const target = (await arc(captain)).current.requester.carrierKey;
+	const system = Number(target.split(":")[0]);
+	const flown = await page.evaluate((index) => {
+		const g = window.__seelite;
+		for (let i = 0; i < 60000 && g.dockPhase !== "flying"; i++) {
+			if (g.dockPhase === "docked") g.launch();
+			g.skipDockTraversal();
+			g.step(g.units.MAX_DT);
+		}
+		if (g.dockPhase !== "flying")
+			throw new Error(`Launch ended ${g.dockPhase}`);
+		g.commander = { ...g.commander, fuelLy: 7 };
+		g.performJump(g.world.galaxy.systems.find((s) => s.index === index));
+		for (let i = 0; i < 60; i++) g.step(1 / 60);
+		return g.world.system.record.index;
+	}, system);
+	check("flies to the system the tip names", flown === system, `${flown}`);
+	await park(target.split(":").slice(1).join(":"));
+	const step = await page.evaluate(() => {
+		const g = window.__seelite;
+		const { offers, arcOffers } = g.requestsView();
+		return offers.find((o) => arcOffers[o.id]) ?? null;
+	});
+	check(
+		"the named station posts the job, in a second family",
+		step?.family === "procurement",
+		step?.id ?? "none",
+	);
+	const press = async (action, surface) => {
+		await page
+			.locator(
+				`${surface} [data-live-request-action="${action}"][data-live-request-id="${step.id}"]`,
+			)
+			.click();
+		await settle();
+	};
+	const STATION = "[data-live-station-console]";
+	await page.locator('[data-live-station-tab="Board"]').click();
+	await press("details", STATION);
+	await press("accept", STATION);
+	await page.evaluate(async (operand) => {
+		const g = window.__seelite;
+		const { scoopCargo } = await import("/src/station-commerce.ts");
+		g.commander = scoopCargo(
+			g.commander,
+			operand.goodName,
+			operand.tonnes,
+			0,
+		).commander;
+	}, step.operand);
+	await journal();
+	await press("details", LEFT);
+	await press("deliver", LEFT);
+	const before = await page.evaluate(() => window.__seelite.commander.credits);
+	await press("report", LEFT);
+	const paid = await page.evaluate(
+		(b) => window.__seelite.commander.credits - b,
+		before,
+	);
+	check(
+		"the report pays the job's own reward once and concludes the tip",
+		Math.abs(paid - step.rewardCr) < 0.01 &&
+			(await arc(captain))?.status === "answered",
+		`${paid} of ${step.rewardCr} Cr`,
+	);
+	await reload();
+	await journal();
+	const past = await page
+		.locator(`${LEFT} [data-live-request-section="past"]`)
+		.innerText();
+	const declinedRow = await page
+		.locator(`${LEFT} [data-live-arc-past][data-live-arc-outcome="dropped"]`)
+		.allInnerTexts();
+	check(
+		"the conclusion and the declined tip both read in Past after a reload",
+		past.includes("Concluded: you reported") &&
+			declinedRow.length === 1 &&
+			declinedRow[0].includes(declined) &&
+			(await page.locator(`${LEFT} [data-live-arc]`).count()) === 0,
+		past,
+	);
+	await page.screenshot({ path: `${out}/07-personal-conclusion.png` });
+	await context.close();
+}
+
 try {
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
@@ -636,6 +899,7 @@ try {
 	await page.screenshot({
 		path: `${out}/05-journal-flight-three-pursuits.png`,
 	});
+	await personalFollowUp();
 } finally {
 	await browser.close();
 }

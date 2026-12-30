@@ -25,7 +25,7 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-missing-freighter.mjs",
-			"Starts a guided commander, follows the overdue shipment through its market, request, radio and sweep leads, approaches and scoops its independent recoveries, and reloads before and after settlement; a second flight leaves evidence unresolved.",
+			"Starts a guided commander, follows the overdue shipment through its market, request, radio and sweep leads, approaches and scoops its independent recoveries, and reloads before and after settlement; a second flight leaves evidence unresolved; one exported pre-incident checkpoint is then flown twice, fighting off the attack and following up the unanswered loss.",
 			[
 				"missing freighter",
 				"guided flight",
@@ -1276,8 +1276,15 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-arcs.mjs",
-			"Reports a job, takes the arc lead it offers, docks at the named requester, completes the arc and reads its answer bonus off the credits once.",
-			["arcs", "arc lead", "Requests", "answer bonus", "journal"],
+			"Reports a job, takes the arc lead it offers, docks at the named requester, completes the arc and reads its answer bonus off the credits once; then follows a rescued captain's tip to another system and declines a recording buyer's.",
+			[
+				"arcs",
+				"arc lead",
+				"Requests",
+				"answer bonus",
+				"journal",
+				"follow-up tip",
+			],
 		),
 		entry(
 			"probe-requests.mjs",

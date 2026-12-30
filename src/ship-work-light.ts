@@ -120,6 +120,8 @@ function ownCopy(
 	let copy = copies.get(m);
 	if (!copy) {
 		copy = m.clone();
+		copy.onBeforeCompile = m.onBeforeCompile;
+		copy.customProgramCacheKey = m.customProgramCacheKey.bind(m);
 		delete copy.userData.sharedAcrossSystems;
 		patchMaterial(copy);
 		copies.set(m, copy);

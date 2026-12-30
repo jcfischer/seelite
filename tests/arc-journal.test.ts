@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
 	arcAction,
 	liveArcNaming,
@@ -197,7 +197,7 @@ test("v22 journal gains only an empty arc map, without mutating source bytes", (
 	const before = JSON.stringify(raw);
 	const loaded = parseSave(raw);
 	const { arcsById, ...rest } = loaded.commander.requests;
-	expect(SAVE_SCHEMA_VERSION).toBe(25);
+	expect(SAVE_SCHEMA_VERSION).toBe(26);
 	expect(arcsById).toEqual({});
 	expect(rest).toEqual(JSON.parse(before).commander.requests);
 	expect(JSON.stringify(raw)).toBe(before);
@@ -222,7 +222,7 @@ test("boot migration retains both v22 records on failed commit, then writes v23 
 	await catalog.prepareForBoot("arc");
 	for (const kind of ["live", "lastDocked"] as const) {
 		const stored = await backend.read("arc", kind);
-		expect(stored).toMatchObject({ saveSchemaVersion: 25 });
+		expect(stored).toMatchObject({ saveSchemaVersion: 26 });
 		expect(parseSave(stored).commander.requests.arcsById).toEqual({});
 	}
 });
@@ -1092,5 +1092,84 @@ test("dropping an arc whose step vanished from the journal still leaves a receip
 		question: "Why?",
 		answer: "dropped",
 		stepCount: 0,
+	});
+});
+
+describe("a follow-up record (node #1456)", () => {
+	const tip: JournalArc = {
+		status: "open",
+		followUp: { family: "courier", buyer: "merchant" },
+		question: "A tip",
+		answerPayoutCr: 0,
+		finishedStepOfferIds: [],
+		current: {
+			kind: "lead",
+			requester: { galaxyIndex: 0, carrierKey: "1:station-trade" as never },
+			source: "someone",
+			observedAt: 1,
+		},
+	};
+
+	test("loads without an opening job, only under a follow-up id and family", () => {
+		expect(parseArcJournal({ "followup:a": tip }, {}, 10)).toEqual({
+			"followup:a": tip,
+		});
+		for (const raw of [
+			{ a: tip },
+			{ "followup:a": { ...tip, followUp: { family: "bounty" } } },
+			{ "followup:a": { ...tip, followUp: { family: "courier", buyer: "" } } },
+			{
+				"followup:a": {
+					...tip,
+					followUp: { family: "procurement", goodName: " " },
+				},
+			},
+		])
+			expect(() => parseArcJournal(raw, {}, 10)).toThrow("unknown follow-up");
+		for (const followUp of [
+			{ family: "courier", goodName: "Food" },
+			{ family: "procurement", goodName: "Food", buyer: "merchant" },
+		])
+			expect(() =>
+				parseArcJournal({ "followup:a": { ...tip, followUp } }, {}, 10),
+			).toThrow("unexpected or missing arc fields");
+	});
+
+	test("only an untaken tip can be withdrawn", () => {
+		const state = {
+			...emptyRequests(),
+			arcsById: {
+				"followup:a": tip,
+				plain: { ...tip, followUp: undefined },
+				done: {
+					status: "answered" as const,
+					question: "q",
+					answer: "a",
+					stepCount: 0,
+				},
+				"followup:step": {
+					...tip,
+					current: { kind: "step" as const, offerId: "x" },
+				},
+			},
+		};
+		for (const id of ["missing", "plain", "done", "followup:step"])
+			expect(arcAction(state, { kind: "withdraw", id })).toEqual({
+				state,
+				ok: false,
+				message: "Only an untaken tip can be withdrawn.",
+				payoutCr: 0,
+			});
+		const gone = arcAction(state, { kind: "withdraw", id: "followup:a" });
+		expect(gone).toMatchObject({
+			ok: true,
+			payoutCr: 0,
+			message: "Tip withdrawn.",
+		});
+		expect(Object.keys(gone.state.arcsById)).toEqual([
+			"plain",
+			"done",
+			"followup:step",
+		]);
 	});
 });

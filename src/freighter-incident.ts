@@ -1,7 +1,14 @@
+import { settleFreightAway } from "./settle-freight";
+import { breachNotices, relayBreaches } from "./breach-report";
 import type { CarrierKey } from "./carrier-key";
 import type { DockSession } from "./dock-session";
 import type { SystemRecord } from "./galaxy";
-import { visitStation } from "./incident-reports";
+import {
+	type Berth,
+	type Notice,
+	stationNotices,
+	visitStation,
+} from "./incident-reports";
 import { handOverEnvelope } from "./holdings";
 import { clockDueS } from "./incident-attack";
 import {
@@ -27,6 +34,7 @@ import {
 import {
 	quoteShipmentClaim,
 	type ShipmentHandoff,
+	type ShipmentHandoffAction,
 	ShipmentHandoverQueue,
 	type ShipmentPort,
 	type ShipmentTransfer,
@@ -58,6 +66,47 @@ type Carriers = Pick<ReadonlySet<CarrierKey>, "has" | "size">;
 interface Clock {
 	world: WorldState;
 	now: number;
+}
+
+const KEEP = "keep-recording";
+const ASK = "ask-";
+
+/** A handover as the pilot sees it: a step that needs confirming is first a
+ *  question, and its terms are read before the step itself can be pressed. */
+export interface ShownHandoff extends Omit<ShipmentHandoff, "actions"> {
+	actions: (Omit<ShipmentHandoffAction, "item" | "confirm"> & {
+		item: string;
+	})[];
+}
+
+function shownHandoff(
+	handoff: ShipmentHandoff,
+	asked: Asked | null,
+): ShownHandoff {
+	const open =
+		asked?.incidentId === handoff.incidentId &&
+		handoff.actions.find((a) => a.item === asked.item);
+	if (open) {
+		const { confirm, ...step } = open;
+		return {
+			...handoff,
+			lines: [...handoff.lines, ...confirm!.terms],
+			actions: [step, { ...step, item: KEEP, label: "Go back" }],
+		};
+	}
+	return {
+		...handoff,
+		actions: handoff.actions.map(({ confirm, ...step }) =>
+			confirm
+				? { ...step, item: `${ASK}${step.item}`, label: confirm.ask }
+				: step,
+		),
+	};
+}
+
+interface Asked {
+	incidentId: string;
+	item: string;
 }
 
 /** What decides whether a scheduled loss may happen where the pilot is. */
@@ -113,6 +162,7 @@ export class FreighterIncident {
 	private readonly handovers: ShipmentHandoverQueue;
 	private readonly quotes = new Map<string, VisitedShipmentQuote>();
 	private readonly selections = new Map<string, Ladder[]>();
+	private asked: Asked | null = null;
 	private memo: {
 		world: WorldState;
 		key: string;
@@ -141,6 +191,17 @@ export class FreighterIncident {
 		const { near, now, shipPos } = f;
 		const handOver = (world: WorldState) =>
 			near ? handOverIncident(world, { ...near, now, shipPos }) : world;
+		const freightDue =
+			now >= f.world.gameTime + 1 &&
+			f.world.galaxies.some((env) =>
+				env.freight?.loads.some(
+					(l) =>
+						(l.unload !== undefined && l.unload.completedAtS <= now) ||
+						(!l.loss &&
+							(l.arrivalAtS <= now || l.interruptedAtS !== undefined)),
+				),
+			);
+		if (freightDue) return handOver(this.worldAt(f));
 		return incidentDue(f) || handOver(f.world) !== f.world
 			? handOver(this.worldAt(f))
 			: null;
@@ -177,13 +238,23 @@ export class FreighterIncident {
 	hear(f: ClueFacts): { world: WorldState; hailed: boolean } | null {
 		const { world, dock } = f;
 		const { galaxy, index: system } = f.record;
-		const visited =
+		const berth =
 			dock.phase === "docked" && dock.stationId
-				? visitStation(world, { galaxy, system, stationId: dock.stationId })
-				: world;
+				? { galaxy, system, stationId: dock.stationId }
+				: null;
+		const visited = berth
+			? relayBreaches(visitStation(world, berth), berth, f.now)
+			: world;
 		const clue = this.hearClue({ ...f, world: visited });
 		if (clue) return clue;
 		return visited === world ? null : { world: visited, hailed: false };
+	}
+
+	notices({ world, now }: Clock, berth: Berth): Notice[] {
+		return [
+			...stationNotices(world, berth),
+			...breachNotices(world, berth, now),
+		].sort((a, b) => b.atS - a.atS);
 	}
 
 	private hearClue(
@@ -221,6 +292,7 @@ export class FreighterIncident {
 		landing: ShipmentTransfer | null;
 	} {
 		const { port, now } = f;
+		if (!port) this.asked = null;
 		const posted = port && quotedCargo(f, port);
 		return {
 			world: posted,
@@ -255,13 +327,13 @@ export class FreighterIncident {
 		}
 	}
 
-	handoffs(f: BerthFacts & { pilot: PassagePilot }): ShipmentHandoff[] {
+	handoffs(f: BerthFacts & { pilot: PassagePilot }): ShownHandoff[] {
 		return shipmentHandoffs(
 			f.world,
 			this.saving ? null : f.port,
 			f.now,
 			f.pilot,
-		);
+		).map((h) => shownHandoff(h, this.asked));
 	}
 
 	pressHandoff(
@@ -269,10 +341,22 @@ export class FreighterIncident {
 		incidentId: string,
 		f: BerthFacts & { pilot: PassagePilot },
 	): boolean {
-		const offered = shipmentHandoffs(f.world, f.port, f.now, f.pilot)
-			.flatMap((h) => h.actions)
-			.find((a) => a.incidentId === incidentId && a.item === step);
-		if (!offered) return false;
+		const handoff = shipmentHandoffs(f.world, f.port, f.now, f.pilot).find(
+			(h) => h.incidentId === incidentId,
+		);
+		if (
+			!handoff ||
+			!shownHandoff(handoff, this.asked).actions.some((a) => a.item === step)
+		)
+			return false;
+		const offered = handoff.actions.find((a) => a.item === step);
+		this.asked = step.startsWith(ASK)
+			? { incidentId, item: step.slice(ASK.length) }
+			: null;
+		if (!offered) {
+			this.host.repaint();
+			return true;
+		}
 		const { galaxy, item } = offered;
 		if (f.port) {
 			void this.handOver({ galaxy, incidentId, item, port: f.port });
@@ -366,7 +450,10 @@ function quotedCargo(
 
 function settledTo(f: LossFacts): WorldState {
 	const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
-	return advanceTo(f.world, f.now, undefined, allowed);
+	return settleFreightAway(
+		advanceTo(f.world, f.now, undefined, allowed),
+		f.record,
+	);
 }
 
 const incidentDue = ({ world, now }: Clock): boolean =>

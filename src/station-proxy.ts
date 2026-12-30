@@ -1217,6 +1217,17 @@ export function stationProxyOf(station: StationPlan): StationProxy {
 const PLACED_CACHE_LIMIT = 64;
 const placedCache = new Map<string, StationProxy>();
 
+/**
+ * Build and measure each station's proxy, one station per step, yielding its
+ * reach, so the first flight step in their system finds both memoised
+ * (https://github.com/jcfischer/seelite/issues/1663).
+ */
+export function* warmStationProxies(
+	stations: readonly StationPlan[],
+): Generator<number, void> {
+	for (const station of stations) yield proxyReachKm(stationProxyOf(station));
+}
+
 /** One proxy primitive as the collision resolver's (`collision.ts`). */
 export function resolverPrimitive(p: ProxyPrimitive): Primitive {
 	switch (p.kind) {
@@ -1342,6 +1353,23 @@ export function stationMotions(
 		});
 	}
 	return motions;
+}
+
+/** The ships staged at a station across one step, on its static frame. A ship
+ *  that starts a step overlapping one leaves all of it untested (node #1712). */
+export function stagedMotion(
+	primitives: readonly Primitive[],
+	start: StationEnd,
+	end: StationEnd,
+): SolidMotion {
+	return {
+		primitives,
+		start: proxyPoses(start.frame, start.origin).static,
+		end: proxyPoses(end.frame, end.origin).static,
+		velStart: start.vel,
+		velEnd: end.vel,
+		ghostsWhole: true,
+	};
 }
 
 interface WheelProxy {

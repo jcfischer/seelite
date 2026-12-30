@@ -11,6 +11,12 @@ const OWNERS = Object.freeze({
 	],
 	"probe-missing-freighter.mjs": [
 		"scripts/probe-missing-freighter.mjs",
+		"scripts/lib/incident-replay.mjs",
+		"src/incident-handover.ts",
+		"src/incident-time.ts",
+		"src/attack-site.ts",
+		"src/follow-up.ts",
+		"src/recording-market.ts",
 		"src/freighter-incident.ts",
 		"scripts/lib/destination-run.mjs",
 		"scripts/lib/destination-hooks.mjs",
@@ -782,6 +788,7 @@ const OWNERS = Object.freeze({
 		"src/arc-play.ts",
 		"src/arc-journal.ts",
 		"src/arcs.ts",
+		"src/follow-up.ts",
 		"src/requests.ts",
 		"src/station-board.ts",
 	],
@@ -797,6 +804,8 @@ const OWNERS = Object.freeze({
 	],
 	"probe-save.mjs": [
 		"scripts/probe-save.mjs",
+		"src/yard-custody.ts",
+		"src/yard-controls.ts",
 		"src/freighter-incident.ts",
 		"src/save-store.ts",
 		"src/save-envelope.ts",
@@ -841,6 +850,7 @@ const OWNERS = Object.freeze({
 		"src/docking-tunnel-mesh.ts",
 	],
 	"probe-station-route-traffic.mjs": [
+		"src/load-freight.ts",
 		"scripts/probe-station-route-traffic.mjs",
 		"src/freighter-incident.ts",
 		"src/station-visit.ts",

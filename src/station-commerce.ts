@@ -19,6 +19,7 @@ import {
 	changeCash,
 	displayAmount,
 	nativeGrams,
+	remove,
 	sell,
 	walletChange,
 	withAccount,
@@ -64,6 +65,7 @@ import {
 	FUEL_CR_PER_LY,
 	listsCommodity,
 	type MarketStation,
+	marketStationOf,
 	marketQuote,
 	marketRow,
 	type QuoteFn,
@@ -74,10 +76,24 @@ import { hasOreBay, miningHold } from "./mining-capacity";
 import { moduleLocked, moduleStock } from "./module-stock";
 import { oreGood, oreTonnes } from "./ore-goods";
 import type { RaiderCash } from "./raider-cash";
+import { stationEquipmentScreen } from "./station-console";
 import {
-	type ConsoleEquipmentEntry,
-	stationEquipmentScreen,
-} from "./station-console";
+	type YardItem,
+	type YardQuote,
+	yardBill,
+	yardQuote,
+} from "./yard-terms";
+
+import {
+	cancelYard,
+	depositYard,
+	realYard,
+	reclaimYard,
+	supplyYard,
+	yardProjectAt,
+	type YardLocation,
+	type YardProject,
+} from "./yard-custody";
 
 export const FIRST_ORE_NOTICE =
 	"First ore sold. A dedicated mining ship like the Longwall earns far more per hour.";
@@ -116,6 +132,7 @@ export const recoveredLocked = (
 
 export interface CommanderState {
 	accounting?: CommodityAccount;
+	yardProjects?: readonly YardProject[];
 	firstOreNoticeSeen?: true;
 	raiderCash?: RaiderCash;
 	credits: number;
@@ -214,7 +231,25 @@ export const newCommander = (hull: HullId): CommanderState => ({
 	hull,
 });
 
+export type YardAction =
+	| { type: "yard-deposit"; hull: HullId; good: string; quantity: number }
+	| { type: "yard-reclaim"; good: string; quantity: number }
+	| { type: "yard-cancel" };
+
+const YARD_ACTION_TYPES: ReadonlySet<unknown> = new Set<YardAction["type"]>([
+	"yard-deposit",
+	"yard-reclaim",
+	"yard-cancel",
+]);
+
+export const isYardActionType = (type: unknown): type is YardAction["type"] =>
+	YARD_ACTION_TYPES.has(type);
+
+const isYardAction = (action: StationAction): action is YardAction =>
+	isYardActionType(action.type);
+
 export type StationAction =
+	| YardAction
 	| { type: "buy-module"; slot: string; module: FittedModule }
 	| { type: "buy-missiles"; slot: string }
 	| { type: "remove-module"; slot: string }
@@ -243,6 +278,10 @@ export type StationAction =
 	| { type: "buy-hull"; hull: HullId };
 
 export interface StationCommerceInput {
+	manufacture?: boolean;
+	yardLocation?: YardLocation;
+	stockMovements?: Readonly<Record<string, number>>;
+	stockDeficits?: DeficitMap;
 	occupiedRescueBerths?: readonly string[];
 	services?: Partial<Record<CapabilityService, boolean>>;
 	commander: CommanderState;
@@ -307,6 +346,7 @@ export type ConsoleInput = Omit<StationCommerceInput, "action">;
  * nobody will ever read, and no type says so.
  */
 export type CommerceRefusal =
+	| "yard-project"
 	| "commit-pending"
 	| "market-damaged"
 	| "equipment-damaged"
@@ -346,13 +386,18 @@ export type CommerceRefusal =
  * carries a reason and an acceptance carries none, which is what was true all
  * along and is now what the type says.
  */
-export type StationCommerceResult =
+export type StationCommerceResult = (
 	| {
 			accepted: true;
 			reason: null;
 			commander: CommanderState;
 			deficits: DeficitMap;
 			notice?: string;
+			stockTrades?: readonly {
+				station: CarrierKey;
+				good: string;
+				units: number;
+			}[];
 			/** A hull purchase's auto-sale (#556 D6), for the ladder to bank;
 			 *  absent on every other action. */
 			sold?: readonly SoldLot[];
@@ -362,7 +407,8 @@ export type StationCommerceResult =
 			reason: CommerceRefusal;
 			commander: CommanderState;
 			deficits: DeficitMap;
-	  };
+	  }
+) & { manufacture?: YardQuote };
 
 const rejected = (
 	input: Pick<StationCommerceInput, "commander" | "deficits">,
@@ -497,16 +543,104 @@ export function recoverWreckCargo(
 	};
 }
 
-const availableEquipment = (
-	input: StationCommerceInput,
-): readonly ConsoleEquipmentEntry[] =>
+const equipmentList = (input: ConsoleInput) =>
 	stationEquipmentScreen({
 		type: input.station.type,
 		hull: input.commander.hull,
 		loadout: input.commander.loadout,
 		displayTL: input.displayTL,
 		rungs: input.rungs,
-	}).available.filter((item) => item.per === "unit");
+	});
+
+export function equipmentScreen(input: ConsoleInput) {
+	const screen = equipmentList(input);
+	return {
+		...screen,
+		available: screen.available.map((entry) => {
+			if (!LEGACY_MODULES[entry.name]) return entry;
+			const module = boughtModule(
+				input.commander.hull,
+				input.commander.loadout,
+				entry.name,
+			);
+			const manufacture = fittingQuote(input, module, entry.priceCr);
+			return manufacture
+				? { ...entry, priceCr: manufacture.payCr, manufacture }
+				: entry;
+		}),
+	};
+}
+
+export function fittingQuote(
+	input: ConsoleInput,
+	module: FittedModule,
+	listCr: number,
+	quote: QuoteFn = marketQuote,
+): YardQuote | undefined {
+	return manufactureQuote(
+		input,
+		{ module },
+		{ listCr, resaleCr: fittingSaleValue(carriedModule(module)) },
+		quote,
+	);
+}
+
+export function manufactureQuote(
+	input: ConsoleInput,
+	item: YardItem,
+	prices: { listCr: number; resaleCr: number },
+	quote: QuoteFn = marketQuote,
+): YardQuote | undefined {
+	if (!input.manufacture || prices.listCr <= 0) return undefined;
+	const bill = yardBill(item);
+	if (!bill) return undefined;
+	return yardQuote({
+		bill,
+		...prices,
+		cargo: yardSupply(input, item),
+		referenceCr: {
+			Alloys: priceAt(input, commodity("Alloys"), quote).q.buyCr,
+			Machinery: priceAt(input, commodity("Machinery"), quote).q.buyCr,
+			Computers: priceAt(input, commodity("Computers"), quote).q.buyCr,
+		},
+	});
+}
+
+function yardSupply(
+	input: ConsoleInput,
+	item: YardItem,
+): Readonly<Record<string, number>> {
+	const p =
+		"hull" in item && input.yardLocation
+			? yardProjectAt(
+					input.commander,
+					input.yardLocation.galaxyIndex,
+					input.stationKey,
+				)
+			: undefined;
+	if (!p || !("hull" in item) || p.hull !== item.hull)
+		return input.commander.cargo;
+	const cargo = { ...input.commander.cargo };
+	for (const [g, share] of Object.entries(p.deposited))
+		cargo[g] = Number(
+			((accountOf(input.commander).basis[g]?.heldMass ?? 0n) +
+				share.totalMass) /
+				massFromNative(1, nativeGrams(g)),
+		);
+	return cargo;
+}
+
+function contribute(
+	commander: CommanderState,
+	terms?: YardQuote,
+): CommanderState {
+	if (!terms) return commander;
+	let account = accountOf(commander);
+	for (const component of terms.components.filter((c) => c.suppliedT)) {
+		account = remove(account, component.good, component.suppliedT).account;
+	}
+	return withAccount(commander, account);
+}
 
 /** Existing type-scoped modules use exclusive service; unscoped kinds use equipment. */
 export function purchaseService(kind: string): CapabilityService {
@@ -568,6 +702,7 @@ function stationTransaction(
 	quote: QuoteFn,
 ): StationCommerceResult {
 	const { action } = input;
+	if (isYardAction(action)) return yardTransaction(input, action);
 	if (action.type === "buy-module") {
 		const row = moduleStock(input).find(
 			(r) =>
@@ -580,23 +715,30 @@ function stationTransaction(
 			...makeModule(row.kind, row.size, row.grade),
 			purchaseCostCr: row.priceCr,
 		};
+		const manufacture = fittingQuote(input, module, row.priceCr, quote);
+		const priceCr = manufacture?.payCr ?? row.priceCr;
 		if (moduleLocked(module, input.rungs))
 			return rejected(input, "equipment-locked");
 		if (longRangeTankInHold(input.commander, module.module))
 			return rejected(input, "one-per-ship");
 		const damage = damagedPurchase(input, purchaseService(module.module));
 		if (damage) return damage;
-		if (accountOf(input.commander).cash < money.fromNumber(row.priceCr))
+		if (accountOf(input.commander).cash < money.fromNumber(priceCr))
 			return rejected(input, "insufficient-credits");
-		const out = fitModuleAt(input, module, action.slot);
+		const out = fitModuleAt(
+			{ ...input, commander: contribute(input.commander, manufacture) },
+			module,
+			action.slot,
+		);
 		return out.accepted
 			? {
 					...out,
+					...(manufacture ? { manufacture } : {}),
 					commander: {
-						...changeCash(out.commander, -row.priceCr),
+						...changeCash(out.commander, -priceCr),
 					},
 				}
-			: out;
+			: rejected(input, out.reason);
 	}
 	if (action.type === "buy-missiles") {
 		const damage = damagedPurchase(input, "equipment");
@@ -664,7 +806,17 @@ function stationTransaction(
 					reason: null,
 					commander: offer.commander,
 					deficits: offer.deficits,
+					...(offer.manufacture ? { manufacture: offer.manufacture } : {}),
 					sold: offer.sold,
+					...(input.stockDeficits
+						? {
+								stockTrades: offer.sold.map((lot) => ({
+									station: input.stationKey,
+									good: lot.good,
+									units: lot.units,
+								})),
+							}
+						: {}),
 					...(offer.notice ? { notice: offer.notice } : {}),
 				}
 			: rejected(input, offer.reason);
@@ -783,7 +935,7 @@ function stationTransaction(
 		};
 	}
 	if (action.type === "buy-equipment") {
-		const entry = availableEquipment(input).find(
+		const entry = equipmentList(input).available.find(
 			(item) => item.name === action.equipment,
 		);
 		if (!entry || !LEGACY_MODULES[entry.name])
@@ -816,21 +968,24 @@ function stationTransaction(
 			),
 			purchaseCostCr: entry.priceCr,
 		};
+		const manufacture = fittingQuote(input, module, entry.priceCr, quote);
+		const priceCr = manufacture?.payCr ?? entry.priceCr;
 		if (!slotFor(input.commander, module))
 			return rejected(input, "hull-mounts");
-		const next = fitOne(input.commander, module);
+		const next = fitOne(contribute(input.commander, manufacture), module);
 		if (
 			commanderHold(next, input.entrustedT).usedT >
 			commanderHold(next, input.entrustedT).capacityT
 		)
 			return rejected(input, "hull-hold");
-		if (accountOf(input.commander).cash < money.fromNumber(entry.priceCr))
+		if (accountOf(input.commander).cash < money.fromNumber(priceCr))
 			return rejected(input, "insufficient-credits");
 		return {
 			accepted: true,
 			reason: null,
+			...(manufacture ? { manufacture } : {}),
 			commander: {
-				...changeCash(next, -entry.priceCr),
+				...changeCash(next, -priceCr),
 			},
 			deficits: input.deficits,
 		};
@@ -854,7 +1009,18 @@ function stationTransaction(
 	// rather than letting each branch read the figure it wants — is what keeps a
 	// sale from being charged the ask by a caller that took the wrong field.
 	const priceCr = action.type === "buy-commodity" ? q.buyCr : q.sellCr;
-	const shelf = shelfQuantity(base.quantity, deficit);
+	const shelf = shelfQuantity(
+		base.quantity,
+		input.stockDeficits
+			? readDeficit(
+					input.stockDeficits,
+					input.stationKey,
+					good.name,
+					input.gameTimeMin,
+				)
+			: deficit,
+		input.stockMovements?.[good.name],
+	);
 	if (action.type === "buy-commodity") {
 		if (good.sellOnly) return rejected(input, "commodity-sell-only");
 		if (shelf < quantity) return rejected(input, "insufficient-shelf");
@@ -888,6 +1054,17 @@ function stationTransaction(
 					),
 				),
 			},
+			...(input.stockDeficits
+				? {
+						stockTrades: [
+							{
+								station: input.stationKey,
+								good: good.name,
+								units: -quantity,
+							},
+						],
+					}
+				: {}),
 			deficits: recordTrade(input.deficits, input.stationKey, {
 				goodName: good.name,
 				units: quantity,
@@ -925,6 +1102,17 @@ function stationTransaction(
 			),
 			...(firstOreNotice ? { firstOreNoticeSeen: true as const } : {}),
 		},
+		...(input.stockDeficits
+			? {
+					stockTrades: [
+						{
+							station: input.stationKey,
+							good: good.name,
+							units: quantity,
+						},
+					],
+				}
+			: {}),
 		deficits: recordTrade(input.deficits, input.stationKey, {
 			goodName: good.name,
 			units: -quantity,
@@ -1013,8 +1201,6 @@ export const flownMassT = (
 // The shipyard's hull sale (#556, #583)
 // ---------------------------------------------------------------------------
 
-/** #556 D5: the flown hull is taken at nine tenths of its list price, so a
- *  swap and back loses a tenth of each hull and no loop earns. */
 export const HULL_TRADE_IN_FRACTION = 0.9;
 
 /** One lot the offer sells to make the cargo fit the new hold (#556 D6). */
@@ -1037,7 +1223,6 @@ export type HullOffer = StationCommerceResult & {
 	listCr: number;
 	/** What the flown hull fetches, `HULL_TRADE_IN_FRACTION` of its list. */
 	tradeInCr: number;
-	/** `listCr − tradeInCr`; negative when the shipyard pays the pilot. */
 	netCr: number;
 	/** How far the hull reaches from here, or `null` when not yet read. */
 	reach: HullReach | null;
@@ -1053,10 +1238,6 @@ export type HullOffer = StationCommerceResult & {
  * over the new hold sold through this till (D6), and the refusal order D9
  * rules — lock, reach, fit, credits, first match wins.
  *
- * **D9's damaged-exclusive-slot step is not here**: station damage is unbuilt
- * (`station-damage.md` §4), so there is no condition to read, and a refusal
- * nothing could produce would be a sentence nobody reads.
- *
  * D6's order, by the principal's rulings on #583: legal tonne goods are sold
  * **cheapest bid first**, in whole tonnes, at the flown hull's `holdT` — the
  * price a manual sale at that moment gets. Contraband is always kept (no
@@ -1071,14 +1252,24 @@ export function hullOffer(
 ): HullOffer {
 	const { commander } = input;
 	const listCr = HULL_SPECS[hull].priceCr ?? 0;
+	const manufacture = manufactureQuote(
+		input,
+		{ hull },
+		{
+			listCr,
+			resaleCr: Math.round(listCr * HULL_TRADE_IN_FRACTION),
+		},
+		quote,
+	);
 	const tradeInCr = Math.round(
 		(HULL_SPECS[commander.hull].priceCr ?? 0) * HULL_TRADE_IN_FRACTION,
 	);
 	const base = {
 		hull,
 		listCr,
+		...(manufacture ? { manufacture } : {}),
 		tradeInCr,
-		netCr: listCr - tradeInCr,
+		netCr: (manufacture?.payCr ?? listCr) - tradeInCr,
 		reach: null as HullReach | null,
 		sold: [] as readonly SoldLot[],
 		saleCr: 0,
@@ -1101,9 +1292,21 @@ export function hullOffer(
 	const reached = { ...base, reach };
 	if (input.occupiedRescueBerths?.length)
 		return { ...rejected(input, "berth-occupied"), ...reached };
+	let supplied = commander;
+	const project =
+		input.manufacture && input.yardLocation
+			? yardProjectAt(
+					commander,
+					input.yardLocation.galaxyIndex,
+					input.stationKey,
+				)
+			: undefined;
+	if (project?.status === "open" && project.hull === hull && manufacture)
+		supplied = supplyYard(commander, project, manufacture);
+	const contributed = contribute(supplied, manufacture);
 	const moved = transferLoadout(commander.loadout, hull);
 	const transferred: CommanderState = {
-		...commander,
+		...contributed,
 		loadout: moved.loadout,
 		recoveredFittings: [
 			...(commander.recoveredFittings ?? []),
@@ -1113,12 +1316,12 @@ export function hullOffer(
 	const hold = commanderHold({ ...transferred, hull }, input.entrustedT);
 	const { capacityT, usedT } = hold;
 	const dedicated = hasOreBay(hull);
-	const rawOreT = oreTonnes(commander.cargo);
+	const rawOreT = oreTonnes(contributed.cargo);
 	const oreHold = miningHold(hull, hold, rawOreT);
 	if (dedicated && oreHold.usedT > oreHold.capacityT)
 		return { ...rejected(input, "hull-hold"), ...reached };
 	let overflowT = Math.ceil(usedT - capacityT);
-	const sellable = Object.entries(commander.cargo)
+	const sellable = Object.entries(contributed.cargo)
 		.map(([name, units]) => ({ good: commodity(name), units }))
 		// Contraband is never auto-sold (the principal's ruling): legal goods go
 		// first, and only if what stays aboard overflows is the sale refused.
@@ -1144,7 +1347,7 @@ export function hullOffer(
 		if (damage) return { ...damage, ...reached };
 	}
 
-	let state = { commander, deficits: input.deficits };
+	let state = { commander: contributed, deficits: input.deficits };
 	let notice: string | undefined;
 	const lots: SoldLot[] = [];
 	for (const lot of sellable) {
@@ -1230,3 +1433,73 @@ export const shipyardScreen = (input: ConsoleInput): readonly HullOffer[] =>
 	input.station.type === "shipyard"
 		? PURCHASABLE_HULL_IDS.map((hull) => hullOffer(input, hull))
 		: [];
+
+type ReservableHullRefusal =
+	| "insufficient-credits"
+	| "hull-hold"
+	| "berth-occupied";
+
+const RESERVABLE_HULL_REFUSALS: ReadonlySet<string> =
+	new Set<ReservableHullRefusal>([
+		"insufficient-credits",
+		"hull-hold",
+		"berth-occupied",
+	]);
+
+export type ReservableHullOffer =
+	| Extract<HullOffer, { accepted: true }>
+	| (Extract<HullOffer, { accepted: false }> & {
+			reason: ReservableHullRefusal;
+	  });
+
+export const canReserveFor = (offer: HullOffer): offer is ReservableHullOffer =>
+	!offer.reason || RESERVABLE_HULL_REFUSALS.has(offer.reason);
+
+function yardTransaction(
+	input: ConsoleInput,
+	action: YardAction,
+): StationCommerceResult {
+	const location = input.yardLocation;
+	if (!input.manufacture || !location)
+		return rejected(input, "hull-unavailable");
+	const station = realYard(location, input.stationKey);
+	if (
+		!station ||
+		JSON.stringify(marketStationOf(station, location.seed)) !==
+			JSON.stringify(input.station)
+	)
+		return rejected(input, "hull-unavailable");
+	const project = yardProjectAt(
+		input.commander,
+		location.galaxyIndex,
+		input.stationKey,
+	);
+	let commander: CommanderState | null = null;
+	if (action.type === "yard-deposit") {
+		if (project && (project.hull !== action.hull || project.status !== "open"))
+			return rejected(input, "yard-project");
+		if (!(PURCHASABLE_HULL_IDS as readonly string[]).includes(action.hull))
+			return rejected(input, "hull-unavailable");
+		const offer = hullOffer(input, action.hull);
+		if (!canReserveFor(offer)) return rejected(input, offer.reason);
+		commander = depositYard(input.commander, {
+			...action,
+			galaxyIndex: location.galaxyIndex,
+			station: input.stationKey,
+		});
+	} else {
+		if (!project) return rejected(input, "yard-project");
+		if (action.type === "yard-cancel") {
+			if (project.status !== "open") return rejected(input, "invalid-quantity");
+			commander = cancelYard(input.commander, project);
+		} else
+			commander = reclaimYard(
+				input.commander,
+				project,
+				action.good,
+				action.quantity,
+			);
+	}
+	if (!commander) return rejected(input, "invalid-quantity");
+	return { accepted: true, reason: null, commander, deficits: input.deficits };
+}

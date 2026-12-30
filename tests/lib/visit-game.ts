@@ -166,6 +166,7 @@ export function visitGame(seed: number, systemIndex: number) {
 		dockingComputer: new dockingComputer.DockingComputer(),
 		computerFollower: {},
 		flownPerformance: {},
+		stationActivity: { drawnSolids: () => [] },
 		targetId: null,
 		lastEntry: null,
 		musicFirsts: ["hull-bought"],

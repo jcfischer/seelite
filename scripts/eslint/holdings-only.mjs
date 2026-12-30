@@ -15,6 +15,7 @@ export const HOLDINGS_ONLY = Object.freeze({
 	"survivor-passage": ["endOpenPassages"],
 	"world-state": [
 		"applyTransition",
+		"recordMarketStock",
 		"countShipmentJump",
 		"recordShipmentDeparture",
 		"scoopDerelict",

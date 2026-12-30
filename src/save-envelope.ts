@@ -30,6 +30,8 @@ import {
 import { CARGO_COMMODITIES, SAVED_EQUIPMENT } from "./market";
 import { type MusicFirst, parseMusicFirsts } from "./music-firsts";
 import { oreGood } from "./ore-goods";
+import { refineryRemainingGrams } from "./refinery";
+import { encodeYardProjects, parseYardProjects } from "./yard-custody";
 import { WATER } from "./water";
 import { isPaidKey, type RaiderCash } from "./raider-cash";
 import { emptyRequests, parseRequests, type RequestsState } from "./requests";
@@ -182,10 +184,13 @@ import {
  * **25 admits Water cargo and a ring fragment's `water` debit (node #1619).**
  * Older versions refuse both.
  *
+ * 26 admits optional commander yard custody; older writers must refuse it.
+ * Prior commanders load without a yard field or a migration.
+ *
  * Schema21 admits whole-tonne raw ore; older envelopes retain their original
  * catalogue.
  */
-export const SAVE_SCHEMA_VERSION = 25;
+export const SAVE_SCHEMA_VERSION = 26;
 /**
  * Versions this parser still reads but no longer writes.
  *
@@ -228,7 +233,7 @@ export const SAVE_SCHEMA_VERSION = 25;
  */
 export const LEGACY_SAVE_SCHEMA_VERSIONS = [
 	2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-	23, 24,
+	23, 24, 25,
 ] as const;
 
 /**
@@ -628,6 +633,9 @@ const canonicalCommander = (record: CommanderRecord) => {
 					}
 				: {}),
 			accounting: encodeAccount(accounting),
+			...(record.state.yardProjects?.length
+				? { yardProjects: encodeYardProjects(record.state.yardProjects) }
+				: {}),
 			cargo,
 			loadout: Object.fromEntries(
 				Object.entries(
@@ -1150,6 +1158,29 @@ export function parseSave(raw: unknown): SaveEnvelope {
 		version as number,
 		Object.fromEntries(world.galaxies.map((g, i) => [i, g.visited])),
 	);
+	const yardRaw = (o.commander as { state: { yardProjects?: unknown } }).state
+		.yardProjects;
+	if ((version as number) < 26 && yardRaw !== undefined)
+		fail("legacy commander contains yard projects");
+	const otherCustody: Record<string, bigint> = {};
+	for (const galaxy of world.galaxies)
+		for (const queue of Object.values(galaxy.refineries)) {
+			for (const job of queue.jobs)
+				if (job.unknownMass !== undefined)
+					otherCustody[job.product] =
+						(otherCustody[job.product] ?? 0n) +
+						massFromNative(refineryRemainingGrams(job), 1);
+			for (const [good, balance] of Object.entries(queue.pool ?? {}))
+				otherCustody[good] =
+					(otherCustody[good] ?? 0n) + massFromNative(balance.grams, 1);
+		}
+	const yardProjects = parseYardProjects(
+		yardRaw,
+		world.seed,
+		commander.state.accounting!,
+		otherCustody,
+	);
+	if (yardProjects) commander.state = { ...commander.state, yardProjects };
 	const sweepReadings = asObject(o.commander, "commander").sweepReadings;
 	if ((version as number) >= 11 && sweepReadings === undefined)
 		fail("commander.sweepReadings is missing from saveSchemaVersion 11");

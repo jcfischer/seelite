@@ -268,7 +268,7 @@ describe("saves", () => {
 	});
 
 	test("a pre-water record loads, and may not carry water", () => {
-		expect(SAVE_SCHEMA_VERSION).toBe(25);
+		expect(SAVE_SCHEMA_VERSION).toBe(26);
 		expect([...LEGACY_SAVE_SCHEMA_VERSIONS]).toContain(24);
 		const reseal = ({ integrity: _, ...rest }: SaveRecordBody) => {
 			const body = { ...rest, saveSchemaVersion: 24 };

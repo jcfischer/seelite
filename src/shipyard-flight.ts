@@ -22,7 +22,6 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { fetchBundled } from "./bundle-fetch";
 import { addGantryTruss } from "./gantry-truss";
-import { addYardStructure } from "./yard-structure";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
@@ -31,6 +30,7 @@ import {
 	SHIPYARD_LIGHTMAP_URLS,
 	SHIPYARD_PROBE_URLS,
 } from "./model-urls";
+import { refitSupplies } from "./refit-supplies";
 import { sharedImagePlugin } from "./shared-image";
 import type { ProbeGrid, YardWorkLight } from "./ship-work-light";
 import { STATION_GEOMETRY } from "./station";
@@ -46,6 +46,7 @@ import {
 import { bindStationSteel } from "./station-steel";
 import { AUTHORED_DRUM_NAME } from "./station-visuals";
 import { decodeBitmap, gpuTexture, isStreamedTexture } from "./texture-stream";
+import { addYardStructure } from "./yard-structure";
 
 export const SHIPYARD_FORMS: readonly ShipyardForm[] = ["a", "b", "c"];
 
@@ -328,7 +329,7 @@ export function createShipyardBuilder(
 		const km = new THREE.Group();
 		km.name = "km";
 		km.scale.setScalar(1 / coreRadiusKm);
-		km.add(yard, spinner);
+		km.add(yard, spinner, refitSupplies(form));
 		const root = new THREE.Group();
 		root.add(km);
 		const nameplates: THREE.Mesh[] = [];

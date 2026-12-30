@@ -855,7 +855,9 @@ interface TrafficLegInput {
 }
 
 /** Project one non-preemptive station-to-station physical leg. */
-function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
+export function projectTrafficLeg(
+	input: TrafficLegInput,
+): SystemTrafficProjection {
 	const {
 		record,
 		actor,
@@ -924,48 +926,6 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 			},
 		);
 
-	if (gameTime < launchEndS) {
-		const u = arrivalProgress(launch, gameTime);
-		const current = frameAt(record, originStationId, gameTime);
-		const body = placedBody(current.system, originStationId);
-		const rel = arrivalRel(launch, u, current.pose.phaseRad);
-		const spin = STATION_GEOMETRY[current.station.type].spins
-			? (2 * Math.PI * current.station.spinRpm) / 60
-			: 0;
-		return withRoute(
-			actor,
-			"departing",
-			{
-				key: actor.key,
-				pos: {
-					x: body.pos.x + rel.x,
-					y: body.pos.y + rel.y,
-					z: body.pos.z + rel.z,
-				},
-				vel: add(
-					bodyVelocity(current.system, originStationId, gameTime),
-					arrivalRelVelocity(launch, u, current.pose.phaseRad, spin),
-				),
-				...arrivalAttitude(launch, u, current.pose.phaseRad),
-			},
-			{
-				...departureCommit,
-				berthId: originBerth.id,
-				terminalStationId: originStationId,
-				laneStartedAtS: departureAtS,
-				laneEndsAtS: launchEndS,
-				apertureBusyUntilS: launchEndS,
-				laneRequest: {
-					participant: { kind: "carrier", key: actor.key },
-					readyAt: readyAtS,
-					kind: "launch",
-				},
-				pendingIntent,
-				originBerthOccupied: originStationId === actor.homeStationId,
-			},
-		);
-	}
-
 	const crossingFrame = frameAt(record, originStationId, launchEndS);
 	const crossingBody = placedBody(crossingFrame.system, originStationId);
 	const crossingRel = arrivalRel(launch, 1, crossingFrame.pose.phaseRad);
@@ -1032,6 +992,49 @@ function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 				capacityAu: HULL_SPECS[actor.hullId].chargeAu,
 				awayOrdinal,
 			});
+	if (gameTime < launchEndS) {
+		const u = arrivalProgress(launch, gameTime);
+		const current = frameAt(record, originStationId, gameTime);
+		const body = placedBody(current.system, originStationId);
+		const rel = arrivalRel(launch, u, current.pose.phaseRad);
+		const spin = STATION_GEOMETRY[current.station.type].spins
+			? (2 * Math.PI * current.station.spinRpm) / 60
+			: 0;
+		return withRoute(
+			actor,
+			"departing",
+			{
+				key: actor.key,
+				pos: {
+					x: body.pos.x + rel.x,
+					y: body.pos.y + rel.y,
+					z: body.pos.z + rel.z,
+				},
+				vel: add(
+					bodyVelocity(current.system, originStationId, gameTime),
+					arrivalRelVelocity(launch, u, current.pose.phaseRad, spin),
+				),
+				...arrivalAttitude(launch, u, current.pose.phaseRad),
+			},
+			{
+				...departureCommit,
+				destinationStationId: selected?.id ?? null,
+				berthId: originBerth.id,
+				terminalStationId: originStationId,
+				laneStartedAtS: departureAtS,
+				laneEndsAtS: launchEndS,
+				apertureBusyUntilS: launchEndS,
+				laneRequest: {
+					participant: { kind: "carrier", key: actor.key },
+					readyAt: readyAtS,
+					kind: "launch",
+				},
+				pendingIntent,
+				originBerthOccupied: originStationId === actor.homeStationId,
+			},
+		);
+	}
+
 	if (!selected)
 		return withRoute(
 			actor,
@@ -2240,7 +2243,7 @@ function lanePointArrivalStart(
 }
 
 /** A Lane point-origin leg enters the station-origin cruise/terminal law. */
-function projectLanePointArrival(
+export function projectLanePointArrival(
 	input: SystemTrafficAuthorityInput,
 	v: TrafficHaulerVoyage,
 ): SystemTrafficProjection {

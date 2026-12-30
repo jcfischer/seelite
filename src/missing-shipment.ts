@@ -8,6 +8,7 @@ import {
 	flyFreighter,
 	UnfinishedVisitError,
 } from "./freighter-voyages";
+import { type FreightSnapshot, legVoyage, planFreight } from "./freight-plan";
 import type { SystemRecord } from "./galaxy";
 import { COMMODITIES } from "./market";
 import { mix, seededRand } from "./rng";
@@ -40,7 +41,8 @@ export function missingShipmentRoundTrips(
 }
 
 /** `enRoute` marks a loss on the cruise. A loss without it lies on the final
- *  approach, the rule of older saves. */
+ *  approach, the rule of older saves. `lateS` is how long after its schedule a
+ *  late freighter left; every time of the voyage includes it. */
 export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	galaxy: number;
 	searchStartAtS?: number;
@@ -49,6 +51,9 @@ export interface MissingShipment extends Omit<FreighterLeg, "manifest"> {
 	lossAtS: number;
 	lossPos: Vec3;
 	enRoute?: true;
+	lateS?: number;
+	planned?: true;
+	loadedAtS?: number;
 }
 
 export function poseMatchesBinding(
@@ -63,6 +68,8 @@ export function poseMatchesBinding(
 	);
 }
 
+/** What a search for an incident reads. `late` is there when a freighter may
+ *  have left late: the world's seed, and when the pilot last left this system. */
 export interface MissingShipmentInput {
 	galaxy: number;
 	record: SystemRecord;
@@ -75,6 +82,8 @@ export interface MissingShipmentInput {
 	bindingAtS?: number;
 	searchStartAtS: number;
 	later?: true;
+	freight?: FreightSnapshot;
+	late?: { seed: number; leftAtS?: number };
 }
 
 /** Replays the selected visit; no schedule ordinal can replace its flown identity. */
@@ -232,11 +241,12 @@ interface Candidate {
 	leg: FreighterLeg;
 	line: ManifestLine;
 	afterAtS: number;
+	planned: boolean;
 }
 
 function bindLoss(
 	input: MissingShipmentInput,
-	{ actor, leg, line, afterAtS }: Candidate,
+	{ actor, leg, line, afterAtS, planned }: Candidate,
 ): MissingShipment | null {
 	const loss = routeLossPoint(input.record, actor, leg);
 	if (!loss || loss.lossAtS <= afterAtS) return null;
@@ -249,6 +259,7 @@ function bindLoss(
 			: { searchStartAtS: input.searchStartAtS }),
 		good: line.good,
 		tonnes: line.tonnes,
+		...(planned ? { planned: true as const } : {}),
 		...loss,
 		enRoute: true,
 	};
@@ -271,6 +282,25 @@ function latestLoss(input: MissingShipmentInput, candidates: Candidate[]) {
 	return latest;
 }
 
+function plannedLoads(
+	{ freight, record }: MissingShipmentInput,
+	flown: readonly { actor: TrafficActor; legs: readonly FreighterLeg[] }[],
+) {
+	const loads = new Map<FreighterLeg, ReturnType<typeof planFreight>[number]>();
+	if (!freight) return loads;
+	const legs = flown.flatMap(({ actor, legs }) =>
+		legs.map((leg) => ({
+			leg,
+			voyage: legVoyage(record, actor.hullId, leg),
+		})),
+	);
+	planFreight(
+		freight,
+		legs.map((l) => l.voyage),
+	).forEach((load, i) => loads.set(legs[i].leg, load));
+	return loads;
+}
+
 /** Bounded local-entry query over supplied live roster instances, never a galaxy scan. */
 export function selectMissingShipment(
 	input?: MissingShipmentInput,
@@ -289,13 +319,11 @@ export function selectMissingShipment(
 		input.galaxy < 0
 	)
 		return null;
-	const candidates: Candidate[] = [];
-	for (const {
-		actor,
-		instance,
-		notBeforeAtS,
-		departureNotBeforeAtS,
-	} of input.roster) {
+	const flown: (MissingShipmentInput["roster"][number] & {
+		legs: readonly FreighterLeg[];
+	})[] = [];
+	for (const entry of input.roster) {
+		const { actor, instance } = entry;
 		if (
 			actor.vocation !== "local" ||
 			actor.hullId !== "freighter" ||
@@ -308,10 +336,15 @@ export function selectMissingShipment(
 		)
 			continue;
 		const result = flownRoundTrips(input, actor, instance);
-		if (!result) continue;
-		for (const leg of result.legs) {
+		if (result) flown.push({ ...entry, legs: result.legs });
+	}
+	const loads = plannedLoads(input, flown);
+	const candidates: Candidate[] = [];
+	for (const { actor, notBeforeAtS, departureNotBeforeAtS, legs } of flown) {
+		for (const leg of legs) {
 			if (leg.destinationType !== "refinery") continue;
-			const line = missingShipmentCargo(leg.manifest);
+			const load = loads.get(leg);
+			const line = missingShipmentCargo(load?.manifest ?? leg.manifest);
 			if (!line) continue;
 			if (
 				leg.scheduledDepartureAtS <
@@ -324,6 +357,7 @@ export function selectMissingShipment(
 				actor,
 				leg,
 				line,
+				planned: load?.planned ?? false,
 				afterAtS: Math.max(
 					input.searchStartAtS,
 					notBeforeAtS ?? Number.NEGATIVE_INFINITY,

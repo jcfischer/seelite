@@ -25,14 +25,16 @@
  * probe carrying its own copy of the debounce goes falsely red the day the
  * module moves it.
  */
+
+import { yardSaveProbe } from "./lib/yard-save-probe.mjs";
+import { gameUrl, workbenchUrl } from "./lib/game-url.mjs";
+import { marketInService } from "./lib/market-in-service.mjs";
 import {
 	bootedGame,
 	guardedOrigin,
 	launchChromium,
 	tally,
 } from "./probe-guard.mjs";
-import { gameUrl, workbenchUrl } from "./lib/game-url.mjs";
-import { marketInService } from "./lib/market-in-service.mjs";
 
 const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
@@ -1539,6 +1541,148 @@ try {
 				.count()) === 2,
 		JSON.stringify(visibleReports),
 	);
+	const freight = await metaPage.evaluate(async () => {
+		const g = window.__seelite;
+		const { commitFreight, freightStock, serializeWorld } = await import(
+			"/src/world-state.ts"
+		);
+		const { freightLoadId } = await import("/src/freight-state.ts");
+		const { carrierKey } = await import("/src/carrier-key.ts");
+		const save = g.saveEnvelope();
+		const on = { freight: true, manufacture: false };
+		const from = carrierKey(3, "station-trade");
+		const to = carrierKey(7, "station-refinery");
+		const leg = {
+			carrier: carrierKey(3, "probe-hauler"),
+			instance: 0,
+			voyage: 1,
+			direction: "outbound",
+		};
+		const apply = (world, event, policy = on) => {
+			const out = commitFreight(world, 0, policy, event);
+			if (out.refused !== undefined)
+				throw new Error(`freight ${event.kind} refused: ${out.refused}`);
+			return out.world;
+		};
+		const load = (world, voyage) =>
+			apply(world, {
+				kind: "load",
+				load: {
+					...leg,
+					voyage,
+					from,
+					to,
+					owner: from,
+					departedAtS: world.gameTime,
+					arrivalAtS: world.gameTime + 600,
+					lines: [{ good: "Food", units: 12, unit: "t" }],
+				},
+				available: { Food: 20 },
+			});
+		const off = commitFreight(save.world, 0, undefined, {
+			kind: "load",
+			load: {},
+			available: {},
+		});
+		const committed = load(save.world, leg.voyage);
+		const produce = (world, station, units) =>
+			apply(
+				world,
+				{
+					kind: "produce",
+					station,
+					goods: { Food: units },
+					available: { Food: 12 },
+				},
+				{ freight: true, manufacture: true },
+			);
+		const receive = (world, voyage) =>
+			apply(
+				{ ...world, gameTime: world.gameTime + 600 },
+				{ kind: "receive", id: freightLoadId({ ...leg, voyage }) },
+			);
+		let repeated = committed;
+		const sizes = [];
+		for (let voyage = 1; voyage <= 38; voyage++) {
+			if (voyage > 1) repeated = load(repeated, voyage);
+			repeated = produce(produce(receive(repeated, voyage), from, 12), to, -12);
+			sizes.push(JSON.stringify(serializeWorld(repeated)).length);
+		}
+		const settledFreight = repeated.galaxies[0].freight;
+		const blob = g.save.serialize({ ...save, world: committed });
+		await g.save.backend.write(g.save.defaultSlot, "live", blob);
+		return {
+			disabled: off.refused,
+			id: freightLoadId(leg),
+			from,
+			source: freightStock(committed, 0, from, "Food", 20),
+			expected: committed.galaxies[0].freight,
+			sizes: [Math.min(...sizes), Math.max(...sizes)],
+			settled: {
+				count: sizes.length,
+				voyage: settledFreight.cursors[leg.carrier].voyage,
+				rows:
+					settledFreight.loads.length +
+					Object.keys(settledFreight.stations).length,
+			},
+		};
+	});
+	const reloadFreight = async () => {
+		await metaPage.reload({ waitUntil: "load" });
+		await bootedGame(metaPage);
+		return metaPage.evaluate(() => ({
+			fault: window.__seelite.saveFault,
+			freight: window.__seelite.saveEnvelope().world.galaxies[0].freight,
+		}));
+	};
+	const enRoute = await reloadFreight();
+	check(
+		"with no industry policy a load is refused",
+		freight.disabled === "disabled",
+		String(freight.disabled),
+	);
+	check(
+		"a load saved before arrival boots from IndexedDB as it was committed",
+		enRoute.fault === null &&
+			freight.source === 8 &&
+			JSON.stringify(enRoute.freight) === JSON.stringify(freight.expected),
+		JSON.stringify(enRoute),
+	);
+	const lost = await metaPage.evaluate(async (id) => {
+		const g = window.__seelite;
+		const { commitFreight } = await import("/src/world-state.ts");
+		const save = g.saveEnvelope();
+		const out = commitFreight(save.world, 0, undefined, {
+			kind: "lose",
+			id,
+			cause: { causeKind: "probe", actorId: "probe", playerRole: "none" },
+		});
+		if (out.refused !== undefined)
+			throw new Error(`freight lose refused: ${out.refused}`);
+		const blob = g.save.serialize({ ...save, world: out.world });
+		await g.save.backend.write(g.save.defaultSlot, "live", blob);
+		return out.world.galaxies[0].freight;
+	}, freight.id);
+	const afterLoss = await reloadFreight();
+	check(
+		"the same load boots after its loss with its provenance and obligation",
+		afterLoss.fault === null &&
+			afterLoss.freight?.loads[0]?.loss?.cause.causeKind === "probe" &&
+			JSON.stringify(afterLoss.freight) === JSON.stringify(lost),
+		JSON.stringify(afterLoss),
+	);
+	console.log(
+		`  save size over 38 settled transfers: ${freight.sizes[0]}–${freight.sizes[1]} characters`,
+	);
+	check(
+		"repeated settled transfers do not grow the save",
+		freight.settled.count === 38 &&
+			freight.settled.voyage === 38 &&
+			freight.settled.rows === 0 &&
+			freight.sizes[1] - freight.sizes[0] < 20,
+		JSON.stringify([freight.sizes, freight.settled]),
+	);
+	await yardSaveProbe(metaPage, ORIGIN, check);
 	await metaPage.close();
 } finally {
 	for (const extra of extraContexts) await extra.close().catch(() => {});

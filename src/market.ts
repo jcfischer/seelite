@@ -403,15 +403,21 @@ export const stockResponse = (
 export const shelfQuantity = (
 	generatedQuantity: number,
 	deficit: number,
+	movement = 0,
 ): number =>
-	Math.floor(
-		clamp(
-			generatedQuantity -
-				Math.sign(deficit) *
-					Math.round(Math.min(Math.abs(deficit), DEFICIT_MAX)),
-			0,
-			QUANTITY_CAP,
-		),
+	clamp(
+		movement +
+			Math.floor(
+				clamp(
+					generatedQuantity -
+						Math.sign(deficit) *
+							Math.round(Math.min(Math.abs(deficit), DEFICIT_MAX)),
+					0,
+					QUANTITY_CAP,
+				),
+			),
+		0,
+		QUANTITY_CAP,
 	);
 
 /**

@@ -47,12 +47,17 @@ import {
 import { padHintFor } from "./key-names";
 import type { ScanConsoleReadout } from "./carrier-scan";
 import type { DuelConsoleReadout } from "./duel-hud";
-import type { HullOffer, StationAction } from "./station-commerce";
+import {
+	isYardActionType,
+	type HullOffer,
+	type StationAction,
+} from "./station-commerce";
 import type { HullId } from "./hull";
 import type { HoldBids, HoldSummary } from "./hold";
 import { escapeHtml } from "./escape-html";
 import { outfittingBody } from "./outfitting-view";
 import type { OutfittingScreen } from "./outfitting";
+import { yardTermsText } from "./yard-terms";
 import { HOLD_STYLE, holdBody } from "./hold-view";
 import {
 	LADDER_STYLE,
@@ -236,6 +241,7 @@ export interface LiveCockpitState {
 		shipyard: {
 			flown: HullId;
 			offers: readonly HullOffer[];
+			projectHtml?: string;
 		} | null;
 		credits: number;
 		hold: HoldSummary;
@@ -803,7 +809,8 @@ export class LiveCockpit {
 					action === "fit-recovered" ||
 					action === "sell-recovered" ||
 					action === "buy-fuel" ||
-					action === "buy-hull")
+					action === "buy-hull" ||
+					isYardActionType(action))
 			)
 				this.callbacks.onStationAction(action, name);
 			return;
@@ -1654,7 +1661,7 @@ export class LiveCockpit {
 	}
 
 	private shipyard(
-		yard: { flown: HullId; offers: readonly HullOffer[] },
+		yard: { flown: HullId; offers: readonly HullOffer[]; projectHtml?: string },
 		credits: number,
 	) {
 		const cr = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -1682,13 +1689,13 @@ export class LiveCockpit {
 							? '<span class="lc-station-locked">LOCKED</span>'
 							: '<span class="lc-station-locked">—</span>';
 			}
-			return `<div class="lc-station-row" data-live-hull-row="${escapeHtml(offer.hull)}" data-live-hull-reason="${offer.reason ?? ""}"><span>${name}</span><span class="lc-station-cell">${offer.listCr > 0 ? `${cr(offer.listCr)} Cr` : "—"}</span><span class="lc-station-cell" data-live-hull-net>${offer.reason === "hull-owned" ? "—" : net}</span><span class="lc-station-cell${offer.accepted ? "" : " lc-station-locked"}" data-live-hull-note>${escapeHtml(note)}</span>${action}</div>`;
+			return `<div class="lc-station-row" data-live-hull-row="${escapeHtml(offer.hull)}" data-live-hull-reason="${offer.reason ?? ""}"><span>${name}${offer.manufacture ? `<small>${escapeHtml(yardTermsText(offer.manufacture))}</small>` : ""}</span><span class="lc-station-cell">${offer.listCr > 0 ? `${cr(offer.listCr)} Cr` : "—"}</span><span class="lc-station-cell" data-live-hull-net>${offer.reason === "hull-owned" ? "—" : net}</span><span class="lc-station-cell${offer.accepted ? "" : " lc-station-locked"}" data-live-hull-note>${escapeHtml(note)}</span>${action}</div>`;
 		};
 		const tradeIn = yard.offers.find((offer) => offer.hull !== yard.flown);
 		const head = tradeIn
 			? `<p class="lc-station-hold" data-live-hull-trade-in>TRADE-IN · ${escapeHtml(yard.flown.toUpperCase())} · ${cr(tradeIn.tradeInCr)} Cr</p>`
 			: "";
-		return `<div class="lc-station-shipyard" data-live-station-shipyard>${head}<div class="lc-station-row lc-station-head"><span>HULL</span><span class="lc-station-cell">LIST</span><span class="lc-station-cell">NET</span><span class="lc-station-cell">FROM HERE</span><span>ACTION</span></div>${yard.offers.map(row).join("")}</div>`;
+		return `<div class="lc-station-shipyard" data-live-station-shipyard>${head}${yard.projectHtml ?? ""}<div class="lc-station-row lc-station-head"><span>HULL</span><span class="lc-station-cell">LIST</span><span class="lc-station-cell">NET</span><span class="lc-station-cell">FROM HERE</span><span>ACTION</span></div>${yard.offers.map(row).join("")}</div>`;
 	}
 
 	private equipment(
@@ -1763,7 +1770,7 @@ export class LiveCockpit {
 					default:
 						action = `<button class="lc-station-action" type="button" data-live-station-action="buy-equipment" data-live-station-name="${name}">BUY</button>`;
 				}
-				return `<div class="lc-station-row" data-live-equipment="available"><span>${name}</span><span class="lc-station-cell">${entry.priceCr} Cr</span><span class="lc-station-cell">${held}</span>${action}</div>`;
+				return `<div class="lc-station-row" data-live-equipment="available"><span>${name}${entry.manufacture ? `<small>${escapeHtml(yardTermsText(entry.manufacture))}</small>` : ""}</span><span class="lc-station-cell">${entry.priceCr} Cr</span><span class="lc-station-cell">${held}</span>${action}</div>`;
 			})
 			.join("");
 		const unavailable = screen.unavailable

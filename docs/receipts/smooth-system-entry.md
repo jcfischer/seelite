@@ -139,9 +139,122 @@ Evidence, not committed: `base1`, `u2-1`, `u4-1`, `u4-2`, `ctl-1`,
 `ctl-2`, `u5-1`, `u5-2`, `fin-1`, `fin-2` (`.log`/`.txt` and `.json`), and the
 attribution script `attr.mjs`.
 
+## Follow-up: the witchspace sound (#1663)
+
+The principal chose to spread the strikes. A paced one-shot (`playShock`,
+`playRide`) builds only the strikes due within `PACED_HORIZON_S` in the
+frame it starts. A `Pacer` (`src/audio-pacer.ts`) builds the rest on later
+tasks, at the times they would have had. A strike whose time has passed
+before it is built is dropped. A stop, the ride's close or a new flash drops
+the strikes not yet built. Only the realtime context is paced: an offline
+render builds every node before it starts, as before.
+
+The pacer's first version ran its first task at once. A trace showed it
+running in the gap between the cut frame's animation frame and the next one,
+which stretches the cut frame's interval. Each task now waits about one
+frame (`PACER_GAP_MS`), and in the trace the strikes land after the next
+frame has started.
+
+| Measure | Main (`47cf5baa`) | This branch |
+| --- | --- | --- |
+| `setWitchspace` inside `performJump`, traced | 5.2 ms | 2.4-2.6 ms |
+| `performJump`, traced | 13.0 ms | 10.0-10.2 ms |
+| Animation frame holding `performJump`, traced | 18.1 ms | 14.7-15.0 ms |
+| Cut frame, untraced, machine free | 18.5-18.7 ms (2 runs) | 18.6-18.7 ms (3 runs) |
+
+The main traced run shared the machine with another session's probe; the
+branch's did not. At frame level both are one vsync with jitter in clean
+runs. The worst frame of the jump on both is now the first arrival frame,
+33.4 ms, which compiles 12 programs (144 to 156). One of the three branch
+runs had no frame over 18.7 ms in the whole jump.
+
+The intermittent 33-50 ms cut frame (no new program, one new texture) was
+seen on main as well as on this branch, and also in `ctl-1` and `u5-2`
+above. It is not explained. Two runs on this branch with the first pacer
+version had it (49.9 and 34.8 ms, load average 11-15); the three runs with
+the frame gap did not.
+
+Evidence, not committed: `c-base-t`, `c-pace-t`, `g-pace-t` (traces),
+`u-base-1`, `u-base-2`, `u-pace-1`, `u-pace-2` (first pacer version),
+`g-pace-1` to `g-pace-3` (`.log`), and the scripts `attr.mjs`,
+`when.mjs` and `spans.mjs`.
+
+## Follow-up: the arrival compile frames (#1663)
+
+A trace of main's arrival showed two frames of about 33 ms. In the first,
+programs went from 144 to 156; in the second, from 157 to 166. The relief
+warm-up was most of both: of its 107 ms over the arrival, 103 ms was
+`renderer.compile`, because every step compiled the far, approach and near
+scenes whole. Only the planet surfaces change from one step to the next, but
+a whole-scene compile recomputes the program parameters of every material in
+the scene.
+
+1. **Relief warm-up.** Each step now compiles only the body groups, each
+   against the layer scene that holds it, so the lights and the environment
+   in the program key are the same as before. The class walk compiles only
+   the visual it walks. The relief warm-up fell from 107 ms to 5.2 ms over
+   the arrival.
+2. **World compile.** The programs the warm-up no longer compiled moved to
+   `compileWorld`, which compiled the three scenes in one step: 20 programs
+   in one 34.5 ms frame. It now compiles the scenes' children one at a time
+   and yields once a frame's share (`WORLD_COMPILE_BUDGET_MS`) is spent. In
+   the trace it took four frames, at 1 to 8 ms each, before the far and
+   approach layers were released.
+
+| Measure | Main (`d5caaf87`) | This branch |
+| --- | --- | --- |
+| Relief warm-up over the arrival, traced | 107.1 ms | 5.2 ms |
+| Arrival frames over 20 ms, traced | 2 (33.8, 33.3 ms) | 0 (worst 18.7 ms) |
+| Arrival frames over 20 ms, untraced, 3 runs each | 1 run with one 33.3 ms frame | none (worst 18.7 ms) |
+
+The main traced run shared the machine with another session's probe at a
+load average of 14; the branch's final traced run did not. The untraced runs
+alternated branch and main with the machine free (load average 7-10). Main
+had the frame in only one of three untraced runs, so at frame level on this
+machine the change shows as a 33 ms frame that no longer happens, not as a
+shorter typical frame. Three runs of the instrument timed out at the new-game
+step under load averages of 14-24 (one on main, two on this branch) and gave
+no figures.
+
+Evidence, not committed: `arr-base2` (main, traced), `arr-b1` (relief
+warm-up only, traced), `arr-b2` (both changes, traced), `arr-u-base-1` to
+`arr-u-base-3` and `arr-u-pace-1` to `arr-u-pace-3` (`.log`), `ps.log`
+(`probe-planet-surfaces`).
+
 ## Evidence files
 
 Kept in the session scratchpad and not committed: `base1`, `prod1-4`,
 `fix1`, `fix2`, `fix2cpu`, `ng1-6`, `jw1-2`, `jd1-12`, `lod1-6`, `fu1-7`,
 `rv1-2`, `jt1` (`.txt` output, `.json` traces), and the benchmark scripts
 `upload-bench.mjs`, `strip-bench*.mjs`, `eq-check.mjs` and `audio-bench.mjs`.
+
+## Follow-up: the frame after the cut (#1663)
+
+The intermittent 33-50 ms frame at the jump is the frame after `performJump`,
+the first arrival step. The instrument still counts it in the charge phase,
+because the `jump-arrived` mark is set after a poll. On main that frame ran
+the first collision step in the new system, which built and measured the
+proxies of stations never seen before (`stationProxyOf`, `proxyReachKm`),
+and the arrival sky bake (`bakeSky`). In a traced main run the frame took
+34.0 ms: the collision step 11.3 ms, the sky bake 11.4 ms, the render 5.5 ms.
+Its script time sits near the frame budget, so whether it drops a vsync
+depends on load. The new texture in that frame comes from the sky bake's
+PMREM, on every jump, slow or not.
+
+The charge now builds and measures each destination station's proxy, one
+per frame (`warmStationProxies`), before it fills the hauler bounds.
+
+| Frame after the cut, untraced, 3 alternating runs each | Main | This branch |
+| --- | --- | --- |
+| Script time | 22.8-24.2 ms | 13.0-17.6 ms |
+| Runs with a frame over 20 ms | 0 | 0 |
+
+Every run shared the machine with the daily probe suite (load average
+6-13). The 33 ms interval appeared in one main run outside this table, so
+the evidence is the drop in script time, not a frame count. The sky bake,
+11-14 ms traced, is what remains in that frame. Charge frames stayed at or
+under 18.8 ms.
+
+Evidence, not committed: `cf-t1`, `cf-fix-t1` (traces), `cf-1`,
+`ab-base1-1` to `ab-base3-1`, `ab-fix1-1` to `ab-fix3-1` (`.log`), and the
+scripts `cut.mjs`, `runab.sh` and `frameattr.mjs`.
