@@ -1,7 +1,8 @@
-import { generateGalaxy } from "../../src/galaxy";
+import { generateGalaxy, type SystemRecord } from "../../src/galaxy";
 import { generateContents } from "../../src/system";
 import { buildHaulerPlans } from "../../src/inter-system-traffic";
-import { flyFreighter } from "../../src/freighter-voyages";
+import { flyFreighter, type FreighterLeg } from "../../src/freighter-voyages";
+import type { TrafficActor } from "../../src/station-traffic";
 import { legVoyage } from "../../src/freight-plan";
 import { dispatchFreight } from "../../src/load-freight";
 import { projectSystemTrafficAuthority } from "../../src/station-route";
@@ -11,13 +12,47 @@ import {
 	newWorld,
 } from "../../src/world-state";
 
-export function freightVoyage() {
+function finishedRoute(
+	record: SystemRecord,
+	actor: TrafficActor,
+	leg: FreighterLeg,
+	outbound = leg,
+) {
+	return projectSystemTrafficAuthority({
+		record,
+		actor,
+		gameTime: leg.completedAtS,
+		activeVisit: {
+			departureAtS: outbound.scheduledDepartureAtS,
+			launchReadyAtS: outbound.departureAtS,
+			awayOrdinal: leg.voyage,
+			homeBerthId: outbound.homeBerthId,
+			outboundDepartureAtS: outbound.departureAtS,
+			outboundArrivalAtS: outbound.arrivalAtS,
+			...(leg.direction === "return"
+				? {
+						returnDepartureAtS: leg.departureAtS,
+						returnArrivalAtS: leg.arrivalAtS,
+					}
+				: {}),
+		},
+	});
+}
+
+export function freightVoyage(awayOrdinal = 0, actorOrdinal = 0) {
 	const galaxy = generateGalaxy(47, 0);
 	const record = galaxy.systems[2];
 	const plan = buildHaulerPlans(galaxy, record.index, (i) =>
 		generateContents(galaxy.systems[i]),
-	).find((p) => p.vocation === "local" && p.actor.hullId === "freighter")!;
-	const leg = flyFreighter(record, plan.actor, 1).legs[0];
+	).find(
+		(p) =>
+			p.vocation === "local" &&
+			p.actor.hullId === "freighter" &&
+			p.actor.ordinal === actorOrdinal,
+	)!;
+	const leg = flyFreighter(record, plan.actor, awayOrdinal + 1).legs.find(
+		(l) => l.direction === "outbound" && l.voyage === awayOrdinal,
+	)!;
 	const voyage = legVoyage(record, plan.actor.hullId, leg);
 	const before = advanceTo(newWorld(47), leg.departureAtS);
 	const world = dispatchFreight(
@@ -26,19 +61,7 @@ export function freightVoyage() {
 		{ freight: true, manufacture: false },
 		[voyage],
 	).world;
-	const route = projectSystemTrafficAuthority({
-		record,
-		actor: plan.actor,
-		gameTime: leg.completedAtS,
-		activeVisit: {
-			departureAtS: leg.scheduledDepartureAtS,
-			launchReadyAtS: leg.departureAtS,
-			awayOrdinal: leg.voyage,
-			homeBerthId: leg.homeBerthId,
-			outboundDepartureAtS: leg.departureAtS,
-			outboundArrivalAtS: leg.arrivalAtS,
-		},
-	});
+	const route = finishedRoute(record, plan.actor, leg);
 	return {
 		galaxy,
 		record,
@@ -72,7 +95,8 @@ export function industrialIncident(system = 2, later = false) {
 	const reserved = reserveMissingShipment(base, f.record, actors, policy);
 	const binding = reserved.galaxies[0].missingShipments[0].binding;
 	const actor = actors.find((a) => a.key === binding.key)!;
-	const leg = flyFreighter(f.record, actor, 8).legs.find(
+	const legs = flyFreighter(f.record, actor, 8).legs;
+	const leg = legs.find(
 		(l) => l.voyage === binding.voyage && l.direction === binding.direction,
 	)!;
 	const voyage = legVoyage(f.record, actor.hullId, leg);
@@ -88,6 +112,12 @@ export function industrialIncident(system = 2, later = false) {
 		leg,
 		voyage,
 		world,
+		route: finishedRoute(
+			f.record,
+			actor,
+			leg,
+			legs.find((l) => l.voyage === leg.voyage && l.direction === "outbound")!,
+		),
 		binding: world.galaxies[0].missingShipments[0].binding,
 	};
 }

@@ -17,7 +17,7 @@ import {
 	type WorldState,
 } from "./world-state";
 
-const cruises = new Map<string, TrafficCruiseCache>();
+const cruises = new WeakMap<FreightLoad, TrafficCruiseCache>();
 
 /** Replay only an existing hold through Traffic's physical leg, never a new departure. */
 export function settleFreightLoad(
@@ -25,7 +25,9 @@ export function settleFreightLoad(
 	galaxyIndex: number,
 	load: FreightLoad,
 ): WorldState {
-	if (load.loss || load.unload) return world;
+	// Stryker disable next-line ConditionalExpression: false is equivalent because the reducer refuses a recorded loss; the guard avoids replaying it. https://github.com/jcfischer/seelite/issues/1457
+	if (load.loss) return world;
+	if (load.unload) return world;
 	const env = world.galaxies[galaxyIndex];
 	const carrier = effectiveCarrier(env, load.carrier, world.gameTime, world);
 	const episode = env.episodes[load.carrier];
@@ -37,8 +39,7 @@ export function settleFreightLoad(
 		episode?.initiating.occurredAt === load.interruptedAtS
 			? episode?.intervention?.cause
 			: undefined;
-	const repair =
-		liveRepair?.causeKind === "traffic-repair" ? liveRepair : finishedRepair;
+	const repair = liveRepair ?? finishedRepair;
 	let parked: CarrierKey | undefined;
 	if (repair?.causeKind === "traffic-repair") {
 		const home = systemIndexOfKey(load.carrier);
@@ -83,8 +84,7 @@ export function settleFreightLoad(
 		)
 	)
 		return world;
-	if (carrier.condition !== "operational" || world.gameTime < load.arrivalAtS)
-		return world;
+	if (carrier.condition !== "operational") return world;
 	const galaxy = generateGalaxy(world.seed, galaxyIndex);
 	const contentsFor = (i: number) => generateContents(galaxy.systems[i]);
 	const plan = buildHaulerPlans(
@@ -98,13 +98,13 @@ export function settleFreightLoad(
 		(s) => carrierKey(record.index, s.localCarrierId) === load.to,
 	);
 	if (!to) return world;
-	const key = `${world.seed}|${galaxyIndex}|${freightLoadId(load)}|${load.departedAtS}`;
-	let cruiseCache = cruises.get(key);
+	// Stryker disable all: a weak memo only avoids recomputing the same immutable load's projection; the projector accepts an absent cache too. https://github.com/jcfischer/seelite/issues/1457
+	let cruiseCache = cruises.get(load);
 	if (!cruiseCache) {
-		if (cruises.size >= 256) cruises.delete(cruises.keys().next().value!);
 		cruiseCache = new Map();
-		cruises.set(key, cruiseCache);
+		cruises.set(load, cruiseCache);
 	}
+	// Stryker restore all: projection and settlement remain tested below. https://github.com/jcfischer/seelite/issues/1457
 	let route;
 	if (plan.vocation === "hauler") {
 		const voyage = routeVoyages(
@@ -155,16 +155,12 @@ export function settleFreightLoad(
 			committedDepartureAtS: load.departedAtS,
 			awayOrdinal: load.voyage,
 			finalPhase:
+				// Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: the replay only reads completion time; terminal phase labels and their cache keys do not change it. https://github.com/jcfischer/seelite/issues/1457
 				to.id === plan.actor.homeStationId ? "parked-home" : "docked-away",
 			pendingIntent: null,
 		});
 	}
-	if (
-		route.completedAtS === undefined ||
-		route.completedAtS > world.gameTime ||
-		(route.phase !== "docked-away" && route.phase !== "parked-home")
-	)
-		return world;
+	if (route.completedAtS === undefined) return world;
 	return commitFreight(world, galaxyIndex, undefined, {
 		kind: "receive",
 		id: freightLoadId(load),

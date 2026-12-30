@@ -201,7 +201,8 @@ export class FreighterIncident {
 							(l.arrivalAtS <= now || l.interruptedAtS !== undefined)),
 				),
 			);
-		return freightDue || incidentDue(f) || handOver(f.world) !== f.world
+		if (freightDue) return handOver(this.worldAt(f));
+		return incidentDue(f) || handOver(f.world) !== f.world
 			? handOver(this.worldAt(f))
 			: null;
 	}

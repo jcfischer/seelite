@@ -2289,15 +2289,8 @@ function settleShipmentDelivery(
 	row: MissingShipmentRow,
 ): WorldState {
 	const due = deliveryDueS(row);
-	const towed =
-		row.cause === "failure" &&
-		due === undefined &&
-		world.gameTime >= adriftEndS(row);
-	if (
-		(due === undefined && !towed) ||
-		(due !== undefined && world.gameTime < due)
-	)
-		return world;
+	if (world.gameTime < (due ?? adriftEndS(row))) return world;
+	const towed = due === undefined;
 	const env = world.galaxies[galaxyIndex];
 	const b = row.binding;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
@@ -2333,6 +2326,7 @@ function settleShipmentDelivery(
 			completedAtS,
 		}).world;
 	}
+	// Stryker disable next-line ConditionalExpression: the legacy shortage has fully decayed by its eight-hour tow, so falling through still moves no stock. https://github.com/jcfischer/seelite/issues/1457
 	if (towed) return world;
 	const atMin = world.gameTime / 60;
 	const owedT = Math.max(
@@ -2403,6 +2397,7 @@ function settleShipmentTime(
 
 function settleBookedFreight(world: WorldState): WorldState {
 	let current = world;
+	// Stryker disable next-line ArrayDeclaration: the inserted string has no unload receipt and is skipped. https://github.com/jcfischer/seelite/issues/1457
 	for (const env of world.galaxies)
 		for (const load of env.freight?.loads ?? []) {
 			const receipt = load.unload;
@@ -2419,6 +2414,7 @@ function settleBookedFreight(world: WorldState): WorldState {
 				const units = line.units - line.recovered;
 				if (units)
 					current = commitFreight(current, env.galaxyIndex, undefined, {
+						// Stryker disable next-line StringLiteral: recovery is settleLoad's remaining case, so an empty tag takes the same case. https://github.com/jcfischer/seelite/issues/1457
 						kind: "recover",
 						id: freightLoadId(load),
 						good: line.good,
@@ -2446,8 +2442,7 @@ function retireFreightLosses(world: WorldState): WorldState {
 					row.binding.key === load.carrier &&
 					row.binding.instance === load.instance &&
 					row.binding.voyage === load.voyage &&
-					((row.cause === "failure" && deliveryDueS(row)! > world.gameTime) ||
-						row.items.cargo.state === "held" ||
+					(row.items.cargo.state === "held" ||
 						(row.items.cargo.state === "wreck" &&
 							row.timeline?.expiredAtS === undefined)),
 			);
@@ -2492,11 +2487,13 @@ export function commitFreight(
 		return { world, refused: "disabled" };
 	const env = world.galaxies[galaxyIndex];
 	const receivingGalaxy =
+		// Stryker disable next-line ConditionalExpression: true is equivalent because other event kinds have no receivingGalaxy and fall back to the origin. https://github.com/jcfischer/seelite/issues/1457
 		event.kind === "recover"
 			? (event.receivingGalaxy ?? galaxyIndex)
 			: galaxyIndex;
 	assertGalaxy(receivingGalaxy);
 	const reduction =
+		// Stryker disable next-line ConditionalExpression: true for the type guard is equivalent; only recover can select a different receivingGalaxy. https://github.com/jcfischer/seelite/issues/1457
 		event.kind === "recover" && receivingGalaxy !== galaxyIndex
 			? { ...event, station: undefined }
 			: event;
@@ -2509,6 +2506,7 @@ export function commitFreight(
 	galaxies[galaxyIndex] = { ...env, freight };
 	const settled = { ...world, galaxies };
 	if (
+		// Stryker disable next-line ConditionalExpression: true for the type guard is equivalent; other events keep the origin galaxy. https://github.com/jcfischer/seelite/issues/1457
 		event.kind === "recover" &&
 		receivingGalaxy !== galaxyIndex &&
 		event.station

@@ -925,3 +925,163 @@ describe("the store", () => {
 		expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThan(20);
 	});
 });
+
+describe("saved physical unload boundaries", () => {
+	test("interruptions refuse repeats and cannot revive an unbooked loss", () => {
+		const world = at(loaded(), 200);
+		const booked = apply(world, {
+			kind: "book-unload",
+			id: ID,
+			station: TO,
+			completedAtS: 800,
+		});
+		const interrupted = apply(booked, { kind: "interrupt", id: ID });
+		expect(freight(interrupted).loads[0].unload).toBeUndefined();
+		expect(freight(interrupted).loads[0].interruptedAtS).toBe(200);
+		expect(refusal(interrupted, { kind: "interrupt", id: ID })).toBe(
+			"interrupted",
+		);
+		expect(
+			refusal(interrupted, {
+				kind: "book-unload",
+				id: ID,
+				station: TO,
+				completedAtS: 800,
+			}),
+		).toBe("interrupted");
+		expect(refusal(at(interrupted, 900), { kind: "receive", id: ID })).toBe(
+			"interrupted",
+		);
+		const lost = apply(world, { kind: "lose", id: ID, cause: CAUSE });
+		expect(refusal(lost, { kind: "interrupt", id: ID })).toBe("lost");
+	});
+
+	test("both implicit and dated receipts wait for the physical boundary", () => {
+		const world = at(loaded(), 700);
+		const booked = apply(world, {
+			kind: "book-unload",
+			id: ID,
+			station: TO,
+			completedAtS: 800,
+		});
+		expect(refusal(booked, { kind: "receive", id: ID })).toBe("early");
+		expect(
+			refusal(booked, { kind: "receive", id: ID, completedAtS: 799 }),
+		).toBe("early");
+		const done = at(booked, 800);
+		expect(refusal(done, { kind: "receive", id: ID })).toBe("unknown-load");
+		expect(stock(done)).toBe(32);
+		expect(freight(done).loads).toEqual([]);
+		for (const completedAtS of [99, 100, 701])
+			expect(
+				refusal(world, { kind: "receive", id: ID, station: TO, completedAtS }),
+			).toBe("early");
+		const actual = apply(world, {
+			kind: "receive",
+			id: ID,
+			station: TO,
+			completedAtS: 101,
+		});
+		expect(freight(actual).cursors[CARRIER].atS).toBe(101);
+		expect(stock(actual)).toBe(32);
+	});
+
+	test("partial and complete recovery leave exact durable losses through the next voyage", () => {
+		let world = apply(at(loaded(), 300), {
+			kind: "lose",
+			id: ID,
+			cause: CAUSE,
+		});
+		world = apply(world, {
+			kind: "recover",
+			id: ID,
+			station: OTHER,
+			good: "Food",
+			units: 5,
+		});
+		world = apply(world, {
+			kind: "recover",
+			id: ID,
+			station: OTHER,
+			good: "Gold",
+			units: 2,
+		});
+		world = reload(apply(world, { kind: "write-off", id: ID }));
+		expect(freight(world).loads).toEqual([]);
+		expect(freight(world).cursors[CARRIER].losses).toEqual({ Food: 7 });
+		const next = loadEvent(300, { voyage: LEG.voyage + 1 });
+		world = apply(world, next);
+		const id = freightLoadId({ ...LEG, voyage: LEG.voyage + 1 });
+		world = reload(apply(at(world, 900), { kind: "receive", id }));
+		expect(freight(world).cursors[CARRIER].losses).toEqual({ Food: 7 });
+	});
+
+	test("a recovery validates its receiver even when it stays in the pilot's hold", () => {
+		const lost = apply(at(loaded(), 300), {
+			kind: "lose",
+			id: ID,
+			cause: CAUSE,
+		});
+		for (const receivingGalaxy of [-1, 8, 0.5, Number.NaN])
+			expect(() =>
+				commitFreight(lost, 0, undefined, {
+					kind: "recover",
+					id: ID,
+					good: "Food",
+					units: 1,
+					receivingGalaxy,
+				}),
+			).toThrow("is outside");
+		const owned = apply(lost, {
+			kind: "recover",
+			id: ID,
+			good: "Food",
+			units: 1,
+			receivingGalaxy: 1,
+		});
+		expect(
+			freight(owned).loads[0].lines.find((l) => l.good === "Food")!.recovered,
+		).toBe(1);
+		expect(owned.galaxies[1].freight).toBeUndefined();
+		expect(stock(owned)).toBe(stock(lost));
+	});
+
+	for (const [message, edit] of [
+		[
+			"interruption is out of order or range",
+			(s: any) => {
+				s.loads[0].interruptedAtS = 99;
+			},
+		],
+		[
+			"unload is not an object",
+			(s: any) => {
+				s.loads[0].unload = 1;
+			},
+		],
+		[
+			"receiving port names no carrier or station in this galaxy",
+			(s: any) => {
+				s.loads[0].unload = { station: "unknown", completedAtS: 800 };
+			},
+		],
+		[
+			"unload completion is out of order or range",
+			(s: any) => {
+				s.loads[0].unload = { station: TO, completedAtS: 99 };
+			},
+		],
+		[
+			"an interrupted load cannot unload",
+			(s: any) => {
+				s.loads[0].interruptedAtS = 200;
+				s.loads[0].unload = { station: TO, completedAtS: 800 };
+			},
+		],
+	] as const)
+		test(`rejects a malformed physical booking: ${message}`, () => {
+			expect(() => parseWorld(rehashedEdit(at(loaded(), 200), edit))).toThrow(
+				`freight: ${message}`,
+			);
+		});
+});

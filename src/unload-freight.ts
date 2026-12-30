@@ -57,21 +57,13 @@ export function unloadFreight(
 		} else {
 			if (
 				(route.phase !== "docked-away" && route.phase !== "parked-home") ||
-				route.visitAwayOrdinal === undefined ||
 				route.arrivalStartedAtS === undefined ||
 				carrier.condition !== "operational" ||
-				load?.interruptedAtS !== undefined ||
 				load?.departedAtS !== route.departureStartedAtS
 			)
 				continue;
 		}
-		if (
-			!load ||
-			load.loss ||
-			completedAtS === undefined ||
-			completedAtS > world.gameTime
-		)
-			continue;
+		if (!load || completedAtS === undefined) continue;
 		current = commitFreight(current, record.galaxy, undefined, {
 			kind: "receive",
 			id: freightLoadId(load),

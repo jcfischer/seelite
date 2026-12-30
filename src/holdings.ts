@@ -815,6 +815,7 @@ function scoop(
 			(took.commander.cargo[event.commodity] ?? 0) -
 			(holdings.commander.cargo[event.commodity] ?? 0);
 		const recovered = commitFreight(world, event.freight.galaxy, undefined, {
+			// Stryker disable next-line StringLiteral: recovery is settleLoad's remaining case, so an empty tag takes the same case. https://github.com/jcfischer/seelite/issues/1457
 			kind: "recover",
 			id: event.freight.id,
 			good: event.commodity,

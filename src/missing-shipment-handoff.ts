@@ -352,8 +352,6 @@ function relieveShortage(
 	const deficits = relieve(env.deficits);
 	const stockDeficits =
 		env.freight?.stockDeficits && relieve(env.freight.stockDeficits);
-	if (deficits === env.deficits && stockDeficits === env.freight?.stockDeficits)
-		return world;
 	const galaxies = [...world.galaxies];
 	galaxies[galaxy] = {
 		...env,
