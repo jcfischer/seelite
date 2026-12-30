@@ -516,6 +516,7 @@ import {
 } from "./pilot-lines";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
 import type { Notice } from "./incident-reports";
+import { hearOverdue } from "./pilot-news";
 import { PilotTalk } from "./pilot-talk";
 import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
@@ -14232,6 +14233,7 @@ class Game {
 
 	private talkFacts(party: Party): SpeakerFacts {
 		const { record } = this.world.system;
+		const contentsFor = (index: number) => this.traffic.contentsFor(index);
 		const moment = {
 			world: this.commerceWorld,
 			now: this.world.gameTime,
@@ -14241,7 +14243,7 @@ class Game {
 			party.type === "station" ? this.stationOfParty(party.id) : null;
 		if (berth)
 			return this.pilotTalk.station(
-				moment,
+				{ ...moment, contentsFor },
 				record,
 				stationOf(this.world.system, berth),
 				party.id as CarrierKey,
@@ -14266,7 +14268,7 @@ class Game {
 			plan: [...this.traffic.haulers].find(
 				(plan) => plan.actor.key === actor.key,
 			),
-			contentsFor: (index) => this.traffic.contentsFor(index),
+			contentsFor,
 			instance,
 			voyage,
 			manifest: this.trafficManifest(actor, instance, voyage),
@@ -14278,14 +14280,13 @@ class Game {
 		if (kind !== "overdue" || system === undefined) return;
 		const { galaxy } = this.world.system.record;
 		const stationId = this.stationOfParty(party.id);
-		const heard = this.freighterIncident.hearOverdue(
-			{ world: this.commerceWorld, now: this.world.gameTime },
-			{ galaxy, system },
-			stationId
-				? { stationId }
-				: { key: shipOfParty(party.id).key, name: party.name },
+		const by = stationId
+			? { stationId }
+			: { key: shipOfParty(party.id).key, name: party.name };
+		const { gameTime } = this.world;
+		this.adoptWorld(
+			hearOverdue(this.commerceWorld, { galaxy, system }, by, gameTime),
 		);
-		if (heard) this.adoptWorld(heard);
 	}
 
 	private aidOffered(): string {

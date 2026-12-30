@@ -95,7 +95,6 @@ function haulerLeg(ship: MetShip, plan: HaulerPlan): FlownLeg {
 export function flownLeg(ship: MetShip): FlownLeg | null {
 	const { record, actor, route, plan } = ship;
 	if (
-		route.warmIncomplete ||
 		route.visitAwayOrdinal === undefined ||
 		IN_BERTH.includes(route.phase) ||
 		NOWHERE.includes(route.phase)
@@ -144,19 +143,19 @@ export function legDueAtS(
 }
 
 /** A station a ship has docked at on this voyage, and until when it lay there. */
-export interface Call {
+export interface DockVisit {
 	readonly station: CarrierKey;
 	readonly untilS: number;
 }
 
 /** Where a ship has docked on this voyage: its home, then the far end. A ship
  *  still in a berth lies there until `now`. `leg` is what `flownLeg` gives. */
-export function voyageCalls(
+export function voyageDocks(
 	{ record, actor, route, plan, contentsFor }: MetShip,
 	leg: FlownLeg | null,
 	now: number,
-): Call[] {
-	const call = ({ system, stationId }: Port, untilS: number): Call => {
+): DockVisit[] {
+	const visit = ({ system, stationId }: Port, untilS: number): DockVisit => {
 		const { stations } = contentsFor(system);
 		const { localCarrierId } = stations.find((s) => s.id === stationId)!;
 		return { station: carrierKey(system, localCarrierId), untilS };
@@ -166,10 +165,10 @@ export function voyageCalls(
 		route.visitOutboundDepartureAtS ?? planned().awayBoundaryS;
 	if (leg) {
 		const { direction, from, to } = leg;
-		if (direction === "outbound") return [call(from, leftHomeAtS())];
+		if (direction === "outbound") return [visit(from, leftHomeAtS())];
 		const leftAwayAtS =
 			route.visitReturnDepartureAtS ?? planned().parkedBoundaryS;
-		return [call(to, leftHomeAtS()), call(from, leftAwayAtS)];
+		return [visit(to, leftHomeAtS()), visit(from, leftAwayAtS)];
 	}
 	if (!IN_BERTH.includes(route.phase)) return [];
 	const berth = { system: record.index, stationId: route.terminalStationId! };
@@ -180,6 +179,6 @@ export function voyageCalls(
 	const atHome =
 		berth.system === home.system && berth.stationId === home.stationId;
 	return atHome
-		? [call(berth, now)]
-		: [call(home, leftHomeAtS()), call(berth, now)];
+		? [visit(berth, now)]
+		: [visit(home, leftHomeAtS()), visit(berth, now)];
 }

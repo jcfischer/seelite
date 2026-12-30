@@ -1,4 +1,3 @@
-import { hearOverdue, type Teller } from "./pilot-news";
 import { breachNotices, relayBreaches } from "./breach-report";
 import type { CarrierKey } from "./carrier-key";
 import type { DockSession } from "./dock-session";
@@ -244,15 +243,6 @@ export class FreighterIncident {
 			...stationNotices(world, berth),
 			...breachNotices(world, berth, now),
 		].sort((a, b) => b.atS - a.atS);
-	}
-
-	hearOverdue(
-		{ world, now }: Clock,
-		place: { readonly galaxy: number; readonly system: number },
-		by: Teller,
-	): WorldState | null {
-		const heard = hearOverdue(world, place, by, now);
-		return heard === world ? null : heard;
 	}
 
 	private hearClue(

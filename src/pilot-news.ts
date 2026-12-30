@@ -1,22 +1,17 @@
 import { tipsWithheldUntilS } from "./breach-report";
-import { type CarrierKey, carrierKey } from "./carrier-key";
+import { type CarrierKey, carrierKey, systemIndexOfKey } from "./carrier-key";
 import type { Report } from "./conversation";
 import { isTrap } from "./false-beacon";
-import { generateGalaxy } from "./galaxy";
-import {
-	type IncidentReport,
-	originOf,
-	reportsOf,
-	systemName,
-} from "./incident-reports";
+import { type IncidentReport, reportsOf, systemName } from "./incident-reports";
+import type { ContentsQuery } from "./inter-system-traffic";
 import {
 	recordCarrierRelay,
 	recordDestinationReport,
 } from "./missing-shipment-clues";
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
-import type { Call } from "./pilot-voyage";
-import { generateContents } from "./system";
+import type { DockVisit } from "./pilot-voyage";
+import type { Station } from "./system";
 import {
 	type GalaxyEnvelope,
 	shortageDueAtS,
@@ -37,20 +32,32 @@ function isOverdue(row: MissingShipmentRow, now: number): boolean {
 	);
 }
 
-function overdueReport(world: WorldState, row: MissingShipmentRow): Report {
-	const { galaxy, system, from, to, good } = row.binding;
-	const record = generateGalaxy(world.seed, galaxy).systems[system];
-	const { stations } = generateContents(record);
-	const name = (id: string) => stations.find((s) => s.id === id)!.name;
+function boundStation(
+	contentsFor: ContentsQuery,
+	{ binding }: MissingShipmentRow,
+	end: "from" | "to",
+): Station {
+	const { stations } = contentsFor(binding.system);
+	return stations.find((s) => s.id === binding[end])!;
+}
+
+function overdueReport(
+	contentsFor: ContentsQuery,
+	row: MissingShipmentRow,
+): Report {
+	const { system, from, good } = row.binding;
 	return {
 		id: `${memoryIncidentId(row)}|overdue`,
 		kind: "overdue",
 		system,
-		source: name(to),
+		source: boundStation(contentsFor, row, "to").name,
 		atS: shortageDueAtS(row.binding),
 		operands: {
 			good: { text: good.toLowerCase(), fact: good },
-			origin: { text: name(from), fact: from },
+			origin: {
+				text: boundStation(contentsFor, row, "from").name,
+				fact: from,
+			},
 		},
 	};
 }
@@ -63,23 +70,19 @@ export interface Hearer {
 	readonly system: number;
 	readonly key: CarrierKey;
 	readonly isLocal: boolean;
-	readonly calls: readonly Call[];
+	readonly docks: readonly DockVisit[];
 }
 
 function heardOverdue(
-	world: WorldState,
-	{ system, isLocal, calls }: Hearer,
-	{ binding }: MissingShipmentRow,
+	contentsFor: ContentsQuery,
+	{ system, isLocal, docks }: Hearer,
+	row: MissingShipmentRow,
 ): boolean {
+	const { binding } = row;
 	if (isLocal && binding.system === system) return true;
-	const record = generateGalaxy(world.seed, binding.galaxy).systems[
-		binding.system
-	];
-	const refinery = generateContents(record).stations.find(
-		(s) => s.id === binding.to,
-	)!;
+	const refinery = boundStation(contentsFor, row, "to");
 	const key = carrierKey(binding.system, refinery.localCarrierId);
-	return calls.some(
+	return docks.some(
 		({ station, untilS }) =>
 			station === key && shortageDueAtS(binding) <= untilS,
 	);
@@ -87,7 +90,7 @@ function heardOverdue(
 
 function takenAt(
 	env: GalaxyEnvelope,
-	{ station, untilS }: Call,
+	{ station, untilS }: DockVisit,
 ): IncidentReport[] {
 	return reportsOf(env)
 		.filter(({ source }) => source === station)
@@ -102,22 +105,29 @@ function takenAt(
 
 function carriedCalls(
 	world: WorldState,
-	{ galaxy, key, calls }: Hearer,
+	contentsFor: ContentsQuery,
+	{ galaxy, key, docks }: Hearer,
 ): Report[] {
 	const env = world.galaxies[galaxy];
 	const latest = new Map<string, IncidentReport>();
-	for (const report of calls.flatMap((call) => takenAt(env, call))) {
+	for (const report of docks.flatMap((dock) => takenAt(env, dock))) {
 		const row = findShipment(env, report.incidentId);
 		if (row?.binding.key === key && !isTrap(row)) continue;
 		const known = latest.get(report.incidentId);
 		if (!known || report.atS > known.atS) latest.set(report.incidentId, report);
 	}
+	const nameOf = (source: CarrierKey) => {
+		const at = systemIndexOfKey(source);
+		return contentsFor(at).stations.find(
+			(s) => carrierKey(at, s.localCarrierId) === source,
+		)!.name;
+	};
 	return [...latest.values()].map(
 		({ incidentId, kind, system, source, atS }) => ({
 			id: `${incidentId}|${kind}`,
 			kind,
 			system,
-			source: originOf(world, galaxy, source),
+			source: nameOf(source),
 			atS,
 			operands: {
 				system: { text: systemName(world, galaxy, system), fact: system },
@@ -132,6 +142,7 @@ function carriedCalls(
  *  refinery's loads from the time each was due. Nobody reports themselves. */
 export function shipReports(
 	world: WorldState,
+	contentsFor: ContentsQuery,
 	hearer: Hearer,
 	now: number,
 ): Report[] {
@@ -140,16 +151,19 @@ export function shipReports(
 			(row) =>
 				row.binding.key !== hearer.key &&
 				isOverdue(row, now) &&
-				heardOverdue(world, hearer, row),
+				heardOverdue(contentsFor, hearer, row),
 		)
-		.map((row) => overdueReport(world, row));
-	return [...carriedCalls(world, hearer), ...overdue].sort(newestFirst);
+		.map((row) => overdueReport(contentsFor, row));
+	return [...carriedCalls(world, contentsFor, hearer), ...overdue].sort(
+		newestFirst,
+	);
 }
 
 /** The loads a station is itself waiting for, or null while its merchant has
  *  one and will not tell this pilot. */
 export function stationOverdue(
 	world: WorldState,
+	contentsFor: ContentsQuery,
 	place: {
 		readonly galaxy: number;
 		readonly system: number;
@@ -164,7 +178,7 @@ export function stationOverdue(
 				binding.system === place.system && binding.to === place.stationId,
 		)
 		.filter((row) => isOverdue(row, now))
-		.map((row) => overdueReport(world, row))
+		.map((row) => overdueReport(contentsFor, row))
 		.sort(newestFirst);
 	return reports.length > 0 && tipsWithheldUntilS(env, place, now) !== null
 		? null

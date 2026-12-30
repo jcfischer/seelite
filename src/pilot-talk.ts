@@ -17,7 +17,7 @@ import {
 	flownLeg,
 	legDueAtS,
 	type MetShip,
-	voyageCalls,
+	voyageDocks,
 } from "./pilot-voyage";
 import type { TrafficCruiseCache } from "./station-route";
 import type { Station } from "./system";
@@ -49,7 +49,11 @@ export class PilotTalk {
 	} | null = null;
 
 	station(
-		{ world, now }: Pick<TalkMoment, "world" | "now">,
+		{
+			world,
+			now,
+			contentsFor,
+		}: Pick<TalkMoment, "world" | "now"> & Pick<MetShip, "contentsFor">,
 		record: SystemRecord,
 		station: Pick<Station, "id" | "localCarrierId">,
 		key: CarrierKey,
@@ -61,7 +65,7 @@ export class PilotTalk {
 		};
 		return withStationFacts(stationReportFacts(world, record.galaxy, key), {
 			shortage: stationShortage(world, record, station),
-			overdue: stationOverdue(world, place, now),
+			overdue: stationOverdue(world, contentsFor, place, now),
 		});
 	}
 
@@ -87,12 +91,13 @@ export class PilotTalk {
 			rockNear: host ? stationName(ship, record.index, host) : null,
 			reports: shipReports(
 				world,
+				contentsFor,
 				{
 					galaxy: record.galaxy,
 					system: record.index,
 					key: actor.key,
 					isLocal: actor.vocation === "local",
-					calls: voyageCalls(ship, leg, now),
+					docks: voyageDocks(ship, leg, now),
 				},
 				now,
 			),

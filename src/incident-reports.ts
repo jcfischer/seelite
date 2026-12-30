@@ -246,12 +246,7 @@ const HEARD: Record<IncidentReport["kind"], string> = {
 	unanswered: "An unknown freighter's Mayday went silent, unanswered",
 };
 
-/** The name of the station that made a report. */
-export function originOf(
-	world: WorldState,
-	galaxy: number,
-	source: CarrierKey,
-): string {
+function originOf(world: WorldState, galaxy: number, source: CarrierKey) {
 	const system = systemIndexOfKey(source);
 	const station = stationAt(
 		world.seed,
