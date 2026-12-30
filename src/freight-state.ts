@@ -37,6 +37,7 @@ export interface FreightLoad extends FreightLeg {
 	lines: FreightLine[];
 	manifest?: readonly ManifestLine[];
 	interruptedAtS?: number;
+	unload?: { station: CarrierKey; completedAtS: number };
 	loss?: { atS: number; cause: Provenance };
 }
 
@@ -79,6 +80,12 @@ export type FreightEvent =
 	| { kind: "receive"; id: string; station?: CarrierKey; completedAtS?: number }
 	| { kind: "lose"; id: string; cause: Provenance }
 	| { kind: "interrupt"; id: string }
+	| {
+			kind: "book-unload";
+			id: string;
+			station: CarrierKey;
+			completedAtS: number;
+	  }
 	| {
 			kind: "recover";
 			id: string;
@@ -248,15 +255,22 @@ function settleLoad(
 	const at = state.loads.findIndex((l) => freightLoadId(l) === event.id);
 	const load = state.loads[at];
 	if (!load) return "unknown-load";
-	if (event.kind === "interrupt") {
-		if (load.loss) return "lost";
+	if (event.kind === "book-unload") {
 		if (load.interruptedAtS !== undefined) return "interrupted";
+		load.unload = { station: event.station, completedAtS: event.completedAtS };
+		return;
+	}
+	if (event.kind === "interrupt") {
+		if (load.loss && !load.unload) return "lost";
+		if (load.interruptedAtS !== undefined) return "interrupted";
+		delete load.unload;
 		load.interruptedAtS = now;
 		return;
 	}
 	if (event.kind === "receive" || event.kind === "lose") {
 		if (load.loss) return "lost";
 		if (event.kind === "lose") {
+			delete load.unload;
 			load.loss = { atS: now, cause: event.cause };
 			terminal(state, load, "lost", now);
 			return;
@@ -434,7 +448,7 @@ const parseLoad = (
 	const o = fields(
 		raw,
 		"load",
-		"carrier instance voyage direction from to owner departedAtS arrivalAtS lines loss manifest interruptedAtS",
+		"carrier instance voyage direction from to owner departedAtS arrivalAtS lines loss manifest interruptedAtS unload",
 	);
 	const from = place(o.from, "source");
 	const to = place(o.to, "destination");
@@ -475,6 +489,21 @@ const parseLoad = (
 			now,
 			"interruption",
 		);
+	if (o.unload !== undefined) {
+		const receipt = fields(o.unload, "unload", "station completedAtS");
+		load.unload = {
+			station: place(receipt.station, "receiving port"),
+			completedAtS: within(
+				receipt.completedAtS,
+				departedAtS,
+				Number.MAX_VALUE,
+				"unload completion",
+			),
+		};
+		if (load.interruptedAtS !== undefined)
+			fail("an interrupted load cannot unload");
+	}
+
 	if (load.manifest !== undefined) {
 		const legal = load.manifest.filter((l) => !commodity(l.good).illegal);
 		if (

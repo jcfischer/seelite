@@ -32,14 +32,19 @@ import {
 	reduceFreight,
 } from "./freight-state";
 import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
-import { attackedPos, freedArrivalS } from "./incident-attack-place";
+import {
+	attackedPos,
+	cruisesAtS,
+	freedArrivalS,
+	freedVoyage,
+} from "./incident-attack-place";
 import { drawAttacker, drawIncidentCause } from "./incident-cause";
 import {
 	hearIncidents,
 	type IncidentReport,
 	parseIncidentReports,
 } from "./incident-reports";
-import { carrierActor } from "./incident-resume";
+import { carrierActor, resumedFlight, resumesAtS } from "./incident-resume";
 import {
 	adriftEndS,
 	advanceIncident,
@@ -2300,23 +2305,33 @@ function settleShipmentDelivery(
 	const key = carrierKey(b.system, station.localCarrierId);
 	if (b.loadedAtS !== undefined) {
 		const load = findLoad(env.freight?.loads, b);
-		if (!load?.loss || row.cause !== "failure") return world;
+
+		if (!load || load.unload) return world;
+		if (row.cause !== "failure" && row.phase !== "freed") return world;
 		const receiving = towed
 			? carrierKey(b.system, carrierActor(world.seed, b).homeStationId)
 			: key;
-		let current = world;
-		for (const line of load.lines) {
-			const units = line.units - line.recovered;
-			if (units)
-				current = commitFreight(current, galaxyIndex, undefined, {
-					kind: "recover",
-					id: freightLoadId(load),
-					good: line.good,
-					units,
-					station: receiving,
-				}).world;
+		let completedAtS = adriftEndS(row);
+		if (!towed) {
+			const voyage = row.phase === "freed" ? freedVoyage(world.seed, row) : row;
+			const startsAtS =
+				row.phase === "freed"
+					? cruisesAtS(row)
+					: resumesAtS(row.timeline!.aidAtS!);
+			const route = resumedFlight(
+				world.seed,
+				voyage,
+				startsAtS,
+			)(world.gameTime + 86400);
+			if (route.completedAtS === undefined) return world;
+			completedAtS = route.completedAtS;
 		}
-		return current;
+		return commitFreight(world, galaxyIndex, undefined, {
+			kind: "book-unload",
+			id: freightLoadId(load),
+			station: receiving,
+			completedAtS,
+		}).world;
 	}
 	if (towed) return world;
 	const atMin = world.gameTime / 60;
@@ -2386,12 +2401,45 @@ function settleShipmentTime(
 	);
 }
 
+function settleBookedFreight(world: WorldState): WorldState {
+	let current = world;
+	for (const env of world.galaxies)
+		for (const load of env.freight?.loads ?? []) {
+			const receipt = load.unload;
+			if (!receipt || receipt.completedAtS > world.gameTime) continue;
+			if (!load.loss) {
+				current = commitFreight(current, env.galaxyIndex, undefined, {
+					kind: "receive",
+					id: freightLoadId(load),
+					...receipt,
+				}).world;
+				continue;
+			}
+			for (const line of load.lines) {
+				const units = line.units - line.recovered;
+				if (units)
+					current = commitFreight(current, env.galaxyIndex, undefined, {
+						kind: "recover",
+						id: freightLoadId(load),
+						good: line.good,
+						units,
+						station: receipt.station,
+					}).world;
+			}
+		}
+	return current;
+}
+
 function retireFreightLosses(world: WorldState): WorldState {
 	let current = world;
 	for (const env of world.galaxies) {
 		if (env.freight?.stockDeficits === undefined) continue;
 		for (const load of env.freight.loads) {
-			if (!load.loss || load.loss.atS + CANISTER_LIFETIME_S > world.gameTime)
+			if (
+				load.unload ||
+				!load.loss ||
+				load.loss.atS + CANISTER_LIFETIME_S > world.gameTime
+			)
 				continue;
 			const pending = env.missingShipments.some(
 				(row) =>
@@ -2564,6 +2612,7 @@ export const advanceTo = (
 			for (const row of env.missingShipments)
 				current = settleShipmentTime(current, env.galaxyIndex, row);
 		current = hearIncidents(current, at);
+		current = settleBookedFreight(current);
 		current = retireFreightLosses(current);
 		if (industry) {
 			const { policy, onStep } = industry;
@@ -3024,10 +3073,16 @@ export function applyTransition(
 	const transitioned = { ...advanced, gameTime: event.occurredAt, galaxies };
 	const load = envelope.freight?.loads.find(
 		(l) =>
-			l.carrier === key && l.instance === current.instanceOrdinal && !l.loss,
+			l.carrier === key &&
+			l.instance === current.instanceOrdinal &&
+			(!l.loss || l.unload !== undefined),
 	);
 	if (!load) return transitioned;
-	if (event.kind === "disable")
+	if (
+		event.kind === "disable" ||
+		event.kind === "destroy" ||
+		event.kind === "interrupt"
+	)
 		return commitFreight(transitioned, galaxyIndex, undefined, {
 			kind: "interrupt",
 			id: freightLoadId(load),

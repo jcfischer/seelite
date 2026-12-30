@@ -917,13 +917,29 @@ test("late mechanical aid keeps the real hold through expiry and unloads it once
 	const load = helped.galaxies[0].freight!.loads[0];
 	const expired = advanceTo(helped, f.binding.lossAtS + INCIDENT_WRECK_S + 1);
 	expect(expired.galaxies[0].freight!.loads).toHaveLength(1);
-	const arrived = reload(advanceTo(expired, due));
+	const approaching = reload(advanceTo(expired, due));
+	expect(approaching.galaxies[0].freight!.loads).toHaveLength(1);
+	expect(approaching.galaxies[0].freight!.stations[load.to]).toBeUndefined();
+	const completion =
+		approaching.galaxies[0].freight!.loads[0].unload!.completedAtS;
+	expect(completion).toBeGreaterThan(due);
+	const cancelled = applyTransition(approaching, 0, f.actor.key, {
+		kind: "interrupt",
+		occurredAt: due + 1,
+		resulting: "disabled",
+		cause: { causeKind: "weapons", actorId: "player", playerRole: "direct" },
+	});
+	expect(cancelled.galaxies[0].freight!.loads[0].unload).toBeUndefined();
+	expect(
+		advanceTo(cancelled, completion).galaxies[0].freight!.stations[load.to],
+	).toBeUndefined();
+	const arrived = reload(advanceTo(approaching, completion));
 	expect(arrived.galaxies[0].freight!.loads).toEqual([]);
 	for (const line of load.lines)
 		expect(
 			arrived.galaxies[0].freight!.stations[load.to].goods[line.good],
 		).toBe(line.units);
-	expect(advanceTo(arrived, due + 60).galaxies[0].freight).toEqual(
+	expect(advanceTo(arrived, arrived.gameTime + 60).galaxies[0].freight).toEqual(
 		arrived.galaxies[0].freight,
 	);
 });
