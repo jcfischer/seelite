@@ -1,8 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { impactDamage } from "../src/collision";
-import { installAuthoredHull } from "../src/ship-mesh";
 import { LAUNCH_EXIT_KMS } from "../src/arrival";
-import { HULL_REACH_KM } from "../src/ship-mesh";
+import { HULL_REACH_KM, installAuthoredHull } from "../src/ship-mesh";
 import {
 	formsInPlay,
 	STATION_GEOMETRY,
@@ -12,42 +11,26 @@ import { admittedHulls, stationInterior } from "../src/station-interior";
 import { depthKm, hullFit } from "./helpers/hull-fit";
 import { add, length, scale, sub, type Vec3, v3 } from "../src/vec3";
 import {
+	APPROACHES,
 	berthOf,
+	CLOSING_KMS,
 	coast,
+	flyAt,
+	RUN_IN_KM,
 	laneClearanceKm,
 	proxyBoxes,
 	ringClearanceKm,
 	stagedShip,
-	type StagedPort,
 	STEP_S,
 	stagedPort,
 } from "./helpers/staged-yard";
 
 const FORMS = formsInPlay("trade");
-const CLOSING_KMS = 0.12;
-const RUN_IN_KM = 0.3;
-const APPROACHES: readonly Vec3[] = [
-	v3(1, 0, 0),
-	v3(-1, 0, 0),
-	v3(0, 1, 0),
-	v3(0, -1, 0),
-	v3(0, 0, 1),
-	v3(0, 0, -1),
-];
 
 afterAll(() => {
 	for (const hull of ["dreadnought", "carrier", "interceptor"] as const)
 		installAuthoredHull(hull, undefined);
 });
-
-const flyAt = (port: StagedPort, target: Vec3, from: Vec3, solid = true) =>
-	coast(
-		port,
-		add(target, scale(from, RUN_IN_KM)),
-		scale(from, -CLOSING_KMS),
-		RUN_IN_KM / CLOSING_KMS,
-		{ solid },
-	);
 
 describe("a pilot who flies into the trade carrier staged at a trade station", () => {
 	test.each([...FORMS])(

@@ -296,3 +296,28 @@ function perpendicular(v: Vec3): Vec3 {
 		? { x: -v.y / flat, y: v.x / flat, z: 0 }
 		: { x: 0, y: 1, z: 0 };
 }
+
+export const CLOSING_KMS = 0.12;
+export const RUN_IN_KM = 0.3;
+export const APPROACHES: readonly Vec3[] = [
+	v3(1, 0, 0),
+	v3(-1, 0, 0),
+	v3(0, 1, 0),
+	v3(0, -1, 0),
+	v3(0, 0, 1),
+	v3(0, 0, -1),
+];
+
+export const flyAt = (
+	port: StagedPort,
+	target: Vec3,
+	from: Vec3,
+	solid = true,
+) =>
+	coast(
+		port,
+		add(target, scale(from, RUN_IN_KM)),
+		scale(from, -CLOSING_KMS),
+		RUN_IN_KM / CLOSING_KMS,
+		{ solid },
+	);

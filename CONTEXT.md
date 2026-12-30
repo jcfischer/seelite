@@ -28,8 +28,8 @@ identified derelicts (`long-range-scanner.ts` owns their contact builder).
 
 **Impact**:
 One collision event: a ship's hull box meeting a body's sphere, a station's
-**Collision proxy**, the megaship staged in a shipyard (met under the station's
-id) or another ship's box during normal flight. Its closing
+**Collision proxy**, the megaship staged in a shipyard or the trade carrier staged
+at a trade station (each met under the station's id) or another ship's box during normal flight. Its closing
 speed is relative to the surface met, in that body's rotating frame where it
 spins. `docs/specs/collision.md` owns the law (#75, #302); #303 builds it.
 **Scope note, not an _Avoid_ line.** "Contact" is a **Display contact**, a

@@ -1,8 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { LAUNCH_EXIT_KMS } from "../src/arrival";
 import { impactDamage } from "../src/collision";
-import { HULL_REACH_KM } from "../src/ship-mesh";
-import { installAuthoredHull } from "../src/ship-mesh";
+import { HULL_REACH_KM, installAuthoredHull } from "../src/ship-mesh";
 import type { BerthedSolid } from "../src/sim";
 import { SHIPYARD_FORMS } from "../src/shipyard-flight";
 import { formsInPlay, STATION_GEOMETRY } from "../src/station";
@@ -16,8 +15,12 @@ import {
 } from "./helpers/fly-the-computer";
 import { depthKm, hullFit } from "./helpers/hull-fit";
 import {
+	APPROACHES,
 	berthOf as stagedBerth,
+	CLOSING_KMS,
 	coast,
+	flyAt,
+	RUN_IN_KM,
 	laneClearanceKm,
 	proxyBoxes,
 	type StagedPort,
@@ -26,16 +29,6 @@ import {
 
 type Form = (typeof SHIPYARD_FORMS)[number];
 
-const CLOSING_KMS = 0.12;
-const APPROACHES: readonly Vec3[] = [
-	v3(1, 0, 0),
-	v3(-1, 0, 0),
-	v3(0, 1, 0),
-	v3(0, -1, 0),
-	v3(0, 0, 1),
-	v3(0, 0, -1),
-];
-
 afterAll(() => {
 	installAuthoredHull("dreadnought", undefined);
 	installAuthoredHull("carrier", undefined);
@@ -43,16 +36,6 @@ afterAll(() => {
 });
 
 const berthOf = (form: Form) => stagedBerth("shipyard", form);
-
-const RUN_IN_KM = 0.3;
-const flyAt = (port: StagedPort, target: Vec3, from: Vec3, solid: boolean) =>
-	coast(
-		port,
-		add(target, scale(from, RUN_IN_KM)),
-		scale(from, -CLOSING_KMS),
-		RUN_IN_KM / CLOSING_KMS,
-		{ solid },
-	);
 
 const openApproaches = (port: StagedPort, berth: Vec3) =>
 	APPROACHES.filter(
