@@ -124,7 +124,11 @@ function craftSurface(form: Form) {
 				panel.visible = true;
 				const span = REFIT.approach[0] - REFIT.seat[0];
 				const travel = new Mesh(
-					new BoxGeometry(span + 3, 17.3, 25.1).translate(span / 2 + 0.7, 0, 0),
+					new BoxGeometry(
+						span + 3,
+						REFIT.panelSize[1],
+						REFIT.panelSize[2],
+					).translate(span / 2 + 0.7, 0, 0),
 				);
 				panel.add(travel);
 				panel.updateWorldMatrix(true, true);

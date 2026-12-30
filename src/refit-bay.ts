@@ -1,3 +1,4 @@
+import { finishHullWork } from "./hull-install-work";
 import { Group, Matrix4 } from "three";
 import { boltHead, handhold, tetheredTechnician } from "./eva-fittings";
 import {
@@ -13,6 +14,7 @@ const signs = [-1, 1];
  * -X to seat it. Pickup centres are relative to the moving panel. */
 export const REFIT = {
 	seat: [49, 20, 62],
+	panelSize: [1.43, 17.3, 25.1],
 	approach: [67, 20, 62],
 	pickups: signs.flatMap((s) =>
 		signs.map((t) => [1.97, s * 4.17, t * 7.57] as const),
@@ -99,7 +101,7 @@ function plumbing(k: FittingKit) {
 
 function cover() {
 	const k = new FittingKit();
-	k.box(P.gun, [0, 0, 0], [1.43, 17.3, 25.1], [0, 0, 0], 0.23);
+	k.box(P.gun, [0, 0, 0], REFIT.panelSize, [0, 0, 0], 0.23);
 	const colours = [P.slate, P.steel, 0x545253, 0x605e59];
 	for (let j = 0; j < 6; j++)
 		for (let i = 0; i < 4; i++) {
@@ -177,18 +179,26 @@ function group(name: string, k: FittingKit) {
 	return root;
 }
 
-function build() {
+let assembly: { bay: Group; crew: Group } | undefined;
+
+/** Prepare the service fittings during sliced hull installation, before the
+ * first animation callback. Each service instance shares the merged buffers. */
+export function* refitSteps() {
+	if (assembly) return assembly;
 	const k = new FittingKit();
 	shell(k);
+	yield;
 	plumbing(k);
 	const bay = group("refit-bay", k);
+	yield;
 	bay.add(cover());
-	return { bay, crew: inspection() };
+	yield;
+	assembly = { bay, crew: inspection() };
+	return assembly;
 }
-let assembly: ReturnType<typeof build> | undefined;
 
 /** One fixed opening and an inspection team for the nearby service level. */
 export function refitBay() {
-	assembly ??= build();
+	assembly ??= finishHullWork(refitSteps());
 	return { bay: assembly.bay.clone(), crew: assembly.crew.clone() };
 }

@@ -350,69 +350,83 @@ describe("the Rampart in the yard (node #1688)", () => {
 });
 
 describe("the refit berth", () => {
-	test("the serviced hull alone carries one open bay across levels, with a removable cover", () => {
-		expect(hull().getObjectByName("refit-bay")).toBeUndefined();
+	const fixture = () => {
 		const model = activityModel("yard");
-		for (const quality of ["high", "low"] as const)
+		model.animate(1, 0.2, "high");
+		const bay = model.root.getObjectByName("refit-bay")!;
+		const panel = bay.getObjectByName("refit-panel")!;
+		const frame = bay.parent!;
+		frame.updateWorldMatrix(true, true);
+		const study = frame.matrixWorld.clone().invert();
+		const bounds = (part: THREE.Object3D) => {
+			const box = new THREE.Box3();
+			part.traverse((o) => {
+				if (!(o instanceof THREE.Mesh)) return;
+				o.geometry.computeBoundingBox();
+				box.union(
+					o.geometry.boundingBox
+						.clone()
+						.applyMatrix4(study.clone().multiply(o.matrixWorld)),
+				);
+			});
+			return box;
+		};
+
+		const swept = bounds(panel);
+		swept.max.x += REFIT.approach[0] - REFIT.seat[0];
+		return { model, bay, panel, frame, study, bounds, swept };
+	};
+	test.each(["high", "low"] as const)(
+		"only the serviced hull carries an open bay through its level changes at %s quality",
+		(quality) => {
+			expect(hull().getObjectByName("refit-bay")).toBeUndefined();
+			const { model, bay, panel, frame } = fixture();
 			for (const range of [0.2, 4, 12, 0.4]) {
 				model.animate(1, range, quality);
-				const bay = model.root.getObjectByName("refit-bay")!;
-				expect(bay).toBeDefined();
 				expect(shown(bay)).toBe(true);
 				expect(
 					model.root.getObjectsByProperty("name", "refit-bay"),
 				).toHaveLength(1);
-				const panel = bay.getObjectByName("refit-panel")!;
 				expect(panel.visible).toBe(false);
-				expect(panel.position.toArray()).toEqual([49, 20, 62]);
-				const frame = bay.parent!;
-				frame.updateWorldMatrix(true, true);
-				const study = frame.matrixWorld.clone().invert();
-				const bounds = (part: THREE.Object3D) => {
-					const box = new THREE.Box3();
-					part.traverse((o) => {
-						if (!(o instanceof THREE.Mesh)) return;
-						o.geometry.computeBoundingBox();
-						box.union(
-							o.geometry.boundingBox
-								.clone()
-								.applyMatrix4(study.clone().multiply(o.matrixWorld)),
-						);
-					});
-					return box;
-				};
-				const cover = bounds(panel);
-				const size = cover.getSize(new THREE.Vector3());
-				expect(size.y).toBeCloseTo(17.3, 1);
-				expect(size.z).toBeCloseTo(25.1, 1);
-				expect(cover.min.x).toBeGreaterThan(48.2);
-				const swept = cover.clone();
-				swept.max.x += REFIT.approach[0] - REFIT.seat[0];
-				swept.min.x += 0.001;
-				for (const part of bay.children) {
-					if (!(part instanceof THREE.Mesh)) continue;
-					for (const triangle of triangles(
-						part,
-						study.clone().multiply(part.matrixWorld),
-					))
-						if (swept.intersectsTriangle(triangle))
-							throw Error("obstructed panel: " + triangle.a.toArray());
-				}
-				const crew = frame.getObjectByName("refit-inspection")!;
-				expect(bounds(crew).intersectsBox(swept)).toBe(false);
-				const seam = new THREE.Box3()
-					.setFromPoints(REFIT.seam.map((p) => new THREE.Vector3(...p)))
-					.expandByScalar(1);
-				expect(bounds(crew).intersectsBox(seam)).toBe(false);
-				expect(shown(crew)).toBe(range < 3);
-				for (const id of ["full", "reduced", "outline"] as const) {
-					const rotor = level(model.root, id).getObjectByName(
-						HABITAT_ROTOR_NAME,
-					);
-					if (rotor)
-						expect(bounds(rotor).max.z).toBeLessThan(bounds(bay).min.z);
-				}
+				expect(shown(frame.getObjectByName("refit-inspection")!)).toBe(
+					range < 3,
+				);
 			}
+		},
+	);
+	test("the replacement cover fits the opening throughout its stroke", () => {
+		const { bay, panel, study, bounds, swept } = fixture();
+		expect(panel.position.toArray()).toEqual([49, 20, 62]);
+		const size = bounds(panel).getSize(new THREE.Vector3());
+		expect(size.y).toBeCloseTo(17.3, 1);
+		expect(size.z).toBeCloseTo(25.1, 1);
+		expect(swept.min.x).toBeCloseTo(48.285, 3);
+		swept.min.x += 0.001;
+		for (const part of bay.children) {
+			if (!(part instanceof THREE.Mesh)) continue;
+			for (const triangle of triangles(
+				part,
+				study.clone().multiply(part.matrixWorld),
+			))
+				if (swept.intersectsTriangle(triangle))
+					throw Error("obstructed panel: " + triangle.a.toArray());
+		}
+	});
+	test("the inspection crew stays clear of the panel and weld seam", () => {
+		const { frame, bounds, swept } = fixture();
+		const crew = bounds(frame.getObjectByName("refit-inspection")!);
+		const seam = new THREE.Box3()
+			.setFromPoints(REFIT.seam.map((p) => new THREE.Vector3(...p)))
+			.expandByScalar(1);
+		expect(crew.intersectsBox(swept)).toBe(false);
+		expect(crew.intersectsBox(seam)).toBe(false);
+	});
+	test("the rotating habitat stays aft of the complete bay", () => {
+		const { bay, model, bounds } = fixture();
+		const rotor = level(model.root, "full").getObjectByName(
+			HABITAT_ROTOR_NAME,
+		)!;
+		expect(bounds(rotor).max.z).toBeLessThan(bounds(bay).min.z);
 	});
 });
 

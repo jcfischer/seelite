@@ -47,8 +47,11 @@ The study and private previews stay outside the repository.
 
 A headless count of the new batches gives 12,324 triangles for the opening,
 13,700 for the inspection team and 544 for the rack. The optional cover adds
-6,690. The first construction of the refit took 12.2 ms in one Bun sample,
-separate from browser frame times.
+6,690. At `6da581fb` the first refit construction took 12.2 ms in one Bun sample,
+separate from browser frame times. After review, the hull installer builds
+the four batches of work in slices before publishing the authored hull.
+Cloning the prepared refit for its first service instance took 0.04 ms in
+one Bun sample. This moves the construction cost out of the service callback.
 
 The seven affected test files passed 88 tests at `6da581fb`. The Rampart
 tests check the approach against the bay's triangle surfaces, the crew against

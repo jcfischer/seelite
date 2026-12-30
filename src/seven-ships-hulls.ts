@@ -8,6 +8,7 @@ import {
 	SLUICE_PROSPECTOR_GLB_URL,
 	WARDEN_PATROL_GLB_URL,
 } from "./model-urls";
+import { refitSteps } from "./refit-bay";
 import { rampartArmourSteps } from "./rampart-armour";
 import type { AuthoredHullBuilder } from "./ship-mesh";
 
@@ -127,6 +128,7 @@ async function armoured(
 	build: AuthoredHullBuilder,
 ): Promise<AuthoredHullBuilder> {
 	const armour = await runHullSlices(rampartArmourSteps());
+	await runHullSlices(refitSteps());
 	return (root, exhaust) => {
 		const levels = build(root, exhaust);
 		if (!levels) return levels;
