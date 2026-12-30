@@ -418,7 +418,7 @@ function withAsked(comms: Comms, { type, id }: Party, asked: Asked): Comms {
 		return { ...comms, ships: withLast(comms.ships, id, asked) };
 	if (type !== "station") return comms;
 	const noticed = new Set(
-		comms.book.rows.flatMap((row) => (row.again ? [row.id] : [])),
+		comms.book.rows.filter(({ again }) => again).map(({ id }) => id),
 	);
 	const kept = new Map([...asked].filter(([topic]) => noticed.has(topic)));
 	return { ...comms, stations: withLast(comms.stations, id, kept) };

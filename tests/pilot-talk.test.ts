@@ -188,7 +188,13 @@ describe("the approved lines", () => {
 });
 
 test("each speaker's topics come in this order", () => {
-	expect(PILOT_TOPICS.map(({ id }) => id)).toEqual([
+	const { rows } = topicBook(PILOT_TOPICS);
+	const speakers = ["freighter", "patrol", "miner", "prospector", "station"];
+	expect(
+		speakers.flatMap((who) =>
+			rows.filter(({ speaker }) => speaker === who).map(({ id }) => id),
+		),
+	).toEqual([
 		"freighter-route",
 		"freighter-cargo",
 		"freighter-cargo-declined",
@@ -388,6 +394,26 @@ describe("what a ship carries", () => {
 			).toContain(good.fact as string);
 		}
 		expect(named).toBeGreaterThan(0);
+	});
+
+	test("a ship draws its answer for the leg it is on", () => {
+		const load = [{ good: "Food", tonnes: 5 }];
+		for (const { ship, now, leg } of flying) {
+			const { good, declines } = factsOf(
+				talking(ship, { manifest: load }),
+				now,
+			).own;
+			const { good: named } = cargoFacts({
+				systemSeed: record.seed,
+				key: ship.actor.key,
+				instance: 0,
+				voyage: ship.route.visitAwayOrdinal!,
+				homeward: leg.direction === "return",
+				manifest: load,
+			});
+			expect(good).toEqual(named);
+			expect(declines === undefined).toBe(named !== undefined);
+		}
 	});
 
 	test("an empty hold is not asked about", () => {
