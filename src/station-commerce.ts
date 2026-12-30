@@ -86,6 +86,8 @@ import {
 
 import {
 	cancelYard,
+	startYard,
+	yardAddress,
 	depositYard,
 	realYard,
 	reclaimYard,
@@ -232,12 +234,20 @@ export const newCommander = (hull: HullId): CommanderState => ({
 });
 
 export type YardAction =
-	| { type: "yard-deposit"; hull: HullId; good: string; quantity: number }
+	| { type: "yard-start"; hull: HullId; yard: string }
+	| {
+			type: "yard-deposit";
+			hull: HullId;
+			good: string;
+			quantity: number;
+			ticket?: string;
+	  }
 	| { type: "yard-reclaim"; good: string; quantity: number }
 	| { type: "yard-cancel" };
 
 const YARD_ACTION_TYPES: ReadonlySet<unknown> = new Set<YardAction["type"]>([
 	"yard-deposit",
+	"yard-start",
 	"yard-reclaim",
 	"yard-cancel",
 ]);
@@ -1475,18 +1485,31 @@ function yardTransaction(
 		input.stationKey,
 	);
 	let commander: CommanderState | null = null;
-	if (action.type === "yard-deposit") {
+	if (action.type === "yard-deposit" || action.type === "yard-start") {
 		if (project && (project.hull !== action.hull || project.status !== "open"))
 			return rejected(input, "yard-project");
 		if (!(PURCHASABLE_HULL_IDS as readonly string[]).includes(action.hull))
 			return rejected(input, "hull-unavailable");
 		const offer = hullOffer(input, action.hull);
 		if (!canReserveFor(offer)) return rejected(input, offer.reason);
-		commander = depositYard(input.commander, {
-			...action,
-			galaxyIndex: location.galaxyIndex,
-			station: input.stationKey,
-		});
+		if (action.type === "yard-start") {
+			if (
+				project ||
+				action.yard !== yardAddress(location.galaxyIndex, input.stationKey)
+			)
+				return rejected(input, "yard-project");
+			commander = startYard(
+				input.commander,
+				location.galaxyIndex,
+				input.stationKey,
+				action.hull,
+			);
+		} else
+			commander = depositYard(input.commander, {
+				...action,
+				galaxyIndex: location.galaxyIndex,
+				station: input.stationKey,
+			});
 	} else {
 		if (!project) return rejected(input, "yard-project");
 		if (action.type === "yard-cancel") {

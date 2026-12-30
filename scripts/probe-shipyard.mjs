@@ -23,6 +23,7 @@ import {
 } from "./probe-guard.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { yardDepositProbe } from "./lib/yard-deposit-probe.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://127.0.0.1:5343";
 const out = process.env.SHIPYARD_EVIDENCE ?? "/tmp/seelite-583-evidence";
@@ -423,6 +424,8 @@ try {
 	// hull and says nothing about a URL that asked for nothing.
 	warnings.length = 0;
 	const plain = await context.newPage();
+	await installViewPlacement(plain);
+	await installViewFraming(plain);
 	t.watchShaders(plain, "shipyard-plain");
 	plain.on("console", (msg) => {
 		if (msg.type() === "warning") warnings.push(msg.text());
@@ -437,6 +440,7 @@ try {
 			!warnings.some((w) => w.includes("?hull=")),
 		`${JSON.stringify(plainState)} · ${warnings.join(" | ")}`,
 	);
+	await yardDepositProbe(plain, check, out);
 	await plain.close();
 
 	// A direct boot on another world's seed sets the Commander aside, so it is

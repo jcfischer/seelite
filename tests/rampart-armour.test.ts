@@ -19,6 +19,8 @@ import {
 	sevenShipFrameName,
 	sevenShipLevelNames,
 } from "../src/seven-ships-hulls";
+import { REFIT } from "../src/refit-bay";
+import { lightShipsByWorkLights } from "../src/ship-work-light";
 import { activityModel } from "../src/station-crews";
 import { useShippedSevenShips } from "./setup/seven-ships-hull";
 
@@ -336,11 +338,134 @@ describe("the Rampart in the yard (node #1688)", () => {
 			const standIn = activityModel("yard");
 			standIn.animate(0, 0.3, "high");
 			expect(standIn.root.getObjectByName("yard-service")).toBeUndefined();
+			expect(standIn.root.getObjectByName("refit-bay")).toBeUndefined();
 			installAuthoredHull("dreadnought", builder);
 			standIn.animate(0, 0.3, "high");
 			expect(standIn.root.getObjectByName("yard-service")).toBeDefined();
+			expect(standIn.root.getObjectByName("refit-bay")).toBeDefined();
 		} finally {
 			installAuthoredHull("dreadnought", builder);
 		}
 	});
+});
+
+describe("the refit berth", () => {
+	const fixture = () => {
+		const model = activityModel("yard");
+		model.animate(1, 0.2, "high");
+		const bay = model.root.getObjectByName("refit-bay")!;
+		const panel = bay.getObjectByName("refit-panel")!;
+		const frame = bay.parent!;
+		frame.updateWorldMatrix(true, true);
+		const study = frame.matrixWorld.clone().invert();
+		const bounds = (part: THREE.Object3D) => {
+			const box = new THREE.Box3();
+			part.traverse((o) => {
+				if (!(o instanceof THREE.Mesh)) return;
+				o.geometry.computeBoundingBox();
+				box.union(
+					o.geometry.boundingBox
+						.clone()
+						.applyMatrix4(study.clone().multiply(o.matrixWorld)),
+				);
+			});
+			return box;
+		};
+
+		const swept = bounds(panel);
+		swept.max.x += REFIT.approach[0] - REFIT.seat[0];
+		return { model, bay, panel, frame, study, bounds, swept };
+	};
+	test.each(["high", "low"] as const)(
+		"only the serviced hull carries an open bay through its level changes at %s quality",
+		(quality) => {
+			expect(hull().getObjectByName("refit-bay")).toBeUndefined();
+			const { model, bay, panel, frame } = fixture();
+			for (const range of [0.2, 4, 12, 0.4]) {
+				model.animate(1, range, quality);
+				expect(shown(bay)).toBe(true);
+				expect(
+					model.root.getObjectsByProperty("name", "refit-bay"),
+				).toHaveLength(1);
+				expect(panel.visible).toBe(false);
+				expect(shown(frame.getObjectByName("refit-inspection")!)).toBe(
+					range < 3,
+				);
+			}
+		},
+	);
+	test("the replacement cover fits the opening throughout its stroke", () => {
+		const { bay, panel, study, bounds, swept } = fixture();
+		expect(panel.position.toArray()).toEqual([49, 20, 62]);
+		const size = bounds(panel).getSize(new THREE.Vector3());
+		expect(size.y).toBeCloseTo(17.3, 1);
+		expect(size.z).toBeCloseTo(25.1, 1);
+		expect(swept.min.x).toBeCloseTo(48.285, 3);
+		swept.min.x += 0.001;
+		for (const part of bay.children) {
+			if (!(part instanceof THREE.Mesh)) continue;
+			for (const triangle of triangles(
+				part,
+				study.clone().multiply(part.matrixWorld),
+			))
+				if (swept.intersectsTriangle(triangle))
+					throw Error("obstructed panel: " + triangle.a.toArray());
+		}
+	});
+	test("the inspection crew stays clear of the panel and weld seam", () => {
+		const { frame, bounds, swept } = fixture();
+		const crew = bounds(frame.getObjectByName("refit-inspection")!);
+		const seam = new THREE.Box3()
+			.setFromPoints(REFIT.seam.map((p) => new THREE.Vector3(...p)))
+			.expandByScalar(1);
+		expect(crew.intersectsBox(swept)).toBe(false);
+		expect(crew.intersectsBox(seam)).toBe(false);
+	});
+	test("the rotating habitat stays aft of the complete bay", () => {
+		const { bay, model, bounds } = fixture();
+		const rotor = level(model.root, "full").getObjectByName(
+			HABITAT_ROTOR_NAME,
+		)!;
+		expect(bounds(rotor).max.z).toBeLessThan(bounds(bay).min.z);
+	});
+});
+
+test("the yard's baked work light keeps the cut through each armour level and its shadow", () => {
+	const model = activityModel("yard");
+	model.animate(0, 0.2, "high");
+	const grid = {
+		origin: new THREE.Vector3(-1, -1, -1),
+		step: 2,
+		size: [2, 2, 2] as [number, number, number],
+		data: new Float32Array(96),
+	};
+	lightShipsByWorkLights(
+		[{ frame: new THREE.Group(), grid, gain: () => 1 }],
+		[model.root],
+	);
+	const compile = (mat: THREE.Material, kind: "standard" | "depth") => {
+		const shader = { ...THREE.ShaderLib[kind], uniforms: {} } as Parameters<
+			THREE.Material["onBeforeCompile"]
+		>[0];
+		mat.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+		return shader;
+	};
+	for (const id of ["full", "reduced", "outline"] as const) {
+		const armour = level(model.root, id).getObjectByName(
+			"fitting-plate-metal",
+		) as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+		const lit = compile(armour.material, "standard");
+		expect(lit.uniforms.workLight).toBeDefined();
+		expect(lit.uniforms.toRefit).toBeDefined();
+		expect(lit.fragmentShader).toContain("lessThan(refitPoint");
+		const depth = compile(armour.customDepthMaterial!, "depth");
+		expect(depth.uniforms.toRefit.value).toEqual(lit.uniforms.toRefit.value);
+		expect(depth.fragmentShader).toContain("lessThan(refitPoint");
+		const ordinary = level(hull(), id).getObjectByName(
+			"fitting-plate-metal",
+		) as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+		expect(
+			compile(ordinary.material, "standard").uniforms.toRefit,
+		).toBeUndefined();
+	}
 });

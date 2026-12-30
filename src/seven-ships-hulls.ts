@@ -9,6 +9,7 @@ import {
 	SLUICE_PROSPECTOR_GLB_URL,
 	WARDEN_PATROL_GLB_URL,
 } from "./model-urls";
+import { refitSteps } from "./refit-bay";
 import { rampartArmourSteps } from "./rampart-armour";
 import type { AuthoredHullBuilder } from "./ship-mesh";
 
@@ -124,7 +125,11 @@ export function createSevenShipBuilder(
 	if (role === "carrier")
 		return build.then((builder) => fitted(builder, bastionFittingSteps()));
 	if (role === "dreadnought")
-		return build.then((builder) => fitted(builder, rampartArmourSteps()));
+		return build.then(async (builder) => {
+			const armoured = await fitted(builder, rampartArmourSteps());
+			await runHullSlices(refitSteps());
+			return armoured;
+		});
 	return build;
 }
 
