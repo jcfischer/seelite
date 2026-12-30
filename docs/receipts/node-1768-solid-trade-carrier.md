@@ -43,8 +43,9 @@ that the ship starts outside every solid and touches nothing.
 | 1 km/s towards the carrier, from 1.5 to 5 km | 32,400 | 75 | 75 | 74 | 0 | 1 | 19 |
 
 "Lost" docks without the carrier and not with it. "Won" is the reverse. "Let go"
-means that the computer finds no way out and hands the ship back. All 2,209 lost
-runs are in `data/lost-runs.tsv`, each with its start, outcome and cause.
+means that the computer finds no way out and hands the ship back. Of the 2,209 lost
+runs, 2,109 are let go, 95 hit something and 5 fail at the entrance. All are in
+`data/lost-runs.tsv`, each with its start, outcome and cause.
 
 **The criterion "no open start hits the carrier" is not met.** One more open start
 (form a, 0.5 km/s) hits it that was let go before. The open hits are of three kinds:
@@ -111,4 +112,19 @@ runs have a tick longer than a frame.
 
 ## Browser check
 
-Pending.
+Hardware GPU, seed 42, a Courier, systems 4, 1, 0, 5, 3 and 205 for forms a to f.
+All six forms gave the same result:
+
+| Flight | Result |
+|---|---|
+| At the carrier at 0.1 km/s, not solid | Passes through the centre |
+| The same, solid | Stops 60 m from the centre, 30 damage |
+| At the parked Lance at 0.1 km/s | Stops 52 m from it, 30 to 32 damage |
+| At the carrier at 6 km/s | Stops at the hull; the ship is destroyed |
+| Placed inside it | Flies out, no impact |
+| Docking computer from beside the carrier, then launch | Docks and launches, no impact |
+
+The computer docks in 71.5 to 76.8 s, against 68.7 to 74.5 s without the carrier. It
+passes 0.47 to 0.54 km from the carrier's centre. The longest step took 10.7 to
+15.1 ms, against 1.3 to 2.2 ms: this is the search again. Figures are in
+`browser/after.json`.

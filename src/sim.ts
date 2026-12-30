@@ -2977,7 +2977,9 @@ export interface PosedSolid {
 	motion: Solid;
 }
 
-/** A hull staged at a station, given in the station's static frame and met under the station's id. */
+/** A hull staged at a station, given in the station's static frame and met
+ *  under the station's id. `primitives` stays the same list while the shape does:
+ *  a new list counts as a hull that has just appeared, and ghosts whole. */
 export interface BerthedSolid {
 	id: string;
 	primitives: readonly Primitive[];
