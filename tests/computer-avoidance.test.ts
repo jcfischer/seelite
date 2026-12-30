@@ -171,7 +171,7 @@ describe("the docking computer flies round the station (node #1753)", () => {
 			name: "shipyard/b",
 			hull: "explorer",
 			i: 79,
-			km: 1.4,
+			km: 1.5,
 			kms: 0.5,
 			spinRpm: 0,
 		},
