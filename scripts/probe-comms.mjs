@@ -101,13 +101,34 @@ try {
 	};
 	const closeAll = async () => {
 		for (let i = 0; i < 12 && (await read()).shown; i++) {
-			const { rows, state } = await read();
-			if (state === "talk")
-				for (let at = rows.length - 1; at > 0; at--) await press("p");
+			const { state } = await read();
+			if (state === "talk") await markRow("End the call");
 			await press("o");
 		}
 		return read();
 	};
+	const markRow = async (say) => {
+		for (let i = 0; i < 8; i++) {
+			if ((await read()).marked === say) return true;
+			await press("p");
+		}
+		return false;
+	};
+	const ask = async (say) => {
+		const found = await markRow(say);
+		if (!found) return { found, line: null };
+		await press("o");
+		const { line } = await read();
+		await press("o");
+		return { found, line, ...(await offered()) };
+	};
+	const offered = () =>
+		page.evaluate(() => {
+			const { comms } = window.__seelite;
+			return {
+				topics: (comms.screen()?.rows ?? []).map((row) => row.say),
+			};
+		});
 
 	await page.evaluate(async () => {
 		const g = window.__seelite;
@@ -252,6 +273,128 @@ try {
 	);
 	await shot("cockpit-station-cleared");
 	await closeAll();
+
+	await page.evaluate((id) => window.__comms.beside(id, 40), station.id);
+	await talkTo();
+	await shot("station-topics");
+	const stationNews = await ask("Any news?");
+	await shot("station-news");
+	check(
+		"the station answers about its own overdue loads",
+		stationNews.line === "Nothing overdue that we know of." &&
+			!stationNews.topics.includes("Any news?"),
+		JSON.stringify(stationNews),
+	);
+	await closeAll();
+	await talkTo();
+	const newsAgain = await ask("Any news?");
+	check(
+		"and it notices a second question in the next call",
+		newsAgain.line === "Nothing new to report.",
+		JSON.stringify(newsAgain),
+	);
+	await closeAll();
+
+	const voyager = (voice) =>
+		page.evaluate(async (wanted) => {
+			const g = window.__seelite;
+			const { flownLeg } = await import("/src/pilot-voyage.ts");
+			const { tradeOf } = await import("/src/pilot-lines.ts");
+			const shipOf = (id) => {
+				const actor = g.trafficActorByKey(id);
+				const route = g.trafficRouteByKey(id);
+				return {
+					galaxy: g.world.galaxy,
+					record: g.world.system.record,
+					actor,
+					route,
+					plan: [...g.traffic.haulers].find((p) => p.actor.key === id),
+					contentsFor: (i) => g.traffic.contentsFor(i),
+				};
+			};
+			const found = () =>
+				window.__comms.ships().find((id) => {
+					const at = g.hailTarget(id);
+					if (at.attacked || at.busy) return false;
+					const { actor } = shipOf(id);
+					return tradeOf(actor.hullId).voice === wanted && flownLeg(shipOf(id));
+				});
+			for (let i = 0; i < 4000 && !found(); i++) {
+				g.step(g.units.MAX_DT);
+				if (i % 50 === 0) g.render(g.units.MAX_DT);
+			}
+			const id = found();
+			if (!id) return null;
+			window.__comms.beside(id, 6);
+			const { actor, ...ship } = shipOf(id);
+			const { to } = flownLeg({ ...ship, actor });
+			const scanned = g.trafficManifest(
+				actor,
+				g.carrierCondition(id).instanceOrdinal,
+				g.trafficVoyage(actor),
+			);
+			return {
+				id,
+				destination: g.traffic
+					.contentsFor(to.system)
+					.stations.find((s) => s.id === to.stationId).name,
+				goods: scanned.map((line) => line.good.toLowerCase()),
+			};
+		}, voice);
+
+	for (const voice of ["freighter", "miner", "prospector", "patrol"]) {
+		const met = await voyager(voice);
+		if (!met) {
+			check(
+				`a ${voice} under way was met`,
+				voice !== "freighter",
+				"none came by",
+			);
+			continue;
+		}
+		await frames();
+		const talk = await talkTo();
+		await shot(`${voice}-topics`);
+		const route = await ask("Where are you headed?");
+		await shot(`${voice}-route`);
+		check(
+			`the ${voice} answers about its own route`,
+			talk.state === "talk" &&
+				(voice === "patrol"
+					? route.line === "I'm on patrol. I don't give out my route."
+					: route.line?.startsWith(`${met.destination}. `)),
+			JSON.stringify({ met, route }),
+		);
+		if (route.topics?.includes("What are you carrying?")) {
+			const cargo = await ask("What are you carrying?");
+			await shot(`${voice}-cargo`);
+			const named = /^Mostly (.+?)\./.exec(cargo.line)?.[1];
+			check(
+				`the ${voice} names a good that a scan of it shows, or declines`,
+				named ? met.goods.includes(named) : !cargo.line.startsWith("Mostly"),
+				JSON.stringify({ goods: met.goods, line: cargo.line }),
+			);
+		}
+		if (voice === "patrol") {
+			const law = await ask("Is my record clean?");
+			await shot("patrol-record");
+			check(
+				"the patrol tells a clean pilot so",
+				law.line === "Your record is clean. Keep it that way.",
+				JSON.stringify(law),
+			);
+		}
+		if (voice === "prospector") {
+			const rock = await ask("Know any good rock?");
+			await shot("prospector-rock");
+			check(
+				"the prospector names a charted field, where there is one",
+				!rock.found || rock.line.startsWith("There's a charted field near "),
+				JSON.stringify(rock),
+			);
+		}
+		await closeAll();
+	}
 
 	const ship = await page.evaluate(async () => {
 		const g = window.__seelite;
