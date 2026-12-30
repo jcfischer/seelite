@@ -90,7 +90,7 @@ function takenAt(
 	{ station, untilS }: Call,
 ): IncidentReport[] {
 	return reportsOf(env)
-		.filter(({ holder, source }) => holder === station && source === station)
+		.filter(({ source }) => source === station)
 		.flatMap((report) => {
 			if (report.atS <= untilS) return [report];
 			const row = findShipment(env, report.incidentId);

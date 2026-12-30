@@ -742,17 +742,24 @@ describe("news of an overdue load", () => {
 	});
 
 	test("a ship in local trade has heard, and a hauler only at the refinery", () => {
-		const local = flying.find(({ ship }) => !ship.plan)!.ship;
 		const told = (ship: MetShip) =>
 			new PilotTalk().ship(
 				{ world: lost, now: at, standing: "clean" },
 				talking(ship),
 			).reports;
-		expect(told(local).map(({ kind }) => kind)).toEqual(["overdue"]);
 		const refinery = contentsFor(SYSTEM).stations.find(
 			(s) => s.id === binding.to,
 		)!;
 		const key = carrierKey(SYSTEM, refinery.localCarrierId);
+		const locals = flying.filter(
+			({ ship }) => !ship.plan && ship.actor.key !== binding.key,
+		);
+		for (const { ship } of locals)
+			expect(told(ship).map(({ kind }) => kind)).toEqual(["overdue"]);
+		const beenThere = locals.map(({ ship, leg, now }) =>
+			voyageCalls(ship, leg, now).some(({ station }) => station === key),
+		);
+		expect(beenThere).toContain(false);
 		const knows = flying
 			.filter(({ ship }) => ship.plan)
 			.map(({ ship, leg, now }) => {
@@ -1068,6 +1075,7 @@ describe("the distress calls a ship passes on", () => {
 		expect(news(over, calls(silentAtS))).toMatchObject([
 			{ kind: "unanswered", atS: silentAtS },
 		]);
+		expect(news(over, calls(lossAtS))).toHaveLength(1);
 		expect(news(over, calls(lossAtS - 1))).toEqual([]);
 	});
 
@@ -1077,6 +1085,32 @@ describe("the distress calls a ship passes on", () => {
 			expect(news(over, docked).map(({ kind }) => kind)).toEqual([
 				"unanswered",
 			]);
+	});
+
+	test("two stations that heard one call at once are told as the first of them", () => {
+		const env = running.galaxies[0];
+		const [own] = env.incidentReports!;
+		const second = { ...own, source: keyOf(deaf), holder: keyOf(deaf) };
+		const world = {
+			...running,
+			galaxies: [
+				{ ...env, incidentReports: [own, second] },
+				...running.galaxies.slice(1),
+			],
+		};
+		const docked = [...calls(lossAtS + 1), ...calls(lossAtS + 1, deaf)];
+		expect(news(world, docked).map(({ source }) => source)).toEqual([
+			hearing.name,
+		]);
+	});
+
+	test("a call and the silence after it are two pieces of news", () => {
+		const id = memoryIncidentId(running.galaxies[0].missingShipments[0]);
+		const ids = [
+			...news(over, calls(silentAtS - 1)),
+			...news(over, calls(silentAtS)),
+		].map((report) => report.id);
+		expect(ids).toEqual([`${id}|mayday`, `${id}|unanswered`]);
 	});
 
 	test("a silence whose incident is forgotten is not turned back into a call", () => {

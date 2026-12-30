@@ -127,10 +127,7 @@ export function legDueAtS(
 	const end = leg.direction === "outbound" ? "docked-away" : "parked-home";
 	const flown: TrafficCruiseCache = new Map(cruiseCache);
 	const voyagesAt = (atS: number) =>
-		plan &&
-		routeVoyages(galaxy, plan, record.index, atS, contentsFor, ordinal).filter(
-			(voyage) => voyage.awayOrdinal === ordinal,
-		);
+		plan && routeVoyages(galaxy, plan, record.index, atS, contentsFor, ordinal);
 	// Stryker disable next-line EqualityOperator: no leg ends on the last step of the search
 	for (let atS = now; atS <= now + DUE_LIMIT_S; atS += DUE_STEP_S) {
 		const { phase, completedAtS } = projectSystemTrafficAuthority({
@@ -164,16 +161,15 @@ export function voyageCalls(
 		const { localCarrierId } = stations.find((s) => s.id === stationId)!;
 		return { station: carrierKey(system, localCarrierId), untilS };
 	};
-	const ordinal = route.visitAwayOrdinal;
-	const planned =
-		plan && ordinal !== undefined ? haulerVoyage(plan, ordinal) : null;
-	const leftHomeAtS = route.visitOutboundDepartureAtS ?? planned?.awayBoundaryS;
+	const planned = () => haulerVoyage(plan!, route.visitAwayOrdinal!);
+	const leftHomeAtS = () =>
+		route.visitOutboundDepartureAtS ?? planned().awayBoundaryS;
 	if (leg) {
 		const { direction, from, to } = leg;
-		if (direction === "outbound") return [call(from, leftHomeAtS!)];
+		if (direction === "outbound") return [call(from, leftHomeAtS())];
 		const leftAwayAtS =
-			route.visitReturnDepartureAtS ?? planned?.parkedBoundaryS;
-		return [call(to, leftHomeAtS!), call(from, leftAwayAtS!)];
+			route.visitReturnDepartureAtS ?? planned().parkedBoundaryS;
+		return [call(to, leftHomeAtS()), call(from, leftAwayAtS)];
 	}
 	if (!IN_BERTH.includes(route.phase)) return [];
 	const berth = { system: record.index, stationId: route.terminalStationId! };
@@ -185,5 +181,5 @@ export function voyageCalls(
 		berth.system === home.system && berth.stationId === home.stationId;
 	return atHome
 		? [call(berth, now)]
-		: [call(home, leftHomeAtS!), call(berth, now)];
+		: [call(home, leftHomeAtS()), call(berth, now)];
 }
