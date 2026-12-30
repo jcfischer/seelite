@@ -76,6 +76,7 @@ export type Operands = Readonly<Record<string, Operand | undefined>>;
 export interface Report {
 	readonly id: string;
 	readonly kind?: string;
+	readonly system?: number;
 	readonly source: string;
 	readonly atS: number;
 	readonly about?: SubjectId;

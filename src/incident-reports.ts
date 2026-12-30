@@ -67,7 +67,7 @@ function withReports(
 }
 
 const NONE: readonly IncidentReport[] = [];
-const reportsOf = (env: GalaxyEnvelope) => env.incidentReports ?? NONE;
+export const reportsOf = (env: GalaxyEnvelope) => env.incidentReports ?? NONE;
 
 const heard = new Map<string, readonly CarrierKey[]>();
 
@@ -246,7 +246,12 @@ const HEARD: Record<IncidentReport["kind"], string> = {
 	unanswered: "An unknown freighter's Mayday went silent, unanswered",
 };
 
-function originOf(world: WorldState, galaxy: number, source: CarrierKey) {
+/** The name of the station that made a report. */
+export function originOf(
+	world: WorldState,
+	galaxy: number,
+	source: CarrierKey,
+): string {
 	const system = systemIndexOfKey(source);
 	const station = stationAt(
 		world.seed,
@@ -257,8 +262,12 @@ function originOf(world: WorldState, galaxy: number, source: CarrierKey) {
 	return station.name;
 }
 
-const systemName = (world: WorldState, galaxy: number, system: number) =>
-	generateGalaxy(world.seed, galaxy).systems[system].name;
+/** The name of the system a report is about. */
+export const systemName = (
+	world: WorldState,
+	galaxy: number,
+	system: number,
+): string => generateGalaxy(world.seed, galaxy).systems[system].name;
 
 /** The station's own bulletin and the galactic news, newest first. */
 export function stationNotices(

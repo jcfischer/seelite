@@ -1,3 +1,4 @@
+import { type CarrierKey, carrierKey } from "./carrier-key";
 import type { FreightDirection } from "./freight-plan";
 import type { Galaxy, SystemRecord } from "./galaxy";
 import {
@@ -143,4 +144,46 @@ export function legDueAtS(
 		if (phase === end) return completedAtS!;
 	}
 	return null;
+}
+
+/** A station a ship has docked at on this voyage, and until when it lay there. */
+export interface Call {
+	readonly station: CarrierKey;
+	readonly untilS: number;
+}
+
+/** Where a ship has docked on this voyage: its home, then the far end. A ship
+ *  still in a berth lies there until `now`. `leg` is what `flownLeg` gives. */
+export function voyageCalls(
+	{ record, actor, route, plan, contentsFor }: MetShip,
+	leg: FlownLeg | null,
+	now: number,
+): Call[] {
+	const call = ({ system, stationId }: Port, untilS: number): Call => {
+		const { stations } = contentsFor(system);
+		const { localCarrierId } = stations.find((s) => s.id === stationId)!;
+		return { station: carrierKey(system, localCarrierId), untilS };
+	};
+	const ordinal = route.visitAwayOrdinal;
+	const planned =
+		plan && ordinal !== undefined ? haulerVoyage(plan, ordinal) : null;
+	const leftHomeAtS = route.visitOutboundDepartureAtS ?? planned?.awayBoundaryS;
+	if (leg) {
+		const { direction, from, to } = leg;
+		if (direction === "outbound") return [call(from, leftHomeAtS!)];
+		const leftAwayAtS =
+			route.visitReturnDepartureAtS ?? planned?.parkedBoundaryS;
+		return [call(to, leftHomeAtS!), call(from, leftAwayAtS!)];
+	}
+	if (!IN_BERTH.includes(route.phase)) return [];
+	const berth = { system: record.index, stationId: route.terminalStationId! };
+	const home = {
+		system: plan ? plan.homeRecord.index : record.index,
+		stationId: actor.homeStationId,
+	};
+	const atHome =
+		berth.system === home.system && berth.stationId === home.stationId;
+	return atHome
+		? [call(berth, now)]
+		: [call(home, leftHomeAtS!), call(berth, now)];
 }

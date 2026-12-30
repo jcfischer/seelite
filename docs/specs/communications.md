@@ -5,8 +5,8 @@ The lines that #1575 ships were approved on 2026-12-25 for the first iteration: 
 opening, goodbye and refusal, the ship's own lines, the words of the screen and the
 changelog sentence. The lines of ordinary pilots, stations and raiders in §11 were
 approved on 2026-12-30 for #1577. The two lines of the rescued survivor (#1578) are
-not approved yet. The principal flies #1575 and
-judges the number of replies after it is merged.
+not approved yet. The principal flies #1575 and judges the number of replies after it
+is merged.
 Node: [#1573](https://github.com/jcfischer/seelite/issues/1573) on map #460.
 Date: 2026-12-24.
 
@@ -228,12 +228,22 @@ not written.
 where it came from and how old it is, in the line itself. Passing it on does not
 make it newer. A speaker with no report says that it has heard nothing.
 
+A ship takes on the distress calls that a station heard for itself, each time it docks
+there (principal, 2026-12-30). It knows what the station knew when the ship left, on
+its present voyage, and passes it on under the station's name and time. A call that
+went silent after the ship left is still a Mayday to that ship. An overdue load is
+news from the time it was due: to every local ship in the refinery's system, and to
+other ships from the refinery's own dock. It stops being news when the load or its
+freighter is recovered, helped or given up. None of this is saved.
+
 **T16. A pilot may decline.** A speaker never states a false route or cargo. The
 one exception is an authored deception. The false distress call of #1452 gives no
 clue that it is false (principal, 2026-12-27). A ship carrying contraband declines to name its cargo. One in four of
-the other ships also declines, drawn from its carrier instance, voyage and leg, so that
-silence proves nothing, and neither does a ship that answered on an earlier trip. Standing plays no part in the choice, so neither an answer nor a
-silence says whether a ship is Wanted.
+the other ships also declines, so that silence proves nothing. The draw is made for
+the carrier instance, its voyage and its leg. A draw for the ship alone would make a
+ship that always answered give itself away by declining once. Asking again on the same
+leg gives the same choice, also after a reload. Standing plays no part in the choice,
+so neither an answer nor a silence says whether a ship is Wanted.
 
 **T17. An answer about cargo names the main good and nothing else.** It gives no
 tonnage and no standing, and it does not fill in the scan record. A full manifest

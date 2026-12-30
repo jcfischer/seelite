@@ -1,23 +1,35 @@
 import { tipsWithheldUntilS } from "./breach-report";
-import type { CarrierKey } from "./carrier-key";
+import { type CarrierKey, carrierKey } from "./carrier-key";
 import type { Report } from "./conversation";
 import { isTrap } from "./false-beacon";
 import { generateGalaxy } from "./galaxy";
 import {
+	type IncidentReport,
+	originOf,
+	reportsOf,
+	systemName,
+} from "./incident-reports";
+import {
 	recordCarrierRelay,
 	recordDestinationReport,
 } from "./missing-shipment-clues";
-import { memoryIncidentId } from "./missing-shipment-rows";
+import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
+import type { Call } from "./pilot-voyage";
 import { generateContents } from "./system";
-import { shortageDueAtS, type WorldState } from "./world-state";
+import {
+	type GalaxyEnvelope,
+	shortageDueAtS,
+	type WorldState,
+} from "./world-state";
 
 function isOverdue(row: MissingShipmentRow, now: number): boolean {
-	const { expiredAtS, outcome } = row.timeline ?? {};
+	const { aidAtS, expiredAtS, outcome } = row.timeline ?? {};
 	return (
 		row.phase === "lost" &&
 		!isTrap(row) &&
 		row.resolvedAtS === undefined &&
+		aidAtS === undefined &&
 		expiredAtS === undefined &&
 		outcome !== "recovered" &&
 		outcome !== "towed" &&
@@ -33,6 +45,7 @@ function overdueReport(world: WorldState, row: MissingShipmentRow): Report {
 	return {
 		id: `${memoryIncidentId(row)}|overdue`,
 		kind: "overdue",
+		system,
 		source: name(to),
 		atS: shortageDueAtS(row.binding),
 		operands: {
@@ -44,23 +57,93 @@ function overdueReport(world: WorldState, row: MissingShipmentRow): Report {
 
 const newestFirst = (a: Report, b: Report) => b.atS - a.atS;
 
-/** The overdue loads that a local pilot has heard of: the refinery's own
- *  reports, under the time each load was due. Nobody reports themselves. */
-export function localOverdue(
+/** The pilot of an ordinary ship, and the docks it has been to on this voyage. */
+export interface Hearer {
+	readonly galaxy: number;
+	readonly system: number;
+	readonly key: CarrierKey;
+	readonly isLocal: boolean;
+	readonly calls: readonly Call[];
+}
+
+function heardOverdue(
 	world: WorldState,
-	place: { readonly galaxy: number; readonly system: number },
-	pilot: CarrierKey,
+	{ system, isLocal, calls }: Hearer,
+	{ binding }: MissingShipmentRow,
+): boolean {
+	if (isLocal && binding.system === system) return true;
+	const record = generateGalaxy(world.seed, binding.galaxy).systems[
+		binding.system
+	];
+	const refinery = generateContents(record).stations.find(
+		(s) => s.id === binding.to,
+	)!;
+	const key = carrierKey(binding.system, refinery.localCarrierId);
+	return calls.some(
+		({ station, untilS }) =>
+			station === key && shortageDueAtS(binding) <= untilS,
+	);
+}
+
+function takenAt(
+	env: GalaxyEnvelope,
+	{ station, untilS }: Call,
+): IncidentReport[] {
+	return reportsOf(env)
+		.filter(({ holder, source }) => holder === station && source === station)
+		.flatMap((report) => {
+			if (report.atS <= untilS) return [report];
+			const row = findShipment(env, report.incidentId);
+			return row && row.binding.lossAtS <= untilS
+				? [{ ...report, kind: "mayday" as const, atS: row.binding.lossAtS }]
+				: [];
+		});
+}
+
+function carriedCalls(
+	world: WorldState,
+	{ galaxy, key, calls }: Hearer,
+): Report[] {
+	const env = world.galaxies[galaxy];
+	const latest = new Map<string, IncidentReport>();
+	for (const report of calls.flatMap((call) => takenAt(env, call))) {
+		const row = findShipment(env, report.incidentId);
+		if (row?.binding.key === key && !isTrap(row)) continue;
+		const known = latest.get(report.incidentId);
+		if (!known || report.atS > known.atS) latest.set(report.incidentId, report);
+	}
+	return [...latest.values()].map(
+		({ incidentId, kind, system, source, atS }) => ({
+			id: `${incidentId}|${kind}`,
+			kind,
+			system,
+			source: originOf(world, galaxy, source),
+			atS,
+			operands: {
+				system: { text: systemName(world, galaxy, system), fact: system },
+			},
+		}),
+	);
+}
+
+/** What a ship can pass on, newest first, each report under its own station and
+ *  time: the distress calls that a station heard before the ship last left it,
+ *  and the loads a refinery still waits for. Local ships know their own
+ *  refinery's loads from the time each was due. Nobody reports themselves. */
+export function shipReports(
+	world: WorldState,
+	hearer: Hearer,
 	now: number,
 ): Report[] {
-	return world.galaxies[place.galaxy].missingShipments
+	const overdue = world.galaxies[hearer.galaxy].missingShipments
 		.filter(
 			(row) =>
-				row.binding.system === place.system &&
-				row.binding.key !== pilot &&
-				isOverdue(row, now),
+				row.binding.key !== hearer.key &&
+				isOverdue(row, now) &&
+				heardOverdue(world, hearer, row),
 		)
-		.map((row) => overdueReport(world, row))
-		.sort(newestFirst);
+		.map((row) => overdueReport(world, row));
+	return [...carriedCalls(world, hearer), ...overdue].sort(newestFirst);
 }
 
 /** The loads a station is itself waiting for, or null while its merchant has

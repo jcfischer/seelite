@@ -11,12 +11,13 @@ import {
 	stationShortage,
 	withStationFacts,
 } from "./pilot-facts";
-import { localOverdue, stationOverdue } from "./pilot-news";
+import { shipReports, stationOverdue } from "./pilot-news";
 import {
 	type FlownLeg,
 	flownLeg,
 	legDueAtS,
 	type MetShip,
+	voyageCalls,
 } from "./pilot-voyage";
 import type { TrafficCruiseCache } from "./station-route";
 import type { Station } from "./system";
@@ -68,7 +69,6 @@ export class PilotTalk {
 		const { world, now, standing } = moment;
 		const { record, actor, contentsFor } = ship;
 		const { leg, dueAtS } = this.legOf(moment, ship);
-		const inLocalTrade = actor.vocation === "local";
 		const host = chartedField(record, contentsFor(record.index))?.hostId;
 		return pilotFacts({
 			heading: leg && {
@@ -85,14 +85,17 @@ export class PilotTalk {
 			}),
 			standing,
 			rockNear: host ? stationName(ship, record.index, host) : null,
-			reports: inLocalTrade
-				? localOverdue(
-						world,
-						{ galaxy: record.galaxy, system: record.index },
-						actor.key,
-						now,
-					)
-				: [],
+			reports: shipReports(
+				world,
+				{
+					galaxy: record.galaxy,
+					system: record.index,
+					key: actor.key,
+					isLocal: actor.vocation === "local",
+					calls: voyageCalls(ship, leg, now),
+				},
+				now,
+			),
 			now,
 		});
 	}

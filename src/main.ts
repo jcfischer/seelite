@@ -14249,9 +14249,9 @@ class Game {
 		});
 	}
 
-	private hearReport(party: Party, { kind }: Report): void {
-		if (kind !== "overdue") return;
-		const { galaxy, index: system } = this.world.system.record;
+	private hearReport(party: Party, { kind, system }: Report): void {
+		if (kind !== "overdue" || system === undefined) return;
+		const { galaxy } = this.world.system.record;
 		const stationId = this.stationOfParty(party.id);
 		const heard = this.freighterIncident.hearOverdue(
 			{ world: this.commerceWorld, now: this.world.gameTime },
