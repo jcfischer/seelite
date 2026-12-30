@@ -2,6 +2,8 @@ import { Group, Matrix4, type Object3D } from "three";
 import { tetheredTechnician } from "./eva-fittings";
 import { FittingKit } from "./fitting-kit";
 import { FLANK_OFFSET_M, RAMPART_LOCK } from "./rampart-armour";
+import { refitBay } from "./refit-bay";
+import { openRefit } from "./refit-opening";
 import { sevenShipFrameName } from "./seven-ships-hulls";
 import { buildMite, droneMaterials } from "./yard-drones";
 
@@ -14,6 +16,7 @@ const MITE_OUT_M = 55.6;
  * in the study metres of its hull frame, and are never a contact or a target.
  */
 export function yardService(hull: Object3D) {
+	let refit: ReturnType<typeof refitBay> | undefined;
 	const crew = new Group();
 	crew.name = "yard-service";
 
@@ -35,7 +38,12 @@ export function yardService(hull: Object3D) {
 	return (time: number, distanceKm: number) => {
 		const frame = hull.getObjectByName(sevenShipFrameName("dreadnought"));
 		if (!frame) return;
-		if (crew.parent !== frame) frame.add(crew);
+		if (crew.parent !== frame) {
+			openRefit(frame);
+			refit ??= refitBay();
+			crew.add(refit.crew);
+			frame.add(refit.bay, crew);
+		}
 		crew.visible = distanceKm < SERVICE_RANGE_KM;
 		if (!crew.visible) return;
 		inspection.position.set(
