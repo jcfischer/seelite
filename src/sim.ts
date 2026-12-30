@@ -73,6 +73,7 @@ import {
 	arrivalPoint,
 	generateContents,
 	placeBodies,
+	turnOnOrbit,
 	velocityOnOrbit,
 } from "./system";
 import { type PlanetAppearance, appearanceOf } from "./planet-appearance";
@@ -101,9 +102,10 @@ import {
 	apertureCrossing,
 	apertureFrame,
 } from "./docking";
+import type { StationObstacles } from "./approach-route";
 import {
 	type StationEnd,
-	proxyPoses,
+	stagedMotion,
 	proxyReachKm,
 	stationProxyOf,
 	stationMotions,
@@ -1943,6 +1945,26 @@ export interface WorldPlane {
 	timeS: number;
 }
 
+const NONE_BERTHED: readonly Primitive[] = [];
+
+/** What the docking computer steers clear of at one station: its solids, the
+ *  ships staged there now, and how both move. */
+export function stationObstacles(
+	system: System,
+	stationId: string,
+	berthed: readonly BerthedSolid[],
+): StationObstacles {
+	const station = stationOf(system, stationId);
+	return {
+		proxy: stationProxyOf(station),
+		staged:
+			berthed.find(({ id }) => id === stationId)?.primitives ?? NONE_BERTHED,
+		spinRpm: station.spinRpm,
+		swing: turnOnOrbit(station.orbit),
+		coreRadiusKm: STATION_GEOMETRY[station.type].coreRadiusKm,
+	};
+}
+
 /**
  * One station's aperture frame at a clock: `stationPose`'s axis, phase and
  * reference, through `docking.ts`'s one builder. The game's
@@ -3094,14 +3116,15 @@ function berthedMotion(
 	const end = stationEndAt(system, id, clock.toTime);
 	return {
 		id,
-		motion: {
+		motion: stagedMotion(
 			primitives,
-			start: proxyPoses(start.frame, start.origin).static,
-			end: proxyPoses(end.frame, end.origin).static,
-			velStart: bodyVelocity(system, id, clock.fromTime),
-			velEnd: end.vel,
-			ghostsWhole: true,
-		},
+			{
+				...start,
+				gameTime: clock.fromTime,
+				vel: bodyVelocity(system, id, clock.fromTime),
+			},
+			end,
+		),
 	};
 }
 
