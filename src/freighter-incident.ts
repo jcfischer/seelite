@@ -1,3 +1,5 @@
+import type { HaulerPlan } from "./inter-system-traffic";
+import { FreightVisit } from "./freight-catchup";
 import { settleFreightAway } from "./settle-freight";
 import { breachNotices, relayBreaches } from "./breach-report";
 import type { CarrierKey } from "./carrier-key";
@@ -111,6 +113,7 @@ interface Asked {
 
 /** What decides whether a scheduled loss may happen where the pilot is. */
 export interface LossFacts extends Clock {
+	lazyFreight?: boolean;
 	record: SystemRecord;
 	shipPos: Vec3;
 	engaged: Carriers;
@@ -159,6 +162,14 @@ export interface HandoverHost {
  * world. A step away from a berth lets the next visit try every landing again.
  */
 export class FreighterIncident {
+	readonly freight = new FreightVisit();
+	advanceFreight(f: LossFacts, haulers: Iterable<HaulerPlan>) {
+		return this.freight.advance(
+			f.world.gameTime === f.now ? f.world : this.worldAt(f),
+			f.record,
+			haulers,
+		);
+	}
 	private readonly handovers: ShipmentHandoverQueue;
 	private readonly quotes = new Map<string, VisitedShipmentQuote>();
 	private readonly selections = new Map<string, Ladder[]>();
@@ -192,6 +203,7 @@ export class FreighterIncident {
 		const handOver = (world: WorldState) =>
 			near ? handOverIncident(world, { ...near, now, shipPos }) : world;
 		const freightDue =
+			!f.lazyFreight &&
 			now >= f.world.gameTime + 1 &&
 			f.world.galaxies.some((env) =>
 				env.freight?.loads.some(
@@ -450,10 +462,8 @@ function quotedCargo(
 
 function settledTo(f: LossFacts): WorldState {
 	const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
-	return settleFreightAway(
-		advanceTo(f.world, f.now, undefined, allowed),
-		f.record,
-	);
+	const current = advanceTo(f.world, f.now, undefined, allowed);
+	return f.lazyFreight ? current : settleFreightAway(current, f.record);
 }
 
 const incidentDue = ({ world, now }: Clock): boolean =>

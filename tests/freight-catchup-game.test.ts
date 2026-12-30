@@ -1,0 +1,168 @@
+import { expect, test } from "bun:test";
+import { freightVoyage } from "./helpers/freight-voyage";
+import { gameWith } from "./lib/game-methods";
+import { FreighterIncident } from "../src/freighter-incident";
+import { generateContents } from "../src/system";
+import { marketStationOf, QUANTITY_CAP } from "../src/market";
+import { carrierKey } from "../src/carrier-key";
+import { applyHoldEvent, type HoldOutcome } from "../src/holdings";
+import { changeCash } from "../src/commodity-pools";
+import {
+	occupiedRescueBerths,
+	custodyTonnesAboard,
+} from "../src/missing-shipment-hold";
+import {
+	armMissingShipment,
+	departShipmentSystem,
+	shipmentSearch,
+	stationServices,
+	freightStockNow,
+	advanceTo,
+	type WorldState,
+} from "../src/world-state";
+import { emptyPending, TOP_RUNGS } from "../src/ladder";
+import { newCommanderRecord } from "../src/save-envelope";
+import { transactAtStation, isYardActionType } from "../src/station-commerce";
+import { stationMarketScreen } from "../src/station-console";
+import { chooseShipment } from "../src/late-departure";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import type { MissingShipmentInput } from "../src/missing-shipment";
+
+test("a docked quote, its transaction and a new shipment reservation all wait for the same receipt", async () => {
+	const { world, voyage, record, galaxy } = freightVoyage();
+	const line = world.galaxies[0].freight!.loads[0].lines[0];
+	const now = world.gameTime + 86400;
+	const prior = freightStockNow(advanceTo(world, now), record).ports[voyage.to]
+		.goods[line.good].stock;
+	const station = generateContents(record).stations.find(
+		(s) => carrierKey(record.index, s.localCarrierId) === voyage.to,
+	)!;
+	const searches: MissingShipmentInput[] = [];
+	const actor = gameWith(
+		[
+			"lossFacts",
+			"advanceShipmentClock",
+			"arriveShipmentSystem",
+			"ensureTrafficActors",
+			"updateTrafficAuthority",
+			"dockedStationContext",
+			"consoleInput",
+			"transactStation",
+			"holdings",
+		],
+		{
+			stationOf: () => station,
+			marketStationOf,
+			occupiedRescueBerths,
+			custodyTonnesAboard,
+			stationServices,
+			transactAtStation,
+			isYardActionType,
+			applyHoldEvent,
+			departShipmentSystem,
+			shipmentSearch,
+			armMissingShipment,
+			missingShipmentThread(input: MissingShipmentInput) {
+				searches.push(input);
+				return { found: Promise.resolve(chooseShipment(input)) };
+			},
+		},
+	);
+	const saved = newCommanderRecord("courier");
+	Object.assign(actor, {
+		...saved,
+		commander: changeCash(saved.state, 100000),
+		ladderPending: emptyPending(),
+		rungs: () => TOP_RUNGS,
+		stationCommits: { pending: false },
+		stationConsoleRevision: 0,
+		dock: { phase: "docked", stationId: station.id },
+		world: { system: { record }, gameTime: now, seed: world.seed, ship: {} },
+		stationKey: () => voyage.to,
+		commerceWorld: world,
+		industryPolicy: { freight: true },
+		freighterIncident: new FreighterIncident({} as never, {} as never),
+		leg: {},
+		trafficCandidates: () => [],
+		attackFacts: () => ({}),
+		trafficActors: buildHaulerPlans(galaxy, record.index, (i) =>
+			generateContents(galaxy.systems[i]),
+		).map((p) => p.actor),
+		traffic: {
+			haulers: [],
+			advance() {},
+			enter(callback: () => void) {
+				actor.trafficSystemIndex = record.index;
+				callback();
+			},
+		},
+		worldAtClock: () => actor.commerceWorld,
+		clearTrafficPresentation() {},
+		clearStationRefusal() {},
+		adoptWorld(next: WorldState) {
+			actor.commerceWorld = next;
+		},
+		adoptHoldings(out: HoldOutcome) {
+			actor.commerceWorld = out.world;
+			actor.commander = out.holdings.commander;
+		},
+	});
+	const action = { type: "buy-commodity", commodity: line.good, quantity: 1 };
+	expect(actor.dockedStationContext()).toBeNull();
+	expect(actor.transactStation(action)).toBe(false);
+	expect(actor.commerceWorld).toBe(world);
+	expect(searches).toHaveLength(0);
+	expect(actor.updateTrafficAuthority()).toBe(true);
+	expect(searches).toHaveLength(1);
+	expect(searches[0].freight!.ports[voyage.to].goods[line.good].stock).toBe(
+		prior + line.units,
+	);
+	await Promise.resolve();
+	expect(actor.commerceWorld.galaxies[0].missingShipments).toHaveLength(1);
+	const input = actor.consoleInput(actor.dockedStationContext());
+	const row = stationMarketScreen({
+		...input,
+		cargo: input.commander.cargo,
+		holdT: 20,
+		deficitOf: () => 0,
+	}).find((r) => r.commodity.name === line.good)!;
+	expect(row.quantity).toBe(Math.min(QUANTITY_CAP, prior + line.units));
+	expect(actor.transactStation(action)).toBe(true);
+	expect(actor.commander.cargo[line.good]).toBe(1);
+	expect(
+		actor.commerceWorld.galaxies[0].freight.stations[voyage.to].goods[
+			line.good
+		],
+	).toBe(line.units - 1);
+	expect(actor.updateTrafficAuthority()).toBe(true);
+	expect(searches).toHaveLength(1);
+});
+test("the policy switch replaces the every-second scan with on-demand settlement only", () => {
+	const { world, record, galaxy, leg } = freightVoyage();
+	const incident = new FreighterIncident({} as never, {} as never);
+	const remote = {
+		world,
+		record: galaxy.systems[255],
+		now: leg.completedAtS,
+		actors: [],
+		engaged: new Map(),
+		shipPos: { x: 0, y: 0, z: 0 },
+		raider: null,
+	};
+	const lazy = { ...remote, lazyFreight: true };
+	expect(incident.advance(remote)?.galaxies[0].freight!.loads).toEqual([]);
+	expect(incident.advance(lazy)).toBeNull();
+	const later = incident.worldAt(lazy);
+	expect(later.galaxies[0].freight!.loads.length).toBe(1);
+	incident.freight.enter(record, []);
+	const touched = incident.advanceFreight(
+		{ ...lazy, world: later, record },
+		[],
+	);
+	expect(touched.world.galaxies[0].freight!.loads).toEqual([]);
+	const quiet = incident.advanceFreight(
+		{ ...lazy, world: touched.world, record },
+		[],
+	);
+	expect(quiet.world).toBe(touched.world);
+});

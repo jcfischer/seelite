@@ -79,6 +79,21 @@ export function settleFreightLoad(
 	if (env.missingShipments.some((row) => matchesFreightLeg(load, row.binding)))
 		return world;
 	if (carrier.condition !== "operational") return world;
+	const completedAtS = projectedDocking(world, galaxyIndex, load);
+	if (completedAtS === undefined) return world;
+	return commitFreight(world, galaxyIndex, undefined, {
+		kind: "receive",
+		id: freightLoadId(load),
+		station: load.to,
+		completedAtS,
+	}).world;
+}
+
+export function projectedDocking(
+	world: Pick<WorldState, "seed" | "gameTime">,
+	galaxyIndex: number,
+	load: FreightLoad,
+): number | undefined {
 	const galaxy = generateGalaxy(world.seed, galaxyIndex);
 	const contentsFor = (i: number) => generateContents(galaxy.systems[i]);
 	const plan = buildHaulerPlans(
@@ -86,12 +101,12 @@ export function settleFreightLoad(
 		systemIndexOfKey(load.carrier),
 		contentsFor,
 	).find((p) => p.actor.key === load.carrier);
-	if (!plan) return world;
+	if (!plan) return;
 	const record = galaxy.systems[systemIndexOfKey(load.to)];
 	const to = contentsFor(record.index).stations.find(
 		(s) => carrierKey(record.index, s.localCarrierId) === load.to,
 	);
-	if (!to) return world;
+	if (!to) return;
 	// Stryker disable all: a weak memo only avoids recomputing the same immutable load's projection; the projector accepts an absent cache too. https://github.com/jcfischer/seelite/issues/1457
 	let cruiseCache = cruises.get(load);
 	if (!cruiseCache) {
@@ -109,7 +124,7 @@ export function settleFreightLoad(
 			contentsFor,
 			load.voyage,
 		).find((v) => v.awayOrdinal === load.voyage);
-		if (!voyage) return world;
+		if (!voyage) return;
 		route = projectLanePointArrival(
 			{ record, actor: plan.actor, gameTime: world.gameTime, cruiseCache },
 			voyage,
@@ -118,7 +133,7 @@ export function settleFreightLoad(
 		const from = contentsFor(record.index).stations.find(
 			(s) => carrierKey(record.index, s.localCarrierId) === load.from,
 		);
-		if (!from) return world;
+		if (!from) return;
 		const berths = trafficBerths(
 			stationInterior(
 				from.type,
@@ -145,13 +160,7 @@ export function settleFreightLoad(
 			pendingIntent: null,
 		});
 	}
-	if (route.completedAtS === undefined) return world;
-	return commitFreight(world, galaxyIndex, undefined, {
-		kind: "receive",
-		id: freightLoadId(load),
-		station: load.to,
-		completedAtS: route.completedAtS,
-	}).world;
+	return route.completedAtS;
 }
 
 /** Settle unobserved ports while live Traffic keeps authority over the pilot's system. */
