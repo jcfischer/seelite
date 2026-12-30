@@ -22,23 +22,23 @@ separately. No run timed out.
 | Trade c | 6,295 | 5,479 | 816 | 6,122 | 7 | 166 |
 | Trade d | 19,261 | 17,491 | 1,770 | 19,243 | 0 | 18 |
 | Trade e | 6,342 | 5,308 | 1,034 | 6,277 | 9 | 56 |
-| Trade f | 16,411 | 12,860 | 3,551 | 16,239 | 15 | 157 |
+| Trade f | 16,411 | 12,860 | 3,551 | 16,239 | 18 | 154 |
 | Shipyard a | 6,367 | 6,091 | 276 | 6,344 | 0 | 23 |
 | Shipyard b | 6,286 | 5,894 | 392 | 6,243 | 0 | 43 |
 | Shipyard c | 6,396 | 5,948 | 448 | 6,393 | 1 | 2 |
-| Refinery a | 5,997 | 5,234 | 763 | 5,985 | 1 | 11 |
-| Refinery b | 5,742 | 5,219 | 523 | 5,730 | 1 | 11 |
-| Refinery c | 6,013 | 5,498 | 515 | 5,990 | 1 | 22 |
+| Refinery a | 5,997 | 5,234 | 763 | 5,986 | 0 | 11 |
+| Refinery b | 5,742 | 5,219 | 523 | 5,731 | 0 | 11 |
+| Refinery c | 6,013 | 5,498 | 515 | 5,991 | 0 | 22 |
 | Refinery d | 6,157 | 5,541 | 616 | 6,126 | 1 | 30 |
 | Outpost e | 5,040 | 4,731 | 309 | 5,040 | 0 | 0 |
-| All | 108,298 | 95,613 | 12,685 | 107,601 | 45 | 652 |
+| All | 108,298 | 95,613 | 12,685 | 107,604 | 45 | 649 |
 
 | Hull | Open starts | Docked before | Hit before | Docked now | Hit now | Let go now |
 |---|---|---|---|---|---|---|
 | Courier | 12,279 | 11,001 | 1,278 | 12,221 | 3 | 55 |
 | Interceptor | 12,185 | 10,969 | 1,216 | 12,119 | 5 | 61 |
-| Freighter | 12,179 | 10,538 | 1,641 | 12,083 | 5 | 91 |
-| Miner | 11,417 | 9,761 | 1,656 | 11,319 | 9 | 89 |
+| Freighter | 12,179 | 10,538 | 1,641 | 12,083 | 8 | 88 |
+| Miner | 11,417 | 9,761 | 1,656 | 11,322 | 6 | 89 |
 | Patrol | 12,223 | 11,056 | 1,167 | 12,167 | 3 | 53 |
 | Explorer | 11,397 | 9,799 | 1,598 | 11,297 | 2 | 98 |
 | Raider | 12,223 | 11,041 | 1,182 | 12,166 | 6 | 51 |
@@ -53,18 +53,36 @@ dock takes 64 s.
 
 ## The hits that remain
 
-All 45 start 0.5 km from the station's centre, and with the ship's centre at most
-52 m from a solid. 41 of them are struck within half a second, at up to
-0.15 km/s: a turning part reaches the waiting ship before any way out is flown.
-The other four touch at 0.011 km/s or less, which does no damage. At 1/60 s
-there are 34, of which one comes later than half a second, at no speed.
-
-No open start 0.9 km or further out ends in a hit at either step.
+In all 45 the ship's centre starts at most 52 m from a solid. 42 start 0.5 km
+from the station's centre, and 41 of the 45 are struck within half a second, at
+up to 0.15 km/s: a turning part reaches the waiting ship before any way out is
+flown. The other four touch later, at 0.016 km/s or less. Three of those are one
+Freighter start at Trade f, 1.4 km out and 12 m from a part, flown with three
+assembly seeds. At 1/60 s there are 34 hits, all from 0.5 km, of which one comes
+later than half a second, at no speed.
 
 A frame rate that varies between 1/120 and 1/30 s adds a few. Of 76,800 runs from
-0.5 to 2.5 km, 130 open starts touch something. 10 of those have the centre more
-than 50 m clear. The fastest late touch is 0.13 km/s. The old code was not flown
-at that cadence.
+0.5 to 2.5 km, 125 open starts touch something. 8 of those have the centre more
+than 50 m clear. The fastest touch later than half a second is 0.10 km/s. The old
+code was not flown at that cadence.
+
+## Engaged at speed
+
+The ship heads straight at the station's centre when the computer is engaged, at
+0.5 km/s from 1.4, 2.5 and 5 km and at 1 km/s from 2.5, 5 and 12 km. Everything
+else is as above, with the old code flown from the same starts.
+
+| Speed | Open starts | Docked before | Hit before | Docked now | Hit now | Let go now |
+|---|---|---|---|---|---|---|
+| 0.5 km/s | 57,176 | 51,345 | 5,831 | 56,461 | 48 | 667 |
+| 1 km/s | 57,546 | 54,173 | 3,373 | 57,482 | 0 | 64 |
+
+Every run that docked before still docks. The 48 hits come within 0.25 s, and all
+of them hit before too. A first build held its thrust while the ship coasted in
+among the parts, and lost 36 runs that used to dock. The computer now tries the
+old line-up's own curve at once when the ship's course would coast into the drum.
+A ship let go at speed is still moving, and the pilot has to stop it: the longest
+of these took 12 s to be let go.
 
 ## Starts inside or against a solid
 
@@ -75,24 +93,25 @@ for 195 of the 249.
 
 ## Letting go
 
-The glass reads "AUTOPILOT OFF · no clear way out · fly clear first". Of the 652
-open starts let go, the furthest is a Miner or an Explorer at Trade f with its centre 202 m from
-a solid. The computer decides after 0.5 s at the median and 2.3 s at
-most, and gives no thrust while it looks.
+The glass reads "AUTOPILOT OFF · no clear way out · fly clear first". Of the 649
+open starts let go from rest, the furthest has its centre 202 m from a solid. The
+computer decides after 0.5 s at the median and 2.3 s at most, and gives no thrust
+while it looks.
 
 ## Cost
 
 Measured with `performance.now()` around the route, five form and hull pairs at a
-1/60 s step, on a quiet Apple M5 Pro.
+1/60 s step, on an Apple M5 Pro with some other load.
 
 | Tick | Median | 99th percentile | Worst |
 |---|---|---|---|
-| Outside the drum, or on a chosen way | 0.0003 ms | 0.001 ms | |
-| Looking for a way out, by pair | 0.3 to 2.2 ms | 0.9 to 16 ms | 61 ms |
+| Outside the drum, or on a chosen way | 0.0003 ms | 0.002 ms | |
+| Looking for a way out, or checking a tight one again, by pair | 0.5 to 3.5 ms | 4 to 22 ms | 63 ms |
 
-The worst is one tick of a freighter at Refinery d. A search is bounded by the
-flight it rehearses and not by wall clock, so it finds the same way on any
-machine.
+The worst is one tick of a Freighter at Refinery d. A search is bounded by the
+flight it rehearses and not by wall clock, so at one frame rate it finds the same
+way on any machine. One rehearsal always finishes in the tick that starts it: spread
+over several, it would describe a station that has turned since.
 
 ## In the running game
 
@@ -118,11 +137,16 @@ showed the text above. Captures are in `seelite-looks/1753/browser/`.
 - A trade carrier made solid with the draft shape from node #1712 was flown round
   at all six trade forms: 3,238 of 3,240 runs docked and two were let go, with
   the Courier, Freighter and Miner from 2.5 km out. It stays display-only here.
-- Every start is at rest. Engaging at speed was not measured.
+- Engaging at speed was measured only for a course straight at the station's
+  centre.
+- The cost was not measured on a slower machine.
 
 ## What the test samples
 
 `tests/computer-avoidance.test.ts` flies 48 directions per form, one hull and one
 distance each, from 0.9 to 12 km and at 0.6 or 3 rpm. It repeats those at 0.9 and
 1.4 km at a varying frame rate, and flies every admitted hull from behind the
-megaship. It has no time limit of its own.
+megaship. It also engages at 1 km/s from 5 and 12 km, and flies five of the runs
+that the first build lost at speed. It has no time limit of its own. The route, the
+rehearsal and the computer's step have unit tests in `approach-route`,
+`exit-rehearsal`, `docking-computer-route` and `station-obstacles`.

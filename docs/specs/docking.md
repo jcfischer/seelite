@@ -752,6 +752,9 @@ the same shapes collision uses, so there is no list of waypoints to keep.
   ticks. An exit with no room to spare is rehearsed again as it is flown, and
   given up for a new search when a change of frame rate would carry it into
   something.
+- **A ship engaged while it coasts towards the drum** tries that first curve at
+  once, and flies it if it is clear until the entry is in clear view. Holding
+  thrust to turn first is what would carry it in among the parts.
 - **With no way out it lets go** with `"no-route"`, and the glass reads
   "AUTOPILOT OFF · no clear way out · fly clear first".
 
