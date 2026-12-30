@@ -49,6 +49,7 @@ const OUTSIDE_HOLDINGS = [
 	"recordBeaconSweep",
 	"recordBeltSweep",
 	"recordCarrierRelay",
+	"hearOverdue",
 	"recordDestinationReport",
 	"recordShipmentClue",
 	"rememberIncident",

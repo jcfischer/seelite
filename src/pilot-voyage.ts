@@ -122,7 +122,6 @@ export function legDueAtS(
 ): number | null {
 	const { galaxy, actor, route, plan, contentsFor } = ship;
 	const record = galaxy.systems[leg.to.system];
-	const here = record.index === ship.record.index;
 	const ordinal = route.visitAwayOrdinal!;
 	const end = leg.direction === "outbound" ? "docked-away" : "parked-home";
 	const flown: TrafficCruiseCache = new Map(cruiseCache);
@@ -131,17 +130,15 @@ export function legDueAtS(
 		routeVoyages(galaxy, plan, record.index, atS, contentsFor, ordinal).filter(
 			(voyage) => voyage.awayOrdinal === ordinal,
 		);
-	const jumpsInAtS = voyagesAt(now)?.[0]?.arrival.atS ?? now;
-	const from = Math.max(now, jumpsInAtS);
 	// Stryker disable next-line EqualityOperator: no leg ends on the last step of the search
-	for (let atS = from; atS <= from + DUE_LIMIT_S; atS += DUE_STEP_S) {
+	for (let atS = now; atS <= now + DUE_LIMIT_S; atS += DUE_STEP_S) {
 		const { phase, completedAtS } = projectSystemTrafficAuthority({
 			record,
 			actor,
 			gameTime: atS,
 			haulerVoyages: voyagesAt(atS),
 			cruiseCache: flown,
-			...(here ? { activeVisit: visitOf(route) } : {}),
+			activeVisit: visitOf(route),
 		});
 		if (phase === end) return completedAtS!;
 	}
