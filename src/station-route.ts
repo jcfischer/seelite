@@ -855,7 +855,9 @@ interface TrafficLegInput {
 }
 
 /** Project one non-preemptive station-to-station physical leg. */
-export function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
+export function projectTrafficLeg(
+	input: TrafficLegInput,
+): SystemTrafficProjection {
 	const {
 		record,
 		actor,
