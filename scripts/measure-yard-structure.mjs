@@ -469,7 +469,7 @@ try {
 			}
 		}
 	if (report.errors.length || t.failures)
-		throw Error(report.errors.join("\n") || "Shader tally failed");
+		throw Error("Page errors or shader tally failed");
 	report.passed = true;
 	console.log(
 		"PASS: focused yard captures, motion and cost on both quality presets; no page or WebGL errors.",

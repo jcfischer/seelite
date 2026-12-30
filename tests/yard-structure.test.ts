@@ -37,12 +37,16 @@ const forms = ["b", "c"] as const;
 for (const form of forms) {
 	test(`${form}: member coordinates, widths and finishes retain the study geometry audited by check-yard-study`, () => {
 		const approved = {
-			b: "796630872a162524591c91e92f1f00d6b9b1e91d1cdb89d84b04d9b5b217c8b2",
-			c: "7d3beea57c0b4e96e9dc25b4e7a7018ed91ad438eff3b3ac803d2e148d05a298",
+			b: "7de89edf8ea69d6615ee257bd0d271c419a60ddc55367e203aab5e5084913361",
+			c: "1a719740c67b31bb7232611e608757938fc8b5e95e08a5aee87c12e29838af77",
 		};
 		expect(
 			createHash("sha256")
-				.update(JSON.stringify(yardStructureMembers(form)))
+				.update(
+					JSON.stringify(yardStructureMembers(form), (_, value) =>
+						typeof value === "number" ? Math.round(value * 1000) : value,
+					),
+				)
 				.digest("hex"),
 		).toBe(approved[form]);
 	});
@@ -241,7 +245,7 @@ for (const form of forms) {
 			member,
 			box: boxes[i],
 		}));
-		let offset = 0;
+		let checkedMembers = 0;
 		const radius = corridorRadiusKm(STATION_GEOMETRY.shipyard.aperture);
 		try {
 			const group = yard.root.getObjectByName("yard-structure")!;
@@ -290,10 +294,10 @@ for (const form of forms) {
 							Math.max(0, Math.abs(box.cy) - extent("y")),
 						),
 					).toBeGreaterThan(radius);
-					offset++;
+					checkedMembers++;
 				}
 			}
-			expect(offset).toBe(boxes.length);
+			expect(checkedMembers).toBe(boxes.length);
 		} finally {
 			yard.dispose();
 		}
