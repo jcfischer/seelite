@@ -1,7 +1,8 @@
 # Node #1680. The Bastion from the cockpit
 
-The principal's in-game appearance verdict on `cp-bastion-scale` and the
-changelog sentence are pending. The private Studio study and flight captures
+The principal approved the changelog sentence on 30 December 2026.
+The principal also approved the in-game look in the matched flight captures
+(`cp-bastion-scale`), including the close-camera limit. Studio and flight captures
 stay outside the repository.
 
 ## What changes
@@ -43,3 +44,60 @@ The Mite clears the flank and technician at 97 samples, 0.25 seconds apart.
 Two upward rays at the centre of the cradles locate the Lance's underside at
 44.60 m and 53.26 m, with less than 0.22 m of overlap at each seat. Those
 rays check the supports, not every point on the hull.
+
+## Production measurements
+
+I compared `ee67154d` and `b1cb8464` in separate Vite production builds.
+Both ran on Apple M5 Pro, ANGLE Metal, 1920×1080, seed 42, system 8 at the
+trade station. Each steady sample held the scene, restored the marked
+cockpit pose and rendered 80 frames after warm-up. The quality order was
+reversed between builds. These are whole frames with the game's own loop
+and the measurement redraw. Submitted work is from one redraw, all passes.
+The local capture and probe lock excluded other browser suites.
+
+With vsync, median frame intervals stayed at 16.7 ms across the pass.
+At B03 the 95th percentile went from 18.2 to 17.9 ms on High, and 18.4 to
+18.2 ms on Low. Below are the separate uncapped runs, in milliseconds.
+The station faces the camera in the two busy views. One sample per arm is
+noisy, especially in the tail.
+
+| View | Quality | Median before → after | p95 before → after | Extra calls | Extra triangles |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Busy, 2 km | High | 10.0 → 10.2 | 11.4 → 12.2 | 14 | 52,350 |
+| Busy, 2 km | Low | 7.2 → 9.8 | 12.8 → 13.8 | 14 | 52,350 |
+| Busy, close | High | 9.9 → 11.0 | 13.2 → 16.4 | 28 | 278,324 |
+| Busy, close | Low | 7.3 → 9.9 | 9.7 → 13.3 | 26 | 231,800 |
+| Flank | High | 4.1 → 4.9 | 7.4 → 8.2 | 28 | 770,350 |
+| Flank | Low | 3.1 → 4.9 | 4.1 → 6.8 | 26 | 723,826 |
+| Deck | High | 5.8 → 6.7 | 11.7 → 12.8 | 28 | 770,350 |
+| Deck | Low | 6.5 → 5.5 | 10.8 → 11.0 | 26 | 723,826 |
+
+The parked Lance accounts for most of the close cost. It changes level at
+its own distance, so the full model leaves the draw well before the carrier's.
+A Low pass keeps the Lance and all the deck lighting.
+
+Ordinary cold boot, separately from full-model captures, reached the first
+game frame at 1.59 s before and 1.58 s after. The carrier downloaded in
+43 and 161 ms over loopback, respectively. From response end to the existing
+model-installed callback took 5.72 and 4.90 s including decode, preparation
+and frame yields. During the request through installation the largest frame
+interval was 317 and 252 ms respectively (p95 167 and 101 ms). The timing
+includes concurrent game work and cannot isolate the decoder. Cold stalls
+remain. The two emitted builds passed the 25 MiB per-file guard.
+
+## Flight checks and limits
+
+The matched 24-second cockpit passes advance the game clock at 24 frames per
+second. The pilot follows a scripted path relative to the parked carrier,
+from 2 km past lock B03 at 14 seconds to the habitat. The first 95 pairs
+of successive frames showed no isolated broad flash. Mean absolute luma
+difference in a 650×300 centre crop peaked at 5.98 before and 6.51 after
+on the last pair, when the ship filled the most pixels. This check would
+miss local shimmer. The tests also exercise Low, both station overrides,
+the stand-in swap and the full habitat turn.
+
+The B03 inspection puts the eye about 20.1 m from the lock. Flying closer
+is possible. At 10.6 m from the lock the normal 10 m near plane cut through
+the technician. The camera and collision boundary are unchanged. The
+[previous docking tests](node-1712-solid-staged-ships.md) explain why the
+parked trade carrier still has no solid boundary.
