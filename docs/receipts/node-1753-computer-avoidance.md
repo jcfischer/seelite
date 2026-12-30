@@ -66,6 +66,9 @@ A frame rate that varies between 1/120 and 1/30 s adds a few. Of 76,800 runs fro
 than 50 m clear. The fastest touch later than half a second is 0.10 km/s. The old
 code was not flown at that cadence.
 
+The same 45 starts hit before this change, and so do the 34 at 1/60 s. The
+principal accepted these 45 hits on 2026-12-30.
+
 ## Engaged at speed
 
 The ship heads straight at the station's centre when the computer is engaged, at
@@ -106,12 +109,27 @@ Measured with `performance.now()` around the route, five form and hull pairs at 
 | Tick | Median | 99th percentile | Worst |
 |---|---|---|---|
 | Outside the drum, or on a chosen way | 0.0003 ms | 0.002 ms | |
-| Looking for a way out, or checking a tight one again, by pair | 0.5 to 3.5 ms | 4 to 22 ms | 63 ms |
+| Looking for a way out, or checking a tight one again, by pair | 0.5 to 3.5 ms | 4 to 22 ms | 78 ms |
 
-The worst is one tick of a Freighter at Refinery d. A search is bounded by the
-flight it rehearses and not by wall clock, so at one frame rate it finds the same
-way on any machine. One rehearsal always finishes in the tick that starts it: spread
-over several, it would describe a station that has turned since.
+**A search can drop frames.** A second run of the same five pairs counted what one
+approach pays, over 720 starts at rest each, inside starts included. The two runs
+found 63 ms and 78 ms for the worst tick, so neither is a ceiling. At 60 Hz, 78 ms
+is more than four frames.
+
+| Pair | Approaches that rehearse | Rehearsing ticks in those, median / most | Approaches with a tick over 16.7 ms | Most such ticks in one | Worst tick |
+|---|---|---|---|---|---|
+| Refinery d, Freighter | 203 | 25 / 77 | 21 | 27 | 78 ms |
+| Trade f, Miner | 434 | 33 / 102 | 64 | 19 | 41 ms |
+| Trade a, Courier | 120 | 17 / 65 | 0 | 0 | 16 ms |
+| Shipyard b, Miner | 216 | 32 / 84 | 1 | 1 | 20 ms |
+| Shipyard b, Courier | 210 | 13 / 63 | 0 | 0 | 11 ms |
+
+Frame times during a search were not measured in the running game. A follow-up node
+takes the slow ticks.
+
+A search is bounded by the flight it rehearses and not by wall clock, so at one
+frame rate it finds the same way on any machine. One rehearsal always finishes in
+the tick that starts it: spread over several, it would describe a station that has turned since.
 
 ## In the running game
 
