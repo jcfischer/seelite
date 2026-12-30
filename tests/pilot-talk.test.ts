@@ -573,6 +573,23 @@ describe("choosing among reports", () => {
 		expect(told.turn.effect?.report).toBeNull();
 	});
 
+	test("a report that cannot fill its line gives way to an older one that can", () => {
+		const bare = { ...report("c", "mayday", 29_900), operands: {} };
+		const both = withNews(bare, report("a", "mayday", 26_400));
+		expect(say("miner", "Any news?", both)).toStartWith(
+			"Somebody called Mayday near Lave.",
+		);
+		expect(say("miner", "Any news?", withNews(bare))).toStartWith("No news");
+	});
+
+	test("what the pilot was told is kept by report, for ships", () => {
+		const facts = withNews(report("b", "unanswered", 29_400));
+		const { turn } = call("patrol").ask("Any trouble about?", facts)!;
+		expect(turn.comms.ships.get("patrol#0/0")?.get("patrol-trouble")).toBe(
+			'["b"]',
+		);
+	});
+
 	test("a kind with no line for this speaker is not told", () => {
 		const facts = {
 			...withNews(report("a", "mayday", 26_400)),
@@ -625,6 +642,47 @@ describe("a station's own market", () => {
 		expect(say("station", "What are you short of?", facts)).toBe(
 			"Textiles. We'll buy what you bring.",
 		);
+	});
+
+	test("a station notices a second question, and still answers a docking request", () => {
+		const facts = {
+			...heard,
+			own: { good: { text: "food", fact: "Food" } },
+		};
+		const first = call("station");
+		first.ask("Request docking", facts);
+		first.ask("What are you short of?", facts);
+		const second = first.again();
+		expect(second.offered(facts)).toContain("Request docking");
+		expect(second.ask("What are you short of?", facts)?.text).toBe(
+			"Still food.",
+		);
+		const again = second.again();
+		const textiles = {
+			...heard,
+			own: { good: { text: "textiles", fact: "Textiles" } },
+		};
+		expect(again.ask("What are you short of?", textiles)?.text).toBe(
+			"Textiles. We'll buy what you bring.",
+		);
+	});
+
+	test("a named person's answers are not kept with the stations'", () => {
+		const person = { ...partyOf("station"), id: "p", type: "person" as const };
+		const { comms } = hail(
+			createComms(topicBook(RADIO_TOPICS), 0),
+			{
+				crewed: true,
+				...voiced("station", person),
+				distanceKm: 10,
+				attacked: false,
+				busy: null,
+			},
+			true,
+		);
+		expect(comms.talk).not.toBeNull();
+		expect(comms.stations.size).toBe(0);
+		expect(comms.ships.size).toBe(0);
 	});
 
 	test("the station's topics come beside the distress calls it heard", () => {

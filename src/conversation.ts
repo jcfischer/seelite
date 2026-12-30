@@ -654,8 +654,9 @@ const SPANS = [
 
 /** A length of time as a person says it. */
 export function spokenSpan(seconds: number): string {
-	const [unitS, unit] = SPANS.find(([s]) => seconds >= s) ?? [0, ""];
-	if (!unitS) return "less than a minute";
+	const span = SPANS.find(([s]) => seconds >= s);
+	if (!span) return "less than a minute";
+	const [unitS, unit] = span;
 	const count = Math.floor(seconds / unitS);
 	return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
@@ -681,8 +682,7 @@ function bindLine(
 			return raw;
 		}
 		facts.set(name, value.fact);
-		const starts = at === 0 || line.slice(0, at).endsWith(". ");
-		return starts
+		return at === 0
 			? `${value.text.charAt(0).toUpperCase()}${value.text.slice(1)}`
 			: value.text;
 	});
@@ -724,7 +724,7 @@ function newsOffer(
 	const told: readonly string[] =
 		before === undefined ? [] : JSON.parse(before);
 	const fresh = reports.flatMap((report) => {
-		const lines = row.news![report.kind ?? ""];
+		const lines = row.news![report.kind as string];
 		if (!lines || told.includes(report.id)) return [];
 		const bound = bindLines(lines, {}, newsOperands(report, nowS));
 		return bound ? [{ report, lines: bound.texts }] : [];
