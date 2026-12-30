@@ -2464,3 +2464,18 @@ test("the measurement refuses a lost hold that also reached its destination", ()
 	};
 	expect(() => unloadingRows(load, doubled)).toThrow("unaccounted");
 });
+
+test("replay leaves a booked load to its booking when the route finishes later", () => {
+	const f = freightVoyage();
+	const load = f.world.galaxies[0].freight!.loads[0];
+	const booked = commitFreight(f.world, 0, undefined, {
+		kind: "book-unload",
+		id: freightLoadId(load),
+		station: load.to,
+		completedAtS: f.leg.completedAtS - 1,
+	}).world;
+	const late = { ...booked, gameTime: f.leg.completedAtS + 600 };
+	expect(settleFreightLoad(late, 0, late.galaxies[0].freight!.loads[0])).toBe(
+		late,
+	);
+});
