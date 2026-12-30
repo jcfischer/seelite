@@ -60,3 +60,9 @@ Hardware lane, one probe at a time, after the merge of `origin/main` at
 
 The selector expands this diff to the broad set. This node ran only these two
 probes and claims no suite pass. It makes no visual judgement.
+
+## Host gates
+
+- `npm test`: 12,513 passed, 0 failed.
+- `npm run test:mutation:changed`: the first run left two survivors on the incident guard in `src/settle-freight.ts`. A test added after the unit run fails against that mutant, and the rerun left 0 survivors in 755 mutants across 14 files. `tests/unload-freight.test.ts` was run alone with the added test: 61 passed.
+- Typecheck, build, format, script lint, comment lint and launcher wiring passed.
