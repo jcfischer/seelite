@@ -2382,3 +2382,19 @@ test("an unobserved diversion unloads at its booked home before or after the rep
 		);
 	}
 });
+
+test("the original voyage cannot deliver a hold its unresolved incident still owns", () => {
+	const f = industrialIncident();
+	const unresolved = { ...f.world, gameTime: f.leg.completedAtS + 1 };
+	expect(settleFreightAway(unresolved, f.galaxy.systems[255])).toBe(unresolved);
+	const unbound = {
+		...unresolved,
+		galaxies: unresolved.galaxies.map((env, i) =>
+			i ? env : { ...env, missingShipments: [] },
+		),
+	};
+	expect(
+		settleFreightAway(unbound, f.galaxy.systems[255]).galaxies[0].freight!
+			.loads,
+	).toEqual([]);
+});
