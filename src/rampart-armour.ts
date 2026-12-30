@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { boltHead, handhold, pressureLock } from "./eva-fittings";
+import { boltHead, handhold, manifold, pressureLock } from "./eva-fittings";
 import {
 	FITTING_LAMP as LAMP,
 	FITTING_PAINT as PAINT,
 	FittingKit,
+	fittingLevels,
 	type Triple,
 } from "./fitting-kit";
 import { seededRand } from "./rng";
@@ -135,45 +136,6 @@ function shutters(kit: FittingKit, z: number, y: number, x = 57): void {
 		kit.at("fine", () => {
 			for (const s of [-1, 1])
 				boltHead(kit, [58.08 + dx, y + s * 0.98, z + j * 1.1], 0.074);
-		});
-	}
-}
-
-function manifold(kit: FittingKit, y: number, z: number): void {
-	kit.box(PAINT.seal, [57.05, y, z], [0.34, 1.65, 2.22]);
-	kit.box(PAINT.steel, [57.21, y, z], [0.2, 1.53, 2.08], [0, 0, 0], 0.035);
-	for (const s of [-1, 1]) {
-		const a = z + s * 0.46;
-		kit.at("fitting", () => {
-			for (const [colour, x, radius, depth] of [
-				[PAINT.gun, 57.35, 0.37, 0.16],
-				[PAINT.alloy, 57.47, 0.302, 0.124],
-				[PAINT.seal, 57.55, 0.249, 0.09],
-				[s === 1 ? PAINT.brass : PAINT.iron, 57.62, 0.19, 0.11],
-			] as const)
-				kit.rod(
-					colour,
-					radius,
-					[x - depth / 2, y + 0.14, a],
-					[x + depth / 2, y + 0.14, a],
-					12,
-				);
-			kit.cable(PAINT.seal, 0.019, [
-				[57.67, y + 0.14, a + 0.17],
-				[57.72, y - 0.24, a + 0.24],
-				[57.46, y - 0.47, a + 0.09],
-				[57.35, y - 0.39, a],
-			]);
-		});
-		kit.at("fine", () => {
-			for (const t of [-1, 1])
-				boltHead(kit, [57.32, y + t * 0.64, z + s * 0.91]);
-			kit.stencil(
-				s === 1 ? "N2 / PURGE" : "RETURN",
-				[57.34, y - 0.55, a],
-				SIDE,
-				0.08,
-			);
 		});
 	}
 }
@@ -631,40 +593,9 @@ export interface RampartArmour {
 	readonly far: THREE.Group;
 }
 
-function tierLod(
-	name: string,
-	rangeKm: number,
-	meshes: THREE.Mesh[],
-): THREE.LOD {
-	const lod = new THREE.LOD();
-	lod.name = name;
-	const drawn = new THREE.Group();
-	drawn.add(...meshes);
-	lod.addLevel(drawn, 0);
-	lod.addLevel(new THREE.Group(), rangeKm, 0.08);
-	return lod;
-}
-
 /** Build the fittings, yielding between the merges so an install paints. */
 export function* rampartArmourSteps(): Generator<void, RampartArmour> {
 	const kit = new FittingKit();
 	yield* authorRampart(kit);
-	yield;
-	const plates = kit.meshes("plate");
-	yield;
-	const fittings = kit.meshes("fitting");
-	yield;
-	const fine = kit.meshes("fine");
-	for (const mesh of fine)
-		if (!mesh.name.endsWith("-glow")) mesh.userData.greeble = true;
-	const near = new THREE.Group();
-	const far = new THREE.Group();
-	near.name = far.name = "rampart-armour";
-	near.add(
-		...plates,
-		tierLod("fitting-range", RAMPART_FITTING_KM.fitting, fittings),
-		tierLod("fine-range", RAMPART_FITTING_KM.fine, fine),
-	);
-	far.add(...plates.map((mesh) => mesh.clone()));
-	return { near, far };
+	return yield* fittingLevels(kit, "rampart-armour", RAMPART_FITTING_KM);
 }

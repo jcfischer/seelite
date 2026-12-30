@@ -155,6 +155,12 @@ export class AttitudeFollower {
 	reset(): void {
 		this.last = null;
 	}
+
+	copy(): AttitudeFollower {
+		const copy = new AttitudeFollower();
+		copy.last = this.last;
+		return copy;
+	}
 }
 
 /** `F`'s turn is over once the nose is this close to the target, radians… */

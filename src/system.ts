@@ -511,6 +511,19 @@ export function velocityOnOrbit(orbit: Orbit, gameTime: number): Vec3 {
 	return { x: vx * cn - vyi * sn, y: vx * sn + vyi * cn, z: vzi };
 }
 
+/** How the line from what is orbited to the body turns, as a world angular
+ *  velocity, rad/s: `velocityOnOrbit` is this crossed with the radius. A
+ *  station's docking axis lies along that line, so it turns the same way. */
+export function turnOnOrbit(orbit: Orbit): Vec3 {
+	const omega = TAU / orbit.periodS;
+	const tilted = omega * Math.sin(orbit.inclination);
+	return {
+		x: tilted * Math.sin(orbit.node),
+		y: -tilted * Math.cos(orbit.node),
+		z: omega * Math.cos(orbit.inclination),
+	};
+}
+
 /**
  * Maximum acceleration contributed by one circular orbit, km/s².
  *

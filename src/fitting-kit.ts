@@ -41,6 +41,8 @@ export const FITTING_LAMP = {
 } as const;
 
 const GLYPHS: Record<string, string> = {
+	B: "0006 0636 3645 4544 4433 3303 3342 4241 4130 3000",
+	X: "0046 0640",
 	A: "0004 0426 2644 4440 0242",
 	C: "4536 3616 1605 0501 0110 1030 3041",
 	D: "0006 0626 2644 4442 4220 2000",
@@ -494,4 +496,44 @@ export class FittingKit {
 		}
 		return out;
 	}
+}
+
+function tierLod(
+	name: string,
+	rangeKm: number,
+	meshes: THREE.Mesh[],
+): THREE.LOD {
+	const lod = new THREE.LOD();
+	lod.name = name;
+	const drawn = new THREE.Group();
+	drawn.add(...meshes);
+	lod.addLevel(drawn, 0);
+	lod.addLevel(new THREE.Group(), rangeKm, 0.08);
+	return lod;
+}
+
+/** Merge the three tiers in slices, sharing plates across the hull levels. */
+export function* fittingLevels(
+	kit: FittingKit,
+	name: string,
+	range: { fine: number; fitting: number },
+) {
+	yield;
+	const plates = kit.meshes("plate");
+	yield;
+	const fittings = kit.meshes("fitting");
+	yield;
+	const fine = kit.meshes("fine");
+	for (const mesh of fine)
+		if (!mesh.name.endsWith("-glow")) mesh.userData.greeble = true;
+	const near = new THREE.Group();
+	const far = new THREE.Group();
+	near.name = far.name = name;
+	near.add(
+		...plates,
+		tierLod("fitting-range", range.fitting, fittings),
+		tierLod("fine-range", range.fine, fine),
+	);
+	far.add(...plates.map((mesh) => mesh.clone()));
+	return { near, far };
 }

@@ -268,6 +268,7 @@ export function activityModel(kind: ActivityKind) {
 		};
 		root.userData.workLightGain = WORK_LIGHT_GAIN;
 	}
+	if (kind === "carrier") effect = yardService(hull, "carrier");
 	if (kind === "tow") effect = rack(fittings, hull);
 	return {
 		root,
