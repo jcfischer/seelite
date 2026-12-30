@@ -39,7 +39,11 @@ function finishedRoute(
 	});
 }
 
-export function freightVoyage(awayOrdinal = 0, actorOrdinal = 0) {
+export function freightVoyage(
+	awayOrdinal = 0,
+	actorOrdinal = 0,
+	direction: FreighterLeg["direction"] = "outbound",
+) {
 	const galaxy = generateGalaxy(47, 0);
 	const record = galaxy.systems[2];
 	const plan = buildHaulerPlans(galaxy, record.index, (i) =>
@@ -50,8 +54,9 @@ export function freightVoyage(awayOrdinal = 0, actorOrdinal = 0) {
 			p.actor.hullId === "freighter" &&
 			p.actor.ordinal === actorOrdinal,
 	)!;
-	const leg = flyFreighter(record, plan.actor, awayOrdinal + 1).legs.find(
-		(l) => l.direction === "outbound" && l.voyage === awayOrdinal,
+	const legs = flyFreighter(record, plan.actor, awayOrdinal + 1).legs;
+	const leg = legs.find(
+		(l) => l.direction === direction && l.voyage === awayOrdinal,
 	)!;
 	const voyage = legVoyage(record, plan.actor.hullId, leg);
 	const before = advanceTo(newWorld(47), leg.departureAtS);
@@ -61,7 +66,12 @@ export function freightVoyage(awayOrdinal = 0, actorOrdinal = 0) {
 		{ freight: true, manufacture: false },
 		[voyage],
 	).world;
-	const route = finishedRoute(record, plan.actor, leg);
+	const route = finishedRoute(
+		record,
+		plan.actor,
+		leg,
+		legs.find((l) => l.direction === "outbound" && l.voyage === awayOrdinal)!,
+	);
 	return {
 		galaxy,
 		record,

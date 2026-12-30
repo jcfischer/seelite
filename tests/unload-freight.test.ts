@@ -1,16 +1,20 @@
 import { FreighterIncident } from "../src/freighter-incident";
-import { handOverIncident } from "../src/incident-handover";
+import { handOverIncident, withLiveScene } from "../src/incident-handover";
+import { resumedFlight } from "../src/incident-resume";
+import { freedVoyage, cruisesAtS } from "../src/incident-attack-place";
 import { flyFreighter } from "../src/freighter-voyages";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 import { offerAid } from "./helpers/offer-aid";
 import { INCIDENT_WRECK_S } from "../src/incident-time";
+import { INCIDENT_ATTACK_S } from "../src/incident-attack";
 import { haulerFreightVoyages, legVoyage } from "../src/freight-plan";
 import { buildHaulerPlans, routeVoyages } from "../src/inter-system-traffic";
 import { newWorld } from "../src/world-state";
 import { departShipmentSystem } from "../src/world-state";
 import { freeAttacked } from "../src/world-state";
 import { recordMarketStock, shortageDueAtS } from "../src/world-state";
+import { reserveMissingShipment, effectiveCarrier } from "../src/world-state";
 
 import { findLoad } from "../src/freight-state";
 import { laterCase } from "./helpers/later-case";
@@ -80,14 +84,130 @@ test("empty freight and malformed arrival metadata leave the world unchanged", (
 		unloadFreight(f.before, f.record, [{ route: f.route, instance: 0 }]),
 	).toBe(f.before);
 	expect(settleFreightAway(f.before, f.galaxy.systems[255])).toBe(f.before);
-	const due = advanceTo(f.world, f.leg.completedAtS);
+	const due = advanceTo(f.world, f.leg.completedAtS + 600);
 	for (const route of [
 		{ ...f.route, terminalStationId: "absent-station" },
 		{ ...f.route, visitAwayOrdinal: undefined },
 		{ ...f.route, arrivalStartedAtS: undefined },
 		{ ...f.route, departureStartedAtS: undefined },
+		{ ...f.route, visitAwayOrdinal: 1, departureStartedAtS: undefined },
+		{
+			...f.route,
+			visitAwayOrdinal: undefined,
+			departureStartedAtS: f.leg.departureAtS + 1,
+		},
 	])
 		expect(unloadFreight(due, f.record, [{ route, instance: 0 }])).toBe(due);
+});
+
+test("an unrelated incident neither blocks an intact hold nor retains another carrier's expired loss", () => {
+	const f = freightVoyage();
+	const other = f.galaxy.systems[18];
+	const actors = buildHaulerPlans(f.galaxy, other.index, (i) =>
+		generateContents(f.galaxy.systems[i]),
+	).map((p) => p.actor);
+	const reserved = reserveMissingShipment(f.world, other, actors);
+	const row = reserved.galaxies[0].missingShipments[0];
+	expect(row.binding.key).not.toBe(f.actor.key);
+	const at = row.binding.lossAtS + 10;
+	const intact = settleFreightAway(
+		advanceTo(reserved, at),
+		f.galaxy.systems[255],
+	);
+	expect(intact.galaxies[0].freight!.loads).toEqual([]);
+	for (const line of f.world.galaxies[0].freight!.loads[0].lines)
+		expect(
+			intact.galaxies[0].freight!.stations[f.voyage.to].goods[line.good],
+		).toBe(line.units);
+	const cause = {
+		causeKind: "pirate-weapons",
+		actorId: "raider",
+		playerRole: "none" as const,
+	};
+	const destroyed = applyTransition(reserved, 0, f.actor.key, {
+		kind: "destroy",
+		occurredAt: reserved.gameTime + 1,
+		cause,
+	});
+	const lost = loseFreight(destroyed, 0, f.voyage, cause).world;
+	const expired = reload(advanceTo(lost, at));
+	expect(expired.galaxies[0].missingShipments[0].items.cargo.state).toBe(
+		"wreck",
+	);
+	expect(expired.galaxies[0].freight!.loads).toEqual([]);
+	for (const line of f.world.galaxies[0].freight!.loads[0].lines)
+		expect(
+			expired.galaxies[0].freight!.cursors[f.actor.key].losses![line.good],
+		).toBe(line.units);
+});
+
+test("home docking proves the older outbound receipt while a returning hold refuses another departure", () => {
+	const outbound = freightVoyage();
+	const returning = freightVoyage(0, 0, "return");
+	const missed = advanceTo(outbound.world, returning.leg.completedAtS + 60);
+	const caught = unloadFreight(missed, outbound.record, [
+		{ route: returning.route, instance: 0 },
+	]);
+	expect(caught.galaxies[0].freight!.loads).toEqual([]);
+	for (const line of outbound.world.galaxies[0].freight!.loads[0].lines)
+		expect(
+			caught.galaxies[0].freight!.stations[outbound.voyage.to].goods[line.good],
+		).toBe(line.units);
+	const due = advanceTo(returning.world, returning.leg.completedAtS + 60);
+	const stale = {
+		...returning.route,
+		departureStartedAtS: returning.leg.departureAtS + 1,
+	};
+	expect(
+		unloadFreight(due, returning.record, [{ route: stale, instance: 0 }]),
+	).toBe(due);
+	expect(
+		unloadFreight(due, returning.record, [
+			{ route: returning.route, instance: 0 },
+		]).galaxies[0].freight!.loads,
+	).toEqual([]);
+});
+
+test("a new carrier instance cannot rewrite the previous instance's legacy hold", () => {
+	const f = freightVoyage();
+	const at = f.world.gameTime + 1;
+	const cause = {
+		causeKind: "pirate-weapons",
+		actorId: "raider",
+		playerRole: "none" as const,
+	};
+	const destroyed = applyTransition(f.world, 0, f.actor.key, {
+		kind: "destroy",
+		occurredAt: at,
+		cause,
+		schedule: {
+			startsAt: at + 1,
+			completesAt: at + 2,
+			consequenceArea: `station:${f.actor.homeStationId}`,
+			cause,
+		},
+	});
+	const old = structuredClone(destroyed);
+	delete old.galaxies[0].freight!.loads[0].interruptedAtS;
+	const replacement = advanceTo(reload(old), at + 3);
+	expect(
+		effectiveCarrier(
+			replacement.galaxies[0],
+			f.actor.key,
+			replacement.gameTime,
+			replacement,
+		).instanceOrdinal,
+	).toBe(1);
+	const changed = applyTransition(replacement, 0, f.actor.key, {
+		kind: "disable",
+		occurredAt: replacement.gameTime + 1,
+		cause,
+	});
+	expect(changed.galaxies[0].freight).toEqual(replacement.galaxies[0].freight);
+	expect(changed.galaxies[0].freight!.loads[0].interruptedAtS).toBeUndefined();
+	const lost = settleFreightAway(changed, f.galaxy.systems[255]);
+	expect(lost.galaxies[0].freight!.loads[0].loss).toBeDefined();
+	expect(lost.galaxies[0].freight!.stations[f.voyage.to]).toBeUndefined();
 });
 
 test("a legacy price-only till movement does not activate freight accounting", () => {
@@ -884,6 +1004,22 @@ test("old incident saves can omit a pending receipt or the whole freight domain"
 	const approaching = advanceTo(helped, due);
 	const completion =
 		approaching.galaxies[0].freight!.loads[0].unload!.completedAtS;
+	const pending = approaching.galaxies[0].freight!.loads[0];
+	const delayedAt = completion + 600;
+	const delayed = commitFreight(approaching, 0, undefined, {
+		kind: "book-unload",
+		id: freightLoadId(pending),
+		station: pending.unload!.station,
+		completedAtS: delayedAt,
+	}).world;
+	const preserved = advanceTo(reload(delayed), due + 1);
+	expect(preserved.galaxies[0].freight!.loads[0].unload!.completedAtS).toBe(
+		delayedAt,
+	);
+	const early = advanceTo(preserved, completion + 1);
+	expect(early.galaxies[0].freight!.loads).toHaveLength(1);
+	expect(early.galaxies[0].freight!.stations[pending.to]).toBeUndefined();
+	expect(advanceTo(early, delayedAt).galaxies[0].freight!.loads).toEqual([]);
 	const old = structuredClone(approaching);
 	delete old.galaxies[0].freight!.loads[0].unload;
 	const resumed = advanceTo(reload(old), due + 1);
@@ -943,7 +1079,11 @@ test("a booked damaged hold unloads only its unrecovered goods at completion", (
 
 test("a freighter saved from a live pirate attack keeps its hold until its resumed docking completes", () => {
 	const f = industrialIncident(8, true);
-	const attacked = advanceTo(f.world, f.binding.lossAtS + 10);
+	const attacked = advanceTo(
+		f.world,
+		f.binding.lossAtS + INCIDENT_ATTACK_S - 20,
+	);
+	expect(attacked.gameTime).toBeGreaterThan(f.leg.completedAtS);
 	expect(attacked.galaxies[0].missingShipments[0].phase).toBe("attacked");
 	const system = makeSystem(f.record, attacked.gameTime);
 	const pose = missingShipmentWreck(attacked, system, attacked.gameTime)!.pose;
@@ -954,11 +1094,26 @@ test("a freighter saved from a live pirate attack keeps its hold until its resum
 		free: true,
 		scene: null,
 	});
+	const scene = local.galaxies[0].missingShipments[0].attack!.scene!;
+	const moving = withLiveScene(local, {
+		system,
+		now: local.gameTime,
+		shipPos: pose.pos,
+		free: true,
+		scene: {
+			...scene,
+			freighter: {
+				...scene.freighter,
+				offset: { ...scene.freighter.offset, x: scene.freighter.offset.x + 10 },
+				vel: { x: 0.05, y: 0, z: 0 },
+			},
+		},
+	});
 	const freed = freeAttacked(
-		local,
+		moving,
 		0,
-		local.galaxies[0].missingShipments[0],
-		local.gameTime,
+		moving.galaxies[0].missingShipments[0],
+		moving.gameTime,
 	);
 	expect(freed.galaxies[0].missingShipments[0].phase).toBe("freed");
 	const due = deliveryDueS(freed.galaxies[0].missingShipments[0])!;
@@ -966,6 +1121,14 @@ test("a freighter saved from a live pirate attack keeps its hold until its resum
 	expect(settleFreightAway(enroute, f.galaxy.systems[255])).toBe(enroute);
 	const approaching = reload(advanceTo(enroute, due));
 	const load = approaching.galaxies[0].freight!.loads[0];
+	const freedRow = freed.galaxies[0].missingShipments[0];
+	const physical = resumedFlight(
+		freed.seed,
+		freedVoyage(freed.seed, freedRow),
+		cruisesAtS(freedRow),
+	)(due + 86400);
+	expect(physical.completedAtS).toBeDefined();
+	expect(load.unload!.completedAtS).toBe(physical.completedAtS!);
 	expect(load.unload!.completedAtS).toBeGreaterThan(due);
 	expect(approaching.galaxies[0].freight!.stations[load.to]).toBeUndefined();
 	const done = reload(advanceTo(approaching, load.unload!.completedAtS));
@@ -1208,6 +1371,40 @@ test("an industrial incident omits the Stage 1 charge, while old deficits contin
 	);
 });
 
+test("a heard wreck retires its expired cargo while an older untimed wreck stays recoverable", () => {
+	const f = industrialIncident(2, true);
+	const lost = advanceTo(f.world, f.binding.lossAtS + 20);
+	const known = identifyMissingShipment(
+		lost,
+		0,
+		memoryIncidentId(lost.galaxies[0].missingShipments[0]),
+		lost.gameTime,
+		"visual identification",
+	);
+	const expired = reload(
+		advanceTo(known, f.binding.lossAtS + INCIDENT_WRECK_S + 1),
+	);
+	expect(
+		expired.galaxies[0].missingShipments[0].timeline!.expiredAtS,
+	).toBeDefined();
+	expect(expired.galaxies[0].freight!.loads).toEqual([]);
+	for (const line of f.world.galaxies[0].freight!.loads[0].lines)
+		expect(
+			expired.galaxies[0].freight!.cursors[f.actor.key].losses![line.good],
+		).toBe(line.units);
+	const first = industrialIncident();
+	const untimed = structuredClone(
+		advanceTo(first.world, first.binding.arrivalAtS + 1),
+	);
+	delete untimed.galaxies[0].missingShipments[0].timeline;
+	const old = reload(untimed);
+	const waiting = advanceTo(old, old.gameTime + CANISTER_LIFETIME_S + 1);
+	expect(waiting.galaxies[0].freight!.loads).toHaveLength(1);
+	expect(waiting.galaxies[0].missingShipments[0].items.cargo.state).toBe(
+		"wreck",
+	);
+});
+
 test("a claimed tonne credits physical stock once and pays the existing claim across a save boundary", () => {
 	const f = industrialIncident();
 	let world = advanceTo(f.world, f.binding.arrivalAtS + 1);
@@ -1260,6 +1457,16 @@ test("a claimed tonne credits physical stock once and pays the existing claim ac
 		handOverEnvelope({ ...moved, world: reload(moved.world) }, transfer)
 			.commander.state,
 	).toEqual(moved.commander.state);
+	const retired = advanceTo(moved.world, moved.world.gameTime + 1);
+	expect(retired.galaxies[0].freight!.loads).toEqual([]);
+	for (const line of f.world.galaxies[0].freight!.loads[0].lines)
+		expect(
+			retired.galaxies[0].freight!.cursors[f.actor.key].losses?.[line.good] ??
+				0,
+		).toBe(line.units - Number(line.good === f.binding.good));
+	expect(
+		retired.galaxies[0].freight!.stations[destination].goods[f.binding.good],
+	).toBe(1);
 });
 
 for (const receivingGalaxy of [0, 1])
@@ -1941,6 +2148,89 @@ test("a committed hauler reaches the real foreign port while the pilot is elsewh
 		expect(
 			received.galaxies[0].freight!.stations[voyage.to].goods[line.good],
 		).toBe(line.units);
+});
+
+test("a later returning hauler cannot use its previous voyage or an unrelated saved port", () => {
+	const f = freightVoyage();
+	const contents = (i: number) => generateContents(f.galaxy.systems[i]);
+	const plan = buildHaulerPlans(f.galaxy, 18, contents).find(
+		(p) => p.actor.key === carrierKey(18, "station-refinery/traffic-02"),
+	)!;
+	const voyage = haulerFreightVoyages(f.galaxy, plan, 1, 0)[1];
+	const loaded = dispatchFreight(
+		advanceTo(newWorld(47), voyage.departureAtS),
+		f.galaxy,
+		{ freight: true, manufacture: false },
+		[voyage],
+	).world;
+	expect(loaded.galaxies[0].freight!.loads).toHaveLength(1);
+	const record = f.galaxy.systems[18];
+	const trip = routeVoyages(
+		f.galaxy,
+		plan,
+		18,
+		voyage.arrivalAtS + 86400,
+		contents,
+		1,
+	).find((v) => v.awayOrdinal === 1)!;
+	const route = projectLanePointArrival(
+		{
+			record,
+			actor: plan.actor,
+			gameTime: voyage.arrivalAtS + 86400,
+			cruiseCache: new Map(),
+		},
+		trip,
+	);
+	const done = settleFreightAway(
+		advanceTo(loaded, route.completedAtS!),
+		f.galaxy.systems[255],
+	);
+	expect(done.galaxies[0].freight!.loads).toEqual([]);
+	const unknownRecord = f.galaxy.systems.find(
+		(r) =>
+			r.index !== systemIndexOfKey(voyage.from) &&
+			r.index !== 18 &&
+			contents(r.index).stations.some((s) => s.type === "refinery"),
+	)!;
+	const unknownStation = contents(unknownRecord.index).stations.find(
+		(s) => s.type === "refinery",
+	)!;
+	const legacy = structuredClone(loaded);
+	legacy.galaxies[0].freight!.loads[0].to = carrierKey(
+		unknownRecord.index,
+		unknownStation.localCarrierId,
+	);
+	const unmatched = advanceTo(reload(legacy), route.completedAtS! + 1);
+	expect(settleFreightAway(unmatched, f.galaxy.systems[255])).toBe(unmatched);
+	expect(unmatched.galaxies[0].freight!.loads).toHaveLength(1);
+});
+
+test("the pilot's system index does not suppress a receipt in another galaxy", () => {
+	const galaxy = generateGalaxy(47, 1);
+	const record = galaxy.systems[2];
+	const plan = buildHaulerPlans(galaxy, 2, (i) =>
+		generateContents(galaxy.systems[i]),
+	).find((p) => p.vocation === "local" && p.actor.hullId === "freighter")!;
+	const leg = flyFreighter(record, plan.actor, 1).legs[0];
+	const voyage = legVoyage(record, plan.actor.hullId, leg);
+	const loaded = dispatchFreight(
+		advanceTo(newWorld(47), voyage.departureAtS),
+		galaxy,
+		{ freight: true, manufacture: false },
+		[voyage],
+	).world;
+	expect(loaded.galaxies[1].freight!.loads).toHaveLength(1);
+	const done = settleFreightAway(
+		advanceTo(loaded, leg.completedAtS + 60),
+		generateGalaxy(47, 0).systems[2],
+	);
+	expect(done.galaxies[1].freight!.loads).toEqual([]);
+	expect(done.galaxies[0].freight).toBeUndefined();
+	for (const line of loaded.galaxies[1].freight!.loads[0].lines)
+		expect(done.galaxies[1].freight!.stations[voyage.to].goods[line.good]).toBe(
+			line.units,
+		);
 });
 
 test("late mechanical aid keeps the real hold through expiry and unloads it once at repair completion", () => {

@@ -28,6 +28,7 @@ import {
 	parseFreightManifest,
 	freightLoadId,
 	findLoad,
+	matchesFreightLeg,
 	loadManifest,
 	reduceFreight,
 } from "./freight-state";
@@ -2316,6 +2317,7 @@ function settleShipmentDelivery(
 				voyage,
 				startsAtS,
 			)(world.gameTime + 86400);
+			// Stryker disable next-line ConditionalExpression: a full day after its recorded approach is beyond the generated docking leg, so valid resumed routes carry completion. https://github.com/jcfischer/seelite/issues/1457
 			if (route.completedAtS === undefined) return world;
 			completedAtS = route.completedAtS;
 		}
@@ -2343,11 +2345,12 @@ function settleShipmentDelivery(
 				readDeficit(physical, key, b.good, atMin),
 			)
 		: 0;
-	// Stryker disable next-line EqualityOperator: a delivery against no shortage records a trade of nothing
+	// Stryker disable next-line EqualityOperator,ConditionalExpression: falling through with no owed quantity records a zero trade and changes no stock. https://github.com/jcfischer/seelite/issues/1457
 	if (owedT <= 0 && stockOwed <= 0) return world;
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = {
 		...env,
+		// Stryker disable next-line EqualityOperator: >= at zero only records a zero trade, with the same stock and future decay. https://github.com/jcfischer/seelite/issues/1457
 		...(physical && stockOwed > 0
 			? {
 					freight: {
@@ -2397,8 +2400,8 @@ function settleShipmentTime(
 
 function settleBookedFreight(world: WorldState): WorldState {
 	let current = world;
-	// Stryker disable next-line ArrayDeclaration: the inserted string has no unload receipt and is skipped. https://github.com/jcfischer/seelite/issues/1457
-	for (const env of world.galaxies)
+	for (const env of world.galaxies) {
+		// Stryker disable next-line ArrayDeclaration: the inserted string has no unload receipt and is skipped. https://github.com/jcfischer/seelite/issues/1457
 		for (const load of env.freight?.loads ?? []) {
 			const receipt = load.unload;
 			if (!receipt || receipt.completedAtS > world.gameTime) continue;
@@ -2423,6 +2426,7 @@ function settleBookedFreight(world: WorldState): WorldState {
 					}).world;
 			}
 		}
+	}
 	return current;
 }
 
@@ -2439,9 +2443,7 @@ function retireFreightLosses(world: WorldState): WorldState {
 				continue;
 			const pending = env.missingShipments.some(
 				(row) =>
-					row.binding.key === load.carrier &&
-					row.binding.instance === load.instance &&
-					row.binding.voyage === load.voyage &&
+					matchesFreightLeg(load, row.binding) &&
 					(row.items.cargo.state === "held" ||
 						(row.items.cargo.state === "wreck" &&
 							row.timeline?.expiredAtS === undefined)),

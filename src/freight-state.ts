@@ -120,21 +120,43 @@ export type FreightRefusal =
 export const freightLoadId = (leg: FreightLeg): string =>
 	`${leg.carrier}#${leg.instance}/${leg.voyage}/${leg.direction}`;
 
+/** A bound shipment names a direction; a scan can read the currently sailing hold. */
+export interface FreightIdentity {
+	key: CarrierKey;
+	instance: number;
+	voyage: number;
+	direction?: FreightDirection;
+}
+
+/** The shared join from a carrier instance's dated voyage to its cargo leg. */
+export const matchesFreightLeg = (
+	load: FreightLeg,
+	identity: FreightIdentity,
+) =>
+	load.carrier === identity.key &&
+	load.instance === identity.instance &&
+	load.voyage === identity.voyage &&
+	(identity.direction === undefined || load.direction === identity.direction);
+
+/** The single sailing hold of this carrier instance, without a loss or an old instance's cargo. */
+export function activeFreightLoad(
+	loads: readonly FreightLoad[] | undefined,
+	identity: Pick<FreightIdentity, "key" | "instance">,
+): FreightLoad | undefined {
+	return loads?.find(
+		(load) =>
+			load.carrier === identity.key &&
+			load.instance === identity.instance &&
+			!load.loss,
+	);
+}
+
 /** Prefer the sailing hold unless the caller names one direction explicitly. */
 export function findLoad(
 	loads: readonly FreightLoad[] | undefined,
-	identity: {
-		key: CarrierKey;
-		instance: number;
-		voyage: number;
-		direction?: FreightDirection;
-	},
+	identity: FreightIdentity,
 ): FreightLoad | undefined {
-	const matches = (l: FreightLoad) =>
-		l.carrier === identity.key &&
-		l.instance === identity.instance &&
-		l.voyage === identity.voyage &&
-		(identity.direction === undefined || l.direction === identity.direction);
+	const matches = (l: FreightLoad) => matchesFreightLeg(l, identity);
 	return loads?.find((l) => matches(l) && !l.loss) ?? loads?.find(matches);
 }
 
@@ -229,7 +251,9 @@ function loadCargo(
 		(cursor && compareLegs(load, cursor) <= 0)
 	)
 		return "duplicate";
-	if (state.loads.some((l) => l.carrier === load.carrier && !l.loss))
+	if (
+		state.loads.some((l) => l.carrier === load.carrier && (!l.loss || l.unload))
+	)
 		return "carrier-busy";
 	if (state.loads.length >= FREIGHT_LOAD_LIMIT) return "full";
 	if (

@@ -1,5 +1,9 @@
 import { carrierKey, systemIndexOfKey, type CarrierKey } from "./carrier-key";
-import { freightLoadId, type FreightLoad } from "./freight-state";
+import {
+	freightLoadId,
+	matchesFreightLeg,
+	type FreightLoad,
+} from "./freight-state";
 import { haulerFreightVoyages } from "./freight-plan";
 import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { buildHaulerPlans, routeVoyages } from "./inter-system-traffic";
@@ -73,16 +77,7 @@ export function settleFreightLoad(
 			completedAtS: world.gameTime,
 		}).world;
 
-	if (
-		env.missingShipments.some(
-			(row) =>
-				row.binding.key === load.carrier &&
-				row.binding.instance === load.instance &&
-				row.binding.voyage === load.voyage &&
-				row.binding.direction === load.direction &&
-				row.phase !== "scheduled",
-		)
-	)
+	if (env.missingShipments.some((row) => matchesFreightLeg(load, row.binding)))
 		return world;
 	if (carrier.condition !== "operational") return world;
 	const galaxy = generateGalaxy(world.seed, galaxyIndex);
@@ -146,6 +141,7 @@ export function settleFreightLoad(
 			record,
 			actor: plan.actor,
 			gameTime: world.gameTime,
+			// Stryker disable next-line ArrayDeclaration: the inserted string has no Traffic event identity and leaves the leg unchanged. https://github.com/jcfischer/seelite/issues/1457
 			timeline: [],
 			cruiseCache,
 			originStationId: from.id,

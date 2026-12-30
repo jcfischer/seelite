@@ -4,6 +4,8 @@ import {
 	FREIGHT_LOAD_LIMIT,
 	type FreightEvent,
 	freightLoadId,
+	findLoad,
+	activeFreightLoad,
 } from "../src/freight-state";
 import { QUANTITY_CAP } from "../src/market";
 import { fnv1a } from "../src/rng";
@@ -927,6 +929,89 @@ describe("the store", () => {
 });
 
 describe("saved physical unload boundaries", () => {
+	test("a cargo lookup refuses each stale leg operand and keeps losses separate from the active return", () => {
+		const world = loaded();
+		const load = freight(world).loads[0];
+		const identity = {
+			key: CARRIER,
+			instance: LEG.instance,
+			voyage: LEG.voyage,
+			direction: LEG.direction,
+		};
+		expect(findLoad([load], identity)).toBe(load);
+		for (const changed of [
+			{ ...identity, key: OTHER },
+			{ ...identity, instance: LEG.instance + 1 },
+			{ ...identity, voyage: LEG.voyage + 1 },
+			{ ...identity, direction: "return" as const },
+		])
+			expect(findLoad([load], changed)).toBeUndefined();
+		const lost = apply(at(world, 300), { kind: "lose", id: ID, cause: CAUSE });
+		const next = apply(
+			lost,
+			loadEvent(300, { direction: "return", from: TO, to: FROM }),
+		);
+		const current = freight(next).loads.find((l) => l.direction === "return")!;
+		expect(findLoad(freight(next).loads, identity)).toEqual(
+			freight(lost).loads[0],
+		);
+		expect(
+			findLoad(freight(next).loads, {
+				key: CARRIER,
+				instance: LEG.instance,
+				voyage: LEG.voyage,
+			}),
+		).toBe(current);
+	});
+
+	test("an active hold belongs to its exact carrier instance and excludes recorded losses", () => {
+		const world = loaded();
+		const identity = { key: CARRIER, instance: LEG.instance };
+		expect(activeFreightLoad(freight(world).loads, identity)).toBe(
+			freight(world).loads[0],
+		);
+		expect(activeFreightLoad(undefined, identity)).toBeUndefined();
+		expect(
+			activeFreightLoad(freight(world).loads, { ...identity, key: OTHER }),
+		).toBeUndefined();
+		expect(
+			activeFreightLoad(freight(world).loads, {
+				...identity,
+				instance: LEG.instance + 1,
+			}),
+		).toBeUndefined();
+		const lost = apply(at(world, 300), { kind: "lose", id: ID, cause: CAUSE });
+		expect(activeFreightLoad(freight(lost).loads, identity)).toBeUndefined();
+		const next = apply(
+			lost,
+			loadEvent(300, { direction: "return", from: TO, to: FROM }),
+		);
+		expect(activeFreightLoad(freight(next).loads, identity)?.direction).toBe(
+			"return",
+		);
+	});
+
+	test("a booked recovery keeps its carrier busy until physical unloading completes", () => {
+		const lost = apply(at(loaded(), 300), {
+			kind: "lose",
+			id: ID,
+			cause: CAUSE,
+		});
+		const booked = apply(lost, {
+			kind: "book-unload",
+			id: ID,
+			station: TO,
+			completedAtS: 800,
+		});
+		expect(refusal(booked, loadEvent(300, { voyage: LEG.voyage + 1 }))).toBe(
+			"carrier-busy",
+		);
+		const done = at(booked, 800);
+		expect(freight(done).loads).toEqual([]);
+		expect(
+			freight(apply(done, loadEvent(800, { voyage: LEG.voyage + 1 }))).loads,
+		).toHaveLength(1);
+	});
 	test("interruptions refuse repeats and cannot revive an unbooked loss", () => {
 		const world = at(loaded(), 200);
 		const booked = apply(world, {
