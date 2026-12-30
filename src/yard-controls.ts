@@ -45,7 +45,6 @@ function projectMaterialRow(
 	p: YardProject,
 	c: YardRequirement,
 ): string[] {
-	const controls: string[] = [];
 	const deposited = yardUnits(p.deposited[c.good]);
 	const outstanding = c.tonnes - deposited;
 	const held = Number(
@@ -53,9 +52,9 @@ function projectMaterialRow(
 			massFromNative(1, nativeGrams(c.good)),
 	);
 	const limit = Math.min(held, outstanding);
-	controls.push(
+	const controls = [
 		`<p>${c.good} · Required ${c.tonnes} t · Deposited ${deposited} t · Eligible aboard ${held} t · Outstanding ${outstanding} t · Yard supply ${yardStock(input, c.good)} t</p>`,
-	);
+	];
 	if (limit > 0)
 		for (const quantity of new Set([1, limit]))
 			controls.push(

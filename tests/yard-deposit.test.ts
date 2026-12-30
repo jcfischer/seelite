@@ -66,11 +66,11 @@ function input(e: SaveEnvelope): ConsoleInput {
 		hullReach: () => ({ ok: true, systems: 5 }),
 	};
 }
-const html = (e: SaveEnvelope) =>
-	yardControls(input(e), [hullOffer(input(e), "freighter")]);
-function press(e: SaveEnvelope, label: string) {
+const html = (e: SaveEnvelope, hull: "freighter" | "miner" = "freighter") =>
+	yardControls(input(e), [hullOffer(input(e), hull)]);
+function press(e: SaveEnvelope, label: string, hull?: "freighter" | "miner") {
 	const m = [
-		...html(e).matchAll(
+		...html(e, hull).matchAll(
 			/data-live-station-action="([^"]*)" data-live-station-name="([^"]*)">([^<]*)<\/button>/g,
 		),
 	].find((m) => m[3] === label);
@@ -165,42 +165,32 @@ test("an active project refuses shortcut deposits, fractional, excessive or abse
 
 test("a second journey completes a bill larger than a courier hold and keeps surpluses aboard", () => {
 	const e = loaded(dock(), 20);
-	const show = (e: SaveEnvelope) =>
-		yardControls(input(e), [hullOffer(input(e), "miner")]);
-	const button = (e: SaveEnvelope, type: "yard-start" | "yard-deposit") => {
-		const payload = show(e)
-			.split(
-				'data-live-station-action="' + type + '" data-live-station-name="',
-			)[1]
-			.split('"')[0];
-		return yardActionNamed(type, payload.replaceAll("&quot;", '"'))!;
-	};
-	const started = act(e, button(e, "yard-start"));
-	const deposit = button(started, "yard-deposit");
+	const started = act(e, press(e, "START PROJECT · MINER", "miner"));
+	const deposit = press(started, "DEPOSIT 20 t Alloys · MINER", "miner");
 	if (deposit.type !== "yard-deposit") throw Error("missing deposit");
-	const travel = reload(act(started, { ...deposit, quantity: 20 }));
+	const travel = reload(act(started, deposit));
 	expect(travel.commander.state.cargo.Alloys).toBeUndefined();
 	const other = dock(1);
 	const away = {
 		...travel,
 		commander: { ...other.commander, state: travel.commander.state },
 	};
-	expect(show(away)).toContain("START PROJECT · MINER");
-	expect(show(away)).not.toContain("Deposited 20 t");
+	expect(html(away, "miner")).toContain("START PROJECT · MINER");
+	expect(html(away, "miner")).not.toContain("Deposited 20 t");
 	expect(() => act(away, deposit)).toThrow();
 	const again = loaded(travel, 4);
-	expect(show(again)).toContain(
+	expect(html(again, "miner")).toContain(
 		"Required 22 t · Deposited 20 t · Eligible aboard 4 t · Outstanding 2 t",
 	);
-	expect(show(again)).toContain("DEPOSIT 2 t Alloys · MINER");
-	expect(show(again)).not.toContain("DEPOSIT 4 t");
-	const second = button(again, "yard-deposit");
+	expect(html(again, "miner")).toContain("DEPOSIT 2 t Alloys · MINER");
+	expect(html(again, "miner")).not.toContain("DEPOSIT 4 t");
+	const second = press(again, "DEPOSIT 2 t Alloys · MINER", "miner");
 	if (second.type !== "yard-deposit") throw Error("missing deposit");
 	expect(() => act(again, { ...second, quantity: 3 })).toThrow();
-	const complete = reload(act(again, { ...second, quantity: 2 }));
+	const complete = reload(act(again, second));
 	expect(complete.commander.state.cargo.Alloys).toBe(2);
-	expect(show(complete)).toContain("Outstanding 0 t");
-	expect(show(complete)).not.toContain("DEPOSIT ");
+	expect(html(complete, "miner")).toContain("Outstanding 0 t");
+	expect(html(complete, "miner")).not.toContain("DEPOSIT ");
 });
 test("project actions refuse a different dock, inaccessible hull, missing, or unowned material", () => {
 	const start = press(dock(), "START PROJECT · FREIGHTER");
