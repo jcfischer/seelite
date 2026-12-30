@@ -54,16 +54,18 @@ The recovered Machinery tonne in `stolen-resale` is in stock at
 
 ## Browser probes
 
-Hardware lane, one probe at a time, on the head with the review fixes:
+Hardware lane, one probe at a time, on the head with the round 2 review fixes:
 
-- `station-route-traffic`: passed (`/tmp/n1457-fix-route.log`). The real docking callback raised Metallic ore POOR at the destination from 28 t to 84 t with the switch off again, and a reload did not credit it twice.
-- `missing-freighter`: passed (`/tmp/n1457-fix-mf.log`).
+- `station-route-traffic`: passed (`/tmp/p1457a.log`). The real docking callback raised Metallic ore POOR at the destination from 28 t to 84 t with the switch off again, and a reload did not credit it twice.
+- `missing-freighter`: passed (`/tmp/p1457b.log`).
 
 The selector expands this diff to the broad set. This node ran only these two
 probes and claims no suite pass. It makes no visual judgement.
 
 ## Host gates
 
-- `npm test`: 12,517 passed, 0 failed, before the last guard test was added. That file then passed alone with 65 tests.
-- `npm run test:mutation:changed`: one survivor on the booked-load guard in `src/settle-freight.ts`. A test added after that run fails against the mutant, and the rerun on the final code left 0 survivors in 753 mutants across 14 files.
-- Typecheck, build, format, script lint, comment lint and launcher wiring passed.
+On the head with the round 2 review fixes:
+
+- `npm test`: 12,519 passed, 0 failed.
+- `npm run test:mutation:changed`: 0 survivors in 758 mutants across 14 files.
+- Typecheck, format, script lint and comment lint passed.
