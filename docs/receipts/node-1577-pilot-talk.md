@@ -54,6 +54,7 @@ hearing it from the refinery or from a passing ship.
 
 `scripts/probe-comms.mjs` now asks a station for its news twice. It lays out every
 approved line with the longest names in the galaxy. At its end it flies to a freighter,
-and to a miner, prospector and patrol if one is met, and asks each its questions. The
-Mayday that the freighter passes on is staged: the probe files a report with the
-station the freighter left. The headless tests use reports that the game filed itself.
+and to a miner, prospector and patrol if one is met, and asks each its questions. It
+prints each conversation that was not run because nobody came by. The Mayday that the
+freighter passes on is staged: the probe files a report with the station the freighter
+left. The headless tests use reports that the game filed itself.

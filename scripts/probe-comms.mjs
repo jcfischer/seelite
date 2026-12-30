@@ -172,6 +172,14 @@ try {
 					},
 				};
 			},
+			metShip: (id) => ({
+				galaxy: g.world.galaxy,
+				record: g.world.system.record,
+				actor: g.trafficActorByKey(id),
+				route: g.trafficRouteByKey(id),
+				plan: [...g.traffic.haulers].find((p) => p.actor.key === id),
+				contentsFor: (i) => g.traffic.contentsFor(i),
+			}),
 			ships: () =>
 				[...g.trafficContacts.keys()].filter((id) => g.hailTarget(id)?.crewed),
 			talker() {
@@ -1626,32 +1634,18 @@ try {
 			const g = window.__seelite;
 			const { flownLeg } = await import("/src/pilot-voyage.ts");
 			const { tradeOf } = await import("/src/pilot-lines.ts");
-			const shipOf = (id) => {
-				const actor = g.trafficActorByKey(id);
-				const route = g.trafficRouteByKey(id);
-				return {
-					galaxy: g.world.galaxy,
-					record: g.world.system.record,
-					actor,
-					route,
-					plan: [...g.traffic.haulers].find((p) => p.actor.key === id),
-					contentsFor: (i) => g.traffic.contentsFor(i),
-				};
+			const isWanted = (id) => {
+				const ship = window.__comms.metShip(id);
+				return (
+					tradeOf(ship.actor.hullId).voice === wanted && flownLeg(ship) !== null
+				);
 			};
 			const found = () =>
 				window.__comms.ships().find((id) => {
 					const at = g.hailTarget(id);
-					if (at.attacked || at.busy) return false;
-					const { actor } = shipOf(id);
-					return tradeOf(actor.hullId).voice === wanted && flownLeg(shipOf(id));
+					return !at.attacked && !at.busy && isWanted(id);
 				});
-			const flownBy = () =>
-				g.trafficRoutes.find(({ key }) => {
-					const { actor } = shipOf(key);
-					return (
-						tradeOf(actor.hullId).voice === wanted && flownLeg(shipOf(key))
-					);
-				});
+			const flownBy = () => g.trafficRoutes.find(({ key }) => isWanted(key));
 			for (let i = 0; i < 6000 && !found(); i++) {
 				const route = flownBy();
 				if (route) {
@@ -1664,16 +1658,16 @@ try {
 			const id = found();
 			if (!id) return null;
 			window.__comms.beside(id, 6);
-			const { actor, ...ship } = shipOf(id);
-			const { to } = flownLeg({ ...ship, actor });
+			const ship = window.__comms.metShip(id);
+			const { to } = flownLeg(ship);
 			const scanned = g.trafficManifest(
-				actor,
+				ship.actor,
 				g.carrierCondition(id).instanceOrdinal,
-				g.trafficVoyage(actor),
+				g.trafficVoyage(ship.actor),
 			);
 			return {
 				id,
-				destination: g.traffic
+				destination: ship
 					.contentsFor(to.system)
 					.stations.find((s) => s.id === to.stationId).name,
 				goods: scanned.map((line) => line.good.toLowerCase()),
@@ -1683,11 +1677,12 @@ try {
 	for (const voice of ["freighter", "miner", "prospector", "patrol"]) {
 		const met = await voyager(voice);
 		if (!met) {
-			check(
-				`a ${voice} under way was met`,
-				voice !== "freighter",
-				"none came by",
-			);
+			if (voice === "freighter")
+				check("a freighter under way was met", false, "none came by");
+			else
+				console.log(
+					`  --   the ${voice} conversation was not run: no ${voice} came by`,
+				);
 			continue;
 		}
 		await frames();
@@ -1735,58 +1730,57 @@ try {
 	}
 
 	const carrying = await voyager("freighter");
-	const mayday = await page.evaluate(async (id) => {
-		const g = window.__seelite;
-		const { flownLeg, voyageCalls } = await import("/src/pilot-voyage.ts");
-		const actor = g.trafficActorByKey(id);
-		const ship = {
-			galaxy: g.world.galaxy,
-			record: g.world.system.record,
-			actor,
-			route: g.trafficRouteByKey(id),
-			plan: [...g.traffic.haulers].find((p) => p.actor.key === id),
-			contentsFor: (i) => g.traffic.contentsFor(i),
-		};
-		const [dock] = voyageCalls(ship, flownLeg(ship), g.world.gameTime);
-		const { galaxy, index } = ship.record;
-		const report = {
-			incidentId: "staged",
-			system: index,
-			source: dock.station,
-			holder: dock.station,
-			kind: "mayday",
-			atS: dock.untilS,
-		};
-		const world = g.commerceWorld;
-		g.adoptWorld({
-			...world,
-			galaxies: world.galaxies.map((env) =>
-				env.galaxyIndex === galaxy
-					? { ...env, incidentReports: [report] }
-					: env,
-			),
-		});
-		return {
-			system: ship.record.name,
-			source: g.nameOfStation(
-				ship
-					.contentsFor(index)
-					.stations.find((s) => g.stationKey(s) === dock.station)?.id ?? "",
-			),
-		};
-	}, carrying.id);
-	await frames();
-	await talkTo();
-	const passedOn = await ask("Any news?");
-	await shot("freighter-mayday");
 	check(
-		"a freighter passes on the Mayday that its last dock heard",
-		passedOn.line?.includes(
-			` heard a freighter call for help near ${mayday.system}. That was `,
-		) && passedOn.line.endsWith(" ago."),
-		JSON.stringify({ mayday, passedOn }),
+		"a freighter to pass on a Mayday was met",
+		carrying !== null,
+		carrying?.id ?? "none came by",
 	);
-	await closeAll();
+	if (carrying) {
+		const mayday = await page.evaluate(async (id) => {
+			const g = window.__seelite;
+			const { flownLeg, voyageDocks } = await import("/src/pilot-voyage.ts");
+			const ship = window.__comms.metShip(id);
+			const [dock] = voyageDocks(ship, flownLeg(ship), g.world.gameTime);
+			const { galaxy, index } = ship.record;
+			const report = {
+				incidentId: "staged",
+				system: index,
+				source: dock.station,
+				holder: dock.station,
+				kind: "mayday",
+				atS: dock.untilS,
+			};
+			const world = g.commerceWorld;
+			g.adoptWorld({
+				...world,
+				galaxies: world.galaxies.map((env) =>
+					env.galaxyIndex === galaxy
+						? { ...env, incidentReports: [report] }
+						: env,
+				),
+			});
+			return {
+				system: ship.record.name,
+				source: g.nameOfStation(
+					ship
+						.contentsFor(index)
+						.stations.find((s) => g.stationKey(s) === dock.station)?.id ?? "",
+				),
+			};
+		}, carrying.id);
+		await frames();
+		await talkTo();
+		const passedOn = await ask("Any news?");
+		await shot("freighter-mayday");
+		check(
+			"a freighter passes on the Mayday that its last dock heard",
+			passedOn.line?.includes(
+				` heard a freighter call for help near ${mayday.system}. That was `,
+			) && passedOn.line.endsWith(" ago."),
+			JSON.stringify({ mayday, passedOn }),
+		);
+		await closeAll();
+	}
 } finally {
 	await browser.close();
 }
