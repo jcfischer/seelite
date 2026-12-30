@@ -65,6 +65,7 @@ import {
 	FUEL_CR_PER_LY,
 	listsCommodity,
 	type MarketStation,
+	marketStationOf,
 	marketQuote,
 	marketRow,
 	type QuoteFn,
@@ -82,6 +83,17 @@ import {
 	yardBill,
 	yardQuote,
 } from "./yard-terms";
+
+import {
+	cancelYard,
+	depositYard,
+	realYard,
+	reclaimYard,
+	supplyYard,
+	yardProjectAt,
+	type YardLocation,
+	type YardProject,
+} from "./yard-custody";
 
 export const FIRST_ORE_NOTICE =
 	"First ore sold. A dedicated mining ship like the Longwall earns far more per hour.";
@@ -120,6 +132,7 @@ export const recoveredLocked = (
 
 export interface CommanderState {
 	accounting?: CommodityAccount;
+	yardProjects?: readonly YardProject[];
 	firstOreNoticeSeen?: true;
 	raiderCash?: RaiderCash;
 	credits: number;
@@ -218,7 +231,25 @@ export const newCommander = (hull: HullId): CommanderState => ({
 	hull,
 });
 
+export type YardAction =
+	| { type: "yard-deposit"; hull: HullId; good: string; quantity: number }
+	| { type: "yard-reclaim"; good: string; quantity: number }
+	| { type: "yard-cancel" };
+
+const YARD_ACTION_TYPES: ReadonlySet<unknown> = new Set<YardAction["type"]>([
+	"yard-deposit",
+	"yard-reclaim",
+	"yard-cancel",
+]);
+
+export const isYardActionType = (type: unknown): type is YardAction["type"] =>
+	YARD_ACTION_TYPES.has(type);
+
+const isYardAction = (action: StationAction): action is YardAction =>
+	isYardActionType(action.type);
+
 export type StationAction =
+	| YardAction
 	| { type: "buy-module"; slot: string; module: FittedModule }
 	| { type: "buy-missiles"; slot: string }
 	| { type: "remove-module"; slot: string }
@@ -248,6 +279,7 @@ export type StationAction =
 
 export interface StationCommerceInput {
 	manufacture?: boolean;
+	yardLocation?: YardLocation;
 	stockMovements?: Readonly<Record<string, number>>;
 	occupiedRescueBerths?: readonly string[];
 	services?: Partial<Record<CapabilityService, boolean>>;
@@ -313,6 +345,7 @@ export type ConsoleInput = Omit<StationCommerceInput, "action">;
  * nobody will ever read, and no type says so.
  */
 export type CommerceRefusal =
+	| "yard-project"
 	| "commit-pending"
 	| "market-damaged"
 	| "equipment-damaged"
@@ -558,13 +591,37 @@ export function manufactureQuote(
 	return yardQuote({
 		bill,
 		...prices,
-		cargo: input.commander.cargo,
+		cargo: yardSupply(input, item),
 		referenceCr: {
 			Alloys: priceAt(input, commodity("Alloys"), quote).q.buyCr,
 			Machinery: priceAt(input, commodity("Machinery"), quote).q.buyCr,
 			Computers: priceAt(input, commodity("Computers"), quote).q.buyCr,
 		},
 	});
+}
+
+function yardSupply(
+	input: ConsoleInput,
+	item: YardItem,
+): Readonly<Record<string, number>> {
+	const p =
+		"hull" in item && input.yardLocation
+			? yardProjectAt(
+					input.commander,
+					input.yardLocation.galaxyIndex,
+					input.stationKey,
+				)
+			: undefined;
+	if (!p || !("hull" in item) || p.hull !== item.hull)
+		return input.commander.cargo;
+	const cargo = { ...input.commander.cargo };
+	for (const [g, share] of Object.entries(p.deposited))
+		cargo[g] = Number(
+			((accountOf(input.commander).basis[g]?.heldMass ?? 0n) +
+				share.totalMass) /
+				massFromNative(1, nativeGrams(g)),
+		);
+	return cargo;
 }
 
 function contribute(
@@ -639,6 +696,7 @@ function stationTransaction(
 	quote: QuoteFn,
 ): StationCommerceResult {
 	const { action } = input;
+	if (isYardAction(action)) return yardTransaction(input, action);
 	if (action.type === "buy-module") {
 		const row = moduleStock(input).find(
 			(r) =>
@@ -1190,7 +1248,18 @@ export function hullOffer(
 	const reached = { ...base, reach };
 	if (input.occupiedRescueBerths?.length)
 		return { ...rejected(input, "berth-occupied"), ...reached };
-	const contributed = contribute(commander, manufacture);
+	let supplied = commander;
+	const project =
+		input.manufacture && input.yardLocation
+			? yardProjectAt(
+					commander,
+					input.yardLocation.galaxyIndex,
+					input.stationKey,
+				)
+			: undefined;
+	if (project?.status === "open" && project.hull === hull && manufacture)
+		supplied = supplyYard(commander, project, manufacture);
+	const contributed = contribute(supplied, manufacture);
 	const moved = transferLoadout(commander.loadout, hull);
 	const transferred: CommanderState = {
 		...contributed,
@@ -1320,3 +1389,73 @@ export const shipyardScreen = (input: ConsoleInput): readonly HullOffer[] =>
 	input.station.type === "shipyard"
 		? PURCHASABLE_HULL_IDS.map((hull) => hullOffer(input, hull))
 		: [];
+
+type ReservableHullRefusal =
+	| "insufficient-credits"
+	| "hull-hold"
+	| "berth-occupied";
+
+const RESERVABLE_HULL_REFUSALS: ReadonlySet<string> =
+	new Set<ReservableHullRefusal>([
+		"insufficient-credits",
+		"hull-hold",
+		"berth-occupied",
+	]);
+
+export type ReservableHullOffer =
+	| Extract<HullOffer, { accepted: true }>
+	| (Extract<HullOffer, { accepted: false }> & {
+			reason: ReservableHullRefusal;
+	  });
+
+export const canReserveFor = (offer: HullOffer): offer is ReservableHullOffer =>
+	!offer.reason || RESERVABLE_HULL_REFUSALS.has(offer.reason);
+
+function yardTransaction(
+	input: ConsoleInput,
+	action: YardAction,
+): StationCommerceResult {
+	const location = input.yardLocation;
+	if (!input.manufacture || !location)
+		return rejected(input, "hull-unavailable");
+	const station = realYard(location, input.stationKey);
+	if (
+		!station ||
+		JSON.stringify(marketStationOf(station, location.seed)) !==
+			JSON.stringify(input.station)
+	)
+		return rejected(input, "hull-unavailable");
+	const project = yardProjectAt(
+		input.commander,
+		location.galaxyIndex,
+		input.stationKey,
+	);
+	let commander: CommanderState | null = null;
+	if (action.type === "yard-deposit") {
+		if (project && (project.hull !== action.hull || project.status !== "open"))
+			return rejected(input, "yard-project");
+		if (!(PURCHASABLE_HULL_IDS as readonly string[]).includes(action.hull))
+			return rejected(input, "hull-unavailable");
+		const offer = hullOffer(input, action.hull);
+		if (!canReserveFor(offer)) return rejected(input, offer.reason);
+		commander = depositYard(input.commander, {
+			...action,
+			galaxyIndex: location.galaxyIndex,
+			station: input.stationKey,
+		});
+	} else {
+		if (!project) return rejected(input, "yard-project");
+		if (action.type === "yard-cancel") {
+			if (project.status !== "open") return rejected(input, "invalid-quantity");
+			commander = cancelYard(input.commander, project);
+		} else
+			commander = reclaimYard(
+				input.commander,
+				project,
+				action.good,
+				action.quantity,
+			);
+	}
+	if (!commander) return rejected(input, "invalid-quantity");
+	return { accepted: true, reason: null, commander, deficits: input.deficits };
+}

@@ -6,7 +6,11 @@ import { generateGalaxy } from "../src/galaxy";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { addDeficit, decayDeficit, marketStationOf } from "../src/market";
 import { TOP_RUNGS } from "../src/ladder";
-import { newCommander, transactAtStation } from "../src/station-commerce";
+import {
+	isYardActionType,
+	newCommander,
+	transactAtStation,
+} from "../src/station-commerce";
 import {
 	requestCommitRefusal,
 	stationMarketScreen,
@@ -204,6 +208,7 @@ const dockedPilot = () => {
 			"dockedStationContext",
 		],
 		{
+			isYardActionType,
 			marketStationOf,
 			transactAtStation,
 			requestCommitRefusal,

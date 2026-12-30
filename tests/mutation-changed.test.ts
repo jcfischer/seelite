@@ -33,6 +33,29 @@ const mutationJob = () => {
 };
 
 describe("changed-line mutation selection", () => {
+	test("yard custody stays selected for commerce and save mutations when shorter tests fill the limit", () => {
+		const yard = "tests/yard-custody.test.ts";
+		const sources = ["src/station-commerce.ts", "src/save-envelope.ts"];
+		const paths = [
+			yard,
+			...sources,
+			...sources.map((s) =>
+				s.replace("src/", "tests/").replace(".ts", ".test.ts"),
+			),
+		];
+		const files = new Map(paths.map((p) => [p, readFileSync(p, "utf8")]));
+		for (let i = 0; i < 10; i++)
+			files.set(
+				`tests/a${i}.test.ts`,
+				sources.map((s) => `import "../${s.slice(0, -3)}"`).join("\n"),
+			);
+		const index = moduleIndex(files);
+		for (const source of sources)
+			expect(
+				testsFor(source, index, { changedTests: new Set(files.keys()) }),
+			).toContain(yard);
+	});
+
 	test("custody integration tests supplement same-stem tests without side-effect imports", () => {
 		const paths = [
 			"src/hold.ts",

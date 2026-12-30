@@ -209,6 +209,7 @@ import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
 import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
+	isYardActionType,
 } from "./station-commerce";
 import { type BoardFacts, StationBoard } from "./station-board";
 import { StationCommits } from "./station-commit";
@@ -991,6 +992,9 @@ import {
 	scoopAttempt,
 	stepCanisters,
 } from "./raider-wreck";
+import { yardActionNamed, yardControls } from "./yard-controls";
+import { yardProjectAt } from "./yard-custody";
+import { adoptYardCommerce, yardCommerceEnvelope } from "./holdings";
 import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import { buildRelayMesh } from "./relay-mesh";
@@ -3080,6 +3084,7 @@ class Game {
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
 	private stationConsoleAvailabilityKey = "";
+	yardManufacture = false;
 	private readonly stationCommits = new StationCommits({
 		saveStore: () => this.saveStore,
 		docked: () => this.commanderRecord().dockedAt !== null,
@@ -5216,6 +5221,11 @@ class Game {
 			onRefineryGood: (good) => this.refinery.chooseGood(good),
 			onRefineryTonnes: (tonnes) => this.refinery.setTonnes(tonnes),
 			onStationAction: (type, name) => {
+				if (isYardActionType(type)) {
+					const action = yardActionNamed(type, name);
+					if (action) this.transactStation(action);
+					return;
+				}
 				this.outfittingCandidate = "";
 				if (type === "buy-module") {
 					try {
@@ -20334,6 +20344,8 @@ class Game {
 		this.stationConsoleCacheKey = key;
 		this.stationConsoleCacheStationId = this.dock.stationId;
 		this.stationConsoleMarketSampleS = sampleS;
+		const shipyardOffers =
+			market.type === "shipyard" ? shipyardScreen(consoleInput) : null;
 		this.stationConsoleCache = {
 			outfitting:
 				this.stationConsoleTab === "Equipment"
@@ -20352,13 +20364,13 @@ class Game {
 			market: freshMarket ?? readMarket(),
 			equipment: equipmentScreen(consoleInput),
 			// #556 D1, D8: the Shipyard tab, at shipyards and nowhere else.
-			shipyard:
-				market.type === "shipyard"
-					? {
-							flown: this.commander.hull,
-							offers: shipyardScreen(this.consoleInput(context)),
-						}
-					: null,
+			shipyard: shipyardOffers
+				? {
+						flown: this.commander.hull,
+						offers: shipyardOffers,
+						projectHtml: yardControls(consoleInput, shipyardOffers),
+					}
+				: null,
 			credits: this.commander.credits,
 			hold,
 			refinery: this.refinery.console(context, services),
@@ -21540,6 +21552,8 @@ class Game {
 		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
 	): ConsoleInput {
 		return {
+			manufacture: this.yardManufacture,
+			yardLocation: { seed: this.world.seed, galaxyIndex: context.galaxyIndex },
 			commander: this.commander,
 			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
@@ -21639,6 +21653,19 @@ class Game {
 			this.updateCockpit();
 			return false;
 		}
+		const projectPurchase =
+			action.type === "buy-hull" &&
+			this.yardManufacture &&
+			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
+				action.hull;
+		if (isYardActionType(action.type) || projectPurchase) {
+			void this.commitYardStation(
+				action,
+				this.consoleInput(context),
+				result.notice,
+			);
+			return true;
+		}
 		this.clearStationRefusal();
 		if (result.notice) this.stationConsoleMessage = result.notice;
 		// The adopt point delivers a bought hull, saves, bumps the console and
@@ -21653,6 +21680,53 @@ class Game {
 			}),
 		);
 		return true;
+	}
+
+	/** Saves the yard footprint before adoption: https://github.com/jcfischer/seelite/issues/1455 */
+	private async commitYardStation(
+		action: StationAction,
+		input: ConsoleInput,
+		notice?: string,
+	): Promise<void> {
+		const hullPurchase = action.type === "buy-hull";
+		const saved = this.stationCommits.run("yard", {
+			opened: () => {
+				this.stationConsoleMessage = hullPurchase
+					? "Saving hull purchase…"
+					: "Saving yard materials…";
+				this.stationConsoleRevision++;
+				this.updateCockpit();
+			},
+			apply: (envelope) => yardCommerceEnvelope(envelope, input, action),
+			adopt: (committed) =>
+				this.adoptHoldings(
+					adoptYardCommerce(
+						this.holdings(),
+						this.commerceWorld,
+						committed,
+						input.yardLocation!.galaxyIndex,
+						action,
+					),
+				),
+		});
+		try {
+			const outcome = saved ? await saved : "unavailable";
+			if (outcome === "committed")
+				this.stationConsoleMessage = hullPurchase
+					? (notice ?? "Hull purchased.")
+					: "Yard materials saved.";
+			else if (outcome === "uncertain")
+				this.stationConsoleMessage =
+					"The save is uncertain; reload before retrying.";
+			else
+				this.stationConsoleMessage =
+					"Save failed or changed. Nothing further committed.";
+		} catch (error) {
+			this.stationConsoleMessage =
+				error instanceof Error ? error.message : String(error);
+		}
+		this.stationConsoleRevision++;
+		this.updateCockpit();
 	}
 
 	/** Resolves the live dock session once for rendering and commerce actions. */
