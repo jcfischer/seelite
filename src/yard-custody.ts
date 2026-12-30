@@ -33,6 +33,7 @@ export interface YardProject {
 	readonly galaxyIndex: number;
 	readonly station: CarrierKey;
 	readonly hull: HullId;
+	readonly wholeTonnes?: true;
 	readonly status: "open" | "returns";
 	readonly deposited: Readonly<Partial<Record<YardMaterial, RemovedShare>>>;
 	readonly reclaimable: Readonly<Partial<Record<YardMaterial, RemovedShare>>>;
@@ -148,7 +149,11 @@ function replace(commander: CommanderState, p: YardProject): CommanderState {
 	const others = (commander.yardProjects ?? []).filter(
 		(r) => r.galaxyIndex !== p.galaxyIndex || r.station !== p.station,
 	);
-	if (Object.keys(p.deposited).length || Object.keys(p.reclaimable).length)
+	if (
+		(p.wholeTonnes && p.status === "open") ||
+		Object.keys(p.deposited).length ||
+		Object.keys(p.reclaimable).length
+	)
 		others.push(p);
 	const { yardProjects: _, ...rest } = commander;
 	return others.length
@@ -160,6 +165,32 @@ function replace(commander: CommanderState, p: YardProject): CommanderState {
 				),
 			}
 		: rest;
+}
+export function startYard(
+	commander: CommanderState,
+	galaxyIndex: number,
+	station: CarrierKey,
+	hull: HullId,
+) {
+	return replace(commander, {
+		galaxyIndex,
+		station,
+		hull,
+		status: "open",
+		wholeTonnes: true,
+		deposited: {},
+		reclaimable: {},
+	});
+}
+export const yardAddress = (galaxyIndex: number, station: CarrierKey) =>
+	`${galaxyIndex}/${station}`;
+export function depositTicket(p: YardProject, good: YardMaterial) {
+	return [
+		yardAddress(p.galaxyIndex, p.station),
+		p.hull,
+		good,
+		yardUnits(p.deposited[good]),
+	].join("/");
 }
 function setShare(
 	shares: YardProject["deposited"],
@@ -177,6 +208,7 @@ export function depositYard(
 		galaxyIndex: number;
 		station: CarrierKey;
 		hull: HullId;
+		ticket?: string;
 		good: string;
 		quantity: number;
 	},
@@ -194,6 +226,13 @@ export function depositYard(
 	const existing = yardProjectAt(commander, galaxyIndex, station);
 	if (existing && (existing.hull !== hull || existing.status !== "open"))
 		return null;
+	if (existing?.wholeTonnes) {
+		if (
+			!Number.isSafeInteger(quantity) ||
+			target.ticket !== depositTicket(existing, good)
+		)
+			return null;
+	} else if (target.ticket !== undefined) return null;
 	const project: YardProject = existing ?? {
 		galaxyIndex,
 		station,
@@ -210,7 +249,7 @@ export function depositYard(
 		bill.find((r) => r.good === good)!.tonnes,
 	);
 	const amount =
-		quantity === massUnits(limit)
+		!project.wholeTonnes && quantity === massUnits(limit)
 			? limit
 			: massFromNative(quantity, nativeGrams(good));
 	if (amount > limit) return null;
@@ -348,6 +387,7 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 					"status",
 					"deposited",
 					"reclaimable",
+					"wholeTonnes",
 				].includes(k),
 		)
 	)
@@ -364,10 +404,23 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 		fail();
 	const deposited = parseShares(p.deposited),
 		reclaimable = parseShares(p.reclaimable);
-	if (!Object.keys(deposited).length && !Object.keys(reclaimable).length)
+	if (p.wholeTonnes !== undefined && p.wholeTonnes !== true) fail();
+	if (
+		!(p.wholeTonnes && p.status === "open") &&
+		!Object.keys(deposited).length &&
+		!Object.keys(reclaimable).length
+	)
 		fail();
 	if (p.status === "returns" && Object.keys(deposited).length) fail();
 	for (const row of yardBill({ hull })!) {
+		if (
+			p.wholeTonnes &&
+			deposited[row.good] &&
+			deposited[row.good]!.totalMass %
+				massFromNative(1, nativeGrams(row.good)) !==
+				0n
+		)
+			fail();
 		const total =
 			(deposited[row.good]?.totalMass ?? 0n) +
 			(reclaimable[row.good]?.totalMass ?? 0n);
@@ -378,6 +431,7 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 		station,
 		hull,
 		status: p.status as YardProject["status"],
+		...(p.wholeTonnes ? { wholeTonnes: true as const } : {}),
 		deposited,
 		reclaimable,
 	};
