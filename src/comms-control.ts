@@ -430,8 +430,7 @@ export class CommsControl {
 			this.comms = tell(this.comms, id, this.host.requestDocking(id));
 		if (effect.do.kind === "offer-aid")
 			this.comms = tell(this.comms, id, this.host.offerAid(id));
-		if (effect.do.kind === "hear-report" && effect.report)
-			this.host.hearReport(effect.party, effect.report);
+		if (effect.report) this.host.hearReport(effect.party, effect.report);
 	}
 
 	private close(ended: Ended): void {
