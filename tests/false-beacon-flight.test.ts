@@ -79,6 +79,7 @@ async function flight(mode: TrapMode, state: Record<string, unknown> = {}) {
 		facts: () => ({ own: {}, record: {}, reports: [], found: new Set() }),
 		requestDocking: () => "",
 		offerAid: () => "",
+		hearReport: () => {},
 		shipSays: () => {},
 		tone: (sound) =>
 			sound === "distress" ? game.soundDistress() : game.consoleNotify(),

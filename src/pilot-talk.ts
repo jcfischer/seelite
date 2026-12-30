@@ -1,0 +1,126 @@
+import type { CarrierKey } from "./carrier-key";
+import type { ManifestLine } from "./carrier-manifest";
+import type { SpeakerFacts } from "./conversation";
+import type { SystemRecord } from "./galaxy";
+import { stationReportFacts } from "./incident-reports";
+import type { Standing } from "./legal";
+import {
+	cargoFacts,
+	chartedFieldHost,
+	pilotFacts,
+	stationShortage,
+	withStationFacts,
+} from "./pilot-facts";
+import { localOverdue, stationOverdue } from "./pilot-news";
+import {
+	type FlownLeg,
+	flownLeg,
+	legDueAtS,
+	type MetShip,
+} from "./pilot-voyage";
+import type { TrafficCruiseCache } from "./station-route";
+import type { Station } from "./system";
+import type { WorldState } from "./world-state";
+
+/** An ordinary ship the pilot is talking to. */
+export interface TalkingShip extends MetShip {
+	readonly instance: number;
+	readonly voyage: number;
+	readonly manifest: readonly ManifestLine[];
+	readonly homeSeed: number;
+}
+
+/** What the game knows at the moment of asking. */
+export interface TalkMoment {
+	readonly world: WorldState;
+	readonly now: number;
+	readonly standing: Standing;
+	readonly cruiseCache?: TrafficCruiseCache;
+}
+
+/** What ordinary ships and stations answer from. It keeps each leg's arrival
+ *  time, because working one out replays the rest of the leg. */
+export class PilotTalk {
+	private flown: {
+		readonly id: string;
+		readonly leg: FlownLeg | null;
+		readonly dueAtS: number | null;
+	} | null = null;
+
+	station(
+		{ world, now }: Pick<TalkMoment, "world" | "now">,
+		record: SystemRecord,
+		station: Pick<Station, "id" | "localCarrierId">,
+		key: CarrierKey,
+	): SpeakerFacts {
+		const place = {
+			galaxy: record.galaxy,
+			system: record.index,
+			stationId: station.id,
+		};
+		return withStationFacts(stationReportFacts(world, record.galaxy, key), {
+			shortage: stationShortage(world, record, station),
+			overdue: stationOverdue(world, place, now),
+		});
+	}
+
+	ship(moment: TalkMoment, ship: TalkingShip): SpeakerFacts {
+		const { world, now, standing } = moment;
+		const { record, actor, route, contentsFor } = ship;
+		const { leg, dueAtS } = this.legOf(moment, ship);
+		const inLocalTrade = actor.vocation === "local";
+		const host = chartedFieldHost(record, contentsFor(record.index));
+		return pilotFacts({
+			heading: leg && {
+				station: stationName(ship, leg.to.system, leg.to.stationId),
+				dueAtS: dueAtS !== null && dueAtS > now ? dueAtS : null,
+			},
+			cargo: cargoFacts({
+				systemSeed: ship.homeSeed,
+				key: actor.key,
+				instance: ship.instance,
+				voyage: ship.voyage,
+				direction:
+					leg?.direction ??
+					(route.phase === "parked-home" ? "return" : "outbound"),
+				manifest: ship.manifest,
+			}),
+			standing,
+			rockNear: host && stationName(ship, record.index, host),
+			reports: inLocalTrade
+				? localOverdue(
+						world,
+						{ galaxy: record.galaxy, system: record.index },
+						actor.key,
+						now,
+					)
+				: [],
+			now,
+		});
+	}
+
+	private legOf({ now, cruiseCache }: TalkMoment, ship: TalkingShip) {
+		const { record, actor, route, instance, voyage } = ship;
+		const id = JSON.stringify([
+			record.seed,
+			record.galaxy,
+			record.index,
+			actor.key,
+			instance,
+			voyage,
+			route.phase,
+			route.visitReturnDepartureAtS,
+		]);
+		if (this.flown?.id === id) return this.flown;
+		const leg = flownLeg(ship);
+		const dueAtS = leg && legDueAtS(ship, leg, now, cruiseCache);
+		this.flown = { id, leg, dueAtS };
+		return this.flown;
+	}
+}
+
+const stationName = (
+	{ contentsFor }: Pick<MetShip, "contentsFor">,
+	system: number,
+	stationId: string,
+): string => contentsFor(system).stations.find((s) => s.id === stationId)!.name;

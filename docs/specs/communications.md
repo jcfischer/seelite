@@ -3,8 +3,10 @@
 Status: approved by the principal on 2026-12-24. §9 was amended the same day (#1575).
 The lines that #1575 ships were approved on 2026-12-25 for the first iteration: every
 opening, goodbye and refusal, the ship's own lines, the words of the screen and the
-changelog sentence. The other samples in §11 are not approved yet. The principal
-flies #1575 and judges the number of replies after it is merged.
+changelog sentence. The lines of ordinary pilots, stations and raiders in §11 were
+approved on 2026-12-30 for #1577. The two lines of the rescued survivor (#1578) are
+not approved yet. The principal flies #1575 and
+judges the number of replies after it is merged.
 Node: [#1573](https://github.com/jcfischer/seelite/issues/1573) on map #460.
 Date: 2026-12-24.
 
@@ -159,6 +161,7 @@ interface TopicRow {
 	say: string;                 // the pilot's words, at most 40 characters
 	answer: readonly string[];   // in order, each at most 90 characters
 	again?: readonly string[];   // the answer when it has been asked before
+	news?: Record<string, readonly string[]>; // by kind of report; answer is said when there is none
 	when?: (facts: SpeakerFacts) => boolean;
 	about?: SubjectId;           // something in the hold or the Journal
 	unlocks?: readonly string[];
@@ -228,8 +231,8 @@ make it newer. A speaker with no report says that it has heard nothing.
 **T16. A pilot may decline.** A speaker never states a false route or cargo. The
 one exception is an authored deception. The false distress call of #1452 gives no
 clue that it is false (principal, 2026-12-27). A ship carrying contraband declines to name its cargo. One in four of
-the other ships also declines, drawn from its carrier instance, so that silence
-proves nothing. Standing plays no part in the choice, so neither an answer nor a
+the other ships also declines, drawn from its carrier instance, voyage and leg, so that
+silence proves nothing, and neither does a ship that answered on an earlier trip. Standing plays no part in the choice, so neither an answer nor a
 silence says whether a ship is Wanted.
 
 **T17. An answer about cargo names the main good and nothing else.** It gives no
@@ -569,12 +572,15 @@ lives and removes no assertion.
 | `scripts/lib/destination-hooks.mjs` | The charge line |
 | `scripts/capture-views.mjs`, `scripts/lib/view-set.mjs` | The `raider-log` view of the canonical set |
 
-## 11. Sample lines
+## 11. Lines
 
 The principal approved the openings, the goodbyes, the patrol's line under attack and
-the two docking answers on 2026-12-25, for the first iteration (#1575). The other
-lines are samples awaiting approval, and none of them may ship before the principal
-has read and edited it (S6). Words in braces are operands. They follow the script rules
+the two docking answers on 2026-12-25, for the first iteration (#1575), and every
+other line of the freighter, patrol, miner, prospector, station and raider on
+2026-12-30 (#1577). The survivor's two lines are samples, and neither may ship before
+the principal has read and edited it (S6). A change to an approved line needs a new
+yes. Words in braces are operands. A length of time is said in words, such as
+`12 minutes`. They follow the script rules
 S1 to S5: say who is speaking, say what is happening first, and let people sound
 different.
 
@@ -586,9 +592,14 @@ different.
 | Where are you headed? | `{destination}. I'm due there in {time}.` |
 | What are you carrying? | `Mostly {good}.` |
 | The same, declined | `That's between me and the buyer.` |
-| Any news? | `{source} says a load of {good} from {origin} never arrived. That was {age} ago.` |
-| The same, with no report | `I've heard nothing. I only talk to the dock.` |
-| Asked again | `Still {destination}. Nothing has changed.` |
+| Any news? Overdue | `{source} says a load of {good} from {origin} never arrived. That was {age} ago.` |
+| Any news? Mayday | `{source} heard a freighter call for help near {system}. That was {age} ago.` |
+| Any news? Silent | `{source} heard a Mayday near {system}, and then it stopped. That was {age} ago.` |
+| Any news? None | `I've heard nothing. I only talk to the dock.` |
+| Route, again | `Still {destination}. Nothing has changed.` |
+| Cargo, again | `Still {good}. It's the same load.` |
+| Cargo declined, again | `I told you, that's between me and the buyer.` |
+| News, again | `You've had all my news.` |
 | Goodbye | `Right. {ship} out.` |
 
 **Patrol.** Cares about the law. It sends no help, because nothing in the game
@@ -597,9 +608,17 @@ answers a call yet (#428).
 | Moment | Line |
 | --- | --- |
 | Opening | `{ship}, patrol. Go ahead.` |
-| Is my record clean? (Clean) | `Your record is clean. Keep it that way.` |
-| The same (Wanted) | `No. You're wanted here, and the shipyards won't take you until that passes.` |
-| Any trouble about? | `{source} reported a missing freighter {age} ago. I have nothing newer.` |
+| Is my record clean? Clean | `Your record is clean. Keep it that way.` |
+| The same, Wanted | `No. You're wanted here, and the shipyards won't take you until that passes.` |
+| Any trouble about? Overdue | `{source} reported a load of {good} overdue, {age} ago. I have nothing newer.` |
+| Any trouble about? Mayday | `{source} heard a freighter call for help near {system}, {age} ago. I have nothing newer.` |
+| Any trouble about? Silent | `{source} heard a Mayday near {system} go silent, {age} ago. Nobody had answered it.` |
+| Any trouble about? None | `Nothing reported. I'd like it to stay that way.` |
+| Where are you headed? | `I'm on patrol. I don't give out my route.` |
+| Record, again, Clean | `Still clean.` |
+| Record, again, Wanted | `You're still wanted here.` |
+| Trouble, again | `Nothing new since you last asked.` |
+| Route, again | `I told you, I don't give out my route.` |
 | Under attack | `Not now. I'm in a fight.` |
 | Goodbye | `Patrol out.` |
 
@@ -610,7 +629,15 @@ answers a call yet (#428).
 | Opening | `Hello there. {ship}, mining ship. It's nice to hear a voice.` |
 | Where are you headed? | `{destination}. I'll sleep when I've docked.` |
 | What are you carrying? | `Mostly {good}. Nothing worth stealing, if that's why you ask.` |
-| Any news? | `A freighter is missing. I have that from {source}, and it's {age} old, so ask them if there's more.` |
+| The same, declined | `I'd sooner not say. Nothing personal.` |
+| Any news? Overdue | `A load of {good} is late. I have that from {source}, and it's {age} old.` |
+| Any news? Mayday | `Somebody called Mayday near {system}. I have that from {source}, and it's {age} old.` |
+| Any news? Silent | `There was a Mayday near {system}, then nothing. That's from {source}, {age} ago.` |
+| Any news? None | `No news here. I've had nobody to talk to.` |
+| Route, again | `Still {destination}, and I still haven't slept.` |
+| Cargo, again | `Still {good}, same as before.` |
+| Cargo declined, again | `I'd still sooner not say.` |
+| News, again | `That's all I know.` |
 | Goodbye | `Good talking to you. Fly safe.` |
 
 **Prospector.** Cares about places and says little about its own plans.
@@ -620,7 +647,15 @@ answers a call yet (#428).
 | Opening | `{ship}, prospector. What do you need?` |
 | Where are you headed? | `{destination}. I don't talk about where I go after that.` |
 | Know any good rock? | `There's a charted field near {body}. Everyone knows that one.` |
-| What are you carrying? (declined) | `If I told you, you'd go and look for it.` |
+| What are you carrying? (always declined) | `If I told you, you'd go and look for it.` |
+| Any news? Overdue | `{source} was still waiting for a load of {good}, {age} ago.` |
+| Any news? Mayday | `{source} heard a Mayday near {system}, {age} ago. I'd be careful there.` |
+| Any news? Silent | `{source} heard a Mayday near {system}, {age} ago. It went quiet, and nobody had answered.` |
+| Any news? None | `Nobody tells me anything, and I don't ask.` |
+| Route, again | `{destination}, as I said.` |
+| Good rock, again | `Only the one near {body}.` |
+| Cargo, again | `No. Go and find your own.` |
+| News, again | `I've nothing new for you.` |
 | Goodbye | `All right. {ship} out.` |
 
 **Raider.** Wants cargo and not a fight.
@@ -628,10 +663,14 @@ answers a call yet (#428).
 | Moment | Line |
 | --- | --- |
 | Demand | `Drop your cargo, pilot, and I'll let you go. Don't take long.` |
-| Refuse | `Your choice.` |
-| Drop the {good} | `Good. Now keep flying.` |
-| Bluff that works | `I see them. Another time.` |
-| Bluff that fails | `I've looked. There's nobody there.` |
+| The pilot refuses (pilot) | `I'm keeping my cargo.` |
+| Raider's answer | `Your choice.` |
+| The pilot gives in (pilot) | `Take the {tonnes} t of {good}.` |
+| Raider's answer | `Good. Now keep flying.` |
+| The pilot bluffs (pilot) | `There's a patrol on its way.` |
+| The bluff works | `I see them. Another time.` |
+| The bluff fails | `I've looked. There's nobody there.` |
+| The pilot says nothing for 12 seconds | `No answer? Have it your way.` |
 
 **Station.** Approach control is brief and exact.
 
@@ -641,7 +680,10 @@ answers a call yet (#428).
 | Request docking (granted) | `Clearance granted. Proceed to your berth.` |
 | Request docking (hostile) | `Docking request denied. You are hostile.` |
 | What are you short of? | `{good}. We'll buy what you bring.` |
-| Any news? | `{source} reported a load of {good} overdue, {age} ago. Nothing since.` |
+| Any news? Overdue | `{source} reported a load of {good} overdue, {age} ago. Nothing since.` |
+| Any news? None | `Nothing overdue that we know of.` |
+| Shortage, again | `Still {good}.` |
+| News, again | `Nothing new to report.` |
 | Goodbye | `{station} out.` |
 
 The two docking answers are the lines that `src/comms.ts` already speaks.

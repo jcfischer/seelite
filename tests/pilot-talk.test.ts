@@ -1,0 +1,660 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { chartedField } from "../src/asteroid-field";
+import { carrierKey } from "../src/carrier-key";
+import { carrierManifest } from "../src/carrier-manifest";
+import {
+	CARGO_DECLINE_SHARE,
+	choose,
+	createComms,
+	hail,
+	hangUp,
+	nextLine,
+	type Party,
+	type Report,
+	replies,
+	type SpeakerFacts,
+	spokenSpan,
+	topicBook,
+} from "../src/conversation";
+import { generateGalaxy } from "../src/galaxy";
+import {
+	buildHaulerPlans,
+	type HaulerPlan,
+	inboundCandidates,
+	routeVoyages,
+} from "../src/inter-system-traffic";
+import { commodity } from "../src/market";
+import { cargoFacts, stationShortage } from "../src/pilot-facts";
+import { tradeOf, voiced } from "../src/pilot-lines";
+import { hearOverdue, localOverdue, stationOverdue } from "../src/pilot-news";
+import { PilotTalk, type TalkingShip } from "../src/pilot-talk";
+import { PILOT_TOPICS, RADIO_TOPICS } from "../src/pilot-topics";
+import {
+	flownLeg,
+	legDueAtS,
+	type MetShip,
+	voyageCalls,
+} from "../src/pilot-voyage";
+import { projectSystemTrafficAuthority } from "../src/station-route";
+import { generateContents, type SystemContents } from "../src/system";
+import { newWorld, type WorldState } from "../src/world-state";
+import { incident } from "./helpers/shipment-incident";
+
+const SEED = 47;
+const SYSTEM = 2;
+const galaxy = generateGalaxy(SEED, 0);
+const record = galaxy.systems[SYSTEM];
+const contents = new Map<number, SystemContents>();
+const contentsFor = (index: number) => {
+	const known = contents.get(index) ?? generateContents(galaxy.systems[index]);
+	contents.set(index, known);
+	return known;
+};
+const plans: HaulerPlan[] = [
+	...buildHaulerPlans(galaxy, SYSTEM, contentsFor),
+	...inboundCandidates(galaxy, SYSTEM, contentsFor),
+];
+const stationName = (system: number, id: string) =>
+	contentsFor(system).stations.find((s) => s.id === id)!.name;
+
+const metAt = (flown: HaulerPlan, now: number): MetShip => {
+	const plan = flown.vocation === "hauler" ? flown : undefined;
+	const route = projectSystemTrafficAuthority({
+		record,
+		actor: flown.actor,
+		gameTime: now,
+		haulerVoyages: plan && routeVoyages(galaxy, plan, SYSTEM, now, contentsFor),
+	});
+	return { galaxy, record, actor: flown.actor, route, plan, contentsFor };
+};
+const TIMES = [20_000, 20_150, 20_300, 24_000];
+const met = TIMES.flatMap((now) =>
+	plans.slice(0, 40).map((plan) => ({ now, ship: metAt(plan, now) })),
+);
+const flying = met.flatMap(({ now, ship }) => {
+	const leg = flownLeg(ship);
+	return leg ? [{ now, ship, leg }] : [];
+});
+
+const manifestOf = ({ actor, route }: MetShip) =>
+	carrierManifest(record.seed, actor.key, 0, route.visitAwayOrdinal!, {
+		holdT: 20,
+		government: record.government,
+	});
+const talking = (
+	ship: MetShip,
+	over: Partial<TalkingShip> = {},
+): TalkingShip => ({
+	...ship,
+	instance: 0,
+	voyage: ship.route.visitAwayOrdinal!,
+	manifest: manifestOf(ship),
+	homeSeed: record.seed,
+	...over,
+});
+
+const world = newWorld(SEED);
+const factsOf = (
+	ship: TalkingShip,
+	now: number,
+	standing: "clean" | "wanted" | "fugitive" = "clean",
+) => new PilotTalk().ship({ world, now, standing }, ship);
+
+type Voice = "freighter" | "patrol" | "miner" | "prospector" | "station";
+const partyOf = (voice: Voice): Party => ({
+	id: `${voice}#0/0`,
+	type: voice === "station" ? "station" : "ship",
+	name: "TESTER",
+	does: voice,
+});
+const settled = (comms: ReturnType<typeof createComms>) => {
+	let at = comms;
+	while (at.talk?.waiting.length) at = nextLine(at);
+	return nextLine(at);
+};
+function call(
+	voice: Voice,
+	radio = createComms(topicBook(RADIO_TOPICS), 30_000),
+) {
+	let comms = settled(
+		hail(
+			radio,
+			{
+				crewed: true,
+				...voiced(voice, partyOf(voice)),
+				distanceKm: 10,
+				attacked: false,
+				busy: null,
+			},
+			true,
+		).comms,
+	);
+	return {
+		offered: (facts: SpeakerFacts) =>
+			replies(comms, facts).map(({ say }) => say),
+		ask(say: string, facts: SpeakerFacts) {
+			const topic = replies(comms, facts).find((r) => r.say === say)?.topic;
+			if (!topic) return null;
+			const turn = choose(comms, topic, facts);
+			comms = settled(turn.comms);
+			return { text: turn.comms.talk!.heard.at(-1)!.text, turn };
+		},
+		again: () => call(voice, hangUp(comms).comms),
+	};
+}
+const say = (voice: Voice, asks: string, facts: SpeakerFacts) =>
+	call(voice).ask(asks, facts)?.text;
+
+describe("the approved lines", () => {
+	const spec = readFileSync("docs/specs/communications.md", "utf8");
+	const section = spec.slice(
+		spec.indexOf("## 11."),
+		spec.indexOf("**Rescued survivor"),
+	);
+	const approved = (who: string) => {
+		const at = section.indexOf(`**${who}.**`);
+		const table = section.slice(
+			section.indexOf("| Moment", at),
+			section.indexOf("\n\n", section.indexOf("| Moment", at)),
+		);
+		return [...table.matchAll(/`(.*?)` \|$/gm)].map(([, line]) => line);
+	};
+	const fixed =
+		/^\{(ship|station)\}|^Hello there|^Patrol out|^Good talking|^All right|^Right\.|^Not now|^Clearance|^Docking request/;
+
+	test.each([
+		["Freighter", "freighter"],
+		["Patrol", "patrol"],
+		["Miner", "miner"],
+		["Prospector", "prospector"],
+		["Station", "station"],
+	])("%s says what the principal approved and nothing else", (who, speaker) => {
+		const spoken = PILOT_TOPICS.filter((r) => r.speaker === speaker).flatMap(
+			({ answer, again = [], news = {} }) => [
+				...answer,
+				...again,
+				...Object.values(news).flat(),
+			],
+		);
+		expect(spoken.sort()).toEqual(
+			approved(who)
+				.filter((line) => !fixed.test(line))
+				.sort(),
+		);
+	});
+});
+
+describe("a ship on a real voyage", () => {
+	test("the sample has local ships and haulers, on both legs", () => {
+		const kinds = new Set(
+			flying.map(
+				({ ship, leg }) => `${ship.plan ? "hauler" : "local"} ${leg.direction}`,
+			),
+		);
+		expect(kinds).toContain("local outbound");
+		expect(kinds).toContain("local return");
+		expect(kinds).toContain("hauler outbound");
+	});
+
+	test("names the station it reaches, at the time it said", () => {
+		for (const { now, ship, leg } of flying) {
+			if (ship.plan) continue;
+			const dueAtS = legDueAtS(ship, leg, now)!;
+			expect(dueAtS).toBeGreaterThan(now);
+			const there = projectSystemTrafficAuthority({
+				record,
+				actor: ship.actor,
+				gameTime: dueAtS + 1,
+			});
+			expect(there.terminalStationId).toBe(leg.to.stationId);
+			expect(["docked-away", "parked-home", "launch-queued"]).toContain(
+				there.phase,
+			);
+		}
+	});
+
+	test("a hauler that leaves the system names the station it jumps to", () => {
+		const leaving = flying.filter(({ leg }) => leg.to.system !== SYSTEM);
+		expect(leaving.length).toBeGreaterThan(0);
+		for (const { now, ship, leg } of leaving) {
+			const facts = factsOf(talking(ship), now);
+			expect(facts.own.destination?.text).toBe(
+				stationName(leg.to.system, leg.to.stationId),
+			);
+			expect(facts.own.time).toBeDefined();
+		}
+	});
+
+	test("a ship in its berth is not asked where it is headed", () => {
+		const berthed = met.filter(({ ship }) =>
+			["parked-home", "docked-away"].includes(ship.route.phase),
+		);
+		expect(berthed.length).toBeGreaterThan(0);
+		for (const { ship, now } of berthed) {
+			expect(flownLeg(ship)).toBeNull();
+			expect(
+				call("freighter").offered(factsOf(talking(ship), now)),
+			).not.toContain("Where are you headed?");
+		}
+	});
+
+	test("a route that is still being worked out has no destination yet", () => {
+		const [{ ship }] = flying;
+		const route = { ...ship.route, warmIncomplete: true as const };
+		expect(flownLeg({ ...ship, route })).toBeNull();
+	});
+
+	test("the calls of a voyage are its home and then the far end", () => {
+		for (const { now, ship, leg } of flying) {
+			const calls = voyageCalls(ship, now);
+			expect(calls).toHaveLength(leg.direction === "return" ? 2 : 1);
+			const from = calls.at(-1)!;
+			expect(from.untilS).toBeLessThanOrEqual(now);
+			expect(from.station).toBe(
+				carrierKey(
+					leg.from.system,
+					contentsFor(leg.from.system).stations.find(
+						(s) => s.id === leg.from.stationId,
+					)!.localCarrierId,
+				),
+			);
+		}
+	});
+
+	test("answers the route in its own words, and notices a second question", () => {
+		const { ship, now, leg } = flying[0];
+		const facts = factsOf(talking(ship), now);
+		const to = stationName(leg.to.system, leg.to.stationId);
+		const first = call("freighter");
+		expect(first.ask("Where are you headed?", facts)?.text).toBe(
+			`${to}. I'm due there in ${facts.own.time!.text}.`,
+		);
+		const later = factsOf(talking(ship), now + 61);
+		expect(first.again().ask("Where are you headed?", later)?.text).toBe(
+			`Still ${to}. Nothing has changed.`,
+		);
+		expect(say("miner", "Where are you headed?", facts)).toBe(
+			`${to}. I'll sleep when I've docked.`,
+		);
+		expect(say("patrol", "Where are you headed?", facts)).toBe(
+			"I'm on patrol. I don't give out my route.",
+		);
+	});
+
+	test("one pilot's answers do not leak into the next ship's", () => {
+		const talk = new PilotTalk();
+		const moment = { world, standing: "clean" as const };
+		for (const { ship, now } of flying.slice(0, 6)) {
+			const kept = talk.ship({ ...moment, now }, talking(ship));
+			expect(kept).toEqual(factsOf(talking(ship), now));
+		}
+	});
+});
+
+describe("what a ship carries", () => {
+	const [{ ship, now }] = flying;
+	const answers = (manifest: TalkingShip["manifest"], voyage = 0) =>
+		cargoFacts({
+			systemSeed: 1,
+			key: ship.actor.key,
+			instance: 0,
+			voyage,
+			direction: "outbound",
+			manifest,
+		});
+
+	test("the good it names is the main good of the load it carries", () => {
+		let named = 0;
+		for (const { ship, now } of flying) {
+			const { good } = factsOf(talking(ship), now).own;
+			if (!good) continue;
+			named++;
+			const lines = manifestOf(ship);
+			const most = Math.max(...lines.map((l) => l.tonnes));
+			expect(
+				lines.filter((l) => l.tonnes === most).map((l) => l.good),
+			).toContain(good.fact as string);
+		}
+		expect(named).toBeGreaterThan(0);
+	});
+
+	test("an empty hold is not asked about", () => {
+		const facts = factsOf(talking(ship, { manifest: [] }), now);
+		expect(call("freighter").offered(facts)).not.toContain(
+			"What are you carrying?",
+		);
+	});
+
+	const FOOD = [{ good: "Food", tonnes: 5 }];
+	const voyages = Array.from({ length: 4000 }, (_, i) => i);
+
+	test("one honest load in four is not named", () => {
+		const declined = voyages.filter((v) => answers(FOOD, v).declines).length;
+		const share = declined / voyages.length;
+		expect(Math.abs(share - CARGO_DECLINE_SHARE)).toBeLessThan(0.03);
+	});
+
+	test("the two legs of a voyage are drawn apart", () => {
+		const back = (voyage: number) =>
+			cargoFacts({
+				systemSeed: 1,
+				key: ship.actor.key,
+				instance: 0,
+				voyage,
+				direction: "return",
+				manifest: FOOD,
+			}).declines;
+		expect(voyages.some((v) => !!back(v) !== !!answers(FOOD, v).declines)).toBe(
+			true,
+		);
+	});
+
+	test("contraband is never named, whatever lies on top of it", () => {
+		const hidden = [
+			{ good: "Food", tonnes: 9 },
+			{ good: "Narcotics", tonnes: 1 },
+		];
+		expect(commodity("Narcotics").illegal).toBe(true);
+		expect(
+			voyages.slice(0, 200).every((v) => answers(hidden, v).declines),
+		).toBe(true);
+	});
+
+	test("the question reads the same whether the ship answers or declines", () => {
+		const base = factsOf(talking(ship), now);
+		const own = { voyage: base.own.voyage };
+		const names = {
+			...base,
+			own: { ...own, good: { text: "food", fact: "Food" } },
+		};
+		const declines = {
+			...base,
+			own: { ...own, declines: { text: "", fact: 1 } },
+		};
+		for (const voice of ["freighter", "miner"] as const)
+			expect(call(voice).offered(names)).toEqual(call(voice).offered(declines));
+		expect(say("freighter", "What are you carrying?", names)).toBe(
+			"Mostly food.",
+		);
+		expect(say("freighter", "What are you carrying?", declines)).toBe(
+			"That's between me and the buyer.",
+		);
+		expect(say("prospector", "What are you carrying?", names)).toBe(
+			"If I told you, you'd go and look for it.",
+		);
+	});
+});
+
+describe("the public record", () => {
+	const [{ ship, now }] = flying;
+	const ASK = "Is my record clean?";
+
+	test("a patrol tells the pilot's standing, and notices when it changes", () => {
+		const clean = factsOf(talking(ship), now);
+		const first = call("patrol");
+		expect(first.ask(ASK, clean)?.text).toBe(
+			"Your record is clean. Keep it that way.",
+		);
+		const second = first.again();
+		expect(second.ask(ASK, clean)?.text).toBe("Still clean.");
+		for (const standing of ["wanted", "fugitive"] as const)
+			expect(
+				second.again().ask(ASK, factsOf(talking(ship), now, standing))?.text,
+			).toStartWith("No. You're wanted here");
+	});
+
+	test("only a patrol is asked about the pilot's record", () => {
+		const facts = factsOf(talking(ship), now);
+		expect(call("freighter").offered(facts)).not.toContain(ASK);
+	});
+
+	test("a prospector names the charted field, where there is one", () => {
+		const { hostId } = chartedField(record, contentsFor(SYSTEM))!;
+		const facts = factsOf(talking(ship), now);
+		expect(say("prospector", "Know any good rock?", facts)).toBe(
+			`There's a charted field near ${stationName(SYSTEM, hostId!)}. Everyone knows that one.`,
+		);
+		const { body: _, ...elsewhere } = facts.record;
+		expect(
+			call("prospector").offered({ ...facts, record: elsewhere }),
+		).not.toContain("Know any good rock?");
+	});
+});
+
+describe("ships that are not on an ordinary voyage", () => {
+	const nothing: SpeakerFacts = {
+		own: {},
+		record: {},
+		reports: [],
+		found: new Set(),
+	};
+
+	test("they are asked nothing about a voyage, a load or the news", () => {
+		for (const voice of ["freighter", "patrol", "miner", "prospector"] as const)
+			expect(call(voice).offered(nothing)).toEqual(["End the call"]);
+	});
+
+	test("every ordinary trade has its own topics", () => {
+		for (const hull of ["freighter", "interceptor", "miner", "explorer"])
+			expect(
+				PILOT_TOPICS.some(
+					({ speaker }) => speaker === tradeOf(hull as never).voice,
+				),
+			).toBe(true);
+	});
+});
+
+describe("news of an overdue load", () => {
+	const { lost, due, binding, stationName: nameOf } = incident(SEED, SYSTEM);
+	const place = { galaxy: 0, system: SYSTEM };
+	const other = carrierKey(SYSTEM, "traffic-99");
+	const at = due + 60;
+
+	test("a local pilot passes it on under the refinery's name and its own age", () => {
+		const [report] = localOverdue(lost, place, other, at);
+		expect(report).toMatchObject({ source: nameOf(binding.to), atS: due });
+		const facts = {
+			own: { voyage: { text: "", fact: 1 } },
+			record: {},
+			reports: [report],
+			found: new Set<string>(),
+		};
+		const radio = call("freighter", createComms(topicBook(RADIO_TOPICS), at));
+		expect(radio.ask("Any news?", facts)?.text).toBe(
+			`${nameOf(binding.to)} says a load of ${binding.good.toLowerCase()} from ${nameOf(binding.from)} never arrived. That was 1 minute ago.`,
+		);
+		expect(radio.again().ask("Any news?", facts)?.text).toBe(
+			"You've had all my news.",
+		);
+	});
+
+	test("nobody has heard of it before it was due, or in another system", () => {
+		expect(localOverdue(lost, place, other, due - 1)).toEqual([]);
+		expect(localOverdue(lost, { ...place, system: 3 }, other, at)).toEqual([]);
+	});
+
+	test("the lost ship does not report itself", () => {
+		expect(localOverdue(lost, place, binding.key, at)).toEqual([]);
+	});
+
+	test("only the refinery that waits for it reports it as its own", () => {
+		const ask = (stationId: string) =>
+			stationOverdue(lost, { ...place, stationId }, at);
+		expect(ask(binding.to)).toHaveLength(1);
+		expect(ask(binding.from)).toEqual([]);
+	});
+
+	const edited = (row: object): WorldState => ({
+		...lost,
+		galaxies: lost.galaxies.map((env, i) =>
+			i === 0
+				? {
+						...env,
+						missingShipments: env.missingShipments.map((r) => ({
+							...r,
+							...row,
+						})),
+					}
+				: env,
+		),
+	});
+
+	test("a settled load is no longer overdue", () => {
+		expect(localOverdue(edited({ resolvedAtS: at }), place, other, at)).toEqual(
+			[],
+		);
+		expect(
+			localOverdue(edited({ timeline: { expiredAtS: at } }), place, other, at),
+		).toEqual([]);
+		for (const outcome of ["recovered", "towed"])
+			expect(
+				localOverdue(edited({ timeline: { outcome } }), place, other, at),
+			).toEqual([]);
+	});
+
+	test("hearing it on the radio records the clue once, and a second time changes nothing", () => {
+		const said = hearOverdue(lost, place, { stationId: binding.to }, at);
+		const [row] = said.galaxies[0].missingShipments;
+		expect(row.observations.map((o) => o.channel)).toEqual(["report"]);
+		expect(hearOverdue(said, place, { stationId: binding.to }, at + 5)).toBe(
+			said,
+		);
+		const passed = hearOverdue(lost, place, { key: other, name: "AD-77" }, at);
+		expect(
+			passed.galaxies[0].missingShipments[0].observations.map((o) => o.source),
+		).toEqual([`${nameOf(binding.to)} refinery report, relayed by AD-77`]);
+	});
+});
+
+describe("choosing among reports", () => {
+	const report = (id: string, kind: string, atS: number): Report => ({
+		id,
+		kind,
+		source: "QUERIOR",
+		atS,
+		operands: {
+			system: { text: "Lave", fact: 1 },
+			good: { text: "food", fact: 1 },
+			origin: { text: "ORRERE", fact: 1 },
+		},
+	});
+	const withNews = (...reports: Report[]): SpeakerFacts => ({
+		own: { voyage: { text: "", fact: 1 } },
+		record: {},
+		reports,
+		found: new Set(),
+	});
+
+	test("each kind has its own line, newest first, one for each call", () => {
+		const facts = withNews(
+			report("b", "unanswered", 29_400),
+			report("a", "mayday", 26_400),
+		);
+		const first = call("patrol");
+		const told = first.ask("Any trouble about?", facts)!;
+		expect(told.text).toBe(
+			"QUERIOR heard a Mayday near Lave go silent, 10 minutes ago. Nobody had answered it.",
+		);
+		expect(told.turn.effect?.report?.id).toBe("b");
+		expect(first.offered(facts)).not.toContain("Any trouble about?");
+		const second = first.again();
+		expect(second.ask("Any trouble about?", facts)?.text).toBe(
+			"QUERIOR heard a freighter call for help near Lave, 1 hour ago. I have nothing newer.",
+		);
+		expect(second.again().ask("Any trouble about?", facts)?.text).toBe(
+			"Nothing new since you last asked.",
+		);
+	});
+
+	test("with nothing to tell it says so, and reports nothing to the game", () => {
+		const told = call("miner").ask("Any news?", withNews())!;
+		expect(told.text).toBe("No news here. I've had nobody to talk to.");
+		expect(told.turn.effect?.report).toBeNull();
+	});
+
+	test("a kind with no line for this speaker is not told", () => {
+		const facts = {
+			...withNews(report("a", "mayday", 26_400)),
+			own: { answersNews: { text: "", fact: 1 } },
+		};
+		expect(say("station", "Any news?", facts)).toBe(
+			"Nothing overdue that we know of.",
+		);
+	});
+});
+
+describe("a station's own market", () => {
+	const stations = contentsFor(SYSTEM).stations.filter(
+		(s) => s.type !== "outpost",
+	);
+	const heard = { own: {}, record: {}, reports: [], found: new Set<string>() };
+
+	test("a shelf that is full is not short of anything", () => {
+		for (const station of stations)
+			expect(stationShortage(world, record, station)).toBeNull();
+	});
+
+	test("the good it is shortest of is the one it names", () => {
+		const [station] = stations;
+		const key = carrierKey(SYSTEM, station.localCarrierId);
+		const env = world.galaxies[0];
+		const short = (goods: Record<string, number>): WorldState => ({
+			...world,
+			galaxies: [
+				{
+					...env,
+					deficits: {
+						...env.deficits,
+						[key]: { goods, updatedAt: world.gameTime / 60 },
+					},
+				} as never,
+				...world.galaxies.slice(1),
+			],
+		});
+		const good = stationShortage(
+			short({ Food: 3, Textiles: 6 }),
+			record,
+			station,
+		);
+		expect(good).toBe("Textiles");
+		const facts = {
+			...heard,
+			own: { good: { text: "textiles", fact: "Textiles" } },
+		};
+		expect(say("station", "What are you short of?", facts)).toBe(
+			"Textiles. We'll buy what you bring.",
+		);
+	});
+
+	test("the station's topics come beside the distress calls it heard", () => {
+		const talk = new PilotTalk();
+		const [station] = stations;
+		const facts = talk.station(
+			{ world, now: 30_000 },
+			record,
+			station,
+			carrierKey(SYSTEM, station.localCarrierId),
+		);
+		expect(call("station").offered(facts)).toEqual([
+			"Request docking",
+			"Any news?",
+			"End the call",
+		]);
+	});
+});
+
+describe("a length of time in words", () => {
+	test.each([
+		[0, "less than a minute"],
+		[59, "less than a minute"],
+		[60, "1 minute"],
+		[719, "11 minutes"],
+		[3_600, "1 hour"],
+		[7_200, "2 hours"],
+		[86_400, "1 day"],
+		[200_000, "2 days"],
+	])("%i s is %s", (seconds, words) => {
+		expect(spokenSpan(seconds)).toBe(words);
+	});
+});

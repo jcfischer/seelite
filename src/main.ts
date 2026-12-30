@@ -498,8 +498,11 @@ import {
 import {
 	HAIL_RANGE_KM,
 	type HailTarget,
+	type Party,
 	type Presence,
+	type Report,
 	shipPartyId,
+	type SpeakerFacts,
 } from "./conversation";
 import {
 	AID_ANSWERS,
@@ -511,7 +514,8 @@ import {
 	voiced,
 } from "./pilot-lines";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
-import { type Notice, stationReportFacts } from "./incident-reports";
+import type { Notice } from "./incident-reports";
+import { PilotTalk } from "./pilot-talk";
 import { WHEEL_AT_REST, wheelStep } from "./wheel-steps";
 import {
 	COMMS_LINES,
@@ -13998,22 +14002,10 @@ class Game {
 		targetId: () => this.targetId,
 		target: () => this.hailTarget(this.targetId),
 		reach: (partyId) => this.reachParty(partyId),
-		facts: (party) =>
-			party.type === "station"
-				? stationReportFacts(
-						this.commerceWorld,
-						this.world.system.record.galaxy,
-						party.id,
-					)
-				: stoppedFreighterFacts(
-						this.commerceWorld,
-						this.world.system,
-						party,
-						{ ship: this.world.ship, gear: this.flownCapacity() },
-						this.world.gameTime,
-					),
+		facts: (party) => this.talkFacts(party),
 		requestDocking: (key) => this.dockingAnswer(key),
 		offerAid: () => this.aidOffered(),
+		hearReport: (party, report) => this.hearReport(party, report),
 		shipSays: (text) => {
 			if (this.dock.phase !== "docked") return;
 			this.stationConsoleMessage = text;
@@ -14202,6 +14194,73 @@ class Game {
 			this.world.system,
 			this.world.gameTime,
 		);
+	}
+
+	private readonly pilotTalk = new PilotTalk();
+
+	private ordinaryPilot(party: Party): TrafficActor | null {
+		if (this.stoppedFreighter()?.speaker.party.id === party.id) return null;
+		if (isDistressCall(party.id)) return null;
+		const actor = this.trafficActorByKey(shipOfParty(party.id).key);
+		return actor && this.carrierParty(actor) === party.id ? actor : null;
+	}
+
+	private talkFacts(party: Party): SpeakerFacts {
+		const { record } = this.world.system;
+		const moment = {
+			world: this.commerceWorld,
+			now: this.world.gameTime,
+			standing: this.legalStanding(),
+		};
+		const berth =
+			party.type === "station" ? this.stationOfParty(party.id) : null;
+		if (berth)
+			return this.pilotTalk.station(
+				moment,
+				record,
+				stationOf(this.world.system, berth),
+				party.id as CarrierKey,
+			);
+		const actor = this.ordinaryPilot(party);
+		const route = actor && this.trafficRouteByKey(actor.key);
+		if (!route)
+			return stoppedFreighterFacts(
+				this.commerceWorld,
+				this.world.system,
+				party,
+				{ ship: this.world.ship, gear: this.flownCapacity() },
+				this.world.gameTime,
+			);
+		const instance = this.carrierCondition(actor.key).instanceOrdinal;
+		const voyage = this.trafficVoyage(actor);
+		return this.pilotTalk.ship(moment, {
+			galaxy: this.world.galaxy,
+			record,
+			actor,
+			route,
+			plan: [...this.traffic.haulers].find(
+				(plan) => plan.actor.key === actor.key,
+			),
+			contentsFor: (index) => this.traffic.contentsFor(index),
+			instance,
+			voyage,
+			manifest: this.trafficManifest(actor, instance, voyage),
+			homeSeed: this.trafficHomeRecord(actor).seed,
+		});
+	}
+
+	private hearReport(party: Party, { kind }: Report): void {
+		if (kind !== "overdue") return;
+		const { galaxy, index: system } = this.world.system.record;
+		const stationId = this.stationOfParty(party.id);
+		const heard = this.freighterIncident.hearOverdue(
+			{ world: this.commerceWorld, now: this.world.gameTime },
+			{ galaxy, system },
+			stationId
+				? { stationId }
+				: { key: shipOfParty(party.id).key, name: party.name },
+		);
+		if (heard) this.adoptWorld(heard);
 	}
 
 	private aidOffered(): string {

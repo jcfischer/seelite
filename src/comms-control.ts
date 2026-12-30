@@ -23,6 +23,7 @@ import {
 	type Party,
 	personOf,
 	type Presence,
+	type Report,
 	replies,
 	ring,
 	type SpeakerFacts,
@@ -36,13 +37,11 @@ import {
 } from "./conversation";
 import {
 	callingLine,
-	OFFER_AID,
 	PAGE_WORDS,
 	RADIO_WORDS,
-	REQUEST_DOCKING,
-	STATION_REPORTS,
 	spokenLine,
 } from "./pilot-lines";
+import { RADIO_TOPICS } from "./pilot-topics";
 
 /**
  * What the radio reads off the game, and the few things it asks the game to do.
@@ -63,6 +62,7 @@ export interface CommsHost {
 	facts(party: Party): SpeakerFacts;
 	requestDocking(stationId: string): string;
 	offerAid(shipId: string): string;
+	hearReport(party: Party, report: Report): void;
 	shipSays(text: string): void;
 	tone(sound?: "distress"): void;
 }
@@ -148,7 +148,7 @@ export class CommsControl {
 
 	constructor(
 		private readonly host: CommsHost,
-		topics: readonly TopicRow[] = [REQUEST_DOCKING, STATION_REPORTS, OFFER_AID],
+		topics: readonly TopicRow[] = RADIO_TOPICS,
 	) {
 		this.comms = createComms(topicBook(topics), 0);
 	}
@@ -430,6 +430,8 @@ export class CommsControl {
 			this.comms = tell(this.comms, id, this.host.requestDocking(id));
 		if (effect.do.kind === "offer-aid")
 			this.comms = tell(this.comms, id, this.host.offerAid(id));
+		if (effect.do.kind === "hear-report" && effect.report)
+			this.host.hearReport(effect.party, effect.report);
 	}
 
 	private close(ended: Ended): void {

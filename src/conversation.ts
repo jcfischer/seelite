@@ -1,5 +1,4 @@
 import type { CarrierKey } from "./carrier-key";
-import { targetAgeLabel } from "./display-contact";
 import { seededRand } from "./rng";
 
 /** How far a hail carries, km. `docs/specs/communications.md` T2; the values below are its §13. */
@@ -76,6 +75,7 @@ export type Operands = Readonly<Record<string, Operand | undefined>>;
 /** A report the speaker has received. `atS` is when its source made it, so passing it on does not make it newer (T15). */
 export interface Report {
 	readonly id: string;
+	readonly kind?: string;
 	readonly source: string;
 	readonly atS: number;
 	readonly about?: SubjectId;
@@ -111,7 +111,9 @@ export type ConversationEffect =
 /**
  * An authored topic (T8). Words in braces are operands. A line with `{source}`
  * and `{age}` is news and takes its operands from the report alone; any other
- * line takes them from the speaker's own ship and public record.
+ * line takes them from the speaker's own ship and public record. A row with
+ * `news` tells the newest report the pilot has yet to hear from this speaker,
+ * in the lines for its kind, and says its `answer` when there has been none.
  */
 export interface TopicRow {
 	readonly id: string;
@@ -120,6 +122,7 @@ export interface TopicRow {
 	readonly say: string;
 	readonly answer: readonly string[];
 	readonly again?: readonly string[];
+	readonly news?: Readonly<Record<string, readonly string[]>>;
 	readonly when?: (facts: SpeakerFacts) => boolean;
 	readonly about?: SubjectId;
 	readonly unlocks?: readonly string[];
@@ -141,6 +144,7 @@ const rowTexts = (row: TopicRow) => [
 	...row.answer,
 	// Stryker disable next-line ArrayDeclaration: a short word with no operand passes every check on a row's text
 	...(row.again ?? []),
+	...Object.values(row.news ?? {}).flat(),
 ];
 
 function rowFault(row: TopicRow, ids: ReadonlySet<string>): string | null {
@@ -220,6 +224,7 @@ export interface Comms {
 	readonly calls: readonly WaitingCall[];
 	readonly missed: readonly MissedCall[];
 	readonly ships: ReadonlyMap<string, Asked>;
+	readonly stations: ReadonlyMap<string, Asked>;
 }
 
 /** Why a conversation ended (T7), or that it was refused (T3). */
@@ -300,6 +305,7 @@ export const createComms = (book: TopicBook, nowS: number): Comms => ({
 	calls: [],
 	missed: [],
 	ships: new Map(),
+	stations: new Map(),
 });
 
 const turn = (comms: Comms, over: Partial<Turn> = {}): Turn => ({
@@ -395,18 +401,33 @@ function read(before: Talk, readS: number, atS: number): Talk {
 	return { ...talk, readS: Math.min(talk.readS, shownLineS(talk)) };
 }
 
-function withShip(comms: Comms, party: Party, asked: Asked): Comms {
-	if (party.type !== "ship") return comms;
-	const others = [...comms.ships].filter(([id]) => id !== party.id);
-	const ships = new Map(
-		[...others, [party.id, asked] as const].slice(-SHIPS_KEPT),
+const withLast = (
+	kept: ReadonlyMap<string, Asked>,
+	id: string,
+	asked: Asked,
+): ReadonlyMap<string, Asked> =>
+	new Map(
+		[
+			...[...kept].filter(([other]) => other !== id),
+			[id, asked] as const,
+		].slice(-SHIPS_KEPT),
 	);
-	return { ...comms, ships };
+
+function withAsked(comms: Comms, { type, id }: Party, asked: Asked): Comms {
+	if (type === "ship")
+		return { ...comms, ships: withLast(comms.ships, id, asked) };
+	if (type !== "station") return comms;
+	const noticed = new Set(
+		comms.book.rows.flatMap((row) => (row.again ? [row.id] : [])),
+	);
+	const kept = new Map([...asked].filter(([topic]) => noticed.has(topic)));
+	return { ...comms, stations: withLast(comms.stations, id, kept) };
 }
 
 function begin(comms: Comms, { speaker, reachKm }: Caller): Comms {
 	const { party, opening } = speaker;
-	const earlier: Asked = comms.ships.get(party.id) ?? new Map();
+	const earlier: Asked =
+		comms.ships.get(party.id) ?? comms.stations.get(party.id) ?? new Map();
 	const silent: Talk = {
 		speaker,
 		reachKm,
@@ -418,7 +439,7 @@ function begin(comms: Comms, { speaker, reachKm }: Caller): Comms {
 		closing: false,
 	};
 	return {
-		...withShip(comms, party, earlier),
+		...withAsked(comms, party, earlier),
 		talk: showNext(silent, comms.nowS),
 		calls: comms.calls.filter((c) => c.speaker.party.id !== party.id),
 		missed: comms.missed.filter((m) => m.party.id !== party.id),
@@ -625,10 +646,24 @@ interface BoundLine {
 	readonly facts: readonly (readonly [string, string | number])[];
 }
 
+const SPANS = [
+	[86_400, "day"],
+	[3_600, "hour"],
+	[60, "minute"],
+] as const;
+
+/** A length of time as a person says it. */
+export function spokenSpan(seconds: number): string {
+	const [unitS, unit] = SPANS.find(([s]) => seconds >= s) ?? [0, ""];
+	if (!unitS) return "less than a minute";
+	const count = Math.floor(seconds / unitS);
+	return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
 const newsOperands = (report: Report, nowS: number): Operands => ({
 	...report.operands,
 	source: { text: report.source, fact: report.source },
-	age: { text: targetAgeLabel(nowS - report.atS), fact: report.atS },
+	age: { text: spokenSpan(nowS - report.atS), fact: report.atS },
 });
 
 function bindLine(
@@ -639,14 +674,17 @@ function bindLine(
 	const operands = isNews(line) ? news : plain;
 	const facts = new Map<string, string | number>();
 	let whole = true;
-	const text = line.replace(OPERAND, (raw, name: string) => {
+	const text = line.replace(OPERAND, (raw, name: string, at: number) => {
 		const value = operands[name];
 		if (!value) {
 			whole = false;
 			return raw;
 		}
 		facts.set(name, value.fact);
-		return value.text;
+		const starts = at === 0 || line.slice(0, at).endsWith(". ");
+		return starts
+			? `${value.text.charAt(0).toUpperCase()}${value.text.slice(1)}`
+			: value.text;
 	});
 	return whole ? { text, facts: [...facts] } : null;
 }
@@ -676,12 +714,44 @@ interface Offer {
 const isNews = (line: string) => line.includes("{source}");
 const tellsNews = (row: TopicRow) => rowTexts(row).some(isNews);
 
+function newsOffer(
+	row: TopicRow,
+	talk: Talk,
+	{ reports }: SpeakerFacts,
+	nowS: number,
+): Offer | null {
+	const before = talk.earlier.get(row.id);
+	const told: readonly string[] =
+		before === undefined ? [] : JSON.parse(before);
+	const fresh = reports.flatMap((report) => {
+		const lines = row.news![report.kind ?? ""];
+		if (!lines || told.includes(report.id)) return [];
+		const bound = bindLines(lines, {}, newsOperands(report, nowS));
+		return bound ? [{ report, lines: bound.texts }] : [];
+	});
+	const offer = { row, say: row.say };
+	if (fresh.length > 0) {
+		const [{ report, lines }] = fresh;
+		return {
+			...offer,
+			lines,
+			facts: JSON.stringify([...told, report.id]),
+			report,
+		};
+	}
+	const lines = before === undefined ? row.answer : row.again;
+	return lines
+		? { ...offer, lines, facts: JSON.stringify(told), report: null }
+		: null;
+}
+
 function offerOf(
 	row: TopicRow,
 	talk: Talk,
 	facts: SpeakerFacts,
 	nowS: number,
 ): Offer | null {
+	if (row.news) return newsOffer(row, talk, facts, nowS);
 	const plain = { ...facts.record, ...facts.own };
 	const bind = (report: Report | null) => {
 		const news = report ? newsOperands(report, nowS) : {};
@@ -763,7 +833,7 @@ export function choose(comms: Comms, topic: string, facts: SpeakerFacts): Turn {
 		asked,
 		closing: row.ends ?? false,
 	};
-	const next = withShip(
+	const next = withAsked(
 		{ ...comms, talk: showNext(said, nowS) },
 		party,
 		new Map([...talk.earlier, ...asked]),
