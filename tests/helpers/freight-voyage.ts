@@ -84,13 +84,24 @@ export function freightVoyage(
 	};
 }
 
+export function fenceOutside(galaxyIndex: number, excludedSystem: number) {
+	return generateGalaxy(47, galaxyIndex)
+		.systems.flatMap((record) =>
+			generateContents(record).stations.map((station) => ({ record, station })),
+		)
+		.find(
+			({ record, station }) =>
+				record.index !== excludedSystem &&
+				station.type === "refinery" &&
+				station.blackMarket,
+		)!;
+}
+
 export function industrialIncident(system = 2, later = false) {
-	const f = {
-		...freightVoyage(),
-		record: generateGalaxy(47, 0).systems[system],
-	};
-	const actors = buildHaulerPlans(f.galaxy, f.record.index, (i) =>
-		generateContents(f.galaxy.systems[i]),
+	const galaxy = generateGalaxy(47, 0);
+	const record = galaxy.systems[system];
+	const actors = buildHaulerPlans(galaxy, record.index, (i) =>
+		generateContents(galaxy.systems[i]),
 	).map((p) => p.actor);
 	const policy = { freight: true, manufacture: false };
 	const fresh = newWorld(47);
@@ -102,28 +113,29 @@ export function industrialIncident(system = 2, later = false) {
 				),
 			}
 		: fresh;
-	const reserved = reserveMissingShipment(base, f.record, actors, policy);
+	const reserved = reserveMissingShipment(base, record, actors, policy);
 	const binding = reserved.galaxies[0].missingShipments[0].binding;
 	const actor = actors.find((a) => a.key === binding.key)!;
-	const legs = flyFreighter(f.record, actor, 8).legs;
+	const legs = flyFreighter(record, actor, 8).legs;
 	const leg = legs.find(
 		(l) => l.voyage === binding.voyage && l.direction === binding.direction,
 	)!;
-	const voyage = legVoyage(f.record, actor.hullId, leg);
+	const voyage = legVoyage(record, actor.hullId, leg);
 	const world = dispatchFreight(
 		advanceTo(reserved, voyage.departureAtS),
-		f.galaxy,
+		galaxy,
 		policy,
 		[voyage],
 	).world;
 	return {
-		...f,
+		galaxy,
+		record,
 		actor,
 		leg,
 		voyage,
 		world,
 		route: finishedRoute(
-			f.record,
+			record,
 			actor,
 			leg,
 			legs.find((l) => l.voyage === leg.voyage && l.direction === "outbound")!,

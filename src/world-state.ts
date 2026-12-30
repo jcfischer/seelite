@@ -2291,7 +2291,7 @@ function settleShipmentDelivery(
 ): WorldState {
 	const due = deliveryDueS(row);
 	if (world.gameTime < (due ?? adriftEndS(row))) return world;
-	const diverted = due === undefined;
+	const broughtHome = due === undefined;
 	const env = world.galaxies[galaxyIndex];
 	const b = row.binding;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
@@ -2302,11 +2302,11 @@ function settleShipmentDelivery(
 
 		if (!load || load.unload) return world;
 		if (row.cause !== "failure" && row.phase !== "freed") return world;
-		const receiving = diverted
+		const receiving = broughtHome
 			? carrierKey(b.system, carrierActor(world.seed, b).homeStationId)
 			: key;
 		let completedAtS = adriftEndS(row);
-		if (!diverted) {
+		if (!broughtHome) {
 			const voyage = row.phase === "freed" ? freedVoyage(world.seed, row) : row;
 			const startsAtS =
 				row.phase === "freed"
@@ -2328,8 +2328,8 @@ function settleShipmentDelivery(
 			completedAtS,
 		}).world;
 	}
-	// Stryker disable next-line ConditionalExpression: the legacy shortage has fully decayed by its eight-hour tow, so falling through still moves no stock. https://github.com/jcfischer/seelite/issues/1457
-	if (diverted) return world;
+	// Stryker disable next-line ConditionalExpression: the legacy shortage has fully decayed by the time it is home eight hours later, so falling through still moves no stock. https://github.com/jcfischer/seelite/issues/1457
+	if (broughtHome) return world;
 	const atMin = world.gameTime / 60;
 	const owedT = Math.max(
 		0,
@@ -2417,7 +2417,6 @@ function settleBookedFreight(world: WorldState): WorldState {
 				const units = line.units - line.recovered;
 				if (units)
 					current = commitFreight(current, env.galaxyIndex, undefined, {
-						// Stryker disable next-line StringLiteral: recovery is settleLoad's remaining case, so an empty tag takes the same case. https://github.com/jcfischer/seelite/issues/1457
 						kind: "recover",
 						id: freightLoadId(load),
 						good: line.good,

@@ -333,6 +333,15 @@ function settleLoad(
 		state.loads.splice(at, 1);
 		return;
 	}
+	if (event.kind === "recover") return recover(state, load, event);
+	return fail(`unknown settlement ${JSON.stringify(event satisfies never)}`);
+}
+
+function recover(
+	state: FreightState,
+	load: FreightLoad,
+	event: Extract<FreightEvent, { kind: "recover" }>,
+): FreightRefusal | undefined {
 	const line = load.lines.find((l) => l.good === event.good);
 	if (!line || event.units > line.units - line.recovered) return "excess";
 	if (!(Number.isInteger(event.units) && event.units > 0))

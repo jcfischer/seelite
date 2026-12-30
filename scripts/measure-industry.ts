@@ -1,5 +1,6 @@
 import {
 	freightVoyage,
+	fenceOutside,
 	industrialIncident,
 } from "../tests/helpers/freight-voyage";
 import { unloadFreight } from "../src/unload-freight";
@@ -635,16 +636,7 @@ function stolenUnloadingReport() {
 	world = structuredClone(world);
 	const row = world.galaxies[0].missingShipments[0];
 	row.items.cargo.state = "held";
-	const fence = f.galaxy.systems
-		.flatMap((record) =>
-			generateContents(record).stations.map((station) => ({ record, station })),
-		)
-		.find(
-			({ record, station }) =>
-				record.index !== f.record.index &&
-				station.type === "refinery" &&
-				station.blackMarket,
-		)!;
+	const fence = fenceOutside(0, f.record.index);
 	const transfer = {
 		galaxy: 0,
 		incidentId: memoryIncidentId(row),

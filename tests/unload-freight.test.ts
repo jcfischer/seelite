@@ -73,7 +73,11 @@ import {
 	parseWorld,
 	serializeWorld,
 } from "../src/world-state";
-import { industrialIncident, freightVoyage } from "./helpers/freight-voyage";
+import {
+	fenceOutside,
+	industrialIncident,
+	freightVoyage,
+} from "./helpers/freight-voyage";
 import { unloadingRows } from "../scripts/measure-industry";
 
 const reload = (world: ReturnType<typeof freightVoyage>["world"]) =>
@@ -596,6 +600,27 @@ test("the freight clock waits for due active holds, including the exact one-seco
 	);
 });
 
+test("a settlement of unknown kind is not taken for a recovery", () => {
+	const f = freightVoyage();
+	const lost = loseFreight(f.world, 0, f.voyage, {
+		causeKind: "weapons",
+		actorId: "player",
+		playerRole: "direct",
+	}).world;
+	const load = lost.galaxies[0].freight!.loads[0];
+	const line = load.lines[0];
+	const malformed = {
+		kind: "",
+		id: freightLoadId(load),
+		good: line.good,
+		units: line.units,
+	} as unknown as Parameters<typeof commitFreight>[3];
+	expect(() => commitFreight(lost, 0, undefined, malformed)).toThrow(
+		"unknown settlement",
+	);
+	expect(lost.galaxies[0].freight!.loads[0].lines[0].recovered).toBe(0);
+});
+
 test("an already recovered commercial canister refuses another admission into an empty hold", () => {
 	const f = freightVoyage();
 	const lost = loseFreight(f.world, 0, f.voyage, {
@@ -837,16 +862,7 @@ test("legacy stolen cargo supplies a fence once before and after freight activat
 		const row = world.galaxies[0].missingShipments[0];
 		expect(row.binding.loadedAtS).toBeUndefined();
 		row.items.cargo.state = "held";
-		const fence = f.galaxy.systems
-			.flatMap((r) =>
-				generateContents(r).stations.map((station) => ({ record: r, station })),
-			)
-			.find(
-				({ record, station }) =>
-					record.index !== f.record.index &&
-					station.type === "refinery" &&
-					station.blackMarket,
-			)!;
+		const fence = fenceOutside(0, f.record.index);
 		const port = {
 			galaxy: 0,
 			system: fence.record.index,
@@ -1480,16 +1496,7 @@ for (const [receivingGalaxy, producedFirst] of [
 		let world = structuredClone(advanceTo(f.world, f.binding.arrivalAtS + 1));
 		const row = world.galaxies[0].missingShipments[0];
 		row.items.cargo.state = "held";
-		const fence = generateGalaxy(47, receivingGalaxy)
-			.systems.flatMap((r) =>
-				generateContents(r).stations.map((station) => ({ record: r, station })),
-			)
-			.find(
-				({ record, station }) =>
-					record.index !== f.record.index &&
-					station.type === "refinery" &&
-					station.blackMarket,
-			)!;
+		const fence = fenceOutside(receivingGalaxy, f.record.index);
 		const station = fence.station;
 		if (producedFirst)
 			world = commitFreight(
