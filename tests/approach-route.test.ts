@@ -61,6 +61,24 @@ describe("stationDrum", () => {
 		expectDrum(staged(box(v3(-2, -1, -4), [1, 3, 2])), 5, -6, -2);
 	});
 
+	test("measures the same solids once, however often it is asked", () => {
+		let reads = 0;
+		const ball: Primitive = {
+			kind: "sphere",
+			get centre() {
+				reads++;
+				return v3(3, 4, 1);
+			},
+			radiusKm: 2,
+		};
+		const obstacles = obstaclesOf({ staged: [ball] });
+		const first = stationDrum(obstacles);
+		const once = reads;
+		expect(stationDrum(obstacles)).toEqual(first);
+		expect(once).toBeGreaterThan(0);
+		expect(reads).toBe(once);
+	});
+
 	test("holds a box along its own axes", () => {
 		const turned: Primitive = {
 			kind: "box",
