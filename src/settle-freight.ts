@@ -1,4 +1,4 @@
-import { carrierKey, systemIndexOfKey } from "./carrier-key";
+import { carrierKey, systemIndexOfKey, type CarrierKey } from "./carrier-key";
 import { freightLoadId, type FreightLoad } from "./freight-state";
 import { haulerFreightVoyages } from "./freight-plan";
 import { generateGalaxy, type SystemRecord } from "./galaxy";
@@ -28,9 +28,32 @@ export function settleFreightLoad(
 	if (load.loss || load.unload) return world;
 	const env = world.galaxies[galaxyIndex];
 	const carrier = effectiveCarrier(env, load.carrier, world.gameTime, world);
+	const episode = env.episodes[load.carrier];
+	const liveRepair =
+		carrier.recovery?.kind === "repair"
+			? carrier.recovery.initiatedBy
+			: undefined;
+	const finishedRepair =
+		episode?.initiating.occurredAt === load.interruptedAtS
+			? episode?.intervention?.cause
+			: undefined;
+	const repair =
+		liveRepair?.causeKind === "traffic-repair" ? liveRepair : finishedRepair;
+	let parked: CarrierKey | undefined;
+	if (repair?.causeKind === "traffic-repair") {
+		const home = systemIndexOfKey(load.carrier);
+		const station = generateContents(
+			generateGalaxy(world.seed, galaxyIndex).systems[home],
+		).stations.find(
+			(s) => carrierKey(home, s.localCarrierId) === repair.actorId,
+		);
+		if (station) parked = carrierKey(home, station.localCarrierId);
+	}
 	if (
 		carrier.instanceOrdinal !== load.instance ||
-		(load.interruptedAtS !== undefined && carrier.condition === "operational")
+		(load.interruptedAtS !== undefined &&
+			carrier.condition === "operational" &&
+			!parked)
 	)
 		return commitFreight(world, galaxyIndex, undefined, {
 			kind: "lose",
@@ -41,6 +64,14 @@ export function settleFreightLoad(
 				playerRole: "none",
 			},
 		}).world;
+	if (parked)
+		return commitFreight(world, galaxyIndex, undefined, {
+			kind: "receive",
+			id: freightLoadId(load),
+			station: parked,
+			completedAtS: world.gameTime,
+		}).world;
+
 	if (
 		env.missingShipments.some(
 			(row) =>

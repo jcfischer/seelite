@@ -194,7 +194,12 @@ export class FreighterIncident {
 		const freightDue =
 			now >= f.world.gameTime + 1 &&
 			f.world.galaxies.some((env) =>
-				env.freight?.loads.some((l) => !l.loss && l.arrivalAtS <= now),
+				env.freight?.loads.some(
+					(l) =>
+						(l.unload !== undefined && l.unload.completedAtS <= now) ||
+						(!l.loss &&
+							(l.arrivalAtS <= now || l.interruptedAtS !== undefined)),
+				),
 			);
 		return freightDue || incidentDue(f) || handOver(f.world) !== f.world
 			? handOver(this.worldAt(f))

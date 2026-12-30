@@ -1,3 +1,4 @@
+import { FreighterIncident } from "../src/freighter-incident";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
 import { STOCK_SCOOP } from "../src/raider-wreck";
 import { offerAid } from "./helpers/offer-aid";
@@ -933,6 +934,32 @@ test("late mechanical aid keeps the real hold through expiry and unloads it once
 	expect(
 		advanceTo(cancelled, completion).galaxies[0].freight!.stations[load.to],
 	).toBeUndefined();
+	const clock = new FreighterIncident(
+		{ run: () => null, isSaving: () => false },
+		{ adopt: () => {}, say: () => {}, repaint: () => {} },
+	);
+	expect(
+		clock.advance({
+			world: approaching,
+			now: completion - 1,
+			record: f.record,
+			shipPos: { x: 1e12, y: 0, z: 0 },
+			engaged: new Set(),
+			actors: [f.actor],
+		}),
+	).toBeNull();
+
+	const advanced = clock.advance({
+		world: approaching,
+		now: completion,
+		record: f.record,
+		shipPos: { x: 1e12, y: 0, z: 0 },
+		engaged: new Set(),
+		actors: [f.actor],
+	});
+	expect(advanced).not.toBeNull();
+	expect(advanced!.galaxies[0].freight!.loads).toEqual([]);
+
 	const arrived = reload(advanceTo(approaching, completion));
 	expect(arrived.galaxies[0].freight!.loads).toEqual([]);
 	for (const line of load.lines)
@@ -976,4 +1003,34 @@ test("a saved delayed unload owns its completion even when the unobserved carrie
 		expect(
 			arrived.galaxies[0].freight!.stations[load.to].goods[line.good],
 		).toBe(line.units);
+});
+
+test("an unobserved diversion unloads at its booked home before or after the repair finishes", () => {
+	const f = freightVoyage();
+	let diverted = f.world;
+	const events = trafficDiversion(
+		f.record.index,
+		f.actor,
+		diverted.gameTime + 1,
+	);
+	for (const event of events)
+		diverted = applyTransition(diverted, 0, f.actor.key, event);
+	expect(settleFreightAway(diverted, f.record)).toBe(diverted);
+	const repair = events.find((event) => event.kind === "repair-start");
+	if (!repair || repair.kind !== "repair-start")
+		throw Error("missing repair booking");
+	for (const world of [
+		diverted,
+		reload(advanceTo(diverted, repair.completesAt + 1)),
+	]) {
+		const received = settleFreightAway(world, f.galaxy.systems[3]);
+		expect(received.galaxies[0].freight!.loads).toEqual([]);
+		expect(
+			received.galaxies[0].freight!.stations[f.voyage.from],
+		).toBeUndefined();
+		expect(received.galaxies[0].freight!.stations[f.voyage.to]).toBeUndefined();
+		expect(received.galaxies[0].freight!.cursors[f.actor.key].outcome).toBe(
+			"delivered",
+		);
+	}
 });
