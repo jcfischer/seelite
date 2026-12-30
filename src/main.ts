@@ -209,6 +209,7 @@ import { lightShipsByWorkLights, type YardWorkLight } from "./ship-work-light";
 import {
 	commanderFuelCapacityLy,
 	commanderJumpRangeLy,
+	isYardActionType,
 } from "./station-commerce";
 import { type BoardFacts, StationBoard } from "./station-board";
 import { StationCommits } from "./station-commit";
@@ -995,6 +996,9 @@ import {
 	scoopAttempt,
 	stepCanisters,
 } from "./raider-wreck";
+import { yardActionNamed, yardControls } from "./yard-controls";
+import { yardProjectAt } from "./yard-custody";
+import { adoptYardCommerce, yardCommerceEnvelope } from "./holdings";
 import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import { buildRelayMesh } from "./relay-mesh";
@@ -1216,6 +1220,7 @@ Promise.resolve()
 		console.warn("rock pieces: off-thread build failed, built on first use", e),
 	);
 
+const WORLD_COMPILE_BUDGET_MS = 4;
 const CHASE_FOV_DEG = 60;
 
 /**
@@ -1273,7 +1278,7 @@ import {
 	type CommanderOverlayHandle,
 	mountCommanderOverlay,
 } from "./commander-overlay";
-import { compileWhenReady } from "./compile-when-ready";
+import { compileWhenReady, lightFreeRoots } from "./compile-when-ready";
 import {
 	type DeathFrameOutcome,
 	deathFrame,
@@ -3084,6 +3089,7 @@ class Game {
 	private holdBidsCacheKey: string | null | undefined = undefined;
 	private stationConsoleRevision = 0;
 	private stationConsoleAvailabilityKey = "";
+	yardManufacture = false;
 	private readonly stationCommits = new StationCommits({
 		saveStore: () => this.saveStore,
 		docked: () => this.commanderRecord().dockedAt !== null,
@@ -5220,6 +5226,11 @@ class Game {
 			onRefineryGood: (good) => this.refinery.chooseGood(good),
 			onRefineryTonnes: (tonnes) => this.refinery.setTonnes(tonnes),
 			onStationAction: (type, name) => {
+				if (isYardActionType(type)) {
+					const action = yardActionNamed(type, name);
+					if (action) this.transactStation(action);
+					return;
+				}
 				this.outfittingCandidate = "";
 				if (type === "buy-module") {
 					try {
@@ -6127,7 +6138,8 @@ class Game {
 		yield* this.reliefWarmSteps();
 		yield;
 		let linked = false;
-		void this.compileWorld().then(() => {
+		const compiled = yield* this.compileWorldSteps();
+		void compiled.then(() => {
 			linked = true;
 		});
 		while (!linked) yield;
@@ -6194,16 +6206,24 @@ class Game {
 		dispose();
 	}
 
-	private compileWorld(): Promise<unknown> {
-		return this.withComposerTarget(() =>
-			Promise.all(
-				this.sceneCameras()
-					.filter(([scene]) => scene !== this.cabinScene)
-					.map(([scene, camera]) =>
-						compileWhenReady(this.renderer, scene, camera, scene),
+	private *compileWorldSteps(): Generator<void, Promise<unknown>> {
+		const waits: Promise<void>[] = [];
+		let frameStarted = performance.now();
+		for (const [scene, camera] of this.sceneCameras()) {
+			if (scene === this.cabinScene) continue;
+			for (const child of lightFreeRoots(scene)) {
+				waits.push(
+					this.withComposerTarget(() =>
+						compileWhenReady(this.renderer, child, camera, scene),
 					),
-			),
-		);
+				);
+				if (performance.now() - frameStarted < WORLD_COMPILE_BUDGET_MS)
+					continue;
+				yield;
+				frameStarted = performance.now();
+			}
+		}
+		return Promise.all(waits);
 	}
 
 	private prewarmReliefPrograms() {
@@ -6247,6 +6267,20 @@ class Game {
 			[this.approachScene, this.approachCamera],
 			[this.nearScene, this.nearCamera],
 		] as const;
+		const rootOf = (object: THREE.Object3D) => {
+			let root = object;
+			while (root.parent) root = root.parent;
+			return root;
+		};
+		const compileBodies = (visuals = [...this.bodyVisuals.values()]) => {
+			for (const visual of visuals) {
+				const root = rootOf(visual.group);
+				const layer = surfaceScenes.find(([scene]) => scene === root);
+				if (!layer) continue;
+				for (const part of lightFreeRoots(visual.group))
+					this.renderer.compile(part, layer[1], layer[0]);
+			}
+		};
 		const before = new Map<string, ReliefPath>();
 		const surfaces = [...this.bodyVisuals.values()].map(
 			(visual) => visual.surfaceMesh,
@@ -6260,8 +6294,7 @@ class Game {
 			for (const visual of this.bodyVisuals.values())
 				if (reliefPathsFor(visual.surfaceClass()).includes(path))
 					visual.applyReliefBand(path);
-			for (const [scene, camera] of surfaceScenes)
-				this.renderer.compile(scene, camera);
+			compileBodies();
 			this.planetHalfRes.prewarmSurfaces(
 				this.renderer,
 				this.approachCamera,
@@ -6271,8 +6304,7 @@ class Game {
 				.map((visual) => visual.prewarmFootprint())
 				.filter((undo) => undo !== null);
 			if (detailRestores.length) {
-				for (const [scene, camera] of surfaceScenes)
-					this.renderer.compile(scene, camera);
+				compileBodies();
 				this.planetHalfRes.prewarmSurfaces(
 					this.renderer,
 					this.approachCamera,
@@ -6306,16 +6338,10 @@ class Game {
 			for (const [surface, path] of Object.entries(PLANET_RELIEF_PATHS)) {
 				policyVisual.setSurfaceClass(surface as SurfaceClass);
 				policyVisual.applyReliefBand(path);
-				for (const [scene, camera] of [
-					[this.farScene, this.farCamera],
-					[this.approachScene, this.approachCamera],
-					[this.nearScene, this.nearCamera],
-				] as const)
-					this.renderer.compile(scene, camera);
+				compileBodies([policyVisual]);
 				const undoDetail = policyVisual.prewarmFootprint();
 				if (undoDetail) {
-					for (const [scene, camera] of surfaceScenes)
-						this.renderer.compile(scene, camera);
+					compileBodies([policyVisual]);
 					this.planetHalfRes.prewarmSurfaces(
 						this.renderer,
 						this.approachCamera,
@@ -6354,8 +6380,7 @@ class Game {
 			if (undo) restores.push(undo);
 		}
 		if (restores.length > 0) {
-			for (const [scene, camera] of surfaceScenes)
-				this.renderer.compile(scene, camera);
+			compileBodies();
 			this.planetHalfRes.prewarmSurfaces(
 				this.renderer,
 				this.approachCamera,
@@ -20393,6 +20418,8 @@ class Game {
 		this.stationConsoleCacheKey = key;
 		this.stationConsoleCacheStationId = this.dock.stationId;
 		this.stationConsoleMarketSampleS = sampleS;
+		const shipyardOffers =
+			market.type === "shipyard" ? shipyardScreen(consoleInput) : null;
 		this.stationConsoleCache = {
 			outfitting:
 				this.stationConsoleTab === "Equipment"
@@ -20411,13 +20438,13 @@ class Game {
 			market: freshMarket ?? readMarket(),
 			equipment: equipmentScreen(consoleInput),
 			// #556 D1, D8: the Shipyard tab, at shipyards and nowhere else.
-			shipyard:
-				market.type === "shipyard"
-					? {
-							flown: this.commander.hull,
-							offers: shipyardScreen(this.consoleInput(context)),
-						}
-					: null,
+			shipyard: shipyardOffers
+				? {
+						flown: this.commander.hull,
+						offers: shipyardOffers,
+						projectHtml: yardControls(consoleInput, shipyardOffers),
+					}
+				: null,
 			credits: this.commander.credits,
 			hold,
 			refinery: this.refinery.console(context, services),
@@ -21599,6 +21626,8 @@ class Game {
 		context: NonNullable<ReturnType<Game["dockedStationContext"]>>,
 	): ConsoleInput {
 		return {
+			manufacture: this.yardManufacture,
+			yardLocation: { seed: this.world.seed, galaxyIndex: context.galaxyIndex },
 			commander: this.commander,
 			occupiedRescueBerths: occupiedRescueBerths(this.commerceWorld),
 			deficits: context.envelope.deficits,
@@ -21698,6 +21727,19 @@ class Game {
 			this.updateCockpit();
 			return false;
 		}
+		const projectPurchase =
+			action.type === "buy-hull" &&
+			this.yardManufacture &&
+			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
+				action.hull;
+		if (isYardActionType(action.type) || projectPurchase) {
+			void this.commitYardStation(
+				action,
+				this.consoleInput(context),
+				result.notice,
+			);
+			return true;
+		}
 		this.clearStationRefusal();
 		if (result.notice) this.stationConsoleMessage = result.notice;
 		// The adopt point delivers a bought hull, saves, bumps the console and
@@ -21712,6 +21754,53 @@ class Game {
 			}),
 		);
 		return true;
+	}
+
+	/** Saves the yard footprint before adoption: https://github.com/jcfischer/seelite/issues/1455 */
+	private async commitYardStation(
+		action: StationAction,
+		input: ConsoleInput,
+		notice?: string,
+	): Promise<void> {
+		const hullPurchase = action.type === "buy-hull";
+		const saved = this.stationCommits.run("yard", {
+			opened: () => {
+				this.stationConsoleMessage = hullPurchase
+					? "Saving hull purchase…"
+					: "Saving yard materials…";
+				this.stationConsoleRevision++;
+				this.updateCockpit();
+			},
+			apply: (envelope) => yardCommerceEnvelope(envelope, input, action),
+			adopt: (committed) =>
+				this.adoptHoldings(
+					adoptYardCommerce(
+						this.holdings(),
+						this.commerceWorld,
+						committed,
+						input.yardLocation!.galaxyIndex,
+						action,
+					),
+				),
+		});
+		try {
+			const outcome = saved ? await saved : "unavailable";
+			if (outcome === "committed")
+				this.stationConsoleMessage = hullPurchase
+					? (notice ?? "Hull purchased.")
+					: "Yard materials saved.";
+			else if (outcome === "uncertain")
+				this.stationConsoleMessage =
+					"The save is uncertain; reload before retrying.";
+			else
+				this.stationConsoleMessage =
+					"Save failed or changed. Nothing further committed.";
+		} catch (error) {
+			this.stationConsoleMessage =
+				error instanceof Error ? error.message : String(error);
+		}
+		this.stationConsoleRevision++;
+		this.updateCockpit();
 	}
 
 	/** Resolves the live dock session once for rendering and commerce actions. */

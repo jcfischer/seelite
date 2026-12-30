@@ -26,6 +26,7 @@
  * module moves it.
  */
 
+import { yardSaveProbe } from "./lib/yard-save-probe.mjs";
 import { gameUrl, workbenchUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
 import {
@@ -1681,6 +1682,7 @@ try {
 			freight.sizes[1] - freight.sizes[0] < 20,
 		JSON.stringify([freight.sizes, freight.settled]),
 	);
+	await yardSaveProbe(metaPage, ORIGIN, check);
 	await metaPage.close();
 } finally {
 	for (const extra of extraContexts) await extra.close().catch(() => {});

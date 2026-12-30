@@ -804,6 +804,8 @@ const OWNERS = Object.freeze({
 	],
 	"probe-save.mjs": [
 		"scripts/probe-save.mjs",
+		"src/yard-custody.ts",
+		"src/yard-controls.ts",
 		"src/freighter-incident.ts",
 		"src/save-store.ts",
 		"src/save-envelope.ts",

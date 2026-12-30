@@ -709,6 +709,8 @@ const REFUSAL_SENTENCES: Record<
 		"Transaction exceeds the exact accounting limit; nothing changed.",
 	"insufficient-credits": () => "Not enough credits.",
 	"insufficient-shelf": () => "The shelf is short.",
+	"yard-project": () =>
+		"That yard project or return has changed. Review its materials.",
 	"invalid-quantity": () => "That is not a quantity.",
 	"unknown-commodity": () => "No such good.",
 };
