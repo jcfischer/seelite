@@ -1,55 +1,114 @@
-import { Group, Matrix4, type Object3D } from "three";
+import {
+	Group,
+	LOD,
+	Matrix4,
+	MeshStandardMaterial,
+	type Object3D,
+} from "three";
+import { BASTION_LOCK, BASTION_PAD } from "./bastion-fittings";
 import { tetheredTechnician } from "./eva-fittings";
-import { FittingKit } from "./fitting-kit";
+import { FITTING_PAINT, FittingKit } from "./fitting-kit";
 import { FLANK_OFFSET_M, RAMPART_LOCK } from "./rampart-armour";
 import { refitBay } from "./refit-bay";
 import { openRefit } from "./refit-opening";
 import { sevenShipFrameName } from "./seven-ships-hulls";
+import { authoredHullBuilder } from "./ship-mesh";
 import { buildMite, droneMaterials } from "./yard-drones";
 
 const SERVICE_RANGE_KM = 3;
-const MITE_OUT_M = 55.6;
 
-/**
- * The people and craft at the citadel lock of the Rampart under service: a
- * tethered technician and a passing Mite. They exist only on the berthed ship,
- * in the study metres of its hull frame, and are never a contact or a target.
- */
-export function yardService(hull: Object3D) {
+function parkedLance(crew: Group) {
+	const build = authoredHullBuilder("interceptor");
+	if (!build) return;
+	const exhaust = new MeshStandardMaterial();
+	const levels = build(new Group(), exhaust);
+	exhaust.dispose();
+	if (!levels) return;
+	const lance = new LOD();
+	lance.name = "parked-lance";
+	const { x, z: centre } = BASTION_PAD;
+	lance.position.set(x, 56.7, centre);
+	lance.addLevel(levels.full, 0);
+	lance.addLevel(levels.reduced, 0.22, 0.08);
+	lance.addLevel(levels.outline, 0.85, 0.08);
+	crew.add(lance);
+	const kit = new FittingKit();
+	for (const [z, top] of [
+		[centre - 18, 44.72],
+		[centre + 9, 53.39],
+	]) {
+		kit.box(FITTING_PAINT.iron, [x, 44.2, z], [8, 0.6, 6]);
+		kit.box(FITTING_PAINT.steel, [x, (top + 44.4) / 2, z], [4, top - 44.4, 3]);
+		for (const s of [-1, 1]) {
+			kit.box(FITTING_PAINT.brass, [x + 2.2 * s, top, z], [0.6, 1.5, 3]);
+		}
+	}
+	const [cradles] = kit.meshes("plate");
+	cradles.name = "lance-cradles";
+	crew.add(cradles);
+	return lance;
+}
+
+const SERVICE = {
+	yard: {
+		role: "dreadnought",
+		lock: RAMPART_LOCK,
+		offset: FLANK_OFFSET_M,
+		miteOut: 55.6,
+		park: undefined,
+	},
+	carrier: {
+		role: "carrier",
+		lock: BASTION_LOCK,
+		offset: 0,
+		miteOut: 64,
+		park: parkedLance,
+	},
+} as const;
+/** Display-only EVA fittings ride the parked capital's fixed frame, in metres. */
+export function yardService(
+	hull: Object3D,
+	kind: keyof typeof SERVICE = "yard",
+) {
+	const { role, lock, offset, miteOut, park } = SERVICE[kind];
 	let refit: ReturnType<typeof refitBay> | undefined;
 	const crew = new Group();
-	crew.name = "yard-service";
+	crew.name = kind + "-service";
 
 	const technician = new Group();
-	technician.name = "yard-technician";
+	technician.name = kind + "-technician";
 	const kit = new FittingKit();
-	kit.within(new Matrix4().makeTranslation(-FLANK_OFFSET_M, 0, 0), () =>
-		tetheredTechnician(kit, RAMPART_LOCK.y, RAMPART_LOCK.z),
+	kit.within(new Matrix4().makeTranslation(-offset, 0, 0), () =>
+		tetheredTechnician(kit, lock.y, lock.z),
 	);
 	technician.add(...kit.meshes("plate"));
 
 	const inspection = new Group();
-	inspection.name = "yard-inspection";
+	inspection.name = kind + "-inspection";
 	const { drone, head } = buildMite(droneMaterials());
 	drone.rotation.y = Math.PI / 2;
 	inspection.add(drone);
 	crew.add(technician, inspection);
-
+	let lance: LOD | undefined;
 	return (time: number, distanceKm: number) => {
-		const frame = hull.getObjectByName(sevenShipFrameName("dreadnought"));
+		const frame = hull.getObjectByName(sevenShipFrameName(role));
 		if (!frame) return;
 		if (crew.parent !== frame) {
-			openRefit(frame);
-			refit ??= refitBay();
-			crew.add(refit.crew);
-			frame.add(refit.bay, crew);
+			if (kind === "yard") {
+				openRefit(frame);
+				refit ??= refitBay();
+				crew.add(refit.crew);
+				frame.add(refit.bay);
+			}
+			frame.add(crew);
 		}
 		crew.visible = distanceKm < SERVICE_RANGE_KM;
 		if (!crew.visible) return;
+		if (park && !lance) lance = park(crew);
 		inspection.position.set(
-			MITE_OUT_M + 0.3 * Math.sin(time * 0.9),
+			miteOut + 0.3 * Math.sin(time * 0.9),
 			16.5 + Math.sin(time * 0.53),
-			RAMPART_LOCK.z + 14 * Math.sin(time * 0.21),
+			lock.z + 14 * Math.sin(time * 0.21),
 		);
 		head.rotation.z = 0.6 * Math.sin(time * 2);
 	};

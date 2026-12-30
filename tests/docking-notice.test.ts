@@ -250,6 +250,13 @@ describe("computerNotice", () => {
 			computerNotice("out-of-range", { stationId: "s1", rangeKm: 2e4 }),
 		).toMatchObject({ tone: "action", text: "AUTOPILOT OFF · out of range" });
 	});
+
+	test("no way out tells the pilot what to do", () => {
+		expect(computerNotice("no-route", AT)).toMatchObject({
+			tone: "action",
+			text: "AUTOPILOT OFF · no clear way out · fly clear first",
+		});
+	});
 });
 
 describe("stepDockingNotice", () => {

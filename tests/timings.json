@@ -107,6 +107,7 @@
 		"tests/comms-page.test.ts": 3,
 		"tests/comms.test.ts": 671,
 		"tests/compile-when-ready.test.ts": 105,
+		"tests/computer-avoidance.test.ts": 15383,
 		"tests/computer-flight.test.ts": 315,
 		"tests/concept-estimates.test.ts": 2,
 		"tests/console-sound.test.ts": 1,
