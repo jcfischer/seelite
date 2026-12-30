@@ -82,6 +82,8 @@ describe("the computer flies the leg its route names (node #1753)", () => {
 		expect(asked).toEqual({
 			frame: given.frame,
 			rel: given.pose.rel,
+			vRel: given.pose.vRel,
+			driftS: given.perf.assistLateralTauS,
 			nose: given.pose.nose,
 			up: given.pose.up,
 			gameTime: 7,

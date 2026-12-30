@@ -194,6 +194,8 @@ export function flyComputer(input: ComputerFlightInput): ComputerFlight {
 			input.route.leg({
 				frame: input.frame,
 				rel: input.pose.rel,
+				vRel: input.pose.vRel,
+				driftS: input.perf.assistLateralTauS,
 				nose: input.pose.nose,
 				up: input.pose.up,
 				gameTime: input.gameTime,

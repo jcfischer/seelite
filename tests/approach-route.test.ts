@@ -201,6 +201,8 @@ const askAt = (at: Vec3, more: Partial<RouteAsk> = {}): RouteAsk => ({
 	dt: 0.05,
 	obstacles: STATION,
 	hullReachKm: REACH_KM,
+	vRel: v3(),
+	driftS: 2,
 	rehearse: never,
 	...more,
 });
@@ -266,7 +268,7 @@ describe("outside the drum", () => {
 interface Tried {
 	to: Vec3;
 	bare: boolean;
-	leaves: (p: Vec3) => boolean;
+	leaves: (p: Vec3, v?: Vec3) => boolean;
 	leg: Parameters<RouteAsk["rehearse"]>[0];
 }
 const HERE = v3(0.2, -0.1, 0.3);
@@ -286,7 +288,7 @@ const rehearsals = (answer: (k: number, to: Vec3) => Rehearsal) => {
 		log.push({
 			to: unit(sub(local(aim), HERE)),
 			bare,
-			leaves: (p) => done(world(p)),
+			leaves: (p, v = v3()) => done(world(p), world(v)),
 			leg,
 		});
 		return answer(log.length - 1, local(aim));
@@ -503,5 +505,78 @@ describe("inside the drum", () => {
 		route.reset();
 		route.leg(inHere({ rehearse }));
 		expect(log[1 + PER_TICK].bare).toBe(true);
+	});
+});
+
+describe("engaged at speed", () => {
+	const OUT = v3(1.8, 0, -0.9);
+	const DRIFT_S = 2;
+	const TO_DRUM_KMS = (OUT.x - KEEP_KM) / DRIFT_S;
+	const inward = (kms: number, more: Partial<RouteAsk> = {}) =>
+		askAt(OUT, { vRel: world(v3(-kms, 0, 0)), driftS: DRIFT_S, ...more });
+	const flown = () => rehearsals(() => ({ roomKm: 0, seconds: 4 }));
+	const RIM = v3(WIDE_KM, 0, WIDE_KM);
+
+	test("a course that coasts into the drum tries the line-up's own curve, and flies it", () => {
+		const { log, rehearse } = flown();
+		const route = new ApproachRoute();
+		const leg = route.leg(inward(TO_DRUM_KMS + 0.01, { rehearse }));
+		expect(log.map(({ bare }) => bare)).toEqual([true]);
+		near(leg?.aim, ENTRY);
+		expect(leg?.pathKm).toBeCloseTo(pathKm(OUT, ENTRY), 9);
+		const next = askAt(HERE, {
+			vRel: world(v3(-0.1, 0, 0)),
+			gameTime: 100 + RECHECK_S / 2,
+		});
+		near(route.leg(next)?.aim, ENTRY);
+	});
+
+	test("a course that stops short of it does not", () => {
+		near(new ApproachRoute().leg(inward(TO_DRUM_KMS - 0.01))?.aim, RIM);
+	});
+
+	const VIEW = v3(3, 0, -0.5);
+	const roomyKm = KEEP_KM + RIM_ROOM_KM / 2;
+	const drifting = (x: number) => v3((x - VIEW.x) / DRIFT_S, 0, 0);
+
+	test("the curve is done once the entry is in clear view and the ship would stay out, with room", () => {
+		const { log, rehearse } = flown();
+		new ApproachRoute().leg(inward(1, { rehearse }));
+		const [{ leaves }] = log;
+		expect(leaves(HERE, v3(9, 0, 0))).toBe(false);
+		expect(leaves(OUT, v3(9, 0, 0))).toBe(false);
+		expect(leaves(VIEW, drifting(roomyKm - 0.01))).toBe(false);
+		expect(leaves(VIEW, drifting(roomyKm + 0.01))).toBe(true);
+		expect(leaves(v3(roomyKm - 0.01, 0, KEEP_KM + 0.01))).toBe(false);
+	});
+
+	test("and then the way round goes on from there", () => {
+		const { rehearse } = flown();
+		const route = new ApproachRoute();
+		route.leg(inward(1, { rehearse }));
+		const askew = { nose: world(v3(-1, 0, 0)) };
+		expect(route.leg(askAt(OUT, askew))?.pathKm).toBeGreaterThan(0);
+		expect(route.leg(askAt(VIEW, askew))?.pathKm).toBe(0);
+		near(route.leg(askAt(OUT, askew))?.aim, RIM);
+	});
+
+	test("a curve that is not clear is left for the way round, and not tried again", () => {
+		const { log, rehearse } = rehearsals(() => lost);
+		const route = new ApproachRoute();
+		near(route.leg(inward(1, { rehearse }))?.aim, RIM);
+		near(route.leg(inward(1, { rehearse }))?.aim, RIM);
+		expect(log).toHaveLength(1);
+		route.reset();
+		route.leg(inward(1, { rehearse }));
+		expect(log).toHaveLength(2);
+	});
+
+	test("a curve that stops being clear out there is dropped for the way round", () => {
+		const { log, rehearse } = rehearsals(scripted([0, 0, 4]));
+		const route = new ApproachRoute();
+		route.leg(inward(1, { rehearse }));
+		const gameTime = 100 + RECHECK_S;
+		near(route.leg(inward(1, { rehearse, gameTime }))?.aim, RIM);
+		expect(log[1].leaves(OUT, v3(-1, 0, 0))).toBe(false);
 	});
 });

@@ -266,7 +266,7 @@ export interface Rehearsal {
 /** One step's question of the route. `rehearse` flies a leg ahead of time
  *  against the solids until `done`, with the most room of `roomsKm` that
  *  stays clear; `hullReachKm` is the hull's furthest point
- *  from its centre. */
+ *  from its centre, and it drifts on for `driftS` of its speed while it stops. */
 export interface RouteAsk {
 	frame: ApertureFrame;
 	rel: Vec3;
@@ -276,9 +276,11 @@ export interface RouteAsk {
 	dt: number;
 	obstacles: StationObstacles;
 	hullReachKm: number;
+	vRel: Vec3;
+	driftS: number;
 	rehearse: (
 		leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
-		done: (rel: Vec3) => boolean,
+		done: (rel: Vec3, vRel: Vec3) => boolean,
 		roomsKm: readonly number[],
 	) => Rehearsal;
 }
@@ -289,9 +291,22 @@ export const RECHECK_S = 0.25;
 
 interface Flown {
 	exit: Exit;
+	coasted: boolean;
 	until: number;
 	checkAt: number;
 }
+
+const flownFrom = (
+	{ gameTime }: RouteAsk,
+	exit: Exit,
+	seconds: number,
+	coasted: boolean,
+): Flown => ({
+	exit,
+	coasted,
+	until: gameTime + seconds + EXIT_SLACK_S,
+	checkAt: gameTime + RECHECK_S,
+});
 
 interface Search {
 	untried: Exit[];
@@ -299,14 +314,12 @@ interface Search {
 	again: boolean;
 }
 
-const tried = (
-	exit: Exit,
-	ask: RouteAsk,
-	among: (rel: Vec3) => boolean,
-): Rehearsal =>
+type Among = (rel: Vec3, vRel: Vec3) => boolean;
+
+const tried = (exit: Exit, ask: RouteAsk, among: Among): Rehearsal =>
 	ask.rehearse(
 		(frame, rel, nose) => exitLeg(exit, frame, rel, nose),
-		(rel) => !among(rel),
+		(rel, vRel) => !among(rel, vRel),
 		exit.bare ? [0] : EXIT_ROOMS_KM,
 	);
 
@@ -326,6 +339,10 @@ const tried = (
  * because the station has turned since. The ship holds where it is while the
  * search goes on over several ticks. With no way out `leg` is `null`.
  *
+ * **A ship engaged on a course that would coast into the drum** tries that curve
+ * at once, because stopping first may be what carries it in, and flies it until
+ * the entry is in clear view.
+ *
  * An exit in a straight line waits for the nose to settle on it, and then
  * follows the line, so that it is the line that was rehearsed at any frame rate.
  * An exit with no room to spare is rehearsed again as it is flown, because the
@@ -336,8 +353,14 @@ export class ApproachRoute {
 	#exit: Flown | null = null;
 	#search: Search | null = null;
 	#among: StationObstacles | null = null;
+	#fresh = true;
 
 	reset(): void {
+		this.#forget();
+		this.#fresh = true;
+	}
+
+	#forget(): void {
 		this.#exit = null;
 		this.#search = null;
 	}
@@ -351,8 +374,29 @@ export class ApproachRoute {
 		const { world, local } = staticFrame(frame);
 		const entry = v3(0, 0, frame.planeKm + COMPUTER_STANDOFF_KM);
 		const here = local(rel);
-		if (!within(keepOut, here)) {
-			this.reset();
+		const inside: Among = (p) => within(keepOut, local(p));
+		const coasts = (drum: Drum, p: Vec3, v: Vec3) =>
+			!clears(drum, local(p), add(local(p), scale(local(v), ask.driftS)));
+		const roomy = grown(keepOut, RIM_ROOM_KM / 2);
+		const unsettled: Among = (p, v) =>
+			coasts(roomy, p, v) || !clears(roomy, local(p), entry);
+		if (
+			this.#among?.proxy !== obstacles.proxy ||
+			this.#among.staged !== obstacles.staged
+		)
+			this.#forget();
+		this.#among = obstacles;
+		const outside = !within(keepOut, here);
+		if (this.#fresh && outside && coasts(keepOut, rel, ask.vRel)) {
+			const curve = { curve: true, from: here, to: entry, bare: true };
+			const { roomKm, seconds } = tried(curve, ask, unsettled);
+			if (roomKm !== null) this.#exit = flownFrom(ask, curve, seconds, true);
+		}
+		this.#fresh = false;
+		const among = this.#exit?.coasted ? unsettled : inside;
+		if (this.#exit && !this.#holds(this.#exit, ask, among)) this.#exit = null;
+		if (outside && !(this.#exit?.coasted && unsettled(rel, ask.vRel))) {
+			this.#forget();
 			const way = wayRound(keepOut, here, entry);
 			const reachKm = length(sub(way[0], here));
 			const ahead = add(here, scale(local(nose), reachKm));
@@ -362,31 +406,23 @@ export class ApproachRoute {
 			};
 		}
 
-		if (
-			this.#among?.proxy !== obstacles.proxy ||
-			this.#among.staged !== obstacles.staged
-		)
-			this.reset();
-		this.#among = obstacles;
-		const among = (p: Vec3) => within(keepOut, local(p));
-		if (this.#exit && !this.#holds(this.#exit, ask, among)) this.#exit = null;
 		if (!this.#exit) {
 			this.#search ??= {
 				untried: exitsFrom(here, keepOut, entry),
 				tight: [],
 				again: false,
 			};
-			const found = this.#look(this.#search, ask, here, among);
+			const found = this.#look(this.#search, ask, here, inside);
 			if (found === "looking")
 				return { aim: add(rel, nose), pathKm: 0, up: ask.up };
-			this.reset();
+			this.#forget();
 			if (!found) return null;
 			this.#exit = found;
 		}
 		return exitLeg(this.#exit.exit, frame, rel, nose);
 	}
 
-	#holds(flown: Flown, ask: RouteAsk, among: (rel: Vec3) => boolean): boolean {
+	#holds(flown: Flown, ask: RouteAsk, among: Among): boolean {
 		if (ask.gameTime > flown.until) return false;
 		if (!flown.exit.bare || ask.gameTime < flown.checkAt) return true;
 		flown.checkAt = ask.gameTime + RECHECK_S;
@@ -397,7 +433,7 @@ export class ApproachRoute {
 		search: Search,
 		ask: RouteAsk,
 		here: Vec3,
-		among: (rel: Vec3) => boolean,
+		among: Among,
 	): Flown | "looking" | null {
 		for (let flownS = 0; flownS < SEARCH_RATE * ask.dt; ) {
 			if (search.untried.length === 0 && !search.again) {
@@ -412,11 +448,7 @@ export class ApproachRoute {
 			const { roomKm, seconds } = tried(exit, ask, among);
 			const enoughKm = search.again || exit.bare ? 0 : EXIT_ROOMS_KM[0];
 			if (roomKm !== null && roomKm >= enoughKm)
-				return {
-					exit: { ...exit, bare: roomKm === 0 },
-					until: ask.gameTime + seconds + EXIT_SLACK_S,
-					checkAt: ask.gameTime + RECHECK_S,
-				};
+				return flownFrom(ask, { ...exit, bare: roomKm === 0 }, seconds, false);
 			if (roomKm !== null) search.tight.push({ exit, roomKm });
 			flownS += REHEARSAL_START_S + seconds;
 		}

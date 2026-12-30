@@ -164,6 +164,35 @@ describe("the docking computer flies round the station (node #1753)", () => {
 		},
 	);
 
+	test.each([
+		{ name: "trade/e", hull: "miner", i: 47, km: 1.4, kms: 0.5, spinRpm: 3 },
+		{ name: "trade/a", hull: "miner", i: 82, km: 1.4, kms: 0.5, spinRpm: 1.8 },
+		{
+			name: "shipyard/b",
+			hull: "explorer",
+			i: 79,
+			km: 1.4,
+			kms: 0.5,
+			spinRpm: 0,
+		},
+		{ name: "refinery/b", hull: "tug", i: 72, km: 1.4, kms: 0.5, spinRpm: 0 },
+		{ name: "refinery/a", hull: "miner", i: 72, km: 2.5, kms: 1, spinRpm: 0 },
+	] as const)(
+		"$name: $hull that would coast in among the parts flies on past them",
+		({ name, hull, i, km, kms, spinRpm }) => {
+			const port = PORTS.find((at) => at.name === name);
+			if (!port) throw new Error(name);
+			const way = direction(i, 120);
+			const run = fly(port, hull, 0, {
+				from: scale(way, km),
+				vel: scale(way, -kms),
+				spinRpm,
+				axisSwingRadPerS: 0,
+			});
+			expect(run.docked).toBe(true);
+		},
+	);
+
 	test("an exit with no room to spare is given up when the frame rate shifts it", () => {
 		const port = PORTS.find(({ name }) => name === "refinery/d");
 		if (!port) throw new Error("no refinery/d");
