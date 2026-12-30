@@ -145,16 +145,18 @@ export const yardProjectText = (p: YardProject): string =>
 				: []),
 		],
 	).join(" · ")}`;
+function keepsProject(p: YardProject) {
+	return Boolean(
+		(p.wholeTonnes && p.status === "open") ||
+			Object.keys(p.deposited).length ||
+			Object.keys(p.reclaimable).length,
+	);
+}
 function replace(commander: CommanderState, p: YardProject): CommanderState {
 	const others = (commander.yardProjects ?? []).filter(
 		(r) => r.galaxyIndex !== p.galaxyIndex || r.station !== p.station,
 	);
-	if (
-		(p.wholeTonnes && p.status === "open") ||
-		Object.keys(p.deposited).length ||
-		Object.keys(p.reclaimable).length
-	)
-		others.push(p);
+	if (keepsProject(p)) others.push(p);
 	const { yardProjects: _, ...rest } = commander;
 	return others.length
 		? {
@@ -405,12 +407,6 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 	const deposited = parseShares(p.deposited),
 		reclaimable = parseShares(p.reclaimable);
 	if (p.wholeTonnes !== undefined && p.wholeTonnes !== true) fail();
-	if (
-		!(p.wholeTonnes && p.status === "open") &&
-		!Object.keys(deposited).length &&
-		!Object.keys(reclaimable).length
-	)
-		fail();
 	if (p.status === "returns" && Object.keys(deposited).length) fail();
 	for (const row of yardBill({ hull })!) {
 		if (
@@ -426,7 +422,7 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 			(reclaimable[row.good]?.totalMass ?? 0n);
 		if (total > massFromNative(row.tonnes, nativeGrams(row.good))) fail();
 	}
-	return {
+	const project: YardProject = {
 		galaxyIndex,
 		station,
 		hull,
@@ -435,6 +431,8 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 		deposited,
 		reclaimable,
 	};
+	if (!keepsProject(project)) fail();
+	return project;
 }
 function assertCustodySums(
 	projects: readonly YardProject[],

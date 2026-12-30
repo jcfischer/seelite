@@ -25,8 +25,9 @@ Older projects retain their original quantity and cost handling. A shortcut
 cannot add to a marked project. Its deposit buttons carry the galaxy, yard,
 hull, good and previous reservation, so the same press cannot add material
 again after the first commit. The station recalculates the owned share from
-the commander's account. Stolen and claimed cargo, sealed survivors and job
-items remain separate from those shares.
+the commander's account. Claimed cargo, sealed survivors and job items
+remain separate from those shares. Selling claimed cargo to a fence marks
+it stolen when it leaves custody. It never enters the owned balance.
 
 ## How to check
 

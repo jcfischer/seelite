@@ -1,3 +1,8 @@
+import {
+	shipmentHeldItems,
+	shipmentHeldTonnes,
+} from "../src/missing-shipment-hold";
+import { incident } from "./helpers/shipment-incident";
 import { expect, test } from "bun:test";
 import { carrierKey } from "../src/carrier-key";
 import { accountOf, acquire, withAccount } from "../src/commodity-pools";
@@ -94,9 +99,9 @@ test("the yard opens an empty project without buying anything and cancels it aft
 	});
 	expect(cleared.commander.state.yardProjects).toBeUndefined();
 });
-function loaded(e: SaveEnvelope, tonnes: number) {
+function loaded(e: SaveEnvelope, tonnes: number, good = "Alloys") {
 	const c = e.commander.state;
-	const account = acquire(accountOf(c), "Alloys", tonnes, money.fromNumber(15));
+	const account = acquire(accountOf(c), good, tonnes, money.fromNumber(15));
 	return {
 		...e,
 		commander: { ...e.commander, state: withAccount(c, account) },
@@ -107,13 +112,13 @@ const act = (e: SaveEnvelope, a: StationAction) =>
 test("project buttons move whole tonnes once at the selected yard and show the open bill", () => {
 	const e = loaded(open(dock()), 4.5);
 	expect(html(e)).toContain(
-		"Alloys · Required 10 t · Deposited 0 t · Hold 4 t · Outstanding 10 t · Yard supply ",
+		"Alloys · Required 10 t · Deposited 0 t · Eligible aboard 4 t · Outstanding 10 t · Yard supply ",
 	);
 	const a = press(e, "DEPOSIT 1 t Alloys · FREIGHTER");
 	const partial = reload(act(e, a));
 	expect(partial.commander.state.cargo.Alloys).toBe(3.5);
 	expect(html(partial)).toContain(
-		"Alloys · Required 10 t · Deposited 1 t · Hold 3 t · Outstanding 9 t",
+		"Alloys · Required 10 t · Deposited 1 t · Eligible aboard 3 t · Outstanding 9 t",
 	);
 	expect(() => act(partial, a)).toThrow();
 	const next = press(partial, "DEPOSIT 3 t Alloys · FREIGHTER");
@@ -185,7 +190,7 @@ test("a second journey completes a bill larger than a courier hold and keeps sur
 	expect(() => act(away, deposit)).toThrow();
 	const again = loaded(travel, 4);
 	expect(show(again)).toContain(
-		"Required 22 t · Deposited 20 t · Hold 4 t · Outstanding 2 t",
+		"Required 22 t · Deposited 20 t · Eligible aboard 4 t · Outstanding 2 t",
 	);
 	expect(show(again)).toContain("DEPOSIT 2 t Alloys · MINER");
 	expect(show(again)).not.toContain("DEPOSIT 4 t");
@@ -243,13 +248,13 @@ test("the live yard supply reads freight changes independently from reserved ton
 	);
 	const row = yardControls(i, [hullOffer(i, "freighter")]);
 	expect(row).toContain(
-		`Alloys · Required 10 t · Deposited 0 t · Hold 0 t · Outstanding 10 t · Yard supply ${shelfQuantity(shelf.quantity, 0, 2)} t`,
+		`Alloys · Required 10 t · Deposited 0 t · Eligible aboard 0 t · Outstanding 10 t · Yard supply ${shelfQuantity(shelf.quantity, 0, 2)} t`,
 	);
 	expect(row).toContain(
-		"Machinery · Required 2 t · Deposited 0 t · Hold 0 t · Outstanding 2 t",
+		"Machinery · Required 2 t · Deposited 0 t · Eligible aboard 0 t · Outstanding 2 t",
 	);
 	expect(row).toContain(
-		"Computers · Required 1 t · Deposited 0 t · Hold 0 t · Outstanding 1 t",
+		"Computers · Required 1 t · Deposited 0 t · Eligible aboard 0 t · Outstanding 1 t",
 	);
 });
 test("only a planned project accepts an empty bill and only integer deposits can load in it", () => {
@@ -297,4 +302,31 @@ test("only a planned project accepts an empty bill and only integer deposits can
 	});
 	expect(cleared.commander.state.yardProjects).toBeUndefined();
 	expect(cleared.commander.state.cargo.Alloys).toBe(2);
+});
+
+test("claimed Machinery stays in incident custody when the yard takes owned Machinery", () => {
+	const { lost: world } = incident(seed, 2);
+	const row = world.galaxies[0].missingShipments[0];
+	row.items.cargo = { ...row.items.cargo, state: "held" };
+	const empty = { ...open(dock()), world };
+	expect(shipmentHeldItems(world)).toEqual([
+		{ label: "Claimed Machinery", tonnes: 1 },
+	]);
+	const mixed = loaded(empty, 1, "Machinery");
+	const deposit = press(mixed, "DEPOSIT 1 t Machinery · FREIGHTER");
+	const offer = (e: SaveEnvelope) =>
+		yardCommerceEnvelope(
+			e,
+			{ ...input(e), entrustedT: shipmentHeldTonnes(world) },
+			deposit,
+		);
+	expect(() => offer(empty)).toThrow();
+	const result = offer(mixed);
+	expect(shipmentHeldItems(result.world)).toEqual([
+		{ label: "Claimed Machinery", tonnes: 1 },
+	]);
+	expect(html(result)).toContain(
+		"Machinery · Required 2 t · Deposited 1 t · Eligible aboard 0 t",
+	);
+	expect(html(result)).not.toContain("DEPOSIT ");
 });
