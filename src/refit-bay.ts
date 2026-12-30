@@ -78,6 +78,8 @@ function plumbing(k: FittingKit) {
 			[44, 11, z],
 			[44, 16, z],
 			[44, h, 55],
+			[44, h, 56],
+			[44, h, 69],
 			[44, h, 70],
 			[44, h + 2, 124 - z],
 			[44, 29, 124 - z],
@@ -164,19 +166,6 @@ function inspection() {
 		k.box(P.iron, [54, 20 + s * 3.66, 44], [0.48, 0.42, 4]);
 		k.lamp(L.white, [54.25, 20 + s * 3.66, 44], [0.08, 0.15, 2.68]);
 		k.lamp(0xff6528, [54.25, 20 + s * 3.66, 45.7], [0.1, 0.2, 0.28]);
-	}
-	for (const z of [43, 45]) {
-		k.box(P.steel, [53.43, 27.3, z], [0.52, 2.7, 1.9]);
-		k.box(
-			z === 43 ? P.rust : P.trim,
-			[54, 27.3, z],
-			[1.1, 2.4, 1.72],
-			[0, 0, 0],
-			0.1,
-		);
-		for (const s of signs)
-			k.box(P.gun, [54, 27.3 + s * 0.77, z], [1.18, 0.18, 1.84]);
-		k.stencil("R 12", [54.57, 27.3, z], face, 0.32);
 	}
 	return group("refit-inspection", k);
 }
