@@ -1104,6 +1104,7 @@ import {
 	worldStarts,
 } from "./sim";
 import { SPIN_RPM_RANGE, STATION_BERTHS_OPEN } from "./station";
+import { warmStationProxies } from "./station-proxy";
 import { ACTIVITY_RANGE_KM, StationActivity } from "./station-activity";
 import type { StationInterior } from "./station-interior";
 import {
@@ -6143,7 +6144,13 @@ class Game {
 	private farPass!: RenderPass;
 	private approachPass!: RenderPass;
 	private arrivalWarm: Generator<void, void> | null = null;
-	private trafficWarm: Generator<void, void> | null = null;
+	private chargeWarm: Generator<void, void> | null = null;
+
+	private *chargeWarmSteps(to: number): Generator<void, void> {
+		const contentsFor = (index: number) => this.traffic.contentsFor(index);
+		for (const _ of warmStationProxies(contentsFor(to).stations)) yield;
+		yield* warmInboundBounds(this.world.galaxy, to, contentsFor);
+	}
 
 	private readonly heldLayers = new Set<RenderPass>();
 
@@ -15087,9 +15094,7 @@ class Game {
 			return false;
 		}
 		this.jumpCharge = beginCharge(to.index);
-		this.trafficWarm = warmInboundBounds(this.world.galaxy, to.index, (index) =>
-			this.traffic.contentsFor(index),
-		);
+		this.chargeWarm = this.chargeWarmSteps(to.index);
 		void this.prewarmWitchspace();
 		this.setWitchspace(beginWitchspace());
 		this.jumpNotice = `jumping to ${to.name}`;
@@ -19394,7 +19399,7 @@ class Game {
 		// `reconcilePointerLock`'s to say, and this line is not a second copy.
 		this.reconcilePointerLock();
 		if (this.arrivalWarm?.next().done) this.arrivalWarm = null;
-		if (this.trafficWarm?.next().done) this.trafficWarm = null;
+		if (this.chargeWarm?.next().done) this.chargeWarm = null;
 		const now = performance.now();
 		const dt = this.lastTime
 			? Math.min(MAX_DT, (now - this.lastTime) / 1000)

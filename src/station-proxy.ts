@@ -1188,6 +1188,17 @@ export function stationProxyOf(station: StationPlan): StationProxy {
 const PLACED_CACHE_LIMIT = 64;
 const placedCache = new Map<string, StationProxy>();
 
+/**
+ * Build and measure each station's proxy, one station per step, yielding its
+ * reach, so the first flight step in their system finds both memoised
+ * (https://github.com/jcfischer/seelite/issues/1663).
+ */
+export function* warmStationProxies(
+	stations: readonly StationPlan[],
+): Generator<number, void> {
+	for (const station of stations) yield proxyReachKm(stationProxyOf(station));
+}
+
 /** One proxy primitive as the collision resolver's (`collision.ts`). */
 export function resolverPrimitive(p: ProxyPrimitive): Primitive {
 	switch (p.kind) {
