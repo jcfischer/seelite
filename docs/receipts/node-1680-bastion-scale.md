@@ -101,3 +101,19 @@ is possible. At 10.6 m from the lock the normal 10 m near plane cut through
 the technician. The camera and collision boundary are unchanged. The
 [previous docking tests](node-1712-solid-staged-ships.md) explain why the
 parked trade carrier still has no solid boundary.
+
+## Canonical views and review
+
+Both builds yielded 126 of 128 views. The crowded and isolated Galaxy Map
+rows lost their labels after the shutter in independent attempts on
+`ee67154d` and `3a70ca3d`, on systems 137 and 24 respectively. A separate
+headed retry with an offset window and slower actions also lost the crowded
+label. Both rows are marked as failures in the private comparison.
+
+The first review moved the bay positions, service placements and deck centre
+into records. I compared the resulting geometry with the captured code.
+Names, world matrices, geometry attributes and indices hashed identically
+for the full fixed fitting groups and the two parked service groups on the
+Bastion and Rampart at 210 m, High, six seconds. The comparison includes the
+parked Lance and its cradles. The same distance bands still select the
+authored levels on both qualities.

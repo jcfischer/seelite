@@ -5,7 +5,7 @@ import {
 	MeshStandardMaterial,
 	type Object3D,
 } from "three";
-import { BASTION_LOCK } from "./bastion-fittings";
+import { BASTION_LOCK, BASTION_PAD } from "./bastion-fittings";
 import { tetheredTechnician } from "./eva-fittings";
 import { FITTING_PAINT, FittingKit } from "./fitting-kit";
 import { FLANK_OFFSET_M, RAMPART_LOCK } from "./rampart-armour";
@@ -24,24 +24,21 @@ function parkedLance(crew: Group) {
 	if (!levels) return;
 	const lance = new LOD();
 	lance.name = "parked-lance";
-	lance.position.set(-17, 56.7, 83);
+	const { x, z: centre } = BASTION_PAD;
+	lance.position.set(x, 56.7, centre);
 	lance.addLevel(levels.full, 0);
 	lance.addLevel(levels.reduced, 0.22, 0.08);
 	lance.addLevel(levels.outline, 0.85, 0.08);
 	crew.add(lance);
 	const kit = new FittingKit();
 	for (const [z, top] of [
-		[65, 44.72],
-		[92, 53.39],
+		[centre - 18, 44.72],
+		[centre + 9, 53.39],
 	]) {
-		kit.box(FITTING_PAINT.iron, [-17, 44.2, z], [8, 0.6, 6]);
-		kit.box(
-			FITTING_PAINT.steel,
-			[-17, (top + 44.4) / 2, z],
-			[4, top - 44.4, 3],
-		);
+		kit.box(FITTING_PAINT.iron, [x, 44.2, z], [8, 0.6, 6]);
+		kit.box(FITTING_PAINT.steel, [x, (top + 44.4) / 2, z], [4, top - 44.4, 3]);
 		for (const s of [-1, 1]) {
-			kit.box(FITTING_PAINT.brass, [-17 + 2.2 * s, top, z], [0.6, 1.5, 3]);
+			kit.box(FITTING_PAINT.brass, [x + 2.2 * s, top, z], [0.6, 1.5, 3]);
 		}
 	}
 	const [cradles] = kit.meshes("plate");
@@ -50,13 +47,28 @@ function parkedLance(crew: Group) {
 	return lance;
 }
 
+const SERVICE = {
+	yard: {
+		role: "dreadnought",
+		lock: RAMPART_LOCK,
+		offset: FLANK_OFFSET_M,
+		miteOut: 55.6,
+		park: undefined,
+	},
+	carrier: {
+		role: "carrier",
+		lock: BASTION_LOCK,
+		offset: 0,
+		miteOut: 64,
+		park: parkedLance,
+	},
+} as const;
 /** Display-only EVA fittings ride the parked capital's fixed frame, in metres. */
-export function yardService(hull: Object3D, kind: "yard" | "carrier" = "yard") {
-	const carrier = kind === "carrier";
-	const role = carrier ? "carrier" : "dreadnought";
-	const lock = carrier ? BASTION_LOCK : RAMPART_LOCK;
-	const offset = carrier ? 0 : FLANK_OFFSET_M;
-	const miteOut = carrier ? 64 : 55.6;
+export function yardService(
+	hull: Object3D,
+	kind: keyof typeof SERVICE = "yard",
+) {
+	const { role, lock, offset, miteOut, park } = SERVICE[kind];
 	const crew = new Group();
 	crew.name = kind + "-service";
 
@@ -81,7 +93,7 @@ export function yardService(hull: Object3D, kind: "yard" | "carrier" = "yard") {
 		if (crew.parent !== frame) frame.add(crew);
 		crew.visible = distanceKm < SERVICE_RANGE_KM;
 		if (!crew.visible) return;
-		if (carrier && !lance) lance = parkedLance(crew);
+		if (park && !lance) lance = park(crew);
 		inspection.position.set(
 			miteOut + 0.3 * Math.sin(time * 0.9),
 			16.5 + Math.sin(time * 0.53),

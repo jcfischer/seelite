@@ -10,11 +10,21 @@ import { seededRand } from "./rng";
 
 /** Centre of pressure lock B03 in the carrier's study metres. */
 export const BASTION_LOCK = { y: 14, z: 28.7 };
-const BAYS = [98, 62, 26, -10, -46];
+/** Centre of the occupied deck pad, in study metres. */
+export const BASTION_PAD = { x: -17, z: 83 };
+const BAYS = [
+	{ z: 98, kind: "lock", lock: { y: 16, z: 100 } },
+	{ z: 62, kind: "panel", panel: { y: 14.8, z: 59 } },
+	{ z: 26, kind: "lock", lock: BASTION_LOCK },
+	{ z: -10, kind: "panel", panel: { y: 18, z: -11 } },
+	{ z: -46, kind: "lock", lock: { y: 14.2, z: -42 } },
+] as const;
+type Bay = (typeof BAYS)[number];
 const FACE = { normal: [1, 0, 0], up: [0, 1, 0] } as const;
 const PLATES = [0x898881, 0x696a69, 0x989891, 0x7e7e79];
 
-function plates(kit: FittingKit, z: number, index: number) {
+function plates(kit: FittingKit, bay: Bay, index: number) {
+	const { z } = bay;
 	const random = seededRand(816 + index);
 	kit.box(PAINT.seal, [56.51, 17, z], [0.32, 14.6, 23.9]);
 	for (let j = 0; j < 8; j++)
@@ -29,7 +39,7 @@ function plates(kit: FittingKit, z: number, index: number) {
 				[0, 0, 0],
 				0.055,
 			);
-			const windows = index % 2 === 0 ? k === 4 : k === 3 && j < 3;
+			const windows = bay.kind === "lock" ? k === 4 : k === 3 && j < 3;
 			if (windows) {
 				kit.box(PAINT.seal, [57.01, h, a], [0.37, 0.82, 2.83]);
 				for (let s = -1; s <= 1; s++) {
@@ -122,9 +132,10 @@ function anchors(kit: FittingKit, z: number, s: number) {
 		handhold(kit, [57.08, 13 + j * 1.45, z + s * 8.8], Math.PI / 2);
 }
 
-function serviceBay(kit: FittingKit, z: number, index: number) {
+function serviceBay(kit: FittingKit, bay: Bay, index: number) {
+	const { z } = bay;
 	const id = "0" + (index + 1);
-	const a = z + (index % 2 ? 4.5 : -4.5);
+	const a = z + (bay.kind === "panel" ? 4.5 : -4.5);
 	kit.at("fitting", () => {
 		kit.stencil("B" + id, [57.08, 17.24, a], FACE, 1.05);
 		for (const s of [-1, 1]) anchors(kit, z, s);
@@ -138,33 +149,35 @@ function serviceBay(kit: FittingKit, z: number, index: number) {
 			0.146,
 		),
 	);
-	if (index % 2 === 0) {
-		const lock =
-			index === 2
-				? BASTION_LOCK
-				: { y: index === 0 ? 16 : 14.2, z: z + (index === 0 ? 2 : 4) };
-		pressureLock(kit, lock.y, lock.z, id);
-		manifold(kit, 14.05, z - 4.07);
-		const x = z + 4.34;
-		kit.box(PAINT.gun, [57.1, 17.26, x], [0.34, 1.96, 2.23]);
-		kit.at("fitting", () => {
-			for (let j = 0; j < 2; j++) {
-				const y = 16.85 + j * 0.86;
-				kit.box(PAINT.steel, [57.28, y, x], [0.2, 0.73, 2.08]);
-				for (let n = -5; n <= 5; n++)
-					kit.box(
-						PAINT.iron,
-						[57.41, y, x + n * 0.13],
-						[0.1, 0.54, 0.064],
-						[0, 0.48, 0],
-					);
-			}
-		});
-		return;
-	}
+	if (bay.kind === "lock") lockBay(kit, bay, id);
+	else panelBay(kit, bay.panel);
+}
+function lockBay(
+	kit: FittingKit,
+	{ z, lock }: Extract<Bay, { kind: "lock" }>,
+	id: string,
+) {
+	pressureLock(kit, lock.y, lock.z, id);
+	manifold(kit, 14.05, z - 4.07);
+	const x = z + 4.34;
+	kit.box(PAINT.gun, [57.1, 17.26, x], [0.34, 1.96, 2.23]);
+	kit.at("fitting", () => {
+		for (let j = 0; j < 2; j++) {
+			const y = 16.85 + j * 0.86;
+			kit.box(PAINT.steel, [57.28, y, x], [0.2, 0.73, 2.08]);
+			for (let n = -5; n <= 5; n++)
+				kit.box(
+					PAINT.iron,
+					[57.41, y, x + n * 0.13],
+					[0.1, 0.54, 0.064],
+					[0, 0.48, 0],
+				);
+		}
+	});
+}
+function panelBay(kit: FittingKit, { z, y: h }: { z: number; y: number }) {
 	for (let j = -1; j <= 1; j++) {
-		const panel = z + (index === 1 ? -3 : -1) + j * 2.75;
-		const h = index === 1 ? 14.8 : 18;
+		const panel = z + j * 2.75;
 		kit.box(PAINT.iron, [57.11, h, panel], [0.54, 5, 2.67]);
 		for (let k = -1; k <= 1; k++) {
 			const y = h + k * 1.56;
@@ -186,18 +199,19 @@ function deck(kit: FittingKit) {
 		kit.lamp(LAMP.ice, [-34, 44.16, z], [0.33, 0.2, 0.36]);
 		kit.box(PAINT.brass, [0, 44, z], [0.48, 0.12, 2.7]);
 	}
-	for (const z of [-5, 83]) {
+	const { x } = BASTION_PAD;
+	for (const z of [-5, BASTION_PAD.z]) {
 		for (const s of [-1, 1]) {
 			for (let j = -30; j <= 30; j += 4)
-				kit.box(PAINT.brass, [-17 + s * 15.3, 44.04, z + j], [0.27, 0.07, 2.9]);
-			kit.box(PAINT.edge, [-17, 44.05, z + 34 * s], [30, 0.06, 0.44]);
+				kit.box(PAINT.brass, [x + s * 15.3, 44.04, z + j], [0.27, 0.07, 2.9]);
+			kit.box(PAINT.edge, [x, 44.05, z + 34 * s], [30, 0.06, 0.44]);
 			for (let j = -12; j <= 12; j += 4)
-				kit.lamp(LAMP.ice, [-17 + j, 44.1, z + 34 * s], [0.43, 0.1, 0.23]);
+				kit.lamp(LAMP.ice, [x + j, 44.1, z + 34 * s], [0.43, 0.1, 0.23]);
 		}
 		kit.at("fitting", () =>
 			kit.stencil(
-				z === 83 ? "01" : "02",
-				[-17, 44.16, z + 39],
+				z === BASTION_PAD.z ? "01" : "02",
+				[x, 44.16, z + 39],
 				{ normal: [0, 1, 0], up: [0, 0, -1] },
 				5,
 			),
@@ -210,13 +224,13 @@ export function* bastionFittingSteps() {
 	const kit = new FittingKit();
 	for (const side of [1, -1]) {
 		const placement = new Matrix4().makeScale(side, 1, 1);
-		for (const [i, z] of BAYS.entries()) {
+		for (const [i, bay] of BAYS.entries()) {
 			kit.within(placement, () => {
-				plates(kit, z, i);
-				pipes(kit, z);
+				plates(kit, bay, i);
+				pipes(kit, bay.z);
 			});
 			yield;
-			kit.within(placement, () => serviceBay(kit, z, i));
+			kit.within(placement, () => serviceBay(kit, bay, i));
 			yield;
 		}
 	}
