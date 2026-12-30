@@ -1,3 +1,7 @@
+import { freightVoyage } from "../tests/helpers/freight-voyage";
+import { unloadFreight } from "../src/unload-freight";
+import { loseFreight } from "../src/load-freight";
+import { freightLoadId } from "../src/freight-state";
 import { carrierKey } from "../src/carrier-key";
 import { accountOf, displayAmount } from "../src/commodity-pools";
 import { readDeficit } from "../src/deficits";
@@ -517,6 +521,90 @@ export function freightReport(seeds: readonly number[]) {
 	return seeds.map(freightRoutes);
 }
 
+export function unloadFreightReport() {
+	const f = freightVoyage();
+	const original = f.world.galaxies[0].freight!.loads[0];
+	const receipt = { route: f.route, instance: 0 };
+	const docked = (world: WorldState) =>
+		unloadFreight(advanceTo(world, f.leg.completedAtS), f.record, [receipt]);
+	const intact = docked(f.world);
+	const disrupt = (playerRole: "direct" | "none") =>
+		loseFreight(advanceTo(f.world, f.world.gameTime + 1), 0, f.voyage, {
+			causeKind: "weapons",
+			actorId: playerRole === "direct" ? "player" : "raider",
+			playerRole,
+		}).world;
+	const pirate = disrupt("none");
+	const player = disrupt("direct");
+	const commander = newCommanderRecord("courier");
+	const line = original.lines[0];
+	const partial = applyHoldEvent(
+		{ ...commander, commander: commander.state, ladderPending: emptyPending() },
+		player,
+		{
+			kind: "scoop",
+			commodity: line.good,
+			tonnes: line.units,
+			freight: { galaxy: 0, id: freightLoadId(original) },
+		},
+	).world;
+	const lateRoute = { ...f.route, completedAtS: f.leg.completedAtS + 600 };
+	const waiting = advanceTo(f.world, f.leg.completedAtS);
+	const delayed = unloadFreight(
+		advanceTo(waiting, lateRoute.completedAtS),
+		f.record,
+		[{ route: lateRoute, instance: 0 }],
+	);
+	const restored = parseWorld(serializeWorld(intact));
+	const retry = unloadFreight(restored, f.record, [receipt]);
+	if (retry !== restored) throw Error("unload checkpoint replay wrote twice");
+	const cases = {
+		intact,
+		pirate: advanceTo(pirate, f.leg.completedAtS),
+		player: advanceTo(player, f.leg.completedAtS),
+		partial: advanceTo(partial, f.leg.completedAtS),
+		waiting,
+		delayed,
+		retry,
+	};
+	return Object.entries(cases).map(([scenario, world]) => {
+		const state = world.galaxies[0].freight!;
+		const load = state.loads.find(
+			(l) => freightLoadId(l) === freightLoadId(original),
+		);
+		const rows = original.lines.map((line) => {
+			const pending = load?.lines.find((l) => l.good === line.good);
+			const origin = state.stations[original.from]?.goods[line.good] ?? 0;
+			const destination = state.stations[original.to]?.goods[line.good] ?? 0;
+			const carrier = load && !load.loss ? line.units : 0;
+			const recovered = load?.loss
+				? (pending?.recovered ?? 0) - destination
+				: 0;
+			const lost = load?.loss
+				? line.units - (pending?.recovered ?? 0)
+				: (state.cursors[original.carrier]?.losses?.[line.good] ?? 0);
+			const unaccounted = -origin - carrier - destination - recovered - lost;
+			if (unaccounted !== 0 || -origin !== line.units)
+				throw Error("unaccounted freight unit");
+			return {
+				good: line.good,
+				unit: line.unit,
+				origin: { port: original.from, units: origin },
+				carrier: { key: original.carrier, units: carrier },
+				destination: { port: original.to, units: destination },
+				recovered,
+				lost,
+				unaccounted,
+			};
+		});
+		return {
+			fixture: "seed 47 / system 2 / local freighter / first outbound",
+			scenario,
+			rows,
+		};
+	});
+}
+
 function summarize(samples: Sample[]) {
 	return samples.map(
 		({ saves: _saves, lossSave: _lossSave, trades, existing, ...rest }) => ({
@@ -547,6 +635,7 @@ if (import.meta.main) {
 			control: summarize(control),
 			candidate: summarize(candidate),
 			freight: freightReport(worldSeeds(2)),
+			unloading: unloadFreightReport(),
 		}),
 	);
 }

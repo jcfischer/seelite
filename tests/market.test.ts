@@ -375,7 +375,7 @@ describe("§3 the type offset", () => {
 	test("explicit freight movements follow the capped ordinary shelf and cannot make stock negative", () => {
 		expect(shelfQuantity(40, 10, -7)).toBe(23);
 		expect(shelfQuantity(40, 10, -31)).toBe(0);
-		expect(shelfQuantity(40, -10, 20)).toBe(70);
+		expect(shelfQuantity(40, -10, 20)).toBe(QUANTITY_CAP);
 		expect(shelfQuantity(40, -10)).toBe(50);
 	});
 

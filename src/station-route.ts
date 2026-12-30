@@ -855,7 +855,7 @@ interface TrafficLegInput {
 }
 
 /** Project one non-preemptive station-to-station physical leg. */
-function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
+export function projectTrafficLeg(input: TrafficLegInput): SystemTrafficProjection {
 	const {
 		record,
 		actor,
@@ -2241,7 +2241,7 @@ function lanePointArrivalStart(
 }
 
 /** A Lane point-origin leg enters the station-origin cruise/terminal law. */
-function projectLanePointArrival(
+export function projectLanePointArrival(
 	input: SystemTrafficAuthorityInput,
 	v: TrafficHaulerVoyage,
 ): SystemTrafficProjection {

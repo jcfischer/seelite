@@ -55,6 +55,7 @@ export interface TrafficHost {
 			route: SystemTrafficProjection;
 		}[],
 	): void;
+	arrivals?(routes: readonly SystemTrafficProjection[]): void;
 }
 
 type Visit = NonNullable<SystemTrafficAuthorityInput["activeVisit"]>;
@@ -567,6 +568,7 @@ export class TrafficAuthority {
 		for (const actor of this.diverted())
 			state.berths.claim(actor.key, this.park(actor, atS, state.system));
 		for (const actor of this.inTurnOrder(state)) this.takeTurn(actor, state);
+		this.host.arrivals?.(this.routes);
 		this.host.departures?.(
 			this.routes.flatMap((route) => {
 				const startedAtS = route.departureStartedAtS ?? Number.NaN;
