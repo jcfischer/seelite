@@ -6,6 +6,24 @@ import {
 } from "./fitting-kit";
 import { REFIT } from "./refit-bay";
 
+export const REFIT_SECONDS = {
+	beginDelivery: 6,
+	clearScan: 8,
+	scanEnd: 9,
+	scanClear: 12,
+	aligned: 12.5,
+	hoisted: 14,
+	seated: 20,
+	retracted: 22,
+	withdrawn: 23,
+	weldStart: 24,
+	weldEnd: 29,
+	tugParked: 30,
+	lifted: 30.5,
+	cold: 31,
+	complete: 32,
+} as const;
+const T = REFIT_SECONDS;
 const smooth = MathUtils.smoothstep;
 const yellow = 0xc38a32;
 const signs = [-1, 1];
@@ -106,12 +124,17 @@ export function refitCrane() {
 		crane,
 		carriage,
 		move(t: number, p: Vector3) {
-			const retreat = smooth(t, 20, 23);
+			const retreat = smooth(t, T.seated, T.withdrawn);
 			carriage.position.copy(p);
 			carriage.position.x += (approach - seat) * retreat;
-			carriage.position.z += 29 * smooth(t, 22, 30);
+			carriage.position.z += 29 * smooth(t, T.retracted, T.tugParked);
 			const x = p.x;
-			const height = top + 4.75 * (1 - smooth(t, 12.5, 14) + smooth(t, 20, 22));
+			const height =
+				top +
+				4.75 *
+					(1 -
+						smooth(t, T.aligned, T.hoisted) +
+						smooth(t, T.seated, T.retracted));
 			bridge.position.set(x + 1.68, 36.99, z);
 			shoe.position.set(x, height, z);
 			ram.position.set(x + 1.68, height + 1, z);
@@ -163,8 +186,12 @@ export function seamArm() {
 		tip,
 		move(t: number) {
 			const [start, end] = REFIT.seam;
-			const parked = 1 - smooth(t, 23, 24) + smooth(t, 29, 30.5);
-			const progress = smooth(t, 24, 29) - smooth(t, 30.5, 32);
+			const parked =
+				1 -
+				smooth(t, T.withdrawn, T.weldStart) +
+				smooth(t, T.weldEnd, T.lifted);
+			const progress =
+				smooth(t, T.weldStart, T.weldEnd) - smooth(t, T.lifted, T.complete);
 			tip.position.set(
 				start[0] + 7 * parked,
 				start[1] + (end[1] - start[1]) * progress,

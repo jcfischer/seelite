@@ -55,15 +55,11 @@ const SERVICE = {
 		role: "dreadnought",
 		lock: RAMPART_LOCK,
 		offset: FLANK_OFFSET_M,
-		miteOut: 55.6,
-		park: undefined,
 	},
 	carrier: {
 		role: "carrier",
 		lock: BASTION_LOCK,
 		offset: 0,
-		miteOut: 64,
-		park: parkedLance,
 	},
 } as const;
 /** Display-only EVA fittings ride the parked capital's fixed frame, in metres. */
@@ -71,7 +67,7 @@ export function yardService(
 	hull: Object3D,
 	kind: keyof typeof SERVICE = "yard",
 ) {
-	const { role, lock, offset, miteOut, park } = SERVICE[kind];
+	const { role, lock, offset } = SERVICE[kind];
 	let cycle: ReturnType<typeof refitCycle> | undefined;
 	let refit: ReturnType<typeof refitBay> | undefined;
 	const crew = new Group();
@@ -85,16 +81,8 @@ export function yardService(
 	);
 	technician.add(...kit.meshes("plate"));
 
-	const inspection = new Group();
-	inspection.name = kind + "-inspection";
-	const mite = kind === "carrier" ? buildMite(droneMaterials()) : undefined;
-	if (mite) {
-		mite.drone.rotation.y = Math.PI / 2;
-		inspection.add(mite.drone);
-		crew.add(inspection);
-	}
+	const carrier = kind === "carrier" ? carrierService(crew) : undefined;
 	crew.add(technician);
-	let lance: LOD | undefined;
 	return (time: number, distanceKm: number, seed = 0) => {
 		const frame = hull.getObjectByName(sevenShipFrameName(role));
 		if (!frame) return;
@@ -110,12 +98,24 @@ export function yardService(
 		}
 		crew.visible = distanceKm < SERVICE_RANGE_KM;
 		cycle?.move(time, seed, crew.visible);
-		if (!crew.visible || !mite) return;
-		if (park && !lance) lance = park(crew);
+		if (crew.visible) carrier?.(time);
+	};
+}
+
+function carrierService(crew: Group) {
+	const inspection = new Group();
+	inspection.name = "carrier-inspection";
+	const mite = buildMite(droneMaterials());
+	mite.drone.rotation.y = Math.PI / 2;
+	inspection.add(mite.drone);
+	crew.add(inspection);
+	let lance: LOD | undefined;
+	return (time: number) => {
+		lance ??= parkedLance(crew);
 		inspection.position.set(
-			miteOut + 0.3 * Math.sin(time * 0.9),
+			64 + 0.3 * Math.sin(time * 0.9),
 			16.5 + Math.sin(time * 0.53),
-			lock.z + 14 * Math.sin(time * 0.21),
+			BASTION_LOCK.z + 14 * Math.sin(time * 0.21),
 		);
 		mite.head.rotation.z = 0.6 * Math.sin(time * 2);
 	};

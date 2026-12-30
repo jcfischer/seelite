@@ -13,7 +13,7 @@ import {
 } from "three";
 import { markOcclusion } from "./occlusion-mesh";
 import { REFIT, type refitBay } from "./refit-bay";
-import { refitCrane, seamArm } from "./refit-tools";
+import { REFIT_SECONDS as T, refitCrane, seamArm } from "./refit-tools";
 import {
 	arcSpill,
 	buildBuilder,
@@ -56,8 +56,8 @@ function inspection(materials: ReturnType<typeof droneMaterials>) {
 		root,
 		fan,
 		move(t: number, time: number) {
-			const sweep = smooth(t, 0, 9),
-				clear = smooth(t, 8, 12);
+			const sweep = smooth(t, 0, T.scanEnd),
+				clear = smooth(t, T.clearScan, T.scanClear);
 			root.position.set(
 				58 + 3 * clear,
 				15 + 10 * sweep + 5 * clear,
@@ -66,7 +66,7 @@ function inspection(materials: ReturnType<typeof droneMaterials>) {
 			head.rotation.z = 0.44 * Math.sin(time * 2);
 			fan.position.copy(root.position);
 			fan.quaternion.copy(drone.quaternion).multiply(head.quaternion);
-			fan.visible = t < 9;
+			fan.visible = t < T.scanEnd;
 			fan.scale.z = root.position.x - 46.42;
 		},
 	};
@@ -98,14 +98,14 @@ function welding() {
 		root: arm.arm,
 		move(t: number) {
 			arm.move(t);
-			arc.visible = t >= 24 && t < 29;
+			arc.visible = t >= T.weldStart && t < T.weldEnd;
 			const power = 0.92 + 0.14 * Math.sin(t * 37) + 0.1 * Math.sin(t * 65);
 			arc.scale.setScalar(power);
 			arc.material.color.setHex(0xc8f6ff).multiplyScalar(6 * power);
 			if (arc.visible)
 				sparks.forEach((s, i) => {
-					const age = ((t - 24) * 3 + i * 0.37) % 1;
-					s.visible = age < 0.8 && age <= (t - 24) * 3;
+					const age = ((t - T.weldStart) * 3 + i * 0.37) % 1;
+					s.visible = age < 0.8 && age <= (t - T.weldStart) * 3;
 					s.position.set(
 						0.18 + age * (1.4 + i * 0.26),
 						age * Math.sin(i * 8),
@@ -113,14 +113,15 @@ function welding() {
 					);
 					s.rotation.set(0, -0.45 * Math.cos(i * 8), 0.45 * Math.sin(i * 8));
 				});
-			bead.visible = t > 24 && t < 31;
+			bead.visible = t > T.weldStart && t < T.cold;
 			if (bead.visible) {
-				const length = (REFIT.seam[1][1] - start[1]) * smooth(t, 24, 29);
+				const length =
+					(REFIT.seam[1][1] - start[1]) * smooth(t, T.weldStart, T.weldEnd);
 				bead.scale.y = length;
 				bead.position.set(start[0], start[1] + length / 2, start[2]);
 				bead.material.color
 					.setHex(0xff7023)
-					.multiplyScalar(3 * (1 - smooth(t, 29, 31)));
+					.multiplyScalar(3 * (1 - smooth(t, T.weldEnd, T.cold)));
 			}
 		},
 	};
@@ -162,12 +163,12 @@ export function refitCycle({ bay, crew }: ReturnType<typeof refitBay>) {
 			if (epoch === undefined && near) {
 				epoch = time - MathUtils.euclideanModulo(time, 6);
 			}
-			const t = epoch === undefined ? 0 : Math.min(32, time - epoch);
+			const t = epoch === undefined ? 0 : Math.min(T.complete, time - epoch);
 			panel.position.set(
 				REFIT.approach[0] -
-					(REFIT.approach[0] - REFIT.seat[0]) * smooth(t, 14, 20),
+					(REFIT.approach[0] - REFIT.seat[0]) * smooth(t, T.hoisted, T.seated),
 				REFIT.seat[1],
-				REFIT.seat[2] + 29 * (1 - smooth(t, 6, 12.5)),
+				REFIT.seat[2] + 29 * (1 - smooth(t, T.beginDelivery, T.aligned)),
 			);
 			if (!near) return;
 			crane.move(t, panel.position);
