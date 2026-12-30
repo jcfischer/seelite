@@ -405,8 +405,7 @@ export const shelfQuantity = (
 	deficit: number,
 	movement = 0,
 ): number =>
-	Math.max(
-		0,
+	clamp(
 		movement +
 			Math.floor(
 				clamp(
@@ -417,6 +416,8 @@ export const shelfQuantity = (
 					QUANTITY_CAP,
 				),
 			),
+		0,
+		QUANTITY_CAP,
 	);
 
 /**

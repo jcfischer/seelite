@@ -142,6 +142,8 @@ import {
 } from "./station-commerce";
 import type { Vec3 } from "./vec3";
 import {
+	recordMarketStock,
+	commitFreight,
 	applyTransition,
 	effectiveCarrier,
 	effectiveDerelict,
@@ -384,7 +386,13 @@ export type HoldEvent =
 			at: number;
 	  }
 	/** A canister the ship passed close and slow. */
-	| { kind: "scoop"; commodity: string; tonnes: number; fitting?: FittedModule }
+	| {
+			kind: "scoop";
+			commodity: string;
+			tonnes: number;
+			fitting?: FittedModule;
+			freight?: { galaxy: number; id: string };
+	  }
 	| {
 			kind: "wreck-scoop";
 			key: CarrierKey;
@@ -763,7 +771,11 @@ function trade(
 		holdings: { ...holdings, commander: result.commander, ladders },
 		// Through the module's own writer: `setDeficits` carries the galaxy
 		// bound, the "no write before the clock" refusal and `materializeDue`.
-		world: setDeficits(world, event.galaxyIndex, result.deficits, event.at),
+		world: recordMarketStock(world, event.galaxyIndex, {
+			deficits: result.deficits,
+			at: event.at,
+			movements: result.stockTrades,
+		}),
 		signals: {
 			...QUIET,
 			hullChanged: action.type === "buy-hull" ? result.commander.hull : null,
@@ -798,6 +810,19 @@ function scoop(
 		};
 	}
 	const took = takeAsOwn(holdings, world, event.commodity, event.tonnes);
+	if (took && event.freight) {
+		const units =
+			(took.commander.cargo[event.commodity] ?? 0) -
+			(holdings.commander.cargo[event.commodity] ?? 0);
+		const recovered = commitFreight(world, event.freight.galaxy, undefined, {
+			kind: "recover",
+			id: event.freight.id,
+			good: event.commodity,
+			units,
+		});
+		if (recovered.refused) return unchanged(holdings, world);
+		return { holdings: took, world: recovered.world, signals: QUIET };
+	}
 	return took
 		? { holdings: took, world, signals: QUIET }
 		: unchanged(holdings, world);

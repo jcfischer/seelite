@@ -1,3 +1,4 @@
+import { settleFreightAway } from "./settle-freight";
 import { breachNotices, relayBreaches } from "./breach-report";
 import type { CarrierKey } from "./carrier-key";
 import type { DockSession } from "./dock-session";
@@ -190,6 +191,17 @@ export class FreighterIncident {
 		const { near, now, shipPos } = f;
 		const handOver = (world: WorldState) =>
 			near ? handOverIncident(world, { ...near, now, shipPos }) : world;
+		const freightDue =
+			now >= f.world.gameTime + 1 &&
+			f.world.galaxies.some((env) =>
+				env.freight?.loads.some(
+					(l) =>
+						(l.unload !== undefined && l.unload.completedAtS <= now) ||
+						(!l.loss &&
+							(l.arrivalAtS <= now || l.interruptedAtS !== undefined)),
+				),
+			);
+		if (freightDue) return handOver(this.worldAt(f));
 		return incidentDue(f) || handOver(f.world) !== f.world
 			? handOver(this.worldAt(f))
 			: null;
@@ -438,7 +450,10 @@ function quotedCargo(
 
 function settledTo(f: LossFacts): WorldState {
 	const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
-	return advanceTo(f.world, f.now, undefined, allowed);
+	return settleFreightAway(
+		advanceTo(f.world, f.now, undefined, allowed),
+		f.record,
+	);
 }
 
 const incidentDue = ({ world, now }: Clock): boolean =>

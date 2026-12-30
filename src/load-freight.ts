@@ -85,7 +85,11 @@ export function committedManifest(
 	galaxy: number,
 	v: Pick<FreightVoyage, "key" | "instance" | "voyage">,
 ): readonly ManifestLine[] | undefined {
-	const load = findLoad(world.galaxies[galaxy].freight?.loads, v);
+	const load = findLoad(world.galaxies[galaxy].freight?.loads, {
+		key: v.key,
+		instance: v.instance,
+		voyage: v.voyage,
+	});
 	if (!load) {
 		const cursor = world.galaxies[galaxy].freight?.cursors[v.key];
 		if (
@@ -134,24 +138,30 @@ export function dispatchFreight(
 				row.stock,
 			]),
 		);
-		const ready = current.galaxies[galaxy.index].freight
-			? current
-			: {
-					...current,
-					galaxies: current.galaxies.map((env, i) =>
-						i === galaxy.index
-							? {
-									...env,
-									freight: {
-										activatedAtS: v.departureAtS,
-										loads: [],
-										cursors: {},
-										stations: {},
-									},
-								}
-							: env,
-					),
-				};
+		const ready =
+			current.galaxies[galaxy.index].freight?.stockDeficits !== undefined
+				? current
+				: {
+						...current,
+						galaxies: current.galaxies.map((env, i) =>
+							i === galaxy.index
+								? {
+										...env,
+										freight: {
+											activatedAtS: v.departureAtS,
+
+											loads: [],
+											cursors: {},
+											stations: {},
+											...current.galaxies[galaxy.index].freight,
+											stockDeficits: structuredClone(
+												current.galaxies[galaxy.index].deficits,
+											),
+										},
+									}
+								: env,
+						),
+					};
 		const out = commitFreight(ready, galaxy.index, policy, {
 			kind: "load",
 			load: {

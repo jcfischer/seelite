@@ -193,5 +193,65 @@ export async function loadFreightProbe(page, origin, check) {
 			fault: restored.fault,
 		}),
 	);
+	const unloaded = await page.evaluate(async (key) => {
+		const g = window.__seelite;
+		const W = await import("/src/world-state.ts");
+		const sim = await import("/src/sim.ts");
+		const record = g.world.system.record;
+		const actor = g.trafficActorByKey(key);
+		const load = g.commerceWorld.galaxies[record.galaxy].freight.loads.find(
+			(l) => l.carrier === key,
+		);
+		const end = g.world.gameTime + actor.schedule.cycleS * 2;
+		let balance;
+		for (
+			let tick = Math.floor(g.world.gameTime * 10) + 1;
+			tick <= Math.ceil(end * 10);
+			tick++
+		) {
+			g.world.gameTime = tick / 10;
+			sim.advanceSystem(g.world.system, g.world.gameTime);
+			const before = W.freightStockNow(g.worldAtClock(), record);
+			g.updateTrafficAuthority();
+			const state = g.commerceWorld.galaxies[record.galaxy].freight;
+			if (state.cursors[key]?.outcome !== "delivered") continue;
+			const after = W.freightStockNow(g.worldAtClock(), record);
+			balance = load.lines.map((line) => ({
+				good: line.good,
+				units: line.units,
+				before: before.ports[load.to].goods[line.good].stock,
+				after: after.ports[load.to].goods[line.good].stock,
+			}));
+			break;
+		}
+		const freight = g.commerceWorld.galaxies[record.galaxy].freight;
+		const save = g.saveEnvelope();
+		await g.save.backend.write(
+			g.save.defaultSlot,
+			"live",
+			g.save.serialize(save),
+		);
+		return { balance, freight };
+	}, launched.fixture.carrier);
+	check(
+		"the real docking callback unloads the saved hold with the policy off",
+		unloaded.balance?.length > 0 &&
+			unloaded.balance.every((l) => l.after === l.before + l.units),
+		JSON.stringify(unloaded.balance),
+	);
+	await page.reload({ waitUntil: "load" });
+	await bootedGame(page);
+	const replayed = await page.evaluate(() => {
+		const g = window.__seelite;
+		cancelAnimationFrame(g.animationFrame);
+		g.updateTrafficAuthority();
+		for (let i = 0; !g.trafficAuthorityReady() && i < 2000; i++)
+			g.updateTrafficAuthority();
+		return g.commerceWorld.galaxies[g.world.system.record.galaxy].freight;
+	});
+	check(
+		"a docking checkpoint replay does not credit freight again",
+		JSON.stringify(replayed) === JSON.stringify(unloaded.freight),
+	);
 	await page.close();
 }
