@@ -165,7 +165,7 @@ export class FreighterIncident {
 	readonly freight = new FreightVisit();
 	advanceFreight(f: LossFacts, haulers: Iterable<HaulerPlan>) {
 		return this.freight.advance(
-			f.world.gameTime === f.now ? f.world : this.worldAt(f),
+			this.freight.atClock(f.world, f.now) ? f.world : this.worldAt(f),
 			f.record,
 			haulers,
 		);

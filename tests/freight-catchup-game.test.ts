@@ -13,6 +13,8 @@ import {
 } from "../src/missing-shipment-hold";
 import {
 	armMissingShipment,
+	parseWorld,
+	serializeWorld,
 	departShipmentSystem,
 	shipmentSearch,
 	stationServices,
@@ -165,4 +167,36 @@ test("the policy switch replaces the every-second scan with on-demand settlement
 		[],
 	);
 	expect(quiet.world).toBe(touched.world);
+	const next = incident.advanceFreight(
+		{ ...lazy, world: quiet.world, record, now: quiet.world.gameTime + 1 },
+		[],
+	);
+	expect(next.world.gameTime).toBe(quiet.world.gameTime + 1);
+});
+test("a cold arrival at a booked receipt’s exact time advances the clock before allowing a reservation", () => {
+	const { world, record, voyage, leg } = freightVoyage();
+	world.galaxies[0].freight!.loads[0].unload = {
+		station: voyage.to,
+		completedAtS: leg.completedAtS,
+	};
+	const saved = parseWorld(
+		serializeWorld({ ...world, gameTime: leg.completedAtS }),
+	);
+	const incident = new FreighterIncident({} as never, {} as never);
+	incident.freight.enter(record, []);
+	const settled = incident.advanceFreight(
+		{
+			world: saved,
+			record,
+			lazyFreight: true,
+			now: saved.gameTime,
+			actors: [],
+			engaged: new Map(),
+			shipPos: { x: 0, y: 0, z: 0 },
+		},
+		[],
+	);
+	expect(settled.arrived).toBe(true);
+	expect(settled.world.galaxies[0].freight!.loads).toEqual([]);
+	expect(incident.freight.ready(settled.world, saved.gameTime)).toBe(true);
 });

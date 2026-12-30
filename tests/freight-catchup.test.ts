@@ -11,6 +11,7 @@ import {
 	parseWorld,
 	serializeWorld,
 } from "../src/world-state";
+import { projectedDocking } from "../src/settle-freight";
 import { systemIndexOfKey } from "../src/carrier-key";
 import { industrialIncident, freightVoyage } from "./helpers/freight-voyage";
 import {
@@ -239,8 +240,11 @@ test("new route sets, extra endpoints, clock rollback, a changed manifest and th
 	const near = advanceTo(world, leg.completedAtS - 1);
 	expect(q.step(near, port).indexed).toBe(1);
 	expect(q.step(world, port).indexed).toBe(1);
-	expect(q.step(parseWorld(serializeWorld(world)), port).indexed).toBe(1);
-	const final = q.step(advanceTo(world, leg.completedAtS), port);
+	const restored = parseWorld(serializeWorld(world));
+	const resumed = q.step(restored, port);
+	expect(resumed.indexed).toBe(1);
+	expect(resumed.nextAt).toBe(leg.completedAtS);
+	const final = q.step(advanceTo(restored, resumed.nextAt), port);
 	expect(final.work).toBe(1);
 	expect(final.world.galaxies[0].freight!.loads).toEqual([]);
 	const live = q.step(world, { ...port, liveSystem: 2 });
@@ -269,8 +273,14 @@ test("booked landings set a deadline without replay and a lost hold stays recove
 	expect(result.world).toBe(world);
 });
 test("an outstanding incident at the physical deadline never spins or receives the same cargo", () => {
-	const { world, leg, voyage } = industrialIncident();
-	for (const now of [leg.completedAtS, leg.completedAtS + 1]) {
+	const { world, voyage } = industrialIncident();
+	const due = projectedDocking(
+		{ seed: world.seed, gameTime: world.gameTime + 3600 },
+		0,
+		world.galaxies[0].freight!.loads[0],
+	)!;
+	expect(due).toBeGreaterThan(world.gameTime);
+	for (const now of [due, due + 1]) {
 		const current = { ...world, gameTime: now };
 		const result = new FreightCatchup().step(current, {
 			galaxy: 0,

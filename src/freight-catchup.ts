@@ -183,6 +183,9 @@ export class FreightVisit {
 			entered: false,
 		});
 	}
+	atClock(world: WorldState, now: number) {
+		return this.current === world && world.gameTime === now;
+	}
 	ready(world: WorldState, now: number) {
 		if (!this.current || now >= this.until) return false;
 		const galaxy = this.visit!.record.galaxy;
