@@ -118,13 +118,12 @@ export function legDueAtS(
 	ship: MetShip,
 	leg: FlownLeg,
 	now: number,
-	cruiseCache: TrafficCruiseCache = new Map(),
 ): number | null {
 	const { galaxy, actor, route, plan, contentsFor } = ship;
 	const record = galaxy.systems[leg.to.system];
 	const ordinal = route.visitAwayOrdinal!;
 	const end = leg.direction === "outbound" ? "docked-away" : "parked-home";
-	const flown: TrafficCruiseCache = new Map(cruiseCache);
+	const flown: TrafficCruiseCache = new Map();
 	const voyagesAt = (atS: number) =>
 		plan && routeVoyages(galaxy, plan, record.index, atS, contentsFor, ordinal);
 	// Stryker disable next-line EqualityOperator: no leg ends on the last step of the search

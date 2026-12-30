@@ -19,7 +19,6 @@ import {
 	type MetShip,
 	voyageDocks,
 } from "./pilot-voyage";
-import type { TrafficCruiseCache } from "./station-route";
 import type { Station } from "./system";
 import type { WorldState } from "./world-state";
 
@@ -36,7 +35,6 @@ export interface TalkMoment {
 	readonly world: WorldState;
 	readonly now: number;
 	readonly standing: Standing;
-	readonly cruiseCache?: TrafficCruiseCache;
 }
 
 /** What ordinary ships and stations answer from. It keeps each leg's arrival
@@ -105,7 +103,7 @@ export class PilotTalk {
 		});
 	}
 
-	private legOf({ now, cruiseCache }: TalkMoment, ship: TalkingShip) {
+	private legOf({ now }: TalkMoment, ship: TalkingShip) {
 		const { record, actor, route, instance, voyage } = ship;
 		const id = JSON.stringify([
 			record.seed,
@@ -120,7 +118,7 @@ export class PilotTalk {
 		// Stryker disable next-line ConditionalExpression: a memo hit and a rebuild name the same leg and berth time
 		if (this.flown?.id === id) return this.flown;
 		const leg = flownLeg(ship);
-		const dueAtS = leg && legDueAtS(ship, leg, now, cruiseCache);
+		const dueAtS = leg && legDueAtS(ship, leg, now);
 		this.flown = { id, leg, dueAtS };
 		return this.flown;
 	}
