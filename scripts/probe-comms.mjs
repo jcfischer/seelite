@@ -1720,11 +1720,16 @@ try {
 		if (voice === "prospector") {
 			const rock = await ask("Know any good rock?");
 			await shot("prospector-rock");
-			check(
-				"the prospector names a charted field, where there is one",
-				!rock.found || rock.line.startsWith("There's a charted field near "),
-				JSON.stringify(rock),
-			);
+			if (rock.found)
+				check(
+					"the prospector names a charted field",
+					rock.line.startsWith("There's a charted field near "),
+					JSON.stringify(rock),
+				);
+			else
+				console.log(
+					"  --   the question about good rock was not run: no charted field here",
+				);
 		}
 		await closeAll();
 	}
