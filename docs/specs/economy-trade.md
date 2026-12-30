@@ -2481,10 +2481,10 @@ writes none.
 
 ## 13. Arrival accounting (node #1457, off in play)
 
-`src/unload-freight.ts` credits a hold to the port where its carrier completes
+`src/unload-freight.ts` credits a freight load to the port where its carrier completes
 docking. `src/settle-freight.ts` replays the same Traffic leg for a port the
-pilot is not observing. Only the industry switch loads a hold (§12), but a saved
-hold settles whether or not the switch is still on.
+pilot is not observing. Only the industry switch commits a freight load
+(§12), but a saved load settles whether or not the switch is still on.
 
 - **One destination.** Each tonne is at its origin, aboard, at a receiving port,
   recovered or recorded lost. An interrupted or replaced voyage delivers

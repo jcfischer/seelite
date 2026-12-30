@@ -74,6 +74,7 @@ import {
 	serializeWorld,
 } from "../src/world-state";
 import { industrialIncident, freightVoyage } from "./helpers/freight-voyage";
+import { unloadingRows } from "../scripts/measure-industry";
 
 const reload = (world: ReturnType<typeof freightVoyage>["world"]) =>
 	parseWorld(serializeWorld(world));
@@ -499,7 +500,7 @@ test("a hold from a different carrier instance cannot use the current carrier's 
 	expect(lost.galaxies[0].freight!.stations[original.to]).toBeUndefined();
 });
 
-test("late foreign departures in both directions wait for their shifted physical docking", () => {
+test("late foreign departures in both directions keep the scheduled jump instant", () => {
 	const f = freightVoyage();
 	const contents = (i: number) => generateContents(f.galaxy.systems[i]);
 	const plan = buildHaulerPlans(f.galaxy, 18, contents).find(
@@ -508,8 +509,8 @@ test("late foreign departures in both directions wait for their shifted physical
 	for (const original of haulerFreightVoyages(f.galaxy, plan, 0, 0)) {
 		const voyage = {
 			...original,
-			departureAtS: original.departureAtS + 3600,
-			arrivalAtS: original.arrivalAtS + 3600,
+			departureAtS: original.departureAtS + 60,
+			arrivalAtS: original.arrivalAtS + 60,
 		};
 		const loaded = dispatchFreight(
 			advanceTo(newWorld(47), voyage.departureAtS),
@@ -534,9 +535,9 @@ test("late foreign departures in both directions wait for their shifted physical
 				gameTime: voyage.arrivalAtS + 86400,
 				cruiseCache: new Map(),
 			},
-			{ ...trip, arrival: { ...trip.arrival, atS: trip.arrival.atS + 3600 } },
+			trip,
 		);
-		expect(route.completedAtS).toBeGreaterThan(voyage.arrivalAtS);
+		expect(route.completedAtS).toBeGreaterThan(original.arrivalAtS);
 		const before = advanceTo(loaded, route.completedAtS! - 1);
 		expect(settleFreightAway(before, f.galaxy.systems[255])).toBe(before);
 		const done = settleFreightAway(
@@ -1469,8 +1470,12 @@ test("a claimed tonne credits physical stock once and pays the existing claim ac
 	).toBe(1);
 });
 
-for (const receivingGalaxy of [0, 1])
-	test(`a stolen resale credits the actual fence in galaxy ${receivingGalaxy} once`, () => {
+for (const [receivingGalaxy, producedFirst] of [
+	[0, false],
+	[1, false],
+	[1, true],
+] as const)
+	test(`a stolen resale credits the actual fence in galaxy ${receivingGalaxy} once${producedFirst ? " when production came first there" : ""}`, () => {
 		const f = industrialIncident();
 		let world = structuredClone(advanceTo(f.world, f.binding.arrivalAtS + 1));
 		const row = world.galaxies[0].missingShipments[0];
@@ -1486,6 +1491,18 @@ for (const receivingGalaxy of [0, 1])
 					station.blackMarket,
 			)!;
 		const station = fence.station;
+		if (producedFirst)
+			world = commitFreight(
+				world,
+				receivingGalaxy,
+				{ freight: false, manufacture: true },
+				{
+					kind: "produce",
+					station: carrierKey(fence.record.index, station.localCarrierId),
+					goods: { Food: 1 },
+					available: {},
+				},
+			).world;
 		const port = {
 			galaxy: receivingGalaxy,
 			system: fence.record.index,
@@ -1517,6 +1534,11 @@ for (const receivingGalaxy of [0, 1])
 				moved.world.gameTime / 60,
 			),
 		).toBe(-1);
+		const physical =
+			moved.world.galaxies[receivingGalaxy].freight!.stockDeficits!;
+		expect(
+			readDeficit(physical, key, f.binding.good, moved.world.gameTime / 60),
+		).toBe(0);
 		if (receivingGalaxy !== 0)
 			expect(moved.world.galaxies[0].freight!.stations[key]).toEqual(
 				before.world.galaxies[0].freight!.stations[key],
@@ -2397,4 +2419,48 @@ test("the original voyage cannot deliver a hold its unresolved incident still ow
 		settleFreightAway(unbound, f.galaxy.systems[255]).galaxies[0].freight!
 			.loads,
 	).toEqual([]);
+});
+
+test("a live receipt at another port cannot take a booked hold", () => {
+	const f = freightVoyage();
+	const load = f.world.galaxies[0].freight!.loads[0];
+	const booked = commitFreight(f.world, 0, undefined, {
+		kind: "book-unload",
+		id: freightLoadId(load),
+		station: load.from,
+		completedAtS: f.leg.completedAtS,
+	}).world;
+	const late = { ...booked, gameTime: f.leg.completedAtS + 1 };
+	for (const station of [load.to, undefined]) {
+		const out = commitFreight(late, 0, undefined, {
+			kind: "receive",
+			id: freightLoadId(load),
+			station,
+			completedAtS: f.leg.completedAtS,
+		});
+		expect(out.refused).toBe("wrong-port");
+		expect(out.world).toBe(late);
+	}
+	expect(unloadFreight(late, f.record, [{ route: f.route, instance: 0 }])).toBe(
+		late,
+	);
+	expect(advanceTo(late, late.gameTime + 1).galaxies[0].freight!.loads).toEqual(
+		[],
+	);
+});
+
+test("the measurement refuses a lost hold that also reached its destination", () => {
+	const f = freightVoyage();
+	const load = f.world.galaxies[0].freight!.loads[0];
+	const lost = loseFreight(f.world, 0, f.voyage, {
+		causeKind: "weapons",
+		actorId: "player",
+		playerRole: "direct",
+	}).world;
+	expect(unloadingRows(load, lost)[0].recovered).toBe(0);
+	const doubled = structuredClone(lost);
+	doubled.galaxies[0].freight!.stations[load.to] = {
+		goods: Object.fromEntries(load.lines.map((l) => [l.good, l.units])),
+	};
+	expect(() => unloadingRows(load, doubled)).toThrow("unaccounted");
 });

@@ -1,23 +1,25 @@
 # Node #1457: freight settled at physical unloading
 
-A completed docking credits the port that received the hold. A missed
+A completed docking credits the port that received the freight load. A missed
 industrial delivery leaves its destination short against the intact control,
 with no second stage 1 deficit. The internal industry switch stays absent in
-play, so no new departure loads a hold before node #1428.
+play, so no new departure commits a freight load before node #1428.
 
 ## Reversible defaults
 
 - Default: Treat the missing credit as the shortage for departures after freight activation, and keep the old deficit path for earlier losses, because a second charge would count one loss twice.
 - Default: Snapshot legacy stock deficits on the first physical departure, because new stock movements must survive price-mark decay.
 - Default: Retire unrecoverable loads into cumulative per-good cursor totals after the canister recovery window, because the cursor already prevents duplicate departure replay.
-- Default: Replay unobserved committed legs with the production Traffic projectors, because an absent pilot must not strand a hold or invent a departure.
+- Default: Replay unobserved committed legs with the production Traffic projectors, because an absent pilot must not strand a freight load or invent a departure.
 - Default: Settle previously committed freight after its switch turns off, because a saved obligation must finish consistently.
-- Default: Keep one bounded unload completion per resumed hold, because the incident summary precedes docking and may retire first.
+- Default: Keep one bounded unload completion per resumed freight load, because the incident summary precedes docking and may retire first.
 - Default: Keep the till's stock and price writes in one named world writer, because Holdings must adopt one outcome at the event clock.
-- Default: Read an absent departure time as negative infinity, because an absent timestamp cannot prove a later departure.
+- Default: Read an absent departure timestamp as negative infinity, because it cannot prove a later departure.
 - Default: Cache replay projections under weak keys of immutable loads, because releasing a load should release its cache.
 
 New save fields are optional. No migration is made.
+
+- Default: Refuse a live receipt at a port other than the booked one, because the booked completion owns that freight load.
 
 ## Headless measurement
 

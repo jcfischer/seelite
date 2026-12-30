@@ -2291,7 +2291,7 @@ function settleShipmentDelivery(
 ): WorldState {
 	const due = deliveryDueS(row);
 	if (world.gameTime < (due ?? adriftEndS(row))) return world;
-	const towed = due === undefined;
+	const diverted = due === undefined;
 	const env = world.galaxies[galaxyIndex];
 	const b = row.binding;
 	const record = generateGalaxy(world.seed, b.galaxy).systems[b.system];
@@ -2302,11 +2302,11 @@ function settleShipmentDelivery(
 
 		if (!load || load.unload) return world;
 		if (row.cause !== "failure" && row.phase !== "freed") return world;
-		const receiving = towed
+		const receiving = diverted
 			? carrierKey(b.system, carrierActor(world.seed, b).homeStationId)
 			: key;
 		let completedAtS = adriftEndS(row);
-		if (!towed) {
+		if (!diverted) {
 			const voyage = row.phase === "freed" ? freedVoyage(world.seed, row) : row;
 			const startsAtS =
 				row.phase === "freed"
@@ -2329,7 +2329,7 @@ function settleShipmentDelivery(
 		}).world;
 	}
 	// Stryker disable next-line ConditionalExpression: the legacy shortage has fully decayed by its eight-hour tow, so falling through still moves no stock. https://github.com/jcfischer/seelite/issues/1457
-	if (towed) return world;
+	if (diverted) return world;
 	const atMin = world.gameTime / 60;
 	const owedT = Math.max(
 		0,
@@ -2501,7 +2501,7 @@ export function commitFreight(
 			: event;
 	const out = reduceFreight(env.freight, reduction, world.gameTime);
 	if ("refused" in out) return { world, refused: out.refused };
-	if (event.kind === "trade" && !env.freight)
+	if (event.kind === "trade" && !out.state.stockDeficits)
 		out.state.stockDeficits = structuredClone(env.deficits);
 	const freight = parseFreight(out.state, world.gameTime, parseProvenance);
 	const galaxies = [...world.galaxies];

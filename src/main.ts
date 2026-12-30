@@ -3358,8 +3358,8 @@ class Game {
 		laneRequests: () => this.visit.laneRequests,
 		dock: () => this.visit.dock,
 		arrivals: (routes) => {
-			if (!this.commerceWorld.galaxies[this.world.system.record.galaxy].freight)
-				return;
+			const { galaxy } = this.world.system.record;
+			if (!this.commerceWorld.galaxies[galaxy].freight?.loads.length) return;
 			const world = this.worldAtClock();
 			const received = unloadFreight(
 				world,

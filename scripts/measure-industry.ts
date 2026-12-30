@@ -580,7 +580,7 @@ export function unloadFreightReport() {
 	return [...matched, ...stolenUnloadingReport()];
 }
 
-function unloadingRows(original: FreightLoad, world: WorldState) {
+export function unloadingRows(original: FreightLoad, world: WorldState) {
 	const state = world.galaxies[0].freight!;
 	const load = state.loads.find(
 		(l) => freightLoadId(l) === freightLoadId(original),
@@ -590,7 +590,7 @@ function unloadingRows(original: FreightLoad, world: WorldState) {
 		const origin = state.stations[original.from]?.goods[line.good] ?? 0;
 		const destination = state.stations[original.to]?.goods[line.good] ?? 0;
 		const carrier = load && !load.loss ? line.units : 0;
-		const recovered = load?.loss ? (pending?.recovered ?? 0) - destination : 0;
+		const recovered = load?.loss ? (pending?.recovered ?? 0) : 0;
 		const lost = load?.loss
 			? line.units - (pending?.recovered ?? 0)
 			: (state.cursors[original.carrier]?.losses?.[line.good] ?? 0);

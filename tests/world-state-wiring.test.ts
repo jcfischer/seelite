@@ -653,8 +653,8 @@ describe("the Game's world writes", () => {
 				!WRITERS.some((w) => v.startsWith(`${w}(`)),
 		);
 		expect(byHand).toEqual([]);
-		expect(INCIDENT).toContain(
-			"return settleFreightAway(\n\t\tadvanceTo(f.world, f.now,",
+		expect(INCIDENT).toMatch(
+			/return settleFreightAway\(\s*advanceTo\(f\.world, f\.now,/,
 		);
 		expect(INCIDENT).not.toMatch(/\.\.\.(?:f\.)?world\b|galaxies:/);
 	});

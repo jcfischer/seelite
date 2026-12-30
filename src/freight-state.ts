@@ -112,6 +112,7 @@ export type FreightRefusal =
 	| "short-stock"
 	| "unknown-load"
 	| "early"
+	| "wrong-port"
 	| "lost"
 	| "interrupted"
 	| "not-lost"
@@ -301,6 +302,8 @@ function settleLoad(
 		}
 		if (load.unload && (event.completedAtS ?? now) < load.unload.completedAtS)
 			return "early";
+		if (load.unload && (event.station ?? load.to) !== load.unload.station)
+			return "wrong-port";
 		if (load.interruptedAtS !== undefined && !event.station)
 			return "interrupted";
 		if (event.completedAtS === undefined) {

@@ -4,7 +4,6 @@ import {
 	matchesFreightLeg,
 	type FreightLoad,
 } from "./freight-state";
-import { haulerFreightVoyages } from "./freight-plan";
 import { generateGalaxy, type SystemRecord } from "./galaxy";
 import { buildHaulerPlans, routeVoyages } from "./inter-system-traffic";
 import { STATION_GEOMETRY } from "./station";
@@ -111,19 +110,9 @@ export function settleFreightLoad(
 			load.voyage,
 		).find((v) => v.awayOrdinal === load.voyage);
 		if (!voyage) return world;
-		const scheduled = haulerFreightVoyages(
-			galaxy,
-			plan,
-			load.voyage,
-			load.instance,
-		).find((v) => v.direction === load.direction)!;
-		const late = Math.max(0, load.departedAtS - scheduled.departureAtS);
 		route = projectLanePointArrival(
 			{ record, actor: plan.actor, gameTime: world.gameTime, cruiseCache },
-			{
-				...voyage,
-				arrival: { ...voyage.arrival, atS: voyage.arrival.atS + late },
-			},
+			voyage,
 		);
 	} else {
 		const from = contentsFor(record.index).stations.find(
