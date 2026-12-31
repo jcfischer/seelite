@@ -1,0 +1,201 @@
+import { finishedRoute } from "../tests/helpers/freight-voyage";
+import { generateGalaxy } from "../src/galaxy";
+import { generateContents } from "../src/system";
+import { buildHaulerPlans } from "../src/inter-system-traffic";
+import { flyFreighter } from "../src/freighter-voyages";
+import { legVoyage } from "../src/freight-plan";
+import { dispatchFreight, loseFreight } from "../src/load-freight";
+import { unloadFreight } from "../src/unload-freight";
+import { REFINERY_POLICY } from "../src/refinery-output";
+import { stationNotices } from "../src/incident-reports";
+import { MARKET_PERIOD_MIN } from "../src/market";
+import {
+	advanceTo,
+	commitFreight,
+	freightStockNow,
+	parseWorld,
+	serializeWorld,
+	newWorld,
+	type WorldState,
+} from "../src/world-state";
+
+const reload = (w: WorldState) => parseWorld(serializeWorld(w));
+export function supplyChain() {
+	const galaxy = generateGalaxy(47, 0);
+	const record = galaxy.systems[59];
+	const contents = generateContents(record);
+	const actors = buildHaulerPlans(galaxy, record.index, (i) =>
+		generateContents(galaxy.systems[i]),
+	);
+	function route(
+		home: string,
+		n: number,
+		direction: "outbound" | "return" = "outbound",
+	) {
+		const actor = actors.find(
+			(p) =>
+				p.vocation === "local" &&
+				p.actor.hullId === "freighter" &&
+				p.actor.homeStationId === home &&
+				p.actor.ordinal === 1,
+		)!.actor;
+		const legs = flyFreighter(record, actor, n + 1).legs;
+		const leg = legs.find((l) => l.voyage === n && l.direction === direction)!;
+		const voyage = legVoyage(record, actor.hullId, leg);
+		const arrival = finishedRoute(
+			record,
+			actor,
+			leg,
+			legs.find((l) => l.voyage === n && l.direction === "outbound")!,
+		);
+		return {
+			voyage,
+			arrive: (world: WorldState) =>
+				unloadFreight(world, record, [{ route: arrival, instance: 0 }]),
+			at: leg.completedAtS,
+		};
+	}
+	const input = route("station-trade", 1);
+	const yard = route("station-refinery", 3);
+	const back = route("station-refinery", 3, "return");
+	const second = route("station-refinery", 4);
+	const resupply = route("station-refinery", 5);
+	const source = input.voyage.to;
+	const stock = (world: WorldState, good: string, station = source) =>
+		freightStockNow(world, record).ports[station].goods[good].stock;
+	const trade = (
+		world: WorldState,
+		good: string,
+		units: number,
+		station = source,
+	) =>
+		units
+			? commitFreight(world, 0, undefined, {
+					kind: "trade",
+					station,
+					good,
+					units,
+				}).world
+			: world;
+	const sail = (world: WorldState, step: typeof input) =>
+		dispatchFreight(
+			advanceTo(world, step.voyage.departureAtS),
+			galaxy,
+			REFINERY_POLICY,
+			[step.voyage],
+		).world;
+	const start = sail(newWorld(47), input);
+	const loss = loseFreight(
+		advanceTo(start, start.gameTime + 1),
+		0,
+		input.voyage,
+		{ causeKind: "weapons", actorId: "raider", playerRole: "none" },
+	);
+	const machineryT = loss.manifest!.find((l) => l.good === "Machinery")!.tonnes;
+	const due = start.gameTime + MARKET_PERIOD_MIN * 60;
+	const drawn = stock(advanceTo(loss.world, due - 1), "Machinery");
+	function prepare(mode: "intact" | "missed" | "local" | "replaced") {
+		const delivered = input.arrive(advanceTo(start, input.at));
+		let w = advanceTo(
+			mode === "intact" || mode === "local" ? delivered : loss.world,
+			due - 1,
+		);
+		w = trade(w, "Machinery", -drawn);
+		if (mode === "local") w = trade(w, "Machinery", -machineryT);
+		if (mode === "replaced") w = trade(w, "Machinery", machineryT);
+		for (const [good, left] of Object.entries({
+			"Metallic ore POOR": 0,
+			"Metallic ore STD": 0,
+			"Metallic ore RICH": 5,
+		}))
+			w = trade(w, good, left - stock(w, good));
+		return advanceTo(reload(w), yard.voyage.departureAtS);
+	}
+	return {
+		galaxy,
+		contents,
+		record,
+		resupply,
+		prepare,
+		stock,
+		trade,
+		sail,
+		yard,
+		back,
+		second,
+		source,
+		machineryT,
+	};
+}
+
+export function supplyStepReport() {
+	const {
+		contents,
+		prepare,
+		stock,
+		trade,
+		sail,
+		yard,
+		back,
+		second,
+		source,
+		machineryT,
+	} = supplyChain();
+	const notices = (
+		world: WorldState,
+		system = 59,
+		stationId = "station-shipyard",
+	) => stationNotices(world, { galaxy: 0, system, stationId });
+	const sample = (mode: Parameters<typeof prepare>[0]) => {
+		const ready = prepare(mode);
+		const loaded = reload(sail(ready, yard));
+		const arrival = yard.at;
+		const pending = advanceTo(loaded, arrival);
+		const delivered = reload(yard.arrive(pending));
+		const observed = advanceTo(delivered, arrival + 60);
+		const availableT = stock(delivered, "Alloys", yard.voyage.to);
+		const receivedT = availableT - stock(pending, "Alloys", yard.voyage.to);
+		const report = notices(observed);
+		const returned = back.arrive(advanceTo(sail(observed, back), back.at));
+		const next = second.arrive(advanceTo(sail(returned, second), second.at));
+		return {
+			refinery: contents.stations.find((s) => s.type === "refinery")!.name,
+			arrival,
+			receivedT,
+			availableT,
+			notices: report,
+			ageS: report.length ? observed.gameTime - report[0].atS : null,
+			before: notices(pending),
+			unconnected: notices(observed, 42),
+			returned: notices(returned, 59, "station-refinery"),
+			second: notices(next, 59, "station-trade"),
+			replay: yard.arrive(delivered) === delivered,
+			source,
+			delivered,
+		};
+	};
+	const intact = sample("intact");
+	const result = (s: ReturnType<typeof sample>) => {
+		const { delivered, ...measure } = s;
+		const restored = trade(
+			delivered,
+			"Alloys",
+			intact.availableT - s.availableT,
+			yard.voyage.to,
+		);
+		return {
+			...measure,
+			afterReplacementT: stock(restored, "Alloys", yard.voyage.to),
+			afterReplacement: notices(restored),
+		};
+	};
+	return {
+		fixture:
+			"seed 47 / galaxy 0 / system 59 / trade freighter 1 voyage 1 to refinery freighter 1 voyage 3",
+		machineryT,
+		intact: result(intact),
+		missed: result(sample("missed")),
+		replaced: result(sample("replaced")),
+		local: result(sample("local")),
+	};
+}
