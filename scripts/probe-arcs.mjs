@@ -28,6 +28,15 @@ const check = (name, ok, detail = "") => {
 	console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` · ${detail}` : ""}`);
 	if (!ok) throw new Error(name);
 };
+const countedUp = ({ since, fromS, toS, before, after }) => {
+	const age = (at) => Math.floor(at - since);
+	return (
+		age(toS) - age(fromS) === 2 &&
+		before === `${age(fromS)}s old` &&
+		after === `${age(toS)}s old`
+	);
+};
+
 async function personalFollowUp() {
 	const context = await browser.newContext({
 		viewport: { width: 1440, height: 900 },
@@ -549,7 +558,9 @@ try {
 		const age = find("[data-live-arc-now] [data-live-request-age]");
 		find('[data-live-request-action="drop-arc"]').focus();
 		journal.scrollTop = 40;
+		g.updateCockpit();
 		const before = {
+			at: g.world.gameTime,
 			text: age?.textContent,
 			scroll: journal.scrollTop,
 			focused: document.activeElement,
@@ -557,13 +568,18 @@ try {
 		g.step(2);
 		g.updateCockpit();
 		const after = {
-			ticked: age?.textContent !== before.text,
+			tick: {
+				since: Number(age?.dataset.liveRequestAge),
+				fromS: before.at,
+				toS: g.world.gameTime,
+				before: before.text,
+				after: age?.textContent,
+			},
 			kept:
 				find("[data-live-journal]") === journal &&
 				age?.isConnected === true &&
 				document.activeElement === before.focused,
 			scroll: journal.scrollTop,
-			text: `${before.text} -> ${age?.textContent}`,
 		};
 		squeeze.remove();
 		return {
@@ -573,7 +589,7 @@ try {
 	}, LEFT);
 	check(
 		"the lead's age counts up in place, keeping focus and scroll",
-		journalTick.ticked && journalTick.kept && journalTick.held,
+		countedUp(journalTick.tick) && journalTick.kept && journalTick.held,
 		JSON.stringify(journalTick),
 	);
 	const bonus = lead.answerPayoutCr;
@@ -800,18 +816,25 @@ try {
 			const age = document.querySelector(
 				"[data-live-request-cue-lead] [data-live-request-age]",
 			);
+			g.updateCockpit();
+			const fromS = g.world.gameTime;
 			const before = age?.textContent;
 			g.step(2);
 			g.updateCockpit();
 			return {
-				ticked: age?.textContent !== before,
+				tick: {
+					since: Number(age?.dataset.liveRequestAge),
+					fromS,
+					toS: g.world.gameTime,
+					before,
+					after: age?.textContent,
+				},
 				kept: age?.isConnected === true,
-				text: `${before} -> ${age?.textContent}`,
 			};
 		});
 		check(
 			"the cue's lead age counts up in place",
-			cueTick.ticked && cueTick.kept,
+			countedUp(cueTick.tick) && cueTick.kept,
 			JSON.stringify(cueTick),
 		);
 		check(

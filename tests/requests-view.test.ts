@@ -42,6 +42,7 @@ import {
 	firstProcurementOffer,
 	stationKeyOf,
 } from "./helpers/job-board";
+import { unticked } from "./helpers/unticked";
 
 const SYSTEMS = generateGalaxy(0x5ee11e, 0).systems;
 const COURIER = firstOffer(SYSTEMS, "courier").offer;
@@ -105,9 +106,6 @@ const tracking = (
 	arcsById,
 	trackedRequestId: "a",
 });
-
-const unticked = (html: string): string =>
-	html.replace(/<span data-live-request-age="[^"]*">([^<]*)<\/span>/g, "$1");
 
 describe("a pursuit lead's age ticks in place (node #1706)", () => {
 	const flying = arcViewIn({ a: ARC }, { state: tracking({ a: ARC }) });

@@ -20,6 +20,7 @@ import {
 	tradeAt,
 } from "./helpers/board-dock";
 import { dockedGame } from "./helpers/board-game";
+import { unticked } from "./helpers/unticked";
 import { liveGame } from "./lib/game-methods";
 import { repoPath } from "./lib/source-scan";
 
@@ -180,9 +181,9 @@ test("a docking posts the step it announces when only the clock moved since the 
 describe("the Journal's line for a pursuit whose lead names a station (node #1635)", () => {
 	const leadLines = (game: any): string[] =>
 		[
-			...journalBody(game.requestsView())
-				.replace(/<span data-live-request-age="[^"]*">([^<]*)<\/span>/g, "$1")
-				.matchAll(/<span data-live-arc-now>([^<]*)<\/span>/g),
+			...unticked(journalBody(game.requestsView())).matchAll(
+				/<span data-live-arc-now>([^<]*)<\/span>/g,
+			),
 		].map(([, line]) => line);
 	const fillShortage = (game: any, dock: BoardDock) => {
 		game.commerceWorld = tradeAt(dock, "Food", -24);
