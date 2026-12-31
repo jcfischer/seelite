@@ -116,10 +116,13 @@ single passes, and the processor time of the tick tells them apart
 
 - **The first search tick of a process.** In that case it took 18 to 21 ms in eight
   fresh processes out of eight, with 90 to 104 ms of processor time over all threads,
-  which points to the engine compiling the code. Main's took 44.3 ms in the one run
-  that listed it. At refinery d it took 14.2 ms.
+  which points to the engine compiling the code. Without the
+  carrier it took 18.1 ms in the one run that listed it, and at refinery d 14.2 ms.
+  Main's took 44.3 ms with the carrier. In the running game the first search tick took
+  3.5 to 10.5 ms.
 - **The machine pausing the process.** Later ticks of up to 43 ms had 1 to 4 ms of
-  processor time. On main the slow ticks had as much processor time as they took.
+  processor time. Main has such pauses too, and besides them ticks with 40 to 85 ms of
+  processor time.
 
 An earlier series, on a busier machine and before the last code commit, had single ticks
 over 16.7 ms in five passes, with 28.9 ms the highest. Each was in one pass of three, and
