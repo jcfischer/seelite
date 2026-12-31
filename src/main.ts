@@ -3524,7 +3524,7 @@ class Game {
 	 * every line from world state; a hail is an event that happened to this
 	 * pilot, and there is no world row that says "this carrier hailed at T"
 	 * because nothing about the victim changed at T — a struck Clean carrier that
-	 * was merely shot at, shields still up, is written nowhere. #396 chose the
+	 * was merely shot at is written nowhere but in its own incident. #396 chose the
 	 * loss on reload over a saved fact: the 30-minute decay makes a forgotten
 	 * hail a small loss, and a saved one would be a §7 state domain for a line
 	 * of console text.
@@ -8199,6 +8199,14 @@ class Game {
 			this.soundDistress();
 	}
 
+	private rememberHit(key: CarrierKey, instance: number) {
+		const world = this.freighterIncident.shotAt(this.lossFacts(), {
+			key,
+			instance,
+		});
+		if (world) this.adoptWorld(world);
+	}
+
 	private leaveWreck(key: CarrierKey, pos: Vec3): string | null {
 		const { instanceOrdinal: instance } = this.carrierCondition(key);
 		const shot = this.freighterIncident.shotDown(this.lossFacts(), {
@@ -8827,8 +8835,10 @@ class Game {
 				`fired on by ${actor.callsign}`,
 				{ kind: "gunfire", name: actor.callsign },
 			);
-		else if (kind === "hail") this.hailTrafficCarrier(actor);
-		else if (kind === "offence")
+		else if (kind === "hail") {
+			this.hailTrafficCarrier(actor);
+			this.rememberHit(actor.key, before.instanceOrdinal);
+		} else if (kind === "offence")
 			this.chargeTrafficOffence(consequence, actor, before, fight);
 		else if (kind === "transition")
 			this.applyCarrierTransition(actor.key, consequence.event, actor.hullId);

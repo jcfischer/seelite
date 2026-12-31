@@ -735,6 +735,13 @@ in the list. A malformed row refuses the save with a message that starts with
 
 The list is part of the world, so it survives the pilot's death.
 
+### A hit by the pilot
+
+A missing shipment may carry an optional `struckByPilot: true`: a shot or a missile of
+the pilot's hit the freighter while it flew that voyage. An absent field reads as no hit,
+so an earlier save keeps its hash. A save is refused with any other value, before the
+freighter's departure, or on a false distress call.
+
 ### Claimed tonne title
 
 A missing shipment's `items.cargo` may carry an optional `title`. An absent field

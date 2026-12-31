@@ -13,6 +13,7 @@ import { HULL_SPECS } from "../src/hull";
 import { emptyPending } from "../src/ladder";
 import { canPostJobs, cargoOf } from "../src/jobs";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
+import type { MissingShipmentRow } from "../src/missing-shipment-state";
 import { journalBody, journalSections } from "../src/requests-view";
 import {
 	newCommanderRecord,
@@ -445,11 +446,14 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 		).toBeNull();
 	});
 
-	test("a captain the pilot turns out to have attacked withdraws the tip", () => {
+	test.each<[string, Partial<MissingShipmentRow>]>([
+		["destroyed", { attack: { byPilot: true } }],
+		["hit", { struckByPilot: true }],
+	])("a captain whose ship the pilot %s withdraws the tip", (_, mark) => {
 		const g = rescued();
 		const world = structuredClone(g.world);
 		const row = world.galaxies[0].missingShipments[0];
-		row.attack = { ...row.attack!, byPilot: true };
+		Object.assign(row, mark);
 		expect(
 			dockAt({ ...g, world }, refinery).holdings.requests.arcsById[CAPTAIN],
 		).toMatchObject({

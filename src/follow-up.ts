@@ -10,6 +10,7 @@ import { systemIndexOfKey } from "./carrier-key";
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { targetAgeLabel } from "./display-contact";
 import { cargoOf } from "./jobs";
+import { shotAtByPilot } from "./incident-attack";
 import { memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { distrustedAt } from "./recording-promise";
@@ -57,7 +58,7 @@ function introductions(
 			stationId: from,
 			atS: met.atS,
 			source: { family: "procurement" },
-			trusted: !row.attack?.byPilot,
+			trusted: !shotAtByPilot(row),
 		});
 	const receipt =
 		m.receipts.find((r) => !distrusts(row, r.buyer, now)) ?? m.receipts[0];

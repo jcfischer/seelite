@@ -383,11 +383,13 @@ are at. They never call the pilot. Out of range they are listed under "You have 
 without `Hail`. A passenger can be hailed too, and has no distance. A person whose
 whereabouts nobody wrote down is listed without `Hail`.
 
-A survivor whose ship the pilot shot down refuses every hail, in the freighter's words,
-and never thanks or greets the pilot. The incident's `attack.byPilot` says so, and the
-galaxy's list keeps it as `attacked`. The game saves that mark only for the shot that
-destroys the ship. A freighter that the pilot hit and somebody else destroyed reads as
-not shot at, and so does every save from before #1451.
+A survivor whose ship the pilot shot at refuses every hail, in the freighter's words,
+and never thanks or greets the pilot. One hit is enough, whoever destroys the ship later
+(principal, 2026-12-31). They pass on no tip either. The incident keeps the hit as
+`struckByPilot` and a kill as `attack.byPilot`, and the galaxy's list keeps either as
+`attacked`. A collision is not a shot. A save from before #1578 has only the kill, so a
+freighter that was merely hit in it reads as not shot at. The captain's payment for a
+tonne is still withheld for a kill alone.
 
 ## 6. Who is heard first
 
@@ -805,7 +807,7 @@ change to any of these words needs a new yes.
 | The page, for a carried report | `You carried in a distress report.` |
 | The page, for a refused tip | `You turned down their tip.` |
 
-On the same day the principal approved that a survivor whose ship the pilot shot down
+On the same day the principal approved that a survivor whose ship the pilot shot at
 refuses with `You shot at me. I'm not talking to you.`
 
 ## 12. Decisions for the principal

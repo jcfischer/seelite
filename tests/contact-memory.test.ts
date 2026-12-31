@@ -54,6 +54,7 @@ import {
 	type SaveEnvelope,
 	serializeSave,
 } from "../src/save-envelope";
+import { stationOfCarrier } from "../src/shipment-port";
 import { STATION_LAWFUL } from "../src/station";
 import { generateGalaxy } from "../src/galaxy";
 import { fnv1a } from "../src/rng";
@@ -140,6 +141,11 @@ const taken = () => act(landed(), "passage-accept");
 const broughtHome = () => act(taken(), "passage-arrive", home);
 const letDown = () => act(taken(), "passage-end", abroad);
 
+test("each key finds its own station", () => {
+	for (const id of [binding.to, binding.from])
+		expect(stationOfCarrier(47, 0, keyOf(id))!.id).toBe(id);
+});
+
 describe("the approved lines", () => {
 	const spec = readFileSync("docs/specs/communications.md", "utf8");
 	const approved = (who: string) => {
@@ -170,6 +176,16 @@ describe("the approved lines", () => {
 				),
 			),
 		).toEqual(approved("Station that owes the pilot thanks"));
+	});
+
+	test("every topic has its own name", () => {
+		expect(PEOPLE_TOPICS.map(({ id }) => id)).toEqual([
+			"survivor-home",
+			"survivor-ashore",
+			"survivor-work",
+			"survivor-no-work",
+			"merchant-work",
+		]);
 	});
 
 	test("the goodbyes and the page's remarks are the spec's as well", () => {
@@ -286,12 +302,12 @@ describe("a rescued survivor", () => {
 		expect(rememberedHere(memories(s), here)).toEqual([]);
 	});
 
-	const shot = (s: SaveEnvelope): SaveEnvelope => {
+	const marked = (s: SaveEnvelope, mark: object): SaveEnvelope => {
 		const next = structuredClone(s);
-		const [row] = next.world.galaxies[0].missingShipments;
-		row.attack = { byPilot: true } as typeof row.attack;
+		Object.assign(next.world.galaxies[0].missingShipments[0], mark);
 		return next;
 	};
+	const shot = (s: SaveEnvelope) => reload(marked(s, { struckByPilot: true }));
 	const REFUSAL = "You shot at me. I'm not talking to you.";
 	test.each<[string, () => SaveEnvelope]>([
 		["never asked", landed],
@@ -301,16 +317,24 @@ describe("a rescued survivor", () => {
 		["let down", letDown],
 		["aboard", taken],
 		["already talked to", () => talk(later(broughtHome()), SURVIVOR)],
-	])("%s, will not talk to the pilot who shot their ship down", (_, make) => {
-		const person = met(shot(make()), SURVIVOR);
-		expect(person.refuses).toBe(true);
-		expect(person.opening).toEqual([REFUSAL]);
-		expect(person.facts.own.home).toBeUndefined();
-		expect(person.facts.own.ashore).toBeUndefined();
-		expect(personVoice(person).refusals.attacked).toBe(REFUSAL);
-	});
+	])(
+		"%s, will not talk to the pilot who hit or destroyed their ship",
+		(_, make) => {
+			for (const mark of [
+				{ struckByPilot: true },
+				{ attack: { byPilot: true } },
+			]) {
+				const person = met(marked(make(), mark), SURVIVOR);
+				expect(person.refuses).toBe(true);
+				expect(person.opening).toEqual([REFUSAL]);
+				expect(person.facts.own.home).toBeUndefined();
+				expect(person.facts.own.ashore).toBeUndefined();
+				expect(personVoice(person).refusals.attacked).toBe(REFUSAL);
+			}
+		},
+	);
 
-	test("shot down by the pilot, refuses on a hail and is not remembered as talked to", () => {
+	test("shot at by the pilot, refuses on a hail and is not remembered as talked to", () => {
 		const s = shot(broughtHome());
 		const person = met(s, SURVIVOR);
 		const begun: string[] = [];
@@ -1007,10 +1031,10 @@ describe("an incident the galaxy lets go", () => {
 		},
 	);
 
-	test("shot down by the pilot, still refuses from the list and after a reload", () => {
+	test("shot at by the pilot, still refuses from the list and after a reload", () => {
 		const { env, world } = after(broughtHome());
 		const [row] = env.missingShipments;
-		row.attack = { byPilot: true } as typeof row.attack;
+		row.struckByPilot = true;
 		const { knownPeople } = settledIncidents(47, env, world.gameTime);
 		world.galaxies[0] = { ...env, missingShipments: [], knownPeople };
 		const s = {
@@ -1534,6 +1558,42 @@ describe("what an incident already remembers of a person", () => {
 		memory.contacts[0].lastAtS = spokeAtS;
 		memory.contacts.unshift({ name: "Mara", fact: "x", atS: 1, lastAtS: 1 });
 		expect(met(s, SURVIVOR).atS).toBe(spokeAtS);
+	});
+
+	test("asks for passage and goes ashore as themselves, beside somebody else", () => {
+		const s = structuredClone(landed());
+		const { gameTime: atS } = s.world;
+		const mara = { name: "Mara", fact: "sighting", atS };
+		s.world.galaxies[0].missingShipments[0].memory = {
+			incidentId: ID,
+			facts: [
+				{
+					id: "sighting",
+					source: HOME,
+					atS,
+					knower: "Mara",
+					subject: "saw the ship leave",
+				},
+			],
+			copies: [],
+			contacts: [mara],
+			promises: [],
+			receipts: [],
+		};
+		const accepted = act(s, "passage-accept");
+		expect(memoryOf(accepted).contacts).toEqual([
+			mara,
+			{ name: "Freighter survivor", fact: "passage-request", atS },
+		]);
+		expect(memoryOf(act(accepted, "passage-end", abroad)).contacts).toEqual([
+			mara,
+			{
+				name: "Freighter survivor",
+				fact: "passage-request",
+				atS,
+				ashore: abroad,
+			},
+		]);
 	});
 
 	test("a survivor met without a passage rests on the rescue", () => {

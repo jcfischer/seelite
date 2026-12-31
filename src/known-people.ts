@@ -10,7 +10,7 @@ import {
 	unspoken,
 	withRemark,
 } from "./meeting";
-import { stoppedAtS } from "./incident-attack";
+import { shotAtByPilot, stoppedAtS } from "./incident-attack";
 import { memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { distrustedAt, exclusiveUntilS } from "./recording-promise";
@@ -70,7 +70,7 @@ export const survivorId = (incidentId: string, name: string): string =>
 
 /** The survivor of this incident, once they are out of their pod. */
 export function survivorIn(row: MissingShipmentRow): Survivor | null {
-	const { binding, items, memory, rescue, attack } = row;
+	const { binding, items, memory, rescue } = row;
 	if (items.pod.state !== "handed-over") return null;
 	const { name } = items.pod;
 	const incidentId = memoryIncidentId(row);
@@ -103,7 +103,7 @@ export function survivorIn(row: MissingShipmentRow): Survivor | null {
 	return {
 		id: survivorId(incidentId, name),
 		incidentId,
-		how: attack?.byPilot ? "attacked" : (how as Survivor["how"]),
+		how: shotAtByPilot(row) ? "attacked" : (how as Survivor["how"]),
 		place,
 		thanked: !unspoken(homeAtS ?? Number.NEGATIVE_INFINITY, lastAtS),
 		lastAtS,

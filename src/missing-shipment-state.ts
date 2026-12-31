@@ -87,6 +87,7 @@ export interface MissingShipmentRow {
 	boundAtS: number;
 	phase: "scheduled" | "attacked" | "lost" | "freed";
 	attack?: ShipmentAttack;
+	struckByPilot?: true;
 	clock?: IncidentClock;
 	cause?: StoredCause;
 	loss?: {
@@ -483,6 +484,7 @@ export function parseMissingShipment(
 		"timeline",
 		"cause",
 		"attack",
+		"struckByPilot",
 		"clock",
 	]);
 	const b = object(r.binding, BINDING_FIELDS);
@@ -501,6 +503,11 @@ export function parseMissingShipment(
 			!isClock(r.clock, b.lossAtS, INCIDENT_WRECK_S, now))
 	)
 		return fail();
+	if (
+		r.struckByPilot !== undefined &&
+		(r.struckByPilot !== true || now < b.departureAtS || r.attack?.trap)
+	)
+		return fail("inconsistent hit by the pilot");
 	if (r.cause !== undefined && !STORED_CAUSES.includes(r.cause)) return fail();
 	if (b.lateS !== undefined && !isLateAttack(r, now))
 		return fail("a delay without a running attack");

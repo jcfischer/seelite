@@ -120,6 +120,15 @@ test("a pilot who does nothing leaves one loss, a shortage and no credit", async
 });
 
 describe("a pilot who fires on the attacked freighter", () => {
+	test("is remembered from the first hit, and not for hitting the raider", async () => {
+		const flown = await intercept();
+		flown.shootRaider(GRAZE);
+		expect(flown.row().struckByPilot).toBeUndefined();
+		flown.shootFreighter(GRAZE);
+		expect(flown.row().struckByPilot).toBe(true);
+		expect(rowOf(reload(flown.world())).struckByPilot).toBe(true);
+	});
+
 	test("pays for sustained fire once, across a retreat and a save", async () => {
 		const flown = await intercept();
 		const { game, row, heat, victim } = flown;

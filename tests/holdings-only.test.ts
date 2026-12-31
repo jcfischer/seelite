@@ -65,6 +65,7 @@ const OUTSIDE_HOLDINGS = [
 	"setLegalHeat",
 	"setLegalWitnesses",
 	"settleIncident",
+	"shotAt",
 	"shotDown",
 	"stationRemembers",
 	"visit",
