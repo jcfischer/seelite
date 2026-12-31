@@ -26,11 +26,15 @@ The earlier isolated points did not establish continuous passages. In particular
 
 ### Effect on the docking computer
 
-The solid roof bridges cost the docking computer one start. An Explorer engaged at `direction(79, 120)`, 1.4 km from the Foundry and closing at 0.5 km/s, docked before this change. It is now refused with `no-route` after one second, about 430 m clear of the station, because it can neither brake nor turn past the bridges in time. The pilot has the controls back from there; the flight after the refusal is not simulated.
+The solid roof bridges make the docking computer refuse more starts that close in fast beside the Foundry. A refusal there comes too late to help: the ship hits the yard shortly after it.
 
-`tests/computer-avoidance.test.ts` used that start as its Foundry case for coasting past the parts. The case now starts at 1.5 km, where the ship docks. A separate test holds the 1.4 km start to a refusal with no impact.
+The pinned case is an Explorer engaged at `direction(79, 120)`, 1.4 km from the station's centre and closing at 0.5 km/s. It docked before this change. It is now refused with `no-route` after one second, with 102 m to the nearest solid and 0.25 km/s of speed left. Flown on with the throttle at zero, it hits the yard 0.4 seconds later for 175 damage. Eight other fixed stick and throttle inputs also ended in a hit.
 
-In a sweep of 480 coasting starts per yard (120 directions, 1.4 and 2.5 km, 0.3 and 0.5 km/s), main refuses 5 at the Foundry and 2 at the Slipway. This change refuses 6 and 2, with no impact at either. The computer and its tolerances are unchanged. The principal accepted the added refusal on 2026-12-31.
+A sweep flew an Explorer from 480 coasting starts (120 directions, 1.4 and 2.5 km, 0.3 and 0.5 km/s) for up to 30 seconds and carried on with the throttle at zero after a refusal. On main at `f176d441`, 6 starts are refused. With this change 8 are, the added ones being directions 79 and 82. Every refused start hits the yard, on main too, for 20 to 233 damage; the Explorer's shield pool is 194. All of them start at 1.4 km and 0.5 km/s. No start hit the yard before a refusal.
+
+`tests/computer-avoidance.test.ts` used the pinned start as its Foundry case for coasting past the parts. The case now starts at 1.5 km, where the ship docks. A separate test holds the 1.4 km start to its refusal and ends there. The computer and its tolerances are unchanged.
+
+The sweep's script and output are `foundry-refusal-sweep.py`, `foundry-refusal-sweep-main.log` and `foundry-refusal-sweep-branch.log` in `/Users/fischer/work/cyphr/spark/seelite-looks/1538/`.
 
 ## Asset preflight
 
