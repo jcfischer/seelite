@@ -78,8 +78,9 @@ without the carrier and 7.6 s later with it. They come from the older fault's fi
 alone. The twelve affected files without the carrier were flown with only the first
 commit, and equal main's byte for byte.
 
-The last commit, which measures the drum, came after these flights. Its drums equal
-main's to the bit, and the first arm was flown again with it and gave the same result.
+Two later code changes came after these flights: the drum's measurement, whose drums
+equal main's to the bit, and small changes to the broad phase for the mutation check.
+The first arm was flown again on the final code and gave the same result.
 
 ## Cost of a searching tick
 
@@ -124,6 +125,12 @@ single passes, and the processor time of the tick tells them apart
   processor time. Main has such pauses too, and besides them ticks with 40 to 85 ms of
   processor time.
 
+The tables are from the code before those small changes. On the final code nine of the
+eleven cases were timed again on a busier machine (`data/timings-final-head.log`). The
+least of three was 8.7 ms at most. Single passes went over 16.7 ms in two cases, refinery
+d (45.9 ms at most) and form f with the carrier (33.0 ms). In three fresh processes at
+refinery d on that code, no tick took more than 15.4 ms.
+
 An earlier series, on a busier machine and before the last code commit, had single ticks
 over 16.7 ms in five passes, with 28.9 ms the highest. Each was in one pass of three, and
 the least of three was 6.2 ms at most in those cases.
@@ -160,6 +167,9 @@ measured. The same start flown 40 more times gave 959 searching ticks, 8.0 ms at
 - `tests/near-rehearsal.test.ts`: whole rehearsals at four real stations, flown once with
   the near solids and once with every solid, agree to the bit in the answer and in every
   step. It goes red when the broad phase reaches too short or its free way is too long.
+- `tests/near-solids.test.ts` also holds the broad phase to being tight. The changed-line
+  mutation check has no survivor over 375 mutants. Mutants that only change the cost are
+  excused in the code, each with its reason.
 - `tests/approach-route.test.ts` and `tests/exit-rehearsal.test.ts`: a rehearsal goes
   on until the ship is out of the drum as it then stands. Both fail on the old code.
 - One fixture in `tests/exit-rehearsal.test.ts` gave the ship an up vector parallel to
