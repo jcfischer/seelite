@@ -401,12 +401,10 @@ try {
 		const saved = {
 			commander: g.commander,
 			ladders: g.ladders,
-			input: g.consoleInput,
+			manufacture: g.yardManufacture,
 		};
 		window.__yardProbeSaved = saved;
-		g.consoleInput = function (context) {
-			return { ...saved.input.call(this, context), manufacture: true };
-		};
+		g.yardManufacture = true;
 		(await import("/scripts/lib/commander-fixture.ts")).setCommanderFixture(g, {
 			credits: 100000,
 			cargo: { Alloys: 1 },
@@ -443,6 +441,9 @@ try {
 	);
 	await page.screenshot({ path: `${out}/manufacture.png` });
 	await manufactureButton.click();
+	await page.waitForFunction(
+		() => window.__seelite.stationConsoleMessage === "Fitting installed.",
+	);
 	const manufactured = await page.evaluate(() => {
 		const g = window.__seelite;
 		g.selectOutfitting("candidate", "stock:pulse-laser/1/E");
@@ -470,7 +471,7 @@ try {
 	await page.evaluate(() => {
 		const g = window.__seelite;
 		const saved = window.__yardProbeSaved;
-		g.consoleInput = saved.input;
+		g.yardManufacture = saved.manufacture;
 		g.commander = saved.commander;
 		g.ladders = saved.ladders;
 		delete window.__yardProbeSaved;
