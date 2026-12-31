@@ -208,6 +208,20 @@ describe("a Request settlement", () => {
 		expect(reported.holdings.ladders.banked.trade).toBe(pay);
 	});
 
+	test("a report banks its pay for a commander whose cargo was never accounted", () => {
+		const [, delivered] = flyProcurement(
+			holdings({ cargo: { [GOOD]: TONNES } }),
+			newWorld(1),
+		);
+		const { accounting: _, ...commander } = delivered.holdings.commander;
+		const reported = applyHoldEvent(
+			{ ...delivered.holdings, commander },
+			delivered.world,
+			press("report", purchase, shelf),
+		);
+		expect(reported.holdings.ladders.banked.trade).toBe(purchase.rewardCr);
+	});
+
 	test("the report's mark is written with the flown hull's hold, stamped in minutes", () => {
 		// A row already at the courier's cap, so the hold is the only thing
 		// that decides how far the mark moves it. On the courier the cap is

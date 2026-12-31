@@ -779,6 +779,15 @@ describe("how a conversation ends (T7)", () => {
 		expect(talk.replies(r.comms, facts()).length).toBeGreaterThan(1);
 	});
 
+	test("a speaker can end it with one last word", () => {
+		const r = talk.speakerEnds(open(comms(rows)), "TEST last word");
+		expect(last(r)).toEqual({
+			reason: "speaker",
+			line: { by: "speaker", text: "TEST last word", atS: 0 },
+		});
+		closed(r);
+	});
+
 	test("a raider that asks again has every reply again, and no one else forgets", () => {
 		const raider = { speaker: speaker("r"), reachKm: 10_000 };
 		const before = talk.choose(

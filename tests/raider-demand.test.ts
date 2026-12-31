@@ -32,7 +32,7 @@ import {
 	DEMAND_REPLIES,
 	PILOT_VOICES,
 } from "../src/pilot-lines";
-import { demandAnswer, demandedLot } from "../src/raider-demand";
+import { demandAnswer, demandedLot, demandFacts } from "../src/raider-demand";
 import { emptyRequests } from "../src/requests";
 import { newCommander } from "../src/station-commerce";
 import type { StationType } from "../src/station";
@@ -257,6 +257,20 @@ describe("the lot", () => {
 		});
 		expect(demandedLot({ Gold: 900 })).toBeNull();
 		expect(demandedLot({})).toBeNull();
+	});
+
+	test("is all that the replies are made from", () => {
+		const nothing = { record: {}, reports: [], found: new Set() };
+		const demand = { text: "", fact: 1 };
+		expect(demandFacts(null)).toEqual({ ...nothing, own: { demand } } as never);
+		expect(demandFacts({ good: "Food", tonnes: 6 })).toEqual({
+			...nothing,
+			own: {
+				demand,
+				tonnes: { text: "6", fact: 6 },
+				good: { text: "food", fact: "Food" },
+			},
+		} as never);
 	});
 
 	test("is said to a tenth of a tonne", async () => {

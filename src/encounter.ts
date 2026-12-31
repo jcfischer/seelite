@@ -488,8 +488,10 @@ export function landRaiderImpacts(
 	};
 }
 
+const NO_RADIO: DemandRadio = { open: false, held: false, talking: false };
+
 export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
-	const { pilot } = f;
+	const { pilot, radio = NO_RADIO } = f;
 	const contactOf = (
 		pos: Vec3,
 		vel: Vec3,
@@ -565,7 +567,7 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 		if (e.rangeKm > INTERDICTION_RANGE_KM) return over(e, "lost");
 		const offset = offsetFor(pilot.nose, e.bearing, e.rangeKm, e.rollUnit);
 		const nose = normalizeOr(pilot.nose, v3(0, 0, -1));
-		const phase = e.asks && f.radio?.open ? "demand" : "contest";
+		const phase = e.asks && radio.open ? "demand" : "contest";
 		return {
 			encounter: { ...e, phase, offset, nose },
 			drop: false,
@@ -591,8 +593,8 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 			};
 		if (e.phase === "demand") {
 			const nose = normalizeOr(pilot.nose, e.nose);
-			const waitLeftS = e.waitLeftS - (f.radio?.held ? 0 : f.dt);
-			const waits = f.radio?.talking && waitLeftS > 0;
+			const waitLeftS = e.waitLeftS - (radio.held ? 0 : f.dt);
+			const waits = radio.talking && waitLeftS > 0;
 			return {
 				encounter: {
 					...e,
