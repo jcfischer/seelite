@@ -80,3 +80,24 @@ test("paint keeps the grime, wear and normal maps and leaves powered surfaces al
 		expect(lamp.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
 	}
 });
+
+for (const role of ["courier", "miner"] as const) {
+	test(`${role} markings land in both stages of the shipped standard shader`, () => {
+		const material = new THREE.MeshStandardMaterial({ name: "dark-structure" });
+		applyHullLivery(material, role);
+		const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+		material.onBeforeCompile(
+			shader as THREE.WebGLProgramParametersWithUniforms,
+			{} as THREE.WebGLRenderer,
+		);
+		expect(material.userData.liverySplices).toEqual({
+			"vertex #include <begin_vertex>": true,
+			"fragment #include <roughnessmap_fragment>": true,
+		});
+		expect(shader.vertexShader).toContain("hullPoint = position;");
+		expect(shader.fragmentShader).toContain("serviceBand * paint");
+		expect(shader.fragmentShader.includes("fract(phase)")).toBe(
+			role === "miner",
+		);
+	});
+}

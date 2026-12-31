@@ -1,4 +1,5 @@
 import type { MeshStandardMaterial } from "three";
+import { makeSplicer } from "./shader-splice";
 
 const LIVERIES = {
 	courier: {
@@ -43,16 +44,22 @@ export function applyHullLivery(
 	material.metalness = finish === "alloy" ? 0.72 : 0.45;
 	material.roughness = livery.roughness;
 	material.customProgramCacheKey = () => `hull-livery-${role}`;
+	const { log, splice } = makeSplicer(role + " hull livery");
+	material.userData.liverySplices = log;
 	material.onBeforeCompile = (shader) => {
 		shader.vertexShader =
 			"varying vec3 hullPoint;\n" +
-			shader.vertexShader.replace(
+			splice(
+				"vertex",
+				shader.vertexShader,
 				"#include <begin_vertex>",
 				"#include <begin_vertex>\nhullPoint = position;",
 			);
 		shader.fragmentShader =
 			"varying vec3 hullPoint;\n" +
-			shader.fragmentShader.replace(
+			splice(
+				"fragment",
+				shader.fragmentShader,
 				"#include <roughnessmap_fragment>",
 				`#include <roughnessmap_fragment>
 float lane = abs(hullPoint.z - 8.0);
