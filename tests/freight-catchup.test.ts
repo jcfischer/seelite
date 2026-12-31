@@ -1,3 +1,4 @@
+import { freightLoadId } from "../src/freight-state";
 import { expect, test } from "bun:test";
 import {
 	FREIGHT_BATCH,
@@ -6,6 +7,7 @@ import {
 } from "../src/freight-catchup";
 import {
 	advanceTo,
+	commitFreight,
 	freightStockNow,
 	newWorld,
 	parseWorld,
@@ -52,7 +54,7 @@ function launches() {
 		.world;
 }
 
-test("the pending queue drains across advancing clocks with six future holds, also after a cold restore", () => {
+test("the pending queue drains across advancing clocks with six future loads, also after a cold restore", () => {
 	const run = (queue: FreightCatchup, world: ReturnType<typeof launches>) => {
 		const first = queue.step(world, touch);
 		expect(first.work).toBe(FREIGHT_BATCH);
@@ -251,7 +253,7 @@ test("new route sets, extra endpoints, clock rollback, a changed manifest and th
 	expect(live.work).toBe(0);
 	expect(q.step(world, port).work).toBe(1);
 });
-test("booked landings set a deadline without replay and a lost hold stays recoverable", () => {
+test("booked landings set a deadline without replay and a lost load stays recoverable", () => {
 	const world = launches();
 	const [a, b, c] = world.galaxies[0].freight!.loads;
 	a.unload = { station: a.to, completedAtS: 890 };
@@ -331,4 +333,43 @@ test("a late policy switch preserves live ownership and local deficit recovery",
 		visit.advance(advanceTo(empty, 86400), record, []).world.galaxies[0]
 			.deficits,
 	).toEqual({});
+});
+test("trading without changing the load roster preserves the queue, and interruptions invalidate it", () => {
+	const { world, record, voyage } = freightVoyage();
+	const port = { galaxy: 0, stations: [voyage.to] };
+	const market = {
+		kind: "trade",
+		station: voyage.to,
+		good: "Food",
+		units: 1,
+	} as const;
+	const empty = newWorld(47);
+	const visit = new FreightVisit();
+	visit.enter(record, []);
+	visit.advance(empty, record, []);
+	expect(visit.ready(empty, 0)).toBe(true);
+	expect(
+		commitFreight(empty, 0, undefined, market).world.galaxies[0].freight!.loads,
+	).toEqual([]);
+	const queue = new FreightCatchup();
+	queue.step(empty, port);
+	expect(queue.step(empty, port).work).toBe(0);
+	const first = queue.step(world, port);
+	const after = commitFreight(first.world, 0, undefined, market).world;
+	expect(after.galaxies[0].freight!.loads).toBe(
+		world.galaxies[0].freight!.loads,
+	);
+	const repeated = queue.step(after, port);
+	expect(repeated.indexed).toBe(0);
+	expect(repeated.forecasts).toBe(0);
+	expect(repeated.nextAt).toBe(first.nextAt);
+	const id = freightLoadId(after.galaxies[0].freight!.loads[0]);
+	const interrupted = commitFreight(after, 0, undefined, {
+		kind: "interrupt",
+		id,
+	}).world;
+	expect(interrupted.galaxies[0].freight!.loads[0].interruptedAtS).toBe(
+		after.gameTime,
+	);
+	expect(queue.step(interrupted, port).work).toBe(1);
 });

@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+import { sampleFlights } from "../scripts/measure-freight-catchup";
+import { dispatchFreight } from "../src/load-freight";
 import { freightVoyage } from "./helpers/freight-voyage";
 import { gameWith } from "./lib/game-methods";
 import { FreighterIncident } from "../src/freighter-incident";
 import { generateContents } from "../src/system";
 import { marketStationOf, QUANTITY_CAP } from "../src/market";
-import { carrierKey } from "../src/carrier-key";
+import { carrierKey, systemIndexOfKey } from "../src/carrier-key";
 import { applyHoldEvent, type HoldOutcome } from "../src/holdings";
 import { changeCash } from "../src/commodity-pools";
 import {
@@ -46,6 +48,7 @@ test("a docked quote, its transaction and a new shipment reservation all wait fo
 			"advanceShipmentClock",
 			"arriveShipmentSystem",
 			"ensureTrafficActors",
+			"freightPending",
 			"updateTrafficAuthority",
 			"dockedStationContext",
 			"consoleInput",
@@ -131,11 +134,14 @@ test("a docked quote, its transaction and a new shipment reservation all wait fo
 	expect(row.quantity).toBe(Math.min(QUANTITY_CAP, prior + line.units));
 	expect(actor.transactStation(action)).toBe(true);
 	expect(actor.commander.cargo[line.good]).toBe(1);
+	expect(actor.dockedStationContext()).not.toBeNull();
+	expect(actor.transactStation(action)).toBe(true);
+	expect(actor.commander.cargo[line.good]).toBe(2);
 	expect(
 		actor.commerceWorld.galaxies[0].freight.stations[voyage.to].goods[
 			line.good
 		],
-	).toBe(line.units - 1);
+	).toBe(line.units - 2);
 	expect(actor.updateTrafficAuthority()).toBe(true);
 	expect(searches).toHaveLength(1);
 });
@@ -199,4 +205,74 @@ test("a cold arrival at a booked receipt’s exact time advances the clock befor
 	expect(settled.arrived).toBe(true);
 	expect(settled.world.galaxies[0].freight!.loads).toEqual([]);
 	expect(incident.freight.ready(settled.world, saved.gameTime)).toBe(true);
+});
+test("a partial batch holds the actual simulation step before reservation, Traffic, or clocks can move", () => {
+	const { record, galaxy, before } = freightVoyage();
+	const departures = sampleFlights(47)
+		.filter((v) => v.direction === "outbound")
+		.map((v) => ({ ...v, departureAtS: 400, arrivalAtS: 700 }));
+	const world = advanceTo(
+		dispatchFreight(
+			advanceTo(before, 400),
+			galaxy,
+			{ freight: true, manufacture: false },
+			departures,
+		).world,
+		86400,
+	);
+	const actor = gameWith(
+		[
+			"step",
+			"freightPending",
+			"updateTrafficAuthority",
+			"ensureTrafficActors",
+			"lossFacts",
+			"dockedStationContext",
+		],
+		{ stepSaturationCue: () => null },
+	);
+	const timeline: string[] = [];
+	Object.assign(actor, {
+		world: { system: { record }, gameTime: world.gameTime, ship: {} },
+		commerceWorld: world,
+		industryPolicy: { freight: true },
+		freighterIncident: new FreighterIncident({} as never, {} as never),
+		advanceShipmentClock() {},
+		trafficCandidates: () => [],
+		attackFacts: () => ({}),
+		clearTrafficPresentation() {},
+		traffic: {
+			haulers: [
+				{
+					homeRecord: record,
+					eligible: departures.map((v) => ({
+						systemIndex: systemIndexOfKey(v.from),
+					})),
+				},
+			],
+			enter(callback: () => void) {
+				actor.trafficSystemIndex = record.index;
+				callback();
+			},
+			advance() {
+				timeline.push("traffic");
+			},
+		},
+		adoptWorld(next: WorldState) {
+			actor.commerceWorld = next;
+		},
+		arriveShipmentSystem() {
+			timeline.push("arrived");
+		},
+		dock: { phase: "docked", stationId: "trade" },
+		stationConsoleRevision: 0,
+	});
+	actor.step(1);
+	expect(timeline).toEqual([]);
+	expect(actor.dockedStationContext()).toBeNull();
+	expect(actor.world.gameTime).toBe(world.gameTime);
+	expect(actor.commerceWorld.galaxies[0].freight.loads).toHaveLength(2);
+	expect(actor.updateTrafficAuthority()).toBe(true);
+	expect(timeline).toEqual(["arrived", "traffic"]);
+	expect(actor.commerceWorld.galaxies[0].freight.loads).toHaveLength(0);
 });

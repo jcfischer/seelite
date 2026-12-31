@@ -8365,17 +8365,21 @@ class Game {
 		});
 	}
 
-	/** Advance generated Traffic authority at the simulation boundary. */
-	private updateTrafficAuthority() {
-		this.advanceShipmentClock();
-		this.ensureTrafficActors();
-		if (
+	private freightPending() {
+		return (
 			this.industryPolicy?.freight &&
 			!this.freighterIncident.freight.ready(
 				this.commerceWorld,
 				this.world.gameTime,
 			)
-		) {
+		);
+	}
+
+	/** Advance generated Traffic authority at the simulation boundary. */
+	private updateTrafficAuthority() {
+		this.advanceShipmentClock();
+		this.ensureTrafficActors();
+		if (this.freightPending()) {
 			const batch = this.freighterIncident.advanceFreight(
 				this.lossFacts(),
 				this.traffic.haulers,
@@ -21828,14 +21832,7 @@ class Game {
 
 	/** Resolves the live dock session once for rendering and commerce actions. */
 	private dockedStationContext() {
-		if (
-			this.industryPolicy?.freight &&
-			!this.freighterIncident.freight.ready(
-				this.commerceWorld,
-				this.world.gameTime,
-			)
-		)
-			return null;
+		if (this.freightPending()) return null;
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
 		const station = stationOf(this.world.system, this.dock.stationId);
 		const galaxyIndex = this.world.system.record.galaxy;

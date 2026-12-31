@@ -27,6 +27,7 @@ export function settleFreightLoad(
 	world: WorldState,
 	galaxyIndex: number,
 	load: FreightLoad,
+	forecast: { until: number; nextAt?: number } = { until: world.gameTime },
 ): WorldState {
 	// Stryker disable next-line ConditionalExpression: false is equivalent because the reducer refuses a recorded loss; the guard avoids replaying it. https://github.com/jcfischer/seelite/issues/1457
 	if (load.loss) return world;
@@ -79,8 +80,16 @@ export function settleFreightLoad(
 	if (env.missingShipments.some((row) => matchesFreightLeg(load, row.binding)))
 		return world;
 	if (carrier.condition !== "operational") return world;
-	const completedAtS = projectedDocking(world, galaxyIndex, load);
+	const completedAtS = projectedDocking(
+		{ seed: world.seed, gameTime: forecast.until },
+		galaxyIndex,
+		load,
+	);
 	if (completedAtS === undefined) return world;
+	if (completedAtS > world.gameTime) {
+		forecast.nextAt = completedAtS;
+		return world;
+	}
 	return commitFreight(world, galaxyIndex, undefined, {
 		kind: "receive",
 		id: freightLoadId(load),

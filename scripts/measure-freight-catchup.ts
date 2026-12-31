@@ -69,109 +69,107 @@ function eager(world: WorldState, at: number) {
 	return advanceTo(world, at);
 }
 export function catchupReport(seeds: readonly number[]) {
-	return seeds.map((seed) => {
-		const galaxy = generateGalaxy(seed, 0);
-		const departures = sampleFlights(seed);
-		const ports = departures.map((v) => v.to);
-		const commander = newCommanderRecord("courier");
-		const encode = (world: WorldState) => serializeSave({ world, commander });
-		const bytes = (world: WorldState) =>
-			new TextEncoder().encode(JSON.stringify(encode(world))).length;
-		let reference = newWorld(seed),
-			world = newWorld(seed),
-			batchMax = 0,
-			work = 0,
-			frames = 0,
-			peakBytes = 0;
-		let outbound = 0,
-			inbound = 0,
-			indexedRows = 0,
-			maxIndexedRows = 0,
-			forecasts = 0,
-			eagerChecks = 0,
-			portChecks = 0;
-		const visit = (at: number, stations: CarrierKey[]) => {
-			eagerChecks += reference.galaxies[0].freight?.loads.length ?? 0;
-			reference = eager(reference, at);
-			world = advanceTo(world, at);
-			const catchup = new FreightCatchup();
-			while (true) {
-				const batch = catchup.step(world, { galaxy: 0, stations });
-				work += batch.work;
-				forecasts += batch.forecasts;
-				indexedRows += batch.indexed;
-				maxIndexedRows = Math.max(maxIndexedRows, batch.indexed);
-				frames++;
-				batchMax = Math.max(batchMax, batch.work);
-				world = batch.world;
-				peakBytes = Math.max(peakBytes, bytes(world));
-				if (batch.ready) break;
-			}
-			for (const key of stations) {
-				const port = (w: WorldState) =>
-					freightStockNow(w, galaxy.systems[systemIndexOfKey(key)]).ports[key];
-				if (JSON.stringify(port(reference)) !== JSON.stringify(port(world)))
-					throw Error("stock diverged " + seed + " " + key + " " + at);
-				portChecks++;
-			}
-		};
-		for (const voyage of departures) {
-			visit(voyage.departureAtS, [voyage.to, voyage.from]);
-			const a = dispatchFreight(reference, galaxy, ON, [voyage]);
-			const b = dispatchFreight(world, galaxy, ON, [voyage]);
-			if (
-				!a.committed.length ||
-				JSON.stringify(a.committed) !== JSON.stringify(b.committed)
-			)
-				throw Error(
-					"departure diverged " +
-						seed +
-						" " +
-						voyage.key +
-						" " +
-						voyage.direction,
-				);
-			world = b.world;
-			reference = a.world;
-			const hold = world.galaxies[0].freight!.loads.find(
-				(l) => l.carrier === voyage.key,
-			)!;
-			const tonnes = hold.lines.reduce((sum, l) => sum + l.units, 0);
-			if (voyage.direction === "return") inbound += tonnes;
-			else outbound += tonnes;
-			peakBytes = Math.max(peakBytes, bytes(world));
-			world = parseSave(encode(world)).world;
+	return seeds.map(replaySeed);
+}
+function replaySeed(seed: number) {
+	const galaxy = generateGalaxy(seed, 0);
+	const departures = sampleFlights(seed);
+	const ports = departures.map((v) => v.to);
+	const commander = newCommanderRecord("courier");
+	const encode = (world: WorldState) => serializeSave({ world, commander });
+	const bytes = (world: WorldState) =>
+		new TextEncoder().encode(JSON.stringify(encode(world))).length;
+	let reference = newWorld(seed),
+		world = newWorld(seed),
+		outbound = 0,
+		inbound = 0;
+	const counters = {
+		batchMax: 0,
+		work: 0,
+		frames: 0,
+		peakBytes: 0,
+		indexedRows: 0,
+		maxIndexedRows: 0,
+		forecasts: 0,
+		eagerChecks: 0,
+		portChecks: 0,
+	};
+	const visit = (at: number, stations: CarrierKey[]) => {
+		counters.eagerChecks += reference.galaxies[0].freight?.loads.length ?? 0;
+		reference = eager(reference, at);
+		world = advanceTo(world, at);
+		const catchup = new FreightCatchup();
+		while (true) {
+			const batch = catchup.step(world, { galaxy: 0, stations });
+			counters.work += batch.work;
+			counters.forecasts += batch.forecasts;
+			counters.indexedRows += batch.indexed;
+			counters.maxIndexedRows = Math.max(
+				counters.maxIndexedRows,
+				batch.indexed,
+			);
+			counters.frames++;
+			counters.batchMax = Math.max(counters.batchMax, batch.work);
+			world = batch.world;
+			counters.peakBytes = Math.max(counters.peakBytes, bytes(world));
+			if (batch.ready) break;
 		}
-		visit(MONTH, ports.reverse());
-		const sparseBytes = bytes(world),
-			eagerBytes = bytes(reference);
-		const delivered = Object.keys(world.galaxies[0].freight!.cursors).length;
+		for (const key of stations) {
+			const port = (w: WorldState) =>
+				freightStockNow(w, galaxy.systems[systemIndexOfKey(key)]).ports[key];
+			if (JSON.stringify(port(reference)) !== JSON.stringify(port(world)))
+				throw Error("stock diverged " + seed + " " + key + " " + at);
+			counters.portChecks++;
+		}
+	};
+	for (const voyage of departures) {
+		visit(voyage.departureAtS, [voyage.to, voyage.from]);
+		const a = dispatchFreight(reference, galaxy, ON, [voyage]);
+		const b = dispatchFreight(world, galaxy, ON, [voyage]);
 		if (
-			!inbound ||
-			!outbound ||
-			world.galaxies[0].freight!.loads.length ||
-			JSON.stringify(encode(world)) !== JSON.stringify(encode(reference))
+			!a.committed.length ||
+			JSON.stringify(a.committed) !== JSON.stringify(b.committed)
 		)
 			throw Error(
-				"freight replay diverged " + seed + " " + inbound + " " + outbound,
+				"departure diverged " +
+					seed +
+					" " +
+					voyage.key +
+					" " +
+					voyage.direction,
 			);
-		return {
-			seed,
-			departures: departures.length,
-			deliveredCarriers: delivered,
-			portChecks,
-			eagerChecks,
-			outboundT: outbound,
-			inboundT: inbound,
-			batchMax,
-			frames,
-			work,
-			forecasts,
-			indexedRows,
-			maxIndexedRows,
-			peakBytes,
-			sparseBytes,
-			eagerBytes,
-		};
-	});
+		world = b.world;
+		reference = a.world;
+		const load = world.galaxies[0].freight!.loads.find(
+			(l) => l.carrier === voyage.key,
+		)!;
+		const tonnes = load.lines.reduce((sum, l) => sum + l.units, 0);
+		if (voyage.direction === "return") inbound += tonnes;
+		else outbound += tonnes;
+		counters.peakBytes = Math.max(counters.peakBytes, bytes(world));
+		world = parseSave(encode(world)).world;
+	}
+	visit(MONTH, ports.reverse());
+	const sparseBytes = bytes(world),
+		eagerBytes = bytes(reference);
+	const delivered = Object.keys(world.galaxies[0].freight!.cursors).length;
+	if (
+		!inbound ||
+		!outbound ||
+		world.galaxies[0].freight!.loads.length ||
+		JSON.stringify(encode(world)) !== JSON.stringify(encode(reference))
+	)
+		throw Error(
+			"freight replay diverged " + seed + " " + inbound + " " + outbound,
+		);
+	return {
+		seed,
+		departures: departures.length,
+		deliveredCarriers: delivered,
+		outboundT: outbound,
+		inboundT: inbound,
+		...counters,
+		sparseBytes,
+		eagerBytes,
+	};
 }

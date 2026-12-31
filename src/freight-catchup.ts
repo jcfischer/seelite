@@ -9,7 +9,7 @@ import {
 } from "./carrier-key";
 import { readDeficit, type DeficitMap } from "./deficits";
 import type { FreightLoad } from "./freight-state";
-import { projectedDocking, settleFreightLoad } from "./settle-freight";
+import { settleFreightLoad } from "./settle-freight";
 import type { WorldState } from "./world-state";
 
 export const FREIGHT_BATCH = 4;
@@ -105,25 +105,31 @@ function start(world: WorldState, touch: Touch) {
 	};
 }
 
+function invalidated(
+	previous: ReturnType<typeof start>,
+	world: WorldState,
+	touch: Touch,
+) {
+	return (
+		previous.touch.routes !== touch.routes ||
+		previous.world.galaxies[touch.galaxy].freight?.loads !==
+			world.galaxies[touch.galaxy].freight?.loads ||
+		world.gameTime < previous.world.gameTime ||
+		world.gameTime >= previous.nextAt ||
+		previous.touch.galaxy !== touch.galaxy ||
+		previous.touch.liveSystem !== touch.liveSystem ||
+		touch.stations.some((port) => !previous.stations.has(port))
+	);
+}
 export class FreightCatchup {
 	private active?: ReturnType<typeof start>;
 	step(world: WorldState, touch: Touch) {
 		const previous = this.active;
-		let batch: ReturnType<typeof start>;
-		if (
-			!previous ||
-			previous.touch.routes !== touch.routes ||
-			previous.world.galaxies[touch.galaxy].freight !==
-				world.galaxies[touch.galaxy].freight ||
-			world.gameTime < previous.world.gameTime ||
-			world.gameTime >= previous.nextAt ||
-			previous.touch.galaxy !== touch.galaxy ||
-			previous.touch.liveSystem !== touch.liveSystem ||
-			touch.stations.some((port) => !previous.stations.has(port))
-		) {
-			batch = start(world, touch);
-			this.active = batch;
-		} else batch = previous;
+		const batch =
+			previous && !invalidated(previous, world, touch)
+				? previous
+				: start(world, touch);
+		this.active = batch;
 		const indexed = batch.indexed;
 		batch.indexed = 0;
 		let forecasts = 0;
@@ -133,18 +139,16 @@ export class FreightCatchup {
 			batch.index - first < FREIGHT_BATCH
 		) {
 			const load = batch.legs[batch.index++];
-			const next = settleFreightLoad(world, touch.galaxy, load);
+			const forecast: { until: number; nextAt?: number } = {
+				until: world.gameTime + 3600,
+			};
+			const next = settleFreightLoad(world, touch.galaxy, load, forecast);
 			if (next === world) {
 				forecasts++;
-				const horizon = world.gameTime + 3600;
-				const due =
-					projectedDocking(
-						{ seed: world.seed, gameTime: horizon },
-						touch.galaxy,
-						load,
-					) ?? horizon;
-				const wake = due > world.gameTime ? due : horizon;
-				batch.nextAt = Math.min(batch.nextAt, wake);
+				batch.nextAt = Math.min(
+					batch.nextAt,
+					forecast.nextAt ?? forecast.until,
+				);
 			}
 			world = next;
 		}
@@ -190,7 +194,8 @@ export class FreightVisit {
 		if (!this.current || now >= this.until) return false;
 		const galaxy = this.visit!.record.galaxy;
 		return (
-			this.current.galaxies[galaxy].freight === world.galaxies[galaxy].freight
+			this.current.galaxies[galaxy].freight?.loads ===
+			world.galaxies[galaxy].freight?.loads
 		);
 	}
 	advance(

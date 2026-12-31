@@ -205,6 +205,7 @@ const dockedPilot = () => {
 			"actOnRequest",
 			"advanceShipmentClock",
 			"lossFacts",
+			"freightPending",
 			"dockedStationContext",
 		],
 		{
