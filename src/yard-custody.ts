@@ -224,7 +224,12 @@ export function planYardChange(p: YardProject, hull: HullId, space: number) {
 	let reclaimable = p.reclaimable;
 	let room = massFromNative(space, NATIVE_GRAMS.t);
 	let immediately: YardProject["deposited"] = {};
-	const lines: string[] = [];
+	const rows: {
+		good: YardMaterial;
+		keep: number;
+		now: number;
+		waiting: number;
+	}[] = [];
 	for (const { good, tonnes } of yardBill({ hull })!) {
 		const share = deposited[good];
 		if (!share) continue;
@@ -238,11 +243,14 @@ export function planYardChange(p: YardProject, hull: HullId, space: number) {
 		immediately = setShare(immediately, good, aboard);
 		reclaimable = setShare(reclaimable, good, waiting);
 		room = mass.subtract(room, now);
-		lines.push(
-			`${good} · Keep ${yardUnits(taken)} t · Return now ${massUnits(now)} t · Collect here ${yardUnits(waiting)} t`,
-		);
+		rows.push({
+			good,
+			keep: yardUnits(taken),
+			now: massUnits(now),
+			waiting: yardUnits(waiting),
+		});
 	}
-	return { deposited, reclaimable, immediately, lines };
+	return { deposited, reclaimable, immediately, rows };
 }
 export function switchYard(
 	commander: CommanderState,

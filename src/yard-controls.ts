@@ -97,9 +97,16 @@ export function yardControls(
 			if (p && p.hull !== offer.hull) {
 				const hull = offer.hull;
 				const name = hull.toUpperCase();
-				const { lines } = planYardChange(p, hull, yardSpace(input));
+				const { rows } = planYardChange(p, hull, yardSpace(input));
+				const preview =
+					rows
+						.map(
+							({ good, keep, now, waiting }) =>
+								`${good} · Keep ${keep} t · Return now ${now} t · Collect here ${waiting} t`,
+						)
+						.join("<br>") || "No deposits to move.";
 				controls.push(
-					`<details><summary>CHANGE TO ${name}</summary><p>${lines.join("<br>")}</p>${button({ type: "yard-switch", hull, ticket: switchTicket(input, p, hull) }, `CONFIRM ${name}`)}</details>`,
+					`<details><summary>CHANGE TO ${name}</summary><p>${preview}</p>${button({ type: "yard-switch", hull, ticket: switchTicket(input, p, hull) }, `CONFIRM ${name}`)}</details>`,
 				);
 				continue;
 			}
@@ -181,7 +188,8 @@ export function yardActionNamed(
 				? { type, hull, ticket: p.ticket }
 				: null;
 		}
-		if (type === "yard-cancel") return { type, ticket: p.ticket };
+		if (type === "yard-cancel")
+			return typeof p.ticket === "string" ? { type, ticket: p.ticket } : null;
 		if (type === "yard-start") {
 			const hull = purchasableHullNamed(p.hull);
 			if (!hull || typeof p.yard !== "string") return null;
@@ -194,7 +202,9 @@ export function yardActionNamed(
 		)
 			return null;
 		if (type === "yard-reclaim")
-			return { type, good: p.good, quantity: p.quantity, ticket: p.ticket };
+			return typeof p.ticket === "string"
+				? { type, good: p.good, quantity: p.quantity, ticket: p.ticket }
+				: null;
 		const hull = purchasableHullNamed(p.hull);
 		if (hull)
 			return {

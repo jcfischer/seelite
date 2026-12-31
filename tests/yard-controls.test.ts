@@ -71,9 +71,9 @@ test("yard controls disclose the project and route native quantities through sta
 });
 test("the action decoder refuses malformed, mismatched and non-purchasable payloads", () => {
 	for (const action of [
-		{ type: "yard-cancel" },
+		{ type: "yard-cancel", ticket: "a" },
 		{ type: "yard-deposit", hull: "freighter", good: "Alloys", quantity: 0.5 },
-		{ type: "yard-reclaim", good: "Alloys", quantity: 1 },
+		{ type: "yard-reclaim", good: "Alloys", quantity: 1, ticket: "b" },
 	] as const)
 		expect(yardActionNamed(action.type, JSON.stringify(action))).toEqual(
 			action,

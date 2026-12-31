@@ -1,86 +1,29 @@
 import {
+	seed,
+	dock,
+	input,
+	funded,
+	html,
+	click as press,
+	act,
+	reload,
+} from "./helpers/yard";
+import {
 	shipmentHeldItems,
 	shipmentHeldTonnes,
 } from "../src/missing-shipment-hold";
 import { incident } from "./helpers/shipment-incident";
 import { expect, test } from "bun:test";
-import { carrierKey } from "../src/carrier-key";
-import { accountOf, acquire, withAccount } from "../src/commodity-pools";
-import { money } from "../src/exact-amount";
-import { generateGalaxy } from "../src/galaxy";
+import { accountOf } from "../src/commodity-pools";
 import { yardCommerceEnvelope } from "../src/holdings";
-import { TOP_RUNGS } from "../src/ladder";
-import {
-	marketStationOf,
-	marketRow,
-	commodity,
-	shelfQuantity,
-} from "../src/market";
-import {
-	newCommanderRecord,
-	parseSave,
-	serializeSave,
-	type SaveEnvelope,
-} from "../src/save-envelope";
-import {
-	type ConsoleInput,
-	type StationAction,
-	hullOffer,
-	transactAtStation,
-} from "../src/station-commerce";
-import { generateContents } from "../src/system";
-import { newWorld } from "../src/world-state";
+import { marketRow, commodity, shelfQuantity } from "../src/market";
+import { type SaveEnvelope } from "../src/save-envelope";
+import { hullOffer, transactAtStation } from "../src/station-commerce";
 import { parseYardProjects, encodeYardProjects } from "../src/yard-custody";
 import { yardActionNamed, yardControls } from "../src/yard-controls";
 
-const seed = 47;
-const yards = generateGalaxy(seed, 0).systems.flatMap((r) =>
-	generateContents(r)
-		.stations.filter((s) => s.type === "shipyard")
-		.map((s) => ({ r, s })),
-);
-function dock(which = 0): SaveEnvelope {
-	const { r, s } = yards[which];
-	return {
-		world: newWorld(seed),
-		commander: {
-			...newCommanderRecord("courier", { systemIndex: r.index }),
-			dockedAt: carrierKey(r.index, s.localCarrierId),
-		},
-	};
-}
-function input(e: SaveEnvelope): ConsoleInput {
-	const { r, s } = yards.find(({ r }) => r.index === e.commander.systemIndex)!;
-	return {
-		manufacture: true,
-		yardLocation: { seed, galaxyIndex: 0 },
-		commander: e.commander.state,
-		station: marketStationOf(s, seed),
-		stationKey: e.commander.dockedAt!,
-		deficits: {},
-		economy: r.economy,
-		displayTL: r.displayTL,
-		gameTimeMin: 0,
-		entrustedT: 0,
-		rungs: TOP_RUNGS,
-		hullReach: () => ({ ok: true, systems: 5 }),
-	};
-}
-const html = (e: SaveEnvelope, hull: "freighter" | "miner" = "freighter") =>
-	yardControls(input(e), [hullOffer(input(e), hull)]);
-function press(e: SaveEnvelope, label: string, hull?: "freighter" | "miner") {
-	const m = [
-		...html(e, hull).matchAll(
-			/data-live-station-action="([^"]*)" data-live-station-name="([^"]*)">([^<]*)<\/button>/g,
-		),
-	].find((m) => m[3] === label);
-	expect(m).toBeDefined();
-	return yardActionNamed(m![1], m![2].replaceAll("&quot;", '"'))!;
-}
 const open = (e: SaveEnvelope) =>
 	yardCommerceEnvelope(e, input(e), press(e, "START PROJECT · FREIGHTER"));
-const reload = (e: SaveEnvelope) =>
-	parseSave(JSON.parse(JSON.stringify(serializeSave(e))));
 test("the yard opens an empty project without buying anything and cancels it after reload", () => {
 	const e = dock();
 	expect(html(e)).toContain("START PROJECT · FREIGHTER");
@@ -97,16 +40,8 @@ test("the yard opens an empty project without buying anything and cancels it aft
 	const cleared = act(saved, press(saved, "CONFIRM CANCELLATION"));
 	expect(cleared.commander.state.yardProjects).toBeUndefined();
 });
-function loaded(e: SaveEnvelope, tonnes: number, good = "Alloys") {
-	const c = e.commander.state;
-	const account = acquire(accountOf(c), good, tonnes, money.fromNumber(15));
-	return {
-		...e,
-		commander: { ...e.commander, state: withAccount(c, account) },
-	};
-}
-const act = (e: SaveEnvelope, a: StationAction) =>
-	yardCommerceEnvelope(e, input(e), a);
+const loaded = (e: SaveEnvelope, tonnes: number, good = "Alloys") =>
+	funded(e, tonnes, good, 15);
 test("project buttons move whole tonnes once at the selected yard and show the open bill", () => {
 	const e = loaded(open(dock()), 4.5);
 	expect(html(e)).toContain(

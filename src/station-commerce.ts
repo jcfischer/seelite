@@ -245,9 +245,9 @@ export type YardAction =
 			quantity: number;
 			ticket?: string;
 	  }
-	| { type: "yard-reclaim"; good: string; quantity: number; ticket?: string }
+	| { type: "yard-reclaim"; good: string; quantity: number; ticket: string }
 	| { type: "yard-switch"; hull: HullId; ticket: string }
-	| { type: "yard-cancel"; ticket?: string };
+	| { type: "yard-cancel"; ticket: string };
 
 const YARD_ACTION_TYPES: ReadonlySet<unknown> = new Set<YardAction["type"]>([
 	"yard-switch",

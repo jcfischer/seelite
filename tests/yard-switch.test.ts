@@ -1,19 +1,19 @@
-import { expect, test } from "bun:test";
-import { carrierKey } from "../src/carrier-key";
 import {
-	accountOf,
-	acquire,
-	removeMass,
-	withAccount,
-} from "../src/commodity-pools";
+	seed,
+	dock,
+	input,
+	funded,
+	html,
+	click,
+	act,
+	reload,
+} from "./helpers/yard";
+import { expect, test } from "bun:test";
+import { accountOf, removeMass, withAccount } from "../src/commodity-pools";
 import { money, massFromNative } from "../src/exact-amount";
-import { generateGalaxy } from "../src/galaxy";
 import { yardCommerceEnvelope } from "../src/holdings";
-import { TOP_RUNGS } from "../src/ladder";
-import { marketStationOf } from "../src/market";
 import {
 	newCommanderRecord,
-	parseSave,
 	serializeSave,
 	type SaveEnvelope,
 } from "../src/save-envelope";
@@ -25,87 +25,20 @@ import {
 import {
 	commanderHold,
 	switchTicket,
-	type ConsoleInput,
 	type StationAction,
 	hullOffer,
 	transactAtStation,
 } from "../src/station-commerce";
-import { generateContents } from "../src/system";
-import { newWorld } from "../src/world-state";
 import {
 	parseYardProjects,
 	encodeYardProjects,
-	planYardChange,
 	yardUnits,
 	yardDecision,
 	depositYard,
 } from "../src/yard-custody";
 import { yardActionNamed, yardControls } from "../src/yard-controls";
 
-const seed = 47;
-const yards = generateGalaxy(seed, 0).systems.flatMap((r) =>
-	generateContents(r)
-		.stations.filter((s) => s.type === "shipyard")
-		.map((s) => ({ r, s })),
-);
-function dock(which = 0): SaveEnvelope {
-	const { r, s } = yards[which];
-	return {
-		world: newWorld(seed),
-		commander: {
-			...newCommanderRecord("courier", { systemIndex: r.index }),
-			dockedAt: carrierKey(r.index, s.localCarrierId),
-		},
-	};
-}
-function input(e: SaveEnvelope): ConsoleInput {
-	const { r, s } = yards.find(({ r }) => r.index === e.commander.systemIndex)!;
-	return {
-		manufacture: true,
-		yardLocation: { seed, galaxyIndex: 0 },
-		commander: e.commander.state,
-		station: marketStationOf(s, seed),
-		stationKey: e.commander.dockedAt!,
-		deficits: {},
-		economy: r.economy,
-		displayTL: r.displayTL,
-		gameTimeMin: 0,
-		entrustedT: 0,
-		rungs: TOP_RUNGS,
-		hullReach: () => ({ ok: true, systems: 5 }),
-	};
-}
-function funded(e: SaveEnvelope, quantity: number, good = "Alloys") {
-	const state = e.commander.state;
-	return {
-		...e,
-		commander: {
-			...e.commander,
-			state: withAccount(
-				state,
-				acquire(accountOf(state), good, quantity, money.fromNumber(31.25)),
-			),
-		},
-	};
-}
-function html(e: SaveEnvelope) {
-	const i = input(e);
-	return yardControls(i, [hullOffer(i, "miner"), hullOffer(i, "freighter")]);
-}
-function click(e: SaveEnvelope, label: string) {
-	const match = [
-		...html(e).matchAll(
-			/data-live-station-action="([^"]*)" data-live-station-name="([^"]*)">([^<]*)<\/button>/g,
-		),
-	].find((m) => m[3] === label);
-	if (!match) throw Error("missing action: " + label);
-	return yardActionNamed(match[1], match[2].replaceAll("&quot;", '"'))!;
-}
-const act = (e: SaveEnvelope, a: StationAction) =>
-	yardCommerceEnvelope(e, input(e), a);
 const press = (e: SaveEnvelope, label: string) => act(e, click(e, label));
-const reload = (e: SaveEnvelope) =>
-	parseSave(JSON.parse(JSON.stringify(serializeSave(e))));
 const project = (e: SaveEnvelope) => e.commander.state.yardProjects![0];
 function ready() {
 	const open = press(funded(dock(), 16), "START PROJECT · MINER");
@@ -223,9 +156,7 @@ test("only collection is allowed until the last share is back, with no cash, sur
 	expect(() => act(next, { ...retry, quantity: 2 })).toThrow(
 		"invalid-quantity",
 	);
-	expect(() => act(next, { ...retry, ticket: undefined })).toThrow(
-		"invalid-quantity",
-	);
+	expect(() => act(next, { ...retry, ticket: "" })).toThrow("invalid-quantity");
 	next = reload(act(next, retry));
 	expect(() => act(next, retry)).toThrow("invalid-quantity");
 	expect(yardUnits(project(next).reclaimable.Alloys)).toBe(4);
@@ -260,7 +191,9 @@ test("tickets bind the switch to the available space, project, target and statio
 	const a = click(e, "CONFIRM FREIGHTER");
 	if (a.type !== "yard-switch") throw Error();
 	const i = input(e);
-	expect(() => act(e, { type: "yard-cancel" })).toThrow("yard-project");
+	expect(() => act(e, { type: "yard-cancel" } as StationAction)).toThrow(
+		"yard-project",
+	);
 	expect(() => act(e, { ...a, ticket: "" })).toThrow("yard-project");
 	expect(() => act(e, { ...a, hull: "explorer" })).toThrow("yard-project");
 	expect(() => act(unload(e, 1), a)).toThrow("yard-project");
@@ -417,7 +350,7 @@ test("a single transfer divides the available space across all bill materials in
 		"Machinery · Keep 2 t · Return now 1 t · Collect here 1 t",
 		"Computers · Keep 1 t · Return now 0 t · Collect here 0 t",
 	];
-	expect(planYardChange(project(e), "freighter", 3).lines).toEqual(lines);
+
 	expect(html(e)).toContain(lines.join("<br>"));
 	const next = reload(press(e, "CONFIRM FREIGHTER"));
 	expect(next.commander.state.cargo.Alloys).toBe(2);
@@ -467,4 +400,21 @@ test("older whole projects with a fractional outstanding return still load and f
 	const last = press(loaded, "RECLAIM 0.25 t Alloys");
 	expect(last.commander.state.cargo.Alloys).toBe(0.25);
 	expect(last.commander.state.yardProjects).toBeUndefined();
+});
+test("a confirmed switch with an empty bill changes only the hull, and the preview says so", () => {
+	const before = press(dock(), "START PROJECT · MINER");
+	expect(html(before)).toContain("No deposits to move.");
+	const after = press(before, "CONFIRM FREIGHTER");
+	expect(project(after)).toEqual({ ...project(before), hull: "freighter" });
+});
+test("the cockpit rejects unconfirmed return and cancellation buttons", () => {
+	for (const type of ["yard-cancel", "yard-reclaim"]) {
+		for (const ticket of [undefined, null, 1])
+			expect(
+				yardActionNamed(
+					type,
+					JSON.stringify({ type, good: "Alloys", quantity: 1, ticket }),
+				),
+			).toBeNull();
+	}
 });
