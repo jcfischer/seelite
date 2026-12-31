@@ -161,6 +161,17 @@ frame before it took 44 ms, of which the flight step used 0.3 ms, so something o
 the step was holding up the page then. Whether the same thing slowed the tick was not
 measured. The same start flown 40 more times gave 959 searching ticks, 8.0 ms at worst.
 
+## Exceptions to the 16.7 ms limit
+
+The principal accepted two exceptions on 2026-12-31:
+
+- **E1:** the first search tick of a fresh headless process, reported then as 18 to
+  21 ms.
+- **E2:** the one tick of 21.2 ms in the running game. It is still unexplained.
+
+The ordinary passes on the busy machine were measured after that report and were not
+part of it: 26.7 ms for the first tick, and later ticks that the machine paused.
+
 ## Tests
 
 - `tests/near-solids.test.ts`: the narrowed sweep equals the full sweep over random
