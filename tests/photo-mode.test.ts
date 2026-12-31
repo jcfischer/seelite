@@ -144,6 +144,7 @@ test("Photo holds independently of a menu hold and leaves that hold untouched", 
 		const g = Object.assign(Object.create(proto), {
 			clockHeld,
 			photoMode: false,
+			picture: { held: false },
 			view: "chase",
 			mouseFiring: false,
 			releaseHeldKeys() {},
