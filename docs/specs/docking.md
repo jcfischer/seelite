@@ -751,7 +751,19 @@ the same shapes collision uses, so there is no list of waypoints to keep.
   tight one. The ship holds where it is while the search runs over several
   ticks. An exit with no room to spare is rehearsed again as it is flown, and
   given up for a new search when a change of frame rate would carry it into
-  something.
+  something. A rehearsal is over once the ship is out of the drum **as the
+  drum stands at that moment of the flight**: the station swings on its orbit
+  meanwhile, and a ship near the drum's edge must not count as out because the
+  drum has moved (node #1765).
+- **A rehearsal always finishes in the tick that starts it** (node #1765).
+  Spread over ticks it would describe a station that has turned since. It is
+  cheap enough for that because the sweep is handed only the solids the hull
+  can meet in the step (`src/near-solids.ts`), and nothing while the ship is
+  inside a way already found free. What is left out is only what the sweep
+  would find apart, or already overlapping, so the answer is the same to the
+  bit. The search is bounded by the flight it rehearses and never by wall
+  clock, so at one frame rate every machine finds the same way out. The figures
+  are in `docs/receipts/node-1765-search-frame-cost.md`.
 - **A ship engaged while it coasts towards the drum** tries that first curve at
   once, and flies it if it is clear until the entry is in clear view. Holding
   thrust to turn first is what would carry it in among the parts.

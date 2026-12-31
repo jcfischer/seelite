@@ -25,7 +25,7 @@ import {
 	speedDemand,
 	stepHull,
 } from "./sim";
-import { type NearSolids, nearSolids, toSweep } from "./near-solids";
+import { type NearSolid, nearSolids, toSweep } from "./near-solids";
 import { type StationEnd, stagedMotion, stationMotions } from "./station-proxy";
 import { type Vec3, length, normalizeOr, rotateAbout, sub, v3 } from "./vec3";
 
@@ -104,19 +104,6 @@ function solidsAhead({ frame, gameTime, obstacles }: RehearsedFlight) {
 	};
 }
 
-function solidsNear(
-	{ obstacles }: RehearsedFlight,
-	between: (t0: number, t1: number) => SolidMotion[],
-) {
-	const wheels = obstacles.proxy.wheels ?? [];
-	const turnRate =
-		(2 * Math.PI * Math.abs(obstacles.spinRpm)) / 60 +
-		length(obstacles.swing) +
-		Math.max(0, ...wheels.map(({ rate }) => Math.abs(rate)));
-	const hubKm = Math.max(0, ...wheels.map(({ x, z }) => Math.hypot(x, z)));
-	return nearSolids(between, turnRate, hubKm);
-}
-
 interface RoomyHull {
 	roomKm: number;
 	reachKm: number;
@@ -127,7 +114,7 @@ function roomKept(
 	hulls: readonly RoomyHull[],
 	bare: readonly Primitive[],
 	{ before, after }: { before: EntryPose; after: EntryPose },
-	near: NearSolids,
+	near: readonly NearSolid[],
 	dt: number,
 ): { hull: RoomyHull; pos: Vec3; vel: Vec3 } | null {
 	const sweep = (primitives: readonly Primitive[], roomKm: number) => {
@@ -144,7 +131,7 @@ function roomKept(
 		const touched = impacts.length > 0 || (roomKm > 0 && held);
 		return { pos, vel, touched, inside: inside || ghosts.length > 0 };
 	};
-	if (near.solids.length === 0)
+	if (near.length === 0)
 		return { hull: hulls[0], pos: after.rel, vel: after.vRel };
 	for (const hull of hulls) {
 		const { touched, inside, pos, vel } = sweep(hull.primitives, hull.roomKm);
@@ -179,7 +166,7 @@ export function rehearseLeg(
 	const ahead = solidsAhead(input);
 	// Stryker disable next-line ConditionalExpression: sweeping every step meets the same solids and only costs more
 	const sweepS = roomsKm[0] === 0 ? dt : REHEARSAL_SWEEP_S;
-	const nearAt = solidsNear(input, ahead.between);
+	const nearAt = nearSolids(ahead.between);
 	const hulls: RoomyHull[] = roomsKm.map((roomKm) => {
 		const primitives =
 			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull;

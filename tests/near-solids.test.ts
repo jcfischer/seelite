@@ -162,7 +162,7 @@ describe("a sweep of the near solids alone", () => {
 				velStart: vel,
 				velEnd: vel,
 			};
-			const near = nearSolids(() => [solid], SPIN, 0)(
+			const near = nearSolids(() => [solid])(
 				[from, to],
 				[0, DT],
 				reachKm(HULL),
@@ -186,47 +186,110 @@ describe("a sweep of the near solids alone", () => {
 
 describe("the free way round a ship", () => {
 	const HULL_KM = 0.04;
-	const fly = (wall: Primitive, turnRate: number, stepKm: number) => {
+	const DT = 0.05;
+	const STEPS = 200;
+	const turnedBy = (rad: number, hub: Vec3): Pose => ({
+		origin: hub,
+		x: rotateAbout(AT_REST.x, AT_REST.z, rad),
+		y: rotateAbout(AT_REST.y, AT_REST.z, rad),
+		z: AT_REST.z,
+	});
+	const fly = (
+		solids: { list: Primitive[]; rate?: number; hub?: Vec3; hubVel?: Vec3 }[],
+		vel: Vec3,
+		from = v3(),
+	) => {
 		let asked = 0;
-		const near = nearSolids(
-			() => {
-				asked++;
-				return [still([wall])];
-			},
-			turnRate,
-			0,
-		);
-		const met: number[] = [];
-		for (let i = 0; i < 100; i++) {
-			const at = (n: number) => v3(1 + n * stepKm);
-			const { solids } = near([at(i), at(i + 1)], [i, i + 1], HULL_KM);
-			if (solids.length > 0) met.push(i);
+		const near = nearSolids((t0, t1) => {
+			asked++;
+			return solids.map(({ list, rate = 0, hub = v3(), hubVel = v3() }) => ({
+				...still(list),
+				start: turnedBy(rate * t0, add(hub, scale(hubVel, t0))),
+				end: turnedBy(rate * t1, add(hub, scale(hubVel, t1))),
+			}));
+		});
+		const met: number[][] = solids.map(() => []);
+		for (let i = 0; i < STEPS; i++) {
+			const at = (n: number) => add(from, scale(vel, n * DT));
+			for (const { solid } of near(
+				[at(i), at(i + 1)],
+				[i * DT, (i + 1) * DT],
+				HULL_KM,
+			))
+				met[solids.findIndex(({ list }) => list === solid.primitives)].push(i);
 		}
 		return { asked, met };
 	};
+	const ball = (at: Vec3): Primitive[] => [
+		{ kind: "sphere", centre: at, radiusKm: 0.1 },
+	];
 
-	test("nothing is asked again before the ship has flown it", () => {
-		const { asked, met } = fly(box(v3(50), [1, 1, 1]), 0, 0.001);
-		expect(met).toEqual([]);
-		expect(asked).toBeLessThanOrEqual(1 + Math.ceil(0.1 / LOOK_AROUND_KM));
+	test("nothing is asked again before it is used up", () => {
+		expect(fly([{ list: ball(v3(50)) }], v3()).asked).toBe(1);
+		const flownKm = 0.1 * STEPS * DT;
+		const { asked, met } = fly([{ list: ball(v3(50)) }], v3(0.1));
+		expect(met).toEqual([[]]);
+		expect(asked).toBeLessThanOrEqual(2 + flownKm / LOOK_AROUND_KM);
 	});
 
-	test("a station that turns uses it up as well", () => {
-		const quiet = fly(box(v3(50), [1, 1, 1]), 0, 0);
-		const turning = fly(box(v3(50), [1, 1, 1]), 0.01, 0);
-		expect(quiet.asked).toBe(1);
-		expect(turning.asked).toBeGreaterThan(5);
+	test.each<[string, Parameters<typeof fly>[0][number], Vec3, Vec3, number]>([
+		[
+			"the ship flies up to it",
+			{ list: ball(v3(1.14)) },
+			v3(0.2),
+			v3(),
+			1 / (0.2 * DT),
+		],
+		[
+			"it turns into the ship",
+			{ list: ball(v3(0, -2, 0)), rate: 0.2 },
+			v3(),
+			v3(2),
+			(Math.PI / 2 - 0.07) / (0.2 * DT),
+		],
+		[
+			"its hub carries it to the ship",
+			{ list: ball(v3()), hub: v3(1.14), hubVel: v3(-0.2) },
+			v3(),
+			v3(),
+			1 / (0.2 * DT),
+		],
+	])("%s, and it is near by then", (_, solid, vel, from, contactStep) => {
+		const [met] = fly([solid], vel, from).met;
+		expect(met[0]).toBeLessThanOrEqual(contactStep);
+		expect(met[0]).toBeGreaterThan(contactStep - 12);
 	});
 
-	test("a wall is near from the first step that can reach it", () => {
-		const wallKm = 1.2;
-		const { met } = fly(box(v3(wallKm + 1), [1, 1, 1]), 0, 0.001);
-		const first = Math.floor((wallKm - 1 - HULL_KM) / 0.001);
-		expect(met).toEqual([]);
-		const closer = fly(box(v3(1.1 + 1), [1, 1, 1]), 0, 0.001);
-		expect(first).toBeGreaterThan(100);
-		expect(closer.met[0]).toBeGreaterThanOrEqual(57);
-		expect(closer.met[0]).toBeLessThanOrEqual(60);
-		expect(closer.met.at(-1)).toBe(99);
+	test("a solid close by does not have the others asked about", () => {
+		const far = ball(v3(50));
+		let reads = 0;
+		const counted: Primitive[] = [
+			{
+				kind: "sphere",
+				radiusKm: 0.1,
+				get centre() {
+					reads++;
+					return v3(50);
+				},
+			},
+		];
+		const { met } = fly([{ list: ball(v3()) }, { list: counted }], v3());
+		expect(met[0]).toHaveLength(STEPS);
+		expect(met[1]).toEqual([]);
+		expect(reads).toBeLessThan(10);
+		expect(fly([{ list: far }], v3()).met).toEqual([[]]);
+	});
+
+	test("a ship that did not end up where the step led is looked for where it is", () => {
+		const near = nearSolids(() => [still(ball(v3(1)))]);
+		expect(near([v3(), v3()], [0, DT], HULL_KM)).toEqual([]);
+		const held = v3(0.88);
+		expect(near([held, held], [DT, 2 * DT], HULL_KM)).toHaveLength(1);
+	});
+
+	test("a step that takes no time meets nothing", () => {
+		const near = nearSolids(() => [still(ball(v3()))]);
+		expect(near([v3(), v3()], [1, 1], HULL_KM)).toEqual([]);
+		expect(near([v3(), v3()], [1, 1 + DT], HULL_KM)).toHaveLength(1);
 	});
 });

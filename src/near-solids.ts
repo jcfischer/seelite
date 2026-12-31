@@ -112,10 +112,11 @@ export function boxesStand(
 	return inside ? "overlapping" : "unsure";
 }
 
-/** One step's solids near a ship: what each has within reach of its hull, and
- *  how far a point of the ship moves against them in the step at most. */
-export interface NearSolids {
-	solids: { solid: SolidMotion; primitives: Primitive[] }[];
+/** What of one solid is within reach of a ship's hull in a step, and how far
+ *  and how much the ship moves and turns against it in the step at most. */
+export interface NearSolid {
+	solid: SolidMotion;
+	primitives: Primitive[];
 	movedKm: number;
 	turnedRad: number;
 }
@@ -123,55 +124,88 @@ export interface NearSolids {
 /** How far past the hull's reach the free way round a ship is looked for, km. */
 export const LOOK_AROUND_KM = 0.1;
 
+interface Turning {
+	turnRate: number;
+	hubKms: number;
+	hubKm: number;
+	freeKm: number;
+}
+
+const STEADY = 1.001;
+
+function turningOf({ start, end }: SolidMotion, dt: number): Turning {
+	const square =
+		lengthSq(sub(end.x, start.x)) +
+		lengthSq(sub(end.y, start.y)) +
+		lengthSq(sub(end.z, start.z));
+	const halfChord = Math.min(1, Math.sqrt(square / 8));
+	return {
+		turnRate: (STEADY * 2 * Math.asin(halfChord)) / dt,
+		hubKms: (STEADY * length(sub(end.origin, start.origin))) / dt,
+		hubKm: STEADY * Math.max(length(start.origin), length(end.origin)),
+		freeKm: 0,
+	};
+}
+
 /**
  * The solids near a ship from one step to the next (node #1765). Most of a
  * flight passes nothing: a step within the free way found round the ship
  * answers without asking where the solids are.
  *
  * In a solid's own frame a ship's centre moves by its own way and by the turn
- * of the solid under it, at `turnRate` about a hub at most `hubKm` from the
- * origin. What is further off than the hull's reach and that much is not met.
+ * of the solid under it. What is further off than the hull's reach and that
+ * much is not met. `between` names the same solids in the same order every
+ * time, each turning steadily, as a station's do. A sweep may leave the ship
+ * short of where the last step led; that shift is taken off the free way too.
  */
-export function nearSolids(
-	between: (t0: number, t1: number) => SolidMotion[],
-	turnRate: number,
-	hubKm: number,
-) {
-	let freeKm = 0;
+export function nearSolids(between: (t0: number, t1: number) => SolidMotion[]) {
+	let turning: Turning[] | null = null;
+	let left: Vec3 | null = null;
 	return (
 		[from, to]: readonly [Vec3, Vec3],
 		[t0, t1]: readonly [number, number],
 		hullKm: number,
-	): NearSolids => {
-		const turnedRad = turnRate * (t1 - t0);
-		const armKm = Math.max(length(from), length(to)) + hubKm;
-		const movedKm = length(sub(to, from)) + turnedRad * armKm;
-		const reach = hullKm + movedKm + 2 * RESTING_KM;
-		const near: NearSolids = { solids: [], movedKm, turnedRad };
-		if (reach < freeKm) {
-			freeKm -= movedKm;
-			return near;
+	): NearSolid[] => {
+		const near: NearSolid[] = [];
+		const dt = t1 - t0;
+		if (!(dt > 0)) return near;
+		let solids: SolidMotion[] | null = null;
+		if (!turning) {
+			solids = between(t0, t1);
+			turning = solids.map((solid) => turningOf(solid, dt));
 		}
-		freeKm = 0;
-		const around = between(t0, t1).map((solid) => ({
-			solid,
-			here: inFrameOf(solid).placed(from),
-		}));
-		for (const { solid, here } of around) {
+		const shiftedKm = left ? length(sub(from, left)) : 0;
+		left = to;
+		const flownKm = length(sub(to, from));
+		const outKm = Math.max(length(from), length(to));
+		for (const [k, way] of turning.entries()) {
+			way.freeKm -= shiftedKm;
+			const turnedRad = way.turnRate * dt;
+			const movedKm =
+				flownKm + way.hubKms * dt + turnedRad * (outKm + way.hubKm);
+			const reach = hullKm + movedKm + 2 * RESTING_KM;
+			if (reach < way.freeKm) {
+				way.freeKm -= movedKm;
+				continue;
+			}
+			solids ??= between(t0, t1);
+			const solid = solids[k];
+			const here = inFrameOf(solid).placed(from);
 			const found: number[] = [];
 			eachNear(solid.primitives, here, reach, (i) => found.push(i));
-			if (found.length === 0) continue;
-			found.sort((a, b) => a - b);
-			const primitives = found.map((i) => solid.primitives[i]);
-			near.solids.push({ solid, primitives });
-		}
-		if (near.solids.length > 0) return near;
-		let nearestKm = reach + LOOK_AROUND_KM;
-		for (const { solid, here } of around)
+			way.freeKm = 0;
+			if (found.length > 0) {
+				found.sort((a, b) => a - b);
+				const primitives = found.map((i) => solid.primitives[i]);
+				near.push({ solid, primitives, movedKm, turnedRad });
+				continue;
+			}
+			let nearestKm = reach + LOOK_AROUND_KM;
 			eachNear(solid.primitives, here, nearestKm, (_, gapKm) => {
 				nearestKm = Math.min(nearestKm, gapKm);
 			});
-		freeKm = nearestKm - movedKm;
+			way.freeKm = nearestKm - movedKm;
+		}
 		return near;
 	};
 }
@@ -186,18 +220,18 @@ export function nearSolids(
  */
 export function toSweep(
 	ship: SolidMotion,
-	{ solids, movedKm, turnedRad }: NearSolids,
+	near: readonly NearSolid[],
 ): { solids: SolidMotion[]; inside: boolean } {
 	const { start, end } = ship;
 	const chord = Math.sqrt(
 		lengthSq(sub(end.z, start.z)) + lengthSq(sub(end.y, start.y)),
 	);
-	const slackKm =
-		movedKm + (chord + turnedRad) * reachKm(ship.primitives) + 2 * RESTING_KM;
+	const hullKm = reachKm(ship.primitives);
 	const boxes = ship.primitives.filter((p): p is Box => p.kind === "box");
 	let inside = false;
 	const left: SolidMotion[] = [];
-	for (const { solid, primitives } of solids) {
+	for (const { solid, primitives, movedKm, turnedRad } of near) {
+		const slackKm = movedKm + (chord + turnedRad) * hullKm + 2 * RESTING_KM;
 		const { turned, placed } = inFrameOf(solid);
 		const [x, y, z] = [start.x, start.y, start.z].map(turned);
 		const carried = (v: Vec3) =>
