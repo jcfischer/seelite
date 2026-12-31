@@ -20,7 +20,8 @@ const seed = 47,
 	frames = 120,
 	port = 5286;
 const origin = "http://127.0.0.1:" + port;
-async function block(browser, active) {
+async function block(browser, refineries) {
+	const active = refineries > 0;
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 		deviceScaleFactor: 2,
@@ -50,7 +51,7 @@ async function block(browser, active) {
 		{ timeout: 180000 },
 	);
 	const result = await page.evaluate(
-		async ({ active, frames }) => {
+		async ({ active, frames, refineries }) => {
 			const { freightVoyage } = await import(
 				"/tests/helpers/freight-voyage.ts"
 			);
@@ -113,7 +114,33 @@ async function block(browser, active) {
 					f.record,
 					[{ route: f.route, instance: 0 }],
 				);
+				const { generateContents } = await import("/src/system.ts");
+				const { carrierKey } = await import("/src/carrier-key.ts");
+				const { scheduleRefining } = await import("/src/refinery-output.ts");
+				const freight = start.galaxies[0].freight;
+				const activeCount = () =>
+					Object.values(freight.stations).filter((s) => s.refining).length;
+				for (const record of f.galaxy.systems) {
+					if (activeCount() === refineries) break;
+					const port = generateContents(record).stations.find(
+						(s) => s.type === "refinery",
+					);
+					if (port)
+						scheduleRefining(
+							freight,
+							carrierKey(record.index, port.localCarrierId),
+							start.gameTime,
+						);
+				}
+				if (activeCount() !== refineries) throw Error("missing refinery");
 				const target = start.gameTime + 30 * 86400;
+				const advance = g.advanceShipmentClock.bind(g);
+				let settled;
+				g.advanceShipmentClock = (...args) => {
+					const complete = advance(...args);
+					if (complete !== false) settled ??= g.commerceWorld;
+					return complete;
+				};
 				g.clockHeld = true;
 				g.commerceWorld = start;
 				g.world.gameTime = target;
@@ -134,12 +161,18 @@ async function block(browser, active) {
 					if (slices.length > 2000) throw Error("refinery replay stalled");
 				}
 				const expected = advanceTo(start, target);
-				const actual = g.commerceWorld;
+				const actual = settled;
 				const equivalent =
 					JSON.stringify(serializeWorld(actual)) ===
 					JSON.stringify(serializeWorld(expected));
 				if (!equivalent) throw Error("refinery replay diverged");
-				catchup = { slices, intervals, wallMs: previous - began, equivalent };
+				catchup = {
+					refineries,
+					slices,
+					intervals,
+					wallMs: previous - began,
+					equivalent,
+				};
 			}
 			return {
 				catchup,
@@ -151,7 +184,7 @@ async function block(browser, active) {
 				renderScale: g.settings.value.renderScale,
 			};
 		},
-		{ active, frames },
+		{ active, frames, refineries },
 	);
 	await page.close();
 	if (
@@ -189,8 +222,8 @@ try {
 	await guardedOrigin(origin);
 	browser = await launchChromium({ headless: false });
 	const blocks = [];
-	for (const active of [false, true, true, false])
-		blocks.push(await block(browser, active));
+	for (const refineries of [0, 1, 4, 0])
+		blocks.push(await block(browser, refineries));
 	console.log(
 		JSON.stringify({
 			version: 1,

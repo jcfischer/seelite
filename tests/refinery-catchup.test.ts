@@ -197,7 +197,9 @@ test("the loss guard and recovering shelves still wake independently of producti
 		engaged: new Set<never>(),
 	};
 	scheduleRefining(world.galaxies[0].freight!, f.voyage.to, world.gameTime);
-	const result = incident.advance(facts);
+	let result = incident.advance(facts);
+	for (let i = 0; incident.refining && i < 10; i++)
+		result = incident.advance(facts);
 	const expected = advanceTo(world, facts.now);
 	expect(expected.galaxies[0].missingShipments).toHaveLength(1);
 	expect(result).toEqual(expected);
