@@ -43,24 +43,31 @@ const grown = (d: Drum, byKm: number): Drum => ({
 	topKm: d.topKm + byKm,
 });
 
-interface Extreme {
-	at: Vec3;
-	reachKm: number;
-}
+const SIDES = [-1, 1];
 
-function extremesOf(p: Primitive): Extreme[] {
-	if (p.kind === "sphere") return [{ at: p.centre, reachKm: p.radiusKm }];
-	if (p.kind === "capsule")
-		return [p.a, p.b].map((at) => ({ at, reachKm: p.radiusKm }));
+function eachExtreme(
+	p: Primitive,
+	visit: (x: number, y: number, z: number, reachKm: number) => void,
+): void {
+	if (p.kind === "sphere") {
+		visit(p.centre.x, p.centre.y, p.centre.z, p.radiusKm);
+		return;
+	}
+	if (p.kind === "capsule") {
+		for (const { x, y, z } of [p.a, p.b]) visit(x, y, z, p.radiusKm);
+		return;
+	}
+	const { centre } = p;
 	const [x, y, z] = p.axes.map((axis, i) => scale(axis, p.half[i]));
-	return [-1, 1].flatMap((i) =>
-		[-1, 1].flatMap((j) =>
-			[-1, 1].map((k) => ({
-				at: add(add(p.centre, scale(x, i)), add(scale(y, j), scale(z, k))),
-				reachKm: 0,
-			})),
-		),
-	);
+	for (const i of SIDES)
+		for (const j of SIDES)
+			for (const k of SIDES)
+				visit(
+					centre.x + x.x * i + (y.x * j + z.x * k),
+					centre.y + x.y * i + (y.y * j + z.y * k),
+					centre.z + x.z * i + (y.z * j + z.z * k),
+					0,
+				);
 }
 
 const drums = new WeakMap<object, Drum>();
@@ -74,27 +81,27 @@ const once = (key: object, build: () => Drum): Drum => {
 };
 
 const drumOfList = (primitives: readonly Primitive[]): Drum =>
-	once(primitives, () =>
-		primitives
-			.flatMap(extremesOf)
-			.map(({ at, reachKm }) => ({
-				radiusKm: Math.hypot(at.x, at.y) + reachKm,
-				bottomKm: at.z - reachKm,
-				topKm: at.z + reachKm,
-			}))
-			.reduce(join, EMPTY),
-	);
+	once(primitives, () => {
+		const drum = { ...EMPTY };
+		for (const p of primitives)
+			eachExtreme(p, (x, y, z, reachKm) => {
+				drum.radiusKm = Math.max(drum.radiusKm, Math.hypot(x, y) + reachKm);
+				drum.bottomKm = Math.min(drum.bottomKm, z - reachKm);
+				drum.topKm = Math.max(drum.topKm, z + reachKm);
+			});
+		return drum;
+	});
 
 const drumOfWheel = (
 	wheel: NonNullable<StationProxy["wheels"]>[number],
 ): Drum => {
-	const extremes = wheel.solids.flatMap(extremesOf);
-	const rimKm = Math.max(
-		...extremes.map(({ at, reachKm }) => Math.hypot(at.y, at.z) + reachKm),
-	);
-	const sideKm = Math.max(
-		...extremes.map(({ at, reachKm }) => Math.abs(wheel.x + at.x) + reachKm),
-	);
+	let rimKm = 0;
+	let sideKm = 0;
+	for (const p of wheel.solids)
+		eachExtreme(p, (x, y, z, reachKm) => {
+			rimKm = Math.max(rimKm, Math.hypot(y, z) + reachKm);
+			sideKm = Math.max(sideKm, Math.abs(wheel.x + x) + reachKm);
+		});
 	return {
 		radiusKm: Math.hypot(sideKm, rimKm),
 		bottomKm: wheel.z - rimKm,
