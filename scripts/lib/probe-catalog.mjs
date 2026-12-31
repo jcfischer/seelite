@@ -901,7 +901,7 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-shipyard.mjs",
-			"Docks at a shipyard, reads the Shipyard tab's hull rows, buys a hull and checks the mesh, handling, condition and berth follow it, delivers a hull at the launch crossing, reloads to fly the saved hull over a conflicting ?hull=, and supplies a project over two trips with a second yard as the control.",
+			"Docks at a shipyard, reads the Shipyard tab's hull rows, buys a hull and checks the mesh, handling, condition and berth follow it, delivers a hull at the launch crossing, reloads to fly the saved hull over a conflicting ?hull=, and supplies a project over two trips with a second yard as the control. A hull change returns surplus over two visits before cancellation.",
 			[
 				"shipyard",
 				"hull sale",

@@ -7,6 +7,9 @@ import { escapeHtml } from "./escape-html";
 import { purchasableHullNamed } from "./hull";
 import {
 	canReserveFor,
+	switchTicket,
+	yardSpace,
+	commanderHold,
 	isYardActionType,
 	type ConsoleInput,
 	type HullOffer,
@@ -14,6 +17,9 @@ import {
 } from "./station-commerce";
 import {
 	type YardProject,
+	planYardChange,
+	awaitingCollection,
+	yardDecision,
 	yardDepositUnits,
 	depositTicket,
 	yardAddress,
@@ -83,12 +89,27 @@ export function yardControls(
 		input.stationKey,
 	);
 	const controls: string[] = [];
-	if (!p || p.status === "open")
+	if (!p || !awaitingCollection(p))
 		for (const offer of offers) {
-			if (p && p.hull !== offer.hull) continue;
 			if (!canReserveFor(offer)) continue;
 			const components = offer.manufacture?.components;
 			if (!components) continue;
+			if (p && p.hull !== offer.hull) {
+				const hull = offer.hull;
+				const name = hull.toUpperCase();
+				const { rows } = planYardChange(p, hull, yardSpace(input));
+				const preview =
+					rows
+						.map(
+							({ good, keep, now, waiting }) =>
+								`${good} · Keep ${keep} t · Return now ${now} t · Collect here ${waiting} t`,
+						)
+						.join("<br>") || "No deposits to move.";
+				controls.push(
+					`<details><summary>CHANGE TO ${name}</summary><p>${preview}</p>${button({ type: "yard-switch", hull, ticket: switchTicket(input, p, hull) }, `CONFIRM ${name}`)}</details>`,
+				);
+				continue;
+			}
 			if (!p)
 				controls.push(
 					button(
@@ -123,16 +144,30 @@ export function yardControls(
 					);
 			}
 		}
-	if (p?.status === "open")
+	if (p?.status === "open" && !p.returnFrom)
 		controls.push(
-			button({ type: "yard-cancel" }, "CANCEL PROJECT · RETURN MATERIALS"),
+			`<details><summary>CANCEL PROJECT</summary><p>All deposits become available for collection here. No fee.</p>${button({ type: "yard-cancel", ticket: yardDecision(p, "cancel") }, "CONFIRM CANCELLATION")}</details>`,
+		);
+	if (p && awaitingCollection(p))
+		controls.push(
+			"<p>Collect returns here before changing the project, depositing or buying a hull.</p>",
 		);
 	if (p)
 		for (const [good, share] of Object.entries(p.reclaimable)) {
 			const quantity = Math.min(1, yardUnits(share));
+			const hold = commanderHold(input.commander, input.entrustedT);
+			if (hold.usedT + quantity > hold.capacityT) {
+				controls.push(`<p>Make room for ${quantity} t ${good}.</p>`);
+				continue;
+			}
 			controls.push(
 				button(
-					{ type: "yard-reclaim", good, quantity },
+					{
+						type: "yard-reclaim",
+						good,
+						quantity,
+						ticket: yardDecision(p, good),
+					},
 					`RECLAIM ${quantity} t ${good}`,
 				),
 			);
@@ -147,7 +182,14 @@ export function yardActionNamed(
 	try {
 		const p = JSON.parse(name);
 		if (p.type !== type) return null;
-		if (type === "yard-cancel") return { type };
+		if (type === "yard-switch") {
+			const hull = purchasableHullNamed(p.hull);
+			return hull && typeof p.ticket === "string"
+				? { type, hull, ticket: p.ticket }
+				: null;
+		}
+		if (type === "yard-cancel")
+			return typeof p.ticket === "string" ? { type, ticket: p.ticket } : null;
 		if (type === "yard-start") {
 			const hull = purchasableHullNamed(p.hull);
 			if (!hull || typeof p.yard !== "string") return null;
@@ -160,7 +202,9 @@ export function yardActionNamed(
 		)
 			return null;
 		if (type === "yard-reclaim")
-			return { type, good: p.good, quantity: p.quantity };
+			return typeof p.ticket === "string"
+				? { type, good: p.good, quantity: p.quantity, ticket: p.ticket }
+				: null;
 		const hull = purchasableHullNamed(p.hull);
 		if (hull)
 			return {
