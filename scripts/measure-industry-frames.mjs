@@ -99,8 +99,7 @@ async function block(browser, refineries) {
 				throw Error("inactive frame sample");
 			const to = g.world.gameTime,
 				drawCount = g.frames - drawn;
-			let catchup;
-			if (active) {
+			async function measureCatchup() {
 				const { advanceTo, serializeWorld } = await import(
 					"/src/world-state.ts"
 				);
@@ -135,38 +134,44 @@ async function block(browser, refineries) {
 				if (activeCount() !== refineries) throw Error("missing refinery");
 				const target = start.gameTime + 30 * 86400;
 				const advance = g.advanceShipmentClock.bind(g);
-				let settled;
-				g.advanceShipmentClock = (...args) => {
-					const complete = advance(...args);
-					if (complete !== false) settled ??= g.commerceWorld;
-					return complete;
-				};
-				g.clockHeld = true;
-				g.commerceWorld = start;
-				g.world.gameTime = target;
-				advanceSystem(g.world.system, target);
+				const traffic = g.updateTrafficAuthority.bind(g);
+				let settled,
+					ready = false;
 				const slices = [],
 					intervals = [];
 				let previous = await tick();
 				const began = previous;
-				let ready = false;
+				g.advanceShipmentClock = (...args) => {
+					const complete = advance(...args);
+					if (complete) settled ??= g.commerceWorld;
+					return complete;
+				};
+				g.updateTrafficAuthority = () => {
+					const before = performance.now();
+					ready = traffic();
+					slices.push(performance.now() - before);
+					return ready;
+				};
+				g.commerceWorld = start;
+				g.world.gameTime = target;
+				advanceSystem(g.world.system, target);
 				while (!ready) {
-					const begin = performance.now();
-					ready = g.updateTrafficAuthority();
-					slices.push(performance.now() - begin);
-					if (!ready && !g.freightPending()) throw Error("stale quote");
 					const next = await tick();
 					intervals.push(next - previous);
 					previous = next;
-					if (slices.length > 2000) throw Error("refinery replay stalled");
+					if (!ready && (g.world.gameTime !== target || !g.freightPending()))
+						throw Error("stale quote or moving replay target");
+					if (intervals.length > 2000) throw Error("refinery replay stalled");
 				}
+				if (!settled || slices.length < 2 || g.world.gameTime <= target)
+					throw Error("no live replay or clock failed to resume");
 				const expected = advanceTo(start, target);
 				const actual = settled;
 				const equivalent =
 					JSON.stringify(serializeWorld(actual)) ===
 					JSON.stringify(serializeWorld(expected));
 				if (!equivalent) throw Error("refinery replay diverged");
-				catchup = {
+				return {
 					refineries,
 					slices,
 					intervals,
@@ -175,7 +180,7 @@ async function block(browser, refineries) {
 				};
 			}
 			return {
-				catchup,
+				catchup: active ? await measureCatchup() : undefined,
 				from,
 				to,
 				drawn: drawCount,

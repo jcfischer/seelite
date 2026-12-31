@@ -8236,7 +8236,7 @@ class Game {
 		return this.freighterIncident.worldAt(this.lossFacts());
 	}
 
-	private advanceShipmentClock(resume = false) {
+	private advanceShipmentClock(resume = false): boolean {
 		if (!resume && this.freighterIncident.refining) return false;
 		const settled = this.freighterIncident.advance(this.lossFacts());
 		if (this.freighterIncident.refining) return false;
@@ -8246,6 +8246,7 @@ class Game {
 			!ownedAttack(this.commerceWorld, this.world.system)
 		)
 			this.endAttackFlight();
+		return true;
 	}
 
 	private stepShipmentClues() {
