@@ -28,7 +28,7 @@ For each preset the camera held one oblique angle. Each of eleven 120-frame bloc
 | miner | high | 130 | 285300 | 0.712 | 0.840 |
 | miner | low | 116 | 285275 | 0.584 | 0.667 |
 
-Each row had the same calls and triangles before and after. The figures cover open space with no nearby station. No change to traffic density, shadow or occlusion policy was measured.
+Each row had the same calls and triangles before and after. The figures cover open space with no nearby station. The Traffic roster and shadow and occlusion policies were unchanged.
 
 For a separate inspection, I held the camera close and changed the apparent-radius input to the game's level selector. I checked which model was visible and captured all three levels for each ship and quality. On the full and reduced hulls the band lines up across panel joins. The outline drops most panels, leaving the marking on the remaining structure. These enlarged outlines show where paint lands, not how much a pilot can read at 400 radii.
 

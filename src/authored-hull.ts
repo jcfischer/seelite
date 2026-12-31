@@ -22,7 +22,6 @@
  * the vent throats are placed on the approved metal.
  */
 import * as THREE from "three";
-import { applyHullLivery } from "./hull-livery";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptSimplifier } from "meshoptimizer/simplifier";
@@ -73,6 +72,7 @@ export interface AuthoredHullDesign {
 	/** Kilometres per study metre, from the study's box. */
 	readonly kmPerM: (studyBox: THREE.Box3) => number;
 	readonly nozzles: StudyNozzles;
+	readonly prepareMaterial?: (material: THREE.MeshStandardMaterial) => void;
 	/** Once per mesh of the template, before it is shared: a material swap
 	 *  or a shadow rule. The default casts and receives shadows. */
 	readonly prepareMesh?: (mesh: THREE.Mesh) => void;
@@ -190,7 +190,7 @@ export async function createAuthoredHullBuilder(
 	});
 	fitLampsToCeiling(materials);
 	for (const m of materials) {
-		if (design.hull === "courier") applyHullLivery(m, "courier");
+		design.prepareMaterial?.(m);
 		if (m.name === AUTHORED_ALLOY_MATERIAL)
 			m.roughness = Math.max(m.roughness, AUTHORED_ALLOY_ROUGHNESS);
 	}

@@ -1,6 +1,12 @@
 import type { MeshStandardMaterial } from "three";
 import { makeSplicer } from "./shader-splice";
 
+const stripeFloor = 0.05;
+const stripeStart = 0.38;
+const stripeEnd = 0.48;
+const stripeMean =
+	stripeFloor + (1 - stripeFloor) * (1 - (stripeStart + stripeEnd) / 2);
+
 const LIVERIES = {
 	courier: {
 		structure: 0x243948,
@@ -19,8 +25,8 @@ const LIVERIES = {
 		roughness: 0.65,
 		enamel: "vec3(0.95,0.39,0.036)",
 		marking: `float phase = (abs(hullPoint.x) + hullPoint.y + hullPoint.z) * 0.41;
- float stripe = mix(0.05, 1.0, smoothstep(0.38, 0.48, fract(phase)));
- float paint = mix(stripe, 0.5915, smoothstep(0.25, 0.75, fwidth(phase)));`,
+ float stripe = mix(${stripeFloor}, 1.0, smoothstep(${stripeStart}, ${stripeEnd}, fract(phase)));
+ float paint = mix(stripe, ${stripeMean}, smoothstep(0.25, 0.75, fwidth(phase)));`,
 	},
 };
 export const COURIER_PAINT_ROUGHNESS = LIVERIES.courier.roughness;

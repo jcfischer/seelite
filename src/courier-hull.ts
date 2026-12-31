@@ -20,7 +20,7 @@
  * cast no shadow and are left out of the reduced levels.
  */
 import * as THREE from "three";
-import { COURIER_PAINT_ROUGHNESS } from "./hull-livery";
+import { applyHullLivery, COURIER_PAINT_ROUGHNESS } from "./hull-livery";
 import {
 	AUTHORED_ALLOY_MATERIAL,
 	authoredHullLoader,
@@ -127,6 +127,7 @@ export function createCourierHullBuilder(
 			(HULL_SPECS.courier.env.lengthKm - COURIER_LENGTH_INSET_KM) /
 			(box.max.z - box.min.z),
 		nozzles: COURIER_NOZZLES_M,
+		prepareMaterial: (m) => applyHullLivery(m, "courier"),
 		prepareMesh: (mesh) => {
 			const screen = mesh.name.startsWith(FIXTURE_SCREEN_PREFIX);
 			if (screen) mesh.material = unpowered;

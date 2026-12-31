@@ -412,7 +412,7 @@ async function probeChaseControls({ browser, check, watch, origin }) {
 			return logs;
 		});
 		check(
-			`${viewport.name}: the courier carries its hull band in chase`,
+			`${viewport.name}: both courier livery shader patches landed in chase`,
 			patches.length > 0 &&
 				patches.every((hits) => hits.length === 2 && hits.every(Boolean)),
 			JSON.stringify(patches),
