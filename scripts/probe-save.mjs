@@ -26,6 +26,7 @@
  * module moves it.
  */
 
+import { seedLiveSave } from "./lib/seed-live-save.mjs";
 import { yardSaveProbe } from "./lib/yard-save-probe.mjs";
 import { gameUrl, workbenchUrl } from "./lib/game-url.mjs";
 import { marketInService } from "./lib/market-in-service.mjs";
@@ -934,21 +935,13 @@ try {
 		});
 		await reloaded.close();
 
-		// Closing a live page performs its required best-effort quit flush. Seed
-		// only *after* that close, through a page deliberately booted without a
-		// store, so the record below is the one the next live page reads rather
-		// than a race against the former game's final write.
-		const seedPage = await context.newPage();
-		watch(seedPage, "in-flight seed");
-		await seedPage.goto(gameUrl(ORIGIN, { "no-save": true }), {
-			waitUntil: "load",
-		});
-		await bootedGame(seedPage);
-		await seedPage.evaluate(async ({ berth, blob }) => {
-			const { indexedDbSaveBackend } = await import("/src/save-store.ts");
-			await indexedDbSaveBackend().write(berth, "live", blob);
-		}, seeded);
-		await seedPage.close();
+		const seedAfterClose = async (record, label) => {
+			const seeder = await context.newPage();
+			watch(seeder, `${label} seed`);
+			await seedLiveSave(seeder, ORIGIN, record);
+			await seeder.close();
+		};
+		await seedAfterClose(seeded, "in-flight");
 
 		const third = await context.newPage();
 		watch(third);
@@ -1062,17 +1055,7 @@ try {
 		await third.close();
 		/** Boots a live page from `record` and answers what its first frame held. */
 		const resumedFrom = async (record, label) => {
-			const seeder = await context.newPage();
-			watch(seeder, `${label} seed`);
-			await seeder.goto(gameUrl(ORIGIN, { "no-save": true }), {
-				waitUntil: "load",
-			});
-			await bootedGame(seeder);
-			await seeder.evaluate(async ({ berth, blob }) => {
-				const { indexedDbSaveBackend } = await import("/src/save-store.ts");
-				await indexedDbSaveBackend().write(berth, "live", blob);
-			}, record);
-			await seeder.close();
+			await seedAfterClose(record, label);
 			const resumedPage = await context.newPage();
 			watch(resumedPage);
 			// Before the game's own scripts: every callback the page schedules
