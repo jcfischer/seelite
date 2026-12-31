@@ -32,7 +32,11 @@ import {
 } from "../src/station-commerce";
 import { generateContents } from "../src/system";
 import { newWorld } from "../src/world-state";
-import { yardProjectAt, yardProjectText } from "../src/yard-custody";
+import {
+	yardProjectAt,
+	yardProjectText,
+	yardDecision,
+} from "../src/yard-custody";
 
 const SEED = 47;
 const yards = (galaxyIndex = 0) =>
@@ -75,6 +79,14 @@ const moved = (
 	i: ConsoleInput,
 	action: StationAction = deposit,
 ): ConsoleInput => {
+	if (action.type === "yard-cancel" || action.type === "yard-reclaim")
+		action = {
+			ticket: yardDecision(
+				project(i),
+				action.type === "yard-cancel" ? "cancel" : action.good,
+			),
+			...action,
+		};
 	const out = act(i, action);
 	expect(out.accepted).toBe(true);
 	return { ...i, commander: out.commander };
@@ -422,7 +434,12 @@ test("a full hold refuses reclaim and another yard cannot release this yard's ma
 			acquire(accountOf(i.commander), "Food", 15),
 		),
 	};
-	const full = act(i, { type: "yard-reclaim", good: "Alloys", quantity: 1 });
+	const full = act(i, {
+		type: "yard-reclaim",
+		good: "Alloys",
+		quantity: 1,
+		ticket: yardDecision(project(i), "Alloys"),
+	});
 	expect(full.reason).toBe("cargo-full");
 	expect(full.commander).toBe(i.commander);
 });
@@ -593,11 +610,21 @@ test("refusals name the unavailable yard, conflicting project and invalid return
 	expect(act(cancelled).reason).toBe("yard-project");
 	for (const quantity of [-1, 0, NaN, Infinity, 2])
 		expect(
-			act(cancelled, { type: "yard-reclaim", good: "Alloys", quantity }).reason,
+			act(cancelled, {
+				type: "yard-reclaim",
+				good: "Alloys",
+				quantity,
+				ticket: yardDecision(project(cancelled), "Alloys"),
+			}).reason,
 		).toBe("invalid-quantity");
 	for (const good of ["Food", "Machinery"])
 		expect(
-			act(cancelled, { type: "yard-reclaim", good, quantity: 1 }).reason,
+			act(cancelled, {
+				type: "yard-reclaim",
+				good,
+				quantity: 1,
+				ticket: yardDecision(project(cancelled), good),
+			}).reason,
 		).toBe("invalid-quantity");
 });
 
@@ -1266,8 +1293,16 @@ test("rounded deposit buttons complete fractional bills and drain non-binary64 c
 	expect(
 		act(pendingOpen, { ...deposit, good: "Computers", quantity: 0.5 }).accepted,
 	).toBe(false);
-	const completedPending = press(pendingOpen, "yard-deposit", "Computers");
+	expect(
+		yardControls(pendingOpen, [hullOffer(pendingOpen, "freighter")]),
+	).not.toContain("DEPOSIT");
+	expect(
+		act(pendingOpen, { ...deposit, good: "Computers", quantity: 0.25 })
+			.accepted,
+	).toBe(false);
+	const collected = press(pendingOpen, "yard-reclaim", "Computers");
+	const completedPending = press(collected, "yard-deposit", "Computers");
 	expect(project(completedPending).deposited.Computers!.totalMass).toBe(
-		massFromNative(0.75, 1000000),
+		massFromNative(1, 1000000),
 	);
 });

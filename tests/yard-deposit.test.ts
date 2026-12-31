@@ -94,9 +94,7 @@ test("the yard opens an empty project without buying anything and cancels it aft
 	});
 	const saved = reload(opened);
 	expect(html(saved)).toContain("FREIGHTER · Project");
-	const cleared = yardCommerceEnvelope(saved, input(saved), {
-		type: "yard-cancel",
-	});
+	const cleared = act(saved, press(saved, "CONFIRM CANCELLATION"));
 	expect(cleared.commander.state.yardProjects).toBeUndefined();
 });
 function loaded(e: SaveEnvelope, tonnes: number, good = "Alloys") {
@@ -283,13 +281,9 @@ test("only a planned project accepts an empty bill and only integer deposits can
 	});
 	const saved = reload(act(first, command));
 	expect(saved.commander.state.yardProjects![0].wholeTonnes).toBe(true);
-	const returned = reload(act(saved, { type: "yard-cancel" }));
+	const returned = reload(act(saved, press(saved, "CONFIRM CANCELLATION")));
 	expect(html(returned)).toContain("1 t reclaimable");
-	const cleared = act(returned, {
-		type: "yard-reclaim",
-		good: "Alloys",
-		quantity: 1,
-	});
+	const cleared = act(returned, press(returned, "RECLAIM 1 t Alloys"));
 	expect(cleared.commander.state.yardProjects).toBeUndefined();
 	expect(cleared.commander.state.cargo.Alloys).toBe(2);
 });

@@ -33,6 +33,7 @@ export interface YardProject {
 	readonly galaxyIndex: number;
 	readonly station: CarrierKey;
 	readonly hull: HullId;
+	readonly returnFrom?: HullId;
 	readonly wholeTonnes?: true;
 	readonly status: "open" | "returns";
 	readonly deposited: Readonly<Partial<Record<YardMaterial, RemovedShare>>>;
@@ -204,6 +205,64 @@ function setShare(
 	else delete next[good];
 	return next;
 }
+export const awaitingCollection = (project: YardProject) =>
+	Object.keys(project.reclaimable).length > 0;
+export function yardDecision(p: YardProject, decision: string) {
+	return [
+		yardAddress(p.galaxyIndex, p.station),
+		p.hull,
+		decision,
+		...GOODS.flatMap((g) => [
+			p.deposited[g]?.totalMass,
+			p.reclaimable[g]?.totalMass,
+		]),
+	].join("/");
+}
+
+export function planYardChange(p: YardProject, hull: HullId, space: number) {
+	let deposited = p.deposited;
+	let reclaimable = p.reclaimable;
+	let room = massFromNative(space, NATIVE_GRAMS.t);
+	let immediately: YardProject["deposited"] = {};
+	const lines: string[] = [];
+	for (const { good, tonnes } of yardBill({ hull })!) {
+		const share = deposited[good];
+		if (!share) continue;
+		const { taken, left } = split(
+			share,
+			minimumAmount(share.totalMass, massFromNative(tonnes, nativeGrams(good))),
+		);
+		deposited = setShare(deposited, good, taken);
+		const now = minimumAmount(left.totalMass, room);
+		const { taken: aboard, left: waiting } = split(left, now);
+		immediately = setShare(immediately, good, aboard);
+		reclaimable = setShare(reclaimable, good, waiting);
+		room = mass.subtract(room, now);
+		lines.push(
+			`${good} · Keep ${yardUnits(taken)} t · Return now ${massUnits(now)} t · Collect here ${yardUnits(waiting)} t`,
+		);
+	}
+	return { deposited, reclaimable, immediately, lines };
+}
+export function switchYard(
+	commander: CommanderState,
+	p: YardProject,
+	hull: HullId,
+	space: number,
+) {
+	const plan = planYardChange(p, hull, space);
+	const { reclaimable } = plan;
+	let account = accountOf(commander);
+	for (const [good, share] of Object.entries(plan.immediately))
+		account = returnShare(account, good as YardMaterial, share);
+	return replace(withAccount(commander, account), {
+		...p,
+		hull,
+		deposited: plan.deposited,
+		reclaimable,
+		...(Object.keys(reclaimable).length ? { returnFrom: p.hull } : {}),
+	});
+}
 export function depositYard(
 	commander: CommanderState,
 	target: {
@@ -226,7 +285,7 @@ export function depositYard(
 	const bill = yardBill({ hull });
 	if (!bill) return null;
 	const existing = yardProjectAt(commander, galaxyIndex, station);
-	if (existing && (existing.hull !== hull || existing.status !== "open"))
+	if (existing && (existing.hull !== hull || awaitingCollection(existing)))
 		return null;
 	if (existing?.wholeTonnes) {
 		if (
@@ -276,6 +335,19 @@ export function cancelYard(
 		reclaimable,
 	});
 }
+function returnShare(
+	account: ReturnType<typeof accountOf>,
+	good: YardMaterial,
+	taken: RemovedShare,
+) {
+	return receiveCustody(
+		account,
+		good,
+		taken.totalMass,
+		mass.subtract(taken.totalMass, taken.knownMass),
+		taken.cost,
+	);
+}
 function releaseShare(
 	account: ReturnType<typeof accountOf>,
 	shares: YardProject["deposited"],
@@ -284,13 +356,7 @@ function releaseShare(
 ) {
 	const { taken, left } = split(shares[good]!, amount);
 	return {
-		account: receiveCustody(
-			account,
-			good,
-			taken.totalMass,
-			mass.subtract(taken.totalMass, taken.knownMass),
-			taken.cost,
-		),
+		account: returnShare(account, good, taken),
 		shares: setShare(shares, good, left),
 	};
 }
@@ -308,6 +374,7 @@ export function reclaimYard(
 		return null;
 	const good = goodName as YardMaterial;
 	const share = p.reclaimable[good];
+	if (p.wholeTonnes && quantity !== Math.min(1, yardUnits(share))) return null;
 	if (!share) return null;
 	const amount =
 		quantity === yardUnits(share)
@@ -320,8 +387,9 @@ export function reclaimYard(
 		good,
 		amount,
 	);
+	const { returnFrom, ...rest } = p;
 	return replace(withAccount(commander, released.account), {
-		...p,
+		...(Object.keys(released.shares).length ? p : rest),
 		reclaimable: released.shares,
 	});
 }
@@ -390,6 +458,7 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 					"deposited",
 					"reclaimable",
 					"wholeTonnes",
+					"returnFrom",
 				].includes(k),
 		)
 	)
@@ -408,19 +477,21 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 		reclaimable = parseShares(p.reclaimable);
 	if (p.wholeTonnes !== undefined && p.wholeTonnes !== true) fail();
 	if (p.status === "returns" && Object.keys(deposited).length) fail();
+	const returnFrom = p.returnFrom as HullId | undefined;
+	const original =
+		yardBill({ hull: returnFrom === undefined ? hull : returnFrom }) ?? fail();
+	if (returnFrom !== undefined && !Object.keys(reclaimable).length) fail();
 	for (const row of yardBill({ hull })!) {
-		if (
-			p.wholeTonnes &&
-			deposited[row.good] &&
-			deposited[row.good]!.totalMass %
-				massFromNative(1, nativeGrams(row.good)) !==
-				0n
-		)
-			fail();
-		const total =
-			(deposited[row.good]?.totalMass ?? 0n) +
-			(reclaimable[row.good]?.totalMass ?? 0n);
-		if (total > massFromNative(row.tonnes, nativeGrams(row.good))) fail();
+		const good = row.good;
+		const held = deposited[good]?.totalMass ?? 0n;
+		const owed = reclaimable[good]?.totalMass ?? 0n;
+		const unit = massFromNative(1, nativeGrams(good));
+		if (p.wholeTonnes && (held % unit || (returnFrom && owed % unit))) fail();
+		const cap = massFromNative(row.tonnes, nativeGrams(good));
+		const max = original.find((r) => r.good === good)!.tonnes;
+		if (held + owed > massFromNative(max, nativeGrams(good))) fail();
+		if (held > cap) fail();
+		if (returnFrom && owed && held !== cap) fail();
 	}
 	const project: YardProject = {
 		galaxyIndex,
@@ -428,6 +499,7 @@ function parseYardProject(value: unknown, seed: number): YardProject {
 		hull,
 		status: p.status as YardProject["status"],
 		...(p.wholeTonnes ? { wholeTonnes: true as const } : {}),
+		...(returnFrom ? { returnFrom } : {}),
 		deposited,
 		reclaimable,
 	};
