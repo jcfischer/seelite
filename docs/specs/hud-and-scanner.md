@@ -529,7 +529,7 @@ rather than jumping when a raider appears. `FLOOR_BANDS` is 3.
 | `SHD` | `F 72 A 106`, each pool rounded | passive; **refused** while either rounded pool is 0 |
 | `HEAT` | `63%` of the lock, or `LOCK` | passive; **action** from 75%; **refused** while locked |
 
-The shield and heat cells are drawn while a raider is **contesting, dueling or
+The shield and heat cells are drawn while a raider is **asking for cargo, contesting, dueling or
 selected**. The armed fire-group label below stays visible in peace.
 
 **The firing cue is the selected target's own marker.** A second aiming
@@ -916,7 +916,7 @@ Headless — `tests/duel-hud.test.ts` and `tests/duel.test.ts`:
 3. **The console readout reads the condition against its maxima**, and the heat
    reading is the glass's.
 4. **The cue tone is amber, and red only while the raider fires.**
-5. **The row's predicate**: contest, duel or a selected raider, and nothing else.
+5. **The row's predicate**: demand, contest, duel or a selected raider, and nothing else.
 6. **The on-target mark agrees with the duel's hit** at the true radius, not the
    rig's, and follows the sightline rather than the nose. **`onTargetMark` draws
    it in the duel only**, and in no other phase. This is a headless row, not a

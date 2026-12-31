@@ -488,6 +488,16 @@ export function landRaiderImpacts(
 	};
 }
 
+function demandAfter(
+	e: Encounter,
+	{ held, talking }: DemandRadio,
+	dt: number,
+): Pick<Encounter, "waitLeftS" | "phase"> {
+	const waitLeftS = e.waitLeftS - (held ? 0 : dt);
+	const waits = talking && waitLeftS > 0;
+	return { waitLeftS, phase: waits ? "demand" : "contest" };
+}
+
 export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 	const { pilot } = f;
 	const contactOf = (
@@ -591,16 +601,8 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 			};
 		if (e.phase === "demand") {
 			const nose = normalizeOr(pilot.nose, e.nose);
-			const { held, talking } = f.radio!;
-			const waitLeftS = e.waitLeftS - (held ? 0 : f.dt);
-			const waits = talking && waitLeftS > 0;
 			return {
-				encounter: {
-					...e,
-					nose,
-					waitLeftS,
-					phase: waits ? "demand" : "contest",
-				},
+				encounter: { ...e, nose, ...demandAfter(e, f.radio!, f.dt) },
 				drop: false,
 				raiderHit: null,
 				contact: contactOf(pos, pilot.ship.vel, nose),
