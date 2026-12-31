@@ -71,6 +71,10 @@ import {
 import { OUTPOST_PROXIES, OUTPOST_PROXY_PACK } from "./outpost-proxies";
 import { REFINERY_PROXIES, REFINERY_PROXY_PACK } from "./refinery-proxies";
 import { GANTRY_APERTURE_M, gantryCollisionMembers } from "./gantry-members";
+import {
+	refineryMemberPose,
+	refineryStructureMembers,
+} from "./refinery-structure-members";
 import { SHIPYARD_PROXIES, SHIPYARD_PROXY_PACK } from "./shipyard-proxies";
 import {
 	type Bounds as GridBounds,
@@ -812,7 +816,22 @@ export function refineryProxyBoxes(form: keyof typeof REFINERY_PROXIES): {
 	const { rock, plant } = REFINERY_PROXIES[form];
 	return {
 		rock: unpack(rock, REFINERY_PROXY_PACK),
-		plant: unpack(plant, REFINERY_PROXY_PACK),
+		plant: [
+			...unpack(plant, REFINERY_PROXY_PACK),
+			...refineryStructureMembers(form).map((member): ProxyBox => {
+				const pose = refineryMemberPose(member);
+				return {
+					kind: "box",
+					cx: pose.centre.x / 1000,
+					cy: pose.centre.y / 1000,
+					cz: pose.centre.z / 1000,
+					hx: member.width / 2000,
+					hy: pose.length / 2000,
+					hz: member.width / 2000,
+					axes: pose.axes,
+				};
+			}),
+		],
 	};
 }
 
