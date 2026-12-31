@@ -9,134 +9,118 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { shared } from "./gpu-teardown";
 
-const finishes = [
-	"ceramic-steel-1",
-	"structural-graphite",
-	"ochre-safety-paint",
-	"worn-alloy",
-];
-type Beam = { normal: V; from: V; to: V; width: number; metal: number };
+const steel = "ceramic-steel-1",
+	graphite = "structural-graphite",
+	ochre = "ochre-safety-paint",
+	alloy = "worn-alloy";
+const finishes = [steel, graphite, ochre, alloy] as const;
+type Finish = (typeof finishes)[number];
+type Beam = { normal: V; from: V; to: V; width: number; metal: Finish };
+type Bay = {
+	n: V;
+	u: V;
+	p: (a: number, b: number, h: number) => V;
+	add: (from: V, to: V, width: number, metal: Finish, normal: V) => void;
+};
 
-const steel = 0,
-	graphite = 1,
-	ochre = 2,
-	alloy = 3;
+function truss(
+	{ add, n, u }: Bay,
+	[start, end]: [V, V],
+	count: number,
+	anchors: (i: number) => [V, V],
+	skipCorner = false,
+) {
+	const seat = (base: V, w: number) =>
+		add(
+			base.clone().addScaledVector(n, -0.16),
+			base.clone().addScaledVector(n, 0.34),
+			w,
+			alloy,
+			u,
+		);
+	const point = (i: number, h: number) =>
+		start
+			.clone()
+			.lerp(end, i / count)
+			.addScaledVector(n, h);
+	for (const h of [0, 19]) add(point(0, h), point(count, h), 0.95, steel, n);
+	for (let i = 0; i <= count; i++) {
+		if (i < count)
+			add(
+				point(i, 19 * (i % 2)),
+				point(i + 1, 19 * (1 - (i % 2))),
+				0.35,
+				alloy,
+				n,
+			);
+		if (skipCorner && (i === 0 || i === count)) continue;
+		add(point(i, 0), point(i, 19), 0.5, graphite, u);
+		if (i % 2) continue;
+		add(point(i, 19.42), point(i, 19.64), 1.4, ochre, u);
+		const [foot, lateral] = anchors(i);
+		seat(foot, 1.8);
+		seat(lateral, 1.5);
+		add(point(i, 0), foot.clone().addScaledVector(n, 0.18), 0.75, graphite, u);
+		add(point(i, 19), lateral.clone().addScaledVector(n, 0.18), 0.48, alloy, n);
+	}
+}
+
+function inspectionRail({ add, p, u, n }: Bay) {
+	for (const h of [9.2, 10.8])
+		add(p(-118, -61.4, h), p(118, -61.4, h), 0.16, alloy, n);
+	for (let i = 0; i <= 20; i++) {
+		const a = -118 + 11.8 * i;
+		for (const h of [9.2, 10.8])
+			add(p(a, -60, 10), p(a, -61.4, h), 0.22, graphite, u);
+	}
+	for (const s of [-1, 1]) {
+		add(p(s * 118, -61.4, 8.8), p(s * 118, -61.4, 11.2), 0.55, ochre, u);
+		const a = 31.8 + s * 1.55;
+		for (const h of [9.2, 10.8])
+			add(p(a, -61.4, h), p(a, -62.55, h), 0.54, graphite, u);
+		add(p(a, -62.45, 8.8), p(a, -62.45, 11.2), 0.78, ochre, u);
+	}
+	add(p(29.6, -63.6, 10), p(34, -63.6, 10), 1.85, steel, n);
+	add(p(31.8, -64.45, 10), p(31.8, -75, 10), 0.65, graphite, u);
+	add(p(31.8, -75, 10), p(31.8, -79.4, 8.25), 0.78, steel, u);
+	add(p(31.8, -79.4, 8.6), p(31.8, -79.4, 7.25), 1.15, ochre, u);
+}
+
+function addBay(add: Bay["add"], x: number, y: number, z: number) {
+	const n = new V(x, y, z).normalize(),
+		u = new V(-x, 0, z).normalize(),
+		v = new V(-x, 2 * y, -z).normalize();
+	const p = (a: number, b: number, h: number) =>
+		new V(269 * x, 269 * y, 269 * z)
+			.addScaledVector(u, a)
+			.addScaledVector(v, b)
+			.addScaledVector(n, h);
+	const bay = { p, u, n, add };
+	for (const s of [-1, 1])
+		truss(bay, [p(s * 143, -39, 0), p(s * 143, 126, 0)], 6, (i) => [
+			p(s * 143, -39 + 27.5 * i, i === 0 ? -4 : -16),
+			p(s * 134, -39 + 27.5 * i, -16),
+		]);
+	truss(
+		bay,
+		[p(-143, 126, 0), p(143, 126, 0)],
+		10,
+		(i) => [p(-143 + 28.6 * i, 126, -16), p(-143 + 28.6 * i, 135, -16)],
+		true,
+	);
+	truss(bay, [p(-118, -60, 10), p(118, -60, 10)], 10, (i) => [
+		p(-118 + 23.6 * i, -60, -16),
+		p(-118 + 23.6 * i, -50, -16),
+	]);
+	inspectionRail(bay);
+}
 
 function coriolisBraces() {
 	const parts: Beam[] = [];
-	const add = (from: V, to: V, width: number, metal: number, normal: V) =>
+	const add = (from: V, to: V, width: number, metal: Finish, normal: V) =>
 		parts.push({ from, to, width, metal, normal });
 	for (const x of [-1, 1])
-		for (const y of [-1, 1])
-			for (const z of [-1, 1]) {
-				const n = new V(x, y, z).normalize(),
-					u = new V(-x, 0, z).normalize(),
-					v = new V(-x, 2 * y, -z).normalize();
-				const p = (a: number, b: number, h: number) =>
-					new V(269 * x, 269 * y, 269 * z)
-						.addScaledVector(u, a)
-						.addScaledVector(v, b)
-						.addScaledVector(n, h);
-
-				const seat = (base: V, w: number) =>
-					add(
-						base.clone().addScaledVector(n, -0.16),
-						base.clone().addScaledVector(n, 0.34),
-						w,
-						alloy,
-						u,
-					);
-				function run(
-					start: V,
-					end: V,
-					count: number,
-					anchors: (i: number) => [V, V],
-					skipCorner = false,
-				) {
-					const point = (i: number, h: number) =>
-						start
-							.clone()
-							.lerp(end, i / count)
-							.addScaledVector(n, h);
-					for (const h of [0, 19])
-						add(point(0, h), point(count, h), 0.95, steel, n);
-					for (let i = 0; i <= count; i++) {
-						if (i < count)
-							add(
-								point(i, 19 * (i % 2)),
-								point(i + 1, 19 * (1 - (i % 2))),
-								0.35,
-								alloy,
-								n,
-							);
-						if (skipCorner && (i === 0 || i === count)) continue;
-						add(point(i, 0), point(i, 19), 0.5, graphite, u);
-						if (i % 2) continue;
-						add(point(i, 19.42), point(i, 19.64), 1.4, ochre, u);
-						const [foot, lateral] = anchors(i);
-						seat(foot, 1.8);
-						seat(lateral, 1.5);
-						add(
-							point(i, 0),
-							foot.clone().addScaledVector(n, 0.18),
-							0.75,
-							graphite,
-							u,
-						);
-						add(
-							point(i, 19),
-							lateral.clone().addScaledVector(n, 0.18),
-							0.48,
-							alloy,
-							n,
-						);
-					}
-				}
-				for (const s of [-1, 1])
-					run(p(s * 143, -39, 0), p(s * 143, 126, 0), 6, (i) => [
-						p(s * 143, -39 + 27.5 * i, i === 0 ? -4 : -16),
-						p(s * 134, -39 + 27.5 * i, -16),
-					]);
-				run(
-					p(-143, 126, 0),
-					p(143, 126, 0),
-					10,
-					(i) => [p(-143 + 28.6 * i, 126, -16), p(-143 + 28.6 * i, 135, -16)],
-					true,
-				);
-				run(p(-118, -60, 10), p(118, -60, 10), 10, (i) => [
-					p(-118 + 23.6 * i, -60, -16),
-					p(-118 + 23.6 * i, -50, -16),
-				]);
-
-				function inspectionRail() {
-					for (const h of [9.2, 10.8])
-						add(p(-118, -61.4, h), p(118, -61.4, h), 0.16, alloy, n);
-					for (let i = 0; i <= 20; i++) {
-						const a = -118 + 11.8 * i;
-						for (const h of [9.2, 10.8])
-							add(p(a, -60, 10), p(a, -61.4, h), 0.22, graphite, u);
-					}
-					for (const s of [-1, 1]) {
-						add(
-							p(s * 118, -61.4, 8.8),
-							p(s * 118, -61.4, 11.2),
-							0.55,
-							ochre,
-							u,
-						);
-						const a = 31.8 + s * 1.55;
-						for (const h of [9.2, 10.8])
-							add(p(a, -61.4, h), p(a, -62.55, h), 0.54, graphite, u);
-						add(p(a, -62.45, 8.8), p(a, -62.45, 11.2), 0.78, ochre, u);
-					}
-					add(p(29.6, -63.6, 10), p(34, -63.6, 10), 1.85, steel, n);
-					add(p(31.8, -64.45, 10), p(31.8, -75, 10), 0.65, graphite, u);
-					add(p(31.8, -75, 10), p(31.8, -79.4, 8.25), 0.78, steel, u);
-					add(p(31.8, -79.4, 8.6), p(31.8, -79.4, 7.25), 1.15, ochre, u);
-				}
-				inspectionRail();
-			}
+		for (const y of [-1, 1]) for (const z of [-1, 1]) addBay(add, x, y, z);
 	return parts;
 }
 
@@ -164,9 +148,9 @@ export function buildCoriolisBraces(
 	const group = new Group();
 	group.name = "coriolis-braces";
 	group.userData.minDetail = "full";
-	for (const [index, name] of finishes.entries()) {
+	for (const name of finishes) {
 		const geometry = mergeGeometries(
-			members.filter((m) => m.metal === index).map(beam),
+			members.filter((m) => m.metal === name).map(beam),
 		);
 		const batch = new Mesh(shared(geometry), palette.get(name)!);
 		batch.name = name + "-braces";
