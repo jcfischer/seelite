@@ -1,3 +1,11 @@
+import {
+	nextRefineryAt,
+	REFINERY_POLICY,
+	refine,
+	isRefinery,
+	scheduleRefining,
+	type RefineryRun,
+} from "./refinery-output";
 import type { ManifestLine } from "./carrier-manifest";
 import {
 	displayAmount,
@@ -2465,6 +2473,7 @@ export interface IndustryPolicy {
 }
 
 interface IndustryRun {
+	readonly onRefinery?: (run: RefineryRun) => void;
 	readonly policy?: IndustryPolicy;
 	readonly onStep: (
 		at: number,
@@ -2509,6 +2518,11 @@ export function commitFreight(
 		world.gameTime,
 	);
 	if ("refused" in out) return { world, refused: out.refused };
+	if (event.kind === "load" && policy!.manufacture) {
+		for (const key of [event.load.from, event.load.to])
+			if (isRefinery(world.seed, galaxyIndex, key))
+				scheduleRefining(out.state, key, world.gameTime);
+	}
 	if (event.kind === "trade" && !out.state.stockDeficits)
 		out.state.stockDeficits = structuredClone(env.deficits);
 	const freight = parseFreight(out.state, world.gameTime, parseProvenance);
@@ -2569,6 +2583,38 @@ export const freightStock = (
 				0),
 	);
 
+function settleProduction(
+	world: WorldState,
+	report?: IndustryRun["onRefinery"],
+) {
+	let current = world;
+	for (const env of world.galaxies) {
+		if (!env.freight) continue;
+		const galaxy = env.galaxyIndex;
+		for (const [key, row] of Object.entries(env.freight.stations)) {
+			if (!row.refining || row.nextEventAtS !== world.gameTime) continue;
+			const station = key as CarrierKey;
+			const record = systemAt(world.seed, galaxy, systemIndexOfKey(station));
+			const port = freightStockNow(world, record).ports[station];
+			const available = Object.fromEntries(
+				Object.entries(port.goods).map(([g, r]) => [g, r.stock]),
+			);
+			const { report: run, ...event } = refine(row, available);
+			const settled = commitFreight(current, galaxy, REFINERY_POLICY, {
+				kind: "produce",
+				station,
+				available,
+				...event,
+			});
+			// Stryker disable next-line ConditionalExpression: a run debits at most the stock quoted on the very same world, so short-stock is unreachable. https://github.com/jcfischer/seelite/issues/1463
+			if (settled.refused) fail(settled.refused);
+			current = settled.world;
+			report?.({ galaxy, station, atS: world.gameTime, ...run });
+		}
+	}
+	return current;
+}
+
 function recoverGalaxies(world: WorldState, enable: boolean): WorldState {
 	// Stryker disable next-line BooleanLiteral: true only copies an unchanged world, which advanceTo does anyway. https://github.com/jcfischer/seelite/issues/1461
 	let changed = false;
@@ -2597,6 +2643,7 @@ export const advanceTo = (
 	if (!Number.isFinite(gameTime)) fail("nonfinite world clock");
 	const t = Math.max(world.gameTime, gameTime);
 	const boundaries = new Set<number>([t]);
+
 	for (const env of world.galaxies)
 		for (const row of Object.values(env.objective))
 			for (const due of objectiveBoundaryTimes(row))
@@ -2612,8 +2659,15 @@ export const advanceTo = (
 			boundaries.add(deliveryDueS(row) ?? t);
 		}
 	let current = world;
-	for (const at of [...boundaries].sort((a, b) => a - b)) {
-		if (at < world.gameTime || at > t) continue;
+	const pending = [...boundaries].sort((a, b) => b - a);
+	while (pending.length) {
+		const boundary = pending.pop()!;
+		if (boundary < world.gameTime || boundary > t) continue;
+		const next = Math.min(
+			...current.galaxies.map((env) => nextRefineryAt(env.freight)),
+		);
+		const at = Math.min(boundary, next);
+		if (at < boundary) pending.push(boundary);
 		current = { ...current, gameTime: at };
 		current = recoverGalaxies(current, !!industry?.policy?.recovery);
 		current = settleRefineriesTo(current, at);
@@ -2662,6 +2716,8 @@ export const advanceTo = (
 				current = settleShipmentTime(current, env.galaxyIndex, row);
 		current = hearIncidents(current, at);
 		current = settleBookedFreight(current);
+		// Stryker disable next-line ConditionalExpression: always scanning all stations is slower but a station with no deadline at this time is skipped. https://github.com/jcfischer/seelite/issues/1463
+		if (at === next) current = settleProduction(current, industry?.onRefinery);
 		current = retireFreightLosses(current);
 		if (industry) {
 			const { policy, onStep } = industry;
@@ -4989,6 +5045,13 @@ export function parseWorld(raw: unknown): WorldState {
 				fail("capability suppression has no attributable restore");
 		}
 	for (const env of world.galaxies) {
+		for (const [key, row] of Object.entries(env.freight?.stations ?? {}))
+			if (
+				row.refining &&
+				(row.nextEventAtS! <= world.gameTime ||
+					!isRefinery(world.seed, env.galaxyIndex, key as CarrierKey))
+			)
+				fail("invalid industrial refinery");
 		const retained = new Map<number, number>();
 		for (const [key, episode] of Object.entries(env.episodes) as [
 			CarrierKey,
