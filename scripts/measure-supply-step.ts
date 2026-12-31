@@ -8,7 +8,11 @@ import { dispatchFreight, loseFreight } from "../src/load-freight";
 import { unloadFreight } from "../src/unload-freight";
 import { REFINERY_POLICY } from "../src/refinery-output";
 import { stationNotices } from "../src/incident-reports";
-import { MARKET_PERIOD_MIN } from "../src/market";
+import { applyHoldEvent } from "../src/holdings";
+import { emptyPending, rungsOf } from "../src/ladder";
+import { newCommanderRecord } from "../src/save-envelope";
+import { transactAtStation } from "../src/station-commerce";
+import { MARKET_PERIOD_MIN, marketStationOf } from "../src/market";
 import {
 	advanceTo,
 	commitFreight,
@@ -77,6 +81,55 @@ export function supplyChain() {
 					units,
 				}).world
 			: world;
+	function replace(
+		world: WorldState,
+		good: "Machinery" | "Alloys",
+		quantity: number,
+	) {
+		if (!quantity) return world;
+		const stationKey = good === "Machinery" ? source : yard.voyage.to;
+		const type = good === "Machinery" ? "refinery" : "shipyard";
+		const station = contents.stations.find((s) => s.type === type)!;
+		const pilot = newCommanderRecord("freighter", {
+			systemIndex: record.index,
+		});
+		const { holdings } = applyHoldEvent(
+			{ ...pilot, commander: pilot.state, ladderPending: emptyPending() },
+			world,
+			{ kind: "scoop", commodity: good, tonnes: quantity },
+		);
+		const action = {
+			type: "sell-commodity",
+			commodity: good,
+			quantity,
+		} as const;
+		const env = world.galaxies[0];
+		const result = transactAtStation({
+			action,
+			commander: holdings.commander,
+			stationKey,
+			station: marketStationOf(station, record.seed),
+			economy: record.economy,
+			displayTL: record.displayTL,
+			gameTimeMin: world.gameTime / 60,
+			deficits: env.deficits,
+			stockDeficits: env.freight!.stockDeficits,
+			stockMovements: env.freight!.stations[stationKey]?.goods,
+			rungs: rungsOf(holdings.ladders),
+			entrustedT: 0,
+			hullReach: () => {
+				throw Error("no hull quote during a supply run");
+			},
+		});
+		if (!result.accepted) throw Error(result.reason);
+		return applyHoldEvent(holdings, world, {
+			kind: "market",
+			action,
+			result,
+			galaxyIndex: 0,
+			at: world.gameTime,
+		}).world;
+	}
 	const sail = (world: WorldState, step: typeof input) =>
 		dispatchFreight(
 			advanceTo(world, step.voyage.departureAtS),
@@ -102,7 +155,7 @@ export function supplyChain() {
 		);
 		w = trade(w, "Machinery", -drawn);
 		if (mode === "local") w = trade(w, "Machinery", -machineryT);
-		if (mode === "replaced") w = trade(w, "Machinery", machineryT);
+		if (mode === "replaced") w = replace(w, "Machinery", machineryT);
 		for (const [good, left] of Object.entries({
 			"Metallic ore POOR": 0,
 			"Metallic ore STD": 0,
@@ -116,9 +169,12 @@ export function supplyChain() {
 		contents,
 		record,
 		resupply,
+		start,
+		input,
 		prepare,
 		stock,
 		trade,
+		replace,
 		sail,
 		yard,
 		back,
@@ -133,7 +189,7 @@ export function supplyStepReport() {
 		contents,
 		prepare,
 		stock,
-		trade,
+		replace,
 		sail,
 		yard,
 		back,
@@ -177,11 +233,10 @@ export function supplyStepReport() {
 	const intact = sample("intact");
 	const result = (s: ReturnType<typeof sample>) => {
 		const { delivered, ...measure } = s;
-		const restored = trade(
+		const restored = replace(
 			delivered,
 			"Alloys",
 			intact.availableT - s.availableT,
-			yard.voyage.to,
 		);
 		return {
 			...measure,

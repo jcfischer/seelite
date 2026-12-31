@@ -14,6 +14,7 @@ import {
 	validateSupplyLinks,
 } from "../src/refinery-output";
 import { advanceTo, parseWorld, serializeWorld } from "../src/world-state";
+const chain = supplyChain();
 
 test("one missed Machinery shipment cuts real Alloys receipts once and only the receiving yard reports it", () => {
 	const { intact, missed, replaced, local } = supplyStepReport();
@@ -46,7 +47,7 @@ test("one missed Machinery shipment cuts real Alloys receipts once and only the 
 });
 
 test("absent, capped, diverted and lost routes never give a yard stock or a bulletin", () => {
-	const { prepare, yard, source, galaxy, trade, sail } = supplyChain();
+	const { prepare, yard, source, galaxy, trade, sail } = chain;
 	const ready = prepare("missed");
 	const state = ready.galaxies[0].freight!;
 	expect(state.stations[source].shortOutputT).toBe(4);
@@ -108,19 +109,26 @@ function apply(freight: FreightState, event: FreightEvent, now: number) {
 }
 
 test("earliest receipt wins even out of order, ties use the source and a later replacement covers only its own tonnes", () => {
-	const { prepare, yard, sail, source } = supplyChain();
+	const { prepare, yard, sail, source } = chain;
 	const freight = sail(prepare("missed"), yard).galaxies[0].freight!;
 	const port = yard.voyage.to;
 	const id = freightLoadId(freight.loads.at(-1)!);
 	const early = carrierKey(42, "station-refinery");
 	const late = carrierKey(79, "station-refinery");
-	for (const [origin, offset, kept] of [
-		[early, 0, true],
-		[late, 0, false],
-		[late, -1, true],
-		[early, 1, false],
+	for (const [origin, offset, remaining] of [
+		[early, 0, 5],
+		[carrierKey(126, "station-refinery"), 0, 0],
+		[source, 0, 5],
+		[late, 0, 0],
+		[late, -1, 0],
+		[late, -2, 2],
+		[early, 1, 0],
 	] as const) {
-		const previous = { source: origin, atS: yard.at + offset, missingT: 5 };
+		const previous = {
+			source: origin,
+			atS: yard.at + offset,
+			missingT: offset === -2 ? 30 : 5,
+		};
 		freight.stations[port] = { goods: {}, yardNotice: previous };
 		const delivered = apply(
 			freight,
@@ -128,9 +136,19 @@ test("earliest receipt wins even out of order, ties use the source and a later r
 			yard.at + 2,
 		);
 		expect(delivered.stations[port].yardNotice).toEqual(
-			kept ? previous : { source, atS: yard.at, missingT: 4 },
+			remaining
+				? { ...previous, missingT: remaining }
+				: { source, atS: yard.at, missingT: 4 },
 		);
 	}
+	freight.stations[port] = {
+		goods: {},
+		yardNotice: { source, atS: yard.at, missingT: 1 },
+	};
+	expect(
+		apply(freight, { kind: "receive", id }, yard.at).stations[port].yardNotice
+			?.missingT,
+	).toBe(4);
 	delete freight.stations[port];
 	const delivered = apply(freight, { kind: "receive", id }, yard.at);
 	const trade = (f: FreightState, units: number, good = "Alloys") =>
@@ -165,7 +183,7 @@ test("only a missed input that would have changed this batch gets a tag", () => 
 });
 
 test("supply provenance must survive reload and name real endpoints", () => {
-	const { prepare, yard, sail, source } = supplyChain();
+	const { prepare, yard, sail, source } = chain;
 	const ready = prepare("missed");
 	const loaded = sail(ready, yard);
 	const delivered = yard.arrive(advanceTo(loaded, yard.at));
@@ -217,7 +235,7 @@ test("supply provenance must survive reload and name real endpoints", () => {
 });
 
 test("the first restored batch retires the missed input before a later local stockout", () => {
-	const { prepare, trade, stock, source } = supplyChain();
+	const { prepare, trade, stock, source } = chain;
 	const restored = prepare("replaced");
 	const row = restored.galaxies[0].freight!.stations[source];
 	expect(row.missedMachineryDue).toBeUndefined();
@@ -233,7 +251,7 @@ test("the first restored batch retires the missed input before a later local sto
 });
 
 test("the next intact shipment supplies the yard without a second penalty", () => {
-	const { prepare, sail, yard, back, second, resupply, trade } = supplyChain();
+	const { prepare, sail, yard, back, second, resupply, trade } = chain;
 	const finish = (w: ReturnType<typeof prepare>, step: typeof yard) =>
 		step.arrive(advanceTo(sail(w, step), step.at));
 	const delivered = finish(prepare("missed"), yard);
@@ -257,4 +275,111 @@ test("the next intact shipment supplies the yard without a second penalty", () =
 	expect(
 		restored.galaxies[0].freight!.stations[hold.to].yardNotice,
 	).toBeUndefined();
+});
+
+test("a non-yard Alloys deficit still gets only real freight, even if the refinery has missed a batch", () => {
+	const { prepare, trade, yard, galaxy, source } = chain;
+	const to = carrierKey(59, "station-trade");
+	let world = trade(prepare("missed"), "Alloys", -27);
+	world = trade(world, "Alloys", -6, to);
+	const after = dispatchFreight(world, galaxy, REFINERY_POLICY, [
+		{ ...yard.voyage, to },
+	]).world.galaxies[0].freight!;
+	const hold = after.loads.at(-1)!;
+	expect(hold.lines.find((l) => l.good === "Alloys")?.units).toBe(1);
+	expect(hold.shortAlloysT).toBeUndefined();
+	expect(after.stations[source].shortOutputT).toBe(4);
+	const partial = trade(world, "Alloys", 1);
+	expect(partial.galaxies[0].freight!.stations[source].shortOutputT).toBe(3);
+});
+
+test("a refinery remembers only the earliest missing Machinery load and clears it on replacement", () => {
+	const { start, input, source, trade } = chain;
+	const base = start.galaxies[0].freight!;
+	const id = freightLoadId(base.loads[0]);
+	const due = input.voyage.arrivalAtS;
+	const lose = (state: FreightState) =>
+		apply(
+			state,
+			{
+				kind: "lose",
+				id,
+				cause: { causeKind: "weapons", actorId: "raider", playerRole: "none" },
+			},
+			start.gameTime + 1,
+		);
+	for (const previous of [due - 1, due + 1, undefined]) {
+		const first = structuredClone(base);
+		first.stations[source].missedMachineryDue = previous;
+		const row = lose(first).stations[source];
+		expect(row.missedMachineryDue).toBe(Math.min(due, previous ?? Infinity));
+	}
+	const lost = loseFreight(start, 0, input.voyage, {
+		causeKind: "weapons",
+		actorId: "raider",
+		playerRole: "none",
+	}).world;
+	expect(
+		trade(lost, "Machinery", 1).galaxies[0].freight!.stations[source]
+			.missedMachineryDue,
+	).toBeUndefined();
+	expect(
+		trade(lost, "Alloys", 1).galaxies[0].freight!.stations[source]
+			.missedMachineryDue,
+	).toBe(due);
+	const other = structuredClone(base);
+	other.loads[0].lines = [{ good: "Food", units: 2, unit: "t", recovered: 0 }];
+	expect(lose(other).stations[source].missedMachineryDue).toBeUndefined();
+	const ordinary = structuredClone(base);
+	ordinary.stations[source] = { goods: { Food: 1 } };
+	expect(lose(ordinary).stations[source].missedMachineryDue).toBeUndefined();
+});
+
+test("short output expires at the next batch even with no outbound route", () => {
+	const { prepare, source, trade } = chain;
+	const ready = prepare("missed");
+	const row = ready.galaxies[0].freight!.stations[source];
+	const next = advanceTo(ready, row.nextEventAtS!);
+	expect(
+		next.galaxies[0].freight!.stations[source].shortOutputT,
+	).toBeUndefined();
+	expect(
+		trade(ready, "Alloys", 5).galaxies[0].freight!.stations[source]
+			.shortOutputT,
+	).toBeUndefined();
+});
+
+test("zero movements and premature batches leave a future missed input pending, an unaffected due batch consumes it", () => {
+	const { start, input, source } = chain;
+	const world = loseFreight(start, 0, input.voyage, {
+		causeKind: "weapons",
+		actorId: "raider",
+		playerRole: "none",
+	}).world;
+	const state = world.galaxies[0].freight!;
+	const noop = apply(
+		state,
+		{ kind: "trade", station: source, good: "Machinery", units: 0 },
+		world.gameTime,
+	);
+	expect(noop.stations[source].missedMachineryDue).toBe(
+		input.voyage.arrivalAtS,
+	);
+	const batch = {
+		kind: "produce",
+		station: source,
+		goods: {},
+		available: {},
+	} as const;
+	const early = apply(noop, batch, world.gameTime);
+	expect(early.stations[source].missedMachineryDue).toBe(
+		input.voyage.arrivalAtS,
+	);
+	const due = apply(
+		early,
+		{ ...batch, shortOutputT: 0 },
+		input.voyage.arrivalAtS,
+	);
+	expect(due.stations[source]).not.toHaveProperty("missedMachineryDue");
+	expect(due.stations[source]).not.toHaveProperty("shortOutputT");
 });

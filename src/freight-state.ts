@@ -1,4 +1,9 @@
-import { type CarrierKey, isCarrierKey, systemIndexOfKey } from "./carrier-key";
+import {
+	compareCarrierKeys,
+	type CarrierKey,
+	isCarrierKey,
+	systemIndexOfKey,
+} from "./carrier-key";
 import { SYSTEMS_PER_GALAXY } from "./galaxy";
 import { CARGO_COMMODITIES, type Commodity, QUANTITY_CAP } from "./market";
 import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
@@ -194,24 +199,44 @@ const compareLegs = (
 	a.voyage - b.voyage ||
 	DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction);
 
+type YardNotice = NonNullable<FreightStation["yardNotice"]>;
+function earlierNotice(existing: YardNotice | undefined, incoming: YardNotice) {
+	if (!existing) return incoming;
+	return [existing, incoming].sort(
+		(a, b) =>
+			a.atS - b.atS ||
+			compareCarrierKeys(a.source, b.source) ||
+			b.missingT - a.missingT,
+	)[0];
+}
+
+function coverShortage(
+	row: FreightStation,
+	good: string,
+	units: number,
+	receiptAtS = Infinity,
+) {
+	if (good === "Machinery") delete row.missedMachineryDue;
+	if (good !== "Alloys") return;
+	if (row.shortOutputT) {
+		row.shortOutputT -= units;
+		if (row.shortOutputT <= 0) delete row.shortOutputT;
+	}
+	if (row.yardNotice && row.yardNotice.atS < receiptAtS) {
+		row.yardNotice.missingT -= units;
+		if (row.yardNotice.missingT <= 0) delete row.yardNotice;
+	}
+}
+
 const addGoods = (
 	state: FreightState,
 	station: CarrierKey,
 	deltas: Readonly<Record<string, number>>,
-	when: { atS: number; now: number },
+	when: { atS: number; now: number; receiptAtS?: number },
 ) => {
 	const row = state.stations[station] ?? { goods: {} };
 	for (const [good, units] of Object.entries(deltas)) {
-		if (units > 0) {
-			if (good === "Machinery") delete row.missedMachineryDue;
-			if (good === "Alloys") {
-				delete row.shortOutputT;
-				if (row.yardNotice) {
-					row.yardNotice.missingT -= units;
-					if (row.yardNotice.missingT <= 0) delete row.yardNotice;
-				}
-			}
-		}
+		if (units > 0) coverShortage(row, good, units, when.receiptAtS);
 		if (state.recovering && recovers(good)) {
 			moveRecovering(row, good, units, when);
 			continue;
@@ -349,23 +374,17 @@ function settleLoad(
 		)
 			return "early";
 		const port = event.station ?? load.to;
-		const previous = state.stations[port]?.yardNotice;
-		const existing = previous && { ...previous };
 		const atS = event.completedAtS ?? now;
 		addGoods(
 			state,
 			port,
 			Object.fromEntries(load.lines.map((l) => [l.good, l.units])),
-			{ atS, now },
+			{ atS, now, receiptAtS: atS },
 		);
 		if (load.shortAlloysT && port === load.to) {
 			const notice = { source: load.from, missingT: load.shortAlloysT, atS };
-			state.stations[port].yardNotice =
-				existing &&
-				(existing.atS < atS ||
-					(existing.atS === atS && existing.source < load.from))
-					? existing
-					: notice;
+			const row = state.stations[port];
+			row.yardNotice = earlierNotice(row.yardNotice, notice);
 		}
 		terminal(state, load, "delivered", atS);
 		state.loads.splice(at, 1);

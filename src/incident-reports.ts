@@ -271,6 +271,7 @@ export function stationNotices(
 ): Notice[] {
 	const reports = reportsOf(world.galaxies[galaxy]);
 	const freight = world.galaxies[galaxy].freight;
+	// Stryker disable next-line ConditionalExpression: without reports or freight a valid berth has an empty bulletin either way. https://github.com/jcfischer/seelite/issues/1465
 	if (!reports.length && !freight) return [];
 	const station = stationAt(
 		world.seed,
