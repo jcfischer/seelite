@@ -327,6 +327,7 @@ describe("a rescued survivor", () => {
 			]) {
 				const person = met(marked(make(), mark), SURVIVOR);
 				expect(person.refuses).toBe(true);
+				expect(person.place).toEqual(met(make(), SURVIVOR).place);
 				expect(person.opening).toEqual([REFUSAL]);
 				expect(person.facts.own.home).toBeUndefined();
 				expect(person.facts.own.ashore).toBeUndefined();

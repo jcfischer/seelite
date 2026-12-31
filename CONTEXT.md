@@ -601,7 +601,7 @@ _Avoid_: Dialogue tree, chat
 One thing the pilot can say in a **Conversation**, with its answer, the condition for offering it and at most one effect. On screen it is a reply. `docs/specs/communications.md` §3 owns its shape.
 
 **Remembered person**:
-A named person or a station whose dealings with the pilot are saved. There is one row for each, and `src/incident-memory.ts` is its only owner. An ordinary pilot is never one. `docs/specs/communications.md` §5 owns the rules (#1573, built by #1578).
+A named person or a station whose dealings with the pilot are saved. `src/incident-memory.ts` owns the people of an incident the game still keeps, and `src/known-people.ts` owns the galaxy's list, which holds the stations and the people of incidents it has let go. A merchant can have a row in both and is shown once. An ordinary pilot is never one. `docs/specs/communications.md` §5 owns the rules (#1573, built by #1578).
 **Scope note, not an _Avoid_ line.** "Contact" is a **Display contact**, not a person. The field `contacts` in `IncidentMemory` keeps its name.
 
 **Events**:

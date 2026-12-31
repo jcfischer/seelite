@@ -40,6 +40,7 @@ export interface Survivor {
 	readonly id: string;
 	readonly incidentId: string;
 	readonly how: RescueEnd | "aboard";
+	readonly aboard: boolean;
 	readonly place: Place | null;
 	readonly thanked: boolean;
 	readonly lastAtS: number | undefined;
@@ -98,6 +99,7 @@ export function survivorIn(row: MissingShipmentRow): Survivor | null {
 		id: survivorId(incidentId, name),
 		incidentId,
 		how: attackedByPilot(row) ? "attacked" : (how as Survivor["how"]),
+		aboard: how === "aboard",
 		place,
 		thanked: !unspoken(homeAtS ?? Number.NEGATIVE_INFINITY, lastAtS),
 		lastAtS,
@@ -152,8 +154,7 @@ export const stationOfKey = (
 	return record && generateContents(record).stations.find(matches);
 };
 
-/** The key of the station a voyage was bound for. */
-export const refineryKey = (
+const refineryKey = (
 	seed: number,
 	{ galaxy, system, to }: MissingShipmentRow["binding"],
 ): CarrierKey =>

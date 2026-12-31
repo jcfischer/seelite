@@ -181,7 +181,7 @@ function survivorTalk(
 		},
 		galaxy,
 		atS: s.lastAtS ?? s.metAtS,
-		place: s.how === "aboard" ? "aboard" : s.place,
+		place: s.aboard ? "aboard" : s.place,
 		opening: survivorOpening(
 			s,
 			{ ship, ...home },
@@ -311,6 +311,7 @@ function survivorsIn(m: Memories, galaxy: number): Remembered[] {
 			id,
 			incidentId: incidentOfSurvivor(id)!,
 			how,
+			aboard: false,
 			place,
 			thanked,
 			lastAtS,
