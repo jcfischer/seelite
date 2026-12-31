@@ -2494,3 +2494,22 @@ pilot is not observing. Only the industry switch commits a freight load
 - **Stock and price.** Physical stock movements are kept apart from the price
   deficit, so price decay does not erase them. Stock above the display limit
   stays accounted and is used before anything else changes on screen.
+
+## 14. Stock recovery (node #1461, off in play)
+
+`src/stock-recovery.ts` returns a station's freight difference to its generated
+market over game time: local production fills a shortfall and local consumption
+drains a surplus. `IndustryPolicy.recovery` turns it on. A saved galaxy that had
+it on keeps it, as a committed load settles with the freight switch off.
+
+- **Rate.** A difference halves each market period.
+- **Exactness.** Each good keeps the exact difference and the time it was set.
+  The whole-unit difference every reader sees is computed from that pair, so
+  reads, ticks and reloads add no rounding. A half unit reads as the lower
+  stock.
+- **Movements.** A trade, departure or delivery folds into the exact difference.
+  A delivery counts from when its carrier completed docking.
+- **Accounting.** The background quantity is the current difference less the
+  movements. `scripts/measure-industry.ts` reports it beside a control.
+- **Unchanged.** The generated baseline, the price deficit and its own decay,
+  and contraband, which does not recover.
