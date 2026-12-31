@@ -29,6 +29,7 @@ import {
 	impactDamage,
 	pairSeparation,
 	primitiveBox,
+	primitiveGrid,
 	reachKm,
 	shipPose,
 	sweepShip,
@@ -36,6 +37,7 @@ import {
 import { liveGuardRadiusKm } from "../src/cruise";
 import { DOCKING_DAMAGE_SCALE, V_GATE_KMS } from "../src/docking";
 import { HULL_IDS, HULL_SPECS, type HullId } from "../src/hull";
+import { INDEXED_ABOVE } from "../src/sphere-grid";
 import { fullCondition, headOnPool } from "../src/ship-condition";
 import { buildShipMesh } from "../src/ship-mesh";
 import {
@@ -854,4 +856,18 @@ describe("primitiveBox: the bounds the collision grid indexes (node #1118)", () 
 			maxZ: 5.25,
 		});
 	});
+});
+
+test("only a list longer than the index limit is searched through a grid", () => {
+	const list = (count: number) =>
+		Array.from(
+			{ length: count },
+			(_, i): Primitive => ({
+				kind: "sphere",
+				centre: v3(i),
+				radiusKm: 0.1,
+			}),
+		);
+	expect(primitiveGrid(list(INDEXED_ABOVE))).toBeNull();
+	expect(primitiveGrid(list(INDEXED_ABOVE + 1))).not.toBeNull();
 });

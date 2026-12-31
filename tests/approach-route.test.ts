@@ -18,7 +18,11 @@ import {
 	within,
 } from "../src/approach-route";
 import type { Primitive } from "../src/collision";
-import { COMPUTER_STANDOFF_KM, apertureFrame } from "../src/docking";
+import {
+	type ApertureFrame,
+	COMPUTER_STANDOFF_KM,
+	apertureFrame,
+} from "../src/docking";
 import { seededRand } from "../src/rng";
 import type { StationProxy } from "../src/station-proxy";
 import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
@@ -268,7 +272,7 @@ describe("outside the drum", () => {
 interface Tried {
 	to: Vec3;
 	bare: boolean;
-	leaves: (p: Vec3, v?: Vec3) => boolean;
+	leaves: (p: Vec3, v?: Vec3, at?: ApertureFrame) => boolean;
 	leg: Parameters<RouteAsk["rehearse"]>[0];
 }
 const HERE = v3(0.2, -0.1, 0.3);
@@ -288,7 +292,7 @@ const rehearsals = (answer: (k: number, to: Vec3) => Rehearsal) => {
 		log.push({
 			to: unit(sub(local(aim), HERE)),
 			bare,
-			leaves: (p, v = v3()) => done(world(p), world(v)),
+			leaves: (p, v = v3(), at = FRAME) => done(world(p), world(v), at),
 			leg,
 		});
 		return answer(log.length - 1, local(aim));
@@ -313,6 +317,24 @@ describe("inside the drum", () => {
 		new ApproachRoute().leg(inHere({ rehearse }));
 		expect(log[0].leaves(HERE)).toBe(false);
 		expect(log[0].leaves(v3(0, 0, KEEP_KM + 0.01))).toBe(true);
+	});
+
+	test("a rehearsal goes on until the ship is out of the drum as it then stands", () => {
+		const { log, rehearse } = rehearsals(() => ({ roomKm: 0, seconds: 4 }));
+		new ApproachRoute().leg(inHere({ rehearse }));
+		const [{ leaves }] = log;
+		const later = apertureFrame(
+			"trade",
+			unit(v3(0.01, 0, 1)),
+			0,
+			unit(v3(1, 0, -0.01)),
+		);
+		const overtaken = v3(-0.5, 0, KEEP_KM + 0.001);
+		expect(leaves(overtaken)).toBe(true);
+		expect(leaves(overtaken, v3(), later)).toBe(false);
+		const uncovered = v3(0.5, 0, KEEP_KM - 0.001);
+		expect(leaves(uncovered)).toBe(false);
+		expect(leaves(uncovered, v3(), later)).toBe(true);
 	});
 
 	test("it holds still, as it is, while the search goes on", () => {
