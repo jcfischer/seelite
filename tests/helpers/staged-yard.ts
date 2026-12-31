@@ -44,7 +44,7 @@ const STAGED_KIND = {
 } as const satisfies Partial<Record<StationType, ActivityKind>>;
 export type StagingType = keyof typeof STAGED_KIND;
 
-const stagesOne = (type: StationType): type is StagingType =>
+export const stagesOne = (type: StationType): type is StagingType =>
 	type in STAGED_KIND;
 
 /** The capital ship a port of this form stages at one moment, or undefined while it is away. */
@@ -62,10 +62,16 @@ export const stagedShip = (
 		authoredYard: type === "shipyard" ? (form as ShipyardForm) : undefined,
 	}).find(({ kind }) => kind === STAGED_KIND[type]);
 
-/** Where that ship stands, in the station's static frame. */
-export function berthOf(type: StagingType, form: StationFormId): Vec3 {
+/** That ship, where the port must have one. */
+export function requireStagedShip(type: StagingType, form: StationFormId) {
 	const ship = stagedShip(type, form);
 	if (!ship) throw new Error(`nothing staged at ${type}/${form}`);
+	return ship;
+}
+
+/** Where that ship stands, in the station's static frame. */
+export function berthOf(type: StagingType, form: StationFormId): Vec3 {
+	const ship = requireStagedShip(type, form);
 	return v3(ship.pos.x, ship.pos.y, ship.pos.z);
 }
 

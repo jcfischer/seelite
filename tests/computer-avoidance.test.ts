@@ -21,7 +21,11 @@ import {
 } from "../src/station-proxy";
 import { type Vec3, add, dot, length, scale, sub, v3 } from "../src/vec3";
 import { direction } from "./helpers/route-fixtures";
-import { proxyBoxes, stagedShip } from "./helpers/staged-yard";
+import {
+	proxyBoxes,
+	requireStagedShip,
+	stagesOne,
+} from "./helpers/staged-yard";
 import {
 	type ComputerTraceStep,
 	FASTEST_ORBIT_SWING_RAD_PER_S,
@@ -34,10 +38,8 @@ import {
 
 const STAGED = { shipyard: "yard", trade: "carrierWithLance" } as const;
 const stagedAt = (type: StationType, form: StationFormId) => {
-	if (type !== "shipyard" && type !== "trade") return undefined;
-	const ship = stagedShip(type, form);
-	if (!ship) throw new Error(`nothing staged at ${type}/${form}`);
-	return stagedHull(STAGED[type], stagedPose(ship));
+	if (!stagesOne(type)) return undefined;
+	return stagedHull(STAGED[type], stagedPose(requireStagedShip(type, form)));
 };
 
 const PORTS = STATION_TYPES.flatMap((type) =>
