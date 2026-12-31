@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
-	BoxGeometry,
 	InstancedMesh,
 	Matrix4,
 	Mesh,
@@ -17,7 +16,7 @@ import {
 	shipyardTriangles,
 	TriangleGrid,
 } from "../scripts/lib/shipyard-proxies";
-import { REFIT } from "../src/refit-bay";
+import { refitEnvelope } from "./helpers/refit-envelope";
 import { HABITAT_ROTOR_NAME } from "../src/ship-detail";
 import { HULL_REACH_KM, installAuthoredHull } from "../src/ship-mesh";
 import { SHIPYARD_FORMS } from "../src/shipyard-flight";
@@ -107,36 +106,36 @@ function surfaceM(root: Object3D, into = new Map<string, Vector3>()) {
 	return into;
 }
 
-const MOVING_PARTS = [HABITAT_ROTOR_NAME, "Plating", "yard-inspection"];
-
 function craftSurface(form: Form) {
 	const built = buildStationForm("shipyard", form, 0x888888, 0, 0);
 	built.root.scale.setScalar(CORE_KM);
 	const work = new StationActivity();
 	const points = new Map<string, Vector3>();
-	for (const [i, time] of [0.1, 2.5, 5, 7.8, 9.6].entries()) {
+	for (const [i, time] of [0, 2.5, 5, 7.8, 9.6].entries()) {
 		work.update(built.root, input(form, time, form));
 		built.root.updateMatrixWorld(true);
 		const ship = built.root.getObjectByName("yard")!;
 		if (i === 0) {
-			const panel = ship.getObjectByName("refit-panel");
-			if (panel) {
-				panel.visible = true;
-				const span = REFIT.approach[0] - REFIT.seat[0];
-				const travel = new Mesh(
-					new BoxGeometry(
-						span + 3,
-						REFIT.panelSize[1],
-						REFIT.panelSize[2],
-					).translate(span / 2 + 0.7, 0, 0),
-				);
-				panel.add(travel);
-				panel.updateWorldMatrix(true, true);
-			}
 			surfaceM(ship, points);
+			const frame = ship.getObjectByName("dreadnought-hull-frame");
+			if (frame) {
+				const size = refitEnvelope.getSize(new Vector3());
+				const n = size.divideScalar(3).ceil();
+				for (let x = 0; x <= n.x; x++)
+					for (let y = 0; y <= n.y; y++)
+						for (let z = 0; z <= n.z; z++) {
+							const p = refitEnvelope.min
+								.clone()
+								.add(new Vector3(x, y, z).multiplyScalar(3));
+							points.set(
+								"rig" + [x, y, z].join(),
+								p.applyMatrix4(frame.matrixWorld).multiplyScalar(1000),
+							);
+						}
+			}
 		} else
 			ship.traverseVisible((part) => {
-				if (MOVING_PARTS.includes(part.name)) surfaceM(part, points);
+				if (part.name === HABITAT_ROTOR_NAME) surfaceM(part, points);
 			});
 	}
 	work.detach();

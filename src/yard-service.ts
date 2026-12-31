@@ -9,6 +9,7 @@ import { BASTION_LOCK, BASTION_PAD } from "./bastion-fittings";
 import { tetheredTechnician } from "./eva-fittings";
 import { FITTING_PAINT, FittingKit } from "./fitting-kit";
 import { FLANK_OFFSET_M, RAMPART_LOCK } from "./rampart-armour";
+import { refitCycle } from "./refit-cycle";
 import { refitBay } from "./refit-bay";
 import { openRefit } from "./refit-opening";
 import { sevenShipFrameName } from "./seven-ships-hulls";
@@ -54,15 +55,11 @@ const SERVICE = {
 		role: "dreadnought",
 		lock: RAMPART_LOCK,
 		offset: FLANK_OFFSET_M,
-		miteOut: 55.6,
-		park: undefined,
 	},
 	carrier: {
 		role: "carrier",
 		lock: BASTION_LOCK,
 		offset: 0,
-		miteOut: 64,
-		park: parkedLance,
 	},
 } as const;
 /** Display-only EVA fittings ride the parked capital's fixed frame, in metres. */
@@ -70,7 +67,8 @@ export function yardService(
 	hull: Object3D,
 	kind: keyof typeof SERVICE = "yard",
 ) {
-	const { role, lock, offset, miteOut, park } = SERVICE[kind];
+	const { role, lock, offset } = SERVICE[kind];
+	let cycle: ReturnType<typeof refitCycle> | undefined;
 	let refit: ReturnType<typeof refitBay> | undefined;
 	const crew = new Group();
 	crew.name = kind + "-service";
@@ -83,33 +81,42 @@ export function yardService(
 	);
 	technician.add(...kit.meshes("plate"));
 
-	const inspection = new Group();
-	inspection.name = kind + "-inspection";
-	const { drone, head } = buildMite(droneMaterials());
-	drone.rotation.y = Math.PI / 2;
-	inspection.add(drone);
-	crew.add(technician, inspection);
-	let lance: LOD | undefined;
-	return (time: number, distanceKm: number) => {
+	const carrier = kind === "carrier" ? carrierService(crew) : undefined;
+	crew.add(technician);
+	return (time: number, distanceKm: number, seed = 0) => {
 		const frame = hull.getObjectByName(sevenShipFrameName(role));
 		if (!frame) return;
 		if (crew.parent !== frame) {
 			if (kind === "yard") {
 				openRefit(frame);
 				refit ??= refitBay();
-				crew.add(refit.crew);
+				cycle ??= refitCycle(refit);
+				crew.add(refit.crew, cycle.gear);
 				frame.add(refit.bay);
 			}
 			frame.add(crew);
 		}
 		crew.visible = distanceKm < SERVICE_RANGE_KM;
-		if (!crew.visible) return;
-		if (park && !lance) lance = park(crew);
+		cycle?.move(time, seed, crew.visible);
+		if (crew.visible) carrier?.(time);
+	};
+}
+
+function carrierService(crew: Group) {
+	const inspection = new Group();
+	inspection.name = "carrier-inspection";
+	const mite = buildMite(droneMaterials());
+	mite.drone.rotation.y = Math.PI / 2;
+	inspection.add(mite.drone);
+	crew.add(inspection);
+	let lance: LOD | undefined;
+	return (time: number) => {
+		lance ??= parkedLance(crew);
 		inspection.position.set(
-			miteOut + 0.3 * Math.sin(time * 0.9),
+			64 + 0.3 * Math.sin(time * 0.9),
 			16.5 + Math.sin(time * 0.53),
-			lock.z + 14 * Math.sin(time * 0.21),
+			BASTION_LOCK.z + 14 * Math.sin(time * 0.21),
 		);
-		head.rotation.z = 0.6 * Math.sin(time * 2);
+		mite.head.rotation.z = 0.6 * Math.sin(time * 2);
 	};
 }
