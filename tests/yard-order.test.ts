@@ -11,6 +11,7 @@ import {
 } from "../src/save-store";
 import {
 	hullOffer,
+	manufactureQuote,
 	FIRST_ORE_NOTICE,
 	canReserveFor,
 	shipyardScreen,
@@ -97,9 +98,17 @@ test("complete personal supply needs no shelf and pays only labour and margin le
 	};
 	const o = hullOffer(i, "freighter");
 	const terms = o.manufacture!;
+	expect(
+		manufactureQuote(
+			i,
+			{ hull: o.hull },
+			{ listCr: o.listCr, resaleCr: terms.resaleCr },
+		),
+	).toEqual(terms);
 	expect(o.netCr).toBe(terms.labourCr + terms.marginCr - o.tradeInCr);
 	expect(transactAtStation({ ...i, action: order(o) })).toMatchObject({
 		accepted: true,
+		manufacture: terms,
 		stockTrades: [],
 		commander: { credits: i.commander.credits - o.netCr, cargo: {} },
 	});
