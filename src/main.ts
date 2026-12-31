@@ -8813,7 +8813,7 @@ class Game {
 				consequence.amount,
 				consequence.side,
 				`fired on by ${actor.callsign}`,
-				{ kind: "gunfire", name: actor.callsign },
+				{ kind: "gunfire", name: this.drawnName(actor) },
 			);
 		else if (kind === "hail") this.hailTrafficCarrier(actor);
 		else if (kind === "offence")
@@ -18194,7 +18194,7 @@ class Game {
 	private fleetName(id: string): string {
 		if (this.leg.encounter?.slot.key === id) return this.leg.encounter.name;
 		const actor = this.trafficActorByKey(id as CarrierKey);
-		return actor?.callsign ?? "a ship";
+		return actor ? this.drawnName(actor) : "a ship";
 	}
 
 	/**
