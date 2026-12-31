@@ -5,6 +5,7 @@ import {
 	isRefinery,
 	scheduleRefining,
 	type RefineryRun,
+	validateSupplyLinks,
 } from "./refinery-output";
 import type { ManifestLine } from "./carrier-manifest";
 import {
@@ -5072,6 +5073,8 @@ export function parseWorld(raw: unknown): WorldState {
 				fail("capability suppression has no attributable restore");
 		}
 	for (const env of world.galaxies) {
+		if (env.freight)
+			validateSupplyLinks(world.seed, env.galaxyIndex, env.freight);
 		for (const [key, row] of Object.entries(env.freight?.stations ?? {}))
 			if (
 				row.refining &&

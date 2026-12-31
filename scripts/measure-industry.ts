@@ -1,3 +1,4 @@
+import { supplyStepReport } from "./measure-supply-step";
 import { refineryOutputReport } from "./measure-refinery-output";
 import { catchupReport } from "./measure-freight-catchup";
 import {
@@ -768,6 +769,7 @@ if (import.meta.main) {
 			unloading: unloadFreightReport(),
 			recovery: recoveryReport(),
 			refineryOutput: refineryOutputReport(),
+			supplyStep: supplyStepReport(),
 			catchup: catchupReport(worldSeeds(8)),
 		}),
 	);

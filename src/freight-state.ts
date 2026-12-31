@@ -1,4 +1,9 @@
-import { type CarrierKey, isCarrierKey, systemIndexOfKey } from "./carrier-key";
+import {
+	compareCarrierKeys,
+	type CarrierKey,
+	isCarrierKey,
+	systemIndexOfKey,
+} from "./carrier-key";
 import { SYSTEMS_PER_GALAXY } from "./galaxy";
 import { CARGO_COMMODITIES, type Commodity, QUANTITY_CAP } from "./market";
 import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
@@ -36,6 +41,7 @@ export interface FreightLine extends FreightCargo {
 }
 
 export interface FreightLoad extends FreightLeg {
+	shortAlloysT?: number;
 	from: CarrierKey;
 	to: CarrierKey;
 	owner: CarrierKey;
@@ -57,6 +63,9 @@ export interface FreightCursor extends Omit<FreightLeg, "carrier"> {
 
 /** How one station differs from its generated market. */
 export interface FreightStation {
+	missedMachineryDue?: number;
+	shortOutputT?: number;
+	yardNotice?: { source: CarrierKey; atS: number; missingT: number };
 	goods: Record<string, number>;
 	remainder?: Record<string, number>;
 	nextEventAtS?: number;
@@ -83,6 +92,7 @@ export type FreightEvent =
 					"from" | "to" | "owner" | "departedAtS" | "arrivalAtS"
 				> & {
 					lines: readonly FreightCargo[];
+					shortAlloysT?: number;
 					manifest?: readonly ManifestLine[];
 				};
 			available: Readonly<Record<string, number>>;
@@ -108,6 +118,7 @@ export type FreightEvent =
 	| { kind: "write-off"; id: string }
 	| {
 			kind: "produce";
+			shortOutputT?: number;
 			station: CarrierKey;
 			goods: Readonly<Record<string, number>>;
 			available: Readonly<Record<string, number>>;
@@ -188,14 +199,45 @@ const compareLegs = (
 	a.voyage - b.voyage ||
 	DIRECTIONS.indexOf(a.direction) - DIRECTIONS.indexOf(b.direction);
 
+type YardNotice = NonNullable<FreightStation["yardNotice"]>;
+function earlierNotice(existing: YardNotice | undefined, incoming: YardNotice) {
+	// Stryker disable next-line ConditionalExpression: skipping this fast path also selects incoming because Array.sort puts undefined last. https://github.com/jcfischer/seelite/issues/1465
+	if (!existing) return incoming;
+	return [existing, incoming].sort(
+		(a, b) =>
+			a.atS - b.atS ||
+			compareCarrierKeys(a.source, b.source) ||
+			b.missingT - a.missingT,
+	)[0];
+}
+
+function coverShortage(
+	row: FreightStation,
+	good: string,
+	units: number,
+	receiptAtS = Infinity,
+) {
+	if (good === "Machinery") delete row.missedMachineryDue;
+	if (good !== "Alloys") return;
+	if (row.shortOutputT) {
+		row.shortOutputT -= units;
+		if (row.shortOutputT <= 0) delete row.shortOutputT;
+	}
+	if (row.yardNotice && row.yardNotice.atS < receiptAtS) {
+		row.yardNotice.missingT -= units;
+		if (row.yardNotice.missingT <= 0) delete row.yardNotice;
+	}
+}
+
 const addGoods = (
 	state: FreightState,
 	station: CarrierKey,
 	deltas: Readonly<Record<string, number>>,
-	when: { atS: number; now: number },
+	when: { atS: number; now: number; receiptAtS?: number },
 ) => {
 	const row = state.stations[station] ?? { goods: {} };
 	for (const [good, units] of Object.entries(deltas)) {
+		if (units > 0) coverShortage(row, good, units, when.receiptAtS);
 		if (state.recovering && recovers(good)) {
 			moveRecovering(row, good, units, when);
 			continue;
@@ -272,6 +314,7 @@ function loadCargo(
 		load.lines.some((l) => short(state, load.from, l.units, available, l.good))
 	)
 		return "short-stock";
+	if (load.shortAlloysT) delete state.stations[load.from].shortOutputT;
 	state.loads.push({
 		...load,
 		lines: load.lines.map((l) => ({ ...l, recovered: 0 })),
@@ -309,6 +352,13 @@ function settleLoad(
 		if (event.kind === "lose") {
 			delete load.unload;
 			load.loss = { atS: now, cause: event.cause };
+			const row = state.stations[load.to];
+			if (row?.refining && load.lines.some((l) => l.good === "Machinery")) {
+				row.missedMachineryDue = Math.min(
+					row.missedMachineryDue ?? Infinity,
+					load.arrivalAtS,
+				);
+			}
 			terminal(state, load, "lost", now);
 			return;
 		}
@@ -324,13 +374,20 @@ function settleLoad(
 			!(event.completedAtS > load.departedAtS && event.completedAtS <= now)
 		)
 			return "early";
+		const port = event.station ?? load.to;
+		const atS = event.completedAtS ?? now;
 		addGoods(
 			state,
-			event.station ?? load.to,
+			port,
 			Object.fromEntries(load.lines.map((l) => [l.good, l.units])),
-			{ atS: event.completedAtS ?? now, now },
+			{ atS, now, receiptAtS: atS },
 		);
-		terminal(state, load, "delivered", event.completedAtS ?? now);
+		if (load.shortAlloysT && port === load.to) {
+			const notice = { source: load.from, missingT: load.shortAlloysT, atS };
+			const row = state.stations[port];
+			row.yardNotice = earlierNotice(row.yardNotice, notice);
+		}
+		terminal(state, load, "delivered", atS);
 		state.loads.splice(at, 1);
 		return;
 	}
@@ -384,6 +441,11 @@ function produce(
 		return "short-stock";
 	addGoods(state, station, goods, { atS: now, now });
 	const row = state.stations[station];
+	delete row.shortOutputT;
+	if (event.shortOutputT !== undefined) {
+		delete row.missedMachineryDue;
+		if (event.shortOutputT) row.shortOutputT = event.shortOutputT;
+	}
 	if (remainder) row.remainder = { ...remainder };
 	if (nextEventAtS === null) delete row.nextEventAtS;
 	else if (nextEventAtS !== undefined) row.nextEventAtS = nextEventAtS;
@@ -511,7 +573,7 @@ const parseLoad = (
 	const o = fields(
 		raw,
 		"load",
-		"carrier instance voyage direction from to owner departedAtS arrivalAtS lines loss manifest interruptedAtS unload",
+		"carrier instance voyage direction from to owner departedAtS arrivalAtS lines loss manifest interruptedAtS unload shortAlloysT",
 	);
 	const from = place(o.from, "source");
 	const to = place(o.to, "destination");
@@ -545,6 +607,8 @@ const parseLoad = (
 			? {}
 			: { manifest: parseFreightManifest(o.manifest) }),
 	};
+	if (o.shortAlloysT !== undefined)
+		load.shortAlloysT = count(o.shortAlloysT, "short Alloys", 1);
 	if (o.interruptedAtS !== undefined)
 		load.interruptedAtS = within(
 			o.interruptedAtS,
@@ -617,7 +681,7 @@ const parseStation = (
 	const o = fields(
 		raw,
 		"station",
-		"goods remainder nextEventAtS recovery refining",
+		"goods remainder nextEventAtS recovery refining missedMachineryDue shortOutputT yardNotice",
 	);
 	const goods = sorted(o.goods, "station goods", (units, name) => {
 		commodity(name);
@@ -645,6 +709,23 @@ const parseStation = (
 		if (o.refining !== true || row.nextEventAtS === undefined)
 			fail("invalid refinery clock");
 		row.refining = true;
+	}
+	if (o.missedMachineryDue !== undefined)
+		row.missedMachineryDue = within(
+			o.missedMachineryDue,
+			activatedAtS,
+			Number.MAX_VALUE,
+			"missed Machinery",
+		);
+	if (o.shortOutputT !== undefined)
+		row.shortOutputT = count(o.shortOutputT, "short output", 1);
+	if (o.yardNotice !== undefined) {
+		const n = fields(o.yardNotice, "yard notice", "source atS missingT");
+		row.yardNotice = {
+			source: place(n.source, "refinery"),
+			atS: within(n.atS, activatedAtS, now, "yard receipt"),
+			missingT: count(n.missingT, "short receipt", 1),
+		};
 	}
 	if (o.recovery !== undefined) {
 		if (!recovering) fail("recovery needs a recovering galaxy");

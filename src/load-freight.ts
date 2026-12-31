@@ -103,6 +103,20 @@ export function committedManifest(
 	return loadManifest(load);
 }
 
+function shortAlloysOnLoad(
+	snapshot: FreightSnapshot,
+	v: FreightVoyage,
+	missing: number | undefined,
+	manifest: readonly ManifestLine[],
+) {
+	if (!missing || snapshot.ports[v.to].type !== "shipyard") return 0;
+	const shipped = (lines: readonly ManifestLine[]) =>
+		lines.find((l) => l.good === "Alloys")?.tonnes ?? 0;
+	const copy = structuredClone(snapshot);
+	copy.ports[v.from].goods.Alloys.stock += missing;
+	return shipped(planFreight(copy, [v])[0].manifest) - shipped(manifest);
+}
+
 /** Commit only launch transitions supplied by Traffic, ordered before quoting stock. */
 export function dispatchFreight(
 	world: WorldState,
@@ -162,6 +176,12 @@ export function dispatchFreight(
 								: env,
 						),
 					};
+		const shortAlloysT = shortAlloysOnLoad(
+			snapshot,
+			v,
+			ready.galaxies[galaxy.index].freight!.stations[v.from]?.shortOutputT,
+			selected.manifest,
+		);
 		const out = commitFreight(ready, galaxy.index, policy, {
 			kind: "load",
 			load: {
@@ -176,6 +196,7 @@ export function dispatchFreight(
 				arrivalAtS: v.arrivalAtS,
 				lines,
 				manifest: selected.manifest,
+				...(shortAlloysT === 0 ? {} : { shortAlloysT }),
 			},
 			available,
 		});

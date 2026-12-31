@@ -12,7 +12,7 @@ import {
 	newWorld,
 } from "../../src/world-state";
 
-function finishedRoute(
+export function finishedRoute(
 	record: SystemRecord,
 	actor: TrafficActor,
 	leg: FreighterLeg,

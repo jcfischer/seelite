@@ -280,8 +280,9 @@ export function stationNotices(
 	{ galaxy, system, stationId }: Berth,
 ): Notice[] {
 	const reports = reportsOf(world.galaxies[galaxy]);
-	// Stryker disable next-line ConditionalExpression: with no reports there is no bulletin and no news
-	if (!reports.length) return [];
+	const freight = world.galaxies[galaxy].freight;
+	// Stryker disable next-line ConditionalExpression: without reports or freight a valid berth has an empty bulletin either way. https://github.com/jcfischer/seelite/issues/1465
+	if (!reports.length && !freight) return [];
 	const station = stationAt(
 		world.seed,
 		galaxy,
@@ -296,6 +297,13 @@ export function stationNotices(
 			source: `${originOf(world, galaxy, r.source)}${r.source === here ? "" : ", carried here by your ship"}`,
 			atS: r.atS,
 		}));
+	const notice = freight?.stations[here]?.yardNotice;
+	if (notice)
+		bulletin.push({
+			text: "Alloys delivery short after a missed Machinery shipment.",
+			source: originOf(world, galaxy, notice.source),
+			atS: notice.atS,
+		});
 	const news = galacticAlerts(reports).map((a) => ({
 		text: `Shipping disrupted near ${systemName(world, galaxy, a.system)}. Two stations confirm it.`,
 		source: "Galactic news",
