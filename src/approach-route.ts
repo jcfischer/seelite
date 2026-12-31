@@ -63,8 +63,11 @@ function eachExtreme(
 		for (const j of SIDES)
 			for (const k of SIDES)
 				visit(
+					// Stryker disable next-line ArithmeticOperator: every sign of each half axis is visited, in whatever order
 					centre.x + x.x * i + (y.x * j + z.x * k),
+					// Stryker disable next-line ArithmeticOperator: every sign of each half axis is visited, in whatever order
 					centre.y + x.y * i + (y.y * j + z.y * k),
+					// Stryker disable next-line ArithmeticOperator: every sign of each half axis is visited, in whatever order
 					centre.z + x.z * i + (y.z * j + z.z * k),
 					0,
 				);

@@ -4,6 +4,7 @@ import {
 	type Primitive,
 	pairSeparation,
 	reachKm,
+	RESTING_KM,
 	type SolidMotion,
 	shipPose,
 	sweepShip,
@@ -114,6 +115,116 @@ test("two boxes are told apart, or overlapping, only where they are", () => {
 	expect(seen.apart).toBeGreaterThan(500);
 	expect(seen.overlapping).toBeGreaterThan(500);
 	expect(seen.unsure).toBeLessThan(1500);
+});
+
+describe("two boxes near each other", () => {
+	const block = box(v3(), [1, 1.2, 0.9]) as Box;
+	const half = Math.SQRT1_2;
+	const plate: Box = {
+		kind: "box",
+		centre: v3(1.5, 1.5, 0),
+		axes: [v3(half, half, 0), v3(-half, half, 0), v3(0, 0, 1)],
+		half: [0.1, 3, 1],
+	};
+	const gapKm = half * (3 - 1 - 1.2) - 0.1;
+
+	test.each([
+		["the first", plate, block],
+		["the second", block, plate],
+	])("are apart by a face of %s", (_, a, b) => {
+		expect(boxesStand(a, b, gapKm - 0.001)).toBe("apart");
+		expect(boxesStand(a, b, gapKm + 0.001)).toBe("unsure");
+	});
+
+	test("are neither apart nor overlapping where they touch", () => {
+		const beside = box(v3(2), [1, 1, 1]) as Box;
+		expect(boxesStand(box(v3(), [1, 1, 1]) as Box, beside, 0)).toBe("unsure");
+	});
+});
+
+describe("what a sweep is left to ask", () => {
+	const HALF = 0.02;
+	const HULL = [box(v3(), [HALF, HALF, HALF])];
+	const TILT = 0.03;
+	const MOVED_KM = 0.004;
+	const TURNED = 0.01;
+	const tilted = (y: number, z: number) => v3(0, y, z);
+	const ship = (primitives: readonly Primitive[] = HULL): SolidMotion => ({
+		...still(primitives),
+		end: {
+			...AT_REST,
+			y: tilted(Math.cos(TILT), Math.sin(TILT)),
+			z: tilted(-Math.sin(TILT), Math.cos(TILT)),
+		},
+	});
+	const chord = Math.SQRT2 * 2 * Math.sin(TILT / 2);
+	const slackKm =
+		MOVED_KM + (chord + TURNED) * Math.sqrt(3) * HALF + 2 * RESTING_KM;
+	const left = (p: Primitive, primitives?: readonly Primitive[]) =>
+		toSweep(ship(primitives), [
+			{
+				solid: still([p]),
+				primitives: [p],
+				movedKm: MOVED_KM,
+				turnedRad: TURNED,
+			},
+		]);
+	const wallAt = (gapKm: number) => box(v3(HALF + gapKm + 1), [1, 1, 1]);
+
+	test("is the box the step could reach, and not the one just past it", () => {
+		const near = wallAt(slackKm * 0.999);
+		expect(left(near).solids.map((s) => s.primitives)).toEqual([[near]]);
+		expect(left(wallAt(slackKm * 1.001))).toEqual({
+			solids: [],
+			inside: false,
+		});
+	});
+
+	test("is not the box the hull starts inside", () => {
+		expect(left(box(v3(), [1, 1, 1]))).toEqual({ solids: [], inside: true });
+	});
+
+	test("is every box, for a hull that is not made of boxes alone", () => {
+		const ball: Primitive = { kind: "sphere", centre: v3(1), radiusKm: 0.1 };
+		const wall = box(v3(2.2), [1, 1, 1]);
+		expect(left(wall, [...HULL, ball]).solids).toHaveLength(1);
+	});
+});
+
+describe("what is near a ship in a step", () => {
+	test("comes with how far and how much the two move at most", () => {
+		const rad = 0.02;
+		const ball: Primitive = { kind: "sphere", centre: v3(), radiusKm: 9 };
+		const solid: SolidMotion = {
+			...still([ball]),
+			start: { ...AT_REST, origin: v3(1) },
+			end: {
+				origin: v3(3),
+				x: rotateAbout(AT_REST.x, AT_REST.z, rad),
+				y: rotateAbout(AT_REST.y, AT_REST.z, rad),
+				z: AT_REST.z,
+			},
+		};
+		const [near] = nearSolids(() => [solid])([v3(), v3(2)], [0, 0.05], 0.04);
+		expect(near.turnedRad).toBeCloseTo(rad, 4);
+		expect(near.movedKm).toBeCloseTo(2 + 2 + rad * (2 + 3), 2);
+	});
+
+	test("keeps the order of a list searched through its grid", () => {
+		const { point } = chance(7);
+		const list = Array.from({ length: 600 }, () =>
+			box(point(0.3), [0.01, 0.01, 0.01]),
+		);
+		const [near] = nearSolids(() => [still(list)])(
+			[v3(), v3()],
+			[0, 0.05],
+			0.2,
+		);
+		const found = near.primitives.map((p) => list.indexOf(p));
+		expect(found.length).toBeGreaterThan(50);
+		expect(found.length).toBeLessThan(list.length);
+		expect(found).toEqual([...found].sort((a, b) => a - b));
+	});
 });
 
 describe("a sweep of the near solids alone", () => {

@@ -129,8 +129,10 @@ function roomKept(
 		const { pos, vel, impacts, ghosts } = sweepShip(ship, solids, dt);
 		const held = length(sub(pos, after.rel)) > 0;
 		const touched = impacts.length > 0 || (roomKm > 0 && held);
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a hull taken for inside is only swept a second time
 		return { pos, vel, touched, inside: inside || ghosts.length > 0 };
 	};
+	// Stryker disable next-line ConditionalExpression: a sweep of nothing gives the same answer and only costs more
 	if (near.length === 0)
 		return { hull: hulls[0], pos: after.rel, vel: after.vRel };
 	for (const hull of hulls) {

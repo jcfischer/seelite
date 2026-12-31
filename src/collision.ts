@@ -940,6 +940,7 @@ function solidIndex(primitives: readonly Primitive[]) {
 export const primitiveGrid = (
 	primitives: readonly Primitive[],
 ): BoxGrid | null =>
+	// Stryker disable next-line ConditionalExpression,EqualityOperator: the index holds no grid for a short list, so asking it only costs a lookup
 	primitives.length > INDEXED_ABOVE ? solidIndex(primitives).grid : null;
 const solidReachKm = (primitives: readonly Primitive[]) =>
 	solidIndex(primitives).reach;

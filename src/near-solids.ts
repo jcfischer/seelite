@@ -31,7 +31,7 @@ export function gapToPointKm(p: Primitive, at: Vec3): number {
 	for (let i = 0; i < 3; i++) {
 		const n = p.axes[i];
 		const past = Math.abs(x * n.x + y * n.y + z * n.z) - p.half[i];
-		if (past > 0) square += past * past;
+		square += Math.max(0, past) ** 2;
 	}
 	return Math.sqrt(square);
 }
@@ -44,6 +44,7 @@ function eachNear(
 ): void {
 	const look = (index: number) => {
 		const gapKm = gapToPointKm(primitives[index], at);
+		// Stryker disable next-line EqualityOperator: what lies exactly at the bound is out of reach either way
 		if (gapKm <= withinKm) visit(index, gapKm);
 	};
 	const grid = primitiveGrid(primitives);
@@ -107,6 +108,7 @@ export function boxesStand(
 		if (Math.abs(x * m.x + y * m.y + z * m.z) - reach[j] > slackKm)
 			return "apart";
 		const off = (px - x) * m.x + (py - y) * m.y + (pz - z) * m.z;
+		// Stryker disable next-line EqualityOperator: a point exactly at the margin may count either way
 		if (Math.abs(off) > b.half[j] - SURE_KM) inside = false;
 	}
 	return inside ? "overlapping" : "unsure";
@@ -184,6 +186,7 @@ export function nearSolids(between: (t0: number, t1: number) => SolidMotion[]) {
 			const movedKm =
 				flownKm + way.hubKms * dt + turnedRad * (outKm + way.hubKm);
 			const reach = hullKm + movedKm + 2 * RESTING_KM;
+			// Stryker disable next-line EqualityOperator: a free way used up exactly has nothing in reach yet
 			if (reach < way.freeKm) {
 				way.freeKm -= movedKm;
 				continue;
@@ -227,7 +230,6 @@ export function toSweep(
 		lengthSq(sub(end.z, start.z)) + lengthSq(sub(end.y, start.y)),
 	);
 	const hullKm = reachKm(ship.primitives);
-	const boxes = ship.primitives.filter((p): p is Box => p.kind === "box");
 	let inside = false;
 	const left: SolidMotion[] = [];
 	for (const { solid, primitives, movedKm, turnedRad } of near) {
@@ -237,19 +239,17 @@ export function toSweep(
 		const carried = (v: Vec3) =>
 			add(add(scale(x, v.x), scale(y, v.y)), scale(z, v.z));
 		const here = placed(start.origin);
-		const hull = boxes.map(
-			({ centre, axes: [a, b, c], half }): Box => ({
-				kind: "box",
-				centre: add(here, carried(centre)),
-				axes: [carried(a), carried(b), carried(c)],
-				half,
-			}),
-		);
+		const hull = ship.primitives.map((part) => {
+			if (part.kind !== "box") return null;
+			const [a, b, c] = part.axes;
+			const axes = [carried(a), carried(b), carried(c)] as const;
+			return { ...part, centre: add(here, carried(part.centre)), axes };
+		});
 		const unsure = primitives.filter((p) => {
 			if (p.kind !== "box") return true;
 			let ask = false;
 			for (const part of hull) {
-				const stand = boxesStand(part, p, slackKm);
+				const stand = part ? boxesStand(part, p, slackKm) : "unsure";
 				if (stand === "overlapping") inside = true;
 				else if (stand === "unsure") ask = true;
 			}
