@@ -56,12 +56,13 @@ export interface ShipmentAttack {
 	trap?: true;
 }
 
-/** Whether the pilot has fired on this freighter and hit it. */
-export const shotAtByPilot = ({
+/** Whether the pilot has attacked this freighter: by sustained fire, with a
+ *  missile, or by destroying it. */
+export const attackedByPilot = ({
 	attack,
-	struckByPilot,
-}: Pick<MissingShipmentRow, "attack" | "struckByPilot">): boolean =>
-	struckByPilot === true || attack?.byPilot === true;
+	assaultedByPilot,
+}: Pick<MissingShipmentRow, "attack" | "assaultedByPilot">): boolean =>
+	assaultedByPilot === true || attack?.byPilot === true;
 
 /** When this clock runs out: never while it stands still. */
 export const clockDueS = ({ sinceS, leftS, local }: IncidentClock): number =>

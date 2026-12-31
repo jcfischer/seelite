@@ -57,11 +57,8 @@ import {
 import { carrierActor, resumedFlight, resumesAtS } from "./incident-resume";
 import { adriftEndS, advanceIncident, deliveryDueS } from "./incident-time";
 import { buildHaulerPlans } from "./inter-system-traffic";
-import {
-	type KnownPerson,
-	parseKnownPeople,
-	settledIncidents,
-} from "./known-people";
+import { type KnownPerson, settledIncidents } from "./known-people";
+import { parseKnownPeople } from "./known-people-save";
 import { chooseShipment, seenSincePlanned } from "./late-departure";
 import { carriedModule, type FittedModule, parseModule } from "./loadout";
 import {

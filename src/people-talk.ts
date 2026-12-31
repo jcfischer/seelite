@@ -18,7 +18,6 @@ import {
 	buyerId,
 	type Deal,
 	dealsIn,
-	incidentOfSurvivor,
 	type KnownPerson,
 	type Place,
 	personIn,
@@ -26,6 +25,7 @@ import {
 	survivorIn,
 	writePerson,
 } from "./known-people";
+import { incidentOfSurvivor } from "./known-people-save";
 import { type Remark, remarkOf, unspoken, withRemark } from "./meeting";
 import { findShipment, memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";

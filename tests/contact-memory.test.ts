@@ -18,12 +18,12 @@ import { COURIER, visitStation } from "../src/incident-reports";
 import {
 	type KnownPerson,
 	dealsIn,
-	parseKnownPeople,
 	settledIncidents,
 	stationRemembers,
 	survivorIn,
 	withPerson,
 } from "../src/known-people";
+import { parseKnownPeople } from "../src/known-people-save";
 import { type Remark, remarkOf, withRemark } from "../src/meeting";
 import type { ShipmentStep } from "../src/missing-shipment-handoff";
 import { memoryIncidentId } from "../src/missing-shipment-rows";
@@ -307,7 +307,8 @@ describe("a rescued survivor", () => {
 		Object.assign(next.world.galaxies[0].missingShipments[0], mark);
 		return next;
 	};
-	const shot = (s: SaveEnvelope) => reload(marked(s, { struckByPilot: true }));
+	const shot = (s: SaveEnvelope) =>
+		reload(marked(s, { assaultedByPilot: true }));
 	const REFUSAL = "You shot at me. I'm not talking to you.";
 	test.each<[string, () => SaveEnvelope]>([
 		["never asked", landed],
@@ -318,10 +319,10 @@ describe("a rescued survivor", () => {
 		["aboard", taken],
 		["already talked to", () => talk(later(broughtHome()), SURVIVOR)],
 	])(
-		"%s, will not talk to the pilot who hit or destroyed their ship",
+		"%s, will not talk to the pilot who attacked or destroyed their ship",
 		(_, make) => {
 			for (const mark of [
-				{ struckByPilot: true },
+				{ assaultedByPilot: true },
 				{ attack: { byPilot: true } },
 			]) {
 				const person = met(marked(make(), mark), SURVIVOR);
@@ -1034,7 +1035,7 @@ describe("an incident the galaxy lets go", () => {
 	test("shot at by the pilot, still refuses from the list and after a reload", () => {
 		const { env, world } = after(broughtHome());
 		const [row] = env.missingShipments;
-		row.struckByPilot = true;
+		row.assaultedByPilot = true;
 		const { knownPeople } = settledIncidents(47, env, world.gameTime);
 		world.galaxies[0] = { ...env, missingShipments: [], knownPeople };
 		const s = {

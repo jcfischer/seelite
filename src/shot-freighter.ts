@@ -9,7 +9,7 @@ import type { WorldState } from "./world-state";
 
 type Place = Pick<SystemRecord, "galaxy" | "index">;
 
-/** The ship the pilot has just hit. */
+/** The ship the pilot has just attacked. */
 export interface Struck {
 	key: CarrierKey;
 	instance: number;
@@ -20,7 +20,6 @@ export interface Shot extends Struck {
 	pos: Vec3;
 }
 
-/** The incident whose freighter this is, while that freighter flies. */
 function flownIn(
 	world: WorldState,
 	{ galaxy, index }: Place,
@@ -37,18 +36,18 @@ function flownIn(
 		: null;
 }
 
-/** An incident remembers that the pilot hit its freighter. The same `world`
+/** An incident remembers that the pilot attacked its freighter. The same `world`
  *  for any other ship, and when it is remembered already.
  *  https://github.com/jcfischer/seelite/issues/1578 */
-export function shotAt(
+export function assaulted(
 	world: WorldState,
 	place: Place,
 	struck: Struck,
 ): WorldState {
 	const row = flownIn(world, place, struck);
-	return !row || row.struckByPilot
+	return !row || row.assaultedByPilot
 		? world
-		: withShipment(world, place.galaxy, { ...row, struckByPilot: true });
+		: withShipment(world, place.galaxy, { ...row, assaultedByPilot: true });
 }
 
 /** What a pilot's kill leaves of an incident: the wreck a pirate's would, and

@@ -448,7 +448,7 @@ describe("a personal follow-up after a rescue (node #1456)", () => {
 
 	test.each<[string, Partial<MissingShipmentRow>]>([
 		["destroyed", { attack: { byPilot: true } }],
-		["hit", { struckByPilot: true }],
+		["attacked", { assaultedByPilot: true }],
 	])("a captain whose ship the pilot %s withdraws the tip", (_, mark) => {
 		const g = rescued();
 		const world = structuredClone(g.world);

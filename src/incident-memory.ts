@@ -1,5 +1,6 @@
 import { lostAtS, stoppedAtS } from "./incident-attack";
-import { type Place, parsePlace } from "./known-people";
+import type { Place } from "./known-people";
+import { parsePlace } from "./known-people-save";
 import { parseRemarks, type Remark } from "./meeting";
 import {
 	findShipment,

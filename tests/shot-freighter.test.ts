@@ -7,7 +7,7 @@ import {
 import { shipmentHandedOver } from "../src/missing-shipment-handoff";
 import { memoryIncidentId, withShipment } from "../src/missing-shipment-rows";
 import { missingShipmentWreck } from "../src/missing-shipment-wreck";
-import { shotAt, shotDown, withoutWreckTonne } from "../src/shot-freighter";
+import { assaulted, shotDown, withoutWreckTonne } from "../src/shot-freighter";
 import { makeSystem } from "../src/sim";
 import { departShipmentSystem, type WorldState } from "../src/world-state";
 import {
@@ -116,29 +116,32 @@ describe("a freighter the pilot destroys", () => {
 	});
 });
 
-describe("a freighter the pilot hits", () => {
-	const hit = (world: WorldState) => shotAt(world, record, shot);
+describe("a freighter the pilot attacks", () => {
+	const hit = (world: WorldState) => assaulted(world, record, shot);
 
 	test("is remembered through the loss to somebody else, and a reload", () => {
-		const struck = incident.shotAt(
+		const struck = incident.assaulted(
 			facts(taken, during, { km: 1, scene: sceneOf(taken) }),
 			shot,
 		)!;
-		expect(rowOf(struck)).toEqual({ ...rowOf(taken), struckByPilot: true });
+		expect(rowOf(struck)).toEqual({ ...rowOf(taken), assaultedByPilot: true });
 		const lost = reload(
 			incident.endAttack(
 				facts(reload(struck), during + 1, { km: 1, scene: sceneOf(taken) }),
 				"lost",
 			),
 		);
-		expect(rowOf(lost)).toMatchObject({ phase: "lost", struckByPilot: true });
+		expect(rowOf(lost)).toMatchObject({
+			phase: "lost",
+			assaultedByPilot: true,
+		});
 		expect(rowOf(lost).attack!.byPilot).toBeUndefined();
 	});
 
 	test("on its way is remembered from the moment it departs", () => {
 		const now = binding.departureAtS;
 		const struck = hit(at(armed, now));
-		expect(rowOf(struck).struckByPilot).toBe(true);
+		expect(rowOf(struck).assaultedByPilot).toBe(true);
 		expect(reload(struck)).toEqual(struck);
 		const soon = at(armed, now - 1);
 		expect(hit(soon)).toBe(soon);
@@ -148,20 +151,20 @@ describe("a freighter the pilot hits", () => {
 		const struck = hit(taken);
 		expect(hit(struck)).toBe(struck);
 		const again = facts(struck, during, { km: 1, scene: sceneOf(taken) });
-		expect(incident.shotAt(again, shot)).toBeNull();
+		expect(incident.assaulted(again, shot)).toBeNull();
 	});
 
 	test.each<[string, Partial<typeof shot>]>([
 		["another ship", { key: `${binding.key}x` as typeof binding.key }],
 		["its replacement", { instance: binding.instance + 1 }],
 	])("is not %s", (_, other) => {
-		expect(shotAt(taken, record, { ...shot, ...other })).toBe(taken);
+		expect(assaulted(taken, record, { ...shot, ...other })).toBe(taken);
 	});
 
 	test("is not one that is gone, nor one in a system without an incident", () => {
 		expect(hit(fought)).toBe(fought);
 		const elsewhere = { galaxy: 0, index: binding.system + 1 };
-		expect(shotAt(taken, elsewhere, shot)).toBe(taken);
+		expect(assaulted(taken, elsewhere, shot)).toBe(taken);
 	});
 });
 
@@ -308,24 +311,26 @@ describe("its saved row", () => {
 		["a number", 1],
 		["false", false],
 		["null", null],
-	])("is refused with %s for the pilot's hit", (_, mark) => {
-		const edit = (r: Record<string, any>) => (r.struckByPilot = mark);
-		expect(() => read(rowOf(taken), during, edit)).toThrow("hit by the pilot");
+	])("is refused with %s for the pilot's attack", (_, mark) => {
+		const edit = (r: Record<string, any>) => (r.assaultedByPilot = mark);
+		expect(() => read(rowOf(taken), during, edit)).toThrow(
+			"attack by the pilot",
+		);
 	});
 
-	test("is refused when the pilot hit it before it departed, or hit a trap", () => {
-		const hit = (r: Record<string, any>) => (r.struckByPilot = true);
+	test("is refused when the pilot attacked it before it departed, or attacked a trap", () => {
+		const hit = (r: Record<string, any>) => (r.assaultedByPilot = true);
 		const departs = binding.departureAtS;
 		expect(() => read(rowOf(armed), departs, hit)).not.toThrow();
 		expect(() => read(rowOf(armed), departs - 1, hit)).toThrow(
-			"hit by the pilot",
+			"attack by the pilot",
 		);
 		expect(() =>
 			read(rowOf(taken), during, (r) => {
 				hit(r);
 				r.attack.trap = true;
 			}),
-		).toThrow("hit by the pilot");
+		).toThrow("attack by the pilot");
 	});
 
 	test("is refused when it ended early at the very time of the attack", () => {

@@ -1,14 +1,15 @@
 # Node #1578: named people and stations remember the pilot
 
 Status: built, in one pull request. The principal approved the goodbyes, the remark lines
-of the Comms page and the refusal of a survivor whose ship the pilot shot at, on 2026-12-31. They are
+of the Comms page and the refusal of a survivor whose ship the pilot attacked, on 2026-12-31. They are
 in §11 of `docs/specs/communications.md`, and the rules are in §5.
 
 ## What is built
 
 - `src/meeting.ts` holds a remark, its topics, the rule for a ninth one and its parser.
 - `src/known-people.ts` owns a galaxy's list: who is in it, what is dropped when it is
-  full, its parser, and the move of an incident's people when the incident is let go.
+  full, and the move of an incident's people when the incident is let go.
+- `src/known-people-save.ts` checks a saved list.
 - `src/incident-memory.ts` stays the record of anybody whose incident is kept. A contact
   can now hold the last conversation, remarks and where they went ashore.
 - `src/people-talk.ts` turns those records into speakers: the opening, the topics, the
@@ -25,8 +26,9 @@ in §11 of `docs/specs/communications.md`, and the rules are in §5.
 - A merchant holds the pilot to a running exclusive sale. After the news of a breach has
   reached them they say so and offer no tip, until the penalty is over.
 - A station thanks the pilot once for its returned cargo or for a report they carried in.
-- A survivor whose ship the pilot hit or destroyed refuses every hail and passes on no
-  tip. The incident saves the first hit, so it counts when somebody else destroys the ship.
+- A survivor whose ship the pilot attacked refuses every hail and passes on no tip. The
+  incident saves sustained fire or a missile hit, so it counts when somebody else destroys
+  the ship. A stray hit does not count.
 - "Heard of any work?" repeats the tip that is in the Journal. It opens nothing new.
 
 ## Saves

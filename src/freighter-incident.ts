@@ -48,7 +48,7 @@ import { openShipmentIn } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { isBerthStep } from "./rescue-berth";
 import { called } from "./distress-call";
-import { type Shot, type Struck, shotAt, shotDown } from "./shot-freighter";
+import { type Shot, type Struck, assaulted, shotDown } from "./shot-freighter";
 import type { StationCommits } from "./station-commit";
 import type { ConsoleMarketRow } from "./station-console";
 import { TRAFFIC_DEMATERIALIZE_KM, type TrafficActor } from "./station-traffic";
@@ -257,10 +257,9 @@ export class FreighterIncident {
 		return shotDown(this.worldAt(f), f.record, shot);
 	}
 
-	/** The world once this hit is remembered, or null when nothing changes. */
-	shotAt(f: LossFacts, struck: Struck): WorldState | null {
+	assaulted(f: LossFacts, struck: Struck): WorldState | null {
 		const world = this.worldAt(f);
-		const next = shotAt(world, f.record, struck);
+		const next = assaulted(world, f.record, struck);
 		return next === world ? null : next;
 	}
 

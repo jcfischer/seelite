@@ -120,13 +120,27 @@ test("a pilot who does nothing leaves one loss, a shortage and no credit", async
 });
 
 describe("a pilot who fires on the attacked freighter", () => {
-	test("is remembered from the first hit, and not for hitting the raider", async () => {
+	test("is remembered for sustained fire, and not for a stray hit or for the raider", async () => {
 		const flown = await intercept();
 		flown.shootRaider(GRAZE);
-		expect(flown.row().struckByPilot).toBeUndefined();
 		flown.shootFreighter(GRAZE);
-		expect(flown.row().struckByPilot).toBe(true);
-		expect(rowOf(reload(flown.world())).struckByPilot).toBe(true);
+		expect(flown.game.hails).toHaveLength(1);
+		expect(flown.row().assaultedByPilot).toBeUndefined();
+		sustain(flown);
+		expect(flown.row().assaultedByPilot).toBe(true);
+		expect(rowOf(reload(flown.world())).assaultedByPilot).toBe(true);
+	});
+
+	test("is remembered when its last charge is already paid", async () => {
+		const flown = await intercept();
+		const { game } = flown;
+		game.trafficEngagements.set(binding.key, {
+			...flown.victim(),
+			assaultCharged: true,
+		});
+		sustain(flown);
+		expect(flown.heat()).toBe(0);
+		expect(flown.row().assaultedByPilot).toBe(true);
 	});
 
 	test("pays for sustained fire once, across a retreat and a save", async () => {

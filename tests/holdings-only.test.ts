@@ -15,6 +15,7 @@ const ROOT = join(import.meta.dir, "..");
 const OUTSIDE_HOLDINGS = [
 	"advanceTo",
 	"armMissingShipment",
+	"assaulted",
 	"called",
 	"chargeOffence",
 	"commitFreight",
@@ -65,7 +66,6 @@ const OUTSIDE_HOLDINGS = [
 	"setLegalHeat",
 	"setLegalWitnesses",
 	"settleIncident",
-	"shotAt",
 	"shotDown",
 	"stationRemembers",
 	"visit",
