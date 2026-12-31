@@ -689,6 +689,8 @@ const OWNERS = Object.freeze({
 	],
 	"probe-outfitting.mjs": [
 		"scripts/probe-outfitting.mjs",
+		"scripts/lib/module-order-probe.mjs",
+		"src/module-order.ts",
 		"src/freighter-incident.ts",
 		"src/outfitting.ts",
 		"src/outfitting-view.ts",
