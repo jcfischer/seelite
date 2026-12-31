@@ -1,68 +1,109 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import * as T from "three";
 import { OBB } from "three/addons/math/OBB.js";
-import { createHash } from "node:crypto";
-import { readShippedCoriolisBuilder } from "./helpers/read-coriolis-glb";
 import { reachKm } from "../src/collision";
-import { stationProxy, proxySolids } from "../src/station-proxy";
 import { updateStationVisuals } from "../src/station-mesh";
-import { TriangleGrid } from "../scripts/lib/shipyard-proxies";
-import { coriolisBraces } from "../src/coriolis-braces";
+import { proxySolids, stationProxy } from "../src/station-proxy";
+import { readShippedCoriolisBuilder } from "./helpers/read-coriolis-glb";
 
-test("all eight bays match the approved Both study and connect to the shipped hull", async () => {
-	const members = coriolisBraces();
-	expect(members).toHaveLength(976);
+test("all eight bays match the approved 95 cm study and connect to the shipped hull", async () => {
+	const { template, detail, build } = await readShippedCoriolisBuilder();
+	const station = build(47, 0xffffff);
+	const braces = station.spinner.getObjectByName("coriolis-braces")!;
+	const boxes: OBB[] = [];
+	let minRadius = Infinity;
+	const fingerprint = braces.children.map((batch) => {
+		if (!(batch instanceof T.Mesh)) throw Error("missing brace batch");
+		const pos = batch.geometry.attributes.position;
+		for (let i = 0; i < pos.count; i += 24) {
+			const at = (j: number) => new T.Vector3().fromBufferAttribute(pos, i + j);
+			const corner = at(8);
+			for (let k = 8; k < 16; k++)
+				minRadius = Math.min(minRadius, at(k).manhattanLength());
+			const normal = (j: number) =>
+				new T.Vector3()
+					.fromBufferAttribute(batch.geometry.attributes.normal, i + j)
+					.normalize();
+			const x = at(9).sub(corner),
+				y = at(10).sub(corner),
+				z = at(14).sub(corner);
+			boxes.push(
+				new OBB(
+					at(13).lerp(corner, 0.5),
+					new T.Vector3(x.length(), y.length(), z.length()).multiplyScalar(0.5),
+					new T.Matrix3().setFromMatrix4(
+						new T.Matrix4().makeBasis(normal(0), normal(16), normal(12)),
+					),
+				),
+			);
+		}
+		return Array.from(pos.array, (v: number) => Math.round(v * 1000));
+	});
+	expect(boxes).toHaveLength(1104);
 	expect(
-		createHash("sha256").update(JSON.stringify(members)).digest("hex"),
-	).toEqual("bb59c60200eabef12b7d534481ee751846b3022fe60e31750c0071b67b86feb0");
-	const { template } = await readShippedCoriolisBuilder();
-	template.scale.setScalar(1);
-	template.updateMatrixWorld(true);
-	const triangles: [T.Vector3, T.Vector3, T.Vector3][] = [];
-	template.traverse((o) => {
-		if (!(o instanceof T.Mesh)) return;
-		const pos = o.geometry.attributes.position,
-			index = o.geometry.index!;
-		const vertex = (i: number) =>
-			new T.Vector3()
-				.fromBufferAttribute(pos, index.getX(i))
-				.applyMatrix4(o.matrixWorld);
-		for (let i = 0; i < index.count; i += 3)
-			triangles.push([vertex(i), vertex(i + 1), vertex(i + 2)]);
-	});
-	const grid = new TriangleGrid(triangles);
-	const boxes = members.map(({ from, to, width }) => {
-		const axis = to.clone().sub(from);
-		const rotation = new T.Quaternion().setFromUnitVectors(
-			new T.Vector3(0, 1, 0),
-			axis.clone().normalize(),
-		);
-		return new OBB(
-			from.clone().lerp(to, 0.5),
-			new T.Vector3(width, axis.length(), width).multiplyScalar(0.5),
-			new T.Matrix3().setFromMatrix4(
-				new T.Matrix4().makeRotationFromQuaternion(rotation),
-			),
-		);
-	});
+		createHash("sha256").update(JSON.stringify(fingerprint)).digest("hex"),
+	).toEqual("e8e4ba8f34690a86846d88a143bb5a4950a4d6024daf3792970b51e18f72b8d3");
+
 	const supported = new Set<number>();
-	members.forEach(({ from, to, width }, i) => {
-		const inset = to
-			.clone()
-			.sub(from)
-			.setLength(width / 2);
-		if (
-			[from.clone().add(inset), to.clone().sub(inset)].some((v) =>
-				grid.within(v, width / 2),
-			)
-		)
-			supported.add(i);
+	const limits = boxes.map(({ center, halfSize, rotation }) => {
+		const transform = new T.Matrix4()
+			.setFromMatrix3(rotation)
+			.setPosition(center);
+		const local = new T.Box3(halfSize.clone().negate(), halfSize);
+		return {
+			bounds: local.clone().applyMatrix4(transform),
+			inverse: transform.invert(),
+			local,
+		};
 	});
+	expect(
+		limits.every(
+			({ bounds: { min, max } }) =>
+				min.x * max.x > 0 && min.y * max.y > 0 && min.z * max.z > 0,
+		),
+	).toBe(true);
+	for (const group of [template, detail]) {
+		group.scale.setScalar(1);
+		group.updateMatrixWorld(true);
+		group.traverse((o) => {
+			if (!(o instanceof T.Mesh)) return;
+			const pos = o.geometry.attributes.position,
+				index = o.geometry.index!;
+			const vertex = (i: number) =>
+				new T.Vector3()
+					.fromBufferAttribute(pos, index.getX(i))
+					.applyMatrix4(o.matrixWorld);
+			const triangles: { points: T.Vector3[]; bounds: T.Box3 }[] = [];
+			for (let i = 0; i < index.count; i += 3) {
+				const points = [vertex(i), vertex(i + 1), vertex(i + 2)];
+				if (points.every((p) => p.manhattanLength() < minRadius - 0.001))
+					continue;
+				triangles.push({ points, bounds: new T.Box3().setFromPoints(points) });
+			}
+			limits.forEach(({ bounds, inverse, local }, i) => {
+				if (supported.has(i)) return;
+				for (const tri of triangles) {
+					if (!bounds.intersectsBox(tri.bounds)) continue;
+					const [a, b, c] = tri.points.map((p) =>
+						p.clone().applyMatrix4(inverse),
+					);
+					if (local.intersectsTriangle(new T.Triangle(a, b, c))) {
+						supported.add(i);
+						break;
+					}
+				}
+			});
+		});
+	}
+	expect(supported.size).toBe(264);
 	for (const i of supported)
 		boxes.forEach((box, j) => {
-			if (!supported.has(j) && box.intersectsOBB(boxes[i])) supported.add(j);
+			if (!supported.has(j) && box.intersectsOBB(boxes[i], 1e-6))
+				supported.add(j);
 		});
-	expect(members.map((_, i) => i).filter((i) => !supported.has(i))).toEqual([]);
+	expect(boxes.map((_, i) => i).filter((i) => !supported.has(i))).toEqual([]);
+	station.dispose();
 });
 
 test("every drawn beam stays in the spinning solid and outside the docking path", async () => {
@@ -130,7 +171,7 @@ test("every drawn beam stays in the spinning solid and outside the docking path"
 			count++;
 		}
 	}
-	expect(count).toBe(976);
+	expect(count).toBe(1104);
 	for (const quality of ["high", "low"] as const)
 		for (const [range, level] of [
 			[1, "full"],
