@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { seedLiveSave } from "./seed-live-save.mjs";
 import { gameUrl } from "./game-url.mjs";
 import { installViewFraming } from "./view-placement.mjs";
 import { bootedGame, installViewPlacement } from "../probe-guard.mjs";
@@ -19,15 +20,10 @@ export async function yardSaveProbe(page, origin, check) {
 	);
 	await installViewPlacement(page);
 	await installViewFraming(page);
+	await seedLiveSave(page, origin, { blob: legacy });
 	await page.goto(gameUrl(origin, { seed: legacy.world.seed }), {
 		waitUntil: "load",
 	});
-	await bootedGame(page);
-	await page.evaluate(async (raw) => {
-		const g = window.__seelite;
-		await g.save.backend.write(g.save.defaultSlot, "live", raw);
-	}, legacy);
-	await page.reload({ waitUntil: "load" });
 	await bootedGame(page);
 	const old = await page.evaluate(() => ({
 		fault: window.__seelite.saveFault,
