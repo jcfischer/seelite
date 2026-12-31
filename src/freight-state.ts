@@ -201,6 +201,7 @@ const compareLegs = (
 
 type YardNotice = NonNullable<FreightStation["yardNotice"]>;
 function earlierNotice(existing: YardNotice | undefined, incoming: YardNotice) {
+	// Stryker disable next-line ConditionalExpression: skipping this fast path also selects incoming because Array.sort puts undefined last. https://github.com/jcfischer/seelite/issues/1465
 	if (!existing) return incoming;
 	return [existing, incoming].sort(
 		(a, b) =>
