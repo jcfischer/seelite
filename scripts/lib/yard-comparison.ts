@@ -12,6 +12,7 @@ import {
 	type FittedModule,
 } from "../../src/loadout";
 import { hasMarket, marketStationOf } from "../../src/market";
+import { moduleOrder } from "../../src/module-order";
 import { moduleKey, moduleStock } from "../../src/module-stock";
 import { outfittingScreen } from "../../src/outfitting";
 import {
@@ -202,7 +203,11 @@ export function compareYard(seed = 47) {
 	for (const { record, station } of fixtures) {
 		const input = at(record, station, "freighter");
 		for (const row of moduleStock(input)) {
-			if (!stock.has(moduleKey(row))) stock.set(moduleKey(row), input);
+			if (stock.has(moduleKey(row))) continue;
+			const module = makeModule(row.kind, row.size, row.grade);
+			const terms = fittingQuote(input, module, row.priceCr)!;
+			if (!moduleOrder(input, module, terms).shortages.length)
+				stock.set(moduleKey(row), input);
 		}
 	}
 	function arms(

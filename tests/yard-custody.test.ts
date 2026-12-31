@@ -489,7 +489,7 @@ test("destroyed ships keep deposited goods out of the loss and return them with 
 		base.world,
 		committed,
 		0,
-		deposit,
+		{ action: deposit },
 	);
 	expect(adopted.holdings.commander).toBe(committed.commander.state);
 	expect(adopted.holdings.ladders).toBe(committed.commander.ladders);

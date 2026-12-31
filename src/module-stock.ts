@@ -55,22 +55,27 @@ export interface ModuleStockInput {
 export const moduleKey = (row: ModuleRow): string =>
 	`${row.kind}/${row.size}/${row.grade}`;
 
+export const guaranteedModule = (
+	m: Pick<FittedModule, "size" | "grade" | "module">,
+) =>
+	m.size === 1 &&
+	m.grade === "E" &&
+	[
+		"pulse-laser",
+		"cargo-rack",
+		"cargo-scoop",
+		"rescue-berth",
+		"fuel-tank",
+		"power-plant",
+	].includes(m.module);
+
 export function moduleStock(input: ModuleStockInput): readonly ModuleRow[] {
 	const { station, displayTL, economy, gameTimeMin } = input;
 	const epoch = marketEpoch(station.phaseMin, gameTimeMin);
 	const seed = mix(mix(station.seed, DOMAIN.MODULE_STOCK), epoch);
 	return moduleRows().filter((row) => {
 		if (
-			row.size === 1 &&
-			row.grade === "E" &&
-			[
-				"pulse-laser",
-				"cargo-rack",
-				"cargo-scoop",
-				"rescue-berth",
-				"fuel-tank",
-				"power-plant",
-			].includes(row.kind)
+			guaranteedModule({ module: row.kind, grade: row.grade, size: row.size })
 		)
 			return true;
 		const legacy = EQUIPMENT.find((e) => LEGACY_MODULES[e.name] === row.kind);

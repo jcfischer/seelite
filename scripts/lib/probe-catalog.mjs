@@ -263,7 +263,7 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-outfitting.mjs",
-			"Exercises the live two-pane Equipment tab: slot and stock selection, pre-purchase handling/range/kill-credit comparison, purchase, removal, fitting from hold, resale cost basis and keyboard selection.",
+			"Exercises the live two-pane Equipment tab: slot and stock selection, pre-purchase handling/range/kill-credit comparison, purchase, removal, fitting from hold, resale cost basis and keyboard selection. Exhausts local materials, installs a starter and supplies an upgrade from the hold through reload.",
 			[
 				"outfitting",
 				"equipment",

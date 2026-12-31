@@ -1002,7 +1002,11 @@ import {
 } from "./raider-wreck";
 import { yardActionNamed, yardControls } from "./yard-controls";
 import { yardProjectAt } from "./yard-custody";
-import { adoptYardCommerce, yardCommerceEnvelope } from "./holdings";
+import {
+	type AcceptedTrade,
+	adoptYardCommerce,
+	yardCommerceEnvelope,
+} from "./holdings";
 import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import { buildRelayMesh } from "./relay-mesh";
@@ -5263,6 +5267,7 @@ class Game {
 								type,
 								slot: payload.slot,
 								module: parseModule(payload.module),
+								ticket: payload.ticket,
 							}),
 						);
 					} catch {
@@ -21819,7 +21824,8 @@ class Game {
 			this.yardManufacture &&
 			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
 				action.hull;
-		if (isYardActionType(action.type) || projectPurchase) {
+		const fittingPurchase = result.manufacture && action.type === "buy-module";
+		if (isYardActionType(action.type) || projectPurchase || fittingPurchase) {
 			void this.commitYardStation(
 				action,
 				this.consoleInput(context),
@@ -21850,15 +21856,21 @@ class Game {
 		notice?: string,
 	): Promise<void> {
 		const hullPurchase = action.type === "buy-hull";
+		let stockTrades: AcceptedTrade["stockTrades"];
+		const fitting = action.type === "buy-module";
 		const saved = this.stationCommits.run("yard", {
 			opened: () => {
 				this.stationConsoleMessage = hullPurchase
 					? "Saving hull purchase…"
 					: "Saving yard materials…";
+				if (fitting) this.stationConsoleMessage = "Saving fitting…";
 				this.stationConsoleRevision++;
 				this.updateCockpit();
 			},
-			apply: (envelope) => yardCommerceEnvelope(envelope, input, action),
+			apply: (envelope) =>
+				yardCommerceEnvelope(envelope, input, action, (result) => {
+					stockTrades = result.stockTrades;
+				}),
 			adopt: (committed) =>
 				this.adoptHoldings(
 					adoptYardCommerce(
@@ -21866,13 +21878,15 @@ class Game {
 						this.commerceWorld,
 						committed,
 						input.yardLocation!.galaxyIndex,
-						action,
+						{ action, stockTrades },
 					),
 				),
 		});
 		try {
 			const outcome = saved ? await saved : "unavailable";
-			if (outcome === "committed")
+			if (outcome === "committed" && fitting)
+				this.stationConsoleMessage = "Fitting installed.";
+			else if (outcome === "committed")
 				this.stationConsoleMessage = hullPurchase
 					? (notice ?? "Hull purchased.")
 					: "Yard materials saved.";

@@ -3,6 +3,7 @@
  * default-layout probe (#381 D11): Enter activates the focused slot. */
 import { mkdirSync } from "node:fs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { moduleOrderProbe } from "./lib/module-order-probe.mjs";
 import { probeRescueBerth } from "./lib/probe-rescue-berth.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import {
@@ -571,6 +572,7 @@ try {
 	);
 	check("no browser errors", errors.length === 0);
 	await probeRescueBerth(browser, origin, check);
+	await moduleOrderProbe(browser, origin, check);
 } finally {
 	await browser.close();
 }
