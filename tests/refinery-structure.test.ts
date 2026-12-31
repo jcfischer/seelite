@@ -1,7 +1,8 @@
+import { HULL_SPECS } from "../src/hull";
 import { createHash } from "node:crypto";
 import * as T from "three";
 import { OBB } from "three/addons/math/OBB.js";
-import { IDENTITY_AXES, sweepShip } from "../src/collision";
+import { IDENTITY_AXES, sweepShip, shipPose, hullBox } from "../src/collision";
 import { TriangleGrid } from "../scripts/lib/shipyard-proxies";
 import {
 	proxyContains,
@@ -11,7 +12,7 @@ import {
 	type ProxyPrimitive,
 } from "../src/station-proxy";
 import { MAX_DT } from "../src/units";
-import { add, scale, v3 } from "../src/vec3";
+import { add, scale, v3, sub, normalizeOr } from "../src/vec3";
 import { refineryMemberPose } from "../src/refinery-structure-members";
 import { STATION_GEOMETRY } from "../src/station";
 import { corridorRadiusKm } from "../src/station-interior";
@@ -354,6 +355,35 @@ function clearPath(
 	return true;
 }
 function passage(form: "a" | "b" | "c" | "d", from: number[], to: number[]) {
+	const proxy = stationProxy("refinery", form, 0, 0)!;
+	const a = scale(v3(...from), 0.001),
+		b = scale(v3(...to), 0.001);
+	const velocity = scale(sub(b, a), 1 / MAX_DT),
+		nose = normalizeOr(velocity, v3(0, 0, -1));
+	const pose = { origin: v3(), ...IDENTITY_AXES },
+		hull = HULL_SPECS.courier;
+	const swept = sweepShip(
+		{
+			start: shipPose(a, nose, v3(0, 1, 0)),
+			end: shipPose(b, nose, v3(0, 1, 0)),
+			velStart: velocity,
+			velEnd: velocity,
+			primitives: [hullBox(hull.env, hull.envCentre)],
+		},
+		[
+			{
+				start: pose,
+				end: pose,
+				velStart: v3(),
+				velEnd: v3(),
+				primitives: [...proxy.spinning, ...proxy.static].map(resolverPrimitive),
+			},
+		],
+		MAX_DT,
+	);
+	expect(swept.impacts).toHaveLength(0);
+	expect(swept.ghosts).toHaveLength(0);
+	expect(swept.pos).toEqual(b);
 	expect(stationProxy("refinery", form, 0, 0)!.spinning.length).toBeGreaterThan(
 		refineryStructureMembers(form).length,
 	);
