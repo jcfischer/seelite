@@ -96,10 +96,56 @@ async function block(browser, active) {
 				!(g.frames - drawn >= frames && g.world.gameTime > from)
 			)
 				throw Error("inactive frame sample");
+			const to = g.world.gameTime,
+				drawCount = g.frames - drawn;
+			let catchup;
+			if (active) {
+				const { advanceTo, serializeWorld } = await import(
+					"/src/world-state.ts"
+				);
+				const { unloadFreight } = await import("/src/unload-freight.ts");
+				const start = unloadFreight(
+					advanceTo(
+						dispatchFreight(f.before, f.galaxy, g.industryPolicy, [f.voyage])
+							.world,
+						f.leg.completedAtS,
+					),
+					f.record,
+					[{ route: f.route, instance: 0 }],
+				);
+				const target = start.gameTime + 30 * 86400;
+				g.clockHeld = true;
+				g.commerceWorld = start;
+				g.world.gameTime = target;
+				advanceSystem(g.world.system, target);
+				const slices = [],
+					intervals = [];
+				let previous = await tick();
+				const began = previous;
+				let ready = false;
+				while (!ready) {
+					const begin = performance.now();
+					ready = g.updateTrafficAuthority();
+					slices.push(performance.now() - begin);
+					if (!ready && !g.freightPending()) throw Error("stale quote");
+					const next = await tick();
+					intervals.push(next - previous);
+					previous = next;
+					if (slices.length > 2000) throw Error("refinery replay stalled");
+				}
+				const expected = advanceTo(start, target);
+				const actual = g.commerceWorld;
+				const equivalent =
+					JSON.stringify(serializeWorld(actual)) ===
+					JSON.stringify(serializeWorld(expected));
+				if (!equivalent) throw Error("refinery replay diverged");
+				catchup = { slices, intervals, wallMs: previous - began, equivalent };
+			}
 			return {
+				catchup,
 				from,
-				to: g.world.gameTime,
-				drawn: g.frames - drawn,
+				to,
+				drawn: drawCount,
 				samples,
 				loads: loads.length,
 				renderScale: g.settings.value.renderScale,
