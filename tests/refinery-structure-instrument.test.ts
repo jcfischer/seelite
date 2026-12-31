@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { STATION_TYPES } from "../src/station";
 import { generateGalaxy } from "../src/galaxy";
 import { generateContents } from "../src/system";
+import { assertRefineryStructureWork } from "../scripts/lib/refinery-structure-work.mjs";
 
 const source = readFileSync(
 	new URL("../scripts/measure-refinery-structure.mjs", import.meta.url),
@@ -27,3 +28,35 @@ test("all four focused instrument systems contain their requested refinery form"
 		expect(refinery?.formId === form).toBe(true);
 	}
 });
+
+for (const [form, triangles] of [
+	["a", 1692],
+	["b", 8400],
+	["c", 2328],
+	["d", 1656],
+] as const) {
+	test(`${form}: submitted work requires all four draws and the complete triangle count`, () => {
+		const before = { calls: 125, triangles: 234567 };
+		const after = {
+			calls: before.calls + 4,
+			triangles: before.triangles + triangles,
+		};
+		expect(() =>
+			assertRefineryStructureWork(form, before, after),
+		).not.toThrow();
+		for (const delta of [0, 1, 3, 5])
+			expect(() =>
+				assertRefineryStructureWork(form, before, {
+					...after,
+					calls: before.calls + delta,
+				}),
+			).toThrow("added draw calls");
+		for (const delta of [0, 1, triangles - 1, triangles + 1])
+			expect(() =>
+				assertRefineryStructureWork(form, before, {
+					...after,
+					triangles: before.triangles + delta,
+				}),
+			).toThrow("added triangles");
+	});
+}

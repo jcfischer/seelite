@@ -9,6 +9,11 @@ import {
 	type RefineryMember,
 } from "../src/refinery-structure-members";
 
+const rounded = (value: unknown, factor: number) =>
+	JSON.stringify(value, (_, v) =>
+		typeof v === "number" ? Math.round(v * factor) : v,
+	);
+
 const repository = process.argv[2];
 if (!repository)
 	throw Error("Usage: bun scripts/check-refinery-study.ts <study repository>");
@@ -67,29 +72,15 @@ for (const [form, name] of [
 	);
 	const actual = refineryStructureMembers(form);
 	deepStrictEqual(
-		JSON.parse(
-			JSON.stringify(actual, (_, v) =>
-				typeof v === "number" ? Math.round(v * 1e9) : v,
-			),
-		),
-		JSON.parse(
-			JSON.stringify(expected, (_, v) =>
-				typeof v === "number" ? Math.round(v * 1e9) : v,
-			),
-		),
+		JSON.parse(rounded(actual, 1e9)),
+		JSON.parse(rounded(expected, 1e9)),
 	);
 	console.log(
 		JSON.stringify({
 			form,
 			name,
 			members: expected.length,
-			sha256: createHash("sha256")
-				.update(
-					JSON.stringify(expected, (_, v) =>
-						typeof v === "number" ? Math.round(v * 1e6) : v,
-					),
-				)
-				.digest("hex"),
+			sha256: createHash("sha256").update(rounded(expected, 1e6)).digest("hex"),
 			comparisonToleranceM: 1e-9,
 		}),
 	);

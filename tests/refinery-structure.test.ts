@@ -13,7 +13,10 @@ import {
 } from "../src/station-proxy";
 import { MAX_DT } from "../src/units";
 import { add, scale, v3, sub, normalizeOr } from "../src/vec3";
-import { refineryMemberPose } from "../src/refinery-structure-members";
+import {
+	type RefineryMember,
+	refineryMemberPose,
+} from "../src/refinery-structure-members";
 import { STATION_GEOMETRY } from "../src/station";
 import { corridorRadiusKm, stationInterior } from "../src/station-interior";
 import { REFINERY_STRUCTURE_TILE_M } from "../src/refinery-structure";
@@ -26,6 +29,12 @@ import { SHIPPED_REFINERY_FILES } from "../scripts/lib/shipped-refineries";
 
 const vector = (v: { x: number; y: number; z: number }) =>
 	new T.Vector3(v.x, v.y, v.z);
+
+function memberVertexCount(member: RefineryMember) {
+	return member.pipe
+		? new T.CylinderGeometry(1, 1, 1, 12).getAttribute("position").count
+		: 24;
+}
 
 for (const form of ["a", "b", "c", "d"] as const) {
 	test(
@@ -171,9 +180,7 @@ for (const form of ["a", "b", "c", "d"] as const) {
 				let cursor = 0;
 				for (let j = 0; j < members.length; j++) {
 					const { box, member } = members[j];
-					const vertexCount = member.pipe
-						? new T.CylinderGeometry(1, 1, 1, 12).getAttribute("position").count
-						: 24;
+					const vertexCount = memberVertexCount(member);
 					const points: T.Vector3[] = [];
 					for (let k = 0; k < vertexCount; k++) {
 						const v = new T.Vector3()
@@ -272,10 +279,7 @@ for (const form of ["a", "b", "c", "d"] as const) {
 					for (const member of refineryStructureMembers(form).filter(
 						(m) => m.finish === child.name,
 					)) {
-						const count = member.pipe
-							? new T.CylinderGeometry(1, 1, 1, 12).getAttribute("position")
-									.count
-							: 24;
+						const count = memberVertexCount(member);
 						if (member.pipe) {
 							const sideVertices = 26;
 							const circumference =

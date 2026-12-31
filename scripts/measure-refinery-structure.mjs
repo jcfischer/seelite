@@ -14,6 +14,7 @@ import { treeDeclaration } from "./lib/tree-declaration.mjs";
 import { holdProbeLockOrExit } from "./lib/probe-lock.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
 import { median, seededShuffler } from "./lib/measurement.mjs";
+import { assertRefineryStructureWork } from "./lib/refinery-structure-work.mjs";
 import { assertPlayersRenderer } from "./lib/players-renderer.mjs";
 import {
 	bootedGame,
@@ -367,7 +368,7 @@ async function installRefineryControls(page, form, quality) {
 	);
 }
 
-async function measureView(page, view, { name, quality }) {
+async function measureView(page, view, { form, name, quality }) {
 	await page.evaluate((view) => {
 		if (view === "structure") window.__refineryPlace(0.5);
 		else window.__refineryApproach();
@@ -430,11 +431,8 @@ async function measureView(page, view, { name, quality }) {
 			calls: row[arm][0].calls,
 			triangles: row[arm][0].triangles,
 		};
-	if (
-		view === "structure" &&
-		row.afterSummary.triangles <= row.beforeSummary.triangles
-	)
-		throw Error("The measured structure submitted no new triangles");
+	for (let block = 0; block < blocks; block++)
+		assertRefineryStructureWork(form, row.before[block], row.after[block]);
 	console.log(
 		name,
 		quality,
