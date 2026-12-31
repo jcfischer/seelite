@@ -23,6 +23,7 @@ import {
 } from "./probe-guard.mjs";
 import { installViewFraming } from "./lib/view-placement.mjs";
 import { gameUrl } from "./lib/game-url.mjs";
+import { yardSwitchProbe } from "./lib/yard-switch-probe.mjs";
 import { yardDepositProbe } from "./lib/yard-deposit-probe.mjs";
 
 const origin = process.env.PROBE_ORIGIN ?? "http://127.0.0.1:5343";
@@ -440,7 +441,8 @@ try {
 			!warnings.some((w) => w.includes("?hull=")),
 		`${JSON.stringify(plainState)} · ${warnings.join(" | ")}`,
 	);
-	await yardDepositProbe(plain, check, out);
+	const yardActions = await yardDepositProbe(plain, check, out);
+	await yardSwitchProbe(plain, check, out, yardActions);
 	await plain.close();
 
 	// A direct boot on another world's seed sets the Commander aside, so it is

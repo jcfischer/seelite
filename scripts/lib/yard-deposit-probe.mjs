@@ -195,4 +195,5 @@ export async function yardDepositProbe(page, check, out) {
 		JSON.stringify(last),
 	);
 	await page.screenshot({ path: `${out}/yard-deposit.png` });
+	return { reload, click, openTab };
 }

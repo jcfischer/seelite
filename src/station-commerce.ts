@@ -86,6 +86,9 @@ import {
 
 import {
 	cancelYard,
+	switchYard,
+	awaitingCollection,
+	yardDecision,
 	startYard,
 	yardAddress,
 	depositYard,
@@ -242,10 +245,12 @@ export type YardAction =
 			quantity: number;
 			ticket?: string;
 	  }
-	| { type: "yard-reclaim"; good: string; quantity: number }
-	| { type: "yard-cancel" };
+	| { type: "yard-reclaim"; good: string; quantity: number; ticket: string }
+	| { type: "yard-switch"; hull: HullId; ticket: string }
+	| { type: "yard-cancel"; ticket: string };
 
 const YARD_ACTION_TYPES: ReadonlySet<unknown> = new Set<YardAction["type"]>([
+	"yard-switch",
 	"yard-deposit",
 	"yard-start",
 	"yard-reclaim",
@@ -1311,6 +1316,8 @@ export function hullOffer(
 					input.stationKey,
 				)
 			: undefined;
+	if (project && awaitingCollection(project))
+		return { ...rejected(input, "yard-project"), ...reached };
 	if (project?.status === "open" && project.hull === hull && manufacture)
 		supplied = supplyYard(commander, project, manufacture);
 	const contributed = contribute(supplied, manufacture);
@@ -1366,6 +1373,7 @@ export function hullOffer(
 		const out = transactAtStation(
 			{
 				...input,
+				commitPending: false,
 				commander: state.commander,
 				deficits: state.deficits,
 				action: {
@@ -1465,6 +1473,17 @@ export type ReservableHullOffer =
 export const canReserveFor = (offer: HullOffer): offer is ReservableHullOffer =>
 	!offer.reason || RESERVABLE_HULL_REFUSALS.has(offer.reason);
 
+export function yardSpace(input: ConsoleInput) {
+	const hold = commanderHold(input.commander, input.entrustedT);
+	return Math.max(0, Math.floor(hold.capacityT - hold.usedT));
+}
+export function switchTicket(
+	input: ConsoleInput,
+	p: YardProject,
+	hull: HullId,
+) {
+	return yardDecision(p, `${hull}/${yardSpace(input)}`);
+}
 function yardTransaction(
 	input: ConsoleInput,
 	action: YardAction,
@@ -1485,7 +1504,24 @@ function yardTransaction(
 		input.stationKey,
 	);
 	let commander: CommanderState | null = null;
-	if (action.type === "yard-deposit" || action.type === "yard-start") {
+	if (action.type === "yard-switch") {
+		if (
+			!project ||
+			project.hull === action.hull ||
+			awaitingCollection(project) ||
+			!(PURCHASABLE_HULL_IDS as readonly string[]).includes(action.hull) ||
+			action.ticket !== switchTicket(input, project, action.hull)
+		)
+			return rejected(input, "yard-project");
+		const offer = hullOffer(input, action.hull);
+		if (!canReserveFor(offer)) return rejected(input, offer.reason);
+		commander = switchYard(
+			input.commander,
+			project,
+			action.hull,
+			yardSpace(input),
+		);
+	} else if (action.type === "yard-deposit" || action.type === "yard-start") {
 		if (project && (project.hull !== action.hull || project.status !== "open"))
 			return rejected(input, "yard-project");
 		if (!(PURCHASABLE_HULL_IDS as readonly string[]).includes(action.hull))
@@ -1514,14 +1550,26 @@ function yardTransaction(
 		if (!project) return rejected(input, "yard-project");
 		if (action.type === "yard-cancel") {
 			if (project.status !== "open") return rejected(input, "invalid-quantity");
+			if (
+				project.returnFrom ||
+				action.ticket !== yardDecision(project, "cancel")
+			)
+				return rejected(input, "yard-project");
 			commander = cancelYard(input.commander, project);
-		} else
+		} else {
+			if (action.ticket !== yardDecision(project, action.good))
+				return rejected(input, "invalid-quantity");
 			commander = reclaimYard(
 				input.commander,
 				project,
 				action.good,
 				action.quantity,
 			);
+			if (commander) {
+				const hold = commanderHold(commander, input.entrustedT);
+				if (hold.usedT > hold.capacityT) return rejected(input, "cargo-full");
+			}
+		}
 	}
 	if (!commander) return rejected(input, "invalid-quantity");
 	return { accepted: true, reason: null, commander, deficits: input.deficits };

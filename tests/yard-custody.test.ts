@@ -32,7 +32,11 @@ import {
 } from "../src/station-commerce";
 import { generateContents } from "../src/system";
 import { newWorld } from "../src/world-state";
-import { yardProjectAt, yardProjectText } from "../src/yard-custody";
+import {
+	yardProjectAt,
+	yardProjectText,
+	yardDecision,
+} from "../src/yard-custody";
 
 const SEED = 47;
 const yards = (galaxyIndex = 0) =>
@@ -73,9 +77,22 @@ const act = (i: ConsoleInput, action: StationAction = deposit) =>
 	transactAtStation({ ...i, action });
 const moved = (
 	i: ConsoleInput,
-	action: StationAction = deposit,
+	action:
+		| StationAction
+		| { type: "yard-cancel" }
+		| { type: "yard-reclaim"; good: string; quantity: number } = deposit,
 ): ConsoleInput => {
-	const out = act(i, action);
+	const confirmed: StationAction =
+		action.type === "yard-cancel" || action.type === "yard-reclaim"
+			? {
+					ticket: yardDecision(
+						project(i),
+						action.type === "yard-cancel" ? "cancel" : action.good,
+					),
+					...action,
+				}
+			: action;
+	const out = act(i, confirmed);
 	expect(out.accepted).toBe(true);
 	return { ...i, commander: out.commander };
 };
@@ -149,7 +166,12 @@ test("cancellation keeps a return-only project, and partial reclaim restores bas
 	expect(next.commander.yardProjects).toBeUndefined();
 	expect(accountOf(next.commander)).toEqual(accountOf(i.commander));
 	expect(
-		act(next, { type: "yard-reclaim", good: "Alloys", quantity: 1 }).accepted,
+		act(next, {
+			ticket: "expired",
+			type: "yard-reclaim",
+			good: "Alloys",
+			quantity: 1,
+		}).accepted,
 	).toBe(false);
 });
 
@@ -413,7 +435,12 @@ test("a full hold refuses reclaim and another yard cannot release this yard's ma
 	let i = moved(moved(funded()), { type: "yard-cancel" });
 	const other = { ...input(yards()[1]), commander: i.commander };
 	expect(
-		act(other, { type: "yard-reclaim", good: "Alloys", quantity: 1 }).accepted,
+		act(other, {
+			ticket: "expired",
+			type: "yard-reclaim",
+			good: "Alloys",
+			quantity: 1,
+		}).accepted,
 	).toBe(false);
 	i = {
 		...i,
@@ -422,7 +449,12 @@ test("a full hold refuses reclaim and another yard cannot release this yard's ma
 			acquire(accountOf(i.commander), "Food", 15),
 		),
 	};
-	const full = act(i, { type: "yard-reclaim", good: "Alloys", quantity: 1 });
+	const full = act(i, {
+		type: "yard-reclaim",
+		good: "Alloys",
+		quantity: 1,
+		ticket: yardDecision(project(i), "Alloys"),
+	});
 	expect(full.reason).toBe("cargo-full");
 	expect(full.commander).toBe(i.commander);
 });
@@ -561,7 +593,9 @@ test("each bill accepts its exact native limit and refuses one more owned unit",
 	expect(yardProjectText(project(i))).toBe(
 		`FREIGHTER · Returns · Alloys: ${bill[0].tonnes} t reclaimable · Machinery: ${bill[1].tonnes} t reclaimable · Computers: 1 t reclaimable`,
 	);
-	expect(act(i, { type: "yard-cancel" }).reason).toBe("invalid-quantity");
+	expect(act(i, { ticket: "expired", type: "yard-cancel" }).reason).toBe(
+		"invalid-quantity",
+	);
 	for (const r of bill)
 		i = moved(i, { type: "yard-reclaim", good: r.good, quantity: r.tonnes });
 	expect(accountOf(i.commander)).toEqual(original);
@@ -580,9 +614,16 @@ test("refusals name the unavailable yard, conflicting project and invalid return
 	expect(
 		act(i, { ...deposit, hull: "bogus" as typeof i.commander.hull }).reason,
 	).toBe("hull-unavailable");
-	expect(act(i, { type: "yard-cancel" }).reason).toBe("yard-project");
+	expect(act(i, { ticket: "expired", type: "yard-cancel" }).reason).toBe(
+		"yard-project",
+	);
 	expect(
-		act(i, { type: "yard-reclaim", good: "Alloys", quantity: 1 }).reason,
+		act(i, {
+			ticket: "expired",
+			type: "yard-reclaim",
+			good: "Alloys",
+			quantity: 1,
+		}).reason,
 	).toBe("yard-project");
 	expect(act(i, { ...deposit, quantity: 5 }).reason).toBe("invalid-quantity");
 	const opened = moved(i);
@@ -593,11 +634,21 @@ test("refusals name the unavailable yard, conflicting project and invalid return
 	expect(act(cancelled).reason).toBe("yard-project");
 	for (const quantity of [-1, 0, NaN, Infinity, 2])
 		expect(
-			act(cancelled, { type: "yard-reclaim", good: "Alloys", quantity }).reason,
+			act(cancelled, {
+				type: "yard-reclaim",
+				good: "Alloys",
+				quantity,
+				ticket: yardDecision(project(cancelled), "Alloys"),
+			}).reason,
 		).toBe("invalid-quantity");
 	for (const good of ["Food", "Machinery"])
 		expect(
-			act(cancelled, { type: "yard-reclaim", good, quantity: 1 }).reason,
+			act(cancelled, {
+				type: "yard-reclaim",
+				good,
+				quantity: 1,
+				ticket: yardDecision(project(cancelled), good),
+			}).reason,
 		).toBe("invalid-quantity");
 });
 
@@ -1266,8 +1317,16 @@ test("rounded deposit buttons complete fractional bills and drain non-binary64 c
 	expect(
 		act(pendingOpen, { ...deposit, good: "Computers", quantity: 0.5 }).accepted,
 	).toBe(false);
-	const completedPending = press(pendingOpen, "yard-deposit", "Computers");
+	expect(
+		yardControls(pendingOpen, [hullOffer(pendingOpen, "freighter")]),
+	).not.toContain("DEPOSIT");
+	expect(
+		act(pendingOpen, { ...deposit, good: "Computers", quantity: 0.25 })
+			.accepted,
+	).toBe(false);
+	const collected = press(pendingOpen, "yard-reclaim", "Computers");
+	const completedPending = press(collected, "yard-deposit", "Computers");
 	expect(project(completedPending).deposited.Computers!.totalMass).toBe(
-		massFromNative(0.75, 1000000),
+		massFromNative(1, 1000000),
 	);
 });

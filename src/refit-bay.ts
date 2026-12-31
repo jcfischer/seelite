@@ -1,6 +1,11 @@
 import { finishHullWork } from "./hull-install-work";
-import { Group, Matrix4 } from "three";
-import { boltHead, handhold, tetheredTechnician } from "./eva-fittings";
+import { Group, Matrix4, Vector3 } from "three";
+import {
+	boltHead,
+	handhold,
+	TETHER_ANCHOR,
+	tetheredTechnician,
+} from "./eva-fittings";
 import {
 	FITTING_PAINT as P,
 	FITTING_LAMP as L,
@@ -145,6 +150,7 @@ function cover() {
 }
 
 function inspection() {
+	const bodies: Group[] = [];
 	const k = new FittingKit();
 	k.box(P.carbon, [53.55, 20, 44], [0.68, 8, 4.75], [0, 0, 0], 0.14);
 	for (const s of signs) {
@@ -163,13 +169,21 @@ function inspection() {
 					[0.05, 0.38, 0.08],
 				);
 			k.rod(P.iron, 0.18, [57.14, -1.26, -1.26], [57.34, -1.26, -1.26]);
-			tetheredTechnician(k, 0, 0);
 		});
+		const suit = new FittingKit();
+		const clip = new Vector3(...TETHER_ANCHOR).applyMatrix4(mount);
+		suit.within(
+			new Matrix4().makeTranslation(-clip.x, -clip.y, -clip.z).multiply(mount),
+			() => tetheredTechnician(suit, 0, 0),
+		);
+		const body = group("worker-" + s, suit);
+		body.position.copy(clip);
+		bodies.push(body);
 		k.box(P.iron, [54, 20 + s * 3.66, 44], [0.48, 0.42, 4]);
 		k.lamp(L.white, [54.25, 20 + s * 3.66, 44], [0.08, 0.15, 2.68]);
 		k.lamp(0xff6528, [54.25, 20 + s * 3.66, 45.7], [0.1, 0.2, 0.28]);
 	}
-	return group("refit-inspection", k);
+	return group("refit-inspection", k).add(...bodies);
 }
 
 function group(name: string, k: FittingKit) {

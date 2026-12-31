@@ -71,9 +71,9 @@ test("yard controls disclose the project and route native quantities through sta
 });
 test("the action decoder refuses malformed, mismatched and non-purchasable payloads", () => {
 	for (const action of [
-		{ type: "yard-cancel" },
+		{ type: "yard-cancel", ticket: "a" },
 		{ type: "yard-deposit", hull: "freighter", good: "Alloys", quantity: 0.5 },
-		{ type: "yard-reclaim", good: "Alloys", quantity: 1 },
+		{ type: "yard-reclaim", good: "Alloys", quantity: 1, ticket: "b" },
 	] as const)
 		expect(yardActionNamed(action.type, JSON.stringify(action))).toEqual(
 			action,
@@ -119,7 +119,10 @@ const actions = (html: string) => {
 		return decoded!;
 	});
 	const stray = html
-		.replace(/<p>[\s\S]*?<\/p>|<button[\s\S]*?<\/button>/g, "")
+		.replace(
+			/<summary>[\s\S]*?<\/summary>|<p>[\s\S]*?<\/p>|<button[\s\S]*?<\/button>/g,
+			"",
+		)
 		.replace(/<[^>]*>/g, "")
 		.trim();
 	expect(stray).toBe("");
@@ -144,7 +147,8 @@ test("each rendered button carries the selected hull, good and bounded quantity"
 	const offers = [hullOffer(i, "freighter"), hullOffer(i, "miner")];
 	expect(actions(yardControls(i, offers))).toEqual([
 		{ type: "yard-deposit", hull: "freighter", good: "Alloys", quantity: 0.25 },
-		{ type: "yard-cancel" },
+		{ type: "yard-switch", hull: "miner", ticket: expect.any(String) },
+		{ type: "yard-cancel", ticket: expect.any(String) },
 	]);
 	const p = i.commander.yardProjects![0];
 	i = { ...i, commander: cancelYard(i.commander, p) };
@@ -152,6 +156,7 @@ test("each rendered button carries the selected hull, good and bounded quantity"
 	expect(returned.every((a) => a.type === "yard-reclaim")).toBe(true);
 	expect(returned).toContainEqual({
 		type: "yard-reclaim",
+		ticket: expect.any(String),
 		good: "Alloys",
 		quantity: 1,
 	});
@@ -165,7 +170,12 @@ test("each rendered button carries the selected hull, good and bounded quantity"
 	})!;
 	i = { ...i, commander: cancelYard(reserved, reserved.yardProjects![0]) };
 	expect(actions(yardControls(i, offers))).toEqual([
-		{ type: "yard-reclaim", good: "Alloys", quantity: 0.25 },
+		{
+			type: "yard-reclaim",
+			good: "Alloys",
+			quantity: 0.25,
+			ticket: expect.any(String),
+		},
 	]);
 });
 
