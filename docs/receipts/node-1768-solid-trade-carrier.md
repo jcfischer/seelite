@@ -134,5 +134,31 @@ passes 0.47 to 0.54 km from the carrier's centre. The longest flight step, with 
 search beside the solid carrier in it, took 9.4 to 13.7 ms, against 1.6 to 2.4 ms without.
 Figures are in `after-1765/browser/after-1765.json`.
 
-These flights step the game by script. **Frame times of the game's own animation loop
-during a search beside the solid carrier are not measured yet.**
+## Frame times beside the solid carrier
+
+The flights above step the game by script. Here the game's own animation loop flew, on
+the GPU lane at 1280 by 800, from the twelve starts round the carrier whose busiest
+search tick rehearses the most flight. A frame is late when it takes over one and a half
+times the usual frame of about 11 ms. The control is the same ship at rest with the
+computer off.
+
+| Case, carrier solid | Searching frames | Late while searching | Late, control | Longest while searching | Longest, control | Search per frame, median and worst |
+|---|---|---|---|---|---|---|
+| a, Courier | 80 | 8.8 % | 12.2 % | 27.4 ms | 27.3 ms | 0.7, 3.7 ms |
+| b, freighter | 158 | 11.4 % | 16.3 % | 27.4 ms | 42.6 ms | 1.7, 10.4 ms |
+| f, miner | 117 | 16.2 % | 14.3 % | 27.3 ms | 42.0 ms | 1.9, 5.3 ms |
+
+The search beside the carrier does not make frames late more often than the ship at
+rest does. No search took over 16.7 ms, and there were no impacts and no page errors.
+
+- **No pair to compare with.** With the carrier not solid, only 2 of the 36 runs searched
+  at all, for 11 frames. That is why the control is the comparison.
+- **Thirteen of the 36 solid runs were cut short** after one or two searching frames,
+  because the clearance ran out. The script jumps the clock to bring the carrier back,
+  and a clearance from the run before was then about to lapse. The 23 runs that were
+  not cut have 341 of the 355 searching frames. Their late shares are 9.2 %, 11.8 % and
+  16.1 %.
+- Solid was measured before not solid at every start, so warm-up would count against
+  the solid case.
+
+Figures are in `after-1765/browser/carrier-frames.json`.
