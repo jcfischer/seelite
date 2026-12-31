@@ -13,6 +13,7 @@ import { wreckCueMarkup, WRECK_CUE_STYLE, type WreckCue } from "./scanner-view";
 import {
 	boardBody,
 	REQUESTS_STYLE,
+	ageText,
 	requestCue,
 	type RequestsView,
 	journalBody,
@@ -1312,7 +1313,10 @@ export class LiveCockpit {
 		const elements = this.elements;
 		if (!elements) return;
 		for (const age of elements.requestAges) {
-			const text = `${Math.max(0, Math.floor((state.requests?.now ?? 0) - Number(age.dataset.liveRequestAge)))}s old`;
+			const text = ageText(
+				state.requests?.now ?? 0,
+				Number(age.dataset.liveRequestAge),
+			);
 			if (age.textContent !== text) age.textContent = text;
 		}
 		if (elements.director)

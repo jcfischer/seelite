@@ -13,24 +13,29 @@
  * a check on the branch.
  */
 import { describe, expect, test } from "bun:test";
-import { generateGalaxy } from "../src/galaxy";
-import { bindSalvage } from "../src/jobs";
+import type { JournalArc } from "../src/arc-journal";
+import type { CarrierKey } from "../src/carrier-key";
 import { derelictSlots } from "../src/derelict-slots";
+import { generateGalaxy } from "../src/galaxy";
+import type { HoldSummary } from "../src/hold";
+import { bindSalvage } from "../src/jobs";
+import {
+	type AcceptedRequest,
+	emptyRequests,
+	nextAction,
+} from "../src/requests";
 import {
 	aboardFor,
 	arcThreads,
 	deliverAction,
 	equipmentReadout,
 	journalBody,
-	requestCue,
 	type LiveArc,
 	type RequestsView,
+	requestCue,
+	requestsPageKey,
+	trackedSubject,
 } from "../src/requests-view";
-import { nextAction, type AcceptedRequest } from "../src/requests";
-import { emptyRequests } from "../src/requests";
-import type { JournalArc } from "../src/arc-journal";
-import type { CarrierKey } from "../src/carrier-key";
-import type { HoldSummary } from "../src/hold";
 import {
 	boardContext,
 	firstOffer,
@@ -93,12 +98,64 @@ const ARC: JournalArc = {
 const arcIn = (arc: JournalArc, extra: Partial<RequestsView> = {}): string =>
 	journalBody(arcViewIn({ 'arc"id': arc }, extra));
 
+const tracking = (
+	arcsById: RequestsView["state"]["arcsById"],
+): RequestsView["state"] => ({
+	...emptyRequests(),
+	arcsById,
+	trackedRequestId: "a",
+});
+
+const unticked = (html: string): string =>
+	html.replace(/<span data-live-request-age="[^"]*">([^<]*)<\/span>/g, "$1");
+
+describe("a pursuit lead's age ticks in place (node #1706)", () => {
+	const flying = arcViewIn({ a: ARC }, { state: tracking({ a: ARC }) });
+	const AGE = '<span data-live-request-age="20">5s old</span>';
+
+	test("the Journal thread and the cue hand the age to the live updater", () => {
+		expect(arcIn(ARC)).toContain(
+			`Lead from Control &lt;East&gt;, ${AGE}. Dock at Port &lt;North&gt;.`,
+		);
+		expect(requestCue(flying)).toContain(
+			`Lead from Control &lt;East&gt;, ${AGE}. Dock at Port &lt;North&gt;.`,
+		);
+	});
+
+	test("the plain-text lines carry no markup", () => {
+		const plain = "Lead from Control <East>, 5s old. Dock at Port <North>.";
+		expect(arcThreads(flying)[0].now).toBe(plain);
+		const tracked = trackedSubject(flying);
+		if (tracked?.kind !== "pursuit") throw new Error("Missing pursuit");
+		expect(tracked.line).toBe(plain);
+	});
+
+	test("a paused pursuit has no age to tick", () => {
+		const paused: JournalArc = {
+			...ARC,
+			status: "dormant",
+			current: { kind: "step", offerId: "step" },
+		};
+		expect(arcIn(paused)).not.toContain("data-live-request-age");
+		expect(
+			requestCue(arcViewIn({ a: paused }, { state: tracking({ a: paused }) })),
+		).not.toContain("data-live-request-age");
+	});
+
+	test("a passing second does not rebuild the Journal", () => {
+		const view = arcViewIn({ a: ARC });
+		expect(requestsPageKey("Journal", { ...view, now: 900 })).toBe(
+			requestsPageKey("Journal", view),
+		);
+	});
+});
+
 test("a pursuit's lead says nothing is here only while docked at the station it names with no step on the Board", () => {
 	const here = COURIER.requester;
 	const NOTHING = "Nothing here for this pursuit right now.";
 	const DOCK = "Dock at Port &lt;North&gt;.";
 	const line = (extra: Partial<RequestsView>) =>
-		arcIn(ARC, extra).match(
+		unticked(arcIn(ARC, extra)).match(
 			/Lead from Control &lt;East&gt;, 5s old\. ([^<]*)</,
 		)?.[1];
 	expect(line({ docked: here, arcIdsWithStep: [] })).toBe(NOTHING);
@@ -115,7 +172,7 @@ test("a pursuit's lead says nothing is here only while docked at the station it 
 });
 
 test("a pursuit thread shows the lead's source, age and named destination, and offers to give it up", () => {
-	const html = arcIn(ARC);
+	const html = unticked(arcIn(ARC));
 	expect(html).toContain('data-live-arc="arc&quot;id"');
 	expect(html).toContain("Why &lt;here&gt;?");
 	expect(html).toContain(
@@ -126,7 +183,7 @@ test("a pursuit thread shows the lead's source, age and named destination, and o
 	expect(html).not.toContain("Drop arc");
 	if (ARC.status !== "open" || ARC.current.kind !== "lead") throw new Error();
 	const { requesterName: _unnamed, ...unnamed } = ARC.current;
-	expect(arcIn({ ...ARC, current: unnamed })).toContain(
+	expect(unticked(arcIn({ ...ARC, current: unnamed }))).toContain(
 		"Lead from Control &lt;East&gt;, 5s old. Dock at the station it names.",
 	);
 	expect(
@@ -147,7 +204,7 @@ test("a pursuit thread shows the lead's source, age and named destination, and o
 			},
 		}),
 	).toContain("Port &lt;North&gt;");
-	expect(arcIn(ARC, { now: 19 })).toContain(", 0s old.");
+	expect(unticked(arcIn(ARC, { now: 19 }))).toContain(", 0s old.");
 });
 
 test("open pursuits come before dormant ones, and a dormant step offers Reaccept", () => {
@@ -636,7 +693,7 @@ describe("an arc is one thread in the Requests tab", () => {
 			expect(next).toBeGreaterThan(seen);
 			seen = next;
 		}
-		expect(row.slice(nowAt)).toContain(thread.now);
+		expect(unticked(row.slice(nowAt))).toContain(thread.now);
 	});
 
 	test("a short trail names no earlier steps, and an arc with none finished shows no trail", () => {

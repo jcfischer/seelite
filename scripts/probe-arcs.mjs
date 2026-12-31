@@ -539,6 +539,43 @@ try {
 			!(await threads.first().innerText()).includes("arc"),
 	);
 	await page.screenshot({ path: `${out}/01-lead.png` });
+	const journalTick = await page.evaluate((left) => {
+		const g = window.__seelite;
+		const squeeze = document.createElement("style");
+		squeeze.textContent = ".lc-requests { max-height: 120px; }";
+		document.head.append(squeeze);
+		const find = (selector) => document.querySelector(`${left} ${selector}`);
+		const journal = find("[data-live-journal]");
+		const age = find("[data-live-arc-now] [data-live-request-age]");
+		find('[data-live-request-action="drop-arc"]').focus();
+		journal.scrollTop = 40;
+		const before = {
+			text: age?.textContent,
+			scroll: journal.scrollTop,
+			focused: document.activeElement,
+		};
+		g.step(2);
+		g.updateCockpit();
+		const after = {
+			ticked: age?.textContent !== before.text,
+			kept:
+				find("[data-live-journal]") === journal &&
+				age?.isConnected === true &&
+				document.activeElement === before.focused,
+			scroll: journal.scrollTop,
+			text: `${before.text} -> ${age?.textContent}`,
+		};
+		squeeze.remove();
+		return {
+			...after,
+			held: before.scroll > 0 && after.scroll === before.scroll,
+		};
+	}, LEFT);
+	check(
+		"the lead's age counts up in place, keeping focus and scroll",
+		journalTick.ticked && journalTick.kept && journalTick.held,
+		JSON.stringify(journalTick),
+	);
 	const bonus = lead.answerPayoutCr;
 
 	let finalPaid = null;
@@ -758,6 +795,25 @@ try {
 				?.textContent,
 		}));
 		await page.screenshot({ path: `${out}/02b-cue-tracks-lead.png` });
+		const cueTick = await page.evaluate(() => {
+			const g = window.__seelite;
+			const age = document.querySelector(
+				"[data-live-request-cue-lead] [data-live-request-age]",
+			);
+			const before = age?.textContent;
+			g.step(2);
+			g.updateCockpit();
+			return {
+				ticked: age?.textContent !== before,
+				kept: age?.isConnected === true,
+				text: `${before} -> ${age?.textContent}`,
+			};
+		});
+		check(
+			"the cue's lead age counts up in place",
+			cueTick.ticked && cueTick.kept,
+			JSON.stringify(cueTick),
+		);
 		check(
 			"the cue carried to the pursuit and shows its lead line",
 			carried.pursuit &&

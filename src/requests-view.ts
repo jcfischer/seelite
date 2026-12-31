@@ -6,11 +6,13 @@
  * and the distance — and the simulate-a-stage controls are gone, because the
  * stage is satisfied by flying there.
  */
-import type { Notice } from "./incident-reports";
+
 import { type JournalArc, liveArcNaming, MAX_OPEN_ARCS } from "./arc-journal";
 import { DERELICT_SALVAGER_S } from "./derelict-slots";
 import { escapeHtml as esc } from "./escape-html";
+import type { ShownHandoff } from "./freighter-incident";
 import { aboardForOffer, type HoldSummary } from "./hold";
+import type { Notice } from "./incident-reports";
 import {
 	deliverableOf,
 	type JobStationRef,
@@ -19,7 +21,6 @@ import {
 	SALVAGE_OFFER_WINDOW_S,
 } from "./jobs";
 import type { ShipmentLead } from "./missing-shipment-clues";
-import type { ShownHandoff } from "./freighter-incident";
 import {
 	type AcceptedRequest,
 	acceptableAgain,
@@ -417,6 +418,7 @@ export interface ArcThread {
 	earlier: number;
 	/** The lead line, the paused sentence, or empty while a step is under way. */
 	now: string;
+	nowHtml: string;
 	/** The offer id of its current stage, when that stage is a step. */
 	step: string | null;
 	reaccept: string | null;
@@ -429,18 +431,33 @@ const stepTitle = (state: RequestsState, offerId: string): string =>
 type LeadLineView = Pick<RequestsView, "now" | "stationName"> &
 	Partial<Pick<RequestsView, "docked">>;
 
+/** How long ago something was seen, in the words every ticking age uses. */
+export const ageText = (now: number, sinceS: number): string =>
+	`${Math.max(0, Math.floor(now - sinceS))}s old`;
+
+interface Sentence {
+	text: string;
+	html: string;
+}
+
+const fixedSentence = (text: string): Sentence => ({ text, html: esc(text) });
+
 const leadLine = (
 	arc: LiveArc,
 	{ now, stationName, docked = null }: LeadLineView,
 	stepOnBoard?: boolean,
-): string | null => {
+): Sentence | null => {
 	if (arc.current.kind !== "lead") return null;
 	const { requester, requesterName, source, observedAt } = arc.current;
 	const nothingHere = stepOnBoard === false && sameStation(docked, requester);
 	const advice = nothingHere
 		? "Nothing here for this pursuit right now."
 		: `Dock at ${requesterName ?? stationName?.(requester) ?? "the station it names"}.`;
-	return `Lead from ${source}, ${Math.max(0, Math.floor(now - observedAt))}s old. ${advice}`;
+	const age = ageText(now, observedAt);
+	return {
+		text: `Lead from ${source}, ${age}. ${advice}`,
+		html: `Lead from ${esc(source)}, <span data-live-request-age="${observedAt}">${age}</span>. ${esc(advice)}`,
+	};
 };
 
 const PAUSED =
@@ -460,6 +477,7 @@ export function arcThreads(
 		const finished = arc.finishedStepOfferIds;
 		const lead = leadLine(arc, view, view.arcIdsWithStep?.includes(id));
 		const step = arc.current.kind === "step" ? arc.current.offerId : null;
+		const stage = lead ?? fixedSentence(arc.status === "dormant" ? PAUSED : "");
 		out.push({
 			id,
 			question: arc.question,
@@ -468,7 +486,8 @@ export function arcThreads(
 				.slice(-TRAIL_STEPS)
 				.map((offerId) => stepTitle(view.state, offerId)),
 			earlier: Math.max(0, finished.length - TRAIL_STEPS),
-			now: lead ?? (arc.status === "dormant" ? PAUSED : ""),
+			now: stage.text,
+			nowHtml: stage.html,
 			step,
 			reaccept: arc.status === "dormant" ? step : null,
 			tip: arc.followUp !== undefined && arc.current.kind === "lead",
@@ -498,7 +517,7 @@ const pursuitOf = (state: RequestsState, id: string): LiveArc | null =>
 /** What the cockpit cue is tracking: one job, or the pursuit it carried to. */
 export type Tracked =
 	| { kind: "job"; request: AcceptedRequest; question: string | null }
-	| { kind: "pursuit"; question: string; line: string };
+	| { kind: "pursuit"; question: string; line: string; lineHtml: string };
 
 const trackedJob = (state: RequestsState): AcceptedRequest | null => {
 	const id = state.trackedRequestId;
@@ -550,10 +569,12 @@ export function trackedSubject(
 	const id = state.trackedRequestId;
 	const arc = id ? pursuitOf(state, id) : null;
 	if (!arc) return null;
+	const line = leadLine(arc, view) ?? fixedSentence(PAUSED);
 	return {
 		kind: "pursuit",
 		question: arc.question,
-		line: leadLine(arc, view) ?? PAUSED,
+		line: line.text,
+		lineHtml: line.html,
 	};
 }
 
@@ -563,7 +584,7 @@ export function requestCue(view?: RequestsView): string {
 	if (!tracked) return "";
 	const label = "<small>TRACKING</small>";
 	if (tracked.kind === "pursuit")
-		return `<aside class="lc-request-cue" data-live-request-cue data-live-request-cue-pursuit><small>TRACKING</small><strong>${esc(tracked.question)}</strong><span data-live-request-cue-lead>${esc(tracked.line)}</span></aside>`;
+		return `<aside class="lc-request-cue" data-live-request-cue data-live-request-cue-pursuit><small>TRACKING</small><strong>${esc(tracked.question)}</strong><span data-live-request-cue-lead>${tracked.lineHtml}</span></aside>`;
 	const { request, question } = tracked;
 	return `<aside class="lc-request-cue" data-live-request-cue>${label}<strong>${esc(request.terms.title)}</strong>${esc(nextAction(request))}${question ? `<em data-live-request-cue-arc>${esc(question)}</em>` : ""}</aside>`;
 }
@@ -789,7 +810,7 @@ const pursuitBlock = (
 	step: RequestOffer | null,
 ): string => {
 	const stage = thread.now
-		? `<span data-live-arc-now>${esc(thread.now)}</span>`
+		? `<span data-live-arc-now>${thread.nowHtml}</span>`
 		: "";
 	const controls = `${thread.reaccept ? button("accept", thread.reaccept, "Reaccept") : ""}${button("drop-arc", thread.id, thread.tip ? "Decline tip" : "Give up pursuit")}`;
 	return `<p class="lc-request-arc" data-live-arc="${esc(thread.id)}" data-live-arc-status="${thread.status}"><strong>${esc(thread.question)}</strong> ${trailLine(thread)}${stage}${step ? requestRow(view, step, selectedId, trackedId) : ""}<span class="lc-request-actions">${controls}</span></p>`;
