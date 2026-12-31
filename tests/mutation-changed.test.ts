@@ -14,6 +14,7 @@ import {
 	mutationBudget,
 	mutationConcurrency,
 	mutationShard,
+	quickestFirst,
 	quickTests,
 	runWithin,
 	shardFiles,
@@ -404,6 +405,40 @@ test("second", () => writeFileSync(${JSON.stringify(marker)}, "ran"));`,
 		const run = spawnSync("sh", ["-c", command], { cwd: dir });
 		expect(run.status).not.toBe(0);
 		expect(() => readFileSync(marker)).toThrow();
+	});
+
+	test("a mutant's run starts no later file once one has failed, and fails if only the last does", () => {
+		const dir = mkdtempSync(join(tmpdir(), "mutation-order-"));
+		const file = (name: string, passes: boolean) =>
+			writeFileSync(
+				join(dir, name),
+				`import { test, expect } from "bun:test";
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(join(dir, `${name}.ran`))}, "");
+test("one", () => expect(${passes}).toBe(true));`,
+			);
+		file("a.test.ts", true);
+		file("b.test.ts", false);
+		const run = (...tests: string[]) => {
+			const { command } = strykerConfig(
+				"src/a.ts",
+				[{ start: 1, end: 1 }],
+				tests,
+				"r",
+			).commandRunner;
+			return spawnSync("sh", ["-c", command], { cwd: dir }).status;
+		};
+		expect(run("b.test.ts", "a.test.ts")).not.toBe(0);
+		expect(() => readFileSync(join(dir, "a.test.ts.ran"))).toThrow();
+		expect(run("a.test.ts", "b.test.ts")).not.toBe(0);
+		expect(run("a.test.ts")).toBe(0);
+	});
+
+	test("the quickest test runs first, and one without a timing before it", () => {
+		const timings = { "slow.test.ts": 900, "quick.test.ts": 20 };
+		expect(
+			quickestFirst(["slow.test.ts", "quick.test.ts", "new.test.ts"], timings),
+		).toEqual(["new.test.ts", "quick.test.ts", "slow.test.ts"]);
 	});
 
 	test("the budget is optional, in whole minutes, and positive", () => {
