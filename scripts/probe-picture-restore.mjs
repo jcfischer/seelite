@@ -22,7 +22,7 @@ const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 const URL = gameUrl(
 	ORIGIN,
-	{ seed: 47, raider: "off", "models-full": true },
+	{ seed: 47, raider: "off", "models-full": false, "shipyards-full": true },
 	{ override: process.env.PROBE_URL },
 );
 const LIT_AGAIN = 0.9;
@@ -34,8 +34,11 @@ const { check, watch, exit } = tally();
 const page = await browser.newPage({ viewport: { width: 900, height: 620 } });
 watch(page);
 await page.goto(URL, { waitUntil: "load" });
-await bootedGame(page);
-await page.waitForFunction(() => !window.__seelite.nebulaPending);
+await bootedGame(page, 90000);
+await page.waitForFunction(() => {
+	const g = window.__seelite;
+	return !g.nebulaPending && g.shipyardModelsSettled;
+});
 await page.keyboard.press("v");
 
 const result = await page.evaluate(async () => {

@@ -25,7 +25,7 @@ shipyard lightmaps) did not come back either.
 ## What is restored, and how
 
 `src/gpu-sources.ts` owns all of it. `tests/gpu-sources.test.ts` scans the source and
-fails a model loader, a canvas texture or a bitmap decode that is not kept there.
+fails a model loader, a canvas texture or a bitmap decode made anywhere else.
 
 | Source | Way back |
 | --- | --- |
@@ -51,6 +51,10 @@ a plain grey stand-in, and a line asks the player to reload.
 **Requests.** The shared images and lightmaps are files of the bundle, served with
 an immutable cache header. Offline, they come from the browser's cache; if it has
 dropped them, the line above is shown.
+
+**A wait that never ended.** `compile-when-ready.ts` polled the programs of the lost
+context. Those threw out of the timer or never reported ready, so a station held
+back for its warm-up stayed undrawn. A lost context now ends the wait.
 
 ## Checks
 
