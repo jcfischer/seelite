@@ -1,10 +1,12 @@
+import { catchupReport } from "./measure-freight-catchup";
 import {
 	freightVoyage,
 	fenceOutside,
 	industrialIncident,
 } from "../tests/helpers/freight-voyage";
 import { unloadFreight } from "../src/unload-freight";
-import { loseFreight } from "../src/load-freight";
+import { dispatchFreight, loseFreight } from "../src/load-freight";
+import { RECOVERY_HALF_LIFE_S } from "../src/stock-recovery";
 import { freightLoadId, type FreightLoad } from "../src/freight-state";
 import { carrierKey } from "../src/carrier-key";
 import { accountOf, displayAmount } from "../src/commodity-pools";
@@ -30,6 +32,7 @@ import { hullReachFrom } from "../src/hull-reach";
 import { buildHaulerPlans } from "../src/inter-system-traffic";
 import { emptyPending, rungsOf } from "../src/ladder";
 import {
+	commodity,
 	hasMarket,
 	marketStationOf,
 	marketRow,
@@ -57,6 +60,7 @@ import { stationMarketScreen } from "../src/station-console";
 import { generateContents, type Station } from "../src/system";
 import {
 	advanceTo,
+	freightStock,
 	identifyMissingShipment,
 	newWorld,
 	parseWorld,
@@ -672,6 +676,64 @@ function stolenUnloadingReport() {
 	}));
 }
 
+export function recoveryReport() {
+	const f = freightVoyage();
+	const port = f.voyage.from;
+	const market = marketStationOf(
+		generateContents(f.record).stations.find(
+			(s) => carrierKey(f.record.index, s.localCarrierId) === port,
+		)!,
+		f.record.seed,
+	);
+	const shocked = (recovery: boolean) =>
+		dispatchFreight(
+			f.before,
+			f.galaxy,
+			{ freight: true, manufacture: false, recovery },
+			[f.voyage],
+		).world;
+	const worlds = { control: shocked(false), candidate: shocked(true) };
+	const overlayOf = (world: WorldState, good: string) =>
+		world.galaxies[0].freight!.stations[port]?.goods[good] ?? 0;
+	const [good] = Object.keys(
+		worlds.control.galaxies[0].freight!.stations[port].goods,
+	).sort((a, b) => overlayOf(worlds.control, a) - overlayOf(worlds.control, b));
+	const shock = overlayOf(worlds.control, good);
+	const samples = [0, 1, 2, 3, 4].map((periods) => {
+		const sample = (start: WorldState) => {
+			const world = advanceTo(
+				start,
+				f.leg.departureAtS + periods * RECOVERY_HALF_LIFE_S,
+			);
+			const baseline = marketRow(
+				commodity(good),
+				f.record.economy,
+				market,
+				world.gameTime / 60,
+			).quantity;
+			const overlay = overlayOf(world, good);
+			return {
+				baseline,
+				overlay,
+				supplied: overlay - shock,
+				stock: freightStock(world, 0, port, good, baseline),
+			};
+		};
+		return {
+			periods,
+			control: sample(worlds.control),
+			candidate: sample(worlds.candidate),
+		};
+	});
+	return {
+		fixture: "seed 47 / system 2 / local freighter / first outbound origin",
+		port,
+		good,
+		shock,
+		samples,
+	};
+}
+
 function summarize(samples: Sample[]) {
 	return samples.map(
 		({ saves: _saves, lossSave: _lossSave, trades, existing, ...rest }) => ({
@@ -703,6 +765,8 @@ if (import.meta.main) {
 			candidate: summarize(candidate),
 			freight: freightReport(worldSeeds(2)),
 			unloading: unloadFreightReport(),
+			recovery: recoveryReport(),
+			catchup: catchupReport(worldSeeds(8)),
 		}),
 	);
 }

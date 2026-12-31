@@ -60,6 +60,8 @@ let reachable: Record<string, HailTarget>;
 let said: string[];
 let tones: number;
 let asked: string[];
+let heardReports: string[][];
+let reports: SpeakerFacts["reports"];
 let own: SpeakerFacts["own"];
 let radio: CommsControl;
 
@@ -73,11 +75,12 @@ const host: CommsHost = {
 	targetId: () => selectedId,
 	target: () => selected,
 	reach: (id) => reachable[id] ?? null,
-	facts: () => ({ own, record: {}, reports: [], found: new Set() }),
+	facts: () => ({ own, record: {}, reports, found: new Set() }),
 	requestDocking: (id) => {
 		asked.push(id);
 		return "Clearance granted. Proceed to your berth.";
 	},
+	hearReport: (party, report) => heardReports.push([party.id, report.id]),
 	offerAid: (id) => {
 		asked.push(`aid ${id}`);
 		return "Thank you.";
@@ -122,6 +125,8 @@ beforeEach(() => {
 	said = [];
 	tones = 0;
 	asked = [];
+	heardReports = [];
+	reports = [];
 	radio = new CommsControl(host);
 	radio.step(0);
 });
@@ -935,4 +940,30 @@ describe("the radio from the Comms page", () => {
 		radio.step(0);
 		expect([radio.onHold, pressed("raanar")]).toEqual(["RAANAR, on hold", []]);
 	});
+});
+
+test("news the pilot is told reaches the game with its speaker, and silence does not", () => {
+	const report = {
+		id: "r1",
+		kind: "mayday",
+		source: "QUERIOR",
+		atS: 40,
+		operands: { system: { text: "Lave", fact: 1 } },
+	};
+	own = { voyage: { text: "", fact: 1 } };
+	reports = [report];
+	const ask = () => {
+		selected = target(RAANAR);
+		radio.talk();
+		radio.step(20);
+		radio.choose("topic:freighter-news");
+	};
+	ask();
+	const party = RAANAR.speaker.party.id;
+	expect(heardReports).toEqual([[party, "r1"]]);
+	radio.step(20);
+	radio.choose("end");
+	radio.step(20);
+	ask();
+	expect(heardReports).toHaveLength(1);
 });

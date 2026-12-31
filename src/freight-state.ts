@@ -4,6 +4,13 @@ import { CARGO_COMMODITIES, type Commodity, QUANTITY_CAP } from "./market";
 import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
 import type { Provenance } from "./world-state";
 import { type DeficitMap, parseDeficits } from "./deficits";
+import {
+	disagreeingGood,
+	isEmptyFreightStation,
+	moveRecovering,
+	recovers,
+	type RecoveryAnchor,
+} from "./stock-recovery";
 
 /** Rows a galaxy may hold at once: loads in transit plus unrecovered losses. */
 export const FREIGHT_LOAD_LIMIT = 256;
@@ -53,11 +60,13 @@ export interface FreightStation {
 	goods: Record<string, number>;
 	remainder?: Record<string, number>;
 	nextEventAtS?: number;
+	recovery?: Record<string, RecoveryAnchor>;
 }
 
 /** One galaxy's freight. Absent from the envelope until the first commit. */
 export interface FreightState {
 	stockDeficits?: DeficitMap;
+	recovering?: true;
 	activatedAtS: number;
 	loads: FreightLoad[];
 	cursors: Record<CarrierKey, FreightCursor>;
@@ -182,9 +191,14 @@ const addGoods = (
 	state: FreightState,
 	station: CarrierKey,
 	deltas: Readonly<Record<string, number>>,
+	when: { atS: number; now: number },
 ) => {
 	const row = state.stations[station] ?? { goods: {} };
 	for (const [good, units] of Object.entries(deltas)) {
+		if (state.recovering && recovers(good)) {
+			moveRecovering(row, good, units, when);
+			continue;
+		}
 		const next = (row.goods[good] ?? 0) + units;
 		if (next === 0) delete row.goods[good];
 		else row.goods[good] = next;
@@ -202,12 +216,7 @@ const compact = (state: FreightState) => {
 				if (part === 0) delete row.remainder[good];
 		if (row.remainder && !Object.keys(row.remainder).length)
 			delete row.remainder;
-		if (
-			!Object.keys(row.goods).length &&
-			!row.remainder &&
-			row.nextEventAtS === undefined
-		)
-			delete state.stations[key as CarrierKey];
+		if (isEmptyFreightStation(row)) delete state.stations[key as CarrierKey];
 	}
 };
 
@@ -242,6 +251,7 @@ const short = (
 function loadCargo(
 	state: FreightState,
 	{ load, available }: Extract<FreightEvent, { kind: "load" }>,
+	now: number,
 ): FreightRefusal | undefined {
 	if (load.manifest === undefined && load.lines.every((l) => l.units === 0))
 		fail("a load holds nothing outstanding");
@@ -269,6 +279,7 @@ function loadCargo(
 		state,
 		load.from,
 		Object.fromEntries(load.lines.map((l) => [l.good, -l.units])),
+		{ atS: now, now },
 	);
 }
 
@@ -316,6 +327,7 @@ function settleLoad(
 			state,
 			event.station ?? load.to,
 			Object.fromEntries(load.lines.map((l) => [l.good, l.units])),
+			{ atS: event.completedAtS ?? now, now },
 		);
 		terminal(state, load, "delivered", event.completedAtS ?? now);
 		state.loads.splice(at, 1);
@@ -333,7 +345,7 @@ function settleLoad(
 		state.loads.splice(at, 1);
 		return;
 	}
-	if (event.kind === "recover") return recover(state, load, event);
+	if (event.kind === "recover") return recover(state, load, event, now);
 	return fail(`unknown settlement ${JSON.stringify(event satisfies never)}`);
 }
 
@@ -341,6 +353,7 @@ function recover(
 	state: FreightState,
 	load: FreightLoad,
 	event: Extract<FreightEvent, { kind: "recover" }>,
+	now: number,
 ): FreightRefusal | undefined {
 	const line = load.lines.find((l) => l.good === event.good);
 	if (!line || event.units > line.units - line.recovered) return "excess";
@@ -348,12 +361,18 @@ function recover(
 		fail("a recovery is a positive whole number of units");
 	line.recovered += event.units;
 	if (event.station)
-		addGoods(state, event.station, { [event.good]: event.units });
+		addGoods(
+			state,
+			event.station,
+			{ [event.good]: event.units },
+			{ atS: now, now },
+		);
 }
 
 function produce(
 	state: FreightState,
 	event: Extract<FreightEvent, { kind: "produce" }>,
+	now: number,
 ): FreightRefusal | undefined {
 	const { station, goods, available, remainder, nextEventAtS } = event;
 	if (
@@ -362,7 +381,7 @@ function produce(
 		)
 	)
 		return "short-stock";
-	addGoods(state, station, goods);
+	addGoods(state, station, goods, { atS: now, now });
 	const row = state.stations[station];
 	if (remainder) row.remainder = { ...remainder };
 	if (nextEventAtS === null) delete row.nextEventAtS;
@@ -384,10 +403,15 @@ export function reduceFreight(
 				stations: {},
 			};
 	let refused: FreightRefusal | undefined;
-	if (event.kind === "load") refused = loadCargo(next, event);
-	else if (event.kind === "produce") refused = produce(next, event);
+	if (event.kind === "load") refused = loadCargo(next, event, now);
+	else if (event.kind === "produce") refused = produce(next, event, now);
 	else if (event.kind === "trade")
-		addGoods(next, event.station, { [event.good]: event.units });
+		addGoods(
+			next,
+			event.station,
+			{ [event.good]: event.units },
+			{ atS: now, now },
+		);
 	else refused = settleLoad(next, event, now);
 	if (refused) return { refused };
 	compact(next);
@@ -567,8 +591,29 @@ const parseLoad = (
 	return load;
 };
 
-const parseStation = (raw: unknown, activatedAtS: number): FreightStation => {
-	const o = fields(raw, "station", "goods remainder nextEventAtS");
+const parseAnchors = (raw: unknown, activatedAtS: number, now: number) =>
+	sorted(raw, "recovery", (value, name): RecoveryAnchor => {
+		commodity(name);
+		if (!recovers(name)) fail(`${name} does not recover`);
+		const o = fields(value, "recovery anchor", "units atS");
+		return {
+			units: within(
+				o.units,
+				-QUANTITY_CAP - 0.5,
+				Number.MAX_VALUE,
+				`${name} recovery`,
+			),
+			atS: within(o.atS, activatedAtS, now, "recovery time"),
+		};
+	});
+
+const parseStation = (
+	raw: unknown,
+	activatedAtS: number,
+	now: number,
+	recovering: boolean,
+): FreightStation => {
+	const o = fields(raw, "station", "goods remainder nextEventAtS recovery");
 	const goods = sorted(o.goods, "station goods", (units, name) => {
 		commodity(name);
 		if (!Number.isSafeInteger(units) || !units)
@@ -591,12 +636,17 @@ const parseStation = (raw: unknown, activatedAtS: number): FreightStation => {
 			Number.MAX_VALUE,
 			"next event",
 		);
-	if (
-		!Object.keys(goods).length &&
-		!row.remainder &&
-		row.nextEventAtS === undefined
-	)
-		fail("a station row says nothing");
+	if (o.recovery !== undefined) {
+		if (!recovering) fail("recovery needs a recovering galaxy");
+		row.recovery = parseAnchors(o.recovery, activatedAtS, now);
+	}
+	const wrong = disagreeingGood(row, now);
+	if (wrong) fail(`${wrong} difference disagrees with its recovery anchor`);
+	if (recovering)
+		for (const good of Object.keys(goods))
+			if (recovers(good) && !row.recovery?.[good])
+				fail(`${good} difference has no recovery anchor`);
+	if (isEmptyFreightStation(row)) fail("a station row says nothing");
 	return row;
 };
 
@@ -609,7 +659,7 @@ export function parseFreight(
 	const o = fields(
 		raw,
 		"state",
-		"activatedAtS loads cursors stations stockDeficits",
+		"activatedAtS loads cursors stations stockDeficits recovering",
 	);
 	const activatedAtS = within(o.activatedAtS, 0, now, "activation");
 	const cursors = sorted(o.cursors, "cursors", (value, key) => {
@@ -659,8 +709,11 @@ export function parseFreight(
 		if (sailing.has(load.carrier)) fail("one carrier holds two loads");
 		sailing.add(load.carrier);
 	}
+	if (o.recovering !== undefined && o.recovering !== true)
+		fail("recovering is not a switch");
 	return {
 		activatedAtS,
+		...(o.recovering ? { recovering: true as const } : {}),
 		...(o.stockDeficits === undefined
 			? {}
 			: { stockDeficits: parseDeficits(o.stockDeficits) }),
@@ -668,7 +721,7 @@ export function parseFreight(
 		cursors,
 		stations: sorted(o.stations, "stations", (value, key) => {
 			place(key, "station");
-			return parseStation(value, activatedAtS);
+			return parseStation(value, activatedAtS, now, o.recovering === true);
 		}) as FreightState["stations"],
 	};
 }

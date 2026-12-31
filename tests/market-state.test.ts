@@ -342,12 +342,13 @@ describe("§5.1 the market is independent of draw order elsewhere", () => {
 			SHIPMENT_TRAP: 56,
 			SHIPMENT_LATE: 57,
 			SHIPMENT_LATE_AGE: 58,
+			CARGO_ANSWER: 59,
 		});
 		// And a *new* tag is safe only when it is larger than every existing one,
 		// which is the operation this table was designed for.
 		const tags: number[] = Object.values(DOMAIN);
 		expect(tags.length).toBe(new Set(tags).size);
-		expect(DOMAIN.SHIPMENT_LATE_AGE as number).toBe(Math.max(...tags));
+		expect(DOMAIN.CARGO_ANSWER as number).toBe(Math.max(...tags));
 	});
 
 	test("the market seed is a function of the system seed alone", () => {

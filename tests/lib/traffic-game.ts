@@ -17,6 +17,7 @@ import { idleIncident } from "../helpers/idle-incident";
 import { gameFieldValue, gameMethods } from "./game-methods";
 
 const METHODS = [
+	"freightPending",
 	"updateTrafficAuthority",
 	"advanceShipmentClock",
 	"worldAtClock",

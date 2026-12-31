@@ -4,7 +4,7 @@
  *   npm run dev                                  # in one shell
  *   npm run views                                # in another
  *   npm run views -- --label before              # name the run yourself
- *   npm run views -- --boot-timeout-ms 120000    # allow a cold full-model boot
+ *   npm run views -- --boot-timeout-ms 180000    # override the page's boot budget
  *   npm run views -- --only hull-chase,hull-chase-miner,hull-chase-bollard --out view-set/node-909
  *   open view-set/index.html
  *
@@ -16,6 +16,7 @@
  *
  * Which views, and why each one, is `scripts/lib/view-set.mjs`. This file is the
  * browser half: pin the world, place the camera, take the picture.
+ * Boots use `bootBudgetMs` for each page unless `--boot-timeout-ms` overrides it.
  *
  * ## Headed, and it refuses rather than falling back
  *
@@ -81,6 +82,7 @@ import {
 import { gameUrl, workbenchUrl } from "./lib/game-url.mjs";
 import { holdProbeLockOrExit } from "./lib/probe-lock.mjs";
 import { levelsFile, writeRunLevels } from "./lib/levels-report.mjs";
+import { parseBootTimeout } from "./lib/capture-boot-timeout.mjs";
 
 const ORIGIN = process.env.PROBE_ORIGIN ?? "http://localhost:5173";
 
@@ -134,9 +136,7 @@ if (COCKPIT_FOV !== null && COCKPIT_FOV !== "normal" && COCKPIT_FOV !== "wide")
 	throw new Error(`--cockpit-fov must be normal or wide, got ${COCKPIT_FOV}`);
 if (QUALITY !== null && QUALITY !== "high" && QUALITY !== "low")
 	throw new Error(`--quality must be high or low, got ${QUALITY}`);
-const BOOT_TIMEOUT_MS = Number(arg("boot-timeout-ms", "20000"));
-if (!Number.isSafeInteger(BOOT_TIMEOUT_MS) || BOOT_TIMEOUT_MS <= 0)
-	throw new Error("--boot-timeout-ms must be a positive integer");
+const BOOT_TIMEOUT_MS = parseBootTimeout(arg("boot-timeout-ms", undefined));
 
 /** Apply requested settings after each boot, including seed changes. */
 async function applyCaptureSettings(page) {

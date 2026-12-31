@@ -1,6 +1,24 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 
+test("every capture boot passes the parsed timeout override", async () => {
+	const source = await Bun.file(
+		new URL("../scripts/capture-views.mjs", import.meta.url),
+	).text();
+	const boots = [...source.matchAll(/await bootedGame\([^;]+;/g)].map(
+		([boot]) => boot,
+	);
+
+	expect(boots).toHaveLength(3);
+	for (const boot of boots)
+		expect(boot).toBe("await bootedGame(page, BOOT_TIMEOUT_MS);");
+	expect(
+		/const BOOT_TIMEOUT_MS = parseBootTimeout\(\s*arg\("boot-timeout-ms", undefined\),?\s*\);/.test(
+			source,
+		),
+	).toBe(true);
+});
+
 // Execute the production placer's callbacks with a fixture that records the
 // requested framing. Importing the capture entry point would launch Chromium.
 test("NPC captures preserve the requested framing, with ring as the default", async () => {
