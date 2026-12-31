@@ -312,6 +312,7 @@ export class TrafficAuthority {
 	readonly carrierTimeline: TrafficArbitrationEvent[] = [];
 	readonly cruiseCache: TrafficCruiseCache = new Map();
 	readonly berthCache: TrafficBerthCache = new Map();
+	private enteredAtS = Number.NaN;
 	private projectedAtS = Number.NaN;
 	private readonly haulerPlans = new Map<CarrierKey, HaulerPlan>();
 	private readonly contents = new Map<number, SystemContents>();
@@ -366,6 +367,7 @@ export class TrafficAuthority {
 		this.inbound = inbound.map((plan) => plan.actor);
 		settleRoster(this.actors);
 		const atS = this.host.gameTime();
+		this.enteredAtS = atS;
 		for (const actor of this.actors)
 			if (atS < actor.schedule.departureAtS) this.cold.add(actor.key);
 		this.parkCold(atS, makeSystem(record, atS));
@@ -569,11 +571,11 @@ export class TrafficAuthority {
 			state.berths.claim(actor.key, this.park(actor, atS, state.system));
 		for (const actor of this.inTurnOrder(state)) this.takeTurn(actor, state);
 		this.host.arrivals?.(this.routes);
+		const since = Math.max(this.enteredAtS, this.previousProjectionAtS);
 		this.host.departures?.(
 			this.routes.flatMap((route) => {
 				const startedAtS = route.departureStartedAtS ?? Number.NaN;
-				if (!(startedAtS > this.previousProjectionAtS) || startedAtS > atS)
-					return [];
+				if (!(startedAtS > since) || startedAtS > atS) return [];
 				const actor = this.actorByKey(route.key)!;
 				const launch = this.project(actor, state, {
 					gameTime: startedAtS,

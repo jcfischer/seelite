@@ -28,6 +28,12 @@ import {
 	type WorldState,
 } from "./world-state";
 
+export const LIVE_INDUSTRY: IndustryPolicy = Object.freeze({
+	freight: true,
+	manufacture: true,
+	recovery: true,
+});
+
 /** The physical launch carries its flown identity, including a late departure. */
 export function departureVoyage(input: {
 	galaxy: Galaxy;

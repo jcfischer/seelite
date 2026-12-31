@@ -13,12 +13,16 @@ import {
 	industrialIncident,
 } from "../tests/helpers/freight-voyage";
 import { unloadFreight } from "../src/unload-freight";
-import { dispatchFreight, loseFreight } from "../src/load-freight";
+import {
+	LIVE_INDUSTRY,
+	dispatchFreight,
+	loseFreight,
+} from "../src/load-freight";
 import { RECOVERY_HALF_LIFE_S } from "../src/stock-recovery";
 import { freightLoadId, type FreightLoad } from "../src/freight-state";
 import { systemIndexOfKey, carrierKey } from "../src/carrier-key";
 import { accountOf, displayAmount } from "../src/commodity-pools";
-import { readDeficit } from "../src/deficits";
+import { readDeficit, recordTrade } from "../src/deficits";
 import { flyFreighter } from "../src/freighter-voyages";
 import {
 	freightSnapshot,
@@ -72,6 +76,7 @@ import { stationMarketScreen } from "../src/station-console";
 import { generateContents, type Station } from "../src/system";
 import {
 	advanceTo,
+	freightStockNow,
 	freightStock,
 	identifyMissingShipment,
 	newWorld,
@@ -757,7 +762,102 @@ export function recoveryReport() {
 	};
 }
 
-const candidatePolicy = { freight: true, manufacture: true, recovery: true };
+export function launchTradeReport(firstDay: "guided" | "free") {
+	const {
+		before: world,
+		record,
+		galaxy,
+		voyage,
+		leg,
+		route,
+	} = freightVoyage(1);
+	const commander = newCommanderRecord(PLAYER_BASELINE_HULL, {
+		firstDay,
+		systemIndex: record.index,
+	});
+	function quantity(at: WorldState, key: typeof voyage.from, name: string) {
+		const s = generateContents(record).stations.find(
+			(s) => carrierKey(record.index, s.localCarrierId) === key,
+		)!;
+		const input = consoleAt({ world: at, commander }, record, s);
+		const row = rows({
+			...input,
+			station: marketStationOf(s, world.seed),
+		}).find((r) => r.commodity.name === name);
+		if (row?.quantity === undefined) throw Error("missing cockpit stock");
+		return row.quantity;
+	}
+	const pristine = quantity(world, voyage.from, "Machinery");
+	const env = world.galaxies[0];
+	env.deficits = recordTrade(env.deficits, voyage.from, {
+		goodName: "Machinery",
+		units: 2,
+		gameTimeMin: world.gameTime / 60,
+		holdT: commanderHold(commander.state, 0).capacityT,
+	});
+	const start = roundTrip({ world, commander });
+	const before = quantity(start.world, voyage.from, "Machinery");
+	const supply = (w: WorldState) =>
+		freightStockNow(w, record).ports[voyage.from].goods.Machinery.stock;
+	const available = supply(start.world);
+	const launched = dispatchFreight(start.world, galaxy, LIVE_INDUSTRY, [
+		voyage,
+	]).world;
+	const remaining = supply(launched);
+	const after = quantity(launched, voyage.from, "Machinery");
+	const loaded = launched.galaxies[0].freight!.loads[0].lines.find(
+		(l) => l.good === "Machinery",
+	)!.units;
+	const delivered = unloadFreight(
+		advanceTo(launched, leg.completedAtS),
+		record,
+		[{ route, instance: 0 }],
+	);
+	const at = delivered.galaxies[0].freight!.stations[voyage.to].nextEventAtS!;
+	const control = quantity(advanceTo(start.world, at), voyage.to, "Alloys");
+	const first = advanceTo(roundTrip({ world: delivered, commander }).world, at);
+	const alloys = quantity(first, voyage.to, "Alloys");
+	const produced = first.galaxies[0].freight!.stations[voyage.to].goods.Alloys;
+	let runs = 0;
+	const month = advanceTo(
+		delivered,
+		world.gameTime + 30 * DAY,
+		undefined,
+		undefined,
+		{ onRefinery: () => runs++, onStep: () => {} },
+	);
+	const saved = roundTrip({ world: month, commander });
+	const revisited = quantity(saved.world, voyage.to, "Alloys");
+	if (
+		before !== pristine - 2 ||
+		available - remaining !== loaded ||
+		after !== Math.max(0, before - loaded) ||
+		!(produced > 0) ||
+		alloys - control !== produced ||
+		saved.world.galaxies[1].freight ||
+		!runs
+	)
+		throw Error("default freight accounting diverged");
+	return {
+		firstDay: saved.commander.firstDay,
+		seed: world.seed,
+		system: record.index,
+		departure: world.gameTime,
+		pristine,
+		before,
+		after,
+		available,
+		remaining,
+		loaded,
+		control,
+		alloys,
+		produced,
+		runs,
+		revisited,
+	};
+}
+
+const candidatePolicy = LIVE_INDUSTRY;
 const legs = 24;
 function scheduled(
 	world: WorldState,
@@ -1468,6 +1568,7 @@ if (import.meta.main) {
 	console.log(
 		checked({
 			balance: balance(control, supplyStep),
+			launchTrade: [launchTradeReport("guided"), launchTradeReport("free")],
 			...metadata,
 			emptyCorpusRejected: rejected,
 			yard: compareYard(),

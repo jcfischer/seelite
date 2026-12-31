@@ -1,6 +1,7 @@
 import { unloadFreight } from "./unload-freight";
 import { findLoad, freightLoadId } from "./freight-state";
 import {
+	LIVE_INDUSTRY,
 	committedManifest,
 	departureVoyage,
 	dispatchFreight,
@@ -3356,7 +3357,7 @@ class Game {
 		root.name = "relay-tender";
 		return root;
 	})();
-	industryPolicy: IndustryPolicy | undefined;
+	private readonly industryPolicy: IndustryPolicy | undefined = LIVE_INDUSTRY;
 	private readonly traffic = new TrafficAuthority({
 		gameTime: () => this.world.gameTime,
 		galaxy: () => this.world.galaxy,
