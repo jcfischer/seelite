@@ -285,8 +285,9 @@ alone in `buyer`, and #1450 writes the same in `beneficiary`: the station is the
 destination in the incident's own binding, so saves already written keep their
 meaning.
 
-A person who is in an incident is never also in the list. The parser refuses a
-save in which they are. If #1438 drops a settled incident, its contact row *moves*
+A survivor whose incident is still kept is never also in the list. The parser refuses a
+save in which they are. A merchant can be in both, because they may buy from several
+incidents. They are shown once, and judge the pilot by all their deals. If #1438 drops a settled incident, its contact row *moves*
 to the list with the incident id as its identity.
 
 **T21. What is added to a row.** Both fields are optional on an incident's contact:
