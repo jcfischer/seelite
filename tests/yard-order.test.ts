@@ -9,14 +9,15 @@ import {
 	SAVE_COMMIT_TIMEOUT_MS,
 } from "../src/save-store";
 import {
+	hullOffer,
+	FIRST_ORE_NOTICE,
+	canReserveFor,
 	shipyardScreen,
 	transactAtStation,
 	type HullOffer,
 } from "../src/station-commerce";
-import { act, click, funded, reload, html } from "./helpers/yard";
+import { act, click, funded, reload, html, dock, input } from "./helpers/yard";
 import { expect, test } from "bun:test";
-import { dock, input } from "./helpers/yard";
-import { hullOffer } from "../src/station-commerce";
 
 test("the yard reports stock shortages without making a hull purchase", () => {
 	const e = dock();
@@ -27,6 +28,7 @@ test("the yard reports stock shortages without making a hull purchase", () => {
 	};
 	const refused = hullOffer(i, "freighter");
 	expect(refused.reason).toBe("insufficient-shelf");
+	expect(canReserveFor(refused)).toBe(true);
 	expect(refused.shortages).toEqual([
 		"10 t Alloys",
 		"2 t Machinery",
@@ -210,5 +212,52 @@ test("an uncertain purchase adopts one hull and stock write, including the launc
 			Machinery: -2,
 			Computers: -1,
 		});
+	}
+});
+test("a project opened since the quote requires a fresh order even at the same price", () => {
+	const e = rich();
+	const i = input(e);
+	const o = hullOffer(i, "freighter");
+	const now = input(act(e, click(e, "START PROJECT · FREIGHTER")));
+	expect(hullOffer(now, "freighter").netCr).toBe(o.netCr);
+	expect(transactAtStation({ ...now, action: order(o) }).reason).toBe(
+		"offer-changed",
+	);
+	const misplaced = {
+		...i,
+		station: { ...i.station, phaseMin: i.station.phaseMin + 1 },
+	};
+	expect(
+		transactAtStation({
+			...misplaced,
+			action: order(hullOffer(misplaced, "freighter")),
+		}).reason,
+	).toBe("hull-unavailable");
+});
+test("ore overflow keeps its notice and adds back stock alongside the hull materials", () => {
+	const good = "Silicate ore POOR";
+	const i = input(funded(dock(), 19, good));
+	for (const options of [
+		{ manufacture: false },
+		{ manufacture: false, stockDeficits: {} },
+		{ manufacture: true },
+	]) {
+		const station = { ...i, ...options };
+		const o = hullOffer(station, "interceptor");
+		const bought = transactAtStation({ ...station, action: order(o) });
+		if (!bought.accepted) throw Error(bought.reason);
+		expect(bought.notice).toBe(FIRST_ORE_NOTICE);
+		const sale = { station: i.stationKey, good, units: 11 };
+		if (options.manufacture)
+			expect(bought.stockTrades).toEqual([
+				{ station: i.stationKey, good: "Alloys", units: -6 },
+				{ station: i.stationKey, good: "Machinery", units: -2 },
+				{ station: i.stationKey, good: "Computers", units: -1 },
+				sale,
+			]);
+		else
+			expect(bought.stockTrades).toEqual(
+				options.stockDeficits ? [sale] : undefined,
+			);
 	}
 });
