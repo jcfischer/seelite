@@ -128,10 +128,18 @@ single passes, and the processor time of the tick tells them apart
 **The final code, on ordinary single passes.** The tables are from the code before those
 small changes. On the final code each of the eleven cases was flown once more in a fresh
 process, at a load of 13 to 22 (`data/ordinary-passes.log`). Eight of them had ticks
-over 16.7 ms by the clock, 58.5 ms the longest. Of each case's six slowest ticks, every one over
-16.7 ms had 9 ms of processor time at most, except one: the first tick at form f without
-the carrier, 26.7 ms with 82 ms over all threads. So on a busy machine the clock alone
-does not keep to the limit, though the search's own work does after the first tick.
+over 16.7 ms by the clock, 58.5 ms the longest. The log lists each case's
+six slowest ticks:
+
+- **First ticks.** The first tick at form f without the carrier took 26.7 ms, with 82 ms
+  of processor time over all threads.
+- **Later ticks.** Those over 16.7 ms by the clock had 8.6 ms of processor time or less,
+  so the machine had paused the process. The second tick of one process had 23.2 ms
+  over all threads, in 6.7 ms by the clock. The other later ticks listed had 13.6 ms at
+  most, in 6.0 ms by the clock.
+
+So on a busy machine the clock alone does not keep to the limit, though the search's own
+work does after the first tick.
 
 An earlier series, on a busier machine and before the last code commit, had single ticks
 over 16.7 ms in five passes, with 28.9 ms the highest. Each was in one pass of three, and
@@ -165,12 +173,9 @@ measured. The same start flown 40 more times gave 959 searching ticks, 8.0 ms at
 
 The principal accepted two exceptions on 2026-12-31:
 
-- **E1:** the first search tick of a fresh headless process, reported then as 18 to
-  21 ms.
+- **E1:** the first search tick of a fresh process, up to 27 ms headless. It was
+  measured at 18 to 27 ms at form f with the Miner.
 - **E2:** the one tick of 21.2 ms in the running game. It is still unexplained.
-
-The ordinary passes on the busy machine were measured after that report and were not
-part of it: 26.7 ms for the first tick, and later ticks that the machine paused.
 
 ## Tests
 
