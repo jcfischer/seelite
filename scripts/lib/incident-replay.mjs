@@ -30,6 +30,10 @@ async function armCheckpoint({ browser, origin, watch, game }) {
 	watch(page);
 	try {
 		await bootGuidedNewGame(page, origin, { seed: SEED, name: COMMANDER });
+		await page.waitForFunction(
+			() =>
+				window.__seelite.commerceWorld.galaxies[0].missingShipments.length > 0,
+		);
 		await game.prepare(page);
 		const to = (await game.snapshot(page)).row.binding.to;
 		await game.dock(page, to);
@@ -55,6 +59,7 @@ async function armCheckpoint({ browser, origin, watch, game }) {
 				ws.recordShipmentDeparture(later, record.galaxy, record.index),
 				record,
 				g.trafficActors,
+				g.industryPolicy,
 			);
 			g.adoptWorld(next);
 			const row = next.galaxies[record.galaxy].missingShipments[0];
