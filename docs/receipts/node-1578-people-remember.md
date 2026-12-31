@@ -1,6 +1,6 @@
 # Node #1578: named people and stations remember the pilot
 
-Status: built, in one pull request. Three kinds of words are proposals and wait for the
+Status: built, in one pull request. Two kinds of words are proposals and wait for the
 principal: the two goodbyes and the remark lines on the Comms page. They are listed at
 the end of §11 in `docs/specs/communications.md`.
 
