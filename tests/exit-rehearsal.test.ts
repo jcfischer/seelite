@@ -187,6 +187,21 @@ describe("how a rehearsal ends", () => {
 		expect(hover.seconds).toBeLessThan(20);
 	});
 
+	test("when it is over for the station as it stands at that moment", () => {
+		const swing = 0.02;
+		const turnedRad = 0.1;
+		const over = rehearseLeg(
+			flight(v3(3, 0, 0), OUT, [], {
+				obstacles: obstaclesOf({ swing: world(v3(0, swing, 0)) }),
+			}),
+			(_, rel) => ({ aim: add(rel, world(OUT)), pathKm: 0 }),
+			(_rel, _vRel, frame) => dot(frame.axis, FRAME.axis) < Math.cos(turnedRad),
+			EXIT_ROOMS_KM,
+		);
+		expect(over.roomKm).toBe(0.025);
+		expect(Math.abs(over.seconds - turnedRad / swing)).toBeLessThan(0.11);
+	});
+
 	test("in failure, when it drops through the aperture plane beside the corridor", () => {
 		const IN = v3(0, 0, -1);
 		const drop = (x: number, coreRadiusKm: number) =>

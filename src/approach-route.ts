@@ -263,8 +263,11 @@ export interface Rehearsal {
 	seconds: number;
 }
 
+type Among = (rel: Vec3, vRel: Vec3, frame: ApertureFrame) => boolean;
+
 /** One step's question of the route. `rehearse` flies a leg ahead of time
- *  against the solids until `done`, with the most room of `roomsKm` that
+ *  against the solids until `done`, which is told the station's frame as it
+ *  stands at that moment of the flight, with the most room of `roomsKm` that
  *  stays clear; `hullReachKm` is the hull's furthest point
  *  from its centre, and it drifts on for `driftS` of its speed while it stops. */
 export interface RouteAsk {
@@ -280,7 +283,7 @@ export interface RouteAsk {
 	driftS: number;
 	rehearse: (
 		leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
-		done: (rel: Vec3, vRel: Vec3) => boolean,
+		done: Among,
 		roomsKm: readonly number[],
 	) => Rehearsal;
 }
@@ -314,12 +317,10 @@ interface Search {
 	again: boolean;
 }
 
-type Among = (rel: Vec3, vRel: Vec3) => boolean;
-
 const tried = (exit: Exit, ask: RouteAsk, among: Among): Rehearsal =>
 	ask.rehearse(
 		(frame, rel, nose) => exitLeg(exit, frame, rel, nose),
-		(rel, vRel) => !among(rel, vRel),
+		(rel, vRel, frame) => !among(rel, vRel, frame),
 		exit.bare ? [0] : EXIT_ROOMS_KM,
 	);
 
@@ -374,12 +375,18 @@ export class ApproachRoute {
 		const { world, local } = staticFrame(frame);
 		const entry = v3(0, 0, frame.planeKm + COMPUTER_STANDOFF_KM);
 		const here = local(rel);
-		const inside: Among = (p) => within(keepOut, local(p));
-		const coasts = (drum: Drum, p: Vec3, v: Vec3) =>
-			!clears(drum, local(p), add(local(p), scale(local(v), ask.driftS)));
+		const inside: Among = (p, _, at) =>
+			within(keepOut, staticFrame(at).local(p));
+		const coasts = (drum: Drum, at: Vec3, v: Vec3) =>
+			!clears(drum, at, add(at, scale(v, ask.driftS)));
 		const roomy = grown(keepOut, RIM_ROOM_KM / 2);
-		const unsettled: Among = (p, v) =>
-			coasts(roomy, p, v) || !clears(roomy, local(p), entry);
+		const unsettled: Among = (p, v, at) => {
+			const then = staticFrame(at);
+			const there = then.local(p);
+			return (
+				coasts(roomy, there, then.local(v)) || !clears(roomy, there, entry)
+			);
+		};
 		if (
 			this.#among?.proxy !== obstacles.proxy ||
 			this.#among.staged !== obstacles.staged
@@ -387,7 +394,7 @@ export class ApproachRoute {
 			this.#forget();
 		this.#among = obstacles;
 		const outside = !within(keepOut, here);
-		if (this.#fresh && outside && coasts(keepOut, rel, ask.vRel)) {
+		if (this.#fresh && outside && coasts(keepOut, here, local(ask.vRel))) {
 			const curve = { curve: true, from: here, to: entry, bare: true };
 			const { roomKm, seconds } = tried(curve, ask, unsettled);
 			if (roomKm !== null) this.#exit = flownFrom(ask, curve, seconds, true);
@@ -395,7 +402,7 @@ export class ApproachRoute {
 		this.#fresh = false;
 		const among = this.#exit?.coasted ? unsettled : inside;
 		if (this.#exit && !this.#holds(this.#exit, ask, among)) this.#exit = null;
-		if (outside && !(this.#exit?.coasted && unsettled(rel, ask.vRel))) {
+		if (outside && !(this.#exit?.coasted && unsettled(rel, ask.vRel, frame))) {
 			this.#forget();
 			const way = wayRound(keepOut, here, entry);
 			const reachKm = length(sub(way[0], here));

@@ -172,7 +172,7 @@ function roomKept(
 export function rehearseLeg(
 	input: RehearsedFlight,
 	leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
-	done: (rel: Vec3, vRel: Vec3) => boolean,
+	done: (rel: Vec3, vRel: Vec3, frame: ApertureFrame) => boolean,
 	roomsKm: readonly number[],
 ): Rehearsal {
 	const { perf, obstacles, dt, state } = input;
@@ -229,7 +229,7 @@ export function rehearseLeg(
 			previousPhase,
 			lineUpLeg: () => leg(frame, ship.pos, nose),
 		});
-		const out = command.phase === "run-in" || done(ship.pos, ship.vel);
+		const out = command.phase === "run-in" || done(ship.pos, ship.vel, frame);
 		// Stryker disable next-line ArithmeticOperator: how often a flight with room is swept only changes its cost
 		const flownS = seconds - since;
 		// Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: how often a flight with room is swept only changes its cost
