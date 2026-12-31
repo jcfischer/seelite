@@ -457,8 +457,10 @@ replies appear at once. It waits 12 seconds before it tries for a lock, and sile
 counts as refusal. The demand ends an open conversation and goes ahead of waiting
 calls. If a warning is sounding when it would start (T28), the raider makes no
 demand and the contest starts as it does today. The 12 seconds start when the
-demand is on the right screen. A warning during them holds the count, as T28 says. The
-replies are:
+demand is on the right screen. A warning during them holds the count, as T28 says.
+Nothing else does: a pilot who looks away, opens a side console or changes the view
+does not stop them. There is no demand in a ship without the right screen, or while
+the pilot cannot see it. The replies, in the words of §11, are:
 
 - `Refuse.` The contest starts as it does today.
 - `Drop the <good>.` Offered only if the pilot owns at least 5 t of one good. It
@@ -468,6 +470,9 @@ replies are:
   lawful station could hear the pilot (`stationsInEarshot`). The raider then leaves
   and the encounter ends. Otherwise the raider says that it sees nobody, and the
   contest starts.
+
+Ending the call, or answering another one, is a refusal. So is leaving cruise: the
+fight then starts at once, as it does when a pilot leaves cruise during the contest.
 
 Both endings use the encounter's `lost` ending, which today means that a raider
 gave up without a lock.
@@ -782,7 +787,7 @@ wall clock.
 | #1574 | §2 to §4, T27 and T28 as rules | Headless, in tests/conversation.test.ts: which topics are offered and in what order, one effect for one choice, unlocking, questions about found things, every row of T7, a missed call, the hold during a warning |
 | #1575 | §2, §6, §7, §9, and T35's first two rows | A new browser probe, in the Courier, that hails, answers, ignores and flies a whole docking during a conversation. It checks that the target readout comes back unchanged, that the controls leave a call alone in chase view, that a call shows and runs while a side console is open, and that a cabin without the screen has no radio. It also checks that `c` still works and that the struck carrier's words and alert are the same, under its drawn name. The principal flies it after the merge. Other ships are deferred |
 | #1576 | §10 | The probes of T46, the canonical view set and the principal's yes |
-| #1577 | §4, T13, T37, §11 | Headless, in tests/pilot-talk.test.ts, with rows bound to a real voyage. The principal approves every line |
+| #1577 | §4, T13, T37, §11 | Headless, in tests/pilot-talk.test.ts, with rows bound to a real voyage, and in tests/raider-demand.test.ts. The principal approves every line |
 | #1578 | §5 | Headless, in tests/contact-memory.test.ts, the save probe, and the save and restore model check |
 
 #1574 imports neither Three.js nor `src/main.ts`. The game passes in the facts and

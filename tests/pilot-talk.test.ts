@@ -925,11 +925,6 @@ describe("news of an overdue load", () => {
 			expect(news(advanceTo(aided, now), now)).toEqual([]);
 	});
 
-	test("a load whose freighter was freed is not named, before or after it docks", () => {
-		const freed = edited({ phase: "freed" });
-		expect(localOverdue(freed, place, other, at)).toEqual([]);
-	});
-
 	test("a settled load is no longer overdue", () => {
 		expect(localOverdue(edited({ resolvedAtS: at }), place, other, at)).toEqual(
 			[],

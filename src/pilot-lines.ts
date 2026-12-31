@@ -1,4 +1,9 @@
-import type { Speaker, SpeakerKind, TopicRow } from "./conversation";
+import type {
+	Speaker,
+	SpeakerFacts,
+	SpeakerKind,
+	TopicRow,
+} from "./conversation";
 import { VICINITY_KM } from "./docking";
 import type { HullId } from "./hull";
 import type { AidAnswer } from "./incident-aid";
@@ -15,6 +20,7 @@ export interface PilotVoice {
 }
 
 const RAIDER_REFUSAL = "I've nothing to say to you.";
+const DEMAND_REFUSED = "Your choice.";
 
 /**
  * Every line a pilot or a station says to open, refuse or end a conversation.
@@ -74,6 +80,14 @@ export const PILOT_VOICES = {
 		kind: "raider",
 		opening: RAIDER_REFUSAL,
 		goodbye: RAIDER_REFUSAL,
+		attacked: RAIDER_REFUSAL,
+		fight: RAIDER_REFUSAL,
+		transit: RAIDER_REFUSAL,
+	},
+	demand: {
+		kind: "raider",
+		opening: "Drop your cargo, pilot, and I'll let you go. Don't take long.",
+		goodbye: DEMAND_REFUSED,
 		attacked: RAIDER_REFUSAL,
 		fight: RAIDER_REFUSAL,
 		transit: RAIDER_REFUSAL,
@@ -147,6 +161,48 @@ export const OFFER_AID: TopicRow = {
 	when: ({ own }) => own.disabled !== undefined,
 	effect: { kind: "offer-aid" },
 };
+
+const demanded = ({ own }: SpeakerFacts) => own.demand !== undefined;
+
+/** The replies to a raider that asks for cargo (T37). */
+export const DEMAND_REPLIES: readonly TopicRow[] = [
+	{
+		id: "demand-refuse",
+		speaker: "raider",
+		rank: 1,
+		say: "I'm keeping my cargo.",
+		answer: [],
+		when: demanded,
+		effect: { kind: "refuse-demand" },
+	},
+	{
+		id: "demand-give",
+		speaker: "raider",
+		rank: 2,
+		say: "Take the {tonnes} t of {good}.",
+		answer: [],
+		when: demanded,
+		effect: { kind: "give-cargo" },
+	},
+	{
+		id: "demand-bluff",
+		speaker: "raider",
+		rank: 3,
+		say: "There's a patrol on its way.",
+		answer: [],
+		when: demanded,
+		effect: { kind: "bluff" },
+	},
+];
+
+/** The raider's last word, by what became of its demand. */
+export const DEMAND_ANSWERS = {
+	refused: DEMAND_REFUSED,
+	given: "Good. Now keep flying.",
+	believed: "I see them. Another time.",
+	caught: "I've looked. There's nobody there.",
+	silent: "No answer? Have it your way.",
+} as const;
 
 /** What a freighter under attack says, and what it is called: it names itself
  *  no further. https://github.com/jcfischer/seelite/issues/1451 */

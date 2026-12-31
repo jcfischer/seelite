@@ -148,7 +148,8 @@ describe("the firing cue", () => {
 describe("when the combat row shows", () => {
 	test("during a contest or a duel", () => {
 		expect(
-			showDuelRow({ encounterPhase: "contest", targetIsRaider: false }),
+			showDuelRow({ encounterPhase: "demand", targetIsRaider: false }) &&
+				showDuelRow({ encounterPhase: "contest", targetIsRaider: false }),
 		).toBe(true);
 		expect(showDuelRow({ encounterPhase: "duel", targetIsRaider: false })).toBe(
 			true,
@@ -177,7 +178,7 @@ describe("the on-target mark", () => {
 
 	test("is never drawn outside the duel, however well aimed", () => {
 		// The contest flies no duel step, so a shot there does nothing (sage #327).
-		for (const phase of [null, "inbound", "contest", "over"] as const)
+		for (const phase of [null, "inbound", "demand", "contest", "over"] as const)
 			expect(onTargetMark(phase, true)).toBe(false);
 	});
 });

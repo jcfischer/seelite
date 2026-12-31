@@ -1,5 +1,10 @@
 import type { SpeakerFacts, SpeakerKind, TopicRow } from "./conversation";
-import { OFFER_AID, REQUEST_DOCKING, STATION_REPORTS } from "./pilot-lines";
+import {
+	DEMAND_REPLIES,
+	OFFER_AID,
+	REQUEST_DOCKING,
+	STATION_REPORTS,
+} from "./pilot-lines";
 
 /** The kinds of news a pilot or a station can pass on. */
 export type NewsKind = "overdue" | "mayday" | "unanswered";
@@ -231,5 +236,6 @@ export const RADIO_TOPICS: readonly TopicRow[] = [
 	REQUEST_DOCKING,
 	STATION_REPORTS,
 	OFFER_AID,
+	...DEMAND_REPLIES,
 	...PILOT_TOPICS,
 ];

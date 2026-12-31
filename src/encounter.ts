@@ -4,6 +4,8 @@
  * The phases are the fiction in order:
  *
  * - **inbound** — scheduled on the leg, not yet on the scanner;
+ * - **demand** — it has appeared, holds its offset and asks for cargo, and
+ *   tries for no lock until it is refused or has waited long enough;
  * - **contest** — it has appeared behind, alongside or ahead, riding a pinned
  *   offset from the player (a raider cannot fly a 2 km/s dogfight controller
  *   at cruise speed), and is trying to hold a heading lock;
@@ -38,6 +40,9 @@ import {
 	combatFit,
 	stepDuel,
 } from "./duel";
+import { RAIDER_DEMAND_SHARE, RAIDER_DEMAND_WAIT_S } from "./conversation";
+import { DOMAIN } from "./domains";
+import { stream } from "./galaxy";
 import { HULL_SPECS } from "./hull";
 import {
 	type Contest,
@@ -75,14 +80,15 @@ import {
 	v3,
 } from "./vec3";
 
-export type EncounterPhase = "inbound" | "contest" | "duel" | "over";
+export type EncounterPhase = "inbound" | "demand" | "contest" | "duel" | "over";
 
 export type EncounterEnd =
 	/** The leg ended before the raider appeared. */
 	| "missed"
 	/** The player broke the lock. */
 	| "broken"
-	/** The raider never got a lock, or appeared too far away to try. */
+	/** The raider never got a lock, appeared too far away to try, or let the
+	 *  pilot go after its demand. */
 	| "lost"
 	/** The player was back in cruise during the duel. */
 	| "escaped"
@@ -114,6 +120,8 @@ export interface Encounter {
 	/** The duel's seeded stream. */
 	seed: number;
 	phase: EncounterPhase;
+	asks: boolean;
+	waitLeftS: number;
 	contest: Contest;
 	/** The pinned offset from the player while in contest. */
 	offset: Vec3 | null;
@@ -131,6 +139,19 @@ export interface EncounterFrame {
 	pilot: DuelPilot;
 	shot: PlayerShot;
 	orders?: RaiderOrders;
+	radio?: DemandRadio;
+}
+
+/**
+ * The radio a raider would ask on, and without one it asks for nothing. `open`
+ * says that the pilot would see a demand now. `held` says that a warning holds
+ * the conversation, and the raider's wait with it. `talking` says that the
+ * raider's call is still open.
+ */
+export interface DemandRadio {
+	open: boolean;
+	held: boolean;
+	talking: boolean;
 }
 
 /** The raider as the renderer and scanner see it. */
@@ -211,6 +232,8 @@ function makeEncounter(
 		appearsAtS,
 		seed,
 		phase: "inbound",
+		asks: false,
+		waitLeftS: RAIDER_DEMAND_WAIT_S,
 		contest: beginContest(),
 		offset: null,
 		nose: v3(0, 0, -1),
@@ -245,7 +268,8 @@ export function scheduleEncounter(
 	// #324 part d). The draw is not moved to another slot: a system that lost a
 	// raider is less dangerous, not equally dangerous with a different name.
 	if (!operational(slot.key)) return null;
-	return makeEncounter(
+	const seed = mix(record.seed, legOrdinal ^ 0x5eed);
+	const encounter = makeEncounter(
 		"leg",
 		slot,
 		drawn.slotIndex,
@@ -253,12 +277,18 @@ export function scheduleEncounter(
 		drawn.rangeKm,
 		drawn.rollUnit,
 		startedAtS + drawn.delayS,
-		mix(record.seed, legOrdinal ^ 0x5eed),
+		seed,
 	);
+	return { ...encounter, asks: asksFirst(seed) };
 }
 
+const asksFirst = (seed: number): boolean =>
+	// Stryker disable next-line EqualityOperator: a draw of exactly the share is one value in 2^32
+	stream(seed, DOMAIN.RAIDER_DEMAND)() < RAIDER_DEMAND_SHARE;
+
 /** An encounter on demand, for a probe or a playtest: the system's first
- *  operational slot, or `null` when every slot is destroyed or repairing. */
+ *  operational slot, or `null` when every slot is destroyed or repairing. It
+ *  makes a demand only when `asks` says so. */
 export function forceEncounter(
 	operational: SlotOperational,
 	systemIndex: number,
@@ -266,11 +296,12 @@ export function forceEncounter(
 	bearing: EncounterBearing,
 	appearsAtS: number,
 	rangeKm: number,
+	asks = false,
 ): Encounter | null {
 	const slots = raiderSlots(systemIndex, government);
 	const ordinal = slots.findIndex((s) => operational(s.key));
 	if (ordinal < 0) return null;
-	return makeEncounter(
+	const encounter = makeEncounter(
 		"leg",
 		slots[ordinal],
 		ordinal,
@@ -280,6 +311,7 @@ export function forceEncounter(
 		appearsAtS,
 		mix(systemIndex, 0x5eed),
 	);
+	return { ...encounter, asks };
 }
 
 /** One call on a target: `instance` and `ordinal` are `defenderDraw`'s, and
@@ -400,6 +432,9 @@ const idle = (e: Encounter): EncounterStep => ({
 const over = (e: Encounter, end: EncounterEnd): EncounterStep =>
 	idle({ ...e, phase: "over", end, raider: null, offset: null });
 
+/** The raider takes what it was offered, or believes the pilot, and goes. */
+export const letGo = (e: Encounter): Encounter => over(e, "lost").encounter;
+
 const upFor = (nose: Vec3): Vec3 => cross(frameAcross(nose), nose);
 
 /**
@@ -451,6 +486,16 @@ export function landRaiderImpacts(
 			? { ...view, pos: { ...ship.pos }, vel: { ...ship.vel } }
 			: null,
 	};
+}
+
+function demandAfter(
+	e: Encounter,
+	{ held, talking }: DemandRadio,
+	dt: number,
+): Pick<Encounter, "waitLeftS" | "phase"> {
+	const waitLeftS = e.waitLeftS - (held ? 0 : dt);
+	const waits = talking && waitLeftS > 0;
+	return { waitLeftS, phase: waits ? "demand" : "contest" };
 }
 
 export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
@@ -530,8 +575,9 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 		if (e.rangeKm > INTERDICTION_RANGE_KM) return over(e, "lost");
 		const offset = offsetFor(pilot.nose, e.bearing, e.rangeKm, e.rollUnit);
 		const nose = normalizeOr(pilot.nose, v3(0, 0, -1));
+		const phase = e.asks && f.radio?.open ? "demand" : "contest";
 		return {
-			encounter: { ...e, phase: "contest", offset, nose },
+			encounter: { ...e, phase, offset, nose },
 			drop: false,
 			raiderHit: null,
 			contact: contactOf(add(pilot.ship.pos, offset), pilot.ship.vel, nose),
@@ -539,9 +585,9 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 		};
 	}
 
-	if (e.phase === "contest") {
-		// The inbound step sets the offset on the frame it enters the contest.
-		if (!e.offset) throw new Error("an encounter in contest has no offset");
+	if (e.phase === "demand" || e.phase === "contest") {
+		// The inbound step sets the offset on the frame it leaves inbound.
+		if (!e.offset) throw new Error(`an encounter in ${e.phase} has no offset`);
 		const pos = add(pilot.ship.pos, e.offset);
 		// A player who drops out mid-contest has submitted: the raider is on
 		// them and the duel starts where the contest left it.
@@ -553,6 +599,16 @@ export function stepEncounter(e: Encounter, f: EncounterFrame): EncounterStep {
 				contact: contactOf(pos, pilot.ship.vel, e.nose),
 				wreck: null,
 			};
+		if (e.phase === "demand") {
+			const nose = normalizeOr(pilot.nose, e.nose);
+			return {
+				encounter: { ...e, nose, ...demandAfter(e, f.radio!, f.dt) },
+				drop: false,
+				raiderHit: null,
+				contact: contactOf(pos, pilot.ship.vel, nose),
+				wreck: null,
+			};
+		}
 		const nose = followHeading(e.nose, pilot.nose, RAIDER_LOCK_RATE, f.dt);
 		const contest = stepContest(e.contest, nose, pilot.nose, f.dt);
 		if (contest.phase === "broken" || contest.phase === "lost")

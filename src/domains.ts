@@ -214,6 +214,8 @@ export const DOMAIN = {
 	SHIPMENT_LATE_AGE: 58,
 	// https://github.com/jcfischer/seelite/issues/1577 — whether a pilot says what the ship carries, one draw per leg.
 	CARGO_ANSWER: 59,
+	// https://github.com/jcfischer/seelite/issues/1577 — whether a raider asks for cargo before it tries for a lock, one draw per encounter.
+	RAIDER_DEMAND: 60,
 } as const;
 
 export type DomainName = keyof typeof DOMAIN;

@@ -226,6 +226,7 @@ describe("the defender in flight", () => {
 		const e = called();
 		const step = stepEncounter(e, frame(e.appearsAtS - 0.5, PILOT));
 		expect(step.encounter.phase).toBe("inbound");
+		expect(step.encounter.asks).toBe(false);
 		expect(step.contact).toBeNull();
 	});
 

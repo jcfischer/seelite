@@ -926,6 +926,11 @@ export const PROBE_CATALOG = Object.freeze(
 			],
 		),
 		entry(
+			"probe-raider-demand.mjs",
+			"Meets a raider that asks for cargo in cruise on the Courier's right screen: every reply fits and does what it says, the largest lot leaves the hold, a bluff works in a lawful station's earshot and fails far from one, a warning holds the raider's wait and chase view does not, silence starts the contest, and there is no demand while the right screen is out of sight.",
+			["raider", "demand", "cargo", "bluff", "communications", "cruise"],
+		),
+		entry(
 			"probe-interdiction.mjs",
 			"Exercises a live cruise interdiction, normal-flight drop, hostile contact, damage, and duel transition.",
 			["interdiction", "cruise", "raider", "damage", "combat transition"],
