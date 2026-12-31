@@ -5,7 +5,7 @@ import type { BerthedSolid } from "./sim";
 import type { StationType } from "./station";
 import { activityModel, CARGO_CYCLE } from "./station-crews";
 import type { ShipyardForm } from "./station-mesh";
-import { STAGED_HULLS, stagedHull } from "./staged-hulls";
+import { type StagedHull, type StagedPose, stagedHull } from "./staged-hulls";
 import type { Vec3 } from "./vec3";
 
 interface Approach {
@@ -253,12 +253,21 @@ export function projectActivity(a: Approach): Movement[] {
 	return available();
 }
 
-const isSolid = (kind: ActivityKind): kind is keyof typeof STAGED_HULLS =>
-	kind in STAGED_HULLS;
 const upright = ({ x, y }: Vec3) => {
 	const flat = Math.hypot(x, y);
 	return flat > 0 ? vec(-y / flat, x / flat, 0) : vec(0, 1, 0);
 };
+
+/** The pose a staged craft is drawn in: its own crown, or upright on its heading. */
+export const stagedPose = ({
+	pos,
+	direction,
+	crown = upright(direction),
+}: Pick<Movement, "pos" | "direction" | "crown">): StagedPose => ({
+	pos,
+	bow: direction,
+	crown,
+});
 
 const poolKey = (kind: ActivityKind, index: number) => `${kind}${index}`;
 const heading = new Matrix4();
@@ -272,14 +281,11 @@ export class StationActivity {
 	drawnSolids(): readonly BerthedSolid[] {
 		return this.solid && this.frame.parent ? [this.solid] : [];
 	}
-	private berthed(
-		kind: keyof typeof STAGED_HULLS,
-		{ pos, direction, crown = upright(direction) }: Movement,
-	) {
-		const key = [kind, ...pos.toArray()].join();
+	private berthed(kind: StagedHull, movement: Movement) {
+		const key = [kind, ...movement.pos.toArray()].join();
 		let hull = this.berths.get(key);
 		if (!hull) {
-			hull = stagedHull(kind, { pos, bow: direction, crown });
+			hull = stagedHull(kind, stagedPose(movement));
 			this.berths.set(key, hull);
 		}
 		return hull;
@@ -317,7 +323,7 @@ export class StationActivity {
 				this.pool.set(key, model);
 				this.frame.add(model.root);
 			}
-			const { root, animate, authored } = model;
+			const { root, animate, solidHull } = model;
 			root.visible = true;
 			root.position.copy(m.pos);
 			if (m.crown) {
@@ -343,10 +349,11 @@ export class StationActivity {
 				a.quality ?? "high",
 				a.seed,
 			);
-			if (a.stationId && isSolid(m.kind) && authored())
+			const solid = solidHull();
+			if (a.stationId && solid)
 				this.solid = {
 					id: a.stationId,
-					primitives: this.berthed(m.kind, m),
+					primitives: this.berthed(solid, m),
 				};
 		}
 	}

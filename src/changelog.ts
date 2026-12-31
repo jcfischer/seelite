@@ -29,9 +29,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
-		date: "2026-12-31",
+		date: "2027-01-01",
 		text: "You can now supply your own materials for equipment and deliver them over several trips to build a ship.",
 		node: 1470,
+	},
+	{
+		date: "2026-12-31",
+		text: "The Bastion parked at a trade station is now solid, so flying into it damages your ship.",
+		node: 1768,
 	},
 	{
 		date: "2026-12-31",
