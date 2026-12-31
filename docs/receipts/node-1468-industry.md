@@ -85,7 +85,7 @@ price draws. Reconcile the choice before tuning. For example, seed 1013904226
 gains 2.70 Cr on the planning convention but loses 8.90 Cr on the cockpit
 convention. Each pair of columns below is default then candidate, in Cr.
 
-| Seed | System | Cockpit | Cockpit trial | Planning | Planning trial | Upgrade min, both |
+| Seed | System | Cockpit | Cockpit trial | Planning | Planning trial | Greedy route upgrade min, both |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2654435761 | 250 | 209.6 | 193.0 | 241.2 | 227.7 | 14.25 |
 | 1013904226 | 25 | 130.1 | 121.2 | 114.7 | 117.4 | 29.58 |
@@ -123,7 +123,7 @@ to mine or fight and the cost of legal consequences.
 
 ## Disruption and cost
 
-At seed 47, system 59, losing 10 t Machinery to a raider cuts the next
+At seed 47, system 59, losing 31 t Machinery to a raider cuts the next
 refinery delivery from 32 to 28 t Alloys. The yard holds 69 t instead of
 73. Replacing the Machinery before production or selling the missing 4 t
 Alloys at the yard restores 73 t. Check `supplyStep` for the notice and
