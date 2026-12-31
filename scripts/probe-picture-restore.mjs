@@ -22,7 +22,7 @@ const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 const URL = gameUrl(
 	ORIGIN,
-	{ seed: 47, raider: "off", "models-full": "", "shipyards-full": "" },
+	{ seed: 47, raider: "off", "models-full": true },
 	{ override: process.env.PROBE_URL },
 );
 const LIT_AGAIN = 0.9;
@@ -45,7 +45,9 @@ const result = await page.evaluate(async () => {
 		for (let i = 0; i < n; i++)
 			await new Promise((r) => requestAnimationFrame(r));
 	};
-	const station = g.world.system.bodies.find((b) => b.kind === "station").id;
+	const station = g.world.system.contents.stations.find(
+		(s) => s.type === "shipyard",
+	).id;
 	const hold = async () => {
 		for (let i = 0; i < 20; i++) {
 			const body = g.world.system.bodies.find((b) => b.id === station);
@@ -103,13 +105,14 @@ const result = await page.evaluate(async () => {
 	};
 	const context = g.renderer.getContext();
 	const lightmaps = new Set();
-	const nearby = g.layerLights.map(({ scene }) => scene);
-	for (const scene of nearby)
-		scene.traverse((o) => {
-			for (const material of [o.material ?? []].flat())
-				if (material.lightMap?.userData.streamed)
-					lightmaps.add(material.lightMap);
-		});
+	const findLightmaps = () => {
+		for (const { scene } of g.layerLights)
+			scene.traverse((o) => {
+				for (const material of [o.material ?? []].flat())
+					if (material.lightMap?.userData.streamed)
+						lightmaps.add(material.lightMap);
+			});
+	};
 	const emptyLightmaps = () => {
 		const gl = context;
 		const target = gl.createFramebuffer();
@@ -157,6 +160,7 @@ const result = await page.evaluate(async () => {
 
 	await hold();
 	const before = brightness();
+	findLightmaps();
 	const emptyBefore = emptyLightmaps();
 	const kept = sources().filter((s) => !blank(s));
 	const nothing = await createImageBitmap(new ImageData(4, 4));
@@ -179,6 +183,13 @@ const result = await page.evaluate(async () => {
 	await g.picture.sources.settled();
 	await hold();
 	await frames(30);
+	const after = brightness();
+	const { view } = g;
+	for (const type of ["keydown", "keyup"])
+		window.dispatchEvent(
+			new KeyboardEvent(type, { key: "v", code: "KeyV", bubbles: true }),
+		);
+	await frames(30);
 	return {
 		lightmaps: lightmaps.size,
 		emptyBefore,
@@ -186,12 +197,12 @@ const result = await page.evaluate(async () => {
 		emptyAfter: emptyLightmaps(),
 		before,
 		damaged,
-		after: brightness(),
+		after,
 		images: kept.length,
 		blank: kept.filter(blank).length,
 		held,
 		stillHeld: g.simulationHeld,
-		view: g.view,
+		view,
 	};
 });
 

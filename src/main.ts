@@ -10785,6 +10785,9 @@ class Game {
 				height: Math.max(1, Math.round((512 * frame.heightKm) / frame.widthKm)),
 			});
 			mount.name = mountName;
+			gpuSources.keepDrawn(texture, () => {
+				this.cockpit.instrumentKey = "";
+			});
 			this.cockpit.text.root.add(mount);
 			return { ctx, texture, primaryText: "", secondaryText: new TextRaster() };
 		};
