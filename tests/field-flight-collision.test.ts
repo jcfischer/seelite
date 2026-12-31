@@ -169,7 +169,7 @@ describe("the flown ship against field rocks (node #969)", () => {
 		const sweep = fastestMs("sweep");
 		const inField = fastestMs("inField");
 		const away = fastestMs("away");
-		expect(query).toBeLessThan(0.05);
+		expect(query).toBeLessThan(sweep / 5);
 		expect(inField - away).toBeLessThanOrEqual(2 * sweep + 0.15);
 		const perRock = (inField - away) / reached;
 		if (process.env.CI)
