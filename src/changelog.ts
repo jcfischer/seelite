@@ -30,6 +30,11 @@ export type ChangelogEntry = {
 export const CHANGELOG: readonly ChangelogEntry[] = [
 	{
 		date: "2026-12-31",
+		text: "The Bastion parked at a trade station is now solid, so flying into it damages your ship.",
+		node: 1768,
+	},
+	{
+		date: "2026-12-31",
 		text: "A missed freight delivery can now leave a refinery short of supplies and a shipyard short of Alloys.",
 		node: 1469,
 	},
@@ -57,11 +62,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 		date: "2026-12-31",
 		text: "You can now ask other pilots where they are headed, what they carry and what news they have, and ask a station what it is short of.",
 		node: 1577,
-	},
-	{
-		date: "2026-12-30",
-		text: "The Bastion parked at a trade station is now solid, so flying into it damages your ship.",
-		node: 1768,
 	},
 	{
 		date: "2026-12-30",
