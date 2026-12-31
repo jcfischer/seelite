@@ -1,4 +1,5 @@
 import type { HaulerPlan } from "./inter-system-traffic";
+import { nextRefineryAt } from "./refinery-output";
 import { recoveryDue } from "./stock-recovery";
 import { FreightVisit } from "./freight-catchup";
 import { settleFreightAway } from "./settle-freight";
@@ -217,7 +218,12 @@ export class FreighterIncident {
 		const stockDue =
 			now >= f.world.gameTime + 1 &&
 			f.world.galaxies.some((env) => recoveryDue(env.freight, now));
-		if (freightDue || stockDue) return handOver(this.worldAt(f));
+		if (
+			freightDue ||
+			stockDue ||
+			f.world.galaxies.some((env) => nextRefineryAt(env.freight) <= now)
+		)
+			return handOver(this.worldAt(f));
 		return incidentDue(f) || handOver(f.world) !== f.world
 			? handOver(this.worldAt(f))
 			: null;

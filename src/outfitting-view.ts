@@ -75,7 +75,7 @@ export function outfittingBody(
 	if (s.action && s.offer?.accepted) {
 		const name = JSON.stringify(
 			s.action.type === "buy-module"
-				? { slot: s.slot, module: s.candidate!.module }
+				? { slot: s.slot, module: s.candidate!.module, ticket: s.action.ticket }
 				: { slot: s.slot, index: "index" in s.action ? s.action.index : 0 },
 		);
 		confirm = action(
@@ -86,7 +86,10 @@ export function outfittingBody(
 				: "FIT FROM HOLD",
 		);
 	} else if (s.offer && !s.offer.accepted) {
-		confirm = `<span class="lc-station-locked">${s.candidate?.locked ? locked(s.candidate.locked) : esc(refusalSentence(s.offer.reason, hold))}</span>`;
+		const reason = s.offer.shortages
+			? "Station short " + s.offer.shortages.join(", ")
+			: refusalSentence(s.offer.reason, hold);
+		confirm = `<span class="lc-station-locked">${s.candidate!.locked ? locked(s.candidate!.locked) : esc(reason)}</span>`;
 	}
 	const selected =
 		s.candidate?.module ?? s.slots.find((row) => row.key === s.slot)?.module;

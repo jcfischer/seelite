@@ -73,6 +73,7 @@ import {
 	shelfQuantity,
 } from "./market";
 import { hasOreBay, miningHold } from "./mining-capacity";
+import { moduleOrder, moduleTicket } from "./module-order";
 import { moduleLocked, moduleStock } from "./module-stock";
 import { oreGood, oreTonnes } from "./ore-goods";
 import type { RaiderCash } from "./raider-cash";
@@ -265,7 +266,7 @@ const isYardAction = (action: StationAction): action is YardAction =>
 
 export type StationAction =
 	| YardAction
-	| { type: "buy-module"; slot: string; module: FittedModule }
+	| { type: "buy-module"; slot: string; module: FittedModule; ticket?: string }
 	| { type: "buy-missiles"; slot: string }
 	| { type: "remove-module"; slot: string }
 	| { type: "buy-commodity"; commodity: string; quantity?: number }
@@ -374,6 +375,7 @@ export type CommerceRefusal =
 	| "insufficient-credits"
 	| "accounting-overflow"
 	| "equipment-unavailable"
+	| "offer-changed"
 	| "equipment-owned"
 	| "equipment-locked"
 	| "one-per-ship"
@@ -423,7 +425,7 @@ export type StationCommerceResult = (
 			commander: CommanderState;
 			deficits: DeficitMap;
 	  }
-) & { manufacture?: YardQuote };
+) & { manufacture?: YardQuote; shortages?: string[] };
 
 const rejected = (
 	input: Pick<StationCommerceInput, "commander" | "deficits">,
@@ -712,6 +714,28 @@ export function transactAtStation(
 	return hold.usedT > hold.capacityT ? rejected(input, "cargo-full") : result;
 }
 
+function orderedFitting(
+	input: StationCommerceInput,
+	module: FittedModule,
+	confirmation: Extract<StationAction, { type: "buy-module" }> | null,
+	result: Extract<StationCommerceResult, { accepted: true }>,
+): StationCommerceResult {
+	const terms = result.manufacture;
+	if (!terms) return result;
+	const order = moduleOrder(input, module, terms);
+	if (
+		input.yardLocation &&
+		(!confirmation ||
+			confirmation.ticket !==
+				moduleTicket(input, confirmation.slot, module, terms, order))
+	)
+		return rejected(input, "offer-changed");
+	const { stockTrades, shortages } = order;
+	if (shortages.length)
+		return { ...rejected(input, "insufficient-shelf"), shortages };
+	return { ...result, stockTrades };
+}
+
 function stationTransaction(
 	input: StationCommerceInput,
 	quote: QuoteFn,
@@ -746,13 +770,13 @@ function stationTransaction(
 			action.slot,
 		);
 		return out.accepted
-			? {
+			? orderedFitting(input, module, action, {
 					...out,
 					...(manufacture ? { manufacture } : {}),
 					commander: {
 						...changeCash(out.commander, -priceCr),
 					},
-				}
+				})
 			: rejected(input, out.reason);
 	}
 	if (action.type === "buy-missiles") {
@@ -995,7 +1019,7 @@ function stationTransaction(
 			return rejected(input, "hull-hold");
 		if (accountOf(input.commander).cash < money.fromNumber(priceCr))
 			return rejected(input, "insufficient-credits");
-		return {
+		return orderedFitting(input, module, null, {
 			accepted: true,
 			reason: null,
 			...(manufacture ? { manufacture } : {}),
@@ -1003,7 +1027,7 @@ function stationTransaction(
 				...changeCash(next, -priceCr),
 			},
 			deficits: input.deficits,
-		};
+		});
 	}
 
 	const quantity = quantityOf(action);

@@ -693,6 +693,8 @@ const REFUSAL_SENTENCES: Record<
 	"equipment-owned": () => "Already fitted.",
 	"one-per-ship": () => "A ship carries only one of these.",
 	"equipment-locked": () => "Locked — the row names the rung it needs.",
+	"offer-changed": () =>
+		"Fitting offer changed. Select the module again to review the quote.",
 	"equipment-unavailable": () => "This station does not fit that.",
 	"fuel-full": () => "The tank is full.",
 	"market-damaged": () => serviceDamagedSentence("market"),

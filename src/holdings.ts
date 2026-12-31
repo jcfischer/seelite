@@ -1336,8 +1336,11 @@ export function yardCommerceEnvelope(
 		systemIndexOfKey(input.stationKey) !== envelope.commander.systemIndex
 	)
 		throw Error("Yard station changed. Nothing committed.");
+	const freight = envelope.world.galaxies[galaxyIndex].freight;
 	const result = transactAtStation({
 		...input,
+		stockDeficits: freight?.stockDeficits,
+		stockMovements: freight?.stations[input.stationKey]?.goods,
 		commander: envelope.commander.state,
 		deficits: envelope.world.galaxies[galaxyIndex].deficits,
 		gameTimeMin: envelope.world.gameTime / 60,
@@ -1376,7 +1379,10 @@ export function adoptYardCommerce(
 	world: WorldState,
 	committed: SaveEnvelope,
 	galaxyIndex: number,
-	action: StationAction,
+	{
+		action,
+		stockTrades,
+	}: Pick<AcceptedTrade, "stockTrades"> & { action: StationAction },
 ): HoldOutcome {
 	const out = applyHoldEvent(holdings, world, {
 		kind: "market",
@@ -1388,6 +1394,7 @@ export function adoptYardCommerce(
 			accepted: true,
 			reason: null,
 			commander: committed.commander.state,
+			stockTrades,
 			deficits: committed.world.galaxies[galaxyIndex].deficits,
 		},
 	});

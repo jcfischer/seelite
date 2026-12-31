@@ -258,3 +258,31 @@ under 18.8 ms.
 Evidence, not committed: `cf-t1`, `cf-fix-t1` (traces), `cf-1`,
 `ab-base1-1` to `ab-base3-1`, `ab-fix1-1` to `ab-fix3-1` (`.log`), and the
 scripts `cut.mjs`, `runab.sh` and `frameattr.mjs`.
+
+## Follow-up: the sky bake after the cut (#1663)
+
+`bakeSky` created a new `PMREMGenerator` on every jump and disposed of it
+after one `fromEquirectangular`. Each new generator compiled its blur and
+equirect shaders again, so the frame after the cut paid for that compile and
+for the first-use program checks. The game now keeps one generator for the
+renderer's lifetime. The renderer is created once, in the `Game` constructor.
+
+| Frame after the cut, untraced, 3 runs each | Main | This branch |
+| --- | --- | --- |
+| Busy time | 18.6, 14.5, 16.8 ms | 11.5, 12.9, 9.2 ms |
+
+| Traced, one run each | Main | This branch |
+| --- | --- | --- |
+| `bakeSky` | 9.2 ms | 4.5 ms |
+| `fromEquirectangular` | 5.1 ms | 0.8 ms |
+| `getProgramInfoLog` | 4.1 ms | 0.9 ms |
+
+Every run shared the machine (load average 10-16), so the busy times show a
+direction, not a budget. About 3 ms of CPU equirect bake remains in that
+frame. One branch run showed a 32.4 ms frame about two seconds after the
+cut, outside the frame this change touches; it is not explained yet.
+`probe-nebula` and `probe-light-rig` passed on the branch.
+
+Evidence, not committed: `base-1` to `base-3`, `pm-1` to `pm-3` (`.log`),
+`baset-1.json` and `pmt-2.json` (traces), `probe-nebula.log`,
+`probe-light-rig.log`, and the script `run.sh`.
