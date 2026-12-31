@@ -65,12 +65,22 @@ describe("the authored lines", () => {
 		]);
 	});
 
-	test("every voice but a station's has words for each refusal", () => {
-		for (const [id, { attacked, fight, transit }] of Object.entries(
-			PILOT_VOICES,
-		))
-			for (const line of [attacked, fight, transit])
-				expect(`${id}: ${line === ""}`).toBe(`${id}: ${id === "station"}`);
+	test("every ship's voice has words for each refusal, and a person ashore only for being shot at", () => {
+		const silent = Object.entries(PILOT_VOICES).flatMap(([id, voice]) =>
+			(["attacked", "fight", "transit"] as const)
+				.filter((refusal) => voice[refusal] === "")
+				.map((refusal) => `${id}: ${refusal}`),
+		);
+		expect(silent).toEqual([
+			"survivor: fight",
+			"survivor: transit",
+			"buyer: attacked",
+			"buyer: fight",
+			"buyer: transit",
+			"station: attacked",
+			"station: fight",
+			"station: transit",
+		]);
 	});
 
 	test("the hulls with no lines of their own borrow another trade's", () => {
