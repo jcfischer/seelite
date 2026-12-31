@@ -35,6 +35,12 @@ const boot = async (hull) => {
 	watch(page);
 	await installViewPlacement(page);
 	await installViewFraming(page);
+	await page.addInitScript(() => {
+		window.__frames = async (count) => {
+			for (let i = 0; i < count; i++)
+				await new Promise((done) => requestAnimationFrame(done));
+		};
+	});
 	await page.goto(
 		gameUrl(origin, { seed: 2, hull, "no-save": true, raider: "off" }),
 		{ waitUntil: "load" },
@@ -154,6 +160,75 @@ for (const hull of roster.deck) {
 		JSON.stringify(readings),
 	);
 
+	const fit = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { commanderHold } = await import("/src/station-commerce.ts");
+		const { HULL_SPECS } = await import("/src/hull.ts");
+		const { makeModule } = await import("/src/loadout.ts");
+		const stock = g.commander;
+		const loadout = { ...stock.loadout };
+		for (const slot of HULL_SPECS[g.flownHull].slots) {
+			if (slot.kind === "hardpoint")
+				loadout[slot.key] = makeModule("military-laser", slot.size);
+			if (slot.key === "u1") loadout.u1 = makeModule("identity-scanner", 1);
+		}
+		const kept = { ...stock, loadout };
+		const aimed = g.targetId;
+		g.targetId = g.world.system.bodies
+			.filter((b) => b.kind !== "star")
+			.reduce((a, b) => (b.name.length > a.name.length ? b : a)).id;
+		const { usedT, capacityT } = commanderHold(kept, 0);
+		g.commander = {
+			...kept,
+			cargo: {
+				...kept.cargo,
+				Food: (kept.cargo.Food ?? 0) + capacityT - usedT,
+			},
+		};
+		const seen = [];
+		const clashes = [];
+		for (let i = 0; i < g.fireGroups.length; i++) {
+			g.mfd.last = 0;
+			await window.__frames(4);
+			seen.push(document.getElementById("weapon").textContent);
+			for (const row of document.querySelectorAll(
+				"#port > span, #starboard > span",
+			)) {
+				const cells = [...row.children].filter((c) => c.textContent);
+				const spans = cells.map((c) => [c.offsetLeft, c.offsetWidth]);
+				const clash = cells.some((c, n) =>
+					c.scrollWidth > c.clientWidth + 1 && c.clientWidth > 0
+						? true
+						: n > 0 && spans[n][0] < spans[n - 1][0] + spans[n - 1][1],
+				);
+				if (clash || row.scrollWidth > row.clientWidth + 1)
+					clashes.push(row.textContent);
+			}
+			g.armedFireGroup.cycle(g.fireGroups);
+		}
+		const text = (id) => document.getElementById(id).textContent;
+		return {
+			cargo: text("cargo"),
+			target: text("destination"),
+			seen,
+			clashes,
+			restore: { loadout: stock.loadout, aimed },
+		};
+	});
+	check(
+		`${hull}: a full hold and every weapon group fit the outer displays`,
+		fit.seen.length > 0 && fit.clashes.length === 0,
+		JSON.stringify(fit),
+	);
+	await shot(page, `${hull}-full-hold`);
+	await page.evaluate(({ loadout, aimed }) => {
+		const g = window.__seelite;
+		g.commander = { ...g.commander, loadout };
+		g.targetId = aimed;
+		g.armedFireGroup.reset();
+	}, fit.restore);
+	await frames(page);
+
 	const keys = await page.evaluate(() =>
 		[
 			...document.querySelectorAll(
@@ -166,6 +241,9 @@ for (const hull of roster.deck) {
 		await pressDeckKey(page, title);
 		await courierDeckAtRest(page);
 		await frames(page);
+		await page.evaluate(() =>
+			document.getElementById("mfd-frame").scrollTo(0, 0),
+		);
 		pages.push(
 			await page.evaluate((asked) => {
 				const words = ["mfd-frame", "mfd-ui", "live-cockpit"]
@@ -288,7 +366,13 @@ const swapAndLaunch = async (hull) => {
 	await yard.evaluate(async (next) => {
 		const g = window.__seelite;
 		const { stockLoadout } = await import("/src/loadout.ts");
-		g.commander = { ...g.commander, hull: next, loadout: stockLoadout(next) };
+		const { HULL_SPECS } = await import("/src/hull.ts");
+		g.commander = {
+			...g.commander,
+			hull: next,
+			loadout: stockLoadout(next),
+			fuelLy: Math.min(g.commander.fuelLy, HULL_SPECS[next].tankLy),
+		};
 		g.receiveHull(next);
 	}, hull);
 	await yard.waitForFunction(() => window.__seelite.modelsSettled(), null, {
@@ -296,6 +380,7 @@ const swapAndLaunch = async (hull) => {
 	});
 	await frames(yard);
 	const docked = await cockpit(yard);
+	await shot(yard, `docked-${hull}`);
 	await yard.evaluate(() => {
 		const g = window.__seelite;
 		g.setHeadLook("forward");
