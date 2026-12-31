@@ -544,6 +544,11 @@ const OWNERS = Object.freeze({
 		"src/traffic-authority.ts",
 		"src/inter-system-traffic.ts",
 	],
+	"probe-raider-demand.mjs": [
+		"scripts/probe-raider-demand.mjs",
+		"src/raider-demand.ts",
+		"src/comms-control.ts",
+	],
 	"probe-interdiction.mjs": [
 		"scripts/probe-interdiction.mjs",
 		"src/interdiction.ts",

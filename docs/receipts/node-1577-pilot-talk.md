@@ -1,7 +1,7 @@
 # Node #1577: ordinary pilots and stations have something to say
 
-Status: the talk and the reports that ships carry from a station (Q83) are built. The
-raider's demand is a second pull request.
+Status: the talk, the reports that ships carry from a station (Q83) and the raider's
+demand (T37) are built, in two pull requests.
 
 ## What is built
 
@@ -19,6 +19,28 @@ raider's demand is a second pull request.
 
 Nothing is saved. Hearing of an overdue load on the radio records the same clue as
 hearing it from the refinery or from a passing ship.
+
+## The raider's demand
+
+- `src/encounter.ts` has a `demand` phase between `inbound` and `contest`. Half of the
+  raiders on a cruise leg have it, by a draw of its own. The raider holds its offset and
+  tries for no lock. Relay defenders, attacks on freighters and traps never ask.
+- `src/raider-demand.ts` picks the lot, makes the replies' facts and judges the bluff.
+- The `give-cargo` event in `src/holdings.ts` takes the largest lot of at least 5 t that
+  the pilot owns, with what it cost. A job's cargo and goods in a shipyard's custody are
+  kept elsewhere, so it cannot take them. Goods sold by the kilogram or gram do not count.
+- The raider makes no demand, and the contest starts as before, when a warning sounds,
+  when the ship has no radio screen, or when the pilot cannot see the right screen.
+- Only a warning stops the raider's wait. Looking away does not.
+- Ending the call or answering another one is a refusal and gets the raider's answer to
+  one. Leaving cruise is a refusal too, and the fight starts at once.
+- The raider's last word stays on the screen until it has been read. By then the raider
+  is trying for its lock, or is gone.
+- Nothing is saved but the hold. A reload drops the raider, as it did before. No reply
+  touches the pilot's legal record.
+
+`forceRaider` makes no demand unless its last argument asks for one, so the other probes
+meet the raider they met before.
 
 ## Changes and gaps a pilot can meet
 
@@ -48,9 +70,10 @@ hearing it from the refinery or from a passing ship.
 
 | Check | Command |
 | --- | --- |
-| Tests | `bun test tests/pilot-talk.test.ts tests/conversation.test.ts tests/comms-control.test.ts` |
+| Tests | `bun test tests/pilot-talk.test.ts tests/raider-demand.test.ts tests/conversation.test.ts tests/comms-control.test.ts` |
 | Mutation | `npm run test:mutation:changed` |
 | Browser | `npm run probe:one -- comms --show-output`, with `COMMS_SHOTS=<folder>` for pictures |
+| Browser, the demand | `npm run probe:one -- raider-demand --show-output`, with `DEMAND_SHOTS=<folder>` for pictures |
 
 `scripts/probe-comms.mjs` now asks a station for its news twice. It lays out every
 approved line with the longest names in the galaxy. At its end it flies to a freighter,
