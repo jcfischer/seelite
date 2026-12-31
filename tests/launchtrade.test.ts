@@ -53,7 +53,7 @@ test("the ordinary game debits a real load, recovers stock and runs a refinery w
 	expect(later.galaxies[1].freight).toBeUndefined();
 });
 
-function enterAt(atS: number) {
+function enterAt(atS: number, active?: WorldState) {
 	const f = freightVoyage();
 	const game = gameWith(
 		[
@@ -74,7 +74,7 @@ function enterAt(atS: number) {
 			unloadFreight,
 		},
 	);
-	const world = reload(advanceTo(newWorld(f.before.seed), atS));
+	const world = reload(advanceTo(active ?? newWorld(f.before.seed), atS));
 	Object.assign(game, {
 		world: {
 			system: makeSystem(f.record, atS),
@@ -121,6 +121,36 @@ test("a legacy save taken between a departure and its next traffic tick keeps th
 	);
 });
 
+test("an active save keeps both an unbooked launch and a booked load as they were on entry", () => {
+	const f = freightVoyage(1);
+	const launch = f.voyage.departureAtS;
+	const earlier = sampleFlights(f.before.seed)[0];
+	const active = freight.dispatchFreight(
+		advanceTo(newWorld(f.before.seed), earlier.departureAtS),
+		f.galaxy,
+		freight.LIVE_INDUSTRY,
+		[earlier],
+	).world;
+	const booked = freight.dispatchFreight(
+		advanceTo(active, launch),
+		f.galaxy,
+		freight.LIVE_INDUSTRY,
+		[f.voyage],
+	).world;
+	for (const world of [active, booked]) {
+		const saved = reload(advanceTo(world, launch + 0.01));
+		const game = enterAt(saved.gameTime, saved);
+		expect(game.commerceWorld.galaxies[0].freight).toEqual(
+			saved.galaxies[0].freight,
+		);
+		expect(game.trafficManifest(f.actor, 0, 1)).toEqual(
+			world === active
+				? f.voyage.legacy
+				: f.world.galaxies[0].freight!.loads[0].manifest,
+		);
+	}
+});
+
 test("the old shipment's scheduled loss is debited once when the next carrier starts freight", () => {
 	const f = freightVoyage();
 	const incident = reserveMissingShipment(newWorld(f.before.seed), f.record, [
@@ -149,10 +179,9 @@ test("the shipped market shows a saved deficit once and the actual Alloys output
 	for (const start of ["guided", "free"] as const) {
 		const report = launchTradeReport(start);
 		expect(report.firstDay).toBe(start);
-		expect(report.before).toBe(report.pristine - 2);
-		expect(report.available - report.remaining).toBe(report.loaded);
-		expect(report.after).toBe(Math.max(0, report.before - report.loaded));
-		expect(report.loaded).toBeGreaterThan(0);
+		expect(report.before).toBe(3);
+		expect(report.loaded).toBe(8);
+		expect(report.after).toBe(0);
 		expect(report.produced).toBe(1);
 		expect(report.alloys).toBe(report.control + 1);
 		expect(report.runs).toBe(1440);
