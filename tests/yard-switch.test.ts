@@ -418,3 +418,15 @@ test("the cockpit rejects unconfirmed return and cancellation buttons", () => {
 			).toBeNull();
 	}
 });
+
+test("repainting a full shipyard while confirmation saves cannot try to sell the overflow", () => {
+	const e = ready();
+	const i = { ...input(e), commitPending: true };
+	const offer = hullOffer(i, "interceptor");
+	expect(offer.reason).toBe("commit-pending");
+	expect(offer.commander).toBe(i.commander);
+	expect(offer.sold).toEqual([]);
+	expect(
+		transactAtStation({ ...i, action: click(e, "CONFIRM FREIGHTER") }).reason,
+	).toBe("commit-pending");
+});

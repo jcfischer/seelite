@@ -27,7 +27,7 @@ export async function yardSwitchProbe(
 		).tonnes;
 		const reserve = keep + 4;
 		const acquired = acquire(
-			accountOf(record.state),
+			accountOf({ credits: 10000, cargo: {} }),
 			"Alloys",
 			reserve,
 			money.fromNumber(31.25),
@@ -133,11 +133,16 @@ export async function yardSwitchProbe(
 		.getByText("CHANGE TO FREIGHTER", { exact: true })
 		.click({ timeout: 10000 });
 	const preview = await state();
+	const transfer = `Alloys · Keep ${fixture.keep} t · Return now 1 t · Collect here 3 t`;
+	const shown = await page
+		.locator("[data-live-yard-project] details[open]")
+		.getByText(transfer, { exact: true })
+		.isVisible();
 	check(
 		"the yard previews the exact transfer and waits for confirmation",
-		preview.text.includes(
-			`Alloys · Keep ${fixture.keep} t · Return now 1 t · Collect here 3 t`,
-		) &&
+		shown &&
+			preview.text.includes(transfer) &&
+			before.cash >= 0 &&
 			preview.project === "miner" &&
 			preview.held === fixture.capacity - 1 &&
 			preview.deposit === fixture.reserve,

@@ -1289,6 +1289,8 @@ export function hullOffer(
 		sold: [] as readonly SoldLot[],
 		saleCr: 0,
 	};
+	if (input.commitPending)
+		return { ...rejected(input, "commit-pending"), ...base };
 	const priced = HULL_SPECS[hull].priceCr !== null;
 	if (
 		input.station.type !== "shipyard" ||
