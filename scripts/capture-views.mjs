@@ -82,6 +82,7 @@ import {
 import { gameUrl, workbenchUrl } from "./lib/game-url.mjs";
 import { holdProbeLockOrExit } from "./lib/probe-lock.mjs";
 import { levelsFile, writeRunLevels } from "./lib/levels-report.mjs";
+import { parseBootTimeout } from "./lib/capture-boot-timeout.mjs";
 
 const ORIGIN = process.env.PROBE_ORIGIN ?? "http://localhost:5173";
 
@@ -135,14 +136,7 @@ if (COCKPIT_FOV !== null && COCKPIT_FOV !== "normal" && COCKPIT_FOV !== "wide")
 	throw new Error(`--cockpit-fov must be normal or wide, got ${COCKPIT_FOV}`);
 if (QUALITY !== null && QUALITY !== "high" && QUALITY !== "low")
 	throw new Error(`--quality must be high or low, got ${QUALITY}`);
-const bootTimeout = arg("boot-timeout-ms", undefined);
-const BOOT_TIMEOUT_MS =
-	bootTimeout === undefined ? undefined : Number(bootTimeout);
-if (
-	BOOT_TIMEOUT_MS !== undefined &&
-	(!Number.isSafeInteger(BOOT_TIMEOUT_MS) || BOOT_TIMEOUT_MS <= 0)
-)
-	throw new Error("--boot-timeout-ms must be a positive integer");
+const BOOT_TIMEOUT_MS = parseBootTimeout(arg("boot-timeout-ms", undefined));
 
 /** Apply requested settings after each boot, including seed changes. */
 async function applyCaptureSettings(page) {

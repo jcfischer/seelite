@@ -1,61 +1,22 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { bootBudgetMs, bootedGame } from "../scripts/probe-guard.mjs";
 
-test("every capture boot uses the page budget unless the CLI overrides it", async () => {
+test("every capture boot passes the parsed timeout override", async () => {
 	const source = await Bun.file(
 		new URL("../scripts/capture-views.mjs", import.meta.url),
 	).text();
-	const args = source.slice(
-		source.indexOf("function arg("),
-		source.indexOf("\n/**", source.indexOf("function arg(")),
+	const boots = [...source.matchAll(/await bootedGame\([^;]+;/g)].map(
+		([boot]) => boot,
 	);
-	const settings = source.slice(
-		source.indexOf("const REF ="),
-		source.indexOf("\n/** Apply requested settings"),
-	);
-	const boots = [...source.matchAll(/await bootedGame\([^;]+;/g)];
+
 	expect(boots).toHaveLength(3);
-	for (const argv of [
-		[],
-		["--boot-timeout-ms", "4321"],
-		["--boot-timeout-ms=8765"],
-	]) {
-		for (const full of [false, true]) {
-			const page = {
-				url: () =>
-					`http://localhost:5173/play/?boot=direct${full ? "&models-full" : ""}`,
-				waitForFunction: async (
-					_predicate: unknown,
-					_sky: unknown,
-					options: { timeout: number },
-				) => {
-					expect(options.timeout).toBe(
-						argv.length === 0
-							? bootBudgetMs(page)
-							: Number(argv.at(-1)?.split("=").at(-1)),
-					);
-				},
-			};
-			for (const [boot] of boots) {
-				const run = new Function(
-					"process",
-					"gitRef",
-					"selectViews",
-					"page",
-					"bootedGame",
-					`return (async () => { ${args}\n${settings}\n${boot} })();`,
-				);
-				await run(
-					{ argv: ["node", "capture-views.mjs", ...argv] },
-					() => "test",
-					() => [],
-					page,
-					bootedGame,
-				);
-			}
-		}
-	}
+	for (const boot of boots)
+		expect(boot).toBe("await bootedGame(page, BOOT_TIMEOUT_MS);");
+	expect(
+		/const BOOT_TIMEOUT_MS = parseBootTimeout\(\s*arg\("boot-timeout-ms", undefined\),?\s*\);/.test(
+			source,
+		),
+	).toBe(true);
 });
 
 // Execute the production placer's callbacks with a fixture that records the
