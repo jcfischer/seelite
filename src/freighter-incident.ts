@@ -56,6 +56,7 @@ import type { PassagePilot } from "./survivor-passage";
 import { length, sub, type Vec3 } from "./vec3";
 import {
 	advanceTo,
+	advanceWorldSteps,
 	endTrap,
 	freeAttacked,
 	loseAttacked,
@@ -154,6 +155,9 @@ export interface HandoverHost {
 	repaint(): void;
 }
 
+export const REFINERY_BATCH = 64;
+export const REFINERY_SLICE_MS = 4;
+
 /**
  * The missing freighter as the pilot meets it: when its loss may happen, who
  * reports it, what is handed over at a berth and what the Journal says.
@@ -194,16 +198,55 @@ export class FreighterIncident {
 	}
 
 	worldAt(f: LossFacts): WorldState {
-		const settled = settledTo(f);
+		const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
+		const current = advanceTo(f.world, f.now, undefined, allowed);
+		return this.finishClock(f, current);
+	}
+	private finishClock(f: LossFacts, current: WorldState) {
+		const settled = f.lazyFreight
+			? current
+			: settleFreightAway(current, f.record);
 		return f.near
 			? withLiveScene(settled, { ...f.near, now: f.now, shipPos: f.shipPos })
 			: settled;
+	}
+
+	private replay?: Clock & { clock: ReturnType<typeof advanceWorldSteps> };
+	get refining() {
+		return !!this.replay;
 	}
 
 	advance(f: LossFacts): WorldState | null {
 		const { near, now, shipPos } = f;
 		const handOver = (world: WorldState) =>
 			near ? handOverIncident(world, { ...near, now, shipPos }) : world;
+		if (
+			this.replay &&
+			(this.replay.world !== f.world || this.replay.now !== now)
+		)
+			this.replay = undefined;
+		const productionDue = f.world.galaxies.some(
+			(env) => nextRefineryAt(env.freight) <= now,
+		);
+		if (productionDue) {
+			const until = performance.now() + REFINERY_SLICE_MS;
+			const work = (this.replay ??= {
+				world: f.world,
+				now,
+				clock: advanceWorldSteps(f.world, now, undefined, (...loss) =>
+					lossAllowed(f, ...loss),
+				),
+			});
+			for (let i = 0; i < REFINERY_BATCH; i++) {
+				const step = work.clock.next();
+				if (step.done) {
+					this.replay = undefined;
+					return handOver(this.finishClock(f, step.value));
+				}
+				if (performance.now() >= until) break;
+			}
+			return null;
+		}
 		const freightDue =
 			!f.lazyFreight &&
 			now >= f.world.gameTime + 1 &&
@@ -218,12 +261,7 @@ export class FreighterIncident {
 		const stockDue =
 			now >= f.world.gameTime + 1 &&
 			f.world.galaxies.some((env) => recoveryDue(env.freight, now));
-		if (
-			freightDue ||
-			stockDue ||
-			f.world.galaxies.some((env) => nextRefineryAt(env.freight) <= now)
-		)
-			return handOver(this.worldAt(f));
+		if (freightDue || stockDue) return handOver(this.worldAt(f));
 		return incidentDue(f) || handOver(f.world) !== f.world
 			? handOver(this.worldAt(f))
 			: null;
@@ -474,12 +512,6 @@ function quotedCargo(
 			);
 	}
 	return quoted;
-}
-
-function settledTo(f: LossFacts): WorldState {
-	const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
-	const current = advanceTo(f.world, f.now, undefined, allowed);
-	return f.lazyFreight ? current : settleFreightAway(current, f.record);
 }
 
 const incidentDue = ({ world, now }: Clock): boolean =>

@@ -1,3 +1,4 @@
+import { FreighterIncident, REFINERY_BATCH } from "../src/freighter-incident";
 import { outfittingScreen } from "../src/outfitting";
 import { run as greedy, worldFor, START_CR } from "./lib/greedy-trader";
 import { raiderDestruction } from "../src/raider-wreck";
@@ -12,12 +13,16 @@ import {
 	industrialIncident,
 } from "../tests/helpers/freight-voyage";
 import { unloadFreight } from "../src/unload-freight";
-import { dispatchFreight, loseFreight } from "../src/load-freight";
+import {
+	LIVE_INDUSTRY,
+	dispatchFreight,
+	loseFreight,
+} from "../src/load-freight";
 import { RECOVERY_HALF_LIFE_S } from "../src/stock-recovery";
 import { freightLoadId, type FreightLoad } from "../src/freight-state";
 import { systemIndexOfKey, carrierKey } from "../src/carrier-key";
 import { accountOf, displayAmount } from "../src/commodity-pools";
-import { readDeficit } from "../src/deficits";
+import { readDeficit, recordTrade } from "../src/deficits";
 import { flyFreighter } from "../src/freighter-voyages";
 import {
 	freightSnapshot,
@@ -71,6 +76,7 @@ import { stationMarketScreen } from "../src/station-console";
 import { generateContents, type Station } from "../src/system";
 import {
 	advanceTo,
+	freightStockNow,
 	freightStock,
 	identifyMissingShipment,
 	newWorld,
@@ -756,7 +762,129 @@ export function recoveryReport() {
 	};
 }
 
-const candidatePolicy = { freight: true, manufacture: true, recovery: true };
+type LaunchFixture = ReturnType<typeof freightVoyage>;
+
+function cockpitStock(
+	{ world, commander }: SaveEnvelope,
+	record: SystemRecord,
+	key: LaunchFixture["voyage"]["from"],
+	name: string,
+) {
+	const station = generateContents(record).stations.find(
+		(s) => carrierKey(record.index, s.localCarrierId) === key,
+	)!;
+	const input = consoleAt({ world, commander }, record, station);
+	const row = rows({
+		...input,
+		station: marketStationOf(station, world.seed),
+	}).find((r) => r.commodity.name === name);
+	if (row?.quantity === undefined) throw Error("missing cockpit stock");
+	return row.quantity;
+}
+
+function debitMachinery(
+	{ before: world, record, galaxy, voyage }: LaunchFixture,
+	commander: SaveEnvelope["commander"],
+) {
+	const quantity = (at: WorldState) =>
+		cockpitStock({ world: at, commander }, record, voyage.from, "Machinery");
+	const pristine = quantity(world);
+	const env = world.galaxies[0];
+	env.deficits = recordTrade(env.deficits, voyage.from, {
+		goodName: "Machinery",
+		units: 2,
+		gameTimeMin: world.gameTime / 60,
+		holdT: commanderHold(commander.state, 0).capacityT,
+	});
+	const start = roundTrip({ world, commander });
+	const before = quantity(start.world);
+	const supply = (w: WorldState) =>
+		freightStockNow(w, record).ports[voyage.from].goods.Machinery.stock;
+	const available = supply(start.world);
+	const launched = dispatchFreight(start.world, galaxy, LIVE_INDUSTRY, [
+		voyage,
+	]).world;
+	const remaining = supply(launched);
+	const after = quantity(launched);
+	const loaded = launched.galaxies[0].freight!.loads[0].lines.find(
+		(l) => l.good === "Machinery",
+	)!.units;
+
+	if (
+		before !== pristine - 2 ||
+		available - remaining !== loaded ||
+		after !== Math.max(0, before - loaded)
+	)
+		throw Error("wrong Machinery debit");
+	return {
+		start,
+		launched,
+		debit: { pristine, before, after, available, remaining, loaded },
+	};
+}
+
+function refineryMonth(
+	{ record, leg, voyage, route }: LaunchFixture,
+	{ start, launched }: ReturnType<typeof debitMachinery>,
+) {
+	const { world, commander } = start;
+	const quantity = (at: WorldState) =>
+		cockpitStock({ world: at, commander }, record, voyage.to, "Alloys");
+	const delivered = unloadFreight(
+		advanceTo(launched, leg.completedAtS),
+		record,
+		[{ route, instance: 0 }],
+	);
+	const at = delivered.galaxies[0].freight!.stations[voyage.to].nextEventAtS!;
+	const control = quantity(advanceTo(start.world, at));
+	const first = advanceTo(roundTrip({ world: delivered, commander }).world, at);
+	const alloys = quantity(first);
+	const produced = first.galaxies[0].freight!.stations[voyage.to].goods.Alloys;
+	let runs = 0;
+	const month = advanceTo(
+		delivered,
+		world.gameTime + 30 * DAY,
+		undefined,
+		undefined,
+		{ onRefinery: () => runs++, onStep: () => {} },
+	);
+	const saved = roundTrip({ world: month, commander });
+	const revisited = quantity(saved.world);
+
+	if (
+		!(produced > 0) ||
+		alloys - control !== produced ||
+		saved.world.galaxies[1].freight ||
+		!runs
+	)
+		throw Error("wrong refinery production or galaxy");
+	return {
+		firstDay: saved.commander.firstDay,
+		control,
+		alloys,
+		produced,
+		runs,
+		revisited,
+	};
+}
+
+export function launchTradeReport(firstDay: "guided" | "free") {
+	const fixture = freightVoyage(1);
+	const system = fixture.record.index;
+	const commander = newCommanderRecord(PLAYER_BASELINE_HULL, {
+		firstDay,
+		systemIndex: system,
+	});
+	const launch = debitMachinery(fixture, commander);
+	return {
+		seed: fixture.before.seed,
+		system,
+		departure: fixture.before.gameTime,
+		...launch.debit,
+		...refineryMonth(fixture, launch),
+	};
+}
+
 const legs = 24;
 function scheduled(
 	world: WorldState,
@@ -768,7 +896,7 @@ function scheduled(
 	for (const v of flights) {
 		world = eager(world, v.departureAtS);
 		if (active) {
-			const out = dispatchFreight(world, galaxy, candidatePolicy, [v]);
+			const out = dispatchFreight(world, galaxy, LIVE_INDUSTRY, [v]);
 			loads += out.committed.length;
 			world = out.world;
 		}
@@ -1033,7 +1161,7 @@ function careers(start: SaveEnvelope, plan: Plan) {
 	};
 }
 
-export function balancePair(seed: number) {
+export function balancePair(seed: number, yardOrders = true) {
 	const flights = sampleFlights(seed);
 	const plan = route(seed);
 	const existing = parseSave(JSON.parse(priorSave(plan)));
@@ -1052,6 +1180,7 @@ export function balancePair(seed: number) {
 		})
 		.find((p) => p.stations.length >= 2)!;
 	const pilot = (active: boolean) => {
+		const orders = active && yardOrders;
 		const { world, loads } = scheduled(plan.start.world, active, flights);
 		const start = { ...plan.start, world };
 		const day = tradeDay({ ...plan, start }, eager, true);
@@ -1068,14 +1197,14 @@ export function balancePair(seed: number) {
 		);
 		return {
 			loads,
-			upgrade: upgradeRun(world, active),
+			upgrade: upgradeRun(world, orders),
 			...careers(start, plan),
-			market: localPilot(world, port.record, port.stations.slice(0, 2), active),
+			market: localPilot(world, port.record, port.stations.slice(0, 2), orders),
 			cockpitMarket: localPilot(
 				world,
 				port.record,
 				port.stations.slice(0, 2),
-				active,
+				orders,
 				true,
 			),
 			guided: day.trades.map((t) => ({
@@ -1212,7 +1341,7 @@ function catchupCost() {
 	const f = freightVoyage(1);
 	function arm(active: boolean) {
 		const w = active
-			? dispatchFreight(f.before, f.galaxy, candidatePolicy, [f.voyage]).world
+			? dispatchFreight(f.before, f.galaxy, LIVE_INDUSTRY, [f.voyage]).world
 			: f.before;
 		const start = unloadFreight(advanceTo(w, f.leg.completedAtS), f.record, [
 			{ route: f.route, instance: 0 },
@@ -1226,7 +1355,7 @@ function catchupCost() {
 			undefined,
 			undefined,
 			{
-				policy: active ? candidatePolicy : undefined,
+				policy: active ? LIVE_INDUSTRY : undefined,
 				onRefinery: () => runs++,
 				onStep: (_, s) => {
 					if (s === "clock") steps++;
@@ -1234,6 +1363,34 @@ function catchupCost() {
 			},
 		);
 		const elapsedMs = performance.now() - t;
+		const live = new FreighterIncident({} as never, {} as never);
+		let slices = 0;
+		let maxMs = 0;
+		let result: WorldState | null = null;
+		const began = performance.now();
+		if (active) {
+			do {
+				const before = performance.now();
+				result = live.advance({
+					world: start,
+					now: next.gameTime,
+					record: f.record,
+					lazyFreight: true,
+					shipPos: { x: 0, y: 0, z: 0 },
+					engaged: new Set(),
+					actors: [],
+				});
+				maxMs = Math.max(maxMs, performance.now() - before);
+				if (++slices > runs + 1) throw Error("refinery catch-up stalled");
+			} while (live.refining);
+		}
+		const liveMs = performance.now() - began;
+		if (
+			active &&
+			(!result ||
+				checked(serializeWorld(result)) !== checked(serializeWorld(next)))
+		)
+			throw Error("refinery catch-up diverged");
 		const bytes = (w: WorldState) =>
 			encoder.encode(checked(serializeWorld(w))).length;
 		if (!steps || !(elapsedMs > 0) || (active ? runs === 0 : runs !== 0))
@@ -1242,6 +1399,17 @@ function catchupCost() {
 			steps,
 			runs,
 			elapsedMs,
+			...(active
+				? {
+						live: {
+							slices,
+							liveMs,
+							maxMs,
+							runLimit: REFINERY_BATCH,
+							equivalent: true,
+						},
+					}
+				: {}),
 			startBytes: bytes(start),
 			endBytes: bytes(next),
 		};
@@ -1293,7 +1461,7 @@ function saleComparison(active: boolean) {
 	const line = load.lines.find((l) => l.good === "Machinery")!;
 	const sell = (piracy: boolean) => {
 		const shipped = active
-			? dispatchFreight(f.before, f.galaxy, candidatePolicy, [f.voyage]).world
+			? dispatchFreight(f.before, f.galaxy, LIVE_INDUSTRY, [f.voyage]).world
 			: f.before;
 		const world =
 			piracy && active
@@ -1385,7 +1553,7 @@ function balance(
 			"bun scripts/measure-industry.ts",
 			"SEELITE_PROBE_RENDERER=hardware node scripts/measure-industry-frames.mjs",
 		],
-		candidatePolicy,
+		candidatePolicy: LIVE_INDUSTRY,
 		negativeStockRejected: rejected,
 		longestLegacyRecoveryMinutes: Math.max(
 			...samples.map((s) => s.recoveryMinutes),
@@ -1428,6 +1596,11 @@ if (import.meta.main) {
 	console.log(
 		checked({
 			balance: balance(control, supplyStep),
+			launchTrade: [launchTradeReport("guided"), launchTradeReport("free")],
+			freightOnly: distribution(
+				control.map((s) => balancePair(s.seed, false)),
+				"candidate",
+			),
 			...metadata,
 			emptyCorpusRejected: rejected,
 			yard: compareYard(),

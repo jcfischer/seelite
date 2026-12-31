@@ -2,6 +2,7 @@ import {
 	nextRefineryAt,
 	REFINERY_POLICY,
 	refine,
+	refineryInputs,
 	isRefinery,
 	scheduleRefining,
 	type RefineryRun,
@@ -2596,7 +2597,7 @@ function takeBoundary(pending: number[], world: WorldState) {
 	return { at, next };
 }
 
-function settleProduction(
+function* settleProduction(
 	world: WorldState,
 	report?: IndustryRun["onRefinery"],
 ) {
@@ -2607,10 +2608,15 @@ function settleProduction(
 		for (const [key, row] of Object.entries(env.freight.stations)) {
 			if (!row.refining || row.nextEventAtS !== world.gameTime) continue;
 			const station = key as CarrierKey;
-			const record = systemAt(world.seed, galaxy, systemIndexOfKey(station));
-			const port = freightStockNow(world, record).ports[station];
-			const available = Object.fromEntries(
-				Object.entries(port.goods).map(([g, r]) => [g, r.stock]),
+			const record = generateGalaxy(world.seed, galaxy).systems[
+				systemIndexOfKey(station)
+			];
+			const available = refineryInputs(
+				record,
+				station,
+				env.freight.stockDeficits ?? env.deficits,
+				world.gameTime,
+				row,
 			);
 			const { report: run, ...event } = refine(row, available);
 			const settled = commitFreight(current, galaxy, REFINERY_POLICY, {
@@ -2623,6 +2629,7 @@ function settleProduction(
 			if (settled.refused) fail(settled.refused);
 			current = settled.world;
 			report?.({ galaxy, station, atS: world.gameTime, ...run });
+			yield;
 		}
 	}
 	return current;
@@ -2653,6 +2660,26 @@ export const advanceTo = (
 	lossGuard?: ShipmentLossGuard,
 	industry?: IndustryRun,
 ): WorldState => {
+	const clock = advanceWorldSteps(
+		world,
+		gameTime,
+		settler,
+		lossGuard,
+		industry,
+	);
+	let step = clock.next();
+	while (!step.done) step = clock.next();
+	return step.value;
+};
+
+/** The same world clock, yielding after each production run. Only its final result is a usable world. */
+export function* advanceWorldSteps(
+	world: WorldState,
+	gameTime: number,
+	settler?: CapabilitySettler,
+	lossGuard?: ShipmentLossGuard,
+	industry?: IndustryRun,
+): Generator<void, WorldState> {
 	if (!Number.isFinite(gameTime)) fail("nonfinite world clock");
 	const t = Math.max(world.gameTime, gameTime);
 	const boundaries = new Set<number>([t]);
@@ -2733,7 +2760,8 @@ export const advanceTo = (
 		current = hearIncidents(current, at);
 		current = settleBookedFreight(current);
 		// Stryker disable next-line ConditionalExpression: always scanning all stations is slower but a station with no deadline at this time is skipped. https://github.com/jcfischer/seelite/issues/1463
-		if (at === next) current = settleProduction(current, industry?.onRefinery);
+		if (at === next)
+			current = yield* settleProduction(current, industry?.onRefinery);
 		current = retireFreightLosses(current);
 		if (industry) {
 			const { policy, onStep } = industry;
@@ -2743,7 +2771,7 @@ export const advanceTo = (
 		}
 	}
 	return current;
-};
+}
 
 // ---------------------------------------------------------------------------
 // §4 — the transition table

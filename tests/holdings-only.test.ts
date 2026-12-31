@@ -14,6 +14,7 @@ const ROOT = join(import.meta.dir, "..");
 
 const OUTSIDE_HOLDINGS = [
 	"advanceTo",
+	"advanceWorldSteps",
 	"armMissingShipment",
 	"assaulted",
 	"called",

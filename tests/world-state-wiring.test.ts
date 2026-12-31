@@ -656,7 +656,16 @@ describe("the Game's world writes", () => {
 		);
 		expect(byHand).toEqual([]);
 		expect(INCIDENT).toMatch(
-			/const current = advanceTo\(f\.world, f\.now, undefined, allowed\);\s*return f\.lazyFreight \? current : settleFreightAway\(current, f\.record\);/,
+			/const current = advanceTo\(f\.world, f\.now, undefined, allowed\);\s*return this\.finishClock\(f, current\);/,
+		);
+		expect(INCIDENT).toContain(
+			"clock: advanceWorldSteps(f.world, now, undefined, (...loss) =>",
+		);
+		expect(INCIDENT).toContain(
+			"return handOver(this.finishClock(f, step.value));",
+		);
+		expect(INCIDENT).toMatch(
+			/const settled = f\.lazyFreight\s*\? current\s*: settleFreightAway\(current, f\.record\);/,
 		);
 		expect(INCIDENT).not.toMatch(/\.\.\.(?:f\.)?world\b|galaxies:/);
 	});
