@@ -4,13 +4,14 @@ import type { DirectorState } from "../docking-director";
 import { writeStatus } from "./status";
 import {
 	action,
-	courier,
 	curve,
 	dialValues,
 	instrumentPage,
+	schematic,
 } from "./instruments";
 import type { CommandId } from "../commands";
 import type { CruiseParams } from "../cruise";
+import type { HullId } from "../hull";
 import type { ScanConsoleReadout } from "../carrier-scan";
 import frame from "./deck.html?raw";
 import type { Dashboard } from "./model";
@@ -30,6 +31,7 @@ import type { Vec3 } from "../vec3";
 
 type Side = keyof typeof pages;
 type Reading = RadarData & {
+	hull: HullId;
 	params: CruiseParams;
 	legal: string;
 	keys: string[];
@@ -532,7 +534,7 @@ export class CourierDeck {
 	}
 	private detail(d: Reading, v: Record<string, string>) {
 		const side = this.side;
-		const key = [side, this.slot, d.sweep, this.scoped].join("/");
+		const key = [side, this.slot, d.sweep, this.scoped, d.hull].join("/");
 		const changed = this.rendered !== key;
 		this.rendered = key;
 		if (changed)
@@ -577,7 +579,8 @@ export class CourierDeck {
 			article.hidden = !primary;
 			if (!primary) article.replaceChildren();
 			article.scrollTop = 0;
-			if (primary && this.slot !== 0) article.innerHTML = instrumentPage(title);
+			if (primary && this.slot !== 0)
+				article.innerHTML = instrumentPage(title, d.hull);
 			else if (primary) {
 				article.innerHTML =
 					"<section><small></small><h2></h2>" +
@@ -757,10 +760,10 @@ export class CourierDeck {
 			" · HEAT " +
 			v.heat;
 		const svg = article.querySelector("svg")!;
-		const key = this.yaw + "/" + this.part;
+		const key = [d.hull, this.yaw, this.part].join("/");
 		if (svg.dataset.pose !== key) {
 			svg.dataset.pose = key;
-			svg.innerHTML = courier(this.yaw, this.part);
+			svg.innerHTML = schematic(d.hull, this.yaw, this.part);
 		}
 		article
 			.querySelectorAll("[data-part]")

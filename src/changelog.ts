@@ -50,6 +50,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-31",
+		text: "The interceptor, freighter, explorer, tug and prospector now have the Courier's three-screen cockpit, and you can talk to ships and stations from all of them.",
+		node: 1716,
+	},
+	{
+		date: "2026-12-31",
 		text: "You can now spot a courier by its turquoise band and a Longwall miner by its orange stripes.",
 		node: 1544,
 	},

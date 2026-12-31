@@ -1,4 +1,4 @@
-import type { HullId } from "./hull";
+import { type HullId, purchasableHullNamed } from "./hull";
 import type { Vec3 } from "./vec3";
 
 /** Forward cockpit-eye offset from the hull centre, in kilometres. */
@@ -11,9 +11,13 @@ export type BridgeSeat = "pilot" | "miner";
 
 const HULL_CABINS: Partial<Record<HullId, CabinId>> = { miner: "miner" };
 
-/** The cabin `hull` flies, https://github.com/jcfischer/seelite/issues/1198; #911 adds the tug's row. */
+/** The cabin `hull` flies, https://github.com/jcfischer/seelite/issues/1198 */
 export const cabinForHull = (hull: HullId): CabinId =>
 	HULL_CABINS[hull] ?? "courier";
+
+/** Whether `hull` is flown from the three-screen deck: every hull a pilot can own, except one with a cabin of its own. https://github.com/jcfischer/seelite/issues/1716 */
+export const hullHasDeck = (hull: HullId): boolean =>
+	purchasableHullNamed(hull) !== null && !(hull in HULL_CABINS);
 
 /**
  * The study's pilot eye, (0.6, 5.21, 20.2) m in the Longwall export

@@ -32,7 +32,7 @@ at another console. Static `label-*` and `key-*` meshes remain equipment labels.
 | `notices` | Scoop, offence, mining and escape-pod messages |
 | `prompt` | Cruise, jump, docking and first-day guidance |
 | `clearance` | Docking clearance or its refusal |
-| `radio` | In the Courier, the one line for a call the pilot cannot see |
+| `radio` | In a ship with the deck, the one line for a call the pilot cannot see |
 | `missiles` | Missile lock, incoming warning and ECM |
 | `controls` | First-day flight controls |
 | `prototype-combat` | The optional combat study's readings |
@@ -128,6 +128,11 @@ The courier before/after capture and changelog sentence require the principal's
 approval before merge. Passing automated checks does not supply that approval.
 
 ## Courier A in flight
+
+Every ship a pilot can buy flies this deck, except the Longwall (`hullHasDeck`,
+`src/cockpit-eye.ts`, #1716). Where this section says the Courier, it means all
+of them. The Systems page carries the flown ship's name. The Courier has its own
+drawing there, and the other ships share a neutral one.
 
 The three-screen Courier deck takes the same instrument data and reads the
 current frame's cockpit text before the original face renderer. Other cabins
