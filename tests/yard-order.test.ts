@@ -45,8 +45,8 @@ function rich() {
 function order(o: HullOffer, useHold = true) {
 	return { type: "buy-hull", hull: o.hull, ticket: o.ticket, useHold } as const;
 }
-function staged() {
-	const e = funded(rich(), 3);
+function staged(cost = 31.25) {
+	const e = funded(rich(), 3, "Alloys", cost);
 	const started = act(e, click(e, "START PROJECT · FREIGHTER"));
 	const first = reload(
 		act(started, click(started, "DEPOSIT 1 t Alloys · FREIGHTER")),
@@ -136,6 +136,7 @@ test("stale orders and service, berth, reach, gate and shelf refusals preserve t
 		return result;
 	};
 	refused({ commander: funded(e, 1).commander.state }, "offer-changed");
+	refused({ commander: staged(12).commander.state }, "offer-changed");
 	refused({ stationKey: input(dock(1)).stationKey }, "offer-changed");
 	refused({ services: { exclusive: false } }, "exclusive-damaged");
 	refused({ occupiedRescueBerths: ["u1"] }, "berth-occupied");
