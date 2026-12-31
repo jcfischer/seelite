@@ -543,6 +543,7 @@ describe("the wake: what the death took", () => {
 
 	test.each([
 		[{ kind: "gunfire", name: "Red Kite" }, "Shot down by Red Kite."],
+		[{ kind: "gunfire", name: "Porter TR-01" }, "Shot down by Porter TR-01."],
 		[
 			{ kind: "missile", name: "Red Kite" },
 			"Killed by a missile from Red Kite.",
@@ -551,6 +552,10 @@ describe("the wake: what the death took", () => {
 		[
 			{ kind: "ship-collision", name: "Quiet Dawn" },
 			"Collided with Quiet Dawn.",
+		],
+		[
+			{ kind: "ship-collision", name: "Porter TR-01" },
+			"Collided with Porter TR-01.",
 		],
 		[{ kind: "body-collision", name: "Soora II" }, "Flew into Soora II."],
 		[{ kind: "body-collision", name: "Port Soora" }, "Flew into Port Soora."],
