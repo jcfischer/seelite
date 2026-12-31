@@ -426,8 +426,8 @@ test("Warren hopper crossing, Collar stay gaps, Spar interruption and Works rack
 	expect(passage("a", [-80, 400, -50], [-80, 400, 180])).toBe(true);
 	for (const sign of [-1, 1]) {
 		for (const [i, start] of [
-			[9, 550],
-			[11, 545],
+			[9, 560],
+			[11, 560],
 		]) {
 			const a = (i * 2 * Math.PI) / 22;
 			const p = (r: number) => [
