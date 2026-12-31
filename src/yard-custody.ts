@@ -6,6 +6,8 @@ import {
 } from "./carrier-key";
 import {
 	accountOf,
+	consumeCustody,
+	removeMass,
 	minimumAmount,
 	displayAmount,
 	encodeShare,
@@ -410,16 +412,17 @@ export function supplyYard(
 	let deposited = { ...p.deposited };
 	for (const c of terms.components) {
 		const share = deposited[c.good];
-		if (!share) continue;
-		const asked = massFromNative(c.suppliedT, nativeGrams(c.good));
-		const released = releaseShare(
-			account,
-			deposited,
-			c.good,
-			minimumAmount(share.totalMass, asked),
-		);
-		account = released.account;
-		deposited = released.shares;
+		let asked = massFromNative(c.suppliedT, nativeGrams(c.good));
+		if (share) {
+			const { taken, left } = split(
+				share,
+				minimumAmount(share.totalMass, asked),
+			);
+			account = consumeCustody(account, c.good, taken.totalMass);
+			deposited = setShare(deposited, c.good, left);
+			asked = mass.subtract(asked, taken.totalMass);
+		}
+		if (asked) account = removeMass(account, c.good, asked).account;
 	}
 	return cancelYard(withAccount(commander, account), { ...p, deposited });
 }

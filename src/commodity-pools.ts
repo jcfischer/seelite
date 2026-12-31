@@ -258,20 +258,30 @@ export function removeMass(
 	amount: Mass,
 ): { account: CommodityAccount; share: RemovedShare } {
 	const { account, share } = sendToCustody(a, good, amount);
-	const p = a.pools[poolId(good)];
+	return { account: consumeCustody(account, good, amount), share };
+}
+
+export function consumeCustody(
+	a: CommodityAccount,
+	good: string,
+	amount: Mass,
+): CommodityAccount {
+	const id = poolId(good);
+	const p = a.pools[id];
+	const equivalent = equivalentMass(good, amount);
 	return {
-		account: {
-			...account,
-			pools: {
-				...a.pools,
-				[poolId(good)]: {
-					...p,
-					totalMass: mass.subtract(p.totalMass, equivalentMass(good, amount)),
-					unknownMass: mass.subtract(p.unknownMass, share.unknownMass),
-				},
+		...a,
+		pools: {
+			...a.pools,
+			[id]: {
+				...p,
+				totalMass: mass.subtract(p.totalMass, equivalent),
+				unknownMass: mass.subtract(
+					p.unknownMass,
+					minimum(p.unknownMass, equivalent),
+				),
 			},
 		},
-		share,
 	};
 }
 
