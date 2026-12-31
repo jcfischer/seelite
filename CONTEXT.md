@@ -147,7 +147,7 @@ Not the rescue signal of a dead pilot, and not the `beacon` reading of a sweep, 
 
 **Encounter**:
 One hostile approach to the player, by one or more raiders, from its seeded
-draw to its end: inbound, contest, duel, and over — missed, broken, lost,
+draw to its end: inbound, demand (some raiders on a cruise leg), contest, duel, and over — missed, broken, lost,
 escaped, fled or destroyed. The draw is a cruise leg's, or a **Pirate relay**'s
 call when it or its **Relay tender** is hit (#515): that defender is called in
 normal flight, skips the contest and drops straight into the duel, and

@@ -1054,10 +1054,10 @@ export function buildBuilder(materials: Materials) {
 	return { drone, clamps: [arms[0], arms[1]] as const, torch: arms[2] };
 }
 
-export function floodPool([x, y]: readonly [number, number], radius: number) {
-	const shape = new CircleGeometry(radius, 28).scale(1, 0.72, 1);
+export function arcSpill() {
+	const shape = new CircleGeometry(1.63, 28).scale(1, 0.72, 1);
 	const colors = new Float32Array(shape.attributes.position.count * 3);
-	new Color(LAMP.work).multiplyScalar(0.42).toArray(colors);
+	new Color(0.12, 1.8, 3.6).toArray(colors);
 	shape.setAttribute("color", new BufferAttribute(colors, 3));
 	const pool = new Mesh(
 		shape,
@@ -1068,7 +1068,8 @@ export function floodPool([x, y]: readonly [number, number], radius: number) {
 			depthWrite: false,
 		}),
 	);
-	pool.name = "Flood pool";
-	pool.position.set(x, y, 0.03);
+	pool.name = "Weld spill";
+	pool.rotation.y = Math.PI / 2;
+	pool.position.x = 0.36;
 	return pool;
 }

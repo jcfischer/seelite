@@ -103,7 +103,7 @@ export interface MusicReading {
 	readonly held: boolean;
 	readonly cruise: boolean;
 	/** The raider encounter's phase, `none` when there is none. */
-	readonly encounter: "none" | "inbound" | "contest" | "duel";
+	readonly encounter: "none" | "inbound" | "demand" | "contest" | "duel";
 	readonly sinceStruckS: number;
 	readonly raiderFiring: boolean;
 	/** An armed carrier the pilot struck is fighting back. */
@@ -461,7 +461,7 @@ export function dangerLevel(
 		(low && (threat || arms.lowHull === "always"))
 	)
 		return "combat";
-	if (r.encounter === "contest" || r.encounter === "duel") return "threat";
+	if (["demand", "contest", "duel"].includes(r.encounter)) return "threat";
 	if (r.encounter === "inbound" || r.standing !== "clean" || low) return "wary";
 	return "calm";
 }

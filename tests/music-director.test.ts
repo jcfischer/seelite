@@ -93,6 +93,7 @@ describe("the danger ladder (D4)", () => {
 	});
 
 	test("a contest and an unhurt duel are threat", () => {
+		expect(dangerLevel(at({ encounter: "demand" }))).toBe("threat");
 		expect(dangerLevel(at({ encounter: "contest" }))).toBe("threat");
 		expect(dangerLevel(at({ encounter: "duel" }))).toBe("threat");
 	});

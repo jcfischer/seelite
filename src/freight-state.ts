@@ -60,6 +60,7 @@ export interface FreightStation {
 	goods: Record<string, number>;
 	remainder?: Record<string, number>;
 	nextEventAtS?: number;
+	refining?: true;
 	recovery?: Record<string, RecoveryAnchor>;
 }
 
@@ -613,7 +614,11 @@ const parseStation = (
 	now: number,
 	recovering: boolean,
 ): FreightStation => {
-	const o = fields(raw, "station", "goods remainder nextEventAtS recovery");
+	const o = fields(
+		raw,
+		"station",
+		"goods remainder nextEventAtS recovery refining",
+	);
 	const goods = sorted(o.goods, "station goods", (units, name) => {
 		commodity(name);
 		if (!Number.isSafeInteger(units) || !units)
@@ -636,6 +641,11 @@ const parseStation = (
 			Number.MAX_VALUE,
 			"next event",
 		);
+	if (o.refining !== undefined) {
+		if (o.refining !== true || row.nextEventAtS === undefined)
+			fail("invalid refinery clock");
+		row.refining = true;
+	}
 	if (o.recovery !== undefined) {
 		if (!recovering) fail("recovery needs a recovering galaxy");
 		row.recovery = parseAnchors(o.recovery, activatedAtS, now);

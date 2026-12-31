@@ -178,6 +178,7 @@ describe("offering help on the radio", () => {
 				world.gameTime,
 			),
 		requestDocking: () => "",
+		answerDemand: () => "",
 		hearReport: () => {},
 		offerAid: () => {
 			const offered = offerAid(

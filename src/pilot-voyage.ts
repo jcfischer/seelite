@@ -74,13 +74,15 @@ function outboundStation({ record, actor, route }: MetShip): string {
 	}).destinationStationId!;
 }
 
+const homePort = ({ record, actor, plan }: MetShip): Port => ({
+	system: (plan?.homeRecord ?? record).index,
+	stationId: actor.homeStationId,
+});
+
 function haulerLeg(ship: MetShip, plan: HaulerPlan): FlownLeg {
-	const { record, actor, route } = ship;
+	const { record, route } = ship;
 	const trip = haulerVoyage(plan, route.visitAwayOrdinal!);
-	const home = {
-		system: plan.homeRecord.index,
-		stationId: actor.homeStationId,
-	};
+	const home = homePort(ship);
 	const away = {
 		system: trip.destinationSystemIndex,
 		stationId: trip.destinationStationId,
@@ -93,7 +95,7 @@ function haulerLeg(ship: MetShip, plan: HaulerPlan): FlownLeg {
 
 /** The leg a ship is on, or null while it lies in a berth. */
 export function flownLeg(ship: MetShip): FlownLeg | null {
-	const { record, actor, route, plan } = ship;
+	const { record, route, plan } = ship;
 	if (
 		route.visitAwayOrdinal === undefined ||
 		IN_BERTH.includes(route.phase) ||
@@ -102,7 +104,7 @@ export function flownLeg(ship: MetShip): FlownLeg | null {
 		return null;
 	if (plan) return haulerLeg(ship, plan);
 	const port = (stationId: string) => ({ system: record.index, stationId });
-	const home = port(actor.homeStationId);
+	const home = homePort(ship);
 	const away = outboundStation(ship);
 	return route.visitReturnDepartureAtS === undefined
 		? { direction: "outbound", from: home, to: port(away) }
@@ -150,10 +152,11 @@ export interface DockVisit {
 /** Where a ship has docked on this voyage: its home, then the far end. A ship
  *  still in a berth lies there until `now`. `leg` is what `flownLeg` gives. */
 export function voyageDocks(
-	{ record, actor, route, plan, contentsFor }: MetShip,
+	ship: MetShip,
 	leg: FlownLeg | null,
 	now: number,
 ): DockVisit[] {
+	const { record, route, plan, contentsFor } = ship;
 	const visit = ({ system, stationId }: Port, untilS: number): DockVisit => {
 		const { stations } = contentsFor(system);
 		const { localCarrierId } = stations.find((s) => s.id === stationId)!;
@@ -171,10 +174,7 @@ export function voyageDocks(
 	}
 	if (!IN_BERTH.includes(route.phase)) return [];
 	const berth = { system: record.index, stationId: route.terminalStationId! };
-	const home = {
-		system: plan ? plan.homeRecord.index : record.index,
-		stationId: actor.homeStationId,
-	};
+	const home = homePort(ship);
 	const atHome =
 		berth.system === home.system && berth.stationId === home.stationId;
 	return atHome

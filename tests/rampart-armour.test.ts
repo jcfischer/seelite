@@ -285,11 +285,11 @@ describe("the Rampart in the yard (node #1688)", () => {
 		expect(hull().getObjectByName("yard-technician")).toBeUndefined();
 	});
 
-	test("a Mite passes the lock clear of the armour and the technician", () => {
+	test("a Mite sweeps the bay clear of the armour and the technician", () => {
 		const model = yard();
 		const mite = () =>
 			model.root.getObjectByName("yard-inspection") as THREE.Object3D;
-		const armour = fittings(model.root).map((mesh) => ({
+		const armour = fittings(level(model.root, "full")).map((mesh) => ({
 			name: mesh.name,
 			box: new THREE.Box3().setFromObject(mesh, true),
 			faces: triangles(mesh, mesh.matrixWorld),
@@ -352,7 +352,8 @@ describe("the Rampart in the yard (node #1688)", () => {
 describe("the refit berth", () => {
 	const fixture = () => {
 		const model = activityModel("yard");
-		model.animate(1, 0.2, "high");
+		model.animate(0, 0.2, "high");
+		model.animate(20, 0.2, "high");
 		const bay = model.root.getObjectByName("refit-bay")!;
 		const panel = bay.getObjectByName("refit-panel")!;
 		const frame = bay.parent!;
@@ -377,7 +378,7 @@ describe("the refit berth", () => {
 		return { model, bay, panel, frame, study, bounds, swept };
 	};
 	test.each(["high", "low"] as const)(
-		"only the serviced hull carries an open bay through its level changes at %s quality",
+		"only the serviced hull carries the working bay through its level changes at %s quality",
 		(quality) => {
 			expect(hull().getObjectByName("refit-bay")).toBeUndefined();
 			const { model, bay, panel, frame } = fixture();
@@ -387,7 +388,7 @@ describe("the refit berth", () => {
 				expect(
 					model.root.getObjectsByProperty("name", "refit-bay"),
 				).toHaveLength(1);
-				expect(panel.visible).toBe(false);
+				expect(panel.visible).toBe(true);
 				expect(shown(frame.getObjectByName("refit-inspection")!)).toBe(
 					range < 3,
 				);

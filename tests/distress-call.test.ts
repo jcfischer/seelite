@@ -200,6 +200,7 @@ describe("on the radio", () => {
 		facts: () => ({ own: {}, record: {}, reports: [], found: new Set() }),
 		requestDocking: () => "",
 		offerAid: () => "",
+		answerDemand: () => "",
 		hearReport: () => {},
 		shipSays: () => {},
 		tone: (sound) => tones.push(sound ?? "message"),

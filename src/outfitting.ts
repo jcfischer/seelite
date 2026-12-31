@@ -11,6 +11,7 @@ import {
 	moduleFits,
 	moduleRow,
 } from "./loadout";
+import { moduleTicket } from "./module-order";
 import { marketEpoch } from "./market";
 import { fittedEcm } from "./missiles";
 import type { ModuleKind } from "./module-catalog";
@@ -266,7 +267,21 @@ export function outfittingScreen(
 	const action: StationAction | null = candidate
 		? "index" in candidate && typeof candidate.index === "number"
 			? { type: "fit-recovered", slot, index: candidate.index }
-			: { type: "buy-module", slot, module: candidate.module }
+			: {
+					type: "buy-module",
+					slot,
+					module: candidate.module,
+					...("manufacture" in candidate && candidate.manufacture
+						? {
+								ticket: moduleTicket(
+									input,
+									slot,
+									candidate.module,
+									candidate.manufacture,
+								),
+							}
+						: {}),
+				}
 		: null;
 	const offer = action ? transactAtStation({ ...input, action }) : null;
 	// A locked or unaffordable row can still explain its effect. It never gets

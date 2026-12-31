@@ -42,6 +42,7 @@ import { findShipment, withShipment } from "./missing-shipment-rows";
 import { restoreMissingShipmentCustody } from "./missing-shipment-state";
 import { identifyShipmentWreck } from "./missing-shipment-wreck";
 import { reconcileRescueBerths } from "./rescue-berth";
+import { demandedLot } from "./raider-demand";
 import {
 	endOpenPassages,
 	isPassageStep,
@@ -374,6 +375,7 @@ export type HoldEvent =
 			arc?: ArcPlay;
 			arcStepFor?: string;
 	  }
+	| { kind: "give-cargo" }
 	| { kind: "shipment"; transfer: ShipmentTransfer; at: number }
 	| { kind: "tips"; arc: ArcPlay; at: number }
 	/** An accepted till transaction, hull sale included. `Game` prices it
@@ -518,6 +520,15 @@ const withCargoDelta = (
 	return withAccount(commander, accounting);
 };
 
+const laddersAfter = (
+	{ commander: before, ladders }: Holdings,
+	after: CommanderState,
+	rewardCr: number,
+): Holdings["ladders"] =>
+	after.accounting && before.accounting
+		? ladderFromAccount(ladders, after.accounting)
+		: ladderAfterSettlement(ladders, rewardCr, after.cargo);
+
 function settle(
 	holdings: Holdings,
 	world: WorldState,
@@ -579,13 +590,7 @@ function settle(
 	// #183 D3: a settlement's pay banks at once — a report happens docked —
 	// and goods a job took take their basis with them.
 	const ladders = withCapstone(
-		commander.accounting && holdings.commander.accounting
-			? ladderFromAccount(holdings.ladders, commander.accounting)
-			: ladderAfterSettlement(
-					holdings.ladders,
-					result.rewardCr ?? 0,
-					commander.cargo,
-				),
+		laddersAfter(holdings, commander, result.rewardCr ?? 0),
 		event.at,
 	);
 	const next: Holdings = {
@@ -733,13 +738,29 @@ function rewardHandover(
 ): Holdings {
 	if (!rewardCr) return holdings;
 	const commander = changeCash(holdings.commander, rewardCr, rewardCr);
-	const ladders = withCapstone(
-		commander.accounting && holdings.commander.accounting
-			? ladderFromAccount(holdings.ladders, commander.accounting)
-			: ladderAfterSettlement(holdings.ladders, rewardCr, commander.cargo),
-		at,
-	);
+	const ladders = withCapstone(laddersAfter(holdings, commander, rewardCr), at);
 	return { ...holdings, commander, ladders };
+}
+
+function giveCargo(holdings: Holdings, world: WorldState): Applied {
+	const { commander } = holdings;
+	const lot = demandedLot(commander.cargo);
+	if (!lot) return unchanged(holdings, world);
+	const account = accountOf(commander);
+	const { heldMass } = account.basis[lot.good];
+	const left = withAccount(
+		commander,
+		removeMass(account, lot.good, heldMass).account,
+	);
+	return {
+		holdings: {
+			...holdings,
+			commander: left,
+			ladders: laddersAfter(holdings, left, 0),
+		},
+		world,
+		signals: QUIET,
+	};
 }
 
 function trade(
@@ -1083,6 +1104,8 @@ function applied(
 			return settle(holdings, world, event);
 		case "shipment":
 			return handOver(holdings, world, event);
+		case "give-cargo":
+			return giveCargo(holdings, world);
 		case "tips":
 			return tips(holdings, world, event);
 		case "market":
@@ -1306,8 +1329,11 @@ export function yardCommerceEnvelope(
 		systemIndexOfKey(input.stationKey) !== envelope.commander.systemIndex
 	)
 		throw Error("Yard station changed. Nothing committed.");
+	const freight = envelope.world.galaxies[galaxyIndex].freight;
 	const result = transactAtStation({
 		...input,
+		stockDeficits: freight?.stockDeficits,
+		stockMovements: freight?.stations[input.stationKey]?.goods,
 		commander: envelope.commander.state,
 		deficits: envelope.world.galaxies[galaxyIndex].deficits,
 		gameTimeMin: envelope.world.gameTime / 60,
@@ -1346,7 +1372,10 @@ export function adoptYardCommerce(
 	world: WorldState,
 	committed: SaveEnvelope,
 	galaxyIndex: number,
-	action: StationAction,
+	{
+		action,
+		stockTrades,
+	}: Pick<AcceptedTrade, "stockTrades"> & { action: StationAction },
 ): HoldOutcome {
 	const out = applyHoldEvent(holdings, world, {
 		kind: "market",
@@ -1358,6 +1387,7 @@ export function adoptYardCommerce(
 			accepted: true,
 			reason: null,
 			commander: committed.commander.state,
+			stockTrades,
 			deficits: committed.world.galaxies[galaxyIndex].deficits,
 		},
 	});

@@ -4,6 +4,7 @@ import { VICINITY_KM } from "../src/docking";
 import {
 	AID_ANSWERS,
 	callingLine,
+	DEMAND_REPLIES,
 	HULL_TRADES,
 	missedCallLine,
 	OFFER_AID,
@@ -15,6 +16,7 @@ import {
 	type VoiceId,
 	voiced,
 } from "../src/pilot-lines";
+import { demandFacts } from "../src/raider-demand";
 import { TRAFFIC_HULL_POOLS } from "../src/station-traffic";
 
 const ship = { id: "x", type: "ship" as const, name: "RAANAR" };
@@ -125,6 +127,27 @@ test("Request docking is a sound row, first at a station", () => {
 test("a waiting call is one line with the caller's name", () => {
 	expect(callingLine({ name: "ARAN" })).toBe("ARAN is calling");
 	expect(missedCallLine("ARAN")).toBe("Missed call from ARAN");
+});
+
+test("a demand has one row for each reply, offered only while it is made", () => {
+	expect(
+		DEMAND_REPLIES.map(({ id, rank, speaker, answer, effect }) => [
+			id,
+			rank,
+			speaker,
+			answer,
+			effect?.kind,
+		]),
+	).toEqual([
+		["demand-refuse", 1, "raider", [], "refuse-demand"],
+		["demand-give", 2, "raider", [], "give-cargo"],
+		["demand-bluff", 3, "raider", [], "bluff"],
+	]);
+	const quiet = { own: {}, record: {}, reports: [], found: new Set<string>() };
+	const offered = (facts: SpeakerFacts) =>
+		DEMAND_REPLIES.map(({ when }) => when!(facts));
+	expect(offered(quiet)).toEqual([false, false, false]);
+	expect(offered(demandFacts(null))).toEqual([true, true, true]);
 });
 
 test("the offer of help is one row, for a disabled ship, and its answers are these", () => {

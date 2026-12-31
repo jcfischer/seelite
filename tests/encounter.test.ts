@@ -7,6 +7,7 @@ import {
 	type Encounter,
 	type EncounterFrame,
 	forceEncounter,
+	letGo,
 	scheduleEncounter,
 	stepEncounter,
 } from "../src/encounter";
@@ -277,6 +278,56 @@ describe("appearance", () => {
 		expect(step.contact).toBeNull();
 		expect(step.encounter.phase).toBe("over");
 		expect(step.encounter.end).toBe("missed");
+	});
+});
+
+describe("a raider that asks for cargo", () => {
+	const at = { pos: v3(), nose: v3(0, 0, -1), inCruise: true, speedKms: 500 };
+	const radio = { open: true, held: false, talking: true };
+	const appear = (asks?: boolean, over: Partial<EncounterFrame> = {}) =>
+		stepEncounter(forceUp(3, 0, "behind", 10, 30, asks), {
+			...frame(10, at),
+			...over,
+		}).encounter;
+
+	test("asks only when it is told to, and only over a radio", () => {
+		expect(appear(true, { radio }).phase).toBe("demand");
+		expect(appear(undefined, { radio }).phase).toBe("contest");
+		expect(appear(true).phase).toBe("contest");
+	});
+
+	test("has waited long enough at the end of its last second, and not before", () => {
+		const e = appear(true, { radio });
+		const left = (waitLeftS: number, over = radio) =>
+			stepEncounter({ ...e, waitLeftS }, { ...frame(11, at), radio: over })
+				.encounter.phase;
+		expect(left(DT * 1.5)).toBe("demand");
+		expect(left(DT)).toBe("contest");
+		expect(left(DT, { ...radio, held: true })).toBe("demand");
+		expect(left(5, { ...radio, talking: false })).toBe("contest");
+	});
+
+	test("starts its contest on the heading the pilot has by then", () => {
+		const e = appear(true, { radio });
+		const turned = { ...at, nose: v3(1, 0, 0) };
+		const step = stepEncounter(e, { ...frame(11, turned), radio });
+		expect(step.encounter.nose).toEqual(turned.nose);
+		expect(step.encounter.offset).toEqual(e.offset);
+		expect(step.contact?.nose).toEqual(turned.nose);
+	});
+
+	test("cannot ask from nowhere", () => {
+		const e = { ...appear(true, { radio }), offset: null };
+		expect(() => stepEncounter(e, { ...frame(11, at), radio })).toThrow(
+			"an encounter in demand has no offset",
+		);
+	});
+
+	test("lets the pilot go as a raider that never got a lock", () => {
+		expect(letGo(appear(true, { radio }))).toMatchObject({
+			phase: "over",
+			end: "lost",
+		});
 	});
 });
 

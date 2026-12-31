@@ -155,8 +155,12 @@ test("jumping between roles reuses a bounded set of models and preserves scale",
 				expect(group.getWorldScale(new Vector3()).x).toBeCloseTo(0.001, 7);
 				for (const child of group.children) roots.add(child);
 				if (type === "shipyard") {
-					expect(group.getObjectByName("Builder 12")).toBeDefined();
-					expect(group.getObjectByName("Mite 03")).toBeDefined();
+					const yard = group.getObjectByName("yard")!;
+					const installed = !!yard.getObjectByName("dreadnought-hull-frame");
+					for (const drone of ["Builder 12", "Mite 03"])
+						expect(yard.getObjectsByProperty("name", drone)).toHaveLength(
+							installed ? 1 : 0,
+						);
 				}
 				if (type === "refinery")
 					expect(group.getObjectByName("Container rack")).toBeDefined();

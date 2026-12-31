@@ -544,6 +544,11 @@ const OWNERS = Object.freeze({
 		"src/traffic-authority.ts",
 		"src/inter-system-traffic.ts",
 	],
+	"probe-raider-demand.mjs": [
+		"scripts/probe-raider-demand.mjs",
+		"src/raider-demand.ts",
+		"src/comms-control.ts",
+	],
 	"probe-interdiction.mjs": [
 		"scripts/probe-interdiction.mjs",
 		"src/interdiction.ts",
@@ -684,6 +689,8 @@ const OWNERS = Object.freeze({
 	],
 	"probe-outfitting.mjs": [
 		"scripts/probe-outfitting.mjs",
+		"scripts/lib/module-order-probe.mjs",
+		"src/module-order.ts",
 		"src/freighter-incident.ts",
 		"src/outfitting.ts",
 		"src/outfitting-view.ts",
@@ -819,6 +826,7 @@ const OWNERS = Object.freeze({
 	"probe-shipyard.mjs": [
 		"scripts/probe-shipyard.mjs",
 		"scripts/lib/yard-deposit-probe.mjs",
+		"scripts/lib/yard-switch-probe.mjs",
 		"src/station-visit.ts",
 		"src/station-console.ts",
 		"src/station-commerce.ts",

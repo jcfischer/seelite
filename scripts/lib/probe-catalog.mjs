@@ -263,7 +263,7 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-outfitting.mjs",
-			"Exercises the live two-pane Equipment tab: slot and stock selection, pre-purchase handling/range/kill-credit comparison, purchase, removal, fitting from hold, resale cost basis and keyboard selection.",
+			"Exercises the live two-pane Equipment tab: slot and stock selection, pre-purchase handling/range/kill-credit comparison, purchase, removal, fitting from hold, resale cost basis and keyboard selection. Exhausts local materials, installs a starter and supplies an upgrade from the hold through reload.",
 			[
 				"outfitting",
 				"equipment",
@@ -901,7 +901,7 @@ export const PROBE_CATALOG = Object.freeze(
 		),
 		entry(
 			"probe-shipyard.mjs",
-			"Docks at a shipyard, reads the Shipyard tab's hull rows, buys a hull and checks the mesh, handling, condition and berth follow it, delivers a hull at the launch crossing, reloads to fly the saved hull over a conflicting ?hull=, and supplies a project over two trips with a second yard as the control.",
+			"Docks at a shipyard, reads the Shipyard tab's hull rows, buys a hull and checks the mesh, handling, condition and berth follow it, delivers a hull at the launch crossing, reloads to fly the saved hull over a conflicting ?hull=, and supplies a project over two trips with a second yard as the control. A hull change returns surplus over two visits before cancellation.",
 			[
 				"shipyard",
 				"hull sale",
@@ -924,6 +924,11 @@ export const PROBE_CATALOG = Object.freeze(
 				"Core bearing",
 				"label declutter",
 			],
+		),
+		entry(
+			"probe-raider-demand.mjs",
+			"Meets a raider that asks for cargo in cruise on the Courier's right screen: every reply fits and does what it says, the largest lot leaves the hold, a bluff works in a lawful station's earshot and fails far from one, a warning holds the raider's wait and chase view does not, silence starts the contest, and there is no demand while the right screen is out of sight.",
+			["raider", "demand", "cargo", "bluff", "communications", "cruise"],
 		),
 		entry(
 			"probe-interdiction.mjs",

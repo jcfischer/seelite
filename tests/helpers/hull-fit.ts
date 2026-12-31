@@ -15,7 +15,8 @@ const boxesOf = (primitives: readonly Primitive[]) =>
 const crewed = (part: Object3D | null): boolean =>
 	part !== null &&
 	(CREW.test(part.name) ||
-		(part.parent?.name === "Plating" && part.name !== "Work deck") ||
+		part.name === "Refit machinery" ||
+		part.name === "refit-panel" ||
 		crewed(part.parent));
 
 function outsideKm({ centre, axes, half }: Box, p: Vec3) {

@@ -499,6 +499,7 @@ import {
 	type TalkControls,
 } from "./courier-deck/radio";
 import {
+	type DemandReply,
 	HAIL_RANGE_KM,
 	type HailTarget,
 	type Party,
@@ -509,6 +510,7 @@ import {
 } from "./conversation";
 import {
 	AID_ANSWERS,
+	DEMAND_ANSWERS,
 	DISTRESS_LINES,
 	spokenLine,
 	STATION_DOES,
@@ -516,6 +518,7 @@ import {
 	tradeOf,
 	voiced,
 } from "./pilot-lines";
+import { demandAnswer, demandedLot, demandFacts } from "./raider-demand";
 import { stoppedFreighter, stoppedFreighterFacts } from "./incident-radio";
 import type { Notice } from "./incident-reports";
 import { hearOverdue } from "./pilot-news";
@@ -690,6 +693,7 @@ import {
 	forceEncounter,
 	inTrap,
 	landRaiderImpacts,
+	letGo,
 	RAIDER_CONTACT_RADIUS_KM,
 	scheduleEncounter,
 	stepEncounter,
@@ -1002,7 +1006,11 @@ import {
 } from "./raider-wreck";
 import { yardActionNamed, yardControls } from "./yard-controls";
 import { yardProjectAt } from "./yard-custody";
-import { adoptYardCommerce, yardCommerceEnvelope } from "./holdings";
+import {
+	type AcceptedTrade,
+	adoptYardCommerce,
+	yardCommerceEnvelope,
+} from "./holdings";
 import { RefineryDesk } from "./refinery-desk";
 import type { RelayCue } from "./relay-cue";
 import { buildRelayMesh } from "./relay-mesh";
@@ -5263,6 +5271,7 @@ class Game {
 								type,
 								slot: payload.slot,
 								module: parseModule(payload.module),
+								ticket: payload.ticket,
 							}),
 						);
 					} catch {
@@ -6648,6 +6657,7 @@ class Game {
 	 *  assuming it is the first call. */
 	private environmentMap: THREE.Texture | null = null;
 	private environmentTarget: THREE.WebGLRenderTarget | null = null;
+	private skyPmrem: THREE.PMREMGenerator | null = null;
 
 	/** The pre-PMREM equirectangular source, kept so it can serve as both
 	 *  `scene.environment` (convolved) and `backdropScene.background` (raw).
@@ -6772,12 +6782,9 @@ class Game {
 		source.colorSpace = THREE.LinearSRGBColorSpace;
 		source.needsUpdate = true;
 		this.environmentSource = source;
-		const pmrem = new THREE.PMREMGenerator(this.renderer);
-		this.environmentTarget = pmrem.fromEquirectangular(source);
+		this.skyPmrem ??= new THREE.PMREMGenerator(this.renderer);
+		this.environmentTarget = this.skyPmrem.fromEquirectangular(source);
 		this.environmentMap = this.environmentTarget.texture;
-		// The PMREM's own render targets are done; the source is kept for the
-		// backdrop background and disposed on the next bake.
-		pmrem.dispose();
 		// Once, here: it is a constant, and `applyQuality` runs on every quality
 		// change — writing it there dirtied every material's uniforms for a value
 		// that cannot have changed.
@@ -14099,6 +14106,7 @@ class Game {
 		reach: (partyId) => this.reachParty(partyId),
 		facts: (party) => this.talkFacts(party),
 		requestDocking: (key) => this.dockingAnswer(key),
+		answerDemand: (reply) => this.answerDemand(reply),
 		offerAid: () => this.aidOffered(),
 		hearReport: (party, report) => this.hearReport(party, report),
 		shipSays: (text) => {
@@ -14300,7 +14308,40 @@ class Game {
 		return actor && this.carrierParty(actor) === party.id ? actor : null;
 	}
 
+	private raiderAsks(): Encounter | null {
+		const e = this.leg.encounter;
+		return e?.phase === "demand" ? e : null;
+	}
+
+	private hearDemand({ slot, name }: Encounter, at: EncounterContact) {
+		this.listRaider(at);
+		const party = { id: slot.key, type: "ship" as const, name, does: null };
+		this.comms.demand(voiced("demand", party).speaker);
+	}
+
+	private answerDemand(reply: DemandReply["kind"]): string {
+		const { line, letsGo } = demandAnswer(reply, {
+			onScanner: [...this.trafficContacts.keys()].flatMap(
+				(key) => this.trafficActorByKey(key)?.hullId ?? [],
+			),
+			stations: this.earshotStations(),
+			from: this.world.ship.pos,
+		});
+		const raider = this.raiderAsks();
+		if (!letsGo || !raider) return line;
+		if (reply === "give-cargo")
+			this.adoptHoldings(
+				applyHoldEvent(this.holdings(), this.commerceWorld, {
+					kind: "give-cargo",
+				}),
+			);
+		this.endEncounter(raider, letGo(raider), null, undefined);
+		return line;
+	}
+
 	private talkFacts(party: Party): SpeakerFacts {
+		if (this.raiderAsks()?.slot.key === party.id)
+			return demandFacts(demandedLot(this.commander.cargo));
 		const { record } = this.world.system;
 		const contentsFor = (index: number) => this.traffic.contentsFor(index);
 		const moment = {
@@ -15558,9 +15599,22 @@ class Game {
 				paced && victim && encounter.raider
 					? attackOrders(paced, victim, encounter.raider)
 					: { leave: !this.raiderHuntsPilot() },
+			radio: {
+				open: this.comms.takesDemand,
+				held: this.comms.warns,
+				talking: this.comms.talksTo(encounter.slot.key),
+			},
 		});
 		this.leg.encounter = step.encounter;
 		this.leg.encounterView = step.contact;
+		const asked = encounter.phase === "demand";
+		const asks = step.encounter.phase === "demand";
+		if (asks && !asked) this.hearDemand(step.encounter, step.contact!);
+		if (asked && !asks)
+			this.comms.endWith(
+				encounter.slot.key,
+				DEMAND_ANSWERS[inCruise ? "silent" : "refused"],
+			);
 		if (step.playerHit) this.provokeRaider();
 		this.leg.victimStruck = paced !== null && step.raiderHit !== null;
 		this.leg.raiderFiring = paced === null && step.raiderHit !== null;
@@ -16084,7 +16138,12 @@ class Game {
 	 * at the console (`__seelite.forceRaider("ahead")`). The player must be in
 	 * cruise from now until it appears: leaving cruise first ends it as missed.
 	 */
-	forceRaider(bearing: EncounterBearing = "behind", inS = 1, rangeKm = 30) {
+	forceRaider(
+		bearing: EncounterBearing = "behind",
+		inS = 1,
+		rangeKm = 30,
+		asks = false,
+	) {
 		const record = this.world.system.record;
 		this.leg.encounter = forceEncounter(
 			this.slotOperational,
@@ -16093,6 +16152,7 @@ class Game {
 			bearing,
 			this.world.gameTime + inS,
 			rangeKm,
+			asks,
 		);
 	}
 
@@ -21819,11 +21879,13 @@ class Game {
 			this.yardManufacture &&
 			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
 				action.hull;
-		if (isYardActionType(action.type) || projectPurchase) {
+		const fittingPurchase = result.manufacture && action.type === "buy-module";
+		if (isYardActionType(action.type) || projectPurchase || fittingPurchase) {
 			void this.commitYardStation(
 				action,
 				this.consoleInput(context),
 				result.notice,
+				result.stockTrades,
 			);
 			return true;
 		}
@@ -21848,13 +21910,25 @@ class Game {
 		action: StationAction,
 		input: ConsoleInput,
 		notice?: string,
+		stockTrades?: AcceptedTrade["stockTrades"],
 	): Promise<void> {
-		const hullPurchase = action.type === "buy-hull";
+		const messages = () => {
+			if (action.type === "buy-module")
+				return { saving: "Saving fitting…", saved: "Fitting installed." };
+			if (action.type === "buy-hull")
+				return {
+					saving: "Saving hull purchase…",
+					saved: notice ?? "Hull purchased.",
+				};
+			return {
+				saving: "Saving yard materials…",
+				saved: "Yard materials saved.",
+			};
+		};
+		const copy = messages();
 		const saved = this.stationCommits.run("yard", {
 			opened: () => {
-				this.stationConsoleMessage = hullPurchase
-					? "Saving hull purchase…"
-					: "Saving yard materials…";
+				this.stationConsoleMessage = copy.saving;
 				this.stationConsoleRevision++;
 				this.updateCockpit();
 			},
@@ -21866,16 +21940,13 @@ class Game {
 						this.commerceWorld,
 						committed,
 						input.yardLocation!.galaxyIndex,
-						action,
+						{ action, stockTrades },
 					),
 				),
 		});
 		try {
 			const outcome = saved ? await saved : "unavailable";
-			if (outcome === "committed")
-				this.stationConsoleMessage = hullPurchase
-					? (notice ?? "Hull purchased.")
-					: "Yard materials saved.";
+			if (outcome === "committed") this.stationConsoleMessage = copy.saved;
 			else if (outcome === "uncertain")
 				this.stationConsoleMessage =
 					"The save is uncertain; reload before retrying.";

@@ -126,7 +126,7 @@ export async function attackedGame(
 			pirateRelay: { arrive: nothing, forgetCalls: nothing },
 			dockingComputer: { disengage: nothing },
 			computerFollower: { reset: nothing },
-			comms: { leaveFlight: nothing },
+			comms: { leaveFlight: nothing, talksTo: () => false },
 			armedFireGroup: { reset: nothing },
 			keys: { clearAll: nothing },
 			ejectDown: () => false,
