@@ -191,3 +191,13 @@ The worktree remains for the supervisor's push and review; this worker created n
 The focused instrument now requires exactly four additional draw calls and the approved per-form triangle delta in every measured block of both structure and docking-axis views. Regression cases reject missing, partial and extra submitted work for all four forms. Reapplying this guard to the retained eight-fixture report accepted all sixteen framings and eighty blocks; `/Users/fischer/work/cyphr/spark/seelite-looks/1539/review-1-work-validation.json` records that check. This is validation of the retained evidence, not another hardware run.
 
 The four layouts now dispatch through a complete typed form record. Their coordinates and member order remain identical to the approved study: the independent checker and all four regression hashes pass after extraction. The study checker shares its rounding helper; the geometry tests share their member vertex-count helper. The two flagged receipt phrases now use chronological wording. All five Sage findings are addressed.
+
+The follow-up full host unit run passed **12,726 tests, zero failures, 222 snapshots across 748 files** in 1,741.60 s. It ran on the working tree subsequently committed unchanged as `6ae700e0`. The combined host command reached the mutation phase, whose clean-checkout prerequisite refused the uncommitted tree. After that commit, retrying only `MUTATION_CONCURRENCY=4 npm run test:mutation:changed` returned zero: **176 mutants, 172 killed, four timed out, zero survivors, zero uncovered and zero errors**, in 418.55 s. The unit suite was not repeated. The final follow-up commit changes only this receipt.
+
+Typecheck, formatting, script lint, comment lint and production build also passed. The retained evidence validation and unchanged study outputs support this review follow-up; no new GPU run or appearance verdict is claimed. Logs and mutation reports remain outside the repository:
+
+- `/Users/fischer/work/cyphr/spark/seelite-looks/1539/review-1-host-gate.log`
+- `/Users/fischer/work/cyphr/spark/seelite-looks/1539/review-1-mutation.log`
+- `/Users/fischer/work/cyphr/spark/seelite-looks/1539/review-1-build.log`
+- `/Users/fischer/work/cyphr/spark/seelite-looks/1539/review-1-mutation-members.json`
+- `/Users/fischer/work/cyphr/spark/seelite-looks/1539/review-1-mutation-station-proxy.json`
