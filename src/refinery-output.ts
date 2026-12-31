@@ -68,6 +68,47 @@ export function nextRefineryAt(state: FreightState | undefined): number {
 }
 
 export function refine(row: FreightStation, available: Record<string, number>) {
+	const actual = batchOutput(row, available);
+	if (
+		row.missedMachineryDue === undefined ||
+		row.missedMachineryDue > row.nextEventAtS!
+	)
+		return actual;
+	const supplied = batchOutput(row, { ...available, Machinery: 1 });
+	const missing = (supplied.goods.Alloys ?? 0) - (actual.goods.Alloys ?? 0);
+	return { ...actual, shortOutputT: Math.max(0, missing) };
+}
+
+export function validateSupplyLinks(
+	seed: number,
+	galaxy: number,
+	state: FreightState,
+) {
+	function validate(from: CarrierKey, to: CarrierKey) {
+		const record = systemAt(seed, galaxy, systemIndexOfKey(to));
+		if (
+			!isRefinery(seed, galaxy, from) ||
+			!generateContents(record).stations.some(
+				(s) =>
+					s.type === "shipyard" &&
+					carrierKey(record.index, s.localCarrierId) === to,
+			)
+		)
+			throw Error("invalid refinery supply link");
+	}
+	for (const load of state.loads)
+		if (load.shortAlloysT) validate(load.from, load.to);
+	for (const [key, row] of Object.entries(state.stations)) {
+		if (row.yardNotice) validate(row.yardNotice.source, key as CarrierKey);
+		if (
+			!row.refining &&
+			(row.missedMachineryDue !== undefined || row.shortOutputT)
+		)
+			throw Error("missing refinery clock for supply link");
+	}
+}
+
+function batchOutput(row: FreightStation, available: Record<string, number>) {
 	const full =
 		available.Machinery >= 1 &&
 		grades.reduce((n, g) => n + available[g.name], 0) >= batch;

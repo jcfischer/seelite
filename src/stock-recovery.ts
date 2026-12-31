@@ -111,6 +111,7 @@ export const recoveryDue = (state: FreightState | undefined, now: number) =>
 /** A row that holds nothing is left out of the save. */
 export const isEmptyFreightStation = (row: FreightStation) =>
 	!Object.keys(row.goods).length &&
+	!row.yardNotice &&
 	!row.recovery &&
 	!row.remainder &&
 	row.nextEventAtS === undefined;
