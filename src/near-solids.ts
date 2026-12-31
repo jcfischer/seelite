@@ -260,3 +260,12 @@ export function toSweep(
 	}
 	return { solids: left, inside };
 }
+
+/** Which solids a rehearsal has swept, and how that is found out. */
+export interface SolidChoice {
+	nearSolids: typeof nearSolids;
+	toSweep: typeof toSweep;
+}
+
+/** Only what a step can meet. */
+export const NEAR_ONLY: SolidChoice = { nearSolids, toSweep };

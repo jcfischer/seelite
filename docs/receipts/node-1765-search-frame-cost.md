@@ -109,14 +109,21 @@ With the carrier solid, the cases of #1769's receipt. Starts round the carrier a
 | a, Courier, round the carrier | 302 | 17.8 ms | 4.9 ms | 11.7 ms | 2.6 ms | 0 to 1 | 0 |
 | f, Miner, round the carrier | 362 | 30.2 ms | 12.9 ms | 20.4 ms | 5.3 ms | 6 to 8 | 0 |
 
-**One tick is still slow in this harness: the first of a process.** At form f with the
-Miner and the solid carrier it took 18 to 21 ms in six fresh processes out of six, with
-90 to 102 ms of processor time over all threads. The engine is compiling the code at
-that moment. No later tick in those six runs took more than 9.1 ms.
+**The limit holds in every pass above but one.** Form f with the Miner and the solid
+carrier had one tick of 17.6 ms, in the first pass. Two causes of slow ticks remain in
+single passes, and the processor time of the tick tells them apart
+(`data/cold.log`, `data/cold-both.log`):
 
-An earlier series, on a busier machine and before the last commit, had single ticks
-over 16.7 ms in five more passes, with 28.9 ms the highest. They were in one pass of
-three each time, and the least of three was 6.2 ms at most.
+- **The first search tick of a process.** In that case it took 18 to 21 ms in eight
+  fresh processes out of eight, with 90 to 104 ms of processor time over all threads,
+  which points to the engine compiling the code. Main's took 44.3 ms in the one run
+  that listed it. At refinery d it took 14.2 ms.
+- **The machine pausing the process.** Later ticks of up to 43 ms had 1 to 4 ms of
+  processor time. On main the slow ticks had as much processor time as they took.
+
+An earlier series, on a busier machine and before the last code commit, had single ticks
+over 16.7 ms in five passes, with 28.9 ms the highest. Each was in one pass of three, and
+the least of three was 6.2 ms at most in those cases.
 
 ## Frame times in the running game
 
@@ -147,6 +154,9 @@ measured. The same start flown 40 more times gave 959 searching ticks, 8.0 ms at
 - `tests/near-solids.test.ts`: the narrowed sweep equals the full sweep over random
   solids and motions, and the free way is never longer than the way to a solid. The
   tests count queries and hold no time limit (#1736).
+- `tests/near-rehearsal.test.ts`: whole rehearsals at four real stations, flown once with
+  the near solids and once with every solid, agree to the bit in the answer and in every
+  step. It goes red when the broad phase reaches too short or its free way is too long.
 - `tests/approach-route.test.ts` and `tests/exit-rehearsal.test.ts`: a rehearsal goes
   on until the ship is out of the drum as it then stands. Both fail on the old code.
 - One fixture in `tests/exit-rehearsal.test.ts` gave the ship an up vector parallel to

@@ -25,7 +25,7 @@ import {
 	speedDemand,
 	stepHull,
 } from "./sim";
-import { type NearSolid, nearSolids, toSweep } from "./near-solids";
+import { NEAR_ONLY, type NearSolid, type SolidChoice } from "./near-solids";
 import { type StationEnd, stagedMotion, stationMotions } from "./station-proxy";
 import { type Vec3, length, normalizeOr, rotateAbout, sub, v3 } from "./vec3";
 
@@ -113,9 +113,9 @@ interface RoomyHull {
 function roomKept(
 	hulls: readonly RoomyHull[],
 	bare: readonly Primitive[],
-	{ before, after }: { before: EntryPose; after: EntryPose },
+	{ before, after, dt }: { before: EntryPose; after: EntryPose; dt: number },
 	near: readonly NearSolid[],
-	dt: number,
+	toSweep: SolidChoice["toSweep"],
 ): { hull: RoomyHull; pos: Vec3; vel: Vec3 } | null {
 	const sweep = (primitives: readonly Primitive[], roomKm: number) => {
 		const ship: SolidMotion = {
@@ -154,19 +154,21 @@ function roomKept(
  * hull flies on as the sweep leaves it. Dropping through the aperture plane
  * from beside the corridor is a failed entry, and fails the rehearsal. With no
  * room to give, every step is swept, so that the rehearsal meets just what the
- * flight would.
+ * flight would. `choice` picks the solids a sweep is given; the answer is the
+ * same as with all of them.
  */
 export function rehearseLeg(
 	input: RehearsedFlight,
 	leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
 	done: (rel: Vec3, vRel: Vec3, frame: ApertureFrame) => boolean,
 	roomsKm: readonly number[],
+	choice: SolidChoice = NEAR_ONLY,
 ): Rehearsal {
 	const { perf, obstacles, dt, state } = input;
 	const ahead = solidsAhead(input);
 	// Stryker disable next-line ConditionalExpression: sweeping every step meets the same solids and only costs more
 	const sweepS = roomsKm[0] === 0 ? dt : REHEARSAL_SWEEP_S;
-	const nearAt = nearSolids(ahead.between);
+	const nearAt = choice.nearSolids(ahead.between);
 	const hulls: RoomyHull[] = roomsKm.map((roomKm) => {
 		const primitives =
 			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull;
@@ -192,9 +194,9 @@ export function rehearseLeg(
 		const kept = roomKept(
 			hulls.slice(room),
 			input.hull,
-			{ before, after },
+			{ before, after, dt: seconds - since },
 			nearAt([before.rel, after.rel], [since, seconds], hulls[room].reachKm),
-			seconds - since,
+			choice.toSweep,
 		);
 		if (!kept) return false;
 		room = hulls.indexOf(kept.hull);
