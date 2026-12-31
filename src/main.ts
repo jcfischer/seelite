@@ -6657,6 +6657,7 @@ class Game {
 	 *  assuming it is the first call. */
 	private environmentMap: THREE.Texture | null = null;
 	private environmentTarget: THREE.WebGLRenderTarget | null = null;
+	private skyPmrem: THREE.PMREMGenerator | null = null;
 
 	/** The pre-PMREM equirectangular source, kept so it can serve as both
 	 *  `scene.environment` (convolved) and `backdropScene.background` (raw).
@@ -6781,12 +6782,9 @@ class Game {
 		source.colorSpace = THREE.LinearSRGBColorSpace;
 		source.needsUpdate = true;
 		this.environmentSource = source;
-		const pmrem = new THREE.PMREMGenerator(this.renderer);
-		this.environmentTarget = pmrem.fromEquirectangular(source);
+		this.skyPmrem ??= new THREE.PMREMGenerator(this.renderer);
+		this.environmentTarget = this.skyPmrem.fromEquirectangular(source);
 		this.environmentMap = this.environmentTarget.texture;
-		// The PMREM's own render targets are done; the source is kept for the
-		// backdrop background and disposed on the next bake.
-		pmrem.dispose();
 		// Once, here: it is a constant, and `applyQuality` runs on every quality
 		// change — writing it there dirtied every material's uniforms for a value
 		// that cannot have changed.
