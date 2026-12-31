@@ -567,7 +567,7 @@ export function spikeIgnorePatterns(paths: string[]): string[] {
 	return patterns;
 }
 
-/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, one file after the other, stopping at the first failure. */
+/** Stryker command runner has no Bun coverage integration: selected tests run once per mutant, the first file alone and then the others together, stopping at the first failure. */
 export function strykerConfig(
 	file: string,
 	ranges: LineRange[],
@@ -581,8 +581,12 @@ export function strykerConfig(
 	return {
 		testRunner: "command",
 		commandRunner: {
-			command: tests
-				.map((test) => `bun test --bail --timeout=60000 ${shellQuote(test)}`)
+			command: [tests.slice(0, 1), tests.slice(1)]
+				.filter((files) => files.length > 0)
+				.map(
+					(files) =>
+						`bun test --bail --timeout=60000 ${files.map(shellQuote).join(" ")}`,
+				)
 				.join(" && "),
 		},
 		coverageAnalysis: "off",

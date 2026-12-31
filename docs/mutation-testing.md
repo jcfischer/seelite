@@ -49,11 +49,12 @@ selected. `tests/mutation-changed.test.ts`
 exercises the boundary and selection.
 
 The command runner uses `coverageAnalysis: "off"`: each mutant runs that file's
-selected tests once, with no per-test coverage claim. The test files run one after
-the other, the quickest first by `tests/timings.json`, and `bun test --bail` stops a
-mutant's run at its first failing test. That mutant is killed either way, and a
+selected tests once, with no per-test coverage claim. The quickest test file by
+`tests/timings.json` runs alone and the others follow together, and `bun test --bail`
+stops a mutant's run at its first failing test. That mutant is killed either way, and a
 survivor still runs every selected test. One `bun test --bail` over all the files
-saved nothing: it spent the time of the slow files before it stopped. A survivor can reveal a
+saved nothing: it spent the time of the slow files before it stopped. One process per
+file made every full pass slower on a CI runner. A survivor can reveal a
 gap in the selected tests even if an unselected test would kill it. Inspect it
 before calling it a defect. A verified equivalent may be annotated:
 
@@ -82,8 +83,8 @@ testing fails. A 45-minute job limit bounds cost; cancellation or timeout is an
 incomplete measurement, not a clean mutation result, so it blocks too.
 
 Node #1480 bounds the job by that limit. `MUTATION_SHARD` (`index/total`)
-deals the mutable files across four matrix jobs, heaviest changed-line count
-first to the least-loaded shard, so up to four changed files each get a runner
+deals the mutable files across six matrix jobs, heaviest changed-line count
+first to the least-loaded shard, so up to six changed files each get a runner
 of their own, and each job uploads
 `mutation-changed-<shard>`. `MUTATION_BUDGET_MINUTES` (40 in CI) stops the run
 before the job limit: Stryker is killed with its process group, and the file it
