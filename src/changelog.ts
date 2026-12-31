@@ -35,6 +35,11 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-31",
+		text: "You can now spot a courier by its turquoise band and a Longwall miner by its orange stripes.",
+		node: 1544,
+	},
+	{
+		date: "2026-12-31",
 		text: "On a close pass by a Coriolis station, you can now see steel frames around the radiators and service bridges over the pipes.",
 		node: 1543,
 	},

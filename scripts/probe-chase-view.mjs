@@ -403,6 +403,20 @@ async function probeChaseControls({ browser, check, watch, origin }) {
 				window.__seelite?.view === "chase" && window.__seelite.shipMesh.visible,
 		);
 		const chase = await page.evaluate(state);
+		const patches = await page.evaluate(() => {
+			const logs = [];
+			window.__seelite.shipMesh.traverseVisible((o) => {
+				const log = o.material?.userData?.liverySplices;
+				if (log) logs.push(Object.values(log));
+			});
+			return logs;
+		});
+		check(
+			`${viewport.name}: both courier livery shader patches landed in chase`,
+			patches.length > 0 &&
+				patches.every((hits) => hits.length === 2 && hits.every(Boolean)),
+			JSON.stringify(patches),
+		);
 		check(
 			`${viewport.name}: chase exposes the named courier silhouette`,
 			chase.view === "chase" &&

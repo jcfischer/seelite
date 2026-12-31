@@ -72,6 +72,7 @@ export interface AuthoredHullDesign {
 	/** Kilometres per study metre, from the study's box. */
 	readonly kmPerM: (studyBox: THREE.Box3) => number;
 	readonly nozzles: StudyNozzles;
+	readonly prepareMaterial?: (material: THREE.MeshStandardMaterial) => void;
 	/** Once per mesh of the template, before it is shared: a material swap
 	 *  or a shadow rule. The default casts and receives shadows. */
 	readonly prepareMesh?: (mesh: THREE.Mesh) => void;
@@ -188,9 +189,11 @@ export async function createAuthoredHullBuilder(
 				if (m instanceof THREE.MeshStandardMaterial) materials.add(m);
 	});
 	fitLampsToCeiling(materials);
-	for (const m of materials)
+	for (const m of materials) {
+		design.prepareMaterial?.(m);
 		if (m.name === AUTHORED_ALLOY_MATERIAL)
 			m.roughness = Math.max(m.roughness, AUTHORED_ALLOY_ROUGHNESS);
+	}
 	template.name = design.levelNames.full;
 	template.traverse((o) => {
 		if (!(o instanceof THREE.Mesh)) return;

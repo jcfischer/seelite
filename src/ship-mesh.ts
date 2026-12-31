@@ -16,6 +16,7 @@
  * below replaces the plate extrusion, the lathe, and the stock cylinder.
  */
 import * as THREE from "three";
+import { applyHullLivery } from "./hull-livery";
 import {
 	cockpitHullMeshes,
 	cockpitHullRays,
@@ -2683,7 +2684,10 @@ function* prepareLongwallSteps(
 		1,
 		...[...materials].map((m) => m.emissiveIntensity / EMISSIVE_CEILING),
 	);
-	for (const m of materials) m.emissiveIntensity /= divisor;
+	for (const m of materials) {
+		m.emissiveIntensity /= divisor;
+		applyHullLivery(m, "miner");
+	}
 
 	const template = new THREE.Group();
 	template.name = "longwall-template";

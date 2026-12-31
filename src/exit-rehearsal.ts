@@ -3,6 +3,7 @@ import type { AttitudeFollower } from "./attitude-hold";
 import {
 	type Primitive,
 	type SolidMotion,
+	reachKm,
 	shipPose,
 	sweepShip,
 } from "./collision";
@@ -24,6 +25,7 @@ import {
 	speedDemand,
 	stepHull,
 } from "./sim";
+import { NEAR_ONLY, type NearSolid, type SolidChoice } from "./near-solids";
 import { type StationEnd, stagedMotion, stationMotions } from "./station-proxy";
 import { type Vec3, length, normalizeOr, rotateAbout, sub, v3 } from "./vec3";
 
@@ -104,37 +106,40 @@ function solidsAhead({ frame, gameTime, obstacles }: RehearsedFlight) {
 
 interface RoomyHull {
 	roomKm: number;
+	reachKm: number;
 	primitives: readonly Primitive[];
 }
 
 function roomKept(
 	hulls: readonly RoomyHull[],
 	bare: readonly Primitive[],
-	{ before, after }: { before: EntryPose; after: EntryPose },
-	solids: SolidMotion[],
-	dt: number,
+	{ before, after, dt }: { before: EntryPose; after: EntryPose; dt: number },
+	near: readonly NearSolid[],
+	toSweep: SolidChoice["toSweep"],
 ): { hull: RoomyHull; pos: Vec3; vel: Vec3 } | null {
 	const sweep = (primitives: readonly Primitive[], roomKm: number) => {
-		const swept = sweepShip(
-			{
-				primitives,
-				start: shipPose(before.rel, before.nose, before.up),
-				end: shipPose(after.rel, after.nose, after.up),
-				velStart: before.vRel,
-				velEnd: after.vRel,
-			},
-			solids,
-			dt,
-		);
-		const held = length(sub(swept.pos, after.rel)) > 0;
-		const touched = swept.impacts.length > 0 || (roomKm > 0 && held);
-		return { ...swept, touched };
+		const ship: SolidMotion = {
+			primitives,
+			start: shipPose(before.rel, before.nose, before.up),
+			end: shipPose(after.rel, after.nose, after.up),
+			velStart: before.vRel,
+			velEnd: after.vRel,
+		};
+		const { solids, inside } = toSweep(ship, near);
+		const { pos, vel, impacts, ghosts } = sweepShip(ship, solids, dt);
+		const held = length(sub(pos, after.rel)) > 0;
+		const touched = impacts.length > 0 || (roomKm > 0 && held);
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: a hull taken for inside is only swept a second time
+		return { pos, vel, touched, inside: inside || ghosts.length > 0 };
 	};
+	// Stryker disable next-line ConditionalExpression: a sweep of nothing gives the same answer and only costs more
+	if (near.length === 0)
+		return { hull: hulls[0], pos: after.rel, vel: after.vRel };
 	for (const hull of hulls) {
-		const { touched, ghosts, pos, vel } = sweep(hull.primitives, hull.roomKm);
+		const { touched, inside, pos, vel } = sweep(hull.primitives, hull.roomKm);
 		if (touched) continue;
-		// Stryker disable next-line ConditionalExpression,EqualityOperator: with no ghosts the bare hull meets nothing the larger one did not, so the second sweep only costs
-		if (ghosts.length > 0 && sweep(bare, hull.roomKm).touched) continue;
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: outside every solid the bare hull meets nothing the larger one did not, so the second sweep only costs
+		if (inside && sweep(bare, hull.roomKm).touched) continue;
 		return { hull, pos, vel };
 	}
 	return null;
@@ -151,23 +156,26 @@ function roomKept(
  * hull flies on as the sweep leaves it. Dropping through the aperture plane
  * from beside the corridor is a failed entry, and fails the rehearsal. With no
  * room to give, every step is swept, so that the rehearsal meets just what the
- * flight would.
+ * flight would. `choice` picks the solids a sweep is given; the answer is the
+ * same as with all of them.
  */
 export function rehearseLeg(
 	input: RehearsedFlight,
 	leg: (frame: ApertureFrame, rel: Vec3, nose: Vec3) => Leg,
-	done: (rel: Vec3, vRel: Vec3) => boolean,
+	done: (rel: Vec3, vRel: Vec3, frame: ApertureFrame) => boolean,
 	roomsKm: readonly number[],
+	choice: SolidChoice = NEAR_ONLY,
 ): Rehearsal {
 	const { perf, obstacles, dt, state } = input;
 	const ahead = solidsAhead(input);
 	// Stryker disable next-line ConditionalExpression: sweeping every step meets the same solids and only costs more
 	const sweepS = roomsKm[0] === 0 ? dt : REHEARSAL_SWEEP_S;
-	const hulls: RoomyHull[] = roomsKm.map((roomKm) => ({
-		roomKm,
-		primitives:
-			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull,
-	}));
+	const nearAt = choice.nearSolids(ahead.between);
+	const hulls: RoomyHull[] = roomsKm.map((roomKm) => {
+		const primitives =
+			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull;
+		return { roomKm, primitives, reachKm: reachKm(primitives) };
+	});
 	let room = 0;
 	const follower = input.follower.copy();
 	const ship = { pos: { ...input.pose.rel }, vel: { ...input.pose.vRel } };
@@ -188,9 +196,9 @@ export function rehearseLeg(
 		const kept = roomKept(
 			hulls.slice(room),
 			input.hull,
-			{ before, after },
-			ahead.between(since, seconds),
-			seconds - since,
+			{ before, after, dt: seconds - since },
+			nearAt([before.rel, after.rel], [since, seconds], hulls[room].reachKm),
+			choice.toSweep,
 		);
 		if (!kept) return false;
 		room = hulls.indexOf(kept.hull);
@@ -212,7 +220,7 @@ export function rehearseLeg(
 			previousPhase,
 			lineUpLeg: () => leg(frame, ship.pos, nose),
 		});
-		const out = command.phase === "run-in" || done(ship.pos, ship.vel);
+		const out = command.phase === "run-in" || done(ship.pos, ship.vel, frame);
 		// Stryker disable next-line ArithmeticOperator: how often a flight with room is swept only changes its cost
 		const flownS = seconds - since;
 		// Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: how often a flight with room is swept only changes its cost
