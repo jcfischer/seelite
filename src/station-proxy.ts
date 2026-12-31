@@ -72,6 +72,10 @@ import { OUTPOST_PROXIES, OUTPOST_PROXY_PACK } from "./outpost-proxies";
 import { REFINERY_PROXIES, REFINERY_PROXY_PACK } from "./refinery-proxies";
 import { GANTRY_APERTURE_M, gantryCollisionMembers } from "./gantry-members";
 import {
+	refineryMemberPose,
+	refineryStructureMembers,
+} from "./refinery-structure-members";
+import {
 	type YardStructureForm,
 	yardMemberPose,
 	yardStructureDirection,
@@ -423,6 +427,28 @@ function tradeCoriolisProxy(): StationProxy {
 		{ x0: -0.245, x1: 0.245, y0: f, y1: 0.523, z0: -0.065, z1: 0.065 },
 	];
 
+	const plant: ProxyBox[] = [];
+	for (const x of [-1, 1])
+		for (const y of [-1, 1]) {
+			for (const z of [-1, 1]) {
+				const frame = {
+					kind: "box",
+					cx: x * 0.342,
+					cy: y * 0.356,
+					cz: z * 0.14,
+					hx: 0.017,
+					hy: 0.033,
+					hz: 0.017,
+				} as const;
+				plant.push(frame, {
+					...frame,
+					cx: x * 0.14,
+					cz: z * 0.342,
+					hx: frame.hz,
+					hz: frame.hx,
+				});
+			}
+		}
 	const VERTEX_RADIUS = 0.05;
 	const vertices: Point[] = [];
 	for (const a of [-f, f])
@@ -435,6 +461,7 @@ function tradeCoriolisProxy(): StationProxy {
 
 	return proxyOf([
 		...cutAround(solid, bayHoles("trade")),
+		...plant,
 		...vertices.map((v) => sphere(v, VERTEX_RADIUS)),
 	]);
 }
@@ -841,7 +868,22 @@ export function refineryProxyBoxes(form: keyof typeof REFINERY_PROXIES): {
 	const { rock, plant } = REFINERY_PROXIES[form];
 	return {
 		rock: unpack(rock, REFINERY_PROXY_PACK),
-		plant: unpack(plant, REFINERY_PROXY_PACK),
+		plant: [
+			...unpack(plant, REFINERY_PROXY_PACK),
+			...refineryStructureMembers(form).map((member): ProxyBox => {
+				const pose = refineryMemberPose(member);
+				return {
+					kind: "box",
+					cx: pose.centre.x / 1000,
+					cy: pose.centre.y / 1000,
+					cz: pose.centre.z / 1000,
+					hx: member.width / 2000,
+					hy: pose.length / 2000,
+					hz: member.width / 2000,
+					axes: pose.axes,
+				};
+			}),
+		],
 	};
 }
 
