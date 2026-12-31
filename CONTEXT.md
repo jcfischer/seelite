@@ -218,8 +218,9 @@ it is, so the same ship is called the same thing in two sessions and a replaced
 hull is called something new. What the cockpit names a target with, and what a
 pilot remembers a ship by. **Display only, entirely**: it keys nothing, saves
 nothing, looks nothing up, and `localCarrierId` remains the identity, which is
-what makes renaming a carrier in a later generator cost nothing. One saved text
-quotes it: a relayed report keeps the name as it was spoken (#1576). `carrier-name.ts`
+what makes renaming a carrier in a later generator cost nothing. Two saved texts
+quote it: a relayed report keeps the name as it was spoken (#1576), and a wake
+notice keeps the cause of death's name as it was at the time (#1660). `carrier-name.ts`
 owns the **draw** — the domain, the instance seeding, the shape of a name; the
 digram alphabet it draws from is `names.ts`'s, shared with every other name in the
 galaxy. `carrier-identity.md` §1 the rule.

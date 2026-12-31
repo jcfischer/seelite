@@ -344,30 +344,49 @@ const killAndReload = (p) =>
 		return true;
 	});
 
-const gunfireAndReload = (p, carrier = false) =>
+const gunfireAndReload = (p, arm) =>
 	reloadAfter(p, () =>
-		p.evaluate((carrier) => {
+		p.evaluate((arm) => {
 			const g = window.__seelite;
 			g.resetFlightToStart();
-			const ship = g.world.ship.pos;
-			const far = g.world.system.bodies
-				.filter((b) => b.kind !== "star")
-				.sort(
-					(a, b) =>
-						Math.hypot(b.pos.x - ship.x, b.pos.y - ship.y, b.pos.z - ship.z) -
-						Math.hypot(a.pos.x - ship.x, a.pos.y - ship.y, a.pos.z - ship.z),
-				)[0];
-			g.targetId = far.id;
-			g.faceTarget();
-			g.engageCruise();
-			for (let i = 0; i < 100 && g.regime !== "cruise"; i++)
-				g.step(g.units.MAX_DT);
-			g.forceRaider("behind", 0, 5);
-			for (let i = 0; i < 100 && g.encounter?.phase !== "duel"; i++)
-				g.step(g.units.MAX_DT);
-			const actor = carrier ? g.trafficActors[0] : null;
-			if (carrier && !actor) throw new Error("No carrier for the death arm");
-			const name = actor ? g.drawnName(actor) : g.encounter?.name;
+			let killer;
+			if (arm === "carrier") {
+				const actor = g.trafficActors[0];
+				if (!actor) throw new Error("No carrier for the death arm");
+				killer = {
+					name: g.drawnName(actor),
+					kill: () =>
+						g.applyCarrierConsequence(
+							{ kind: "return-fire", amount: 1e6, side: "fore" },
+							actor,
+							{},
+							{},
+						),
+				};
+			} else {
+				const ship = g.world.ship.pos;
+				const far = g.world.system.bodies
+					.filter((b) => b.kind !== "star")
+					.sort(
+						(a, b) =>
+							Math.hypot(b.pos.x - ship.x, b.pos.y - ship.y, b.pos.z - ship.z) -
+							Math.hypot(a.pos.x - ship.x, a.pos.y - ship.y, a.pos.z - ship.z),
+					)[0];
+				g.targetId = far.id;
+				g.faceTarget();
+				g.engageCruise();
+				for (let i = 0; i < 100 && g.regime !== "cruise"; i++)
+					g.step(g.units.MAX_DT);
+				g.forceRaider("behind", 0, 5);
+				for (let i = 0; i < 100 && g.encounter?.phase !== "duel"; i++)
+					g.step(g.units.MAX_DT);
+				killer = {
+					name: g.encounter?.name,
+					kill: () => {
+						for (let i = 0; i < 1200 && !g.dead; i++) g.step(g.units.MAX_DT);
+					},
+				};
+			}
 			g.condition = {
 				...g.condition,
 				fore: 0,
@@ -379,18 +398,9 @@ const gunfireAndReload = (p, carrier = false) =>
 				kind: "gunfire",
 				name: "Earlier attacker",
 			});
-			setTimeout(() => {
-				if (actor)
-					g.applyCarrierConsequence(
-						{ kind: "return-fire", amount: 1e6, side: "fore" },
-						actor,
-						{},
-						{},
-					);
-				else for (let i = 0; i < 1200 && !g.dead; i++) g.step(g.units.MAX_DT);
-			}, 0);
-			return name;
-		}, carrier),
+			setTimeout(killer.kill, 0);
+			return killer.name;
+		}, arm),
 	);
 
 /** A fresh page on seed 42, booted: how arms 3 and 4 open. Arms 1 and 2
@@ -594,17 +604,17 @@ const wokeTo = (p) =>
 	});
 
 // Arm 3: a death without ejecting, a pod fitted (#660 D4, D6). The ship goes.
-for (const carrier of [false, true]) {
-	const launchPage = await openArm(carrier ? "carrier-death" : "launch-death");
-	const launchedForDeath = await dockBuyLaunch(launchPage, "arm 3");
+for (const arm of ["raider", "carrier"]) {
+	const launchPage = await openArm(`${arm}-death`);
+	const launchedForDeath = await dockBuyLaunch(launchPage, `arm 3 ${arm}`);
 	if (launchedForDeath) {
-		const seen = await gunfireAndReload(launchPage, carrier);
-		check("a death after the launch reloads the page", seen);
+		const seen = await gunfireAndReload(launchPage, arm);
+		check(`${arm}: a death after the launch reloads the page`, seen);
 		if (seen) {
 			await bootedGame(launchPage);
 			const woke = await wokeTo(launchPage);
 			check(
-				"the fatal gunfire replaces the earlier attacker and opens the wake notice after reload",
+				`${arm}: the fatal gunfire replaces the earlier attacker and opens the wake notice after reload`,
 				woke.wake?.destruction?.kind === "gunfire" &&
 					woke.wake.destruction.name === seen &&
 					woke.message?.startsWith(`Shot down by ${seen}.`) &&
@@ -616,7 +626,7 @@ for (const carrier of [false, true]) {
 				}),
 			);
 			check(
-				"a death without ejecting wakes docked at the launch station with the launch credits",
+				`${arm}: a death without ejecting wakes docked at the launch station with the launch credits`,
 				woke.phase === "docked" &&
 					woke.dockedAt === launchedForDeath.station &&
 					woke.credits === launchedForDeath.credits &&
@@ -624,7 +634,7 @@ for (const carrier of [false, true]) {
 				JSON.stringify({ ...woke, want: launchedForDeath }),
 			);
 			check(
-				"in a stock courier with a full tank: no pod, no computer, an empty hold",
+				`${arm}: in a stock courier with a full tank: no pod, no computer, an empty hold`,
 				woke.hull === woke.baseline &&
 					woke.fuelFull &&
 					woke.equipment.length === 1 &&
@@ -633,7 +643,7 @@ for (const carrier of [false, true]) {
 				JSON.stringify(woke),
 			);
 			check(
-				"and the console says the ship was lost",
+				`${arm}: and the console says the ship was lost`,
 				woke.wake?.cause === "destroyed" &&
 					woke.message?.includes("tug answered your beacon.") &&
 					woke.message.includes("Lost: your courier") &&
