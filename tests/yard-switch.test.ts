@@ -419,13 +419,13 @@ test("the cockpit rejects unconfirmed return and cancellation buttons", () => {
 	}
 });
 
-test("repainting a full shipyard while confirmation saves cannot try to sell the overflow", () => {
+test("repainting a full shipyard during a save quotes the overflow without authorizing a sale", () => {
 	const e = ready();
 	const i = { ...input(e), commitPending: true };
 	const offer = hullOffer(i, "interceptor");
-	expect(offer.reason).toBe("commit-pending");
-	expect(offer.commander).toBe(i.commander);
-	expect(offer.sold).toEqual([]);
+	expect(offer).toEqual(hullOffer(input(e), "interceptor"));
+	expect(offer.sold.length).toBeGreaterThan(0);
+	expect(e.commander.state.cargo.Food).toBe(19);
 	expect(
 		transactAtStation({ ...i, action: click(e, "CONFIRM FREIGHTER") }).reason,
 	).toBe("commit-pending");
