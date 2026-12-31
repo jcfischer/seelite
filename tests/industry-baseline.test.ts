@@ -88,9 +88,9 @@ test("the live clock hands on a recovery only once a whole unit has moved", () =
 		{ isSaving: () => false, run: () => null },
 		{ adopt: () => {}, say: () => {}, repaint: () => {} },
 	);
-	const at = (now: number) =>
+	const advance = (from: WorldState, now: number) =>
 		incident.advance({
-			world,
+			world: from,
 			now,
 			record,
 			lazyFreight: true,
@@ -98,23 +98,15 @@ test("the live clock hands on a recovery only once a whole unit has moved", () =
 			engaged: new Set(),
 			actors: [],
 		});
-	expect(at(world.gameTime)).toBeNull();
-	expect(at(world.gameTime + 2)).toBeNull();
+	expect(advance(world, world.gameTime)).toBeNull();
+	expect(advance(world, world.gameTime + 2)).toBeNull();
 	const firstUnitS = P * Math.log2(-shipped / (-shipped - 0.5));
 	const brink = advanceTo(world, world.gameTime + firstUnitS - 0.5);
-	const from = (now: number) =>
-		incident.advance({
-			world: brink,
-			now,
-			record,
-			lazyFreight: true,
-			shipPos: { x: 1e12, y: 0, z: 0 },
-			engaged: new Set(),
-			actors: [],
-		});
-	expect(from(brink.gameTime + 0.75)).toBeNull();
-	expect(row(from(brink.gameTime + 1)!)!.goods[good]).toBe(shipped + 1);
-	expect(row(at(world.gameTime + P)!)!.goods[good]).toBe(
+	expect(advance(brink, brink.gameTime + 0.75)).toBeNull();
+	expect(row(advance(brink, brink.gameTime + 1)!)!.goods[good]).toBe(
+		shipped + 1,
+	);
+	expect(row(advance(world, world.gameTime + P)!)!.goods[good]).toBe(
 		Math.ceil(shipped / 2 - 0.5),
 	);
 });
@@ -342,59 +334,98 @@ test("recovered cargo joins the port's surplus and drains from then", () => {
 	expect(row(reload(later(returned, 1)), voyage.to)!.goods[good]).toBe(4);
 });
 
-test("a save with a damaged recovery record is refused", () => {
-	const refusal = (damage: (freight: FreightState) => void) => {
-		const world = JSON.parse(JSON.stringify(serializeWorld(dispatched(on))));
-		damage(world.galaxies[0].freight);
-		return () => parseWorld(world);
-	};
-	const anchor = row(dispatched(on))!.recovery![good];
-	expect(anchor.units).toBe(shipped);
-	expect(
-		refusal((f) => {
-			Object.assign(f, { recovering: false });
-		}),
-	).toThrow(/recovering is not a switch/);
-	expect(
-		refusal((f) => {
-			f.stations[port].recovery!.Unobtainium = anchor;
-		}),
-	).toThrow(/Unobtainium is not a commodity/);
-	expect(
-		refusal((f) => {
+const difference = "difference disagrees with its recovery anchor";
+const damages: [string, (freight: FreightState) => void, string][] = [
+	[
+		"a switch that is not true",
+		(f) => Object.assign(f, { recovering: false }),
+		"recovering is not a switch",
+	],
+	[
+		"an unknown good",
+		(f) => {
+			f.stations[port].recovery!.Unobtainium = f.stations[port].recovery![good];
+		},
+		"Unobtainium is not a commodity",
+	],
+	[
+		"a time in the future",
+		(f) => {
 			f.stations[port].recovery![good].atS = 1e12;
-		}),
-	).toThrow(/recovery time/);
-	expect(
-		refusal((f) => {
-			Object.assign(f.stations[port], { recovery: 5 });
-		}),
-	).toThrow(/recovery is not an object/);
-	expect(
-		refusal((f) => {
-			Object.assign(f.stations[port].recovery![good], { extra: 1 });
-		}),
-	).toThrow(/recovery anchor: extra is not a declared field/);
-	expect(
-		refusal((f) => {
+		},
+		"recovery time",
+	],
+	[
+		"a record that is no object",
+		(f) => Object.assign(f.stations[port], { recovery: 5 }),
+		"recovery is not an object",
+	],
+	[
+		"an undeclared field",
+		(f) => Object.assign(f.stations[port].recovery![good], { extra: 1 }),
+		"recovery anchor: extra is not a declared field",
+	],
+	[
+		"an impossible shortfall",
+		(f) => {
 			f.stations[port].recovery![good].units = -100;
-		}),
-	).toThrow(`${good} recovery is out of order or range`);
-	expect(
-		refusal((f) => {
+		},
+		`${good} recovery is out of order or range`,
+	],
+	[
+		"a record with recovery off",
+		(f) => {
 			delete f.recovering;
-		}),
-	).toThrow(/recovery needs a recovering galaxy/);
-	expect(
-		refusal((f) => {
+		},
+		"recovery needs a recovering galaxy",
+	],
+	[
+		"a difference without a record",
+		(f) => {
 			delete f.stations[port].recovery;
-		}),
-	).toThrow(`${good} difference has no recovery anchor`);
-	expect(
-		refusal((f) => {
-			f.stations[port].recovery!.Narcotics = anchor;
-		}),
-	).toThrow(/Narcotics does not recover/);
+		},
+		`${good} difference has no recovery anchor`,
+	],
+	[
+		"a record for contraband",
+		(f) => {
+			f.stations[port].recovery!.Narcotics = f.stations[port].recovery![good];
+		},
+		"Narcotics does not recover",
+	],
+	[
+		"a record turned into a surplus",
+		(f) => {
+			f.stations[port].recovery![good].units *= -1;
+		},
+		`${good} ${difference}`,
+	],
+	[
+		"an altered difference",
+		(f) => {
+			f.stations[port].goods[good] += 1;
+		},
+		`${good} ${difference}`,
+	],
+	[
+		"a missing difference",
+		(f) => {
+			delete f.stations[port].goods[good];
+		},
+		`${good} ${difference}`,
+	],
+];
+
+test.each(damages)("a save with %s is refused", (_, damage, message) => {
+	const world = JSON.parse(JSON.stringify(serializeWorld(dispatched(on))));
+	damage(world.galaxies[0].freight);
+	expect(() => parseWorld(world)).toThrow(message);
+});
+
+test("a saved half unit loads as the lower stock", () => {
+	const halved = later(stocked({ Food: -33 }), 1);
+	expect(row(halved)!.goods.Food).toBe(-17);
+	expect(row(reload(halved))!.goods.Food).toBe(-17);
 });
 
 test("an immediate buy and sell pays the ordinary spread and leaves no goods behind", () => {

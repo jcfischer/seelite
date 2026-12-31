@@ -54,6 +54,16 @@ export function moveRecovering(
 	setWhole(row, good, wholeDifference(next));
 }
 
+/** The first good whose saved whole units are not what its anchor reads at `now`. */
+export const disagreeingGood = (row: FreightStation, now: number) =>
+	Object.entries(row.recovery ?? {}).find(
+		([good, anchor]) =>
+			Math.abs(
+				(row.goods[good] ?? 0) - decayed(anchor.units, now - anchor.atS),
+			) >
+			0.5 + SPENT,
+	)?.[0];
+
 /** Turns recovery on for one galaxy's freight; differences already there recover from `now`. */
 export function startRecovery(
 	state: FreightState | undefined,

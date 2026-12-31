@@ -5,6 +5,7 @@ import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
 import type { Provenance } from "./world-state";
 import { type DeficitMap, parseDeficits } from "./deficits";
 import {
+	disagreeingGood,
 	isEmptyFreightStation,
 	moveRecovering,
 	recovers,
@@ -639,6 +640,8 @@ const parseStation = (
 		if (!recovering) fail("recovery needs a recovering galaxy");
 		row.recovery = parseAnchors(o.recovery, activatedAtS, now);
 	}
+	const wrong = disagreeingGood(row, now);
+	if (wrong) fail(`${wrong} difference disagrees with its recovery anchor`);
 	if (recovering)
 		for (const good of Object.keys(goods))
 			if (recovers(good) && !row.recovery?.[good])
