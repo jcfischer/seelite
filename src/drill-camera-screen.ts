@@ -8,7 +8,7 @@ import {
 	drillCameraPose,
 } from "./drill-camera";
 import { DrillCameraFeed, type DrillCameraPaint } from "./drill-camera-pass";
-import { gpuSources } from "./gpu-sources";
+import { canvasTexture } from "./gpu-sources";
 import type { HullCutter } from "./hull";
 import type { Vec3 } from "./vec3";
 
@@ -92,7 +92,9 @@ export class DrillCameraScreen {
 		canvas.width = DRILL_CAMERA.widthTexels;
 		canvas.height = height;
 		const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-		const texture = new THREE.CanvasTexture(canvas);
+		const texture = canvasTexture(canvas, () => {
+			screen.overlayKey = "";
+		});
 		texture.colorSpace = THREE.SRGBColorSpace;
 		const overlay = new THREE.Mesh(
 			new THREE.PlaneGeometry(fit.widthKm, fit.heightKm),
@@ -109,9 +111,6 @@ export class DrillCameraScreen {
 		seat.add(mount);
 		const screen = new DrillCameraScreen(feed, plane, { ctx, texture });
 		screen.paint();
-		gpuSources.keepDrawn(texture, () => {
-			screen.overlayKey = "";
-		});
 		return screen;
 	}
 

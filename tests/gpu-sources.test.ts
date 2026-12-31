@@ -186,44 +186,45 @@ describe("an ordinary context loss", () => {
 	});
 });
 
+const renderer = () => {
+	const rows: number[] = [];
+	let lost = false;
+	const gl = new Proxy(
+		{ texSubImage2D: (...a: unknown[]) => rows.push(a[3] as number) },
+		{
+			get: (target, key) => {
+				if (key === "isContextLost") return () => lost;
+				return target[key as keyof typeof target] ?? (() => {});
+			},
+		},
+	);
+	return {
+		rows,
+		lose: (now: boolean) => {
+			lost = now;
+		},
+		three: {
+			getContext: () => gl,
+			initTexture() {},
+			properties: { get: () => ({ __webglTexture: {} }) },
+			state: { activeTexture() {}, bindTexture() {} },
+		} as unknown as THREE.WebGLRenderer,
+	};
+};
+const picture = () => {
+	const one = {
+		width: 4,
+		height: 64,
+		open: true,
+		close() {
+			one.open = false;
+		},
+	};
+	return one;
+};
+const bitmap = (p: ReturnType<typeof picture>) => p as unknown as ImageBitmap;
+
 describe("the streamer after a context loss", () => {
-	const renderer = () => {
-		const rows: number[] = [];
-		let lost = false;
-		const gl = new Proxy(
-			{ texSubImage2D: (...a: unknown[]) => rows.push(a[3] as number) },
-			{
-				get: (target, key) => {
-					if (key === "isContextLost") return () => lost;
-					return target[key as keyof typeof target] ?? (() => {});
-				},
-			},
-		);
-		return {
-			rows,
-			lose: (now: boolean) => {
-				lost = now;
-			},
-			three: {
-				getContext: () => gl,
-				initTexture() {},
-				properties: { get: () => ({ __webglTexture: {} }) },
-				state: { activeTexture() {}, bindTexture() {} },
-			} as unknown as THREE.WebGLRenderer,
-		};
-	};
-	const picture = () => {
-		const one = {
-			width: 4,
-			height: 64,
-			open: true,
-			close() {
-				one.open = false;
-			},
-		};
-		return one;
-	};
-	const bitmap = (p: ReturnType<typeof picture>) => p as unknown as ImageBitmap;
 	const streamer = () => {
 		globalThis.requestAnimationFrame ??= () => 0;
 		return new TextureStreamer();
@@ -277,6 +278,78 @@ describe("the streamer after a context loss", () => {
 	});
 });
 
+describe("streamed textures through the owner and the streamer together", () => {
+	const setup = () => {
+		globalThis.requestAnimationFrame ??= () => 0;
+		const s = new TextureStreamer();
+		const r = renderer();
+		s.attach(r.three);
+		const sources = graphics().sources();
+		sources.keepDrawn(s, () => s.interrupt());
+		const keep = () => {
+			const texture = s.allocate(bitmap(picture()));
+			sources.keepStream(texture, () =>
+				s.refill(texture, async () => bitmap(picture())),
+			);
+			return texture;
+		};
+		const drain = async (rounds: number) => {
+			for (let i = 0; i < rounds; i++) {
+				await new Promise((r) => setTimeout(r));
+				s.step();
+			}
+		};
+		return { s, sources, keep, drain };
+	};
+
+	test("one finished and one half-filled both come back", async () => {
+		const { s, sources, keep, drain } = setup();
+		const [a, b] = [keep(), keep()];
+		const first = s.stream(bitmap(picture()), true, a);
+		s.step();
+		s.step();
+		await first;
+		const second = s.stream(bitmap(picture()), true, b);
+		s.step();
+		await sources.restore();
+		await drain(12);
+		expect(s.pendingStrips).toBe(0);
+		expect(await second).toBe(b);
+		await sources.settled();
+	});
+
+	test("a second loss in the middle of a refill still ends filled", async () => {
+		const { s, sources, keep, drain } = setup();
+		const texture = keep();
+		const first = s.stream(bitmap(picture()), true, texture);
+		s.step();
+		await sources.restore();
+		await drain(1);
+		await sources.restore();
+		await drain(12);
+		expect(s.pendingStrips).toBe(0);
+		expect(await first).toBe(texture);
+		await sources.settled();
+	});
+
+	test("a decode that fails after its job is done removes nothing else", async () => {
+		const { s, drain } = setup();
+		const [a, b] = [picture(), picture()];
+		const done = s.allocate(bitmap(a));
+		const first = s.stream(bitmap(a), true, done);
+		let fail!: (e: Error) => void;
+		void s.refill(done, () => new Promise((_, no) => (fail = no)));
+		s.step();
+		s.step();
+		await first;
+		const other = s.stream(bitmap(b));
+		fail(new Error("offline"));
+		await drain(4);
+		expect(s.pendingStrips).toBe(0);
+		await other;
+	});
+});
+
 describe("every source whose pixels live only in the graphics process", () => {
 	const WORKBENCH = new Set([
 		"courier-cockpit-viewer.ts",
@@ -296,12 +369,10 @@ describe("every source whose pixels live only in the graphics process", () => {
 		]);
 	});
 
-	test("a module that paints a canvas texture keeps the way to paint it again", () => {
-		const painters = holding(/new THREE\.CanvasTexture\(/);
-		expect(painters.length).toBeGreaterThan(0);
-		expect(
-			painters.filter((f) => !/gpuSources\.keepDrawn\(/.test(f.text)),
-		).toEqual([]);
+	test("a canvas texture is made only by the helper that keeps its redraw", () => {
+		expect(holding(/new THREE\.CanvasTexture\(/).map((f) => f.name)).toEqual([
+			"gpu-sources.ts",
+		]);
 	});
 
 	test("a bitmap is decoded only where it is kept", () => {

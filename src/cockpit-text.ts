@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { gpuSources } from "./gpu-sources";
+import { canvasTexture } from "./gpu-sources";
 import { TextRaster } from "./text-raster";
 import { screenMount, type ScreenFrame } from "./cockpit-model";
 
@@ -97,7 +97,9 @@ export function cockpitCanvasFace({
 	canvas.height = height ?? size.height;
 	const ctx = canvas.getContext("2d");
 	if (!ctx) throw new Error("Cockpit text requires a 2D canvas");
-	const texture = new THREE.CanvasTexture(canvas);
+	const texture = canvasTexture(canvas, () => {
+		made.key = "";
+	});
 	texture.colorSpace = THREE.SRGBColorSpace;
 	const mount = screenMount(frame);
 	mount.name = `${name}-mount`;
@@ -110,9 +112,6 @@ export function cockpitCanvasFace({
 	face.position.y = 0.00002;
 	mount.add(face);
 	const made = { ctx, texture, mount, frame, key: "" };
-	gpuSources.keepDrawn(texture, () => {
-		made.key = "";
-	});
 	return made;
 }
 

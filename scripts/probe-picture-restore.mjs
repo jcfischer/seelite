@@ -22,7 +22,7 @@ const ORIGIN =
 	process.env.PROBE_ORIGIN ?? process.argv[2] ?? "http://localhost:5173";
 const URL = gameUrl(
 	ORIGIN,
-	{ seed: 47, raider: "off", "models-full": "" },
+	{ seed: 47, raider: "off", "models-full": "", "shipyards-full": "" },
 	{ override: process.env.PROBE_URL },
 );
 const LIT_AGAIN = 0.9;
@@ -102,6 +102,44 @@ const result = await page.evaluate(async () => {
 			.data.some((v) => v);
 	};
 	const context = g.renderer.getContext();
+	const lightmaps = new Set();
+	const nearby = g.layerLights.map(({ scene }) => scene);
+	for (const scene of nearby)
+		scene.traverse((o) => {
+			for (const material of [o.material ?? []].flat())
+				if (material.lightMap?.userData.streamed)
+					lightmaps.add(material.lightMap);
+		});
+	const emptyLightmaps = () => {
+		const gl = context;
+		const target = gl.createFramebuffer();
+		const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+		let empty = 0;
+		for (const map of lightmaps) {
+			const handle = g.renderer.properties.get(map).__webglTexture;
+			const { width, height } = map.image;
+			const row = new Uint8Array(width * 4);
+			let lit = false;
+			if (handle) {
+				gl.framebufferTexture2D(
+					gl.FRAMEBUFFER,
+					gl.COLOR_ATTACHMENT0,
+					gl.TEXTURE_2D,
+					handle,
+					0,
+				);
+				for (let y = 0; y < height && !lit; y += height >> 5) {
+					gl.readPixels(0, y, width, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+					lit = row.some((v, i) => i % 4 < 3 && v > 0);
+				}
+			}
+			if (!lit) empty++;
+		}
+		gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+		gl.deleteFramebuffer(target);
+		return empty;
+	};
 	const lose = async () => {
 		const loss = context.getExtension("WEBGL_lose_context");
 		const event = (name) =>
@@ -119,6 +157,7 @@ const result = await page.evaluate(async () => {
 
 	await hold();
 	const before = brightness();
+	const emptyBefore = emptyLightmaps();
 	const kept = sources().filter((s) => !blank(s));
 	const nothing = await createImageBitmap(new ImageData(4, 4));
 	for (const source of kept) {
@@ -131,14 +170,20 @@ const result = await page.evaluate(async () => {
 	await lose();
 	await hold();
 	const damaged = brightness();
+	const emptyDamaged = emptyLightmaps();
 	g.picture.sources.restore = restore;
 	const held = await lose();
 	const deadline = performance.now() + 60000;
 	while ((g.simulationHeld || g.nebulaPending) && performance.now() < deadline)
 		await frames(1);
+	await g.picture.sources.settled();
 	await hold();
 	await frames(30);
 	return {
+		lightmaps: lightmaps.size,
+		emptyBefore,
+		emptyDamaged,
+		emptyAfter: emptyLightmaps(),
 		before,
 		damaged,
 		after: brightness(),
@@ -150,7 +195,20 @@ const result = await page.evaluate(async () => {
 	};
 });
 
-const { before, damaged, after, images, blank, held, stillHeld, view } = result;
+const {
+	before,
+	lightmaps,
+	emptyBefore,
+	emptyDamaged,
+	emptyAfter,
+	damaged,
+	after,
+	images,
+	blank,
+	held,
+	stillHeld,
+	view,
+} = result;
 const figures = `before ${before.toFixed(1)}, blanked ${damaged.toFixed(1)}, after ${after.toFixed(1)}`;
 check("the chase view is on", view === "chase", view);
 check(
@@ -164,6 +222,14 @@ check(
 	`${blank} of ${images} blank`,
 );
 check("the view is as bright as before", after > before * LIT_AGAIN, figures);
+check(
+	"the yard's lightmap is emptied by the loss and filled again",
+	lightmaps > 0 &&
+		emptyBefore === 0 &&
+		emptyDamaged === lightmaps &&
+		emptyAfter === 0,
+	`of ${lightmaps}: ${emptyBefore} empty before, ${emptyDamaged} blanked, ${emptyAfter} after`,
+);
 check("the clock is held from the loss", held === true);
 check("the clock runs again", stillHeld === false);
 

@@ -23,7 +23,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { sharedImagePlugin } from "./shared-image";
 import { gltfLoader } from "./gltf-loader";
 import { CABIN_SCALE, cabinLight } from "./cabin-pass";
-import { gpuSources } from "./gpu-sources";
+import { canvasTexture } from "./gpu-sources";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { fitLampsToCeiling } from "./light-rig";
 import type { ModelProgressListener } from "./model-progress";
@@ -299,7 +299,6 @@ function labelMaterial(name: string): THREE.MeshBasicMaterial {
 	canvas.width = key ? 256 : 768;
 	canvas.height = key ? 96 : 80;
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-	const map = new THREE.CanvasTexture(canvas);
 	const paint = () => {
 		ctx.fillStyle = "#111719";
 		ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -308,10 +307,9 @@ function labelMaterial(name: string): THREE.MeshBasicMaterial {
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.fillText(cockpitLabelText(name), canvas.width / 2, canvas.height / 2);
-		map.needsUpdate = true;
 	};
 	paint();
-	gpuSources.keepDrawn(map, paint);
+	const map = canvasTexture(canvas, paint);
 	map.colorSpace = THREE.SRGBColorSpace;
 	// glTF texture coordinates are not flipped.
 	map.flipY = false;

@@ -49,7 +49,7 @@ import {
 } from "./planet-bake";
 import { surfacePathWithClassPolicy, type SurfacePath } from "./relief-bands";
 import { photosphereTintLinear } from "./star-colour";
-import { gpuSources } from "./gpu-sources";
+import { canvasTexture } from "./gpu-sources";
 import { disposeSubtree, shared } from "./gpu-teardown";
 
 /**
@@ -399,7 +399,6 @@ function coronaTexture(): THREE.Texture {
 	canvas.height = size;
 	const ctx = canvas.getContext("2d");
 	if (!ctx) throw new Error("no 2d context for the corona");
-	const texture = new THREE.CanvasTexture(canvas);
 	const gradient = ctx.createRadialGradient(
 		size / 2,
 		size / 2,
@@ -416,10 +415,9 @@ function coronaTexture(): THREE.Texture {
 		ctx.clearRect(0, 0, size, size);
 		ctx.fillStyle = gradient;
 		ctx.fillRect(0, 0, size, size);
-		texture.needsUpdate = true;
 	};
 	paint();
-	gpuSources.keepDrawn(texture, paint);
+	const texture = canvasTexture(canvas, paint);
 	texture.colorSpace = THREE.SRGBColorSpace;
 	return texture;
 }

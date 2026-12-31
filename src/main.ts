@@ -19,7 +19,7 @@ import {
 	paceAttack,
 } from "./attack-site";
 import { authoredRockShapes, buildStandInRocks } from "./asteroid-model";
-import { gpuSources } from "./gpu-sources";
+import { canvasTexture, gpuSources } from "./gpu-sources";
 import { mountPictureLine, PictureRestore } from "./picture-restore";
 import { textureStreamer } from "./texture-stream";
 import {
@@ -10956,7 +10956,9 @@ class Game {
 			canvas.height = name === "stance" ? 540 : 320;
 			canvas.width = Math.round(canvas.height * aspect);
 			const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-			const texture = new THREE.CanvasTexture(canvas);
+			const texture = canvasTexture(canvas, () => {
+				made.key = "";
+			});
 			texture.colorSpace = THREE.SRGBColorSpace;
 			const face = new THREE.Mesh(
 				new THREE.PlaneGeometry(fit.widthKm, fit.heightKm),
@@ -10975,9 +10977,6 @@ class Game {
 			mount.add(face);
 			seat.add(mount);
 			const made = { name, ctx, texture, key: "" };
-			gpuSources.keepDrawn(texture, () => {
-				made.key = "";
-			});
 			this.minerFaces.push(made);
 		}
 	}
@@ -23860,8 +23859,6 @@ function paintNameplates(mesh: StationMesh, name: string) {
 	canvas.width = 1024;
 	canvas.height = 256;
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-	const texture = new THREE.CanvasTexture(canvas);
-	texture.colorSpace = THREE.SRGBColorSpace;
 	const paint = () => {
 		ctx.fillStyle = "#05070a";
 		ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -23886,10 +23883,10 @@ function paintNameplates(mesh: StationMesh, name: string) {
 			ctx.font = `bold ${size}px Menlo, monospace`;
 		}
 		ctx.fillText(text, canvas.width / 2, canvas.height / 2);
-		texture.needsUpdate = true;
 	};
 	paint();
-	gpuSources.keepDrawn(texture, paint);
+	const texture = canvasTexture(canvas, paint);
+	texture.colorSpace = THREE.SRGBColorSpace;
 	for (const plate of mesh.nameplates) {
 		const material = plate.material as THREE.MeshBasicMaterial;
 		material.map = texture;

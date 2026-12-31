@@ -110,9 +110,7 @@ export class GpuSources {
 		}
 		const images = this.refill();
 		const loss = this.losses;
-		this.streams = Promise.all([images, this.streams]).then(() =>
-			this.refillStreams(loss),
-		);
+		this.streams = images.then(() => this.refillStreams(loss));
 		return images;
 	}
 
@@ -190,3 +188,20 @@ export class GpuSources {
 
 /** The game's pictures. */
 export const gpuSources = new GpuSources();
+
+/** The one way the game makes a canvas texture: `redraw` paints it again, or
+ *  marks it unpainted for its own update to do so. */
+export function canvasTexture(
+	canvas: HTMLCanvasElement,
+	redraw: () => void,
+	sources: GpuSources = gpuSources,
+): THREE.CanvasTexture {
+	const texture = new THREE.CanvasTexture(canvas);
+	const held = new WeakRef(texture);
+	sources.keepDrawn(texture, () => {
+		redraw();
+		const kept = held.deref();
+		if (kept) kept.needsUpdate = true;
+	});
+	return texture;
+}

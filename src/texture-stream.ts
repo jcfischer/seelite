@@ -27,6 +27,7 @@ interface Job {
 	texture: THREE.DataTexture;
 	bands: { y: number; rows: number }[];
 	next: number;
+	turn: number;
 	done: Promise<THREE.Texture>;
 	resolve: (texture: THREE.Texture) => void;
 	reject: (error: unknown) => void;
@@ -114,17 +115,29 @@ export class TextureStreamer {
 		const job =
 			this.jobs.find((j) => j.texture === texture) ??
 			this.queue(texture, null, true);
+		const turn = ++job.turn;
+		const current = () => turn === job.turn && this.jobs.includes(job);
 		try {
 			const bitmap = await decode();
+			if (!current()) {
+				bitmap.close();
+				return job.done;
+			}
 			if (job.close) job.bitmap?.close();
 			job.bitmap = bitmap;
 			job.close = true;
 			job.next = 0;
 		} catch (error) {
-			this.jobs.splice(this.jobs.indexOf(job), 1);
-			job.reject(error);
+			if (current()) {
+				this.remove(job);
+				job.reject(error);
+			}
 		}
 		return job.done;
+	}
+
+	private remove(job: Job): void {
+		this.jobs.splice(this.jobs.indexOf(job), 1);
 	}
 
 	private queue(
@@ -145,6 +158,7 @@ export class TextureStreamer {
 			texture,
 			bands: stripBands(height),
 			next: 0,
+			turn: 0,
 			done,
 			resolve,
 			reject,
@@ -156,21 +170,21 @@ export class TextureStreamer {
 
 	step(): boolean {
 		const renderer = this.renderer;
-		const job = this.jobs[0];
+		const job = this.jobs.find((j) => j.bitmap);
 		if (!renderer || !job?.bitmap || renderer.getContext().isContextLost())
 			return this.jobs.length > 0;
 		const { bitmap } = job;
 		try {
 			this.upload(renderer, job, bitmap);
 		} catch (error) {
-			this.jobs.shift();
+			this.remove(job);
 			if (job.close) bitmap.close();
 			job.texture.dispose();
 			job.reject(error);
 			return this.jobs.length > 0;
 		}
 		if (job.next === job.bands.length) {
-			this.jobs.shift();
+			this.remove(job);
 			if (job.close) bitmap.close();
 			job.resolve(job.texture);
 		}
