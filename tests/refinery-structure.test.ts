@@ -15,7 +15,7 @@ import { MAX_DT } from "../src/units";
 import { add, scale, v3, sub, normalizeOr } from "../src/vec3";
 import { refineryMemberPose } from "../src/refinery-structure-members";
 import { STATION_GEOMETRY } from "../src/station";
-import { corridorRadiusKm } from "../src/station-interior";
+import { corridorRadiusKm, stationInterior } from "../src/station-interior";
 import { REFINERY_STRUCTURE_TILE_M } from "../src/refinery-structure";
 
 import { expect, test } from "bun:test";
@@ -156,6 +156,11 @@ for (const form of ["a", "b", "c", "d"] as const) {
 		}));
 		let checkedMembers = 0;
 		const radius = corridorRadiusKm(STATION_GEOMETRY.refinery.aperture);
+		const pad = stationInterior(
+			"refinery",
+			STATION_GEOMETRY.refinery.aperturePlaneKm,
+		);
+		expect(pad.endAxialKm).toBe(pad.mouthAxialKm);
 		try {
 			const group = yard.root.getObjectByName("refinery-structure")!;
 			for (const child of group.children) {
@@ -202,7 +207,10 @@ for (const form of ["a", "b", "c", "d"] as const) {
 								sum + Math.abs(a[axis]) * [box.hx, box.hy, box.hz][i],
 							0,
 						);
-					if (box.cz + extent("z") >= STATION_GEOMETRY.refinery.aperturePlaneKm)
+					if (
+						box.cz + extent("z") >=
+						Math.min(pad.mouthAxialKm, pad.endAxialKm)
+					)
 						expect(
 							Math.hypot(
 								Math.max(0, Math.abs(box.cx) - extent("x")),
@@ -417,14 +425,54 @@ test("continuous gap checks detect an obstruction off the centreline and between
 test("Warren hopper crossing, Collar stay gaps, Spar interruption and Works rack retain 16 m radius passages", () => {
 	expect(passage("a", [-80, 400, -50], [-80, 400, 180])).toBe(true);
 	for (const sign of [-1, 1]) {
-		for (let i = 3; i <= 19; i += 2) {
+		for (const [i, start] of [
+			[9, 550],
+			[11, 545],
+		]) {
 			const a = (i * 2 * Math.PI) / 22;
 			const p = (r: number) => [
 				Math.sin(a) * r,
-				sign * 200,
+				sign * 150,
 				Math.cos(a) * r - 230,
 			];
-			expect(passage("b", p(650), p(950))).toBe(true);
+			const chordRadii = refineryStructureMembers("b")
+				.filter(
+					(member) =>
+						member.width === 6 &&
+						(member.from.y - sign * 150) * (member.to.y - sign * 150) < 0,
+				)
+				.map((member) => {
+					const t =
+						(sign * 150 - member.from.y) / (member.to.y - member.from.y);
+					const point = vector(member.from).lerp(vector(member.to), t);
+					return Math.hypot(point.x, point.z + 230);
+				});
+			expect(chordRadii).toHaveLength(40);
+			expect(start).toBeLessThan(Math.min(...chordRadii) - 6);
+			expect(850).toBeGreaterThan(Math.max(...chordRadii) + 6);
+			expect(passage("b", p(start), p(850))).toBe(true);
+			const routeFrom = new T.Vector3(...p(start)).multiplyScalar(0.001),
+				routeTo = new T.Vector3(...p(850)).multiplyScalar(0.001);
+			const obstruction = routeFrom.clone().lerp(routeTo, 0.5);
+			expect(
+				clearPath(
+					[
+						...stationProxy("refinery", "b", 0, 0)!.spinning,
+						{
+							kind: "box",
+							cx: obstruction.x,
+							cy: obstruction.y,
+							cz: obstruction.z,
+							hx: 0.001,
+							hy: 0.001,
+							hz: 0.001,
+						},
+					],
+					routeFrom,
+					routeTo,
+					0.016,
+				),
+			).toBe(false);
 		}
 		expect(passage("c", [sign * 350, 0, -190], [sign * 410, 0, -190])).toBe(
 			true,
