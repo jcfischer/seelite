@@ -7,7 +7,7 @@ import { updateStationVisuals } from "../src/station-mesh";
 import { proxySolids, stationProxy } from "../src/station-proxy";
 import { readShippedCoriolisBuilder } from "./helpers/read-coriolis-glb";
 
-test("all eight bays match the approved 95 cm study and connect to the shipped hull", async () => {
+test("all eight bays match the approved inspection bridge and connect to the shipped hull", async () => {
 	const { template, detail, build } = await readShippedCoriolisBuilder();
 	const station = build(47, 0xffffff);
 	const braces = station.spinner.getObjectByName("coriolis-braces")!;
@@ -40,10 +40,10 @@ test("all eight bays match the approved 95 cm study and connect to the shipped h
 		}
 		return Array.from(pos.array, (v: number) => Math.round(v * 1000));
 	});
-	expect(boxes).toHaveLength(1104);
+	expect(boxes).toHaveLength(1760);
 	expect(
 		createHash("sha256").update(JSON.stringify(fingerprint)).digest("hex"),
-	).toEqual("e8e4ba8f34690a86846d88a143bb5a4950a4d6024daf3792970b51e18f72b8d3");
+	).toEqual("30cc9cb1e1f6dc5b4b7c3ae3ce4597894d122863e1eb3037cbdb62d2920e7498");
 
 	const supported = new Set<number>();
 	const limits = boxes.map(({ center, halfSize, rotation }) => {
@@ -96,7 +96,11 @@ test("all eight bays match the approved 95 cm study and connect to the shipped h
 			});
 		});
 	}
-	expect(supported.size).toBe(264);
+	const seats = boxes.flatMap(({ halfSize: h }, i) =>
+		Math.abs(h.z - 0.25) < 0.001 && h.x > 0.74 ? [i] : [],
+	);
+	expect(seats).toHaveLength(288);
+	expect(supported).toEqual(new Set(seats));
 	for (const i of supported)
 		boxes.forEach((box, j) => {
 			if (!supported.has(j) && box.intersectsOBB(boxes[i], 1e-6))
@@ -112,6 +116,7 @@ test("every drawn beam stays in the spinning solid and outside the docking path"
 	const supports = station.spinner.getObjectByName("coriolis-braces")!;
 	expect(supports?.children).toHaveLength(4);
 	const proxy = stationProxy("trade", "a", 0, 0)!;
+	expect(proxy.spinning).toHaveLength(57);
 	expect(Number.isFinite(reachKm(proxySolids(proxy).spinning))).toBe(true);
 	const solid = proxy.spinning.flatMap((p) => {
 		if (p.kind !== "box" || p.axes) return [];
@@ -171,7 +176,7 @@ test("every drawn beam stays in the spinning solid and outside the docking path"
 			count++;
 		}
 	}
-	expect(count).toBe(1104);
+	expect(count).toBe(1760);
 	for (const quality of ["high", "low"] as const)
 		for (const [range, level] of [
 			[1, "full"],

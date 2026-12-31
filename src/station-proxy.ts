@@ -444,15 +444,6 @@ function tradeCoriolisProxy(): StationProxy {
 					hz: frame.hx,
 				});
 			}
-			plant.push({
-				kind: "box",
-				cx: x * 0.215,
-				cy: y * 0.221,
-				cz: -0.393,
-				hx: 0.022,
-				hy: 0.029,
-				hz: 0.017,
-			});
 		}
 	const VERTEX_RADIUS = 0.05;
 	const vertices: Point[] = [];

@@ -16,6 +16,12 @@ const finishes = [
 	"worn-alloy",
 ];
 type Beam = { normal: V; from: V; to: V; width: number; metal: number };
+
+const steel = 0,
+	graphite = 1,
+	ochre = 2,
+	alloy = 3;
+
 function coriolisBraces() {
 	const parts: Beam[] = [];
 	const add = (from: V, to: V, width: number, metal: number, normal: V) =>
@@ -31,47 +37,105 @@ function coriolisBraces() {
 						.addScaledVector(u, a)
 						.addScaledVector(v, b)
 						.addScaledVector(n, h);
-				function run(a: V, b: V, count: number, sharedEnds = false, base = 0) {
+
+				const seat = (base: V, w: number) =>
+					add(
+						base.clone().addScaledVector(n, -0.16),
+						base.clone().addScaledVector(n, 0.34),
+						w,
+						alloy,
+						u,
+					);
+				function run(
+					start: V,
+					end: V,
+					count: number,
+					anchors: (i: number) => [V, V],
+					skipCorner = false,
+				) {
 					const point = (i: number, h: number) =>
-						a
+						start
 							.clone()
-							.lerp(b, i / count)
+							.lerp(end, i / count)
 							.addScaledVector(n, h);
 					for (const h of [0, 19])
-						add(point(0, h), point(count, h), 0.95, 0, n);
+						add(point(0, h), point(count, h), 0.95, steel, n);
 					for (let i = 0; i <= count; i++) {
-						const q = point(i, 0);
-
 						if (i < count)
 							add(
 								point(i, 19 * (i % 2)),
 								point(i + 1, 19 * (1 - (i % 2))),
 								0.35,
-								3,
+								alloy,
 								n,
 							);
-						if (sharedEnds && (i === 0 || i === count)) continue;
-						add(q, point(i, 19), 0.5, 1, u);
-						if (i % 2 === 0) {
-							add(point(i, -17.1 - base), q, 0.75, 1, u);
-							add(point(i, 19.42), point(i, 19.64), 1.4, 2, u);
-						}
+						if (skipCorner && (i === 0 || i === count)) continue;
+						add(point(i, 0), point(i, 19), 0.5, graphite, u);
+						if (i % 2) continue;
+						add(point(i, 19.42), point(i, 19.64), 1.4, ochre, u);
+						const [foot, lateral] = anchors(i);
+						seat(foot, 1.8);
+						seat(lateral, 1.5);
+						add(
+							point(i, 0),
+							foot.clone().addScaledVector(n, 0.18),
+							0.75,
+							graphite,
+							u,
+						);
+						add(
+							point(i, 19),
+							lateral.clone().addScaledVector(n, 0.18),
+							0.48,
+							alloy,
+							n,
+						);
 					}
 				}
-				for (const s of [-1, 1]) {
-					run(p(s * 143, -45, 0), p(s * 143, 126, 0), 6);
-					add(p(s * 143, 126, 0), p(s * 106, 108, 10), 0.8, 1, n);
-				}
-				run(p(-143, 126, 0), p(143, 126, 0), 10, true);
-				run(p(-125, -60, 10), p(125, -60, 10), 10, false, 10);
-				add(p(-125, -66, 9), p(125, -66, 9), 0.16, 3, n);
-				for (let a = -125; a <= 125; a += 25) {
-					add(p(a, -60, 10), p(a, -66, 10), 0.24, 1, n);
-					add(p(a, -66, 9), p(a, -66, 12), 0.16, 3, u);
-				}
-				add(p(-125, -66, 12), p(125, -66, 12), 0.16, 3, n);
 				for (const s of [-1, 1])
-					add(p(s * 125, -99, 15), p(s * 83, -60, 10), 0.85, 0, n);
+					run(p(s * 143, -39, 0), p(s * 143, 126, 0), 6, (i) => [
+						p(s * 143, -39 + 27.5 * i, i === 0 ? -4 : -16),
+						p(s * 134, -39 + 27.5 * i, -16),
+					]);
+				run(
+					p(-143, 126, 0),
+					p(143, 126, 0),
+					10,
+					(i) => [p(-143 + 28.6 * i, 126, -16), p(-143 + 28.6 * i, 135, -16)],
+					true,
+				);
+				run(p(-118, -60, 10), p(118, -60, 10), 10, (i) => [
+					p(-118 + 23.6 * i, -60, -16),
+					p(-118 + 23.6 * i, -50, -16),
+				]);
+
+				function inspectionRail() {
+					for (const h of [9.2, 10.8])
+						add(p(-118, -61.4, h), p(118, -61.4, h), 0.16, alloy, n);
+					for (let i = 0; i <= 20; i++) {
+						const a = -118 + 11.8 * i;
+						for (const h of [9.2, 10.8])
+							add(p(a, -60, 10), p(a, -61.4, h), 0.22, graphite, u);
+					}
+					for (const s of [-1, 1]) {
+						add(
+							p(s * 118, -61.4, 8.8),
+							p(s * 118, -61.4, 11.2),
+							0.55,
+							ochre,
+							u,
+						);
+						const a = 31.8 + s * 1.55;
+						for (const h of [9.2, 10.8])
+							add(p(a, -61.4, h), p(a, -62.55, h), 0.54, graphite, u);
+						add(p(a, -62.45, 8.8), p(a, -62.45, 11.2), 0.78, ochre, u);
+					}
+					add(p(29.6, -63.6, 10), p(34, -63.6, 10), 1.85, steel, n);
+					add(p(31.8, -64.45, 10), p(31.8, -75, 10), 0.65, graphite, u);
+					add(p(31.8, -75, 10), p(31.8, -79.4, 8.25), 0.78, steel, u);
+					add(p(31.8, -79.4, 8.6), p(31.8, -79.4, 7.25), 1.15, ochre, u);
+				}
+				inspectionRail();
 			}
 	return parts;
 }
