@@ -22,7 +22,6 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { fetchBundled } from "./bundle-fetch";
 import { addGantryTruss } from "./gantry-truss";
-import { refitSupplies } from "./refit-supplies";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
@@ -31,6 +30,7 @@ import {
 	SHIPYARD_LIGHTMAP_URLS,
 	SHIPYARD_PROBE_URLS,
 } from "./model-urls";
+import { refitSupplies } from "./refit-supplies";
 import { sharedImagePlugin } from "./shared-image";
 import type { ProbeGrid, YardWorkLight } from "./ship-work-light";
 import { STATION_GEOMETRY } from "./station";
@@ -46,6 +46,7 @@ import {
 import { bindStationSteel } from "./station-steel";
 import { AUTHORED_DRUM_NAME } from "./station-visuals";
 import { decodeBitmap, gpuTexture, isStreamedTexture } from "./texture-stream";
+import { addYardStructure } from "./yard-structure";
 
 export const SHIPYARD_FORMS: readonly ShipyardForm[] = ["a", "b", "c"];
 
@@ -257,6 +258,7 @@ export function createShipyardBuilder(
 	template: THREE.Object3D,
 ) {
 	if (form === "a") addGantryTruss(template);
+	else addYardStructure(form, template);
 	// The study's lamps are brighter than the game's exposure contract allows.
 	// Normalise once, keeping their relative strengths (as the Coriolis does).
 	const materials = new Set<THREE.MeshStandardMaterial>();

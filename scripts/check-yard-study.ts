@@ -1,0 +1,79 @@
+import { deepStrictEqual, strictEqual } from "node:assert";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { runInNewContext } from "node:vm";
+import { ModuleKind, transpileModule } from "typescript";
+import {
+	yardStructureMembers,
+	type YardMember,
+} from "../src/yard-structure-members";
+
+const repository = process.argv[2];
+if (!repository)
+	throw Error("Usage: bun scripts/check-yard-study.ts <study repository>");
+const commit = "88eb0b3746a5ab7ea16380cebdecc6f8c0aeef9e";
+const path = "spikes/structural-scale/design.ts";
+const source = execFileSync("git", [
+	"-C",
+	repository,
+	"show",
+	`${commit}:${path}`,
+]);
+const sourceSha256 = createHash("sha256").update(source).digest("hex");
+strictEqual(
+	sourceSha256,
+	"d317da3772d896ab1e244632745722548e8c0953d1eb94bfa276cf16b21e4940",
+);
+type StudyMember = Omit<YardMember, "finish"> & {
+	metal: number;
+	pipe: boolean;
+};
+const study = {} as {
+	design(name: string): StudyMember[];
+	finishes: YardMember["finish"][];
+};
+const require = createRequire(import.meta.url);
+runInNewContext(
+	transpileModule(source.toString("utf8"), {
+		compilerOptions: { module: ModuleKind.CommonJS },
+	}).outputText,
+	{
+		exports: study,
+		require: (name: string) => {
+			strictEqual(name, "three");
+			return require(name);
+		},
+	},
+);
+console.log(JSON.stringify({ commit, path, sourceSha256 }));
+for (const [form, name] of [
+	["b", "Foundry"],
+	["c", "Slipway"],
+] as const) {
+	const expected = Array.from(
+		study.design(name),
+		({ from, to, width, metal, pipe }) => {
+			strictEqual(pipe, false);
+			return {
+				from: { x: from.x, y: from.y, z: from.z },
+				to: { x: to.x, y: to.y, z: to.z },
+				width,
+				finish: study.finishes[metal],
+			};
+		},
+	);
+	const actual = yardStructureMembers(form);
+	deepStrictEqual(actual, expected);
+	console.log(
+		JSON.stringify({
+			form,
+			name,
+			members: expected.length,
+			sha256: createHash("sha256")
+				.update(JSON.stringify(expected))
+				.digest("hex"),
+			maxEndpointDifferenceM: 0,
+		}),
+	);
+}
