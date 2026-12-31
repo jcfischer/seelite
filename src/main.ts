@@ -1005,7 +1005,7 @@ import {
 	stepCanisters,
 } from "./raider-wreck";
 import { yardActionNamed, yardControls } from "./yard-controls";
-import { yardProjectAt } from "./yard-custody";
+
 import {
 	type AcceptedTrade,
 	adoptYardCommerce,
@@ -5286,6 +5286,28 @@ class Game {
 				if (type === "buy-hull") {
 					// The row carries a hull id; one the roster does not sell is a
 					// tampered press, and it buys nothing.
+					if (name.startsWith("{")) {
+						try {
+							const payload = JSON.parse(name);
+							const hull = purchasableHullNamed(payload.hull);
+							if (
+								hull &&
+								typeof payload.ticket === "string" &&
+								typeof payload.useHold === "boolean"
+							)
+								this.consolePress(
+									this.transactStation({
+										type,
+										hull,
+										ticket: payload.ticket,
+										useHold: payload.useHold,
+									}),
+								);
+						} catch {
+							this.consolePress(false);
+						}
+						return;
+					}
 					const hull = purchasableHullNamed(name);
 					if (hull) this.consolePress(this.transactStation({ type, hull }));
 					return;
@@ -21874,13 +21896,10 @@ class Game {
 			this.updateCockpit();
 			return false;
 		}
-		const projectPurchase =
-			action.type === "buy-hull" &&
-			this.yardManufacture &&
-			yardProjectAt(this.commander, galaxyIndex, context.stationKey)?.hull ===
-				action.hull;
-		const fittingPurchase = result.manufacture && action.type === "buy-module";
-		if (isYardActionType(action.type) || projectPurchase || fittingPurchase) {
+		const purchase =
+			result.manufacture &&
+			(action.type === "buy-module" || action.type === "buy-hull");
+		if (isYardActionType(action.type) || purchase) {
 			void this.commitYardStation(
 				action,
 				this.consoleInput(context),

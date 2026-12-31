@@ -73,7 +73,7 @@ import {
 	shelfQuantity,
 } from "./market";
 import { hasOreBay, miningHold } from "./mining-capacity";
-import { moduleOrder, moduleTicket } from "./module-order";
+import { materialOrder, moduleOrder, moduleTicket } from "./module-order";
 import { moduleLocked, moduleStock } from "./module-stock";
 import { oreGood, oreTonnes } from "./ore-goods";
 import type { RaiderCash } from "./raider-cash";
@@ -96,6 +96,7 @@ import {
 	realYard,
 	reclaimYard,
 	supplyYard,
+	yardUnits,
 	yardProjectAt,
 	type YardLocation,
 	type YardProject,
@@ -291,7 +292,7 @@ export type StationAction =
 	 * `hullOffer` prices it, and the row the Shipyard tab prints is that same
 	 * offer — so the refusal on a row is the refusal a press gets.
 	 */
-	| { type: "buy-hull"; hull: HullId };
+	| { type: "buy-hull"; hull: HullId; ticket?: string; useHold?: boolean };
 
 export interface StationCommerceInput {
 	manufacture?: boolean;
@@ -607,6 +608,7 @@ export function manufactureQuote(
 	item: YardItem,
 	prices: { listCr: number; resaleCr: number },
 	quote: QuoteFn = marketQuote,
+	useHold = true,
 ): YardQuote | undefined {
 	if (!input.manufacture || prices.listCr <= 0) return undefined;
 	const bill = yardBill(item);
@@ -614,7 +616,7 @@ export function manufactureQuote(
 	return yardQuote({
 		bill,
 		...prices,
-		cargo: yardSupply(input, item),
+		cargo: yardSupply(input, item, useHold),
 		referenceCr: {
 			Alloys: priceAt(input, commodity("Alloys"), quote).q.buyCr,
 			Machinery: priceAt(input, commodity("Machinery"), quote).q.buyCr,
@@ -626,6 +628,7 @@ export function manufactureQuote(
 function yardSupply(
 	input: ConsoleInput,
 	item: YardItem,
+	useHold: boolean,
 ): Readonly<Record<string, number>> {
 	const p =
 		"hull" in item && input.yardLocation
@@ -635,12 +638,13 @@ function yardSupply(
 					input.stationKey,
 				)
 			: undefined;
-	if (!p || !("hull" in item) || p.hull !== item.hull)
-		return input.commander.cargo;
-	const cargo = { ...input.commander.cargo };
+	const cargo: Record<string, number> = useHold
+		? { ...input.commander.cargo }
+		: {};
+	if (!p || !("hull" in item) || p.hull !== item.hull) return cargo;
 	for (const [g, share] of Object.entries(p.deposited))
 		cargo[g] = Number(
-			((accountOf(input.commander).basis[g]?.heldMass ?? 0n) +
+			((useHold ? (accountOf(input.commander).basis[g]?.heldMass ?? 0n) : 0n) +
 				share.totalMass) /
 				massFromNative(1, nativeGrams(g)),
 		);
@@ -838,27 +842,36 @@ function stationTransaction(
 		};
 	}
 	if (action.type === "buy-hull") {
-		const offer = hullOffer(input, action.hull, quote);
-		return offer.accepted
-			? {
-					accepted: true,
-					reason: null,
-					commander: offer.commander,
-					deficits: offer.deficits,
-					...(offer.manufacture ? { manufacture: offer.manufacture } : {}),
-					sold: offer.sold,
-					...(input.stockDeficits
-						? {
-								stockTrades: offer.sold.map((lot) => ({
-									station: input.stationKey,
-									good: lot.good,
-									units: lot.units,
-								})),
-							}
-						: {}),
-					...(offer.notice ? { notice: offer.notice } : {}),
-				}
-			: rejected(input, offer.reason);
+		const offer = hullOffer(input, action.hull, quote, action.useHold);
+		if (!offer.accepted)
+			return {
+				...rejected(input, offer.reason),
+				...(offer.shortages ? { shortages: offer.shortages } : {}),
+			};
+		if (offer.ticket !== action.ticket) return rejected(input, "offer-changed");
+		if (offer.ticket && !validYard(input))
+			return rejected(input, "hull-unavailable");
+		const stockTrades =
+			input.stockDeficits || offer.stockTrades
+				? [
+						...(offer.stockTrades ?? []),
+						...offer.sold.map((lot) => ({
+							station: input.stationKey,
+							good: lot.good,
+							units: lot.units,
+						})),
+					]
+				: undefined;
+		return {
+			accepted: true,
+			reason: null,
+			commander: offer.commander,
+			deficits: offer.deficits,
+			...(offer.manufacture ? { manufacture: offer.manufacture } : {}),
+			sold: offer.sold,
+			...(stockTrades ? { stockTrades } : {}),
+			...(offer.notice ? { notice: offer.notice } : {}),
+		};
 	}
 	if (action.type === "buy-fuel") {
 		// To the fitted capacity: the hull's tank plus any fitted tank (#926).
@@ -1257,6 +1270,9 @@ export interface SoldLot {
  * they could be computed, so a refused row can still print its figures.
  */
 export type HullOffer = StationCommerceResult & {
+	ticket?: string;
+	fromHold?: string[];
+	withoutHold?: HullOffer;
 	hull: HullId;
 	/** The new hull's list price. */
 	listCr: number;
@@ -1288,6 +1304,7 @@ export function hullOffer(
 	input: ConsoleInput,
 	hull: HullId,
 	quote: QuoteFn = marketQuote,
+	useHold = true,
 ): HullOffer {
 	const { commander } = input;
 	const listCr = HULL_SPECS[hull].priceCr ?? 0;
@@ -1299,6 +1316,7 @@ export function hullOffer(
 			resaleCr: Math.round(listCr * HULL_TRADE_IN_FRACTION),
 		},
 		quote,
+		useHold,
 	);
 	const tradeInCr = Math.round(
 		(HULL_SPECS[commander.hull].priceCr ?? 0) * HULL_TRADE_IN_FRACTION,
@@ -1331,7 +1349,7 @@ export function hullOffer(
 	const reached = { ...base, reach };
 	if (input.occupiedRescueBerths?.length)
 		return { ...rejected(input, "berth-occupied"), ...reached };
-	let supplied = commander;
+
 	const project =
 		input.manufacture && input.yardLocation
 			? yardProjectAt(
@@ -1342,9 +1360,12 @@ export function hullOffer(
 			: undefined;
 	if (project && awaitingCollection(project))
 		return { ...rejected(input, "yard-project"), ...reached };
-	if (project?.status === "open" && project.hull === hull && manufacture)
-		supplied = supplyYard(commander, project, manufacture);
-	const contributed = contribute(supplied, manufacture);
+	const matching =
+		project?.status === "open" && project.hull === hull ? project : undefined;
+	const contributed =
+		matching && manufacture
+			? supplyYard(commander, matching, manufacture)
+			: contribute(commander, manufacture);
 	const moved = transferLoadout(commander.loadout, hull);
 	const transferred: CommanderState = {
 		...contributed,
@@ -1425,6 +1446,32 @@ export function hullOffer(
 	const offer = { ...reached, sold: lots, saleCr };
 	if (accountOf(state.commander).cash < signedMoney.fromNumber(offer.netCr))
 		return { ...rejected(input, "insufficient-credits"), ...offer };
+	let order;
+	if (manufacture && input.yardLocation) {
+		const { stockTrades, shortages } = materialOrder(input, manufacture);
+		if (shortages.length)
+			return { ...rejected(input, "insufficient-shelf"), ...offer, shortages };
+		const fromHold = manufacture.components.flatMap((c) => {
+			const units = c.suppliedT - yardUnits(matching?.deposited[c.good]);
+			return units > 0 ? [units + " t " + c.good] : [];
+		});
+		const ticket = JSON.stringify([
+			input.yardLocation,
+			input.stationKey,
+			commander.hull,
+			hull,
+			commander.loadout,
+			commander.recoveredFittings,
+			commander.cargo,
+			input.entrustedT,
+			matching && yardDecision(matching, "purchase"),
+			manufacture,
+			tradeInCr,
+			lots,
+			fromHold,
+		]);
+		order = { stockTrades, fromHold, ticket };
+	}
 	const nextCommander = {
 		...changeCash(state.commander, -offer.netCr),
 		loadout: moved.loadout,
@@ -1440,6 +1487,7 @@ export function hullOffer(
 		commander: withFuelClamped(nextCommander),
 		deficits: state.deficits,
 		...offer,
+		...order,
 		...(notice ? { notice } : {}),
 	};
 }
@@ -1473,16 +1521,26 @@ const priceAt = (input: ConsoleInput, good: Commodity, quote: QuoteFn) => {
  */
 export const shipyardScreen = (input: ConsoleInput): readonly HullOffer[] =>
 	input.station.type === "shipyard"
-		? PURCHASABLE_HULL_IDS.map((hull) => hullOffer(input, hull))
+		? PURCHASABLE_HULL_IDS.map((hull) => {
+				const offer = hullOffer(input, hull);
+				return offer.fromHold?.length
+					? {
+							...offer,
+							withoutHold: hullOffer(input, hull, marketQuote, false),
+						}
+					: offer;
+			})
 		: [];
 
 type ReservableHullRefusal =
+	| "insufficient-shelf"
 	| "insufficient-credits"
 	| "hull-hold"
 	| "berth-occupied";
 
 const RESERVABLE_HULL_REFUSALS: ReadonlySet<string> =
 	new Set<ReservableHullRefusal>([
+		"insufficient-shelf",
 		"insufficient-credits",
 		"hull-hold",
 		"berth-occupied",
@@ -1508,6 +1566,15 @@ export function switchTicket(
 ) {
 	return yardDecision(p, `${hull}/${yardSpace(input)}`);
 }
+function validYard(input: ConsoleInput) {
+	const location = input.yardLocation;
+	const station = location && realYard(location, input.stationKey);
+	return (
+		station &&
+		JSON.stringify(marketStationOf(station, location.seed)) ===
+			JSON.stringify(input.station)
+	);
+}
 function yardTransaction(
 	input: ConsoleInput,
 	action: YardAction,
@@ -1515,13 +1582,7 @@ function yardTransaction(
 	const location = input.yardLocation;
 	if (!input.manufacture || !location)
 		return rejected(input, "hull-unavailable");
-	const station = realYard(location, input.stationKey);
-	if (
-		!station ||
-		JSON.stringify(marketStationOf(station, location.seed)) !==
-			JSON.stringify(input.station)
-	)
-		return rejected(input, "hull-unavailable");
+	if (!validYard(input)) return rejected(input, "hull-unavailable");
 	const project = yardProjectAt(
 		input.commander,
 		location.galaxyIndex,
