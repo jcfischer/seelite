@@ -776,6 +776,85 @@ function scheduled(
 	return { world: eager(world, HOUR / 2), loads };
 }
 
+type Quotes = ReturnType<typeof rows>;
+function bestTrade(i: ConsoleInput, offers: Quotes, bids: Quotes) {
+	return offers
+		.flatMap((o) => {
+			const sell = bids.find(
+				(b) => b.commodity.name === o.commodity.name,
+			)?.sellCr;
+			const quantity = Math.min(
+				o.quantity!,
+				commanderHold(i.commander, 0).capacityT,
+				Math.floor(i.commander.credits / o.buyCr!),
+			);
+			const gain = quantity * ((sell ?? 0) - o.buyCr!);
+			return gain > 0 ? [{ commodity: o.commodity.name, quantity, gain }] : [];
+		})
+		.sort((a, b) => b.gain - a.gain)[0];
+}
+function outageTracker() {
+	const outages = new Map<string, number>();
+	let quotes = 0,
+		stockouts = 0,
+		minimumStock = Infinity,
+		longestRecoveryMin = 0;
+	return {
+		observe(i: ConsoleInput, offers: Quotes) {
+			for (const o of offers) {
+				quotes++;
+				minimumStock = Math.min(minimumStock, o.quantity!);
+				const key = i.stationKey + "/" + o.commodity.name;
+				const since = outages.get(key);
+				if (o.quantity === 0) {
+					stockouts++;
+					if (since === undefined) outages.set(key, i.gameTimeMin);
+				} else if (since !== undefined) {
+					longestRecoveryMin = Math.max(
+						longestRecoveryMin,
+						i.gameTimeMin - since,
+					);
+					outages.delete(key);
+				}
+			}
+		},
+		report: () => ({
+			quotes,
+			stockouts,
+			minimumStock,
+			longestRecoveryMin,
+			stillOutAtLastVisit: outages.size,
+		}),
+	};
+}
+function tryFirstUpgrade(e: SaveEnvelope, i: ConsoleInput) {
+	const name = "docking-computer/1/E";
+	const { action, offer } = outfittingScreen(i, "u1", "stock:" + name);
+	if (
+		action?.type !== "buy-module" ||
+		action.module.module !== "docking-computer" ||
+		action.module.grade !== "E" ||
+		!offer?.accepted
+	)
+		return null;
+	const save = yardCommerceEnvelope(e, i, action);
+	return {
+		save,
+		name,
+		costCr: i.commander.credits - save.commander.state.credits,
+	};
+}
+function holdingsOf(commander: SaveEnvelope["commander"]) {
+	return {
+		...commander,
+		commander: commander.state,
+		ladderPending: emptyPending(),
+	};
+}
+function roundTrip(e: SaveEnvelope) {
+	return parseSave(JSON.parse(checked(serializeSave(e))));
+}
+
 function localPilot(
 	world: WorldState,
 	record: SystemRecord,
@@ -791,14 +870,10 @@ function localPilot(
 		}),
 	};
 	let serviceChecks = 0,
-		minimumStock = Infinity,
-		stockouts = 0,
-		quotes = 0,
 		upgradesCr = 0;
+	const availability = outageTracker();
 	let firstUpgrade: { minute: number; name: string } | null = null;
 	const margins: number[] = [];
-	const outages = new Map<string, number>();
-	let longestRecoveryMin = 0;
 	const started = e.commander.state.credits;
 	function market(s: Station) {
 		const i = consoleAt(e, record, s);
@@ -841,39 +916,8 @@ function localPilot(
 				!r.commodity.illegal &&
 				r.commodity.unit === "t",
 		);
-		for (const o of offers) {
-			quotes++;
-			minimumStock = Math.min(minimumStock, o.quantity!);
-			const key = i.stationKey + "/" + o.commodity.name;
-			const since = outages.get(key);
-			if (o.quantity === 0) {
-				stockouts++;
-				if (since === undefined) outages.set(key, i.gameTimeMin);
-			} else if (since !== undefined) {
-				longestRecoveryMin = Math.max(
-					longestRecoveryMin,
-					i.gameTimeMin - since,
-				);
-				outages.delete(key);
-			}
-		}
-		const bids = rows(market(next));
-		const best = offers
-			.flatMap((o) => {
-				const sell = bids.find(
-					(b) => b.commodity.name === o.commodity.name,
-				)?.sellCr;
-				const quantity = Math.min(
-					o.quantity!,
-					commanderHold(i.commander, 0).capacityT,
-					Math.floor(i.commander.credits / o.buyCr!),
-				);
-				const gain = quantity * ((sell ?? 0) - o.buyCr!);
-				return gain > 0
-					? [{ commodity: o.commodity.name, quantity, gain }]
-					: [];
-			})
-			.sort((a, b) => b.gain - a.gain)[0];
+		availability.observe(i, offers);
+		const best = bestTrade(i, offers, rows(market(next)));
 		if (best)
 			e = yardCommerceEnvelope(e, i, {
 				type: "buy-commodity",
@@ -892,29 +936,20 @@ function localPilot(
 			throw Error("retained local cargo");
 		margins.push(e.commander.state.credits - i.commander.credits);
 		if (!firstUpgrade) {
-			const shop = port(next);
-			const name = "docking-computer/1/E";
-			const { action, offer } = outfittingScreen(shop, "u1", "stock:" + name);
-			if (
-				action &&
-				action.type === "buy-module" &&
-				action.module.module === "docking-computer" &&
-				action.module.grade === "E" &&
-				offer?.accepted
-			) {
-				e = yardCommerceEnvelope(e, shop, action);
-				upgradesCr = shop.commander.credits - e.commander.state.credits;
+			const upgrade = tryFirstUpgrade(e, port(next));
+			if (upgrade) {
+				e = upgrade.save;
+				upgradesCr = upgrade.costCr;
 				firstUpgrade = {
 					minute: (e.world.gameTime - world.gameTime) / 60,
-					name,
+					name: upgrade.name,
 				};
 			}
 		}
 	}
 	return {
 		waitingMin,
-		longestRecoveryMin,
-		stillOutAtLastVisit: outages.size,
+		...availability.report(),
 		marginPerHourCr:
 			((e.commander.state.credits + upgradesCr - started) * HOUR) /
 			(e.world.gameTime - world.gameTime),
@@ -924,9 +959,6 @@ function localPilot(
 		upgradesCr,
 		marginCr: e.commander.state.credits + upgradesCr - started,
 		margins,
-		stockouts,
-		quotes,
-		minimumStock,
 		serviceChecks,
 	};
 }
@@ -935,11 +967,7 @@ function careers(start: SaveEnvelope, plan: Plan) {
 	const home = plan.stops[0].record;
 	const remote = plan.stops[3];
 	const { world, commander } = start;
-	const h = {
-		...commander,
-		commander: commander.state,
-		ladderPending: emptyPending(),
-	};
+	const h = holdingsOf(commander);
 	const event = {
 		kind: "carrier",
 		galaxyIndex: 0,
@@ -956,25 +984,15 @@ function careers(start: SaveEnvelope, plan: Plan) {
 	} as const;
 	const paid = applyHoldEvent(kill.holdings, kill.world, bank);
 	const combatCr = paid.holdings.commander.credits - commander.state.credits;
-	const restored = parseSave(
-		JSON.parse(
-			checked(
-				serializeSave({
-					world: paid.world,
-					commander: {
-						...commander,
-						state: paid.holdings.commander,
-						ladders: paid.holdings.ladders,
-					},
-				}),
-			),
-		),
-	);
-	const restoredHoldings = {
-		...restored.commander,
-		commander: restored.commander.state,
-		ladderPending: emptyPending(),
-	};
+	const restored = roundTrip({
+		world: paid.world,
+		commander: {
+			...commander,
+			state: paid.holdings.commander,
+			ladders: paid.holdings.ladders,
+		},
+	});
+	const restoredHoldings = holdingsOf(restored.commander);
 	let refused = false;
 	try {
 		applyHoldEvent(restoredHoldings, restored.world, event);
@@ -1074,40 +1092,56 @@ export function balancePair(seed: number) {
 	verifyPair(pair);
 	return pair;
 }
-export function verifyPair(pair: ReturnType<typeof balancePair>) {
-	checked(pair);
+
+type Pair = ReturnType<typeof balancePair>;
+function verifyMarket(m: Pair["control"]["market"]) {
 	if (
-		pair.candidate.market.quotes !== pair.control.market.quotes ||
-		pair.candidate.market.waitingMin !== pair.control.market.waitingMin ||
-		pair.control.loads !== 0 ||
-		pair.candidate.loads !== 12
+		!(
+			m.quotes > 0 &&
+			m.stockouts >= 0 &&
+			m.stockouts <= m.quotes &&
+			m.minimumStock >= 0
+		)
 	)
+		throw Error("invalid stock sample");
+	if (m.serviceChecks !== legs || m.margins.length !== legs)
+		throw Error("missing service or margin");
+	if (!(Math.abs(m.margins.reduce((s, x) => s + x, 0) - m.marginCr) < 1e-6))
+		throw Error("margin mismatch");
+}
+function verifyArm(arm: Pair["control"]) {
+	if (
+		!(
+			arm.upgrade.first &&
+			arm.upgrade.first.costCr > 0 &&
+			arm.combatCr > 0 &&
+			arm.explorationKinds > 0 &&
+			arm.explorationCr === 0
+		)
+	)
+		throw Error("missing career sample");
+	if (
+		!(
+			arm.guided.length === 4 &&
+			arm.guided.every((t) => t.saveBytes > 0 && Number.isFinite(t.cashCr))
+		)
+	)
+		throw Error("missing guided stop");
+	verifyMarket(arm.market);
+	verifyMarket(arm.cockpitMarket);
+}
+export function verifyPair(pair: Pair) {
+	checked(pair);
+	if (pair.control.loads !== 0 || pair.candidate.loads !== 12)
 		throw Error("missing departures");
-	for (const arm of [pair.control, pair.candidate]) {
-		for (const m of [arm.market, arm.cockpitMarket]) {
-			if (
-				!(
-					arm.upgrade.first &&
-					arm.upgrade.first.costCr > 0 &&
-					m.quotes > 0 &&
-					m.stockouts >= 0 &&
-					m.stockouts <= m.quotes &&
-					arm.guided.every(
-						(t) => t.saveBytes > 0 && Number.isFinite(t.cashCr),
-					) &&
-					m.minimumStock >= 0 &&
-					m.serviceChecks === legs &&
-					m.margins.length === legs &&
-					Math.abs(m.margins.reduce((s, x) => s + x, 0) - m.marginCr) < 1e-6 &&
-					arm.combatCr > 0 &&
-					arm.explorationKinds > 0 &&
-					arm.explorationCr === 0 &&
-					arm.guided.length === 4
-				)
-			)
-				throw Error("missing career, service or market sample");
-		}
+	for (const key of ["market", "cockpitMarket"] as const) {
+		const a = pair.control[key],
+			b = pair.candidate[key];
+		if (a.quotes !== b.quotes || a.waitingMin !== b.waitingMin)
+			throw Error("unmatched " + key + " samples");
 	}
+	verifyArm(pair.control);
+	verifyArm(pair.candidate);
 }
 
 function upgradeRun(world: WorldState, manufacture: boolean) {
@@ -1133,23 +1167,14 @@ function upgradeRun(world: WorldState, manufacture: boolean) {
 				manufacture,
 				yardLocation: { seed: world.seed, galaxyIndex: 0 },
 			};
-			const name = "docking-computer/1/E";
-			const { action, offer } = outfittingScreen(i, "u1", "stock:" + name);
-			if (
-				action &&
-				action.type === "buy-module" &&
-				action.module.module === "docking-computer" &&
-				action.module.grade === "E" &&
-				offer?.accepted
-			) {
-				const bought = yardCommerceEnvelope(save, i, action);
+			const upgrade = tryFirstUpgrade(save, i);
+			if (upgrade)
 				first = {
 					station: h.to.key,
 					minute: h.arriveS / 60,
-					name,
-					costCr: cash - bought.commander.state.credits,
+					name: upgrade.name,
+					costCr: upgrade.costCr,
 				};
-			}
 		},
 	});
 	return { first: first ?? null, referenceHourCr: result.earnedCr };
@@ -1281,11 +1306,7 @@ function saleComparison(active: boolean) {
 		const commander = newCommanderRecord("courier", {
 			systemIndex: f.record.index,
 		});
-		const h = {
-			...commander,
-			commander: commander.state,
-			ladderPending: emptyPending(),
-		};
+		const h = holdingsOf(commander);
 		const commodity = piracy ? line.good : "Metallic ore RICH";
 		const scoop = {
 			kind: "scoop",
@@ -1295,16 +1316,10 @@ function saleComparison(active: boolean) {
 				piracy && active ? { galaxy: 0, id: freightLoadId(load) } : undefined,
 		} as const;
 		const took = applyHoldEvent(h, world, scoop);
-		const saved = parseSave(
-			JSON.parse(
-				checked(
-					serializeSave({
-						world: took.world,
-						commander: { ...commander, state: took.holdings.commander },
-					}),
-				),
-			),
-		);
+		const saved = roundTrip({
+			world: took.world,
+			commander: { ...commander, state: took.holdings.commander },
+		});
 		const station = f.record;
 		const destination = generateContents(station).stations.find(
 			(s) => s.type === "refinery",
@@ -1322,11 +1337,7 @@ function saleComparison(active: boolean) {
 			commodity,
 			quantity: line.units,
 		} as const;
-		const sold = parseSave(
-			JSON.parse(
-				checked(serializeSave(yardCommerceEnvelope(start, i, action))),
-			),
-		);
+		const sold = roundTrip(yardCommerceEnvelope(start, i, action));
 		const earnedCr = sold.commander.state.credits - commander.state.credits;
 		if (
 			!(earnedCr > 0) ||
@@ -1345,7 +1356,7 @@ function saleComparison(active: boolean) {
 			active &&
 			applyHoldEvent(after, sold.world, scoop).holdings !== after
 		)
-			throw Error("duplicate loot");
+			throw Error("duplicate shipment recovery");
 		return { commodity, tonnes: line.units, earnedCr, station: i.stationKey };
 	};
 	return { machinery: sell(true), mining: sell(false) };
@@ -1358,11 +1369,13 @@ function balance(
 	verifySupply(supply);
 	const pairs = samples.map((s) => balancePair(s.seed));
 	const corrupt = structuredClone(pairs[0]);
-	corrupt.candidate.market.minimumStock = -1;
+	corrupt.control.market.minimumStock = -1;
 	let rejected = false;
 	try {
 		verifyPair(corrupt);
-	} catch {
+	} catch (error) {
+		if (!(error instanceof Error && error.message === "invalid stock sample"))
+			throw error;
 		rejected = true;
 	}
 	if (!rejected) throw Error("accepted negative stock");

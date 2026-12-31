@@ -27,12 +27,13 @@ function at(e: SaveEnvelope, manufacture = true) {
 		stockMovements: freight?.stations[i.stationKey]?.goods,
 	};
 }
-function refused(e: SaveEnvelope, action: StationAction) {
-	const result = transactAtStation({ ...at(e), action });
+function refused(e: SaveEnvelope, action: StationAction, manufacture = true) {
+	const i = at(e, manufacture);
+	const result = transactAtStation({ ...i, action });
 	requireSample(
 		!result.accepted &&
 			result.commander === e.commander.state &&
-			result.deficits === at(e).deficits,
+			result.deficits === i.deficits,
 		"repeat accepted or changed holdings",
 	);
 	return result.reason;
@@ -88,7 +89,7 @@ function trial(supply: "control" | "partial" | "full" | "empty") {
 		netCr: offer.netCr,
 		componentsCr: e.commander.state.credits - prepared.commander.state.credits,
 		stock: at(after).stockMovements ?? {},
-		repeat: refused(after, action),
+		repeat: refused(after, action, manufacture),
 		resaleCr: resale.offer.tradeInCr,
 		cycleCr: resale.after.commander.state.credits - e.commander.state.credits,
 	};

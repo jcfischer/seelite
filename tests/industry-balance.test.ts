@@ -36,6 +36,9 @@ test("actual cargo, reward and stock reach the measured careers only once", asyn
 		"../scripts/measure-industry"
 	);
 	const pair = balancePair(2654435761);
+	const brokenControl = structuredClone(pair);
+	brokenControl.control.cockpitMarket.quotes--;
+	expect(() => verifyPair(brokenControl)).toThrow();
 	expect(pair.candidate.combatCr).toBeGreaterThan(0);
 	expect(pair.control.explorationKinds).toBeGreaterThan(0);
 	expect(pair.candidate.loads).toBeGreaterThan(0);
