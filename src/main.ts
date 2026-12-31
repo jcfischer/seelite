@@ -7930,6 +7930,7 @@ class Game {
 	}
 	private lossFacts(encounter?: Encounter): LossFacts {
 		return {
+			lazyFreight: this.industryPolicy?.freight,
 			world: this.commerceWorld,
 			now: this.world.gameTime,
 			record: this.world.system.record,
@@ -8359,14 +8360,42 @@ class Game {
 	private ensureTrafficActors() {
 		if (this.trafficSystemIndex === this.world.system.record.index) return;
 		this.clearTrafficPresentation();
-		this.traffic.enter(() => this.arriveShipmentSystem());
+		this.traffic.enter(() => {
+			if (this.industryPolicy?.freight)
+				this.freighterIncident.freight.enter(
+					this.world.system.record,
+					this.traffic.haulers,
+				);
+			else this.arriveShipmentSystem();
+		});
+	}
+
+	private freightPending() {
+		return (
+			this.industryPolicy?.freight &&
+			!this.freighterIncident.freight.ready(
+				this.commerceWorld,
+				this.world.gameTime,
+			)
+		);
 	}
 
 	/** Advance generated Traffic authority at the simulation boundary. */
 	private updateTrafficAuthority() {
 		this.advanceShipmentClock();
 		this.ensureTrafficActors();
+		if (this.freightPending()) {
+			const batch = this.freighterIncident.advanceFreight(
+				this.lossFacts(),
+				this.traffic.haulers,
+			);
+			this.adoptWorld(batch.world);
+			if (!batch.ready) return false;
+			this.stationConsoleRevision++;
+			if (batch.arrived) this.arriveShipmentSystem();
+		}
 		this.traffic.advance();
+		return true;
 	}
 
 	/** Convert a projected nose/up pair to the quaternion the ship mesh uses. */
@@ -17279,7 +17308,7 @@ class Game {
 			{ linear: false, angular: false },
 			this.world.gameTime,
 		);
-		this.updateTrafficAuthority();
+		if (this.updateTrafficAuthority() === false) return;
 		// Deadline changes are world-clock events, not side effects of drawing Requests.
 		if (
 			Object.values(this.requests.byId).some(
@@ -21863,6 +21892,7 @@ class Game {
 
 	/** Resolves the live dock session once for rendering and commerce actions. */
 	private dockedStationContext() {
+		if (this.freightPending()) return null;
 		if (this.dock.phase !== "docked" || !this.dock.stationId) return null;
 		const station = stationOf(this.world.system, this.dock.stationId);
 		const galaxyIndex = this.world.system.record.galaxy;

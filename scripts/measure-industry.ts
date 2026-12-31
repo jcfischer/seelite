@@ -1,3 +1,4 @@
+import { catchupReport } from "./measure-freight-catchup";
 import {
 	freightVoyage,
 	fenceOutside,
@@ -703,6 +704,7 @@ if (import.meta.main) {
 			candidate: summarize(candidate),
 			freight: freightReport(worldSeeds(2)),
 			unloading: unloadFreightReport(),
+			catchup: catchupReport(worldSeeds(8)),
 		}),
 	);
 }

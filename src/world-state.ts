@@ -2503,6 +2503,11 @@ export function commitFreight(
 	if (event.kind === "trade" && !out.state.stockDeficits)
 		out.state.stockDeficits = structuredClone(env.deficits);
 	const freight = parseFreight(out.state, world.gameTime, parseProvenance);
+	if (
+		event.kind === "trade" &&
+		env.freight?.loads.length === freight.loads.length
+	)
+		freight.loads = env.freight.loads;
 	const galaxies = [...world.galaxies];
 	galaxies[galaxyIndex] = { ...env, freight };
 	const settled = { ...world, galaxies };
