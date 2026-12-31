@@ -32,6 +32,7 @@ import {
 	loadManifest,
 	reduceFreight,
 } from "./freight-state";
+import { recoverStock, startRecovery } from "./stock-recovery";
 import { clockDueS, INCIDENT_ATTACK_S, latestLossAtS } from "./incident-attack";
 import {
 	attackedPos,
@@ -2460,6 +2461,7 @@ function retireFreightLosses(world: WorldState): WorldState {
 export interface IndustryPolicy {
 	readonly freight: boolean;
 	readonly manufacture: boolean;
+	readonly recovery?: boolean;
 }
 
 interface IndustryRun {
@@ -2498,7 +2500,14 @@ export function commitFreight(
 		event.kind === "recover" && receivingGalaxy !== galaxyIndex
 			? { ...event, station: undefined }
 			: event;
-	const out = reduceFreight(env.freight, reduction, world.gameTime);
+	const enabled = policy?.recovery
+		? startRecovery(env.freight, world.gameTime)
+		: env.freight;
+	const out = reduceFreight(
+		enabled && recoverStock(enabled, world.gameTime),
+		reduction,
+		world.gameTime,
+	);
 	if ("refused" in out) return { world, refused: out.refused };
 	if (event.kind === "trade" && !out.state.stockDeficits)
 		out.state.stockDeficits = structuredClone(env.deficits);
@@ -2560,6 +2569,22 @@ export const freightStock = (
 				0),
 	);
 
+function recoverGalaxies(world: WorldState, enable: boolean): WorldState {
+	// Stryker disable next-line BooleanLiteral: true only copies an unchanged world, which advanceTo does anyway. https://github.com/jcfischer/seelite/issues/1461
+	let changed = false;
+	const galaxies = world.galaxies.map((env) => {
+		if (!env.freight) return env;
+		const freight = recoverStock(
+			enable ? startRecovery(env.freight, world.gameTime) : env.freight,
+			world.gameTime,
+		);
+		if (freight === env.freight) return env;
+		changed = true;
+		return { ...env, freight };
+	});
+	return changed ? { ...world, galaxies } : world;
+}
+
 /** Every galaxy materialized up to `gameTime`, and the clock moved to it.
  *  Idempotent: running it twice, or late, gives the same snapshot. */
 export const advanceTo = (
@@ -2590,6 +2615,7 @@ export const advanceTo = (
 	for (const at of [...boundaries].sort((a, b) => a - b)) {
 		if (at < world.gameTime || at > t) continue;
 		current = { ...current, gameTime: at };
+		current = recoverGalaxies(current, !!industry?.policy?.recovery);
 		current = settleRefineriesTo(current, at);
 		if (settler) current = settler(current, at);
 		for (const env of current.galaxies) {
