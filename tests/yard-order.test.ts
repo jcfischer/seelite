@@ -1,3 +1,4 @@
+import { encodeHullPress, hullPressNamed } from "../src/yard-order";
 import { accountOf } from "../src/commodity-pools";
 import { money } from "../src/exact-amount";
 import { yardCommerceEnvelope } from "../src/holdings";
@@ -261,4 +262,30 @@ test("ore overflow keeps its notice and adds back stock alongside the hull mater
 				options.stockDeficits ? [sale] : undefined,
 			);
 	}
+});
+
+test("the button sends only recognised plain hulls or complete signed-off choices", () => {
+	const offer = hullOffer(input(funded(rich(), 1)), "freighter");
+	for (const useHold of [true, false]) {
+		const encoded = encodeHullPress(offer, useHold);
+		expect(hullPressNamed(encoded)).toEqual(order(offer, useHold));
+	}
+	const legacy = hullOffer(
+		{ ...input(rich()), manufacture: false },
+		"freighter",
+	);
+	expect(encodeHullPress(legacy, true)).toBe("freighter");
+	expect(hullPressNamed("freighter")).toEqual({
+		type: "buy-hull",
+		hull: "freighter",
+	});
+	for (const raw of [
+		"{",
+		"null",
+		"patrol",
+		JSON.stringify({ hull: "patrol", ticket: "t", useHold: true }),
+		JSON.stringify({ hull: "miner", ticket: 7, useHold: true }),
+		JSON.stringify({ hull: "miner", ticket: "t", useHold: 0 }),
+	])
+		expect(hullPressNamed(raw)).toBeUndefined();
 });

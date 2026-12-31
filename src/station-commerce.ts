@@ -73,7 +73,8 @@ import {
 	shelfQuantity,
 } from "./market";
 import { hasOreBay, miningHold } from "./mining-capacity";
-import { materialOrder, moduleOrder, moduleTicket } from "./module-order";
+import { hullOrder } from "./yard-order";
+import { moduleOrder, moduleTicket } from "./module-order";
 import { moduleLocked, moduleStock } from "./module-stock";
 import { oreGood, oreTonnes } from "./ore-goods";
 import type { RaiderCash } from "./raider-cash";
@@ -96,8 +97,6 @@ import {
 	realYard,
 	reclaimYard,
 	supplyYard,
-	yardUnits,
-	encodeYardProjects,
 	yardProjectAt,
 	type YardLocation,
 	type YardProject,
@@ -1447,32 +1446,16 @@ export function hullOffer(
 	const offer = { ...reached, sold: lots, saleCr };
 	if (accountOf(state.commander).cash < signedMoney.fromNumber(offer.netCr))
 		return { ...rejected(input, "insufficient-credits"), ...offer };
-	let order;
-	if (manufacture && input.yardLocation) {
-		const { stockTrades, shortages } = materialOrder(input, manufacture);
-		if (shortages.length)
-			return { ...rejected(input, "insufficient-shelf"), ...offer, shortages };
-		const fromHold = manufacture.components.flatMap((c) => {
-			const units = c.suppliedT - yardUnits(matching?.deposited[c.good]);
-			return units > 0 ? [units + " t " + c.good] : [];
-		});
-		const ticket = JSON.stringify([
-			input.yardLocation,
-			input.stationKey,
-			commander.hull,
-			hull,
-			commander.loadout,
-			commander.recoveredFittings,
-			commander.cargo,
-			input.entrustedT,
-			matching && encodeYardProjects([matching]),
-			manufacture,
-			tradeInCr,
-			lots,
-			fromHold,
-		]);
-		order = { stockTrades, fromHold, ticket };
-	}
+	const order =
+		manufacture && input.yardLocation
+			? hullOrder(input, offer, manufacture, matching)
+			: undefined;
+	if (order?.shortages.length)
+		return {
+			...rejected(input, "insufficient-shelf"),
+			...offer,
+			shortages: order.shortages,
+		};
 	const nextCommander = {
 		...changeCash(state.commander, -offer.netCr),
 		loadout: moved.loadout,

@@ -789,7 +789,6 @@ import {
 	HULL_SPECS,
 	type HullCutter,
 	type HullId,
-	purchasableHullNamed,
 	seatSeesHull,
 } from "./hull";
 import { hullAlarmText, stepHullAlarm } from "./hull-alarm";
@@ -1004,6 +1003,7 @@ import {
 	scoopAttempt,
 	stepCanisters,
 } from "./raider-wreck";
+import { hullPressNamed } from "./yard-order";
 import { yardActionNamed, yardControls } from "./yard-controls";
 
 import {
@@ -5284,32 +5284,8 @@ class Game {
 					return;
 				}
 				if (type === "buy-hull") {
-					// The row carries a hull id; one the roster does not sell is a
-					// tampered press, and it buys nothing.
-					if (name.startsWith("{")) {
-						try {
-							const payload = JSON.parse(name);
-							const hull = purchasableHullNamed(payload.hull);
-							if (
-								hull &&
-								typeof payload.ticket === "string" &&
-								typeof payload.useHold === "boolean"
-							)
-								this.consolePress(
-									this.transactStation({
-										type,
-										hull,
-										ticket: payload.ticket,
-										useHold: payload.useHold,
-									}),
-								);
-						} catch {
-							this.consolePress(false);
-						}
-						return;
-					}
-					const hull = purchasableHullNamed(name);
-					if (hull) this.consolePress(this.transactStation({ type, hull }));
+					const action = hullPressNamed(name);
+					this.consolePress(action ? this.transactStation(action) : false);
 					return;
 				}
 				if (type === "fit-recovered" || type === "sell-recovered") {

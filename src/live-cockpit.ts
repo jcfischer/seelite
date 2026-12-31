@@ -57,6 +57,7 @@ import type { HoldBids, HoldSummary } from "./hold";
 import { escapeHtml } from "./escape-html";
 import { outfittingBody } from "./outfitting-view";
 import type { OutfittingScreen } from "./outfitting";
+import { encodeHullPress } from "./yard-order";
 import { yardTermsText } from "./yard-terms";
 import { HOLD_STYLE, holdBody } from "./hold-view";
 import {
@@ -1679,9 +1680,7 @@ export class LiveCockpit {
 				note = `REACHES ${systems} SYSTEM${systems === 1 ? "" : "S"}${
 					soldT > 0 ? ` · SELLS ${soldT} t` : ""
 				}`;
-				const payload = offer.ticket
-					? JSON.stringify({ hull: offer.hull, ticket: offer.ticket, useHold })
-					: offer.hull;
+				const payload = encodeHullPress(offer, useHold);
 				const label = offer.fromHold?.length
 					? "BUY WITH " + offer.fromHold.join(", ") + " FROM HOLD"
 					: "BUY";
