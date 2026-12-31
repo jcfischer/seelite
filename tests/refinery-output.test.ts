@@ -40,6 +40,26 @@ const policy = { freight: true, manufacture: true };
 const station = f.voyage.to;
 const period = MARKET_PERIOD_MIN * 60;
 const start = dispatchFreight(f.before, f.galaxy, policy, [f.voyage]).world;
+
+function trade(world: typeof start, good: string, units: number) {
+	return commitFreight(world, 0, undefined, {
+		kind: "trade",
+		station,
+		good,
+		units,
+	}).world;
+}
+
+function bookUnload(world: typeof start, completedAtS: number) {
+	const id = freightLoadId(world.galaxies[0].freight!.loads[0]);
+	return commitFreight(world, 0, undefined, {
+		kind: "book-unload",
+		id,
+		station,
+		completedAtS,
+	}).world;
+}
+
 test("a loaded refinery route schedules one run per period on the station clock", () => {
 	const end = start.gameTime + period;
 	const row = start.galaxies[0].freight!.stations[station];
@@ -64,12 +84,7 @@ test("recipe replaces generic Alloys production but leaves other goods and posit
 		{ ...policy, recovery: true },
 		[f.voyage],
 	).world;
-	const missing = commitFreight(onboard, 0, undefined, {
-		kind: "trade",
-		station,
-		good: "Alloys",
-		units: -8,
-	}).world;
+	const missing = trade(onboard, "Alloys", -8);
 	const tick = advanceTo(missing, missing.gameTime + period);
 	expect(tick.galaxies[0].freight!.stations[station].goods.Alloys).toBe(-7);
 });
@@ -77,7 +92,7 @@ test("recipe replaces generic Alloys production but leaves other goods and posit
 test("missed Machinery leaves a half tonne. Resupply converts the three grades and carries exactly 100 kg", () => {
 	const result = refineryOutputReport();
 	expect(result).toMatchObject({
-		ttstockRecovery: false,
+		stockRecovery: false,
 		missedMachineryT: 10,
 		restoredMachineryT: 6,
 		withoutResupply: 0,
@@ -281,21 +296,14 @@ test("a booked delivery at a run's exact deadline is available to that run", () 
 		route.voyage,
 	]).world;
 	const due = loaded.gameTime + period;
-	const load = loaded.galaxies[0].freight!.loads[0];
-	const booked = commitFreight(loaded, 0, undefined, {
-		kind: "book-unload",
-		id: freightLoadId(load),
-		station,
-		completedAtS: due,
-	}).world;
+
+	const booked = bookUnload(loaded, due);
 	const before = advanceTo(booked, due - 1);
-	const empty = commitFreight(before, 0, undefined, {
-		kind: "trade",
-		station,
-		good: "Machinery",
-		units: -freightStockNow(before, route.record).ports[station].goods.Machinery
-			.stock,
-	}).world;
+	const empty = trade(
+		before,
+		"Machinery",
+		-freightStockNow(before, route.record).ports[station].goods.Machinery.stock,
+	);
 	const settled = advanceTo(empty, due);
 	expect(settled.galaxies[0].freight!.loads).toHaveLength(0);
 	expect(
@@ -398,18 +406,8 @@ test("a booked load filling a refinery Alloys shortfall produces the same result
 	).world;
 	const arrival = loaded.gameTime + period / 2;
 	const due = loaded.gameTime + period;
-	const booked = commitFreight(loaded, 0, undefined, {
-		kind: "book-unload",
-		id: freightLoadId(load),
-		station,
-		completedAtS: arrival,
-	}).world;
-	const missing = commitFreight(booked, 0, undefined, {
-		kind: "trade",
-		station,
-		good: "Alloys",
-		units: -8,
-	}).world;
+	const booked = bookUnload(loaded, arrival);
+	const missing = trade(booked, "Alloys", -8);
 	const stepped = advanceTo(advanceTo(missing, arrival), due);
 	const sparse = advanceTo(missing, due);
 	expect(stepped.galaxies[0].freight!.stations[station].goods.Alloys).toBe(-3);
@@ -419,12 +417,7 @@ test("a booked load filling a refinery Alloys shortfall produces the same result
 
 test("only booked refinery deliveries in the advanced interval create a boundary", () => {
 	const times = (initial: typeof start, arrival: number, end: number) => {
-		const booked = commitFreight(initial, 0, undefined, {
-			kind: "book-unload",
-			id: freightLoadId(initial.galaxies[0].freight!.loads[0]),
-			station,
-			completedAtS: arrival,
-		}).world;
+		const booked = bookUnload(initial, arrival);
 		const clock: number[] = [];
 		advanceTo(
 			{ ...booked, gameTime: initial.gameTime + 500 },
@@ -458,4 +451,28 @@ test("separate deadlines in one galaxy advance just the due refinery", () => {
 	expect(tick.galaxies[0].freight!.stations[other].nextEventAtS).toBe(
 		world.gameTime + period * 2 + 10,
 	);
+});
+
+test("two booked refinery deliveries are settled in time order before production", () => {
+	const world = structuredClone(start);
+	const loads = world.galaxies[0].freight!.loads;
+	const first = world.gameTime + period / 2;
+	const second = first + 20;
+	loads[0].unload = { station, completedAtS: first };
+	loads.push({
+		...loads[0],
+		carrier: carrierKey(2, "hauler-2"),
+		unload: { station, completedAtS: second },
+	});
+	const times: number[] = [];
+	const end = world.gameTime + period;
+	const final = advanceTo(
+		parseWorld(serializeWorld(world)),
+		end,
+		undefined,
+		undefined,
+		{ onStep: (at) => times.push(at) },
+	);
+	expect(times).toEqual([first, second, end]);
+	expect(final.galaxies[0].freight!.loads).toHaveLength(0);
 });
