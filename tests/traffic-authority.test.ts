@@ -41,7 +41,12 @@ const STRUCK: EffectiveCarrier = {
 
 type Projector = NonNullable<ConstructorParameters<typeof TrafficAuthority>[1]>;
 
-const fixture = (systemIndex = 2, atS = 0, projector?: Projector) => {
+const fixture = (
+	systemIndex = 2,
+	atS = 0,
+	projector?: Projector,
+	departures?: TrafficHost["departures"],
+) => {
 	const state = {
 		gameTime: atS,
 		system: makeSystem(galaxy.systems[systemIndex], atS),
@@ -57,6 +62,7 @@ const fixture = (systemIndex = 2, atS = 0, projector?: Projector) => {
 	const traffic = new TrafficAuthority(
 		{
 			gameTime: () => state.gameTime,
+			departures,
 			galaxy: () => galaxy,
 			system: () => state.system,
 			condition: (key) => state.conditions.get(key) ?? OPERATIONAL,
@@ -536,6 +542,32 @@ const VISITING = {
 };
 const TICK = 5_000;
 const AT_S = TICK / 10;
+
+test("a projected departure reaches the stock ledger exactly on its tick, never before or twice", () => {
+	const launches: CarrierKey[] = [];
+	const due = (TICK + 2) / 10;
+	const game = fixture(
+		2,
+		AT_S,
+		({ actor }) =>
+			cruising(actor.key, { phase: "departing", departureStartedAtS: due }),
+		(list) => {
+			for (const { actor } of list) launches.push(actor.key);
+		},
+	);
+	game.enter();
+	game.warm(TICK);
+	game.at(TICK + 1);
+	expect(launches).toEqual([]);
+	game.at(TICK + 2);
+	const roster = game.traffic.routes
+		.filter((r) => r.phase === "departing")
+		.map((r) => r.key);
+	expect(roster.length).toBeGreaterThan(0);
+	expect(launches).toEqual(roster);
+	game.at(TICK + 3);
+	expect(launches).toEqual(roster);
+});
 
 const scripted = (
 	prior: (keys: CarrierKey[]) => Route[],

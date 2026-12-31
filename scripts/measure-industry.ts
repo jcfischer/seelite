@@ -1134,7 +1134,7 @@ function careers(start: SaveEnvelope, plan: Plan) {
 	};
 }
 
-export function balancePair(seed: number) {
+export function balancePair(seed: number, yardOrders = true) {
 	const flights = sampleFlights(seed);
 	const plan = route(seed);
 	const existing = parseSave(JSON.parse(priorSave(plan)));
@@ -1153,6 +1153,7 @@ export function balancePair(seed: number) {
 		})
 		.find((p) => p.stations.length >= 2)!;
 	const pilot = (active: boolean) => {
+		const orders = active && yardOrders;
 		const { world, loads } = scheduled(plan.start.world, active, flights);
 		const start = { ...plan.start, world };
 		const day = tradeDay({ ...plan, start }, eager, true);
@@ -1169,14 +1170,14 @@ export function balancePair(seed: number) {
 		);
 		return {
 			loads,
-			upgrade: upgradeRun(world, active),
+			upgrade: upgradeRun(world, orders),
 			...careers(start, plan),
-			market: localPilot(world, port.record, port.stations.slice(0, 2), active),
+			market: localPilot(world, port.record, port.stations.slice(0, 2), orders),
 			cockpitMarket: localPilot(
 				world,
 				port.record,
 				port.stations.slice(0, 2),
-				active,
+				orders,
 				true,
 			),
 			guided: day.trades.map((t) => ({
@@ -1569,6 +1570,10 @@ if (import.meta.main) {
 		checked({
 			balance: balance(control, supplyStep),
 			launchTrade: [launchTradeReport("guided"), launchTradeReport("free")],
+			freightOnly: distribution(
+				control.map((s) => balancePair(s.seed, false)),
+				"candidate",
+			),
 			...metadata,
 			emptyCorpusRejected: rejected,
 			yard: compareYard(),
