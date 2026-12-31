@@ -229,7 +229,9 @@ for (const hull of roster.deck) {
 		sides.push(
 			await page.evaluate(() => {
 				const { side, scoped, lowered } = window.__seelite.mfd;
-				return side ?? (scoped ? "radar" : lowered ? "controls" : "forward");
+				if (side) return side;
+				if (scoped) return "radar";
+				return lowered ? "controls" : "forward";
 			}),
 		);
 	}

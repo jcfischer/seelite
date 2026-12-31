@@ -1,3 +1,7 @@
+import { cruiseSpeed, type CruiseParams } from "../cruise";
+import { C_KMS, AU_KM } from "../units";
+import type { CommandId } from "../commands";
+import type { HullId } from "../hull";
 type Loft = (rings: number[][], id: number) => void;
 function courier(loft: Loft) {
 	loft(
@@ -106,10 +110,6 @@ export function schematic(hull: HullId, yaw: number, system: number) {
 		.join("");
 	return body;
 }
-import { cruiseSpeed, type CruiseParams } from "../cruise";
-import { C_KMS, AU_KM } from "../units";
-import type { CommandId } from "../commands";
-import type { HullId } from "../hull";
 export const dials = [
 	["exponent", "Curve exponent"],
 	["vMax", "Speed limit"],
