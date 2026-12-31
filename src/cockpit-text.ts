@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gpuSources } from "./gpu-sources";
 import { TextRaster } from "./text-raster";
 import { screenMount, type ScreenFrame } from "./cockpit-model";
 
@@ -108,7 +109,11 @@ export function cockpitCanvasFace({
 	face.rotation.x = -Math.PI / 2;
 	face.position.y = 0.00002;
 	mount.add(face);
-	return { ctx, texture, mount, frame, key: "" };
+	const made = { ctx, texture, mount, frame, key: "" };
+	gpuSources.keepDrawn(texture, () => {
+		made.key = "";
+	});
+	return made;
 }
 
 /** Break at word boundaries; an indivisible word remains available to the fitter. */

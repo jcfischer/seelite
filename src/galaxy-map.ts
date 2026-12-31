@@ -42,6 +42,7 @@ import {
 	startSystem,
 } from "./galaxy";
 import { GALACTIC_NORMAL } from "./galaxy-frame";
+import { gpuSources } from "./gpu-sources";
 import { type FinderPanelState, mountFinderPanel } from "./galaxy-finder-panel";
 import {
 	type LastKnownState,
@@ -335,9 +336,13 @@ function hazeTexture(): THREE.Texture {
 			image.data[o + 3] = a;
 		}
 	}
-	ctx.putImageData(image, 0, 0);
 	const texture = new THREE.CanvasTexture(canvas);
-	texture.needsUpdate = true;
+	const paint = () => {
+		ctx.putImageData(image, 0, 0);
+		texture.needsUpdate = true;
+	};
+	paint();
+	gpuSources.keepDrawn(texture, paint);
 	return texture;
 }
 

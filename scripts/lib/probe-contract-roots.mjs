@@ -330,6 +330,14 @@ const OWNERS = Object.freeze({
 		"scripts/probe-chase-orbit.mjs",
 		"src/chase-orbit.ts",
 	],
+	"probe-picture-restore.mjs": [
+		"scripts/probe-picture-restore.mjs",
+		"src/gpu-sources.ts",
+		"src/gltf-loader.ts",
+		"src/picture-restore.ts",
+		"src/shared-image.ts",
+		"src/texture-stream.ts",
+	],
 	"probe-chase-view.mjs": ["scripts/probe-chase-view.mjs", "src/chase-view.ts"],
 	"probe-cockpit-laser.mjs": [
 		"scripts/probe-cockpit-laser.mjs",

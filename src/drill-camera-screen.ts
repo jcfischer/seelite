@@ -8,6 +8,7 @@ import {
 	drillCameraPose,
 } from "./drill-camera";
 import { DrillCameraFeed, type DrillCameraPaint } from "./drill-camera-pass";
+import { gpuSources } from "./gpu-sources";
 import type { HullCutter } from "./hull";
 import type { Vec3 } from "./vec3";
 
@@ -108,6 +109,9 @@ export class DrillCameraScreen {
 		seat.add(mount);
 		const screen = new DrillCameraScreen(feed, plane, { ctx, texture });
 		screen.paint();
+		gpuSources.keepDrawn(texture, () => {
+			screen.overlayKey = "";
+		});
 		return screen;
 	}
 

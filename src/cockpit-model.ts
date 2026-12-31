@@ -21,8 +21,9 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { sharedImagePlugin } from "./shared-image";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { CABIN_SCALE, cabinLight } from "./cabin-pass";
+import { gpuSources } from "./gpu-sources";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import { fitLampsToCeiling } from "./light-rig";
 import type { ModelProgressListener } from "./model-progress";
@@ -298,14 +299,19 @@ function labelMaterial(name: string): THREE.MeshBasicMaterial {
 	canvas.width = key ? 256 : 768;
 	canvas.height = key ? 96 : 80;
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-	ctx.fillStyle = "#111719";
-	ctx.fillRect(0, 0, canvas.width, canvas.height);
-	ctx.fillStyle = key ? "#e4c896" : "#aebdc0";
-	ctx.font = `${key ? 52 : 46}px Menlo, monospace`;
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	ctx.fillText(cockpitLabelText(name), canvas.width / 2, canvas.height / 2);
 	const map = new THREE.CanvasTexture(canvas);
+	const paint = () => {
+		ctx.fillStyle = "#111719";
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+		ctx.fillStyle = key ? "#e4c896" : "#aebdc0";
+		ctx.font = `${key ? 52 : 46}px Menlo, monospace`;
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		ctx.fillText(cockpitLabelText(name), canvas.width / 2, canvas.height / 2);
+		map.needsUpdate = true;
+	};
+	paint();
+	gpuSources.keepDrawn(map, paint);
 	map.colorSpace = THREE.SRGBColorSpace;
 	// glTF texture coordinates are not flipped.
 	map.flipY = false;
@@ -638,7 +644,7 @@ export function prepareCockpitModel(
 	onProgress?: ModelProgressListener,
 	cabin: CabinId = "courier",
 ): Promise<void> {
-	return (ready[cabin] ??= new GLTFLoader()
+	return (ready[cabin] ??= gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.register(sharedImagePlugin("cockpit"))
 		.loadAsync(CABIN_GLB_URLS[cabin], onProgress)

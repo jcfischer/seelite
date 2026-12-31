@@ -23,7 +23,7 @@
  */
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import { levelErrorKm, reducedLevelSteps } from "./authored-levels";
 import { disposeSubtree, shared } from "./gpu-teardown";
@@ -338,7 +338,7 @@ export function authoredHullLoader(
 ): (onProgress?: ModelProgressListener) => Promise<void> {
 	let ready: Promise<void> | undefined;
 	return (onProgress) =>
-		(ready ??= new GLTFLoader()
+		(ready ??= gltfLoader()
 			.setMeshoptDecoder(MeshoptDecoder)
 			.register(sharedImagePlugin(id))
 			.loadAsync(url, onProgress)

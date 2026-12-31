@@ -7,7 +7,7 @@ import {
 	Matrix4,
 	type Quaternion,
 } from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "../gltf-loader";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { COURIER_DECK_GLB_URL } from "../model-urls";
 import { screenMatrix, type deckPose } from "./motion";
@@ -38,7 +38,7 @@ export function adoptDeck(scene: Group) {
 	fitLampsToCeiling(lamps);
 }
 export async function loadDeck() {
-	const { scene } = await new GLTFLoader()
+	const { scene } = await gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.loadAsync(COURIER_DECK_GLB_URL);
 	adoptDeck(scene);

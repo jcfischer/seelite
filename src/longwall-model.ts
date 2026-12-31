@@ -7,7 +7,7 @@
  */
 import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { sharedImagePlugin } from "./shared-image";
 import { LONGWALL_MINER_GLB_URL } from "./model-urls";
 import type { ModelProgressListener } from "./model-progress";
@@ -25,7 +25,7 @@ export function prepareLongwallModel(
 	onProgress?: ModelProgressListener,
 	options: LongwallModelOptions = {},
 ): Promise<void> {
-	return (ready ??= new GLTFLoader()
+	return (ready ??= gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.register(sharedImagePlugin())
 		.loadAsync(LONGWALL_MINER_GLB_URL, onProgress)

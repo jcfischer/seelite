@@ -11,6 +11,8 @@ import {
 const bitmap = (width: number, height: number) =>
 	({ width, height, close() {} }) as unknown as ImageBitmap;
 
+const noDecode = () => Promise.reject(new Error("not decoded again"));
+
 describe("stripBands", () => {
 	test("covers every row once, in order, in bands no taller than the limit", () => {
 		for (const height of [1, 31, 32, 33, 4096, 4100]) {
@@ -38,6 +40,7 @@ describe("gpuTexture before a renderer is attached", () => {
 		const texture = await gpuTexture(
 			bitmap(64, 64),
 			(from, to) => replaced.push([from, to]),
+			noDecode,
 			streamer,
 		);
 		expect(texture.image.width).toBe(64);
@@ -54,6 +57,7 @@ describe("gpuTexture before a renderer is attached", () => {
 		const texture = await gpuTexture(
 			bitmap(64, 64),
 			(from, to) => replaced.push([from, to]),
+			noDecode,
 			streamer,
 		);
 		(texture.onUpdate as (() => void) | undefined)?.();
@@ -79,6 +83,7 @@ describe("gpuTexture once its streamed copy replaces the whole texture", () => {
 		const streamer = {
 			attached: false,
 			whenAttached: () => Promise.resolve(),
+			allocate: () => new THREE.DataTexture(),
 			stream: () => Promise.resolve(copy),
 		} as unknown as TextureStreamer;
 		const swaps: THREE.Texture[] = [];
@@ -89,6 +94,7 @@ describe("gpuTexture once its streamed copy replaces the whole texture", () => {
 				swaps.push(to);
 				expect(closed).toBe(false);
 			},
+			noDecode,
 			streamer,
 		);
 		whole.addEventListener("dispose", () => {

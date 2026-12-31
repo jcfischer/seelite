@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { MeshoptDecoder } from "meshoptimizer/decoder";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { sharedImagePlugin } from "./shared-image";
 import { STATION_INTERIORS_GLB_URL } from "./model-urls";
 import { shared } from "./gpu-teardown";
@@ -27,7 +27,7 @@ export function prepareInteriorModel(
 	// Meshopt's async API otherwise runs its entire decode on the main thread.
 	// These two workers decode bundle bytes only; no additional file is fetched.
 	if (!ready) MeshoptDecoder.useWorkers(2);
-	return (ready ??= new GLTFLoader()
+	return (ready ??= gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.register(sharedImagePlugin("interior"))
 		.loadAsync(STATION_INTERIORS_GLB_URL, onProgress)

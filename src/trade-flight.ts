@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { DETAIL_RETRY_MS } from "./coriolis-flight";
 import { exposeStationMaterial, exposeStationMaterials } from "./station-light";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { sharedImagePlugin } from "./shared-image";
 import { disposeSubtree, shared } from "./gpu-teardown";
 import type { ModelProgressListener } from "./model-progress";
@@ -221,7 +221,7 @@ export function prepareTradeModel(
 ): Promise<void> {
 	let pending = ready.get(form);
 	if (!pending) {
-		pending = new GLTFLoader()
+		pending = gltfLoader()
 			.setMeshoptDecoder(MeshoptDecoder)
 			.register(sharedImagePlugin())
 			.loadAsync(TRADE_GLB_URLS[form], onProgress)
@@ -233,7 +233,7 @@ export function prepareTradeModel(
 						gltf.scene,
 						form === "b" || form === "c"
 							? async () => {
-									const loaded = await new GLTFLoader()
+									const loaded = await gltfLoader()
 										.setMeshoptDecoder(MeshoptDecoder)
 										.loadAsync(
 											form === "b" ? RING_DETAIL_GLB_URL : DRUM_DETAIL_GLB_URL,

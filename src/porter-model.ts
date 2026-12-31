@@ -23,7 +23,7 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { sharedImagePlugin } from "./shared-image";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { shared } from "./gpu-teardown";
 import { EMISSIVE_CEILING } from "./light-rig";
 import { PORTER_GLB_URL } from "./model-urls";
@@ -132,7 +132,7 @@ let ready: Promise<void> | undefined;
 export function preparePorterModel(
 	onProgress?: ModelProgressListener,
 ): Promise<void> {
-	return (ready ??= new GLTFLoader()
+	return (ready ??= gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.register(sharedImagePlugin("porter"))
 		.loadAsync(PORTER_MODEL_URL, onProgress)

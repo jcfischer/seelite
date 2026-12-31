@@ -6,7 +6,7 @@ import {
 	exposeStationMaterials,
 } from "./station-light";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
 import { sharedImagePlugin } from "./shared-image";
 import { loadingPanel, loadRequiredModels } from "./model-load-view";
 import type { ModelLoader, ModelProgressListener } from "./model-progress";
@@ -300,7 +300,7 @@ export function createIndustrialCoriolisBuilder(
 async function loadIndustrialStationBuilder(
 	onProgress?: ModelProgressListener,
 ) {
-	const gltf = await new GLTFLoader()
+	const gltf = await gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.register(sharedImagePlugin())
 		.loadAsync(CORIOLIS_GLB_URL, onProgress);
@@ -311,7 +311,7 @@ async function loadIndustrialStationBuilder(
 		}
 	});
 	return createIndustrialCoriolisBuilder(gltf.scene, async () => {
-		const loaded = await new GLTFLoader()
+		const loaded = await gltfLoader()
 			.setMeshoptDecoder(MeshoptDecoder)
 			.loadAsync(CORIOLIS_DETAIL_GLB_URL);
 		return loaded.scene;

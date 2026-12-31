@@ -19,7 +19,8 @@
 
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { gltfLoader } from "./gltf-loader";
+import { decodeBitmap } from "./gpu-sources";
 import { fetchBundled } from "./bundle-fetch";
 import { addGantryTruss } from "./gantry-truss";
 import { disposeSubtree, shared } from "./gpu-teardown";
@@ -45,7 +46,7 @@ import {
 } from "./station-mesh";
 import { bindStationSteel } from "./station-steel";
 import { AUTHORED_DRUM_NAME } from "./station-visuals";
-import { decodeBitmap, gpuTexture, isStreamedTexture } from "./texture-stream";
+import { gpuTexture, isStreamedTexture } from "./texture-stream";
 import { addYardStructure } from "./yard-structure";
 
 export const SHIPYARD_FORMS: readonly ShipyardForm[] = ["a", "b", "c"];
@@ -402,9 +403,10 @@ export async function loadShipyardAssets(
 	// The lightmap is light, not shape: a yard whose lightmap fails still
 	// installs, dark as before.
 	const wantsBake = workLightMode() === "baked" || comparing;
+	const decode = () => decodeBitmap(SHIPYARD_LIGHTMAP_URLS[form]);
 	const lightmap = wantsBake
-		? decodeBitmap(SHIPYARD_LIGHTMAP_URLS[form])
-				.then((bitmap) => gpuTexture(bitmap, replaceShipyardLightmap))
+		? decode()
+				.then((bitmap) => gpuTexture(bitmap, replaceShipyardLightmap, decode))
 				.catch((error) => {
 					console.warn(`shipyard ${form}: no work-light lightmap`, error);
 					return null;
@@ -422,7 +424,7 @@ export async function loadShipyardAssets(
 				.then((r) => (r.ok ? r.arrayBuffer() : null))
 				.catch(() => null)
 		: Promise.resolve(null);
-	const gltf = await new GLTFLoader()
+	const gltf = await gltfLoader()
 		.setMeshoptDecoder(MeshoptDecoder)
 		.register(sharedImagePlugin())
 		.loadAsync(SHIPYARD_GLB_URLS[form], onProgress);
