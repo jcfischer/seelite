@@ -387,7 +387,6 @@ const OWNERS = Object.freeze({
 		"src/cockpit-eye.ts",
 		"src/courier-deck/deck.ts",
 		"src/courier-deck/instruments.ts",
-		"src/station-visit.ts",
 	],
 	"probe-comms.mjs": [
 		"scripts/probe-comms.mjs",
