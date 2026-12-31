@@ -380,6 +380,21 @@ test("a save with a damaged recovery record is refused", () => {
 			f.stations[port].recovery![good].units = -100;
 		}),
 	).toThrow(`${good} recovery is out of order or range`);
+	expect(
+		refusal((f) => {
+			delete f.recovering;
+		}),
+	).toThrow(/recovery needs a recovering galaxy/);
+	expect(
+		refusal((f) => {
+			delete f.stations[port].recovery;
+		}),
+	).toThrow(`${good} difference has no recovery anchor`);
+	expect(
+		refusal((f) => {
+			f.stations[port].recovery!.Narcotics = anchor;
+		}),
+	).toThrow(/Narcotics does not recover/);
 });
 
 test("an immediate buy and sell pays the ordinary spread and leaves no goods behind", () => {

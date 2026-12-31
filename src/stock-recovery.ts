@@ -88,6 +88,13 @@ export const recoveryDue = (state: FreightState | undefined, now: number) =>
 	!!state?.recovering &&
 	Object.values(state.stations).some((row) => differs(row, now));
 
+/** A row that holds nothing is left out of the save. */
+export const isEmptyFreightStation = (row: FreightStation) =>
+	!Object.keys(row.goods).length &&
+	!row.recovery &&
+	!row.remainder &&
+	row.nextEventAtS === undefined;
+
 /** The whole-unit differences at `now`; the same state when none has moved. */
 export function recoverStock(state: FreightState, now: number): FreightState {
 	if (!recoveryDue(state, now)) return state;
@@ -101,12 +108,7 @@ export function recoverStock(state: FreightState, now: number): FreightState {
 			// Stryker disable next-line EqualityOperator: no decayed float is relied on to equal the threshold exactly. https://github.com/jcfischer/seelite/issues/1461
 			if (Math.abs(units) < SPENT) setAnchor(row, good, 0, now);
 		}
-		const empty =
-			!Object.keys(row.goods).length &&
-			!row.recovery &&
-			!row.remainder &&
-			row.nextEventAtS === undefined;
-		if (empty) delete stations[key as CarrierKey];
+		if (isEmptyFreightStation(row)) delete stations[key as CarrierKey];
 		else stations[key as CarrierKey] = row;
 	}
 	return { ...state, stations };

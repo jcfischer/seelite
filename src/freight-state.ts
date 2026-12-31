@@ -5,6 +5,7 @@ import { MANIFEST_LINES, type ManifestLine } from "./carrier-manifest";
 import type { Provenance } from "./world-state";
 import { type DeficitMap, parseDeficits } from "./deficits";
 import {
+	isEmptyFreightStation,
 	moveRecovering,
 	recovers,
 	type RecoveryAnchor,
@@ -214,13 +215,7 @@ const compact = (state: FreightState) => {
 				if (part === 0) delete row.remainder[good];
 		if (row.remainder && !Object.keys(row.remainder).length)
 			delete row.remainder;
-		if (
-			!Object.keys(row.goods).length &&
-			!row.recovery &&
-			!row.remainder &&
-			row.nextEventAtS === undefined
-		)
-			delete state.stations[key as CarrierKey];
+		if (isEmptyFreightStation(row)) delete state.stations[key as CarrierKey];
 	}
 };
 
@@ -598,6 +593,7 @@ const parseLoad = (
 const parseAnchors = (raw: unknown, activatedAtS: number, now: number) =>
 	sorted(raw, "recovery", (value, name): RecoveryAnchor => {
 		commodity(name);
+		if (!recovers(name)) fail(`${name} does not recover`);
 		const o = fields(value, "recovery anchor", "units atS");
 		return {
 			units: within(
@@ -614,6 +610,7 @@ const parseStation = (
 	raw: unknown,
 	activatedAtS: number,
 	now: number,
+	recovering: boolean,
 ): FreightStation => {
 	const o = fields(raw, "station", "goods remainder nextEventAtS recovery");
 	const goods = sorted(o.goods, "station goods", (units, name) => {
@@ -638,15 +635,15 @@ const parseStation = (
 			Number.MAX_VALUE,
 			"next event",
 		);
-	if (o.recovery !== undefined)
+	if (o.recovery !== undefined) {
+		if (!recovering) fail("recovery needs a recovering galaxy");
 		row.recovery = parseAnchors(o.recovery, activatedAtS, now);
-	if (
-		!Object.keys(goods).length &&
-		!row.recovery &&
-		!row.remainder &&
-		row.nextEventAtS === undefined
-	)
-		fail("a station row says nothing");
+	}
+	if (recovering)
+		for (const good of Object.keys(goods))
+			if (recovers(good) && !row.recovery?.[good])
+				fail(`${good} difference has no recovery anchor`);
+	if (isEmptyFreightStation(row)) fail("a station row says nothing");
 	return row;
 };
 
@@ -721,7 +718,7 @@ export function parseFreight(
 		cursors,
 		stations: sorted(o.stations, "stations", (value, key) => {
 			place(key, "station");
-			return parseStation(value, activatedAtS, now);
+			return parseStation(value, activatedAtS, now, o.recovering === true);
 		}) as FreightState["stations"],
 	};
 }
