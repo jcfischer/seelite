@@ -198,7 +198,9 @@ export class FreighterIncident {
 	}
 
 	worldAt(f: LossFacts): WorldState {
-		return this.finishClock(f, settledTo(f));
+		const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
+		const current = advanceTo(f.world, f.now, undefined, allowed);
+		return this.finishClock(f, current);
 	}
 	private finishClock(f: LossFacts, current: WorldState) {
 		const settled = f.lazyFreight
@@ -504,11 +506,6 @@ function quotedCargo(
 			);
 	}
 	return quoted;
-}
-
-function settledTo(f: LossFacts): WorldState {
-	const allowed: ShipmentLossGuard = (...loss) => lossAllowed(f, ...loss);
-	return advanceTo(f.world, f.now, undefined, allowed);
 }
 
 const incidentDue = ({ world, now }: Clock): boolean =>

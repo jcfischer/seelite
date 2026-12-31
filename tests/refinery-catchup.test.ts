@@ -18,7 +18,7 @@ import {
 	serializeWorld,
 	type WorldState,
 } from "../src/world-state";
-import { freightVoyage } from "./helpers/freight-voyage";
+import { freightVoyage, industrialIncident } from "./helpers/freight-voyage";
 import { gameWith } from "./lib/game-methods";
 
 const f = freightVoyage(1);
@@ -32,6 +32,7 @@ const start = dispatchFreight(
 const end = start.gameTime + 30 * 86400;
 function clock(world: WorldState, now = end) {
 	const game = gameWith([
+		"worldAtClock",
 		"freightPending",
 		"advanceShipmentClock",
 		"updateTrafficAuthority",
@@ -78,10 +79,16 @@ test("a month settles privately, survives a reload, and cannot pay twice", () =>
 	expect(game.commerceWorld).toBe(start);
 	expect(game.dockedStationContext()).toBeNull();
 	expect(serializeWorld(start)).toEqual(saved);
+	const flushed = parseWorld(serializeWorld(game.worldAtClock()));
+	expect(game.commerceWorld).toBe(start);
+	expect(flushed.gameTime).toBe(end);
+	const loaded = clock(flushed);
+	expect(finish(loaded)).toBe(1);
 	const restored = clock(parseWorld(saved));
 	expect(finish(restored)).toBeGreaterThan(1);
 	const expected = advanceTo(start, end);
 	expect(restored.commerceWorld).toEqual(expected);
+	expect(loaded.commerceWorld).toEqual(expected);
 	const completed = restored.commerceWorld;
 	expect(finish(restored)).toBe(1);
 	expect(restored.commerceWorld).toBe(completed);
@@ -116,12 +123,16 @@ test("a new source or target discards a suspended run, including coincident refi
 	);
 	game.commerceWorld = booked;
 	expect(game.updateTrafficAuthority()).toBe(false);
-	game.world.gameTime = start.gameTime + period * 80;
 	finish(game);
+	expect(game.commerceWorld).toEqual(advanceTo(booked, end));
+	const moved = clock(booked);
+	expect(moved.updateTrafficAuthority()).toBe(false);
+	moved.world.gameTime = start.gameTime + period * 80;
+	finish(moved);
 	let expected = booked;
 	for (let i = 1; i <= 80; i++)
 		expected = advanceTo(expected, start.gameTime + i * period);
-	expect(game.commerceWorld).toEqual(expected);
+	expect(moved.commerceWorld).toEqual(expected);
 	expect(parseWorld(serializeWorld(expected))).toEqual(expected);
 });
 
@@ -131,6 +142,9 @@ test("the run limit and elapsed time independently bound each slice", () => {
 	try {
 		expect(game.updateTrafficAuthority()).toBe(false);
 		expect(timer).toHaveBeenCalledTimes(1 + REFINERY_BATCH);
+		expect(game.transactStation({})).toBe(false);
+		expect(game.actOnRequest("noop", "")).toBe(false);
+		expect(game.commerceWorld).toBe(start);
 		expect(game.updateTrafficAuthority()).toBe(true);
 		const slow = clock(start, start.gameTime + period);
 		timer.mockReturnValueOnce(0).mockReturnValue(REFINERY_SLICE_MS);
@@ -168,4 +182,68 @@ test("the four recipe quantities agree with the dock market across changing epoc
 		).toEqual(expected);
 		world.gameTime += period;
 	}
+});
+
+test("the loss guard and recovering shelves still wake independently of production", () => {
+	const { world, binding } = industrialIncident();
+	const incident = new FreighterIncident({} as never, {} as never);
+	const facts = {
+		record: f.galaxy.systems[0],
+		world,
+		now: Math.max(binding.lossAtS, world.gameTime + period),
+		lazyFreight: true,
+		actors: [],
+		shipPos: { x: 0, y: 0, z: 0 },
+		engaged: new Set<never>(),
+	};
+	scheduleRefining(world.galaxies[0].freight!, f.voyage.to, world.gameTime);
+	const result = incident.advance(facts);
+	const expected = advanceTo(world, facts.now);
+	expect(expected.galaxies[0].missingShipments).toHaveLength(1);
+	expect(result).toEqual(expected);
+	const recovering = dispatchFreight(
+		f.before,
+		f.galaxy,
+		{ freight: true, manufacture: false, recovery: true },
+		[f.voyage],
+	).world;
+	expect(
+		incident.advance({
+			...facts,
+			world: recovering,
+			now: recovering.gameTime + period,
+		}),
+	).toEqual(advanceTo(recovering, recovering.gameTime + period));
+});
+test("production reuses the generated market across changing epochs", () => {
+	let reads = 0;
+	const record = {
+		...f.record,
+		get seed() {
+			reads++;
+			return f.record.seed;
+		},
+	};
+	const station = f.voyage.to;
+	const row = start.galaxies[0].freight!.stations[station];
+	refineryInputs(record, station, {}, start.gameTime, row);
+	const once = reads;
+	expect(once).toBeGreaterThan(0);
+	refineryInputs(record, station, {}, end, row);
+	expect(reads).toBe(once);
+});
+
+test("physical deficits take precedence over price marks when selecting a production batch", () => {
+	const world = structuredClone(start);
+	const station = f.voyage.to;
+	const freight = world.galaxies[0].freight!;
+	const at = world.gameTime + period;
+	const ordinary = advanceTo(world, at).galaxies[0].freight!.stations[station];
+	freight.stockDeficits = {
+		[station]: { goods: { Machinery: 63 }, updatedAt: world.gameTime / 60 },
+	};
+	const shortage = advanceTo(world, at).galaxies[0].freight!.stations[station];
+	expect(ordinary.goods.Machinery).toBe(-1);
+	expect(shortage.goods.Machinery).toBeUndefined();
+	expect(shortage.remainder?.Alloys).toBe(0.5);
 });

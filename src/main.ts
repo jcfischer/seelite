@@ -8236,7 +8236,8 @@ class Game {
 		return this.freighterIncident.worldAt(this.lossFacts());
 	}
 
-	private advanceShipmentClock() {
+	private advanceShipmentClock(resume = false) {
+		if (!resume && this.freighterIncident.refining) return false;
 		const settled = this.freighterIncident.advance(this.lossFacts());
 		if (this.freighterIncident.refining) return false;
 		if (settled) this.adoptWorld(settled);
@@ -8389,7 +8390,7 @@ class Game {
 
 	/** Advance generated Traffic authority at the simulation boundary. */
 	private updateTrafficAuthority() {
-		if (this.advanceShipmentClock() === false) return false;
+		if (this.advanceShipmentClock(true) === false) return false;
 		this.ensureTrafficActors();
 		if (this.freightPending()) {
 			const batch = this.freighterIncident.advanceFreight(
