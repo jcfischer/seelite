@@ -18,6 +18,7 @@ import {
 	buyerId,
 	type Deal,
 	dealsIn,
+	incidentOfSurvivor,
 	type KnownPerson,
 	type Place,
 	personIn,
@@ -38,7 +39,7 @@ import {
 } from "./pilot-lines";
 import type { RequestsState } from "./requests";
 import { stationAt, stationOfCarrier } from "./shipment-port";
-import { advanceTo, type WorldState } from "./world-state";
+import { advanceTo, type GalaxyEnvelope, type WorldState } from "./world-state";
 
 /** Somebody the pilot has met, wherever they are now. A `place` of `aboard` is
  *  the pilot's own ship, and null is a place nobody wrote down. */
@@ -79,18 +80,22 @@ const factsOf = (own: Operands, tip: Report | null): SpeakerFacts => ({
 const tipId = (incidentId: string, from: "captain" | "buyer") =>
 	`${FOLLOW_UP_PREFIX}${incidentId}:${from}`;
 
-const isLead = (arc: JournalArc | undefined) =>
-	arc !== undefined && "current" in arc && arc.current.kind === "lead";
+const leadOf = (arc: JournalArc | undefined) => {
+	if (!arc || !("current" in arc)) return null;
+	const { current, followUp } = arc;
+	return current.kind === "lead" ? { ...current, followUp } : null;
+};
+
+const listOf = ({ knownPeople }: GalaxyEnvelope) => knownPeople ?? [];
 
 function openTip(
 	{ requests, now }: Memories,
 	id: string,
 	buyer?: BuyerRole,
 ): Report | null {
-	const arc = requests.arcsById[id];
-	if (!arc || !("current" in arc) || arc.current.kind !== "lead") return null;
-	const { followUp, current } = arc;
-	const { requesterName, observedAt } = current;
+	const lead = leadOf(requests.arcsById[id]);
+	if (!lead) return null;
+	const { followUp, requesterName, observedAt } = lead;
 	if (!followUp || !requesterName || followUpStale(observedAt, now))
 		return null;
 	if (followUp.family === "courier" && followUp.buyer !== buyer) return null;
@@ -110,7 +115,7 @@ const filled = (line: string, words: Readonly<Record<string, string>>) =>
 
 function survivorOpening(
 	{ how, thanked, lastAtS, remarks }: Survivor,
-	words: { ship: string; home: string },
+	words: Readonly<Record<string, string>>,
 	tipDropped: boolean,
 ): readonly [string, ...string[]] {
 	const say = (line: string) => filled(line, words);
@@ -149,28 +154,22 @@ function survivorFacts(
 	);
 }
 
-const INCIDENT = /^(\d+):(.+):(\d+):\d+$/;
-
 function survivorTalk(
 	m: Memories,
 	s: Survivor,
-	atS: number,
 	row: MissingShipmentRow | null,
 ): Remembered {
-	const [, galaxy, key, instance] = INCIDENT.exec(s.incidentId)!;
+	const parts = s.incidentId.split(":");
+	const galaxy = Number(parts[0]);
 	const ship = m.shipName({
-		galaxy: Number(galaxy),
-		key: key as CarrierKey,
-		instance: Number(instance),
+		galaxy,
+		key: parts.slice(1, -2).join(":") as CarrierKey,
+		instance: Number(parts.at(-2)),
 	});
-	const home = row
-		? stationAt(
-				m.world.seed,
-				row.binding.galaxy,
-				row.binding.system,
-				row.binding.from,
-			).station!.name
-		: "";
+	const { system, from } = row?.binding ?? {};
+	const home = row && {
+		home: stationAt(m.world.seed, galaxy, system!, from!).station!.name,
+	};
 	return {
 		party: {
 			id: s.id,
@@ -178,12 +177,12 @@ function survivorTalk(
 			name: `${PAGE_WORDS.survivorOf} ${ship}`,
 			does: null,
 		},
-		galaxy: Number(galaxy),
-		atS,
+		galaxy,
+		atS: s.lastAtS ?? s.metAtS,
 		place: s.how === "aboard" ? "aboard" : s.place,
 		opening: survivorOpening(
 			s,
-			{ ship, home },
+			{ ship, ...home },
 			m.requests.arcsById[tipId(s.incidentId, "captain")]?.status === "dropped",
 		),
 		refuses: s.how === "attacked",
@@ -225,18 +224,19 @@ interface Counter {
 	readonly role: BuyerRole;
 	readonly deals: readonly Deal[];
 	readonly known?: KnownPerson;
-	readonly row: MissingShipmentRow | null;
-	readonly tips: readonly string[];
+	readonly rows: readonly MissingShipmentRow[];
 }
 
 function buyerTalk(m: Memories, id: string, at: Counter): Remembered {
-	const { place, role, deals, tips } = at;
+	const { place, role, deals, rows } = at;
 	const { system, stationId, galaxy } = place;
 	const { station } = stationAt(m.world.seed, galaxy, system, stationId);
 	const distrusts = deals.some(({ how }) => how === "broken");
 	const [tip = null] = distrusts
 		? []
-		: tips.flatMap((each) => openTip(m, each, role) ?? []);
+		: rows.flatMap(
+				(row) => openTip(m, tipId(memoryIncidentId(row), "buyer"), role) ?? [],
+			);
 	return {
 		party: { id, type: "person", name: station!.name, does: role },
 		galaxy,
@@ -246,7 +246,7 @@ function buyerTalk(m: Memories, id: string, at: Counter): Remembered {
 		refuses: false,
 		facts: factsOf({}, tip),
 		remarks: at.known?.remarks ?? [],
-		row: at.row,
+		row: rows.at(-1) ?? null,
 	};
 }
 
@@ -259,7 +259,8 @@ const keyAt = (seed: number, { galaxy, system, stationId }: Place) =>
 function buyersIn(m: Memories, galaxy: number): Remembered[] {
 	const env = m.world.galaxies[galaxy];
 	const counters = new Map<string, Counter>();
-	for (const { id, dealt, ...known } of env.knownPeople ?? []) {
+	for (const known of listOf(env)) {
+		const { id, dealt } = known;
 		if (!dealt) continue;
 		const at = id.lastIndexOf("/");
 		const key = id.slice(0, at) as CarrierKey;
@@ -269,9 +270,8 @@ function buyersIn(m: Memories, galaxy: number): Remembered[] {
 			place: { galaxy, system: systemIndexOfKey(key), stationId },
 			role,
 			deals: [{ role, ...dealt }],
-			known: { id, dealt, ...known },
-			row: null,
-			tips: [],
+			known,
+			rows: [],
 		});
 	}
 	for (const row of env.missingShipments) {
@@ -280,45 +280,42 @@ function buyersIn(m: Memories, galaxy: number): Remembered[] {
 		for (const deal of dealsIn(row.memory, m.now)) {
 			const id = buyerId(keyAt(m.world.seed, place), deal.role);
 			const before = counters.get(id);
-			counters.set(id, {
-				...before,
-				place,
-				role: deal.role,
-				deals: [...(before?.deals ?? []), deal],
-				row,
-				tips: [...(before?.tips ?? []), tipId(memoryIncidentId(row), "buyer")],
-			});
+			counters.set(
+				id,
+				before
+					? {
+							...before,
+							deals: [...before.deals, deal],
+							rows: [...before.rows, row],
+						}
+					: { place, role: deal.role, deals: [deal], rows: [row] },
+			);
 		}
 	}
 	return [...counters].map(([id, at]) => buyerTalk(m, id, at));
 }
 
 function survivorsIn(m: Memories, galaxy: number): Remembered[] {
-	const { missingShipments, knownPeople } = m.world.galaxies[galaxy];
-	const inIncidents = missingShipments.flatMap((row) => {
+	const env = m.world.galaxies[galaxy];
+	const inIncidents = env.missingShipments.flatMap((row) => {
 		const s = survivorIn(row);
-		if (!s) return [];
-		const contact = row.memory?.contacts.find(({ name }) => name === s.name);
-		const atS =
-			s.lastAtS ?? contact?.atS ?? row.resolvedAtS ?? row.binding.lossAtS;
-		return [survivorTalk(m, s, atS, row)];
+		return s ? [survivorTalk(m, s, row)] : [];
 	});
-	const inList = (knownPeople ?? []).flatMap((person) => {
+	const inList = listOf(env).flatMap((person) => {
 		const { id, rescued, lastAtS, remarks } = person;
 		if (!rescued) return [];
 		const { how, place = null, thanked = false } = rescued;
-		const at = id.lastIndexOf("/");
 		const s = {
 			id,
-			incidentId: id.slice(0, at),
-			name: id.slice(at + 1),
+			incidentId: incidentOfSurvivor(id)!,
 			how,
 			place,
 			thanked,
 			lastAtS,
+			metAtS: lastAtS,
 			remarks,
 		};
-		return [survivorTalk(m, s, lastAtS, null)];
+		return [survivorTalk(m, s, null)];
 	});
 	return [...inIncidents, ...inList];
 }
@@ -334,7 +331,7 @@ export const stationsMet = (
 	{ world }: Pick<Memories, "world">,
 	galaxy: number,
 ): Pick<Remembered, "party" | "atS" | "remarks" | "row">[] =>
-	(world.galaxies[galaxy].knownPeople ?? []).flatMap((person) => {
+	listOf(world.galaxies[galaxy]).flatMap((person) => {
 		const { id, rescued, dealt, lastAtS, remarks } = person;
 		if (rescued || dealt) return [];
 		const { name } = stationOfCarrier(world.seed, galaxy, id as CarrierKey)!;
@@ -379,15 +376,16 @@ export function stationVoice(
 ): ReturnType<typeof voiced> {
 	const voice = voiced("station", party);
 	const known = personIn(world.galaxies[galaxy], party.id);
+	if (!known) return voice;
 	const thanks = latest(
-		known?.remarks.filter((r) => unspoken(r.atS, known.lastAtS)) ?? [],
+		known.remarks.filter((r) => unspoken(r.atS, known.lastAtS)),
 	);
 	if (!thanks || !(thanks.topic in STATION_THANKS)) return voice;
 	const line = STATION_THANKS[thanks.topic as keyof typeof STATION_THANKS];
 	const opening = filled(line, {
 		name: party.name,
 		does: party.does!,
-		good: (thanks.good ?? "").toLowerCase(),
+		...(thanks.good ? { good: thanks.good.toLowerCase() } : {}),
 	});
 	return {
 		...voice,
@@ -408,8 +406,8 @@ const knowsParty = (
 };
 
 const galaxyOfSurvivor = (id: string): number | null => {
-	const incident = INCIDENT.exec(id.slice(0, id.lastIndexOf("/")));
-	return incident ? Number(incident[1]) : null;
+	const incident = incidentOfSurvivor(id);
+	return incident === null ? null : Number.parseInt(incident, 10);
 };
 
 const survivorRow = (world: WorldState, id: string) => {
@@ -454,7 +452,7 @@ export function rememberDeclinedTip(
 	at: number,
 ): WorldState {
 	if (
-		!isLead(journal.before.arcsById[id]) ||
+		!leadOf(journal.before.arcsById[id]) ||
 		journal.after.arcsById[id]?.status !== "dropped"
 	)
 		return world;

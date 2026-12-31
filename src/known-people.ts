@@ -10,6 +10,7 @@ import {
 	unspoken,
 	withRemark,
 } from "./meeting";
+import { stoppedAtS } from "./incident-attack";
 import { memoryIncidentId } from "./missing-shipment-rows";
 import type { MissingShipmentRow } from "./missing-shipment-state";
 import { distrustedAt, exclusiveUntilS } from "./recording-promise";
@@ -44,11 +45,11 @@ export interface KnownPerson extends Meeting {
 export interface Survivor {
 	readonly id: string;
 	readonly incidentId: string;
-	readonly name: string;
 	readonly how: RescueEnd | "aboard";
 	readonly place: Place | null;
 	readonly thanked: boolean;
 	readonly lastAtS: number | undefined;
+	readonly metAtS: number;
 	readonly remarks: readonly Remark[];
 }
 
@@ -102,11 +103,11 @@ export function survivorIn(row: MissingShipmentRow): Survivor | null {
 	return {
 		id: survivorId(incidentId, name),
 		incidentId,
-		name,
 		how: attack?.byPilot ? "attacked" : (how as Survivor["how"]),
 		place,
 		thanked: !unspoken(homeAtS ?? Number.NEGATIVE_INFINITY, lastAtS),
 		lastAtS,
+		metAtS: contact?.atS ?? stoppedAtS(row),
 		remarks: contact?.remarks ?? [],
 	};
 }
@@ -134,14 +135,18 @@ export const dealsIn = (
 	memory: IncidentMemory | undefined,
 	now: number,
 ): Deal[] =>
-	(memory?.receipts ?? []).flatMap(({ fact, buyer, atS, paidCr }) => {
-		if (!isRole(buyer)) return [];
-		const promise = memory!.promises.find(
-			(p) =>
-				p.kind === "exclusive" && p.subject === fact && p.beneficiary === buyer,
-		);
-		return [{ role: buyer, atS, ...dealEnd(promise, paidCr, now) }];
-	});
+	memory === undefined
+		? []
+		: memory.receipts.flatMap(({ fact, buyer, atS, paidCr }) => {
+				if (!isRole(buyer)) return [];
+				const promise = memory.promises.find(
+					(p) =>
+						p.kind === "exclusive" &&
+						p.subject === fact &&
+						p.beneficiary === buyer,
+				);
+				return [{ role: buyer, atS, ...dealEnd(promise, paidCr, now) }];
+			});
 
 export const stationOfKey = (
 	seed: number,
@@ -194,29 +199,25 @@ function leftBehind(
 	now: number,
 ): KnownPerson[] {
 	const survivor = survivorIn(row);
-	const { how, place, thanked } = survivor ?? {};
-	const rescued: KnownPerson[] =
-		survivor && how !== "aboard"
-			? [
-					{
-						id: survivor.id,
-						lastAtS: survivor.lastAtS ?? row.resolvedAtS ?? now,
-						remarks: [...survivor.remarks],
-						rescued: {
-							how: how!,
-							...(place ? { place } : {}),
-							...(thanked ? { thanked } : {}),
-						},
-					},
-				]
-			: [];
 	const buyers = dealsIn(row.memory, now).map(({ role, atS, how }) => ({
 		id: buyerId(refineryKey(seed, row.binding), role),
 		lastAtS: atS,
 		remarks: [],
 		dealt: { how: how as DealEnd, atS },
 	}));
-	return [...rescued, ...buyers];
+	if (!survivor) return buyers;
+	const { id, how, place, thanked, lastAtS, metAtS, remarks } = survivor;
+	const rescued: KnownPerson = {
+		id,
+		lastAtS: lastAtS ?? metAtS,
+		remarks: [...remarks],
+		rescued: {
+			how: how as RescueEnd,
+			...(place ? { place } : {}),
+			...(thanked ? { thanked } : {}),
+		},
+	};
+	return [rescued, ...buyers];
 }
 
 const laterDeal = (a: KnownPerson, b: KnownPerson): KnownPerson => ({
@@ -330,7 +331,11 @@ export function parsePlace(
 }
 
 const STATION = /^(\d+):([^/]+)(?:\/(merchant|authority))?$/;
-const SURVIVOR = /^((\d+):\d+:.+:\d+:\d+)\/([^/]*\S[^/]*)$/;
+const SURVIVOR = /^((\d):\d+:.+:\d+:\d+)\/\S[^/]*$/;
+
+/** The incident a survivor's id names, or null for anybody else. */
+export const incidentOfSurvivor = (id: string): string | null =>
+	SURVIVOR.exec(id)?.[1] ?? null;
 
 const ofKind = <T extends string>(kinds: readonly T[], raw: unknown): T =>
 	(kinds as readonly unknown[]).includes(raw)
@@ -358,15 +363,16 @@ function parsePerson(
 		fail(`${id}: ${fault}`),
 	);
 	const survivor = SURVIVOR.exec(id);
-	const [, system, local, role] = (!survivor && STATION.exec(id)) || [];
+	const station = survivor ? null : STATION.exec(id);
+	const role = station?.[3];
 	const real = survivor
 		? Number(survivor[2]) === galaxy
-		: system !== undefined &&
+		: station !== null &&
 			stationOfKey(
 				seed,
 				galaxy,
-				Number(system),
-				(s) => s.localCarrierId === local,
+				Number(station[1]),
+				(s) => s.localCarrierId === station[2],
 			);
 	if (!real) return fail(`${id} is nobody in galaxy ${galaxy}`);
 	if ((p.rescued !== undefined) !== (survivor !== null))
@@ -413,12 +419,10 @@ export function parseKnownPeople(
 	if (!Array.isArray(raw)) return fail("the people are not a list");
 	if (raw.length > PEOPLE_KEPT) return fail(`more than ${PEOPLE_KEPT} people`);
 	const people = raw.map((each) => parsePerson(each, seed, galaxy, now));
-	const ids = new Set(incidents.map(memoryIncidentId));
 	for (const [at, { id }] of people.entries()) {
 		if (people.findIndex((other) => other.id === id) !== at)
 			return fail(`${id} is kept twice`);
-		const incident = SURVIVOR.exec(id)?.[1];
-		if (incident !== undefined && ids.has(incident))
+		if (incidents.some((row) => id.startsWith(`${memoryIncidentId(row)}/`)))
 			return fail(`${id} is also in an incident`);
 	}
 	return people;

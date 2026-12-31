@@ -9,13 +9,17 @@ import {
 } from "../src/conversation";
 import { DERELICT_SALVAGER_S } from "../src/derelict-slots";
 import { handOverEnvelope, holdingsAfterDeath } from "../src/holdings";
+import { stoppedAtS } from "../src/incident-attack";
 import { rememberIncident } from "../src/incident-memory";
 import { mayStillTip } from "../src/incident-time";
 import { COURIER, visitStation } from "../src/incident-reports";
 import {
 	type KnownPerson,
+	dealsIn,
+	parseKnownPeople,
 	settledIncidents,
 	stationRemembers,
+	survivorIn,
 	withPerson,
 } from "../src/known-people";
 import { type Remark, remarkOf, withRemark } from "../src/meeting";
@@ -110,7 +114,10 @@ const memories = (s: SaveEnvelope): Memories => ({
 	world: s.world,
 	requests: s.commander.requests,
 	now: s.world.gameTime,
-	shipName: () => "RAANAR",
+	shipName: ({ galaxy, key, instance }) => {
+		expect([galaxy, key, instance]).toEqual([0, binding.key, binding.instance]);
+		return "RAANAR";
+	},
 });
 const met = (s: SaveEnvelope, id: string) => {
 	const people = rememberedIn(memories(s), 0).filter((p) => p.party.id === id);
@@ -165,7 +172,7 @@ describe("the approved lines", () => {
 
 describe("a rescued survivor", () => {
 	test("counts on the pilot while aboard, then thanks them once at home", () => {
-		const aboard = talk(taken(), SURVIVOR);
+		const aboard = talk(later(taken()), SURVIVOR);
 		expect(opening(aboard)).toEqual([
 			said(SURVIVOR_LINES.promised, { home: HOME }),
 		]);
@@ -180,7 +187,11 @@ describe("a rescued survivor", () => {
 			...here,
 			stationId: binding.from,
 		});
-		expect(met(again, SURVIVOR).facts.own.home).toBeDefined();
+		expect(met(again, SURVIVOR)).toMatchObject({
+			party: { type: "person", does: null },
+			refuses: false,
+			facts: { own: { home: { text: "", fact: 1 } } },
+		});
 	});
 
 	test("is one contact however often they are met", () => {
@@ -214,12 +225,39 @@ describe("a rescued survivor", () => {
 		]);
 	});
 
+	test("landed at a like-named station elsewhere, was not brought home", () => {
+		for (const over of [
+			{ galaxy: 1 },
+			{ system: record.index + 1 },
+			{ galaxy: 1, system: record.index + 1 },
+		]) {
+			const s = act(fresh(), "pod", home);
+			const [row] = s.world.galaxies[0].missingShipments;
+			Object.assign(row.rescue!, over);
+			expect(survivorIn(row)!.how).toBe("ashore");
+		}
+	});
+
+	test("is nobody while still in the pod, and is known from the rescue on", () => {
+		expect(rememberedIn(memories(fresh()), 0)).toEqual([]);
+		const s = later(landed());
+		const [row] = s.world.galaxies[0].missingShipments;
+		expect(met(s, SURVIVOR).atS).toBe(stoppedAtS(row));
+		const home = later(broughtHome());
+		expect(met(home, SURVIVOR).atS).toBe(
+			home.world.galaxies[0].missingShipments[0].memory!.contacts[0].atS,
+		);
+		const spoken = talk(home, SURVIVOR);
+		expect(met(later(spoken), SURVIVOR).atS).toBe(spoken.world.gameTime);
+	});
+
 	test("says every time that the promise was broken, where it ended", () => {
 		const s = letDown();
 		const broken = [said(SURVIVOR_LINES.broken, ship)];
 		expect(opening(s)).toEqual(broken);
 		expect(opening(later(talk(later(s), SURVIVOR)))).toEqual(broken);
 		expect(met(s, SURVIVOR).place).toEqual(abroad);
+		expect(met(s, SURVIVOR).facts.own.ashore).toBeDefined();
 	});
 
 	test("cannot be hailed when an older save did not keep where they went ashore", () => {
@@ -372,6 +410,19 @@ describe("a survivor's topics", () => {
 		const old = lead(TIP, s.world.gameTime - DERELICT_SALVAGER_S, food);
 		expect(met(withArcs(s, old), SURVIVOR).facts.reports).toEqual([]);
 	});
+
+	test("an arc that is no lead, or a lead that names no tip or place, is not passed on", () => {
+		const s = later(broughtHome());
+		const [arc] = Object.values(lead(TIP, s.world.gameTime, food));
+		const reports = (over: object) =>
+			met(withArcs(s, { [TIP]: { ...arc, ...over } }), SURVIVOR).facts.reports;
+		expect(reports({})).toHaveLength(1);
+		expect(reports({ followUp: undefined })).toEqual([]);
+		expect(
+			reports({ current: { ...arc.current, requesterName: undefined } }),
+		).toEqual([]);
+		expect(reports({ current: { ...arc.current, kind: "step" } })).toEqual([]);
+	});
 });
 
 describe("a tip turned down", () => {
@@ -420,8 +471,38 @@ describe("a tip turned down", () => {
 		expect(decline(s, "signal").world).toBe(s.world);
 		const open = withArcs(s, lead(TIP, s.world.gameTime, food)).commander
 			.requests;
-		const journal = { before: open, after: open };
-		expect(rememberDeclinedTip(s.world, journal, TIP, 0)).toBe(s.world);
+		const none = withArcs(s, {}).commander.requests;
+		const gone = withArcs(s, dropped).commander.requests;
+		const [arc] = Object.values(lead(TIP, 0, food));
+		const step = withArcs(s, {
+			[TIP]: { ...arc, current: { kind: "step", offerId: "x" } },
+		}).commander.requests;
+		for (const [before, after] of [
+			[open, open],
+			[open, none],
+			[none, gone],
+			[gone, gone],
+			[step, gone],
+		])
+			expect(rememberDeclinedTip(s.world, { before, after }, TIP, 0)).toBe(
+				s.world,
+			);
+	});
+
+	test("is found among others the two have already spoken about", () => {
+		const s = decline(later(talk(later(broughtHome()), SURVIVOR)));
+		const [row] = s.world.galaxies[0].missingShipments;
+		const [mine] = row.memory!.contacts;
+		const [refusal] = mine.remarks!;
+		const opened = (remarks: Remark[]) => {
+			mine.remarks = remarks;
+			return opening(s);
+		};
+		const old = remarkOf("tip-declined", mine.lastAtS! - 1);
+		expect(opened([old, refusal])).toEqual([SURVIVOR_LINES.tipDeclined]);
+		expect(opened([remarkOf("report-carried", refusal.atS)])).toEqual([
+			SURVIVOR_LINES.again,
+		]);
 	});
 });
 
@@ -451,7 +532,7 @@ describe("the buyer of a flight recording", () => {
 		expect(opening(s, MERCHANT)).toEqual([
 			said(BUYER_LINES.binding, { time: "7 hours" }),
 		]);
-		expect(opening(later(s, EXCLUSIVE_WINDOW_S), MERCHANT)).toEqual([
+		expect(opening(later(s, EXCLUSIVE_WINDOW_S - 3600), MERCHANT)).toEqual([
 			BUYER_LINES.kept,
 		]);
 	});
@@ -480,6 +561,30 @@ describe("the buyer of a flight recording", () => {
 		]);
 	});
 
+	test("is asked about each recording by its own promise", () => {
+		const s = later(act(copied(), "recording-exclusive"));
+		const { memory } = s.world.galaxies[0].missingShipments[0];
+		const [promise] = memory!.promises;
+		const [receipt] = memory!.receipts;
+		const deals = (promises: object[], receipts: object[] = [receipt]) =>
+			dealsIn(
+				{ ...memory!, promises, receipts } as typeof memory,
+				s.world.gameTime,
+			).map(({ how }) => how);
+		expect(deals([promise])).toEqual(["binding"]);
+		for (const other of [
+			{ kind: "passage" },
+			{ subject: "another" },
+			{ beneficiary: "authority" },
+			{ kind: "passage", subject: "another" },
+			{ kind: "passage", beneficiary: "authority" },
+			{ subject: "another", beneficiary: "authority" },
+		])
+			expect(deals([{ ...promise, ...other }])).toEqual(["sold"]);
+		expect(deals([], [{ ...receipt, buyer: "a stranger" }])).toHaveLength(0);
+		expect(dealsIn(undefined, 0)).toEqual([]);
+	});
+
 	test("remembers an ordinary sale and a recording given for nothing", () => {
 		expect(opening(act(copied(), "recording-merchant"), MERCHANT)).toEqual([
 			BUYER_LINES.sold,
@@ -505,10 +610,63 @@ describe("the buyer of a flight recording", () => {
 		expect(radioTo(tip("authority"), MERCHANT).says()).toEqual([
 			"End the call",
 		]);
-		expect(met(s, MERCHANT).party).toMatchObject({
+		const { party, refuses, remarks, row } = met(s, MERCHANT);
+		expect(party).toEqual({
+			id: MERCHANT,
+			type: "person",
 			name: stationName(binding.to),
 			does: "merchant",
 		});
+		expect([refuses, remarks]).toEqual([false, []]);
+		expect(row).toBe(s.world.galaxies[0].missingShipments[0]);
+	});
+
+	test("passes on a word about goods as well", () => {
+		const s = later(act(copied(), "recording-merchant"), 600);
+		const tip = lead(`followup:${ID}:buyer`, s.world.gameTime, food);
+		expect(met(withArcs(s, tip), MERCHANT).facts.reports).toHaveLength(1);
+	});
+
+	test("of two recordings passes on a tip from either", () => {
+		const s = act(copied(), "recording-merchant");
+		const [row] = s.world.galaxies[0].missingShipments;
+		const second = structuredClone(row);
+		second.binding.voyage += 1;
+		s.world.galaxies[0].missingShipments = [row, second];
+		for (const each of [row, second]) {
+			const id = `followup:${memoryIncidentId(each)}:buyer`;
+			const tip = lead(id, s.world.gameTime, food);
+			expect(met(withArcs(s, tip), MERCHANT).facts.reports).toHaveLength(1);
+		}
+	});
+
+	test("in the list and in an incident is one buyer, who judges by all deals", () => {
+		const s = act(copied(), "recording-merchant");
+		const soldAtS = met(s, MERCHANT).atS;
+		const listed = (how: "kept" | "shared", atS: number, lastAtS: number) => {
+			const next = structuredClone(later(s));
+			next.world.galaxies[0].knownPeople = [
+				{
+					id: MERCHANT,
+					lastAtS,
+					remarks: [remarkOf("report-carried", 1)],
+					dealt: { how, atS },
+				},
+			];
+			return next;
+		};
+		const newer = listed("kept", soldAtS + 30, soldAtS + 40);
+		expect(opening(newer, MERCHANT)).toEqual([BUYER_LINES.kept]);
+		expect(met(newer, MERCHANT)).toMatchObject({
+			atS: soldAtS + 40,
+			remarks: [{ topic: "report-carried" }],
+		});
+		const same = listed("shared", soldAtS, soldAtS);
+		expect(opening(same, MERCHANT)).toEqual([BUYER_LINES.sold]);
+		const broken = breached(600);
+		broken.world.galaxies[0].knownPeople = newer.world.galaxies[0].knownPeople;
+		const tip = lead(`followup:${ID}:buyer`, broken.world.gameTime, food);
+		expect(met(withArcs(broken, tip), MERCHANT).facts.reports).toEqual([]);
 	});
 });
 
@@ -562,6 +720,17 @@ describe("a station", () => {
 		expect(greeting(reload(next), binding.to)).toEqual([
 			`${stationName(binding.to)} approach control. Thanks for the report you carried in. Go ahead.`,
 		]);
+	});
+
+	test("thanks for the latest deed, in whatever order they are kept", () => {
+		const world = structuredClone(later(claimed()).world);
+		const [known] = world.galaxies[0].knownPeople!;
+		const [cargo] = known.remarks;
+		known.lastAtS = 0;
+		known.remarks = [cargo, remarkOf("report-carried", cargo.atS - 1)];
+		expect(
+			stationVoice(world, 0, party(binding.to)).speaker.opening[0],
+		).toContain("Thanks for returning");
 	});
 
 	test("is not in the save until there is something to remember", () => {
@@ -627,6 +796,12 @@ describe("the limits", () => {
 		expect(names(withPerson(only, station(300)))).not.toContain("p8");
 		expect(withPerson(only, person(9))).toHaveLength(PEOPLE_KEPT);
 		expect(names(withPerson(only, person(9)))).toContain("p8");
+		const tied = [{ ...person(8), id: "first" }, person(8), ...people];
+		expect(names(withPerson(tied, station(300)))).not.toContain("first");
+	});
+
+	test("a remark names a good only when there is one", () => {
+		expect(Object.keys(remarkOf("report-carried", 1))).not.toContain("good");
 	});
 });
 
@@ -674,6 +849,24 @@ describe("an incident the galaxy lets go", () => {
 		});
 	});
 
+	test("hands on what they last said and refused, and nobody still in a pod", () => {
+		const s = talk(later(broughtHome()), SURVIVOR);
+		const refusal = remarkOf("tip-declined", s.world.gameTime);
+		s.world.galaxies[0].missingShipments[0].memory!.contacts[0].remarks = [
+			refusal,
+		];
+		expect(moved(s).world.galaxies[0].knownPeople).toMatchObject([
+			{ id: SURVIVOR, lastAtS: s.world.gameTime, remarks: [refusal] },
+		]);
+		const unmet = after(act(copied(), "recording-merchant"));
+		unmet.env.missingShipments[0].items.pod.state = "held";
+		expect(
+			settledIncidents(47, unmet.env, unmet.world.gameTime).knownPeople!.map(
+				({ id }) => id,
+			),
+		).toEqual([MERCHANT]);
+	});
+
 	test("hands its buyers on with the last deal", () => {
 		const s = moved(act(copied(), "recording-merchant"));
 		expect(opening(s, MERCHANT)).toEqual([BUYER_LINES.sold]);
@@ -700,9 +893,13 @@ describe("an incident the galaxy lets go", () => {
 					],
 				},
 				world.gameTime,
-			).knownPeople!.find(({ id }) => id === MERCHANT)!.dealt!.how;
-		expect(known(world.gameTime)).toBe("kept");
-		expect(known(0)).toBe("sold");
+			).knownPeople!.find(({ id }) => id === MERCHANT)!;
+		const now = world.gameTime;
+		expect(known(now)).toMatchObject({ lastAtS: now, dealt: { how: "kept" } });
+		const { lastAtS, dealt } = known(0);
+		expect(dealt!.how).toBe("sold");
+		expect(lastAtS).toBe(dealt!.atS);
+		expect(known(lastAtS).dealt!.how).toBe("sold");
 	});
 
 	test("is not let go while a passage is promised or an introduction is fresh", () => {
@@ -763,6 +960,51 @@ describe("the save", () => {
 		expect(again.galaxies[0].knownPeople).toEqual(people as KnownPerson[]);
 	});
 
+	test("keeps a full list, a full page of remarks, the first second and a long id", () => {
+		const id = (n: number) => SURVIVOR.replace(/:(\d+)\//, `:${100 + n}/`);
+		const zero = known({
+			lastAtS: 0,
+			remarks: Array(REMARKS_KEPT).fill(remarkOf("report-carried", 0)),
+		});
+		const long = survivor({ id: id(1).padEnd(256, "x") });
+		const far = survivor({
+			id: "0:12:station-trade/traffic-00:34:56/Freighter survivor",
+		});
+		const { index } = generateGalaxy(47, 0).systems.find(
+			(s) => s.index > 9 && generateContents(s).stations.length,
+		)!;
+		const [there] = generateContents(
+			generateGalaxy(47, 0).systems[index],
+		).stations;
+		const distant = known({ id: carrierKey(index, there.localCarrierId) });
+		const people = [zero, long, far, distant];
+		for (let n = 2; people.length < PEOPLE_KEPT; n++)
+			people.push(survivor({ id: id(n) }) as KnownPerson);
+		expect(load(people).galaxies[0].knownPeople).toEqual(
+			people as KnownPerson[],
+		);
+	});
+
+	test("a survivor in any incident is refused a second record", () => {
+		const { world } = fresh();
+		const [row] = world.galaxies[0].missingShipments;
+		const other = structuredClone(row);
+		other.binding.voyage += 1;
+		for (const rows of [
+			[row, other],
+			[other, row],
+		])
+			expect(() =>
+				parseKnownPeople(
+					[survivor({ id: SURVIVOR })],
+					47,
+					0,
+					world.gameTime,
+					rows,
+				),
+			).toThrow("also in an incident");
+	});
+
 	test("without the list is byte for byte what it was, and an empty list is not written", () => {
 		const { world } = fresh();
 		const text = JSON.stringify(serializeWorld(world));
@@ -781,6 +1023,11 @@ describe("the save", () => {
 		["an unknown field", [known({ mood: 1 })], "unknown mood"],
 		["no id", [known({ id: 4 })], "no id"],
 		["a long id", [known({ id: `2:${"x".repeat(300)}` })], "no id"],
+		["text before an id", [known({ id: `x${REFINERY}` })], "is nobody"],
+		["text after an id", [buyer({ id: `${MERCHANT}/x` })], "is nobody"],
+		["text before a survivor", [survivor({ id: `x${SURVIVOR}` })], "is nobody"],
+		["text after a survivor", [survivor({ id: `${SURVIVOR}/x` })], "is nobody"],
+		["a nameless survivor", [survivor({ id: `${ID}/ ` })], "is nobody"],
 		["no such station", [known({ id: "2:nowhere" })], "is nobody"],
 		["no such system", [known({ id: "9999:x" })], "is nobody"],
 		[
@@ -827,6 +1074,15 @@ describe("the save", () => {
 		[
 			"an unknown topic",
 			[known({ remarks: [{ topic: "toString", kind: "told", atS: 1 }] })],
+			"unknown remark",
+		],
+		[
+			"a topic in a list",
+			[
+				known({
+					remarks: [{ topic: ["report-carried"], kind: "kindness", atS: 1 }],
+				}),
+			],
 			"unknown remark",
 		],
 		[
@@ -890,7 +1146,8 @@ describe("the save", () => {
 			[survivor({ rescued: { how: "aboard" } })],
 			"unknown ending",
 		],
-		["a rescue as text", [survivor({ rescued: "home" })], "is not a record"],
+		["a rescue as text", [survivor({ rescued: "home" })], "the rescue of"],
+		["a deal as text", [buyer({ dealt: "sold" })], "the deal of"],
 		[
 			"thanked as text",
 			[survivor({ rescued: { how: "home", thanked: "yes" } })],
@@ -1061,12 +1318,36 @@ describe("what an incident already remembers of a person", () => {
 		expect(() =>
 			rememberIncident(s.world, 0, ID, { ...memory, contacts: renamed }),
 		).toThrow();
+		const metAt = (atS: number) => () =>
+			rememberIncident(s.world, 0, ID, {
+				...memory,
+				contacts: [{ ...contacts[0], atS }, contacts[1]],
+			});
+		expect(metAt(contacts[0].atS)).not.toThrow();
+		expect(metAt(contacts[0].atS + 1)).toThrow();
+		contacts[0].atS = s.world.gameTime + 1;
+		expect(metAt(contacts[0].atS)).toThrow();
 		expect(change({ fact: "rescue" })).toThrow();
 		expect(change({ atS: memoryOf(s).contacts[1].atS + 1 })).toThrow();
 		expect(change({ lastAtS: undefined })).toThrow();
 		expect(change({ lastAtS: s.world.gameTime - 1 })).toThrow();
 		expect(change({ ashore: undefined })).toThrow();
 		expect(change({ ashore: home })).toThrow();
+	});
+
+	test("does not lend one person another's words or promises", () => {
+		const s = structuredClone(taken());
+		const memory = memoryOf(s);
+		const [mine] = memory.promises;
+		const place = () => met(s, SURVIVOR).place;
+		for (const other of [{ subject: "Mara" }, { kind: "exclusive" as const }]) {
+			memory.promises = [{ ...mine, ...other, status: "settled" }, mine];
+			expect(place()).toBe("aboard");
+		}
+		const spokeAtS = memory.contacts[0].atS + 5;
+		memory.contacts[0].lastAtS = spokeAtS;
+		memory.contacts.unshift({ name: "Mara", fact: "x", atS: 1, lastAtS: 1 });
+		expect(met(s, SURVIVOR).atS).toBe(spokeAtS);
 	});
 
 	test("a survivor met without a passage rests on the rescue", () => {
@@ -1113,6 +1394,9 @@ test("the page keeps what passed between them, and a person once", () => {
 		REFINERY,
 		remarkOf("report-carried", s.world.gameTime),
 	);
+	const [row] = world.galaxies[0].missingShipments;
+	const refusal = remarkOf("tip-declined", row.memory!.facts[0].atS - 1);
+	row.memory!.contacts[0].remarks = [refusal];
 	const m = memories({ ...s, world });
 	const people = metPeople([...rememberedIn(m, 0), ...stationsMet(m, 0)]);
 	expect(people.map(({ party }) => party.name)).toEqual([
@@ -1120,10 +1404,64 @@ test("the page keeps what passed between them, and a person once", () => {
 		stationName(binding.to),
 	]);
 	expect(people[1].party.does).toBe("approach control");
-	expect(people[1].parts.map(({ lines }) => lines[0].text)).toEqual([
-		"You carried in a distress report.",
-	]);
+	const atS = s.world.gameTime;
+	expect(people[1]).toEqual({
+		party: {
+			id: REFINERY,
+			type: "station",
+			name: stationName(binding.to),
+			does: "approach control",
+		},
+		atS,
+		parts: [
+			{
+				atS,
+				lines: [{ by: "ship", text: "You carried in a distress report.", atS }],
+			},
+		],
+	});
+	expect(people[0].parts[0].lines[0].text).toBe("You turned down their tip.");
 	expect(
 		people[0].parts.flatMap(({ lines }) => lines.map(({ text }) => text)),
 	).toContain(`Passage to ${HOME}: settled.`);
+});
+
+test("the page names returned cargo, and gives a buyer nothing of the survivor's", () => {
+	const s = structuredClone(act(copied(), "recording-merchant"));
+	const [row] = s.world.galaxies[0].missingShipments;
+	row.memory!.facts[0].knower = "merchant";
+	const world = stationRemembers(
+		s.world,
+		0,
+		REFINERY,
+		remarkOf("cargo-returned", s.world.gameTime, "Food"),
+	);
+	const m = memories({ ...s, world });
+	const buyer = rememberedIn(m, 0).filter(({ party }) => party.id === MERCHANT);
+	const [merchant, station] = metPeople([...buyer, ...stationsMet(m, 0)]);
+	expect(merchant.parts).toEqual([]);
+	expect(station.parts[0].lines[0].text).toBe("You returned their food.");
+	const people = [...world.galaxies[0].knownPeople!];
+	world.galaxies[0].knownPeople = [
+		...people,
+		{ id: MERCHANT, lastAtS: 1, remarks: [], dealt: { how: "sold", atS: 1 } },
+		{ id: `${ID}9/A`, lastAtS: 1, remarks: [], rescued: { how: "home" } },
+	];
+	expect(stationsMet({ world }, 0)).toHaveLength(1);
+	expect(stationsMet({ world: s.world }, 0)).toEqual([]);
+});
+
+test("a call reaches the right one of two incidents", () => {
+	const s = later(broughtHome());
+	const [row] = s.world.galaxies[0].missingShipments;
+	const inPod = structuredClone(fresh().world.galaxies[0].missingShipments[0]);
+	inPod.binding.voyage += 1;
+	s.world.galaxies[0].missingShipments = [inPod, row];
+	const next = rememberTalk(s.world, 0, SURVIVOR, s.world.gameTime);
+	const [first, second] = next.galaxies[0].missingShipments;
+	expect(first.memory).toBeUndefined();
+	expect(second.memory!.contacts[0].lastAtS).toBe(s.world.gameTime);
+	expect(rememberTalk(s.world, 0, SURVIVOR.replace("survivor", "x"), 0)).toBe(
+		s.world,
+	);
 });

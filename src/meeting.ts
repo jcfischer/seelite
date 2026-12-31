@@ -44,9 +44,7 @@ export function withRemark(
 ): Remark[] {
 	if (remarks.length < REMARKS_KEPT) return [...remarks, added];
 	const [oldest] = FORGOTTEN_FIRST.flatMap((kind) =>
-		remarks
-			.filter((remark) => remark.kind === kind)
-			.sort((a, b) => a.atS - b.atS),
+		remarks.filter((remark) => remark.kind === kind),
 	);
 	return [...remarks.filter((remark) => remark !== oldest), added];
 }

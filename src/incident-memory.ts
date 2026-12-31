@@ -170,12 +170,7 @@ function checkContact(
 	if (c.remarks !== undefined) parseRemarks(c.remarks, [c.atS, now], refuse);
 	if (c.ashore === undefined) return;
 	parsePlace(c.ashore, seed, refuse);
-	if (
-		!promises.some(
-			(p) =>
-				p.kind === "passage" && p.subject === c.name && p.status === "broken",
-		)
-	)
+	if (!promises.some((p) => p.subject === c.name && p.status === "broken"))
 		refuse("went ashore without a broken passage");
 }
 function checkBreach(

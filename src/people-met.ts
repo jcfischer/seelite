@@ -39,7 +39,9 @@ const remarked = ({ remarks }: Pick<Remembered, "remarks">): TalkPart[] =>
 		lines: [
 			{
 				by: "ship",
-				text: REMARK_LINES[topic].replace("{good}", (good ?? "").toLowerCase()),
+				text: good
+					? REMARK_LINES[topic].replace("{good}", good.toLowerCase())
+					: REMARK_LINES[topic],
 				atS,
 			},
 		],
