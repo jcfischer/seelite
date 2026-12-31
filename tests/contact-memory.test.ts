@@ -760,6 +760,15 @@ describe("the buyer of a flight recording", () => {
 			atS: soldAtS + 40,
 			remarks: [{ topic: "report-carried" }],
 		});
+		const reloaded = parseSave(
+			JSON.parse(JSON.stringify(serializeSave(newer))),
+		);
+		expect(opening(reloaded, MERCHANT)).toEqual([BUYER_LINES.kept]);
+		expect(
+			metPeople(rememberedIn(memories(reloaded), 0)).filter(
+				({ party }) => party.id === MERCHANT,
+			),
+		).toHaveLength(1);
 		const same = listed("shared", soldAtS, soldAtS);
 		expect(opening(same, MERCHANT)).toEqual([BUYER_LINES.sold]);
 		const broken = breached(600);
