@@ -37,6 +37,13 @@ export function moduleOrder(
 		(module.grade === "E" &&
 			(module.module === "docking-computer" ||
 				module.module === "long-range-scanner"));
+	return materialOrder(input, terms, reserve);
+}
+export function materialOrder(
+	input: ConsoleInput,
+	terms: YardQuote,
+	reserve = false,
+) {
 	const stockTrades = [];
 	const shortages = [];
 	for (const { good, missingT } of terms.components) {

@@ -57,6 +57,7 @@ import type { HoldBids, HoldSummary } from "./hold";
 import { escapeHtml } from "./escape-html";
 import { outfittingBody } from "./outfitting-view";
 import type { OutfittingScreen } from "./outfitting";
+import { encodeHullPress } from "./yard-order";
 import { yardTermsText } from "./yard-terms";
 import { HOLD_STYLE, holdBody } from "./hold-view";
 import {
@@ -1665,7 +1666,7 @@ export class LiveCockpit {
 		credits: number,
 	) {
 		const cr = (value: number) => Math.round(value).toLocaleString("en-US");
-		const row = (offer: HullOffer) => {
+		const row = (offer: HullOffer, useHold = true) => {
 			const name = escapeHtml(offer.hull.toUpperCase());
 			const net =
 				offer.netCr >= 0
@@ -1679,7 +1680,11 @@ export class LiveCockpit {
 				note = `REACHES ${systems} SYSTEM${systems === 1 ? "" : "S"}${
 					soldT > 0 ? ` · SELLS ${soldT} t` : ""
 				}`;
-				action = `<button class="lc-station-action" type="button" data-live-station-action="buy-hull" data-live-station-name="${escapeHtml(offer.hull)}">BUY</button>`;
+				const payload = encodeHullPress(offer, useHold);
+				const label = offer.fromHold?.length
+					? "BUY WITH " + offer.fromHold.join(", ") + " FROM HOLD"
+					: "BUY";
+				action = `<button class="lc-station-action" type="button" data-live-station-action="buy-hull" data-live-station-name="${escapeHtml(payload)}">${escapeHtml(label)}</button>`;
 			} else {
 				note = hullRefusalNote(offer, credits);
 				action =
@@ -1689,13 +1694,13 @@ export class LiveCockpit {
 							? '<span class="lc-station-locked">LOCKED</span>'
 							: '<span class="lc-station-locked">—</span>';
 			}
-			return `<div class="lc-station-row" data-live-hull-row="${escapeHtml(offer.hull)}" data-live-hull-reason="${offer.reason ?? ""}"><span>${name}${offer.manufacture ? `<small>${escapeHtml(yardTermsText(offer.manufacture))}</small>` : ""}</span><span class="lc-station-cell">${offer.listCr > 0 ? `${cr(offer.listCr)} Cr` : "—"}</span><span class="lc-station-cell" data-live-hull-net>${offer.reason === "hull-owned" ? "—" : net}</span><span class="lc-station-cell${offer.accepted ? "" : " lc-station-locked"}" data-live-hull-note>${escapeHtml(note)}</span>${action}</div>`;
+			return `<div class="lc-station-row" data-live-hull-row="${escapeHtml(offer.hull)}${useHold ? "" : "-without-hold"}" data-live-hull-reason="${offer.reason ?? ""}"><span>${name}${useHold ? "" : " · NO HOLD CONTRIBUTION"}${offer.manufacture ? `<small>${escapeHtml(yardTermsText(offer.manufacture))}</small>` : ""}</span><span class="lc-station-cell">${offer.listCr > 0 ? `${cr(offer.listCr)} Cr` : "—"}</span><span class="lc-station-cell" data-live-hull-net>${offer.reason === "hull-owned" ? "—" : net}</span><span class="lc-station-cell${offer.accepted ? "" : " lc-station-locked"}" data-live-hull-note>${escapeHtml(note)}</span>${action}</div>`;
 		};
 		const tradeIn = yard.offers.find((offer) => offer.hull !== yard.flown);
 		const head = tradeIn
 			? `<p class="lc-station-hold" data-live-hull-trade-in>TRADE-IN · ${escapeHtml(yard.flown.toUpperCase())} · ${cr(tradeIn.tradeInCr)} Cr</p>`
 			: "";
-		return `<div class="lc-station-shipyard" data-live-station-shipyard>${head}${yard.projectHtml ?? ""}<div class="lc-station-row lc-station-head"><span>HULL</span><span class="lc-station-cell">LIST</span><span class="lc-station-cell">NET</span><span class="lc-station-cell">FROM HERE</span><span>ACTION</span></div>${yard.offers.map(row).join("")}</div>`;
+		return `<div class="lc-station-shipyard" data-live-station-shipyard>${head}${yard.projectHtml ?? ""}<div class="lc-station-row lc-station-head"><span>HULL</span><span class="lc-station-cell">LIST</span><span class="lc-station-cell">NET</span><span class="lc-station-cell">FROM HERE</span><span>ACTION</span></div>${yard.offers.map((o) => row(o) + (o.withoutHold ? row(o.withoutHold, false) : "")).join("")}</div>`;
 	}
 
 	private equipment(
@@ -1819,6 +1824,8 @@ function firstDayBody(panel: FirstDayPanel | undefined): string {
 
 function hullRefusalNote(offer: HullOffer, credits: number): string {
 	switch (offer.reason) {
+		case "insufficient-shelf":
+			return "Station short " + offer.shortages?.join(", ");
 		case "exclusive-damaged":
 			return "EXCLUSIVE SERVICE DAMAGED";
 		case "market-damaged":

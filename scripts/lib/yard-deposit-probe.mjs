@@ -27,7 +27,7 @@ export async function yardDepositProbe(page, check, out) {
 		);
 		const record = newCommanderRecord("courier", { systemIndex: home.r.index });
 		const account = acquire(
-			accountOf(record.state),
+			accountOf({ ...record.state, credits: 100000 }),
 			"Alloys",
 			3.5,
 			money.fromNumber(31),
@@ -88,6 +88,7 @@ export async function yardDepositProbe(page, check, out) {
 			);
 			return {
 				station,
+				goods: g.consoleInput(g.dockedStationContext()).stockMovements ?? {},
 				held: commanderHold(g.commander, 0).usedT,
 				cash: g.commander.credits,
 				hull: g.commander.hull,
@@ -195,5 +196,58 @@ export async function yardDepositProbe(page, check, out) {
 		JSON.stringify(last),
 	);
 	await page.screenshot({ path: `${out}/yard-deposit.png` });
+	const quote = await page.evaluate(async () => {
+		const g = window.__seelite;
+		const { hullOffer } = await import("/src/station-commerce.ts");
+		const o = hullOffer(g.consoleInput(g.dockedStationContext()), "freighter");
+		const row = document.querySelector('[data-live-hull-row="freighter"]');
+		if (!o.accepted) throw Error(row.textContent);
+		if (
+			JSON.parse(row.querySelector("button").dataset.liveStationName).ticket !==
+			o.ticket
+		)
+			throw Error("Price changed before purchase");
+		return {
+			net: o.netCr,
+			materials: o.manufacture.components,
+			visible: row.querySelector("[data-live-hull-net]").textContent,
+			seed: g.world.seed,
+		};
+	});
+	check(
+		"the two deliveries reduce the freighter bill on the purchase row",
+		quote.visible === quote.net.toLocaleString("en-US") + " Cr" &&
+			quote.materials.find((c) => c.good === "Alloys").suppliedT ===
+				last.deposited,
+		JSON.stringify({ station: last.station, quote }),
+	);
+	await page.locator('[data-live-hull-row="freighter"] button').click();
+	await page.waitForFunction(
+		() => window.__seelite.stationConsoleMessage === "Hull purchased.",
+	);
+	const bought = await state();
+	await reload();
+	const restored = await state();
+	for (const [step, current] of [
+		["purchase", bought],
+		["reload", restored],
+	]) {
+		check(
+			"the freighter, charged wallet, remaining hold and yard stock agree with the quote at " +
+				step,
+			current.station === last.station &&
+				current.hull === "freighter" &&
+				current.cash === last.cash - quote.net &&
+				current.held === last.held &&
+				!current.project &&
+				quote.materials.every(
+					(c) =>
+						(current.goods[c.good] ?? 0) ===
+						(last.goods[c.good] ?? 0) - c.missingT,
+				),
+			JSON.stringify({ ...current, text: undefined }),
+		);
+	}
+	await page.screenshot({ path: out + "/yard-order.png" });
 	return { reload, click, openTab };
 }

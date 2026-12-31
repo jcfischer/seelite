@@ -216,7 +216,11 @@ test("a failed hull purchase preserves every deposited share; success consumes o
 	expect(refused.commander).toBe(poor.commander);
 	const offer = hullOffer(i, "freighter");
 	expect(offer.manufacture!.components[0].suppliedT).toBe(4);
-	const out = act(i, { type: "buy-hull", hull: "freighter" });
+	const out = act(i, {
+		type: "buy-hull",
+		hull: "freighter",
+		ticket: offer.ticket,
+	});
 	expect(out.accepted).toBe(true);
 	expect(out.commander.cargo.Alloys).toBe(0.5);
 	expect(out.commander.yardProjects).toBeUndefined();
@@ -761,7 +765,11 @@ test("a fractional purchase surplus remains reclaimable and a missing zero basis
 	const { Alloys: _, ...basis } = a.basis;
 	i = { ...i, commander: withAccount(i.commander, { ...a, basis }) };
 	expect(replay(i).commander.state.cargo.Alloys).toBeUndefined();
-	const bought = act(i, { type: "buy-hull", hull: "freighter" });
+	const bought = act(i, {
+		type: "buy-hull",
+		hull: "freighter",
+		ticket: hullOffer(i, "freighter").ticket,
+	});
 	expect(bought.accepted).toBe(true);
 	const p = bought.commander.yardProjects![0];
 	expect(p.status).toBe("returns");
@@ -802,9 +810,17 @@ test("the durable candidate checks its galaxy, seed, system and current market c
 	let contrasts = 0;
 	for (const seconds of [37, 75, 181, 499, 913, 7200]) {
 		const at = { ...e, world: { ...e.world, gameTime: seconds } };
-		const action = { type: "buy-hull", hull: "freighter" } as const;
+		const action = {
+			type: "buy-hull",
+			hull: "freighter",
+			ticket: hullOffer({ ...i, gameTimeMin: seconds / 60 }, "freighter")
+				.ticket,
+		} as const;
 		const expected = act({ ...i, gameTimeMin: seconds / 60 }, action);
-		const wrongClock = act({ ...i, gameTimeMin: seconds * 60 }, action);
+		const wrongClock = hullOffer(
+			{ ...i, gameTimeMin: seconds * 60 },
+			"freighter",
+		);
 		if (expected.commander.credits !== wrongClock.commander.credits)
 			contrasts++;
 		expect(yardCommerceEnvelope(at, i, action).commander.state).toEqual(
