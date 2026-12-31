@@ -53,7 +53,7 @@ const flight = (
 		rel: world(from),
 		vRel: v3(),
 		nose: world(nose),
-		up: world(v3(1, 0, 0)),
+		up: world(Math.abs(nose.x) > 0.5 ? v3(0, 0, 1) : v3(1, 0, 0)),
 	},
 	rates: { pitch: 0, yaw: 0, roll: 0 },
 	state: STATE,

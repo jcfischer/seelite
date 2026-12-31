@@ -578,10 +578,14 @@ export interface Motion {
  *
  * A turn of π or more inside one step cannot be told from its short way round;
  * at `MAX_DT` that is 31 rad/s, ten times any hull's rate.
+ *
+ * `reachKm` is given with part of a solid's primitives: the reach of them all.
+ * The sweep's steps are sized by it, so the part is met just as in the whole.
  */
 export interface SolidMotion extends Motion {
 	primitives: readonly Primitive[];
 	ghostsWhole?: boolean;
+	reachKm?: number;
 }
 
 /** A radial rock, in unit-bound pieces, placed and scaled in kilometres. */
@@ -931,6 +935,12 @@ function solidIndex(primitives: readonly Primitive[]) {
 	}
 	return found;
 }
+/** The grid a long list of primitives is searched through, or `null` for one
+ *  short enough to walk. */
+export const primitiveGrid = (
+	primitives: readonly Primitive[],
+): BoxGrid | null =>
+	primitives.length > INDEXED_ABOVE ? solidIndex(primitives).grid : null;
 const solidReachKm = (primitives: readonly Primitive[]) =>
 	solidIndex(primitives).reach;
 
@@ -940,7 +950,7 @@ function nearPrimitives(
 	spin: Spin,
 	reach: number,
 ): readonly Primitive[] {
-	const { grid } = solidIndex(solid.primitives);
+	const grid = primitiveGrid(solid.primitives);
 	if (!grid) return solid.primitives;
 	const local = (pose: Pose, p: Vec3) => {
 		const d = sub(p, pose.origin);
@@ -1037,7 +1047,8 @@ function rockReach(rock: RockSolid): number {
 
 /** A solid's bounding reach, including a radial rock's scaled pieces. */
 export function solidReach(solid: Solid): number {
-	return isRock(solid) ? rockReach(solid) : solidReachKm(solid.primitives);
+	if (isRock(solid)) return rockReach(solid);
+	return solid.reachKm ?? solidReachKm(solid.primitives);
 }
 
 function getOrInsert<K, V>(

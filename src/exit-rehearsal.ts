@@ -3,6 +3,7 @@ import type { AttitudeFollower } from "./attitude-hold";
 import {
 	type Primitive,
 	type SolidMotion,
+	reachKm,
 	shipPose,
 	sweepShip,
 } from "./collision";
@@ -24,6 +25,7 @@ import {
 	speedDemand,
 	stepHull,
 } from "./sim";
+import { type NearSolids, nearSolids, toSweep } from "./near-solids";
 import { type StationEnd, stagedMotion, stationMotions } from "./station-proxy";
 import { type Vec3, length, normalizeOr, rotateAbout, sub, v3 } from "./vec3";
 
@@ -102,8 +104,22 @@ function solidsAhead({ frame, gameTime, obstacles }: RehearsedFlight) {
 	};
 }
 
+function solidsNear(
+	{ obstacles }: RehearsedFlight,
+	between: (t0: number, t1: number) => SolidMotion[],
+) {
+	const wheels = obstacles.proxy.wheels ?? [];
+	const turnRate =
+		(2 * Math.PI * Math.abs(obstacles.spinRpm)) / 60 +
+		length(obstacles.swing) +
+		Math.max(0, ...wheels.map(({ rate }) => Math.abs(rate)));
+	const hubKm = Math.max(0, ...wheels.map(({ x, z }) => Math.hypot(x, z)));
+	return nearSolids(between, turnRate, hubKm);
+}
+
 interface RoomyHull {
 	roomKm: number;
+	reachKm: number;
 	primitives: readonly Primitive[];
 }
 
@@ -111,30 +127,30 @@ function roomKept(
 	hulls: readonly RoomyHull[],
 	bare: readonly Primitive[],
 	{ before, after }: { before: EntryPose; after: EntryPose },
-	solids: SolidMotion[],
+	near: NearSolids,
 	dt: number,
 ): { hull: RoomyHull; pos: Vec3; vel: Vec3 } | null {
 	const sweep = (primitives: readonly Primitive[], roomKm: number) => {
-		const swept = sweepShip(
-			{
-				primitives,
-				start: shipPose(before.rel, before.nose, before.up),
-				end: shipPose(after.rel, after.nose, after.up),
-				velStart: before.vRel,
-				velEnd: after.vRel,
-			},
-			solids,
-			dt,
-		);
-		const held = length(sub(swept.pos, after.rel)) > 0;
-		const touched = swept.impacts.length > 0 || (roomKm > 0 && held);
-		return { ...swept, touched };
+		const ship: SolidMotion = {
+			primitives,
+			start: shipPose(before.rel, before.nose, before.up),
+			end: shipPose(after.rel, after.nose, after.up),
+			velStart: before.vRel,
+			velEnd: after.vRel,
+		};
+		const { solids, inside } = toSweep(ship, near);
+		const { pos, vel, impacts, ghosts } = sweepShip(ship, solids, dt);
+		const held = length(sub(pos, after.rel)) > 0;
+		const touched = impacts.length > 0 || (roomKm > 0 && held);
+		return { pos, vel, touched, inside: inside || ghosts.length > 0 };
 	};
+	if (near.solids.length === 0)
+		return { hull: hulls[0], pos: after.rel, vel: after.vRel };
 	for (const hull of hulls) {
-		const { touched, ghosts, pos, vel } = sweep(hull.primitives, hull.roomKm);
+		const { touched, inside, pos, vel } = sweep(hull.primitives, hull.roomKm);
 		if (touched) continue;
-		// Stryker disable next-line ConditionalExpression,EqualityOperator: with no ghosts the bare hull meets nothing the larger one did not, so the second sweep only costs
-		if (ghosts.length > 0 && sweep(bare, hull.roomKm).touched) continue;
+		// Stryker disable next-line ConditionalExpression,EqualityOperator: outside every solid the bare hull meets nothing the larger one did not, so the second sweep only costs
+		if (inside && sweep(bare, hull.roomKm).touched) continue;
 		return { hull, pos, vel };
 	}
 	return null;
@@ -163,11 +179,12 @@ export function rehearseLeg(
 	const ahead = solidsAhead(input);
 	// Stryker disable next-line ConditionalExpression: sweeping every step meets the same solids and only costs more
 	const sweepS = roomsKm[0] === 0 ? dt : REHEARSAL_SWEEP_S;
-	const hulls: RoomyHull[] = roomsKm.map((roomKm) => ({
-		roomKm,
-		primitives:
-			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull,
-	}));
+	const nearAt = solidsNear(input, ahead.between);
+	const hulls: RoomyHull[] = roomsKm.map((roomKm) => {
+		const primitives =
+			roomKm > 0 ? input.hull.map((p) => roomy(p, roomKm)) : input.hull;
+		return { roomKm, primitives, reachKm: reachKm(primitives) };
+	});
 	let room = 0;
 	const follower = input.follower.copy();
 	const ship = { pos: { ...input.pose.rel }, vel: { ...input.pose.vRel } };
@@ -189,7 +206,7 @@ export function rehearseLeg(
 			hulls.slice(room),
 			input.hull,
 			{ before, after },
-			ahead.between(since, seconds),
+			nearAt([before.rel, after.rel], [since, seconds], hulls[room].reachKm),
 			seconds - since,
 		);
 		if (!kept) return false;
