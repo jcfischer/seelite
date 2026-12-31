@@ -22,6 +22,7 @@ import {
 import { STATION_GEOMETRY } from "./station";
 import { stationInterior } from "./station-interior";
 import { buildStationInterior, NAMEPLATE_NAME } from "./station-interior-mesh";
+import { buildCoriolisBraces } from "./coriolis-braces";
 import { bindCoriolisWeatheredSteel } from "./coriolis-weathered-steel";
 import { shared, disposeSubtree } from "./gpu-teardown";
 import { StationPlanetshine } from "./station-planetshine";
@@ -171,8 +172,10 @@ export function createIndustrialCoriolisBuilder(
 	const placed = template.clone(true);
 	placed.scale.setScalar(0.001);
 	const navigationMounts = coriolisMounts(placed);
+	const braces = buildCoriolisBraces(byName);
 	const build = (berthSeed: number, _color: number): StationMesh => {
 		const exterior = template.clone(true);
+		if (braces) exterior.add(braces.clone());
 		exterior.scale.setScalar(0.001);
 		exterior.traverse((o) => {
 			if (
