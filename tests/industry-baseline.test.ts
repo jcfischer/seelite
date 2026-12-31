@@ -426,6 +426,9 @@ test("a saved half unit loads as the lower stock", () => {
 	const halved = later(stocked({ Food: -33 }), 1);
 	expect(row(halved)!.goods.Food).toBe(-17);
 	expect(row(reload(halved))!.goods.Food).toBe(-17);
+	const wire = JSON.parse(JSON.stringify(serializeWorld(halved)));
+	wire.galaxies[0].freight.stations[port].goods.Food = -16;
+	expect(() => parseWorld(wire)).toThrow(`Food ${difference}`);
 });
 
 test("an immediate buy and sell pays the ordinary spread and leaves no goods behind", () => {

@@ -58,11 +58,8 @@ export function moveRecovering(
 export const disagreeingGood = (row: FreightStation, now: number) =>
 	Object.entries(row.recovery ?? {}).find(
 		([good, anchor]) =>
-			// Stryker disable next-line EqualityOperator: no decayed float is relied on to equal the threshold exactly. https://github.com/jcfischer/seelite/issues/1461
-			Math.abs(
-				(row.goods[good] ?? 0) - decayed(anchor.units, now - anchor.atS),
-			) >
-			0.5 + SPENT,
+			(row.goods[good] ?? 0) !==
+			wholeDifference(decayed(anchor.units, now - anchor.atS)),
 	)?.[0];
 
 /** Turns recovery on for one galaxy's freight; differences already there recover from `now`. */
