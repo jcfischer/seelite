@@ -13,7 +13,7 @@ import {
 } from "../src/market";
 import { newCommanderRecord } from "../src/save-envelope";
 import { transactAtStation, type ConsoleInput } from "../src/station-commerce";
-import { recoveryDue } from "../src/stock-recovery";
+import { recoveryDue, wholeDifference } from "../src/stock-recovery";
 import { FreighterIncident } from "../src/freighter-incident";
 import { generateContents } from "../src/system";
 import {
@@ -100,6 +100,20 @@ test("the live clock hands on a recovery only once a whole unit has moved", () =
 		});
 	expect(at(world.gameTime)).toBeNull();
 	expect(at(world.gameTime + 2)).toBeNull();
+	const firstUnitS = P * Math.log2(-shipped / (-shipped - 0.5));
+	const brink = advanceTo(world, world.gameTime + firstUnitS - 0.5);
+	const from = (now: number) =>
+		incident.advance({
+			world: brink,
+			now,
+			record,
+			lazyFreight: true,
+			shipPos: { x: 1e12, y: 0, z: 0 },
+			engaged: new Set(),
+			actors: [],
+		});
+	expect(from(brink.gameTime + 0.75)).toBeNull();
+	expect(row(from(brink.gameTime + 1)!)!.goods[good]).toBe(shipped + 1);
 	expect(row(at(world.gameTime + P)!)!.goods[good]).toBe(
 		Math.ceil(shipped / 2 - 0.5),
 	);
@@ -128,6 +142,88 @@ test("one port can settle while another still recovers", () => {
 	const after = later(both, 1.5);
 	expect(row(after, voyage.to)?.goods.Food).toBeUndefined();
 	expect(row(after)!.goods[good]).toBeLessThan(0);
+});
+
+test("a half unit reads as the lower stock and never as negative zero", () => {
+	expect(wholeDifference(2.5)).toBe(2);
+	expect(wholeDifference(-2.5)).toBe(-3);
+	expect(wholeDifference(-0.3)).toBe(0);
+});
+
+const step = (world: WorldState, periods: number, policy?: IndustryPolicy) =>
+	advanceTo(world, world.gameTime + periods * P, undefined, undefined, {
+		policy,
+		onStep: () => {},
+	});
+
+test("a step with the switch on keeps the anchor and opens no other galaxy", () => {
+	const world = dispatched(on);
+	const stepped = step(world, 1, on);
+	expect(row(stepped)!.recovery![good].atS).toBe(world.gameTime);
+	expect(stepped.galaxies[1].freight).toBeUndefined();
+	expect(step(dispatched(off), 1, on).galaxies[1].freight).toBeUndefined();
+	expect(step(world, 1).galaxies[0].freight!.recovering).toBe(true);
+	expect(step(world, 0).galaxies[0]).toBe(world.galaxies[0]);
+});
+
+test("one moved good is enough to be due, and settled ports are left alone", () => {
+	const world = commitFreight(stocked({ Food: 60, Textiles: 1 }), 0, yard, {
+		kind: "trade",
+		station: voyage.to,
+		good: "Food",
+		units: 1,
+	}).world;
+	const soon = world.gameTime + 60;
+	expect(recoveryDue(world.galaxies[0].freight, soon)).toBe(true);
+	expect(row(advanceTo(world, soon), voyage.to)).toBe(row(world, voyage.to));
+});
+
+test("a spent difference leaves the save only once nothing remains of it", () => {
+	const faded = later(stocked({ Food: 2 * QUANTITY_CAP }), 12);
+	expect(row(faded)!.goods).toEqual({});
+	expect(row(faded)!.recovery!.Food.units).toBeGreaterThan(0);
+	expect(row(reload(faded))!.recovery!.Food).toBeDefined();
+	expect(row(later(faded, 30))).toBeUndefined();
+});
+
+test("a row with a production event pending outlives its difference", () => {
+	const booked = commitFreight(before, 0, yard, {
+		kind: "produce",
+		station: port,
+		goods: { Food: 1 },
+		available: { Food: QUANTITY_CAP },
+		nextEventAtS: 1e9,
+	}).world;
+	expect(row(later(booked, 40))).toEqual({ goods: {}, nextEventAtS: 1e9 });
+});
+
+test("a movement is judged against the stock at its own time", () => {
+	const emptied = stocked({ Food: -QUANTITY_CAP });
+	const unread = { ...emptied, gameTime: emptied.gameTime + P };
+	const taken = commitFreight(unread, 0, yard, {
+		kind: "produce",
+		station: port,
+		goods: { Food: -1 },
+		available: { Food: QUANTITY_CAP },
+	});
+	expect(taken.refused).toBeUndefined();
+	expect(row(taken.world)!.goods.Food).toBe(-33);
+});
+
+test("enabling leaves contraband already in a save unanchored", () => {
+	const held = commitFreight(
+		before,
+		0,
+		{ ...off, manufacture: true },
+		{
+			kind: "produce",
+			station: port,
+			goods: { Narcotics: 10, Food: 10 },
+			available: {},
+		},
+	).world;
+	const enabled = step(held, 0, on);
+	expect(Object.keys(row(enabled)!.recovery!)).toEqual(["Food"]);
 });
 
 test("reads, small ticks and reloads agree with one long step", () => {
@@ -269,6 +365,21 @@ test("a save with a damaged recovery record is refused", () => {
 			f.stations[port].recovery![good].atS = 1e12;
 		}),
 	).toThrow(/recovery time/);
+	expect(
+		refusal((f) => {
+			Object.assign(f.stations[port], { recovery: 5 });
+		}),
+	).toThrow(/recovery is not an object/);
+	expect(
+		refusal((f) => {
+			Object.assign(f.stations[port].recovery![good], { extra: 1 });
+		}),
+	).toThrow(/recovery anchor: extra is not a declared field/);
+	expect(
+		refusal((f) => {
+			f.stations[port].recovery![good].units = -100;
+		}),
+	).toThrow(`${good} recovery is out of order or range`);
 });
 
 test("an immediate buy and sell pays the ordinary spread and leaves no goods behind", () => {

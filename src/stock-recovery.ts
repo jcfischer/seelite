@@ -29,6 +29,7 @@ const setAnchor = (
 	atS: number,
 ) => {
 	row.recovery ??= {};
+	// Stryker disable next-line EqualityOperator: no decayed float is relied on to equal the threshold exactly. https://github.com/jcfischer/seelite/issues/1461
 	if (Math.abs(units) < SPENT) delete row.recovery[good];
 	else row.recovery[good] = { units, atS };
 	if (!Object.keys(row.recovery).length) delete row.recovery;
@@ -77,6 +78,7 @@ const differs = (row: FreightStation, now: number) =>
 	Object.entries(row.recovery ?? {}).some(([good, anchor]) => {
 		const units = decayed(anchor.units, now - anchor.atS);
 		return (
+			// Stryker disable next-line EqualityOperator: no decayed float is relied on to equal the threshold exactly. https://github.com/jcfischer/seelite/issues/1461
 			Math.abs(units) < SPENT ||
 			wholeDifference(units) !== (row.goods[good] ?? 0)
 		);
@@ -96,6 +98,7 @@ export function recoverStock(state: FreightState, now: number): FreightState {
 		for (const [good, anchor] of Object.entries(held.recovery!)) {
 			const units = decayed(anchor.units, now - anchor.atS);
 			setWhole(row, good, wholeDifference(units));
+			// Stryker disable next-line EqualityOperator: no decayed float is relied on to equal the threshold exactly. https://github.com/jcfischer/seelite/issues/1461
 			if (Math.abs(units) < SPENT) setAnchor(row, good, 0, now);
 		}
 		const empty =

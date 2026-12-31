@@ -2570,6 +2570,7 @@ export const freightStock = (
 	);
 
 function recoverGalaxies(world: WorldState, enable: boolean): WorldState {
+	// Stryker disable next-line BooleanLiteral: true only copies an unchanged world, which advanceTo does anyway. https://github.com/jcfischer/seelite/issues/1461
 	let changed = false;
 	const galaxies = world.galaxies.map((env) => {
 		if (!env.freight) return env;
