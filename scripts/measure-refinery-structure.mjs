@@ -283,7 +283,7 @@ async function installRefineryControls(page, form, quality) {
 			g.trafficActors = [];
 			g.trafficInbound = [];
 			const station = g.world.system.contents.stations.find(
-				(s) => s.type === "shiprefinery",
+				(s) => s.type === "refinery",
 			);
 			if (station?.formId !== form) throw Error("Wrong refinery fixture");
 			const body = g.world.system.bodies.find((b) => b.id === station.id);
