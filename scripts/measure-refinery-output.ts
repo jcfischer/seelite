@@ -91,6 +91,7 @@ export function refineryOutputReport() {
 	return {
 		seed: f.before.seed,
 		station,
+		stockRecovery: !!shortage.galaxies[0].freight?.recovering,
 		missedMachineryT: lost.manifest!.find((l) => l.good === "Machinery")!
 			.tonnes,
 		restoredMachineryT:

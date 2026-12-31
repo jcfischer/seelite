@@ -61,7 +61,7 @@ export function moveRecovering(
 	const held = anchor
 		? remaining(row, good, anchor, now)
 		: (row.goods[good] ?? 0);
-	const next = held + decayed(units, now - atS);
+	const next = held + remaining(row, good, { units, atS }, now);
 	setAnchor(row, good, next, now);
 	setWhole(row, good, wholeDifference(next));
 }

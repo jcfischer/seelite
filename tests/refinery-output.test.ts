@@ -1,3 +1,4 @@
+import { carrierKey } from "../src/carrier-key";
 import { refineryOutputReport } from "../scripts/measure-refinery-output";
 import {
 	refine,
@@ -76,6 +77,7 @@ test("recipe replaces generic Alloys production but leaves other goods and posit
 test("missed Machinery leaves a half tonne. Resupply converts the three grades and carries exactly 100 kg", () => {
 	const result = refineryOutputReport();
 	expect(result).toMatchObject({
+		ttstockRecovery: false,
 		missedMachineryT: 10,
 		restoredMachineryT: 6,
 		withoutResupply: 0,
@@ -221,14 +223,14 @@ test("an active port inherits the recovered balance once and cannot postpone a r
 	moveRecovering(row, "Machinery", 0, { atS: period * 3, now: period * 3 });
 	expect(row.goods).toEqual({ Alloys: 4, Machinery: -1 });
 });
-test("the live clock wakes for an active refinery at its deadline", () => {
+function lazyClock(world: typeof start) {
 	const incident = new FreighterIncident(
 		{ isSaving: () => false, run: () => null },
 		{ adopt: () => {}, say: () => {}, repaint: () => {} },
 	);
-	const advance = (now: number) =>
+	return (now: number) =>
 		incident.advance({
-			world: start,
+			world,
 			now,
 			record: f.record,
 			lazyFreight: true,
@@ -236,6 +238,9 @@ test("the live clock wakes for an active refinery at its deadline", () => {
 			engaged: new Set(),
 			actors: [],
 		});
+}
+test("the live clock wakes for an active refinery at its deadline", () => {
+	const advance = lazyClock(start);
 	const due = start.gameTime + period;
 	expect(nextRefineryAt(undefined)).toBe(Infinity);
 	expect(nextRefineryAt(f.world.galaxies[0].freight)).toBe(Infinity);
@@ -368,19 +373,89 @@ test("a stock recovery still wakes the lazy flight clock without any manufacturi
 		{ freight: true, manufacture: false, recovery: true },
 		[f.voyage],
 	).world;
-	const incident = new FreighterIncident(
-		{ isSaving: () => false, run: () => null },
-		{ adopt: () => {}, say: () => {}, repaint: () => {} },
-	);
 	const now = world.gameTime + period;
-	const tick = incident.advance({
-		world,
-		now,
-		record: f.record,
-		lazyFreight: true,
-		shipPos: { x: 1e12, y: 0, z: 0 },
-		engaged: new Set(),
-		actors: [],
-	});
+	const tick = lazyClock(world)(now);
 	expect(tick?.gameTime).toBe(now);
+});
+
+test("a backdated withdrawal cannot regenerate missing Alloys", () => {
+	const row = { refining: true as const, goods: {} };
+	moveRecovering(row, "Alloys", -8, { atS: 0, now: period });
+	expect(row.goods).toEqual({ Alloys: -8 });
+});
+test("a booked load filling a refinery Alloys shortfall produces the same result across a long jump", () => {
+	const { manifest: _manifest, ...source } =
+		start.galaxies[0].freight!.loads[0];
+	const load = {
+		...source,
+		lines: [{ good: "Alloys", units: 4, unit: "t" as const }],
+	};
+	const loaded = commitFreight(
+		f.before,
+		0,
+		{ ...policy, recovery: true },
+		{ kind: "load", load, available: { Alloys: 4 } },
+	).world;
+	const arrival = loaded.gameTime + period / 2;
+	const due = loaded.gameTime + period;
+	const booked = commitFreight(loaded, 0, undefined, {
+		kind: "book-unload",
+		id: freightLoadId(load),
+		station,
+		completedAtS: arrival,
+	}).world;
+	const missing = commitFreight(booked, 0, undefined, {
+		kind: "trade",
+		station,
+		good: "Alloys",
+		units: -8,
+	}).world;
+	const stepped = advanceTo(advanceTo(missing, arrival), due);
+	const sparse = advanceTo(missing, due);
+	expect(stepped.galaxies[0].freight!.stations[station].goods.Alloys).toBe(-3);
+	expect(sparse.galaxies[0].freight!.stations[station].goods.Alloys).toBe(-3);
+	expect(sparse).toEqual(stepped);
+});
+
+test("only booked refinery deliveries in the advanced interval create a boundary", () => {
+	const times = (initial: typeof start, arrival: number, end: number) => {
+		const booked = commitFreight(initial, 0, undefined, {
+			kind: "book-unload",
+			id: freightLoadId(initial.galaxies[0].freight!.loads[0]),
+			station,
+			completedAtS: arrival,
+		}).world;
+		const clock: number[] = [];
+		advanceTo(
+			{ ...booked, gameTime: initial.gameTime + 500 },
+			end,
+			undefined,
+			undefined,
+			{ onStep: (at) => clock.push(at) },
+		);
+		return clock;
+	};
+	const t = start.gameTime;
+	expect(times(f.world, t + 700, t + 1000)).toEqual([t + 1000]);
+	expect(times(start, t + 700, t + 1000)).toEqual([t + 700, t + 1000]);
+	expect(times(start, t + 700, t + 600)).toEqual([t + 600]);
+	expect(times(start, t + 700, t + 500)).toEqual([t + 500]);
+	expect(times(start, t + 400, t + 600)).toEqual([t + 600]);
+});
+test("separate deadlines in one galaxy advance just the due refinery", () => {
+	const world = structuredClone(start);
+	const other = carrierKey(103, "station-refinery");
+	scheduleRefining(world.galaxies[0].freight!, other, start.gameTime + 10);
+	const calls: string[] = [];
+	const tick = advanceTo(
+		parseWorld(serializeWorld(world)),
+		world.gameTime + period + 12,
+		undefined,
+		undefined,
+		{ onStep: () => {}, onRefinery: (r) => calls.push(r.station) },
+	);
+	expect(calls).toEqual([station, other]);
+	expect(tick.galaxies[0].freight!.stations[other].nextEventAtS).toBe(
+		world.gameTime + period * 2 + 10,
+	);
 });

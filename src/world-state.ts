@@ -2583,6 +2583,16 @@ export const freightStock = (
 				0),
 	);
 
+function takeBoundary(pending: number[], world: WorldState) {
+	const boundary = pending.pop()!;
+	const next = Math.min(
+		...world.galaxies.map((env) => nextRefineryAt(env.freight)),
+	);
+	const at = Math.min(boundary, next);
+	if (at < boundary) pending.push(boundary);
+	return { at, production: at === next };
+}
+
 function settleProduction(
 	world: WorldState,
 	report?: IndustryRun["onRefinery"],
@@ -2606,7 +2616,7 @@ function settleProduction(
 				available,
 				...event,
 			});
-			// Stryker disable next-line ConditionalExpression: a run debits at most the stock quoted on the very same world, so short-stock is unreachable. https://github.com/jcfischer/seelite/issues/1463
+			// Stryker disable next-line ConditionalExpression,CallExpression: a run debits at most the stock quoted on the very same world, so short-stock is unreachable. https://github.com/jcfischer/seelite/issues/1463
 			if (settled.refused) fail(settled.refused);
 			current = settled.world;
 			report?.({ galaxy, station, atS: world.gameTime, ...run });
@@ -2658,16 +2668,19 @@ export const advanceTo = (
 			if (row.phase === "attacked") boundaries.add(clockDueS(row.clock!));
 			boundaries.add(deliveryDueS(row) ?? t);
 		}
+	for (const env of world.galaxies) {
+		const state = env.freight;
+		if (!state) continue;
+		for (const { unload } of state.loads)
+			if (unload && state.stations[unload.station]?.refining)
+				boundaries.add(unload.completedAtS);
+	}
 	let current = world;
-	const pending = [...boundaries].sort((a, b) => b - a);
+	const pending = [...boundaries]
+		.filter((at) => at >= world.gameTime && at <= t)
+		.sort((a, b) => b - a);
 	while (pending.length) {
-		const boundary = pending.pop()!;
-		if (boundary < world.gameTime || boundary > t) continue;
-		const next = Math.min(
-			...current.galaxies.map((env) => nextRefineryAt(env.freight)),
-		);
-		const at = Math.min(boundary, next);
-		if (at < boundary) pending.push(boundary);
+		const { at, production } = takeBoundary(pending, current);
 		current = { ...current, gameTime: at };
 		current = recoverGalaxies(current, !!industry?.policy?.recovery);
 		current = settleRefineriesTo(current, at);
@@ -2717,7 +2730,7 @@ export const advanceTo = (
 		current = hearIncidents(current, at);
 		current = settleBookedFreight(current);
 		// Stryker disable next-line ConditionalExpression: always scanning all stations is slower but a station with no deadline at this time is skipped. https://github.com/jcfischer/seelite/issues/1463
-		if (at === next) current = settleProduction(current, industry?.onRefinery);
+		if (production) current = settleProduction(current, industry?.onRefinery);
 		current = retireFreightLosses(current);
 		if (industry) {
 			const { policy, onStep } = industry;
