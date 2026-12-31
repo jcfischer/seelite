@@ -1,3 +1,4 @@
+import { FreighterIncident, REFINERY_BATCH } from "../src/freighter-incident";
 import { outfittingScreen } from "../src/outfitting";
 import { run as greedy, worldFor, START_CR } from "./lib/greedy-trader";
 import { raiderDestruction } from "../src/raider-wreck";
@@ -1234,6 +1235,34 @@ function catchupCost() {
 			},
 		);
 		const elapsedMs = performance.now() - t;
+		const live = new FreighterIncident({} as never, {} as never);
+		let slices = 0;
+		let maxMs = 0;
+		let result: WorldState | null = null;
+		const began = performance.now();
+		if (active) {
+			do {
+				const before = performance.now();
+				result = live.advance({
+					world: start,
+					now: next.gameTime,
+					record: f.record,
+					lazyFreight: true,
+					shipPos: { x: 0, y: 0, z: 0 },
+					engaged: new Set(),
+					actors: [],
+				});
+				maxMs = Math.max(maxMs, performance.now() - before);
+				if (++slices > runs + 1) throw Error("refinery catch-up stalled");
+			} while (live.refining);
+		}
+		const liveMs = performance.now() - began;
+		if (
+			active &&
+			(!result ||
+				checked(serializeWorld(result)) !== checked(serializeWorld(next)))
+		)
+			throw Error("refinery catch-up diverged");
 		const bytes = (w: WorldState) =>
 			encoder.encode(checked(serializeWorld(w))).length;
 		if (!steps || !(elapsedMs > 0) || (active ? runs === 0 : runs !== 0))
@@ -1242,6 +1271,17 @@ function catchupCost() {
 			steps,
 			runs,
 			elapsedMs,
+			...(active
+				? {
+						live: {
+							slices,
+							liveMs,
+							maxMs,
+							runLimit: REFINERY_BATCH,
+							equivalent: true,
+						},
+					}
+				: {}),
 			startBytes: bytes(start),
 			endBytes: bytes(next),
 		};

@@ -8236,14 +8236,17 @@ class Game {
 		return this.freighterIncident.worldAt(this.lossFacts());
 	}
 
-	private advanceShipmentClock() {
+	private advanceShipmentClock(resume = false): boolean {
+		if (!resume && this.freighterIncident.refining) return false;
 		const settled = this.freighterIncident.advance(this.lossFacts());
+		if (this.freighterIncident.refining) return false;
 		if (settled) this.adoptWorld(settled);
 		if (
 			this.leg.attackSite &&
 			!ownedAttack(this.commerceWorld, this.world.system)
 		)
 			this.endAttackFlight();
+		return true;
 	}
 
 	private stepShipmentClues() {
@@ -8376,6 +8379,7 @@ class Game {
 	}
 
 	private freightPending() {
+		if (this.freighterIncident.refining) return true;
 		return (
 			this.industryPolicy?.freight &&
 			!this.freighterIncident.freight.ready(
@@ -8387,7 +8391,7 @@ class Game {
 
 	/** Advance generated Traffic authority at the simulation boundary. */
 	private updateTrafficAuthority() {
-		this.advanceShipmentClock();
+		if (this.advanceShipmentClock(true) === false) return false;
 		this.ensureTrafficActors();
 		if (this.freightPending()) {
 			const batch = this.freighterIncident.advanceFreight(
@@ -20323,7 +20327,7 @@ class Game {
 
 	/** Whether the board did what was asked: the press's sound reads it (#546). */
 	private actOnRequest(action: string, id: string): boolean {
-		this.advanceShipmentClock();
+		if (this.advanceShipmentClock() === false) return false;
 		const wait = requestCommitRefusal(action, this.stationCommits.pending);
 		if (wait) {
 			this.requestMessage = wait;
@@ -21838,7 +21842,7 @@ class Game {
 	 * Returns whether the till took the press: the press's sound reads it (#546).
 	 */
 	private transactStation(action: StationAction): boolean {
-		this.advanceShipmentClock();
+		if (this.advanceShipmentClock() === false) return false;
 		const context = this.dockedStationContext();
 		if (!context) return false;
 		const { galaxyIndex } = context;

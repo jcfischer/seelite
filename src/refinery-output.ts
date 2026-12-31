@@ -1,7 +1,15 @@
 import { type CarrierKey, carrierKey, systemIndexOfKey } from "./carrier-key";
 import type { FreightState, FreightStation } from "./freight-state";
-import { systemAt } from "./galaxy";
-import { MARKET_PERIOD_MIN, NATIVE_GRAMS } from "./market";
+import { type SystemRecord, systemAt } from "./galaxy";
+import {
+	commodity,
+	marketStationOf,
+	marketRow,
+	shelfQuantity,
+	MARKET_PERIOD_MIN,
+	NATIVE_GRAMS,
+} from "./market";
+import { type DeficitMap, readDeficit } from "./deficits";
 import { ORE_GOODS } from "./ore-goods";
 import { generateContents } from "./system";
 import { moveRecovering } from "./stock-recovery";
@@ -65,6 +73,42 @@ export function nextRefineryAt(state: FreightState | undefined): number {
 	}
 	deadlines.set(state, next);
 	return next;
+}
+
+const inputs = ["Machinery", ...grades.map((g) => g.name)].map(commodity);
+const markets = new WeakMap<
+	SystemRecord,
+	Map<CarrierKey, ReturnType<typeof marketStationOf>>
+>();
+
+/** Read only the recipe's inputs. The generated port is fixed, the stock and its deficits change each period. */
+export function refineryInputs(
+	record: SystemRecord,
+	station: CarrierKey,
+	deficits: DeficitMap,
+	now: number,
+	row: FreightStation,
+) {
+	let ports = markets.get(record);
+	if (!ports) markets.set(record, (ports = new Map()));
+	let market = ports.get(station);
+	if (!market) {
+		const port = generateContents(record).stations.find(
+			(s) => carrierKey(record.index, s.localCarrierId) === station,
+		)!;
+		market = marketStationOf(port, record.seed);
+		ports.set(station, market);
+	}
+	const available: Record<string, number> = {};
+	for (const good of inputs) {
+		const baseline = marketRow(good, record.economy, market, now / 60).quantity;
+		const shelf = shelfQuantity(
+			baseline,
+			readDeficit(deficits, station, good.name, now / 60),
+		);
+		available[good.name] = Math.max(0, shelf + (row.goods[good.name] ?? 0));
+	}
+	return available;
 }
 
 export function refine(row: FreightStation, available: Record<string, number>) {

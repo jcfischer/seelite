@@ -20,7 +20,8 @@ const seed = 47,
 	frames = 120,
 	port = 5286;
 const origin = "http://127.0.0.1:" + port;
-async function block(browser, active) {
+async function block(browser, refineries) {
+	const active = refineries > 0;
 	const page = await browser.newPage({
 		viewport: { width: 1440, height: 900 },
 		deviceScaleFactor: 2,
@@ -50,7 +51,7 @@ async function block(browser, active) {
 		{ timeout: 180000 },
 	);
 	const result = await page.evaluate(
-		async ({ active, frames }) => {
+		async ({ active, frames, refineries }) => {
 			const { freightVoyage } = await import(
 				"/tests/helpers/freight-voyage.ts"
 			);
@@ -96,16 +97,99 @@ async function block(browser, active) {
 				!(g.frames - drawn >= frames && g.world.gameTime > from)
 			)
 				throw Error("inactive frame sample");
+			const to = g.world.gameTime,
+				drawCount = g.frames - drawn;
+			async function measureCatchup() {
+				const { advanceTo, serializeWorld } = await import(
+					"/src/world-state.ts"
+				);
+				const { unloadFreight } = await import("/src/unload-freight.ts");
+				const start = unloadFreight(
+					advanceTo(
+						dispatchFreight(f.before, f.galaxy, g.industryPolicy, [f.voyage])
+							.world,
+						f.leg.completedAtS,
+					),
+					f.record,
+					[{ route: f.route, instance: 0 }],
+				);
+				const { generateContents } = await import("/src/system.ts");
+				const { carrierKey } = await import("/src/carrier-key.ts");
+				const { scheduleRefining } = await import("/src/refinery-output.ts");
+				const freight = start.galaxies[0].freight;
+				const activeCount = () =>
+					Object.values(freight.stations).filter((s) => s.refining).length;
+				for (const record of f.galaxy.systems) {
+					if (activeCount() === refineries) break;
+					const port = generateContents(record).stations.find(
+						(s) => s.type === "refinery",
+					);
+					if (port)
+						scheduleRefining(
+							freight,
+							carrierKey(record.index, port.localCarrierId),
+							start.gameTime,
+						);
+				}
+				if (activeCount() !== refineries) throw Error("missing refinery");
+				const target = start.gameTime + 30 * 86400;
+				const advance = g.advanceShipmentClock.bind(g);
+				const traffic = g.updateTrafficAuthority.bind(g);
+				let settled,
+					ready = false;
+				const slices = [],
+					intervals = [];
+				let previous = await tick();
+				const began = previous;
+				g.advanceShipmentClock = (...args) => {
+					const complete = advance(...args);
+					if (complete) settled ??= g.commerceWorld;
+					return complete;
+				};
+				g.updateTrafficAuthority = () => {
+					const before = performance.now();
+					ready = traffic();
+					slices.push(performance.now() - before);
+					return ready;
+				};
+				g.commerceWorld = start;
+				g.world.gameTime = target;
+				advanceSystem(g.world.system, target);
+				while (!ready) {
+					const next = await tick();
+					intervals.push(next - previous);
+					previous = next;
+					if (!ready && (g.world.gameTime !== target || !g.freightPending()))
+						throw Error("stale quote or moving replay target");
+					if (intervals.length > 2000) throw Error("refinery replay stalled");
+				}
+				if (!settled || slices.length < 2 || g.world.gameTime <= target)
+					throw Error("no live replay or clock failed to resume");
+				const expected = advanceTo(start, target);
+				const actual = settled;
+				const equivalent =
+					JSON.stringify(serializeWorld(actual)) ===
+					JSON.stringify(serializeWorld(expected));
+				if (!equivalent) throw Error("refinery replay diverged");
+				return {
+					refineries,
+					slices,
+					intervals,
+					wallMs: previous - began,
+					equivalent,
+				};
+			}
 			return {
+				catchup: active ? await measureCatchup() : undefined,
 				from,
-				to: g.world.gameTime,
-				drawn: g.frames - drawn,
+				to,
+				drawn: drawCount,
 				samples,
 				loads: loads.length,
 				renderScale: g.settings.value.renderScale,
 			};
 		},
-		{ active, frames },
+		{ active, frames, refineries },
 	);
 	await page.close();
 	if (
@@ -143,8 +227,8 @@ try {
 	await guardedOrigin(origin);
 	browser = await launchChromium({ headless: false });
 	const blocks = [];
-	for (const active of [false, true, true, false])
-		blocks.push(await block(browser, active));
+	for (const refineries of [0, 1, 4, 0])
+		blocks.push(await block(browser, refineries));
 	console.log(
 		JSON.stringify({
 			version: 1,
